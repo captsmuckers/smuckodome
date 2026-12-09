@@ -26,13 +26,13 @@ T = [
         ("truck", ["car/truck", "car/suv"], (1.6, 1.75), 0, 1, 0, 1, None),
         ("van", ["car/van", "car/delivery"], (1.95, 2.2), 0, 1, 0, 1, None),
         ("tractor", ["car/tractor"], (1.5, 1.7), 1, 1, 0, 1, None),
-        ("crates", ["kaykit_dungeon/crates_stacked"], (1.5, 1.9), 1, 1, 0, 1, None),
+        ("crates", ["kaykit_dungeon/crates_stacked"], (1.5, 1.9), 1, 1, 0, 0, None),
         ("fridge", ["house/Kitchen_Fridge"], (1.75, 2.0), 2, 1, 0, 1, None),
         ("washer", ["furniture/washer", "furniture/dryer"], (0.85, 0.95), 2, 2, 0, 1, None),
         ("tires", ["props/tires"], (0.55, 0.75), 1, 2, 0, 0, None),
         ("drum", ["kaykit_dungeon/barrel_large", "survival/barrel"], (0.85, 0.95), 1, 3, 0, 0, None),
         ("kart", ["car/gokart"], (0.6, 0.75), 1, 1, 0, 0, None),
-        ("shelving", ["props/shelf-tall", "kaykit_dungeon/shelves"], (1.9, 2.4), 2, 3, 1, 0, None),
+        ("shelving", ["props/shelf-tall", "kaykit_dungeon/shelves"], (1.9, 2.4), 2, 3, 1, 1, None),
     ],
     # 1 kitchen
     [
@@ -73,7 +73,7 @@ T = [
         ("heater", ["qsurvival/PropaneTank"], (1.1, 1.6), 2, 1, 0, 1, (0.92, 0.92, 0.9)),
         ("cupboard", ["furniture/bookcaseClosedDoors"], (1.9, 2.2), 2, 2, 0, 1, None),
         ("foldtable", ["furniture/table", "kaykit_kitchen/kitchentable_A"], (0.8, 0.9), 0, 1, 0, 1, None),
-        ("shelving", ["props/shelf-tall", "kaykit_dungeon/shelves"], (1.9, 2.4), 2, 3, 1, 0, None),
+        ("shelving", ["props/shelf-tall", "kaykit_dungeon/shelves"], (1.9, 2.4), 2, 3, 1, 1, None),
         ("hamper", ["house/Trashcan_Large"], (0.7, 0.8), 1, 2, 0, 0, None),
     ],
     # 4 living room

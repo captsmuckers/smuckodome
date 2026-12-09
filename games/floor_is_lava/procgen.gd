@@ -22,6 +22,14 @@ extends RefCounted
 ## wall they stand against (home). Ctx moves them: it rotates the home wall onto the target wall, mirrors,
 ## slides along it and records boxes / ladders / ropes as plain data (recs). Nothing is built until the whole
 ## floor is valid; game.gd then builds recs with the same builders the classic rooms use.
+##
+## Since the room layouts (2026-12-08, owner: "it reads as random clutter"; rooms.gd, catalogue.gd) steps 2-3
+## are generated: every way up is a chain of the designed moves (_way_try, _fast_try) whose perches up to the
+## room's furniture height are real furniture at real sizes (a counter, the fridge beside it, a wardrobe, the
+## car), standing against the walls where that piece belongs (the chain runs along the wall while it's on
+## furniture), and over HUNG_MIN things hung from the ceiling or fixed to a wall; the dead ends are false chains
+## built the same way; then the room is furnished (rooms.gd PLAN: counter runs, the dining table, the sofa and
+## TV...). The hand-made pieces (USE_LIB) are left out (the classic tower and the fallback rooms are game.gd's).
 
 const Seeded = preload("res://scripts/procgen/seeded.gd")
 const Reach = preload("res://scripts/procgen/reach.gd")
@@ -87,6 +95,7 @@ const BAND_DY := 1.0          # the forbidden band (Reach.designed().band) betwe
 const MIN_DECOYS := 3         # dead ends a floor keeps (hand decoys and false chains)
 const ELEV := 1.2             # surfaces under this are floor clutter (you walk over them): not in the band rule
 const HUNG_MIN := 3.0         # a perch over the room's furniture hangs at least this high (head room under it)
+const FILL_MAX := 10          # runs lining the walls' free stretches at most (_fill_walls)
 
 var _iso: Array = []          # the perches past a long jump (and the fast way's high ropes) on the floor being made: {"r", "top"}
 var _wayp: Array = []         # every perch of the generated ways up: {"r", "top"} (the band rule)
@@ -232,7 +241,6 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 		if not it.is_empty():
 			used.append_array(it.rects)
 			extra.append(it)
-	_wf("false_placed_%d" % extra.size())
 	# The room's own furniture (rooms.gd PLAN): runs along the walls, sets out in the room, tall pieces, things
 	# hung from the ceiling. Each group is one extra.
 	var sets: Array = []
@@ -243,6 +251,7 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 			extra.append(it)
 			if str(g[0]) == "set":
 				sets.append(it.rects[0])
+	extra.append_array(_fill_walls(rng, theme, used, reserved, route_rects))
 	# Validate everything; an extra that spoils the floor goes: a false chain whose top leads to a hatch (its
 	# own decoy leaks), else (a shortcut, a walled-in corner) the first extra that spoils it (found by halving:
 	# the core with the first m extras passes, with m + 1 it doesn't), one at a time.
@@ -251,7 +260,6 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 	for pass_i in 40:
 		var rep := _check_with(k, recs, decoys, extra, extra.size(), holes, routes, ways, below)
 		if not rep.has("why") and int(rep.ndec) < MIN_DECOYS:
-			_wf("dead_dropped_%d" % dropped)
 			return {"why": "too few dead ends (%d)" % int(rep.ndec)}
 		if not rep.has("why"):
 			var all_recs := recs.duplicate()
@@ -483,23 +491,6 @@ static func _ident() -> Ctx:
 ## r is free: inside the room, off the reserved areas, `margin` clear of everything in used (and of `more`);
 ## top (its highest point; INF = unknown, treated as tall): ISO clear of the perches past a long jump unless
 ## it is ISO_UP lower, and not in the forbidden band from a perch of a way up at about the same height.
-func _why_free(r: Rect2, used: Array, reserved: Array, margin: float, top: float) -> String:
-	if not ROOM_IN.encloses(r):
-		return "room"
-	for g in [r.position.x + Ctx.HX, Ctx.HX - r.end.x, r.position.y + Ctx.HZ, Ctx.HZ - r.end.y]:
-		if float(g) > 0.1 and float(g) < 0.6:
-			return "slot"
-	for u in reserved:
-		if r.intersects(u):
-			return "res"
-	for u in used:
-		if r.grow(margin).intersects(u):
-			return "used"
-	if not _clear_of_ways(r, top):
-		return "ways"
-	return "ok"
-
-
 ## _free() for the room's furniture: it may stand under a thing hung over it with HEAD_ROOM to spare.
 const HEAD_ROOM := 2.0
 
@@ -622,12 +613,6 @@ func _band_clear(r: Rect2, top: float, mine: Array) -> bool:
 	return true
 
 
-static var WF := {}
-static func _wf(label: String) -> Dictionary:
-	WF[label] = int(WF.get(label, 0)) + 1
-	return {}
-
-
 func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved: Array, holes: Array, route_rects: Array) -> Dictionary:
 	var real := kind != "false"
 	var D := Reach.designed()
@@ -656,13 +641,13 @@ func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserv
 			tail.push_front(["long", target, {}])
 			target = snappedf(target - rng.f(0.0, float(D.long.rise)), 0.1)
 		if target < ISO_UP + 0.6:
-			return _wf("w1")   # (what's past a long jump must be out of reach from the floor)
+			return {}   # (what's past a long jump must be out of reach from the floor)
 	# the climb, as links: [kind, top, furniture]. Up to the room's furniture height (Rooms.fmax()) a perch is a
 	# real piece of furniture, its top the height that piece really has (rooms.gd perch_pick()); higher, a thing
 	# hung from the ceiling or fixed to a wall.
 	var it0 := _rm.perch_pick(0.75, 1.25)
 	if it0.is_empty():
-		return _wf("w2")
+		return {}
 	var h0 := float(it0.h)
 	var h := h0
 	var links: Array = []
@@ -698,7 +683,7 @@ func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserv
 				if h + float(win[1]) > fm + 0.1:
 					top = snappedf(rng.f(maxf(h + float(win[0]), fm + 0.1), h + float(win[1])), 0.1)
 				else:
-					return _wf("w3")
+					return {}
 			else:
 				top = float(itm.h)
 				veh = veh or str(itm.it.id) in Rooms.VEHICLES
@@ -707,28 +692,28 @@ func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserv
 			# climbing onto the piece beside it hits it): a pull-up to HUNG_MIN instead, if the rise allows
 			var t2 := snappedf(maxf(top, HUNG_MIN + 0.05), 0.1)
 			if t2 - h > 1.75 + 0.001 or lk == "drop":   # (a pull-up of up to 1.75 m: under Reach.safe() step 1.82)
-				return _wf("w3h")
+				return {}
 			if lk == "jump" and t2 - h > 0.9 + 0.001:
 				lk = "mantle"
 			top = t2
 		h = top
 		links.append([lk, h, itm])
 	if target - h > last_max:
-		return _wf("w4")
+		return {}
 	var plain := true   # (pull-ups only would be a staircase: the validator throws that out)
 	for l in links:
 		if str(l[0]) != "mantle":
 			plain = false
 	if plain and real and nlong == 0:
-		return _wf("w5")
+		return {}
 	var fin := target - h
 	if fin > 0.05 or (real and exit == "rim" and nlong == 0):
 		if fin < 1.0 and h > JUMP_TOP:
-			return _wf("w6")
+			return {}
 		links.append(["mantle" if fin >= 1.0 else "jump", target, {}])
 	links.append_array(tail)
 	if real and links.size() < int(RAMP_MIN[k]) - 1:
-		return _wf("w7")   # (too short for this floor: a real way is at least as long as the floor's minimum + 1)
+		return {}   # (too short for this floor: a real way is at least as long as the floor's minimum + 1)
 	var iso_from := links.size() - tail.size()   # from here on: the long jumps (and the pull-up onto the hatch shelf after them): what they land on stands alone
 	# lay the perches out: a walk on the grid's axes, turning now and then, each perch clear of the others. The
 	# furniture stands where it belongs: a piece that goes against a wall starts the way there and the way runs
@@ -738,12 +723,12 @@ func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserv
 	var ropes: Array = []   # mid-way ropes: {"p": Vector2, "y0", "y1", "at": link index}
 	var p0 := _first_perch(rng, it0, h0, used, reserved, real)
 	if p0.is_empty():
-		return _wf("w8")
+		return {}
 	var r0: Rect2 = p0.r
 	if not _free(r0, used, reserved, 0.5, [], h0) or not _chain_away(real, r0, h0, route_rects):
-		return _wf("w9" + _why_free(r0, used, reserved, 0.5, h0) + ("W" if p0.wall != Vector2.ZERO else "C"))
+		return {}
 	if real and not _band_clear(r0, h0, []):
-		return _wf("w10")
+		return {}
 	p0["top"] = h0
 	pr.append(p0)
 	var dir: Vector2 = DIRS[rng.i(0, 3)]
@@ -855,13 +840,13 @@ func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserv
 				ok = true
 				break
 		if not ok:
-			return _wf("w11" + ("f" + str(itm.it.wall) if not itm.is_empty() else "u") + ("R" if real else "F"))
+			return {}
 	if not real:
 		# a false chain's top stays well away from the hatches (it's a dead end, not a near miss you can make)
 		var tp: Rect2 = pr[-1].r
 		for hh2 in holes:
 			if Reach.rect_gap(tp, hole_rect(hh2)) < 2.5:
-				return _wf("w12")
+				return {}
 	# build it
 	var c := _ident()
 	var wps: Array = []
@@ -1274,7 +1259,7 @@ func _room_group(rng: Seeded, k: int, theme: int, g: Array, used: Array, reserve
 	if lay.is_empty():
 		return {}
 	var walled := kind != "set" or bool(lay.get("wall", false))
-	for t in 30:
+	for t in (60 if kind == "set" else 30):
 		var f: Vector2 = DIRS[rng.i(0, 3)]
 		var c := Vector2.ZERO
 		if walled:
@@ -1284,56 +1269,92 @@ func _room_group(rng: Seeded, k: int, theme: int, g: Array, used: Array, reserve
 			var span := half_u - len * 0.5 - 0.1
 			if span < 0.0:
 				continue
-			var u := snappedf(rng.f(-span, span), 0.05)
-			if absf(f.x) > 0.5:
-				c = Vector2(-Ctx.HX * f.x, u)
-			else:
-				c = Vector2(u, -Ctx.HZ * f.y)
+			c = _wall_c(f, snappedf(rng.f(-span, span), 0.05))
 		else:
 			c = Vector2(rng.on_grid(-Ctx.HX + 2.5, Ctx.HX - 2.5, 0.05), rng.on_grid(-Ctx.HZ + 2.2, Ctx.HZ - 2.2, 0.05))
-		var pl := Rooms.place(lay, c, f)
-		var ok := true
-		var rects: Array = []
-		var cut := 999   # a run: the first unit that doesn't fit (the ones before it stay)
-		for pc in pl.pieces:
-			var r: Rect2 = pc.rect
-			var top := float(pc.top)
-			var solid := top > 0.0
-			var fits := ROOM_IN.encloses(r) and _free_under(r, used, reserved, 0.4 if solid else 0.05, top if solid else 0.0)
-			if fits and solid and not _away(r, _not_over(route_rects, top), 0.4 if top < ELEV else 0.8):
-				fits = false
-			if not fits:
-				if lay.has("units"):
-					cut = mini(cut, int(pc.g))
-				else:
-					ok = false
-					break
-		if ok and cut < 999:
-			if cut == 0:
-				ok = false
-			else:
-				var keep: Array = []
-				for r in pl.recs:
-					if int(r.get("_g", 0)) < cut:
-						keep.append(r)
-				var kp: Array = []
-				for pc in pl.pieces:
-					if int(pc.g) < cut:
-						kp.append(pc)
-				pl = {"recs": keep, "pieces": kp}
-		if not ok:
-			continue
-		for pc in pl.pieces:
-			rects.append(pc.rect)
-		# the whole group as one rect first (sets: tease placement looks for it)
-		var all := rects[0] as Rect2
-		for r in rects:
-			all = all.merge(r)
-		rects.push_front(all)
-		return {"kind": kind, "recs": pl.recs, "rects": rects, "routes": [], "decoys": []}
+		var res := _try_place(lay, kind, f, c, used, reserved, route_rects)
+		if not res.is_empty():
+			return res
 	_rm.uses = snap_u
 	_rm.idn = snap_i
 	return {}
+
+
+## The point on the wall whose inward normal is f, u along it.
+static func _wall_c(f: Vector2, u: float) -> Vector2:
+	return Vector2(-Ctx.HX * f.x, u) if absf(f.x) > 0.5 else Vector2(u, -Ctx.HZ * f.y)
+
+
+## A laid-out group turned to f at c, if it fits (a run keeps the units that fit from its start). {} if not.
+func _try_place(lay: Dictionary, kind: String, f: Vector2, c: Vector2, used: Array, reserved: Array, route_rects: Array) -> Dictionary:
+	var pl := Rooms.place(lay, c, f)
+	var cut := 999   # a run: the first unit that doesn't fit (the ones before it stay)
+	for pc in pl.pieces:
+		var r: Rect2 = pc.rect
+		var top := float(pc.top)
+		var solid := top > 0.0
+		var fits := ROOM_IN.encloses(r) and _free_under(r, used, reserved, 0.4 if solid else 0.05, top if solid else 0.0)
+		if fits and solid and not _away(r, _not_over(route_rects, top), 0.4 if top < ELEV else 0.8):
+			fits = false
+		if not fits:
+			if not lay.has("units"):
+				return {}
+			cut = mini(cut, int(pc.g))
+	if cut == 0:
+		return {}
+	if cut < 999:
+		var keep: Array = []
+		for r in pl.recs:
+			if int(r.get("_g", 0)) < cut:
+				keep.append(r)
+		var kp: Array = []
+		for pc in pl.pieces:
+			if int(pc.g) < cut:
+				kp.append(pc)
+		pl = {"recs": keep, "pieces": kp}
+	var rects: Array = []
+	for pc in pl.pieces:
+		rects.append(pc.rect)
+	# the whole group as one rect first (sets: tease placement looks for it)
+	var all := rects[0] as Rect2
+	for r in rects:
+		all = all.merge(r)
+	rects.push_front(all)
+	return {"kind": kind, "recs": pl.recs, "rects": rects, "routes": [], "decoys": []}
+
+
+## The walls' free stretches lined with the room's low furniture (rooms.gd FILL): along each wall from one end,
+## a run wherever one fits, a little floor left between runs. Each run is one extra. -> the extras made.
+func _fill_walls(rng: Seeded, theme: int, used: Array, reserved: Array, route_rects: Array) -> Array:
+	var out: Array = []
+	var col: Array = PAL[theme]
+	var fills: Array = Rooms.FILL[theme]
+	for wi in rng.shuffled([0, 1, 2, 3]):
+		var f: Vector2 = DIRS[wi]
+		var half := Ctx.HZ if absf(f.x) > 0.5 else Ctx.HX
+		var u := -half + 0.1
+		var tries := 0
+		while u < half - 0.8 and tries < 40 and out.size() < FILL_MAX:
+			tries += 1
+			var snap_u := _rm.uses.duplicate()
+			var snap_i := _rm.idn.duplicate()
+			var fe: Array = fills[rng.i(0, fills.size() - 1)]
+			var lay := _rm.layout(["run", fe[0], fe[1]], col[rng.i(0, col.size() - 1)])
+			if lay.is_empty():
+				u += 0.6
+				continue
+			var len := float(lay.len)
+			var res := _try_place(lay, "fill", f, _wall_c(f, u + len * 0.5), used, reserved, route_rects)
+			if res.is_empty():
+				_rm.uses = snap_u
+				_rm.idn = snap_i
+				u += 0.6
+				continue
+			used.append_array(res.rects)
+			out.append(res)
+			var all: Rect2 = res.rects[0]
+			u = (all.end.y if absf(f.x) > 0.5 else all.end.x) + rng.f(0.4, 1.4)
+	return out
 
 
 ## Something hung from the ceiling 3.4-5.4 m up that nothing reaches (a tease: it looks like a way up). Over a

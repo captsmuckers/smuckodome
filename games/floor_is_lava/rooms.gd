@@ -253,6 +253,25 @@ const PLAN := [
 ]
 
 
+## What lines the walls' free stretches after the plan (procgen.gd _fill_walls): [run segments, extra] per room.
+const FILL := [
+	[[[["toolchest", 1, 2], ["bench", 1, 1]], "workshop"], [[["drum", 2, 3]], ""], [[["tires", 1, 2]], "tires"], [[["shelving", 1, 2]], ""],
+		[[["washer", 1, 2]], ""], [[["tank", 1, 1], ["drum", 1, 1]], ""], [[["bench", 1, 1], ["toolchest", 1, 1]], "workshop"]],
+	[[[["counter", 2, 5]], "counter"], [[["counter2", 2, 4]], "counter"], [[["counter", 1, 3], ["fridge", 1, 1]], "counter"],
+		[[["pantry", 1, 1], ["counter", 1, 3]], "counter"]],
+	[[[["lowshelf", 1, 3]], "toys"], [[["toychest", 1, 1], ["cabinet", 1, 1]], "toys"], [[["dresser", 1, 1]], "toys"], [[["toyshelf", 1, 1]], "toys"],
+		[[["desk", 1, 1]], "desk"], [[["wardrobe", 1, 1]], ""]],
+	[[[["washer", 2, 4]], "laundry"], [[["utility", 1, 3]], "laundry"], [[["stack", 1, 2]], ""], [[["shelving", 1, 2]], ""],
+		[[["hamper", 1, 1], ["utility", 1, 1]], "laundry"], [[["cupboard", 1, 1]], ""]],
+	[[[["sideboard", 1, 1]], "sideboard"], [[["curio", 1, 2]], ""], [[["bookcase", 1, 2]], ""], [[["display", 1, 1], ["sideboard", 1, 1]], ""],
+		[[["highboy", 1, 1]], ""], [[["armchair", 1, 1]], ""]],
+	[[[["bookcase", 2, 4]], ""], [[["lowcase", 1, 3]], ""], [[["tallshelf", 1, 3]], ""], [[["cabinet", 1, 1], ["catalogue", 1, 1]], ""],
+		[[["bookcase", 1, 3]], ""]],
+	[[[["trunk", 1, 2]], ""], [[["box", 1, 2], ["barrel", 1, 1]], ""], [[["trunkm", 1, 2]], ""], [[["boxes", 1, 1]], ""], [[["dresser", 1, 1]], "attic"],
+		[[["chest", 1, 1]], ""], [[["wardrobe", 1, 1]], ""]],
+]
+
+
 ## A group laid out (not placed yet): {"pieces": [{"rect", "top"}], "recs", "rect" (all of it)} around the origin,
 ## front facing +z (into the room); procgen.gd turns and moves it (place()). run groups: their length along the
 ## wall in "len". {} when the room has run out of a piece (variety) or the recipe can't be made.
@@ -388,7 +407,19 @@ func _run_extra(extra: String, recs: Array, pieces: Array, len: float) -> void:
 
 
 ## Sets out in the room: a composed group around the origin, front +z.
+## (the pieces after the first are optional: procgen.gd leaves out the ones that don't fit, rugs first)
 func _make_set(name: String, col: Color) -> Dictionary:
+	_sg = 0
+	var out := _make_set_in(name, col)
+	if not out.is_empty():
+		out["units"] = 10
+	return out
+
+
+var _sg := 0   # the optional group the set's next pieces belong to (0 = the core)
+
+
+func _make_set_in(name: String, col: Color) -> Dictionary:
 	var recs: Array = []
 	var pieces: Array = []
 	match name:
@@ -452,7 +483,9 @@ func _make_set(name: String, col: Color) -> Dictionary:
 			if it.is_empty():
 				return {}
 			_add(recs, pieces, col, "playtable", Vector2.ZERO, Vector2(0, 1))
+			_sg = 1
 			_add(recs, pieces, col, "blocks2", Vector2(1.6, 0.4), Vector2(0, 1))
+			_sg = 2
 			if rng.chance(0.6):
 				_add(recs, pieces, col, "blocks3", Vector2(-1.6, -0.2), Vector2(1, 0))
 			recs.append(prop("lunch/toy-tank", Vector3(0.3, 0, 1.2), 0.45, Vector2(0, 1), Vector2.ZERO, 30.0))
@@ -464,6 +497,7 @@ func _make_set(name: String, col: Color) -> Dictionary:
 			var tr2: Rect2 = pieces[0].rect
 			recs.append(prop("kaykit_proto/Box_C", Vector3(tr2.position.x + 0.4, float(pieces[0].top), 0), 0.25, Vector2(0, 1)))
 			recs.append(prop("props/towel", Vector3(0.3, float(pieces[0].top), 0.1), 0.08, Vector2(0, 1), Vector2(0.5, 0.5), 20.0))
+			_sg = 1
 			_add(recs, pieces, col, "hamper", Vector2(tr2.end.x + 0.5, 0.3), Vector2(0, 1))
 			recs.append(prop("props/bucket", Vector3(tr2.position.x - 0.4, 0, 0.4), 0.45, Vector2(0, 1)))
 		"lounge":
@@ -477,7 +511,9 @@ func _make_set(name: String, col: Color) -> Dictionary:
 				if not _add(recs, pieces, col, "loveseat", Vector2(0, 2.9), Vector2(0, -1)):
 					return {}
 			var sr: Rect2 = pieces[pieces.size() - 1].rect
+			_sg = 1
 			_add(recs, pieces, col, "coffee", Vector2(0, (tv.end.y + sr.position.y) * 0.5 + 0.2), Vector2(0, 1))
+			_sg = 2
 			_add(recs, pieces, col, "armchair", Vector2(sr.end.x + 0.9, (tv.end.y + sr.position.y) * 0.5 + 0.3), Vector2(-1, 0))
 			recs.append(prop(["house/Light_Floor2", "furniture/lampRoundFloor", "house/Light_Stand1"][rng.i(0, 2)], Vector3(sr.position.x - 0.45, 0, sr.get_center().y), 1.6, Vector2(0, -1)))
 			_rug(recs, pieces, Vector2(0, (tv.end.y + sr.end.y) * 0.5), Vector2(sr.size.x + 1.8, sr.end.y - tv.end.y + 0.4), ["house/Carpet_1", "house/Carpet_2", "kaykit_furniture/rug_rectangle_stripes_B"][rng.i(0, 2)])
@@ -499,6 +535,7 @@ func _make_set(name: String, col: Color) -> Dictionary:
 			else:
 				if not _add(recs, pieces, col, "armchair", Vector2(-0.8, 0), Vector2(1, 0)):
 					return {}
+				_sg = 1
 				_add(recs, pieces, col, "armchair", Vector2(0.8, 0), Vector2(-1, 0))
 				recs.append(prop("furniture/sideTable", Vector3(0, 0, -0.6), 0.5, Vector2(0, 1), Vector2(0.6, 0.45)))
 				recs.append(prop("house/Light_Floor2", Vector3(0, 0, 0.9), 1.6, Vector2(0, 1)))
@@ -515,6 +552,7 @@ func _make_set(name: String, col: Color) -> Dictionary:
 			# old furniture under dust sheets round a dress form
 			if not _add(recs, pieces, col, "sofa", Vector2(0, 0), Vector2(0, 1)):
 				return {}
+			_sg = 1
 			_add(recs, pieces, col, "chair", Vector2(1.9, 0.5), Vector2(-1, 0))
 			recs.append(prop("props/mannequin", Vector3(-1.6, 0, 0.3), 1.7, Vector2(0, 1), Vector2.ZERO, 25.0))
 			recs.append(prop("props/rocking-chair", Vector3(0.4, 0, 1.5), 1.0, Vector2(0, -1), Vector2.ZERO, -20.0))
@@ -532,14 +570,16 @@ func _add(recs: Array, pieces: Array, col: Color, id: String, c: Vector2, f: Vec
 	var hh := h if h > 0.0 else snappedf(rng.f(float(it.h[0]), float(it.h[1])), 0.05)
 	hh = clampf(hh, float(it.h[0]), float(it.h[1]))
 	var fp := foot(it, hh, n, pair)
-	recs.append(emit(it, hh, n, pair, c, f, col))
-	pieces.append({"rect": rect_of(c, f, fp), "top": hh})
+	var r := emit(it, hh, n, pair, c, f, col)
+	r["_g"] = _sg
+	recs.append(r)
+	pieces.append({"rect": rect_of(c, f, fp), "top": hh, "g": _sg})
 	return true
 
 
 static func _rug(recs: Array, pieces: Array, c: Vector2, s: Vector2, m: String) -> void:
-	recs.append({"f": "prop", "m": "rug:" + m, "x": c.x, "z": c.y, "y": 0.0, "w": s.x, "h": 0.02, "d": s.y, "yaw": 0.0})
-	pieces.append({"rect": Rect2(c - s * 0.5, s), "top": 0.0})
+	recs.append({"f": "prop", "m": "rug:" + m, "x": c.x, "z": c.y, "y": 0.0, "w": s.x, "h": 0.02, "d": s.y, "yaw": 0.0, "_g": 9})
+	pieces.append({"rect": Rect2(c - s * 0.5, s), "top": 0.0, "g": 9})
 
 static func _shift(r: Dictionary, d: Vector2) -> void:
 	r.x = snappedf(float(r.x) + d.x, 0.001)
