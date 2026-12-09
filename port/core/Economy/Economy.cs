@@ -143,33 +143,202 @@ namespace SmuckoDome.Core.Economy
         public const long DownBad = 20, HouseThanks = 15, MinPlayers = 2;                            // :18-20
 
         /// <summary>:35-37 day_id: "YYYY-MM-DD" of (unix + bias - 6 h).</summary>
-        public static string DayId(double unix, int biasMinutes) => throw new NotImplementedException();
+        public static string DayId(double unix, int biasMinutes)
+        {
+            long secs = (long)unix + (long)biasMinutes * 60 - DayStartH * 3600;   // int(unix) truncates toward zero
+            DateTime d = new DateTime(1970, 1, 1).AddSeconds(secs);               // the UTC date of that instant
+            return GdFormat.F("%04d-%02d-%02d", d.Year, d.Month, d.Day);
+        }
         /// <summary>:44-52 top_up: chips added (0 = nothing).</summary>
-        public static long TopUp(Wallet w, string day, long held = 0) => throw new NotImplementedException();
+        public static long TopUp(Wallet w, string day, long held = 0)
+        {
+            if (w.ChipsDay == day || w.Earned <= 0)   // ensure(w): every key always exists
+                return 0;
+            w.ChipsDay = day;
+            long add = Math.Max(0, Daily - w.Chips - Math.Max(0, held));
+            w.Chips += add;
+            return add;
+        }
         /// <summary>:55-60 pity.</summary>
-        public static long PityStack(Wallet w, long now) => throw new NotImplementedException();
+        public static long PityStack(Wallet w, long now)
+        {
+            if (w.Chips >= PityBelow || now - w.PityT < PityGap)
+                return 0;
+            w.PityT = now;
+            w.Chips += Pity;
+            return Pity;
+        }
         /// <summary>:76 gift_of.</summary>
-        public static long GiftOf(Wallet w, long held = 0) => throw new NotImplementedException();
+        public static long GiftOf(Wallet w, long held = 0)
+        {
+            return GdMath.ClampI(w.ChipsGift, 0, Math.Max(0, w.Chips + held - Daily));
+        }
         /// <summary>:81 norm.</summary>
-        public static void Norm(Wallet w, long held = 0) => throw new NotImplementedException();
+        public static void Norm(Wallet w, long held = 0)
+        {
+            w.ChipsGift = GiftOf(w, held);   // GDScript: if w.has("chips_gift") — the key always exists
+        }
         /// <summary>:87 cashable.</summary>
-        public static long Cashable(Wallet w) => throw new NotImplementedException();
+        public static long Cashable(Wallet w)
+        {
+            return Math.Max(0, w.Chips - Daily - Math.Max(0, w.ChipsGift));
+        }
         /// <summary>:92 free_in.</summary>
-        public static long FreeIn(Wallet w) => throw new NotImplementedException();
+        public static long FreeIn(Wallet w)
+        {
+            return Math.Min(w.Chips, Daily) + Math.Max(0, w.ChipsGift);
+        }
         /// <summary>:99 take_free.</summary>
-        public static long TakeFree(Wallet w, long amount, long held = 0) => throw new NotImplementedException();
+        public static long TakeFree(Wallet w, long amount, long held = 0)
+        {
+            long before = w.Chips + amount;
+            long g = Math.Max(0, w.ChipsGift);
+            long free0 = Math.Min(before, Daily) + g;
+            long cash = Math.Max(0, before - Daily - g);
+            long free = amount - Math.Min(amount, cash);
+            w.ChipsGift = Math.Max(0, free0 - free - Math.Min(w.Chips, Daily));
+            return free;
+        }
         /// <summary>:111 receive.</summary>
-        public static void Receive(Wallet w, long n, long free = 0) => throw new NotImplementedException();
+        public static void Receive(Wallet w, long n, long free = 0)
+        {
+            long f0 = FreeIn(w);
+            w.Chips += n;
+            // GDScript: if free > 0 or w.has("chips_gift") — the key always exists, so this always runs
+            w.ChipsGift = Math.Max(0, f0 + GdMath.ClampI(free, 0, n) - Math.Min(w.Chips, Daily));
+        }
         /// <summary>:119 board_stack.</summary>
-        public static long BoardStack(Wallet w) => throw new NotImplementedException();
+        public static long BoardStack(Wallet w)
+        {
+            return w.Chips - GiftOf(w);
+        }
         /// <summary>:126 row: the night board row for a wallet key (made when missing).</summary>
-        public static NightRow Row(NightBoard night, string key, string pname) => throw new NotImplementedException();
+        public static NightRow Row(NightBoard night, string key, string pname)
+        {
+            if (!night.Rows.Has(key))
+                night.Rows[key] = new NightRow { Name = pname };
+            NightRow r = night.Rows[key];
+            if (pname != "")
+                r.Name = pname;
+            return r;
+        }
         /// <summary>:138-158 night_payout: (key, smuckbucks, title) rows.</summary>
-        public static List<(string Key, long Coins, string Title)> NightPayout(NightBoard night) => throw new NotImplementedException();
+        public static List<(string Key, long Coins, string Title)> NightPayout(NightBoard night)
+        {
+            var outList = new List<(string Key, long Coins, string Title)>();
+            var played = new List<string>();
+            foreach (var kv in night.Rows)
+                if (kv.Value.Played)
+                    played.Add(kv.Key);
+            if (played.Count < MinPlayers)
+                return outList;
+            var byStack = new List<string>(played);
+            GdSort.Custom(byStack, (a, b) => night.Rows[a].Stack > night.Rows[b].Stack
+                || (night.Rows[a].Stack == night.Rows[b].Stack && string.CompareOrdinal(a, b) < 0));
+            int count = Math.Min(NightPrizes.Length, byStack.Count);
+            for (int i = 0; i < count; i++)
+                if (night.Rows[byStack[i]].Stack > 0)
+                    outList.Add((byStack[i], NightPrizes[i], GdFormat.F("High Roller #%d", i + 1)));
+            string lost = Top(night.Rows, played, "lost");
+            if (lost != "")
+                outList.Add((lost, DownBad, "DOWN BAD"));
+            string drinks = Top(night.Rows, played, "drinks");
+            if (drinks != "")
+                outList.Add((drinks, HouseThanks, "THE HOUSE THANKS YOU"));
+            return outList;
+        }
         /// <summary>:173-201 board_text.</summary>
-        public static string BoardText(NightBoard night) => throw new NotImplementedException();
+        public static string BoardText(NightBoard night)
+        {
+            var lines = new List<string> { "HIGH ROLLERS", "tonight" };
+            var ks = night.Rows.Keys();
+            GdSort.Custom(ks, (a, b) => night.Rows[a].Stack > night.Rows[b].Stack);
+            int n = 0;
+            foreach (string k in ks)
+            {
+                NightRow r = night.Rows[k];
+                if (!r.Played)
+                    continue;
+                n += 1;
+                if (n > 5)
+                    break;
+                lines.Add(GdFormat.F("%d. %s  %s", n, r.Name, Fmt(r.Stack)));
+            }
+            if (n == 0)
+            {
+                lines.Add("");
+                lines.Add("Nobody yet. Go lose some chips.");
+            }
+            string best = Top(night.Rows, ks, "best");
+            string lost = Top(night.Rows, ks, "lost");
+            string dr = Top(night.Rows, ks, "drinks");
+            lines.Add("");
+            if (best != "")
+                lines.Add(GdFormat.F("Biggest win: %s %s", night.Rows[best].Name, Fmt(night.Rows[best].Best)));
+            if (lost != "")
+                lines.Add(GdFormat.F("DOWN BAD: %s (-%s)", night.Rows[lost].Name, Fmt(night.Rows[lost].Lost)));
+            if (dr != "")
+                lines.Add(GdFormat.F("THE HOUSE THANKS YOU: %s", night.Rows[dr].Name));
+            lines.Add("Paid at 6 AM: +40 / +25 / +15 Smuckbucks");
+            return string.Join("\n", lines);
+        }
         /// <summary>:204 fmt: 12345 -&gt; "12,345".</summary>
-        public static string Fmt(long n) => throw new NotImplementedException();
+        public static string Fmt(long n)
+        {
+            string s = AbsDigits(n);   // str(absi(n)): a digit loop (Math.Abs overflows on long.MinValue)
+            string grouped = "";
+            while (s.Length > 3)
+            {
+                grouped = "," + s.Substring(s.Length - 3) + grouped;
+                s = s.Substring(0, s.Length - 3);
+            }
+            return (n < 0 ? "-" : "") + s + grouped;
+        }
+
+        /// <summary>:161-169 _top: the key with the biggest value of field (ties: the smaller key wins, only above 0).</summary>
+        static string Top(GdDict<string, NightRow> rows, List<string> keys, string field)
+        {
+            string best = "";
+            long bv = 0;
+            foreach (string k in keys)
+            {
+                long v = FieldOf(rows[k], field);
+                if (v > bv || (v == bv && v > 0 && string.CompareOrdinal(k, best) < 0))
+                {
+                    bv = v;
+                    best = k;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>rows[k].get(field, 0) for the three fields _top reads.</summary>
+        static long FieldOf(NightRow r, string field)
+        {
+            switch (field)
+            {
+                case "lost": return r.Lost;
+                case "drinks": return r.Drinks;
+                case "best": return r.Best;
+                default: return 0;
+            }
+        }
+
+        /// <summary>The decimal digits of |n| (str(absi(n)) without the Math.Abs overflow on long.MinValue).</summary>
+        static string AbsDigits(long n)
+        {
+            ulong a = n >= 0 ? (ulong)n : (ulong)(-(n + 1)) + 1UL;
+            if (a == 0)
+                return "0";
+            char[] buf = new char[20];
+            int i = buf.Length;
+            while (a > 0)
+            {
+                buf[--i] = (char)('0' + (int)(a % 10));
+                a /= 10;
+            }
+            return new string(buf, i, buf.Length - i);
+        }
     }
 
     /// <summary>chips.gd:65 night = {"night": day id, "rows": {key: row}}.</summary>
