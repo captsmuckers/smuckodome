@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Rng;
 
@@ -78,8 +79,13 @@ namespace SmuckoDome.Core.Settings
         /// <summary>:24.</summary>
         public static readonly string[] Modes = { "paintball", "kart" };
 
+        readonly GodotGlobalRandom _g;
+
         /// <summary>The global generator winner() draws from (pool.pick_random(), :214).</summary>
-        public MapVote(GodotGlobalRandom g) => throw new NotImplementedException();
+        public MapVote(GodotGlobalRandom g)
+        {
+            _g = g;
+        }
 
         /// <summary>:26 peer -&gt; map id or RANDOM.</summary>
         public GdDict<int, string> Votes { get; } = new GdDict<int, string>();
@@ -95,43 +101,214 @@ namespace SmuckoDome.Core.Settings
         public int NFit { get; private set; }
 
         /// <summary>:33-42 choices_for: copies of the base cards with Ok set; if none is Ok, all are.</summary>
-        public static List<MapCard> ChoicesFor(string modeId, int players) => throw new NotImplementedException();
+        public static List<MapCard> ChoicesFor(string modeId, int players)
+        {
+            var outList = new List<MapCard>();
+            foreach (var c in MapCatalog.Base(modeId))
+                outList.Add(c with { Ok = players <= 0 || (players >= c.Lo && players <= c.Hi) });
+            if (outList.Count > 0 && !AnyOk(outList))
+                for (int i = 0; i < outList.Count; i++)
+                    outList[i] = outList[i] with { Ok = true };   // nothing suits: every map is open
+            return outList;
+        }
+
         /// <summary>:68-74 default_choices: choices_for(mode, 0) plus (kart) every single track (Lo 1, Hi 16, Ok, Single,
         /// clip ["kart", [id]], pic res://ui/levels/kart_&lt;id&gt;.png).</summary>
-        public static List<MapCard> DefaultChoices(string modeId) => throw new NotImplementedException();
+        public static List<MapCard> DefaultChoices(string modeId)
+        {
+            var outList = ChoicesFor(modeId, 0);
+            if (modeId == "kart")
+            {
+                foreach (var (id, title) in MapCatalog.KartTracks)
+                {
+                    outList.Add(new MapCard
+                    {
+                        Id = id, Name = title, Pic = "res://ui/levels/kart_" + id + ".png",
+                        Lo = 1, Hi = 16, Ok = true, Single = true,
+                        ClipMode = "kart", ClipLevels = new[] { id },
+                    });
+                }
+            }
+            return outList;
+        }
+
         /// <summary>:78-82 default_ok.</summary>
-        public static bool DefaultOk(string modeId, string id, int players = 0) => throw new NotImplementedException();
+        public static bool DefaultOk(string modeId, string id, int players = 0)
+        {
+            foreach (var c in DefaultChoices(modeId))
+            {
+                if (c.Id == id)
+                    return players <= 0 || (players >= c.Lo && players <= c.Hi) || !AnyOk(ChoicesFor(modeId, players));
+            }
+            return false;
+        }
+
         /// <summary>:85-86 has_maps.</summary>
-        public static bool HasMaps(string modeId) => throw new NotImplementedException();
+        public static bool HasMaps(string modeId) => ChoicesFor(modeId, 0).Count > 0;
+
+        static bool AnyOk(List<MapCard> cards)
+        {
+            foreach (var c in cards)
+                if (c.Ok)
+                    return true;
+            return false;
+        }
 
         /// <summary>:114-120 begin.</summary>
-        public void Begin(string modeId, int players) => throw new NotImplementedException();
+        public void Begin(string modeId, int players)
+        {
+            Votes.Clear();
+            Lock = "";
+            Rolled = "";
+            Mode = modeId;
+            NFit = players;
+            Choices = ChoicesFor(modeId, players);
+        }
+
         /// <summary>:125-134 refit.</summary>
-        public void Refit(int players) => throw new NotImplementedException();
+        public void Refit(int players)
+        {
+            if (!Active() || players == NFit)
+                return;
+            NFit = players;
+            Choices = ChoicesFor(Mode, players);
+            foreach (int pid in Votes.Keys())   // Keys() is a copy: safe to erase while looping
+                if (!Ok(Votes[pid]))
+                    Votes.Remove(pid);
+            if (Lock != "" && !Ok(Lock))
+                Lock = "";
+        }
+
         /// <summary>:137-138 active.</summary>
-        public bool Active() => throw new NotImplementedException();
+        public bool Active() => Choices.Count > 0;
+
         /// <summary>:141-147 _ok.</summary>
-        public bool Ok(string id) => throw new NotImplementedException();
+        public bool Ok(string id)
+        {
+            if (id == Random)
+                return true;
+            foreach (var c in Choices)
+                if (c.Id == id)
+                    return c.Ok;
+            return false;
+        }
+
         /// <summary>:151-157 steps: the Ok card ids, then RANDOM.</summary>
-        public List<string> Steps() => throw new NotImplementedException();
+        public List<string> Steps()
+        {
+            var s = new List<string>();
+            foreach (var c in Choices)
+                if (c.Ok)
+                    s.Add(c.Id);
+            s.Add(Random);
+            return s;
+        }
+
         /// <summary>:161-179 ask: "map:&lt;id&gt;", "map_step:+1" / "map_step:-1", "map_lock" (host).</summary>
-        public void Ask(int pid, string what, bool host, string current) => throw new NotImplementedException();
+        public void Ask(int pid, string what, bool host, string current)
+        {
+            if (!Active())
+                return;
+            if (what.StartsWith("map:", StringComparison.Ordinal))
+            {
+                string id = what.Substring(4);
+                if (Ok(id))
+                    Votes[pid] = id;
+            }
+            else if (what.StartsWith("map_step:", StringComparison.Ordinal))
+            {
+                var s = Steps();
+                string from = Votes.Get(pid, current);
+                int i = s.IndexOf(from);
+                int d = int.Parse(what.Substring(9));
+                if (i < 0)
+                    i = d > 0 ? 0 : s.Count - 1;
+                else
+                    i = (int)GdMath.PosMod(i + d, s.Count);
+                Votes[pid] = s[i];
+            }
+            else if (what == "map_lock" && host)
+            {
+                Lock = Lock != "" ? "" : Votes.Get(pid, current);
+            }
+        }
+
         /// <summary>IMapVote: ask with current "" (returns "").</summary>
-        public string Ask(int pid, string what, bool editor) => throw new NotImplementedException();
+        public string Ask(int pid, string what, bool editor)
+        {
+            Ask(pid, what, editor, "");
+            return "";
+        }
+
         /// <summary>:182-187 tally: map id -&gt; votes among `voters` (in Votes order).</summary>
-        public GdDict<string, long> Tally(IReadOnlyList<int> voters) => throw new NotImplementedException();
+        public GdDict<string, long> Tally(IReadOnlyList<int> voters)
+        {
+            var n = new GdDict<string, long>();
+            foreach (var kv in Votes)
+                if (voters.Contains(kv.Key))
+                    n[kv.Value] = n.Get(kv.Value, 0) + 1;
+            return n;
+        }
+
         /// <summary>:191-205 leader.</summary>
-        public string Leader(IReadOnlyList<int> voters, string current) => throw new NotImplementedException();
+        public string Leader(IReadOnlyList<int> voters, string current)
+        {
+            if (Lock != "")
+                return Lock;
+            var n = Tally(voters);
+            if (n.Count == 0)
+                return current;
+            long best = -1;
+            foreach (var kv in n)
+                best = Math.Max(best, kv.Value);
+            if (n.Get(current, 0) == best)
+                return current;
+            foreach (var s in Steps())
+                if (n.Get(s, 0) == best)
+                    return s;
+            return current;
+        }
+
         /// <summary>:209-216 winner (RANDOM: one pick_random among the Ok maps; sets Rolled).</summary>
-        public string Winner(IReadOnlyList<int> voters, string current) => throw new NotImplementedException();
+        public string Winner(IReadOnlyList<int> voters, string current)
+        {
+            string w = Leader(voters, current);
+            if (w == Random)
+            {
+                var pool = Steps();
+                pool.Remove(Random);
+                w = pool.Count > 0 ? _g.PickRandom(pool) : current;   // one draw, only when the pool is not empty
+                Rolled = w;
+            }
+            return w;
+        }
+
         /// <summary>:220-225 hud.</summary>
-        public MapVoteHud Hud(IReadOnlyList<int> voters, string current) => throw new NotImplementedException();
+        public MapVoteHud Hud(IReadOnlyList<int> voters, string current)
+        {
+            var mine = new GdDict<int, string>();
+            foreach (var kv in Votes)
+                if (voters.Contains(kv.Key))
+                    mine[kv.Key] = kv.Value;
+            return new MapVoteHud
+            {
+                C = Choices,
+                V = mine,
+                Lock = Lock,
+                Cur = current,
+                Lead = Leader(voters, current),
+                N = Tally(voters),
+            };
+        }
+
         /// <summary>IMapVote: Lock != "".</summary>
-        public bool Locked => throw new NotImplementedException();
+        public bool Locked => Lock != "";
+
         /// <summary>IMapVote: Votes[pid] = id.</summary>
-        public void SetVote(int pid, string id) => throw new NotImplementedException();
+        public void SetVote(int pid, string id) => Votes[pid] = id;
+
         /// <summary>IMapVote: Lock = "".</summary>
-        public void ClearLock() => throw new NotImplementedException();
+        public void ClearLock() => Lock = "";
     }
 
     /// <summary>map_vote.gd:225 the HUD's "maps" entry {"c", "v", "lock", "cur", "lead", "n"}.</summary>
