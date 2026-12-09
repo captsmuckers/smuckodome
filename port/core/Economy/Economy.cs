@@ -45,33 +45,185 @@ namespace SmuckoDome.Core.Economy
         public const long MaxMinutes = 20;     // :22
         public const long MvpBase = 10;        // :23
         /// <summary>:15 PER_AWARD.get(kind, 0): win 30, fame 20, shame 10, anything else 0.</summary>
-        public static long PerAward(string kind) => throw new NotImplementedException();
+        public static long PerAward(string kind)
+        {
+            switch (kind)
+            {
+                case "win": return 30;
+                case "fame": return 20;
+                case "shame": return 10;
+                default: return 0;
+            }
+        }
 
         /// <summary>:63-94 _from: a wallet from parsed JSON (GdJson.Parse result: numbers are doubles), cleaned. null or an
         /// empty dict = a fresh wallet. Missing fields get defaults; int(x) is GdVar.Int, str(x) is GdVar.Str (so a name
         /// 5.0 becomes "5.0"); chips fields clamp at 0 (maxi); owned keeps unknown ids, drops repeats, str() of each
         /// element; outfit = cosmetics.Clean(d.get("outfit", {})) and then only slots whose id is owned (:91-93).</summary>
-        public static Wallet FromJson(GdDict<string, object?>? d, ICosmeticsCatalog cosmetics) => throw new NotImplementedException();
+        public static Wallet FromJson(GdDict<string, object?>? d, ICosmeticsCatalog cosmetics)
+        {
+            var w = new Wallet();
+            if (d != null && !d.IsEmpty)
+            {
+                w.Coins = GdVar.Int(d.Get("coins", (object?)StartCoins));
+                w.Chips = Math.Max(0L, GdVar.Int(d.Get("chips", (object?)0L)));
+                w.ChipsDay = GdVar.Str(d.Get("chips_day", (object?)""));
+                w.PityT = GdVar.Int(d.Get("pity_t", (object?)0L));
+                w.ChipsBought = Math.Max(0L, GdVar.Int(d.Get("chips_bought", (object?)0L)));
+                w.ChipsBoughtDay = GdVar.Str(d.Get("chips_bought_day", (object?)""));
+                w.ChipsCashed = Math.Max(0L, GdVar.Int(d.Get("chips_cashed", (object?)0L)));
+                w.ChipsCashedDay = GdVar.Str(d.Get("chips_cashed_day", (object?)""));
+                w.ChipsGift = Math.Max(0L, GdVar.Int(d.Get("chips_gift", (object?)0L)));
+                w.Earned = GdVar.Int(d.Get("earned", (object?)0L));
+                w.Name = GdVar.Str(d.Get("name", (object?)""));
+                w.Rev = GdVar.Int(d.Get("rev", (object?)0L));
+                // Keep ids this version doesn't know (renamed / removed in an update): never lose a purchase.
+                if (d.Get("owned", null) is List<object?> owned)
+                {
+                    foreach (var id in owned)
+                    {
+                        string s = GdVar.Str(id);
+                        if (!w.Owned.Contains(s))
+                            w.Owned.Add(s);
+                    }
+                }
+                w.Outfit = cosmetics.Clean(d.Get("outfit", (object?)new GdDict<string, object?>()));
+            }
+            // Only wear what you own.
+            foreach (var slot in w.Outfit.Keys())
+            {
+                if (!w.Owned.Contains(w.Outfit[slot]))
+                    w.Outfit.Remove(slot);
+            }
+            return w;
+        }
         /// <summary>The wallet as the GDScript Dictionary (the object save_wallet stringifies, wallet.gd:105): the 14 keys
         /// coins, owned, outfit, earned, name, rev, chips, chips_day, pity_t, chips_bought, chips_bought_day, chips_cashed,
         /// chips_cashed_day, chips_gift. Numbers as long, strings as string, owned as List&lt;object?&gt; of strings,
         /// outfit as GdDict&lt;string, object?&gt; of strings (loose types, so GdJson.Stringify can write it).</summary>
-        public static GdDict<string, object?> ToJson(Wallet w) => throw new NotImplementedException();
+        public static GdDict<string, object?> ToJson(Wallet w)
+        {
+            var d = new GdDict<string, object?>();
+            d["coins"] = w.Coins;
+            var owned = new List<object?>();
+            foreach (var id in w.Owned)
+                owned.Add(id);
+            d["owned"] = owned;
+            var outfit = new GdDict<string, object?>();
+            foreach (var kv in w.Outfit)
+                outfit[kv.Key] = kv.Value;
+            d["outfit"] = outfit;
+            d["earned"] = w.Earned;
+            d["name"] = w.Name;
+            d["rev"] = w.Rev;
+            d["chips"] = w.Chips;
+            d["chips_day"] = w.ChipsDay;
+            d["pity_t"] = w.PityT;
+            d["chips_bought"] = w.ChipsBought;
+            d["chips_bought_day"] = w.ChipsBoughtDay;
+            d["chips_cashed"] = w.ChipsCashed;
+            d["chips_cashed_day"] = w.ChipsCashedDay;
+            d["chips_gift"] = w.ChipsGift;
+            return d;
+        }
         /// <summary>:113-119 earnings for one finished game: PLAYED plus, for each of pid's rows, maxi(0, int(kind.substr(4)))
         /// for "pay:N" kinds (int() of a String = GdVar.Int(string)) else PerAward(kind).</summary>
-        public static long Earnings(int pid, IReadOnlyList<Award> awarded) => throw new NotImplementedException();
+        public static long Earnings(int pid, IReadOnlyList<Award> awarded)
+        {
+            long n = Played;
+            foreach (var a in awarded)
+            {
+                if (a.Peer != pid)
+                    continue;
+                string k = a.Kind;
+                n += k.StartsWith("pay:", StringComparison.Ordinal)
+                    ? Math.Max(0L, GdVar.Int(k.Substring(4)))
+                    : PerAward(k);
+            }
+            return n;
+        }
         /// <summary>:123-124 length_pay: int(seconds / 60.0) truncates toward zero.</summary>
-        public static long LengthPay(double seconds) => throw new NotImplementedException();
+        public static long LengthPay(double seconds)
+        {
+            return PerMinute * Math.Clamp((long)(seconds / 60.0) - FreeMinutes, 0, MaxMinutes);
+        }
         /// <summary>:128-129 mvp_pay (integer division).</summary>
-        public static long MvpPay(double seconds) => throw new NotImplementedException();
+        public static long MvpPay(double seconds)
+        {
+            return MvpBase + LengthPay(seconds) / 2;
+        }
         /// <summary>:133-145 buy (and wear). The texts are exact, e.g. "Not enough Smuckbucks (%d more)." via GdFormat.F.</summary>
-        public static string Buy(Wallet w, string id, ICosmeticsCatalog cosmetics) => throw new NotImplementedException();
+        public static string Buy(Wallet w, string id, ICosmeticsCatalog cosmetics)
+        {
+            if (!cosmetics.Valid(id))
+                return "That's not in the shop.";
+            if (!w.Owned.Contains(id) && cosmetics.Currency(id) == "chips")
+                return "That one's only at the casino prize counter.";
+            if (!w.Owned.Contains(id))
+            {
+                long p = cosmetics.Price(id);
+                if (w.Coins < p)
+                    return GdFormat.F("Not enough Smuckbucks (%d more).", p - w.Coins);
+                w.Coins = w.Coins - p;
+                w.Owned.Add(id);
+            }
+            w.Outfit[cosmetics.SlotOf(id)] = id;
+            return "";
+        }
         /// <summary>:152-164 buy_chips.</summary>
-        public static string BuyChips(Wallet w, long coins, string day, long rate, long cap) => throw new NotImplementedException();
+        public static string BuyChips(Wallet w, long coins, string day, long rate, long cap)
+        {
+            if (coins <= 0 || rate <= 0 || day == "")
+                return "amount";
+            long spent = w.ChipsBoughtDay == day ? w.ChipsBought : 0;
+            if (spent + coins > cap)
+                return "cap";
+            if (w.Coins < coins)
+                return "coins";
+            w.Coins = w.Coins - coins;
+            w.Chips = w.Chips + coins * rate;
+            w.ChipsBoughtDay = day;
+            w.ChipsBought = spent + coins;
+            return "";
+        }
         /// <summary>:170-182 cash_out_chips.</summary>
-        public static string CashOutChips(Wallet w, long coins, string day, long rate, long cap, long floor) => throw new NotImplementedException();
+        public static string CashOutChips(Wallet w, long coins, string day, long rate, long cap, long floor)
+        {
+            if (coins <= 0 || rate <= 0 || day == "")
+                return "amount";
+            long done = w.ChipsCashedDay == day ? w.ChipsCashed : 0;
+            if (done + coins > cap)
+                return "cap";
+            if (w.Chips - coins * rate < floor)
+                return "chips";
+            w.Chips = w.Chips - coins * rate;
+            w.Coins = w.Coins + coins;
+            w.ChipsCashedDay = day;
+            w.ChipsCashed = done + coins;
+            return "";
+        }
         /// <summary>:186-195 wear ("" id = take off). Slot must be one of cosmetics.Slots, else "?".</summary>
-        public static string Wear(Wallet w, string slot, string id, ICosmeticsCatalog cosmetics) => throw new NotImplementedException();
+        public static string Wear(Wallet w, string slot, string id, ICosmeticsCatalog cosmetics)
+        {
+            bool knownSlot = false;
+            foreach (string s in cosmetics.Slots)
+                if (s == slot)
+                {
+                    knownSlot = true;
+                    break;
+                }
+            if (!knownSlot)
+                return "?";
+            if (id == "")
+            {
+                w.Outfit.Remove(slot);
+                return "";
+            }
+            if (!w.Owned.Contains(id) || cosmetics.SlotOf(id) != slot)
+                return "You don't own that yet.";
+            w.Outfit[slot] = id;
+            return "";
+        }
     }
 
     /// <summary>The cosmetics catalogue facts the wallet needs (scripts/cosmetics.gd: valid, currency, price, slot_of, SLOTS, clean).</summary>
