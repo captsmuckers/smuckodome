@@ -1,0 +1,3 @@
+{"area":"casino_slots","case":"consts","count":1,"generator":"tools/port_export/casino_slots.gd","source":"scripts/lobby/casino/slots.gd","items":[
+{"id":"consts","in":{},"out":{"bets":[10,25,50,100],"dogs":[0,2,4],"jackpot_cut":0.03,"jackpot_seed":5000,"max_bet":100,"min_bet":10,"n":20,"spray":0.2,"spray_n":16,"start_bet":25,"stop":[0.7,1.1,1.5],"strips":[[2,1,4,2,0,1,2,4,5,4,1,2,3,1,2,4,0,2,1,3],[4,5,4,1,2,3,1,2,4,0,2,1,3,2,1,4,2,0,1,2],[1,3,1,0,3,1,2,3,1,4,5,1,3,1,0,3,1,2,3,1]],"syms":["HOT DOG","DONUT","PIE","BURGER","CAKE","TOILET"],"tease":[0,3,4,5],"tease_stop":2.3,"three":[10,5,8,15,30,-1]}}
+]}

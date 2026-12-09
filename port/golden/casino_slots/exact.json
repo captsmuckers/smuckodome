@@ -1,0 +1,9 @@
+{"area":"casino_slots","case":"exact","count":7,"generator":"tools/port_export/casino_slots.gd","source":"scripts/lobby/casino/slots.gd","items":[
+{"id":"exact","in":{},"out":{"hit":0.31,"jackpot_1_in":8000,"rtp":0.906}},
+{"id":"lab_rtp n=1 seed=777","in":{"n":1,"seed":777},"out":{"base":0.0,"exact":0.906,"exact_hit":0.31,"hit":0.0,"jackpot_1_in":8000,"jackpot_rtp":0.0,"jackpots":0,"near_miss":0.0,"ok":false,"rtp":0.0,"tease":0.0,"wins_by_mult":[]}},
+{"id":"lab_rtp n=40 seed=777","in":{"n":40,"seed":777},"out":{"base":0.514,"exact":0.906,"exact_hit":0.31,"hit":0.25,"jackpot_1_in":8000,"jackpot_rtp":0.0,"jackpots":0,"near_miss":0.0,"ok":false,"rtp":0.514,"tease":0.05,"wins_by_mult":[[2,8],[4,2]]}},
+{"id":"lab_rtp n=1000 seed=777","in":{"n":1000,"seed":777},"out":{"base":0.969,"exact":0.906,"exact_hit":0.31,"hit":0.307,"jackpot_1_in":8000,"jackpot_rtp":0.0,"jackpots":0,"near_miss":0.031,"ok":false,"rtp":0.969,"tease":0.077,"wins_by_mult":[[2,234],[4,25],[8,10],[5,31],[10,2],[30,1],[15,4]]}},
+{"id":"lab_rtp n=20000 seed=777","in":{"n":20000,"seed":777},"out":{"base":0.9500000000000001,"exact":0.906,"exact_hit":0.31,"hit":0.32,"jackpot_1_in":8000,"jackpot_rtp":0.0,"jackpots":0,"near_miss":0.028,"ok":false,"rtp":0.9500000000000001,"tease":0.064,"wins_by_mult":[[2,4979],[4,544],[8,204],[5,561],[10,30],[30,33],[15,53]]}},
+{"id":"lab_rtp n=5000 seed=3","in":{"n":5000,"seed":3},"out":{"base":0.912,"exact":0.906,"exact_hit":0.31,"hit":0.315,"jackpot_1_in":8000,"jackpot_rtp":0.003,"jackpots":1,"near_miss":0.026000000000000002,"ok":false,"rtp":0.915,"tease":0.062,"wins_by_mult":[[2,1261],[5,112],[8,46],[4,128],[15,17],[30,10],[10,2]]}},
+{"id":"lab_rtp n=3000 seed=-1","in":{"n":3000,"seed":-1},"out":{"base":0.931,"exact":0.906,"exact_hit":0.31,"hit":0.317,"jackpot_1_in":8000,"jackpot_rtp":0.022,"jackpots":2,"near_miss":0.032,"ok":false,"rtp":0.9530000000000001,"tease":0.063,"wins_by_mult":[[2,734],[4,91],[15,8],[8,34],[5,71],[10,3],[30,7]]}}
+]}
