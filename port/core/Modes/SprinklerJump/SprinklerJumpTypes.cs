@@ -36,6 +36,25 @@ namespace SmuckoDome.Core.Modes.SprinklerJump
         public Dictionary<int, string> Names = new Dictionary<int, string>();
     }
 
+    /// <summary>One body against the arms' sweep in one tick (game.gd:491-511, the inner part of _hits_tick):
+    /// Hit = soaked (by the high arm when High; the scan stops there); Cleared / Ducked = clean crossings of a low /
+    /// high arm before that (or all of them when not hit).</summary>
+    public readonly struct SjHit
+    {
+        public readonly bool Hit;
+        public readonly bool High;
+        public readonly int Cleared;
+        public readonly int Ducked;
+
+        public SjHit(bool hit, bool high, int cleared, int ducked)
+        {
+            Hit = hit;
+            High = high;
+            Cleared = cleared;
+            Ducked = ducked;
+        }
+    }
+
     /// <summary>What a call asked the engine to do, in order.</summary>
     public enum SjCallKind
     {
