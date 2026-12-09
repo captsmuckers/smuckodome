@@ -74,9 +74,9 @@ func perch_pick(lo: float, hi: float) -> Dictionary:
 			continue
 		if str(it.id) in VEHICLES and _veh() >= 1:
 			continue
+		if cap_left(it) < 1:
+			continue
 		var w := float(HERO.get(it.id, 1.0)) / (1.0 + 1.5 * float(idn.get(it.id, 0)))
-		if _fresh(it) == "":
-			w *= 0.05
 		opts.append([it, a, b])
 		ws.append(w)
 	if opts.is_empty():
@@ -114,10 +114,24 @@ func _veh() -> int:
 func perch_n(it: Dictionary, h: float) -> int:
 	var w := float(it.r[0]) * h
 	var n := 1
-	while n < int(it.n) and n * w < 0.95:
+	var most := mini(int(it.n), maxi(1, cap_left(it)))
+	while n < most and n * w < 0.95:
 		n += 1
-	if n < int(it.n) and rng.chance(0.3) and (n + 1) * w < 2.4:
+	if n < most and rng.chance(0.3) and (n + 1) * w < 2.4:
 		n += 1
+	return n
+
+
+## A model at most this many times on a floor.
+func _cap(it: Dictionary) -> int:
+	return MAX_USE_SHELF if th == 5 and str(it.id) in ["bookcase", "tallshelf"] else MAX_USE
+
+
+## How many more of the item's units this floor can take (its models under their cap).
+func cap_left(it: Dictionary) -> int:
+	var n := 0
+	for m in it.v:
+		n += maxi(0, _cap(it) - int(uses.get(m, 0)))
 	return n
 
 
@@ -141,7 +155,7 @@ func _fresh(it: Dictionary) -> String:
 	var bu := 999
 	for m in it.v:
 		var u := int(uses.get(m, 0))
-		if u < (MAX_USE_SHELF if th == 5 and str(it.id) in ["bookcase", "tallshelf"] else MAX_USE) and u < bu:
+		if u < _cap(it) and u < bu:
 			bu = u
 			best = m
 	return best
@@ -153,8 +167,8 @@ func _variant(it: Dictionary) -> String:
 	for m in it.v:
 		lo = mini(lo, int(uses.get(m, 0)))
 	for m in it.v:
-		if int(uses.get(m, 0)) == lo:
-			opts.append(m)
+		if int(uses.get(m, 0)) == lo or int(uses.get(m, 0)) < _cap(it) and rng.chance(0.35):
+			opts.append(m)   # (the least used, now and then another one still under its cap: not always in turn)
 	var m: String = opts[rng.i(0, opts.size() - 1)]
 	uses[m] = int(uses.get(m, 0)) + 1
 	return m
@@ -194,6 +208,8 @@ func emit(it: Dictionary, h: float, n: int, pair: bool, c: Vector2, f: Vector2, 
 func prop(m: String, p: Vector3, h: float, f: Vector2, fp := Vector2.ZERO, yaw_add := 0.0) -> Dictionary:
 	var r: Array = Cat.DRESS.get(m, [1.0, 1.0])
 	var s := fp if fp != Vector2.ZERO else Vector2(float(r[0]) * h, float(r[1]) * h)
+	if int(uses.get(m, 0)) >= MAX_USE:
+		return {"f": "skip", "x": p.x, "z": p.z}   # (layout() drops these: a model at most MAX_USE times, dressing too)
 	uses[m] = int(uses.get(m, 0)) + 1
 	return {"f": "prop", "m": m, "x": snappedf(p.x, 0.001), "z": snappedf(p.z, 0.001), "y": snappedf(p.y, 0.001), "w": snappedf(s.x, 0.001),
 		"h": snappedf(h, 0.001), "d": snappedf(s.y, 0.001), "yaw": yaw_of(f) + yaw_add}
@@ -276,6 +292,18 @@ const FILL := [
 ## front facing +z (into the room); procgen.gd turns and moves it (place()). run groups: their length along the
 ## wall in "len". {} when the room has run out of a piece (variety) or the recipe can't be made.
 func layout(g: Array, col: Color) -> Dictionary:
+	var out := _layout(g, col)
+	if not out.is_empty():
+		out.recs = (out.recs as Array).filter(func(r): return str(r.f) != "skip")
+		var solid := false
+		for r in out.recs:
+			solid = solid or str(r.f) == "blk"
+		if not solid:
+			return {}
+	return out
+
+
+func _layout(g: Array, col: Color) -> Dictionary:
 	match str(g[0]):
 		"run":
 			return _run(g[1], str(g[2]), col)
@@ -292,13 +320,13 @@ func layout(g: Array, col: Color) -> Dictionary:
 ## A run along a wall: the pieces side by side, backs on the wall (z = 0 is the wall, the run faces +z).
 func _run(segs: Array, extra: String, col: Color) -> Dictionary:
 	var seq: Array = []
+	var want := {}   # units of each item this run takes (within what the floor has left of it)
 	for s in segs:
 		var it := item(str(s[0]))
 		if it.is_empty():
 			continue
-		var n := rng.i(int(s[1]), int(s[2]))
-		if n > 0 and _fresh(it) == "":
-			n = mini(n, 1) if int(s[1]) > 0 else 0
+		var n := mini(rng.i(int(s[1]), int(s[2])), cap_left(it) - int(want.get(it.id, 0)))
+		want[it.id] = int(want.get(it.id, 0)) + maxi(n, 0)
 		if n > 0:
 			seq.append([it, n])
 	if seq.is_empty():
@@ -364,12 +392,18 @@ func _run_extra(extra: String, recs: Array, pieces: Array, len: float) -> void:
 					var parts: Array = []
 					for i in n:
 						var m: String = cabs[rng.i(0, cabs.size() - 1)]
+						for cm in rng.shuffled(cabs):
+							if int(uses.get(cm, 0)) < MAX_USE:
+								m = cm
+						if int(uses.get(m, 0)) >= MAX_USE:
+							continue
 						uses[m] = int(uses.get(m, 0)) + 1
 						parts.append({"m": m, "x": snappedf(float(r.x) - cw * 0.5 + (i + 0.5) * cw / n, 0.001), "z": snappedf(WALL_GAP + 0.19, 0.001),
 							"y": 1.5, "w": snappedf(cw / n, 0.001), "h": 0.7, "d": 0.38, "yaw": 0.0})
-					recs.append({"f": "blk", "x": float(r.x), "z": snappedf(WALL_GAP + 0.19, 0.001), "w": cw, "d": 0.38, "top": 2.2, "y0": 1.5,
-						"col": r.col, "fur": "upper", "parts": parts})
-					pieces.append({"rect": Rect2(float(r.x) - cw * 0.5, WALL_GAP, cw, 0.38), "top": 2.2})
+					if parts.size() == n:
+						recs.append({"f": "blk", "x": float(r.x), "z": snappedf(WALL_GAP + 0.19, 0.001), "w": cw, "d": 0.38, "top": 2.2, "y0": 1.5,
+							"col": r.col, "fur": "upper", "parts": parts})
+						pieces.append({"rect": Rect2(float(r.x) - cw * 0.5, WALL_GAP, cw, 0.38), "top": 2.2})
 				var tp := float(r.top)
 				if rng.chance(0.5):
 					var m2: String = ["furniture/kitchenMicrowave", "kaykit_kitchen/pot_A", "kaykit_kitchen/jar_A_large", "kaykit_kitchen/bowl"][rng.i(0, 3)]
@@ -378,8 +412,9 @@ func _run_extra(extra: String, recs: Array, pieces: Array, len: float) -> void:
 			for r in low:
 				if rng.chance(0.6):
 					recs.append(prop("props/toolbox", Vector3(float(r.x) + rng.f(-0.2, 0.2), float(r.top), 0.45), 0.25, Vector2(1, 0)))
-			if not low.is_empty():
+			if not low.is_empty() and int(uses.get("pegboard", 0)) < 2:
 				recs.append({"f": "prop", "m": "pegboard", "x": 0.0, "z": 0.06, "y": 1.35, "w": minf(len, 2.6), "h": 1.3, "d": 0.06, "yaw": 0.0})
+				uses["pegboard"] = int(uses.get("pegboard", 0)) + 1
 		"tires":
 			recs.append(prop("props/traffic-cone", Vector3(len * 0.5 + 0.35, 0, 0.35), 0.6, Vector2(0, 1)))
 		"desk":
@@ -565,7 +600,7 @@ func _make_set_in(name: String, col: Color) -> Dictionary:
 
 func _add(recs: Array, pieces: Array, col: Color, id: String, c: Vector2, f: Vector2, n := 1, pair := false, h := -1.0) -> bool:
 	var it := item(id)
-	if it.is_empty() or _fresh(it) == "":
+	if it.is_empty() or cap_left(it) < n * (2 if pair else 1):
 		return false
 	var hh := h if h > 0.0 else snappedf(rng.f(float(it.h[0]), float(it.h[1])), 0.05)
 	hh = clampf(hh, float(it.h[0]), float(it.h[1]))

@@ -241,6 +241,8 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 		if not it.is_empty():
 			used.append_array(it.rects)
 			extra.append(it)
+	if extra.size() + decoys.size() < MIN_DECOYS:
+		return {"why": "too few dead ends (%d)" % (extra.size() + decoys.size())}   # (before the room is furnished and checked)
 	# The room's own furniture (rooms.gd PLAN): runs along the walls, sets out in the room, tall pieces, things
 	# hung from the ceiling. Each group is one extra.
 	var sets: Array = []
