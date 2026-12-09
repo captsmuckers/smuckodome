@@ -81,9 +81,9 @@ namespace SmuckoDome.Net
     /// Own-player movement prediction (docs/designs/game_feel_guide.md "Tier 2"; designed into phase 2, switched on
     /// per mode, Floor Is Lava first). Only walking, sprinting, jumping, air control, mantling and climbing are
     /// predicted; grabs, carries, knock-downs and vehicles call <see cref="Suspend"/>.
-    /// The body's movement step is ONE function both sides call with the same input (IPredictedMover.Step).
-    /// Phase 2 decides whether this is built on FishNet's replicate/reconcile or on the snapshot's last-input
-    /// echo; game code only sees this interface either way.
+    /// The body's movement step is ONE function both sides call with the same input (Core.Net.IPredictedMover<TState>.Step).
+    /// Phase 2 decision (port/PHASE2.md "Prediction"): our own input echo over INetFacade (Core.Net.PredictionClient,
+    /// ServerInputQueue, OwnStateMsg), not FishNet's replicate/reconcile; game code only sees this interface.
     /// </summary>
     public interface IPrediction
     {
@@ -91,20 +91,16 @@ namespace SmuckoDome.Net
         bool Enabled { get; }
         /// <summary>Client: an input frame was sampled for tick `seq`; run the step locally and remember it.</summary>
         void LocalInput(in InputFrame input, uint seq);
-        /// <summary>Client: the server's state for my body arrived with the last input it applied. If the error is over
-        /// the margin, re-run the stored inputs after `lastSeq` and blend the drawn body over ~0.1 s (never snap).</summary>
-        void ServerState(uint lastSeq, System.Numerics.Vector3 position, System.Numerics.Vector3 velocity, int flags);
+        /// <summary>Client: the server's state for my body arrived with the last input it applied (OwnStateMsg: the
+        /// whole mover state, hidden timers included, so a replay starts from the right place). If the error is over
+        /// the margin, re-run the stored inputs after LastSeq and blend the drawn body over ~0.1 s (never snap).
+        /// (Phase 2: was (lastSeq, position, velocity, flags); position and velocity alone can't replay a jump buffer.)</summary>
+        void ServerState(OwnStateMsg msg);
         /// <summary>Server-driven for a while (grab, carry, knock-down, vehicle): the client follows snapshots.</summary>
         void Suspend(bool suspended);
     }
 
-    /// <summary>The deterministic movement step both server and predicting client run (feel guide tier 2 rule 2).
-    /// Implemented by the player body in phase 2 (Claude).</summary>
-    public interface IPredictedMover
-    {
-        /// <summary>Advance one fixed tick from `input`. Must not read anything only the server knows.</summary>
-        void Step(in InputFrame input, float dt);
-        System.Numerics.Vector3 Position { get; set; }
-        System.Numerics.Vector3 Velocity { get; set; }
-    }
+    // IPredictedMover moved to port/core/Net/Prediction.cs as IPredictedMover<TState> (phase 2): the reconcile logic
+    // (PredictionClient, ServerInputQueue) is engine-free and tested with dotnet. IPrediction above is implemented by
+    // SmuckoDome.Net.PredictionDriver, a thin wrapper over Core.Net.PredictionClient (port/PHASE2.md "Prediction").
 }

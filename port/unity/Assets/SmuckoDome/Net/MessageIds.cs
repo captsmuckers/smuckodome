@@ -24,6 +24,9 @@ namespace SmuckoDome.Net
         public const ushort Board = 14;          // game.gd:1139 _c_board
         public const ushort PregameAsk = 15;     // game.gd:586 pregame_ask
         public const ushort AskEndMatch = 16;    // game.gd:452 ask_end_match
+        public const ushort OwnState = 17;       // NEW (phase 2): the owner's body state + last applied input (Core.Net.OwnStateMsg)
+        public const ushort HaveBody = 18;       // player.gd:285 _s_have_body
+        public const ushort Hand = 19;           // player.gd:2085 _c_hand
         public const ushort ButtonPress = 20;    // world_buttons.gd:592 s_press
         public const ushort ButtonHover = 21;    // world_buttons.gd:600 s_hover
         public const ushort ButtonHello = 22;    // world_buttons.gd:606 s_hello

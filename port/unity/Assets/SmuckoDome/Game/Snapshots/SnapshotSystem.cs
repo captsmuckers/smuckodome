@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SmuckoDome.Core.Net;
 using SmuckoDome.Game.Entities;
 
 namespace SmuckoDome.Game.Snapshots
@@ -30,23 +31,7 @@ namespace SmuckoDome.Game.Snapshots
         void ClientTick(double dt);
     }
 
-    /// <summary>One snapshot row on the wire: id, pos (3 floats), quat (4 floats), flags (game.gd:745-747).</summary>
-    public struct SnapshotRow
-    {
-        public int Eid;
-        public System.Numerics.Vector3 Position;
-        public System.Numerics.Quaternion Rotation;
-        public int Flags;
-    }
-
-    public static class SnapshotRules
-    {
-        public const double Interval = 1.0 / 30.0;   // game.gd:47
-        public const double HudInterval = 0.2;       // game.gd:48
-        public const int Chunk = 32;                 // game.gd:712
-        public const int FullEvery = 30;             // game.gd:713
-        public const double Jump = 8.0;              // game.gd:778
-        public const double MoveEpsSq = 0.000004;    // game.gd:741
-        public const double RotDot = 0.99999;        // game.gd:742
-    }
+    // SnapshotRow and SnapshotRules moved to port/core/Net (SnapRow, SnapshotRules) in phase 2, with the engine-free
+    // sender (SnapshotSender), receiver (SnapshotReceiver), wire format (SnapshotCodec) and interest zones
+    // (InterestZones). The Unity SnapshotSystem is a thin adapter over those: port/PHASE2.md "Snapshots".
 }

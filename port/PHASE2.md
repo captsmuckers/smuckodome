@@ -1,0 +1,530 @@
+# Unity port, phase 2: the vertical slice
+
+Goal (docs/designs/unity_port_plan.md, phase table): **two real clients on a dedicated server play one full match
+and return to the yard.** Unity 6000.3.30f1, FishNet 4.7.4 (UPM git URL), conventions in port/CONVENTIONS.md.
+
+This file is the design a later session implements. Every behaviour it relies on is cited `file:line` in the Godot
+tree (master 9e596b8). The engine-free parts already exist in `port/core` with tests (section 7). Anything marked
+**verify** depends on a FishNet or Unity detail that could not be checked without the editor (the VM has no
+licence yet); check it in the first editor session before building on it.
+
+Contents: 1 Network. 2 Player body. 3 Camera rig. 4 The slice (files, build order, lab assertions, local-model
+cards). 5 Risks and unknowns. 6 Open questions for the owner. 7 What is already written.
+
+---
+
+## 1. Network
+
+### 1.1 What the Godot build does (the behaviour to keep)
+
+| Thing | Godot | Where |
+| --- | --- | --- |
+| Transport | ENet, one server peer, `MAX_PLAYERS + MAX_SPECTATORS` (16 + 4) slots | net.gd:20, :32, :74-84 |
+| Throttle | ENet packet throttle off (`throttle_configure(5000, 2, 0)`): it dropped snapshots and voice under load | net.gd:122-142 |
+| Physics / server tick | 60 Hz (`physics_ticks_per_second=60`), Jolt | project.godot:29-30 |
+| Channels | ch 0: every reliable RPC and the unreliable fx/sfx; ch 1: input, snapshots, HUD (unreliable_ordered); ch 2: voice (unreliable_ordered) | game.gd:690, :697, :781, :1177; voice.gd:438, :518 |
+| Input | every physics tick, client to server, `_s_input_ex(m, r, aim, b, o, pc, d)`; the server keeps only the newest per peer | game.gd:620-705 |
+| Press counters | taps survive packet loss: 4-bit counters per button, client-timed press lengths | press_track.gd:1-39, player.gd:620-648 |
+| Snapshots | 30 Hz (`SNAP_INTERVAL`), 32 rows a packet, skip bodies that moved < 2 mm and turned < dot 0.99999 with the same flags, full refresh every 30th | game.gd:47, :708-757 |
+| Interest zones | mode `net_zones`: one stream per zone, each to the peers in that zone (spectators get all) | mode.gd:57-68, game.gd:721-770, lobby.gd:72, :1028-1034, casino_area.gd:551-566 |
+| Snapshot apply | > 8 m from the puppet = teleport at the next tick; else the target ramps old to new over one interval | game.gd:778-827 |
+| Puppet follow | `pos.lerp(tgt, 1 - exp(-18 dt))`, slerp the same (props, players); 20 for kinematic bodies and vehicles | player.gd:304-307, prop.gd:215-218, kinematic.gd:51-54, vehicle.gd:421-424 |
+| Render interpolation | on for networked bodies only; a teleport guard resets it | main.gd:41-48, game.gd:263, :854-887, interp.gd:1-28 |
+| Spawn / despawn | reliable, with a spawn log replayed to late joiners | game.gd:240-298 |
+| HUD | `mode.hud()` dictionary, 5 Hz, unreliable_ordered | game.gd:397-422, :1177-1180 |
+| Fx / sfx | unreliable, to everyone in the audience | game.gd:1073-1107 |
+| Broadcast | to `Net.audience()` (players + spectators) minus peer 1, only peers actually connected | game.gd:1113-1117, net.gd:372-373 |
+| Late join | roster, then `_c_load_mode`, the spawn log, the new player's body, an announce | net.gd:292-301, :340-346, game.gd:327-335 |
+| Own body handshake | the client tells the server it has its body before per-tick hand state is sent | player.gd:269-288, :2045-2093 |
+| Version / password / ban | `register(name, pass, version)`; mismatches get `_c_rejected` then a disconnect after 0.5 s | net.gd:244-282 |
+| Fake lag | `--fake-lag=MS,JITTER,LOSS%`: a UDP relay on the client, the host's own input through a 2-leg delay line | fake_lag.gd:1-152, net.gd:99-119, game.gd:675-684, main.gd:61-62 |
+
+### 1.2 FishNet setup
+
+- One `NetworkManager` in Boot.unity (FIRST_OPEN.md step 5) with **Tugboat** (LiteNetLib UDP). No NetworkObjects
+  for game entities and no NetworkTransform: entities replicate through our own snapshot system so the timing,
+  thresholds and zones stay the Godot ones (SnapshotSystem.cs summary). FishNet is the transport, the connection
+  list and the tick clock.
+- **TimeManager**: tick rate 60, `PhysicsMode = Disabled`. GameSession steps physics itself
+  (`Physics.Simulate(1f / 60f)`) inside the tick, after game logic, which is Godot's order (scripts'
+  `_physics_process` run, then the physics step). Unity Physics Simulation Mode = Script (FIRST_OPEN.md step 3).
+- **Channels**: FishNet has `Channel.Reliable` and `Channel.Unreliable` only. Godot's `unreliable_ordered` becomes
+  Unreliable plus our own sequence numbers (1.6). Voice, snapshots and input therefore need no separate transport
+  channel: ordering is per stream in our envelope, so a lost HUD packet can no longer stall nothing and a late
+  snapshot can't drop a HUD.
+- **Throttle**: LiteNetLib has no ENet-style throttle. Keep Tugboat's defaults; set `UnreliableMtu` from the
+  transport (`TransportManager.GetMTU(channel)`, **verify** the 4.7.4 name) minus our envelope.
+- **Authentication**: no FishNet Authenticator. A connection is accepted by the transport; the client then sends
+  `Register` (MessageIds.Register) and the server runs net.gd:244-282 (version, password, kick ban, name clean-up,
+  duplicate names). Until registered, a peer is not in `Audience` and receives nothing but `Players`/`Rejected`,
+  exactly as `_bcast` skips peers not in `Net.players` (game.gd:1113-1117).
+- **Peer ids**: as INetFacade.cs says: 1 = server/host, client = FishNet ClientId + 2, bots 800+/900+ (no
+  connection). Never compare ids to a number to tell people from bots (net.gd:204-212): use `Roster.IsPeer`.
+
+### 1.3 The envelope (one FishNet broadcast for every message)
+
+`SdPacket : IBroadcast` (struct, in SmuckoDome.Net) carries `ushort Id`, `byte Stream`, `ushort Seq`,
+`ArraySegment<byte> Body`. A hand-written FishNet serializer pair (`WriteSdPacket(this Writer, SdPacket)` /
+`ReadSdPacket(this Reader)`) writes Id, Stream, Seq and the body with its length (**verify** the 4.7.4 writer
+method for a length-prefixed segment, e.g. `WriteArraySegmentAndSize`). Body = `INetMessage.Write(NetWriter)`
+(port/core/Net/NetTypes.cs; card L1-00c fills it). On receive the facade decodes the body **inside the callback**
+(FishNet reuses its read buffer), drops it if `SeqFilter.Accept(stream, seq)` says stale (UnreliableOrdered only),
+and calls the handler registered for Id. Envelope overhead: 2 + 1 + 2 + 2 (length) = 7 bytes.
+
+Sending: `ToAll / ToPeer / ToSome / ToServer` (INetFacade.cs) look up the id from the type (Register<T>), write the
+body once into a reused NetWriter, and call `ServerManager.Broadcast(conn, packet, requireAuthenticated: false,
+channel)` per recipient (Reliable -> Channel.Reliable; Unreliable and UnreliableOrdered -> Channel.Unreliable).
+`ToAll` also runs the local handler when this process has a player (the host's own copy, game.gd:1073-1077).
+Streams for UnreliableOrdered get their numbers from one `SeqCounter` per recipient on the server and one on the
+client (port/core/Net/SeqFilter.cs).
+
+### 1.4 Message ids
+
+Existing table: port/unity/Assets/SmuckoDome/Net/MessageIds.cs (core 1-99, modes 100+ in blocks of 20). Phase 2
+adds **17 OwnState** (prediction echo), **18 HaveBody** (player.gd:285), **19 Hand** (player.gd:2085). The slice
+also needs ids for chat/voice only if they are in the slice (they are not, 4.1). Delivery and stream per message:
+
+| Id | Message | Godot | Delivery | Stream |
+| --- | --- | --- | --- | --- |
+| 1 Register | name, pass, version | net.gd:245 | Reliable | - |
+| 2 Players / 3 Rejected / 36 BotsMode | roster, refusal, BOTS ON/OFF | net.gd:483, :478, :472 | Reliable | - |
+| 4 LoadMode | mode id | game.gd:214 | Reliable | - |
+| 5 Spawn / 6 Despawn | eid, kind, pos, yaw-quat, SpawnData | game.gd:251, :290 | Reliable | - |
+| 7 Snapshot | SnapshotMsg (tick + rows) | game.gd:782 | Unreliable | per-entity tick (1.5) |
+| 8 Input | InputMsg (newest 3 frames) | game.gd:698 | Unreliable | per-frame Seq (1.7) |
+| 9 Hud | typed HudData | game.gd:1178 | UnreliableOrdered | 1 |
+| 10-14 Announce, Fx, Sfx, Card, Board | | game.gd:1127, :1081, :1103, :1172, :1139 | Reliable / Unreliable (Fx, Sfx) / Reliable | - |
+| 15 PregameAsk / 16 AskEndMatch | client requests | game.gd:586, :452 | Reliable | - |
+| 17 OwnState | OwnStateMsg | new | Unreliable | LastSeq (1.7) |
+| 18 HaveBody / 19 Hand | | player.gd:285, :2085 | Reliable / UnreliableOrdered | 19: stream 2 |
+| 20-27 world buttons | | world_buttons.gd:591-668 | Reliable | - |
+| mode state `_c_state` | per mode | e.g. grandmas_nap/game.gd:1495-1505 | UnreliableOrdered | 16 + mode-chosen |
+
+Stream numbers 0-15 are core, 16-255 belong to the loaded mode; a mode load resets every mode stream on both sides
+(LoadMode is reliable and ordered before the new mode's first state message).
+
+### 1.5 Snapshots
+
+Server, every tick, a 30 Hz accumulator exactly as game.gd:393-396 (`_snap_t += dt; if >= 1/30`: with dt = 1/60
+that is every second tick). Then:
+
+1. Build the `SnapEntity` list from `Entities` in their GdDict order: eid, `NetSync`, physics pose (rb.position /
+   rotation in Godot space), `NetFlags`, and `Zone = mode.NetZone(e)` when `mode.NetZones` (else "").
+2. `SnapshotSender.Send(list, zoned, chunk => ...)` (port/core/Net/SnapshotSender.cs) does game.gd:718-757: the skip
+   rule, full refresh every 30th, buckets per zone in first-seen order, a chunk out as soon as it holds
+   `SnapshotRules.Chunk` rows, then the rest; on a full refresh it forgets entities that no longer exist.
+   Chunk size: `min(32, SnapshotCodec.RowsFor(UnreliableMtu))` so a packet never fragments (game.gd:708-712).
+3. Each chunk: `InterestZones.Recipients(zone, audience, connected, peerZone, into)` (game.gd:760-769), then one
+   `SnapshotMsg` (tick + rows, 5 + 36 n bytes, port/core/Net/SnapshotCodec.cs) to each recipient.
+4. `snap_refresh` (game.gd:774-775; casino_area.gd:352, :466, :489 call it when someone changes zone) =
+   `SnapshotSender.Refresh()`.
+
+Client: the Snapshot handler calls `SnapshotReceiver.Apply(tick, rows)` (port/core/Net/SnapshotReceiver.cs):
+NEW per-entity stale drop (a row older than the newest applied for that entity is skipped: this replaces ENet's
+per-channel unreliable_ordered and is strictly better, because chunks of one tick no longer drop each other), then
+game.gd:784-799 per row. At the start of every client tick `TickBegin(dt)` runs `_apply_jumps` then `_apply_ramps`
+(game.gd:355-359), then each puppet entity runs `SnapshotReceiver.Follow(entity, rate, dt)` (18 or 20, see 1.1).
+`Clear()` on LoadMode (game.gd:217), `Forget(eid)` on Despawn.
+
+Drawing: puppets are kinematic Rigidbodies moved in the tick; the visual child is placed every frame from a
+`TickInterp` (port/core/Net/TickInterp.cs) fed at the end of each tick, which also does the teleport guard of
+game.gd:872-887 (1.5 m + 80 m/s x dt). Jumps call `TickInterp.Reset`. This replaces `Rigidbody.interpolation`,
+which does not run when physics is stepped by script (risk R3).
+
+### 1.6 Sequence numbers for unreliable ordered state
+
+`Seq16` / `SeqCounter` / `SeqFilter` (port/core/Net/SeqFilter.cs): 16-bit serial-number arithmetic, newer = (b - a)
+mod 65536 in 1..32767; per stream; the first message of a stream is always accepted; an older or equal one is
+dropped and counted. Used for HUD, mode state, Hand and voice frames. Snapshots, input and OwnState carry their own
+32-bit tick/seq instead (a per-entity or per-input check is finer than a per-stream one).
+
+### 1.7 Input, the server tick and prediction
+
+Client, every tick (game.gd:620-688): sample the Input System into an `InputFrame` (NetTypes.cs) with the same
+rules (pre-match screen up = no movement, game.gd:662-664; a mode's `LocalInputBits`, :660-661), step `PressTrack`
+(port/core/Net/PressTrack.cs), set `Seq = client tick`, and send an `InputMsg` with this frame and the two before
+it (port/core/Net/InputWire.cs). On the host the frame goes straight into the queue (through `HostInputLag` when
+`--fake-lag` is on, game.gd:675-684; port/core/Net/FakeLagProxy.cs).
+
+Server, per connected player: a `ServerInputQueue` (port/core/Net/Prediction.cs). Every received frame goes through
+`InputSanitize.FromWire` (game.gd:701-704) and into the queue. Two modes:
+
+- **Latest** (every mode that does not predict; Godot's rule, game.gd:697-705): only the newest frame counts; an
+  older one arriving later is dropped; a tick with nothing new keeps the last frame.
+- **Ordered** (a mode with `PredictMovement`): every frame applied once, in Seq order, one per tick; duplicates
+  dropped; at most 6 queued (the oldest go: the client ran ahead); an empty queue repeats the last frame (safe:
+  press counters never repeat a press). `LastApplied` is echoed in OwnState.
+
+Each tick the session writes `Inputs[pid] = queue.Next()` before `mode.ServerTick` (game.gd:365-379 order), so
+modes still read `Game.Inputs` exactly as they read `game.inputs`.
+
+Prediction (feel guide tier 2, game_feel_guide.md:38-45; decision: **our own input echo over INetFacade, not
+FishNet's replicate/reconcile**, because FishNet's CSP needs the body to be a predicted NetworkObject with its own
+replication, which would fight the snapshot system, the spawn log and the party bodies):
+
+- Server, every tick while the mode predicts: `OwnStateMsg { LastSeq, Suspended, State }` to the body's owner only.
+  `State` is the kinematic mover's full state (position, velocity, and every timer the step reads: coyote, jump
+  buffer, jump cooldown, air kind, rise flag, air cap, crisp own/nv/frame, mantle/climb state), written by the mover.
+- Client: `PredictionClient<PlayerMoveState>` (Prediction.cs). `LocalInput` steps the mover at once and remembers
+  the input and the state it produced (128 ticks). `ServerState` compares the prediction for `LastSeq` with the
+  server's (0.03 m, 0.25 m/s, plus an optional hidden-state check); off = restore the server state, replay every
+  later input, add the jump to a visual offset that decays at 30/s (95 % gone in 0.1 s); over 8 m = no smoothing.
+  `Suspend(true)` while the server drives the body (grab, carry, knocked, vehicle, frozen, eliminated: the
+  `Suspended` bit); on resume the next server state is taken as is.
+- The predicted body's own snapshot rows are ignored by the owner while not suspended (the puppet path is for
+  other players, who stay interpolated: game_feel_guide.md:44).
+- Off by default (`ModeBase.PredictMovement`); the slice turns it on only in the prediction lab (4.3 step 7).
+
+### 1.8 Late join and spectators
+
+Order on the server when a peer registers (keep it; every step is reliable and FishNet keeps reliable order):
+
+1. `Players` roster and `BotsMode` to everyone (net.gd:292-301, :340-346).
+2. `LoadMode(mode_id)` to the joiner (game.gd:330), then every `Spawn` in the spawn log (game.gd:331-333).
+3. The joiner's body: `spawn_player` (game.gd:301-309, :334) broadcast to all, `Announce("%s joined")` (:335).
+4. The mode's own catch-up (casino zones `_c_zones` on the next tick, casino_area.gd:355-360; world buttons answer
+   the client's `ButtonHello` with every LED, world_buttons.gd:605-608; the HUD on its next 0.2 s).
+5. Positions: still bodies arrive with the next full refresh (at most 1 s, game.gd:713). Keep that (no behaviour
+   change); a moving body arrives with the next snapshot.
+6. The client sends `HaveBody` when its own body exists (player.gd:269-288); only then does the server send `Hand`.
+
+Spectators (`--spectate`): the same catch-up without a body (spectator.gd:206-215), in `Audience` but not in
+`Players` (net.gd:27-31); `peer_zone` = "" so they get every zone (casino_area.gd:563-566).
+
+### 1.9 Fake lag
+
+`--fake-lag=MS,JITTER,LOSS` (main.gd:61-62): `FakeLagSpec.Parse` (already ported). Client: `UdpFakeLagProxy`
+(port/core/Net/FakeLagProxy.cs, fake_lag.gd:89-152) on 127.0.0.1:0, then Tugboat connects to 127.0.0.1:proxyPort
+(net.gd:104-114), a log line every 5 s with the transport's RTT (net.gd:155-164). Host: `HostInputLag` (2 legs).
+FishNet's own latency simulator stays off (it would double the delay and draw from a different generator).
+
+### 1.10 Dedicated server bootstrap and command line
+
+`AppEntry.Awake` (port/unity/Assets/SmuckoDome/App/AppEntry.cs): `CultureInfo.DefaultThreadCurrentCulture =
+InvariantCulture`, then `LaunchArgs.Parse(LaunchArgs.UserArgs(Environment.GetCommandLineArgs()))`
+(port/core/Net/LaunchArgs.cs: main.gd:285-291; user args = after a lone `--`, else all, single-dash Unity flags
+ignored). Flags the Godot server scripts and tools depend on, all kept with the same names and meanings:
+
+| Flag | Meaning | Who passes it |
+| --- | --- | --- |
+| `--server --port=N` | dedicated room server on UDP N (default 9960) | directory.gd:293, tools/net_smoke.sh:17, main.gd:193-206 |
+| `--room=NAME --pass=X --idle-exit=S --dir-port=P` | room name, password, quit after S s empty, heartbeat to the manager on 127.0.0.1:P | directory.gd:293-295; net.gd:165-194 |
+| `--patch=FILE` / `--no-patch` | content pack (Godot only): accepted and ignored | directory.gd:293, boot.gd:5-7 |
+| `--mode=ID --lab=X --short --debug` | first mode, lab scenario, 15 s rounds, status lines | main.gd:56-60, tools/net_smoke.sh:17, lab.sh |
+| `--host --name=X`, `--join=ADDR --port=N`, `--bot`, `--spectate` | listen server, client, random-input test client, watcher | main.gd:3-8, :207-213, tools/net_smoke.sh:22 |
+| `--fake-lag=MS,JITTER,LOSS` | 1.9 | main.gd:15 |
+| `--close-when-unwatched` | quit when the last spectator leaves | main.gd:9, :204 |
+| `--directory --rooms=A-B --max-rooms=N --content=... --http-port=9980 --watch=... --update-from=R --content-url=U --log-file=F --bug-file=F` | the room manager | server/windows/start-server.bat:33, directory.gd:83-127 |
+
+`--headless` before `--` is a Godot engine flag; the Unity dedicated server build is headless by itself and ignores
+it. The heartbeat (net.gd:173-194) is a JSON datagram every 2 s to 127.0.0.1:dir-port:
+`{"op":"beat","port","name","players","names","max","mode","locked","version"}`, and an answer `{"op":"close"}` quits.
+Phase 2 implements `--server` with `--room/--pass/--idle-exit/--dir-port` and the heartbeat, so the **Godot** room
+manager could in principle supervise Unity rooms; but directory.gd:290-296 starts rooms with its own executable, so
+in practice the manager is ported (or pointed at the Unity binary) in phase 3: open question Q2. The slice itself
+runs one room: `SmuckoDomeServer.x86_64 -batchmode -nographics -logFile - -- --server --port=$LAB_PORT`.
+
+Versions: `register` refuses a different content version (net.gd:251-258). The Unity build bakes
+`Application.version` from the release tag; "dev" matches anything, as in Godot.
+
+### 1.11 The Docker image
+
+Built from the Linux Dedicated Server output (BuildScripts.LinuxServer, Mono). `port/docker/Dockerfile`, written in
+phase 2 when the first server build exists:
+
+```dockerfile
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libstdc++6 && rm -rf /var/lib/apt/lists/* \
+ && useradd --create-home --uid 10001 smucko
+WORKDIR /srv/smuckodome
+COPY --chown=smucko:smucko Builds/LinuxServer/ ./
+USER smucko
+EXPOSE 9960-9979/udp
+ENTRYPOINT ["./SmuckoDomeServer.x86_64", "-batchmode", "-nographics", "-logFile", "-", "--"]
+CMD ["--server", "--port=9960"]
+```
+
+`docker run -p 7900:7900/udp smuckodome-server --server --port=7900` for labs (never 9960-9980 on the VM). Logs go to
+stdout. One container = one room until the room manager is ported (Q2).
+
+---
+
+## 2. Player body
+
+### 2.1 Today
+
+One `RigidBody3D` for every mode (player.gd:240-266): mass 60, capsule r 0.38 h 1.7, friction 0.8, angular damp 1.0,
+never sleeps, collision mask 3. Each tick `_server_step` (player.gd:321-590) reads the input, applies a walk FORCE
+(party: spring `(mv*spd - hv) * accel * mass`, :467; crisp profiles: `_crisp_push`, :467 and :989-1024), the platformer
+air/jump/gravity forces (:468-494, :872-893, :962-971, :1026-1053), a self-righting torque and the upright lock
+(:404-407, :929-959), knocks on a velocity jump over 9 m/s (:381-399), grabs and carries as spring forces between
+bodies (:1488-1636, the spring at :1574-1616), slaps as impulses (:1996-2016), seats in vehicles (:2119-2141). Profiles: scripts/feel/profiles.gd
+(ported: port/core/Feel/Profiles.cs). Modes using crisp rows: paintball.gd:222 and deadline/game.gd:254 (shooter),
+floor_is_lava/game.gd:299 (platformer); everything else is party.
+
+### 2.2 Two bodies, one component
+
+`PlayerBody : MonoBehaviour, IPlayer` keeps ONE Rigidbody and switches how it is driven:
+
+| Driver | When | Simulated by | Client sees |
+| --- | --- | --- | --- |
+| **Dynamic** (`isKinematic = false`) | party profile (always), and any profile while suspended (2.4) | PhysX on the server; forces as in player.gd | puppet (snapshots) |
+| **Kinematic mover** (`isKinematic = true`, `KinematicMover : IPredictedMover<PlayerMoveState>`) | `MoveProfile != "party"` and `PredictMovement` on | our step on server and owner; collide-and-slide | owner: predicted; others: puppet |
+
+Party modes keep the physics wobble (game_feel_guide.md:193: "Do not make the party modes crisp"). A crisp profile
+without `PredictMovement` keeps the dynamic body with `_crisp_push` forces, exactly as today, so every mode ports
+first with no behaviour change and turns prediction on after its labs pass.
+
+How a mode switches body type: it does not at runtime. The body type is chosen at spawn from the loading mode
+(`SpawnData` key `"body": "dyn" | "kin"`), and a mode load frees every body and spawns them again
+(game.gd:214-218, :203-205), so the yard (party) and the next mode never share a body.
+
+### 2.3 The kinematic step (KinematicMover.Step, server and owner)
+
+Same order as `_server_step` minus everything server-only. Velocity math is already ported and checked against the
+real player.gd: `CrispMove.Push` (:989-1024), `CrispMove.Air` (:962-971), `CrispMove.Vertical` (:1026-1053),
+`CrispMove.JumpSpeed` (:876-879) in port/core/Feel/CrispMove.cs. The step then moves the capsule with
+collide-and-slide (`IPhysicsQuery` capsule casts against static geometry and frozen bodies only; dynamic props are
+pushed by the server's dynamic-collision pass, not predicted). Pieces and their source:
+
+| Piece | Source |
+| --- | --- |
+| ground: centre ray 1.1 m, four feet rays at 0.26 m, normal.y > 0.6 | player.gd:819-839 |
+| coyote 0.12 s, jump buffer 0.13 s, jump cooldown 0.22 s | player.gd:72-74, :448-453, :493-494 |
+| air kind (own jump / fall / launch); launches keep plain gravity | player.gd:97-100, :909-926 |
+| crisp ground velocity, strafe / back multipliers, sprint only on the ground | player.gd:426-432, :438-447, :467 |
+| no-wall-push (drop the part of the move into static walls) | player.gd:846-869 |
+| facing: turn to move or to aim (profile `turn`), instant yaw | player.gd:408-425 |
+| moving floor: move relative to the body under you | player.gd:434-438 |
+| upright: always (a kinematic capsule never tips) | player.gd:929-959 |
+| mantle, step-up, climb (parkour modes): phase 4 with Floor Is Lava; the step returns "server-only" for them until then and prediction suspends | player.gd:1056-1372 |
+| mods (`speed`, `boost`, `grip`, `lag`, `sway`) | player.gd:592-610 |
+
+Everything that reads another player, a prop's state, a random number or a mode's server-only data stays out of the
+step (game_feel_guide.md:43).
+
+### 2.4 Suspension, carry, grab, knock-down
+
+Prediction suspends, and a kinematic body turns dynamic (keeping its velocity), while: holding or being held
+(player.gd:1488-1636 needs forces on both bodies, :1616 pushes the carrier back), knocked (`knocked > 0`, :296-299,
+:398), seated (:2119-2141), frozen or eliminated. When it ends and the body is on the ground and upright again, the
+server switches back to the mover, seeding its state from the Rigidbody (velocity into `crisp own` exactly like a
+fresh `_crisp_push`, CrispState.Fresh). The owner learns it from `OwnStateMsg.Suspended` and follows snapshots in
+between.
+
+Carry, grab, throw, place, slap: ported unchanged as forces on dynamic bodies (server only). Carry classes and the
+critically damped spring (player.gd:1574-1612) are mass-and-dt formulas: they port as numbers and are re-checked
+with the hands labs (4.3 step 5).
+
+Knock-down and "ragdoll": the Godot body has no bone ragdoll. Knocked = the self-righting torque and upright lock
+turn off and the capsule tumbles (player.gd:404-407, :929-940), the model plays its KO pose (player.gd:2444-2485).
+Port the same: dynamic capsule, angular locks off, the animator's KO state. A real ragdoll is an art-overhaul item.
+
+### 2.5 Jolt to PhysX: retuning strategy
+
+Rule (CONVENTIONS "Engine rules"): port numbers as written, mark `// TUNE: Jolt value`, then tune until the labs give
+the Godot numbers. Targets come from the labs, not from constants:
+
+| Profile | Steady walk | Steady sprint | t95 (to 95 % walk) | t_stop (< 0.25 m/s) | t_rev (90 % reversed) | Strafe / back | Tolerance | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| party | **4.9** | **7.36** | **0.217** | **0.15** | **0.2** | 1.0 / 1.0 | 0.03 m/s, 1 tick (0.017 s) | profile_lab.gd:29-33, :165-170 |
+| shooter | 4.8 | 6.8 | <= 0.10 + 2 ticks | <= 0.08 + 2 ticks | <= 0.05 | 0.9 / 0.8 | 0.25 / 0.35 m/s, 0.034 s | profiles.gd:30-31, profile_lab.gd:174-190 |
+| platformer | 6.0 | 8.5 | <= 0.15 + 2 ticks | <= 0.12 + 2 ticks | <= 0.05 | 1.0 / 1.0 | as shooter | profiles.gd:32-33, profile_lab.gd:174-190 |
+
+Plus: jump take-off 7.0 m/s (+0.3 at sprint) and ~1.45 m held height (player.gd:87-95), a sprint reversal never
+knocks (tilt < 3 degrees, profile_lab.gd:180), the outside-push distances of `_pushes` (profile_lab.gd:195-230).
+
+Party is a dynamic body, so the PhysX knobs matter: friction combine **Minimum** (Godot uses the lower friction of
+the two unless a material is `rough`; the 4.9 steady walk on a 5.5 target is friction eating the spring), player
+friction 0.8, never sleep, angular damping (Godot's `angular_damp` 1.0 and PhysX `angularDamping` integrate
+differently: tune), mass 60, the capsule's 1.7 m is the total height in both engines. Tune in this order: walk and
+sprint steady (friction), t95 / t_stop / t_rev (accel spring and friction), then reversal tilt (torque 1400 / 140),
+then the knock threshold (9 m/s velocity jump) with the knock labs. Crisp profiles on the kinematic mover need no
+physics tuning (the velocity is set), only the collide-and-slide skin (start 0.02 m).
+
+---
+
+## 3. Camera rig
+
+`CameraRig : MonoBehaviour, ICameraRig` (port/unity/.../Game/IGame.cs:102-109), a straight port of
+scripts/camera_rig.gd (322 lines), moved at render rate and never interpolated (camera_rig.gd:61-64):
+
+- Orbit: mouse delta x sens (0.25 deg/px), capped at 120 px a frame, ignored 0.25 s after capture
+  (camera_rig.gd:122-130); stick at 160 deg/s (x0.6 vertical, :148-153); pitch -70..40 (:7-8); zoom wheel x0.88 /
+  x1.14 within 2.5..dist_max (:131-136). Rotation is never smoothed (game_feel_guide.md:145-146).
+- Follow: the drawn body (TickInterp position, or predicted position + DrawOffset for the owner) + 0.9 m (+0.7 when
+  looking up, :160-161); pivot eases at the profile's `follow` rate unless 12 m away (:185); the platformer lead and
+  fall drop and the speed FOV (:226-241); the mode's `cam_bounds` room clamp (:177-187, :244-262).
+- Arm: SpringArm3D becomes a sphere cast of radius 0.25 with margin 0.15 against layer 1 (:65-71) plus
+  `Build.cam_clear` for collider-less scenery (:219-221); shorter when looking up (`UP_SHORTEN` 0.4, :9, :219).
+- Shooter shoulder offset with its own wall ray, ADS zoom and `zoom_fov` (:37-44, :201-218, :270-275); close-ups
+  (`override_xf`, :188-198); vehicle chase cam (:163-175); spectator follow (`watch_peer`, :34, :155).
+- `to_world(stick)` and `aim()` feed the input frame (:305-313); `view()` is the labs' and bots' camera (:278-285).
+- Settings (sens, pad sens, invert) from the settings store (:80-84, :316-322).
+
+The pure parts (`room_clamp`, `room_exit`, `view`, `to_world`, `_up`, the `_profile_follow` filter) are a local-model
+card with golden data (card L2-03 below); the engine part (spring arm cast, Camera component, FOV) is Claude's.
+
+---
+
+## 4. The slice
+
+### 4.1 Scope
+
+Boot -> Server screen (address, name) -> connect -> **the yard** (lobby.gd with only what the slice needs: ground,
+walls, spawn points, the vote board and world buttons, the BOTS box; no casino, toys, courts, throws, titles, shop or
+mirror: lobby.gd:46-49 PARTS minus all but BotsBoard) -> vote picks **Sprinkler Jump** (games/sprinkler_jump/game.gd,
+802 lines) -> **pre-match** (prematch.gd, ready-up only: READY toggle, everyone ready -> MATCH IN 5..1; no practice,
+no settings tabs beyond ROUNDS and BOTS) -> **three rounds** -> **results card** (results.gd, game.gd:427-438, 10 s,
+game.gd:49) -> **back to the yard** (game.gd:388-392). Also "Back to the yard" by the host (game.gd:465-531).
+No voice, no chat, no casino, no spectators in the slice (they are phase 3).
+
+Why Sprinkler Jump: a round_mode game (the framework most modes share, round_mode.gd 728 lines), no mode RPCs at
+all, and it exercises what the slice must prove: jumping on time (party body, server-judged:
+sprinkler_jump/game.gd:477-511 tests the server body's feet against the arm), knock-down and tumble
+(`_knock_out`, :514-538: impulse + `knock(3.0)`), shoves (`on_slap`, :565-571), slippery ground (puddles with meta
+`slippery`, :155-161, read by player.gd:444-446), a kinematic entity puppet (the arm, `game.spawn("kinematic", ...)`,
+:275-289), eliminations to the porch, bots (`bot_input`, :605-660), and the results awards (`extra_results`, :583).
+Its labs (META "labs", :48) become the acceptance tests.
+
+### 4.2 Files and components
+
+Engine assemblies (Claude writes the skeletons; L = a local-model leaf card, 4.4):
+
+| File | What | Source |
+| --- | --- | --- |
+| Net/FishNetFacade.cs | INetFacade over FishNet: envelope, Register<T>, ToAll/ToPeer/ToSome/ToServer, handlers, peer ids, SeqCounter/SeqFilter per peer | 1.2-1.6 |
+| Net/SdPacket.cs | the broadcast struct + its FishNet serializer | 1.3 |
+| Net/PredictionDriver.cs | IPrediction over Core PredictionClient; OwnState send/receive | 1.7 |
+| Net/FakeLagHook.cs | starts UdpFakeLagProxy before connecting; RTT log line | 1.9 |
+| App/AppEntry.cs | LaunchArgs, culture, NetworkManager, server/host/join/bot paths, heartbeat, idle exit | 1.10, main.gd:39-213, net.gd:155-194 |
+| Game/GameSession.cs | IGame: tick order, modes, spawn log, late join, inputs, HUD 5 Hz, results state, end-early vote | game.gd:75-1180 |
+| Game/Roster.cs | IRoster: register, names, colours, host pick, audience | net.gd:244-373 |
+| Game/Snapshots/SnapshotSystem.cs | ISnapshotSystem over Core SnapshotSender / SnapshotReceiver / codec / zones | 1.5 |
+| Game/Entities/EntityBase.cs, PlayerBody.cs, KinematicMover.cs, PropBody.cs, KinematicBody.cs | entities; PlayerBody per 2.2-2.4 | player.gd, prop.gd, kinematic.gd |
+| Game/Entities/DrawnPose.cs | the visual child placed from TickInterp each frame | 1.5 |
+| Game/Input/InputSampler.cs + SmuckoDome.inputactions | InputFrame from the Input System, PressTrack | game.gd:620-688, CONVENTIONS "Input" |
+| Game/Camera/CameraRig.cs | 3 | camera_rig.gd |
+| Game/UI/Hud.cs, PrematchHud.cs, ResultsCard.cs, VoteMenu.cs, ServerScreen.cs (UI Toolkit) | the screens the slice shows | hud.gd, prematch_hud.gd, results_card.gd, vote_menu.gd, menu.gd |
+| Game/Modes/RoundModeBase.cs (exists as a skeleton) | round machine | round_mode.gd |
+| Game/Prematch.cs | ready-up subset | prematch.gd:115-300 |
+| Modes/Lobby/LobbyMode.cs | the slice yard + vote | lobby.gd:66-260, :660-940 |
+| Modes/SprinklerJump/SprinklerJumpMode.cs + Core/SprinklerJump/SjRules.cs | the game | games/sprinkler_jump/game.gd |
+| Tests/PlayMode/*.cs | the labs of 4.3 | see there |
+
+### 4.3 Build order and the assertion that proves each step
+
+Each step ends with tests that pass headless on the VM (`Unity -batchmode -runTests`, PlayMode) using `LAB_PORT`
+7800-7999. "Two-process" tests start a real dedicated server build and real client builds as processes.
+
+| # | Step | Proven by |
+| --- | --- | --- |
+| 1 | Core net pieces | done: port/tests/Net (SnapshotTests, PredictionTests, FakeLagProxyTests) and Feel/CrispMoveTests; NetCodecTests once card L1-00c lands |
+| 2 | FishNetFacade + Register/Players/Rejected | PlayMode: server + 2 clients in one process (FishNet supports several clients via separate NetworkManagers, **verify**) register, roster arrives on both in join order with the PALETTE colours (net.gd:21-25, :292-297); a version mismatch gets Rejected and is disconnected (net.gd:251-258); a stale UnreliableOrdered message is dropped (`SeqFilter.Dropped` > 0 under a reordering test transport) |
+| 3 | GameSession tick, spawn/despawn, spawn log, snapshots | PlayMode: a prop moved by the server reaches the client within 2 snapshots; a still prop is not resent until the 30th; a 9 m move teleports (no slide frames); a late joiner sees every spawn-log entity and a still prop's real pose within 1 s (game.gd:713) |
+| 4 | Party PlayerBody (dynamic) + InputSampler + CameraRig | port of profile_lab `profile_lobby` (profile_lab.gd:156-170): walk 4.9 +-0.03, sprint 7.36 +-0.03, t95 0.217, t_stop 0.15, t_rev 0.2 +-1 tick, strafe/back 1.0, faces movement; `knock_immune` (round_lab.gd) |
+| 5 | Grab / carry / throw / slap on the dynamic body | port of lab_hands.gd `grab_tap`, `throw_tap`, `carry_class`, `grab_lag_60` (lab_hands.gd), `slap` |
+| 6 | Two-process smoke | the Unity equivalent of tools/net_smoke.sh: dedicated server `--mode=lobby --short` + 3 `--bot` clients for 50 s, no exceptions in any log, `joined (peer` count = 3 |
+| 7 | KinematicMover + prediction (lab mode only) | `profile_net`: a `--join` client with `--fake-lag=60,10,0` holding W in the platformer row on a lab platform: its own drawn body reaches 0.9 x walk within 1 tick of the press (prediction) instead of ~100 ms (profile_lab.gd:372-470, checks :455-465), `PredictionClient.Corrections` == 0 over 10 s with 0 % loss and < 5 with 2 % loss, final positions within 0.03 m of the server |
+| 8 | Yard (slice subset) + vote + world buttons | `vote`, `vote_hoststart` (lobby.gd:849-903), `wbtn_basic` (world_buttons_lab.gd) |
+| 9 | Round machine + Sprinkler Jump | `sj_jump` (7 timed clears, never hit, sprinkler_jump/game.gd:676-700), `sj_hit`, `sj_duck`, `sj_grace`, `sj_overtime`, `sj_match` (8 bots, whole match), `round_join`, `round_leave` (round_lab.gd) |
+| 10 | Pre-match ready-up | `prematch_ready`, `prematch_net` (prematch_lab.gd) |
+| 11 | Results card + back to the yard | `results_card` (results_lab.gd), `endmatch` (game.gd:533-551): the yard loads after RESULTS_TIME |
+| 12 | The slice | two-process: dedicated server + 2 real clients (`--bot` driving input) with `--fake-lag=60,10,1`: yard -> vote Sprinkler Jump -> ready -> 3 rounds -> results -> yard; both clients log the same results card and end back in the lobby mode; zero exceptions. Then the owner plays it on the PC (FIRST_OPEN.md) |
+
+### 4.4 Where the local model fills leaf code
+
+Cards in the INVENTORY format; each has golden data from tools/port_export or a ported lab as its test.
+
+| Card | Source | Target | Test |
+| --- | --- | --- | --- |
+| L2-01 | camera_rig.gd:244-285, :305-308 (room_clamp, room_exit, view, to_world, _up) | Core/Feel/CameraMath.cs | golden (static funcs, exportable) |
+| L2-02 | camera_rig.gd:226-241 `_profile_follow` filter | Core/Feel/CameraFollow.cs | golden (copy the body into a RefCounted in the exporter, as snap.gd does for the follow) |
+| L2-03 | profile_lab.gd:292-360 `_trial` / `_reverse` statistics | Core/Feel/ProfileTrial.cs | hand cases; used by the Unity labs of steps 4 and 7 |
+| L2-04 | results.gd (176) | Core/Modes/Results.cs | golden: build / early from fixed modes |
+| L2-05 | round_mode.gd rules (round counts, winners, sudden death, points) without game calls | Core/Modes/RoundRules.cs | golden + round_lab assertions |
+| L2-06 | sprinkler_jump/game.gd pure parts: `_eta`, `_gap_angle`, `_arms`, ROUNDS_CFG, the hit test of `_hits_tick` as a function of (pos, angles) | Core/SprinklerJump/SjRules.cs | golden |
+| L2-07 | sprinkler_jump/game.gd `bot_input` | Core/SprinklerJump/SjBot.cs | golden with seeded global random |
+| L2-08 | prematch.gd ready-up state machine (:133-300) | Core/Modes/PrematchClock.cs | prematch_lab assertions |
+| L2-09 | hud.gd / results_card.gd / prematch_hud.gd layout | UI Toolkit panels | screenshots compared by the owner (no golden) |
+| L2-10 | player.gd `_unwall`, `_feet_ground` decision logic over IPhysicsQuery results | Game/Entities/KinematicMover parts | PlayMode with fixed colliders |
+| L2-11 | the voice relay targets (voice.gd relay_targets) | Core/Net/VoiceRelay.cs | golden (phase 3) |
+
+Not for the local model: FishNetFacade, GameSession tick order, SnapshotSystem adapter, PlayerBody driver switch,
+KinematicMover collide-and-slide, PredictionDriver, CameraRig engine part, the PhysX tuning.
+
+---
+
+## 5. Risks and unknowns
+
+- **R1 FishNet API details (verify).** Broadcast registration and send signatures, the length-prefixed segment
+  writer, `GetMTU`, several clients in one PlayMode process, and what 4.7.4 does with an unreliable packet larger
+  than the MTU. Chunk sizing from the MTU avoids relying on the last one.
+- **R2 Tick alignment.** FishNet's TimeManager may run 0..n ticks per frame. GameSession must do all simulation in
+  OnTick (never Update) so labs measured per tick stay valid. The client tick that numbers inputs is the local
+  TimeManager tick, not the server's; nothing requires them to match.
+- **R3 Interpolation with script-stepped physics.** Unity's Rigidbody interpolation runs only with the automatic
+  FixedUpdate simulation (**verify** in 6.3). The design uses TickInterp for every drawn body instead; CONVENTIONS
+  "Interpolation" should be updated once verified.
+- **R4 PhysX feel.** The party body's numbers come from Jolt friction and damping; reaching 4.9 / 0.217 within one
+  tick may need a custom friction model (apply the walk spring with friction modelled in code) if PhysX's friction
+  anchors behave differently. Budget a day for step 4.
+- **R5 Kinematic collide-and-slide vs Jolt contacts.** Step-ups, edges and moving floors felt right because Jolt
+  solved them; the mover must reproduce `_feet_ground`, step-up and moving-floor riding by hand. Only the
+  predicted modes are affected, and none is in the slice.
+- **R6 Hidden state in prediction.** A replay is only exact if every timer the step reads is in PlayerMoveState.
+  The test harness (PredictionTests) catches a missing field as non-zero corrections in a lossless run: the Unity
+  lab of step 7 must assert exactly that.
+- **R7 Party modes are server-judged and unpredicted.** Sprinkler Jump judges jumps on the server body, ~RTT/2 +
+  one snapshot behind the player's screen, as today in Godot. The slice keeps that (no behaviour change); see Q3.
+- **R8 Content updates.** Godot friends download new mini-games as a content pack from the server (boot.gd:1-45,
+  main.gd:236-290). Unity has no equivalent for code (Mono could load assemblies, IL2CPP cannot). See Q1.
+- **R9 Throughput.** FishNet adds per-packet headers and batches per tick; 16 players x 30 Hz x 32-row chunks is
+  ~40 KB/s per client as in Godot. Measure with the step 6 smoke at 16 bots.
+- **R10 Determinism of the mover across Mono builds.** Client and server run the same Mono code with float math; x87
+  vs SSE differences do not apply on x64, but `MathF` vs `Math` must match between the two sides (they do: same
+  assembly). Different CPUs could still differ in the last bit through FMA in the JIT: corrections then appear as
+  tiny (< 1e-5) errors, below the 0.03 m margin.
+
+## 6. Open questions for the owner
+
+1. **Updates without content packs.** Friends' games now fetch new mini-games from the server. In Unity a new mode
+   means a new client build. Options: (a) a full client download each release (simplest; a launcher or Steam later),
+   (b) Addressables for levels and art only, code still needs a new build. Which do you want for the first Unity
+   release?
+2. **Room manager.** The slice runs one room per process. Port the room manager (directory.gd: lobbies, browser,
+   heartbeats) as a separate small Unity or plain .NET program in phase 3, or keep the Godot manager running Unity
+   rooms during the transition?
+3. **Prediction in party modes.** Sprinkler Jump (and other jump-timing party games) would feel better with the
+   owner's own body predicted, but that changes the wobble body. Keep party modes server-only as now (the design's
+   default), or try a predicted party body for jump-timing games after the slice?
+4. **Slice game.** The design picks Sprinkler Jump (small, round-based, no mode RPCs, uses jump, knock and shove).
+   Fine, or would you rather the slice be a mode you play more?
+5. **Docker.** One container per room, ports mapped by hand, until the room manager is ported: acceptable for the
+   first Docker deployment?
+
+---
+
+## 7. What is already written (engine-free, in port/core, tested with dotnet)
+
+| File | What | Checked by |
+| --- | --- | --- |
+| Core/Gd/GdQuat.cs | Godot Quaternion dot / length / normalized / slerp, canonical sign | golden/snap/quat (600 cases) |
+| Core/Net/SnapshotSender.cs | game.gd:708-775 send side, SnapshotRules, SnapRow, SnapEntity, SnapChunk pool | golden/snap/send (12 worlds x 33-62 frames, exact) |
+| Core/Net/SnapshotReceiver.cs | game.gd:778-827 + the puppet follow; per-entity stale tick; IPuppet | golden/snap/recv (30 scenarios x 40 ops) + hand tests |
+| Core/Net/SnapshotCodec.cs | wire layout + SnapshotMsg | layout and round-trip tests |
+| Core/Net/InterestZones.cs | casino_area.gd:551-566, game.gd:760-769 | golden/snap/zones (120) + recipients test |
+| Core/Net/SeqFilter.cs | Seq16, SeqCounter, SeqFilter | wrap and drop tests |
+| Core/Net/Prediction.cs | IMoverState, IPredictedMover<T>, PredictionClient<T>, ServerInputQueue | client/server simulation over a lossy jittery link |
+| Core/Net/InputWire.cs | InputMsg, InputSanitize (game.gd:697-705), OwnStateMsg | sanitize test (messages need NetWriter, card L1-00c) |
+| Core/Net/FakeLagProxy.cs | fake_lag.gd:89-152 relay (queue + UDP thread), game.gd:675-684 HostInputLag | draw-order test against a twin spec, loopback relay tests |
+| Core/Net/LaunchArgs.cs | main.gd:285-291 and the server flags | room-manager command line tests |
+| Core/Net/TickInterp.cs | render interpolation + game.gd:872-887 teleport guard | hand tests |
+| Core/Feel/CrispMove.cs | player.gd:962-971, :989-1024, :1026-1053, :876-879 | golden/snap/crisp (40 x 50 steps), golden/snap/pk_air (300) + hand cases |
+
+Golden data: `tools/port_export.sh snap` (tools/port_export/snap.gd) runs the real game.gd, casino_area.gd and
+player.gd (via subclasses and duck-typed stand-ins; nothing enters a scene tree during an export).
+
+Interface changes made for phase 2: `IPredictedMover` moved to Core.Net as `IPredictedMover<TState>`;
+`IPrediction.ServerState` takes an `OwnStateMsg`; `SnapshotRow` / `SnapshotRules` moved to Core.Net
+(`SnapRow`, `SnapshotRules`); MessageIds 17-19 added.
