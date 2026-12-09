@@ -1,0 +1,3 @@
+{"area":"reach","case":"player_consts","count":1,"generator":"tools/port_export/reach.gd","source":"scripts/entities/player.gd","items":[
+{"id":"pk","in":{},"out":{"PK_APEX_V":0.8,"PK_G_APEX":1.0,"PK_G_FALL":2.4,"PK_G_UP":1.7,"PK_JUMP":7.0,"PK_JUMP_CUT":2.0,"PK_JUMP_RUN":0.3}}
+]}
