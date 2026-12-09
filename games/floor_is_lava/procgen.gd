@@ -22,10 +22,19 @@ extends RefCounted
 ## wall they stand against (home). Ctx moves them: it rotates the home wall onto the target wall, mirrors,
 ## slides along it and records boxes / ladders / ropes as plain data (recs). Nothing is built until the whole
 ## floor is valid; game.gd then builds recs with the same builders the classic rooms use.
+##
+## Since the room layouts (2026-12-08, owner: "it reads as random clutter"; rooms.gd, catalogue.gd) steps 2-3
+## are generated: every way up is a chain of the designed moves (_way_try, _fast_try) whose perches up to the
+## room's furniture height are real furniture at real sizes (a counter, the fridge beside it, a wardrobe, the
+## car), standing against the walls where that piece belongs (the chain runs along the wall while it's on
+## furniture), and over HUNG_MIN things hung from the ceiling or fixed to a wall; the dead ends are false chains
+## built the same way; then the room is furnished (rooms.gd PLAN: counter runs, the dining table, the sofa and
+## TV...). The hand-made pieces (USE_LIB) are left out (the classic tower and the fallback rooms are game.gd's).
 
 const Seeded = preload("res://scripts/procgen/seeded.gd")
 const Reach = preload("res://scripts/procgen/reach.gd")
 const Walk = preload("res://scripts/procgen/walk.gd")
+const Rooms = preload("res://games/floor_is_lava/rooms.gd")
 
 const NF := 7
 const THEMES := ["garage", "kitchen", "kids", "laundry", "living", "library", "attic"]
@@ -36,6 +45,7 @@ const MARGIN := 0.5           # between two pieces
 const DECOY_AWAY := 2.5       # between a decoy and a route piece
 const LAMPS := [Vector2(-7.0, 0.0), Vector2(0.0, 0.0), Vector2(7.0, 0.0)]   # ceiling lamps (game.gd _room)
 const SPAWN := Rect2(-8.0, 3.4, 14.0, 4.1)                                    # the garage spawn rows (round_spawn)
+const CAM_KEEP := [Vector2(-10.5, 5.5), Vector2(10.5, -5.5)]
 ## The roof's fixtures (game.gd _f_roof): the attic's hatches stay clear of them.
 const ROOF_KEEP := [Rect2(-2.4, -0.4, 2.8, 2.8), Rect2(3.3, 2.5, 1.4, 1.0), Rect2(5.2, -3.1, 1.2, 1.2), Rect2(11.0, 3.6, 1.2, 2.4), Rect2(-9.5, 3.7, 1.0, 1.0)]
 ## Difficulty ramp per floor (garage .. attic): the fewest moves (Reach.safe()) to the nearest hatch, and to
@@ -44,14 +54,17 @@ const ROOF_KEEP := [Rect2(-2.4, -0.4, 2.8, 2.8), Rect2(3.3, 2.5, 1.4, 1.0), Rect
 ## decoys 3 3 3 4 4 4 4; now generated chains, false chains and clutter, below.)
 const RAMP_MIN := [5, 5, 5, 6, 6, 6, 6]
 const RAMP_SUM := [16, 17, 17, 18, 19, 19, 20]
-const RAMP_DECOYS := [4, 4, 4, 4, 4, 4, 4]
+const RAMP_DECOYS := [0, 0, 0, 0, 0, 0, 0]   # (hand decoys: none since the room layouts, 2026-12-08; see USE_LIB)
 const RAMP_STRETCH := [0.0, 0.03, 0.05, 0.07, 0.09, 0.11, 0.12]
 ## Generated pieces (2026-12-05, design doc 0c): per floor, garage .. attic.
-const CHAIN_P := [0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75]   # a way up is a generated chain of perches (else a hand piece)
-const FALSE_N := [3, 3, 3, 4, 4, 4, 5]        # false chains: they look like the real ones and end in the air
-const MID_N := [5, 5, 6, 6, 7, 7, 8]          # furniture 1.4-2.6 m (cabinets, bookcases, stacked boxes)
-const TEASE_N := [2, 2, 2, 3, 3, 3, 4]        # shelves hung from the ceiling 3.4-5.4 m up, out of reach
-const JUNK_N := [18, 20, 22, 24, 26, 28, 30]  # floor clutter up to 1.1 m (you walk over it)
+const CHAIN_P := [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]   # a way up is a generated chain of perches (else a hand piece)
+## The hand-made pieces (the library below: the classic rooms' routes and decoys, moved to a wall) are out of
+## the generated floors since the room layouts (2026-12-08): their boxes were sized for the old coloured blocks
+## and no real furniture fits them. Every way up is a chain of furniture (rooms.gd), every dead end a false chain.
+const USE_LIB := false
+const FALSE_N := [4, 4, 4, 5, 5, 5, 6]        # false chains: they look like the real ones and end in the air
+## (MID_N / TEASE_N / JUNK_N, the scattered furniture, clutter and hung shelves: replaced by the room's own
+## furniture groups, rooms.gd PLAN, 2026-12-08)
 const MANTLE_P := [0.6, 0.55, 0.5, 0.45, 0.4, 0.35, 0.3]   # a chain link is a pull-up (else a jump across a gap)
 const ROPE_P := [0.0, 0.1, 0.15, 0.2, 0.25, 0.3, 0.3]      # ... or a rope to climb (from 2 m up)
 const DROP_P := [0.0, 0.0, 0.06, 0.08, 0.1, 0.12, 0.14]    # ... or a jump down to a lower perch (a longer way)
@@ -82,11 +95,18 @@ const ROPE_UP := 3.3          # (Reach.best() grab_up 3.26: a rope whose foot is
 const BAND_DY := 1.0          # the forbidden band (Reach.designed().band) between surfaces this close in height
 const MIN_DECOYS := 3         # dead ends a floor keeps (hand decoys and false chains)
 const ELEV := 1.2             # surfaces under this are floor clutter (you walk over them): not in the band rule
+const HUNG_MIN := 3.0         # a perch over the room's furniture hangs at least this high (head room under it)
+const UP_P := 0.45            # a perch over HUNG_MIN + 0.4 is a wall or hung thing (rooms.gd UPPER) rather than furniture this often
+const FALSE_PERCH_MAX := 2.6  # (a false chain's furniture: the small things, they fit where the ways' big pieces left room)
+const FILL_MAX := 16          # runs lining the walls' free stretches at most (_fill_walls)
+const TALL_DEAD := 3.6         # the room's pieces this tall count as dead ends (a wardrobe you climb that leads nowhere)
 
 var _iso: Array = []          # the perches past a long jump (and the fast way's high ropes) on the floor being made: {"r", "top"}
 var _wayp: Array = []         # every perch of the generated ways up: {"r", "top"} (the band rule)
 var _elev: Array = []         # every surface / climb of the ways up placed so far: {"r", "top"} (the iso rule for new perches)
-const ROOM_IN := Rect2(-12.2, -7.2, 24.4, 14.4)   # where free-standing things go (0.3 m off the walls)
+var _rm: Rooms = null         # the room being furnished (rooms.gd): its furniture used so far on this floor
+var _high := {}               # Rect2 -> top of the things hung over head height on this floor (furniture may stand under them)
+const ROOM_IN := Rect2(-12.47, -7.47, 24.94, 14.94)   # where things go (furniture stands against the walls: rooms.gd WALL_GAP)
 
 const WOOD := Color(0.55, 0.38, 0.22)
 const DARK_WOOD := Color(0.32, 0.2, 0.12)
@@ -149,6 +169,8 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 		reserved.append(Rect2(a - Vector2(0.7, 0.7), Vector2(1.4, 1.4)))   # (and where they step off it)
 	if k == 0:
 		reserved.append(SPAWN)
+	for cam in CAM_KEEP:   # (two spots kept clear: the room previews' eye-level cameras stand there)
+		reserved.append(Rect2(cam - Vector2(0.9, 0.9), Vector2(1.8, 1.8)))
 	var used: Array = []
 	var route_rects: Array = []
 	var holes: Array = []
@@ -160,6 +182,8 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 	_iso = []
 	_wayp = []
 	_elev = []
+	_rm = Rooms.new(theme, rng)
+	_high = {}
 	# The ways up (WAYS): the big ones first (a fast way, the long-jump ways), the safe ones after. A safe way on
 	# a floor that allows one is a hand piece unless CHAIN_P says a generated chain.
 	var kinds: Array = (WAYS[k] as Array).duplicate()
@@ -200,7 +224,7 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 	var extra: Array = []
 	var want: int = RAMP_DECOYS[k]
 	var got := 0
-	for pc in rng.shuffled(L.decoys):
+	for pc in (rng.shuffled(L.decoys) if USE_LIB else []):
 		if got >= want:
 			break
 		var c := _place(rng, pc, k, used, reserved, [], route_rects)
@@ -209,7 +233,7 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 		used.append(c.rect)
 		extra.append({"kind": "decoy", "recs": c.recs, "rects": [c.rect], "routes": [], "decoys": c.decoys, "id": pc.id})
 		got += 1
-	for pc in L.props:
+	for pc in (L.props if USE_LIB else []):
 		if rng.chance(0.7):
 			var c := _place(rng, pc, k, used, reserved, [], route_rects)
 			if c != null:
@@ -223,45 +247,34 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 		if not it.is_empty():
 			used.append_array(it.rects)
 			extra.append(it)
-	for j in int(MID_N[k]):
-		var it := _furn(rng, k, theme, "mid", used, reserved, holes, route_rects)
+	if extra.size() + decoys.size() < 1:
+		return {"why": "too few dead ends (%d)" % (extra.size() + decoys.size())}   # (before the room is furnished and checked)
+	# The room's own furniture (rooms.gd PLAN): runs along the walls, sets out in the room, tall pieces, things
+	# hung from the ceiling. Each group is one extra.
+	var sets: Array = []
+	for g in Rooms.PLAN[theme]:
+		var it := _room_group(rng, k, theme, g, used, reserved, holes, route_rects, sets)
 		if not it.is_empty():
 			used.append_array(it.rects)
 			extra.append(it)
-	for j in int(TEASE_N[k]):
-		var it := _furn(rng, k, theme, "tease", used, reserved, holes, route_rects)
-		if not it.is_empty():
-			used.append_array(it.rects)
-			extra.append(it)
-	for j in int(JUNK_N[k]):
-		var it := _furn(rng, k, theme, "junk", used, reserved, holes, route_rects)
-		if not it.is_empty():
-			used.append_array(it.rects)
-			extra.append(it)
+			if str(g[0]) == "set":
+				sets.append(it.rects[0])
+	extra.append_array(_fill_walls(rng, theme, used, reserved, route_rects))
 	# Validate everything; an extra that spoils the floor goes: a false chain whose top leads to a hatch (its
-	# own decoy leaks), else (a shortcut, a walled-in corner) the risky kinds go a kind at a time.
+	# own decoy leaks), else (a shortcut, a walled-in corner) the first extra that spoils it (found by halving:
+	# the core with the first m extras passes, with m + 1 it doesn't), one at a time.
 	var core_ok := false
 	var dropped := 0
 	for pass_i in 40:
-		var all_recs := recs.duplicate()
-		var all_dec := decoys.duplicate()
-		var own: Array = []
-		for d in decoys:
-			own.append(-1)
-		for x in extra.size():
-			all_recs.append_array(extra[x].recs)
-			for d in extra[x].decoys:
-				all_dec.append(d)
-				own.append(x)
-		var rep := validate(k, all_recs, holes, routes, all_dec, ways, arrivals(k, below))
+		var rep := _check_with(k, recs, decoys, extra, extra.size(), holes, routes, ways, below)
+		if not rep.has("why") and int(rep.ndec) < MIN_DECOYS:
+			return {"why": "too few dead ends (%d)" % int(rep.ndec)}
 		if not rep.has("why"):
-			var wk := _walk_check(k, all_recs, routes, below)
-			if wk.has("why"):
-				rep = wk
-		if not rep.has("why") and all_dec.size() < MIN_DECOYS:
-			return {"why": "too few dead ends (%d)" % all_dec.size()}
-		if not rep.has("why"):
+			var all_recs := recs.duplicate()
+			var all_dec := decoys.duplicate()
 			for it in extra:
+				all_recs.append_array(it.recs)
+				all_dec.append_array(it.decoys)
 				if it.has("id"):
 					ids.append(it.id)
 			return {"theme": theme, "fallback": false, "holes": holes, "recs": all_recs, "routes": routes, "decoys": all_dec,
@@ -270,32 +283,50 @@ func _try_floor(rng: Seeded, k: int, theme: int, below: Array) -> Dictionary:
 				"safe_moves": rep.safe_moves, "fast_moves": rep.fast_moves}
 		if extra.is_empty():
 			return {"why": rep.why}
-		if rep.has("decoy") and int(own[int(rep.decoy)]) >= 0:
-			extra.remove_at(int(own[int(rep.decoy)]))
+		if rep.has("decoy") and int(rep.own) >= 0:
+			extra.remove_at(int(rep.own))
 			dropped += 1
 			continue
 		if not core_ok:
-			var rc := validate(k, recs, holes, routes, decoys, ways, arrivals(k, below))
-			if not rc.has("why"):
-				rc = _walk_check(k, recs, routes, below)
+			var rc := _check_with(k, recs, decoys, extra, 0, holes, routes, ways, below)
 			if rc.has("why"):
 				return {"why": rc.why}
 			core_ok = true
-		# the core is fine: throw out the riskiest kind still there
-		var gone := false
-		for kind in ["tease", "mid", "false", "decoy", "junk"]:
-			var keep: Array = []
-			for it in extra:
-				if str(it.kind) != kind:
-					keep.append(it)
-			if keep.size() < extra.size():
-				dropped += extra.size() - keep.size()
-				extra = keep
-				gone = true
-				break
-		if not gone:
-			return {"why": rep.why}
+		var lo := 0
+		var hi := extra.size()
+		while hi - lo > 1:
+			var mid := (lo + hi) / 2
+			if _check_with(k, recs, decoys, extra, mid, holes, routes, ways, below).has("why"):
+				hi = mid
+			else:
+				lo = mid
+		extra.remove_at(hi - 1)
+		dropped += 1
 	return {"why": "extras never settled"}
+
+
+## validate() and the walk check on the core and the first m extras: the report, with "ndec" (dead ends) and,
+## when a decoy leaks, "own" (the extra it belongs to, -1 the core's).
+func _check_with(k: int, recs: Array, decoys: Array, extra: Array, m: int, holes: Array, routes: Array, ways: Array, below: Array) -> Dictionary:
+	var all_recs := recs.duplicate()
+	var all_dec := decoys.duplicate()
+	var own: Array = []
+	for d in decoys:
+		own.append(-1)
+	for x in m:
+		all_recs.append_array(extra[x].recs)
+		for d in extra[x].decoys:
+			all_dec.append(d)
+			own.append(x)
+	var rep := validate(k, all_recs, holes, routes, all_dec, ways, arrivals(k, below))
+	if not rep.has("why"):
+		var wk := _walk_check(k, all_recs, routes, below)
+		if wk.has("why"):
+			rep = wk
+	rep["ndec"] = all_dec.size()
+	if rep.has("decoy"):
+		rep["own"] = own[int(rep.decoy)]
+	return rep
 
 
 ## Bots walk the floor round anything they can't step onto (game.gd _nav_grid): from where people arrive (the
@@ -324,8 +355,8 @@ static func _walk_check(k: int, recs: Array, routes: Array, below: Array) -> Dic
 			continue
 		if y0 <= 1.6 and top > 1.15:
 			rects.append(rr)
-	var w = Walk.from_rects(Rect2(-Ctx.HX, -Ctx.HZ, Ctx.HX * 2.0, Ctx.HZ * 2.0), rects, 0.35, 0.5)
-	w.snap = 2.0
+	var w = Walk.from_rects(Rect2(-Ctx.HX, -Ctx.HZ, Ctx.HX * 2.0, Ctx.HZ * 2.0), rects, 0.42, 0.5)   # (a bot needs a little more than its body: big furniture makes narrow lanes)
+	w.snap = 1.4
 	var pts: Array = []
 	if k == 0:
 		pts.append(SPAWN.get_center())
@@ -468,9 +499,31 @@ static func _ident() -> Ctx:
 ## r is free: inside the room, off the reserved areas, `margin` clear of everything in used (and of `more`);
 ## top (its highest point; INF = unknown, treated as tall): ISO clear of the perches past a long jump unless
 ## it is ISO_UP lower, and not in the forbidden band from a perch of a way up at about the same height.
+## _free() for the room's furniture: it may stand under a thing hung over it with HEAD_ROOM to spare.
+const HEAD_ROOM := 2.4
+
+
+func _free_under(r: Rect2, used: Array, reserved: Array, margin: float, top: float) -> bool:
+	return _free(r, _not_over(used, top), reserved, margin, [], top)
+
+
+## rects less the things hung HEAD_ROOM over a piece `top` high.
+func _not_over(rects: Array, top: float) -> Array:
+	var keep: Array = []
+	for u in rects:
+		if not (_high.has(u) and float(_high[u]) - 0.25 >= top + HEAD_ROOM):
+			keep.append(u)
+	return keep
+
+
 func _free(r: Rect2, used: Array, reserved: Array, margin: float, more: Array = [], top := INF) -> bool:
 	if not ROOM_IN.encloses(r):
 		return false
+	if top < 3.0:
+		# flush on a wall or well off it: no slot to get stuck in between (hung things over head height may be anywhere)
+		for g in [r.position.x + Ctx.HX, Ctx.HX - r.end.x, r.position.y + Ctx.HZ, Ctx.HZ - r.end.y]:
+			if float(g) > 0.1 and float(g) < 0.6:
+				return false
 	for u in reserved:
 		if r.intersects(u):
 			return false
@@ -530,13 +583,16 @@ const DIRS := [Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0), Vector2(0, -1)]
 ## the same way that ends in the air (a soft decoy). Each link is a designed move (Reach.designed()) or a
 ## pull-up / rope. {} when it found no room.
 func _way(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved: Array, holes: Array, route_rects: Array) -> Dictionary:
-	for t in 40:
+	for t in (40 if kind in ["safe", "long1", "long2"] else 80):
 		var r := _fast_try(rng, k, theme, used, reserved, holes) if kind == "fast" else _way_try(rng, k, theme, kind, used, reserved, holes, route_rects)
 		if not r.is_empty():
 			if kind != "false":
 				_wayp.append_array(r.perches)
 				_iso.append_array(r.iso)
 			_elev.append_array(r.elev)
+			for pp in (r.get("perches", []) if kind == "false" else []):   # (not under the ways up: a body climbing beside one hits it)
+				if float(pp.top) >= HUNG_MIN:
+					_high[pp.r] = float(pp.top)
 			return r
 	return {}
 
@@ -568,13 +624,14 @@ func _band_clear(r: Rect2, top: float, mine: Array) -> bool:
 func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved: Array, holes: Array, route_rects: Array) -> Dictionary:
 	var real := kind != "false"
 	var D := Reach.designed()
+	var fm := _rm.fmax()
 	var exit := "none"
 	var goal := 0.0
 	if real:
 		exit = "rim" if rng.chance(0.6) else "rope"
 		goal = Ctx.TOPP if exit == "rim" else snappedf(rng.f(4.6, 5.4), 0.1)
 	else:
-		goal = snappedf(rng.f(4.0, 6.3), 0.1)
+		goal = snappedf(rng.f(3.6, 5.8), 0.1)
 	var nlong := 1 if kind == "long1" else (2 if kind == "long2" else 0)
 	if not real and k >= 2 and rng.chance(0.5):
 		nlong = 1   # (a false chain looks like the real ones: a long jump to nowhere)
@@ -586,35 +643,71 @@ func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserv
 	if nlong > 0:
 		var hl := snappedf(rng.f(Ctx.TOPP - 1.75, JUMP_TOP) if exit == "rim" else rng.f(minf(goal, JUMP_TOP) - 0.6, minf(goal, JUMP_TOP)), 0.1)
 		if exit == "rim":
-			tail.append(["mantle", goal])
+			tail.append(["mantle", goal, {}])
 		target = hl
 		for i in nlong:
-			tail.push_front(["long", target])
+			tail.push_front(["long", target, {}])
 			target = snappedf(target - rng.f(0.0, float(D.long.rise)), 0.1)
 		if target < ISO_UP + 0.6:
 			return {}   # (what's past a long jump must be out of reach from the floor)
-	# the climb, as links: [kind, top]
-	var h0 := float(rng.pick([0.8, 1.0, 1.2]))
+	# the climb, as links: [kind, top, furniture]. Up to the room's furniture height (Rooms.fmax()) a perch is a
+	# real piece of furniture, its top the height that piece really has (rooms.gd perch_pick()); higher, a thing
+	# hung from the ceiling or fixed to a wall.
+	var pmax := Rooms.PERCH_MAX if real else FALSE_PERCH_MAX
+	var it0 := _rm.perch_pick(0.75, 1.25, pmax)
+	if it0.is_empty():
+		return {}
+	var h0 := float(it0.h)
 	var h := h0
 	var links: Array = []
 	var last_max := 1.5
+	var veh := str(it0.it.id) in Rooms.VEHICLES
 	while target - h > last_max and links.size() < 10:
 		var x := rng.f(0.0, 1.0)
 		var lk := "jump"
 		# (a real way climbs at least 0.6 m a jump: then a perch two links back is always over BAND_DY lower, so a
 		# turn never leaves two of its own perches a band gap apart at one height; no drops on a real way for that)
-		var rise := snappedf(rng.f(0.6, 0.9) if real else rng.f(0.2, 0.9), 0.1)
+		var win := [0.6, 0.9] if real else [0.2, 0.9]
+		var rise := snappedf(rng.f(float(win[0]), float(win[1])), 0.1)
 		if x < float(ROPE_P[k]) and h >= 2.0 and target - h >= 2.6:
 			lk = "rope"
 			rise = snappedf(rng.f(2.0, 2.4), 0.1)
 		elif not real and x < float(ROPE_P[k]) + float(DROP_P[k]) and h >= 3.0 and links.size() >= 2 and str(links[-1][0]) != "drop":
 			lk = "drop"
+			win = [-0.9, -0.4]
 			rise = -snappedf(rng.f(0.4, 0.9), 0.1)
 		elif rng.chance(float(MANTLE_P[k])) or h > JUMP_TOP:
 			lk = "mantle"   # (over JUMP_TOP a jump hits the ceiling: pull-ups only)
+			win = [1.1, 1.5]
 			rise = snappedf(rng.f(1.1, 1.5), 0.1)
-		h = snappedf(h + rise, 0.1)
-		links.append([lk, h])
+		var top := snappedf(h + rise, 0.1)
+		var itm := {}
+		# (up high, now and then a thing on the wall or hung from the ceiling instead of furniture: a wall cabinet,
+		# a shelf, a lamp, the pot rack)
+		var up_obj := top > HUNG_MIN + 0.4 and rng.chance(UP_P if real else 0.8)
+		if lk != "rope" and top <= fm + 0.001 and not up_obj:
+			itm = _rm.perch_pick(h + float(win[0]), minf(h + float(win[1]), fm), pmax)
+			if itm.is_empty() and lk == "mantle":
+				itm = _rm.perch_pick(h + 0.8, minf(h + 1.7, fm), pmax)   # (a shorter or a longer pull-up onto furniture)
+			if not itm.is_empty() and veh and str(itm.it.id) in Rooms.VEHICLES:
+				itm = {}
+			if itm.is_empty():
+				if top < HUNG_MIN and h + float(win[1]) < HUNG_MIN:
+					return {}
+			else:
+				top = float(itm.h)
+				veh = veh or str(itm.it.id) in Rooms.VEHICLES
+		if itm.is_empty() and lk != "rope" and top <= HUNG_MIN:
+			# over the furniture but under HUNG_MIN: a thing hung there leaves no head room under it (a body
+			# climbing onto the piece beside it hits it): a pull-up to HUNG_MIN instead, if the rise allows
+			var t2 := snappedf(maxf(top, HUNG_MIN + 0.05), 0.1)
+			if t2 - h > 1.75 + 0.001 or lk == "drop":   # (a pull-up of up to 1.75 m: under Reach.safe() step 1.82)
+				return {}
+			if lk == "jump" and t2 - h > 0.9 + 0.001:
+				lk = "mantle"
+			top = t2
+		h = top
+		links.append([lk, h, itm])
 	if target - h > last_max:
 		return {}
 	var plain := true   # (pull-ups only would be a staircase: the validator throws that out)
@@ -627,29 +720,36 @@ func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserv
 	if fin > 0.05 or (real and exit == "rim" and nlong == 0):
 		if fin < 1.0 and h > JUMP_TOP:
 			return {}
-		links.append(["mantle" if fin >= 1.0 else "jump", target])
+		links.append(["mantle" if fin >= 1.0 else "jump", target, {}])
 	links.append_array(tail)
 	if real and links.size() < int(RAMP_MIN[k]) - 1:
 		return {}   # (too short for this floor: a real way is at least as long as the floor's minimum + 1)
 	var iso_from := links.size() - tail.size()   # from here on: the long jumps (and the pull-up onto the hatch shelf after them): what they land on stands alone
-	# lay the perches out: a walk on the grid's axes, turning now and then, each perch clear of the others
+	# lay the perches out: a walk on the grid's axes, turning now and then, each perch clear of the others. The
+	# furniture stands where it belongs: a piece that goes against a wall starts the way there and the way runs
+	# along that wall while it's on furniture (a counter, the fridge beside it, a jump to the pantry...).
 	var col: Array = PAL[theme]
-	var pr: Array = []      # perches: {"r": Rect2, "top", "how", "d", "gap", "run_d"}
+	var pr: Array = []      # perches: {"r": Rect2, "top", "how", "d", "gap", "run_d", "it", "n", "pair", "f", "wall"}
 	var ropes: Array = []   # mid-way ropes: {"p": Vector2, "y0", "y1", "at": link index}
-	var sz0 := rng.f(1.0, 1.5) - 0.04 * k
-	var s0 := Vector2(snappedf(sz0, 0.1), snappedf(sz0 + rng.f(-0.2, 0.3), 0.1))
-	var c0 := Vector2(rng.on_grid(-Ctx.HX + 1.0, Ctx.HX - 1.0, 0.1), rng.on_grid(-Ctx.HZ + 1.0, Ctx.HZ - 1.0, 0.1))
-	var r0 := Rect2(c0 - s0 * 0.5, s0)
+	var p0 := _first_perch(rng, it0, h0, used, reserved, real)
+	if p0.is_empty():
+		return {}
+	var r0: Rect2 = p0.r
 	if not _free(r0, used, reserved, 0.5, [], h0) or not _chain_away(real, r0, h0, route_rects):
 		return {}
 	if real and not _band_clear(r0, h0, []):
 		return {}
-	pr.append({"r": r0, "top": h0})
+	p0["top"] = h0
+	pr.append(p0)
 	var dir: Vector2 = DIRS[rng.i(0, 3)]
+	if p0.wall != Vector2.ZERO:
+		dir = Vector2(-p0.wall.y, p0.wall.x) * (1.0 if rng.chance(0.5) else -1.0)   # (along its wall)
 	for li in links.size():
 		var lk := str(links[li][0])
 		var top := float(links[li][1])
+		var itm: Dictionary = links[li][2]
 		var a: Rect2 = pr[-1].r
+		var aw: Vector2 = pr[-1].get("wall", Vector2.ZERO)
 		var last := li == links.size() - 1
 		var nxt := str(links[li + 1][0]) if li + 1 < links.size() else ""
 		var iso := real and li >= iso_from
@@ -658,94 +758,99 @@ func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserv
 		if lk == "long" and pr[-1].get("run_d") != null:
 			cand = [pr[-1].run_d]   # straight on off the runway's far end
 		else:
-			# on, left or right (never back), the way toward the middle of the room first (a way of 2.5 m jumps
-			# and long jumps leaves the room fast), with some chance in it
+			# on, left or right (never back): along the wall while on furniture, else the way toward the middle of
+			# the room first (a way of 2.5 m jumps and long jumps leaves the room fast), with some chance in it
 			var mid := -a.get_center() / Vector2(Ctx.HX, Ctx.HZ)
 			var sc := {}
 			for q: Vector2 in cand:
-				sc[q] = q.dot(mid) + rng.f(-0.6, 0.6) + (0.25 if q == dir else 0.0)
+				var along := 1.0 if aw != Vector2.ZERO and absf(q.dot(aw)) < 0.1 else 0.0
+				sc[q] = q.dot(mid) + rng.f(-0.6, 0.6) + (0.25 if q == dir else 0.0) + (1.5 * along if not itm.is_empty() else 0.9 * along)
 			cand.sort_custom(func(x, y): return float(sc[x]) > float(sc[y]))
-		for d: Vector2 in cand:
-			# this perch: a runway when a long jump leaves from it (along d; square when a long jump also lands on
-			# it, so the next one may turn), a small landing past a long jump on the upper floors, else 1.0-1.5 m
-			var bs := Vector2(snappedf(rng.f(1.0, 1.5) - 0.03 * k, 0.1), snappedf(rng.f(1.0, 1.5) - 0.03 * k, 0.1))
-			var run_d = null
-			if nxt == "long":
-				if lk == "long":
-					var q := snappedf(rng.f(3.2, 3.5), 0.1)
-					bs = Vector2(q, q)
-				else:
-					var ln := snappedf(rng.f(3.2, 3.6), 0.1)
-					var wd := snappedf(rng.f(0.9, 1.3), 0.1)
-					bs = Vector2(absf(d.x) * ln + absf(d.y) * wd, absf(d.y) * ln + absf(d.x) * wd)
-					run_d = d
-			elif lk == "long" and k >= 2:
-				bs = Vector2(snappedf(rng.f(1.0, 1.2), 0.1), snappedf(rng.f(1.0, 1.2), 0.1))   # (smaller landings up high)
-			if last and real and exit == "rim":
-				var rs := 2.0 if k < 5 else 1.6
-				bs = Vector2(rs, rs)
-			var ha := absf(d.x) * a.size.x * 0.5 + absf(d.y) * a.size.y * 0.5
-			var hb := absf(d.x) * bs.x * 0.5 + absf(d.y) * bs.y * 0.5
+		# the piece of furniture picked for this height, else another one that comes in that height (one that
+		# stands out in the room when the wall pieces don't fit)
+		var alts: Array = [itm]
+		if not itm.is_empty():
+			var vb := false
+			for q in pr:
+				vb = vb or q.has("it") and str(q.it.id) in Rooms.VEHICLES
+			alts.append_array(_rm.alts(top, str(itm.it.id), vb))
+		for ai in alts.size() * cand.size():
+			var alt: Dictionary = alts[ai / cand.size()]
+			var d: Vector2 = cand[ai % cand.size()]
 			var gap := 0.0
-			var rope_c := Vector2.INF
 			match lk:
 				"mantle":
-					gap = 0.0
+					gap = 0.45 if alt.is_empty() and pr[-1].has("it") else 0.0   # (furniture -> a hung shelf: off its edge, not over a head on it)
 				"jump", "drop":
 					gap = snappedf(rng.f(float(D.short.gap) - 0.2, float(D.short.gap) + 0.2), 0.1)
 				"long":
 					gap = snappedf(rng.f(float(D.long.gap) - 0.2, float(D.long.gap) + 0.2), 0.1)
 				"rope":
 					gap = snappedf(rng.f(0.7, 0.9), 0.1) + 0.3 + 0.35
-			var la := absf(d.y) * a.size.x * 0.5 + absf(d.x) * a.size.y * 0.5
-			var lb := absf(d.y) * bs.x * 0.5 + absf(d.x) * bs.y * 0.5
-			var off_max := minf(la, lb) - 0.35
-			var off := snappedf(rng.f(-off_max, off_max), 0.1) if off_max > 0.0 else 0.0
+			var ha := absf(d.x) * a.size.x * 0.5 + absf(d.y) * a.size.y * 0.5
 			var side := Vector2(absf(d.y), absf(d.x))
-			var bc := a.get_center() + d * (ha + gap + hb) + side * off
-			bc = Vector2(snappedf(bc.x, 0.05), snappedf(bc.y, 0.05))
-			var b := Rect2(bc - bs * 0.5, bs)
-			if run_d != null and not ROOM_IN.has_point(bc + d * (hb + float(D.long.gap) + 1.2)):
-				continue   # (no room past this runway for the long jump and its landing)
-			if nxt == "long" and run_d == null:
-				# a square runway between two long jumps: the next one goes on or turns; one of them must fit
-				var fits := false
-				for d2: Vector2 in [d, Vector2(d.y, -d.x), Vector2(-d.y, d.x)]:
-					if ROOM_IN.has_point(bc + d2 * (bs.x * 0.5 + float(D.long.gap) + 1.2)):
-						fits = true
-				if not fits:
-					continue
-			# clear of everything else, and of this way's perches but the one it comes from
-			var mine: Array = []
-			var mine_t: Array = []
-			for q in pr.size() - 1:
-				mine.append(pr[q].r)
-			for q in pr.size():
-				mine_t.append({"r": pr[q].r, "top": float(pr[q].top)})
-			if not _free(b, used, reserved, 0.5, mine, top) or not _chain_away(real, b, top, route_rects):
-				continue
-			if real and not _band_clear(b, top, mine_t.slice(0, mine_t.size() - 1)):
-				continue
-			if iso and not _iso_clear(b, top - ISO_UP, mine_t.slice(0, mine_t.size() - 1)):   # (but the perch it comes from by design)
-				continue
-			if lk == "rope":
-				rope_c = a.get_center() + d * (ha + gap - 0.35 - 0.15) + side * off * 0.5
-				var rr := Rect2(rope_c - Vector2(0.15, 0.15), Vector2(0.3, 0.3))
-				if not _free(rr, used, reserved, 0.4, mine, top + 0.3):
-					continue
-				ropes.append({"p": rope_c, "y0": snappedf(float(pr[-1].top) + rng.f(0.0, 0.4), 0.1), "y1": top + 0.3, "at": li})
-			if last and real:
-				var hc := b.get_center() if exit == "rim" else b.get_center() + d * (hb + 1.15)
-				if not _hatch_ok(hc, k, holes):
-					continue
-				if exit == "rope":
-					var rr2 := Rect2(hc - Vector2(0.6, 0.6), Vector2(1.2, 1.2))
-					if not _free(rr2, used, reserved, 0.3, mine) or rr2.intersects(b):
+			# where this perch can go off a, in direction d: furniture (flush on a wall where it belongs, or out in
+			# the room), or the hung / wall-fixed kind
+			var opts: Array = _fur_opts(rng, a, aw, d, gap, alt, top) if not alt.is_empty() else _upper_opts(rng, k, a, aw, d, gap, lk, nxt, last, real, exit)
+			var placed := false
+			for o in opts:
+				var b: Rect2 = o.r
+				var bs := b.size
+				var bc := b.get_center()
+				var hb := absf(d.x) * bs.x * 0.5 + absf(d.y) * bs.y * 0.5
+				var run_d = o.get("run_d")
+				if run_d != null and not ROOM_IN.has_point(bc + d * (hb + float(D.long.gap) + 1.2)):
+					continue   # (no room past this runway for the long jump and its landing)
+				if nxt == "long" and run_d == null:
+					# a square runway between two long jumps: the next one goes on or turns; one of them must fit
+					var fits := false
+					for d2: Vector2 in [d, Vector2(d.y, -d.x), Vector2(-d.y, d.x)]:
+						if ROOM_IN.has_point(bc + d2 * (bs.x * 0.5 + float(D.long.gap) + 1.2)):
+							fits = true
+					if not fits:
 						continue
-			pr.append({"r": b, "top": top, "how": lk, "d": d, "gap": gap, "run_d": run_d, "iso": iso})
-			dir = d
-			ok = true
-			break
+				# clear of everything else, and of this way's perches but the one it comes from
+				var mine: Array = []
+				var mine_t: Array = []
+				for q in pr.size() - 1:
+					mine.append(pr[q].r)
+				for q in pr.size():
+					mine_t.append({"r": pr[q].r, "top": float(pr[q].top)})
+				if not _free(b, used, reserved, 0.5, mine, top) or not _chain_away(real, b, top, route_rects):
+					continue
+				if real and not _band_clear(b, top, mine_t.slice(0, mine_t.size() - 1)):
+					continue
+				if iso and not _iso_clear(b, top - ISO_UP, mine_t.slice(0, mine_t.size() - 1)):   # (but the perch it comes from by design)
+					continue
+				var rope_c := Vector2.INF
+				if lk == "rope":
+					var off := (bc - a.get_center()).dot(side)
+					rope_c = a.get_center() + d * (ha + gap - 0.35 - 0.15) + side * off * 0.5
+					var rr := Rect2(rope_c - Vector2(0.15, 0.15), Vector2(0.3, 0.3))
+					if not _free(rr, used, reserved, 0.4, mine, top + 0.3):
+						continue
+				if last and real:
+					var hc := bc if exit == "rim" else bc + d * (hb + 1.15)
+					if not _hatch_ok(hc, k, holes):
+						continue
+					if exit == "rope":
+						var rr2 := Rect2(hc - Vector2(0.6, 0.6), Vector2(1.2, 1.2))
+						if not _free(rr2, used, reserved, 0.3, mine) or rr2.intersects(b):
+							continue
+				if lk == "rope":
+					ropes.append({"p": rope_c, "y0": snappedf(float(pr[-1].top) + rng.f(0.0, 0.4), 0.1), "y1": top + 0.3, "at": li})
+				var e := {"r": b, "top": top, "how": lk, "d": d, "gap": gap, "run_d": run_d, "iso": iso, "wall": o.get("wall", Vector2.ZERO)}
+				if not alt.is_empty():
+					e.merge({"it": alt.it, "n": o.n, "pair": o.pair, "f": o.f})
+				elif o.has("up"):
+					e["up"] = o.up
+				pr.append(e)
+				dir = d
+				placed = true
+				break
+			if placed:
+				ok = true
+				break
 		if not ok:
 			return {}
 	if not real:
@@ -767,10 +872,16 @@ func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserv
 		var top := float(p.top)
 		var cc := r.get_center()
 		var n0 := c.recs.size()
-		_perch(c, rng, cc, r.size, top, col, real and i == pr.size() - 1 and exit == "rim")
+		if p.has("it"):
+			c.recs.append(_rm.emit(p.it, top, int(p.n), bool(p.pair), cc, p.f, col[rng.i(0, col.size() - 1)]))
+		else:
+			_upper(c, rng, cc, top, col, p.up)
 		if real:
 			c.recs[n0]["way"] = true   # (the perch's own box, not its bands)
 		rects.append(r)
+		if i > 0 and str(p.get("how", "")) in ["jump", "long", "drop", "rope"]:
+			# the air between the two perches stays clear too (no counter or wall cabinet under the arc)
+			rects.append((pr[i - 1].r as Rect2).merge(r).grow(0.2))
 		perches.append({"r": r, "top": top})
 		elev.append({"r": r, "top": top})
 		if bool(p.get("iso", false)):
@@ -827,6 +938,175 @@ func _way_try(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserv
 		c.decoys.append({"what": "false chain", "p": Vector3(tp2.get_center().x, float(pr[-1].top), tp2.get_center().y), "soft": true})
 	return {"kind": kind if real else "false", "recs": c.recs, "rects": rects, "routes": c.routes, "decoys": c.decoys, "hole": hole,
 		"perches": perches, "iso": isos, "elev": elev}
+
+
+## The inward normal of the wall r stands flush against (its back within a few cm of it), else ZERO.
+static func _wall_of(r: Rect2) -> Vector2:
+	var g := Rooms.WALL_GAP + 0.03
+	if r.position.y < -Ctx.HZ + g:
+		return Vector2(0, 1)
+	if r.end.y > Ctx.HZ - g:
+		return Vector2(0, -1)
+	if r.position.x < -Ctx.HX + g:
+		return Vector2(1, 0)
+	if r.end.x > Ctx.HX - g:
+		return Vector2(-1, 0)
+	return Vector2.ZERO
+
+
+## Where a piece stands flush on the wall with inward normal wn: its centre's coordinate along wn's axis.
+static func _flush(wn: Vector2, depth: float) -> float:
+	var half := Ctx.HX if absf(wn.x) > 0.5 else Ctx.HZ
+	return -half + Rooms.WALL_GAP + depth * 0.5   # (in the wall's own direction: times wn's sign below)
+
+
+## The first perch of a way: its furniture against a random wall (where that piece belongs on one), else out
+## in the room. {"r", "it", "n", "pair", "f", "wall"} or {}.
+func _first_perch(rng: Seeded, it0: Dictionary, h0: float, used: Array, reserved: Array, real: bool) -> Dictionary:
+	var it: Dictionary = it0.it
+	var n := _rm.perch_n(it, h0)
+	var out := {}
+	for t in 8:
+		var walled := int(it.wall) == 2 or int(it.wall) == 1 and rng.chance(0.6 if real else 0.45)
+		if walled:
+			var wn: Vector2 = DIRS[rng.i(0, 3)]
+			var fp := Rooms.foot(it, h0, n, false)
+			var s := Vector2(fp.y, fp.x) if absf(wn.x) > 0.5 else fp
+			var c := Vector2.ZERO
+			var fl := _flush(wn, fp.y)
+			var half := Ctx.HZ if absf(wn.x) > 0.5 else Ctx.HX
+			var hs := (s.y if absf(wn.x) > 0.5 else s.x) * 0.5
+			var u := snappedf(rng.f(-half + hs + Rooms.WALL_GAP, half - hs - Rooms.WALL_GAP), 0.05)
+			# (into the corner rather than a slot beside it)
+			if u - hs < -half + 0.65:
+				u = -half + hs + Rooms.WALL_GAP
+			elif u + hs > half - 0.65:
+				u = half - hs - Rooms.WALL_GAP
+			c = Vector2(fl * wn.x, u) if absf(wn.x) > 0.5 else Vector2(u, fl * wn.y)
+			out = {"r": Rect2(c - s * 0.5, s), "it": it, "n": n, "pair": false, "f": wn, "wall": wn}
+		elif int(it.wall) <= 1:
+			var pair := bool(it.pair) and rng.chance(0.5)
+			var f: Vector2 = DIRS[rng.i(0, 3)]
+			var fp2 := Rooms.foot(it, h0, n, pair)
+			var s2 := Vector2(fp2.y, fp2.x) if absf(f.x) > 0.5 else fp2
+			var c2 := Vector2(rng.on_grid(-Ctx.HX + 1.5, Ctx.HX - 1.5, 0.05), rng.on_grid(-Ctx.HZ + 1.5, Ctx.HZ - 1.5, 0.05))
+			out = {"r": Rect2(c2 - s2 * 0.5, s2), "it": it, "n": n, "pair": pair, "f": f, "wall": Vector2.ZERO}
+		else:
+			continue
+		if _free(out.r, used, reserved, 0.5, [], h0):
+			return out
+	return out
+
+
+## Where a piece of furniture (itm at top) can stand off perch a in direction d across `gap`: [{"r", "f", "n",
+## "pair", "wall"}], the likeliest first. Along the wall a stands on (its back flush on that wall, beside a: a run
+## of furniture), with its back on the wall ahead (the gap a little longer or shorter to meet it), or out in the
+## room for the pieces that stand free.
+func _fur_opts(rng: Seeded, a: Rect2, aw: Vector2, d: Vector2, gap: float, itm: Dictionary, top: float) -> Array:
+	var it: Dictionary = itm.it
+	var n := _rm.perch_n(it, top)
+	var out: Array = []
+	var side := Vector2(absf(d.y), absf(d.x))
+	var ha := absf(d.x) * a.size.x * 0.5 + absf(d.y) * a.size.y * 0.5
+	var ac := a.get_center()
+	var fp := Rooms.foot(it, top, n, false)
+	var wall_ok := int(it.wall) >= 1
+	var free_ok := int(it.wall) <= 1
+	# 1. along a's wall
+	if wall_ok and aw != Vector2.ZERO and absf(aw.dot(d)) < 0.1:
+		var s := Vector2(fp.y, fp.x) if absf(aw.x) > 0.5 else fp
+		var hb := absf(d.x) * s.x * 0.5 + absf(d.y) * s.y * 0.5
+		var bc := ac + d * (ha + gap + hb)
+		var fl := _flush(aw, fp.y)
+		if absf(aw.x) > 0.5:
+			bc.x = fl * aw.x
+		else:
+			bc.y = fl * aw.y
+		out.append({"r": Rect2(bc - s * 0.5, s), "f": aw, "n": n, "pair": false, "wall": aw})
+	# 2. its back on the wall ahead (a jump: the gap may give 0.2 m to meet it)
+	if wall_ok and gap > 0.0:
+		var f := -d
+		var s2 := Vector2(fp.y, fp.x) if absf(f.x) > 0.5 else fp
+		var hb2 := absf(d.x) * s2.x * 0.5 + absf(d.y) * s2.y * 0.5
+		var lim := (Ctx.HX if absf(d.x) > 0.5 else Ctx.HZ) - Rooms.WALL_GAP   # the wall ahead, along d
+		var edge := ac.dot(d) + ha
+		var g2 := lim - edge - hb2 * 2.0
+		if absf(g2 - gap) <= 0.2:
+			var la := absf(d.y) * a.size.x * 0.5 + absf(d.x) * a.size.y * 0.5
+			var lb := absf(d.y) * s2.x * 0.5 + absf(d.x) * s2.y * 0.5
+			var om := minf(la, lb) - 0.35
+			var off := snappedf(rng.f(-om, om), 0.05) if om > 0.0 else 0.0
+			var bc2 := ac + d * (ha + g2 + hb2) + side * off
+			out.append({"r": Rect2(bc2 - s2 * 0.5, s2), "f": f, "n": n, "pair": false, "wall": f})
+	# 3. out in the room
+	if free_ok:
+		var pair := bool(it.pair) and rng.chance(0.5)
+		var fp3 := Rooms.foot(it, top, n, pair)
+		var f3: Vector2 = d if rng.chance(0.5) else side
+		var s3 := Vector2(fp3.y, fp3.x) if absf(f3.x) > 0.5 else fp3
+		var hb3 := absf(d.x) * s3.x * 0.5 + absf(d.y) * s3.y * 0.5
+		var la3 := absf(d.y) * a.size.x * 0.5 + absf(d.x) * a.size.y * 0.5
+		var lb3 := absf(d.y) * s3.x * 0.5 + absf(d.x) * s3.y * 0.5
+		var om3 := minf(la3, lb3) - 0.35
+		var off3 := snappedf(rng.f(-om3, om3), 0.05) if om3 > 0.0 else 0.0
+		var bc3 := ac + d * (ha + gap + hb3) + side * off3
+		var r3 := Rect2(bc3 - s3 * 0.5, s3)
+		if _wall_of(r3) == Vector2.ZERO:
+			out.append({"r": r3, "f": f3, "n": n, "pair": pair, "wall": Vector2.ZERO})
+	return out
+
+
+## Where a perch over the furniture can go off a in direction d: a thing on a's wall (a wall cabinet, a shelf)
+## when the way runs along it, or one hung from the ceiling (rooms.gd UPPER) at its real size times the room's
+## scale, playing the part the way needs there (a runway for a long jump, a small landing past one, the perch
+## under a hatch): [{"r", "run_d", "wall", "up": {"sel", "f"}}].
+func _upper_opts(rng: Seeded, k: int, a: Rect2, aw: Vector2, d: Vector2, gap: float, lk: String, nxt: String, last: bool, real: bool, exit: String) -> Array:
+	var role := "any"
+	var run_d = null
+	if nxt == "long":
+		role = "square" if lk == "long" else "run"
+	elif lk == "long" and k >= 2:
+		role = "land"
+	if last and real and exit == "rim":
+		role = "rim"
+	var side := Vector2(absf(d.y), absf(d.x))
+	var ha := absf(d.x) * a.size.x * 0.5 + absf(d.y) * a.size.y * 0.5
+	var la := absf(d.y) * a.size.x * 0.5 + absf(d.x) * a.size.y * 0.5
+	var out: Array = []
+	if aw != Vector2.ZERO and absf(aw.dot(d)) < 0.1:
+		# on a's wall: a wall cabinet or a shelf, its back on the wall, its length along it
+		var sel := _rm.upper_pick(role, true)
+		if not sel.is_empty():
+			var bs := Rooms.rect_of(Vector2.ZERO, aw, Vector2(float(sel.w), float(sel.d))).size
+			var hb := absf(d.x) * bs.x * 0.5 + absf(d.y) * bs.y * 0.5
+			var fc := a.get_center() + d * (ha + gap + hb)
+			var fl := _flush(aw, float(sel.d))
+			if absf(aw.x) > 0.5:
+				fc.x = fl * aw.x
+			else:
+				fc.y = fl * aw.y
+			out.append({"r": Rect2(fc - bs * 0.5, bs), "run_d": d if role == "run" else null, "wall": aw, "up": {"sel": sel, "f": aw}})
+	for pick in 2:
+		var sel2 := _rm.upper_pick(role, false)
+		if sel2.is_empty():
+			continue
+		# hung: a runway's long side along d, else either way round
+		var f: Vector2 = side if role == "run" or rng.chance(0.5) else d
+		var bs2 := Rooms.rect_of(Vector2.ZERO, f, Vector2(float(sel2.w), float(sel2.d))).size
+		if role == "run":
+			run_d = d
+		var hb2 := absf(d.x) * bs2.x * 0.5 + absf(d.y) * bs2.y * 0.5
+		var lb := absf(d.y) * bs2.x * 0.5 + absf(d.x) * bs2.y * 0.5
+		var off_max := minf(la, lb) - 0.35
+		var offs: Array = [snappedf(rng.f(-off_max, off_max), 0.05) if off_max > 0.0 else 0.0]
+		if off_max > 0.0:
+			offs.append_array([-off_max, off_max])
+		for off in offs:
+			var bc := a.get_center() + d * (ha + gap + hb2) + side * float(off)
+			bc = Vector2(snappedf(bc.x, 0.05), snappedf(bc.y, 0.05))
+			var r := Rect2(bc - bs2 * 0.5, bs2)
+			out.append({"r": r, "run_d": run_d, "wall": Vector2.ZERO, "up": {"sel": sel2, "f": f}})
+	return out
 
 
 ## A bot waypoint onto a perch, with the perch's half size ("hs": bots see when they're on it, or next to it).
@@ -888,7 +1168,7 @@ func _fast_try(rng: Seeded, k: int, theme: int, used: Array, reserved: Array, ho
 		c.rope(hc.x, hc.y, b0, b1)
 		c.rope(hc.x, hc.y, c0, Ctx.FH + 0.3)
 		c.hatch(hc.x, hc.y, 1.4, 1.4)
-		rects.append_array([rr, Rect2(st - Vector2(0.4, 0.4), Vector2(0.8, 0.8))])   # (and where the bots set off: kept clear)
+		rects.append_array([rr, Rect2(st - Vector2(1.4, 1.4), Vector2(2.8, 2.8))])   # (and where the bots set off: kept clear)
 		elev.append({"r": rr, "top": Ctx.FH})
 		isos.append({"r": rr, "top": b0 - 0.3})
 		var wa := c.clmb(hc.x, 0.0, hc.y, Vector3.ZERO, 0.4, a1)
@@ -902,16 +1182,22 @@ func _fast_try(rng: Seeded, k: int, theme: int, used: Array, reserved: Array, ho
 		var d: Vector2 = DIRS[rng.i(0, 3)]
 		var hR := snappedf(rng.f(4.4, JUMP_TOP - 0.1), 0.1)
 		var hL := snappedf(minf(hR + rng.f(0.0, float(D.long.rise)), JUMP_TOP), 0.1)
-		var ln := snappedf(rng.f(3.2, 3.6), 0.1)
-		var wd := snappedf(rng.f(1.0, 1.3), 0.1)
-		var ls := snappedf(rng.f(1.0, 1.2) if k >= 2 else rng.f(1.2, 1.5), 0.1)
+		var selR := _rm.upper_pick("run", false)
+		var selL := _rm.upper_pick("land" if k >= 2 else "any", false)
+		if selR.is_empty() or selL.is_empty():
+			return {}
+		var fR := Vector2(absf(d.y), absf(d.x))   # (its long side along d)
+		var ln := float(selR.w)
+		var fL: Vector2 = DIRS[rng.i(0, 3)]
+		var lsz := Rooms.rect_of(Vector2.ZERO, fL, Vector2(float(selL.w), float(selL.d))).size
+		var ls := absf(d.x) * lsz.x + absf(d.y) * lsz.y   # (the landing's length along d)
 		var gap := snappedf(rng.f(float(D.long.gap) - 0.2, float(D.long.gap) + 0.2), 0.1)
 		# the runway's middle, then the rope behind its back end, the landing past its front end, the hatch past that
 		var ac := Vector2(rng.on_grid(-Ctx.HX + 1.0, Ctx.HX - 1.0, 0.1), rng.on_grid(-Ctx.HZ + 1.0, Ctx.HZ - 1.0, 0.1))
-		var asz := Vector2(absf(d.x) * ln + absf(d.y) * wd, absf(d.y) * ln + absf(d.x) * wd)
+		var asz := Rooms.rect_of(Vector2.ZERO, fR, Vector2(float(selR.w), float(selR.d))).size
 		var ra := Rect2(ac - asz * 0.5, asz)
 		var bc := ac + d * (ln * 0.5 + gap + ls * 0.5)
-		var rb := Rect2(bc - Vector2(ls, ls) * 0.5, Vector2(ls, ls))
+		var rb := Rect2(bc - lsz * 0.5, lsz)
 		var hc := bc + d * (ls * 0.5 + 1.15)
 		var rp := ac - d * (ln * 0.5 + 0.5)
 		var rr := Rect2(rp - Vector2(0.15, 0.15), Vector2(0.3, 0.3))
@@ -938,13 +1224,13 @@ func _fast_try(rng: Seeded, k: int, theme: int, used: Array, reserved: Array, ho
 		c.rope(rp.x, rp.y, b0, hR + 0.3)
 		c.rope(hc.x, hc.y, y0, Ctx.FH + 0.3)
 		var n0 := c.recs.size()
-		_perch(c, rng, ac, asz, hR, col, false)
+		_upper(c, rng, ac, hR, col, {"sel": selR, "f": fR})
 		c.recs[n0]["way"] = true
 		n0 = c.recs.size()
-		_perch(c, rng, bc, Vector2(ls, ls), hL, col, false)
+		_upper(c, rng, bc, hL, col, {"sel": selL, "f": fL})
 		c.recs[n0]["way"] = true
 		c.hatch(hc.x, hc.y, 1.4, 1.4)
-		rects.append_array([ra, rb, rr, rh, Rect2(st - Vector2(0.4, 0.4), Vector2(0.8, 0.8))])
+		rects.append_array([ra, rb, rr, rh, Rect2(st - Vector2(1.4, 1.4), Vector2(2.8, 2.8)), ra.merge(rb).grow(0.2), rr.merge(ra).grow(0.2)])
 		perches.append_array([{"r": ra, "top": hR}, {"r": rb, "top": hL}])
 		elev.append_array([{"r": ra, "top": hR}, {"r": rb, "top": hL}, {"r": rr, "top": hR + 0.3}, {"r": rh, "top": Ctx.FH}])
 		isos.append_array([{"r": rr, "top": b0 - 0.3}, {"r": ra, "top": hR}, {"r": rb, "top": hL}, {"r": rh, "top": y0 - 0.3}])
@@ -967,121 +1253,174 @@ static func _chain_away(real: bool, r: Rect2, top: float, route_rects: Array) ->
 	return _away(r, route_rects, FALSE_AWAY)
 
 
-## One perch of a chain: up to 3 m a piece of furniture standing on the floor (a crate, a cabinet, a stack),
-## higher a shelf hung from the ceiling on chains or a platform on posts. `rim` = the perch under a hatch.
-func _perch(c: Ctx, rng: Seeded, cc: Vector2, sz: Vector2, top: float, col: Array, rim: bool) -> void:
-	var cl: Color = col[rng.i(0, col.size() - 1)]
-	if rim or top > 3.0 and rng.chance(0.6):
-		c.hang(cc.x, cc.y, sz.x, sz.y, top, cl)
-	elif top > 3.0:
-		c.plat(cc.x, cc.y, sz.x, sz.y, top, cl)
-	else:
-		c.blk(cc.x, cc.y, sz.x, sz.y, top, cl)
-		# a band round it, so it reads as a crate or a cabinet, not a pillar
-		c.deco(Vector3(sz.x + 0.04, 0.08, sz.y + 0.04), Vector3(cc.x, top - 0.12, cc.y), cl.darkened(0.3))
-		if top > 1.6:
-			c.deco(Vector3(sz.x + 0.04, 0.08, sz.y + 0.04), Vector3(cc.x, top * 0.5, cc.y), cl.darkened(0.3))
+## A perch that isn't furniture: the wall or hung thing up = {"sel": rooms.gd upper_pick(), "f"} (rooms.gd
+## emit_upper(): its collider, models, cord or chain).
+func _upper(c: Ctx, rng: Seeded, cc: Vector2, top: float, col: Array, up: Dictionary) -> void:
+	c.recs.append_array(_rm.emit_upper(up.sel, cc, top, up.f, col[rng.i(0, col.size() - 1)]))
 
 
-## Furniture: kind "junk" (floor clutter up to 1.1 m: you walk over it), "mid" (1.4-2.6 m: cabinets,
-## bookcases, a box on a box), "tease" (a shelf hung 3.4-5.4 m up that nothing reaches).
-func _furn(rng: Seeded, k: int, theme: int, kind: String, used: Array, reserved: Array, holes: Array, route_rects: Array) -> Dictionary:
+## One of the room's furniture groups (rooms.gd PLAN entry g) where it fits: a run or a tall piece against a
+## wall, a set out in the room (or with its back to a wall: the bed, the TV), a thing hung from the ceiling
+## (over a set when it can: a pot rack over the island, a chandelier over the table). {"kind", "recs", "rects",
+## "routes", "decoys"} or {}.
+func _room_group(rng: Seeded, k: int, theme: int, g: Array, used: Array, reserved: Array, holes: Array, route_rects: Array, sets: Array) -> Dictionary:
 	var col: Array = PAL[theme]
-	for t in 10:
-		var c := _ident()
-		var r := Rect2()
-		match kind:
-			"junk":
-				var m: Array = JUNK_MODELS[theme]
-				var pick: Array = m[rng.i(0, m.size() - 1)]
-				var sc := rng.f(0.9, 1.15)
-				var w := snappedf(float(pick[1]) * sc, 0.05)
-				var d := snappedf(float(pick[3]) * sc, 0.05)
-				var top := minf(snappedf(float(pick[2]) * sc, 0.05), 1.1)
-				var turn := rng.chance(0.5)
-				if turn:
-					var tmp := w
-					w = d
-					d = tmp
-				var cc := Vector2(rng.on_grid(-Ctx.HX + 0.8, Ctx.HX - 0.8, 0.1), rng.on_grid(-Ctx.HZ + 0.8, Ctx.HZ - 0.8, 0.1))
-				r = Rect2(cc - Vector2(w, d) * 0.5, Vector2(w, d))
-				if not _free(r, used, reserved, 0.3, [], top) or not _away(r, route_rects, 0.6):
-					continue
-				var yaw := (90.0 if turn else 0.0) + (180.0 if rng.chance(0.5) else 0.0)
-				_thing(c, rng, str(pick[0]), cc, Vector2(w, d), top, yaw, col)
-			"mid":
-				var m2: Array = MID_MODELS[theme]
-				var pick2: Array = m2[rng.i(0, m2.size() - 1)]
-				var sc2 := rng.f(0.9, 1.15)
-				var w2 := snappedf(float(pick2[1]) * sc2, 0.05)
-				var d2 := snappedf(float(pick2[3]) * sc2, 0.05)
-				var top2 := clampf(snappedf(float(pick2[2]) * sc2, 0.05), 1.4, 2.6)
-				var turn2 := rng.chance(0.5)
-				if turn2:
-					var tmp2 := w2
-					w2 = d2
-					d2 = tmp2
-				var cc2 := Vector2(rng.on_grid(-Ctx.HX + 1.0, Ctx.HX - 1.0, 0.1), rng.on_grid(-Ctx.HZ + 1.0, Ctx.HZ - 1.0, 0.1))
-				# half of them back onto a wall
-				if rng.chance(0.5):
-					match rng.i(0, 3):
-						0:
-							cc2.x = ROOM_IN.position.x + w2 * 0.5
-						1:
-							cc2.x = ROOM_IN.end.x - w2 * 0.5
-						2:
-							cc2.y = ROOM_IN.position.y + d2 * 0.5
-						_:
-							cc2.y = ROOM_IN.end.y - d2 * 0.5
-				r = Rect2(cc2 - Vector2(w2, d2) * 0.5, Vector2(w2, d2))
-				if not _free(r, used, reserved, 0.5, [], top2) or not _away(r, route_rects, 1.8):
-					continue
-				var yaw2 := (90.0 if turn2 else 0.0) + (180.0 if rng.chance(0.5) else 0.0)
-				_thing(c, rng, str(pick2[0]), cc2, Vector2(w2, d2), top2, yaw2, col)
-			"tease":
-				var ts := Vector2(snappedf(rng.f(1.2, 2.0), 0.1), snappedf(rng.f(1.0, 1.6), 0.1))
-				var cc3 := Vector2(rng.on_grid(-Ctx.HX + 1.5, Ctx.HX - 1.5, 0.1), rng.on_grid(-Ctx.HZ + 1.5, Ctx.HZ - 1.5, 0.1))
-				r = Rect2(cc3 - ts * 0.5, ts)
-				var th := snappedf(rng.f(3.4, 5.4), 0.1)
-				if not _free(r, used, reserved, 0.8, [], th) or not _away(r, route_rects, 2.5):
-					continue
-				var near := false
-				for h in holes:
-					if Reach.rect_gap(r, hole_rect(h)) < 2.0:
-						near = true
-				if near:
-					continue
-				c.hang(cc3.x, cc3.y, ts.x, ts.y, th, col[rng.i(0, col.size() - 1)])
-		return {"kind": kind, "recs": c.recs, "rects": [r], "routes": [], "decoys": []}
+	var kind := str(g[0])
+	if kind == "tease":
+		return _tease(rng, str(g[1]), col, used, reserved, holes, route_rects, sets)
+	var snap_u := _rm.uses.duplicate()
+	var snap_i := _rm.idn.duplicate()
+	var lay := _rm.layout(g, col[rng.i(0, col.size() - 1)])
+	if lay.is_empty():
+		return {}
+	var walled := kind != "set" or bool(lay.get("wall", false))
+	for t in (36 if kind == "set" else 20):
+		var f: Vector2 = DIRS[rng.i(0, 3)]
+		var c := Vector2.ZERO
+		if walled:
+			# z = 0 of the layout on the wall whose inward normal is f
+			var half_u := Ctx.HZ if absf(f.x) > 0.5 else Ctx.HX
+			var len := float(lay.get("len", 2.0))
+			var span := half_u - len * 0.5 - 0.1
+			if span < 0.0:
+				continue
+			c = _wall_c(f, snappedf(rng.f(-span, span), 0.05))
+		else:
+			c = Vector2(rng.on_grid(-Ctx.HX + 2.5, Ctx.HX - 2.5, 0.05), rng.on_grid(-Ctx.HZ + 2.2, Ctx.HZ - 2.2, 0.05))
+		var res := _try_place(lay, kind, f, c, used, reserved, route_rects)
+		if not res.is_empty():
+			return res
+	_rm.uses = snap_u
+	_rm.idn = snap_i
 	return {}
 
 
-## A thing on the floor at cc (size sz, top): a Kenney furniture model ("furniture/x") with a box collider
-## (rec "mdl"), or "box" / "crate" / "barrel" / "stack" / "blocks" built from boxes.
-func _thing(c: Ctx, rng: Seeded, what: String, cc: Vector2, sz: Vector2, top: float, yaw: float, col: Array) -> void:
-	var cl: Color = col[rng.i(0, col.size() - 1)]
-	match what:
-		"box", "crate":
-			c.blk(cc.x, cc.y, sz.x, sz.y, top, cl)
-			if what == "crate":
-				c.deco(Vector3(sz.x + 0.04, 0.08, sz.y + 0.04), Vector3(cc.x, top * 0.5, cc.y), cl.darkened(0.35))
-				c.deco(Vector3(sz.x + 0.04, 0.06, sz.y + 0.04), Vector3(cc.x, top - 0.05, cc.y), cl.darkened(0.35))
-		"barrel":
-			c.recs.append({"f": "blk", "x": cc.x, "z": cc.y, "w": sz.x, "d": sz.y, "top": top, "y0": 0.0, "col": cl, "hide": true})
-			c.cyl(minf(sz.x, sz.y) * 0.5, top, Vector3(cc.x, top * 0.5, cc.y), cl)
-			c.cyl(minf(sz.x, sz.y) * 0.5 + 0.02, 0.06, Vector3(cc.x, top * 0.75, cc.y), cl.darkened(0.4))
-		"stack":
-			# a box on a box (a step up to the top one)
-			var lo := snappedf(top * rng.f(0.45, 0.6), 0.05)
-			c.blk(cc.x, cc.y, sz.x, sz.y, lo, cl)
-			var off := Vector2(sz.x * 0.2 * (1.0 if rng.chance(0.5) else -1.0), 0.0) if sz.x > sz.y else Vector2(0.0, sz.y * 0.2 * (1.0 if rng.chance(0.5) else -1.0))
-			var s2 := Vector2(snappedf(sz.x * (0.6 if sz.x > sz.y else 0.9), 0.05), snappedf(sz.y * (0.9 if sz.x > sz.y else 0.6), 0.05))
-			var c2 := cc + off
-			c.blk(c2.x, c2.y, s2.x, s2.y, top, col[rng.i(0, col.size() - 1)], lo)
-		"blocks":
-			c.tower(cc.x, cc.y, minf(sz.x, sz.y), top)
-		_:
-			c.recs.append({"f": "mdl", "m": what, "x": cc.x, "z": cc.y, "w": sz.x, "d": sz.y, "top": top, "y0": 0.0, "yaw": yaw, "col": cl})
+## The point on the wall whose inward normal is f, u along it.
+static func _wall_c(f: Vector2, u: float) -> Vector2:
+	return Vector2(-Ctx.HX * f.x, u) if absf(f.x) > 0.5 else Vector2(u, -Ctx.HZ * f.y)
+
+
+## A laid-out group turned to f at c, if it fits (a run keeps the units that fit from its start). {} if not.
+func _try_place(lay: Dictionary, kind: String, f: Vector2, c: Vector2, used: Array, reserved: Array, route_rects: Array) -> Dictionary:
+	var pl := Rooms.place(lay, c, f)
+	var cut := 999   # a run: the first unit that doesn't fit (the ones before it stay)
+	for pc in pl.pieces:
+		var r: Rect2 = pc.rect
+		var top := float(pc.top)
+		var solid := top > 0.0
+		var fits := ROOM_IN.encloses(r) and _free_under(r, used, reserved, 0.4 if solid else 0.05, top if solid else 0.0)
+		if fits and solid and not _away(r, _not_over(route_rects, top), 0.4 if top < ELEV else 0.8):
+			fits = false
+		if not fits:
+			if not lay.has("units"):
+				return {}
+			cut = mini(cut, int(pc.g))
+	if cut == 0:
+		return {}
+	if cut < 999:
+		var keep: Array = []
+		for r in pl.recs:
+			if int(r.get("_g", 0)) < cut:
+				keep.append(r)
+		var kp: Array = []
+		for pc in pl.pieces:
+			if int(pc.g) < cut:
+				kp.append(pc)
+		pl = {"recs": keep, "pieces": kp}
+	var rects: Array = []
+	for pc in pl.pieces:
+		rects.append(pc.rect)
+	# the whole group as one rect first (sets: tease placement looks for it)
+	var all := rects[0] as Rect2
+	for r in rects:
+		all = all.merge(r)
+	rects.push_front(all)
+	var decs: Array = []   # (a tall piece is a dead end too: you climb it and it goes nowhere)
+	for pc in pl.pieces:
+		if float(pc.top) >= TALL_DEAD and not pc.get("prop", false):
+			var cr: Rect2 = pc.rect
+			decs.append({"what": "tall furniture", "p": Vector3(cr.get_center().x, float(pc.top), cr.get_center().y), "soft": true})
+	return {"kind": kind, "recs": pl.recs, "rects": rects, "routes": [], "decoys": decs}
+
+
+## The walls' free stretches lined with the room's low furniture (rooms.gd FILL): along each wall from one end,
+## a run wherever one fits, a little floor left between runs. Each run is one extra. -> the extras made.
+func _fill_walls(rng: Seeded, theme: int, used: Array, reserved: Array, route_rects: Array) -> Array:
+	var out: Array = []
+	var col: Array = PAL[theme]
+	var fills: Array = Rooms.FILL[theme]
+	for wi in rng.shuffled([0, 1, 2, 3]):
+		var f: Vector2 = DIRS[wi]
+		var half := Ctx.HZ if absf(f.x) > 0.5 else Ctx.HX
+		var u := -half + 0.1
+		var tries := 0
+		while u < half - 0.8 and tries < 40 and out.size() < FILL_MAX:
+			tries += 1
+			var snap_u := _rm.uses.duplicate()
+			var snap_i := _rm.idn.duplicate()
+			var fe: Array = fills[rng.i(0, fills.size() - 1)]
+			var lay := _rm.layout(["run", fe[0], fe[1]], col[rng.i(0, col.size() - 1)])
+			if lay.is_empty():
+				u += 0.6
+				continue
+			var len := float(lay.len)
+			var res := _try_place(lay, "fill", f, _wall_c(f, u + len * 0.5), used, reserved, route_rects)
+			if res.is_empty():
+				_rm.uses = snap_u
+				_rm.idn = snap_i
+				u += 0.6
+				continue
+			used.append_array(res.rects)
+			out.append(res)
+			var all: Rect2 = res.rects[0]
+			u = (all.end.y if absf(f.x) > 0.5 else all.end.x) + rng.f(0.2, 0.9)
+	return out
+
+
+## Something hung from the ceiling 3.4-5.4 m up that nothing reaches (a tease: it looks like a way up). Over a
+## set where it can (a pot rack over the island, a chandelier over the table, the storage rack over the car),
+## else anywhere clear. Small ones (a lamp, a lantern) are dressing.
+const TEASE_SIZE := {"rack": Vector2(2.2, 1.4), "potrack": Vector2(1.6, 0.8), "pendant": Vector2(0.6, 0.6), "lamp": Vector2(0.7, 0.7),
+	"swing": Vector2(1.0, 0.6), "dryrack": Vector2(1.8, 0.8), "chandelier": Vector2(1.4, 1.4), "lantern": Vector2(0.6, 0.6)}
+
+
+func _tease(rng: Seeded, _look: String, col: Array, used: Array, reserved: Array, holes: Array, route_rects: Array, sets: Array) -> Dictionary:
+	for t in 14:
+		var sel := _rm.upper_pick("any", false)
+		if sel.is_empty():
+			return {}
+		var cc := Vector2(rng.on_grid(-Ctx.HX + 2.0, Ctx.HX - 2.0, 0.1), rng.on_grid(-Ctx.HZ + 2.0, Ctx.HZ - 2.0, 0.1))
+		if t < 6 and not sets.is_empty():
+			cc = (sets[rng.i(0, sets.size() - 1)] as Rect2).get_center()   # (over a set: the lamp over the table)
+		var f: Vector2 = DIRS[rng.i(0, 3)]
+		var tsz := Rooms.rect_of(Vector2.ZERO, f, Vector2(float(sel.w), float(sel.d))).size
+		var r := Rect2(cc - tsz * 0.5, tsz)
+		var th := snappedf(rng.f(5.6, 7.4), 0.1)
+		var near := false
+		for h in holes:
+			if Reach.rect_gap(r, hole_rect(h)) < 2.0:
+				near = true
+		if near or not _away(r, route_rects, 2.5):
+			continue
+		var free := true
+		for u in used:
+			var ur := u as Rect2
+			if r.grow(0.8).intersects(ur) and not _in_sets(ur, sets):
+				free = false
+				break
+		if not free or not ROOM_IN.encloses(r) or not _clear_of_ways(r, th):
+			continue
+		var recs := _rm.emit_upper(sel, cc, th, f, col[rng.i(0, col.size() - 1)])
+		_high[r] = th
+		return {"kind": "tease", "recs": recs, "rects": [r], "routes": [], "decoys": []}
+	return {}
+
+
+static func _in_sets(r: Rect2, sets: Array) -> bool:
+	for s in sets:
+		if (s as Rect2).grow(0.05).encloses(r):
+			return true
+	return false
 
 
 ## Colours per theme (perches and clutter).
@@ -1094,27 +1433,6 @@ const PAL := [
 	[Color(0.32, 0.2, 0.12), Color(0.6, 0.2, 0.2), Color(0.2, 0.35, 0.6), Color(0.25, 0.5, 0.3), Color(0.55, 0.38, 0.22)],       # library
 	[Color(0.45, 0.3, 0.2), Color(0.62, 0.46, 0.28), Color(0.5, 0.36, 0.22), Color(0.4, 0.3, 0.22)],                              # attic
 ]
-## Floor clutter per theme: [what, w, top, d] (top clipped to 1.1 m).
-const JUNK_MODELS := [
-	[["furniture/cardboardBoxClosed", 0.8, 0.7, 0.8], ["furniture/cardboardBoxOpen", 0.8, 0.6, 0.8], ["furniture/trashcan", 0.6, 0.9, 0.6], ["barrel", 0.8, 1.0, 0.8], ["crate", 1.0, 0.8, 1.0], ["furniture/table", 1.6, 1.0, 0.8]],
-	[["furniture/tableRound", 1.2, 0.85, 1.2], ["furniture/table", 1.6, 0.9, 0.9], ["furniture/trashcan", 0.6, 0.9, 0.6], ["furniture/kitchenStove", 0.9, 1.0, 0.8], ["furniture/cardboardBoxClosed", 0.7, 0.6, 0.7], ["furniture/sideTable", 0.7, 0.7, 0.6]],
-	[["blocks", 0.9, 0.9, 0.9], ["furniture/bedSingle", 1.2, 0.7, 2.0], ["furniture/desk", 1.4, 0.9, 0.8], ["furniture/cardboardBoxOpen", 0.8, 0.6, 0.8], ["box", 0.9, 0.5, 0.9], ["furniture/speaker", 0.5, 1.0, 0.5]],
-	[["furniture/washer", 0.9, 1.0, 0.9], ["furniture/dryer", 0.9, 1.0, 0.9], ["barrel", 0.7, 0.7, 0.7], ["furniture/cardboardBoxClosed", 0.8, 0.6, 0.8], ["furniture/sideTable", 0.8, 0.8, 0.6], ["furniture/trashcan", 0.6, 0.8, 0.6]],
-	[["furniture/loungeSofa", 1.8, 0.9, 0.9], ["furniture/loungeChair", 0.9, 0.9, 0.9], ["furniture/sideTable", 0.7, 0.7, 0.6], ["furniture/tableRound", 1.1, 0.75, 1.1], ["furniture/cabinetTelevision", 1.6, 0.6, 0.6], ["furniture/speaker", 0.5, 1.0, 0.5]],
-	[["furniture/desk", 1.5, 0.9, 0.8], ["furniture/table", 1.8, 0.9, 1.0], ["furniture/sideTable", 0.7, 0.7, 0.6], ["box", 0.8, 0.5, 0.6], ["box", 0.6, 0.9, 0.6], ["furniture/cardboardBoxClosed", 0.7, 0.6, 0.7]],
-	[["crate", 1.0, 0.9, 1.0], ["furniture/cardboardBoxClosed", 0.8, 0.7, 0.8], ["furniture/cardboardBoxOpen", 0.8, 0.6, 0.8], ["box", 1.4, 0.7, 0.8], ["furniture/bedSingle", 1.2, 0.7, 2.0], ["barrel", 0.8, 0.9, 0.8]],
-]
-## Furniture 1.4-2.6 m per theme: [what, w, top, d].
-const MID_MODELS := [
-	[["stack", 1.2, 2.2, 1.0], ["crate", 1.2, 1.6, 1.2], ["furniture/bookcaseClosedWide", 1.8, 2.2, 0.6], ["box", 1.4, 2.4, 0.7]],
-	[["furniture/kitchenFridge", 0.9, 2.0, 0.8], ["furniture/bookcaseClosedWide", 1.6, 2.0, 0.6], ["stack", 1.2, 2.0, 1.0], ["box", 1.2, 2.4, 0.7]],
-	[["blocks", 1.0, 2.0, 1.0], ["furniture/bookcaseOpen", 1.2, 2.0, 0.6], ["stack", 1.2, 2.2, 1.0], ["box", 1.4, 1.6, 0.8]],
-	[["stack", 1.0, 2.0, 0.9], ["box", 1.2, 2.2, 0.7], ["furniture/bookcaseOpen", 1.2, 2.0, 0.6], ["crate", 1.0, 1.6, 1.0]],
-	[["furniture/bookcaseClosedWide", 1.8, 2.2, 0.6], ["furniture/bookcaseOpen", 1.2, 2.2, 0.6], ["box", 1.4, 1.6, 0.6], ["stack", 1.2, 2.0, 1.0]],
-	[["furniture/bookcaseClosedWide", 1.8, 2.4, 0.6], ["furniture/bookcaseOpen", 1.2, 2.4, 0.6], ["stack", 1.0, 2.2, 0.8], ["box", 1.0, 2.6, 0.6]],
-	[["stack", 1.2, 2.2, 1.0], ["crate", 1.2, 1.6, 1.2], ["furniture/bookcaseOpen", 1.2, 2.0, 0.6], ["box", 1.4, 1.8, 0.9]],
-]
-
 
 # ------------------------------------------------------------------ validation (scripts/procgen/reach.gd)
 
@@ -1415,6 +1733,7 @@ class Ctx:
 	var ext_b := Vector2(INF, -INF)
 	var home := "n"
 	var wall := "n"
+	var v := ""   # a look for the records made next (decor.gd: "car", "fridge", ...); never read by the generator
 	var m := 1.0
 	var du := 0.0
 	var db := 0.0
@@ -1517,7 +1836,13 @@ class Ctx:
 		var p := P(x, z)
 		var sz := Sz(w, d)
 		recs.append({"f": f, "x": p.x, "z": p.y, "w": sz.x, "d": sz.y, "top": top, "y0": y0, "col": col})
+		_look()
 		_foot(Rect2(p.x - sz.x * 0.5, p.y - sz.y * 0.5, sz.x, sz.y))
+
+	## (the tag `v` on the record just made, for decor.gd)
+	func _look() -> void:
+		if v != "":
+			recs[recs.size() - 1]["v"] = v
 
 	# ---- building blocks (native coordinates, y local to the floor; the same as game.gd's builders)
 	func blk(x: float, z: float, w: float, d: float, top: float, col: Color, y0 := 0.0) -> void:
@@ -1543,6 +1868,7 @@ class Ctx:
 		var p := P(c.x, c.z)
 		var n := V(r[1])
 		recs.append({"f": "wshelf", "c": Vector3(p.x, 0, p.y), "n": n, "w": w, "d": d, "top": top, "col": col})
+		_look()
 		var sz := Sz(w if ax else d, d if ax else w)
 		_foot(Rect2(p.x - sz.x * 0.5, p.y - sz.y * 0.5, sz.x, sz.y))
 
@@ -1556,6 +1882,7 @@ class Ctx:
 		var p := P(c.x, c.z)
 		var sz := Sz(size.x, size.z)
 		recs.append({"f": f, "size": Vector3(sz.x, size.y, sz.y), "c": Vector3(p.x, c.y, p.y), "col": col})
+		_look()
 		_foot(Rect2(p.x - sz.x * 0.5, p.y - sz.y * 0.5, sz.x, sz.y))
 
 	## A cylinder (looks only). rot (90, 0, 0) = lying along z (natively); turned with the piece.
@@ -1565,6 +1892,7 @@ class Ctx:
 		if swap and rot == Vector3(90, 0, 0):
 			rr = Vector3(0, 0, 90)
 		recs.append({"f": "cyl", "r": r, "h": h, "c": Vector3(p.x, c.y, p.y), "col": col, "rot": rr})
+		_look()
 
 	func ladder(at: Vector3, n: Vector3, y0: float, col: Color, y1 := FH + 0.3) -> void:
 		var p := P(at.x, at.z)
@@ -1763,11 +2091,19 @@ const G_RED := Color(0.78, 0.16, 0.14)
 
 ## Workbench -> tool cabinet -> pallet rack -> a ladder up the wall into the hatch (classic route A).
 func _r_garage_rack(c: Ctx) -> void:
+	c.v = "workbench"
 	c.blk(-6.0, -6.9, 3.0, 1.2, 1.0, WOOD)
+	c.v = ""
+	c.v = "pegboard"
 	c.deco(Vector3(3.0, 1.6, 0.05), Vector3(-6.0, 2.2, -Ctx.HZ + 0.06), Color(0.75, 0.62, 0.42))
+	c.v = ""
+	c.v = "toolchest"
 	c.blk(-8.2, -6.95, 1.2, 1.1, 2.6, G_RED)
+	c.v = ""
 	c.plat(-10.8, -6.0, 3.0, 3.0, 4.4, G_METAL)
+	c.v = "crate"
 	c.solid(Vector3(1.0, 0.9, 1.0), Vector3(-11.4, 4.85, -5.2), Color(0.75, 0.6, 0.4))
+	c.v = ""
 	c.hatch(-10.6, -6.8, 1.6, 1.4)
 	var x := c.x_ladder("n", 4.4, 4.4, G_METAL)
 	c.route([c.go(-6.0, 1.0, -6.6), c.go(-8.2, 2.6, -6.8), c.go(-10.0, 4.4, -6.3), x])
@@ -1775,11 +2111,17 @@ func _r_garage_rack(c: Ctx) -> void:
 
 ## The car -> two hanging storage lofts -> the rope in the hatch (classic route B).
 func _r_garage_car(c: Ctx) -> void:
+	c.v = "car"
 	c.blk(-5.8, -2.0, 4.4, 2.0, 1.1, G_RED, 0.3)
+	c.v = ""
+	c.v = "carcab"
 	c.blk(-5.8, -2.0, 2.2, 1.8, 1.7, Color(0.7, 0.82, 0.92), 1.1)
+	c.v = ""
+	c.v = "wheel"
 	for wx in [-7.2, -4.4]:
 		for wz in [-2.9, -1.1]:
 			c.cyl(0.34, 0.26, Vector3(wx, 0.34, wz), Color(0.1, 0.1, 0.1), Vector3(90, 0, 0))
+	c.v = ""
 	c.hang(-2.6, -2.0, 3.0, 2.0, 3.4, WOOD)
 	c.hang(0.95, -2.0, 2.9, 2.0, 5.0, WOOD)
 	c.hatch(3.4, -2.0, 1.6, 1.6)
@@ -1790,9 +2132,15 @@ func _r_garage_car(c: Ctx) -> void:
 ## Tyres -> steel shelving -> the drain pipe -> a hung shelf under the hatch (classic route C; the shelf
 ## hangs on chains now, so it stands anywhere).
 func _r_garage_pipe(c: Ctx) -> void:
+	c.v = "tires"
 	c.blk(6.0, 6.2, 1.0, 1.0, 1.0, Color(0.12, 0.12, 0.13))
+	c.v = ""
+	c.v = "rack"
 	c.blk(7.8, 6.6, 1.6, 1.0, 2.6, G_METAL)
+	c.v = ""
+	c.v = "rack"
 	c.blk(9.9, 6.6, 1.6, 1.0, 4.4, G_METAL)
+	c.v = ""
 	c.rope(11.3, 5.5, 4.2, Ctx.TOPP + 0.3, true)
 	c.hang(11.3, 4.1, 2.4, 1.8, Ctx.TOPP, G_METAL)
 	c.hatch(10.9, 4.0, 1.4, 1.6)
@@ -1802,9 +2150,15 @@ func _r_garage_pipe(c: Ctx) -> void:
 
 ## (new) Workbench -> steel cabinet -> a wall storage loft -> pegboard holds sideways into the hatch.
 func _r_garage_loft(c: Ctx) -> void:
+	c.v = "workbench"
 	c.blk(4.5, -6.9, 2.4, 1.2, 1.0, WOOD)
+	c.v = ""
+	c.v = "pegboard"
 	c.deco(Vector3(2.4, 1.2, 0.05), Vector3(4.5, 2.0, -Ctx.HZ + 0.06), Color(0.75, 0.62, 0.42))
+	c.v = ""
+	c.v = "toolchest"
 	c.blk(2.6, -7.0, 1.2, 1.0, 2.6, G_METAL)
+	c.v = ""
 	c.wshelf("n", 0.6, 2.0, 1.2, 4.2, WOOD)
 	c.hatch(-2.0, -6.8, 1.6, 1.4)
 	var x := c.x_holds("n", 3.0, -0.8, 3.9, 4.2, Vector2(-0.2, -7.0), Color(0.7, 0.58, 0.4))
@@ -1814,7 +2168,9 @@ func _r_garage_loft(c: Ctx) -> void:
 func _d_garage_paint(c: Ctx) -> void:
 	c.ladder(Vector3(-Ctx.HX + 0.05, 0, 1.6), Vector3(1, 0, 0), 0.0, Color(0.7, 0.7, 0.72), 4.3)
 	c.wshelf("w", 3.0, 1.6, 0.9, 4.0, WOOD)
+	c.v = "paint"
 	c.deco(Vector3(0.5, 0.4, 1.0), Vector3(-12.1, 4.2, 3.0), Color(0.3, 0.5, 0.8))
+	c.v = ""
 	c.decoy("paint shelf", Vector3(-12.0, 4.0, 3.0))
 
 
@@ -1830,7 +2186,9 @@ func _d_garage_peg(c: Ctx) -> void:
 
 
 func _d_garage_heater(c: Ctx) -> void:
+	c.v = "heater"
 	c.blk(-11.6, 6.6, 1.1, 1.1, 2.2, WHITE)
+	c.v = ""
 	c.rope(-11.6, 6.6, 2.2, 6.4, true)
 	c.decoy("flue pipe", Vector3(-11.6, 6.4, 6.6))
 
@@ -1842,12 +2200,22 @@ const K_TOP := Color(0.35, 0.35, 0.38)
 
 ## Counter -> pantry -> upper cabinets (a gap) -> the top shelf under the hatch (classic A).
 func _r_kitchen_cab(c: Ctx) -> void:
+	c.v = "counter"
 	c.blk(-7.9, -7.0, 1.8, 1.0, 1.0, K_CAB)
+	c.v = ""
 	c.deco(Vector3(1.8, 0.05, 1.0), Vector3(-7.9, 1.02, -7.0), K_TOP)
+	c.v = "pantry"
 	c.blk(-6.4, -7.0, 1.2, 1.0, 2.6, K_CAB)
+	c.v = ""
+	c.v = "upper"
 	c.blk(-5.1, -7.15, 1.4, 0.7, 4.2, K_CAB, 3.6)
+	c.v = ""
+	c.v = "upper"
 	c.blk(-2.6, -7.15, 1.6, 0.7, 5.6, K_CAB, 5.0)
+	c.v = ""
+	c.v = "upper"
 	c.blk(-0.2, -6.9, 2.0, 1.2, Ctx.TOPP, K_CAB, Ctx.TOPP - 0.3)
+	c.v = ""
 	c.hatch(-0.2, -6.8, 1.6, 1.4)
 	c.route([c.go(-7.9, 1.0, -7.0), c.go(-6.4, 2.6, -7.0), c.go(-5.1, 4.2, -7.15), c.jp(-2.6, 5.6, -7.15),
 		c.go(-0.2, Ctx.TOPP, -6.9), c.up(-0.2, -5.2)])
@@ -1856,7 +2224,9 @@ func _r_kitchen_cab(c: Ctx) -> void:
 ## Bench -> china hutch -> tile climbing wall sideways into the hatch (classic B).
 func _r_kitchen_hutch(c: Ctx) -> void:
 	c.blk(-10.2, 4.4, 1.4, 0.8, 1.0, WOOD)
+	c.v = "hutch"
 	c.blk(-11.8, 4.4, 1.4, 1.6, 2.4, DARK_WOOD)
+	c.v = ""
 	c.hatch(-11.9, 1.5, 1.2, 1.6)
 	var x := c.x_holds("w", 4.0, 1.2, 3.4, 2.4, Vector2(-11.8, 4.4), K_TILE)
 	c.route([c.go(-10.2, 1.0, 4.4), c.go(-11.6, 2.4, 4.4), x])
@@ -1864,12 +2234,20 @@ func _r_kitchen_hutch(c: Ctx) -> void:
 
 ## The island -> baker's rack -> the hanging pot rack -> the chain in the hatch (classic C).
 func _r_kitchen_pots(c: Ctx) -> void:
+	c.v = "counter"
 	c.blk(2.5, 5.0, 4.0, 2.0, 1.0, K_CAB)
+	c.v = ""
 	c.deco(Vector3(4.1, 0.06, 2.1), Vector3(2.5, 1.03, 5.0), K_TOP)
+	c.v = "rack"
 	c.blk(5.4, 6.2, 1.2, 1.2, 2.6, Color(0.2, 0.2, 0.22))
+	c.v = ""
+	c.v = "potrack"
 	c.hang(7.4, 5.8, 2.0, 1.6, 4.2, Color(0.55, 0.35, 0.2))
+	c.v = ""
+	c.v = "pot"
 	for i in 3:
 		c.cyl(0.18, 0.2, Vector3(6.8 + i * 0.6, 3.8, 5.8), Color(0.75, 0.45, 0.25))
+	c.v = ""
 	c.hatch(6.0, 3.5, 1.6, 1.6)
 	var x := c.x_rope(5.0, 4.2)
 	c.route([c.go(3.8, 1.0, 5.0), c.go(5.4, 2.6, 6.2), c.go(7.2, 4.2, 5.8), x])
@@ -1877,39 +2255,59 @@ func _r_kitchen_pots(c: Ctx) -> void:
 
 ## (new) Counter -> the fridge -> the pantry tower -> an upper cabinet (a gap) -> a jump to the ladder.
 func _r_kitchen_fridge(c: Ctx) -> void:
+	c.v = "counter"
 	c.blk(4.0, -7.0, 2.0, 1.0, 1.0, K_CAB)
+	c.v = ""
 	c.deco(Vector3(2.0, 0.05, 1.0), Vector3(4.0, 1.02, -7.0), K_TOP)
+	c.v = "fridge"
 	c.blk(6.0, -6.95, 1.4, 1.1, 2.4, WHITE)                                           # fridge
+	c.v = ""
 	c.deco(Vector3(0.06, 0.9, 0.06), Vector3(5.5, 1.4, -6.37), Color(0.6, 0.6, 0.62))   # its handle
+	c.v = "pantry"
 	c.blk(7.6, -7.0, 1.0, 1.0, 4.0, K_CAB)                                            # pantry tower
+	c.v = ""
+	c.v = "upper"
 	c.blk(9.6, -7.15, 1.4, 0.7, 5.4, K_CAB, 4.8)                                      # upper cabinet
+	c.v = ""
 	c.hatch(11.6, -6.8, 1.4, 1.4)
 	var x := c.x_ladder("n", 5.6, 5.4, Color(0.8, 0.8, 0.82))
 	c.route([c.go(4.0, 1.0, -7.0), c.go(6.0, 2.4, -6.95), c.go(7.6, 4.0, -7.0), c.jp(9.6, 5.4, -7.15), x])
 
 
 func _d_kitchen_tall(c: Ctx) -> void:
+	c.v = "pantry"
 	c.blk(12.0, -3.5, 1.0, 3.0, 3.5, K_CAB)
+	c.v = ""
 	c.ladder(Vector3(11.5, 0, -3.5), Vector3(-1, 0, 0), 0.0, Color(0.8, 0.8, 0.82), 3.8)
 	c.decoy("cabinet top", Vector3(12.0, 3.5, -3.5))
 
 
 func _d_kitchen_hood(c: Ctx) -> void:
+	c.v = "stove"
 	c.blk(9.0, -6.9, 1.4, 1.2, 1.0, Color(0.2, 0.2, 0.22))
+	c.v = ""
+	c.v = "hood"
 	c.blk(9.0, -7.1, 1.6, 0.8, 2.8, Color(0.75, 0.75, 0.78), 2.2)
+	c.v = ""
 	c.rope(9.0, -7.2, 2.8, 7.5, true)
 	c.decoy("hood duct", Vector3(9.0, 7.5, -7.2))
 
 
 func _d_kitchen_pendants(c: Ctx) -> void:
+	c.v = "pendant"
 	c.hang(-1.2, 2.5, 0.9, 0.9, 2.9, Color(0.95, 0.85, 0.5))
+	c.v = ""
+	c.v = "pendant"
 	c.hang(-3.5, 2.0, 0.9, 0.9, 4.4, Color(0.95, 0.85, 0.5))
+	c.v = ""
 	c.decoy("pendant lamp", Vector3(-3.5, 4.4, 2.0))
 
 
 ## (new) Open shelving: a step ladder up to the top shelf (spices and nothing else).
 func _d_kitchen_shelves(c: Ctx) -> void:
+	c.v = "counter"
 	c.blk(0.0, -7.0, 2.0, 1.0, 1.0, K_CAB)
+	c.v = ""
 	c.deco(Vector3(2.0, 0.05, 1.0), Vector3(0.0, 1.02, -7.0), K_TOP)
 	c.wshelf("n", 0.0, 2.0, 0.6, 2.6, WOOD)
 	c.wshelf("n", 0.0, 2.0, 0.6, 4.1, WOOD)
@@ -1918,7 +2316,9 @@ func _d_kitchen_shelves(c: Ctx) -> void:
 
 
 func _p_kitchen_fridge(c: Ctx) -> void:
+	c.v = "fridge"
 	c.solid(Vector3(1.6, 3.4, 1.4), Vector3(-8.5, 1.7, -6.8), WHITE)   # the big fridge (nothing on it)
+	c.v = ""
 
 
 # ---- KIDS' ROOM
@@ -1926,9 +2326,15 @@ const TOY := [Color(0.95, 0.35, 0.3), Color(0.3, 0.7, 0.95), Color(0.98, 0.85, 0
 
 ## Toy chest -> bunk -> top bunk -> the ladder up the wall (classic A).
 func _r_kids_bunk(c: Ctx) -> void:
+	c.v = "toychest"
 	c.blk(9.1, -0.3, 1.0, 1.0, 0.8, TOY[1])
+	c.v = ""
+	c.v = "bunk"
 	c.plat(11.15, -0.6, 2.7, 2.0, 2.2, Color(0.95, 0.6, 0.5))
+	c.v = ""
+	c.v = "bunk"
 	c.plat(11.4, -3.7, 2.2, 2.6, 4.0, Color(0.5, 0.75, 0.95))
+	c.v = ""
 	c.deco(Vector3(2.0, 0.25, 2.4), Vector3(11.4, 4.12, -3.7), Color(0.95, 0.95, 0.85))
 	c.hatch(11.9, -3.6, 1.2, 1.6)
 	var x := c.x_ladder("e", 4.0, 4.0, WOOD)
@@ -1947,8 +2353,12 @@ func _r_kids_blocks(c: Ctx) -> void:
 
 ## Dresser -> wardrobe -> the climbing frame -> the rope in the hatch (classic C).
 func _r_kids_frame(c: Ctx) -> void:
+	c.v = "dresser"
 	c.blk(5.5, -7.1, 1.8, 0.8, 1.2, Color(0.95, 0.95, 0.9))
+	c.v = ""
+	c.v = "wardrobe"
 	c.blk(3.5, -7.0, 1.8, 1.0, 2.8, Color(0.6, 0.8, 0.6))
+	c.v = ""
 	c.plat(2.5, -5.6, 1.8, 1.2, 4.4, TOY[0])
 	c.hatch(2.5, -4.0, 1.4, 1.4)
 	var x := c.x_rope(5.2, 4.4)
@@ -1957,9 +2367,15 @@ func _r_kids_frame(c: Ctx) -> void:
 
 ## (new) Beanbag -> desk -> toy shelf -> the kids' climbing wall sideways into the hatch.
 func _r_kids_wall(c: Ctx) -> void:
+	c.v = "beanbag"
 	c.blk(-9.8, -4.0, 1.0, 1.0, 0.6, Color(0.95, 0.6, 0.25))                           # beanbag
+	c.v = ""
+	c.v = "desk"
 	c.blk(-11.7, -4.0, 1.6, 1.4, 1.2, Color(0.95, 0.95, 0.9))                          # desk
+	c.v = ""
+	c.v = "toyshelf"
 	c.blk(-12.0, -6.0, 1.0, 1.4, 2.8, TOY[2])                                          # toy shelf
+	c.v = ""
 	c.hatch(-11.9, -3.0, 1.2, 1.4)
 	var x := c.x_holds("w", 4.0, -1.5, 3.4, 2.8, Vector2(-12.0, -5.8), Color(0.6, 0.85, 0.95))
 	c.route([c.go(-9.8, 0.6, -4.0), c.go(-11.7, 1.2, -4.0), c.go(-12.0, 2.8, -5.8), x])
@@ -1967,12 +2383,16 @@ func _r_kids_wall(c: Ctx) -> void:
 
 func _d_kids_swing(c: Ctx) -> void:
 	c.rope(-8.0, -2.0, 1.0, 6.0)
+	c.v = "swing"
 	c.deco(Vector3(0.9, 0.08, 0.35), Vector3(-8.0, 1.0, -2.0), TOY[0])
+	c.v = ""
 	c.decoy("swing rope", Vector3(-8.0, 6.0, -2.0))
 
 
 func _d_kids_bookshelf(c: Ctx) -> void:
+	c.v = "bookcase"
 	c.blk(-12.0, -4.5, 1.0, 3.0, 4.6, Color(0.95, 0.85, 0.5))
+	c.v = ""
 	c.ladder(Vector3(-11.5, 0, -4.5), Vector3(1, 0, 0), 0.0, WOOD, 4.9)
 	c.decoy("bookshelf top", Vector3(-12.0, 4.6, -4.5))
 
@@ -1995,12 +2415,18 @@ const L_APPL := Color(0.95, 0.96, 0.97)
 
 ## Washer -> washer + dryer -> wall shelves (a gap) -> the top shelf under the hatch (classic A).
 func _r_laundry_shelves(c: Ctx) -> void:
+	c.v = "washer"
 	c.blk(-2.3, -7.05, 1.0, 0.9, 1.0, L_APPL)
+	c.v = ""
+	c.v = "washerdryer"
 	c.blk(-3.5, -7.05, 1.0, 0.9, 2.6, L_APPL)
+	c.v = ""
 	c.deco(Vector3(0.6, 0.6, 0.05), Vector3(-3.5, 1.9, -6.58), Color(0.3, 0.35, 0.4))
 	c.wshelf("n", -5.3, 1.8, 0.8, 4.2, WOOD)
 	c.wshelf("n", -7.3, 0.8, 0.8, 5.6, WOOD)
+	c.v = "upper"
 	c.blk(-9.0, -6.9, 1.8, 1.2, Ctx.TOPP, WOOD, Ctx.TOPP - 0.25)
+	c.v = ""
 	c.hatch(-9.0, -6.8, 1.6, 1.4)
 	c.route([c.go(-2.3, 1.0, -7.0), c.go(-3.5, 2.6, -7.0), c.go(-5.3, 4.2, -7.1), c.jp(-7.3, 5.6, -7.1),
 		c.go(-9.0, Ctx.TOPP, -6.8), c.up(-9.0, -5.2)])
@@ -2008,13 +2434,19 @@ func _r_laundry_shelves(c: Ctx) -> void:
 
 ## Sink -> tall cabinet -> the drying loft -> its ladder up into the hatch (classic B).
 func _r_laundry_loft(c: Ctx) -> void:
+	c.v = "sink"
 	c.blk(8.2, 7.05, 1.6, 0.9, 1.0, L_APPL)
+	c.v = ""
+	c.v = "cupboard"
 	c.blk(6.6, 7.0, 1.2, 1.0, 2.6, Color(0.7, 0.85, 0.85))
+	c.v = ""
 	c.plat(4.0, 6.65, 2.4, 1.7, 4.2, WOOD)
 	c.deco(Vector3(2.6, 0.03, 0.03), Vector3(3.9, 3.58, 5.9), WHITE)   # the washing line
 	var wc := [Color(0.95, 0.5, 0.5), Color(0.5, 0.7, 0.95), WHITE, Color(0.95, 0.85, 0.4)]
+	c.v = "clothes"
 	for i in 4:
 		c.deco(Vector3(0.5, 0.7, 0.04), Vector3(3.0 + i * 0.6, 3.2, 5.9), wc[i])
+	c.v = ""
 	c.hatch(4.0, 6.8, 1.6, 1.4)
 	var x := c.x_ladder("s", 4.2, 4.2, Color(0.7, 0.7, 0.72))
 	c.route([c.go(8.2, 1.0, 7.0), c.go(6.6, 2.6, 7.0), c.go(4.9, 4.2, 6.4), x])
@@ -2022,8 +2454,12 @@ func _r_laundry_loft(c: Ctx) -> void:
 
 ## Laundry baskets -> the boiler -> the drain pipe through the hatch (classic C).
 func _r_laundry_boiler(c: Ctx) -> void:
+	c.v = "basket"
 	c.blk(6.0, 4.4, 1.0, 1.0, 1.0, Color(0.85, 0.85, 0.9))
+	c.v = ""
+	c.v = "boiler"
 	c.blk(7.5, 2.7, 1.4, 1.4, 2.4, Color(0.75, 0.3, 0.2))
+	c.v = ""
 	c.hatch(9.0, 1.0, 1.4, 1.4)
 	var x := c.x_rope(4.2, 2.4, true)
 	c.route([c.go(6.0, 1.0, 4.4), c.go(7.5, 2.4, 2.7), x])
@@ -2031,8 +2467,12 @@ func _r_laundry_boiler(c: Ctx) -> void:
 
 ## (new) Folding table -> stacked dryers -> a shelf -> tiled holds sideways into the hatch.
 func _r_laundry_tiles(c: Ctx) -> void:
+	c.v = "foldtable"
 	c.blk(10.8, 3.0, 1.2, 2.4, 1.0, WHITE)                                             # folding table
+	c.v = ""
+	c.v = "washerdryer"
 	c.blk(11.9, 0.8, 1.2, 1.0, 2.6, L_APPL)                                            # stacked dryers
+	c.v = ""
 	c.deco(Vector3(0.05, 0.6, 0.6), Vector3(11.28, 1.9, 0.8), Color(0.3, 0.35, 0.4))
 	c.wshelf("e", -1.4, 1.6, 0.8, 4.2, WOOD)
 	c.hatch(11.9, -4.0, 1.2, 1.6)
@@ -2042,12 +2482,16 @@ func _r_laundry_tiles(c: Ctx) -> void:
 
 func _d_laundry_sheet(c: Ctx) -> void:
 	c.rope(-10.0, 0.0, 1.6, 6.5)
+	c.v = "sheet"
 	c.deco(Vector3(1.2, 2.0, 0.05), Vector3(-10.0, 4.0, 0.15), Color(0.95, 0.95, 1.0))
+	c.v = ""
 	c.decoy("bed-sheet rope", Vector3(-10.0, 6.5, 0.0))
 
 
 func _d_laundry_corner(c: Ctx) -> void:
+	c.v = "shelving"
 	c.blk(12.1, -6.75, 0.8, 1.5, 4.6, Color(0.7, 0.85, 0.85))
+	c.v = ""
 	c.ladder(Vector3(11.7, 0, -6.75), Vector3(-1, 0, 0), 0.0, Color(0.7, 0.7, 0.72), 4.9)
 	c.decoy("corner shelving", Vector3(12.1, 4.6, -6.75))
 
@@ -2060,7 +2504,9 @@ func _d_laundry_det(c: Ctx) -> void:
 
 ## (new) The airing cupboard, a ladder up its front.
 func _d_laundry_airing(c: Ctx) -> void:
+	c.v = "cupboard"
 	c.blk(0.0, -6.9, 1.6, 1.2, 4.4, WHITE)
+	c.v = ""
 	c.ladder(Vector3(0.0, 0, -6.3), Vector3(0, 0, 1), 0.0, Color(0.7, 0.7, 0.72), 4.7)
 	c.decoy("airing cupboard", Vector3(0.0, 4.4, -6.9))
 
@@ -2068,8 +2514,12 @@ func _d_laundry_airing(c: Ctx) -> void:
 # ---- LIVING ROOM
 ## Sofa -> the low bookcase -> the bookcase wall (holds) sideways into the hatch (classic A).
 func _r_living_holds(c: Ctx) -> void:
+	c.v = "sofa"
 	c.blk(6.3, -6.0, 2.6, 1.0, 1.0, Color(0.35, 0.5, 0.78))
+	c.v = ""
+	c.v = "bookcase"
 	c.blk(5.6, -7.1, 2.4, 0.8, 2.6, DARK_WOOD)
+	c.v = ""
 	c.hatch(3.0, -6.8, 1.4, 1.4)
 	var x := c.x_holds("n", 4.2, -1.5, 3.6, 2.6, Vector2(5.6, -7.1), Color(0.4, 0.25, 0.16))
 	c.route([c.go(6.3, 1.0, -6.0), c.go(5.6, 2.6, -7.0), x])
@@ -2077,10 +2527,16 @@ func _r_living_holds(c: Ctx) -> void:
 
 ## Piano -> cabinet -> curtain rope -> the chandelier under the hatch (classic B).
 func _r_living_chandelier(c: Ctx) -> void:
+	c.v = "piano"
 	c.blk(-9.0, 2.4, 2.0, 1.2, 1.4, Color(0.1, 0.1, 0.12))
+	c.v = ""
+	c.v = "cabinet"
 	c.blk(-7.2, 2.3, 1.2, 1.4, 3.0, DARK_WOOD)
+	c.v = ""
 	c.rope(-5.4, 1.2, 3.4, Ctx.TOPP + 0.3)
+	c.v = "chandelier"
 	c.hang(-4.0, 0.5, 2.2, 2.2, Ctx.TOPP, Color(0.95, 0.8, 0.35))
+	c.v = ""
 	c.hatch(-4.0, 0.5, 1.6, 1.6)
 	c.route([c.go(-9.0, 1.4, 2.4), c.go(-7.2, 3.0, 2.3), c.clmb(-5.4, 3.0, 1.2, Vector3.ZERO, 3.4, Ctx.TOPP + 0.3),
 		c.go(-4.0, Ctx.TOPP, 0.5), c.up(-4.0, -1.2)])
@@ -2089,10 +2545,16 @@ func _r_living_chandelier(c: Ctx) -> void:
 ## Armchair -> the mantelpiece -> the niche -> the iron ladder up the chimney into the hatch (classic C).
 func _r_living_chimney(c: Ctx) -> void:
 	var brick := Color(0.62, 0.32, 0.25)
+	c.v = "armchair"
 	c.blk(10.4, 4.5, 1.0, 1.0, 1.0, Color(0.6, 0.55, 0.4))
+	c.v = ""
+	c.v = "fireplace"
 	c.blk(11.85, 4.5, 1.3, 2.2, 2.4, brick)
+	c.v = ""
 	c.deco(Vector3(0.05, 0.9, 1.2), Vector3(11.18, 0.6, 4.5), Color(0.12, 0.08, 0.06))
+	c.v = "chimney"
 	c.blk(12.0, 2.4, 1.0, 1.4, 4.0, brick)
+	c.v = ""
 	c.hatch(11.8, 4.5, 1.4, 1.6)
 	var x := c.x_ladder("e", 5.6, 4.0, Color(0.25, 0.25, 0.27))
 	c.route([c.go(10.4, 1.0, 4.5), c.go(11.8, 2.4, 4.6), c.go(12.0, 4.0, 2.6), x])
@@ -2100,9 +2562,15 @@ func _r_living_chimney(c: Ctx) -> void:
 
 ## (new) Armchair -> sideboard -> a high shelf -> the bell-pull rope through the hatch.
 func _r_living_bell(c: Ctx) -> void:
+	c.v = "armchair"
 	c.blk(-2.0, 6.2, 1.0, 1.0, 1.0, Color(0.6, 0.55, 0.4))                              # armchair
+	c.v = ""
+	c.v = "cabinet"
 	c.blk(0.0, 7.0, 2.0, 1.0, 2.4, DARK_WOOD)                                          # sideboard
+	c.v = ""
+	c.v = "painting"
 	c.deco(Vector3(1.4, 1.0, 0.05), Vector3(0.0, 3.6, Ctx.HZ - 0.06), Color(0.85, 0.7, 0.3))   # a painting
+	c.v = ""
 	c.wshelf("s", 2.4, 1.6, 0.8, 4.0, DARK_WOOD)
 	c.hatch(4.4, 5.6, 1.4, 1.4)
 	var x := c.x_rope(4.6, 4.0)
@@ -2112,12 +2580,16 @@ func _r_living_bell(c: Ctx) -> void:
 func _d_living_curtains(c: Ctx) -> void:
 	for x in [-10.0, -8.6]:
 		c.rope(x, 7.1, 0.8, 6.0)
+		c.v = "curtain"
 		c.deco(Vector3(1.1, 6.0, 0.08), Vector3(x, 4.0, 7.3), Color(0.75, 0.2, 0.25))
+		c.v = ""
 	c.decoy("curtain", Vector3(-10.0, 6.0, 7.1))
 
 
 func _d_living_bookcase(c: Ctx) -> void:
+	c.v = "bookcase"
 	c.blk(-12.0, -1.5, 1.0, 3.0, 4.4, DARK_WOOD)
+	c.v = ""
 	c.ladder(Vector3(-11.5, 0, -1.5), Vector3(1, 0, 0), 0.0, WOOD, 4.7)
 	c.decoy("tall bookcase", Vector3(-12.0, 4.4, -1.5))
 
@@ -2130,8 +2602,12 @@ func _d_living_picture(c: Ctx) -> void:
 
 ## (new) A display cabinet with a library ladder hooked on it, a mirror over it.
 func _d_living_display(c: Ctx) -> void:
+	c.v = "cabinet"
 	c.blk(0.0, -6.9, 1.6, 1.2, 3.6, DARK_WOOD)
+	c.v = ""
+	c.v = "mirror"
 	c.deco(Vector3(1.2, 1.4, 0.05), Vector3(0.0, 5.0, -Ctx.HZ + 0.06), Color(0.75, 0.85, 0.9))
+	c.v = ""
 	c.ladder(Vector3(0.0, 0, -6.3), Vector3(0, 0, 1), 0.0, WOOD, 3.9)
 	c.decoy("display cabinet", Vector3(0.0, 3.6, -6.9))
 
@@ -2141,9 +2617,15 @@ const BOOKS := [Color(0.6, 0.2, 0.2), Color(0.2, 0.35, 0.6), Color(0.25, 0.5, 0.
 
 ## Desk -> filing cabinet -> the gallery along the wall -> the library ladder into the hatch (classic A).
 func _r_library_gallery(c: Ctx) -> void:
+	c.v = "desk"
 	c.blk(-8.7, -0.5, 1.8, 1.0, 0.8, WOOD)
+	c.v = ""
+	c.v = "filing"
 	c.blk(-10.4, -0.8, 0.8, 0.8, 2.6, Color(0.5, 0.52, 0.55))
+	c.v = ""
+	c.v = "gallery"
 	c.blk(-12.05, -2.5, 0.9, 7.0, 4.4, DARK_WOOD, 4.1)
+	c.v = ""
 	c.hatch(-11.8, -3.0, 1.4, 1.6)
 	var x := c.x_ladder("w", 4.4, 4.4, WOOD)
 	c.route([c.go(-8.7, 0.8, -0.5), c.go(-10.4, 2.6, -0.8), c.go(-12.0, 4.4, -1.0), x])
@@ -2151,11 +2633,15 @@ func _r_library_gallery(c: Ctx) -> void:
 
 ## Reading chair -> book stacks, each higher, with gaps -> the last stack under the hatch (classic B).
 func _r_library_stacks(c: Ctx) -> void:
+	c.v = "armchair"
 	c.blk(-1.1, -1.5, 1.0, 1.0, 1.0, Color(0.5, 0.25, 0.2))
+	c.v = ""
 	var stacks := [[0.4, 0.8, 1.8, 2.4], [2.3, 0.6, 1.4, 3.8], [4.1, 0.6, 1.4, 5.4], [6.4, 1.2, 1.4, Ctx.TOPP]]
+	c.v = "bookcase"
 	for i in stacks.size():
 		var st: Array = stacks[i]
 		c.blk(st[0], -1.5, st[1], st[2], st[3], BOOKS[i % BOOKS.size()])
+	c.v = ""
 	c.hatch(6.4, -1.5, 1.4, 1.4)
 	c.route([c.go(-1.1, 1.0, -1.5), c.go(0.4, 2.4, -1.5), c.jp(2.3, 3.8, -1.5), c.jp(4.1, 5.4, -1.5),
 		c.jp(6.4, Ctx.TOPP, -1.5), c.up(6.4, -3.1)])
@@ -2163,7 +2649,9 @@ func _r_library_stacks(c: Ctx) -> void:
 
 ## Footstool -> a rope up to the reading balcony -> its holds sideways into the hatch (classic C).
 func _r_library_balcony(c: Ctx) -> void:
+	c.v = "stool"
 	c.blk(3.4, 5.6, 0.8, 0.8, 0.6, Color(0.5, 0.25, 0.2))
+	c.v = ""
 	c.rope(2.4, 6.0, 1.8, 4.5)
 	c.wshelf("s", 0.9, 1.8, 0.9, 4.2, DARK_WOOD)
 	c.hatch(-2.0, 6.8, 1.4, 1.4)
@@ -2173,17 +2661,27 @@ func _r_library_balcony(c: Ctx) -> void:
 
 ## (new) Armchair -> card catalogue -> bookcase -> a jump to the hanging reading lamp -> the rope.
 func _r_library_lamp(c: Ctx) -> void:
+	c.v = "armchair"
 	c.blk(10.0, -3.0, 1.0, 1.0, 1.0, Color(0.5, 0.25, 0.2))                            # armchair
+	c.v = ""
+	c.v = "filing"
 	c.blk(11.8, -3.0, 1.4, 1.2, 2.4, WOOD)                                             # card catalogue
+	c.v = ""
+	c.v = "bookcase"
 	c.blk(12.05, -0.5, 0.9, 2.4, 4.2, DARK_WOOD)                                       # bookcase
+	c.v = ""
+	c.v = "lamp"
 	c.hang(9.8, 0.8, 1.2, 1.2, 5.6, Color(0.85, 0.7, 0.3))                             # reading lamp
+	c.v = ""
 	c.hatch(8.0, 2.4, 1.4, 1.4)
 	var x := c.x_rope(6.2, 5.6)
 	c.route([c.go(10.0, 1.0, -3.0), c.go(11.8, 2.4, -3.0), c.go(12.0, 4.2, -0.5), c.jp(9.8, 5.6, 0.8), x])
 
 
 func _d_library_gallery2(c: Ctx) -> void:
+	c.v = "gallery"
 	c.blk(12.05, -4.0, 0.9, 4.0, 4.4, DARK_WOOD, 4.1)
+	c.v = ""
 	c.ladder(Vector3(11.55, 0, -4.0), Vector3(-1, 0, 0), 0.0, WOOD, 4.7)
 	c.decoy("right gallery", Vector3(12.0, 4.4, -4.0))
 
@@ -2201,13 +2699,17 @@ func _d_library_bell(c: Ctx) -> void:
 
 ## (new) A tall stack of books against the wall, library steps up its front.
 func _d_library_steps(c: Ctx) -> void:
+	c.v = "bookcase"
 	c.blk(0.0, -7.0, 1.2, 1.0, 4.8, BOOKS[1])
+	c.v = ""
 	c.ladder(Vector3(0.0, 0, -6.5), Vector3(0, 0, 1), 0.0, WOOD, 5.1)
 	c.decoy("book tower", Vector3(0.0, 4.8, -7.0))
 
 
 func _p_library_globe(c: Ctx) -> void:
+	c.v = "globe"
 	c.solid(Vector3(1.0, 1.6, 1.0), Vector3(-5.0, 0.8, 4.5), Color(0.4, 0.3, 0.2))
+	c.v = ""
 
 
 # ---- ATTIC
@@ -2215,12 +2717,22 @@ const BEAM := Color(0.5, 0.36, 0.22)
 
 ## Trunk -> box pile -> wardrobe -> the collar beam (on two posts) -> the rope through the roof hatch (classic A).
 func _r_attic_beam(c: Ctx) -> void:
+	c.v = "trunk"
 	c.blk(-3.4, -7.0, 1.2, 0.8, 0.8, Color(0.45, 0.3, 0.2))
+	c.v = ""
+	c.v = "boxes"
 	c.blk(-5.0, -7.0, 1.2, 1.0, 2.2, Color(0.75, 0.6, 0.4))
+	c.v = ""
+	c.v = "wardrobe"
 	c.blk(-6.8, -7.05, 1.2, 0.9, 3.6, Color(0.4, 0.3, 0.22))
+	c.v = ""
+	c.v = "beam"
 	c.blk(-7.0, -5.55, 6.0, 0.9, 5.2, BEAM, 4.9)   # (0.9 deep, not 0.6: bots stopped on it)
+	c.v = ""
+	c.v = "post"
 	for x in [-10.15, -3.85]:
 		c.solid(Vector3(0.3, Ctx.CLEAR, 0.3), Vector3(x, Ctx.CLEAR * 0.5, -5.6), BEAM)
+	c.v = ""
 	c.hatch(-6.0, -3.8, 1.4, 1.4)   # (0.2 m nearer the beam than the classic one)
 	var x := c.x_rope(6.0, 5.2)
 	c.route([c.go(-3.4, 0.8, -7.0), c.go(-5.0, 2.2, -7.0), c.go(-6.8, 3.6, -7.05), c.go(-6.8, 5.2, -5.6), x])
@@ -2228,10 +2740,18 @@ func _r_attic_beam(c: Ctx) -> void:
 
 ## Crate -> dresser -> old wardrobe -> the beam from the wall -> a crate on a hanging shelf under the hatch (classic B).
 func _r_attic_shelf(c: Ctx) -> void:
+	c.v = "crate"
 	c.blk(1.5, 3.5, 1.0, 1.0, 1.0, Color(0.62, 0.46, 0.28))
+	c.v = ""
+	c.v = "dresser"
 	c.blk(3.4, 3.5, 1.2, 1.2, 2.4, Color(0.55, 0.42, 0.3))
+	c.v = ""
+	c.v = "wardrobe"
 	c.blk(5.2, 5.4, 1.0, 1.2, 4.0, Color(0.4, 0.3, 0.22))
+	c.v = ""
+	c.v = "beam"
 	c.blk(6.4, 6.05, 0.6, 2.9, 5.6, BEAM, 5.3)
+	c.v = ""
 	c.hang(8.0, 3.5, 2.0, 2.0, Ctx.TOPP, Color(0.62, 0.46, 0.28))
 	c.hatch(8.0, 3.5, 1.4, 1.4)
 	c.route([c.go(1.5, 1.0, 3.5), c.go(3.4, 2.4, 3.5), c.jp(5.2, 4.0, 5.4), c.go(6.4, 5.6, 5.4),
@@ -2240,10 +2760,18 @@ func _r_attic_shelf(c: Ctx) -> void:
 
 ## Steamer trunks in the corner -> a hanging lamp -> the iron rungs up the chimney into the hatch (classic C).
 func _r_attic_chimney(c: Ctx) -> void:
+	c.v = "trunk"
 	c.blk(9.5, -7.05, 1.0, 0.9, 1.2, Color(0.45, 0.3, 0.2))
+	c.v = ""
+	c.v = "trunks"
 	c.blk(10.8, -7.1, 0.8, 0.8, 2.8, Color(0.5, 0.35, 0.25))
+	c.v = ""
+	c.v = "lamp"
 	c.hang(10.4, -5.0, 0.8, 0.8, 4.2, Color(0.95, 0.85, 0.5))
+	c.v = ""
+	c.v = "chimneywall"
 	c.deco(Vector3(0.04, Ctx.CLEAR, 2.4), Vector3(Ctx.HX - 0.06, Ctx.CLEAR * 0.5, -5.0), Color(0.62, 0.32, 0.25))
+	c.v = ""
 	c.hatch(11.8, -5.0, 1.4, 1.6)
 	var x := c.x_ladder("e", 6.2, 4.2, Color(0.25, 0.25, 0.27))
 	c.route([c.go(9.5, 1.2, -7.0), c.go(10.8, 2.8, -7.1), c.jp(10.4, 4.2, -5.0), x])
@@ -2251,9 +2779,15 @@ func _r_attic_chimney(c: Ctx) -> void:
 
 ## (new) Suitcase -> crate stack -> an old dresser -> holds on the gable wall into the hatch.
 func _r_attic_gable(c: Ctx) -> void:
+	c.v = "trunk"
 	c.blk(-9.8, 1.0, 1.0, 1.4, 0.8, Color(0.45, 0.3, 0.2))                             # suitcase
+	c.v = ""
+	c.v = "boxes"
 	c.blk(-11.5, 1.0, 1.4, 1.4, 2.2, Color(0.62, 0.46, 0.28))                          # crates
+	c.v = ""
+	c.v = "wardrobe"
 	c.blk(-11.9, -1.2, 1.2, 1.4, 3.8, DARK_WOOD)                                       # dresser
+	c.v = ""
 	c.hatch(-11.9, -4.6, 1.2, 1.4)
 	var x := c.x_holds("w", 4.4, 1.5, 4.4, 3.8, Vector2(-12.0, -1.2), Color(0.55, 0.45, 0.35))
 	c.route([c.go(-9.8, 0.8, 1.0), c.go(-11.5, 2.2, 1.0), c.go(-11.9, 3.8, -1.2), x])
@@ -2278,7 +2812,11 @@ func _d_attic_rafter(c: Ctx) -> void:
 
 ## (new) Trunks stacked up to a dormer ledge.
 func _d_attic_dormer(c: Ctx) -> void:
+	c.v = "trunk"
 	c.blk(-1.0, -7.05, 1.2, 0.9, 1.0, Color(0.45, 0.3, 0.2))
+	c.v = ""
+	c.v = "trunks"
 	c.blk(0.4, -7.05, 1.0, 0.9, 2.4, Color(0.5, 0.35, 0.25))
+	c.v = ""
 	c.wshelf("n", 2.2, 1.6, 0.8, 3.8, BEAM)
 	c.decoy("dormer ledge", Vector3(2.2, 3.8, -7.1))

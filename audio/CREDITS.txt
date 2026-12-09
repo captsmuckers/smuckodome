@@ -25,6 +25,8 @@ Sound pass 2026-12-05 (tools/gen_pb_lava_sfx.py), all CC0:
   pnt_reload_done, fil_land, fil_mantle, fil_climb, the creak and thunk in fil_hatch, the splats in pnt_confirm and pnt_out;
   synthesized for SmuckoDome (plain Python): pnt_marker, pnt_slugger, pnt_splatter, pnt_reload, pnt_empty, pnt_hit,
   pnt_head, the ding in pnt_confirm, the sting in pnt_out, fil_lava_loop, fil_surge, fil_sizzle, fil_roof, the dust in fil_hatch.
+Floor Is Lava critters 2026-12-08 (tools/gen_fil_enemy_sfx.py), all CC0, synthesized for SmuckoDome (plain Python):
+  fil_en_squeak, fil_en_hiss, fil_en_buzz, fil_en_whir, fil_en_boo, fil_en_screech, fil_en_skitter, fil_en_bark, fil_en_tell.
 # music begin (the game shows the music from audio/music.txt, so Settings > Credits skips this block)
 Music: every track with its author, source, licence and where it plays is listed in audio/music.txt (and in the game under Settings > Credits).
 "Arroz Con Pollo", "Balloon Game", "Blue Ska", "Call to Adventure", "Circus of Freaks", "Crusade", "Derp Nugget", "Five Armies", "Funin and Sunin", "Galway", "Hillbilly Swing", "Hot Pursuit", "Jaunty Gumption", "Marty Gots a Plan", "Master of the Feast", "Rhinoceros", "Still Pickin", "Surf Shimmy", "The Builder", "The Entertainer", "Trouble with Tribals"
