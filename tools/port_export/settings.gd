@@ -392,4 +392,4 @@ func run(w) -> void:
 
 ## A Dictionary as {"keys": [...in order...], "values": {...}} (golden files sort keys; this keeps the order).
 static func _keyed(d: Dictionary) -> Dictionary:
-	return {"keys": d.keys(), "values": d}
+	return {"keys": d.keys(), "values": d.duplicate(true)}
