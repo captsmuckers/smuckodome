@@ -33,24 +33,163 @@ namespace SmuckoDome.Core.Casino
         };
 
         /// <summary>:404-409 balls_live.</summary>
-        public int BallsLive() => throw new NotImplementedException();
+        public int BallsLive()
+        {
+            int n = 0;
+            for (int i = 0; i < MaxBalls; i++)
+                if (Bst[i] != 0)
+                    n += 1;
+            return n + Ejects + (ServeT > 0.0 ? 1 : 0);
+        }
 
         /// <summary>:412-413 in_lane.</summary>
-        public bool InLane(int i) => throw new NotImplementedException();
+        public bool InLane(int i) => Bst[i] == 1 && Bx[i] > LaneX0 && By[i] < 0.8;
 
         /// <summary>:563-567 _any_in_lane.</summary>
-        public bool AnyInLane() => throw new NotImplementedException();
+        public bool AnyInLane()
+        {
+            for (int i = 0; i < MaxBalls; i++)
+                if (InLane(i))
+                    return true;
+            return false;
+        }
 
         /// <summary>:1160-1174 display_text (the score display: two lines joined by "\n").</summary>
-        public string DisplayText() => throw new NotImplementedException();
+        public string DisplayText()
+        {
+            string sc = Fmt(Score);
+            if (Phase == P_IDLE)
+                return "COSMIC\nCOOKOUT";
+            if (Phase == P_OVER)
+                return GdFormat.F("GAME OVER\n%s", sc);
+            if (Msg != M_NONE)
+            {
+                string t = MsgLine();
+                if (t != "")
+                    return t;
+            }
+            if (Phase == P_BONUS)
+                return GdFormat.F("BONUS %s\nX%d", Fmt(BonusShown), (long)BonusX);
+            if (Mission >= 0)
+                return GdFormat.F("%s\n%s %d/%d", sc, Missions[Mission].What, (long)MissionN, (long)Missions[Mission].Count);
+            return GdFormat.F("%s\nBALL %d", sc, (long)BallN);
+        }
 
         /// <summary>:1177-1201 msg_line.</summary>
-        public string MsgLine() => throw new NotImplementedException();
+        public string MsgLine()
+        {
+            switch (Msg)
+            {
+                case M_SKILL: return "SKILL SHOT\n50,000";
+                case M_JACKPOT: return GdFormat.F("JACKPOT!\n%s", Fmt(100000 + 50000 * (long)(MsgArg - 1)));
+                case M_MULTIBALL: return "MULTIBALL!\nSHOOT THE RAMP";
+                case M_SAVED: return "BALL SAVED\nDON'T MOVE";
+                case M_EXTRA: return "EXTRA BALL!\nSHOOT AGAIN";
+                case M_EXTRA_LIT: return "EXTRA BALL\nIS LIT";
+                case M_BBQ: return GdFormat.F("B-B-Q!\nBONUS X%d", (long)MsgArg);
+                case M_KICK_LIT: return "KICKBACK\nIS LIT";
+                case M_KICKBACK: return "KICKBACK!";
+                case M_LOCK_LIT: return "LOCK IS LIT\nSHOOT THE GRILL";
+                case M_LOCKED: return GdFormat.F("BALL %d\nLOCKED", (long)MsgArg);
+                case M_MISSION: return GdFormat.F("MISSION\n%s", Missions[MsgArg].Name);
+                case M_MISSION_DONE: return GdFormat.F("MISSION DONE!\n%s", Ranks[MsgArg]);
+                case M_DANGER: return "DANGER\n" + new string('!', Math.Max(0, MsgArg));
+                case M_TILT: return "TILT";
+                case M_PRIZE: return MsgArg == 1 ? "REPLAY!" : GdFormat.F("PRIZE %d!", (long)MsgArg);
+                case M_RAMP: return GdFormat.F("SKY RAMP\n%d", (long)MsgArg);
+                case M_ORBIT: return GdFormat.F("ORBIT\n%d", (long)MsgArg);
+                case M_SHOOT_AGAIN: return "SHOOT AGAIN";
+                case M_BONUS: return GdFormat.F("BONUS %s\nX%d", Fmt(BonusShown), (long)BonusX);
+                case M_GAME_OVER: return GdFormat.F("GAME OVER\n%s", Fmt(Score));
+                case M_BUNS: return GdFormat.F("BUNS FLIPPED\nX%d", (long)MsgArg);
+            }
+            return "";
+        }
 
         /// <summary>:1236-1301 lamp_on(i): lit this tick (chases and flashes from the tick count).</summary>
-        public bool LampOn(int i) => throw new NotImplementedException();
+        public bool LampOn(int i)
+        {
+            string nm = Lamps[i].Name;
+            bool blink = (Tick / 8) % 2 == 0;
+            bool fast = (Tick / 4) % 2 == 0;
+            if (Phase == P_IDLE || Phase == P_OVER)
+            {
+                double y = Lamps[i].Y;
+                long wave = (long)(y * 20.0);
+                return (Tick / 3 + 60 - wave) % 12 < 4;
+            }
+            if (Tilted)
+                return false;
+            switch (nm)
+            {
+                case "lane0": case "lane1": case "lane2":
+                {
+                    int k = int.Parse(nm.Substring(4));
+                    if (SkillLane == k && (SkillT > 0.0 || AnyInLane()))
+                        return fast;
+                    return (LanesBits & (1 << k)) != 0;
+                }
+                case "drop0": case "drop1": case "drop2":
+                    return (DropsBits & (1 << int.Parse(nm.Substring(4)))) != 0 || (DropReset > 0.0 && fast);
+                case "kick":
+                    return KickLit || (KickT > 0.0 && fast);
+                case "inl": case "inr":
+                    return blink && Multiball;
+                case "outl":
+                    return KickLit;
+                case "outr":
+                    return false;
+                case "lock":
+                    return LockLit && blink || Locked > 0 && !LockLit;
+                case "extra":
+                    return ExtraLit && fast;
+                case "mission":
+                    return Mission < 0 && !Multiball && blink;
+                case "ramp":
+                    return (Multiball && fast) || Flash[5] > 0.0 || (Mission == 3 && blink);
+                case "jackpot":
+                    return Multiball && blink || Flash[7] > 0.0 && fast;
+                case "orbit":
+                    return Flash[6] > 0.0 && fast || (Mission == 2 && blink);
+                case "x2": case "x3": case "x4": case "x5":
+                    return BonusX >= int.Parse(nm.Substring(1));
+                case "m0": case "m1": case "m2": case "m3": case "m4":
+                {
+                    int k = int.Parse(nm.Substring(1));
+                    if (Mission == k)
+                        return blink;
+                    return Mission < 0 && MissionSel == k;
+                }
+                case "r0": case "r1": case "r2": case "r3": case "r4": case "r5":
+                    return Rank > int.Parse(nm.Substring(1));
+                case "again":
+                    return ShootAgain > 0;
+                case "save":
+                    return (SaveT > 0.0 || SaveArmed > 0.0 && AnyInLane()) && blink;
+                case "b0": case "b1": case "b2":
+                    return Flash[int.Parse(nm.Substring(1))] > 0.0 || (Mission == 0 && blink);
+                case "sl": case "sr":
+                    return Flash[3] > 0.0;
+                case "grill":
+                    return Flash[4] > 0.0 && fast || ((LockLit || ExtraLit || Mission < 0 && !Multiball) && blink);
+                case "arrow_c":
+                    return (LockLit || ExtraLit) && fast;
+                case "arrow_l":
+                    return Mission == 2 && fast;
+                case "arrow_r":
+                    return (Multiball || Mission == 3) && fast;
+            }
+            return false;
+        }
 
         /// <summary>:1304-1310 lamp_bits: every lamp as bits, (LAMPS.size() + 7) / 8 bytes.</summary>
-        public byte[] LampBits() => throw new NotImplementedException();
+        public byte[] LampBits()
+        {
+            var output = new byte[(Lamps.Length + 7) / 8];
+            for (int i = 0; i < Lamps.Length; i++)
+                if (LampOn(i))
+                    output[i / 8] |= (byte)(1 << (i % 8));
+            return output;
+        }
     }
 }
