@@ -327,6 +327,8 @@ namespace SmuckoDome.Core.Tests.Net
             Assert.IsFalse(f.CamOrigin.IsFinite());
             Assert.AreEqual((Buttons)0x7FFF, f.Held, "b is stored as sent (player.gd masks it per body)");
             Assert.AreEqual(9u, f.Seq);
+            Assert.IsTrue(f.Human, "network input is a person's (GDScript: has \"r\")");
+            Assert.IsFalse(InputFrame.Of(Vector2.Zero, 0).Human, "bot/lab input is scripted");
         }
     }
 }
