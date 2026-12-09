@@ -152,6 +152,20 @@ namespace SmuckoDome.Core.Procgen
                     return Convert.ToInt64(v, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
                 case string s:
                     return s;
+                // seeded.gd:111-120: vectors, rects and colours (32-bit components, each canonised as a float).
+                case System.Numerics.Vector3 v3:
+                    return "(" + Canon(v3.X) + "," + Canon(v3.Y) + "," + Canon(v3.Z) + ")";
+                case System.Numerics.Vector2 v2:
+                    return "(" + Canon(v2.X) + "," + Canon(v2.Y) + ")";
+                case SmuckoDome.Core.Gd.Rect2 r2:
+                    return "[" + Canon(r2.Position) + "," + Canon(r2.Size) + "]";
+                case SmuckoDome.Core.Gd.Aabb ab:
+                    return "[" + Canon(ab.Position) + "," + Canon(ab.Size) + "]";
+                case SmuckoDome.Core.Gd.Rgba col:
+                    return "#" + Canon(col.R) + "," + Canon(col.G) + "," + Canon(col.B);
+                // Vector2i is not in _canon's match: it falls through to str(v) = "(x, y)" (with a space).
+                case SmuckoDome.Core.Gd.Vector2I vi:
+                    return vi.ToString();
                 case IDictionary dict:
                 {
                     var keys = new List<object>();
