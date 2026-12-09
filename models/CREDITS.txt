@@ -109,11 +109,12 @@ models/props (single models from poly.pizza, each page's licence: CC0 1.0, check
 - container-bottle.glb: "Container Bathroom D" by Isa Lousberg (https://poly.pizza/m/8HoMtrtGcl), 352 triangles
 
 models/critters: Floor Is Lava's critters (games/floor_is_lava/enemies.gd), rigged and animated, single models from poly.pizza,
-each page's licence: CC0 1.0, checked 2026-12-08 (raccoon_Atlas.png graded with the tools/grade_colormaps.py grade):
+each page's licence: CC0 1.0, checked 2026-12-08:
 - rat.glb: "Rat" by Quaternius (https://poly.pizza/m/iltq5bVNaV), 4004 triangles
-- raccoon.glb: "Raccoon" by Quaternius (https://poly.pizza/m/xMmx6VQP3r), 2876 triangles
 - wasp.glb: "Wasp" by Quaternius (https://poly.pizza/m/3aQgc75sUR), 3734 triangles
 - ghost.glb: "Ghost" by Quaternius (https://poly.pizza/m/Iip30bDHmu), 2056 triangles
 - bat.glb: "Bat" by Quaternius (https://poly.pizza/m/hNO9XvjlKa), 772 triangles
 - spider.glb: "Spider" by Quaternius (https://poly.pizza/m/yRYJiAJyiM), 2712 triangles
-(The kids' room robot, the living room cat and dog are models/lunch windup-robot, alley-cat and pup, credited above.)
+- cat.glb: "Cat" by Quaternius (https://poly.pizza/m/2f54vbV0In), 1736 triangles
+- shiba.glb: "Shiba Inu" by Quaternius (https://poly.pizza/m/y4wdQpg767), 1812 triangles
+(The kids' room robot is models/lunch windup-robot, credited above.)

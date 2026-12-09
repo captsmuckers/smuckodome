@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://buy8of4ijcosl"
-path="res://.godot/imported/raccoon.glb-56e17b0c595c21efb47ddfe1272128bb.scn"
+uid="uid://d1amfg8a6x7q5"
+path="res://.godot/imported/shiba.glb-c49ae4ed52d365d4cfa948105b37d5e9.scn"
 
 [deps]
 
-source_file="res://models/critters/raccoon.glb"
-dest_files=["res://.godot/imported/raccoon.glb-56e17b0c595c21efb47ddfe1272128bb.scn"]
+source_file="res://models/critters/shiba.glb"
+dest_files=["res://.godot/imported/shiba.glb-c49ae4ed52d365d4cfa948105b37d5e9.scn"]
 
 [params]
 

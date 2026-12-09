@@ -6,9 +6,9 @@ extends Node3D
 ## the tower seed (plan(): Seeded stream ("enemy", k): one roll against the ENEMIES setting, then a pick from
 ## the room's kinds), so every peer agrees without sending it; the server still sends the kind in its packet.
 ## OFF 0 / SOME 35% / LOTS 70% per floor (the same roll, so a LOTS tower has every SOME critter and more).
-## What, per room (procgen.gd THEMES): garage rat / raccoon, kitchen rat / wasp, kids' room wind-up robot,
-## laundry ghost (a sheet), living room cat / dog, library bat / ghost, attic spider / raccoon (the garage is
-## always floor 1, which never gets one: its rat / raccoon are there for a tower that moves it). Real CC0 animated
+## What, per room (procgen.gd THEMES): garage rat, kitchen rat / wasp, kids' room wind-up robot, laundry ghost
+## (a sheet), living room cat / dog (a shiba), library bat / ghost, attic spider / bat (the garage is always
+## floor 1, which never gets one: its rat is there for a tower that moves it). Real CC0 animated, smooth low-poly
 ## models (models/critters, models/lunch; models/CREDITS.txt).
 ## When: floor k's critter turns up (a puff and its call) when floor k-1's hatches open, with the furniture.
 ## How it plays: a nuisance, never a kill. It wanders its own floor (ground kinds on the floor and low
@@ -33,8 +33,8 @@ const Seeded = preload("res://scripts/procgen/seeded.gd")
 
 const CHANCE := {"off": 0.0, "some": 0.35, "lots": 0.7}
 ## Per room (procgen.gd THEMES order: garage, kitchen, kids, laundry, living, library, attic).
-const THEME_KINDS := [["rat", "raccoon"], ["rat", "wasp"], ["robot"], ["ghost"], ["cat", "dog"], ["bat", "ghost"], ["spider", "raccoon"]]
-const KIND_IDS := ["rat", "raccoon", "wasp", "robot", "ghost", "cat", "dog", "bat", "spider"]
+const THEME_KINDS := [["rat"], ["rat", "wasp"], ["robot"], ["ghost"], ["cat", "dog"], ["bat", "ghost"], ["spider", "bat"]]
+const KIND_IDS := ["rat", "wasp", "robot", "ghost", "cat", "dog", "bat", "spider"]   # (no blocky voxel models: owner)
 ## model: the .glb; fit: its box (m; 0 = free); fly; spd: [wander, chase] m/s; hop: highest step up (ground);
 ## push: [away m/s, up m/s, knock s]; voice: its call (audio/<voice>); pitch; yaw: the model's turn (deg) so it
 ## faces +z; lift: a flier's body over its point; clips: logical -> clip names (the first the model has).
@@ -42,9 +42,6 @@ const KINDS := {
 	"rat": {"model": "critters/rat", "fit": Vector3(0, 0, 0.85), "fly": false, "spd": [1.5, 3.8], "hop": 1.6,
 		"push": [5.0, 2.8, 0.35], "voice": "fil_en_squeak", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Rat_Idle"], "walk": ["Rat_Walk"], "run": ["Rat_Run"], "attack": ["Rat_Attack"], "jump": ["Rat_Jump"], "die": ["Rat_Death"]}},
-	"raccoon": {"model": "critters/raccoon", "fit": Vector3(0, 0, 1.7), "fly": false, "spd": [1.3, 3.5], "hop": 2.0,
-		"push": [6.0, 3.0, 0.45], "voice": "fil_en_hiss", "pitch": 1.1, "yaw": 0.0,
-		"clips": {"idle": ["Idle", "Idle_Eating"], "walk": ["Walk"], "run": ["Run"], "attack": ["Headbutt"], "jump": ["Jump_Loop"], "die": ["Death"]}},
 	"wasp": {"model": "critters/wasp", "fit": Vector3(0.75, 0, 0.75), "fly": true, "spd": [1.8, 3.4], "lift": 0.0,
 		"push": [4.5, 2.6, 0.55], "voice": "fil_en_buzz", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Wasp_Flying"], "walk": ["Wasp_Flying"], "run": ["Wasp_Flying"], "attack": ["Wasp_Attack"], "die": ["Wasp_Death"]}},
@@ -55,12 +52,12 @@ const KINDS := {
 		"tint": {"Ghost_Main": Color(0.9, 0.92, 0.97)},   # (a pale sheet, not the model's purple)
 		"push": [5.0, 4.0, 0.6], "voice": "fil_en_boo", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Flying_Idle"], "walk": ["Flying_Idle"], "run": ["Fast_Flying"], "attack": ["Headbutt", "Punch"], "die": ["Death"]}},
-	"cat": {"model": "lunch/alley-cat", "fit": Vector3(0, 0, 0.95), "fly": false, "spd": [1.4, 4.0], "hop": 2.4,
+	"cat": {"model": "critters/cat", "fit": Vector3(0, 0.75, 0), "fly": false, "spd": [1.4, 4.0], "hop": 2.4,
 		"push": [5.5, 3.0, 0.4], "voice": "fil_en_hiss", "pitch": 1.35, "yaw": 0.0,
-		"clips": {"idle": ["Idle", "Idle_Eating"], "walk": ["Walk"], "run": ["Run"], "attack": ["Headbutt"], "jump": ["Jump_Loop"], "die": ["Death"]}},
-	"dog": {"model": "lunch/pup", "fit": Vector3(0, 0, 1.05), "fly": false, "spd": [1.6, 3.8], "hop": 1.6,
+		"clips": {"idle": ["Idle"], "walk": ["Walk"], "run": ["Walk"], "attack": ["Bite_Front"], "jump": ["Jump"], "die": ["Death"]}},
+	"dog": {"model": "critters/shiba", "fit": Vector3(0, 0, 1.1), "fly": false, "spd": [1.6, 3.8], "hop": 1.6,
 		"push": [7.0, 3.0, 0.45], "voice": "fil_en_bark", "pitch": 1.0, "yaw": 0.0,
-		"clips": {"idle": ["Idle", "Idle_Eating"], "walk": ["Walk"], "run": ["Run"], "attack": ["Headbutt"], "jump": ["Jump_Loop"], "die": ["Death"]}},
+		"clips": {"idle": ["Idle", "Idle_2"], "walk": ["Walk"], "run": ["Gallop"], "attack": ["Attack"], "jump": ["Gallop_Jump"], "die": ["Death"]}},
 	"bat": {"model": "critters/bat", "fit": Vector3(0, 0.9, 0), "fly": true, "spd": [2.2, 3.6], "lift": 0.0,
 		"push": [4.5, 2.5, 0.4], "voice": "fil_en_screech", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Bat_Flying"], "walk": ["Bat_Flying"], "run": ["Bat_Flying"], "attack": ["Bat_Attack", "Bat_Attack2"], "die": ["Bat_Death"]}},
