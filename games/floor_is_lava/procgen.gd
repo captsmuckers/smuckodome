@@ -1168,7 +1168,7 @@ func _fast_try(rng: Seeded, k: int, theme: int, used: Array, reserved: Array, ho
 		c.rope(hc.x, hc.y, b0, b1)
 		c.rope(hc.x, hc.y, c0, Ctx.FH + 0.3)
 		c.hatch(hc.x, hc.y, 1.4, 1.4)
-		rects.append_array([rr, Rect2(st - Vector2(0.4, 0.4), Vector2(0.8, 0.8))])   # (and where the bots set off: kept clear)
+		rects.append_array([rr, Rect2(st - Vector2(1.4, 1.4), Vector2(2.8, 2.8))])   # (and where the bots set off: kept clear)
 		elev.append({"r": rr, "top": Ctx.FH})
 		isos.append({"r": rr, "top": b0 - 0.3})
 		var wa := c.clmb(hc.x, 0.0, hc.y, Vector3.ZERO, 0.4, a1)
@@ -1230,7 +1230,7 @@ func _fast_try(rng: Seeded, k: int, theme: int, used: Array, reserved: Array, ho
 		_upper(c, rng, bc, hL, col, {"sel": selL, "f": fL})
 		c.recs[n0]["way"] = true
 		c.hatch(hc.x, hc.y, 1.4, 1.4)
-		rects.append_array([ra, rb, rr, rh, Rect2(st - Vector2(0.4, 0.4), Vector2(0.8, 0.8)), ra.merge(rb).grow(0.2), rr.merge(ra).grow(0.2)])
+		rects.append_array([ra, rb, rr, rh, Rect2(st - Vector2(1.4, 1.4), Vector2(2.8, 2.8)), ra.merge(rb).grow(0.2), rr.merge(ra).grow(0.2)])
 		perches.append_array([{"r": ra, "top": hR}, {"r": rb, "top": hL}])
 		elev.append_array([{"r": ra, "top": hR}, {"r": rb, "top": hL}, {"r": rr, "top": hR + 0.3}, {"r": rh, "top": Ctx.FH}])
 		isos.append_array([{"r": rr, "top": b0 - 0.3}, {"r": ra, "top": hR}, {"r": rb, "top": hL}, {"r": rh, "top": y0 - 0.3}])

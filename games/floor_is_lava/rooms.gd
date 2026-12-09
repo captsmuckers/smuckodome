@@ -888,8 +888,8 @@ func emit_upper(sel: Dictionary, c: Vector2, top: float, f: Vector2, col: Color)
 			for i in np:
 				var q := c + along * ((i + 0.5) * w / np - w * 0.5)
 				var pm: String = ["kaykit_kitchen/pot_A", "kaykit_kitchen/pan_A", "kaykit_kitchen/pot_B", "kaykit_kitchen/pan_B"][rng.i(0, 3)]
-				out.append({"f": "prop", "m": pm, "x": q.x, "z": q.y, "y": top - t - 1.3, "w": 1.0, "h": 0.9, "d": 1.0, "yaw": rng.f(0, 360)})
-				out.append({"f": "prop", "m": "cord", "x": q.x, "z": q.y, "y": top - t - 0.4, "w": 0.04, "h": 0.4, "d": 0.04, "yaw": 0.0})
+				out.append({"f": "prop", "m": pm, "x": q.x, "z": q.y, "y": top - t - 1.0, "w": 0.9, "h": 0.7, "d": 0.9, "yaw": rng.f(0, 360)})
+				out.append({"f": "prop", "m": "cord", "x": q.x, "z": q.y, "y": top - t - 0.3, "w": 0.04, "h": 0.3, "d": 0.04, "yaw": 0.0})
 		"airer", "airer_sq":
 			var nt := maxi(2, int(w / 1.4))
 			for i in nt:
