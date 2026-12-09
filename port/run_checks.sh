@@ -61,6 +61,12 @@ if [ "$locked" = 1 ]; then
 	fi
 fi
 [ "$fail" = 0 ] && say "PASS  static: port/core is engine-free"
+# Golden cases no test reads (a warning, not a failure: the test may not be written yet).
+for f in "$PORT"/golden/*/*.json; do
+	[ -e "$f" ] || continue
+	c="$(basename "$f" .json)"; a="$(basename "$(dirname "$f")")"
+	grep -rqF "\"$a\", \"$c\"" "$PORT/tests" || say "WARN  golden/$a/$c.json is not used by any test (Golden.Run(\"$a\", \"$c\", ...))"
+done
 
 # 2. Build (errors printed in full: file(line,col): error CSxxxx: message).
 build_log="$(mktemp)"
