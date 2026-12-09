@@ -253,6 +253,19 @@ namespace SmuckoDome.Core.Tests.Net
         }
 
         [Test]
+        public void SenderChunkSizeFromMtu()
+        {
+            var s = new SnapshotSender();
+            var ents = new List<SnapEntity>();
+            for (int i = 1; i <= 12; i++)
+                ents.Add(new SnapEntity(i, true, new Vector3(i, 0, 0), GdQuat.Identity, 0));
+            var sizes = new List<int>();
+            s.Send(ents, false, c => { sizes.Add(c.Rows.Count); s.Recycle(c); }, chunk: 5);
+            CollectionAssert.AreEqual(new[] { 5, 5, 2 }, sizes);
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => s.Send(ents, false, c => { }, chunk: 33));
+        }
+
+        [Test]
         public void TickInterpDrawsBetweenTicksAndGuardsTeleports()
         {
             // game.gd:875: 1.5 m + 80 m/s x dt
