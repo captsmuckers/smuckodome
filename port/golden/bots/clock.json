@@ -1,0 +1,3 @@
+{"area":"bots","case":"clock","count":1,"generator":"tools/port_export/bots.gd","source":"scripts/bot_brain.gd","items":[
+{"id":"clock now","in":{"frames":0,"tps":60},"out":0.0}
+]}
