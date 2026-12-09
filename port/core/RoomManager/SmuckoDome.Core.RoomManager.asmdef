@@ -1,0 +1,14 @@
+{
+    "name": "SmuckoDome.Core.RoomManager",
+    "rootNamespace": "SmuckoDome.Core.RoomManager",
+    "references": ["SmuckoDome.Core"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": ["SMUCKO_ROOM_MANAGER"],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

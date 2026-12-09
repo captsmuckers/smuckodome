@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The SmuckoDome room manager: a standalone .NET 8 console program (no Unity, no Godot). Its logic is the
+       engine-free port/core/RoomManager (tested by port/run_checks.sh); this project adds sockets, processes, files and
+       HTTPS for the GitHub update check.
+         ~/.dotnet/dotnet build port/roommanager -r linux-x64
+         ~/.dotnet/dotnet build port/roommanager -r win-x64
+         ~/.dotnet/dotnet publish port/roommanager -c Release -r win-x64    (one self-contained SmuckoDomeRoomManager.exe) -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <AssemblyName>SmuckoDomeRoomManager</AssemblyName>
+    <RootNamespace>SmuckoDome.RoomManagerApp</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RuntimeIdentifiers>linux-x64;win-x64</RuntimeIdentifiers>
+    <SelfContained>false</SelfContained>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Only what the manager needs from port/core (the game areas stay out of this binary). -->
+    <Compile Include="../core/RoomManager/**/*.cs" />
+    <Compile Include="../core/Gd/**/*.cs" />
+    <Compile Include="../core/Net/LaunchArgs.cs" />
+    <Compile Include="src/**/*.cs" />
+  </ItemGroup>
+</Project>
