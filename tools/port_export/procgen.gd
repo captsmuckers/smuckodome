@@ -97,6 +97,103 @@ func run(w) -> void:
 		var v = samples[k]
 		items.append({"id": "hash#%d" % k, "in": {"v": v}, "out": {"canon": Seeded._canon(v), "hash": Seeded.layout_hash(v)}})
 	w.write_case("layout_hash", SRC, items)
+	_symmetry(w)
+
+
+# ------------------------------------------------------------------ symmetry helpers (card L1-16)
+# Values are written as {"t": "v3"|"v2"|"rect"|"aabb"|"arr", "v": [...]}: v3 [x,y,z], v2 [x,y], rect [px,py,sx,sy],
+# aabb [px,py,pz,sx,sy,sz], arr = a list of such tagged values.
+static func _enc(v) -> Dictionary:
+	match typeof(v):
+		TYPE_VECTOR3:
+			return {"t": "v3", "v": [v.x, v.y, v.z]}
+		TYPE_VECTOR2:
+			return {"t": "v2", "v": [v.x, v.y]}
+		TYPE_RECT2:
+			return {"t": "rect", "v": [v.position.x, v.position.y, v.size.x, v.size.y]}
+		TYPE_AABB:
+			return {"t": "aabb", "v": [v.position.x, v.position.y, v.position.z, v.size.x, v.size.y, v.size.z]}
+		TYPE_ARRAY:
+			var out: Array = []
+			for e in v:
+				out.append(_enc(e))
+			return {"t": "arr", "v": out}
+	return {"t": "?", "v": str(v)}
+
+
+static func _rnd_val(g: RandomNumberGenerator, kind: int):
+	var f := func() -> float:
+		# grid-ish numbers (most layouts) and a few raw floats
+		return snappedf(g.randf_range(-30.0, 30.0), 0.25) if g.randf() < 0.7 else g.randf_range(-30.0, 30.0)
+	var s := func() -> float:
+		return snappedf(g.randf_range(0.0, 12.0), 0.5) if g.randf() < 0.7 else g.randf_range(0.0, 12.0)
+	match kind:
+		0:
+			return Vector3(f.call(), f.call(), f.call())
+		1:
+			return Vector2(f.call(), f.call())
+		2:
+			return Rect2(f.call(), f.call(), s.call(), s.call())
+		3:
+			return AABB(Vector3(f.call(), f.call(), f.call()), Vector3(s.call(), s.call(), s.call()))
+	var arr: Array = []
+	for k in g.randi_range(0, 4):
+		arr.append(_rnd_val(g, g.randi_range(0, 3)))
+	return arr
+
+
+func _symmetry(w) -> void:
+	var g := RandomNumberGenerator.new()
+	g.seed = 1616
+	var items: Array
+	var fixed: Array = [Vector3.ZERO, Vector3(1, 2, 3), Vector3(-0.5, 0, 7.25), Vector2.ZERO, Vector2(3, -4),
+		Rect2(0, 0, 1, 1), Rect2(-2, 3, 4, 0.5), Rect2(1.5, -1.5, 0, 0), AABB(Vector3(-1, 0, -1), Vector3(2, 3, 2)),
+		AABB(Vector3(4, 1, -6), Vector3(0.5, 0.25, 8)), [], [Vector3(1, 0, 0), Vector2(0, 1), Rect2(0, 0, 2, 1)]]
+
+	# mirror_x / mirror_z (v, at)
+	items = []
+	var ats := [0.0, 1.0, -2.5, 0.1, 15.0]
+	var vals: Array = fixed.duplicate()
+	for k in 200:
+		vals.append(_rnd_val(g, g.randi_range(0, 4)))
+	for k in vals.size():
+		var at: float = ats[k % ats.size()] if k % 7 != 6 else g.randf_range(-20.0, 20.0)
+		items.append({"id": "mirror#%d %s" % [k, _enc(vals[k]).t], "in": {"v": _enc(vals[k]), "at": at},
+			"out": {"mirror_x": _enc(Seeded.mirror_x(vals[k], at)), "mirror_z": _enc(Seeded.mirror_z(vals[k], at)),
+				"mirror_x0": _enc(Seeded.mirror_x(vals[k])), "mirror_z0": _enc(Seeded.mirror_z(vals[k]))}})
+	w.write_case("mirror", SRC, items)
+
+	# rotate_n (v, k, n, center) and ring (v, n, center)
+	items = []
+	var kns := [[0, 1], [1, 2], [1, 4], [2, 4], [3, 4], [-1, 4], [5, 4], [1, 3], [2, 3], [1, 6], [4, 6], [1, 5],
+		[7, 8], [0, 0], [1, 0], [3, -2], [-5, 3], [1, 1], [2, 12]]
+	var centers := [Vector3.ZERO, Vector3(10, 0, -5), Vector3(0.5, 3, 0.5), Vector3(-7.25, 1, 12)]
+	vals = fixed.duplicate()
+	for k in 260:
+		vals.append(_rnd_val(g, g.randi_range(0, 4)))
+	for k in vals.size():
+		var kn: Array = kns[k % kns.size()]
+		var c: Vector3 = centers[(k / kns.size()) % centers.size()]
+		var out := {"rotate_n": _enc(Seeded.rotate_n(vals[k], kn[0], kn[1], c))}
+		if c == Vector3.ZERO:
+			out["rotate_n0"] = _enc(Seeded.rotate_n(vals[k], kn[0], kn[1]))
+		if k % 3 == 0:
+			out["ring"] = _enc(Seeded.ring(vals[k], kn[1], c))
+		items.append({"id": "rot#%d %s k=%d n=%d" % [k, _enc(vals[k]).t, kn[0], kn[1]],
+			"in": {"v": _enc(vals[k]), "k": kn[0], "n": kn[1], "center": [c.x, c.y, c.z]}, "out": out})
+	w.write_case("rotate_n", SRC, items)
+
+	# yaw_mirror_x / yaw_mirror_z / yaw_rotate_n
+	items = []
+	var yaws: Array = [0.0, PI, -PI, PI / 2.0, -PI / 2.0, TAU, 3.0, -3.0, 0.1, 100.0, -7.5]
+	for k in 150:
+		yaws.append(g.randf_range(-10.0, 10.0))
+	for k in yaws.size():
+		var kn: Array = kns[k % kns.size()]
+		items.append({"id": "yaw#%d" % k, "in": {"yaw": yaws[k], "k": kn[0], "n": kn[1]},
+			"out": {"yaw_mirror_x": Seeded.yaw_mirror_x(yaws[k]), "yaw_mirror_z": Seeded.yaw_mirror_z(yaws[k]),
+				"yaw_rotate_n": Seeded.yaw_rotate_n(yaws[k], kn[0], kn[1])}})
+	w.write_case("yaw", SRC, items)
 
 
 static func _random_tree(g: RandomNumberGenerator, depth: int):
