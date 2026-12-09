@@ -1,0 +1,18 @@
+{"area":"gd","case":"json_depth","count":16,"generator":"tools/port_export/gd.gd","source":"Godot 4.7.2 built-ins (int(), float(), bool(), ==, JSON)","items":[
+{"id":"depth 1 (dicts=false)","in":{"depth":1,"dicts":false},"out":true},
+{"id":"depth 1 (dicts=true)","in":{"depth":1,"dicts":true},"out":true},
+{"id":"depth 2 (dicts=false)","in":{"depth":2,"dicts":false},"out":true},
+{"id":"depth 2 (dicts=true)","in":{"depth":2,"dicts":true},"out":true},
+{"id":"depth 64 (dicts=false)","in":{"depth":64,"dicts":false},"out":true},
+{"id":"depth 64 (dicts=true)","in":{"depth":64,"dicts":true},"out":true},
+{"id":"depth 1024 (dicts=false)","in":{"depth":1024,"dicts":false},"out":true},
+{"id":"depth 1024 (dicts=true)","in":{"depth":1024,"dicts":true},"out":true},
+{"id":"depth 1025 (dicts=false)","in":{"depth":1025,"dicts":false},"out":true},
+{"id":"depth 1025 (dicts=true)","in":{"depth":1025,"dicts":true},"out":true},
+{"id":"depth 1026 (dicts=false)","in":{"depth":1026,"dicts":false},"out":false},
+{"id":"depth 1026 (dicts=true)","in":{"depth":1026,"dicts":true},"out":false},
+{"id":"depth 1027 (dicts=false)","in":{"depth":1027,"dicts":false},"out":false},
+{"id":"depth 1027 (dicts=true)","in":{"depth":1027,"dicts":true},"out":false},
+{"id":"depth 4096 (dicts=false)","in":{"depth":4096,"dicts":false},"out":false},
+{"id":"depth 4096 (dicts=true)","in":{"depth":4096,"dicts":true},"out":false}
+]}
