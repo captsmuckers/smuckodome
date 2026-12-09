@@ -155,7 +155,7 @@ Lines = file length. Deps = project files it preloads/extends (labs left out). R
 | `scripts/clips.gd` | 157 | C | 3 | - | s/modes/lobby, s/registry, s/ui/level_clip | Level clips / flyover camera / clip renderer (VP8/WebM decision) |
 | `scripts/controls.gd` | 238 | C | 2 | - | - | Input actions (new Input System). Pure prompt-text helpers can be phase 1 (see functions) |
 | `scripts/cosmetics.gd` | 229 | M | 1 | - | s/interp, s/models | catalogue pure (phase 1), model fitting engine |
-| `scripts/directory.gd` | 526 | C | 4 | Time | s/bug_log | Kick / votekick, chat, bug reports, room directory, server browser |
+| `scripts/directory.gd` | 526 | C | 4 | Time | s/bug_log | PORTED: standalone .NET 8 room manager, port/core/RoomManager + port/roommanager (golden `roommanager`) |
 | `scripts/entities/climb_pose.gd` | 409 | C | 3 | Time | s/interp | Climb IK pose / hand effects / paintball grip IK (Unity Animation Rigging or custom IK) |
 | `scripts/entities/hand_fx.gd` | 156 | C | 3 | - | - | Climb IK pose / hand effects / paintball grip IK (Unity Animation Rigging or custom IK) |
 | `scripts/entities/kinematic.gd` | 65 | C | 2 | - | s/build | Moving platforms (AnimatableBody3D) |
@@ -197,9 +197,9 @@ Lines = file length. Deps = project files it preloads/extends (labs left out). R
 | `scripts/records.gd` | 398 | P | 1 | Time | s/wallet |  |
 | `scripts/registry.gd` | 108 | C | 3 | - | - | Add-on discovery -> App/ModeRegistry (static list); meta() reading is data |
 | `scripts/results.gd` | 176 | C | 2 | - | s/looks, s/modes/lobby, s/registry | Results card data from game/mode (needs IGame); logic port with skeleton in phase 2 |
-| `scripts/server/bug_page.gd` | 147 | C | 4 | - | s/bug_log, s/ui/theme | Dedicated server panel (UI Toolkit page on the server build) |
-| `scripts/server/os_tools.gd` | 127 | C | 4 | - | - | Dedicated server panel (UI Toolkit page on the server build) |
-| `scripts/server/panel.gd` | 837 | C | 4 | Time | s/directory, s/server/bug_page, s/server/os_tools, s/ui/theme | Dedicated server panel (UI Toolkit page on the server build) |
+| `scripts/server/bug_page.gd` | 147 | C | 4 | - | s/bug_log, s/ui/theme | PORTED: Core/RoomManager/BugReports.cs + the /bugs page of the room manager |
+| `scripts/server/os_tools.gd` | 127 | C | 4 | - | - | PORTED (_private_rank, lan_addresses): Core/RoomManager/RoomText.cs; firewall/autostart: port/roommanager/windows/*.bat |
+| `scripts/server/panel.gd` | 837 | C | 4 | Time | s/directory, s/server/bug_page, s/server/os_tools, s/ui/theme | PORTED as the room manager's HTML status page (Core/RoomManager/StatusPage.cs); no window, tray or settings page |
 | `scripts/spectator.gd` | 344 | C | 3 | - | s/controls, s/watch | Spectators / watch / --bot clients |
 | `scripts/teams.gd` | 164 | M | 1 | Array.shuffle | - | planner pure (phase 1), overlay()/dress() engine |
 | `scripts/video.gd` | 96 | C | 3 | - | s/lighting | Lighting / video settings (URP) |

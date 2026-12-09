@@ -299,6 +299,7 @@ namespace SmuckoDome.Core.Blackjack
 
 | `games/prop_hunt/procgen.gd` (all; walk.gd subset as a private `WalkGrid`) | `PropHunt/PropHuntProcgen.cs` + `.Generate.cs`, `PropHuntTypes.cs` | `tests/PropHunt/PropHuntProcgenATests.cs` (10), `...BTests.cs` (3) | 13 cases, ~2,100 items, 40 seeded houses (Tol.Exact) |
 | L1-39 casino rules: `scripts/lobby/casino/hilo.gd`, `cross.gd`, `lounge.gd`, `cage.gd` (rules only) | `Casino/HiloRules.cs`, `CrossRules.cs`, `LoungeRules.cs`, `CageRules.cs` | `tests/Casino/<Table>RulesTests.cs` | areas `casino_hilo`, `casino_cross`, `casino_lounge`, `casino_cage` |
+| `scripts/directory.gd` (all), `scripts/server/panel.gd` _dur/_vtext, `os_tools.gd` _private_rank/lan_addresses, `bug_page.gd` rows | `RoomManager/*.cs` (console program: `port/roommanager`) | `tests/RoomManager/RoomManagerGoldenTests.cs` (5), `RoomManagerScenarioTests.cs` (19; fakes in `RoomManagerFakes.cs`) | area `roommanager`: 5 cases, 19 protocol scenarios with a snapshot after every op |
 
 L1-39 casino tables prepared as cards (golden + tests + stubs; reference ports pass): roulette, craps, keno, wheel, slots,
 derby, pachinko, pegdrop, balloon, climb, wing_machine, bar, cashier, cigars (areas `casino_<table>`, classes
