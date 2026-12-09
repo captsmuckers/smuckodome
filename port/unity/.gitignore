@@ -1,0 +1,23 @@
+# Unity generated (never commit)
+/[Ll]ibrary/
+/[Tt]emp/
+/[Ll]ogs/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+# IDE / generated project files (Unity regenerates them)
+.vs/
+.vscode/
+.idea/
+/*.csproj
+/*.sln
+*.suo
+*.user
+*.pidb
+# Crash / misc
+sysinfo.txt
+crashlytics-build.properties
+# Keep: Assets/ (with every .meta file), Packages/manifest.json, Packages/packages-lock.json, ProjectSettings/
