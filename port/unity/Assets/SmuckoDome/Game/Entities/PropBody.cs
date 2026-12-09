@@ -40,6 +40,16 @@ namespace SmuckoDome.Game.Entities
             double size = d.TryGetValue("size", out var sz) ? GdVar.Float(sz) : 0.5;
             var box = gameObject.AddComponent<BoxCollider>();
             box.size = new Vector3((float)size, (float)size, (float)size);
+            // prop.gd:121-124: friction 0.7, bounce 0.05; Godot takes the lower friction of two surfaces
+            float fr = (float)GdVar.Float(d.TryGetValue("friction", out var fv) ? fv : 0.7);
+            box.sharedMaterial = new PhysicsMaterial("prop")
+            {
+                dynamicFriction = fr,
+                staticFriction = fr,
+                bounciness = (float)GdVar.Float(d.TryGetValue("bounce", out var bv) ? bv : 0.05),
+                frictionCombine = PhysicsMaterialCombine.Minimum,
+                bounceCombine = PhysicsMaterialCombine.Average,
+            };
         }
 
         public override void Step(double dt)

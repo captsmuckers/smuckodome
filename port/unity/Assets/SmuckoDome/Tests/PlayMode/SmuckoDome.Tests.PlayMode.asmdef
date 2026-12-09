@@ -6,7 +6,8 @@
         "SmuckoDome.Game",
         "SmuckoDome.Net",
         "SmuckoDome.App",
-        "UnityEngine.TestRunner"
+        "UnityEngine.TestRunner",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

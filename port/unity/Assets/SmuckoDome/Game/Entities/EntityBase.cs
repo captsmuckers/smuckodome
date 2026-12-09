@@ -134,6 +134,13 @@ namespace SmuckoDome.Game.Entities
                 Rb.AddForce(impulse.ToUnity(), ForceMode.Impulse);
         }
 
+        /// <summary>apply_torque (Godot space): torque is an axial vector, so mirroring Z flips its X and Y.</summary>
+        public void ApplyTorque(Vec3 t)
+        {
+            if (!Rb.isKinematic)
+                Rb.AddTorque(new Vector3(-t.X, -t.Y, t.Z), ForceMode.Force);
+        }
+
         public void ApplyCentralForce(Vec3 force)
         {
             if (!Rb.isKinematic)

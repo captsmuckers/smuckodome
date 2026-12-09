@@ -70,8 +70,35 @@ namespace SmuckoDome.Game.World
     /// </summary>
     public static class PhysicsLayers
     {
-        public static int UnityLayerOf(int godotLayer) => throw new NotImplementedException();
-        /// <summary>A Godot mask (bits) as a Unity LayerMask value.</summary>
-        public static int UnityMaskOf(uint godotMask) => throw new NotImplementedException();
+        public const int Barrier = 6;
+        public const int ButtonPick = 7;
+
+        /// <summary>The Unity layer of Godot layer <paramref name="godotLayer"/> (1-based), or -1 for one with no row
+        /// yet (phase 2 step 4: the three rows above).</summary>
+        public static int UnityLayerOf(int godotLayer)
+        {
+            switch (godotLayer)
+            {
+                case 1: return 0;
+                case 2: return Barrier;
+                case 23: return ButtonPick;
+                default: return -1;
+            }
+        }
+
+        /// <summary>A Godot mask (bits) as a Unity LayerMask value. Bits of Godot layers with no row are dropped.</summary>
+        public static int UnityMaskOf(uint godotMask)
+        {
+            int m = 0;
+            for (int bit = 0; bit < 32; bit++)
+            {
+                if ((godotMask & (1u << bit)) == 0)
+                    continue;
+                int l = UnityLayerOf(bit + 1);
+                if (l >= 0)
+                    m |= 1 << l;
+            }
+            return m;
+        }
     }
 }

@@ -98,12 +98,22 @@ namespace SmuckoDome.Tests.PlayMode
 
         static bool Near(Vec3 a, Vec3 b, float eps = 0.001f) => Vec3.Distance(a, b) <= eps;
 
+        /// <summary>The props a session has (player bodies spawn too since step 4).</summary>
+        static List<int> Props(GameSession s)
+        {
+            var l = new List<int>();
+            foreach (var kv in s.Entities)
+                if (kv.Value.Kind == "prop")
+                    l.Add(kv.Key);
+            return l;
+        }
+
         /// <summary>A server with the lab mode loaded and one connected client that has received the spawn log.</summary>
         static IEnumerator Setup(ushort port, SessionPeer srv, SessionPeer cl, int expectEntities)
         {
             cl.Node.StartClient("127.0.0.1", port);
             yield return Until(() => srv.Roster.Players.Count == 1, 5, "client registered");
-            yield return Until(() => cl.Session.ModeId == "netlab" && cl.Session.Entities.Count == expectEntities, 5, "spawn log on the client");
+            yield return Until(() => cl.Session.ModeId == "netlab" && Props(cl.Session).Count == expectEntities, 5, "spawn log on the client");
         }
 
         [UnityTest]
@@ -228,20 +238,27 @@ namespace SmuckoDome.Tests.PlayMode
             {
                 if (firstRows >= 0)
                     return;
+                int props = 0;
+                bool has = false;
                 foreach (var r in m.Rows)
-                    if (r.Eid == moved.Eid)
-                        firstRows = m.Rows.Count;
+                {
+                    if (late.Session.Entities.TryGetValue(r.Eid, out var e) && e.Kind == "prop")
+                        props++;
+                    has |= r.Eid == moved.Eid;
+                }
+                if (has)
+                    firstRows = props;
             };
             late.Node.StartClient("127.0.0.1", port);
-            yield return Until(() => loadedAt > 0 && late.Session.Entities.Count == 3, 5, "the late joiner's spawn log");
-            CollectionAssert.AreEquivalent(new[] { a.Eid, moved.Eid, c.Eid }, late.Session.Entities.Keys(), "every spawn-log entity, not the despawned one");
+            yield return Until(() => loadedAt > 0 && Props(late.Session).Count == 3, 5, "the late joiner's spawn log");
+            CollectionAssert.AreEquivalent(new[] { a.Eid, moved.Eid, c.Eid }, Props(late.Session), "every spawn-log entity, not the despawned one");
             var lm = (EntityBase)late.Session.Entities[moved.Eid];
             Assert.IsTrue(Near(lm.Position, new Vec3(2, 1, 0)), "it starts at its spawn pose (the spawn log)");
             yield return Until(() => Near(lm.TgtPos, realPos), 1.5f, "the real pose (snapshot target)");
             float took = Time.realtimeSinceStartup - loadedAt;
             Debug.Log("PCLAB late: real pose arrived " + took.ToString("F3") + " s after the mode load");
             Assert.LessOrEqual(took, 1.1f, "within the 1 s full refresh (game.gd:713)");
-            Assert.AreEqual(3, firstRows, "it came with a full refresh (every entity in the packet), not as a mover");
+            Assert.AreEqual(3, firstRows, "it came with a full refresh (every prop in the packet), not as a mover");
             yield return Until(() => Near(lm.Position, realPos, 0.01f), 1f, "the puppet following it");
             Assert.Greater(Math.Abs(lm.Rotation.DotGd(realRot)), 0.9999, "and its real rotation");
         }

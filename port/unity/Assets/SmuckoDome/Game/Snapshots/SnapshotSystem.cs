@@ -79,9 +79,6 @@ namespace SmuckoDome.Game.Snapshots
             _isRecipient = pid => _recSet.Contains(pid);
             _out = Output;
             ChunkRows = SnapshotCodec.RowsFor(net.UnreliableMtu);
-            if (ChunkRows < SnapshotRules.Chunk)
-                UnityEngine.Debug.LogWarning("SnapshotSystem: the transport MTU fits only " + ChunkRows
-                    + " rows but Core's SnapshotSender always chunks at " + SnapshotRules.Chunk + " (packets will fragment)");
             if (!net.IsServer)
                 _sub = net.OnClient<SnapshotMsg>(OnSnapshot);
         }
@@ -103,7 +100,7 @@ namespace SmuckoDome.Game.Snapshots
         {
             _list.Clear();
             _collect(_list);
-            _sender.Send(_list, _zoned(), _out);
+            _sender.Send(_list, _zoned(), _out, ChunkRows);
         }
 
         /// <summary>One chunk: game.gd:760-770 _snap_out (recipients by zone) + :781-782 the send.</summary>

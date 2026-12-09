@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Core.Rng;
+using SmuckoDome.Game.Camera;
 using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.Input;
 using SmuckoDome.Game.Modes;
 using SmuckoDome.Game.Snapshots;
 using SmuckoDome.Game.Space;
@@ -26,9 +28,8 @@ namespace SmuckoDome.Game
     /// <para>Physics: every session owns a Unity scene with its own PhysicsScene (LocalPhysicsMode.Physics3D) and
     /// steps it itself, so a server and its clients can share one process (PlayMode labs) without their bodies
     /// touching. In a real build there is one session per process; the result is the same.</para>
-    /// <para>Not in step 3: player bodies (step 4: "player" has no kind registered yet, so SpawnPlayer only logs),
-    /// input, HUD, results, pre-match, fx/sfx/announce messages, tape, vehicles. Those members throw
-    /// NotImplementedException until their step.</para>
+    /// <para>Not yet: input over the network (InputSampler sends it; the server queue is step 7), HUD, results,
+    /// pre-match, fx/sfx/announce messages, tape, vehicles. Those members throw NotImplementedException until their step.</para>
     /// </summary>
     public sealed class GameSession : IGame, IDisposable
     {
@@ -50,6 +51,8 @@ namespace SmuckoDome.Game
         public readonly GdDict<int, SpawnMsg> SpawnLog = new GdDict<int, SpawnMsg>();
         public SnapshotSystem Snaps { get; }
         public ModeBase? Mode { get; private set; }
+        /// <summary>The mode's GameObject: the level and the entities live under it, in this session's physics scene.</summary>
+        public GameObject? ModeRoot => _modeGo;
         public string ModeId { get; private set; } = "";
         /// <summary>game.gd:65 _state ("play" until the round/results steps land).</summary>
         public string State { get; private set; } = "play";
@@ -67,10 +70,13 @@ namespace SmuckoDome.Game
                 new CreateSceneParameters(LocalPhysicsMode.Physics3D));
             _phys = _scene.GetPhysicsScene();
             _kinds["prop"] = go => go.AddComponent<PropBody>();
+            _kinds["player"] = go => go.AddComponent<PlayerBody>();
+            Physics = new SessionPhysics(_phys);
             Snaps = new SnapshotSystem(net, CollectSnap, () => Mode != null && Mode.NetZones,
                 pid => Mode != null ? Mode.PeerZone(pid) : "", IsConnected, eid => Entities.TryGetValue(eid, out var e) ? e as IPuppet : null);
             if (net.IsServer)
             {
+                _subs.Add(net.OnServer<InputMsg>(OnInputMsg));
                 _roster.PlayerJoined += OnPlayerJoined;
                 _roster.PlayerLeft += OnPlayerLeft;
             }
@@ -89,6 +95,7 @@ namespace SmuckoDome.Game
             net.Register<SpawnMsg>(MessageIds.Spawn);
             net.Register<DespawnMsg>(MessageIds.Despawn);
             net.Register<SnapshotMsg>(MessageIds.Snapshot);
+            net.Register<InputMsg>(MessageIds.Input);
         }
 
         /// <summary>Add an entity kind (game.gd:19-24 KINDS). "prop" is built in; "player" arrives with PlayerBody.</summary>
@@ -110,9 +117,14 @@ namespace SmuckoDome.Game
 
         // ------------------------------------------------------------------ the tick (game.gd:355-400)
 
+        /// <summary>Runs first in every tick (a lab's input lands before the bodies step: profile_lab.gd:39
+        /// process_physics_priority = -1000).</summary>
+        public event Action? PreTick;
+
         public void Tick()
         {
             double dt = Dt;
+            PreTick?.Invoke();
             if (!_net.IsServer)
                 Snaps.ClientTick(dt);   // game.gd:356-359 _apply_jumps, _apply_ramps
             if (_net.IsServer)
@@ -125,17 +137,73 @@ namespace SmuckoDome.Game
                     ServerLoadMode(m);
                     return;   // game.gd:360-364
                 }
-                // (game.gd:365 _send_local_input: step 4)
+                SendLocalInput();   // game.gd:365 (the host's own input)
                 if (Mode != null)
                 {
+                    TakeInputs();
                     if (State == "play")
                         Mode.ServerTick(dt);   // (bots, world buttons, falls, tape: later steps)
                     Snaps.ServerTick(dt);      // game.gd:393-396
                     // (HUD every 0.2 s, game.gd:397-422: a later step)
                 }
             }
+            else
+                SendLocalInput();
             StepEntities(dt);
             _phys.Simulate((float)dt);
+        }
+
+        // ------------------------------------------------------------------ input (game.gd:620-705)
+
+        /// <summary>The local player's sampler (null on a dedicated server and in labs).</summary>
+        public InputSampler? Sampler;
+        /// <summary>The local camera rig (null on a dedicated server).</summary>
+        public CameraRig? RigImpl;
+        readonly Dictionary<int, ServerInputQueue> _queues = new Dictionary<int, ServerInputQueue>();
+        readonly InputMsg _inOut = new InputMsg();
+        readonly InputFrame[] _sent = new InputFrame[ServerInputQueue.Redundancy];
+        int _sentN;
+
+        /// <summary>game.gd:620-688 _send_local_input: the host writes inputs[1]; a client sends its newest frame and
+        /// the two before it (Core InputMsg; unreliable, the server's queue drops stale and duplicate frames).</summary>
+        void SendLocalInput()
+        {
+            if (Sampler == null || !_net.HasLocalPlayer || Mode == null)
+                return;
+            var f = Sampler.Sample(RigImpl, Mode, false, false, _net.Tick);
+            if (_net.IsServer)
+            {
+                Inputs[1] = f;
+                return;
+            }
+            for (int i = Math.Min(_sentN, _sent.Length - 1); i > 0; i--)
+                _sent[i] = _sent[i - 1];
+            _sent[0] = f;
+            _sentN = Math.Min(_sentN + 1, _sent.Length);
+            _inOut.Count = _sentN;
+            for (int i = 0; i < _sentN; i++)
+                _inOut.Frames[i] = _sent[i];
+            _net.ToServer(_inOut, Delivery.Unreliable);
+        }
+
+        /// <summary>game.gd:697-705 _s_input_ex: a registered player's frames, sanitized, into its queue (Latest:
+        /// only the newest counts, Godot's rule; PHASE2 1.7).</summary>
+        void OnInputMsg(int pid, InputMsg m)
+        {
+            if (!_roster.Players.ContainsKey(pid))
+                return;
+            if (!_queues.TryGetValue(pid, out var q))
+                _queues[pid] = q = new ServerInputQueue(Mode != null && Mode.PredictMovement);
+            for (int i = 0; i < m.Count; i++)
+                q.Receive(InputSanitize.FromWire(m.Frames[i]));
+        }
+
+        /// <summary>Each tick before the mode's: inputs[pid] = the queue's frame for this tick.</summary>
+        void TakeInputs()
+        {
+            foreach (var kv in _queues)
+                if (kv.Value.Next(out var f))
+                    Inputs[kv.Key] = f;
         }
 
         /// <summary>Each entity's _physics_process (after the game node's, in tree = spawn order).</summary>
@@ -200,6 +268,7 @@ namespace SmuckoDome.Game
             Mode.Game = this;
             Mode.Configure();
             Mode.BuildStatic();
+            RigImpl?.ResetFor(Mode);
             ModeLoaded?.Invoke(id);
         }
 
@@ -290,7 +359,7 @@ namespace SmuckoDome.Game
                 return;   // PlayerBody is phase 2 step 4
             var info = _roster.Players[pid];
             int idx = _roster.Players.Keys().IndexOf(pid);
-            var d = new GdDict<string, object?> { ["peer"] = (long)pid, ["name"] = info.Name, ["look"] = info.Look };
+            var d = new GdDict<string, object?> { ["peer"] = (long)pid, ["name"] = info.Name, ["color"] = PlayerBody.ColorData(info.Color), ["look"] = info.Look };
             foreach (var kv in Mode.SpawnData(pid).Values)
                 d[kv.Key] = kv.Value;
             var p = SpawnAt("player", Mode.SpawnPoint(pid, idx), Quat.Identity, d);
@@ -316,6 +385,7 @@ namespace SmuckoDome.Game
             if (PlayersByPeer.TryGetValue(pid, out var p))
                 Despawn(p.Eid);
             Inputs.Remove(pid);
+            _queues.Remove(pid);
             if (Mode != null && State != "results")
                 Mode.OnPlayerLeft(pid);
         }
@@ -336,10 +406,10 @@ namespace SmuckoDome.Game
         public IRoster Roster => _roster;
         public GodotGlobalRandom Rng { get; }
         public string ReplayLevel => "";
-        public ICameraRig? Rig => null;
+        public ICameraRig? Rig => RigImpl;
         public IHud? Hud => null;
         public IPrematch? Prematch => null;
-        public IPhysicsQuery Physics => throw new NotImplementedException("IPhysicsQuery: phase 2 step 4");
+        public IPhysicsQuery Physics { get; }
         public Bots.IBotDriver Bots => throw new NotImplementedException("bots: phase 2 step 9");
         public void Announce(string text, bool big = false) => _roster.LogLine("(announce) " + text);
         public void Fx(string kind, Vec3 pos, double size = 1.0) { }
