@@ -3609,7 +3609,7 @@ func _lab_decoys() -> void:
 			fails.append("floor %d has only %d decoys" % [k + 1, ds.size()])
 		if routes[k].size() < 2:
 			fails.append("floor %d has only %d ways up" % [k + 1, routes[k].size()])
-		if tower_seed != 0:
+		if tower_seed != 0 and not (not layout.is_empty() and bool(layout.floors[k].get("fallback", false))):   # (a fallback floor is a classic room)
 			# a generated tower: the generator's own rules (procgen.gd check, Reach.best()) on what was built
 			var dec: Array = []
 			for d in ds:
@@ -4667,6 +4667,9 @@ func _sweep() -> void:
 		var dec: Array = []
 		for d in decoys[k]:
 			dec.append({"p": (d.p as Vector3) - Vector3(0, B, 0), "what": d.what, "soft": d.get("soft", false)})
+		if not layout.is_empty() and bool(layout.floors[k].fallback):
+			built.append(-2)   # (a classic room standing in for a floor that never validated: not built to these rules)
+			continue
 		var rep := Procgen.check(k, _reach_input_built(k), holes[k], [], dec, _ways_of(k), Procgen.arrivals(k, holes[k - 1] if k > 0 else []))
 		if rep.has("why"):
 			built_fail.append("F%d %s" % [k + 1, rep.why])
