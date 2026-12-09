@@ -284,3 +284,4 @@ namespace SmuckoDome.Core.Blackjack
 | Godot `RandomNumberGenerator`, global `seed`/`rand*`, `Array.shuffle`/`pick_random` | `Rng/Pcg32.cs`, `Rng/GodotRng.cs`, `Rng/GodotGlobalRandom.cs` | `tests/Rng/GodotRngTests.cs` (9) | 8 cases, 516 items, about 24,000 draws over 64 seeds |
 | `scripts/procgen/seeded.gd` (draw helpers, `mix`, `derive`, `layout_hash`; not the symmetry helpers yet) | `Procgen/Seeded.cs` | `tests/Procgen/SeededTests.cs` (4) | 4 cases, 833 items |
 | `games/blackjack/rules.gd` (all but `self_test`) | `Blackjack/BlackjackRules.cs` | `tests/Blackjack/BlackjackRulesTests.cs` (5) | 5 cases, 2,473 items |
+| `games/prop_hunt/procgen.gd` (all; walk.gd subset as a private `WalkGrid`) | `PropHunt/PropHuntProcgen.cs` + `.Generate.cs`, `PropHuntTypes.cs` | `tests/PropHunt/PropHuntProcgenATests.cs` (10), `...BTests.cs` (3) | 13 cases, ~2,100 items, 40 seeded houses (Tol.Exact) |
