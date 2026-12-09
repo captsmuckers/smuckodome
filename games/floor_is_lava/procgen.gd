@@ -355,8 +355,8 @@ static func _walk_check(k: int, recs: Array, routes: Array, below: Array) -> Dic
 			continue
 		if y0 <= 1.6 and top > 1.15:
 			rects.append(rr)
-	var w = Walk.from_rects(Rect2(-Ctx.HX, -Ctx.HZ, Ctx.HX * 2.0, Ctx.HZ * 2.0), rects, 0.5, 0.5)   # (a bot needs a little more than its body: big furniture makes narrow lanes)
-	w.snap = 1.0
+	var w = Walk.from_rects(Rect2(-Ctx.HX, -Ctx.HZ, Ctx.HX * 2.0, Ctx.HZ * 2.0), rects, 0.42, 0.5)   # (a bot needs a little more than its body: big furniture makes narrow lanes)
+	w.snap = 1.4
 	var pts: Array = []
 	if k == 0:
 		pts.append(SPAWN.get_center())
