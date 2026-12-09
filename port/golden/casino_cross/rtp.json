@@ -1,0 +1,10 @@
+{"area":"casino_cross","case":"rtp","count":8,"generator":"tools/port_export/casino_cross.gd","source":"scripts/lobby/casino/cross.gd","items":[
+{"id":"lab_rtp(0, 61)","in":{"n":0,"seed":61},"out":{"skip":true}},
+{"id":"lab_rtp(1, 61)","in":{"n":1,"seed":61},"out":{"made_it":0,"rounds":1,"rtp":1.7142857142857142}},
+{"id":"lab_rtp(5, 61)","in":{"n":5,"seed":61},"out":{"made_it":0,"rounds":5,"rtp":0.8590909090909091}},
+{"id":"lab_rtp(100, 61)","in":{"n":100,"seed":61},"out":{"made_it":1,"rounds":100,"rtp":0.9235915492957747}},
+{"id":"lab_rtp(2000, 61)","in":{"n":2000,"seed":61},"out":{"made_it":37,"rounds":2000,"rtp":1.0048647901598562}},
+{"id":"lab_rtp(500, 1)","in":{"n":500,"seed":1},"out":{"made_it":5,"rounds":500,"rtp":0.8394220478059222}},
+{"id":"lab_rtp(500, 7)","in":{"n":500,"seed":7},"out":{"made_it":5,"rounds":500,"rtp":0.833677609738104}},
+{"id":"lab_rtp(1000, 12345)","in":{"n":1000,"seed":12345},"out":{"made_it":24,"rounds":1000,"rtp":0.8991184222484777}}
+]}
