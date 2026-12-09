@@ -538,3 +538,13 @@ Interface changes made for phase 2: `IPredictedMover` moved to Core.Net as `IPre
    - No separate launcher. Steam replaces this once approved.
    - New mini-games ship inside client releases (no code content packs).
 3. **Room manager:** port it. Going forward the project is Unity only. The Godot work in progress now (the Floor Is Lava rooms and critters) is the last Godot work; everything after it is built in Unity.
+
+## Room manager port (2026-12-09)
+Done: standalone .NET 8 console program `port/roommanager/` (README.md there: flags, Windows/Linux/Docker deployment),
+logic in `port/core/RoomManager/` (golden area `roommanager`: the real directory.gd run on 19 protocol scenarios, plus
+versions, natural sort, names and panel helpers; scenario tests for spawn, reap, idle exit, close, update, watch, HTTP).
+Same UDP protocol, heartbeats and flags. Rooms are the Unity dedicated server (`--content=SmuckoDomeServer-<os>.zip`
+or a folder, `--room-exe`), started with `-batchmode -nographics -- <the Godot room flags>`. The auto-update installs
+the release asset `SmuckoDomeServer-windows-x64.zip` / `SmuckoDomeServer-linux-x64.zip` (release notes still carry
+"Content version `X`"); the build's `version.txt` is the version clients see. The server window became an HTML status
+page on --http-port (LAN only by default). Docker: one container runs the manager and its rooms (Q5 resolved).
