@@ -56,7 +56,48 @@ namespace SmuckoDome.Core.Gd
 
         /// <summary><c>s.capitalize()</c>: Godot splits camelCase and underscores into words and title-cases each
         /// ("FIRE WARS" -> "Fire Wars", "lawn_chairs" -> "Lawn Chairs"; round_mode.gd:608). Body: card L1-00a with golden
-        /// gd/strings (export capitalize() on a list of titles and ids) because Godot's word splitting has rules of its own.</summary>
-        public static string Capitalize(string s) => throw new NotImplementedException();
+        /// gd/strings (export capitalize() on a list of titles and ids) because Godot's word splitting has rules of its own.
+        /// Port of String::capitalize and String::_separate_compound_words (core/string/ustring.cpp, Godot 4.7).</summary>
+        public static string Capitalize(string s)
+        {
+            string aux = SeparateCompoundWords(s).Replace('_', ' ').Trim(GdSpace);
+            var cap = new System.Text.StringBuilder();
+            bool first = true;
+            foreach (string slice in aux.Split(' '))
+            {
+                if (slice.Length == 0) continue;
+                if (!first) cap.Append(' ');
+                first = false;
+                cap.Append(char.ToUpperInvariant(slice[0])).Append(slice, 1, slice.Length - 1);
+            }
+            return cap.ToString();
+        }
+
+        // strip_edges() removes every char <= 32.
+        static readonly char[] GdSpace = BuildSpace();
+        static char[] BuildSpace() { var c = new char[33]; for (int i = 0; i <= 32; i++) c[i] = (char)i; return c; }
+
+        static bool IsDigit(char c) => c >= '0' && c <= '9';
+
+        static string SeparateCompoundWords(string s)
+        {
+            if (s.Length == 0) return s;
+            var sb = new System.Text.StringBuilder();
+            int start = 0;
+            bool prevUpper = char.IsUpper(s[0]), prevLower = char.IsLower(s[0]), prevDigit = IsDigit(s[0]);
+            for (int i = 1; i < s.Length; i++)
+            {
+                bool up = char.IsUpper(s[i]), low = char.IsLower(s[i]), dig = IsDigit(s[i]);
+                bool nextLower = i + 1 < s.Length && char.IsLower(s[i + 1]);
+                bool a = prevLower && up;                              // aA
+                bool b = (prevUpper || prevDigit) && up && nextLower;  // AAa, 2Aa
+                bool c = prevDigit && low && nextLower;                // 2aa
+                bool d = (prevUpper || prevLower) && dig;              // A2, a2
+                if (a || b || c || d) { sb.Append(s, start, i - start).Append(' '); start = i; }
+                prevUpper = up; prevLower = low; prevDigit = dig;
+            }
+            sb.Append(s, start, s.Length - start);
+            return sb.ToString().ToLowerInvariant();
+        }
     }
 }
