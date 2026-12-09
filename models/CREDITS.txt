@@ -37,3 +37,84 @@ Deadline weapons in models/weapons (Creative Commons Zero, CC0 1.0; downloaded f
 Deadline's infected in models/zombies (Creative Commons Attribution 3.0, CC BY 3.0, https://creativecommons.org/licenses/by/3.0/; downloaded from poly.pizza 2026-12-05, licence checked on each model's page; unchanged, only recoloured in game):
 - zombie-walker.glb: "Animated Zombie" by Quaternius (https://poly.pizza/m/jkrEvQZb8J)
 - zombie-office.glb: "Zombie" by bachosoftdesign (https://poly.pizza/m/xqEzosAVYX)
+
+Floor Is Lava rooms (2026-12-08): models in models/furniture (the rest of Kenney's Furniture Kit), models/house,
+models/qsurvival, models/kaykit_*, models/survival (more of the same kit), models/factory, models/bricks and
+models/props. All Creative Commons Zero (CC0 1.0), licence checked on each source page / the pack's licence file 2026-12-08.
+Pack conversions: OBJ+MTL -> .glb (material colours only) and .gltf -> .glb with the pack's atlas in Textures/,
+geometry unchanged. Triangles per model in brackets.
+
+models/furniture (new ones): "Furniture Kit" (Furniture Pack 1.0) by Kenney, www.kenney.nl (https://opengameart.org/content/furniture-kit), CC0 1.0, 2026-12-08:
+  bathroomCabinet (64), bathroomSink (316), bear (134), bedBunk (580), bench (168), benchCushion (196), bookcaseClosed (372), bookcaseClosedDoors (296), bookcaseOpenLow (184), books (62), cabinetBedDrawer (182), cabinetTelevisionDoors (210), deskCorner (250), doorwayFront (156), kitchenBar (76), kitchenBarEnd (152), kitchenCabinet (114), kitchenCabinetDrawer (508), kitchenCabinetUpper (80), kitchenCabinetUpperDouble (234), kitchenCabinetUpperLow (64), kitchenFridgeSmall (152), kitchenSink (318), kitchenStoveElectric (338), lampSquareCeiling (60), loungeChairRelax (188), loungeSofaOttoman (84), rugRound (188), rugRounded (204), rugSquare (28), sideTableDrawers (238), stoolBar (176), tableCloth (144), tableCoffee (124), tableCoffeeGlass (140), tableCoffeeSquare (124), tableCross (178), tableCrossCloth (202), washerDryerStacked (992)
+
+models/house: "Ultimate House Interior Pack" by Quaternius (https://opengameart.org/content/lowpoly-house-interior-pack), CC0 1.0, 2026-12-08:
+  Bathroom_Mirror1 (76), Bathroom_Towel (192), Bathroom_WashingMachine (304), Bookshelf (120), Carpet_1 (108), Carpet_2 (98), Carpet_Round (128), Couch_Medium1 (1012), Couch_Medium2 (924), Couch_Small1 (852), Curtains_Single (208), Door_1 (456), Door_4 (920), Door_6 (832), Drawer_1 (404), Drawer_2 (436), Drawer_3 (604), Drawer_4 (464), Drawer_5 (352), Fireplace (360), Houseplant_1 (245), Houseplant_3 (412), Houseplant_4 (316), Houseplant_6 (652), Houseplant_7 (449), Houseplant_8 (310), Kitchen_1Drawers (84), Kitchen_2Drawers (148), Kitchen_3Drawers (212), Kitchen_Cabinet1 (68), Kitchen_Cabinet2 (68), Kitchen_Fridge (404), Kitchen_Oven (524), Kitchen_Sink (444), Light_Ceiling1 (269), Light_Ceiling2 (196), Light_Ceiling3 (820), Light_Ceiling4 (820), Light_Ceiling5 (116), Light_Ceiling6 (112), Light_CeilingSingle (232), Light_Chandelier (972), Light_Floor2 (276), Light_Stand1 (244), Light_Stand2 (244), NightStand_1 (172), NightStand_2 (184), NightStand_3 (272), Shelf_Large (220), Stool (500), Trashcan_Cylindric (380), Trashcan_Large (646), Window_Large1 (252), Window_Large2 (372), Window_Round1 (122), Window_Small1 (112), Window_Small2 (132), Window_Small3 (92)
+
+models/qsurvival: "Survival Pack" by Quaternius (https://opengameart.org/content/lowpoly-survival-pack), CC0 1.0, 2026-12-08:
+  Can_Closed (428), Can_Open (452), Can_Red (332), PropaneTank (516), Shovel (322), WaterBottle_2 (456)
+
+models/kaykit_furniture: "KayKit Furniture Bits 1.0" by Kay Lousberg, www.kaylousberg.com (https://github.com/KayKit-Game-Assets/KayKit-Furniture-Bits-1.0), CC0 1.0, 2026-12-08:
+  armchair (528), armchair_pillows (614), bed_single_A (474), bed_single_B (534), book_set (196), cabinet_medium (428), cabinet_medium_decorated (1018), cabinet_small (322), cactus_medium_A (448), cactus_small_A (252), chair_C (288), couch (636), couch_pillows (808), lamp_standing (320), pictureframe_large_A (60), pictureframe_large_B (60), pictureframe_medium (60), pictureframe_small_C (60), pillow_A (86), pillow_B (86), rug_oval_A (176), rug_oval_B (176), rug_rectangle_A (44), rug_rectangle_B (44), rug_rectangle_stripes_A (68), rug_rectangle_stripes_B (68), shelf_A_big (212), shelf_A_small (212), shelf_B_large (212), shelf_B_large_decorated (482), shelf_B_small_decorated (532), table_low (276), table_medium (168), table_small (168)
+
+models/kaykit_kitchen: "KayKit Restaurant Bits 1.0" by Kay Lousberg (https://github.com/KayKit-Game-Assets/KayKit-Restaurant-Bits-1.0), CC0 1.0, 2026-12-08:
+  bowl (256), chair_A (428), chair_B (428), chair_stool (272), crate (132), extractorhood (204), fridge_A (614), fridge_B (426), jar_A_large (168), jar_C_large (168), kitchencabinet (156), kitchencounter_sink (674), kitchencounter_straight_A (168), kitchencounter_straight_B (168), kitchentable_A (236), kitchentable_B (236), kitchentable_sink (742), oven (542), pan_A (310), pan_B (310), pot_A (324), pot_B (324), shelf_papertowel (284), shelf_papertowel_decorated (832), stove_multi (1084), table_round_A (312), table_round_A_small (312), towelrail (180)
+
+models/kaykit_dungeon: "KayKit Dungeon Remastered 1.0" by Kay Lousberg (https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0), CC0 1.0, 2026-12-08:
+  barrel_large (561), barrel_small (207), box_large (188), box_small (188), box_stacked (2173), candle_triple (198), chair (294), crates_stacked (1331), floor_wood_large (272), floor_wood_large_dark (272), floor_wood_small (78), keg (807), pillar (136), shelf_large (76), shelves (152), stool (172), table_long (280), table_medium (256), torch_mounted (278), trunk_large_A (204), trunk_large_B (204), trunk_large_C (204), trunk_medium_A (148), trunk_medium_B (148), trunk_medium_C (148), trunk_small_A (204), trunk_small_B (204), wall_shelves (1582)
+
+models/kaykit_city: "KayKit City Builder Bits 1.0" by Kay Lousberg (https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0), CC0 1.0, 2026-12-08:
+  car_hatchback (1194), car_sedan (1222), car_stationwagon (1234)
+
+models/kaykit_proto: "KayKit Prototype Bits 1.0" by Kay Lousberg (https://github.com/KayKit-Game-Assets/KayKit-Prototype-Bits-1.0), CC0 1.0, 2026-12-08:
+  Box_A (56), Box_B (80), Box_C (98), Pallet_Large (132), Pallet_Small (132)
+
+models/kaykit_halloween: "KayKit Halloween Bits 1.0" by Kay Lousberg (https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0), CC0 1.0, 2026-12-08:
+  lantern_hanging (472), lantern_standing (264)
+
+models/survival (new ones): "Survival Kit" by Kenney (https://opengameart.org/content/survival-kit), CC0 1.0, 2026-12-08:
+  bottle-large (96), chest (322), tool-axe (84), tool-hammer (52), tool-pickaxe (74), tool-shovel (124), workbench-grind (232), workbench (236)
+
+models/factory: "Factory Kit" by Kenney (https://opengameart.org/content/factory-kit), CC0 1.0, 2026-12-08:
+  door-wide-closed (22), pipe-large-valve (456)
+
+models/bricks: "Brick Kit" by Kenney (https://opengameart.org/content/brick-kit), CC0 1.0, 2026-12-08:
+  round-lq-brick-2x2 (100), round-lq-brick-2x4 (188)
+
+models/props (single models from poly.pizza, each page's licence: CC0 1.0, checked 2026-12-08):
+- tires.glb: "Tires" by Quaternius (https://poly.pizza/m/mmq7GmG1AK), 1776 triangles
+- shelf-tall.glb: "Shelf Tall" by Quaternius (https://poly.pizza/m/TDgvIuorcX), 536 triangles
+- ladder.glb: "Ladder" by Quaternius (https://poly.pizza/m/h2xOIRr1OP), 356 triangles
+- metal-ladder.glb: "Metal Ladder" by hat_my_guy (https://poly.pizza/m/9clpHNZoya), 552 triangles
+- wall-corkboard.glb: "Wall Corkboard" by CreativeTrio (https://poly.pizza/m/U8yQZ9l0HZ), 218 triangles
+- wrench.glb: "Wrench" by CreativeTrio (https://poly.pizza/m/POJHQLnLvB), 469 triangles
+- screwdriver.glb: "Screwdriver" by CreativeTrio (https://poly.pizza/m/qBFMjkrKzH), 344 triangles
+- hand-saw.glb: "Hand Saw" by CreativeTrio (https://poly.pizza/m/rbZHkFchEk), 616 triangles
+- toolbox.glb: "Toolbox" by CreativeTrio (https://poly.pizza/m/3ImQcIK0Gp), 144 triangles
+- globe.glb: "Globe" by CreativeTrio (https://poly.pizza/m/Y4Dof9b2p5), 478 triangles
+- grandfathers-clock.glb: "Grandfathers Clock" by CreativeTrio (https://poly.pizza/m/09YKIkFZnA), 547 triangles
+- mannequin.glb: "Mannequin" by reyshapes (https://poly.pizza/m/tYwjQJvcFX), 462 triangles
+- mirror.glb: "Mirror" by Isa Lousberg (https://poly.pizza/m/2WQIUVj5qr), 294 triangles
+- doll.glb: "Doll" by CreativeTrio (https://poly.pizza/m/YUAwclCDrF), 1234 triangles
+- rubber-duck.glb: "Rubber Duck" by CreativeTrio (https://poly.pizza/m/oH3dEdlDpB), 710 triangles
+- rocking-chair.glb: "Rocking Chair" by CreativeTrio (https://poly.pizza/m/Gnst85J3vK), 668 triangles
+- dresser.glb: "Dresser" by CreativeTrio (https://poly.pizza/m/Ud8QR8Ku9e), 430 triangles
+- skateboard.glb: "Skateboard" by Kenney (https://poly.pizza/m/TyiZbm5TNL), 240 triangles
+- coat-rack.glb: "Coat Rack" by CreativeTrio (https://poly.pizza/m/uTZAW98YBS), 378 triangles
+- closed-umbrella.glb: "Closed Umbrella" by CreativeTrio (https://poly.pizza/m/o0CUgpt8pm), 436 triangles
+- traffic-cone.glb: "Traffic Cone" by Quaternius (https://poly.pizza/m/VGvQupNGtK), 460 triangles
+- bucket.glb: "Bucket" by Quaternius (https://poly.pizza/m/83obI9bNun), 360 triangles
+- towel-rack.glb: "Towel Rack" by Quaternius (https://poly.pizza/m/8R9fXwL11r), 192 triangles
+- towel.glb: "Towel Blue" by Isa Lousberg (https://poly.pizza/m/HE7whBjUwQ), 60 triangles
+- hand-wash-bottle.glb: "Hand Wash Bottle" by MiniPoly (https://poly.pizza/m/d4b5btUs1F), 624 triangles
+- container-bottle.glb: "Container Bathroom D" by Isa Lousberg (https://poly.pizza/m/8HoMtrtGcl), 352 triangles
+
+models/critters: Floor Is Lava's critters (games/floor_is_lava/enemies.gd), rigged and animated, single models from poly.pizza,
+each page's licence: CC0 1.0, checked 2026-12-08:
+- rat.glb: "Rat" by Quaternius (https://poly.pizza/m/iltq5bVNaV), 4004 triangles
+- wasp.glb: "Wasp" by Quaternius (https://poly.pizza/m/3aQgc75sUR), 3734 triangles
+- ghost.glb: "Ghost" by Quaternius (https://poly.pizza/m/Iip30bDHmu), 2056 triangles
+- bat.glb: "Bat" by Quaternius (https://poly.pizza/m/hNO9XvjlKa), 772 triangles
+- spider.glb: "Spider" by Quaternius (https://poly.pizza/m/yRYJiAJyiM), 2712 triangles
+- cat.glb: "Cat" by Quaternius (https://poly.pizza/m/2f54vbV0In), 1736 triangles
+- shiba.glb: "Shiba Inu" by Quaternius (https://poly.pizza/m/y4wdQpg767), 1812 triangles
+(The kids' room robot is models/lunch windup-robot, credited above.)

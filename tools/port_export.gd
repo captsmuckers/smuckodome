@@ -77,7 +77,7 @@ func write_case(case_name: String, source: String, items: Array) -> void:
 			printerr("port_export: %s/%s: every item needs \"in\" and \"out\"" % [area, case_name])
 			failed = true
 			return
-		lines.append(JSON.stringify(it, "", true, true))
+		lines.append(JSON.stringify(it, "", false, true))  # keep Godot insertion order: dict order is data (GdDict)
 	var head := {"area": area, "case": case_name, "source": source, "generator": "tools/port_export/%s.gd" % area,
 		"count": items.size()}
 	var text := JSON.stringify(head, "", true, true)

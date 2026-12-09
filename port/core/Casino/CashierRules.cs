@@ -34,28 +34,35 @@ namespace SmuckoDome.Core.Casino
         /// <summary>cashier.gd:45-50 options(): the buy rows (AMOUNTS) then the cash-out rows (CASHOUT_AMOUNTS).</summary>
         public static List<CashierOption> Options()
         {
-            throw new NotImplementedException();
+            var rows = new List<CashierOption>();
+            foreach (var a in Amounts)
+                rows.Add(new CashierOption("buy", a));
+            foreach (var a in CashoutAmounts)
+                rows.Add(new CashierOption("out", a));
+            return rows;
         }
 
         /// <summary>cashier.gd:88-89 bid_of(o): "%s%d" % [kind, coins] ("buy10", "out5").</summary>
-        public static string BidOf(CashierOption o) => throw new NotImplementedException();
+        public static string BidOf(CashierOption o) => GdFormat.F("%s%d", o.Kind, o.Coins);
 
         /// <summary>cashier.gd:92-93 chips_for(kind, coins): RATE for "buy", CASHOUT_RATE for anything else.</summary>
-        public static long ChipsFor(string kind, long coins) => throw new NotImplementedException();
+        public static long ChipsFor(string kind, long coins) => coins * (kind == "buy" ? Rate : CashoutRate);
 
         /// <summary>cashier.gd:101-104 left_today(w, day): Smuckbucks this wallet can still spend on chips today.</summary>
         public static long LeftToday(GdDict<string, object?> w, string day)
         {
-            throw new NotImplementedException();
+            long spent = GdVar.Str(w.Get("chips_bought_day", "")) == day ? GdVar.Int(w.Get("chips_bought", 0L)) : 0;
+            return Math.Max(0, DailyCap - spent);
         }
 
         /// <summary>cashier.gd:107-110 cashout_left_today(w, day): Smuckbucks this wallet can still cash out today.</summary>
         public static long CashoutLeftToday(GdDict<string, object?> w, string day)
         {
-            throw new NotImplementedException();
+            long done = GdVar.Str(w.Get("chips_cashed_day", "")) == day ? GdVar.Int(w.Get("chips_cashed", 0L)) : 0;
+            return Math.Max(0, CashoutDailyCap - done);
         }
 
         /// <summary>cashier.gd:113-114 cashable(chips): chips above the floor.</summary>
-        public static long Cashable(long chips) => throw new NotImplementedException();
+        public static long Cashable(long chips) => Math.Max(0, chips - CashoutFloor);
     }
 }

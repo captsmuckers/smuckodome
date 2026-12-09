@@ -67,38 +67,85 @@ namespace SmuckoDome.Core.Casino
         /// <summary>craps.gd:595-608 decide: the new point and how PASS / DON'T PASS bets resolve for a roll.</summary>
         public static CrapsDecision Decide(int curPoint, int tot)
         {
-            throw new NotImplementedException();
+            if (curPoint == 0)
+            {
+                if (tot == 7 || tot == 11)
+                    return new CrapsDecision { Point = 0, Pass = "win", Dont = "lose" };
+                if (tot == 2 || tot == 3)
+                    return new CrapsDecision { Point = 0, Pass = "lose", Dont = "win" };
+                if (tot == 12)
+                    return new CrapsDecision { Point = 0, Pass = "lose", Dont = "push" };
+                return new CrapsDecision { Point = tot, Pass = "", Dont = "" };
+            }
+            if (tot == curPoint)
+                return new CrapsDecision { Point = 0, Pass = "win", Dont = "lose" };
+            if (tot == 7)
+                return new CrapsDecision { Point = 0, Pass = "lose", Dont = "win" };
+            return new CrapsDecision { Point = curPoint, Pass = "", Dont = "" };
         }
 
         /// <summary>craps.gd:280-281 legal: the bet kinds this table takes.</summary>
         public static bool Legal(string kind)
         {
-            throw new NotImplementedException();
+            return kind == "pass" || kind == "dont";
         }
 
         /// <summary>craps.gd:255-264 up_face: the die face pointing up (1-6) for a die basis (columns x, y, z,
         /// Godot float32 vectors), or 0 when no face is within COCKED degrees of up.</summary>
         public static int UpFace(Vector3 x, Vector3 y, Vector3 z)
         {
-            throw new NotImplementedException();
+            // craps.gd:256: [[b.y, 1], [-b.y, 6], [b.x, 2], [-b.x, 5], [b.z, 3], [-b.z, 4]]
+            var faces = new (Vector3 V, int Face)[]
+            {
+                (y, 1), (-y, 6), (x, 2), (-x, 5), (z, 3), (-z, 4),
+            };
+            int best = 0;
+            double bd = -2.0;
+            foreach (var f in faces)
+            {
+                float d = GdVec.Dot(f.V.Normalized(), GdVec.Up);
+                if (d > bd)
+                {
+                    bd = d;
+                    best = f.Face;
+                }
+            }
+            return bd >= Math.Cos(GdMath.DegToRad(Cocked)) ? best : 0;
         }
 
         /// <summary>craps.gd:284-293 on_bet: add to this player's row of that kind (the first one), or append a row.</summary>
         public static void OnBet(List<CrapsBet> bets, int pid, string kind, int amount)
         {
-            throw new NotImplementedException();
+            foreach (var b in bets)
+            {
+                if (b.Pid == pid && b.Kind == kind)
+                {
+                    b.Amt = b.Amt + amount;
+                    return;
+                }
+            }
+            bets.Add(new CrapsBet { Pid = pid, Kind = kind, Amt = amount });
         }
 
         /// <summary>craps.gd:641-644 the "bets" of _state: chips on PASS and on DON'T PASS ({"pass", "dont"}, in that order).</summary>
         public static GdDict<string, int> BetTotals(IReadOnlyList<CrapsBet> bets)
         {
-            throw new NotImplementedException();
+            var bl = new GdDict<string, int> { ["pass"] = 0, ["dont"] = 0 };
+            foreach (var b in bets)
+                bl[b.Kind] = bl.Get(b.Kind, 0) + b.Amt;
+            return bl;
         }
 
         /// <summary>craps.gd:653-658 my_state's craps_mine: this player's chips per kind, in bet order.</summary>
         public static GdDict<string, int> Mine(IReadOnlyList<CrapsBet> bets, int pid)
         {
-            throw new NotImplementedException();
+            var mine = new GdDict<string, int>();
+            foreach (var b in bets)
+            {
+                if (b.Pid == pid)
+                    mine[b.Kind] = mine.Get(b.Kind, 0) + b.Amt;
+            }
+            return mine;
         }
 
         /// <summary>craps.gd:558-592 _rolled: a counted roll of f1 + f2 by player <paramref name="by"/> (whose name is
@@ -107,13 +154,62 @@ namespace SmuckoDome.Core.Casino
         /// (pid, amt, pay, true), in bet order. (Sounds and flashes left out.)</summary>
         public static List<(int Pid, int Amt, int Pay, bool Flag)> Rolled(CrapsTable t, int by, string byName, int f1, int f2)
         {
-            throw new NotImplementedException();
+            int tot = f1 + f2;
+            t.Rolls += 1;
+            t.Totals[tot] = t.Totals.Get(tot, 0) + 1;
+            t.LastRolls.Insert(0, tot);
+            if (t.LastRolls.Count > 8)
+                t.LastRolls.RemoveRange(8, t.LastRolls.Count - 8);
+            CrapsDecision res = Decide(t.Point, tot);   // the OLD point
+            string head = GdFormat.F("%d (%d + %d) by %s", tot, f1, f2, byName);
+            if (res.Pass == "")
+            {
+                if (t.Point == 0)
+                    t.Msg = GdFormat.F("%s. POINT IS %d", head, res.Point);
+                else
+                    t.Msg = GdFormat.F("%s. Point is still %d", head, t.Point);
+            }
+            else if (res.Pass == "win")
+            {
+                t.Msg = GdFormat.F("%s. %s! PASS WINS", head, t.Point == 0 ? "WINNER" : "POINT MADE");
+            }
+            else
+            {
+                t.Msg = GdFormat.F("%s. %s DON'T PASS WINS", head, t.Point != 0 ? "SEVEN OUT!" : "CRAPS!");
+            }
+            if (res.Pass == "")
+            {
+                t.Led = t.Point == 0 ? GdFormat.F("%d\nPOINT IS %d", tot, res.Point) : GdFormat.F("%d\nPOINT %d", tot, t.Point);
+            }
+            else if (res.Pass == "win")
+            {
+                t.Led = GdFormat.F("%d\nPASS WINS", tot);
+            }
+            else
+            {
+                t.Led = GdFormat.F("%d\n%s", tot, t.Point != 0 ? "SEVEN OUT" : "CRAPS");
+            }
+            if (t.Point != 0 && res.Pass == "lose")
+                t.Shooter = 0;   // seven out: the dice pass on
+            t.Point = res.Point;
+            if (res.Pass != "")
+                return Pay(t.Bets, res);
+            return new List<(int Pid, int Amt, int Pay, bool Flag)>();
         }
 
         /// <summary>craps.gd:611-626 _pay: settle every bet in order (a win pays 2x, a push 1x, a loss 0), then clear them.</summary>
         public static List<(int Pid, int Amt, int Pay, bool Flag)> Pay(List<CrapsBet> bets, CrapsDecision res)
         {
-            throw new NotImplementedException();
+            var settles = new List<(int Pid, int Amt, int Pay, bool Flag)>();
+            foreach (var b in bets)
+            {
+                string outcome = b.Kind == "pass" ? res.Pass : res.Dont;
+                int amt = b.Amt;
+                int pay = outcome == "win" ? amt * 2 : (outcome == "push" ? amt : 0);
+                settles.Add((b.Pid, amt, pay, true));
+            }
+            bets.Clear();
+            return settles;
         }
     }
 }

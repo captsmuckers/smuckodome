@@ -1,0 +1,12 @@
+{"area":"results","case":"short_line","count":10,"generator":"tools/port_export/results.gd","source":"scripts/results.gd","items":[
+{"id":"short_line NAILED IT","in":{"title":"X","txt":"NAILED IT"},"out":{"chip":"NAILED IT"}},
+{"id":"short_line X\\nNAILED IT","in":{"title":"x","txt":"X\nNAILED IT"},"out":{"chip":"NAILED IT"}},
+{"id":"short_line   \\nhello there","in":{"title":"T","txt":"  \nhello there"},"out":{"chip":"HELLO THERE"}},
+{"id":"short_line MVP: a\\nb","in":{"title":"T","txt":"MVP: a\nb"},"out":{"chip":""}},
+{"id":"short_line got 5 Smuckbucks","in":{"title":"T","txt":"got 5 Smuckbucks"},"out":{"chip":""}},
+{"id":"short_line aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","in":{"title":"T","txt":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"out":{"chip":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}},
+{"id":"short_line aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","in":{"title":"T","txt":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"out":{"chip":""}},
+{"id":"short_line ","in":{"title":"T","txt":""},"out":{"chip":""}},
+{"id":"short_line T\\nt\\nok","in":{"title":"t","txt":"T\nt\nok"},"out":{"chip":"OK"}},
+{"id":"short_line héllo wörld ünïcode","in":{"title":"T","txt":"héllo wörld ünïcode"},"out":{"chip":"HÉLLO WÖRLD ÜNÏCODE"}}
+]}

@@ -74,31 +74,47 @@ namespace SmuckoDome.Core.Casino
         /// <summary>wheel.gd:68-72 slots: the sum of the segments' slot counts.</summary>
         public static int Slots()
         {
-            throw new NotImplementedException();
+            int n = 0;
+            for (int i = 0; i < SegSlots.Length; i++)
+                n += SegSlots[i];
+            return n;
         }
 
         /// <summary>wheel.gd:76-77 win_of: what a winning bet of amt on seg pays back.</summary>
-        public static int WinOf(int seg, int amt)
-        {
-            throw new NotImplementedException();
-        }
+        public static int WinOf(int seg, int amt) => amt * SegMults[seg];
 
         /// <summary>wheel.gd:81-84 seg_at: the segment under the flapper at angle a (layout = the table's slot list).</summary>
         public static int SegAt(IReadOnlyList<int> layout, double a)
         {
-            throw new NotImplementedException();
+            int n = layout.Count;
+            long k = (long)Math.Floor(GdMath.FPosMod(a, GdMath.TAU) / GdMath.TAU * n) % n;
+            return layout[(int)k];
         }
 
         /// <summary>wheel.gd:87-88 stop_angle: where a wheel at a0 turning at w0 stops under FRICTION.</summary>
-        public static double StopAngle(double a0, double w0)
-        {
-            throw new NotImplementedException();
-        }
+        public static double StopAngle(double a0, double w0) => a0 + w0 * w0 / (2.0 * Friction);
 
         /// <summary>wheel.gd:293-294 legal: a segment index as a whole number string (String.is_valid_int).</summary>
         public static bool Legal(string kind)
         {
-            throw new NotImplementedException();
+            if (!IsValidInt(kind))
+                return false;
+            long v = GdVar.Int(kind);
+            return v >= 0 && v < SegNames.Length;
+        }
+
+        /// <summary>String.is_valid_int: an optional one leading + or -, then 1+ digits, nothing else.</summary>
+        static bool IsValidInt(string s)
+        {
+            if (s.Length == 0)
+                return false;
+            int i = (s[0] == '+' || s[0] == '-') ? 1 : 0;
+            if (i == 1 && s.Length == 1)
+                return false;
+            for (; i < s.Length; i++)
+                if (s[i] < '0' || s[i] > '9')
+                    return false;
+            return true;
         }
 
         /// <summary>wheel.gd:304-322 spin (the server's decision): draw the speed, start from fposmod(angle, TAU),
@@ -106,13 +122,20 @@ namespace SmuckoDome.Core.Casino
         /// drink level is 3 or more: only then one more draw, randf() &lt; 0.4 = they fall into the wheel.</summary>
         public static WheelSpin Spin(GodotRng rng, double angle, IReadOnlyList<int> layout, bool drunkCheck)
         {
-            throw new NotImplementedException();
+            var s = new WheelSpin();
+            s.Speed = rng.RandfRange((float)SpeedMin, (float)SpeedMax);
+            s.A0 = GdMath.FPosMod(angle, GdMath.TAU);
+            s.Result = SegAt(layout, StopAngle(s.A0, s.Speed));
+            s.Timer = s.Speed / Friction + 0.3;
+            if (drunkCheck)
+                s.Fell = rng.Randf() < 0.4;
+            return s;
         }
 
         /// <summary>wheel.gd:297-300 on_bet: always a new row.</summary>
         public static void OnBet(List<WheelBet> bets, int pid, string kind, int amount)
         {
-            throw new NotImplementedException();
+            bets.Add(new WheelBet { Pid = pid, Seg = (int)GdVar.Int(kind), Amt = amount });
         }
 
         /// <summary>wheel.gd:391-401 _resolve (the money): casino.settle(id, pid, amt, win ? win_of(result, amt) : 0, true)
@@ -120,26 +143,60 @@ namespace SmuckoDome.Core.Casino
         /// stop_angle(angle, spin_speed). (Flashes, callouts, Grandma's round of drinks and sounds left out.)</summary>
         public static List<(int Pid, int Amt, int Pay, bool Flag)> Resolve(List<WheelBet> bets, int result)
         {
-            throw new NotImplementedException();
+            var settles = new List<(int Pid, int Amt, int Pay, bool Flag)>();
+            foreach (var b in bets)
+            {
+                bool win = b.Seg == result;
+                int pay = win ? WinOf(result, b.Amt) : 0;
+                settles.Add((b.Pid, b.Amt, pay, true));
+            }
+            bets.Clear();
+            return settles;
         }
 
         /// <summary>wheel.gd:434-449 lab_weights: n * 50 seeded spins (seed 99) land on each segment about as often as
         /// its share of the wheel.</summary>
         public static WheelWeights LabWeights(IReadOnlyList<int> layout, int n)
         {
-            throw new NotImplementedException();
+            var rng = new GodotRng(99);
+            int total = n * 50;
+            var counts = new GdDict<string, int>();
+            for (int i = 0; i < total; i++)
+            {
+                double w0 = rng.RandfRange((float)SpeedMin, (float)SpeedMax);
+                int k = SegAt(layout, StopAngle(rng.Randf() * GdMath.TAU, w0));
+                string name = SegNames[k];
+                counts[name] = counts.Get(name, 0) + 1;
+            }
+            bool ok = true;
+            var share = new List<double>();
+            for (int i = 0; i < SegNames.Length; i++)
+            {
+                double want = (double)SegSlots[i] / Slots();
+                double got = (double)counts.Get(SegNames[i], 0) / total;
+                share.Add(GdMath.Snapped(got, 0.001));
+                ok = ok && Math.Abs(got - want) < Math.Max(0.012, want * 0.25);
+            }
+            return new WheelWeights { Ok = ok, Share = share, Spins = total };
         }
 
         /// <summary>wheel.gd:452-455 the "bets" of _state: chips per segment, in the order segments were first bet.</summary>
         public static GdDict<int, int> BetTotals(IReadOnlyList<WheelBet> bets)
         {
-            throw new NotImplementedException();
+            var tot = new GdDict<int, int>();
+            foreach (var b in bets)
+                tot[b.Seg] = tot.Get(b.Seg, 0) + b.Amt;
+            return tot;
         }
 
         /// <summary>wheel.gd:469-474 my_state's spin_mine: this player's chips per segment.</summary>
         public static GdDict<int, int> Mine(IReadOnlyList<WheelBet> bets, int pid)
         {
-            throw new NotImplementedException();
+            var mine = new GdDict<int, int>();
+            foreach (var b in bets)
+                if (b.Pid == pid)
+                    mine[b.Seg] = mine.Get(b.Seg, 0) + b.Amt;
+            return mine;
         }
     }
 }
