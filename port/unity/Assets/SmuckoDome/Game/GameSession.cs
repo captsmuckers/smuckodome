@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SmuckoDome.Core.Feel;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Core.Rng;
@@ -85,6 +86,7 @@ namespace SmuckoDome.Game
                 _subs.Add(net.OnClient<LoadModeMsg>(m => ClientLoadMode(m.Id)));
                 _subs.Add(net.OnClient<SpawnMsg>(OnSpawnMsg));
                 _subs.Add(net.OnClient<DespawnMsg>(m => ClientDespawn(m.Eid)));
+                _subs.Add(net.OnClient<OwnStateMsg>(OnOwnState));
             }
         }
 
@@ -96,6 +98,7 @@ namespace SmuckoDome.Game
             net.Register<DespawnMsg>(MessageIds.Despawn);
             net.Register<SnapshotMsg>(MessageIds.Snapshot);
             net.Register<InputMsg>(MessageIds.Input);
+            net.Register<OwnStateMsg>(MessageIds.OwnState);
         }
 
         /// <summary>Add an entity kind (game.gd:19-24 KINDS). "prop" is built in; "player" arrives with PlayerBody.</summary>
@@ -188,6 +191,14 @@ namespace SmuckoDome.Game
                 Inputs[1] = f;
                 return;
             }
+            FindPredBody();
+            if (Pred != null && PredBody != null)
+            {
+                Pred.LocalInput(f, f.Seq, (float)Dt);
+                Pred.Frame(Dt);
+                PredBody.ShowPredicted(Pred.DrawOffset);
+                Predicted?.Invoke(f);
+            }
             for (int i = Math.Min(_sentN, _sent.Length - 1); i > 0; i--)
                 _sent[i] = _sent[i - 1];
             _sent[0] = f;
@@ -214,8 +225,90 @@ namespace SmuckoDome.Game
         void TakeInputs()
         {
             foreach (var kv in _queues)
-                if (kv.Value.Next(out var f))
+            {
+                var q = kv.Value;
+                if (!FreshInputs.TryGetValue(kv.Key, out var fresh))
+                    FreshInputs[kv.Key] = fresh = new List<InputFrame>();
+                fresh.Clear();
+                uint before = q.LastApplied;
+                if (q.Next(out var f))
+                {
                     Inputs[kv.Key] = f;
+                    if (q.Ordered && f.Seq != before)
+                    {
+                        fresh.Add(f);
+                        // (a backlog after a late burst: apply one extra input this tick so the queue drains back to
+                        // ~2 instead of overflowing; the predicted owner stepped them all already)
+                        if (q.Count > 2 && q.Next(out var f2))
+                        {
+                            fresh.Add(f2);
+                            Inputs[kv.Key] = f2;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ prediction (PHASE2 1.7, step 7)
+
+        /// <summary>Server, predicting modes: the inputs taken this tick per pid, in order (0 = starved: the
+        /// kinematic body holds still, 2 = catching up). A kinematic PlayerBody steps its mover once per entry.</summary>
+        public readonly Dictionary<int, List<InputFrame>> FreshInputs = new Dictionary<int, List<InputFrame>>();
+        readonly OwnStateMsg _own = new OwnStateMsg();
+        readonly NetWriter _ownW = new NetWriter();
+
+        /// <summary>The last input the server applied for pid (OwnStateMsg.LastSeq).</summary>
+        public uint LastApplied(int pid) => _queues.TryGetValue(pid, out var q) ? q.LastApplied : 0;
+
+        /// <summary>Server: a kinematic body's state after this tick, to its owner only (unreliable).</summary>
+        public void SendOwnState(int pid, in PlayerMoveState st, bool suspended)
+        {
+            if (pid == 1 || !_queues.ContainsKey(pid))
+                return;
+            _ownW.Reset();
+            st.Write(_ownW);
+            var seg = _ownW.ToSegment();
+            if (_own.State.Length < seg.Count)
+                _own.State = new byte[seg.Count];
+            Array.Copy(seg.Array!, seg.Offset, _own.State, 0, seg.Count);
+            _own.StateLen = seg.Count;
+            _own.LastSeq = LastApplied(pid);
+            _own.Suspended = suspended;
+            _net.ToPeer(pid, _own, Delivery.Unreliable);
+        }
+
+        /// <summary>Client: own-player prediction (null until our kinematic body exists in a predicting mode).</summary>
+        public PredictionClient<PlayerMoveState>? Pred { get; private set; }
+        public PlayerBody? PredBody { get; private set; }
+        /// <summary>Labs: runs on the client after each predicted local tick (the input it stepped).</summary>
+        public event Action<InputFrame>? Predicted;
+
+        void OnOwnState(OwnStateMsg m)
+        {
+            if (Pred == null)
+                return;
+            var st = new PlayerMoveState();
+            try { st.Read(new NetReader(new ArraySegment<byte>(m.State, 0, m.StateLen))); }
+            catch (Exception) { return; }
+            Pred.Suspend(m.Suspended);
+            Pred.ServerState(m.LastSeq, st, (float)Dt);
+        }
+
+        /// <summary>Client, each tick: find our kinematic body (a predicting mode spawned it with body = kin).</summary>
+        void FindPredBody()
+        {
+            if (PredBody != null && PredBody && PredBody.Mover != null)
+                return;
+            Pred = null;
+            PredBody = null;
+            if (Mode == null || !Mode.PredictMovement || !PlayersByPeer.TryGetValue(_net.MyId, out var ip))
+                return;
+            if (ip is PlayerBody pb && pb.Kin)
+            {
+                pb.MakePredicted(() => _phys, Profiles.MoveOf(Mode.MoveProfile));
+                PredBody = pb;
+                Pred = new PredictionClient<PlayerMoveState>(pb.Mover!);
+            }
         }
 
         /// <summary>Each entity's _physics_process (after the game node's, in tree = spawn order).</summary>
@@ -422,6 +515,8 @@ namespace SmuckoDome.Game
         public IHud? Hud => null;
         public IPrematch? Prematch => null;
         public IPhysicsQuery Physics { get; }
+        /// <summary>The session's own PhysX scene (the kinematic mover casts against it).</summary>
+        public PhysicsScene PhysicsScene => _phys;
         public Bots.IBotDriver Bots => throw new NotImplementedException("bots: phase 2 step 9");
         public void Announce(string text, bool big = false) => _roster.LogLine("(announce) " + text);
         public void Fx(string kind, Vec3 pos, double size = 1.0) { }

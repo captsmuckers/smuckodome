@@ -121,6 +121,7 @@ namespace SmuckoDome.Game.Entities
             Rb.interpolation = RigidbodyInterpolation.None;
             Rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
             Meta["is_player"] = true;
+            KinSetup(d);
         }
 
         /// <summary>The colour as spawn data (a loose list, NetWriter.Var-able).</summary>
@@ -156,7 +157,13 @@ namespace SmuckoDome.Game.Entities
             _frame++;
             if (Puppet)
             {
-                base.Step(dt);
+                if (!PredictedLocally)
+                    base.Step(dt);
+                return;
+            }
+            if (Kin && Game is GameSession)
+            {
+                KinServerStep();
                 return;
             }
             ServerStep(dt);
