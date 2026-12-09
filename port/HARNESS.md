@@ -296,6 +296,8 @@ namespace SmuckoDome.Core.Blackjack
 | `scripts/procgen/reach.gd` (L1-18) + player.gd PK_* constants | `Procgen/Reach*.cs`, `Feel/PlayerConsts.cs` | `tests/Procgen/ReachLimitsTests.cs` (6), `ReachGraphTests.cs` (3), `tests/Feel/PlayerConstsTests.cs` (1) | 10 cases, 2,000 items |
 | `games/artillery/weapons.gd`, `names.gd` (L1-06) | `Artillery/Weapons.cs`, `Artillery/Names.cs` | `tests/Artillery/WeaponsTests.cs` (3), `NamesTests.cs` (3) | about 2,300 items |
 
+| `games/prop_hunt/procgen.gd` (all; walk.gd subset as a private `WalkGrid`) | `PropHunt/PropHuntProcgen.cs` + `.Generate.cs`, `PropHuntTypes.cs` | `tests/PropHunt/PropHuntProcgenATests.cs` (10), `...BTests.cs` (3) | 13 cases, ~2,100 items, 40 seeded houses (Tol.Exact) |
+
 Export notes: `scripts/entities/player.gd` does not compile under `--script` (it names the Net/Boot autoloads);
 `tools/port_export/reach.gd` shows the workaround (compile the real source with that preload swapped for an inner
 class holding the constants). The day_id items in `economy` use this machine's timezone bias for the "real" calls.

@@ -1,0 +1,14 @@
+{"area":"records","case":"clean_id","count":12,"generator":"tools/port_export/records.gd","source":"scripts/records.gd","items":[
+{"id":"clean kart_race","in":{"s":"kart_race"},"out":"kart_race"},
+{"id":"clean Fire Wars!","in":{"s":"Fire Wars!"},"out":"firewars"},
+{"id":"clean ","in":{"s":""},"out":""},
+{"id":"clean ABC","in":{"s":"ABC"},"out":"abc"},
+{"id":"clean a b c","in":{"s":"a b c"},"out":"abc"},
+{"id":"clean é_ü","in":{"s":"é_ü"},"out":"_"},
+{"id":"clean xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","in":{"s":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},"out":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
+{"id":"clean Mode-2.0","in":{"s":"Mode-2.0"},"out":"mode20"},
+{"id":"clean lab","in":{"s":"lab"},"out":"lab"},
+{"id":"clean 日本","in":{"s":"日本"},"out":""},
+{"id":"clean _","in":{"s":"_"},"out":"_"},
+{"id":"clean 9Lives","in":{"s":"9Lives"},"out":"9lives"}
+]}

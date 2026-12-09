@@ -1,0 +1,10 @@
+{"area":"wallet","case":"server_id","count":8,"generator":"tools/port_export/wallet.gd","source":"scripts/wallet.gd","items":[
+{"id":"server_id 0000000000000000000000000000000000000000000000000000000000000000","in":{"secret":"0000000000000000000000000000000000000000000000000000000000000000"},"out":"60e05bd1b195"},
+{"id":"server_id 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","in":{"secret":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},"out":"a8ae6e6ee929"},
+{"id":"server_id ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","in":{"secret":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"},"out":"df0790f23601"},
+{"id":"server_id 032e8eb50b8b910e9f630e391d02bc69bc2f7ee2024dbc56119d5622f74f9b10","in":{"secret":"032e8eb50b8b910e9f630e391d02bc69bc2f7ee2024dbc56119d5622f74f9b10"},"out":"630d20f82398"},
+{"id":"server_id 974ed5fec241600d2945d7cd576b6b83b480b9680a0fb12bf9d8d4c93e07f642","in":{"secret":"974ed5fec241600d2945d7cd576b6b83b480b9680a0fb12bf9d8d4c93e07f642"},"out":"98030d7e477e"},
+{"id":"server_id 9a50adc67b1270bcc45ea92a01e3edf34abe34e8e819b5ac48c217149e1998d1","in":{"secret":"9a50adc67b1270bcc45ea92a01e3edf34abe34e8e819b5ac48c217149e1998d1"},"out":"b82e2d155d65"},
+{"id":"server_id eaccc1f992d17dc4f097956b73247a8b27976c1c4277732403d9bb6c791359a9","in":{"secret":"eaccc1f992d17dc4f097956b73247a8b27976c1c4277732403d9bb6c791359a9"},"out":"e2ec30331109"},
+{"id":"server_id d683ad6d9ffbe8e43e5d01bd1b4609ae669c37924449b844311a44af79b3f752","in":{"secret":"d683ad6d9ffbe8e43e5d01bd1b4609ae669c37924449b844311a44af79b3f752"},"out":"2cc2c41539ff"}
+]}

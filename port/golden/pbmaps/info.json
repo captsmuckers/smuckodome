@@ -1,0 +1,11 @@
+{"area":"pbmaps","case":"info","count":9,"generator":"tools/port_export/pbmaps.gd","source":"scripts/modes/paintball/maps.gd","items":[
+{"id":"map backyard","in":{"id":"backyard"},"out":{"max_team":6,"range":[1,12],"size":"medium"}},
+{"id":"map culdesac","in":{"id":"culdesac"},"out":{"max_team":6,"range":[1,10],"size":"small"}},
+{"id":"map park","in":{"id":"park"},"out":{"max_team":8,"range":[6,16],"size":"large"}},
+{"id":"map site","in":{"id":"site"},"out":{"max_team":6,"range":[1,12],"size":"medium"}},
+{"id":"map mall","in":{"id":"mall"},"out":{"max_team":8,"range":[6,16],"size":"large"}},
+{"id":"map ","in":{"id":""},"out":{"max_team":6,"range":[1,12],"size":"medium"}},
+{"id":"map nope","in":{"id":"nope"},"out":{"max_team":6,"range":[1,12],"size":"medium"}},
+{"id":"map Backyard","in":{"id":"Backyard"},"out":{"max_team":6,"range":[1,12],"size":"medium"}},
+{"id":"map mall ","in":{"id":"mall "},"out":{"max_team":6,"range":[1,12],"size":"medium"}}
+]}

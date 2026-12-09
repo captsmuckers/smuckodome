@@ -48,8 +48,36 @@ namespace SmuckoDome.Core.Settings
         string Fits(string modeId, string fitsName, object? value, int players);
         /// <summary>scripts/map_vote.gd has_maps(mode_id).</summary>
         bool HasMaps(string modeId);
-        /// <summary>The MAP row's choices for this mode (map_vote.gd), in order.</summary>
+        /// <summary>The MAP row's choices for this mode (map_vote.gd), in order. Not used by SettingsSchema (it needs the
+        /// head-count ranges: <see cref="MapCardsFor"/> and <see cref="MapDefaultChoices"/>).</summary>
         IReadOnlyList<SettingChoice> MapChoices(string modeId, int players);
+        /// <summary>scripts/map_vote.gd:33-42 choices_for(mode_id, players) (production: <see cref="MapVote.ChoicesFor"/>).</summary>
+        IReadOnlyList<MapCard> MapCardsFor(string modeId, int players);
+        /// <summary>scripts/map_vote.gd:68-74 default_choices(mode_id) (production: <see cref="MapVote.DefaultChoices"/>).</summary>
+        IReadOnlyList<MapCard> MapDefaultChoices(string modeId);
+    }
+
+    /// <summary>
+    /// One map-vote card (scripts/map_vote.gd:49-74: {"id", "name", "pic", "lo", "hi", "clip", "tracks"?, "ok", "single"?}).
+    /// Missing GDScript keys are the defaults here: Tracks empty, Single false.
+    /// </summary>
+    public sealed record MapCard
+    {
+        public string Id { get; init; } = "";
+        public string Name { get; init; } = "";
+        public string Pic { get; init; } = "";
+        public long Lo { get; init; }
+        public long Hi { get; init; }
+        /// <summary>Suits the head count (choices_for sets it).</summary>
+        public bool Ok { get; init; }
+        /// <summary>A single kart track (a host DEFAULT MAP only).</summary>
+        public bool Single { get; init; }
+        /// <summary>"clip" = [mode, [levels]]: the mode part.</summary>
+        public string ClipMode { get; init; } = "";
+        /// <summary>"clip" = [mode, [levels]]: the levels part.</summary>
+        public IReadOnlyList<string> ClipLevels { get; init; } = Array.Empty<string>();
+        /// <summary>A kart cup's track titles.</summary>
+        public IReadOnlyList<string> Tracks { get; init; } = Array.Empty<string>();
     }
 
     /// <summary>The remembered values file (user://prematch.cfg, prematch_settings.gd:358-415). Engine-free via IFiles.</summary>
@@ -103,8 +131,23 @@ namespace SmuckoDome.Core.Settings
         public string Check(string modeId, string id, object? value, int players, GdDict<string, object?> values) => throw new NotImplementedException();
         /// <summary>:306-336 cmdline: --set=id=value plus the old ALIASES (:54-55).</summary>
         public GdDict<string, object?> Cmdline(string modeId, string[]? args = null) => throw new NotImplementedException();
-        /// <summary>:339-355 resolve: default -&gt; remembered (not in labs) -&gt; command line.</summary>
+        /// <summary>:339-355 resolve: default -&gt; remembered (not in labs) -&gt; command line (Cmdline with the run's
+        /// UserArgs). The remembered values are text (memory.Remembered) and go through Parse.</summary>
         public GdDict<string, object?> Resolve(string modeId, int players = 0) => throw new NotImplementedException();
+
+        /// <summary>:361-362 use_remembered: run.Lab == "" or run.Lab == "prematch_settings_remember".</summary>
+        public bool UseRemembered() => throw new NotImplementedException();
+        /// <summary>:391-401 remember: stores GdFormat.Str(value) via memory.Remember (a seed &gt; 0 is stored as -1).
+        /// No-op when !UseRemembered(), the row is missing or remember is false. memory null = nothing stored.</summary>
+        public void Remember(string modeId, string id, object? value) => throw new NotImplementedException();
+        /// <summary>:405-411 forget (memory.Forget; no-op when !UseRemembered()).</summary>
+        public void Forget(string modeId) => throw new NotImplementedException();
+        /// <summary>:416-420 map_default: !UseRemembered() -&gt; this instance's lab defaults (in memory only, :423);
+        /// else the remembered "map" text, with "rotation" read as "".</summary>
+        public string MapDefault(string modeId) => throw new NotImplementedException();
+        /// <summary>:426-432 set_map_default: !UseRemembered() -&gt; lab defaults; else memory.Remember(mode, "map",
+        /// id != "" ? id : "rotation"). (ISettingsMemory.MapDefault/SetMapDefault are not used by the schema.)</summary>
+        public void SetMapDefault(string modeId, string id) => throw new NotImplementedException();
     }
 
     /// <summary>
@@ -116,6 +159,9 @@ namespace SmuckoDome.Core.Settings
         public const double Flash = 1.0;   // prematch_store.gd:20
 
         public SettingsStore(SettingsSchema schema, IMapVote? maps) => throw new NotImplementedException();
+
+        /// <summary>Net.players.keys(): who votes on the MAP row when value() gets no humans (prematch_store.gd:66).</summary>
+        public IReadOnlyList<int> AllPlayers { get; set; } = Array.Empty<int>();
 
         public string ModeId { get; private set; } = "";
         public GdDict<string, object?> Values { get; } = new GdDict<string, object?>();
@@ -138,7 +184,9 @@ namespace SmuckoDome.Core.Settings
         public object? Value(string id, IReadOnlyList<int>? humans = null, string curMap = "") => throw new NotImplementedException();
         /// <summary>:87-94 settled.</summary>
         public GdDict<string, object?> Settled(IReadOnlyList<int>? humans = null, string curMap = "") => throw new NotImplementedException();
-        /// <summary>:97-180 ask: handle one request; "" = done, else the reason it was dropped.</summary>
+        /// <summary>:97-180 ask (+ _ask, _vote :182-201): "" = nothing changed, "ok" = a vote / a change that keeps READY,
+        /// "game" = a change that drops READY, "reject: &lt;why&gt;". Appends to Log (not tested: its GDScript entries are
+        /// [pid, what, res]); the Net.log_line texts are dropped (no ILog here).</summary>
         public string Ask(int pid, string what, bool editor, int players, string curMap = "") => throw new NotImplementedException();
         /// <summary>:206-235 refit after the head count changed; true if anything changed.</summary>
         public bool Refit(int players) => throw new NotImplementedException();
@@ -146,15 +194,32 @@ namespace SmuckoDome.Core.Settings
         public void Tick(double dt) => throw new NotImplementedException();
         /// <summary>:268-273 level_changed: the first level row whose value differs from Loaded ("" = none).</summary>
         public string LevelChanged(IReadOnlyList<int> humans) => throw new NotImplementedException();
-        /// <summary>:276-284 hud: the rows as the pre-match panel draws them (loose dictionary, sent in the HUD).</summary>
+        /// <summary>:276-284 hud: {"mode": string, "v": GdDict&lt;string, object?&gt; (copy of Values), "s": Settled(..),
+        /// "votes": GdDict&lt;string, GdDict&lt;int, object?&gt;&gt; (copies), "lock": GdDict&lt;string, object?&gt; (copy of Locks),
+        /// "flash": GdDict&lt;string, string&gt; (row id -&gt; why), "np": NFit (int)}.</summary>
         public GdDict<string, object?> Hud(IReadOnlyList<int> humans, string curMap) => throw new NotImplementedException();
     }
 
     /// <summary>The parts of scripts/map_vote.gd the store uses (a server-side vote over map ids).</summary>
     public interface IMapVote
     {
+        /// <summary>map_vote.gd:209-216 winner.</summary>
         string Winner(IReadOnlyList<int> humans, string current);
+        /// <summary>map_vote.gd:161-179 ask with current = ""; always returns "".</summary>
         string Ask(int pid, string what, bool editor);
+        /// <summary>lock != "".</summary>
         bool Locked { get; }
+        /// <summary>map_vote.gd:161-179 ask(pid, what, host, current).</summary>
+        void Ask(int pid, string what, bool host, string current);
+        /// <summary>map_vote.gd:137-138 active.</summary>
+        bool Active();
+        /// <summary>map_vote.gd:141-147 _ok.</summary>
+        bool Ok(string id);
+        /// <summary>map_vote.gd:191-205 leader.</summary>
+        string Leader(IReadOnlyList<int> voters, string current);
+        /// <summary>votes[pid] = id (prematch_store.gd:193).</summary>
+        void SetVote(int pid, string id);
+        /// <summary>lock = "" (prematch_store.gd:116).</summary>
+        void ClearLock();
     }
 }

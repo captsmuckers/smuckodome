@@ -44,27 +44,33 @@ namespace SmuckoDome.Core.Economy
         public const long FreeMinutes = 2;     // :21
         public const long MaxMinutes = 20;     // :22
         public const long MvpBase = 10;        // :23
-        /// <summary>:15 PER_AWARD.</summary>
+        /// <summary>:15 PER_AWARD.get(kind, 0): win 30, fame 20, shame 10, anything else 0.</summary>
         public static long PerAward(string kind) => throw new NotImplementedException();
 
-        /// <summary>:63-94 _from: a wallet from parsed JSON (GdJson.Parse result), cleaned. Missing fields get defaults,
-        /// unknown owned ids are kept, outfit keeps only owned items (via the cosmetics catalogue).</summary>
+        /// <summary>:63-94 _from: a wallet from parsed JSON (GdJson.Parse result: numbers are doubles), cleaned. null or an
+        /// empty dict = a fresh wallet. Missing fields get defaults; int(x) is GdVar.Int, str(x) is GdVar.Str (so a name
+        /// 5.0 becomes "5.0"); chips fields clamp at 0 (maxi); owned keeps unknown ids, drops repeats, str() of each
+        /// element; outfit = cosmetics.Clean(d.get("outfit", {})) and then only slots whose id is owned (:91-93).</summary>
         public static Wallet FromJson(GdDict<string, object?>? d, ICosmeticsCatalog cosmetics) => throw new NotImplementedException();
-        /// <summary>The JSON object for saving (same keys as GDScript wrote; key order is irrelevant, Godot sorts on save).</summary>
+        /// <summary>The wallet as the GDScript Dictionary (the object save_wallet stringifies, wallet.gd:105): the 14 keys
+        /// coins, owned, outfit, earned, name, rev, chips, chips_day, pity_t, chips_bought, chips_bought_day, chips_cashed,
+        /// chips_cashed_day, chips_gift. Numbers as long, strings as string, owned as List&lt;object?&gt; of strings,
+        /// outfit as GdDict&lt;string, object?&gt; of strings (loose types, so GdJson.Stringify can write it).</summary>
         public static GdDict<string, object?> ToJson(Wallet w) => throw new NotImplementedException();
-        /// <summary>:113-119 earnings for one finished game.</summary>
+        /// <summary>:113-119 earnings for one finished game: PLAYED plus, for each of pid's rows, maxi(0, int(kind.substr(4)))
+        /// for "pay:N" kinds (int() of a String = GdVar.Int(string)) else PerAward(kind).</summary>
         public static long Earnings(int pid, IReadOnlyList<Award> awarded) => throw new NotImplementedException();
-        /// <summary>:123-124 length_pay.</summary>
+        /// <summary>:123-124 length_pay: int(seconds / 60.0) truncates toward zero.</summary>
         public static long LengthPay(double seconds) => throw new NotImplementedException();
-        /// <summary>:128-129 mvp_pay.</summary>
+        /// <summary>:128-129 mvp_pay (integer division).</summary>
         public static long MvpPay(double seconds) => throw new NotImplementedException();
-        /// <summary>:133-145 buy (and wear).</summary>
+        /// <summary>:133-145 buy (and wear). The texts are exact, e.g. "Not enough Smuckbucks (%d more)." via GdFormat.F.</summary>
         public static string Buy(Wallet w, string id, ICosmeticsCatalog cosmetics) => throw new NotImplementedException();
         /// <summary>:152-164 buy_chips.</summary>
         public static string BuyChips(Wallet w, long coins, string day, long rate, long cap) => throw new NotImplementedException();
         /// <summary>:170-182 cash_out_chips.</summary>
         public static string CashOutChips(Wallet w, long coins, string day, long rate, long cap, long floor) => throw new NotImplementedException();
-        /// <summary>:186-195 wear ("" id = take off).</summary>
+        /// <summary>:186-195 wear ("" id = take off). Slot must be one of cosmetics.Slots, else "?".</summary>
         public static string Wear(Wallet w, string slot, string id, ICosmeticsCatalog cosmetics) => throw new NotImplementedException();
     }
 
@@ -86,26 +92,38 @@ namespace SmuckoDome.Core.Economy
     /// Files go through IFiles under "wallets{tag}/"; tag = "" or "_lab_&lt;port&gt;" (wallet.gd:32-38 lab_tag).
     /// The signed copy's "data" text travels as a string and is verified as-is, so C# never needs to reproduce
     /// Godot's JSON bytes to verify a copy the Godot server signed; it only needs the same secret file.
+    /// (SignedCopy and Save still write Godot-identical text through GdJson.Stringify: the tests check it.)
+    /// File paths given to IFiles (user:// without the prefix), tag = LabTag():
+    ///   wallets: "wallets{tag}/{key}.json" (Save: MakeDir("wallets{tag}") then WriteAtomic; Load: ReadOrNull);
+    ///   secret:  "wallet_secret{tag}.txt" (written with WriteAtomic when made).
+    /// The secret is read once per WalletStore and cached (the GDScript static _secret, :206).
     /// </summary>
     public sealed class WalletStore
     {
         public WalletStore(IFiles files, ICrypto crypto, IRunInfo run, ICosmeticsCatalog cosmetics) => throw new NotImplementedException();
 
-        /// <summary>:32-38.</summary>
+        /// <summary>:32-38 lab_tag: "" when run.Lab is ""; else "_lab_%d" from the first user arg "--port=N" whose N
+        /// String.is_valid_int() (digits with an optional leading + or -; "+5" gives "_lab_5", "007" gives "_lab_7");
+        /// else "_lab".</summary>
         public string LabTag() => throw new NotImplementedException();
         /// <summary>:41-42 key_of: sha256(token) first 32 hex chars.</summary>
         public string KeyOf(string token) => throw new NotImplementedException();
-        /// <summary>:56-59.</summary>
+        /// <summary>:56-59 load_wallet: FromJson(parsed file if it is a JSON object, else null); missing file = fresh wallet.</summary>
         public Wallet Load(string key) => throw new NotImplementedException();
-        /// <summary>:98-110 (bumps Rev, atomic write, indent "  ").</summary>
+        /// <summary>:98-110 save_wallet: w.Rev += 1, then writes GdJson.Stringify(ToJson(w), "  ").</summary>
         public void Save(string key, Wallet w) => throw new NotImplementedException();
-        /// <summary>:209-221 the server secret (user://wallet_secret{tag}.txt, 64 hex chars; made when missing).</summary>
+        /// <summary>:209-221 the server secret: file text strip_edges (GdStrings.StripEdges); if it is not 64 characters of
+        /// hex (either case), make crypto.RandomBytes(32), write its lowercase hex, use it. Cached after the first call.</summary>
         public byte[] Secret() => throw new NotImplementedException();
-        /// <summary>:225-226 server_id.</summary>
+        /// <summary>:225-226 server_id: crypto.Sha256Hex(lowercase hex of Secret()) first 12 characters.</summary>
         public string ServerId() => throw new NotImplementedException();
-        /// <summary>:234-241 signed_copy: {"server", "data", "sig"}.</summary>
+        /// <summary>:234-241 signed_copy: Data = GdJson.Stringify of the 15-key dictionary at :235-240 (key, rev, coins, owned,
+        /// outfit, earned, name, chips, chips_day, pity_t, chips_bought, chips_bought_day, chips_cashed, chips_cashed_day,
+        /// chips_gift; Stringify sorts keys), Sig = crypto.HmacSha256Hex(Secret(), Data) (:229-230), Server = ServerId().</summary>
         public SignedCopy SignedCopy(string key, Wallet w) => throw new NotImplementedException();
-        /// <summary>:245-254 check_copy: the wallet if genuine and theirs, else null.</summary>
+        /// <summary>:245-254 check_copy: the wallet (FromJson of the parsed data) if genuine and theirs, else null.
+        /// null copy = not a Dictionary. Refuses: server != ServerId(); data "" or longer than 20000 characters; sig wrong;
+        /// data not a JSON object; its "key" (GdVar.Str) != key.</summary>
         public Wallet? CheckCopy(SignedCopy? copy, string key) => throw new NotImplementedException();
     }
 
@@ -175,8 +193,16 @@ namespace SmuckoDome.Core.Economy
     /// </summary>
     public sealed class PartyLedger
     {
-        /// <summary>net.gd:509 POINTS.</summary>
-        public static long Points(string kind) => throw new NotImplementedException();
+        /// <summary>net.gd:509 POINTS.get(kind, 0): win 3, fame 1, shame 0, anything else 0.</summary>
+        public static long Points(string kind)
+        {
+            switch (kind)
+            {
+                case "win": return 3;
+                case "fame": return 1;
+                default: return 0;   // "shame" is 0 too
+            }
+        }
 
         public GdDict<string, LedgerEntry> Ledger { get; } = new GdDict<string, LedgerEntry>();
         public long RoundsPlayed { get; private set; }
@@ -184,13 +210,97 @@ namespace SmuckoDome.Core.Economy
 
         /// <summary>net.gd:512-533 record_round (minus _pay_round, which the server does with WalletRules).
         /// roster: peer -&gt; name of everyone connected.</summary>
-        public void RecordRound(IReadOnlyList<Award> awarded, GdDict<int, string> roster) => throw new NotImplementedException();
+        public void RecordRound(IReadOnlyList<Award> awarded, GdDict<int, string> roster)
+        {
+            RoundsPlayed += 1;
+            foreach (var kv in roster)
+                PlayedGames[kv.Value] = PlayedGames.Get(kv.Value, 0L) + 1;
+            foreach (var a in awarded)
+            {
+                int pid = a.Peer;
+                if (!roster.Has(pid))
+                    continue;
+                if (a.Kind.StartsWith("pay:", StringComparison.Ordinal))
+                    continue;   // coins only (Wallet.earnings): no points, no title
+                string nm = roster[pid];
+                if (!Ledger.Has(nm))
+                    Ledger[nm] = new LedgerEntry();
+                var e = Ledger[nm];
+                string kind = a.Kind;
+                e.Pts += Points(kind);
+                if (kind == "win")
+                    e.Wins += 1;
+                var bucket = kind == "shame" ? e.Shame : e.Titles;
+                if (kind != "win")
+                    bucket[a.Title] = bucket.Get(a.Title, 0L) + 1;
+            }
+        }
+
         /// <summary>:536-539 standings: names by points, high first (GdSort.Custom).</summary>
-        public List<string> Standings() => throw new NotImplementedException();
+        public List<string> Standings()
+        {
+            var names = Ledger.Keys();
+            GdSort.Custom(names, (a, b) => Ledger[a].Pts > Ledger[b].Pts);
+            return names;
+        }
+
         /// <summary>:543-547 standings_line.</summary>
-        public string StandingsLine() => throw new NotImplementedException();
+        public string StandingsLine()
+        {
+            var parts = new List<string>();
+            foreach (string nm in Standings())
+                parts.Add(GdFormat.F("%s %d", nm, Ledger[nm].Pts));
+            return "PARTY POINTS:  " + string.Join("   ", parts);
+        }
+
+        /// <summary>:550-556 _fmt_titles: the top 3 titles by count, " xN" when N &gt; 1.</summary>
+        static string FmtTitles(GdDict<string, long> d)
+        {
+            var parts = new List<string>();
+            var ks = d.Keys();
+            GdSort.Custom(ks, (a, b) => d[a] > d[b]);
+            foreach (string k in ks)
+                parts.Add(k + (d[k] > 1 ? GdFormat.F(" x%d", d[k]) : ""));
+            return string.Join(", ", parts.GetRange(0, Math.Min(3, parts.Count)));
+        }
+
         /// <summary>:560-585 board_text.</summary>
-        public string BoardText() => throw new NotImplementedException();
+        public string BoardText()
+        {
+            if (RoundsPlayed == 0)
+                return "HALL OF FAME\n\nNo games played yet.\nGo make some bad decisions.";
+            var lines = new List<string> { GdFormat.F("HALL OF FAME  (%d round%s)", RoundsPlayed, RoundsPlayed == 1 ? "" : "s"), "" };
+            int i = 0;
+            foreach (string nm in Standings())
+            {
+                i += 1;
+                var e = Ledger[nm];
+                string crown = i == 1 && e.Pts > 0 ? "  <- party MVP" : "";
+                lines.Add(GdFormat.F("%d. %s  %d pts%s", i, nm, e.Pts, crown));
+                if (!e.Titles.IsEmpty)
+                    lines.Add("     " + FmtTitles(e.Titles));
+            }
+            string worst = "";
+            long wn = 0;
+            foreach (var kv in Ledger)
+            {
+                long n = 0;
+                foreach (var t in kv.Value.Shame)
+                    n += t.Value;
+                if (n > wn)
+                {
+                    wn = n;
+                    worst = kv.Key;
+                }
+            }
+            if (worst != "")
+            {
+                lines.Add("");
+                lines.Add("HALL OF SHAME");
+                lines.Add(GdFormat.F("%s: %s", worst, FmtTitles(Ledger[worst].Shame)));
+            }
+            return string.Join("\n", lines);
+        }
     }
 
     public sealed class LedgerEntry
