@@ -184,7 +184,9 @@ namespace SmuckoDome.Core.Settings
         public object? Value(string id, IReadOnlyList<int>? humans = null, string curMap = "") => throw new NotImplementedException();
         /// <summary>:87-94 settled.</summary>
         public GdDict<string, object?> Settled(IReadOnlyList<int>? humans = null, string curMap = "") => throw new NotImplementedException();
-        /// <summary>:97-180 ask: handle one request; "" = done, else the reason it was dropped.</summary>
+        /// <summary>:97-180 ask (+ _ask, _vote :182-201): "" = nothing changed, "ok" = a vote / a change that keeps READY,
+        /// "game" = a change that drops READY, "reject: &lt;why&gt;". Appends to Log (not tested: its GDScript entries are
+        /// [pid, what, res]); the Net.log_line texts are dropped (no ILog here).</summary>
         public string Ask(int pid, string what, bool editor, int players, string curMap = "") => throw new NotImplementedException();
         /// <summary>:206-235 refit after the head count changed; true if anything changed.</summary>
         public bool Refit(int players) => throw new NotImplementedException();
@@ -192,7 +194,9 @@ namespace SmuckoDome.Core.Settings
         public void Tick(double dt) => throw new NotImplementedException();
         /// <summary>:268-273 level_changed: the first level row whose value differs from Loaded ("" = none).</summary>
         public string LevelChanged(IReadOnlyList<int> humans) => throw new NotImplementedException();
-        /// <summary>:276-284 hud: the rows as the pre-match panel draws them (loose dictionary, sent in the HUD).</summary>
+        /// <summary>:276-284 hud: {"mode": string, "v": GdDict&lt;string, object?&gt; (copy of Values), "s": Settled(..),
+        /// "votes": GdDict&lt;string, GdDict&lt;int, object?&gt;&gt; (copies), "lock": GdDict&lt;string, object?&gt; (copy of Locks),
+        /// "flash": GdDict&lt;string, string&gt; (row id -&gt; why), "np": NFit (int)}.</summary>
         public GdDict<string, object?> Hud(IReadOnlyList<int> humans, string curMap) => throw new NotImplementedException();
     }
 
