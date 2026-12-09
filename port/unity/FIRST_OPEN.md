@@ -16,8 +16,8 @@ and every `.meta` file Unity creates (including the ones it writes into `port/co
    (Godot layer 23), as listed in `Game/World/Build.cs` PhysicsLayers. In the Physics collision matrix, `ButtonPick`
    collides with nothing.
 5. **Scenes**: create `Assets/SmuckoDome/Scenes/Boot.unity` with one GameObject holding `AppEntry`, a FishNet
-   `NetworkManager` (with the Tugboat transport) and nothing else; put it first in Build Profiles. Everything else is
-   built in code.
+   nothing else (no FishNet components: `Net/NetNode.cs` builds NetworkManager, Tugboat and TimeManager in code at
+   60 Hz with PhysicsMode.Disabled); put it first in Build Profiles. Everything else is built in code.
 6. **Build Profiles**: Windows, Linux, Windows Server, Linux Server (Dedicated Server). Product name "SmuckoDome".
    Builds go to `port/unity/Builds/` (git-ignored) through `SmuckoDome.Editor.BuildScripts`.
 7. **Graphics**: URP (the 6.3 default template pipeline). Art stays as-is during the port (owner: port first, art after).

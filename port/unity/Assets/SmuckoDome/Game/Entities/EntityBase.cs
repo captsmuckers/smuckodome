@@ -1,0 +1,162 @@
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Net;
+using SmuckoDome.Game.Space;
+using UnityEngine;
+using Vec3 = System.Numerics.Vector3;
+using Quat = System.Numerics.Quaternion;
+
+namespace SmuckoDome.Game.Entities
+{
+    /// <summary>
+    /// What every networked body shares (game.gd:19-24 KINDS; prop.gd / player.gd / kinematic.gd / vehicle.gd's common
+    /// part): the eid, the puppet switch (prop.gd:198-204 make_puppet), the snapshot target (net_apply, prop.gd:207-210)
+    /// and the puppet follow (prop.gd:215-218). A Rigidbody on this GameObject is the physics pose; every property is
+    /// Godot space and converts through GdSpace only here. GameSession calls <see cref="Step"/> once per tick (Godot's
+    /// _physics_process: the game node first, then its entities), so nothing here runs from Update/FixedUpdate.
+    /// </summary>
+    [RequireComponent(typeof(Rigidbody))]
+    public abstract class EntityBase : MonoBehaviour, IEntity, IPuppet
+    {
+        protected Rigidbody Rb = null!;
+        public IGame Game = null!;
+
+        public int Eid { get; set; }
+        public abstract string Kind { get; }
+        public bool Puppet { get; private set; }
+        public bool IsPuppet => Puppet;
+        public bool Valid => this != null && !_gone;
+        bool _gone;
+        /// <summary>player.gd:121 / prop.gd:11 net_sync: false = never in snapshots.</summary>
+        public bool NetSync = true;
+        public int NetFlags { get; set; } = 100;
+        /// <summary>The follow rate a puppet uses (SnapshotRules.FollowBody 18 or FollowKinematic 20).</summary>
+        public virtual double FollowRate => SnapshotRules.FollowBody;
+        public GdDict<string, object?> Meta { get; } = new GdDict<string, object?>();
+        public Vec3 TgtPos { get; set; }
+        public Quat TgtRot { get; set; } = Quat.Identity;
+        public Vec3 LastV { get; set; }
+
+        protected virtual void Awake()
+        {
+            Rb = GetComponent<Rigidbody>();
+            Rb.interpolation = RigidbodyInterpolation.None;
+        }
+
+        /// <summary>Godot setup(data) (prop.gd:109-150): called once before the body is placed.</summary>
+        public virtual void Setup(GdDict<string, object?> d) { }
+
+        /// <summary>prop.gd:198-204 make_puppet: kinematic, no collisions, target = where it is.</summary>
+        public virtual void MakePuppet()
+        {
+            Puppet = true;
+            Rb.isKinematic = true;
+            Rb.detectCollisions = false;
+            TgtPos = Position;
+            TgtRot = Rotation;
+        }
+
+        /// <summary>One tick (Godot _physics_process). Puppets follow their target (prop.gd:215-218).</summary>
+        public virtual void Step(double dt)
+        {
+            if (Puppet)
+                SnapshotReceiver.Follow(this, FollowRate, dt);
+        }
+
+        public Vec3 Position
+        {
+            get => Rb.position.ToGd();
+            set
+            {
+                var u = value.ToUnity();
+                Rb.position = u;
+                transform.position = u;
+            }
+        }
+
+        public Quat Rotation
+        {
+            get => Rb.rotation.ToGd();
+            set
+            {
+                var u = value.ToUnity();
+                Rb.rotation = u;
+                transform.rotation = u;
+            }
+        }
+
+        /// <summary>global_basis.get_euler().y for an upright body: atan2 of the rotated -Z... taken from the quaternion's yaw.</summary>
+        public float Yaw
+        {
+            get
+            {
+                var q = Rotation;
+                return (float)System.Math.Atan2(2.0 * (q.W * q.Y + q.X * q.Z), 1.0 - 2.0 * (q.Y * q.Y + q.X * q.X));
+            }
+        }
+
+        public Vec3 Velocity
+        {
+            get => Rb.isKinematic ? Vec3.Zero : Rb.linearVelocity.ToGd();
+            set { if (!Rb.isKinematic) Rb.linearVelocity = value.ToUnity(); }
+        }
+
+        /// <summary>Angular velocity is an axial vector: mirroring Z flips its X and Y (like the quaternion).</summary>
+        public Vec3 AngularVelocity
+        {
+            get { var w = Rb.isKinematic ? Vector3.zero : Rb.angularVelocity; return new Vec3(-w.x, -w.y, w.z); }
+            set { if (!Rb.isKinematic) Rb.angularVelocity = new Vector3(-value.X, -value.Y, value.Z); }
+        }
+
+        public float Mass
+        {
+            get => Rb.mass;
+            set => Rb.mass = value;
+        }
+
+        bool _freeze;
+        /// <summary>RigidBody3D.freeze: a frozen body is kinematic (FREEZE_MODE_KINEMATIC/STATIC both hold still).</summary>
+        public bool Freeze
+        {
+            get => _freeze;
+            set
+            {
+                _freeze = value;
+                if (!Puppet)
+                    Rb.isKinematic = value;
+            }
+        }
+
+        public Vec3 DrawnPosition => transform.position.ToGd();
+
+        public void ApplyCentralImpulse(Vec3 impulse)
+        {
+            if (!Rb.isKinematic)
+                Rb.AddForce(impulse.ToUnity(), ForceMode.Impulse);
+        }
+
+        public void ApplyCentralForce(Vec3 force)
+        {
+            if (!Rb.isKinematic)
+                Rb.AddForce(force.ToUnity(), ForceMode.Force);
+        }
+
+        /// <summary>mode.gd:211-212: set the transform (upright, yawed) and reset interpolation.</summary>
+        public void Teleport(Vec3 pos, float yaw = 0f)
+        {
+            Position = pos;
+            Rotation = Quat.CreateFromAxisAngle(Vec3.UnitY, yaw);
+            ResetInterpolation();
+        }
+
+        /// <summary>reset_physics_interpolation(): bodies are drawn at their physics pose (no Unity interpolation on
+        /// network bodies yet; TickInterp/DrawnPose comes with the client visuals), so nothing to reset.</summary>
+        public void ResetInterpolation() { }
+
+        /// <summary>game.gd:295-298 queue_free on despawn.</summary>
+        public void Remove()
+        {
+            _gone = true;
+            Destroy(gameObject);
+        }
+    }
+}

@@ -11,7 +11,7 @@ using UnityEngine.TestTools;
 
 namespace SmuckoDome.Tests.PlayMode
 {
-    /// <summary>A test-only message (id 99, the end of the free core range) carrying a counter.</summary>
+    /// <summary>A test-only message (MessageIds.TestPing = 99) carrying a counter.</summary>
     public sealed class PingMsg : INetMessage
     {
         public int N;
@@ -42,7 +42,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// <summary>port/PHASE2.md 4.3 step 2: FishNetFacade + Register / Players / Rejected (net.gd:244-301, :478-485).</summary>
     public class NetHandshakeTests
     {
-        public const ushort PingId = 99;
+        public const ushort PingId = MessageIds.TestPing;
         public static ushort Port(int offset) => (ushort)(7810 + offset);
 
         public static void RegisterAll(INetFacade f)

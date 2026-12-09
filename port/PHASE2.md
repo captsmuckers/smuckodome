@@ -69,7 +69,7 @@ cards). 5 Risks and unknowns. 6 Open questions for the owner. 7 What is already 
 method for a length-prefixed segment, e.g. `WriteArraySegmentAndSize`). Body = `INetMessage.Write(NetWriter)`
 (port/core/Net/NetTypes.cs; card L1-00c fills it). On receive the facade decodes the body **inside the callback**
 (FishNet reuses its read buffer), drops it if `SeqFilter.Accept(stream, seq)` says stale (UnreliableOrdered only),
-and calls the handler registered for Id. Envelope overhead: 2 + 1 + 2 + 2 (length) = 7 bytes.
+and calls the handler registered for Id. Envelope overhead: 2 + 1 + 2 (unpacked) + a packed body length of 1-5 = 6-10 bytes, and FishNet adds up to 10 more per broadcast (see "Verified in the editor").
 
 Sending: `ToAll / ToPeer / ToSome / ToServer` (INetFacade.cs) look up the id from the type (Register<T>), write the
 body once into a reused NetWriter, and call `ServerManager.Broadcast(conn, packet, requireAuthenticated: false,
@@ -554,6 +554,13 @@ These answer every **verify** above; file:line refer to the FishNet package root
 - **R3 answered: Rigidbody interpolation works with SimulationMode.Script** in 6000.3.30f1 (probe stepping
   physics every 4th frame: Interpolate moved the transform on 40/40 frames, one step behind). TickInterp stays for
   network-driven bodies; local script-stepped bodies may use native interpolation. Re-check once at a real frame rate.
+- **Step 2/3 corrections (PC).** FishNet's TimeManager defaults to 30 Hz and PhysicsMode.Unity: NetNode is the one
+  place that builds FishNet and sets 60 Hz + Disabled; Boot.unity holds only AppEntry. Adding a NetworkManager from
+  code in the editor logs "SpawnablePrefabs is null" from Reset/OnValidate, which fails PlayMode tests; NetNode mutes
+  the logger for that one AddComponent. `FishNetFacade.UnreliableMtu` = GetMTU (1280) - 20 - 10 = 1250. Each
+  GameSession owns a scene with a local PhysicsScene and steps it itself (server and clients in one process must not
+  share a PhysX world); IPhysicsQuery must raycast through that PhysicsScene. Whether native interpolation runs for
+  bodies in a manually stepped local PhysicsScene is untested: TickInterp stays for network bodies.
 - **Unity tests.** The golden tests stay on .NET (`port/run_checks.sh`, System.Text.Json is not in Unity's profile).
   Unity EditMode/PlayMode tests call port/core directly as smoke tests and run the ported labs of 4.3.
 - **Build.** Windows Mono player of Boot: 0 errors, 99 MB; exclude BurstDebugInformation_DoNotShip from zips.
