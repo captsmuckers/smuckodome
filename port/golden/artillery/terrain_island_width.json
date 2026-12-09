@@ -1,0 +1,12 @@
+{"area":"artillery","case":"terrain_island_width","count":10,"generator":"tools/port_export/artillery.gd","source":"games/artillery/terrain.gd","items":[
+{"id":"island_width(-1)","in":{"n":-1},"out":80.0},
+{"id":"island_width(0)","in":{"n":0},"out":80.0},
+{"id":"island_width(1)","in":{"n":1},"out":80.0},
+{"id":"island_width(2)","in":{"n":2},"out":80.0},
+{"id":"island_width(3)","in":{"n":3},"out":90.0},
+{"id":"island_width(4)","in":{"n":4},"out":100.0},
+{"id":"island_width(5)","in":{"n":5},"out":110.0},
+{"id":"island_width(6)","in":{"n":6},"out":120.0},
+{"id":"island_width(7)","in":{"n":7},"out":120.0},
+{"id":"island_width(10)","in":{"n":10},"out":120.0}
+]}
