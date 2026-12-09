@@ -303,7 +303,8 @@ namespace SmuckoDome.Core.Blackjack
 
 | Phase 4 pure parts: `games/_template/game.gd`, `games/sprinkler_jump/game.gd` (INVENTORY "Phase 4 pure parts") | `Modes/Template/TemplateRules.cs`, `Modes/SprinklerJump/*.cs` | `tests/Modes/Template/` (5), `tests/Modes/SprinklerJump/` (8) | areas `template`, `sprinkler_jump` |
 
-Phase 4 prepared as cards: driveway_hockey 80/81, patio_panic 82/83, tug_of_war 84/85 (areas named after the mode; INVENTORY "Phase 4 pure parts").
+Phase 4 prepared as cards: driveway_hockey 80/81, patio_panic 82/83, tug_of_war 84/85, bucket_brigade 86/87, driveway_avalanche 88/89, yard_sale 90/91, tape_bridge 92/93,
+fuse_box 94/95, mow_your_stripes 96/97, firefighters 98/99, lawn_chairs 100/101, bumper (procedural floor) 102/103 (areas named after the mode; INVENTORY "Phase 4 pure parts").
 Mode exporters cut the real functions out of game.gd with `tools/port_export/_cut.gd` (see its header).
 
 L1-39 casino tables prepared as cards (golden + tests + stubs; reference ports pass): roulette, craps, keno, wheel, slots,
