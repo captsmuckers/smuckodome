@@ -44,15 +44,21 @@ namespace SmuckoDome.Core.Records
         public bool Practicing;
         /// <summary>Everyone on the results card: peer, won, mvp, value column.</summary>
         public List<(int Peer, bool Won, bool Mvp, double Value)> Rows = new List<(int, bool, bool, double)>();
+        /// <summary>Per row (same index as Rows): the card row's "name" (results.gd row "name"). Missing = "".</summary>
+        public List<string> RowNames = new List<string>();
+        /// <summary>Per row (same index as Rows): the card row's "bot" flag (mode.is_bot_id). Missing = false.</summary>
+        public List<bool> RowBots = new List<bool>();
         /// <summary>The card's unit ("PTS", "$", "FLOOR"...; "" = no value column).</summary>
         public string Unit = "";
         /// <summary>mode.records_stats().</summary>
         public GdDict<string, RecordStat> Stats = new GdDict<string, RecordStat>();
-        /// <summary>The MVP's label ("MVP" | "TOP PLAYER"), name and value text, or empty.</summary>
+        /// <summary>Not used by record_match (records.gd computes the last MVP itself from the rows).</summary>
         public string MvpLabel = "", MvpName = "", MvpValue = "";
     }
 
-    /// <summary>Wallet keys for peers (records.gd:140-150 key_of): "" for bots and players without a wallet.</summary>
+    /// <summary>Wallet keys for peers (records.gd:140-150 key_of): "" for bots and players without a wallet.
+    /// KeyOf = the LIVE key only (lab key or Net._wallets key; "" once the player has left): RecordsStore itself
+    /// falls back to the keys it remembered (records.gd:148, _match_keys). NameOf = Net.players[pid].name ("" if gone).</summary>
     public interface IRecordKeys
     {
         string KeyOf(int pid);
@@ -73,16 +79,24 @@ namespace SmuckoDome.Core.Records
 
         /// <summary>:66-71 clean_id: [a-z0-9_] only, at most 48 characters.</summary>
         public static string CleanId(string modeId) => throw new NotImplementedException();
-        /// <summary>:82-105 data (loaded once, falls back to the .tmp file).</summary>
+        /// <summary>:82-105 data (loaded once, falls back to the .tmp file; parsed with GdJson.Parse, so numbers read
+        /// from a file are double). Path "records{labTag}/{id}.json". An unreadable file is kept as "path.bad"
+        /// (IFiles has no rename: read, write path.bad, delete path), for the .json and the .tmp alike.</summary>
         public GdDict<string, object?> Data(string modeId) => throw new NotImplementedException();
-        /// <summary>:108-123.</summary>
+        /// <summary>:108-123: GdJson.Stringify(data, " ") through files.WriteAtomic (MakeDir first).</summary>
         public void Save(string modeId) => throw new NotImplementedException();
-        /// <summary>:153-170 match_start / remember (a player who leaves before the results still counts).</summary>
+        /// <summary>:153-156 match_start: forget the remembered keys when the mode id changed. The caller then calls
+        /// <see cref="Remember"/> for every connected peer (records.gd:157-158 loops over Net.players).</summary>
         public void MatchStart(string modeId) => throw new NotImplementedException();
+        /// <summary>:162-169 remember: keep [KeyOf(pid), NameOf(pid)] when the key is not "".</summary>
         public void Remember(int pid) => throw new NotImplementedException();
-        /// <summary>:182-244 record_match.</summary>
+        /// <summary>:182-244 record_match. The row "name"/"bot" are m.RowNames / m.RowBots. key_of (:140-148) is
+        /// keys.KeyOf(pid), else the remembered key, else "". _name_of (:172-175) is keys.NameOf(pid) when
+        /// keys.KeyOf(pid) != "", else the remembered name. A def built from a RecordStat (_apply :277-283) has the keys
+        /// label, fmt, low, prefix, suffix, names (string keys), level, order; the generic score stat (:198-199)
+        /// has only label, fmt, prefix, suffix (+ order). "t"/"when" = (long)clock.UnixNow().</summary>
         public void RecordMatch(MatchRecordInput m) => throw new NotImplementedException();
-        /// <summary>:246-252 record_stats (mid-match, e.g. each kart cup race).</summary>
+        /// <summary>:246-252 record_stats (mid-match, e.g. each kart cup race). The caller checks mode.practicing.</summary>
         public void RecordStats(string modeId, GdDict<string, RecordStat> stats) => throw new NotImplementedException();
         /// <summary>:306-342 summary.</summary>
         public RecordsSummary Summary(string modeId, int peerId, string level = "") => throw new NotImplementedException();
