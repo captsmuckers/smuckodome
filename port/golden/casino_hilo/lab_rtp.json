@@ -1,0 +1,14 @@
+{"area":"casino_hilo","case":"lab_rtp","count":12,"generator":"tools/port_export/casino_hilo.gd","source":"scripts/lobby/casino/hilo.gd","items":[
+{"id":"lab_rtp(1, 31)","in":{"n":1,"seed":31},"out":{"cashed":0.0,"rounds":1,"rtp":0.0}},
+{"id":"lab_rtp(10, 31)","in":{"n":10,"seed":31},"out":{"cashed":0.5,"rounds":10,"rtp":1.326984126984127}},
+{"id":"lab_rtp(500, 31)","in":{"n":500,"seed":31},"out":{"cashed":0.396,"rounds":500,"rtp":0.9177757847533632}},
+{"id":"lab_rtp(1, 1)","in":{"n":1,"seed":1},"out":{"cashed":0.0,"rounds":1,"rtp":0.0}},
+{"id":"lab_rtp(10, 1)","in":{"n":10,"seed":1},"out":{"cashed":0.6,"rounds":10,"rtp":1.6612244897959183}},
+{"id":"lab_rtp(500, 1)","in":{"n":500,"seed":1},"out":{"cashed":0.388,"rounds":500,"rtp":0.9220620043258833}},
+{"id":"lab_rtp(1, 77)","in":{"n":1,"seed":77},"out":{"cashed":0.0,"rounds":1,"rtp":0.0}},
+{"id":"lab_rtp(10, 77)","in":{"n":10,"seed":77},"out":{"cashed":0.2,"rounds":10,"rtp":0.3952}},
+{"id":"lab_rtp(500, 77)","in":{"n":500,"seed":77},"out":{"cashed":0.418,"rounds":500,"rtp":1.0004321988114533}},
+{"id":"lab_rtp(1, 2024)","in":{"n":1,"seed":2024},"out":{"cashed":1.0,"rounds":1,"rtp":1.2588235294117647}},
+{"id":"lab_rtp(10, 2024)","in":{"n":10,"seed":2024},"out":{"cashed":0.5,"rounds":10,"rtp":0.8631578947368421}},
+{"id":"lab_rtp(500, 2024)","in":{"n":500,"seed":2024},"out":{"cashed":0.394,"rounds":500,"rtp":0.9161419472247497}}
+]}
