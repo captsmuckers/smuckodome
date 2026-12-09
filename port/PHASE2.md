@@ -529,6 +529,36 @@ Interface changes made for phase 2: `IPredictedMover` moved to Core.Net as `IPre
 `IPrediction.ServerState` takes an `OwnStateMsg`; `SnapshotRow` / `SnapshotRules` moved to Core.Net
 (`SnapRow`, `SnapshotRules`); MessageIds 17-19 added.
 
+## Verified in the editor (PC, Unity 6000.3.30f1 + FishNet 4.7.4, 2026-12-09)
+
+These answer every **verify** above; file:line refer to the FishNet package root.
+
+- **MTU.** `TransportManager.GetMTU(byte channel)` (Runtime/Managing/Transporting/TransportManager.cs:435); Multipass
+  overload `GetMTU(int transportIndex, byte channel)` (:452). It already subtracts reserves (1 + SetMTUReserve, default 1).
+  Measured 1280 on Tugboat for both channels. Size chunks from GetMTU minus our envelope.
+- **Segment writer.** `Writer.WriteArraySegmentAndSize` (Writer.cs:551) / `Reader.ReadArraySegmentAndSize` (Reader.cs:619).
+  The length is a packed varint (WriteInt32 packs), so the envelope is not a fixed 7 bytes; WriteUInt16 also packs:
+  use the `*Unpacked` methods where a fixed width matters. ReadArraySegment returns a slice of the reader's buffer:
+  decode inside the callback. Hand-written WriteX/ReadX extensions for an IBroadcast struct are picked up by codegen.
+- **Broadcasts** (`T : struct, IBroadcast`). Server: `RegisterBroadcast<T>(Action<NetworkConnection,T,Channel>, bool
+  requireAuthentication = true)`, `Broadcast<T>(NetworkConnection, T, bool requireAuthenticated = true, Channel = Reliable)`
+  plus HashSet / NetworkObject / all-clients overloads (ServerManager.Broadcast.cs). Client: `RegisterBroadcast<T>(Action<T,Channel>)`,
+  `Broadcast<T>(T, Channel = Reliable)` (ClientManager.Broadcast.cs). With no Authenticator every connection is
+  authenticated on connect, so our Register step is the only gate.
+- **Several clients in one process: yes.** NetworkManager's private `_persistence` (NetworkManager.cs:227) defaults
+  to DestroyNewest; set it to AllowMultiple in a prefab or via SerializedObject/reflection before Awake. InstanceFinder
+  returns the first manager (warns), so tests use each manager's own references; each manager needs a
+  SpawnablePrefabs object or FishNet logs an error that fails the test. Tested: server + 2 clients on UDP 7801.
+- **Oversized unreliable packets** are split and sent on the reliable channel (TransportManager.cs:598-650);
+  client-to-server packets are capped at 20480 bytes (:75). Keep our own chunking below the MTU.
+- **R3 answered: Rigidbody interpolation works with SimulationMode.Script** in 6000.3.30f1 (probe stepping
+  physics every 4th frame: Interpolate moved the transform on 40/40 frames, one step behind). TickInterp stays for
+  network-driven bodies; local script-stepped bodies may use native interpolation. Re-check once at a real frame rate.
+- **Unity tests.** The golden tests stay on .NET (`port/run_checks.sh`, System.Text.Json is not in Unity's profile).
+  Unity EditMode/PlayMode tests call port/core directly as smoke tests and run the ported labs of 4.3.
+- **Build.** Windows Mono player of Boot: 0 errors, 99 MB; exclude BurstDebugInformation_DoNotShip from zips.
+  Build Profile assets (FIRST_OPEN step 6) have no headless API: the scene list is used instead.
+
 ## Owner answers (2026-12-09)
 1. **Slice game:** Sprinkler Jump is fine.
 2. **Distribution:** Steam is the target, but approval may take a month or two, so Claude decided the interim:
