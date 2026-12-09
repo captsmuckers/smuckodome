@@ -298,6 +298,13 @@ namespace SmuckoDome.Core.Blackjack
 | `scripts/modes/mode.gd` (awards, titles, MVP, match pay, ranking, lives, teams) + `scripts/modes/round_mode.gd` (the round machine, minus labs/bots/engine hooks) (L1-38) | `Modes/Scoring.cs`, `Modes/RoundMachine.cs` | `tests/Modes/ModeScoringTests.cs` (8), `RoundMachineGoldenTests.cs` (2), `RoundMachineTests.cs` (17; fakes in `RoundFakes.cs`) | 5 cases (`rounds`), ~950 items: 32 + 8 machine scenarios with a full snapshot after every op |
 
 | `games/prop_hunt/procgen.gd` (all; walk.gd subset as a private `WalkGrid`) | `PropHunt/PropHuntProcgen.cs` + `.Generate.cs`, `PropHuntTypes.cs` | `tests/PropHunt/PropHuntProcgenATests.cs` (10), `...BTests.cs` (3) | 13 cases, ~2,100 items, 40 seeded houses (Tol.Exact) |
+| L1-39 casino rules: `scripts/lobby/casino/hilo.gd`, `cross.gd`, `lounge.gd`, `cage.gd` (rules only) | `Casino/HiloRules.cs`, `CrossRules.cs`, `LoungeRules.cs`, `CageRules.cs` | `tests/Casino/<Table>RulesTests.cs` | areas `casino_hilo`, `casino_cross`, `casino_lounge`, `casino_cage` |
+
+L1-39 casino tables prepared as cards (golden + tests + stubs; reference ports pass): roulette, craps, keno, wheel, slots,
+derby, pachinko, pegdrop, balloon, climb, wing_machine, bar, cashier, cigars (areas `casino_<table>`, classes
+`Casino/<Table>Rules.cs`, gates `Casino.<Table>RulesTests`). Casino blackjack and casino poker are not prepared yet.
+Casino export pattern: instance methods run on `<Table>.new()` off the scene tree with small fake casino/mode/game
+objects (bcast and sfx do nothing off-tree); free the node after.
 
 Export notes: `tools/port_export/rounds.gd` builds one flat script from the real mode.gd / round_mode.gd functions
 (cut out by name) with a fake `Net`/`game` (they name autoloads and preload engine scripts); see its header. `scripts/entities/player.gd` does not compile under `--script` (it names the Net/Boot autoloads);

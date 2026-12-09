@@ -1,0 +1,9 @@
+{"area":"casino_keno","case":"rtp","count":7,"generator":"tools/port_export/casino_keno.gd","source":"scripts/lobby/casino/keno.gd","items":[
+{"id":"lab_rtp n=1 seed=41","in":{"n":1,"seed":41},"out":{"hit_rate":0.0,"rounds":1,"rtp":0.0}},
+{"id":"lab_rtp n=10 seed=41","in":{"n":10,"seed":41},"out":{"hit_rate":0.2,"rounds":10,"rtp":0.2513274336283186}},
+{"id":"lab_rtp n=100 seed=7","in":{"n":100,"seed":7},"out":{"hit_rate":0.48,"rounds":100,"rtp":0.8625735912531539}},
+{"id":"lab_rtp n=2000 seed=41","in":{"n":2000,"seed":41},"out":{"hit_rate":0.44,"rounds":2000,"rtp":1.0261308798989763}},
+{"id":"lab_rtp n=20000 seed=41","in":{"n":20000,"seed":41},"out":{"hit_rate":0.4149,"rounds":20000,"rtp":0.9119506783085582}},
+{"id":"lab_rtp n=5000 seed=1","in":{"n":5000,"seed":1},"out":{"hit_rate":0.418,"rounds":5000,"rtp":0.9132225841081534}},
+{"id":"lab_rtp n=5000 seed=-3","in":{"n":5000,"seed":-3},"out":{"hit_rate":0.4148,"rounds":5000,"rtp":1.1646496699128277}}
+]}

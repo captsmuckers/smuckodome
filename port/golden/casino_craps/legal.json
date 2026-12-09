@@ -1,0 +1,11 @@
+{"area":"casino_craps","case":"legal","count":9,"generator":"tools/port_export/casino_craps.gd","source":"scripts/lobby/casino/craps.gd","items":[
+{"id":"legal \"pass\"","in":{"kind":"pass"},"out":{"legal":true}},
+{"id":"legal \"dont\"","in":{"kind":"dont"},"out":{"legal":true}},
+{"id":"legal \"\"","in":{"kind":""},"out":{"legal":false}},
+{"id":"legal \"PASS\"","in":{"kind":"PASS"},"out":{"legal":false}},
+{"id":"legal \"don't\"","in":{"kind":"don't"},"out":{"legal":false}},
+{"id":"legal \"pass \"","in":{"kind":"pass "},"out":{"legal":false}},
+{"id":"legal \"come\"","in":{"kind":"come"},"out":{"legal":false}},
+{"id":"legal \"field\"","in":{"kind":"field"},"out":{"legal":false}},
+{"id":"legal \"roll\"","in":{"kind":"roll"},"out":{"legal":false}}
+]}

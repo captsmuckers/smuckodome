@@ -1,0 +1,6 @@
+{"area":"casino_derby","case":"lab","count":4,"generator":"tools/port_export/casino_derby.gd","source":"scripts/lobby/casino/derby.gd","items":[
+{"id":"lab_rtp races=1 seed=1","in":{"races":1,"seed":1},"out":{"ok":false,"rtp":0.667,"state":-5234540103586539211}},
+{"id":"lab_rtp races=10 seed=2","in":{"races":10,"seed":2},"out":{"ok":false,"rtp":0.833,"state":-6161562252854675256}},
+{"id":"lab_rtp races=500 seed=3","in":{"races":500,"seed":3},"out":{"ok":false,"rtp":0.857,"state":5663829617849696817}},
+{"id":"lab_rtp races=5000 seed=41","in":{"races":5000,"seed":41},"out":{"ok":true,"rtp":0.881,"state":-2645319560375345097}}
+]}
