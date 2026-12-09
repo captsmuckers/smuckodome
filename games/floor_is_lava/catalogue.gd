@@ -80,7 +80,9 @@ const CAT := [
 	[
 		{"id": "bookcase", "v": ["furniture/bookcaseClosed", "furniture/bookcaseOpen", "furniture/bookcaseClosedDoors"], "h": [1.70, 3.00], "r": [0.471, 0.294], "wall": 2, "n": 4, "pair": true, "perch": true, "tint": null, "stack": 1},
 		{"id": "tallshelf", "v": ["house/Bookshelf", "house/Shelf_Large"], "h": [2.00, 2.60], "r": [0.522, 0.170], "wall": 2, "n": 3, "pair": true, "perch": false, "tint": null, "stack": 1},
-		{"id": "lowcase", "v": ["furniture/bookcaseOpenLow"], "h": [0.95, 1.20], "r": [1.000, 0.625], "wall": 1, "n": 3, "pair": true, "perch": true, "tint": null, "stack": 1},
+		{"id": "lowcase", "v": ["furniture/bookcaseOpenLow"], "h": [0.95, 1.15], "r": [1.000, 0.625], "wall": 1, "n": 3, "pair": true, "perch": true, "tint": null, "stack": 1},
+		{"id": "lowwide", "v": ["furniture/bookcaseClosedWide"], "h": [0.95, 1.15], "r": [1.013, 0.316], "wall": 2, "n": 3, "pair": false, "perch": false, "tint": null, "stack": 1},
+		{"id": "lowshelf", "v": ["kaykit_furniture/shelf_B_large_decorated"], "h": [0.80, 1.00], "r": [2.445, 0.611], "wall": 2, "n": 2, "pair": false, "perch": false, "tint": null, "stack": 1},
 		{"id": "desk", "v": ["furniture/desk"], "h": [0.75, 0.80], "r": [1.911, 1.021], "wall": 1, "n": 1, "pair": false, "perch": true, "tint": null, "stack": 1},
 		{"id": "readtable", "v": ["kaykit_dungeon/table_long"], "h": [0.75, 0.85], "r": [2.000, 4.000], "wall": 0, "n": 1, "pair": false, "perch": true, "tint": null, "stack": 1},
 		{"id": "table", "v": ["kaykit_dungeon/table_medium"], "h": [0.75, 0.85], "r": [2.000, 2.000], "wall": 0, "n": 1, "pair": false, "perch": true, "tint": null, "stack": 1},

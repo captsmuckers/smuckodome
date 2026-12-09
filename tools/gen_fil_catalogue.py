@@ -95,7 +95,9 @@ T = [
     [
         ("bookcase", ["furniture/bookcaseClosed", "furniture/bookcaseOpen", "furniture/bookcaseClosedDoors"], (1.7, 3.0), 2, 4, 1, 1, None),
         ("tallshelf", ["house/Bookshelf", "house/Shelf_Large"], (2.0, 2.6), 2, 3, 1, 0, None),
-        ("lowcase", ["furniture/bookcaseOpenLow"], (0.95, 1.2), 1, 3, 1, 1, None),
+        ("lowcase", ["furniture/bookcaseOpenLow"], (0.95, 1.15), 1, 3, 1, 1, None),
+        ("lowwide", ["furniture/bookcaseClosedWide"], (0.95, 1.15), 2, 3, 0, 0, None),
+        ("lowshelf", ["kaykit_furniture/shelf_B_large_decorated"], (0.8, 1.0), 2, 2, 0, 0, None),
         ("desk", ["furniture/desk"], (0.75, 0.8), 1, 1, 0, 1, None),
         ("readtable", ["kaykit_dungeon/table_long"], (0.75, 0.85), 0, 1, 0, 1, None),
         ("table", ["kaykit_dungeon/table_medium"], (0.75, 0.85), 0, 1, 0, 1, None),

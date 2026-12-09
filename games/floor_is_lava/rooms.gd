@@ -194,7 +194,7 @@ func emit(it: Dictionary, h: float, n: int, pair: bool, c: Vector2, f: Vector2, 
 			var m := _variant(it)
 			for j in st:
 				var part := {"m": m, "x": snappedf(p.x, 0.001), "z": snappedf(p.y, 0.001), "y": snappedf(y0 + (h - y0) * j / st, 0.001),
-					"w": snappedf(uw, 0.001), "h": snappedf((h - y0) / st, 0.001), "d": snappedf(ud, 0.001), "yaw": yaw_of(fq) + (90.0 * (j % 2) if st > 1 else 0.0)}
+					"w": snappedf(uw, 0.001), "h": snappedf((h - y0) / st, 0.001), "d": snappedf(ud, 0.001), "yaw": yaw_of(fq) + (90.0 * (j % 2) if st > 1 and m.ends_with("2x2") else 0.0)}
 				if it.tint != null:
 					part["tint"] = it.tint
 				if st > 1:
@@ -226,7 +226,7 @@ const PLAN := [
 		["set", "vehicle"], ["run", [["toolchest", 1, 1], ["bench", 1, 2], ["toolchest", 0, 2]], "workshop"],
 		["run", [["shelving", 2, 3]], ""], ["run", [["drum", 2, 3], ["tank", 0, 1]], ""], ["run", [["tires", 1, 2]], "tires"],
 		["run", [["bench", 1, 2], ["toolchest", 1, 1]], "workshop"], ["tall", "fridge"], ["run", [["washer", 2, 2]], ""],
-		["run", [["shelving", 1, 2]], ""], ["run", [["longchest", 1, 1]], "workshop"], ["set", "kart"], ["run", [["tires", 1, 1], ["drum", 1, 2]], "tires"],
+		["run", [["shelving", 1, 2]], ""], ["run", [["longchest", 1, 1]], "workshop"], ["run", [["tires", 1, 1], ["drum", 1, 2]], "tires"],
 		["tease", "rack"], ["tease", "rack"], ["tease", "rack"],
 	],
 	[   # kitchen: counter runs with a fridge and wall cabinets on most walls, the island, the dining table, the pantry
@@ -281,7 +281,7 @@ const FILL := [
 		[[["hamper", 1, 1], ["utility", 1, 1]], "laundry"], [[["cupboard", 1, 1]], ""]],
 	[[[["sideboard", 1, 1]], "sideboard"], [[["curio", 1, 2]], ""], [[["bookcase", 1, 2]], ""], [[["display", 1, 1], ["sideboard", 1, 1]], ""],
 		[[["highboy", 1, 1]], ""], [[["armchair", 1, 1]], ""]],
-	[[[["bookcase", 2, 4]], ""], [[["lowcase", 1, 3]], ""], [[["tallshelf", 1, 3]], ""], [[["cabinet", 1, 1], ["catalogue", 1, 1]], ""],
+	[[[["bookcase", 2, 4]], ""], [[["lowcase", 1, 3]], ""], [[["lowwide", 1, 3]], ""], [[["lowshelf", 1, 2]], ""], [[["tallshelf", 1, 3]], ""], [[["cabinet", 1, 1], ["catalogue", 1, 1]], ""],
 		[[["bookcase", 1, 3]], ""]],
 	[[[["trunk", 1, 2]], ""], [[["box", 1, 2], ["barrel", 1, 1]], ""], [[["trunkm", 1, 2]], ""], [[["boxes", 1, 1]], ""], [[["dresser", 1, 1]], "attic"],
 		[[["chest", 1, 1]], ""], [[["wardrobe", 1, 1]], ""]],
