@@ -4522,7 +4522,7 @@ var _sweep_m := {}
 
 func _sweep() -> void:
 	var env := OS.get_environment("FIL_SWEEP_N")
-	var n := int(env) if env.is_valid_int() else 100   # (200 until 2026-12-05: a floor is ~4x the work now)
+	var n := int(env) if env.is_valid_int() else 60   # (200 until 2026-12-05: a floor is ~4x the work now; 100 until the shrunk-player rooms, 2026-12-09: ~2x again, and lab.sh gives a lab 240 s)
 	var gen := Procgen.new(HOLES)
 	var gen2 := Procgen.new(HOLES)
 	var t0 := Time.get_ticks_msec()
