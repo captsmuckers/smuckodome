@@ -45,6 +45,10 @@ extends "res://scripts/modes/round_mode.gd"
 ## - Rooms (2026-12-08): a generated floor's look is decor.gd (real models fitted to every collider, each room's own
 ##   floor / walls / ceiling / lights, wall decor and dressing); the colliders are built here exactly as before.
 ##   --fil-old-look draws the old coloured boxes instead (before/after shots, perf comparisons).
+## - Critters (2026-12-08): enemies.gd. Floors 2+ may each get one themed, animated critter (from the seed and
+##   the CRITTERS setting: OFF / SOME / LOTS) that turns up when the floor below opens, wanders, and knocks people
+##   about; server AI, a 10 Hz packet. Hooks here: build_static (the node), setup_round (reset), _open (spawn),
+##   server_tick (tick). Labs: en_lab.gd (lava_en_plan / _net / _off / _clean, lava_climb_en).
 
 const Interp = preload("res://scripts/interp.gd")
 const PlayerScript = preload("res://scripts/entities/player.gd")
@@ -53,6 +57,8 @@ const Seeded = preload("res://scripts/procgen/seeded.gd")
 const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
 const Reach = preload("res://scripts/procgen/reach.gd")
 const Decor = preload("res://games/floor_is_lava/decor.gd")
+const Enemies = preload("res://games/floor_is_lava/enemies.gd")   # the critters (enemies.gd)
+const EnLab = preload("res://games/floor_is_lava/en_lab.gd")
 const META := {
 	"id": "floor_is_lava",
 	"name": "THE FLOOR IS LAVA",
@@ -77,10 +83,12 @@ const META := {
 	# yet: the tower is 7 floors + the roof everywhere in this file, NF; a 10-floor tower comes first.)
 	"settings": [
 		{"use": "level", "label": "TOWER", "help": "GENERATED: a new house every match. CLASSIC: the hand-built one. SEED: replay one."},
+		{"id": "enemies", "label": "CRITTERS", "choices": [["off", "OFF"], ["some", "SOME"], ["lots", "LOTS"]], "default": "some",
+			"help": "A rat, a wasp, a ghost...: each floor may have one critter that knocks you about. SOME: about a third of the floors. LOTS: most."},
 		{"use": "bots"},
 	],
 	"shot_cam": "-9,1.7,6.5,2,4.5,-6",
-	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16", "lava_sfx", "lava_sfx_net", "lava_procgen", "lava_seed_net", "floor_is_lava_settings", "lava_pk_feel", "lava_pk_net", "lava_pk_reach"],
+	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16", "lava_sfx", "lava_sfx_net", "lava_procgen", "lava_seed_net", "floor_is_lava_settings", "lava_pk_feel", "lava_pk_net", "lava_pk_reach", "lava_en_plan", "lava_en_net", "lava_en_off", "lava_en_clean", "lava_climb_en"],
 }
 
 # ------------------------------------------------------------------ the tower
@@ -301,6 +309,7 @@ var _cl_lk: Array = []
 var _vis_k := -99
 ## --fil-old-look (dev): the generated floors as they looked before decor.gd (coloured boxes): before/after shots, perf.
 static var OLD_LOOK: bool = OS.get_cmdline_user_args().has("--fil-old-look")
+var enemies = null             # the critters (enemies.gd), every peer
 var decor_ms := 0.0           # client time spent on decor.gd (the generated floors' look), for the perf report
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
@@ -376,6 +385,10 @@ func build_static() -> void:
 		add_child(n)
 		_fl.append(n)
 	_par = self
+	enemies = Enemies.new()   # (every peer: its packets' RPC path)
+	enemies.name = "Enemies"
+	enemies.mode = self
+	add_child(enemies)
 	# The ground floor slab, the yard and the neighbourhood (it all goes under).
 	Build.box(self, Vector3(HX * 2 + WALL_T * 2, SLAB, HZ * 2 + WALL_T * 2), Vector3(0, -SLAB * 0.5, 0), FLOOR_COLS[0])
 	Build.surround(self, Vector3(0, -0.6, 0), Vector2(HX + 6, HZ + 6), 7, "nwe", 10.0)
@@ -1506,7 +1519,7 @@ func setup_round(n: int) -> void:
 				_spawn_my_bots(3)
 			"lava_sfx", "lava_sfx_net":
 				_spawn_my_bots(2)
-			"lava_climb":
+			"lava_climb", "lava_climb_en":
 				_spawn_my_bots(7)
 			"lava_climb_16":
 				_spawn_my_bots(15)
@@ -1544,6 +1557,7 @@ func setup_round(n: int) -> void:
 	_bot_plan.clear()
 	for p in players():
 		_reset_player(p)
+	enemies.reset(EnLab.level_for(Net.lab, setting("enemies")))
 	var hc := _headcount()
 	speed = 1.0 if hc <= 4 else (1.04 if hc <= 8 else (1.08 if hc <= 12 else 1.12))
 	if Net.lab == "lava_float" or Net.lab == "lava_touch" or Net.lab.begins_with("lava_sfx") or Net.lab == "lava_moves" or Net.lab == "lava_climbshot" or Net.lab.begins_with("lava_jump") or Net.lab == "lava_unstuck" or Net.lab == "lava_pace" or Net.lab == "lava_decoys" or Net.lab == "lava_cam" or Net.lab == "lava_seed_net" or PkLab.wants(Net.lab):
@@ -1673,6 +1687,7 @@ func server_tick(dt: float) -> void:
 		game.inputs[1] = bot_input(1, _bt)
 	super.server_tick(dt)
 	_parkour_sfx(dt)
+	enemies.tick(dt)
 	if phase == "post":
 		_lurk_tick(dt)
 	_pieces_tick(dt)
@@ -1763,6 +1778,7 @@ func _open(f: int) -> void:
 	_pause = PAUSES[f]
 	_apply_lids()
 	_spawn_floor(f + 1)
+	enemies.floor_opened(f)
 	for h in holes[f]:
 		game.fx("poof", Vector3(float(h[0]), f * FH + CLEAR - 0.3, float(h[1])), 0.8)
 	_send_state()
@@ -1778,6 +1794,8 @@ func _apply_lids() -> void:
 func round_tick(dt: float) -> void:
 	_clock += dt
 	_fell_now.clear()
+	if EnLab.wants(Net.lab) and _en_lab().tick(dt):
+		return
 	if Net.lab == "lava_float":
 		_lab_float_tick()
 		return
@@ -4248,6 +4266,13 @@ func _feel_report() -> void:
 
 
 # ------------------------------------------------------------------ lava_pk_feel / lava_pk_net: climbing feel (pk_lab.gd)
+var _enl = null
+func _en_lab():
+	if _enl == null:
+		_enl = EnLab.new(self)
+	return _enl
+
+
 const PkLab = preload("res://games/floor_is_lava/pk_lab.gd")
 var _pk = null
 func _pk_lab():
@@ -4865,6 +4890,8 @@ func is_over() -> bool:
 			fails.append("someone got through a shut hatch")
 		if _peak_pieces > 40:
 			fails.append("%d props at once" % _peak_pieces)
+		if EnLab.wants(Net.lab):
+			_en_lab().climb_report(lab_m, fails)
 		if not fails.is_empty():
 			lab_m["FAIL"] = "; ".join(PackedStringArray(fails))
 		lab_report()
