@@ -62,6 +62,10 @@ namespace SmuckoDome.Game
         IPrematch? Prematch { get; }
         /// <summary>Physics queries in Godot space (rays, shapes).</summary>
         IPhysicsQuery Physics { get; }
+        /// <summary>Server: filler bots and bot helpers (scripts/bots.gd, scripts/bot_brain.gd).</summary>
+        Bots.IBotDriver Bots { get; }
+        /// <summary>Server: the stand-in for Godot's global generator (randi(), randf(), shuffle(), pick_random()).</summary>
+        SmuckoDome.Core.Rng.GodotGlobalRandom Rng { get; }
         /// <summary>Server: the round-trip delay, debug lag, etc. are not here: see Net.</summary>
         void RequestMode(string id);
     }
@@ -74,6 +78,10 @@ namespace SmuckoDome.Game
         bool IsBot(int pid);
         bool IsHost(int pid);
         bool IAmHost { get; }
+        /// <summary>net.gd:7-9 signals player_joined / player_left / players_updated.</summary>
+        event System.Action<int>? PlayerJoined;
+        event System.Action<int>? PlayerLeft;
+        event System.Action? PlayersUpdated;
         string Lab { get; }
         bool Dedicated { get; }
         bool ShortRounds { get; }

@@ -121,11 +121,11 @@ These GDScript habits matter for an exact match:
 | `int` is 64-bit | `long` where values can be big (seeds, hashes, money totals); `int` is fine for cards, counts |
 | `float` is 64-bit | `double` |
 | `a / b` on ints truncates toward zero | same in C# for `int`/`long` |
-| `a % b` keeps the sign of `a` | same in C# (`posmod(a, b)` is `((a % b) + b) % b`) |
+| `a % b` keeps the sign of `a` | same in C#; `posmod(a, b)` is `GdMath.PosMod(a, b)` (port/core/Gd) |
 | `round(x)` rounds half away from zero | `Math.Round(x, MidpointRounding.AwayFromZero)` (plain `Math.Round` rounds half to even!) |
 | `int(x)` on a float truncates | `(long)x` (not `Convert.ToInt64`, which rounds) |
-| `str(2.0)` is `"2.0"`, `"%d" % x`, `"%.2f" % x` | check each format by hand; `x.ToString(CultureInfo.InvariantCulture)` |
-| `Dictionary` keeps insertion order | use `List` for anything ordered; `Dictionary` order in C# is not guaranteed |
+| `str(2.0)` is `"2.0"`, `"%d" % x`, `"%.2f" % x` | `GdFormat.Str(x)` and `GdFormat.F(fmt, args)` (port/core/Gd; Godot-exact, `"%.1f" % 2.25` is `"2.2"`). Never `ToString`/`string.Format` for such text |
+| `Dictionary` keeps insertion order | `GdDict<K, V>` (port/core/Gd: GDScript's order rules) or a `List`; C# `Dictionary` order is not guaranteed |
 | `String.length()`, `unicode_at(i)` count code points | C# strings are UTF-16: use `char.ConvertToUtf32` for non-ASCII |
 | `x in [2, 3, 4]` | `x == 2 \|\| x == 3 \|\| x == 4` |
 | `match` with fall-through lists `1, 8:` | `case 1: case 8:` |
