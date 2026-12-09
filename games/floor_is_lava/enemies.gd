@@ -42,7 +42,7 @@ const KINDS := {
 	"rat": {"model": "critters/rat", "fit": Vector3(0, 0, 0.85), "fly": false, "spd": [1.5, 3.8], "hop": 1.6,
 		"push": [5.0, 2.8, 0.35], "voice": "fil_en_squeak", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Rat_Idle"], "walk": ["Rat_Walk"], "run": ["Rat_Run"], "attack": ["Rat_Attack"], "jump": ["Rat_Jump"], "die": ["Rat_Death"]}},
-	"raccoon": {"model": "critters/raccoon", "fit": Vector3(0, 0, 1.0), "fly": false, "spd": [1.3, 3.5], "hop": 2.0,
+	"raccoon": {"model": "critters/raccoon", "fit": Vector3(0, 0, 1.7), "fly": false, "spd": [1.3, 3.5], "hop": 2.0,
 		"push": [6.0, 3.0, 0.45], "voice": "fil_en_hiss", "pitch": 1.1, "yaw": 0.0,
 		"clips": {"idle": ["Idle", "Idle_Eating"], "walk": ["Walk"], "run": ["Run"], "attack": ["Headbutt"], "jump": ["Jump_Loop"], "die": ["Death"]}},
 	"wasp": {"model": "critters/wasp", "fit": Vector3(0.75, 0, 0.75), "fly": true, "spd": [1.8, 3.4], "lift": 0.0,
@@ -52,6 +52,7 @@ const KINDS := {
 		"push": [6.5, 3.0, 0.4], "voice": "fil_en_whir", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Robot_Idle"], "walk": ["Robot_Walking"], "run": ["Robot_Running"], "attack": ["Robot_Punch"], "jump": ["Robot_Jump"], "die": ["Robot_Death"]}},
 	"ghost": {"model": "critters/ghost", "fit": Vector3(0, 1.3, 0), "fly": true, "spd": [1.0, 2.7], "lift": 0.0,
+		"tint": {"Ghost_Main": Color(0.9, 0.92, 0.97)},   # (a pale sheet, not the model's purple)
 		"push": [5.0, 4.0, 0.6], "voice": "fil_en_boo", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Flying_Idle"], "walk": ["Flying_Idle"], "run": ["Fast_Flying"], "attack": ["Headbutt", "Punch"], "die": ["Death"]}},
 	"cat": {"model": "lunch/alley-cat", "fit": Vector3(0, 0, 0.95), "fly": false, "spd": [1.4, 4.0], "hop": 2.4,
@@ -60,7 +61,7 @@ const KINDS := {
 	"dog": {"model": "lunch/pup", "fit": Vector3(0, 0, 1.05), "fly": false, "spd": [1.6, 3.8], "hop": 1.6,
 		"push": [7.0, 3.0, 0.45], "voice": "fil_en_bark", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Idle", "Idle_Eating"], "walk": ["Walk"], "run": ["Run"], "attack": ["Headbutt"], "jump": ["Jump_Loop"], "die": ["Death"]}},
-	"bat": {"model": "critters/bat", "fit": Vector3(0.75, 0, 0), "fly": true, "spd": [2.2, 3.6], "lift": 0.0,
+	"bat": {"model": "critters/bat", "fit": Vector3(0, 0.9, 0), "fly": true, "spd": [2.2, 3.6], "lift": 0.0,
 		"push": [4.5, 2.5, 0.4], "voice": "fil_en_screech", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Bat_Flying"], "walk": ["Bat_Flying"], "run": ["Bat_Flying"], "attack": ["Bat_Attack", "Bat_Attack2"], "die": ["Bat_Death"]}},
 	"spider": {"model": "critters/spider", "fit": Vector3(1.25, 0, 0), "fly": false, "spd": [1.2, 3.3], "hop": 2.2,
@@ -821,6 +822,8 @@ func _make(kind: String) -> Dictionary:
 	var v := {"n": n, "body": body, "kind": kind, "fly": d.fly, "st": S_WANDER, "amb": randf_range(3.0, 7.0), "phase": randf() * TAU}
 	var holder := Models.place(body, str(d.model), Vector3.ZERO, d.fit)
 	if holder != null:
+		for mat in (d.get("tint", {}) as Dictionary):
+			Models.tint(holder, [mat], d.tint[mat])
 		if d.fly:   # (its middle on the point: fliers hover round where the server has them)
 			var b := Models.bounds(holder)
 			holder.position.y = -(b.position.y + b.size.y * 0.5)
@@ -908,7 +911,7 @@ func _anim(v: Dictionary, speed: float) -> void:
 	match st:
 		S_TELL, S_STRIKE:
 			lg = "attack"
-			rate = 1.0 if st == S_TELL else 1.4
+			rate = 0.6 if st == S_TELL else 1.6   # (a slow wind-up, then the snap)
 		S_HOP:
 			lg = "jump"
 		S_DIE:
