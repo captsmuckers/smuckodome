@@ -284,3 +284,18 @@ namespace SmuckoDome.Core.Blackjack
 | Godot `RandomNumberGenerator`, global `seed`/`rand*`, `Array.shuffle`/`pick_random` | `Rng/Pcg32.cs`, `Rng/GodotRng.cs`, `Rng/GodotGlobalRandom.cs` | `tests/Rng/GodotRngTests.cs` (9) | 8 cases, 516 items, about 24,000 draws over 64 seeds |
 | `scripts/procgen/seeded.gd` (draw helpers, `mix`, `derive`, `layout_hash`; not the symmetry helpers yet) | `Procgen/Seeded.cs` | `tests/Procgen/SeededTests.cs` (4) | 4 cases, 833 items |
 | `games/blackjack/rules.gd` (all but `self_test`) | `Blackjack/BlackjackRules.cs` | `tests/Blackjack/BlackjackRulesTests.cs` (5) | 5 cases, 2,473 items |
+| `scripts/press_track.gd` (L1-01) | `Net/PressTrack.cs` | `tests/Net/PressTrackTests.cs` (1) | 1 case, 318 items |
+| `scripts/looks.gd` (L1-02) | `Players/Looks.cs` | `tests/Players/LooksTests.cs` (2) | 2 cases, 336 items |
+| `scripts/feel/climb.gd`, `scripts/feel/profiles.gd` (L1-03) | `Feel/ClimbTable.cs`, `Feel/Profiles.cs` | `tests/Feel/ClimbTableTests.cs` (1), `ProfilesTests.cs` (2) | 3 cases, 18 items |
+| `GdVar` Int/Float/Truthy/Equal, `GdJson` Parse/Stringify (L1-00a, L1-00b) | `Gd/GdVar.cs` | `tests/Gd/GdVarTests.cs` (6), `GdJsonTests.cs` (4) | 7 cases, 2,090 items |
+| `scripts/lobby/casino/store.gd`, `help.gd` (L1-05) | `Casino/Store.cs`, `Casino/Help.cs` | `tests/Casino/CasinoStoreTests.cs` (1), `CasinoHelpTests.cs` (2) | 3 cases, 30 items |
+| `scripts/teams.gd` (L1-13; not overlay/dress) | `Teams/TeamPlanner.cs` | `tests/Teams/TeamPlannerTests.cs` (6, 2 property) | 4 cases, 641 items |
+| `scripts/modes/ltw_races.gd` tables + team_tower/team_branch/special_lines/shoots (L1-11a) | `TowerWars/Races.cs` | `tests/TowerWars/RacesTests.cs` (7) | 6 of the 9 tower_wars cases |
+| `scripts/procgen/seeded.gd` symmetry helpers (L1-16) | `Procgen/Seeded.Symmetry.cs` | `tests/Procgen/SymmetryTests.cs` (3) | 3 cases, 685 items |
+| `scripts/procgen/walk.gd` (L1-17) | `Procgen/Walk.cs` | `tests/Procgen/WalkTests.cs` (2) | 2 cases, 200 items |
+| `scripts/procgen/reach.gd` (L1-18) + player.gd PK_* constants | `Procgen/Reach*.cs`, `Feel/PlayerConsts.cs` | `tests/Procgen/ReachLimitsTests.cs` (6), `ReachGraphTests.cs` (3), `tests/Feel/PlayerConstsTests.cs` (1) | 10 cases, 2,000 items |
+| `games/artillery/weapons.gd`, `names.gd` (L1-06) | `Artillery/Weapons.cs`, `Artillery/Names.cs` | `tests/Artillery/WeaponsTests.cs` (3), `NamesTests.cs` (3) | about 2,300 items |
+
+Export notes: `scripts/entities/player.gd` does not compile under `--script` (it names the Net/Boot autoloads);
+`tools/port_export/reach.gd` shows the workaround (compile the real source with that preload swapped for an inner
+class holding the constants). The day_id items in `economy` use this machine's timezone bias for the "real" calls.

@@ -50,7 +50,8 @@ namespace SmuckoDome.Core.Net
 
         public bool Has(Buttons b) => (Held & b) != 0;
 
-        /// <summary>A bot / lab input: move + buttons, aim (0,0,-1), no camera.</summary>
+        /// <summary>A bot / lab input: Move = move, Held = held, Aim (0,0,-1), CamOrigin all float.PositiveInfinity
+        /// ("no camera"), everything else zero (Raw, PressCounters, GrabFrames, ThrowFrames, Seq).</summary>
         public static InputFrame Of(Vector2 move, Buttons held) => throw new NotImplementedException();
     }
 
@@ -81,8 +82,25 @@ namespace SmuckoDome.Core.Net
         void Read(NetReader r);
     }
 
-    /// <summary>Byte writer for <see cref="INetMessage"/>. Little-endian; strings as UTF-8 with a varint length.
-    /// Bodies: local model, card L1-000e (with a round-trip test).</summary>
+    /// <summary>Byte writer for <see cref="INetMessage"/>. New code (no GDScript source: Godot serialized RPC
+    /// arguments itself). Bodies: local model, card L1-00c; tests port/tests/Net/NetCodecTests.cs.
+    /// The byte layout is fixed (both ends and the tests rely on it):
+    /// <list type="bullet">
+    /// <item>Bool: 1 byte, 1 = true, 0 = false. Byte: 1 byte.</item>
+    /// <item>Int: 4 bytes, Long: 8 bytes, two's complement, little-endian (lowest byte first).</item>
+    /// <item>Float: the 4 IEEE-754 bytes, Double: the 8 IEEE-754 bytes, little-endian (BitConverter order on x86;
+    /// use BitConverter.SingleToInt32Bits / DoubleToInt64Bits and write the integer little-endian).</item>
+    /// <item>VarInt: zig-zag (<c>(v &lt;&lt; 1) ^ (v &gt;&gt; 63)</c> as ulong), then 7 bits per byte, lowest group first,
+    /// high bit 0x80 set on every byte except the last. 0 -> 00, -1 -> 01, 1 -> 02, 63 -> 7E, -64 -> 7F, 64 -> 80 01,
+    /// long.MaxValue -> FE FF FF FF FF FF FF FF FF 01 (10 bytes).</item>
+    /// <item>String: VarInt(number of UTF-8 bytes), then the UTF-8 bytes (no BOM, no terminator).</item>
+    /// <item>Vec2: Float X, Y. Vec3: Float X, Y, Z. Quat: Float X, Y, Z, W. Color: Float R, G, B, A.</item>
+    /// <item>Var: one tag byte, then the value: 0 null; 1 bool (Bool); 2 integer (VarInt; C# int/long/short/byte...);
+    /// 3 float (Double; C# double or float); 4 string (String); 5 list (VarInt count, then each element as Var;
+    /// any IList); 6 dictionary (VarInt count, then per entry: key as String, value as Var; GdDict&lt;string, object?&gt;
+    /// in insertion order). Any other C# type throws ArgumentException.</item>
+    /// </list>
+    /// The writer grows its buffer as needed; you may add private fields.</summary>
     public sealed class NetWriter
     {
         public void Bool(bool v) => throw new NotImplementedException();
@@ -101,11 +119,17 @@ namespace SmuckoDome.Core.Net
         /// <summary>A loose value (long/double/string/bool/null/List/GdDict) with a type tag: only for the few
         /// messages that carry free-form data (settings values, lab reports).</summary>
         public void Var(object? v) => throw new NotImplementedException();
+        /// <summary>The bytes written since construction or the last <see cref="Reset"/> (offset 0, count = length).
+        /// Valid until the next write.</summary>
         public ArraySegment<byte> ToSegment() => throw new NotImplementedException();
+        /// <summary>Forget everything written (length 0); keeps the buffer for reuse (no allocation per tick).</summary>
         public void Reset() => throw new NotImplementedException();
     }
 
-    /// <summary>Reader matching <see cref="NetWriter"/>. Throws on a short buffer (the receiver drops the message).</summary>
+    /// <summary>Reader matching <see cref="NetWriter"/> (same layout, see there). Reads from the segment's Offset
+    /// to Offset + Count only. Throws (any Exception) on a short buffer, a string length past the end or a negative
+    /// one, or an unknown Var tag (the receiver drops the message). Var gives long / double / string / bool / null /
+    /// List&lt;object?&gt; / GdDict&lt;string, object?&gt;. You may add private fields.</summary>
     public sealed class NetReader
     {
         public NetReader(ArraySegment<byte> data) => throw new NotImplementedException();
@@ -122,6 +146,7 @@ namespace SmuckoDome.Core.Net
         public Quaternion Quat() => throw new NotImplementedException();
         public Gd.Rgba Color() => throw new NotImplementedException();
         public object? Var() => throw new NotImplementedException();
+        /// <summary>True when every byte of the segment has been read.</summary>
         public bool AtEnd => throw new NotImplementedException();
     }
 }

@@ -1,0 +1,11 @@
+{"area":"artillery","case":"weapons_tables","count":9,"generator":"tools/port_export/artillery.gd","source":"games/artillery/weapons.gd","items":[
+{"id":"list[0] rocket","in":{"i":0},"out":{"ammo":-1,"color":[0.3499999940395355,0.4000000059604645,0.30000001192092896,1.0],"dmg":45,"id":"rocket","kind":"launched","knock":14.0,"name":"Rocket Launcher","radius":2.6,"speed":30.0,"wind":1.0}},
+{"id":"list[1] grenade","in":{"i":1},"out":{"ammo":-1,"bounce":0.45,"color":[0.25,0.3199999928474426,0.20000000298023224,1.0],"dmg":50,"fuse":3,"id":"grenade","kind":"thrown","knock":14.0,"name":"Frag Grenade","radius":2.6,"speed":20.0,"wind":0.0}},
+{"id":"list[2] shotgun","in":{"i":2},"out":{"ammo":-1,"color":[0.30000001192092896,0.2199999988079071,0.15000000596046448,1.0],"dmg":25,"id":"shotgun","kind":"hitscan","knock":12.0,"name":"Combat Shotgun","radius":0.9,"range":36.0,"shots":2}},
+{"id":"list[3] airstrike","in":{"i":3},"out":{"ammo":1,"bombs":5,"color":[0.5,0.5,0.550000011920929,1.0],"dmg":30,"id":"airstrike","kind":"strike","knock":11.0,"name":"Airstrike","radius":2.2,"spacing":1.8,"wind":0.35}},
+{"id":"list[4] jetpack","in":{"i":4},"out":{"ammo":2,"color":[0.6000000238418579,0.550000011920929,0.20000000298023224,1.0],"fuel":5.0,"id":"jetpack","kind":"jetpack","name":"Jump Pack"}},
+{"id":"list[5] plate","in":{"i":5},"out":{"ammo":2,"color":[0.550000011920929,0.5799999833106995,0.6200000047683716,1.0],"id":"plate","kind":"plate","len":3.0,"name":"Steel Plate","reach":7.0,"thick":0.45}},
+{"id":"list[6] skip","in":{"i":6},"out":{"ammo":-1,"color":[0.5,0.5,0.5,1.0],"id":"skip","kind":"skip","name":"Hold Position"}},
+{"id":"hazard mine","in":{"hazard":"mine"},"out":{"dmg":45,"fuse":1.0,"id":"mine","knock":13.0,"name":"Land Mine","radius":2.2,"trigger":1.4}},
+{"id":"hazard drum","in":{"hazard":"drum"},"out":{"dmg":50,"fuse":0.2,"id":"drum","knock":15.0,"name":"Fuel Drum","radius":3.0}}
+]}

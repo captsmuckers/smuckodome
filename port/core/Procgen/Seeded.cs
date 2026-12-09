@@ -15,7 +15,7 @@ namespace SmuckoDome.Core.Procgen
     /// Seeded randomness for procedural layouts: one stream per (seed, salts...). Bit-exact with the Godot
     /// build (tests/Procgen/SeededTests.cs against golden/procgen).
     /// </summary>
-    public sealed class Seeded
+    public sealed partial class Seeded
     {
         public readonly GodotRng Rng;
         public readonly long SeedUsed;

@@ -2,8 +2,8 @@
 # The gate for the Unity-port pure-logic library (port/HARNESS.md).
 #   port/run_checks.sh                 build + all tests
 #   port/run_checks.sh Blackjack       only test classes whose full name contains "Blackjack" (quick loop)
-#   port/run_checks.sh --locked        also fail if port/golden or port/tests/Harness differ from git HEAD
-#                                      (the overnight runner uses this: a task may never edit expected data)
+#   port/run_checks.sh --locked        also fail if port/golden, port/tests, tools/port_export*, the build files
+#                                      or this script differ from git HEAD (overnight runner: a task may never edit the spec)
 # Prints one line per test class, the first failures in full, then RESULT. Exit 0 only if everything passed.
 set -uo pipefail
 PORT="$(cd "$(dirname "$0")" && pwd)"
@@ -53,10 +53,14 @@ if find "$PORT/core" \( -name bin -o -name obj \) -type d | grep -q .; then
 	fail=1
 fi
 if [ "$locked" = 1 ]; then
-	if ! git -C "$REPO" diff --quiet HEAD -- port/golden port/tests/Harness \
-		|| [ -n "$(git -C "$REPO" ls-files --others --exclude-standard -- port/golden port/tests/Harness)" ]; then
-		say "FAIL  locked: port/golden or port/tests/Harness changed (expected data and the harness are read-only):"
-		git -C "$REPO" status --short -- port/golden port/tests/Harness | sed 's/^/      /'
+	# The spec is read-only for a port task: expected data, every test, the exporters, the build files and this gate.
+	locked_paths=(port/golden port/tests tools/port_export.gd tools/port_export.sh tools/port_export
+		port/dotnet/SmuckoDome.Core.csproj port/dotnet/SmuckoDome.Core.Tests.csproj port/dotnet/Directory.Build.props
+		port/dotnet/.gitignore port/SmuckoDome.Port.sln port/run_checks.sh)
+	if ! git -C "$REPO" diff --quiet HEAD -- "${locked_paths[@]}" \
+		|| [ -n "$(git -C "$REPO" ls-files --others --exclude-standard -- "${locked_paths[@]}")" ]; then
+		say "FAIL  locked: tests, golden data, exporters, build files or run_checks.sh changed (they are read-only; undo with: git checkout HEAD -- <file>, delete new files there):"
+		git -C "$REPO" status --short -- "${locked_paths[@]}" | sed 's/^/      /'
 		fail=1
 	fi
 fi
