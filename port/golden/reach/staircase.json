@@ -1,0 +1,12 @@
+{"area":"reach","case":"staircase","count":10,"generator":"tools/port_export/reach.gd","source":"scripts/procgen/reach.gd","items":[
+{"id":"staircase []","in":{"kinds":[]},"out":true},
+{"id":"staircase [\"step\"]","in":{"kinds":["step"]},"out":true},
+{"id":"staircase [\"step\", \"drop\"]","in":{"kinds":["step","drop"]},"out":true},
+{"id":"staircase [\"jump\"]","in":{"kinds":["jump"]},"out":false},
+{"id":"staircase [\"step\", \"grab\"]","in":{"kinds":["step","grab"]},"out":false},
+{"id":"staircase [\"hop\"]","in":{"kinds":["hop"]},"out":false},
+{"id":"staircase [\"off\"]","in":{"kinds":["off"]},"out":false},
+{"id":"staircase [\"exit\"]","in":{"kinds":["exit"]},"out":true},
+{"id":"staircase [\"drop\", \"exit\", \"step\"]","in":{"kinds":["drop","exit","step"]},"out":true},
+{"id":"staircase [\"walk\"]","in":{"kinds":["walk"]},"out":true}
+]}
