@@ -1,0 +1,9 @@
+{"area":"wallet","case":"per_award","count":7,"generator":"tools/port_export/wallet.gd","source":"scripts/wallet.gd","items":[
+{"id":"per_award win","in":{"kind":"win"},"out":30},
+{"id":"per_award fame","in":{"kind":"fame"},"out":20},
+{"id":"per_award shame","in":{"kind":"shame"},"out":10},
+{"id":"per_award ","in":{"kind":""},"out":0},
+{"id":"per_award pay:5","in":{"kind":"pay:5"},"out":0},
+{"id":"per_award WIN","in":{"kind":"WIN"},"out":0},
+{"id":"per_award other","in":{"kind":"other"},"out":0}
+]}
