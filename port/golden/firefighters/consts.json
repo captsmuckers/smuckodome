@@ -1,0 +1,3 @@
+{"area":"firefighters","case":"consts","count":1,"generator":"tools/port_export/firefighters.gd","source":"scripts/modes/firefighters.gd","items":[
+{"id":"consts","in":{},"out":{"ammo_max":3,"basket":[-17.0,1.25,0.0],"basket_r":0.75,"cat_lady_x":-17.0,"cat_repair":3.0,"crate_x":3.0,"crate_z":6.0,"depth":8.0,"drain_max":0.6,"drain_min":0.25,"fence_h":2.6,"front_z":10.0,"grow":0.08,"hp_max":100.0,"hydrant_x":[-8.5,8.5,0.0],"hydrant_z":5.6,"neighbors":[[1,3],[0,2,4],[1,5],[0,4],[1,3,5],[2,4]],"refill_t":0.45,"room_x":[-4.5,0.0,4.5],"room_y":[1.7,4.7],"round_time":90.0,"soak_enemy":0.8,"soak_mate":0.9,"spray_r":2.0,"spray_rate":0.4,"spread_t":8.0,"tether":15.0,"throw_aim":9.0,"throw_cd":0.5,"throw_flat":9.5,"throw_up":4.0,"time_left":90.0,"wall_h":6.6,"width":14.0}}
+]}
