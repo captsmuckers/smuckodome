@@ -252,31 +252,179 @@ namespace SmuckoDome.Core.Economy
     /// </summary>
     public sealed class WalletStore
     {
-        public WalletStore(IFiles files, ICrypto crypto, IRunInfo run, ICosmeticsCatalog cosmetics) => throw new NotImplementedException();
+        readonly IFiles _files;
+        readonly ICrypto _crypto;
+        readonly IRunInfo _run;
+        readonly ICosmeticsCatalog _cosmetics;
+        readonly string _tag;
+        byte[]? _secret;
+
+        public WalletStore(IFiles files, ICrypto crypto, IRunInfo run, ICosmeticsCatalog cosmetics)
+        {
+            _files = files;
+            _crypto = crypto;
+            _run = run;
+            _cosmetics = cosmetics;
+            _tag = LabTag();
+        }
 
         /// <summary>:32-38 lab_tag: "" when run.Lab is ""; else "_lab_%d" from the first user arg "--port=N" whose N
         /// String.is_valid_int() (digits with an optional leading + or -; "+5" gives "_lab_5", "007" gives "_lab_7");
         /// else "_lab".</summary>
-        public string LabTag() => throw new NotImplementedException();
+        public string LabTag()
+        {
+            if (_run.Lab == "")
+                return "";
+            foreach (string a in _run.UserArgs)
+            {
+                if (!a.StartsWith("--port=", StringComparison.Ordinal))
+                    continue;
+                string v = a.Substring(7);   // str(a).substr(7): the prefix guarantees 7 chars
+                if (!IsValidInt(v))
+                    continue;
+                long n = long.Parse(v.StartsWith("+", StringComparison.Ordinal) ? v.Substring(1) : v);
+                return GdFormat.F("_lab_%d", n);
+            }
+            return "_lab";
+        }
+
+        /// <summary>String.is_valid_int(): an optional single leading '+' or '-', then one or more digits 0-9, nothing else.</summary>
+        static bool IsValidInt(string s)
+        {
+            int i = 0;
+            if (i < s.Length && (s[i] == '+' || s[i] == '-'))
+                i++;
+            if (i >= s.Length)
+                return false;
+            for (; i < s.Length; i++)
+                if (s[i] < '0' || s[i] > '9')
+                    return false;
+            return true;
+        }
+
+        string WalletPath(string key) => "wallets" + _tag + "/" + key + ".json";
+        string SecretPath => "wallet_secret" + _tag + ".txt";
+
         /// <summary>:41-42 key_of: sha256(token) first 32 hex chars.</summary>
-        public string KeyOf(string token) => throw new NotImplementedException();
+        public string KeyOf(string token) => _crypto.Sha256Hex(token).Substring(0, 32);
+
         /// <summary>:56-59 load_wallet: FromJson(parsed file if it is a JSON object, else null); missing file = fresh wallet.</summary>
-        public Wallet Load(string key) => throw new NotImplementedException();
+        public Wallet Load(string key)
+        {
+            string? text = _files.ReadOrNull(WalletPath(key));
+            GdDict<string, object?>? d = null;
+            if (text != null)
+                d = GdJson.Parse(text) as GdDict<string, object?>;
+            return WalletRules.FromJson(d, _cosmetics);
+        }
+
         /// <summary>:98-110 save_wallet: w.Rev += 1, then writes GdJson.Stringify(ToJson(w), "  ").</summary>
-        public void Save(string key, Wallet w) => throw new NotImplementedException();
+        public void Save(string key, Wallet w)
+        {
+            w.Rev += 1;
+            _files.MakeDir("wallets" + _tag);
+            _files.WriteAtomic(WalletPath(key), GdJson.Stringify(WalletRules.ToJson(w), "  "));
+        }
+
         /// <summary>:209-221 the server secret: file text strip_edges (GdStrings.StripEdges); if it is not 64 characters of
         /// hex (either case), make crypto.RandomBytes(32), write its lowercase hex, use it. Cached after the first call.</summary>
-        public byte[] Secret() => throw new NotImplementedException();
+        public byte[] Secret()
+        {
+            if (_secret != null && _secret.Length > 0)
+                return _secret;
+            string text = GdStrings.StripEdges(_files.ReadOrNull(SecretPath) ?? "");
+            if (!IsValidHex(text))
+            {
+                byte[] made = _crypto.RandomBytes(32);
+                text = ToHex(made);
+                _files.WriteAtomic(SecretPath, text);
+            }
+            _secret = FromHex(text);
+            return _secret;
+        }
+
+        /// <summary>The secret file is valid when it is exactly 64 characters, all 0-9 a-f A-F.</summary>
+        static bool IsValidHex(string s)
+        {
+            if (s.Length != 64)
+                return false;
+            foreach (char c in s)
+            {
+                bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                if (!hex)
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>Lowercase hex of bytes (Convert.ToHexString is not in netstandard2.1).</summary>
+        static string ToHex(byte[] bytes)
+        {
+            var sb = new System.Text.StringBuilder(bytes.Length * 2);
+            foreach (byte b in bytes)
+                sb.Append(b.ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
+            return sb.ToString();
+        }
+
+        /// <summary>Hex text (either case) back to bytes.</summary>
+        static byte[] FromHex(string hex)
+        {
+            var b = new byte[hex.Length / 2];
+            for (int i = 0; i < b.Length; i++)
+                b[i] = Convert.ToByte(hex.Substring(2 * i, 2), 16);
+            return b;
+        }
+
         /// <summary>:225-226 server_id: crypto.Sha256Hex(lowercase hex of Secret()) first 12 characters.</summary>
-        public string ServerId() => throw new NotImplementedException();
+        public string ServerId() => _crypto.Sha256Hex(ToHex(Secret())).Substring(0, 12);
+
         /// <summary>:234-241 signed_copy: Data = GdJson.Stringify of the 15-key dictionary at :235-240 (key, rev, coins, owned,
         /// outfit, earned, name, chips, chips_day, pity_t, chips_bought, chips_bought_day, chips_cashed, chips_cashed_day,
         /// chips_gift; Stringify sorts keys), Sig = crypto.HmacSha256Hex(Secret(), Data) (:229-230), Server = ServerId().</summary>
-        public SignedCopy SignedCopy(string key, Wallet w) => throw new NotImplementedException();
+        public SignedCopy SignedCopy(string key, Wallet w)
+        {
+            var d = new GdDict<string, object?>();
+            d["key"] = key;
+            d["rev"] = w.Rev;
+            d["coins"] = w.Coins;
+            var owned = new List<object?>();
+            foreach (string id in w.Owned)
+                owned.Add(id);
+            d["owned"] = owned;
+            var outfit = new GdDict<string, object?>();
+            foreach (var kv in w.Outfit)
+                outfit[kv.Key] = kv.Value;
+            d["outfit"] = outfit;
+            d["earned"] = w.Earned;
+            d["name"] = w.Name;
+            d["chips"] = w.Chips;
+            d["chips_day"] = w.ChipsDay;
+            d["pity_t"] = w.PityT;
+            d["chips_bought"] = w.ChipsBought;
+            d["chips_bought_day"] = w.ChipsBoughtDay;
+            d["chips_cashed"] = w.ChipsCashed;
+            d["chips_cashed_day"] = w.ChipsCashedDay;
+            d["chips_gift"] = w.ChipsGift;
+            string data = GdJson.Stringify(d);
+            return new SignedCopy { Server = ServerId(), Data = data, Sig = _crypto.HmacSha256Hex(Secret(), data) };
+        }
+
         /// <summary>:245-254 check_copy: the wallet (FromJson of the parsed data) if genuine and theirs, else null.
         /// null copy = not a Dictionary. Refuses: server != ServerId(); data "" or longer than 20000 characters; sig wrong;
         /// data not a JSON object; its "key" (GdVar.Str) != key.</summary>
-        public Wallet? CheckCopy(SignedCopy? copy, string key) => throw new NotImplementedException();
+        public Wallet? CheckCopy(SignedCopy? copy, string key)
+        {
+            if (copy == null || copy.Server != ServerId())
+                return null;
+            string data = copy.Data;
+            if (data == "" || data.Length > 20000 || copy.Sig != _crypto.HmacSha256Hex(Secret(), data))
+                return null;
+            if (GdJson.Parse(data) is not GdDict<string, object?> d)
+                return null;
+            if (GdVar.Str(d.Get("key", (object?)"")) != key)
+                return null;
+            return WalletRules.FromJson(d, _cosmetics);
+        }
     }
 
     /// <summary>The signed wallet backup a client keeps (wallet.gd:234-241).</summary>
