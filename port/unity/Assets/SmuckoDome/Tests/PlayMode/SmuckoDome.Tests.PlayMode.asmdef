@@ -1,0 +1,25 @@
+{
+    "name": "SmuckoDome.Tests.PlayMode",
+    "rootNamespace": "SmuckoDome.Tests.PlayMode",
+    "references": [
+        "SmuckoDome.Core",
+        "SmuckoDome.Game",
+        "SmuckoDome.Net",
+        "SmuckoDome.App",
+        "UnityEngine.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false,
+    "optionalUnityReferences": []
+}

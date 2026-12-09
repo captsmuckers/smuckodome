@@ -1,0 +1,77 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Core.Gd;
+using UnityEngine;
+using Vec2 = System.Numerics.Vector2;
+using Vec3 = System.Numerics.Vector3;
+
+namespace SmuckoDome.Game.World
+{
+    /// <summary>
+    /// scripts/build.gd: everything is built in code (2,455 Build.* calls). Same names, same arguments, same units and
+    /// GODOT-space positions (converted with GdSpace inside). `parent` is the Transform to build under (Godot: the
+    /// parent Node; in a mode that is <c>transform</c>, GDScript's <c>self</c>). Rotations in degrees as in GDScript
+    /// (rot_deg is Godot euler degrees, converted inside). Returned GameObjects may be ignored.
+    /// On a dedicated server the visual-only calls (Model, Label, Board, Paint, Hint, Surround's models) return null
+    /// and build nothing (build.gd:285-286), but every collider is still built.
+    /// Look (materials, painted surfaces, ink outlines, water) is phase 3 Claude work: the first version may draw flat
+    /// colours (CONVENTIONS: no art changes during the port).
+    /// </summary>
+    public static class Build
+    {
+        /// <summary>build.gd:433 box: a coloured box, solid unless collide is false. Godot layer 1 static.</summary>
+        public static GameObject Box(Transform parent, Vec3 size, Vec3 pos, Rgba color, Vec3 rotDeg = default, bool collide = true) => throw new NotImplementedException();
+        /// <summary>build.gd:462 cyl.</summary>
+        public static GameObject Cyl(Transform parent, double radius, double height, Vec3 pos, Rgba color, Vec3 rotDeg = default, bool collide = true) => throw new NotImplementedException();
+        /// <summary>build.gd:291 collider: an invisible solid box (pairs with Model).</summary>
+        public static GameObject Collider(Transform parent, Vec3 size, Vec3 pos, double yawDeg = 0.0) => throw new NotImplementedException();
+        /// <summary>build.gd:705 barrier: an invisible PLAYER-ONLY wall (Godot layer 2; balls, pies and junk pass).</summary>
+        public static GameObject Barrier(Transform parent, Vec3 size, Vec3 pos) => throw new NotImplementedException();
+        /// <summary>build.gd:284 model: a Kenney model ("kit/name", scripts/models.gd), scaled to fit (0 = natural size).</summary>
+        public static GameObject? Model(Transform parent, string name, Vec3 pos, Vec3 fit = default, double yawDeg = 0.0, bool stretch = false) => throw new NotImplementedException();
+        /// <summary>build.gd:305 fence_line.</summary>
+        public static void FenceLine(Transform parent, Vec3 a, Vec3 b, string kind = "suburban/fence", double seg = 1.75, double h = 1.0) => throw new NotImplementedException();
+        /// <summary>build.gd:326 surround: neighbours' houses and trees outside the play area (seeded by seedN).</summary>
+        public static void Surround(Transform parent, Vec3 center, Vec2 half, int seedN = 1, string sides = "nswe", double gap = 9.0) => throw new NotImplementedException();
+        /// <summary>build.gd:418 fence_wall.</summary>
+        public static void FenceWall(Transform parent, Vec3 size, Vec3 pos, Rgba? color = null) => throw new NotImplementedException();
+        /// <summary>build.gd:514 wall: a wall from (x0, z0) to (x1, z1).</summary>
+        public static GameObject Wall(Transform parent, double x0, double z0, double x1, double z1, double baseY, double h, Rgba color, double thick = 0.3) => throw new NotImplementedException();
+        /// <summary>build.gd:521 ramp.</summary>
+        public static GameObject Ramp(Transform parent, double width, double length, double rise, Vec3 center, double yawDeg, Rgba color) => throw new NotImplementedException();
+        /// <summary>build.gd:527 label: floating text (TextMeshPro 3D). Owner rule: prefer Board (a real sign) to floating text.</summary>
+        public static GameObject? Label(Transform parent, string text, Vec3 pos, int size = 64, Rgba? color = null, bool billboard = true) => throw new NotImplementedException();
+        /// <summary>build.gd:555 text_size / :562 fit_font (font size that fits a box, pixel size px).</summary>
+        public static Vec2 TextSize(string text, int size, double px) => throw new NotImplementedException();
+        public static int FitFont(string text, Vec2 box, double px, int lo = 16, int hi = 64) => throw new NotImplementedException();
+        /// <summary>build.gd:574 board: a wooden sign with text.</summary>
+        public static GameObject? Board(Transform parent, string text, Vec3 pos, double yawDeg = 0.0, int size = 40, Rgba? ink = null) => throw new NotImplementedException();
+        /// <summary>build.gd:600 banner (team colours).</summary>
+        public static GameObject? Banner(Transform parent, string text, Vec3 pos, Rgba teamColor, double yawDeg = 0.0, int size = 72, double h = 2.4) => throw new NotImplementedException();
+        /// <summary>build.gd:605 paint: text painted flat on the ground.</summary>
+        public static GameObject? Paint(Transform parent, string text, Vec3 pos, int size = 96, Rgba? color = null, double yawDeg = 0.0) => throw new NotImplementedException();
+        /// <summary>build.gd:616 hint: text that fades in only near it.</summary>
+        public static GameObject? Hint(Transform parent, string text, Vec3 pos, int size = 30, Rgba? color = null, double near = 12.0) => throw new NotImplementedException();
+        /// <summary>build.gd:633 add_parts: a prop's shapes from spawn data "parts" ([{shape, size/radius/height, offset, color, nocol}...]).</summary>
+        public static List<GameObject> AddParts(Transform body, IReadOnlyList<GdDict<string, object?>> parts, bool visual = true) => throw new NotImplementedException();
+        /// <summary>build.gd:688 parts_radius (pure: port in phase 1 as Core.World.PartsMath if needed).</summary>
+        public static double PartsRadius(IReadOnlyList<GdDict<string, object?>> parts) => throw new NotImplementedException();
+        /// <summary>build.gd:69 surface_of(color): the painted surface a colour gets ("grass", "asphalt", "siding"...). Pure.</summary>
+        public static string SurfaceOf(Rgba c) => throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Godot physics layers (bit n-1 of collision_layer) to Unity layers. Unity reserves 0-5 for built-ins, so the
+    /// mapping is a table, filled in phase 2 when the layers are named in ProjectSettings/TagManager:
+    ///   Godot 1 (world/static, bit 1)  -&gt; Unity 0 "Default"
+    ///   Godot 2 (player-only barriers) -&gt; Unity 6 "Barrier"
+    ///   Godot 23 (button picking, 1 &lt;&lt; 22) -&gt; Unity 7 "ButtonPick"
+    ///   (others: grep collision_layer / collision_mask in scripts/ and games/ and add rows here)
+    /// </summary>
+    public static class PhysicsLayers
+    {
+        public static int UnityLayerOf(int godotLayer) => throw new NotImplementedException();
+        /// <summary>A Godot mask (bits) as a Unity LayerMask value.</summary>
+        public static int UnityMaskOf(uint godotMask) => throw new NotImplementedException();
+    }
+}

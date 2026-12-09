@@ -1,0 +1,20 @@
+{
+    "name": "SmuckoDome.Editor",
+    "rootNamespace": "SmuckoDome.Editor",
+    "references": [
+        "SmuckoDome.Core",
+        "SmuckoDome.Game",
+        "SmuckoDome.App"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

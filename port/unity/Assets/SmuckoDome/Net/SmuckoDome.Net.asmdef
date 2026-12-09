@@ -1,0 +1,17 @@
+{
+    "name": "SmuckoDome.Net",
+    "rootNamespace": "SmuckoDome.Net",
+    "references": [
+        "SmuckoDome.Core",
+        "FishNet.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

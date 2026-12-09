@@ -1,0 +1,21 @@
+{
+    "name": "SmuckoDome.App",
+    "rootNamespace": "SmuckoDome.App",
+    "references": [
+        "SmuckoDome.Core",
+        "SmuckoDome.Game",
+        "SmuckoDome.Net",
+        "FishNet.Runtime",
+        "Unity.InputSystem",
+        "SmuckoDome.Modes.Template"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

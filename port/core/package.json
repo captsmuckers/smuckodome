@@ -1,0 +1,8 @@
+{
+  "name": "com.smuckodome.core",
+  "version": "0.1.0",
+  "displayName": "SmuckoDome Core",
+  "description": "Engine-free game logic for SmuckoDome (rules, procgen, economy, settings). No UnityEngine references; also built and tested with dotnet (port/dotnet, port/tests).",
+  "unity": "6000.3",
+  "dependencies": {}
+}

@@ -1,0 +1,238 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Modes;
+using SmuckoDome.Core.Net;
+using SmuckoDome.Core.Records;
+using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.WorldButtons;
+using UnityEngine;
+using Vec2 = System.Numerics.Vector2;
+using Vec3 = System.Numerics.Vector3;
+
+namespace SmuckoDome.Game.Modes
+{
+    /// <summary>
+    /// The base of every mode: scripts/modes/mode.gd (a Node3D in Godot; here a MonoBehaviour on the "Mode" GameObject
+    /// that GameSession creates per match; the level is built under its transform and entities are its children).
+    ///
+    /// The split is the same as in Godot (mode.gd:2-3): <see cref="BuildStatic"/> runs on EVERY peer and must be
+    /// deterministic (same seed, same level); everything else runs on the server only. Client-side drawing goes in
+    /// <see cref="ClientFrame"/> (Godot _process on a client) and reads state the server sent.
+    ///
+    /// Port rule: a GDScript mode becomes a subclass; each GDScript override becomes an override of the method with the
+    /// same name in PascalCase. Defaults below are the GDScript defaults: a body that only returns a value is copied
+    /// here; a body with logic forwards to <see cref="Scoring"/> (Core) or is marked NotImplemented for the phase-3 card.
+    /// All positions are Godot space (System.Numerics.Vector3), see CONVENTIONS "Coordinates".
+    /// </summary>
+    public abstract class ModeBase : MonoBehaviour, IButtonHandler
+    {
+        // ------------------------------------------------------------------ colours (mode.gd:6-16)
+        public static readonly Rgba Grass = new Rgba(0.36f, 0.62f, 0.28f);
+        public static readonly Rgba Asphalt = new Rgba(0.22f, 0.22f, 0.24f);
+        public static readonly Rgba Wall = new Rgba(0.93f, 0.88f, 0.78f);
+        public static readonly Rgba WallSee = new Rgba(0.93f, 0.88f, 0.78f, 0.45f);
+        public static readonly Rgba Wood = new Rgba(0.55f, 0.38f, 0.22f);
+        public static readonly Rgba DarkWood = new Rgba(0.32f, 0.2f, 0.12f);
+        public static readonly Rgba White = new Rgba(0.95f, 0.95f, 0.95f);
+        public static readonly Rgba Black = new Rgba(0.08f, 0.08f, 0.08f);
+        public static readonly Rgba Water = new Rgba(0.3f, 0.6f, 1.0f, 0.6f);
+
+        // ------------------------------------------------------------------ config (mode.gd:18-60); set in the subclass constructor-equivalent Configure()
+        public IGame Game = null!;
+        public string Title = "MODE";
+        public string Blurb = "";
+        public double KillY = -12.0;
+        public Vec3 CamOffset = new Vec3(0, 11, 10);
+        public bool CamFixed;
+        public double CamDist = 7.5;
+        public double CamPitch = -22.0;
+        public double CamYaw;
+        /// <summary>"party" | "shooter" | "platformer" (scripts/feel/profiles.gd).</summary>
+        public string MoveProfile = "party";
+        public Vec3 CamFocus;
+        public Vec3 SpawnCenter = new Vec3(0, 1.5f, 0);
+        /// <summary>mode.gd:33: -1 = no clock; the base ServerTick counts it down; IsOver when it hits 0.</summary>
+        public double TimeLeft = -1.0;
+        public bool AllowTape;
+        public bool AllowPlace = true;
+        /// <summary>mode.gd:51 feel_off: "jump", "upright", "shadow".</summary>
+        public List<string> FeelOff = new List<string>();
+        public double TapeFlexDeg;
+        public double TapeSnapLoad;
+        public double TapeSnapTime = 0.4;
+        /// <summary>mode.gd:55 teams: peer -&gt; 0/1.</summary>
+        public GdDict<int, int> Teams = new GdDict<int, int>();
+        /// <summary>mode.gd:619 team_plan (scripts/teams.gd), set before ServerStart.</summary>
+        public GdDict<int, int> TeamPlan = new GdDict<int, int>();
+        public bool Practicing;
+        /// <summary>mode.gd:60 net_zones: interest areas for snapshots (the yard / casino only).</summary>
+        public bool NetZones;
+        /// <summary>mode.gd:224 play_areas: hard-wall boxes (wall audit).</summary>
+        public List<Aabb> PlayAreas = new List<Aabb>();
+        /// <summary>mode.gd:498 results_format ("" = META type).</summary>
+        public string ResultsFormat = "";
+        /// <summary>NEW: own-player movement prediction for this mode (feel guide tier 2; off until a mode is tuned for it).</summary>
+        public bool PredictMovement;
+
+        /// <summary>Awards, scores, lives, MVP and match pay (mode.gd:302-557 without the engine parts).</summary>
+        public ModeScoring Scoring = null!;
+
+        /// <summary>Called once right after the component is created, before BuildStatic (the GDScript _init).
+        /// Set the config fields here.</summary>
+        public virtual void Configure() { }
+
+        // ------------------------------------------------------------------ lifecycle (mode.gd:75-93)
+        /// <summary>Every peer: build the level (deterministic).</summary>
+        public virtual void BuildStatic() { }
+        /// <summary>Server: the match starts.</summary>
+        public virtual void ServerStart() { }
+        /// <summary>Server: one physics tick (60 Hz). Base: counts TimeLeft down (mode.gd:83-85).</summary>
+        public virtual void ServerTick(double dt) { if (TimeLeft > 0.0) TimeLeft = Math.Max(0.0, TimeLeft - dt); }
+        /// <summary>Every client frame (Godot _process on the mode, client side): draw from received state.</summary>
+        public virtual void ClientFrame(double dt) { }
+        public virtual bool IsOver() => TimeLeft == 0.0;
+        public virtual string ResultsText() => "";
+
+        // ------------------------------------------------------------------ pre-match (mode.gd:96-129)
+        public virtual double PracticeTime() => 300.0;
+        /// <summary>mode.gd:107-111 setting(id): the settled value on the server, the schema default elsewhere.</summary>
+        public object? Setting(string id) => throw new NotImplementedException();
+        /// <summary>mode.gd:116-117.</summary>
+        public bool IsAway(int pid) => Game.Prematch != null && Game.Prematch.IsAway(pid);
+        public virtual string LevelKey() => "";
+        public virtual List<Vec3> FlyoverPath() => new List<Vec3>();
+
+        // ------------------------------------------------------------------ HUD, spawning, events (mode.gd:132-202)
+        public virtual HudData Hud() => new HudData { Title = Title, Timer = TimeLeft };
+        public virtual Vec3 SpawnPoint(int pid, int idx) => SpawnCenter + new Vec3((idx % 4) * 1.3f - 1.95f, 0, (idx / 4) * 1.3f);
+        public virtual void OnPlayerSpawned(IPlayer p) { }
+        public virtual void OnPlayerLeft(int pid) { }
+        public virtual void OnPlayerFell(IPlayer p) => Respawn(p);
+        public virtual void OnPropFell(IProp prop) => Game.Despawn(prop.Eid);
+        public virtual void OnPropDamaged(IProp prop, double dollars, int who)
+        {
+            if (who != 0) Scoring.DamageBy[who] = Scoring.DamageBy.Get(who, 0.0) + dollars;
+        }
+        public virtual void OnPropJolt(IProp prop, double dv) { }
+        public virtual void OnSlap(IPlayer a, IEntity b) { }
+        public virtual void OnTape(IEntity a, IEntity b, int by) { }
+        public virtual void OnUntape(IEntity a, int by) { }
+        public virtual void OnTapeSnap(IEntity a, IEntity b) { }
+        public virtual void OnTool(IPlayer p, IEntity tool, double dt) { }
+        public virtual void OnShove(IPlayer a, IPlayer b) { }
+        public virtual void OnPaddle(IPlayer p, IVehicle v, int synced) { }
+        public virtual void OnSplat(IProp prop, IEntity body) { }
+        public virtual SpawnData SpawnData(int pid) => new SpawnData();
+        /// <summary>CLAUDE.md "prompt_for(player)": the key-chip prompt shown at the crosshair ("" = none).</summary>
+        public virtual string PromptFor(IPlayer p) => "";
+
+        // Carry hooks (mode.gd:39-46). PlacePlan: null = use the ghost; empty = no placing; else the mode's own spot.
+        public virtual PlacePlan? PlacePlanFor(IPlayer p, IEntity t) => null;
+        public virtual void OnPlaced(IPlayer p, IEntity t) { }
+        public virtual void OnCatch(IPlayer p, IEntity t) { }
+        public virtual void OnGrab(IPlayer p, IEntity t) { }
+        public virtual void OnRelease(IPlayer p, IEntity t, bool thrown) { }
+        /// <summary>true = handled; false = the free "place + tape" (only with AllowTape).</summary>
+        public virtual bool OnUseHeld(IPlayer p, IEntity t) => false;
+        /// <summary>A mode may remap controller buttons before the input is sent (game.gd:665-666).</summary>
+        public virtual Buttons LocalInputBits(Buttons b) => b;
+        /// <summary>Bots: what a bot presses (round_mode.gd:13, bots.gd:128-141). null = this mode has no bot AI (wander).</summary>
+        public virtual InputFrame? BotInput(int pid, double t) => null;
+
+        // ------------------------------------------------------------------ interest zones (mode.gd:57-68)
+        public virtual string NetZone(IEntity e) => "";
+        public virtual string PeerZone(int pid) => "";
+
+        // ------------------------------------------------------------------ helpers (mode.gd:207-299)
+        /// <summary>mode.gd:207-215 respawn: leave the vehicle, teleport to `where` (default a random spawn point + 0.5 up),
+        /// zero velocities. The random index uses the global generator (randi() % 4).</summary>
+        public void Respawn(IPlayer p, Vec3? where = null) => throw new NotImplementedException();
+        /// <summary>mode.gd:227-244 wall_in: invisible player walls round lo..hi (call from BuildStatic).</summary>
+        public void WallIn(Vec3 lo, Vec3 hi, double height = 45.0, bool floor = false, bool solid = false) => throw new NotImplementedException();
+        /// <summary>mode.gd:248-250.</summary>
+        public void WallInLevel(double margin = 1.0, bool floor = false) => throw new NotImplementedException();
+        /// <summary>mode.gd:255-273 level_box: the box round every static collider built so far.</summary>
+        public Aabb LevelBox() => throw new NotImplementedException();
+        public void ResetProp(IProp prop, Vec3 pos) => throw new NotImplementedException();
+        /// <summary>mode.gd:283-287 pname_of.</summary>
+        public string PNameOf(int pid) => throw new NotImplementedException();
+        /// <summary>mode.gd:290-295 players(): live bodies.</summary>
+        public List<IPlayer> Players() => throw new NotImplementedException();
+        public static bool InBox(Vec3 p, Vec3 lo, Vec3 hi)
+            => p.X >= lo.X && p.X <= hi.X && p.Y >= lo.Y && p.Y <= hi.Y && p.Z >= lo.Z && p.Z <= hi.Z;
+        /// <summary>mode.gd:347-349 furniture: spawn a valuable prop.</summary>
+        public IProp Furniture(string pname, SpawnData d, Vec3 pos, double yawDeg = 0.0) => throw new NotImplementedException();
+        /// <summary>mode.gd:513-517 everyone (peer ids with a body). RoundModeBase narrows it to the round.</summary>
+        public virtual List<int> Everyone() => throw new NotImplementedException();
+        public List<int> TeamIds(int t) => throw new NotImplementedException();
+        public List<IPlayer> TeamPlayers(int t) => throw new NotImplementedException();
+        public void AddScore(int pid, double n) => ModeScoring.Bump(Scoring.Scores, pid, n);
+        /// <summary>mode.gd:561-564 give_vehicle.</summary>
+        public IVehicle GiveVehicle(IPlayer p, string kind, Vec3 pos, double yaw = 0.0) => throw new NotImplementedException();
+
+        // ------------------------------------------------------------------ awards and results (mode.gd:352-525)
+        public int Award(List<string> lines, GdDict<int, double> d, string fmt, string kind = AwardKind.Fame) => Scoring.AwardTop(lines, d, fmt, kind);
+        public void Note(int pid, string title, string kind = AwardKind.Fame) => Scoring.Note(pid, title, kind);
+        public void NoteAll(IEnumerable<int> pids, string title) => Scoring.NoteAll(pids, title);
+        public bool IsBotId(int pid) => Scoring.IsBotId(pid);
+        public virtual double MvpScore(int pid) => Scoring.DefaultMvpScore(pid, MvpTiebreak());
+        public virtual GdDict<int, double> MvpTiebreak() => !Scoring.Scores.IsEmpty ? Scoring.Scores : Scoring.CreditBy;
+        public List<string> MatchPay() => Scoring.MatchPay(MvpScore, Teams, TeamName);
+        public virtual GdDict<string, RecordStat> RecordsStats() => new GdDict<string, RecordStat>();
+        public virtual GdDict<int, double> ResultsRank() => !Scoring.Scores.IsEmpty ? Scoring.Scores : Scoring.CreditBy;
+        public virtual string ResultsUnit() => !Scoring.Scores.IsEmpty ? "PTS" : (!Scoring.CreditBy.IsEmpty ? "$" : "");
+        public virtual List<int> TeamScore() => new List<int>();
+
+        // ------------------------------------------------------------------ teams (mode.gd:615-656)
+        public int TeamOf(int pid) => TeamRules.TeamOf(Teams, TeamPlan, pid);
+        /// <summary>Client: the YOU ARE &lt;TEAM&gt; camera turn (Vector3.Zero = don't turn).</summary>
+        public virtual Vec3 HomeDir(int team, Vec3 from) => Vec3.Zero;
+        public virtual string TeamName(int t) => TeamRules.DefaultTeamName(t);
+        public SpawnData TeamSpawnData(int pid) => throw new NotImplementedException();
+
+        // ------------------------------------------------------------------ voice (mode.gd:567-612)
+        /// <summary>Polled 5x a second: the speaker's effect ("" = normal; default ghost when eliminated / out of lives).</summary>
+        public virtual string VoiceFx(int pid) => throw new NotImplementedException();
+        public void VoiceEffect(int pid, string fxName) => throw new NotImplementedException();
+        public void ClearVoiceEffect(int pid) => throw new NotImplementedException();
+        public double VoiceLevel(int pid) => throw new NotImplementedException();
+
+        // ------------------------------------------------------------------ unstuck (mode.gd:732-798)
+        public virtual Vec3 UnstuckPoint(IPlayer p) => throw new NotImplementedException();
+        /// <summary>"" = allowed, else the reason shown.</summary>
+        public virtual string UnstuckAllowed(IPlayer p) => "";
+        public virtual void Unstuck(IPlayer p, Vec3 at) => Respawn(p, at);
+        public virtual string DebugSummary(IPlayer p) => "";
+        public Vec3 SafeSpot(IPlayer p, List<Vec3> cands) => throw new NotImplementedException();
+        public Vec3? StandingSpot(IPlayer p, Vec3 c) => throw new NotImplementedException();
+
+        // ------------------------------------------------------------------ world buttons (mode.gd:801-844)
+        /// <summary>The mode's world buttons (made on first use; create them in BuildStatic so every peer has them).</summary>
+        public IWorldButtons WorldBtns => throw new NotImplementedException();
+        public bool ButtonHover(int pid) => throw new NotImplementedException();
+        string IButtonHandler.HandlerId => "m";
+        public virtual void OnButton(int pid, string bid) { }
+        public virtual bool ButtonEnabled(int pid, string bid) => true;
+        public virtual void ButtonRefused(int pid, string bid, string why) { }
+        public virtual void OnHold(int pid, string bid, double dt) { }
+        public virtual bool ButtonLit(string bid) => true;
+        public virtual string ButtonLabel(string bid) => "";
+        public virtual string ButtonChip(string bid, bool lit) => "";
+        public virtual LedText? LedTextFor(string lid) => null;
+        /// <summary>The actions that press a button now (default grab and use).</summary>
+        public virtual Buttons ButtonActions() => Buttons.Grab | Buttons.Use;
+    }
+
+    /// <summary>mode.gd:40-41 place_plan result {"xf", "box", "ok", "why"}; Empty = no placing.</summary>
+    public sealed class PlacePlan
+    {
+        public bool Empty;
+        public Vec3 Position;
+        public float Yaw;
+        public Vec3 BoxSize;
+        public bool Ok;
+        /// <summary>The word shown on red, e.g. "Blocked".</summary>
+        public string Why = "";
+    }
+}
