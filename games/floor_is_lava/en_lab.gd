@@ -14,6 +14,8 @@ extends RefCounted
 ##     reloads (prematch switching, as a level setting does): the old node is freed, the new one is empty.
 ##   lava_climb_en: the lava_climb match (7 bots, the classic tower) with LOTS of critters: the bots still climb
 ##     (lava_climb's own checks), critters turned up, and the critters' numbers go in its LAB line.
+##   lava_en_spots: a generated tower (random or --level-seed): every room's kinds at their scaled size spawn on
+##     the open floor they can walk to, clear of furniture, the ways up and the hatches; no critter collider.
 ##   lava_en_shot_<kind>[_atk] (not gated, screenshots; run with --level-seed=N for the decorated rooms): that
 ##     critter in its room at eye level, idle (or winding up), the camera on it.
 
@@ -73,6 +75,8 @@ func tick(dt: float) -> bool:
 			_off_tick()
 		"lava_en_clean":
 			_clean_tick()
+		"lava_en_spots":
+			_spots_tick()
 		"lava_climb_en":
 			return false
 		_:
@@ -111,11 +115,12 @@ func _hold_host() -> void:
 func _floor_spot(k: int, near: Vector3, r: float) -> Vector3:
 	var en = m.enemies
 	en._prep()
-	var B: float = k * m.FH
-	for tries in 60:
-		var c := Vector3(clampf(near.x + randf_range(-r, r), -m.HX + 1.5, m.HX - 1.5), B, clampf(near.z + randf_range(-r, r), -m.HZ + 1.5, m.HZ - 1.5))
-		var g: float = en._ground_at(c.x, c.z, B + 2.0, B - 0.2)
-		if g >= B - 0.05 and g < B + 0.05 and not en._near_route(k, c):
+	# (the open floor a critter can reach: enemies.gd floor_cells(), not inside or under furniture)
+	var cells: Array = (en.floor_cells(k, en.R) as Array).filter(func(c): return absf(c.x - near.x) <= r and absf(c.z - near.z) <= r)
+	cells.shuffle()
+	for c in cells.slice(0, 60):
+		var g: float = c.y
+		if not en._near_route(k, c):
 			# room round it (nothing within 1 m at knee height)
 			var clear := true
 			for a in 8:
@@ -248,6 +253,75 @@ func _plan_tick() -> void:
 		res["tower"] = m.tower_seed
 		res["wall_s"] = snappedf(_ms() / 1000.0, 0.1)
 		_finish()
+
+
+## lava_en_spots (a generated tower: random, or --level-seed=N): on every floor 2..7, for every kind its room
+## can have, 12 spawn spots (enemies.gd _spawn_spot) at the critter's scaled size. Each must be on the open floor
+## the critter can walk to (floor_cells(): the slab itself, joined to where people come up), with its body box
+## clear of furniture, and clear of the ways up and the hatches; a flier's in clear air. The critter has no
+## collider (it can never block a way up). The LAB line has each floor's room scale and each kind's size.
+func _spots_tick() -> void:
+	if t < 1.0:
+		m.lava_y = -20.0
+		return   # (the colliders settle into the physics space first)
+	_hold_host()
+	if _done:
+		return
+	var en = m.enemies
+	en.reset("lots")
+	en._prep()
+	var n := 0
+	var bad: Array = []
+	var sizes := {}
+	var scales: Array = []
+	var cells_n: Array = []
+	for k in range(1, m.NF):
+		var B: float = k * m.FH
+		var sc := Enemies.room_scale_at(m, k)
+		scales.append(sc)
+		cells_n.append((en.floor_cells(k, en.R) as Array).size())
+		for kind in Enemies.THEME_KINDS[int(m.order[k])]:
+			var sz := Enemies.sized(kind, sc)
+			var g: float = sz[1]
+			var box: Vector3 = sz[0]
+			sizes[kind] = [snappedf(maxf(box.x, maxf(box.y, box.z)), 0.01), snappedf(g, 0.01)]
+			var fly: bool = Enemies.KINDS[kind].fly
+			var cells: Array = en.floor_cells(k, en.R * g)
+			if cells.size() < 20:
+				bad.append("F%d %s: only %d open floor cells" % [k + 1, kind, cells.size()])
+			for i in 12:
+				var p: Vector3 = en._spawn_spot(k, fly, g)
+				n += 1
+				var why := ""
+				if fly:
+					var pq := PhysicsPointQueryParameters3D.new()
+					pq.position = p
+					if p.y < B + 0.5 or p.y > B + m.CLEAR - 0.2:
+						why = "a flier out of the room's air"
+					elif not en._space.intersect_point(pq, 1).is_empty():
+						why = "a flier inside something"
+				elif absf(p.y - B) > 0.12:
+					why = "not on the floor"
+				elif not cells.has(p):
+					why = "not on the floor it can walk to"
+				elif en._near_route(k, p, en.R * g):
+					why = "by a way up or a hatch"
+				if why != "":
+					bad.append("F%d %s %s at %s" % [k + 1, kind, why, str(p.snapped(Vector3.ONE * 0.01))])
+	# spawned for real (every floor opening): no collider anywhere under the critters' node
+	for f in m.NF - 1:
+		m._open(f)
+	m._pause = 0.0
+	var solid: Array = en.find_children("*", "CollisionObject3D", true, false)
+	_check("spawn spots on the reachable floor, clear of the ways up", bad.is_empty(), bad.slice(0, 6))
+	_check("critters have no collider", solid.is_empty(), solid.size())
+	_check("critters turned up", en.spawned.size() >= 2, en.spawned.size())
+	res["spots"] = n
+	res["room_scale"] = scales
+	res["open_cells"] = cells_n
+	res["sizes_m_g"] = sizes
+	res["tower"] = m.tower_seed
+	_finish()
 
 
 func _plan_static() -> void:
@@ -535,15 +609,16 @@ func _shot_tick() -> void:
 				at = c
 				break
 		if fly:
-			at.y = B + 1.5
+			at.y = B + 1.5 * maxf(1.0, Enemies.sized(name, Enemies.room_scale_at(m, k))[1] * 0.8)
 		_s["at"] = at
 		_s["id"] = en.spawn(name, k, at)
 		en.hold = true
 		var e: Dictionary = en.en[int(_s.id)]
 		e.st = Enemies.S_TELL if atk else Enemies.S_WANDER
 		# the camera: 3.2 m off at eye height (1.6 m over the floor), looking at it, from the room's middle side
-		var look := at + Vector3.UP * (0.0 if fly else 0.3)
-		var eye := _shot_eye(at, look, B)
+		var gk: float = e.g
+		var look := at + Vector3.UP * (0.0 if fly else 0.3 * gk)
+		var eye := _shot_eye(at, look, B, sqrt(gk))
 		e.yaw = atan2(eye.x - at.x, eye.z - at.z) + (0.5 if not atk else 0.0)
 		m.game._shot_cam = [eye.x, eye.y, eye.z, look.x, look.y, look.z]
 		for f in k:
@@ -560,18 +635,18 @@ func _shot_tick() -> void:
 
 ## Where the screenshot camera stands: 3.2 m from the critter at eye height (1.6 m over the floor), in the open,
 ## with a clear view of it; the side toward the room's middle first.
-func _shot_eye(at: Vector3, look: Vector3, B: float) -> Vector3:
+func _shot_eye(at: Vector3, look: Vector3, B: float, dk := 1.0) -> Vector3:
 	var en = m.enemies
 	en._prep()
 	var mid := Vector3(-at.x, 0, -at.z).normalized() if Vector2(at.x, at.z).length() > 0.5 else Vector3(0, 0, 1)
-	var best := at + mid * 3.2
+	var best := at + mid * 3.2 * dk
 	best.y = B + 1.6
 	var best_s := -INF
 	# (the rooms' dressing is drawn only, no colliders: its boxes block the view too)
 	var boxes := _dress_boxes(B)
 	for i in 24:
 		var dir := mid.rotated(Vector3.UP, i * TAU / 24.0)
-		for dist in [3.2, 2.6, 3.8]:
+		for dist in [3.2 * dk, 2.6 * dk, 3.8 * dk]:
 			var eye := at + dir * float(dist)
 			eye.y = B + 1.6
 			if absf(eye.x) > m.HX - 0.4 or absf(eye.z) > m.HZ - 0.4:
@@ -593,7 +668,7 @@ func _shot_eye(at: Vector3, look: Vector3, B: float) -> Vector3:
 			for a in 8:
 				var d8 := Vector3(cos(a * TAU / 8.0), 0, sin(a * TAU / 8.0))
 				room += 1.0 if en._ray(eye, eye + d8 * 0.6).is_empty() else 0.0
-			var sc := room - i * 0.02 - absf(float(dist) - 3.2)
+			var sc := room - i * 0.02 - absf(float(dist) - 3.2 * dk)
 			if sc > best_s:
 				best_s = sc
 				best = eye

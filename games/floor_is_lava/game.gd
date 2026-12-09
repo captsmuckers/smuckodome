@@ -88,7 +88,7 @@ const META := {
 		{"use": "bots"},
 	],
 	"shot_cam": "-9,1.7,6.5,2,4.5,-6",
-	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16", "lava_sfx", "lava_sfx_net", "lava_procgen", "lava_seed_net", "floor_is_lava_settings", "lava_pk_feel", "lava_pk_net", "lava_pk_reach", "lava_en_plan", "lava_en_net", "lava_en_off", "lava_en_clean", "lava_climb_en"],
+	"labs": ["lava_moves", "lava_jump_feel", "lava_jump_net", "lava_routes", "lava_decoys", "lava_cam", "lava_pace", "lava_float", "lava_touch", "lava_unstuck", "lava_climb", "lava_climb_16", "lava_sfx", "lava_sfx_net", "lava_procgen", "lava_seed_net", "floor_is_lava_settings", "lava_pk_feel", "lava_pk_net", "lava_pk_reach", "lava_en_plan", "lava_en_net", "lava_en_off", "lava_en_clean", "lava_climb_en", "lava_en_spots"],
 }
 
 # ------------------------------------------------------------------ the tower
@@ -433,7 +433,7 @@ func build_static() -> void:
 	# (a client builds the layout when the server says which seed: _c_seed)
 
 
-const PROCGEN_LABS := ["lava_procgen", "lava_seed_net", "lava_seed_client"]
+const PROCGEN_LABS := ["lava_procgen", "lava_seed_net", "lava_seed_client", "lava_en_spots"]
 
 
 ## The tower's seed (scripts/procgen/level_seed.gd): the practice round's again (game.replay_level "fil:N"),
@@ -2992,6 +2992,11 @@ func bot_input(pid: int, t: float) -> Dictionary:
 					if Vector3(pos.x - e.x, 0, pos.z - e.z).dot(fwd) > -0.2 - (1.0 - sk) * randf_range(-0.3, 0.5):
 						b |= 1
 						pl["lj"] = true
+			elif not grounded and not pl.has("lj"):
+				# still in the air off the jump onto the runway (no take-off yet): steer back down the runway, not
+				# at the landing (seed 1000 F6: a bot flew the whole short runway and off its edge, again and again)
+				var tb2 := Vector3(rbk.x - pos.x, 0, rbk.z - pos.z)
+				mv = tb2.normalized() * clampf(tb2.length(), 0.0, 1.0)
 			else:
 				# in the air (or a tick after the take-off, the feet rays still on the edge): at the landing, jump held
 				# while rising, still sprinting (air steering keeps the run's speed)

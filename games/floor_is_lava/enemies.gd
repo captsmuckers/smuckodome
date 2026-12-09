@@ -23,45 +23,56 @@ extends Node3D
 ## audience (11 bytes a critter), clients interpolate and animate their own model and make the sounds from the
 ## states they see. A late joiner draws it from the next packet. This node is made in build_static on every
 ## peer (its RPC path lines up); it is the mode's child, so a mode switch frees everything.
-## Labs: en_lab.gd (lava_en_plan, lava_en_net, lava_en_off, lava_en_clean, lava_en_bots).
+## Shrunk-player rooms (2026-12-09): on a generated floor a critter is its real size times the room's scale
+## (rooms.gd room_scale), like the furniture, and its reach, steps, hops and speeds grow with it (sized()); on
+## the classic tower it keeps its game size. It turns up and wanders only on the open floor it can walk to from
+## where people come up (floor_cells(): the slab itself, not inside or under furniture), away from the ways up.
+## Labs: en_lab.gd (lava_en_plan, lava_en_net, lava_en_off, lava_en_clean, lava_climb_en, lava_en_spots).
 
 const Models = preload("res://scripts/models.gd")
 const Build = preload("res://scripts/build.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Seeded = preload("res://scripts/procgen/seeded.gd")
+const Rooms = preload("res://games/floor_is_lava/rooms.gd")
 
 const CHANCE := {"off": 0.0, "some": 0.35, "lots": 0.7}
 ## Per room (procgen.gd THEMES order: garage, kitchen, kids, laundry, living, library, attic).
 const THEME_KINDS := [["rat"], ["rat", "wasp"], ["robot"], ["ghost"], ["cat", "dog"], ["bat", "ghost"], ["spider", "bat"]]
 const KIND_IDS := ["rat", "wasp", "robot", "ghost", "cat", "dog", "bat", "spider"]   # (no blocky voxel models: owner)
-## model: the .glb; fit: its box (m; 0 = free); fly; spd: [wander, chase] m/s; hop: highest step up (ground);
+## model: the .glb; fit: its box (m; 0 = free) in a full-size room (the classic tower, a fallback floor: game-
+## sized, bigger than real so you can read it); real: its box at a real critter's size (giant for the bugs, or
+## you'd never see them), which a shrunk-player room scales up like its furniture (sized(): real times
+## rooms.gd room_scale); fly; spd: [wander, chase] m/s; hop: highest step up (ground);
 ## push: [away m/s, up m/s, knock s]; voice: its call (audio/<voice>); pitch; yaw: the model's turn (deg) so it
 ## faces +z; lift: a flier's body over its point; clips: logical -> clip names (the first the model has).
+## In a scaled room the distances (body radius, steps, hops, wind-up and hit reach, the lunge) grow by g (how
+## much bigger it is than its full-size-room self), its speeds by sqrt(g) (bigger strides; the chase stays
+## under a walking player's speed, CHASE_CAP).
 const KINDS := {
-	"rat": {"model": "critters/rat", "fit": Vector3(0, 0, 0.85), "fly": false, "spd": [1.5, 3.8], "hop": 1.6,
+	"rat": {"model": "critters/rat", "fit": Vector3(0, 0, 0.85), "real": Vector3(0, 0, 0.45), "fly": false, "spd": [1.5, 3.8], "hop": 1.6,
 		"push": [5.0, 2.8, 0.35], "voice": "fil_en_squeak", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Rat_Idle"], "walk": ["Rat_Walk"], "run": ["Rat_Run"], "attack": ["Rat_Attack"], "jump": ["Rat_Jump"], "die": ["Rat_Death"]}},
-	"wasp": {"model": "critters/wasp", "fit": Vector3(0.75, 0, 0.75), "fly": true, "spd": [1.8, 3.4], "lift": 0.0,
+	"wasp": {"model": "critters/wasp", "fit": Vector3(0.75, 0, 0.75), "real": Vector3(0.3, 0, 0.3), "fly": true, "spd": [1.8, 3.4], "lift": 0.0,
 		"push": [4.5, 2.6, 0.55], "voice": "fil_en_buzz", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Wasp_Flying"], "walk": ["Wasp_Flying"], "run": ["Wasp_Flying"], "attack": ["Wasp_Attack"], "die": ["Wasp_Death"]}},
-	"robot": {"model": "lunch/windup-robot", "fit": Vector3(0, 0.95, 0), "fly": false, "spd": [1.0, 2.5], "hop": 1.0,
+	"robot": {"model": "lunch/windup-robot", "fit": Vector3(0, 0.95, 0), "real": Vector3(0, 0.34, 0), "fly": false, "spd": [1.0, 2.5], "hop": 1.0,
 		"push": [6.5, 3.0, 0.4], "voice": "fil_en_whir", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Robot_Idle"], "walk": ["Robot_Walking"], "run": ["Robot_Running"], "attack": ["Robot_Punch"], "jump": ["Robot_Jump"], "die": ["Robot_Death"]}},
-	"ghost": {"model": "critters/ghost", "fit": Vector3(0, 1.3, 0), "fly": true, "spd": [1.0, 2.7], "lift": 0.0,
+	"ghost": {"model": "critters/ghost", "fit": Vector3(0, 1.3, 0), "real": Vector3(0, 0.7, 0), "fly": true, "spd": [1.0, 2.7], "lift": 0.0,
 		"tint": {"Ghost_Main": Color(0.9, 0.92, 0.97)},   # (a pale sheet, not the model's purple)
 		"push": [5.0, 4.0, 0.6], "voice": "fil_en_boo", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Flying_Idle"], "walk": ["Flying_Idle"], "run": ["Fast_Flying"], "attack": ["Headbutt", "Punch"], "die": ["Death"]}},
-	"cat": {"model": "critters/cat", "fit": Vector3(0, 0.75, 0), "fly": false, "spd": [1.4, 4.0], "hop": 2.4,
+	"cat": {"model": "critters/cat", "fit": Vector3(0, 0.75, 0), "real": Vector3(0, 0.42, 0), "fly": false, "spd": [1.4, 4.0], "hop": 2.4,
 		"push": [5.5, 3.0, 0.4], "voice": "fil_en_hiss", "pitch": 1.35, "yaw": 0.0,
 		"clips": {"idle": ["Idle"], "walk": ["Walk"], "run": ["Walk"], "attack": ["Bite_Front"], "jump": ["Jump"], "die": ["Death"]}},
-	"dog": {"model": "critters/shiba", "fit": Vector3(0, 0, 1.1), "fly": false, "spd": [1.6, 3.8], "hop": 1.6,
+	"dog": {"model": "critters/shiba", "fit": Vector3(0, 0, 1.1), "real": Vector3(0, 0, 0.75), "fly": false, "spd": [1.6, 3.8], "hop": 1.6,
 		"push": [7.0, 3.0, 0.45], "voice": "fil_en_bark", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Idle", "Idle_2"], "walk": ["Walk"], "run": ["Gallop"], "attack": ["Attack"], "jump": ["Gallop_Jump"], "die": ["Death"]}},
-	"bat": {"model": "critters/bat", "fit": Vector3(0, 0.9, 0), "fly": true, "spd": [2.2, 3.6], "lift": 0.0,
+	"bat": {"model": "critters/bat", "fit": Vector3(0, 0.9, 0), "real": Vector3(0, 0.3, 0), "fly": true, "spd": [2.2, 3.6], "lift": 0.0,
 		"push": [4.5, 2.5, 0.4], "voice": "fil_en_screech", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Bat_Flying"], "walk": ["Bat_Flying"], "run": ["Bat_Flying"], "attack": ["Bat_Attack", "Bat_Attack2"], "die": ["Bat_Death"]}},
-	"spider": {"model": "critters/spider", "fit": Vector3(1.25, 0, 0), "fly": false, "spd": [1.2, 3.3], "hop": 2.2,
+	"spider": {"model": "critters/spider", "fit": Vector3(1.25, 0, 0), "real": Vector3(0.45, 0, 0), "fly": false, "spd": [1.2, 3.3], "hop": 2.2,
 		"push": [5.5, 3.0, 0.6], "voice": "fil_en_skitter", "pitch": 1.0, "yaw": 0.0,
 		"clips": {"idle": ["Spider_Idle"], "walk": ["Spider_Walk"], "run": ["Spider_Walk"], "attack": ["Spider_Attack"], "jump": ["Spider_Jump"], "die": ["Spider_Death"]}},
 }
@@ -86,6 +97,8 @@ const ROUTE_CLEAR := 1.4       # m (flat) its wander goals keep from route waypo
 const R := 0.35                # body radius (walls)
 const WALL_IN := 0.5           # m it keeps from the room's walls
 const ROOF_GAP := 0.7          # m a flier keeps under the ceiling
+const CHASE_CAP := 5.0         # m/s: no critter chases faster than this (a walking player is 5.5: you can get away)
+const CELL := 0.5              # m: the floor grid its spawn spots and wander goals come from (floor_cells())
 
 var mode                       # the Floor Is Lava mode
 var level := "some"            # SERVER: the ENEMIES setting this round
@@ -122,6 +135,30 @@ static func plan(seed: int, order: Array, lvl: String, nf: int) -> Array:
 	return out
 
 
+## How much bigger than real the room on floor k is (rooms.gd room_scale(theme)): 1 on the classic tower and on
+## a generated floor that fell back to its classic room (real-sized furniture there). Every peer (the layout
+## comes from the seed).
+static func room_scale_at(m, k: int) -> float:
+	if m == null or int(m.tower_seed) <= 0 or (m.layout as Dictionary).is_empty():
+		return 1.0
+	var floors: Array = m.layout.get("floors", [])
+	if k < 0 or k >= floors.size() or k >= (m.order as Array).size() or bool(floors[k].get("fallback", false)):
+		return 1.0
+	return Rooms.room_scale(int(m.order[k]))
+
+
+## A kind's model box in a room at scale sc and g, how much bigger that is than its full-size-room self (its
+## distances grow by g, its speeds by sqrt(g)): [fit: Vector3, g: float].
+static func sized(kind: String, sc: float) -> Array:
+	var d: Dictionary = KINDS[kind]
+	var fit: Vector3 = d.fit
+	if sc <= 1.001:
+		return [fit, 1.0]
+	var big: Vector3 = (d.real as Vector3) * sc
+	var g := maxf(big.x, maxf(big.y, big.z)) / maxf(fit.x, maxf(fit.y, fit.z))
+	return [big, maxf(g, 0.75)]
+
+
 # ================================================================== server
 
 ## A new round: everything goes, the plan for this tower and setting is made.
@@ -129,6 +166,7 @@ func reset(lvl: String) -> void:
 	clear_all()
 	level = lvl if CHANCE.has(lvl) else "some"
 	plan_kinds = plan(mode.tower_seed, mode.order, level, mode.NF)
+	_cells.clear()
 	hits = 0
 	hit_log.clear()
 	spawned.clear()
@@ -163,10 +201,13 @@ func spawn(kind: String, k: int, at = null) -> int:
 	_prep()
 	var d: Dictionary = KINDS[kind]
 	var fly: bool = d.fly
-	var pos: Vector3 = at if at != null else _spawn_spot(k, fly)
+	var sz := sized(kind, room_scale_at(mode, k))
+	var g: float = sz[1]
+	var pos: Vector3 = at if at != null else _spawn_spot(k, fly, g)
 	var id := _next
 	_next = _next % 250 + 1
 	var e := {"id": id, "kind": kind, "k": k, "pos": pos, "yaw": randf() * TAU, "st": S_SPAWN, "st_t": 0.0,
+		"g": g, "sg": sqrt(g), "r": R * g, "box": sz[0],
 		"vy": 0.0, "goal": pos, "tgt": 0, "t_chase": 0.0, "imm": {}, "linger": 0.0, "stuck_t": 0.0,
 		"stuck_p": pos, "detour": Vector3.ZERO, "detour_t": 0.0, "hop": {}, "fly": fly, "bob": randf() * TAU}
 	en[id] = e
@@ -263,9 +304,9 @@ func _step(e: Dictionary, dt: float) -> void:
 		S_STRIKE:
 			var dir: Vector3 = e.get("lunge", Vector3.FORWARD)
 			if e.fly:
-				e.pos = _fly_move(e, dir, LUNGE, dt)
+				e.pos = _fly_move(e, dir, LUNGE * float(e.g), dt)
 			else:
-				e.pos = _ground_move(e, d, dir, LUNGE, dt, false)
+				e.pos = _ground_move(e, d, dir, LUNGE * float(e.g), dt, false)
 			var p = _target(e)
 			if p != null and _touching(e, p):
 				_hit(e, p, d)
@@ -277,7 +318,7 @@ func _step(e: Dictionary, dt: float) -> void:
 		S_BACK:
 			var to: Vector3 = (e.goal as Vector3) - pos
 			if to.length() > 0.4:
-				var sp: float = float(d.spd[0]) * 1.4
+				var sp: float = minf(float(d.spd[0]) * 1.4 * float(e.sg), CHASE_CAP)
 				e.pos = _fly_move(e, to.normalized(), sp, dt) if e.fly else _ground_move(e, d, _flat_dir(to), sp, dt, true)
 				_face(e, to, dt)
 			if float(e.st_t) > COOLDOWN:
@@ -288,7 +329,7 @@ func _step(e: Dictionary, dt: float) -> void:
 			_hop_tick(e, dt)
 		S_DIE:
 			if e.fly:
-				var top: float = _B(k) + mode.CLEAR - ROOF_GAP
+				var top: float = _B(k) + mode.CLEAR - ROOF_GAP * float(e.g)
 				e.pos = Vector3(pos.x, minf(top, pos.y + 2.5 * dt), pos.z)
 				if pos.y >= top - 0.05 or float(e.st_t) > 3.0:
 					mode.game.fx("poof", pos, 0.7)
@@ -306,10 +347,11 @@ func _step(e: Dictionary, dt: float) -> void:
 func _keep_in(e: Dictionary) -> void:
 	var k := int(e.k)
 	var p: Vector3 = e.pos
-	p.x = clampf(p.x, -mode.HX + WALL_IN, mode.HX - WALL_IN)
-	p.z = clampf(p.z, -mode.HZ + WALL_IN, mode.HZ - WALL_IN)
+	var wi: float = WALL_IN * float(e.g)
+	p.x = clampf(p.x, -mode.HX + wi, mode.HX - wi)
+	p.z = clampf(p.z, -mode.HZ + wi, mode.HZ - wi)
 	var lo: float = _B(k) - (2.0 if int(e.st) == S_DIE else 0.0)
-	p.y = clampf(p.y, lo, _B(k) + mode.CLEAR - ROOF_GAP)
+	p.y = clampf(p.y, lo, _B(k) + mode.CLEAR - ROOF_GAP * float(e.g))
 	e.pos = p
 
 
@@ -333,7 +375,7 @@ func _wander(e: Dictionary, d: Dictionary, dt: float) -> void:
 			e.erase("rest")
 			_goal(e)
 	else:
-		var sp: float = float(d.spd[0])
+		var sp: float = minf(float(d.spd[0]) * float(e.sg), CHASE_CAP)
 		if e.fly:
 			e.pos = _fly_move(e, to.normalized(), sp, dt)
 		else:
@@ -363,16 +405,17 @@ func _chase(e: Dictionary, d: Dictionary, dt: float) -> void:
 	var to := pp - pos
 	var flat := Vector3(to.x, 0, to.z)
 	var feet := pp.y - 0.85
-	if flat.length() < TELL_R and (e.fly or (feet - pos.y) < 1.0 and (feet - pos.y) > -0.6):
+	var g: float = e.g
+	if flat.length() < TELL_R * g and (e.fly or (feet - pos.y) < 1.0 * g and (feet - pos.y) > -0.6 * g):
 		_state(e, S_TELL)
 		return
-	var sp: float = float(d.spd[1])
+	var sp: float = minf(float(d.spd[1]) * float(e.sg), CHASE_CAP)
 	if e.fly:
 		var aim := pp + Vector3.UP * 0.1 - pos
 		e.pos = _fly_move(e, aim.normalized(), sp, dt)
 	else:
 		# you're up on something it can hop onto, near: hop at you
-		if feet - pos.y > STEP and feet - pos.y <= float(d.hop) and flat.length() < 2.6 and _ground_ok(e) and int(e.st) == S_CHASE:
+		if feet - pos.y > STEP * g and feet - pos.y <= float(d.hop) * g and flat.length() < 2.6 * g and _ground_ok(e) and int(e.st) == S_CHASE:
 			var land := _landing(e, pp)
 			if land != Vector3.INF:
 				_start_hop(e, land)
@@ -421,7 +464,7 @@ func _target(e: Dictionary):
 
 
 func _sees(e: Dictionary, p) -> bool:
-	var eye: Vector3 = (e.pos as Vector3) + Vector3.UP * (0.0 if e.fly else 0.4)
+	var eye: Vector3 = (e.pos as Vector3) + Vector3.UP * (0.0 if e.fly else 0.4 * float(e.g))
 	var hit := _ray(eye, p.global_position + Vector3.UP * 0.3)
 	return hit.is_empty()
 
@@ -432,7 +475,8 @@ func _touching(e: Dictionary, p) -> bool:
 	var flat := Vector2(pp.x - pos.x, pp.z - pos.z).length()
 	var feet := pp.y - 0.85
 	var y: float = pos.y
-	return flat < HIT_R and y > feet - 0.5 and y < feet + 1.9
+	var g: float = e.g
+	return flat < HIT_R * g and y > feet - 0.5 * g and y < feet + 1.9
 
 
 func _hit(e: Dictionary, p, d: Dictionary) -> void:
@@ -462,25 +506,32 @@ func _hit(e: Dictionary, p, d: Dictionary) -> void:
 
 # ------------------------------------------------------------------ goals
 
-## A new wander goal: fliers somewhere in the air over the room (often over a perch), ground critters a spot
-## on the floor or low furniture; never by a route waypoint or a hatch.
+## A new wander goal: fliers somewhere in the air over the room, ground critters a spot on the room's open
+## floor it can walk to (floor_cells(): not inside or under furniture, joined to where people come up); never by
+## a route waypoint or a hatch.
 func _goal(e: Dictionary) -> void:
 	var k := int(e.k)
 	var B := _B(k)
 	var pos: Vector3 = e.pos
+	var g: float = e.g
+	var cells: Array = [] if e.fly else floor_cells(k, float(e.r))
 	for tries in 12:
 		var c: Vector3
 		if e.fly:
-			c = Vector3(randf_range(-mode.HX + 1.5, mode.HX - 1.5), B + randf_range(1.6, mode.CLEAR - 1.4), randf_range(-mode.HZ + 1.5, mode.HZ - 1.5))
+			c = Vector3(randf_range(-mode.HX + 1.5 * g, mode.HX - 1.5 * g), B + randf_range(1.6 * g, mode.CLEAR - 1.4 * g), randf_range(-mode.HZ + 1.5 * g, mode.HZ - 1.5 * g))
 			if not _ray(pos, c).is_empty() and tries < 10:
 				continue   # (somewhere it can fly to straight)
+		elif not cells.is_empty():
+			c = cells[randi() % cells.size()]
+			if tries < 8 and (absf(c.x - pos.x) > 7.0 * g or absf(c.z - pos.z) > 5.0 * g):
+				continue   # (somewhere not too far, most of the time)
 		else:
 			c = Vector3(clampf(pos.x + randf_range(-7.0, 7.0), -mode.HX + 1.0, mode.HX - 1.0), B, clampf(pos.z + randf_range(-5.0, 5.0), -mode.HZ + 1.0, mode.HZ - 1.0))
-			var g := _ground_at(c.x, c.z, B + 1.2, B - 0.2)
-			if g < B - 0.1:
+			var gy := _ground_at(c.x, c.z, B + 0.3, B - 0.2)
+			if gy < B - 0.1:
 				continue   # (an open hatch)
-			c.y = g
-		if _near_route(k, c) and tries < 11:
+			c.y = gy
+		if _near_route(k, c, float(e.r)) and tries < 11:
 			continue
 		e.goal = c
 		return
@@ -494,7 +545,7 @@ func _back_goal(e: Dictionary, p) -> void:
 	if p != null and is_instance_valid(p):
 		away = Vector3(pos.x - p.global_position.x, 0, pos.z - p.global_position.z)
 	away = away.normalized() if away.length() > 0.05 else Vector3.RIGHT
-	var g := pos + away * 4.0
+	var g := pos + away * 4.0 * float(e.g)
 	if e.fly:
 		g.y = pos.y + randf_range(0.5, 1.5)
 	else:
@@ -503,42 +554,135 @@ func _back_goal(e: Dictionary, p) -> void:
 	e.goal = g
 
 
-func _near_route(k: int, at: Vector3) -> bool:
+## By a way up (a route waypoint at about this height) or a hatch (where people come up, where they go):
+## `pad` more for a bigger body.
+func _near_route(k: int, at: Vector3, pad := 0.0) -> bool:
+	var rc := ROUTE_CLEAR + pad
 	if k < mode.routes.size():
 		for r in mode.routes[k]:
 			for w in r:
 				var wp: Vector3 = w.p
-				if absf(wp.y - at.y) < 1.6 and Vector2(wp.x - at.x, wp.z - at.z).length() < ROUTE_CLEAR:
+				if absf(wp.y - at.y) < 1.6 + pad and Vector2(wp.x - at.x, wp.z - at.z).length() < rc:
 					return true
 	for kk in [k - 1, k]:
 		if kk >= 0 and kk < mode.holes.size():
 			for h in mode.holes[kk]:
-				if absf(float(h[0]) - at.x) < float(h[2]) * 0.5 + ROUTE_CLEAR and absf(float(h[1]) - at.z) < float(h[3]) * 0.5 + ROUTE_CLEAR:
+				if absf(float(h[0]) - at.x) < float(h[2]) * 0.5 + rc and absf(float(h[1]) - at.z) < float(h[3]) * 0.5 + rc:
 					return true
 	return false
 
 
-func _spawn_spot(k: int, fly: bool) -> Vector3:
+## The open floor of floor k a ground critter of body radius `rad` can stand on and walk to: a CELL grid over
+## the room; a cell is the floor slab itself (not a hatch, not inside or under furniture: a box the size of a
+## low body there touches nothing solid), and only cells joined (4-way) to where people come up onto this floor
+## (floor k-1's hatches) count, so a critter never starts in a pocket walled off by furniture. Cached per floor
+## for the round (the colliders don't move; the furniture that falls in with the lava is the floor below's).
+var _cells := {}
+
+
+func floor_cells(k: int, rad: float) -> Array:
+	var key := "%d:%.2f" % [k, rad]
+	if _cells.has(key):
+		return _cells[key]
+	_prep()
 	var B := _B(k)
-	var best := Vector3(0, B, 0)
-	var best_d := -1.0
-	for tries in 24:
-		var c := Vector3(randf_range(-mode.HX + 1.5, mode.HX - 1.5), B, randf_range(-mode.HZ + 1.5, mode.HZ - 1.5))
-		var g := _ground_at(c.x, c.z, B + 1.0, B - 0.2)
-		if g < B - 0.1 or g > B + 0.6:
+	var nx := int(mode.HX * 2.0 / CELL)
+	var nz := int(mode.HZ * 2.0 / CELL)
+	var ok := {}
+	var hh := clampf(rad * 1.4, 0.3, 0.9)   # (half the height of the body box: low things it would walk into)
+	var box := BoxShape3D.new()
+	box.size = Vector3(rad * 2.0, hh * 2.0, rad * 2.0)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.collision_mask = 1
+	q.exclude = _ex
+	for i in nx:
+		for j in nz:
+			var x := -float(mode.HX) + (i + 0.5) * CELL
+			var z := -float(mode.HZ) + (j + 0.5) * CELL
+			if absf(x) > mode.HX - rad - WALL_IN or absf(z) > mode.HZ - rad - WALL_IN:
+				continue
+			var gy := _ground_at(x, z, B + 0.3, B - 0.3)
+			if gy < B - 0.08 or gy > B + 0.12:
+				continue
+			q.transform = Transform3D(Basis.IDENTITY, Vector3(x, gy + hh + 0.06, z))
+			if not _space.intersect_shape(q, 1).is_empty():
+				continue
+			ok[Vector2i(i, j)] = Vector3(x, gy, z)
+	# joined to where people come up (floor k-1's hatches: the cells round each)
+	var seeds: Array = []
+	if k - 1 >= 0 and k - 1 < mode.holes.size():
+		for h in mode.holes[k - 1]:
+			for c in ok:
+				var p: Vector3 = ok[c]
+				if absf(p.x - float(h[0])) < float(h[2]) * 0.5 + 1.0 and absf(p.z - float(h[1])) < float(h[3]) * 0.5 + 1.0:
+					seeds.append(c)
+	var seen := {}
+	var parts: Array = []
+	var starts: Array = seeds if not seeds.is_empty() else ok.keys()
+	for s0 in starts:
+		if seen.has(s0):
 			continue
-		c.y = g if not fly else B + randf_range(2.5, 4.5)
-		if _near_route(k, c):
+		var part: Array = []
+		var todo: Array = [s0]
+		seen[s0] = true
+		while not todo.is_empty():
+			var c: Vector2i = todo.pop_back()
+			part.append(ok[c])
+			for dd in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var n: Vector2i = c + dd
+				if ok.has(n) and not seen.has(n):
+					seen[n] = true
+					todo.append(n)
+		parts.append(part)
+	var out: Array = []
+	if not seeds.is_empty():
+		for part in parts:
+			out.append_array(part)   # (every part a hatch opens onto)
+	else:
+		for part in parts:
+			if part.size() > out.size():
+				out = part   # (no hatch to go by: the biggest open floor)
+	_cells[key] = out
+	return out
+
+
+## Where floor k's critter turns up: on floor_cells() (the floor itself, clear of furniture, joined to where
+## people come up), clear of the ways up and the hatches, as far as it can be from where people come up (one of
+## the farthest few, so it isn't always the same corner); a flier over such a spot, in clear air.
+func _spawn_spot(k: int, fly: bool, g := 1.0) -> Vector3:
+	var B := _B(k)
+	var rad := R * g
+	var cells := floor_cells(k, rad)
+	var scored: Array = []
+	for c in cells:
+		var cv: Vector3 = c
+		if _near_route(k, cv, rad):
 			continue
-		# as far as it can from where people come up (floor k-1's hatches)
 		var dmin := 99.0
 		if k - 1 >= 0 and k - 1 < mode.holes.size():
 			for h in mode.holes[k - 1]:
-				dmin = minf(dmin, Vector2(float(h[0]) - c.x, float(h[1]) - c.z).length())
-		if dmin > best_d:
-			best_d = dmin
-			best = c
-	return best
+				dmin = minf(dmin, Vector2(float(h[0]) - cv.x, float(h[1]) - cv.z).length())
+		scored.append([dmin, cv])
+	if scored.is_empty():
+		for c in cells:
+			scored.append([0.0, c])
+	if scored.is_empty():
+		return Vector3(0, B, 0)   # (no open floor at all: can't happen on a validated floor)
+	scored.sort_custom(func(a, b): return float(a[0]) > float(b[0]))
+	var top := maxi(1, mini(8, scored.size() / 10))
+	var at: Vector3 = scored[randi() % top][1]
+	if fly:
+		for tries in 12:
+			var y := B + randf_range(2.5, 4.5) * maxf(1.0, g * 0.8)
+			y = minf(y, B + mode.CLEAR - ROOF_GAP * g - 0.2)
+			var pq := PhysicsPointQueryParameters3D.new()
+			pq.position = Vector3(at.x, y, at.z)
+			pq.collision_mask = 1
+			if _space.intersect_point(pq, 1).is_empty() and _ray(Vector3(at.x, B + 0.3, at.z), pq.position).is_empty():
+				return pq.position
+		at.y = B + 2.0 * g
+	return at
 
 
 # ------------------------------------------------------------------ moving
@@ -601,23 +745,28 @@ func _ground_move(e: Dictionary, d: Dictionary, dir: Vector3, spd: float, dt: fl
 	if float(e.detour_t) > 0.0:
 		e.detour_t = float(e.detour_t) - dt
 		dir = e.detour
+	var gs: float = e.g
+	var r: float = e.r
+	var step := STEP * gs
+	var hop: float = float(d.hop) * gs
+	var knee := minf(0.25 * gs, step * 0.6)   # (the body ray: under it is a step, over it is in the way)
 	for turn in [0.0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4]:
 		var dd: Vector3 = dir.rotated(Vector3.UP, turn)
 		var nxt := pos + dd * spd * dt
-		var blocked := not _ray(pos + Vector3.UP * 0.25, pos + Vector3.UP * 0.25 + dd * (spd * dt + R)).is_empty()
+		var blocked := not _ray(pos + Vector3.UP * knee, pos + Vector3.UP * knee + dd * (spd * dt + r)).is_empty()
 		var g := -INF
 		if not blocked:
-			g = _ground_at(nxt.x, nxt.z, pos.y + STEP, B - 0.3)
+			g = _ground_at(nxt.x, nxt.z, pos.y + step, B - 0.3)
 			if g < B - 0.1:
 				blocked = true   # an open hatch or the edge of nothing: no
-			elif g > pos.y + STEP:
+			elif g > pos.y + step:
 				blocked = true
 		if blocked:
 			if turn == 0.0 and not wander and _ground_ok(e):
 				# chasing: hop up onto what's in the way if it's low enough
-				var top := _ground_at(pos.x + dd.x * (R + 0.4), pos.z + dd.z * (R + 0.4), pos.y + float(d.hop) + 0.1, pos.y)
-				if top > pos.y + STEP and top <= pos.y + float(d.hop):
-					var land := Vector3(pos.x + dd.x * (R + 0.6), top, pos.z + dd.z * (R + 0.6))
+				var top := _ground_at(pos.x + dd.x * (r + 0.4), pos.z + dd.z * (r + 0.4), pos.y + hop + 0.1, pos.y)
+				if top > pos.y + step and top <= pos.y + hop:
+					var land := Vector3(pos.x + dd.x * (r + 0.6), top, pos.z + dd.z * (r + 0.6))
 					var lg := _ground_at(land.x, land.z, top + 0.3, top - 0.3)
 					if lg > -INF:
 						land.y = lg
@@ -642,11 +791,12 @@ func _fly_move(e: Dictionary, dir: Vector3, spd: float, dt: float) -> Vector3:
 	var step := dir.normalized() * minf(spd * dt, dir.length() if dir.length() < 1.0 else spd * dt)
 	if dir.length() >= 1.0:
 		step = dir.normalized() * spd * dt
-	var h := _ray(pos, pos + step + step.normalized() * R)
+	var r: float = e.r
+	var h := _ray(pos, pos + step + step.normalized() * r)
 	if not h.is_empty():
 		var n: Vector3 = h.normal
 		step = (step - n * step.dot(n)) + Vector3.UP * spd * dt * 0.5
-		if not _ray(pos, pos + step + step.normalized() * R).is_empty():
+		if not _ray(pos, pos + step + step.normalized() * r).is_empty():
 			return pos
 	return pos + step
 
@@ -656,7 +806,7 @@ func _landing(e: Dictionary, pp: Vector3) -> Vector3:
 	var toward := _flat_dir(pp - pos)
 	var at := Vector3(pp.x, 0, pp.z) - toward * 0.5
 	var g := _ground_at(at.x, at.z, pp.y + 0.2, pos.y - 0.2)
-	if g == -INF or g <= pos.y + STEP:
+	if g == -INF or g <= pos.y + STEP * float(e.g):
 		return Vector3.INF
 	return Vector3(at.x, g, at.z)
 
@@ -668,7 +818,7 @@ func _start_hop(e: Dictionary, land: Vector3) -> void:
 
 func _hop_tick(e: Dictionary, _dt: float) -> void:
 	var hp: Dictionary = e.hop
-	var a := clampf(float(e.st_t) / HOP_T, 0.0, 1.0)
+	var a := clampf(float(e.st_t) / (HOP_T * float(e.sg)), 0.0, 1.0)
 	var f: Vector3 = hp.from
 	var t: Vector3 = hp.to
 	var p := f.lerp(t, a)
@@ -761,10 +911,10 @@ func _c_en(buf: PackedByteArray) -> void:
 		if Net.dedicated or _headless:
 			continue
 		var v: Dictionary = _v.get(id, {})
-		if v.is_empty() or str(v.kind) != kind:
+		if v.is_empty() or str(v.kind) != kind or int(v.k) != k:
 			if not v.is_empty():
 				(v.n as Node3D).queue_free()
-			v = _make(kind)
+			v = _make(kind, k)
 			(v.n as Node3D).position = to
 			v.p0 = to
 			v.st = -1
@@ -809,15 +959,16 @@ func _on_state(v: Dictionary, _from: int, st: int, at: Vector3) -> void:
 				Audio.at(voice, at, 0.8, pitch * 1.3)
 
 
-func _make(kind: String) -> Dictionary:
+func _make(kind: String, k := 0) -> Dictionary:
 	var d: Dictionary = KINDS[kind]
 	var n := Node3D.new()
 	add_child(n)
 	var body := Node3D.new()
 	n.add_child(body)
 	body.rotation_degrees.y = float(d.yaw)
-	var v := {"n": n, "body": body, "kind": kind, "fly": d.fly, "st": S_WANDER, "amb": randf_range(3.0, 7.0), "phase": randf() * TAU}
-	var holder := Models.place(body, str(d.model), Vector3.ZERO, d.fit)
+	var sz := sized(kind, room_scale_at(mode, k))
+	var v := {"n": n, "body": body, "kind": kind, "k": k, "g": float(sz[1]), "sg": sqrt(float(sz[1])), "fly": d.fly, "st": S_WANDER, "amb": randf_range(3.0, 7.0), "phase": randf() * TAU}
+	var holder := Models.place(body, str(d.model), Vector3.ZERO, sz[0])
 	if holder != null:
 		for mat in (d.get("tint", {}) as Dictionary):
 			Models.tint(holder, [mat], d.tint[mat])
@@ -884,7 +1035,7 @@ func _process(dt: float) -> void:
 		var st := int(v.st)
 		var bob := 0.0
 		if v.fly and st != S_DIE:
-			bob = sin(now * 3.1 + float(v.phase)) * 0.12
+			bob = sin(now * 3.1 + float(v.phase)) * 0.12 * float(v.g)
 		v.bob_y = bob
 		n.position = p + Vector3.UP * bob
 		n.rotation.y = lerp_angle(n.rotation.y, float(v.yaw), clampf(dt * 12.0, 0.0, 1.0))
@@ -917,12 +1068,12 @@ func _anim(v: Dictionary, speed: float) -> void:
 			lg = "idle"
 			rate = 1.4
 		_:
-			if speed > 2.6:
+			if speed > 2.6 * float(v.sg):
 				lg = "run"
-				rate = clampf(speed / 3.6, 0.8, 1.6)
-			elif speed > 0.25:
+				rate = clampf(speed / (3.6 * float(v.g)), 0.8, 1.6)
+			elif speed > 0.25 * float(v.sg):
 				lg = "walk"
-				rate = clampf(speed / 1.4, 0.7, 2.0)
+				rate = clampf(speed / (1.4 * float(v.g)), 0.7, 2.0)
 	var clip := _clip(v, lg)
 	if clip == "" and lg == "jump":
 		clip = _clip(v, "run")
