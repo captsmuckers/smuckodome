@@ -90,6 +90,12 @@ namespace SmuckoDome.Core.Gd
         /// <summary>A 32-bit component (Vector2/3, Color) as Godot prints it inside str(vector): 6 decimals base.</summary>
         public static string Str(float x) => Num(x, 6);
 
+        /// <summary><c>str(int)</c>: "1000" (without these overloads a long/int would bind to Str(double) and print "1000.0").</summary>
+        public static string Str(long x) => x.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        /// <summary><c>str(int)</c> for a C# int.</summary>
+        public static string Str(int x) => x.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
         public static string Str(Vector3 v) => "(" + Str(v.X) + ", " + Str(v.Y) + ", " + Str(v.Z) + ")";
         public static string Str(Vector2 v) => "(" + Str(v.X) + ", " + Str(v.Y) + ")";
         public static string Str(Rgba c) => "(" + Str(c.R) + ", " + Str(c.G) + ", " + Str(c.B) + ", " + Str(c.A) + ")";
