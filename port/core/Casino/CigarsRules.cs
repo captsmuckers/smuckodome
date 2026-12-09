@@ -51,19 +51,38 @@ namespace SmuckoDome.Core.Casino
         /// draws its first idle-puff timer randf_range(2.0, 4.0).</summary>
         public static string Buy(CigarsHumidor h, GodotRng rng, int pid, bool bucks, bool hasWallet, long coins, bool canSpend)
         {
-            throw new NotImplementedException();
+            if (h.Lit.Has(pid))
+                return "one";
+            if (bucks)
+            {
+                if (!hasWallet || coins < PriceBucks)
+                    return "bucks";   // (the wallet's coins -= PriceBucks and casino._touch are the caller's)
+            }
+            else if (!canSpend)
+            {
+                return "chips";
+            }
+            h.Lit[pid] = new CigarLit { Left = Burn, Seq = 0, Auto = rng.RandfRange(2.0f, 4.0f), Cd = 0.0 };
+            SyncNow(h);
+            return "";
         }
 
         /// <summary>cigars.gd:115-121 + 155-158 the "out" button / put_out.</summary>
         public static void PutOut(CigarsHumidor h, int pid)
         {
-            throw new NotImplementedException();
+            h.Lit.Remove(pid);
+            SyncNow(h);
         }
 
         /// <summary>cigars.gd:161-169 puff: a puff (seq + 1), the cooldown, a new idle timer randf_range(AUTO.x, AUTO.y).</summary>
         public static void Puff(CigarsHumidor h, GodotRng rng, int pid)
         {
-            throw new NotImplementedException();
+            if (!h.Lit.TryGetValue(pid, out var c))
+                return;
+            c.Seq += 1;
+            c.Cd = PuffGap;
+            c.Auto = rng.RandfRange(AutoX, AutoY);
+            SyncNow(h);
         }
 
         /// <summary>cigars.gd:172-195 tick: every cigar burns; a gone player's cigar goes out; a burnt-out one goes out;
@@ -71,20 +90,64 @@ namespace SmuckoDome.Core.Casino
         /// off cooldown puffs, else an idle timer at 0 puffs. Then the 5 s refresh of the synced table.</summary>
         public static void Tick(CigarsHumidor h, GodotRng rng, double dt, Func<int, bool> present, Func<int, bool> wantsPuff)
         {
-            throw new NotImplementedException();
+            foreach (int pid in h.Lit.Keys())
+            {
+                if (!present(pid))
+                {
+                    h.Lit.Remove(pid);
+                    SyncNow(h);
+                    continue;
+                }
+                var c = h.Lit[pid];
+                c.Left -= dt;
+                c.Cd = Math.Max(0.0, c.Cd - dt);
+                c.Auto -= dt;
+                if (c.Left <= 0.0)
+                {
+                    PutOut(h, pid);
+                    continue;
+                }
+                if (wantsPuff(pid) && c.Cd <= 0.0)
+                    Puff(h, rng, pid);
+                else if (c.Auto <= 0.0)
+                    Puff(h, rng, pid);
+            }
+            h.SyncT -= dt;
+            if (h.SyncT <= 0.0)
+            {
+                h.SyncT = 5.0;
+                SyncNow(h);
+            }
         }
 
         /// <summary>cigars.gd:198-203 _sync_now: pid -&gt; [ceil(left), seq] for every lit cigar; replaces Sent only when
         /// it differs (Godot Dictionary ==: same keys and values, in any order).</summary>
         public static void SyncNow(CigarsHumidor h)
         {
-            throw new NotImplementedException();
+            var all = new GdDict<int, (long Left, long Seq)>();
+            foreach (var kv in h.Lit)
+                all[kv.Key] = ((long)Math.Ceiling(kv.Value.Left), kv.Value.Seq);
+            if (!SameTable(all, h.Sent))
+                h.Sent = all;
+        }
+
+        /// <summary>Godot's Dictionary == (cigars.gd:202): same keys and values, in any order.</summary>
+        static bool SameTable(GdDict<int, (long Left, long Seq)> a, GdDict<int, (long Left, long Seq)> b)
+        {
+            if (a.Count != b.Count)
+                return false;
+            foreach (var kv in a)
+                if (!b.TryGetValue(kv.Key, out var v) || v != kv.Value)
+                    return false;
+            return true;
         }
 
         /// <summary>cigars.gd:468-471 button_enabled: "out" only with a cigar lit, everything else always.</summary>
         public static bool ButtonEnabled(CigarsHumidor h, int pid, string bid)
         {
-            throw new NotImplementedException();
+            if (bid == "out")
+                return h.Lit.Has(pid);
+            return true;
         }
     }
 }

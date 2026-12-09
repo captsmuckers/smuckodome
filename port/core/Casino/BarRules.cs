@@ -89,31 +89,45 @@ namespace SmuckoDome.Core.Casino
         /// <summary>bar.gd:305-310 level_for: the last LEVELS row whose threshold b reaches.</summary>
         public static int LevelFor(double b)
         {
-            throw new NotImplementedException();
+            int l = 0;
+            for (int i = 0; i < LevelFrom.Length; i++)
+                if (b >= LevelFrom[i])
+                    l = i;
+            return l;
         }
 
         /// <summary>bar.gd:313-314 level_of: 4 while asleep.</summary>
         public static int LevelOf(double buzz, bool asleep)
         {
-            throw new NotImplementedException();
+            return asleep ? 4 : LevelFor(buzz);
         }
 
         /// <summary>bar.gd:317-320 add_buzz: clamped to 0..100; nothing while asleep.</summary>
         public static double AddBuzz(double buzz, double n, bool asleep)
         {
-            throw new NotImplementedException();
+            if (asleep)
+                return buzz;
+            return GdMath.Clamp(buzz + n, 0.0, 100.0);
         }
 
         /// <summary>bar.gd:323-328 voice_fx: the voice filter for the level ("" asleep: snoring instead).</summary>
         public static string VoiceFx(double buzz, bool asleep, bool jitters)
         {
-            throw new NotImplementedException();
+            if (asleep)
+                return "";
+            if (jitters)
+                return "panic";
+            return new[] { "", "tipsy", "drunk", "wasted", "wasted" }[LevelOf(buzz, asleep)];
         }
 
         /// <summary>bar.gd:399-404 drink_of: the DRINKS index a button orders ("k0.r&lt;i&gt;" on the corner rail, "d&lt;i&gt;"), or -1.</summary>
         public static int DrinkOf(string bid)
         {
-            throw new NotImplementedException();
+            if (bid.StartsWith("k0.r", StringComparison.Ordinal))
+                return (int)GdVar.Int(bid.Substring(4));
+            if (bid.StartsWith("d", StringComparison.Ordinal))
+                return (int)GdVar.Int(bid.Substring(1));
+            return -1;
         }
 
         /// <summary>bar.gd:344-373 order: "?" (no such drink), "cut" (boozy and cut off), "cheat" (THE GRANDMA for a
@@ -122,56 +136,119 @@ namespace SmuckoDome.Core.Casino
         /// <paramref name="nightDrinks"/> = the night row's drink count (null = no row), +1 for a boozy order.</summary>
         public static string Order(BarOrders o, int pid, int i, bool shout, long chips, out long spent, ref long? nightDrinks)
         {
-            throw new NotImplementedException();
+            spent = 0;
+            if (i < 0 || i >= Drinks.Length)
+                return "?";
+            BarDrink d = Drinks[i];
+            bool boozy = d.Buzz != 0.0;
+            if (boozy && o.Cut.Has(pid))
+                return "cut";
+            if (d.Id == "grandma" && o.Cheats.Has(pid))
+                return "cheat";
+            foreach (var q in o.Queue)
+                if (q.Pid == pid)
+                    return "queued";
+            if (d.Price > 0)
+            {
+                if (chips < d.Price)
+                    return "chips";
+                spent = d.Price;
+            }
+            o.Tab[pid] = o.Tab.Get(pid, 0) + d.Price;
+            if (nightDrinks.HasValue && boozy)
+                nightDrinks = nightDrinks.Value + 1;
+            if (shout)
+                o.Queue.Insert(0, (pid, i));
+            else
+                o.Queue.Add((pid, i));
+            return "";
         }
 
         /// <summary>bar.gd:424-436 buy_round: the bell's price, 10 chips a head at the counter.</summary>
         public static long RoundPrice(int atCounter)
         {
-            throw new NotImplementedException();
+            return 10 * (long)atCounter;
         }
 
         /// <summary>bar.gd:530-537 scratch_rtp: the expected pay per WIN (x price).</summary>
         public static double ScratchRtp()
         {
-            throw new NotImplementedException();
+            double tot = 0.0;
+            double ev = 0.0;
+            for (int i = 0; i < ScratchWeights.Length; i++)
+                tot += ScratchWeights[i];
+            for (int i = 0; i < ScratchWeights.Length; i++)
+                ev += ScratchWeights[i] / tot * ScratchPay[i];
+            return ev;
         }
 
         /// <summary>bar.gd:540-541 _win_chance: tuned to a 90% return.</summary>
         public static double WinChance()
         {
-            throw new NotImplementedException();
+            return 0.90 / ScratchRtp();
         }
 
         /// <summary>bar.gd:544-553 _pick_win: which symbol a winning card shows (one randf() * total weight).</summary>
         public static string PickWin(GodotRng rng)
         {
-            throw new NotImplementedException();
+            double tot = 0.0;
+            for (int i = 0; i < ScratchWeights.Length; i++)
+                tot += ScratchWeights[i];
+            double r = rng.Randf() * tot;
+            for (int i = 0; i < ScratchWeights.Length; i++)
+            {
+                r -= ScratchWeights[i];
+                if (r <= 0.0)
+                    return ScratchSyms[i];
+            }
+            return "GNOME";
         }
 
         /// <summary>bar.gd:557-560 scratch_sim: one whole scratcher's payout in chips.</summary>
         public static long ScratchSim(GodotRng rng)
         {
-            throw new NotImplementedException();
+            if (rng.Randf() < WinChance())
+            {
+                string s = PickWin(rng);
+                return Drinks[Scratch].Price * ScratchPay[Array.IndexOf(ScratchSyms, s)];
+            }
+            return 0;
         }
 
         /// <summary>bar.gd:512-520 (_spawn_card) a new scratcher's three symbols: a win (three of PickWin) or three
         /// <c>randi() % 6</c> draws, re-drawn until they are not all the same.</summary>
         public static List<string> CardSyms(GodotRng rng)
         {
-            throw new NotImplementedException();
+            if (rng.Randf() < WinChance())
+            {
+                string s = PickWin(rng);
+                return new List<string> { s, s, s };
+            }
+            while (true)
+            {
+                string a = ScratchSyms[rng.Randi() % 6];
+                string b = ScratchSyms[rng.Randi() % 6];
+                string c = ScratchSyms[rng.Randi() % 6];
+                if (!(a == b && b == c))
+                    return new List<string> { a, b, c };
+            }
         }
 
         /// <summary>bar.gd:785-787 (_scratch) the card's text with <paramref name="shown"/> symbols scratched off.</summary>
         public static string CardText(IReadOnlyList<string> syms, int shown)
         {
-            throw new NotImplementedException();
+            string txt = "";
+            for (int i = 0; i < 3; i++)
+                txt += (i < shown ? syms[i] : "?") + (i < 2 ? "  " : "");
+            return txt;
         }
 
         /// <summary>bar.gd:789-791 (_scratch) what a fully scratched card pays: price * SCRATCH_PAY for three alike, else 0.</summary>
         public static long CardPay(IReadOnlyList<string> syms, int price)
         {
-            throw new NotImplementedException();
+            if (syms[0] == syms[1] && syms[1] == syms[2])
+                return price * ScratchPay[Array.IndexOf(ScratchSyms, syms[0])];
+            return 0;
         }
     }
 }
