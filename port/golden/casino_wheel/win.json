@@ -1,0 +1,22 @@
+{"area":"casino_wheel","case":"win","count":20,"generator":"tools/port_export/casino_wheel.gd","source":"scripts/lobby/casino/wheel.gd","items":[
+{"id":"win_of seg=0","in":{"amts":[0,1,10,25,99,250,500,-3],"seg":0},"out":{"pays":[0,2,20,50,198,500,1000,-6]}},
+{"id":"win_of seg=1","in":{"amts":[0,1,10,25,99,250,500,-3],"seg":1},"out":{"pays":[0,4,40,100,396,1000,2000,-12]}},
+{"id":"win_of seg=2","in":{"amts":[0,1,10,25,99,250,500,-3],"seg":2},"out":{"pays":[0,6,60,150,594,1500,3000,-18]}},
+{"id":"win_of seg=3","in":{"amts":[0,1,10,25,99,250,500,-3],"seg":3},"out":{"pays":[0,12,120,300,1188,3000,6000,-36]}},
+{"id":"win_of seg=4","in":{"amts":[0,1,10,25,99,250,500,-3],"seg":4},"out":{"pays":[0,24,240,600,2376,6000,12000,-72]}},
+{"id":"legal \"0\"","in":{"kind":"0"},"out":{"legal":true}},
+{"id":"legal \"1\"","in":{"kind":"1"},"out":{"legal":true}},
+{"id":"legal \"2\"","in":{"kind":"2"},"out":{"legal":true}},
+{"id":"legal \"3\"","in":{"kind":"3"},"out":{"legal":true}},
+{"id":"legal \"4\"","in":{"kind":"4"},"out":{"legal":true}},
+{"id":"legal \"5\"","in":{"kind":"5"},"out":{"legal":false}},
+{"id":"legal \"-1\"","in":{"kind":"-1"},"out":{"legal":false}},
+{"id":"legal \"\"","in":{"kind":""},"out":{"legal":false}},
+{"id":"legal \"a\"","in":{"kind":"a"},"out":{"legal":false}},
+{"id":"legal \"+1\"","in":{"kind":"+1"},"out":{"legal":true}},
+{"id":"legal \"01\"","in":{"kind":"01"},"out":{"legal":true}},
+{"id":"legal \" 1\"","in":{"kind":" 1"},"out":{"legal":false}},
+{"id":"legal \"1 \"","in":{"kind":"1 "},"out":{"legal":false}},
+{"id":"legal \"4.0\"","in":{"kind":"4.0"},"out":{"legal":false}},
+{"id":"legal \"seg1\"","in":{"kind":"seg1"},"out":{"legal":false}}
+]}
