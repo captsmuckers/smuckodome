@@ -2,3 +2,5 @@ Surface textures (models/surfaces/*.png): made for SmuckoDome by tools/gen_surfa
 Outline and water shaders (inline in scripts/build.gd): written for SmuckoDome, CC0.
 Kenney colormaps in models/*/Textures were recoloured into the game's palette by tools/grade_colormaps.py
 (originals: Kenney, www.kenney.nl, Creative Commons Zero (CC0)).
+Floor Is Lava room surfaces (models/surfaces/fil_*.png: floors, wall finishes, ceilings): made for SmuckoDome by
+tools/gen_fil_surfaces.py (procedural, full colour, house grade), CC0.

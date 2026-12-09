@@ -42,6 +42,9 @@ extends "res://scripts/modes/round_mode.gd"
 ##   the lava's surge per floor is set from their times (surge_k, procgen.gd timings), bots sprint long jumps
 ##   (waypoint "long") and lunge between ropes. lava_routes on a generated tower (--level-seed) times them.
 ##   Not gated: lava_shot_f<k> (lava pinned on floor k, bots climbing its routes) and lava_shot_tower (cutaway).
+## - Rooms (2026-12-08): a generated floor's look is decor.gd (real models fitted to every collider, each room's own
+##   floor / walls / ceiling / lights, wall decor and dressing); the colliders are built here exactly as before.
+##   --fil-old-look draws the old coloured boxes instead (before/after shots, perf comparisons).
 
 const Interp = preload("res://scripts/interp.gd")
 const PlayerScript = preload("res://scripts/entities/player.gd")
@@ -49,6 +52,7 @@ const Procgen = preload("res://games/floor_is_lava/procgen.gd")
 const Seeded = preload("res://scripts/procgen/seeded.gd")
 const LevelSeed = preload("res://scripts/procgen/level_seed.gd")
 const Reach = preload("res://scripts/procgen/reach.gd")
+const Decor = preload("res://games/floor_is_lava/decor.gd")
 const META := {
 	"id": "floor_is_lava",
 	"name": "THE FLOOR IS LAVA",
@@ -174,6 +178,12 @@ const KINDS := {
 	"crate": {"name": "Crate", "size": Vector3(0.8, 0.6, 0.8), "mass": 9.0, "lift": 140.0, "burn": 11.0, "color": Color(0.62, 0.46, 0.28)},
 }
 
+## Floaters' looks: per room (THEMES index) for the garage, and a model for the kinds that were plain boxes.
+const RAFT_LOOK := {0: {"sofa": "kaykit_proto/Pallet_Large", "loveseat": "kaykit_proto/Pallet_Large", "armchair": "survival/box-large",
+	"side": "survival/box", "cushion": "props/tires", "ctable": "kaykit_proto/Pallet_Large"}}
+const RAFT_MODEL := {"tyre": "props/tires", "crate": "kaykit_dungeon/box_large", "cushion": "kaykit_furniture/pillow_A",
+	"towels": "house/Bathroom_Towel"}
+
 ## Furniture per floor, most important first: [kind, x, z, yaw (deg), lift]. The first 4/6/8/10 by head count.
 ## Pieces that would land in a fixture or over a hatch below are skipped (_spawn_floor).
 const FURN := [
@@ -289,6 +299,9 @@ var _pants := {}
 var _bub_t := 0.0
 var _cl_lk: Array = []
 var _vis_k := -99
+## --fil-old-look (dev): the generated floors as they looked before decor.gd (coloured boxes): before/after shots, perf.
+static var OLD_LOOK: bool = OS.get_cmdline_user_args().has("--fil-old-look")
+var decor_ms := 0.0           # client time spent on decor.gd (the generated floors' look), for the perf report
 const Fx = preload("res://scripts/fx.gd")
 const Audio = preload("res://scripts/audio.gd")
 const BotBrain = preload("res://scripts/bot_brain.gd")   # per-bot skill (docs/designs/bots.md)
@@ -399,6 +412,8 @@ func build_static() -> void:
 		add_child(mi)
 		mi.position = Vector3(0, LAVA0, 0)
 		_lava_node = mi
+	if not Net.dedicated and not OLD_LOOK and DisplayServer.get_name() != "headless":
+		Decor.warm()   # (the rooms' models load on worker threads while the tower is generated / the seed comes)
 	if game == null or game.is_server:
 		_build_layout(_pick_seed())
 		LevelSeed.send_all(self, tower_seed)   # (not labs' stand-ins)
@@ -431,6 +446,7 @@ func _build_layout(s: int) -> void:
 	if tower_seed >= 0:
 		return
 	tower_seed = s
+	var tb := Time.get_ticks_usec()
 	var floors: Array = []
 	if s == 0:
 		layout = {}
@@ -450,7 +466,7 @@ func _build_layout(s: int) -> void:
 		_par = self
 		_slab(k, _B(k) + FH, holes[k], FLOOR_COLS[int(order[k + 1])])
 		_par = _fl[k]
-		_room(k)
+		_room(k, not floors.is_empty() and not bool(floors[k].fallback) and not OLD_LOOK)
 		_lids(k)
 	for k in NF:
 		_par = _fl[k]
@@ -460,8 +476,9 @@ func _build_layout(s: int) -> void:
 			_dress(th, k, [])
 			_classic(th, k)
 		else:
-			_dress(th, k, f.recs)
-			_commit(k, f)
+			if OLD_LOOK:
+				_dress(th, k, f.recs)
+			_commit(k, f)   # (its look, dressing included: decor.gd)
 	_par = _fl[NF]
 	_f_roof(NF)
 	_par = self
@@ -475,7 +492,7 @@ func _build_layout(s: int) -> void:
 	for c in climbs:
 		built.append(c.box)
 	built_hash = Seeded.layout_hash([built, holes])
-	Net.log_line("Floor Is Lava tower %d (%s): layout %s built %s" % [s, "classic" if s == 0 else "generated", layout_hash.substr(0, 8), built_hash.substr(0, 8)])
+	Net.log_line("Floor Is Lava tower %d (%s): layout %s built %s (%d ms, the look %d ms)" % [s, "classic" if s == 0 else "generated", layout_hash.substr(0, 8), built_hash.substr(0, 8), (Time.get_ticks_usec() - tb) / 1000, int(decor_ms)])
 	if OS.get_environment("FIL_DEBUG") != "":
 		for k in floors.size():
 			print("F%d %s try %d: %s holes %s" % [k + 1, Procgen.THEMES[int(floors[k].theme)], int(floors[k].attempt), str(floors[k].get("pieces", "classic")), str(floors[k].holes)])
@@ -515,39 +532,50 @@ func _classic(th: int, k: int) -> void:
 ## A generated floor's pieces (procgen.gd records), its bot routes and decoys.
 func _commit(k: int, f: Dictionary) -> void:
 	var B := _B(k)
+	# The look is decor.gd's (models fitted to every collider, the room's shell and dressing); the colliders,
+	# climbs and routes below are exactly what they were. No decor on a dedicated server (nothing draws).
+	var dec = null
+	var t0 := Time.get_ticks_usec()
+	if not Net.dedicated and not OLD_LOOK:
+		dec = Decor.new(_par, k, int(order[k]), B, f.recs, holes[k], holes[k - 1] if k > 0 else [], tower_seed)
+	var show := dec == null
 	for r in f.recs:
 		match str(r.f):
 			"blk":
-				_blk(k, r.x, r.z, r.w, r.d, r.top, r.col, r.y0, not bool(r.get("hide", false)))
+				_blk(k, r.x, r.z, r.w, r.d, r.top, r.col, r.y0, show and not bool(r.get("hide", false)))
 			"mdl":
 				# a furniture model on a box collider (procgen.gd _thing; the box is the perch)
 				_blk(k, r.x, r.z, r.w, r.d, r.top, r.col, 0.0, false)
-				if not Net.dedicated:
+				if show and not Net.dedicated:   # (--fil-old-look)
 					var yw := float(r.yaw)
 					var side := absf(fmod(yw, 180.0)) > 45.0
 					var fit := Vector3(float(r.d) if side else float(r.w), float(r.top), float(r.w) if side else float(r.d))
 					Build.model(_par, str(r.m), Vector3(float(r.x), B, float(r.z)), fit, yw, true)
 			"plat":
-				_plat(k, r.x, r.z, r.w, r.d, r.top, r.col)
+				_plat(k, r.x, r.z, r.w, r.d, r.top, r.col, show)
 			"hang":
-				_hang(k, r.x, r.z, r.w, r.d, r.top, r.col)
+				_hang(k, r.x, r.z, r.w, r.d, r.top, r.col, show)
 			"tower":
-				_tower(k, r.x, r.z, r.s, r.top, r.i)
+				_tower(k, r.x, r.z, r.s, r.top, r.i, show)
 			"wshelf":
-				_wshelf_at(k, r.c, r.n, r.w, r.d, r.top, r.col)
+				_wshelf_at(k, r.c, r.n, r.w, r.d, r.top, r.col, show)
 			"deco":
-				_deco(k, r.size, r.c, r.col)
+				if show:
+					_deco(k, r.size, r.c, r.col)
 			"solid":
-				_solid(k, r.size, r.c, r.col)
+				if show:
+					_solid(k, r.size, r.c, r.col)
+				else:
+					Build.collider(_par, r.size, (r.c as Vector3) + Vector3(0, B, 0))
 			"cyl":
-				if not Net.dedicated:
+				if show and not Net.dedicated:
 					Build.cyl(_par, r.r, r.h, (r.c as Vector3) + Vector3(0, B, 0), r.col, r.rot, false)
 			"ladder":
-				_ladder(k, r.at, r.n, r.y0, r.col, r.y1)
+				_ladder(k, r.at, r.n, r.y0, r.col, r.y1, show)
 			"rope":
 				_rope(k, r.x, r.z, r.y0, r.y1, r.pipe)
 			"holds":
-				_holds(k, r.at, r.n, r.w, r.y0, r.col, r.y1)
+				_holds(k, r.at, r.n, r.w, r.y0, r.col, r.y1, show)
 	for rt in f.routes:
 		var wps: Array = []
 		for w in rt:
@@ -572,6 +600,15 @@ func _commit(k: int, f: Dictionary) -> void:
 		_route(k, wps)
 	for d in f.decoys:
 		_decoy(k, d.what, d.p, bool(d.get("soft", false)))
+	if dec != null:
+		for r in f.recs:
+			dec.piece(r)
+		dec.shell(self)
+		dec.dress()
+		decor_ms += (Time.get_ticks_usec() - t0) / 1000.0
+		if OS.get_environment("FIL_DECOR_STATS") != "":
+			var st: Dictionary = dec.stats()
+			print("DECOR F%d %s tris=%d models=%d placed=%s" % [k + 1, Procgen.THEMES[int(order[k])], int(st.tris), (st.used as Dictionary).values().reduce(func(a, b): return a + b, 0), JSON.stringify(st.placed)])
 
 
 ## A floor's room paint and clutter that isn't climbable (the classic rooms' look). On a generated floor
@@ -681,12 +718,15 @@ func _hits_hatch(k: int, r: Rect2) -> bool:
 
 
 ## A floor's room: wall paint (just inside the shell), a baseboard, the painted number, ceiling lamps.
-func _room(k: int) -> void:
+func _room(k: int, gen := false) -> void:
 	if Net.dedicated:
 		return
 	var B := _B(k)
 	var wc: Color = WALL_COLS[int(order[k])]
 	var p: Node3D = _fl[k]
+	if gen:
+		_room_lights(k, p, wc)   # (walls, floor, ceiling and light fittings: decor.gd shell())
+		return
 	Build.box(p, Vector3(HX * 2, CLEAR, 0.04), Vector3(0, B + CLEAR * 0.5, -HZ + 0.02), wc, Vector3.ZERO, false)
 	Build.box(p, Vector3(HX * 2, CLEAR, 0.04), Vector3(0, B + CLEAR * 0.5, HZ - 0.02), wc, Vector3.ZERO, false)
 	for s in [-1.0, 1.0]:
@@ -709,6 +749,25 @@ func _room(k: int) -> void:
 		sl.position = Vector3(x, B + CLEAR - 0.25, 0.0)
 		sl.rotation_degrees = Vector3(-90, 0, 0)
 		Build.cyl(p, 0.35, 0.12, Vector3(x, B + CLEAR - 0.08, 0.0), Color(1.0, 0.97, 0.88), Vector3.ZERO, false)
+
+
+## A generated floor's painted number and its three ceiling spot lights (the same as _room's).
+func _room_lights(k: int, p: Node3D, wc: Color) -> void:
+	var B := _B(k)
+	var num := Build.label(p, str(k + 1), Vector3(HX - 2.0, B + 3.2, -HZ + 0.07), 260, Color(1, 1, 1, 0.75), false)
+	num.outline_size = 0
+	num.modulate = wc.darkened(0.3)
+	for x in [-7.0, 0.0, 7.0]:
+		var sl := SpotLight3D.new()
+		sl.light_color = LIGHT_COLS[int(order[k])]
+		sl.light_energy = 2.2
+		sl.spot_range = 13.0
+		sl.spot_angle = 62.0
+		sl.spot_attenuation = 0.6
+		sl.shadow_enabled = false
+		p.add_child(sl)
+		sl.position = Vector3(x, B + CLEAR - 0.25, 0.0)
+		sl.rotation_degrees = Vector3(-90, 0, 0)
 
 
 ## A slab with rectangular holes: the footprint is cut into strips around them.
@@ -790,9 +849,9 @@ func _blk(k: int, x: float, z: float, w: float, d: float, top: float, col: Color
 
 
 ## A platform (0.25 thick, top at `top`) on four posts down to the floor (the posts are looks only).
-func _plat(k: int, x: float, z: float, w: float, d: float, top: float, col: Color) -> void:
-	_blk(k, x, z, w, d, top, col, top - 0.25)
-	if Net.dedicated:
+func _plat(k: int, x: float, z: float, w: float, d: float, top: float, col: Color, show := true) -> void:
+	_blk(k, x, z, w, d, top, col, top - 0.25, show)
+	if Net.dedicated or not show:
 		return
 	var B := _B(k)
 	for sx in [-1.0, 1.0]:
@@ -801,9 +860,9 @@ func _plat(k: int, x: float, z: float, w: float, d: float, top: float, col: Colo
 
 
 ## A platform hung from the ceiling on four chains (looks only).
-func _hang(k: int, x: float, z: float, w: float, d: float, top: float, col: Color) -> void:
-	_blk(k, x, z, w, d, top, col, top - 0.25)
-	if Net.dedicated:
+func _hang(k: int, x: float, z: float, w: float, d: float, top: float, col: Color, show := true) -> void:
+	_blk(k, x, z, w, d, top, col, top - 0.25, show)
+	if Net.dedicated or not show:
 		return
 	var B := _B(k)
 	var ch := CLEAR - top
@@ -819,10 +878,10 @@ func _wshelf(k: int, wall: String, u: float, w: float, d: float, top: float, col
 
 
 ## The same from its centre c (y 0) and the wall's outward normal n (procgen.gd records these).
-func _wshelf_at(k: int, c: Vector3, n: Vector3, w: float, d: float, top: float, col: Color) -> void:
+func _wshelf_at(k: int, c: Vector3, n: Vector3, w: float, d: float, top: float, col: Color, show := true) -> void:
 	var along_x := absf(n.z) > 0.5
-	_blk(k, c.x, c.z, w if along_x else d, d if along_x else w, top, col, top - 0.2)
-	if Net.dedicated:
+	_blk(k, c.x, c.z, w if along_x else d, d if along_x else w, top, col, top - 0.2, show)
+	if Net.dedicated or not show:
 		return
 	var t: Vector3 = n.cross(Vector3.UP)
 	for s in [-1.0, 1.0]:
@@ -831,12 +890,15 @@ func _wshelf_at(k: int, c: Vector3, n: Vector3, w: float, d: float, top: float, 
 
 
 ## A stack of toy blocks (s x s) from the floor up to top (a perch); colours start at i.
-func _tower(k: int, x: float, z: float, s: float, top: float, i: int) -> void:
+func _tower(k: int, x: float, z: float, s: float, top: float, i: int, show := true) -> void:
 	var y := 0.0
 	var j := 0
 	while y < top - 0.01:
 		var hgt := minf(1.2, top - y)
-		Build.box(_par, Vector3(s, hgt, s), Vector3(x, _B(k) + y + hgt * 0.5, z), TOY[(i + j) % TOY.size()])
+		if show:
+			Build.box(_par, Vector3(s, hgt, s), Vector3(x, _B(k) + y + hgt * 0.5, z), TOY[(i + j) % TOY.size()])
+		else:
+			Build.collider(_par, Vector3(s, hgt, s), Vector3(x, _B(k) + y + hgt * 0.5, z))
 		y += hgt
 		j += 1
 	fixtures.append({"p": Vector3(x, _B(k) + top, z), "s": Vector3(s, top, s), "k": k})
@@ -893,12 +955,12 @@ func _wall_at(h: Array, wall: String) -> Array:
 
 
 ## A ladder on a wall or a face (`at` on it, n its outward normal) from y0 up to y1 (local).
-func _ladder(k: int, at: Vector3, n: Vector3, y0: float, col := Color(0.78, 0.6, 0.35), y1 := FH + 0.3) -> void:
+func _ladder(k: int, at: Vector3, n: Vector3, y0: float, col := Color(0.78, 0.6, 0.35), y1 := FH + 0.3, show := true) -> void:
 	var B := _B(k)
 	var t := n.cross(Vector3.UP)
 	var h := y1 - y0
 	var c := Vector3(at.x, B + y0 + h * 0.5, at.z) + n * 0.05
-	if not Net.dedicated:
+	if not Net.dedicated and show:
 		for s in [-1.0, 1.0]:
 			Build.box(_par, Vector3(0.07, h, 0.07), c + t * 0.27 * s, col, Vector3.ZERO, false)
 		var y := y0 + 0.25
@@ -933,13 +995,13 @@ func _rope(k: int, x: float, z: float, y0: float, y1 := FH + 0.3, pipe := false)
 
 ## A climbing wall: a painted panel with holds on a wall, centre `at` (on the wall), width w, from y0 up to y1.
 ## Where it's under the ceiling you can only go sideways.
-func _holds(k: int, at: Vector3, n: Vector3, w: float, y0: float, col: Color, y1 := FH + 0.3) -> void:
+func _holds(k: int, at: Vector3, n: Vector3, w: float, y0: float, col: Color, y1 := FH + 0.3, show := true) -> void:
 	var B := _B(k)
 	var t := n.cross(Vector3.UP)
 	var h := y1 - y0
 	var c := Vector3(at.x, B + y0 + h * 0.5, at.z)
 	var vt := minf(y1, CLEAR)
-	if not Net.dedicated:
+	if not Net.dedicated and show:
 		Build.box(_par, Vector3(absf(t.x) * w + absf(n.x) * 0.04, vt - y0, absf(t.z) * w + absf(n.z) * 0.04), Vector3(c.x, B + y0 + (vt - y0) * 0.5, c.z) + n * 0.04, col, Vector3.ZERO, false)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = k * 31 + int(at.x * 10.0) + int(at.z * 7.0)
@@ -1571,7 +1633,12 @@ func _spawn_piece(kind: String, lp: Vector3, yaw: float, k := 0):
 	var pos := Vector3(lp.x, s.y * 0.5 + 0.02 + lp.y, lp.z)
 	var data := {"parts": [{"size": s, "color": d.get("color", WOOD)}], "mass": d.mass, "fragility": 0.0,
 		"friction": 0.9, "damp": 0.1, "adamp": 0.6, "bounce": 0.0}
-	if d.has("model"):
+	# (the look only: the garage's floaters are its own junk, not living-room furniture; the kinds that had no
+	# model get one; the physics stays the kind's box)
+	var mdl: String = (RAFT_LOOK.get(int(order[k]) if k < order.size() else -1, {}) as Dictionary).get(kind, d.get("model", RAFT_MODEL.get(kind, "")))
+	if mdl != "" and not OLD_LOOK:
+		data["model"] = mdl
+	elif d.has("model"):
 		data["model"] = d.model
 	if d.has("status"):
 		data["status"] = d.status
@@ -2696,9 +2763,12 @@ func _bubbles_tick(dt: float) -> void:
 			"scale": [0.04, 0.08], "blend": "add", "box": Vector3(HX - 0.3, 0.05, HZ - 0.3),
 			"colors": [[0.0, Color(1, 0.85, 0.4, 0)], [0.15, Color(1, 0.7, 0.25, 1)], [0.7, Color(1, 0.35, 0.05, 0.8)], [1.0, Color(0.8, 0.15, 0, 0)]]})
 		add_child(_embers)
-	_embers.emitting = _cl_y > -0.5
+	# (no embers or fire puffs while the lava is just under a floor: they rose through the boards as soft
+	# yellow blobs on the floor above)
+	var under_floor := fposmod(_cl_y, FH) > FH - 1.3
+	_embers.emitting = _cl_y > -0.5 and not under_floor
 	_embers.global_position = Vector3(0, _cl_y + 0.05, 0)
-	if _cl_y <= -0.5:
+	if _cl_y <= -0.5 or under_floor:
 		return
 	_bub_t -= dt
 	if _bub_t > 0.0:
@@ -3539,7 +3609,7 @@ func _lab_decoys() -> void:
 			fails.append("floor %d has only %d decoys" % [k + 1, ds.size()])
 		if routes[k].size() < 2:
 			fails.append("floor %d has only %d ways up" % [k + 1, routes[k].size()])
-		if tower_seed != 0:
+		if tower_seed != 0 and not (not layout.is_empty() and bool(layout.floors[k].get("fallback", false))):   # (a fallback floor is a classic room)
 			# a generated tower: the generator's own rules (procgen.gd check, Reach.best()) on what was built
 			var dec: Array = []
 			for d in ds:
@@ -4452,7 +4522,7 @@ var _sweep_m := {}
 
 func _sweep() -> void:
 	var env := OS.get_environment("FIL_SWEEP_N")
-	var n := int(env) if env.is_valid_int() else 100   # (200 until 2026-12-05: a floor is ~4x the work now)
+	var n := int(env) if env.is_valid_int() else 40   # (200 until 2026-12-05: a floor is ~4x the work now; 100 until the shrunk-player rooms, 2026-12-09: ~2x again, and lab.sh gives a lab 240 s)
 	var gen := Procgen.new(HOLES)
 	var gen2 := Procgen.new(HOLES)
 	var t0 := Time.get_ticks_msec()
@@ -4581,7 +4651,7 @@ func _sweep() -> void:
 			if int(Procgen.HARD_MIN[k]) == 0:
 				lo = mini(lo, int(Procgen.RAMP_MIN[k]))
 		for pc in (th.routes as Array) + (th.decoys as Array):
-			if str(pc.kind) == "route" and int(pc.moves) < lo:
+			if not Procgen.USE_LIB or str(pc.kind) == "route" and int(pc.moves) < lo:   # (USE_LIB off: no hand pieces on generated floors)
 				retired.append(pc.id)
 			elif not pieces.has(pc.id):
 				unused.append(pc.id)
@@ -4597,6 +4667,9 @@ func _sweep() -> void:
 		var dec: Array = []
 		for d in decoys[k]:
 			dec.append({"p": (d.p as Vector3) - Vector3(0, B, 0), "what": d.what, "soft": d.get("soft", false)})
+		if not layout.is_empty() and bool(layout.floors[k].fallback):
+			built.append(-2)   # (a classic room standing in for a floor that never validated: not built to these rules)
+			continue
 		var rep := Procgen.check(k, _reach_input_built(k), holes[k], [], dec, _ways_of(k), Procgen.arrivals(k, holes[k - 1] if k > 0 else []))
 		if rep.has("why"):
 			built_fail.append("F%d %s" % [k + 1, rep.why])
