@@ -1,0 +1,414 @@
+using System;
+using System.Collections.Generic;
+using FishNet.Connection;
+using FishNet.Managing;
+using FishNet.Transporting;
+using SmuckoDome.Core.Net;
+
+namespace SmuckoDome.Net
+{
+    /// <summary>
+    /// INetFacade over FishNet 4.7.4 (port/PHASE2.md 1.2-1.6). Every message is one <see cref="SdPacket"/> broadcast:
+    /// the id comes from <see cref="Register{T}"/>, the body is the message's own NetWriter bytes.
+    /// <list type="bullet">
+    /// <item>Roles: a dedicated server (server only), a host (server + a local player, pid 1, NO FishNet client: its
+    /// own traffic is delivered in-process, as Godot's host called its _c_ methods directly), a client.</item>
+    /// <item>Peer ids: 1 = server/host, a remote client = FishNet ClientId + 2 (INetFacade summary).</item>
+    /// <item>Delivery: Reliable -> Channel.Reliable; Unreliable and UnreliableOrdered -> Channel.Unreliable.
+    /// UnreliableOrdered gets a 16-bit Seq per (recipient, stream) from a SeqCounter and is filtered per sender by a
+    /// SeqFilter (server: one per peer; client: one for the server).</item>
+    /// <item>Bodies are decoded inside the FishNet callback into one reused message instance per id and side, then
+    /// passed to the handlers synchronously: a handler must copy anything it keeps.</item>
+    /// <item><see cref="Audience"/> is supplied by the roster (who has registered), see <see cref="AudienceSource"/>.</item>
+    /// </list>
+    /// </summary>
+    public sealed class FishNetFacade : INetFacade, IDisposable
+    {
+        public enum Role { Server, Host, Client }
+
+        readonly NetworkManager _nm;
+        readonly Role _role;
+        readonly Dictionary<Type, ushort> _ids = new Dictionary<Type, ushort>();
+        readonly Dictionary<ushort, Func<INetMessage>> _make = new Dictionary<ushort, Func<INetMessage>>();
+        readonly Dictionary<ushort, INetMessage> _clientMsg = new Dictionary<ushort, INetMessage>();
+        readonly Dictionary<ushort, INetMessage> _serverMsg = new Dictionary<ushort, INetMessage>();
+        readonly Dictionary<ushort, List<Action<INetMessage>>> _clientHandlers = new Dictionary<ushort, List<Action<INetMessage>>>();
+        readonly Dictionary<ushort, List<Action<int, INetMessage>>> _serverHandlers = new Dictionary<ushort, List<Action<int, INetMessage>>>();
+
+        /// <summary>Server: pid -&gt; connection, in connect order.</summary>
+        readonly Dictionary<int, NetworkConnection> _conns = new Dictionary<int, NetworkConnection>();
+        readonly List<int> _connOrder = new List<int>();
+        /// <summary>Server: one counter per recipient pid; client: one for the server (key 1).</summary>
+        readonly Dictionary<int, SeqCounter> _seqOut = new Dictionary<int, SeqCounter>();
+        /// <summary>Server: one filter per sender pid; client: one for the server (key 1).</summary>
+        readonly Dictionary<int, SeqFilter> _seqIn = new Dictionary<int, SeqFilter>();
+
+        readonly NetWriter _w = new NetWriter();
+        static readonly List<int> NoOne = new List<int>();
+
+        /// <summary>Who has registered (the roster sets this; until then nobody is in the audience).</summary>
+        public Func<IReadOnlyList<int>>? AudienceSource;
+
+        public FishNetFacade(NetworkManager nm, Role role)
+        {
+            _nm = nm;
+            _role = role;
+            if (role != Role.Client)
+            {
+                _nm.ServerManager.RegisterBroadcast<SdPacket>(OnServerPacket, requireAuthentication: false);
+                _nm.ServerManager.OnRemoteConnectionState += OnRemoteState;
+            }
+            else
+            {
+                _nm.ClientManager.RegisterBroadcast<SdPacket>(OnClientPacket);
+                _nm.ClientManager.OnClientConnectionState += OnClientState;
+                _nm.ClientManager.OnAuthenticated += OnClientAuthenticated;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_role != Role.Client)
+            {
+                _nm.ServerManager.UnregisterBroadcast<SdPacket>(OnServerPacket);
+                _nm.ServerManager.OnRemoteConnectionState -= OnRemoteState;
+            }
+            else
+            {
+                _nm.ClientManager.UnregisterBroadcast<SdPacket>(OnClientPacket);
+                _nm.ClientManager.OnClientConnectionState -= OnClientState;
+                _nm.ClientManager.OnAuthenticated -= OnClientAuthenticated;
+            }
+        }
+
+        // ------------------------------------------------------------------ INetFacade state
+
+        public bool IsServer => _role != Role.Client;
+        public bool HasLocalPlayer => _role != Role.Server;
+        /// <summary>1 on a server/host, ClientId + 2 on a connected client, 0 before the client has its id.</summary>
+        public int MyId
+        {
+            get
+            {
+                if (_role != Role.Client)
+                    return 1;
+                var c = _nm.ClientManager.Connection;
+                return c != null && c.IsValid ? c.ClientId + 2 : 0;
+            }
+        }
+
+        public IReadOnlyList<int> Audience => AudienceSource != null ? AudienceSource() : NoOne;
+
+        /// <summary>The server's connected peers (registered or not), in connect order.</summary>
+        public IReadOnlyList<int> ConnectedPeers => _connOrder;
+        public bool IsConnected(int pid) => _conns.ContainsKey(pid);
+
+        public int UnreliableMtu
+        {
+            get
+            {
+                int mtu = _nm.TransportManager.GetMTU((byte)Channel.Unreliable);
+                return mtu - FishNetOverhead - SdPacketSerializers.EnvelopeBytes;
+            }
+        }
+
+        /// <summary>FishNet's own bytes around a broadcast (Broadcasts.cs:16-31: PacketId 2 unpacked, the type key up to
+        /// 3 packed, the data length up to 5 packed) plus a margin for the bundle header.</summary>
+        public const int FishNetOverhead = 2 + 3 + 5 + 10;
+
+        public uint Tick => _nm.TimeManager.LocalTick;
+
+        public event Action<int>? PeerConnected;
+        public event Action<int>? PeerDisconnected;
+        /// <summary>Client: FishNet gave us our ClientId (MyId is valid now; send Register).</summary>
+        public event Action? Ready;
+
+        /// <summary>Stale UnreliableOrdered messages dropped so far, over every sender (labs and tests).</summary>
+        public long DroppedStale
+        {
+            get
+            {
+                long n = 0;
+                foreach (var kv in _seqIn)
+                    n += kv.Value.Dropped;
+                return n;
+            }
+        }
+
+        // ------------------------------------------------------------------ registry and handlers
+
+        public void Register<T>(ushort id) where T : INetMessage, new()
+        {
+            if (_make.TryGetValue(id, out _) && !_ids.TryGetValue(typeof(T), out _))
+                throw new ArgumentException("message id " + id + " is already registered to another type");
+            _ids[typeof(T)] = id;
+            _make[id] = () => new T();
+        }
+
+        ushort IdOf<T>()
+        {
+            if (!_ids.TryGetValue(typeof(T), out ushort id))
+                throw new InvalidOperationException("message type " + typeof(T).Name + " is not registered");
+            return id;
+        }
+
+        public IDisposable OnClient<T>(Action<T> handler) where T : INetMessage, new()
+        {
+            ushort id = IdOf<T>();
+            Action<INetMessage> h = m => handler((T)m);
+            if (!_clientHandlers.TryGetValue(id, out var list))
+                _clientHandlers[id] = list = new List<Action<INetMessage>>();
+            list.Add(h);
+            return new Handle(() => list.Remove(h));
+        }
+
+        public IDisposable OnServer<T>(Action<int, T> handler) where T : INetMessage, new()
+        {
+            ushort id = IdOf<T>();
+            Action<int, INetMessage> h = (pid, m) => handler(pid, (T)m);
+            if (!_serverHandlers.TryGetValue(id, out var list))
+                _serverHandlers[id] = list = new List<Action<int, INetMessage>>();
+            list.Add(h);
+            return new Handle(() => list.Remove(h));
+        }
+
+        sealed class Handle : IDisposable
+        {
+            Action? _undo;
+            public Handle(Action undo) { _undo = undo; }
+            public void Dispose()
+            {
+                _undo?.Invoke();
+                _undo = null;
+            }
+        }
+
+        // ------------------------------------------------------------------ sending
+
+        public void ToAll<T>(T msg, Delivery delivery, int stream = 0) where T : INetMessage
+        {
+            RequireServer();
+            ushort id = IdOf<T>();
+            var body = Encode(msg);
+            var aud = Audience;
+            for (int i = 0; i < aud.Count; i++)
+            {
+                int pid = aud[i];
+                if (pid != 1)
+                    SendTo(pid, id, body, delivery, stream);
+            }
+            if (HasLocalPlayer)
+                DeliverClient(id, body);
+        }
+
+        public void ToPeer<T>(int pid, T msg, Delivery delivery, int stream = 0) where T : INetMessage
+        {
+            RequireServer();
+            ushort id = IdOf<T>();
+            var body = Encode(msg);
+            if (pid == 1)
+            {
+                if (HasLocalPlayer)
+                    DeliverClient(id, body);
+                return;
+            }
+            SendTo(pid, id, body, delivery, stream);
+        }
+
+        public void ToSome<T>(Func<int, bool> who, T msg, Delivery delivery, int stream = 0) where T : INetMessage
+        {
+            RequireServer();
+            ushort id = IdOf<T>();
+            var body = Encode(msg);
+            var aud = Audience;
+            for (int i = 0; i < aud.Count; i++)
+            {
+                int pid = aud[i];
+                if (pid != 1 && who(pid))
+                    SendTo(pid, id, body, delivery, stream);
+            }
+            if (HasLocalPlayer && who(1))
+                DeliverClient(id, body);
+        }
+
+        public void ToServer<T>(T msg, Delivery delivery, int stream = 0) where T : INetMessage
+        {
+            ushort id = IdOf<T>();
+            var body = Encode(msg);
+            if (_role != Role.Client)
+            {
+                if (HasLocalPlayer)
+                    DeliverServer(1, id, body);
+                return;
+            }
+            if (!_nm.ClientManager.Started)
+                return;
+            var p = new SdPacket { Id = id, Body = body };
+            if (delivery == Delivery.UnreliableOrdered)
+            {
+                p.Stream = (byte)stream;
+                p.Seq = SeqOut(1).Next(stream);
+            }
+            _nm.ClientManager.Broadcast(p, ChannelOf(delivery));
+        }
+
+        /// <summary>Server: drop a peer (net.gd:255-258 disconnect_peer).</summary>
+        public void Disconnect(int pid)
+        {
+            if (_conns.TryGetValue(pid, out var c))
+                c.Disconnect(false);
+        }
+
+        /// <summary>Restart an UnreliableOrdered stream on both sides' bookkeeping here (a mode load: PHASE2 1.4).</summary>
+        public void ResetStream(int stream)
+        {
+            foreach (var kv in _seqOut)
+                kv.Value.Reset(stream);
+            foreach (var kv in _seqIn)
+                kv.Value.Reset(stream);
+        }
+
+        ArraySegment<byte> Encode<T>(T msg) where T : INetMessage
+        {
+            _w.Reset();
+            msg.Write(_w);
+            return _w.ToSegment();
+        }
+
+        void SendTo(int pid, ushort id, ArraySegment<byte> body, Delivery delivery, int stream)
+        {
+            if (!_conns.TryGetValue(pid, out var conn))
+                return;   // a bot id or a peer that just left: Godot's _bcast skipped peers not in get_peers()
+            var p = new SdPacket { Id = id, Body = body };
+            if (delivery == Delivery.UnreliableOrdered)
+            {
+                p.Stream = (byte)stream;
+                p.Seq = SeqOut(pid).Next(stream);
+            }
+            _nm.ServerManager.Broadcast(conn, p, requireAuthenticated: false, ChannelOf(delivery));
+        }
+
+        static Channel ChannelOf(Delivery d) => d == Delivery.Reliable ? Channel.Reliable : Channel.Unreliable;
+
+        SeqCounter SeqOut(int pid)
+        {
+            if (!_seqOut.TryGetValue(pid, out var c))
+                _seqOut[pid] = c = new SeqCounter();
+            return c;
+        }
+
+        SeqFilter SeqIn(int pid)
+        {
+            if (!_seqIn.TryGetValue(pid, out var f))
+                _seqIn[pid] = f = new SeqFilter();
+            return f;
+        }
+
+        void RequireServer()
+        {
+            if (_role == Role.Client)
+                throw new InvalidOperationException("server-only send on a client");
+        }
+
+        // ------------------------------------------------------------------ receiving
+
+        void OnServerPacket(NetworkConnection conn, SdPacket p, Channel ch)
+        {
+            int pid = conn.ClientId + 2;
+            if (p.Seq != 0 && !SeqIn(pid).Accept(p.Stream, p.Seq))
+                return;
+            DeliverServer(pid, p.Id, p.Body);
+        }
+
+        void OnClientPacket(SdPacket p, Channel ch)
+        {
+            if (p.Seq != 0 && !SeqIn(1).Accept(p.Stream, p.Seq))
+                return;
+            DeliverClient(p.Id, p.Body);
+        }
+
+        void DeliverServer(int pid, ushort id, ArraySegment<byte> body)
+        {
+            if (!_serverHandlers.TryGetValue(id, out var list) || list.Count == 0)
+                return;
+            var m = Decode(_serverMsg, id, body);
+            if (m == null)
+                return;
+            for (int i = list.Count - 1; i >= 0; i--)
+                if (i < list.Count)
+                    list[i](pid, m);
+        }
+
+        void DeliverClient(ushort id, ArraySegment<byte> body)
+        {
+            if (!_clientHandlers.TryGetValue(id, out var list) || list.Count == 0)
+                return;
+            var m = Decode(_clientMsg, id, body);
+            if (m == null)
+                return;
+            for (int i = list.Count - 1; i >= 0; i--)
+                if (i < list.Count)
+                    list[i](m);
+        }
+
+        INetMessage? Decode(Dictionary<ushort, INetMessage> cache, ushort id, ArraySegment<byte> body)
+        {
+            if (!cache.TryGetValue(id, out var m))
+            {
+                if (!_make.TryGetValue(id, out var make))
+                    return null;   // an id this build does not know (a newer peer): drop
+                cache[id] = m = make();
+            }
+            try
+            {
+                m.Read(new NetReader(body));
+            }
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogWarning("SmuckoDome.Net: dropped a bad message " + id + ": " + e.Message);
+                return null;
+            }
+            return m;
+        }
+
+        // ------------------------------------------------------------------ connections
+
+        void OnRemoteState(NetworkConnection conn, RemoteConnectionStateArgs args)
+        {
+            int pid = conn.ClientId + 2;
+            if (args.ConnectionState == RemoteConnectionState.Started)
+            {
+                if (_conns.ContainsKey(pid))
+                    return;
+                _conns[pid] = conn;
+                _connOrder.Add(pid);
+                PeerConnected?.Invoke(pid);
+            }
+            else
+            {
+                if (!_conns.Remove(pid))
+                    return;
+                _connOrder.Remove(pid);
+                _seqOut.Remove(pid);
+                _seqIn.Remove(pid);
+                PeerDisconnected?.Invoke(pid);
+            }
+        }
+
+        void OnClientState(ClientConnectionStateArgs args)
+        {
+            if (args.ConnectionState == LocalConnectionState.Stopped)
+            {
+                _seqOut.Clear();
+                _seqIn.Clear();
+                PeerDisconnected?.Invoke(1);
+            }
+        }
+
+        void OnClientAuthenticated()
+        {
+            PeerConnected?.Invoke(1);
+            Ready?.Invoke();
+        }
+    }
+}
