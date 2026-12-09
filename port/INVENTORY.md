@@ -131,6 +131,25 @@ two-client smoke run on a dedicated server before it counts as done.
 | 28 | `games/critter_court/game.gd` | 4,422 | round_mode.gd | Seeded, global rand*, Time |
 | 29 | `games/floor_is_lava/game.gd` | 4,820 | round_mode.gd | Seeded, rng.*, global rand*, Time |
 
+## Phase 4 pure parts: prepared so far (2026-12-09)
+
+The pure game rules inside the phase-4 mode files are cut out ahead of phase 4 proper, so a mode's engine class
+(on the RoundModeBase skeleton) only wires entities, fx and the network to an already-tested Core class. Namespace
+`SmuckoDome.Core.Modes.<Mode>`, files `port/core/Modes/<Mode>/`, tests `port/tests/Modes/<Mode>/`, golden areas
+named after the mode id. Exporters build one flat script from the real game.gd functions with the shared cutter
+`tools/port_export/_cut.gd` (game.gd does not compile under --script) and fake game/Net/body objects; engine calls
+(respawn, reset_prop, forces, knocks, announce, end_round) are recorded in order and compared.
+
+| # | Mode | Core class | Status | Pure (ported or carded) | Stays engine-side for phase 4 proper |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `games/_template/game.gd` | `Template/TemplateRules.cs` | ported (5 tests) | consts, round_spawn, round_tick scoring, round_lines, bot_input | META, build_static, extra_results (empty) |
+| 2 | `games/sprinkler_jump/game.gd` | `SprinklerJump/SprinklerJumpRules.cs` + `SprinklerJumpTypes.cs` | ported (8 tests; 22 seeded round sessions) | consts + ROUNDS_CFG, round_spawn, setup_round (state, gap angle, spin draw), round_banner, _arms, _spin_tick, _pending_tick, _to_porch / bench_spot, round_tick (schedule, hits, knock-outs, escapes, round end), pname_of, alive_ids / timeout_winners, overtime_begin, on_player_fell / spawned, on_slap, _eta, bot_input, unstuck_allowed | build_static, the arm entity (_spawn_arm/_arm_parts), spray/steam/whoosh fx (SpinTick says when), applying the knock impulse, server_tick wiring, labs (_sj_tick, is_over, _spawn_my_bots), extra_results award lines, prompt_for, unstuck_point |
+| 3 | `games/driveway_hockey/game.gd` | `DrivewayHockey/HockeyRules.cs` + `HockeyTypes.cs` | carded: 80 (A, 14 methods, gate `Modes.DrivewayHockey.HockeyRulesATests`), 81 (B, 10 methods, gate `Modes.DrivewayHockey.HockeyRulesBTests`) | A: side, pname_of, spawn_data team pick, bench_spot, home_dir, round_spawn, _bin_home, _goal_assist, _pass_target, hud line swap, round_lines, bot_input, _car_tick, _car_hits. B: setup_round state + oil draw, round_tick (minus bins), timeout_winners, _player_tick (shot / dribble force / out of bounds), _touch, _shoot, _check_goal, _goal, _faceoff, _check_can | build_static/_garage, entity spawns (can, bins, oil, car), _bins_tick (bin goalie forces), _balance/_add_bot/_remove_bot (filler bots), on_player_spawned, on_grab, server_tick wiring + countdown can reset, prompt_for, _process (car model), extra_results award lines, labs |
+
+Not started (next in order): patio_panic, tug_of_war, artillery game.gd, bucket_brigade, driveway_avalanche, yard_sale,
+tape_bridge, fuse_box, mow_your_stripes, firefighters, elevator, lawn_chairs, bumper, then the 2,500+ line modes
+(split maps first). Skipped as parked/out of the vote list: bomb_squad, cart_derby, blackjack and poker standalone modes.
+
 ## Every file
 
 Lines = file length. Deps = project files it preloads/extends (labs left out). RNG as above. Phase 0 = not ported.

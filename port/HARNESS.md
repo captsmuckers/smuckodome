@@ -301,6 +301,11 @@ namespace SmuckoDome.Core.Blackjack
 | L1-39 casino rules: `scripts/lobby/casino/hilo.gd`, `cross.gd`, `lounge.gd`, `cage.gd` (rules only) | `Casino/HiloRules.cs`, `CrossRules.cs`, `LoungeRules.cs`, `CageRules.cs` | `tests/Casino/<Table>RulesTests.cs` | areas `casino_hilo`, `casino_cross`, `casino_lounge`, `casino_cage` |
 | `scripts/directory.gd` (all), `scripts/server/panel.gd` _dur/_vtext, `os_tools.gd` _private_rank/lan_addresses, `bug_page.gd` rows | `RoomManager/*.cs` (console program: `port/roommanager`) | `tests/RoomManager/RoomManagerGoldenTests.cs` (5), `RoomManagerScenarioTests.cs` (19; fakes in `RoomManagerFakes.cs`) | area `roommanager`: 5 cases, 19 protocol scenarios with a snapshot after every op |
 
+| Phase 4 pure parts: `games/_template/game.gd`, `games/sprinkler_jump/game.gd` (INVENTORY "Phase 4 pure parts") | `Modes/Template/TemplateRules.cs`, `Modes/SprinklerJump/*.cs` | `tests/Modes/Template/` (5), `tests/Modes/SprinklerJump/` (8) | areas `template`, `sprinkler_jump` |
+
+Phase 4 driveway_hockey prepared as cards 80/81 (area `driveway_hockey`, `Modes/DrivewayHockey/HockeyRules.cs`).
+Mode exporters cut the real functions out of game.gd with `tools/port_export/_cut.gd` (see its header).
+
 L1-39 casino tables prepared as cards (golden + tests + stubs; reference ports pass): roulette, craps, keno, wheel, slots,
 derby, pachinko, pegdrop, balloon, climb, wing_machine, bar, cashier, cigars (areas `casino_<table>`, classes
 `Casino/<Table>Rules.cs`, gates `Casino.<Table>RulesTests`). Casino blackjack and casino poker are not prepared yet.
