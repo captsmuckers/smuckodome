@@ -105,13 +105,17 @@ namespace SmuckoDome.Core.Modes.DrivewayHockey
         /// <summary>game.gd:141-142 side: RED (0) defends the west garage (-x), BLUE the east (+x).</summary>
         public static double Side(int t)
         {
-            throw new NotImplementedException();
+            return t == 0 ? -1.0 : 1.0;
         }
 
         /// <summary>game.gd:145-150 pname_of: the roster name, else the body's pname (even ""), else "someone".</summary>
         public static string PNameOf(HkRoster r, int pid)
         {
-            throw new NotImplementedException();
+            if (r.Names.TryGetValue(pid, out string name))
+                return name;
+            if (r.Bodies.Has(pid))
+                return r.Bodies[pid].PName;   // (even "": this mode does not skip it)
+            return "someone";
         }
 
         /// <summary>game.gd:301-318 spawn_data's team pick, then team_spawn_data's team_of. A human
@@ -119,31 +123,59 @@ namespace SmuckoDome.Core.Modes.DrivewayHockey
         /// humans (tie: the side with more filler bots). Returns the team.</summary>
         public static int SpawnTeam(HkRoster r, int pid, bool isPeer)
         {
-            throw new NotImplementedException();
+            if (!r.Teams.Has(pid) && !r.MyBots.Contains(pid) && isPeer && r.TeamPlan.Has(pid))
+            {
+                r.Teams[pid] = r.TeamPlan[pid];   // the server's human-only plan: humans first
+            }
+            else if (!r.Teams.Has(pid) && !r.MyBots.Contains(pid) && isPeer)
+            {
+                // A joining human goes to the side with fewer HUMANS (tie: the side with more filler bots).
+                var humans = new long[] { 0, 0 };
+                var bots = new long[] { 0, 0 };
+                foreach (var kv in r.Teams)
+                {
+                    if (!r.Bodies.Has(kv.Key))
+                        continue;
+                    if (r.MyBots.Contains(kv.Key))
+                        bots[kv.Value] += 1;
+                    else
+                        humans[kv.Value] += 1;
+                }
+                int t = humans[0] < humans[1] ? 0 : (humans[1] < humans[0] ? 1 : (bots[0] >= bots[1] ? 0 : 1));
+                r.Teams[pid] = t;
+            }
+            return r.TeamOf(pid);   // team_spawn_data's team_of can still assign one
         }
 
         /// <summary>game.gd:330-331 bench_spot: the grass behind the side fence.</summary>
         public static Vector3 BenchSpot()
         {
-            throw new NotImplementedException();
+            return new Vector3(-6.0f, 1.0f, (float)(HZ + 2.5));
         }
 
         /// <summary>game.gd:336-337 home_dir: toward the garage you attack.</summary>
         public static Vector3 HomeDir(int team, Vector3 from)
         {
-            throw new NotImplementedException();
+            return new Vector3((float)(-Side(team) * HX), 0, 0) - from;
         }
 
         /// <summary>game.gd:344-351 round_spawn: rows of 3 on your own half, by your place among your sorted teammates.</summary>
         public static Vector3 RoundSpawn(HkRoster r, int pid)
         {
-            throw new NotImplementedException();
+            int t = r.TeamOf(pid);
+            var mates = r.TeamIds(t);
+            GdSort.Custom(mates, (a, b) => a < b);
+            int k = Math.Max(mates.IndexOf(pid), 0);   // find -1 -> 0
+            int row = k / 3;
+            int col = k % 3;
+            return new Vector3((float)(Side(t) * (3.2 + row * 2.6)), 1.0f,
+                (float)((col - 1) * 3.0 + (row % 2 == 1 ? 0.8 : 0.0)));
         }
 
         /// <summary>game.gd:407-408 _bin_home</summary>
         public static Vector3 BinHome(int t)
         {
-            throw new NotImplementedException();
+            return new Vector3((float)(Side(t) * (HX - BinX)), 0.0f, 0.0f);
         }
 
         /// <summary>game.gd:354-405 setup_round, the state part: scores, clocks, cooldowns and the can reset; a new can
@@ -193,13 +225,42 @@ namespace SmuckoDome.Core.Modes.DrivewayHockey
         /// ASSIST_PASS_DEG. Null = none.</summary>
         public static HkBody? PassTarget(HkRoster r, HkBody p, Vector3 dir)
         {
-            throw new NotImplementedException();
+            HkBody? best = null;
+            double bestA = GdMath.DegToRad(AssistPassDeg);
+            foreach (var q in r.TeamPlayers(r.TeamOf(p.Pid)))
+            {
+                if (q == p)
+                    continue;
+                Vector3 to = q.Pos - p.Pos;
+                to.Y = 0.0f;
+                if (to.LengthGd() < 3.0 || to.LengthGd() > 16.0)
+                    continue;
+                float a = dir.AngleTo(to.Normalized());
+                if (a < bestA)
+                {
+                    bestA = a;
+                    best = q;
+                }
+            }
+            return best;
         }
 
         /// <summary>game.gd:563-576 _goal_assist: a shot that would just miss the enemy garage wide is pulled inside the post.</summary>
         public static Vector3 GoalAssist(int t, Vector3 from, Vector3 dir)
         {
-            throw new NotImplementedException();
+            double gx = -Side(t) * HX;
+            if (dir.X * (gx - from.X) <= 0.01)
+                return dir;   // not shooting toward their end
+            if (Math.Abs(gx - from.X) > AssistRange)
+                return dir;   // a long shot gets no help
+            double k = (gx - from.X) / dir.X;
+            double z = from.Z + dir.Z * k;
+            double post = GW * 0.5 - CanR - 0.15;
+            if (Math.Abs(z) <= post || Math.Abs(z) > GW * 0.5 + AssistGoal)
+                return dir;
+            Vector3 tgt = new Vector3((float)gx, from.Y, (float)GdMath.Clamp(z, -post, post));
+            Vector3 nd = tgt - from;
+            return new Vector3(nd.X, 0, nd.Z).Normalized();
         }
 
         /// <summary>game.gd:579-587 _check_goal: the can inside a garage mouth past the goal line scores for the other team.</summary>
@@ -231,33 +292,150 @@ namespace SmuckoDome.Core.Modes.DrivewayHockey
         /// (hitting people), parks on the other side and waits randf_range(CAR_EVERY.x, CAR_EVERY.y).</summary>
         public static void CarTick(HkState s, HkRoster r, double dt, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            if (!s.HasCar)
+                return;
+            s.CarT -= dt;
+            switch (s.CarState)
+            {
+                case "park_n":
+                case "park_s":
+                    if (s.CarT <= CarWarn)
+                    {
+                        s.CarState = "warn";
+                        s.CarDir = s.CarZ > 0.0 ? -1.0 : 1.0;
+                        s.Calls.Add(new HkCall("say", Text: s.CarDir < 0.0 ? "BEEP BEEP!" : "HONK!", Big: true));
+                    }
+                    break;
+                case "warn":
+                    if (s.CarT <= 0.0)
+                    {
+                        s.CarState = "go";
+                        s.Crossings += 1;
+                    }
+                    break;
+                case "go":
+                    {
+                        double z = s.CarZ + s.CarDir * CarV * dt;   // double, like GDScript's `var z: float`
+                        s.CarZ = (float)z;
+                        CarHits(s, r);
+                        if (Math.Abs(z) >= CarPark && GdMath.Sign(z) == s.CarDir)
+                        {
+                            s.CarZ = (float)(s.CarDir * CarPark);
+                            s.CarState = s.CarDir < 0.0 ? "park_s" : "park_n";
+                            s.CarT = g.RandfRange(CarEvery.X, CarEvery.Y);
+                        }
+                        break;
+                    }
+            }
         }
 
         /// <summary>game.gd:715-733 _car_hits: anyone in the car's box gets flung (Vel), knocked 1.4 s, once per 1.5 s.</summary>
         public static void CarHits(HkState s, HkRoster r)
         {
-            throw new NotImplementedException();
+            Vector3 cp = new Vector3(0, 0, s.CarZ);   // the car sits at (0, 0, CarZ)
+            foreach (var p in r.Players())
+            {
+                Vector3 d = p.Pos - cp;
+                if (Math.Abs(d.X) > CarBody.X * 0.5 + 0.45 || Math.Abs(d.Z) > CarBody.Z * 0.5 + 0.45 || d.Y > 2.0)
+                    continue;
+                int pid = p.Pid;
+                if (s.Clock < s.CarHitCd.Get(pid, -1.0))
+                    continue;
+                s.CarHitCd[pid] = s.Clock + 1.5;
+                double sx = Math.Abs(d.X) > 0.05 ? GdMath.Sign(d.X) : (pid % 2 == 0 ? 1.0 : -1.0);
+                p.Vel = new Vector3((float)(sx * 7.0), 5.0f, (float)(s.CarDir * 6.0));
+                s.Calls.Add(new HkCall("knock", pid, X: 1.4));
+                s.CarHits[pid] = s.CarHits.Get(pid, 0) + 1;
+                s.Calls.Add(new HkCall("say", Text: s.CarDir < 0.0
+                    ? GdFormat.F("Gary backed into %s", PNameOf(r, pid))
+                    : GdFormat.F("Gary ran over %s", PNameOf(r, pid))));
+            }
         }
 
         /// <summary>game.gd:736-742 hud(): the goal line moves under ROUND, the base line says it counts rounds.
         /// <paramref name="lines"/> = super.hud().lines (changed in place).</summary>
         public static void HudLines(List<string> lines, long[] teamWins)
         {
-            throw new NotImplementedException();
+            if (lines.Count >= 3)
+            {
+                lines[1] = lines[2];   // GOALS (from round_lines) right under ROUND
+                lines[2] = GdFormat.F("Rounds: RED %d  BLUE %d", teamWins[0], teamWins[1]);
+            }
         }
 
         /// <summary>game.gd:745-750 round_lines: "RED 1  -  2 BLUE" (+ "NEXT GOAL WINS" in overtime).</summary>
         public static List<string> RoundLines(HkState s)
         {
-            throw new NotImplementedException();
+            var o = new List<string> { GdFormat.F("RED %d  -  %d BLUE", s.Goals[0], s.Goals[1]) };
+            if (s.Ot)
+                o.Add("NEXT GOAL WINS");
+            return o;
         }
 
         /// <summary>game.gd:820-868 bot_input: chasers get behind the can and shoot, a keeper with 3+ a side, the rest
         /// wait up the field in lanes; everyone dodges Gary. No body or no can: {"b": 1} (Held = Jump).</summary>
         public static InputFrame BotInput(HkState s, HkRoster r, int pid, double t, bool hasPuck)
         {
-            throw new NotImplementedException();
+            if (!r.Bodies.Has(pid) || !hasPuck)
+                return new InputFrame { Held = Buttons.Jump, Aim = GdVec.Forward };
+            HkBody p = r.Bodies[pid];
+            int tm = r.TeamOf(pid);
+            Vector3 pos = p.Pos;
+            Vector3 pp = s.Puck.Pos;
+            Vector3 goal = new Vector3((float)(-Side(tm) * HX), 0, (float)(Math.Sin(t * 0.7 + pid) * 1.4));
+            Vector3 own = new Vector3((float)(Side(tm) * HX), 0, 0);
+            // Roles by distance to the can: the closest 1 (2 on big teams) chase it; the team member nearest
+            // their own garage keeps goal (3+ a side); everyone else waits up the field for a pass.
+            var mates = r.TeamPlayers(tm);
+            int closer = 0;
+            float myD = pos.DistanceTo(pp);
+            int deeper = 0;
+            foreach (var q in mates)
+            {
+                if (q == p)
+                    continue;
+                if (q.Pos.DistanceTo(pp) < myD)
+                    closer += 1;
+                if (q.Pos.DistanceTo(own) < pos.DistanceTo(own))
+                    deeper += 1;
+            }
+            int chasers = mates.Count <= 3 ? 1 : 2;
+            Vector3 tgt;
+            Vector3 aimDir = new Vector3(goal.X - pp.X, 0, goal.Z - pp.Z).Normalized();
+            int b = 0;
+            if (closer < chasers)
+            {
+                // Get round behind the can (goal side away), then shoot.
+                tgt = pp - aimDir * 0.8f;
+                Vector3 toCan = new Vector3(pp.X - pos.X, 0, pp.Z - pos.Z);
+                if (toCan.LengthGd() < ShotR - 0.2)
+                {
+                    tgt = pp;
+                    if (GdMath.FMod(t + pid * 0.37, 0.5) < 0.04)
+                        b |= 4;
+                }
+                else if (toCan.LengthGd() > 4.0)
+                {
+                    b |= 16;
+                }
+            }
+            else if (deeper == 0 && mates.Count >= 3)
+            {
+                tgt = own + new Vector3((float)(-Side(tm) * 2.2), 0, (float)GdMath.Clamp(pp.Z * 0.4, -1.8, 1.8));
+            }
+            else
+            {
+                double lane = (double)(pid % 3 - 1) * 4.0;
+                tgt = new Vector3((float)GdMath.Clamp(pp.X - Side(tm) * 4.0, -HX + 3.0, HX - 3.0), 0, (float)lane);
+            }
+            // Dodge Gary.
+            if (s.CarState == "go" && s.HasCar && Math.Abs(pos.X) < LaneW && Math.Abs(pos.Z - s.CarZ) < 6.0)
+            {
+                tgt = new Vector3((float)(GdMath.Sign(pos.X + 0.01) * (LaneW + 1.5)), 0, pos.Z);
+            }
+            Vector3 to = new Vector3(tgt.X - pos.X, 0, tgt.Z - pos.Z);
+            Vector2 m = to.LengthGd() > 0.25 ? new Vector2(to.X, to.Z).LimitLength(1.0) : Vector2.Zero;
+            return new InputFrame { Move = m, Aim = aimDir, Held = (Buttons)b };
         }
     }
 }
