@@ -1,0 +1,3 @@
+{"area":"cosmetics","case":"constants","count":1,"generator":"tools/port_export/cosmetics.gd","source":"scripts/cosmetics.gd","items":[
+{"id":"constants","in":{},"out":{"order":["ballcap","hardhat","beret","farmercap","bigcap","strawhat","wizardcap","pot","cone","pancakes","donut","armyhelmet","racinghelmet","astrohelmet","pumpkinhead","bobcut","pigtails","ponytail","ears_a","ears_b","ears_c","ears_d","glasses","sunglasses","roundglasses","retroglasses","facemask","beard","snout","backpack","armypack","adventurepack","jetpack","shield","tail_a","tail_b","dealer_visor","highroller_shades","gold_jetpack","sequin_helmet","golden_toilet"],"slot_names":{"back":"Back","face":"Face","head":"Hats"},"slot_names_order":["head","face","back"],"slots":["head","face","back"]}}
+]}

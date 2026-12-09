@@ -16,7 +16,7 @@ var cases_written := 0
 var failed := false
 
 
-func _init() -> void:
+func _initialize() -> void:
 	out_dir = ProjectSettings.globalize_path("res://port/golden")
 	var wanted: Array = []
 	for a in OS.get_cmdline_user_args():
