@@ -1316,7 +1316,7 @@ func dress() -> void:
 	var deco: Array = WALL_DECO[th]
 	var nd := 0
 	for t in 90:
-		if nd >= 13:
+		if nd >= 20:
 			break
 		var e0: Array = deco[rng.randi() % deco.size()]
 		if int(placed.get(e0[0], 0)) >= MAX_USE:
@@ -1346,7 +1346,12 @@ func dress() -> void:
 	for t in 120:
 		if nf >= 5:
 			break
-		break   # (no loose floor things: at the room's scale they're as big as furniture, and procgen.gd's have colliders)
+		# (only the low ones, at the room's scale: anything taller is furniture and procgen.gd's, with a collider)
+		var e2: Array = fd[rng.randi() % fd.size()]
+		if int(placed.get(e2[0], 0)) >= MAX_USE or float(e2[3]) * RK > 0.75 or e2.size() > 4:
+			continue
+		if _floor_thing([e2[0], float(e2[1]) * RK, float(e2[2]) * RK, float(e2[3]) * RK]):
+			nf += 1
 	# kitchen / laundry: a rack hung from the ceiling over clear floor, 2 m from anything you climb (pots / washing)
 	if false:   # (the pot rack / airer over the floor: procgen.gd hangs real ones now, rooms.gd UPPER)
 		for t in 30:
@@ -1369,11 +1374,11 @@ func dress() -> void:
 			dressed.append(rr2)
 			break
 	# rugs: one to three, flat (anywhere but over a hatch in the floor)
-	var rg: Array = RUGS[th] if not _has_rugs else []
+	var rg: Array = RUGS[th]
 	if not rg.is_empty():
-		for i in rng.randi() % 2:
-			var rw := rng.randf_range(2.6, 4.4)
-			var rd := rng.randf_range(1.8, 3.0)
+		for i in 1 + rng.randi() % 2:
+			var rw := rng.randf_range(1.6, 2.5) * RK   # (a real rug, at the room's scale)
+			var rd := rng.randf_range(1.1, 1.7) * RK
 			var rc := Vector2(rng.randf_range(-HX + rw * 0.5 + 0.5, HX - rw * 0.5 - 0.5), rng.randf_range(-HZ + rd * 0.5 + 0.5, HZ - rd * 0.5 - 0.5))
 			var ok := true
 			for h in holes_dn:

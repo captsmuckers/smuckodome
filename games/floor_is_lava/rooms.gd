@@ -755,9 +755,9 @@ static func place(lay: Dictionary, c: Vector2, f: Vector2) -> Dictionary:
 ## "rim" (the perch under a hatch: 1.6 m+ both ways; on a wall 2 m+ deep, the hatch must clear the wall)].
 const UPPER := [
 	[   # garage
-		["striplight", "hang", ["furniture/lampSquareCeiling"], 1.3, 0.3, 0.12, 0.2, "chain", ["run", "any"]],
+		["ropeshelf", "hang", ["kaykit_dungeon/shelf_large"], 1.3, 0.32, 0.08, 0.25, "chain", ["run", "any"]],
 		["shade", "hang", ["house/Light_Ceiling1", "house/Light_Ceiling2", "house/Light_Ceiling3", "house/Light_Ceiling4", "house/Light_Ceiling5", "house/Light_Ceiling6", "house/Light_CeilingSingle", "kaykit_halloween/lantern_hanging"], 0.38, 0.38, 0.12, 0.45, "cord", ["land", "any"]],
-		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.32, 0.1, 0.25, "", ["run", "any"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large"], 1.0, 0.32, 0.1, 0.25, "", ["run", "any"]],
 		["loft", "wall", ["kaykit_dungeon/floor_wood_large"], 1.0, 0.66, 0.1, 0.1, "", ["rim", "any"]],
 	],
 	[   # kitchen
@@ -765,42 +765,41 @@ const UPPER := [
 		["potrack", "hang", ["kaykit_kitchen/towelrail"], 1.3, 0.45, 0.1, 0.12, "chain", ["run", "any"]],
 		["potrack_sq", "hang", ["kaykit_kitchen/towelrail"], 1.32, 1.32, 0.1, 0.1, "chain", ["square", "rim"]],
 		["upper", "wall", ["furniture/kitchenCabinetUpper", "furniture/kitchenCabinetUpperDouble", "kaykit_kitchen/kitchencabinet"], 0.8, 0.36, 0.7, 0.7, "", ["run", "any"]],
-		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.28, 0.1, 0.2, "", ["run", "any"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large"], 1.0, 0.28, 0.1, 0.2, "", ["run", "any"]],
 	],
 	[   # kids' room
 		["paperlamp", "hang", ["house/Light_Ceiling1", "house/Light_Ceiling2", "house/Light_Ceiling3", "house/Light_Ceiling4", "house/Light_Ceiling5", "house/Light_Ceiling6", "house/Light_CeilingSingle", "kaykit_halloween/lantern_hanging"], 0.5, 0.5, 0.15, 0.5, "cord", ["land", "any", "rim"]],
 		["bigpaperlamp", "hang", ["house/Light_Ceiling4"], 1.32, 1.32, 0.2, 0.9, "cord", ["square", "rim"]],
-		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.28, 0.1, 0.2, "", ["run", "any"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large"], 1.0, 0.28, 0.1, 0.2, "", ["run", "any"]],
 		["wallcube", "wall", ["kaykit_furniture/cabinet_small"], 0.45, 0.45, 0.45, 0.45, "", ["any"]],
-		["ropeshelf", "hang", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.3, 0.3, 0.08, 0.2, "cord", ["run", "any"]],
+		["ropeshelf", "hang", ["kaykit_dungeon/shelf_large"], 1.3, 0.3, 0.08, 0.2, "cord", ["run", "any"]],
 	],
 	[   # laundry
 		["airer", "hang", ["kaykit_kitchen/towelrail"], 1.3, 0.42, 0.08, 0.16, "cord", ["run", "any"]],
 		["airer_sq", "hang", ["kaykit_kitchen/towelrail"], 1.32, 1.32, 0.08, 0.08, "cord", ["square", "rim"]],
 		["bulb", "hang", ["house/Light_Ceiling1", "house/Light_Ceiling2", "house/Light_Ceiling3", "house/Light_Ceiling4", "house/Light_Ceiling5", "house/Light_Ceiling6", "house/Light_CeilingSingle", "kaykit_halloween/lantern_hanging"], 0.4, 0.4, 0.12, 0.45, "cord", ["land", "any"]],
-		["striplight", "hang", ["furniture/lampSquareCeiling"], 1.3, 0.3, 0.12, 0.2, "chain", ["run"]],
 		["upper", "wall", ["furniture/kitchenCabinetUpper", "kaykit_kitchen/kitchencabinet"], 0.8, 0.36, 0.7, 0.7, "", ["run", "any"]],
-		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.28, 0.1, 0.2, "", ["run", "any"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large"], 1.0, 0.28, 0.1, 0.2, "", ["run", "any"]],
 	],
 	[   # living room
 		["chandelier", "hang", ["house/Light_Chandelier"], 0.8, 0.8, 0.12, 0.55, "chain", ["any", "rim"]],
 		["bigchandelier", "hang", ["house/Light_Chandelier"], 1.32, 1.32, 0.15, 0.65, "chain", ["square", "rim"]],
 		["pendant", "hang", ["house/Light_Ceiling1", "house/Light_Ceiling2", "house/Light_Ceiling3", "house/Light_Ceiling4", "house/Light_Ceiling5", "house/Light_Ceiling6", "house/Light_CeilingSingle", "kaykit_halloween/lantern_hanging"], 0.45, 0.45, 0.1, 0.15, "cord", ["land", "any"]],
-		["ropeshelf", "hang", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.3, 0.3, 0.08, 0.2, "cord", ["run", "any"]],
-		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.28, 0.1, 0.2, "", ["run", "any"]],
+		["ropeshelf", "hang", ["kaykit_dungeon/shelf_large"], 1.3, 0.3, 0.08, 0.2, "cord", ["run", "any"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large"], 1.0, 0.28, 0.1, 0.2, "", ["run", "any"]],
 	],
 	[   # library
 		["chandelier", "hang", ["house/Light_Chandelier"], 0.8, 0.8, 0.12, 0.55, "chain", ["any", "rim"]],
 		["bigchandelier", "hang", ["house/Light_Chandelier"], 1.32, 1.32, 0.15, 0.65, "chain", ["square", "rim"]],
 		["lantern", "hang", ["house/Light_Ceiling1", "house/Light_Ceiling2", "house/Light_Ceiling3", "house/Light_Ceiling4", "house/Light_Ceiling5", "house/Light_Ceiling6", "house/Light_CeilingSingle", "kaykit_halloween/lantern_hanging"], 0.32, 0.32, 0.12, 0.6, "chain", ["land", "any"]],
-		["ropeshelf", "hang", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.3, 0.32, 0.08, 0.25, "chain", ["run", "any"]],
-		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.32, 0.1, 0.25, "", ["run", "any"]],
+		["ropeshelf", "hang", ["kaykit_dungeon/shelf_large"], 1.3, 0.32, 0.08, 0.25, "chain", ["run", "any"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large"], 1.0, 0.32, 0.1, 0.25, "", ["run", "any"]],
 	],
 	[   # attic
 		["lantern", "hang", ["house/Light_Ceiling1", "house/Light_Ceiling2", "house/Light_Ceiling3", "house/Light_Ceiling4", "house/Light_Ceiling5", "house/Light_Ceiling6", "house/Light_CeilingSingle", "kaykit_halloween/lantern_hanging"], 0.32, 0.32, 0.12, 0.6, "cord", ["land", "any"]],
 		["wheel", "hang", ["house/Light_Chandelier"], 1.32, 1.32, 0.15, 0.6, "chain", ["square", "rim", "any"]],
-		["ropeshelf", "hang", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.3, 0.3, 0.08, 0.2, "cord", ["run", "any"]],
-		["shelf", "wall", ["kaykit_dungeon/shelf_large", "kaykit_furniture/shelf_A_big", "kaykit_furniture/shelf_B_large", "kaykit_kitchen/shelf_papertowel", "kaykit_furniture/shelf_A_small"], 1.0, 0.32, 0.1, 0.25, "", ["run", "any"]],
+		["ropeshelf", "hang", ["kaykit_dungeon/shelf_large"], 1.3, 0.3, 0.08, 0.2, "cord", ["run", "any"]],
+		["shelf", "wall", ["kaykit_dungeon/shelf_large"], 1.0, 0.32, 0.1, 0.25, "", ["run", "any"]],
 	],
 ]
 
@@ -815,7 +814,7 @@ func upper_pick(role: String, wall: bool) -> Dictionary:
 			continue
 		var free_m := false
 		for m in o[2]:
-			free_m = free_m or int(uses.get(m, 0)) < MAX_USE
+			free_m = free_m or int(uses.get(m, 0)) < (SHELF_USE if m == "kaykit_dungeon/shelf_large" else MAX_USE)
 		if not free_m and role in ["any", "land", "run"]:
 			continue   # (every model of it used MAX_USE times on this floor already)
 		opts.append(o)
@@ -884,7 +883,7 @@ func emit_upper(sel: Dictionary, c: Vector2, top: float, f: Vector2, col: Color)
 				out.append({"f": "prop", "m": "chain", "x": q.x, "z": q.y, "y": top, "w": 0.08, "h": ch, "d": 0.08, "yaw": 0.0})
 	match str(o[0]):
 		"potrack", "potrack_sq":
-			var np := maxi(2, int(w / 1.3))
+			var np := maxi(2, int(w / 1.3)) if top - t - 1.0 > 2.6 else 0   # (a low rack: no pans that would seem to sit on the floor)
 			for i in np:
 				var q := c + along * ((i + 0.5) * w / np - w * 0.5)
 				var pm: String = ["kaykit_kitchen/pot_A", "kaykit_kitchen/pan_A", "kaykit_kitchen/pot_B", "kaykit_kitchen/pan_B"][rng.i(0, 3)]
@@ -900,7 +899,9 @@ func emit_upper(sel: Dictionary, c: Vector2, top: float, f: Vector2, col: Color)
 
 
 ## Flat things whose model may be fitted to their slab (a plank, a rack): the rest keep their proportions.
-const STRETCH_OK := ["loft", "potrack_sq", "airer_sq", "striplight"]
+const STRETCH_OK := ["loft", "potrack_sq", "airer_sq"]
+## (the wooden plank shelf with its brackets: one model, so more of it, like a run of books)
+const SHELF_USE := 7
 
 
 # ------------------------------------------------------------------ piles (the small things, stacked)
@@ -915,12 +916,12 @@ const STACKS := [
 	[["bricks", ["bricks/round-lq-brick-2x4"], 0.25, [2.789, 1.386]], ["cushions", ["kaykit_furniture/pillow_A", "kaykit_furniture/pillow_B"], 0.15, [3.25, 2.5]]],
 	[["boxes", ["kaykit_proto/Box_C"], 0.3, [1.99, 1.508]], ["crates", ["kaykit_kitchen/crate"], 0.25, [2.5, 2.5]]],
 	[["cushions", ["kaykit_furniture/pillow_A", "kaykit_furniture/pillow_B"], 0.15, [3.25, 2.5]], ["books", ["furniture/books"], 0.3, [1.448, 0.909]]],
-	[["books", ["furniture/books"], 0.3, [1.448, 0.909]], ["boxes", ["kaykit_proto/Box_A"], 0.35, [0.896, 0.91]]],
+	[["books", ["furniture/books"], 0.3, [1.448, 0.909]], ["tomes", ["kaykit_furniture/book_set"], 0.38, [1.56, 0.73]]],
 	[["boxes", ["kaykit_dungeon/box_large"], 0.45, [1.0, 1.0]], ["trunks", ["kaykit_dungeon/trunk_small_A", "kaykit_dungeon/trunk_small_B"], 0.4, [1.395, 1.205]]],
 ]
 const STACK_MAX := 3.6
 ## The most of each in one pile (a pile of cushions stays a pile of cushions).
-const STACK_N := {"tires": 6, "boxes": 4, "crates": 5, "bricks": 5, "cushions": 5, "books": 4, "trunks": 3}
+const STACK_N := {"tomes": 5, "tires": 6, "boxes": 4, "crates": 5, "bricks": 5, "cushions": 5, "books": 4, "trunks": 3}
 
 
 ## A pile for a perch `top` high: an item (the same shape as the catalogue's, "stack" units of it) or {}.
