@@ -15,6 +15,11 @@ namespace SmuckoDome.Core.Modes.Sentai
 
         public static void ParkPilots(SentaiState s, int k) => throw new NotImplementedException("P4-SEN-11");
 
-        public static int PilotOf(SentaiState s, SentaiSquad q, string slot) => throw new NotImplementedException("P4-SEN-11");
+        /// <summary>_pilot_of(s, slot): the slot's person or bot (with a body), or 0 (autopilot).</summary>
+        public static int PilotOf(SentaiState s, SentaiSquad q, string slot)
+        {
+            int x = q.Slots.Get(slot, 0);
+            return x != 0 && Pl(s, x) != null ? x : 0;
+        }
     }
 }
