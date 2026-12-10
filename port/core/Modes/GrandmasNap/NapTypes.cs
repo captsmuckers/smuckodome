@@ -217,5 +217,30 @@ namespace SmuckoDome.Core.Modes.GrandmasNap
         public GdDict<int, int> Clumsy = new GdDict<int, int>();
         /// <summary>_creaks: this house's creaky boards (creak_rects(PathRows, KitchenSafe)).</summary>
         public List<Rect2> Creaks = NapRules.CreakRects(NapRules.PathRows, 1);
+        /// <summary>routes: this house's bot routes (route 0 follows this house's living room; procgen).</summary>
+        public Vector3[][] Routes = NapRules.Routes;
+        /// <summary>_bs: bot pid -&gt; bot brain (game.gd:199).</summary>
+        public GdDict<int, NapBotBrain> Bs = new GdDict<int, NapBotBrain>();
+    }
+
+    /// <summary>A bot brain (game.gd:1529 raider: route, i, dir, last, stk_t, detour_t, detour, seen_t, lapse;
+    /// game.gd:1672 Grandma: next, watch_t, watch_i). HasRoute / HasNext = which kind it is (a dict key in GDScript);
+    /// the other fields hold the GDScript .get() defaults until set.</summary>
+    public sealed class NapBotBrain
+    {
+        public bool HasRoute;
+        public int Route = -1;
+        public int I;
+        public int Dir;
+        public Vector3 Last;
+        public double StkT;
+        public double DetourT;
+        public Vector3 Detour;
+        public double SeenT = -1.0;
+        public double Lapse;
+        public bool HasNext;
+        public double Next = -1.0;
+        public double WatchT = -1.0;
+        public int WatchI;
     }
 }

@@ -25,6 +25,8 @@ namespace SmuckoDome.Core.Modes.PropHunt
         public double Voice;
         public int GrabPlayer;
         public int GrabEnt;
+        /// <summary>The body's entity id (bot hunters suspect bodies and scenery alike, by eid).</summary>
+        public int Eid;
         public bool AxisLock;
     }
 
@@ -93,6 +95,8 @@ namespace SmuckoDome.Core.Modes.PropHunt
         Lock,
         /// <summary>round_mode credit_helper(Pid).</summary>
         Helper,
+        /// <summary>p.throw_at(Pos) on Pid: a bot hunter lobs the ball it holds (card P4-PH-06).</summary>
+        ThrowAt,
     }
 
     /// <summary>One engine call (see <see cref="PhCallKind"/>).</summary>
@@ -146,5 +150,51 @@ namespace SmuckoDome.Core.Modes.PropHunt
         /// <summary>round_mode lab_m: "disguises", "wrong", "tags", "scrapes", "ball_hits", "ball_misses" (int),
         /// "last_stun" (double), "_taunts" (List of [pid, play_t snapped to 0.01, on purpose]).</summary>
         public GdDict<string, object> LabM = new GdDict<string, object>();
+        /// <summary>Net.lab ("" in a real match; the bots read it).</summary>
+        public string Lab = "";
+        /// <summary>layout: this round's real scenery rows [kind, x, z, yaw(, base_y)] (LAYOUT in a classic house); round_seeds: the
+        /// layout seed of each round so far (bot hunters only remember the classic house, seed 0).</summary>
+        public List<double[]> Layout = new List<double[]>();
+        public List<long> RoundSeeds = new List<long>();
+        /// <summary>_bs: bot brains (game.gd:247).</summary>
+        public GdDict<int, PhBotBrain> Bs = new GdDict<int, PhBotBrain>();
+        /// <summary>_slots: pid -&gt; the spot a bot prop took (game.gd:248).</summary>
+        public GdDict<int, Vector3> Slots = new GdDict<int, Vector3>();
+    }
+
+    /// <summary>A bot prop's chosen spot (find_slot's result): the decoy it copies, its kind, where to stand.</summary>
+    public sealed record PhBotSlot(int Src, int Kind, Vector3 Pos);
+
+    /// <summary>A bot brain (game.gd:1659-1662 _brain; away_from / moved_on / bolt_until are added by _bot_prop:
+    /// AwayFrom null = not set, BoltUntil -1 = not set). The hunter fields (tgt, checked, goal, re, noise_t) are card
+    /// P4-PH-06.</summary>
+    public sealed class PhBotBrain
+    {
+        public PhBotSlot? Slot;
+        public int Tgt;
+        public Vector3 Goal = GdVec.Inf;
+        public double Re;
+        public double Since;
+        public double Stuck;
+        public double NoiseT = -10.0;
+        public int Tick;
+        public Vector3? AwayFrom;
+        public bool MovedOn;
+        public double BoltUntil = -1.0;
+        /// <summary>Hunter (card P4-PH-06): the suspect's score ("tgt_score", 0 until set), things checked, hot and
+        /// seen-moving things (eid -&gt; time), what it heard (where it thinks, when), the newest noise taken
+        /// ("seen_t"), no ball near, a ball probe in the air (eid, time), visited sweep points, the sweep index.
+        /// HasHeard = _bot_listen made the lists.</summary>
+        public double TgtScore;
+        public GdDict<int, bool> Checked = new GdDict<int, bool>();
+        public bool HasHeard;
+        public GdDict<int, double> Hot = new GdDict<int, double>();
+        public GdDict<int, double> Moving = new GdDict<int, double>();
+        public List<PhNoise> Heard = new List<PhNoise>();
+        public double SeenT = -1.0;
+        public bool NoBall;
+        public (int Eid, double T)? Probe;
+        public GdDict<int, double> Visited = new GdDict<int, double>();
+        public int SweepI = -1;
     }
 }
