@@ -97,6 +97,10 @@ namespace SmuckoDome.Core.Deadline
         public double PaT = -9.0;
         public double SpeakT = -9.0;
         public int RodeAt;
+        /// <summary>"workaholic": still standing at midnight / the last one down in an overtime wipe (game.gd:903, 1149).</summary>
+        public bool Workaholic;
+        /// <summary>"power": this player threw the breaker (game.gd:3695).</summary>
+        public bool Power;
         /// <summary>"best": the highest round this player was alive in (game.gd:724).</summary>
         public int Best;
         public int BoardW;
@@ -130,6 +134,9 @@ namespace SmuckoDome.Core.Deadline
         /// <summary>"w": the weapon in the tray ({} = none: null).</summary>
         public DlWeapon? W;
         public int Slaps;
+        /// <summary>"will_jam" / "jam_at": set when a copy starts (game.gd:2553); null before the first one.</summary>
+        public bool? WillJam;
+        public double? JamAt;
     }
 
     /// <summary>game.gd:219 one trap: {"state", "t", "by"}.</summary>
@@ -207,6 +214,10 @@ namespace SmuckoDome.Core.Deadline
         public int StatShots;
         public int StatKills;
         public int StatDowns;
+        /// <summary>stats.ceo (game.gd:4291): PATIENT ZEROs killed; the key exists from the first one.</summary>
+        public int StatCeo;
+        /// <summary>stats.perks (labs: perks bought).</summary>
+        public int StatPerks;
         public bool Power;
         /// <summary>_junk: supply-cabinet slots [junk index, entity id].</summary>
         public List<(int Junk, int Eid)> Junk = new List<(int, int)>();

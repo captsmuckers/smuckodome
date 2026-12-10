@@ -49,9 +49,12 @@ namespace SmuckoDome.Core.Tests.Deadline
         public void Impulse(int pid, int eid, Vector3 imp) => Log.Add(new object?[] { "imp", pid, eid, V(imp) });
         public void Knock(int pid, double t) => Log.Add(new object?[] { "knock", pid, t });
         public void Release(int pid) => Log.Add(new object?[] { "release", pid });
-        public void SetEliminated(int pid, bool on) { }
+        public void Force(int pid, Vector3 f) => Log.Add(new object?[] { "force", pid, V(f) });
+        public void SetEliminated(int pid, bool on) { var b = Body(pid); if (b != null) { b.Eliminated = on; if (on) b.Knocked = 0.0; } }
         public void SetVelocity(int pid, Vector3 v) => Log.Add(new object?[] { "vel", pid, V(v) });
-        public void SetBoost(int pid, double k) => Log.Add(new object?[] { "boost", pid, k });
+        /// <summary>p.mods["boost"] (not logged: the exporters read it off the body).</summary>
+        public readonly Dictionary<int, double> Boosts = new Dictionary<int, double>();
+        public void SetBoost(int pid, double k) { if (k == 1.0) Boosts.Remove(pid); else Boosts[pid] = k; }
         public void SetButtonMask(int pid, int mask) => Log.Add(new object?[] { "mask", pid, mask });
         public Vector3? PropPos(int eid) => null;
         public DlRayHit? Ray(Vector3 from, Vector3 to, bool excludePlayers) => null;
@@ -70,8 +73,9 @@ namespace SmuckoDome.Core.Tests.Deadline
         public void Shot(int pid, Vector3 from, Vector3 to, int vis) => Log.Add(new object?[] { "shot", pid, V(from), V(to), vis });
         public void Earn(int pid, int n) => Log.Add(new object?[] { "earn", pid, n });
         public void Mark(int pid, int k) => Log.Add(new object?[] { "mark", pid, k });
-        public void Refuse(int pid, int why, int mag, int fired) => Log.Add(new object?[] { "refuse", pid, why, mag, fired });
-        public void Fired(int pid, int n, Vector3 to, int vis) => Log.Add(new object?[] { "fired", pid, n, V(to), vis });
+        public void Refuse(int pid, int why, int mag, int fired) => Log.Add(pid == 1 && !Dedicated ? new object?[] { "c_refuse", why, mag, fired } : new object?[] { "rpc", pid, "_c_refuse", why, mag, fired });
+        public void Fired(int pid, int n, Vector3 to, int vis) => Log.Add(pid == 1 && !Dedicated ? new object?[] { "c_fired", n, V(to), vis } : new object?[] { "rpc", pid, "_c_fired", n, V(to), vis });
+        public void Slap(int pid) => Log.Add(new object?[] { "slap", pid });
         /// <summary>_c_hurt as the exporter logs it: locally on the host (pid 1, not dedicated), else the rpc.</summary>
         public void Hurt(int pid, Vector3 from) => Log.Add(pid == 1 && !Dedicated ? new object?[] { "c_hurt", V(from) } : new object?[] { "rpc", pid, "_c_hurt", V(from), null, null });
         public void Award(int pid, string title, string kind) => Log.Add(new object?[] { "award", pid, title, kind });
@@ -89,6 +93,9 @@ namespace SmuckoDome.Core.Tests.Deadline
         public FakeDlCrowd(List<object?[]> log) { _log = log; }
 
         public int Alive() => Z.Count;
+        /// <summary>The walk grid the hooks test uses (crowd._walk_cell runs the real CrowdSim.WalkCell, card P4-DL-12).</summary>
+        public Grid Grid = new Grid();
+        public int WalkCell(Vector2 p) => new CrowdSim(null!, Grid, new GodotGlobalRandom(0)).WalkCell(p);
         int _nextId = 1;
 
         /// <summary>The exporter fake: logs ["spawn", k, entry kind, room, hp, spd], adds {id, k, hp, spd}.</summary>
@@ -96,7 +103,7 @@ namespace SmuckoDome.Core.Tests.Deadline
         {
             int id = _nextId++;
             _log.Add(new object?[] { "spawn", k, entry.Kind, entry.Room, hp, spd });
-            Z[id] = new DlZed { Id = id, K = k, Hp = hp, Spd = spd };
+            Z[id] = new DlZed { Id = id, K = k, Hp = hp, Spd = spd, X = entry.Pos.X, Z = entry.Pos.Y };
             return id;
         }
 

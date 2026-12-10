@@ -9,7 +9,7 @@ namespace SmuckoDome.Core.Deadline
     /// Midnight, PastMidnight (P4-DL-16), BackToWork (P4-DL-18), SetWet (P4-DL-24), DropEffect (P4-DL-25), OpenDoor
     /// (P4-DL-27), Note (the round machine's note(): Host.Award), ElevatorNode (engine: the mode's elevator doors).
     /// </summary>
-    public class DlSeams
+    public partial class DlSeams
     {
         protected readonly DeadlineRules R;
 
@@ -18,19 +18,19 @@ namespace SmuckoDome.Core.Deadline
         /// <summary>game.gd:593 _fill_squad(force).</summary>
         public virtual void FillSquad(bool force) => throw new NotImplementedException();
         /// <summary>game.gd:3991 _back_to_work(pid).</summary>
-        public virtual void BackToWork(int pid) => throw new NotImplementedException();
+        public virtual void BackToWork(int pid) => R.BackToWork(pid);
         /// <summary>game.gd:3613 _open_door(d, by).</summary>
-        public virtual void OpenDoor(int d, int by) => throw new NotImplementedException();
+        public virtual void OpenDoor(int d, int by) => R.OpenDoor(d, by);
         /// <summary>game.gd _set_wet(on) (the DECON SHOWERS trap).</summary>
-        public virtual void SetWet(bool on) => throw new NotImplementedException();
+        public virtual void SetWet(bool on) => R.SetWet(on);
         /// <summary>mode.gd note(pid, title, kind): a results line.</summary>
         public virtual void Note(int pid, string title, string kind) => R.Host.Award(pid, title, kind);
         /// <summary>game.gd _drop_effect(k, by).</summary>
-        public virtual void DropEffect(int k, int by) => throw new NotImplementedException();
+        public virtual void DropEffect(int k, int by) => R.DropEffect(k, by);
         /// <summary>game.gd:907 _midnight().</summary>
-        public virtual void Midnight() => throw new NotImplementedException();
+        public virtual void Midnight() => R.Midnight();
         /// <summary>game.gd:898 _past_midnight().</summary>
-        public virtual void PastMidnight() => throw new NotImplementedException();
+        public virtual void PastMidnight() => R.PastMidnight();
         /// <summary>game.gd:803 _elevator_node(closed) (engine).</summary>
         public virtual void ElevatorNode(bool closed) { }
     }
