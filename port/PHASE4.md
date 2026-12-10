@@ -868,6 +868,21 @@ Risks: the hose is switched to kinematic with collision layer/mask 0 while held 
 (2600/1600 N, 775/787), tether (900/1800 N, 700/707) and kickback (120 N, 722) are Jolt-tuned. Crate hover input
 masking (`world_buttons.gd:398-404`) belongs to S-BTN.
 
+**FF-02..11 done (VM, 2026-12-10; Unity FireLabTests 11/11 incl. FireNet, ModeSettingsLabTests.FireSettings).** Files:
+`Modes/Firefighters/FirefightersMode{,.Hoses,.Client,.Bots,.Labs}.cs` on Core FireRules (unchanged). The hose is not a
+held S-TOOL (firefighters.gd never grabs it: Use takes it, the mode poses it kinematic with its colliders off), so
+PlayerBody/OnTool were not needed. spray_points (S-PROP-06) is `FirefightersMode.SprayPoints` (mode-local); the cat's
+ai "hop" runs in the mode (prop AI is not ported). Shared change: `ModeBase.PropsPassBarriers` (new, off by default,
+FF on): props ignore player-only barriers (`PropBody`: Rigidbody.excludeLayers = Barrier), as Godot's do (mask 1);
+global it moves Bumper's bumper_stages, so it is opt-in until each mode is checked. The labs yield one frame after the
+load (Build's look-only colliders go at the frame's end; the first molotov hit the fence's paint).
+Judgement calls: results_text and _team_size_at_start live in the mode (FF-01's Core half not done);
+the molotov lab's sound tally is the mode's own (the sound system is a stub). Unity vs Godot: hose/hose_up 3.68 s
+(both), molotov lit 1.2 s / out 1.86 s (both), fire_wall and fire_cat identical; the round labs differ in detail
+(bots, real-time-free but physics-dependent). Not done: S-FX-02 (placeholders: an orange sphere per fire prop, a line
+for the stream), models (cat lady, firetruck hull, crate, bushes), Build.Paint / FenceLine, sounds and music, the
+hose hiss, status labels, the shared labs team_id_fire / bots_fire / bots_off_fire / hitbox_fit_fire.
+
 ---
 
 ### Mow Your Stripes (`games/mow_your_stripes/game.gd`, 1,647 lines, base round_mode.gd) - code MOW

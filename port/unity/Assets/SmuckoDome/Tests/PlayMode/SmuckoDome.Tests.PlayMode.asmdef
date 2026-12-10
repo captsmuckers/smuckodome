@@ -23,7 +23,8 @@
         "SmuckoDome.Modes.GrandmasNap",
         "SmuckoDome.Modes.Template",
         "SmuckoDome.Modes.TugOfWar",
-        "SmuckoDome.Modes.TapeBridge"
+        "SmuckoDome.Modes.TapeBridge",
+        "SmuckoDome.Modes.Firefighters"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

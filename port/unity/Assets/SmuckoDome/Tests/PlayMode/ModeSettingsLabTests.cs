@@ -164,5 +164,35 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(0, m1.Fillers.Count, "no filler spawns");
             yield return null;
         }
+
+        /// <summary>mode_settings_lab.gd fire_settings (:14, probe :100-101 the clock rounded up to 10 s): ROUND TIME 1:30 by
+        /// default; 1:00 in the store and the reload a level setting's change does give a 60 s clock.
+        /// Godot 4.7.2 (this worktree): rows round_time,bots; before {clock 90}, after {clock 60}, ok.</summary>
+        [UnityTest]
+        public IEnumerator FireSettings()
+        {
+            MemorySettings.Process.Clear();
+            using var srv = SessionPeer.Server(7868, dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            srv.Session.ServerLoadMode("fire");
+            var store = srv.Session.PrematchN!.Store;
+            var rows = new List<string>();
+            foreach (var r in store.Rows())
+                rows.Add(r.Id);
+            for (int i = 0; i < 60; i++)
+                srv.Session.Tick();
+            long before = (long)Math.Ceiling(srv.Session.Mode!.TimeLeft / 10.0) * 10;
+            Put(srv, "round_time", 60L);
+            srv.Session.PrematchN!.Clock.Switching = true;
+            srv.Session.ServerLoadMode("fire");
+            for (int i = 0; i < 60; i++)
+                srv.Session.Tick();
+            long after = (long)Math.Ceiling(srv.Session.Mode!.TimeLeft / 10.0) * 10;
+            Debug.Log("PCLAB fire_settings: rows=" + string.Join(",", rows) + " before clock=" + before + " after clock=" + after);
+            Assert.AreEqual("round_time,bots", string.Join(",", rows));
+            Assert.AreEqual(90L, before);
+            Assert.AreEqual(60L, after);
+            yield return null;
+        }
     }
 }
