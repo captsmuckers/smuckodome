@@ -26,7 +26,7 @@ namespace SmuckoDome.Modes.GrandmasNap
     /// recliners as frozen "chair" vehicles, noisy props, toys, cats, the jar, cookies, Grandma's inputs, the sight ray,
     /// the rules' calls, prop jolts / damage measured here) and GN-10 (the messages, prompts). Client visuals (eyelids,
     /// sight wedge, eye-level camera) are GrandmasNapMode.Visuals.cs (GN-11); labs in GrandmasNapMode.Labs.cs.
-    /// Bots: Core NapBots (P4-GN-06) is still a stub, so bot_input isn't wired yet (gn_run, gn_win, gn_scale, gn_bots wait).
+    /// Bots: Core NapBots (P4-GN-06).
     /// TODO-L2: models, signs and hints, sounds (GnSoundMsg is sent; nothing plays it), the cat's "wander" walk model.
     /// </summary>
     public sealed partial class GrandmasNapMode : RoundModeBase, ILevelSeedReceiver
@@ -698,10 +698,9 @@ namespace SmuckoDome.Modes.GrandmasNap
 
         double Skill(int pid) => Core.Bots.BotRules.Skill(pid, Game.Roster.Players.TryGetValue(pid, out var e) ? e.Name : PNameOf(pid), null, Game.Rng);
 
-        /// <summary>The bots' brain (game.gd:1510-1717): NapBotsEngine until Core's P4-GN-06 NapBots.BotInput lands (same
-        /// signature: swap this one call).</summary>
+        /// <summary>The bots' brain (game.gd:1510-1717): Core NapBots (P4-GN-06).</summary>
         InputFrame? NapBot(int pid, double t) =>
-            NapBotsEngine.BotInput(S, Sync(), pid, t, Skill, pid2 => Core.Bots.BotRules.Reaction(Skill(pid2)), Game.Rng);
+            NapBots.BotInput(S, Sync(), pid, t, Skill, pid2 => Core.Bots.BotRules.Reaction(Skill(pid2)), Game.Rng);
 
         /// <summary>round_mode.gd:694-700 _drive_bots: the lab's bot kids, and the host, play with bot_input.</summary>
         void DriveBots(double dt)

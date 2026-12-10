@@ -16,7 +16,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// (headless, --fixed-fps 60): gn_seat drift 0.05, swivel 90 deg/s, looked; gn_catch only the moving kid busted;
     /// gn_noise sprint pings 3, silent 0, crash 1, startled 1, turn error 15 deg; gn_rules ok (wedge 12 m).
     /// gn_run living 7 / hallway 5 cookies; gn_win crowd at 29.1 s, then Grandma at 90 s; gn_scale 2 ITs, 2 recliners, target 8,
-    /// pings both; gn_bots kids 3 rounds, 18 cookies, 18 busts. (The bots: NapBotsEngine until P4-GN-06.)
+    /// pings both; gn_bots kids 3 rounds, 18 cookies, 18 busts. (The bots: Core NapBots, P4-GN-06.)
     /// (Labs: LAB_PORT 7839, the client 7840.)</summary>
     public class GrandmasNapLabTests
     {
