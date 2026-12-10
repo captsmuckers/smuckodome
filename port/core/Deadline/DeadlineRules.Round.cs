@@ -22,11 +22,11 @@ namespace SmuckoDome.Core.Deadline
         /// <summary>game.gd:3613 _open_door(d, by).</summary>
         public virtual void OpenDoor(int d, int by) => throw new NotImplementedException();
         /// <summary>game.gd _set_wet(on) (the DECON SHOWERS trap).</summary>
-        public virtual void SetWet(bool on) => throw new NotImplementedException();
+        public virtual void SetWet(bool on) => R.SetWet(on);
         /// <summary>mode.gd note(pid, title, kind): a results line.</summary>
         public virtual void Note(int pid, string title, string kind) => R.Host.Award(pid, title, kind);
         /// <summary>game.gd _drop_effect(k, by).</summary>
-        public virtual void DropEffect(int k, int by) => throw new NotImplementedException();
+        public virtual void DropEffect(int k, int by) => R.DropEffect(k, by);
         /// <summary>game.gd:907 _midnight().</summary>
         public virtual void Midnight() => R.Midnight();
         /// <summary>game.gd:898 _past_midnight().</summary>

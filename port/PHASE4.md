@@ -2119,11 +2119,11 @@ it hooks the S-FW input order.
 | P4-DL-18 | 494-509, 1266-1276, 2939-2964, 3991-4004 (1200-1259, 1289-1319, 2930-2936 stubbed here, gated by card 21's weapons area) | DeadlineRules.Players.cs | DeadlinePlayersTests.Sessions (`deadline_players`) | 17 | S | VM |
 | P4-DL-19 | 4009-4171 (crowd_sees 4137 and crowd_boss 4174-4219 stubbed, engine labs) | DeadlineRules.CrowdHooks.cs | DeadlineCrowdHookTests.Sessions (`deadline_hooks`) | 13, 17 | S | VM |
 | P4-DL-20 | 4262-4294, 6842-6858, 6885-6896 (results_text / extra_results need award(): card 32) | DeadlineRules.Deaths.cs | DeadlineDeathsTests (`deadline_deaths`: deaths, voice, records) | 19 | S | VM |
-| P4-DL-21 | exporter: weapons, economy/buttons/gamble, bots sessions | tools/port_export/deadline_play.gd (areas `deadline_weapons`, `deadline_econ`, `deadline_bots`) | golden | 15-20 | M | VM |
+| P4-DL-21 **part done** (area `deadline_econ`: tools/port_export/deadline_econ.gd, DeadlineRules.Gamble.cs + .Drops.cs stubs, DeadlineEconTests.Sessions gating cards 24 + 25; still to do: `deadline_weapons` (cards 22 / 23 and the gates for _players_tick, _use_tick, _ads/_sprint ticks, _down_tick), the buttons / buys / text halves of econ (26-28) and `deadline_bots` (29-31)) | exporter: weapons, economy/buttons/gamble, bots sessions | tools/port_export/deadline_play.gd (areas `deadline_weapons`, `deadline_econ`, `deadline_bots`) | golden | 15-20 | M | VM |
 | P4-DL-22 | 1343-1371, 1397-1548 | DeadlineRules.Weapons.cs | DeadlineWeaponTests A (`deadline_weapons`) | 21, Feel/WeaponFeel | S | VM |
 | P4-DL-23 | 1579-1679, 1727-1831 (ray results from IDeadlineHost) | DeadlineRules.Fire.cs | DeadlineWeaponTests B | 22, 06 | S | VM |
-| P4-DL-24 | 2495-2729 | DeadlineRules.Gamble.cs | DeadlineEconTests.Gamble (`deadline_econ`) | 21, 05 | S | VM |
-| P4-DL-25 | 2738-2925 | DeadlineRules.Drops.cs | DeadlineEconTests.Drops | 24 | S | VM |
+| P4-DL-24 | 2495-2729 (+ _box_step 3155-3170) | DeadlineRules.Gamble.cs | DeadlineEconTests.Sessions (`deadline_econ`, with 25) | 21, 05 | S | VM |
+| P4-DL-25 | 2758-2925 | DeadlineRules.Drops.cs | DeadlineEconTests.Sessions (`deadline_econ`, with 24) | 24 | S | VM |
 | P4-DL-26 | 3097-3129, 3143-3170, 3188-3389 | DeadlineRules.Buttons.cs | DeadlineEconTests.Buttons | 24, 27 | S | VM |
 | P4-DL-27 | 3613-3646, 3661-3744 | DeadlineRules.Buys.cs | DeadlineEconTests.Buys | 21 | S | VM |
 | P4-DL-28 | 3392-3609 | DeadlineText.cs (hover chips, LED text from client mirror) | DeadlineEconTests.Text | 07, 27 | S | VM |

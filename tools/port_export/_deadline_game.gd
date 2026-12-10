@@ -59,6 +59,7 @@ class FakeP:
 	var vehicle = null
 	var mods := {}
 	var eliminated := false
+	var slap_anim := 0.0
 	var calls: Array = []
 	func apply_central_impulse(v: Vector3) -> void:
 		calls.append(["imp", peer_id, 0, [v.x, v.y, v.z]])

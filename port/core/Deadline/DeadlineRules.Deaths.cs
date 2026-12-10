@@ -42,6 +42,6 @@ namespace SmuckoDome.Core.Deadline
         /// <summary>game.gd:4047 _reply_all(d, by) (card P4-DL-19).</summary>
         public virtual void ReplyAll(DlZed d, int by) => R.ReplyAll(d, by);
         /// <summary>game.gd _maybe_drop(d) (card P4-DL-25).</summary>
-        public virtual void MaybeDrop(DlZed d) => throw new NotImplementedException();
+        public virtual void MaybeDrop(DlZed d) => R.MaybeDrop(d);
     }
 }

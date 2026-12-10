@@ -132,6 +132,9 @@ namespace SmuckoDome.Core.Deadline
         /// <summary>"w": the weapon in the tray ({} = none: null).</summary>
         public DlWeapon? W;
         public int Slaps;
+        /// <summary>"will_jam" / "jam_at": set when a copy starts (game.gd:2553); null before the first one.</summary>
+        public bool? WillJam;
+        public double? JamAt;
     }
 
     /// <summary>game.gd:219 one trap: {"state", "t", "by"}.</summary>
