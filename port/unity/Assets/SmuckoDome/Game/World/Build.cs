@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Game.Space;
 using UnityEngine;
 using Vec2 = System.Numerics.Vector2;
 using Vec3 = System.Numerics.Vector3;
@@ -19,33 +20,96 @@ namespace SmuckoDome.Game.World
     /// </summary>
     public static class Build
     {
+        /// <summary>Something draws (not -batchmode / a null graphics device).</summary>
+        public static bool Draws => !Application.isBatchMode && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+
+        static Quaternion EulerDeg(Vec3 deg)
+            => System.Numerics.Quaternion.CreateFromYawPitchRoll(deg.Y * Mathf.Deg2Rad, deg.X * Mathf.Deg2Rad, deg.Z * Mathf.Deg2Rad).ToUnity();
+
+        /// <summary>A primitive in Godot space: solid (Godot layer 1 static) unless collide is false; drawn when something draws.</summary>
+        static GameObject Prim(Transform parent, string name, PrimitiveType shape, Vector3 scale, Vec3 pos, Rgba color, Vec3 rotDeg, bool collide)
+        {
+            var g = GameObject.CreatePrimitive(shape);
+            g.name = name;
+            g.transform.SetParent(parent, false);
+            g.transform.localPosition = pos.ToUnity();
+            g.transform.localRotation = EulerDeg(rotDeg);
+            g.transform.localScale = scale;
+            var c = g.GetComponent<Collider>();
+            if (!collide)
+                UnityEngine.Object.Destroy(c);
+            else if (shape == PrimitiveType.Cylinder)
+            {
+                UnityEngine.Object.DestroyImmediate(c);
+                var mc = g.AddComponent<MeshCollider>();
+                mc.sharedMesh = g.GetComponent<MeshFilter>().sharedMesh;
+                mc.convex = true;
+            }
+            if (!Draws)
+                UnityEngine.Object.Destroy(g.GetComponent<Renderer>());
+            else
+                g.GetComponent<Renderer>().material.color = new Color(color.R, color.G, color.B, color.A);
+            return g;
+        }
+
         /// <summary>build.gd:433 box: a coloured box, solid unless collide is false. Godot layer 1 static.</summary>
-        public static GameObject Box(Transform parent, Vec3 size, Vec3 pos, Rgba color, Vec3 rotDeg = default, bool collide = true) => throw new NotImplementedException();
+        public static GameObject Box(Transform parent, Vec3 size, Vec3 pos, Rgba color, Vec3 rotDeg = default, bool collide = true)
+            => Prim(parent, "box", PrimitiveType.Cube, new Vector3(size.X, size.Y, size.Z), pos, color, rotDeg, collide);
         /// <summary>build.gd:462 cyl.</summary>
-        public static GameObject Cyl(Transform parent, double radius, double height, Vec3 pos, Rgba color, Vec3 rotDeg = default, bool collide = true) => throw new NotImplementedException();
+        public static GameObject Cyl(Transform parent, double radius, double height, Vec3 pos, Rgba color, Vec3 rotDeg = default, bool collide = true)
+            => Prim(parent, "cyl", PrimitiveType.Cylinder, new Vector3((float)radius * 2f, (float)height * 0.5f, (float)radius * 2f), pos, color, rotDeg, collide);
         /// <summary>build.gd:291 collider: an invisible solid box (pairs with Model).</summary>
-        public static GameObject Collider(Transform parent, Vec3 size, Vec3 pos, double yawDeg = 0.0) => throw new NotImplementedException();
+        public static GameObject Collider(Transform parent, Vec3 size, Vec3 pos, double yawDeg = 0.0)
+        {
+            var g = new GameObject("collider");
+            g.transform.SetParent(parent, false);
+            g.transform.localPosition = pos.ToUnity();
+            g.transform.localRotation = EulerDeg(new Vec3(0, (float)yawDeg, 0));
+            g.AddComponent<BoxCollider>().size = new Vector3(size.X, size.Y, size.Z);
+            return g;
+        }
         /// <summary>build.gd:705 barrier: an invisible PLAYER-ONLY wall (Godot layer 2; balls, pies and junk pass).</summary>
-        public static GameObject Barrier(Transform parent, Vec3 size, Vec3 pos) => throw new NotImplementedException();
+        public static GameObject Barrier(Transform parent, Vec3 size, Vec3 pos)
+        {
+            var g = Collider(parent, size, pos);
+            g.name = "barrier";
+            g.layer = PhysicsLayers.Barrier;
+            return g;
+        }
         /// <summary>build.gd:284 model: a Kenney model ("kit/name", scripts/models.gd), scaled to fit (0 = natural size).</summary>
-        public static GameObject? Model(Transform parent, string name, Vec3 pos, Vec3 fit = default, double yawDeg = 0.0, bool stretch = false) => throw new NotImplementedException();
+        public static GameObject? Model(Transform parent, string name, Vec3 pos, Vec3 fit = default, double yawDeg = 0.0, bool stretch = false) => null;   // TODO-L2: the model library (phase 3 look)
         /// <summary>build.gd:305 fence_line.</summary>
         public static void FenceLine(Transform parent, Vec3 a, Vec3 b, string kind = "suburban/fence", double seg = 1.75, double h = 1.0) => throw new NotImplementedException();
         /// <summary>build.gd:326 surround: neighbours' houses and trees outside the play area (seeded by seedN).</summary>
-        public static void Surround(Transform parent, Vec3 center, Vec2 half, int seedN = 1, string sides = "nswe", double gap = 9.0) => throw new NotImplementedException();
+        public static void Surround(Transform parent, Vec3 center, Vec2 half, int seedN = 1, string sides = "nswe", double gap = 9.0)
+        {
+            // TODO-L2: the neighbourhood (houses, lawns, trees). Placeholder: a lawn picture round the level, no colliders
+            // (build.gd's surround is scenery only).
+            if (!Draws)
+                return;
+            Box(parent, new Vec3(half.X * 2f + (float)gap * 4f, 0.1f, half.Y * 2f + (float)gap * 4f), center + new Vec3(0, -1.05f, 0), new Rgba(0.33f, 0.55f, 0.3f), default, false);
+        }
         /// <summary>build.gd:418 fence_wall.</summary>
-        public static void FenceWall(Transform parent, Vec3 size, Vec3 pos, Rgba? color = null) => throw new NotImplementedException();
+        public static void FenceWall(Transform parent, Vec3 size, Vec3 pos, Rgba? color = null)
+            => Box(parent, size, pos, color ?? new Rgba(0.95f, 0.95f, 0.9f));   // TODO-L2: fence models on top
         /// <summary>build.gd:514 wall: a wall from (x0, z0) to (x1, z1).</summary>
         public static GameObject Wall(Transform parent, double x0, double z0, double x1, double z1, double baseY, double h, Rgba color, double thick = 0.3) => throw new NotImplementedException();
         /// <summary>build.gd:521 ramp.</summary>
         public static GameObject Ramp(Transform parent, double width, double length, double rise, Vec3 center, double yawDeg, Rgba color) => throw new NotImplementedException();
         /// <summary>build.gd:527 label: floating text (TextMeshPro 3D). Owner rule: prefer Board (a real sign) to floating text.</summary>
-        public static GameObject? Label(Transform parent, string text, Vec3 pos, int size = 64, Rgba? color = null, bool billboard = true) => throw new NotImplementedException();
+        public static GameObject? Label(Transform parent, string text, Vec3 pos, int size = 64, Rgba? color = null, bool billboard = true) => null;   // TODO-L2: 3D text
         /// <summary>build.gd:555 text_size / :562 fit_font (font size that fits a box, pixel size px).</summary>
         public static Vec2 TextSize(string text, int size, double px) => throw new NotImplementedException();
         public static int FitFont(string text, Vec2 box, double px, int lo = 16, int hi = 64) => throw new NotImplementedException();
         /// <summary>build.gd:574 board: a wooden sign with text.</summary>
-        public static GameObject? Board(Transform parent, string text, Vec3 pos, double yawDeg = 0.0, int size = 40, Rgba? ink = null) => throw new NotImplementedException();
+        public static GameObject? Board(Transform parent, string text, Vec3 pos, double yawDeg = 0.0, int size = 40, Rgba? ink = null)
+        {
+            if (!Draws)
+                return null;   // (visual only: build.gd:285-286)
+            var g = Box(parent, new Vec3(2.4f, 0.9f, 0.08f), pos + new Vec3(0, 1.2f, 0), new Rgba(0.95f, 0.92f, 0.8f), new Vec3(0, (float)yawDeg, 0), false);
+            g.name = "board: " + text;   // TODO-L2: the text
+            return g;
+        }
         /// <summary>build.gd:600 banner (team colours).</summary>
         public static GameObject? Banner(Transform parent, string text, Vec3 pos, Rgba teamColor, double yawDeg = 0.0, int size = 72, double h = 2.4) => throw new NotImplementedException();
         /// <summary>build.gd:605 paint: text painted flat on the ground.</summary>

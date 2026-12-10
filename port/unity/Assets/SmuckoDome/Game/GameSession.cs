@@ -188,6 +188,8 @@ namespace SmuckoDome.Game
                     {
                         DriveNetBots(dt);   // game.gd:377 Spectator.drive_net_bots: --bot clients play with mode.BotInput
                         Mode.ServerTick(dt);
+                        if (Mode != null && Mode.Scoring != null)   // game.gd:381 mode.count_play_time (match-length pay, the card's rows)
+                            Mode.Scoring.CountPlayTime(PlayersByPeer.Keys(), dt);
                     }
                     else if (State == "intro")
                         PrematchN?.Tick(dt);   // (game.gd:373-375: the screen's clock; the mode waits)

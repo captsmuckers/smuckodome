@@ -1,12 +1,25 @@
 #!/usr/bin/env bash
-# Unity port smoke (port/PHASE2.md step 6): the dedicated Linux server build + 3 --bot Linux client builds for SECS
-# seconds on LAB_PORT, then: no exceptions in any log and the server logged "joined (peer" 3 times.
-# Usage: LAB_PORT=7820 tools/unity_smoke.sh [secs=50] [extra server args, e.g. --short]
+# Unity port smoke (port/PHASE2.md step 6, port/PHASE4.md P4-S-RUN-02 / S-SMOKE): the dedicated Linux server build in a
+# mode + N --bot Linux client builds for SECS seconds on LAB_PORT. Pass: no exceptions in any log and the server logged
+# "joined (peer" N times. A results card, when the match ended in time, is printed (and must be on every client).
+# Usage: LAB_PORT=7820 tools/unity_smoke.sh [--mode=ID] [--bots=N] [--secs=S] [extra server args, e.g. --short]
+#        LAB_PORT=7820 tools/unity_smoke.sh [secs]         (the step 6 form: the lobby, 3 bots)
+#   --card: also FAIL unless every client logged the same results card (a whole match in SECS).
 #   BUILD=1: build both first (Unity -batchmode ... BuildScripts.LinuxServer / LinuxClient; UNITY=path to the editor).
 # Builds live in port/unity/Builds/{LinuxServer,LinuxClient}/ (git-ignored). Everything started is stopped by PID.
 set -u
 cd "$(dirname "$0")/../port/unity"
-SECS=${1:-50}; shift $(( $# > 0 ? 1 : 0 ))
+MODE=lobby; BOTS=3; SECS=50; CARD=0; extra=()
+for a in "$@"; do
+	case "$a" in
+		--mode=*) MODE=${a#--mode=} ;;
+		--bots=*) BOTS=${a#--bots=} ;;
+		--secs=*) SECS=${a#--secs=} ;;
+		--card) CARD=1 ;;
+		[0-9]*) SECS=$a ;;
+		*) extra+=("$a") ;;
+	esac
+done
 PORT=${LAB_PORT:?set LAB_PORT}
 if (( PORT >= 9960 && PORT <= 9980 )); then echo "prod port" >&2; exit 2; fi
 UNITY=${UNITY:-$(command -v Unity || echo ~/Unity/Hub/Editor/6000.3.30f1/Editor/Unity)}
@@ -22,10 +35,10 @@ LOGD=$(mktemp -d /tmp/unity_smoke.XXXXXX)
 pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; }
 trap cleanup EXIT
-"$SRV" -batchmode -nographics -logFile "$LOGD/server.log" -- --server --port="$PORT" --mode=lobby --quit-after=$((SECS + 10)) "$@" &
+"$SRV" -batchmode -nographics -logFile "$LOGD/server.log" -- --server --port="$PORT" --mode="$MODE" --quit-after=$((SECS + 10)) "${extra[@]}" &
 pids+=($!)
-for i in 1 2 3; do
-	"$CLI" -batchmode -nographics -logFile "$LOGD/bot$i.log" -- --join=127.0.0.1:"$PORT" --name="Bot$i" --bot --quit-after="$SECS" &
+for i in $(seq 1 "$BOTS"); do
+	"$CLI" -batchmode -nographics -logFile "$LOGD/bot$i.log" -- --join=127.0.0.1:"$PORT" --name="Bot$i" --bot --bot-vote=none --quit-after="$SECS" &
 	pids+=($!)
 	sleep 0.5
 done
@@ -33,8 +46,20 @@ sleep "$SECS"
 sleep 3
 joined=$(grep -c "joined (peer" "$LOGD/server.log")
 exc=$(grep -hE "Exception|NullReference|error CS" "$LOGD"/*.log | sort | uniq -c | sort -rn | head -5)
-echo "joined: $joined (want 3)"
+mode_line=$(grep -m1 -hE "\] Mode: " "$LOGD/server.log" | sed "s/^.*\] Mode: /Mode: /")
+card=$(grep -h "Results card:" "$LOGD/server.log" | head -1 | sed 's/^.*Results card: //')
+cards_ok=1
+for i in $(seq 1 "$BOTS"); do
+	c=$(grep -h "Results card:" "$LOGD/bot$i.log" | head -1 | sed 's/^.*Results card: //')
+	[[ "$c" == "$card" ]] || cards_ok=0
+done
+echo "$mode_line   joined: $joined (want $BOTS)"
+[[ -n $card ]] && echo "results card: $card (every client: $([[ $cards_ok == 1 ]] && echo same || echo DIFFERENT))"
 [[ -n $exc ]] && { echo "exceptions:"; echo "$exc"; }
 echo "logs: $LOGD"
-[[ $joined -ge 3 && -z $exc ]] && { echo "SMOKE OK"; exit 0; }
+ok=1
+[[ $joined -ge $BOTS && -z $exc ]] || ok=0
+[[ -n $card && $cards_ok == 0 ]] && ok=0
+[[ $CARD == 1 && -z $card ]] && { echo "no results card within ${SECS}s"; ok=0; }
+[[ $ok == 1 ]] && { echo "SMOKE OK"; exit 0; }
 echo "SMOKE FAIL"; exit 1

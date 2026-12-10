@@ -8,7 +8,8 @@
         "SmuckoDome.App",
         "UnityEngine.TestRunner",
         "Unity.InputSystem",
-        "SmuckoDome.Modes.SprinklerJump"
+        "SmuckoDome.Modes.SprinklerJump",
+        "SmuckoDome.Modes.Template"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

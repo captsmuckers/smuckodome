@@ -180,7 +180,15 @@ namespace SmuckoDome.Game.Modes
             return "someone";
         }
         /// <summary>mode.gd:290-295 players(): live bodies.</summary>
-        public List<IPlayer> Players() => throw new NotImplementedException();
+        /// <summary>mode.gd:290-295 players(): every body, in players_by_peer order.</summary>
+        public List<IPlayer> Players()
+        {
+            var o = new List<IPlayer>();
+            foreach (var kv in Game.PlayersByPeer)
+                if (kv.Value != null)
+                    o.Add(kv.Value);
+            return o;
+        }
         public static bool InBox(Vec3 p, Vec3 lo, Vec3 hi)
             => p.X >= lo.X && p.X <= hi.X && p.Y >= lo.Y && p.Y <= hi.Y && p.Z >= lo.Z && p.Z <= hi.Z;
         /// <summary>mode.gd:347-349 furniture: spawn a valuable prop.</summary>

@@ -57,5 +57,27 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest] public IEnumerator SjDuck() => Run("sj_duck", 7853, 60, m => Assert.AreEqual("hit", (string)m.LabM["jump_into_high"]!));
         [UnityTest] public IEnumerator SjOvertime() => Run("sj_overtime", 7854, 120, m => Assert.AreEqual(1L, (long)m.LabM["winners"]!));
         [UnityTest] public IEnumerator SjMatch() => Run("sj_match", 7855, 400, m => Assert.AreEqual(1L, (long)m.LabM["winners"]!));
+
+        /// <summary>P4-SJ-01, game.gd:186-187 + :762-767 sj_big: the host and 15 bots (16, the lobby cap) play the whole
+        /// match; one winner; the results card lists all 16.</summary>
+        [UnityTest]
+        public IEnumerator SjBig()
+        {
+            GameSession? gs = null;
+            yield return Run("sj_big", 7856, 600, m =>
+            {
+                Assert.AreEqual(1L, (long)m.LabM["winners"]!, "one winner");
+                Assert.AreEqual(16L, (long)m.LabM["players"]!, "16 players");
+                gs = (GameSession)m.Game;
+                var c = gs.LastCard;
+                Assert.IsNotNull(c, "the results card");
+                Debug.Log("PCLAB sj_big card: " + c!.Line());
+                Assert.AreEqual(16, c.Rows.Count, "the card lists all 16");
+                var names = new HashSet<string>();
+                foreach (var r in c.Rows)
+                    names.Add(r.Name);
+                Assert.AreEqual(16, names.Count, "16 different people on it");
+            });
+        }
     }
 }
