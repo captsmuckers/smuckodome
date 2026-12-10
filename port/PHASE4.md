@@ -1642,7 +1642,7 @@ view.gd 727).
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-SEN-01 | exporter A: groups A0-A4 (fake player bodies: position, velocity, parked flag; recorded fx/snd/cap/flat calls; seeded rng) | `tools/port_export/sentai_rules.gd` (area `sentai_rules`: consts, roles, round sessions, kaiju ticks, land/area/knock/fling, city damage) + golden | export runs | _cut.gd, `sentai` procgen golden | M | VM (Claude) |
+| P4-SEN-01 **DONE** | exporter A: groups A0-A4 (fake player bodies: position, velocity, parked flag; recorded fx/snd/cap/flat calls; seeded rng) | `tools/port_export/sentai_rules.gd` (area `sentai_rules`: consts, roles, round sessions, kaiju ticks, land/area/knock/fling, city damage) + golden. Done: golden `sentai_rules` {consts, roles 16, flow 10, kaiju 12, hits 12} (~8.6 MB); fakes for bodies/Net/game, a logged fake world step, "set" ops; it also holds the builder/dumps sentai_squad reuses | export runs | _cut.gd, `sentai` procgen golden | M | VM (Claude) |
 | P4-SEN-02 | A0 | `port/core/Modes/Sentai/SentaiRuleTypes.cs` (consts, Kaiju/Hero/Squad state from _new_hero 785/_new_squad 814) | `Modes.Sentai.SentaiRulesATests` (consts) | SEN-01, SentaiTypes | S | VM |
 | P4-SEN-03 | A1 | `SentaiRules.Roles.cs` | `SentaiRulesATests` (roles/setup) | SEN-02 | S | VM |
 | P4-SEN-04 | A2 | `SentaiRules.Flow.cs` | `SentaiRulesATests` (flow, 10 seeded rounds) | SEN-03 | S | VM |
