@@ -163,7 +163,35 @@ namespace SmuckoDome.Core.Tests.Modes.CritterCourt
             }
         }
 
-        static void ExecA3(CcCtx c, System.Text.Json.JsonElement op) => throw new System.ArgumentException("op " + op.Str("k"));
+        // ------------------------------------------------------------ A4 (P4-CC-05)
+
+        static void ExecA3(CcCtx c, System.Text.Json.JsonElement op)
+        {
+            var s = c.S;
+            switch (op.Str("k"))
+            {
+                case "setup":
+                    C.SetupRound(c, op.Int("n"));
+                    break;
+                case "tick":
+                {
+                    double dt = op.Double("dt");
+                    s.Clock += dt;
+                    s.RoundLeft -= dt;
+                    C.RoundTick(c, dt);
+                    break;
+                }
+                case "buzz":
+                    s.RoundLeft = 0.0;
+                    C.EndRound(c, C.TimeoutWinners(s, c.R));
+                    break;
+                default:
+                    throw new System.ArgumentException("op " + op.Str("k"));
+            }
+        }
+
+        [Test]
+        public void Rounds() => Golden.Run("cc_rules", "rounds", item => CcSession.Run(item, ExecA), Tol.Exact);
 
         [Test]
         public void Rockets() => Golden.Run("cc_rules", "rockets", item => CcSession.Run(item, ExecA), Tol.Exact);
