@@ -102,8 +102,12 @@ namespace SmuckoDome.Core.Modes.BigRick
             return false;
         }
 
-        /// <summary>game.gd:1013-1016 _hit_player (the boss_tells lab hook is engine side).</summary>
-        public static void HitPlayer(RickWorld w, RickBody p, string how) => MaybeLaugh(w.S);
+        /// <summary>game.gd:1013-1016 _hit_player (LabTellHit: the boss_tells lab).</summary>
+        public static void HitPlayer(RickWorld w, RickBody p, string how)
+        {
+            w.S.LabTellHit?.Invoke(p.Pid, how);
+            MaybeLaugh(w.S);
+        }
 
         /// <summary>game.gd:2747-2770 _start_more: stomp, grab, chug.</summary>
         public static void StartMore(RickWorld w, string id, RickBody? tp, double tt)
@@ -193,7 +197,7 @@ namespace SmuckoDome.Core.Modes.BigRick
                 Vector2 off = Flat(p.Pos - c);
                 double d = off.LengthGd();
                 if (d < StompR + 0.3 && p.Pos.Y < c.Y + 2.0)
-                    DownPlayer(s, w.R, p, w.Ev);
+                    DownPlayer(s, w.R, p, w.Ev, "stomp");
                 else if (d < 5.0 && p.Pos.Y < c.Y + 2.0)
                 {
                     Vector2 dir = d > 0.05 ? off.Normalized() : new Vector2(1, 0);

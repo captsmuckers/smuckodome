@@ -121,7 +121,8 @@ namespace SmuckoDome.Core.Modes
         public bool QuietGo { get; set; }               // :64
         public bool CountdownFreeze { get; set; } = true; // :76
         public bool TieRound { get; set; } = true;      // :77
-        public int RoundN { get; private set; }         // :65
+        /// <summary>round_mode.gd:65; settable by modes before Start (big_rick game.gd:483 boss_keg starts at round 2).</summary>
+        public int RoundN { get; set; }         // :65
         /// <summary>mode.gd:66; modes write it too (hockey's goal pause stops the clock, overtime adds to it).</summary>
         public double RoundLeft { get; set; }   // :66
         public GdDict<int, long> RoundWins { get; } = new GdDict<int, long>();      // :67
@@ -724,9 +725,16 @@ namespace SmuckoDome.Core.Modes
                 PhaseName(Phase), RoundLeft, RoundPoints.Has(pid) ? GdFormat.Str(RoundPoints[pid]) : "0",
                 IsIt(pid) ? "true" : "false");
 
+        /// <summary>A game's _round_result_text override (e.g. big_rick game.gd:540): returns the round-end announcement,
+        /// or null for the default text.</summary>
+        public Func<string?>? RoundResultTextInstead;
+
         /// <summary>:659-668 _round_result_text.</summary>
         string RoundResultText()
         {
+            var own = RoundResultTextInstead?.Invoke();
+            if (own != null)
+                return own;
             if (SuddenDeath && _lastWinners.Count > 0 && !IsTeams)
                 return GdFormat.F("SUDDEN DEATH: %s", Names(_lastWinners));
             if (_lastWinners.Count == 0)

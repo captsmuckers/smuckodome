@@ -16,6 +16,7 @@ namespace SmuckoDome.Core.Modes.BigRick
             var s = w.S;
             s.HeldPid = p.Pid;
             s.Down.Remove(p.Pid);
+            s.LabTellHit?.Invoke(p.Pid, "grab");
             s.Hold = new RickHold { T = 0.0, TT = LiftT, Hits = 0, Wr = 0 };
             s.Rescuers.Clear();
             Freeze(w, p, true);
@@ -105,6 +106,7 @@ namespace SmuckoDome.Core.Modes.BigRick
             ClearDecals(s, w.Ev);
             SetState(s, "chew", "chew", true);
             PlayVoice(s, w.G, w.Ev, "chew");
+            s.LabSnackEvent?.Invoke("eaten", p.Pid);
         }
 
         /// <summary>game.gd:2921-2930 _tick_chew.</summary>
@@ -165,7 +167,8 @@ namespace SmuckoDome.Core.Modes.BigRick
                 if (age > 0.5 && (p.Pos.Y < 1.4 && Math.Abs(p.Vel.Y) < 2.0 || age > 3.0))
                 {
                     s.Spat.Remove(pid);
-                    DownPlayer(s, w.R, p, w.Ev);
+                    DownPlayer(s, w.R, p, w.Ev, "spat");
+                    s.LabSnackEvent?.Invoke("landed", pid);
                 }
             }
         }

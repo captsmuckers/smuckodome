@@ -716,8 +716,9 @@ namespace SmuckoDome.Core.Modes.BigRick
             s.LaughPending = true;
         }
 
-        /// <summary>game.gd:1035-1044 down_player: on the lawn for DOWN_T (not twice, not right after getting up).</summary>
-        public static void DownPlayer(RickState s, RickRoster r, RickBody p, RickEvents ev)
+        /// <summary>game.gd:1035-1044 down_player: on the lawn for DOWN_T (not twice, not right after getting up). by =
+        /// what did it ("stomp", "flop", "wave", "spat"; game.gd's default ""), only for LabTellHit.</summary>
+        public static void DownPlayer(RickState s, RickRoster r, RickBody p, RickEvents ev, string by = "")
         {
             int pid = p.Pid;
             if (s.Down.Has(pid) || !Hittable(s, r, pid) || s.Now < s.UpT.Get(pid, -9.0))
@@ -725,6 +726,7 @@ namespace SmuckoDome.Core.Modes.BigRick
             s.Down[pid] = new RickDown { T = DownT[CourseI(s.RoundN)], Slaps = 0 };
             Knock(p, 0.5, ev);
             s.Downs[pid] = s.Downs.Get(pid, 0) + 1;
+            s.LabTellHit?.Invoke(pid, by);
             MaybeLaugh(s);
         }
 

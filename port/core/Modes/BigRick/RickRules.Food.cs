@@ -188,6 +188,7 @@ namespace SmuckoDome.Core.Modes.BigRick
             Gfx(w.Ev, "splat", m, 1.0);
             PlayVoice(s, w.G, w.Ev, "gulp", m);
             FxAll(w.Ev, "_c_jiggle", 0.6);
+            s.LabMouthHit?.Invoke("mouth");
             DropFood(s, e.Eid, w.Ev);
         }
 
@@ -207,6 +208,7 @@ namespace SmuckoDome.Core.Modes.BigRick
                 EndChug(w, true);
             Gfx(w.Ev, "splat", pos, 0.6);
             Sound(w.Ev, "impact_light", pos, 1.0, 0.6);
+            s.LabMouthHit?.Invoke("boop");
         }
     }
 }
