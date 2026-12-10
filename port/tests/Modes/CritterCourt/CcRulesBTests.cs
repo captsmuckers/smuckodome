@@ -310,7 +310,44 @@ namespace SmuckoDome.Core.Tests.Modes.CritterCourt
             }
         }
 
-        static void ExecB5(CcCtx c, JsonElement op) => throw new System.ArgumentException("op " + op.Str("k"));
+        static void ExecB5(CcCtx c, JsonElement op)
+        {
+            var s = c.S;
+            switch (op.Str("k"))
+            {
+                // B6 (P4-CC-12)
+                case "launch":
+                    C.Launch(c, op.Int("by"), ModeJson.Vec(op.Get("pos")), ModeJson.Vec(op.Get("vel")), op.Int("team"), op.Bool("gold"),
+                        op.Bool("soft"));
+                    break;
+                case "set":
+                    CcSession.Set(c, op);
+                    break;
+                case "bots":
+                {
+                    double dt = op.Double("dt");
+                    s.Clock += dt;
+                    s.Bt += dt;
+                    var outs = new List<object?>();
+                    foreach (var p in c.R.Bodies.Values())
+                    {
+                        var inp = C.BotInput(c, p.Pid, s.Bt);
+                        s.Inputs[p.Pid] = inp ?? new CcInput();
+                        outs.Add(new object?[] { p.Pid, inp == null ? null : new object?[] { p.Pid, inp.M, inp.B, inp.A, false } });
+                    }
+                    c.Ev.Add("q", outs);
+                    C.TickRockets(c, dt);
+                    break;
+                }
+                default:
+                    throw new System.ArgumentException("op " + op.Str("k"));
+            }
+        }
+
+        // ------------------------------------------------------------ B6 (P4-CC-12)
+
+        [Test]
+        public void Bots() => Golden.Run("cc_animals", "bots", RunB, Tol.Exact);
 
         // ------------------------------------------------------------ B5 (P4-CC-11)
 

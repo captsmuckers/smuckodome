@@ -421,6 +421,15 @@ namespace SmuckoDome.Core.Tests.Modes.CritterCourt
                     switch (r[1].GetString())
                     {
                         case "grab_t": st.GrabT = r[2].GetDouble(); break;
+                        case "atk_cd": st.AtkCd = r[2].GetDouble(); break;
+                        case "wind": st.Wind = r[2].GetDouble(); break;
+                        case "charge_t": st.ChargeT = r[2].GetDouble(); break;
+                        case "dash_t": st.DashT = r[2].GetDouble(); break;
+                        case "reload": st.Reload = r[2].GetDouble(); break;
+                        case "beat": st.Beat = r[2].GetDouble(); break;
+                        case "peck_n": st.PeckN = r[2].GetInt32(); break;
+                        case "tube": st.Tube = r[2].GetInt32(); break;
+                        case "shell": st.Shell = r[2].GetBoolean(); break;
                         default: throw new ArgumentException("set ps " + r[1].GetString());
                     }
                 }
