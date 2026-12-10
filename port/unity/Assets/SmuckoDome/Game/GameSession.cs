@@ -226,6 +226,16 @@ namespace SmuckoDome.Game
             _phys.Simulate((float)dt);
         }
 
+        /// <summary>Godot's _process on the mode node, once per rendered frame (SessionFrame on the mode's GameObject):
+        /// the mode's client side (<see cref="ModeBase.ClientFrame"/>: ghosts, water levels, reticles) on every peer that
+        /// draws, i.e. clients and the host, never a dedicated server.</summary>
+        public void Frame(double dt)
+        {
+            if (Mode == null || _roster.Dedicated)
+                return;
+            Mode.ClientFrame(dt);
+        }
+
         // ------------------------------------------------------------------ input (game.gd:620-705)
 
         /// <summary>The local player's sampler (null on a dedicated server and in labs).</summary>
@@ -591,6 +601,7 @@ namespace SmuckoDome.Game
                 SendFlash = (pid, key, text, secs) => { if (pid != 1) _net.ToPeer(pid, new LedMsg { Key = key, Text = text, Secs = secs }, Delivery.Reliable); },
             };
             Mode.Btns = Buttons;
+            _modeGo.AddComponent<SessionFrame>().Session = this;   // (Godot _process on the mode: Frame)
             Mode.Configure();
             Mode.BuildStatic();
             RigImpl?.ResetFor(Mode);

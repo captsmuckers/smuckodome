@@ -613,13 +613,7 @@ namespace SmuckoDome.Modes.BucketBrigade
                 ClLevels[e] = l;
         }
 
-        void Update()
-        {
-            if (Game != null && !Game.Roster.Dedicated)
-                ClientFrame(Time.deltaTime);
-        }
-
-        /// <summary>game.gd:756-801 _process: pool water and gauge heights from the state, the wobble tilt, and a water
+        /// <summary>game.gd:756-801 _process (GameSession.Frame calls it every frame on a peer that draws): pool water and gauge heights from the state, the wobble tilt, and a water
         /// disc inside every bucket at its level.</summary>
         public override void ClientFrame(double dt)
         {

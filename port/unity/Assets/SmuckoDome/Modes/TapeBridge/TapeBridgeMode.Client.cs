@@ -14,8 +14,7 @@ namespace SmuckoDome.Modes.TapeBridge
     /// P4-TB-07, tape_bridge.gd:535-646 the client side: the snap ghost of your own held piece (the same Plan the server
     /// uses, from your body and aim; green = spans two supports, yellow = one end) with its two tape marks, the grill /
     /// cooler ids a client finds by name, and prompt_for. TODO-L2: the wall's client sounds (_wall_sounds 550-570: the
-    /// sound system is not ported); ClientFrame is not called by GameSession yet (no client mode frame hook), so the
-    /// ghost shows once that lands.
+    /// sound system is not ported). ClientFrame runs every frame on a peer that draws (GameSession.Frame).
     /// </summary>
     public sealed partial class TapeBridgeMode
     {
