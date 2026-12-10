@@ -418,7 +418,7 @@ namespace SmuckoDome.Core.Modes.BigRick
         }
 
         /// <summary>game.gd:3047-3048 _chug_wanted: the hoses are out and nobody has fed him beer for a while.</summary>
-        public static bool ChugWanted(RickState s) => s.Hoses > 0 && s.ChugCd <= 0.0 && s.UnmannedT > 6.0 && s.Awake < s.Total * 0.9;
+        public static bool ChugWanted(RickState s) => s.Hoses.Count > 0 && s.ChugCd <= 0.0 && s.UnmannedT > 6.0 && s.Awake < s.Total * 0.9;
 
         /// <summary>game.gd:895-902 + 2734-2744 + 3416-3425 _attack_options: what Rick can use on a target at distance
         /// d and angle ang (degrees off his facing); weights by repetition.</summary>
@@ -554,7 +554,7 @@ namespace SmuckoDome.Core.Modes.BigRick
             var f = Food[kind];
             double yaw = g.Randf() * GdMath.TAU;
             int eid = newEid();
-            s.FoodEnts[eid] = new RickFoodEnt { Eid = eid, Pos = pos };
+            s.Ents[eid] = new RickEnt { Eid = eid, Pos = pos };
             ev.Calls.Add(new RickCall(RickCallKind.Spawn, eid, yaw, f.Name, pos, 0.0, vel != Vector3.Zero ? vel : (Vector3?)null));
             s.Food[eid] = new RickFoodState { K = kind, Fly = flip, Held = false, By = 0, Flip = flip, Prev = pos, T = s.Now, Boop = false };
             s.FoodOrder.Add(eid);
@@ -569,7 +569,7 @@ namespace SmuckoDome.Core.Modes.BigRick
             while (s.Food.Count + need > FoodCap(crewN) && i < s.FoodOrder.Count)
             {
                 int id = s.FoodOrder[i];
-                var e = s.FoodEnts.Get(id, null!);
+                var e = s.Ents.Get(id, null!);
                 var st = s.Food.Get(id, null!);
                 if (e == null || st == null)
                 {
@@ -592,7 +592,7 @@ namespace SmuckoDome.Core.Modes.BigRick
         {
             s.Food.Remove(id);
             s.FoodOrder.Remove(id);
-            s.FoodEnts.Remove(id);
+            s.Ents.Remove(id);
             ev.Calls.Add(new RickCall(RickCallKind.Despawn, id, 0, ""));
         }
 
@@ -602,7 +602,7 @@ namespace SmuckoDome.Core.Modes.BigRick
             int have = 0;
             foreach (var kv in s.Food)
             {
-                var e = s.FoodEnts.Get(kv.Key, null!);
+                var e = s.Ents.Get(kv.Key, null!);
                 if (e != null && Flat(e.Pos - t).LengthGd() < 1.6 && e.Pos.Y > 0.7)
                     have += 1;
             }

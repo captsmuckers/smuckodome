@@ -1,0 +1,51 @@
+// games/big_rick/game.gd groups A0-A3 (PHASE4 P4-BR-02..05) -> port/core/Modes/BigRick, against golden/big_rick
+// (tools/port_export/big_rick.gd: poses, course, food, crew).
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using NUnit.Framework;
+using SmuckoDome.Core.Modes.BigRick;
+using SmuckoDome.Core.Tests.Harness;
+using SmuckoDome.Core.Tests.Modes;
+
+namespace SmuckoDome.Core.Tests.Modes.BigRick
+{
+    public class BrRulesATests
+    {
+        static double[] V(Vector3 v) => BrLog.V(v);
+
+        // ---------------------------------------------------------------- P4-BR-02 (A0)
+
+        [Test]
+        public void Poses() => Golden.Run("big_rick", "poses", item =>
+        {
+            string n = item.In.Has("pose") ? item.In.Str("pose") : "";
+            switch (item.In.Str("kind"))
+            {
+                case "pose":
+                {
+                    var r = RickPoses.Poses[n];
+                    var sk = RickRig.Table[n];
+                    return (object)new
+                    {
+                        id = RickPoses.PoseId(n), mouth_open = RickPoses.PoseMouth(n),
+                        row = new object[] { r.Clip, r.Speed, r.Bend, r.Drop, r.Pitch, r.Mouth, r.Hold, r.Swell, r.Cheeks },
+                        mouth = V(sk.Mouth), head = V(sk.Head), hand = V(sk.Hand), lap = V(sk.Lap),
+                    };
+                }
+                case "pose?": return new { id = RickPoses.PoseId(n), mouth_open = RickPoses.PoseMouth(n) };
+                case "name": return new { name = RickPoses.PoseName(item.In.Int("i")) };
+                default:
+                {
+                    var pos = ModeJson.Vec(item.In.Get("pos"));
+                    float yaw = (float)item.In.Double("yaw");
+                    return new
+                    {
+                        mouth = V(RickRig.Mouth(pos, yaw, n)), head = V(RickRig.Head(pos, yaw, n)), hand = V(RickRig.Hand(pos, yaw, n)),
+                        lap = V(RickRig.Lap(pos, yaw, n)), fwd = V(RickRig.Forward(yaw)),
+                    };
+                }
+            }
+        }, Tol.Exact);
+    }
+}
