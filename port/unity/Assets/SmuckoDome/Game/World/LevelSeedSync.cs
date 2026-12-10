@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Net;
+using SmuckoDome.Core.Procgen;
 using SmuckoDome.Net;
 
 namespace SmuckoDome.Game.World
@@ -26,16 +27,14 @@ namespace SmuckoDome.Game.World
     /// <summary>
     /// Card S-FW-05b (engine half of scripts/procgen/level_seed.gd + round_mode.gd:411-418 level_seed_for): sending the
     /// seed (send / send_all: connected peers only, never the host, bots or labs' stand-ins), receiving it (routed to the
-    /// mode as <see cref="ILevelSeedReceiver"/>), and picking it on the server (<see cref="Pick"/>, used by
-    /// RoundModeBase.LevelSeedFor). The pure rules of pick / resolve / forced / label are card S-FW-05a (Core
-    /// Procgen/LevelSeed.cs, VM); until it lands <see cref="Picker"/> is the engine-side stand-in below, and swapping it for
-    /// the Core one is a one-line change.
+    /// mode as <see cref="ILevelSeedReceiver"/>), and picking it on the server over Core <see cref="LevelSeed"/> (card
+    /// S-FW-05a: pick / resolve / forced / label / seed_for), with this session's LEVEL row, setting, replay key, Net.lab,
+    /// command line and environment.
     /// </summary>
     public static class LevelSeedSync
     {
-        public const string Rpc = "_c_seed";
-        /// <summary>level_seed.gd UNKNOWN / CLASSIC.</summary>
-        public const long Unknown = -1, Classic = 0;
+        public const string Rpc = LevelSeed.Rpc;
+        public const long Unknown = LevelSeed.Unknown, Classic = LevelSeed.Classic;
 
         /// <summary>Register the message (both sides, idempotent) and route it to the loaded mode. Dispose with the mode.</summary>
         public static IDisposable Hook(GameSession s)
@@ -63,60 +62,49 @@ namespace SmuckoDome.Game.World
                 Send(g, pid, seed, method);
         }
 
-        /// <summary>level_seed.gd:138-141 label: "House 482913", the classic name, or "" while unknown.</summary>
-        public static string Label(long s, string noun, string classic = "") =>
-            s < 0 ? "" : s == Classic ? (classic != "" ? classic : "Classic " + noun.ToLowerInvariant()) : GdFormat.F("%s %d", noun, s);
+        /// <summary>level_seed.gd:138-141 label (Core LevelSeed.Label).</summary>
+        public static string Label(long s, string noun, string classic = "") => LevelSeed.Label(s, noun, classic);
 
-        /// <summary>level_seed.gd level_key.</summary>
-        public static string LevelKey(string prefix, long s) => s >= 0 ? GdFormat.F("%s:%d", prefix, s) : "";
+        /// <summary>level_seed.gd level_key (Core LevelSeed.LevelKey).</summary>
+        public static string LevelKey(string prefix, long s) => LevelSeed.LevelKey(prefix, s);
 
-        /// <summary>The server's pick (level_seed.gd:43-48 after the LEVEL row): (game, prefix, opts) -> seed. Swap for the
-        /// Core S-FW-05a LevelSeed.Pick when it lands.</summary>
-        public static Func<IGame, string, GdDict<string, object?>?, string, long> Picker = StandInPick;
-
-        /// <summary>lab: Net.lab (the roster's; tests that set a mode's lab pass it here).</summary>
-        public static long Pick(IGame g, string prefix, GdDict<string, object?>? opts = null, string? lab = null) => Picker(g, prefix, opts, lab ?? g.Roster.Lab);
-
-        /// <summary>level_seed.gd:65-110 resolve + forced (rules 1-5) as an engine-side stand-in: the replay key
-        /// ("prefix:N"), --level-seed= / --prefix-seed= / LEVEL_SEED / PREFIX_SEED, a lab's classic 0 (unless the lab is in
-        /// opts "seeded_labs", or outside opts "classic_labs"'s prefix), else a random seed 1..999999.</summary>
-        static long StandInPick(IGame g, string prefix, GdDict<string, object?>? opts, string lab)
+        /// <summary>Core LevelSeed.Game for this session: is_server, the pre-match LEVEL row (the store is this mode's and
+        /// has the row), the mode's setting("level"), game.replay_level.</summary>
+        public static LevelSeed.Game GameOf(IGame g)
         {
-            string rl = g.ReplayLevel ?? "";
-            if (rl.StartsWith(prefix + ":", StringComparison.Ordinal) && long.TryParse(rl.Substring(prefix.Length + 1), out long rs))
-                return Math.Max(rs, 0);
-            long f = Forced(prefix);
-            if (f >= 0)
-                return f;
-            string classicLabs = opts != null && opts.TryGetValue("classic_labs", out var cl) && cl is string cs ? cs : "";
-            var seeded = new List<string>();
-            if (opts != null && opts.TryGetValue("seeded_labs", out var sl) && sl is System.Collections.IEnumerable se)
-                foreach (var o in se) seeded.Add(GdVar.Str(o));
-            if (lab != "" && lab.StartsWith(classicLabs, StringComparison.Ordinal) && !seeded.Contains(lab))
-                return Classic;
-            return 1 + (long)(g.Rng.Randi() % 999999);
+            bool row = false;
+            if (g is GameSession gs && gs.PrematchN != null && gs.PrematchN.StoreModeId == gs.ModeId)
+                foreach (var r in gs.PrematchN.Store.Rows())
+                    if (r.Id == "level")
+                        row = true;
+            object? lv = (g as GameSession)?.Mode?.Setting("level");
+            return new LevelSeed.Game { IsServer = g.IsServer, LevelRow = row, Level = lv != null ? GdVar.Int(lv) : (long?)null, Replay = g.ReplayLevel ?? "" };
         }
 
-        /// <summary>level_seed.gd:85-101 forced: a seed on the command line or in the environment; -1 if none.</summary>
-        public static long Forced(string prefix)
+        /// <summary>Core LevelSeed.ContextFor with this process: lab = Net.lab (or the caller's), the command line, the
+        /// environment.</summary>
+        public static LevelSeed.Context ContextOf(IGame g, string prefix, string? lab) =>
+            LevelSeed.ContextFor(GameOf(g), prefix, lab ?? g.Roster.Lab, Environment.GetCommandLineArgs(), Environment.GetEnvironmentVariable);
+
+        static LevelSeed.Opts? OptsOf(GdDict<string, object?>? opts)
         {
-            var args = Environment.GetCommandLineArgs();
-            foreach (var key in new[] { "--level-seed=", "env:LEVEL_SEED", "--" + prefix + "-seed=", "env:" + prefix.ToUpperInvariant() + "_SEED" })
-            {
-                string v = "";
-                if (key.StartsWith("env:", StringComparison.Ordinal))
-                    v = Environment.GetEnvironmentVariable(key.Substring(4)) ?? "";
-                else
-                    foreach (var a in args)
-                        if (a.StartsWith(key, StringComparison.Ordinal))
-                        {
-                            v = a.Substring(key.Length);
-                            break;
-                        }
-                if (long.TryParse(v, out long n))
-                    return Math.Max(n, 0);
-            }
-            return Unknown;
+            if (opts == null)
+                return null;
+            var seeded = new List<string>();
+            if (opts.TryGetValue("seeded_labs", out var sl) && sl is System.Collections.IEnumerable se)
+                foreach (var o in se) seeded.Add(GdVar.Str(o));
+            return new LevelSeed.Opts { SeededLabs = seeded, ClassicLabs = opts.TryGetValue("classic_labs", out var cl) && cl is string cs ? cs : "" };
+        }
+
+        /// <summary>level_seed.gd:43-48 pick (Core, card S-FW-05a): rules 0-5 on the server.</summary>
+        public static long Pick(IGame g, string prefix, GdDict<string, object?>? opts = null, string? lab = null) =>
+            LevelSeed.Pick(GameOf(g), prefix, ContextOf(g, prefix, lab), OptsOf(opts), LevelSeed.RandomSeed);
+
+        /// <summary>round_mode.gd:411-418 level_seed_for (Core LevelSeed.SeedFor; level = the mode's setting("level")).</summary>
+        public static long SeedFor(IGame g, string prefix, GdDict<string, object?>? opts = null, string? lab = null)
+        {
+            var game = GameOf(g);
+            return LevelSeed.SeedFor(prefix, game.Level, game, ContextOf(g, prefix, lab), OptsOf(opts), LevelSeed.RandomSeed);
         }
     }
 }
