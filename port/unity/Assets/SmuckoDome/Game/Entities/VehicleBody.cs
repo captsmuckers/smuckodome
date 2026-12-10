@@ -84,6 +84,9 @@ namespace SmuckoDome.Game.Entities
             if (d.TryGetValue("color", out var col) && col != null && parts.Count > 0)
                 ((GdDict<string, object?>)parts[0]!)["color"] = col;
             Radius = PropBody.BuildParts(transform, parts, mat);
+            // vehicle.gd:266-267: "deco" parts (drawing peers only, no collision; mower flags and decks)
+            if (d.TryGetValue("deco", out var deco) && deco is System.Collections.IList dl && !Application.isBatchMode)
+                PropBody.BuildParts(transform, dl, null);
             Meta["is_vehicle"] = true;
         }
 

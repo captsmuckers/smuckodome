@@ -20,7 +20,8 @@
         "SmuckoDome.Modes.TapeBridge",
         "SmuckoDome.Modes.Bumper",
         "SmuckoDome.Modes.Elevator",
-        "SmuckoDome.Modes.Artillery"
+        "SmuckoDome.Modes.Artillery",
+        "SmuckoDome.Modes.MowYourStripes"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
