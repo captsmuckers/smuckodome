@@ -14,6 +14,7 @@
         "SmuckoDome.Modes.BucketBrigade",
         "SmuckoDome.Modes.DrivewayAvalanche",
         "SmuckoDome.Modes.YardSale",
+        "SmuckoDome.Modes.FuseBox",
         "SmuckoDome.Modes.Template"
     ],
     "includePlatforms": [],

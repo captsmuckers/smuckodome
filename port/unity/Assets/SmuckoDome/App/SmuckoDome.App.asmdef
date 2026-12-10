@@ -13,7 +13,8 @@
         "SmuckoDome.Modes.DrivewayHockey",
         "SmuckoDome.Modes.BucketBrigade",
         "SmuckoDome.Modes.DrivewayAvalanche",
-        "SmuckoDome.Modes.YardSale"
+        "SmuckoDome.Modes.YardSale",
+        "SmuckoDome.Modes.FuseBox"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
