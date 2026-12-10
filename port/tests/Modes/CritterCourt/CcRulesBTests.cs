@@ -152,5 +152,76 @@ namespace SmuckoDome.Core.Tests.Modes.CritterCourt
                 }
             }
         }, Tol.Exact);
+
+        static object RunB(GoldenItem item) => CcSession.Run(item, ExecB, (it, w) => Build(it.In, w));
+
+        /// <summary>The B ops (each card adds its own).</summary>
+        static void ExecB(CcCtx c, JsonElement op)
+        {
+            var s = c.S;
+            switch (op.Str("k"))
+            {
+                // B3 (P4-CC-09)
+                case "shove":
+                {
+                    int bi = op.Int("b"), by = op.Int("by");
+                    CcThing? b = bi == -1 ? s.Pete : c.R.Body(bi);
+                    CcThing? byb = by == 0 ? null : by == -1 ? s.Pete : c.R.Body(by);
+                    if (b != null)
+                        C.Shove(c, b, ModeJson.Vec(op.Get("dir")), op.Double("spd"), op.Double("up"), byb);
+                    break;
+                }
+                case "mud":
+                {
+                    int pid = op.Int("pid");
+                    C.FellInMud(c, c.R.Bodies[pid], C.Ensure(s, pid));
+                    break;
+                }
+                case "ringout":
+                {
+                    int vic = op.Int("vic");
+                    C.Ringout(c, op.Int("who"), vic == -1 ? s.Pete! : c.R.Bodies[vic]);
+                    break;
+                }
+                case "comeback":
+                    C.Comeback(c, c.R.Bodies[op.Int("pid")], C.Ensure(s, op.Int("pid")));
+                    break;
+                case "fire_back":
+                    C.FireBack(c, c.R.Bodies[op.Int("pid")], C.Ensure(s, op.Int("pid")));
+                    break;
+                case "landing":
+                    C.TickLanding(c, c.R.Bodies[op.Int("pid")], C.Ensure(s, op.Int("pid")));
+                    break;
+                case "give_ball":
+                    C.GiveBall(c, c.R.Bodies[op.Int("pid")], C.Ensure(s, op.Int("pid")));
+                    break;
+                case "drop_ball":
+                    C.DropBall(c, C.Ensure(s, op.Int("pid")));
+                    break;
+                case "to_pen":
+                    C.ToPen(c, c.R.Bodies[op.Int("pid")]);
+                    break;
+                case "make_human":
+                    C.MakeHuman(c, c.R.Bodies[op.Int("pid")]);
+                    break;
+                case "make_animal":
+                    C.MakeAnimal(c, c.R.Bodies[op.Int("pid")], op.Int("kind"));
+                    break;
+                case "balls":
+                    s.Clock += op.Double("dt");
+                    C.TickBalls(c, op.Double("dt"));
+                    break;
+                default:
+                    ExecB2(c, op);
+                    break;
+            }
+        }
+
+        static void ExecB2(CcCtx c, JsonElement op) => throw new System.ArgumentException("op " + op.Str("k"));
+
+        // ------------------------------------------------------------ B3 (P4-CC-09)
+
+        [Test]
+        public void Shove() => Golden.Run("cc_animals", "shove", RunB, Tol.Exact);
     }
 }
