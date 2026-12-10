@@ -7,6 +7,8 @@ extends RefCounted
 ##   hp:       _hp_for over difficulties and crew sizes; _rescale_hp / _resize_hp sequences (joins, leaves, damage).
 ##   rules:    _course_i, _tell_len, round_spawn, bench_spot, _round_result_text, _match_decided, _food_cap,
 ##             _attack_options (+ _more, _m4, _chug_wanted) over random states.
+##   downs:    16 seeded lawns: down_player, _tick_downs (getting up by the clock or tapping jump, WIPE), on_slap
+##             revives, the laugh trigger, the up grace, players leaving / benched.
 ##   fight:    16 seeded fights: damage, aggro, _pick_target, _choose_attack (its _start is recorded, not run) with
 ##             bodies moving, players DOWN / held / eaten / benched, the clock, the course.
 ## Built from the real source with tools/port_export/_cut.gd (game.gd does not compile under --script). Rick's body
@@ -26,12 +28,14 @@ const CONSTS := ["COURSES", "COURSE_TIME", "NOTCH", "MOUTH_R", "WIDE_R", "HEAD_R
 	"DECK_HI", "DECK_Y", "TABLES", "KEGS", "TRAMP", "TRAMP_R", "POOL", "POOL_R", "COOLER", "FOOD", "GRILL_FOOD",
 	"TABLE_FOOD", "VOICE"]
 const VARS := ["total", "awake", "_now", "_won", "_yaw", "_target", "dealt", "_cool", "_last_atk", "_last_atk2", "_down",
-	"_aggro", "_held_pid", "_eaten_pid", "_snack_cd", "_hoses", "_chug_cd", "_unmanned_t", "_cannon_done", "_jobs"]
+	"_aggro", "_held_pid", "_eaten_pid", "_snack_cd", "_hoses", "_chug_cd", "_unmanned_t", "_cannon_done", "_jobs",
+	"_laugh_cd", "_laugh_pending", "_attacks_on", "_prev_b", "_up_t", "medic", "downs", "wipes"]
 const FUNCS := ["_init", "_player", "_crew_n", "_flat", "_flat3", "_seg_dist", "_course_i", "_match_decided",
 	"timeout_winners", "_round_result_text", "round_spawn", "pname_of", "_hp_for", "_rescale_hp", "_resize_hp",
 	"recompute_target", "bench_spot", "_choose_attack", "_attack_options", "_tell_len", "_hittable", "_in_wedge",
 	"_aggro_add", "_pick_target", "_food_cap", "_damage", "_fly", "_closest", "_height_at", "_attack_options_more",
-	"_chug_wanted", "_attack_options_m4", "_cake_status", "_sumf", "_sum"]
+	"_chug_wanted", "_attack_options_m4", "_cake_status", "_sumf", "_sum", "_in_play", "_maybe_laugh", "down_player",
+	"_tick_downs", "_back_up", "on_slap"]
 
 const SHIMS := """
 const ROUNDS := 3
@@ -41,6 +45,11 @@ class FakeP:
 	var peer_id := 0
 	var pname := ""
 	var global_position := Vector3.ZERO
+	var knocked := 0.0
+	var _x_log: Array = []
+	func knock(t: float) -> void:
+		knocked = maxf(knocked, t)
+		_x_log.append(["knock", peer_id, t])
 
 
 class FakeRick:
@@ -55,6 +64,12 @@ class FakeNet:
 
 class FakeGame:
 	var players_by_peer := {}
+	var inputs := {}
+	var said: Array = []
+	func announce(text: String, big := false) -> void:
+		said.append([text, big])
+	func fx(_k: String, _p: Vector3, _s := 1.0) -> void:
+		pass
 
 
 var Net: FakeNet = FakeNet.new()
@@ -91,6 +106,14 @@ func add_points(pid: int, n: float) -> void:
 
 func _start(id: String, tp) -> void:
 	_x_log.append(["start", id, tp.peer_id])
+
+
+func _voice(n: String, _at = null) -> void:
+	_x_log.append(["voice", n])
+
+
+func _lab_t_hit(_pid: int, _by: String) -> void:
+	pass
 """
 
 var S = null
@@ -256,6 +279,93 @@ func run(w) -> void:
 	for sc in 16:
 		items.append(_fight(g, sc))
 	w.write_case("fight", SRC, items)
+
+	items = []
+	for sc in 16:
+		items.append(_downs(g, sc))
+	w.write_case("downs", SRC, items)
+
+
+func _downs(g: RandomNumberGenerator, sc: int) -> Dictionary:
+	var m = S.new()
+	var n := g.randi_range(1, 6)
+	var roster: Array = []
+	for k in n:
+		var pid := 40 + k
+		var p = m.FakeP.new()
+		p.peer_id = pid
+		p.pname = "Guest%d" % k
+		p._x_log = m._x_log
+		p.set_meta("is_player", true)
+		m.game.players_by_peer[pid] = p
+		m._x_every.append(pid)
+		roster.append(pid)
+	m.round_n = g.randi_range(1, 3)
+	m.total = 300.0
+	m.awake = snappedf(g.randf_range(50.0, 300.0), 0.5)
+	m._attacks_on = g.randf() < 0.9
+	var init := {"roster": roster, "round_n": m.round_n, "awake": m.awake, "attacks_on": m._attacks_on}
+	var ops: Array = []
+	var steps: Array = []
+	for k in 150:
+		var op: Array
+		var dt := snappedf(g.randf_range(0.0, 0.4), 1.0 / 64.0)
+		m._now += dt
+		m._laugh_cd -= dt
+		var roll := g.randf()
+		var pids: Array = m.game.players_by_peer.keys()
+		if pids.is_empty():
+			break
+		var pid: int = pids[g.randi_range(0, pids.size() - 1)]
+		if roll < 0.3:
+			op = ["down", dt, pid]
+			m.down_player(m.game.players_by_peer[pid])
+		elif roll < 0.4:
+			var a: int = pids[g.randi_range(0, pids.size() - 1)]
+			op = ["slap", dt, a, pid]
+			m.on_slap(m.game.players_by_peer[a], m.game.players_by_peer[pid])
+		elif roll < 0.43:
+			op = ["slap_prop", dt, pid]
+			m.on_slap(m.game.players_by_peer[pid], RefCounted.new())
+		elif roll < 0.46:
+			op = ["status", dt, pid, ["held", "eaten", "free", "bench", "unbench"][g.randi_range(0, 4)]]
+			match op[3]:
+				"held": m._held_pid = pid
+				"eaten": m._eaten_pid = pid
+				"free":
+					m._held_pid = 0
+					m._eaten_pid = 0
+				"bench": m._x_bench[pid] = true
+				"unbench": m._x_bench.erase(pid)
+		elif roll < 0.47 and pids.size() > 1:
+			op = ["leave", dt, pid]
+			m.game.players_by_peer.erase(pid)
+			m._x_every.erase(pid)
+		else:
+			var inp: Array = []
+			for q in pids:
+				var b := 1 if g.randf() < 0.3 else 0
+				var pb := 1 if g.randf() < 0.5 else 0
+				m.game.inputs[q] = {"b": b}
+				m._prev_b[q] = pb
+				inp.append([q, b, pb])
+			op = ["tick", dt, inp]
+			m._tick_downs(dt)
+		ops.append(op)
+		var dn: Array = []
+		for q in m._down:
+			dn.append([q, m._down[q].t, m._down[q].slaps])
+		var kn: Array = []
+		for q in m.game.players_by_peer:
+			kn.append([q, m.game.players_by_peer[q].knocked])
+		var calls: Array = m._x_log.duplicate()
+		m._x_log.clear()
+		for x in m.game.said:
+			calls.append(["say", x[0], x[1]])
+		m.game.said.clear()
+		steps.append({"calls": calls, "down": dn, "up_t": _pairs(m._up_t), "downs": _pairs(m.downs), "medic": _pairs(m.medic),
+			"wipes": m.wipes, "awake": m.awake, "laugh": [m._laugh_cd, m._laugh_pending], "knocked": kn})
+	return {"id": "downs#%d crew=%d" % [sc, n], "in": init.merged({"ops": ops}), "out": {"steps": steps}}
 
 
 func _fight(g: RandomNumberGenerator, sc: int) -> Dictionary:

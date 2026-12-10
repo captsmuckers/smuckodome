@@ -521,6 +521,110 @@ namespace SmuckoDome.Core.Modes.BigRick
             ev.Calls.Add(new RickCall(RickCallKind.Start, tp.Pid, 0, pick));
         }
 
+        // ------------------------------------------------------------ DOWN, revives, wipes
+
+        /// <summary>game.gd:404-405 _in_play: the crew playing this course (players() order).</summary>
+        public static List<RickBody> InPlay(RickRoster r)
+        {
+            var o = new List<RickBody>();
+            foreach (var p in r.Bodies.Values())
+                if (!r.Benched.Contains(p.Pid))
+                    o.Add(p);
+            return o;
+        }
+
+        /// <summary>game.gd:1019-1023 _maybe_laugh: after putting someone DOWN he laughs (7 s cooldown).</summary>
+        public static void MaybeLaugh(RickState s)
+        {
+            if (s.LaughCd > 0.0 || !s.AttacksOn)
+                return;
+            s.LaughCd = 7.0;
+            s.LaughPending = true;
+        }
+
+        /// <summary>game.gd:1035-1044 down_player: on the lawn for DOWN_T (not twice, not right after getting up).</summary>
+        public static void DownPlayer(RickState s, RickRoster r, RickBody p, RickEvents ev)
+        {
+            int pid = p.Pid;
+            if (s.Down.Has(pid) || !Hittable(s, r, pid) || s.Now < s.UpT.Get(pid, -9.0))
+                return;   // (just back up: UP_GRACE seconds before anything can put you DOWN again, no down-locks)
+            s.Down[pid] = new RickDown { T = DownT[CourseI(s.RoundN)], Slaps = 0 };
+            Knock(p, 0.5, ev);
+            s.Downs[pid] = s.Downs.Get(pid, 0) + 1;
+            MaybeLaugh(s);
+        }
+
+        /// <summary>game.gd:1047-1075 _tick_downs: the clock (tapping jump takes 0.5 s off), and a WIPE when the whole
+        /// crew is down (he heals, everyone gets up).</summary>
+        public static void TickDowns(RickState s, RickRoster r, double dt, RickEvents ev)
+        {
+            foreach (int pid in s.Down.Keys())
+            {
+                var p = r.Bodies.Get(pid, null!);
+                if (p == null)
+                {
+                    s.Down.Remove(pid);
+                    continue;
+                }
+                var d = s.Down[pid];
+                int b = s.InputB.TryGetValue(pid, out int bb) ? bb : 0;
+                if ((b & 1) != 0 && ((s.PrevB.TryGetValue(pid, out int pb) ? pb : 0) & 1) == 0)
+                    d.T = d.T - 0.5;
+                d.T = d.T - dt;
+                Knock(p, 0.15, ev);
+                if (d.T <= 0.0)
+                    BackUp(s, pid);
+            }
+            var ps = InPlay(r);
+            if (ps.Count == 0 || !s.AttacksOn)
+                return;
+            foreach (var p in ps)
+                if (!s.Down.Has(p.Pid))
+                    return;
+            // WIPE: everyone's on the lawn. Rick celebrates with a chug, and everyone gets up.
+            foreach (int pid in s.Down.Keys())
+                BackUp(s, pid);
+            s.Awake = Math.Min(s.Total, s.Awake + s.Total * WipeHeal);
+            s.Wipes += 1;
+            ev.Said.Add((GdFormat.F("WIPE!  +%d%% AWAKE", GdMath.RoundI(WipeHeal * 100.0)), true));
+            ev.Calls.Add(new RickCall(RickCallKind.Voice, 0, 0, "laugh"));
+            foreach (var p in ps)
+                p.Knocked = 0.0;
+        }
+
+        /// <summary>game.gd:1078-1080 _back_up.</summary>
+        public static void BackUp(RickState s, int pid)
+        {
+            s.Down.Remove(pid);
+            s.UpT[pid] = s.Now + UpGrace;
+        }
+
+        /// <summary>game.gd:1083-1093 on_slap: REVIVE_SLAPS slaps from friends get a DOWN player up
+        /// (<paramref name="b"/> null = the slap hit something that isn't a player).</summary>
+        public static void OnSlap(RickState s, int a, RickBody? b)
+        {
+            if (b == null)
+                return;
+            int pid = b.Pid;
+            if (s.Down.TryGetValue(pid, out var d))
+            {
+                d.Slaps = d.Slaps + 1;
+                if (d.Slaps >= ReviveSlaps)
+                {
+                    BackUp(s, pid);
+                    b.Knocked = 0.0;
+                    s.Medic[a] = s.Medic.Get(a, 0) + 1;
+                }
+            }
+        }
+
+        /// <summary>player.gd:296 knock: knocked = maxf(knocked, t).</summary>
+        static void Knock(RickBody p, double t, RickEvents ev)
+        {
+            p.Knocked = Math.Max(p.Knocked, t);
+            ev.Calls.Add(new RickCall(RickCallKind.Knock, p.Pid, t, ""));
+        }
+
         /// <summary>game.gd:702-706 pname_of: the roster name, else the body's name (lab bots), else "someone".</summary>
         public static string PNameOf(RickRoster r, int pid)
         {

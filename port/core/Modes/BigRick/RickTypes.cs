@@ -13,6 +13,14 @@ namespace SmuckoDome.Core.Modes.BigRick
         public int Pid;
         public string PName = "";
         public Vector3 Pos;
+        public double Knocked;
+    }
+
+    /// <summary>A player lying DOWN (game.gd:1039 _down[pid]): seconds left, revive slaps so far.</summary>
+    public sealed class RickDown
+    {
+        public double T;
+        public int Slaps;
     }
 
     /// <summary>Who is in the match: everyone() (peer ids in order), the bodies (players_by_peer, insertion order),
@@ -41,6 +49,10 @@ namespace SmuckoDome.Core.Modes.BigRick
         Points,
         /// <summary>_start(Text, the target Pid): the attack's voice line, windup pose and ground mark.</summary>
         Start,
+        /// <summary>p.knock(F) on Pid (the rules already raised RickBody.Knocked).</summary>
+        Knock,
+        /// <summary>_voice(Text): one of Rick's lines.</summary>
+        Voice,
     }
 
     /// <summary>One engine call (see <see cref="RickCallKind"/>).</summary>
@@ -50,6 +62,7 @@ namespace SmuckoDome.Core.Modes.BigRick
     public sealed class RickEvents
     {
         public List<RickCall> Calls = new List<RickCall>();
+        public List<(string Text, bool Big)> Said = new List<(string Text, bool Big)>();
     }
 
     /// <summary>The match state these rules use (game.gd:160-222; Rick's body, food, kegs' entities, the cake and the
@@ -74,8 +87,19 @@ namespace SmuckoDome.Core.Modes.BigRick
         public double Cool = 3.0;
         public string LastAtk = "";
         public string LastAtk2 = "";
-        /// <summary>_down: the pids lying DOWN (their timers are engine-side for now).</summary>
-        public GdDict<int, bool> Down = new GdDict<int, bool>();
+        /// <summary>_down: the players lying DOWN.</summary>
+        public GdDict<int, RickDown> Down = new GdDict<int, RickDown>();
+        /// <summary>_up_t: pid -&gt; the clock until which they can't be put DOWN again.</summary>
+        public GdDict<int, double> UpT = new GdDict<int, double>();
+        /// <summary>game.inputs[pid]["b"] and last tick's buttons (_prev_b).</summary>
+        public Dictionary<int, int> InputB = new Dictionary<int, int>();
+        public Dictionary<int, int> PrevB = new Dictionary<int, int>();
+        public double LaughCd;
+        public bool LaughPending;
+        public bool AttacksOn = true;
+        public GdDict<int, int> Downs = new GdDict<int, int>();
+        public GdDict<int, int> Medic = new GdDict<int, int>();
+        public int Wipes;
         public List<RickAggro> Aggro = new List<RickAggro>();
         public int HeldPid;
         public int EatenPid;

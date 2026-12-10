@@ -137,6 +137,75 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
         });
 
         [Test]
+        public void Downs() => Golden.Run("big_rick", "downs", item =>
+        {
+            var r = new RickRoster();
+            foreach (int pid in item.In.IntList("roster"))
+            {
+                r.Everyone.Add(pid);
+                r.Bodies[pid] = new RickBody { Pid = pid, PName = "Guest" + (pid - 40) };
+            }
+            var s = new RickState { RoundN = item.In.Int("round_n"), Total = 300.0, Awake = item.In.Double("awake"), AttacksOn = item.In.Bool("attacks_on") };
+            var ev = new RickEvents();
+            var steps = new List<object>();
+            foreach (var op in item.In.List("ops"))
+            {
+                double dt = op[1].GetDouble();
+                s.Now += dt;
+                s.LaughCd -= dt;
+                int pid = op.Str(0) == "tick" ? 0 : op.Int(2);
+                switch (op.Str(0))
+                {
+                    case "down": RickRules.DownPlayer(s, r, r.Bodies[pid], ev); break;
+                    case "slap": RickRules.OnSlap(s, pid, r.Bodies[op.Int(3)]); break;
+                    case "slap_prop": RickRules.OnSlap(s, pid, null); break;
+                    case "status":
+                        switch (op.Str(3))
+                        {
+                            case "held": s.HeldPid = pid; break;
+                            case "eaten": s.EatenPid = pid; break;
+                            case "free": s.HeldPid = 0; s.EatenPid = 0; break;
+                            case "bench": r.Benched.Add(pid); break;
+                            default: r.Benched.Remove(pid); break;
+                        }
+                        break;
+                    case "leave":
+                        r.Bodies.Remove(pid);
+                        r.Everyone.Remove(pid);
+                        break;
+                    default:
+                        foreach (var x in op[2].EnumerateArray())
+                        {
+                            s.InputB[x[0].GetInt32()] = x[1].GetInt32();
+                            s.PrevB[x[0].GetInt32()] = x[2].GetInt32();
+                        }
+                        RickRules.TickDowns(s, r, dt, ev);
+                        break;
+                }
+                var calls = ev.Calls.Select(c => c.Kind == RickCallKind.Knock
+                    ? (object)new object[] { "knock", c.Pid, c.F }
+                    : new object[] { "voice", c.Text }).ToList();
+                foreach (var x in ev.Said)
+                    calls.Add(new object[] { "say", x.Text, x.Big });
+                ev.Calls.Clear();
+                ev.Said.Clear();
+                steps.Add(new
+                {
+                    calls,
+                    down = s.Down.Select(kv => new object[] { kv.Key, kv.Value.T, kv.Value.Slaps }).ToList(),
+                    up_t = s.UpT.Select(kv => new object[] { kv.Key, kv.Value }).ToList(),
+                    downs = s.Downs.Select(kv => new object[] { kv.Key, kv.Value }).ToList(),
+                    medic = s.Medic.Select(kv => new object[] { kv.Key, kv.Value }).ToList(),
+                    wipes = s.Wipes,
+                    awake = s.Awake,
+                    laugh = new object[] { s.LaughCd, s.LaughPending },
+                    knocked = r.Bodies.Select(kv => new object[] { kv.Key, kv.Value.Knocked }).ToList(),
+                });
+            }
+            return new { steps };
+        });
+
+        [Test]
         public void Fight() => Golden.Run("big_rick", "fight", item =>
         {
             var g = new GodotGlobalRandom(item.In.Long("seed"));
@@ -179,10 +248,10 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
                         break;
                     case "status":
                     {
-                        int pid = op.Int(2);
+                        int pid = op.Str(0) == "tick" ? 0 : op.Int(2);
                         switch (op.Str(3))
                         {
-                            case "down": s.Down[pid] = true; break;
+                            case "down": s.Down[pid] = new RickDown(); break;
                             case "up": s.Down.Remove(pid); break;
                             case "held": s.HeldPid = pid; break;
                             case "eaten": s.EatenPid = pid; break;
