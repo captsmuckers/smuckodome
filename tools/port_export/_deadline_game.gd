@@ -59,11 +59,19 @@ class FakeP:
 	var vehicle = null
 	var mods := {}
 	var eliminated := false
+	var slap_anim := 0.0
+	var slap_cd := 0.0
+	var face_aim := false
+	var aim_flat := Vector3.FORWARD
 	var calls: Array = []
 	func apply_central_impulse(v: Vector3) -> void:
 		calls.append(["imp", peer_id, 0, [v.x, v.y, v.z]])
+	func apply_central_force(v: Vector3) -> void:
+		calls.append(["force", peer_id, [v.x, v.y, v.z]])
 	func knock(t: float) -> void:
 		calls.append(["knock", peer_id, t])
+	func _slap() -> void:
+		calls.append(["slap", peer_id])
 	func _release() -> void:
 		calls.append(["release", peer_id])
 		grab_target = null
@@ -72,6 +80,7 @@ class FakeP:
 class FakeGame:
 	var players_by_peer := {}
 	var is_server := true
+	var inputs := {}
 	var entities := {}
 	var hud = null
 	var calls: Array = []
@@ -98,7 +107,8 @@ class FakeCrowd:
 		var id := next_id
 		next_id += 1
 		calls.append(["spawn", k, e.get("kind", ""), e.get("room", -1), hp, spd])
-		z[id] = {"id": id, "k": k, "hp": hp, "spd": spd, "stuck": 0.0, "far": 0.0}
+		var ep: Vector2 = e.get("pos", Vector2.ZERO)
+		z[id] = {"id": id, "k": k, "hp": hp, "spd": spd, "stuck": 0.0, "far": 0.0, "x": ep.x, "z": ep.y}
 		return id
 	func blast(p: Vector2, r: float, dmg: float, push: float, by: int, how: String, stun := 0.6) -> Array:
 		calls.append(["blast", [p.x, p.y], r, dmg, push, by, how, stun])

@@ -34,6 +34,20 @@ namespace SmuckoDome.Core.Deadline
         public bool InVehicle;
         /// <summary>Net.is_bot(pid).</summary>
         public bool IsBot;
+        /// <summary>p.eliminated (benched / clocked-out bodies are out of play).</summary>
+        public bool Eliminated;
+        /// <summary>p.aim_flat: the aim on the floor plane (normalised).</summary>
+        public Vector3 AimFlat = new Vector3(0f, 0f, -1f);
+        /// <summary>p.slap_cd: the body's own slap cooldown.</summary>
+        public double SlapCd;
+        /// <summary>p.face_aim (set by the ADS tick).</summary>
+        public bool FaceAim;
+        /// <summary>p.mods["speed"] (aiming's walk speed x; null = none).</summary>
+        public double? SpeedMod;
+        /// <summary>p.get_meta("grabbers", 0): how many hold this body.</summary>
+        public int Grabbers;
+        /// <summary>game.inputs[pid].m: the camera-relative move this tick.</summary>
+        public Vector2 Move;
     }
 
     /// <summary>What a physics ray hit (Godot's intersect_ray dictionary): position, normal, and what the collider
@@ -96,8 +110,12 @@ namespace SmuckoDome.Core.Deadline
         void Respawn(int pid, Vector3 pos);
         /// <summary>body.apply_central_impulse(imp) on a player (pid) or a prop (eid; pid = 0).</summary>
         void Impulse(int pid, int eid, Vector3 imp);
+        /// <summary>body.apply_central_force(f) on a player (a DRAGGER's pull, a downed crawl).</summary>
+        void Force(int pid, Vector3 f);
         /// <summary>p.knock(t).</summary>
         void Knock(int pid, double t);
+        /// <summary>p._slap(): the body's own slap (melee press; player.gd keeps its cooldown, p.slap_cd).</summary>
+        void Slap(int pid);
         /// <summary>p._release(): let go of what the body is carrying.</summary>
         void Release(int pid);
         /// <summary>p.eliminated = on (benched bodies are hidden and out of play) and p.knocked = 0 when on.</summary>

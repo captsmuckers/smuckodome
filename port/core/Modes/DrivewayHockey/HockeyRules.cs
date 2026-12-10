@@ -438,6 +438,8 @@ namespace SmuckoDome.Core.Modes.DrivewayHockey
             ResetPuck(s, new Vector3(0, (float)(CanH * 0.5 + 0.1), 0));
             s.LastTouch = 0;
             s.IdleT = 0.0;
+            if (s.Lab == "hockey_shot" || s.Lab == "hockey_goal")
+                return;   // game.gd:618-619
             foreach (var p in r.Players())
             {
                 if (!p.InVehicle)

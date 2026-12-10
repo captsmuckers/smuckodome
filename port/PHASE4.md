@@ -2115,27 +2115,27 @@ it hooks the S-FW input order.
 | P4-DL-08 | stings.gd:13-108 | Stings.cs (float PCM) | DeadlineStingsTests (`deadline_stings` sample hashes) | 02 | S | VM |
 | P4-DL-09 | minimap.gd:119-165, 320-357 | MinimapPlan.cs (pixel grid, xform) | DeadlineMapTests (`deadline_map`) | 03 | S | VM |
 | P4-DL-10 | game.gd:7854-7892, 9571-9662 (data halves of path/seed labs) | port/tests/Deadline/DeadlineDataLabTests.cs | itself (map problems empty; 200 seeds) | 04 | S | VM |
-| P4-DL-11 **part done** (areas `deadline_crowd` (tools/port_export/deadline_crowd.gd; CrowdSim / CrowdSim.Move / CrowdWire stubs with ICrowdMode; DeadlineCrowdTests.Sessions) , `deadline_round` (tools/port_export/deadline_round.gd; DeadlineRules.Round.cs stub with DlSeams; DeadlineRoundTests.Sessions) and `deadline_downs` (tools/port_export/deadline_downs.gd; DeadlineRules.Downs.cs stub; DeadlineDownsTests.Sessions) done; still to do on tools/port_export/_deadline_game.gd: round B sessions (card 16: shift, elevator tick, midnight, wipe), the players tick (18), crowd hooks (19) and deaths/results (20), with their stubs + tests) | exporter: crowd sim + round/downs sessions with fake host (records host calls) | tools/port_export/deadline_sim.gd (areas `deadline_crowd`, `deadline_round`, `deadline_downs`) | golden | 01, 05 | M | VM |
+| P4-DL-11 **done** | exporter: crowd sim + round/downs sessions with fake host (records host calls) | tools/port_export/deadline_crowd.gd, deadline_round.gd, deadline_shift.gd, deadline_downs.gd, deadline_hooks.gd, deadline_deaths.gd, deadline_players.gd (areas of the same names; shims in _deadline_game.gd) + golden; stubs + gates: CrowdSim* (DeadlineCrowdTests), DeadlineRules.Round (DeadlineRoundTests), .Shift (DeadlineShiftTests), .Downs (DeadlineDownsTests), .CrowdHooks (DeadlineCrowdHookTests), .Deaths (DeadlineDeathsTests: deaths, voice, records), .Players (DeadlinePlayersTests). Calls into other cards go through DlSeams. Left to card 21's weapons area: _players_tick, _use_tick, _ads/_sprint ticks, _down_tick. Left to the engine mode (32): the seed RPC functions, _fill_squad, crowd_sees (ray), crowd_boss (props), results_text / extra_results (award) | golden | 01, 05 | M | VM |
 | P4-DL-12 | crowd.gd:21-62, 64-263 | port/core/Deadline/CrowdSim.cs | DeadlineCrowdTests.Sessions (`deadline_crowd`; one session test gates 12+13+14 together) | 11, Grid | S | VM |
 | P4-DL-13 | crowd.gd:264-482 | CrowdSim.Move.cs | DeadlineCrowdTests B | 12 | S | VM |
 | P4-DL-14 | crowd.gd:483-526 + decode half of 528-604 | CrowdWire.cs | DeadlineCrowdTests.Wire (12 B/coworker, <=400 B) | 12 | S | VM |
-| P4-DL-15 | game.gd:686-800, 936-998, 1019-1045 | DeadlineRules.Round.cs | DeadlineRoundTests A (`deadline_round`) | 11, 05 | S | VM |
-| P4-DL-16 | 299-338, 361-371, 593-622, 822-919, 1093-1152 | DeadlineRules.Shift.cs | DeadlineRoundTests B | 15 | S | VM |
+| P4-DL-15 | game.gd:686-800, 936-998, 1019-1045 | DeadlineRules.Round.cs (+ DlSeams) | DeadlineRoundTests.Sessions (`deadline_round`) | 11, 05 | S | VM |
+| P4-DL-16 | 822-919, 1105-1152, 370-371 (the seed RPCs 299-357 and _fill_squad 593-622 are engine: card 32 / 51) | DeadlineRules.Shift.cs | DeadlineShiftTests.Sessions (`deadline_shift`) | 15 | S | VM |
 | P4-DL-17 | 3749-3930 | DeadlineRules.Downs.cs | DeadlineDownsTests.Sessions (`deadline_downs`: _hurt, _go_down, _revive, _bench, _to_balcony; _down_tick 3832-3887 is stubbed here but gated with card 21's weapons area) | 11, 05 | S | VM |
-| P4-DL-18 | 494-509, 1200-1276, 1289-1319, 2930-2964, 3991-4004 | DeadlineRules.Players.cs | DeadlineDownsTests.Players | 17 | S | VM |
-| P4-DL-19 | 4009-4219 | DeadlineRules.CrowdHooks.cs | DeadlineCrowdHookTests (`deadline_downs`) | 13, 17 | S | VM |
-| P4-DL-20 | 4228-4243, 4262-4360, 6842-6937 | DeadlineRules.Deaths.cs | DeadlineDeathsTests (kill pay, drops, results) | 19 | S | VM |
-| P4-DL-21 | exporter: weapons, economy/buttons/gamble, bots sessions | tools/port_export/deadline_play.gd (areas `deadline_weapons`, `deadline_econ`, `deadline_bots`) | golden | 15-20 | M | VM |
-| P4-DL-22 | 1343-1371, 1397-1548 | DeadlineRules.Weapons.cs | DeadlineWeaponTests A (`deadline_weapons`) | 21, Feel/WeaponFeel | S | VM |
-| P4-DL-23 | 1579-1679, 1727-1831 (ray results from IDeadlineHost) | DeadlineRules.Fire.cs | DeadlineWeaponTests B | 22, 06 | S | VM |
-| P4-DL-24 | 2495-2729 | DeadlineRules.Gamble.cs | DeadlineEconTests.Gamble (`deadline_econ`) | 21, 05 | S | VM |
-| P4-DL-25 | 2738-2925 | DeadlineRules.Drops.cs | DeadlineEconTests.Drops | 24 | S | VM |
+| P4-DL-18 | 494-509, 1266-1276, 2939-2964, 3991-4004 (1200-1259, 1289-1319, 2930-2936 stubbed here, gated by card 21's weapons area) | DeadlineRules.Players.cs | DeadlinePlayersTests.Sessions (`deadline_players`) | 17 | S | VM |
+| P4-DL-19 | 4009-4171 (crowd_sees 4137 and crowd_boss 4174-4219 stubbed, engine labs) | DeadlineRules.CrowdHooks.cs | DeadlineCrowdHookTests.Sessions (`deadline_hooks`) | 13, 17 | S | VM |
+| P4-DL-20 | 4262-4294, 6842-6858, 6885-6896 (results_text / extra_results need award(): card 32) | DeadlineRules.Deaths.cs | DeadlineDeathsTests (`deadline_deaths`: deaths, voice, records) | 19 | S | VM |
+| P4-DL-21 **done** (areas `deadline_econ` (DeadlineRules.Gamble.cs + .Drops.cs; DeadlineEconTests gates 24 + 25), `deadline_weapons` (PlayersTick runs for real every frame; DeadlineRules.Weapons.cs + .Fire.cs; DeadlineWeaponTests gates 22 + 23 and the players' / use / down ticks of 17-18; the ray half of shooting is DlSeams, engine cards 39-40; grenades in flight need rays: engine labs) and `deadline_bots` (DeadlineBots.Wants.cs + .Goals.cs; DeadlineBotTests.Helpers gates 30 + 31). Buys (27) got its own area later (`deadline_buys`, DeadlineBuysTests). Not covered by a golden: buttons and text (26, 28: world-button presses, LEDs, chips and the client mirror) and bot_input (29: drives bodies through buttons and rays); their gates stay the engine labs (buttons 58, shift 57)) | exporter: weapons, economy/buttons/gamble, bots sessions | tools/port_export/deadline_econ.gd, deadline_weapons.gd, deadline_bots.gd + golden | golden | 15-20 | M | VM |
+| P4-DL-22 | 1343-1371, 1397-1548 (+ ADS / sprint ticks 1289-1319) | DeadlineRules.Weapons.cs | DeadlineWeaponTests.Sessions (`deadline_weapons`, with 23 and the players' tick) | 21, Feel/WeaponFeel | S | VM |
+| P4-DL-23 | 1579-1679, 1727-1831 (_nade_tick's rays: engine labs) | DeadlineRules.Fire.cs | DeadlineWeaponTests.Sessions | 22, 06 | S | VM |
+| P4-DL-24 | 2495-2729 (+ _box_step 3155-3170) | DeadlineRules.Gamble.cs | DeadlineEconTests.Sessions (`deadline_econ`, with 25) | 21, 05 | S | VM |
+| P4-DL-25 | 2758-2925 | DeadlineRules.Drops.cs | DeadlineEconTests.Sessions (`deadline_econ`, with 24) | 24 | S | VM |
 | P4-DL-26 | 3097-3129, 3143-3170, 3188-3389 | DeadlineRules.Buttons.cs | DeadlineEconTests.Buttons | 24, 27 | S | VM |
-| P4-DL-27 | 3613-3646, 3661-3744 | DeadlineRules.Buys.cs | DeadlineEconTests.Buys | 21 | S | VM |
+| P4-DL-27 | 3613-3646, 3661-3744 | DeadlineRules.Buys.cs | DeadlineBuysTests.Sessions (`deadline_buys`, tools/port_export/deadline_buys.gd) | 21 | S | VM |
 | P4-DL-28 | 3392-3609 | DeadlineText.cs (hover chips, LED text from client mirror) | DeadlineEconTests.Text | 07, 27 | S | VM |
-| P4-DL-29 | 6948-7198 | DeadlineBots.Input.cs | DeadlineBotTests A (`deadline_bots`) | 21, Bots/Bots.cs | S | VM |
-| P4-DL-30 | 7202-7341, 7382-7416 | DeadlineBots.Wants.cs | DeadlineBotTests B | 29 | S | VM |
-| P4-DL-31 | 7420-7607, 7690-7727 | DeadlineBots.Goals.cs | DeadlineBotTests C | 30 | S | VM |
+| P4-DL-29 | 6948-7198 | DeadlineBots.Wants.cs (BotInput stub) | engine labs (shift 57, buttons 58); no golden (button presses and rays) | 21, Bots/Bots.cs | S | VM |
+| P4-DL-30 | 7202-7341, 7382-7416 | DeadlineBots.Wants.cs | DeadlineBotTests.Helpers (`deadline_bots`, with 31) | 29 | S | VM |
+| P4-DL-31 | 7420-7607 (minus _bot_press / _bot_press_ok: engine), 7690-7704 | DeadlineBots.Goals.cs | DeadlineBotTests.Helpers (`deadline_bots`, with 30) | 30 | S | VM |
 | P4-DL-32 | game.gd ranges of card 32 + IDeadlineHost impl | Modes/Deadline/DeadlineMode.cs | DeadlineLabTests.Boots (S-SMOKE --mode=deadline) | 01-31, S-FW, S-PROP, S-UI-PRE | M | PC |
 | P4-DL-33 | floor.gd:416-500, 504-563, 582-694 | Modes/Deadline/FloorBuild.cs | DeadlineLabTests.Path (card 55) | 32, S-BLD | S | PC |
 | P4-DL-34 | floor.gd:695-860 | FloorBuild.Dressing.cs | visual check + 55 | 33 | S | PC |

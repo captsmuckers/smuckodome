@@ -52,6 +52,14 @@ namespace SmuckoDome.Core.Deadline
         public double Life;
         public double Eat;
         public double DmgGrab;
+        /// <summary>"grab": the pid a DRAGGER holds (0 / missing = none; set by game.gd crowd_grab_start).</summary>
+        public int Grab;
+        /// <summary>"drag_to": where a DRAGGER hauls his catch (null = never grabbed).</summary>
+        public Vector2? DragTo;
+        /// <summary>"drag_field": the walk-grid distances to DragTo.</summary>
+        public int[]? DragField;
+        /// <summary>"drag_t": seconds into the drag (null = never grabbed).</summary>
+        public double? DragT;
         /// <summary>"boss": PATIENT ZERO's state, owned by game.gd's crowd_boss (free-form).</summary>
         public GdDict<string, object?> Boss = new GdDict<string, object?>();
 
@@ -99,6 +107,8 @@ namespace SmuckoDome.Core.Deadline
         GdDict<int, DlZed> Z { get; }
         /// <summary>crowd.alive().</summary>
         int Alive();
+        /// <summary>crowd._walk_cell(p): p's walk-grid cell or an open neighbour, -1 (crowd.gd:122).</summary>
+        int WalkCell(Vector2 p);
         /// <summary>crowd.spawn(k, entry, hp, spd): the new id (crowd.gd:64).</summary>
         int Spawn(int k, DlEntry entry, double hp, double spd);
         /// <summary>crowd.damage(id, dmg, push, by, how, stun): 0 = nothing, 1 = hit, 2 = killed (crowd.gd:411-440).</summary>

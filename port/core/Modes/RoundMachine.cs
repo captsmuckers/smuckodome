@@ -122,7 +122,8 @@ namespace SmuckoDome.Core.Modes
         public bool CountdownFreeze { get; set; } = true; // :76
         public bool TieRound { get; set; } = true;      // :77
         public int RoundN { get; private set; }         // :65
-        public double RoundLeft { get; private set; }   // :66
+        /// <summary>mode.gd:66; modes write it too (hockey's goal pause stops the clock, overtime adds to it).</summary>
+        public double RoundLeft { get; set; }   // :66
         public GdDict<int, long> RoundWins { get; } = new GdDict<int, long>();      // :67
         public int[] TeamWins { get; } = new int[2];                                 // :68
         public GdDict<int, double> RoundPoints { get; } = new GdDict<int, double>(); // :69
@@ -159,10 +160,35 @@ namespace SmuckoDome.Core.Modes
         // ------------------------------------------------------------------ helpers for games (round_mode.gd:199-298)
 
         /// <summary>:202-223 end_round. Does nothing outside the play phase.</summary>
+        /// <summary>A game's end_round override, the part before super.end_round (e.g. driveway_avalanche game.gd:589-598
+        /// counts side wins from the unfiltered winners). Called for every end, including the machine's own clock end.</summary>
+        public Action<List<int>> BeforeEndRound;
+        /// <summary>A game's end_round override, the part after super.end_round (lab bookkeeping, game.gd:599).</summary>
+        public Action<List<int>> AfterEndRound;
+        /// <summary>A game's _pick_its override that skips super (labs fixing the IT): return the ITs, or null for the
+        /// default pick. Skipping super also skips the IT-turn count, as in Godot.</summary>
+        public Func<List<int>> PickItsInstead;
+        /// <summary>A game's _pick_its override, the part after super._pick_its: gets the picked ITs, returns the ITs.</summary>
+        public Func<List<int>, List<int>> PickItsAfter;
+        /// <summary>The current ITs (round_mode.gd _its), for games and labs.</summary>
+        public List<int> Its => _its;
+
         public void EndRound(List<int> winners)
         {
             if (Phase != RoundPhase.Play)
                 return;
+            if (BeforeEndRound != null)
+            {
+                BeforeEndRound(winners);
+                if (Phase != RoundPhase.Play)
+                    return;
+            }
+            EndRoundBase(winners);
+            AfterEndRound?.Invoke(winners);
+        }
+
+        void EndRoundBase(List<int> winners)
+        {
             winners = winners.FindAll(pid => Live(pid) && InRound(pid));
             _lastWinners = winners;
             bool oneVAll = IsOneVsAll;
@@ -345,6 +371,19 @@ namespace SmuckoDome.Core.Modes
         /// <summary>:374-381 _pick_its: fewest turns as IT this session first, random among equals; AWAY people last.
         /// (Public for the labs' "one IT from 7" check, which calls it directly.)</summary>
         public void PickIts()
+        {
+            var instead = PickItsInstead?.Invoke();
+            if (instead != null)
+            {
+                _its = new List<int>(instead);
+                return;
+            }
+            PickItsBase();
+            if (PickItsAfter != null)
+                _its = new List<int>(PickItsAfter(new List<int>(_its)));
+        }
+
+        void PickItsBase()
         {
             var ids = ItOrder(Everyone());
             int want = ids.Count >= TwoItsFrom ? 2 : 1;
@@ -559,7 +598,18 @@ namespace SmuckoDome.Core.Modes
         }
 
         /// <summary>:580-594 match_winners.</summary>
+        /// <summary>A game's match_winners override, the part after super.match_winners: gets the default winners,
+        /// returns the winners (yard_sale game.gd:918-929 breaks a rounds tie by the most banked). Used everywhere the
+        /// machine asks for the match winners (tie rounds, results, pay).</summary>
+        public Func<List<int>, List<int>> MatchWinnersAfter;
+
         public List<int> MatchWinners()
+        {
+            var w = MatchWinnersBase();
+            return MatchWinnersAfter != null ? new List<int>(MatchWinnersAfter(new List<int>(w))) : w;
+        }
+
+        List<int> MatchWinnersBase()
         {
             if (IsTeams)
             {
