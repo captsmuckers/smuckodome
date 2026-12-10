@@ -567,6 +567,16 @@ namespace SmuckoDome.Game
         {
             int id = _nextId;
             _nextId += 1;
+            return SpawnAs(id, kind, pos, rot, data);
+        }
+
+        /// <summary>An entity id handed out now and spawned later with <see cref="SpawnAs"/> (rules that name their
+        /// entities before the engine makes them: Core AvalancheRules.Roll).</summary>
+        public int ReserveEid() => _nextId++;
+
+        /// <summary>spawn() with a reserved id.</summary>
+        public IEntity SpawnAs(int id, string kind, Vec3 pos, Quat rot, GdDict<string, object?> data)
+        {
             var msg = new SpawnMsg { Eid = id, Kind = kind, Pos = pos, Rot = rot, Data = data };
             SpawnLog[id] = msg;
             var n = Make(id, kind, pos, rot, data);

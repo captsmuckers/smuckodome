@@ -22,7 +22,7 @@ namespace SmuckoDome.Tests.PlayMode
     public class ModeSettingsLabTests
     {
         /// <summary>Round games ported so far, with the rows Godot's lab printed for them ("rows").</summary>
-        static readonly (string Id, string Rows)[] Games = { ("sprinkler_jump", "rounds,bots"), ("patio_panic", "rounds,bots"), ("driveway_hockey", "rounds,bots"), ("bucket_brigade", "rounds,bots") };
+        static readonly (string Id, string Rows)[] Games = { ("sprinkler_jump", "rounds,bots"), ("patio_panic", "rounds,bots"), ("driveway_hockey", "rounds,bots"), ("driveway_avalanche", "it,rounds,bots"), ("bucket_brigade", "rounds,bots") };
         static IEnumerable<string> GameIds() { foreach (var g in Games) yield return g.Id; }
 
         static void Until(SessionPeer s, Func<bool> c, double maxS = 30)
@@ -91,7 +91,8 @@ namespace SmuckoDome.Tests.PlayMode
                 rm = Load(srv, id);
                 Put(srv, "rounds", 3L);
                 Check("best_of_3_goes_on_after_1", !Play(srv, rm, 1).Over);
-                Check("best_of_3_decided", Play(srv, rm, 1).Over);
+                // (round_settings_lab.gd:101: a 1 vs All match plays every round; it's decided after round 3, not 2)
+                Check("best_of_3_decided", Play(srv, rm, rm.Format() == Core.Modes.MatchFormat.OneVsAll ? 2 : 1).Over);
             }
             if (rows.Contains("bots"))
                 Check("bots_default", Convert.ToString(srv.Session.Mode!.Setting("bots")) is string b && b != "", srv.Session.Mode!.Setting("bots"));

@@ -34,6 +34,15 @@ namespace SmuckoDome.Game.Modes
         /// <summary>round_mode.gd round_left is a plain var games write (driveway_hockey: the goal pause stops the clock,
         /// overtime adds 20 s). Core RoundMachine.RoundLeft has a private setter: written through reflection until Core
         /// gets a public one (TODO-CORE).</summary>
+        static readonly System.Reflection.FieldInfo ItsField = typeof(RoundMachine).GetField("_its", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        /// <summary>round_mode.gd _its is a var games overwrite in their _pick_its (driveway_avalanche's labs pick the IT).
+        /// Core RoundMachine has no pick_its hook: set through reflection until it does (TODO-CORE).</summary>
+        public void SetIts(List<int> its) => ItsField.SetValue(Rounds, new List<int>(its));
+        /// <summary>round_mode.gd _pick_its.</summary>
+        public void PickIts() => Rounds.PickIts();
+        /// <summary>Everyone to their round spawn (round_mode.gd _next_round's respawn loop).</summary>
+        public void RespawnAllForRound() => ((IRoundHost)this).RespawnAllForRound();
+
         public double RoundLeftVar
         {
             get => Rounds.RoundLeft;

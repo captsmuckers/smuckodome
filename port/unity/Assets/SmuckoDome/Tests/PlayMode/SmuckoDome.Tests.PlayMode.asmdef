@@ -12,6 +12,7 @@
         "SmuckoDome.Modes.PatioPanic",
         "SmuckoDome.Modes.DrivewayHockey",
         "SmuckoDome.Modes.BucketBrigade",
+        "SmuckoDome.Modes.DrivewayAvalanche",
         "SmuckoDome.Modes.Template"
     ],
     "includePlatforms": [],

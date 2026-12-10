@@ -100,16 +100,28 @@ namespace SmuckoDome.Game.Entities
                 var offU = new System.Numerics.Vector3(off.x, off.y, off.z).ToUnity();
                 var col = part.TryGetValue("color", out var cv) && cv is System.Collections.IList cl && cl.Count >= 3
                     ? new Rgba((float)GdVar.Float(cl[0]), (float)GdVar.Float(cl[1]), (float)GdVar.Float(cl[2])) : new Rgba(0.6f, 0.45f, 0.3f);
-                bool cyl = shape == "cyl";
+                bool cyl = shape == "cyl", sph = shape == "sphere";
                 var scale = cyl ? new Vector3(r * 2f, h, r * 2f) : size;
-                Looks.Part(transform, cyl ? PrimitiveType.Cylinder : PrimitiveType.Cube, offU, cyl ? new Vector3(r * 2f, h * 0.5f, r * 2f) : size, col);
-                rad = System.Math.Max(rad, off.magnitude + (cyl ? System.Math.Sqrt(r * r + h * h * 0.25) : size.magnitude * 0.5));
+                var rot = Vec(part, "rot", Vector3.zero);
+                var rotU = GdSpace.EulerDegToUnity(new System.Numerics.Vector3(rot.x, rot.y, rot.z));
+                var look = Looks.Part(transform, cyl ? PrimitiveType.Cylinder : sph ? PrimitiveType.Sphere : PrimitiveType.Cube, offU,
+                    cyl ? new Vector3(r * 2f, h * 0.5f, r * 2f) : sph ? Vector3.one * r * 2f : size, col);
+                if (look != null)
+                    look.transform.localRotation = rotU;
+                rad = System.Math.Max(rad, off.magnitude + (cyl ? System.Math.Sqrt(r * r + h * h * 0.25) : sph ? r : size.magnitude * 0.5));
                 if (nocol)
                     continue;
                 var holder = new GameObject("col_" + shape);
                 holder.transform.SetParent(transform, false);
                 holder.transform.localPosition = offU;
-                if (cyl)
+                holder.transform.localRotation = rotU;
+                if (sph)
+                {
+                    var sc = holder.AddComponent<SphereCollider>();
+                    sc.radius = r;
+                    sc.sharedMaterial = mat;
+                }
+                else if (cyl)
                 {
                     if (_cylMesh == null)
                     {
