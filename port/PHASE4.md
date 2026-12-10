@@ -2062,7 +2062,7 @@ it hooks the S-FW input order.
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-DL-01 | game.gd:69-247 (consts, state), interface design from engine calls in 405-4360 | port/core/Deadline/DeadlineTables.cs, DeadlineState.cs, IDeadlineHost.cs | DeadlineTablesTests (const spot checks) | Grid/Floor (done) | M | VM |
+| P4-DL-01 **done** | game.gd:69-247 (consts, state), interface design from engine calls in 405-4360 | port/core/Deadline/DeadlineTables.cs, DeadlineState.cs, IDeadlineHost.cs | DeadlineTablesTests (const spot checks; 4 tests pass) | Grid/Floor (done) | M | VM |
 | P4-DL-02 | exporter: floor.gd helpers + game.gd statics/rays/wire + stings + minimap plan | tools/port_export/deadline_rules.gd (areas `deadline_floor2`, `deadline_rules`, `deadline_wire`, `deadline_stings`, `deadline_map`) + golden | golden files | 01 | M | VM |
 | P4-DL-03 | floor.gd:54-56, 103-247 | port/core/Deadline/Floor.Tables.cs | DeadlineFloorTests.Tables (`deadline_floor2`) | 02 | S | VM |
 | P4-DL-04 | floor.gd:269-290, 300-415, 499-503, 564-581 | Floor.Rules.cs | DeadlineFloorTests.Rules (door_costs, 200 box_start seeds, perk_order/_ok, gaps) | 03, Procgen/Seeded | S | VM |
