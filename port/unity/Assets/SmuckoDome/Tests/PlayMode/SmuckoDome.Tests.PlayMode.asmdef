@@ -9,6 +9,7 @@
         "UnityEngine.TestRunner",
         "Unity.InputSystem",
         "SmuckoDome.Modes.SprinklerJump",
+        "SmuckoDome.Modes.PatioPanic",
         "SmuckoDome.Modes.Template"
     ],
     "includePlatforms": [],
