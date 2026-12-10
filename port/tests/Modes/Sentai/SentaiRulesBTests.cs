@@ -1,0 +1,177 @@
+// games/sentai/game.gd groups B1-B8 (heroes, specials, squad, robot, robot hits, bots, routing, prompts) ->
+// port/core/Modes/Sentai/SentaiRules*.cs, against golden/sentai_squad (tools/port_export/sentai_squad.gd).
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Text.Json;
+using NUnit.Framework;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Modes.Sentai;
+using SmuckoDome.Core.Tests.Harness;
+using static SmuckoDome.Core.Tests.Modes.Sentai.SentaiDump;
+
+namespace SmuckoDome.Core.Tests.Modes.Sentai
+{
+    public partial class SentaiRulesBTests
+    {
+        const string Area = "sentai_squad";
+
+        /// <summary>sentai_squad.gd _fight: setup_round, the kaiju's K.pos at its body (the heroes' new spots are the
+        /// scenario's "moved").</summary>
+        static SentaiState Fight(GoldenItem item)
+        {
+            var s = SentaiFixture.Setup(item.In);
+            SentaiRules.SetupRound(s, 1);
+            foreach (var kv in s.K)
+            {
+                var kb = s.Bodies[kv.Key].Pos;
+                kv.Value.Pos = new Vector3(kb.X, 0, kb.Z);
+            }
+            return s;
+        }
+
+        /// <summary>The ops every B case shares. False when the op is not one of them.</summary>
+        static bool Common(SentaiState s, JsonElement op)
+        {
+            switch (op[0].GetString())
+            {
+                case "setup":
+                    return true;
+                case "set":
+                    SentaiFixture.Set(s, op);
+                    return true;
+                case "multi":
+                    foreach (var o in op[1].EnumerateArray())
+                        SentaiFixture.Set(s, o);
+                    return true;
+                case "giant":
+                {
+                    var k = s.K[op[1].GetInt32()];
+                    k.St = 2;
+                    k.Form = op[4].GetInt32();
+                    k.Pos = SentaiFixture.Vec(op[2]);
+                    k.Yaw = op[3].GetDouble();
+                    k.Hp = op[5].GetDouble();
+                    k.HpMax = System.Math.Max(k.Hp, 100.0);
+                    return true;
+                }
+                case "robot":
+                {
+                    var q = s.SQ[op[1].GetInt32()];
+                    var pos = SentaiFixture.Vec(op[2]);
+                    q.St = 2;
+                    q.Pos = pos;
+                    q.Yaw = op[3].GetDouble();
+                    q.Hp = SentaiRules.RobotHp;
+                    q.Sup = op[4].GetBoolean();
+                    q.Slots = new GdDict<string, int>();
+                    q.Pc = new GdDict<string, int>();
+                    q.Cd = new GdDict<string, double>();
+                    foreach (string slot in SentaiRules.Slots)
+                    {
+                        q.Slots[slot] = 0;
+                        q.Pc[slot] = 0;
+                        q.Cd[slot] = 0.0;
+                    }
+                    foreach (int qid in q.Ids)
+                    {
+                        if (s.HR.TryGetValue(qid, out var h) && s.Bodies.TryGetValue(qid, out var b))
+                        {
+                            q.Slots[SentaiRules.Slots[h.Ci]] = qid;
+                            SentaiRules.Park(b, true);
+                            b.Pos = pos + new Vector3(0, 1, 0) * (float)SentaiRules.GiantY;
+                        }
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static GdDict<int, double> PairsD(JsonElement e)
+        {
+            var d = new GdDict<int, double>();
+            foreach (var p in e.EnumerateArray())
+                d[p[0].GetInt32()] = p[1].GetDouble();
+            return d;
+        }
+
+        static GdDict<string, double> PairsS(JsonElement e)
+        {
+            var d = new GdDict<string, double>();
+            foreach (var p in e.EnumerateArray())
+                d[p[0].GetString()!] = p[1].GetDouble();
+            return d;
+        }
+
+        // ------------------------------------------------------------------ B2 heroes B (P4-SEN-09)
+        [Test]
+        public void HeroB()
+        {
+            foreach (var item in Golden.Items(Area, "hero_b"))
+            {
+                var s = Fight(item);
+                s.Phase = "play";
+                var steps = item.Out.List("steps");
+                for (int si = 0; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    var op = st.Get("op");
+                    if (st.Has("now"))
+                        s.Now = st.Get("now").GetDouble();
+                    if (!Common(s, op))
+                    {
+                        switch (op[0].GetString())
+                        {
+                            case "place":
+                                foreach (var e in op[1].EnumerateArray())
+                                {
+                                    var b = s.Bodies[e[0].GetInt32()];
+                                    b.Pos = SentaiFixture.Vec(e[1]);
+                                    b.AimFlat = SentaiFixture.Vec(e[2]);
+                                    b.AirT = e[3].GetDouble();
+                                    b.Vel = SentaiFixture.Vec(e[4]);
+                                }
+                                break;
+                            case "punch":
+                            {
+                                int pid = op[1].GetInt32();
+                                SentaiRules.DoPunch(s, pid, s.HR[pid], s.Bodies[pid]);
+                                break;
+                            }
+                            case "dive":
+                            {
+                                int pid = op[1].GetInt32();
+                                SentaiRules.Dive(s, pid, s.HR[pid], s.Bodies[pid]);
+                                break;
+                            }
+                            case "dive_tick":
+                            {
+                                int pid = op[1].GetInt32();
+                                SentaiRules.DiveTick(s, pid, s.HR[pid], s.Bodies[pid], op[2].GetDouble());
+                                break;
+                            }
+                            case "launch":
+                                Assert.AreEqual(op[4].GetBoolean(), SentaiRules.Launch(s, op[1].GetInt32(), SentaiFixture.Vec(op[2]), op[3].GetInt32()),
+                                    item.Where + " step " + si);
+                                break;
+                            case "connect":
+                                SentaiRules.Connect(s, op[1].GetInt32(), op[2].GetInt32(), op[3].GetBoolean());
+                                break;
+                            case "team":
+                                SentaiRules.TeamAttack(s, op[1].GetInt32(), op[2].GetInt32(), op[3].GetInt32());
+                                break;
+                            case "pose":
+                                SentaiRules.Pose(s, op[1].GetInt32());
+                                break;
+                            default:
+                                Assert.Fail("op " + op[0]);
+                                break;
+                        }
+                    }
+                    SentaiFixture.Check(item, si, st, s);
+                }
+            }
+        }
+    }
+}
