@@ -330,6 +330,8 @@ before pasting it (a range that is off by a few lines is fixed in the card, not 
 - **Sounds.** Every `game.fx(kind)` also plays `Audio.at(kind)`; the shared banks under `audio/` come in through
   P4-S-AUD-01. Modes with their own .ogg files (Fuse Box, Prop Hunt, Big Rick, Sentai's theme) list them. Music
   tracks come from `audio/music.txt` through P4-S-AUD-03.
+- **Floor Is Lava moves.** Its rooms/critters Godot work may still land after 42be3319: before any FIL card, re-run
+  `grep -n '^func' games/floor_is_lava/game.gd` (and enemies.gd, decor.gd) and fix the ranges in the card.
 - **Models** all become placeholder primitives through P4-S-BLD-05 (the owner's graphics redesign comes after the
   port). Each game's `level.png` is its vote/pre-match picture.
 
@@ -1633,6 +1635,353 @@ instead of re-hashing in C#.
 
 ---
 
+### The Floor Is Lava (`games/floor_is_lava/game.gd`, 4,925 lines + decor.gd 1,529, enemies.gd 1,086, en_lab.gd 686, pk_lab.gd 643, reach_lab.gd 421; base round_mode.gd) - code FIL
+**Unity class:** `Modes/FloorIsLava/FloorIsLavaMode.cs` (asmdef `SmuckoDome.Modes.FloorIsLava`). **Order note:** this is the last
+mode in the phase-4 order (#29). It is the first mode built on the predicted climb body (S-CLIMB + KinematicMover),
+and the tower generator is already done in Core (L1-23), so here the work is the layout -> colliders step, the lava
+machine and the bots.
+**Core rules:** done: `port/core/FloorIsLava/LavaProcgen*.cs`, `LavaRooms.cs`, `LavaCatalogue.cs`, `LavaCtx.cs`,
+`LavaTypes.cs`, gated by `FloorIsLava.LavaRoomsTests` and `LavaTowerTests` (Tol.Exact). Still out of scope there: the
+hand-made piece library (INVENTORY L1-23 "Left"; it is unused while USE_LIB=false). Still missing from game.gd:
+(1) **builders as op lists** (854-1106 primitives, 1107-1455 classic floors + roof, 546-629 `_commit`, 690-725, 787-853
+slab/lids). The fixtures/climbs/routes/decoys records feed `built_hash` (504-509), which the lab lava_seed_net
+already compares between peers, so the hash is a ready-made gate. (2) **The lava machine** (1467-1514, 1700-1793).
+(3) **Touch/toast/lurk** (2100-2436). (4) **Floors/results** (1882-1956, 2070-2099, 2437-2573, 4910-4925).
+(5) **Furniture float maths** (164-217 tables, 1598-1680, 1984-2069). (6) **Bots** (2811-3202).
+(7) **Critter plan** (enemies.gd 122-164, 559-652). Labs lava_pace (3389-3434) and lava_decoys (3622-3754) are pure
+maths and become dotnet tests.
+**Split map (master 42be3319):**
+| Lines | Functions | Goes to |
+| --- | --- | --- |
+| 1-318 | header, META 62-92, tower/lava consts 95-162, KINDS 164-187, RAFT_* 190-193, FURN 197-219, vars | Core consts (FIL-04/06) + META (FIL-15) |
+| 319-371 | `_init`, `_B`, `floor_of`, `cam_bounds`, `flyover_at` | `_B`/`floor_of` Core FIL-04; cam PC FIL-15 |
+| 372-441 | `build_static` (shell walls, lab bench, lava plane, Decor.warm, seed) | PC FIL-15 |
+| 442-526 | `_pick_seed`, `level_key`, `_c_seed` RPC, `_build_layout` | seed PC FIL-15; layout data + hashes Core FIL-07 |
+| 527-545 | `_classic` | Core FIL-05 |
+| 546-725 | `_commit`, `_dress` (looks), `_busy_on_back_wall`, `_free_spans`, `_hits_hatch` | Core FIL-07 (`_dress` = looks, PC FIL-18) |
+| 734-853 | `_room`, `_room_lights`, `_slab`, `_lids` | collider records Core FIL-06; meshes/lights PC FIL-15 |
+| 854-1106 | `_blk` .. `_x_holds` (box/plat/hang/wshelf/tower/climb vol/ladder/rope/holds/waypoints/route/decoy) | Core FIL-04 |
+| 1107-1365 | `_f_garage` .. `_f_attic` | Core FIL-05 |
+| 1366-1455 | `_f_roof` | Core FIL-06 |
+| 1456-1466 | `_lava_mat` | PC FIL-17 |
+| 1467-1514 | `_headcount`, `_tier`, `round_spawn`, `_shot_floor`, `_match_decided`, `respawn` | Core FIL-09 (respawn PC FIL-16) |
+| 1515-1597 | `setup_round` (lab branches 1517-1531, 1563-1576), `_reset_player`, `on_player_spawned` | state Core FIL-09; wiring PC FIL-16 |
+| 1598-1680 | `_spawn_floor`, `_furn_blocked`, `_clear_pieces`, `_spawn_piece` | data Core FIL-12; entities PC FIL-16 |
+| 1681-1793 | `server_tick`, `lava_rate`, `surge_of`, `surge_for`, `deadline`, `next_open`, `_lava_tick`, `_surge`, `_open`, `_apply_lids` | Core FIL-09 (server_tick/_apply_lids PC FIL-16) |
+| 1794-1881 | `round_tick` (lab dispatch 1797-1858) | real path Core FIL-11; dispatch PC labs |
+| 1882-1956 | `_floor_tick`, `_parkour_sfx` | Core FIL-11 |
+| 1957-2069 | `_pieces_tick`, `_float_tick`, `_sink_tick`, `_burn_tick`, `_piece_of`, `top_of_piece` | force maths Core FIL-12; applying PC FIL-16 |
+| 2070-2099 | `perches`, `alive_ids` | Core FIL-11 |
+| 2100-2436 | `_touch_tick` .. `_lurker_bot` (hot-foot, toast, lurker, drag, splash, swap, dry spot) | Core FIL-10 (`lurker_splash` 2305 / `_drag_piece` 2289 / `on_splat` 2338 forces: PC FIL-16) |
+| 2437-2573 | `_bounds_tick`, `timeout_winners`, `on_player_fell`, `on_slap`, `voice_fx`, `hud`, `round_lines`, `prompt_for`, results/records, `extra_results`, `clip_skip`, `tower_name`, `tab_card` | Core FIL-11 |
+| 2574-2810 | `_send_state`, `_fx_all`, `_c_state` RPC, `_process`, `_amb_tick`, `lava_amb_db`, `_lab_heard` RPC, `_lids_tick`, `_vis_tick`, `_light_tick`, `_pants_tick`, `_eyes_tick`, `_bubbles_tick`, `_exit_tree` | PC FIL-17 (`lava_amb_db` Core FIL-12) |
+| 2811-3116 | `_hash01`, `_plan_for`, `_bot_sloppy`, `_wait_i`, `_wp_gap`, `bot_input` (253) | Core FIL-13/14 |
+| 3117-3202 | `_nav_grid`, `_nav_dir` | Core FIL-13 |
+| 3203-4875 | labs (`_spawn_my_bots`, float/touch/pace/routes/decoys/cam/unstuck/moves/feel/jnet/sfx/sweep/seed) | PlayMode cards FIL-20..28, dotnet FIL-09/08 |
+| 4876-4925 | `is_over` (lava_climb gate 4878-4906), `unstuck_point`, `unstuck_allowed` | Core FIL-11 + lab FIL-22 |
+| enemies.gd 122-164, 559-652 | `plan`, `room_scale_at`, `sized`, `_near_route`, `floor_cells` | Core FIL-19 |
+| enemies.gd 165-558, 653-1086 | critter state machine, moves (rays 702-723), net `send`/`_c_en`, visuals | PC FIL-19b |
+| decor.gd 1-1529 | the rooms' look per procgen record | PC FIL-18 (as primitives) |
+
+**Shared pieces used:** S-FW (players, WallIn, Setting), S-BLD (boxes/colliders), S-CLIMB (ladders/ropes/holds, mantle,
+parkour, `p.parkour`), S-PROP (furniture float/burn, grab), S-FX (fire/steam/poof), S-AUD (fil_* events, lava loop), S-UI-HUD
+(hud/round lines), S-UI-RES (extra_results), S-UI-PRE (TOWER/CRITTERS settings), S-NET (state packet), S-LAB-SETTINGS,
+S-LAB-ROUND, S-SMOKE (--join labs), S-VOICE (voice_fx: lurker muffled).
+**Scene and props:** `build_static` 372-441: shell walls via `Build.box`, `wall_in` 408, the lab bench 409-410, the moves rig
+411-414 (`_build_moves_rig` 3873, pk_lab `build` 47), the lava plane (client, 416-427), then `_build_layout(_pick_seed())`
+on the server + `LevelSeed.send_all` 431-433 (clients build in `_c_seed` 452). Static colliders come from the builders
+(`_blk` 854, `_climb_vol` 942 on PlayerScript.CLIMB_LAYER with metas climb_n/climb_top, lids 816 as toggled colliders).
+Entities: furniture props from `_spawn_piece` 1644-1680 (`game.spawn("prop", ...)` with KINDS size/mass/model, RAFT_LOOK on
+the garage); the lurker splash blob prop 2331; bots `_spawn_my_bots` 3203 (labs). Client only: lava plane + shader 1456,
+lid swing 2674, eyes/pants/bubbles 2719-2797, ambience 2636, decor.gd models, the critters (enemies.gd `_make` 962).
+**Mode messages:** `_c_seed` 451-457 -> shared `LevelSeedMsg` (level_seed.gd; one for every procgen mode).
+`_c_state` 2590-2607 (unreliable_ordered) -> `LavaStateMsg` (lava_y, lk bits, fire/toast sets). enemies.gd `_c_en` 886-945
+-> `LavaCritterMsg` (packed bytes). Lab-only: `_lab_heard` 2668 -> shared `LabSfxTallyMsg` (Paintball has the same, 2047);
+`_lab_seed_rep` 4862 -> `LavaSeedReportMsg`; enemies.gd `_lab_rep` 1017 -> `LavaCritterLabMsg`.
+**Labs:** (setup always means the `setup_round` lab switch 1517-1531 / 1563-1576 plus the `round_tick` dispatch 1797-1858)
+| Lab | Set-up (file:line) | Checks (file:line) | Asserts |
+| --- | --- | --- | --- |
+| lava_pace | 1567 -> `_lab_pace` 3389 | 3389-3434 | the schedule alone: when each floor opens, window lengths, roof/tank times inside bounds (pure: dotnet) |
+| lava_decoys | 1569 -> `_lab_decoys` 3622 | 3622-3679 (+`_decoy_leak` 3702-3754, `_reach` 3689, `_rect_dist` 3695) | >=3 climbables per floor that really lead nowhere (pure geometry: dotnet) |
+| lava_float | 1518, 1565 `_lab_float_setup` 3223 | `_lab_float_tick` 3232-3290 | each KINDS piece floats, sinks or burns as its table says in 0.6 m of lava |
+| lava_touch | 1518 | `_lab_touch_tick` 3294-3384 (+1832, 1859) | hot-foot, then toast; a lurker splash just before a toast swaps, once only |
+| lava_unstuck | 1563 | `_lab_unstuck` 3842-3861 | unstuck never lifts you a floor; it lands you on a dry perch |
+| lava_routes | 1526-1530, `_lab_routes_setup` 3442 | `_lab_routes_tick` 3479-3557 | one bot per route of every floor stands on the next floor within 20 s |
+| lava_procgen | as lava_routes + seeded (436) | 3443, 3547-3557, `_sweep` 4553-4736 | generator sweep: validator, determinism, hatch/route variety, bots climb generated floors |
+| lava_climb / lava_climb_16 | 1522-1525 (7 / 15 bots), 1683-1687 | `is_over` 4876-4906 | a winner, round >=45 s, someone past floor 3, median >=2, nobody through a shut hatch, <=40 props |
+| lava_cam | 1563 | `_lab_cam_points` 3755, `_lab_cam_tick` 3776-3797 | the follow camera stays inside the room at every sample point |
+| lava_sfx / lava_sfx_net | 1520-1521; client 2615-2619, `_lab_heard` 2668 | `_lab_sfx_tick` 4410-4537 | every fil_* event fires; the ambience rises as the lava nears; the --join client's tally has all of it |
+| lava_seed_net | 436, 1563; client `_seed_client_tick` 4869 | `_lab_seed_tick` 4812-4859, `_lab_seed_rep` 4862 | host, client and a late joiner agree on layout_hash and built_hash |
+| lava_moves | 411-414 (`_build_moves_rig` 3873), 1584 (parkour off) | `_moves_tests` 3945, tick 3971-4034, `_moves_report` 4064-4112 | the move set's numbers (jumps, mantles, climbs) are inside their limits |
+| lava_jump_feel | 411 | `_feel_tests` 4125, tick 4145-4218, `_feel_report` 4235-4270 | holding jump gives full height, a tap gives a short hop |
+| lava_jump_net | 411, client 2611 / `_jnet_client` 4384 | `_lab_jnet_tick` 4299-4380 | the same through a lagged --join client (the release reaches the server) |
+| lava_pk_feel / lava_pk_net | pk_lab.gd `build` 47, `tick` 70; client 2613 / `client` 603 | `_analyse` 266-431, `_report` 432-489; `_net_tick` 497-595 | climb feel numbers; the client ends where the server's body is and never snaps |
+| lava_pk_reach | reach_lab.gd `build` 41, `tick` 299 | `_report` 380-421 | binary-searched reach is never under reach.gd best() (the generator's limits) |
+| lava_en_plan | en_lab.gd `level_for` 49, `tick` 59 | `_plan_tick` 215-262, `_finish` 88-96 | plan() is deterministic, ~35% / ~70% of floors, room kinds only; the client agrees |
+| lava_en_spots | en_lab.gd 59 (seeded 436) | `_spots_tick` 263-326, `_plan_static` 327 | critter spawn spots are on the floor and clear of routes |
+| lava_en_net | en_lab.gd `_start_client` 138 | `_net_tick` 364-460 | a late joiner sees the critter; a knock moves the client's body; the copy sits where the server's is |
+| lava_en_off | en_lab.gd 59 | `_off_tick` 461-498 | OFF spawns and sends nothing; LOTS spawns some |
+| lava_en_clean | en_lab.gd 59 | `_clean_tick` 499, `_clean_post` 517-536, `_after_reload` 537 | round end clears critters and tells clients; a mode reload starts empty |
+| lava_climb_en | 1522 | `is_over` 4876-4906 + `climb_report` en_lab.gd 558-569 | the climb gates hold with LOTS of critters |
+| floor_is_lava_settings | S-LAB-SETTINGS | scripts/round_settings_lab.gd | TOWER/CRITTERS rows change the game |
+Not ported (screenshot tools, no gate): lava_climbshot 3899-3944, lava_shot_* 1531/1834-1857, en_lab `_shot_tick` 570-686.
+**Assets:** Models: furniture/* in KINDS 165-186, the RAFT_LOOK/RAFT_MODEL kits 190-193, decor.gd room models, critter models
+(models/critters, models/lunch). All become **primitives** (KINDS already carries size + color). decor.gd becomes coloured
+boxes per record until the art pass. Sounds (import `audio/<event>/` through S-AUD): fil_surge, fil_hatch, fil_land, fil_mantle,
+fil_climb, fil_sizzle, fil_roof, fil_lava_loop, fil_en_{bark,boo,buzz,hiss,screech,skitter,squeak,tell,whir}. Textures:
+the lava shader (`_lava_mat` 1456) becomes an emissive scrolling material. `games/floor_is_lava/level.png` is the vote card.
+**Cards:**
+| Id | Source | Target | Test | Deps | Size | Machine |
+| --- | --- | --- | --- | --- | --- | --- |
+| P4-FIL-01 | exporter `lava_build`: cut 319-343, 527-1455, 458-526 (minus Decor/meshes) with a recording fake `Build`/`_par`; seed 0 (classic) + the 20 lava_tower seeds | tools/port_export/lava_build.gd, port/golden/lava_build | golden written; built_hash == the in-game one for seed 0 and 3 seeds | L1-23 | M | VM |
+| P4-FIL-02 | exporter `lava_rules`: cut 1467-1514, 1515-1578 (non-lab), 1681-1793, 1882-1956, 1957-2069 (force maths), 2070-2573, 4910-4925; fake players (pos, vel, on_floor, climbing, peer_id), fake pieces, recorded game.sfx/fx/respawn/announce/end_round; 20 seeded rounds on seed 0 + 4 generated towers | tools/port_export/lava_rules.gd | golden written | FIL-01 | M | VM |
+| P4-FIL-03 | exporter `lava_bots`: cut 2811-3202 + 2399-2436; scenes of fake players on built towers (FIL-01 records), `seed(n)` per session (randf 2887) | tools/port_export/lava_bots.gd | golden written | FIL-01 | M | VM |
+| P4-FIL-04 | game.gd 333-343, 854-1106 (primitives -> `LavaOp` records + fixtures/climbs/routes/decoys) | port/core/FloorIsLava/LavaBuild.cs | `FloorIsLava.LavaBuildATests` (area lava_build: prims) | FIL-01 | S | VM |
+| P4-FIL-05 | game.gd 527-545, 1107-1365 (classic floors) | port/core/FloorIsLava/LavaBuild.Classic.cs | `FloorIsLava.LavaBuildBTests` (lava_build: classic, ops per floor) | FIL-04 | S | VM |
+| P4-FIL-06 | game.gd 726-733, 734-853 (collider parts of `_room`/`_slab`/`_lids`), 921-970, 1366-1455 (`_f_roof`) | port/core/FloorIsLava/LavaBuild.Shell.cs | `FloorIsLava.LavaBuildCTests` (lava_build: shell, roof, lids) | FIL-04 | S | VM |
+| P4-FIL-07 | game.gd 458-526 (data + hashes), 546-629 `_commit`, 690-725 | port/core/FloorIsLava/LavaBuild.Commit.cs | `FloorIsLava.LavaBuiltHashTests`: layout_hash + built_hash for 21 seeds, Tol.Exact | FIL-05, FIL-06 | S | VM |
+| P4-FIL-08 | lab lava_decoys 3622-3754 (`_lab_decoys`, `_ways_of`, `_reach`, `_rect_dist`, `_decoy_leak`) as checks on FIL-07's output | port/core/FloorIsLava/LavaChecks.cs | `FloorIsLava.LavaDecoysTests` (every floor of 21 seeds, the lab's FAIL rules) | FIL-07 | S | VM |
+| P4-FIL-09 | game.gd 95-162 consts, 1467-1514, 1515-1578 state reset, 1700-1793 (lava machine; `_surge`/`_open` as calls), lab `_lab_pace` 3389-3434 | port/core/FloorIsLava/LavaRules.cs | `FloorIsLava.LavaRulesATests` (lava_rules: schedule sessions) + `LavaPaceTests` (lab lava_pace bounds) | FIL-02 | S | VM |
+| P4-FIL-10 | game.gd 2100-2288, 2352-2436 (touch, hot-foot, toast, lurk, drag target, last perch, swap, dry spot, lurker bot) | port/core/FloorIsLava/LavaRules.Lurk.cs | `FloorIsLava.LavaRulesBTests` (lava_rules: touch sessions, engine calls in order) | FIL-09 | S | VM |
+| P4-FIL-11 | game.gd 1794-1881 real path (1859-1881), 1882-1956, 2070-2099, 2437-2573, 4876-4877 + 4907-4925 | port/core/FloorIsLava/LavaRules.Round.cs | `FloorIsLava.LavaRulesCTests` (lava_rules: floors, results, hud, unstuck) | FIL-09, FIL-10 | S | VM |
+| P4-FIL-12 | game.gd 164-219 KINDS/RAFT/FURN tables, 1598-1680 (which piece where), 1612-1636, 1957-2069 force maths (returns forces), 2659-2668 `lava_amb_db` | port/core/FloorIsLava/LavaFurniture.cs | `FloorIsLava.LavaFurnitureTests` (lava_rules: furniture) | FIL-09 | S | VM |
+| P4-FIL-13 | game.gd 2811-2863, 3117-3202 (plan, waits, gaps, nav grid/dir) | port/core/FloorIsLava/LavaBots.cs | `FloorIsLava.LavaBotsATests` (lava_bots: nav, plan) | FIL-03, FIL-07 | S | VM |
+| P4-FIL-14 | game.gd 2864-3116 `bot_input` | port/core/FloorIsLava/LavaBots.Input.cs | `FloorIsLava.LavaBotsBTests` (lava_bots: sessions; global rand via GodotGlobalRandom seeded) | FIL-13, FIL-10 | S | VM |
+| P4-FIL-15 | META 62-92, `_init` 319, cam 344-371, `build_static` 372-441, seed 442-457, `_build_layout` engine half 458-526; plays LavaBuild ops into colliders (climb layer + metas) and primitive meshes | Modes/FloorIsLava/FloorIsLavaMode.cs, LavaBuilder.cs | PlayMode `FloorIsLavaLabTests.BuiltHash` (built_hash of seed 0 / 3 seeds == golden) | FIL-07, S-FW, S-BLD, S-CLIMB | M | PC |
+| P4-FIL-16 | server wiring: 1509-1514, 1579-1611, 1637-1680, 1681-1699, 1788-1793, 1957-2069 (apply forces), 2289-2351 (drag, splash prop, on_splat) | Modes/FloorIsLava/FloorIsLavaMode.Server.cs | PlayMode lava_float, lava_touch (FIL-20) | FIL-09..12, FIL-15, S-PROP, S-FX, S-AUD | M | PC |
+| P4-FIL-17 | client: 1456-1466, 2574-2658, 2669-2810 (state message, lava plane, lids swing, vis/light/pants/eyes/bubbles, ambience) | Modes/FloorIsLava/FloorIsLavaMode.Client.cs, Net/LavaStateMsg.cs | PlayMode lava_sfx (FIL-23) | FIL-16, S-NET, S-AUD, S-FX | M | PC |
+| P4-FIL-18 | decor.gd 1-1529 -> one coloured box per procgen record (+ `_dress` 630-689 for classic floors); real decor waits for the art pass | Modes/FloorIsLava/LavaDecor.cs | PlayMode `FloorIsLavaLabTests.DecorNoColliders` (decor adds no colliders: built_hash unchanged) | FIL-15 | S | PC |
+| P4-FIL-19 | enemies.gd 122-164, 559-652 (plan, room scale, sizes, near route, floor cells) | port/core/FloorIsLava/LavaCritters.cs (+ exporter area `lava_critters`, Claude, same card) | `FloorIsLava.LavaCrittersTests` (plan for 60 seeds x OFF/SOME/LOTS = en_lab digest 204) | FIL-07 | M | VM |
+| P4-FIL-19b | enemies.gd 165-558, 653-1086 (state machine, ground/fly moves with rays, send/_c_en, models/anim) | Modes/FloorIsLava/LavaCritters.cs, Net/LavaCritterMsg.cs | PlayMode lava_en_* (FIL-27/28) | FIL-19, FIL-16, S-NET | L: split at 653 (sim 165-558 / moves+net+look 653-1086), 2 x M | PC |
+| P4-FIL-20 | labs lava_float, lava_touch, lava_unstuck (3223-3384, 3842-3861) | Tests/PlayMode/FloorIsLavaLabTests.cs | ports those 3 asserts | FIL-16 | S | PC |
+| P4-FIL-21 | labs lava_routes, lava_procgen (3442-3567, 4553-4736) | FloorIsLavaLabTests.cs | ports them | FIL-14, FIL-16, S-CLIMB | M | PC |
+| P4-FIL-22 | labs lava_climb, lava_climb_16 (1522-1525, 4876-4906, `_climb_stats` 4737) | FloorIsLavaLabTests.cs | the climb gates | FIL-21 | S | PC |
+| P4-FIL-23 | labs lava_sfx, lava_sfx_net, lava_cam (4410-4552, 3755-3841) | FloorIsLavaLabTests.cs | ports them | FIL-17, S-SMOKE | S | PC |
+| P4-FIL-24 | lab lava_seed_net (4812-4875) + floor_is_lava_settings | FloorIsLavaLabTests.cs | peers + late joiner agree; S-LAB-SETTINGS | FIL-15, S-SMOKE, S-LAB-SETTINGS | S | PC |
+| P4-FIL-25 | labs lava_moves, lava_jump_feel, lava_jump_net (3873-3898, 3945-4410) | FloorIsLavaLabTests.cs | move numbers / hop heights / net release | S-CLIMB, FIL-15 | M | PC |
+| P4-FIL-26 | labs lava_pk_feel, lava_pk_net, lava_pk_reach (pk_lab.gd 1-643, reach_lab.gd 1-421) | FloorIsLavaLabTests.cs | climb feel, client = server, reach >= reach.gd best() | S-CLIMB, FIL-15 | L: split pk_lab (M) / reach_lab (M) | PC |
+| P4-FIL-27 | labs lava_en_plan, lava_en_spots, lava_en_off (en_lab.gd 215-358, 461-498) | FloorIsLavaLabTests.cs | ports them | FIL-19b | S | PC |
+| P4-FIL-28 | labs lava_en_net, lava_en_clean, lava_climb_en (en_lab.gd 364-460, 499-569) | FloorIsLavaLabTests.cs | ports them | FIL-19b, FIL-22, S-SMOKE | S | PC |
+| P4-FIL-29 | two-process smoke `--mode=floor_is_lava` (2 clients, generated tower) | S-SMOKE runner | smoke passes | all above | S | PC |
+Notes: FIL-04/05/06 sit at about 250 lines each and are pure transcription; if the local model stalls, split them at a
+floor boundary. Risk: the builders mix looks and colliders (`show` flags, `Net.dedicated` returns). The op list must keep
+`show` so the PC side can skip meshes. `_build_layout` timing (decor_ms) is perf only. The critter files are the
+likeliest to have moved since 42be3319.
+
+---
+
+### Backyard Paintball (`scripts/modes/paintball.gd`, 2,920 lines + pb_bots 445, pb_ui 497, pb_map 121, pb_grip 95, maps/* 1,617, pb_lab 1,329, pb_feel_lab 405; base mode.gd) - code PB
+**Unity class:** `Modes/Paintball/PaintballMode.cs` (asmdef `SmuckoDome.Modes.Paintball`). **Order note:** #24. It is the first
+shooter mode, so it is where S-SHOOT (hitscan/projectile with lag compensation, local shot, recoil) gets proven before
+Deadline. It also brings world-button holds (the bucket) and code-built maps.
+**Core rules:** done: `port/core/Paintball/Guns.cs` (L1-10, gun table, cone, hist; `PaintballGunsTests`), `Maps.cs` (L1-36, map
+pick; `PaintballMapsTests`), `Core/Feel/WeaponFeel.cs`, `Core/Bots/Bots.cs` (BotRules). Missing: the round machine
+(444-643), per-player combat state (654-1077, 1248-1275), the net codecs (1078-1198, 1959-1993, 2113-2156), the problems'
+schedules (1338-1442, 1698-1823), prompts/hud/results (1875-1958) and bot pathing (pb_bots.gd 236-410). Note:
+`spawn_point`/`home_dir`/`_deck_point` read `map.spawn_point`/`deck_point` (pb_map.gd 70-80) and `pb_map.nav`. The map
+data (spawn/deck points, nav nodes) has to be dumped by the exporter from each maps/*.gd, or the Core card takes it as input.
+**Split map (master 42be3319):**
+| Lines | Functions | Goes to |
+| --- | --- | --- |
+| 1-218 | consts 42-88, vars 91-209 | Core PB-02 (consts) |
+| 219-269 | `_init`, `spawn_data`, `spawn_point`, `home_dir`, `_deck_point`, `settings`, `wins_needed` | Core PB-02 |
+| 270-332 | `build_static`, `level_key`, `_set_map`, `wb_pre`, `_build_buckets` | PC PB-09 |
+| 333-376 | `on_button`, `button_enabled`, `button_refused`, `on_hold`, `led_text` | Core PB-02 (`on_hold` refill PB-04) |
+| 377-429 | `_c_map` RPC, `on_spectator_joined`, `server_start`, `_respawn_hedges` | PC PB-09 |
+| 430-555 | `_fresh`, `_ps`, `_start_round`, `_fill_teams` (bots: PC), `_end_round`, `alive_of`, `round_time` | Core PB-03 |
+| 556-653 | `server_tick`, `_record_history` | Core PB-03 |
+| 654-831 | `_tick_players`, `_tick_tramps`, `_tick_bounce`, `_heal` | Core PB-04 (tramp/bounce PC PB-14) |
+| 832-1019 | `_muzzle`, `rtt_ms`, `_player_rids`, `_fire`, `paint_ray`, `shoot` | PC PB-12 (S-SHOOT) |
+| 1020-1077 | `_wname`, `_damage`, `_eliminate` | Core PB-04 |
+| 1078-1198 | tracers, `_tell_count`, `_hit_mark`, `_hurt_note`, `_sync`, `_net_count`, `_send_all/_to` | codecs Core PB-05; sends PC PB-15 |
+| 1199-1337 | pickups, `_take`, balloons, `on_splat` | `_take` Core PB-04; rest PC PB-14 |
+| 1338-1446 | problems begin/stop/tick, sprinklers, `jet_angle` | Core PB-06 |
+| 1447-1613 | dog, `_marker_parts`, `gun_parts` | PC PB-13 |
+| 1614-1697 | blower, mower | PC PB-14 |
+| 1698-1823 | storm, `_bolt_spot`, supply | Core PB-06 |
+| 1824-1874 | `on_player_spawned`, `on_player_fell`, `on_prop_fell`, `on_slap`, `is_over`, `bot_input` | PC PB-09 (is_over Core PB-03) |
+| 1875-1958 | `prompt_for`, `hud`, `records_stats`, `results_text`, `_nm` | Core PB-02 |
+| 1959-2181 | client RPC handlers (`_c_state`, `_on_my_state`, `_others_reload`, `_lab_heard`, `_c_board`, `_c_feed`, `_c_hm`, `_c_hurt`, `_c_rev`, `_c_tr`, `_c_wash`, `_c_clear`) | decode Core PB-05; view PC PB-15 |
+| 2182-2352 | `Audio_at`, paint/streak mats, `_start_tracer`, `_land`, `_splat_at`, `_build_client_fx` | PC PB-16 |
+| 2353-2487, 2820-2850 | `_me`, `local_buttons`, `_process`, `_make_grip`, `_scale_head`, `_exit_tree` | PC PB-16 |
+| 2488-2819 | local shooter: `_local_shooter`, `my_spread`, `_gf_*`, `local_input_bits`, `_pb_local`, `_pb_in_flight`, `_pb_shoot`, `_headless`, `_pb_muzzle`, `_c_refuse` | `my_spread` Core PB-02; rest PC PB-17 (S-SHOOT) |
+| 2851-2920 | `aim_shot` (space), `_seg_seg_dist`, `unstuck_point`, `unstuck_allowed` | aim_shot PC PB-12; rest Core PB-02 |
+| pb_bots.gd 236-346, 374-410 | `_walkable`, `_links`, `_path`, `_near`, `_nearest_refill`, `_cover_spot` | Core PB-07 |
+| pb_bots.gd 17-235, 347-373, 411-445 | `think`, `_go`, `_los` (ray 351), `_toward`, `_hover`, `_heckle` | PC PB-18 |
+| pb_ui.gd 1-497 | HUD canvas: crosshair, hitmarker, hurt, numbers, health, ammo, top, feed, board | PC PB-19 (S-UI-MODE) |
+| pb_map.gd, maps/pb_kit.gd, maps/{backyard,culdesac,park,site,mall}.gd | code-built levels | PC PB-10, PB-11 |
+| pb_grip.gd 1-95 | marker grip IK | S-SHOOT / phase-3 IK (INVENTORY C) |
+
+**Shared pieces used:** S-SHOOT (marker shots, lag comp, local shot, recoil), S-FW (teams, players, unstuck), S-BTN (bucket
+hold, LED), S-BLD (maps), S-PROP (balloons, crates, hedges), S-FX (poof/splash/boom), S-AUD (pnt_* events), S-UI-MODE
+(pb_ui), S-UI-HUD (hud), S-UI-RES (results_text), S-UI-PRE (map vote, settings 253), S-NET (12 messages), S-SMOKE,
+S-LAB-SETTINGS, S-KIN (mower/dog movers), S-VOICE (none special).
+**Scene and props:** `build_static` 270-283 -> `_set_map` 288-308 (instantiates `maps/<id>.gd` on pb_map.gd: `build` 62, `props`
+66, `supports` 81, `cage` 99, `add_cover` 110; kit pb_kit.gd 17-414) + `_build_buckets` 318 (world buttons). Server entities:
+hedges `_respawn_hedges` 412, pickups/crates `_spawn_pickup` 1226 (`gun_parts` 1589), water balloons 1276-1315, dog
+`_spawn_dog` 1447, mower `_spawn_mower` 1652 (`"model": "car/tractor"`), storm bolts 1698, supply drops 1782, fill bots
+`_fill_teams` 478. Client only: tracers/splats 2212-2299, rain/leaves/jets 2300-2352, gun models `_guns` + grip 2471, big
+heads 2820, pb_ui canvas.
+**Mode messages:** `_c_map` 377 -> `PbMapMsg`; `_c_state` 1958 (unreliable_ordered, bytes) -> `PbStateMsg`; `_c_board` 2053 ->
+`PbBoardMsg`; `_c_feed` 2063 -> `PbFeedMsg`; `_c_hm` 2079 -> `PbHitMarkMsg`; `_c_hurt` 2092 -> `PbHurtMsg`; `_c_rev` 2106 ->
+`PbReviveMsg`; `_c_tr` 2112 (unreliable, bytes) -> `PbTracersMsg`; `_c_wash` 2156 -> `PbWashMsg`; `_c_clear` 2167 -> `PbClearMsg`;
+`_c_refuse` 2791 -> `PbRefuseMsg`; lab `_lab_heard` 2047 -> shared `LabSfxTallyMsg`.
+**Labs:** (dispatch pb_lab.gd `tick` 42-56; `_mechanic` 227-282 spawns two enemies + a mate at 236-237)
+| Lab | Set-up (file:line) | Checks (file:line) | Asserts |
+| --- | --- | --- | --- |
+| paintball, _1v1, _3v3, _bots, _bighead, _dog, _net | pb_lab.gd `_per_team` 57, `_spawn_dummies` 75, `_match` 96-146 | 147-176 | a winner, hits, >=2 rounds; bots: reloads>=3, cover, ADS; bighead grabbed; dog sent inside + immunity gap; net: <4000 B/s per client |
+| paintball_map_{backyard,culdesac,park,site,mall,park_6v6,mall_6v6,park_8v8} | `_match` 96 (map from the lab name, maps.gd) | 167-175 | a full match ends in time, bots reach cover (>=2), nobody stuck >8 s |
+| paintball_spread | `_mechanic` 236 | `_lab_spread` 451-509, ok 459 | ADS < 0.45 x hip, crouch < hip, moving > hip |
+| paintball_aim | 236 | `_lab_aim` 510-557, ok 552 | >=11 body hits, aim offset < 0.25 |
+| paintball_lag | 236 | `_lab_lag` 558-604, ok 597 | with lag comp >=8 hits; without <=1 |
+| paintball_reload | 236, `_host_input` 204 | `_lab_reload` 605-678, ok 670 | mag/reserve steps [15,60] -> [20,55], refusals while reloading |
+| paintball_elim | 236 | `_lab_elim` 679-741, ok 731 | HP steps 100..0 in 20s, out, feed entry, headshot damage |
+| paintball_tramp_{backyard,culdesac} | 236 | `_lab_tramp` 839-903, ok 856 | trampolines bounce, no outs/knock-downs |
+| paintball_storm | 236 | `_lab_storm` 904-961, ok 954 | >=20 bolts, never twice on a player inside BOLT_PLAYER_CD |
+| paintball_bucket | 236, `_host_input` 206 | `_lab_bucket` 962-1036, ok 1027 | bucket hold refills reserve at BUCKET_RATE, zone limits |
+| paintball_overtime | 236 | `_lab_overtime` 1037-1072, ok 1062 | overtime starts, HUD flag, damage tie-break winner, length <= OT_MAX |
+| paintball_fill | `_lab_fill` 1073 | ok 1087 | a solo host gets one bot on the other team, contested |
+| paintball_hitbox_culdesac | 236 | `_lab_hitbox` 283-437, ok 405 | paint rays skim the van's mesh within 10 cm; kerb shots clear the hood |
+| paintball_sfx / paintball_sfx_net | 236 | `_lab_sfx` 1124-1218, `_sfx_net` 1219-1321, `_sfx_verdict` 1113-1119 | every pnt_* event plays at the right moment; the --join client hears them |
+| paintball_gunfeel | pb_feel_lab.gd `tick` 36 | `_check` 160-237, `_end` 247-267 (FAIL 262) | client feel: TTK, pacing, predicted shots vs server under fake lag |
+| paintball_settings | S-LAB-SETTINGS | scripts/round_settings_lab.gd | settings rows apply |
+Shared harness labs run on this mode but belong to their groups: walls_/unstuck_/hitbox_paintball_*, team_id_paintball,
+bots_paintball, bots_off_paintball, wbtn_paintball, profile_paintball, prematch_map_*, prematch_settings_*, records.
+**Assets:** Models: maps via pb_kit (`survival/bucket`, `furniture/{table,loungeChair,trashcan,rugRectangle}`, `survival/box-large`,
+`characters/character-male-d`, cars `pb_kit.car` 183), mower `car/tractor` 1652. All become **primitives** (pb_kit
+`solid` already has a `fallback` box). Guns are `gun_parts` primitives already (1589). Sounds (import through S-AUD):
+pnt_marker, pnt_slugger, pnt_splatter, pnt_hit, pnt_head, pnt_out, pnt_confirm, pnt_empty, pnt_reload, pnt_reload_done, plus the
+fx kinds poof/splash/boom. Textures: paint splat/streak materials 2186-2210 become flat team-colour decals.
+**Cards:**
+| Id | Source | Target | Test | Deps | Size | Machine |
+| --- | --- | --- | --- | --- | --- | --- |
+| P4-PB-01 | exporters `paintball_rules` (cut 219-269, 333-376, 430-653, 654-831, 1020-1077, 1248-1275, 1338-1446, 1698-1823, 1875-1958, 2520-2558, 2901-2920; fake players/game, seeded `_rng` + `seed(n)`, map spawn/deck/nav dumped per map) and `paintball_net` (byte codecs) | tools/port_export/paintball_rules.gd, paintball_net.gd | golden written | L1-10, L1-36 | M | VM |
+| P4-PB-01b | exporter `pb_bots` (pb_bots.gd 236-410 over each map's nav) | tools/port_export/pb_bots.gd | golden written | PB-01 (nav dump) | M | VM |
+| P4-PB-02 | 42-88 consts, 219-269, 337-376, 430-443, 538-555, 1020-1023, 1875-1958, 2520-2558, 2901-2920 | port/core/Paintball/PaintballRules.cs | `Paintball.PaintballRulesATests` (paintball_rules: misc, hud, results, spread) | PB-01 | S | VM |
+| P4-PB-03 | 444-477, 517-537, 556-653, 1862-1866 (round machine, overtime, problem order) | port/core/Paintball/PaintballRules.Round.cs | `Paintball.PaintballRulesBTests` (paintball_rules: 16 seeded matches, engine calls in order) | PB-02 | S | VM |
+| P4-PB-04 | 654-788, 820-831, 1024-1077, 1107-1127, 1248-1275, 349-364 (per-player state: reload, slide/dive timers, regen, damage, out, pickups, bucket refill) | port/core/Paintball/PaintballRules.Players.cs | `Paintball.PaintballRulesCTests` | PB-03 | M (body interface for slide/dive) | VM |
+| P4-PB-05 | 1078-1106, 1128-1198, 1959-1993, 2054-2063, 2113-2156 (decode halves) | port/core/Paintball/PaintballCodec.cs | `Paintball.PaintballCodecTests` (paintball_net: bytes both ways) | PB-01 | S | VM |
+| P4-PB-06 | 1338-1446, 1698-1823 (problem schedule, sprinkler jets, storm/bolt picks, supply) | port/core/Paintball/PaintballProblems.cs | `Paintball.PaintballProblemsTests` (+ lab paintball_storm's bolt_log rules) | PB-03 | S | VM |
+| P4-PB-07 | pb_bots.gd 236-346, 374-410 | port/core/Paintball/PbNav.cs | `Paintball.PbNavTests` (pb_bots) | PB-01b | S | VM |
+| P4-PB-08 | wiring for the Core cards: META/`_init` 219-231, mode hooks 1824-1874 | Modes/Paintball/PaintballMode.cs | compiles + `PaintballLabTests.Fill` (paintball_fill) | PB-02..06, S-FW | S | PC |
+| P4-PB-09 | 270-332, 377-429 (+ `_fill_teams` 478-516 spawns) | Modes/Paintball/PaintballMode.Setup.cs | PlayMode paintball_fill | PB-08, S-BTN, S-BLD | S | PC |
+| P4-PB-10 | pb_map.gd 1-121, maps/pb_kit.gd 17-164 | Modes/Paintball/Maps/PbMap.cs, PbKit.cs | walls_paintball_backyard | S-BLD | S | PC |
+| P4-PB-10b | maps/pb_kit.gd 165-414 (solid, car, frame_wall, mound, many) | Modes/Paintball/Maps/PbKit.Props.cs | hitbox_paintball_culdesac | PB-10 | S | PC |
+| P4-PB-11a..e | one card per map: backyard.gd 145, culdesac.gd 281, park.gd 263, site.gd 250, mall.gd 264 | Modes/Paintball/Maps/<Map>Map.cs | lab paintball_map_<map> + walls_paintball_<map> | PB-10b | 5 x S | PC |
+| P4-PB-12 | 832-1019, 2851-2907 (server fire, paint_ray, shoot with lag comp, aim_shot) | Modes/Paintball/PaintballMode.Shoot.cs | PlayMode paintball_aim, paintball_lag | S-SHOOT, PB-04 | M | PC |
+| P4-PB-13 | 1447-1613 (dog, gun parts) | Modes/Paintball/PaintballMode.Dog.cs | PlayMode paintball_dog | PB-06, S-KIN | S | PC |
+| P4-PB-14 | 789-819, 1199-1247, 1276-1337, 1614-1697 (tramps, bounce, pickups, balloons, blower, mower) | Modes/Paintball/PaintballMode.Props.cs | PlayMode paintball_tramp_* | PB-06, S-PROP | S | PC |
+| P4-PB-15 | message classes + view side of 1959-2181 | Net/Pb*Msg.cs, PaintballMode.Client.cs | PlayMode paintball_net (bps) | PB-05, S-NET | M | PC |
+| P4-PB-16 | 2182-2487, 2820-2850 (tracers, splats, client fx, `_process`, grip, big heads) | PaintballMode.View.cs | PlayMode paintball_bighead | PB-15, S-FX | M | PC |
+| P4-PB-17 | 2488-2819 (local shooter prediction, refusals) | PaintballMode.LocalShot.cs | PlayMode paintball_reload, paintball_gunfeel | S-SHOOT, PB-15 | M | PC |
+| P4-PB-18 | pb_bots.gd 17-235, 347-373, 411-445 (think, go, los, heckle) | Modes/Paintball/PbBots.cs | PlayMode paintball_bots | PB-07, PB-12 | M | PC |
+| P4-PB-19 | pb_ui.gd 1-232 (crosshair, hit marker, hurt, enemy under) / 233-497 (numbers, health, ammo, top, feed, board) | Modes/Paintball/PbUi.cs | PlayMode `PaintballLabTests.UiBinds` (hud fields shown) | S-UI-MODE, PB-15 | 2 x S | PC |
+| P4-PB-20 | labs spread, aim, lag | Tests/PlayMode/PaintballLabTests.cs | ok 459 / 552 / 597 | PB-12 | S | PC |
+| P4-PB-21 | labs reload, elim, bucket | PaintballLabTests.cs | ok 670 / 731 / 1027 | PB-17, PB-09 | S | PC |
+| P4-PB-22 | labs storm, overtime, tramp_* | PaintballLabTests.cs | ok 954 / 1062 / 856 | PB-14, PB-03 | S | PC |
+| P4-PB-23 | match labs (paintball, _1v1, _3v3, _bots, _bighead, _dog, _net) + paintball_map_* + paintball_fill | PaintballLabTests.cs | 147-176, 1087 | PB-18, PB-11 | M | PC |
+| P4-PB-24 | labs hitbox_culdesac, sfx, sfx_net + paintball_settings | PaintballLabTests.cs | ok 405, verdict 1113 | PB-16, S-SMOKE, S-LAB-SETTINGS | S | PC |
+| P4-PB-25 | lab paintball_gunfeel (pb_feel_lab.gd 1-405) | PaintballLabTests.cs | `_check` 160-237 | PB-17, S-SMOKE | M | PC |
+| P4-PB-26 | two-process smoke `--mode=paintball` | S-SMOKE | passes | all | S | PC |
+Notes: PB-04's `_tick_players` reads and writes the body (slide/dive velocity, crouch, on_floor). Give Core a small body
+struct in and velocity edits out, or move 654-788 to the PC. Decide that in PB-01. The global-rand map decor
+(culdesac/mall/park/site) is looks only, so there is no golden for it.
+
+---
+
+### Neighbor Siege (`scripts/modes/neighbor_siege.gd`, 3,200 lines, base mode.gd) - code NS
+**Unity class:** `Modes/NeighborSiege/NeighborSiegeMode.cs` (asmdef `SmuckoDome.Modes.NeighborSiege`). **Order note:** #25, after
+Paintball. It brings the first deterministic catapult arc that every peer draws (S-AIM), world-button shops, and the
+net_flags sideband on kinematic entities (S-KIN snapshots must carry `net_flags`, docs/port/neighbor_siege.md "net_flags").
+**Core rules:** nothing in port/core yet. Pure parts: yard geometry and ballistics 136-224 (`_shot` 186, `_vel_to` 196), slots
+626-688, `_bucket` 960, `_reach` 1166, economy/tower 1252-1327 + 1439-1498, flags pack 1369-1385 and client decode
+1691-1729, buttons/LEDs/prompts/hud/results 421-525 + 1818-1932 + 2932-2940, bots 3006-3195 (BotRules from Core/Bots).
+Flight, landing, catching and snapping (857-936, 1127-1251, 689-836) run on engine bodies and metas, so they stay on the PC.
+Global rand: 732, 1066 (spin), 841, 1320 (junk), 1536/1542 (respawn spot): the exporter seeds them.
+**Split map (master 42be3319):**
+| Lines | Functions | Goes to |
+| --- | --- | --- |
+| 1-120 | consts 19-88 (SLOTS 68, SHOP 71, UPGRADES 79), vars 90-118 | Core NS-02 |
+| 121-247 | `_init`, `_f`, `_yard`, `_pivot`, `_base_yaw`, `_tower_pos`, `_upg_pos`, `_seat_pos`, `_dir`, `_arm_xf_y`, `_rest_bucket`, `_clamp_tgt`, `_shot`, `_vel_to`, `_g`, `_near2`, `_slot_pos`, `_shop_pos`, `spawn_data`, `home_dir`, `spawn_point`, `settings` | Core NS-02 |
+| 248-420 | `build_static`, `_build_counter`, `_build_brace`, `_brace_post` | PC NS-07 |
+| 421-548 | `_bkey`, `on_button`, `button_enabled`, `button_refused`, `button_lit`, `button_label`, `led_text`, `_led_tick`, `_say` | Core NS-03/04 (`_led_tick`/`_say` PC NS-08) |
+| 549-625 | `server_start`, `_piece`, `_fort_kit` | PC NS-08 |
+| 626-688 | `_count`, `_dims`, `_slot_xf`, `_free_slot`, `_at_tower` | Core NS-02 |
+| 689-856 | `_snap`, `_piece_hp`, `_unslot`, `_hit_piece`, `_smash`, `on_use_held`, `_hands_tick`, `_ammo` | PC NS-08 |
+| 857-1043 | `_ammo_contact`, `_burst`, `_shielded`, `_yaw`, `_aim_at_tgt`, `_aim_settled`, `_bucket`, `_read`, `_input_tick`, `_use_pressed`, `_gun_tick` | `_bucket` Core NS-02; rest PC NS-09 |
+| 1044-1251 | `_fire`, `_cat_tick`, `_flight_tick`, `_fort_hits`, `_reach`, `_landed`, `_defend` | PC NS-09/10 (`_reach` Core) |
+| 1252-1327 | `_buy`, `_upg_cost`, `_upgrade`, `_money_tick` | Core NS-03 |
+| 1328-1438 | `_robot_tick`, `_sync_flags`, `_tower_tick`, `_roll_off` | `_sync_flags` Core NS-04; rest PC NS-10 |
+| 1439-1498 | `_damage`, `_tower_down`, `_brace` | Core NS-03 |
+| 1499-1564 | `server_tick`, `_home_tick`, `on_player_fell` | PC NS-10 |
+| 1565-1817 | client arcs, ghosts, bars, `_cl_*`, `_process`, `_ghost_tick` | decode Core NS-04; draw PC NS-11 |
+| 1818-1932 | `prompt_for`, `is_over`, `hud`, `results_text` | Core NS-04 |
+| 1933-2801 | labs (`_lab_siege` dispatch 1933-1971, called from `server_tick` 1503) | PlayMode NS-13..17 |
+| 2802-3005 | UI (`_sb`, `_lbl`, `_chip`, `_build_ui`, `_ui_vis`, `_exit_tree`, `_cl_role`, `_ui_tick`) | `_cl_role` Core NS-04; rest PC NS-12 |
+| 3006-3200 | `bot_input`, `_bot_press`, `_bot_shop_pick`, `_bot_gun`, `_bot_catch`, `_bot_build`, `unstuck_allowed` | Core NS-05 |
+
+**Shared pieces used:** S-KIN (turntable + arm kinematics, net_flags), S-AIM (the arc, ring, slot ghosts), S-BTN (MAN IT, SHOP,
+UPGRADES, BRACE + LEDs), S-PROP (fort pieces, ammo, hit/HP), S-FW (WallIn, teams, players, unstuck), S-BLD (yards, counters,
+`Build.surround`), S-FX (poof/tape/boom/splash/splat), S-AUD (fx sounds, click/clunk), S-UI-MODE (money/upgrade chips, phase box,
+role chip), S-UI-HUD (tower bars), S-UI-RES (results_text), S-UI-PRE (settings 240), S-NET (no own messages), S-LAB-SETTINGS,
+S-SMOKE.
+**Scene and props:** `build_static` 248-335 (fence, barrier 32, yards, banners, tower + rubble 296-303, `Build.surround` 313-314),
+`_build_counter` 336-399 (SHOP/UPGRADES buttons + LEDs + item models 364-381 + info cards 382-395), `_build_brace` 400-416.
+`server_start` 549-601 spawns per team: the catapult turntable + arm as kinematics (`cats[t]` 572-573), fort kit `_fort_kit`
+620 -> `_piece` 602 (props with "fort"/"slot" meta), junk `_ammo` 837 (props with "ammo" meta). Client only: arcs 1565, slot
+ghosts 1600, HP bars 1628, UI 2838, gunner camera override 1776-1786.
+**Mode messages:** none of its own (no `@rpc`). Its state rides on `net_flags` of the two kinematics (`_sync_flags` 1369-1385:
+base bits 5-30, arm bits 1-21). S-KIN/S-NET must carry an int per kinematic entity in the snapshot. Buttons use S-BTN messages.
+**Labs:** (dispatch `_lab_siege` 1933-1971 from `server_tick` 1503; `is_over` 1849-1852 is false for siege* labs)
+| Lab | Set-up (file:line) | Checks (file:line) | Asserts |
+| --- | --- | --- | --- |
+| siege / siege_solo / siege_aim | 1954-1955 -> `_lab_gunner` 2062 (aim corner 2064-2065, tire 2074) | 2096, 2123 (`_lab_track` 2034-2049) | walk to post, MAN IT, steer, fire: land_err small, tower dmg ~9-11 |
+| siege_ride / siege_load / siege_toilet | 1970-1971 (default) -> `_lab_shot` 2127 | 2149-2154, 2180-2204 | rider not launched; melon loads + bursts; toilet flattens a full hut + splash |
+| siege_fort | 1956 -> `_lab_fort` 2270 | 2310 | snapping with Use and on drop; the hut soaks the first hits |
+| siege_hut | 1958 -> `_lab_hut` 2314 (`_lab_full_hut` 2225) | 2324 | a full hut takes far less tower damage than bare |
+| siege_catch | 1966 -> `_lab_catch` 1980 | ok 2023, 2025 | a snapped piece rips off when grabbed; catch only when facing; a caught melon bursts |
+| siege_robot | 1952 -> `_lab_robot` 2366 | 2378 | a wind-up robot marches and bonks the tower |
+| siege_tower | 1962 -> `_lab_tower` 2385 | 2428 | damage table per ammo kind; synced HP bits 18-25 match; last HP falls, RED wins |
+| siege_home | 1960 -> `_lab_home` 2328 | 2360 | three ways into the enemy yard all send you home fast, tower untouched |
+| siege_upgrade | 1964 -> `_lab_upgrade` 2432 | ok 2457, 2459 | QUICK RELOAD, SPIKED, PATCH, refused rebuy, BRACE + refused second, via button presses |
+| siege_buttons | 1948 -> `_lab_buttons` 2481 (`_lab_press` 2472) | ok 2595, 2603 | every button pickable; refusals change nothing; MAN IT pulls you on; a SHOP click never grabs the box |
+| siege_1v1 / siege_3v3 | 1942 -> `_lab_match` 2652 | `_lab_end` 2767-2776 | scripted teams play until a tower falls or the bell |
+| siege_bots | 1944 -> `_lab_bots_match` 2737 | ok 2762, 2776 | all-bot 3v3: huts built, both towers hit, upgrades bought |
+| siege_settings | S-LAB-SETTINGS | scripts/round_settings_lab.gd | round_time row changes the clock |
+Not ported (screenshots): siege_view, siege_gunview, siege_buttons_view (2607-2646). Shared harness labs: unstuck_siege,
+walls_siege, team_id_siege, bots_siege.
+**Assets:** Models: `food/watermelon` 364, `furniture/toilet` 371, bowling ball/robot/brick/spool/spiked box primitives
+366-381, Kenney neighbourhood via `Build.surround`. All become primitives except where S-BLD already has a stand-in. Sounds: none of its
+own. It uses the shared fx kinds (poof, tape, boom, splash, splat -> audio/<kind>/) and the S-BTN click/clunk. No textures.
+**Cards:**
+| Id | Source | Target | Test | Deps | Size | Machine |
+| --- | --- | --- | --- | --- | --- | --- |
+| P4-NS-01 | exporter `siege_rules`: cut 19-247, 421-525, 626-688, 960-977, 1166-1176, 1252-1327, 1369-1385, 1439-1498, 1691-1729, 1818-1932, 2932-2940, 3006-3195; fake cats/bodies/players, recorded fx/announce/spawn, `seed(n)` | tools/port_export/siege_rules.gd | golden written | - | M | VM |
+| P4-NS-02 | consts 19-88, 136-247, 626-688, 960-977, 1166-1176 (geometry, `_shot`/`_vel_to` arc, slots, bucket, reach) | port/core/Modes/NeighborSiege/SiegeRules.cs + SiegeTypes.cs | `Modes.NeighborSiege.SiegeRulesATests` (siege_rules: geometry, arcs for 200 yaw/dist) | NS-01 | S | VM |
+| P4-NS-03 | 421-466, 1252-1327, 1439-1498 (buttons -> buy/upgrade/brace, money, damage, tower down) | port/core/Modes/NeighborSiege/SiegeRules.Economy.cs | `Modes.NeighborSiege.SiegeRulesBTests` (sessions: presses, income, hits; calls in order) | NS-02 | S | VM |
+| P4-NS-04 | 467-525, 1369-1385, 1691-1729, 1818-1932, 2932-2940 (flags pack/unpack, lit/label/LED, prompt, hud, results, role) | port/core/Modes/NeighborSiege/SiegeFlags.cs | `Modes.NeighborSiege.SiegeFlagsTests` (round trip + golden strings) | NS-03 | S | VM |
+| P4-NS-05 | 3006-3195 (bot roles, shop pick, gun aim, catch arc prediction, build) | port/core/Modes/NeighborSiege/SiegeBots.cs | `Modes.NeighborSiege.SiegeBotsTests` (siege_rules: bot scenes) | NS-02, Core/Bots | S | VM |
+| P4-NS-06 | wiring: META/`_init` 121-135, settings 240, hooks to Core | Modes/NeighborSiege/NeighborSiegeMode.cs | compiles + siege_settings | NS-02..04, S-FW | S | PC |
+| P4-NS-07 | 248-420 (yards, tower, counters, brace post) | NeighborSiegeMode.Build.cs | walls_siege + `SiegeLabTests.ButtonsExist` | S-BLD, S-BTN | S | PC |
+| P4-NS-08 | 526-548, 549-625, 689-856 (LEDs, server_start, pieces, snap/unslot/hit/smash, held use, hands tick, ammo spawn) | NeighborSiegeMode.Fort.cs | PlayMode siege_fort | NS-07, S-PROP, S-KIN | M | PC |
+| P4-NS-09 | 937-1126 (gunner read/pin input, aim, `_gun_tick`, `_fire`, `_cat_tick` arm swing) | NeighborSiegeMode.Catapult.cs | PlayMode siege, siege_aim | NS-08, S-KIN, S-AIM | M | PC |
+| P4-NS-10 | 857-936, 1127-1251, 1328-1438, 1499-1564 (contacts, burst, flight, fort hits, landed, defend/catch, robot, tower tick, roll off, server_tick, home) | NeighborSiegeMode.Flight.cs | PlayMode siege_catch, siege_tower | NS-09 | L: split 857-936 + 1127-1251 (M) / 1328-1438 + 1499-1564 (S) | PC |
+| P4-NS-11 | 1565-1817 (arcs, ghosts, bars, client find/me, `_process`, gunner camera, ghost tick) | NeighborSiegeMode.Client.cs | PlayMode `SiegeLabTests.ArcMatchesShot` (drawn landing == SiegeRules shot) | NS-04, S-AIM | S | PC |
+| P4-NS-12 | 2802-3005 UI | NeighborSiegeMode.Ui.cs | PlayMode `SiegeLabTests.UiFromFlags` | NS-04, S-UI-MODE | S | PC |
+| P4-NS-13 | labs siege, siege_solo, siege_aim (2034-2123) | Tests/PlayMode/SiegeLabTests.cs | 2096 / 2123 | NS-09, NS-10 | S | PC |
+| P4-NS-14 | labs siege_ride, siege_load, siege_toilet (2127-2213) | SiegeLabTests.cs | 2204 | NS-10 | S | PC |
+| P4-NS-15 | labs siege_fort, siege_hut, siege_catch (1980-2025, 2225-2324) | SiegeLabTests.cs | 2023 / 2310 / 2324 | NS-10 | S | PC |
+| P4-NS-16 | labs siege_robot, siege_tower, siege_home (2328-2428) | SiegeLabTests.cs | 2360 / 2378 / 2428 | NS-10 | S | PC |
+| P4-NS-17 | labs siege_upgrade, siege_buttons (2432-2603) | SiegeLabTests.cs | 2457 / 2595 | NS-07, NS-12, S-BTN | M | PC |
+| P4-NS-18 | labs siege_1v1, siege_3v3, siege_bots (2652-2776) + siege_settings | SiegeLabTests.cs | 2762 / 2776 | NS-05, all PC | S | PC |
+| P4-NS-19 | two-process smoke `--mode=siege` | S-SMOKE | passes | all | S | PC |
+Notes: the arc is deterministic only if Unity's gravity equals `_g()` 206 (the project gravity 9.8) and junk flies without
+drag (`_landed` 1178 turns damp back on afterwards). Without that, the drawn ring and the real landing drift apart (risk 2
+in docs/port/neighbor_siege.md). The gunner's input pinning (`_read` 978, `_raw` 101) has to run before player movement:
+it hooks the S-FW input order.
+
+---
+
 ### DEADLINE (`games/deadline/game.gd`, 10,550 lines + crowd 968, floor 860, grid 183, gunlook 135, minimap 594, stings 108, gunfeel_lab 449; base round_mode.gd, own round machine) - code DL
 **Unity class:** `Modes/Deadline/DeadlineMode.cs` (asmdef `SmuckoDome.Modes.Deadline`), partials per area (`DeadlineMode.Shoot.cs`, `.Client.cs`, `.Hud.cs`, ...); helpers `Crowd.cs`, `FloorBuild.cs`, `GunLook.cs`, `Minimap.cs` in the same folder. **Order note:** phase 6 (large). Needs S-SHOOT (predicted KinematicMover, local shot, recoil, hitmarker) and the Paintball arm IK (`pb_grip.gd`, game.gd:6170-6236) first. Core goes first and is big (31 VM cards); the engine class is then wiring of `Core.Deadline.DeadlineRules` through one `IDeadlineHost` (spawn/despawn, say, sfx, fx, hurt/knock players, ray queries, send messages) whose calls the exporters record.
 **Core rules:** `port/core/Deadline/Grid.cs` (ported, golden area `deadline`: floor/build/doors/bfs/downhill/slide, `port/tests/Deadline/DeadlineGridTests.cs`, exporter `tools/port_export/deadline.gd`); `Floor.cs` partial (data rows 19-24, 33-98, 122-145 and cell_at/center/room_at/blocks 249-298). Missing pure logic: floor.gd tables 54-56, 103-247 and helpers 269-290, 300-415, 499-503, 564-581; game.gd consts 69-247 and roughly 4,300 lines of server rules (cards 05-07, 15-31); crowd.gd server sim 21-526; stings.gd synth 13-108; minimap.gd plan 119-165, 320-357. Global `randf`/`randi` (crowd x8, stings x2, game.gd box/drops/kinds) -> `Rng/GodotGlobalRandom.cs`, seeded by the exporters; `Floor.box_start`/`perk_order` use `Procgen/Seeded.cs`.
@@ -1827,7 +2176,10 @@ by its first size; `VM, PC` rows count as VM+PC).
 | CC | 24 | 11 | 2 | 2 | 9 | 0 | 0 | 0 |
 | BR | 23 | 11 | 2 | 3 | 7 | 0 | 0 | 0 |
 | SEN | 30 | 14 | 2 | 3 | 11 | 0 | 0 | 0 |
+| FIL | 30 | 11 | 4 | 8 | 5 | 0 | 0 | 2 |
+| PB | 28 | 5 | 3 | 11 | 7 | 0 | 0 | 0 |
+| NS | 19 | 4 | 1 | 10 | 3 | 0 | 0 | 1 |
 | DL | 65 | 27 | 4 | 23 | 11 | 0 | 0 | 0 |
-| **all** | **430** | **110** | **24** | **166** | **120** | **8** | **2** | **0** |
+| **all** | **507** | **130** | **32** | **195** | **135** | **8** | **2** | **3** |
 
-By size: S 284, M 146, L 0. By machine: VM 134, PC 286, both 10. Unparsed: 0.
+By size: S 333, M 169, L 3. By machine: VM 162, PC 335, both 10. Unparsed: 0.
