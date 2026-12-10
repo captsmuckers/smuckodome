@@ -723,6 +723,17 @@ Risks: Jolt-tuned leash/yank numbers (LEASH_K 5000, GRIP 4000, LEG_DAMP 840) wil
 is the guard. Heave/use are server-side edges of b&4 / b&8 (485-494) and must use the press counters, or taps
 get lost.
 
+**TUG-03..05, 07..11 + S-ROPE-01/02 done (VM, 2026-12-10; Unity TugLabTests 10/10, ModeSettingsLabTests.TugSettings).**
+Judgement calls: the leash/yank numbers stay the Jolt ones; instead PhysX needed `Rope.Project` (velocity-level,
+momentum-conserving projection of each pin to SEG_LEN + `TugOfWarMode.RopeStretch` 0.05 m, taped segments held at
+their tape pose), without which PGS let the 3v3 rope stretch to 6 m gaps (PhysX's own joint projection dragged the
+chain sideways; position-level projection pushed segments into holders and the depenetration knocked them). The
+tape is mode-local (`Rope.Tape`: a FixedJoint to the frozen stump); GameSession.Tape (S-TAPE-01) is still not
+ported. Splat props (P4-S-PROP-02, splat half) went into PropBody; the mud's "slippery" meta is a
+`World.SlipperyGround` component read through `RayHit.Slippery`. Tug has no filler of its own, so the generic
+bots.gd filler (FILL_TO 4, peers 800+) lives in TugOfWarMode.Bots.cs. Not done: TUG-06 (the client beat bar,
+_track_beat; PromptFor is ported, from the synced grip flags), banners, models, fx/sounds/music, S-SMOKE.
+
 ---
 
 ### Duct Tape Bridge (`scripts/modes/tape_bridge.gd`, 1506 lines, base mode.gd) - code TB

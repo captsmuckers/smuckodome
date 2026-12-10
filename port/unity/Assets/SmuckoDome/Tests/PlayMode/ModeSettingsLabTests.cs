@@ -103,5 +103,35 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.IsEmpty(fails, string.Join("; ", fails));
             yield return null;
         }
+
+        /// <summary>mode_settings_lab.gd tug_settings (:16, probe :104-105): tug is a mode.gd game (no round machine);
+        /// the defaults give wins_needed 2 / round_time 50; ROUNDS 5 and ROUND TIME 90 in the store, then the reload a
+        /// level setting's change does (prematch.gd _go: switching, the same store), give 3 / 90.
+        /// Godot 88febb82: before {round_time 50, wins_needed 2}, after {round_time 90, wins_needed 3}, ok.</summary>
+        [UnityTest]
+        public IEnumerator TugSettings()
+        {
+            MemorySettings.Process.Clear();
+            using var srv = SessionPeer.Server(7861, dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            srv.Session.ServerLoadMode("tug");
+            var store = srv.Session.PrematchN!.Store;
+            var rows = new List<string>();
+            foreach (var r in store.Rows())
+                rows.Add(r.Id);
+            var m0 = (SmuckoDome.Modes.TugOfWar.TugOfWarMode)srv.Session.Mode!;
+            string before = GdFormat.F("wins_needed=%d round_time=%d", (long)m0.WinsNeeded, (long)m0.RoundTimeSetting);
+            Put(srv, "rounds", 5L);
+            Put(srv, "round_time", 90L);
+            srv.Session.PrematchN!.Clock.Switching = true;
+            srv.Session.ServerLoadMode("tug");
+            var m1 = (SmuckoDome.Modes.TugOfWar.TugOfWarMode)srv.Session.Mode!;
+            string after = GdFormat.F("wins_needed=%d round_time=%d", (long)m1.WinsNeeded, (long)m1.RoundTimeSetting);
+            Debug.Log("PCLAB tug_settings: rows=" + string.Join(",", rows) + " before " + before + " after " + after);
+            Assert.AreEqual("rounds,round_time,bots", string.Join(",", rows));
+            Assert.AreEqual("wins_needed=2 round_time=50", before);
+            Assert.AreEqual("wins_needed=3 round_time=90", after);
+            yield return null;
+        }
     }
 }
