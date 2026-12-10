@@ -49,7 +49,8 @@ namespace SmuckoDome.Core.Tests.Deadline
         public void Impulse(int pid, int eid, Vector3 imp) => Log.Add(new object?[] { "imp", pid, eid, V(imp) });
         public void Knock(int pid, double t) => Log.Add(new object?[] { "knock", pid, t });
         public void Release(int pid) => Log.Add(new object?[] { "release", pid });
-        public void SetEliminated(int pid, bool on) { }
+        public void Force(int pid, Vector3 f) => Log.Add(new object?[] { "force", pid, V(f) });
+        public void SetEliminated(int pid, bool on) { var b = Body(pid); if (b != null) { b.Eliminated = on; if (on) b.Knocked = 0.0; } }
         public void SetVelocity(int pid, Vector3 v) => Log.Add(new object?[] { "vel", pid, V(v) });
         public void SetBoost(int pid, double k) => Log.Add(new object?[] { "boost", pid, k });
         public void SetButtonMask(int pid, int mask) => Log.Add(new object?[] { "mask", pid, mask });
@@ -89,6 +90,9 @@ namespace SmuckoDome.Core.Tests.Deadline
         public FakeDlCrowd(List<object?[]> log) { _log = log; }
 
         public int Alive() => Z.Count;
+        /// <summary>The walk grid the hooks test uses (crowd._walk_cell runs the real CrowdSim.WalkCell, card P4-DL-12).</summary>
+        public Grid Grid = new Grid();
+        public int WalkCell(Vector2 p) => new CrowdSim(null!, Grid, new GodotGlobalRandom(0)).WalkCell(p);
         int _nextId = 1;
 
         /// <summary>The exporter fake: logs ["spawn", k, entry kind, room, hp, spd], adds {id, k, hp, spd}.</summary>

@@ -62,6 +62,8 @@ class FakeP:
 	var calls: Array = []
 	func apply_central_impulse(v: Vector3) -> void:
 		calls.append(["imp", peer_id, 0, [v.x, v.y, v.z]])
+	func apply_central_force(v: Vector3) -> void:
+		calls.append(["force", peer_id, [v.x, v.y, v.z]])
 	func knock(t: float) -> void:
 		calls.append(["knock", peer_id, t])
 	func _release() -> void:

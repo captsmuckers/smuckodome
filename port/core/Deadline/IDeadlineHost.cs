@@ -34,6 +34,8 @@ namespace SmuckoDome.Core.Deadline
         public bool InVehicle;
         /// <summary>Net.is_bot(pid).</summary>
         public bool IsBot;
+        /// <summary>p.eliminated (benched / clocked-out bodies are out of play).</summary>
+        public bool Eliminated;
     }
 
     /// <summary>What a physics ray hit (Godot's intersect_ray dictionary): position, normal, and what the collider
@@ -96,6 +98,8 @@ namespace SmuckoDome.Core.Deadline
         void Respawn(int pid, Vector3 pos);
         /// <summary>body.apply_central_impulse(imp) on a player (pid) or a prop (eid; pid = 0).</summary>
         void Impulse(int pid, int eid, Vector3 imp);
+        /// <summary>body.apply_central_force(f) on a player (a DRAGGER's pull, a downed crawl).</summary>
+        void Force(int pid, Vector3 f);
         /// <summary>p.knock(t).</summary>
         void Knock(int pid, double t);
         /// <summary>p._release(): let go of what the body is carrying.</summary>
