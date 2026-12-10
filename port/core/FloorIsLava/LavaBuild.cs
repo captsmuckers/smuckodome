@@ -148,93 +148,311 @@ namespace SmuckoDome.Core.FloorIsLava
         // ------------------------------------------------------------------ FIL-04: the primitives (game.gd 334-343, 855-1106)
 
         /// <summary>game.gd:334-335 _B: the floor's base height.</summary>
-        public static double B(int k) => throw new NotImplementedException();
+        public static double B(int k)
+        {
+            return k * FH;
+        }
 
         /// <summary>game.gd:338-340 floor_of: the floor a height (feet) is on: 0..NF.</summary>
-        public static int FloorOf(double y) => throw new NotImplementedException();
+        public static int FloorOf(double y)
+        {
+            return (int)GdMath.ClampI(GdMath.FloorI((y + 0.35) / FH), 0, NF);
+        }
 
         /// <summary>game.gd:855-863 _blk: a block from y0 to top (local to floor k); a fixture. show = false: the collider only.</summary>
-        public void Blk(int k, double x, double z, double w, double d, double top, Rgba col, double y0 = 0.0, bool show = true) =>
-            throw new NotImplementedException();
+        public void Blk(int k, double x, double z, double w, double d, double top, Rgba col, double y0 = 0.0, bool show = true)
+        {
+            double h = top - y0;
+            double b = B(k);
+            if (show)
+                BuildBox(Par, new Vector3((float)w, (float)h, (float)d), new Vector3((float)x, (float)(b + y0 + h * 0.5), (float)z), col);
+            else
+                BuildCollider(Par, new Vector3((float)w, (float)h, (float)d), new Vector3((float)x, (float)(b + y0 + h * 0.5), (float)z));
+            Fixtures.Add(new LavaFixture { P = new Vector3((float)x, (float)(b + top), (float)z), S = new Vector3((float)w, (float)h, (float)d), K = k });
+        }
 
         /// <summary>game.gd:866-874 _plat: a platform on four posts (the posts are looks only).</summary>
-        public void Plat(int k, double x, double z, double w, double d, double top, Rgba col, bool show = true) =>
-            throw new NotImplementedException();
+        public void Plat(int k, double x, double z, double w, double d, double top, Rgba col, bool show = true)
+        {
+            Blk(k, x, z, w, d, top, col, top - 0.25, show);
+            if (Dedicated || !show)
+                return;
+            double b = B(k);
+            foreach (double sx in new[] { -1.0, 1.0 })
+                foreach (double sz in new[] { -1.0, 1.0 })
+                    BuildBox(Par, new Vector3(0.1f, (float)(top - 0.25), 0.1f),
+                        new Vector3((float)(x + sx * (w * 0.5 - 0.07)), (float)(b + (top - 0.25) * 0.5), (float)(z + sz * (d * 0.5 - 0.07))),
+                        col.Darkened(0.3), default, false);
+        }
 
         /// <summary>game.gd:877-886 _hang: a platform hung from the ceiling on four chains (looks only).</summary>
-        public void Hang(int k, double x, double z, double w, double d, double top, Rgba col, bool show = true) =>
-            throw new NotImplementedException();
+        public void Hang(int k, double x, double z, double w, double d, double top, Rgba col, bool show = true)
+        {
+            Blk(k, x, z, w, d, top, col, top - 0.25, show);
+            if (Dedicated || !show)
+                return;
+            double b = B(k);
+            double ch = Clear - top;
+            foreach (double sx in new[] { -1.0, 1.0 })
+                foreach (double sz in new[] { -1.0, 1.0 })
+                    BuildBox(Par, new Vector3(0.04f, (float)ch, 0.04f),
+                        new Vector3((float)(x + sx * (w * 0.5 - 0.1)), (float)(b + top + ch * 0.5), (float)(z + sz * (d * 0.5 - 0.1))),
+                        new Rgba(0.3f, 0.3f, 0.32f), default, false);
+        }
 
         /// <summary>game.gd:889-892 _wshelf: a shelf on wall "n" / "s" / "w" / "e" at u along it.</summary>
-        public void Wshelf(int k, string wall, double u, double w, double d, double top, Rgba col) =>
-            throw new NotImplementedException();
+        public void Wshelf(int k, string wall, double u, double w, double d, double top, Rgba col)
+        {
+            var r = OnWall(wall, u, d * 0.5);
+            WshelfAt(k, r.P, r.N, w, d, top, col);
+        }
 
         /// <summary>game.gd:895-904 _wshelf_at: the same from its centre c (y 0) and the wall's outward normal n.</summary>
-        public void WshelfAt(int k, Vector3 c, Vector3 n, double w, double d, double top, Rgba col, bool show = true) =>
-            throw new NotImplementedException();
+        public void WshelfAt(int k, Vector3 c, Vector3 n, double w, double d, double top, Rgba col, bool show = true)
+        {
+            bool alongX = Math.Abs(n.Z) > 0.5;
+            Blk(k, c.X, c.Z, alongX ? w : d, alongX ? d : w, top, col, top - 0.2, show);
+            if (Dedicated || !show)
+                return;
+            Vector3 t = n.Cross(GdVec.Up);
+            foreach (double s in new[] { -1.0, 1.0 })
+            {
+                Vector3 bp = c + t * (float)s * (float)(w * 0.5 - 0.2) - n * (float)(d * 0.5 - 0.1);
+                BuildBox(Par, new Vector3(0.08f, 0.5f, 0.08f) + new Vector3(Math.Abs(n.X), 0f, Math.Abs(n.Z)) * (float)Math.Max(d - 0.2, 0.1),
+                    new Vector3(bp.X, (float)(B(k) + top - 0.45), bp.Z) + n * (float)(d * 0.5 - 0.15), col.Darkened(0.35), default, false);
+            }
+        }
 
         /// <summary>game.gd:907-919 _tower: a stack of toy blocks up to top; colours start at i.</summary>
-        public void Tower(int k, double x, double z, double s, double top, int i, bool show = true) =>
-            throw new NotImplementedException();
+        public void Tower(int k, double x, double z, double s, double top, int i, bool show = true)
+        {
+            double y = 0.0;
+            int j = 0;
+            while (y < top - 0.01)
+            {
+                double hgt = Math.Min(1.2, top - y);
+                if (show)
+                    BuildBox(Par, new Vector3((float)s, (float)hgt, (float)s), new Vector3((float)x, (float)(B(k) + y + hgt * 0.5), (float)z), Toy[(i + j) % Toy.Length]);
+                else
+                    BuildCollider(Par, new Vector3((float)s, (float)hgt, (float)s), new Vector3((float)x, (float)(B(k) + y + hgt * 0.5), (float)z));
+                y += hgt;
+                j += 1;
+            }
+            Fixtures.Add(new LavaFixture { P = new Vector3((float)x, (float)(B(k) + top), (float)z), S = new Vector3((float)s, (float)top, (float)s), K = k });
+        }
 
         /// <summary>game.gd:922-930 _on_wall: [point (y 0), outward normal] `off` out from a wall at u along it.</summary>
-        public static (Vector3 P, Vector3 N) OnWall(string wall, double u, double off) => throw new NotImplementedException();
+        public static (Vector3 P, Vector3 N) OnWall(string wall, double u, double off)
+        {
+            switch (wall)
+            {
+                case "n":
+                    return (new Vector3((float)u, 0f, (float)(-HZ + off)), new Vector3(0f, 0f, 1f));
+                case "s":
+                    return (new Vector3((float)u, 0f, (float)(HZ - off)), new Vector3(0f, 0f, -1f));
+                case "w":
+                    return (new Vector3((float)(-HX + off), 0f, (float)u), new Vector3(1f, 0f, 0f));
+            }
+            return (new Vector3((float)(HX - off), 0f, (float)u), new Vector3(-1f, 0f, 0f));
+        }
 
         /// <summary>game.gd:933-935 _deco: looks only (not on a dedicated server).</summary>
-        public void Deco(int k, Vector3 size, Vector3 localC, Rgba col) => throw new NotImplementedException();
+        public void Deco(int k, Vector3 size, Vector3 localC, Rgba col)
+        {
+            if (!Dedicated)
+                BuildBox(Par, size, localC + new Vector3(0f, (float)B(k), 0f), col, default, false);
+        }
 
         /// <summary>game.gd:939-940 _solid: a solid prop that isn't a perch.</summary>
-        public void Solid(int k, Vector3 size, Vector3 localC, Rgba col) => throw new NotImplementedException();
+        public void Solid(int k, Vector3 size, Vector3 localC, Rgba col)
+        {
+            BuildBox(Par, size, localC + new Vector3(0f, (float)B(k), 0f), col);
+        }
 
         /// <summary>game.gd:943-956 _climb_vol: a climb volume (a "climb" op) and its climbs record.</summary>
-        public void ClimbVol(Vector3 c, Vector3 size, Vector3 n, double top) => throw new NotImplementedException();
+        public void ClimbVol(Vector3 c, Vector3 size, Vector3 n, double top)
+        {
+            Ops.Add(LavaOp.Climb(c, size, n, top));
+            Climbs.Add(new LavaClimb { Box = new Aabb(c - size * 0.5f, size), K = FloorOf((double)c.Y - (double)size.Y * 0.5) });
+        }
 
         /// <summary>game.gd:960-968 _wall_at: the point on the wall a hole touches and the wall's outward normal.</summary>
-        public static (Vector3 P, Vector3 N) WallAt(IReadOnlyList<double> h, string wall) => throw new NotImplementedException();
+        public static (Vector3 P, Vector3 N) WallAt(IReadOnlyList<double> h, string wall)
+        {
+            switch (wall)
+            {
+                case "w":
+                    return (new Vector3((float)(-HX + 0.05), 0f, (float)h[1]), new Vector3(1f, 0f, 0f));
+                case "e":
+                    return (new Vector3((float)(HX - 0.05), 0f, (float)h[1]), new Vector3(-1f, 0f, 0f));
+                case "s":
+                    return (new Vector3((float)h[0], 0f, (float)(HZ - 0.05)), new Vector3(0f, 0f, -1f));
+            }
+            return (new Vector3((float)h[0], 0f, (float)(-HZ + 0.05)), new Vector3(0f, 0f, 1f));
+        }
 
         /// <summary>game.gd:972-985 _ladder from y0 up to y1 (local). col null = LadderCol, y1 null = Y1Default.</summary>
-        public void Ladder(int k, Vector3 at, Vector3 n, double y0, Rgba? col = null, double y1 = Y1Default, bool show = true) =>
-            throw new NotImplementedException();
+        public void Ladder(int k, Vector3 at, Vector3 n, double y0, Rgba? col = null, double y1 = Y1Default, bool show = true)
+        {
+            double b = B(k);
+            Vector3 t = n.Cross(GdVec.Up);
+            double h = y1 - y0;
+            Vector3 c = new Vector3(at.X, (float)(b + y0 + h * 0.5), at.Z) + n * 0.05f;
+            var c0 = col ?? LadderCol;
+            if (!Dedicated && show)
+            {
+                foreach (double s in new[] { -1.0, 1.0 })
+                    BuildBox(Par, new Vector3(0.07f, (float)h, 0.07f), c + t * 0.27f * (float)s, c0, default, false);
+                double y = y0 + 0.25;
+                while (y < y1 - 0.05)
+                {
+                    BuildBox(Par, new Vector3(Math.Abs(t.X) * 0.54f + 0.05f, 0.05f, Math.Abs(t.Z) * 0.54f + 0.05f),
+                        new Vector3(c.X, (float)(b + y), c.Z), c0.Lightened(0.15), default, false);
+                    y += 0.3;
+                }
+            }
+            ClimbVol(c + n * 0.12f, new Vector3(Math.Abs(t.X) * 0.8f + Math.Abs(n.X) * 0.45f, (float)h, Math.Abs(t.Z) * 0.8f + Math.Abs(n.Z) * 0.45f), n, b + y1);
+        }
 
         /// <summary>game.gd:989-1008 _rope (or a pipe) down to y0, climbable from y0 to y1.</summary>
-        public void Rope(int k, double x, double z, double y0, double y1 = Y1Default, bool pipe = false) =>
-            throw new NotImplementedException();
+        public void Rope(int k, double x, double z, double y0, double y1 = Y1Default, bool pipe = false)
+        {
+            double b = B(k);
+            double vt = Math.Max(y1, Clear);
+            double h = vt - y0;
+            if (!Dedicated)
+            {
+                if (pipe)
+                {
+                    BuildCyl(Par, 0.09, vt + 0.0, new Vector3((float)x, (float)(b + vt * 0.5), (float)z), new Rgba(0.55f, 0.58f, 0.6f), default, false);
+                    double y = 1.0;
+                    while (y < vt - 0.3)
+                    {
+                        BuildCyl(Par, 0.13, 0.1, new Vector3((float)x, (float)(b + y), (float)z), new Rgba(0.45f, 0.47f, 0.5f), default, false);
+                        y += 1.5;
+                    }
+                }
+                else
+                {
+                    BuildCyl(Par, 0.045, h, new Vector3((float)x, (float)(b + y0 + h * 0.5), (float)z), new Rgba(0.85f, 0.72f, 0.45f), default, false);
+                    BuildCyl(Par, 0.11, 0.16, new Vector3((float)x, (float)(b + y0 + 0.08), (float)z), new Rgba(0.75f, 0.6f, 0.35f), default, false);
+                    double y = y0 + 0.5;
+                    while (y < vt - 0.4)
+                    {
+                        BuildCyl(Par, 0.075, 0.08, new Vector3((float)x, (float)(b + y), (float)z), new Rgba(0.75f, 0.6f, 0.35f), default, false);
+                        y += 0.6;
+                    }
+                }
+            }
+            ClimbVol(new Vector3((float)x, (float)(b + y0 + (y1 - y0) * 0.5), (float)z), new Vector3(0.3f, (float)(y1 - y0), 0.3f), Vector3.Zero, b + y1);
+        }
 
         /// <summary>game.gd:1012-1031 _holds: a climbing wall (the holds' look draws from a GodotRng seeded k * 31 + ...).</summary>
-        public void Holds(int k, Vector3 at, Vector3 n, double w, double y0, Rgba col, double y1 = Y1Default, bool show = true) =>
-            throw new NotImplementedException();
+        public void Holds(int k, Vector3 at, Vector3 n, double w, double y0, Rgba col, double y1 = Y1Default, bool show = true)
+        {
+            double b = B(k);
+            Vector3 t = n.Cross(GdVec.Up);
+            double h = y1 - y0;
+            Vector3 c = new Vector3(at.X, (float)(b + y0 + h * 0.5), at.Z);
+            double vt = Math.Min(y1, Clear);
+            if (!Dedicated && show)
+            {
+                BuildBox(Par, new Vector3(Math.Abs(t.X) * (float)w + Math.Abs(n.X) * 0.04f, (float)(vt - y0), Math.Abs(t.Z) * (float)w + Math.Abs(n.Z) * 0.04f),
+                    new Vector3(c.X, (float)(b + y0 + (vt - y0) * 0.5), c.Z) + n * 0.04f, col, default, false);
+                var rng = new GodotRng(k * 31 + (long)((double)at.X * 10.0) + (long)((double)at.Z * 7.0));
+                var hc = new[] { new Rgba(0.95f, 0.3f, 0.3f), new Rgba(0.3f, 0.8f, 0.35f), new Rgba(0.3f, 0.5f, 0.95f), new Rgba(0.98f, 0.85f, 0.2f), new Rgba(0.85f, 0.4f, 0.9f) };
+                double y = y0 + 0.2;
+                while (y < vt - 0.1)
+                {
+                    double u = -w * 0.5 + 0.2;
+                    while (u < w * 0.5 - 0.1)
+                    {
+                        float ry = rng.RandfRange(-0.08f, 0.08f);
+                        float ru = rng.RandfRange(-0.1f, 0.1f);
+                        Rgba hcol = hc[(int)(rng.Randi() % 5)];
+                        Vector3 p = new Vector3(c.X, (float)(b + y + ry), c.Z) + t * (float)(u + ru) + n * 0.09f;
+                        BuildBox(Par, new Vector3(0.13f, 0.1f, 0.13f), p, hcol, default, false);
+                        u += 0.45;
+                    }
+                    y += 0.42;
+                }
+            }
+            ClimbVol(c + n * 0.2f, new Vector3(Math.Abs(t.X) * (float)w + Math.Abs(n.X) * 0.45f, (float)h, Math.Abs(t.Z) * (float)w + Math.Abs(n.Z) * 0.45f), n, b + y1);
+        }
 
         /// <summary>game.gd:1036-1037 _wp: {"p", "a", "n", "c", "t": INF, "b"}.</summary>
-        public Waypoint Wp(int k, double x, double y, double z, string a, Vector3 n = default, Vector3 c = default) =>
-            throw new NotImplementedException();
+        public Waypoint Wp(int k, double x, double y, double z, string a, Vector3 n = default, Vector3 c = default)
+        {
+            return new Waypoint { P = new Vector3((float)x, (float)(B(k) + y), (float)z), A = a, N = n, C = c, T = double.PositiveInfinity, B = B(k) + y };
+        }
 
         /// <summary>game.gd:1041-1042 _go</summary>
-        public Waypoint Go(int k, double x, double y, double z) => throw new NotImplementedException();
+        public Waypoint Go(int k, double x, double y, double z)
+        {
+            return Wp(k, x, y, z, "go");
+        }
 
         /// <summary>game.gd:1046-1047 _jp</summary>
-        public Waypoint Jp(int k, double x, double y, double z) => throw new NotImplementedException();
+        public Waypoint Jp(int k, double x, double y, double z)
+        {
+            return Wp(k, x, y, z, "jump");
+        }
 
         /// <summary>game.gd:1052-1056 _clmb (c null = straight up to top).</summary>
-        public Waypoint Clmb(int k, double x, double y, double z, Vector3 n, double y0, double top, Vector3? c = null) =>
-            throw new NotImplementedException();
+        public Waypoint Clmb(int k, double x, double y, double z, Vector3 n, double y0, double top, Vector3? c = null)
+        {
+            var w = Wp(k, x, y, z, "climb", n, c ?? new Vector3((float)x, (float)(B(k) + top), (float)z));
+            w.T = B(k) + top;
+            w.B = B(k) + y0;
+            return w;
+        }
 
         /// <summary>game.gd:1060-1062 _up: through the hatch over you toward (x, z) on the floor above.</summary>
-        public Waypoint Up(int k, double x, double z) => throw new NotImplementedException();
+        public Waypoint Up(int k, double x, double z)
+        {
+            var p = new Vector3((float)x, (float)(B(k) + FH), (float)z);
+            return new Waypoint { P = p, A = "up", N = Vector3.Zero, C = p, T = double.PositiveInfinity, B = p.Y };
+        }
 
         /// <summary>game.gd:1065-1066 _route</summary>
-        public void Route(int k, List<Waypoint> wps) => throw new NotImplementedException();
+        public void Route(int k, List<Waypoint> wps)
+        {
+            Routes[k].Add(wps);
+        }
 
         /// <summary>game.gd:1071-1072 _decoy</summary>
-        public void Decoy(int k, string what, Vector3 top, bool soft = false) => throw new NotImplementedException();
+        public void Decoy(int k, string what, Vector3 top, bool soft = false)
+        {
+            Decoys[k].Add(new LavaDecoy { What = what, P = top + new Vector3(0f, (float)B(k), 0f), Soft = soft });
+        }
 
         /// <summary>game.gd:1076-1080 _x_ladder: a ladder up the wall hatch hi touches (col null = LadderCol).</summary>
-        public Waypoint XLadder(int k, int hi, string wall, double y0, double y, Rgba? col = null) => throw new NotImplementedException();
+        public Waypoint XLadder(int k, int hi, string wall, double y0, double y, Rgba? col = null)
+        {
+            var h = Holes[k][hi];
+            var wa = WallAt(h, wall);
+            Ladder(k, wa.P, wa.N, y0, col);
+            return Clmb(k, wa.P.X, y, wa.P.Z, wa.N, y0, FH + 0.3, new Vector3((float)h[0], (float)(B(k) + FH), (float)h[1]) + wa.N * 0.9f);
+        }
 
         /// <summary>game.gd:1084-1087 _x_rope: a rope (or pipe) down the middle of hatch hi.</summary>
-        public Waypoint XRope(int k, int hi, double y0, double y, bool pipe = false) => throw new NotImplementedException();
+        public Waypoint XRope(int k, int hi, double y0, double y, bool pipe = false)
+        {
+            var h = Holes[k][hi];
+            Rope(k, h[0], h[1], y0, FH + 0.3, pipe);
+            return Clmb(k, h[0], y, h[1], Vector3.Zero, y0, FH + 0.3, new Vector3((float)h[0], (float)(B(k) + FH), (float)h[1]));
+        }
 
         /// <summary>game.gd:1092-1100 _x_holds: holds on the wall hatch hi touches; the climber starts at `from` (local x, z).</summary>
-        public Waypoint XHolds(int k, int hi, string wall, double w, double off, double y0, double y, Vector2 from, Rgba panel) =>
-            throw new NotImplementedException();
+        public Waypoint XHolds(int k, int hi, string wall, double w, double off, double y0, double y, Vector2 from, Rgba panel)
+        {
+            var h = Holes[k][hi];
+            var wa = WallAt(h, wall);
+            Vector3 n = wa.N;
+            Vector3 t = n.Cross(GdVec.Up);
+            Holds(k, wa.P + t * (float)off, n, w, y0, panel);
+            Vector3 wallp = wa.P + t * (new Vector3(from.X, 0f, from.Y) - wa.P).Dot(t);
+            return Clmb(k, wallp.X, y, wallp.Z, n, y0, FH + 0.3, new Vector3((float)h[0], (float)(B(k) + FH), (float)h[1]) + n * 0.5f);
+        }
     }
 }
