@@ -129,9 +129,43 @@ namespace SmuckoDome.Core.Tests.Modes.CritterCourt
             }
         }
 
-        static void ExecA2(CcCtx c, System.Text.Json.JsonElement op) => throw new System.ArgumentException("op " + op.Str("k"));
-
         [Test]
         public void Fire() => Golden.Run("cc_rules", "fire", item => CcSession.Run(item, ExecA), Tol.Exact);
+
+        // ------------------------------------------------------------ A3 (P4-CC-04)
+
+        static void ExecA2(CcCtx c, System.Text.Json.JsonElement op)
+        {
+            switch (op.Str("k"))
+            {
+                case "launch":
+                    C.Launch(c, op.Int("by"), ModeJson.Vec(op.Get("pos")), ModeJson.Vec(op.Get("vel")), op.Int("team"), op.Bool("gold"),
+                        op.Bool("soft"));
+                    break;
+                case "explode":
+                {
+                    var at = ModeJson.Vec(op.Get("at"));
+                    var r = new CcRocket { Id = 999, Pos = at, Vel = Vector3.Zero, Team = op.Int("team"), By = op.Int("by"), T = 0.0,
+                        Gold = op.Bool("gold"), Soft = op.Bool("soft") };
+                    C.Explode(c, r, at, c.R.Body(op.Int("direct")));
+                    break;
+                }
+                case "rockets":
+                {
+                    double dt = op.Double("dt");
+                    c.S.Clock += dt;
+                    C.TickRockets(c, dt);
+                    break;
+                }
+                default:
+                    ExecA3(c, op);
+                    break;
+            }
+        }
+
+        static void ExecA3(CcCtx c, System.Text.Json.JsonElement op) => throw new System.ArgumentException("op " + op.Str("k"));
+
+        [Test]
+        public void Rockets() => Golden.Run("cc_rules", "rockets", item => CcSession.Run(item, ExecA), Tol.Exact);
     }
 }
