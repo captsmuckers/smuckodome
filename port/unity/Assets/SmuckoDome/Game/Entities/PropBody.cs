@@ -1,5 +1,6 @@
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Game.Space;
+using SmuckoDome.Game.World;
 using UnityEngine;
 
 namespace SmuckoDome.Game.Entities
@@ -41,6 +42,11 @@ namespace SmuckoDome.Game.Entities
             _fragility = GdVar.Float(d.TryGetValue("fragility", out var f) ? f : 1.0);
             _life = GdVar.Float(d.TryGetValue("life", out var l) ? l : -1.0);
             Rb.mass = (float)GdVar.Float(d.TryGetValue("mass", out var m) ? m : 10.0);
+            // RigidBody3D's default collision_mask 1 (prop.gd sets no mask): player-only barriers (Godot layer 2, Build.Barrier,
+            // wall_in) don't stop props: pies, molotovs and balls fly over / through them. Per mode for now
+            // (ModeBase.PropsPassBarriers): turning it on everywhere moves Bumper's bumper_stages.
+            if (Game is GameSession gs && gs.Mode != null && gs.Mode.PropsPassBarriers)
+                Rb.excludeLayers = 1 << PhysicsLayers.Barrier;
             double grav = GdVar.Float(d.TryGetValue("gravity", out var g) ? g : 1.0);
             Rb.useGravity = grav != 0.0;   // TUNE: Godot gravity_scale (only 0 / 1 are used by the slice)
             // Godot: linear_damp COMBINEs with the project default 0.1 (prop.gd:118; aim.gd drag_of = 0.1 + linear_damp)

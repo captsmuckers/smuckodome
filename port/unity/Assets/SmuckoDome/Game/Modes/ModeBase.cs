@@ -77,6 +77,10 @@ namespace SmuckoDome.Game.Modes
         /// <summary>NEW, transitional: the mode runs game.gd _check_falls itself, so GameSession's check skips it (no
         /// double OnPlayerFell / OnPropFell). False everywhere once the mode-local copies are gone.</summary>
         public bool HandlesOwnFalls;
+        /// <summary>NEW, transitional: props pass player-only barriers (Build.Barrier, WallIn), as Godot's props do (their
+        /// collision_mask 1 leaves out the barriers' layer 2). Off by default until every mode's labs are checked with it
+        /// (Bumper's bumper_stages changes); Fire Wars sets it (molotovs fly over the street's fence).</summary>
+        public bool PropsPassBarriers;
         /// <summary>NEW: own-player movement prediction for this mode (feel guide tier 2; off until a mode is tuned for it).</summary>
         public bool PredictMovement;
 
