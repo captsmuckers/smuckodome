@@ -134,6 +134,66 @@ namespace SmuckoDome.App
             };
         }
 
+        /// <summary>Something draws (a window): a human client or host gets a camera, input and screens.</summary>
+        public static bool Windowed => !Application.isBatchMode && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+
+        /// <summary>The local player's camera, input sampler and placeholder screens (not on a dedicated server).</summary>
+        void MakeHumanClient(GameSession s)
+        {
+            if (!Windowed || Args.Server)
+                return;
+            if (!Args.Has("bot"))
+                s.Sampler = new SmuckoDome.Game.Input.InputSampler();
+            s.RigImpl = SmuckoDome.Game.Camera.CameraRig.Create(s, s.Sampler?.Controls);
+            s.ModeLoaded += _ => { if (s.Mode != null) s.RigImpl.ResetFor(s.Mode); };
+            if (FindFirstObjectByType<Light>() == null)
+            {
+                var lg = new GameObject("Sun");
+                var l = lg.AddComponent<Light>();
+                l.type = LightType.Directional;
+                l.intensity = 1.2f;
+                lg.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+            }
+            RenderSettings.ambientLight = new Color(0.55f, 0.6f, 0.65f);
+            s.RigImpl.Cam.clearFlags = CameraClearFlags.SolidColor;
+            s.RigImpl.Cam.backgroundColor = new Color(0.55f, 0.75f, 0.95f);
+            var ui = gameObject.AddComponent<ClientUi>();
+            ui.Session = s;
+            ui.Entry = this;
+            ui.Hook();
+            Application.targetFrameRate = -1;
+            QualitySettings.vSyncCount = 1;
+        }
+
+        public void QuitNow() => Quit(0);
+
+        /// <summary>The window as a binary PPM (P6), UI included (no image-conversion module in this project).</summary>
+        System.Collections.IEnumerator Shot(string path)
+        {
+            yield return new WaitForEndOfFrame();
+            int w = Screen.width, h = Screen.height;
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            tex.Apply();
+            var px = tex.GetPixels32();
+            using (var f = System.IO.File.Create(path))
+            {
+                var head = System.Text.Encoding.ASCII.GetBytes("P6\n" + w + " " + h + "\n255\n");
+                f.Write(head, 0, head.Length);
+                var row = new byte[w * 3];
+                for (int y = h - 1; y >= 0; y--)
+                {
+                    for (int x = 0; x < w; x++)
+                    {
+                        var c = px[y * w + x];
+                        row[x * 3] = c.r; row[x * 3 + 1] = c.g; row[x * 3 + 2] = c.b;
+                    }
+                    f.Write(row, 0, row.Length);
+                }
+            }
+            Destroy(tex);
+        }
+
         GameSession MakeSession(NetNode node, Roster r)
         {
             var s = new GameSession(node.Root.name, node.Facade, r, _modes);
@@ -142,6 +202,7 @@ namespace SmuckoDome.App
             if (Args.Has("bot"))
                 s.LocalBot = (pid, t) => s.Mode?.BotInput(pid, t) ?? BotRules.Wander(pid, t);
             node.OnTick += s.Tick;
+            MakeHumanClient(s);
             if (!node.Facade.IsServer)
             {
                 // (client logs the slice checks read: what loaded, the results card)
@@ -156,6 +217,7 @@ namespace SmuckoDome.App
         }
 
         double _statusAt = 10;
+        List<(double, string)>? _shots;
         // watch.gd:87-113 BotVoter: a --bot client votes in every fresh lobby after 3-8 s (--bot-vote=ID|random|none)
         string _botVote = "none";
         object? _votedIn;
@@ -197,6 +259,23 @@ namespace SmuckoDome.App
                     Roster?.LogLine("bot votes " + id);
                 }
             }
+            // --shot=PATH[,PATH2...] --shot-at=S[,S2...]: screenshots of this window (playtest notes, labs)
+            if (_shots == null)
+            {
+                _shots = new List<(double, string)>();
+                var ps = Args.Str("shot").Split(',');
+                var ts = Args.Str("shot-at", "10").Split(',');
+                for (int i = 0; i < ps.Length; i++)
+                    if (ps[i] != "" && Args.Has("shot"))
+                        _shots.Add((double.Parse(ts[Math.Min(i, ts.Length - 1)], CultureInfo.InvariantCulture), ps[i]));
+            }
+            for (int i = _shots.Count - 1; i >= 0; i--)
+                if (Time.realtimeSinceStartupAsDouble >= _shots[i].Item1)
+                {
+                    StartCoroutine(Shot(_shots[i].Item2));
+                    Roster?.LogLine("screenshot " + _shots[i].Item2 + " (" + (Session != null ? Session.ModeId + "/" + Session.State : "") + ")");
+                    _shots.RemoveAt(i);
+                }
             if (_quitAt > 0 && Time.realtimeSinceStartupAsDouble >= _quitAt)
             {
                 _quitAt = -1;

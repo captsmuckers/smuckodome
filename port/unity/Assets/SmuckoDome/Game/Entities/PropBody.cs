@@ -50,6 +50,9 @@ namespace SmuckoDome.Game.Entities
             }
             var box = gameObject.AddComponent<BoxCollider>();
             box.size = size;
+            var pc = d.TryGetValue("color", out var cv) && cv is System.Collections.IList cl && cl.Count >= 3
+                ? new Rgba((float)GdVar.Float(cl[0]), (float)GdVar.Float(cl[1]), (float)GdVar.Float(cl[2])) : new Rgba(0.6f, 0.45f, 0.3f);
+            Looks.Part(transform, PrimitiveType.Cube, Vector3.zero, size, pc);
             Radius = System.Math.Max(0.2, size.magnitude * 0.5);
             // prop.gd:121-124: friction 0.7, bounce 0.05; Godot takes the lower friction of two surfaces
             float fr = (float)GdVar.Float(d.TryGetValue("friction", out var fv) ? fv : 0.7);

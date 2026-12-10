@@ -122,6 +122,7 @@ namespace SmuckoDome.Game.Entities
             Rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
             Meta["is_player"] = true;
             KinSetup(d);
+            Looks.Player(transform, Color, BodyH);
         }
 
         /// <summary>The colour as spawn data (a loose list, NetWriter.Var-able).</summary>

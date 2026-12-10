@@ -79,4 +79,13 @@ namespace SmuckoDome.Game
         public void Write(NetWriter w) { w.String(Id); w.Bool(Start); }
         public void Read(NetReader r) { Id = r.String(); Start = r.Bool(); }
     }
+
+    /// <summary>game.gd:1127 _c_announce(text, big) (MessageIds.Announce, server -&gt; clients, reliable).</summary>
+    public sealed class AnnounceMsg : INetMessage
+    {
+        public string Text = "";
+        public bool Big;
+        public void Write(NetWriter w) { w.String(Text); w.Bool(Big); }
+        public void Read(NetReader r) { Text = r.String(); Big = r.Bool(); }
+    }
 }

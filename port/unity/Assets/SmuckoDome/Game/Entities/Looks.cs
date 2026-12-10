@@ -1,0 +1,33 @@
+using SmuckoDome.Core.Gd;
+using UnityEngine;
+
+namespace SmuckoDome.Game.Entities
+{
+    /// <summary>Placeholder looks for a human client (TODO-L2: the real models, outfits, KO pose, hands). Nothing is
+    /// drawn headless or in -batchmode.</summary>
+    public static class Looks
+    {
+        public static bool Draws => !Application.isBatchMode && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
+
+        public static GameObject? Part(Transform parent, PrimitiveType shape, Vector3 localPos, Vector3 scale, Rgba col)
+        {
+            if (!Draws)
+                return null;
+            var g = GameObject.CreatePrimitive(shape);
+            Object.Destroy(g.GetComponent<Collider>());
+            g.name = "look_" + shape;
+            g.transform.SetParent(parent, false);
+            g.transform.localPosition = localPos;
+            g.transform.localScale = scale;
+            g.GetComponent<Renderer>().material.color = new Color(col.R, col.G, col.B, 1f);
+            return g;
+        }
+
+        /// <summary>A player: a capsule in its colour and a dark nose on the face (Godot -Z = Unity +Z).</summary>
+        public static void Player(Transform t, Rgba col, double bodyH)
+        {
+            Part(t, PrimitiveType.Capsule, Vector3.zero, new Vector3(0.76f, (float)bodyH * 0.5f, 0.76f), col);
+            Part(t, PrimitiveType.Cube, new Vector3(0, 0.45f, 0.36f), new Vector3(0.3f, 0.12f, 0.12f), new Rgba(0.1f, 0.1f, 0.12f));
+        }
+    }
+}

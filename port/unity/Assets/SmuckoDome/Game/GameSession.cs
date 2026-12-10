@@ -108,6 +108,7 @@ namespace SmuckoDome.Game
                 _subs.Add(net.OnClient<DespawnMsg>(m => ClientDespawn(m.Eid)));
                 _subs.Add(net.OnClient<OwnStateMsg>(OnOwnState));
                 _subs.Add(net.OnClient<PrematchHudMsg>(m => { LastPrematch = m; State = m.State; }));
+                _subs.Add(net.OnClient<AnnounceMsg>(m => Announced?.Invoke(m.Text, m.Big)));
                 _subs.Add(net.OnClient<CardMsg>(m => { LastCard = m; State = "results"; CardShown?.Invoke(m); }));
                 _subs.Add(net.OnClient<LedMsg>(m =>
                 {
@@ -133,6 +134,7 @@ namespace SmuckoDome.Game
             net.Register<PrematchAskMsg>(MessageIds.PregameAsk);
             net.Register<PrematchHudMsg>(MessageIds.Hud);
             net.Register<CardMsg>(MessageIds.Card);
+            net.Register<AnnounceMsg>(MessageIds.Announce);
             net.Register<EndAskMsg>(MessageIds.AskEndMatch);
         }
 
@@ -664,7 +666,20 @@ namespace SmuckoDome.Game
         /// <summary>The session's own PhysX scene (the kinematic mover casts against it).</summary>
         public PhysicsScene PhysicsScene => _phys;
         public Bots.IBotDriver Bots => throw new NotImplementedException("bots: phase 2 step 9");
-        public void Announce(string text, bool big = false) => _roster.LogLine("(announce) " + text);
+        /// <summary>game.gd:1120-1130 announce: everyone's screen (the host's own too) and the log.</summary>
+        public void Announce(string text, bool big = false)
+        {
+            _roster.LogLine("(announce) " + text);
+            if (_net.IsServer)
+            {
+                Bcast(new AnnounceMsg { Text = text, Big = big }, Delivery.Reliable);
+                if (_net.HasLocalPlayer)
+                    Announced?.Invoke(text, big);
+            }
+        }
+
+        /// <summary>A line for this peer's screen (text, big).</summary>
+        public event Action<string, bool>? Announced;
         public void Fx(string kind, Vec3 pos, double size = 1.0) { }
         public void Sfx(string evt, Vec3 pos, double size = 1.0, double pitch = 1.0, int toPid = 0) { }
         public void SetBoard(string text) => throw new NotImplementedException("board: phase 2 step 8");
