@@ -14,6 +14,9 @@ extends RefCounted
 ##             the rules state.
 ##   props:    12 seeded rounds of the noisy props and cats: they tip, get thrown, get jolted and damaged, kids run past
 ##             cats (_tick_props, _crash, _hiss, on_prop_jolt, on_prop_damaged), with Grandma listening (startles).
+##   bots:     14 seeded runs of 150 bot_input calls (raider and Grandma bots: routes, the jar queue, freezing when
+##             watched, lapses, sprinting, stuck detours, Grandma's watch points / pings / snorts / cane), the old lab
+##             bots too. BotBrain.skill / reaction are inputs per pid. Every call: the frame and the brains.
 ## Built from the real source with tools/port_export/_cut.gd (game.gd does not compile under --script). A despawned
 ## cookie is marked dead (the engine frees it; RefCounted fakes can't be), so _held_cookie gets one extra check.
 
@@ -27,19 +30,29 @@ const CONSTS := ["ROUND_TIME", "DEEP_SLEEP", "STIR", "LOOK_MAX", "COOL_BASE", "C
 	"STARTLE_STIR", "STARTLE_LOOK", "STARTLE_CD", "STARTLE_R", "STARTLE_SPIN", "CREAK_SPEED", "SPRINT_NOISE", "STEP_GAP",
 	"HEAR_CREAK", "HEAR_STEP", "JAR_R", "JAR_HOLD", "TARGET_BONUS_1IT", "TARGET_BONUS_2IT", "MAX_COOKIES", "TALK_LOUD",
 	"TALK_SHOUT", "TALK_HEAR", "TALK_FILL", "TALK_DRAIN", "H", "SEATS", "SEAT_YAW", "EYE_UP", "JAR", "JAR2", "FORT_LO",
-	"FORT_HI", "FORT_C", "BEDS", "ROOMS", "KITCHEN_X", "PATH_ROWS", "HALL_X0", "HALL_Z0", "HALL_ROW", "ROUTES", "NOISE", "COOKIE"]
+	"FORT_HI", "FORT_C", "BEDS", "ROOMS", "KITCHEN_X", "PATH_ROWS", "HALL_X0", "HALL_Z0", "HALL_ROW", "ROUTES", "NOISE", "COOKIE", "WATCH"]
 const VARS := ["_it", "_rs", "_cookies", "_slapped_by", "_shoved", "_jar2", "cookies", "target", "restless", "_now",
 	"_bed_i", "_bs", "delivered", "catches", "hidden_s", "wrangler", "busted", "snitch", "eaten", "clumsy", "_tot_cookies",
-	"_tot_busts", "path_rows", "kitchen_safe", "_creaks", "_recliners", "_cats", "_noisy", "_cat_st", "_jolt_t"]
+	"_tot_busts", "path_rows", "kitchen_safe", "_creaks", "routes", "_recliners", "_cats", "_noisy", "_cat_st", "_jolt_t"]
 const FUNCS := ["_init", "creak_rects", "silent_path", "kitchen_safe_x", "_yaw_of", "_fwd", "_flat", "room_of", "in_fort",
 	"_on_creak", "_player", "_raiders", "bench_spot", "_present_its", "_rsd", "_hv", "_held_cookie", "timeout_winners",
 	"round_spawn", "spawn_point", "setup_round", "_open_jar2", "_setup_its", "recompute_target", "target_for",
 	"_calc_target", "_it_inputs", "end_round", "round_tick", "_mult", "_tick_it", "_stir", "_snort", "_close_eyes",
 	"_startle", "_eye", "_see", "_bust", "pname_of", "_nm", "_cane", "on_slap", "_noise", "_tick_raiders", "_jars",
 	"_near_jar", "_take_cookie", "_tick_cookies", "_deliver", "_state_word", "round_lines", "unstuck_allowed", "_tick_props",
-	"_hiss", "_crash", "on_prop_jolt", "on_prop_damaged"]
+	"_hiss", "_crash", "on_prop_jolt", "on_prop_damaged", "bot_input", "_any_awake", "_bot_raider", "_old_bot_lab",
+	"_bot_watched", "_bot_far_from_its", "_bot_it"]
 
 const SHIMS := """
+class BotBrain:
+	static var sk := {}
+	static var rx := {}
+	static func skill(pid: int) -> float:
+		return float(sk.get(pid, 0.5))
+	static func reaction(pid: int) -> float:
+		return float(rx.get(pid, 0.3))
+
+
 const WHITE := Color(0.95, 0.95, 0.95)
 const WOOD := Color(0.6, 0.4, 0.25)
 
@@ -433,6 +446,124 @@ func run(w) -> void:
 	for sc in 12:
 		items.append(_props(g, sc))
 	w.write_case("props", SRC, items)
+
+	items = []
+	for sc in 14:
+		items.append(_bots(g, sc))
+	w.write_case("bots", SRC, items)
+
+
+func _brains(m) -> Array:
+	var out: Array = []
+	for pid in m._bs:
+		var b: Dictionary = m._bs[pid]
+		out.append([pid, b.has("route"), int(b.get("route", -1)), int(b.get("i", 0)), int(b.get("dir", 0)),
+			_vv(b.get("last", Vector3.ZERO)), float(b.get("stk_t", 0.0)), float(b.get("detour_t", 0.0)),
+			_vv(b.get("detour", Vector3.ZERO)), float(b.get("seen_t", -1.0)), float(b.get("lapse", 0.0)), b.has("next"),
+			float(b.get("next", -1.0)), float(b.get("watch_t", -1.0)), int(b.get("watch_i", 0))])
+	return out
+
+
+func _bots(g: RandomNumberGenerator, sc: int) -> Dictionary:
+	var m = S.new()
+	var s := 4500 + sc
+	seed(s)
+	m.BotBrain.sk = {}
+	m.BotBrain.rx = {}
+	var n_it := 1 if g.randf() < 0.7 else 2
+	var n_rd := g.randi_range(1, 7)
+	var roster: Array = []
+	for k in n_it:
+		var pid := 10 + k
+		m._x_every.append(pid)
+		m._its.append(pid)
+		_add_body(m, pid, _q(m.SEATS[k] + Vector3.UP), "Gran%d" % k)
+	for k in n_rd:
+		var pid := 30 + k
+		var pos := _rand_pos(g, m)
+		m._x_every.append(pid)
+		_add_body(m, pid, pos, "Kid%d" % k)
+		var sk := snappedf(g.randf_range(0.2, 1.0), 0.01)
+		var rx := snappedf(g.randf_range(0.18, 0.75), 0.01)
+		m.BotBrain.sk[pid] = sk
+		m.BotBrain.rx[pid] = rx
+		roster.append([pid, _vv(pos), sk, rx])
+	for k in n_it:
+		m.BotBrain.rx[10 + k] = 0.4
+	m.round_left = 80.0
+	m.setup_round(1)
+	m.kitchen_safe = g.randi_range(0, 2)
+	m.Net.lab = ["", "", "gn_catch", "gn_bots"][g.randi_range(0, 3)]
+	var lab: String = m.Net.lab
+	var ks: int = m.kitchen_safe
+	_drain(m)
+	var ops: Array = []
+	var steps: Array = []
+	var t := 0.0
+	for k in 150:
+		var op: Array
+		var dt := 1.0 / 60.0
+		t += dt
+		m._now += dt
+		var roll := g.randf()
+		var pids: Array = m.game.players_by_peer.keys()
+		if roll < 0.1:
+			# the world changes: Grandma's state / yaw / a ping, kids move, cookies held
+			var st: Array = []
+			for ip in m._it:
+				var it: Dictionary = m._it[ip]
+				if g.randf() < 0.3:
+					it.st = ["deep", "nap", "stir", "look", "cool", "snort"][g.randi_range(0, 5)]
+				it.yaw = snappedf(g.randf_range(-PI, PI), 1.0 / 64.0)
+				it.look_t = snappedf(g.randf_range(0.0, 2.5), 1.0 / 64.0)
+				it.cane = snappedf(g.randf_range(-0.5, 1.0), 1.0 / 64.0)
+				if g.randf() < 0.3:
+					it.heard.append({"t": m._now - snappedf(g.randf_range(0.0, 3.5), 1.0 / 64.0), "pos": _rand_pos(g, m), "kind": "creak"})
+				var hl: Array = []
+				for h in it.heard:
+					hl.append([h.t, _vv(h.pos), h.kind])
+				st.append([ip, it.st, it.yaw, it.look_t, it.cane, hl])
+			var mv: Array = []
+			for pid in pids:
+				if m._its.has(pid):
+					continue
+				var p = m.game.players_by_peer[pid]
+				if g.randf() < 0.5:
+					p.global_position = _rand_pos(g, m)
+				p.knocked = 0.0 if g.randf() < 0.9 else 1.0
+				var hold := g.randf() < 0.2
+				if hold and p.grab_target == null:
+					var c = m.game.spawn("prop", p.global_position + Vector3(0, 0.5, 0), {"name": "Cookie"})
+					c.set_meta("cookie", true)
+					c.set_meta("grabbers", 1)
+					m._cookies.append(c.eid)
+					p.grab_target = c
+				elif not hold and p.grab_target != null and g.randf() < 0.5:
+					p.grab_target = null
+				mv.append([pid, _vv(p.global_position), p.knocked, p.grab_target.eid if p.grab_target != null else 0])
+			m.phase = "play" if g.randf() < 0.9 else "countdown"
+			op = ["world", st, mv, m.phase]
+			_drain(m)
+		else:
+			var pid: int = pids[g.randi_range(0, pids.size() - 1)]
+			if g.randf() < 0.5 and not m._its.has(pid):
+				var p = m.game.players_by_peer[pid]
+				p.global_position = _q(p.global_position + Vector3(g.randf_range(-0.05, 0.05), 0, g.randf_range(-0.05, 0.05)))
+			var d: Dictionary = m.bot_input(pid, t)
+			var fr = null
+			if not d.is_empty():
+				fr = {"m": Cut.v2(d.get("m", Vector2.ZERO)), "r": Cut.v2(d.get("r", Vector2.ZERO)),
+					"a": Cut.v3(d.get("a", Vector3(0, 0, -1))), "b": int(d.get("b", 0))}
+			op = ["bot", pid, t, _vv(m.game.players_by_peer[pid].global_position)]
+			ops.append(op)
+			steps.append({"frame": fr, "brains": _brains(m)})
+			continue
+		ops.append(op)
+		steps.append({"frame": null, "brains": _brains(m)})
+	for pid in m.game.players_by_peer:
+		m.game.players_by_peer[pid].grab_target = null
+	return {"id": "bots#%d seed=%d its=%d raiders=%d lab=%s" % [sc, s, n_it, n_rd, lab],
+		"in": {"seed": s, "its": n_it, "roster": roster, "kitchen_safe": ks, "lab": lab, "ops": ops}, "out": {"steps": steps}}
 
 
 func _pstate(m) -> Dictionary:

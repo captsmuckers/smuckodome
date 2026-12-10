@@ -1153,12 +1153,12 @@ Notes: the GDScript labs drive the match through the mode object, and Match/Bot 
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-GN-01 | exporter + golden for groups A-E (FUNCS above; fakes: kid/body with knocked/vehicle, prop, the cookie and cat objects; the sight ray scripted from a list of blockers) | `tools/port_export/grandmas_nap_rules.gd`, `port/golden/grandmas_nap_rules/{consts,geom,sight,sessions,bots}.json`, `port/core/Modes/GrandmasNap/NapTypes.cs` + stubs, `port/tests/Modes/GrandmasNap/NapRules{A,B,C,D}Tests.cs`, `NapBotsTests.cs` | goldens generate; stubs compile | GrandmasNapProcgen (done) | M | VM |
-| P4-GN-02 | group A (~240) | `port/core/Modes/GrandmasNap/NapRules.A.cs` | `Modes.GrandmasNap.NapRulesATests` (consts, geom) | GN-01 | S | VM |
-| P4-GN-03 | group B (~215) | `NapRules.B.cs` | `NapRulesBTests` (sight + IT sessions) | GN-02 | S | VM |
-| P4-GN-04 | group C (~245) | `NapRules.C.cs` | `NapRulesCTests` (seeded round sessions) | GN-03 | S | VM |
-| P4-GN-05 | group D (~200) | `NapRules.D.cs` | `NapRulesDTests` (cookie/prop sessions) | GN-04 | S | VM |
-| P4-GN-06 | group E 1510-1717 | `port/core/Modes/GrandmasNap/NapBots.cs` | `NapBotsTests` (bot frames per scripted state) | GN-02, Core Bots, GrandmasNapProcgen.bot_route | S | VM |
+| P4-GN-01 **DONE** | exporter + golden for groups A-E (FUNCS above; fakes: kid/body with knocked/vehicle, prop, the cookie and cat objects; the sight ray scripted from a list of blockers) | `tools/port_export/grandmas_nap_rules.gd`, `port/golden/grandmas_nap_rules/{consts,geom,sight,sessions,bots}.json`, `port/core/Modes/GrandmasNap/NapTypes.cs` + stubs, `port/tests/Modes/GrandmasNap/NapRules{A,B,C,D}Tests.cs`, `NapBotsTests.cs` | goldens generate; stubs compile | GrandmasNapProcgen (done) | M | VM |
+| P4-GN-02 **DONE** | group A (~240) | `port/core/Modes/GrandmasNap/NapRules.A.cs` | `Modes.GrandmasNap.NapRulesATests` (consts, geom) | GN-01 | S | VM |
+| P4-GN-03 **DONE** | group B (~215) | `NapRules.B.cs` | `NapRulesBTests` (sight + IT sessions) | GN-02 | S | VM |
+| P4-GN-04 **DONE** | group C (~245) | `NapRules.C.cs` | `NapRulesCTests` (seeded round sessions) | GN-03 | S | VM |
+| P4-GN-05 **DONE** | group D (~200) | `NapRules.D.cs` | `NapRulesDTests` (cookie/prop sessions) | GN-04 | S | VM |
+| P4-GN-06 **CARDED** (golden + stub, gate fails until ported) | group E 1510-1717 | `port/core/Modes/GrandmasNap/NapBots.cs` | `NapBotsTests` (bot frames per scripted state) | GN-02, Core Bots, GrandmasNapProcgen.bot_route | S | VM |
 | P4-GN-07 | 235-313, 1475-1484, META 41-70 | `Modes/GrandmasNap/GrandmasNapMode.cs` (META, Configure, BuildStatic, LevelKey, seed wiring) | compiles; `GrandmasNapLabTests.Settings` | S-FW (LevelSeedFor), S-NET LevelSeed, S-LAB-SETTINGS | S | PC |
 | P4-GN-08 | 314-507 | `GrandmasNapMode.Level.cs` | `GrandmasNapLabTests.SeedNet` (built hash) via GN-16 | GN-07, S-BLD | S | PC |
 | P4-GN-09 | 594-648, 678-686, 724-745, 763-914, 1495-1509 + delegating hooks (OnSlap, OnPropJolt/Damaged/Fell, RoundTick -> Core) | `GrandmasNapMode.Server.cs` | gn_seat/gn_catch (GN-12) | GN-02..06, S-VEH, S-PROP, S-FW | M | PC |
@@ -1169,6 +1169,8 @@ Notes: the GDScript labs drive the match through the mode object, and Match/Bot 
 | P4-GN-14 | labs gn_rules, gn_bots | same class | the asserts above | GN-11, GN-06 | S | PC |
 | P4-GN-15 | lab gn_procgen 2377-2485 (pure sweep) | `port/tests/GrandmasNap/GrandmasNapSweepTests.cs` | same pass/variety/determinism checks over 100 seeds | GrandmasNapProcgen | S | VM |
 | P4-GN-16 | lab gn_seed_net 2486-2547 | S-SMOKE scenario `--mode=grandmas_nap --lab=gn_seed_net` | 3-way seed/layout/built-hash match + late joiner | GN-08, S-SMOKE | S | PC |
+
+Done notes (P4-GN-01..05, 2026-12-09): all of groups A-D are ported in ONE class, not NapRules.A-D: `port/core/Modes/GrandmasNap/NapRules.cs` + `NapTypes.cs`, gate `Modes.GrandmasNap.NapRulesTests` 4/4 (golden area `grandmas_nap_rules`: consts, geom, sessions (14 seeded rounds: Grandma, sight with the eye-line ray as an input, raiders, cookies, busts), props (noisy props + cats); exporter `tools/port_export/grandmas_nap_rules.gd`). Not ported from A-D: extra_results / tab_card (award lines), _screen_x, _forced_it / _pick_its (round machine). P4-GN-06 is carded: golden `grandmas_nap_rules/bots` (14 seeded runs x 150 bot_input calls, frames + brains after every call), stub `NapBots.BotInput` (NotImplementedException), gate `Modes.GrandmasNap.NapBotsTests` (fails until ported; the test scaffolding is not yet proven by a real port, so check it first if a correct port still mismatches).
 
 Risks: `_it_inputs` 876-914 rewrites the IT's input before the engine sees it, so Unity needs a pre-input hook. If
 ServerTick runs after inputs are consumed, ask the caller for an S-FW hook. The `_see` ray must use the same layer
@@ -1248,10 +1250,10 @@ mask as 1075-1088.
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-PH-01 | exporter + golden for groups A-E (fakes: player with hull/knocked/locked, scenery prop, ball; route/procgen from the real procgen.gd) | `tools/port_export/prop_hunt_rules.gd`, `port/golden/prop_hunt_rules/{consts,geom,sessions,checks,bots}.json`, `port/core/Modes/PropHunt/HuntTypes.cs` + stubs, `port/tests/Modes/PropHunt/HuntRules{A,B,C}Tests.cs`, `HuntBotsTests.cs` | goldens generate; stubs compile | PropHuntProcgen (done) | M | VM |
-| P4-PH-02 | group A (~240) | `port/core/Modes/PropHunt/HuntRules.A.cs` | `Modes.PropHunt.HuntRulesATests` | PH-01 | S | VM |
-| P4-PH-03 | group B (~210) | `HuntRules.B.cs` | `HuntRulesBTests` (seeded round sessions) | PH-02 | S | VM |
-| P4-PH-04 | group C (~270) | `HuntRules.C.cs` | `HuntRulesCTests` (disguise/check sessions) | PH-03 | S (at the limit; split at 1064 if the model struggles) | VM |
+| P4-PH-01 **DONE** | exporter + golden for groups A-E (fakes: player with hull/knocked/locked, scenery prop, ball; route/procgen from the real procgen.gd) | `tools/port_export/prop_hunt_rules.gd`, `port/golden/prop_hunt_rules/{consts,geom,sessions,checks,bots}.json`, `port/core/Modes/PropHunt/HuntTypes.cs` + stubs, `port/tests/Modes/PropHunt/HuntRules{A,B,C}Tests.cs`, `HuntBotsTests.cs` | goldens generate; stubs compile | PropHuntProcgen (done) | M | VM |
+| P4-PH-02 **DONE** | group A (~240) | `port/core/Modes/PropHunt/HuntRules.A.cs` | `Modes.PropHunt.HuntRulesATests` | PH-01 | S | VM |
+| P4-PH-03 **DONE** | group B (~210) | `HuntRules.B.cs` | `HuntRulesBTests` (seeded round sessions) | PH-02 | S | VM |
+| P4-PH-04 **DONE** | group C (~270) | `HuntRules.C.cs` | `HuntRulesCTests` (disguise/check sessions) | PH-03 | S (at the limit; split at 1064 if the model struggles) | VM |
 | P4-PH-05 | group D 1650-1856 | `HuntBots.Props.cs` | `HuntBotsTests.Props` | PH-02, Core Bots | S | VM |
 | P4-PH-06 | group E 1857-2101 | `HuntBots.Hunt.cs` | `HuntBotsTests.Hunt` | PH-05 | S | VM |
 | P4-PH-07 | 289-316, 327-358, 423-438, META 52-82 | `Modes/PropHunt/PropHuntMode.cs` | compiles; `PropHuntLabTests.Settings` | S-BLD, S-FW, S-LAB-SETTINGS | S | PC |
@@ -1264,6 +1266,8 @@ mask as 1075-1088.
 | P4-PH-14 | labs ph_taunt, ph_match, ph_bots | same class | the asserts above | PH-05, PH-06, PH-13 | S | PC |
 | P4-PH-15 | lab ph_rules | same class | the asserts above | PH-13 | S | PC |
 | P4-PH-16 | lab ph_procgen 2461-2582 (pure sweep) | `port/tests/PropHunt/PropHuntSweepTests.cs` | same sweep checks | PropHuntProcgen | S | VM |
+
+Done notes (P4-PH-01..04, 2026-12-09): groups A-C are ported in ONE class, not HuntRules.A-C: `port/core/Modes/PropHunt/PhRules.cs` + `PhTypes.cs`, gate `Modes.PropHunt.PhRulesTests` 3/3 (golden area `prop_hunt_rules`: consts, geom, sessions (12 seeded rounds: hold, input filter, disguise/lock/taunt, tags, wrong grabs, taunts, scrapes, balls); exporter `tools/port_export/prop_hunt_rules.gd`). The collider swap, rotations and axis locks are calls (PhCallKind). Not ported from A-C: _gp, _forced_its / _pick_its, hud, extra_results. PH-05/06 (bots) are not carded yet.
 
 Risks: the disguise speed and mass rules (`_filter_inputs` 871-919) rewrite inputs like GN's `_it_inputs` does, so
 they share the same pre-input hook. `_tick_balls` 1178-1223 judges ball hits from positions and velocities, so PhysX
@@ -1333,10 +1337,10 @@ retuning may move the lab thresholds.
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-CL-01 | exporter + golden for groups A-E (fakes: tray and ingredient objects with meta, the stacks dict, belts as lists, tape recorded; fixed rand) | `tools/port_export/cookout_line.gd`, `port/golden/cookout_line/{consts,orders,judge,sessions,bots}.json`, `port/core/Modes/CookoutLine/CookTypes.cs` + stubs, `port/tests/Modes/CookoutLine/CookRules{A,B,C}Tests.cs`, `CookBotsTests.cs` | goldens generate; stubs compile | none | M | VM |
-| P4-CL-02 | group A (~240) | `port/core/Modes/CookoutLine/CookRules.A.cs` | `Modes.CookoutLine.CookRulesATests` (judge, orders) | CL-01 | S | VM |
-| P4-CL-03 | group B (~225) | `CookRules.B.cs` | `CookRulesBTests` (serve/round sessions) | CL-02 | S | VM |
-| P4-CL-04 | group C (~255) | `CookRules.C.cs` | `CookRulesCTests` (belt/grill sessions) | CL-03 | S | VM |
+| P4-CL-01 **DONE** | exporter + golden for groups A-E (fakes: tray and ingredient objects with meta, the stacks dict, belts as lists, tape recorded; fixed rand) | `tools/port_export/cookout_line.gd`, `port/golden/cookout_line/{consts,orders,judge,sessions,bots}.json`, `port/core/Modes/CookoutLine/CookTypes.cs` + stubs, `port/tests/Modes/CookoutLine/CookRules{A,B,C}Tests.cs`, `CookBotsTests.cs` | goldens generate; stubs compile | none | M | VM |
+| P4-CL-02 **DONE** | group A (~240) | `port/core/Modes/CookoutLine/CookRules.A.cs` | `Modes.CookoutLine.CookRulesATests` (judge, orders) | CL-01 | S | VM |
+| P4-CL-03 **DONE** | group B (~225) | `CookRules.B.cs` | `CookRulesBTests` (serve/round sessions) | CL-02 | S | VM |
+| P4-CL-04 **DONE** | group C (~255) | `CookRules.C.cs` | `CookRulesCTests` (belt/grill sessions) | CL-03 | S | VM |
 | P4-CL-05 | group D (~270) | `CookBots.A.cs` | `CookBotsTests.Nav` | CL-02, Core Bots | S (at the limit; split at 1817 if needed) | VM |
 | P4-CL-06 | group E 1609-1816 | `CookBots.B.cs` | `CookBotsTests.Think` | CL-05 | S | VM |
 | P4-CL-07 | 160-261, META 24-50 | `Modes/CookoutLine/CookoutLineMode.cs` | compiles; `CookoutLineLabTests.Settings` | S-BLD (belt surface velocity), S-LAB-SETTINGS | S | PC |
@@ -1349,6 +1353,8 @@ retuning may move the lab thresholds.
 | P4-CL-14 | lab cookout_topple, cookout_hands | same class | the asserts above | CL-10 | S | PC |
 | P4-CL-15 | labs cookout_bots, cookout_crowd | same class | the asserts above | CL-05, CL-06 | S | PC |
 | P4-CL-16 | lab cookout_rules | same class | the asserts above | CL-12 | S | PC |
+
+Done notes (P4-CL-01..04, 2026-12-09): groups A-C are ported in ONE class, not CookRules.A-C: `port/core/Modes/CookoutLine/CookRules.cs` + `CookTypes.cs`, gate `Modes.CookoutLine.CookRulesTests` 7/7 (golden area `cookout_line`: consts, geom, judge, orders, serve, kitchen (belts/grill/cleanup), trays (trays/windows); exporter `tools/port_export/cookout_line.gd`). Also ported from group D: _seg_hits, _inside, _fit_order without a bot. Not ported from A-C: _ing_data parts, hud, extra_results, round_tick wiring. CL-05/06 (bots) are not carded yet.
 
 Risks: tower behaviour depends on Jolt joints and the steady-hands forces at 621-681, so expect to retune
 JOLT_TOPPLE, TRAY_JOLT and LEAN_* for PhysX. Those are the M PC cards (CL-09/10). The belt depends on surface velocity
