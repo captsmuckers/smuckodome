@@ -237,5 +237,50 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
                 }
             }
         }
+
+        // ------------------------------------------------------------------ B1 heroes on foot (P4-SEN-08)
+        [Test]
+        public void HeroA()
+        {
+            foreach (var item in Golden.Items(Area, "hero_a"))
+            {
+                var s = Fight(item);
+                s.Phase = "play";
+                var prev = new Dictionary<int, int>();
+                var steps = item.Out.List("steps");
+                for (int si = 0; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    var op = st.Get("op");
+                    if (!Common(s, op))
+                    {
+                        switch (op[0].GetString())
+                        {
+                            case "tick":
+                            {
+                                double dt = op[1].GetDouble();
+                                SentaiFixture.World(s, op[2]);
+                                var prs = new Dictionary<int, int>();
+                                foreach (var e in op[3].EnumerateArray())
+                                {
+                                    var inp = SentaiFixture.Input(s, e);
+                                    int pid = e[0].GetInt32();
+                                    prs[pid] = inp.B & ~(prev.TryGetValue(pid, out int pb) ? pb : 0);
+                                    prev[pid] = inp.B;
+                                }
+                                s.Now += dt;
+                                foreach (int pid in s.HR.Keys())
+                                    SentaiRules.HeroTick(s, pid, dt, prs.TryGetValue(pid, out int pr) ? pr : 0);
+                                break;
+                            }
+                            default:
+                                Assert.Fail("op " + op[0]);
+                                break;
+                        }
+                    }
+                    SentaiFixture.Check(item, si, st, s);
+                }
+            }
+        }
     }
 }
