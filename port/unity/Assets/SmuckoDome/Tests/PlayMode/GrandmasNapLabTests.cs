@@ -54,6 +54,58 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest] public IEnumerator GnNoise() => Run("gn_noise", 40);
         [UnityTest] public IEnumerator GnRules() => Run("gn_rules", 20);
 
+        /// <summary>game.gd:2486-2547 gn_seed_net, the gate of card S-FW-05b (LevelSeedSync): the host picks a random house
+        /// (a seeded lab), two real clients join at once and a third late; every one gets the seed through the shared
+        /// LevelSeed message (id 40) and builds the same layout and the same colliders.</summary>
+        [UnityTest]
+        public IEnumerator GnSeedNet()
+        {
+            GrandmasNapMode.LabOverride = "gn_seed_net";
+            var kids = new System.Collections.Generic.List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(7840, dedicated: false, modes: new ModeRegistry());
+                srv.Session.RequestMode("grandmas_nap");
+                yield return NetHandshakeTests.Until(() => srv.Session.Mode is GrandmasNapMode, 10, "the host built the house");
+                var m = (GrandmasNapMode)srv.Session.Mode!;
+                SessionPeer Join(int i)
+                {
+                    var node = SmuckoDome.Net.NetNode.Client("cl_GnSeed" + i, allowMultiple: true);
+                    SessionPeer.RegisterAll(node.Facade);
+                    var r = new Roster(node.Facade) { LocalName = "GnSeed" + i };
+                    r.StartClient();
+                    node.Facade.Ready += r.SendRegister;
+                    var cl = new SessionPeer(node, r, new ModeRegistry());
+                    cl.Node.StartClient("127.0.0.1", 7840);
+                    kids.Add(cl);
+                    return cl;
+                }
+                bool Built(SessionPeer c) => c.Session.Mode is GrandmasNapMode cm && cm.LevelSeed >= 0;
+                Join(0);
+                Join(1);
+                yield return NetHandshakeTests.Until(() => kids.TrueForAll(Built), 15, "two clients built the house");
+                yield return new WaitForSeconds(1.0f);
+                Join(2);
+                yield return NetHandshakeTests.Until(() => kids.TrueForAll(Built), 15, "the late joiner built the house");
+                var lines = new System.Collections.Generic.List<string>();
+                foreach (var c in kids)
+                {
+                    var cm = (GrandmasNapMode)c.Session.Mode!;
+                    lines.Add(GdFormat.F("%d/%s/%s", cm.LevelSeed, cm.LayoutHash, cm.BuiltHash));
+                    Assert.AreEqual(m.LevelSeed, cm.LevelSeed, "seed");
+                    Assert.AreEqual(m.LayoutHash, cm.LayoutHash, "layout");
+                    Assert.AreEqual(m.BuiltHash, cm.BuiltHash, "built");
+                }
+                Debug.Log(GdFormat.F("PCLAB gn_seed_net: host %d/%s/%s, clients %s", m.LevelSeed, m.LayoutHash, m.BuiltHash, string.Join(" ", lines)));
+                Assert.Greater(m.LevelSeed, 0L, "a seeded lab gets a generated house");
+            }
+            finally
+            {
+                foreach (var k in kids) k.Dispose();
+                GrandmasNapMode.LabOverride = "";
+            }
+        }
+
         /// <summary>Server + a real client (FishNet, real time): the client builds the same house from the seed and gets
         /// Grandma's state.</summary>
         [UnityTest]

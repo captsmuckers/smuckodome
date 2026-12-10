@@ -6,22 +6,15 @@ using SmuckoDome.Core.Net;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Entities;
 using SmuckoDome.Net;
+using SmuckoDome.Game.World;
 using UnityEngine;
 using R = SmuckoDome.Core.Modes.GrandmasNap.NapRules;
 using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.Modes.GrandmasNap
 {
-    // MessageIds.GrandmasNap block: 740 seed, 741 state, 742 ping, 743 sound, 744 startle, 745 flash.
-
-    /// <summary>game.gd:309 _c_seed (LevelSeed.send): the house's seed. (The shared LevelSeed message, id 40, isn't
-    /// ported yet, so this mode sends its own.)</summary>
-    public sealed class GnSeedMsg : INetMessage
-    {
-        public long Seed;
-        public void Write(NetWriter w) => w.VarInt(Seed);
-        public void Read(NetReader r) => Seed = r.VarInt();
-    }
+    // MessageIds.GrandmasNap block: 741 state, 742 ping, 743 sound, 744 startle, 745 flash (740 was the seed: now the shared
+    // LevelSeed message, World.LevelSeedSync).
 
     /// <summary>game.gd:1495-1507 _broadcast_state -> _c_state (10 Hz, unreliable ordered).</summary>
     public sealed class GnStateMsg : INetMessage
@@ -115,13 +108,12 @@ namespace SmuckoDome.Modes.GrandmasNap
         {
             var n = Game.Net;
             ushort b = MessageIds.GrandmasNap;
-            n.Register<GnSeedMsg>(b);
             n.Register<GnStateMsg>((ushort)(b + 1));
             n.Register<GnPingMsg>((ushort)(b + 2));
             n.Register<GnSoundMsg>((ushort)(b + 3));
             n.Register<GnStartleMsg>((ushort)(b + 4));
             n.Register<GnFlashMsg>((ushort)(b + 5));
-            _subs.Add(n.OnClient<GnSeedMsg>(m => { if (!Game.IsServer) BuildLevel(m.Seed); }));
+            _subs.Add(LevelSeedSync.Hook((GameSession)Game));
             _subs.Add(n.OnClient<GnStateMsg>(m => Cl = m));
             _subs.Add(n.OnClient<GnPingMsg>(m => OnPing(m.Text, m.Pos, m.Loud)));
             _subs.Add(n.OnClient<GnSoundMsg>(m => { }));   // (the sound bank: TODO-L2)

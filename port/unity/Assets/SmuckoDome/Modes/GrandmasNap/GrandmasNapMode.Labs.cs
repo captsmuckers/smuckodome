@@ -16,8 +16,7 @@ namespace SmuckoDome.Modes.GrandmasNap
     /// Grandma's inputs are read), _lab_measure, _lab_round_end, and gn_rules. Core NapRules has no lab hooks, so what
     /// GDScript counted inside _bust / _noise / _crash / _startle is read here from the rules' calls and state: busts from
     /// the Busted counts (who, when), pings from the _c_ping sends (the kid nearest the noise, its kind from the ping text),
-    /// crashes from the noisy props' crash times, startles from the _c_startle sends. gn_rules' cane and sight checks need
-    /// NapRules.Cane / See, which are private in Core: they are reported as not checked.
+    /// crashes from the noisy props' crash times, startles from the _c_startle sends.
     /// </summary>
     public sealed partial class GrandmasNapMode
     {
@@ -357,33 +356,71 @@ namespace SmuckoDome.Modes.GrandmasNap
             }
         }
 
-        /// <summary>game.gd:2298-2369 _lab_rules, the parts Core lets the engine check: the target formula, jar 2, the card's
-        /// sight range and the wedge length. The cane and bed-sight checks call NapRules.Cane / See (private): not checked.</summary>
+        /// <summary>game.gd:2298-2369 _lab_rules: the target formula; Grandma looks straight at kid 1 (where gn_catch's kid
+        /// stands in plain view) with kid 0 in cane reach: the cane knocks kid 0 without busting, a caned kid isn't seen
+        /// moving, a kid in bed isn't seen, a kid up and moving is; jar 2 opens; the card's sight range; the wedge's length.</summary>
         void LabRules(double ts)
         {
-            if (!S.It.ContainsKey(1) || ts < 1.0 || LabM.Has("result"))
+            if (!S.It.TryGetValue(1, out var s) || ts < 1.0 || LabM.Has("result"))
                 return;
+            var at1 = new Vec3(-1.3f, 1.0f, -3.7f);
             if (!LabM.Has("_a"))
             {
                 LabM["_a"] = true;
-                LabM["_t0"] = ts;
                 var tg = new List<object?> { (long)R.TargetFor(1, 1), (long)R.TargetFor(2, 1), (long)R.TargetFor(5, 1), (long)R.TargetFor(10, 2), (long)R.TargetFor(14, 2) };
                 LabM["targets"] = tg;
+                if (string.Join(",", tg) != "3,4,6,8,8")
+                    LabM["_bad_t"] = true;
+                var d = at1 - s.Seat;
+                s.Yaw = Math.Atan2(-d.X, -d.Z);
+                var fwd = R.Fwd(s.Yaw);
+                if (Bot(0) is PlayerBody k0) Respawn(k0, s.Seat + fwd * 1.4f + new Vec3(0.5f, 0.6f, 0));
+                if (Bot(1) is PlayerBody k1) Respawn(k1, at1);
+                LabM["_t0"] = ts;
+                return;
+            }
+            if (!LabM.Has("_b") && ts - GdVar.Float(LabM["_t0"]) > 0.5)
+            {
+                LabM["_b"] = true;
+                var ro = Sync();
+                int kid0 = 900, kid1 = 901;
+                var to1 = at1 - s.Seat;
+                s.Yaw = Math.Atan2(-to1.X, -to1.Z);
+                s.St = "look";
+                R.Cane(S, ro, 1, s, _ev);
+                Apply();
+                LabM["cane_knocked"] = ro.Bodies.TryGetValue(kid0, out var b0) && b0.Knocked > 0.0;
+                LabM["cane_busted"] = (long)S.Busted.Get(kid0, 0);
+                var seen = new GdDict<int, int>();
+                R.See(S, ro, 1, s, 1.0 / 60.0, seen, Clear);
+                LabM["caned_seen"] = seen.Has(kid0);
+                var rs = R.Rsd(S, kid1);
+                rs.BedUntil = _now + 2.0;
+                if (ro.Bodies.TryGetValue(kid1, out var b1)) b1.Vel = new Vec3(3, 0, 0);
+                seen = new GdDict<int, int>();
+                R.See(S, ro, 1, s, 1.0 / 60.0, seen, Clear);
+                LabM["in_bed_seen"] = seen.Has(kid1);
+                rs.BedUntil = -1.0;
+                S.Shoved.Remove(kid1);
+                if (b1 != null) b1.Vel = new Vec3(3, 0, 0);
+                seen = new GdDict<int, int>();
+                R.See(S, ro, 1, s, 1.0 / 60.0, seen, Clear);
+                LabM["up_moving_seen"] = seen.Has(kid1);
                 LabM["jar2_open"] = S.Jar2 >= 0 && R.NearJar(S, R.Jar2Pos + new Vec3(0.5f, 0, 0)) == R.Jar2Pos;
                 LabM["card_sight"] = string.Join(" ", MetaTable.Card.How).Contains(GdFormat.F("(%d m)", (long)R.SightRange));
                 return;
             }
-            if (ts - GdVar.Float(LabM["_t0"]) > 1.5)
+            if (LabM.Has("_b") && ts - GdVar.Float(LabM["_t0"]) > 1.5)
             {
                 LabM["wedge_m"] = Math.Round(WedgeLength, 1);
                 var bad = new List<string>();
-                if (string.Join(",", (List<object?>)LabM["targets"]!) != "3,4,6,8,8") bad.Add("target formula");
+                if (LabM.Has("_bad_t")) bad.Add("target formula");
+                if (!(bool)LabM["cane_knocked"]! || GdVar.Int(LabM["cane_busted"]) != 0 || (bool)LabM["caned_seen"]!) bad.Add("cane");
+                if ((bool)LabM["in_bed_seen"]! || !(bool)LabM["up_moving_seen"]!) bad.Add("bed sight");
                 if (!(bool)LabM["jar2_open"]!) bad.Add("jar 2");
                 if (Math.Abs(WedgeLength - R.SightRange) > 0.6) bad.Add("wedge length");
                 if (!(bool)LabM["card_sight"]!) bad.Add("card");
-                LabM["not_checked"] = "cane, bed sight (NapRules.Cane / See are private in Core)";
-                LabM.Remove("_a");
-                LabM.Remove("_t0");
+                foreach (var k in new[] { "_a", "_b", "_t0", "_bad_t" }) LabM.Remove(k);
                 LabM["result"] = bad.Count == 0 ? "ok" : "FAIL: " + string.Join(", ", bad);
                 Report();
             }

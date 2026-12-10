@@ -29,7 +29,7 @@ namespace SmuckoDome.Modes.GrandmasNap
     /// Bots: Core NapBots (P4-GN-06) is still a stub, so bot_input isn't wired yet (gn_run, gn_win, gn_scale, gn_bots wait).
     /// TODO-L2: models, signs and hints, sounds (GnSoundMsg is sent; nothing plays it), the cat's "wander" walk model.
     /// </summary>
-    public sealed partial class GrandmasNapMode : RoundModeBase
+    public sealed partial class GrandmasNapMode : RoundModeBase, ILevelSeedReceiver
     {
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
@@ -89,6 +89,9 @@ namespace SmuckoDome.Modes.GrandmasNap
         public readonly List<int> LabBots = new List<int>();
         public long LevelSeed = -1;
         public string LayoutHash = "";
+        /// <summary>What was built from the seed (every creaky board and cover collider: position + size), for gn_seed_net.</summary>
+        public string BuiltHash = "";
+        readonly System.Text.StringBuilder _built = new System.Text.StringBuilder();
         double _now, _stT;
         GameSession Gs => (GameSession)Game;
         readonly List<IDisposable> _subs = new List<IDisposable>();
@@ -179,15 +182,10 @@ namespace SmuckoDome.Modes.GrandmasNap
             BuildRooms();
             if (Game.IsServer)
             {
-                // round_mode level_seed_for("gn", seeded_labs): the LEVEL row, else a lab's classic 0, else a random seed
-                var lv = Setting("level");
-                string lab = Lab;
-                long seed = lv != null && GdVar.Int(lv) >= 0 ? GdVar.Int(lv)
-                    : (lab != "" && Array.IndexOf(ProcgenLabs, lab) < 0 ? 0 : 1 + (long)(Game.Rng.Randi() % 999999));
-                BuildLevel(seed);
-                Game.Net.ToSome(pid => pid != 1, new GnSeedMsg { Seed = LevelSeed }, Delivery.Reliable);
+                BuildLevel(LevelSeedFor("gn", new GdDict<string, object?> { ["seeded_labs"] = new List<object?>(ProcgenLabs) }, Lab));
+                LevelSeedSync.SendAll(Game, LevelSeed);
             }
-            // (a client builds the seed's parts when the server says which seed: GnSeedMsg)
+            // (a client builds the seed's parts when the server says which seed: OnLevelSeed)
         }
 
         void BuildRooms()
@@ -252,10 +250,15 @@ namespace SmuckoDome.Modes.GrandmasNap
             {
                 var c = r.GetCenter();
                 Box(new Vec3(r.Size.X - 0.05f, 0.02f, r.Size.Y - 0.05f), new Vec3(c.X, 0.012f, c.Y), Creaky, 0, false);
+                _built.Append(GdFormat.F("c%.2f,%.2f,%.2f,%.2f;", (double)r.Position.X, (double)r.Position.Y, (double)r.Size.X, (double)r.Size.Y));
             }
             foreach (var cv in g.Cover)
                 BuildCover(cv);
-            LayoutHash = GdFormat.F("%d:%s:%d:%d", s, string.Join("", g.Rows), (long)g.Safe, (long)g.Cover.Count);
+            var lay = new System.Text.StringBuilder(GdFormat.F("%d:%s:%d:", s, string.Join("", g.Rows), (long)g.Safe));
+            foreach (var cv in g.Cover)
+                lay.Append(GdFormat.F("%s@%.2f,%.2f,%.0f;", cv.K, (double)cv.P.X, (double)cv.P.Y, cv.Yaw));
+            LayoutHash = Hash(lay.ToString());
+            BuiltHash = Hash(_built.ToString());
         }
 
         /// <summary>game.gd:341-375 _build_cover: a drawn piece + its collider.</summary>
@@ -276,10 +279,22 @@ namespace SmuckoDome.Modes.GrandmasNap
             };
             Box(new Vec3(sz.X, sz.Y, sz.Z), p + new Vec3(0, sz.Y * 0.5f, 0), col, c.Yaw, false);
             Build.Collider(transform, solid, p + new Vec3(0, solid.Y * 0.5f, 0));
+            _built.Append(GdFormat.F("k%.2f,%.2f,%.2f,%.2f,%.2f;", (double)p.X, (double)p.Z, (double)solid.X, (double)solid.Y, (double)solid.Z));
         }
 
-        public override string LevelKey() => LevelSeed >= 0 ? GdFormat.F("gn:%d", LevelSeed) : "";
-        public string HouseName() => LevelSeed < 0 ? "" : LevelSeed == 0 ? "Classic house" : GdFormat.F("House %d", LevelSeed);
+        /// <summary>Seeded.layout_hash's role (md5 there): a short stable digest to compare peers.</summary>
+        static string Hash(string s)
+        {
+            using var md5 = System.Security.Cryptography.MD5.Create();
+            var b = md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes(s));
+            return BitConverter.ToString(b, 0, 6).Replace("-", "").ToLowerInvariant();
+        }
+
+        public override string LevelKey() => LevelSeedSync.LevelKey("gn", LevelSeed);
+        public string HouseName() => LevelSeedSync.Label(LevelSeed, "House");
+
+        /// <summary>game.gd:308-310 _c_seed (LevelSeedSync, card S-FW-05b).</summary>
+        public void OnLevelSeed(string method, long seed) => BuildLevel(seed);
 
         // ================================================================== the rules' view (server)
 
@@ -453,8 +468,7 @@ namespace SmuckoDome.Modes.GrandmasNap
 
         public override void OnPlayerSpawned(IPlayer p)
         {
-            if (Game.Roster.Players.Has(p.PeerId) && p.PeerId != 1)
-                Game.Net.ToPeer(p.PeerId, new GnSeedMsg { Seed = LevelSeed }, Delivery.Reliable);   // late joiners build the same house
+            LevelSeedSync.Send(Game, p.PeerId, LevelSeed);   // late joiners build the same house (a second copy is ignored)
             if (IsIt(p.PeerId))
                 Seat(p.PeerId);
             else if (InRound(p.PeerId))
@@ -660,6 +674,8 @@ namespace SmuckoDome.Modes.GrandmasNap
         public override void ServerTick(double dt)
         {
             _now += dt;
+            if (Lab == "gn_seed_net")
+                return;   // game.gd:846-849: the seed lab only builds and compares (no round)
             EnsureIts();
             if (Phase == RoundPhase.Countdown && S.It.Count > 0)
                 R.CalcTarget(S, Sync());

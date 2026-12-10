@@ -99,8 +99,18 @@ namespace SmuckoDome.Game.Modes
         public bool IsIt(int pid) => Rounds.IsIt(pid);
         public List<int> CrowdIds() => Rounds.CrowdIds();
         public int RoundCount() => Rounds.RoundCount();
-        /// <summary>round_mode.gd:411-418 level_seed_for (LEVEL setting, LevelSeed.pick).</summary>
-        public long LevelSeedFor(string prefix, GdDict<string, object?>? opts = null) => throw new NotImplementedException();
+        /// <summary>round_mode.gd:411-418 level_seed_for: the pre-match LEVEL row (a typed seed, or CLASSIC 0), a fresh
+        /// random seed when a real match follows a classic practice round, else LevelSeed.pick (World.LevelSeedSync, card
+        /// S-FW-05b). lab: Net.lab (default the roster's; a test that sets the mode's lab passes it).</summary>
+        public long LevelSeedFor(string prefix, GdDict<string, object?>? opts = null, string? lab = null)
+        {
+            var v = Setting("level");
+            if (v != null && GdVar.Int(v) >= 0)
+                return GdVar.Int(v);
+            if (v != null && (lab ?? Game.Roster.Lab) == "" && Game.ReplayLevel == prefix + ":0" && World.LevelSeedSync.Forced(prefix) < 0)
+                return 1 + (long)(Game.Rng.Randi() % 999999);
+            return World.LevelSeedSync.Pick(Game, prefix, opts, lab);
+        }
 
         // ---- ModeBase overrides that route to the machine (round_mode.gd:303-675)
         public override SpawnData SpawnData(int pid) => Format() == MatchFormat.Teams ? TeamSpawnData(pid) : new SpawnData();
