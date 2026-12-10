@@ -85,7 +85,30 @@ namespace SmuckoDome.App
                 StartServer(dedicated: false, port: port, name: name);
             };
             Menu = scr;
+            if (!Args.Has("no-update"))
+                StartUpdater().Attach(scr);
             return scr;
+        }
+
+        /// <summary>P4-S-RM-04: the client's update check (--update-url=URL / --update-from=OWNER/REPO; --no-update = off).</summary>
+        public Updater? Updates { get; private set; }
+
+        Updater StartUpdater()
+        {
+            if (Updates != null)
+                return Updates;
+            var u = gameObject.AddComponent<Updater>();
+            u.Mine = BuildInfo.Version;
+            u.InstallDir = BuildInfo.InstallDir;
+            u.ExeName = u.Windows ? "SmuckoDome.exe" : "SmuckoDome.x86_64";
+            if (Args.Has("update-url"))
+                u.LatestUrl = Args.Str("update-url");
+            else if (Args.Has("update-from"))
+                u.LatestUrl = SmuckoDome.Core.Platform.UpdateCheck.LatestUrl(Args.Str("update-from"));
+            u.QuitGame = QuitNow;
+            u.Check();
+            Updates = u;
+            return u;
         }
 
         static void RegisterAll(INetFacade f)
