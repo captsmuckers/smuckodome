@@ -7,6 +7,8 @@ using NUnit.Framework;
 using SmuckoDome.Core.Modes.BigRick;
 using SmuckoDome.Core.Tests.Harness;
 using SmuckoDome.Core.Tests.Modes;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Modes;
 
 namespace SmuckoDome.Core.Tests.Modes.BigRick
 {
@@ -80,5 +82,64 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
 
         [Test]
         public void Food() => Golden.Run("big_rick", "food", Session, Tol.Exact);
+
+        // ---------------------------------------------------------------- P4-BR-05 (A3)
+
+        [Test]
+        public void Crew() => Golden.Run("big_rick", "crew", item =>
+        {
+            if (item.In.Has("ops"))
+                return Session(item);
+            if (item.In.Str("kind") == "bar")
+                return new { bar = RickRules.Bar(item.In.Double("v"), item.In.Int("n")) };
+            var ss = new BrSession(1);
+            var w = ss.W;
+            foreach (var row in item.In.List("roster"))
+                ss.AddPlayer(row[0].GetInt32(), row[1].GetString()!, Vector3.Zero, row[2].GetBoolean());
+            var t = item.In.Get("tallies");
+            GdDict<int, double> D(string k)
+            {
+                var d = new GdDict<int, double>();
+                foreach (var e in t.Get(k).EnumerateArray())
+                    d[e[0].GetInt32()] = e[1].GetDouble();
+                return d;
+            }
+            GdDict<int, int> I(string k)
+            {
+                var d = new GdDict<int, int>();
+                foreach (var e in t.Get(k).EnumerateArray())
+                    d[e[0].GetInt32()] = e[1].GetInt32();
+                return d;
+            }
+            var s = w.S;
+            s.Dealt = D("dealt");
+            s.LongShot = D("long_shot");
+            s.MadS = D("mad_s");
+            s.Poured = D("poured");
+            s.Hero = I("hero");
+            s.CakeBoss = I("cake_boss");
+            s.Medic = I("medic");
+            s.Rescues = I("rescues");
+            s.Eaten = I("eaten");
+            s.FedFriend = I("fed_friend");
+            s.Friendly = I("friendly");
+            s.Downs = I("downs");
+            s.Burped = I("burped");
+            s.Won = item.In.Bool("won");
+            s.Finish = item.In.Str("finish");
+            s.RoundLeft = item.In.Double("round_left");
+            s.Total = item.In.Double("total");
+            s.Awake = item.In.Double("awake");
+            s.Wipes = item.In.Int("wipes");
+            s.Tips = item.In.Int("tips");
+            var sc = new ModeScoring(new RickRosterView(w));
+            string text = RickRules.ResultsText(w, sc);
+            return new
+            {
+                text,
+                awarded = sc.Awarded.Select(a => new object[] { a.Peer, a.Title, a.Kind }).ToList(),
+                detail = sc.AwardDetail.ToDictionary(kv => kv.Key, kv => (object)kv.Value),
+            };
+        }, Tol.Exact);
     }
 }

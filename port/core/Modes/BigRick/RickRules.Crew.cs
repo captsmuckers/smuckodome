@@ -3,6 +3,19 @@ using System.Collections.Generic;
 
 namespace SmuckoDome.Core.Modes.BigRick
 {
+    /// <summary>mode.gd's view of who is a person (awards, ranking names) for a Big Rick match: Net.players = the roster
+    /// names, the bodies, Net.lab. Net.is_bot (a --bot test client) is false here.</summary>
+    public sealed class RickRosterView : IRosterView
+    {
+        readonly RickWorld _w;
+        public RickRosterView(RickWorld w) => _w = w;
+        public bool IsBotClient(int pid) => throw new NotImplementedException();
+        public bool InRoster(int pid) => throw new NotImplementedException();
+        public bool HasBody(int pid) => throw new NotImplementedException();
+        public bool InLab => throw new NotImplementedException();
+        public string NameOf(int pid) => throw new NotImplementedException();
+    }
+
     // P4-BR-05 (group A3, PHASE4 "BrRules.Crew.cs"): the players' tick (trampoline, ankle slaps, out of bounds), falls,
     // the HUD, results and awards, voice effects. (DOWN / revives / wipes are RickRules.cs, the earlier port.)
     public static partial class RickRules
