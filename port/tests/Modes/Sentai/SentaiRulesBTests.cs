@@ -430,5 +430,62 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
                 }
             }
         }
+
+        // ------------------------------------------------------------------ B8 routing / prompts (P4-SEN-15)
+        [Test]
+        public void Route() => Golden.Run(Area, "route", item =>
+        {
+            var s = new SentaiState();
+            SentaiRules.BuildCity(s, SentaiFixture.Layout(item.In.Long("lseed")));
+            foreach (int i in item.In.IntList("down"))
+                s.City[i].Up = false;
+            var qs = new List<object>();
+            foreach (var q in item.Out.List("qs"))
+            {
+                var a = q.Get("in");
+                int pid = a[0].GetInt32();
+                s.Now = a[1].GetDouble();
+                var from = SentaiFixture.Vec(a[2]);
+                var goal = SentaiFixture.Vec(a[3]);
+                var corners = SentaiRules.Corners(from).Select(V).ToList();
+                var route = V(SentaiRules.Route(s, pid, from, goal));
+                var clear = SentaiRules.ClearLine(s, from, goal);
+                var steer = V(SentaiRules.Steer(s, from, SentaiFixture.Vec2(a[4])));
+                int near = SentaiRules.NearestBuilding(s, from);
+                bool seg = SentaiRules.SegBox(SentaiFixture.Vec2(a[5]), SentaiFixture.Vec2(a[6]), SentaiFixture.Vec2(a[7]));
+                object rt = s.Routes.TryGetValue(pid, out var r) ? new object[] { r.T, V(r.At) } : new object[0];
+                qs.Add(new { @in = a.ToObject(), @out = new object[] { route, clear, corners, steer, near, seg, rt } });
+            }
+            return new { qs };
+        }, Tol.Exact);
+
+        [Test]
+        public void Prompt()
+        {
+            foreach (var item in Golden.Items(Area, "prompt"))
+            {
+                var s = Fight(item);
+                s.Phase = "play";
+                var steps = item.Out.List("steps");
+                for (int si = 0; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    var op = st.Get("op");
+                    if (!Common(s, op))
+                        Assert.Fail("op " + op[0]);
+                    if (st.Has("out"))
+                    {
+                        var msg = SentaiRules.SendState(s);
+                        s.Calls.Clear();
+                        var ids = s.Bodies.Keys().Concat(new[] { 4321 }).ToList();
+                        Golden.Check(item, ids.Select(pid => new object[] { pid, SentaiRules.PromptFor(msg, pid) }).ToList(), $"steps[{si}].out", Tol.Exact);
+                    }
+                    else
+                    {
+                        SentaiFixture.Check(item, si, st, s);
+                    }
+                }
+            }
+        }
     }
 }
