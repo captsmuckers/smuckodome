@@ -349,6 +349,9 @@ namespace SmuckoDome.Core.Modes.Sentai
         /// <summary>round_mode _bench_tick() (super._bench_tick: the countdown freeze, the bench): the engine's round
         /// machine. SentaiRules.BenchTick calls it first.</summary>
         public Action<SentaiState>? BaseBenchTick;
+        /// <summary>round_mode end_round(winners) (super.end_round: scores, results, phase "post"). SentaiRules.EndRound
+        /// logs an End call, then calls it; null = just Phase "post" and LastWinners (what the state message needs).</summary>
+        public Action<SentaiState, List<int>>? BaseEndRound;
         /// <summary>BotBrain.skill(pid).</summary>
         public Func<int, double> BotSkill = _ => 0.5;
         public List<SentaiCall> Calls = new List<SentaiCall>();

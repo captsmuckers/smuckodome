@@ -47,5 +47,21 @@ namespace SmuckoDome.Core.Modes.Sentai
 
         /// <summary>_present(ids): the ones with a body.</summary>
         public static List<int> Present(SentaiState s, IEnumerable<int> ids) => ids.Where(q => Pl(s, q) != null).ToList();
+
+        /// <summary>_hero_color(pid): the hero's colour (white for anyone else).</summary>
+        public static Rgba HeroColor(SentaiState s, int pid)
+            => s.HR.TryGetValue(pid, out var h) ? Pal[h.Sq % 2][h.Ci] : Rgba.White;
+
+        public static void Special(SentaiState s, int pid) => throw new NotImplementedException("P4-SEN-10");
+
+        public static int TargetOf(SentaiState s, int k) => throw new NotImplementedException("P4-SEN-10");
+
+        public static double TireOf(SentaiState s, SentaiKaiju k) => throw new NotImplementedException("P4-SEN-10");
+
+        public static bool SyncOk(SentaiState s, SentaiSquad q, List<int> ids, double win) => throw new NotImplementedException("P4-SEN-10");
+
+        public static bool FinalOut(SentaiState s) => throw new NotImplementedException("P4-SEN-10");
+
+        public static void HeroVo(SentaiState s, int pid, string line, double delay = 0.0) => throw new NotImplementedException("P4-SEN-10");
     }
 }

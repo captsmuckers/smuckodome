@@ -167,5 +167,84 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
                 }
             }
         }
+
+        // ------------------------------------------------------------------ A2 match flow (P4-SEN-04)
+        [Test]
+        public void Flow()
+        {
+            foreach (var item in Golden.Items("sentai_rules", "flow"))
+            {
+                var s = SentaiFixture.Setup(item.In);
+                var steps = item.Out.List("steps");
+                for (int si = 0; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    var op = st.Get("op");
+                    bool popWind = false;
+                    switch (op[0].GetString())
+                    {
+                        case "setup":
+                            SentaiRules.SetupRound(s, op[1].GetInt32());
+                            break;
+                        case "set":
+                            SentaiFixture.Set(s, op);
+                            break;
+                        case "check_end":
+                            s.Phase = "play";
+                            if (op.GetArrayLength() > 2)
+                                s.Flat = op[2].GetDouble();
+                            SentaiRules.CheckEnd(s, op[1].GetDouble());
+                            break;
+                        case "end_in":
+                            SentaiRules.EndIn(s, op[1].GetDouble(), op[2].IntList());
+                            break;
+                        case "pend":
+                            foreach (var e in op[1].EnumerateArray())
+                                s.Pend.Add(new SentaiPend { T = e[0].GetDouble(), Id = e[1].GetInt32(), What = e[2].GetString()! });
+                            SentaiRules.PendTick(s, op[2].GetDouble());
+                            break;
+                        case "wind":
+                            SentaiRules.Wind(s, op[1].GetInt32(), op[2].GetInt32(), op[3].GetDouble(), op[4].GetString()!);
+                            popWind = true;
+                            break;
+                        case "later":
+                            SentaiRules.SndLater(s, op[1].GetDouble(), op[2].GetString()!, SentaiFixture.VecOrNull(op[3]),
+                                op[4].GetDouble(), op[5].GetDouble());
+                            break;
+                        case "later_tick":
+                            SentaiRules.LaterTick(s, op[1].GetDouble());
+                            break;
+                        case "send":
+                            s.Now = op[1].GetDouble();
+                            SentaiRules.SendState(s);
+                            break;
+                        case "bench":
+                            s.Phase = op[1].GetString()!;
+                            SentaiRules.BenchTick(s);
+                            break;
+                        case "park":
+                            SentaiRules.Park(s.Bodies[op[1].GetInt32()], op[2].GetBoolean());
+                            break;
+                        case "release":
+                            SentaiRules.ReleaseAll(s);
+                            break;
+                        case "misc":
+                            Assert.AreEqual(op[2].GetString(), SentaiRules.UnstuckAllowed(s.Bodies[op[1].GetInt32()]), item.Where);
+                            Assert.AreEqual(0, SentaiRules.RoundLines().Count);
+                            break;
+                        case "end":
+                            s.Phase = op[1].GetString()!;
+                            SentaiRules.EndRound(s, op[2].IntList());
+                            break;
+                        default:
+                            Assert.Fail("op " + op[0]);
+                            break;
+                    }
+                    SentaiFixture.Check(item, si, st, s);
+                    if (popWind)
+                        s.Pend.RemoveAt(s.Pend.Count - 1);
+                }
+            }
+        }
     }
 }
