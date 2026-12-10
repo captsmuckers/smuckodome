@@ -48,7 +48,7 @@ namespace SmuckoDome.Game.Entities
         public int Team { get; set; } = -1;
         public string Look = "";
         public Vec3 Facing { get; set; } = new Vec3(0, 0, -1);
-        public Vec3 Aim { get; private set; } = new Vec3(0, 0, -1);
+        public Vec3 Aim { get; set; } = new Vec3(0, 0, -1);   // (set: a mode's scripted throw, game.gd _bot_throw p.aim = ...)
         public Vec3 AimFlat { get; set; } = new Vec3(0, 0, -1);
         public double Knocked { get; set; }
         public double SlapCooldown { get; set; }

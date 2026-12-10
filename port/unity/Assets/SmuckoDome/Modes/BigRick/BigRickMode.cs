@@ -19,8 +19,8 @@ namespace SmuckoDome.Modes.BigRick
     /// the _build_* parts (deck, grill, tables, kegs with their PUMP hold buttons and pressure LEDs, trampoline, pool,
     /// melon cooler) and Rick's body (<see cref="RickRig"/>, BR-15) at home, stepped every tick (server) / frame (clients).
     /// The layout numbers are Core's (<see cref="RickRules"/>).
-    /// NOT YET (they wait for Core BR-02..13): the rules, food, Rick's brain and attacks, snacks, kegs' pressure (OnHold
-    /// does nothing yet), the finale, bots, the rent prop and messages (BR-16..18), labs (BR-19..23).
+    /// The rules, the rent prop and messages: BigRickMode.Server.cs / .Client.cs / BrMessages.cs (BR-16); the client's
+    /// drawing and the boss bar are BR-17 / BR-18, the labs BR-19..23.
     /// TODO-L2: models (Rick's house, the lights, lounge chairs, tables and benches are boxes or skipped), grill smoke.
     /// </summary>
     public sealed partial class BigRickMode : RoundModeBase
@@ -72,6 +72,8 @@ namespace SmuckoDome.Modes.BigRick
         public override void Configure()
         {
             base.Configure();
+            ServerConfigure();
+            NetSetup();
             RoundTime = R.CourseTime[0];
             CamDist = 13.0;
             CamPitch = -12.0;
@@ -229,29 +231,10 @@ namespace SmuckoDome.Modes.BigRick
             Built.Add("pool");
         }
 
-        // ================================================================== Rick's body (game.gd:1580-1584 _process: every peer)
+        // ================================================================== keg buttons (game.gd:3113-3154: Core OnHold, BigRickMode.Server.cs)
 
-        public override void ServerTick(double dt)
-        {
-            Rick.Step(dt);
-            base.ServerTick(dt);
-        }
-
-        public override void ClientFrame(double dt)
-        {
-            if (!Game.IsServer)
-                Rick.Step(dt);
-        }
-
-        // ================================================================== keg buttons (game.gd:3113-3154; the pressure is BR-11)
-
+        /// <summary>(tests) PUMP hold ticks seen.</summary>
         public int PumpHeldTicks;
-
-        public override void OnHold(int pid, string bid, double dt)
-        {
-            if (bid.StartsWith("pump", StringComparison.Ordinal))
-                PumpHeldTicks += 1;   // (BR-11: psi rises while held)
-        }
     }
 
     static class BrSpace
