@@ -538,11 +538,19 @@ namespace SmuckoDome.Core.Modes.BigRick
         /// _start it (<see cref="RickCallKind.Start"/>); none: wait a little.</summary>
         public static void ChooseAttack(RickState s, RickRoster r, GodotGlobalRandom g, RickEvents ev)
         {
-            var tp = r.Bodies.Get(s.Target, null!);
+            string? pick = PickAttack(s, r, g, out var tp);
+            if (pick != null)
+                ev.Calls.Add(new RickCall(RickCallKind.Start, tp!.Pid, 0, pick));
+        }
+
+        /// <summary>game.gd:874-891 _choose_attack without its _start: the pick (null: none; Cool set) and its target.</summary>
+        public static string? PickAttack(RickState s, RickRoster r, GodotGlobalRandom g, out RickBody? tp)
+        {
+            tp = r.Bodies.Get(s.Target, null!);
             if (tp == null)
             {
                 s.Cool = 1.0;
-                return;
+                return null;
             }
             Vector3 to = tp.Pos - s.RickPos;
             double d = Flat(to).LengthGd();
@@ -551,7 +559,7 @@ namespace SmuckoDome.Core.Modes.BigRick
             if (opts.Count == 0)
             {
                 s.Cool = 0.5;
-                return;
+                return null;
             }
             string pick = opts[(int)(g.Randi() % (uint)opts.Count)];
             if (opts.Count > 1 && pick == s.LastAtk && pick == s.LastAtk2)   // not three times in a row
@@ -561,7 +569,7 @@ namespace SmuckoDome.Core.Modes.BigRick
             }
             s.LastAtk2 = s.LastAtk;
             s.LastAtk = pick;
-            ev.Calls.Add(new RickCall(RickCallKind.Start, tp.Pid, 0, pick));
+            return pick;
         }
 
         // ------------------------------------------------------------ food supply
