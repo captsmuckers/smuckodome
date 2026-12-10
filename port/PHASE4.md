@@ -978,7 +978,7 @@ placeholder spot light. The vote tile `ui/levels/elevator.png` is imported as a 
 | --- | --- | --- | --- | --- | --- | --- |
 | P4-ELV-01 **done** | pure A list above + consts 15-58 | port/core/Modes/Elevator/ElevatorRules.cs + ElevatorTypes.cs; new tools/port_export/elevator.gd; golden/elevator/{consts,geo,draws}.json | Modes.Elevator.ElevatorRulesATests | Core Rng (bag shuffle) | M | VM |
 | P4-ELV-02 **done** | pure B list above | ElevatorRules.cs (Winner, Overtime, WeightTilt, TileTimers, Freefall) | Modes.Elevator.ElevatorRulesBTests (golden sessions: seeded rider positions per tick) | ELV-01 | M | VM |
-| P4-ELV-03 | pure C list above | ElevatorRules.cs (Schedule, Hazards, Doom, Heckle, Hud, FinishOrder, ResultsLines) | Modes.Elevator.ElevatorRulesCTests | ELV-02 | M | VM |
+| P4-ELV-03 **done** | pure C list above | ElevatorRules.cs (Schedule, Hazards, Doom, Heckle, Hud, FinishOrder, ResultsLines) | Modes.Elevator.ElevatorRulesCTests | ELV-02 | M | VM |
 | P4-ELV-04 | 191-309 (_init, _set_grid, build_static, _dial_marks); lobby.gd:7; intros.gd:43-56 | Modes/Elevator/ElevatorMode.cs (META, Configure, Settings, BuildStatic incl. DOOM buttons) + asmdef | compiles; ElevatorLabTests.Builds | S-FW, S-BLD, S-BTN | S | PC |
 | P4-ELV-05 | 335-418, 692-758 (apply transforms + slide force + balance award), 816-892 | ElevatorMode.Platform.cs (platform entities, per-tick kinematic transforms, crack/drop/reskin/grease) | ElevatorLabTests.Tilt, Tiles | ELV-02, ELV-04, S-KIN | M | PC |
 | P4-ELV-06 | 420-564, 635-690, 947-977 (spawn/fell/riders, _tick wiring, slap/shove credit, demo, freefall gravity_scale) | ElevatorMode.cs | ElevatorLabTests.Demo, Ot | ELV-03, ELV-05 | M | PC |

@@ -223,8 +223,8 @@ namespace SmuckoDome.Core.Modes.Elevator
         /// <summary>The engine calls of the last ticks, in order. The engine drains it.</summary>
         public List<ElvCall> Log = new List<ElvCall>();
         /// <summary>_event's 19 hijink bodies (elevator.gd:1015-1144), run by the engine right where Godot runs them
-        /// (they draw from the same global generator).</summary>
-        public Action<string>? EventBody;
+        /// (they draw from the same global generator). Arguments: the event and its `dur`.</summary>
+        public Action<string, double>? EventBody;
 
         public ElevatorRules(GodotGlobalRandom rand)
         {
@@ -859,6 +859,631 @@ namespace SmuckoDome.Core.Modes.Elevator
                     Call("imp", p.Tag, v: (side * 1.0f + GdVec.Down * 3.0f) * (float)p.Mass);
                 }
             }
+        }
+    }
+
+    /// <summary>The HUD dict of elevator.gd:1289-1301 (lines is always empty).</summary>
+    public sealed class ElvHud
+    {
+        public string Title = "";
+        public double Timer;
+        public string Center = "";
+        public string Chips = "";
+        /// <summary>elev_back: heckler -> pie hits while their comeback is open</summary>
+        public GdDict<int, long> Back = new GdDict<int, long>();
+        /// <summary>elev_fl: the ride's floors (clients read it here: the ElvInfoMsg quirk, card ELV-09)</summary>
+        public int Fl;
+    }
+
+    /// <summary>
+    /// Part C (P4-ELV-03): the schedule (_tick), falls and slaps, the safety demo, hazards, hecklers and DOOM buttons,
+    /// the comeback, the HUD, the finish order and the results text with its awards.
+    /// </summary>
+    public sealed partial class ElevatorRules
+    {
+        /// <summary>The DOOM caps' positions (down while recharging), set by TickHecklers.</summary>
+        public Vector3[] CapNow = { CapPos(0, false), CapPos(1, false), CapPos(2, false) };
+        /// <summary>mode.gd pie_hits: peer -> pies landed (count_pie_hit, engine side).</summary>
+        public GdDict<int, double> PieHits = new GdDict<int, double>();
+        /// <summary>mode.gd awarded: [peer, title, kind].</summary>
+        public List<Award> Awarded = new List<Award>();
+        /// <summary>mode.gd award_detail: "peer|Title" -> value text.</summary>
+        public GdDict<string, string> AwardDetail = new GdDict<string, string>();
+        /// <summary>Net.is_bot(pid) for roster bots.</summary>
+        public GdDict<int, bool> NetBots = new GdDict<int, bool>();
+
+        /// <summary>mode.gd:207-215 respawn(p, where): the body is there at once, at rest.</summary>
+        void Respawn(ElvBody p, Vector3 where)
+        {
+            Call("respawn", p.Tag, v: where);
+            p.Pos = where;
+            p.Vel = Vector3.Zero;
+        }
+
+        /// <summary>mode.gd:290-295 players()</summary>
+        public List<ElvBody> PlayerList() => Players.Values();
+
+        /// <summary>elevator.gd:430-431</summary>
+        public Vector3 BalconySpot() =>
+            Balcony + new Vector3((float)Rand.RandfRange(-BalconyW / 2 + 1, BalconyW / 2 - 1), 1.2f, 0.3f);
+
+        /// <summary>elevator.gd:434-455 A rider fell off: out, a heckler on the balcony (credit to the last slapper).</summary>
+        public void OnPlayerFell(ElvBody p)
+        {
+            p.GravityScale = 1.0;
+            if (p.Eliminated)
+            {
+                Respawn(p, BalconySpot());
+                return;
+            }
+            Alive.Remove(p.Pid);
+            p.Eliminated = true;
+            ComebackHitsOf[p.Pid] = 0;
+            FellT[p.Pid] = T;
+            FellFloor[p.Pid] = FloorN;
+            if (LastHit.TryGetValue(p.Pid, out var lh) && T - lh.At <= KoCredit && lh.By != p.Pid)
+                Bump(KnockedOff, lh.By);
+            if (FirstOff == 0 && Begun)
+                FirstOff = p.Pid;
+            Announce(GdFormat.F("%s OUT", p.PName));
+            Respawn(p, BalconySpot());
+        }
+
+        /// <summary>mode.gd:329-332 bump: d[pid] += n, moved to the end.</summary>
+        static void Bump(GdDict<int, double> d, int pid, double n = 1.0)
+        {
+            double v = d.Get(pid, 0.0) + n;
+            d.Remove(pid);
+            d[pid] = v;
+        }
+
+        /// <summary>elevator.gd:635-641 a slap (or shove) on a rider: remember who, keep SLAP_KEEP of the push. The
+        /// engine sets b's velocity from b.Vel afterwards.</summary>
+        public void OnSlap(ElvBody? a, ElvBody? b)
+        {
+            if (b != null && b.IsPlayer && a != null && a.IsPlayer && Alive.Has(b.Pid))
+            {
+                LastHit[b.Pid] = (a.Pid, T);
+                // a slap on this small floor is a shove, not a launch: keep SLAP_KEEP of the push (the lean and the
+                // slide do the rest)
+                b.Vel = new Vector3((float)(b.Vel.X * SlapKeep), (float)Math.Min(b.Vel.Y, 1.2), (float)(b.Vel.Z * SlapKeep));
+            }
+        }
+
+        /// <summary>elevator.gd:479-564 the server tick: the start, the riders, the winner, the platform, tiles,
+        /// hazards, hecklers, the demo, pies, then the free fall / settle / sudden death / floor schedule.</summary>
+        public void Tick(double dt)
+        {
+            T += dt;
+            if (!Begun)
+            {
+                if (Alive.IsEmpty)
+                    return; // wait for someone to ride
+                Begun = true;
+                StartedWith = Alive.Count;
+                foreach (var kv in Alive)
+                    Starters[kv.Key] = true;
+                if (GridFor(StartedWith) > Grid)
+                {
+                    // more riders joined than the floor was built for: build a bigger one under them
+                    SetGrid(GridFor(StartedWith));
+                    BuildPlatform();
+                    Call("rebuild");
+                    var spots = SpawnSpots();
+                    int k0 = 0;
+                    foreach (var p in Riders())
+                    {
+                        Respawn(p, new Vector3(spots[k0 % spots.Count].X, 1.3f, spots[k0 % spots.Count].Z));
+                        k0++;
+                    }
+                }
+                if (Demo)
+                {
+                    FloorT = DemoTime;
+                    Announce("SAFETY DEMO", true);
+                }
+                else
+                    Announce("GOING DOWN", true);
+            }
+            foreach (int pid in Alive.Keys())
+            {
+                if (!Players.Has(pid))
+                    Alive.Remove(pid); // disconnected
+                else if (Players[pid].Pos.Y > -0.3)
+                    LastPos[pid] = Players[pid].Pos;
+            }
+            CheckWinner();
+            if (Winner != 0)
+                return;
+            // no slapping on the first floor (the start / the safety demo): the fight starts when it goes down
+            foreach (var p in PlayerList())
+                p.ButtonMask = FloorN == Floors && Alive.Has(p.Pid) ? (-1 & ~4) : -1;
+
+            MovePlatform(dt);
+            TickTiles(dt);
+            TickHazards(dt);
+            TickHecklers(dt);
+            if (Demo && FloorN == Floors)
+                TickDemo();
+
+            // Hecklers get pies.
+            PieT -= dt;
+            if (PieT <= 0.0)
+            {
+                PieT = 2.0;
+                if (Alive.Count < StartedWith)
+                    Call("pies", i: (int)GdMath.ClampI(StartedWith - Alive.Count + 3, 4, 10));
+            }
+
+            if (FreefallT > 0.0)
+            {
+                TickFreefall(dt);
+                return;
+            }
+            if (SettleT > 0.0)
+            {
+                SettleT -= dt;
+                if (SettleT <= 0.0 && Alive.Count >= 2)
+                    StartOvertime();
+                return;
+            }
+            if (Overtime)
+            {
+                TickOvertime(dt);
+                return;
+            }
+            if (Landed)
+                return;
+
+            FloorT -= dt;
+            if (FloorT <= 0.0)
+            {
+                FloorN -= 1;
+                int k = Floors - FloorN; // floors passed: 1..floors
+                Speed = 4.0 + k * 1.6;
+                if (FloorN <= 0)
+                {
+                    StartFreefall();
+                    return;
+                }
+                FloorT = FloorTime(k);
+                Announce(GdFormat.F("FLOOR %d", FloorN));
+                Call("sfx", "ding", x: 1.0 + k * 0.03); // the floor bell
+                if (Dummy != null)
+                    SendDummyToBalcony();
+                if (!LabNoevents)
+                {
+                    int n = EventsFor(k, Alive.Count);
+                    for (int j = 0; j < n; j++)
+                        Event();
+                    if (k == 5)
+                    {
+                        RailGone = (int)(Rand.Randi() % 4);
+                        Announce("THE DOORS ARE STUCK OPEN", true);
+                    }
+                    if (k >= 2)
+                    {
+                        CracksDue += 1 + (Grid - 4) / 2;
+                        CrackAt = T + 1.5 + Rand.Randf() * 1.5;
+                    }
+                }
+            }
+        }
+
+        /// <summary>elevator.gd:652-690 the safety demo (first floor): the dummy lands on the right edge, the floor
+        /// tips, the railing drops and he is shoved off.</summary>
+        public void TickDemo()
+        {
+            double e = DemoTime - FloorT;
+            var side = new Vector3((float)(Half - 0.55), 0f, 0f); // the right edge (as the camera sees it)
+            if (DemoStep == 0 && e >= 0.8)
+            {
+                DemoStep = 1;
+                Vector3 at = PlatformXf * (side + GdVec.Up * 3.0f);
+                Dummy = new ElvBody { Tag = "prop", Mass = 110.0, Pos = at };
+                Call("spawn", "prop", "characters/character-male-c", v: at, x: 110.0);
+            }
+            else if (DemoStep == 1 && e >= 2.2)
+            {
+                DemoStep = 2;
+                Announce("IT TIPS TOWARD THE WEIGHT", true);
+            }
+            else if (DemoStep == 2 && e >= 4.8)
+            {
+                DemoStep = 3;
+                Announce("FALL OFF = YOU'RE OUT", true);
+            }
+            else if (DemoStep == 3 && e >= 7.2)
+            {
+                DemoStep = 4;
+                Announce("LAST ONE ON WINS", true);
+            }
+            // the railing on the dummy's side drops and he gets shoved off
+            if (DemoStep >= 3 && DemoStep < 4 && Dummy != null)
+            {
+                RailDrop[3] = GdMath.MoveToward(RailDrop[3], 3.0, 0.2);
+                Vector3 output = PlatformXf.X;
+                Call("force", Dummy.Tag, v: (output * 5.0f - new Vector3(Dummy.Vel.X, 0f, Dummy.Vel.Z)) * 4.0f * (float)Dummy.Mass);
+            }
+            if (Dummy != null && Dummy.Pos.Y < -1.5)
+                SendDummyToBalcony();
+        }
+
+        /// <summary>elevator.gd:673-683</summary>
+        public void SendDummyToBalcony()
+        {
+            Fx("poof", Dummy!.Pos, 1.0);
+            Call("despawn", Dummy.Tag);
+            Dummy = null;
+            Call("spawn", "prop", "characters/character-male-c", v: Balcony + new Vector3((float)(-BalconyW / 2 + 0.8), 0.9f, -1.0f), x: 110.0);
+        }
+
+        /// <summary>elevator.gd:992-994 Riders standing on the floor (not already sliding off or falling).</summary>
+        public List<ElvBody> Standing()
+        {
+            var output = new List<ElvBody>();
+            foreach (var p in Riders())
+                if (OnPlatform(p.Pos, 1.6) && p.Pos.Y > 0.4 && p.Vel.Y > -2.0)
+                    output.Add(p);
+            return output;
+        }
+
+        /// <summary>elevator.gd:1000-1014 _event's head: pick (or take the forced one), swap the ones that can't run,
+        /// book it, then run the body (<see cref="EventBody"/>, engine). Returns the event.</summary>
+        public string Event(string forced = "", double durCap = 99.0)
+        {
+            string e = forced != "" ? forced : NextEvent();
+            // hijinks that need something to work on
+            if (e == "TELEPORTER MALFUNCTION" && Standing().Count < 2)
+                e = "BEES";
+            if ((e == "TRAP DOOR" && TrapT >= 0.0) || (e == "THE FLOOR IS LAVA" && LavaT >= 0.0) || (e == "LOW BEAM" && Beam))
+                e = "BOWLING BALL RAIN";
+            LabEvents += 1;
+            LabRecent = LabRecent == "" || LabFloor != FloorN ? e : LabRecent + "+" + e;
+            LabFloor = FloorN;
+            EventName = e;
+            if (forced == "")
+                Announce(e, true);
+            double dur = Math.Min(FloorT + 1.0, durCap);
+            EvUntil.Add(T + Math.Min(dur, 6.0));
+            Call("event", e);
+            EventBody?.Invoke(e, dur);
+            return e;
+        }
+
+        /// <summary>elevator.gd:894-945 the running hazards: grease, wind, bouncy floor, the low beam, lava and the
+        /// large uncles.</summary>
+        public void TickHazards(double dt)
+        {
+            if (GreaseT > 0.0)
+            {
+                GreaseT -= dt;
+                if (GreaseT <= 0.0)
+                {
+                    for (int i = 0; i < TileXf.Count; i++)
+                        if (TileXf[i] != null)
+                            Call("slip", Tag(i), b: false);
+                }
+            }
+            if (WindT > 0.0)
+            {
+                WindT -= dt;
+                double gust = 0.6 + 0.4 * Math.Sin(T * 3.0);
+                foreach (var p in Riders())
+                    Call("force", p.Tag, v: WindDir * (float)(GreaseT > 0.0 ? 2.0 : 5.0) * (float)gust * (float)p.Mass);
+            }
+            if (BounceT > 0.0)
+            {
+                BounceT -= dt;
+                BounceNext -= dt;
+                if (BounceNext <= 0.0)
+                {
+                    BounceNext = 1.1;
+                    Fx("poof", PlatformXf.Origin, 1.5);
+                    foreach (var p in Riders())
+                    {
+                        if (OnPlatform(p.Pos, 1.4) && p.Vel.Y < 1.0)
+                        {
+                            Vector3 sideV = new Vector3((float)Rand.RandfRange(-1, 1), 0f, (float)Rand.RandfRange(-1, 1)) * 1.2f;
+                            Call("imp", p.Tag, v: (GdVec.Up * 6.5f + sideV) * (float)p.Mass);
+                        }
+                    }
+                }
+            }
+            if (BeamT >= 0.0)
+            {
+                BeamT += dt;
+                double k = GdMath.Clamp((BeamT - 0.9) / BeamTime, 0.0, 1.0); // sits at the edge for a moment first
+                double s = GdMath.Lerp(-Half - 0.6, Half + 0.6, k) * BeamDir;
+                Vector3 lp = BeamAxis == 0 ? new Vector3((float)s, 0.45f, 0f) : new Vector3(0f, 0.45f, (float)s);
+                BeamXf = PlatformXf * ElvXf.AxisAngle(GdVec.Up, (float)(BeamAxis == 0 ? 0.0 : Math.PI / 2), lp);
+                if (BeamT >= BeamTime + 1.2)
+                {
+                    Call("despawn", "beam");
+                    Beam = false;
+                    BeamT = -1.0;
+                }
+            }
+            if (LavaT >= LavaWarn)
+            {
+                foreach (var p in Riders())
+                {
+                    int t = TileAt(p.Pos);
+                    if (t >= 0 && LavaTiles.Contains(t) && TileState[t] == 4 && OnPlatform(p.Pos, 1.3) && T >= LavaCd.Get(p.Pid, 0.0))
+                    {
+                        LavaCd[p.Pid] = T + 0.8;
+                        Vector3 loc = TileLocal(t);
+                        Vector3 away = -new Vector3(loc.X, 0f, loc.Z).Normalized();
+                        Call("imp", p.Tag, v: (GdVec.Up * 6.0f + away * 2.5f) * (float)p.Mass);
+                        Call("knock", p.Tag, x: 0.4);
+                        Fx("poof", p.Pos, 0.6);
+                    }
+                }
+            }
+            // Large Uncle shuffles toward the low side of the floor (he does not care about your balance)
+            foreach (var u in Uncles.ToArray())
+            {
+                Vector3 up = PlatformXf.Y;
+                Vector3 downhill = GdVec.Down - up * up.Dot(GdVec.Down);
+                downhill.Y = 0f;
+                Vector3 want = downhill.LengthGd() > 0.02 ? downhill.Normalized() * 1.1f : -new Vector3(u.Pos.X, 0f, u.Pos.Z).Normalized() * 0.6f;
+                Vector3 hv = new Vector3(u.Vel.X, 0f, u.Vel.Z);
+                if (OnPlatform(u.Pos, 2.5))
+                    Call("force", u.Tag, v: (want - hv) * 3.0f * (float)u.Mass);
+            }
+        }
+
+        // ------------------------------------------------------------------ hecklers: DOOM buttons and the comeback
+
+        /// <summary>elevator.gd:1148-1163 cooldowns, the caps and the LEDs.</summary>
+        public void TickHecklers(double dt)
+        {
+            DoomShared = Math.Max(0.0, DoomShared - dt);
+            for (int i = 0; i < 3; i++)
+            {
+                DoomCdLeft[i] = Math.Max(0.0, DoomCdLeft[i] - dt);
+                CapNow[i] = CapPos(i, DoomCdLeft[i] > 0.0);
+                // the LED: its name when it works, the seconds until it does, a dash while it can't
+                double wait = Math.Max(DoomCdLeft[i], DoomShared);
+                string bid = "doom" + GdFormat.Str(i);
+                if (!DoomReady() || Winner != 0)
+                    Call("led", bid, "-");
+                else if (wait > 0.0)
+                    Call("led", bid, GdFormat.F("%d", GdMath.CeilI(wait)));
+                else if (ActiveEvents() >= MaxActive)
+                    Call("led", bid, "WAIT");
+                else
+                    Call("led", bid, DoomNames[i]);
+            }
+        }
+
+        /// <summary>elevator.gd:1183-1185 World buttons: only hecklers (out players) may press.</summary>
+        public bool ButtonEnabled(int pid, string bid) =>
+            Players.TryGetValue(pid, out var p) && p.Eliminated && !p.Benched && DoomFree((int)GdVar.Int(bid.Substring(4)));
+
+        /// <summary>elevator.gd:1193-1196</summary>
+        public void ButtonRefused(int pid, string bid)
+        {
+            if (Players.TryGetValue(pid, out var p) && !p.Eliminated)
+                Call("flash", bid, "OUT ONLY", i: pid);
+        }
+
+        /// <summary>elevator.gd:1199-1201</summary>
+        public void OnButton(int pid, string bid)
+        {
+            if (bid.StartsWith("doom", StringComparison.Ordinal))
+                PressDoom(pid, (int)GdVar.Int(bid.Substring(4)));
+        }
+
+        /// <summary>elevator.gd:1204-1213</summary>
+        public void PressDoom(int pid, int i)
+        {
+            if (!DoomFree(i))
+                return;
+            DoomCdLeft[i] = DoomCd;
+            DoomShared = DoomSharedCd;
+            var pool = DoomPools[i];
+            string e = Event(pool[(int)(Rand.Randi() % (uint)pool.Length)], 6.0);
+            DoomPresses[pid] = DoomPresses.Get(pid, 0) + 1;
+            Announce(e, true);
+            Fx("poof", CapPos(i, false), 0.6);
+        }
+
+        /// <summary>elevator.gd:1236-1258 A heckler landed a pie on a rider: two of those and they jump back on (once,
+        /// only players who started the round as riders (review 3.2 S4), and not on the last floors).</summary>
+        public void HecklerHit(int pid)
+        {
+            if (!ComebackOpen(pid))
+                return;
+            ComebackHitsOf[pid] = ComebackHitsOf.Get(pid, 0) + 1;
+            Players.TryGetValue(pid, out var p);
+            if (ComebackHitsOf[pid] < ComebackHits || p == null)
+                return;
+            int best = -1;
+            double bd = 1e9;
+            for (int i = 0; i < TileState.Count; i++)
+            {
+                if (TileState[i] == 0)
+                {
+                    double d = TileLocal(i).LengthGd();
+                    if (d < bd)
+                    {
+                        bd = d;
+                        best = i;
+                    }
+                }
+            }
+            if (best < 0)
+                return;
+            CameBack[pid] = true;
+            p.Eliminated = false;
+            p.GravityScale = 1.0;
+            Alive[pid] = true;
+            FellT.Remove(pid);
+            Respawn(p, PlatformXf * TileLocal(best) + GdVec.Up * 2.5f);
+            Fx("poof", p.Pos, 1.0);
+            Announce(GdFormat.F("%s IS BACK", p.PName), true);
+        }
+
+        /// <summary>elevator.gd:1289-1301</summary>
+        public ElvHud Hud()
+        {
+            string center = "";
+            if (FreefallT > 0.0)
+                center = "FREE FALL!";
+            else if (Overtime)
+                center = "SUDDEN DEATH";
+            string fl = FloorN <= 0 ? "G" : GdFormat.Str(FloorN);
+            var back = new GdDict<int, long>();
+            foreach (var kv in ComebackHitsOf)
+                if (ComebackOpen(kv.Key))
+                    back[kv.Key] = kv.Value;
+            return new ElvHud
+            {
+                Title = Title, Timer = Overtime ? OtT : -1.0, Center = center,
+                Chips = GdFormat.F("FLOOR %s  ·  %d ON", fl, Alive.Count), Back = back, Fl = Floors,
+            };
+        }
+
+        /// <summary>elevator.gd:1332-1341 Everyone who rode, best first: the winner, then whoever fell last.</summary>
+        public List<int> FinishOrder()
+        {
+            var ids = new List<int>();
+            var all = Starters.Keys();
+            all.AddRange(CameBack.Keys());
+            foreach (int pid in all)
+                if (!ids.Contains(pid) && Players.Has(pid))
+                    ids.Add(pid);
+            GdSort.Custom(ids, (a, b) =>
+            {
+                if (a == Winner || b == Winner)
+                    return a == Winner;
+                return FellT.Get(a, 1e9) > FellT.Get(b, 1e9);
+            });
+            return ids;
+        }
+
+        /// <summary>mode.gd is_bot_id: roster bots, and bodies not in the roster (outside labs).</summary>
+        bool IsBotId(int pid)
+        {
+            if (NetBots.Get(pid, false))
+                return true;
+            if (NetNames.Has(pid))
+                return false;
+            return !(Lab != "" && Players.Has(pid));
+        }
+
+        /// <summary>mode.gd:316-325 top_of</summary>
+        int TopOf(GdDict<int, double> d)
+        {
+            int best = 0;
+            double bv = -1.0; // (as before: a value of -1 or less never takes a title)
+            foreach (var kv in d)
+            {
+                if (IsBotId(kv.Key))
+                    continue;
+                if (kv.Value > bv)
+                {
+                    bv = kv.Value;
+                    best = kv.Key;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>mode.gd:359-380 award: "Title: name (value)" for the top entry, recorded with its detail.</summary>
+        int AwardLine(List<string> lines, GdDict<int, double> d, string fmt, string kind = AwardKind.Fame)
+        {
+            if (d.IsEmpty)
+                return 0;
+            int b = TopOf(d);
+            if (b == 0 || !Players.Has(b) && !NetNames.Has(b))
+                return 0;
+            long v = (long)d[b];
+            int pct = 0;
+            foreach (char c in fmt)
+                if (c == '%')
+                    pct++;
+            if (pct <= 1)
+                lines.Add(GdFormat.F(fmt, PNameOf(b)));
+            else
+                lines.Add(GdFormat.F(fmt, PNameOf(b), v));
+            string t = fmt.Split(':')[0].Trim();
+            Awarded.Add(new Award(b, t, kind));
+            // The results card's hover detail: what's after the name, without the brackets ("12 outs").
+            string rest = fmt.Contains(":") ? fmt.Split(':')[1] : "";
+            rest = rest.Contains("%s") ? rest.Substring(rest.IndexOf("%s", StringComparison.Ordinal) + 2) : "";
+            if (rest.Contains("%"))
+                rest = GdFormat.F(rest, v);
+            rest = rest.Trim();
+            if (rest.StartsWith("(", StringComparison.Ordinal))
+                rest = rest.Substring(1);
+            if (rest.EndsWith(")", StringComparison.Ordinal))
+                rest = rest.Substring(0, rest.Length - 1);
+            AwardDetail[GdFormat.F("%d|%s", b, t)] = rest.Trim();
+            return b;
+        }
+
+        static GdDict<int, double> D(GdDict<int, long> d)
+        {
+            var o = new GdDict<int, double>();
+            foreach (var kv in d)
+                o[kv.Key] = kv.Value;
+            return o;
+        }
+
+        /// <summary>elevator.gd:1344-1381</summary>
+        public string ResultsText()
+        {
+            foreach (var p in PlayerList())
+            {
+                p.GravityScale = 1.0;
+                p.ButtonMask = -1;
+            }
+            var lines = new List<string>();
+            if (Winner != 0)
+            {
+                string how = EndWhy switch
+                {
+                    "last" => "the last one on",
+                    "closest" => "nearest the middle when time ran out",
+                    "wipe" => "the last to fall",
+                    "solo" => "rode it all the way down",
+                    _ => "",
+                };
+                lines.Add(GdFormat.F("%s WINS THE ELEVATOR (%s)", PNameOf(Winner), how));
+                Awarded.Add(new Award(Winner, "Last one on the elevator", AwardKind.Win));
+            }
+            else
+                lines.Add(GdFormat.F("NOBODY SURVIVED THE ELEVATOR (made it to floor %d).", Math.Max(FloorN, 0)));
+            var order = FinishOrder();
+            for (int i = 0; i < order.Count; i++)
+            {
+                int pid = order[i];
+                string f = pid == Winner ? "" : GdFormat.F("  (out at %s)", FloorOf(pid));
+                lines.Add(GdFormat.F("%d. %s%s", i + 1, PNameOf(pid), f));
+            }
+            lines.Add("");
+            AwardLine(lines, KnockedOff, "Bouncer: %s (%d riders knocked off)");
+            AwardLine(lines, PieHits, "Heckler of the day: %s (%d pies landed)");
+            AwardLine(lines, D(DoomPresses), "Agent of doom: %s (%d buttons pressed)");
+            var back = new GdDict<int, double>();
+            foreach (var kv in CameBack)
+                back[kv.Key] = 1;
+            AwardLine(lines, back, "Comeback kid: %s (pied their way back on)");
+            if (FirstOff != 0 && StartedWith > 1)
+            {
+                lines.Add(GdFormat.F("First off the elevator: %s", PNameOf(FirstOff)));
+                Awarded.Add(new Award(FirstOff, "First off the elevator", AwardKind.Shame));
+            }
+            return string.Join("\n", lines);
+        }
+
+        /// <summary>elevator.gd:1387-1389</summary>
+        public string FloorOf(int pid)
+        {
+            int f = FellFloor.Get(pid, -1);
+            return f < 0 ? "?" : (f <= 0 ? "G" : GdFormat.F("floor %d", f));
         }
     }
 }

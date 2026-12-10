@@ -161,6 +161,8 @@ var award_detail := {}
 
 func respawn(p, where = null) -> void:
 	game._log.append(["respawn", p.tag, [where.x, where.y, where.z]])
+	p.global_position = where   # (mode.gd respawn: the body is there at once, at rest)
+	p.linear_velocity = Vector3.ZERO
 
 
 func stock_pies(_at: Vector3, n := 4, _spread := 3.0) -> void:
