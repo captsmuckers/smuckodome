@@ -19,7 +19,8 @@
         "SmuckoDome.Modes.TugOfWar",
         "SmuckoDome.Modes.TapeBridge",
         "SmuckoDome.Modes.Bumper",
-        "SmuckoDome.Modes.Elevator"
+        "SmuckoDome.Modes.Elevator",
+        "SmuckoDome.Modes.Artillery"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
