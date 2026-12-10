@@ -162,6 +162,14 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual("", m.LabM.Get("man_it", "x"), "MAN IT through the button path");
             Assert.Less(Num(m, "land_err"), 1.0, "the shot lands on the predicted ring");
             Assert.AreEqual(11.4, Num(m, "tower_dmg"), 2.0, "a block on the tower: ~9-11 HP");
+            // P4-NS-11 ArcMatchesShot: the ring this screen draws is SiegeRules' landing for the synced turn and range.
+            var sh = R.Shot(0, R.Yaw(m.S, 0), m.S.Cats[0].Dist);
+            Debug.Log(GdFormat.F("PCLAB siege_arc: ring %.3f,%.3f shot %.3f,%.3f label %s, dot0 %.2f,%.2f,%.2f", (double)m.RingPos[0].X, (double)m.RingPos[0].Z,
+                (double)sh.Target.X, (double)sh.Target.Z, m.ArcLabel[0], (double)m.ArcPos[0][0].X, (double)m.ArcPos[0][0].Y, (double)m.ArcPos[0][0].Z));
+            Assert.IsTrue(m.RingShown[0]);
+            Assert.AreEqual(sh.Target.X, m.RingPos[0].X, 0.15, "the drawn ring is where the rules land it (x; the range syncs in dm)");
+            Assert.AreEqual(sh.Target.Z, m.RingPos[0].Z, 0.15, "(z)");
+            Assert.AreEqual(m.BarShown[1], (int)Math.Ceiling(m.S.Hp[1]), "the tower bar follows the synced HP");
         });
         /// <summary>P4-NS-13 siege_solo (Godot: a tire, land_err 1.51, tower_dmg 6.8).</summary>
         [UnityTest] public IEnumerator GunnerSolo() => RunLab("siege_solo", 30, m =>
@@ -248,7 +256,16 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(100.0, Num(m, "tower_hp"));
         });
         /// <summary>P4-NS-17 siege_upgrade (Godot: ok).</summary>
-        [UnityTest] public IEnumerator Upgrade() => RunLab("siege_upgrade", 10, m => Assert.IsTrue(Ok(m, "ok"), "upgrades, a refused rebuy, BRACE + refused second"));
+        [UnityTest] public IEnumerator Upgrade() => RunLab("siege_upgrade", 10, m =>
+        {
+            Assert.IsTrue(Ok(m, "ok"), "upgrades, a refused rebuy, BRACE + refused second");
+            // P4-NS-12 UiFromFlags: the screen's money and chips come from the synced turntable flags.
+            Debug.Log("PCLAB siege_ui: money " + m.UiMoney[0] + " chips [" + string.Join(",", m.UiChips[0]) + "] role " + m.UiRole + " phase " + m.UiPhase);
+            Assert.AreEqual(GdFormat.F("$%d", (long)m.S.Money[0]), m.UiMoney[0]);
+            CollectionAssert.IsSubsetOf(new[] { "PATCH 1/3", "RELOAD", "SPIKED" }, m.UiChips[0]);
+            StringAssert.StartsWith("RED", m.UiRole);
+            StringAssert.StartsWith("SIEGE", m.UiPhase);
+        });
         /// <summary>P4-NS-17 siege_buttons (Godot: ok).</summary>
         [UnityTest] public IEnumerator Buttons() => RunLab("siege_buttons", 15, m => Assert.IsTrue(Ok(m, "ok"), "every button pickable, refusals, MAN IT pull, no grab under a button"));
         /// <summary>P4-NS-18 siege_1v1 (Godot: BLUE took RED's tower at 66.7 s).</summary>

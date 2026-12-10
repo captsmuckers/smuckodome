@@ -276,6 +276,12 @@ namespace SmuckoDome.Modes.NeighborSiege
 
         public override void ServerTick(double dt)
         {
+            ServerTickRules(dt);
+            HostViewTick(dt);
+        }
+
+        void ServerTickRules(double dt)
+        {
             base.ServerTick(dt);
             _tick++;
             S.Clock += dt;
