@@ -61,7 +61,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator RoundSettings([ValueSource(nameof(GameIds))] string id)
         {
             MemorySettings.Process.Clear();
-            using var srv = SessionPeer.Server(7863, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(7814, dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             var m = new Dictionary<string, object>();
             var fails = new List<string>();

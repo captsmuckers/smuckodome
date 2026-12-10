@@ -5,6 +5,7 @@ using NUnit.Framework;
 using SmuckoDome.App;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Modes;
+using SmuckoDome.Core.Net;
 using SmuckoDome.Game;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -13,10 +14,10 @@ namespace SmuckoDome.Tests.PlayMode
 {
     /// <summary>P4-S-FW-07: the pre-match requests over Core PrematchClock + SettingsStore (PrematchNode), ported from
     /// prematch_lab.gd _force_lab (:218-237), _off_lab (:238-255, practice off: the slice's setting) and _afk_lab
-    /// (:391-435). Not yet: _away_lab (the AWAY team-plan reload) and _pv_settle_lab (practice running).</summary>
+    /// (:391-435) and _away_lab (:585-608, the AWAY team-plan reload).</summary>
     public class PrematchRequestsLabTests
     {
-        sealed class Lab : IDisposable
+        public sealed class Lab : IDisposable
         {
             public SessionPeer Srv = null!;
             public PrematchNode Pg = null!;
@@ -27,11 +28,24 @@ namespace SmuckoDome.Tests.PlayMode
             public void Dispose() => Srv.Dispose();
         }
 
-        static Lab Open(ushort port, int standIns)
+        /// <summary>The build's modes, with one mode's META type swapped (a game with sides for the AWAY lab: Godot's runs
+        /// in tug, not ported yet).</summary>
+        public sealed class TypedRegistry : SmuckoDome.Game.Modes.IModeRegistry
+        {
+            readonly ModeRegistry _r = new ModeRegistry();
+            readonly string _id, _type;
+            public TypedRegistry(string id, string type) { _id = id; _type = type; }
+            public bool Has(string id) => _r.Has(id);
+            public SmuckoDome.Game.Modes.ModeBase Create(string id, GameObject host) => _r.Create(id, host);
+            public SmuckoDome.Game.Modes.ModeMeta? MetaOf(string id) => id == _id && _r.MetaOf(id) is { } m ? m with { Type = _type } : _r.MetaOf(id);
+            public IReadOnlyList<string> Ids => _r.Ids;
+        }
+
+        public static Lab Open(ushort port, int standIns, SmuckoDome.Game.Modes.IModeRegistry? modes = null)
         {
             PrematchNode.Played.Clear();
             MemorySettings.Process.Clear();
-            var lab = new Lab { Srv = SessionPeer.Server(port, dedicated: false, modes: new ModeRegistry()) };
+            var lab = new Lab { Srv = SessionPeer.Server(port, dedicated: false, modes: modes ?? new ModeRegistry()) };
             lab.Srv.Manual = true;
             lab.Gs.PrematchOn = true;
             var players = (GdDict<int, RosterEntry>)lab.Gs.Roster.Players;
@@ -57,7 +71,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PrematchForce()
         {
-            using var lab = Open(7864, 3);
+            using var lab = Open(7815, 3);
             var pg = lab.Pg;
             var log = new Dictionary<string, object?>();
             lab.Tick(1.0);
@@ -83,7 +97,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PrematchOff()
         {
-            using var lab = Open(7865, 3);
+            using var lab = Open(7816, 3);
             var pg = lab.Pg;
             var log = new Dictionary<string, object?>();
             lab.Tick(1.0);
@@ -105,7 +119,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PrematchAfk()
         {
-            using var lab = Open(7866, 1);
+            using var lab = Open(7817, 1);
             var pg = lab.Pg;
             var c = pg.Clock;
             var vals = pg.Store.Values;
@@ -137,6 +151,45 @@ namespace SmuckoDome.Tests.PlayMode
             foreach (var k in new[] { "guest_refused", "suggest", "no_offer_yet", "cooldown", "offer", "acting", "acting_set", "acting_no_topup", "acting_no_reset" })
                 ok = ok && (bool)log[k]!;
             Report("prematch_afk", log, ok);
+        }
+
+        /// <summary>_away_lab (prematch_away, tug in Godot; here sprinkler_jump typed "Teams"): 2 of 4 ready when the soft
+        /// clock runs out: the other 2 are AWAY; the level reloads once with the 2 who are here on different teams and the
+        /// AWAY ones added last (2 v 2); an AWAY stand-in's first input brings them back.</summary>
+        [UnityTest]
+        public IEnumerator PrematchAway()
+        {
+            using var lab = Open(7818, 3, new TypedRegistry("sprinkler_jump", "Teams"));
+            var pg = lab.Pg;
+            var log = new Dictionary<string, object?>();
+            log["role_game"] = pg.RoleGame();
+            lab.Tick(0.5);
+            pg.Ask(1, "ready");
+            pg.Ask(901, "ready");
+            var modeBefore = lab.Gs.Mode;
+            pg.Clock.T = 0.2;   // the soft clock runs out: the 2 who aren't READY are AWAY
+            lab.Until(() => lab.Gs.State == "play" && pg.Events.Contains("go"));
+            var plan = lab.Gs.Mode!.TeamPlan;
+            var n = new int[2];
+            foreach (var kv in plan)
+                n[Math.Clamp(kv.Value, 0, 1)] += 1;
+            log["away"] = pg.Clock.Away.Keys();
+            log["split"] = plan.Has(1) && plan.Has(901) && plan[1] != plan[901];
+            log["even"] = n[0] == 2 && n[1] == 2;
+            log["reloaded"] = pg.SwitchWhy == "AWAY players" && !ReferenceEquals(modeBefore, lab.Gs.Mode) && pg.Events.FindAll(e => e == "switch").Count == 1;
+            log["away_last"] = plan.Has(902) && plan.Has(903) && plan[902] != plan[903];
+            log["still_away"] = lab.Gs.Mode.IsAway(902) && lab.Gs.Mode.IsAway(903);
+            lab.Tick(0.2);
+            lab.Gs.Inputs[902] = InputFrame.Of(new System.Numerics.Vector2(1, 0), 0);   // Stand1's first input: back
+            lab.Tick(0.3);
+            log["back"] = !pg.Clock.Away.Has(902) && pg.Clock.Away.Has(903) && !lab.Gs.Mode.IsAway(902) && lab.Gs.Mode.IsAway(903);
+            log["how"] = pg.Clock.How;
+            yield return null;
+            var away = (List<int>)log["away"]!;
+            bool ok = away.Count == 2 && away.Contains(902) && away.Contains(903) && pg.Clock.How == "time" && pg.Events.Contains("away_back");
+            foreach (var k in new[] { "role_game", "split", "even", "reloaded", "away_last", "still_away", "back" })
+                ok = ok && (bool)log[k]!;
+            Report("prematch_away", log, ok);
         }
     }
 }

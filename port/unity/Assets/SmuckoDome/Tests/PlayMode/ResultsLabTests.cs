@@ -21,7 +21,7 @@ namespace SmuckoDome.Tests.PlayMode
             SprinklerJumpMode.LabOverride = "sj_match";   // (7 filler bots + the host playing like a bot: a whole match)
             try
             {
-                using var srv = SessionPeer.Server(7858, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(7808, dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 var gs = srv.Session;
                 gs.ServerLoadMode("sprinkler_jump");
@@ -62,7 +62,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator EndMatchByHost()
         {
-            using var srv = SessionPeer.Server(7859, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(7809, dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             var gs = srv.Session;
             gs.ServerLoadMode("sprinkler_jump");

@@ -10,7 +10,7 @@
 # Prints one PASS/FAIL line per test class, the first failures in full (message + top of the stack), compile errors
 # when it doesn't compile, and last one line:  GATE <filter> PASS|FAIL <passed>/<total>
 # Exit 0 only on PASS (at least one test ran, all passed, not locked-out). Runs headless (-batchmode -nographics);
-# tests use LAB_PORT 7800-7999. Never run it while another Unity has port/unity open, or during a Godot release test.
+# tests use LAB_PORT (the PC uses 7800-7849, the VM 7850-7899). Never run it while another Unity has port/unity open, or during a Godot release test.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PROJ="$REPO/port/unity"

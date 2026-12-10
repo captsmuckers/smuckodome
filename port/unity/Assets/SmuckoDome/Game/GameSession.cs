@@ -184,16 +184,19 @@ namespace SmuckoDome.Game
                     TakeInputs();
                     Buttons?.Filter(Inputs);   // (mode.gd:826-844 wb_pre)
                     Buttons?.Tick(dt);
+                    bool practicing = false;
                     if (State == "play")
                     {
                         DriveNetBots(dt);   // game.gd:377 Spectator.drive_net_bots: --bot clients play with mode.BotInput
                         Mode.ServerTick(dt);
                         if (Mode != null && Mode.Scoring != null)   // game.gd:381 mode.count_play_time (match-length pay, the card's rows)
                             Mode.Scoring.CountPlayTime(PlayersByPeer.Keys(), dt);
+                        practicing = PrematchN != null && PrematchN.PracticeTick(dt);   // game.gd:384-385
                     }
                     else if (State == "intro")
                         PrematchN?.Tick(dt);   // (game.gd:373-375: the screen's clock; the mode waits)
-                    if (State == "play" && ModeId != "lobby" && Mode.IsOver())
+                    if (practicing) { }   // practice never ends on the mode's win (no results, no pay); the pre-match ends it
+                    else if (State == "play" && ModeId != "lobby" && Mode != null && Mode.IsOver())
                         ShowCard(ResultsFlow.Finish(this), ResultsFlow.ResultsTime);   // game.gd:386-387 finish_match
                     else if (State == "results")
                     {
@@ -477,12 +480,26 @@ namespace SmuckoDome.Game
         public void ServerLoadMode(string id)
         {
             PrematchN ??= new PrematchNode(this);
-            PrematchN.BeforeLoad(id);   // prematch.gd before_load: the settings for this load (mode.setting() reads them)
             State = "play";
+            // game.gd:183-184: practice in and out, a practice restart, the AWAY / level switch: the same teams
+            GdDict<int, int>? keepPlan = Mode != null && PrematchN.KeepsPlan && id == ModeId ? Mode.TeamPlan.Duplicate() : null;
+            PrematchN.BeforeLoad(id);   // prematch.gd before_load: the settings for this load (mode.setting() reads them)
+            if (Mode != null && ModeId != "lobby" && keepPlan == null)
+                TeamsPlanner.RememberTeams(Mode.Teams, RosterNames());   // game.gd:187-188: the next team game mixes people up
             Bcast(new LoadModeMsg { Id = id }, Delivery.Reliable);
             ClientLoadMode(id);
-            Mode!.ServerStart();
+            // game.gd:193-202: fresh teams that avoid recent teammates; spawning in plan order (RED, BLUE, RED...)
             var order = _roster.Players.Keys();
+            ReplayLevel = "";   // (read by the mode's BuildStatic: the practice round's level again)
+            if (id != "lobby")
+            {
+                Mode!.TeamPlan = keepPlan ?? TeamsPlanner.PlanPeers(RosterNames(), Rng);
+                order = Core.Teams.TeamPlanner.SpawnOrder(Mode.TeamPlan);
+                foreach (int pid in _roster.Players.Keys())   // (a kept plan misses people who joined during the screen / practice)
+                    if (!order.Contains(pid))
+                        order.Add(pid);
+            }
+            Mode!.ServerStart();
             for (int i = 0; i < order.Count; i++)
                 SpawnPlayer(order[i]);
             _roster.LogLine(GdFormat.F("Mode: %s", Mode.Title));
@@ -660,7 +677,19 @@ namespace SmuckoDome.Game
         public INetFacade Net => _net;
         public IRoster Roster => _roster;
         public GodotGlobalRandom Rng { get; }
-        public string ReplayLevel => "";
+        /// <summary>game.gd replay_level: the level a reload of the same mode builds ("" = the mode's own pick).</summary>
+        public string ReplayLevel { get; set; } = "";
+        /// <summary>scripts/teams.gd's static history: one planner per server.</summary>
+        public readonly Core.Teams.TeamPlanner TeamsPlanner = new Core.Teams.TeamPlanner();
+
+        /// <summary>Net.players as {peer: name} (teams.gd reads players[pid].name).</summary>
+        public GdDict<int, string> RosterNames()
+        {
+            var d = new GdDict<int, string>();
+            foreach (var kv in _roster.Players)
+                d[kv.Key] = kv.Value.Name;
+            return d;
+        }
         public ICameraRig? Rig => RigImpl;
         public IHud? Hud => null;
         public IPrematch? Prematch => PrematchN;

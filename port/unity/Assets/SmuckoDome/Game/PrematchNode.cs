@@ -50,6 +50,12 @@ namespace SmuckoDome.Game
         public readonly SettingsSchema Schema;
         public readonly List<string> Events = new List<string>();
         double _hudT;
+        /// <summary>prematch.gd:111 carry: what starts after a switching reload (1 practice, 0 the match).</summary>
+        public int Carry = -1;
+        /// <summary>prematch.gd:112 switched_from: the level the switch replaced (labs).</summary>
+        public string SwitchedFrom = "";
+        /// <summary>The last switching reload's reason (labs).</summary>
+        public string SwitchWhy = "";
 
         public PrematchNode(GameSession s)
         {
@@ -99,7 +105,20 @@ namespace SmuckoDome.Game
 
         /// <summary>prematch.gd:729-737 before_load(id): the settings open for the mode about to load (every server load,
         /// screen or not: mode.setting() reads them).</summary>
-        public void BeforeLoad(string id) => Store.Open(id, R.Players.Count);
+        public void BeforeLoad(string id)
+        {
+            if (id == "lobby")
+                return;
+            if (!(id == _s.ModeId && KeepsPlan) || Store.ModeId != id)
+                Store.Open(id, R.Players.Count);
+        }
+
+        /// <summary>prematch.gd:129-130 keeps_plan: this reload keeps the teams (a practice restart / return / end, a
+        /// level switch).</summary>
+        public bool KeepsPlan => Clock.Switching;
+
+        /// <summary>The mode's loaded level ("" for a mode without one).</summary>
+        string CurMap() => _s.Mode?.LevelKey() ?? "";
         public void MapAsk(int pid, string what, bool host) { }
         public bool AskAnyTime(int pid, string what, bool host) => false;
         /// <summary>prematch.gd:499-516 _suggest: a guest's "set:" on a row they can't change becomes a suggestion chip on
@@ -122,8 +141,109 @@ namespace SmuckoDome.Game
         public void BackToScreen(string why) { }
         public void LabEvent(string what) => Events.Add(what);
 
-        /// <summary>prematch.gd:696-720 _go_now (the match; practice is off): play, "GO!".</summary>
+        /// <summary>prematch.gd:614-656 _go, the host's part (after Core PrematchClock.Go made the AWAY list): a level
+        /// setting that changed since the level loaded, or AWAY players in a game with sides or an IT, reloads the mode
+        /// once (same teams, or the AWAY plan) and starts at once (Begin: switching). Else _go_now. (The map vote: TODO-L2.)</summary>
         public void Go(bool practice)
+        {
+            string level = "", why = "";
+            string lc = Store.LevelChanged(Clock.Humans());
+            if (lc != "")   // a level setting (BOTS...) changed since the level loaded: reload with it
+            {
+                level = CurMap();
+                why = lc + " changed";
+            }
+            if (!practice && !Clock.Away.IsEmpty && RoleGame() && _s.Mode != null)
+            {
+                var plan = PlanWithAway();   // balance the people who are here; the AWAY ones go last
+                if (!SamePlan(plan, _s.Mode.TeamPlan) || why != "")
+                {
+                    _s.Mode.TeamPlan = plan;
+                    if (why == "")
+                    {
+                        level = CurMap();
+                        why = "AWAY players";
+                    }
+                }
+            }
+            if (why != "")   // reload once (same teams, or the AWAY plan), then start at once (Begin: switching)
+            {
+                Clock.Switching = true;
+                Carry = practice ? 1 : 0;
+                SwitchedFrom = CurMap();
+                SwitchWhy = why;
+                _s.ReplayLevel = level;
+                R.LogLine(GdFormat.F("Pre-match: the level reloads (%s)", why));
+                Events.Add("switch");
+                _s.RequestMode(_s.ModeId);
+                return;
+            }
+            GoNow(practice);
+        }
+
+        static bool SamePlan(GdDict<int, int> a, GdDict<int, int> b)
+        {
+            if (a.Count != b.Count)
+                return false;
+            foreach (var kv in a)
+                if (!b.TryGetValue(kv.Key, out int t) || t != kv.Value)
+                    return false;
+            return true;
+        }
+
+        /// <summary>prematch.gd:659-664 _role_game: a game with sides or an IT (team balance and roles care who is here).</summary>
+        public bool RoleGame()
+        {
+            string ty = _s.Modes.MetaOf(_s.ModeId)?.Type ?? "";
+            return ty.Contains("Teams") || ty == "Crews" || ty == "1 vs All";
+        }
+
+        /// <summary>prematch.gd:667-679 _plan_with_away: teams for the people who are here (scripts/teams.gd plan_peers),
+        /// then the AWAY ones one by one on the smaller side.</summary>
+        public GdDict<int, int> PlanWithAway()
+        {
+            var here = new GdDict<int, string>();
+            foreach (var kv in R.Players)
+                if (!Clock.Away.Has(kv.Key))
+                    here[kv.Key] = kv.Value.Name;
+            var plan = _s.TeamsPlanner.PlanPeers(here, _s.Rng);
+            foreach (int pid in Clock.Away.Keys())
+            {
+                var n = new int[2];
+                foreach (var kv in plan)
+                    n[Math.Clamp(kv.Value, 0, 1)] += 1;
+                plan[pid] = n[0] <= n[1] ? 0 : 1;
+            }
+            return plan;
+        }
+
+        /// <summary>prematch.gd:687-693 _away_tick (every play tick): an AWAY person is back on their first input.</summary>
+        public void AwayTick()
+        {
+            foreach (int pid in Clock.Away.Keys())
+            {
+                if (!_s.Inputs.TryGetValue(pid, out var i))
+                    continue;
+                if (i.Held != 0 || i.Move.Length() > 0.3f)
+                {
+                    Clock.Away.Remove(pid);
+                    R.LogLine(GdFormat.F("%s is back (was AWAY)", PlayerName(pid)));
+                    LabEvent("away_back");
+                }
+            }
+        }
+
+        /// <summary>prematch.gd:747-783 practice_tick, every play tick after the mode's: AWAY people coming back. True
+        /// while practice runs (the caller doesn't end the match on the mode's own win).</summary>
+        public bool PracticeTick(double dt)
+        {
+            if (!Clock.Away.IsEmpty)
+                AwayTick();
+            return false;
+        }
+
+        /// <summary>prematch.gd:696-720 _go_now (the match; practice is off): play, "GO!".</summary>
+        public void GoNow(bool practice)
         {
             _s.SetState("play");
             if (!(_s.Mode is Modes.RoundModeBase rm && rm.QuietGo))
@@ -140,10 +260,17 @@ namespace SmuckoDome.Game
         public bool Practicing => Clock.Practicing;
         public string StoreModeId => Store.ModeId;
 
-        /// <summary>prematch.gd:133-166 begin() for a fresh screen.</summary>
+        /// <summary>prematch.gd:133-166 begin(): a switching reload starts at once; else a fresh screen.</summary>
         public void Begin()
         {
             _s.SetState("intro");
+            if (Clock.Switching)   // a level setting's winner / the AWAY plan just loaded: straight on (no second screen)
+            {
+                Clock.Switching = false;
+                MapsBegin("", 0);
+                GoNow(Carry == 1);
+                return;
+            }
             Clock.Open();
             Events.Add("open");
             SendHud();

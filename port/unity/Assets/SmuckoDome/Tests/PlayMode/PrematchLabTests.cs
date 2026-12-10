@@ -22,7 +22,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator PrematchReady()
         {
             PrematchNode.Played.Clear();   // (static per process, like prematch.gd:68: a fresh screen, not a repeat)
-            using var srv = SessionPeer.Server(7856, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(7806, dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             srv.Session.PrematchOn = true;
             var gs = srv.Session;
@@ -99,7 +99,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator PrematchNet()
         {
             PrematchNode.Played.Clear();   // (static per process, like prematch.gd:68: a fresh screen, not a repeat)
-            using var srv = SessionPeer.Server(7857, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(7807, dedicated: false, modes: new ModeRegistry());
             srv.Session.PrematchOn = true;
             var node = SmuckoDome.Net.NetNode.Client("cl_Pm", allowMultiple: true);
             SessionPeer.RegisterAll(node.Facade);
@@ -107,7 +107,7 @@ namespace SmuckoDome.Tests.PlayMode
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             using var cl = new SessionPeer(node, r, new ModeRegistry());
-            cl.Node.StartClient("127.0.0.1", 7857);
+            cl.Node.StartClient("127.0.0.1", 7807);
             yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 2, 10, "the client registered");
             srv.Session.RequestMode("sprinkler_jump");
             yield return NetHandshakeTests.Until(() => cl.Session.LastPrematch != null && cl.Session.LastPrematch.Open, 10, "the client sees the screen");
