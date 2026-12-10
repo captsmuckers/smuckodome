@@ -56,7 +56,13 @@ namespace SmuckoDome.Core.Modes.Sentai
 
         public static int TargetOf(SentaiState s, int k) => throw new NotImplementedException("P4-SEN-10");
 
-        public static double TireOf(SentaiState s, SentaiKaiju k) => throw new NotImplementedException("P4-SEN-10");
+        /// <summary>tire(k): the kaiju's damage multiplier: 1 until TIRE's time into the phase, then up 1 per ramp,
+        /// times the share of people in its squad.</summary>
+        public static double TireOf(SentaiState s, SentaiKaiju k)
+        {
+            var tr = Tire[KPhase(k) - 1];
+            return 1.0 + Math.Max(0.0, k.Pt - tr[0]) / tr[1] * PeopleShare(s, k.Sq);
+        }
 
         public static bool SyncOk(SentaiState s, SentaiSquad q, List<int> ids, double win) => throw new NotImplementedException("P4-SEN-10");
 
