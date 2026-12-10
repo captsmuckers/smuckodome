@@ -15,7 +15,7 @@ namespace SmuckoDome.Core.Modes.BigRick
     /// players (out of bounds, trampoline), kegs, hoses, WOBBLE, chug, DESSERT (flop, cannon, wave, pool, cake,
     /// finale), the boss bar, decals, voice / sounds, results, bots, labs.
     /// </summary>
-    public static class RickRules
+    public static partial class RickRules
     {
         /// <summary>game.gd:55</summary>
         public static readonly string[] Courses = { "APPETIZERS", "MAIN COURSE", "DESSERT: LAST CALL" };
@@ -205,6 +205,28 @@ namespace SmuckoDome.Core.Modes.BigRick
             ["hiccup"] = new VoiceLine("hiccup", 1.0, "jump", 1.4), ["gulp"] = new VoiceLine("gulp", 1.0, "oof", 0.45),
             ["thud"] = new VoiceLine("stomp", 1.0, "impact_heavy", 0.5), ["sizzle"] = new VoiceLine("sizzle", 1.0, "steam", 1.4),
         };
+
+        /// <summary>game.gd:453-456 _voice: one of Rick's lines (at his head unless <paramref name="at"/>), its pitch
+        /// x randf_range(0.95, 1.05) from the global generator.</summary>
+        public static void PlayVoice(RickState s, GodotGlobalRandom g, RickEvents ev, string n, Vector3? at = null)
+        {
+            var v = Voice.Has(n) ? Voice[n] : new VoiceLine("", 1.0, "oof", 0.5);
+            Vector3 pos = at ?? RickRig.Head(s);
+            double pitch = v.Pitch * g.RandfRange(0.95, 1.05);
+            ev.Calls.Add(new RickCall(RickCallKind.Voice, 0, pitch, n, pos));
+        }
+
+        /// <summary>game.gd:438-439 _sound.</summary>
+        public static void Sound(RickEvents ev, string e, Vector3 pos, double size = 1.0, double pitch = 1.0) =>
+            ev.Calls.Add(new RickCall(RickCallKind.Sound, 0, size, e, pos, pitch));
+
+        /// <summary>game.fx(kind, pos, size): a local effect.</summary>
+        public static void Gfx(RickEvents ev, string kind, Vector3 pos, double size = 1.0) =>
+            ev.Calls.Add(new RickCall(RickCallKind.Gfx, 0, size, kind, pos));
+
+        /// <summary>game.announce(text, big).</summary>
+        public static void Say(RickEvents ev, string text, bool big = false) =>
+            ev.Calls.Add(new RickCall(RickCallKind.Say, 0, big ? 1.0 : 0.0, text));
 
         /// <summary>game.gd:263-270 _init: the camera and kill height (round_time = COURSE_TIME[0]).</summary>
         public const double CamDist = 13.0;
@@ -560,6 +582,7 @@ namespace SmuckoDome.Core.Modes.BigRick
                     i += 1;
                     continue;
                 }
+                Gfx(ev, "poof", e.Pos, 0.5);
                 DropFood(s, id, ev);
             }
         }
@@ -596,8 +619,8 @@ namespace SmuckoDome.Core.Modes.BigRick
         public static void GrillFlip(RickState s, int crewN, Func<int> newEid, GodotGlobalRandom g, RickEvents ev)
         {
             int n = g.RandiRange(3, 6);
-            ev.Calls.Add(new RickCall(RickCallKind.Voice, 0, 0, "sizzle", Grill + GdVec.Up));
-            ev.Calls.Add(new RickCall(RickCallKind.Sound, 0, 0.8, "splat", Grill + GdVec.Up, 0.6));
+            PlayVoice(s, g, ev, "sizzle", Grill + GdVec.Up);
+            Sound(ev, "splat", Grill + GdVec.Up, 0.8, 0.6);
             for (int k = 0; k < n; k++)
             {
                 float lx = (float)g.RandfRange(-15, 15);
@@ -678,7 +701,7 @@ namespace SmuckoDome.Core.Modes.BigRick
 
         /// <summary>game.gd:1047-1075 _tick_downs: the clock (tapping jump takes 0.5 s off), and a WIPE when the whole
         /// crew is down (he heals, everyone gets up).</summary>
-        public static void TickDowns(RickState s, RickRoster r, double dt, RickEvents ev)
+        public static void TickDowns(RickState s, RickRoster r, double dt, GodotGlobalRandom g, RickEvents ev)
         {
             foreach (int pid in s.Down.Keys())
             {
@@ -708,8 +731,8 @@ namespace SmuckoDome.Core.Modes.BigRick
                 BackUp(s, pid);
             s.Awake = Math.Min(s.Total, s.Awake + s.Total * WipeHeal);
             s.Wipes += 1;
-            ev.Said.Add((GdFormat.F("WIPE!  +%d%% AWAKE", GdMath.RoundI(WipeHeal * 100.0)), true));
-            ev.Calls.Add(new RickCall(RickCallKind.Voice, 0, 0, "laugh"));
+            Say(ev, GdFormat.F("WIPE!  +%d%% AWAKE", GdMath.RoundI(WipeHeal * 100.0)), true);
+            PlayVoice(s, g, ev, "laugh");
             foreach (var p in ps)
                 p.Knocked = 0.0;
         }
@@ -723,7 +746,7 @@ namespace SmuckoDome.Core.Modes.BigRick
 
         /// <summary>game.gd:1083-1093 on_slap: REVIVE_SLAPS slaps from friends get a DOWN player up
         /// (<paramref name="b"/> null = the slap hit something that isn't a player).</summary>
-        public static void OnSlap(RickState s, int a, RickBody? b)
+        public static void OnSlap(RickState s, int a, RickBody? b, RickEvents ev)
         {
             if (b == null)
                 return;
@@ -736,6 +759,7 @@ namespace SmuckoDome.Core.Modes.BigRick
                     BackUp(s, pid);
                     b.Knocked = 0.0;
                     s.Medic[a] = s.Medic.Get(a, 0) + 1;
+                    Gfx(ev, "poof", b.Pos + GdVec.Up, 0.6);
                 }
             }
         }

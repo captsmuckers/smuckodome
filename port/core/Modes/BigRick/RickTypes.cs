@@ -42,25 +42,46 @@ namespace SmuckoDome.Core.Modes.BigRick
         public RickAggro(double t, int pid, double amt) { T = t; Pid = pid; Amt = amt; }
     }
 
-    /// <summary>What a call asked the engine to do, in order.</summary>
+    /// <summary>What a call asked the engine to do, in order (the golden log form of each is in the comment).</summary>
     public enum RickCallKind
     {
-        /// <summary>add_points(Pid, F).</summary>
+        /// <summary>add_points(Pid, F): ["points", pid, n].</summary>
         Points,
-        /// <summary>_start(Text, the target Pid): the attack's voice line, windup pose and ground mark.</summary>
+        /// <summary>(the older golden cases only: _start recorded, not run) ["start", Text, Pid].</summary>
         Start,
-        /// <summary>p.knock(F) on Pid (the rules already raised RickBody.Knocked).</summary>
+        /// <summary>p.knock(F) on Pid (the rules already raised RickBody.Knocked): ["knock", pid, t].</summary>
         Knock,
-        /// <summary>_voice(Text, at Pos (null = his head)): one of Rick's lines.</summary>
+        /// <summary>_voice(Text): one of Rick's lines at Pos (his head when the call gave none), pitch F (VOICE pitch x
+        /// randf_range(0.95, 1.05)): _fx_all("_c_sfx", [sound, pos, pitch, stock, stock pitch]).</summary>
         Voice,
-        /// <summary>_sound(Text, Pos, F (size), F2 (pitch)).</summary>
+        /// <summary>_sound(Text, Pos, F (size), F2 (pitch)): _fx_all("_c_sound", [event, pos, size, pitch]).</summary>
         Sound,
         /// <summary>_fx_all("_c_decal", Args): a ground mark on every peer.</summary>
         Decal,
-        /// <summary>spawn food Pid (the eid) named Text at Pos, turned F about +Y, flying at Vel (null = still).</summary>
+        /// <summary>spawn a prop Pid (the eid) named Text at Pos, turned F about +Y, flying at Vel (null = still):
+        /// ["spawn", eid, name, pos, vel, basis.x].</summary>
         Spawn,
-        /// <summary>game.despawn(Pid) (the eid).</summary>
+        /// <summary>game.despawn(Pid) (the eid): ["despawn", eid].</summary>
         Despawn,
+        /// <summary>game.announce(Text, big = F != 0): ["say", text, big].</summary>
+        Say,
+        /// <summary>_fx_all(Text, Args) for the other client effects (_c_clear, _c_jiggle, _c_hop, _c_shake, _c_sound
+        /// jingle): ["fx", method, args].</summary>
+        FxAll,
+        /// <summary>game.fx(Text, Pos, F): a local effect (poof, splat, steam, slap, splash): ["gfx", kind, pos, size].</summary>
+        Gfx,
+        /// <summary>respawn(body Pid, Pos): ["respawn", pid, pos] (the rules already moved RickBody.Pos, zeroed Vel).</summary>
+        Respawn,
+        /// <summary>end_round(Args = the winners' peer ids): ["end_round", ids].</summary>
+        EndRound,
+        /// <summary>p.apply_central_force(Pos) on Pid: ["force", pid, f].</summary>
+        Force,
+        /// <summary>voice_range_boost(Pid, F): ["boost", pid, r].</summary>
+        Boost,
+        /// <summary>p.throw(F) by bot Pid: what it held flies at Vel (the rules already set it): ["throw", pid, c, v].</summary>
+        Throw,
+        /// <summary>buttons.aim_at(Pid, Text): a bot's hover: ["aim_at", pid, key].</summary>
+        AimAt,
     }
 
     /// <summary>One engine call (see <see cref="RickCallKind"/>).</summary>
@@ -104,7 +125,6 @@ namespace SmuckoDome.Core.Modes.BigRick
     public sealed class RickEvents
     {
         public List<RickCall> Calls = new List<RickCall>();
-        public List<(string Text, bool Big)> Said = new List<(string Text, bool Big)>();
     }
 
     /// <summary>The match state these rules use (game.gd:160-222; Rick's body, food, kegs' entities, the cake and the
@@ -122,8 +142,13 @@ namespace SmuckoDome.Core.Modes.BigRick
         public double Now;
         public bool Won;
         public double Yaw;
-        /// <summary>Rick's position (his body, engine side).</summary>
+        /// <summary>Rick's position (rick.global_position: the rules move him).</summary>
         public Vector3 RickPos;
+        /// <summary>What his body shows (rick.rotation.y, rick.pose, rick.restart): written by _push_rick each server
+        /// tick, so during a round tick the sockets use last tick's yaw and pose (RickRig).</summary>
+        public float RigYaw;
+        public string RigPose = "idle";
+        public int RigRestart;
         public int Target;
         public GdDict<int, double> Dealt = new GdDict<int, double>();
         public double Cool = 3.0;
