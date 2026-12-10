@@ -69,6 +69,8 @@ namespace SmuckoDome.Game.Entities
         public bool Parkour;
         int _prevButtons;
         double _airT;
+        /// <summary>Seconds off the ground (player.gd air_t; Sentai reads it).</summary>
+        public double AirT => _airT;
         double _jumpBuf;
         double _jumpCd;
         bool _airSlick;

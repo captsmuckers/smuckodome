@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Modes;
 using SmuckoDome.Core.Procgen;
+using SmuckoDome.Core.Modes.Sentai;
 using SmuckoDome.Core.Sentai;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Entities;
@@ -105,6 +106,8 @@ namespace SmuckoDome.Modes.Sentai
             CountdownFreeze = true;
             QuietGo = true;
             _subs.Add(LevelSeedSync.Hook((GameSession)Game));
+            ServerConfigure();
+            NetSetup();
         }
 
         void OnDestroy()
@@ -145,6 +148,7 @@ namespace SmuckoDome.Modes.Sentai
             LevelSeed = s;
             var L = Pg.Generate(s);
             Layout = L;
+            SentaiRules.BuildCity(S, L);   // (the rules' copy of the same city: buildings come down through its Show calls)
             int n = 0;
             for (int bi = 0; bi < L.Blocks.Count; bi++)
             {
@@ -370,7 +374,6 @@ namespace SmuckoDome.Modes.Sentai
         /// re-pick is SEN-03.)</summary>
         public override void OnPlayerSpawned(IPlayer p)
         {
-            base.OnPlayerSpawned(p);
             if (Game.Roster.Players.Has(p.PeerId))
                 LevelSeedSync.Send(Game, p.PeerId, LevelSeed);
         }

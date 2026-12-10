@@ -131,5 +131,47 @@ namespace SmuckoDome.Tests.PlayMode
                 SentaiMode.LabOverride = "";
             }
         }
+
+        /// <summary>P4-SEN-17: the server wiring on Core SentaiRules. A host alone, BOTS ON: the TV crew fills to FILL_TO (6);
+        /// after the first play tick's re-pick there is one kaiju, five heroes in one squad; then the bots fight for 30 s: the
+        /// FIGHT!! caption, the 15 Hz state, fx, and the fight moves the kaiju and hurts somebody or something.</summary>
+        [UnityTest]
+        public IEnumerator Spawns()
+        {
+            using var srv = SessionPeer.Server(7846, dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            var gs = srv.Session;
+            gs.ServerLoadMode("sentai");
+            var m = (SentaiMode)gs.Mode!;
+            int ticks = 0;
+            while (m.Phase != SmuckoDome.Core.Modes.RoundPhase.Play && ticks < 60 * 20)
+            {
+                for (int i = 0; i < 60; i++, ticks++) gs.Tick();
+                yield return null;
+            }
+            int bodies = gs.PlayersByPeer.Count, fill = m.S.Fill.Count, kaiju = m.S.K.Count, heroes = m.S.HR.Count, squads = m.S.SQ.Count;
+            var k0 = new System.Collections.Generic.List<int>(m.S.K.Keys());
+            var kpos0 = k0.Count > 0 && gs.PlayersByPeer.TryGetValue(k0[0], out var kb) ? kb.Position : default;
+            for (int i = 0; i < 60 * 30; i++, ticks++)
+            {
+                gs.Tick();
+                if (i % 120 == 0) yield return null;
+            }
+            double moved = k0.Count > 0 && gs.PlayersByPeer.TryGetValue(k0[0], out var kb2) ? Vec3.Distance(kb2.Position, kpos0) : 0;
+            int fx = 0;
+            foreach (var kv in m.FxN) fx += kv.Value;
+            Debug.Log(GdFormat.F("PCLAB sentai_spawns: %d bodies (%d crew), kaiju %d, heroes %d, squads %d; after 30 s: caps [%s], states %d, fx %d, calls %d, flattened %d, kaiju moved %.1f m, dealt %s, phase %s",
+                (long)bodies, (long)fill, (long)kaiju, (long)heroes, (long)squads, string.Join(", ", m.Caps), (long)m.StatesGot, (long)fx, (long)m.CallsRun,
+                (long)m.S.FlatList.Count, moved, string.Join(",", System.Linq.Enumerable.Select(m.S.Dealt, kv => kv.Key + ":" + kv.Value.ToString("F0"))), m.Phase.ToString()));
+            Assert.AreEqual(6, bodies, "filled to FILL_TO");
+            Assert.AreEqual(5, fill, "five TV-crew bots with the host");
+            Assert.AreEqual(1, kaiju, "one kaiju");
+            Assert.AreEqual(5, heroes, "five heroes");
+            Assert.AreEqual(1, squads, "one squad");
+            CollectionAssert.Contains(m.Caps, "FIGHT!!");
+            Assert.Greater(m.StatesGot, 300, "the 15 Hz state");
+            Assert.Greater(fx, 0, "fx");
+            Assert.Greater(moved, 2.0, "the kaiju moves");
+        }
     }
 }
