@@ -1,5 +1,5 @@
 // games/deadline/game.gd (pure statics) -> port/core/Modes/Deadline/DeadlineRules.cs,
-// against golden/deadline_rules (tools/port_export/deadline_rules.gd).
+// against golden/deadline_helpers (tools/port_export/deadline_helpers.gd).
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -30,7 +30,7 @@ namespace SmuckoDome.Core.Tests.Modes.Deadline
         }
 
         [Test]
-        public void Consts() => Golden.Run("deadline_rules", "consts", item => new Dictionary<string, object>
+        public void Consts() => Golden.Run("deadline_helpers", "consts", item => new Dictionary<string, object>
         {
             ["spawn_delay"] = D.SpawnDelay, ["spawn_min"] = D.SpawnMin, ["cap"] = D.Cap,
             ["weapons"] = D.Weapons.ToDictionary(kv => kv.Key, kv => (object)Weapon(kv.Value)),
@@ -49,7 +49,7 @@ namespace SmuckoDome.Core.Tests.Modes.Deadline
         });
 
         [Test]
-        public void Rounds() => Golden.Run("deadline_rules", "rounds", item =>
+        public void Rounds() => Golden.Run("deadline_helpers", "rounds", item =>
         {
             int r = item.In.Int("r");
             if (item.In.Has("kind"))
@@ -69,7 +69,7 @@ namespace SmuckoDome.Core.Tests.Modes.Deadline
         }
 
         [Test]
-        public void Guns() => Golden.Run("deadline_rules", "guns", item =>
+        public void Guns() => Golden.Run("deadline_helpers", "guns", item =>
         {
             var wd = Gun(item.In.Get("w"));
             var pk = item.In.StrList("perks").ToList();
@@ -94,7 +94,7 @@ namespace SmuckoDome.Core.Tests.Modes.Deadline
         });
 
         [Test]
-        public void Rays() => Golden.Run("deadline_rules", "rays", item =>
+        public void Rays() => Golden.Run("deadline_helpers", "rays", item =>
         {
             var o = ModeJson.Vec(item.In.Get("o"));
             var a = ModeJson.Vec(item.In.Get("a"));
@@ -114,7 +114,7 @@ namespace SmuckoDome.Core.Tests.Modes.Deadline
         }, Tol.Exact);
 
         [Test]
-        public void Pack() => Golden.Run("deadline_rules", "pack", item =>
+        public void Pack() => Golden.Run("deadline_helpers", "pack", item =>
         {
             var ps = new GdDict<int, long[]>();
             foreach (var row in item.In.List("rows"))

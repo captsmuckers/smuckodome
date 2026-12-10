@@ -25,7 +25,7 @@ namespace SmuckoDome.Core.Deadline
     /// 33-98, 122-145 (data) and 249-298 (cell_at, center, room_at, blocks). The rest of floor.gd (building,
     /// windows, wall buys, perks) is ported with the Deadline mode. Data copied as written; colours left out.
     /// </summary>
-    public static class Floor
+    public static partial class Floor
     {
         public const int X0 = -40;   // floor.gd:19
         public const int Z0 = -31;   // :20

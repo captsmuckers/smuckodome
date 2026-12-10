@@ -1,4 +1,4 @@
-{"area":"deadline_rules","case":"rounds","count":579,"generator":"tools/port_export/deadline_rules.gd","source":"games/deadline/game.gd","items":[
+{"area":"deadline_helpers","case":"rounds","count":579,"generator":"tools/port_export/deadline_helpers.gd","source":"games/deadline/game.gd","items":[
 {"id":"r=0 n=0","in":{"r":0,"n":0},"out":{"count":27,"cap":12,"delay":2.0,"hp":40.0,"clock":"8:00 AM","drill":false}},
 {"id":"r=0 n=1","in":{"r":0,"n":1},"out":{"count":27,"cap":16,"delay":2.0,"hp":40.0,"clock":"8:00 AM","drill":false}},
 {"id":"r=0 n=2","in":{"r":0,"n":2},"out":{"count":30,"cap":20,"delay":2.0,"hp":40.0,"clock":"8:00 AM","drill":false}},

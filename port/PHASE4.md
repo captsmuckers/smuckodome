@@ -2099,23 +2099,23 @@ it hooks the S-FW input order.
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-DL-01 | game.gd:69-247 (consts, state), interface design from engine calls in 405-4360 | port/core/Deadline/DeadlineTables.cs, DeadlineState.cs, IDeadlineHost.cs | DeadlineTablesTests (const spot checks) | Grid/Floor (done) | M | VM |
-| P4-DL-02 | exporter: floor.gd helpers + game.gd statics/rays/wire + stings + minimap plan | tools/port_export/deadline_rules.gd (areas `deadline_floor2`, `deadline_rules`, `deadline_wire`, `deadline_stings`, `deadline_map`) + golden | golden files | 01 | M | VM |
+| P4-DL-01 **done** | game.gd:69-247 (consts, state), interface design from engine calls in 405-4360 | port/core/Deadline/DeadlineTables.cs, DeadlineState.cs, IDeadlineHost.cs | DeadlineTablesTests (const spot checks; 4 tests pass) | Grid/Floor (done) | M | VM |
+| P4-DL-02 **done** | exporter: floor.gd helpers + game.gd statics/rays/wire + stings + minimap plan | tools/port_export/deadline_floor2.gd, deadline_rules.gd, deadline_wire.gd, deadline_stings.gd, deadline_map.gd (one file per area; shared `_deadline_game.gd` cuts game.gd) + golden (19 cases, export twice identical); stubs + tests for 03-09: DeadlineFloorTests (Tables / Helpers+Rules), DeadlineBasicsTests (Statics, Players, Picks, Box), DeadlineHitsTests (Rays, Wobble, Seen, Hits), DeadlineWireTests (Codes, Pack, State, ClBox), DeadlineStingsTests, DeadlineMapTests; fakes in port/tests/Deadline/DeadlineFakes.cs | golden files | 01 | M | VM |
 | P4-DL-03 | floor.gd:54-56, 103-247 | port/core/Deadline/Floor.Tables.cs | DeadlineFloorTests.Tables (`deadline_floor2`) | 02 | S | VM |
 | P4-DL-04 | floor.gd:269-290, 300-415, 499-503, 564-581 | Floor.Rules.cs | DeadlineFloorTests.Rules (door_costs, 200 box_start seeds, perk_order/_ok, gaps) | 03, Procgen/Seeded | S | VM |
 | P4-DL-05 | game.gd ranges of card 05 + 2446-2492 (~280, two files) | DeadlineRules.Basics.cs, DeadlineRules.Box.cs | DeadlineBasicsTests (`deadline_rules`) | 01, 02, 04 | S | VM |
-| P4-DL-06 | game.gd:1995-2122, 2167-2202, 2340-2364 | DeadlineHits.cs | DeadlineHitsTests (`deadline_rules` rays) | 01, 02 | S | VM |
+| P4-DL-06 | game.gd:1995-2122, 2167-2202, 2340-2364 | DeadlineHits.cs (+ ZHistory) and DeadlineRules.Hits.cs (_headshot, _hit, _earn, _mark, _bot_vary) | DeadlineHitsTests (`deadline_rules` rays, wobble, seen, hits) | 01, 02 | S | VM |
 | P4-DL-07 | game.gd:4454-4626 (payload build; the send stays engine) | DeadlineWire.cs | DeadlineWireTests (`deadline_wire` round-trip) | 05 | S | VM |
 | P4-DL-08 | stings.gd:13-108 | Stings.cs (float PCM) | DeadlineStingsTests (`deadline_stings` sample hashes) | 02 | S | VM |
 | P4-DL-09 | minimap.gd:119-165, 320-357 | MinimapPlan.cs (pixel grid, xform) | DeadlineMapTests (`deadline_map`) | 03 | S | VM |
 | P4-DL-10 | game.gd:7854-7892, 9571-9662 (data halves of path/seed labs) | port/tests/Deadline/DeadlineDataLabTests.cs | itself (map problems empty; 200 seeds) | 04 | S | VM |
-| P4-DL-11 | exporter: crowd sim + round/downs sessions with fake host (records host calls) | tools/port_export/deadline_sim.gd (areas `deadline_crowd`, `deadline_round`, `deadline_downs`) | golden | 01, 05 | M | VM |
-| P4-DL-12 | crowd.gd:21-62, 64-263 | port/core/Deadline/CrowdSim.cs | DeadlineCrowdTests A (`deadline_crowd`) | 11, Grid | S | VM |
+| P4-DL-11 **part done** (areas `deadline_crowd` (tools/port_export/deadline_crowd.gd; CrowdSim / CrowdSim.Move / CrowdWire stubs with ICrowdMode; DeadlineCrowdTests.Sessions) , `deadline_round` (tools/port_export/deadline_round.gd; DeadlineRules.Round.cs stub with DlSeams; DeadlineRoundTests.Sessions) and `deadline_downs` (tools/port_export/deadline_downs.gd; DeadlineRules.Downs.cs stub; DeadlineDownsTests.Sessions) done; still to do on tools/port_export/_deadline_game.gd: round B sessions (card 16: shift, elevator tick, midnight, wipe), the players tick (18), crowd hooks (19) and deaths/results (20), with their stubs + tests) | exporter: crowd sim + round/downs sessions with fake host (records host calls) | tools/port_export/deadline_sim.gd (areas `deadline_crowd`, `deadline_round`, `deadline_downs`) | golden | 01, 05 | M | VM |
+| P4-DL-12 | crowd.gd:21-62, 64-263 | port/core/Deadline/CrowdSim.cs | DeadlineCrowdTests.Sessions (`deadline_crowd`; one session test gates 12+13+14 together) | 11, Grid | S | VM |
 | P4-DL-13 | crowd.gd:264-482 | CrowdSim.Move.cs | DeadlineCrowdTests B | 12 | S | VM |
 | P4-DL-14 | crowd.gd:483-526 + decode half of 528-604 | CrowdWire.cs | DeadlineCrowdTests.Wire (12 B/coworker, <=400 B) | 12 | S | VM |
 | P4-DL-15 | game.gd:686-800, 936-998, 1019-1045 | DeadlineRules.Round.cs | DeadlineRoundTests A (`deadline_round`) | 11, 05 | S | VM |
 | P4-DL-16 | 299-338, 361-371, 593-622, 822-919, 1093-1152 | DeadlineRules.Shift.cs | DeadlineRoundTests B | 15 | S | VM |
-| P4-DL-17 | 3749-3930 | DeadlineRules.Downs.cs | DeadlineDownsTests (`deadline_downs`) | 11, 05 | S | VM |
+| P4-DL-17 | 3749-3930 | DeadlineRules.Downs.cs | DeadlineDownsTests.Sessions (`deadline_downs`: _hurt, _go_down, _revive, _bench, _to_balcony; _down_tick 3832-3887 is stubbed here but gated with card 21's weapons area) | 11, 05 | S | VM |
 | P4-DL-18 | 494-509, 1200-1276, 1289-1319, 2930-2964, 3991-4004 | DeadlineRules.Players.cs | DeadlineDownsTests.Players | 17 | S | VM |
 | P4-DL-19 | 4009-4219 | DeadlineRules.CrowdHooks.cs | DeadlineCrowdHookTests (`deadline_downs`) | 13, 17 | S | VM |
 | P4-DL-20 | 4228-4243, 4262-4360, 6842-6937 | DeadlineRules.Deaths.cs | DeadlineDeathsTests (kill pay, drops, results) | 19 | S | VM |
