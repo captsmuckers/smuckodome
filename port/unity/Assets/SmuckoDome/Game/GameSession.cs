@@ -457,6 +457,9 @@ namespace SmuckoDome.Game
         readonly OwnStateMsg _own = new OwnStateMsg();
         readonly NetWriter _ownW = new NetWriter();
 
+        /// <summary>Server: pid's input queue (null before its first input); labs read Overflowed / Starved.</summary>
+        public ServerInputQueue? InputQueueOf(int pid) => _queues.TryGetValue(pid, out var q) ? q : null;
+
         /// <summary>The last input the server applied for pid (OwnStateMsg.LastSeq).</summary>
         public uint LastApplied(int pid) => _queues.TryGetValue(pid, out var q) ? q.LastApplied : 0;
 

@@ -72,6 +72,10 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PredictedWalkTwoPercentLoss() => Run((ushort)7827, "60,10,2", 4);
 
+        /// <summary>A frame this long (3 FishNet ticks) is a hitch; the server's overflow it causes lands within the window.</summary>
+        const double HitchMs = 50.0;
+        const double HitchWindowMs = 500.0;
+
         static IEnumerator Run(ushort port, string lag, int maxCorrections)
         {
             var modes = new PredictModes();
@@ -136,20 +140,63 @@ namespace SmuckoDome.Tests.PlayMode
                 }
             };
             srv.AfterTick += onSrv;
+            // Frame hitches: client and server share this process, so a long frame (a GC, the editor under load in a
+            // full-suite run) makes both catch up several FishNet ticks at once; the client's inputs then reach the relay
+            // together and the server's queue (ServerInputQueue.MaxQueue 6) can overflow and drop the oldest. A dropped
+            // input is a real divergence, so its correction is the design working, not a prediction bug: such a
+            // correction is excused, but only if the server dropped inputs within HitchWindowMs after a frame longer
+            // than HitchMs (an overflow with no hitch before it fails the test). Every correction logs its context
+            // (frame time, overflow, starvation, acked vs applied seq, both positions) so the next one names its cause.
+            // (Measured here, 2026-12-10: a forced 300 ms frame mid-walk, with and without 12 busy CPU loops: 0-1
+            // overflows, 0 corrections; four full-suite runs: 0 corrections.)
+            var q = srv.Session.InputQueueOf(cpid)!;
+            int ov0 = q.Overflowed, ov = ov0, st0 = q.Starved, ovEvents = 0, ovUnexplained = 0, excused = 0, corrSeen = pred.Corrections;
+            double maxFrameMs = 0, sinceHitch = 1e9;
+            IEnumerator Watch(float secs)
+            {
+                float t0 = Time.realtimeSinceStartup, last = t0;
+                while (Time.realtimeSinceStartup - t0 < secs)
+                {
+                    yield return null;
+                    float now = Time.realtimeSinceStartup;
+                    double ms = (now - last) * 1000.0;
+                    last = now;
+                    maxFrameMs = Math.Max(maxFrameMs, ms);
+                    sinceHitch = ms > HitchMs ? 0.0 : sinceHitch + ms;
+                    if (q.Overflowed != ov)
+                    {
+                        ov = q.Overflowed;
+                        ovEvents++;
+                        if (sinceHitch > HitchWindowMs)
+                            ovUnexplained++;
+                    }
+                    int dc = pred.Corrections - corrSeen;
+                    corrSeen = pred.Corrections;
+                    if (dc > 0)   // (what was going on: the next one names its cause)
+                        Debug.Log(GdFormat.F("PCLAB predict correction: frame_ms=%.0f since_hitch_ms=%.0f overflowed=%d starved=%d acked=%d server_seq=%d queue=%d client=%s server=%s",
+                            ms, sinceHitch, (long)(q.Overflowed - ov0), (long)(q.Starved - st0), (long)pred.Acked, (long)sbody.LastInput.Seq, (long)q.Count,
+                            cbody.Mover!.S.Pos.ToString(), sbody.Mover!.S.Pos.ToString()));
+                    if (dc > 0 && ovEvents > excused)
+                        excused = Math.Min(ovEvents, excused + dc);
+                }
+            }
             hold = true;
             cGo = true;
-            yield return new WaitForSecondsRealtime(10f);
+            yield return Watch(10f);
             hold = false;
-            yield return new WaitForSecondsRealtime(1.5f);
+            yield return Watch(1.5f);
             cl.Session.Predicted -= onPred;
             srv.AfterTick -= onSrv;
-            int corr = pred.Corrections - corr0;
+            int corr = pred.Corrections - corr0 - excused;
             var cp = cbody.Mover!.S.Pos;
             var sp = sbody.Mover!.S.Pos;
             float off = Vec3.Distance(cp, sp);
             float walked = 50f - sp.Z;
             Debug.Log(GdFormat.F("PCLAB predict lag=%s walk=%.2f client_t90_ticks=%d server_t90_ticks=%d server_top=%.2f corrections=%d replayed=%d walked=%.2f off_m=%.4f",
-                lag, walk, (long)cTicks, (long)sTicks, sTop, (long)corr, (long)pred.Replayed, walked, off));
+                lag, walk, (long)cTicks, (long)sTicks, sTop, (long)corr, (long)pred.Replayed, walked, off)
+                + GdFormat.F(" max_frame_ms=%.0f overflow_events=%d (unexplained %d) starved=%d excused_corrections=%d", maxFrameMs, (long)ovEvents,
+                    (long)ovUnexplained, (long)(q.Starved - st0), (long)excused));
+            Assert.AreEqual(0, ovUnexplained, "the server dropped inputs with no frame hitch before it (a queue or send bug)");
             Assert.Greater(cTicks, 0, "the client's own body reached 0.9 x walk");
             Assert.Greater(sTicks, 0, "the server body reached 0.9 x walk");
             Assert.LessOrEqual(cTicks, sTicks + 1, "the client gets to 0.9 x walk within 1 tick of the body's own time (no lag)");
