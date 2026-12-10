@@ -117,7 +117,7 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
             var s = new RickState
             {
                 RoundN = item.In.Int("round_n"), Won = item.In.Bool("won"), SnackCd = item.In.Double("snack_cd"), ChugCd = item.In.Double("chug_cd"),
-                UnmannedT = item.In.Double("unmanned_t"), Total = 300.0, Awake = item.In.Double("awake"), Hoses = item.In.Int("hoses"),
+                UnmannedT = item.In.Double("unmanned_t"), Total = 300.0, Awake = item.In.Double("awake"), Hoses = Enumerable.Range(0, item.In.Int("hoses")).Select(_ => new RickEnt()).ToList(),
                 CannonDone = item.In.Bool("cannon_done"), RoundTime = item.In.Double("round_time"), RoundLeft = item.In.Double("round_left"),
             };
             int crew = item.In.Int("crew");
@@ -147,6 +147,7 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
             }
             var s = new RickState { RoundN = item.In.Int("round_n"), Total = 300.0, Awake = item.In.Double("awake"), AttacksOn = item.In.Bool("attacks_on") };
             var ev = new RickEvents();
+            var g = new GodotGlobalRandom(item.In.Long("seed"));
             var steps = new List<object>();
             foreach (var op in item.In.List("ops"))
             {
@@ -157,8 +158,8 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
                 switch (op.Str(0))
                 {
                     case "down": RickRules.DownPlayer(s, r, r.Bodies[pid], ev); break;
-                    case "slap": RickRules.OnSlap(s, pid, r.Bodies[op.Int(3)]); break;
-                    case "slap_prop": RickRules.OnSlap(s, pid, null); break;
+                    case "slap": RickRules.OnSlap(s, pid, r.Bodies[op.Int(3)], ev); break;
+                    case "slap_prop": RickRules.OnSlap(s, pid, null, ev); break;
                     case "status":
                         switch (op.Str(3))
                         {
@@ -179,16 +180,10 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
                             s.InputB[x[0].GetInt32()] = x[1].GetInt32();
                             s.PrevB[x[0].GetInt32()] = x[2].GetInt32();
                         }
-                        RickRules.TickDowns(s, r, dt, ev);
+                        RickRules.TickDowns(s, r, dt, g, ev);
                         break;
                 }
-                var calls = ev.Calls.Select(c => c.Kind == RickCallKind.Knock
-                    ? (object)new object[] { "knock", c.Pid, c.F }
-                    : new object[] { "voice", c.Text }).ToList();
-                foreach (var x in ev.Said)
-                    calls.Add(new object[] { "say", x.Text, x.Big });
-                ev.Calls.Clear();
-                ev.Said.Clear();
+                var calls = BrLog.Drain(ev);
                 steps.Add(new
                 {
                     calls,
@@ -205,7 +200,6 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
             return new { steps };
         });
 
-        static object Arg(object a) => a is Vector3 v ? V(v) : a;
 
         [Test]
         public void Supply() => Golden.Run("big_rick", "supply", item =>
@@ -223,7 +217,7 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
                 var op = ops[k];
                 switch (op.Str(0))
                 {
-                    case "gone": s.FoodEnts.Remove(op.Int(1)); break;
+                    case "gone": s.Ents.Remove(op.Int(1)); break;
                     case "land": s.Food[op.Int(1)].Fly = false; break;
                     case "crew": crew = op.Int(1); break;
                     default:
@@ -231,7 +225,7 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
                         double dt = op[1].GetDouble();
                         foreach (var mv in op[2].EnumerateArray())
                         {
-                            var e = s.FoodEnts[mv[0].GetInt32()];
+                            var e = s.Ents[mv[0].GetInt32()];
                             e.Pos = ModeJson.Vec(mv[1]);
                             e.Grabbers = mv[2].GetInt32();
                         }
@@ -240,27 +234,7 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
                         break;
                     }
                 }
-                var calls = new List<object>();
-                var game = new List<object>();
-                foreach (var c in ev.Calls)
-                {
-                    switch (c.Kind)
-                    {
-                        case RickCallKind.Voice: calls.Add(new object[] { "voice", c.Text, V(c.Pos!.Value) }); break;
-                        case RickCallKind.Sound: calls.Add(new object[] { "sound", c.Text, V(c.Pos!.Value), c.F, c.F2 }); break;
-                        case RickCallKind.Decal: calls.Add(new object[] { "fx", c.Text, c.Args!.Select(Arg).ToList() }); break;
-                        case RickCallKind.Spawn:
-                        {
-                            float a = (float)c.F;
-                            game.Add(new object[] { "spawn", c.Pid, c.Text, V(c.Pos!.Value), c.Vel == null ? null! : V(c.Vel.Value),
-                                new double[] { System.MathF.Cos(a), 0, -System.MathF.Sin(a) } });
-                            break;
-                        }
-                        case RickCallKind.Despawn: game.Add(new object[] { "despawn", c.Pid }); break;
-                    }
-                }
-                calls.AddRange(game);
-                ev.Calls.Clear();
+                var calls = BrLog.Drain(ev);
                 var st = new Dictionary<string, object?> { ["calls"] = calls, ["timers"] = new[] { s.FlipT, s.TableT } };
                 if (k % 8 == 0 || k == 99)
                 {
@@ -288,7 +262,7 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
                 if (row[2].GetBoolean())
                     r.Names[pid] = nm;
             }
-            var s = new RickState { RoundN = item.In.Int("round_n"), Total = 400.0, Awake = item.In.Double("awake"), Hoses = item.In.Int("hoses") };
+            var s = new RickState { RoundN = item.In.Int("round_n"), Total = 400.0, Awake = item.In.Double("awake"), Hoses = Enumerable.Range(0, item.In.Int("hoses")).Select(_ => new RickEnt()).ToList() };
             s.RoundTime = RickRules.CourseTime[s.RoundN - 1];
             s.RoundLeft = s.RoundTime;
             var ev = new RickEvents();

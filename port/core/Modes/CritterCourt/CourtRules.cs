@@ -11,11 +11,10 @@ namespace SmuckoDome.Core.Modes.CritterCourt
     /// launch tube, team spawns, aiming (aim_dir with its assist, lob_dir), the launcher's ammo (_give_rocket,
     /// _refill_q), the Pen's shrinking ring, the player-state bits sent to clients (_pack / _unpack), the humans
     /// count, the win check and the winner on the clock.
-    /// NOT PORTED YET: the input filter, rockets (flight, hits, catches, blasts, golden rockets), animals (every kind,
-    /// attacks, shoves, ring-outs, the mud, comebacks, Pete), balls, events (sprinklers, cows), filler bots, round
-    /// wiring, the client, labs.
+    /// The rest of the rules (P4-CC-02..12) are the other CourtRules.*.cs files; the engine side (filler bots' spawns,
+    /// cover props, the client, labs) is Unity (P4-CC-13..24).
     /// </summary>
-    public static class CourtRules
+    public static partial class CourtRules
     {
         /// <summary>game.gd:92-96 court sizes: half extents, golden rockets, Pen radius.</summary>
         public static readonly CcSize[] Sizes =
@@ -317,7 +316,10 @@ namespace SmuckoDome.Core.Modes.CritterCourt
 
         /// <summary>game.gd:800-818 _check_win: a team with nobody human left loses (both: a draw); the last human
         /// gets called out.</summary>
-        public static void CheckWin(CcState s, CcRoster r, CcEvents ev)
+        public static void CheckWin(CcState s, CcRoster r, CcEvents ev) => CheckWin(s, r, ev, ev.End);
+
+        /// <summary>_check_win with the round's end_round (the round flow passes <see cref="EndRound"/>).</summary>
+        public static void CheckWin(CcState s, CcRoster r, CcEvents ev, Action<List<int>> endRound)
         {
             int[] h = { HumansOf(s, r, 0), HumansOf(s, r, 1) };
             int[] n = { TeamPlayers(r, 0).Count, TeamPlayers(r, 1).Count };
@@ -330,7 +332,7 @@ namespace SmuckoDome.Core.Modes.CritterCourt
                     s.LastHumanCalled[t] = true;
                     foreach (var p in TeamPlayers(r, t))
                         if (Ensure(s, p.Pid).Form == 0)
-                            ev.Said.Add((GdFormat.F("LAST ONE: %s", p.PName), true));
+                            ev.Say(GdFormat.F("LAST ONE: %s", p.PName), true);
                 }
                 else if (h[t] > 1)
                 {
@@ -338,11 +340,11 @@ namespace SmuckoDome.Core.Modes.CritterCourt
                 }
             }
             if (h[0] == 0 && h[1] == 0)
-                ev.Ends.Add(new List<int>());
+                endRound(new List<int>());
             else if (h[0] == 0)
-                ev.Ends.Add(TeamIds(r, 1));
+                endRound(TeamIds(r, 1));
             else if (h[1] == 0)
-                ev.Ends.Add(TeamIds(r, 0));
+                endRound(TeamIds(r, 0));
         }
 
         /// <summary>game.gd:821-827 timeout_winners: more humans, then more animals made; else nobody.</summary>

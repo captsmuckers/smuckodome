@@ -1379,9 +1379,9 @@ on a static collider, which PhysX lacks: it needs a kinematic belt script (S-BLD
 Sentai and Big Rick. It adds the first rocket projectile on its own server tick (with a client prediction ray), animal
 body swaps (a shape and look change on a live player) and a second play area (the Pen) with per-team ladders.
 **Core rules:** EXISTS: `port/core/CritterCourt/CcTypes.cs`, `CritterCourtProcgen.A.cs`, `.B.cs` (procgen.gd,
-golden `critter_court`, `port/tests/CritterCourt/CritterCourtProcgenTests.cs`). MISSING (all game.gd; split map below):
-court geometry/state, rockets/catch/turn, round flow, animal kit (animals.gd:1-69 stats), pen/Pete, balls, half-time
-events, bots, state pack.
+golden `critter_court`, `port/tests/CritterCourt/CritterCourtProcgenTests.cs`). DONE 2026-12-10 (VM cards CC-01..12, 23):
+every rules group A1-B6 in `port/core/Modes/CritterCourt/CourtRules*.cs` + `CourtTypes.cs` + `CcAnimals.cs` (see the done
+notes under the card table). Left for the PC: E1-E4 and the labs (CC-13..22, 24).
 **Shared pieces used:** S-FW (Players, TeamIds, Setting, unstuck), S-BLD (court, hedges, pen), S-UI-HUD (lines,
 timer), S-UI-RES (award lines), S-UI-PRE (card/how), S-UI-MODE (cc_ui ammo/animal widget, reticle), S-PROP (cover,
 balls, Pete, cows), S-AIM (rocket aim/reticle), S-FX (booms, confetti, clouds), S-AUD (events), S-NET (14 rpcs),
@@ -1436,18 +1436,18 @@ so nothing new to import (S-AUD bank). Texture: `level.png` (vote thumbnail) onl
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-CC-01 | exporter A: groups A1-A4 (game.gd 92-190, 271-290, 461-464, 480-603, 621-670, 734-948, 949-1357 subset, 1850-1870, 2120-2157) | `tools/port_export/cc_rules.gd` (area `cc_rules`: consts, geo, spawn, golds, aim, fire, rockets (scripted ray table), catch/explode/turn/roll, round sessions) + golden | export runs; golden checked in | _cut.gd, procgen golden | M | VM (Claude) |
-| P4-CC-02 | A1 (see map) | `port/core/Modes/CritterCourt/CcRules.Court.cs` + `CcRuleTypes.cs` (consts, CcPlayerState from _fresh_state) | `Modes.CritterCourt.CcRulesATests` (areas consts/geo/spawn/hud) | CC-01, CcTypes | S | VM |
-| P4-CC-03 | A2 | `CcRules.Fire.cs` | `CcRulesATests` (aim/fire/golds) | CC-02 | S | VM |
-| P4-CC-04 | A3 (+ `ICcWorld.Ray`) | `CcRules.Rockets.cs` | `CcRulesATests` (rockets/explode/turn/roll) | CC-03 | S | VM |
-| P4-CC-05 | A4 | `CcRules.Round.cs` | `CcRulesATests` (round sessions: 12 seeded rounds) | CC-04 | S | VM |
-| P4-CC-06 | exporter B: groups B1-B6 (+ animals.gd 1-69) | `tools/port_export/cc_animals.gd` (area `cc_animals`: animal kit, tick per kind, shove/ringout/comeback, balls, pen shrink, Pete, events, pack/unpack, bots with seeded rng) + golden | export runs | CC-01 | M | VM (Claude) |
-| P4-CC-07 | B1 | `CcRules.Animals.cs` (+ `CcAnimals.cs` stats table) | `CcRulesBTests` (kit/move/near) | CC-06, CC-02 | S | VM |
-| P4-CC-08 | B2 | `CcRules.AnimalTick.cs` | `CcRulesBTests` (tick per kind: 9 kinds x scripted inputs) | CC-07 | S | VM |
-| P4-CC-09 | B3 | `CcRules.Shove.cs` | `CcRulesBTests` (shove/ringout/comeback/balls) | CC-08 | S | VM |
-| P4-CC-10 | B4 | `CcRules.Pen.cs` | `CcRulesBTests` (pen/pete sessions) | CC-09 | S | VM |
-| P4-CC-11 | B5 | `CcRules.Events.cs` | `CcRulesBTests` (events/results/pack) | CC-10 | S | VM |
-| P4-CC-12 | B6 | `CcRules.Bots.cs` | `CcRulesBTests` (bots: seeded) | CC-11 | S | VM |
+| P4-CC-01 **DONE** | exporter A: groups A1-A4 (game.gd 92-190, 271-290, 461-464, 480-603, 621-670, 734-948, 949-1357 subset, 1850-1870, 2120-2157) | `tools/port_export/cc_rules.gd` (area `cc_rules`: consts, geo, spawn, golds, aim, fire, rockets (scripted ray table), catch/explode/turn/roll, round sessions) + golden | export runs; golden checked in | _cut.gd, procgen golden | M | VM (Claude) |
+| P4-CC-02 **DONE** | A1 (see map) | `port/core/Modes/CritterCourt/CcRules.Court.cs` + `CcRuleTypes.cs` (as built: `CourtRules.Court.cs` + `CourtTypes.cs`, class `CourtRules`) (consts, CcPlayerState from _fresh_state) | `Modes.CritterCourt.CcRulesATests` (areas consts/geo/spawn/hud) | CC-01, CcTypes | S | VM |
+| P4-CC-03 **DONE** | A2 | `CcRules.Fire.cs` (as built: `CourtRules.Fire.cs`) | `CcRulesATests` (aim/fire/golds) | CC-02 | S | VM |
+| P4-CC-04 **DONE** | A3 (+ `ICcWorld.Ray`) | `CcRules.Rockets.cs` (as built: `CourtRules.Rockets.cs` + `CcAnimals.cs` data) | `CcRulesATests` (rockets/explode/turn/roll) | CC-03 | S | VM |
+| P4-CC-05 **DONE** | A4 | `CcRules.Round.cs` (as built: `CourtRules.Round.cs`; built last, after B: round_tick runs every group) | `CcRulesATests` (round sessions: 12 seeded rounds) | CC-04 | S | VM |
+| P4-CC-06 **DONE** | exporter B: groups B1-B6 (+ animals.gd 1-69) | `tools/port_export/cc_animals.gd` (area `cc_animals`: animal kit, tick per kind, shove/ringout/comeback, balls, pen shrink, Pete, events, pack/unpack, bots with seeded rng) + golden | export runs | CC-01 | M | VM (Claude) |
+| P4-CC-07 **DONE** | B1 | `CcRules.Animals.cs` (+ `CcAnimals.cs` stats table) (as built: `CourtRules.Animals.cs`) | `CcRulesBTests` (kit/move/near) | CC-06, CC-02 | S | VM |
+| P4-CC-08 **DONE** | B2 | `CcRules.AnimalTick.cs` (as built: `CourtRules.AnimalTick.cs`) | `CcRulesBTests` (tick per kind: 9 kinds x scripted inputs) | CC-07 | S | VM |
+| P4-CC-09 **DONE** | B3 | `CcRules.Shove.cs` (as built: `CourtRules.Shove.cs`, + the state halves of `_to_pen`/`_make_animal`/`_make_human`, Respawn, ResetProp; built before CC-08, which calls it) | `CcRulesBTests` (shove/ringout/comeback/balls) | CC-08 | S | VM |
+| P4-CC-10 **DONE** | B4 | `CcRules.Pen.cs` (as built: `CourtRules.Pen.cs`) | `CcRulesBTests` (pen/pete sessions) | CC-09 | S | VM |
+| P4-CC-11 **DONE** | B5 | `CcRules.Events.cs` (as built: `CourtRules.Events.cs` + CcSync, CcRosterView) | `CcRulesBTests` (events/results/pack) | CC-10 | S | VM |
+| P4-CC-12 **DONE** | B6 | `CcRules.Bots.cs` (as built: `CourtRules.Bots.cs`) | `CcRulesBTests` (bots: seeded) | CC-11 | S | VM |
 | P4-CC-13 | E1 | `Modes/CritterCourt/CritterCourtMode.cs` (META, Configure, BuildStatic, seed, Tab card) | compiles; `CritterCourtLabTests.Static` (court + pen built for sizes 0-2) | S-FW, S-BLD, S-UI-PRE, CC-02 | S | PC |
 | P4-CC-14 | E2 + 14 rpcs | `CritterCourtMode.Server.cs` + `CcMessages.cs` (S-NET) | `CritterCourtLabTests.Spawns` (bots fill, cover laid) | CC-05, CC-12, CC-13, S-PROP, S-NET, S-VOICE | M | PC |
 | P4-CC-15 | 2214-2414 (client rockets, booms, turn spins) | `CritterCourtMode.ClientRockets.cs` | via critter_rocket | CC-14, S-FX, S-AIM, S-AUD | M | PC |
@@ -1458,12 +1458,36 @@ so nothing new to import (S-AUD bank). Texture: `level.png` (vote thumbnail) onl
 | P4-CC-20 | labs critter_pen 3533-3662, critter_reload 3666-3737 | `CritterCourtLabTests` (Pen, Reload) | ports 3648-3656, 3725-3736 | CC-19 | M | PC |
 | P4-CC-21 | lab critter_ui 3742-3866 | `CritterCourtLabTests` (Ui) | ports the 3835-3849 fails list | CC-18, CC-19 | M | PC |
 | P4-CC-22 | labs critter_balance 3873-4003, critter_match/_2/_3/_16 3492-3531 | `CritterCourtLabTests` (Balance, Match x4) | balance report + match fails | CC-19, S-LAB-ROUND | M | PC |
-| P4-CC-23 | lab cc_procgen 4204-4320 | `port/tests/CritterCourt/CritterCourtProcgenSweepTests.cs` (200 seeds, determinism, fallback/distinct rates, classic at seed 0; constants equal to CcRules) | dotnet test | CC-02, existing procgen | S | VM |
+| P4-CC-23 **DONE** | lab cc_procgen 4204-4320 | `port/tests/CritterCourt/CritterCourtProcgenSweepTests.cs` (200 seeds, determinism, fallback/distinct rates, classic at seed 0; constants equal to CcRules) | dotnet test | CC-02, existing procgen | S | VM |
 | P4-CC-24 | lab cc_seed_net 4324-4422, critter_court_settings | S-SMOKE scenario `--mode=critter_court --lab=cc_seed_net` + S-LAB-SETTINGS row | smoke: client hashes == host | CC-14, S-SMOKE | S | PC |
 Notes: _tick_animal (CC-08) is 204 lines of nine animal kinds, so the exporter must drive each kind on its own
 (kinds from animals.gd KINDS). The rocket ray (1110) and _grounded (1400) are the only physics queries in the rules.
 _predict (2284) is client-only and uses a Unity ray. _make_animal changes the collision shape (1358-1364): engine only,
 because Core keeps only `form/kind`.
+
+Done notes (P4-CC-01..12, 23; 2026-12-10, VM): the earlier pure-core port was extended, not redone: one partial static class
+`CourtRules` (namespace `SmuckoDome.Core.Modes.CritterCourt`) in `CourtRules.cs` (consts, geometry, aim, pack, Pen ring,
+teams), `.Court.cs` (A1), `.Fire.cs` (A2), `.Rockets.cs` (A3), `.Round.cs` (A4), `.Animals.cs` (B1), `.AnimalTick.cs`
+(B2), `.Shove.cs` (B3 + the state halves of _to_pen/_make_animal/_make_human, Respawn, ResetProp), `.Pen.cs` (B4),
+`.Events.cs` (B5 + `CcSync`, `CcRosterView`), `.Bots.cs` (B6); data in `CcAnimals.cs` (KINDS, STATS, PETE, VOICES); types
+in `CourtTypes.cs` (the names `CcRules.*`/`CcRuleTypes.cs` in the table became these). Build order followed the code's
+calls, not the table: 01, 02, 23, 03, 04, 06, 07, 09, 08, 10, 11, 12, 05 (_tick_animal calls B3; round_tick calls all).
+Golden: areas `cc_rules` (court, fire_geom, fire, rockets, rounds) and `cc_animals` (kit, tick, shove, pen, events, bots),
+exporters `tools/port_export/cc_rules.gd` + `cc_animals.gd` over the shared `_cc_src.gd` (one script cut from game.gd +
+mode.gd, fake bodies/props/game/Net, a driver physics between ticks, and a recorder that keeps only what changed: world
+rows in, snapshot/bsnap diffs and engine calls out; tests replay through `port/tests/Modes/CritterCourt/CcSession.cs`).
+Gates: `CcRulesATests` 5/5 (Court, FireGeom, Fire, Rockets, Rounds), `CcRulesBTests` 6/6 (Kit, Tick, Shove, Pen, Events,
+Bots), `CritterCourtProcgenSweepTests` 4/4, all Tol.Exact.
+How the Unity side drives it: one `CcCtx(state, roster, events, world, GodotGlobalRandom)` per match. The engine owns body
+and prop transforms: before each server tick it writes `CcBody` Pos/Vel/Aim/AimFlat/Facing/Knocked/Grounded (the
+_grounded ray)/Grab/Up/RotY/Vehicle and `CcProp` Pos/Vel/RotY, sets `CcState.Inputs[pid]` from the network, advances
+`Clock`/`RoundLeft`, calls `RoundTick(c, dt)` (or `FilterInputs(c, true)` outside play), then applies what changed (Vel,
+AngVel, Mass, CollisionMask, AnimalShape (the capsule swap), axis locks, FeelOff, Inputs[pid] as the filtered input) and
+runs `c.Ev.Calls` in order: fx (rpc + local visual; "_c_state" carries a `CcSync`), say, end, respawn, knock, release, imp,
+pimp, pimp_at, force, despawn, reset_prop, gfx, lay_cover. `ICcWorld.Ray` is the rocket ray (mask 1, shooter excluded);
+`ICcWorld.Spawn("ball"|"pete"|"cow", at, yaw)` returns the eid (the rules add the `CcProp`). Also public: `SetupRound`,
+`EndRound`, `TimeoutWinners`, `BotInput`, `SpawnData`, `Hud`, `ExtraResults(c, ModeScoring, courtName)`, `Sync`,
+`VoiceFx`, `UnstuckPoint`/`UnstuckAllowed`, `OnPlayerFell`, `Launch`, `Explode`, `Turn`, `ToPen`, `PenR`/`PenWarn`.
 
 ---
 
@@ -1472,9 +1496,24 @@ because Core keeps only `form/kind`.
 It adds the first co-op boss (a non-entity rig that is built on every peer and driven by the server through one
 invisible frozen "rent" prop, game.gd:14-19, 478), held-button kegs (the first `on_hold` user of S-BTN) and per-mode
 .ogg voice files.
-**Core rules:** nothing in Core yet (no exporter). All pure logic is missing: courses/HP scaling, food supply and
-eating, downs/revives, Rick's attack state machine (3 attack sets: base, "more", "m4"), snacks (grab/swallow/spit),
-kegs/hoses/chug, the cake finale and bots. **Key risk:** the server reads the mouth off Rick's skeleton
+**Core rules:** DONE (P4-BR-01..13, 2026-12-10): `port/core/Modes/BigRick/` holds every server rule of game.gd 398-3814
+except the labs, the client and the engine wiring. The card table's Br* names map onto the earlier port's Rick* files
+(extended, not duplicated): BrTypes.cs = RickTypes.cs (+ RickRig.cs, the pose -> socket table), BrRules.Course/Food/
+Crew.cs = RickRules.Course/Food/Crew.cs, BrRick.Ai/Attacks/AttacksM4.cs = RickRules.Ai/Attacks/AttacksM4.cs,
+BrRules.Snacks/Kegs/Finale/Bots.cs = RickRules.Snacks/Kegs/Finale/Bots.cs, BrAim.cs = RickAim.cs; RickRules.cs keeps
+the earlier port (consts, statics, HP, supply, downs, the pick). Every phase-4 call takes a `RickWorld` (state,
+roster, the global RNG, the engine-call log `Ev.Calls`, the eid allocator); `RickCallKind` lists what the engine
+does with each call. Golden: `big_rick` (exporter A) and `big_rick_boss` (exporter B), both built on
+`tools/port_export/_big_rick_base.gd` (one composite of the real functions + fakes, and a shared op/dump session
+format the C# `port/tests/Modes/BigRick/BrSession.cs` replays). Tests: `Modes.BigRick.RickRulesTests` (7),
+`BrRulesATests` (4), `BrRulesBTests` (7), all bit-exact. Rick's body is the fake rick: `RickRig` = the PC recording
+(tools/port_export/big_rick_poses.json, moved out of port/golden because the area rewrites its folder) using the
+MEAN socket of each held pose (game.gd samples mouth_pos() every tick a pose plays; "settled" is one phase of the
+drunk sway, up to 0.2 m off sideways), turned by the drawn yaw (RickState.RigYaw/RigPose, written by PushRick, so a
+round tick reads last tick's yaw and pose as Godot does). Moved between cards: _start_laugh and _tell_more live in
+RickRules.Ai.cs (B1 needs them), _in_decal came with BR-09 (the flop uses it), round_tick is in BR-03 but its golden
+check is BR-13's whole-match bots case. Engine side (PC): the labs' hooks and scripted bot inputs (_lt_in), the rent
+prop, status/decal/voice messages, physics (forces, knock, respawn are calls), --br-* debug flags. **Key risk:** the server reads the mouth off Rick's skeleton
 (`mouth_pos` 471-476 -> rick.gd `mouth_world` 281-286, bones). Core takes a pose -> mouth/head/hand offset table instead.
 That table is recorded once from the real rig by the exporter's engine-side helper (the boss_mouth_reach lab already
 sweeps poses at 2297-2305). rick.gd `pose_mouth` 213-217 is pure.
@@ -1534,19 +1573,19 @@ meshes (1762-1797) and `level.png` is the thumbnail.
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-BR-01 | exporter A: groups A0-A3 (fake rick: pose -> mouth table, fake food props, recorded spawns/sounds) | `tools/port_export/big_rick.gd` (area `big_rick`: consts, course/hp, spawn, food/supply/eat sessions, downs/revives, hud/results) + golden | export runs | _cut.gd | M | VM (Claude) |
-| P4-BR-02 | A0 | `port/core/Modes/BigRick/BrTypes.cs` (consts, state, poses) | `Modes.BigRick.BrRulesATests` (consts, poses) | BR-01 | S | VM |
-| P4-BR-03 | A1 | `BrRules.Course.cs` | `BrRulesATests` (course/hp/spawn/win) | BR-02 | S | VM |
-| P4-BR-04 | A2 | `BrRules.Food.cs` | `BrRulesATests` (food sessions, 12 seeded) | BR-03 | S | VM |
-| P4-BR-05 | A3 | `BrRules.Crew.cs` | `BrRulesATests` (downs/results) | BR-04 | S | VM |
-| P4-BR-06 | exporter B: groups B1-B7 (scripted targets, seeded rng via `seed()` 496) | `tools/port_export/big_rick_boss.gd` (area `big_rick_boss`: AI ticks, each attack's tell/hit, snacks, kegs, finale, aim maths, bots) + golden | export runs | BR-01 | M | VM (Claude) |
-| P4-BR-07 | B1 | `BrRick.Ai.cs` | `BrRulesBTests` (AI sessions) | BR-06, BR-05 | S | VM |
-| P4-BR-08 | B2 | `BrRick.Attacks.cs` | `BrRulesBTests` (attacks) | BR-07 | S | VM |
-| P4-BR-09 | B3 | `BrRick.AttacksM4.cs` | `BrRulesBTests` (m4/finale-walk) | BR-08 | S | VM |
-| P4-BR-10 | B4 | `BrRules.Snacks.cs` | `BrRulesBTests` (snacks) | BR-08 | S | VM |
-| P4-BR-11 | B5 | `BrRules.Kegs.cs` | `BrRulesBTests` (kegs: button/hold/spray/tip/chug) | BR-07 | S | VM |
-| P4-BR-12 | B6 | `BrRules.Finale.cs` + `BrAim.cs` | `BrRulesBTests` (finale, aim maths) | BR-09 | S | VM |
-| P4-BR-13 | B7 | `BrRules.Bots.cs` | `BrRulesBTests` (bots, seeded) | BR-12, BR-11, BR-10 | S | VM |
+| P4-BR-01 **DONE** | exporter A: groups A0-A3 (fake rick: pose -> mouth table, fake food props, recorded spawns/sounds) | `tools/port_export/big_rick.gd` (area `big_rick`: consts, course/hp, spawn, food/supply/eat sessions, downs/revives, hud/results) + golden | export runs | _cut.gd | M | VM (Claude) |
+| P4-BR-02 **DONE** | A0 | `port/core/Modes/BigRick/BrTypes.cs` (consts, state, poses) | `Modes.BigRick.BrRulesATests` (consts, poses) | BR-01 | S | VM |
+| P4-BR-03 **DONE** | A1 | `BrRules.Course.cs` | `BrRulesATests` (course/hp/spawn/win) | BR-02 | S | VM |
+| P4-BR-04 **DONE** | A2 | `BrRules.Food.cs` | `BrRulesATests` (food sessions, 12 seeded) | BR-03 | S | VM |
+| P4-BR-05 **DONE** | A3 | `BrRules.Crew.cs` | `BrRulesATests` (downs/results) | BR-04 | S | VM |
+| P4-BR-06 **DONE** | exporter B: groups B1-B7 (scripted targets, seeded rng via `seed()` 496) | `tools/port_export/big_rick_boss.gd` (area `big_rick_boss`: AI ticks, each attack's tell/hit, snacks, kegs, finale, aim maths, bots) + golden | export runs | BR-01 | M | VM (Claude) |
+| P4-BR-07 **DONE** | B1 | `BrRick.Ai.cs` | `BrRulesBTests` (AI sessions) | BR-06, BR-05 | S | VM |
+| P4-BR-08 **DONE** | B2 | `BrRick.Attacks.cs` | `BrRulesBTests` (attacks) | BR-07 | S | VM |
+| P4-BR-09 **DONE** | B3 | `BrRick.AttacksM4.cs` | `BrRulesBTests` (m4/finale-walk) | BR-08 | S | VM |
+| P4-BR-10 **DONE** | B4 | `BrRules.Snacks.cs` | `BrRulesBTests` (snacks) | BR-08 | S | VM |
+| P4-BR-11 **DONE** | B5 | `BrRules.Kegs.cs` | `BrRulesBTests` (kegs: button/hold/spray/tip/chug) | BR-07 | S | VM |
+| P4-BR-12 **DONE** | B6 | `BrRules.Finale.cs` + `BrAim.cs` | `BrRulesBTests` (finale, aim maths) | BR-09 | S | VM |
+| P4-BR-13 **DONE** | B7 | `BrRules.Bots.cs` | `BrRulesBTests` (bots, seeded) | BR-12, BR-11, BR-10 | S | VM |
 | P4-BR-14 | E1 | `Modes/BigRick/BigRickMode.cs` (META, Configure, BuildStatic, keg buttons) | `BigRickLabTests.Static` | S-FW, S-BLD, S-BTN | S | PC |
 | P4-BR-15 | rick.gd 1-307 | `Modes/BigRick/RickRig.cs` (placeholder primitive rig, poses from BrTypes, mouth/head/hand/lap sockets, jiggle) | via boss_mouth_reach (the mouth y per pose matches the Core table +/- 0.1 m) | BR-02 | M | PC |
 | P4-BR-16 | E3 + messages | `BigRickMode.Server.cs` + `BrMessages.cs` | `BigRickLabTests.Spawns` | BR-13, BR-14, BR-15, S-PROP, S-NET, S-VOICE | M | PC |
@@ -1571,7 +1610,7 @@ game.gd 297-3244 can go to Core. It adds the first client-only giant rigs (the k
 "camera shot" director (view.gd) and a big VO bank. The buildings are not entities: every peer builds the city from
 the seed, and only the flattened list goes on the wire (`_c_flat_all`).
 **Core rules:** EXISTS: `port/core/Sentai/SentaiTypes.cs`, `SentaiProcgen.A.cs`, `.B.cs` (procgen.gd, golden
-`sentai`, `port/tests/Sentai/SentaiProcgenTests.cs`). MISSING: everything in game.gd's rules (split map below).
+`sentai`, `port/tests/Sentai/SentaiProcgenTests.cs`). DONE (SEN-01..15, 2026-12-10): game.gd's rules in `port/core/Modes/Sentai/` (SentaiRuleTypes.cs + SentaiRules.{Calls,Roles,Flow,Kaiju,Hits,HeroA,HeroB,Special,Squad,Robot,RobotHits,Bots,Route}.cs), gated by `Modes.Sentai.SentaiRulesATests` (5) and `SentaiRulesBTests` (10, incl. 6 whole matches through RoundTick), golden `sentai_rules` + `sentai_squad`. Engine side (SEN-16/17) drives one SentaiState: copy body physics in, call RoundTick, drain SentaiState.Calls (Cap/Snd/Fx/FlatAll/St -> the 5 rpcs; Show -> _show_building; Knock/Respawn/Say/End/Left/PickIts -> the engine), copy the bodies back; hooks PickIts, BaseBenchTick, BaseEndRound, BotSkill.
 look.gd/view.gd/ui.gd are client-only, and the server never reads them (checked: game.gd uses no `Look.` timing).
 **Shared pieces used:** S-FW (Players, PNameOf, TeamIds, unstuck), S-BLD (city blocks, backdrop), S-UI-HUD,
 S-UI-MODE (ui.gd bars, sync meter, cards, impact frames), S-UI-RES, S-UI-PRE (and practice_lab), S-FX (look.gd
@@ -1642,21 +1681,21 @@ view.gd 727).
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-SEN-01 | exporter A: groups A0-A4 (fake player bodies: position, velocity, parked flag; recorded fx/snd/cap/flat calls; seeded rng) | `tools/port_export/sentai_rules.gd` (area `sentai_rules`: consts, roles, round sessions, kaiju ticks, land/area/knock/fling, city damage) + golden | export runs | _cut.gd, `sentai` procgen golden | M | VM (Claude) |
-| P4-SEN-02 | A0 | `port/core/Modes/Sentai/SentaiRuleTypes.cs` (consts, Kaiju/Hero/Squad state from _new_hero 785/_new_squad 814) | `Modes.Sentai.SentaiRulesATests` (consts) | SEN-01, SentaiTypes | S | VM |
-| P4-SEN-03 | A1 | `SentaiRules.Roles.cs` | `SentaiRulesATests` (roles/setup) | SEN-02 | S | VM |
-| P4-SEN-04 | A2 | `SentaiRules.Flow.cs` | `SentaiRulesATests` (flow, 10 seeded rounds) | SEN-03 | S | VM |
-| P4-SEN-05 | A3 | `SentaiRules.Kaiju.cs` | `SentaiRulesATests` (kaiju ticks) | SEN-04 | S | VM |
-| P4-SEN-06 | A4 | `SentaiRules.Hits.cs` | `SentaiRulesATests` (land/area/fling/city) | SEN-05 | S | VM |
-| P4-SEN-07 | exporter B: groups B1-B8 | `tools/port_export/sentai_squad.gd` (area `sentai_squad`: hero moves, special/pose, sync/combine, robot ticks, robot hits, bots, routing, prompts) + golden | export runs | SEN-01 | M | VM (Claude) |
-| P4-SEN-08 | B1 | `SentaiRules.HeroA.cs` | `SentaiRulesBTests` (hero moves A) | SEN-07, SEN-06 | S | VM |
-| P4-SEN-09 | B2 | `SentaiRules.HeroB.cs` | `SentaiRulesBTests` (hero moves B) | SEN-08 | S | VM |
-| P4-SEN-10 | B3 | `SentaiRules.Special.cs` | `SentaiRulesBTests` (special/sync) | SEN-09 | S | VM |
-| P4-SEN-11 | B4 | `SentaiRules.Squad.cs` | `SentaiRulesBTests` (squad/combine) | SEN-10 | S | VM |
-| P4-SEN-12 | B5 | `SentaiRules.Robot.cs` | `SentaiRulesBTests` (robot ticks) | SEN-11 | S | VM |
-| P4-SEN-13 | B6 | `SentaiRules.RobotHits.cs` | `SentaiRulesBTests` (robot hits) | SEN-12 | S | VM |
-| P4-SEN-14 | B7 | `SentaiRules.Bots.cs` | `SentaiRulesBTests` (bots, seeded) | SEN-13 | S | VM |
-| P4-SEN-15 | B8 | `SentaiRules.Route.cs` | `SentaiRulesBTests` (route/steer/prompts) | SEN-14 | S | VM |
+| P4-SEN-01 **DONE** | exporter A: groups A0-A4 (fake player bodies: position, velocity, parked flag; recorded fx/snd/cap/flat calls; seeded rng) | `tools/port_export/sentai_rules.gd` (area `sentai_rules`: consts, roles, round sessions, kaiju ticks, land/area/knock/fling, city damage) + golden. Done: golden `sentai_rules` {consts, roles 16, flow 10, kaiju 12, hits 12} (~8.6 MB); fakes for bodies/Net/game, a logged fake world step, "set" ops; it also holds the builder/dumps sentai_squad reuses | export runs | _cut.gd, `sentai` procgen golden | M | VM (Claude) |
+| P4-SEN-02 **DONE** | A0 | `port/core/Modes/Sentai/SentaiRuleTypes.cs` (consts, Kaiju/Hero/Squad state from _new_hero 785/_new_squad 814). Done: SentaiState (rules state + the engine view: bodies, inputs, roster, round phase/ITs, PickIts / BotSkill hooks, Calls log), SentaiBody/Input/CityBuilding/Kaiju/Hero/Squad/Pend/Later, SentaiCall(Kind), SentaiStateMsg rows, every const, NewHero/NewSquad | `Modes.Sentai.SentaiRulesATests.Consts` 1/1 | SEN-01, SentaiTypes | S | VM |
+| P4-SEN-03 **DONE** | A1 | `SentaiRules.Roles.cs` (+ `SentaiRules.Calls.cs`: Cap/Snd/SndUi/Fx/FlatAll/ShowBuilding/KnockBody/Respawn/Announce outputs, rotate_toward, angle_difference, hash(Vector2i), to_html). Done; pulled forward because setup_round / _repick_kaiju call them: ReleaseAll/Park/BenchTick (A2, Flow.cs), SquadW/Present/Person/PeopleShare (B3, Special.cs). The --sentai-dmg/--sentai-people cmdline switches stay engine side (set LabDmg/LabPeople) | `SentaiRulesATests.Roles` 16 rosters | SEN-02 | S | VM |
+| P4-SEN-04 **DONE** | A2 | `SentaiRules.Flow.cs`. Done: EndRound (+ s.BaseEndRound hook), RoundTick, CheckEnd, EndIn, PendTick, Wind, SndLater, LaterTick, SendState (SentaiStateMsg + St call), UnstuckAllowed, RoundLines; Invuln (A4) and HeroColor (B3) pulled forward for SendState. RoundTick is gated by the full-match test (SEN-14) | `SentaiRulesATests.Flow` 10 seeded rounds | SEN-03 | S | VM |
+| P4-SEN-05 **DONE** | A3 | `SentaiRules.Kaiju.cs`. Done (after SEN-06): KaijuTick, GiantTick, BeamTick, StartGrow; HeroVo (B3) pulled forward (StartGrow's "NANI?!"). BeamTick's robot branch needs RobotHit (SEN-13) | `SentaiRulesATests.Kaiju` 12 fights x 220 ticks | SEN-04 | S | VM |
+| P4-SEN-06 **DONE** | A4 | `SentaiRules.Hits.cs`. Done before SEN-05 (the kaiju tick calls these; they call no A3 code): Land, Area (GdSort for Godot's unstable sort), ClampCity, Front, Knock, Invuln, Fling, SmallHeroes, HitBuilding, CrushBuilding (_crush), Flatten, DamageKaiju, Hit; TireOf (B3 tire) pulled forward. Area's robot branch needs RobotHit (SEN-13): the A golden never has a robot up | `SentaiRulesATests.Hits` 12 fights | SEN-05 | S | VM |
+| P4-SEN-07 **DONE** | exporter B: groups B1-B8 | `tools/port_export/sentai_squad.gd` (area `sentai_squad`: hero moves, special/pose, sync/combine, robot ticks, robot hits, bots, routing, prompts) + golden. Done: cases hero_b, special, hero_a, robot_hits, robot, squad, route, prompt, bots, matches (6 whole round_tick matches with the fake world, reaching FINAL ATTACK); ~24 MB; reuses sentai_rules.gd's builder/fakes/dumps; robots and giants are put together by "robot"/"giant" ops so B6/B5 test before B4 | export runs | SEN-01 | M | VM (Claude) |
+| P4-SEN-08 **DONE** | B1 | `SentaiRules.HeroA.cs`. Done after SEN-09/10 (the hero tick calls the punch, dive, pose and special): HeroTick (SnapYaw/Facing for the engine's basis), HeroActs, Mv, Tech, Roll, Blast, Heavy | `SentaiRulesBTests.HeroA` 12 fights x 200 ticks | SEN-07, SEN-06 | S | VM |
+| P4-SEN-09 **DONE** | B2 | `SentaiRules.HeroB.cs`. Done (first of B: B2 calls nothing in B1 but _mv): Dive, DiveTick, DoPunch (_punch), Launch, Connect, TeamAttack, Pose; Mv (B1) pulled forward | `SentaiRulesBTests.HeroB` 12 fights | SEN-08 | S | VM |
+| P4-SEN-10 **DONE** | B3 | `SentaiRules.Special.cs`. Done: Special, TargetOf, SyncOk, FinalOut here; HeroColor, TireOf, PeopleShare, SquadW, Person, Present, HeroVo were pulled forward into SEN-03/04/05/06 | `SentaiRulesBTests.Special` 12 fights | SEN-09 | S | VM |
+| P4-SEN-11 **DONE** | B4 | `SentaiRules.Squad.cs`. Done after SEN-12/13: SquadTick, Combine, ParkPilots (PilotOf came with SEN-13) | `SentaiRulesBTests.Squad` 12 fights x 300 ticks | SEN-10 | S | VM |
+| P4-SEN-12 **DONE** | B5 | `SentaiRules.Robot.cs`. Done in one method as in game.gd (no split needed): RobotTick (legs/trip, weight, turning, arms/guard/parry timing, EMBLEM BUSTER, head/cannon, stomps, the FINAL ATTACK window) | `SentaiRulesBTests.Robot` 12 fights x 240 ticks | SEN-11 | S | VM |
+| P4-SEN-13 **DONE** | B6 | `SentaiRules.RobotHits.cs`. Done before SEN-12/11 (the robot tick calls these; they call nothing of B4/B5 but _pilot_of): ArmLands, Act, RobotHit; PilotOf (B4) pulled forward | `SentaiRulesBTests.RobotHits` 12 fights | SEN-12 | S | VM |
+| P4-SEN-14 **DONE** | B7 | `SentaiRules.Bots.cs`. Done last (after SEN-15): Pulse, Jit (hash(Vector2i) = SentaiRules.HashVector2i), BotInput (null = the empty frame), BotKaiju, BotKaijuFights (BotSkill hook), BotHero. Also the end-to-end gate: whole matches through RoundTick | `SentaiRulesBTests.Bots` 12 fights + `.Matches` 6 whole matches (bit-exact to the FINAL ATTACK) | SEN-13 | S | VM |
+| P4-SEN-15 **DONE** | B8 | `SentaiRules.Route.cs`. Done before SEN-14 (the bots call these; they are leaves): Route (+ s.Routes cache), Corners, ClearLine, SegBox, Steer, NearestBuilding, NearestSmallHero, PromptFor(SentaiStateMsg, pid) | `SentaiRulesBTests.Route` (4 cities x 250 queries) + `.Prompt` 10 fights | SEN-14 | S | VM |
 | P4-SEN-16 | E1 | `Modes/Sentai/SentaiMode.cs` (META, Configure, BuildStatic, city from SentaiProcgen, seed msg, Tab card) | `SentaiLabTests.Static` (city hash == SentaiProcgen) | S-FW, S-BLD, SEN-03 | M | PC |
 | P4-SEN-17 | E2 + 8 rpcs | `SentaiMode.Server.cs` + `SentaiMessages.cs` | `SentaiLabTests.Spawns` | SEN-15, SEN-16, S-NET, S-VOICE | M | PC |
 | P4-SEN-18 | look.gd 1-227 | `Modes/Sentai/Look/KaijuRig.cs` | via sentai_face | SEN-17 | M | PC |

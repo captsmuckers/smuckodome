@@ -1,6 +1,6 @@
 extends RefCounted
-## Golden cases: the pure core of games/big_rick/game.gd (C#: port/core/Modes/BigRick/RickRules.cs,
-## tests: port/tests/Modes/BigRick/RickRulesTests.cs).
+## Golden cases: games/big_rick/game.gd groups A0-A3 (PHASE4 P4-BR-01). C#: port/core/Modes/BigRick/RickTypes.cs
+## (+ RickRules*.cs); tests: port/tests/Modes/BigRick/RickRulesTests.cs (the older cases) and BrRulesATests.cs.
 ##   consts:   the tunables (courses, notches, radii, HP, tells, callouts, attacks, keg, dessert), FOOD (name, mass,
 ##             damage), GRILL_FOOD / TABLE_FOOD, the backyard layout, VOICE.
 ##   statics:  _flat / _flat3, _seg_dist, _fly, _closest, _height_at, _in_wedge, _cake_status, _sumf / _sum.
@@ -10,199 +10,417 @@ extends RefCounted
 ##   downs:    16 seeded lawns: down_player, _tick_downs (getting up by the clock or tapping jump, WIPE), on_slap
 ##             revives, the laugh trigger, the up grace, players leaving / benched.
 ##   supply:   6 seeded supply runs: _tick_supply (grill flips, table stock, decals), _spawn_food with _cap_food /
-##             _drop_food, food moving, held, landing (the flight itself is _tick_food: engine side for now) or gone.
+##             _drop_food, food moving, held, landing or gone.
 ##   fight:    16 seeded fights: damage, aggro, _pick_target, _choose_attack (its _start is recorded, not run) with
 ##             bodies moving, players DOWN / held / eaten / benched, the clock, the course.
-## Built from the real source with tools/port_export/_cut.gd (game.gd does not compile under --script). Rick's body
-## (rick.gd) is a fake with a position. The global generator is seeded with seed(s) per fight.
+##   poses:    (A0) rick.gd POSES / POSE_NAMES / pose_id / pose_name / pose_mouth, and the socket table the fake rick
+##             uses (tools/port_export/big_rick_poses.json means: see _big_rick_base.gd) at random spots and yaws.
+##   course:   (A1) 10 seeded setup_round sessions (courses 1-3, labs, short rounds, joins/leaves, someone held or
+##             eaten, hoses), _win, _wide / _mouth_r per pose, _cake_needed, _spawns_ok, spawn_point.
+##   food:     (A2) 12 seeded feeding sessions: _tick_food with thrown food (aim assist, mouth / WIDE mouth, boops on
+##             his head and belly, friendly fire, grill flips bonking heads, held / dropped / landing / gone),
+##             _push_rick, Rick posing and moving, a lift in progress, trampoline heroes.
+##   crew:     (A3) 10 seeded sessions of _tick_players (trampoline, ankle slaps, out of bounds), on_player_fell,
+##             on_prop_fell, voice_fx, _voice_range, hud; 40 results_text / extra_results tallies; _bar.
+## Built from the real source with tools/port_export/_cut.gd via _big_rick_base.gd (game.gd does not compile under
+## --script). The global generator is seeded with seed(s) per session; _voice draws its pitch from it.
 
-const Cut = preload("res://tools/port_export/_cut.gd")
-const PATH := "res://games/big_rick/game.gd"
+const Base = preload("res://tools/port_export/_big_rick_base.gd")
 const SRC := "games/big_rick/game.gd"
 
-const CONSTS := ["COURSES", "COURSE_TIME", "NOTCH", "MOUTH_R", "WIDE_R", "HEAD_R", "BOOP", "HP_SCALE", "DIFFICULTY_HP",
-	"ASSIST_R", "ASSIST_K", "FLIP_EVERY", "TABLE_EVERY", "TABLE_STOCK", "OOB_T", "TELL", "CALLOUT", "SWAT_R", "SWAT_HALF",
-	"BURP_R", "BURP_HALF", "LAUGH_T", "DOWN_T", "WIPE_HEAL", "REVIVE_SLAPS", "UP_GRACE", "AGGRO_BOOP", "AGGRO_ANKLE",
-	"WALK_SPEED", "STOMP_R", "GRAB_R", "LIFT_T", "RESCUE_HITS", "CHEW_T", "SNACK_DMG", "SNACK_CAP", "HOSE_TETHER",
-	"WOBBLE_RATE", "SELF_PUMP", "PSI_UP", "PSI_DOWN", "TRICKLE", "WOBBLE_DECAY", "TIPPED_T", "FACE_SLAP", "CHUG_HEAL",
-	"CHUG_MAX", "FLOP_W", "FLOP_L", "FLOP_LIE", "CANNON_AT", "CANNON_AIR", "POOL_SIT", "WAVE_SPEED", "WAVE_MAX", "WAVE_H",
-	"FINISH_AT", "CAKE_SPOT", "FINALE_SPOT", "CAKE_R", "CAKE_BURP", "HALF", "GRILL", "GRILL_SIZE", "RICK_HOME", "DECK_LO",
-	"DECK_HI", "DECK_Y", "TABLES", "KEGS", "TRAMP", "TRAMP_R", "POOL", "POOL_R", "COOLER", "FOOD", "GRILL_FOOD",
-	"TABLE_FOOD", "VOICE"]
-const VARS := ["total", "awake", "_now", "_won", "_yaw", "_target", "dealt", "_cool", "_last_atk", "_last_atk2", "_down",
-	"_aggro", "_held_pid", "_eaten_pid", "_snack_cd", "_hoses", "_chug_cd", "_unmanned_t", "_cannon_done", "_jobs",
-	"_laugh_cd", "_laugh_pending", "_attacks_on", "_prev_b", "_up_t", "medic", "downs", "wipes", "_flip_t", "_table_t",
-	"_food", "_food_order", "_decals"]
-const FUNCS := ["_init", "_player", "_crew_n", "_flat", "_flat3", "_seg_dist", "_course_i", "_match_decided",
-	"timeout_winners", "_round_result_text", "round_spawn", "pname_of", "_hp_for", "_rescale_hp", "_resize_hp",
-	"recompute_target", "bench_spot", "_choose_attack", "_attack_options", "_tell_len", "_hittable", "_in_wedge",
-	"_aggro_add", "_pick_target", "_food_cap", "_damage", "_fly", "_closest", "_height_at", "_attack_options_more",
-	"_chug_wanted", "_attack_options_m4", "_cake_status", "_sumf", "_sum", "_in_play", "_maybe_laugh", "down_player",
-	"_tick_downs", "_back_up", "on_slap", "_spawn_food", "_cap_food", "_drop_food", "_stock_table", "_grill_flip",
-	"_tick_supply", "_add_decal"]
-
-const SHIMS := """
-const ROUNDS := 3
-
-
-class FakeP:
-	var peer_id := 0
-	var pname := ""
-	var global_position := Vector3.ZERO
-	var knocked := 0.0
-	var _x_log: Array = []
-	func knock(t: float) -> void:
-		knocked = maxf(knocked, t)
-		_x_log.append(["knock", peer_id, t])
-
-
-class FakeRick:
-	var global_position := Vector3.ZERO
-
-
-class FakeNet:
-	var players := {}
-	var lab := ""
-	var short_rounds := false
-
-
-class FakeE:
-	var eid := 0
-	var global_position := Vector3.ZERO
-
-
-class FakeGame:
-	var players_by_peer := {}
-	var inputs := {}
-	var entities := {}
-	var _eid := 6000
-	var _x_log: Array = []
-	func spawn(_kind: String, xf: Transform3D, data: Dictionary):
-		_eid += 1
-		var e := FakeE.new()
-		e.eid = _eid
-		e.global_position = xf.origin
-		entities[e.eid] = e
-		var v = data.get("vel", null)
-		_x_log.append(["spawn", e.eid, data.name, [xf.origin.x, xf.origin.y, xf.origin.z], [v.x, v.y, v.z] if v != null else null,
-			[xf.basis.x.x, xf.basis.x.y, xf.basis.x.z]])
-		return e
-	func despawn(id) -> void:
-		entities.erase(id)
-		_x_log.append(["despawn", id])
-	var said: Array = []
-	func announce(text: String, big := false) -> void:
-		said.append([text, big])
-	func fx(_k: String, _p: Vector3, _s := 1.0) -> void:
-		pass
-
-
-var Net: FakeNet = FakeNet.new()
-var game = FakeGame.new()
-var rick = FakeRick.new()
-var round_time := 0.0
-var round_left := 0.0
-var cam_dist := 0.0
-var cam_pitch := 0.0
-var spawn_center := Vector3.ZERO
-var kill_y := 0.0
-var round_n := 1
-var _x_every: Array = []
-var _x_bench := {}
-var _x_difficulty = "normal"
-var _x_log: Array = []
-
-
-func everyone() -> Array:
-	return _x_every.duplicate()
-
-
-func in_round(pid: int) -> bool:
-	return not _x_bench.has(pid)
-
-
-func setting(_id: String):
-	return _x_difficulty
-
-
-func add_points(pid: int, n: float) -> void:
-	_x_log.append(["points", pid, n])
-
-
+## The older cases record _start instead of running it (the Rick brain is the big_rick_boss area).
+const START_SHIM := """
 func _start(id: String, tp) -> void:
 	_x_log.append(["start", id, tp.peer_id])
-
-
-func _voice(n: String, _at = null) -> void:
-	_x_log.append(["voice", n] + ([[_at.x, _at.y, _at.z]] if _at != null else []))
-
-
-func _lab_t_hit(_pid: int, _by: String) -> void:
-	pass
-
-
-func _sound(event: String, pos: Vector3, size := 1.0, pitch := 1.0) -> void:
-	_x_log.append(["sound", event, [pos.x, pos.y, pos.z], size, pitch])
-
-
-func _fx_all(method: String, args: Array) -> void:
-	var a: Array = []
-	for x in args:
-		a.append([x.x, x.y, x.z] if x is Vector3 else x)
-	_x_log.append(["fx", method, a])
 """
 
-var S = null
-
-
-func _build() -> bool:
-	var c = Cut.new()
-	var body := c.cut(PATH, {"consts": CONSTS, "vars": VARS, "funcs": FUNCS,
-		"swaps": {"_init": [["super._init()", "pass"]],
-			"pname_of": [["return super(pid)", "return _mode_pname_of(pid)"]]}})
-	var mode_src := c.cut("res://scripts/modes/mode.gd", {"funcs": ["players", "pname_of"], "rename": {"pname_of": "_mode_pname_of"}})
-	S = c.build("big_rick", ["extends RefCounted", SHIMS, body, mode_src])
-	return S != null
-
-
-static func _vv(v) -> Array:
-	return Cut.v3(v)
-
-
-static func _q(v: Vector3) -> Vector3:
-	return (v * 32.0).round() / 32.0
-
-
-static func _pairs(d: Dictionary) -> Array:
-	var out: Array = []
-	for k in d:
-		out.append([k, d[k]])
-	return out
+var B: Base = null
+var _ops: Array = []
+var _steps: Array = []
 
 
 func run(w) -> void:
-	if not _build():
+	B = Base.new()
+	var funcs: Array = Base.FUNCS.duplicate()
+	funcs.erase("_start")
+	if not B.build("big_rick", funcs, START_SHIM):
 		return
-	var m = S.new()
+	_old_cases(w)
+	_poses(w)
+	_course(w)
+	_food(w)
+	_crew(w)
+
+
+# ------------------------------------------------------------------ session helpers
+
+func _begin() -> void:
+	_ops = []
+	_steps = []
+
+
+func _do(m, op: Array) -> void:
+	_ops.append(op)
+	B.apply(m, op)
+
+
+func _mark(m, keys: Array) -> void:
+	_ops.append(["|", keys])
+	_steps.append(B.dump(m, keys))
+
+
+# ------------------------------------------------------------------ A0 poses
+
+func _poses(w) -> void:
+	var m = B.make()
+	var R = m.Rick
+	var items: Array = []
+	for n in R.POSE_NAMES:
+		var row: Dictionary = B.table[n]
+		items.append({"id": "pose " + n, "in": {"kind": "pose", "pose": n}, "out": {"id": R.pose_id(n), "mouth_open": R.pose_mouth(n),
+			"row": R.POSES[n], "mouth": B.vv(row.mouth), "head": B.vv(row.head), "hand": B.vv(row.hand), "lap": B.vv(row.lap)}})
+	for n in ["", "nope", "IDLE"]:
+		items.append({"id": "pose ?" + n, "in": {"kind": "pose?", "pose": n}, "out": {"id": R.pose_id(n), "mouth_open": R.pose_mouth(n)}})
+	for i in range(-2, 26):
+		items.append({"id": "name %d" % i, "in": {"kind": "name", "i": i}, "out": {"name": R.pose_name(i)}})
+	var g := RandomNumberGenerator.new()
+	g.seed = 1107974
+	for k in 120:
+		var n: String = R.POSE_NAMES[g.randi_range(0, R.POSE_NAMES.size() - 1)]
+		var pos := B.q(Vector3(g.randf_range(-20, 20), 0.0 if g.randf() < 0.8 else g.randf_range(0, 7), g.randf_range(-12, 15)))
+		var yaw: float = g.randf_range(-7.0, 7.0) if g.randf() < 0.8 else [0.0, PI, -PI, PI / 2][k % 4]
+		m.rick.global_position = pos
+		m.rick.rotation.y = yaw
+		m.rick.pose = n
+		items.append({"id": "rig#%d" % k, "in": {"kind": "rig", "pose": n, "pos": B.vv(pos), "yaw": yaw},
+			"out": {"mouth": B.vv(m.rick.mouth_world()), "head": B.vv(m.rick.head_world()), "hand": B.vv(m.rick.hand_world()),
+				"lap": B.vv(m.rick.lap_world()), "fwd": B.vv(m.rick.forward())}})
+	w.write_case("poses", "games/big_rick/rick.gd + tools/port_export/big_rick_poses.json", items)
+
+
+# ------------------------------------------------------------------ A1 course
+
+const COURSE_KEYS := ["calls", "hp", "round", "food", "decals", "kegs", "crew", "rick", "m4", "bodies"]
+
+
+func _course(w) -> void:
+	var g := RandomNumberGenerator.new()
+	g.seed = 556
+	var items: Array = []
+	for sc in 10:
+		var m = B.make()
+		var s := 5560 + sc
+		seed(s)
+		_begin()
+		var n := g.randi_range(1, 10)
+		var roster: Array = []
+		for k in n:
+			var pid := 30 + k
+			var pos := B.q(Vector3(g.randf_range(-12, 12), 1.0, g.randf_range(-8, 14)))
+			B.add_player(m, pid, "Cook%d" % k, pos)
+			roster.append([pid, "Cook%d" % k, B.vv(pos)])
+		var lab: String = ["", "", "", "boss_mouth", "boss_keg", "boss_run", "boss_scale"][g.randi_range(0, 6)]
+		var init := {"seed": s, "roster": roster, "lab": lab}
+		_do(m, ["set", "lab", lab])
+		_do(m, ["set", "_x_difficulty", ["easy", "normal", "hard"][g.randi_range(0, 2)]])
+		_do(m, ["set", "short", g.randf() < 0.3])
+		var first := 1 if sc % 4 != 3 else 2
+		_do(m, ["call", "setup_round", first])
+		_mark(m, COURSE_KEYS)
+		for c in range(first, 4):
+			# Mess the yard up: damage, a snack in his hand or mouth, the hoses, food lying around, Rick off home.
+			_do(m, ["call", "_damage", 30 + g.randi_range(0, n - 1), snappedf(g.randf_range(0, 60), 0.5)])
+			_do(m, ["call", "_spawn_food", "melon", B.vv(B.q(Vector3(g.randf_range(-5, 5), 0.3, g.randf_range(0, 8)))), [0, 0, 0], false])
+			_do(m, ["rick", B.vv(B.q(Vector3(g.randf_range(-8, 8), 0, g.randf_range(-6, 6))))])
+			_do(m, ["set", "_yaw", g.randf_range(-3, 3)])
+			_do(m, ["set", "_st", ["lift", "chew", "tipped", "idle"][g.randi_range(0, 3)]])
+			if g.randf() < 0.5:
+				var hp := 30 + g.randi_range(0, n - 1)
+				_do(m, ["body", hp, [1, 5, 2], [0, 0, 0], 0.3, 0, true])
+				_do(m, ["set", "_held_pid" if g.randf() < 0.5 else "_eaten_pid", hp])
+			if g.randf() < 0.4:
+				_do(m, ["call", "_spawn_hoses"])
+			if g.randf() < 0.3 and m.game.players_by_peer.size() > 1:
+				var lp: int = m.game.players_by_peer.keys()[-1]
+				_do(m, ["leave", lp])
+				_do(m, ["call", "recompute_target"])
+			elif g.randf() < 0.3:
+				var jp := 60 + c
+				_do(m, ["join", jp])
+			_do(m, ["set", "round_n", c + 1 if c < 3 else 3])
+			_mark(m, COURSE_KEYS)
+			_do(m, ["call", "setup_round", c + 1 if c < 3 else 3])
+			_mark(m, COURSE_KEYS)
+		if g.randf() < 0.5:
+			_do(m, ["call", "_win", ["food", "cake"][g.randi_range(0, 1)]])
+			_do(m, ["call", "_win", "food"])   # (twice: once only)
+			_mark(m, COURSE_KEYS)
+		items.append({"id": "course#%d seed=%d crew=%d lab=%s" % [sc, s, n, lab], "in": init.merged({"ops": _ops}), "out": {"steps": _steps}})
+	# Pure bits.
+	var m = B.make()
+	for p in m.Rick.POSE_NAMES:
+		m._pose = p
+		items.append({"id": "wide " + p, "in": {"kind": "wide", "pose": p}, "out": {"wide": m._wide(), "r": m._mouth_r()}})
+	for k in 21:
+		m._x_every = range(k)
+		items.append({"id": "crew %d" % k, "in": {"kind": "crew", "n": k}, "out": {"cake": m._cake_needed(), "spawns_ok": m._spawns_ok(k),
+			"spawn": B.vv(m.spawn_point(k, k)), "status": m._cake_status(m._cake_needed())}})
+	w.write_case("course", SRC, items)
+
+
+# ------------------------------------------------------------------ A2 food
+
+const FOOD_KEYS := ["calls", "hp", "food", "tally", "crew"]
+const FEED_POSES := ["idle", "walk", "laugh", "grab_tell", "lift", "chew", "tipped", "chug", "pool_sit", "finale", "burp", "spit", "flop_lie"]
+
+
+func _food(w) -> void:
+	var g := RandomNumberGenerator.new()
+	g.seed = 1217
+	var items: Array = []
+	for sc in 12:
+		var m = B.make()
+		var s := 12170 + sc
+		seed(s)
+		_begin()
+		var n := g.randi_range(2, 8)
+		var roster: Array = []
+		for k in n:
+			var pid := 50 + k
+			var pos := B.q(Vector3(g.randf_range(-10, 10), 1.0, g.randf_range(2, 12)))
+			B.add_player(m, pid, "Feeder%d" % k, pos)
+			roster.append([pid, "Feeder%d" % k, B.vv(pos)])
+		var init := {"seed": s, "roster": roster}
+		_do(m, ["set", "round_n", g.randi_range(1, 3)])
+		_do(m, ["set", "total", 400.0])
+		_do(m, ["set", "awake", 300.0])
+		_do(m, ["rick", B.vv(m.RICK_HOME)])
+		_do(m, ["call", "_push_rick"])
+		for k in 6:
+			var kind: String = m.FOOD.keys()[g.randi_range(0, m.FOOD.size() - 1)]
+			_do(m, ["call", "_spawn_food", kind, B.vv(B.q(Vector3(g.randf_range(-10, 10), 0.3, g.randf_range(0, 12)))), [0, 0, 0], false])
+		var dt := 1.0 / 20.0
+		var held := {}   # eid -> [pid, ticks]
+		for t in 160:
+			var roll := g.randf()
+			if roll < 0.04:
+				_do(m, ["set", "_pose", FEED_POSES[g.randi_range(0, FEED_POSES.size() - 1)]])
+				_do(m, ["set", "_yaw", g.randf_range(-1.2, 1.2)])
+				_do(m, ["call", "_push_rick"])
+			elif roll < 0.06:
+				_do(m, ["rick", B.vv(B.q(Vector3(g.randf_range(-4, 4), 0, g.randf_range(-5, 1))))])
+			elif roll < 0.08:
+				_do(m, ["set", "_st", ["idle", "lift", "recover", "laugh"][g.randi_range(0, 3)]])
+				if m._st == "lift":
+					_do(m, ["hold"])
+			elif roll < 0.09:
+				_do(m, ["set", "_assist_on", g.randf() < 0.6])
+			elif roll < 0.1:
+				var tp := 50 + g.randi_range(0, n - 1)
+				_do(m, ["tramp", tp])
+			elif roll < 0.12:
+				_do(m, ["call", "_spawn_food", m.GRILL_FOOD[g.randi_range(0, 4)], B.vv(B.q(m.GRILL + Vector3(g.randf_range(-2, 2), 1.3, 0))),
+					B.vv(B.q(Vector3(g.randf_range(-6, 6), g.randf_range(3, 7), g.randf_range(2, 9)))), true])
+			elif roll < 0.13 and not m._food.is_empty():
+				_do(m, ["gone", m._food.keys()[g.randi_range(0, m._food.size() - 1)]])
+			elif roll < 0.15:
+				var kind: String = m.FOOD.keys()[g.randi_range(0, m.FOOD.size() - 1)]
+				_do(m, ["call", "_spawn_food", kind, B.vv(B.q(Vector3(g.randf_range(-10, 10), 0.3, g.randf_range(0, 12)))), [0, 0, 0], false])
+			# Players: wander a bit, jump now and then (the trampoline heroes are high up).
+			for pid in m.game.players_by_peer:
+				var p = m.game.players_by_peer[pid]
+				var np: Vector3 = p.global_position + Vector3(g.randf_range(-0.3, 0.3), 0, g.randf_range(-0.3, 0.3))
+				np.y = 1.0 if g.randf() < 0.9 else g.randf_range(1.0, 4.5)
+				_do(m, ["body", pid, B.vv(B.q(np)), [0, 0, 0], 0.0, 0, false])
+			# Food: pick up, throw (at the mouth, his head, his belly, a friend, or wild), fly, land.
+			for id in m._food.keys():
+				var e = m.game.entities.get(id)
+				if e == null:
+					continue
+				var grab := 0
+				var by := int(e.get_meta("last_toucher", 0))
+				var pos: Vector3 = e.global_position
+				var vel: Vector3 = e.linear_velocity
+				if held.has(id):
+					var hp: int = held[id][0]
+					var p = m.game.players_by_peer.get(hp)
+					held[id][1] -= 1
+					if p == null:
+						held.erase(id)
+					elif held[id][1] > 0:
+						grab = 1
+						by = hp
+						pos = p.global_position + Vector3(0, 0.9, 0.4)
+						vel = Vector3.ZERO
+					else:
+						held.erase(id)
+						by = hp
+						var aim: Vector3
+						var r2 := g.randf()
+						if r2 < 0.45:
+							aim = m.mouth_pos()
+						elif r2 < 0.6:
+							aim = m.rick.head_world() + Vector3(g.randf_range(-1, 1), g.randf_range(-0.5, 1), 0)
+						elif r2 < 0.7:
+							aim = m.rick.global_position + Vector3(g.randf_range(-1, 1), g.randf_range(1, 4), g.randf_range(-1, 1))
+						elif r2 < 0.85:
+							var fr = m.game.players_by_peer.values()[g.randi_range(0, m.game.players_by_peer.size() - 1)]
+							aim = fr.global_position + Vector3.UP * 0.4
+						else:
+							aim = pos + Vector3(g.randf_range(-8, 8), g.randf_range(0, 4), g.randf_range(-8, 8))
+						aim += Vector3(g.randf_range(-0.6, 0.6), g.randf_range(-0.6, 0.6), g.randf_range(-0.6, 0.6))
+						var tf := g.randf_range(0.7, 1.4)
+						vel = B.q((aim - pos - Vector3(0, -4.9, 0) * tf * tf) / tf)
+				elif e.global_position.y < 0.6 and vel.length() < 0.5 and g.randf() < 0.05:
+					var hp := 50 + g.randi_range(0, n - 1)
+					if m.game.players_by_peer.has(hp):
+						held[id] = [hp, g.randi_range(2, 6)]
+						grab = 1
+						by = hp
+				if grab == 0 and vel.length() > 0.0:
+					vel = (vel + Vector3(0, -9.8, 0) * dt) * (1.0 - 0.15 * dt)
+					pos += vel * dt
+					if pos.y < 0.2:
+						pos.y = 0.2
+						vel = Vector3.ZERO if vel.length() < 4.0 else Vector3(vel.x * 0.3, 0, vel.z * 0.3)
+				_do(m, ["ent", id, B.vv(B.q(pos)), B.vv(B.q(vel)), grab, by])
+			_do(m, ["now", dt])
+			_do(m, ["call", "_tick_food", dt])
+			_mark(m, FOOD_KEYS if t % 4 == 0 or t == 159 else ["calls", "hp"])
+		items.append({"id": "food#%d seed=%d crew=%d" % [sc, s, n], "in": init.merged({"ops": _ops}), "out": {"steps": _steps}})
+	w.write_case("food", SRC, items)
+
+
+# ------------------------------------------------------------------ A3 crew
+
+const CREW_KEYS := ["calls", "crew", "bodies", "tally", "vfx", "hud"]
+
+
+func _crew(w) -> void:
+	var g := RandomNumberGenerator.new()
+	g.seed = 1373
+	var items: Array = []
+	for sc in 10:
+		var m = B.make()
+		var s := 13730 + sc
+		seed(s)
+		_begin()
+		var n := g.randi_range(1, 8)
+		var roster: Array = []
+		for k in n:
+			var pid := 70 + k
+			var pos := B.q(Vector3(g.randf_range(-12, 12), 1.0, g.randf_range(-8, 14)))
+			B.add_player(m, pid, "Mate%d" % k, pos, k % 3 != 2)
+			roster.append([pid, "Mate%d" % k, B.vv(pos), k % 3 != 2])
+		var init := {"seed": s, "roster": roster}
+		_do(m, ["rick", B.vv(B.q(Vector3(g.randf_range(-4, 4), 0, g.randf_range(-5, 2))))])
+		_do(m, ["set", "phase", ["play", "countdown"][sc % 2]])
+		var dt := 1.0 / 20.0
+		for t in 120:
+			var roll := g.randf()
+			var pids: Array = m.game.players_by_peer.keys()
+			var pid: int = pids[g.randi_range(0, pids.size() - 1)]
+			if roll < 0.04:
+				_do(m, ["set", ["_held_pid", "_eaten_pid"][g.randi_range(0, 1)], pid if g.randf() < 0.7 else 0])
+			elif roll < 0.06:
+				_do(m, ["call", "down_player", pid, "stomp"])
+			elif roll < 0.07:
+				_do(m, ["call", "on_player_fell", pid])
+			elif roll < 0.08:
+				_do(m, ["call", "_spawn_food", "pie", B.vv(B.q(Vector3(g.randf_range(-5, 5), 0.3, g.randf_range(0, 8)))), [0, 0, 0], false])
+			elif roll < 0.09 and not m._food.is_empty():
+				_do(m, ["call", "on_prop_fell", m._food.keys()[0]])
+			elif roll < 0.1:
+				_do(m, ["call", "_win", "food"])
+			elif roll < 0.11:
+				_do(m, ["set", "phase", ["play", "countdown", "post"][g.randi_range(0, 2)]])
+			for q in pids:
+				var p = m.game.players_by_peer[q]
+				var where := g.randf()
+				var pos: Vector3
+				var vel := Vector3.ZERO
+				if where < 0.15:   # on the trampoline mat
+					pos = m.TRAMP + Vector3(g.randf_range(-2.4, 2.4), g.randf_range(0.7, 2.1), g.randf_range(-2.4, 2.4))
+					vel = Vector3(0, g.randf_range(-3, 1.5), 0)
+				elif where < 0.3:   # at his ankles
+					pos = m.rick.global_position + Vector3(g.randf_range(-3.8, 3.8), 1.0, g.randf_range(-3.8, 3.8))
+				elif where < 0.4:   # over the fence / under the world
+					pos = Vector3(g.randf_range(-26, 26), g.randf_range(-3, 2), g.randf_range(-20, 20))
+				else:
+					pos = p.global_position + Vector3(g.randf_range(-0.5, 0.5), 0, g.randf_range(-0.5, 0.5))
+					pos.y = 1.0
+				_do(m, ["body", q, B.vv(B.q(pos)), B.vv(B.q(vel)), 0.0 if g.randf() < 0.85 else 0.4, 0 if g.randf() < 0.85 else -1, false])
+				_do(m, ["prev", q, m.game.inputs.get(q, {}).get("b", 0)])
+				_do(m, ["in", q, [0, 4, 4, 1, 5, 0, 0][g.randi_range(0, 6)]])
+			_do(m, ["now", dt])
+			_do(m, ["call", "_tick_players", dt])
+			_do(m, ["call", "_voice_range"])
+			_mark(m, CREW_KEYS if t % 4 == 0 or t == 119 else ["calls"])
+		items.append({"id": "crew#%d seed=%d crew=%d" % [sc, s, n], "in": init.merged({"ops": _ops}), "out": {"steps": _steps}})
+	# results_text / extra_results over random tallies.
+	for k in 40:
+		var m = B.make()
+		var n := g.randi_range(1, 7)
+		var roster: Array = []
+		for j in n:
+			var pid := 80 + j
+			var named := g.randf() < 0.8
+			B.add_player(m, pid, "Eater%d" % j, Vector3.ZERO, named)
+			roster.append([pid, "Eater%d" % j, named])
+		var tallies := {}
+		for t in ["dealt", "long_shot", "hero", "cake_boss", "medic", "poured", "rescues", "eaten", "fed_friend", "friendly", "downs", "mad_s", "burped"]:
+			var d := {}
+			if g.randf() < 0.6:
+				for j in g.randi_range(1, n):
+					var pid := 80 + g.randi_range(0, n - 1)
+					if t in ["dealt", "long_shot", "mad_s", "poured"]:
+						d[pid] = snappedf(g.randf_range(0.0, 30.0), 0.01) if t != "poured" else snappedf(g.randf(), 0.001)
+					else:
+						d[pid] = g.randi_range(0, 9)
+			m.get(t).merge(d)
+			tallies[t] = B.pairs(d)
+		m._won = g.randf() < 0.5
+		m._finish = ["food", "cake", ""][g.randi_range(0, 2)]
+		m.round_left = snappedf(g.randf_range(0, 75), 0.01)
+		m.total = 400.0
+		m.awake = snappedf(g.randf_range(0, 400), 0.01)
+		m.wipes = g.randi_range(0, 3) if g.randf() < 0.5 else 0
+		m.tips = g.randi_range(0, 3) if g.randf() < 0.5 else 0
+		var txt: String = m.results_text()
+		var aw: Array = m.awarded.duplicate()
+		items.append({"id": "results#%d" % k, "in": {"kind": "results", "roster": roster, "tallies": tallies, "won": m._won, "finish": m._finish,
+			"round_left": m.round_left, "total": m.total, "awake": m.awake, "wipes": m.wipes, "tips": m.tips},
+			"out": {"text": txt, "awarded": aw, "detail": m.award_detail}})
+	var mm = B.make()
+	for v in [-0.5, 0.0, 0.024, 0.025, 0.026, 0.5, 0.97, 0.975, 1.0, 1.4]:
+		for nn in [20, 10, 1]:
+			items.append({"id": "bar %s %d" % [v, nn], "in": {"kind": "bar", "v": v, "n": nn}, "out": {"bar": mm._bar(v, nn)}})
+	w.write_case("crew", SRC, items)
+
+
+# ------------------------------------------------------------------ the older cases
+
+func _old_cases(w) -> void:
+	var m = B.make()
 	var food: Array = []
 	for k in m.FOOD:
 		food.append([k, m.FOOD[k].name, m.FOOD[k].model, m.FOOD[k].mass, m.FOOD[k].dmg])
 	var out := {"food": food}
-	for c in CONSTS:
+	for c in Base.CONSTS:
 		if c == "FOOD":
 			continue
 		var v = m.get(c)
 		if v is Vector3:
-			v = _vv(v)
+			v = B.vv(v)
 		elif v is Vector2:
-			v = Cut.v2(v)
+			v = B.Cut.v2(v)
 		elif v is Array and not v.is_empty() and v[0] is Vector3:
-			v = v.map(func(x): return _vv(x))
+			v = v.map(func(x): return B.vv(x))
 		out[c.to_lower()] = v
 	out["round_time_init"] = m.round_time
 	out["cam_dist"] = m.cam_dist
 	out["cam_pitch"] = m.cam_pitch
-	out["spawn_center"] = _vv(m.spawn_center)
+	out["spawn_center"] = B.vv(m.spawn_center)
 	out["kill_y"] = m.kill_y
 	w.write_case("consts", SRC, [{"id": "consts", "in": {}, "out": out}])
 
@@ -210,40 +428,40 @@ func run(w) -> void:
 	g.seed = 3814
 	var items: Array = []
 	for k in 300:
-		var a := _q(Vector3(g.randf_range(-10, 10), g.randf_range(0, 5), g.randf_range(-10, 10)))
-		var b := _q(Vector3(g.randf_range(-10, 10), g.randf_range(0, 5), g.randf_range(-10, 10)))
+		var a := B.q(Vector3(g.randf_range(-10, 10), g.randf_range(0, 5), g.randf_range(-10, 10)))
+		var b := B.q(Vector3(g.randf_range(-10, 10), g.randf_range(0, 5), g.randf_range(-10, 10)))
 		if k % 30 == 0:
 			b = a
-		var c := _q(Vector3(g.randf_range(-10, 10), g.randf_range(0, 5), g.randf_range(-10, 10)))
+		var c := B.q(Vector3(g.randf_range(-10, 10), g.randf_range(0, 5), g.randf_range(-10, 10)))
 		var yaw := g.randf_range(-7, 7)
 		var r := g.randf_range(0.5, 15.0)
 		var half := g.randf_range(10.0, 90.0)
-		items.append({"id": "geo#%d" % k, "in": {"kind": "geo", "a": _vv(a), "b": _vv(b), "c": _vv(c), "yaw": yaw, "r": r, "half": half},
-			"out": {"seg": m._seg_dist(a, b, c), "flat": Cut.v2(m._flat(a)), "flat3": _vv(m._flat3(a)), "wedge": m._in_wedge(c, a, yaw, r, half)}})
+		items.append({"id": "geo#%d" % k, "in": {"kind": "geo", "a": B.vv(a), "b": B.vv(b), "c": B.vv(c), "yaw": yaw, "r": r, "half": half},
+			"out": {"seg": m._seg_dist(a, b, c), "flat": B.Cut.v2(m._flat(a)), "flat3": B.vv(m._flat3(a)), "wedge": m._in_wedge(c, a, yaw, r, half)}})
 	for k in 120:
-		var p0 := _q(Vector3(g.randf_range(-8, 8), g.randf_range(0.5, 4.0), g.randf_range(-2, 14)))
-		var v0 := _q(Vector3(g.randf_range(-8, 8), g.randf_range(-2, 14), g.randf_range(-16, 4)))
-		var tgt := _q(Vector3(g.randf_range(-3, 3), g.randf_range(3, 8), g.randf_range(-5, 0)))
+		var p0 := B.q(Vector3(g.randf_range(-8, 8), g.randf_range(0.5, 4.0), g.randf_range(-2, 14)))
+		var v0 := B.q(Vector3(g.randf_range(-8, 8), g.randf_range(-2, 14), g.randf_range(-16, 4)))
+		var tgt := B.q(Vector3(g.randf_range(-3, 3), g.randf_range(3, 8), g.randf_range(-5, 0)))
 		var t := g.randf_range(0.0, 2.5)
-		items.append({"id": "throw#%d" % k, "in": {"kind": "throw", "p0": _vv(p0), "v0": _vv(v0), "tgt": _vv(tgt), "t": t},
-			"out": {"fly": _vv(m._fly(p0, v0, t)), "closest": m._closest(p0, v0, tgt), "height": m._height_at(p0, v0, tgt)}})
+		items.append({"id": "throw#%d" % k, "in": {"kind": "throw", "p0": B.vv(p0), "v0": B.vv(v0), "tgt": B.vv(tgt), "t": t},
+			"out": {"fly": B.vv(m._fly(p0, v0, t)), "closest": m._closest(p0, v0, tgt), "height": m._height_at(p0, v0, tgt)}})
 	for k in 6:
 		items.append({"id": "cake %d" % k, "in": {"kind": "cake", "k": k}, "out": {"status": m._cake_status(k)}})
 	for k in 40:
 		var d := {}
 		for j in g.randi_range(0, 6):
 			d[10 + j] = g.randf_range(0.0, 40.0) if g.randf() < 0.7 else float(g.randi_range(0, 9))
-		items.append({"id": "sum#%d" % k, "in": {"kind": "sum", "d": _pairs(d)}, "out": {"sumf": m._sumf(d), "sum": m._sum(d)}})
+		items.append({"id": "sum#%d" % k, "in": {"kind": "sum", "d": B.pairs(d)}, "out": {"sumf": m._sumf(d), "sum": m._sum(d)}})
 	w.write_case("statics", SRC, items)
 
 	items = []
 	for diff in ["easy", "normal", "hard", "", "bogus"]:
 		for n in [0.0, 1.0, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0, 8.0, 12.0, 16.0]:
-			m = S.new()
+			m = B.make()
 			m._x_difficulty = diff
 			items.append({"id": "hp %s %s" % [diff, n], "in": {"kind": "hp", "diff": diff, "n": n}, "out": {"hp": m._hp_for(n)}})
 	for k in 60:
-		m = S.new()
+		m = B.make()
 		m._x_difficulty = ["easy", "normal", "hard"][g.randi_range(0, 2)]
 		m.total = snappedf(g.randf_range(50.0, 800.0), 0.5)
 		m.awake = snappedf(m.total * g.randf(), 0.25)
@@ -278,7 +496,7 @@ func run(w) -> void:
 
 	items = []
 	for k in 400:
-		m = S.new()
+		m = B.make()
 		m.round_n = g.randi_range(0, 4)
 		m._won = g.randf() < 0.2
 		m._x_every = range(g.randi_range(0, 12))
@@ -292,7 +510,7 @@ func run(w) -> void:
 		m.round_time = [60.0, 70.0, 75.0][g.randi_range(0, 2)]
 		m.round_left = g.randf_range(0.0, m.round_time)
 		var tp = m.FakeP.new()
-		tp.global_position = _q(Vector3(0, g.randf_range(0.5, 3.0), 0))
+		tp.global_position = B.q(Vector3(0, g.randf_range(0.5, 3.0), 0))
 		var d := g.randf_range(0.0, 16.0)
 		var ang := g.randf_range(0.0, 180.0)
 		var tells: Array = []
@@ -306,7 +524,7 @@ func run(w) -> void:
 			"snack_cd": m._snack_cd, "chug_cd": m._chug_cd, "unmanned_t": m._unmanned_t, "awake": m.awake, "hoses": m._hoses.size(),
 			"cannon_done": m._cannon_done, "round_time": m.round_time, "round_left": m.round_left, "tp_y": tp.global_position.y,
 			"d": d, "ang": ang, "i": i, "pid": pid},
-			"out": {"course": m._course_i(), "tells": tells, "spawn": _vv(m.round_spawn(0, i)), "bench": _vv(m.bench_spot(bp)),
+			"out": {"course": m._course_i(), "tells": tells, "spawn": B.vv(m.round_spawn(0, i)), "bench": B.vv(m.bench_spot(bp)),
 				"result": m._round_result_text(), "decided": m._match_decided(), "food_cap": m._food_cap(),
 				"opts": m._attack_options(tp, d, ang), "timeout": m.timeout_winners()}})
 	w.write_case("rules", SRC, items)
@@ -328,7 +546,7 @@ func run(w) -> void:
 
 
 func _supply(g: RandomNumberGenerator, sc: int) -> Dictionary:
-	var m = S.new()
+	var m = B.make()
 	var s := 4100 + sc
 	seed(s)
 	var n := g.randi_range(1, 8)
@@ -360,25 +578,22 @@ func _supply(g: RandomNumberGenerator, sc: int) -> Dictionary:
 					continue
 				if g.randf() < 0.2:
 					var t: Vector3 = m.TABLES[g.randi_range(0, 1)]
-					e.global_position = _q(t + Vector3(g.randf_range(-2, 2), g.randf_range(0.2, 1.3), g.randf_range(-2, 2))) if g.randf() < 0.5 else _q(Vector3(g.randf_range(-15, 15), 0.2, g.randf_range(-2, 14)))
+					e.global_position = B.q(t + Vector3(g.randf_range(-2, 2), g.randf_range(0.2, 1.3), g.randf_range(-2, 2))) if g.randf() < 0.5 else B.q(Vector3(g.randf_range(-15, 15), 0.2, g.randf_range(-2, 14)))
 				e.set_meta("grabbers", 1 if g.randf() < 0.1 else 0)
-				moves.append([id, _vv(e.global_position), e.get_meta("grabbers")])
+				moves.append([id, B.vv(e.global_position), e.get_meta("grabbers")])
 			op = ["tick", dt, moves]
 			m._now += dt
 			m._tick_supply(dt)
 		ops.append(op)
 		var calls: Array = m._x_log.duplicate()
 		m._x_log.clear()
-		for c in m.game._x_log:
-			calls.append(c)
-		m.game._x_log.clear()
 		var food: Array = []
 		for id in m._food:
 			var f: Dictionary = m._food[id]
-			food.append([id, f.k, f.fly, f.held, f.by, f.flip, _vv(f.prev), f.t, f.boop])
+			food.append([id, f.k, f.fly, f.held, f.by, f.flip, B.vv(f.prev), f.t, f.boop])
 		var dec: Array = []
 		for d in m._decals:
-			dec.append([d.k, _vv(d.p), d.yaw, d.a, d.b, d.t, d.T])
+			dec.append([d.k, B.vv(d.p), d.yaw, d.a, d.b, d.t, d.T])
 		var st := {"calls": calls, "timers": [m._flip_t, m._table_t]}
 		if k % 8 == 0 or k == 99:
 			st["food"] = food
@@ -389,7 +604,9 @@ func _supply(g: RandomNumberGenerator, sc: int) -> Dictionary:
 
 
 func _downs(g: RandomNumberGenerator, sc: int) -> Dictionary:
-	var m = S.new()
+	var m = B.make()
+	var s := 4300 + sc
+	seed(s)
 	var n := g.randi_range(1, 6)
 	var roster: Array = []
 	for k in n:
@@ -406,7 +623,7 @@ func _downs(g: RandomNumberGenerator, sc: int) -> Dictionary:
 	m.total = 300.0
 	m.awake = snappedf(g.randf_range(50.0, 300.0), 0.5)
 	m._attacks_on = g.randf() < 0.9
-	var init := {"roster": roster, "round_n": m.round_n, "awake": m.awake, "attacks_on": m._attacks_on}
+	var init := {"seed": s, "roster": roster, "round_n": m.round_n, "awake": m.awake, "attacks_on": m._attacks_on}
 	var ops: Array = []
 	var steps: Array = []
 	for k in 150:
@@ -462,16 +679,13 @@ func _downs(g: RandomNumberGenerator, sc: int) -> Dictionary:
 			kn.append([q, m.game.players_by_peer[q].knocked])
 		var calls: Array = m._x_log.duplicate()
 		m._x_log.clear()
-		for x in m.game.said:
-			calls.append(["say", x[0], x[1]])
-		m.game.said.clear()
-		steps.append({"calls": calls, "down": dn, "up_t": _pairs(m._up_t), "downs": _pairs(m.downs), "medic": _pairs(m.medic),
+		steps.append({"calls": calls, "down": dn, "up_t": B.pairs(m._up_t), "downs": B.pairs(m.downs), "medic": B.pairs(m.medic),
 			"wipes": m.wipes, "awake": m.awake, "laugh": [m._laugh_cd, m._laugh_pending], "knocked": kn})
 	return {"id": "downs#%d crew=%d" % [sc, n], "in": init.merged({"ops": ops}), "out": {"steps": steps}}
 
 
 func _fight(g: RandomNumberGenerator, sc: int) -> Dictionary:
-	var m = S.new()
+	var m = B.make()
 	var s := 3900 + sc
 	seed(s)
 	var n := g.randi_range(1, 10)
@@ -481,13 +695,13 @@ func _fight(g: RandomNumberGenerator, sc: int) -> Dictionary:
 		var p = m.FakeP.new()
 		p.peer_id = pid
 		p.pname = "Eater%d" % k
-		p.global_position = _q(Vector3(g.randf_range(-12, 12), 1.0, g.randf_range(-8, 14)))
+		p.global_position = B.q(Vector3(g.randf_range(-12, 12), 1.0, g.randf_range(-8, 14)))
 		m.game.players_by_peer[pid] = p
 		m._x_every.append(pid)
 		var named := g.randf() < 0.6
 		if named:
 			m.Net.players[pid] = {"name": p.pname}
-		roster.append([pid, p.pname, named, _vv(p.global_position)])
+		roster.append([pid, p.pname, named, B.vv(p.global_position)])
 	m.round_n = g.randi_range(1, 3)
 	m.total = 400.0
 	m.awake = snappedf(g.randf_range(100.0, 400.0), 0.5)
@@ -526,10 +740,10 @@ func _fight(g: RandomNumberGenerator, sc: int) -> Dictionary:
 			var moves: Array = []
 			for pid in m.game.players_by_peer:
 				var p = m.game.players_by_peer[pid]
-				p.global_position = _q(Vector3(g.randf_range(-12, 12), 1.0 if g.randf() < 0.8 else g.randf_range(1.0, 4.0), g.randf_range(-8, 14)))
-				moves.append([pid, _vv(p.global_position)])
-			m.rick.global_position = _q(Vector3(g.randf_range(-3, 3), 0, g.randf_range(-5, 0)))
-			op = ["move", dt, moves, _vv(m.rick.global_position)]
+				p.global_position = B.q(Vector3(g.randf_range(-12, 12), 1.0 if g.randf() < 0.8 else g.randf_range(1.0, 4.0), g.randf_range(-8, 14)))
+				moves.append([pid, B.vv(p.global_position)])
+			m.rick.global_position = B.q(Vector3(g.randf_range(-3, 3), 0, g.randf_range(-5, 0)))
+			op = ["move", dt, moves, B.vv(m.rick.global_position)]
 		elif roll < 0.95:
 			var pid: int = 20 + g.randi_range(0, n - 1)
 			var what: String = ["down", "up", "held", "eaten", "free", "bench", "unbench"][g.randi_range(0, 6)]
@@ -553,7 +767,7 @@ func _fight(g: RandomNumberGenerator, sc: int) -> Dictionary:
 		var aggro: Array = []
 		for e in m._aggro:
 			aggro.append([e[0], e[1], e[2]])
-		steps.append({"calls": m._x_log.duplicate(), "awake": m.awake, "dealt": _pairs(m.dealt), "aggro": aggro, "target": m._target,
+		steps.append({"calls": m._x_log.duplicate(), "awake": m.awake, "dealt": B.pairs(m.dealt), "aggro": aggro, "target": m._target,
 			"cool": m._cool, "last": [m._last_atk, m._last_atk2]})
 		m._x_log.clear()
 	return {"id": "fight#%d seed=%d crew=%d" % [sc, s, n], "in": init.merged({"ops": ops}), "out": {"steps": steps}}
