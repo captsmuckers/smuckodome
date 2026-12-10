@@ -254,7 +254,32 @@ namespace SmuckoDome.Core.Tests.Modes.CritterCourt
             }
         }
 
-        static void ExecB3(CcCtx c, JsonElement op) => throw new System.ArgumentException("op " + op.Str("k"));
+        static void ExecB3(CcCtx c, JsonElement op)
+        {
+            switch (op.Str("k"))
+            {
+                // B4 (P4-CC-10)
+                case "ptick":
+                    SetRp(c, op);
+                    c.S.Clock += op.Double("dt");
+                    TickAnimals(c, op.Double("dt"));
+                    C.TickPen(c, op.Double("dt"));
+                    break;
+                case "fell":
+                    C.OnPlayerFell(c, c.R.Bodies[op.Int("pid")]);
+                    break;
+                default:
+                    ExecB4(c, op);
+                    break;
+            }
+        }
+
+        static void ExecB4(CcCtx c, JsonElement op) => throw new System.ArgumentException("op " + op.Str("k"));
+
+        // ------------------------------------------------------------ B4 (P4-CC-10)
+
+        [Test]
+        public void Pen() => Golden.Run("cc_animals", "pen", RunB, Tol.Exact);
 
         // ------------------------------------------------------------ B2 (P4-CC-08)
 
