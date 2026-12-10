@@ -23,6 +23,11 @@ namespace SmuckoDome.Game.Entities
         public int State;
         double _life = -1.0;
         double _fragility = 1.0;
+        /// <summary>prop.gd:135-138 data "splat": splats on what it hits once thrown (P4-S-PROP-02, the splat half).</summary>
+        bool _splat;
+        bool _armed;
+        bool _wasHeld;
+        bool _spawnedFlying;
 
         /// <summary>prop.gd:109-133 setup (physics part).</summary>
         public override void Setup(GdDict<string, object?> d)
@@ -37,6 +42,8 @@ namespace SmuckoDome.Game.Entities
             // Godot: linear_damp COMBINEs with the project default 0.1 (prop.gd:118; aim.gd drag_of = 0.1 + linear_damp)
             Rb.linearDamping = 0.1f + (float)GdVar.Float(d.TryGetValue("damp", out var ld) ? ld : 0.05);    // TUNE: Jolt value
             Rb.angularDamping = (float)GdVar.Float(d.TryGetValue("adamp", out var ad) ? ad : 0.4);   // TUNE: Jolt value
+            _splat = d.TryGetValue("splat", out var spv) && spv is bool spb && spb;
+            _spawnedFlying = d.ContainsKey("vel");
             if (d.TryGetValue("nograb", out var ng) && ng is bool b && b)
                 Meta["nograb"] = true;
             if (d.TryGetValue("frozen", out var fz) && fz is bool frozen && frozen)
@@ -152,6 +159,28 @@ namespace SmuckoDome.Game.Entities
             return new Vector3((float)GdVar.Float(l[0]), (float)GdVar.Float(l[1]), (float)GdVar.Float(l[2]));
         }
 
+        /// <summary>prop.gd:258-273 _on_splat: a thrown splat prop hitting anything at 3 m/s or more knocks a player
+        /// (impulse + knock 0.7), tells the mode (OnSplat; body null = level geometry) and despawns.</summary>
+        void OnCollisionEnter(Collision c)
+        {
+            if (!_splat || Puppet || Dead || !_armed)
+                return;
+            var v = LastV;
+            if (v.Length() < 3f)
+                return;
+            var body = c.collider != null ? c.collider.GetComponentInParent<EntityBase>() : null;
+            if (body is PlayerBody pb && pb.Vehicle == null)
+            {
+                pb.ApplyCentralImpulse((System.Numerics.Vector3.Normalize(v) * 3f + new System.Numerics.Vector3(0, 1.5f, 0)) * pb.Mass);
+                pb.Knock(0.7);
+            }
+            if (Game is GameSession gs && gs.Mode != null)
+                gs.Mode.OnSplat(this, body!);
+            Dead = true;
+            Game.Fx("splat", Position, 0.8);
+            Game.Despawn(Eid);
+        }
+
         public override void Step(double dt)
         {
             if (Puppet)
@@ -162,6 +191,17 @@ namespace SmuckoDome.Game.Entities
             if (Dead)
                 return;
             LastV = Velocity;
+            if (_splat)
+            {
+                // prop.gd:227-233: splat only after being thrown (held, then let go) or when spawned already flying.
+                if (Meta.TryGetValue("grabbers", out var gv) && GdVar.Int(gv) > 0)
+                {
+                    _armed = false;
+                    _wasHeld = true;
+                }
+                else if (_wasHeld || _spawnedFlying)
+                    _armed = true;
+            }
             if (_life > 0.0)
             {
                 _life -= dt;

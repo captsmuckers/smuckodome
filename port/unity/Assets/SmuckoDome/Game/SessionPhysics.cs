@@ -58,7 +58,9 @@ namespace SmuckoDome.Game
             if (best < 0)
                 return null;
             var h = _hits[best];
-            return new RayHit { Position = h.point.ToGd(), Normal = h.normal.ToGd(), Entity = EntityOf(h.collider) };
+            var ent = EntityOf(h.collider);
+            return new RayHit { Position = h.point.ToGd(), Normal = h.normal.ToGd(), Entity = ent,
+                Slippery = ent == null && h.collider.GetComponent<World.SlipperyGround>() != null };
         }
 
         /// <summary>A sphere swept from <paramref name="from"/> along unit <paramref name="dir"/> (Godot SpringArm3D's

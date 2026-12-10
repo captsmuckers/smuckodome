@@ -87,6 +87,9 @@ namespace SmuckoDome.Game.Entities
         const float Friction = 0.8f;
         /// <summary>The lab hook: the last input this body read (server).</summary>
         public InputFrame LastInput;
+        /// <summary>This tick's presses (from the press counters for a human: a tap between two packets still counts).
+        /// Modes that read button edges themselves (tug's heave / use) OR it into the held bits.</summary>
+        public int LastPressed;
 
         protected override void Awake()
         {
@@ -311,6 +314,7 @@ namespace SmuckoDome.Game.Entities
             }
             HandsInput(inp, hasInput);
             int pressed = Edges(inp, hasInput, b) & ButtonMask;
+            LastPressed = pressed;
             _prevButtons = b;
             if (Frozen)
             {
@@ -358,7 +362,16 @@ namespace SmuckoDome.Game.Entities
                 // Self-righting spring on pitch/roll only (player.gd:404-407). TUNE: Jolt values 1400 / 140.
                 var up = Up;
                 ApplyTorque(Vec3.Cross(up, Vec3.UnitY) * (float)(1400.0 * Mod("upright")) - new Vec3(av.X, 0, av.Z) * 140f);
-                if ((FaceAim || pf.Turn == "aim" || GrabTarget != null) && hasA)
+                var hauled = GrabTarget as EntityBase;
+                if (hauled != null && hauled.Valid && hauled.Meta.ContainsKey("haul"))
+                {
+                    // Ropes (player.gd:408-413): keep facing the rope and walk backwards while you pull.
+                    var to = ToGlobal(hauled, GrabLocal) - Position;
+                    to.Y = 0f;
+                    if (to.Length() > 0.1f)
+                        Facing = Vec3.Normalize(to);
+                }
+                else if ((FaceAim || pf.Turn == "aim" || GrabTarget != null) && hasA)
                     Facing = AimFlat;
                 else if (mv.LengthSquared() > 0.01f)
                     Facing = Vec3.Normalize(mv);
@@ -389,7 +402,11 @@ namespace SmuckoDome.Game.Entities
                 bool crisp = pf.TFull > 0.0 && Mod("grip") >= 1.0;
                 if (ground == null)
                     accel = Parkour ? PkAirAccel : AirAccel;
-                // (slippery ground, meta "slippery" on a level collider: with the level builder)
+                else if (ground is RayHit sh && sh.Slippery)
+                {
+                    accel = 0.8;   // player.gd:445-447: slippery ground (a level collider with World.SlipperyGround)
+                    crisp = false;
+                }
                 _jumpCd = Math.Max(_jumpCd - dt, 0.0);
                 _jumpBuf = Math.Max(_jumpBuf - dt, 0.0);
                 if ((pressed & 1) != 0)

@@ -141,6 +141,8 @@ namespace SmuckoDome.Game
         public Vec3 Normal;
         /// <summary>The entity hit, or null for level geometry.</summary>
         public IEntity? Entity;
+        /// <summary>Level geometry with meta "slippery" (World.SlipperyGround on the collider): players lose footing.</summary>
+        public bool Slippery;
     }
 
     public struct ShapeHit

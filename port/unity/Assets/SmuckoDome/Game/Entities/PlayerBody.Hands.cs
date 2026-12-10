@@ -192,7 +192,16 @@ namespace SmuckoDome.Game.Entities
             }
             if (GrabTarget != null && Scripted)
                 Carry(dt);   // bots/labs: the old order (carry, then act)
-            if (GrabTarget != null)
+            if (GrabTarget != null && GrabTarget.Meta.ContainsKey("tool"))
+            {
+                // player.gd:551-554: a held tool (a hose, the tug rope) routes Slap/Throw to the mode every tick it is
+                // held down; it is never thrown.
+                if ((b & 4) != 0 && Game is GameSession gt && gt.Mode != null)
+                    gt.Mode.OnTool(this, GrabTarget, dt);
+                if (GrabTarget != null && !Scripted)
+                    Carry(dt);
+            }
+            else if (GrabTarget != null)
             {
                 if (Scripted)
                 {
@@ -841,6 +850,37 @@ namespace SmuckoDome.Game.Entities
             SlapAnim = 0.25;
             if (Game is GameSession gs && gs.Mode != null)
                 gs.Mode.OnRelease(this, t, true);
+        }
+
+        /// <summary>player.gd:1780-1802 throw_at: bots throw what they hold to land at `to` (the best of a grid of
+        /// aims a camera can make and charges).</summary>
+        public void ThrowAt(Vec3 to)
+        {
+            var t = GrabTarget as EntityBase;
+            if (t == null)
+                return;
+            var flat = new Vec3(to.X - Position.X, 0, to.Z - Position.Z);
+            if (flat.Length() > 0.05f)
+                AimFlat = Vec3.Normalize(flat);
+            double bestC = 1.0, bestE = 1e9;
+            var aimAtBest = Aim;
+            for (int pi = 0; pi < 6; pi++)
+                for (int ci = 0; ci < 11; ci++)
+                {
+                    double ap = Math.Min(pi * 0.15, 40.0 * Math.PI / 180.0);
+                    Aim = Vec3.Normalize(AimFlat * (float)Math.Cos(ap) + Vec3.UnitY * (float)Math.Sin(ap));
+                    double c = ci / 10.0;
+                    var land = ThrowLanding(t.Position, ThrowVelocity(c, t), t);
+                    double e = Vec3.Distance(land, to);
+                    if (e < bestE)
+                    {
+                        bestE = e;
+                        bestC = c;
+                        aimAtBest = Aim;
+                    }
+                }
+            Aim = aimAtBest;
+            Throw(bestC);
         }
 
         // ------------------------------------------------------------------ placing (player.gd:1809-1966)
