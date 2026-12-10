@@ -30,6 +30,7 @@ namespace SmuckoDome.Tests.PlayMode
             ["deadline_egg"] = "{\"all_perks\":true,\"award\":true,\"cards\":3,\"cards_dropped\":3,\"dance\":true,\"golden_stapler\":true,\"promoted\":true,\"result\":\"ok\",\"safe_open\":true,\"upload_s\":45.0}",
             ["deadline_cod"] = "{\"crawlers\":7,\"drag_to\":[23.1,-4.0],\"drops_capped\":4,\"pay\":{\"gun\":50,\"head\":100,\"hit\":10,\"melee\":130},\"result\":\"ok\",\"round_sizes\":[10,12,21,29,37,78,6,8,13,18,24],\"sale_boxes\":8,\"sounds\":17,\"speeds\":{\"1\":[100,0,0],\"2\":[100,0,0],\"3\":[83,17,0],\"8\":[0,98,2],\"14\":[0,0,100]},\"tray_s\":15.0,\"window_swipes\":1}",
             ["deadline_path"] = "{\"boards_first\":true,\"closed_doors_stop_them\":true,\"map_cells\":4160,\"map_problems\":[],\"max_stuck_s\":0.5,\"misses\":[],\"result\":\"ok\",\"slowest_s\":24.0,\"tests\":22}",
+            ["deadline_minimap"] = "{\"line\":\"mates=2 zeds=1 open=3 size=(140.0, 140.0)\",\"result\":\"ok\"}",
         };
 
         [TearDown]
@@ -1156,6 +1157,142 @@ namespace SmuckoDome.Tests.PlayMode
                         break;
                 }
             });
+        }
+
+        // ------------------------------------------------------------------ deadline_minimap
+
+        /// <summary>minimap.gd:477-594 deadline_minimap (cards 52/53/61): the radar builds, the plan matches floor.gd (a wall,
+        /// a door gap, the Farm's floor, a cubicle island, no floor in the light well), you sit in the middle with the
+        /// camera's forward straight up at any yaw, teammates show (a downed one marked, a benched one hidden), a
+        /// coworker 4 m away shows and one behind the Corner Office wall doesn't, a locked door's room is dim until the
+        /// door opens, and the icons are all there. (Godot's _process refreshes at 15 Hz; the hand-ticked session calls
+        /// Refresh each tick.)</summary>
+        [UnityTest]
+        public IEnumerator Minimap()
+        {
+            double t = 0;
+            int near = 0, walled = 0, phase = 0;
+            var fails = new List<string>();
+            yield return Run("deadline_minimap", 30, 7868, m => m.S.Stage = "lab", (m, dt) =>
+            {
+                t += dt;
+                var mm = m.Map;
+                if (mm == null)
+                {
+                    m.LabM["result"] = "FAIL no minimap on the host";
+                    return;
+                }
+                if (phase == 0 && t > 0.6)
+                {
+                    phase = 1;
+                    m.LabBot(900, "Kevin", Floor.Start + new Vec3(4.0f, 0.5f, 0.0f), false);
+                    m.LabBot(901, "Jess", Floor.Start + new Vec3(-6.0f, 0.5f, 3.0f), false);
+                    m.LabBot(902, "Barb", Floor.Start + new Vec3(2.0f, 0.5f, 3.0f), false);
+                    foreach (int zid in m.Crowd.Z.Keys())
+                        m.Crowd.Kill(zid, Vec2.Zero, 0, "", true);
+                    near = m.Crowd.Spawn(0, new DlEntry { Kind = "stairs", Pos = new Vec2(Floor.Start.X + 3.0f, Floor.Start.Z - 4.0f) }, 9999.0, 0.0);
+                    walled = m.Crowd.Spawn(0, new DlEntry { Kind = "stairs", Pos = new Vec2(-18.0f, -12.0f) }, 9999.0, 0.0);
+                }
+                if (phase == 1 && t > 1.2)
+                {
+                    phase = 2;
+                    m.R.GoDown(901);
+                    m.R.PState(902).St = DlSt.Bench;
+                }
+                if (phase >= 2)
+                    mm.Refresh();
+                if (phase == 2 && t > 2.4)
+                {
+                    phase = 3;
+                    MinimapChecks(m, mm, near, walled, fails);
+                    m.R.OpenDoor(0, 0);
+                }
+                if (phase == 3 && t > 3.6)
+                {
+                    if (!mm.RoomsOpen[(int)Room.Conference] || mm.Doors[0] != 1)
+                        fails.Add("door 0 opened but the Conference Room is still dim (doors[0]=" + mm.Doors[0] + ")");
+                    if (mm.RoomsOpen[(int)Room.Corner])
+                        fails.Add("the Corner Office shows open behind a locked door");
+                    int open = 0;
+                    foreach (bool b in mm.RoomsOpen)
+                        if (b)
+                            open++;
+                    m.LabM["line"] = GdFormat.F("mates=%d zeds=%d open=%d size=(%.1f, %.1f)", mm.Mates.Count, mm.Zeds.Count, open, mm.Size.X, mm.Size.Y);
+                    if (fails.Count > 0)
+                        m.LabM["problems"] = string.Join(" ; ", fails);
+                    m.LabM["result"] = fails.Count == 0 ? "ok" : "FAIL";
+                }
+            });
+        }
+
+        /// <summary>minimap.gd:525-594 _lab_checks.</summary>
+        static void MinimapChecks(DeadlineMode m, Minimap mm, int near, int walled, List<string> f)
+        {
+            mm.Refresh();
+            int w = Floor.W * MinimapPlan.Px;
+            int Px(double x, double z) => mm.Plan[(int)((z - Floor.Z0) * MinimapPlan.Px) * w + (int)((x - Floor.X0) * MinimapPlan.Px)];
+            if (mm.Plan.Length != w * Floor.H * MinimapPlan.Px)
+                f.Add("no plan texture");
+            if (Px(-18.0, -7.0) != 3)
+                f.Add("no wall at the Farm's north wall (-18, -7)");
+            if (Px(-6.0, -7.0) == 3)
+                f.Add("the Conference door gap (-6, -7) is drawn as a wall");
+            if (Px(0.0, -0.5) != 1)
+                f.Add("no floor in the Farm");
+            if (Px(-10.0, -3.0) != 2)
+                f.Add("no cubicle island at (-10, -3)");
+            if (Px(-30.0, 0.0) != 0)
+                f.Add("the light well (-30, 0) has a floor");
+            var me = m.PlayerOf(1);
+            if (me == null)
+                f.Add("no body for the host");
+            else if (Vec2.Distance(mm.Center, new Vec2(me.Position.X, me.Position.Z)) > 0.5f)
+                f.Add("centre " + mm.Center + " is not the host " + me.Position);
+            if (Vec2.Distance(mm.ToMap(mm.Center), mm.Size * 0.5f) > 0.5f)
+                f.Add("you are not in the middle of the radar");
+            if (Math.Abs(mm.Size.X - MinimapPlan.Size) > 0.5 || mm.Position.X > 40 || mm.Position.Y > 40)
+                f.Add("not a 140 px radar in the top-left (pos " + mm.Position + " size " + mm.Size + ")");
+            double keep = mm.Yaw;
+            foreach (double yw in new[] { 0.0, 0.7, -2.2 })
+            {
+                mm.Yaw = yw;
+                var fwd = new Vec2((float)-Math.Sin(yw), (float)-Math.Cos(yw));
+                var up = mm.ToMap(mm.Center + fwd * 5.0f) - mm.Size * 0.5f;
+                var right = mm.ToMap(mm.Center + new Vec2((float)Math.Cos(yw), (float)-Math.Sin(yw)) * 5.0f) - mm.Size * 0.5f;
+                if (Math.Abs(up.X) > 0.5f || up.Y > -1.0f || Math.Abs(right.Y) > 0.5f || right.X < 1.0f)
+                    f.Add(GdFormat.F("yaw %.1f: forward lands at %s, right at %s", yw, up.ToString(), right.ToString()));
+            }
+            mm.Yaw = keep;
+            var seen = new Dictionary<int, bool>();
+            foreach (var e in mm.Mates)
+                seen[e.Pid] = e.Down;
+            if (!seen.ContainsKey(900) || seen[900])
+                f.Add("Kevin (up) missing or marked down");
+            if (!seen.ContainsKey(901) || !seen[901])
+                f.Add("Jess (down) missing or not marked down");
+            if (seen.ContainsKey(902))
+                f.Add("Barb (benched) shows");
+            if (seen.ContainsKey(1))
+                f.Add("you are listed as a teammate");
+            var np = m.Crowd.Z.TryGetValue(near, out var zn) ? new Vec2((float)zn.X, (float)zn.Z) : new Vec2(float.PositiveInfinity);
+            var wp = m.Crowd.Z.TryGetValue(walled, out var zw) ? new Vec2((float)zw.X, (float)zw.Z) : new Vec2(float.PositiveInfinity);
+            bool gotNear = false, gotWall = false;
+            foreach (var zp in mm.Zeds)
+            {
+                gotNear |= Vec2.Distance(zp, np) < 0.5f;
+                gotWall |= Vec2.Distance(zp, wp) < 0.5f;
+            }
+            if (!gotNear)
+                f.Add("the coworker 4 m away isn't shown");
+            if (gotWall)
+                f.Add("the coworker behind the Corner Office wall is shown");
+            if (!mm.RoomsOpen[(int)Room.Farm] || mm.RoomsOpen[(int)Room.Conference])
+                f.Add("rooms_open wrong before any door");
+            var kinds = new Dictionary<string, int>();
+            foreach (var e in mm.Icons)
+                kinds[e.Kind] = (kinds.TryGetValue(e.Kind, out var c) ? c : 0) + 1;
+            if (!kinds.ContainsKey("box") || (kinds.TryGetValue("perk", out var np2) ? np2 : 0) != Floor.Perks.Length || !kinds.ContainsKey("power") || !kinds.ContainsKey("augmentor") || !kinds.ContainsKey("elevator"))
+                f.Add("icons " + string.Join(",", kinds));
         }
     }
 }

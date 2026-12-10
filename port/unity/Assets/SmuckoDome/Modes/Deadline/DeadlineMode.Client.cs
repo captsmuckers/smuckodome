@@ -36,8 +36,13 @@ namespace SmuckoDome.Modes.Deadline
         GameObject? _clRoot;
         readonly int[] _doorShown = new int[64];
 
+        /// <summary>The radar (Minimap.cs, cards 52/53) on a peer with its own player (a dedicated server has none).</summary>
+        public Minimap? Map;
+
         void ClientBuild()
         {
+            if (Game.Net.HasLocalPlayer || !Game.IsServer)
+                Map = new Minimap(this);
             for (int i = 0; i < _doorShown.Length; i++)
                 _doorShown[i] = 0;
         }
@@ -175,6 +180,8 @@ namespace SmuckoDome.Modes.Deadline
                 v.Go.transform.localPosition = p.ToUnity();
                 v.Go.transform.localRotation = GdSpace.YawToUnity(v.Yaw + Math.PI);
             }
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            Map?.Frame(dt, kb != null && kb.mKey.wasPressedThisFrame && Application.isFocused);
             GunFrame(dt);
             LocalShot.Tick();
             Hm.Tick();
@@ -257,6 +264,7 @@ namespace SmuckoDome.Modes.Deadline
                 GUI.Label(new Rect(Screen.width - 260, Screen.height - 64, 240, 30), me[6] + "   " + mag);
             }
             Hm.Draw();
+            Map?.Draw();
         }
     }
 }
