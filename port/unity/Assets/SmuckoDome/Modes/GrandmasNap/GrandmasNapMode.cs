@@ -679,7 +679,8 @@ namespace SmuckoDome.Modes.GrandmasNap
             EnsureIts();
             if (Phase == RoundPhase.Countdown && S.It.Count > 0)
                 R.CalcTarget(S, Sync());
-            // _drive_bots (top of the tick, before the machine): bots (P4-GN-06), the labs' inputs, then Grandma's
+            // _drive_bots (top of the tick, before the machine): bots, the labs' inputs, then Grandma's
+            DriveBots(dt);
             LabDrive(dt);
             ItInputs(dt);
             base.ServerTick(dt);
@@ -692,6 +693,28 @@ namespace SmuckoDome.Modes.GrandmasNap
                 BroadcastState();
             }
         }
+
+        double _botT;
+
+        double Skill(int pid) => Core.Bots.BotRules.Skill(pid, Game.Roster.Players.TryGetValue(pid, out var e) ? e.Name : PNameOf(pid), null, Game.Rng);
+
+        /// <summary>The bots' brain (game.gd:1510-1717): NapBotsEngine until Core's P4-GN-06 NapBots.BotInput lands (same
+        /// signature: swap this one call).</summary>
+        InputFrame? NapBot(int pid, double t) =>
+            NapBotsEngine.BotInput(S, Sync(), pid, t, Skill, pid2 => Core.Bots.BotRules.Reaction(Skill(pid2)), Game.Rng);
+
+        /// <summary>round_mode.gd:694-700 _drive_bots: the lab's bot kids, and the host, play with bot_input.</summary>
+        void DriveBots(double dt)
+        {
+            if (LabBots.Count == 0 || Phase == RoundPhase.Done)
+                return;
+            _botT += dt;
+            foreach (int pid in LabBots)
+                Game.Inputs[pid] = NapBot(pid, _botT) ?? new InputFrame { CamOrigin = GdVec.Inf };
+            Game.Inputs[1] = NapBot(1, _botT) ?? new InputFrame { CamOrigin = GdVec.Inf };
+        }
+
+        public override InputFrame? BotInput(int pid, double t) => NapBot(pid, t);
 
         /// <summary>game.gd:876-912 _it_inputs (Core ItInputs; the engine then poses the recliner and hands the engine an
         /// empty input: the chair never drives).</summary>

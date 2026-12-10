@@ -15,7 +15,9 @@ namespace SmuckoDome.Tests.PlayMode
     /// RoundModeBase + Core NapRules, as a host (pid 1, Grandma) ticked by hand, and a real client. Godot 4180e4f7 baselines
     /// (headless, --fixed-fps 60): gn_seat drift 0.05, swivel 90 deg/s, looked; gn_catch only the moving kid busted;
     /// gn_noise sprint pings 3, silent 0, crash 1, startled 1, turn error 15 deg; gn_rules ok (wedge 12 m).
-    /// gn_run, gn_win, gn_scale and gn_bots wait for Core NapBots (P4-GN-06). (Labs: LAB_PORT 7839, the client 7840.)</summary>
+    /// gn_run living 7 / hallway 5 cookies; gn_win crowd at 29.1 s, then Grandma at 90 s; gn_scale 2 ITs, 2 recliners, target 8,
+    /// pings both; gn_bots kids 3 rounds, 18 cookies, 18 busts. (The bots: NapBotsEngine until P4-GN-06.)
+    /// (Labs: LAB_PORT 7839, the client 7840.)</summary>
     public class GrandmasNapLabTests
     {
         static IEnumerator Run(string lab, double maxSecs, Action<GrandmasNapMode>? check = null)
@@ -53,6 +55,10 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest] public IEnumerator GnCatch() => Run("gn_catch", 30);
         [UnityTest] public IEnumerator GnNoise() => Run("gn_noise", 40);
         [UnityTest] public IEnumerator GnRules() => Run("gn_rules", 20);
+        [UnityTest] public IEnumerator GnRun() => Run("gn_run", 220);
+        [UnityTest] public IEnumerator GnWin() => Run("gn_win", 220);
+        [UnityTest] public IEnumerator GnScale() => Run("gn_scale", 120);
+        [UnityTest] public IEnumerator GnBots() => Run("gn_bots", 330);
 
         /// <summary>game.gd:2486-2547 gn_seed_net, the gate of card S-FW-05b (LevelSeedSync): the host picks a random house
         /// (a seeded lab), two real clients join at once and a third late; every one gets the seed through the shared
