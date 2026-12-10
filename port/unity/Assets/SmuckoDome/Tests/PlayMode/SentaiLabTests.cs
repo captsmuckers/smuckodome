@@ -173,5 +173,58 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Greater(fx, 0, "fx");
             Assert.Greater(moved, 2.0, "the kaiju moves");
         }
+
+        static IEnumerator RunLab(string lab, double maxSecs, System.Action<SentaiMode>? check = null)
+        {
+            SentaiMode.LabOverride = lab;
+            try
+            {
+                using var srv = SessionPeer.Server(7846, dedicated: false, modes: new ModeRegistry());
+                var m = Load(srv);
+                int ticks = 0;
+                while (!m.LabDone && ticks < maxSecs * 60 && srv.Session.Mode == m)
+                {
+                    for (int i = 0; i < 120 && !m.LabDone; i++, ticks++)
+                        srv.Session.Tick();
+                    yield return null;
+                }
+                var d = new GdDict<string, object?>();
+                foreach (var kv in m.LabM)
+                    if (!kv.Key.StartsWith("_", StringComparison.Ordinal))
+                        d[kv.Key] = kv.Value is int i32 ? (long)i32 : kv.Value;
+                var v = m.View;
+                Debug.Log("PCLAB " + lab + ": " + GdJson.Stringify(d) + GdFormat.F(" view: kaiju %d robots %d suited %d hitstops %d impacts %d cards %d shots %d; sounds %d kinds",
+                    (long)(v?.KaijuModels ?? -1), (long)(v?.Robots ?? -1), (long)(v?.SuitedCount ?? -1), (long)(v?.NHitstop ?? -1), (long)(v?.NImpact ?? -1),
+                    (long)(v?.NCards ?? -1), (long)(v?.NShots ?? -1), (long)m.SndN.Count) + " game_s=" + (ticks / 60.0).ToString("F1") + " phase=" + m.Phase + " round=" + m.Rounds.RoundN + "/" + m.Rounds.RoundCount() + " st=" + m.S.Phase + " mode_same=" + (srv.Session.Mode == m));
+                Assert.IsTrue(m.LabDone, lab + " reported: " + GdJson.Stringify(d));
+                Assert.AreEqual("ok", m.LabM.Get("result", ""), lab + ": " + GdJson.Stringify(d));
+                check?.Invoke(m);
+            }
+            finally
+            {
+                SentaiMode.LabOverride = "";
+            }
+        }
+
+        /// <summary>SEN-27 sentai_match: one whole bot match (the host plays as a bot too): phases in order reaching at least
+        /// the giant battle, a winner, 6 players, every key sound on the host's screen. The view (SEN-21..23) drew it.</summary>
+        [UnityTest] public IEnumerator Match() => RunLab("sentai_match", 1200, m =>
+        {
+            Assert.Greater(m.View!.NHitstop, 0, "the view's hit-stops");
+        });
+
+        /// <summary>SEN-27 sentai_scale: 12 players: 2 kaiju, 2 squads, 2 robots.</summary>
+        [UnityTest] public IEnumerator Scale() => RunLab("sentai_scale", 200);
+
+        // SEN-24..26 over Core's lab hooks (master 41536cab). Game-time caps a little past each lab's own limit.
+        [UnityTest] public IEnumerator City() => RunLab("sentai_city", 75);
+        [UnityTest] public IEnumerator Foot() => RunLab("sentai_foot", 135);
+        [UnityTest] public IEnumerator Hits() => RunLab("sentai_hits", 45);
+        [UnityTest] public IEnumerator Grow() => RunLab("sentai_grow", 145);
+        [UnityTest] public IEnumerator Combine() => RunLab("sentai_combine", 75);
+        [UnityTest] public IEnumerator Robot() => RunLab("sentai_robot", 100);
+        [UnityTest] public IEnumerator Final() => RunLab("sentai_final", 95);
+        [UnityTest] public IEnumerator Super() => RunLab("sentai_super", 95);
+        [UnityTest] public IEnumerator FinishLab() => RunLab("sentai_finish", 135);
     }
 }

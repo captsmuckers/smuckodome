@@ -112,6 +112,7 @@ namespace SmuckoDome.Modes.Sentai
 
         void OnDestroy()
         {
+            ViewCleanup();
             foreach (var s in _subs) s.Dispose();
             _subs.Clear();
         }
@@ -342,6 +343,8 @@ namespace SmuckoDome.Modes.Sentai
             b.Body.enabled = up;
             if (b.Node == null)
                 return;
+            if (!up && anim && b.Node.activeSelf)
+                CountSound("st_collapse");   // (game.gd:605 _play st_collapse with the squash)
             b.Node.SetActive(up);
             b.Rubble!.SetActive(!up);
         }

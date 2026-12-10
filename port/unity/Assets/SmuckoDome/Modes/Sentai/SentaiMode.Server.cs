@@ -48,6 +48,7 @@ namespace SmuckoDome.Modes.Sentai
             };
             S.BaseEndRound = (st, w) =>
             {
+                LabOnEnd(w);   // (game.gd:826 labs.on_end, before super.end_round)
                 if (_machineEnd)
                     return;   // (the machine is ending this round itself: it carries on after its BeforeEndRound)
                 _coreEnd = true;
@@ -289,12 +290,14 @@ namespace SmuckoDome.Modes.Sentai
             SR.BenchTick(S);
             ApplyOut();
             LabServerAfter(dt);
+            HostViewTick(dt);
         }
 
         public override void RoundTick(double dt)
         {
             SyncIn();
             SR.RoundTick(S, dt);
+            LabTick(dt);   // (game.gd:941 labs.tick: see SentaiMode.Labs.cs)
             ApplyOut();
         }
 
