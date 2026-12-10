@@ -87,5 +87,51 @@ namespace SmuckoDome.Core.Tests.Modes.CritterCourt
                 }
             }
         });
+
+        // ------------------------------------------------------------ A2 (P4-CC-03)
+
+        [Test]
+        public void FireGeom() => Golden.Run("cc_rules", "fire_geom", item =>
+        {
+            var i = item.In;
+            if (i.Str("kind") == "seg")
+            {
+                var p = i.List("p").Select(ModeJson.Vec).ToList();
+                var (ps, qt) = C.ClosestPointsBetweenSegments(p[0], p[1], p[2], p[3]);
+                return (object)new { dist = C.SegSegDist(p[0], p[1], p[2], p[3]), ps = V(ps), qt = V(qt), cp = V(C.ClosestPointToSegment(p[2], p[0], p[1])) };
+            }
+            var b = new CcBody { Pid = 30, Pos = ModeJson.Vec(i.Get("pos")), Up = ModeJson.Vec(i.Get("up")) };
+            var st = new CcPlayer { Form = i.Int("form") };
+            var (lo, hi) = C.Axis(b, st);
+            return new { ax = new[] { V(lo), V(hi) }, muzzle = V(C.Muzzle(b)) };
+        }, Tol.Exact);
+
+        /// <summary>The A ops (each later card adds its own).</summary>
+        internal static void ExecA(CcCtx c, System.Text.Json.JsonElement op)
+        {
+            switch (op.Str("k"))
+            {
+                case "golds":
+                    C.TickGolds(c);
+                    break;
+                case "fire":
+                {
+                    int pid = op.Int("pid");
+                    C.Fire(c, c.R.Bodies[pid], C.Ensure(c.S, pid));
+                    break;
+                }
+                case "set":
+                    CcSession.Set(c, op);
+                    break;
+                default:
+                    ExecA2(c, op);
+                    break;
+            }
+        }
+
+        static void ExecA2(CcCtx c, System.Text.Json.JsonElement op) => throw new System.ArgumentException("op " + op.Str("k"));
+
+        [Test]
+        public void Fire() => Golden.Run("cc_rules", "fire", item => CcSession.Run(item, ExecA), Tol.Exact);
     }
 }
