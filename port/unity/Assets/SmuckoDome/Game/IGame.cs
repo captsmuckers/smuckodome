@@ -93,6 +93,8 @@ namespace SmuckoDome.Game
         public string Name = "";
         public Rgba Color;
         public string Look = "";
+        /// <summary>net.gd:419 is_bot: a --bot test client (always READY on the pre-match screen).</summary>
+        public bool Bot;
         /// <summary>Optional "skill" a lab sets for a bot (bot_brain.gd:25-27).</summary>
         public double? Skill;
     }

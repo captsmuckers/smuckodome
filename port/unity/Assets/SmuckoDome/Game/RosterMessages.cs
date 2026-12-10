@@ -10,12 +10,15 @@ namespace SmuckoDome.Game
         public string Name = "";
         public string Pass = "";
         public string Version = "";
+        /// <summary>main.gd --bot: a test client that plays itself (Net.players[pid].bot, net.gd:419 is_bot).</summary>
+        public bool Bot;
 
         public void Write(NetWriter w)
         {
             w.String(Name);
             w.String(Pass);
             w.String(Version);
+            w.Bool(Bot);
         }
 
         public void Read(NetReader r)
@@ -23,6 +26,7 @@ namespace SmuckoDome.Game
             Name = r.String();
             Pass = r.String();
             Version = r.String();
+            Bot = r.Bool();
         }
     }
 

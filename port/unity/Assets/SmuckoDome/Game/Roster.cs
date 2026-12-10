@@ -53,6 +53,8 @@ namespace SmuckoDome.Game
         public string RoomName = "";
         /// <summary>net.gd:38 local_name / local_pass (client).</summary>
         public string LocalName = "Player";
+        /// <summary>--bot: register as a bot client (net.gd:245 register(..., bot)).</summary>
+        public bool LocalBot;
         public string LocalPass = "";
         /// <summary>BotsS.setting (bots.gd:38).</summary>
         public string BotsMode = "on";
@@ -105,7 +107,7 @@ namespace SmuckoDome.Game
         /// <summary>Client: send <c>register(name, pass, version)</c> (call when the facade says Ready).</summary>
         public void SendRegister()
         {
-            _net.ToServer(new RegisterMsg { Name = LocalName, Pass = LocalPass, Version = Version }, Delivery.Reliable);
+            _net.ToServer(new RegisterMsg { Name = LocalName, Pass = LocalPass, Version = Version, Bot = LocalBot }, Delivery.Reliable);
         }
 
         public void Stop()
@@ -166,7 +168,7 @@ namespace SmuckoDome.Game
                 pname = GdFormat.F("%s %d", GdStrings.Substr(bas, 0, 13), n);
                 n += 1;
             }
-            AddPlayer(id, pname);
+            AddPlayer(id, pname, m.Bot);
         }
 
         void Refuse(int id, string text)
@@ -186,10 +188,10 @@ namespace SmuckoDome.Game
         }
 
         /// <summary>net.gd:292-304 _add_player.</summary>
-        void AddPlayer(int id, string pname)
+        void AddPlayer(int id, string pname, bool bot = false)
         {
             _joinSeq += 1;
-            Players[id] = new RosterEntry { Name = pname, Color = Palette[_colorI % Palette.Length], Look = "" };
+            Players[id] = new RosterEntry { Name = pname, Color = Palette[_colorI % Palette.Length], Look = "", Bot = bot };
             _seq[id] = _joinSeq;
             _audience.Add(id);
             PickHost();

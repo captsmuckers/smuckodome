@@ -137,9 +137,18 @@ namespace SmuckoDome.App
         GameSession MakeSession(NetNode node, Roster r)
         {
             var s = new GameSession(node.Root.name, node.Facade, r, _modes);
+            s.PrematchOn = !Args.Short && !Args.Has("no-intro");   // (prematch.gd:122-127 wanted)
+            r.LocalBot = Args.Has("bot");
             if (Args.Has("bot"))
                 s.LocalBot = (pid, t) => s.Mode?.BotInput(pid, t) ?? BotRules.Wander(pid, t);
             node.OnTick += s.Tick;
+            if (!node.Facade.IsServer)
+            {
+                // (client logs the slice checks read: what loaded, the results card)
+                s.ModeLoaded += id => r.LogLine("Mode loaded: " + id);
+                s.CardShown += c => r.LogLine("Results card: " + c.Line());
+            }
+            _botVote = Args.Str("bot-vote", Args.Has("bot") ? "random" : "none");
             Node = node;
             Roster = r;
             Session = s;
@@ -147,6 +156,10 @@ namespace SmuckoDome.App
         }
 
         double _statusAt = 10;
+        // watch.gd:87-113 BotVoter: a --bot client votes in every fresh lobby after 3-8 s (--bot-vote=ID|random|none)
+        string _botVote = "none";
+        object? _votedIn;
+        double _voteAt = -1;
 
         void Update()
         {
@@ -166,6 +179,23 @@ namespace SmuckoDome.App
                     far = Math.Max(far, Math.Sqrt(p.X * p.X + p.Z * p.Z));
                 }
                 Roster?.LogLine(GdFormat.F("status: %d player(s), %d moving, farthest %.1f m from the middle", (long)n, (long)moving, far));
+            }
+            if (Session != null && !Session.IsServer && _botVote != "none")
+            {
+                if (Session.ModeId != "lobby" || Session.Mode == null)
+                    _votedIn = null;
+                else if (!ReferenceEquals(_votedIn, Session.Mode))
+                {
+                    _votedIn = Session.Mode;
+                    _voteAt = Time.realtimeSinceStartupAsDouble + 3.0 + UnityEngine.Random.value * 5.0;
+                }
+                else if (_voteAt > 0 && Time.realtimeSinceStartupAsDouble >= _voteAt)
+                {
+                    _voteAt = -1;
+                    string id = _botVote != "random" && !_modes.Has(_botVote) ? "random" : _botVote;
+                    Session.Net.ToServer(new VoteMsg { Id = id }, Delivery.Reliable);
+                    Roster?.LogLine("bot votes " + id);
+                }
             }
             if (_quitAt > 0 && Time.realtimeSinceStartupAsDouble >= _quitAt)
             {

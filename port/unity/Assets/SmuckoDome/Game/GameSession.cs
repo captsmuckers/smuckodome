@@ -58,6 +58,20 @@ namespace SmuckoDome.Game
         public string ModeId { get; private set; } = "";
         /// <summary>game.gd:65 _state ("play" until the round/results steps land).</summary>
         public string State { get; private set; } = "play";
+        public void SetState(string st) => State = st;
+        /// <summary>The local player's pre-match request ("ready", "start", "hold"...): prematch.gd:373 ask.</summary>
+        public void AskPrematch(string what)
+        {
+            if (_net.IsServer)
+                PrematchN?.Ask(1, what);
+            else
+                _net.ToServer(new PrematchAskMsg { What = what }, Delivery.Reliable);
+        }
+        /// <summary>Pre-match screens on (AppEntry: unless --short / --no-intro; labs: the prematch tests).</summary>
+        public bool PrematchOn;
+        public PrematchNode? PrematchN { get; private set; }
+        /// <summary>Client: the newest pre-match state from the server.</summary>
+        public PrematchHudMsg? LastPrematch { get; private set; }
 
         /// <summary>Client: a LoadMode arrived and the mode is built (labs, tests).</summary>
         public event Action<string>? ModeLoaded;
@@ -81,6 +95,8 @@ namespace SmuckoDome.Game
             {
                 _subs.Add(net.OnServer<InputMsg>(OnInputMsg));
                 _subs.Add(net.OnServer<ButtonMsg>(OnButtonMsg));
+                _subs.Add(net.OnServer<PrematchAskMsg>((pid, m) => PrematchN?.Ask(pid, m.What)));
+                _subs.Add(net.OnServer<EndAskMsg>((pid, m) => EndRequest(pid)));
                 _subs.Add(net.OnServer<VoteMsg>((pid, m) => VoteIn?.Invoke(pid, m)));
                 _roster.PlayerJoined += OnPlayerJoined;
                 _roster.PlayerLeft += OnPlayerLeft;
@@ -91,6 +107,8 @@ namespace SmuckoDome.Game
                 _subs.Add(net.OnClient<SpawnMsg>(OnSpawnMsg));
                 _subs.Add(net.OnClient<DespawnMsg>(m => ClientDespawn(m.Eid)));
                 _subs.Add(net.OnClient<OwnStateMsg>(OnOwnState));
+                _subs.Add(net.OnClient<PrematchHudMsg>(m => { LastPrematch = m; State = m.State; }));
+                _subs.Add(net.OnClient<CardMsg>(m => { LastCard = m; State = "results"; CardShown?.Invoke(m); }));
                 _subs.Add(net.OnClient<LedMsg>(m =>
                 {
                     if (Buttons == null) return;
@@ -112,6 +130,10 @@ namespace SmuckoDome.Game
             net.Register<ButtonMsg>(MessageIds.ButtonPress);
             net.Register<LedMsg>(MessageIds.ButtonLed);
             net.Register<VoteMsg>(MessageIds.Lobby);
+            net.Register<PrematchAskMsg>(MessageIds.PregameAsk);
+            net.Register<PrematchHudMsg>(MessageIds.Hud);
+            net.Register<CardMsg>(MessageIds.Card);
+            net.Register<EndAskMsg>(MessageIds.AskEndMatch);
         }
 
         /// <summary>Add an entity kind (game.gd:19-24 KINDS). "prop" is built in; "player" arrives with PlayerBody.</summary>
@@ -161,7 +183,20 @@ namespace SmuckoDome.Game
                     Buttons?.Filter(Inputs);   // (mode.gd:826-844 wb_pre)
                     Buttons?.Tick(dt);
                     if (State == "play")
+                    {
+                        DriveNetBots(dt);   // game.gd:377 Spectator.drive_net_bots: --bot clients play with mode.BotInput
                         Mode.ServerTick(dt);
+                    }
+                    else if (State == "intro")
+                        PrematchN?.Tick(dt);   // (game.gd:373-375: the screen's clock; the mode waits)
+                    if (State == "play" && ModeId != "lobby" && Mode.IsOver())
+                        ShowCard(ResultsFlow.Finish(this), ResultsFlow.ResultsTime);   // game.gd:386-387 finish_match
+                    else if (State == "results")
+                    {
+                        _resultsT -= dt;   // game.gd:388-392
+                        if (_resultsT <= 0)
+                            RequestMode("lobby");
+                    }
                     Buttons?.Filter(Inputs);   // (wb_post: inputs a lab or bot wrote in the mode's tick)   // (bots, world buttons, falls, tape: later steps)
                     Snaps.ServerTick(dt);      // game.gd:393-396
                     // (HUD every 0.2 s, game.gd:397-422: a later step)
@@ -264,6 +299,65 @@ namespace SmuckoDome.Game
                     }
                 }
             }
+        }
+
+        // ------------------------------------------------------------------ --bot clients (spectator.gd:224-234)
+
+        ModeBase? _botMode;
+        double _netBotT;
+
+        /// <summary>spectator.gd:224-234 drive_net_bots: the server writes every --bot peer's input from the mode's
+        /// BotInput (their own clients' input is overridden), on a clock that restarts with each mode.</summary>
+        void DriveNetBots(double dt)
+        {
+            if (Mode == null)
+                return;
+            if (!ReferenceEquals(_botMode, Mode))
+            {
+                _botMode = Mode;
+                _netBotT = 0.0;
+            }
+            _netBotT += dt;
+            foreach (var kv in _roster.Players)
+                if (kv.Value.Bot && PlayersByPeer.ContainsKey(kv.Key))
+                    Inputs[kv.Key] = Mode.BotInput(kv.Key, _netBotT) ?? new InputFrame { Aim = new Vec3(0, 0, -1), CamOrigin = Core.Gd.GdVec.Inf };
+        }
+
+        // ------------------------------------------------------------------ results (step 11)
+
+        double _resultsT;
+        /// <summary>Server: the last card sent (game.gd:1168 last_card); client: the last card received.</summary>
+        public CardMsg? LastCard { get; private set; }
+        public event Action<CardMsg>? CardShown;
+
+        /// <summary>game.gd:1161-1165 show_card: results state, the card to everyone, the yard after `secs`.</summary>
+        void ShowCard(Core.Modes.ResultsCard card, double secs)
+        {
+            State = "results";
+            _resultsT = secs;
+            LastCard = CardMsg.From(card);
+            _roster.LogLine("Results card: " + LastCard.Line());
+            Bcast(LastCard, Delivery.Reliable);
+            CardShown?.Invoke(LastCard);
+        }
+
+        /// <summary>game.gd:465-470 end_request: the host ends the match for everyone (the end-match vote for anyone
+        /// else: TODO-L2). A client asks with <see cref="AskEndMatch"/>.</summary>
+        public void EndRequest(int pid)
+        {
+            if (!_net.IsServer || Mode == null || ModeId == "lobby" || State == "results" || !_roster.Players.ContainsKey(pid))
+                return;
+            if (!_roster.IsHost(pid))
+                return;
+            ShowCard(ResultsFlow.Early(this, GdFormat.F("%s (the host) called everyone back to the yard", _roster.Players[pid].Name)), ResultsFlow.EarlyTime);
+        }
+
+        public void AskEndMatch()
+        {
+            if (_net.IsServer)
+                EndRequest(1);
+            else
+                _net.ToServer(new EndAskMsg(), Delivery.Reliable);
         }
 
         // ------------------------------------------------------------------ world buttons + vote messages (step 8)
@@ -386,6 +480,12 @@ namespace SmuckoDome.Game
             for (int i = 0; i < order.Count; i++)
                 SpawnPlayer(order[i]);
             _roster.LogLine(GdFormat.F("Mode: %s", Mode.Title));
+            // prematch.gd:122-127 wanted(): not the yard, a mode with a card, screens on
+            if (PrematchOn && id != "lobby" && _modes.MetaOf(id) != null)
+            {
+                PrematchN ??= new PrematchNode(this);
+                PrematchN.Begin();
+            }
         }
 
         /// <summary>game.gd:213-236 _c_load_mode (both sides; the client gets it as a message).</summary>
@@ -557,7 +657,7 @@ namespace SmuckoDome.Game
         public string ReplayLevel => "";
         public ICameraRig? Rig => RigImpl;
         public IHud? Hud => null;
-        public IPrematch? Prematch => null;
+        public IPrematch? Prematch => PrematchN;
         public IPhysicsQuery Physics { get; }
         /// <summary>The modes this build has (the lobby's vote lists them).</summary>
         public IModeRegistry Modes => _modes;
