@@ -24,7 +24,8 @@
         "SmuckoDome.Modes.Artillery",
         "SmuckoDome.Modes.MowYourStripes",
         "SmuckoDome.Modes.GrandmasNap",
-        "SmuckoDome.Modes.PropHunt"
+        "SmuckoDome.Modes.PropHunt",
+        "SmuckoDome.Modes.CookoutLine"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

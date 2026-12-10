@@ -336,6 +336,7 @@ namespace SmuckoDome.App
             { "mow_your_stripes", typeof(SmuckoDome.Modes.MowYourStripes.MowYourStripesMode) },
             { "grandmas_nap", typeof(SmuckoDome.Modes.GrandmasNap.GrandmasNapMode) },
             { "prop_hunt", typeof(SmuckoDome.Modes.PropHunt.PropHuntMode) },
+            { "cookout_line", typeof(SmuckoDome.Modes.CookoutLine.CookoutLineMode) },
         };
 
         public bool Has(string id) => Modes.ContainsKey(id);
@@ -359,6 +360,7 @@ namespace SmuckoDome.App
             "mow_your_stripes" => SmuckoDome.Modes.MowYourStripes.MowYourStripesMode.MetaTable,
             "grandmas_nap" => SmuckoDome.Modes.GrandmasNap.GrandmasNapMode.MetaTable,
             "prop_hunt" => SmuckoDome.Modes.PropHunt.PropHuntMode.MetaTable,
+            "cookout_line" => SmuckoDome.Modes.CookoutLine.CookoutLineMode.MetaTable,
             _ => null,   // TODO-L2: each ported mode's META
         };
         public IReadOnlyList<string> Ids => new List<string>(Modes.Keys);
