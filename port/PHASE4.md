@@ -904,7 +904,7 @@ Risk: the mower handling is in S-VEH, and the ram threshold (_rams 759-793, core
 | --- | --- | --- | --- | --- | --- | --- |
 | P4-BUM-01 | game.gd:432-541 (edge, inside, crumble schedule; tint/fx out) | port/core/Modes/Bumper/BumperMatch.Floor.cs | `Modes.Bumper.BumperMatchATests` (golden `bumper`, new exporter area) | BumperFloor | S | VM |
 | P4-BUM-02 | game.gd:827-910, 980-1113, 1114-1183 (stages, outs, credit, overtime, timeout, pies, lines) | port/core/Modes/Bumper/BumperMatch.cs (+ types) | `Modes.Bumper.BumperMatchBTests` (seeded rounds) | BUM-01 | M | VM |
-| P4-BUM-03 | game.gd:683-749, 780-822 (ball handling and punch maths -> returned forces) | port/core/Modes/Bumper/BumperBall.cs | `Modes.Bumper.BumperBallTests` (golden from recorded steps) | Core.Feel | M | VM |
+| P4-BUM-03 **DONE** | game.gd:683-749, 780-822 (ball handling and punch maths -> returned forces) | port/core/Modes/Bumper/BumperBall.cs (+ BumperBallTypes.cs) | `Modes.Bumper.BumperBallTests` 2/2 (golden `bumper_ball`, exporter tools/port_export/bumper_ball.gd: 26 sessions x 40 vehicle_step calls, 300 punches; _on_ground is an input) | Core.Feel | M | VM |
 | P4-BUM-04 | game.gd:1184-1257 (bot_input, _bot_spectator) | port/core/Modes/Bumper/BumperBots.cs | `Modes.Bumper.BumperBotsTests` | BUM-02 | S | VM |
 | P4-BUM-05 | game.gd:29-200 (META, consts, maps, _set_map/_center/_arena_xf/_local), 225-431, 1482-1504, 1767-1793 | Modes/Bumper/BumperMode.cs (BuildStatic, BuildFloor) | compiles; procgen floor screenshot per map | S-BLD, S-KIN, BumperFloor | M | PC |
 | P4-BUM-06 | game.gd:626-682, 683-822 (ball vehicles, ground shape query 675, contacts) | BumperMode.Balls.cs | bumper_knock | BUM-03, S-VEH | M | PC |
