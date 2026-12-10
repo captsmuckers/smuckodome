@@ -42,22 +42,123 @@ namespace SmuckoDome.Core.Modes.CookoutLine
         };
 
         /// <summary>game.gd:1483-1519 _nav: the next point to walk to from a toward b, around one box at a time.</summary>
-        public static Vector3 Nav(Vector3 a, Vector3 b) =>
-            throw new NotImplementedException("P4-CL-05: port game.gd:1483-1519 _nav");
+        public static Vector3 Nav(Vector3 a, Vector3 b)
+        {
+            Vector2 a2 = new Vector2(a.X, a.Z);
+            Vector2 b2 = new Vector2(b.X, b.Z);
+            double bestD = 1e9;
+            Vector3 best = b;
+            foreach (var (c, h) in Obst)
+            {
+                if (CookRules.Inside(b2, c, h + new Vector2(0.3f, 0.3f)) || CookRules.Inside(a2, c, h + new Vector2(0.2f, 0.2f)))
+                    continue;
+                if (!CookRules.SegHits(a2, b2, c, h + new Vector2(0.3f, 0.3f)))
+                    continue;
+                float d = a2.DistanceTo(c);
+                if (d >= bestD)
+                    continue;
+                bool picked = false;   // GDScript: pick != Vector2.INF (a pick was found)
+                Vector2 pick = default;
+                double pl = 1e9;
+                Vector2 e = h + new Vector2(0.85f, 0.85f);
+                float here = a2.DistanceTo(b2);
+                for (int passN = 0; passN < 2; passN++)
+                {
+                    foreach (double sx in new[] { -1.0, 1.0 })
+                    {
+                        foreach (double sz in new[] { -1.0, 1.0 })
+                        {
+                            Vector2 k = c + new Vector2((float)(e.X * sx), (float)(e.Y * sz));
+                            if (a2.DistanceTo(k) < 0.4 || CookRules.SegHits(a2, k, c, h + new Vector2(0.3f, 0.3f)))
+                                continue;
+                            if (passN == 0 && k.DistanceTo(b2) >= here)
+                                continue;   // first try corners that get us closer
+                            double l = (double)a2.DistanceTo(k) + (double)k.DistanceTo(b2);
+                            if (l < pl)
+                            {
+                                pl = l;
+                                pick = k;
+                                picked = true;
+                            }
+                        }
+                    }
+                    if (picked)
+                        break;
+                }
+                if (picked)
+                {
+                    bestD = d;
+                    best = new Vector3(pick.X, b.Y, pick.Y);
+                }
+            }
+            return best;
+        }
 
         /// <summary>game.gd:1891-1897 _aim_at: stand still and aim at a point (from the body + 0.4 up), pressing b.</summary>
-        public static InputFrame AimAt(Vector3 bodyPos, Vector3 at, int b) =>
-            throw new NotImplementedException("P4-CL-05: port game.gd:1891-1897 _aim_at");
+        public static InputFrame AimAt(Vector3 bodyPos, Vector3 at, int b)
+        {
+            Vector3 to = at - (bodyPos + GdVec.Up * 0.4f);
+            Vector2 f = new Vector2(to.X, to.Z);
+            Vector3 a = new Vector3(f.X, 0, f.Y).Normalized();
+            if ((b & 4) != 0)
+                a = new Vector3(f.X, (float)GdMath.Clamp(to.Y * 0.1, -0.2, 0.3), f.Y).Normalized();
+            return new InputFrame { Move = Vector2.Zero, Aim = a, Held = (Buttons)b };
+        }
 
         /// <summary>game.gd:1900-1929 _walk: toward `to` via _nav, sidestepping when stuck; sprint when far and empty-
         /// handed (<paramref name="holding"/> = p.grab_target != null).</summary>
         public static InputFrame Walk(Vector3 bodyPos, Vector3 aimFlat, bool holding, CookBotBrain bm, double t, Vector3 to, double stop,
-            Vector3 face, GodotGlobalRandom g) =>
-            throw new NotImplementedException("P4-CL-05: port game.gd:1900-1929 _walk");
+            Vector3 face, GodotGlobalRandom g)
+        {
+            Vector3 pos = bodyPos;
+            Vector3 way = Nav(pos, to);
+            Vector2 d = (way - pos).Xz();
+            Vector2 m = Vector2.Zero;
+            if (d.LengthGd() > stop || way != to)
+                m = d.Normalized() * (float)Math.Min(1.0, Math.Max(d.LengthGd() * 1.5, 0.35));
+            // Bumped into something for a while: sidestep.
+            if (t - bm.PosT > 1.0)
+            {
+                float moved = (pos - bm.Pos).Xz().LengthGd();
+                bm.Pos = pos;
+                bm.PosT = t;
+                if (moved < 0.25 && m.LengthGd() > 0.3)
+                {
+                    bm.SideT = t + 0.6;
+                    bm.SideDir = g.Randf() < 0.5 ? 1.0 : -1.0;
+                }
+            }
+            if (t < bm.SideT)
+                m = (m.Rotated(GdMath.PI * 0.5 * bm.SideDir) + m * 0.3f).LimitLength(1.0);
+            Vector3 a = m.LengthGd() > 0.05 ? new Vector3(m.X, 0, m.Y).Normalized() : aimFlat;
+            if (face != Vector3.Zero)
+                a = face.Normalized();
+            int b = !holding && d.LengthGd() > 4.0 ? 16 : 0;
+            return new InputFrame { Move = m, Aim = a, Held = (Buttons)b };
+        }
 
         /// <summary>game.gd:1821-1833 _grill_spot: where a team's bot stands to cook (a free row on its side).</summary>
-        public static Vector3 GrillSpot(CkState s, int team) =>
-            throw new NotImplementedException("P4-CL-05: port game.gd:1821-1833 _grill_spot");
+        public static Vector3 GrillSpot(CkState s, int team)
+        {
+            double sd = CookRules.Side(team);
+            foreach (double z in new[] { -0.38, 0.0, 0.38 })
+            {
+                bool free = true;
+                foreach (int id in s.Ings.Keys())
+                {
+                    var e = s.Ents.Get(id, null!);
+                    if (e != null && e.Kind == "patty" && CookRules.OnGrill(e)
+                        && new Vector2((float)(e.Pos.X - sd * 1.25), (float)(e.Pos.Z - z)).LengthGd() < 0.4)
+                    {
+                        free = false;
+                        break;
+                    }
+                }
+                if (free)
+                    return new Vector3((float)(sd * 2.0), 1, (float)z);
+            }
+            return new Vector3((float)(sd * 2.0), 1, 0.38f);
+        }
 
         /// <summary>game.gd:1522-1530 _bot_tray: the bot's tray (team members by pid, one tray each in turn), or null.</summary>
         public static CkEnt? BotTray(CkState s, CkRoster r, int pid) =>
@@ -87,7 +188,42 @@ namespace SmuckoDome.Core.Modes.CookoutLine
 
         /// <summary>game.gd:1836-1866 _nearest_ing: the nearest takeable ingredient of a kind (and stage), or null.</summary>
         public static CkEnt? NearestIng(CkState s, CkRoster r, int pid, Vector3 bodyPos, string kind, int stage, CookBotBrain bm,
-            bool ownBelt = false, int mine = 0) =>
-            throw new NotImplementedException("P4-CL-05: port game.gd:1836-1866 _nearest_ing");
+            bool ownBelt = false, int mine = 0)
+        {
+            CkEnt? best = null;
+            double bd = 1e9;
+            int team = CookRules.TeamOf(r, pid);
+            foreach (int id in s.Ings.Keys())
+            {
+                var e = s.Ents.Get(id, null!);
+                if (e == null || e.OnTray || e.Grabbers > 0 || e.Kind != kind)
+                    continue;
+                if (stage >= 0 && (e.State & 3) != stage)
+                    continue;
+                if (bm.Ban.Get(id, -1.0) > s.Clock)
+                    continue;
+                Vector3 pos = e.Pos;
+                if (pos.Y < -0.5 || Math.Abs(pos.X) > 14.6 || Math.Abs(pos.Z) > 9.6)
+                    continue;
+                if (stage == 0 && CookRules.OverGrill(e))
+                    continue;   // already cooking (or dropping onto the grate)
+                if (ownBelt && e.From != team)
+                    continue;
+                if (mine != 0 && (e.PlacedBy != 0 ? e.PlacedBy : e.LastToucher) != mine)
+                    continue;
+                float d = pos.DistanceTo(bodyPos);
+                bool onBelt = pos.Y > 0.8 && Math.Abs(Math.Abs(pos.X) - CookRules.BeltX) < 0.6 && pos.Z < -2.8;
+                if (onBelt && (pos.Z < -4.2 || pos.X * CookRules.Side(team) < 0.0))
+                    continue;   // wait for it at the end of your own line
+                if (pos.X * CookRules.Side(team) < 0.0 && d > 4.0)
+                    continue;   // loose on the other team's side: only when it's right there
+                if (d < bd)
+                {
+                    bd = d;
+                    best = e;
+                }
+            }
+            return best;
+        }
     }
 }
