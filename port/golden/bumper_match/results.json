@@ -1,0 +1,22 @@
+{"area":"bumper_match","case":"results","count":20,"generator":"tools/port_export/bumper_match.gd","source":"games/bumper/game.gd","items":[
+{"id":"results#0","in":{"played":["deck"]},"out":{"line":"Arena: PATIO DECK"}},
+{"id":"results#1","in":{"played":["tramp"]},"out":{"line":"Arena: TRAMPOLINE"}},
+{"id":"results#2","in":{"played":["pool"]},"out":{"line":"Arena: POOL COVER"}},
+{"id":"results#3","in":{"played":[]},"out":{"line":"Arena: "}},
+{"id":"results#4","in":{"played":["pool","deck","tramp","deck"]},"out":{"line":"Arenas: POOL COVER, PATIO DECK, TRAMPOLINE, PATIO DECK"}},
+{"id":"results#5","in":{"played":["deck","tramp","tramp"]},"out":{"line":"Arenas: PATIO DECK, TRAMPOLINE, TRAMPOLINE"}},
+{"id":"results#6","in":{"played":["deck"]},"out":{"line":"Arena: PATIO DECK"}},
+{"id":"results#7","in":{"played":[]},"out":{"line":"Arena: "}},
+{"id":"results#8","in":{"played":["pool","tramp","pool","pool"]},"out":{"line":"Arenas: POOL COVER, TRAMPOLINE, POOL COVER, POOL COVER"}},
+{"id":"results#9","in":{"played":["pool"]},"out":{"line":"Arena: POOL COVER"}},
+{"id":"results#10","in":{"played":["deck"]},"out":{"line":"Arena: PATIO DECK"}},
+{"id":"results#11","in":{"played":["tramp","deck","deck","pool"]},"out":{"line":"Arenas: TRAMPOLINE, PATIO DECK, PATIO DECK, POOL COVER"}},
+{"id":"results#12","in":{"played":["pool","pool"]},"out":{"line":"Arenas: POOL COVER, POOL COVER"}},
+{"id":"results#13","in":{"played":[]},"out":{"line":"Arena: "}},
+{"id":"results#14","in":{"played":["pool","pool","pool","tramp"]},"out":{"line":"Arenas: POOL COVER, POOL COVER, POOL COVER, TRAMPOLINE"}},
+{"id":"results#15","in":{"played":["tramp","deck","pool","pool"]},"out":{"line":"Arenas: TRAMPOLINE, PATIO DECK, POOL COVER, POOL COVER"}},
+{"id":"results#16","in":{"played":["tramp","pool"]},"out":{"line":"Arenas: TRAMPOLINE, POOL COVER"}},
+{"id":"results#17","in":{"played":["tramp","pool"]},"out":{"line":"Arenas: TRAMPOLINE, POOL COVER"}},
+{"id":"results#18","in":{"played":[]},"out":{"line":"Arena: "}},
+{"id":"results#19","in":{"played":["deck","tramp","deck","tramp"]},"out":{"line":"Arenas: PATIO DECK, TRAMPOLINE, PATIO DECK, TRAMPOLINE"}}
+]}

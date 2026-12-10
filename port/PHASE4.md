@@ -903,7 +903,7 @@ Risk: the mower handling is in S-VEH, and the ram threshold (_rams 759-793, core
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
 | P4-BUM-01 | game.gd:432-541 (edge, inside, crumble schedule; tint/fx out) | port/core/Modes/Bumper/BumperMatch.Floor.cs | `Modes.Bumper.BumperMatchATests` (golden `bumper`, new exporter area) | BumperFloor | S | VM |
-| P4-BUM-02 | game.gd:827-910, 980-1113, 1114-1183 (stages, outs, credit, overtime, timeout, pies, lines) | port/core/Modes/Bumper/BumperMatch.cs (+ types) | `Modes.Bumper.BumperMatchBTests` (seeded rounds) | BUM-01 | M | VM |
+| P4-BUM-02 **DONE** | game.gd:827-910, 980-1113, 1114-1183 (stages, outs, credit, overtime, timeout, pies, lines) | port/core/Modes/Bumper/BumperMatch.cs (+ BumperMatchTypes.cs) | `Modes.Bumper.BumperMatchBTests` 10/10 (golden `bumper_match`, exporter tools/port_export/bumper_match.gd: stages, spawn, setup, outs, tick, overtime, timeout, pies, splat, results) | BUM-01 | M | VM |
 | P4-BUM-03 **DONE** | game.gd:683-749, 780-822 (ball handling and punch maths -> returned forces) | port/core/Modes/Bumper/BumperBall.cs (+ BumperBallTypes.cs) | `Modes.Bumper.BumperBallTests` 2/2 (golden `bumper_ball`, exporter tools/port_export/bumper_ball.gd: 26 sessions x 40 vehicle_step calls, 300 punches; _on_ground is an input) | Core.Feel | M | VM |
 | P4-BUM-04 | game.gd:1184-1257 (bot_input, _bot_spectator) | port/core/Modes/Bumper/BumperBots.cs | `Modes.Bumper.BumperBotsTests` | BUM-02 | S | VM |
 | P4-BUM-05 | game.gd:29-200 (META, consts, maps, _set_map/_center/_arena_xf/_local), 225-431, 1482-1504, 1767-1793 | Modes/Bumper/BumperMode.cs (BuildStatic, BuildFloor) | compiles; procgen floor screenshot per map | S-BLD, S-KIN, BumperFloor | M | PC |
@@ -912,6 +912,16 @@ Risk: the mower handling is in S-VEH, and the ram threshold (_rams 759-793, core
 | P4-BUM-08 | labs bumper_knock, bumper_pies | Tests/PlayMode/BumperLabTests.cs | lab asserts | BUM-06, BUM-07 | S | PC |
 | P4-BUM-09 | labs bumper_stages, bumper_overtime | BumperLabTests.cs | lab asserts | BUM-04, BUM-07, S-LAB-ROUND | S | PC |
 | P4-BUM-10 | labs bumper_pool/tramp/deck/big (one parametrised test) + smoke | BumperLabTests.cs, S-SMOKE `--mode=bumper` | lab asserts | BUM-04, BUM-07 | S | PC |
+
+BUM-02 judgement calls (2026-12-09): BUM-01 was not done first, so BumperMatch.cs carries the small floor pieces the
+outs decision needs (_edge/_inside 432-451 over a minimal `BmTile` list: ring, state, t, eid); BUM-01 should port the
+crumble schedule onto that same `BmTile`/`BmState.Tiles`/`RingsLeft` rather than a second tile type. setup_round's
+`_build_floor` is a callback (`Action buildFloor`) called at the Godot point so its random draws keep their order; the
+sprinkler's parts, `_pies_left_over`, `_lab_setup`, `_pair_cd`/`_prev_v` and the award lines + LevelSeed label of
+extra_results stay engine-side (only the "Arena(s): ..." line is ported). on_splat leaves `count_pie_hit` (mode.gd) to
+the caller. `_spawn_my_bots`, `on_player_spawned`, `bench_spot`, `overtime_center` and the prompt strings were not cut
+(engine wiring for BUM-07). The match's machine fields (phase, round_n, kill_y, Net.lab, round_points) sit on
+`BmState`; add_points emits a "points" call so the machine can bump match_points.
 
 Risk: the INVENTORY decision was not to card the match ("mostly physics"). BUM-02 and BUM-03 cut what is pure anyway; BUM-03 is the riskiest (velocity-from-last-tick contacts, 751-779), so keep bumper_knock's numbers as the acceptance bar rather than bit-exact goldens.
 
