@@ -1416,9 +1416,9 @@ on a static collider, which PhysX lacks: it needs a kinematic belt script (S-BLD
 Sentai and Big Rick. It adds the first rocket projectile on its own server tick (with a client prediction ray), animal
 body swaps (a shape and look change on a live player) and a second play area (the Pen) with per-team ladders.
 **Core rules:** EXISTS: `port/core/CritterCourt/CcTypes.cs`, `CritterCourtProcgen.A.cs`, `.B.cs` (procgen.gd,
-golden `critter_court`, `port/tests/CritterCourt/CritterCourtProcgenTests.cs`). MISSING (all game.gd; split map below):
-court geometry/state, rockets/catch/turn, round flow, animal kit (animals.gd:1-69 stats), pen/Pete, balls, half-time
-events, bots, state pack.
+golden `critter_court`, `port/tests/CritterCourt/CritterCourtProcgenTests.cs`). DONE 2026-12-10 (VM cards CC-01..12, 23):
+every rules group A1-B6 in `port/core/Modes/CritterCourt/CourtRules*.cs` + `CourtTypes.cs` + `CcAnimals.cs` (see the done
+notes under the card table). Left for the PC: E1-E4 and the labs (CC-13..22, 24).
 **Shared pieces used:** S-FW (Players, TeamIds, Setting, unstuck), S-BLD (court, hedges, pen), S-UI-HUD (lines,
 timer), S-UI-RES (award lines), S-UI-PRE (card/how), S-UI-MODE (cc_ui ammo/animal widget, reticle), S-PROP (cover,
 balls, Pete, cows), S-AIM (rocket aim/reticle), S-FX (booms, confetti, clouds), S-AUD (events), S-NET (14 rpcs),
@@ -1473,18 +1473,18 @@ so nothing new to import (S-AUD bank). Texture: `level.png` (vote thumbnail) onl
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-CC-01 | exporter A: groups A1-A4 (game.gd 92-190, 271-290, 461-464, 480-603, 621-670, 734-948, 949-1357 subset, 1850-1870, 2120-2157) | `tools/port_export/cc_rules.gd` (area `cc_rules`: consts, geo, spawn, golds, aim, fire, rockets (scripted ray table), catch/explode/turn/roll, round sessions) + golden | export runs; golden checked in | _cut.gd, procgen golden | M | VM (Claude) |
-| P4-CC-02 | A1 (see map) | `port/core/Modes/CritterCourt/CcRules.Court.cs` + `CcRuleTypes.cs` (consts, CcPlayerState from _fresh_state) | `Modes.CritterCourt.CcRulesATests` (areas consts/geo/spawn/hud) | CC-01, CcTypes | S | VM |
-| P4-CC-03 | A2 | `CcRules.Fire.cs` | `CcRulesATests` (aim/fire/golds) | CC-02 | S | VM |
-| P4-CC-04 | A3 (+ `ICcWorld.Ray`) | `CcRules.Rockets.cs` | `CcRulesATests` (rockets/explode/turn/roll) | CC-03 | S | VM |
-| P4-CC-05 | A4 | `CcRules.Round.cs` | `CcRulesATests` (round sessions: 12 seeded rounds) | CC-04 | S | VM |
-| P4-CC-06 | exporter B: groups B1-B6 (+ animals.gd 1-69) | `tools/port_export/cc_animals.gd` (area `cc_animals`: animal kit, tick per kind, shove/ringout/comeback, balls, pen shrink, Pete, events, pack/unpack, bots with seeded rng) + golden | export runs | CC-01 | M | VM (Claude) |
-| P4-CC-07 | B1 | `CcRules.Animals.cs` (+ `CcAnimals.cs` stats table) | `CcRulesBTests` (kit/move/near) | CC-06, CC-02 | S | VM |
-| P4-CC-08 | B2 | `CcRules.AnimalTick.cs` | `CcRulesBTests` (tick per kind: 9 kinds x scripted inputs) | CC-07 | S | VM |
-| P4-CC-09 | B3 | `CcRules.Shove.cs` | `CcRulesBTests` (shove/ringout/comeback/balls) | CC-08 | S | VM |
-| P4-CC-10 | B4 | `CcRules.Pen.cs` | `CcRulesBTests` (pen/pete sessions) | CC-09 | S | VM |
-| P4-CC-11 | B5 | `CcRules.Events.cs` | `CcRulesBTests` (events/results/pack) | CC-10 | S | VM |
-| P4-CC-12 | B6 | `CcRules.Bots.cs` | `CcRulesBTests` (bots: seeded) | CC-11 | S | VM |
+| P4-CC-01 **DONE** | exporter A: groups A1-A4 (game.gd 92-190, 271-290, 461-464, 480-603, 621-670, 734-948, 949-1357 subset, 1850-1870, 2120-2157) | `tools/port_export/cc_rules.gd` (area `cc_rules`: consts, geo, spawn, golds, aim, fire, rockets (scripted ray table), catch/explode/turn/roll, round sessions) + golden | export runs; golden checked in | _cut.gd, procgen golden | M | VM (Claude) |
+| P4-CC-02 **DONE** | A1 (see map) | `port/core/Modes/CritterCourt/CcRules.Court.cs` + `CcRuleTypes.cs` (as built: `CourtRules.Court.cs` + `CourtTypes.cs`, class `CourtRules`) (consts, CcPlayerState from _fresh_state) | `Modes.CritterCourt.CcRulesATests` (areas consts/geo/spawn/hud) | CC-01, CcTypes | S | VM |
+| P4-CC-03 **DONE** | A2 | `CcRules.Fire.cs` (as built: `CourtRules.Fire.cs`) | `CcRulesATests` (aim/fire/golds) | CC-02 | S | VM |
+| P4-CC-04 **DONE** | A3 (+ `ICcWorld.Ray`) | `CcRules.Rockets.cs` (as built: `CourtRules.Rockets.cs` + `CcAnimals.cs` data) | `CcRulesATests` (rockets/explode/turn/roll) | CC-03 | S | VM |
+| P4-CC-05 **DONE** | A4 | `CcRules.Round.cs` (as built: `CourtRules.Round.cs`; built last, after B: round_tick runs every group) | `CcRulesATests` (round sessions: 12 seeded rounds) | CC-04 | S | VM |
+| P4-CC-06 **DONE** | exporter B: groups B1-B6 (+ animals.gd 1-69) | `tools/port_export/cc_animals.gd` (area `cc_animals`: animal kit, tick per kind, shove/ringout/comeback, balls, pen shrink, Pete, events, pack/unpack, bots with seeded rng) + golden | export runs | CC-01 | M | VM (Claude) |
+| P4-CC-07 **DONE** | B1 | `CcRules.Animals.cs` (+ `CcAnimals.cs` stats table) (as built: `CourtRules.Animals.cs`) | `CcRulesBTests` (kit/move/near) | CC-06, CC-02 | S | VM |
+| P4-CC-08 **DONE** | B2 | `CcRules.AnimalTick.cs` (as built: `CourtRules.AnimalTick.cs`) | `CcRulesBTests` (tick per kind: 9 kinds x scripted inputs) | CC-07 | S | VM |
+| P4-CC-09 **DONE** | B3 | `CcRules.Shove.cs` (as built: `CourtRules.Shove.cs`, + the state halves of `_to_pen`/`_make_animal`/`_make_human`, Respawn, ResetProp; built before CC-08, which calls it) | `CcRulesBTests` (shove/ringout/comeback/balls) | CC-08 | S | VM |
+| P4-CC-10 **DONE** | B4 | `CcRules.Pen.cs` (as built: `CourtRules.Pen.cs`) | `CcRulesBTests` (pen/pete sessions) | CC-09 | S | VM |
+| P4-CC-11 **DONE** | B5 | `CcRules.Events.cs` (as built: `CourtRules.Events.cs` + CcSync, CcRosterView) | `CcRulesBTests` (events/results/pack) | CC-10 | S | VM |
+| P4-CC-12 **DONE** | B6 | `CcRules.Bots.cs` (as built: `CourtRules.Bots.cs`) | `CcRulesBTests` (bots: seeded) | CC-11 | S | VM |
 | P4-CC-13 | E1 | `Modes/CritterCourt/CritterCourtMode.cs` (META, Configure, BuildStatic, seed, Tab card) | compiles; `CritterCourtLabTests.Static` (court + pen built for sizes 0-2) | S-FW, S-BLD, S-UI-PRE, CC-02 | S | PC |
 | P4-CC-14 | E2 + 14 rpcs | `CritterCourtMode.Server.cs` + `CcMessages.cs` (S-NET) | `CritterCourtLabTests.Spawns` (bots fill, cover laid) | CC-05, CC-12, CC-13, S-PROP, S-NET, S-VOICE | M | PC |
 | P4-CC-15 | 2214-2414 (client rockets, booms, turn spins) | `CritterCourtMode.ClientRockets.cs` | via critter_rocket | CC-14, S-FX, S-AIM, S-AUD | M | PC |
@@ -1495,12 +1495,36 @@ so nothing new to import (S-AUD bank). Texture: `level.png` (vote thumbnail) onl
 | P4-CC-20 | labs critter_pen 3533-3662, critter_reload 3666-3737 | `CritterCourtLabTests` (Pen, Reload) | ports 3648-3656, 3725-3736 | CC-19 | M | PC |
 | P4-CC-21 | lab critter_ui 3742-3866 | `CritterCourtLabTests` (Ui) | ports the 3835-3849 fails list | CC-18, CC-19 | M | PC |
 | P4-CC-22 | labs critter_balance 3873-4003, critter_match/_2/_3/_16 3492-3531 | `CritterCourtLabTests` (Balance, Match x4) | balance report + match fails | CC-19, S-LAB-ROUND | M | PC |
-| P4-CC-23 | lab cc_procgen 4204-4320 | `port/tests/CritterCourt/CritterCourtProcgenSweepTests.cs` (200 seeds, determinism, fallback/distinct rates, classic at seed 0; constants equal to CcRules) | dotnet test | CC-02, existing procgen | S | VM |
+| P4-CC-23 **DONE** | lab cc_procgen 4204-4320 | `port/tests/CritterCourt/CritterCourtProcgenSweepTests.cs` (200 seeds, determinism, fallback/distinct rates, classic at seed 0; constants equal to CcRules) | dotnet test | CC-02, existing procgen | S | VM |
 | P4-CC-24 | lab cc_seed_net 4324-4422, critter_court_settings | S-SMOKE scenario `--mode=critter_court --lab=cc_seed_net` + S-LAB-SETTINGS row | smoke: client hashes == host | CC-14, S-SMOKE | S | PC |
 Notes: _tick_animal (CC-08) is 204 lines of nine animal kinds, so the exporter must drive each kind on its own
 (kinds from animals.gd KINDS). The rocket ray (1110) and _grounded (1400) are the only physics queries in the rules.
 _predict (2284) is client-only and uses a Unity ray. _make_animal changes the collision shape (1358-1364): engine only,
 because Core keeps only `form/kind`.
+
+Done notes (P4-CC-01..12, 23; 2026-12-10, VM): the earlier pure-core port was extended, not redone: one partial static class
+`CourtRules` (namespace `SmuckoDome.Core.Modes.CritterCourt`) in `CourtRules.cs` (consts, geometry, aim, pack, Pen ring,
+teams), `.Court.cs` (A1), `.Fire.cs` (A2), `.Rockets.cs` (A3), `.Round.cs` (A4), `.Animals.cs` (B1), `.AnimalTick.cs`
+(B2), `.Shove.cs` (B3 + the state halves of _to_pen/_make_animal/_make_human, Respawn, ResetProp), `.Pen.cs` (B4),
+`.Events.cs` (B5 + `CcSync`, `CcRosterView`), `.Bots.cs` (B6); data in `CcAnimals.cs` (KINDS, STATS, PETE, VOICES); types
+in `CourtTypes.cs` (the names `CcRules.*`/`CcRuleTypes.cs` in the table became these). Build order followed the code's
+calls, not the table: 01, 02, 23, 03, 04, 06, 07, 09, 08, 10, 11, 12, 05 (_tick_animal calls B3; round_tick calls all).
+Golden: areas `cc_rules` (court, fire_geom, fire, rockets, rounds) and `cc_animals` (kit, tick, shove, pen, events, bots),
+exporters `tools/port_export/cc_rules.gd` + `cc_animals.gd` over the shared `_cc_src.gd` (one script cut from game.gd +
+mode.gd, fake bodies/props/game/Net, a driver physics between ticks, and a recorder that keeps only what changed: world
+rows in, snapshot/bsnap diffs and engine calls out; tests replay through `port/tests/Modes/CritterCourt/CcSession.cs`).
+Gates: `CcRulesATests` 5/5 (Court, FireGeom, Fire, Rockets, Rounds), `CcRulesBTests` 6/6 (Kit, Tick, Shove, Pen, Events,
+Bots), `CritterCourtProcgenSweepTests` 4/4, all Tol.Exact.
+How the Unity side drives it: one `CcCtx(state, roster, events, world, GodotGlobalRandom)` per match. The engine owns body
+and prop transforms: before each server tick it writes `CcBody` Pos/Vel/Aim/AimFlat/Facing/Knocked/Grounded (the
+_grounded ray)/Grab/Up/RotY/Vehicle and `CcProp` Pos/Vel/RotY, sets `CcState.Inputs[pid]` from the network, advances
+`Clock`/`RoundLeft`, calls `RoundTick(c, dt)` (or `FilterInputs(c, true)` outside play), then applies what changed (Vel,
+AngVel, Mass, CollisionMask, AnimalShape (the capsule swap), axis locks, FeelOff, Inputs[pid] as the filtered input) and
+runs `c.Ev.Calls` in order: fx (rpc + local visual; "_c_state" carries a `CcSync`), say, end, respawn, knock, release, imp,
+pimp, pimp_at, force, despawn, reset_prop, gfx, lay_cover. `ICcWorld.Ray` is the rocket ray (mask 1, shooter excluded);
+`ICcWorld.Spawn("ball"|"pete"|"cow", at, yaw)` returns the eid (the rules add the `CcProp`). Also public: `SetupRound`,
+`EndRound`, `TimeoutWinners`, `BotInput`, `SpawnData`, `Hud`, `ExtraResults(c, ModeScoring, courtName)`, `Sync`,
+`VoiceFx`, `UnstuckPoint`/`UnstuckAllowed`, `OnPlayerFell`, `Launch`, `Explode`, `Turn`, `ToPen`, `PenR`/`PenWarn`.
 
 ---
 
