@@ -90,6 +90,7 @@ namespace SmuckoDome.Game
             _kinds["prop"] = go => go.AddComponent<PropBody>();
             _kinds["player"] = go => go.AddComponent<PlayerBody>();
             _kinds["kinematic"] = go => go.AddComponent<KinematicBody>();
+            _kinds["vehicle"] = go => go.AddComponent<VehicleBody>();
             Physics = new SessionPhysics(_phys);
             Snaps = new SnapshotSystem(net, CollectSnap, () => Mode != null && Mode.NetZones,
                 pid => Mode != null ? Mode.PeerZone(pid) : "", IsConnected, eid => Entities.TryGetValue(eid, out var e) ? e as IPuppet : null);
@@ -734,7 +735,15 @@ namespace SmuckoDome.Game
         public void Fx(string kind, Vec3 pos, double size = 1.0) { }
         public void Sfx(string evt, Vec3 pos, double size = 1.0, double pitch = 1.0, int toPid = 0) { }
         public void SetBoard(string text) => throw new NotImplementedException("board: phase 2 step 8");
-        public IReadOnlyList<IVehicle> Vehicles() => Array.Empty<IVehicle>();
+        /// <summary>game.gd:913-918 vehicles: every vehicle entity.</summary>
+        public IReadOnlyList<IVehicle> Vehicles()
+        {
+            var o = new List<IVehicle>();
+            foreach (var kv in Entities)
+                if (kv.Value is VehicleBody v && v.Valid)
+                    o.Add(v);
+            return o;
+        }
         public void Tape(IEntity a, IEntity b, int by = 0) => throw new NotImplementedException("tape: phase 3");
         public void Untape(IEntity a, int by = 0) => throw new NotImplementedException("tape: phase 3");
         public bool TapedTogether(IEntity a, IEntity b) => false;

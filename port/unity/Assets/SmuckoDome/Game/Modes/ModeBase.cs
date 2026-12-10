@@ -134,6 +134,9 @@ namespace SmuckoDome.Game.Modes
         public virtual void OnTool(IPlayer p, IEntity tool, double dt) { }
         public virtual void OnShove(IPlayer a, IPlayer b) { }
         public virtual void OnPaddle(IPlayer p, IVehicle v, int synced) { }
+        /// <summary>vehicle.gd:430: a mode drives a vehicle itself (games/bumper's yoga balls); true = handled, the preset
+        /// drive is skipped.</summary>
+        public virtual bool VehicleStep(VehicleBody v, double dt) => false;
         public virtual void OnSplat(IProp prop, IEntity body) { }
         public virtual SpawnData SpawnData(int pid) => new SpawnData();
         /// <summary>CLAUDE.md "prompt_for(player)": the key-chip prompt shown at the crosshair ("" = none).</summary>
@@ -162,6 +165,8 @@ namespace SmuckoDome.Game.Modes
         /// <summary>mode.gd:207-215 respawn (vehicles: phase 3).</summary>
         public void Respawn(IPlayer p, Vec3? where = null)
         {
+            if (p is PlayerBody seated && seated.SeatedIn is VehicleBody sv && sv.Valid)
+                sv.Remove(seated, false);   // mode.gd:208-209: out of the vehicle first
             var pos = where ?? SpawnPoint(p.PeerId, (int)(Game.Rng.Randi() % 4)) + new Vec3(0, 0.5f, 0);
             p.Position = pos;
             p.Rotation = System.Numerics.Quaternion.Identity;

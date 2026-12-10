@@ -59,7 +59,9 @@ namespace SmuckoDome.Game.Entities
         public bool Eliminated { get; set; }
         public bool Benched { get; set; }
         public double SlapAnim;
-        public IVehicle? Vehicle => null;
+        /// <summary>player.gd:162 vehicle: the vehicle this player rides (null = on foot).</summary>
+        public IVehicle? Vehicle => SeatedIn;
+        public VehicleBody? SeatedIn { get; private set; }
         public object? Climbing => null;
         public GdDict<string, double> Mods { get; } = new GdDict<string, double>();
         public int ButtonMask = -1;
@@ -148,8 +150,105 @@ namespace SmuckoDome.Game.Entities
             Knock(seconds);
         }
 
-        public void SeatIn(IVehicle v) => throw new NotImplementedException("vehicles: phase 3");
-        public void Unseat() { }
+        /// <summary>player.gd:2119-2125 seat_in: let go, ride (kinematic, no collisions: the vehicle poses you).</summary>
+        public void SeatIn(IVehicle v)
+        {
+            Release();
+            SeatedIn = (VehicleBody)v;
+            Rb.isKinematic = true;
+            Rb.detectCollisions = false;
+            Rb.constraints = RigidbodyConstraints.None;
+        }
+
+        public void Unseat() => Unseat(false);
+
+        /// <summary>player.gd:2128-2142 unseat: back on foot beside the seat; a fling throws you up and knocks you.</summary>
+        public void Unseat(bool fling)
+        {
+            var v = SeatedIn;
+            SeatedIn = null;
+            Rb.isKinematic = false;
+            Rb.detectCollisions = true;
+            if (v != null && v.Valid)
+            {
+                Teleport(v.ExitPoint(this));
+                Velocity = v.Velocity * 0.8f;
+                if (fling)
+                {
+                    var vv = v.Velocity.LengthSquared() > 1e-6f ? Vec3.Normalize(v.Velocity) : Vec3.Zero;
+                    Velocity += Vec3.UnitY * 7.0f + vv * 3.0f;
+                    Knock(1.5);
+                }
+            }
+            AngularVelocity = Vec3.Zero;
+            LastV = Velocity;
+        }
+
+        /// <summary>The vehicle poses a seated rider (vehicle.gd:516-520 global_transform * seat).</summary>
+        public void PoseSeated(Vec3 pos, Quat rot)
+        {
+            Position = pos;
+            Rotation = rot;
+        }
+
+        /// <summary>player.gd:360-381: seated, {use} gets out (unless no_exit), the driver's {slap} is the vehicle's action,
+        /// a passenger's {slap} shoves a crewmate and {grab}/{jump} paddles.</summary>
+        void SeatedStep(int pressed)
+        {
+            var v = SeatedIn!;
+            if (!v.Valid)
+                Unseat(false);
+            else if ((pressed & 8) != 0 && !(v.Data.TryGetValue("no_exit", out var ne) && ne is bool neb && neb))
+                v.Remove(this, false);
+            else if (v.Driver == this)
+            {
+                if ((pressed & 4) != 0)
+                    v.Action();
+            }
+            else
+            {
+                if ((pressed & 4) != 0)
+                    v.Shove(this);
+                if ((pressed & 3) != 0)
+                    v.Paddle(this);
+            }
+        }
+
+        /// <summary>player.gd:2095-2116 _try_enter_vehicle: the nearest free driver seat within 2.6 m, else a free passenger seat.</summary>
+        void TryEnterVehicle()
+        {
+            VehicleBody? best = null;
+            double bd = 2.6;
+            foreach (var v in Game.Vehicles())
+            {
+                if (!(v is VehicleBody vb) || vb.Driver != null || (vb.Data.TryGetValue("no_drive", out var nd) && nd is bool ndb && ndb))
+                    continue;
+                double d = Vec3.Distance(vb.Position, Position);
+                if (d < bd)
+                {
+                    bd = d;
+                    best = vb;
+                }
+            }
+            if (best != null)
+            {
+                best.Enter(this);
+                return;
+            }
+            bd = 2.6;
+            foreach (var v in Game.Vehicles())
+            {
+                if (!(v is VehicleBody vb))
+                    continue;
+                double d = Vec3.Distance(vb.Position, Position);
+                if (d < bd && vb.FreeSeat() >= 0)
+                {
+                    bd = d;
+                    best = vb;
+                }
+            }
+            best?.Enter(this);
+        }
 
         // ------------------------------------------------------------------ the tick (player.gd:303-320)
 
@@ -162,13 +261,13 @@ namespace SmuckoDome.Game.Entities
                     base.Step(dt);
                 return;
             }
-            if (Kin && Game is GameSession)
+            if (Kin && Game is GameSession && SeatedIn == null)
             {
                 KinServerStep();
                 return;
             }
             ServerStep(dt);
-            int nf = (GrabTarget != null ? 1 : 0) | (Knocked > 0 ? 2 : 0) | (SlapAnim > 0 ? 4 : 0) | (Eliminated ? 8 : 0)
+            int nf = (GrabTarget != null ? 1 : 0) | (Knocked > 0 ? 2 : 0) | (SlapAnim > 0 ? 4 : 0) | (Eliminated ? 8 : 0) | (SeatedIn != null ? 16 : 0)
                 | (Feel("shadow") ? 64 : 0) | (Feel("jump") ? 128 : 0);
             var shown = GrabTarget ?? GrabCand;
             if (shown != null)
@@ -231,6 +330,11 @@ namespace SmuckoDome.Game.Entities
             SlapCooldown = Math.Max(SlapCooldown - dt, 0.0);
             SlapAnim = Math.Max(SlapAnim - dt, 0.0);
             HandsTimers(dt);
+            if (SeatedIn != null)
+            {
+                SeatedStep(pressed);   // (player.gd:360-381: seated, the vehicle poses you)
+                return;
+            }
 
             // Getting hit hard knocks you over (player.gd:380-399).
             var vel = Velocity;

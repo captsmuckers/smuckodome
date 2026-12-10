@@ -228,7 +228,8 @@ namespace SmuckoDome.Game.Entities
                     GrabCand = GrabCandidate();
                 if ((pressed & 4) != 0 && SlapCooldown <= 0.0 && Knocked <= 0.0)
                     Slap();
-                // (use: enter a vehicle: a later step)
+                else if ((pressed & 8) != 0 && Knocked <= 0.0)
+                    TryEnterVehicle();   // player.gd:585-586
             }
         }
 

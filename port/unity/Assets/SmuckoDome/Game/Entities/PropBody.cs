@@ -67,7 +67,7 @@ namespace SmuckoDome.Game.Entities
                 Rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             if (d.TryGetValue("parts", out var pv) && pv is System.Collections.IList parts && parts.Count > 0)
             {
-                Radius = Parts(parts, mat);
+                Radius = BuildParts(transform, parts, mat);
                 return;
             }
             var box = gameObject.AddComponent<BoxCollider>();
@@ -84,7 +84,7 @@ namespace SmuckoDome.Game.Entities
         /// <summary>Build.add_parts for a prop (build.gd): {"shape": "cyl"|"box", "radius", "height", "size", "offset",
         /// "color", "nocol"} in the body's space (Godot; vectors as lists). Cylinders collide as a convex hull of
         /// Unity's cylinder mesh (Godot: CylinderShape3D). Returns parts_radius (build.gd:688-701).</summary>
-        double Parts(System.Collections.IList parts, PhysicsMaterial mat)
+        public static double BuildParts(Transform transform, System.Collections.IList parts, PhysicsMaterial mat)
         {
             double rad = 0.2;
             foreach (var o in parts)
