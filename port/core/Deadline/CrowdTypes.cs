@@ -27,6 +27,33 @@ namespace SmuckoDome.Core.Deadline
         public double R;
         public double? Yaw;
         public bool? Legs;
+        // ---- the rest of crowd.gd spawn's keys (64-71), used by CrowdSim (cards P4-DL-12/13)
+        public double Vx;
+        public double Vz;
+        public double Hp;
+        public double Max;
+        /// <summary>"st": crowd.gd:31 S_OUT .. S_SWIPE (<see cref="CrowdSim"/>'s S* consts).</summary>
+        public int St;
+        public double T;
+        public double Spd;
+        /// <summary>"e": the entry it came in by.</summary>
+        public DlEntry E = new DlEntry();
+        public double Cd;
+        public double Stun;
+        public int Tgt;
+        public double Stuck;
+        public double Sx;
+        public double Sz;
+        public double Far;
+        public bool Chair;
+        public Vector2 Dir;
+        /// <summary>"hit": pid -&gt; true (who a CHARGER's run already hit).</summary>
+        public GdDict<int, bool> Hit = new GdDict<int, bool>();
+        public double Life;
+        public double Eat;
+        public double DmgGrab;
+        /// <summary>"boss": PATIENT ZERO's state, owned by game.gd's crowd_boss (free-form).</summary>
+        public GdDict<string, object?> Boss = new GdDict<string, object?>();
 
         public DlZed Duplicate() => (DlZed)MemberwiseClone();
     }

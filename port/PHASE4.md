@@ -2072,8 +2072,8 @@ it hooks the S-FW input order.
 | P4-DL-08 | stings.gd:13-108 | Stings.cs (float PCM) | DeadlineStingsTests (`deadline_stings` sample hashes) | 02 | S | VM |
 | P4-DL-09 | minimap.gd:119-165, 320-357 | MinimapPlan.cs (pixel grid, xform) | DeadlineMapTests (`deadline_map`) | 03 | S | VM |
 | P4-DL-10 | game.gd:7854-7892, 9571-9662 (data halves of path/seed labs) | port/tests/Deadline/DeadlineDataLabTests.cs | itself (map problems empty; 200 seeds) | 04 | S | VM |
-| P4-DL-11 | exporter: crowd sim + round/downs sessions with fake host (records host calls) | tools/port_export/deadline_sim.gd (areas `deadline_crowd`, `deadline_round`, `deadline_downs`) | golden | 01, 05 | M | VM |
-| P4-DL-12 | crowd.gd:21-62, 64-263 | port/core/Deadline/CrowdSim.cs | DeadlineCrowdTests A (`deadline_crowd`) | 11, Grid | S | VM |
+| P4-DL-11 **part done** (crowd area: tools/port_export/deadline_crowd.gd, golden deadline_crowd/sessions, CrowdSim/CrowdSim.Move/CrowdWire stubs with ICrowdMode, DeadlineCrowdTests.Sessions; still to do: the `deadline_round` / `deadline_downs` game.gd sessions, best as their own area files on tools/port_export/_deadline_game.gd, and the DeadlineRules.Round/Shift/Downs/Players/CrowdHooks/Deaths stubs + tests) | exporter: crowd sim + round/downs sessions with fake host (records host calls) | tools/port_export/deadline_sim.gd (areas `deadline_crowd`, `deadline_round`, `deadline_downs`) | golden | 01, 05 | M | VM |
+| P4-DL-12 | crowd.gd:21-62, 64-263 | port/core/Deadline/CrowdSim.cs | DeadlineCrowdTests.Sessions (`deadline_crowd`; one session test gates 12+13+14 together) | 11, Grid | S | VM |
 | P4-DL-13 | crowd.gd:264-482 | CrowdSim.Move.cs | DeadlineCrowdTests B | 12 | S | VM |
 | P4-DL-14 | crowd.gd:483-526 + decode half of 528-604 | CrowdWire.cs | DeadlineCrowdTests.Wire (12 B/coworker, <=400 B) | 12 | S | VM |
 | P4-DL-15 | game.gd:686-800, 936-998, 1019-1045 | DeadlineRules.Round.cs | DeadlineRoundTests A (`deadline_round`) | 11, 05 | S | VM |
