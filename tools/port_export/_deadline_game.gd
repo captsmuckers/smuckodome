@@ -60,6 +60,9 @@ class FakeP:
 	var mods := {}
 	var eliminated := false
 	var slap_anim := 0.0
+	var slap_cd := 0.0
+	var face_aim := false
+	var aim_flat := Vector3.FORWARD
 	var calls: Array = []
 	func apply_central_impulse(v: Vector3) -> void:
 		calls.append(["imp", peer_id, 0, [v.x, v.y, v.z]])
@@ -67,6 +70,8 @@ class FakeP:
 		calls.append(["force", peer_id, [v.x, v.y, v.z]])
 	func knock(t: float) -> void:
 		calls.append(["knock", peer_id, t])
+	func _slap() -> void:
+		calls.append(["slap", peer_id])
 	func _release() -> void:
 		calls.append(["release", peer_id])
 		grab_target = null
@@ -75,6 +80,7 @@ class FakeP:
 class FakeGame:
 	var players_by_peer := {}
 	var is_server := true
+	var inputs := {}
 	var entities := {}
 	var hud = null
 	var calls: Array = []

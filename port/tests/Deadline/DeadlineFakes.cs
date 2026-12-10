@@ -73,8 +73,9 @@ namespace SmuckoDome.Core.Tests.Deadline
         public void Shot(int pid, Vector3 from, Vector3 to, int vis) => Log.Add(new object?[] { "shot", pid, V(from), V(to), vis });
         public void Earn(int pid, int n) => Log.Add(new object?[] { "earn", pid, n });
         public void Mark(int pid, int k) => Log.Add(new object?[] { "mark", pid, k });
-        public void Refuse(int pid, int why, int mag, int fired) => Log.Add(new object?[] { "refuse", pid, why, mag, fired });
-        public void Fired(int pid, int n, Vector3 to, int vis) => Log.Add(new object?[] { "fired", pid, n, V(to), vis });
+        public void Refuse(int pid, int why, int mag, int fired) => Log.Add(pid == 1 && !Dedicated ? new object?[] { "c_refuse", why, mag, fired } : new object?[] { "rpc", pid, "_c_refuse", why, mag, fired });
+        public void Fired(int pid, int n, Vector3 to, int vis) => Log.Add(pid == 1 && !Dedicated ? new object?[] { "c_fired", n, V(to), vis } : new object?[] { "rpc", pid, "_c_fired", n, V(to), vis });
+        public void Slap(int pid) => Log.Add(new object?[] { "slap", pid });
         /// <summary>_c_hurt as the exporter logs it: locally on the host (pid 1, not dedicated), else the rpc.</summary>
         public void Hurt(int pid, Vector3 from) => Log.Add(pid == 1 && !Dedicated ? new object?[] { "c_hurt", V(from) } : new object?[] { "rpc", pid, "_c_hurt", V(from), null, null });
         public void Award(int pid, string title, string kind) => Log.Add(new object?[] { "award", pid, title, kind });
