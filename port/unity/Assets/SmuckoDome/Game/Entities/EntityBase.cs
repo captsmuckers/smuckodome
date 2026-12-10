@@ -165,6 +165,14 @@ namespace SmuckoDome.Game.Entities
         /// <summary>linear_damp (the body's own; Godot adds the project default 0.1 on top).</summary>
         public double LinearDamp => Math.Max(0.0, Rb.linearDamping - 0.1);
 
+        /// <summary>apply_impulse(impulse, position): an impulse at a WORLD point, Godot space (Critter Court: a rocket's push on
+        /// cover where it hits).</summary>
+        public void ApplyImpulseAt(Vec3 impulse, Vec3 worldPoint)
+        {
+            if (!Rb.isKinematic)
+                Rb.AddForceAtPosition(impulse.ToUnity(), worldPoint.ToUnity(), ForceMode.Impulse);
+        }
+
         public void ApplyCentralForce(Vec3 force)
         {
             if (!Rb.isKinematic)

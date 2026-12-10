@@ -20,8 +20,7 @@ namespace SmuckoDome.Modes.CritterCourt
     /// barrier, each size's hedges with their player-only walls, the Pen: mud, fence, the shrinking platform), _apply_size,
     /// the seed (the shared LevelSeed message) and the Tab card with the court's name. Layout numbers are Core
     /// CritterCourtProcgen's (game.gd's copies).
-    /// NOT YET (Core CC-02..12): the rules, rockets, animals, the Pen's Pete, balls, events, bots, cover props; the server
-    /// wiring and messages (CC-14), client fx / court visuals / UI (CC-15, 16, 18), labs. TODO-L2: models (the fence
+    /// The server wiring (CC-14) is CritterCourtMode.Server.cs, the client CritterCourtMode.Client.cs, labs .Labs.cs. TODO-L2: models (the fence
     /// line is boxes), the CRITTER COURT paint (a board), _build_client_fx (CC-16).
     /// </summary>
     public sealed partial class CritterCourtMode : RoundModeBase, ILevelSeedReceiver
@@ -91,6 +90,8 @@ namespace SmuckoDome.Modes.CritterCourt
             KillY = -8.0;
             SpawnCenter = new Vec3(-6, 1, 0);
             _subs.Add(LevelSeedSync.Hook((GameSession)Game));
+            ServerConfigure();
+            NetSetup();
         }
 
         void OnDestroy()
@@ -164,14 +165,6 @@ namespace SmuckoDome.Modes.CritterCourt
             var c = TabCardData.FromMeta(GdFormat.F("critter_court:%d", LevelSeed), Title != "" && Title != "MODE" ? Title : MetaTable.Name, MetaTable.Card);
             c.Team = MetaTable.Card.Team + "  ·  " + CourtName();
             return c;
-        }
-
-        /// <summary>game.gd:554 on_player_spawned (the seed part): late joiners learn the seed.</summary>
-        public override void OnPlayerSpawned(IPlayer p)
-        {
-            base.OnPlayerSpawned(p);
-            if (Game.Roster.Players.Has(p.PeerId))
-                LevelSeedSync.Send(Game, p.PeerId, LevelSeed);
         }
 
         /// <summary>game.gd:366-386 _build_hedges: four hedges round court size i, each with a tall player-only wall.</summary>

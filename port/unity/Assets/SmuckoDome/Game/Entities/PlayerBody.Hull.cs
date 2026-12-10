@@ -55,6 +55,15 @@ namespace SmuckoDome.Game.Entities
             HullPoints = null;
         }
 
+        /// <summary>Godot axis_lock_angular_x and _z only (Critter Court's animals stay on their feet but turn).</summary>
+        public void SetTiltLocks(bool x, bool z) =>
+            Rb.constraints = (x ? RigidbodyConstraints.FreezeRotationX : 0) | (z ? RigidbodyConstraints.FreezeRotationZ : 0);
+
+        /// <summary>Godot collision_mask on a player (layer 1 world, 2 the player-only walls): the default mask's layers this
+        /// one leaves out are excluded.</summary>
+        public void SetCollisionMask(uint godotMask) =>
+            Rb.excludeLayers = SmuckoDome.Game.World.PhysicsLayers.UnityMaskOf(CollisionMask) & ~SmuckoDome.Game.World.PhysicsLayers.UnityMaskOf(godotMask);
+
         /// <summary>Godot axis_lock_angular_x/y/z = on.</summary>
         public void SetAxisLock(bool on)
         {
