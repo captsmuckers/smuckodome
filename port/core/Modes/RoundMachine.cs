@@ -720,9 +720,16 @@ namespace SmuckoDome.Core.Modes
                 PhaseName(Phase), RoundLeft, RoundPoints.Has(pid) ? GdFormat.Str(RoundPoints[pid]) : "0",
                 IsIt(pid) ? "true" : "false");
 
+        /// <summary>A game's _round_result_text override (e.g. big_rick game.gd:540): returns the round-end announcement,
+        /// or null for the default text.</summary>
+        public Func<string?>? RoundResultTextInstead;
+
         /// <summary>:659-668 _round_result_text.</summary>
         string RoundResultText()
         {
+            var own = RoundResultTextInstead?.Invoke();
+            if (own != null)
+                return own;
             if (SuddenDeath && _lastWinners.Count > 0 && !IsTeams)
                 return GdFormat.F("SUDDEN DEATH: %s", Names(_lastWinners));
             if (_lastWinners.Count == 0)
