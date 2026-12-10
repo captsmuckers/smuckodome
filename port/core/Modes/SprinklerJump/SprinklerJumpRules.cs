@@ -352,36 +352,49 @@ namespace SmuckoDome.Core.Modes.SprinklerJump
                 int pid = p.Pid;
                 if (s.Out.Has(pid))
                     continue;
-                Vector3 pos = p.Pos;
-                double r = new Vector2(pos.X, pos.Z).LengthGd();
-                if (r > ArmR + BodyR || r < HubR - 0.2)
+                SjHit h = HitTest(p.Pos, s.PrevAng, dang, s.Cfg.Arms);
+                s.Ducked += h.Ducked;
+                for (int k = 0; k < h.Cleared; k++)
+                    ModeScoring.Bump(s.Cleared, pid);
+                if (h.Hit)
+                    KnockOut(s, p, h.High, dang != 0.0 ? GdMath.Sign(dang) : 1.0, new Vector2(p.Pos.X, p.Pos.Z).LengthGd(), roster, ev);
+            }
+        }
+
+        /// <summary>game.gd:489-511, the hit test of _hits_tick for one body at <paramref name="pos"/> as a function of
+        /// the arm angle before the tick and its wrapped turn <paramref name="dang"/> (wrapf(ang - prev_ang, -PI, PI)).
+        /// Out of the arm's reach (past ARM_R + BODY_R or inside the hub): nothing. The grace and "already out" checks
+        /// stay with the caller.</summary>
+        public static SjHit HitTest(Vector3 pos, double prevAng, double dang, string arms)
+        {
+            double r = new Vector2(pos.X, pos.Z).LengthGd();
+            if (r > ArmR + BodyR || r < HubR - 0.2)
+                return default;
+            double phi = Math.Atan2(-pos.Z, pos.X);
+            double w = (PipeR + BodyR) / Math.Max(r, 0.5);
+            int cleared = 0;
+            int ducked = 0;
+            foreach (var a in Arms(arms))
+            {
+                double a0 = prevAng + a.Offset;
+                double d0 = GdMath.Wrapf(phi - a0, -Math.PI, Math.PI);
+                double d1 = d0 - dang;
+                bool crossing = Math.Abs(d0) < 1.0 && GdMath.Sign(d0) != GdMath.Sign(d1);
+                if (!crossing && Math.Min(Math.Abs(d0), Math.Abs(d1)) >= w)
                     continue;
-                double phi = Math.Atan2(-pos.Z, pos.X);
-                double w = (PipeR + BodyR) / Math.Max(r, 0.5);
-                foreach (var a in Arms(s.Cfg.Arms))
+                bool high = a.High;
+                bool hit = high ? (pos.Y + HalfH > HighBot) : (pos.Y - HalfH < LowTop);
+                if (hit)
+                    return new SjHit(true, high, cleared, ducked);
+                if (crossing)
                 {
-                    double a0 = s.PrevAng + a.Offset;
-                    double d0 = GdMath.Wrapf(phi - a0, -Math.PI, Math.PI);
-                    double d1 = d0 - dang;
-                    bool crossing = Math.Abs(d0) < 1.0 && GdMath.Sign(d0) != GdMath.Sign(d1);
-                    if (!crossing && Math.Min(Math.Abs(d0), Math.Abs(d1)) >= w)
-                        continue;
-                    bool high = a.High;
-                    bool hit = high ? (pos.Y + HalfH > HighBot) : (pos.Y - HalfH < LowTop);
-                    if (hit)
-                    {
-                        KnockOut(s, p, high, dang != 0.0 ? GdMath.Sign(dang) : 1.0, r, roster, ev);
-                        break;
-                    }
-                    if (crossing)
-                    {
-                        if (high)
-                            s.Ducked += 1;
-                        else
-                            ModeScoring.Bump(s.Cleared, pid);
-                    }
+                    if (high)
+                        ducked += 1;
+                    else
+                        cleared += 1;
                 }
             }
+            return new SjHit(false, false, cleared, ducked);
         }
 
         /// <summary>game.gd:514-536 _knock_out: out, pending for the porch, the fling (a Knock call with the impulse per
@@ -462,6 +475,10 @@ namespace SmuckoDome.Core.Modes.SprinklerJump
             double d = s.Omega > 0.0 ? GdMath.FPosMod(phi - aa, Tau) : GdMath.FPosMod(aa - phi, Tau);
             return d / Math.Abs(s.Omega);
         }
+
+        /// <summary>game.gd:653 bot_input's perfect jumpers: Net.lab == "sj_jump" or (Net.lab == "sj_overtime" and not
+        /// overtime). Pass the result as BotInput's perfect.</summary>
+        public static bool BotPerfect(string lab, bool overtime) => lab == "sj_jump" || (lab == "sj_overtime" && !overtime);
 
         /// <summary>game.gd:605-658 bot_input: hold a favourite distance, shove a neighbour the arm reaches in about
         /// half a second, jump the low arm (timed, with a skill-scaled error), stay down for the high one.

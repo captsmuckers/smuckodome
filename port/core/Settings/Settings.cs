@@ -685,7 +685,16 @@ namespace SmuckoDome.Core.Settings
     {
         public const double Flash = 1.0;   // prematch_store.gd:20
 
-        public SettingsStore(SettingsSchema schema, IMapVote? maps) => throw new NotImplementedException();
+        readonly SettingsSchema _s;
+        readonly IMapVote? _maps;
+        static readonly object NullKey = new object();
+
+        /// <summary>prematch_store.gd:33-34 _init.</summary>
+        public SettingsStore(SettingsSchema schema, IMapVote? maps)
+        {
+            _s = schema;
+            _maps = maps;
+        }
 
         /// <summary>Net.players.keys(): who votes on the MAP row when value() gets no humans (prematch_store.gd:66).</summary>
         public IReadOnlyList<int> AllPlayers { get; set; } = Array.Empty<int>();
@@ -703,28 +712,311 @@ namespace SmuckoDome.Core.Settings
         public List<(string Request, string Result)> Log { get; } = new List<(string, string)>();
 
         /// <summary>:38-46 open.</summary>
-        public void Open(string id, int players) => throw new NotImplementedException();
+        public void Open(string id, int players)
+        {
+            ModeId = id;
+            SetValues(_s.Resolve(id, players));
+            Votes.Clear();
+            Locks.Clear();
+            Flashes.Clear();
+            NFit = players;
+            FitAll(players, false);
+        }
+
+        /// <summary>values = d (a fresh dictionary: the new order).</summary>
+        void SetValues(GdDict<string, object?> d)
+        {
+            Values.Clear();
+            foreach (var kv in d)
+                Values[kv.Key] = kv.Value;
+        }
+
         /// <summary>:49-55.</summary>
-        public IReadOnlyList<SettingRow> Rows() => throw new NotImplementedException();
-        public bool HasRow(string id) => throw new NotImplementedException();
+        public IReadOnlyList<SettingRow> Rows() => _s.Schema(ModeId);
+        public bool HasRow(string id) => _s.Row(ModeId, id) != null;
+
         /// <summary>:58-84 value (votable rows resolve votes; MAP through the map vote).</summary>
-        public object? Value(string id, IReadOnlyList<int>? humans = null, string curMap = "") => throw new NotImplementedException();
+        public object? Value(string id, IReadOnlyList<int>? humans = null, string curMap = "")
+        {
+            var r = _s.Row(ModeId, id);
+            if (r == null)
+                return null;
+            if (!SettingsSchema.Shown(r, Values))
+                return r.Default;
+            bool noHumans = humans == null || humans.Count == 0;
+            if (r.Type == "map")
+            {
+                if (_maps != null && _maps.Active())
+                    return _maps.Leader(noHumans ? AllPlayers : humans!, curMap);
+                return Values.Get(id, r.Default);
+            }
+            if (r.Votable)
+            {
+                if (Locks.Has(id))
+                    return Locks[id];
+                var n = new GdDict<object, long>();
+                if (Votes.TryGetValue(id, out var vs))
+                {
+                    foreach (var kv in vs)
+                    {
+                        if (noHumans || Contains(humans!, kv.Key))
+                        {
+                            object k = kv.Value ?? NullKey;
+                            n[k] = n.Get(k, 0) + 1;
+                        }
+                    }
+                }
+                object? best = Values.Get(id, r.Default);
+                long top = n.Get(best ?? NullKey, 0);
+                foreach (var kv in n)
+                {
+                    if (kv.Value > top)
+                    {
+                        top = kv.Value;
+                        best = ReferenceEquals(kv.Key, NullKey) ? null : kv.Key;
+                    }
+                }
+                return best;
+            }
+            return Values.Get(id, r.Default);
+        }
+
+        static bool Contains(IReadOnlyList<int> list, int x)
+        {
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] == x)
+                    return true;
+            return false;
+        }
+
         /// <summary>:87-94 settled.</summary>
-        public GdDict<string, object?> Settled(IReadOnlyList<int>? humans = null, string curMap = "") => throw new NotImplementedException();
+        public GdDict<string, object?> Settled(IReadOnlyList<int>? humans = null, string curMap = "")
+        {
+            var d = new GdDict<string, object?>();
+            foreach (var r in Rows())
+                d[r.Id] = Value(r.Id, humans, curMap);
+            return d;
+        }
+
         /// <summary>:97-180 ask (+ _ask, _vote :182-201): "" = nothing changed, "ok" = a vote / a change that keeps READY,
         /// "game" = a change that drops READY, "reject: &lt;why&gt;". Appends to Log (not tested: its GDScript entries are
         /// [pid, what, res]); the Net.log_line texts are dropped (no ILog here).</summary>
-        public string Ask(int pid, string what, bool editor, int players, string curMap = "") => throw new NotImplementedException();
+        public string Ask(int pid, string what, bool editor, int players, string curMap = "")
+        {
+            string res = AskInner(pid, what, editor, players, curMap);
+            Log.Add((what, res));
+            if (Log.Count > 50)
+                Log.RemoveAt(0);
+            return res;
+        }
+
+        /// <summary>:107-179 _ask.</summary>
+        string AskInner(int pid, string what, bool editor, int players, string curMap)
+        {
+            if (what == "reset")
+            {
+                if (!editor)
+                    return "reject: not the host";
+                SetValues(_s.Defaults(ModeId));
+                _s.Forget(ModeId);
+                Votes.Clear();
+                Locks.Clear();
+                _maps?.ClearLock();
+                foreach (var row in Rows())
+                    Flashes[row.Id] = (Flash, "");
+                FitAll(players, false);
+                return "game";
+            }
+            string[] parts = what.Split(new[] { ':' }, 3);
+            string verb = parts[0];
+            string id = parts.Length > 1 ? parts[1] : "";
+            var r = _s.Row(ModeId, id);
+            if (r == null)
+                return "reject: unknown row";
+            if (!SettingsSchema.Shown(r, Values))
+                return "reject: hidden";
+            switch (verb)
+            {
+                case "set":
+                {
+                    if (parts.Length < 3)
+                        return "reject: bad value";
+                    object? v = _s.Parse(ModeId, r, parts[2]);
+                    if (r.Votable)
+                        return Vote(pid, r, v, parts[2], players, curMap);
+                    if (!editor)
+                        return "reject: not the host";
+                    string why = _s.Check(ModeId, id, v, players, Values);
+                    if (why != "")
+                        return "reject: " + why;
+                    if (SettingsSchema.Same(Values.Get(id, null), v))
+                        return "";
+                    Values[id] = v;
+                    _s.Remember(ModeId, id, v);
+                    Flashes[id] = (Flash, "");
+                    return r.Cosmetic ? "ok" : "game";
+                }
+                case "lock":
+                {
+                    if (!editor)
+                        return "reject: not the host";
+                    if (!r.Votable)
+                        return "reject: not votable";
+                    if (r.Type == "map")
+                    {
+                        if (_maps == null || !_maps.Active())
+                            return "reject: no map vote";
+                        _maps.Ask(pid, "map_lock", true, curMap);
+                    }
+                    else if (Locks.Has(id))
+                        Locks.Remove(id);
+                    else
+                    {
+                        object? lv = Values.Get(id, r.Default);
+                        if (Votes.TryGetValue(id, out var vs) && vs.TryGetValue(pid, out var pv))
+                            lv = pv;
+                        Locks[id] = lv;
+                    }
+                    Flashes[id] = (Flash, "");
+                    return "game";
+                }
+                case "default":
+                {
+                    if (!editor)
+                        return "reject: not the host";
+                    object? v = parts.Length > 2 ? _s.Parse(ModeId, r, parts[2]) : null;
+                    if (r.Type == "map" && parts.Length > 2 && parts[2] == "")
+                        v = "rotation";
+                    string why = _s.Check(ModeId, id, v, 0, Values);
+                    if (why != "")
+                        return "reject: " + why;
+                    Values[id] = v;
+                    if (r.Type == "map")
+                    {
+                        string sv = GdFormat.Str(v);
+                        _s.SetMapDefault(ModeId, sv == "rotation" ? "" : sv);
+                    }
+                    else
+                        _s.Remember(ModeId, id, v);
+                    return "ok";
+                }
+            }
+            return "reject: unknown request";
+        }
+
+        /// <summary>:183-201 _vote.</summary>
+        string Vote(int pid, SettingRow r, object? v, string txt, int players, string curMap)
+        {
+            string id = r.Id;
+            if (r.Type == "map")
+            {
+                if (_maps == null || !_maps.Active())
+                    return "reject: no map vote";
+                if (txt.StartsWith("step", StringComparison.Ordinal))
+                {
+                    _maps.Ask(pid, GdFormat.F("map_step:%d", txt.EndsWith("+1", StringComparison.Ordinal) ? 1 : -1), false, curMap);
+                    return "ok";
+                }
+                if (!_maps.Ok(txt))
+                    return "reject: doesn't fit";
+                _maps.SetVote(pid, txt);
+                return "ok";
+            }
+            string why = _s.Check(ModeId, id, v, players, Values);
+            if (why != "")
+                return "reject: " + why;
+            if (!Votes.Has(id))
+                Votes[id] = new GdDict<int, object?>();
+            Votes[id][pid] = v;
+            return "ok";
+        }
+
         /// <summary>:206-235 refit after the head count changed; true if anything changed.</summary>
-        public bool Refit(int players) => throw new NotImplementedException();
+        public bool Refit(int players)
+        {
+            if (players == NFit)
+                return false;
+            NFit = players;
+            return FitAll(players, true);
+        }
+
+        /// <summary>:213-228 _fit_all.</summary>
+        bool FitAll(int players, bool tell)
+        {
+            bool any = false;
+            foreach (var r in Rows())
+            {
+                string id = r.Id;
+                if (r.Votable && Votes.TryGetValue(id, out var vs))
+                {
+                    foreach (int pid in vs.Keys())
+                        if (_s.FitReason(ModeId, r, vs[pid], players) != "")
+                            vs.Remove(pid);
+                }
+                string why = _s.FitReason(ModeId, r, Values.Get(id, r.Default), players);
+                if (why != "" && players > 0)
+                {
+                    Values[id] = _s.FitReason(ModeId, r, r.Default, players) == "" ? r.Default : FirstFit(r, players);
+                    if (tell)
+                        Flashes[id] = (Flash * 3.0, "CHANGED: " + why);
+                    any = true;
+                }
+            }
+            return any;
+        }
+
+        /// <summary>:231-235 _first_fit.</summary>
+        object? FirstFit(SettingRow r, int players)
+        {
+            foreach (var c in _s.Choices(ModeId, r, players))
+                if (c.WhyNot == "")
+                    return c.Value;
+            return r.Default;
+        }
+
         /// <summary>:238-245 tick the flashes.</summary>
-        public void Tick(double dt) => throw new NotImplementedException();
+        public void Tick(double dt)
+        {
+            foreach (string id in Flashes.Keys())
+            {
+                var f = Flashes[id];
+                f.Left -= dt;
+                Flashes[id] = f;
+                if (f.Left <= 0.0)
+                    Flashes.Remove(id);
+            }
+        }
+
         /// <summary>:268-273 level_changed: the first level row whose value differs from Loaded ("" = none).</summary>
-        public string LevelChanged(IReadOnlyList<int> humans) => throw new NotImplementedException();
+        public string LevelChanged(IReadOnlyList<int> humans)
+        {
+            foreach (var kv in Loaded)
+                if (!SettingsSchema.Same(kv.Value, Value(kv.Key, humans)))
+                    return kv.Key;
+            return "";
+        }
+
         /// <summary>:276-284 hud: {"mode": string, "v": GdDict&lt;string, object?&gt; (copy of Values), "s": Settled(..),
         /// "votes": GdDict&lt;string, GdDict&lt;int, object?&gt;&gt; (copies), "lock": GdDict&lt;string, object?&gt; (copy of Locks),
         /// "flash": GdDict&lt;string, string&gt; (row id -&gt; why), "np": NFit (int)}.</summary>
-        public GdDict<string, object?> Hud(IReadOnlyList<int> humans, string curMap) => throw new NotImplementedException();
+        public GdDict<string, object?> Hud(IReadOnlyList<int> humans, string curMap)
+        {
+            var f = new GdDict<string, string>();
+            foreach (var kv in Flashes)
+                f[kv.Key] = kv.Value.Why;
+            var vv = new GdDict<string, GdDict<int, object?>>();
+            foreach (var kv in Votes)
+                vv[kv.Key] = kv.Value.Duplicate();
+            var d = new GdDict<string, object?>();
+            d["mode"] = ModeId;
+            d["v"] = Values.Duplicate();
+            d["s"] = Settled(humans, curMap);
+            d["votes"] = vv;
+            d["lock"] = Locks.Duplicate();
+            d["flash"] = f;
+            d["np"] = NFit;
+            return d;
+        }
     }
 
     /// <summary>The parts of scripts/map_vote.gd the store uses (a server-side vote over map ids).</summary>

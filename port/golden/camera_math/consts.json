@@ -1,0 +1,3 @@
+{"area":"camera_math","case":"consts","count":1,"generator":"tools/port_export/camera_math.gd","source":"scripts/camera_rig.gd","items":[
+{"id":"consts","in":{},"out":{"dist_max":16.0,"dist_min":2.5,"pitch":-22.0,"pitch_max":40.0,"pitch_min":-70.0,"room_margin":0.35,"up_raise":0.7,"up_shorten":0.4,"yaw":0.0}}
+]}
