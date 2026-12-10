@@ -394,14 +394,69 @@ namespace SmuckoDome.Core.Modes.PatioPanic
         /// the cycle reset, everyone's eliminated flag cleared. <paramref name="netPlayers"/> = Net.players.size().</summary>
         public static void SetupRound(PpState s, PpRoster roster, int roundN, bool suddenDeath, int netPlayers, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            // (the lab bot spawns and the entity despawns are engine side; Net.lab is left out)
+            s.Grid = GridFor(Headcount(suddenDeath, roundN, roster.Everyone.Count, netPlayers));
+            int cols = ColoursNow(0);
+            var bag = new List<int>();
+            for (int i = 0; i < s.Grid * s.Grid; i++)
+                bag.Add(i % cols);
+            g.Shuffle(bag);
+            s.TCol = bag;
+            s.TState = new List<int>();
+            s.TT = new List<double>();
+            s.Lit = new List<int>();
+            for (int i = 0; i < s.Grid * s.Grid; i++)
+            {
+                s.TState.Add(0);
+                s.TT.Add(0.0);
+                s.Lit.Add(0);
+            }
+            s.Log.Add(new PpCall("flags", -1));   // _set_flags(-1): the flags go idle
+            s.CallCol = -1;
+            s.Cyc = "calm";
+            s.CycT = 1.5;
+            s.Calls = 0;
+            s.Clock = 0.0;
+            s.Out.Clear();
+            s.Pending.Clear();
+            s.LastShove.Clear();
+            s.Bumps.Clear();
+            s.PrevCall = -1;
+            s.JudgeT = -1.0;
+            s.OtBoard = -1;
+            foreach (int pid in roster.Everyone)
+                if (roster.Bodies.TryGetValue(pid, out var pl))
+                    pl.Eliminated = false;
         }
 
         /// <summary>game.gd:452-473 round_tick without the labs: the clock, the call cycle, the judgement, splash-outs,
         /// then the round end ("end" call) when one or nobody is dry (several in together: OvertimePick).</summary>
         public static void RoundTick(PpState s, double dt, bool overtime, PpRoster roster, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            s.Clock += dt;
+            s.FellNow.Clear();
+            CycleTick(s, dt, overtime, roster, g);
+            JudgeTick(s, dt, roster);
+            OutTick(s, roster);
+            // (the lab ticks return here in the GDScript; Net.lab is left out)
+            List<int> alive = AliveIds(s, roster);
+            int n = roster.Everyone.Count;
+            if (n >= 2 && alive.Count <= 1)
+            {
+                // The last ones all went in together: whoever was nearest a safe board (or the middle) takes it.
+                List<int> winners;
+                if (alive.Count > 0)
+                    winners = alive;
+                else if (s.FellNow.Count > 1)
+                    winners = OvertimePick(s, roster, s.FellNow);
+                else
+                    winners = new List<int>(s.FellNow);
+                s.Log.Add(new PpCall("end", W: winners));
+            }
+            else if (n == 1 && alive.Count == 0)
+            {
+                s.Log.Add(new PpCall("end", W: new List<int>()));
+            }
         }
 
         /// <summary>game.gd:476-533 _cycle_tick: calm -&gt; (call: the other boards shake, the flags, "RED!", a creak
@@ -409,14 +464,95 @@ namespace SmuckoDome.Core.Modes.PatioPanic
         /// dry survive a call) calm.</summary>
         public static void CycleTick(PpState s, double dt, bool overtime, PpRoster roster, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            s.CycT -= dt;
+            if (s.CycT > 0.0)
+                return;
+            switch (s.Cyc)
+            {
+                case "calm":
+                    s.CallCol = PickCall(s, g);
+                    // (the lab's forced call is left out)
+                    if (s.CallCol == s.PrevCall)
+                        s.Repeats += 1;
+                    s.PrevCall = s.CallCol;
+                    if (overtime)
+                        Squeeze(s, 1, g);
+                    else if (s.Clock >= SqueezeAt)
+                        Squeeze(s, SqueezeSafe, g);
+                    for (int i = 0; i < s.TCol.Count; i++)
+                        if (s.TState[i] == 0 && s.TCol[i] != s.CallCol)
+                        {
+                            s.TState[i] = 1;
+                            s.TT[i] = 0.0;
+                        }
+                    s.Log.Add(new PpCall("flags", s.CallCol));   // _set_flags(call_col)
+                    s.Log.Add(new PpCall("say", Text: GdFormat.F("%s!", ColNames[s.CallCol]), Big: true));
+                    s.Cyc = "warn";
+                    s.CycT = overtime ? OtWarn : WarnTime(s.Calls);
+                    s.CallsTotal += 1;
+                    // the other boards start shaking: the creak, with its random pitch (the draw stays)
+                    s.Log.Add(new PpCall("sfx", X: g.RandfRange(0.85, 1.15)));
+                    break;
+                case "warn":
+                    int k = 0;
+                    for (int i = 0; i < s.TCol.Count; i++)
+                        if (s.TState[i] == 1)
+                        {
+                            s.TState[i] = 2;
+                            s.TT[i] = 0.0;
+                            Flag(s, i, false);
+                            k += 1;
+                            // k % 4 == 1: game.fx("splash", ...) -- engine side, dropped
+                        }
+                    s.Cyc = "drop";
+                    s.CycT = DownHold + 0.5;
+                    s.JudgeT = JudgeT;
+                    break;
+                case "drop":
+                    for (int i = 0; i < s.TCol.Count; i++)
+                        if (s.TState[i] == 3)
+                        {
+                            s.TState[i] = 4;
+                            s.TT[i] = 0.0;
+                        }
+                    s.Cyc = "rise";
+                    s.CycT = Rise + 0.1;
+                    break;
+                case "rise":
+                    foreach (int pid in AliveIds(s, roster))
+                        s.Survived[pid] = s.Survived.Get(pid, 0L) + 1;
+                    s.Calls += 1;
+                    s.CallCol = -1;
+                    s.Log.Add(new PpCall("flags", -1));   // _set_flags(-1)
+                    s.Cyc = "calm";
+                    s.CycT = overtime ? OtCalm : CalmTime(s.Calls);
+                    if (s.Calls == 6)
+                        s.Log.Add(new PpCall("say", Text: "FASTER!", Big: false));
+                    break;
+            }
         }
 
         /// <summary>game.gd:561-575 _judge_tick: JUDGE_T after the drop, everyone dry not over a called board that's up
         /// splashes out.</summary>
         public static void JudgeTick(PpState s, double dt, PpRoster roster)
         {
-            throw new NotImplementedException();
+            if (s.JudgeT < 0.0)
+                return;
+            s.JudgeT -= dt;
+            if (s.JudgeT > 0.0)
+                return;
+            s.JudgeT = -1.0;
+            foreach (int pid in AliveIds(s, roster))
+            {
+                if (!roster.Bodies.TryGetValue(pid, out var p))
+                    continue;
+                int i = TileAt(s.Grid, p.Pos);
+                if (i < 0 || s.TCol[i] != s.CallCol || s.TState[i] != 0)
+                {
+                    s.Judged += 1;
+                    SplashOut(s, p, roster);
+                }
+            }
         }
 
         /// <summary>game.gd:578-609 _tiles_tick, the state part (transforms are engine side): shaking boards blink
@@ -424,80 +560,191 @@ namespace SmuckoDome.Core.Modes.PatioPanic
         /// ones come up after RISE. Off "play" mid-call: ResetBoards.</summary>
         public static void TilesTick(PpState s, double dt, string phase, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            for (int i = 0; i < s.TCol.Count; i++)
+            {
+                Vector3 basePos = TilePos(s.Grid, i);
+                switch (s.TState[i])
+                {
+                    case 1:
+                        s.TT[i] += dt;
+                        double k = GdMath.Clamp(s.TT[i] / WarnTime(s.Calls), 0.0, 1.0);
+                        // (the shake transform is engine side) short blinks: the true colour stays readable
+                        Flag(s, i, GdMath.FMod(s.TT[i] * (2.5 + 5.0 * k) + i * 0.37, 1.0) < 0.22);
+                        break;
+                    case 2:
+                        s.TT[i] += dt;
+                        double y = basePos.Y - 0.08 - 0.5 * FallG * s.TT[i] * s.TT[i];
+                        if (y <= DownY)
+                        {
+                            Reskin(s, i, (int)(g.Randi() % (uint)ColoursNow(s.Calls + 1)),
+                                new Vector3(basePos.X, (float)DownY, basePos.Z));
+                            s.TState[i] = 3;
+                        }
+                        // (else the fall transform is engine side)
+                        break;
+                    case 4:
+                        s.TT[i] += dt;
+                        // (the rise transform is engine side)
+                        if (s.TT[i] >= Rise)
+                            s.TState[i] = 0;
+                        break;
+                }
+            }
+            if (phase != "play" && s.Cyc != "calm")
+                ResetBoards(s);
         }
 
         /// <summary>game.gd:612-623 _reset_boards: shaking boards back up, sunk ones rise, the cycle back to calm,
         /// flags idle.</summary>
         public static void ResetBoards(PpState s)
         {
-            throw new NotImplementedException();
+            for (int i = 0; i < s.TCol.Count; i++)
+            {
+                if (s.TState[i] == 1)
+                {
+                    s.TState[i] = 0;
+                    Flag(s, i, false);
+                    // (the board transform back to base is engine side)
+                }
+                else if (s.TState[i] == 3)
+                {
+                    s.TState[i] = 4;
+                    s.TT[i] = 0.0;
+                }
+            }
+            s.Cyc = "calm";
+            s.CallCol = -1;
+            s.Log.Add(new PpCall("flags", -1));   // _set_flags(-1)
         }
 
         /// <summary>game.gd:626-634 _flag: the board's net_flags (Lit) = on ? 1 : 0.</summary>
         public static void Flag(PpState s, int i, bool on)
         {
-            throw new NotImplementedException();
+            // (the entity's net_flags and the tint are engine side; only the state is ported)
+            s.Lit[i] = on ? 1 : 0;
         }
 
         /// <summary>game.gd:644-651 _pending_tick: the splashed go to the lounge after OUT_DELAY.</summary>
         public static void PendingTick(PpState s, double dt, PpRoster roster, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            foreach (int pid in s.Pending.Keys())
+            {
+                s.Pending[pid] -= dt;
+                if (s.Pending[pid] <= 0.0)
+                {
+                    s.Pending.Remove(pid);
+                    if (roster.Bodies.TryGetValue(pid, out var p))
+                        ToLounge(s, p, g);
+                }
+            }
         }
 
         /// <summary>game.gd:654-656 _to_lounge: respawn in the lounge, eliminated.</summary>
         public static void ToLounge(PpState s, PpBody p, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            s.Log.Add(new PpCall("respawn", p.Pid, V: LoungeSpot(g)));
+            p.Eliminated = true;
         }
 
         /// <summary>game.gd:659-666 _out_tick: in the water or off the deck = splash.</summary>
         public static void OutTick(PpState s, PpRoster roster)
         {
-            throw new NotImplementedException();
+            foreach (int pid in roster.Bodies.Keys())   // players(): the bodies, in order
+            {
+                var p = roster.Bodies[pid];
+                if (s.Out.Has(pid))
+                    continue;
+                Vector3 pos = p.Pos;
+                if (pos.Y < OutY || Math.Abs(pos.X) > PoolH + 0.6 || Math.Abs(pos.Z) > PoolH + 0.6)
+                    SplashOut(s, p, roster);
+            }
         }
 
         /// <summary>game.gd:669-684 _splash_out: out, pending for the lounge, first-in and shoved-in credits, the call.</summary>
         public static void SplashOut(PpState s, PpBody p, PpRoster roster)
         {
-            throw new NotImplementedException();
+            int pid = p.Pid;
+            s.Out[pid] = true;
+            s.FellNow.Add(pid);
+            s.OutsTotal += 1;
+            s.Pending[pid] = OutDelay;
+            // game.fx("splash", ...) -- engine side, dropped
+            if (s.Out.Count == 1 && roster.Everyone.Count >= 3)
+                ModeScoring.Bump(s.FirstIn, pid);
+            var sh = s.LastShove.Get(pid, (0, -100.0));
+            if (s.Clock - sh.Clock < 2.5 && sh.Shover != pid && sh.Shover != 0)
+                ModeScoring.Bump(s.ShovesIn, sh.Shover);
+            int left = AliveIds(s, roster).Count;
+            string tail = left > 1 ? GdFormat.F("  ·  %d LEFT", left) : "";
+            s.Log.Add(new PpCall("say", Text: GdFormat.F("%s: SPLASH%s", PNameOf(roster, pid).ToUpperInvariant(), tail),
+                Big: left <= 2));
         }
 
         /// <summary>game.gd:687-693 pname_of: the roster name, else the body's name if not empty, else "someone".</summary>
         public static string PNameOf(PpRoster roster, int pid)
         {
-            throw new NotImplementedException();
+            if (roster.Names.TryGetValue(pid, out var nm))
+                return nm;
+            if (roster.Bodies.TryGetValue(pid, out var p) && p.PName != "")
+                return p.PName;
+            return "someone";
         }
 
         /// <summary>game.gd:696-701 alive_ids: everyone not out who has a body. (timeout_winners :714-716 is the same.)</summary>
         public static List<int> AliveIds(PpState s, PpRoster roster)
         {
-            throw new NotImplementedException();
+            var ids = new List<int>();
+            foreach (int pid in roster.Everyone)
+                if (!s.Out.Has(pid) && roster.Bodies.Has(pid))
+                    ids.Add(pid);
+            return ids;
         }
 
         /// <summary>game.gd:721-725 overtime_begin: count it; a calm wait shortens to 0.3 s. Always true.</summary>
         public static bool OvertimeBegin(PpState s)
         {
-            throw new NotImplementedException();
+            s.OtRounds += 1;
+            if (s.Cyc == "calm")
+                s.CycT = Math.Min(s.CycT, 0.3);
+            return true;
         }
 
         /// <summary>round_mode.gd:153-165 overtime_pick: of the tied, the one nearest OvertimeCenter (flat), else none.</summary>
         public static List<int> OvertimePick(PpState s, PpRoster roster, List<int> tied)
         {
-            throw new NotImplementedException();
+            int best = 0;
+            float bd = float.PositiveInfinity;
+            Vector3 c = OvertimeCenter(s);
+            foreach (int pid in tied)
+            {
+                if (!roster.Bodies.TryGetValue(pid, out var p))
+                    continue;
+                float d = new Vector2(p.Pos.X - c.X, p.Pos.Z - c.Z).LengthGd();
+                if (d < bd)
+                {
+                    bd = d;
+                    best = pid;
+                }
+            }
+            return best != 0 ? new List<int> { best } : new List<int>();
         }
 
         /// <summary>game.gd:745-748 on_player_fell: out (while playing) and to the lounge.</summary>
         public static void OnPlayerFell(PpState s, PpBody p, string phase, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            if (phase == "play" && !s.Out.Has(p.Pid))
+                s.Out[p.Pid] = true;
+            ToLounge(s, p, g);
         }
 
         /// <summary>game.gd:751-754 on_player_spawned: joined mid-round = out, watches from the lounge.</summary>
         public static void OnPlayerSpawned(PpState s, PpBody p, int roundN, string phase, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            if (roundN > 0 && phase == "play")
+            {
+                s.Out[p.Pid] = true;
+                ToLounge(s, p, g);   // joined mid-round: watch this one
+            }
         }
     }
 }
