@@ -46,6 +46,8 @@ namespace SmuckoDome.Modes.FloorIsLava
             Build.Box(transform, new Vec3(3, 1.0f, 1), Rig + new Vec3(NetX, 0.5f, 36.5f), WOOD);
             Build.Box(transform, new Vec3(2, 4.5f, 8), Rig + NetTower, W);
             RigClimb(Rig + NetRope, new Vec3(0.3f, 2.8f, 0.3f), Vec3.Zero, 4.8);
+            if (Lab == "lava_pk_reach")
+                ReachBuild();
         }
 
         void PkTick(double dt)
@@ -54,6 +56,8 @@ namespace SmuckoDome.Modes.FloorIsLava
                 PkNetTick(dt);
             else if (Lab == "lava_pk_feel")
                 PkFeelTick(dt);
+            else if (Lab == "lava_pk_reach")
+                ReachTick(dt);
         }
 
         // ------------------------------------------------------------------ lava_jump_net (game.gd:4342-4430)
