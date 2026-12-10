@@ -13,7 +13,15 @@ namespace SmuckoDome.Core.Modes.Sentai
 
         public static void HeroActs(SentaiState s, int pid, double dt, int pr) => throw new NotImplementedException("P4-SEN-08");
 
-        public static void Mv(SentaiHero h, int kind) => throw new NotImplementedException("P4-SEN-08");
+        /// <summary>_mv(h, kind): the hero's current move for every screen's animation (MV_ANIM); a new number every
+        /// time one starts; an attack faces the aim for a moment.</summary>
+        public static void Mv(SentaiHero h, int kind)
+        {
+            h.Mv = kind;
+            h.MvN++;
+            if (kind != 0)
+                h.FaceT = 0.45;
+        }
 
         public static void Tech(SentaiState s, int pid, SentaiHero h, SentaiBody p) => throw new NotImplementedException("P4-SEN-08");
 
