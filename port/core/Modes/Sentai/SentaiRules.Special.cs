@@ -1,0 +1,51 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using SmuckoDome.Core.Gd;
+
+namespace SmuckoDome.Core.Modes.Sentai
+{
+    /// <summary>Group B3 (port/PHASE4.md P4-SEN-10): the colour specials and the squad helpers (colour, target, the
+    /// kaiju tiring, people's share and weight, presence, sync, the final form out) and the heroes' voice lines.</summary>
+    public static partial class SentaiRules
+    {
+        /// <summary>_people_share(sq): the share of people among the squad's present heroes.</summary>
+        public static double PeopleShare(SentaiState s, int sq)
+        {
+            if (sq < 0 || sq >= s.SQ.Count)
+                return 0.0;
+            var ids = Present(s, s.SQ[sq].Ids);
+            if (ids.Count == 0)
+                return 0.0;
+            return (double)ids.Count(q => Person(s, q)) / ids.Count;
+        }
+
+        /// <summary>_squad_w(sq): the squad's weight for the kaiju's HP: bots 1, people PERSON_W, the mean.</summary>
+        public static double SquadW(SentaiState s, int sq)
+        {
+            if (sq < 0 || sq >= s.SQ.Count)
+                return 1.0;
+            var ids = Present(s, s.SQ[sq].Ids);
+            if (ids.Count == 0)
+                return 1.0;
+            double w = 0.0;
+            foreach (int pid in ids)
+                w += Person(s, pid) ? PersonW : 1.0;
+            return w / ids.Count;
+        }
+
+        /// <summary>_person(pid): a person plays this hero (not a filler, a --bot client or the lab host the bots drive).</summary>
+        public static bool Person(SentaiState s, int pid)
+        {
+            if (s.LabPeople.Has(pid))
+                return true;
+            if (s.Fill.Contains(pid) || (s.NetPlayers.TryGetValue(pid, out var np) && np.Bot) || (s.LabHostBot && pid == 1))
+                return false;
+            return s.NetPlayers.Has(pid);
+        }
+
+        /// <summary>_present(ids): the ones with a body.</summary>
+        public static List<int> Present(SentaiState s, IEnumerable<int> ids) => ids.Where(q => Pl(s, q) != null).ToList();
+    }
+}

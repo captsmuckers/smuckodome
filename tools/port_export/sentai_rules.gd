@@ -675,11 +675,11 @@ func _roles(g: RandomNumberGenerator, sc: int) -> Dictionary:
 			op = ["repick", m.phase, m.round_n, away, m._picked_from.duplicate()]
 			m._repick_kaiju()
 		elif roll < 0.55:
+			var sets: Array = []
 			for k in m.SQ.size():
 				if g.randf() < 0.5:
-					op = setf(m, "s", k, "st", g.randi_range(0, 3))
-			if op.is_empty():
-				op = ["noop"]
+					sets.append(setf(m, "s", k, "st", g.randi_range(0, 3)))
+			op = ["multi", sets]
 		elif roll < 0.62:
 			var pid := _rand_k_pid(g, m)
 			if pid == 0:

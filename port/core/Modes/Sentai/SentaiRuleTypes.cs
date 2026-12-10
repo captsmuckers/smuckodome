@@ -346,6 +346,9 @@ namespace SmuckoDome.Core.Modes.Sentai
         public HashSet<int> Away = new HashSet<int>();
         /// <summary>round_mode _pick_its() (sets Its and ItTurns): the engine's round machine.</summary>
         public Action<SentaiState>? PickIts;
+        /// <summary>round_mode _bench_tick() (super._bench_tick: the countdown freeze, the bench): the engine's round
+        /// machine. SentaiRules.BenchTick calls it first.</summary>
+        public Action<SentaiState>? BaseBenchTick;
         /// <summary>BotBrain.skill(pid).</summary>
         public Func<int, double> BotSkill = _ => 0.5;
         public List<SentaiCall> Calls = new List<SentaiCall>();

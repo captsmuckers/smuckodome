@@ -1,9 +1,11 @@
 // games/sentai/game.gd groups A0-A4 (constants, roles, match flow, kaiju, hits / city) -> port/core/Modes/Sentai/SentaiRules*.cs,
 // against golden/sentai_rules (tools/port_export/sentai_rules.gd).
+using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using NUnit.Framework;
-using SmuckoDome.Core.Modes.Sentai;
 using SmuckoDome.Core.Tests.Harness;
+using SmuckoDome.Core.Modes.Sentai;
 using static SmuckoDome.Core.Tests.Modes.Sentai.SentaiDump;
 
 namespace SmuckoDome.Core.Tests.Modes.Sentai
@@ -67,5 +69,103 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
             quiet_go = SentaiRules.QuietGo, match_decided = SentaiRules.MatchDecided(), banner = SentaiRules.RoundBanner(),
             new_hero = HD(0, SentaiRules.NewHero(1, 3)), new_squad = SD(SentaiRules.NewSquad()),
         }, Tol.Exact);
+
+        // ------------------------------------------------------------------ A1 roles / round (P4-SEN-03)
+        [Test]
+        public void Roles()
+        {
+            foreach (var item in Golden.Items("sentai_rules", "roles"))
+            {
+                var s = SentaiFixture.Setup(item.In);
+                s.Phase = item.In.Str("phase");
+                var steps = item.Out.List("steps");
+                for (int si = 0; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    var op = st.Get("op");
+                    switch (op[0].GetString())
+                    {
+                        case "setup":
+                            if (op.GetArrayLength() > 2)
+                            {
+                                s.Phase = op[2].GetString()!;
+                                s.QuietSetup = op[3].GetBoolean();
+                            }
+                            SentaiRules.SetupRound(s, op[1].GetInt32());
+                            s.QuietSetup = false;
+                            break;
+                        case "late":
+                        {
+                            int pid = op[1].GetInt32();
+                            SentaiFixture.AddBody(s, pid, "Late" + pid, SentaiFixture.Vec(op[3]));
+                            if (op[2].GetBoolean())
+                                s.NetPlayers[pid] = new SentaiNetPlayer { Name = "Late" + pid };
+                            SentaiRules.AssignLate(s);
+                            break;
+                        }
+                        case "left":
+                        {
+                            int pid = op[1].GetInt32();
+                            s.Phase = op[2].GetString()!;
+                            s.RoundN = op[3].GetInt32();
+                            s.Bodies.Remove(pid);
+                            s.Inputs.Remove(pid);
+                            s.NetPlayers.Remove(pid);
+                            SentaiRules.OnPlayerLeft(s, pid);
+                            break;
+                        }
+                        case "spawn":
+                            Golden.Check(item, op[1].EnumerateArray().Select(e => new object[] { e[0].GetInt32(), e[1].GetInt32(),
+                                V(SentaiRules.RoundSpawn(s, e[0].GetInt32(), e[1].GetInt32())) }).ToList(), $"steps[{si}].op[1]", Tol.Exact);
+                            break;
+                        case "repick":
+                            s.Phase = op[1].GetString()!;
+                            s.RoundN = op[2].GetInt32();
+                            s.Away = new HashSet<int>(op[3].IntList());
+                            s.PickedFrom = op[4].IntList();
+                            SentaiRules.RepickKaiju(s);
+                            break;
+                        case "set":
+                            SentaiFixture.Set(s, op);
+                            break;
+                        case "multi":
+                            foreach (var o in op[1].EnumerateArray())
+                                SentaiFixture.Set(s, o);
+                            break;
+                        case "query":
+                        {
+                            s.LastWinners = op[1].IntList();
+                            s.Phase = op[2].GetString()!;
+                            s.Now = op[3].GetDouble();
+                            s.PhaseT = op[4].GetDouble();
+                            var at = SentaiFixture.Vec(op[5]);
+                            var ids = s.Bodies.Keys().Concat(new[] { 12345 }).ToList();
+                            var hud = SentaiRules.Hud(s);
+                            var hudPairs = new List<object?[]> { new object?[] { "lines", hud.Lines } };
+                            if (hud.Timer.HasValue)
+                                hudPairs.Add(new object?[] { "timer", hud.Timer.Value });
+                            if (hud.Center != null)
+                                hudPairs.Add(new object?[] { "center", hud.Center });
+                            Golden.Check(item, new
+                            {
+                                names = ids.Select(p => new object[] { p, SentaiRules.PNameOf(s, p) }).ToList(),
+                                pilots = ids.Select(p => new object[] { p, SentaiRules.PilotSq(s, p) }).ToList(),
+                                kphase = s.K.Select(kv => new object[] { kv.Key, SentaiRules.KPhase(kv.Value) }).ToList(),
+                                timeout = SentaiRules.TimeoutWinners(s).ToList(),
+                                result = SentaiRules.RoundResultText(s),
+                                hud = hudPairs,
+                                bdist = SentaiRules.Bdist(s, op[6].GetInt32(), at),
+                                bhp = SentaiRules.Bhp(op[7].GetDouble()),
+                            }, $"steps[{si}].out", Tol.Exact);
+                            break;
+                        }
+                        default:
+                            Assert.Fail("op " + op[0]);
+                            break;
+                    }
+                    SentaiFixture.Check(item, si, st, s);
+                }
+            }
+        }
     }
 }
