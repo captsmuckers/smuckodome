@@ -68,5 +68,17 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
             return new { cake = RickRules.CakeNeeded(n), spawns_ok = RickRules.SpawnsOk(n), spawn = V(RickRules.SpawnPoint(n)),
                 status = RickRules.CakeStatus(RickRules.CakeNeeded(n)) };
         }, Tol.Exact);
+
+        static object Session(GoldenItem item)
+        {
+            var ss = new BrSession(item.In.Long("seed"));
+            ss.Roster(item.In.Get("roster"));
+            return new { steps = ss.Run(item.In.Get("ops")) };
+        }
+
+        // ---------------------------------------------------------------- P4-BR-04 (A2)
+
+        [Test]
+        public void Food() => Golden.Run("big_rick", "food", Session, Tol.Exact);
     }
 }
