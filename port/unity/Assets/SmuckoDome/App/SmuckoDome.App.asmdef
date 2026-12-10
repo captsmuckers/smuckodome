@@ -23,8 +23,7 @@
         "SmuckoDome.Modes.Elevator",
         "SmuckoDome.Modes.Artillery",
         "SmuckoDome.Modes.MowYourStripes",
-        "SmuckoDome.Modes.GrandmasNap",
-        "SmuckoDome.Modes.PropHunt"
+        "SmuckoDome.Modes.GrandmasNap"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
