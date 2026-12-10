@@ -57,7 +57,35 @@ namespace SmuckoDome.App
                 Quit(0);
             }
             else
-                Debug.Log("SmuckoDome: no --server / --host / --join (the menu is TODO-L2)");
+                ShowServerScreen();
+        }
+
+        /// <summary>P4-S-RM-03: a windowed game with nothing to do opens the Server screen (menu.gd).</summary>
+        public SmuckoDome.Game.UI.ServerScreen? Menu { get; private set; }
+
+        public SmuckoDome.Game.UI.ServerScreen ShowServerScreen(bool saveSettings = true)
+        {
+            var scr = gameObject.AddComponent<SmuckoDome.Game.UI.ServerScreen>();
+            scr.Version = BuildInfo.Version;
+            scr.SaveSettings = saveSettings;
+            if (saveSettings)
+                scr.LoadSettings(Args.Name);
+            if (Args.Has("address"))
+                scr.AddressBox = Args.Str("address");   // (--address=HOST[:PORT] pre-fills the Server box)
+            scr.JoinRequested += (ip, port, name, pass) =>
+            {
+                Destroy(scr);
+                Menu = null;
+                StartClient(ip, port, name, pass);
+            };
+            scr.HostRequested += (name, port) =>
+            {
+                Destroy(scr);
+                Menu = null;
+                StartServer(dedicated: false, port: port, name: name);
+            };
+            Menu = scr;
+            return scr;
         }
 
         static void RegisterAll(INetFacade f)
@@ -66,15 +94,16 @@ namespace SmuckoDome.App
             GameSession.RegisterMessages(f);
         }
 
-        void StartServer(bool dedicated)
+        void StartServer(bool dedicated, int port = 0, string? name = null)
         {
-            ushort port = (ushort)Args.Port;
-            var node = NetNode.Server("srv", port, dedicated);
+            if (port <= 0)
+                port = Args.Port;
+            var node = NetNode.Server("srv", (ushort)port, dedicated);
             RegisterAll(node.Facade);
-            var r = new Roster(node.Facade) { LocalName = Args.Name, Version = BuildInfo.Version, RoomName = Args.Room, RoomPass = Args.Pass };
+            var r = new Roster(node.Facade) { LocalName = name ?? Args.Name, Version = BuildInfo.Version, RoomName = Args.Room, RoomPass = Args.Pass };
             r.StartServer(dedicated, src => node.Facade.AudienceSource = src);
             var s = MakeSession(node, r);
-            if (!node.StartServer(port))
+            if (!node.StartServer((ushort)port))
             {
                 Debug.LogError("SmuckoDome: could not listen on port " + port);
                 Quit(1);
@@ -98,12 +127,12 @@ namespace SmuckoDome.App
             }
         }
 
-        void StartClient()
+        void StartClient() => StartClient(Args.JoinAddress, Args.Port, Args.Name, Args.Pass);
+
+        void StartClient(string addr, int port, string name, string pass)
         {
-            string addr = Args.JoinAddress;
-            int port = Args.Port;
             int colon = addr.LastIndexOf(':');
-            if (colon > 0 && int.TryParse(addr.Substring(colon + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int p2))
+            if (colon > 0 && addr.IndexOf(':') == colon && int.TryParse(addr.Substring(colon + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int p2))
             {
                 port = p2;
                 addr = addr.Substring(0, colon);
@@ -112,7 +141,7 @@ namespace SmuckoDome.App
                 addr = "127.0.0.1";
             var node = NetNode.Client("cl");
             RegisterAll(node.Facade);
-            var r = new Roster(node.Facade) { LocalName = Args.Name, Version = BuildInfo.Version, LocalPass = Args.Pass };
+            var r = new Roster(node.Facade) { LocalName = name, Version = BuildInfo.Version, LocalPass = pass };
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             MakeSession(node, r);
