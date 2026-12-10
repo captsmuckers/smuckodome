@@ -238,48 +238,175 @@ namespace SmuckoDome.Core.FloorIsLava
         // ------------------------------------------------------------------ FIL-09: the lava machine
 
         /// <summary>game.gd:1468-1469 _headcount</summary>
-        public int Headcount() => throw new NotImplementedException();
+        public int Headcount() => Math.Max(Players().Count, NetPlayers);
 
         /// <summary>game.gd:1472-1479 _tier</summary>
-        public static int Tier(int n) => throw new NotImplementedException();
+        public static int Tier(int n)
+        {
+            if (n <= 3)
+                return 0;
+            if (n <= 7)
+                return 1;
+            if (n <= 11)
+                return 2;
+            return 3;
+        }
 
         /// <summary>game.gd:1482-1495 round_spawn (the lava_shot branches are labs: not ported).</summary>
-        public Vector3 RoundSpawn(int pid, int i) => throw new NotImplementedException();
+        public Vector3 RoundSpawn(int pid, int i)
+        {
+            int row = i / 8;
+            int col = i % 8;
+            return new Vector3((float)(-7.0 + col * 1.6 + row * 0.8), 1.0f, (float)(4.2 + row * 0.9));
+        }
 
         /// <summary>game.gd:1506-1507 _match_decided: one climb is the match.</summary>
-        public bool MatchDecided() => throw new NotImplementedException();
+        public bool MatchDecided() => true;
 
         /// <summary>game.gd:1510-1513 respawn: mode.gd's, then the parkour off (ModeRespawn + PkOff).</summary>
-        public void Respawn(LavaPlayer p, Vector3 where) => throw new NotImplementedException();
+        public void Respawn(LavaPlayer p, Vector3 where)
+        {
+            ModeRespawn(p, where);
+            PkOff(p);
+        }
 
         /// <summary>game.gd:1516-1577 setup_round, the play path (no lab: the bots and lab set-ups are not ported):
         /// everything cleared, the lids shut, players reset, speed by head count, floor 0's furniture, the state sent.
         /// enemies.reset is FIL-19b's.</summary>
-        public void SetupRound(int n) => throw new NotImplementedException();
+        public void SetupRound(int n)
+        {
+            ClearPieces();
+            Fire.Clear();
+            Toast.Clear();
+            Touch.Clear();
+            ImmuneT.Clear();
+            // (_said: no field)
+            LastShove.Clear();
+            Best.Clear();
+            BestT.Clear();
+            FirstOn.Clear();
+            Clock = 0.0;
+            Pause = 0.0;
+            Rising = false;
+            PkSnd.Clear();
+            LavaY = Lava0;
+            for (int k = 0; k < LavaBuild.NF; k++)
+                Lk[k] = 0;
+            ApplyLids();
+            FurnDone.Clear();
+            LastHit.Clear();
+            SwapUsed.Clear();
+            Drag.Clear();
+            SplashCdT.Clear();
+            LastPerch.Clear();
+            BotPlan.Clear();
+            foreach (var p in Players())
+                ResetPlayer(p);
+            int hc = Headcount();
+            Speed = hc <= 4 ? 1.0 : (hc <= 8 ? 1.04 : (hc <= 12 ? 1.08 : 1.12));
+            SpawnFloor(0);
+            SendState();
+        }
 
         /// <summary>game.gd:1580-1585 _reset_player</summary>
-        public void ResetPlayer(LavaPlayer p) => throw new NotImplementedException();
+        public void ResetPlayer(LavaPlayer p)
+        {
+            if (p.CollisionLayer == LurkLayer)
+                Unlurk(p);
+            p.Eliminated = false;
+            p.GravityScale = 1.0;
+            p.Parkour = Lab != "lava_moves";
+        }
 
         /// <summary>game.gd:1703-1715 lava_rate: how fast the lava rises at y (below = someone dry is still under the next floor).</summary>
-        public double LavaRate(double y, bool below) => throw new NotImplementedException();
+        public double LavaRate(double y, bool below)
+        {
+            if (y >= LavaBuild.NF * LavaBuild.FH + OpenH)
+                return RoofRise * Speed;
+            int n = NextOpen(y);
+            if (y >= n * LavaBuild.FH + OpenH - CreepZone)
+                return Creep * Speed;
+            if (n == 0)
+                return StartRise;
+            double r = SurgeOf(n - 1) * Speed;
+            if (!below)
+                r = Math.Max(r, Fast);
+            return r;
+        }
 
         /// <summary>game.gd:1718-1721 surge_of</summary>
-        public double SurgeOf(int k) => throw new NotImplementedException();
+        public double SurgeOf(int k)
+        {
+            if (k >= 0 && k < Tower.SurgeK.Count && Tower.SurgeK[k] > 0.0)
+                return Tower.SurgeK[k];
+            return Surge0 + SurgeStep * k;
+        }
 
         /// <summary>game.gd:1735-1736 deadline</summary>
-        public double Deadline(int k, double h) => throw new NotImplementedException();
+        public double Deadline(int k, double h) => Pauses[k] + (h - OpenH) / SurgeOf(k);
 
         /// <summary>game.gd:1740-1741 next_open</summary>
-        public static int NextOpen(double y) => throw new NotImplementedException();
+        public static int NextOpen(double y) => Math.Clamp((int)Math.Floor((y - OpenH) / LavaBuild.FH) + 1, 0, LavaBuild.NF);
 
         /// <summary>game.gd:1744-1767 _lava_tick</summary>
-        public void LavaTick(double dt) => throw new NotImplementedException();
+        public void LavaTick(double dt)
+        {
+            if (Clock < Grace)
+            {
+                LavaY = Lava0;
+                Rising = false;
+                return;
+            }
+            int n = NextOpen(LavaY);
+            bool below = false;
+            foreach (var p in Players())
+            {
+                if (!Toast.Has(p.PeerId) && p.Pos.Y - 0.85 < n * LavaBuild.FH - 0.3)
+                {
+                    below = true;
+                    break;
+                }
+            }
+            if (Pause > 0.0)
+            {
+                Pause -= dt;
+                if (below)
+                {
+                    Rising = false;
+                    return;
+                }
+                Pause = 0.0;
+            }
+            if (!Rising && LavaY < LavaTop)
+                Surge();
+            Rising = true;
+            LavaY = Math.Min(LavaTop, LavaY + LavaRate(LavaY, below) * dt);
+            // hatches open when the lava gets OPEN_H deep on their floor
+            for (int f = 0; f < LavaBuild.NF; f++)
+                if (Lk[f] == 0 && LavaY >= f * LavaBuild.FH + OpenH)
+                    Open(f);
+        }
 
         /// <summary>game.gd:1772-1774 _surge: the fil_surge sound.</summary>
-        public void Surge() => throw new NotImplementedException();
+        public void Surge()
+        {
+            int k = Math.Clamp(LavaBuild.FloorOf(LavaY + 0.5), 0, LavaBuild.NF);
+            Sfx("fil_surge", new Vector3(0f, (float)(Math.Max(LavaY, LavaBuild.B(k)) + 0.3), 0f), 2.0);
+        }
 
         /// <summary>game.gd:1778-1788 _open: floor f's hatches open.</summary>
-        public void Open(int f) => throw new NotImplementedException();
+        public void Open(int f)
+        {
+            Lk[f] = 1;
+            OpenT[f] = Clock;
+            Pause = Pauses[f];
+            ApplyLids();
+            SpawnFloor(f + 1);
+            EnFloorOpened(f);
+            foreach (var h in Tower.Holes[f])
+                Fx("poof", new Vector3((float)h[0], (float)(f * LavaBuild.FH + LavaBuild.Clear - 0.3), (float)h[1]), 0.8);
+            SendState();
+        }
     }
 
     /// <summary>game.gd _pk_snd[pid]: {"air", "vy", "m", "clb", "ct"}.</summary>
