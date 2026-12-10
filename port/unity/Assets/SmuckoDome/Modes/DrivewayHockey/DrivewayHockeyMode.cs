@@ -168,7 +168,7 @@ namespace SmuckoDome.Modes.DrivewayHockey
             g.transform.SetParent(transform, false);
             g.transform.localPosition = pos.ToUnity();
             g.transform.localScale = new Vector3(size.X, size.Y, size.Z);
-            if (!collide) Destroy(g.GetComponent<Collider>());
+            if (!collide) DestroyImmediate(g.GetComponent<Collider>());
             if (Application.isBatchMode || invisible) Destroy(g.GetComponent<Renderer>());
             else g.GetComponent<Renderer>().material.color = col;
         }

@@ -37,7 +37,7 @@ namespace SmuckoDome.Game.World
             g.transform.localScale = scale;
             var c = g.GetComponent<Collider>();
             if (!collide)
-                UnityEngine.Object.Destroy(c);
+                UnityEngine.Object.DestroyImmediate(c);   // (a visual-only part never has a collider: Destroy would leave it for the rest of this frame)
             else if (shape == PrimitiveType.Cylinder)
             {
                 UnityEngine.Object.DestroyImmediate(c);

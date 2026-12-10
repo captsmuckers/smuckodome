@@ -602,6 +602,20 @@ These answer every **verify** above; file:line refer to the FishNet package root
   which fits two runs and nothing else. The velocity-only part alone doesn't hold: PhysX makes the ~0.2 m/s
   up-slope slip again inside every step. The cantilever stays a known difference (BridgeLabTests notes it).
 
+- **Physics parity batch (PC, 2026-12-10): documented gaps, the tests assert what holds.** Found when Build.Prim stopped
+  giving visual-only parts a collider for the rest of their first frame (`Object.Destroy` waits for the frame's end; a
+  flattened Unity cylinder primitive's default CapsuleCollider is a 0.6-1.1 m sphere: Tug's mud patches were invisible
+  hills for a hand-ticked test's first 120 ticks). Godot gives none of these parts collision (Build.model / nocol).
+  First lead for the batch: **rope pin-joint stiffness vs Godot's PinJoint3D**.
+  - **TugTape** (tug_tape; Godot and Unity each deterministic, 4 identical Godot runs): same tape at 1.53 s, same slack
+    (haul 3.2 m), hold point, facing and leash. Unity's rope chain lies 0.1-0.2 m further -z (grip point z -1.15 vs -1.03 at
+    1.0 s, -0.78 vs -0.61 at 1.52 s; Godot's straightens back to about -0.5 under BLUE's pull), so its free tail curls under
+    BLUE's walking dummy: rolling on the round segments flings it 2.6 -> 19 m/s in 3 ticks (1.67-1.72 s), dv > 9 knocks
+    it, a knocked player drops the rope (grip gap only 1.31 m). Godot's dummy walks beside the tail (peak 11 m/s at
+    2.02 s), keeps hold (349 held frames) and the beat heaves tear the tape at 5.85 s.
+  - **Bridge3v3** (bridge_3v3, bots): without the phantom zone table (Unity's stand-in box for Godot's collision-less
+    Build.model table), BLUE places 3 of 4 pieces (RED built at 10.67 s, RED wins); Godot builds both (9.42 / 12.92 s).
+  - Also in the batch: the sofa tilt, the plank-edge climb, Siege's fort snap drift / hut recliners / toilet bucket query.
 ## Owner answers (2026-12-09)
 1. **Slice game:** Sprinkler Jump is fine.
 2. **Distribution:** Steam is the target, but approval may take a month or two, so Claude decided the interim:

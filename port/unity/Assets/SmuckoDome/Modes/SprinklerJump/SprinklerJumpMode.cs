@@ -126,7 +126,7 @@ namespace SmuckoDome.Modes.SprinklerJump
                 if (!Application.isBatchMode)
                 {
                     var v = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    Destroy(v.GetComponent<Collider>());
+                    DestroyImmediate(v.GetComponent<Collider>());
                     v.transform.SetParent(c.transform, false);
                     v.transform.localPosition = new Vector3(0, -0.85f, 0);
                     v.transform.localScale = new Vector3(d.Length(), 0.9f, 0.12f);
@@ -145,7 +145,7 @@ namespace SmuckoDome.Modes.SprinklerJump
             g.transform.SetParent(transform, false);
             g.transform.localPosition = pos.ToUnity();
             g.transform.localScale = new Vector3(size.X, size.Y, size.Z);
-            if (!collide) Destroy(g.GetComponent<Collider>());
+            if (!collide) DestroyImmediate(g.GetComponent<Collider>());
             if (Application.isBatchMode) Destroy(g.GetComponent<Renderer>());
             else g.GetComponent<Renderer>().material.color = col;
         }
@@ -157,7 +157,7 @@ namespace SmuckoDome.Modes.SprinklerJump
             g.transform.SetParent(transform, false);
             g.transform.localPosition = pos.ToUnity();
             g.transform.localScale = new Vector3((float)r * 2f, (float)h * 0.5f, (float)r * 2f);
-            Destroy(g.GetComponent<Collider>());
+            DestroyImmediate(g.GetComponent<Collider>());
             if (collide)
             {
                 var mc = g.AddComponent<MeshCollider>();

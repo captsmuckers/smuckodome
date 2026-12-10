@@ -85,7 +85,7 @@ namespace SmuckoDome.Game.Entities
                     : shape == "sphere" ? Vector3.one * r * 2f : new Vector3(size.X, size.Y, size.Z);
                 var col = go.GetComponent<Collider>();
                 if (nocol)   // (solid parts keep their collider on a headless server too)
-                    Destroy(col);
+                    DestroyImmediate(col);   // (now: a nocol part never collides, not even this frame)
                 else
                 {
                     if (shape == "cyl")   // (Unity's cylinder primitive collides as a capsule: Godot's is a flat cylinder)

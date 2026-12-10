@@ -14,7 +14,7 @@ namespace SmuckoDome.Game.Entities
             if (!Draws)
                 return null;
             var g = GameObject.CreatePrimitive(shape);
-            Object.Destroy(g.GetComponent<Collider>());
+            Object.DestroyImmediate(g.GetComponent<Collider>());   // (now: a visual part never collides, not even this frame)
             g.name = "look_" + shape;
             g.transform.SetParent(parent, false);
             g.transform.localPosition = localPos;

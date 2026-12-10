@@ -95,7 +95,7 @@ namespace SmuckoDome.Modes.Artillery
         GameObject Prim(PrimitiveType t, Transform parent, Vector3 local, Vector3 scale, Color c)
         {
             var g = GameObject.CreatePrimitive(t);
-            Destroy(g.GetComponent<Collider>());
+            DestroyImmediate(g.GetComponent<Collider>());
             g.transform.SetParent(parent, false);
             g.transform.localPosition = local;
             g.transform.localScale = scale;

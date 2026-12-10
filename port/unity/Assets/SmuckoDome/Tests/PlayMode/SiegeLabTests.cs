@@ -21,8 +21,6 @@ namespace SmuckoDome.Tests.PlayMode
     {
         const int Port = 7844;
 
-        /// <summary>(a frame after loading: Build's visual-only parts drop their colliders at the frame's end, as before any
-        /// real match starts; a hand-ticked host would otherwise tick into them)</summary>
         static NeighborSiegeMode Load(SessionPeer srv, string lab = "")
         {
             NeighborSiegeMode.LabOverride = lab;
@@ -40,7 +38,6 @@ namespace SmuckoDome.Tests.PlayMode
             {
                 using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
                 var m = Load(srv);
-                yield return null;
                 for (int i = 0; i < 30; i++) srv.Session.Tick();
                 yield return null;
                 var want = new List<string>();
@@ -80,7 +77,6 @@ namespace SmuckoDome.Tests.PlayMode
                 using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
                 var m = Load(srv);
                 var gs = srv.Session;
-                yield return null;
                 for (int i = 0; i < 30; i++) gs.Tick();
                 yield return null;
                 var host = (PlayerBody)gs.PlayersByPeer[1];
@@ -132,7 +128,6 @@ namespace SmuckoDome.Tests.PlayMode
                 using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
                 var m = Load(srv, lab);
                 var gs = srv.Session;
-                yield return null;
                 int ticks = 0;
                 while (!m.LabDone && ticks < maxSecs * 60)
                 {
