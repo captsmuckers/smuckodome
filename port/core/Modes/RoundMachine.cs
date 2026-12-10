@@ -598,7 +598,18 @@ namespace SmuckoDome.Core.Modes
         }
 
         /// <summary>:580-594 match_winners.</summary>
+        /// <summary>A game's match_winners override, the part after super.match_winners: gets the default winners,
+        /// returns the winners (yard_sale game.gd:918-929 breaks a rounds tie by the most banked). Used everywhere the
+        /// machine asks for the match winners (tie rounds, results, pay).</summary>
+        public Func<List<int>, List<int>> MatchWinnersAfter;
+
         public List<int> MatchWinners()
+        {
+            var w = MatchWinnersBase();
+            return MatchWinnersAfter != null ? new List<int>(MatchWinnersAfter(new List<int>(w))) : w;
+        }
+
+        List<int> MatchWinnersBase()
         {
             if (IsTeams)
             {
