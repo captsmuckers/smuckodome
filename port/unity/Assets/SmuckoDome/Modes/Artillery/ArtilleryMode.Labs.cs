@@ -61,6 +61,17 @@ namespace SmuckoDome.Modes.Artillery
                 case "art_terrain":
                     c["squads"] = 2L;
                     break;
+                case "art_net":
+                    c.Merge(new GdDict<string, object?> { ["squads"] = 2L, ["turn_time"] = 15L, ["hp"] = 5000L, ["units"] = 2L, ["sd_rotations"] = 99L, ["no_drown"] = true });
+                    break;
+                case "art_human":
+                    c.Merge(new GdDict<string, object?> { ["squads"] = 2L, ["map"] = "test", ["seed"] = 0L, ["units"] = 1L, ["first"] = 0L,
+                        ["humans"] = new List<object?> { 1L }, ["turn_time"] = 8L, ["hazards"] = "off", ["hp"] = 1000L, ["sd_rotations"] = 99L });
+                    break;
+                case "art_guard":
+                    c.Merge(new GdDict<string, object?> { ["squads"] = 2L, ["map"] = "test", ["seed"] = 0L, ["units"] = 1L, ["first"] = 0L,
+                        ["humans"] = new List<object?> { 1L, 900L }, ["turn_time"] = 3L, ["hazards"] = "off", ["hp"] = 5000L, ["sd_rotations"] = 99L, ["think"] = 0.3 });
+                    break;
             }
         }
 
@@ -98,6 +109,16 @@ namespace SmuckoDome.Modes.Artillery
             _labT += dt;
             switch (Lab)
             {
+                case "art_human":
+                    HumanTick(dt);
+                    break;
+                case "art_guard":
+                    GuardTick();
+                    if (_labT > 300.0) { Fail("stuck"); Report(); }
+                    break;
+                case "art_net":
+                    NetTick();
+                    break;
                 case "art_practice":
                     if (_labT > 1800.0) { Fail("practice didn't start over"); Report(); }
                     break;
@@ -190,6 +211,9 @@ namespace SmuckoDome.Modes.Artillery
                 case "drown":
                     LabM["drowned"] = LI("drowned") + 1;
                     break;
+                case "turn_end":
+                    _hashAt[M.Terrain.Seq] = M.Terrain.FullHash();
+                    break;
                 case "practice_reset":
                     LabM["resets"] = LI("resets") + 1;
                     LabM["reset_clean"] = !M.Started && M.Squads.Count == 0 && M.Units.Count == 0 && M.Shots.Count == 0 && M.Props.Count == 0
@@ -224,6 +248,9 @@ namespace SmuckoDome.Modes.Artillery
                             break;
                         case "art_sudden":
                             SuddenReport();
+                            break;
+                        case "art_net":
+                            NetReport();
                             break;
                         case "art_weapons":
                             if (_wi < Seq.Length)
@@ -357,6 +384,211 @@ namespace SmuckoDome.Modes.Artillery
                 Fail("nobody drowned");
             if (M.RotationN > sdr + 5)
                 Fail(GdFormat.F("took %d rotations (sudden death at %d)", (long)M.RotationN, sdr));
+            Report();
+        }
+
+        // ------------------------------------------------------------------ art_human (labs.gd:321-369)
+
+        double _huT, _huX0, _huT3 = -1.0;
+
+        void HumanTick(double dt)
+        {
+            if (M.ActiveSq != 0 || !(M.UnitById(M.Active) is Unit u))
+                return;
+            int turn = M.TurnN;
+            if (turn == 1)
+            {
+                if (M.TPhase != "aim")
+                    return;
+                _huT += dt;
+                double tt = _huT;
+                int dir = 0, b = 0;
+                if (tt < 0.05)
+                    _huX0 = u.X;
+                if (tt < 1.0)
+                    dir = 1;
+                else if (tt < 1.05)
+                    b = 1;   // one jump
+                else if (tt > 2.5 && tt < 2.6)
+                    M.TakePick(1, Weapons.IndexOf("grenade"), 2);
+                else if (tt > 2.8 && tt < 3.5)
+                    b = 2;   // hold to charge, then let go
+                if (tt > 1.0 && !LabM.Has("walked_m"))
+                    LabM["walked_m"] = Sn(Math.Abs(u.X - _huX0), 0.01);
+                if (tt > 1.45 && !LabM.Has("jumped"))   // (a jump waits FLIP_WINDOW for a second press: a backflip)
+                    LabM["jumped"] = !u.Ground;
+                M.TakeCtl(1, dir, b, M.Muzzle(u) + new Vec2(4.0f, 3.0f));
+                M.TakeCtl(900, 1, 2, Vec2.Zero);   // (someone else's input: ignored)
+            }
+            else if (turn == 3 && !LabM.Has("timeout_s"))
+            {
+                if (M.TPhase == "aim")
+                    _huT3 = Math.Max(_huT3, 0.0) + dt;
+                else if (M.TPhase == "settle" && _huT3 >= 0.0)
+                {
+                    LabM["timeout_s"] = Sn(_huT3, 0.1);
+                    if (Math.Abs(_huT3 - 8.0) > 0.2)
+                        Fail("an idle turn lasted " + GdVar.Str(LabM["timeout_s"]) + " s, turn time 8");
+                    if (!LabM.Has("launched") || !LabM.Has("grenade_fuse_s"))
+                        Fail("the grenade wasn't thrown");
+                    if (GdVar.Float(LabM.Get("walked_m", 0.0)) < 1.0 || !GdVar.Truthy(LabM.Get("jumped", false)))
+                        Fail("walk / jump");
+                    if (Math.Abs(GdVar.Float(LabM.Get("grenade_fuse_s", 0.0)) - 2.0) > 0.1)
+                        Fail("fuse 2 picked, went off after " + GdVar.Str(LabM.Get("grenade_fuse_s", null)) + " s");
+                    Report();
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ art_guard (labs.gd:372-430)
+
+        readonly GdDict<string, object?> _g = new GdDict<string, object?>();
+
+        void SetAway(int pid)
+        {
+            if (Gs.PrematchN != null)
+                Gs.PrematchN.Clock.Away[pid] = true;
+        }
+
+        void GuardTick()
+        {
+            int turn = M.TurnN;
+            if (!(M.UnitById(M.Active) is Unit u))
+                return;
+            if (turn == 1 && M.TPhase == "aim" && !_g.Has("t1"))
+            {
+                _g["t1"] = true;
+                SetAway(900);   // (900 wasn't READY when the match started)
+                M.Ctl.Remove(1);
+                M.TakeCtl(1, 0, 0, new Vec2(float.PositiveInfinity, 3.0f));
+                M.TakeCtl(1, 0, 0, new Vec2(float.NaN, float.NaN));
+                LabM["nonfinite_dropped"] = !M.Ctl.Has(1);
+                M.TakeCtl(1, 0, 0, new Vec2(1e9f, -1e9f));
+                var ap = M.Ctl.TryGetValue(1, out var c1) && c1.Aim is Vec2 a1 ? a1 : new Vec2(float.PositiveInfinity, float.PositiveInfinity);
+                LabM["far_clamped"] = float.IsFinite(ap.X) && float.IsFinite(ap.Y) && ap.X <= M.Terrain.WidthM() + Match.AimMargin + 0.01 && ap.Y >= -Match.AimMargin - 0.01;
+                int n = M.Terrain.ChunksX() * M.Terrain.ChunksY();
+                var ask = new List<int> { 0, 0, 0, 1, 1, -5, n, n + 99 };
+                for (int k = 0; k < n * 3; k++)
+                    ask.Add(k % n);
+                var got = M.FixList(55, ask);
+                LabM["fix_n"] = (long)got.Count;
+                LabM["fix_ok"] = got.Count == n && new HashSet<int>(got).Count == n && got[0] == 0 && got[1] == 1;
+                LabM["fix_again"] = (long)M.FixList(55, new List<int> { 2 }).Count;
+                // then nothing pressed: the turn clock runs out (idle)
+            }
+            else if (turn == 2 && M.TPhase == "aim" && !_g.Has("t2"))
+            {
+                _g["t2"] = true;
+                LabM["idle_marked"] = M.Idle.Has(1);
+                LabM["away_is_ai"] = M.IsAi(900);
+            }
+            else if (turn == 2 && M.TPhase == "aim" && M.CurrentBot != null)
+                LabM["away_bot_played"] = true;
+            else if (turn == 3 && M.TPhase == "aim" && !_g.Has("t3"))
+            {
+                _g["t3"] = true;
+                _g["t3_t"] = _labT;
+            }
+            else if (turn == 3 && M.TPhase == "aim" && _g.Has("t3_t") && _labT - GdVar.Float(_g["t3_t"]) > 0.2 && !_g.Has("woke"))
+            {
+                LabM["idle_bot_played"] = M.CurrentBot != null && M.IsAi(1);
+                _g["woke"] = true;
+                M.TakeCtl(1, 1, 0, M.Muzzle(u) + new Vec2(4.0f, 3.0f));   // a press: back in control
+                LabM["woke_up"] = !M.Idle.Has(1) && !M.IsAi(1);
+                LabM["ctl_taken"] = M.Ctl.TryGetValue(1, out var c) && c.Dir == 1;
+                SetAway(900);
+                M.ActiveSq = 1;   // (a press from the AWAY owner while it's their squad's turn wakes them too)
+                M.TakeCtl(900, 0, 1, new Vec2(10, 10));
+                LabM["away_woke"] = !IsAway(900);
+                M.ActiveSq = 0;
+                foreach (var k in new[] { "nonfinite_dropped", "far_clamped", "fix_ok", "idle_marked", "away_is_ai", "away_bot_played",
+                    "idle_bot_played", "woke_up", "ctl_taken", "away_woke" })
+                    if (!GdVar.Truthy(LabM.Get(k, false)))
+                        Fail(k);
+                if (LI("fix_again") != 0)
+                    Fail("a second repair request in one turn got " + GdVar.Str(LabM.Get("fix_again", null)) + " chunks");
+                Report();
+            }
+        }
+
+        // ------------------------------------------------------------------ art_net (labs.gd:463-541)
+
+        /// <summary>The test that runs art_net starts client i (real FishNet clients named ArtNet{i}; Godot: OS.create_process).</summary>
+        public Action<int>? SpawnClient;
+        readonly GdDict<long, long> _hashAt = new GdDict<long, long>();
+        readonly GdDict<int, GdDict<string, object?>> _reps = new GdDict<int, GdDict<string, object?>>();
+        int _kids;
+
+        void LabClientReport(int pid, GdDict<string, object?> rep)
+        {
+            if (Game.IsServer)
+                _reps[pid] = rep;
+        }
+
+        int KidPid(int i)
+        {
+            foreach (var kv in Game.Roster.Players)
+                if (kv.Value.Name == "ArtNet" + i)
+                    return kv.Key;
+            return -1;
+        }
+
+        void NetTick()
+        {
+            if (_kids == 0 && _labT > 0.3)
+            {
+                SpawnClient?.Invoke(0);   // two real clients from the start...
+                SpawnClient?.Invoke(1);
+                _kids = 2;
+            }
+            if (_kids == 2 && M.TurnN >= 3 && M.Terrain.Seq > 0)
+            {
+                SpawnClient?.Invoke(2);   // ...and a late joiner once there are craters (it gets the packed grid)
+                _kids = 3;
+            }
+            var a = _reps.Get(KidPid(0), null!) ?? new GdDict<string, object?>();
+            var c = _reps.Get(KidPid(2), null!) ?? new GdDict<string, object?>();
+            bool done = M.TurnN >= 8 && GdVar.Int(a.Get("checks", 0L)) >= 4 && GdVar.Int(c.Get("checks", 0L)) >= 2;
+            if ((done && M.TPhase == "start") || _labT > 420.0)
+                NetReport();
+        }
+
+        void NetReport()
+        {
+            if (LabDone)
+                return;
+            LabM["turns"] = (long)M.TurnN;
+            LabM["host_seq"] = M.Terrain.Seq;
+            var tags = new[] { "first", "second", "late" };
+            for (int i = 0; i < 3; i++)
+            {
+                int pid = KidPid(i);
+                var r = _reps.Get(pid, null!) ?? new GdDict<string, object?>();
+                long Ri(string k, long d = 0) => GdVar.Int(r.Get(k, d));
+                LabM[tags[i]] = new GdDict<string, object?>
+                {
+                    ["checks"] = Ri("checks"), ["mismatched"] = Ri("mismatched"), ["healed"] = Ri("healed"), ["seq"] = Ri("seq", -1),
+                    ["skipped"] = Ri("skipped"), ["gaps"] = Ri("gaps"), ["units"] = Ri("units"), ["roster"] = Ri("roster"),
+                };
+                if (r.IsEmpty)
+                {
+                    Fail(GdFormat.F("client %d never reported", (long)i));
+                    continue;
+                }
+                long seq = Ri("seq");
+                if (_hashAt.Has(seq) && _hashAt[seq] != Ri("full"))
+                    Fail(GdFormat.F("client %d grid differs from the host's at seq %d", (long)i, seq));
+                else if (!_hashAt.Has(seq) && seq == M.Terrain.Seq && M.Terrain.FullHash() != Ri("full"))
+                    Fail(GdFormat.F("client %d grid differs from the host's now", (long)i));
+                if (Ri("roster") != M.Squads.Count)
+                    Fail(GdFormat.F("client %d sees %d squads, host %d", (long)i, Ri("roster"), (long)M.Squads.Count));
+                if (Ri("seed") != M.Terrain.SeedN || GdVar.Str(r.Get("map", "")) != M.Terrain.MapId)
+                    Fail(GdFormat.F("client %d built another map", (long)i));
+                if (i == 0 && (Ri("mismatched") < 1 || Ri("healed") < 1))
+                    Fail(GdFormat.F("the corrupted chunk wasn't found and healed (mismatched %d, healed %d)", Ri("mismatched"), Ri("healed")));
+                if (i > 0 && Ri("mismatched") > 0)
+                    Fail(GdFormat.F("client %d had %d mismatched chunks", (long)i, Ri("mismatched")));
+            }
             Report();
         }
 

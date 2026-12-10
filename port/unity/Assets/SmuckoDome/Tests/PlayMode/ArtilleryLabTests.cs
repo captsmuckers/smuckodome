@@ -17,7 +17,8 @@ namespace SmuckoDome.Tests.PlayMode
     /// (headless, --fixed-fps 60): art_empty post at once; art_weapons rocket miss 0.00, grenade fuse 3.02 s, shotgun 2 shots
     /// and the turn ends, airstrike 5 bombs / 5 booms, jump pack +9.94 m, plate solid; art_sudden sea up every turn, 1
     /// drowned, 3 rotations; art_practice starts over clean; art_ffa_2/4/6 1-2 winners (124 / 106 / 295 s).
-    /// art_human, art_guard and art_net come with the messages (ART-09). (The labs share LAB_PORT 7839.)</summary>
+    /// art_human: walked 1.84 m, jumped, grenade fuse 2 -> 2.02 s, idle turn 8.0 s; art_guard: all ten checks; art_net: see
+    /// ArtNet. (The labs share LAB_PORT 7839, art_net 7840.)</summary>
     public class ArtilleryLabTests
     {
         static IEnumerator Run(string lab, double maxSecs, Action<ArtilleryMode> check)
@@ -58,6 +59,58 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest] public IEnumerator ArtFfa2() => Run("art_ffa_2", 2420, m => Assert.That((long)m.LabM["winners"]!, Is.InRange(1L, 2L)));
         [UnityTest] public IEnumerator ArtFfa4() => Run("art_ffa_4", 2420, m => Assert.That((long)m.LabM["winners"]!, Is.InRange(1L, 2L)));
         [UnityTest] public IEnumerator ArtFfa6() => Run("art_ffa_6", 2420, m => Assert.That((long)m.LabM["winners"]!, Is.InRange(1L, 2L)));
+
+        [UnityTest] public IEnumerator ArtHuman() => Run("art_human", 200, m => Assert.AreEqual(8.0, (double)m.LabM["timeout_s"]!, 0.2));
+        [UnityTest] public IEnumerator ArtGuard() => Run("art_guard", 300, m => Assert.AreEqual(true, m.LabM["fix_ok"]));
+
+        /// <summary>labs.gd art_net: the host (ticked by hand, 8 ticks a frame) + two real FishNet clients from the start
+        /// + a late joiner once there are craters (it gets the packed grid). Every client's grid matches the host's at
+        /// its last hash check; the first client corrupts a chunk on purpose after its first check and must find and heal
+        /// it; the others see no mismatch. Godot: first {checks 7, mismatched 1, healed 1}, second / late no mismatch.</summary>
+        [UnityTest]
+        public IEnumerator ArtNet()
+        {
+            ArtilleryMode.LabOverride = "art_net";
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(7840, dedicated: false, modes: new ModeRegistry());
+                srv.Manual = true;
+                srv.Session.ServerLoadMode("artillery");
+                var m = (ArtilleryMode)srv.Session.Mode!;
+                m.SpawnClient = i =>
+                {
+                    var node = SmuckoDome.Net.NetNode.Client("cl_ArtNet" + i, allowMultiple: true);
+                    SessionPeer.RegisterAll(node.Facade);
+                    var r = new Roster(node.Facade) { LocalName = "ArtNet" + i };
+                    r.StartClient();
+                    node.Facade.Ready += r.SendRegister;
+                    var cl = new SessionPeer(node, r, new ModeRegistry());
+                    cl.Node.StartClient("127.0.0.1", 7840);
+                    kids.Add(cl);
+                };
+                int ticks = 0;
+                while (!m.LabDone && ticks < 500 * 60 && srv.Session.Mode == m)
+                {
+                    for (int i = 0; i < 8 && !m.LabDone; i++, ticks++)
+                        srv.Session.Tick();
+                    yield return null;
+                }
+                var d = new GdDict<string, object?>();
+                foreach (var kv in m.LabM)
+                    if (!kv.Key.StartsWith("_", StringComparison.Ordinal))
+                        d[kv.Key] = kv.Value;
+                Debug.Log("PCLAB art_net: " + GdJson.Stringify(d) + " game_s=" + (ticks / 60.0).ToString("F1"));
+                Assert.IsTrue(m.LabDone, "art_net reported: " + GdJson.Stringify(d));
+                Assert.IsFalse(m.LabM.Has("FAIL"), "art_net: " + GdJson.Stringify(d));
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+                ArtilleryMode.LabOverride = "";
+            }
+        }
 
         /// <summary>mode_settings_lab.gd artillery_settings (:26): HEALTH 50 in the store, then the reload a setting's
         /// change does, gives opt("hp") 50 and units with 50 hp (Godot: ok, rows map,turn_time,units,hp,sd_rotations,

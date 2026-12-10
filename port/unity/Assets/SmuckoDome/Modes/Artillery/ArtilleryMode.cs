@@ -23,10 +23,9 @@ namespace SmuckoDome.Modes.Artillery
     /// ends every match), the parked bodies' box (PARK), the level (lab_cfg, the seed, the terrain), round_tick ->
     /// Match.RoundTick, the results, and <see cref="IMatchHost"/>. One round decides the match (_match_decided = true):
     /// the machine's "rounds" setting is pinned to 1 for this mode load.
-    /// Not here yet (cards ART-09..14, after ART-04/05 land in Core): the 11 messages (_c_level/_c_grid/_c_reset/_c_roster/
-    /// _c_ev/_c_st/_c_chunks, _s_ctl/_s_pick/_s_fix/_s_lab), the client view (terrain meshes, units, shots, scenery,
-    /// camera, input, the weapons case), so OnEmit / OnRoster / OnPracticeReset / SendState are no-ops and only bots (and
-    /// lab-driven turns) play. TODO-L2: music "tense", the level.png tile, Tab card, filler bots (bots.gd fill).
+    /// The 11 messages are ArtilleryMode.Net.cs (ART-09), the synced view ArtilleryView.cs (ART-10 + the data half of
+    /// ART-11). Not here yet: units / shots / scenery drawn, the camera, input and the weapons case (ART-11..14), so a
+    /// person can't play a turn from a client yet. TODO-L2: music "tense", the level.png tile, Tab card, filler bots.
     /// </summary>
     public sealed partial class ArtilleryMode : RoundModeBase, IMatchHost
     {
@@ -120,6 +119,7 @@ namespace SmuckoDome.Modes.Artillery
             // game.gd:282-283 _match_decided() = true: one round is the match
             SettingOverride ??= new GdDict<string, object?>();
             SettingOverride["rounds"] = 1L;
+            NetSetup();
         }
 
         // ------------------------------------------------------------------ the level (game.gd:190-236)
@@ -129,7 +129,8 @@ namespace SmuckoDome.Modes.Artillery
             // The players' bodies wait in a closed box far below, frozen and spread out (they don't play: the units do).
             WallIn(Park - new Vec3(20, 0, 20), Park + new Vec3(20, 0, 20), 45.0, true, true);
             Build.Box(transform, new Vec3(42, 1, 42), Park + new Vec3(0, 45.5f, 0), new Rgba(0.2f, 0.2f, 0.2f));
-            // (TODO ART-10..13: the View node on drawing peers)
+            if (!Game.Roster.Dedicated)
+                View = ArtilleryView.Make(this);
         }
 
         /// <summary>game.gd:200-221 the server half of build_static: lab_cfg, the seed, the terrain (run at the start
@@ -148,6 +149,7 @@ namespace SmuckoDome.Modes.Artillery
             M.Terrain = new Terrain();
             M.Terrain.Generate(GdVar.Str(M.Opt("map")), M.LevelSeed, ExpectedSquads());
             M.Sea = Terrain.Sea0;
+            View?.SetTerrain(M.Terrain, true);
         }
 
         /// <summary>scripts/procgen/level_seed.gd pick (rules 0, 4, 5; the replay / --level-seed rules are TODO-L2):
@@ -186,6 +188,7 @@ namespace SmuckoDome.Modes.Artillery
             base.ServerStart();
             if (M.Lab != null)
                 LabStart();
+            SendLevelToAll();
         }
 
         public override void ServerTick(double dt)
@@ -268,10 +271,10 @@ namespace SmuckoDome.Modes.Artillery
         void IMatchHost.Announce(string text, bool big) => Game.Announce(text, big);
         void IMatchHost.LogLine(string s) => Debug.Log(s);
         void IMatchHost.EndRound(List<int> ids) => EndRound(ids);
-        void IMatchHost.OnEmit(object?[] ev) { }          // TODO ART-09/11: view.on_ev + _c_ev
-        void IMatchHost.OnRoster() { }                     // TODO ART-09/11: _c_roster + view.set_roster
-        void IMatchHost.OnPracticeReset() { }              // TODO ART-09/10: view.reset_match + _c_reset
-        void IMatchHost.SendState() { }                    // TODO ART-09 (packing: ART-04)
+        void IMatchHost.OnEmit(object?[] ev) => Emit(ev);
+        void IMatchHost.OnRoster() => SendRoster();
+        void IMatchHost.OnPracticeReset() => SendReset();
+        void IMatchHost.SendState() => SendStateNow();
         long IMatchHost.TicksUsec() => _clock.ElapsedTicks * 1_000_000L / System.Diagnostics.Stopwatch.Frequency;
         double IMatchHost.BotSkill(int pid) =>
             BotRules.Skill(pid, Game.Roster.Players.TryGetValue(pid, out var e) ? e.Name : "", null, Game.Rng);
