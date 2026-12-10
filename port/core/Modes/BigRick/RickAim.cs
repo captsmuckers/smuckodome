@@ -41,11 +41,29 @@ namespace SmuckoDome.Core.Modes.BigRick
 
         /// <summary>game.gd:2143-2151 _human_aims: from PITCH_MAX down to max(PITCH_MIN, -30) every step degrees, about
         /// aimFlat.</summary>
-        public static List<Vector3> HumanAims(Vector3 aimFlat, double step) => throw new NotImplementedException();
+        public static List<Vector3> HumanAims(Vector3 aimFlat, double step)
+        {
+            var o = new List<Vector3>();
+            double deg = PitchMax;
+            while (deg >= Math.Max(PitchMin, -30.0) - 0.01)
+            {
+                double r = GdMath.DegToRad(deg);
+                o.Add((aimFlat * (float)Math.Cos(r) + GdVec.Up * (float)Math.Sin(r)).Normalized());
+                deg -= step;
+            }
+            return o;
+        }
 
         /// <summary>player.gd:1677-1698 throw_velocity without a crosshair (bots): wind-up c 0..1, the held thing's mass
         /// (isPlayer: a carried friend), the thrower's velocity, aim and aim_flat.</summary>
-        public static Vector3 ThrowVelocity(double c, double mass, bool isPlayer, Vector3 vel, Vector3 aim, Vector3 aimFlat) =>
-            throw new NotImplementedException();
+        public static Vector3 ThrowVelocity(double c, double mass, bool isPlayer, Vector3 vel, Vector3 aim, Vector3 aimFlat)
+        {
+            double k = isPlayer ? 0.75 : GdMath.Clamp(Math.Sqrt(10.0 / Math.Max(mass, 0.1)), 0.35, 1.0);
+            double speed = GdMath.Lerp(ThrowMin, ThrowMax, c) * k;
+            Vector3 inherit = new Vector3(vel.X, 0, vel.Z) * 0.5f;
+            double pitch = GdMath.Clamp(Math.Asin(GdMath.Clamp(aim.Y, -1.0, 1.0)) + 0.35, -0.35, 1.15);
+            Vector3 dir = aimFlat * (float)Math.Cos(pitch) + GdVec.Up * (float)Math.Sin(pitch);
+            return dir * (float)speed + inherit;
+        }
     }
 }
