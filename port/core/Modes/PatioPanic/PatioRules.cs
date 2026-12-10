@@ -85,63 +85,104 @@ namespace SmuckoDome.Core.Modes.PatioPanic
         /// <summary>game.gd:224-232 _grid_for: boards per side for n players.</summary>
         public static int GridFor(int n)
         {
-            throw new NotImplementedException();
+            if (n <= 3)
+                return 5;
+            if (n <= 6)
+                return 6;
+            if (n <= 9)
+                return 7;
+            return 8;
         }
 
         /// <summary>game.gd:235-238 _headcount: players about to play. <paramref name="netPlayers"/> = Net.players.size().</summary>
         public static int Headcount(bool suddenDeath, int roundN, int everyoneCount, int netPlayers)
         {
-            throw new NotImplementedException();
+            if (suddenDeath || roundN > 1)
+                return Math.Max(everyoneCount, 1);
+            return Math.Max(everyoneCount, netPlayers);
         }
 
         /// <summary>game.gd:241-245 _tile_pos: the centre of board i (top at y = 0).</summary>
         public static Vector3 TilePos(int grid, int i)
         {
-            throw new NotImplementedException();
+            int gx = i % grid;
+            int gz = i / grid;
+            double o = (grid - 1) * 0.5;
+            return new Vector3((float)((gx - o) * T), (float)(-BoardH * 0.5), (float)((gz - o) * T));
         }
 
         /// <summary>game.gd:248-254 _tile_at: the board under p, -1 off the deck.</summary>
         public static int TileAt(int grid, Vector3 p)
         {
-            throw new NotImplementedException();
+            double o = grid * T * 0.5;
+            int gx = (int)Math.Floor((p.X + o) / T);
+            int gz = (int)Math.Floor((p.Z + o) / T);
+            if (gx < 0 || gz < 0 || gx >= grid || gz >= grid)
+                return -1;
+            return gz * grid + gx;
         }
 
         /// <summary>game.gd:307-312 round_spawn: a ring on the deck. <paramref name="everyoneCount"/> = everyone().size(),
         /// <paramref name="headcount"/> = _headcount().</summary>
         public static Vector3 RoundSpawn(int i, int everyoneCount, int headcount)
         {
-            throw new NotImplementedException();
+            int n = Math.Max(everyoneCount, 1);
+            int g = GridFor(headcount);
+            double r = (g - 1) * T * 0.32;
+            double a = Tau * i / n + 0.4;
+            return new Vector3((float)(Math.Cos(a) * r), 1.0f, (float)(Math.Sin(a) * r));
         }
 
         /// <summary>game.gd:393-394 colours_now: 4 colours, a new one every 3 calls, up to 6.</summary>
-        public static int ColoursNow(int k) => throw new NotImplementedException();
+        public static int ColoursNow(int k) => Math.Min(4 + k / 3, ColNames.Length);
 
         /// <summary>game.gd:397-398 warn_time</summary>
-        public static double WarnTime(int k) => throw new NotImplementedException();
+        public static double WarnTime(int k) => Math.Max(1.35, 3.0 - 0.2 * k);
 
         /// <summary>game.gd:401-402 calm_time</summary>
-        public static double CalmTime(int k) => throw new NotImplementedException();
+        public static double CalmTime(int k) => Math.Max(0.7, 2.2 - 0.18 * k);
 
         /// <summary>game.gd:825-826 _hash01</summary>
-        public static double Hash01(double a) => throw new NotImplementedException();
+        public static double Hash01(double a) => GdMath.FMod(Math.Abs(Math.Sin(a) * 43758.5453), 1.0);
 
         /// <summary>game.gd:728-729 overtime_center: the last safe board of an overtime squeeze, else the middle.</summary>
-        public static Vector3 OvertimeCenter(PpState s) => throw new NotImplementedException();
+        public static Vector3 OvertimeCenter(PpState s) => s.OtBoard >= 0 ? TilePos(s.Grid, s.OtBoard) : Vector3.Zero;
 
         /// <summary>game.gd:705-711 voice_fx: "muffled" while in the water (true here); otherwise the base voice_fx.</summary>
-        public static bool InWater(Vector3 pos) => throw new NotImplementedException();
+        public static bool InWater(Vector3 pos) => pos.Y < OutY && Math.Abs(pos.X) < PoolH && Math.Abs(pos.Z) < PoolH;
 
         /// <summary>game.gd:741-742 bench_spot (and _to_lounge's spot): somewhere in the lounge. Two draws, x then z.</summary>
         public static Vector3 LoungeSpot(GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            float x = (float)g.RandfRange(-5.0, 5.0);
+            float z = (float)g.RandfRange(-0.4, 1.0);
+            return Lounge + new Vector3(x, 1.4f, z);
         }
 
         /// <summary>game.gd:405-423 _pick_call: a colour in play that's on the deck and not the last call (later calls:
         /// one of the two scarcest); one randi() for the pick (none when there is no option).</summary>
         public static int PickCall(PpState s, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            int cols = ColoursNow(s.Calls);
+            var count = new List<int>();
+            for (int c = 0; c < cols; c++)
+                count.Add(0);
+            for (int i = 0; i < s.TCol.Count; i++)
+                if (s.TCol[i] < cols)
+                    count[s.TCol[i]] += 1;
+            var opts = new List<int>();
+            for (int c = 0; c < cols; c++)
+                if (count[c] >= 1 && c != s.PrevCall)
+                    opts.Add(c);
+            if (opts.Count == 0)
+                return s.TCol[0];
+            if (s.Calls >= 2)
+            {
+                // later calls: one of the two scarcest colours
+                GdSort.Custom(opts, (a, b) => count[a] < count[b]);
+                opts = opts.GetRange(0, Math.Min(2, opts.Count));
+            }
+            return opts[(int)(g.Randi() % (uint)opts.Count)];
         }
 
         /// <summary>game.gd:536-558 _squeeze: leave only <paramref name="keep"/> boards of the called colour up (nearest
@@ -149,13 +190,39 @@ namespace SmuckoDome.Core.Modes.PatioPanic
         /// the middle takes the colour first.</summary>
         public static void Squeeze(PpState s, int keep, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            var mine = new List<int>();
+            for (int i = 0; i < s.TCol.Count; i++)
+                if (s.TCol[i] == s.CallCol && s.TState[i] == 0)
+                    mine.Add(i);
+            if (mine.Count == 0)
+            {
+                int best = -1;
+                for (int i = 0; i < s.TCol.Count; i++)
+                    if (s.TState[i] == 0 && (best < 0 || TilePos(s.Grid, i).LengthGd() < TilePos(s.Grid, best).LengthGd()))
+                        best = i;
+                if (best < 0)
+                    return;
+                Reskin(s, best, s.CallCol, TilePos(s.Grid, best));
+                mine = new List<int> { best };
+            }
+            GdSort.Custom(mine, (a, b) => TilePos(s.Grid, a).LengthGd() < TilePos(s.Grid, b).LengthGd());
+            int cols = ColoursNow(s.Calls);
+            for (int j = keep; j < mine.Count; j++)
+            {
+                int i = mine[j];
+                int ci = (s.CallCol + 1 + (int)(g.Randi() % (uint)Math.Max(cols - 1, 1))) % Math.Max(cols, 2);
+                Reskin(s, i, ci, TilePos(s.Grid, i));
+            }
+            s.SqueezeMax = Math.Max(s.SqueezeMax, Math.Min(keep, mine.Count));
+            s.OtBoard = mine[0];
         }
 
         /// <summary>game.gd:637-641 _reskin: board i becomes colour ci (a new entity at pos: a "reskin" call; its Lit is 0).</summary>
         public static void Reskin(PpState s, int i, int ci, Vector3 pos)
         {
-            throw new NotImplementedException();
+            s.TCol[i] = ci;
+            s.Lit[i] = 0;
+            s.Log.Add(new PpCall("reskin", i, ci, pos));
         }
 
         /// <summary>game.gd:832-891 bot_input: head for the nearest safe board once the call is in (after a reaction
@@ -163,26 +230,161 @@ namespace SmuckoDome.Core.Modes.PatioPanic
         /// down. <paramref name="skill"/> = BotBrain.skill(pid). Null = no body.</summary>
         public static InputFrame? BotInput(PpState s, int pid, double t, string phase, PpRoster roster, double skill)
         {
-            throw new NotImplementedException();
+            if (!roster.Bodies.TryGetValue(pid, out var p))
+                return null;
+            if (s.Out.Has(pid) || phase != "play" || s.TCol.Count == 0)
+            {
+                Vector2 idle = phase != "play"
+                    ? new Vector2((float)Math.Sin(t * 0.5 + pid), (float)Math.Cos(t * 0.4 + pid)) * 0.2f
+                    : Vector2.Zero;
+                return new InputFrame { Move = idle, Aim = GdVec.Forward };
+            }
+            Vector3 pos = p.Pos;
+            double half = s.Grid * T * 0.5 - 0.8;
+            Vector3 target = new Vector3((float)(Math.Sin(t * 0.3 + pid) * half * 0.5), 0f,
+                (float)(Math.Cos(t * 0.27 + pid * 1.3) * half * 0.5));
+            double react = (0.3 + 0.6 * Hash01(pid * 1.7 + s.Calls * 3.1)) * GdMath.Lerp(1.3, 0.6, skill);
+            int onTile = TileAt(s.Grid, pos);
+            if (s.CallCol >= 0 && (s.Cyc != "warn" || WarnTime(s.Calls) - s.CycT > react))
+            {
+                if (onTile >= 0 && s.TCol[onTile] == s.CallCol && s.TState[onTile] == 0)
+                {
+                    target = TilePos(s.Grid, onTile);
+                }
+                else
+                {
+                    // head for the nearest safe board (sometimes, in a panic, the second nearest)
+                    int best = -1;
+                    int second = -1;
+                    double bd = double.PositiveInfinity;
+                    double sd = double.PositiveInfinity;
+                    for (int i = 0; i < s.TCol.Count; i++)
+                    {
+                        if (s.TCol[i] != s.CallCol || s.TState[i] != 0)
+                            continue;
+                        Vector3 tp = TilePos(s.Grid, i);
+                        float d = new Vector3(pos.X, tp.Y, pos.Z).DistanceTo(tp);
+                        if (d < bd)
+                        {
+                            second = best;
+                            sd = bd;
+                            best = i;
+                            bd = d;
+                        }
+                        else if (d < sd)
+                        {
+                            second = i;
+                            sd = d;
+                        }
+                    }
+                    int pick = best;
+                    if (second >= 0 && Hash01(pid * 0.37 + s.Calls * 0.618) < 0.3 * (1.0 - skill) + 0.05)
+                        pick = second;
+                    if (pick >= 0)
+                        target = TilePos(s.Grid, pick);
+                }
+            }
+            Vector3 to = new Vector3(target.X - pos.X, 0f, target.Z - pos.Z);
+            float toLen = to.LengthGd();
+            Vector3 mv = toLen > 0.15 ? to.Normalized() * (float)GdMath.Clamp(toLen * 1.4, 0.0, 1.0) : Vector3.Zero;
+            int b = 0;
+            if (toLen > 3.0)
+                b |= 16;
+            Vector3 aim = mv;
+            // shove a neighbour while the boards are shaking or gone
+            if (s.CallCol >= 0 && p.SlapCd <= 0.0 && Hash01(Math.Floor(t * 2.0) + pid * 1.1) < 0.35)
+            {
+                foreach (var kv in roster.Bodies)
+                {
+                    var o = kv.Value;
+                    if (o == p || s.Out.Has(o.Pid))
+                        continue;
+                    Vector3 d = o.Pos - pos;
+                    d.Y = 0f;
+                    if (d.LengthGd() < 1.3)
+                    {
+                        aim = d.Normalized();
+                        mv = aim * 0.6f;
+                        b |= 4;
+                        break;
+                    }
+                }
+            }
+            Vector2 m = new Vector2(mv.X, mv.Z).LimitLength(1.0);
+            return new InputFrame { Move = m, Aim = aim.LengthGd() > 0.01 ? aim : GdVec.Forward, Held = (Buttons)b };
         }
 
         /// <summary>game.gd:757-763 on_slap: remember the shove, then the light bump.</summary>
         public static void OnSlap(PpState s, PpBody a, PpBody b)
         {
-            throw new NotImplementedException();
+            s.LastShove[b.Pid] = (a.Pid, s.Clock);
+            LightBump(s, a, b);
         }
 
         /// <summary>game.gd:766-775 _light_bump: take the stock slap's impulse back, a little hop, stand them up, start
         /// the glide. Two "imp" calls (per unit mass).</summary>
         public static void LightBump(PpState s, PpBody a, PpBody b)
         {
-            throw new NotImplementedException();
+            Vector3 dir = a.Facing;
+            dir.Y = 0f;
+            if (dir.LengthGd() < 0.01)
+                return;
+            dir = dir.Normalized();
+            s.Log.Add(new PpCall("imp", b.Pid, 0, -(dir * (float)SlapV + GdVec.Up * (float)SlapUp)));
+            s.Log.Add(new PpCall("imp", b.Pid, 0, GdVec.Up * (float)BumpUp));
+            b.Knocked = 0.0;
+            s.Bumps[b.Pid] = (dir, 0.0);
         }
 
         /// <summary>game.gd:778-800 _bump_tick: the glide, easing off over BUMP_T, never out past the deck edge.</summary>
         public static void BumpTick(PpState s, double dt, PpRoster roster)
         {
-            throw new NotImplementedException();
+            double lim = s.Grid * T * 0.5 - EdgeKeep;
+            foreach (int pid in s.Bumps.Keys())
+            {
+                bool has = roster.Bodies.TryGetValue(pid, out var p);
+                double bt = s.Bumps[pid].T + dt;
+                if (!has || bt >= BumpT || s.Out.Has(pid))
+                {
+                    s.Bumps.Remove(pid);
+                    continue;
+                }
+                Vector3 dir = s.Bumps[pid].Dir;
+                s.Bumps[pid] = (dir, bt);
+                Vector3 pos = p.Pos;
+                Vector3 v = p.Vel;
+                double want = BumpV * (1.0 - bt / BumpT);
+                // x, z: glide along, but never out past the deck edge
+                {
+                    double posAx = pos.X, dirAx = dir.X, vAx = v.X;
+                    if (Math.Abs(posAx) > lim - 0.05 && GdMath.Sign(dirAx) == GdMath.Sign(posAx))
+                    {
+                        if (GdMath.Sign(vAx) == GdMath.Sign(posAx))
+                            v.X = 0f;
+                    }
+                    else
+                    {
+                        double w = dirAx * want;
+                        if (Math.Abs(w) > Math.Abs(vAx) || GdMath.Sign(w) != GdMath.Sign(vAx))
+                            v.X = (float)w;
+                    }
+                }
+                {
+                    double posAx = pos.Z, dirAx = dir.Z, vAx = v.Z;
+                    if (Math.Abs(posAx) > lim - 0.05 && GdMath.Sign(dirAx) == GdMath.Sign(posAx))
+                    {
+                        if (GdMath.Sign(vAx) == GdMath.Sign(posAx))
+                            v.Z = 0f;
+                    }
+                    else
+                    {
+                        double w = dirAx * want;
+                        if (Math.Abs(w) > Math.Abs(vAx) || GdMath.Sign(w) != GdMath.Sign(vAx))
+                            v.Z = (float)w;
+                    }
+                }
+                p.Vel = v;
+            }
         }
 
         // ------------------------------------------------------------------ card 83 (B)
