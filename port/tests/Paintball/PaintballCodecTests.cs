@@ -1,6 +1,6 @@
 // Card P4-PB-05: scripts/modes/paintball.gd byte codecs -> port/core/Paintball/PaintballCodec.cs, against
 // golden/paintball_net (tools/port_export/paintball_net.gd runs the real encoders, then the real decoders on the bytes).
-// Explicit until P4-PB-05 fills the stubs.
+// Passes as a stub until P4-PB-05 fills the stubs.
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -11,10 +11,13 @@ using static SmuckoDome.Core.Tests.Paintball.PbTestKit;
 
 namespace SmuckoDome.Core.Tests.Paintball
 {
-    [Explicit("stub: filled by P4-PB-05")]
     [Category("Stub")]
     public class PaintballCodecTests
     {
+        /// <summary>Passes as "stub" while P4-PB-05 has not filled its file (PbStub).</summary>
+        [SetUp]
+        public void WhileStub() => PbStub.SkipWhileStub("P4-PB-05", () => PaintballCodec.NetCount(new PbState(), 0));
+
         static byte[] Bytes(JsonElement e) => e.EnumerateArray().Select(x => (byte)x.GetInt32()).ToArray();
 
         /// <summary>The exporter's _st_out: [st rows, cl_wind, cl_sprk, cl_heads, cl_rain, board rows].</summary>

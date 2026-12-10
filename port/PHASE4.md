@@ -1894,8 +1894,8 @@ slide/dive/reload/regen timers are game rules that the golden sessions (paintbal
 can pin down exactly, which they could not if 654-788 moved into a Unity MonoBehaviour (PlayMode tests only, no
 golden). Core stays engine-free (no Rigidbody, only `System.Numerics`); the Unity mode copies the Rigidbody into
 `PbBody` before the tick and applies it after, as Elevator's `ElvBody` does. The same pattern serves Deadline later.
-Test classes for PB-02..07 are in port/tests/Paintball, `[Explicit]` + `[Category("Stub")]` until each card fills its
-file (the card removes the attribute).
+Test classes for PB-02..07 are in port/tests/Paintball; each passes as "stub" (PbStub probe in [SetUp]) until its card fills its
+file, then the full golden comparison runs.
 
 ---
 

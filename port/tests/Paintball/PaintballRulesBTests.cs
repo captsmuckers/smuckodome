@@ -1,7 +1,7 @@
 // Card P4-PB-03: scripts/modes/paintball.gd round machine (part B) -> port/core/Paintball/PaintballRules.Round.cs,
 // against golden/paintball_rules/rounds.json: 16 seeded matches through the real server_tick at dt 0.1, the
 // per-player tick / problems / pickups / sync as logging hooks (tools/port_export/paintball_rules.gd SHIM_ROUND).
-// Explicit until P4-PB-03 fills the stubs (it also needs _eliminate, PaintballRules.Players.cs).
+// Passes as a stub until P4-PB-03 fills the stubs (it also needs _eliminate, PaintballRules.Players.cs).
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -14,10 +14,13 @@ using static SmuckoDome.Core.Tests.Paintball.PbTestKit;
 
 namespace SmuckoDome.Core.Tests.Paintball
 {
-    [Explicit("stub: filled by P4-PB-03")]
     [Category("Stub")]
     public class PaintballRulesBTests
     {
+        /// <summary>Passes as "stub" while P4-PB-03 has not filled its file (PbStub).</summary>
+        [SetUp]
+        public void WhileStub() => PbStub.SkipWhileStub("P4-PB-03", () => PaintballRules.RecordHistory(new PbState()));
+
         /// <summary>The exporter's SHIMS + SHIM_ROUND: what they log and count.</summary>
         sealed class Hooks : IPbRoundHooks
         {

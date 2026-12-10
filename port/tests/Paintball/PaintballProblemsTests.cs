@@ -1,6 +1,6 @@
 // Card P4-PB-06: scripts/modes/paintball.gd problems -> port/core/Paintball/PaintballProblems.cs, against
 // golden/paintball_rules/problems.json: 12 seeded sessions (sprinklers, storm + _bolt_spot, supply crates, and the
-// dog / blower / mower hooks) at 60 Hz with players moved by the script. Explicit until P4-PB-06 fills the stubs.
+// dog / blower / mower hooks) at 60 Hz with players moved by the script. Passes as a stub until P4-PB-06 fills the stubs.
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -12,10 +12,13 @@ using static SmuckoDome.Core.Tests.Paintball.PbTestKit;
 
 namespace SmuckoDome.Core.Tests.Paintball
 {
-    [Explicit("stub: filled by P4-PB-06")]
     [Category("Stub")]
     public class PaintballProblemsTests
     {
+        /// <summary>Passes as "stub" while P4-PB-06 has not filled its file (PbStub).</summary>
+        [SetUp]
+        public void WhileStub() => PbStub.SkipWhileStub("P4-PB-06", () => PaintballProblems.StopProblems(new PbState()));
+
         sealed class Hooks : IPbProblemHooks
         {
             readonly PbState _s;
