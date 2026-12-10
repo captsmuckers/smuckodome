@@ -92,6 +92,7 @@ namespace SmuckoDome.Game
             _kinds["kinematic"] = go => go.AddComponent<KinematicBody>();
             _kinds["vehicle"] = go => go.AddComponent<VehicleBody>();
             Physics = new SessionPhysics(_phys);
+            TapeSys = new World.TapeSystem(this);
             Snaps = new SnapshotSystem(net, CollectSnap, () => Mode != null && Mode.NetZones,
                 pid => Mode != null ? Mode.PeerZone(pid) : "", IsConnected, eid => Entities.TryGetValue(eid, out var e) ? e as IPuppet : null);
             if (net.IsServer)
@@ -192,6 +193,8 @@ namespace SmuckoDome.Game
                     {
                         DriveNetBots(dt);   // game.gd:377 Spectator.drive_net_bots: --bot clients play with mode.BotInput
                         Mode.ServerTick(dt);
+                        if (Mode != null)   // game.gd:382 _check_tape (S-TAPE: a no-op unless the mode sets TapeSnapLoad)
+                            CheckTape(dt);
                         if (Mode != null && Mode.Scoring != null)   // game.gd:381 mode.count_play_time (match-length pay, the card's rows)
                             Mode.Scoring.CountPlayTime(PlayersByPeer.Keys(), dt);
                         practicing = PrematchN != null && PrematchN.PracticeTick(dt);   // game.gd:384-385
@@ -532,6 +535,7 @@ namespace SmuckoDome.Game
             }
             Entities.Clear();
             PlayersByPeer.Clear();
+            TapeSys.Clear();
             if (_net.IsServer)
                 SpawnLog.Clear();
             Snaps.Reset();
@@ -622,6 +626,8 @@ namespace SmuckoDome.Game
             if (!Entities.ContainsKey(eid))
                 return;
             SpawnLog.Remove(eid);
+            if (Entities[eid] is EntityBase te)
+                TapeSys.Forget(te);   // (game.gd: its joints go at the next _check_tape)
             ClientDespawn(eid);
             Bcast(new DespawnMsg { Eid = eid }, Delivery.Reliable);
         }
@@ -744,8 +750,49 @@ namespace SmuckoDome.Game
                     o.Add(v);
             return o;
         }
-        public void Tape(IEntity a, IEntity b, int by = 0) => throw new NotImplementedException("tape: phase 3");
-        public void Untape(IEntity a, int by = 0) => throw new NotImplementedException("tape: phase 3");
-        public bool TapedTogether(IEntity a, IEntity b) => false;
+        // ------------------------------------------------------------------ duct tape (game.gd:924-1066, S-TAPE-01)
+
+        /// <summary>The tape joints (server).</summary>
+        public World.TapeSystem TapeSys { get; }
+
+        /// <summary>game.gd:924-948 tape: weld a to b (flex from the mode's TapeFlexDeg), the "tape" fx, mode.OnTape.</summary>
+        public void Tape(IEntity a, IEntity b, int by = 0)
+        {
+            if (!(a is EntityBase ea) || !(b is EntityBase eb) || Mode == null)
+                return;
+            var j = TapeSys.Tape(ea, eb, Mode.TapeFlexDeg, by);
+            if (j == null)
+                return;
+            Fx("tape", j.At, 1.0);
+            Mode.OnTape(a, b, by);
+        }
+
+        /// <summary>game.gd:999-1010 untape: every joint on a goes; by = who ripped it (0 = snapped / cleaned up).</summary>
+        public void Untape(IEntity a, int by = 0)
+        {
+            if (!(a is EntityBase ea))
+                return;
+            int n = TapeSys.Untape(ea);
+            if (n > 0)
+            {
+                Fx("poof", a.Position, 0.5);
+                if (by != 0 && Mode != null)
+                    Mode.OnUntape(a, by);
+            }
+        }
+
+        public bool TapedTogether(IEntity a, IEntity b) => a is EntityBase ea && b is EntityBase eb && TapeSys.TapedTogether(ea, eb);
+
+        /// <summary>game.gd:1025-1065 _check_tape with its snap: poof, the announce, mode.OnTapeSnap.</summary>
+        void CheckTape(double dt)
+        {
+            var mode = Mode!;
+            TapeSys.Check(dt, mode.TapeSnapLoad, mode.TapeSnapTime, (a, b, at) =>
+            {
+                Fx("poof", at, 0.8);
+                Announce("*RRRIP* The tape snapped! (tape both ends)");
+                mode.OnTapeSnap(a, b);
+            });
+        }
     }
 }

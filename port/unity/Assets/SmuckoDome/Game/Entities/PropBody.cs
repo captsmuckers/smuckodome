@@ -21,6 +21,9 @@ namespace SmuckoDome.Game.Entities
         public double Radius { get; private set; } = 0.5;
         /// <summary>prop.gd:19 state: mode-defined status, sent in the flags' second byte.</summary>
         public int State;
+        /// <summary>prop.gd data: the spawn data as given (every peer; modes read their own keys, e.g. Tape Bridge's
+        /// "span" / "sock", and tape's _attach_point reads "size").</summary>
+        public GdDict<string, object?> Data = new GdDict<string, object?>();
         double _life = -1.0;
         double _fragility = 1.0;
         /// <summary>prop.gd:135-138 data "splat": splats on what it hits once thrown (P4-S-PROP-02, the splat half).</summary>
@@ -32,6 +35,7 @@ namespace SmuckoDome.Game.Entities
         /// <summary>prop.gd:109-133 setup (physics part).</summary>
         public override void Setup(GdDict<string, object?> d)
         {
+            Data = d;
             PName = d.TryGetValue("name", out var n) && n is string s ? s : "";
             Value = GdVar.Int(d.TryGetValue("value", out var v) ? v : 0L);
             _fragility = GdVar.Float(d.TryGetValue("fragility", out var f) ? f : 1.0);

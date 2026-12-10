@@ -207,7 +207,8 @@ namespace SmuckoDome.Game.Entities
                 {
                     if ((pressed & 4) != 0)
                         ThrowLegacy();
-                    // (use held / tape: a later step)
+                    else if ((pressed & 8) != 0)
+                        UseHeld();   // player.gd:559-560 (_use_allowed: see UseHeld)
                 }
                 else
                 {
@@ -227,6 +228,8 @@ namespace SmuckoDome.Game.Entities
                     }
                     if (GrabTarget != null && (pressed & (32 | 64)) != 0)
                         GrabYaw += RotStep;
+                    if (GrabTarget != null && (pressed & 8) != 0)
+                        UseHeld();   // player.gd:575-576
                     if (GrabTarget != null)
                         Carry(dt);   // after throwing/placing, so a thrown thing doesn't get this tick's carry force
                 }
@@ -240,6 +243,66 @@ namespace SmuckoDome.Game.Entities
                 else if ((pressed & 8) != 0 && Knocked <= 0.0)
                     TryEnterVehicle();   // player.gd:585-586
             }
+        }
+
+        // ------------------------------------------------------------------ use held + tape (S-TAPE-02)
+
+        /// <summary>player.gd:1971-1988 _use_held: a mode can take Use-while-holding over (Mode.OnUseHeld, e.g. Duct Tape
+        /// Bridge); otherwise, with the mode's AllowTape: set it down at the ghost and tape it to what it lands on, or tape
+        /// it where it is. (_use_allowed = allow_tape or the mode has on_use_held: every Unity mode has the virtual, whose
+        /// default returns false, so the check is the same as doing nothing here.)</summary>
+        void UseHeld()
+        {
+            var t = GrabTarget as EntityBase;
+            if (t == null || !(Game is GameSession gs) || gs.Mode == null)
+                return;
+            if (gs.Mode.OnUseHeld(this, t))
+                return;
+            if (!gs.Mode.AllowTape || !t.Valid || !ReferenceEquals(t, GrabTarget) || t is PlayerBody)
+                return;
+            if (!Scripted)
+            {
+                var pl = PlacePlan(t);
+                if (pl != null && pl.Ok)
+                {
+                    SetDown(t, pl.Pos, pl.Rot);
+                    GrabLock = true;
+                    TapeIt(t, false);
+                    return;
+                }
+            }
+            TapeIt(t, true);
+        }
+
+        /// <summary>player.gd:2019-2040 _tape: weld t to the nearest body touching it; nothing new to tape it to = rip
+        /// the tape already on it (if rip).</summary>
+        void TapeIt(EntityBase t, bool rip)
+        {
+            if (t is PlayerBody)
+                return;
+            double rad = t is PropBody pr ? pr.Radius : 0.6;
+            EntityBase? best = null;
+            double bd = 1e9;
+            foreach (var c in Query(t.Position, (float)(rad + 0.3)))
+            {
+                if (ReferenceEquals(c, t) || c is PlayerBody || Game.TapedTogether(t, c))
+                    continue;
+                double d = Vec3.Distance(c.Position, t.Position);
+                if (d < bd)
+                {
+                    bd = d;
+                    best = c;
+                }
+            }
+            if (best == null)
+            {
+                if (rip && t.Meta.TryGetValue("taped", out var tp) && GdVar.Int(tp) > 0)
+                    Game.Untape(t, PeerId);
+                else if (rip)
+                    Game.Announce("Nothing to tape it to!");
+                return;
+            }
+            Game.Tape(t, best, PeerId);
         }
 
         /// <summary>player.gd:650-675 _kept_step.</summary>
@@ -924,6 +987,8 @@ namespace SmuckoDome.Game.Entities
                 return false;
             if (GrabbersOf(t) > 1)
                 return false;   // carried together: one player's tap must not pull it out of everyone's hands
+            if (mode != null && mode.PlacePlanFor(this, t) is Modes.PlacePlan mp && mp.Empty)
+                return false;   // mode.gd place_plan {} = no placing (Duct Tape Bridge's pieces snap with Use instead)
             return true;
         }
 
