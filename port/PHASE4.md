@@ -1458,7 +1458,7 @@ so nothing new to import (S-AUD bank). Texture: `level.png` (vote thumbnail) onl
 | P4-CC-20 | labs critter_pen 3533-3662, critter_reload 3666-3737 | `CritterCourtLabTests` (Pen, Reload) | ports 3648-3656, 3725-3736 | CC-19 | M | PC |
 | P4-CC-21 | lab critter_ui 3742-3866 | `CritterCourtLabTests` (Ui) | ports the 3835-3849 fails list | CC-18, CC-19 | M | PC |
 | P4-CC-22 | labs critter_balance 3873-4003, critter_match/_2/_3/_16 3492-3531 | `CritterCourtLabTests` (Balance, Match x4) | balance report + match fails | CC-19, S-LAB-ROUND | M | PC |
-| P4-CC-23 | lab cc_procgen 4204-4320 | `port/tests/CritterCourt/CritterCourtProcgenSweepTests.cs` (200 seeds, determinism, fallback/distinct rates, classic at seed 0; constants equal to CcRules) | dotnet test | CC-02, existing procgen | S | VM |
+| P4-CC-23 **DONE** | lab cc_procgen 4204-4320 | `port/tests/CritterCourt/CritterCourtProcgenSweepTests.cs` (200 seeds, determinism, fallback/distinct rates, classic at seed 0; constants equal to CcRules) | dotnet test | CC-02, existing procgen | S | VM |
 | P4-CC-24 | lab cc_seed_net 4324-4422, critter_court_settings | S-SMOKE scenario `--mode=critter_court --lab=cc_seed_net` + S-LAB-SETTINGS row | smoke: client hashes == host | CC-14, S-SMOKE | S | PC |
 Notes: _tick_animal (CC-08) is 204 lines of nine animal kinds, so the exporter must drive each kind on its own
 (kinds from animals.gd KINDS). The rocket ray (1110) and _grounded (1400) are the only physics queries in the rules.
