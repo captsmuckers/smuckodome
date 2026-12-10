@@ -74,6 +74,54 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest] public IEnumerator PhRules() => Run("ph_rules", 30);
         [UnityTest] public IEnumerator PhProcgen() => Run("ph_procgen", 10);
 
+        /// <summary>P4-PH-05 wired (Core PhBots.PropInput, master 79e98bf3): ph_match's 7 bots + the host (8 players); by the release every prop bot has walked to a cluster, disguised as one more of it and locked (Godot
+        /// ph_match: 19 disguises in 3 rounds of 6 props). The hunter bots (PH-06) still stand still, so the round isn't played
+        /// out here (ph_match / ph_bots wait for PH-06).</summary>
+        [UnityTest]
+        public IEnumerator PhHiders()
+        {
+            PropHuntMode.LabOverride = "ph_match";
+            try
+            {
+                using var srv = SessionPeer.Server(7843, dedicated: false, modes: new ModeRegistry());
+                srv.Manual = true;
+                srv.Session.ServerLoadMode("prop_hunt");
+                var m = (PropHuntMode)srv.Session.Mode!;
+                int ticks = 0;
+                while (!(m.S.Released && m.S.PlayT > m.S.Headstart + 0.5) && ticks < 60 * 60)
+                {
+                    for (int i = 0; i < 60; i++, ticks++)
+                        srv.Session.Tick();
+                    yield return null;
+                }
+                var ro = m.Sync();
+                var props = SmuckoDome.Core.Modes.PropHunt.PhRules.Props(m.S, ro);
+                int bots = 0, disg = 0, locked = 0;
+                var kinds = new System.Collections.Generic.List<string>();
+                foreach (var p in props)
+                {
+                    if (!m.LabBots.Contains(p.Pid))
+                        continue;
+                    bots++;
+                    if (m.S.Disg.Has(p.Pid)) { disg++; kinds.Add(SmuckoDome.Core.Modes.PropHunt.PhRules.Kinds[m.S.Disg[p.Pid]].Id); }
+                    if (m.S.Locked.Has(p.Pid)) locked++;
+                }
+                Debug.Log(GdFormat.F("PCLAB ph_hiders: %d hunters, %d prop bots, %d disguised (%s), %d locked by the release at %.1f s",
+                    (long)m.S.Its.Count, (long)bots, (long)disg, string.Join(",", kinds), (long)locked, m.S.PlayT));
+                Assert.IsTrue(m.S.Released, "the hunt started");
+                // (round 1 picks in server_start, before the players' bodies spawn: 7 bots -> one hunter, in Godot too;
+                // ph_match's "two hunters" is read at the end of round 3)
+                Assert.GreaterOrEqual(m.S.Its.Count, 1, "a hunter");
+                Assert.GreaterOrEqual(bots, 5, "the prop bots");
+                Assert.AreEqual(bots, disg, "every prop bot disguises during the head start");
+                Assert.GreaterOrEqual(locked, bots - 1, "and locks in place");
+            }
+            finally
+            {
+                PropHuntMode.LabOverride = "";
+            }
+        }
+
         /// <summary>Server + a real client (FishNet, real time): the client gets the state and builds the round's house from
         /// the plan in it.</summary>
         [UnityTest]
