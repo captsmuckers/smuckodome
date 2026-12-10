@@ -20,10 +20,11 @@ namespace SmuckoDome.Core.Modes.CookoutLine
     }
 
     /// <summary>
-    /// games/cookout_line/game.gd bots, the pure helpers (card P4-CL-05, part): OBST, _nav (around one obstacle box
-    /// at a time), _aim_at, _walk (with the stuck sidestep: one global randf), _grill_spot, _nearest_ing.
-    /// Not carded yet: _bot_tray, _crew*, _fit_order with a bot, _fetch, bot_input, _bot_think (P4-CL-06).
-    /// STUB: the gate is `Modes.CookoutLine.CookBotsTests` (golden cookout_line/bots_nav).
+    /// games/cookout_line/game.gd bots, the pure helpers (card P4-CL-05): OBST, _nav (around one obstacle box
+    /// at a time), _aim_at, _walk (with the stuck sidestep: one global randf), _grill_spot, _nearest_ing,
+    /// _bot_tray, _crew / _crew_any / _crew_role / _crew_size, _fit_order with a bot.
+    /// Not carded yet: _fetch, bot_input, _bot_think (P4-CL-06).
+    /// The gate is `Modes.CookoutLine.CookBotsTests` (golden cookout_line/bots_nav, bots_crew).
     /// </summary>
     public static class CookBots
     {
@@ -161,30 +162,105 @@ namespace SmuckoDome.Core.Modes.CookoutLine
         }
 
         /// <summary>game.gd:1522-1530 _bot_tray: the bot's tray (team members by pid, one tray each in turn), or null.</summary>
-        public static CkEnt? BotTray(CkState s, CkRoster r, int pid) =>
-            throw new NotImplementedException("P4-CL-05: port game.gd:1522-1530 _bot_tray");
+        public static CkEnt? BotTray(CkState s, CkRoster r, int pid)
+        {
+            int t = CookRules.TeamOf(r, pid);
+            var ids = CookRules.TeamIds(r, t);
+            GdSort.Natural(ids);
+            int k = Math.Max(0, ids.IndexOf(pid));
+            if (s.Trays[t].Count == 0)
+                return null;
+            return s.Ents.Get(s.Trays[t][k % s.Trays[t].Count], null!);
+        }
 
         /// <summary>game.gd:1534-1540 _crew: the bots (pids in <see cref="CkState.Bm"/>) on this tray, sorted.</summary>
-        public static List<int> Crew(CkState s, CkRoster r, int pid, CkEnt? tray) =>
-            throw new NotImplementedException("P4-CL-05: port game.gd:1534-1540 _crew");
+        public static List<int> Crew(CkState s, CkRoster r, int pid, CkEnt? tray)
+        {
+            int team = CookRules.TeamOf(r, pid);
+            var crew = new List<int>();
+            foreach (var q in r.Bodies.Values())
+            {
+                // team_players (mode.gd:651-656): teams.get(pid, -1) == team; no TeamOf for the others (it assigns).
+                if (r.Teams.Get(q.Pid, -1) != team)
+                    continue;
+                if (s.Bm.Has(q.Pid) && ReferenceEquals(BotTray(s, r, q.Pid), tray))
+                    crew.Add(q.Pid);
+            }
+            GdSort.Natural(crew);
+            return crew;
+        }
 
         /// <summary>game.gd:1543-1547 _crew_any: a bot on this tray, or 0.</summary>
-        public static int CrewAny(CkState s, CkRoster r, CkEnt? tray) =>
-            throw new NotImplementedException("P4-CL-05: port game.gd:1543-1547 _crew_any");
+        public static int CrewAny(CkState s, CkRoster r, CkEnt? tray)
+        {
+            foreach (int pid in s.Bm.Keys())
+            {
+                if (ReferenceEquals(BotTray(s, r, pid), tray))
+                    return pid;
+            }
+            return 0;
+        }
 
-        /// <summary>game.gd:1550 _crew_role.</summary>
-        public static int CrewRole(CkState s, CkRoster r, int pid, CkEnt? tray) =>
-            throw new NotImplementedException("P4-CL-05: port game.gd:1550 _crew_role");
+        /// <summary>game.gd:1550 _crew_role: this bot's place in its tray's crew (-1 when it is not on it).</summary>
+        public static int CrewRole(CkState s, CkRoster r, int pid, CkEnt? tray) => Crew(s, r, pid, tray).IndexOf(pid);
 
-        /// <summary>game.gd:1554 _crew_size.</summary>
-        public static int CrewSize(CkState s, CkRoster r, int pid, CkEnt? tray) =>
-            throw new NotImplementedException("P4-CL-05: port game.gd:1554 _crew_size");
+        /// <summary>game.gd:1554 _crew_size: how many bots are on this tray.</summary>
+        public static int CrewSize(CkState s, CkRoster r, int pid, CkEnt? tray) => Crew(s, r, pid, tray).Count;
 
         /// <summary>game.gd:1558-1581 _fit_order with a bot: like CookRules.FitOrder, but a team-mate's tray already
         /// on an order costs 100 and a next layer it can't get now costs 1000 (uses the bot's board, its
         /// <see cref="CkState.TrayOrder"/> and <see cref="NearestIng"/> with its brain, or an empty one).</summary>
-        public static List<string> FitOrderBot(CkState s, CkRoster r, List<string> tower, int pid) =>
-            throw new NotImplementedException("P4-CL-05: port game.gd:1558-1581 _fit_order (p != null)");
+        public static List<string> FitOrderBot(CkState s, CkRoster r, List<string> tower, int pid)
+        {
+            if (!r.Bodies.Has(pid))
+                return CookRules.FitOrder(s, tower);   // p = null: the board as it stands
+            int team = CookRules.TeamOf(r, pid);
+            CookRules.UseBoard(s, team);
+            var best = new List<string>();
+            double bs = 1e9;
+            foreach (var o in s.Board)
+            {
+                if (!o.HasName)
+                    continue;
+                var full = CookRules.FullOf(o);
+                if (tower.Count > full.Count)
+                    continue;
+                bool fits = true;   // GDScript full.slice(0, tower.size()) != tower compares values
+                for (int i = 0; i < tower.Count; i++)
+                {
+                    if (!string.Equals(full[i], tower[i], StringComparison.Ordinal))
+                    {
+                        fits = false;
+                        break;
+                    }
+                }
+                if (!fits)
+                    continue;
+                double sc = o.Born;
+                foreach (int id in s.Trays[team])
+                {
+                    var e = s.Ents.Get(id, null!);
+                    if (s.TrayOrder.Get(id, "") == o.Name && e != null && !ReferenceEquals(BotTray(s, r, pid), e))
+                        sc += 100.0;   // a team-mate's tray is already on it
+                }
+                if (tower.Count < full.Count)
+                {
+                    string nk = full[tower.Count];
+                    if (nk != "patty")
+                    {
+                        var bm = s.Bm.Has(pid) ? s.Bm[pid] : new CookBotBrain();
+                        if (NearestIng(s, r, pid, r.Bodies[pid].Pos, nk, -1, bm) == null)
+                            sc += 1000.0;
+                    }
+                }
+                if (sc < bs)
+                {
+                    bs = sc;
+                    best = full;
+                }
+            }
+            return best;
+        }
 
         /// <summary>game.gd:1836-1866 _nearest_ing: the nearest takeable ingredient of a kind (and stage), or null.</summary>
         public static CkEnt? NearestIng(CkState s, CkRoster r, int pid, Vector3 bodyPos, string kind, int stage, CookBotBrain bm,
