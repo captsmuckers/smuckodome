@@ -595,6 +595,11 @@ namespace SmuckoDome.Game.Entities
         /// <summary>player.gd:929-959 _upright: pitch and roll locked while you're up (Rigidbody rotation constraints).</summary>
         void Upright()
         {
+            if (AxisLock)
+            {
+                _upOwn = false;
+                return;   // (axis lock: Rb.constraints FreezeRotation, PlayerBody.Hull.cs)
+            }
             if (Freeze)
             {
                 _upOwn = false;
