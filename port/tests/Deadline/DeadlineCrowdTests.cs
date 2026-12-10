@@ -125,7 +125,7 @@ namespace SmuckoDome.Core.Tests.Deadline
                 if (pkt != null)
                     sent.Add(pkt.Select(b => (int)b).ToList());
                 if (step % 30 == 29)
-                    snaps.Add(new object[] { step, cr.Z.Values().Select(ZedOut).ToList(), cr.Flow.Sum(), cr.Crawlers });
+                    snaps.Add(new object[] { step, cr.Z.Values().Select(ZedOut).ToList(), cr.Flow.Sum(v => (long)v), cr.Crawlers });
             }
             cr.ClearAll();
             sent.Add(cr.Send().Select(b => (int)b).ToList());
