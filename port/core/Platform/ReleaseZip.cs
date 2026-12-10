@@ -73,10 +73,39 @@ namespace SmuckoDome.Core.Platform
                     n++;
                 }
             }
+            MarkUnix(tmp);
             if (File.Exists(zipPath))
                 File.Delete(zipPath);
             File.Move(tmp, zipPath);
             return n;
+        }
+
+        /// <summary>Every central directory entry says "made by Unix" (host byte 3). Mono's ZipArchive (the Unity
+        /// editor's runtime) writes FAT there, and unzip / .NET's extraction then ignore ExternalAttributes: the
+        /// executable bit was lost (found by tools/unity_rooms.sh). .NET Core on Unix already writes 3.</summary>
+        public static void MarkUnix(string zipPath)
+        {
+            byte[] b = File.ReadAllBytes(zipPath);
+            int eocd = -1;
+            for (int i = b.Length - 22; i >= Math.Max(0, b.Length - 22 - 65535); i--)
+                if (b[i] == 0x50 && b[i + 1] == 0x4b && b[i + 2] == 0x05 && b[i + 3] == 0x06)
+                {
+                    eocd = i;
+                    break;
+                }
+            if (eocd < 0)
+                throw new InvalidDataException("no end of central directory in " + zipPath);
+            int count = b[eocd + 10] | (b[eocd + 11] << 8);
+            int p = (int)(b[eocd + 16] | (b[eocd + 17] << 8) | (b[eocd + 18] << 16) | ((uint)b[eocd + 19] << 24));
+            for (int e = 0; e < count; e++)
+            {
+                if (p + 46 > b.Length || b[p] != 0x50 || b[p + 1] != 0x4b || b[p + 2] != 0x01 || b[p + 3] != 0x02)
+                    throw new InvalidDataException("bad central directory entry " + e + " in " + zipPath);
+                b[p + 5] = 3;   // version made by: host = Unix
+                int nl = b[p + 28] | (b[p + 29] << 8), xl = b[p + 30] | (b[p + 31] << 8), cl = b[p + 32] | (b[p + 33] << 8);
+                p += 46 + nl + xl + cl;
+            }
+            File.WriteAllBytes(zipPath, b);
         }
     }
 }
