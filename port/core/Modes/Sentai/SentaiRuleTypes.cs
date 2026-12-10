@@ -602,9 +602,9 @@ namespace SmuckoDome.Core.Modes.Sentai
         public static string RoundBanner() => "TEIEN SENTAI YARDRANGER";
 
         /// <summary>_new_hero(k, ci) (game.gd:785).</summary>
-        public static SentaiHero NewHero(int k, int ci) => throw new NotImplementedException("P4-SEN-02");
+        public static SentaiHero NewHero(int k, int ci) => new SentaiHero { Sq = k, Ci = ci };
 
         /// <summary>_new_squad() (game.gd:814).</summary>
-        public static SentaiSquad NewSquad() => throw new NotImplementedException("P4-SEN-02");
+        public static SentaiSquad NewSquad() => new SentaiSquad();
     }
 }
