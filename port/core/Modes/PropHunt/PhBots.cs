@@ -24,5 +24,16 @@ namespace SmuckoDome.Core.Modes.PropHunt
         {
             throw new NotImplementedException("P4-PH-05: port game.gd:1650-1848 (bot_input prop branch, _brain, _route, _steer, _decoy_nodes, find_slot, _bot_prop)");
         }
+
+        /// <summary>game.gd:1857-2101 the hunter bots (card P4-PH-06): bot_input for a hunter (_bot_hunter, _bot_hunt,
+        /// _bot_listen, _bot_look, _bot_suspect, _bot_ball_near, _bot_sweep, _off_spot over <see cref="PhState.Layout"/>,
+        /// SWEEP / HOT / WARM). <paramref name="los"/> = _bot_look's sight ray from the hunter to a prop is clear;
+        /// <paramref name="aimError"/> = BotBrain.aim_error(pid, 0.8); a throw is <see cref="PhCallKind.ThrowAt"/>.
+        /// Null = no body.</summary>
+        public static InputFrame? HuntInput(PhState s, PhRoster r, int pid, Func<int, double> skill, Func<PhBody, PhBody, bool> los,
+            Func<int, Vector3> aimError, GodotGlobalRandom g, PhEvents ev)
+        {
+            throw new NotImplementedException("P4-PH-06: port game.gd:1857-2101 (_bot_hunter, _bot_hunt, _bot_listen, _bot_look, _bot_suspect, _bot_ball_near, _bot_sweep, _off_spot)");
+        }
     }
 }

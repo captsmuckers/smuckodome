@@ -58,6 +58,93 @@ namespace SmuckoDome.Core.Tests.Modes.PropHunt
             ["locked"] = s.Locked.Keys(),
         };
 
+        /// <summary>The export's scripted sight ray (prop_hunt_rules.gd _x_los) and BotBrain.aim_error.</summary>
+        static bool Los(PhBody p, PhBody q) => GdMath.FPosMod(q.Pos.X * 1.3 + p.Pos.Z * 0.7, 1.0) < 0.6;
+
+        static Vector3 AimError(int pid) => new Vector3((float)(0.1 * (pid % 3)), 0, (float)(-0.05 * (pid % 2))) * 0.8f;
+
+        static List<object[]> HBrains(PhState s) => s.Bs.Select(kv =>
+        {
+            var b = kv.Value;
+            return new object[] { kv.Key, b.Tgt, b.TgtScore, b.Re, b.Since, b.Stuck, b.Tick, b.NoiseT, V(b.Goal), b.Checked.Keys(),
+                b.Hot.Select(x => new object[] { x.Key, x.Value }).ToList(), b.Moving.Select(x => new object[] { x.Key, x.Value }).ToList(),
+                b.Heard.Select(n => new object[] { V(n.Pos), n.T }).ToList(), b.SeenT, b.NoBall,
+                b.Probe == null ? new object[0] : new object[] { b.Probe.Value.Eid, b.Probe.Value.T },
+                b.Visited.Select(x => new object[] { x.Key, x.Value }).ToList(), b.SweepI };
+        }).ToList();
+
+        [Test]
+        public void Hunt() => Golden.Run("prop_hunt_rules", "bots_hunt", item =>
+        {
+            var g = new GodotGlobalRandom(item.In.Long("seed"));
+            var r = new PhRoster();
+            var s = new PhState { Lab = item.In.Str("lab"), Phase = "play", Released = true };
+            s.RoundSeeds.Add(item.In.Long("round_seed"));
+            foreach (var row in item.In.List("layout"))
+                s.Layout.Add(row.EnumerateArray().Select(x => x.GetDouble()).ToArray());
+            var skill = new Dictionary<int, double>();
+            int k = 0;
+            foreach (var row in item.In.List("roster"))
+            {
+                int pid = row[0].GetInt32();
+                r.Everyone.Add(pid);
+                r.Bodies[pid] = new PhBody { Pid = pid, PName = "P" + k, Pos = ModeJson.Vec(row[1]), Eid = 100 + pid };
+                skill[pid] = row[2].GetDouble();
+                if (row[3].GetBoolean())
+                    s.Its.Add(pid);
+                if (row[4].GetInt32() >= 0)
+                    s.Disg[pid] = row[4].GetInt32();
+                k++;
+            }
+            foreach (var e in item.In.List("ents"))
+            {
+                var ent = new PhEnt { Eid = e[0].GetInt32(), Kind = e[1].GetInt32(), Pos = ModeJson.Vec(e[2]), Yaw = e[3].GetDouble() };
+                s.Ents[ent.Eid] = ent;
+                if (ent.Kind >= 0)
+                    s.Decoys.Add(ent.Eid);
+                else
+                    s.Balls.Add(ent.Eid);
+            }
+            var ev = new PhEvents();
+            var steps = new List<object>();
+            foreach (var op in item.In.List("ops"))
+            {
+                s.Now += 1.0 / 60.0;
+                if (op.Str(0) == "world")
+                {
+                    foreach (var mv in op[1].EnumerateArray())
+                    {
+                        var p = r.Bodies[mv[0].GetInt32()];
+                        p.Pos = ModeJson.Vec(mv[1]);
+                        p.Vel = ModeJson.Vec(mv[2]);
+                        p.Knocked = mv[3].GetDouble();
+                        p.GrabPlayer = 0;
+                        p.GrabEnt = mv[4].GetInt32();
+                    }
+                    int bi = 0;
+                    foreach (var bv in op[4].EnumerateArray())
+                    {
+                        var b = s.Ents[s.Balls[bi++]];
+                        b.Vel = ModeJson.Vec(bv);
+                        b.Grabbers = 0;
+                    }
+                    foreach (var np in op[2].EnumerateArray())
+                        s.Noises.Add(new PhNoise(ModeJson.Vec(np), s.Now));
+                    s.Phase = op.Str(3);
+                    steps.Add(new Dictionary<string, object?> { ["frame"] = null, ["brains"] = HBrains(s) });
+                    Calls(ev);
+                    continue;
+                }
+                int hp = op.Int(1);
+                var fr = PhBots.HuntInput(s, r, hp, pid => skill.TryGetValue(pid, out var v) ? v : 0.5, Los, AimError, g, ev);
+                r.Bodies[hp].Pos = ModeJson.Vec(op[2]);
+                var calls = ev.Calls.Where(c => c.Kind == PhCallKind.ThrowAt).Select(c => (object)new object[] { "throw_at", c.Pid, V(c.Pos) }).ToList();
+                calls.AddRange(Calls(ev));
+                steps.Add(new Dictionary<string, object?> { ["frame"] = ModeJson.Frame(fr), ["calls"] = calls, ["brains"] = HBrains(s) });
+            }
+            return new { steps };
+        }, Tol.Exact);
+
         /// <summary>The export's scripted shape query (prop_hunt_rules.gd _x_blocked_at).</summary>
         static bool Blocked(Vector3 pos) => GdMath.FPosMod(pos.X * 3.1 + pos.Z * 1.7, 1.0) < 0.25;
 

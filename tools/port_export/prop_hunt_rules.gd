@@ -7,6 +7,9 @@ extends RefCounted
 ##             use_target over random scenery, _taunt_gap.
 ##   bots_props: 12 seeded runs of the prop bots (_bot_prop, find_slot with its shape query scripted, _steer, _route,
 ##             _brain), each frame fed through the real _filter_inputs (disguise / lock), card P4-PH-05.
+##   bots_hunt: 12 seeded runs of the hunter bots (_bot_hunter, _bot_hunt, _bot_listen, _bot_look with the sight ray
+##             scripted (`_x_los`), _bot_suspect, _bot_ball_near, _bot_sweep, _off_spot over LAYOUT), card P4-PH-06;
+##             BotBrain.aim_error is scripted too. Frames, calls (throw_at) and brains after every call.
 ##   sessions: 12 seeded rounds. setup_round's rules state (the layout and scenery entities are engine side), then
 ##             ops: a server tick (bodies, scenery and balls move on fixed random paths; inputs; _hold_hunters;
 ##             _filter_inputs: disguise with {use}, lock with {grab}, taunt with {slap}, speed scaling; round_tick: the
@@ -25,23 +28,32 @@ const CONSTS := ["ROUND_TIME", "HEADSTART", "TAUNT_T", "TAUNT_FAST", "LATE_T", "
 	"STUN_MAX", "SCRAPE_SPEED", "SCRAPE_R", "SCRAPE_CD", "USE_R", "USE_ANG", "USE_CD", "BALL_HIT_V", "BALL_MISS_STUN",
 	"TALK_LEVEL", "N_BALLS", "GNOME_PARTS", "GRILL_PARTS", "KINDS", "H", "X0", "X1", "ZB", "ZF", "ZY", "COUNTER_TOP",
 	"CAB_TOP", "KITCHEN_TABLE", "PATIO_TABLE", "BALLS_AT", "COUNT_Z", "COUNT_X", "TAUNTS", "DOORS", "BATH_DOOR", "WANDER",
-	"CHAMFER"]
+	"CHAMFER", "LAYOUT", "SWEEP", "HOT", "WARM"]
 const VARS := ["found", "_disg", "_locked", "_orig_shape", "_taunt_t", "_last_taunt", "_use_cd", "_scrape_cd", "_miss",
 	"_raw_b", "_decoys", "_balls", "_noises", "_bs", "_slots", "_play_t", "_released", "_now", "_headstart", "_raw_m",
-	"_orig_mass", "_lab_talk", "tags_by", "survived", "wrong_by", "taunts_by", "hit_by", "_side"]
+	"_orig_mass", "_lab_talk", "tags_by", "survived", "wrong_by", "taunts_by", "hit_by", "_side", "layout", "round_seeds"]
 const FUNCS := ["_init", "_flat", "room_of", "_player", "pname_of", "_nm", "_names", "_present_its", "is_hunter", "_props",
 	"_hunters", "bench_spot", "hiding", "freeze_in_countdown", "kind_of", "_count_spot", "_prop_spot",
 	"use_target", "timeout_winners", "round_spawn", "spawn_point", "on_player_spawned", "on_player_fell", "walk_points",
 	"round_seed", "_hold_hunters", "_filter_inputs", "_try_disguise", "_disguise", "disguise_shape", "_undisguise",
 	"_set_lock", "end_round", "round_tick", "_tick_checks", "_wrong", "_tag", "_taunt_gap", "_tick_taunts", "_taunt",
 	"_tick_scrapes", "_tick_balls", "round_lines", "_sound", "_play_sfx", "unstuck_allowed", "_brain", "_route", "_steer",
-	"_decoy_nodes", "find_slot", "_bot_prop"]
+	"_decoy_nodes", "find_slot", "_bot_prop", "_bot_hunter", "_bot_hunt", "_bot_listen", "_bot_look", "_bot_suspect",
+	"_bot_ball_near", "_bot_sweep", "_off_spot"]
 
 const SHIMS := """
 class BotBrain:
 	static var sk := {}
 	static func skill(pid: int) -> float:
 		return float(sk.get(pid, 0.5))
+	## (scripted: the real one draws from the global generator; the C# test passes the same function)
+	static func aim_error(pid: int, w: float) -> Vector3:
+		return Vector3(0.1 * (pid % 3), 0, -0.05 * (pid % 2)) * w
+
+
+## (the hunter's sight ray: scripted, the same formula as the C# test's)
+func _x_los(p, q) -> bool:
+	return fposmod(q.global_position.x * 1.3 + p.global_position.z * 0.7, 1.0) < 0.6
 
 
 ## (find_slot's shape query: scripted, the same formula as the C# test's)
@@ -63,6 +75,7 @@ class FakeShape:
 
 
 class FakeP:
+	var eid := 0
 	var peer_id := 0
 	var pname := ""
 	var global_position := Vector3.ZERO
@@ -88,6 +101,8 @@ class FakeP:
 	var global_transform: Transform3D:
 		get:
 			return Transform3D(Basis(Vector3.UP, yaw), global_position)
+	func throw_at(at: Vector3) -> void:
+		_x_log.append(["throw_at", peer_id, [at.x, at.y, at.z]])
 	func _x_turn(a: float) -> void:
 		_x_log.append(["turn", peer_id, a])
 	func knock(t: float) -> void:
@@ -209,6 +224,12 @@ func _build() -> bool:
 	var c = Cut.new()
 	var body := c.cut(PATH, {"consts": CONSTS, "vars": VARS, "funcs": FUNCS,
 		"swaps": {
+			"_bot_look": [
+				["var space := get_world_3d().direct_space_state", "var space = null"],
+				["var rq := PhysicsRayQueryParameters3D.create(eye, q.global_position + Vector3.UP * 0.2)", "pass"],
+				["rq.exclude = [p.get_rid(), q.get_rid()]", "pass"],
+				["rq.collision_mask = 1", "pass"],
+				["if space.intersect_ray(rq).is_empty():", "if _x_los(p, q):"]],
 			"find_slot": [
 				["var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state", "var space = null"],
 				["for h in space.intersect_shape(qp, 8):", "for h in _x_blocked_at(pos):"],
@@ -219,7 +240,11 @@ func _build() -> bool:
 			"pname_of": [["super(pid)", "_mode_pname_of(pid)"]],
 			"_init": [["super._init()", "pass"]]}})
 	var mode_src := c.cut("res://scripts/modes/mode.gd", {"funcs": ["players", "pname_of"], "rename": {"pname_of": "_mode_pname_of"}})
-	S = c.build("prop_hunt_rules", ["extends RefCounted", SHIMS, body, mode_src])
+	var enum_line := ""
+	for l in FileAccess.get_file_as_string(PATH).split("\n"):
+		if l.begins_with("enum { CHAIR"):
+			enum_line = l
+	S = c.build("prop_hunt_rules", ["extends RefCounted", SHIMS, enum_line, body, mode_src])
 	return S != null
 
 
@@ -399,6 +424,123 @@ func run(w) -> void:
 	for sc in 12:
 		items.append(_prop_bots(g, sc))
 	w.write_case("bots_props", SRC, items)
+
+	items = []
+	for sc in 12:
+		items.append(_hunt_bots(g, sc))
+	w.write_case("bots_hunt", SRC, items)
+
+
+func _hbrains(m) -> Array:
+	var out: Array = []
+	for pid in m._bs:
+		var b: Dictionary = m._bs[pid]
+		var heard: Array = []
+		for n in b.get("heard", []):
+			heard.append([_vv(n.pos), n.t])
+		var pr: Dictionary = b.get("probe", {})
+		out.append([pid, b.tgt, float(b.get("tgt_score", 0.0)), b.re, b.since, b.stuck, b.tick, b.noise_t, _vv(b.goal),
+			b.checked.keys(), _pairs(b.get("hot", {})), _pairs(b.get("moving", {})), heard, float(b.get("seen_t", -1.0)),
+			bool(b.get("no_ball", false)), [] if pr.is_empty() else [pr.eid, pr.t], _pairs(b.get("visited", {})),
+			int(b.get("sweep_i", -1))])
+	return out
+
+
+func _hunt_bots(g: RandomNumberGenerator, sc: int) -> Dictionary:
+	var m = S.new()
+	var s := 5700 + sc
+	seed(s)
+	m.BotBrain.sk = {}
+	m.Net.lab = ["", "", "ph_bots", "ph_tag"][g.randi_range(0, 3)]
+	var lab: String = m.Net.lab
+	m.round_seeds = [0] if g.randf() < 0.6 else [77]
+	var roster: Array = []
+	var n_h := 1 if g.randf() < 0.7 else 2
+	var n_p := g.randi_range(1, 5)
+	for k in n_h + n_p:
+		var pid := (10 + k) if k < n_h else (30 + k)
+		var pos := _rand_pos(g)
+		m._x_every.append(pid)
+		var p = _add_body(m, pid, pos, "P%d" % k)
+		p.eid = 100 + pid
+		m.game.entities[p.eid] = p
+		if k < n_h:
+			m._its.append(pid)
+		var sk := snappedf(g.randf_range(0.2, 1.0), 0.01)
+		m.BotBrain.sk[pid] = sk
+		var dk := -1
+		if k >= n_h and g.randf() < 0.7:
+			dk = g.randi_range(0, 18)
+			m._disg[pid] = dk
+		roster.append([pid, _vv(pos), sk, k < n_h, dk])
+	var ents: Array = []
+	for j in g.randi_range(6, 14):
+		var kind := g.randi_range(0, 18)
+		var row: Array = m.LAYOUT[g.randi_range(0, m.LAYOUT.size() - 1)]
+		var pos := _q(Vector3(row[1], 0.5, row[2]) if g.randf() < 0.6 else _rand_pos(g))
+		if g.randf() < 0.6:
+			kind = int(row[0])
+		_ent(m, 200 + j, kind, pos, 0.0)
+		m._decoys.append(200 + j)
+		ents.append([200 + j, kind, _vv(pos), 0.0])
+	for j in 3:
+		var pos := _q(m.BALLS_AT + Vector3(-0.9 + j * 0.45, 0.2, 0))
+		_ent(m, 300 + j, -1, pos, 0.0)
+		m._balls.append(300 + j)
+		ents.append([300 + j, -1, _vv(pos), 0.0])
+	m.phase = "play"
+	m._released = true
+	var ops: Array = []
+	var steps: Array = []
+	var pids: Array = m.game.players_by_peer.keys()
+	for k in 160:
+		m._now += 1.0 / 60.0
+		var roll := g.randf()
+		if roll < 0.12:
+			var moves: Array = []
+			for pid in pids:
+				var p = m.game.players_by_peer[pid]
+				if g.randf() < 0.4:
+					p.global_position = _rand_pos(g)
+				p.linear_velocity = _q(Vector3(g.randf_range(-3, 3), 0, g.randf_range(-3, 3)) * (1.0 if g.randf() < 0.5 else 0.1))
+				p.knocked = 0.0 if g.randf() < 0.9 else 0.5
+				var gt := 0
+				if m._its.has(pid) and g.randf() < 0.3:
+					var opts: Array = m._balls + m._decoys
+					gt = opts[g.randi_range(0, opts.size() - 1)]
+				p.grab_target = m.game.entities[gt] if gt != 0 else null
+				moves.append([pid, _vv(p.global_position), _vv(p.linear_velocity), p.knocked, gt])
+			var bvs: Array = []
+			for id in m._balls:
+				var b = m.game.entities[id]
+				b.linear_velocity = Vector3.ZERO if g.randf() < 0.8 else Vector3(3, 0, 0)
+				b.set_meta("grabbers", 0)
+				bvs.append(_vv(b.linear_velocity))
+			var noises: Array = []
+			for j in g.randi_range(0, 2):
+				var np := _rand_pos(g)
+				m._noises.append({"pos": np, "t": m._now})
+				noises.append(_vv(np))
+			m.phase = "play" if g.randf() < 0.95 else "countdown"
+			ops.append(["world", moves, noises, m.phase, bvs])
+			steps.append({"frame": null, "brains": _hbrains(m)})
+			_drain(m)
+			continue
+		var pid: int = m._its[g.randi_range(0, m._its.size() - 1)]
+		var p = m.game.players_by_peer[pid]
+		var d: Dictionary = m._bot_hunter(pid, p, m._now)
+		var fr = null
+		if not d.is_empty():
+			fr = {"m": Cut.v2(d.get("m", Vector2.ZERO)), "r": Cut.v2(d.get("r", Vector2.ZERO)),
+				"a": Cut.v3(d.get("a", Vector3(0, 0, -1))), "b": int(d.get("b", 0))}
+			var mv: Vector2 = d.get("m", Vector2.ZERO)
+			p.global_position = _q(p.global_position + Vector3(mv.x, 0, mv.y) * 0.25)
+		ops.append(["bot", pid, _vv(p.global_position)])
+		steps.append({"frame": fr, "calls": _drain(m), "brains": _hbrains(m)})
+	for q in m.game.players_by_peer:
+		m.game.players_by_peer[q].grab_target = null
+	return {"id": "hunt_bots#%d seed=%d lab=%s" % [sc, s, lab], "in": {"seed": s, "lab": lab, "round_seed": m.round_seeds[0],
+		"roster": roster, "ents": ents, "layout": m.layout, "ops": ops}, "out": {"steps": steps}}
 
 
 func _pbrains(m) -> Array:
