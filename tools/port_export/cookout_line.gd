@@ -15,6 +15,8 @@ extends RefCounted
 ##             tray-respawn queue, slot refills (_fill_slot when a slot's wait is over), timeout_winners and
 ##             round_lines after every op.
 ## Built from the real source with tools/port_export/_cut.gd (game.gd does not compile under --script).
+##   bots_nav: the bots' pure helpers (card P4-CL-05, part): _nav (around OBST), _aim_at, _walk sequences (stuck
+##             sidestep: global randf; the brain's pos / pos_t / side_t / side_dir), _grill_spot, _nearest_ing.
 ##   trays:    6 seeded rounds of trays moving about (to the windows, the grass, away from their table, gone), towers
 ##             on them: _tick_trays (home after TRAY_HOME_T, respawns) and _tick_windows (serve at a hatch).
 ## Not here: the towers' physics (_tick_towers, snaps, leans, swipes), bots.
@@ -28,7 +30,7 @@ const CONSTS := ["COOK_T", "BURN_T", "BELT_V", "JOLT_TOPPLE", "TRAY_JOLT", "LEAN
 	"PTS_SLOPPY", "LAST_CALL", "BURNT_LIFE", "REFILL_T", "TRAY_RESPAWN", "TRAY_HOME_T", "FLEX_DEG", "TRAY_MASS", "STEADY_P",
 	"STEADY_V", "GRAB_GRACE", "SNAP_GRACE", "RELEASE_GRACE", "THROW_K", "TRAY_JOLT_HELD", "STEADY_K", "STEADY_D", "BELT_X",
 	"TABLE_X", "TABLE_Z", "WIN_X", "WIN_Z", "GRATE_LO", "GRATE_HI", "BOARD_DX", "ING", "PATTY_NAME", "SHORT", "TIERS",
-	"BUN", "PATTY_COL"]
+	"BUN", "PATTY_COL", "OBST", "BOT_TURN"]
 const VARS := ["clock", "stacks", "trays", "_tray_queue", "cook", "_steam_t", "ings", "boards", "board", "decks", "belt_t",
 	"belt_dt", "belt_cap", "team_pts", "burgers", "perfect_n", "t_reached", "last_call", "_flare_t", "_lean", "topples",
 	"rejects", "served", "cooked", "thefts", "wrecks", "alleyoops", "drops", "burnt", "poisoned", "_board_dirty",
@@ -38,13 +40,15 @@ const FUNCS := ["_init", "side", "round_spawn", "home_dir", "bench_spot", "_slot
 	"tower_kinds", "_hatch", "serve", "_despawn_tray", "_belt_box", "_refill_deck", "setup_round", "_board_text",
 	"timeout_winners", "round_lines", "_seg_hits", "_inside", "_fit_order", "_ing_data", "spawn_ing", "_tick_belts",
 	"_clear_stale_belt", "_on_grill", "_over_grill", "_tick_grill", "_swap_patty", "_flare_up", "_tick_cleanup", "_poof_ing",
-	"on_prop_fell", "_tick_trays", "_tick_windows"]
+	"on_prop_fell", "_tick_trays", "_tick_windows", "_flat", "_nav", "_grill_spot", "_nearest_ing", "_aim_at", "_walk"]
 
 const SHIMS := """
 const TEAM_NAMES := ["RED", "BLUE"]
 
 
 class FakeP:
+	var global_position := Vector3.ZERO
+	var aim_flat := Vector3(0, 0, -1)
 	var peer_id := 0
 	var pname := ""
 	var grab_target = null
@@ -184,9 +188,6 @@ var _bm := {}
 func _bot_tray(_pid: int):
 	return null
 
-
-func _nearest_ing(_p, _kind: String, _team: int, _bm0: Dictionary):
-	return null
 """
 
 var S = null
@@ -387,6 +388,101 @@ func run(w) -> void:
 	for sc in 6:
 		items.append(_trays(g, sc))
 	w.write_case("trays", SRC, items)
+
+	w.write_case("bots_nav", SRC, _bots_nav(g))
+
+
+func _bots_nav(g: RandomNumberGenerator) -> Array:
+	var m = S.new()
+	var items: Array = []
+	for k in 400:
+		var a := _q(Vector3(g.randf_range(-15, 15), 1.0, g.randf_range(-9, 9)))
+		var b := _q(Vector3(g.randf_range(-15, 15), g.randf_range(0.5, 1.5), g.randf_range(-9, 9)))
+		items.append({"id": "nav#%d" % k, "in": {"kind": "nav", "a": _vv(a), "b": _vv(b)}, "out": {"way": _vv(m._nav(a, b))}})
+	for k in 200:
+		var p = m.FakeP.new()
+		p.global_position = _q(Vector3(g.randf_range(-15, 15), 1.0, g.randf_range(-9, 9)))
+		var at := _q(Vector3(g.randf_range(-15, 15), g.randf_range(0, 3), g.randf_range(-9, 9)))
+		var b: int = [0, 2, 4, 8, 6, 12][g.randi_range(0, 5)]
+		var d: Dictionary = m._aim_at(p, at, b)
+		items.append({"id": "aim#%d" % k, "in": {"kind": "aim", "p": _vv(p.global_position), "at": _vv(at), "b": b},
+			"out": {"m": Cut.v2(d.m), "a": _vv(d.a), "b": d.b}})
+	for k in 12:
+		var s := 6500 + k
+		seed(s)
+		var p = m.FakeP.new()
+		p.global_position = _q(Vector3(g.randf_range(-12, 12), 1.0, g.randf_range(-8, 8)))
+		p.aim_flat = _q(Vector3(g.randf_range(-1, 1), 0, g.randf_range(-1, 1)))
+		var t0 := snappedf(g.randf_range(0.0, 50.0), 1.0 / 64.0)
+		var bm := {"pos": p.global_position, "pos_t": t0, "side_t": 0.0}
+		var start := _vv(p.global_position)
+		var ops: Array = []
+		var outs: Array = []
+		var t := t0
+		for j in 90:
+			t += 1.0 / 60.0
+			if g.randf() < 0.7:
+				p.global_position = _q(p.global_position + Vector3(g.randf_range(-0.03, 0.03), 0, g.randf_range(-0.03, 0.03)))
+			var to = _q(Vector3(g.randf_range(-14, 14), 1.0, g.randf_range(-9, 9))) if j % 30 == 0 or ops.is_empty() else ops[-1][2]
+			if to is Array:
+				to = Vector3(to[0], to[1], to[2])
+			var stop: float = [0.0, 0.1, 0.3][j % 3]
+			var face := Vector3.ZERO if g.randf() < 0.7 else Vector3(1, 0, 0)
+			p.grab_target = null if g.randf() < 0.8 else RefCounted.new()
+			var d: Dictionary = m._walk(p, bm, t, to, stop, face)
+			ops.append([t, _vv(p.global_position), _vv(to), stop, _vv(face), p.grab_target != null])
+			outs.append({"m": Cut.v2(d.m), "a": _vv(d.a), "b": d.b, "bm": [_vv(bm.pos), bm.pos_t, bm.side_t, float(bm.get("side_dir", 1.0))]})
+		p.grab_target = null
+		items.append({"id": "walk#%d seed=%d" % [k, s], "in": {"kind": "walk", "seed": s, "start": start, "aim_flat": _vv(p.aim_flat), "t0": t0,
+			"ops": ops}, "out": {"steps": outs}})
+	for k in 200:
+		m = S.new()
+		m.clock = snappedf(g.randf_range(0.0, 60.0), 0.25)
+		var ents: Array = []
+		var kinds := ["patty", "bun_b", "bun_t", "cheese", "lettuce", "tomato", "pickle"]
+		for j in g.randi_range(0, 10):
+			var e = m.FakeE.new()
+			e.eid = 3000 + j
+			var kd: String = kinds[g.randi_range(0, kinds.size() - 1)]
+			e.data = {"kind": kd}
+			e.state = g.randi_range(0, 2) if kd == "patty" else 0
+			var r := g.randf()
+			if r < 0.3:
+				e.global_position = _q(Vector3(g.randf_range(-1.8, 1.8), g.randf_range(0.9, 1.4), g.randf_range(-0.9, 0.9)))
+			elif r < 0.5:
+				e.global_position = _q(Vector3(m.side(g.randi_range(0, 1)) * m.BELT_X + g.randf_range(-0.5, 0.5), 1.2, g.randf_range(-9, -2)))
+			else:
+				e.global_position = _q(Vector3(g.randf_range(-16, 16), g.randf_range(-1, 2), g.randf_range(-10, 10)))
+			if g.randf() < 0.1:
+				e.set_meta("on_tray", 1)
+			e.set_meta("grabbers", 1 if g.randf() < 0.1 else 0)
+			e.set_meta("from", g.randi_range(-1, 1))
+			if g.randf() < 0.3:
+				e.set_meta("placed_by", 30 + g.randi_range(0, 3))
+			if g.randf() < 0.5:
+				e.set_meta("last_toucher", 30 + g.randi_range(0, 3))
+			m.game.entities[e.eid] = e
+			m.ings[e.eid] = 0.0
+			ents.append([e.eid, kd, e.state, _vv(e.global_position), e.has_meta("on_tray"), e.get_meta("grabbers"), e.get_meta("from"),
+				int(e.get_meta("placed_by", 0)), int(e.get_meta("last_toucher", 0))])
+		var p = m.FakeP.new()
+		p.peer_id = 30 + g.randi_range(0, 3)
+		var team := g.randi_range(0, 1)
+		m.teams[p.peer_id] = team
+		p.global_position = _q(Vector3(g.randf_range(-14, 14), 1.0, g.randf_range(-9, 9)))
+		var ban := {}
+		for id in m.ings:
+			if g.randf() < 0.1:
+				ban[id] = m.clock + g.randf_range(-3.0, 3.0)
+		var kind: String = kinds[g.randi_range(0, kinds.size() - 1)]
+		var stage := g.randi_range(-1, 2)
+		var own := g.randf() < 0.3
+		var mine: int = 0 if g.randf() < 0.7 else p.peer_id
+		var best = m._nearest_ing(p, kind, stage, {"ban": ban}, own, mine)
+		items.append({"id": "ing#%d" % k, "in": {"kind": "ing", "clock": m.clock, "ents": ents, "pid": p.peer_id, "team": team,
+			"p": _vv(p.global_position), "ban": _pairs(ban), "want": kind, "stage": stage, "own": own, "mine": mine},
+			"out": {"eid": best.eid if best != null else -1, "spots": [_vv(m._grill_spot(0)), _vv(m._grill_spot(1))]}})
+	return items
 
 
 func _tstate(m) -> Dictionary:
