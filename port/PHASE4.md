@@ -2063,11 +2063,11 @@ it hooks the S-FW input order.
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
 | P4-DL-01 **done** | game.gd:69-247 (consts, state), interface design from engine calls in 405-4360 | port/core/Deadline/DeadlineTables.cs, DeadlineState.cs, IDeadlineHost.cs | DeadlineTablesTests (const spot checks; 4 tests pass) | Grid/Floor (done) | M | VM |
-| P4-DL-02 | exporter: floor.gd helpers + game.gd statics/rays/wire + stings + minimap plan | tools/port_export/deadline_rules.gd (areas `deadline_floor2`, `deadline_rules`, `deadline_wire`, `deadline_stings`, `deadline_map`) + golden | golden files | 01 | M | VM |
+| P4-DL-02 **done** | exporter: floor.gd helpers + game.gd statics/rays/wire + stings + minimap plan | tools/port_export/deadline_floor2.gd, deadline_rules.gd, deadline_wire.gd, deadline_stings.gd, deadline_map.gd (one file per area; shared `_deadline_game.gd` cuts game.gd) + golden (19 cases, export twice identical); stubs + tests for 03-09: DeadlineFloorTests (Tables / Helpers+Rules), DeadlineBasicsTests (Statics, Players, Picks, Box), DeadlineHitsTests (Rays, Wobble, Seen, Hits), DeadlineWireTests (Codes, Pack, State, ClBox), DeadlineStingsTests, DeadlineMapTests; fakes in port/tests/Deadline/DeadlineFakes.cs | golden files | 01 | M | VM |
 | P4-DL-03 | floor.gd:54-56, 103-247 | port/core/Deadline/Floor.Tables.cs | DeadlineFloorTests.Tables (`deadline_floor2`) | 02 | S | VM |
 | P4-DL-04 | floor.gd:269-290, 300-415, 499-503, 564-581 | Floor.Rules.cs | DeadlineFloorTests.Rules (door_costs, 200 box_start seeds, perk_order/_ok, gaps) | 03, Procgen/Seeded | S | VM |
 | P4-DL-05 | game.gd ranges of card 05 + 2446-2492 (~280, two files) | DeadlineRules.Basics.cs, DeadlineRules.Box.cs | DeadlineBasicsTests (`deadline_rules`) | 01, 02, 04 | S | VM |
-| P4-DL-06 | game.gd:1995-2122, 2167-2202, 2340-2364 | DeadlineHits.cs | DeadlineHitsTests (`deadline_rules` rays) | 01, 02 | S | VM |
+| P4-DL-06 | game.gd:1995-2122, 2167-2202, 2340-2364 | DeadlineHits.cs (+ ZHistory) and DeadlineRules.Hits.cs (_headshot, _hit, _earn, _mark, _bot_vary) | DeadlineHitsTests (`deadline_rules` rays, wobble, seen, hits) | 01, 02 | S | VM |
 | P4-DL-07 | game.gd:4454-4626 (payload build; the send stays engine) | DeadlineWire.cs | DeadlineWireTests (`deadline_wire` round-trip) | 05 | S | VM |
 | P4-DL-08 | stings.gd:13-108 | Stings.cs (float PCM) | DeadlineStingsTests (`deadline_stings` sample hashes) | 02 | S | VM |
 | P4-DL-09 | minimap.gd:119-165, 320-357 | MinimapPlan.cs (pixel grid, xform) | DeadlineMapTests (`deadline_map`) | 03 | S | VM |
