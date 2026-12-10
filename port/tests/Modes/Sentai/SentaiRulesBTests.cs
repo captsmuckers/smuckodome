@@ -389,5 +389,46 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
                 }
             }
         }
+
+        // ------------------------------------------------------------------ B4 squad (P4-SEN-11)
+        [Test]
+        public void Squad()
+        {
+            foreach (var item in Golden.Items(Area, "squad"))
+            {
+                var s = Fight(item);
+                s.Phase = "play";
+                var prev = new Dictionary<int, int>();
+                var steps = item.Out.List("steps");
+                for (int si = 0; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    var op = st.Get("op");
+                    if (!Common(s, op))
+                    {
+                        switch (op[0].GetString())
+                        {
+                            case "press":
+                                foreach (int qid in op[2].IntList())
+                                    s.SQ[op[1].GetInt32()].Press[qid] = s.Now;
+                                break;
+                            case "tick":
+                            {
+                                double dt = op[1].GetDouble();
+                                var prs = PilotInputs(s, op[2], prev);
+                                s.Now += dt;
+                                for (int k = 0; k < s.SQ.Count; k++)
+                                    SentaiRules.SquadTick(s, k, dt, prs);
+                                break;
+                            }
+                            default:
+                                Assert.Fail("op " + op[0]);
+                                break;
+                        }
+                    }
+                    SentaiFixture.Check(item, si, st, s);
+                }
+            }
+        }
     }
 }
