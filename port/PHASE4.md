@@ -796,6 +796,17 @@ plus UI impact_heavy/boom/jingle/click (563-566) and music `The_Builder.ogg`. No
 Risks: the "nobody can jump the drain" guarantee depends on the player jump arc vs OPEN_MAX_V 3.5 (26-27, 774-779).
 bridge_rules guards it. The cantilever snap model lives in game.gd `_check_tape` (1025-1065, S-TAPE), not here.
 
+**TB-02..12 + S-TAPE-01/02 done (VM, 2026-12-10; Unity BridgeLabTests 12/12 incl. BridgeNet, TapeLabTests 2/2,
+ModeSettingsLabTests.BridgeSettings).** S-TAPE is `Game/World/TapeSystem.cs` (GameSession.TapeSys; Tape/Untape/
+TapedTogether forward to it, `CheckTape` runs after the mode's tick) with use-held tape in PlayerBody.Hands; Tug's
+`Rope.Tape` can move onto it later. PhysX needed no projection for planks (both ends on frozen anchors; solver
+iterations raised on taped bodies). Judgement calls: results_text and the slot helpers live in the mode (TB-01's Core
+half not done); GameSession has no `_check_falls`, so the mode checks kill_y itself; prop spawn data is kept as
+`PropBody.Data` (span/sock reach clients). Differences from Godot: 5 tapes instead of 4 in bridge/bridge_idle (Jolt's
+same-frame query misses the adjoining plank), Unity's host steps onto the planks (Godot's stops at the bank edge).
+Not done: S-TAPE-03 (Godot draws no strip: only the "tape" fx, and fx are stubs), the client wall sounds, models,
+Build.Paint, music, safe_spot in unstuck, S-SMOKE; the ghost (ClientFrame) waits for a client mode-frame hook.
+
 ---
 
 ### Fire Wars (`scripts/modes/firefighters.gd`, 1695 lines, base mode.gd) - code FF
