@@ -14,8 +14,7 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
 {
     public partial class SentaiRulesBTests
     {
-        const string Area = "sentai_squad";
-
+        
         /// <summary>sentai_squad.gd _fight: setup_round, the kaiju's K.pos at its body (the heroes' new spots are the
         /// scenario's "moved").</summary>
         static SentaiState Fight(GoldenItem item)
@@ -108,7 +107,7 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
         [Test]
         public void HeroB()
         {
-            foreach (var item in Golden.Items(Area, "hero_b"))
+            foreach (var item in Golden.Items("sentai_squad", "hero_b"))
             {
                 var s = Fight(item);
                 s.Phase = "play";
@@ -178,7 +177,7 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
         [Test]
         public void Special()
         {
-            foreach (var item in Golden.Items(Area, "special"))
+            foreach (var item in Golden.Items("sentai_squad", "special"))
             {
                 var s = Fight(item);
                 s.Phase = "play";
@@ -242,7 +241,7 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
         [Test]
         public void HeroA()
         {
-            foreach (var item in Golden.Items(Area, "hero_a"))
+            foreach (var item in Golden.Items("sentai_squad", "hero_a"))
             {
                 var s = Fight(item);
                 s.Phase = "play";
@@ -287,7 +286,7 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
         [Test]
         public void RobotHits()
         {
-            foreach (var item in Golden.Items(Area, "robot_hits"))
+            foreach (var item in Golden.Items("sentai_squad", "robot_hits"))
             {
                 var s = Fight(item);
                 s.Phase = "play";
@@ -356,7 +355,7 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
         [Test]
         public void Robot()
         {
-            foreach (var item in Golden.Items(Area, "robot"))
+            foreach (var item in Golden.Items("sentai_squad", "robot"))
             {
                 var s = Fight(item);
                 s.Phase = "play";
@@ -394,7 +393,7 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
         [Test]
         public void Squad()
         {
-            foreach (var item in Golden.Items(Area, "squad"))
+            foreach (var item in Golden.Items("sentai_squad", "squad"))
             {
                 var s = Fight(item);
                 s.Phase = "play";
@@ -433,7 +432,7 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
 
         // ------------------------------------------------------------------ B8 routing / prompts (P4-SEN-15)
         [Test]
-        public void Route() => Golden.Run(Area, "route", item =>
+        public void Route() => Golden.Run("sentai_squad", "route", item =>
         {
             var s = new SentaiState();
             SentaiRules.BuildCity(s, SentaiFixture.Layout(item.In.Long("lseed")));
@@ -462,7 +461,7 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
         [Test]
         public void Prompt()
         {
-            foreach (var item in Golden.Items(Area, "prompt"))
+            foreach (var item in Golden.Items("sentai_squad", "prompt"))
             {
                 var s = Fight(item);
                 s.Phase = "play";
@@ -494,7 +493,7 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
         [Test]
         public void Bots()
         {
-            foreach (var item in Golden.Items(Area, "bots"))
+            foreach (var item in Golden.Items("sentai_squad", "bots"))
             {
                 var s = Fight(item);
                 s.Phase = "play";
@@ -552,7 +551,7 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
         [Test]
         public void Matches()
         {
-            foreach (var item in Golden.Items(Area, "matches"))
+            foreach (var item in Golden.Items("sentai_squad", "matches"))
             {
                 var s = SentaiFixture.Setup(item.In);
                 SentaiRules.SetupRound(s, 1);
