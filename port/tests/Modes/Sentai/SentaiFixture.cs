@@ -249,6 +249,7 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
                         case "_now": s.Now = D(v); break;
                         case "_flat": s.Flat = D(v); break;
                         case "phase": s.Phase = v.GetString()!; break;
+                        case "_lab_dmg": s.LabDmg = D(v); break;
                         default: throw new ArgumentException("set g " + f);
                     }
                     break;

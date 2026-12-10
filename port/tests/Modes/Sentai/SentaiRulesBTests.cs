@@ -487,5 +487,93 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
                 }
             }
         }
+
+        static object? Frame(SentaiInput? f) => f == null ? null : (object)new object?[] { V(f.M), V(f.R), V(f.A), f.B };
+
+        // ------------------------------------------------------------------ B7 bots (P4-SEN-14)
+        [Test]
+        public void Bots()
+        {
+            foreach (var item in Golden.Items(Area, "bots"))
+            {
+                var s = Fight(item);
+                s.Phase = "play";
+                var steps = item.Out.List("steps");
+                for (int si = 0; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    var op = st.Get("op");
+                    if (st.Has("now"))
+                        s.Now = st.Get("now").GetDouble();
+                    if (Common(s, op))
+                    {
+                        SentaiFixture.Check(item, si, st, s);
+                        continue;
+                    }
+                    switch (op[0].GetString())
+                    {
+                        case "place":
+                            foreach (var e in op[1].EnumerateArray())
+                            {
+                                var b = s.Bodies[e[0].GetInt32()];
+                                b.Pos = SentaiFixture.Vec(e[1]);
+                                b.Knocked = e[2].GetDouble();
+                            }
+                            SentaiFixture.Check(item, si, st, s);
+                            break;
+                        case "bot":
+                        {
+                            s.Phase = op[2].GetString()!;
+                            var f = SentaiRules.BotInput(s, op[1].GetInt32(), 0.0);
+                            s.Phase = "play";
+                            Golden.Check(item, Frame(f), $"steps[{si}].frame", Tol.Exact);
+                            Golden.Check(item, new object[]
+                            {
+                                s.K.Select(kv => new object[] { kv.Key, kv.Value.BMode, kv.Value.BModeT }).ToList(),
+                                s.Routes.Select(kv => new object[] { kv.Key, kv.Value.T, V(kv.Value.At) }).ToList(),
+                            }, $"steps[{si}].brain", Tol.Exact);
+                            Golden.Check(item, Calls(s), $"steps[{si}].calls", Tol.Exact);
+                            break;
+                        }
+                        default:
+                            Assert.Fail("op " + op[0]);
+                            break;
+                    }
+                }
+                var pj = item.Out.List("pj");
+                Golden.Check(item, pj.Select(e => new object[] { e[0].GetInt32(), e[1].GetInt32(), e[2].GetDouble(), e[3].GetDouble(), e[4].GetDouble(),
+                    SentaiRules.Jit(e[0].GetInt32(), e[1].GetInt32(), 1.25), SentaiRules.Pulse(e[2].GetDouble(), e[3].GetDouble(), e[4].GetDouble()),
+                    SentaiRules.HashVector2i(e[0].GetInt32(), e[1].GetInt32()) }).ToList(), "pj", Tol.Exact);
+            }
+        }
+
+        /// <summary>Whole matches: round_tick with the bots driving the fillers, people's random inputs and the fake
+        /// world (logged). The state message is in the golden every 10th tick only.</summary>
+        [Test]
+        public void Matches()
+        {
+            foreach (var item in Golden.Items(Area, "matches"))
+            {
+                var s = SentaiFixture.Setup(item.In);
+                SentaiRules.SetupRound(s, 1);
+                s.Phase = "play";
+                foreach (var o in item.In.List("pre"))
+                    SentaiFixture.Set(s, o);
+                var steps = item.Out.List("steps");
+                SentaiFixture.Check(item, 0, steps[0], s);
+                for (int si = 1; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    var op = st.Get("op");
+                    SentaiFixture.World(s, op[2]);
+                    foreach (var e in op[3].EnumerateArray())
+                        SentaiFixture.Input(s, e);
+                    SentaiRules.RoundTick(s, op[1].GetDouble());
+                    if ((si - 1) % 10 != 0)
+                        s.Calls.RemoveAll(c => c.Kind == SentaiCallKind.St);
+                    SentaiFixture.Check(item, si, st, s);
+                }
+            }
+        }
     }
 }
