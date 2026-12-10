@@ -82,66 +82,165 @@ namespace SmuckoDome.Core.Modes.TugOfWar
         // ------------------------------------------------------------------ card 84 (A)
 
         /// <summary>tug_of_war.gd:154-155 _side: RED pulls to -x, BLUE to +x.</summary>
-        public static double Side(int t) => throw new NotImplementedException();
+        public static double Side(int t) => t == 0 ? -1.0 : 1.0;
 
         /// <summary>tug_of_war.gd:159-160 win_x: WIN_X, sliding in to SD_WIN_X over the last SD_FROM s.</summary>
-        public static double WinX(double roundLeft) => throw new NotImplementedException();
+        public static double WinX(double roundLeft) =>
+            GdMath.Lerp(WinX0, SdWinX, GdMath.Clamp((SdFrom - roundLeft) / SdFrom, 0.0, 1.0));
 
         /// <summary>tug_of_war.gd:186-190 mallet_angle: up over 70% of the beat, then down.</summary>
         public static double MalletAngle(double ph)
         {
-            throw new NotImplementedException();
+            if (ph < 0.7)
+                return MalletUp * Math.Sin(ph / 0.7 * GdMath.PI * 0.5);
+            double f = (ph - 0.7) / 0.3;
+            return MalletUp * (1.0 - f * f);
         }
 
         /// <summary>tug_of_war.gd:236-237 _pile_spot: balloon n of team t's pile.</summary>
-        public static Vector3 PileSpot(int t, int n) => throw new NotImplementedException();
+        public static Vector3 PileSpot(int t, int n) => new Vector3(
+            (float)(Side(t) * (12.6 + (n % 2) * 0.5)),
+            0.3f,
+            (float)(2.2 + n * 0.55));
 
         /// <summary>tug_of_war.gd:89-94 spawn_point: pairs along the rope; one randf_range draw for the jitter.</summary>
         public static Vector3 SpawnPoint(int team, int idx, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            double side = Side(team);
+            int i = idx / 2;
+            double x = side * (5.0 + (i / 2 % 4) * 1.1);
+            double z = (i % 2 == 0 ? 0.9 : -0.9) + g.RandfRange(-0.1, 0.1);
+            return new Vector3((float)x, 1.3f, (float)z);
         }
 
         /// <summary>mode.gd:651-656 team_players: the players of team t, in players() order.</summary>
         public static List<TgBody> TeamPlayers(IReadOnlyList<TgBody> players, int t)
         {
-            throw new NotImplementedException();
+            var outList = new List<TgBody>();
+            foreach (var p in players)
+                if (p.Team == t)
+                    outList.Add(p);
+            return outList;
         }
 
         /// <summary>tug_of_war.gd:279-281 _slot_of: twice your place among your team.</summary>
-        public static int SlotOf(IReadOnlyList<TgBody> players, TgBody p) => throw new NotImplementedException();
+        public static int SlotOf(IReadOnlyList<TgBody> players, TgBody p) =>
+            Math.Max(0, TeamPlayers(players, p.Team).IndexOf(p)) * 2;
 
         /// <summary>tug_of_war.gd:452-457 _anchor_near: team t's stump if it exists (<paramref name="stumps"/> =
         /// how many) and is within TAPE_REACH (flat) of at; -1 = none.</summary>
         public static int AnchorNear(int t, Vector3 at, int stumps)
         {
-            throw new NotImplementedException();
+            if (t >= 0 && t < stumps && t < Stumps.Length)
+            {
+                Vector3 s = Stumps[t];
+                if (new Vector2(at.X - s.X, at.Z - s.Z).LengthGd() < TapeReach)
+                    return t;
+            }
+            return -1;
         }
 
         /// <summary>tug_of_war.gd:318-320 _yank: queue a lurch toward team t (power &gt; 0 only).</summary>
         public static void Yank(TgState s, int t, double power)
         {
-            throw new NotImplementedException();
+            if (power > 0.0)
+                s.Yanks.Add((Side(t) * power, YankTime));
         }
 
         /// <summary>tug_of_war.gd:323-351 _apply_yanks: this tick's share of every queued yank, as one x impulse
         /// per segment then per holder ("imp" calls: dv * mass, float).</summary>
         public static void ApplyYanks(TgState s, double dt, TgRope rope, IReadOnlyList<TgBody> players)
         {
-            throw new NotImplementedException();
+            if (s.Yanks.Count == 0)
+                return;
+            var bodies = new List<(int Kind, int Id, double Mass)>();
+            double m = 0.0;
+            int holders = 0;
+            for (int i = 0; i < rope.Pos.Count; i++)
+            {
+                bodies.Add((0, i, rope.Mass[i]));
+                m += rope.Mass[i];
+            }
+            foreach (var p in players)
+            {
+                if (p.HeldSeg >= 0)
+                {
+                    bodies.Add((1, p.Pid, p.Mass));
+                    m += p.Mass;
+                    holders++;
+                }
+            }
+            double pw = 0.0;
+            for (int i = 0; i < s.Yanks.Count; i++)
+            {
+                var y = s.Yanks[i];
+                double step = Math.Min(dt, y.Left);
+                pw += y.Power * step / YankTime;
+                y.Left -= step;
+                s.Yanks[i] = y;
+            }
+            s.Yanks.RemoveAll(y => y.Left <= 0.0);
+            if (m <= 0.0)
+                return;
+            // Every player's legs damp the rope by LEG_DAMP; this total impulse moves it about YANK * power metres.
+            double dv = pw * Yank0 * LegDamp * Math.Max(2, holders) / m;
+            foreach (var b in bodies)
+                s.Log.Add(new TgCall("imp", b.Id, b.Kind, X: (float)(dv * b.Mass)));
         }
 
         /// <summary>tug_of_war.gd:354-383 _resolve_crews: when a beat's window has closed, the crew bonus (share
         /// squared, x FULL_CREW for the whole team) lands, tears at the other team's tape, credits full crews.</summary>
         public static void ResolveCrews(TgState s, IReadOnlyList<TgBody> players)
         {
-            throw new NotImplementedException();
+            for (int t = 0; t < 2; t++)
+            {
+                var c = s.Crew[t];
+                foreach (long k in c.Keys())
+                {
+                    if (s.Clock < k * Beat + Late + 0.02)
+                        continue;
+                    var on = c[k];
+                    c.Remove(k);
+                    int size = Math.Max(1, TeamPlayers(players, t).Count);
+                    int n = on.Count;
+                    double share = 0.0;
+                    foreach (var kv in on)
+                        share += kv.Value;
+                    share /= size;
+                    bool full = size >= 2 && n >= size;
+                    double power = share * share * (full ? FullCrew : 1.0) - HeaveNow * share;
+                    s.CrewLast[t] = GdFormat.F("%d/%d on the beat%s", n, size, full ? "  FULL CREW!" : "");
+                    Yank(s, t, power);
+                    TearTape(s, 1 - t, n, on.Keys()[0]);
+                    if (full)
+                    {
+                        foreach (var kv in on)
+                            s.Crews[kv.Key] = s.Crews.Get(kv.Key, 0) + 1;
+                        // (the "boom" fx at the flag is dropped)
+                        if (s.Clock - s.CrewAnn[t] > 3.0)
+                        {
+                            s.CrewAnn[t] = s.Clock;
+                            s.Log.Add(new TgCall("say", Text: "FULL CREW!"));
+                        }
+                    }
+                }
+            }
         }
 
         /// <summary>tug_of_war.gd:410-421 _tear_tape: n on-beat heaves tear at team t's tape; at 0 it rips.</summary>
         public static void TearTape(TgState s, int t, int n, int by)
         {
-            throw new NotImplementedException();
+            var tp = s.Tape[t];
+            if (tp == null || n <= 0)
+                return;
+            tp.Hp -= n;
+            if (tp.Hp <= 0)
+            {
+                s.Tape[t] = null;
+                s.Log.Add(new TgCall("untape", tp.Seg, C: 0));
+                s.Rips[by] = s.Rips.Get(by, 0) + 1;
+                s.Log.Add(new TgCall("say", Text: "*RRRIP*"));
+            }
         }
 
         /// <summary>tug_of_war.gd:424-449 _use: holding a taped bit rips it off; next to their stump rips theirs;
@@ -149,7 +248,34 @@ namespace SmuckoDome.Core.Modes.TugOfWar
         /// many stumps exist.</summary>
         public static void Use(TgState s, TgBody p, int seg, Vector3 segPos, IReadOnlyList<TgBody> players, int stumps)
         {
-            throw new NotImplementedException();
+            int t = p.Team;
+            // Holding a taped bit of rope: rip it off (yours or theirs).
+            for (int tt = 0; tt < 2; tt++)
+            {
+                var tp = s.Tape[tt];
+                if (tp != null && tp.Seg == seg)
+                {
+                    s.Tape[tt] = null;
+                    s.Log.Add(new TgCall("untape", seg, C: p.Pid));
+                    return;
+                }
+            }
+            // Next to their anchor? Rip whatever they taped there.
+            var theirs = s.Tape[1 - t];
+            if (theirs != null && p.Pos.DistanceTo(Stumps[theirs.Anchor]) < TapeReach)
+            {
+                s.Tape[1 - t] = null;
+                s.Log.Add(new TgCall("untape", theirs.Seg, C: p.Pid));
+                return;
+            }
+            int anchor = AnchorNear(t, segPos, stumps);
+            if (anchor < 0)
+                return;
+            if (s.Tape[t] != null)
+                s.Log.Add(new TgCall("untape", s.Tape[t].Seg, C: 0));
+            s.Log.Add(new TgCall("tape", seg, anchor, p.Pid));
+            int size = Math.Max(1, TeamPlayers(players, 1 - t).Count);
+            s.Tape[t] = new TgTape { Seg = seg, Anchor = anchor, Hp = TapeHp * size };
         }
 
         // ------------------------------------------------------------------ card 85 (B)
