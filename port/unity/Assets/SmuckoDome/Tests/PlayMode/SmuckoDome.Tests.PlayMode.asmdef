@@ -27,6 +27,7 @@
         "SmuckoDome.Modes.BigRick",
         "SmuckoDome.Modes.Sentai",
         "SmuckoDome.Modes.CritterCourt",
+        "SmuckoDome.Modes.Deadline",
         "SmuckoDome.Modes.Template",
         "SmuckoDome.Modes.TugOfWar",
         "SmuckoDome.Modes.TapeBridge",

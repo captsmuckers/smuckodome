@@ -1,0 +1,262 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Core.Deadline;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.Space;
+using SmuckoDome.Game.World;
+using UnityEngine;
+using Vec2 = System.Numerics.Vector2;
+using Vec3 = System.Numerics.Vector3;
+
+namespace SmuckoDome.Modes.Deadline
+{
+    /// <summary>
+    /// Cards P4-DL-37/38 + 44-50 (placeholder look): the client side. The crowd packet decoded into drawn coworkers
+    /// (crowd.gd:528-604: each lerps from where it was drawn to its newest spot over one packet period; a capsule and a
+    /// head sphere per coworker, the clip table left for the art pass), the mirrored state (_cl) for the buttons' text
+    /// and the HUD, other players' tracers, the boards a window gets back, the elevator and doors following the state,
+    /// and a plain IMGUI HUD in the CoD corners (round tally, clock, money, gun and magazine). Every peer that draws runs
+    /// it; a headless lab client keeps the data (drawn positions) without any objects.
+    /// </summary>
+    public sealed partial class DeadlineMode
+    {
+        public sealed class ClZed
+        {
+            public int Id, K, St;
+            public Vec3 P0, P1;
+            public double T0, Yaw, Hp = 1.0, Spd;
+            public bool Chair, Legless;
+            public GameObject? Go;
+        }
+
+        /// <summary>The coworkers as this client draws them.</summary>
+        public readonly Dictionary<int, ClZed> ClZeds = new Dictionary<int, ClZed>();
+        public int ClDeaths;
+        GameObject? _clRoot;
+        readonly int[] _doorShown = new int[64];
+
+        void ClientBuild()
+        {
+            for (int i = 0; i < _doorShown.Length; i++)
+                _doorShown[i] = 0;
+        }
+
+        void ClientCleanup()
+        {
+            if (_clRoot != null)
+                Destroy(_clRoot);
+            _clRoot = null;
+            ClZeds.Clear();
+        }
+
+        static double ClNow() => Time.realtimeSinceStartupAsDouble;
+
+        /// <summary>crowd.gd:528-604 _c_crowd (data on every client; objects only where it draws).</summary>
+        void ClCrowd(byte[] buf)
+        {
+            if (buf.Length < 4 || Game.IsServer && !Game.Net.HasLocalPlayer)
+                return;
+            double now = ClNow();
+            int n = buf[0] | (buf[1] << 8);
+            var seen = new HashSet<int>();
+            int o = 2;
+            for (int j = 0; j < n; j++)
+            {
+                if (o + 12 > buf.Length)
+                    break;
+                int id = buf[o] | (buf[o + 1] << 8);
+                int k = buf[o + 2];
+                double x = (short)(buf[o + 3] | (buf[o + 4] << 8)) / 100.0;
+                double zz = (short)(buf[o + 5] | (buf[o + 6] << 8)) / 100.0;
+                double y = buf[o + 7] / 10.0;
+                double yaw = buf[o + 8] / 255.0 * GdMath.TAU;
+                double hp = buf[o + 9] / 255.0;
+                int st = buf[o + 10];
+                double spd = buf[o + 11] / 10.0;
+                o += 12;
+                seen.Add(id);
+                var to = new Vec3((float)x, (float)y, (float)zz);
+                if (!ClZeds.TryGetValue(id, out var v) || v.K != k)
+                {
+                    if (v?.Go != null)
+                        Destroy(v.Go);
+                    v = new ClZed { Id = id, K = k, P0 = to, P1 = to, Go = MakeZedLook(id, k) };
+                    ClZeds[id] = v;
+                }
+                else
+                    v.P0 = ClDrawn(v, now);
+                v.P1 = to;
+                v.T0 = now;
+                v.Yaw = yaw;
+                v.Hp = hp;
+                v.St = st & 15;
+                v.Chair = (st & 16) != 0;
+                v.Legless = (st & 32) != 0;
+                v.Spd = spd;
+            }
+            int nd = o + 2 <= buf.Length ? buf[o] | (buf[o + 1] << 8) : 0;
+            o += 2;
+            for (int j = 0; j < nd; j++)
+            {
+                if (o + 4 > buf.Length)
+                    break;
+                int id = buf[o] | (buf[o + 1] << 8);
+                o += 4;
+                seen.Remove(id);
+                if (ClZeds.TryGetValue(id, out var v))
+                {
+                    if (v.Go != null)
+                        Destroy(v.Go);
+                    ClZeds.Remove(id);
+                    ClDeaths++;
+                }
+            }
+            var gone = new List<int>();
+            foreach (var kv in ClZeds)
+                if (!seen.Contains(kv.Key))
+                    gone.Add(kv.Key);
+            foreach (int id in gone)
+            {
+                if (ClZeds[id].Go != null)
+                    Destroy(ClZeds[id].Go);
+                ClZeds.Remove(id);
+            }
+        }
+
+        /// <summary>Where a coworker is drawn now: from where it was to its newest spot over one packet period.</summary>
+        public static Vec3 ClDrawn(ClZed v, double now)
+        {
+            double k = Math.Clamp((now - v.T0) * CrowdTables.SendHz, 0.0, 1.0);
+            return Vec3.Lerp(v.P0, v.P1, (float)k);
+        }
+
+        /// <summary>The drawn coworkers in the server's shape (game.gd:6603-6621 _gf_drawn), for my own rays.</summary>
+        public List<DlZed> ClDrawnZeds()
+        {
+            double now = ClNow();
+            var o = new List<DlZed>();
+            foreach (var v in ClZeds.Values)
+            {
+                var p = ClDrawn(v, now);
+                o.Add(new DlZed { Id = v.Id, K = v.K, X = p.X, Y = p.Y, Z = p.Z, R = CrowdTables.Kinds[Math.Clamp(v.K, 0, 5)].R, Yaw = v.Yaw, Legs = !v.Legless });
+            }
+            return o;
+        }
+
+        GameObject? MakeZedLook(int id, int k)
+        {
+            if (!SmuckoDome.Game.World.Build.Draws)
+                return null;
+            if (_clRoot == null)
+            {
+                _clRoot = new GameObject("DeadlineClient");
+                _clRoot.transform.SetParent(transform, false);
+            }
+            var row = CrowdTables.Kinds[Math.Clamp(k, 0, 5)];
+            float sc = (float)row.Scale;
+            var go = new GameObject("Zed" + id);
+            go.transform.SetParent(_clRoot.transform, false);
+            var col = k == (int)ZKind.Ceo ? new Rgba(0.55f, 0.1f, 0.12f) : new Rgba(0.42f, 0.5f, 0.38f);
+            Looks.Part(go.transform, PrimitiveType.Capsule, new Vector3(0, 0.75f * sc, 0), new Vector3((float)row.R * 1.6f, 0.75f * sc, (float)row.R * 1.6f), col);
+            Looks.Part(go.transform, PrimitiveType.Sphere, new Vector3(0, 1.42f * sc, 0.22f * sc), Vector3.one * (float)(DeadlineTables.HeadR * 2 * sc), new Rgba(0.6f, 0.65f, 0.5f));
+            return go;
+        }
+
+        /// <summary>Every frame (game.gd:6019-6166 _process, placeholder parts): the coworkers' drawn spots, the doors.</summary>
+        public override void ClientFrame(double dt)
+        {
+            double now = ClNow();
+            foreach (var v in ClZeds.Values)
+            {
+                if (v.Go == null)
+                    continue;
+                var p = ClDrawn(v, now);
+                v.Go.transform.localPosition = p.ToUnity();
+                v.Go.transform.localRotation = GdSpace.YawToUnity(v.Yaw + Math.PI);
+            }
+            GunFrame(dt);
+            LocalShot.Tick();
+            Hm.Tick();
+        }
+
+        /// <summary>The state arrived (game.gd:4632-4664 _c_state): the view for buttons and the HUD; doors and the
+        /// elevator follow it on a client (the host's rules already moved them).</summary>
+        void OnClState()
+        {
+            SyncView();
+            if (Cl == null)
+                return;
+            if (!Game.IsServer)
+            {
+                for (int d = 0; d < Math.Min(Cl.D.Length, Fl.Doors.Count); d++)
+                {
+                    int shown = Cl.D[d] < 0 ? 1 : 0;
+                    if (_doorShown[d] != shown)
+                    {
+                        _doorShown[d] = shown;
+                        FloorBuild.SetClosed(Fl.Doors[d], shown == 0);
+                    }
+                    if (d < _doorHolders.Count)
+                        _doorHolders[d].SetActive(Cl.D[d] >= 0);
+                }
+                FloorBuild.SetClosed(Fl.Elevator, Cl.S != "elevator");
+                var spots = DeadlineWire.ClBoxSpots(Cl);
+                for (int i = 0; i < _boxHolders.Count; i++)
+                    _boxHolders[i].SetActive(spots.Contains(i));
+            }
+            GfReconcileOnState();
+        }
+
+        /// <summary>game.gd:5315-5332 _c_board: a board goes back up (the plank shows).</summary>
+        void ClBoard(int w, int k)
+        {
+            if (w < Fl.Boards.Count && k >= 0 && k < Fl.Boards[w].Count)
+                Fl.Boards[w][k].SetActive(true);
+        }
+
+        /// <summary>game.gd:4822-4830 _c_shot: someone else's tracer.</summary>
+        void ClShot(Vec3 from, Vec3 to, int vis)
+        {
+            Tracer(from, to, vis);
+        }
+
+        GameObject? Tracer(Vec3 from, Vec3 to, int vis, double life = 0.12)
+        {
+            if (!SmuckoDome.Game.World.Build.Draws)
+                return null;
+            var d = to - from;
+            float len = d.Length();
+            if (len < 0.05f)
+                return null;
+            var go = new GameObject("Tracer");
+            go.transform.SetParent(transform, false);
+            var col = vis == 3 ? new Rgba(1f, 0.5f, 0.2f) : vis == 2 ? new Rgba(0.55f, 0.35f, 0.2f) : new Rgba(1f, 0.92f, 0.6f);
+            var part = Looks.Part(go.transform, PrimitiveType.Cube, Vector3.zero, new Vector3(0.025f, 0.025f, len), col);
+            go.transform.localPosition = ((from + to) * 0.5f).ToUnity();
+            go.transform.localRotation = Quaternion.LookRotation(d.ToUnity());
+            Destroy(go, (float)life);
+            return go;
+        }
+
+        // ------------------------------------------------------------------ the HUD (placeholder IMGUI, the CoD corners)
+
+        void OnGUI()
+        {
+            if (Application.isBatchMode || Game == null || Cl == null)
+                return;
+            var me = DeadlineText.Me(View);
+            GUI.color = new Color(0.78f, 0.06f, 0.04f);
+            GUI.Label(new Rect(24, Screen.height - 96, 300, 40), "ROUND " + Cl.R);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(24, Screen.height - 64, 300, 30), DeadlineRules.ClockText(Math.Max(1, Cl.R)) + (Cl.S == "break" ? "   " + (int)Math.Ceiling(Cl.T) : ""));
+            if (me.Count >= 14)
+            {
+                GUI.Label(new Rect(Screen.width - 260, Screen.height - 96, 240, 30), "$" + Convert.ToInt64(me[0]));
+                string mag = Convert.ToInt32(me[7]) >= 0 ? Convert.ToInt32(me[7]) + " / " + Convert.ToInt32(me[11]) : "";
+                GUI.Label(new Rect(Screen.width - 260, Screen.height - 64, 240, 30), me[6] + "   " + mag);
+            }
+            Hm.Draw();
+        }
+    }
+}

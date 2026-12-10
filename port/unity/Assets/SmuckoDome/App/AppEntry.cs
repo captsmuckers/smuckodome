@@ -405,6 +405,7 @@ namespace SmuckoDome.App
             { "sentai", typeof(SmuckoDome.Modes.Sentai.SentaiMode) },
             { "critter_court", typeof(SmuckoDome.Modes.CritterCourt.CritterCourtMode) },
             { "floor_is_lava", typeof(SmuckoDome.Modes.FloorIsLava.FloorIsLavaMode) },
+            { "deadline", typeof(SmuckoDome.Modes.Deadline.DeadlineMode) },
         };
 
         public bool Has(string id) => Modes.ContainsKey(id);
@@ -433,6 +434,7 @@ namespace SmuckoDome.App
             "sentai" => SmuckoDome.Modes.Sentai.SentaiMode.MetaTable,
             "critter_court" => SmuckoDome.Modes.CritterCourt.CritterCourtMode.MetaTable,
             "floor_is_lava" => SmuckoDome.Modes.FloorIsLava.FloorIsLavaMode.MetaTable,
+            "deadline" => SmuckoDome.Modes.Deadline.DeadlineMode.MetaTable,
             _ => null,   // TODO-L2: each ported mode's META
         };
         public IReadOnlyList<string> Ids => new List<string>(Modes.Keys);
