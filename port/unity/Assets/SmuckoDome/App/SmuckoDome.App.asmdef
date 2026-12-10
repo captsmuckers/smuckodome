@@ -21,7 +21,8 @@
         "SmuckoDome.Modes.Bumper",
         "SmuckoDome.Modes.Elevator",
         "SmuckoDome.Modes.Artillery",
-        "SmuckoDome.Modes.MowYourStripes"
+        "SmuckoDome.Modes.MowYourStripes",
+        "SmuckoDome.Modes.GrandmasNap"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

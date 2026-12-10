@@ -20,6 +20,7 @@
         "SmuckoDome.Modes.Elevator",
         "SmuckoDome.Modes.Artillery",
         "SmuckoDome.Modes.MowYourStripes",
+        "SmuckoDome.Modes.GrandmasNap",
         "SmuckoDome.Modes.Template",
         "SmuckoDome.Modes.TugOfWar",
         "SmuckoDome.Modes.TapeBridge"

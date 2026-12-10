@@ -333,6 +333,7 @@ namespace SmuckoDome.App
             { "elevator", typeof(SmuckoDome.Modes.Elevator.ElevatorMode) },
             { "artillery", typeof(SmuckoDome.Modes.Artillery.ArtilleryMode) },
             { "mow_your_stripes", typeof(SmuckoDome.Modes.MowYourStripes.MowYourStripesMode) },
+            { "grandmas_nap", typeof(SmuckoDome.Modes.GrandmasNap.GrandmasNapMode) },
         };
 
         public bool Has(string id) => Modes.ContainsKey(id);
@@ -353,6 +354,7 @@ namespace SmuckoDome.App
             "elevator" => SmuckoDome.Modes.Elevator.ElevatorMode.MetaTable,
             "artillery" => SmuckoDome.Modes.Artillery.ArtilleryMode.MetaTable,
             "mow_your_stripes" => SmuckoDome.Modes.MowYourStripes.MowYourStripesMode.MetaTable,
+            "grandmas_nap" => SmuckoDome.Modes.GrandmasNap.GrandmasNapMode.MetaTable,
             _ => null,   // TODO-L2: each ported mode's META
         };
         public IReadOnlyList<string> Ids => new List<string>(Modes.Keys);
