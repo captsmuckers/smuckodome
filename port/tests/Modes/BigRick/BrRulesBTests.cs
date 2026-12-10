@@ -34,5 +34,10 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
 
         [Test]
         public void M4() => Golden.Run("big_rick_boss", "m4", Session, Tol.Exact);
+
+        // ---------------------------------------------------------------- P4-BR-10 (B4)
+
+        [Test]
+        public void Snacks() => Golden.Run("big_rick_boss", "snacks", Session, Tol.Exact);
     }
 }
