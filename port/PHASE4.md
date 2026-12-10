@@ -2245,40 +2245,40 @@ it hooks the S-FW input order.
 | P4-DL-29 **done** (Claude; new area `deadline_botinput` (tools/port_export/deadline_botinput.gd), DeadlineBots.Input.cs, DeadlineBotInputTests 80/80 with halo's helpers; BotInput returns DlBotInput {M, A, B} or null) | 6948-7198 | DeadlineBots.Wants.cs (BotInput stub) | engine labs (shift 57, buttons 58); no golden (button presses and rays) | 21, Bots/Bots.cs | S | VM |
 | P4-DL-30 **done** (Claude; DeadlineBotTests.Helpers PASS with 31 + halo's helpers) | 7202-7341, 7382-7416 | DeadlineBots.Wants.cs | DeadlineBotTests.Helpers (`deadline_bots`, with 31) | 29 | S | VM |
 | P4-DL-31 **done** (Claude; with 30; + ClearLine; TrainDir / BotGoals field types fixed) | 7420-7607 (minus _bot_press / _bot_press_ok: engine), 7690-7704 | DeadlineBots.Goals.cs | DeadlineBotTests.Helpers (`deadline_bots`, with 30) | 30 | S | VM |
-| P4-DL-32 | game.gd ranges of card 32 + IDeadlineHost impl | Modes/Deadline/DeadlineMode.cs | DeadlineLabTests.Boots (S-SMOKE --mode=deadline) | 01-31, S-FW, S-PROP, S-UI-PRE | M | PC |
-| P4-DL-33 | floor.gd:416-500, 504-563, 582-694 | Modes/Deadline/FloorBuild.cs | DeadlineLabTests.Path (card 55) | 32, S-BLD | S | PC |
-| P4-DL-34 | floor.gd:695-860 | FloorBuild.Dressing.cs | visual check + 55 | 33 | S | PC |
+| P4-DL-32 **DONE** (Unity, VM 2026-12-10: DeadlineMode.cs + .Host.cs (IDeadlineHost over PlayerBody views, write-back of Knocked / ButtonMask / FaceAim / SpeedMod) + .Seams.cs (DlEngineSeams + DlCrowdHooks: CrowdBoss) + .Results.cs; DeadlineLabTests.Boots: dedicated server + a real client) | game.gd ranges of card 32 + IDeadlineHost impl | Modes/Deadline/DeadlineMode.cs | DeadlineLabTests.Boots (S-SMOKE --mode=deadline) | 01-31, S-FW, S-PROP, S-UI-PRE | M | PC |
+| P4-DL-33 **DONE** (placeholder: FloorBuild.cs, the Godot colliders as boxes) | floor.gd:416-500, 504-563, 582-694 | Modes/Deadline/FloorBuild.cs | DeadlineLabTests.Path (card 55) | 32, S-BLD | S | PC |
+| P4-DL-34 partial (FloorBuild.cs: furniture colliders only; the dressing is art, tabled) | floor.gd:695-860 | FloorBuild.Dressing.cs | visual check + 55 | 33 | S | PC |
 | P4-DL-35 | gunlook.gd:1-135, game.gd:6170-6236 | GunLook.cs, DeadlineMode.Hands.cs | gunfeel (65) | Paintball pb_grip | S | PC |
-| P4-DL-36 | game.gd ranges of card 36 | DeadlineMode.Buttons.cs | Buttons lab (58) | 26, S-BTN | S | PC |
-| P4-DL-37 | crowd.gd:528-752 (visual half, lab_track, ambience, anim) | Modes/Deadline/Crowd.cs | Scale lab (54) | 14, S-AUD | S | PC |
-| P4-DL-38 | crowd.gd:753-968 | Crowd.Visual.cs | Scale lab (54) | 37, S-FX | S | PC |
-| P4-DL-39 | game.gd:1554-1576, 1683-1722, 1834-1994 | DeadlineMode.Shoot.cs | cod (59) headshot part | 23, S-SHOOT | M | PC |
-| P4-DL-40 | 2137-2159, 2209-2335, 2368-2440 | DeadlineMode.CamShot.cs | human_lag (64) | 39 | M | PC |
-| P4-DL-41 | 6256-6470 | DeadlineMode.GunLocal.cs | gunfeel (65) | 39, S-SHOOT | M | PC |
-| P4-DL-42 | 6473-6775 (+ DlRefuse/Fired/Hurt msgs) | DeadlineMode.GunPredict.cs | gunfeel (65) | 41, S-NET | M | PC |
-| P4-DL-43 | 4254-4259, 4367-4450, 4632-4664, 4807-4829 (+ other Dl* message classes) | DeadlineMode.Net.cs, DeadlineMessages.cs | Seed net (62) | 07, S-NET | S | PC |
-| P4-DL-44 | 4671-4804, 4834-4907 | DeadlineMode.Client.cs | spectate (61) | 43 | S | PC |
+| P4-DL-36 **DONE** (DeadlineMode.Buttons.cs; the take volumes (_taker) not yet; DeadlineFlowLabTests.Buttons) | game.gd ranges of card 36 | DeadlineMode.Buttons.cs | Buttons lab (58) | 26, S-BTN | S | PC |
+| P4-DL-37 **DONE** (placeholder: DeadlineMode.Client.cs ClCrowd: decode + lerp + capsule bodies) | crowd.gd:528-752 (visual half, lab_track, ambience, anim) | Modes/Deadline/Crowd.cs | Scale lab (54) | 14, S-AUD | S | PC |
+| P4-DL-38 partial (capsule + head sphere; the clip table / anims are art) | crowd.gd:753-968 | Crowd.Visual.cs | Scale lab (54) | 37, S-FX | S | PC |
+| P4-DL-39 **DONE** (DeadlineMode.Shoot.cs on S-SHOOT) | game.gd:1554-1576, 1683-1722, 1834-1994 | DeadlineMode.Shoot.cs | cod (59) headshot part | 23, S-SHOOT | M | PC |
+| P4-DL-40 **DONE** (DeadlineMode.Shoot.cs: cam_state, cam_shot, shot_blast, laser, shred, fax; DeadlineNetLabTests.HumanLag) | 2137-2159, 2209-2335, 2368-2440 | DeadlineMode.CamShot.cs | human_lag (64) | 39 | M | PC |
+| P4-DL-41 **DONE** (DeadlineMode.GunLocal.cs on GunPredict / LocalShot / Recoil / Hitmarker) | 6256-6470 | DeadlineMode.GunLocal.cs | gunfeel (65) | 39, S-SHOOT | M | PC |
+| P4-DL-42 **DONE** (GunLocal.cs: reconcile, refuse / fired / hurt; DeadlineNetLabTests.GunFeel) | 6473-6775 (+ DlRefuse/Fired/Hurt msgs) | DeadlineMode.GunPredict.cs | gunfeel (65) | 41, S-NET | M | PC |
+| P4-DL-43 **DONE** (DeadlineMessages.cs ids 621-641 + DeadlineMode.Net.cs) | 4254-4259, 4367-4450, 4632-4664, 4807-4829 (+ other Dl* message classes) | DeadlineMode.Net.cs, DeadlineMessages.cs | Seed net (62) | 07, S-NET | S | PC |
+| P4-DL-44 partial (Client.cs: state mirror, doors, boards, tracers; lights / perk wear / down marks are art) | 4671-4804, 4834-4907 | DeadlineMode.Client.cs | spectate (61) | 43 | S | PC |
 | P4-DL-45 | 4915-5061 | DeadlineMode.BoxVis.cs | box (56) | 43 | S | PC |
 | P4-DL-46 | 5067-5300 | DeadlineMode.FxVis.cs | egg/trap (56) | 43, S-FX | S | PC |
 | P4-DL-47 | 5315-5554 | DeadlineMode.Windows.cs | elevator (57), buttons hold FIX (58) | 43 | S | PC |
-| P4-DL-48 | 5559-5775 | DeadlineMode.Hud.cs | pad (60) | 28, S-UI-HUD | S | PC |
+| P4-DL-48 partial (Client.cs IMGUI corners; prompt_for not ported) | 5559-5775 | DeadlineMode.Hud.cs | pad (60) | 28, S-UI-HUD | S | PC |
 | P4-DL-49 | 5792-6016 | DeadlineMode.Overlay.cs | pad (60) | S-UI-MODE, S-AIM | S | PC |
 | P4-DL-50 | 6019-6166, 6241-6253, 6779-6831 | DeadlineMode.Frame.cs | spectate (61) | 49 | S | PC |
-| P4-DL-51 | 7344-7379, 7592-7594, 7621-7687, 7735-7738 | DeadlineMode.Bots.cs | shift (57) | 31 | S | PC |
+| P4-DL-51 **DONE** (fill squad, unwedge, bot press / spot / aim in .Seams.cs + DeadlineMode.cs; the heckle pie pile not yet) | 7344-7379, 7592-7594, 7621-7687, 7735-7738 | DeadlineMode.Bots.cs | shift (57) | 31 | S | PC |
 | P4-DL-52 | minimap.gd:1-118, 166-319 | Modes/Deadline/Minimap.cs | minimap (61) | 09 | S | PC |
 | P4-DL-53 | minimap.gd:358-476 | Minimap.Draw.cs | minimap (61) | 52 | S | PC |
-| P4-DL-54 | labs down + scale (+ dispatch 7741-7848) | Tests/PlayMode/DeadlineLabTests.cs | ports 8485-8601, 8606-8689 | 32-38 | S | PC |
+| P4-DL-54 **DONE** for scale (DeadlineFlowLabTests.Scale; down not yet) | labs down + scale (+ dispatch 7741-7848) | Tests/PlayMode/DeadlineLabTests.cs | ports 8485-8601, 8606-8689 | 32-38 | S | PC |
 | P4-DL-55 | lab path | same | 7898-7985 | 33, 37 | S | PC |
 | P4-DL-56 | labs box + trap + egg | same | 7990-8187 | 45, 46 | S | PC |
-| P4-DL-57 | labs shift + elevator | same | 8241-8319, 10113-10175 | 47, 51 | S | PC |
-| P4-DL-58 | lab buttons | same | 8338-8469 | 36 | S | PC |
+| P4-DL-57 **DONE** (DeadlineFlowLabTests.Shift, .Elevator) | labs shift + elevator | same | 8241-8319, 10113-10175 | 47, 51 | S | PC |
+| P4-DL-58 **DONE** for the buys (DeadlineFlowLabTests.Buttons; the placement half needs a button list on IWorldButtons) | lab buttons | same | 8338-8469 | 36 | S | PC |
 | P4-DL-59 | lab cod | same | 8860-9235 | 39-42 | M | PC |
 | P4-DL-60 | lab pad | same | 9269-9562 | 48, 49 | M | PC |
 | P4-DL-61 | labs spectate + minimap | same | 10053-10106; minimap.gd 477-594 | 44, 50, 53 | S | PC |
 | P4-DL-62 | labs box_start + perk_shuffle + perk_fixed (net halves) | same | 9667-9812 | 43, 10, S-SMOKE | M | PC |
 | P4-DL-63 | lab human | same | 9815-9988, 10205-10304, 10374-10550 | 40, S-SMOKE | M | PC |
-| P4-DL-64 | lab human_lag | same | 10159-10202, 10311-10371 | 63 | M | PC |
-| P4-DL-65 | lab gunfeel | same (+ test-only messages) | gunfeel_lab.gd:1-449 | 41, 42 | M | PC |
+| P4-DL-64 **DONE** (DeadlineNetLabTests.HumanLag) | lab human_lag | same | 10159-10202, 10311-10371 | 63 | M | PC |
+| P4-DL-65 **DONE** (DeadlineNetLabTests.GunFeel: 11/11 steps, matches Godot) | lab gunfeel | same (+ test-only messages) | gunfeel_lab.gd:1-449 | 41, 42 | M | PC |
 
 Notes / risks: (1) Card 01 is the real design step: one `IDeadlineHost` and plain-state records so every exporter can record host calls in order; do it before any golden. (2) Global `randf` order matters in box rolls, kinds, drops and the crowd: exporters must seed the global generator per session and C# must draw in the same order (GodotGlobalRandom). (3) Shooting (39-42) depends on S-SHOOT's lag rewind and local-shot contract being stable; gunfeel and human_lag are the acceptance gates. (4) Five card rows bundle several ranges for one area (05, 16, 18, 26, 36); each stays at or under ~280 source lines. (5) The seven dl_* sounds referenced with no file are bugs in the source; alias them at import.
 
