@@ -565,6 +565,42 @@ These answer every **verify** above; file:line refer to the FishNet package root
   Unity EditMode/PlayMode tests call port/core directly as smoke tests and run the ported labs of 4.3.
 - **Build.** Windows Mono player of Boot: 0 errors, 99 MB; exclude BurstDebugInformation_DoNotShip from zips.
   Build Profile assets (FIRST_OPEN step 6) have no headless API: the scene list is used instead.
+- **Friction model (VM, 2026-12-10): keep PhysX patch friction + ImprovedPatchFriction, PGS, 6/1 iterations**
+  (DynamicsManager.asset unchanged). What Jolt does (JoltPhysics master, Constraints/ContactConstraintManager.cpp):
+  friction is per manifold, not per point: two tangent constraints plus one angular (twist) constraint at a friction
+  centre (the average of the manifold's points), a single budget mu x the sum of the points' normal lambdas from the
+  previous iteration, clamped as a circle; solved before non-penetration in each velocity step; warm-started; no
+  position-level friction, no anchors, no static/dynamic split. Godot overrides the combine to
+  `abs(min(f1, f2))` (modules/jolt_physics/spaces/jolt_space_3d.cpp; Jolt's default is sqrt(f1 f2)) and runs 10
+  velocity / 2 position steps, speculative distance 0.02, slop 0.02, Baumgarte 0.2. So patch friction is the
+  closer PhysX model in kind; per-point TwoDirectional is not.
+  Evidence: full suite per option, every lab vs Godot 4.7.2 in this worktree. Godot's bot sims are not repeatable
+  (lc_overtime 5.5 / 5.9 / 11.5 / 17.9 s, lc_small 23-40 s, da_hit fridge 8-14 m, elev_events lean 18-33 deg over
+  runs), so only the scripted labs separate options:
+
+  | lab (Godot) | patch+improved (kept) | TwoDirectional (+/- improved) | OneDirectional | patch, no improved | TGS | 10/2 iterations |
+  |---|---|---|---|---|---|---|
+  | bridge_cantilever min_z (3.44) | -1.63 climbs | **3.45** | -1.55 | -1.63 | 3.10 | -1.63 |
+  | carry_class over: speed / held (1.361 / held) | **1.360 / held** | 3.50 / lost grip | 1.42 / held | 3.93 / lost grip | 1.360 | 1.360 |
+  | tape box2_followed_m (7.1) | 6.5 | 5.7 | 6.5, Use rips it | 1.4, falls off | 6.2 | 6.6 |
+  | tug_tape flag_x / moved while taped (0.3 / 0.42) | -0.79 / 0.57 | -1.01 / 1.20 FAIL | -0.57 / 0.59 | -0.89 / 0.55 | not taped | -0.79 / 0.57 |
+  | bridge_1v1 / 3v3 (bots build, a team wins) | ok / ok | never build (240 s) | ok / one team never builds | ok / ok | ok / one never builds | ok / ok |
+  | other | - | lc_three FAIL | Bridge tilt 3.2, ElevBots | LcSit, MowRam, Drive | 6 Tug labs, DaHit | BumperStages * |
+  | suite | 193/194 ** | 187/194 | 189/194 | 188/194 | 187/198 | 197/198 |
+
+  Profile / Prediction / SprinklerJump / Hands numbers: no change under any option except the carry and tape rows
+  above (profile_lobby walk 4.9, sprint 7.36, t95, t_stop, t_rev identical in every run). TwoDirectional fixes only
+  the cantilever and breaks carry (the over-heavy box slips out of the hands), tape and both bridge sims: rejected.
+  10/2 iterations (Jolt's step counts) moved no scripted lab beyond 0.1 and is not adopted. (* games/bumper/game.gd:1293
+  ends bumper_stages at the post of a decided match, the Unity lab at Done, so a tie round can reach it: a lab-port
+  gap, not physics. ** the one failure was a port clash with a Godot lab.)
+  A Coulomb edge rule in PlayerBody (scratchpad experiments, not committed): dropping the push into an edge the
+  walk force can't climb, plus taking the up-slope velocity off at mu Jn / m after each step, holds the cantilever
+  (min_z 3.48) but freezes the bots in bridge_1v1/3v3 at lips Godot's bots climb (an 18 cm edge, n.y 0.52, which
+  Coulomb with mu 0.7 says no push can climb). So Jolt doesn't hold plain Coulomb at a capsule-edge contact either
+  (the capsule can roll over it; the budget uses last iteration's lambda). Matching both needs a fitted share of mu,
+  which fits two runs and nothing else. The velocity-only part alone doesn't hold: PhysX makes the ~0.2 m/s
+  up-slope slip again inside every step. The cantilever stays a known difference (BridgeLabTests notes it).
 
 ## Owner answers (2026-12-09)
 1. **Slice game:** Sprinkler Jump is fine.
