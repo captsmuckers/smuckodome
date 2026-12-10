@@ -59,6 +59,32 @@ namespace SmuckoDome.Core.Modes.CookoutLine
         public static Vector3 GrillSpot(CkState s, int team) =>
             throw new NotImplementedException("P4-CL-05: port game.gd:1821-1833 _grill_spot");
 
+        /// <summary>game.gd:1522-1530 _bot_tray: the bot's tray (team members by pid, one tray each in turn), or null.</summary>
+        public static CkEnt? BotTray(CkState s, CkRoster r, int pid) =>
+            throw new NotImplementedException("P4-CL-05: port game.gd:1522-1530 _bot_tray");
+
+        /// <summary>game.gd:1534-1540 _crew: the bots (pids in <see cref="CkState.Bm"/>) on this tray, sorted.</summary>
+        public static List<int> Crew(CkState s, CkRoster r, int pid, CkEnt? tray) =>
+            throw new NotImplementedException("P4-CL-05: port game.gd:1534-1540 _crew");
+
+        /// <summary>game.gd:1543-1547 _crew_any: a bot on this tray, or 0.</summary>
+        public static int CrewAny(CkState s, CkRoster r, CkEnt? tray) =>
+            throw new NotImplementedException("P4-CL-05: port game.gd:1543-1547 _crew_any");
+
+        /// <summary>game.gd:1550 _crew_role.</summary>
+        public static int CrewRole(CkState s, CkRoster r, int pid, CkEnt? tray) =>
+            throw new NotImplementedException("P4-CL-05: port game.gd:1550 _crew_role");
+
+        /// <summary>game.gd:1554 _crew_size.</summary>
+        public static int CrewSize(CkState s, CkRoster r, int pid, CkEnt? tray) =>
+            throw new NotImplementedException("P4-CL-05: port game.gd:1554 _crew_size");
+
+        /// <summary>game.gd:1558-1581 _fit_order with a bot: like CookRules.FitOrder, but a team-mate's tray already
+        /// on an order costs 100 and a next layer it can't get now costs 1000 (uses the bot's board, its
+        /// <see cref="CkState.TrayOrder"/> and <see cref="NearestIng"/> with its brain, or an empty one).</summary>
+        public static List<string> FitOrderBot(CkState s, CkRoster r, List<string> tower, int pid) =>
+            throw new NotImplementedException("P4-CL-05: port game.gd:1558-1581 _fit_order (p != null)");
+
         /// <summary>game.gd:1836-1866 _nearest_ing: the nearest takeable ingredient of a kind (and stage), or null.</summary>
         public static CkEnt? NearestIng(CkState s, CkRoster r, int pid, Vector3 bodyPos, string kind, int stage, CookBotBrain bm,
             bool ownBelt = false, int mine = 0) =>

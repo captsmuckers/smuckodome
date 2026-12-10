@@ -17,6 +17,8 @@ extends RefCounted
 ## Built from the real source with tools/port_export/_cut.gd (game.gd does not compile under --script).
 ##   bots_nav: the bots' pure helpers (card P4-CL-05, part): _nav (around OBST), _aim_at, _walk sequences (stuck
 ##             sidestep: global randf; the brain's pos / pos_t / side_t / side_dir), _grill_spot, _nearest_ing.
+##   bots_crew: _bot_tray, _crew / _crew_any / _crew_role / _crew_size and _fit_order with a bot over random teams,
+##             trays, bot brains, orders and ingredients (card P4-CL-05, rest).
 ##   trays:    6 seeded rounds of trays moving about (to the windows, the grass, away from their table, gone), towers
 ##             on them: _tick_trays (home after TRAY_HOME_T, respawns) and _tick_windows (serve at a hatch).
 ## Not here: the towers' physics (_tick_towers, snaps, leans, swipes), bots.
@@ -40,7 +42,8 @@ const FUNCS := ["_init", "side", "round_spawn", "home_dir", "bench_spot", "_slot
 	"tower_kinds", "_hatch", "serve", "_despawn_tray", "_belt_box", "_refill_deck", "setup_round", "_board_text",
 	"timeout_winners", "round_lines", "_seg_hits", "_inside", "_fit_order", "_ing_data", "spawn_ing", "_tick_belts",
 	"_clear_stale_belt", "_on_grill", "_over_grill", "_tick_grill", "_swap_patty", "_flare_up", "_tick_cleanup", "_poof_ing",
-	"on_prop_fell", "_tick_trays", "_tick_windows", "_flat", "_nav", "_grill_spot", "_nearest_ing", "_aim_at", "_walk"]
+	"on_prop_fell", "_tick_trays", "_tick_windows", "_flat", "_nav", "_grill_spot", "_nearest_ing", "_aim_at", "_walk", "_bot_tray", "_crew",
+	"_crew_any", "_crew_role", "_crew_size"]
 
 const SHIMS := """
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -184,9 +187,6 @@ func _lab_log(_txt: String) -> void:
 var _tray_order := {}   # (bots: _fit_order is only exported with p = null)
 var _bm := {}
 
-
-func _bot_tray(_pid: int):
-	return null
 
 """
 
@@ -390,6 +390,92 @@ func run(w) -> void:
 	w.write_case("trays", SRC, items)
 
 	w.write_case("bots_nav", SRC, _bots_nav(g))
+	w.write_case("bots_crew", SRC, _bots_crew(g))
+
+
+func _bots_crew(g: RandomNumberGenerator) -> Array:
+	var items: Array = []
+	var kinds := ["patty", "bun_b", "bun_t", "cheese", "lettuce", "tomato", "pickle"]
+	for k in 150:
+		var m = S.new()
+		var roster: Array = []
+		for j in g.randi_range(1, 10):
+			var pid := 30 + g.randi_range(0, 30)
+			if m.game.players_by_peer.has(pid):
+				continue
+			var team := g.randi_range(0, 1)
+			var p = _add_body(m, pid, team, "C%d" % pid, false)
+			p.global_position = _q(Vector3(g.randf_range(-14, 14), 1.0, g.randf_range(-9, 9)))
+			var bot := g.randf() < 0.7
+			if bot:
+				m._bm[pid] = {"ban": {}}
+			roster.append([pid, team, _vv(p.global_position), bot])
+		var eid := 700
+		var trs: Array = [[], []]
+		for t in 2:
+			for j in g.randi_range(0, 3):
+				eid += 1
+				if g.randf() < 0.15:
+					m.trays[t].append(-1)
+					trs[t].append(-1)
+					continue
+				var e = m.FakeE.new()
+				e.eid = eid
+				e.data = {"kind": "tray", "team": t, "slot": j}
+				m.game.entities[eid] = e
+				m.trays[t].append(eid)
+				trs[t].append(eid)
+		m.round_n = g.randi_range(1, 3)
+		m.boards = [[], []]
+		var bd: Array = [[], []]
+		for t in 2:
+			for i in 3:
+				var tier: Array = m.TIERS[g.randi_range(0, 2)]
+				var o: Array = tier[g.randi_range(0, tier.size() - 1)]
+				var born := snappedf(g.randf_range(0.0, 30.0), 0.25)
+				m.boards[t].append({"name": o[0], "mid": o[1], "born": born})
+				bd[t].append([o[0], o[1], born])
+		var orders: Array = []
+		for t in 2:
+			for id in m.trays[t]:
+				if id >= 0 and g.randf() < 0.4:
+					var o: Dictionary = m.boards[t][g.randi_range(0, 2)]
+					m._tray_order[id] = o.name
+					orders.append([id, o.name])
+		var ents: Array = []
+		for j in g.randi_range(0, 8):
+			var e = m.FakeE.new()
+			e.eid = 3000 + j
+			var kd: String = kinds[g.randi_range(0, kinds.size() - 1)]
+			e.data = {"kind": kd}
+			e.state = 1 if kd == "patty" else 0
+			e.global_position = _q(Vector3(g.randf_range(-14, 14), g.randf_range(0.2, 1.5), g.randf_range(-9, 9)))
+			e.set_meta("grabbers", 0)
+			m.game.entities[e.eid] = e
+			m.ings[e.eid] = 0.0
+			ents.append([e.eid, kd, e.state, _vv(e.global_position)])
+		var out: Array = []
+		for r in roster:
+			var pid: int = r[0]
+			var tray = m._bot_tray(pid)
+			var tower: Array = []
+			var named: Array = m.boards[m.team_of(pid)]
+			var full: Array = m.full_of(named[g.randi_range(0, 2)])
+			tower = full.slice(0, g.randi_range(0, full.size()))
+			if g.randf() < 0.2:
+				tower.append(kinds[g.randi_range(0, kinds.size() - 1)])
+			var fit: Array = m._fit_order(tower, m.game.players_by_peer[pid])
+			out.append([pid, tray.eid if tray != null else -1, m._crew(pid, tray), m._crew_role(pid, tray), m._crew_size(pid, tray),
+				tower, fit])
+		var any: Array = []
+		for t in 2:
+			for id in m.trays[t]:
+				var tr = m._ent(id)
+				any.append([id, m._crew_any(tr) if tr != null else -9])
+		items.append({"id": "crew#%d" % k, "in": {"roster": roster, "trays": trs, "round_n": m.round_n, "boards": bd, "orders": orders,
+			"ents": ents, "towers": out.map(func(x): return x[5])}, "out": {"per": out.map(func(x): return [x[0], x[1], x[2], x[3], x[4], x[6]]),
+			"any": any}})
+	return items
 
 
 func _bots_nav(g: RandomNumberGenerator) -> Array:
