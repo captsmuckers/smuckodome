@@ -217,7 +217,49 @@ namespace SmuckoDome.Core.Tests.Modes.CritterCourt
             }
         }
 
-        static void ExecB2(CcCtx c, JsonElement op) => throw new System.ArgumentException("op " + op.Str("k"));
+        /// <summary>cc_animals.gd _set_rp: raw buttons and this tick's presses per animal.</summary>
+        static void SetRp(CcCtx c, JsonElement op)
+        {
+            foreach (var r in op.List("rp"))
+            {
+                c.S.Raw[r[0].GetInt32()] = new CcInput { B = r[1].GetInt32() };
+                c.S.Press[r[0].GetInt32()] = r[2].GetInt32();
+            }
+        }
+
+        /// <summary>cc_animals.gd _tick_animals.</summary>
+        static void TickAnimals(CcCtx c, double dt)
+        {
+            foreach (var p in c.R.Bodies.Values())
+            {
+                var st = C.Ensure(c.S, p.Pid);
+                if (st.Form != 0)
+                    C.TickAnimal(c, p, st, dt);
+            }
+        }
+
+        static void ExecB2(CcCtx c, JsonElement op)
+        {
+            switch (op.Str("k"))
+            {
+                // B2 (P4-CC-08)
+                case "atick":
+                    SetRp(c, op);
+                    c.S.Clock += op.Double("dt");
+                    TickAnimals(c, op.Double("dt"));
+                    break;
+                default:
+                    ExecB3(c, op);
+                    break;
+            }
+        }
+
+        static void ExecB3(CcCtx c, JsonElement op) => throw new System.ArgumentException("op " + op.Str("k"));
+
+        // ------------------------------------------------------------ B2 (P4-CC-08)
+
+        [Test]
+        public void Tick() => Golden.Run("cc_animals", "tick", RunB, Tol.Exact);
 
         // ------------------------------------------------------------ B3 (P4-CC-09)
 
