@@ -339,6 +339,7 @@ namespace SmuckoDome.App
             { "cookout_line", typeof(SmuckoDome.Modes.CookoutLine.CookoutLineMode) },
             { "big_rick", typeof(SmuckoDome.Modes.BigRick.BigRickMode) },
             { "sentai", typeof(SmuckoDome.Modes.Sentai.SentaiMode) },
+            { "critter_court", typeof(SmuckoDome.Modes.CritterCourt.CritterCourtMode) },
         };
 
         public bool Has(string id) => Modes.ContainsKey(id);
@@ -365,6 +366,7 @@ namespace SmuckoDome.App
             "cookout_line" => SmuckoDome.Modes.CookoutLine.CookoutLineMode.MetaTable,
             "big_rick" => SmuckoDome.Modes.BigRick.BigRickMode.MetaTable,
             "sentai" => SmuckoDome.Modes.Sentai.SentaiMode.MetaTable,
+            "critter_court" => SmuckoDome.Modes.CritterCourt.CritterCourtMode.MetaTable,
             _ => null,   // TODO-L2: each ported mode's META
         };
         public IReadOnlyList<string> Ids => new List<string>(Modes.Keys);

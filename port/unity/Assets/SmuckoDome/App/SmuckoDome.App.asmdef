@@ -27,7 +27,8 @@
         "SmuckoDome.Modes.PropHunt",
         "SmuckoDome.Modes.CookoutLine",
         "SmuckoDome.Modes.BigRick",
-        "SmuckoDome.Modes.Sentai"
+        "SmuckoDome.Modes.Sentai",
+        "SmuckoDome.Modes.CritterCourt"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
