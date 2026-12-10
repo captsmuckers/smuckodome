@@ -1,0 +1,533 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Rng;
+
+namespace SmuckoDome.Core.Modes.BigRick
+{
+    /// <summary>
+    /// games/big_rick/game.gd, the pure core: tunables and layout, throw maths (_fly, _closest, _height_at), wedges,
+    /// HP for the crew (difficulty, joins, leaves), courses, tells, which attacks Rick can use, aggro and his
+    /// target, damage, the attack pick.
+    /// Engine side / NOT PORTED YET (phase 4): Rick's body (rick.gd: skeleton, mouth, poses), _start / _tell / _hit
+    /// and every attack's effect, DOWN timers and revives, food (spawn, cap, flips, tables, aim assist, eating),
+    /// players (out of bounds, trampoline), kegs, hoses, WOBBLE, chug, DESSERT (flop, cannon, wave, pool, cake,
+    /// finale), the boss bar, decals, voice / sounds, results, bots, labs.
+    /// </summary>
+    public static class RickRules
+    {
+        /// <summary>game.gd:55</summary>
+        public static readonly string[] Courses = { "APPETIZERS", "MAIN COURSE", "DESSERT: LAST CALL" };
+        /// <summary>game.gd:56</summary>
+        public static readonly double[] CourseTime = { 60.0, 70.0, 75.0 };
+        /// <summary>game.gd:57 a course ends early when AWAKE reaches its notch.</summary>
+        public static readonly double[] Notch = { 0.66, 0.33, 0.0 };
+        /// <summary>game.gd:58 mouth hit radius (m) ...</summary>
+        public const double MouthR = 1.1;
+        /// <summary>game.gd:59 ... during a WIDE OPEN window (and the damage doubles).</summary>
+        public const double WideR = 2.0;
+        /// <summary>game.gd:60 a hit inside this (but not the mouth) is a boop.</summary>
+        public const double HeadR = 1.9;
+        /// <summary>game.gd:61</summary>
+        public const double Boop = 0.5;
+        /// <summary>game.gd:62 tune here (boss_run / boss_scale).</summary>
+        public const double HpScale = 1.0;
+        /// <summary>game.gd:63 the pre-match DIFFICULTY row: AWAKE x this.</summary>
+        public static readonly GdDict<string, double> DifficultyHp = new GdDict<string, double> { ["easy"] = 0.7, ["normal"] = 1.0, ["hard"] = 1.35 };
+        /// <summary>game.gd:64 a throw whose path passes this close to the mouth gets nudged in.</summary>
+        public const double AssistR = 1.8;
+        /// <summary>game.gd:65</summary>
+        public const double AssistK = 0.85;
+        /// <summary>game.gd:66</summary>
+        public static readonly double[] FlipEvery = { 6.0, 8.0 };
+        /// <summary>game.gd:67</summary>
+        public const double TableEvery = 10.0;
+        /// <summary>game.gd:68</summary>
+        public const int TableStock = 6;
+        /// <summary>game.gd:69</summary>
+        public const double OobT = 1.5;
+        /// <summary>game.gd:71 windup length per attack.</summary>
+        public static readonly GdDict<string, double> Tell = new GdDict<string, double>
+        {
+            ["swat"] = 1.2, ["burp"] = 1.0, ["stomp"] = 1.0, ["grab"] = 1.2, ["flop"] = 1.4, ["double"] = 1.0,
+        };
+        /// <summary>game.gd:72-73 first-time callouts.</summary>
+        public static readonly GdDict<string, string> Callout = new GdDict<string, string>
+        {
+            ["swat"] = "SPATULA SWAT!", ["burp"] = "BURP BLAST!", ["stomp"] = "STOMP!", ["grab"] = "GRAB & SNACK!",
+            ["flop"] = "BELLY FLOP!", ["cannon"] = "CANNONBAAALL!", ["chug"] = "KEG CHUG!", ["double"] = "DOUBLE STOMP!",
+        };
+        /// <summary>game.gd:74</summary>
+        public const double SwatR = 7.5;
+        /// <summary>game.gd:75</summary>
+        public const double SwatHalf = 50.0;
+        /// <summary>game.gd:76</summary>
+        public const double BurpR = 14.0;
+        /// <summary>game.gd:77</summary>
+        public const double BurpHalf = 30.0;
+        /// <summary>game.gd:78</summary>
+        public const double LaughT = 2.5;
+        /// <summary>game.gd:79</summary>
+        public static readonly double[] DownT = { 10.0, 10.0, 8.0 };
+        /// <summary>game.gd:80</summary>
+        public const double WipeHeal = 0.08;
+        /// <summary>game.gd:81 slaps from friends that get a DOWN player up.</summary>
+        public const int ReviveSlaps = 2;
+        /// <summary>game.gd:82 seconds after getting up before he can put you DOWN again.</summary>
+        public const double UpGrace = 1.5;
+        /// <summary>game.gd:83</summary>
+        public const double AggroBoop = 3.0;
+        /// <summary>game.gd:84</summary>
+        public const double AggroAnkle = 4.0;
+        /// <summary>game.gd:86</summary>
+        public static readonly double[] WalkSpeed = { 0.0, 2.2, 2.8 };
+        /// <summary>game.gd:87</summary>
+        public const double StompR = 2.5;
+        /// <summary>game.gd:88</summary>
+        public const double GrabR = 1.5;
+        /// <summary>game.gd:89</summary>
+        public const double LiftT = 3.5;
+        /// <summary>game.gd:90 face hits that make him drop his snack (1 in the mouth does it too).</summary>
+        public const int RescueHits = 3;
+        /// <summary>game.gd:91</summary>
+        public const double ChewT = 2.0;
+        /// <summary>game.gd:92</summary>
+        public const double SnackDmg = 12.0;
+        /// <summary>game.gd:93 one human snack per player per 15 s.</summary>
+        public const double SnackCap = 15.0;
+        /// <summary>game.gd:94</summary>
+        public const double HoseTether = 7.0;
+        /// <summary>game.gd:95 per second of beer in his mouth at full pressure (lab boss_keg).</summary>
+        public const double WobbleRate = 0.25;
+        /// <summary>game.gd:96 flow with nobody on the pump, crews of 3 or less ...</summary>
+        public const double SelfPump = 0.5;
+        /// <summary>game.gd:97 seconds of pumping from empty to FULL BLAST (the keg's LED).</summary>
+        public const double PsiUp = 0.8;
+        /// <summary>game.gd:98 seconds for a full keg to bleed back to nothing once nobody pumps.</summary>
+        public const double PsiDown = 2.5;
+        /// <summary>game.gd:99 ... and bigger crews.</summary>
+        public const double Trickle = 0.35;
+        /// <summary>game.gd:100</summary>
+        public const double WobbleDecay = 0.03;
+        /// <summary>game.gd:101</summary>
+        public const double TippedT = 6.0;
+        /// <summary>game.gd:102</summary>
+        public const double FaceSlap = 2.0;
+        /// <summary>game.gd:103</summary>
+        public const double ChugHeal = 1.0;
+        /// <summary>game.gd:104</summary>
+        public const double ChugMax = 8.0;
+        /// <summary>game.gd:106</summary>
+        public const double FlopW = 4.0;
+        /// <summary>game.gd:107</summary>
+        public const double FlopL = 10.0;
+        /// <summary>game.gd:108</summary>
+        public const double FlopLie = 3.0;
+        /// <summary>game.gd:109 seconds into DESSERT (scaled with its clock).</summary>
+        public const double CannonAt = 35.0;
+        /// <summary>game.gd:110</summary>
+        public const double CannonAir = 1.2;
+        /// <summary>game.gd:111</summary>
+        public const double PoolSit = 5.0;
+        /// <summary>game.gd:112</summary>
+        public const double WaveSpeed = 6.5;
+        /// <summary>game.gd:113</summary>
+        public const double WaveMax = 30.0;
+        /// <summary>game.gd:114</summary>
+        public const double WaveH = 0.8;
+        /// <summary>game.gd:115 AWAKE fraction where he sits down for the cake.</summary>
+        public const double FinishAt = 0.10;
+        /// <summary>game.gd:116 rolls out of the house onto the lawn by the deck.</summary>
+        public static readonly Vector3 CakeSpot = new Vector3(0, 0, -10.5f);
+        /// <summary>game.gd:117</summary>
+        public static readonly Vector3 FinaleSpot = new Vector3(6.5f, 0, -1.5f);
+        /// <summary>game.gd:118</summary>
+        public const double CakeR = 2.4;
+        /// <summary>game.gd:119</summary>
+        public const double CakeBurp = 4.0;
+        /// <summary>game.gd:122</summary>
+        public static readonly Vector2 Half = new Vector2(22.0f, 17.0f);
+        /// <summary>game.gd:123</summary>
+        public static readonly Vector3 Grill = new Vector3(0, 0, -6.5f);
+        /// <summary>game.gd:124</summary>
+        public static readonly Vector3 GrillSize = new Vector3(6.0f, 1.0f, 2.5f);
+        /// <summary>game.gd:125</summary>
+        public static readonly Vector3 RickHome = new Vector3(0, 0, -3.0f);
+        /// <summary>game.gd:126</summary>
+        public static readonly Vector2 DeckLo = new Vector2(-10.0f, -17.0f);
+        /// <summary>game.gd:127</summary>
+        public static readonly Vector2 DeckHi = new Vector2(10.0f, -13.0f);
+        /// <summary>game.gd:128</summary>
+        public const double DeckY = 2.5;
+        /// <summary>game.gd:129</summary>
+        public static readonly Vector3[] Tables = { new Vector3(-12.5f, 0, -4.0f), new Vector3(12.5f, 0, -4.0f) };
+        /// <summary>game.gd:130</summary>
+        public static readonly Vector3[] Kegs = { new Vector3(-18.5f, 0, -12.5f), new Vector3(18.5f, 0, -12.5f) };
+        /// <summary>game.gd:131</summary>
+        public static readonly Vector3 Tramp = new Vector3(-14.0f, 0, 9.0f);
+        /// <summary>game.gd:132</summary>
+        public const double TrampR = 2.4;
+        /// <summary>game.gd:133</summary>
+        public static readonly Vector3 Pool = new Vector3(14.0f, 0, 9.0f);
+        /// <summary>game.gd:134</summary>
+        public const double PoolR = 3.6;
+        /// <summary>game.gd:135</summary>
+        public static readonly Vector3 Cooler = new Vector3(-5.0f, 0, 14.5f);
+        /// <summary>game.gd:137-152 FOOD: name, model, mass, AWAKE damage.</summary>
+        public static readonly GdDict<string, RickFood> Food = new GdDict<string, RickFood>
+        {
+            ["burger"] = new RickFood("Burger", "food/burger", 0.6, 4.0),
+            ["hotdog"] = new RickFood("Hot Dog", "food/hot-dog", 0.5, 4.0),
+            ["fries"] = new RickFood("Fries", "food/fries", 0.5, 4.0),
+            ["donut"] = new RickFood("Donut", "food/donut-sprinkles", 0.4, 4.0),
+            ["soda"] = new RickFood("Soda", "food/soda-can", 0.4, 4.0),
+            ["pie"] = new RickFood("Pie", "food/pie", 1.5, 5.0),
+            ["melon"] = new RickFood("Watermelon", "food/watermelon", 12.0, 10.0),
+        };
+        /// <summary>game.gd:153</summary>
+        public static readonly string[] GrillFood = { "burger", "burger", "hotdog", "hotdog", "burger" };
+        /// <summary>game.gd:154</summary>
+        public static readonly string[] TableFood = { "burger", "hotdog", "fries", "donut", "soda", "pie" };
+
+        /// <summary>One VOICE row (game.gd:450-455): this folder's sound, its pitch, the stock fallback, its pitch.</summary>
+        public sealed record VoiceLine(string Sound, double Pitch, string Stock, double StockPitch);
+
+        /// <summary>game.gd:450-455 Rick's voice lines.</summary>
+        public static readonly GdDict<string, VoiceLine> Voice = new GdDict<string, VoiceLine>
+        {
+            ["swat"] = new VoiceLine("whoa", 0.8, "oof", 0.5), ["inhale"] = new VoiceLine("inhale", 0.9, "steam", 0.5),
+            ["burp"] = new VoiceLine("burp", 1.0, "steam", 0.3), ["laugh"] = new VoiceLine("laugh", 1.0, "oof", 0.65),
+            ["stomp"] = new VoiceLine("whoa", 0.7, "oof", 0.45), ["grab"] = new VoiceLine("laugh", 1.25, "oof", 0.6),
+            ["chew"] = new VoiceLine("chew", 1.0, "splat", 0.5), ["blegh"] = new VoiceLine("blegh", 1.0, "oof", 0.4),
+            ["whoa"] = new VoiceLine("whoa", 1.0, "oof", 0.55), ["chug"] = new VoiceLine("gulp", 0.7, "splash", 0.5),
+            ["cannon"] = new VoiceLine("whoa", 0.6, "oof", 0.5), ["snore"] = new VoiceLine("snore", 1.0, "steam", 0.4),
+            ["hiccup"] = new VoiceLine("hiccup", 1.0, "jump", 1.4), ["gulp"] = new VoiceLine("gulp", 1.0, "oof", 0.45),
+            ["thud"] = new VoiceLine("stomp", 1.0, "impact_heavy", 0.5), ["sizzle"] = new VoiceLine("sizzle", 1.0, "steam", 1.4),
+        };
+
+        /// <summary>game.gd:263-270 _init: the camera and kill height (round_time = COURSE_TIME[0]).</summary>
+        public const double CamDist = 13.0;
+        /// <summary>game.gd:267</summary>
+        public const double CamPitch = -12.0;
+        /// <summary>game.gd:268</summary>
+        public static readonly Vector3 SpawnCenter = new Vector3(0, 1.0f, 9.0f);
+        /// <summary>game.gd:269</summary>
+        public const double KillY = -8.0;
+        /// <summary>round_mode.gd:51 ROUNDS: three courses.</summary>
+        public const int Rounds = 3;
+
+        // ------------------------------------------------------------ statics
+
+        /// <summary>game.gd:412 _flat.</summary>
+        public static Vector2 Flat(Vector3 v) => new Vector2(v.X, v.Z);
+
+        /// <summary>game.gd:416 _flat3.</summary>
+        public static Vector3 Flat3(Vector3 v) => new Vector3(v.X, 0, v.Z);
+
+        /// <summary>game.gd:420-426 _seg_dist: distance from c to the segment a-b.</summary>
+        public static double SegDist(Vector3 a, Vector3 b, Vector3 c)
+        {
+            Vector3 ab = b - a;
+            double l2 = ab.LengthSquared();
+            if (l2 < 1e-6)
+                return a.DistanceTo(c);
+            double t = GdMath.Clamp((c - a).Dot(ab) / l2, 0.0, 1.0);
+            return (a + ab * (float)t).DistanceTo(c);
+        }
+
+        static void Step(ref Vector3 p, ref Vector3 v)
+        {
+            v = (v + new Vector3(0, -9.8f, 0) * 0.02f) * (float)(1.0 - 0.15 * 0.02);
+            p += v * 0.02f;
+        }
+
+        /// <summary>game.gd:2154-2161 _fly: where a throw is after t seconds (gravity and the props' air drag).</summary>
+        public static Vector3 Fly(Vector3 p0, Vector3 v0, double t)
+        {
+            Vector3 p = p0, v = v0;
+            long n = GdMath.RoundI(t / 0.02);
+            for (long i = 0; i < n; i++)
+                Step(ref p, ref v);
+            return p;
+        }
+
+        /// <summary>game.gd:2164-2174 _closest: the throw's closest approach to target (3 s at most).</summary>
+        public static double Closest(Vector3 p0, Vector3 v0, Vector3 target)
+        {
+            Vector3 p = p0, v = v0;
+            double best = p.DistanceTo(target);
+            for (int i = 0; i < 150; i++)
+            {
+                Step(ref p, ref v);
+                best = Math.Min(best, p.DistanceTo(target));
+                if (p.Y < -0.5)
+                    break;
+            }
+            return best;
+        }
+
+        /// <summary>game.gd:2400-2411 _height_at: the throw's height where it passes the target's distance (-99 if it
+        /// comes down short).</summary>
+        public static double HeightAt(Vector3 p0, Vector3 v0, Vector3 target)
+        {
+            Vector3 p = p0, v = v0;
+            double want = Flat(target - p0).LengthGd();
+            for (int i = 0; i < 200; i++)
+            {
+                Step(ref p, ref v);
+                if (Flat(p - p0).LengthGd() >= want)
+                    return p.Y;
+                if (p.Y < -0.5)
+                    break;
+            }
+            return -99.0;
+        }
+
+        /// <summary>game.gd:987-994 _in_wedge: inside the ground wedge (radius r, half angle in degrees, about yaw);
+        /// close in always counts.</summary>
+        public static bool InWedge(Vector3 pos, Vector3 origin, double yaw, double r, double halfDeg)
+        {
+            Vector2 to = Flat(pos - origin);
+            if (to.LengthGd() > r)
+                return false;
+            if (to.LengthGd() < 1.2)
+                return true;
+            double a = Math.Abs(GdMath.RadToDeg(GdMath.Wrapf(Math.Atan2(to.X, to.Y) - yaw, -Math.PI, Math.PI)));
+            return a <= halfDeg;
+        }
+
+        /// <summary>game.gd:3592-3596 _cake_status: the cake's tag per hands on it ("0/k" .. "k/k").</summary>
+        public static List<string> CakeStatus(int k)
+        {
+            var o = new List<string>();
+            for (int i = 0; i < k + 1; i++)
+                o.Add(GdFormat.F("%d/%d", i, k));
+            return o;
+        }
+
+        /// <summary>game.gd:3747 _sumf.</summary>
+        public static double Sumf(GdDict<int, double> d)
+        {
+            double n = 0.0;
+            foreach (var kv in d)
+                n += kv.Value;
+            return n;
+        }
+
+        /// <summary>game.gd:3754 _sum.</summary>
+        public static long Sum(GdDict<int, double> d) => (long)Sumf(d);
+
+        // ------------------------------------------------------------ HP and courses
+
+        /// <summary>game.gd:713-714 _hp_for: AWAKE units for a crew of n (200 * (n/2)^0.76, x difficulty).</summary>
+        public static double HpFor(string difficulty, double n) =>
+            HpScale * DifficultyHp.Get(difficulty, 1.0) * 200.0 * Math.Pow(Math.Max(n, 2.0) / 2.0, 0.76);
+
+        /// <summary>game.gd:718-725 _rescale_hp: course 1 only, a bigger crew raises his HP (damage done stays).</summary>
+        public static void RescaleHp(RickState s, int crewN)
+        {
+            if (s.RoundN != 1 || s.Lab.StartsWith("boss_mouth", StringComparison.Ordinal))
+                return;
+            double want = HpFor(s.Difficulty, crewN);
+            if (want > s.Total + 0.01)
+            {
+                s.Awake += want - s.Total;
+                s.Total = want;
+            }
+        }
+
+        /// <summary>game.gd:728-733 _resize_hp: HP for a new crew size, keeping how far down AWAKE is.</summary>
+        public static void ResizeHp(RickState s, double want)
+        {
+            if (Math.Abs(want - s.Total) < 0.01)
+                return;
+            s.Awake = s.Awake * want / Math.Max(s.Total, 1.0);
+            s.Total = want;
+        }
+
+        /// <summary>game.gd:736-743 recompute_target: someone left: a smaller crew gets a smaller Rick (same AWAKE %).
+        /// (The keg jobs of players who left are dropped engine side.)</summary>
+        public static void RecomputeTarget(RickState s, int crewN)
+        {
+            if (s.Lab.StartsWith("boss_mouth", StringComparison.Ordinal) || s.Won)
+                return;
+            ResizeHp(s, HpFor(s.Difficulty, Math.Max(crewN, 2.0)));
+        }
+
+        /// <summary>game.gd:459 _course_i.</summary>
+        public static int CourseI(int roundN) => (int)GdMath.ClampI(roundN - 1, 0, 2);
+
+        /// <summary>game.gd:532 _match_decided: all three courses always play (unless he's out cold).</summary>
+        public static bool MatchDecided(RickState s) => s.RoundN >= Rounds || s.Won;
+
+        /// <summary>game.gd:536 timeout_winners: nobody (the course ends; DESSERT's clock is the loss).</summary>
+        public static List<int> TimeoutWinners() => new List<int>();
+
+        /// <summary>game.gd:540-545 _round_result_text.</summary>
+        public static string RoundResultText(RickState s)
+        {
+            if (s.Won)
+                return "BIG RICK IS OUT COLD!";
+            if (s.RoundN >= Rounds)
+                return "LAST CALL: RICK'S OFF TO THE PARTY";
+            return GdFormat.F("%s DONE", Courses[CourseI(s.RoundN)]);
+        }
+
+        /// <summary>game.gd:548-549 round_spawn: rows of six on the lawn.</summary>
+        public static Vector3 RoundSpawn(int i) => new Vector3((float)(-6.0 + (i % 6) * 2.4), 1.0f, (float)(8.0 + (i / 6) * 2.4));
+
+        /// <summary>game.gd:746-748 bench_spot: mid-course joiners wait on the deck.</summary>
+        public static Vector3 BenchSpot(int pid)
+        {
+            int i = Math.Abs(pid) % 5;
+            return new Vector3((float)(-6.0 + i * 3.0), (float)(DeckY + 1.0), -15.0f);
+        }
+
+        /// <summary>game.gd:1147 _food_cap: loose food allowed.</summary>
+        public static int FoodCap(int crewN) => 8 + 2 * crewN;
+
+        /// <summary>game.gd:905-907 _tell_len: windup seconds (shorter in DESSERT).</summary>
+        public static double TellLen(string id, int roundN)
+        {
+            double t = Tell.Get(id, 1.0);
+            bool dessert = CourseI(roundN) == 2;
+            return Math.Max(t * (dessert ? 0.75 : 1.0), dessert ? 0.75 : 1.0);
+        }
+
+        /// <summary>game.gd:3047-3048 _chug_wanted: the hoses are out and nobody has fed him beer for a while.</summary>
+        public static bool ChugWanted(RickState s) => s.Hoses > 0 && s.ChugCd <= 0.0 && s.UnmannedT > 6.0 && s.Awake < s.Total * 0.9;
+
+        /// <summary>game.gd:895-902 + 2734-2744 + 3416-3425 _attack_options: what Rick can use on a target at distance
+        /// d and angle ang (degrees off his facing); weights by repetition.</summary>
+        public static List<string> AttackOptions(RickState s, double tpY, double d, double ang, int crewN)
+        {
+            var o = new List<string>();
+            if (d < SwatR + 0.5 && ang < 70.0)
+                o.AddRange(new[] { "swat", "swat" });
+            if (d < BurpR)
+                o.Add("burp");
+            int c = CourseI(s.RoundN);
+            if (c >= 1)
+            {
+                if (d < 6.0)
+                    o.AddRange(new[] { "stomp", "stomp" });
+                if (d < 7.0 && s.SnackCd <= 0.0 && tpY < 2.0)
+                    o.Add("grab");
+            }
+            if (c >= 1 && ChugWanted(s))
+            {
+                o.Clear();
+                o.Add("chug");
+            }
+            if (c < 2)
+                return o;
+            if (d < 10.0 && ang < 40.0)
+                o.AddRange(new[] { "flop", "flop" });
+            if (crewN >= 7 && d < 7.0)
+                o.Add("double");
+            if (!s.CannonDone && s.RoundTime - s.RoundLeft > CannonAt * s.RoundTime / CourseTime[2])
+            {
+                o.Clear();
+                o.Add("cannon");
+            }
+            return o;
+        }
+
+        // ------------------------------------------------------------ aggro, damage, the pick
+
+        /// <summary>game.gd:983 _hittable: not in his hand or mouth, and in this course.</summary>
+        public static bool Hittable(RickState s, RickRoster r, int pid) =>
+            pid != s.HeldPid && pid != s.EatenPid && !r.Benched.Contains(pid);
+
+        /// <summary>game.gd:1096-1098 _aggro_add.</summary>
+        public static void AggroAdd(RickState s, int pid, double amt)
+        {
+            if (pid != 0)
+                s.Aggro.Add(new RickAggro(s.Now, pid, amt));
+        }
+
+        /// <summary>game.gd:1102-1119 _pick_target: whoever hurt him most in the last 8 s (ties: the nearest one
+        /// standing).</summary>
+        public static void PickTarget(RickState s, RickRoster r)
+        {
+            var keep = new List<RickAggro>();
+            foreach (var e in s.Aggro)
+                if (s.Now - e.T < 8.0)
+                    keep.Add(e);
+            s.Aggro = keep;
+            var score = new Dictionary<int, double>();
+            foreach (var e in s.Aggro)
+                score[e.Pid] = (score.TryGetValue(e.Pid, out double v) ? v : 0.0) + e.Amt;
+            int best = 0;
+            double bs = -1.0;
+            double bd = 1e9;
+            foreach (var p in r.Bodies.Values())
+            {
+                if (s.Down.Has(p.Pid) || !Hittable(s, r, p.Pid))
+                    continue;
+                double sc = score.TryGetValue(p.Pid, out double v2) ? v2 : 0.0;
+                double d = Flat(p.Pos - s.RickPos).LengthGd();
+                if (sc > bs + 0.01 || (Math.Abs(sc - bs) <= 0.01 && d < bd))
+                {
+                    bs = sc;
+                    bd = d;
+                    best = p.Pid;
+                }
+            }
+            s.Target = best;
+        }
+
+        /// <summary>game.gd:1362-1368 _damage: AWAKE goes down (never below 1 before DESSERT); credit and aggro.</summary>
+        public static void Damage(RickState s, int by, double dmg, RickEvents ev)
+        {
+            double floorV = s.RoundN < Rounds ? 1.0 : 0.0;
+            s.Awake = Math.Max(floorV, s.Awake - dmg);
+            if (by != 0)
+            {
+                s.Dealt[by] = s.Dealt.Get(by, 0.0) + dmg;
+                ev.Calls.Add(new RickCall(RickCallKind.Points, by, dmg, ""));
+                AggroAdd(s, by, dmg);
+            }
+        }
+
+        /// <summary>game.gd:874-892 _choose_attack: a random usable attack on his target (never three in a row), then
+        /// _start it (<see cref="RickCallKind.Start"/>); none: wait a little.</summary>
+        public static void ChooseAttack(RickState s, RickRoster r, GodotGlobalRandom g, RickEvents ev)
+        {
+            var tp = r.Bodies.Get(s.Target, null!);
+            if (tp == null)
+            {
+                s.Cool = 1.0;
+                return;
+            }
+            Vector3 to = tp.Pos - s.RickPos;
+            double d = Flat(to).LengthGd();
+            double ang = Math.Abs(GdMath.RadToDeg(GdMath.Wrapf(Math.Atan2(to.X, to.Z) - s.Yaw, -Math.PI, Math.PI)));
+            var opts = AttackOptions(s, tp.Pos.Y, d, ang, r.Everyone.Count);
+            if (opts.Count == 0)
+            {
+                s.Cool = 0.5;
+                return;
+            }
+            string pick = opts[(int)(g.Randi() % (uint)opts.Count)];
+            if (opts.Count > 1 && pick == s.LastAtk && pick == s.LastAtk2)   // not three times in a row
+            {
+                while (pick == s.LastAtk)
+                    pick = opts[(int)(g.Randi() % (uint)opts.Count)];
+            }
+            s.LastAtk2 = s.LastAtk;
+            s.LastAtk = pick;
+            ev.Calls.Add(new RickCall(RickCallKind.Start, tp.Pid, 0, pick));
+        }
+
+        /// <summary>game.gd:702-706 pname_of: the roster name, else the body's name (lab bots), else "someone".</summary>
+        public static string PNameOf(RickRoster r, int pid)
+        {
+            if (r.Names.TryGetValue(pid, out var n))
+                return n;
+            var p = r.Bodies.Get(pid, null!);
+            return p != null ? p.PName : "someone";
+        }
+    }
+}
