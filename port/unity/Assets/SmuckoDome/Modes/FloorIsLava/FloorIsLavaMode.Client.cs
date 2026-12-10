@@ -61,7 +61,7 @@ namespace SmuckoDome.Modes.FloorIsLava
             n.Register<LavaLabMsg>((ushort)(b + 2));
             _subs.Add(LevelSeedSync.Hook(Gs));
             _subs.Add(n.OnClient<LavaStateMsg>(OnState));
-            _subs.Add(n.OnServer<LavaLabMsg>((pid, m) => LabReport?.Invoke(pid, m)));
+            _subs.Add(n.OnServer<LavaLabMsg>((pid, m) => { OnLabMsg(pid, m); LabReport?.Invoke(pid, m); }));
         }
 
         /// <summary>game.gd:2614-2628 _c_state.</summary>

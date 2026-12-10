@@ -199,6 +199,8 @@ namespace SmuckoDome.Modes.FloorIsLava
                 (long)Tower.Ops.Count, (long)Builder.Colliders, (long)Builder.Climbs.Count, (long)((Time.realtimeSinceStartup - t0) * 1000)));
             if (Game.IsServer)
                 ServerLayoutBuilt();
+            else
+                SeedClientTick();
         }
 
         /// <summary>game.gd:443-445 _pick_seed's key, 448-449 level_key.</summary>
