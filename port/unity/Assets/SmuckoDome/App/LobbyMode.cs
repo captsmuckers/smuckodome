@@ -98,7 +98,7 @@ namespace SmuckoDome.App
         {
             var o = new List<string>();
             foreach (var id in Reg.Ids)
-                if (id != "lobby")
+                if (id != "lobby" && id != "template")   // (the template is a worked example, not a game)
                     o.Add(id);
             return o;
         }

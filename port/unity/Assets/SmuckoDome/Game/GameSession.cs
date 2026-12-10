@@ -73,6 +73,7 @@ namespace SmuckoDome.Game
             _phys = _scene.GetPhysicsScene();
             _kinds["prop"] = go => go.AddComponent<PropBody>();
             _kinds["player"] = go => go.AddComponent<PlayerBody>();
+            _kinds["kinematic"] = go => go.AddComponent<KinematicBody>();
             Physics = new SessionPhysics(_phys);
             Snaps = new SnapshotSystem(net, CollectSnap, () => Mode != null && Mode.NetZones,
                 pid => Mode != null ? Mode.PeerZone(pid) : "", IsConnected, eid => Entities.TryGetValue(eid, out var e) ? e as IPuppet : null);

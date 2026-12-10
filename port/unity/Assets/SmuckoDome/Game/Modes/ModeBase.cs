@@ -97,7 +97,11 @@ namespace SmuckoDome.Game.Modes
         // ------------------------------------------------------------------ pre-match (mode.gd:96-129)
         public virtual double PracticeTime() => 300.0;
         /// <summary>mode.gd:107-111 setting(id): the settled value on the server, the schema default elsewhere.</summary>
-        public object? Setting(string id) => throw new NotImplementedException();
+        /// <summary>mode.gd:107-111 setting(id): the pre-match value on the server, else the schema default.
+        /// TODO-L2 (step 10): the pre-match store; until then null = the caller's default.</summary>
+        public object? Setting(string id) => SettingOverride != null && SettingOverride.TryGetValue(id, out var v) ? v : null;
+        /// <summary>Labs / the pre-match (step 10): setting values for this mode load.</summary>
+        public GdDict<string, object?>? SettingOverride;
         /// <summary>mode.gd:116-117.</summary>
         public bool IsAway(int pid) => Game.Prematch != null && Game.Prematch.IsAway(pid);
         public virtual string LevelKey() => "";
@@ -166,7 +170,15 @@ namespace SmuckoDome.Game.Modes
         public Aabb LevelBox() => throw new NotImplementedException();
         public void ResetProp(IProp prop, Vec3 pos) => throw new NotImplementedException();
         /// <summary>mode.gd:283-287 pname_of.</summary>
-        public string PNameOf(int pid) => throw new NotImplementedException();
+        /// <summary>mode.gd:283-288 pname_of: the roster name, else the body's (a filler bot), else "someone".</summary>
+        public string PNameOf(int pid)
+        {
+            if (Game.Roster.Players.TryGetValue(pid, out var e))
+                return e.Name;
+            if (Game.PlayersByPeer.TryGetValue(pid, out var b) && b != null && b.PName != "")
+                return b.PName;
+            return "someone";
+        }
         /// <summary>mode.gd:290-295 players(): live bodies.</summary>
         public List<IPlayer> Players() => throw new NotImplementedException();
         public static bool InBox(Vec3 p, Vec3 lo, Vec3 hi)
@@ -175,7 +187,15 @@ namespace SmuckoDome.Game.Modes
         public IProp Furniture(string pname, SpawnData d, Vec3 pos, double yawDeg = 0.0) => throw new NotImplementedException();
         /// <summary>mode.gd:513-517 everyone (peer ids with a body). RoundModeBase narrows it to the round.</summary>
         public virtual List<int> Everyone() => throw new NotImplementedException();
-        public List<int> TeamIds(int t) => throw new NotImplementedException();
+        /// <summary>mode.gd:520-525 team_ids.</summary>
+        public List<int> TeamIds(int t)
+        {
+            var o = new List<int>();
+            foreach (var kv in Teams)
+                if (kv.Value == t && Game.PlayersByPeer.ContainsKey(kv.Key))
+                    o.Add(kv.Key);
+            return o;
+        }
         public List<IPlayer> TeamPlayers(int t) => throw new NotImplementedException();
         public void AddScore(int pid, double n) => ModeScoring.Bump(Scoring.Scores, pid, n);
         /// <summary>mode.gd:561-564 give_vehicle.</summary>
@@ -199,7 +219,16 @@ namespace SmuckoDome.Game.Modes
         /// <summary>Client: the YOU ARE &lt;TEAM&gt; camera turn (Vector3.Zero = don't turn).</summary>
         public virtual Vec3 HomeDir(int team, Vec3 from) => Vec3.Zero;
         public virtual string TeamName(int t) => TeamRules.DefaultTeamName(t);
-        public SpawnData TeamSpawnData(int pid) => throw new NotImplementedException();
+        /// <summary>mode.gd:646-648 team_spawn_data: {"team": t, "hat": TEAM_COLORS[t]}.</summary>
+        public SpawnData TeamSpawnData(int pid)
+        {
+            int t = TeamOf(pid);
+            var c = Core.Teams.TeamPlanner.TeamColors[Math.Clamp(t, 0, 1)];
+            var d = new SpawnData();
+            d.Values["team"] = (long)t;
+            d.Values["hat"] = new List<object?> { (double)c.R, (double)c.G, (double)c.B, (double)c.A };
+            return d;
+        }
 
         // ------------------------------------------------------------------ voice (mode.gd:567-612)
         /// <summary>Polled 5x a second: the speaker's effect ("" = normal; default ghost when eliminated / out of lives).</summary>

@@ -209,11 +209,16 @@ namespace SmuckoDome.App
         {
             { "template", typeof(SmuckoDome.Modes.Template.TemplateMode) },
             { "lobby", typeof(LobbyMode) },   // the yard, slice subset (step 8)
+            { "sprinkler_jump", typeof(SmuckoDome.Modes.SprinklerJump.SprinklerJumpMode) },
         };
 
         public bool Has(string id) => Modes.ContainsKey(id);
         public ModeBase Create(string id, GameObject host) => (ModeBase)host.AddComponent(Modes[id]);
-        public ModeMeta? MetaOf(string id) => null;   // TODO-L2: each mode's META (the vote, step 8)
+        public ModeMeta? MetaOf(string id) => id switch
+        {
+            "sprinkler_jump" => SmuckoDome.Modes.SprinklerJump.SprinklerJumpMode.MetaTable,
+            _ => null,   // TODO-L2: each ported mode's META
+        };
         public IReadOnlyList<string> Ids => new List<string>(Modes.Keys);
     }
 }

@@ -40,7 +40,12 @@ namespace SmuckoDome.Game.Modes
 
         /// <summary>Sets Title from META (round_mode.gd:106-114) and creates the machine. Subclasses that override
         /// Configure must call base.Configure() FIRST, then set RoundTime etc.</summary>
-        public override void Configure() => throw new NotImplementedException();
+        public override void Configure()
+        {
+            Title = Meta.Name != "" ? Meta.Name : Title;
+            Scoring = new ModeScoring(this);
+            Rounds = new RoundMachine(this, this, Scoring, Meta.Type, Title, Game.Rng);
+        }
 
         // ---- hooks a game overrides (round_mode.gd:117-196)
         public virtual void SetupRound(int n) { }
@@ -48,7 +53,24 @@ namespace SmuckoDome.Game.Modes
         public virtual List<int> TimeoutWinners() => Rounds.DefaultTimeoutWinners();
         public virtual bool OvertimeBegin(List<int> tied) => false;
         /// <summary>round_mode.gd:153-165: the tied player closest to OvertimeCenter() on the floor plane.</summary>
-        public virtual List<int> OvertimePick(List<int> tied) => throw new NotImplementedException();
+        public virtual List<int> OvertimePick(List<int> tied)
+        {
+            int best = 0;
+            double bd = double.PositiveInfinity;
+            var c = OvertimeCenter();
+            foreach (int pid in tied)
+            {
+                if (!Game.PlayersByPeer.TryGetValue(pid, out var p) || p == null)
+                    continue;
+                double d = new System.Numerics.Vector2(p.Position.X - c.X, p.Position.Z - c.Z).Length();
+                if (d < bd)
+                {
+                    bd = d;
+                    best = pid;
+                }
+            }
+            return best != 0 ? new List<int> { best } : new List<int>();
+        }
         public virtual Vec3 OvertimeCenter() => SpawnCenter;
         /// <summary>null = stays where they are.</summary>
         public virtual Vec3? BenchSpot(IPlayer p) => null;
@@ -78,14 +100,21 @@ namespace SmuckoDome.Game.Modes
         public long LevelSeedFor(string prefix, GdDict<string, object?>? opts = null) => throw new NotImplementedException();
 
         // ---- ModeBase overrides that route to the machine (round_mode.gd:303-675)
-        public override SpawnData SpawnData(int pid) => throw new NotImplementedException();
+        public override SpawnData SpawnData(int pid) => Format() == MatchFormat.Teams ? TeamSpawnData(pid) : new SpawnData();
         public override void ServerStart() => Rounds.Start();
-        public override void ServerTick(double dt) => throw new NotImplementedException();
+        /// <summary>round_mode.gd:440-500 server_tick: (bots: the game drives its own; labs: the tests) then the machine.</summary>
+        public override void ServerTick(double dt) => Rounds.Tick(dt);
         public override void OnPlayerLeft(int pid) => Rounds.OnPlayerLeft(pid);
         public override bool IsOver() => Rounds.IsOver;
         public override string ResultsText() => Rounds.ResultsText(ExtraResults());
         public override GdDict<int, double> MvpTiebreak() => !Rounds.MatchPoints.IsEmpty ? Rounds.MatchPoints : base.MvpTiebreak();
-        public override GdDict<int, double> ResultsRank() => throw new NotImplementedException();
+        public override GdDict<int, double> ResultsRank()
+        {
+            var o = new GdDict<int, double>();
+            foreach (var kv in Rounds.ConnectedWins())
+                o[kv.Key] = kv.Value;
+            return o;
+        }
         public override string ResultsUnit() => Rounds.ResultsUnit();
         public override List<int> TeamScore() => Rounds.TeamScore();
         public override HudData Hud() => Rounds.Hud(RoundLines());
@@ -94,13 +123,40 @@ namespace SmuckoDome.Game.Modes
         public override string DebugSummary(IPlayer p) => Rounds.DebugSummary(p.PeerId);
 
         // ---- IRoundHost (the machine's view of the game), implemented in phase 3
-        List<int> IRoundHost.PeersWithBodies() => throw new NotImplementedException();
+        List<int> IRoundHost.PeersWithBodies()
+        {
+            var o = new List<int>();
+            foreach (var kv in Game.PlayersByPeer)
+                if (kv.Value != null)
+                    o.Add(kv.Key);
+            return o;
+        }
         object? IRoundHost.Setting(string id) => Setting(id);
         bool IRoundHost.IsAway(int pid) => IsAway(pid);
         void IRoundHost.Announce(string text, bool big) => Game.Announce(text, big);
-        void IRoundHost.RespawnAllForRound() => throw new NotImplementedException();
-        void IRoundHost.SetFrozen(int pid, bool frozen) => throw new NotImplementedException();
-        void IRoundHost.SetBenched(int pid, bool benched) => throw new NotImplementedException();
+        void IRoundHost.RespawnAllForRound()
+        {
+            int i = 0;
+            foreach (var p in Game.PlayersByPeer.Values())
+            {
+                Respawn(p, RoundSpawn(p.PeerId, i) + new Vec3(0, 0.5f, 0));
+                i++;
+            }
+        }
+        void IRoundHost.SetFrozen(int pid, bool frozen)
+        {
+            if (Game.PlayersByPeer.TryGetValue(pid, out var p) && p != null)
+                p.Frozen = frozen;
+        }
+        void IRoundHost.SetBenched(int pid, bool benched)
+        {
+            if (!Game.PlayersByPeer.TryGetValue(pid, out var p) || p == null)
+                return;
+            p.Eliminated = benched;
+            p.Benched = benched;
+            if (benched && BenchSpot(p) is Vec3 at)
+                Respawn(p, at);
+        }
         bool IRoundHost.ShortRounds => Game.Roster.ShortRounds;
         string IRoundHost.Lab => Game.Roster.Lab;
         // IRoundHost.TeamOf / TeamIds: ModeBase.TeamOf(pid) and ModeBase.TeamIds(t) implement them.
