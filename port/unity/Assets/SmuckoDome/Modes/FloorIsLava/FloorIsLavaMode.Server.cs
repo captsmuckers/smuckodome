@@ -142,6 +142,16 @@ namespace SmuckoDome.Modes.FloorIsLava
             }
         }
 
+        /// <summary>The inputs again (after the labs wrote their bots').</summary>
+        void SyncInputs()
+        {
+            foreach (var pid in R.PlayersByPeer.Keys())
+            {
+                var inp = Game.Inputs.TryGetValue(pid, out var f) ? f : default;
+                R.Inputs[pid] = new LavaInput { M = inp.Move, B = (int)inp.Held, A = inp.Aim.LengthSquared() > 0f ? inp.Aim : (Vec3?)null };
+            }
+        }
+
         /// <summary>What the rules changed, back onto the engine, then their calls in order.</summary>
         void SyncOut()
         {
@@ -333,8 +343,9 @@ namespace SmuckoDome.Modes.FloorIsLava
         {
             Bt += dt;
             R.Bt = Bt;
-            LabBotInputs();
             SyncIn();
+            if (LabBotInputs())
+                SyncInputs();
             base.ServerTick(dt);
             R.Phase = PhaseName();
             R.ParkourSfx(dt);

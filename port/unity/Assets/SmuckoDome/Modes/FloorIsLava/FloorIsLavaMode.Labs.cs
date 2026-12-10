@@ -150,10 +150,10 @@ namespace SmuckoDome.Modes.FloorIsLava
         }
 
         /// <summary>game.gd:1686-1690: the labs' bots (and the host in lava_climb) get bot_input; the rest stand still.</summary>
-        void LabBotInputs()
+        bool LabBotInputs()
         {
             if (MyBots.Count == 0 && !Lab.StartsWith("lava_climb", StringComparison.Ordinal))
-                return;
+                return false;
             bool drive = Lab.StartsWith("lava_climb", StringComparison.Ordinal) || Lab == "lava_routes" || Lab == "lava_procgen" || Lab.StartsWith("lava_sfx", StringComparison.Ordinal);
             foreach (int pid in MyBots)
             {
@@ -164,6 +164,7 @@ namespace SmuckoDome.Modes.FloorIsLava
             }
             if (Lab.StartsWith("lava_climb", StringComparison.Ordinal) && BotInput(1, Bt) is InputFrame h)
                 Game.Inputs[1] = h;
+            return true;
         }
 
         /// <summary>game.gd:1801-1858 the round_tick dispatch. True = the lab ran instead of the real tick.</summary>
@@ -559,6 +560,15 @@ namespace SmuckoDome.Modes.FloorIsLava
                 }
                 int k = e.K;
                 double feet = p.Position.Y - 0.85;
+                if (Environment.GetEnvironmentVariable("LAVA_TRACE") == GdFormat.F("F%dr%d", (long)(k + 1), (long)e.R) && GdMath.FMod(R.Clock, 0.1) < dt)
+                {
+                    var pl0 = R.BotPlan.Get(pid, null!);
+                    var mv = p.Mover!;
+                    var inp = Game.Inputs.Get(pid, default);
+                    Debug.Log(GdFormat.F("TRACE t%.2f pos(%.2f,%.2f,%.2f) v(%.1f,%.1f,%.1f) clb%s mant%s g%s air%.2f plan i%d t%.1f in(%.2f,%.2f b%d)", R.Clock, (double)p.Position.X,
+                        feet - k * LB.FH, (double)p.Position.Z, (double)mv.S.Vel.X, (double)mv.S.Vel.Y, (double)mv.S.Vel.Z, mv.Climbing ? "Y" : "n", mv.Mantling ? "Y" : "n",
+                        OnGround(p) ? "Y" : "n", mv.S.AirT, (long)(pl0?.I ?? -1), pl0?.T ?? 0.0, (double)inp.Move.X, (double)inp.Move.Y, (long)(int)inp.Held));
+                }
                 double goal = k >= LB.NF ? LB.TankTop - 0.1 : (k + 1) * LB.FH - 0.1;
                 if (feet >= goal && (OnGround(p) || (p.Mover != null && p.Mover.FeetGround(p.Position))))
                 {

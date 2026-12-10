@@ -29,7 +29,7 @@ namespace SmuckoDome.Tests.PlayMode
             ["lava_float"] = "{\"bookcase_fell_s\":0.97,\"chair_burnt_s\":12.38,\"fridge_under_s\":28.82,\"sofa_tilt_after\":0.24,\"sofa_tilt_empty\":0.0,\"sofa_tilt_loaded\":38.28,\"sofa_top_above\":0.41,\"tub_top_above\":0.48}",
             ["lava_touch"] = "{\"gap_s\":1.52,\"hot_t\":5.26,\"lurker_ok\":true,\"lurker_y\":0.0,\"once_ok\":true,\"out_after\":true,\"pop_vy\":6.33,\"swap_ok\":true,\"toast_t\":6.78,\"w_hit_by_L\":true}",
             ["lava_unstuck"] = "{\"checked\":21}",
-            ["lava_routes"] = "{\"made_it\":22,\"routes\":22}",
+            ["lava_routes"] = "{\"made_it\":22,\"routes\":22,\"times\":{\"F1 r0\":2.4,\"F1 r1\":3.7,\"F1 r2\":2.5,\"F2 r0\":2.2,\"F2 r1\":2.4,\"F2 r2\":2.3,\"F3 r0\":2.5,\"F3 r1\":2.1,\"F3 r2\":2.3,\"F4 r0\":2.1,\"F4 r1\":2.2,\"F4 r2\":2.4,\"F5 r0\":2.2,\"F5 r1\":2.2,\"F5 r2\":2.2,\"F6 r0\":2.3,\"F6 r1\":2.2,\"F6 r2\":3.4,\"F7 r0\":2.3,\"F7 r1\":2.1,\"F7 r2\":2.1,\"roof r0\":1.4},\"tower\":0}",
             ["lava_climb"] = "{\"above\":0,\"best_floors\":[1,3,7,7,8,8,8,8],\"climb_s\":[1.5,2.0,2.3,2.0,2.0,2.3,1.5],\"lava_at_end\":68.6,\"len_s\":184.6,\"median_floor\":8,\"opens\":7,\"peak_props\":16,\"players\":8,\"toasted_on\":[1,0,1,0,0,0,2],\"toasts\":7,\"tower\":0,\"up\":[7,7,6,6,6,6,4],\"winners\":1}",
         };
 
@@ -204,7 +204,12 @@ namespace SmuckoDome.Tests.PlayMode
         // ------------------------------------------------------------------ FIL-21 / FIL-22: the bots climb
 
         [UnityTest, Category("Slow")]
-        public IEnumerator LavaRoutes() => Run("lava_routes", 80, 7886, m => Assert.AreEqual(m.LabM["routes"], m.LabM["made_it"]));
+        public IEnumerator LavaRoutes() => Run("lava_routes", 80, 7886, m =>
+        {
+            Assert.AreEqual(m.LabM["routes"], m.LabM["made_it"]);
+            foreach (var k in ((GdDict<string, object?>)m.LabM["times"]!).Keys())
+                Near(m, "lava_routes", "times." + k, 0.6);   // (each route's time to the next floor, Godot +- 0.6 s)
+        });
 
         [UnityTest, Category("Slow")]
         public IEnumerator LavaClimb() => Run("lava_climb", 420, 7887);
