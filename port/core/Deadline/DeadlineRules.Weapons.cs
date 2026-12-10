@@ -61,7 +61,7 @@ namespace SmuckoDome.Core.Deadline
         public virtual void Laser(DlBody p) => throw new NotImplementedException();
         public virtual void Shred(DlBody p, DlPlayer s, double dmg, double push) => throw new NotImplementedException();
         public virtual void ThrowFax(DlBody p, double dmg, bool up) => throw new NotImplementedException();
-        public virtual void BoardTick(int pid, DlPlayer s, int w, double dt) => throw new NotImplementedException();
-        public virtual int WindowNear(Vector3 pos) => throw new NotImplementedException();
+        public virtual void BoardTick(int pid, DlPlayer s, int w, double dt) => R.BoardTick(pid, s, w, dt);
+        public virtual int WindowNear(Vector3 pos) => R.WindowNear(pos);
     }
 }
