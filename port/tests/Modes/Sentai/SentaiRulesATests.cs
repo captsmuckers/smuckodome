@@ -346,5 +346,55 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
                 }
             }
         }
+
+        // ------------------------------------------------------------------ A3 kaiju (P4-SEN-05)
+        [Test]
+        public void Kaiju()
+        {
+            foreach (var item in Golden.Items("sentai_rules", "kaiju"))
+            {
+                var s = FightSetup(item, false);
+                var prev = new Dictionary<int, int>();
+                var steps = item.Out.List("steps");
+                for (int si = 0; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    var op = st.Get("op");
+                    switch (op[0].GetString())
+                    {
+                        case "setup":
+                            break;
+                        case "set":
+                            SentaiFixture.Set(s, op);
+                            break;
+                        case "drop_pend":
+                            s.Pend.Clear();
+                            break;
+                        case "tick":
+                        {
+                            double dt = op[1].GetDouble();
+                            SentaiFixture.World(s, op[2]);
+                            var prs = new List<int>();
+                            foreach (var e in op[3].EnumerateArray())
+                            {
+                                var inp = SentaiFixture.Input(s, e);
+                                int pid = e[0].GetInt32();
+                                prs.Add(inp.B & ~(prev.TryGetValue(pid, out int pb) ? pb : 0));
+                                prev[pid] = inp.B;
+                            }
+                            s.Now += dt;
+                            int i = 0;
+                            foreach (int pid in s.K.Keys())
+                                SentaiRules.KaijuTick(s, pid, dt, prs[i++]);
+                            break;
+                        }
+                        default:
+                            Assert.Fail("op " + op[0]);
+                            break;
+                    }
+                    SentaiFixture.Check(item, si, st, s);
+                }
+            }
+        }
     }
 }
