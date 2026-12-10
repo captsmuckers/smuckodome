@@ -1379,9 +1379,9 @@ on a static collider, which PhysX lacks: it needs a kinematic belt script (S-BLD
 Sentai and Big Rick. It adds the first rocket projectile on its own server tick (with a client prediction ray), animal
 body swaps (a shape and look change on a live player) and a second play area (the Pen) with per-team ladders.
 **Core rules:** EXISTS: `port/core/CritterCourt/CcTypes.cs`, `CritterCourtProcgen.A.cs`, `.B.cs` (procgen.gd,
-golden `critter_court`, `port/tests/CritterCourt/CritterCourtProcgenTests.cs`). MISSING (all game.gd; split map below):
-court geometry/state, rockets/catch/turn, round flow, animal kit (animals.gd:1-69 stats), pen/Pete, balls, half-time
-events, bots, state pack.
+golden `critter_court`, `port/tests/CritterCourt/CritterCourtProcgenTests.cs`). DONE 2026-12-10 (VM cards CC-01..12, 23):
+every rules group A1-B6 in `port/core/Modes/CritterCourt/CourtRules*.cs` + `CourtTypes.cs` + `CcAnimals.cs` (see the done
+notes under the card table). Left for the PC: E1-E4 and the labs (CC-13..22, 24).
 **Shared pieces used:** S-FW (Players, TeamIds, Setting, unstuck), S-BLD (court, hedges, pen), S-UI-HUD (lines,
 timer), S-UI-RES (award lines), S-UI-PRE (card/how), S-UI-MODE (cc_ui ammo/animal widget, reticle), S-PROP (cover,
 balls, Pete, cows), S-AIM (rocket aim/reticle), S-FX (booms, confetti, clouds), S-AUD (events), S-NET (14 rpcs),
@@ -1464,6 +1464,30 @@ Notes: _tick_animal (CC-08) is 204 lines of nine animal kinds, so the exporter m
 (kinds from animals.gd KINDS). The rocket ray (1110) and _grounded (1400) are the only physics queries in the rules.
 _predict (2284) is client-only and uses a Unity ray. _make_animal changes the collision shape (1358-1364): engine only,
 because Core keeps only `form/kind`.
+
+Done notes (P4-CC-01..12, 23; 2026-12-10, VM): the earlier pure-core port was extended, not redone: one partial static class
+`CourtRules` (namespace `SmuckoDome.Core.Modes.CritterCourt`) in `CourtRules.cs` (consts, geometry, aim, pack, Pen ring,
+teams), `.Court.cs` (A1), `.Fire.cs` (A2), `.Rockets.cs` (A3), `.Round.cs` (A4), `.Animals.cs` (B1), `.AnimalTick.cs`
+(B2), `.Shove.cs` (B3 + the state halves of _to_pen/_make_animal/_make_human, Respawn, ResetProp), `.Pen.cs` (B4),
+`.Events.cs` (B5 + `CcSync`, `CcRosterView`), `.Bots.cs` (B6); data in `CcAnimals.cs` (KINDS, STATS, PETE, VOICES); types
+in `CourtTypes.cs` (the names `CcRules.*`/`CcRuleTypes.cs` in the table became these). Build order followed the code's
+calls, not the table: 01, 02, 23, 03, 04, 06, 07, 09, 08, 10, 11, 12, 05 (_tick_animal calls B3; round_tick calls all).
+Golden: areas `cc_rules` (court, fire_geom, fire, rockets, rounds) and `cc_animals` (kit, tick, shove, pen, events, bots),
+exporters `tools/port_export/cc_rules.gd` + `cc_animals.gd` over the shared `_cc_src.gd` (one script cut from game.gd +
+mode.gd, fake bodies/props/game/Net, a driver physics between ticks, and a recorder that keeps only what changed: world
+rows in, snapshot/bsnap diffs and engine calls out; tests replay through `port/tests/Modes/CritterCourt/CcSession.cs`).
+Gates: `CcRulesATests` 5/5 (Court, FireGeom, Fire, Rockets, Rounds), `CcRulesBTests` 6/6 (Kit, Tick, Shove, Pen, Events,
+Bots), `CritterCourtProcgenSweepTests` 4/4, all Tol.Exact.
+How the Unity side drives it: one `CcCtx(state, roster, events, world, GodotGlobalRandom)` per match. The engine owns body
+and prop transforms: before each server tick it writes `CcBody` Pos/Vel/Aim/AimFlat/Facing/Knocked/Grounded (the
+_grounded ray)/Grab/Up/RotY/Vehicle and `CcProp` Pos/Vel/RotY, sets `CcState.Inputs[pid]` from the network, advances
+`Clock`/`RoundLeft`, calls `RoundTick(c, dt)` (or `FilterInputs(c, true)` outside play), then applies what changed (Vel,
+AngVel, Mass, CollisionMask, AnimalShape (the capsule swap), axis locks, FeelOff, Inputs[pid] as the filtered input) and
+runs `c.Ev.Calls` in order: fx (rpc + local visual; "_c_state" carries a `CcSync`), say, end, respawn, knock, release, imp,
+pimp, pimp_at, force, despawn, reset_prop, gfx, lay_cover. `ICcWorld.Ray` is the rocket ray (mask 1, shooter excluded);
+`ICcWorld.Spawn("ball"|"pete"|"cow", at, yaw)` returns the eid (the rules add the `CcProp`). Also public: `SetupRound`,
+`EndRound`, `TimeoutWinners`, `BotInput`, `SpawnData`, `Hud`, `ExtraResults(c, ModeScoring, courtName)`, `Sync`,
+`VoiceFx`, `UnstuckPoint`/`UnstuckAllowed`, `OnPlayerFell`, `Launch`, `Explode`, `Turn`, `ToPen`, `PenR`/`PenWarn`.
 
 ---
 
