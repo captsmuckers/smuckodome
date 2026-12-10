@@ -25,6 +25,7 @@
         "SmuckoDome.Modes.PropHunt",
         "SmuckoDome.Modes.CookoutLine",
         "SmuckoDome.Modes.BigRick",
+        "SmuckoDome.Modes.NeighborSiege",
         "SmuckoDome.Modes.Sentai",
         "SmuckoDome.Modes.CritterCourt",
         "SmuckoDome.Modes.Deadline",

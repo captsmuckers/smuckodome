@@ -167,6 +167,10 @@ namespace SmuckoDome.Game.Entities
         /// <summary>linear_damp (the body's own; Godot adds the project default 0.1 on top).</summary>
         public double LinearDamp => Math.Max(0.0, Rb.linearDamping - 0.1);
 
+        /// <summary>linear_damp with its mode: REPLACE = this damp alone (0 = no drag at all), COMBINE = on top of the project
+        /// default 0.1 (Godot's default mode).</summary>
+        public void SetLinearDamp(double d, bool replace) => Rb.linearDamping = (float)(replace ? d : 0.1 + d);
+
         /// <summary>apply_impulse(impulse, position): an impulse at a WORLD point, Godot space (Critter Court: a rocket's push on
         /// cover where it hits).</summary>
         public void ApplyImpulseAt(Vec3 impulse, Vec3 worldPoint)

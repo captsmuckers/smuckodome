@@ -111,11 +111,12 @@ namespace SmuckoDome.Game.World
             return g;
         }
         /// <summary>build.gd:600 banner (team colours).</summary>
-        public static GameObject? Banner(Transform parent, string text, Vec3 pos, Rgba teamColor, double yawDeg = 0.0, int size = 72, double h = 2.4) => throw new NotImplementedException();
+        public static GameObject? Banner(Transform parent, string text, Vec3 pos, Rgba teamColor, double yawDeg = 0.0, int size = 72, double h = 2.4) =>
+            Board(parent, text, pos, yawDeg, size, new Rgba(1, 1, 1));   // (build.gd:600-601: a board in the team colour; TODO-L2 its face colour, height, text)
         /// <summary>build.gd:605 paint: text painted flat on the ground.</summary>
-        public static GameObject? Paint(Transform parent, string text, Vec3 pos, int size = 96, Rgba? color = null, double yawDeg = 0.0) => throw new NotImplementedException();
+        public static GameObject? Paint(Transform parent, string text, Vec3 pos, int size = 96, Rgba? color = null, double yawDeg = 0.0) => null;   // TODO-L2: 3D text (visual only)
         /// <summary>build.gd:616 hint: text that fades in only near it.</summary>
-        public static GameObject? Hint(Transform parent, string text, Vec3 pos, int size = 30, Rgba? color = null, double near = 12.0) => throw new NotImplementedException();
+        public static GameObject? Hint(Transform parent, string text, Vec3 pos, int size = 30, Rgba? color = null, double near = 12.0) => null;   // TODO-L2: 3D text (visual only)
         /// <summary>build.gd:633 add_parts: a prop's shapes from spawn data "parts" ([{shape, size/radius/height, offset, color, nocol}...]).</summary>
         public static List<GameObject> AddParts(Transform body, IReadOnlyList<GdDict<string, object?>> parts, bool visual = true) => throw new NotImplementedException();
         /// <summary>build.gd:688 parts_radius (pure: port in phase 1 as Core.World.PartsMath if needed).</summary>

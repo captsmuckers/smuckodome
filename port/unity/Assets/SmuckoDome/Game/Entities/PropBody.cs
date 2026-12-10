@@ -1,3 +1,4 @@
+using System;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Game.Space;
 using SmuckoDome.Game.World;
@@ -173,8 +174,14 @@ namespace SmuckoDome.Game.Entities
 
         /// <summary>prop.gd:258-273 _on_splat: a thrown splat prop hitting anything at 3 m/s or more knocks a player
         /// (impulse + knock 0.7), tells the mode (OnSplat; body null = level geometry) and despawns.</summary>
+        /// <summary>body_entered with contact_monitor on (a mode's own contact handler, e.g. neighbor_siege.gd _ammo_contact):
+        /// the other body's entity, or null for level geometry. Raised before the splat handling.</summary>
+        public event Action<PropBody, EntityBase?>? Contact;
+
         void OnCollisionEnter(Collision c)
         {
+            if (Contact != null && !Dead)
+                Contact(this, c.collider != null ? c.collider.GetComponentInParent<EntityBase>() : null);
             if (!_splat || Puppet || Dead || !_armed)
                 return;
             var v = LastV;
