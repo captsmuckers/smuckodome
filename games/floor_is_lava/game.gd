@@ -253,6 +253,7 @@ var toast := {}
 var _touch := {}
 var _immune := {}
 var _fell_now: Array = []
+var _fell_y := {}             # pid -> where they were (y) when the lava got them, this tick (_last_in)
 var _said := {}
 var last_shove := {}
 var my_bots: Array = []
@@ -1688,6 +1689,8 @@ func server_tick(dt: float) -> void:
 	super.server_tick(dt)
 	_parkour_sfx(dt)
 	enemies.tick(dt)
+	if _pk != null and phase in ["post", "done"]:
+		_pk.round_ended(phase)   # (lava_pk_net: report and stop its client if the round ends first)
 	if phase == "post":
 		_lurk_tick(dt)
 	_pieces_tick(dt)
@@ -1794,6 +1797,7 @@ func _apply_lids() -> void:
 func round_tick(dt: float) -> void:
 	_clock += dt
 	_fell_now.clear()
+	_fell_y.clear()
 	if EnLab.wants(Net.lab) and _en_lab().tick(dt):
 		return
 	if Net.lab == "lava_float":
@@ -1872,10 +1876,28 @@ func round_tick(dt: float) -> void:
 	var n := players().size()
 	if n >= 2 and alive.size() <= 1:
 		_round_len = _clock
-		end_round(alive if not alive.is_empty() else _fell_now.duplicate())
+		end_round(alive if not alive.is_empty() else _last_in(_fell_now))
 	elif n == 1 and alive.is_empty():
 		_round_len = _clock
 		end_round([])
+
+
+## The last ones went in the same tick (everyone on the water tank when the lava tops it, 2026-12-09: smoke
+## ended with 3-4 winners): the one standing highest wins, then the one who got up there first; a real tie
+## (same height, same moment) stays shared.
+func _last_in(ids: Array) -> Array:
+	if ids.size() < 2:
+		return ids.duplicate()
+	var hi := -INF
+	for pid in ids:
+		hi = maxf(hi, float(_fell_y.get(pid, -INF)))
+	var top: Array = ids.filter(func(pid): return float(_fell_y.get(pid, -INF)) > hi - 0.05)
+	if top.size() < 2:
+		return top
+	var first := INF
+	for pid in top:
+		first = minf(first, float(best_t.get(pid, INF)))
+	return top.filter(func(pid): return float(best_t.get(pid, INF)) <= first + 0.001)
 
 
 ## Best floors, the first one up each floor, the sprinkler (a new floor puts your pants out).
@@ -2173,6 +2195,7 @@ func _toast(p, how := "toasted") -> void:
 		lurker_toasts[lurker_did] = lurker_toasts.get(lurker_did, 0) + 1
 	if swapped == 0:
 		_fell_now.append(pid)
+		_fell_y[pid] = p.global_position.y
 	_toasts_total += 1
 	if toast.size() == 1 and players().size() >= 3:
 		first_in[pid] = first_in.get(pid, 0) + 1
@@ -3105,8 +3128,9 @@ func bot_input(pid: int, t: float) -> Dictionary:
 
 
 ## Bots walking across a room's floor go round the furniture: a 0.5 m grid per floor of what blocks a body
-## (anything standing on the floor that is too tall to step onto, grown by the body's radius), searched
-## breadth-first from the bot to the cell nearest its target. Built the first time a floor is asked for.
+## (anything standing on the floor that is too tall to step onto, grown by the body's radius), a breadth-first
+## distance field from the cells near its target, and the bot heads for the cheapest cell it can see straight
+## (_nav_dir). Built the first time a floor is asked for.
 const NAV_CELL := 0.5
 const NAV_W := 50   # (HX * 2 / NAV_CELL)
 const NAV_H := 30
@@ -3162,19 +3186,22 @@ func _nav_dir(pid: int, k: int, pos: Vector3, target: Vector3, straight: Vector3
 	prev.resize(NAV_W * NAV_H)
 	prev.fill(-2)
 	var s0 := sz * NAV_W + sx
-	prev[s0] = -1
-	var q := PackedInt32Array([s0])
-	var head := 0
-	var goal := -1
+	# (2026-12-09: a distance field from the goal, then the bot heads for the cell in straight sight that is
+	# cheapest (its steps to the goal + the straight walk to it). It used to take the 4th cell of one breadth-first
+	# path: equal-length paths round a piece of furniture flipped sides as the bot moved, and it shuttled under
+	# the piece for seconds (tower 976676 F1: the fast way 10.9 s against 3.6 s).)
 	var tg := Vector2(target.x, target.z)
+	var q := PackedInt32Array()
+	for u in NAV_W * NAV_H:
+		if g[u] == 0 and Vector2(-HX + (u % NAV_W + 0.5) * NAV_CELL, -HZ + (u / NAV_W + 0.5) * NAV_CELL).distance_to(tg) < 1.3:
+			prev[u] = 0
+			q.append(u)
+	var head := 0
 	while head < q.size():
 		var u: int = q[head]
 		head += 1
 		var ux := u % NAV_W
 		var uz := u / NAV_W
-		if Vector2(-HX + (ux + 0.5) * NAV_CELL, -HZ + (uz + 0.5) * NAV_CELL).distance_to(tg) < 1.3:
-			goal = u
-			break
 		for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
 			var vx: int = ux + int(d[0])
 			var vz: int = uz + int(d[1])
@@ -3183,21 +3210,44 @@ func _nav_dir(pid: int, k: int, pos: Vector3, target: Vector3, straight: Vector3
 			var v := vz * NAV_W + vx
 			if prev[v] != -2 or g[v] == 1:
 				continue
-			prev[v] = u
+			prev[v] = prev[u] + 1   # (prev holds the steps to the goal: -2 = unreached)
 			q.append(v)
 	var dir := straight
-	if goal >= 0 and goal != s0:
-		var path: Array = []
-		var v := goal
-		while v != -1:
-			path.push_front(v)
-			v = prev[v]
-		var nxt: int = path[mini(3, path.size() - 1)]
-		var d3 := Vector3(-HX + (nxt % NAV_W + 0.5) * NAV_CELL - pos.x, 0, -HZ + (nxt / NAV_W + 0.5) * NAV_CELL - pos.z)
-		if d3.length() > 0.05:
-			dir = d3.normalized()
+	if prev[s0] != 0:
+		var p2 := Vector2(pos.x, pos.z)
+		var best := -1
+		var best_c := INF if prev[s0] < 0 else prev[s0] * NAV_CELL
+		for dz in range(-6, 7):
+			for dx in range(-6, 7):
+				var vx := sx + dx
+				var vz := sz + dz
+				if vx < 0 or vz < 0 or vx >= NAV_W or vz >= NAV_H:
+					continue
+				var v := vz * NAV_W + vx
+				if prev[v] < 0 or v == s0:
+					continue
+				var cv := Vector2(-HX + (vx + 0.5) * NAV_CELL, -HZ + (vz + 0.5) * NAV_CELL)
+				var cst := prev[v] * NAV_CELL + cv.distance_to(p2)
+				if cst < best_c - 0.01 and _nav_sight(g, p2, cv, s0):
+					best_c = cst
+					best = v
+		if best >= 0:
+			var d3 := Vector3(-HX + (best % NAV_W + 0.5) * NAV_CELL - pos.x, 0, -HZ + (best / NAV_W + 0.5) * NAV_CELL - pos.z)
+			if d3.length() > 0.05:
+				dir = d3.normalized()
 	_nav_c[pid] = {"t": _clock, "d": dir, "k": k, "goal": target}
 	return dir
+
+
+## A straight walk from a to b crosses no blocked nav cell (the start cell aside: a bot brushing furniture).
+static func _nav_sight(g: PackedByteArray, a: Vector2, b: Vector2, s0: int) -> bool:
+	var n := int(ceil(a.distance_to(b) / (NAV_CELL * 0.5)))
+	for i in range(1, n + 1):
+		var p := a.lerp(b, float(i) / n)
+		var c := clampi(int((p.y + HZ) / NAV_CELL), 0, NAV_H - 1) * NAV_W + clampi(int((p.x + HX) / NAV_CELL), 0, NAV_W - 1)
+		if c != s0 and g[c] == 1:
+			return false
+	return true
 
 
 func _spawn_my_bots(k_n: int) -> void:
@@ -4809,14 +4859,21 @@ var _sn := {"t": 0.0, "kids": [], "logs": [], "rep": {}, "late_t": -1.0}
 var _sn_sent := false
 
 
-func _lab_seed_tick(dt: float) -> void:
-	_sn.t = float(_sn.t) + dt
+func _lab_seed_tick(_dt: float) -> void:
+	# (wall-clock seconds: headless with --fixed-fps the host's game clock runs well ahead of the clients
+	# starting up and building their towers; on a loaded PC the game-clock 380 s ran out before the late one
+	# reported, 2026-12-09)
+	if not _sn.has("t0_ms"):
+		_sn["t0_ms"] = Time.get_ticks_msec()
+	_sn.t = (Time.get_ticks_msec() - int(_sn.t0_ms)) / 1000.0
 	lava_y = -20.0
 	for p in players():
 		_lab_safe[p.peer_id] = true
 	var kids: Array = _sn.kids
 	var joined: bool = game.players_by_peer.size() > 1 or (_sn.rep as Dictionary).size() >= 1   # (client 1 is in: start the late one now, so a loaded machine has time for both)
-	if kids.size() == 0 or kids.size() == 1 and joined and float(_sn.t) > 10.0:
+	if joined and not _sn.has("j1"):
+		_sn["j1"] = _sn.t
+	if kids.size() == 0 or kids.size() == 1 and joined and float(_sn.t) > float(_sn.get("j1", 0.0)) + 2.0:
 		var i := kids.size()
 		var path := ProjectSettings.globalize_path("user://lab_lavaseed%d%s.log" % [i, Net.Wallet.lab_tag()])
 		DirAccess.remove_absolute(path)
@@ -4830,7 +4887,7 @@ func _lab_seed_tick(dt: float) -> void:
 			_sn["late_t"] = _clock
 	if (_sn.rep as Dictionary).size() == 1 and not _sn.has("t1"):
 		_sn["t1"] = _sn.t
-	if (_sn.rep as Dictionary).size() >= 2 or float(_sn.t) > 380.0:
+	if (_sn.rep as Dictionary).size() >= 2 or float(_sn.t) > 200.0:
 		for kid in kids:
 			if int(kid) > 0:
 				OS.kill(int(kid))
@@ -4851,7 +4908,7 @@ func _lab_seed_tick(dt: float) -> void:
 			if fa != null and fa.get_as_text().count("SCRIPT ERROR") > 0:
 				f.append("client script errors (%s)" % str(lp).get_file())
 		lab_m = {"tower": tower_seed, "layout": layout_hash.substr(0, 8), "built": built_hash.substr(0, 8), "clients": rep.size(),
-			"late_join_at_s": snappedf(float(_sn.late_t), 0.1)}
+			"late_join_at_s": snappedf(float(_sn.late_t), 0.1), "wall_s": snappedf(float(_sn.t), 0.1), "client1_in_wall_s": snappedf(float(_sn.get("j1", -1.0)), 0.1)}
 		for pid in rep:
 			lab_m["client_%d" % (rep.keys().find(pid) + 1)] = "%d %s %s" % [int(rep[pid][0]), str(rep[pid][1]).substr(0, 8), str(rep[pid][2]).substr(0, 8)]
 		if not f.is_empty():

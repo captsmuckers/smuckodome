@@ -495,7 +495,10 @@ var _n := {"pid": 0, "kid": 0, "log": "", "placed": false, "top_ms": 0, "max_y":
 
 
 func _net_tick(_dt: float) -> void:
+	if _n.has("done"):
+		return
 	m.lava_y = -20.0
+	m.round_left = 999.0   # (the lab ends itself; a release run on a loaded PC saw the round end at 25 s)
 	if m.game.players_by_peer.has(1):
 		m._lab_safe[1] = true
 		var host = m.game.players_by_peer[1]
@@ -592,7 +595,21 @@ func _net_tick(_dt: float) -> void:
 		m.lab_m = res
 		if not f.is_empty():
 			m.lab_m["FAIL"] = "; ".join(PackedStringArray(f))
+		_n["done"] = true
 		m.lab_report()
+
+
+## lava_pk_net: the round ended before the lab did (game.gd server_tick sees the phase leave "play"): report it
+## as a FAIL with what we have, and stop the --join client (it used to be left running, knocking on the port).
+func round_ended(phase: String) -> void:
+	if Net.lab != "lava_pk_net" or _n.has("done"):
+		return
+	_n["done"] = true
+	if int(_n.kid) > 0:
+		OS.kill(int(_n.kid))
+	m.lab_m = {"FAIL": "the round ended (phase %s) %.1f s in, before the client finished" % [phase, (Time.get_ticks_msec() - int(_n.get("t0_ms", Time.get_ticks_msec()))) / 1000.0],
+		"max_y": snappedf(float(_n.max_y), 0.01), "placed": bool(_n.placed)}
+	m.lab_report()
 
 
 # client side (--lab=lava_pk_client): walk -z (camera yaw 0: stick up = -z) once the server has parked us on
@@ -601,6 +618,14 @@ var _c := {"t": 0.0, "go": false, "jumped": false, "prev": Vector3.INF, "max_ste
 
 
 func client(dt: float) -> void:
+	# (no server for 5 s, or 150 s gone: quit, so a client the host left behind never lingers)
+	_c["life"] = float(_c.get("life", 0.0)) + dt
+	var mp: MultiplayerPeer = m.multiplayer.multiplayer_peer
+	var up: bool = mp != null and mp.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+	_c["lost"] = 0.0 if up else float(_c.get("lost", 0.0)) + dt
+	if float(_c.lost) > 5.0 or float(_c.life) > 150.0:
+		m.get_tree().quit()
+		return
 	if m.game == null or not m.game.players_by_peer.has(Net.my_id()):
 		return
 	var me = m.game.players_by_peer[Net.my_id()]
