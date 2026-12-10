@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using SmuckoDome.Core.Gd;
 
 namespace SmuckoDome.Core.FloorIsLava
 {
@@ -26,7 +27,29 @@ namespace SmuckoDome.Core.FloorIsLava
         public void ParkourSfx(double dt) => throw new NotImplementedException();
 
         /// <summary>game.gd:2092-2111 perches</summary>
-        public List<LavaPerch> Perches() => throw new NotImplementedException();
+        public List<LavaPerch> Perches()
+        {
+            var output = new List<LavaPerch>();
+            foreach (var pc in Pieces)
+            {
+                if (pc.E.Dead)
+                    continue;
+                var e = pc.E;
+                Vector3 s = pc.S;
+                var ext = new List<Vector3> { new Vector3(e.BX.X, 0f, e.BX.Z) * s.X, new Vector3(e.BY.X, 0f, e.BY.Z) * s.Y, new Vector3(e.BZ.X, 0f, e.BZ.Z) * s.Z };
+                GdSort.Custom(ext, (u, v) => u.LengthGd() > v.LengthGd());
+                double r = GdMath.Clamp(ext[1].LengthGd() * 0.5, 0.2, 1.0);
+                if (ext[1].LengthGd() < 0.4)
+                    continue;
+                output.Add(new LavaPerch(new Vector3(e.Pos.X, (float)TopOfPiece(pc), e.Pos.Z), r, pc));
+            }
+            foreach (var f in Tower.Fixtures)
+            {
+                Vector3 s = f.S;
+                output.Add(new LavaPerch(f.P, GdMath.Clamp(Math.Min(s.X, s.Z) * 0.5, 0.2, 1.0), null));
+            }
+            return output;
+        }
 
         /// <summary>game.gd:2460-2475 _bounds_tick</summary>
         public void BoundsTick() => throw new NotImplementedException();
