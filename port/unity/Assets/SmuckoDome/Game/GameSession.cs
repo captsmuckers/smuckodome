@@ -197,20 +197,25 @@ namespace SmuckoDome.Game
                             CheckTape(dt);
                         if (Mode != null && Mode.Scoring != null)   // game.gd:381 mode.count_play_time (match-length pay, the card's rows)
                             Mode.Scoring.CountPlayTime(PlayersByPeer.Keys(), dt);
+                        CheckFalls();   // game.gd:383 _check_falls (after the tape)
                         practicing = PrematchN != null && PrematchN.PracticeTick(dt);   // game.gd:384-385
                     }
                     else if (State == "intro")
+                    {
                         PrematchN?.Tick(dt);   // (game.gd:373-375: the screen's clock; the mode waits)
+                        CheckFalls();
+                    }
                     if (practicing) { }   // practice never ends on the mode's win (no results, no pay); the pre-match ends it
                     else if (State == "play" && ModeId != "lobby" && Mode != null && Mode.IsOver())
                         ShowCard(ResultsFlow.Finish(this), ResultsFlow.ResultsTime);   // game.gd:386-387 finish_match
                     else if (State == "results")
                     {
+                        CheckFalls();   // game.gd:389
                         _resultsT -= dt;   // game.gd:388-392
                         if (_resultsT <= 0)
                             RequestMode("lobby");
                     }
-                    Buttons?.Filter(Inputs);   // (wb_post: inputs a lab or bot wrote in the mode's tick)   // (bots, world buttons, falls, tape: later steps)
+                    Buttons?.Filter(Inputs);   // (wb_post: inputs a lab or bot wrote in the mode's tick)
                     Snaps.ServerTick(dt);      // game.gd:393-396
                     // (HUD every 0.2 s, game.gd:397-422: a later step)
                 }
@@ -311,6 +316,41 @@ namespace SmuckoDome.Game
                         }
                     }
                 }
+            }
+        }
+
+        // ------------------------------------------------------------------ falls (game.gd:598-607)
+
+        /// <summary>game.gd:598-607 _check_falls (server; intro, play and results ticks): every player body below the
+        /// mode's kill_y -> mode.OnPlayerFell, in players_by_peer order; then every other entity more than 10 m below
+        /// kill_y -> mode.OnPropFell, in spawn order. A handler that moves the body back up (respawn) or despawns it
+        /// keeps it from firing again; one that leaves it down there gets called again next tick, as in Godot.
+        /// Only props reach OnPropFell (its IProp signature): a vehicle or kinematic body that low is despawned, which is
+        /// what Godot's default on_prop_fell does with it. A mode that still runs its own fall check sets
+        /// <see cref="ModeBase.HandlesOwnFalls"/> and this skips it.</summary>
+        void CheckFalls()
+        {
+            var mode = Mode;
+            if (mode == null || mode.HandlesOwnFalls)
+                return;
+            double killY = mode.KillY;
+            foreach (int pid in PlayersByPeer.Keys())
+            {
+                if (!ReferenceEquals(Mode, mode))
+                    return;   // (a handler loaded another mode)
+                if (PlayersByPeer.TryGetValue(pid, out var p) && p is EntityBase pe && pe.Valid && p.Position.Y < killY)
+                    mode.OnPlayerFell(p);
+            }
+            foreach (int eid in Entities.Keys())
+            {
+                if (!ReferenceEquals(Mode, mode))
+                    return;
+                if (!Entities.TryGetValue(eid, out var n) || !(n is EntityBase e) || !e.Valid || n is IPlayer || n.Position.Y >= killY - 10.0)
+                    continue;
+                if (n is IProp pr)
+                    mode.OnPropFell(pr);
+                else
+                    Despawn(eid);
             }
         }
 

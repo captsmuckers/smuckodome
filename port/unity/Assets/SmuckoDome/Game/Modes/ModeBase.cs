@@ -72,6 +72,9 @@ namespace SmuckoDome.Game.Modes
         public List<Aabb> PlayAreas = new List<Aabb>();
         /// <summary>mode.gd:498 results_format ("" = META type).</summary>
         public string ResultsFormat = "";
+        /// <summary>NEW, transitional: the mode runs game.gd _check_falls itself, so GameSession's check skips it (no
+        /// double OnPlayerFell / OnPropFell). False everywhere once the mode-local copies are gone.</summary>
+        public bool HandlesOwnFalls;
         /// <summary>NEW: own-player movement prediction for this mode (feel guide tier 2; off until a mode is tuned for it).</summary>
         public bool PredictMovement;
 

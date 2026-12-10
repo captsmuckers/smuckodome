@@ -492,19 +492,7 @@ namespace SmuckoDome.Modes.TapeBridge
                 WaterBody.MoveTo(new Vec3(0, (float)S.WaterY, 0), Quat.Identity);
             LabTick(dt);
             ModeRules(dt);
-            CheckFalls();
-        }
-
-        /// <summary>game.gd:599-607 _check_falls for this mode (GameSession has no fall check yet): kill_y -3 for people,
-        /// kill_y - 10 for props.</summary>
-        void CheckFalls()
-        {
-            foreach (var p in Players())
-                if (p.Position.Y < KillY)
-                    OnPlayerFell(p);
-            foreach (var kv in new List<KeyValuePair<int, IEntity>>(Game.Entities))
-                if (kv.Value is PropBody pr && pr.Valid && pr.Position.Y < KillY - 10.0)
-                    OnPropFell(pr);
+            // (falls: GameSession's _check_falls, game.gd:383, after the tape check)
         }
 
         /// <summary>:745-756 _over_deck: on or over a piece of junk somebody taped down (seams count).</summary>

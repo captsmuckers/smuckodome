@@ -56,6 +56,39 @@ namespace SmuckoDome.Tests.PlayMode
 
         static long[] Pts(TugOfWarMode m) => new long[] { m.S.Points[0], m.S.Points[1] };
 
+        /// <summary>game.gd:598-607 _check_falls now runs in GameSession: a rope segment more than 10 m under kill_y reaches
+        /// tug's on_prop_fell (:534-538), which re-racks the rope (_pause 0.1, then _start_round's new rope) instead of
+        /// despawning the segment.</summary>
+        [UnityTest]
+        public IEnumerator TugRopeFell()
+        {
+            using var srv = SessionPeer.Server(7850, dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            srv.Session.ServerLoadMode("tug");
+            var m = (TugOfWarMode)srv.Session.Mode!;
+            for (int i = 0; i < 60 * 8 && (m.S.Countdown > 0.0 || m.S.Pause > 0.0); i++)   // (past the round's countdown: the rope is live)
+                srv.Session.Tick();
+            Assert.LessOrEqual(m.S.Countdown, 0.0, "the round is on");
+            int n = m.Rope.Count;
+            var seg = m.Rope.Segs[0];
+            int oldEid = seg.Eid;
+            seg.Position = new Vec3(seg.Position.X, (float)m.KillY - 11f, seg.Position.Z);
+            srv.Session.Tick();
+            double pause = m.S.Pause;
+            for (int i = 0; i < 30; i++)
+                srv.Session.Tick();
+            yield return null;
+            bool fresh = m.Rope.Count == n && m.Rope.Segs[0].Valid && m.Rope.Segs[0].Eid != oldEid;
+            float minY = float.MaxValue;
+            foreach (var s in m.Rope.Segs)
+                minY = Math.Min(minY, s.Position.Y);
+            Debug.Log(GdFormat.F("PCLAB tug_rope_fell: pause after the fall %.3f, new rope %s (%d segments), lowest segment y %.2f",
+                pause, fresh ? "yes" : "no", (long)m.Rope.Count, minY));
+            Assert.Greater(pause, 0.0, "on_prop_fell set the re-rack pause");
+            Assert.IsTrue(fresh, "the rope was re-racked (a new rope, same length)");
+            Assert.Greater(minY, -1f, "the new rope is on the ground");
+        }
+
         [UnityTest] public IEnumerator Tug() => Run("tug", 30, m => Assert.AreEqual(new long[] { 0, 1 }, Pts(m)));
         [UnityTest] public IEnumerator TugEven() => Run("tug_even", 20, m => Assert.Less((double)m.LabM["max_seg_gap"]!, 1.3));
         [UnityTest] public IEnumerator Tug8v8() => Run("tug_8v8", 20, m => Assert.GreaterOrEqual((long)m.LabM["holding"]!, 14L));
