@@ -146,5 +146,32 @@ namespace SmuckoDome.Core.Modes.PropHunt
         /// <summary>round_mode lab_m: "disguises", "wrong", "tags", "scrapes", "ball_hits", "ball_misses" (int),
         /// "last_stun" (double), "_taunts" (List of [pid, play_t snapped to 0.01, on purpose]).</summary>
         public GdDict<string, object> LabM = new GdDict<string, object>();
+        /// <summary>Net.lab ("" in a real match; the bots read it).</summary>
+        public string Lab = "";
+        /// <summary>_bs: bot brains (game.gd:247).</summary>
+        public GdDict<int, PhBotBrain> Bs = new GdDict<int, PhBotBrain>();
+        /// <summary>_slots: pid -&gt; the spot a bot prop took (game.gd:248).</summary>
+        public GdDict<int, Vector3> Slots = new GdDict<int, Vector3>();
+    }
+
+    /// <summary>A bot prop's chosen spot (find_slot's result): the decoy it copies, its kind, where to stand.</summary>
+    public sealed record PhBotSlot(int Src, int Kind, Vector3 Pos);
+
+    /// <summary>A bot brain (game.gd:1659-1662 _brain; away_from / moved_on / bolt_until are added by _bot_prop:
+    /// AwayFrom null = not set, BoltUntil -1 = not set). The hunter fields (tgt, checked, goal, re, noise_t) are card
+    /// P4-PH-06.</summary>
+    public sealed class PhBotBrain
+    {
+        public PhBotSlot? Slot;
+        public int Tgt;
+        public Vector3 Goal = GdVec.Inf;
+        public double Re;
+        public double Since;
+        public double Stuck;
+        public double NoiseT = -10.0;
+        public int Tick;
+        public Vector3? AwayFrom;
+        public bool MovedOn;
+        public double BoltUntil = -1.0;
     }
 }

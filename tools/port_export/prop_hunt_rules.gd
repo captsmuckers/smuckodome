@@ -5,6 +5,8 @@ extends RefCounted
 ##             round_time / camera.
 ##   geom:     room_of, _count_spot, _prop_spot, round_spawn, walk_points, round_seed, disguise_shape (its points),
 ##             use_target over random scenery, _taunt_gap.
+##   bots_props: 12 seeded runs of the prop bots (_bot_prop, find_slot with its shape query scripted, _steer, _route,
+##             _brain), each frame fed through the real _filter_inputs (disguise / lock), card P4-PH-05.
 ##   sessions: 12 seeded rounds. setup_round's rules state (the layout and scenery entities are engine side), then
 ##             ops: a server tick (bodies, scenery and balls move on fixed random paths; inputs; _hold_hunters;
 ##             _filter_inputs: disguise with {use}, lock with {grab}, taunt with {slap}, speed scaling; round_tick: the
@@ -32,9 +34,21 @@ const FUNCS := ["_init", "_flat", "room_of", "_player", "pname_of", "_nm", "_nam
 	"use_target", "timeout_winners", "round_spawn", "spawn_point", "on_player_spawned", "on_player_fell", "walk_points",
 	"round_seed", "_hold_hunters", "_filter_inputs", "_try_disguise", "_disguise", "disguise_shape", "_undisguise",
 	"_set_lock", "end_round", "round_tick", "_tick_checks", "_wrong", "_tag", "_taunt_gap", "_tick_taunts", "_taunt",
-	"_tick_scrapes", "_tick_balls", "round_lines", "_sound", "_play_sfx", "unstuck_allowed"]
+	"_tick_scrapes", "_tick_balls", "round_lines", "_sound", "_play_sfx", "unstuck_allowed", "_brain", "_route", "_steer",
+	"_decoy_nodes", "find_slot", "_bot_prop"]
 
 const SHIMS := """
+class BotBrain:
+	static var sk := {}
+	static func skill(pid: int) -> float:
+		return float(sk.get(pid, 0.5))
+
+
+## (find_slot's shape query: scripted, the same formula as the C# test's)
+func _x_blocked_at(pos: Vector3) -> Array:
+	return [1] if fposmod(pos.x * 3.1 + pos.z * 1.7, 1.0) < 0.25 else []
+
+
 const Seeded = preload("res://scripts/procgen/seeded.gd")
 
 
@@ -195,6 +209,10 @@ func _build() -> bool:
 	var c = Cut.new()
 	var body := c.cut(PATH, {"consts": CONSTS, "vars": VARS, "funcs": FUNCS,
 		"swaps": {
+			"find_slot": [
+				["var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state", "var space = null"],
+				["for h in space.intersect_shape(qp, 8):", "for h in _x_blocked_at(pos):"],
+				["if not (h[\"collider\"] as Node).has_meta(\"is_player\"):", "if true:"]],
 			"_disguise": [["p.global_basis = Basis(Vector3.UP, atan2(-f.x, -f.z))", "p._x_turn(atan2(-f.x, -f.z))"]],
 			"_set_lock": [["p.global_basis = Basis(Vector3.UP, p.global_rotation.y)", "p._x_turn(p.global_rotation.y)"]],
 			"end_round": [["super.end_round(winners)", "_x_end(winners)"]],
@@ -376,6 +394,113 @@ func run(w) -> void:
 	for sc in 12:
 		items.append(_session(g, sc))
 	w.write_case("sessions", SRC, items)
+
+	items = []
+	for sc in 12:
+		items.append(_prop_bots(g, sc))
+	w.write_case("bots_props", SRC, items)
+
+
+func _pbrains(m) -> Array:
+	var out: Array = []
+	for pid in m._bs:
+		var b: Dictionary = m._bs[pid]
+		var sl: Dictionary = b.slot
+		var slot: Array = [] if sl.is_empty() else [sl.src.eid, sl.kind, _vv(sl.pos)]
+		out.append([pid, slot, b.since, b.tick, b.stuck, b.has("away_from"), _vv(b.get("away_from", Vector3.ZERO)),
+			bool(b.get("moved_on", false)), float(b.get("bolt_until", -1.0))])
+	return out
+
+
+func _prop_bots(g: RandomNumberGenerator, sc: int) -> Dictionary:
+	var m = S.new()
+	var s := 5600 + sc
+	seed(s)
+	m.BotBrain.sk = {}
+	m.Net.lab = ["", "", "ph_bots", "ph_tag"][g.randi_range(0, 3)]
+	var lab: String = m.Net.lab
+	m._its.append(10)
+	m._x_every.append(10)
+	var hpos := _rand_pos(g)
+	_add_body(m, 10, hpos, "Hunter")
+	var roster: Array = []
+	for k in g.randi_range(1, 4):
+		var pid := 30 + k
+		var pos := _rand_pos(g)
+		m._x_every.append(pid)
+		_add_body(m, pid, pos, "Kid%d" % k)
+		var sk := snappedf(g.randf_range(0.2, 1.0), 0.01)
+		m.BotBrain.sk[pid] = sk
+		roster.append([pid, _vv(pos), sk])
+	var ents: Array = []
+	var eid := 200
+	for c in g.randi_range(3, 6):
+		var kind := g.randi_range(0, 18)
+		var cx := g.randf_range(-14.0, 14.0)
+		var cz := g.randf_range(-11.0, 11.0)
+		for j in g.randi_range(2, 4):
+			eid += 1
+			var pos := _q(Vector3(cx + g.randf_range(-1.5, 1.5), 0.5, cz + g.randf_range(-1.5, 1.5)))
+			var yaw := snappedf(g.randf_range(-PI, PI), 1.0 / 64.0)
+			_ent(m, eid, kind, pos, yaw)
+			m._decoys.append(eid)
+			ents.append([eid, kind, _vv(pos), yaw])
+	m._released = g.randf() < 0.5
+	var released0: bool = m._released
+	m.phase = "play"
+	var ops: Array = []
+	var steps: Array = []
+	var pids: Array = m.game.players_by_peer.keys()
+	for k in 160:
+		var dt := 1.0 / 60.0
+		m._now += dt
+		var roll := g.randf()
+		if roll < 0.08:
+			var moves: Array = []
+			for pid in pids:
+				var p = m.game.players_by_peer[pid]
+				if g.randf() < 0.4:
+					p.global_position = _rand_pos(g)
+				p.linear_velocity = _q(Vector3(g.randf_range(-3, 3), 0, g.randf_range(-3, 3)))
+				moves.append([pid, _vv(p.global_position), _vv(p.linear_velocity)])
+			m._released = g.randf() < 0.7
+			var taunt: int = pids[g.randi_range(0, pids.size() - 1)]
+			m._last_taunt[taunt] = m._now
+			ops.append(["world", moves, m._released, taunt])
+			steps.append({"frame": null, "brains": _pbrains(m), "slots": _pairs_v(m._slots), "disg": _pairs(m._disg), "locked": m._locked.keys()})
+			_drain(m)
+			continue
+		var pid: int = pids[g.randi_range(1, pids.size() - 1)]
+		var p = m.game.players_by_peer[pid]
+		var has_a := false
+		var d: Dictionary = m._bot_prop(pid, p, m._now)   # (bot_input for a prop: the hunters are card PH-06)
+		var fr = null
+		if not d.is_empty():
+			fr = {"m": Cut.v2(d.get("m", Vector2.ZERO)), "r": Cut.v2(d.get("r", Vector2.ZERO)),
+				"a": Cut.v3(d.get("a", Vector3(0, 0, -1))), "b": int(d.get("b", 0))}
+			# the engine: the frame goes through the mode's input filter (disguise on {use}, lock on {grab})
+			has_a = d.has("a")
+			if has_a:
+				p.aim = d["a"]
+			m.game.inputs[pid] = {"b": int(d.get("b", 0)), "m": d.get("m", Vector2.ZERO)}
+			m._filter_inputs(dt)
+			# and the body walks a little along m
+			var mv: Vector2 = d.get("m", Vector2.ZERO)
+			p.global_position = _q(p.global_position + Vector3(mv.x, 0, mv.y) * 0.25)
+		ops.append(["bot", pid, _vv(p.global_position), has_a])
+		steps.append({"frame": fr, "calls": _drain(m), "brains": _pbrains(m), "slots": _pairs_v(m._slots), "disg": _pairs(m._disg),
+			"locked": m._locked.keys()})
+	for q in m.game.players_by_peer:
+		m.game.players_by_peer[q].grab_target = null
+	return {"id": "prop_bots#%d seed=%d lab=%s" % [sc, s, lab], "in": {"seed": s, "lab": lab, "roster": roster, "ents": ents,
+		"hunter": _vv(hpos), "released0": released0, "ops": ops}, "out": {"steps": steps}}
+
+
+static func _pairs_v(d: Dictionary) -> Array:
+	var out: Array = []
+	for k in d:
+		out.append([k, _vv(d[k])])
+	return out
 
 
 func _session(g: RandomNumberGenerator, sc: int) -> Dictionary:
