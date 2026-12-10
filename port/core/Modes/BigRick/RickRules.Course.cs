@@ -98,7 +98,7 @@ namespace SmuckoDome.Core.Modes.BigRick
 
         /// <summary>game.gd:620-652 round_tick: every rules tick of a course in play, then the course's end (a notch:
         /// end_round([]); DESSERT at 0: the win; at FINISH_AT: the cake finale). The labs' ticks (boss_mouth, boss_keg,
-        /// boss_tells, boss_snack) and the debug flags are the engine side's (PC lab cards).</summary>
+        /// boss_tells, boss_snack) are LabTick, the engine's (PC lab cards); the debug flags are the engine side's.</summary>
         public static void RoundTick(RickWorld w, double dt)
         {
             var s = w.S;
@@ -113,6 +113,7 @@ namespace SmuckoDome.Core.Modes.BigRick
             TickSpat(w);
             CheckSnacks(w);
             TickFaceSlaps(w);
+            s.LabTick?.Invoke(dt);
             foreach (var p in w.R.Bodies.Values())
                 s.PrevB[p.Pid] = s.InputB.TryGetValue(p.Pid, out int b) ? b : 0;
             int ci = CourseI(s.RoundN);
