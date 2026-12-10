@@ -113,6 +113,10 @@ namespace SmuckoDome.Game.Entities
         /// <summary>The physics material of the solid parts (null = Unity's default); a mode may change its bounce.</summary>
         public PhysicsMaterial? Material { get; private set; }
 
+        /// <summary>kinematic.gd set_slippery (elevator grease): players standing on it lose their footing, as on level
+        /// geometry with World.SlipperyGround (SessionPhysics' RayHit.Slippery).</summary>
+        public bool Slippery;
+
         /// <summary>Server: move to a pose through the physics step (MovePosition / MoveRotation), so bodies resting on it
         /// are carried and pushed instead of being tunnelled through (a teleport: Position / Rotation).</summary>
         public void MoveTo(Vec3 pos, System.Numerics.Quaternion rot)

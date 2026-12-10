@@ -187,6 +187,9 @@ namespace SmuckoDome.Game.Entities
         public void Remove()
         {
             _gone = true;
+            // Out of the physics scene now: Destroy waits for the end of the frame, and a frame may run many physics
+            // ticks (the tests' manual ticking, FixedUpdate catching up). Godot's queue_free is at most one tick late.
+            gameObject.SetActive(false);
             Destroy(gameObject);
         }
     }

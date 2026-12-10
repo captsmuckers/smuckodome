@@ -17,6 +17,7 @@
         "SmuckoDome.Modes.FuseBox",
         "SmuckoDome.Modes.LawnChairs",
         "SmuckoDome.Modes.Bumper",
+        "SmuckoDome.Modes.Elevator",
         "SmuckoDome.Modes.Template",
         "SmuckoDome.Modes.TugOfWar",
         "SmuckoDome.Modes.TapeBridge"

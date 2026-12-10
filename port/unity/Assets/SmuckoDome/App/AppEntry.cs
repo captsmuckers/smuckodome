@@ -330,6 +330,7 @@ namespace SmuckoDome.App
             { "tug", typeof(SmuckoDome.Modes.TugOfWar.TugOfWarMode) },
             { "bridge", typeof(SmuckoDome.Modes.TapeBridge.TapeBridgeMode) },
             { "bumper", typeof(SmuckoDome.Modes.Bumper.BumperMode) },
+            { "elevator", typeof(SmuckoDome.Modes.Elevator.ElevatorMode) },
         };
 
         public bool Has(string id) => Modes.ContainsKey(id);
@@ -347,6 +348,7 @@ namespace SmuckoDome.App
             "tug" => SmuckoDome.Modes.TugOfWar.TugOfWarMode.MetaTable,
             "bridge" => SmuckoDome.Modes.TapeBridge.TapeBridgeMode.MetaTable,
             "bumper" => SmuckoDome.Modes.Bumper.BumperMode.MetaTable,
+            "elevator" => SmuckoDome.Modes.Elevator.ElevatorMode.MetaTable,
             _ => null,   // TODO-L2: each ported mode's META
         };
         public IReadOnlyList<string> Ids => new List<string>(Modes.Keys);
