@@ -1496,9 +1496,24 @@ pimp, pimp_at, force, despawn, reset_prop, gfx, lay_cover. `ICcWorld.Ray` is the
 It adds the first co-op boss (a non-entity rig that is built on every peer and driven by the server through one
 invisible frozen "rent" prop, game.gd:14-19, 478), held-button kegs (the first `on_hold` user of S-BTN) and per-mode
 .ogg voice files.
-**Core rules:** nothing in Core yet (no exporter). All pure logic is missing: courses/HP scaling, food supply and
-eating, downs/revives, Rick's attack state machine (3 attack sets: base, "more", "m4"), snacks (grab/swallow/spit),
-kegs/hoses/chug, the cake finale and bots. **Key risk:** the server reads the mouth off Rick's skeleton
+**Core rules:** DONE (P4-BR-01..13, 2026-12-10): `port/core/Modes/BigRick/` holds every server rule of game.gd 398-3814
+except the labs, the client and the engine wiring. The card table's Br* names map onto the earlier port's Rick* files
+(extended, not duplicated): BrTypes.cs = RickTypes.cs (+ RickRig.cs, the pose -> socket table), BrRules.Course/Food/
+Crew.cs = RickRules.Course/Food/Crew.cs, BrRick.Ai/Attacks/AttacksM4.cs = RickRules.Ai/Attacks/AttacksM4.cs,
+BrRules.Snacks/Kegs/Finale/Bots.cs = RickRules.Snacks/Kegs/Finale/Bots.cs, BrAim.cs = RickAim.cs; RickRules.cs keeps
+the earlier port (consts, statics, HP, supply, downs, the pick). Every phase-4 call takes a `RickWorld` (state,
+roster, the global RNG, the engine-call log `Ev.Calls`, the eid allocator); `RickCallKind` lists what the engine
+does with each call. Golden: `big_rick` (exporter A) and `big_rick_boss` (exporter B), both built on
+`tools/port_export/_big_rick_base.gd` (one composite of the real functions + fakes, and a shared op/dump session
+format the C# `port/tests/Modes/BigRick/BrSession.cs` replays). Tests: `Modes.BigRick.RickRulesTests` (7),
+`BrRulesATests` (4), `BrRulesBTests` (7), all bit-exact. Rick's body is the fake rick: `RickRig` = the PC recording
+(tools/port_export/big_rick_poses.json, moved out of port/golden because the area rewrites its folder) using the
+MEAN socket of each held pose (game.gd samples mouth_pos() every tick a pose plays; "settled" is one phase of the
+drunk sway, up to 0.2 m off sideways), turned by the drawn yaw (RickState.RigYaw/RigPose, written by PushRick, so a
+round tick reads last tick's yaw and pose as Godot does). Moved between cards: _start_laugh and _tell_more live in
+RickRules.Ai.cs (B1 needs them), _in_decal came with BR-09 (the flop uses it), round_tick is in BR-03 but its golden
+check is BR-13's whole-match bots case. Engine side (PC): the labs' hooks and scripted bot inputs (_lt_in), the rent
+prop, status/decal/voice messages, physics (forces, knock, respawn are calls), --br-* debug flags. **Key risk:** the server reads the mouth off Rick's skeleton
 (`mouth_pos` 471-476 -> rick.gd `mouth_world` 281-286, bones). Core takes a pose -> mouth/head/hand offset table instead.
 That table is recorded once from the real rig by the exporter's engine-side helper (the boss_mouth_reach lab already
 sweeps poses at 2297-2305). rick.gd `pose_mouth` 213-217 is pure.
@@ -1558,19 +1573,19 @@ meshes (1762-1797) and `level.png` is the thumbnail.
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-BR-01 | exporter A: groups A0-A3 (fake rick: pose -> mouth table, fake food props, recorded spawns/sounds) | `tools/port_export/big_rick.gd` (area `big_rick`: consts, course/hp, spawn, food/supply/eat sessions, downs/revives, hud/results) + golden | export runs | _cut.gd | M | VM (Claude) |
-| P4-BR-02 | A0 | `port/core/Modes/BigRick/BrTypes.cs` (consts, state, poses) | `Modes.BigRick.BrRulesATests` (consts, poses) | BR-01 | S | VM |
-| P4-BR-03 | A1 | `BrRules.Course.cs` | `BrRulesATests` (course/hp/spawn/win) | BR-02 | S | VM |
-| P4-BR-04 | A2 | `BrRules.Food.cs` | `BrRulesATests` (food sessions, 12 seeded) | BR-03 | S | VM |
-| P4-BR-05 | A3 | `BrRules.Crew.cs` | `BrRulesATests` (downs/results) | BR-04 | S | VM |
-| P4-BR-06 | exporter B: groups B1-B7 (scripted targets, seeded rng via `seed()` 496) | `tools/port_export/big_rick_boss.gd` (area `big_rick_boss`: AI ticks, each attack's tell/hit, snacks, kegs, finale, aim maths, bots) + golden | export runs | BR-01 | M | VM (Claude) |
-| P4-BR-07 | B1 | `BrRick.Ai.cs` | `BrRulesBTests` (AI sessions) | BR-06, BR-05 | S | VM |
-| P4-BR-08 | B2 | `BrRick.Attacks.cs` | `BrRulesBTests` (attacks) | BR-07 | S | VM |
-| P4-BR-09 | B3 | `BrRick.AttacksM4.cs` | `BrRulesBTests` (m4/finale-walk) | BR-08 | S | VM |
-| P4-BR-10 | B4 | `BrRules.Snacks.cs` | `BrRulesBTests` (snacks) | BR-08 | S | VM |
-| P4-BR-11 | B5 | `BrRules.Kegs.cs` | `BrRulesBTests` (kegs: button/hold/spray/tip/chug) | BR-07 | S | VM |
-| P4-BR-12 | B6 | `BrRules.Finale.cs` + `BrAim.cs` | `BrRulesBTests` (finale, aim maths) | BR-09 | S | VM |
-| P4-BR-13 | B7 | `BrRules.Bots.cs` | `BrRulesBTests` (bots, seeded) | BR-12, BR-11, BR-10 | S | VM |
+| P4-BR-01 **DONE** | exporter A: groups A0-A3 (fake rick: pose -> mouth table, fake food props, recorded spawns/sounds) | `tools/port_export/big_rick.gd` (area `big_rick`: consts, course/hp, spawn, food/supply/eat sessions, downs/revives, hud/results) + golden | export runs | _cut.gd | M | VM (Claude) |
+| P4-BR-02 **DONE** | A0 | `port/core/Modes/BigRick/BrTypes.cs` (consts, state, poses) | `Modes.BigRick.BrRulesATests` (consts, poses) | BR-01 | S | VM |
+| P4-BR-03 **DONE** | A1 | `BrRules.Course.cs` | `BrRulesATests` (course/hp/spawn/win) | BR-02 | S | VM |
+| P4-BR-04 **DONE** | A2 | `BrRules.Food.cs` | `BrRulesATests` (food sessions, 12 seeded) | BR-03 | S | VM |
+| P4-BR-05 **DONE** | A3 | `BrRules.Crew.cs` | `BrRulesATests` (downs/results) | BR-04 | S | VM |
+| P4-BR-06 **DONE** | exporter B: groups B1-B7 (scripted targets, seeded rng via `seed()` 496) | `tools/port_export/big_rick_boss.gd` (area `big_rick_boss`: AI ticks, each attack's tell/hit, snacks, kegs, finale, aim maths, bots) + golden | export runs | BR-01 | M | VM (Claude) |
+| P4-BR-07 **DONE** | B1 | `BrRick.Ai.cs` | `BrRulesBTests` (AI sessions) | BR-06, BR-05 | S | VM |
+| P4-BR-08 **DONE** | B2 | `BrRick.Attacks.cs` | `BrRulesBTests` (attacks) | BR-07 | S | VM |
+| P4-BR-09 **DONE** | B3 | `BrRick.AttacksM4.cs` | `BrRulesBTests` (m4/finale-walk) | BR-08 | S | VM |
+| P4-BR-10 **DONE** | B4 | `BrRules.Snacks.cs` | `BrRulesBTests` (snacks) | BR-08 | S | VM |
+| P4-BR-11 **DONE** | B5 | `BrRules.Kegs.cs` | `BrRulesBTests` (kegs: button/hold/spray/tip/chug) | BR-07 | S | VM |
+| P4-BR-12 **DONE** | B6 | `BrRules.Finale.cs` + `BrAim.cs` | `BrRulesBTests` (finale, aim maths) | BR-09 | S | VM |
+| P4-BR-13 **DONE** | B7 | `BrRules.Bots.cs` | `BrRulesBTests` (bots, seeded) | BR-12, BR-11, BR-10 | S | VM |
 | P4-BR-14 | E1 | `Modes/BigRick/BigRickMode.cs` (META, Configure, BuildStatic, keg buttons) | `BigRickLabTests.Static` | S-FW, S-BLD, S-BTN | S | PC |
 | P4-BR-15 | rick.gd 1-307 | `Modes/BigRick/RickRig.cs` (placeholder primitive rig, poses from BrTypes, mouth/head/hand/lap sockets, jiggle) | via boss_mouth_reach (the mouth y per pose matches the Core table +/- 0.1 m) | BR-02 | M | PC |
 | P4-BR-16 | E3 + messages | `BigRickMode.Server.cs` + `BrMessages.cs` | `BigRickLabTests.Spawns` | BR-13, BR-14, BR-15, S-PROP, S-NET, S-VOICE | M | PC |
