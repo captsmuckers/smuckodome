@@ -1571,7 +1571,7 @@ game.gd 297-3244 can go to Core. It adds the first client-only giant rigs (the k
 "camera shot" director (view.gd) and a big VO bank. The buildings are not entities: every peer builds the city from
 the seed, and only the flattened list goes on the wire (`_c_flat_all`).
 **Core rules:** EXISTS: `port/core/Sentai/SentaiTypes.cs`, `SentaiProcgen.A.cs`, `.B.cs` (procgen.gd, golden
-`sentai`, `port/tests/Sentai/SentaiProcgenTests.cs`). MISSING: everything in game.gd's rules (split map below).
+`sentai`, `port/tests/Sentai/SentaiProcgenTests.cs`). DONE (SEN-01..15, 2026-12-10): game.gd's rules in `port/core/Modes/Sentai/` (SentaiRuleTypes.cs + SentaiRules.{Calls,Roles,Flow,Kaiju,Hits,HeroA,HeroB,Special,Squad,Robot,RobotHits,Bots,Route}.cs), gated by `Modes.Sentai.SentaiRulesATests` (5) and `SentaiRulesBTests` (10, incl. 6 whole matches through RoundTick), golden `sentai_rules` + `sentai_squad`. Engine side (SEN-16/17) drives one SentaiState: copy body physics in, call RoundTick, drain SentaiState.Calls (Cap/Snd/Fx/FlatAll/St -> the 5 rpcs; Show -> _show_building; Knock/Respawn/Say/End/Left/PickIts -> the engine), copy the bodies back; hooks PickIts, BaseBenchTick, BaseEndRound, BotSkill.
 look.gd/view.gd/ui.gd are client-only, and the server never reads them (checked: game.gd uses no `Look.` timing).
 **Shared pieces used:** S-FW (Players, PNameOf, TeamIds, unstuck), S-BLD (city blocks, backdrop), S-UI-HUD,
 S-UI-MODE (ui.gd bars, sync meter, cards, impact frames), S-UI-RES, S-UI-PRE (and practice_lab), S-FX (look.gd
