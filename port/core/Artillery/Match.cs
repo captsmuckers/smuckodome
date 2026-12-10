@@ -93,7 +93,7 @@ namespace SmuckoDome.Core.Artillery
         /// <summary>game.gd:319-363 practice_reset (the pure part, ported for the headless art_practice lab, card
         /// P4-ART-07): the decided match starts over: a fresh island (the same seed), no squads, units, hazards or
         /// shots, the sea back down; the next round_tick makes the squads again. The view reset and the _c_reset rpc
-        /// are the host's (<see cref="IMatchHost.OnPracticeReset"/>); _fixed (the chunk repair log) is P4-ART-04's.</summary>
+        /// are the host's (<see cref="IMatchHost.OnPracticeReset"/>).</summary>
         public void PracticeReset(int expectedSquads)
         {
             int sqN = Terrain != null ? Terrain.Squads : expectedSquads;
@@ -126,6 +126,7 @@ namespace SmuckoDome.Core.Artillery
             _bot = null;
             _aliveAtSettle = new List<int>();
             _aliveTurnStart = new List<int>();
+            _fixed.Clear();
             Watching = new List<int>();
             _started = false;
             Host.OnPracticeReset();

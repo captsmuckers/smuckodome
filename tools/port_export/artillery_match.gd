@@ -27,7 +27,11 @@ const VARS := ["level_seed", "terrain", "units", "squads", "shots", "props", "wi
 	"_idle", "_turn_input", "_fixed", "watching", "shot_mode"]
 const FUNCS := ["opt", "units_per_squad", "_start_match", "_place_hazards", "_props_tick", "_roster", "_is_ai", "_wake",
 	"unit", "squad_alive", "alive_squads", "round_tick", "_to_retreat", "_to_settle", "_step_world", "_drown", "_hurt",
-	"_control", "muzzle", "_fire", "_explode", "_end_turn", "_next_turn", "_on_rotation", "pick", "_emit"]
+	"_control", "muzzle", "_fire", "_explode", "_end_turn", "_next_turn", "_on_rotation", "pick", "_emit",
+	"_take_ctl", "_take_pick", "fix_list", "_send_state", "extra_results", "results_rank", "results_unit", "debug_summary"]
+## mode.gd / round_mode.gd pieces extra_results needs (award lines and their bookkeeping).
+const MODE_VARS := ["awarded", "award_detail"]
+const MODE_FUNCS := ["award", "top_of", "note"]
 
 const BOT_CONSTS := ["Sim", "Weapons", "BUDGET_US", "COARSE", "THINK_CAP", "TURN_CAP"]
 const BOT_VARS := ["mode", "u", "skill", "st", "t", "_cands", "_ci", "best", "pred", "_walked", "_walk_t", "_walk_dir",
@@ -175,8 +179,16 @@ func _build() -> bool:
 		return false
 	var src: String = c.cut(PATH, {"consts": CONSTS, "vars": VARS, "funcs": FUNCS, "swaps": {
 		"_emit": [["_ev_n += 1", "_ev_n += 1\n\t_x_ev.append(_x_fix(ev))"]],
-	}})
-	Comp = c.build("artillery_match", ["extends RefCounted", SHIMS, src])
+		# the packed state is returned instead of sent (view.on_state + _c_st rpc)
+		"_send_state": [["func _send_state() -> void:", "func _send_state():"],
+			["\tif view != null:\n\t\tview.on_state(a, st)\n\tfor pid in _audience():\n\t\trpc_id(pid, \"_c_st\", a, st)", "\treturn [a, st]"]],
+	}, "rename": {"_send_state": "_x_send_state"}})
+	var mode_src: String = c.cut("res://scripts/modes/mode.gd", {"vars": MODE_VARS, "funcs": MODE_FUNCS})
+	var rm_src: String = c.cut("res://scripts/modes/round_mode.gd", {"vars": ["_last_winners"]})
+	# LevelSeed (scripts/procgen/level_seed.gd has no class_name): its real label() as an inner class
+	var ls_src: String = c.cut("res://scripts/procgen/level_seed.gd", {"consts": ["CLASSIC"], "funcs": ["label"]})
+	ls_src = "class LevelSeed:\n\t" + ls_src.replace("\n", "\n\t")
+	Comp = c.build("artillery_match", ["extends RefCounted", SHIMS, src, mode_src, rm_src, ls_src])
 	return Comp != null
 
 
@@ -268,6 +280,10 @@ func run(w) -> void:
 	_sessions(w)
 	_bot_think(w)
 	_bot_matches(w)
+	_net_ctl(w)
+	_net_pick(w)
+	_net_fix(w)
+	_net_state(w)
 
 
 # ------------------------------------------------------------------ opt / units_per_squad
@@ -504,3 +520,233 @@ func _bot_matches(w) -> void:
 			"out": {"ticks": ticks, "events": jv(m._x_ev), "lab": jv(m.lab._x_log), "end": m._x_end.duplicate(),
 				"final": state(m, true), "digests": digests, "clock": m._x_clock}})
 	w.write_case("bot_matches", SRC, items)
+
+
+# ------------------------------------------------------------------ P4-ART-04: requests, packed state, results
+
+## Ticks a fresh match (nobody driving) until the first aim phase (or a tick cap).
+static func to_aim(m, cap := 600) -> void:
+	var dt := 1.0 / 60.0
+	for t in cap:
+		m.round_tick(dt)
+		if m.tphase == "aim":
+			return
+
+
+## An aim point from the inputs: [x, y], with "nan" / "inf" / "-inf" strings for the non-finite ones.
+static func ap_of(a: Array) -> Vector2:
+	var out := Vector2.ZERO
+	for k in 2:
+		var x = a[k]
+		var f := 0.0
+		if x is String:
+			f = NAN if x == "nan" else (INF if x == "inf" else -INF)
+		else:
+			f = float(x)
+		out[k] = f
+	return out
+
+
+static func ctl_of(m, pid: int):
+	if not m.ctl.has(pid):
+		return null
+	var c: Dictionary = m.ctl[pid]
+	return [int(c.get("dir", 0)), int(c.get("b", 0)), jv(c.get("aim", null))]
+
+
+## _take_ctl from the active owner and others: rejected senders, NaN/INF aims, clamping, waking idle/AWAY owners, AI.
+func _net_ctl(w) -> void:
+	var items: Array = []
+	var g := RandomNumberGenerator.new()
+	g.seed = 40401
+	var cases: Array = [
+		[{"map": "test", "seed": 0, "first": 0}, [1, 2], [], ""],
+		[{"map": "island", "seed": 7, "first": 1}, [1, 2, 3], [3], ""],
+		[{"map": "island", "seed": 42, "first": 2, "units": 2}, [1, 2, 3], [3], ""],
+		[{"map": "island", "seed": 123, "first": 0, "humans": [1]}, [1, 2], [], "art_x"],
+		[{"map": "island", "seed": 123, "first": 1, "humans": [1]}, [1, 2], [], "art_x"],
+		[{"map": "test", "seed": 3, "first": 1}, [4, 9], [], ""],
+	]
+	for i in cases.size():
+		var c: Array = cases[i]
+		seed(800 + i)
+		var m = make(c[0], c[1], c[2], c[3], true)
+		to_aim(m)
+		var owner: int = m.squads[m.active_sq].pid
+		var ops: Array = []
+		var outs: Array = []
+		for k in 60:
+			var r := g.randf()
+			var op: Array
+			if r < 0.08:
+				op = ["idle", owner]
+			elif r < 0.14:
+				op = ["away", owner]
+			else:
+				var pid: int = owner if g.randf() < 0.75 else ([0, 77] + c[1])[g.randi_range(0, c[1].size() + 1)]
+				var ap: Array = [snappedf(g.randf_range(-40.0, m.terrain.width_m() + 40.0), 0.125), snappedf(g.randf_range(-40.0, 110.0), 0.125)]
+				var q := g.randf()
+				if q < 0.05:
+					ap[0] = "nan"
+				elif q < 0.1:
+					ap[1] = "inf"
+				elif q < 0.13:
+					ap[0] = "-inf"
+				var dir := g.randi_range(-3, 3) if g.randf() < 0.3 else g.randi_range(-1, 1)
+				var b := g.randi_range(0, 255) if g.randf() < 0.3 else g.randi_range(0, 3) * (1 if g.randf() < 0.6 else 0)
+				op = ["ctl", pid, dir, b, ap]
+			ops.append(op)
+			match str(op[0]):
+				"idle":
+					m._idle[op[1]] = true
+				"away":
+					m.game.prematch.away[op[1]] = true
+				"ctl":
+					m._take_ctl(op[1], op[2], op[3], ap_of(op[4]))
+			var keys: Array = []
+			for p in m.ctl:
+				keys.append(p)
+			outs.append([ctl_of(m, owner), m._turn_input, m._idle.keys(), m.game.prematch.away.keys(), keys])
+		items.append({"id": "ctl#%d" % i, "in": {"cfg": c[0], "pids": c[1], "bots": c[2], "lab": c[3], "ops": ops},
+			"out": {"owner": owner, "tphase": m.tphase, "after": outs, "log": m.Net._x_log.duplicate()}})
+	w.write_case("net_ctl", SRC, items)
+
+
+## _take_pick / pick: who may pick, when (phase, fired, charging), the locker (empty slots), clamped fuses.
+func _net_pick(w) -> void:
+	var items: Array = []
+	var g := RandomNumberGenerator.new()
+	g.seed = 40402
+	var cases: Array = [
+		[{"map": "test", "seed": 0, "first": 0}, [1, 2], [], ""],
+		[{"map": "island", "seed": 7, "first": 1}, [1, 2, 3], [3], ""],
+		[{"map": "island", "seed": 42, "first": 2}, [1, 2, 3], [3], ""],
+		[{"map": "island", "seed": 5, "first": 0, "humans": [2]}, [1, 2], [], "art_x"],
+	]
+	var phases := ["aim", "aim", "aim", "start", "retreat", "settle"]
+	for i in cases.size():
+		var c: Array = cases[i]
+		seed(900 + i)
+		var m = make(c[0], c[1], c[2], c[3], true)
+		to_aim(m)
+		var owner: int = m.squads[m.active_sq].pid
+		var ops: Array = []
+		var outs: Array = []
+		for k in 80:
+			var r := g.randf()
+			var op: Array
+			if r < 0.07:
+				op = ["phase", phases[g.randi_range(0, phases.size() - 1)]]
+			elif r < 0.12:
+				op = ["fired", g.randf() < 0.4]
+			elif r < 0.17:
+				op = ["charge", -1.0 if g.randf() < 0.5 else 0.5]
+			elif r < 0.25:
+				op = ["locker", g.randi_range(0, m.Weapons.LIST.size() - 1), [0, 0, 1, 2, -1][g.randi_range(0, 4)]]
+			elif r < 0.3:
+				op = ["pick_direct", g.randi_range(-2, m.Weapons.LIST.size() + 1), g.randi_range(-2, 8)]
+			else:
+				var pid: int = owner if g.randf() < 0.8 else ([0, 77] + c[1])[g.randi_range(0, c[1].size() + 1)]
+				op = ["pick", pid, g.randi_range(-2, m.Weapons.LIST.size() + 1), g.randi_range(-2, 8)]
+			ops.append(op)
+			match str(op[0]):
+				"phase":
+					m.tphase = op[1]
+				"fired":
+					m.fired = op[1]
+				"charge":
+					m.charge = op[1]
+				"locker":
+					m.squads[m.active_sq].locker[op[1]] = op[2]
+				"pick_direct":
+					m.pick(op[1], op[2])
+				"pick":
+					m._take_pick(op[1], op[2], op[3])
+			outs.append([m.weapon, m.fuse, m._turn_input])
+		items.append({"id": "pick#%d" % i, "in": {"cfg": c[0], "pids": c[1], "bots": c[2], "lab": c[3], "ops": ops},
+			"out": {"owner": owner, "after": outs, "log": m.Net._x_log.duplicate()}})
+	w.write_case("net_pick", SRC, items)
+
+
+## fix_list: valid ids only, each once, at most the chunk count, one request per peer per turn.
+func _net_fix(w) -> void:
+	var items: Array = []
+	var g := RandomNumberGenerator.new()
+	g.seed = 40403
+	var cases: Array = [
+		[{"map": "test", "seed": 0}, [1, 2]],
+		[{"map": "island", "seed": 4242}, [1, 2, 3]],
+	]
+	for i in cases.size():
+		var c: Array = cases[i]
+		var m = make(c[0], c[1], [], "", false)
+		var n: int = m.terrain.chunks_x() * m.terrain.chunks_y()
+		var ops: Array = []
+		var outs: Array = []
+		for k in 60:
+			var op: Array
+			if g.randf() < 0.2:
+				op = ["turn", g.randi_range(0, 4)]
+				m.turn_n = op[1]
+				outs.append(null)
+			else:
+				var cids: Array = []
+				var cnt := g.randi_range(0, n + 8) if g.randf() < 0.3 else g.randi_range(0, 5)
+				for q in cnt:
+					cids.append(g.randi_range(-3, n + 3) if g.randf() < 0.3 else g.randi_range(0, n - 1))
+				op = ["fix", c[1][g.randi_range(0, c[1].size() - 1)], cids]
+				outs.append(jv(m.fix_list(op[1], PackedInt32Array(cids))))
+			ops.append(op)
+		items.append({"id": "fix#%d" % i, "in": {"cfg": c[0], "pids": c[1], "ops": ops}, "out": {"chunks": n, "after": outs}})
+	w.write_case("net_fix", SRC, items)
+
+
+static func results_of(m) -> Dictionary:
+	m.awarded = []
+	m.award_detail = {}
+	var lines: Array = m.extra_results()
+	return {"extra": lines, "awarded": m.awarded.duplicate(true), "detail": m.award_detail.duplicate(),
+		"rank": jv(m.results_rank()), "unit": m.results_unit(), "summary": m.debug_summary(null)}
+
+
+## Scripted human sessions (like `sessions`): the packed state (_send_state's a + st) every 60 ticks, then the results.
+func _net_state(w) -> void:
+	var items: Array = []
+	var g := RandomNumberGenerator.new()
+	g.seed = 40404
+	var cases: Array = [
+		[{"map": "test", "seed": 0, "first": 0, "wind": "off"}, [1, 2], 2400],
+		[{"map": "island", "seed": 42, "hazards": "lots", "sd_rotations": 3, "turn_time": 15, "retreat": 2, "hp": 50}, [1, 2], 9000],
+		[{"map": "island", "seed": 900, "hazards": "lots", "sd_rotations": 2, "hp": 40, "turn_time": 15, "retreat": 2, "units": 2}, [1, 2, 3], 12000],
+		[{"map": "island", "seed": 123, "wind": "strong", "units": 2, "turn_time": 15}, [1, 2, 3, 4], 3000],
+	]
+	for i in cases.size():
+		var c: Array = cases[i]
+		var plans := _plans(g, 7)
+		seed(1000 + i)
+		var m = make(c[0], c[1], [], "", true)
+		var aim_k := {}
+		var states: Array = []
+		var dt := 1.0 / 60.0
+		var ticks := 0
+		for t in int(c[2]):
+			drive(m, plans, aim_k)
+			m.round_tick(dt)
+			ticks += 1
+			if t % 60 == 0:
+				var p: Array = m._x_send_state()
+				states.append([ticks, jv(p[0]), jv(p[1])])
+			if m.tphase == "over":
+				break
+		var pz: Array = m._x_send_state()
+		states.append([ticks, jv(pz[0]), jv(pz[1])])
+		m._last_winners = m._x_end[-1].duplicate() if not m._x_end.is_empty() else []
+		var res := [results_of(m)]
+		m._x_bots[res[0].awarded[0][0] if not res[0].awarded.is_empty() else c[1][0]] = true   # a bot never takes a title
+		res.append(results_of(m))
+		m.level_seed = -1
+		m._last_winners = [c[1][-1], 999]
+		res.append(results_of(m))
+		items.append({"id": "state#%d" % i, "in": {"cfg": c[0], "pids": c[1], "ticks": c[2], "plans": plans},
+			"out": {"ticks": ticks, "states": states, "end": m._x_end.duplicate(), "results": res}})
+	w.write_case("net_state", SRC, items)
