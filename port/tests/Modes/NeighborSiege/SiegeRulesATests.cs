@@ -1,6 +1,6 @@
 // Card P4-NS-02: scripts/modes/neighbor_siege.gd pure parts, part A (constants, yard geometry, the catapult arc,
 // slots, the bucket, reach) -> port/core/Modes/NeighborSiege/SiegeRules.cs, against golden/siege_rules
-// (tools/port_export/siege_rules.gd runs the real functions). Passes as "stub" until P4-NS-02 fills the bodies (SiegeStub.cs).
+// (tools/port_export/siege_rules.gd runs the real functions). Fails (NotImplementedException) until P4-NS-02 fills the bodies.
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -14,9 +14,6 @@ namespace SmuckoDome.Core.Tests.Modes.NeighborSiege
 {
     public class SiegeRulesATests
     {
-        [SetUp]
-        public void SkipWhileStub() => SiegeStub.SkipWhileStub("P4-NS-02", () => SiegeRules.F(0));
-
         internal static float[] V3(Vector3 v) => ModeJson.V3(v);
         internal static Vector3 Vec(JsonElement e) => ModeJson.Vec(e);
         internal static float[] C4(Rgba c) => new[] { c.R, c.G, c.B, c.A };

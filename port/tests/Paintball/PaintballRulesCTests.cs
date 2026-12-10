@@ -1,7 +1,7 @@
 // Card P4-PB-04: scripts/modes/paintball.gd per-player state (part C) -> port/core/Paintball/PaintballRules.Players.cs,
 // against golden/paintball_rules/players.json: 6 seeded sessions of the real _tick_players at 60 Hz with scripted
 // inputs and body pokes, plus _damage / _eliminate / _take / _heal / on_hold ops; _fire is a logging hook.
-// Passes as a stub until P4-PB-04 fills the stubs.
+// Fails (NotImplementedException) until P4-PB-04 fills the stubs.
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -14,13 +14,8 @@ using static SmuckoDome.Core.Tests.Paintball.PbTestKit;
 
 namespace SmuckoDome.Core.Tests.Paintball
 {
-    [Category("Stub")]
     public class PaintballRulesCTests
     {
-        /// <summary>Passes as "stub" while P4-PB-04 has not filled its file (PbStub).</summary>
-        [SetUp]
-        public void WhileStub() => PbStub.SkipWhileStub("P4-PB-04", () => PaintballRules.Heal(new PbState(), new PbBody(), 1.0));
-
         sealed class FireLog : IPbFire
         {
             readonly PbState _s;

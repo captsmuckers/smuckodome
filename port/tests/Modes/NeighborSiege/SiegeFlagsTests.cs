@@ -1,6 +1,6 @@
 // Card P4-NS-04: scripts/modes/neighbor_siege.gd synced flags and the client side read from them (lit, labels, LEDs,
 // role, prompt), hud, is_over, results -> port/core/Modes/NeighborSiege/SiegeFlags.cs, against golden/siege_rules
-// flags + hud (tools/port_export/siege_rules.gd runs the real functions). Passes as "stub" until P4-NS-04 fills the bodies (SiegeStub.cs).
+// flags + hud (tools/port_export/siege_rules.gd runs the real functions). Fails (NotImplementedException) until P4-NS-04 fills the bodies.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,9 +15,6 @@ namespace SmuckoDome.Core.Tests.Modes.NeighborSiege
 {
     public class SiegeFlagsTests
     {
-        [SetUp]
-        public void SkipWhileStub() => SiegeStub.SkipWhileStub("P4-NS-04", () => SiegeFlags.ClTeam(new SgPlayer()));
-
         static float[] V3(Vector3 v) => ModeJson.V3(v);
         static float[] C4(Rgba c) => new[] { c.R, c.G, c.B, c.A };
 

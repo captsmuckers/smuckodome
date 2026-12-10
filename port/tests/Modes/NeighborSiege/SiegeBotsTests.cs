@@ -1,6 +1,6 @@
 // Card P4-NS-05: scripts/modes/neighbor_siege.gd bots (gunner, shopper, builder, catching) ->
 // port/core/Modes/NeighborSiege/SiegeBots.cs, against golden/siege_rules bots (tools/port_export/siege_rules.gd runs the
-// real bot_input over random scenes with BotBrain as a recorded shim). Passes as "stub" until P4-NS-05 fills the bodies (SiegeStub.cs).
+// real bot_input over random scenes with BotBrain as a recorded shim). Fails (NotImplementedException) until P4-NS-05 fills the bodies.
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -15,9 +15,6 @@ namespace SmuckoDome.Core.Tests.Modes.NeighborSiege
 {
     public class SiegeBotsTests
     {
-        [SetUp]
-        public void SkipWhileStub() => SiegeStub.SkipWhileStub("P4-NS-05", () => SiegeBots.BotShopPick(new SgState(), 0));
-
         static float[] V3(Vector3 v) => ModeJson.V3(v);
 
         /// <summary>The exporter's FakeBrain (tools/port_export/siege_rules.gd SHIMS): memory per pid, a fixed driven

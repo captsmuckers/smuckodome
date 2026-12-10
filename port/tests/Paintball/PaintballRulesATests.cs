@@ -1,7 +1,6 @@
 // Card P4-PB-02: scripts/modes/paintball.gd pure rules part A (consts, maps, misc, jet, hud, spread)
 // -> port/core/Paintball/PaintballRules.cs, against golden/paintball_rules (tools/port_export/paintball_rules.gd runs
-// the real functions). Passes as a stub until P4-PB-02 fills the stubs: run with `--filter FullyQualifiedName~PaintballRulesA`
-// after removing the [Explicit].
+// the real functions). Fails (NotImplementedException) until P4-PB-02 fills the stubs (gate: port/run_checks.sh --locked PaintballRulesA).
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -15,13 +14,8 @@ using static SmuckoDome.Core.Tests.Paintball.PbTestKit;
 
 namespace SmuckoDome.Core.Tests.Paintball
 {
-    [Category("Stub")]
     public class PaintballRulesATests
     {
-        /// <summary>Passes as "stub" while P4-PB-02 has not filled its file (PbStub).</summary>
-        [SetUp]
-        public void WhileStub() => PbStub.SkipWhileStub("P4-PB-02", () => PaintballRules.WinsNeeded(new PbState()));
-
         static readonly string[] StatNames = { "outs_by", "tags", "heads", "balloon_hits", "dives", "survived", "painted", "ff",
             "dog_victims", "dog_catchers" };
 

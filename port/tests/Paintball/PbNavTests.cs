@@ -1,7 +1,7 @@
 // Card P4-PB-07: scripts/modes/paintball/pb_bots.gd 236-410 (the waypoint graph) -> port/core/Paintball/PbNav.cs,
 // against golden/pb_bots (tools/port_export/pb_bots.gd runs the real functions over each map's nav). _walkable is
 // answered from the map's recorded walk table (every query Godot made, with its answer); a query that is not in the
-// table fails the test. Passes as a stub until P4-PB-07 fills the stubs.
+// table fails the test. Fails (NotImplementedException) until P4-PB-07 fills the stubs.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,13 +14,8 @@ using static SmuckoDome.Core.Tests.Paintball.PbTestKit;
 
 namespace SmuckoDome.Core.Tests.Paintball
 {
-    [Category("Stub")]
     public class PbNavTests
     {
-        /// <summary>Passes as "stub" while P4-PB-07 has not filled its file (PbStub).</summary>
-        [SetUp]
-        public void WhileStub() => PbStub.SkipWhileStub("P4-PB-07", () => PbNav.Links(null!, null!));
-
         sealed class Table : IPbNavWorld
         {
             readonly Dictionary<(float, float, float, float, float, float), bool> _walk = new Dictionary<(float, float, float, float, float, float), bool>();

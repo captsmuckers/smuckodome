@@ -1,7 +1,7 @@
 // Card P4-NS-03: scripts/modes/neighbor_siege.gd economy (world buttons, shop, upgrades, allowance, junk refills,
 // tower damage, tower down, BRACE) -> port/core/Modes/NeighborSiege/SiegeRules.Economy.cs, against
 // golden/siege_rules economy sessions (tools/port_export/siege_rules.gd runs the real functions).
-// Passes as "stub" until P4-NS-03 fills the bodies (SiegeStub.cs).
+// Fails (NotImplementedException) until P4-NS-03 fills the bodies.
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -17,9 +17,6 @@ namespace SmuckoDome.Core.Tests.Modes.NeighborSiege
 {
     public class SiegeRulesBTests
     {
-        [SetUp]
-        public void SkipWhileStub() => SiegeStub.SkipWhileStub("P4-NS-03", () => SiegeRules.BKey("x"));
-
         static float[] V3(Vector3 v) => ModeJson.V3(v);
         static float[] C3(Rgba c) => new[] { c.R, c.G, c.B };
 
