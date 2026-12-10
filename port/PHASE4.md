@@ -1037,8 +1037,8 @@ The elev_* round labs run 150 s of sim at fixed 60 Hz; no sim speed-up per owner
 | P4-ART-01 **DONE** | bot.gd:1-294 | port/core/Artillery/Bot.cs | `Artillery.BotTests` 1 test, 12 seeded first turns (golden `artillery_match/bot_think`: decision + every tick's controls) | Sim, Weapons, Core.Bots | M | VM |
 | P4-ART-02 **DONE** | game.gd:164-189, 226-236, 384-565 (settings, squads, _start_match, hazards, props, roster, units) | port/core/Artillery/Match.cs (+ MatchTypes.cs) | `Artillery.MatchATests` 2 tests (golden `artillery_match/{opt,start}`: 6 settings sets, 10 starts) | Sim, Terrain, Names | M | VM |
 | P4-ART-03 **DONE** | game.gd:566-886 (round_tick phases, step world, drown/hurt, control, fire, explode) + 887-985 (turn end, next turn, rotation) | port/core/Artillery/Match.Turn.cs | `Artillery.MatchBTests` 1 test, 6 scripted sessions up to 12,000 ticks (golden `artillery_match/sessions`: events, lab events, state every 90 ticks) | ART-02 | M | VM |
-| P4-ART-04 | game.gd:887-987, 994-1056, 1066-1100, 1146-1190 (turn end, rotation/sudden death, ctl/pick/fix, event + state packing, results) | port/core/Artillery/Match.Net.cs | `Artillery.MatchCTests` | ART-03 | S | VM |
-| P4-ART-05 | terrain_mesh.gd:46-203 (vertex/normal/colour arrays per chunk) | port/core/Artillery/TerrainMesh.cs | `Artillery.TerrainMeshTests` (golden counts + hash per chunk, seed 4242) | Terrain | S | VM |
+| P4-ART-04 **DONE** | game.gd:887-987, 994-1056, 1066-1100, 1146-1190 (turn end, rotation/sudden death, ctl/pick/fix, event + state packing, results) | port/core/Artillery/Match.Net.cs | `Artillery.MatchCTests` 4 tests (golden `artillery_match/net_{ctl,pick,fix,state}`: 6 ctl + 4 pick op scripts, 2 fix scripts, 4 sessions packed every 60 ticks + results) | ART-03 | S | VM |
+| P4-ART-05 **DONE** | terrain_mesh.gd:46-203 (vertex/normal/colour arrays per chunk) | port/core/Artillery/TerrainMesh.cs | `Artillery.TerrainMeshTests` 4 tests (golden `artillery_mesh/{mesh_island,mesh_cratered,mesh_test}`: counts + FNV per array per chunk, seed 4242, bit-exact) | Terrain | S | VM |
 | P4-ART-06 | labs.gd:542-694 (art_terrain) | port/tests/Artillery/TerrainLabTests.cs | the lab's asserts (check the overlap with TerrainGridTests first) | Terrain, Sim | S | VM |
 | P4-ART-07 **DONE** | labs.gd:1-233, 695-709 + headless driver for art_ffa_2/4/6, art_empty, art_sudden, art_practice | port/tests/Artillery/MatchLabTests.cs (Match + Bot with no engine) | `Artillery.MatchLabTests` 10 tests: Ffa x3 labs x2 seeds (`[Category("Slow")]`), Empty, Sudden, Practice, BotMatches (3 whole bot matches bit-exact, golden `artillery_match/bot_matches`) | ART-01..04 | M | VM |
 | P4-ART-08 | game.gd:29-163, 188-225, 237-383 (META/settings schema, Configure, BuildStatic park, spawn/bench/unstuck/hud/banner, welcome, server_start, practice_reset, audience) | Modes/Artillery/ArtilleryMode.cs | compiles; art_ffa_2 PlayMode | ART-02..04, S-FW, S-UI-PRE | M | PC |
@@ -1065,6 +1065,17 @@ no META row errors in Godot (GODOT-BUG?: the `{"use": "bots"}` row has no id); C
 ART-07 (done before ART-04, which it does not need for these labs): the pure part of practice_reset (game.gd:319-363)
 is `Match.PracticeReset` (the view/rpc part is `IMatchHost.OnPracticeReset`; ART-08 calls it); the labs run with the
 fake bot clock (deterministic), and `LabRound` in the test stands in for round_mode's play/post/practice flow.
+
+Done notes (P4-ART-04/05, 2026-12-10): exporters `tools/port_export/artillery_match.gd` (new net_* cases; the old cases
+are byte-identical) and `tools/port_export/artillery_mesh.gd` (new area `artillery_mesh`). (1) _end_turn/_next_turn/
+_on_rotation were already in Match.Turn.cs (ART-03); ART-04 adds `TakeCtl`, `TakePick`, `FixList` + `FixReply` (the
+_c_chunks payload), `PackState` -> `ArtStatePacket` (`Units` = the `a` PackedFloat32Array, `St()` = the `st` Dictionary,
+Godot key order and types), `EvN`, `ExtraResults(lastWinners, ModeScoring)`, `ResultsRank`, `ResultsUnit`, `DebugSummary`;
+PracticeReset now clears `_fixed` (game.gd:350). (2) _send_state is cut with its view/rpc tail swapped for `return [a, st]`;
+mode.gd award/top_of/note are cut for extra_results; level_seed.gd has no class_name, so its real `label` is wrapped in an
+inner `class LevelSeed`. (3) terrain_mesh.gd build() is cut with its ArrayMesh tail swapped for `return arr` (an ArrayMesh
+compresses normals); `TerrainMesh.Build(t, cid)` returns `TerrainChunkMesh` {Vertices, Normals, Colors} (Godot axes and
+winding) or null for all-air; the material (22-45) stays with the view (ART-10).
 
 Notes: the GDScript labs drive the match through the mode object, and Match/Bot are pure, so ART-07 can run ffa/empty/sudden/practice headless in dotnet. Only art_weapons (jet/plate driving), art_human, art_guard (real inputs through rpcs) and art_net (processes) need Unity. RNG: Seeded + rng + hash() (LevelSeed 80-81); the goldens must use the Seeded port, not System.Random.
 
