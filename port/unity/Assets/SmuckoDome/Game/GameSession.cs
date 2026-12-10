@@ -476,6 +476,8 @@ namespace SmuckoDome.Game
         /// <summary>game.gd:181-200 server_load_mode (the slice part: no pre-match, teams, records or bots yet).</summary>
         public void ServerLoadMode(string id)
         {
+            PrematchN ??= new PrematchNode(this);
+            PrematchN.BeforeLoad(id);   // prematch.gd before_load: the settings for this load (mode.setting() reads them)
             State = "play";
             Bcast(new LoadModeMsg { Id = id }, Delivery.Reliable);
             ClientLoadMode(id);

@@ -99,7 +99,15 @@ namespace SmuckoDome.Game.Modes
         /// <summary>mode.gd:107-111 setting(id): the settled value on the server, the schema default elsewhere.</summary>
         /// <summary>mode.gd:107-111 setting(id): the pre-match value on the server, else the schema default.
         /// TODO-L2 (step 10): the pre-match store; until then null = the caller's default.</summary>
-        public object? Setting(string id) => SettingOverride != null && SettingOverride.TryGetValue(id, out var v) ? v : null;
+        public object? Setting(string id)
+        {
+            if (SettingOverride != null && SettingOverride.TryGetValue(id, out var v))
+                return v;
+            // mode.gd:107-111: the server reads what the group settled on when the store is open for this mode
+            if (Game != null && Game.IsServer && Game.Prematch != null && Game is GameSession gsm && Game.Prematch.StoreModeId == gsm.ModeId)
+                return Game.Prematch.Value(id);
+            return null;
+        }
         /// <summary>Labs / the pre-match (step 10): setting values for this mode load.</summary>
         public GdDict<string, object?>? SettingOverride;
         /// <summary>mode.gd:116-117.</summary>

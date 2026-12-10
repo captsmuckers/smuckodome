@@ -50,6 +50,11 @@ namespace SmuckoDome.Modes.SprinklerJump
                 Team = "Free-for-all",
             },
             ShotCam = "0,11,13,0,0,0",
+            Settings = new[]   // game.gd META "settings"
+            {
+                new GdDict<string, object?> { ["use"] = "rounds" },
+                new GdDict<string, object?> { ["use"] = "bots" },
+            },
             Labs = new[] { "sj_jump", "sj_hit", "sj_duck", "sj_match", "sj_grace", "sj_overtime", "sj_big" },
         };
 

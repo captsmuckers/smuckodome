@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Modes;
 using SmuckoDome.Core.Net;
+using SmuckoDome.Core.Settings;
 
 namespace SmuckoDome.Game
 {
@@ -44,6 +45,9 @@ namespace SmuckoDome.Game
 
         readonly GameSession _s;
         public readonly PrematchClock Clock;
+        /// <summary>P4-S-FW-07: the pre-match settings (Core SettingsStore over the build's META rows).</summary>
+        public readonly SettingsStore Store;
+        public readonly SettingsSchema Schema;
         public readonly List<string> Events = new List<string>();
         double _hudT;
 
@@ -51,6 +55,8 @@ namespace SmuckoDome.Game
         {
             _s = s;
             Clock = new PrematchClock(this, Played) { Allowed = false };
+            Schema = new SettingsSchema(new SessionSettingsHooks(s.Modes), MemorySettings.Process, new SessionRunInfo(s.Roster));
+            Store = new SettingsStore(Schema, null);
         }
 
         Roster R => (Roster)_s.Roster;
@@ -65,14 +71,52 @@ namespace SmuckoDome.Game
         public string ModeId => _s.ModeId;
         /// <summary>No settings store yet: every screen of a mode has the same settings, so a second screen of the
         /// same mode in this process is a repeat (STARTING IN 10). Never "" (that is "never played").</summary>
-        public string Sig() => "slice";
+        public string Sig()
+        {
+            // prematch.gd:202-206 _sig: the settled settings as one string (never "": that is "never played")
+            var parts = new List<string> { "s" };
+            foreach (var kv in Store.Settled(Clock.Humans()))
+                parts.Add(kv.Key + "=" + Convert.ToString(kv.Value, System.Globalization.CultureInfo.InvariantCulture));
+            return string.Join(";", parts);
+        }
         public void MapsBegin(string modeId, int n) { }
-        public void SettingsTick(double dt, int n) { }
-        public bool Votable(string rowId) => false;
-        public string StoreAsk(int pid, string what, bool editor, int n) => "";
+        public void SettingsTick(double dt, int n)
+        {
+            if (Store.Refit(n))
+                LabEvent("refit");
+            Store.Tick(dt);
+        }
+        public bool Votable(string rowId) => Store.Rows() is var rows && rows.Count > 0 && FindRow(rowId) is SettingRow r && r.Votable;
+        public string StoreAsk(int pid, string what, bool editor, int n) => Store.Ask(pid, what, editor, n);
+
+        SettingRow? FindRow(string id)
+        {
+            foreach (var r in Store.Rows())
+                if (r.Id == id)
+                    return r;
+            return null;
+        }
+
+        /// <summary>prematch.gd:729-737 before_load(id): the settings open for the mode about to load (every server load,
+        /// screen or not: mode.setting() reads them).</summary>
+        public void BeforeLoad(string id) => Store.Open(id, R.Players.Count);
         public void MapAsk(int pid, string what, bool host) { }
         public bool AskAnyTime(int pid, string what, bool host) => false;
-        public void Suggest(int pid, string kv) { }
+        /// <summary>prematch.gd:499-516 _suggest: a guest's "set:" on a row they can't change becomes a suggestion chip on
+        /// the host's panel (one per guest, 3 at most, a 10 s cooldown).</summary>
+        public void Suggest(int pid, string kv)
+        {
+            if (Clock.SuggestCooling(pid))
+                return;
+            string id = GdStrings.GetSlice(kv, ":", 0);
+            var r = Schema.Row(Store.ModeId, id);
+            if (r == null)
+                return;
+            var v = Schema.Parse(Store.ModeId, r, kv.Substring(Math.Min(id.Length + 1, kv.Length)));
+            if (v == null)
+                return;
+            Clock.Suggest(pid, id, v);
+        }
         public void EpVote(int pid) { }
         public void StartNow(string why) { }
         public void BackToScreen(string why) { }
@@ -90,10 +134,11 @@ namespace SmuckoDome.Game
         }
 
         // ---- IPrematch
-        public object? Value(string id) => null;
+        /// <summary>prematch.gd:739-745 value(id): what the group settled on.</summary>
+        public object? Value(string id) => Store.Value(id, Clock.Humans());
         public bool IsAway(int pid) => Clock.IsAway(pid);
         public bool Practicing => Clock.Practicing;
-        public string StoreModeId => _s.ModeId;
+        public string StoreModeId => Store.ModeId;
 
         /// <summary>prematch.gd:133-166 begin() for a fresh screen.</summary>
         public void Begin()

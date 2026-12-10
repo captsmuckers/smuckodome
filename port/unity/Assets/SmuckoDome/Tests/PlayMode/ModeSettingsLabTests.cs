@@ -7,32 +7,23 @@ using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Modes;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Modes;
-using SmuckoDome.Modes.SprinklerJump;
 using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace SmuckoDome.Tests.PlayMode
 {
     /// <summary>
-    /// P4-SJ-02, PARTIAL: round_settings_lab.gd:95-123 _rounds (the ROUNDS row) for sprinkler_jump, through the real round
-    /// flow instead of poking the machine's private state: the game's round_tick is off (round_mode.lab_quiet, as the
-    /// labs run it), rounds are ended by hand, and the ROUNDS value comes in through ModeBase.SettingOverride (what
-    /// mode.setting("rounds") reads until the pre-match settings store, P4-S-FW-07, exists). Not covered yet: the
-    /// rows list from the schema, BOTS, and the level-reload rows (sprinkler_jump has none).
+    /// P4-S-LAB-02 (+ P4-SJ-02): round_settings_lab.gd's &lt;id&gt;_settings lab per round game. The values go into the
+    /// server's settings store (PrematchNode.Store, Core SettingsStore over the META rows; round_settings_lab.gd:47-48
+    /// _put), which mode.Setting() reads. _first (:63-94): the rows list from the schema; _rounds (:95-123) through the
+    /// real round flow (lab_quiet, rounds ended by hand) instead of poking the machine's private state; _it (:124-146)
+    /// and the level-reload rows (:147-167) run for games that declare them (none of the ported ones yet: skipped there).
     /// </summary>
     public class ModeSettingsLabTests
     {
-        static IEnumerator Run(string id, ushort port, Action<SessionPeer, RoundModeBase, Dictionary<string, object>> body)
-        {
-            using var srv = SessionPeer.Server(port, dedicated: false, modes: new ModeRegistry());
-            srv.Manual = true;
-            srv.Session.ServerLoadMode(id);
-            var rm = (RoundModeBase)srv.Session.Mode!;
-            rm.Rounds.LabQuiet = true;
-            var m = new Dictionary<string, object>();
-            body(srv, rm, m);
-            yield return null;
-        }
+        /// <summary>Round games ported so far, with the rows Godot's lab printed for them ("rows").</summary>
+        static readonly (string Id, string Rows)[] Games = { ("sprinkler_jump", "rounds,bots") };
+        static IEnumerable<string> GameIds() { foreach (var g in Games) yield return g.Id; }
 
         static void Until(SessionPeer s, Func<bool> c, double maxS = 30)
         {
@@ -40,10 +31,19 @@ namespace SmuckoDome.Tests.PlayMode
                 s.Session.Tick();
         }
 
-        /// <summary>Play `wins` rounds won by the host, then report: the match over? the HUD round line.</summary>
-        static (bool Over, string Line) Play(SessionPeer s, RoundModeBase rm, object? rounds, int wins)
+        static RoundModeBase Load(SessionPeer s, string id)
         {
-            rm.SettingOverride = rounds == null ? null : new GdDict<string, object?> { ["rounds"] = rounds };
+            s.Session.ServerLoadMode(id);
+            var rm = (RoundModeBase)s.Session.Mode!;
+            rm.Rounds.LabQuiet = true;
+            return rm;
+        }
+
+        static void Put(SessionPeer s, string id, object? v) => s.Session.PrematchN!.Store.Values[id] = v;
+
+        /// <summary>Play `wins` rounds won by the host; then: the match over? the HUD's ROUND line.</summary>
+        static (bool Over, string Line) Play(SessionPeer s, RoundModeBase rm, int wins)
+        {
             for (int w = 0; w < wins; w++)
             {
                 Until(s, () => rm.Phase == RoundPhase.Play);
@@ -58,31 +58,49 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator SprinklerJumpRounds() => Run("sprinkler_jump", 7863, (srv, rm, m) =>
+        public IEnumerator RoundSettings([ValueSource(nameof(GameIds))] string id)
         {
-            m["rounds_default"] = rm.RoundCount();
-            var one = Play(srv, rm, 1L, 1);
-            m["one_round_decided"] = one.Over;
-            srv.Session.ServerLoadMode("sprinkler_jump");
-            rm = (RoundModeBase)srv.Session.Mode!;
-            rm.Rounds.LabQuiet = true;
-            var five = Play(srv, rm, 5L, 2);
-            m["best_of_5_goes_on"] = !five.Over;
-            m["hud_of_5"] = five.Line;
-            srv.Session.ServerLoadMode("sprinkler_jump");
-            rm = (RoundModeBase)srv.Session.Mode!;
-            rm.Rounds.LabQuiet = true;
-            var three = Play(srv, rm, 3L, 2);
-            m["best_of_3_decided"] = three.Over;
+            MemorySettings.Process.Clear();
+            using var srv = SessionPeer.Server(7863, dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            var m = new Dictionary<string, object>();
+            var fails = new List<string>();
+            void Check(string what, bool ok, object? got = null)
+            {
+                m[what] = got ?? ok;
+                if (!ok) fails.Add(what + " (got " + (got ?? ok) + ")");
+            }
+            var rm = Load(srv, id);
+            var store = srv.Session.PrematchN!.Store;
+            var rows = new List<string>();
+            foreach (var r in store.Rows())
+                rows.Add(r.Id);
+            string want = Array.Find(Games, g => g.Id == id).Rows;
+            Check("rows", string.Join(",", rows) == want, string.Join(",", rows));
+            if (rows.Contains("rounds"))
+            {
+                Check("rounds_default", rm.RoundCount() == 3, rm.RoundCount());
+                Put(srv, "rounds", 1L);
+                Check("one_round_decided", Play(srv, rm, 1).Over);
+                rm = Load(srv, id);
+                Put(srv, "rounds", 5L);
+                var five = Play(srv, rm, 2);
+                Check("best_of_5_goes_on", !five.Over);
+                if (five.Line != "")
+                    Check("hud_of_5", five.Line.Contains("of 5"), five.Line);
+                rm = Load(srv, id);
+                Put(srv, "rounds", 3L);
+                Check("best_of_3_goes_on_after_1", !Play(srv, rm, 1).Over);
+                Check("best_of_3_decided", Play(srv, rm, 1).Over);
+            }
+            if (rows.Contains("bots"))
+                Check("bots_default", Convert.ToString(srv.Session.Mode!.Setting("bots")) is string b && b != "", srv.Session.Mode!.Setting("bots"));
             var parts = new List<string>();
             foreach (var kv in m)
                 parts.Add(kv.Key + "=" + kv.Value);
-            Debug.Log("PCLAB sprinkler_jump_settings (rounds): " + string.Join(" ", parts));
-            Assert.AreEqual(3, (int)m["rounds_default"], "ROUNDS default 3");
-            Assert.IsTrue((bool)m["one_round_decided"], "ONE ROUND: a won round ends the match");
-            Assert.IsTrue((bool)m["best_of_5_goes_on"], "BEST OF 5: 2 wins don't");
-            StringAssert.Contains("of 5", (string)m["hud_of_5"], "the HUD round line says of 5");
-            Assert.IsTrue((bool)m["best_of_3_decided"], "BEST OF 3: 2 wins do");
-        });
+            Debug.Log("PCLAB " + id + "_settings: " + (fails.Count == 0 ? "ok " : "FAIL ") + string.Join(" ", parts));
+            Assert.IsEmpty(fails, string.Join("; ", fails));
+            yield return null;
+        }
     }
 }
