@@ -195,7 +195,8 @@ namespace SmuckoDome.Tests.PlayMode
             Debug.Log(GdFormat.F("PCLAB predict lag=%s walk=%.2f client_t90_ticks=%d server_t90_ticks=%d server_top=%.2f corrections=%d replayed=%d walked=%.2f off_m=%.4f",
                 lag, walk, (long)cTicks, (long)sTicks, sTop, (long)corr, (long)pred.Replayed, walked, off)
                 + GdFormat.F(" max_frame_ms=%.0f overflow_events=%d (unexplained %d) starved=%d excused_corrections=%d", maxFrameMs, (long)ovEvents,
-                    (long)ovUnexplained, (long)(q.Starved - st0), (long)excused));
+                    (long)ovUnexplained, (long)(q.Starved - st0), (long)excused)
+                + GdFormat.F(" catch_up_moved=%d catch_up_dropped=%d", (long)srv.Session.CatchUpMoved, (long)srv.Session.CatchUpDropped));
             Assert.AreEqual(0, ovUnexplained, "the server dropped inputs with no frame hitch before it (a queue or send bug)");
             Assert.Greater(cTicks, 0, "the client's own body reached 0.9 x walk");
             Assert.Greater(sTicks, 0, "the server body reached 0.9 x walk");

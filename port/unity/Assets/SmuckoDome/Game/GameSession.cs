@@ -298,8 +298,36 @@ namespace SmuckoDome.Game
             if (!_queues.TryGetValue(pid, out var q))
                 _queues[pid] = q = new ServerInputQueue(Mode != null && Mode.PredictMovement);
             for (int i = 0; i < m.Count; i++)
+            {
+                // A late burst (inputs held up on the way, then delivered together) must not overflow the queue: every
+                // input the owner predicted is applied once, in order (PHASE2 1.7). Move the oldest queued ones to the
+                // catch-up list (stepped first next tick) instead of letting MaxQueue drop them. Only a client that keeps
+                // running ahead past CatchUpMax loses inputs (counted in CatchUpDropped).
+                if (q.Ordered)
+                    while (q.Count >= ServerInputQueue.MaxQueue && q.Next(out var old))
+                    {
+                        if (!_catchUp.TryGetValue(pid, out var cu))
+                            _catchUp[pid] = cu = new List<InputFrame>();
+                        cu.Add(old);
+                        CatchUpMoved++;
+                        if (cu.Count > CatchUpMax)
+                        {
+                            cu.RemoveAt(0);
+                            CatchUpDropped++;
+                        }
+                    }
                 q.Receive(InputSanitize.FromWire(m.Frames[i]));
+            }
         }
+
+        /// <summary>Inputs pulled out of a full queue by a late burst, stepped first on the next tick (oldest first).</summary>
+        readonly Dictionary<int, List<InputFrame>> _catchUp = new Dictionary<int, List<InputFrame>>();
+        /// <summary>The catch-up list's bound: 0.4 s of inputs (a client that keeps running ahead, not a late burst).</summary>
+        public const int CatchUpMax = 24;
+        /// <summary>Inputs a late burst moved to the catch-up list (they would have been dropped before).</summary>
+        public int CatchUpMoved { get; private set; }
+        /// <summary>Inputs lost because the catch-up list was full.</summary>
+        public int CatchUpDropped { get; private set; }
 
         /// <summary>Each tick before the mode's: inputs[pid] = the queue's frame for this tick.</summary>
         void TakeInputs()
@@ -310,6 +338,12 @@ namespace SmuckoDome.Game
                 if (!FreshInputs.TryGetValue(kv.Key, out var fresh))
                     FreshInputs[kv.Key] = fresh = new List<InputFrame>();
                 fresh.Clear();
+                if (_catchUp.TryGetValue(kv.Key, out var cu) && cu.Count > 0)
+                {
+                    fresh.AddRange(cu);   // (a late burst's oldest inputs, already counted applied by the queue)
+                    Inputs[kv.Key] = cu[cu.Count - 1];
+                    cu.Clear();
+                }
                 uint before = q.LastApplied;
                 if (q.Next(out var f))
                 {
@@ -737,6 +771,7 @@ namespace SmuckoDome.Game
                 Despawn(p.Eid);
             Inputs.Remove(pid);
             _queues.Remove(pid);
+            _catchUp.Remove(pid);
             if (Mode != null && State != "results")
                 Mode.OnPlayerLeft(pid);
         }
