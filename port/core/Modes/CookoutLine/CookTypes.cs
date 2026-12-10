@@ -60,6 +60,8 @@ namespace SmuckoDome.Core.Modes.CookoutLine
         public int Pid;
         public string PName = "";
         public int GrabEnt;
+        /// <summary>Where the body is (bots).</summary>
+        public Vector3 Pos;
     }
 
     /// <summary>The players: bodies (players_by_peer, in insertion order), roster names (Net.players[pid].name), the
@@ -150,5 +152,10 @@ namespace SmuckoDome.Core.Modes.CookoutLine
         public GdDict<int, int> Poisoned = new GdDict<int, int>();
         public bool BoardDirty;
         public double CleanT;
+        /// <summary>Bots (cards P4-CL-05/06): _bm (bot pid -&gt; brain; a pid in it is a bot), _tray_order (tray eid -&gt; the
+        /// order its crew builds), _tray_starve (tray eid -&gt; seconds its chef had nothing to fetch).</summary>
+        public GdDict<int, CookBotBrain> Bm = new GdDict<int, CookBotBrain>();
+        public GdDict<int, string> TrayOrder = new GdDict<int, string>();
+        public GdDict<int, double> TrayStarve = new GdDict<int, double>();
     }
 }
