@@ -327,6 +327,7 @@ namespace SmuckoDome.App
             { "yard_sale", typeof(SmuckoDome.Modes.YardSale.YardSaleMode) },
             { "fuse_box", typeof(SmuckoDome.Modes.FuseBox.FuseBoxMode) },
             { "lawn_chairs", typeof(SmuckoDome.Modes.LawnChairs.LawnChairsMode) },
+            { "tug", typeof(SmuckoDome.Modes.TugOfWar.TugOfWarMode) },
         };
 
         public bool Has(string id) => Modes.ContainsKey(id);
@@ -341,6 +342,7 @@ namespace SmuckoDome.App
             "yard_sale" => SmuckoDome.Modes.YardSale.YardSaleMode.MetaTable,
             "fuse_box" => SmuckoDome.Modes.FuseBox.FuseBoxMode.MetaTable,
             "lawn_chairs" => SmuckoDome.Modes.LawnChairs.LawnChairsMode.MetaTable,
+            "tug" => SmuckoDome.Modes.TugOfWar.TugOfWarMode.MetaTable,
             _ => null,   // TODO-L2: each ported mode's META
         };
         public IReadOnlyList<string> Ids => new List<string>(Modes.Keys);
