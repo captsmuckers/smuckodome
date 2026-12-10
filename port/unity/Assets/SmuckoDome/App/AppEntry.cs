@@ -328,6 +328,7 @@ namespace SmuckoDome.App
             { "fuse_box", typeof(SmuckoDome.Modes.FuseBox.FuseBoxMode) },
             { "lawn_chairs", typeof(SmuckoDome.Modes.LawnChairs.LawnChairsMode) },
             { "tug", typeof(SmuckoDome.Modes.TugOfWar.TugOfWarMode) },
+            { "bridge", typeof(SmuckoDome.Modes.TapeBridge.TapeBridgeMode) },
             { "bumper", typeof(SmuckoDome.Modes.Bumper.BumperMode) },
         };
 
@@ -344,6 +345,7 @@ namespace SmuckoDome.App
             "fuse_box" => SmuckoDome.Modes.FuseBox.FuseBoxMode.MetaTable,
             "lawn_chairs" => SmuckoDome.Modes.LawnChairs.LawnChairsMode.MetaTable,
             "tug" => SmuckoDome.Modes.TugOfWar.TugOfWarMode.MetaTable,
+            "bridge" => SmuckoDome.Modes.TapeBridge.TapeBridgeMode.MetaTable,
             "bumper" => SmuckoDome.Modes.Bumper.BumperMode.MetaTable,
             _ => null,   // TODO-L2: each ported mode's META
         };

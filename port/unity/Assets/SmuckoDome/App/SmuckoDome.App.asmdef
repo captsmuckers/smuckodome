@@ -17,6 +17,7 @@
         "SmuckoDome.Modes.FuseBox",
         "SmuckoDome.Modes.LawnChairs",
         "SmuckoDome.Modes.TugOfWar",
+        "SmuckoDome.Modes.TapeBridge",
         "SmuckoDome.Modes.Bumper"
     ],
     "includePlatforms": [],
