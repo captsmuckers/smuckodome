@@ -15,7 +15,9 @@ extends RefCounted
 ##             tray-respawn queue, slot refills (_fill_slot when a slot's wait is over), timeout_winners and
 ##             round_lines after every op.
 ## Built from the real source with tools/port_export/_cut.gd (game.gd does not compile under --script).
-## Not here: the towers' physics (_tick_towers, snaps, leans, swipes), _tick_trays / _tick_windows, bots.
+##   trays:    6 seeded rounds of trays moving about (to the windows, the grass, away from their table, gone), towers
+##             on them: _tick_trays (home after TRAY_HOME_T, respawns) and _tick_windows (serve at a hatch).
+## Not here: the towers' physics (_tick_towers, snaps, leans, swipes), bots.
 
 const Cut = preload("res://tools/port_export/_cut.gd")
 const PATH := "res://games/cookout_line/game.gd"
@@ -36,7 +38,7 @@ const FUNCS := ["_init", "side", "round_spawn", "home_dir", "bench_spot", "_slot
 	"tower_kinds", "_hatch", "serve", "_despawn_tray", "_belt_box", "_refill_deck", "setup_round", "_board_text",
 	"timeout_winners", "round_lines", "_seg_hits", "_inside", "_fit_order", "_ing_data", "spawn_ing", "_tick_belts",
 	"_clear_stale_belt", "_on_grill", "_over_grill", "_tick_grill", "_swap_patty", "_flare_up", "_tick_cleanup", "_poof_ing",
-	"on_prop_fell"]
+	"on_prop_fell", "_tick_trays", "_tick_windows"]
 
 const SHIMS := """
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -163,6 +165,12 @@ func spawn_tray(t: int, slot: int):
 
 func _update_board_prop() -> void:
 	pass
+
+
+func reset_prop(prop, pos: Vector3) -> void:
+	prop.global_position = pos
+	prop.linear_velocity = Vector3.ZERO
+	_x_log.append(["reset", prop.eid, [pos.x, pos.y, pos.z]])
 
 
 func _lab_log(_txt: String) -> void:
@@ -374,6 +382,121 @@ func run(w) -> void:
 	for sc in 8:
 		items.append(_kitchen(g, sc))
 	w.write_case("kitchen", SRC, items)
+
+	items = []
+	for sc in 6:
+		items.append(_trays(g, sc))
+	w.write_case("trays", SRC, items)
+
+
+func _tstate(m) -> Dictionary:
+	var trs: Array = []
+	for t in 2:
+		for id in m.trays[t]:
+			var tr = m.game.entities.get(id)
+			if tr != null:
+				trs.append([id, _vv(tr.global_position), float(tr.get_meta("away_t", 0.0)), float(tr.get_meta("nojudge", 0.0)), tr.state])
+	var st: Array = []
+	for k in m.stacks:
+		st.append([k, m.stacks[k].duplicate()])
+	return {"trays": m.trays.duplicate(true), "tray_ents": trs, "stacks": st, "queue": m._tray_queue.duplicate(true),
+		"topples": m.topples.duplicate(), "team_pts": m.team_pts.duplicate(), "rejects": m.rejects.duplicate(), "boards": _boards(m)}
+
+
+func _trays(g: RandomNumberGenerator, sc: int) -> Dictionary:
+	var m = S.new()
+	var s := 6400 + sc
+	seed(s)
+	var n := g.randi_range(2, 12)
+	var roster := _roster(m, g, n)
+	m.round_n = g.randi_range(1, 3)
+	var r0: int = m.round_n
+	m.setup_round(m.round_n)
+	var steps: Array = [{"calls": _drain(m), "state": _tstate(m)}]
+	var ops: Array = []
+	var next_eid := 5000
+	var kinds := ["bun_b", "bun_t", "patty", "cheese", "lettuce", "tomato", "pickle"]
+	var nops := 600
+	for k in nops:
+		var op: Array
+		var roll := g.randf()
+		var live: Array = []
+		for t in 2:
+			for id in m.trays[t]:
+				if m.game.entities.has(id):
+					live.append(id)
+		if roll < 0.005 and not live.is_empty():
+			var id: int = live[g.randi_range(0, live.size() - 1)]
+			op = ["gone", id]
+			m.game.entities.erase(id)
+		elif roll < 0.02 and not live.is_empty():
+			var id: int = live[g.randi_range(0, live.size() - 1)]
+			var tr = m.game.entities[id]
+			var named: Array = []
+			m._use_board(g.randi_range(0, 1))
+			for o in m.board:
+				if o.has("name"):
+					named.append(o)
+			var tower: Array = []
+			if not named.is_empty() and g.randf() < 0.6:
+				tower = m.full_of(named[g.randi_range(0, named.size() - 1)]).duplicate()
+			else:
+				for j in g.randi_range(1, 5):
+					tower.append(kinds[g.randi_range(0, kinds.size() - 1)])
+			var layers: Array = []
+			var list: Array = []
+			for j in tower.size():
+				next_eid += 1
+				var e = m.FakeE.new()
+				e.eid = next_eid
+				e.data = {"kind": tower[j]}
+				e.state = 1 if tower[j] == "patty" else 0
+				e.global_position = _q(tr.global_position + Vector3(0, 0.1 * (j + 1), 0))
+				e.set_meta("on_tray", id)
+				m.game.entities[e.eid] = e
+				m.ings[e.eid] = m.clock
+				list.append(e.eid)
+				layers.append([e.eid, tower[j], e.state, _vv(e.global_position)])
+			m.stacks[id] = list
+			tr.state = list.size()
+			op = ["tower", id, layers]
+		else:
+			var dt := 1.0 / 60.0 if g.randf() < 0.8 else g.randf_range(0.05, 0.5)
+			var moves: Array = []
+			for id in live:
+				var tr = m.game.entities[id]
+				var r := g.randf()
+				if r < 0.004:
+					var w := g.randi_range(0, 1)
+					var hb: Array = m._hatch(w)
+					tr.global_position = _q(Vector3(g.randf_range(hb[0].x, hb[1].x), g.randf_range(hb[0].y, hb[1].y), g.randf_range(hb[0].z, hb[1].z)))
+				elif r < 0.03:
+					tr.global_position = _q(Vector3(g.randf_range(-14, 14), g.randf_range(0.1, 0.6), g.randf_range(-9, 9)))
+				elif r < 0.04:
+					tr.global_position = _q(tr.global_position + Vector3(g.randf_range(-3, 3), 0, g.randf_range(-3, 3)))
+				tr.set_meta("grabbers", 1 if g.randf() < 0.002 else 0)
+				tr.set_meta("last_toucher", 30 + g.randi_range(0, n - 1))
+				tr.linear_velocity = _q(Vector3(g.randf_range(-4, 4), 0, g.randf_range(-4, 4)))
+				for lid in m.stacks.get(id, []):
+					var le = m.game.entities.get(lid)
+					if le != null:
+						le.global_position = tr.global_position + Vector3(0, 0.1, 0)
+				moves.append([id, _vv(tr.global_position), tr.get_meta("grabbers"), tr.get_meta("last_toucher"), _vv(tr.linear_velocity)])
+			op = ["tick", dt, moves]
+			m.clock += dt
+			for t in 2:
+				for i in m.boards[t].size():
+					if m.boards[t][i].has("wait") and m.clock >= float(m.boards[t][i].wait):
+						m._fill_slot(t, i)
+			m._tick_trays()
+			m._tick_windows()
+		ops.append(op)
+		var st := {"calls": _drain(m)}
+		if op[0] != "tick" or k % 40 == 0 or k == nops - 1:
+			st["state"] = _tstate(m)
+		steps.append(st)
+	return {"id": "trays#%d seed=%d players=%d round=%d" % [sc, s, n, r0], "in": {"seed": s, "roster": roster, "round_n": r0, "ops": ops},
+		"out": {"steps": steps}}
 
 
 func _kstate(m) -> Dictionary:

@@ -1011,6 +1011,91 @@ namespace SmuckoDome.Core.Modes.CookoutLine
             }
         }
 
+        /// <summary>game.gd:958-994 _tick_trays: a tray that's gone respawns TRAY_RESPAWN later; an empty tray (or one
+        /// on the grass) left away from its table goes home after TRAY_HOME_T (its layers fall off first).
+        /// <paramref name="newEid"/> = the engine spawns a tray and returns its eid.</summary>
+        public static void TickTrays(CkState s, CkRoster r, Func<int> newEid, GodotGlobalRandom g, CkEvents ev)
+        {
+            for (int t = 0; t < 2; t++)
+            {
+                for (int slot = 0; slot < s.Trays[t].Count; slot++)
+                {
+                    int id = s.Trays[t][slot];
+                    if (id >= 0 && Ent(s, id) == null)
+                    {
+                        s.Stacks.Remove(id);
+                        s.Trays[t][slot] = -1;
+                        s.TrayQueue.Add((s.Clock + TrayRespawn, t, slot));
+                    }
+                }
+            }
+            for (int t = 0; t < 2; t++)
+            {
+                for (int slot = 0; slot < s.Trays[t].Count; slot++)
+                {
+                    var tr = Ent(s, s.Trays[t][slot]);
+                    if (tr == null)
+                        continue;
+                    Vector3 home = SlotPos(t, slot, s.Trays[t].Count);
+                    bool onGround = tr.Pos.Y < 0.7;
+                    if ((s.Stacks[tr.Eid].Count == 0 || onGround) && tr.Grabbers == 0 && tr.Pos.DistanceTo(home) > 1.5)
+                    {
+                        tr.AwayT = tr.AwayT + 1.0 / 60.0;
+                        if (tr.AwayT > TrayHomeT)
+                        {
+                            if (s.Stacks[tr.Eid].Count > 0)
+                            {
+                                Topple(s, r, tr, 0, 0, g, ev);
+                                s.Topples[t] -= 1;   // not a real topple, just tidying up
+                            }
+                            ev.Calls.Add(new CkCall(CkCallKind.Fx, 0, tr.Eid, 0, 0, 0.5, "poof", tr.Pos));
+                            tr.Pos = home;
+                            tr.Vel = Vector3.Zero;
+                            ev.Calls.Add(new CkCall(CkCallKind.ResetProp, 0, tr.Eid, t, slot, 0, "", home));
+                            tr.AwayT = 0.0;
+                            ev.Calls.Add(new CkCall(CkCallKind.Fx, 0, tr.Eid, 0, 0, 0.5, "poof", home));
+                        }
+                    }
+                    else
+                    {
+                        tr.AwayT = 0.0;
+                    }
+                }
+            }
+            foreach (var q in s.TrayQueue.ToArray())
+            {
+                if (s.Clock >= q.T)
+                {
+                    s.TrayQueue.Remove(q);
+                    if (s.Trays[q.Team][q.Slot] < 0)
+                        SpawnTray(s, q.Team, q.Slot, newEid(), ev);
+                }
+            }
+        }
+
+        /// <summary>game.gd:867-877 _tick_windows: a tray in either window's hatch is served there.</summary>
+        public static void TickWindows(CkState s, CkRoster r, GodotGlobalRandom g, CkEvents ev)
+        {
+            for (int t = 0; t < 2; t++)
+            {
+                for (int k = 0; k < s.Trays[t].Count; k++)
+                {
+                    var tray = Ent(s, s.Trays[t][k]);
+                    if (tray == null || s.Clock < tray.NoJudge)
+                        continue;
+                    for (int w = 0; w < 2; w++)
+                    {
+                        var hb = Hatch(w);
+                        if (InBox(tray.Pos, hb[0], hb[1]))
+                        {
+                            Serve(s, r, tray, w, g, ev);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
         /// <summary>game.gd:1202-1204 on_prop_fell.</summary>
         public static void OnPropFell(CkState s, int eid, CkEvents ev)
         {

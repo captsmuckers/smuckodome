@@ -336,6 +336,112 @@ namespace SmuckoDome.Core.Tests.Modes.CookoutLine
             return new { steps };
         }, Tol.Exact);
 
+        static object TState(CkState s) => new
+        {
+            trays = s.Trays.Select(t => t.ToList()).ToList(),
+            tray_ents = s.Trays.SelectMany(t => t).Where(id => s.Ents.Has(id))
+                .Select(id => new object[] { id, V(s.Ents[id].Pos), s.Ents[id].AwayT, s.Ents[id].NoJudge, s.Ents[id].State }).ToList(),
+            stacks = s.Stacks.Select(kv => new object[] { kv.Key, kv.Value.ToList() }).ToList(),
+            queue = s.TrayQueue.Select(q => new object[] { q.T, q.Team, q.Slot }).ToList(),
+            topples = s.Topples.ToArray(),
+            team_pts = s.TeamPts.ToArray(),
+            rejects = s.Rejects.ToArray(),
+            boards = s.Boards.Select(b => b.Select(Slot).ToList()).ToList(),
+        };
+
+        [Test]
+        public void Trays() => Golden.Run("cookout_line", "trays", item =>
+        {
+            var g = new GodotGlobalRandom(item.In.Long("seed"));
+            var r = Roster(item.In.Get("roster"));
+            var s = new CkState { RoundN = item.In.Int("round_n") };
+            var ev = new CkEvents();
+            int tray = 700;
+            System.Func<int> newTray = () => ++tray;
+            CookRules.SetupRound(s, r, r.Names.Count, newTray, g, ev);
+            var steps = new List<object> { new { calls = Calls(ev), state = TState(s) } };
+            var ops = item.In.List("ops");
+            for (int k = 0; k < ops.Count; k++)
+            {
+                var op = ops[k];
+                string kind = op.Str(0);
+                switch (kind)
+                {
+                    case "gone":
+                        s.Ents.Remove(op.Int(1));
+                        break;
+                    case "tower":
+                    {
+                        int id = op.Int(1);
+                        var list = new List<int>();
+                        foreach (var l in op[2].EnumerateArray())
+                        {
+                            int eid = l[0].GetInt32();
+                            s.Ents[eid] = new CkEnt { Eid = eid, Kind = l[1].GetString()!, State = l[2].GetInt32(), Pos = ModeJson.Vec(l[3]), OnTray = true };
+                            s.Ings[eid] = s.Clock;
+                            list.Add(eid);
+                        }
+                        s.Stacks[id] = list;
+                        s.Ents[id].State = list.Count;
+                        break;
+                    }
+                    default:
+                    {
+                        double dt = op[1].GetDouble();
+                        foreach (var mv in op[2].EnumerateArray())
+                        {
+                            var tr = s.Ents[mv[0].GetInt32()];
+                            tr.Pos = ModeJson.Vec(mv[1]);
+                            tr.Grabbers = mv[2].GetInt32();
+                            tr.LastToucher = mv[3].GetInt32();
+                            tr.Vel = ModeJson.Vec(mv[4]);
+                            if (s.Stacks.TryGetValue(tr.Eid, out var lst))
+                                foreach (int lid in lst)
+                                    if (s.Ents.TryGetValue(lid, out var le))
+                                        le.Pos = tr.Pos + new Vector3(0, 0.1f, 0);
+                        }
+                        s.Clock += dt;
+                        for (int t = 0; t < 2; t++)
+                            for (int i = 0; i < s.Boards[t].Count; i++)
+                                if (s.Boards[t][i].Wait != null && s.Clock >= s.Boards[t][i].Wait!.Value)
+                                    CookRules.FillSlot(s, t, i, g);
+                        CookRules.TickTrays(s, r, newTray, g, ev);
+                        CookRules.TickWindows(s, r, g, ev);
+                        break;
+                    }
+                }
+                var step = new Dictionary<string, object?> { ["calls"] = CallsWithReset(ev) };
+                if (kind != "tick" || k % 40 == 0 || k == ops.Count - 1)
+                    step["state"] = TState(s);
+                steps.Add(step);
+            }
+            return new { steps };
+        }, Tol.Exact);
+
+        /// <summary>Calls, with reset_prop in the main list (in order) like the export's fake.</summary>
+        static List<object> CallsWithReset(CkEvents ev)
+        {
+            var calls = new List<object>();
+            var game = new List<object>();
+            foreach (var c in ev.Calls)
+            {
+                switch (c.Kind)
+                {
+                    case CkCallKind.ResetProp: calls.Add(new object[] { "reset", c.Eid, V(c.Pos) }); break;
+                    case CkCallKind.Release: calls.Add(new object[] { "release", c.Pid }); break;
+                    case CkCallKind.Points: calls.Add(new object[] { "points", c.Pid, c.F }); break;
+                    case CkCallKind.Tray: calls.Add(new object[] { "tray", c.Team, c.Slot, c.Eid }); break;
+                    case CkCallKind.Despawn: game.Add(new object[] { "despawn", c.Eid }); break;
+                }
+            }
+            calls.AddRange(game);
+            foreach (var x in ev.Said)
+                calls.Add(new object[] { "say", x.Text, x.Big });
+            ev.Calls.Clear();
+            ev.Said.Clear();
+            return calls;
+        }
+
         [Test]
         public void Serve() => Golden.Run("cookout_line", "serve", item =>
         {

@@ -49,6 +49,8 @@ namespace SmuckoDome.Core.Modes.CookoutLine
         public int From = -1;
         /// <summary>"born" meta: the clock when it was spawned.</summary>
         public double Born;
+        /// <summary>"away_t" meta: seconds a tray has been lying away from its table (counted per tick, 1/60).</summary>
+        public double AwayT;
     }
 
     /// <summary>A player body as these rules see it: the name on the body and what it holds (an entity eid, 0 =
@@ -88,6 +90,8 @@ namespace SmuckoDome.Core.Modes.CookoutLine
         SpawnIng,
         /// <summary>game.fx(Text, Pos, F).</summary>
         Fx,
+        /// <summary>reset_prop(Eid, Pos): the tray goes home (still, upright); the rules already moved CkEnt.Pos.</summary>
+        ResetProp,
     }
 
     /// <summary>One engine call (see <see cref="CkCallKind"/>).</summary>
