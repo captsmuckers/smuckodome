@@ -23,8 +23,7 @@ namespace SmuckoDome.Modes.Sentai
     /// to clients and late joiners (the shared LevelSeed message, <see cref="LevelSeedSync"/>); level_key / city_name;
     /// look.gd window_tex / building_mat.
     /// NOT YET (Core SEN-02..15): the rules, roles and kaiju re-pick (SEN-03), heroes, robots, bots; the server wiring and
-    /// messages (SEN-17), rigs (SEN-18..20), view / ui (SEN-21..23), labs (SEN-24..30). Tab card: ModeBase has no tab_card
-    /// hook yet (the city's name is <see cref="CityName"/>).
+    /// messages (SEN-17), rigs (SEN-18..20), view / ui (SEN-21..23), labs (SEN-24..30). The Tab card: TabCard().
     /// </summary>
     public sealed partial class SentaiMode : RoundModeBase, ILevelSeedReceiver
     {
@@ -356,6 +355,16 @@ namespace SmuckoDome.Modes.Sentai
         /// <summary>game.gd:401-408 level_key / city_name.</summary>
         public override string LevelKey() => LevelSeedSync.LevelKey(SeedPrefix, LevelSeed);
         public string CityName() => LevelSeedSync.Label(LevelSeed, "City");
+
+        /// <summary>game.gd:469-478 tab_card: the META card with the city's number in its corner chip (no line on the screen).</summary>
+        public override TabCardData? TabCard()
+        {
+            if (LevelSeed < 0)
+                return null;
+            var c = TabCardData.FromMeta(GdFormat.F("sentai:%d", LevelSeed), Title != "" && Title != "MODE" ? Title : MetaTable.Name, MetaTable.Card);
+            c.Team = MetaTable.Card.Team + "  ·  " + CityName();
+            return c;
+        }
 
         /// <summary>game.gd:411-416 on_player_spawned: late joiners build the same city (a second copy is ignored). (The kaiju
         /// re-pick is SEN-03.)</summary>

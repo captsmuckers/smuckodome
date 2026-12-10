@@ -61,6 +61,9 @@ namespace SmuckoDome.Tests.PlayMode
                     lab, m.LevelSeed, m.CityName(), (long)m.City.Count, (long)sizeOk, m.CityTotal, m.LayoutHash.Substring(0, 8), m.BuiltHash.Substring(0, 8), godotLayout, godotBuilt,
                     (double)up, (double)flat, (double)back));
                 Assert.AreEqual(forceSeed, m.LevelSeed, "the seed");
+                var tc = m.TabCard()!;
+                Assert.AreEqual(GdFormat.F("sentai:%d", forceSeed), tc.Id, "tab card id");
+                Assert.AreEqual("1 vs All  ·  " + m.CityName(), tc.Team, "tab card chip: the city");
                 Assert.AreEqual(L.Hash, m.LayoutHash, "layout hash = SentaiProcgen's");
                 Assert.AreEqual(godotLayout, m.LayoutHash.Substring(0, 8), "layout hash = Godot's");
                 Assert.AreEqual(godotBuilt, m.BuiltHash.Substring(0, 8), "built hash = Godot's (every body's position and size)");
