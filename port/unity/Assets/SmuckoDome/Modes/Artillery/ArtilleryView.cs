@@ -16,10 +16,9 @@ namespace SmuckoDome.Modes.Artillery
     /// the 30 Hz state (unit positions, shots), and the art_net_client report (_physics_process 430-434, every 2 s).
     /// Drawing (visual peers only): the chunk meshes (_build_chunk 436-452 over Core TerrainMesh, CHUNKS_PER_FRAME), in
     /// a vertex-colour material (terrain_mesh.gd:22-45; the noise texture is TODO-L2).
-    /// Not here yet: units, props, shots, booms, scenery, socks, gauges, sea, the active unit and timer, the camera,
-    /// input and the weapons case (ART-11..14).
+    /// What it draws and sends (units, props, shots, the camera, input, the weapons case): ArtilleryView.Draw.cs.
     /// </summary>
-    public sealed class ArtilleryView : MonoBehaviour, IDisposable
+    public sealed partial class ArtilleryView : MonoBehaviour, IDisposable
     {
         const int ChunksPerFrame = 4;
         public ArtilleryMode Mode = null!;
@@ -52,6 +51,8 @@ namespace SmuckoDome.Modes.Artillery
             return v;
         }
 
+        void OnDestroy() => ReleaseCamera();
+
         public void Dispose()
         {
             if (this != null && gameObject != null)
@@ -80,6 +81,7 @@ namespace SmuckoDome.Modes.Artillery
             _pendingFix.Clear();
             Sea = Terrain.Sea0;
             St = null;
+            DrawReset();
         }
 
         public void OnLevel(string map, long seed, int squads)
@@ -187,8 +189,9 @@ namespace SmuckoDome.Modes.Artillery
                     if (!local && !Shared && ev[3] is System.Collections.IList theirs)
                         CheckHashes(I(ev[1]), theirs);
                     break;
-                // (m, q, l, s, g, d, f: sounds, splashes, shots, tracers, deaths: ART-11/12)
+                // (m, f: sounds; q, l, s, g, d and the blasts are drawn by DrawEv)
             }
+            DrawEv(ev);
         }
 
         /// <summary>view.gd:240-246 _mark: the touched chunks and every chunk below them (cave back walls).</summary>
@@ -250,6 +253,7 @@ namespace SmuckoDome.Modes.Artillery
             for (int k = 0; k < r.Count; k++)
                 foreach (var (id, _) in r[k].Units)
                     SqOf[id] = k;
+            DrawRoster();
         }
 
         public void OnState(ArtStatePacket s)
@@ -264,6 +268,7 @@ namespace SmuckoDome.Modes.Artillery
                 UPos[uid] = new Vec2(a[i + 1], a[i + 2]);
                 UHp[uid] = (int)a[i + 3];
             }
+            DrawState(s);
         }
 
         // ------------------------------------------------------------------ frames
@@ -281,8 +286,10 @@ namespace SmuckoDome.Modes.Artillery
                     Mode.SendLabReport(Report(-1));
                 }
             }
+            SendInput(Time.deltaTime);
             if (!Visual)
                 return;
+            VisualTick(Time.deltaTime);
             int n = 0;
             foreach (int cid in _dirty.Keys())
             {

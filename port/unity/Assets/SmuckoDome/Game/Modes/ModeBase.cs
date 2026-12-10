@@ -45,6 +45,8 @@ namespace SmuckoDome.Game.Modes
         public double KillY = -12.0;
         public Vec3 CamOffset = new Vec3(0, 11, 10);
         public bool CamFixed;
+        /// <summary>mode.gd cursor_mode: the mouse stays free while playing (you aim with it; artillery).</summary>
+        public bool CursorMode;
         public double CamDist = 7.5;
         public double CamPitch = -22.0;
         public double CamYaw;

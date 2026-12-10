@@ -93,10 +93,21 @@ namespace SmuckoDome.Game.Camera
             Frame(Time.deltaTime, Application.isFocused);
         }
 
+        /// <summary>camera_rig.gd override_xf (+ close_cam.fov / far): a mode's own camera (artillery's side-on view).
+        /// Unity space: position, rotation, vertical FOV, far clip. Null = the orbit camera.</summary>
+        public (Vector3 Pos, Quaternion Rot, float Fov, float Far)? Override;
+
         /// <summary>One frame of camera_rig.gd:130-224 (public for labs).</summary>
         public void Frame(double dt, bool focused)
         {
             _t += dt;
+            if (Override is { } ov)
+            {
+                Cam.transform.SetPositionAndRotation(ov.Pos, ov.Rot);
+                Cam.fieldOfView = ov.Fov;
+                Cam.farClipPlane = ov.Far;
+                return;
+            }
             var mode = Session.Mode!;
             if (focused && _controls != null)
             {

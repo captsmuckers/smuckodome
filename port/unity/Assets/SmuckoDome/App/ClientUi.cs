@@ -52,7 +52,8 @@ namespace SmuckoDome.App
                 Session.AskPrematch("ready");
             if (kb != null && kb.tabKey.wasPressedThisFrame)
                 _free = !_free;
-            bool wantFree = _menu || _free || (Panel && Session.State != "play") || (Session.ModeId == "lobby" && _free);
+            bool wantFree = _menu || _free || (Panel && Session.State != "play") || (Session.ModeId == "lobby" && _free)
+                || (Session.Mode != null && Session.Mode.CursorMode && Session.State == "play");
             if (!wantFree && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && Application.isFocused)
                 Cursor.lockState = CursorLockMode.Locked;
             if (wantFree && Cursor.lockState == CursorLockMode.Locked)

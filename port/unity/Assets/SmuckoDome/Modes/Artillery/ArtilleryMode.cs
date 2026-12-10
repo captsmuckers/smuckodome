@@ -116,6 +116,7 @@ namespace SmuckoDome.Modes.Artillery
             KillY = -1000.0;
             CamDist = 60.0;
             SpawnCenter = Park;
+            CursorMode = true;   // the mouse is free: you aim with it
             // game.gd:282-283 _match_decided() = true: one round is the match
             SettingOverride ??= new GdDict<string, object?>();
             SettingOverride["rounds"] = 1L;
