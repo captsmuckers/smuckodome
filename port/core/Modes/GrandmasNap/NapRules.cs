@@ -649,7 +649,7 @@ namespace SmuckoDome.Core.Modes.GrandmasNap
 
         /// <summary>game.gd:1064-1106 _see: in the cone, a clear line (<paramref name="clear"/>), and moving = seen;
         /// still = hiding seconds.</summary>
-        static void See(NapState s, NapRoster r, int pid, NapIt it, double dt, GdDict<int, int> seen, Func<int, NapBody, bool> clear)
+        public static void See(NapState s, NapRoster r, int pid, NapIt it, double dt, GdDict<int, int> seen, Func<int, NapBody, bool> clear)
         {
             Vector3 eye = Eye(it);
             Vector3 fwd = Fwd(it.Yaw);
@@ -720,7 +720,7 @@ namespace SmuckoDome.Core.Modes.GrandmasNap
         }
 
         /// <summary>game.gd:1160-1173 _cane: knocks raiders in front of her chair (never busts).</summary>
-        static void Cane(NapState s, NapRoster r, int pid, NapIt it, NapEvents ev)
+        public static void Cane(NapState s, NapRoster r, int pid, NapIt it, NapEvents ev)
         {
             it.Cane = CaneCd;
             Sound(ev, "slap", it.Seat + Fwd(it.Yaw) * 1.2f + GdVec.Up, 1.0, 0.8);
