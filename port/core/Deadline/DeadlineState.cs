@@ -97,6 +97,8 @@ namespace SmuckoDome.Core.Deadline
         public double PaT = -9.0;
         public double SpeakT = -9.0;
         public int RodeAt;
+        /// <summary>"workaholic": still standing at midnight / the last one down in an overtime wipe (game.gd:903, 1149).</summary>
+        public bool Workaholic;
         /// <summary>"best": the highest round this player was alive in (game.gd:724).</summary>
         public int Best;
         public int BoardW;

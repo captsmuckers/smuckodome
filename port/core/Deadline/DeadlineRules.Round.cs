@@ -28,9 +28,9 @@ namespace SmuckoDome.Core.Deadline
         /// <summary>game.gd _drop_effect(k, by).</summary>
         public virtual void DropEffect(int k, int by) => throw new NotImplementedException();
         /// <summary>game.gd:907 _midnight().</summary>
-        public virtual void Midnight() => throw new NotImplementedException();
+        public virtual void Midnight() => R.Midnight();
         /// <summary>game.gd:898 _past_midnight().</summary>
-        public virtual void PastMidnight() => throw new NotImplementedException();
+        public virtual void PastMidnight() => R.PastMidnight();
         /// <summary>game.gd:803 _elevator_node(closed) (engine).</summary>
         public virtual void ElevatorNode(bool closed) { }
     }

@@ -98,7 +98,8 @@ class FakeCrowd:
 		var id := next_id
 		next_id += 1
 		calls.append(["spawn", k, e.get("kind", ""), e.get("room", -1), hp, spd])
-		z[id] = {"id": id, "k": k, "hp": hp, "spd": spd, "stuck": 0.0, "far": 0.0}
+		var ep: Vector2 = e.get("pos", Vector2.ZERO)
+		z[id] = {"id": id, "k": k, "hp": hp, "spd": spd, "stuck": 0.0, "far": 0.0, "x": ep.x, "z": ep.y}
 		return id
 	func blast(p: Vector2, r: float, dmg: float, push: float, by: int, how: String, stun := 0.6) -> Array:
 		calls.append(["blast", [p.x, p.y], r, dmg, push, by, how, stun])

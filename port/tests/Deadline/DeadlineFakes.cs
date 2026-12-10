@@ -96,7 +96,7 @@ namespace SmuckoDome.Core.Tests.Deadline
         {
             int id = _nextId++;
             _log.Add(new object?[] { "spawn", k, entry.Kind, entry.Room, hp, spd });
-            Z[id] = new DlZed { Id = id, K = k, Hp = hp, Spd = spd };
+            Z[id] = new DlZed { Id = id, K = k, Hp = hp, Spd = spd, X = entry.Pos.X, Z = entry.Pos.Y };
             return id;
         }
 
