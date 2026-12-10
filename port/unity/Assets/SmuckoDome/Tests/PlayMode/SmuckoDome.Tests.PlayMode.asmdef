@@ -11,6 +11,7 @@
         "SmuckoDome.Modes.SprinklerJump",
         "SmuckoDome.Modes.PatioPanic",
         "SmuckoDome.Modes.DrivewayHockey",
+        "SmuckoDome.Modes.BucketBrigade",
         "SmuckoDome.Modes.Template"
     ],
     "includePlatforms": [],
