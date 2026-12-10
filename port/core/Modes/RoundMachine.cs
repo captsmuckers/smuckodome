@@ -122,7 +122,8 @@ namespace SmuckoDome.Core.Modes
         public bool CountdownFreeze { get; set; } = true; // :76
         public bool TieRound { get; set; } = true;      // :77
         public int RoundN { get; private set; }         // :65
-        public double RoundLeft { get; private set; }   // :66
+        /// <summary>mode.gd:66; modes write it too (hockey's goal pause stops the clock, overtime adds to it).</summary>
+        public double RoundLeft { get; set; }   // :66
         public GdDict<int, long> RoundWins { get; } = new GdDict<int, long>();      // :67
         public int[] TeamWins { get; } = new int[2];                                 // :68
         public GdDict<int, double> RoundPoints { get; } = new GdDict<int, double>(); // :69
