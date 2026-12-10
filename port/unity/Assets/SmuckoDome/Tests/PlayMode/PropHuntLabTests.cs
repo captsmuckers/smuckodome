@@ -15,7 +15,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// ph_disguise chair then plant, collider (0.408, 1.0, 0.408) / (0.342, 1.11, 0.389), plant walk 4.36 m/s, locked, 0 m;
     /// ph_step every small kind up to z ~-5.1; ph_wrong 1 wrong, stunned 1.5 s; ph_tag found 1, 0.65 s after release;
     /// ph_hide closest 2.65 m, host still, 2 taunts, 0 scrapes, props win; ph_taunt gaps 20.0 then 10.0;
-    /// ph_rules ok (chair 12, fridge 90, back 60, stale move 0.55). ph_match / ph_bots wait for Core PhBots (P4-PH-05/06).
+    /// ph_rules ok (chair 12, fridge 90, back 60, stale move 0.55). ph_match hunters 3 rounds, 2 hunters, 19 disguises; ph_bots (Core PhBots P4-PH-05/06).
     /// (Labs: LAB_PORT 7843, the client 7844.)</summary>
     public class PropHuntLabTests
     {
@@ -73,6 +73,8 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest] public IEnumerator PhTaunt() => Run("ph_taunt", 90);
         [UnityTest] public IEnumerator PhRules() => Run("ph_rules", 30);
         [UnityTest] public IEnumerator PhProcgen() => Run("ph_procgen", 10);
+        [UnityTest] public IEnumerator PhMatch() => Run("ph_match", 900);
+        [UnityTest] public IEnumerator PhBotsLab() => Run("ph_bots", 900);
 
         /// <summary>P4-PH-05 wired (Core PhBots.PropInput, master 79e98bf3): ph_match's 7 bots + the host (8 players); by the release every prop bot has walked to a cluster, disguised as one more of it and locked (Godot
         /// ph_match: 19 disguises in 3 rounds of 6 props). The hunter bots (PH-06) still stand still, so the round isn't played

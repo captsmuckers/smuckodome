@@ -26,7 +26,7 @@ namespace SmuckoDome.Modes.PropHunt
     /// filter, the rules' calls: the collider swap through PlayerBody.SetHull, turns, axis locks, knocks), PH-10 (the
     /// messages, prompt) and a first cut of PH-11 (client: the disguise look, the hunter's blind screen). Labs in
     /// PropHuntMode.Labs.cs.
-    /// Bots: Core PhBots (P4-PH-05 / PH-06) are still stubs: until they land a bot stands still (ph_match, ph_bots wait).
+    /// Bots: Core PhBots (P4-PH-05 hiders, PH-06 hunters).
     /// TODO-L2: models (boxes of the KINDS size / the _fitted sizes), the 8 .ogg sounds (PhSfxMsg is sent; nothing plays
     /// it), view cones, name-tag hiding, markers, the "kin" body's hull, voice (a lab hook stands in for talking).
     /// </summary>
@@ -469,7 +469,8 @@ namespace SmuckoDome.Modes.PropHunt
                         CreditHelper(c.Pid);
                         break;
                     case PhCallKind.ThrowAt:
-                        break;   // (the hunter bots' ball throw: P4-PH-06)
+                        p?.ThrowAt(c.Pos);   // game.gd:1930 p.throw_at (Core counts bot_balls)
+                        break;
                 }
             }
             if (state)
@@ -753,7 +754,7 @@ namespace SmuckoDome.Modes.PropHunt
                 var ro = Sync();
                 if (R.IsHunter(S, pid))
                 {
-                    var f = PhBots.HuntInput(S, ro, pid, Skill, Los, p2 => Vec3.Zero, Game.Rng, _ev);
+                    var f = PhBots.HuntInput(S, ro, pid, Skill, Los, p2 => Core.Bots.BotRules.AimError(Skill(p2), Game.Rng, 0.8), Game.Rng, _ev);
                     Apply();
                     return f;
                 }

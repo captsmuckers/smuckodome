@@ -476,16 +476,41 @@ namespace SmuckoDome.Modes.PropHunt
                     LabReport();
                     break;
                 }
-                case "ph_match":
                 case "ph_bots":
                 {
+                    // game.gd:2320-2339: bots only, generated houses, every round played out
+                    int n = Rounds.RoundN;
+                    LabM["players"] = Everyone().Count;
+                    LabM["r" + n] = GdFormat.F("%s %d/%d found, %d wrong, %d balls, %d s", itWon ? "HUNTERS" : "props", (long)S.Found.Count,
+                        (long)(S.Found.Count + R.Props(S, Sync()).Count), (long)LI("wrong"), (long)LI("bot_balls"), (long)S.PlayT);
+                    LabM["found_total"] = LI("found_total") + S.Found.Count;
+                    LabM["wrong_total"] = LI("wrong_total") + LI("wrong");
+                    LabM["balls_total"] = LI("balls_total") + LI("bot_balls");
+                    LabM["hunter_rounds"] = LI("hunter_rounds") + (itWon ? 1 : 0);
+                    LabM["wrong"] = 0;
+                    LabM["bot_balls"] = 0;
+                    LabM["_taunts"] = new List<object>();
+                    if (n >= Rounds.RoundCount())
+                    {
+                        var w = Rounds.MatchWinners();
+                        LabM["match_winners"] = w.Count;
+                        LabM["houses"] = "[" + string.Join(", ", S.RoundSeeds) + "]";
+                        bool ok = w.Count > 0 && LI("found_total") >= 3 && LI("wrong_total") <= 15 * n && LI("balls_total") >= 1;
+                        LabM["result"] = ok ? "ok" : "FAIL";
+                        if (!ok)
+                            LabM["FAIL"] = "bot hunters should find props (3+ a match) with few wrong grabs and use balls";
+                        LabReport();
+                    }
+                    break;
+                }
+                case "ph_match":
+                {
+                    // game.gd:2340-2356
                     int n = Rounds.RoundN;
                     LabM["players"] = Everyone().Count;
                     LabM["hunters"] = Rounds.Its.Count;
                     LabM["r" + n] = GdFormat.F("%s (%d found, %d left, %d wrong grabs, %d taunts)", itWon ? "hunters" : "props", (long)S.Found.Count,
                         (long)R.Props(S, Sync()).Count, (long)LI("wrong"), (long)tl.Count);
-                    LabM["found_total"] = LI("found_total") + S.Found.Count;
-                    LabM["wrong_total"] = LI("wrong_total") + LI("wrong");
                     LabM["wrong"] = 0;
                     LabM["_taunts"] = new List<object>();
                     LabM["hunter_rounds"] = LI("hunter_rounds") + (itWon ? 1 : 0);
@@ -494,11 +519,12 @@ namespace SmuckoDome.Modes.PropHunt
                     LabM["pieces_r" + n] = S.Layout.Count;
                     if (n >= Rounds.RoundCount())
                     {
-                        bool ok = Lab == "ph_match" ? Rounds.Its.Count == 2 && LI("disguises") >= 6 : LI("found_total") >= 3 && LI("wrong_total") <= 15 * n;
+                        var w = Rounds.MatchWinners();
+                        LabM["match_winners"] = w.Count;
+                        bool ok = w.Count > 0 && Rounds.Its.Count == 2 && LI("disguises") >= 6;
                         LabM["result"] = ok ? "ok" : "FAIL";
                         if (!ok)
-                            LabM["FAIL"] = Lab == "ph_match" ? "not two hunters with 8 players, or bots never disguised"
-                                : "bot hunters should find props (3+ a match) with few wrong grabs";
+                            LabM["FAIL"] = "no match winner (or not two hunters with 8 players, or bots never disguised)";
                         LabReport();
                     }
                     break;
