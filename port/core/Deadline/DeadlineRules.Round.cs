@@ -18,7 +18,7 @@ namespace SmuckoDome.Core.Deadline
         /// <summary>game.gd:593 _fill_squad(force).</summary>
         public virtual void FillSquad(bool force) => throw new NotImplementedException();
         /// <summary>game.gd:3991 _back_to_work(pid).</summary>
-        public virtual void BackToWork(int pid) => throw new NotImplementedException();
+        public virtual void BackToWork(int pid) => R.BackToWork(pid);
         /// <summary>game.gd:3613 _open_door(d, by).</summary>
         public virtual void OpenDoor(int d, int by) => throw new NotImplementedException();
         /// <summary>game.gd _set_wet(on) (the DECON SHOWERS trap).</summary>

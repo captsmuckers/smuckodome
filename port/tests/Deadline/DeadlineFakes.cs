@@ -52,7 +52,9 @@ namespace SmuckoDome.Core.Tests.Deadline
         public void Force(int pid, Vector3 f) => Log.Add(new object?[] { "force", pid, V(f) });
         public void SetEliminated(int pid, bool on) { var b = Body(pid); if (b != null) { b.Eliminated = on; if (on) b.Knocked = 0.0; } }
         public void SetVelocity(int pid, Vector3 v) => Log.Add(new object?[] { "vel", pid, V(v) });
-        public void SetBoost(int pid, double k) => Log.Add(new object?[] { "boost", pid, k });
+        /// <summary>p.mods["boost"] (not logged: the exporters read it off the body).</summary>
+        public readonly Dictionary<int, double> Boosts = new Dictionary<int, double>();
+        public void SetBoost(int pid, double k) { if (k == 1.0) Boosts.Remove(pid); else Boosts[pid] = k; }
         public void SetButtonMask(int pid, int mask) => Log.Add(new object?[] { "mask", pid, mask });
         public Vector3? PropPos(int eid) => null;
         public DlRayHit? Ray(Vector3 from, Vector3 to, bool excludePlayers) => null;
