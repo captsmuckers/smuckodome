@@ -48,9 +48,10 @@ namespace SmuckoDome.Core.Tests.FloorIsLava
         {
             foreach (var f in _m.Fixtures)
             {
-                var fc = new Vector3(f.P.X, f.P.Y - f.S.Y * 0.5f, f.P.Z);
-                if (Math.Abs(c.X - fc.X) < (size.X + f.S.X) * 0.5 && Math.Abs(c.Y - fc.Y) < (size.Y + f.S.Y) * 0.5
-                    && Math.Abs(c.Z - fc.Z) < (size.Z + f.S.Z) * 0.5)
+                // GDScript: the components read as doubles; fc's y is computed in double, then stored as float32
+                var fc = new Vector3(f.P.X, (float)((double)f.P.Y - f.S.Y * 0.5), f.P.Z);
+                if (Math.Abs((double)c.X - fc.X) < ((double)size.X + f.S.X) * 0.5 && Math.Abs((double)c.Y - fc.Y) < ((double)size.Y + f.S.Y) * 0.5
+                    && Math.Abs((double)c.Z - fc.Z) < ((double)size.Z + f.S.Z) * 0.5)
                     return true;
             }
             return false;
