@@ -272,6 +272,7 @@ namespace SmuckoDome.Modes.DrivewayHockey
                 RoundTime = Math.Min(RoundTime, 12.0);
             if (QuietLab)
                 RoundTime = 999.0;
+            S.Lab = Lab;   // (game.gd:618-619: the face-off in hockey_shot / hockey_goal only puts the can back)
             base.ServerStart();
             Balance();
         }
@@ -505,17 +506,10 @@ namespace SmuckoDome.Modes.DrivewayHockey
             var v0 = S.Puck.Vel;
             var f0 = new GdDict<int, Vec3>();
             foreach (var b in ro.Bodies.Values()) f0[b.Pid] = b.Facing;
-            double left = RoundLeftVar;
+            double left = RoundLeft;
             R.RoundTick(S, ro, dt, PhaseName, ref left, pid => Game.Inputs.TryGetValue(pid, out var i) ? (int)i.Held : 0, Game.Rng);
-            if (left != RoundLeftVar)
-                RoundLeftVar = left;
-            // game.gd:618-619: in hockey_shot / hockey_goal the face-off only puts the can back (no respawns, no freeze).
-            // Core HockeyRules.Faceoff dropped that lab guard (TODO-CORE); undo its respawns and freeze here.
-            if ((Lab == "hockey_shot" || Lab == "hockey_goal") && S.Calls.Exists(c => c.Kind == "say" && c.Text == "FACE-OFF!"))
-            {
-                S.Calls.RemoveAll(c => c.Kind == "respawn" || (c.Kind == "say" && c.Text == "FACE-OFF!"));
-                S.FreezeT = 0.0;
-            }
+            if (left != RoundLeft)
+                RoundLeft = left;
             Apply(v0, f0);
             BinsTick(dt);
         }

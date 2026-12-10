@@ -26,8 +26,7 @@ namespace SmuckoDome.Modes.YardSale
     /// ys_overtime, ys_match, ys_big). The round machine's round_points are the rules' RoundPoints (one dictionary).
     /// TODO-L2: models (tables, items, Barb, signpost, boxes), price labels and blanket names, sounds, rain fx,
     /// on_prop_damaged's Butterfingers (props don't break yet), prompts, voice_fx, unstuck_point.
-    /// TODO-CORE: match_winners' tie-break on banked value has no RoundMachine hook (used here for the labs and the card).
-    /// </summary>
+        /// </summary>
     public sealed class YardSaleMode : RoundModeBase
     {
         public static readonly ModeMeta MetaTable = new ModeMeta
@@ -97,6 +96,7 @@ namespace SmuckoDome.Modes.YardSale
             SpawnCenter = new Vec3(0, 1.0f, 5.0f);
             KillY = -6.0;
             MoveProfile = "party";
+            Rounds.MatchWinnersAfter = MatchWinnersAfter;
         }
 
         // ------------------------------------------------------------------ level (every peer, game.gd:156-180)
@@ -467,10 +467,13 @@ namespace SmuckoDome.Modes.YardSale
 
         public override List<string> RoundLines() => R.RoundLines(S, Sync(), Phase == RoundPhase.Countdown ? "countdown" : Phase == RoundPhase.Play ? "play" : Phase == RoundPhase.Post ? "post" : "done");
 
-        /// <summary>game.gd:918-929 match_winners: a tie on rounds goes to the most banked over the match.</summary>
-        public List<int> MatchWinnersYs()
+        int _rawWinners;
+
+        /// <summary>game.gd:918-929 match_winners (RoundMachine.MatchWinnersAfter: the tie round, the results, the pay):
+        /// a tie on rounds goes to the most banked over the match.</summary>
+        List<int> MatchWinnersAfter(List<int> w)
         {
-            var w = Rounds.MatchWinners();
+            _rawWinners = w.Count;
             if (w.Count < 2)
                 return w;
             long best = -1;
@@ -482,8 +485,8 @@ namespace SmuckoDome.Modes.YardSale
         {
             static GdDict<int, double> D(GdDict<int, long> d) { var o = new GdDict<int, double>(); foreach (var kv in d) o[kv.Key] = kv.Value; return o; }
             var lines = new List<string>();
-            var mw = MatchWinnersYs();
-            if (Rounds.MatchWinners().Count > 1 && mw.Count == 1)
+            var mw = Rounds.MatchWinners();
+            if (_rawWinners > 1 && mw.Count == 1)
                 lines.Add(GdFormat.F("Tie on rounds: %s banked the most over the match ($%d).", R.NameOf(_r, mw[0]), S.MatchBanked.Get(mw[0], 0)));
             Award(lines, D(S.BestHaul), "Biggest haul: %s ($%d on one blanket)");
             Award(lines, S.Stolen, "Five-finger discount: %s ($%d stolen off blankets)");
@@ -519,14 +522,6 @@ namespace SmuckoDome.Modes.YardSale
                     LabDone = true;
                 }
             }
-            if (Phase == RoundPhase.Post)
-            {
-                // round_mode.gd:524 _tied_for_first asks match_winners(), which this game overrides (a tie on rounds goes to
-                // the most banked): only still-level players get a sudden-death round. Core RoundMachine has no
-                // match_winners hook (TODO-CORE), so the tie round is allowed only when the override leaves 2+.
-                var w = MatchWinnersYs();
-                TieRound = (w.Count == 0 ? Everyone().Count : w.Count) >= 2;
-            }
             base.ServerTick(dt);
         }
 
@@ -555,7 +550,7 @@ namespace SmuckoDome.Modes.YardSale
             bool over = base.IsOver();
             if (over && (Lab == "ys_match" || Lab == "ys_big") && !LabDone)
             {
-                var mw = MatchWinnersYs();
+                var mw = Rounds.MatchWinners();
                 long Sum(GdDict<int, double> d) { double s = 0; foreach (var v in d.Values()) s += v; return (long)s; }
                 LabM["rounds"] = (long)RoundN;
                 LabM["winners"] = (long)mw.Count;

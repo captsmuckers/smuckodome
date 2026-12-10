@@ -95,7 +95,6 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
         readonly GdDict<int, Brain> _bs = new GdDict<int, Brain>();
         GameObject? _pen;
         double _botT;
-        (List<int> W, bool ItWon)? _roundEnded;
         // labs
         public readonly GdDict<string, object?> LabM = new GdDict<string, object?>();
         public bool LabDone;
@@ -115,6 +114,9 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
             SpawnCenter = new Vec3(0, 1.0f, 18.0f);
             KillY = -6.0;
             MoveProfile = "party";
+            Rounds.PickItsInstead = LabIts;
+            Rounds.BeforeEndRound = BeforeEnd;
+            Rounds.AfterEndRound = AfterEnd;
         }
 
         // ================================================================== the level (every peer, game.gd:200-316)
@@ -305,7 +307,6 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
                     case "end":
                         var w = c.W ?? new List<int>();
                         EndRound(w);
-                        _roundEnded = (w, w.Count > 0 && _r.Its.Contains(w[0]));
                         break;
                 }
             }
@@ -433,29 +434,25 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
             }
         }
 
-        /// <summary>game.gd:451-460 _pick_its: the labs pick the IT (da_hit / da_top: BotA; da_rules: the host).</summary>
-        void LabIts()
+        /// <summary>game.gd:451-460 _pick_its: the labs pick the IT (da_hit / da_top: BotA; da_rules: the host); null = the
+        /// default pick.</summary>
+        List<int>? LabIts() => Lab == "da_hit" || Lab == "da_top" ? new List<int> { 900 } : Lab == "da_rules" ? new List<int> { 1 } : null;
+
+        /// <summary>game.gd:589-598 end_round, before super: count the side that won (every end, the clock's too; Core
+        /// EndRound already counted a tag and set "post").</summary>
+        void BeforeEnd(List<int> winners)
         {
-            if (Lab == "da_hit" || Lab == "da_top")
-                SetIts(new List<int> { 900 });
-            else if (Lab == "da_rules")
-                SetIts(new List<int> { 1 });
-            else
+            if (S.Phase != "play")
                 return;
-            RespawnAllForRound();
+            bool itWon = winners.Count > 0 && Rounds.Its.Contains(winners[0]);
+            S.SideWins[itWon ? 1 : 0] += 1;
+            S.Phase = "post";
         }
 
-        public override List<int> TimeoutWinners()
-        {
-            var w = R.TimeoutWinners(Sync());   // deliberate: the IT wins on the clock (game.gd header)
-            if (S.Phase == "play")
-            {
-                S.SideWins[w.Count > 0 ? 1 : 0] += 1;   // (game.gd end_round: the machine's timeout comes through it)
-                S.Phase = "post";
-                _roundEnded = (w, w.Count > 0);
-            }
-            return w;
-        }
+        /// <summary>game.gd:599 end_round, after super: the labs (match points counted by now).</summary>
+        void AfterEnd(List<int> winners) => LabRoundEnd(winners, winners.Count > 0 && Rounds.Its.Contains(winners[0]));
+
+        public override List<int> TimeoutWinners() => R.TimeoutWinners(Sync());   // deliberate: the IT wins on the clock (game.gd header)
 
         public override Vec3 RoundSpawn(int pid, int i) => R.RoundSpawn(Sync(), pid, i);
         public override Vec3 SpawnPoint(int pid, int idx) => RoundSpawn(pid, idx);
@@ -482,7 +479,6 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
             S.Slide.Clear();
             _bs.Clear();
             S.Phase = "play";
-            LabIts();
             R.SetupIts(S, Sync());
         }
 
@@ -524,11 +520,6 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
                 _pen.GetComponent<Collider>().enabled = Phase == RoundPhase.Countdown;
             DriveBots(dt);
             base.ServerTick(dt);
-            if (_roundEnded is var (w, itWon))
-            {
-                _roundEnded = null;
-                LabRoundEnd(w, itWon);
-            }
         }
 
         /// <summary>round_mode.gd:694-700 _drive_bots (+ game.gd:554-566): the lab bots and the host play by bot_input,
