@@ -173,5 +173,69 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
                 }
             }
         }
+
+        // ------------------------------------------------------------------ B3 specials / squad helpers (P4-SEN-10)
+        [Test]
+        public void Special()
+        {
+            foreach (var item in Golden.Items(Area, "special"))
+            {
+                var s = Fight(item);
+                s.Phase = "play";
+                var steps = item.Out.List("steps");
+                for (int si = 0; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    var op = st.Get("op");
+                    if (st.Has("now"))
+                        s.Now = st.Get("now").GetDouble();
+                    if (!Common(s, op))
+                    {
+                        switch (op[0].GetString())
+                        {
+                            case "special":
+                            {
+                                int pid = op[1].GetInt32();
+                                var b = s.Bodies[pid];
+                                b.Pos = SentaiFixture.Vec(op[2]);
+                                b.AimFlat = SentaiFixture.Vec(op[3]);
+                                s.Inputs[pid] = new SentaiInput { A = SentaiFixture.VecOrNull(op[4]) };
+                                s.HR[pid].Sp = 1.0;
+                                SentaiRules.Special(s, pid);
+                                break;
+                            }
+                            case "vo":
+                                SentaiRules.HeroVo(s, op[1].GetInt32(), op[2].GetString()!, op[3].GetDouble());
+                                break;
+                            case "gone":
+                                s.Bodies.Remove(op[1].GetInt32());
+                                break;
+                            case "query":
+                                Golden.Check(item, new
+                                {
+                                    target = Enumerable.Range(0, s.SQ.Count).Select(k => SentaiRules.TargetOf(s, k)).ToList(),
+                                    squad_w = Enumerable.Range(0, s.SQ.Count).Select(k => SentaiRules.SquadW(s, k)).ToList(),
+                                    share = Enumerable.Range(0, s.SQ.Count).Select(k => SentaiRules.PeopleShare(s, k)).ToList(),
+                                    sync = s.SQ.Select(q =>
+                                    {
+                                        var ids = SentaiRules.Present(s, q.Ids);
+                                        return new object[] { SentaiRules.SyncOk(s, q, ids, 1.0), SentaiRules.SyncOk(s, q, ids, 2.0),
+                                            SentaiRules.SyncOk(s, q, new List<int>(), 1.0) };
+                                    }).ToList(),
+                                    tire = s.K.Select(kv => SentaiRules.TireOf(s, kv.Value)).ToList(),
+                                    final_out = SentaiRules.FinalOut(s),
+                                    color = s.Bodies.Keys().Concat(new[] { 777 }).Select(q => C(SentaiRules.HeroColor(s, q))).ToList(),
+                                    sw_out = new object[] { SentaiRules.SquadW(s, -1), SentaiRules.PeopleShare(s, 9) },
+                                }, $"steps[{si}].out", Tol.Exact);
+                                break;
+                            default:
+                                Assert.Fail("op " + op[0]);
+                                break;
+                        }
+                    }
+                    SentaiFixture.Check(item, si, st, s);
+                }
+            }
+        }
     }
 }
