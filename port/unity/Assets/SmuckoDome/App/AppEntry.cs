@@ -29,6 +29,7 @@ namespace SmuckoDome.App
         public Roster? Roster { get; private set; }
         public GameSession? Session { get; private set; }
         UdpFakeLagProxy? _lag;
+        RoomBeatNode? _room;
         readonly ModeRegistry _modes = new ModeRegistry();
         double _quitAt = -1;
         bool _quitting;
@@ -70,7 +71,7 @@ namespace SmuckoDome.App
             ushort port = (ushort)Args.Port;
             var node = NetNode.Server("srv", port, dedicated);
             RegisterAll(node.Facade);
-            var r = new Roster(node.Facade) { LocalName = Args.Name };
+            var r = new Roster(node.Facade) { LocalName = Args.Name, Version = BuildInfo.Version, RoomName = Args.Room, RoomPass = Args.Pass };
             r.StartServer(dedicated, src => node.Facade.AudienceSource = src);
             var s = MakeSession(node, r);
             if (!node.StartServer(port))
@@ -87,6 +88,14 @@ namespace SmuckoDome.App
             }
             s.RequestMode(mode);
             r.LogLine(GdFormat.F("Server listening on port %d%s", (long)port, Args.Short ? " (short rounds)" : ""));
+            if (dedicated)
+            {
+                // P4-S-RM-01: heartbeats to the room manager (--dir-port) and the idle exit (--idle-exit)
+                _room = new RoomBeatNode(Args, port, r, BuildInfo.Version, () => s.Mode != null ? s.Mode.Title : "", _ => Quit(0));
+                if (_room.Active)
+                    r.LogLine(GdFormat.F("Room '%s' (version %s): manager on UDP %d, idle exit %d s", Args.Room, BuildInfo.Version,
+                        (long)Args.DirPort, (long)Args.IdleExit));
+            }
         }
 
         void StartClient()
@@ -103,7 +112,7 @@ namespace SmuckoDome.App
                 addr = "127.0.0.1";
             var node = NetNode.Client("cl");
             RegisterAll(node.Facade);
-            var r = new Roster(node.Facade) { LocalName = Args.Name };
+            var r = new Roster(node.Facade) { LocalName = Args.Name, Version = BuildInfo.Version, LocalPass = Args.Pass };
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             MakeSession(node, r);
@@ -226,6 +235,7 @@ namespace SmuckoDome.App
 
         void Update()
         {
+            _room?.Tick(Time.unscaledDeltaTime);
             if (Session != null && Session.IsServer && Time.realtimeSinceStartupAsDouble >= _statusAt)
             {
                 // (the smoke's proof that bodies move: players, how many are moving, the farthest from the middle)
@@ -303,6 +313,8 @@ namespace SmuckoDome.App
             Node = null;
             _lag?.Dispose();
             _lag = null;
+            _room?.Dispose();
+            _room = null;
         }
 
         void OnApplicationQuit() => Shutdown();
