@@ -47,5 +47,26 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
                 }
             }
         }, Tol.Exact);
+
+        // ---------------------------------------------------------------- P4-BR-03 (A1)
+
+        [Test]
+        public void Course() => Golden.Run("big_rick", "course", item =>
+        {
+            if (item.In.Has("ops"))
+            {
+                var ss = new BrSession(item.In.Long("seed"));
+                ss.Roster(item.In.Get("roster"));
+                return (object)new { steps = ss.Run(item.In.Get("ops")) };
+            }
+            if (item.In.Str("kind") == "wide")
+            {
+                var s = new RickState { Pose = item.In.Str("pose") };
+                return new { wide = RickRules.Wide(s), r = RickRules.MouthRadius(s) };
+            }
+            int n = item.In.Int("n");
+            return new { cake = RickRules.CakeNeeded(n), spawns_ok = RickRules.SpawnsOk(n), spawn = V(RickRules.SpawnPoint(n)),
+                status = RickRules.CakeStatus(RickRules.CakeNeeded(n)) };
+        }, Tol.Exact);
     }
 }
