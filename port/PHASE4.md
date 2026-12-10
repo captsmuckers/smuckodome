@@ -1446,7 +1446,7 @@ so nothing new to import (S-AUD bank). Texture: `level.png` (vote thumbnail) onl
 | P4-CC-08 **DONE** | B2 | `CcRules.AnimalTick.cs` (as built: `CourtRules.AnimalTick.cs`) | `CcRulesBTests` (tick per kind: 9 kinds x scripted inputs) | CC-07 | S | VM |
 | P4-CC-09 **DONE** | B3 | `CcRules.Shove.cs` (as built: `CourtRules.Shove.cs`, + the state halves of `_to_pen`/`_make_animal`/`_make_human`, Respawn, ResetProp; built before CC-08, which calls it) | `CcRulesBTests` (shove/ringout/comeback/balls) | CC-08 | S | VM |
 | P4-CC-10 **DONE** | B4 | `CcRules.Pen.cs` (as built: `CourtRules.Pen.cs`) | `CcRulesBTests` (pen/pete sessions) | CC-09 | S | VM |
-| P4-CC-11 | B5 | `CcRules.Events.cs` | `CcRulesBTests` (events/results/pack) | CC-10 | S | VM |
+| P4-CC-11 **DONE** | B5 | `CcRules.Events.cs` (as built: `CourtRules.Events.cs` + CcSync, CcRosterView) | `CcRulesBTests` (events/results/pack) | CC-10 | S | VM |
 | P4-CC-12 | B6 | `CcRules.Bots.cs` | `CcRulesBTests` (bots: seeded) | CC-11 | S | VM |
 | P4-CC-13 | E1 | `Modes/CritterCourt/CritterCourtMode.cs` (META, Configure, BuildStatic, seed, Tab card) | compiles; `CritterCourtLabTests.Static` (court + pen built for sizes 0-2) | S-FW, S-BLD, S-UI-PRE, CC-02 | S | PC |
 | P4-CC-14 | E2 + 14 rpcs | `CritterCourtMode.Server.cs` + `CcMessages.cs` (S-NET) | `CritterCourtLabTests.Spawns` (bots fill, cover laid) | CC-05, CC-12, CC-13, S-PROP, S-NET, S-VOICE | M | PC |
