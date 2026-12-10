@@ -96,8 +96,12 @@ namespace SmuckoDome.Editor
             bool windows = target == BuildTarget.StandaloneWindows64;
             string exe = server ? (windows ? ReleaseZip.ServerExeWindows : ReleaseZip.ServerExeLinux) : (windows ? ReleaseZip.ClientExeWindows : ReleaseZip.ClientExeLinux);
             string version = ReleaseVersion();
+            string keep = PlayerSettings.bundleVersion;
             PlayerSettings.bundleVersion = version;
-            if (!Build(dir, target, server, exe))
+            bool built;
+            try { built = Build(dir, target, server, exe); }
+            finally { PlayerSettings.bundleVersion = keep; }   // (ProjectSettings.asset stays as committed)
+            if (!built)
                 return false;
             try
             {
