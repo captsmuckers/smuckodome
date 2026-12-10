@@ -88,6 +88,10 @@ namespace SmuckoDome.Core.Tests.Deadline
         [Test]
         public void Hits() => Golden.Run("deadline_rules", "hits", item =>
         {
+            // The export process had already drawn bot_brain's once-per-process salt before these items, so no item
+            // draws it. Do the same here (with a throwaway generator) so the class passes alone, not just in suite order.
+            if (SmuckoDome.Core.Bots.BotRules.Salt < 0)
+                SmuckoDome.Core.Bots.BotRules.Skill(0, "", null, new GodotGlobalRandom(0));
             var i = item.In;
             var rig = new DlRig();
             rig.Host.Lab = i.Str("lab");
