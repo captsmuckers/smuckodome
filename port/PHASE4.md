@@ -257,8 +257,30 @@ the owner playing): docs/designs/game_feel_guide.md rules apply.
 | P4-S-CLIMB-02 **DONE** (in KinematicMover.Parkour.cs: _ledge / _fits / _start_mantle / _mantle_tick; lava_pk_feel mantle numbers) | player.gd:1145-1256 `_ledge`, `_fits`, `_start_mantle`, `_mantle_tick` | KinematicMover.Mantle.cs | pk_lab.gd mantle cases | P4-S-CLIMB-01 | M | PC |
 | P4-S-CLIMB-03 **DONE** (in KinematicMover.Parkour.cs + Game/Entities/ClimbVolume.cs, Unity layer 8 Climb; lava_climb passes) | player.gd:1257-1389 `_climb_find`, `_climb_n`, `_climb_tick`, `_top_out` (Core/Feel/ClimbTable.cs has the table) | KinematicMover.Climb.cs | FIL `lava_climb`, `lava_climb_16` | P4-S-CLIMB-02 | M | PC |
 | P4-S-CLIMB-04 | scripts/entities/climb_pose.gd (409), hand_fx.gd climb parts | `Game/Entities/ClimbPose.cs` (visual IK) | screenshot | P4-S-CLIMB-03 | M | PC |
-| P4-S-SHOOT-01 | scripts/feel/local_shot.gd (159), scripts/feel/recoil.gd (87); Core/Feel/WeaponFeel.cs exists | `Game/Feel/LocalShot.cs`, `Game/Feel/Recoil.cs` | `paintball_gunfeel` lab baseline; feel guide tier-1 checks | phase 2 | M | PC |
-| P4-S-SHOOT-02 | scripts/modes/paintball/guns.gd:97-123 `capsule_hit` (engine geometry), the shooter row of player.gd movement (`profile_paintball`) | `Game/Feel/HitTest.cs` | `hitbox_paintball_*` labs (scripts/hitbox_audit.gd) | P4-S-SHOOT-01 | M | PC |
+| P4-S-SHOOT-01 **DONE** (Unity, VM 2026-12-10: Game/Feel/LocalShot.cs, Recoil.cs, Hitmarker.cs, GunPredict.cs, RttTracker.cs; ShootKitTests 7/7; Deadline's gunfeel lab uses them. API: section 1.14b) | scripts/feel/local_shot.gd (159), scripts/feel/recoil.gd (87); Core/Feel/WeaponFeel.cs exists | `Game/Feel/LocalShot.cs`, `Game/Feel/Recoil.cs` | `paintball_gunfeel` lab baseline; feel guide tier-1 checks | phase 2 | M | PC |
+| P4-S-SHOOT-02 **DONE** (geometry + rewind: Game/Feel/ShotGeom.cs (capsule_hit, ray vs sphere / cylinder, seeded wobble), LagRewind.cs (body history + rewind_for, crowd view lag); ShootKitTests. The shooter movement row was already in KinematicMover (crisp rows). The hitbox_paintball_* labs stay with the Paintball cards) | scripts/modes/paintball/guns.gd:97-123 `capsule_hit` (engine geometry), the shooter row of player.gd movement (`profile_paintball`) | `Game/Feel/ShotGeom.cs`, `Game/Feel/LagRewind.cs` | `hitbox_paintball_*` labs (scripts/hitbox_audit.gd) | P4-S-SHOOT-01 | M | PC |
+
+### 1.14b The S-SHOOT API (SmuckoDome.Game.Feel; for Paintball, Neighbor Siege, Deadline)
+
+Everything is Godot space (System.Numerics, metres, pitch in degrees, yaw in radians), headless-safe, and has no mode
+knowledge. The server decides every hit; the client only predicts what it shows. Pattern: Deadline
+(`Modes/Deadline/DeadlineMode.Shoot.cs` server, `DeadlineMode.GunLocal.cs` client).
+
+| Piece | Side | What it gives | Calls |
+| --- | --- | --- | --- |
+| `RttTracker` | both | each peer's round trip (s), measured by the game (FishNet has none per connection; Godot read ENet's). Messages `ShotPingMsg` / `ShotPongMsg` (MessageIds.ShotPing 41 / ShotPong 42) | `Attach(net)` in Configure on every peer; `ServerTick()` every server tick; `Of(pid)` (server: 0 for the host and bots); `Mine` (client); `LabRtt[pid] = s` pins a lab's value; `Dispose()` in OnDestroy |
+| `LagRewind` | server | bodies' position history (guns.gd hist_push / hist_at, 30 samples) and how far back a shooter saw | `Record(id, now, pos, up, crouch)` every tick; `At(id, now - LagRewind.RewindFor(rttMs))` -> `HistPose` (Pos, Up, Crouch); `Forget(id)`; `ViewLag(rttS, sendHz, histT, hostLocal)` for a data crowd sent at sendHz (Deadline: with Core `ZHistory.Seen`) |
+| `ShotGeom` | both | the hit maths | `CapsuleHit(a, b, pos, up, crouch, bigHead, shape)` -> `BodyHit?` (T 0..1, P, Head); `CapsuleShape` (paintball's numbers by default); `RaySphere`, `RayCyl`, `SegmentSphere`, `ClosestPointsSegments`; `Wobble(aim, spreadRad, WeaponFeel.ShotRng(pid, shotN, ray))`: the same seeded deviation on the shooter's client and the server |
+| `GunPredict` | client | the gun's timers run locally (cooldown, magazine, staged reload, ADS blend, sprint / raise, input buffer, rounds in flight) | per physics tick: `Edges(bits, dt, [(bit, "fire"), ...])`, `AdsStep`, `SprintStep`, `BloomStep`, `ReloadStep` (true when the magazine goes in: `MagIn(full)`), `Want/Take(action)`, `Ready(blocked)`, `TakeShot(cd, rounds, bloomAdd, bloomMax)`, `StartReload / StopReload`; on a state packet `Reconcile(srvMag, srvRes, rtt)` (rounds still in flight kept) |
+| `LocalShot` | client | my own shot's sounds and tracer objects on the frame of the press, cut when the server refuses | `Begin()` per shot, `Sound(ev, vol, pitch)`, `Track(go, what, life)`, `End()`; `Refuse(serverN, inFlightS)` cuts shots past the server's count; `Tick()` each frame; `Tally`, `Stats` for labs; `SoundSink` (S-AUD hooks real audio here) |
+| `Recoil` | client | the camera kick from `WeaponFeel` patterns, its recovery, the hit nudge, pad aim slowdown | `Shot(rig, table, wname, now, scale)` (scale `Lerp(1, WeaponFeel.AdsRecoil, ads)`), `Tick(rig, dt, now)` every frame, `Nudge(rig, mePos, from)`, `AimSlowdown(...)` |
+| `Hitmarker` | client | predicted / confirmed / given-up markers, kill / head sounds, hurt arcs | `Predict(Hitmarker.WindowFor(rtt))` when my own ray hits, `Confirm(kind)` on the server's mark (1 hit, 2 kill, 3 head kill, 4 head), `CancelPending()` on a refusal, `Tick()`, `Hurt(from)`, `Pulse()`, `Draw()` from OnGUI (placeholder look), `Stats` |
+
+Server rule of thumb (Deadline 2209-2340, Paintball 869-940): a person's shot is the camera ray (`InputFrame.CamOrigin` +
+`Aim`, trusted only near the body: `PlayerBody.HasCam`), wobbled by the shot's seeded roll, tested against targets rewound
+by that shooter's round trip, then the gun's own line from the muzzle stops it at a wall right at the muzzle. The shooter's
+own client never gets its echo (skip that peer); tell it the real count when the trigger comes up (Deadline `_c_refuse` /
+`_c_fired`), so `LocalShot.Refuse` can cut what never fired.
 
 ---
 

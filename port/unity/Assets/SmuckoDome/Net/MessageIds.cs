@@ -43,7 +43,9 @@ namespace SmuckoDome.Net
         public const ushort Records = 35;        // net.gd:784
         public const ushort BotsMode = 36;       // net.gd:444 / 472
         public const ushort LevelSeed = 40;      // procgen/level_seed.gd rpc
-        // 41-98 free for core (chat 50-54, voice 55-59, kick 60-69, bugs 70-74 when those are ported)
+        public const ushort ShotPing = 41;       // NEW (S-SHOOT): Game.Feel.RttTracker, the server's ping (Godot read ENet's round trip)
+        public const ushort ShotPong = 42;       // NEW (S-SHOOT): the client's echo
+        // 43-98 free for core (chat 50-54, voice 55-59, kick 60-69, bugs 70-74 when those are ported)
         public const ushort TestPing = 99;       // TEST ONLY: Tests/PlayMode PingMsg (never sent by a build)
 
         // ---- mode blocks (base ids; a mode uses base .. base+19)
