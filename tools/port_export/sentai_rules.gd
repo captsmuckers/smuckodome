@@ -204,7 +204,12 @@ func _show_building(i: int, up: bool, anim := true) -> void:
 	_x_log.append(["show", i, up, anim])
 
 
+var _x_last_st := {}
+
+
 func _fx_all(method: String, args: Array) -> void:
+	if method == "_c_st":
+		_x_last_st = args[0]
 	_x_log.append(["all", method, _x_j(args)])
 
 
