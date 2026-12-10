@@ -324,6 +324,7 @@ namespace SmuckoDome.App
             { "driveway_hockey", typeof(SmuckoDome.Modes.DrivewayHockey.DrivewayHockeyMode) },
             { "bucket_brigade", typeof(SmuckoDome.Modes.BucketBrigade.BucketBrigadeMode) },
             { "driveway_avalanche", typeof(SmuckoDome.Modes.DrivewayAvalanche.DrivewayAvalancheMode) },
+            { "yard_sale", typeof(SmuckoDome.Modes.YardSale.YardSaleMode) },
         };
 
         public bool Has(string id) => Modes.ContainsKey(id);
@@ -335,6 +336,7 @@ namespace SmuckoDome.App
             "driveway_hockey" => SmuckoDome.Modes.DrivewayHockey.DrivewayHockeyMode.MetaTable,
             "bucket_brigade" => SmuckoDome.Modes.BucketBrigade.BucketBrigadeMode.MetaTable,
             "driveway_avalanche" => SmuckoDome.Modes.DrivewayAvalanche.DrivewayAvalancheMode.MetaTable,
+            "yard_sale" => SmuckoDome.Modes.YardSale.YardSaleMode.MetaTable,
             _ => null,   // TODO-L2: each ported mode's META
         };
         public IReadOnlyList<string> Ids => new List<string>(Modes.Keys);
