@@ -1653,7 +1653,7 @@ view.gd 727).
 | P4-SEN-09 **DONE** | B2 | `SentaiRules.HeroB.cs`. Done (first of B: B2 calls nothing in B1 but _mv): Dive, DiveTick, DoPunch (_punch), Launch, Connect, TeamAttack, Pose; Mv (B1) pulled forward | `SentaiRulesBTests.HeroB` 12 fights | SEN-08 | S | VM |
 | P4-SEN-10 **DONE** | B3 | `SentaiRules.Special.cs`. Done: Special, TargetOf, SyncOk, FinalOut here; HeroColor, TireOf, PeopleShare, SquadW, Person, Present, HeroVo were pulled forward into SEN-03/04/05/06 | `SentaiRulesBTests.Special` 12 fights | SEN-09 | S | VM |
 | P4-SEN-11 | B4 | `SentaiRules.Squad.cs` | `SentaiRulesBTests` (squad/combine) | SEN-10 | S | VM |
-| P4-SEN-12 | B5 | `SentaiRules.Robot.cs` | `SentaiRulesBTests` (robot ticks) | SEN-11 | S | VM |
+| P4-SEN-12 **DONE** | B5 | `SentaiRules.Robot.cs`. Done in one method as in game.gd (no split needed): RobotTick (legs/trip, weight, turning, arms/guard/parry timing, EMBLEM BUSTER, head/cannon, stomps, the FINAL ATTACK window) | `SentaiRulesBTests.Robot` 12 fights x 240 ticks | SEN-11 | S | VM |
 | P4-SEN-13 **DONE** | B6 | `SentaiRules.RobotHits.cs`. Done before SEN-12/11 (the robot tick calls these; they call nothing of B4/B5 but _pilot_of): ArmLands, Act, RobotHit; PilotOf (B4) pulled forward | `SentaiRulesBTests.RobotHits` 12 fights | SEN-12 | S | VM |
 | P4-SEN-14 | B7 | `SentaiRules.Bots.cs` | `SentaiRulesBTests` (bots, seeded) | SEN-13 | S | VM |
 | P4-SEN-15 | B8 | `SentaiRules.Route.cs` | `SentaiRulesBTests` (route/steer/prompts) | SEN-14 | S | VM |
