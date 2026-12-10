@@ -976,7 +976,7 @@ placeholder spot light. The vote tile `ui/levels/elevator.png` is imported as a 
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-ELV-01 | pure A list above + consts 15-58 | port/core/Modes/Elevator/ElevatorRules.cs + ElevatorTypes.cs; new tools/port_export/elevator.gd; golden/elevator/{consts,geo,draws}.json | Modes.Elevator.ElevatorRulesATests | Core Rng (bag shuffle) | M | VM |
+| P4-ELV-01 **done** | pure A list above + consts 15-58 | port/core/Modes/Elevator/ElevatorRules.cs + ElevatorTypes.cs; new tools/port_export/elevator.gd; golden/elevator/{consts,geo,draws}.json | Modes.Elevator.ElevatorRulesATests | Core Rng (bag shuffle) | M | VM |
 | P4-ELV-02 | pure B list above | ElevatorRules.cs (Winner, Overtime, WeightTilt, TileTimers, Freefall) | Modes.Elevator.ElevatorRulesBTests (golden sessions: seeded rider positions per tick) | ELV-01 | M | VM |
 | P4-ELV-03 | pure C list above | ElevatorRules.cs (Schedule, Hazards, Doom, Heckle, Hud, FinishOrder, ResultsLines) | Modes.Elevator.ElevatorRulesCTests | ELV-02 | M | VM |
 | P4-ELV-04 | 191-309 (_init, _set_grid, build_static, _dial_marks); lobby.gd:7; intros.gd:43-56 | Modes/Elevator/ElevatorMode.cs (META, Configure, Settings, BuildStatic incl. DOOM buttons) + asmdef | compiles; ElevatorLabTests.Builds | S-FW, S-BLD, S-BTN | S | PC |
