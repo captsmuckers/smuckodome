@@ -502,21 +502,8 @@ namespace SmuckoDome.Modes.Elevator
             Apply();
             PoseAll();
             LowGravity();
-            CheckFalls();
         }
 
-        /// <summary>game.gd:598-607 _check_falls (after mode.server_tick, game.gd:383): players below kill_y fall, other
-        /// entities 10 m lower. GameSession doesn't run it yet ("falls: later steps"), so this mode runs its own; drop
-        /// this once the session does.</summary>
-        void CheckFalls()
-        {
-            foreach (int pid in Game.PlayersByPeer.Keys())
-                if (PlayerOf(pid) is PlayerBody p && p.Position.Y < KillY)
-                    OnPlayerFell(p);
-            foreach (var e in Game.Entities.Values())
-                if (e is EntityBase eb && eb.Valid && !(eb is PlayerBody) && eb is IProp pr && eb.Position.Y < KillY - 10.0)
-                    OnPropFell(pr);
-        }
 
         /// <summary>The free fall's gravity_scale 0.45 (TUNE: Jolt value; Unity: a per-body counter-force).</summary>
         void LowGravity()
