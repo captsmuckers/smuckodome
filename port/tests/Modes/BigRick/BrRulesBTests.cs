@@ -44,5 +44,31 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
 
         [Test]
         public void Kegs() => Golden.Run("big_rick_boss", "kegs", Session, Tol.Exact);
+
+        // ---------------------------------------------------------------- P4-BR-12 (B6)
+
+        [Test]
+        public void Finale() => Golden.Run("big_rick_boss", "finale", item =>
+        {
+            if (item.In.Has("ops"))
+                return Session(item);
+            switch (item.In.Str("kind"))
+            {
+                case "decal":
+                {
+                    var d = item.In.Get("d");
+                    var dec = new RickDecal { K = d[0].GetString()!, P = ModeJson.Vec(d[1]), Yaw = d[2].GetDouble(), A = d[3].GetDouble(), B = d[4].GetDouble() };
+                    return new { @in = RickAim.InDecal(ModeJson.Vec(item.In.Get("pos")), dec) };
+                }
+                case "aims":
+                    return new { aims = RickAim.HumanAims(ModeJson.Vec(item.In.Get("flat")), item.In.Double("step")).Select(V).ToList() };
+                default:
+                    return new
+                    {
+                        v = V(RickAim.ThrowVelocity(item.In.Double("c"), item.In.Double("mass"), item.In.Bool("player"), ModeJson.Vec(item.In.Get("vel")),
+                            ModeJson.Vec(item.In.Get("aim")), ModeJson.Vec(item.In.Get("flat")))),
+                    };
+            }
+        }, Tol.Exact);
     }
 }
