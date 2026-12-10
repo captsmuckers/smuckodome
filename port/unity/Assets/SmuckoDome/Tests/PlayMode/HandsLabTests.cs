@@ -69,10 +69,16 @@ namespace SmuckoDome.Tests.PlayMode
                 case "grab_tap":
                 case "throw_tap":
                 case "grab_lag_60":
-                    _obj = SpawnProp(new Vec3(0, 0.26f, -1.1f), Box(0.5, 8.0, Scenario == "grab_lag_60" ? 0.0 : 1.0));
+                case "throw_lag":
+                    _obj = SpawnProp(new Vec3(0, 0.26f, -1.1f), Box(0.5, 8.0, Scenario == "grab_lag_60" || Scenario == "throw_lag" ? 0.0 : 1.0));
+                    break;
+                case "aim_reach":
+                    // lab_hands.gd:49 BALL (r 0.19, 0.6 kg, bounce 0.3, damp 0.05) as a 0.38 m cube: PropBody has no sphere yet
+                    _obj = SpawnProp(new Vec3(0, 1.0f, -0.9f), new GdDict<string, object?> { ["size"] = 0.38, ["mass"] = 0.6, ["bounce"] = 0.3,
+                        ["friction"] = 0.8, ["damp"] = 0.05, ["fragility"] = 0.0, ["value"] = 0L });
                     break;
             }
-            if (Scenario == "grab_lag_60")
+            if (Scenario == "grab_lag_60" || Scenario == "throw_lag" || Scenario == "aim_reach")
                 HandsInit();
             if (Scenario == "carry_class")
             {
@@ -95,7 +101,7 @@ namespace SmuckoDome.Tests.PlayMode
         {
             if (_me == null || Done)
                 return;
-            if (Scenario == "grab_lag_60" || Scenario == "carry_class")
+            if (Scenario == "grab_lag_60" || Scenario == "carry_class" || Scenario == "throw_lag" || Scenario == "aim_reach")
                 HandsTick(dt);
             else
                 TimelineTick(dt);
@@ -307,7 +313,8 @@ namespace SmuckoDome.Tests.PlayMode
         void HandsInit()
         {
             _rng.Seed = 7;
-            string preset = Scenario.EndsWith("_60", StringComparison.Ordinal) ? "60,10,1" : "";
+            string preset = Scenario.EndsWith("_60", StringComparison.Ordinal) ? "60,10,1"
+                : Scenario.EndsWith("_120", StringComparison.Ordinal) || Scenario == "throw_lag" ? "120,25,2" : "";
             if (preset != "")
             {
                 var lag = FakeLagSpec.Parse(preset, new GodotRng(0))!;
@@ -321,12 +328,14 @@ namespace SmuckoDome.Tests.PlayMode
         Vec3 AimAt(Vec3 p) => Vec3.Normalize(p - Eye());
 
         /// <summary>lab_hands.gd:215-232 _send: the human path (r, pc/gd/td unless an old client), through the lag line.</summary>
-        void Send(Vec2 mv, Vec3 a, int b)
+        void Send(Vec2 mv, Vec3 a, int b, Vec3? o = null)
         {
             _press.Step(b);
             var d = new InputFrame { Move = mv, Raw = mv, Aim = a, Held = (Buttons)b, CamOrigin = GdVec.Inf, Human = true };
             if (!_legacyClient)
             {
+                if (o != null)
+                    d.CamOrigin = o.Value;
                 d.PressCounters = _press.PackedPc();
                 d.GrabFrames = _press.Gd;
                 d.ThrowFrames = _press.Td;
@@ -371,6 +380,10 @@ namespace SmuckoDome.Tests.PlayMode
         {
             if (Scenario == "grab_lag_60")
                 GrabLag(dt);
+            else if (Scenario == "throw_lag")
+                ThrowLag(dt);
+            else if (Scenario == "aim_reach")
+                AimReach(dt);
             else
                 CarryClassTick(dt);
             _t += dt;
@@ -431,6 +444,184 @@ namespace SmuckoDome.Tests.PlayMode
                             _trial = 0;
                             _set += 1;
                         }
+                        Phase("start");
+                    }
+                    break;
+            }
+        }
+
+        /// <summary>lab_hands.gd:340-380 _throw_lag: 20 thrown boxes (24-tick wind-up) through 120 ms of lag, then 20 as an
+        /// old client (no press counters): where they come down must not spread (spread_m &lt; 0.15).</summary>
+        void ThrowLag(double dt)
+        {
+            var obj = _obj!;
+            var a = Vec3.Normalize(new Vec3(0, -0.15f, -1));
+            switch (_ph)
+            {
+                case "start":
+                    _legacyClient = _set == 1;
+                    ResetMe();
+                    ResetBody(obj, new Vec3(0, 1.0f, -0.9f));
+                    _me!.Grab(obj);
+                    Phase("settle");
+                    Send(Vec2.Zero, a, 0);
+                    break;
+                case "settle":
+                    Send(Vec2.Zero, a, 0);
+                    if (_phT >= 0.9)
+                        Phase("wind");
+                    break;
+                case "wind":
+                    Send(Vec2.Zero, a, S);
+                    if (_phN + 1 >= 24)
+                    {
+                        Phase("fly");
+                        _was = false;
+                        _vLast = 0.0;
+                    }
+                    break;
+                case "fly":
+                    Send(Vec2.Zero, a, 0);
+                    double vy = obj.Velocity.Y;
+                    if (_me!.GrabTarget == null)
+                        _was = true;
+                    if ((_was && _phT > 0.2 && _vLast < -1.0 && vy - _vLast > 1.0) || _phT > 3.0)
+                    {
+                        _list.Add(new Vec2(obj.Position.X, obj.Position.Z).Length());
+                        _trial += 1;
+                        if (_trial >= 20)
+                        {
+                            double lo = double.MaxValue, hi = double.MinValue;
+                            foreach (var x in _list) { lo = Math.Min(lo, x); hi = Math.Max(hi, x); }
+                            M[_set == 0 ? "spread_m" : "old_client_spread_m"] = Math.Round(hi - lo, 3);
+                            M[_set == 0 ? "dist_m" : "old_client_dist_m"] = Math.Round((lo + hi) * 0.5, 3);
+                            _list.Clear();
+                            _trial = 0;
+                            _set += 1;
+                            if (_set >= 2)
+                            {
+                                HandsReport((double)M["spread_m"] < 0.15);
+                                return;
+                            }
+                        }
+                        Phase("start");
+                    }
+                    _vLast = vy;
+                    break;
+            }
+        }
+
+        bool _was;
+        Vec3 _prevP;
+        GameObject? _tgt;
+        Dictionary<string, object>? _rel;
+
+        /// <summary>lab_hands.gd:37-46 REACH: [name, distance, height, wind-up ticks, hoop].</summary>
+        static readonly (string Name, double D, double H, int Wind, bool Hoop)[] Reach =
+        {
+            ("hoop_3.05m_at_5m", 5.0, 3.05, 40, true), ("hoop_3.05m_at_5m_half_windup", 5.0, 3.05, 22, true), ("hoop_3.05m_at_7m", 7.0, 3.05, 40, true),
+            ("box_5m_high_at_8m", 8.0, 5.0, 40, false), ("box_7m_high_at_6m", 6.0, 7.0, 40, false), ("box_2m_high_at_12m", 12.0, 2.0, 40, false),
+            ("box_3m_high_at_15m", 15.0, 3.0, 40, false), ("ground_at_10m", 10.0, 0.0, 40, false),
+        };
+        const double HoopOk = 0.3, BoxOk = 0.6;
+
+        /// <summary>lab_hands.gd:697-708 _cam_on: the orbit-camera pitch (yaw 0) whose centre ray passes closest to tp.</summary>
+        (Vec3 O, Vec3 A, double Pitch, double Off) CamOn(Vec3 tp)
+        {
+            (Vec3, Vec3, double, double) best = (Vec3.Zero, new Vec3(0, 0, -1), 0.0, 1e9);
+            for (double p = Core.Feel.CameraMath.PitchMin; p <= Core.Feel.CameraMath.PitchMax + 0.001; p += 0.25)
+            {
+                var v = Core.Feel.CameraMath.View(_me!.Position, 0.0, p);
+                var w = tp - v.Pos;
+                float along = Vec3.Dot(w, v.Aim);
+                double off = along > 0f ? (w - v.Aim * along).Length() : 1e9;
+                if (off < best.Item4)
+                    best = (v.Pos, v.Aim, p, off);
+            }
+            return best;
+        }
+
+        /// <summary>lab_hands.gd:736-799 _aim_reach: from the camera pose aimed at each target, a full (or half) wind-up
+        /// throw of the ball with the crosshair: hoops must drop through within 0.3 m of the rim's centre, boxes and the
+        /// ground within 0.6 m.</summary>
+        void AimReach(double dt)
+        {
+            if (_set >= Reach.Length)
+            {
+                bool ok = true;
+                foreach (var r in Reach)
+                    ok = ok && (bool)((Dictionary<string, object>)M[r.Name])["hit"];
+                HandsReport(ok);
+                return;
+            }
+            var cfg = Reach[_set];
+            var tp = new Vec3(0, (float)cfg.H, -(float)cfg.D);
+            var cam = CamOn(tp);
+            var obj = _obj!;
+            var z = Vec2.Zero;
+            switch (_ph)
+            {
+                case "start":
+                    ResetMe();
+                    ResetBody(obj, new Vec3(0, 1.0f, -0.9f));
+                    _me!.Grab(obj);
+                    if (cfg.Hoop)
+                        _tgt = AimPoint.AddTarget(transform, tp + new Vec3(0, 0.2f, 0), 0.8f, true).gameObject;
+                    else if (tp.Y > 0.1f)
+                    {
+                        _tgt = new GameObject("aim_box");
+                        _tgt.transform.SetParent(transform, false);
+                        _tgt.transform.position = SmuckoDome.Game.Space.GdSpace.ToUnity(tp);
+                        _tgt.AddComponent<BoxCollider>().size = new Vector3(0.5f, 0.5f, 0.5f);
+                    }
+                    _rel = new Dictionary<string, object> { ["pitch"] = cam.Pitch, ["ray_off"] = Math.Round(cam.Off, 2), ["miss"] = 1e9, ["rim_off"] = -1.0, ["apex"] = 0.0 };
+                    Phase("settle");
+                    Send(z, cam.A, 0, cam.O);
+                    break;
+                case "settle":
+                    Send(z, cam.A, 0, cam.O);
+                    if (_phT >= 0.9)
+                        Phase("wind");
+                    break;
+                case "wind":
+                    Send(z, cam.A, S, cam.O);
+                    if (_phN + 1 >= cfg.Wind)
+                    {
+                        Phase("fly");
+                        _was = false;
+                    }
+                    break;
+                case "fly":
+                    Send(z, cam.A, 0, cam.O);
+                    var p = obj.Position;
+                    var rel = _rel!;
+                    if (_me!.GrabTarget == null && !_was)
+                    {
+                        _was = true;
+                        var v0 = obj.Velocity;
+                        rel["speed"] = Math.Round(v0.Length(), 2);
+                        rel["launch_deg"] = Math.Round(Math.Asin(GdMath.Clamp(v0.Y / Math.Max(v0.Length(), 0.01), -1.0, 1.0)) * 180.0 / Math.PI, 2);
+                        _prevP = p;
+                    }
+                    if (_was)
+                    {
+                        rel["miss"] = Math.Min((double)rel["miss"], Vec3.Distance(p, tp));
+                        rel["apex"] = Math.Max((double)rel["apex"], p.Y);
+                        if (cfg.Hoop && (double)rel["rim_off"] < 0.0 && _prevP.Y >= tp.Y && p.Y < tp.Y && obj.Velocity.Y < 0f)
+                            rel["rim_off"] = (double)new Vec2(p.X - tp.X, p.Z - tp.Z).Length();
+                        _prevP = p;
+                    }
+                    if ((_was && _phT > 0.4 && p.Y < 0.3f) || _phT > 5.0)
+                    {
+                        rel["hit"] = cfg.Hoop ? (double)rel["rim_off"] >= 0.0 && (double)rel["rim_off"] <= HoopOk : (double)rel["miss"] <= BoxOk;
+                        rel["miss"] = Math.Round((double)rel["miss"], 2);
+                        rel["apex"] = Math.Round((double)rel["apex"], 2);
+                        rel["rim_off"] = Math.Round((double)rel["rim_off"], 2);
+                        M[cfg.Name] = rel;
+                        if (_tgt != null)
+                            Destroy(_tgt);
+                        _tgt = null;
+                        _set += 1;
                         Phase("start");
                     }
                     break;
@@ -560,7 +751,9 @@ namespace SmuckoDome.Tests.PlayMode
             var me = (PlayerBody)srv.Session.PlayersByPeer[1];
             var parts = new List<string>();
             foreach (var kv in mode.M)
-                parts.Add(kv.Key + "=" + (kv.Value is double d ? d.ToString("F3") : kv.Value.ToString()));
+                parts.Add(kv.Key + "=" + (kv.Value is double d ? d.ToString("F3") : kv.Value is Dictionary<string, object> sub
+                    ? "{" + string.Join(",", System.Linq.Enumerable.Select(sub, x => x.Key + ":" + Convert.ToString(x.Value, System.Globalization.CultureInfo.InvariantCulture))) + "}"
+                    : kv.Value.ToString()));
             parts.Add("hooks=" + string.Join("/", mode.Hooks.Values));
             Debug.Log("PCLAB " + scenario + ": " + string.Join(" ", parts));
             Assert.IsTrue(mode.Done, scenario + " finished");
@@ -629,5 +822,24 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(1.361, D(m, "over_speed"), 0.3);
             Assert.AreEqual(7.352, D(m, "light_sprint_speed"), 0.2);
         }, 60);
+
+        /// <summary>lab_hands.gd throw_lag. Godot (PC): spread_m 0.0, dist_m 8.86; old client spread 1.25, dist 8.87.</summary>
+        [UnityTest]
+        public IEnumerator ThrowLag() => RunLab("throw_lag", 7848, (m, me) =>
+        {
+            Assert.IsTrue(m.Pass, "spread under 0.15 m through 120 ms of lag");
+            Assert.Less(D(m, "spread_m"), 0.15);
+            Assert.AreEqual(8.86, D(m, "dist_m"), 1.5, "about as far as Godot (8.86 m)");
+        }, 120);
+
+        /// <summary>lab_hands.gd aim_reach. Godot (PC): every target hit; hoops rim_off 0.00-0.01, boxes miss 0.37-0.46,
+        /// ground 0.48.</summary>
+        [UnityTest]
+        public IEnumerator AimReach() => RunLab("aim_reach", 7849, (m, me) =>
+        {
+            foreach (var r in new[] { "hoop_3.05m_at_5m", "hoop_3.05m_at_5m_half_windup", "hoop_3.05m_at_7m", "box_5m_high_at_8m",
+                "box_7m_high_at_6m", "box_2m_high_at_12m", "box_3m_high_at_15m", "ground_at_10m" })
+                Assert.IsTrue((bool)((Dictionary<string, object>)m.M[r])["hit"], r + " hit");
+        }, 120);
     }
 }

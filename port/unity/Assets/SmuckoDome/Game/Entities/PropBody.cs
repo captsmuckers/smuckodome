@@ -33,7 +33,8 @@ namespace SmuckoDome.Game.Entities
             Rb.mass = (float)GdVar.Float(d.TryGetValue("mass", out var m) ? m : 10.0);
             double grav = GdVar.Float(d.TryGetValue("gravity", out var g) ? g : 1.0);
             Rb.useGravity = grav != 0.0;   // TUNE: Godot gravity_scale (only 0 / 1 are used by the slice)
-            Rb.linearDamping = (float)GdVar.Float(d.TryGetValue("damp", out var ld) ? ld : 0.05);    // TUNE: Jolt value
+            // Godot: linear_damp COMBINEs with the project default 0.1 (prop.gd:118; aim.gd drag_of = 0.1 + linear_damp)
+            Rb.linearDamping = 0.1f + (float)GdVar.Float(d.TryGetValue("damp", out var ld) ? ld : 0.05);    // TUNE: Jolt value
             Rb.angularDamping = (float)GdVar.Float(d.TryGetValue("adamp", out var ad) ? ad : 0.4);   // TUNE: Jolt value
             if (d.TryGetValue("nograb", out var ng) && ng is bool b && b)
                 Meta["nograb"] = true;

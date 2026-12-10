@@ -716,7 +716,9 @@ namespace SmuckoDome.Game.Entities
 
         // ------------------------------------------------------------------ throwing (player.gd:1677-1777)
 
-        /// <summary>player.gd:1677-1697 throw_velocity, the no-camera lob (TODO aim.gd: the crosshair arc).</summary>
+        /// <summary>player.gd:1677-1697 throw_velocity: with a crosshair (a human client's camera origin), the arc
+        /// to the point under the dot (Core Aim.LaunchDir, the held body's centre lifted off the surface by its own
+        /// half size); without one, the plain lob along the aim.</summary>
         public Vec3 ThrowVelocity(double c, EntityBase? t = null)
         {
             t ??= GrabTarget as EntityBase;
@@ -725,9 +727,55 @@ namespace SmuckoDome.Game.Entities
             double speed = GdMath.Lerp(ThrowMin, ThrowMax, c) * k;
             var v = Velocity;
             var inherit = new Vec3(v.X, 0, v.Z) * 0.5f;
+            var cp = Crosshair(t);
+            if (cp.Valid)
+            {
+                var p0 = t != null && t.Valid ? t.Position : Position;
+                double low = 0.15;
+                if (t != null && t.Valid)
+                {
+                    if (t is PlayerBody)
+                        low = 0.85;
+                    else
+                    {
+                        var bs = LocalBox(t).Size;
+                        low = Math.Min(bs.X, Math.Min(bs.Y, bs.Z)) * 0.5;
+                    }
+                }
+                var to = cp.P + cp.N * (float)low;
+                double g = 9.8;   // (aim.gd gravity_of: 9.8 x gravity_scale; no body here scales gravity)
+                double kd = 0.1 + (t != null && t.Valid ? t.LinearDamp : 0.0);
+                return SmuckoDome.Core.Physics.Aim.LaunchDir(p0, to, speed, g, kd, cp.Lob, AimFlat) * (float)speed + inherit;
+            }
             double pitch = GdMath.Clamp(Math.Asin(GdMath.Clamp(Aim.Y, -1.0, 1.0)) + 0.35, -0.35, 1.15);
             var dir = AimFlat * (float)Math.Cos(pitch) + Vec3.UnitY * (float)Math.Sin(pitch);
             return dir * (float)speed + inherit;
+        }
+
+        long _xhFrame = -1;
+        int _xhHeld;
+        Vec3 _xhAim, _xhO;
+        AimPoint.Xh _xh;
+
+        /// <summary>player.gd:1701-1714 crosshair(held): where this player's crosshair points (Core aim.gd cam_point
+        /// from the input's camera origin and aim), ignoring you and what you hold; Valid false without a camera
+        /// (bots, labs, old clients) or for scripted input. Cached per tick. (Taped groups: phase 3.)</summary>
+        public AimPoint.Xh Crosshair(EntityBase? held = null)
+        {
+            if (!HasCam || Scripted || !(Game is GameSession gs))
+                return default;
+            int hid = held != null && held.Valid ? held.Eid : 0;
+            if (_xhFrame == _frame && _xhHeld == hid && _xhAim == Aim && _xhO == CamO)
+                return _xh;
+            var ex = new List<int> { Eid };
+            if (hid != 0)
+                ex.Add(hid);
+            _xh = AimPoint.CamPoint(gs, CamO, Aim, ex);
+            _xhFrame = _frame;
+            _xhHeld = hid;
+            _xhAim = Aim;
+            _xhO = CamO;
+            return _xh;
         }
 
         /// <summary>player.gd:1718-1747 throw_landing: where a throw from p0 at v0 comes down (20 Hz steps, 3 s).</summary>
