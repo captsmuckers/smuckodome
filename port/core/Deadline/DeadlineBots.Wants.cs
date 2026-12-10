@@ -12,9 +12,6 @@ namespace SmuckoDome.Core.Deadline
     /// </summary>
     public sealed partial class DeadlineRules
     {
-        /// <summary>game.gd:6948-6964 + 6971-7198 (card 29): this tick's input for bot pid (engine-gated).</summary>
-        public DlBody BotInput(int pid, double t) => throw new NotImplementedException();
-
         /// <summary>game.gd:7202-7217</summary>
         public static double GunScore(DlWeapon w)
         {
