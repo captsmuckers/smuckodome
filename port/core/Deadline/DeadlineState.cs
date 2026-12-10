@@ -218,6 +218,8 @@ namespace SmuckoDome.Core.Deadline
         public int StatCeo;
         /// <summary>stats.perks (labs: perks bought).</summary>
         public int StatPerks;
+        /// <summary>stats.boards (game.gd:3307): boards put back on windows.</summary>
+        public int StatBoards;
         public bool Power;
         /// <summary>_junk: supply-cabinet slots [junk index, entity id].</summary>
         public List<(int Junk, int Eid)> Junk = new List<(int, int)>();

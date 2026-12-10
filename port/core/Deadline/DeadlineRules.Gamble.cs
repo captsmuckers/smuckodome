@@ -6,7 +6,7 @@ namespace SmuckoDome.Core.Deadline
     /// <summary>
     /// Card P4-DL-24: the Black Budget crate, THE AUGMENTOR, the power-up timers and the Easter egg, game.gd:2495-2729
     /// (_voice_tick 2738-2756 routes voices: engine). _box_step (3155-3170, card 26's range) runs inside the gamble tick,
-    /// so its stub is here and this gate covers it. Golden: deadline_econ/sessions (tools/port_export/deadline_econ.gd,
+    /// so this gate covers it too (it lives in DeadlineRules.Buttons.cs with the rest of card 26, as does _nope). Golden: deadline_econ/sessions (tools/port_export/deadline_econ.gd,
     /// card P4-DL-21); gate: DeadlineEconTests.Sessions (with card 25).
     /// </summary>
     public sealed partial class DeadlineRules
@@ -34,15 +34,10 @@ namespace SmuckoDome.Core.Deadline
 
         /// <summary>game.gd:2715-2729 THE PROMOTION.</summary>
         public void Promotion() => throw new NotImplementedException();
-
-        /// <summary>game.gd:3155-3170 one box's spin / offer timers (card P4-DL-26's range).</summary>
-        public void BoxStep(DlBox bx, double dt) => throw new NotImplementedException();
     }
 
     public partial class DlSeams
     {
-        /// <summary>game.gd:3337 _nope(pid, text): the refusal chip (card P4-DL-26).</summary>
-        public virtual void Nope(int pid, string text) => throw new NotImplementedException();
         /// <summary>game.gd:3736 _give_weapon(s, wname, up) (card P4-DL-27).</summary>
         public virtual void GiveWeapon(DlPlayer s, string wname, bool up = false) => R.GiveWeapon(s, wname, up);
         /// <summary>game.gd:2738 _voice_tick(dt): PA / radio routing (engine).</summary>
