@@ -34,7 +34,7 @@ namespace SmuckoDome.Core.Tests.Deadline
             foreach (var row in i.Get("players").EnumerateArray())
             {
                 int pid = row.Int("pid");
-                rig.Host.AddBody(pid, new System.Numerics.Vector3(0f, 1f, 0f));
+                rig.Host.AddBody(pid, DlJson.ToV3(row.Get("pos")));
                 var ps = r.PState(pid);
                 ps.Money = row.Long("money");
                 foreach (var w in row.Get("slots").EnumerateArray().Skip(1))

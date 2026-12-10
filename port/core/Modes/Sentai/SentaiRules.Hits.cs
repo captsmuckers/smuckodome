@@ -66,6 +66,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                     Area(s, id, pos, fwd, 7.5 * sc, 180.0, SlamDmg * pw, 10.0 * sc, 2, 1);
                     break;
                 case "beam":
+                    s.LabCount?.Invoke("sweeps");
                     k.BeamT = BeamSweepT;
                     k.BeamN = 0;
                     k.Wind = 4;
@@ -170,7 +171,10 @@ namespace SmuckoDome.Core.Modes.Sentai
             if (p == null || p.Freeze)
                 return;
             if (Invuln(s, p.Pid))
+            {
+                s.LabCount?.Invoke("dodged");
                 return;
+            }
             bool fresh = p.Knocked <= 0.2;
             Knock(s, p, dir, speed, 0.55 + 0.3 * strength);
             p.Vel += Mul(Mul(Up, speed), 0.2);
@@ -228,6 +232,7 @@ namespace SmuckoDome.Core.Modes.Sentai
             ShowBuilding(s, i, false, true);
             s.Flat += s.City[i].V;
             s.FlatList.Add(i);
+            s.LabCount?.Invoke(s.K.Has(by) ? "flat_kaiju" + KPhase(s.K[by]) : (by == 0 ? "flat_fire" : "flat_robot"));
             if (s.K.TryGetValue(by, out var k))
             {
                 Bump(s.Smashed, by);

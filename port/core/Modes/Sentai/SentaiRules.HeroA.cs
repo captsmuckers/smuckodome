@@ -168,6 +168,7 @@ namespace SmuckoDome.Core.Modes.Sentai
             Mv(h, 10);
             Fx(s, "spark", p.Pos + Up * 0.8f, Up, HeroColor(s, pid), 0.7);
             Snd(s, "st_whiff", p.Pos + Up, 1.0, 1.5);
+            s.LabCount?.Invoke("techs");
         }
 
         /// <summary>_roll: DODGE ROLL along the stick (no stick: a back-step away from the aim), invulnerable.</summary>
@@ -185,6 +186,7 @@ namespace SmuckoDome.Core.Modes.Sentai
             h.FaceT = 0.0;
             Fx(s, "dust", p.Pos - Up * 0.8f, Vector3.Zero, new Rgba(0.85f, 0.8f, 0.7f), 0.35);
             Snd(s, "st_whiff", p.Pos + Up * 0.5f, 0.9, 0.8);
+            s.LabCount?.Invoke("rolls");
         }
 
         /// <summary>_blast: HERO BLASTER: a quick shot where the hero aims (3D), hitting the nearest kaiju along it.</summary>
@@ -225,9 +227,11 @@ namespace SmuckoDome.Core.Modes.Sentai
                 Fx(s, "boom", end, Vector3.Zero, col, 0.3);
                 Hit(s, end, 0.25, "blast", pid, best, col);
                 h.HitT = s.Now;
+                s.LabCount?.Invoke("blasts_hit");
             }
             Fx(s, "beam", from, end, col, 0.14);
             Snd(s, "st_visor_beam", from, 0.6, 1.7);
+            s.LabCount?.Invoke("blasts");
         }
 
         /// <summary>_heavy: the charged swing: big damage, shoves the kaiju back and breaks its tail-sweep wind-up (a
@@ -245,6 +249,7 @@ namespace SmuckoDome.Core.Modes.Sentai
             p.LastV = p.Vel;
             var col = HeroColor(s, pid);
             Snd(s, "st_robot_swing", me + Up, 0.8, 1.6);
+            s.LabCount?.Invoke("heavies");
             foreach (var kv in s.K)
             {
                 int kp = kv.Key;
@@ -273,6 +278,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                         if (u >= 0.99)
                             Fx(s, "pop", at + Up * 1.6f, Vector3.Zero, col, 1.0, "SMASH!");
                         Connect(s, pid, kp, false);
+                        s.LabCount?.Invoke("heavies_hit");
                         return;
                     }
                 }

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Golden cases: buying in games/deadline/game.gd: doors, perks, power, wall guns (C#: port/core/Deadline/DeadlineRules.Buys.cs;
 ## test: port/tests/Deadline/DeadlineBuysTests.cs, card P4-DL-27). Card P4-DL-21 follow-up, area `deadline_buys`.
-##   sessions: 80 seeded squads and a script of ["door", pid, d] (_pay_door), ["perk", pid, i] (_buy_perk), ["power", pid]
+##   sessions: 80 seeded squads (each player's body pos in "in") and a script of ["door", pid, d] (_pay_door), ["perk", pid, i] (_buy_perk), ["power", pid]
 ##             (_power_on), ["wall", pid, i] (_buy_wall), ["give", pid, wname, up] (_give_weapon), ["open", d] (_open_door).
 ##             After each: every player's money / chipped / perks / max / hp / nades / slots / cur / rl, door_paid, room_open,
 ##             power, the sum of the walk grid's open bits (doors opened), stats.perks and the call log.
@@ -51,7 +51,8 @@ func run(w) -> void:
 		var players: Array = []
 		for j in g.randi_range(1, 3):
 			var pid: int = [1, 2, 940][j - 1]
-			G.add_player(m, pid, Vector3(snappedf(g.randf_range(-5.0, 5.0), 0.1), 1.0, 0.0))
+			var pos := Vector3(snappedf(g.randf_range(-5.0, 5.0), 0.1), 1.0, 0.0)
+			G.add_player(m, pid, pos)
 			var s: Dictionary = m._pstate(pid)
 			s["$"] = [0, 200, 300, 900, 2500, 6000, 20000][g.randi_range(0, 6)]
 			if g.randf() < 0.4:
@@ -61,7 +62,7 @@ func run(w) -> void:
 				s.slots.append(wp)
 			if g.randf() < 0.3:
 				s.nades = g.randi_range(0, 4)
-			players.append({"pid": pid, "money": s["$"], "slots": (s.slots as Array).map(func(x): return [x.w, x.ammo, x.res, x.up]),
+			players.append({"pid": pid, "pos": [pos.x, pos.y, pos.z], "money": s["$"], "slots": (s.slots as Array).map(func(x): return [x.w, x.ammo, x.res, x.up]),
 				"nades": s.nades})
 		var pids: Array = m.pl.keys()
 		var ops: Array = []
