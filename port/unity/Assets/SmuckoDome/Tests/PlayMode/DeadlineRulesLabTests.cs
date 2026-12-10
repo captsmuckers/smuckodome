@@ -1294,5 +1294,73 @@ namespace SmuckoDome.Tests.PlayMode
             if (!kinds.ContainsKey("box") || (kinds.TryGetValue("perk", out var np2) ? np2 : 0) != Floor.Perks.Length || !kinds.ContainsKey("power") || !kinds.ContainsKey("augmentor") || !kinds.ContainsKey("elevator"))
                 f.Add("icons " + string.Join(",", kinds));
         }
+
+        // ------------------------------------------------------------------ the wet floor (no Godot lab)
+
+        /// <summary>game.gd:2818-2830 _set_wet (DECON SHOWERS, FIRE DRILL): the room slabs turn slippery (player.gd:445-447
+        /// accel 0.8, no crisp control; friction 0.15). The host walks +x for 1 s on dry carpet, the floor goes wet as he
+        /// lets go (the dry run: stays dry), and he slides: dry
+        /// the shooter profile stops at once, wet it glides on. The ray under the feet reports Slippery only when wet.</summary>
+        [UnityTest]
+        public IEnumerator WetFloor()
+        {
+            double t = 0;
+            int phase = 0;
+            Vec3 at = Vec3.Zero;
+            double dry = 0, wet = 0;
+            yield return Run("deadline_wet", 30, 7869, m => m.S.Stage = "lab", (m, dt) =>
+            {
+                t += dt;
+                var host = m.PlayerOf(1);
+                if (host == null)
+                    return;
+                bool isWet = phase >= 3;
+                if (phase == 0 || phase == 3)
+                {
+                    m.R.SetWet(isWet);
+                    m.LabBody(1);
+                    m.Respawn(host, new Vec3(-8.0f, 1.0f, -0.5f));
+                    var down = m.Game.Physics.Ray(new Vec3(-8.0f, 1.0f, -0.5f), new Vec3(-8.0f, -1.0f, -0.5f), 1u, new List<int> { host.Eid });
+                    m.LabM[isWet ? "wet_ray_slippery" : "dry_ray_slippery"] = down is SmuckoDome.Game.RayHit h && h.Slippery;
+                    m.R.SetWet(false);   // (both runs build their speed on the dry carpet; the wet one goes wet as you let go)
+                    phase++;
+                    t = 0;
+                    return;
+                }
+                if (phase == 1 || phase == 4)
+                {
+                    In(m, 1, new Vec2(1, 0), Buttons.None);
+                    if (t > 1.0)
+                    {
+                        at = host.Position;
+                        m.R.SetWet(phase == 4);
+                        m.LabM[phase == 4 ? "wet_release_speed" : "dry_release_speed"] = Math.Round(new Vec2(host.Velocity.X, host.Velocity.Z).Length(), 2);
+                        phase++;
+                        t = 0;
+                    }
+                    return;
+                }
+                In(m, 1, Vec2.Zero, Buttons.None);
+                if (t > 1.0)
+                {
+                    double slid = new Vec2(host.Position.X - at.X, host.Position.Z - at.Z).Length();
+                    if (phase == 2)
+                    {
+                        dry = slid;
+                        m.LabM["dry_slide_m"] = Math.Round(dry, 2);
+                        phase = 3;
+                    }
+                    else
+                    {
+                        wet = slid;
+                        m.LabM["wet_slide_m"] = Math.Round(wet, 2);
+                        m.R.SetWet(false);
+                        bool ok = wet > dry * 2.0 && wet > 0.5 && m.LabM["wet_ray_slippery"] is bool ws && ws && m.LabM["dry_ray_slippery"] is bool ds && !ds;
+                        m.LabM["result"] = ok ? "ok" : "FAIL";
+                    }
+                    t = 0;
+                }
+            });
+        }
     }
 }

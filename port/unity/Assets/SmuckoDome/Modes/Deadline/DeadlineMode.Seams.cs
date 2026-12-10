@@ -135,7 +135,7 @@ namespace SmuckoDome.Modes.Deadline
 
             public override void ElevatorNode(bool closed) => FloorBuild.SetClosed(M.Fl.Elevator, closed);
 
-            public override void WetFloors(bool on) => M.WetOn = on;
+            public override void WetFloors(bool on) => M.SetWet(on);
 
             public override void Flash(int pid, string zone, string bid, string text, double t, Rgba col) =>
                 M.WorldBtns.Flash(pid, zone, bid, text, t, col);
@@ -147,8 +147,18 @@ namespace SmuckoDome.Modes.Deadline
             public override void OobTick(double dt) => M.OobTick(dt);
         }
 
-        /// <summary>The DECON SHOWERS' wet floors (game.gd _set_wet; the slip itself is not wired yet).</summary>
+        /// <summary>The DECON SHOWERS' wet floors (game.gd:2818-2830 _set_wet): every room slab gets the "slippery"
+        /// marker (SlipperyGround: RayHit.Slippery, the player's 0.8 accel / no crisp control) and a 0.15-friction
+        /// material ("wet carpet: everyone slides"); dry, the slab's own material comes back. Every peer (clients from
+        /// the state's Wet).</summary>
         public bool WetOn;
+
+        public void SetWet(bool on)
+        {
+            WetOn = on;
+            if (Fl != null)
+                Fl.SetWet(on);
+        }
         double _oobT;
         public int OobMoves;
 

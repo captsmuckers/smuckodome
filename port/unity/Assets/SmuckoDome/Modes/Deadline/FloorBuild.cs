@@ -27,6 +27,31 @@ namespace SmuckoDome.Modes.Deadline
         public readonly List<List<GameObject>> Boards = new List<List<GameObject>>();
         public readonly List<GameObject> PerkMachines = new List<GameObject>();
         public GameObject? Shaft;
+        /// <summary>floor.gd:436-442 out["floors"]: one slab per room (game.gd _set_wet makes them slippery).</summary>
+        public readonly List<GameObject> Floors = new List<GameObject>();
+        PhysicsMaterial? _wetMat;
+        bool _wet;
+
+        /// <summary>game.gd:2818-2830 _set_wet on the slabs.</summary>
+        public void SetWet(bool on)
+        {
+            if (on == _wet)
+                return;
+            _wet = on;
+            _wetMat ??= new PhysicsMaterial("wet carpet") { dynamicFriction = 0.15f, staticFriction = 0.15f, frictionCombine = PhysicsMaterialCombine.Minimum };
+            foreach (var f in Floors)
+            {
+                if (f == null)
+                    continue;
+                var mark = f.GetComponent<SmuckoDome.Game.World.SlipperyGround>();
+                if (on && mark == null)
+                    f.AddComponent<SmuckoDome.Game.World.SlipperyGround>();
+                else if (!on && mark != null)
+                    UnityEngine.Object.DestroyImmediate(mark);
+                foreach (var c in f.GetComponentsInChildren<Collider>())
+                    c.sharedMaterial = on ? _wetMat : null;
+            }
+        }
 
         public static FloorBuild Build(Transform m)
         {
@@ -36,7 +61,7 @@ namespace SmuckoDome.Modes.Deadline
                 if (r == (int)Room.Cab)
                     continue;
                 var R = Floor.Rooms[r];
-                Box(m, new Vec3(R.X1 - R.X0, 0.4f, R.Z1 - R.Z0), new Vec3((R.X0 + R.X1) * 0.5f, -0.2f, (R.Z0 + R.Z1) * 0.5f), Carpet);
+                o.Floors.Add(Box(m, new Vec3(R.X1 - R.X0, 0.4f, R.Z1 - R.Z0), new Vec3((R.X0 + R.X1) * 0.5f, -0.2f, (R.Z0 + R.Z1) * 0.5f), Carpet));
             }
             Box(m, new Vec3(4, 0.4f, 4), new Vec3(0, -0.2f, 19), Steel);          // elevator cab floor
             Box(m, new Vec3(14, 0.4f, 8), new Vec3(0, -0.2f, 26), Carpet);        // security office floor

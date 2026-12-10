@@ -196,6 +196,7 @@ namespace SmuckoDome.Modes.Deadline
                 return;
             if (!Game.IsServer)
             {
+                SetWet(Cl.Wet);
                 for (int d = 0; d < Math.Min(Cl.D.Length, Fl.Doors.Count); d++)
                 {
                     int shown = Cl.D[d] < 0 ? 1 : 0;
