@@ -220,6 +220,27 @@ namespace SmuckoDome.Core.Modes.BigRick
         public static void Sound(RickEvents ev, string e, Vector3 pos, double size = 1.0, double pitch = 1.0) =>
             ev.Calls.Add(new RickCall(RickCallKind.Sound, 0, size, e, pos, pitch));
 
+        /// <summary>_fx_all(method, args): a client effect on every peer.</summary>
+        public static void FxAll(RickEvents ev, string method, params object[] args) =>
+            ev.Calls.Add(new RickCall(RickCallKind.FxAll, 0, 0, method, null, 0, null, args));
+
+        /// <summary>game.gd:3277-3278 _shake.</summary>
+        public static void Shake(RickEvents ev, double amount, Vector3 at) => FxAll(ev, "_c_shake", amount, at);
+
+        /// <summary>game.gd:3272-3274 _clear_decals: the red marks go (landing rings stay).</summary>
+        public static void ClearDecals(RickState s, RickEvents ev)
+        {
+            s.Decals = s.Decals.FindAll(d => d.K == "land");
+            FxAll(ev, "_c_clear");
+        }
+
+        /// <summary>game.despawn(eid).</summary>
+        public static void Despawn(RickWorld w, int eid)
+        {
+            w.S.Ents.Remove(eid);
+            w.Ev.Calls.Add(new RickCall(RickCallKind.Despawn, eid, 0, ""));
+        }
+
         /// <summary>game.fx(kind, pos, size): a local effect.</summary>
         public static void Gfx(RickEvents ev, string kind, Vector3 pos, double size = 1.0) =>
             ev.Calls.Add(new RickCall(RickCallKind.Gfx, 0, size, kind, pos));
@@ -554,7 +575,7 @@ namespace SmuckoDome.Core.Modes.BigRick
             var f = Food[kind];
             double yaw = g.Randf() * GdMath.TAU;
             int eid = newEid();
-            s.Ents[eid] = new RickEnt { Eid = eid, Pos = pos };
+            s.Ents[eid] = new RickEnt { Eid = eid, Pos = pos, Vel = vel, Mass = f.Mass };
             ev.Calls.Add(new RickCall(RickCallKind.Spawn, eid, yaw, f.Name, pos, 0.0, vel != Vector3.Zero ? vel : (Vector3?)null));
             s.Food[eid] = new RickFoodState { K = kind, Fly = flip, Held = false, By = 0, Flip = flip, Prev = pos, T = s.Now, Boop = false };
             s.FoodOrder.Add(eid);
