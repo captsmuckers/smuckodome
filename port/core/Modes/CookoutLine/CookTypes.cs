@@ -41,6 +41,14 @@ namespace SmuckoDome.Core.Modes.CookoutLine
         public bool NoGrab;
         public int Taped = -1;
         public double NoJudge;
+        /// <summary>"held_now" meta: the grill saw this patty in someone's hands.</summary>
+        public bool HeldNow;
+        /// <summary>"placed_by" meta (0 = not set): who put this patty on the grill.</summary>
+        public int PlacedBy;
+        /// <summary>"from" meta: the belt (team) it came off, -1 = not from a belt.</summary>
+        public int From = -1;
+        /// <summary>"born" meta: the clock when it was spawned.</summary>
+        public double Born;
     }
 
     /// <summary>A player body as these rules see it: the name on the body and what it holds (an entity eid, 0 =
@@ -75,10 +83,16 @@ namespace SmuckoDome.Core.Modes.CookoutLine
         Despawn,
         /// <summary>The tape joints on Eid are dropped (_unjoin).</summary>
         Unjoin,
+        /// <summary>spawn_ing: ingredient Eid of kind Text, stage Slot, at Pos turned by yaw F about +Y (a belt), or
+        /// with the transform of the entity it replaces (Keep: a patty changing stage).</summary>
+        SpawnIng,
+        /// <summary>game.fx(Text, Pos, F).</summary>
+        Fx,
     }
 
     /// <summary>One engine call (see <see cref="CkCallKind"/>).</summary>
-    public sealed record CkCall(CkCallKind Kind, int Pid, int Eid, int Team, int Slot, double F);
+    public sealed record CkCall(CkCallKind Kind, int Pid, int Eid, int Team, int Slot, double F, string Text = "",
+        Vector3 Pos = default, bool Keep = false);
 
     /// <summary>The calls and the announcements (game.announce(text, big)) a rules call made, in order.</summary>
     public sealed class CkEvents
@@ -131,5 +145,6 @@ namespace SmuckoDome.Core.Modes.CookoutLine
         public GdDict<int, int> Burnt = new GdDict<int, int>();
         public GdDict<int, int> Poisoned = new GdDict<int, int>();
         public bool BoardDirty;
+        public double CleanT;
     }
 }

@@ -7,13 +7,15 @@ extends RefCounted
 ##   orders:   20 seeded matches: setup_round (state: the boards, belts, tray slots; the tray entities are engine
 ##             side) for 1..16 players and rounds 1..3, then _refill_deck and _fill_slot ops (a slot is refilled once served,
 ##             so the op marks it waiting first) (global RNG: seed(s)).
+##   kitchen:  8 seeded rounds of belts, grill and cleanup: ingredients (fake entities) move on fixed random paths
+##             (onto belts, the grill, its edge, the grass, held or not), then _tick_belts / _tick_grill /
+##             _tick_cleanup per tick, with flare-ups, last call and props falling off the world.
 ##   serve:    16 seeded kitchens: towers (fake ingredient entities, some off the tray) on each team's trays,
 ##             served at either window (serve: judge, points, awards, the tray goes, or a rejection topples it),
 ##             tray-respawn queue, slot refills (_fill_slot when a slot's wait is over), timeout_winners and
 ##             round_lines after every op.
 ## Built from the real source with tools/port_export/_cut.gd (game.gd does not compile under --script).
-## Not here: belts (_tick_belts), the grill (_tick_grill / _swap_patty / _flare_up), the towers' physics
-## (_tick_towers, snaps, leans, swipes), cleanup, bots.
+## Not here: the towers' physics (_tick_towers, snaps, leans, swipes), _tick_trays / _tick_windows, bots.
 
 const Cut = preload("res://tools/port_export/_cut.gd")
 const PATH := "res://games/cookout_line/game.gd"
@@ -23,14 +25,18 @@ const CONSTS := ["COOK_T", "BURN_T", "BELT_V", "JOLT_TOPPLE", "TRAY_JOLT", "LEAN
 	"SNAP_LO", "SNAP_HI", "MAX_LAYERS", "SWIPE_R", "SWIPE_CD", "LOOSE_LIFE", "BELT_STALE", "MAX_ING", "PTS_PERFECT",
 	"PTS_SLOPPY", "LAST_CALL", "BURNT_LIFE", "REFILL_T", "TRAY_RESPAWN", "TRAY_HOME_T", "FLEX_DEG", "TRAY_MASS", "STEADY_P",
 	"STEADY_V", "GRAB_GRACE", "SNAP_GRACE", "RELEASE_GRACE", "THROW_K", "TRAY_JOLT_HELD", "STEADY_K", "STEADY_D", "BELT_X",
-	"TABLE_X", "TABLE_Z", "WIN_X", "WIN_Z", "GRATE_LO", "GRATE_HI", "BOARD_DX", "ING", "PATTY_NAME", "SHORT", "TIERS"]
+	"TABLE_X", "TABLE_Z", "WIN_X", "WIN_Z", "GRATE_LO", "GRATE_HI", "BOARD_DX", "ING", "PATTY_NAME", "SHORT", "TIERS",
+	"BUN", "PATTY_COL"]
 const VARS := ["clock", "stacks", "trays", "_tray_queue", "cook", "_steam_t", "ings", "boards", "board", "decks", "belt_t",
 	"belt_dt", "belt_cap", "team_pts", "burgers", "perfect_n", "t_reached", "last_call", "_flare_t", "_lean", "topples",
-	"rejects", "served", "cooked", "thefts", "wrecks", "alleyoops", "drops", "burnt", "poisoned", "_board_dirty"]
+	"rejects", "served", "cooked", "thefts", "wrecks", "alleyoops", "drops", "burnt", "poisoned", "_board_dirty",
+	"_clean_t"]
 const FUNCS := ["_init", "side", "round_spawn", "home_dir", "bench_spot", "_slot_pos", "_kind", "_ent", "_stage", "_jkind",
 	"_unjoin", "_free_layer", "topple", "_draw_order", "_use_board", "_fill_slot", "full_of", "_sorted", "judge_kinds",
 	"tower_kinds", "_hatch", "serve", "_despawn_tray", "_belt_box", "_refill_deck", "setup_round", "_board_text",
-	"timeout_winners", "round_lines", "_seg_hits", "_inside", "_fit_order"]
+	"timeout_winners", "round_lines", "_seg_hits", "_inside", "_fit_order", "_ing_data", "spawn_ing", "_tick_belts",
+	"_clear_stale_belt", "_on_grill", "_over_grill", "_tick_grill", "_swap_patty", "_flare_up", "_tick_cleanup", "_poof_ing",
+	"on_prop_fell"]
 
 const SHIMS := """
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -54,6 +60,9 @@ class FakeE:
 	var global_position := Vector3.ZERO
 	var linear_velocity := Vector3.ZERO
 	var angular_velocity := Vector3.ZERO
+	var global_transform: Transform3D:
+		get:
+			return Transform3D(Basis(), global_position)
 
 
 class FakeNet:
@@ -75,6 +84,18 @@ class FakeGame:
 	func despawn(id) -> void:
 		entities.erase(id)
 		_x_log.append(["despawn", id])
+	var _eid := 3000
+	func spawn(_kind: String, where, data: Dictionary):
+		_eid += 1
+		var e := FakeE.new()
+		e.eid = _eid
+		e.data = data
+		var xf: Transform3D = where if where is Transform3D else Transform3D(Basis(), where)
+		e.global_position = xf.origin
+		entities[e.eid] = e
+		_x_log.append(["spawn", e.eid, data.kind, data.stage, [xf.origin.x, xf.origin.y, xf.origin.z],
+			[xf.basis.x.x, xf.basis.x.y, xf.basis.x.z]])
+		return e
 
 
 var Net: FakeNet = FakeNet.new()
@@ -166,7 +187,9 @@ var S = null
 func _build() -> bool:
 	var c = Cut.new()
 	var body := c.cut(PATH, {"consts": CONSTS, "vars": VARS, "funcs": FUNCS,
-		"swaps": {"_init": [["super._init()", "pass"]]}})
+		"swaps": {"_init": [["super._init()", "pass"]],
+			"spawn_ing": [[") -> Node3D:", "):"]],   # (the fakes are not nodes)
+			"_swap_patty": [[") -> Node3D:", "):"], ["var n := spawn_ing", "var n = spawn_ing"]]}})
 	var mode_src := c.cut("res://scripts/modes/mode.gd", {"funcs": ["players", "pname_of", "in_box"]})
 	S = c.build("cookout_line", ["extends RefCounted", SHIMS, body, mode_src])
 	return S != null
@@ -346,6 +369,95 @@ func run(w) -> void:
 	for sc in 16:
 		items.append(_serve(g, sc))
 	w.write_case("serve", SRC, items)
+
+	items = []
+	for sc in 8:
+		items.append(_kitchen(g, sc))
+	w.write_case("kitchen", SRC, items)
+
+
+func _kstate(m) -> Dictionary:
+	var ents: Array = []
+	for eid in m.game.entities:
+		var e = m.game.entities[eid]
+		if e.data.get("kind", "") == "tray":
+			continue
+		ents.append([eid, e.data.kind, e.state, _vv(e.global_position), _vv(e.linear_velocity), e.has_meta("held_now"),
+			int(e.get_meta("placed_by", 0)), int(e.get_meta("last_toucher", 0)), int(e.get_meta("from", -9)),
+			float(e.get_meta("born", -1.0))])
+	return {"ents": ents, "ings": _pairs(m.ings), "cook": _pairs(m.cook), "steam": _pairs(m._steam_t),
+		"decks": m.decks.duplicate(true), "belt_t": m.belt_t.duplicate(), "cooked": _pairs(m.cooked), "burnt": _pairs(m.burnt),
+		"clean_t": m._clean_t, "clock": m.clock}
+
+
+func _kitchen(g: RandomNumberGenerator, sc: int) -> Dictionary:
+	var m = S.new()
+	var s := 6300 + sc
+	seed(s)
+	var n := g.randi_range(2, 12)
+	var roster := _roster(m, g, n)
+	m.round_n = g.randi_range(1, 3)
+	var r0: int = m.round_n
+	m.setup_round(m.round_n)
+	var steps: Array = [{"calls": _drain(m), "state": _kstate(m)}]
+	var ops: Array = []
+	var nops := g.randi_range(120, 200)
+	for k in nops:
+		var op: Array
+		var roll := g.randf()
+		var ids: Array = []
+		for eid in m.game.entities:
+			if m.game.entities[eid].data.get("kind", "") != "tray":
+				ids.append(eid)
+		if roll < 0.01:
+			op = ["flare"]
+			m._flare_up()
+		elif roll < 0.015:
+			op = ["last_call"]
+			m.last_call = not m.last_call
+		elif roll < 0.025 and not ids.is_empty():
+			op = ["fell", ids[g.randi_range(0, ids.size() - 1)]]
+			m.on_prop_fell(m.game.entities[op[1]])
+		else:
+			var dt := 1.0 / 60.0 if g.randf() < 0.4 else g.randf_range(0.05, 0.6)
+			var moves: Array = []
+			for eid in ids:
+				if g.randf() < 0.75:
+					continue   # (most things just sit there this tick)
+				var e = m.game.entities[eid]
+				var r := g.randf()
+				if r < 0.08:
+					var bt := g.randi_range(0, 1)
+					e.global_position = _q(Vector3(m.side(bt) * m.BELT_X + g.randf_range(-0.6, 0.6), g.randf_range(0.8, 1.8), g.randf_range(-9.3, -2.6)))
+				elif r < 0.2:
+					e.global_position = _q(Vector3(g.randf_range(-1.7, 1.7), g.randf_range(0.9, 1.4), g.randf_range(-0.9, 0.9)))
+				elif r < 0.25:
+					e.global_position = _q(Vector3(g.randf_range(-2.4, 2.4), g.randf_range(0.8, 2.7), g.randf_range(-1.6, 1.6)))
+				elif r < 0.3:
+					e.global_position = _q(Vector3(g.randf_range(-14, 14), g.randf_range(0.1, 2.0), g.randf_range(-9, 9)))
+				e.linear_velocity = _q(Vector3(g.randf_range(-2, 2), g.randf_range(-2, 2), g.randf_range(-2, 2)))
+				var held := 1 if g.randf() < 0.1 else 0
+				e.set_meta("grabbers", held)
+				if g.randf() < 0.05:
+					e.set_meta("last_toucher", 30 + g.randi_range(0, n - 1))
+				if g.randf() < 0.01:
+					e.set_meta("on_tray", 1)
+				elif e.has_meta("on_tray") and g.randf() < 0.3:
+					e.remove_meta("on_tray")
+				moves.append([eid, _vv(e.global_position), _vv(e.linear_velocity), held, int(e.get_meta("last_toucher", 0)),
+					e.has_meta("on_tray")])
+			op = ["tick", dt, moves]
+			m.clock += dt
+			m._tick_belts(dt)
+			m._tick_grill(dt)
+			m._tick_cleanup(dt)
+		ops.append(op)
+		var st := {"calls": _drain(m)}
+		if op[0] != "tick" or k % 25 == 0 or k == nops - 1:
+			st["state"] = _kstate(m)
+		steps.append(st)
+	return {"id": "kitchen#%d seed=%d players=%d round=%d" % [sc, s, n, r0], "in": {"seed": s, "roster": roster, "round_n": r0, "ops": ops},
+		"out": {"steps": steps}}
 
 
 func _roster(m, g: RandomNumberGenerator, n: int) -> Array:

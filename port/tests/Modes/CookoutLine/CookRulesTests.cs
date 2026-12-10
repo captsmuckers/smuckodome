@@ -198,6 +198,16 @@ namespace SmuckoDome.Core.Tests.Modes.CookoutLine
                     case CkCallKind.Tray: calls.Add(new object[] { "tray", c.Team, c.Slot, c.Eid }); break;
                     case CkCallKind.Despawn: game.Add(new object[] { "despawn", c.Eid }); break;
                     case CkCallKind.Unjoin: break;   // (the export's game has no tape joints)
+                    case CkCallKind.Fx: break;       // (the export's game.fx records nothing)
+                    case CkCallKind.SpawnIng:
+                    {
+                        // The export's spawn records the transform: a belt's turn about +Y, or the replaced
+                        // entity's (the fakes are never turned: identity).
+                        float a = (float)c.F;
+                        double[] x = c.Keep ? new double[] { 1, 0, 0 } : new double[] { System.MathF.Cos(a), 0, -System.MathF.Sin(a) };
+                        game.Add(new object[] { "spawn", c.Eid, c.Text, c.Slot, V(c.Pos), x });
+                        break;
+                    }
                 }
             }
             calls.AddRange(game);
@@ -252,6 +262,76 @@ namespace SmuckoDome.Core.Tests.Modes.CookoutLine
                 if (op.GetArrayLength() > extra)
                     s.RoundN = op.Int(extra);
                 steps.Add(new { calls = Calls(ev), state = State(s, r) });
+            }
+            return new { steps };
+        }, Tol.Exact);
+
+        static object KState(CkState s) => new
+        {
+            ents = s.Ents.Where(kv => kv.Value.Kind != "tray").Select(kv => new object[] { kv.Key, kv.Value.Kind, kv.Value.State,
+                V(kv.Value.Pos), V(kv.Value.Vel), kv.Value.HeldNow, kv.Value.PlacedBy, kv.Value.LastToucher, kv.Value.From, kv.Value.Born }).ToList(),
+            ings = Pairs(s.Ings),
+            cook = Pairs(s.Cook),
+            steam = Pairs(s.SteamT),
+            decks = s.Decks.Select(d => d.ToList()).ToList(),
+            belt_t = s.BeltT.ToArray(),
+            cooked = Pairs(s.Cooked),
+            burnt = Pairs(s.Burnt),
+            clean_t = s.CleanT,
+            clock = s.Clock,
+        };
+
+        [Test]
+        public void Kitchen() => Golden.Run("cookout_line", "kitchen", item =>
+        {
+            var g = new GodotGlobalRandom(item.In.Long("seed"));
+            var r = Roster(item.In.Get("roster"));
+            var s = new CkState { RoundN = item.In.Int("round_n") };
+            var ev = new CkEvents();
+            int tray = 700;
+            CookRules.SetupRound(s, r, r.Names.Count, () => ++tray, g, ev);
+            int eid = 3000;
+            System.Func<int> newEid = () => ++eid;
+            var steps = new List<object> { new { calls = Calls(ev), state = KState(s) } };
+            var ops = item.In.List("ops");
+            for (int k = 0; k < ops.Count; k++)
+            {
+                var op = ops[k];
+                string kind = op.Str(0);
+                switch (kind)
+                {
+                    case "flare":
+                        CookRules.FlareUp(s, g, ev);
+                        break;
+                    case "last_call":
+                        s.LastCall = !s.LastCall;
+                        break;
+                    case "fell":
+                        CookRules.OnPropFell(s, op.Int(1), ev);
+                        break;
+                    default:
+                    {
+                        double dt = op[1].GetDouble();
+                        foreach (var mv in op[2].EnumerateArray())
+                        {
+                            var e = s.Ents[mv[0].GetInt32()];
+                            e.Pos = ModeJson.Vec(mv[1]);
+                            e.Vel = ModeJson.Vec(mv[2]);
+                            e.Grabbers = mv[3].GetInt32();
+                            e.LastToucher = mv[4].GetInt32();
+                            e.OnTray = mv[5].GetBoolean();
+                        }
+                        s.Clock += dt;
+                        CookRules.TickBelts(s, dt, newEid, g, ev);
+                        CookRules.TickGrill(s, dt, newEid, ev);
+                        CookRules.TickCleanup(s, dt, ev);
+                        break;
+                    }
+                }
+                var step = new Dictionary<string, object?> { ["calls"] = Calls(ev) };
+                if (kind != "tick" || k % 25 == 0 || k == ops.Count - 1)
+                    step["state"] = KState(s);
+                steps.Add(step);
             }
             return new { steps };
         }, Tol.Exact);

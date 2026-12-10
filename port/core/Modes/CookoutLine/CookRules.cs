@@ -754,5 +754,268 @@ namespace SmuckoDome.Core.Modes.CookoutLine
             s.Ents.Remove(eid);
             ev.Calls.Add(new CkCall(CkCallKind.Despawn, 0, eid, 0, 0, 0));
         }
+
+        // ------------------------------------------------------------ belts, grill, cleanup
+
+        /// <summary>mode.gd:298 in_box.</summary>
+        public static bool InBox(Vector3 p, Vector3 lo, Vector3 hi) =>
+            p.X >= lo.X && p.X <= hi.X && p.Y >= lo.Y && p.Y <= hi.Y && p.Z >= lo.Z && p.Z <= hi.Z;
+
+        /// <summary>game.gd:325-331 spawn_ing, the rules' part: ingredient <paramref name="eid"/> (spawned by the
+        /// engine at <paramref name="pos"/>, turned by <paramref name="yaw"/>; null = the transform of
+        /// <paramref name="keepOf"/>) is busy now, born now, came from belt <paramref name="from"/>.</summary>
+        public static CkEnt SpawnIng(CkState s, string kind, Vector3 pos, double? yaw, int keepOf, int stage, int from, int eid, CkEvents ev)
+        {
+            var e = new CkEnt { Eid = eid, Kind = kind, State = stage, Pos = pos, From = from, Born = s.Clock };
+            s.Ents[eid] = e;
+            s.Ings[eid] = s.Clock;
+            ev.Calls.Add(new CkCall(CkCallKind.SpawnIng, keepOf, eid, 0, stage, yaw ?? 0.0, kind, pos, yaw == null));
+            return e;
+        }
+
+        /// <summary>game.gd:1045-1074 _tick_belts: belts pull their loose items to the middle line, and deal the next
+        /// item of the deck every belt_dt (twice as fast at last call), unless the belt is full (the oldest stale one
+        /// goes) or the kitchen is.</summary>
+        public static void TickBelts(CkState s, double dt, Func<int> newEid, GodotGlobalRandom g, CkEvents ev)
+        {
+            for (int t = 0; t < 2; t++)
+            {
+                var bb = BeltBox(t);
+                int on = 0;
+                foreach (int id in s.Ings.Keys())
+                {
+                    var e = Ent(s, id);
+                    if (e == null || e.OnTray)
+                        continue;
+                    if (InBox(e.Pos, bb[0], bb[1]))
+                    {
+                        on += 1;
+                        s.Ings[id] = s.Clock;
+                        if (e.Grabbers == 0)
+                        {
+                            Vector3 v = e.Vel;
+                            v.X = (float)GdMath.MoveToward(v.X, (Side(t) * BeltX - e.Pos.X) * 2.0, 4.0 * dt);
+                            e.Vel = v;
+                        }
+                    }
+                }
+                s.BeltT[t] -= dt;
+                if (s.BeltT[t] <= 0.0)
+                {
+                    s.BeltT[t] = s.BeltDt[t] * (s.LastCall ? 0.5 : 1.0);
+                    if (on >= s.BeltCap[t])
+                    {
+                        ClearStaleBelt(s, t, ev);   // a full belt nobody takes from: the kitchen takes back the oldest
+                        continue;
+                    }
+                    if (s.Ings.Count >= MaxIng)
+                        continue;
+                    if (s.Decks[t].Count == 0)
+                        RefillDeck(s, t, g);
+                    string k = s.Decks[t][s.Decks[t].Count - 1];
+                    s.Decks[t].RemoveAt(s.Decks[t].Count - 1);
+                    double yaw = g.Randf() * GdMath.TAU;
+                    SpawnIng(s, k, new Vector3((float)(Side(t) * BeltX), 1.2f, -8.6f), yaw, 0, 0, t, newEid(), ev);
+                }
+            }
+        }
+
+        /// <summary>game.gd:1002-1016 _clear_stale_belt: the oldest loose item on the belt goes if it sat BELT_STALE.</summary>
+        public static void ClearStaleBelt(CkState s, int t, CkEvents ev)
+        {
+            var bb = BeltBox(t);
+            int oldest = -1;
+            double ot = 1e9;
+            foreach (int id in s.Ings.Keys())
+            {
+                var e = Ent(s, id);
+                if (e == null || e.OnTray || e.Grabbers > 0 || !InBox(e.Pos, bb[0], bb[1]))
+                    continue;
+                if (e.Born < ot)
+                {
+                    ot = e.Born;
+                    oldest = id;
+                }
+            }
+            if (oldest >= 0 && s.Clock - ot > BeltStale)
+                PoofIng(s, oldest, ev);
+        }
+
+        /// <summary>game.gd:1077 _on_grill.</summary>
+        public static bool OnGrill(CkEnt e) => InBox(e.Pos, GrateLo, GrateHi);
+
+        /// <summary>game.gd:1081-1083 _over_grill.</summary>
+        public static bool OverGrill(CkEnt e) =>
+            e.Pos.Y < 2.6 && InBox(e.Pos, new Vector3(GrateLo.X, 0.5f, GrateLo.Z), new Vector3(GrateHi.X, 2.6f, GrateHi.Z));
+
+        /// <summary>game.gd:1086-1121 _tick_grill: a patty let go at the edge slides on; patties on the grate cook,
+        /// then burn, then turn to ash.</summary>
+        public static void TickGrill(CkState s, double dt, Func<int> newEid, CkEvents ev)
+        {
+            foreach (int id in s.Ings.Keys())
+            {
+                var e = Ent(s, id);
+                if (e == null || e.Kind != "patty" || e.OnTray)
+                    continue;
+                // Let go of a patty at the grill's edge (you can't reach the middle): it slides onto the grate.
+                if (e.Grabbers > 0)
+                {
+                    e.HeldNow = true;
+                }
+                else if (e.HeldNow)
+                {
+                    e.HeldNow = false;
+                    Vector3 ep = e.Pos;
+                    if (ep.Y > 0.9 && ep.Y < 2.6 && Math.Abs(ep.X) < GrateHi.X + 0.7 && Math.Abs(ep.Z) < GrateHi.Z + 0.7 && !OnGrill(e))
+                    {
+                        Vector3 to = new Vector3((float)GdMath.Clamp(ep.X, -1.1, 1.1), ep.Y, (float)GdMath.Clamp(ep.Z, -0.45, 0.45)) - ep;
+                        e.Vel = new Vector3(to.X, 0, to.Z) * 3.0f + GdVec.Up * 1.5f;
+                    }
+                }
+                if (!OnGrill(e))
+                    continue;
+                s.Ings[id] = s.Clock;
+                if (e.Grabbers > 0)
+                    continue;
+                int who = e.LastToucher;
+                if (who != 0)
+                    e.PlacedBy = who;
+                int st = e.State & 3;
+                s.Cook[id] = s.Cook.Get(id, 0.0) + dt;
+                if (st >= 2)
+                {
+                    if (s.Cook[id] >= CookT + BurnT + BurntLife)
+                    {
+                        ev.Calls.Add(new CkCall(CkCallKind.Fx, 0, id, 0, 0, 0.6, "steam", e.Pos));
+                        PoofIng(s, id, ev);
+                    }
+                    continue;
+                }
+                s.SteamT[id] = s.SteamT.Get(id, 0.0) - dt;
+                if (s.SteamT[id] <= 0.0)
+                {
+                    s.SteamT[id] = 1.2;
+                    ev.Calls.Add(new CkCall(CkCallKind.Fx, 0, id, 0, 0, 0.35, "steam", e.Pos + GdVec.Up * 0.1f));
+                }
+                int want = s.Cook[id] >= CookT + BurnT ? 2 : (s.Cook[id] >= CookT ? 1 : 0);
+                if (want != st)
+                    SwapPatty(s, e, want, newEid, ev);
+            }
+        }
+
+        /// <summary>game.gd:1124-1146 _swap_patty: the patty is replaced by one of the next stage (same place, heat,
+        /// belt and cook); cooked / burnt count for whoever put it on.</summary>
+        public static CkEnt SwapPatty(CkState s, CkEnt e, int stage, Func<int> newEid, CkEvents ev)
+        {
+            double heat = s.Cook.Get(e.Eid, 0.0);
+            int from = e.From;
+            int by = e.PlacedBy != 0 ? e.PlacedBy : e.LastToucher;
+            s.Ings.Remove(e.Eid);
+            s.Cook.Remove(e.Eid);
+            s.SteamT.Remove(e.Eid);
+            Despawn(s, e.Eid, ev);
+            var n = SpawnIng(s, "patty", e.Pos, null, e.Eid, stage, from, newEid(), ev);
+            s.Cook[n.Eid] = heat;
+            if (by != 0)
+            {
+                n.PlacedBy = by;
+                n.LastToucher = by;
+            }
+            if (stage == 1)
+            {
+                ev.Calls.Add(new CkCall(CkCallKind.Fx, 0, n.Eid, 0, 0, 0.25, "click", e.Pos));
+                if (by != 0)
+                    s.Cooked[by] = s.Cooked.Get(by, 0) + 1;
+            }
+            else if (stage == 2)
+            {
+                ev.Calls.Add(new CkCall(CkCallKind.Fx, 0, n.Eid, 0, 0, 0.4, "fire", e.Pos));
+                if (by != 0)
+                    s.Burnt[by] = s.Burnt.Get(by, 0) + 1;
+            }
+            return n;
+        }
+
+        /// <summary>game.gd:1149-1157 _flare_up: every loose patty on the grate jumps.</summary>
+        public static void FlareUp(CkState s, GodotGlobalRandom g, CkEvents ev)
+        {
+            ev.Calls.Add(new CkCall(CkCallKind.Fx, 0, 0, 0, 0, 1.2, "fire", new Vector3(0, 1, 0)));
+            ev.Calls.Add(new CkCall(CkCallKind.Fx, 0, 0, 0, 0, 0.5, "boom", new Vector3(0, 1, 0)));
+            ev.Said.Add(("FLARE-UP!", true));
+            foreach (int id in s.Ings.Keys())
+            {
+                var e = Ent(s, id);
+                if (e != null && e.Kind == "patty" && !e.OnTray && OnGrill(e) && e.Grabbers == 0)
+                {
+                    double a = g.Randf() * GdMath.TAU;
+                    e.Vel = new Vector3((float)(Math.Cos(a) * 2.5), 5.0f, (float)(Math.Sin(a) * 2.5));
+                }
+            }
+        }
+
+        /// <summary>game.gd:1165-1190 _tick_cleanup (every 0.25 s): loose things nobody touched for LOOSE_LIFE go,
+        /// and the oldest loose ones while there are more than MAX_ING.</summary>
+        public static void TickCleanup(CkState s, double dt, CkEvents ev)
+        {
+            s.CleanT -= dt;
+            if (s.CleanT > 0.0)
+                return;
+            s.CleanT = 0.25;
+            var loose = new List<int>();
+            foreach (int id in s.Ings.Keys())
+            {
+                var e = Ent(s, id);
+                if (e == null)
+                {
+                    s.Ings.Remove(id);
+                    s.Cook.Remove(id);
+                    continue;
+                }
+                if (e.OnTray || e.Grabbers > 0)
+                {
+                    s.Ings[id] = s.Clock;
+                    continue;
+                }
+                loose.Add(id);
+            }
+            foreach (int id in loose.ToArray())
+            {
+                if (s.Clock - s.Ings[id] > LooseLife)
+                {
+                    PoofIng(s, id, ev);
+                    loose.Remove(id);
+                }
+            }
+            if (s.Ings.Count > MaxIng)
+            {
+                GdSort.Custom(loose, (a, b) => s.Ings[a] < s.Ings[b]);
+                foreach (int id in loose)
+                {
+                    if (s.Ings.Count <= MaxIng)
+                        break;
+                    PoofIng(s, id, ev);
+                }
+            }
+        }
+
+        /// <summary>game.gd:1193-1199 _poof_ing.</summary>
+        public static void PoofIng(CkState s, int id, CkEvents ev)
+        {
+            var e = Ent(s, id);
+            s.Ings.Remove(id);
+            s.Cook.Remove(id);
+            if (e != null)
+            {
+                ev.Calls.Add(new CkCall(CkCallKind.Fx, 0, id, 0, 0, 0.3, "poof", e.Pos));
+                Despawn(s, id, ev);
+            }
+        }
+
+        /// <summary>game.gd:1202-1204 on_prop_fell.</summary>
+        public static void OnPropFell(CkState s, int eid, CkEvents ev)
+        {
+            s.Ings.Remove(eid);
+            Despawn(s, eid, ev);
+        }
     }
 }
