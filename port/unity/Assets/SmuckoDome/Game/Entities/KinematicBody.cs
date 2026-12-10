@@ -18,6 +18,28 @@ namespace SmuckoDome.Game.Entities
     {
         public override string Kind => "kinematic";
 
+        // kinematic.gd:13-15, :61-65 _tint: bit 0 of net_flags tints every drawn part towards yellow.
+        readonly System.Collections.Generic.List<(Renderer R, Color Base)> _meshes = new System.Collections.Generic.List<(Renderer, Color)>();
+        int _shown;
+
+        public override void Step(double dt)
+        {
+            base.Step(dt);
+            Tint();
+        }
+
+        /// <summary>kinematic.gd:61-65 _tint (drawing peers only; runs every tick, cheap when unchanged).</summary>
+        public void Tint()
+        {
+            int f = NetFlags & 1;
+            if (f == _shown || _meshes.Count == 0)
+                return;
+            _shown = f;
+            foreach (var (r, c) in _meshes)
+                if (r != null)
+                    r.material.color = f != 0 ? Color.Lerp(c, new Color(1.0f, 0.85f, 0.2f), 0.65f) : c;
+        }
+
         public override void Setup(GdDict<string, object?> d)
         {
             Rb.isKinematic = true;
@@ -49,12 +71,16 @@ namespace SmuckoDome.Game.Entities
                 go.transform.localScale = shape == "cyl" ? new Vector3(r * 2f, h * 0.5f, r * 2f)
                     : shape == "sphere" ? Vector3.one * r * 2f : new Vector3(size.X, size.Y, size.Z);
                 var col = go.GetComponent<Collider>();
-                if (nocol || !draw)
+                if (nocol)   // (solid parts keep their collider on a headless server too)
                     Destroy(col);
                 if (!draw)
                     Destroy(go.GetComponent<Renderer>());
                 else if (part.TryGetValue("color", out var cv) && cv is IList cl && cl.Count >= 3)
-                    go.GetComponent<Renderer>().material.color = new Color((float)GdVar.Float(cl[0]), (float)GdVar.Float(cl[1]), (float)GdVar.Float(cl[2]));
+                {
+                    var rr = go.GetComponent<Renderer>();
+                    rr.material.color = new Color((float)GdVar.Float(cl[0]), (float)GdVar.Float(cl[1]), (float)GdVar.Float(cl[2]));
+                    _meshes.Add((rr, rr.material.color));
+                }
             }
         }
 
