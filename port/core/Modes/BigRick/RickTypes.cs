@@ -406,16 +406,48 @@ namespace SmuckoDome.Core.Modes.BigRick
         public sealed record Row(string Clip, double Speed, double Bend, double Drop, double Pitch, double Mouth, double Hold,
             double Swell, double Cheeks);
 
-        public static readonly string[] Names = Array.Empty<string>();
-        public static readonly GdDict<string, Row> Poses = new GdDict<string, Row>();
+        /// <summary>rick.gd:58-60 POSE_NAMES (the id is the index).</summary>
+        public static readonly string[] Names =
+        {
+            "idle", "walk", "swat_tell", "swat", "burp_tell", "burp", "laugh", "stomp_tell", "stomp", "grab_tell", "lift", "chew",
+            "spit", "tipped", "chug", "flop_tell", "flop_lie", "run", "cannon_air", "pool_sit", "finale", "out", "party",
+        };
+
+        /// <summary>rick.gd:33-57 POSES.</summary>
+        public static readonly GdDict<string, Row> Poses = new GdDict<string, Row>
+        {
+            ["idle"] = new Row("crouch", 0.8, 45.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0),
+            ["walk"] = new Row("crouch-walk", 0.6, 45.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0),
+            ["swat_tell"] = new Row("attack-swing", 1.0, 4.0, 0.0, 0.0, 0.0, 0.35, 0.0, 0.0),
+            ["swat"] = new Row("attack-swing", 1.3, 4.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0),
+            ["burp_tell"] = new Row("idle", 0.5, -8.0, 0.0, 0.0, 0.2, -1.0, 1.0, 0.0),
+            ["burp"] = new Row("idle", 1.0, 6.0, 0.0, 0.0, 0.45, -1.0, 0.0, 0.0),
+            ["laugh"] = new Row("emote-yes", 1.0, 70.0, 0.0, 0.0, 1.0, -1.0, 0.0, 0.0),
+            ["stomp_tell"] = new Row("attack-kick-right", 1.0, 0.0, 0.0, 0.0, 0.0, 0.55, 0.0, 0.0),
+            ["stomp"] = new Row("attack-kick-right", 1.4, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0),
+            ["grab_tell"] = new Row("pick-up", 1.0, 10.0, 0.0, 0.0, 0.3, 1.1, 0.0, 0.0),
+            ["lift"] = new Row("interact-right", 0.25, 60.0, 0.0, 0.0, 0.6, 0.85, 0.0, 0.0),
+            ["chew"] = new Row("crouch", 1.0, 45.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0),
+            ["spit"] = new Row("attack-melee-right", 1.0, 20.0, 0.0, 0.0, 0.7, -1.0, 0.0, 0.0),
+            ["tipped"] = new Row("sit", 1.0, 40.0, 2.2, 0.0, 1.0, -1.0, 0.0, 0.0),
+            ["chug"] = new Row("holding-both", 1.0, 50.0, 0.0, 0.0, 0.3, -1.0, 0.0, 0.0),
+            ["flop_tell"] = new Row("fall", 1.0, 28.0, 0.0, 0.0, 0.3, -1.0, 0.0, 0.0),
+            ["flop_lie"] = new Row("fall", 0.4, 0.0, -0.4, 80.0, 1.0, -1.0, 0.0, 0.0),
+            ["run"] = new Row("sprint", 0.8, 14.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0),
+            ["cannon_air"] = new Row("jump", 0.6, 0.0, 0.0, 0.0, 0.5, -1.0, 0.0, 0.0),
+            ["pool_sit"] = new Row("sit", 1.0, 25.0, 1.6, 0.0, 1.0, -1.0, 0.0, 0.0),
+            ["finale"] = new Row("sit", 0.6, 22.0, 2.2, 0.0, 0.45, -1.0, 0.0, 0.0),
+            ["out"] = new Row("die", 0.4, 0.0, 0.0, 0.0, 0.2, -1.0, 0.0, 0.0),
+            ["party"] = new Row("walk", 0.7, 4.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0),
+        };
 
         /// <summary>rick.gd:206 pose_id: the name's index (0 = idle for an unknown name).</summary>
-        public static int PoseId(string n) => throw new NotImplementedException();
+        public static int PoseId(string n) => Math.Max(0, Array.IndexOf(Names, n));
 
         /// <summary>rick.gd:210 pose_name: the id's name ("idle" out of range).</summary>
-        public static string PoseName(int i) => throw new NotImplementedException();
+        public static string PoseName(int i) => i >= 0 && i < Names.Length ? Names[i] : "idle";
 
         /// <summary>rick.gd:214 pose_mouth: 0 closed .. 1 WIDE OPEN (idle's for an unknown name).</summary>
-        public static double PoseMouth(string n) => throw new NotImplementedException();
+        public static double PoseMouth(string n) => Poses.Get(n, Poses["idle"]).Mouth;
     }
 }
