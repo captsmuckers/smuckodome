@@ -40,6 +40,9 @@ namespace SmuckoDome.Core.Deadline
         public Vector3 AimFlat = new Vector3(0f, 0f, -1f);
         /// <summary>p.slap_cd: the body's own slap cooldown.</summary>
         public double SlapCd;
+        /// <summary>p.slap_anim: seconds left of the body's slap swing (player.gd sets 0.25 on a slap); the gamble tick
+        /// reads it (a slap on the jammed copier or a radio: &gt; 0.24 = the slap's first tick).</summary>
+        public double SlapAnim;
         /// <summary>p.face_aim (set by the ADS tick).</summary>
         public bool FaceAim;
         /// <summary>p.mods["speed"] (aiming's walk speed x; null = none).</summary>
