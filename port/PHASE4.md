@@ -646,7 +646,7 @@ Risk: _filter_inputs (845-853) strips slap/grab bits on every input (b & ~6). It
 | --- | --- | --- | --- | --- | --- | --- |
 | P4-LC-01 | game.gd:1242-1431 (bots) | port/core/Modes/LawnChairs/ChairBots.cs | `Modes.LawnChairs.ChairBotsTests` (golden `lawn_chairs`) | ChairRules, Core.Bots | S | VM |
 | P4-LC-02 | game.gd:669-676, 1158-1241 | port/core/Modes/LawnChairs/ChairView.cs | `Modes.LawnChairs.ChairViewTests` (prompt/lines/hud/awards golden) | ChairRules | S | VM |
-| P4-LC-03 | game.gd:763-796, 864-938 (decision parts only: which chair, culprit, tug outcome; springs stay engine) | port/core/Modes/LawnChairs/ChairSeats.cs | `Modes.LawnChairs.ChairSeatsTests` (golden from recorded seat ticks) | ChairRules | M | VM |
+| P4-LC-03 **DONE** | game.gd:763-796, 864-938 (decision parts only: which chair, culprit, tug outcome; springs stay engine) | port/core/Modes/LawnChairs/ChairSeats.cs | `Modes.LawnChairs.ChairSeatsTests` 2/2 (golden `lawn_chairs_seats`: free_near 120 items, seat_ticks 20 seeded sessions of 50-100 recorded seat ticks; exporter tools/port_export/lawn_chairs_seats.gd) | ChairRules | M | VM |
 | P4-LC-04 | game.gd:29-160 (META, consts), 161-215 | Modes/LawnChairs/LawnChairsMode.cs (META, Configure, BuildStatic) | compiles | S-BLD | S | PC |
 | P4-LC-05 | game.gd:254-273, 290-383, 601-668, 677-744, 1007-1017 (round wiring, chair/radio entities, manage/lob/upright fx) | LawnChairsMode.cs | LC-09/LC-10 labs | LC-02, LC-04, S-PROP, S-FX | M | PC |
 | P4-LC-06 | game.gd:745-1006 (inputs, sits, seat springs, exceptions, slap/jump gun, hecklers, bounds) | LawnChairsMode.Seats.cs | lc_sit, lc_tug | LC-03, LC-05, S-ROPE | M | PC |
@@ -657,6 +657,8 @@ Risk: _filter_inputs (845-853) strips slap/grab bits on every input (b & ~6). It
 | P4-LC-11 | lab lc_twists | LawnChairsLabTests.cs | lab assert | LC-07 | S | PC |
 | P4-LC-12 | labs lc_small, lc_three, lc_overtime | LawnChairsLabTests.cs | lab asserts | LC-01, LC-05, S-LAB-ROUND | S | PC |
 | P4-LC-13 | labs lc_round12, lc_big + settings + smoke | LawnChairsLabTests.cs, S-LAB-SETTINGS, S-SMOKE `--mode=lawn_chairs` | lab asserts | LC-01, LC-06 | S | PC |
+
+**LC-03 done (judgement calls):** ChairSeats.cs ports _free_chair_near, _try_sits, _seat (the dog lets go + ChairRules.Seat + the poof), _dog_flee's bookkeeping, _culprit and all of _seat_tick, including the spring force maths (returned as a "force" call; the engine only applies it). New engine calls go into LcState.Log: "fx" (the seat poof, scale ChairSeats.SeatPoofScale = 0.3), "jump_gun" (pid; _jump_gun itself stays engine-side: it draws randf and knocks), "dog_flee" (the dog's poof + oof), "force" (pid, apply_central_force). last_slapper / _calm and the per-player bits ChairTypes lacks (knocked, grab target, strength, facing) live in new types LcSeats / LcSeatPlayer (ChairSeats.cs); a grab target is (GrabKind "", "chair", "player", "prop"; GrabId). The lc_tug lab counter (_guard) is LcSeats.LabTug/Guards. _inputs_tick (button edges, slap back) stays with the PC card LC-06 and calls TrySits. ChairRules.cs's summary still says _try_sits/_seat_tick are engine side: left as is (not this card's file).
 
 Risk: the seat springs and drag-offs (_seat_tick) are physics feel. lc_tug's thresholds are tied to Godot spring constants, so expect to re-tune and keep the lab asserts as the bar. INVENTORY keeps _try_sits / _seat_tick engine-side; LC-03 is an optional cut (drop it if the split costs more than it saves).
 
