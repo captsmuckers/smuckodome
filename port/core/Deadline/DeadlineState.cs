@@ -117,6 +117,8 @@ namespace SmuckoDome.Core.Deadline
         public string Item = "";
         public int Uses;
         public int Limit = 8;
+        /// <summary>"paid": only on a BUDGET SURPLUS box (game.gd:2492); null on the real one.</summary>
+        public int? Paid;
     }
 
     /// <summary>game.gd:218 <c>copier</c>: THE AUGMENTOR.</summary>
@@ -250,6 +252,12 @@ namespace SmuckoDome.Core.Deadline
         public DlEgg Egg = new DlEgg();
         /// <summary>filler bots (game.gd:590).</summary>
         public List<int> Fillers = new List<int>();
+        /// <summary>_marks_out (game.gd:4223): pid -&gt; the best hitmarker kind this tick (MARK_RANK order).</summary>
+        public GdDict<int, int> MarksOut = new GdDict<int, int>();
+        /// <summary>hit_marks (game.gd:4224, labs).</summary>
+        public int HitMarks;
+        /// <summary>wet (game.gd:2830): the DECON SHOWERS trap soaked the floor.</summary>
+        public bool Wet;
         /// <summary>snd_log (labs): event -&gt; how many times the server sent it (game.gd:4363).</summary>
         public GdDict<string, int> SndLog = new GdDict<string, int>();
 

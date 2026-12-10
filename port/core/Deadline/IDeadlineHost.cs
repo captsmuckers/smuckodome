@@ -63,6 +63,18 @@ namespace SmuckoDome.Core.Deadline
     /// </summary>
     public interface IDeadlineHost
     {
+        // ---- the session (Net autoload)
+        /// <summary>Net.lab: the running lab ("" in a real match).</summary>
+        string Lab { get; }
+        /// <summary>Net.dedicated: no local player on this server.</summary>
+        bool Dedicated { get; }
+        /// <summary>Net.is_peer(pid): a connected person (not a server-side bot).</summary>
+        bool IsPeer(int pid);
+        /// <summary>Net.is_bot(pid): a bot that has a peer entry.</summary>
+        bool IsBot(int pid);
+        /// <summary><c>arg in OS.get_cmdline_user_args()</c> (e.g. "--deadline-bot-skill").</summary>
+        bool HasArg(string arg);
+
         // ---- players and entities
         /// <summary>players(): the bodies on the floor, in game order.</summary>
         IReadOnlyList<DlBody> Players();
