@@ -988,9 +988,9 @@ placeholder spot light. The vote tile `ui/levels/elevator.png` is imported as a 
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-ELV-01 | pure A list above + consts 15-58 | port/core/Modes/Elevator/ElevatorRules.cs + ElevatorTypes.cs; new tools/port_export/elevator.gd; golden/elevator/{consts,geo,draws}.json | Modes.Elevator.ElevatorRulesATests | Core Rng (bag shuffle) | M | VM |
-| P4-ELV-02 | pure B list above | ElevatorRules.cs (Winner, Overtime, WeightTilt, TileTimers, Freefall) | Modes.Elevator.ElevatorRulesBTests (golden sessions: seeded rider positions per tick) | ELV-01 | M | VM |
-| P4-ELV-03 | pure C list above | ElevatorRules.cs (Schedule, Hazards, Doom, Heckle, Hud, FinishOrder, ResultsLines) | Modes.Elevator.ElevatorRulesCTests | ELV-02 | M | VM |
+| P4-ELV-01 **done** | pure A list above + consts 15-58 | port/core/Modes/Elevator/ElevatorRules.cs + ElevatorTypes.cs; new tools/port_export/elevator.gd; golden/elevator/{consts,geo,draws}.json | Modes.Elevator.ElevatorRulesATests | Core Rng (bag shuffle) | M | VM |
+| P4-ELV-02 **done** | pure B list above | ElevatorRules.cs (Winner, Overtime, WeightTilt, TileTimers, Freefall) | Modes.Elevator.ElevatorRulesBTests (golden sessions: seeded rider positions per tick) | ELV-01 | M | VM |
+| P4-ELV-03 **done** | pure C list above | ElevatorRules.cs (Schedule, Hazards, Doom, Heckle, Hud, FinishOrder, ResultsLines) | Modes.Elevator.ElevatorRulesCTests | ELV-02 | M | VM |
 | P4-ELV-04 | 191-309 (_init, _set_grid, build_static, _dial_marks); lobby.gd:7; intros.gd:43-56 | Modes/Elevator/ElevatorMode.cs (META, Configure, Settings, BuildStatic incl. DOOM buttons) + asmdef | compiles; ElevatorLabTests.Builds | S-FW, S-BLD, S-BTN | S | PC |
 | P4-ELV-05 | 335-418, 692-758 (apply transforms + slide force + balance award), 816-892 | ElevatorMode.Platform.cs (platform entities, per-tick kinematic transforms, crack/drop/reskin/grease) | ElevatorLabTests.Tilt, Tiles | ELV-02, ELV-04, S-KIN | M | PC |
 | P4-ELV-06 | 420-564, 635-690, 947-977 (spawn/fell/riders, _tick wiring, slap/shove credit, demo, freefall gravity_scale) | ElevatorMode.cs | ElevatorLabTests.Demo, Ot | ELV-03, ELV-05 | M | PC |
@@ -1882,8 +1882,8 @@ fx kinds poof/splash/boom. Textures: paint splat/streak materials 2186-2210 beco
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-PB-01 | exporters `paintball_rules` (cut 219-269, 333-376, 430-653, 654-831, 1020-1077, 1248-1275, 1338-1446, 1698-1823, 1875-1958, 2520-2558, 2901-2920; fake players/game, seeded `_rng` + `seed(n)`, map spawn/deck/nav dumped per map) and `paintball_net` (byte codecs) | tools/port_export/paintball_rules.gd, paintball_net.gd | golden written | L1-10, L1-36 | M | VM |
-| P4-PB-01b | exporter `pb_bots` (pb_bots.gd 236-410 over each map's nav) | tools/port_export/pb_bots.gd | golden written | PB-01 (nav dump) | M | VM |
+| P4-PB-01 **done** | exporters `paintball_rules` (cut 219-269, 333-376, 430-653, 654-831, 1020-1077, 1248-1275, 1338-1446, 1698-1823, 1875-1958, 2520-2558, 2901-2920; fake players/game, seeded `_rng` + `seed(n)`, map spawn/deck/nav dumped per map) and `paintball_net` (byte codecs) | tools/port_export/paintball_rules.gd, paintball_net.gd | golden written | L1-10, L1-36 | M | VM |
+| P4-PB-01b **done** | exporter `pb_bots` (pb_bots.gd 236-410 over each map's nav) | tools/port_export/pb_bots.gd | golden written | PB-01 (nav dump) | M | VM |
 | P4-PB-02 | 42-88 consts, 219-269, 337-376, 430-443, 538-555, 1020-1023, 1875-1958, 2520-2558, 2901-2920 | port/core/Paintball/PaintballRules.cs | `Paintball.PaintballRulesATests` (paintball_rules: misc, hud, results, spread) | PB-01 | S | VM |
 | P4-PB-03 | 444-477, 517-537, 556-653, 1862-1866 (round machine, overtime, problem order) | port/core/Paintball/PaintballRules.Round.cs | `Paintball.PaintballRulesBTests` (paintball_rules: 16 seeded matches, engine calls in order) | PB-02 | S | VM |
 | P4-PB-04 | 654-788, 820-831, 1024-1077, 1107-1127, 1248-1275, 349-364 (per-player state: reload, slide/dive timers, regen, damage, out, pickups, bucket refill) | port/core/Paintball/PaintballRules.Players.cs | `Paintball.PaintballRulesCTests` | PB-03 | M (body interface for slide/dive) | VM |
@@ -1913,6 +1913,16 @@ fx kinds poof/splash/boom. Textures: paint splat/streak materials 2186-2210 beco
 Notes: PB-04's `_tick_players` reads and writes the body (slide/dive velocity, crouch, on_floor). Give Core a small body
 struct in and velocity edits out, or move 654-788 to the PC. Decide that in PB-01. The global-rand map decor
 (culdesac/mall/park/site) is looks only, so there is no golden for it.
+**Decision (PB-01, 2026-12-09): Core takes a small player-body class; the player tick stays in Core.** `PbBody`
+(port/core/Paintball/PaintballTypes.cs) carries what `_tick_players` reads (Pos, Vel, AimFlat, Aim, Knocked, Mass,
+InVehicle, HasCam, the on-floor/crouch inputs) and what it writes (Vel edits, Mods, ButtonMask, FaceAim, Facing,
+LastV, AngVel added to); impulses, forces, knock-downs and respawns go out as ordered `PbState.Log` calls. Why: the
+slide/dive/reload/regen timers are game rules that the golden sessions (paintball_rules `players`, 6 seeded sessions)
+can pin down exactly, which they could not if 654-788 moved into a Unity MonoBehaviour (PlayMode tests only, no
+golden). Core stays engine-free (no Rigidbody, only `System.Numerics`); the Unity mode copies the Rigidbody into
+`PbBody` before the tick and applies it after, as Elevator's `ElvBody` does. The same pattern serves Deadline later.
+Test classes for PB-02..07 are in port/tests/Paintball; each fails (NotImplementedException) until its card fills its
+file correctly (the card gate: `run_checks.sh --locked "<Class>"`).
 
 ---
 
@@ -1983,7 +1993,7 @@ own. It uses the shared fx kinds (poof, tape, boom, splash, splat -> audio/<kind
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-NS-01 | exporter `siege_rules`: cut 19-247, 421-525, 626-688, 960-977, 1166-1176, 1252-1327, 1369-1385, 1439-1498, 1691-1729, 1818-1932, 2932-2940, 3006-3195; fake cats/bodies/players, recorded fx/announce/spawn, `seed(n)` | tools/port_export/siege_rules.gd | golden written | - | M | VM |
+| P4-NS-01 **done** (note: `_sync_flags` 1369-1385 is filled by NS-03, the economy sessions need it) | exporter `siege_rules`: cut 19-247, 421-525, 626-688, 960-977, 1166-1176, 1252-1327, 1369-1385, 1439-1498, 1691-1729, 1818-1932, 2932-2940, 3006-3195; fake cats/bodies/players, recorded fx/announce/spawn, `seed(n)` | tools/port_export/siege_rules.gd | golden written | - | M | VM |
 | P4-NS-02 | consts 19-88, 136-247, 626-688, 960-977, 1166-1176 (geometry, `_shot`/`_vel_to` arc, slots, bucket, reach) | port/core/Modes/NeighborSiege/SiegeRules.cs + SiegeTypes.cs | `Modes.NeighborSiege.SiegeRulesATests` (siege_rules: geometry, arcs for 200 yaw/dist) | NS-01 | S | VM |
 | P4-NS-03 | 421-466, 1252-1327, 1439-1498 (buttons -> buy/upgrade/brace, money, damage, tower down) | port/core/Modes/NeighborSiege/SiegeRules.Economy.cs | `Modes.NeighborSiege.SiegeRulesBTests` (sessions: presses, income, hits; calls in order) | NS-02 | S | VM |
 | P4-NS-04 | 467-525, 1369-1385, 1691-1729, 1818-1932, 2932-2940 (flags pack/unpack, lit/label/LED, prompt, hud, results, role) | port/core/Modes/NeighborSiege/SiegeFlags.cs | `Modes.NeighborSiege.SiegeFlagsTests` (round trip + golden strings) | NS-03 | S | VM |
