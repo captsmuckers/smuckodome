@@ -372,6 +372,25 @@ namespace SmuckoDome.Core.Modes.BigRick
             new Vector3(RickRules.Kegs[0].X, 0.95f, RickRules.Kegs[0].Z + 0.61f + 1.1f),
             new Vector3(RickRules.Kegs[1].X, 0.95f, RickRules.Kegs[1].Z + 0.61f + 1.1f),
         };
+
+        // ---- lab hooks (game.gd's Net.lab-gated calls into its lab recorders from inside the rules). All null = no lab
+        // (a real match, the goldens): the rules behave exactly as without them. game.gd's gates only decide whether a
+        // lab recorder runs (none changes the rules), so the gate stays engine side: set a hook only in its labs.
+
+        /// <summary>_lab_m_hit(kind) (the boss_mouth* labs): "mouth" from _eat (game.gd:1342, food in the mouth) and
+        /// "boop" from _boop (game.gd:1358, a hit on his head or belly), at the end of each, as game.gd.</summary>
+        public Action<string>? LabMouthHit;
+        /// <summary>_lab_t_hit(pid, how) (the boss_tells lab): an attack got pid. From _hit_player (game.gd:1014, how =
+        /// "swat" / "burp"), down_player (game.gd:1042, how = its by: "stomp" / "flop" / "wave" / "spat", "" when the
+        /// caller gave none; only when the DOWN lands) and _grab_player (game.gd:2832, "grab").</summary>
+        public Action<int, string>? LabTellHit;
+        /// <summary>_ls_event(kind, pid) (the boss_snack lab): "eaten" from _swallow (game.gd:2917, pid in the mouth) and
+        /// "landed" from _tick_spat (game.gd:2965, pid spat out and back on the lawn, right after its DOWN). labs.gd's
+        /// land_pos is the body's position at that call.</summary>
+        public Action<string, int>? LabSnackEvent;
+        /// <summary>The lab's own tick (game.gd:633-642: _lab_mouth / _lab_reach / _lab_keg / _lab_tells / _lab_snack by
+        /// Net.lab) at its point in round_tick: after _tick_face_slaps, before _prev_b and the course-end checks.</summary>
+        public Action<double>? LabTick;
     }
 
     /// <summary>

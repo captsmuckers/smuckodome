@@ -81,7 +81,7 @@ namespace SmuckoDome.Core.Modes.BigRick
                     var rect = new RickDecal { K = "rect", P = c, Yaw = s.Atk.Yaw!.Value, A = FlopW - 0.8, B = FlopL - 0.8 };
                     foreach (var p in w.R.Bodies.Values())
                         if (Hittable(s, w.R, p.Pid) && p.Pos.Y < 2.2 && RickAim.InDecal(p.Pos, rect))
-                            DownPlayer(s, w.R, p, w.Ev);
+                            DownPlayer(s, w.R, p, w.Ev, "flop");
                     break;
                 }
                 case "double":
@@ -195,7 +195,7 @@ namespace SmuckoDome.Core.Modes.BigRick
                     s.Wave.Hit[p.Pid] = true;
                     if (p.Pos.Y < WaveH + 0.45 && !s.Down.Has(p.Pid))
                     {
-                        DownPlayer(s, w.R, p, w.Ev);
+                        DownPlayer(s, w.R, p, w.Ev, "wave");
                         p.Vel = Flat3(p.Pos - Pool).Normalized() * 5.0f + GdVec.Up * 2.0f;
                     }
                 }
