@@ -51,12 +51,54 @@ namespace SmuckoDome.Core.Modes.BigRick
         Start,
         /// <summary>p.knock(F) on Pid (the rules already raised RickBody.Knocked).</summary>
         Knock,
-        /// <summary>_voice(Text): one of Rick's lines.</summary>
+        /// <summary>_voice(Text, at Pos (null = his head)): one of Rick's lines.</summary>
         Voice,
+        /// <summary>_sound(Text, Pos, F (size), F2 (pitch)).</summary>
+        Sound,
+        /// <summary>_fx_all("_c_decal", Args): a ground mark on every peer.</summary>
+        Decal,
+        /// <summary>spawn food Pid (the eid) named Text at Pos, turned F about +Y, flying at Vel (null = still).</summary>
+        Spawn,
+        /// <summary>game.despawn(Pid) (the eid).</summary>
+        Despawn,
     }
 
     /// <summary>One engine call (see <see cref="RickCallKind"/>).</summary>
-    public sealed record RickCall(RickCallKind Kind, int Pid, double F, string Text);
+    public sealed record RickCall(RickCallKind Kind, int Pid, double F, string Text, Vector3? Pos = null, double F2 = 0.0,
+        Vector3? Vel = null, object[]? Args = null);
+
+    /// <summary>A loose food prop as the rules see it (game.entities): where, hands on it.</summary>
+    public sealed class RickFoodEnt
+    {
+        public int Eid;
+        public Vector3 Pos;
+        public int Grabbers;
+    }
+
+    /// <summary>The rules' state of one food (game.gd:1140 _food[eid]).</summary>
+    public sealed class RickFoodState
+    {
+        public string K = "";
+        public bool Fly;
+        public bool Held;
+        public int By;
+        public bool Flip;
+        public Vector3 Prev;
+        public double T;
+        public bool Boop;
+    }
+
+    /// <summary>A ground mark (game.gd:1480 _decals): kind, where, yaw, sizes, time left, length.</summary>
+    public sealed class RickDecal
+    {
+        public string K = "";
+        public Vector3 P;
+        public double Yaw;
+        public double A;
+        public double B;
+        public double T;
+        public double TT;
+    }
 
     /// <summary>The calls a rules call made, in order.</summary>
     public sealed class RickEvents
@@ -108,6 +150,13 @@ namespace SmuckoDome.Core.Modes.BigRick
         public int Hoses;
         public double ChugCd = 10.0;
         public double UnmannedT;
+        public double FlipT = 3.0;
+        public double TableT = 2.0;
+        /// <summary>The loose food entities (game.entities), their rules state, oldest first; the ground marks.</summary>
+        public GdDict<int, RickFoodEnt> FoodEnts = new GdDict<int, RickFoodEnt>();
+        public GdDict<int, RickFoodState> Food = new GdDict<int, RickFoodState>();
+        public List<int> FoodOrder = new List<int>();
+        public List<RickDecal> Decals = new List<RickDecal>();
         public bool CannonDone;
     }
 }

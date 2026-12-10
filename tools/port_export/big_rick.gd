@@ -9,6 +9,8 @@ extends RefCounted
 ##             _attack_options (+ _more, _m4, _chug_wanted) over random states.
 ##   downs:    16 seeded lawns: down_player, _tick_downs (getting up by the clock or tapping jump, WIPE), on_slap
 ##             revives, the laugh trigger, the up grace, players leaving / benched.
+##   supply:   6 seeded supply runs: _tick_supply (grill flips, table stock, decals), _spawn_food with _cap_food /
+##             _drop_food, food moving, held, landing (the flight itself is _tick_food: engine side for now) or gone.
 ##   fight:    16 seeded fights: damage, aggro, _pick_target, _choose_attack (its _start is recorded, not run) with
 ##             bodies moving, players DOWN / held / eaten / benched, the clock, the course.
 ## Built from the real source with tools/port_export/_cut.gd (game.gd does not compile under --script). Rick's body
@@ -29,13 +31,15 @@ const CONSTS := ["COURSES", "COURSE_TIME", "NOTCH", "MOUTH_R", "WIDE_R", "HEAD_R
 	"TABLE_FOOD", "VOICE"]
 const VARS := ["total", "awake", "_now", "_won", "_yaw", "_target", "dealt", "_cool", "_last_atk", "_last_atk2", "_down",
 	"_aggro", "_held_pid", "_eaten_pid", "_snack_cd", "_hoses", "_chug_cd", "_unmanned_t", "_cannon_done", "_jobs",
-	"_laugh_cd", "_laugh_pending", "_attacks_on", "_prev_b", "_up_t", "medic", "downs", "wipes"]
+	"_laugh_cd", "_laugh_pending", "_attacks_on", "_prev_b", "_up_t", "medic", "downs", "wipes", "_flip_t", "_table_t",
+	"_food", "_food_order", "_decals"]
 const FUNCS := ["_init", "_player", "_crew_n", "_flat", "_flat3", "_seg_dist", "_course_i", "_match_decided",
 	"timeout_winners", "_round_result_text", "round_spawn", "pname_of", "_hp_for", "_rescale_hp", "_resize_hp",
 	"recompute_target", "bench_spot", "_choose_attack", "_attack_options", "_tell_len", "_hittable", "_in_wedge",
 	"_aggro_add", "_pick_target", "_food_cap", "_damage", "_fly", "_closest", "_height_at", "_attack_options_more",
 	"_chug_wanted", "_attack_options_m4", "_cake_status", "_sumf", "_sum", "_in_play", "_maybe_laugh", "down_player",
-	"_tick_downs", "_back_up", "on_slap"]
+	"_tick_downs", "_back_up", "on_slap", "_spawn_food", "_cap_food", "_drop_food", "_stock_table", "_grill_flip",
+	"_tick_supply", "_add_decal"]
 
 const SHIMS := """
 const ROUNDS := 3
@@ -62,9 +66,30 @@ class FakeNet:
 	var short_rounds := false
 
 
+class FakeE:
+	var eid := 0
+	var global_position := Vector3.ZERO
+
+
 class FakeGame:
 	var players_by_peer := {}
 	var inputs := {}
+	var entities := {}
+	var _eid := 6000
+	var _x_log: Array = []
+	func spawn(_kind: String, xf: Transform3D, data: Dictionary):
+		_eid += 1
+		var e := FakeE.new()
+		e.eid = _eid
+		e.global_position = xf.origin
+		entities[e.eid] = e
+		var v = data.get("vel", null)
+		_x_log.append(["spawn", e.eid, data.name, [xf.origin.x, xf.origin.y, xf.origin.z], [v.x, v.y, v.z] if v != null else null,
+			[xf.basis.x.x, xf.basis.x.y, xf.basis.x.z]])
+		return e
+	func despawn(id) -> void:
+		entities.erase(id)
+		_x_log.append(["despawn", id])
 	var said: Array = []
 	func announce(text: String, big := false) -> void:
 		said.append([text, big])
@@ -109,11 +134,22 @@ func _start(id: String, tp) -> void:
 
 
 func _voice(n: String, _at = null) -> void:
-	_x_log.append(["voice", n])
+	_x_log.append(["voice", n] + ([[_at.x, _at.y, _at.z]] if _at != null else []))
 
 
 func _lab_t_hit(_pid: int, _by: String) -> void:
 	pass
+
+
+func _sound(event: String, pos: Vector3, size := 1.0, pitch := 1.0) -> void:
+	_x_log.append(["sound", event, [pos.x, pos.y, pos.z], size, pitch])
+
+
+func _fx_all(method: String, args: Array) -> void:
+	var a: Array = []
+	for x in args:
+		a.append([x.x, x.y, x.z] if x is Vector3 else x)
+	_x_log.append(["fx", method, a])
 """
 
 var S = null
@@ -284,6 +320,72 @@ func run(w) -> void:
 	for sc in 16:
 		items.append(_downs(g, sc))
 	w.write_case("downs", SRC, items)
+
+	items = []
+	for sc in 6:
+		items.append(_supply(g, sc))
+	w.write_case("supply", SRC, items)
+
+
+func _supply(g: RandomNumberGenerator, sc: int) -> Dictionary:
+	var m = S.new()
+	var s := 4100 + sc
+	seed(s)
+	var n := g.randi_range(1, 8)
+	for k in n:
+		m._x_every.append(20 + k)
+	var ops: Array = []
+	var steps: Array = []
+	for k in 100:
+		var op: Array
+		var roll := g.randf()
+		var ids: Array = m._food.keys()
+		if roll < 0.05 and not ids.is_empty():
+			var id: int = ids[g.randi_range(0, ids.size() - 1)]
+			op = ["gone", id]
+			m.game.entities.erase(id)
+		elif roll < 0.08 and ids.size() > 0:
+			var id: int = ids[g.randi_range(0, ids.size() - 1)]
+			op = ["land", id]
+			m._food[id]["fly"] = false
+		elif roll < 0.1:
+			op = ["crew", g.randi_range(1, 12)]
+			m._x_every = range(op[1])
+		else:
+			var dt := snappedf(g.randf_range(0.0, 1.2), 1.0 / 64.0)
+			var moves: Array = []
+			for id in ids:
+				var e = m.game.entities.get(id)
+				if e == null:
+					continue
+				if g.randf() < 0.2:
+					var t: Vector3 = m.TABLES[g.randi_range(0, 1)]
+					e.global_position = _q(t + Vector3(g.randf_range(-2, 2), g.randf_range(0.2, 1.3), g.randf_range(-2, 2))) if g.randf() < 0.5 else _q(Vector3(g.randf_range(-15, 15), 0.2, g.randf_range(-2, 14)))
+				e.set_meta("grabbers", 1 if g.randf() < 0.1 else 0)
+				moves.append([id, _vv(e.global_position), e.get_meta("grabbers")])
+			op = ["tick", dt, moves]
+			m._now += dt
+			m._tick_supply(dt)
+		ops.append(op)
+		var calls: Array = m._x_log.duplicate()
+		m._x_log.clear()
+		for c in m.game._x_log:
+			calls.append(c)
+		m.game._x_log.clear()
+		var food: Array = []
+		for id in m._food:
+			var f: Dictionary = m._food[id]
+			food.append([id, f.k, f.fly, f.held, f.by, f.flip, _vv(f.prev), f.t, f.boop])
+		var dec: Array = []
+		for d in m._decals:
+			dec.append([d.k, _vv(d.p), d.yaw, d.a, d.b, d.t, d.T])
+		var st := {"calls": calls, "timers": [m._flip_t, m._table_t]}
+		if k % 8 == 0 or k == 99:
+			st["food"] = food
+			st["order"] = m._food_order.duplicate()
+			st["decals"] = dec
+		steps.append(st)
+	return {"id": "supply#%d seed=%d crew=%d" % [sc, s, n], "in": {"seed": s, "crew": n, "ops": ops}, "out": {"steps": steps}}
 
 
 func _downs(g: RandomNumberGenerator, sc: int) -> Dictionary:

@@ -205,6 +205,75 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
             return new { steps };
         });
 
+        static object Arg(object a) => a is Vector3 v ? V(v) : a;
+
+        [Test]
+        public void Supply() => Golden.Run("big_rick", "supply", item =>
+        {
+            var g = new GodotGlobalRandom(item.In.Long("seed"));
+            var s = new RickState();
+            int crew = item.In.Int("crew");
+            int eid = 6000;
+            System.Func<int> newEid = () => ++eid;
+            var ev = new RickEvents();
+            var steps = new List<object>();
+            var ops = item.In.List("ops");
+            for (int k = 0; k < ops.Count; k++)
+            {
+                var op = ops[k];
+                switch (op.Str(0))
+                {
+                    case "gone": s.FoodEnts.Remove(op.Int(1)); break;
+                    case "land": s.Food[op.Int(1)].Fly = false; break;
+                    case "crew": crew = op.Int(1); break;
+                    default:
+                    {
+                        double dt = op[1].GetDouble();
+                        foreach (var mv in op[2].EnumerateArray())
+                        {
+                            var e = s.FoodEnts[mv[0].GetInt32()];
+                            e.Pos = ModeJson.Vec(mv[1]);
+                            e.Grabbers = mv[2].GetInt32();
+                        }
+                        s.Now += dt;
+                        RickRules.TickSupply(s, crew, dt, newEid, g, ev);
+                        break;
+                    }
+                }
+                var calls = new List<object>();
+                var game = new List<object>();
+                foreach (var c in ev.Calls)
+                {
+                    switch (c.Kind)
+                    {
+                        case RickCallKind.Voice: calls.Add(new object[] { "voice", c.Text, V(c.Pos!.Value) }); break;
+                        case RickCallKind.Sound: calls.Add(new object[] { "sound", c.Text, V(c.Pos!.Value), c.F, c.F2 }); break;
+                        case RickCallKind.Decal: calls.Add(new object[] { "fx", c.Text, c.Args!.Select(Arg).ToList() }); break;
+                        case RickCallKind.Spawn:
+                        {
+                            float a = (float)c.F;
+                            game.Add(new object[] { "spawn", c.Pid, c.Text, V(c.Pos!.Value), c.Vel == null ? null! : V(c.Vel.Value),
+                                new double[] { System.MathF.Cos(a), 0, -System.MathF.Sin(a) } });
+                            break;
+                        }
+                        case RickCallKind.Despawn: game.Add(new object[] { "despawn", c.Pid }); break;
+                    }
+                }
+                calls.AddRange(game);
+                ev.Calls.Clear();
+                var st = new Dictionary<string, object?> { ["calls"] = calls, ["timers"] = new[] { s.FlipT, s.TableT } };
+                if (k % 8 == 0 || k == 99)
+                {
+                    st["food"] = s.Food.Select(kv => new object[] { kv.Key, kv.Value.K, kv.Value.Fly, kv.Value.Held, kv.Value.By, kv.Value.Flip,
+                        V(kv.Value.Prev), kv.Value.T, kv.Value.Boop }).ToList();
+                    st["order"] = s.FoodOrder.ToList();
+                    st["decals"] = s.Decals.Select(d => new object[] { d.K, V(d.P), d.Yaw, d.A, d.B, d.T, d.TT }).ToList();
+                }
+                steps.Add(st);
+            }
+            return new { steps };
+        }, Tol.Exact);
+
         [Test]
         public void Fight() => Golden.Run("big_rick", "fight", item =>
         {

@@ -521,6 +521,128 @@ namespace SmuckoDome.Core.Modes.BigRick
             ev.Calls.Add(new RickCall(RickCallKind.Start, tp.Pid, 0, pick));
         }
 
+        // ------------------------------------------------------------ food supply
+
+        /// <summary>game.gd:1133-1144 _spawn_food: make room, spawn (a random turn; <paramref name="newEid"/> = the
+        /// engine's eid), and track it (flipped food is flying).</summary>
+        public static int SpawnFood(RickState s, int crewN, string kind, Vector3 pos, Vector3 vel, bool flip, Func<int> newEid,
+            GodotGlobalRandom g, RickEvents ev)
+        {
+            CapFood(s, crewN, 1, ev);
+            var f = Food[kind];
+            double yaw = g.Randf() * GdMath.TAU;
+            int eid = newEid();
+            s.FoodEnts[eid] = new RickFoodEnt { Eid = eid, Pos = pos };
+            ev.Calls.Add(new RickCall(RickCallKind.Spawn, eid, yaw, f.Name, pos, 0.0, vel != Vector3.Zero ? vel : (Vector3?)null));
+            s.Food[eid] = new RickFoodState { K = kind, Fly = flip, Held = false, By = 0, Flip = flip, Prev = pos, T = s.Now, Boop = false };
+            s.FoodOrder.Add(eid);
+            return eid;
+        }
+
+        /// <summary>game.gd:1152-1166 _cap_food: make room for <paramref name="need"/> more: the oldest food that's
+        /// just lying there goes.</summary>
+        public static void CapFood(RickState s, int crewN, int need, RickEvents ev)
+        {
+            int i = 0;
+            while (s.Food.Count + need > FoodCap(crewN) && i < s.FoodOrder.Count)
+            {
+                int id = s.FoodOrder[i];
+                var e = s.FoodEnts.Get(id, null!);
+                var st = s.Food.Get(id, null!);
+                if (e == null || st == null)
+                {
+                    s.FoodOrder.RemoveAt(i);
+                    s.Food.Remove(id);
+                    continue;
+                }
+                if (e.Grabbers > 0 || st.Fly)
+                {
+                    i += 1;
+                    continue;
+                }
+                DropFood(s, id, ev);
+            }
+        }
+
+        /// <summary>game.gd:1169-1172 _drop_food.</summary>
+        public static void DropFood(RickState s, int id, RickEvents ev)
+        {
+            s.Food.Remove(id);
+            s.FoodOrder.Remove(id);
+            s.FoodEnts.Remove(id);
+            ev.Calls.Add(new RickCall(RickCallKind.Despawn, id, 0, ""));
+        }
+
+        /// <summary>game.gd:1175-1183 _stock_table: top a table up to TABLE_STOCK.</summary>
+        public static void StockTable(RickState s, int crewN, Vector3 t, int n, Func<int> newEid, GodotGlobalRandom g, RickEvents ev)
+        {
+            int have = 0;
+            foreach (var kv in s.Food)
+            {
+                var e = s.FoodEnts.Get(kv.Key, null!);
+                if (e != null && Flat(e.Pos - t).LengthGd() < 1.6 && e.Pos.Y > 0.7)
+                    have += 1;
+            }
+            for (int k = 0; k < Math.Min(n, TableStock - have); k++)
+            {
+                string kind = TableFood[g.Randi() % (uint)TableFood.Length];
+                float x = (float)g.RandfRange(-0.4, 0.4);
+                float z = (float)g.RandfRange(-0.9, 0.9);
+                SpawnFood(s, crewN, kind, t + new Vector3(x, (float)(1.15 + k * 0.05), z), Vector3.Zero, false, newEid, g, ev);
+            }
+        }
+
+        /// <summary>game.gd:1187-1197 _grill_flip: patties and dogs fly off the grill, each with a landing ring.</summary>
+        public static void GrillFlip(RickState s, int crewN, Func<int> newEid, GodotGlobalRandom g, RickEvents ev)
+        {
+            int n = g.RandiRange(3, 6);
+            ev.Calls.Add(new RickCall(RickCallKind.Voice, 0, 0, "sizzle", Grill + GdVec.Up));
+            ev.Calls.Add(new RickCall(RickCallKind.Sound, 0, 0.8, "splat", Grill + GdVec.Up, 0.6));
+            for (int k = 0; k < n; k++)
+            {
+                float lx = (float)g.RandfRange(-15, 15);
+                float lz = (float)g.RandfRange(-1, 13);
+                var land = new Vector3(lx, 0.2f, lz);
+                Vector3 p0 = Grill + new Vector3((float)g.RandfRange(-2, 2), 1.3f, 0);
+                double tf = g.RandfRange(1.3, 1.7);
+                Vector3 v = (land - p0 - new Vector3(0, -4.9f, 0) * (float)tf * (float)tf) / (float)tf;
+                string kind = GrillFood[g.Randi() % (uint)GrillFood.Length];
+                SpawnFood(s, crewN, kind, p0, v, true, newEid, g, ev);
+                AddDecal(s, "land", land, 0.0, 0.7, 0.0, tf, ev);
+            }
+        }
+
+        /// <summary>game.gd:1479-1481 _add_decal.</summary>
+        public static void AddDecal(RickState s, string k, Vector3 p, double yaw, double a, double b, double t, RickEvents ev)
+        {
+            s.Decals.Add(new RickDecal { K = k, P = p, Yaw = yaw, A = a, B = b, T = t, TT = t });
+            ev.Calls.Add(new RickCall(RickCallKind.Decal, 0, 0, "_c_decal", null, 0, null, new object[] { k, p, yaw, a, b, t }));
+        }
+
+        /// <summary>game.gd:1200-1214 _tick_supply: grill flips every FLIP_EVERY, tables restocked every TABLE_EVERY,
+        /// ground marks fade.</summary>
+        public static void TickSupply(RickState s, int crewN, double dt, Func<int> newEid, GodotGlobalRandom g, RickEvents ev)
+        {
+            s.FlipT -= dt;
+            if (s.FlipT <= 0.0)
+            {
+                s.FlipT = g.RandfRange(FlipEvery[0], FlipEvery[1]);
+                if (!s.Lab.StartsWith("boss_mouth", StringComparison.Ordinal))
+                    GrillFlip(s, crewN, newEid, g, ev);
+            }
+            s.TableT -= dt;
+            if (s.TableT <= 0.0)
+            {
+                s.TableT = TableEvery;
+                if (!s.Lab.StartsWith("boss_mouth", StringComparison.Ordinal))
+                    foreach (var t in Tables)
+                        StockTable(s, crewN, t, TableStock, newEid, g, ev);
+            }
+            foreach (var d in s.Decals)
+                d.T = d.T - dt;
+            s.Decals = s.Decals.FindAll(d => d.T > 0.0);
+        }
+
         // ------------------------------------------------------------ DOWN, revives, wipes
 
         /// <summary>game.gd:404-405 _in_play: the crew playing this course (players() order).</summary>
