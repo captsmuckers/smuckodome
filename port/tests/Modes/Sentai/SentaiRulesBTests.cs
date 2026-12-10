@@ -282,5 +282,60 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
                 }
             }
         }
+
+        // ------------------------------------------------------------------ B6 robot hits (P4-SEN-13)
+        [Test]
+        public void RobotHits()
+        {
+            foreach (var item in Golden.Items(Area, "robot_hits"))
+            {
+                var s = Fight(item);
+                s.Phase = "play";
+                var steps = item.Out.List("steps");
+                for (int si = 0; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    var op = st.Get("op");
+                    if (st.Has("now"))
+                        s.Now = st.Get("now").GetDouble();
+                    if (!Common(s, op))
+                    {
+                        switch (op[0].GetString())
+                        {
+                            case "guard":
+                            {
+                                var q = s.SQ[op[1].GetInt32()];
+                                q.Block[op[2].GetString()!] = op[3].GetBoolean();
+                                q.BlkT[op[2].GetString()!] = op[4].GetDouble();
+                                break;
+                            }
+                            case "rhit":
+                                SentaiRules.RobotHit(s, op[1].GetInt32(), op[2].GetDouble(), SentaiFixture.Vec(op[3]), op[4].GetInt32(), op[5].GetBoolean());
+                                break;
+                            case "arm":
+                            {
+                                var q = s.SQ[op[1].GetInt32()];
+                                q.LastArm = PairsS(op[9]);
+                                SentaiRules.ArmLands(s, op[1].GetInt32(), op[2].GetString()!, op[3].GetInt32(), op[4].GetInt32(), op[5].GetBoolean(),
+                                    SentaiFixture.Vec(op[6]), SentaiFixture.Vec(op[7]), SentaiFixture.Vec(op[8]));
+                                break;
+                            }
+                            case "act":
+                            {
+                                var q = s.SQ[op[1].GetInt32()];
+                                q.Act = PairsS(op[4]);
+                                q.BurstT = op[5].GetDouble();
+                                SentaiRules.Act(s, op[1].GetInt32(), op[2].GetString()!, op[3].GetInt32());
+                                break;
+                            }
+                            default:
+                                Assert.Fail("op " + op[0]);
+                                break;
+                        }
+                    }
+                    SentaiFixture.Check(item, si, st, s);
+                }
+            }
+        }
     }
 }
