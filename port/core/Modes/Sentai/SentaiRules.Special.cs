@@ -68,6 +68,24 @@ namespace SmuckoDome.Core.Modes.Sentai
 
         public static bool FinalOut(SentaiState s) => throw new NotImplementedException("P4-SEN-10");
 
-        public static void HeroVo(SentaiState s, int pid, string line, double delay = 0.0) => throw new NotImplementedException("P4-SEN-10");
+        /// <summary>_hero_vo(pid, line, delay) (game.gd:2699-2715): a hero's own line in their colour's voice, from
+        /// where they stand: "call" (roll call), "sp" (the special's name), "kiai", "yatta", "nani". The second squad's
+        /// voices sit a touch lower.</summary>
+        public static void HeroVo(SentaiState s, int pid, string line, double delay = 0.0)
+        {
+            var p = Pl(s, pid);
+            if (p == null || !s.HR.TryGetValue(pid, out var h))
+                return;
+            int sq = h.Sq % 2;
+            int ci = h.Ci;
+            string ev;
+            switch (line)
+            {
+                case "call": ev = "st_vo_call_" + ColorNames[sq][ci].ToLowerInvariant(); break;
+                case "sp": ev = "st_vo_sp_" + ColorNames[sq][ci].ToLowerInvariant(); break;
+                default: ev = "st_vo_" + Voice[ci] + "_" + line; break;
+            }
+            SndLater(s, delay, ev, p.Pos + Up * 1.4f, 1.0, sq == 1 && ci != 5 ? 0.96 : 1.0);
+        }
     }
 }

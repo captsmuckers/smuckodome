@@ -34,7 +34,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                 foreach (int h in SmallHeroes(s))
                 {
                     var hp = Pl(s, h)!;
-                    if (hp.Pos.DistanceTo(at) < 3.9f)
+                    if (hp.Pos.DistanceTo(at) < 3.9)
                         Fling(s, hp, hp.Pos - at, 13.0, id, 1.1);
                 }
                 return;
@@ -89,7 +89,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                 var to = s.City[i].P - pos;
                 var t2 = new Vector2(to.X, to.Z);
                 float d = t2.LengthGd();
-                if (Bdist(s, i, pos) < r && (half >= 180.0 || d < 1.0f || t2.Normalized().Dot(f2) > c))
+                if (Bdist(s, i, pos) < r && (half >= 180.0 || d < 1.0 || t2.Normalized().Dot(f2) > c))
                     hit.Add((d, i));
             }
             GdSort.Custom(hit, (a, b) => a.D < b.D);
@@ -103,7 +103,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                 var to = q.Pos - pos;
                 var t2 = new Vector2(to.X, to.Z);
                 float d = t2.LengthGd();
-                if (d < r + 1.5 && (half >= 180.0 || d < 1.0f || t2.Normalized().Dot(f2) > c))
+                if (d < r + 1.5 && (half >= 180.0 || d < 1.0 || t2.Normalized().Dot(f2) > c))
                     RobotHit(s, k, dmg, to.Normalized(), pid);
             }
             if (knockR > 0.0)
@@ -129,7 +129,7 @@ namespace SmuckoDome.Core.Modes.Sentai
         public static bool Front(Vector3 from, Vector3 f, Vector3 at, double minDot)
         {
             var d = new Vector2((float)((double)at.X - from.X), (float)((double)at.Z - from.Z));
-            if (d.LengthGd() < 0.6f)
+            if (d.LengthGd() < 0.6)
                 return true;
             return d.Normalized().Dot(new Vector2(f.X, f.Z).Normalized()) > minDot;
         }
@@ -141,7 +141,7 @@ namespace SmuckoDome.Core.Modes.Sentai
             if (p == null || p.Freeze || Invuln(s, p.Pid))
                 return;
             var d = new Vector3(dir.X, 0, dir.Z);
-            d = d.LengthGd() > 0.05f ? d.Normalized() : new Vector3(1, 0, 0);
+            d = d.LengthGd() > 0.05 ? d.Normalized() : new Vector3(1, 0, 0);
             if (s.HR.TryGetValue(p.Pid, out var ho) && s.Now - ho.OwT > 0.8)
             {
                 ho.OwT = s.Now;

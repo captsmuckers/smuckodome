@@ -21,7 +21,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                 if (p.Freeze)
                 {
                     Park(p, false);
-                    if (p.Pos.Y > 3.0f)
+                    if (p.Pos.Y > 3.0)
                         p.Pos = new Vector3(p.Pos.X, 1.2f, p.Pos.Z);
                 }
             }
