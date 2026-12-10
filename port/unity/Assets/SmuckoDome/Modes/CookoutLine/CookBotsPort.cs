@@ -54,10 +54,9 @@ namespace SmuckoDome.Modes.CookoutLine
     }
 
     /// <summary>
-    /// ENGINE-SIDE STAND-IN for Core <see cref="CookBots"/> (P4-CL-05, still NotImplementedException stubs in port/core)
-    /// plus the parts no card covers yet (_fetch, bot_input: P4-CL-05 "still to card"; _bot_think: P4-CL-06). The
-    /// CL-05 methods keep Core's signatures exactly, so when Core's bodies land the mode swaps one alias
-    /// (CookoutLineMode: `using Bots = ...`) and these copies go. game.gd:1454-1932, ported line by line.
+    /// The cookout bots for the mode: the CL-05 helpers (nav, aim, walk, grill spot, tray, crew, fit order, nearest
+    /// ingredient) forward to Core <see cref="CookBots"/>; the parts no Core card covers yet stay engine-side (_fetch,
+    /// bot_input: P4-CL-05 "still to card"; _bot_think: P4-CL-06). game.gd:1454-1932.
     /// </summary>
     public static class CookBotsPort
     {
@@ -66,164 +65,8 @@ namespace SmuckoDome.Modes.CookoutLine
         static CkEnt? Ent(CkState s, int id) => id >= 0 && s.Ents.TryGetValue(id, out var e) ? e : null;
         static Vector2 Flat(Vector3 v) => new Vector2(v.X, v.Z);
 
-        /// <summary>game.gd:1483-1519 _nav.</summary>
-        public static Vector3 Nav(Vector3 a, Vector3 b)
-        {
-            var a2 = new Vector2(a.X, a.Z);
-            var b2 = new Vector2(b.X, b.Z);
-            double bestD = 1e9;
-            var best = b;
-            foreach (var (c, h) in CookBots.Obst)
-            {
-                if (R.Inside(b2, c, h + new Vector2(0.3f, 0.3f)) || R.Inside(a2, c, h + new Vector2(0.2f, 0.2f)))
-                    continue;
-                if (!R.SegHits(a2, b2, c, h + new Vector2(0.3f, 0.3f)))
-                    continue;
-                double d = a2.DistanceTo(c);
-                if (d >= bestD)
-                    continue;
-                bool have = false;
-                var pick = Vector2.Zero;
-                double pl = 1e9;
-                var e = h + new Vector2(0.85f, 0.85f);
-                double here = a2.DistanceTo(b2);
-                for (int pass = 0; pass < 2; pass++)
-                {
-                    foreach (float sx in new[] { -1f, 1f })
-                        foreach (float sz in new[] { -1f, 1f })
-                        {
-                            var k = c + new Vector2(e.X * sx, e.Y * sz);
-                            if (a2.DistanceTo(k) < 0.4 || R.SegHits(a2, k, c, h + new Vector2(0.3f, 0.3f)))
-                                continue;
-                            if (pass == 0 && k.DistanceTo(b2) >= here)
-                                continue;   // first try corners that get us closer
-                            double l = a2.DistanceTo(k) + k.DistanceTo(b2);
-                            if (l < pl)
-                            {
-                                pl = l;
-                                pick = k;
-                                have = true;
-                            }
-                        }
-                    if (have)
-                        break;
-                }
-                if (have)
-                {
-                    bestD = d;
-                    best = new Vector3(pick.X, b.Y, pick.Y);
-                }
-            }
-            return best;
-        }
-
         static InputFrame Frame(Vector2 m, Vector3 a, int b) =>
             new InputFrame { Move = m, Aim = a, Held = (Buttons)b, CamOrigin = GdVec.Inf };
-
-        /// <summary>game.gd:1891-1897 _aim_at.</summary>
-        public static InputFrame AimAt(Vector3 bodyPos, Vector3 at, int b)
-        {
-            var to = at - (bodyPos + GdVec.Up * 0.4f);
-            var f = Flat(to);
-            var a = new Vector3(f.X, 0, f.Y).Normalized();
-            if ((b & 4) != 0)
-                a = new Vector3(f.X, (float)GdMath.Clamp(to.Y * 0.1, -0.2, 0.3), f.Y).Normalized();
-            return Frame(Vector2.Zero, a, b);
-        }
-
-        /// <summary>game.gd:1900-1929 _walk.</summary>
-        public static InputFrame Walk(Vector3 bodyPos, Vector3 aimFlat, bool holding, CookBotBrain bm, double t, Vector3 to, double stop,
-            Vector3 face, GodotGlobalRandom g)
-        {
-            var pos = bodyPos;
-            var way = Nav(pos, to);
-            var d = Flat(way - pos);
-            var m = Vector2.Zero;
-            if (d.LengthGd() > stop || way != to)
-                m = d.Normalized() * (float)Math.Min(1.0, Math.Max(d.LengthGd() * 1.5, 0.35));
-            // Bumped into something for a while: sidestep.
-            if (t - bm.PosT > 1.0)
-            {
-                double moved = Flat(pos - bm.Pos).LengthGd();
-                bm.Pos = pos;
-                bm.PosT = t;
-                if (moved < 0.25 && m.LengthGd() > 0.3)
-                {
-                    bm.SideT = t + 0.6;
-                    bm.SideDir = g.Randf() < 0.5 ? 1.0 : -1.0;
-                }
-            }
-            if (t < bm.SideT)
-                m = (m.Rotated(Math.PI * 0.5 * bm.SideDir) + m * 0.3f).LimitLength(1.0);
-            var a = m.LengthGd() > 0.05 ? new Vector3(m.X, 0, m.Y).Normalized() : aimFlat;
-            if (face != Vector3.Zero)
-                a = face.Normalized();
-            int b = 0;
-            if (!holding && d.LengthGd() > 4.0)
-                b |= 16;
-            return Frame(m, a, b);
-        }
-
-        /// <summary>game.gd:1821-1833 _grill_spot.</summary>
-        public static Vector3 GrillSpot(CkState s, int team)
-        {
-            double sd = R.Side(team);
-            foreach (double z in new[] { -0.38, 0.0, 0.38 })
-            {
-                bool free = true;
-                foreach (int id in s.Ings.Keys())
-                {
-                    var e = Ent(s, id);
-                    if (e != null && e.Kind == "patty" && R.OnGrill(e) && new Vector2((float)(e.Pos.X - sd * 1.25), (float)(e.Pos.Z - z)).LengthGd() < 0.4)
-                    {
-                        free = false;
-                        break;
-                    }
-                }
-                if (free)
-                    return new Vector3((float)(sd * 2.0), 1, (float)z);
-            }
-            return new Vector3((float)(sd * 2.0), 1, 0.38f);
-        }
-
-        /// <summary>game.gd:1522-1530 _bot_tray.</summary>
-        public static CkEnt? BotTray(CkState s, CkRoster r, int pid)
-        {
-            int t = R.TeamOf(r, pid);
-            var ids = R.TeamIds(r, t);
-            ids.Sort();
-            int k = Math.Max(0, ids.IndexOf(pid));
-            if (s.Trays[t].Count == 0)
-                return null;
-            return Ent(s, s.Trays[t][k % s.Trays[t].Count]);
-        }
-
-        /// <summary>game.gd:1534-1540 _crew.</summary>
-        public static List<int> Crew(CkState s, CkRoster r, int pid, CkEnt? tray)
-        {
-            var crew = new List<int>();
-            int t = R.TeamOf(r, pid);
-            foreach (var kv in r.Bodies)
-                if (r.Teams.Get(kv.Key, -1) == t && s.Bm.Has(kv.Key) && ReferenceEquals(BotTray(s, r, kv.Key), tray))
-                    crew.Add(kv.Key);
-            crew.Sort();
-            return crew;
-        }
-
-        /// <summary>game.gd:1543-1547 _crew_any.</summary>
-        public static int CrewAny(CkState s, CkRoster r, CkEnt? tray)
-        {
-            foreach (int pid in s.Bm.Keys())
-                if (ReferenceEquals(BotTray(s, r, pid), tray))
-                    return pid;
-            return 0;
-        }
-
-        /// <summary>game.gd:1550 _crew_role.</summary>
-        public static int CrewRole(CkState s, CkRoster r, int pid, CkEnt? tray) => Crew(s, r, pid, tray).IndexOf(pid);
-
-        /// <summary>game.gd:1554 _crew_size.</summary>
-        public static int CrewSize(CkState s, CkRoster r, int pid, CkEnt? tray) => Crew(s, r, pid, tray).Count;
 
         static bool Same(List<string> a, List<string> b)
         {
@@ -235,79 +78,37 @@ namespace SmuckoDome.Modes.CookoutLine
             return true;
         }
 
-        /// <summary>game.gd:1558-1581 _fit_order with a bot.</summary>
-        public static List<string> FitOrderBot(CkState s, CkRoster r, List<string> tower, int pid)
+        // ================================================================== CL-05: Core CookBots (master fed181c6)
+        // Thin forwards so the mode's `Bots.` calls stay as they are. Core's frames leave CamOrigin at (0,0,0); a bot
+        // frame here has it absent (Inf, InputFrame.Bot), as the engine copies did, so AimAt / Walk set it back.
+
+        static InputFrame NoCam(InputFrame f)
         {
-            var best = new List<string>();
-            double bs = 1e9;
-            int team = R.TeamOf(r, pid);
-            R.UseBoard(s, team);
-            foreach (var o in s.Board)
-            {
-                if (!o.HasName)
-                    continue;
-                var full = R.FullOf(o);
-                if (tower.Count > full.Count || !Same(full.GetRange(0, tower.Count), tower))
-                    continue;
-                double sc = o.Born;
-                foreach (int id in s.Trays[team])
-                    if (s.TrayOrder.Get(id, "") == o.Name && Ent(s, id) != null && !ReferenceEquals(BotTray(s, r, pid), Ent(s, id)))
-                        sc += 100.0;   // a team-mate's tray is already on it
-                if (tower.Count < full.Count)
-                {
-                    string nk = full[tower.Count];
-                    var body = r.Bodies.Get(pid, null!);
-                    if (nk != "patty" && NearestIng(s, r, pid, body != null ? body.Pos : Vector3.Zero, nk, -1, s.Bm.Get(pid, null!) ?? new CookBotBrain()) == null)
-                        sc += 1000.0;
-                }
-                if (sc < bs)
-                {
-                    bs = sc;
-                    best = full;
-                }
-            }
-            return best;
+            f.CamOrigin = GdVec.Inf;
+            return f;
         }
+
+        /// <summary>game.gd:1483-1519 _nav.</summary>
+        public static Vector3 Nav(Vector3 a, Vector3 b) => CookBots.Nav(a, b);
+
+        /// <summary>game.gd:1891-1897 _aim_at.</summary>
+        public static InputFrame AimAt(Vector3 bodyPos, Vector3 at, int b) => NoCam(CookBots.AimAt(bodyPos, at, b));
+
+        /// <summary>game.gd:1900-1929 _walk.</summary>
+        public static InputFrame Walk(Vector3 bodyPos, Vector3 aimFlat, bool holding, CookBotBrain bm, double t, Vector3 to, double stop,
+            Vector3 face, GodotGlobalRandom g) => NoCam(CookBots.Walk(bodyPos, aimFlat, holding, bm, t, to, stop, face, g));
+
+        public static Vector3 GrillSpot(CkState s, int team) => CookBots.GrillSpot(s, team);
+        public static CkEnt? BotTray(CkState s, CkRoster r, int pid) => CookBots.BotTray(s, r, pid);
+        public static List<int> Crew(CkState s, CkRoster r, int pid, CkEnt? tray) => CookBots.Crew(s, r, pid, tray);
+        public static int CrewAny(CkState s, CkRoster r, CkEnt? tray) => CookBots.CrewAny(s, r, tray);
+        public static int CrewRole(CkState s, CkRoster r, int pid, CkEnt? tray) => CookBots.CrewRole(s, r, pid, tray);
+        public static int CrewSize(CkState s, CkRoster r, int pid, CkEnt? tray) => CookBots.CrewSize(s, r, pid, tray);
+        public static List<string> FitOrderBot(CkState s, CkRoster r, List<string> tower, int pid) => CookBots.FitOrderBot(s, r, tower, pid);
 
         /// <summary>game.gd:1836-1866 _nearest_ing.</summary>
         public static CkEnt? NearestIng(CkState s, CkRoster r, int pid, Vector3 bodyPos, string kind, int stage, CookBotBrain bm,
-            bool ownBelt = false, int mine = 0)
-        {
-            CkEnt? best = null;
-            double bd = 1e9;
-            int team = R.TeamOf(r, pid);
-            foreach (int id in s.Ings.Keys())
-            {
-                var e = Ent(s, id);
-                if (e == null || e.OnTray || e.Grabbers > 0 || e.Kind != kind)
-                    continue;
-                if (stage >= 0 && (e.State & 3) != stage)
-                    continue;
-                if (bm.Ban.Get(id, -1.0) > s.Clock)
-                    continue;
-                var pos = e.Pos;
-                if (pos.Y < -0.5 || Math.Abs(pos.X) > 14.6 || Math.Abs(pos.Z) > 9.6)
-                    continue;
-                if (stage == 0 && R.OverGrill(e))
-                    continue;   // already cooking (or dropping onto the grate)
-                if (ownBelt && e.From != team)
-                    continue;
-                if (mine != 0 && (e.PlacedBy != 0 ? e.PlacedBy : e.LastToucher) != mine)
-                    continue;
-                double d = pos.DistanceTo(bodyPos);
-                bool onBelt = pos.Y > 0.8 && Math.Abs(Math.Abs(pos.X) - R.BeltX) < 0.6 && pos.Z < -2.8;
-                if (onBelt && (pos.Z < -4.2 || pos.X * R.Side(team) < 0.0))
-                    continue;   // wait for it at the end of your own line
-                if (pos.X * R.Side(team) < 0.0 && d > 4.0)
-                    continue;   // loose on the other team's side: only when it's right there
-                if (d < bd)
-                {
-                    bd = d;
-                    best = e;
-                }
-            }
-            return best;
-        }
+            bool ownBelt = false, int mine = 0) => CookBots.NearestIng(s, r, pid, bodyPos, kind, stage, bm, ownBelt, mine);
 
         // ================================================================== not carded in Core yet (CL-05 rest, CL-06)
 
