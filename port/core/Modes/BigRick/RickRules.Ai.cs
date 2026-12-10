@@ -43,6 +43,12 @@ namespace SmuckoDome.Core.Modes.BigRick
         /// <summary>game.gd:2716-2731 _walk_to: in the yard, off the deck, out of the grill.</summary>
         public static void WalkTo(RickState s, Vector3 goal, double step) => throw new NotImplementedException();
 
+        /// <summary>game.gd:1026-1030 _start_laugh (B2 in the split map; here because _idle needs it).</summary>
+        public static void StartLaugh(RickWorld w) => throw new NotImplementedException();
+
+        /// <summary>game.gd:2773-2782 _tell_more: the grab / stomp windups lean / walk in (B2 in the split map; here because _tell needs it).</summary>
+        public static void TellMore(RickWorld w, string id, double dt) => throw new NotImplementedException();
+
         /// <summary>@GlobalScope rotate_toward.</summary>
         public static double RotateToward(double from, double to, double delta) => throw new NotImplementedException();
     }

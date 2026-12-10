@@ -205,6 +205,7 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
                 case "_voice_range": RickRules.VoiceRange(W); break;
                 case "_start": RickRules.Start(W, op[2].GetString()!, W.R.Bodies.Get(op[3].GetInt32(), null!)); break;
                 case "_start_finale": RickRules.StartFinale(W); break;
+                case "_choose_attack": RickRules.ChooseAttack(W); break;
                 case "_tip_over": RickRules.TipOver(W); break;
                 case "_grab_player": RickRules.GrabPlayer(W, Body(op[2])); break;
                 case "_swallow": RickRules.Swallow(W, Body(op[2]), op[3].GetInt32()); break;
