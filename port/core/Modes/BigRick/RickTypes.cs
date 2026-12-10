@@ -138,6 +138,8 @@ namespace SmuckoDome.Core.Modes.BigRick
         public int Keg = -1;
         public Vector3 Anchor;
         public double? SprayUp;
+        /// <summary>Meta "food": the FOOD key of a food prop (null: not food).</summary>
+        public string? FoodKind;
     }
 
     /// <summary>The rules' state of one food (game.gd:1140 _food[eid]; ff / p0 / t0 / air are added by a throw).</summary>

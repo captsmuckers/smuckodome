@@ -575,7 +575,7 @@ namespace SmuckoDome.Core.Modes.BigRick
             var f = Food[kind];
             double yaw = g.Randf() * GdMath.TAU;
             int eid = newEid();
-            s.Ents[eid] = new RickEnt { Eid = eid, Pos = pos, Vel = vel, Mass = f.Mass };
+            s.Ents[eid] = new RickEnt { Eid = eid, Pos = pos, Vel = vel, Mass = f.Mass, FoodKind = kind };
             ev.Calls.Add(new RickCall(RickCallKind.Spawn, eid, yaw, f.Name, pos, 0.0, vel != Vector3.Zero ? vel : (Vector3?)null));
             s.Food[eid] = new RickFoodState { K = kind, Fly = flip, Held = false, By = 0, Flip = flip, Prev = pos, T = s.Now, Boop = false };
             s.FoodOrder.Add(eid);
