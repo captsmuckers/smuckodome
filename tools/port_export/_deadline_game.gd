@@ -84,6 +84,13 @@ class FakeCrowd:
 	func damage(id: int, dmg: float, push: Vector2, by: int, how: String, stun := 0.0) -> int:
 		calls.append(["damage", id, dmg, [push.x, push.y], by, how, stun])
 		return int(results.pop_front()) if not results.is_empty() else 1
+	var next_id := 1
+	func spawn(k: int, e: Dictionary, hp: float, spd: float) -> int:
+		var id := next_id
+		next_id += 1
+		calls.append(["spawn", k, e.get("kind", ""), e.get("room", -1), hp, spd])
+		z[id] = {"id": id, "k": k, "hp": hp, "spd": spd, "stuck": 0.0, "far": 0.0}
+		return id
 	func kill(id: int, push: Vector2, by: int, how: String, quiet := false) -> void:
 		calls.append(["kill", id, [push.x, push.y], by, how, quiet])
 		z.erase(id)

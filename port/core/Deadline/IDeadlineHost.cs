@@ -72,6 +72,8 @@ namespace SmuckoDome.Core.Deadline
         bool IsPeer(int pid);
         /// <summary>Net.is_bot(pid): a bot that has a peer entry.</summary>
         bool IsBot(int pid);
+        /// <summary>Net.short_rounds (smoke tests: short breaks, a short shift).</summary>
+        bool ShortRounds { get; }
         /// <summary><c>arg in OS.get_cmdline_user_args()</c> (e.g. "--deadline-bot-skill").</summary>
         bool HasArg(string arg);
 

@@ -27,6 +27,7 @@ namespace SmuckoDome.Core.Tests.Deadline
         public bool IsPeer(int pid) => Peers.Contains(pid);
         public bool IsBot(int pid) => Bots.Contains(pid);
         public bool HasArg(string arg) => Args.Contains(arg);
+        public bool ShortRounds { get; set; }
 
         public DlBody AddBody(int pid, Vector3 pos)
         {
@@ -56,7 +57,7 @@ namespace SmuckoDome.Core.Tests.Deadline
         public void PrivateSay(int pid, string text) => Log.Add(new object?[] { "private", pid, text });
         public void Sound(string ev, Vector3 pos, double size, double pitch) => Log.Add(new object?[] { "fx_all", "_c_sound", new object[] { ev, V(pos), size, pitch } });
         public void SndTo(int pid, string ev, double vol) => Log.Add(new object?[] { "snd_to", pid, ev, vol });
-        public void Sting(string name, Vector3? pos, double volDb) => Log.Add(new object?[] { "sting", name, pos.HasValue ? V(pos.Value) : null, volDb });
+        public void Sting(string name, Vector3? pos, double volDb) => Log.Add(new object?[] { "fx_all", "_c_sting", new object[] { name, pos.HasValue ? (object)V(pos.Value) : new[] { "INF", "INF", "INF" }, volDb } });
         public void Fx(string kind, Vector3 pos, double size) => Log.Add(new object?[] { "fx", kind, V(pos), size });
         public void Boom(int id, Vector3 pos, string kind) => Log.Add(new object?[] { "fx_all", "_c_boom", new object[] { id, V(pos), kind } });
         public void Spray(Vector3 pos, Vector3 dir, int vis) => Log.Add(new object?[] { "fx_all", "_c_spray", new object[] { V(pos), V(dir), vis } });
@@ -85,6 +86,16 @@ namespace SmuckoDome.Core.Tests.Deadline
         public FakeDlCrowd(List<object?[]> log) { _log = log; }
 
         public int Alive() => Z.Count;
+        int _nextId = 1;
+
+        /// <summary>The exporter fake: logs ["spawn", k, entry kind, room, hp, spd], adds {id, k, hp, spd}.</summary>
+        public int Spawn(int k, DlEntry entry, double hp, double spd)
+        {
+            int id = _nextId++;
+            _log.Add(new object?[] { "spawn", k, entry.Kind, entry.Room, hp, spd });
+            Z[id] = new DlZed { Id = id, K = k, Hp = hp, Spd = spd };
+            return id;
+        }
 
         public int Damage(int id, double dmg, Vector2 push, int by, string how, double stun = 0.0)
         {

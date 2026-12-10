@@ -99,6 +99,8 @@ namespace SmuckoDome.Core.Deadline
         GdDict<int, DlZed> Z { get; }
         /// <summary>crowd.alive().</summary>
         int Alive();
+        /// <summary>crowd.spawn(k, entry, hp, spd): the new id (crowd.gd:64).</summary>
+        int Spawn(int k, DlEntry entry, double hp, double spd);
         /// <summary>crowd.damage(id, dmg, push, by, how, stun): 0 = nothing, 1 = hit, 2 = killed (crowd.gd:411-440).</summary>
         int Damage(int id, double dmg, Vector2 push, int by, string how, double stun = 0.0);
         /// <summary>crowd.kill(id, push, by, how, quiet) (crowd.gd:443).</summary>
