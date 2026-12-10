@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Game;
+using SmuckoDome.Game.Modes;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -96,10 +97,32 @@ namespace SmuckoDome.App
             }
             if (Session.State == "results")
                 Card(w, h);
+            else if (TabHeld && Session.State == "play")
+                TabCardView(w, h);
             else if (Session.State == "intro")
                 Ready(w, h);
             else if (Session.ModeId == "lobby")
                 Vote(w, h);
+        }
+
+        /// <summary>Hold Tab: the how-to-play card (hud.gd:945-961; not on the results card or the pre-round intro).</summary>
+        static bool TabHeld => Keyboard.current != null && Keyboard.current.tabKey.isPressed;
+
+        /// <summary>The Tab card (IMGUI placeholder for hud.gd's intro panel): title, team chip, goal, how lines, tip.</summary>
+        void TabCardView(float w, float h)
+        {
+            var c = TabCardData.For(Session.Mode, Session.Modes, Session.ModeId);
+            if (c == null)
+                return;
+            GUILayout.BeginArea(new Rect(w / 2 - 360, h * 0.15f, 720, h * 0.7f), _box);
+            GUILayout.Label(c.Title + (c.Team != "" ? "      [" + c.Team + "]" : ""), _mid);
+            GUILayout.Label(c.Goal, _mid);
+            foreach (var line in c.How)
+                GUILayout.Label("- " + line, _mid);
+            if (c.Tip != "")
+                GUILayout.Label("HIJINKS: " + c.Tip, _mid);
+            GUILayout.Label("(release Tab to close)", _mid);
+            GUILayout.EndArea();
         }
 
         string GdLine()

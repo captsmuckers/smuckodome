@@ -150,6 +150,9 @@ namespace SmuckoDome.Game.Modes
         public virtual SpawnData SpawnData(int pid) => new SpawnData();
         /// <summary>CLAUDE.md "prompt_for(player)": the key-chip prompt shown at the crosshair ("" = none).</summary>
         public virtual string PromptFor(IPlayer p) => "";
+        /// <summary>mode.gd tab_card(): this mode's own how-to-play card for Tab (null: the META card, TabCardData.For).
+        /// Client side; built from what the client knows (a seeded level's name, the table you're at).</summary>
+        public virtual TabCardData? TabCard() => null;
 
         // Carry hooks (mode.gd:39-46). PlacePlan: null = use the ghost; empty = no placing; else the mode's own spot.
         public virtual PlacePlan? PlacePlanFor(IPlayer p, IEntity t) => null;
