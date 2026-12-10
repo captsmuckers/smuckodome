@@ -480,4 +480,385 @@ namespace SmuckoDome.Core.Modes.Elevator
             return e;
         }
     }
+
+    /// <summary>
+    /// Part B (P4-ELV-02): the round state. The winner checks, sudden death, the weight tilt and the platform pose
+    /// (_move_platform), the tile timers (_tick_tiles) and the free fall.
+    /// </summary>
+    public sealed partial class ElevatorRules
+    {
+        /// <summary>Net.lab (the scripted labs skip the winner check and report themselves).</summary>
+        public string Lab = "";
+        /// <summary>The poses _move_platform gives the frame (= PlatformXf), the weight dot, the gauge ball, the floor
+        /// needle, the 4 rails and the counterweight (whose spin carries the descent speed to clients: elevator.gd:743,
+        /// 327-332).</summary>
+        public ElvXf DotXf = ElvXf.Identity();
+        public Vector3 GaugeBallPos;
+        public ElvXf NeedleXf = ElvXf.Identity();
+        public ElvXf[] RailXf = { ElvXf.Identity(), ElvXf.Identity(), ElvXf.Identity(), ElvXf.Identity() };
+        public ElvXf CwXf = ElvXf.Identity();
+
+        static readonly string[] ScriptedLabs = { "elev_tilt", "elev_tiles", "elev_demo", "elev_heckle", "elev_events" };
+
+        // ------------------------------------------------------------------ the engine calls
+        void Call(string kind, string text = "", string text2 = "", int i = 0, Vector3 v = default, double x = 0, bool b = false) =>
+            Log.Add(new ElvCall { Kind = kind, Text = text, Text2 = text2, I = i, V = v, X = x, B = b });
+
+        /// <summary>game.announce(text, big)</summary>
+        void Announce(string text, bool big = false) => Call("say", text, b: big);
+
+        /// <summary>game.fx(kind, pos, scale)</summary>
+        void Fx(string kind, Vector3 pos, double scale = 1.0) => Call("fx", kind, v: pos, x: scale);
+
+        static string Tag(int i) => "tile" + GdFormat.Str(i);
+
+        /// <summary>mode.gd:283-287 pname_of: the roster name, else the body's name, else "someone".</summary>
+        public string PNameOf(int pid)
+        {
+            if (NetNames.TryGetValue(pid, out var n))
+                return n;
+            if (Players.TryGetValue(pid, out var b) && b.PName != "")
+                return b.PName;
+            return "someone";
+        }
+
+        // ------------------------------------------------------------------ free-for-all: the last one on wins
+
+        /// <summary>elevator.gd:569-587 The round ends the moment one rider is left (2+ started), or when everyone is
+        /// gone (the last to fall wins).</summary>
+        public void CheckWinner()
+        {
+            if (Winner != 0 || !Begun || Array.IndexOf(ScriptedLabs, Lab) >= 0)
+                return;
+            var rs = Alive.Keys();
+            if (StartedWith >= 2 && rs.Count == 1)
+                Win(rs[0], "last");
+            else if (rs.Count == 0 && StartedWith >= 2)
+            {
+                // a same-moment wipe: the one who fell last, then the one who was nearest the middle
+                int best = 0;
+                foreach (var kv in FellT)
+                {
+                    int pid = kv.Key;
+                    if (!Players.Has(pid))
+                        continue;
+                    if (best == 0 || FellT[pid] > FellT[best] + 0.01 || (Math.Abs(FellT[pid] - FellT[best]) <= 0.01 && MidD(pid) < MidD(best)))
+                        best = pid;
+                }
+                if (best != 0)
+                    Win(best, "wipe");
+            }
+            else if (StartedWith == 1 && Landed && SettleT <= 0.0 && rs.Count == 1)
+                Win(rs[0], "solo");
+        }
+
+        /// <summary>elevator.gd:594-602</summary>
+        public void Win(int pid, string why)
+        {
+            Winner = pid;
+            EndWhy = why;
+            Overtime = false;
+            Announce(GdFormat.F("%s WINS", PNameOf(pid)), true);
+        }
+
+        /// <summary>elevator.gd:604-609 Still 2+ on board at G: the floor keeps falling apart until one is left.</summary>
+        public void StartOvertime()
+        {
+            Overtime = true;
+            OtT = OtMax;
+            OtCrackLeft = 0.6;
+            NorailT = OtMax + 1.0;
+            Announce("SUDDEN DEATH", true);
+        }
+
+        /// <summary>elevator.gd:612-630</summary>
+        public void TickOvertime(double dt)
+        {
+            OtT -= dt;
+            NorailT = Math.Max(NorailT, 1.0);
+            OtCrackLeft -= dt;
+            if (OtCrackLeft <= 0.0)
+            {
+                OtCrackLeft = OtCrack * 4.0 / Grid; // (faster on the bigger floors)
+                Crack(PickTile());
+            }
+            if (OtT <= 0.0)
+            {
+                // time: the rider nearest the middle of the platform
+                int best = 0;
+                var inv = PlatformXf.AffineInverse();
+                foreach (var p in Riders())
+                {
+                    Vector3 lp = inv * p.Pos;
+                    double d = new Vector2(lp.X, lp.Z).LengthGd();
+                    if (best == 0 || d < OtD)
+                    {
+                        best = p.Pid;
+                        OtD = d;
+                    }
+                }
+                if (best != 0)
+                    Win(best, "closest");
+            }
+        }
+
+        // ------------------------------------------------------------------ the platform
+
+        /// <summary>The rigid bodies that weigh on the floor, in entity order (players, the dummy, the uncles).</summary>
+        List<ElvBody> Weights()
+        {
+            var output = new List<ElvBody>();
+            foreach (var kv in Players)
+                output.Add(kv.Value);
+            if (Dummy != null)
+                output.Add(Dummy);
+            output.AddRange(Uncles);
+            return output;
+        }
+
+        /// <summary>elevator.gd:692-758 Platform motion: rattle that grows as it speeds up, event tilts, and the tilt
+        /// toward the weight. Sets PlatformXf and the dot/gauge/needle/rails/counterweight poses, logs the riders'
+        /// downhill forces and counts the balance award.</summary>
+        public void MovePlatform(double dt)
+        {
+            TiltT -= dt;
+            if (SeesawT > 0.0)
+            {
+                SeesawT -= dt;
+                TiltTarget = SeesawAxis * (float)GdMath.DegToRad(13.0) * (float)(Math.Sin(T * 2.4) > 0.0 ? 1.0 : -1.0);
+                TiltT = 0.1;
+            }
+            if (TiltT <= 0.0 || SettleT > 0.0)
+                TiltTarget = Vector3.Zero;
+            OverweightT = Math.Max(0.0, OverweightT - dt);
+            Vector3 moment = Vector3.Zero;
+            foreach (var n in Weights())
+            {
+                if (n.Freeze)
+                    continue;
+                Vector3 pos = n.Pos;
+                if (Math.Abs(pos.X) > Half + 0.1 || Math.Abs(pos.Z) > Half + 0.1 || pos.Y < -0.5 || pos.Y > 3.0)
+                    continue;
+                if (n.IsPlayer && n.Eliminated)
+                    continue;
+                moment += new Vector3(pos.X, 0f, pos.Z) * (float)(n.Mass / 60.0);
+            }
+            // A bigger floor has longer levers: scale so one rider at the edge leans it the same on every size.
+            // grease already makes you slide on any slope, so the platform leans less while it lasts
+            double gain = TiltPerM * (2.6 / Half) * (OverweightT > 0.0 || Overtime ? 2.0 : 1.0) * (GreaseT > 0.0 ? 0.5 : 1.0) / 3.0;
+            if (SettleT > 0.0)
+                gain = 0.0; // (review 3.2 S5: no lean and no slide during the 2.5 s settle after the SLAM)
+            var wt = new Vector3((float)GdMath.DegToRad(GdMath.Clamp(moment.Z * gain, -TiltMax, TiltMax)), 0f,
+                (float)GdMath.DegToRad(GdMath.Clamp(-moment.X * gain, -TiltMax, TiltMax)));
+            WeightTilt = WeightTilt.Lerp(wt, 1.0 - Math.Exp(-3.0 * dt));
+            Tilt = Tilt.Lerp(TiltTarget, 1.0 - Math.Exp(-3.0 * dt));
+            Vector3 tAll = Tilt + WeightTilt;
+            tAll.X = (float)GdMath.Clamp(tAll.X, -GdMath.DegToRad(TiltAll), GdMath.DegToRad(TiltAll));
+            tAll.Z = (float)GdMath.Clamp(tAll.Z, -GdMath.DegToRad(TiltAll), GdMath.DegToRad(TiltAll));
+            double amp = 1.0 + Math.Min(Speed, 20.0) * 0.06;
+            Vector3 shake = new Vector3((float)(Math.Sin(T * 37.0) * 0.02), (float)(Math.Sin(T * 23.0) * 0.03), (float)(Math.Cos(T * 31.0) * 0.02)) * (float)amp;
+            PlatformXf = ElvXf.FromEuler(tAll, shake);
+            // the weight dot: where the crew's weight is pulling, out to the edge at full lean
+            Vector2 lean = new Vector2((float)-GdMath.RadToDeg(WeightTilt.Z), (float)GdMath.RadToDeg(WeightTilt.X)) / (float)TiltMax;
+            DotXf = PlatformXf * ElvXf.Identity(new Vector3((float)(lean.X * (Half - 0.35)), 0.18f, (float)(lean.Y * (Half - 0.35))));
+            GaugeBallPos = GaugePos + new Vector3((float)(lean.X * GaugeR * 0.85), (float)(-lean.Y * GaugeR * 0.85), 0.15f);
+            // the floor dial: the needle creeps from this floor toward the next one, G at the end
+            double fdur = FloorN < Floors ? FloorTime(Floors - FloorN) : (Demo && Begun ? DemoTime : StartDelay);
+            double dialF = (double)(FloorN - 1) + GdMath.Clamp(FloorT / Math.Max(fdur, 0.1), 0.0, 1.0);
+            if (FreefallT > 0.0 || Landed)
+                dialF = 0.0;
+            double ang = Math.PI * GdMath.Clamp(dialF, 0.0, Floors) / Floors;
+            NeedleXf = ElvXf.AxisAngle(GdVec.Back, (float)(ang - Math.PI / 2), DialPos);
+            NorailT = Math.Max(0.0, NorailT - dt);
+            for (int i = 0; i < 4; i++)
+            {
+                double want = NorailT > 0.0 || i == RailGone ? 3.0 : 0.0;
+                if (!(Demo && FloorN == Floors && i == 3 && DemoStep == 3))
+                    RailDrop[i] = GdMath.MoveToward(RailDrop[i], want, dt * 6.0);
+                RailXf[i] = PlatformXf * ElvXf.Identity(RailDef[i].Pos + GdVec.Down * (float)RailDrop[i]);
+            }
+            CwXf = ElvXf.AxisAngle(GdVec.Up, (float)(Math.Min(Speed, 60.0) / 20.0), CwPos + new Vector3(0f, (float)(8.0 + Math.Sin(T * 0.3) * 3.0), 0f));
+            // Riders slide downhill: the player controller would otherwise hold any slope.
+            Vector3 up = PlatformXf.Y;
+            Vector3 downhill = GdVec.Down - up * up.Dot(GdVec.Down);
+            // the safety demo only teaches: riders slide a little while it tips, not at all while the railing is down
+            double slide = GreaseT > 0.0 || SettleT > 0.0 ? 0.0 : Slide;
+            if (Demo && FloorN == Floors)
+                slide *= DemoStep < 3 ? 0.4 : 0.0;
+            foreach (var p in Riders())
+                if (OnPlatform(p.Pos) && !p.InVehicle)
+                    Call("force", p.Tag, v: downhill * 9.8f * (float)slide * (float)p.Mass);
+            // Counter-balancing award: standing on the opposite side of where the weight is.
+            if (moment.LengthGd() > 0.8)
+            {
+                foreach (var p in Riders())
+                    if (new Vector3(p.Pos.X, 0f, p.Pos.Z).Dot(moment) < -0.5)
+                        BalanceS[p.Pid] = BalanceS.Get(p.Pid, 0.0) + dt;
+            }
+        }
+
+        // ------------------------------------------------------------------ tiles
+
+        /// <summary>elevator.gd:761-814 the crack schedule, trap doors and lava timers, the cracked-tile countdown,
+        /// and every tile's pose (TileXf).</summary>
+        public void TickTiles(double dt)
+        {
+            if (CracksDue > 0 && CrackAt >= 0.0 && T >= CrackAt)
+            {
+                CracksDue -= 1;
+                CrackAt = T + 0.9;
+                Crack(PickTile());
+            }
+            double trapAng = 0.0;
+            if (TrapT >= 0.0)
+            {
+                TrapT += dt;
+                double o = TrapT - TrapWarn;
+                trapAng = GdMath.Clamp(Math.Min(o / 0.35, (TrapOpen + 0.5 - o) / 0.5), 0.0, 1.0) * GdMath.DegToRad(100.0);
+                if (TrapT >= TrapWarn + TrapOpen + 0.5)
+                {
+                    TrapT = -1.0;
+                    foreach (int i in TrapTiles)
+                    {
+                        if (TileState[i] == 3)
+                        {
+                            TileState[i] = 0;
+                            Call("flag", i: i, b: false);
+                        }
+                    }
+                    TrapTiles.Clear();
+                }
+            }
+            if (LavaT >= 0.0)
+            {
+                LavaT += dt;
+                if (LavaT - dt < LavaWarn && LavaT >= LavaWarn)
+                {
+                    foreach (int i in LavaTiles)
+                        if (TileState[i] == 4)
+                            Call("reskin", "lava", i: i);
+                    Announce("HOT HOT HOT", true);
+                }
+                if (LavaT >= LavaWarn + LavaOn)
+                {
+                    LavaT = -1.0;
+                    foreach (int i in LavaTiles)
+                    {
+                        if (TileState[i] == 4)
+                        {
+                            TileState[i] = 0;
+                            Call("reskin", "tile", i: i);
+                        }
+                    }
+                    LavaTiles.Clear();
+                }
+            }
+            for (int i = 0; i < TileState.Count; i++)
+            {
+                switch (TileState[i])
+                {
+                    case 0:
+                    case 4:
+                    {
+                        Vector3 jit = Vector3.Zero;
+                        if (TileState[i] == 4 && LavaT < LavaWarn)
+                            jit = new Vector3(0f, (float)(Math.Abs(Math.Sin(T * 30.0 + i)) * 0.04), 0f);
+                        TileXf[i] = PlatformXf * ElvXf.Identity(TileLocal(i) + jit);
+                        break;
+                    }
+                    case 1:
+                    {
+                        TileCrackT[i] -= dt;
+                        double k = 1.0 - TileCrackT[i] / CrackTime;
+                        Vector3 jit = new Vector3((float)Math.Sin(T * 61.0 + i), 0f, (float)Math.Cos(T * 53.0 + i)) * 0.03f * (float)k;
+                        var sag = ElvXf.FromEuler(new Vector3((float)(Math.Sin(T * 40.0) * 0.04 * k), 0f, (float)(Math.Cos(T * 47.0) * 0.04 * k)));
+                        TileXf[i] = PlatformXf * sag.WithOrigin(TileLocal(i) + jit + GdVec.Down * 0.12f * (float)k);
+                        if (TileCrackT[i] <= 0.0)
+                            DropTile(i);
+                        break;
+                    }
+                    case 3:
+                    {
+                        // a trap door: shakes while it warns, then swings down on its hinge (the tile's -z edge)
+                        Vector3 c = TileLocal(i);
+                        Vector3 hinge = c + new Vector3(0f, 0f, (float)(-Tile * 0.5));
+                        Vector3 sh = TrapT < TrapWarn ? new Vector3((float)Math.Sin(T * 50.0 + i), 0f, 0f) * 0.03f : Vector3.Zero;
+                        ElvXf xf = ElvXf.Identity(hinge) * ElvXf.AxisAngle(GdVec.Right, (float)trapAng, c - hinge + sh);
+                        TileXf[i] = PlatformXf * xf;
+                        break;
+                    }
+                }
+            }
+        }
+
+        /// <summary>elevator.gd:866-872 a tile cracks: CRACK_TIME warning, the cracked skin, a poof.</summary>
+        public void Crack(int i)
+        {
+            if (i < 0 || TileState[i] != 0)
+                return;
+            TileState[i] = 1;
+            TileCrackT[i] = CrackTime;
+            Call("reskin", "crack", i: i);
+            Fx("poof", TileXf[i]!.Value.Origin + GdVec.Up * 0.2f, 0.5);
+        }
+
+        /// <summary>elevator.gd:875-886 a cracked tile drops: whoever stood on it is counted, the tile entity goes and
+        /// a falling debris prop (40 kg, 3 s) takes its place.</summary>
+        public void DropTile(int i)
+        {
+            TileState[i] = 2;
+            ElvXf xf = TileXf[i]!.Value;
+            foreach (var p in Riders())
+                if (TileAt(p.Pos) == i)
+                    TileDrops[p.Pid] = TileDrops.Get(p.Pid, 0) + 1;
+            Call("despawn", Tag(i));
+            TileXf[i] = null;
+            Call("spawn", "prop", "", v: xf.Origin, x: 40.0);
+            Fx("impact_heavy", xf.Origin, 1.0);
+        }
+
+        // ------------------------------------------------------------------ the free fall
+
+        /// <summary>elevator.gd:947-954 The cable snaps: near-zero g for the riders (gravity_scale 0.45).</summary>
+        public void StartFreefall()
+        {
+            FreefallT = FreefallTime;
+            LabRecent = "FREEFALL";
+            Speed = 45.0;
+            Announce("THE CABLE SNAPPED! FREE FALL!", true);
+            foreach (var p in Riders())
+                p.GravityScale = 0.45; // TUNE: Jolt value (Unity: a per-body counter-force)
+            Fx("boom", new Vector3(0f, 9f, -12f), 1.0);
+        }
+
+        /// <summary>elevator.gd:957-977 drifting in near-zero g, then the SLAM.</summary>
+        public void TickFreefall(double dt)
+        {
+            FreefallT -= dt;
+            // drifting around in near-zero g, the platform yawing on its broken cable
+            if (Rand.Randf() < dt * 1.5)
+            {
+                TiltTarget = new Vector3((float)Rand.RandfRange(-1, 1), 0f, (float)Rand.RandfRange(-1, 1)).Normalized() * (float)GdMath.DegToRad(8.0);
+                TiltT = 1.0;
+            }
+            if (FreefallT <= 0.0)
+            {
+                FreefallT = -1.0;
+                Landed = true;
+                SettleT = SettleTime;
+                Speed = 0.0;
+                Announce("SLAM!", true);
+                Fx("boom", new Vector3(0f, -0.5f, 0f), 2.0);
+                TiltTarget = new Vector3((float)Rand.RandfRange(-1, 1), 0f, (float)Rand.RandfRange(-1, 1)).Normalized() * (float)GdMath.DegToRad(8.0);
+                TiltT = 0.5;
+                LabRecent = "SLAM";
+                foreach (var p in Riders())
+                {
+                    p.GravityScale = 1.0;
+                    Vector3 side = new Vector3((float)Rand.RandfRange(-1, 1), 0f, (float)Rand.RandfRange(-1, 1)).Normalized();
+                    Call("imp", p.Tag, v: (side * 1.0f + GdVec.Down * 3.0f) * (float)p.Mass);
+                }
+            }
+        }
+    }
 }
