@@ -156,7 +156,7 @@ namespace SmuckoDome.Core.Tests.Modes.PropHunt
             taunts_by = Pairs(s.TauntsBy),
             hit_by = Pairs(s.HitBy),
             side = new[] { s.SideIt, s.SideCrowd },
-            lab_m = s.LabM.Select(kv => new object[] { kv.Key, kv.Value }).ToList(),
+            lab_m = s.LabM.Select(kv => new object[] { kv.Key, kv.Value is List<object> l ? l.ToList() : kv.Value }).ToList(),
             bodies = r.Bodies.Select(kv =>
             {
                 var p = kv.Value;

@@ -247,7 +247,7 @@ func _state(m) -> Dictionary:
 		balls.append([id, float(b.get_meta("hit_cd", 0.0))])
 	var lab: Array = []
 	for k in m.lab_m:
-		lab.append([k, m.lab_m[k]])
+		lab.append([k, m.lab_m[k].duplicate(true) if m.lab_m[k] is Array else m.lab_m[k]])   # (a snapshot, not the live list)
 	return {"found": m.found.duplicate(), "disg": _pairs(m._disg), "locked": m._locked.keys(), "orig_mass": _pairs(m._orig_mass),
 		"taunt_t": _pairs(m._taunt_t), "last_taunt": _pairs(m._last_taunt), "use_cd": _pairs(m._use_cd),
 		"scrape_cd": _pairs(m._scrape_cd), "miss": _pairs(m._miss), "raw_b": _pairs(m._raw_b), "raw_m": raw_m,
