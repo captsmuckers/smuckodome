@@ -1656,7 +1656,7 @@ view.gd 727).
 | P4-SEN-12 **DONE** | B5 | `SentaiRules.Robot.cs`. Done in one method as in game.gd (no split needed): RobotTick (legs/trip, weight, turning, arms/guard/parry timing, EMBLEM BUSTER, head/cannon, stomps, the FINAL ATTACK window) | `SentaiRulesBTests.Robot` 12 fights x 240 ticks | SEN-11 | S | VM |
 | P4-SEN-13 **DONE** | B6 | `SentaiRules.RobotHits.cs`. Done before SEN-12/11 (the robot tick calls these; they call nothing of B4/B5 but _pilot_of): ArmLands, Act, RobotHit; PilotOf (B4) pulled forward | `SentaiRulesBTests.RobotHits` 12 fights | SEN-12 | S | VM |
 | P4-SEN-14 | B7 | `SentaiRules.Bots.cs` | `SentaiRulesBTests` (bots, seeded) | SEN-13 | S | VM |
-| P4-SEN-15 | B8 | `SentaiRules.Route.cs` | `SentaiRulesBTests` (route/steer/prompts) | SEN-14 | S | VM |
+| P4-SEN-15 **DONE** | B8 | `SentaiRules.Route.cs`. Done before SEN-14 (the bots call these; they are leaves): Route (+ s.Routes cache), Corners, ClearLine, SegBox, Steer, NearestBuilding, NearestSmallHero, PromptFor(SentaiStateMsg, pid) | `SentaiRulesBTests.Route` (4 cities x 250 queries) + `.Prompt` 10 fights | SEN-14 | S | VM |
 | P4-SEN-16 | E1 | `Modes/Sentai/SentaiMode.cs` (META, Configure, BuildStatic, city from SentaiProcgen, seed msg, Tab card) | `SentaiLabTests.Static` (city hash == SentaiProcgen) | S-FW, S-BLD, SEN-03 | M | PC |
 | P4-SEN-17 | E2 + 8 rpcs | `SentaiMode.Server.cs` + `SentaiMessages.cs` | `SentaiLabTests.Spawns` | SEN-15, SEN-16, S-NET, S-VOICE | M | PC |
 | P4-SEN-18 | look.gd 1-227 | `Modes/Sentai/Look/KaijuRig.cs` | via sentai_face | SEN-17 | M | PC |
