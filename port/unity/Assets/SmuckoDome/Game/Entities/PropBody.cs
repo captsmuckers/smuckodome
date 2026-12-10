@@ -44,6 +44,8 @@ namespace SmuckoDome.Game.Entities
             Rb.angularDamping = (float)GdVar.Float(d.TryGetValue("adamp", out var ad) ? ad : 0.4);   // TUNE: Jolt value
             _splat = d.TryGetValue("splat", out var spv) && spv is bool spb && spb;
             _spawnedFlying = d.ContainsKey("vel");
+            if (d.TryGetValue("vel", out var vv) && vv is System.Collections.IList vl && vl.Count >= 3)   // prop.gd:148-149
+                Velocity = new System.Numerics.Vector3((float)GdVar.Float(vl[0]), (float)GdVar.Float(vl[1]), (float)GdVar.Float(vl[2]));
             if (d.TryGetValue("nograb", out var ng) && ng is bool b && b)
                 Meta["nograb"] = true;
             if (d.TryGetValue("frozen", out var fz) && fz is bool frozen && frozen)
@@ -174,6 +176,8 @@ namespace SmuckoDome.Game.Entities
                 pb.ApplyCentralImpulse((System.Numerics.Vector3.Normalize(v) * 3f + new System.Numerics.Vector3(0, 1.5f, 0)) * pb.Mass);
                 pb.Knock(0.7);
             }
+            else if (body is VehicleBody vb)   // prop.gd:268-269: a vehicle (a yoga ball) is shoved too
+                vb.ApplyCentralImpulse(System.Numerics.Vector3.Normalize(v) * 2.5f * vb.Mass);
             if (Game is GameSession gs && gs.Mode != null)
                 gs.Mode.OnSplat(this, body!);
             Dead = true;

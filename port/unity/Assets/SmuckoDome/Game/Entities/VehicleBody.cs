@@ -38,6 +38,10 @@ namespace SmuckoDome.Game.Entities
         double _shoveCd, _clock;
 
         public object? Kart => null;
+        /// <summary>linear_damp as Godot sets it (the project default 0.1 is added on top, as for props).</summary>
+        public double LinearDampSet { get => Rb.linearDamping - 0.1; set => Rb.linearDamping = 0.1f + (float)value; }
+        /// <summary>angular_damp.</summary>
+        public double AngularDampSet { get => Rb.angularDamping; set => Rb.angularDamping = (float)value; }
         public IReadOnlyList<IPlayer> Riders => Crew();
 
         static Vec3 V(object? o, Vec3 dflt) => o is System.Collections.IList l && l.Count >= 3

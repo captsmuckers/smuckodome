@@ -46,6 +46,19 @@ namespace SmuckoDome.Game.Entities
             Rb.interpolation = RigidbodyInterpolation.None;
             if (!d.TryGetValue("parts", out var pv) || !(pv is IList parts))
                 return;
+            // kinematic.gd setup: an optional physics material ("friction", "bounce"; Godot's defaults 1.0 / 0.0)
+            PhysicsMaterial? mat = null;
+            if (d.ContainsKey("friction") || d.ContainsKey("bounce"))
+            {
+                float fr = (float)GdVar.Float(d.TryGetValue("friction", out var fv) ? fv : 1.0);
+                mat = new PhysicsMaterial("kinematic")
+                {
+                    dynamicFriction = fr, staticFriction = fr,
+                    bounciness = (float)GdVar.Float(d.TryGetValue("bounce", out var bv) ? bv : 0.0),
+                    frictionCombine = PhysicsMaterialCombine.Minimum, bounceCombine = PhysicsMaterialCombine.Average,
+                };
+            }
+            Material = mat;
             bool draw = !Application.isBatchMode;
             foreach (var o in parts)
             {
@@ -73,6 +86,19 @@ namespace SmuckoDome.Game.Entities
                 var col = go.GetComponent<Collider>();
                 if (nocol)   // (solid parts keep their collider on a headless server too)
                     Destroy(col);
+                else
+                {
+                    if (shape == "cyl")   // (Unity's cylinder primitive collides as a capsule: Godot's is a flat cylinder)
+                    {
+                        DestroyImmediate(col);
+                        var mc = go.AddComponent<MeshCollider>();
+                        mc.sharedMesh = go.GetComponent<MeshFilter>().sharedMesh;
+                        mc.convex = true;
+                        col = mc;
+                    }
+                    if (mat != null)
+                        col.sharedMaterial = mat;
+                }
                 if (!draw)
                     Destroy(go.GetComponent<Renderer>());
                 else if (part.TryGetValue("color", out var cv) && cv is IList cl && cl.Count >= 3)
@@ -82,6 +108,17 @@ namespace SmuckoDome.Game.Entities
                     _meshes.Add((rr, rr.material.color));
                 }
             }
+        }
+
+        /// <summary>The physics material of the solid parts (null = Unity's default); a mode may change its bounce.</summary>
+        public PhysicsMaterial? Material { get; private set; }
+
+        /// <summary>Server: move to a pose through the physics step (MovePosition / MoveRotation), so bodies resting on it
+        /// are carried and pushed instead of being tunnelled through (a teleport: Position / Rotation).</summary>
+        public void MoveTo(Vec3 pos, System.Numerics.Quaternion rot)
+        {
+            Rb.MovePosition(pos.ToUnity());
+            Rb.MoveRotation(rot.ToUnity());
         }
 
         static Vec3 V(GdDict<string, object?> d, string k, Vec3 dflt)

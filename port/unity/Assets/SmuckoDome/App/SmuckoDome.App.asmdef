@@ -16,7 +16,8 @@
         "SmuckoDome.Modes.YardSale",
         "SmuckoDome.Modes.FuseBox",
         "SmuckoDome.Modes.LawnChairs",
-        "SmuckoDome.Modes.TugOfWar"
+        "SmuckoDome.Modes.TugOfWar",
+        "SmuckoDome.Modes.Bumper"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

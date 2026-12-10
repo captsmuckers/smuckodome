@@ -16,6 +16,7 @@
         "SmuckoDome.Modes.YardSale",
         "SmuckoDome.Modes.FuseBox",
         "SmuckoDome.Modes.LawnChairs",
+        "SmuckoDome.Modes.Bumper",
         "SmuckoDome.Modes.Template",
         "SmuckoDome.Modes.TugOfWar"
     ],
