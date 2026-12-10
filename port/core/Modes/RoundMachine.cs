@@ -121,7 +121,8 @@ namespace SmuckoDome.Core.Modes
         public bool QuietGo { get; set; }               // :64
         public bool CountdownFreeze { get; set; } = true; // :76
         public bool TieRound { get; set; } = true;      // :77
-        public int RoundN { get; private set; }         // :65
+        /// <summary>round_mode.gd:65; settable by modes before Start (big_rick game.gd:483 boss_keg starts at round 2).</summary>
+        public int RoundN { get; set; }         // :65
         /// <summary>mode.gd:66; modes write it too (hockey's goal pause stops the clock, overtime adds to it).</summary>
         public double RoundLeft { get; set; }   // :66
         public GdDict<int, long> RoundWins { get; } = new GdDict<int, long>();      // :67
