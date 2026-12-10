@@ -99,6 +99,9 @@ L1-11 (431), L1-24 first card (~400 of 1,384) with L1-23 card 1 as the long one.
 Mode files only (helpers follow their mode). Each needs the phase-3 framework, its labs ported as tests, and a
 two-client smoke run on a dedicated server before it counts as done.
 
+**The card plan is port/PHASE4.md** (shared Unity pieces, wave order, one section per mode with its cards, labs and
+assets). This table is the size-only order it started from; PHASE4.md section 2 groups the modes into waves instead.
+
 | # | Mode file | Lines | Base | RNG |
 | --- | --- | --- | --- | --- |
 | 1 | `games/_template/game.gd` | 94 | round_mode.gd | - |
