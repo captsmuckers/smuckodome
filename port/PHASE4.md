@@ -1439,7 +1439,7 @@ so nothing new to import (S-AUD bank). Texture: `level.png` (vote thumbnail) onl
 | P4-CC-01 **DONE** | exporter A: groups A1-A4 (game.gd 92-190, 271-290, 461-464, 480-603, 621-670, 734-948, 949-1357 subset, 1850-1870, 2120-2157) | `tools/port_export/cc_rules.gd` (area `cc_rules`: consts, geo, spawn, golds, aim, fire, rockets (scripted ray table), catch/explode/turn/roll, round sessions) + golden | export runs; golden checked in | _cut.gd, procgen golden | M | VM (Claude) |
 | P4-CC-02 **DONE** | A1 (see map) | `port/core/Modes/CritterCourt/CcRules.Court.cs` + `CcRuleTypes.cs` (as built: `CourtRules.Court.cs` + `CourtTypes.cs`, class `CourtRules`) (consts, CcPlayerState from _fresh_state) | `Modes.CritterCourt.CcRulesATests` (areas consts/geo/spawn/hud) | CC-01, CcTypes | S | VM |
 | P4-CC-03 **DONE** | A2 | `CcRules.Fire.cs` (as built: `CourtRules.Fire.cs`) | `CcRulesATests` (aim/fire/golds) | CC-02 | S | VM |
-| P4-CC-04 | A3 (+ `ICcWorld.Ray`) | `CcRules.Rockets.cs` | `CcRulesATests` (rockets/explode/turn/roll) | CC-03 | S | VM |
+| P4-CC-04 **DONE** | A3 (+ `ICcWorld.Ray`) | `CcRules.Rockets.cs` (as built: `CourtRules.Rockets.cs` + `CcAnimals.cs` data) | `CcRulesATests` (rockets/explode/turn/roll) | CC-03 | S | VM |
 | P4-CC-05 | A4 | `CcRules.Round.cs` | `CcRulesATests` (round sessions: 12 seeded rounds) | CC-04 | S | VM |
 | P4-CC-06 | exporter B: groups B1-B6 (+ animals.gd 1-69) | `tools/port_export/cc_animals.gd` (area `cc_animals`: animal kit, tick per kind, shove/ringout/comeback, balls, pen shrink, Pete, events, pack/unpack, bots with seeded rng) + golden | export runs | CC-01 | M | VM (Claude) |
 | P4-CC-07 | B1 | `CcRules.Animals.cs` (+ `CcAnimals.cs` stats table) | `CcRulesBTests` (kit/move/near) | CC-06, CC-02 | S | VM |
