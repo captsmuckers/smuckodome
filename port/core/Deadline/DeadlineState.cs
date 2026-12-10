@@ -209,6 +209,8 @@ namespace SmuckoDome.Core.Deadline
         public int StatShots;
         public int StatKills;
         public int StatDowns;
+        /// <summary>stats.ceo (game.gd:4291): PATIENT ZEROs killed; the key exists from the first one.</summary>
+        public int StatCeo;
         public bool Power;
         /// <summary>_junk: supply-cabinet slots [junk index, entity id].</summary>
         public List<(int Junk, int Eid)> Junk = new List<(int, int)>();

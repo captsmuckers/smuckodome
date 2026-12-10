@@ -9,7 +9,7 @@ namespace SmuckoDome.Core.Deadline
     /// Midnight, PastMidnight (P4-DL-16), BackToWork (P4-DL-18), SetWet (P4-DL-24), DropEffect (P4-DL-25), OpenDoor
     /// (P4-DL-27), Note (the round machine's note(): Host.Award), ElevatorNode (engine: the mode's elevator doors).
     /// </summary>
-    public class DlSeams
+    public partial class DlSeams
     {
         protected readonly DeadlineRules R;
 

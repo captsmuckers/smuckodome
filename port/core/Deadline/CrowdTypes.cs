@@ -52,6 +52,8 @@ namespace SmuckoDome.Core.Deadline
         public double Life;
         public double Eat;
         public double DmgGrab;
+        /// <summary>"grab": the pid a DRAGGER holds (0 / missing = none; set by game.gd crowd_grab_start).</summary>
+        public int Grab;
         /// <summary>"boss": PATIENT ZERO's state, owned by game.gd's crowd_boss (free-form).</summary>
         public GdDict<string, object?> Boss = new GdDict<string, object?>();
 
