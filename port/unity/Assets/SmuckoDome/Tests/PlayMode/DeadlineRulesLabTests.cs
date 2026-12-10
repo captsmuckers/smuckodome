@@ -1362,5 +1362,88 @@ namespace SmuckoDome.Tests.PlayMode
                 }
             });
         }
+
+        // ------------------------------------------------------------------ the take volumes
+
+        /// <summary>game.gd:3088-3129 + 3228-3242 (the server half of deadline_human's box_take_side / box_take_back /
+        /// copier_take_side / copier_take_left, 9908-9920): with a gun waiting for you, a press on the box or THE
+        /// AUGMENTOR from beside or behind it (behind the OPEN / START button's face) takes it; with nothing waiting the
+        /// same press from there is refused ("sight": the button's face test), and a stranger can't take your box gun
+        /// before 8 s.</summary>
+        [UnityTest]
+        public IEnumerator TakeVolumes()
+        {
+            int step = 0;
+            var f = new List<string>();
+            yield return Run("deadline_takers", 30, 7870, m =>
+            {
+                m.S.Stage = "lab";
+                m.S.Power = true;
+            }, (m, dt) =>
+            {
+                var host = m.PlayerOf(1);
+                if (host == null)
+                    return;
+                var s = m.R.PState(1);
+                var S = m.S;
+                var L = m.LabM;
+                var wb = (SmuckoDome.Game.WorldButtons.WorldButtonsNode)m.WorldBtns;
+                string PressFrom(PlayerBody p, string bid, Vec3 stand)
+                {
+                    m.Respawn(p, stand);
+                    m.LabBody(p.PeerId);
+                    wb.LabResetRate(p.PeerId);
+                    return m.WorldBtns.Press(p.PeerId, "m", bid);
+                }
+                if (step == 0)
+                {
+                    s.Money = 99999;
+                    var bxy = m.R.BoxPos(S.Box.Spot);
+                    string bid = "box." + S.Box.Spot;
+                    var side = new Vec3(bxy.X + 1.3f, 1.0f, bxy.Y - 0.1f);
+                    var back = new Vec3(bxy.X - 1.0f, 1.0f, bxy.Y - 0.5f);
+                    L["idle_side"] = PressFrom(host, bid, side);
+                    if ((string)L["idle_side"]! == "")
+                        f.Add("an idle box was pressed from beside it (no gun waits: the button's face rules)");
+                    m.LabPress(host, bid);
+                    S.Box.State = "offer";
+                    S.Box.T = 1.0;
+                    S.Box.Item = "KR-45 SMG";
+                    m.LabBot(900, "Thief", side + new Vec3(0, -0.5f, 0), false);
+                    L["stranger_early"] = PressFrom(m.PlayerOf(900)!, bid, side);
+                    if (S.Box.State != "offer")
+                        f.Add("a stranger took the box gun before 8 s");
+                    L["take_side"] = PressFrom(host, bid, side);
+                    if ((string)L["take_side"]! != "" || S.Box.State != "idle" || !DeadlineRules.Owns(s, "KR-45 SMG"))
+                        f.Add("box take from the side: '" + L["take_side"] + "' state " + S.Box.State);
+                    m.LabPress(host, bid);
+                    S.Box.State = "offer";
+                    S.Box.T = 1.0;
+                    S.Box.Item = "12G PUMP";
+                    L["take_back"] = PressFrom(host, bid, back);
+                    if ((string)L["take_back"]! != "" || S.Box.State != "idle")
+                        f.Add("box take from behind: '" + L["take_back"] + "' state " + S.Box.State);
+                    // the copier: its tray, from either end
+                    foreach (var (what, at) in new[] { ("copier_side", new Vec3(Floor.Copier.X + 1.8f, 1.0f, -15.4f)), ("copier_left", new Vec3(Floor.Copier.X - 1.8f, 1.0f, -15.5f)) })
+                    {
+                        S.Copier.State = "ready";
+                        S.Copier.Owner = 1;
+                        S.Copier.W = DeadlineRules.Weapon("KR-45 SMG", true);
+                        S.Copier.T = 0.0;
+                        L[what] = PressFrom(host, "copier", at);
+                        if ((string)L[what]! != "" || S.Copier.State != "idle")
+                            f.Add(what + ": '" + L[what] + "' state " + S.Copier.State);
+                    }
+                    S.Copier.State = "idle";
+                    L["idle_copier_side"] = PressFrom(host, "copier", new Vec3(Floor.Copier.X + 1.8f, 1.0f, -15.4f));
+                    if ((string)L["idle_copier_side"]! == "")
+                        f.Add("an idle copier was pressed from its end");
+                    if (f.Count > 0)
+                        L["problems"] = string.Join(" | ", f);
+                    L["result"] = f.Count == 0 ? "ok" : "FAIL";
+                    step = 1;
+                }
+            });
+        }
     }
 }

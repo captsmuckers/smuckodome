@@ -384,8 +384,9 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>game.gd:8338-8469 deadline_buttons, the buy half: refusals change nothing (no power, no money), a door
         /// chip-in then the rest opens it (its button goes away), one-sided plates (sight), out of reach (range), the wall
         /// gun, the breaker, a perk (once), a trap, the PA, the safe (no cards), the box spins, the copier copies; a bot
-        /// holding FIX boards a window back up (+$10 a board); every LED has a text. (The placement half needs the button
-        /// list, which IWorldButtons doesn't expose yet.)</summary>
+        /// holding FIX boards a window back up (+$10 a board); every LED has a text; and the placement half (8350-8366:
+        /// every button on its object at hand height inside the floor, a walkable spot in front, no overlaps) over
+        /// IWorldButtons.Keys.</summary>
         [UnityTest]
         public IEnumerator Buttons()
         {
@@ -406,6 +407,31 @@ namespace SmuckoDome.Tests.PlayMode
                     if (t < 0.5)
                         return;
                     S.Power = false;
+                    // where they are (game.gd:8350-8366): on their object, inside the floor at hand height, a walkable
+                    // spot in front, none on top of another (a door's two plates are back to back)
+                    var keys = new List<string>(m.WorldBtns.Keys);
+                    m.LabM["buttons"] = (long)keys.Count;
+                    var boxSpots = m.R.BoxSpots();
+                    foreach (var k in keys)
+                    {
+                        var at = m.WorldBtns.PosOf(k);
+                        var sp = m.WorldBtns.SpotFor(k, 1.0);
+                        if (k.StartsWith("m|box.", StringComparison.Ordinal) && !boxSpots.Contains(int.Parse(k.Split('.')[1])))
+                            continue;
+                        bool inCar = k == "m|clockout" && DeadlineRules.InCab(new Vec3(at.X, 1.0f, at.Z - 0.2f));
+                        if (at.Y < 0.25f || at.Y > 2.0f || ((at.X < Floor.Lo.X || at.X > Floor.Hi.X || at.Z < Floor.Lo.Y || at.Z > Floor.Hi.Y) && !inCar))
+                            f.Add("place " + k + " " + at);
+                        if (!m.Grid.Walkable(Floor.CellAt(sp.X, sp.Z)))
+                            f.Add("spot " + k + " " + sp);
+                        string Pre(string key)
+                        {
+                            var q = key.Split('.');
+                            return q[0] + (q.Length > 1 ? q[1] : "");
+                        }
+                        foreach (var k2 in keys)
+                            if (k2 != k && Vec3.Distance(m.WorldBtns.PosOf(k2), at) < 0.3f && Pre(k2) != Pre(k))
+                                f.Add("overlap " + k + " " + k2);
+                    }
                     s.Money = 99999;
                     string r0 = m.LabPress(host, "perk.0");
                     if (r0 != "" || s.Perks.Count > 0)

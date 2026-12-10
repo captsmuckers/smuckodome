@@ -165,6 +165,29 @@ namespace SmuckoDome.Game.WorldButtons
 
         /// <summary>world_buttons.gd:336-358 pick: the button the camera ray points at ("" = none, out of reach of the
         /// body, behind its board, or hidden behind something solid). exclude: colliders the wall check ignores.</summary>
+        public IReadOnlyCollection<string> Keys => _all.Keys;
+
+        /// <summary>world_buttons.gd:519-526 take_box: the handler's take volume for pid now, or null.</summary>
+        (Vec3 Lo, Vec3 Size)? TakeBox(int pid, string key) =>
+            _all.TryGetValue(key, out var e) && _handlers.TryGetValue(e.Tid, out var h) && h is ITakeVolumes tv ? tv.TakeBox(pid, e.Bid) : null;
+
+        static Vec3 Closest((Vec3 Lo, Vec3 Size) b, Vec3 q) => Vec3.Clamp(q, b.Lo, b.Lo + b.Size);
+
+        /// <summary>world_buttons.gd:535-551 sight_box: a clear line from the head into a take volume (to its nearest
+        /// point or its middle; a hit inside the volume, grown 0.25 m, is the machine itself).</summary>
+        bool SightBox(IPlayer p, (Vec3 Lo, Vec3 Size) b)
+        {
+            var eye = p.Position + new Vec3(0, (float)WorldButtonRules.Eye, 0);
+            var glo = b.Lo - new Vec3(0.25f);
+            var ghi = b.Lo + b.Size + new Vec3(0.25f);
+            foreach (var at in new[] { Closest(b, eye), b.Lo + b.Size * 0.5f })
+            {
+                if (!WallHit(eye, at, null, out var hit) || Vec3.Distance(hit, at) < 0.3f || Vec3.Clamp(hit, glo, ghi) == hit)
+                    return true;
+            }
+            return false;
+        }
+
         public string Pick(Vec3 o, Vec3 dir, Vec3 body, ICollection<Collider>? exclude = null, double reach = WorldButtonRules.Reach)
         {
             dir = Vec3.Normalize(dir);
@@ -343,11 +366,22 @@ namespace SmuckoDome.Game.WorldButtons
             }
             if (!_game.PlayersByPeer.TryGetValue(pid, out var p) || p == null)
                 return "player";
-            var at = PosOf(key);
-            if (!GdVec.IsFinite(at) || Vec3.Distance(p.Position, at) > WorldButtonRules.Reach)
-                return "range";
-            if (!Sight(p, at, e))
-                return "sight";
+            if (TakeBox(pid, key) is (Vec3, Vec3) tb)
+            {
+                // a take from a pick volume round a machine (any side): reach to the volume, sight into it
+                if (Vec3.Distance(p.Position, Closest(tb, p.Position)) > WorldButtonRules.Reach)
+                    return "range";
+                if (!SightBox(p, tb))
+                    return "sight";
+            }
+            else
+            {
+                var at = PosOf(key);
+                if (!GdVec.IsFinite(at) || Vec3.Distance(p.Position, at) > WorldButtonRules.Reach)
+                    return "range";
+                if (!Sight(p, at, e))
+                    return "sight";
+            }
             if (e.Team >= 0 && _teamOf(pid) != e.Team)
                 return "team";
             if (counted && _cd.TryGetValue(key, out var until) && _clock < until)
@@ -370,6 +404,8 @@ namespace SmuckoDome.Game.WorldButtons
         {
             if (!_hoverOf.TryGetValue(pid, out var k) || !_game.PlayersByPeer.TryGetValue(pid, out var p) || p == null)
                 return false;
+            if (TakeBox(pid, k) is (Vec3, Vec3) tb)
+                return Vec3.Distance(p.Position, Closest(tb, p.Position)) <= WorldButtonRules.Reach + 0.6;
             return Vec3.Distance(p.Position, PosOf(k)) <= WorldButtonRules.Reach + 0.6;
         }
 

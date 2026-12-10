@@ -39,6 +39,8 @@ namespace SmuckoDome.Game.WorldButtons
         Vec3 PosOf(string key);
         List<string> Near(Vec3 pos, double reach = WorldButtonRules.Reach);
         Vec3 SpotFor(string key, double back = 1.3, double groundY = 0.0);
+        /// <summary>world_buttons.gd `all.keys()`: every button's key ("tid|bid"), read-only (labs check placement).</summary>
+        IReadOnlyCollection<string> Keys { get; }
         /// <summary>Server, from GameSession before / after the mode's tick (mode.gd:826-844 wb_pre / wb_post).</summary>
         void Filter(GdDict<int, InputFrame> inputs);
         void Tick(double dt);
@@ -58,6 +60,15 @@ namespace SmuckoDome.Game.WorldButtons
         string ButtonLabel(string bid);
         string ButtonChip(string bid, bool lit);
         LedText? LedTextFor(string lid);
+    }
+
+    /// <summary>Optional on a handler (world_buttons.gd:514-526 take_box, Deadline's BLACK BUDGET gun / AUGMENTOR tray):
+    /// while something waits there for pid, a pick-only volume round the whole machine is that button too, so the
+    /// server checks reach and sight to the volume (any side) instead of the button's face. null = not a take. The
+    /// handler builds the volume itself (a collider on PhysicsLayers.ButtonPick with ButtonTag Face = false).</summary>
+    public interface ITakeVolumes
+    {
+        (Vec3 Lo, Vec3 Size)? TakeBox(int pid, string bid);
     }
 
     /// <summary>An LED's text now (client): text and optional colour. null from LedTextFor = the server's text.</summary>
