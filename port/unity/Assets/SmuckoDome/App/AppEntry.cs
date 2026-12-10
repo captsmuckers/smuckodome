@@ -321,6 +321,7 @@ namespace SmuckoDome.App
             { "lobby", typeof(LobbyMode) },   // the yard, slice subset (step 8)
             { "sprinkler_jump", typeof(SmuckoDome.Modes.SprinklerJump.SprinklerJumpMode) },
             { "patio_panic", typeof(SmuckoDome.Modes.PatioPanic.PatioPanicMode) },
+            { "driveway_hockey", typeof(SmuckoDome.Modes.DrivewayHockey.DrivewayHockeyMode) },
         };
 
         public bool Has(string id) => Modes.ContainsKey(id);
@@ -329,6 +330,7 @@ namespace SmuckoDome.App
         {
             "sprinkler_jump" => SmuckoDome.Modes.SprinklerJump.SprinklerJumpMode.MetaTable,
             "patio_panic" => SmuckoDome.Modes.PatioPanic.PatioPanicMode.MetaTable,
+            "driveway_hockey" => SmuckoDome.Modes.DrivewayHockey.DrivewayHockeyMode.MetaTable,
             _ => null,   // TODO-L2: each ported mode's META
         };
         public IReadOnlyList<string> Ids => new List<string>(Modes.Keys);

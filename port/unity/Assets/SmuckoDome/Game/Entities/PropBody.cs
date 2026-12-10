@@ -1,4 +1,5 @@
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Game.Space;
 using UnityEngine;
 
 namespace SmuckoDome.Game.Entities
@@ -49,15 +50,9 @@ namespace SmuckoDome.Game.Entities
                 else
                     size = Vector3.one * (float)GdVar.Float(sz);
             }
-            var box = gameObject.AddComponent<BoxCollider>();
-            box.size = size;
-            var pc = d.TryGetValue("color", out var cv) && cv is System.Collections.IList cl && cl.Count >= 3
-                ? new Rgba((float)GdVar.Float(cl[0]), (float)GdVar.Float(cl[1]), (float)GdVar.Float(cl[2])) : new Rgba(0.6f, 0.45f, 0.3f);
-            Looks.Part(transform, PrimitiveType.Cube, Vector3.zero, size, pc);
-            Radius = System.Math.Max(0.2, size.magnitude * 0.5);
             // prop.gd:121-124: friction 0.7, bounce 0.05; Godot takes the lower friction of two surfaces
             float fr = (float)GdVar.Float(d.TryGetValue("friction", out var fv) ? fv : 0.7);
-            box.sharedMaterial = new PhysicsMaterial("prop")
+            var mat = new PhysicsMaterial("prop")
             {
                 dynamicFriction = fr,
                 staticFriction = fr,
@@ -65,6 +60,84 @@ namespace SmuckoDome.Game.Entities
                 frictionCombine = PhysicsMaterialCombine.Minimum,
                 bounceCombine = PhysicsMaterialCombine.Average,
             };
+            // prop.gd lock_tilt: stays upright (a puck); continuous_cd for fast ones
+            if (d.TryGetValue("lock_tilt", out var lt) && lt is bool ltb && ltb)
+                Rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+            if (d.TryGetValue("ccd", out var cc) && cc is bool ccb && ccb)
+                Rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            if (d.TryGetValue("parts", out var pv) && pv is System.Collections.IList parts && parts.Count > 0)
+            {
+                Radius = Parts(parts, mat);
+                return;
+            }
+            var box = gameObject.AddComponent<BoxCollider>();
+            box.size = size;
+            var pc = d.TryGetValue("color", out var cv) && cv is System.Collections.IList cl && cl.Count >= 3
+                ? new Rgba((float)GdVar.Float(cl[0]), (float)GdVar.Float(cl[1]), (float)GdVar.Float(cl[2])) : new Rgba(0.6f, 0.45f, 0.3f);
+            Looks.Part(transform, PrimitiveType.Cube, Vector3.zero, size, pc);
+            Radius = System.Math.Max(0.2, size.magnitude * 0.5);
+            box.sharedMaterial = mat;
+        }
+
+        static Mesh? _cylMesh;
+
+        /// <summary>Build.add_parts for a prop (build.gd): {"shape": "cyl"|"box", "radius", "height", "size", "offset",
+        /// "color", "nocol"} in the body's space (Godot; vectors as lists). Cylinders collide as a convex hull of
+        /// Unity's cylinder mesh (Godot: CylinderShape3D). Returns parts_radius (build.gd:688-701).</summary>
+        double Parts(System.Collections.IList parts, PhysicsMaterial mat)
+        {
+            double rad = 0.2;
+            foreach (var o in parts)
+            {
+                if (!(o is GdDict<string, object?> part))
+                    continue;
+                string shape = part.TryGetValue("shape", out var sv) && sv is string ss ? ss : "box";
+                bool nocol = part.TryGetValue("nocol", out var nv) && nv is bool nb && nb;
+                float r = (float)GdVar.Float(part.TryGetValue("radius", out var rv) ? rv : 0.5);
+                float h = (float)GdVar.Float(part.TryGetValue("height", out var hv) ? hv : 1.0);
+                var size = Vec(part, "size", Vector3.one);
+                var off = Vec(part, "offset", Vector3.zero);
+                var offU = new System.Numerics.Vector3(off.x, off.y, off.z).ToUnity();
+                var col = part.TryGetValue("color", out var cv) && cv is System.Collections.IList cl && cl.Count >= 3
+                    ? new Rgba((float)GdVar.Float(cl[0]), (float)GdVar.Float(cl[1]), (float)GdVar.Float(cl[2])) : new Rgba(0.6f, 0.45f, 0.3f);
+                bool cyl = shape == "cyl";
+                var scale = cyl ? new Vector3(r * 2f, h, r * 2f) : size;
+                Looks.Part(transform, cyl ? PrimitiveType.Cylinder : PrimitiveType.Cube, offU, cyl ? new Vector3(r * 2f, h * 0.5f, r * 2f) : size, col);
+                rad = System.Math.Max(rad, off.magnitude + (cyl ? System.Math.Sqrt(r * r + h * h * 0.25) : size.magnitude * 0.5));
+                if (nocol)
+                    continue;
+                var holder = new GameObject("col_" + shape);
+                holder.transform.SetParent(transform, false);
+                holder.transform.localPosition = offU;
+                if (cyl)
+                {
+                    if (_cylMesh == null)
+                    {
+                        var tmp = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                        _cylMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+                        Destroy(tmp);
+                    }
+                    holder.transform.localScale = new Vector3(r * 2f, h * 0.5f, r * 2f);   // (the mesh is 2 m tall, 1 m across)
+                    var mc = holder.AddComponent<MeshCollider>();
+                    mc.sharedMesh = _cylMesh;
+                    mc.convex = true;
+                    mc.sharedMaterial = mat;
+                }
+                else
+                {
+                    var bc = holder.AddComponent<BoxCollider>();
+                    bc.size = scale;
+                    bc.sharedMaterial = mat;
+                }
+            }
+            return rad;
+        }
+
+        static Vector3 Vec(GdDict<string, object?> d, string k, Vector3 dflt)
+        {
+            if (!d.TryGetValue(k, out var v) || !(v is System.Collections.IList l) || l.Count < 3)
+                return dflt;
+            return new Vector3((float)GdVar.Float(l[0]), (float)GdVar.Float(l[1]), (float)GdVar.Float(l[2]));
         }
 
         public override void Step(double dt)

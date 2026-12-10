@@ -9,7 +9,8 @@
         "Unity.InputSystem",
         "SmuckoDome.Modes.Template",
         "SmuckoDome.Modes.SprinklerJump",
-        "SmuckoDome.Modes.PatioPanic"
+        "SmuckoDome.Modes.PatioPanic",
+        "SmuckoDome.Modes.DrivewayHockey"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

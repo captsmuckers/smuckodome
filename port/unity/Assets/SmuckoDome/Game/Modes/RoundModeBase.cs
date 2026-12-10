@@ -30,6 +30,15 @@ namespace SmuckoDome.Game.Modes
         public bool TieRound { get => Rounds.TieRound; set => Rounds.TieRound = value; }
         public int RoundN => Rounds.RoundN;
         public double RoundLeft => Rounds.RoundLeft;
+        static readonly System.Reflection.PropertyInfo RoundLeftProp = typeof(RoundMachine).GetProperty(nameof(RoundMachine.RoundLeft))!;
+        /// <summary>round_mode.gd round_left is a plain var games write (driveway_hockey: the goal pause stops the clock,
+        /// overtime adds 20 s). Core RoundMachine.RoundLeft has a private setter: written through reflection until Core
+        /// gets a public one (TODO-CORE).</summary>
+        public double RoundLeftVar
+        {
+            get => Rounds.RoundLeft;
+            set => RoundLeftProp.SetValue(Rounds, value);
+        }
         public RoundPhase Phase => Rounds.Phase;
         public bool SuddenDeath => Rounds.SuddenDeath;
         public bool Overtime => Rounds.Overtime;

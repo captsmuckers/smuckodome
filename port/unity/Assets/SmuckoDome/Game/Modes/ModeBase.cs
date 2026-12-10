@@ -176,7 +176,14 @@ namespace SmuckoDome.Game.Modes
         public void WallInLevel(double margin = 1.0, bool floor = false) => throw new NotImplementedException();
         /// <summary>mode.gd:255-273 level_box: the box round every static collider built so far.</summary>
         public Aabb LevelBox() => throw new NotImplementedException();
-        public void ResetProp(IProp prop, Vec3 pos) => throw new NotImplementedException();
+        /// <summary>mode.gd:276-280 reset_prop: teleport upright, zero velocities.</summary>
+        public void ResetProp(IProp prop, Vec3 pos)
+        {
+            prop.Position = pos;
+            prop.Rotation = System.Numerics.Quaternion.Identity;
+            prop.Velocity = Vec3.Zero;
+            prop.AngularVelocity = Vec3.Zero;
+        }
         /// <summary>mode.gd:283-287 pname_of.</summary>
         /// <summary>mode.gd:283-288 pname_of: the roster name, else the body's (a filler bot), else "someone".</summary>
         public string PNameOf(int pid)
@@ -212,7 +219,15 @@ namespace SmuckoDome.Game.Modes
                     o.Add(kv.Key);
             return o;
         }
-        public List<IPlayer> TeamPlayers(int t) => throw new NotImplementedException();
+        /// <summary>mode.gd:651-656 team_players.</summary>
+        public List<IPlayer> TeamPlayers(int t)
+        {
+            var o = new List<IPlayer>();
+            foreach (var kv in Game.PlayersByPeer)
+                if (kv.Value != null && Teams.Get(kv.Key, -1) == t)
+                    o.Add(kv.Value);
+            return o;
+        }
         public void AddScore(int pid, double n) => ModeScoring.Bump(Scoring.Scores, pid, n);
         /// <summary>mode.gd:561-564 give_vehicle.</summary>
         public IVehicle GiveVehicle(IPlayer p, string kind, Vec3 pos, double yaw = 0.0) => throw new NotImplementedException();
