@@ -1040,7 +1040,7 @@ The elev_* round labs run 150 s of sim at fixed 60 Hz; no sim speed-up per owner
 | P4-ART-04 | game.gd:887-987, 994-1056, 1066-1100, 1146-1190 (turn end, rotation/sudden death, ctl/pick/fix, event + state packing, results) | port/core/Artillery/Match.Net.cs | `Artillery.MatchCTests` | ART-03 | S | VM |
 | P4-ART-05 | terrain_mesh.gd:46-203 (vertex/normal/colour arrays per chunk) | port/core/Artillery/TerrainMesh.cs | `Artillery.TerrainMeshTests` (golden counts + hash per chunk, seed 4242) | Terrain | S | VM |
 | P4-ART-06 | labs.gd:542-694 (art_terrain) | port/tests/Artillery/TerrainLabTests.cs | the lab's asserts (check the overlap with TerrainGridTests first) | Terrain, Sim | S | VM |
-| P4-ART-07 | labs.gd:1-233, 695-709 + headless driver for art_ffa_2/4/6, art_empty, art_sudden, art_practice | port/tests/Artillery/MatchLabTests.cs (Match + Bot with no engine) | lab asserts in dotnet (bot-only labs need no engine) | ART-01..04 | M | VM |
+| P4-ART-07 **DONE** | labs.gd:1-233, 695-709 + headless driver for art_ffa_2/4/6, art_empty, art_sudden, art_practice | port/tests/Artillery/MatchLabTests.cs (Match + Bot with no engine) | `Artillery.MatchLabTests` 10 tests: Ffa x3 labs x2 seeds (`[Category("Slow")]`), Empty, Sudden, Practice, BotMatches (3 whole bot matches bit-exact, golden `artillery_match/bot_matches`) | ART-01..04 | M | VM |
 | P4-ART-08 | game.gd:29-163, 188-225, 237-383 (META/settings schema, Configure, BuildStatic park, spawn/bench/unstuck/hud/banner, welcome, server_start, practice_reset, audience) | Modes/Artillery/ArtilleryMode.cs | compiles; art_ffa_2 PlayMode | ART-02..04, S-FW, S-UI-PRE | M | PC |
 | P4-ART-09 | game.gd:988-1145 (11 rpcs) | ArtilleryMode.Net.cs + 11 INetMessage classes + MessageIds | NetHandshake-style PlayMode round trip | ART-04, S-NET | M | PC |
 | P4-ART-10 | view.gd:80-163, 240-276, 436-452 + terrain_mesh.gd:22-45 (terrain, chunks, hash checks, material) | Modes/Artillery/ArtilleryView.Terrain.cs, TerrainMeshView.cs | art_net (later) + screenshot | ART-05, ART-09 | M | PC |
@@ -1062,6 +1062,9 @@ exact port of Godot's SortArray introsort (`GodotIntroSort`), not GdSort.Custom 
 ties); (5) chunk/full hashes in the goldens are FNV-1a (the C# Terrain's documented choice), not Godot hash();
 (6) `_expected_squads` (226-236: Net.players, bots.gd fill) stays with the engine (ART-08); (7) opt() of an id with
 no META row errors in Godot (GODOT-BUG?: the `{"use": "bots"}` row has no id); C# returns null.
+ART-07 (done before ART-04, which it does not need for these labs): the pure part of practice_reset (game.gd:319-363)
+is `Match.PracticeReset` (the view/rpc part is `IMatchHost.OnPracticeReset`; ART-08 calls it); the labs run with the
+fake bot clock (deterministic), and `LabRound` in the test stands in for round_mode's play/post/practice flow.
 
 Notes: the GDScript labs drive the match through the mode object, and Match/Bot are pure, so ART-07 can run ffa/empty/sudden/practice headless in dotnet. Only art_weapons (jet/plate driving), art_human, art_guard (real inputs through rpcs) and art_net (processes) need Unity. RNG: Seeded + rng + hash() (LevelSeed 80-81); the goldens must use the Seeded port, not System.Random.
 

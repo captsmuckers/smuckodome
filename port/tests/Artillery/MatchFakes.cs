@@ -40,6 +40,7 @@ namespace SmuckoDome.Core.Tests.Artillery
         public void EndRound(List<int> ids) => Ends.Add(new List<int>(ids));
         public void OnEmit(object?[] ev) => Events.Add(ev);
         public void OnRoster() { }
+        public void OnPracticeReset() { }
         public void SendState() { }
         public long TicksUsec() { Clock += 250; return Clock; }
         public double BotSkill(int pid) => 0.35 + 0.65 * (double)((pid * 37) % 100) / 99.0;

@@ -107,6 +107,8 @@ namespace SmuckoDome.Core.Artillery
         void OnEmit(object?[] ev);
         /// <summary>_c_roster to the audience + view.set_roster (the squads were made).</summary>
         void OnRoster();
+        /// <summary>practice_reset's view.reset_match + set_terrain and the _c_reset rpc (the terrain is new).</summary>
+        void OnPracticeReset();
         /// <summary>round_tick's 30 Hz _send_state (packing: card P4-ART-04).</summary>
         void SendState();
         /// <summary>Time.get_ticks_usec(): the bot's search budget clock.</summary>

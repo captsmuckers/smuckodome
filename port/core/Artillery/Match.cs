@@ -90,6 +90,48 @@ namespace SmuckoDome.Core.Artillery
         /// <summary>The match's own generator (game.gd:123 _rng: first squad, wind).</summary>
         public GodotRng MatchRng => _rng;
 
+        /// <summary>game.gd:319-363 practice_reset (the pure part, ported for the headless art_practice lab, card
+        /// P4-ART-07): the decided match starts over: a fresh island (the same seed), no squads, units, hazards or
+        /// shots, the sea back down; the next round_tick makes the squads again. The view reset and the _c_reset rpc
+        /// are the host's (<see cref="IMatchHost.OnPracticeReset"/>); _fixed (the chunk repair log) is P4-ART-04's.</summary>
+        public void PracticeReset(int expectedSquads)
+        {
+            int sqN = Terrain != null ? Terrain.Squads : expectedSquads;
+            Terrain = new Terrain();
+            Terrain.Generate(GdVar.Str(Opt("map")), LevelSeed, sqN);
+            Squads.Clear();
+            Units.Clear();
+            Shots.Clear();
+            Props.Clear();
+            Stats.Clear();
+            Sea = Terrain.Sea0;
+            RotationN = 0;
+            Sudden = false;
+            SdRate = 0.0;
+            _sdStartSea = 0.0;
+            TurnN = 0;
+            TPhase = "wait";
+            Active = -1;
+            ActiveSq = -1;
+            Weapon = 0;
+            Fuse = 3;
+            ShotsLeft = 0;
+            Fired = false;
+            Charge = -1.0;
+            Ctl.Clear();
+            _prevB.Clear();
+            _jumpWait = -1.0;
+            _settleT = 0.0;
+            _rotHad.Clear();
+            _bot = null;
+            _aliveAtSettle = new List<int>();
+            _aliveTurnStart = new List<int>();
+            Watching = new List<int>();
+            _started = false;
+            Host.OnPracticeReset();
+            Lab?.OnEvent("practice_reset", new GdDict<string, object?>());
+        }
+
         /// <summary>game.gd:164-180 opt: lab_cfg, else the framework's setting / --set, else the META default.
         /// GODOT-BUG? an id with no META row runs into the {"use": "bots"} row (no "id") and errors; here: null.</summary>
         public object? Opt(string id)
