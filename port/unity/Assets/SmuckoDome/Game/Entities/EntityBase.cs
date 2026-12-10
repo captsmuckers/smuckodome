@@ -63,7 +63,7 @@ namespace SmuckoDome.Game.Entities
                 SnapshotReceiver.Follow(this, FollowRate, dt);
         }
 
-        public Vec3 Position
+        public virtual Vec3 Position
         {
             get => Rb.position.ToGd();
             set
@@ -95,7 +95,7 @@ namespace SmuckoDome.Game.Entities
             }
         }
 
-        public Vec3 Velocity
+        public virtual Vec3 Velocity
         {
             get => Rb.isKinematic ? Vec3.Zero : Rb.linearVelocity.ToGd();
             set { if (!Rb.isKinematic) Rb.linearVelocity = value.ToUnity(); }

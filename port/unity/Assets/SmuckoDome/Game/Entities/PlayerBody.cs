@@ -62,7 +62,7 @@ namespace SmuckoDome.Game.Entities
         /// <summary>player.gd:162 vehicle: the vehicle this player rides (null = on foot).</summary>
         public IVehicle? Vehicle => SeatedIn;
         public VehicleBody? SeatedIn { get; private set; }
-        public object? Climbing => null;
+        public object? Climbing => Mover != null && Mover.Climbing ? (object)Mover.S.Climb : null;
         public GdDict<string, double> Mods { get; } = new GdDict<string, double>();
         public int ButtonMask = -1;
         public bool FaceAim;
