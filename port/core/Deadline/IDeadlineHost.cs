@@ -98,6 +98,10 @@ namespace SmuckoDome.Core.Deadline
         void Impulse(int pid, int eid, Vector3 imp);
         /// <summary>p.knock(t).</summary>
         void Knock(int pid, double t);
+        /// <summary>p._release(): let go of what the body is carrying.</summary>
+        void Release(int pid);
+        /// <summary>p.eliminated = on (benched bodies are hidden and out of play) and p.knocked = 0 when on.</summary>
+        void SetEliminated(int pid, bool on);
         /// <summary>p.linear_velocity = v (game.gd:1208 drag of a grabbed / downed body).</summary>
         void SetVelocity(int pid, Vector3 v);
         /// <summary>p.mods["boost"] = k, or erase it when k == 1.0 (game.gd:_speed_fx 1266).</summary>

@@ -58,6 +58,15 @@ class FakeP:
 	var grab_target = null
 	var vehicle = null
 	var mods := {}
+	var eliminated := false
+	var calls: Array = []
+	func apply_central_impulse(v: Vector3) -> void:
+		calls.append(["imp", peer_id, 0, [v.x, v.y, v.z]])
+	func knock(t: float) -> void:
+		calls.append(["knock", peer_id, t])
+	func _release() -> void:
+		calls.append(["release", peer_id])
+		grab_target = null
 
 
 class FakeGame:
@@ -91,6 +100,9 @@ class FakeCrowd:
 		calls.append(["spawn", k, e.get("kind", ""), e.get("room", -1), hp, spd])
 		z[id] = {"id": id, "k": k, "hp": hp, "spd": spd, "stuck": 0.0, "far": 0.0}
 		return id
+	func blast(p: Vector2, r: float, dmg: float, push: float, by: int, how: String, stun := 0.6) -> Array:
+		calls.append(["blast", [p.x, p.y], r, dmg, push, by, how, stun])
+		return []
 	func kill(id: int, push: Vector2, by: int, how: String, quiet := false) -> void:
 		calls.append(["kill", id, [push.x, push.y], by, how, quiet])
 		z.erase(id)
@@ -162,6 +174,7 @@ static func add_player(m, pid: int, pos := Vector3.ZERO) -> Object:
 	p.eid = 100 + pid
 	p.pname = "P%d" % pid
 	p.global_position = pos
+	p.calls = m.log   # (one call log, in order)
 	m.game.players_by_peer[pid] = p
 	return p
 

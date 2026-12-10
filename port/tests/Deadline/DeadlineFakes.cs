@@ -48,6 +48,8 @@ namespace SmuckoDome.Core.Tests.Deadline
         public void Respawn(int pid, Vector3 pos) => Log.Add(new object?[] { "respawn", pid, V(pos) });
         public void Impulse(int pid, int eid, Vector3 imp) => Log.Add(new object?[] { "imp", pid, eid, V(imp) });
         public void Knock(int pid, double t) => Log.Add(new object?[] { "knock", pid, t });
+        public void Release(int pid) => Log.Add(new object?[] { "release", pid });
+        public void SetEliminated(int pid, bool on) { }
         public void SetVelocity(int pid, Vector3 v) => Log.Add(new object?[] { "vel", pid, V(v) });
         public void SetBoost(int pid, double k) => Log.Add(new object?[] { "boost", pid, k });
         public void SetButtonMask(int pid, int mask) => Log.Add(new object?[] { "mask", pid, mask });
@@ -70,7 +72,8 @@ namespace SmuckoDome.Core.Tests.Deadline
         public void Mark(int pid, int k) => Log.Add(new object?[] { "mark", pid, k });
         public void Refuse(int pid, int why, int mag, int fired) => Log.Add(new object?[] { "refuse", pid, why, mag, fired });
         public void Fired(int pid, int n, Vector3 to, int vis) => Log.Add(new object?[] { "fired", pid, n, V(to), vis });
-        public void Hurt(int pid, Vector3 from) => Log.Add(new object?[] { "hurt", pid, V(from) });
+        /// <summary>_c_hurt as the exporter logs it: locally on the host (pid 1, not dedicated), else the rpc.</summary>
+        public void Hurt(int pid, Vector3 from) => Log.Add(pid == 1 && !Dedicated ? new object?[] { "c_hurt", V(from) } : new object?[] { "rpc", pid, "_c_hurt", V(from), null, null });
         public void Award(int pid, string title, string kind) => Log.Add(new object?[] { "award", pid, title, kind });
         public void EndMatch() => Log.Add(new object?[] { "end_match" });
         public void DoorOpened(int door) => Log.Add(new object?[] { "door", door });
@@ -105,6 +108,12 @@ namespace SmuckoDome.Core.Tests.Deadline
             int r = Results[0];
             Results.RemoveAt(0);
             return r;
+        }
+
+        public List<int> Blast(Vector2 p, double r, double dmg, double push, int by, string how, double stun = 0.6)
+        {
+            _log.Add(new object?[] { "blast", new[] { p.X, p.Y }, r, dmg, push, by, how, stun });
+            return new List<int>();
         }
 
         public void Kill(int id, Vector2 push, int by, string how, bool quiet = false)

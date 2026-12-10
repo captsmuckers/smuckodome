@@ -103,6 +103,8 @@ namespace SmuckoDome.Core.Deadline
         int Spawn(int k, DlEntry entry, double hp, double spd);
         /// <summary>crowd.damage(id, dmg, push, by, how, stun): 0 = nothing, 1 = hit, 2 = killed (crowd.gd:411-440).</summary>
         int Damage(int id, double dmg, Vector2 push, int by, string how, double stun = 0.0);
+        /// <summary>crowd.blast(p, r, dmg, push, by, how, stun): the ids it touched (crowd.gd:468).</summary>
+        System.Collections.Generic.List<int> Blast(Vector2 p, double r, double dmg, double push, int by, string how, double stun = 0.6);
         /// <summary>crowd.kill(id, push, by, how, quiet) (crowd.gd:443).</summary>
         void Kill(int id, Vector2 push, int by, string how, bool quiet = false);
     }
