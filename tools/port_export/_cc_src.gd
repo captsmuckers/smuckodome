@@ -59,7 +59,7 @@ const FUNCS := [
 
 const SHIMS := """
 class FakeShape:
-	var shape = null
+	var shape = "capsule"   # (a real shape: set_meta("cc_shape", null) would remove the meta)
 
 
 class FakeP:

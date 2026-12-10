@@ -1444,7 +1444,7 @@ so nothing new to import (S-AUD bank). Texture: `level.png` (vote thumbnail) onl
 | P4-CC-06 **DONE** | exporter B: groups B1-B6 (+ animals.gd 1-69) | `tools/port_export/cc_animals.gd` (area `cc_animals`: animal kit, tick per kind, shove/ringout/comeback, balls, pen shrink, Pete, events, pack/unpack, bots with seeded rng) + golden | export runs | CC-01 | M | VM (Claude) |
 | P4-CC-07 **DONE** | B1 | `CcRules.Animals.cs` (+ `CcAnimals.cs` stats table) (as built: `CourtRules.Animals.cs`) | `CcRulesBTests` (kit/move/near) | CC-06, CC-02 | S | VM |
 | P4-CC-08 | B2 | `CcRules.AnimalTick.cs` | `CcRulesBTests` (tick per kind: 9 kinds x scripted inputs) | CC-07 | S | VM |
-| P4-CC-09 | B3 | `CcRules.Shove.cs` | `CcRulesBTests` (shove/ringout/comeback/balls) | CC-08 | S | VM |
+| P4-CC-09 **DONE** | B3 | `CcRules.Shove.cs` (as built: `CourtRules.Shove.cs`, + the state halves of `_to_pen`/`_make_animal`/`_make_human`, Respawn, ResetProp; built before CC-08, which calls it) | `CcRulesBTests` (shove/ringout/comeback/balls) | CC-08 | S | VM |
 | P4-CC-10 | B4 | `CcRules.Pen.cs` | `CcRulesBTests` (pen/pete sessions) | CC-09 | S | VM |
 | P4-CC-11 | B5 | `CcRules.Events.cs` | `CcRulesBTests` (events/results/pack) | CC-10 | S | VM |
 | P4-CC-12 | B6 | `CcRules.Bots.cs` | `CcRulesBTests` (bots: seeded) | CC-11 | S | VM |
