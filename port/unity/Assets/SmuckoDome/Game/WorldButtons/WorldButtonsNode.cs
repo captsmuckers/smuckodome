@@ -320,6 +320,9 @@ namespace SmuckoDome.Game.WorldButtons
             return "";
         }
 
+        /// <summary>Labs: forget pid's presses this second (world_buttons.gd _rate.erase(pid): a lab presses many buttons in one tick).</summary>
+        public void LabResetRate(int pid) => _rate.Remove(pid);
+
         public string PressKey(int pid, string key) => _all.TryGetValue(key, out var e) ? Press(pid, e.Tid, e.Bid) : "unknown";
 
         string Check(int pid, string tid, string bid, bool counted)

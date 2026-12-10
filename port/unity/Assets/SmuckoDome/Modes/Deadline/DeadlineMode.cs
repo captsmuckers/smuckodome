@@ -214,7 +214,7 @@ namespace SmuckoDome.Modes.Deadline
             R = new DeadlineRules(S, new DlHost(this), Crowd, Game.Rng, Grid);
             Seams = new DlEngineSeams(this, R);
             R.Seams = Seams;
-            Crowd.Mode = R;
+            Crowd.Mode = new DlCrowdHooks(this, R);
             R.Headless = !SmuckoDome.Game.World.Build.Draws || !Game.Net.HasLocalPlayer;
         }
 

@@ -48,6 +48,30 @@ namespace SmuckoDome.Modes.Deadline
         /// <summary>Labs: the server tells a client what to do.</summary>
         public void LabSend(int pid, DlLabGoMsg m) => SendTo(pid, m, Delivery.Reliable);
 
+        /// <summary>deadline_shift / smoke: the host is a bot too (game.gd:8245 _unwedge(1, bot_input(1, _bot_t))).</summary>
+        public void LabDriveHost(double dt) => Game.Inputs[1] = Unwedge(1, R.BotInput(1, _botT), dt);
+
+        /// <summary>game.gd:8323-8330 _lab_press: stand at the button's spot, aim, press (the server path).</summary>
+        public string LabPress(PlayerBody p, string bid, float side = 0f)
+        {
+            Respawn(p, WorldBtns.SpotFor("m|" + bid, 1.0) + new Vec3(side, 0.1f, 0));
+            RefreshBodies();
+            (WorldBtns as SmuckoDome.Game.WorldButtons.WorldButtonsNode)?.LabResetRate(p.PeerId);
+            WorldBtns.AimAt(p.PeerId, "m|" + bid);
+            string r = WorldBtns.Press(p.PeerId, "m", bid);
+            WorldBtns.AimAt(p.PeerId, "");
+            return r;
+        }
+
+        /// <summary>(labs: deadline_human_lag trust) the server's shot / camera rules on a scripted body view.</summary>
+        public Vec3 LabShootLine(DlBody p, double dmg) => ShootLine(p, dmg, 0.0, 1, 0, 26.0, 0.0);
+        public Vec2 LabAim(DlBody p, double deg) => AimAssist(p, Muzzle(p), deg);
+        public int LabCamState(DlBody p)
+        {
+            _camOk.Remove(p.Pid);
+            return CamState(p);
+        }
+
         /// <summary>Labs: the body view now (refreshed).</summary>
         public DlBody? LabBody(int pid)
         {

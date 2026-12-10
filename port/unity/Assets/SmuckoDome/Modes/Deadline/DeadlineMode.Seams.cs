@@ -192,3 +192,115 @@ namespace SmuckoDome.Modes.Deadline
         }
     }
 }
+
+namespace SmuckoDome.Modes.Deadline
+{
+    /// <summary>
+    /// The crowd's callbacks (Core ICrowdMode): Core's rules for all but PATIENT ZERO's moves (game.gd:4174-4219
+    /// crowd_boss: the stomp, the thrown desks and chairs (real props), the interns he calls in), which need entities.
+    /// </summary>
+    sealed class DlCrowdHooks : ICrowdMode
+    {
+        readonly DeadlineMode M;
+        readonly DeadlineRules R;
+        public DlCrowdHooks(DeadlineMode m, DeadlineRules r) { M = m; R = r; }
+        public System.Collections.Generic.IList<int> Boards => R.Boards;
+        public void TearBoard(int w, DlZed d) => R.TearBoard(w, d);
+        public void CrowdLanded(DlZed d) => R.CrowdLanded(d);
+        public void CrowdSwipe(DlZed d) => R.CrowdSwipe(d);
+        public void CrowdAttack(DlZed d) => R.CrowdAttack(d);
+        public bool CrowdGrabTick(DlZed d, double dt) => R.CrowdGrabTick(d, dt);
+        public void CrowdChargeHits(DlZed d) => R.CrowdChargeHits(d);
+        public void CrowdCrash(DlZed d) => R.CrowdCrash(d);
+        public void CrowdPop(DlZed d, int tgt) => R.CrowdPop(d, tgt);
+        public bool CrowdGrabStart(DlZed d, int tgt) => R.CrowdGrabStart(d, tgt);
+        public bool CrowdSees(DlZed d, int tgt) => R.CrowdSees(d, tgt);
+        public void CrowdChargeStart(DlZed d) => R.CrowdChargeStart(d);
+        public void CrowdBoss(DlZed d, int tgt, double td, double dt) => M.CrowdBoss(d, tgt, td, dt);
+        public void CrowdLegless(DlZed d) => R.CrowdLegless(d);
+        public void CrowdDied(DlZed d, int by, string how, Vec2 push) => R.CrowdDied(d, by, how, push);
+    }
+
+    public sealed partial class DeadlineMode
+    {
+        static double BossT(DlZed d, string k) => d.Boss.TryGetValue(k, out var v) && v != null ? Convert.ToDouble(v) : 0.0;
+
+        /// <summary>game.gd:4174-4219 crowd_boss.</summary>
+        public void CrowdBoss(DlZed d, int tgt, double td, double dt)
+        {
+            var b = d.Boss;
+            foreach (var k in b.Keys())
+                b[k] = BossT(d, k) - dt;
+            var at = new Vec2((float)d.X, (float)d.Z);
+            if (BossT(d, "stomp") <= 0.0 && td < 4.5)
+            {
+                b["stomp"] = 6.0;
+                foreach (var q in _bodyList)
+                {
+                    if (q.Eliminated)
+                        continue;
+                    var rel = new Vec2(q.Pos.X, q.Pos.Z) - at;
+                    float dist = rel.Length();
+                    if (dist < 5.0f)
+                    {
+                        var dir = dist > 0.05f ? rel / dist : new Vec2(1, 0);
+                        R.Host.Impulse(q.Pid, 0, new Vec3(dir.X, 0.7f, dir.Y) * 8.0f * (float)q.Mass);
+                        R.Host.Knock(q.Pid, 0.9);
+                        if (dist < 2.6f)
+                        {
+                            R.HurtKind = "STOMP";
+                            R.Hurt(q.Pid, 1, at, 1.0, 2.0);
+                        }
+                    }
+                }
+                Crowd.Blast(at, 3.0, 0.0, 6.0, 0, "boom", 0.5);
+                R.Host.Boom(0, new Vec3((float)d.X, 0.2f, (float)d.Z), "stomp");
+            }
+            else if (BossT(d, "throw") <= 0.0 && td < 18.0 && td > 3.0)
+            {
+                b["throw"] = 7.0;
+                var body = R.Host.Body(tgt);
+                var tp = body != null ? new Vec2(body.Pos.X, body.Pos.Z) : at;
+                var n = (tp - at).Normalized();
+                var from = new Vec3((float)d.X, 3.6f, (float)d.Z) + new Vec3(n.X, 0, n.Y) * 1.4f;
+                double T = Math.Clamp(td / 14.0, 0.5, 1.2);
+                var to = new Vec3(tp.X, 0.5f, tp.Y);
+                var v = new Vec3((float)((to.X - from.X) / T), (float)((to.Y - from.Y) / T + 0.5 * 9.8 * T), (float)((to.Z - from.Z) / T));
+                bool chair = Game.Rng.Randf() < 0.5;
+                var size = chair ? new Vec3(0.6f, 0.9f, 0.6f) : new Vec3(1.2f, 0.7f, 0.6f);
+                var data = new GdDict<string, object?>
+                {
+                    ["name"] = chair ? "Desk chair" : "Desk", ["mass"] = chair ? 10.0 : 22.0, ["fragility"] = 0.0,
+                    ["vel"] = new System.Collections.Generic.List<object?> { (double)v.X, (double)v.Y, (double)v.Z },
+                    ["parts"] = new System.Collections.Generic.List<object?> { new GdDict<string, object?> { ["shape"] = "box",
+                        ["size"] = new System.Collections.Generic.List<object?> { (double)size.X, (double)size.Y, (double)size.Z },
+                        ["color"] = new System.Collections.Generic.List<object?> { 0.4, 0.3, 0.2 } } },
+                    ["model"] = chair ? "furniture/chairDesk" : "furniture/desk",
+                };
+                var e = Gs.SpawnAt("prop", from, System.Numerics.Quaternion.Identity, data);
+                if (e is SmuckoDome.Game.Entities.EntityBase eb)
+                {
+                    eb.Meta["last_toucher"] = 0L;
+                    eb.Meta["ceo"] = true;
+                }
+                S.CeoProps.Add((e.Eid, S.Now + 12.0));
+                FxAllSound("kart_spin", from, 1.0, 0.7, 0);
+            }
+            else if (BossT(d, "call") <= 0.0)
+            {
+                b["call"] = 20.0;
+                int n = 0;
+                foreach (var en in S.Entries)
+                {
+                    if (n >= 4 || !S.RoomOpen[en.Room])
+                        continue;
+                    if (en.Pos.DistanceTo(at) < 16.0f)
+                    {
+                        Crowd.Spawn((int)ZKind.Intern, en, DeadlineRules.HpFor(S.RoundNo), CrowdTables.Jog);
+                        n++;
+                    }
+                }
+            }
+        }
+    }
+}
