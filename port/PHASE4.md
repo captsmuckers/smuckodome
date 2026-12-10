@@ -1022,9 +1022,9 @@ The elev_* round labs run 150 s of sim at fixed 60 Hz; no sim speed-up per owner
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-ART-01 | bot.gd:1-294 | port/core/Artillery/Bot.cs | `Artillery.BotTests` (golden `artillery`: seeded decisions on the test map) | Sim, Weapons, Core.Bots | M | VM |
-| P4-ART-02 | game.gd:164-189, 226-236, 384-565 (settings, squads, _start_match, hazards, props, roster, units) | port/core/Artillery/Match.cs (+ MatchTypes.cs) | `Artillery.MatchATests` (golden: squads/units/props after start for seeds) | Sim, Terrain, Names | M | VM |
-| P4-ART-03 | game.gd:566-886 (round_tick phases, step world, drown/hurt, control, fire, explode) | port/core/Artillery/Match.Turn.cs | `Artillery.MatchBTests` (golden: event streams for scripted turns) | ART-02 | M | VM |
+| P4-ART-01 **DONE** | bot.gd:1-294 | port/core/Artillery/Bot.cs | `Artillery.BotTests` 1 test, 12 seeded first turns (golden `artillery_match/bot_think`: decision + every tick's controls) | Sim, Weapons, Core.Bots | M | VM |
+| P4-ART-02 **DONE** | game.gd:164-189, 226-236, 384-565 (settings, squads, _start_match, hazards, props, roster, units) | port/core/Artillery/Match.cs (+ MatchTypes.cs) | `Artillery.MatchATests` 2 tests (golden `artillery_match/{opt,start}`: 6 settings sets, 10 starts) | Sim, Terrain, Names | M | VM |
+| P4-ART-03 **DONE** | game.gd:566-886 (round_tick phases, step world, drown/hurt, control, fire, explode) + 887-985 (turn end, next turn, rotation) | port/core/Artillery/Match.Turn.cs | `Artillery.MatchBTests` 1 test, 6 scripted sessions up to 12,000 ticks (golden `artillery_match/sessions`: events, lab events, state every 90 ticks) | ART-02 | M | VM |
 | P4-ART-04 | game.gd:887-987, 994-1056, 1066-1100, 1146-1190 (turn end, rotation/sudden death, ctl/pick/fix, event + state packing, results) | port/core/Artillery/Match.Net.cs | `Artillery.MatchCTests` | ART-03 | S | VM |
 | P4-ART-05 | terrain_mesh.gd:46-203 (vertex/normal/colour arrays per chunk) | port/core/Artillery/TerrainMesh.cs | `Artillery.TerrainMeshTests` (golden counts + hash per chunk, seed 4242) | Terrain | S | VM |
 | P4-ART-06 | labs.gd:542-694 (art_terrain) | port/tests/Artillery/TerrainLabTests.cs | the lab's asserts (check the overlap with TerrainGridTests first) | Terrain, Sim | S | VM |
@@ -1038,6 +1038,18 @@ The elev_* round labs run 150 s of sim at fixed 60 Hz; no sim speed-up per owner
 | P4-ART-14 | view.gd:1001-1203 (camera, input, weapon pick, UI panel) | ArtilleryView.Input.cs | art_human | ART-11, S-UI-MODE | M | PC |
 | P4-ART-15 | labs art_weapons, art_human, art_guard (labs.gd:235-430) | Tests/PlayMode/ArtilleryLabTests.cs | lab asserts | ART-08, ART-09, ART-14 | M | PC |
 | P4-ART-16 | lab art_net (labs.gd:463-541) + settings + smoke | ArtilleryLabTests.cs + S-SMOKE (`--mode=artillery`, 2 clients) | lab asserts | ART-10, S-SMOKE | M | PC |
+
+Done notes (P4-ART-01..03, 2026-12-09): exporter `tools/port_export/artillery_match.gd`, golden area `artillery_match`.
+Judgement calls: (1) the engine side is one interface, `IMatchHost` (everyone, names, bot/away/body checks, Net.players,
+Net.lab, settings, announce/log, end_round, the emit sink, roster/state hooks, the bot's clock, BotBrain.skill, global
+random) plus `IMatchLab` (labs.gd hooks); (2) `_end_turn`/`_next_turn`/`_on_rotation` (887-985) went into ART-03 because
+round_tick's settle needs them: ART-04 keeps ctl/pick/fix requests, state packing and results; (3) the bot's
+per-tick search budget reads `IMatchHost.TicksUsec` (wall clock in play; the goldens use a fake clock, +250 us a
+read, so they are deterministic); (4) the bot's coarse-shot sort has hundreds of tied scores, so Bot.cs carries an
+exact port of Godot's SortArray introsort (`GodotIntroSort`), not GdSort.Custom (stable, differs past 16 rows with
+ties); (5) chunk/full hashes in the goldens are FNV-1a (the C# Terrain's documented choice), not Godot hash();
+(6) `_expected_squads` (226-236: Net.players, bots.gd fill) stays with the engine (ART-08); (7) opt() of an id with
+no META row errors in Godot (GODOT-BUG?: the `{"use": "bots"}` row has no id); C# returns null.
 
 Notes: the GDScript labs drive the match through the mode object, and Match/Bot are pure, so ART-07 can run ffa/empty/sudden/practice headless in dotnet. Only art_weapons (jet/plate driving), art_human, art_guard (real inputs through rpcs) and art_net (processes) need Unity. RNG: Seeded + rng + hash() (LevelSeed 80-81); the goldens must use the Seeded port, not System.Random.
 

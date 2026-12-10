@@ -1,0 +1,8 @@
+{"area":"artillery_match","case":"opt","count":6,"generator":"tools/port_export/artillery_match.gd","source":"games/artillery/game.gd","items":[
+{"id":"opt {}","in":{"cfg":{}},"out":{"opt":{"map":"island","turn_time":30,"units":0,"hp":100,"sd_rotations":6,"retreat":3,"hazards":"normal","wind":"normal"},"units_per_squad":[4,4,4,3,3,3,3]}},
+{"id":"opt {\"units\":2}","in":{"cfg":{"units":2}},"out":{"opt":{"map":"island","turn_time":30,"units":2,"hp":100,"sd_rotations":6,"retreat":3,"hazards":"normal","wind":"normal"},"units_per_squad":[2,2,2,2,2,2,2]}},
+{"id":"opt {\"units\":9}","in":{"cfg":{"units":9}},"out":{"opt":{"map":"island","turn_time":30,"units":9,"hp":100,"sd_rotations":6,"retreat":3,"hazards":"normal","wind":"normal"},"units_per_squad":[6,6,6,6,6,6,6]}},
+{"id":"opt {\"units\":-1}","in":{"cfg":{"units":-1}},"out":{"opt":{"map":"island","turn_time":30,"units":-1,"hp":100,"sd_rotations":6,"retreat":3,"hazards":"normal","wind":"normal"},"units_per_squad":[4,4,4,3,3,3,3]}},
+{"id":"opt {\"map\":\"test\",\"turn_time\":15}","in":{"cfg":{"turn_time":15,"map":"test"}},"out":{"opt":{"map":"test","turn_time":15,"units":0,"hp":100,"sd_rotations":6,"retreat":3,"hazards":"normal","wind":"normal"},"units_per_squad":[4,4,4,3,3,3,3]}},
+{"id":"opt {\"hazards\":\"lots\",\"wind\":\"off\"}","in":{"cfg":{"hazards":"lots","wind":"off"}},"out":{"opt":{"map":"island","turn_time":30,"units":0,"hp":100,"sd_rotations":6,"retreat":3,"hazards":"lots","wind":"off"},"units_per_squad":[4,4,4,3,3,3,3]}}
+]}
