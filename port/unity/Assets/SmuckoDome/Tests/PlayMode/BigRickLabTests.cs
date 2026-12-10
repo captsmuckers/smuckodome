@@ -93,6 +93,8 @@ namespace SmuckoDome.Tests.PlayMode
                 var gs = srv.Session;
                 gs.ServerLoadMode("big_rick");
                 var m = (BigRickMode)gs.Mode!;
+                var said = new System.Collections.Generic.List<string>();
+                gs.Announced += (t, big) => said.Add(t);
                 for (int i = 0; i < 30; i++) gs.Tick();
                 yield return null;
                 var s = m.S;
@@ -104,6 +106,9 @@ namespace SmuckoDome.Tests.PlayMode
                 string phase0 = m.Phase.ToString();
                 double total = s.Total;
                 var poses = new System.Collections.Generic.HashSet<string>();
+                var kinds = new System.Collections.Generic.HashSet<string>();
+                int marksMax = 0;
+                (string Mesh, double Half, double Scale, double Yaw)? wedge = null;
                 var sts = new System.Collections.Generic.HashSet<string>();
                 double rickMoved = 0;
                 var r0 = s.RickPos;
@@ -114,6 +119,18 @@ namespace SmuckoDome.Tests.PlayMode
                         gs.Tick();
                         poses.Add(m.Rick.Pose);
                         sts.Add(s.St);
+                        if (m.Decals != null)
+                        {
+                            int vis = 0;
+                            foreach (var mk in m.Decals.Marks)
+                                if (mk.Visible)
+                                {
+                                    vis++;
+                                    kinds.Add(mk.Kind);
+                                    if (mk.Kind == "wedge" && wedge == null) wedge = (mk.Mesh, mk.HalfDeg, mk.Scale.X, mk.Yaw);
+                                }
+                            marksMax = Math.Max(marksMax, vis);
+                        }
                     }
                     rickMoved = Math.Max(rickMoved, Vec3.Distance(r0, s.RickPos));
                     if (sec % 8 == 7) yield return null;
@@ -141,11 +158,101 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.Greater(dealt, 0.0, "food landed: AWAKE dropped");
                 Assert.Greater(m.DecalsGot, 0, "Rick attacked (red marks)");
                 Assert.Greater(poses.Count, 1, "his body showed the rules' poses");
+                Debug.Log("PCLAB big_rick_said: " + string.Join(" | ", said));
+                Debug.Log(GdFormat.F("PCLAB big_rick_view: marks max %d, kinds [%s], a wedge mesh %s half %.0f scale %.2f yaw %.2f; bar aw %.3f target %.3f flashes %d course %d; zzz %d",
+                    (long)marksMax, string.Join(",", kinds), wedge?.Mesh ?? "-", wedge?.Half ?? -1, wedge?.Scale ?? -1, wedge?.Yaw ?? -9, m.Bar?.Aw ?? -1, m.Bar?.AwTarget ?? -1, (long)(m.Bar?.Flashes ?? -1), (long)(m.Bar?.Course ?? -1), (long)m.ZzzN));
+                Assert.Greater(marksMax, 0, "the host's screen drew Rick's marks");
+                Assert.IsTrue(wedge != null && wedge.Value.Mesh == "fan" && wedge.Value.Half > 0, "a red wedge is drawn as a fan of its half-angle");
+                Assert.IsNotNull(m.Bar, "the boss bar was fed");
+                Assert.GreaterOrEqual(m.Bar!.Flashes, 1, "the 66% notch flashed as AWAKE passed it");
+                CollectionAssert.Contains(said, "APPETIZERS DONE", "the course end is game.gd's _round_result_text (RoundResultTextInstead)");
             }
             finally
             {
                 BigRickMode.LabOverride = "";
             }
+        }
+
+        static IEnumerator RunLab(string lab, double maxSecs, string want = "ok", string key = "result")
+        {
+            BigRickMode.LabOverride = lab;
+            try
+            {
+                using var srv = SessionPeer.Server(7845, dedicated: false, modes: new ModeRegistry());
+                srv.Manual = true;
+                var gs = srv.Session;
+                gs.ServerLoadMode("big_rick");
+                var m = (BigRickMode)gs.Mode!;
+                int ticks = 0;
+                while (!m.LabDone && ticks < maxSecs * 60)
+                {
+                    for (int i = 0; i < 240 && !m.LabDone; i++, ticks++)
+                        gs.Tick();
+                    yield return null;
+                }
+                var d = new GdDict<string, object?>();
+                foreach (var kv in m.LabM)
+                    d[kv.Key] = kv.Value is int i32 ? (long)i32 : kv.Value;
+                Debug.Log("PCLAB " + lab + ": " + GdJson.Stringify(d) + " game_s=" + (ticks / 60.0).ToString("F1"));
+                Assert.IsTrue(m.LabDone, lab + " never reported: " + GdJson.Stringify(d));
+                Assert.AreEqual(want, m.LabM.Get(key, ""), lab + ": " + GdJson.Stringify(d));
+            }
+            finally
+            {
+                BigRickMode.LabOverride = "";
+            }
+        }
+
+        /// <summary>P4-BR-23 boss_run: a whole 3-course match, 3 lab bots + the host (Godot this PC: verdict ok, loss,
+        /// 17 mouth hits, 205 s).</summary>
+        [UnityTest] public IEnumerator Run() => RunLab("boss_run", 260, "ok", "verdict");
+        /// <summary>P4-BR-23 boss_scale: 12 players.</summary>
+        [UnityTest] public IEnumerator Scale12() => RunLab("boss_scale", 260, "ok", "verdict");
+        /// <summary>P4-BR-23 boss_scale_16: 16 players.</summary>
+        [UnityTest] public IEnumerator Scale16() => RunLab("boss_scale_16", 260, "ok", "verdict");
+        /// <summary>P4-BR-19 boss_mouth (Godot this PC: ok; 5m / 8m / 12m / deck 1.0, raw 0.93 / 0.8 / 0.8, belly 0 in, 10
+        /// boops).</summary>
+        [UnityTest] public IEnumerator Mouth() => RunLab("boss_mouth", 900);
+        /// <summary>P4-BR-19 boss_mouth_reach (Godot: ok; every spot hit 1.0; idle mouth 3.36).</summary>
+        [UnityTest] public IEnumerator MouthReach() => RunLab("boss_mouth_reach", 600);
+        /// <summary>P4-BR-21 boss_tells (Godot: ok; every attack hits its still bots only).</summary>
+        [UnityTest] public IEnumerator Tells() => RunLab("boss_tells", 120);
+        /// <summary>P4-BR-22 boss_snack (Godot: ok; A rescued, B eaten and spat inside, C fed 12.0 dmg in 1 try).</summary>
+        [UnityTest] public IEnumerator Snack() => RunLab("boss_snack", 120);
+        /// <summary>P4-BR-20 boss_keg (MAIN COURSE): every distance's stream can reach his mouth; he tips in time with a small
+        /// crew, a bot on the PUMP button, and a crowd (Godot this PC: ok, small 10.5 s, pumped 4.9 s, crowd 17.4 s,
+        /// psi_max 1.0, button_press "").</summary>
+        [UnityTest] public IEnumerator Keg() => RunLab("boss_keg", 200);
+        /// <summary>P4-BR-23 boss_leave: one of four leaves 3 s in; a 3-crew Rick at the same AWAKE %.</summary>
+        [UnityTest] public IEnumerator Leave() => RunLab("boss_leave", 30);
+
+        /// <summary>P4-BR-23 big_rick_settings (round_settings_lab.gd: DIFFICULTY applies to the level): HARD in the store,
+        /// then the reload a setting's change does, gives a bigger Big Rick (DIFFICULTY_HP 1.35).</summary>
+        [UnityTest]
+        public IEnumerator Settings()
+        {
+            MemorySettings.Process.Clear();
+            using var srv = SessionPeer.Server(7845, dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            srv.Session.ServerLoadMode("big_rick");
+            var store = srv.Session.PrematchN!.Store;
+            var rows = new System.Collections.Generic.List<string>();
+            foreach (var r in store.Rows())
+                rows.Add(r.Id);
+            var m0 = (BigRickMode)srv.Session.Mode!;
+            for (int i = 0; i < 30; i++) srv.Session.Tick();
+            double before = m0.S.Total;
+            store.Values["difficulty"] = "hard";
+            srv.Session.PrematchN!.Clock.Switching = true;
+            srv.Session.ServerLoadMode("big_rick");
+            var m1 = (BigRickMode)srv.Session.Mode!;
+            for (int i = 0; i < 30; i++) srv.Session.Tick();
+            double after = m1.S.Total;
+            Debug.Log(GdFormat.F("PCLAB big_rick_settings: rows=%s hp normal %.1f, hard %.1f (x%.3f), difficulty %s", string.Join(",", rows), before, after, after / before, m1.S.Difficulty));
+            CollectionAssert.Contains(rows, "difficulty");
+            Assert.AreEqual("hard", m1.S.Difficulty);
+            Assert.AreEqual(1.35, after / before, 0.001, "HARD: 135% AWAKE");
+            yield return null;
         }
     }
 }

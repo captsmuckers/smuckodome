@@ -16,7 +16,9 @@ namespace SmuckoDome.Modes.BigRick
     /// too): the status (_cl), the ground marks (_cdec, aged locally), the sounds and Rick's lines (counted per event: the
     /// sound bank and the game folder's .ogg are BR-17), _c_clear / _c_jiggle / _c_hop / _c_shake (the trauma is kept as a
     /// value: TODO-L2 on the rig); a client's Rick follows the rent prop (_follow_rick: position, yaw, pose | restart);
-    /// prompt_for, button_lit. The decals' and the stars' drawing, the boss bar and the client fx are BR-17 / BR-18.
+    /// prompt_for, button_lit, led_text (BR-16 / 17). The view (BR-17 / 18): the marks and stars (<see cref="BrDecals"/>),
+    /// the client fx (Zzz, the shake's decay, the eaten player hidden), the pump handles' stroke, the boss bar
+    /// (<see cref="BossBar"/>). The host's view ticks with its server tick; a client's every frame.
     /// </summary>
     public sealed partial class BigRickMode
     {
@@ -27,6 +29,13 @@ namespace SmuckoDome.Modes.BigRick
         public readonly GdDict<string, int> FxN = new GdDict<string, int>();
         public int StatusGot, DecalsGot;
         public double Trauma, ClT;
+        public BrDecals? Decals;
+        public BossBar? Bar;
+        /// <summary>(the Zzz over him once he's out: ages; TODO-L2 3D text)</summary>
+        public readonly List<double> Zs = new List<double>();
+        public int ZzzN, HiddenPid;
+        double _zzzT;
+        readonly double[] _bob = { 0.0, 0.0 };
         readonly List<IDisposable> _subs = new List<IDisposable>();
 
         void NetSetup()
@@ -52,6 +61,8 @@ namespace SmuckoDome.Modes.BigRick
                 case BrStatusMsg st:
                     Cl = st;
                     StatusGot++;
+                    if (!Game.Roster.Dedicated)
+                        (Bar ??= new BossBar()).Feed(st, Game.Net.MyId);
                     break;
                 case BrDecalMsg d:
                     CDec.Add((d, 0.0));
@@ -76,21 +87,107 @@ namespace SmuckoDome.Modes.BigRick
             }
         }
 
-        /// <summary>game.gd:1580-1592 _process: a client's Rick follows the rent prop; the decals age.</summary>
+        /// <summary>game.gd:1580-1598 _process: a client's Rick follows the rent prop; then (every drawing peer) the view.</summary>
         public override void ClientFrame(double dt)
         {
-            if (!Game.IsServer)
-            {
-                FollowRick();
-                Rick.Step(dt);
-            }
+            if (Game.IsServer)
+                return;
+            FollowRick();
+            Rick.Step(dt);
+            ViewProcess(dt);
+        }
+
+        /// <summary>(the host's view ticks with its server tick, as Godot's _process at --fixed-fps)</summary>
+        void HostViewTick(double dt)
+        {
+            if (!Game.Roster.Dedicated)
+                ViewProcess(dt);
+        }
+
+        void ViewProcess(double dt)
+        {
             if (Game.Roster.Dedicated)
                 return;
             ClT += dt;
             for (int i = 0; i < CDec.Count; i++)
                 CDec[i] = (CDec[i].D, CDec[i].Age + dt);
             CDec.RemoveAll(d => d.Age >= d.D.T);
-            Trauma = Math.Max(0.0, Trauma - dt * 1.5);
+            Decals ??= new BrDecals(transform);
+            Decals.Draw(CDec, ClT);
+            Decals.DrawStars(Cl?.Dn ?? new List<int>(), pid => Game.PlayersByPeer.TryGetValue(pid, out var p) && p.Valid ? ((EntityBase)p).DrawnPosition : (Vec3?)null, ClT);
+            ClientFx(dt);
+            var pu = Cl?.Pu ?? new[] { false, false };
+            for (int i = 0; i < Handles.Count; i++)
+            {
+                bool on = i < pu.Length && pu[i];
+                _bob[i] = on ? (_bob[i] + dt * 2.2) % 1.0 : Math.Max(0.0, _bob[i] - dt * 2.0);
+                var lp = Handles[i].localPosition;
+                Handles[i].localPosition = new UnityEngine.Vector3(lp.x, (float)(R.Kegs[i].Y + 1.65 - 0.24 * Math.Sin(_bob[i] * Math.PI)), lp.z);
+            }
+            Bar?.Tick(dt);
+        }
+
+        /// <summary>game.gd:1600-1640 _client_fx: the Zzz once he's out, the shake's decay, whoever is in his mouth hidden
+        /// (the beer shader on the hoses' water is TODO-L2).</summary>
+        void ClientFx(double dt)
+        {
+            if (Cl != null && Cl.Won)
+            {
+                _zzzT -= dt;
+                if (_zzzT <= 0.0)
+                {
+                    _zzzT = 0.8;
+                    Zs.Add(0.0);
+                    ZzzN++;
+                }
+            }
+            for (int i = 0; i < Zs.Count; i++)
+                Zs[i] += dt;
+            Zs.RemoveAll(z => z > 3.0);
+            if (Trauma > 0.001)
+                Trauma = Math.Max(0.0, Trauma - dt * 2.5);
+            int eat = Cl?.Eat ?? 0;
+            if (eat != HiddenPid)
+            {
+                SetLooks(HiddenPid, true);
+                HiddenPid = eat;
+            }
+            if (eat != 0)
+                SetLooks(eat, false);
+        }
+
+        void SetLooks(int pid, bool on)
+        {
+            if (pid == 0 || !Game.PlayersByPeer.TryGetValue(pid, out var p) || !(p is PlayerBody pb) || !pb.Valid)
+                return;
+            for (int c = 0; c < pb.transform.childCount; c++)
+            {
+                var ch = pb.transform.GetChild(c);
+                if (ch.name.StartsWith("look_", StringComparison.Ordinal))
+                    ch.gameObject.SetActive(on);
+            }
+        }
+
+        /// <summary>game.gd:3140-3154 led_text: each keg's pressure LED.</summary>
+        public override SmuckoDome.Game.WorldButtons.LedText? LedTextFor(string lid)
+        {
+            if (!lid.StartsWith("psi", StringComparison.Ordinal))
+                return null;
+            int i = int.Parse(lid.Substring(3));
+            if (Cl == null || !Cl.Kg)
+                return new SmuckoDome.Game.WorldButtons.LedText { Text = "OFF", Color = new Rgba(0.45f, 0.45f, 0.45f) };
+            double v = i < Cl.Pr.Length ? Cl.Pr[i] : 0.0;
+            if (v >= 0.95)
+                return new SmuckoDome.Game.WorldButtons.LedText { Text = "FULL", Color = new Rgba(0.4f, 1.0f, 0.35f) };
+            if (v > 0.02)
+                return new SmuckoDome.Game.WorldButtons.LedText { Text = GdFormat.F("PSI %d", (long)Math.Round(v * 100.0)), Color = new Rgba(1.0f, 0.8f, 0.25f) };
+            return new SmuckoDome.Game.WorldButtons.LedText { Text = "PUMP", Color = ClT % 1.0 < 0.6 ? new Rgba(1.0f, 0.45f, 0.2f) : new Rgba(0.5f, 0.25f, 0.1f) };
+        }
+
+        void OnGUI()
+        {
+            if (Bar != null && !Game.Roster.Dedicated)
+                Bar.Draw();
         }
 
         /// <summary>game.gd:1671-1676 _follow_rick.</summary>
@@ -162,6 +259,7 @@ namespace SmuckoDome.Modes.BigRick
 
         void OnDestroy()
         {
+            Decals?.Cleanup();
             foreach (var s in _subs) s.Dispose();
             _subs.Clear();
         }

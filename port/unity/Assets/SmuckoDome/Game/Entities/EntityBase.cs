@@ -19,6 +19,8 @@ namespace SmuckoDome.Game.Entities
     public abstract class EntityBase : MonoBehaviour, IEntity, IPuppet
     {
         protected Rigidbody Rb = null!;
+        /// <summary>collision_layer / collision_mask on or off as a whole (Godot: both set to 0, e.g. a held tool).</summary>
+        public bool Collides { get => Rb.detectCollisions; set => Rb.detectCollisions = value; }
         public IGame Game = null!;
 
         public int Eid { get; set; }

@@ -186,7 +186,7 @@ namespace SmuckoDome.Tests.PlayMode
             for (int i = 0; i < 60; i++) gs.Tick();
             yield return null;
             int t0 = CritterCourtMode.TeamIdsOf(m, 0), t1 = CritterCourtMode.TeamIdsOf(m, 1);
-            int covers = m.CoverProps.Count, golds = m.S.Golds.Count, size = m.S.SizeI, bots = m.S.MyBots.Count;
+            int covers = m.CoverProps.Count, coverItems = m.CoverItems.Count, golds = m.S.Golds.Count, size = m.S.SizeI, bots = m.S.MyBots.Count;
             int ticks = 0;
             while (ticks < 60 * 40 && m.S.Shots < 4)
             {
@@ -204,7 +204,7 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(3, bots, "three filler bots with the host");
             Assert.AreEqual(0, size, "4 players: the small court");
             // (no lab: the level seed is random, so the cover is generated for (seed, round, size) unless the seed is 0)
-            Assert.AreEqual(m.CoverItems.Count, covers, "every cover item laid as a prop");
+            Assert.AreEqual(coverItems, covers, "every cover item laid as a prop");   // (read together: a later round lays new cover)
             Assert.GreaterOrEqual(covers, 4, "cover on both halves");
             if (m.LevelSeed == 0)
                 Assert.AreEqual(6, covers, "the classic cover: two bushes and a chair a side");

@@ -27,8 +27,7 @@ namespace SmuckoDome.Modes.BigRick
     /// (pose | restart &lt;&lt; 5 in its state), _push_rick, _lab_bots and round_mode's _drive_bots, the status every 0.2 s
     /// when it changed, and the mode hooks (slap, falls, buttons, bench, results, voice, unstuck, prompts).
     /// NOT here: voice_range_boost has no engine twin yet (counted); --br-seed / --br-course / --br-bots / --br-do (the
-    /// screenshot flags, _debug_start / _debug_tick); the course-result announcement is the round machine's own text
-    /// ("Round N: ...", not "APPETIZERS DONE": RoundMachine has no _round_result_text hook).
+    /// screenshot flags, _debug_start / _debug_tick). The course-result text is Core's (RoundResultTextInstead).
     /// </summary>
     public sealed partial class BigRickMode
     {
@@ -50,6 +49,7 @@ namespace SmuckoDome.Modes.BigRick
         {
             W = new RickWorld(Game.Rng, () => Gs.ReserveEid());
             S.RickPos = R.RickHome;
+            Rounds.RoundResultTextInstead = () => R.RoundResultText(S);   // (game.gd:540 _round_result_text)
         }
 
         public PlayerBody? PlayerOf(int pid) => Game.PlayersByPeer.TryGetValue(pid, out var p) && p is PlayerBody pb && pb.Valid ? pb : null;
@@ -155,11 +155,31 @@ namespace SmuckoDome.Modes.BigRick
                 var t = kv.Value;
                 if (t.Freeze != e.Freeze) e.Freeze = t.Freeze;
                 if (t.Pos != e.Position) e.Position = t.Pos;
+                var fwd = Vec3.Transform(new Vec3(0, 0, -1), e.Rotation);
+                if (Vec3.DistanceSquared(t.Fwd, fwd) > 1e-8 && t.Fwd.LengthSquared() > 1e-6)
+                    e.Rotation = LookAlong(t.Fwd);   // (a held hose: _place_hose's Basis.looking_at(flat))
                 if (t.Vel != e.Velocity && !e.Freeze) e.Velocity = t.Vel;
                 e.LastV = t.LastV;
                 if (e is PropBody pr && pr.State != t.State) pr.State = t.State;
             }
+            for (int i = 0; i < S.Hoses.Count && i < 2; i++)
+                if (S.HoseBy[i] != 0 && EntOf(S.Hoses[i].Eid) is EntityBase he && he.Collides)
+                    he.Collides = false;   // (game.gd:3160-3161 _take_hose: collision layer and mask 0, for good)
             RunCalls();
+        }
+
+        /// <summary>Basis.looking_at(dir, UP): -Z along dir.</summary>
+        static Quat LookAlong(Vec3 dir)
+        {
+            var f = Vec3.Normalize(dir);
+            var z = -f;
+            var x = Vec3.Cross(Vec3.UnitY, z);
+            if (x.LengthSquared() < 1e-8)
+                x = Vec3.UnitX;
+            x = Vec3.Normalize(x);
+            var y = Vec3.Cross(z, x);
+            var m = new System.Numerics.Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1);
+            return Quat.Normalize(Quat.CreateFromRotationMatrix(m));
         }
 
         // ================================================================== the call log
@@ -231,8 +251,15 @@ namespace SmuckoDome.Modes.BigRick
                         Boosts[c.Pid] = c.F;   // (voice_range_boost: no engine twin yet)
                         break;
                     case RickCallKind.Throw:
-                        if (PlayerOf(c.Pid) is PlayerBody tp && tp.GrabTarget != null)
+                        if (PlayerOf(c.Pid) is PlayerBody tp && tp.GrabTarget is EntityBase held)
+                        {
                             tp.Throw(c.F);
+                            if (c.Vel is Vec3 tv)
+                            {
+                                held.Velocity = tv;   // (the rules' throw_velocity: what game.gd's p.throw(c) gives)
+                                held.LastV = tv;
+                            }
+                        }
                         break;
                     case RickCallKind.AimAt:
                         WorldBtns.AimAt(c.Pid, c.Text);
@@ -240,7 +267,17 @@ namespace SmuckoDome.Modes.BigRick
                 }
             }
             calls.Clear();
+            foreach (var kv in AfterThrow)   // (a lab's velocity right after a throw: boss_mouth's belly shot)
+                if (EntOf(kv.Key) is EntityBase ae)
+                {
+                    ae.Velocity = kv.Value;
+                    ae.LastV = kv.Value;
+                    if (S.Ents.TryGetValue(kv.Key, out var at)) { at.Vel = kv.Value; at.LastV = kv.Value; }
+                }
+            AfterThrow.Clear();
         }
+
+        public readonly Dictionary<int, Vec3> AfterThrow = new Dictionary<int, Vec3>();
 
         void FxAllCall(RickCall c)
         {
@@ -348,9 +385,13 @@ namespace SmuckoDome.Modes.BigRick
             });
             Rent.Meta["rick"] = true;
             S.AttacksOn = !Lab.StartsWith("boss_mouth", StringComparison.Ordinal) && Lab != "boss_keg";
+            LabHooks();
             switch (Lab)
             {
-                case "boss_keg": LabBots(2); break;
+                case "boss_keg":
+                    LabBots(2);   // 900 pumps, 901 stands around (3 players: a small crew)
+                    Rounds.RoundN = 1;   // start at the MAIN COURSE (game.gd:483)
+                    break;
                 case "boss_tells": LabBots(5); break;
                 case "boss_snack": LabBots(4); break;
                 case "boss_run": case "boss_leave": LabBots(3); break;
@@ -392,9 +433,8 @@ namespace SmuckoDome.Modes.BigRick
         public override void RoundTick(double dt)
         {
             SyncIn();
-            R.RoundTick(W, dt);
+            R.RoundTick(W, dt);   // (the labs tick inside it: S.LabTick, game.gd:633-642)
             ApplyOut();
-            LabRoundTick(dt);
         }
 
         /// <summary>game.gd:655-666 server_tick (round_mode's _drive_bots first, as its server_tick does).</summary>
@@ -421,6 +461,7 @@ namespace SmuckoDome.Modes.BigRick
                 SendStatus();
             }
             Rick.Step(dt);
+            HostViewTick(dt);
         }
 
         /// <summary>round_mode.gd:694-699 _drive_bots: every lab bot, and the host, plays bot_input.</summary>
@@ -537,6 +578,9 @@ namespace SmuckoDome.Modes.BigRick
         {
             SyncIn();
             R.RecomputeTarget(S, W.CrewN);
+            foreach (var j in new List<string>(S.Jobs.Keys()))   // (game.gd:741-743: the keg jobs of players who left go)
+                if (W.Player(S.Jobs[j]) == null)
+                    S.Jobs.Remove(j);
             ApplyOut();
         }
 
