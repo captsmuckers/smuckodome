@@ -170,6 +170,8 @@ namespace SmuckoDome.Core.Modes
         public Func<List<int>> PickItsInstead;
         /// <summary>A game's _pick_its override, the part after super._pick_its: gets the picked ITs, returns the ITs.</summary>
         public Func<List<int>, List<int>> PickItsAfter;
+        /// <summary>A game's _match_decided override (round_mode.gd:548; games/floor_is_lava/game.gd:1506: always true).</summary>
+        public Func<bool>? MatchDecidedInstead;
         /// <summary>The current ITs (round_mode.gd _its), for games and labs.</summary>
         public List<int> Its => _its;
 
@@ -565,6 +567,8 @@ namespace SmuckoDome.Core.Modes
         /// <summary>:548-555 _match_decided.</summary>
         bool MatchDecided()
         {
+            if (MatchDecidedInstead != null)
+                return MatchDecidedInstead();   // (a game's own _match_decided: Floor Is Lava's one climb is the match)
             if (RoundN >= RoundCount())
                 return true;
             if (IsOneVsAll)

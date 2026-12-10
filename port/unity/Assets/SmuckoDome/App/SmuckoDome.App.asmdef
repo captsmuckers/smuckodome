@@ -24,6 +24,7 @@
         "SmuckoDome.Modes.Artillery",
         "SmuckoDome.Modes.MowYourStripes",
         "SmuckoDome.Modes.GrandmasNap",
+        "SmuckoDome.Modes.FloorIsLava",
         "SmuckoDome.Modes.PropHunt",
         "SmuckoDome.Modes.CookoutLine",
         "SmuckoDome.Modes.BigRick",
