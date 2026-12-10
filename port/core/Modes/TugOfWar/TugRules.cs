@@ -285,14 +285,53 @@ namespace SmuckoDome.Core.Modes.TugOfWar
         /// a "freeze" true call, "ROUND n".</summary>
         public static void StartRound(TgState s, IReadOnlyList<TgBody> players, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            s.Log.Add(new TgCall("rope"));   // _make_rope: a new rope, and its one state line (:212): the tapes are gone
+            s.Tape[0] = null;
+            s.Tape[1] = null;
+            foreach (var p in players)
+            {
+                Vector3 where = SpawnPoint(p.Team, SlotOf(players, p), g);
+                s.Log.Add(new TgCall("respawn", A: p.Pid, V: where));
+            }
+            s.Heaved.Clear();
+            s.Crew[0] = new GdDict<long, GdDict<int, double>>();
+            s.Crew[1] = new GdDict<long, GdDict<int, double>>();
+            s.RoundLeft = s.RoundTimeSetting;
+            s.RoundBeats[0] = 0;
+            s.RoundBeats[1] = 0;
+            s.Countdown = Countdown;
+            s.Log.Add(new TgCall("freeze", Big: true));
+            s.Log.Add(new TgCall("say", Text: GdFormat.F("ROUND %d", s.RoundN), Big: true));
         }
 
         /// <summary>tug_of_war.gd:293-315 _heave: one heave per beat; on the beat (EARLY..LATE) it counts for the crew
         /// and lands HEAVE_NOW at once, off the beat a feeble tug. Half in the mud. Per head of the team.</summary>
         public static void Heave(TgState s, TgBody p, IReadOnlyList<TgBody> players)
         {
-            throw new NotImplementedException();
+            int t = p.Team;
+            long k = GdMath.RoundI(s.Clock / Beat);
+            double off = s.Clock - k * Beat;
+            if (s.Heaved.Get(p.Pid, -99) == k)
+                return;   // one heave per beat: mashing doesn't help
+            s.Heaved[p.Pid] = k;
+            int size = Math.Max(1, TeamPlayers(players, t).Count);
+            double w = Math.Abs(p.Pos.X) < MudHalf ? 0.5 : 1.0;   // no footing in the mud
+            if (off >= -Early && off <= Late)
+            {
+                s.Beats[p.Pid] = s.Beats.Get(p.Pid, 0) + 1;
+                s.RoundBeats[t] += 1;
+                var c = s.Crew[t];
+                if (!c.Has(k))
+                    c[k] = new GdDict<int, double>();
+                c[k][p.Pid] = w;
+                Yank(s, t, HeaveNow * w / size);
+                // (the "poof" fx at the segment is dropped)
+            }
+            else
+            {
+                Yank(s, t, OffBeat * w / size);
+                // (the "tape" fx at the segment is dropped)
+            }
         }
 
         /// <summary>tug_of_war.gd:462-527 server_tick without the mallet, labs, win-line markers, _leash and balloon
@@ -301,14 +340,86 @@ namespace SmuckoDome.Core.Modes.TugOfWar
         /// side / more on-beat heaves / a randi() coin).</summary>
         public static void ServerTick(TgState s, double dt, IReadOnlyList<TgBody> players, Func<int, int> buttonsOf, TgRope rope, int stumps, GodotGlobalRandom g)
         {
-            throw new NotImplementedException();
+            // (super.server_tick, the mallet and the labs are engine side / not ported)
+            s.Clock += dt;
+            if (s.Winner >= 0)
+                return;
+            if (s.Pause > 0.0)
+            {
+                s.Pause -= dt;
+                if (s.Pause <= 0.0)
+                    StartRound(s, players, g);
+                return;
+            }
+            if (s.Countdown > 0.0)
+            {
+                s.Countdown -= dt;
+                s.Log.Add(new TgCall("freeze", Big: s.Countdown > 0.0));
+                if (s.Countdown <= 0.0)
+                    s.Log.Add(new TgCall("say", Text: "PULL!", Big: true));
+                return;
+            }
+            s.RoundLeft = Math.Max(0.0, s.RoundLeft - dt);
+            // (the win-line markers sliding in and _leash are engine side)
+            foreach (var p in players)
+            {
+                int b = buttonsOf(p.Pid);
+                int pressed = b & ~s.PrevB.Get(p.Pid, 0);
+                s.PrevB[p.Pid] = b;
+                int seg = p.HeldSeg;
+                if (seg < 0 || p.Team < 0)
+                    continue;
+                if ((pressed & 4) != 0)
+                    Heave(s, p, players);
+                if ((pressed & 8) != 0)
+                    Use(s, p, seg, rope.Pos[seg], players, stumps);
+            }
+            ResolveCrews(s, players);
+            ApplyYanks(s, dt, rope, players);
+            // (the balloon stocking is engine side)
+            if (FlagIdx < rope.Pos.Count)
+            {
+                float fx = rope.Pos[FlagIdx].X;
+                int t = -1;
+                double wx = WinX(s.RoundLeft);
+                if (fx < -wx)
+                    t = 0;
+                else if (fx > wx)
+                    t = 1;
+                else if (s.RoundLeft <= 0.0)
+                {
+                    // the clock: the side the flag is on; dead centre: more on-beat heaves this round, then a coin
+                    if (Math.Abs(fx) > 0.02)
+                        t = fx < 0.0 ? 0 : 1;
+                    else if (s.RoundBeats[0] != s.RoundBeats[1])
+                        t = s.RoundBeats[0] > s.RoundBeats[1] ? 0 : 1;
+                    else
+                        t = (int)(g.Randi() % 2);
+                }
+                if (t >= 0)
+                {
+                    s.Points[t] += 1;
+                    s.Log.Add(new TgCall("say", Text: GdFormat.F("%s TAKES ROUND %d", TeamRules.TeamNames[t], s.RoundN), Big: true));
+                    // (the "boom" fx at the flag is dropped)
+                    s.RoundN += 1;
+                    if (s.Points[t] >= s.WinsNeeded)
+                        s.Winner = t;
+                    else
+                        s.Pause = 2.0;
+                }
+            }
         }
 
         /// <summary>tug_of_war.gd:590-594 hud: the countdown number in the centre, the round clock, the score chips.
         /// Returns (center, timer, chips); title TITLE, no lines.</summary>
         public static (string Center, double Timer, string Chips) Hud(TgState s)
         {
-            throw new NotImplementedException();
+            string center = s.Countdown > 0.0 && s.Winner < 0 && s.Pause <= 0.0
+                ? GdFormat.F("%d", GdMath.CeilI(s.Countdown))
+                : "";
+            double timer = s.Winner < 0 ? s.RoundLeft : -1.0;
+            string chips = GdFormat.F("RED %d - %d BLUE", s.Points[0], s.Points[1]);
+            return (center, timer, chips);
         }
     }
 }
