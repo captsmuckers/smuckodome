@@ -6,6 +6,7 @@ using SmuckoDome.Core.Net;
 using SmuckoDome.Game.Entities;
 using UnityEngine;
 using R = SmuckoDome.Core.Modes.CookoutLine.CookRules;
+using Bots = SmuckoDome.Modes.CookoutLine.CookBotsPort;
 using Vec2 = System.Numerics.Vector2;
 using Vec3 = System.Numerics.Vector3;
 using Quat = System.Numerics.Quaternion;
@@ -562,9 +563,32 @@ namespace SmuckoDome.Modes.CookoutLine
 
         static List<object?> Arr(int[] a) => new List<object?> { (long)a[0], (long)a[1] };
 
+        static readonly bool LogOn = Environment.GetEnvironmentVariable("COOKOUT_LOG") is string lg && lg != "";
+
+        /// <summary>game.gd:1933 _lab_log (COOKOUT_LOG=1 in the environment).</summary>
+        void LabLog(string txt)
+        {
+            if (Lab != "" && LogOn)
+                Debug.Log("  log: " + txt);
+        }
+
         void LabBotsTick(double dt)
         {
             LabM["max_ing"] = (long)Math.Max(GdVar.Int(LabM.Get("max_ing", 0L)), S.Ings.Count);
+            if (LogOn && (int)(S.Clock * 60) % 60 == 0)
+            {
+                Pull();
+                foreach (var q in Players())
+                {
+                    var tr = Bots.BotTray(S, Ro, q.PeerId);
+                    var g = q.GrabTarget;
+                    LabLog(GdFormat.F("%.0f %d T%d want %s held %s at %s tower %s order %s", S.Clock, (long)q.PeerId, (long)TeamOf(q.PeerId),
+                        Minds.TryGetValue(q.PeerId, out var mi) ? mi.Want : "", g != null && Ck(g.Eid) is CkEnt gc ? R.JKind(gc) : (g != null ? "?" : "-"),
+                        q.Position.ToString(), tr != null ? string.Join(",", R.TowerKinds(S, tr)) : "none", tr != null ? S.TrayOrder.Get(tr.Eid, "?") : "-")
+                        + " in " + (Game.Inputs.TryGetValue(q.PeerId, out var qi) ? qi.Move + "/" + (int)qi.Held + "/" + qi.Aim : "-") + " v " + q.Velocity
+                        + (Minds.TryGetValue(q.PeerId, out var m2) && Ck(m2.Goal) is CkEnt gl ? " goal " + gl.Kind + " " + gl.Pos + " tries " + m2.Tries : ""));
+                }
+            }
             if (RoundLeft > dt * 1.5)
                 return;
             Pull();

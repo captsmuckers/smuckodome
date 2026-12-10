@@ -194,7 +194,11 @@ namespace SmuckoDome.Modes.CookoutLine
                         Rgba.FromHsv(0.08 + 0.13 * i + 0.4 * t, 0.4, 0.8), Vec3.Zero, false);
             // Conveyor from the kitchen hut to the end stop by the prep table (its surface velocity: BeltPush).
             float bx = (float)R.BeltX;
-            Box(new Vec3(1.0f, 0.9f, 6.0f), new Vec3(s * bx, 0.45f, -6.0f), new Rgba(0.25f, 0.25f, 0.27f)).name = "belt";
+            var belt = Box(new Vec3(1.0f, 0.9f, 6.0f), new Vec3(s * bx, 0.45f, -6.0f), new Rgba(0.25f, 0.25f, 0.27f));
+            belt.name = "belt";
+            // Its top carries things (BeltPush sets their speed), so it has no friction of its own to fight that with.
+            foreach (var col in belt.GetComponentsInChildren<Collider>())
+                col.sharedMaterial = BeltMat;
             for (int k = 0; k < 6; k++)
                 Box(new Vec3(0.92f, 0.01f, 0.12f), new Vec3(s * bx, 0.905f, -8.5f + k), new Rgba(0.45f, 0.45f, 0.48f), Vec3.Zero, false);
             foreach (float dx in new[] { -0.54f, 0.54f })
@@ -210,6 +214,12 @@ namespace SmuckoDome.Modes.CookoutLine
             Box(new Vec3(2.9f, 0.04f, 1.3f), new Vec3(s * tx, 0.92f, tz), new Rgba(0.9f, 0.88f, 0.82f), Vec3.Zero, false);
             Build.Model(transform, "furniture/trashcan", new Vec3(s * 7.6f, 0, -0.3f), new Vec3(0, 0.9f, 0));
         }
+
+        static PhysicsMaterial? _beltMat;
+        static PhysicsMaterial BeltMat => _beltMat ??= new PhysicsMaterial("belt")
+        {
+            dynamicFriction = 0f, staticFriction = 0f, frictionCombine = PhysicsMaterialCombine.Minimum,
+        };
 
         void Grill()
         {
@@ -751,7 +761,9 @@ namespace SmuckoDome.Modes.CookoutLine
                 var v = e.Velocity;
                 if (Math.Abs(v.Y) > 1.5)
                     continue;   // falling onto it / jumping off
-                v.Z = (float)GdMath.MoveToward(v.Z, R.BeltV, 9.8 * 0.9 * dt);
+                // Jolt's friction with a moving surface: the contact's relative speed goes to zero (a body on it
+                // moves with it); a player's own walk still adds on top.
+                v.Z = e is PlayerBody ? (float)GdMath.MoveToward(v.Z, R.BeltV, 9.8 * 0.8 * dt) : (float)R.BeltV;
                 e.Velocity = v;
             }
         }
