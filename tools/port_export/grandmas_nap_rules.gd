@@ -11,7 +11,9 @@ extends RefCounted
 ##             raiders' noise (thump / step / creak / voice), the jar, eating, cookie delivery, the win), a slap
 ##             (on_slap), a noise (_noise: pings, startles) and phase changes. After every op: the calls made
 ##             (announce / respawn / knock / impulse / release / grab / despawn / sounds / pings / end_round) and
-##             the rules state. The noisy props and cats (_tick_props, _crash, _hiss, on_prop_jolt) are not here.
+##             the rules state.
+##   props:    12 seeded rounds of the noisy props and cats: they tip, get thrown, get jolted and damaged, kids run past
+##             cats (_tick_props, _crash, _hiss, on_prop_jolt, on_prop_damaged), with Grandma listening (startles).
 ## Built from the real source with tools/port_export/_cut.gd (game.gd does not compile under --script). A despawned
 ## cookie is marked dead (the engine frees it; RefCounted fakes can't be), so _held_cookie gets one extra check.
 
@@ -34,7 +36,8 @@ const FUNCS := ["_init", "creak_rects", "silent_path", "kitchen_safe_x", "_yaw_o
 	"round_spawn", "spawn_point", "setup_round", "_open_jar2", "_setup_its", "recompute_target", "target_for",
 	"_calc_target", "_it_inputs", "end_round", "round_tick", "_mult", "_tick_it", "_stir", "_snort", "_close_eyes",
 	"_startle", "_eye", "_see", "_bust", "pname_of", "_nm", "_cane", "on_slap", "_noise", "_tick_raiders", "_jars",
-	"_near_jar", "_take_cookie", "_tick_cookies", "_deliver", "_state_word", "round_lines", "unstuck_allowed"]
+	"_near_jar", "_take_cookie", "_tick_cookies", "_deliver", "_state_word", "round_lines", "unstuck_allowed", "_tick_props",
+	"_hiss", "_crash", "on_prop_jolt", "on_prop_damaged"]
 
 const SHIMS := """
 const WHITE := Color(0.95, 0.95, 0.95)
@@ -78,6 +81,7 @@ class FakeProp:
 	var freeze := false
 	var driver = null
 	var _x_dead := false
+	var global_basis := Basis()
 	func get_rid() -> RID:
 		return RID()
 
@@ -196,10 +200,6 @@ func _spawn_props() -> void:
 	pass
 
 
-func _tick_props() -> void:
-	pass
-
-
 func _arg(_name: String) -> String:
 	return ""
 
@@ -240,6 +240,7 @@ func _build() -> bool:
 			"_held_cookie": [["is_instance_valid(t) and t.has_meta", "is_instance_valid(t) and not t.get(\"_x_dead\") and t.has_meta"]],
 			"end_round": [["super.end_round(winners)", "_x_end(winners)"]],
 			"pname_of": [["super(pid)", "_mode_pname_of(pid)"]],
+			"on_prop_damaged": [["super.on_prop_damaged(prop, dollars, who)", "pass"]],
 			"_init": [["super._init()", "pass"]]}})
 	var mode_src := c.cut("res://scripts/modes/mode.gd", {"funcs": ["players", "pname_of"], "rename": {"pname_of": "_mode_pname_of"}})
 	S = c.build("grandmas_nap_rules", ["extends RefCounted", SHIMS, body, mode_src])
@@ -427,6 +428,115 @@ func run(w) -> void:
 	for sc in 14:
 		items.append(_session(g, sc))
 	w.write_case("sessions", SRC, items)
+
+	items = []
+	for sc in 12:
+		items.append(_props(g, sc))
+	w.write_case("props", SRC, items)
+
+
+func _pstate(m) -> Dictionary:
+	var noisy: Array = []
+	for id in m._noisy:
+		noisy.append([id, m._noisy[id].tipped, m._noisy[id].crash_t])
+	var cats: Array = []
+	for id in m._cats:
+		var cs: Dictionary = m._cat_st[id]
+		cats.append([id, cs.held, cs.thrown, float(cs.get("thrown_t", -1.0)), cs.hiss_t, cs.creak_t])
+	var its: Array = []
+	for pid in m._it:
+		var s: Dictionary = m._it[pid]
+		its.append([pid, s.st, s.t, s.scd, s.spin_yaw, s.resume, s.pings, s.heard.size()])
+	return {"noisy": noisy, "cats": cats, "jolt_t": _pairs(m._jolt_t), "wrangler": _pairs(m.wrangler), "clumsy": _pairs(m.clumsy),
+		"its": its, "now": m._now}
+
+
+func _props(g: RandomNumberGenerator, sc: int) -> Dictionary:
+	var m = S.new()
+	var n_rd := g.randi_range(1, 6)
+	var roster: Array = []
+	m._x_every.append(10)
+	m._its.append(10)
+	_add_body(m, 10, _q(m.SEATS[0] + Vector3.UP), "Gran")
+	for k in n_rd:
+		var pid := 30 + k
+		var pos := _rand_pos(g, m)
+		m._x_every.append(pid)
+		_add_body(m, pid, pos, "Kid%d" % k)
+		roster.append([pid, _vv(pos)])
+	m.round_left = 80.0
+	m.setup_round(1)
+	m._it[10].st = "nap"   # (awake enough to be startled)
+	_drain(m)
+	var ents: Array = []
+	for k in g.randi_range(2, 7):
+		var e = m.FakeProp.new()
+		e.eid = 2000 + k
+		e.global_position = _rand_pos(g, m)
+		m.game.entities[e.eid] = e
+		m._noisy[e.eid] = {"tipped": false, "crash_t": -10.0}
+		ents.append([e.eid, "noisy", _vv(e.global_position)])
+	for k in g.randi_range(0, 2):
+		var e = m.FakeProp.new()
+		e.eid = 2100 + k
+		e.global_position = _rand_pos(g, m)
+		e.set_meta("cat", true)
+		m.game.entities[e.eid] = e
+		m._cats.append(e.eid)
+		m._cat_st[e.eid] = {"held": false, "thrown": false, "hiss_t": -10.0, "creak_t": 0.0}
+		ents.append([e.eid, "cat", _vv(e.global_position)])
+	var ops: Array = []
+	var steps: Array = []
+	for k in 160:
+		var op: Array
+		var dt := snappedf(g.randf_range(0.0, 0.4), 1.0 / 64.0)
+		m._now += dt
+		var ids: Array = m.game.entities.keys()
+		var roll := g.randf()
+		if roll < 0.12 and not ids.is_empty():
+			var id: int = ids[g.randi_range(0, ids.size() - 1)]
+			var dv := g.randf_range(0.0, 8.0)
+			m.phase = "play" if g.randf() < 0.9 else "post"
+			op = ["jolt", dt, id, dv, m.phase]
+			m.on_prop_jolt(m.game.entities[id], dv)
+		elif roll < 0.18 and not ids.is_empty():
+			var id: int = ids[g.randi_range(0, ids.size() - 1)]
+			var dollars := g.randf_range(-5.0, 40.0)
+			var who := 30 + g.randi_range(0, n_rd - 1)
+			m.phase = "play" if g.randf() < 0.9 else "post"
+			op = ["damaged", dt, id, dollars, who, m.phase]
+			m.on_prop_damaged(m.game.entities[id], dollars, who)
+		elif roll < 0.2 and not ids.is_empty():
+			var id: int = ids[g.randi_range(0, ids.size() - 1)]
+			op = ["gone", dt, id]
+			m.game.entities.erase(id)
+		else:
+			var moves: Array = []
+			for id in ids:
+				var e = m.game.entities[id]
+				if g.randf() < 0.3:
+					e.global_position = _rand_pos(g, m) if g.randf() < 0.3 else _q(e.global_position + Vector3(g.randf_range(-0.5, 0.5), 0, g.randf_range(-0.5, 0.5)))
+				e.linear_velocity = _q(Vector3(g.randf_range(-3, 3), 0, g.randf_range(-3, 3)) * (1.0 if g.randf() < 0.5 else 0.1))
+				var tilt := 0.0 if g.randf() < 0.6 else g.randf_range(0.0, PI)
+				e.global_basis = Basis(Vector3.RIGHT, tilt)
+				var up: float = e.global_basis.y.dot(Vector3.UP)
+				e.set_meta("grabbers", 1 if g.randf() < 0.15 else 0)
+				e.set_meta("last_toucher", 30 + g.randi_range(0, n_rd - 1) if g.randf() < 0.7 else (10 if g.randf() < 0.3 else 0))
+				moves.append([id, _vv(e.global_position), _vv(e.linear_velocity), up, e.get_meta("grabbers"), e.get_meta("last_toucher")])
+			var bodies: Array = []
+			for pid in m.game.players_by_peer:
+				if pid == 10:
+					continue
+				var p = m.game.players_by_peer[pid]
+				if g.randf() < 0.3:
+					p.global_position = _rand_pos(g, m)
+				p.linear_velocity = _q(Vector3(g.randf_range(-4, 4), 0, g.randf_range(-4, 4)))
+				bodies.append([pid, _vv(p.global_position), _vv(p.linear_velocity)])
+			op = ["tick", dt, moves, bodies]
+			m._tick_props()
+		ops.append(op)
+		steps.append({"calls": _drain(m), "state": _pstate(m)})
+	return {"id": "props#%d raiders=%d" % [sc, n_rd], "in": {"roster": roster, "ents": ents, "ops": ops}, "out": {"steps": steps}}
 
 
 func _session(g: RandomNumberGenerator, sc: int) -> Dictionary:

@@ -938,6 +938,125 @@ namespace SmuckoDome.Core.Modes.GrandmasNap
             ev.Said.Add((GdFormat.F("+1 COOKIE   %s   (%d / %d)", who != 0 ? Nm(r, who) : "Somebody", s.CookiesN, s.Target), false));
         }
 
+        // ------------------------------------------------------------ noisy props and cats
+
+        static double HvProp(NapProp p) => new Vector2(p.Vel.X, p.Vel.Z).LengthGd();
+
+        /// <summary>game.gd:1358-1392 _tick_props: a noisy prop that tips over crashes; cats hiss when picked up, get
+        /// thrown, or get run past, and creak the boards.</summary>
+        public static void TickProps(NapState s, NapRoster r, NapEvents ev)
+        {
+            foreach (int id in s.Noisy.Keys())
+            {
+                var pr = s.Props.Get(id, null!);
+                if (pr == null)
+                {
+                    s.Noisy.Remove(id);
+                    continue;
+                }
+                var info = s.Noisy[id];
+                double up = pr.Up;
+                if (up < 0.4 && !info.Tipped)
+                {
+                    info.Tipped = true;
+                    Crash(s, pr, ev);
+                }
+                else if (up > 0.8)
+                {
+                    info.Tipped = false;
+                }
+            }
+            foreach (int id in s.Cats)
+            {
+                var cat = s.Props.Get(id, null!);
+                if (cat == null)
+                    continue;
+                var cs = s.CatSt[id];
+                bool held = cat.Grabbers > 0;
+                if (held && !cs.Held)
+                    Hiss(s, cat, false, ev);
+                if (!held && cs.Held)
+                {
+                    cs.Thrown = true;   // let go: a hard landing now is a throw
+                    cs.ThrownT = s.Now;
+                }
+                cs.Held = held;
+                if (cs.Thrown && s.Now - (cs.ThrownT ?? 0.0) > 2.0)
+                    cs.Thrown = false;
+                foreach (var b in Raiders(s, r))
+                {
+                    if (Flat(b.Pos - cat.Pos).LengthGd() < 0.8 && Hv(b) > 2.0)
+                    {
+                        Hiss(s, cat, true, ev);
+                        break;
+                    }
+                }
+                cs.CreakT = cs.CreakT - 1.0 / 60.0;
+                if (HvProp(cat) > CreakSpeed && cs.CreakT <= 0.0 && OnCreak(s, cat.Pos))
+                {
+                    cs.CreakT = 0.6;
+                    Noise(s, "creak", cat.Pos, 0, ev);
+                }
+            }
+        }
+
+        /// <summary>game.gd:1395-1404 _hiss: a mrrp (picked up) or a HISS (loud: can startle her); a thrown cat that
+        /// startles her counts for the thrower.</summary>
+        public static void Hiss(NapState s, NapProp cat, bool loud, NapEvents ev)
+        {
+            var cs = s.CatSt[cat.Eid];
+            if (s.Now - cs.HissT < 1.5)
+                return;
+            cs.HissT = s.Now;
+            bool startled = Noise(s, loud ? "hiss" : "mrrp", cat.Pos, 0, ev);
+            if (loud && startled && cs.Thrown)
+            {
+                int who = cat.LastToucher;
+                if (who != 0)
+                    s.Wrangler[who] = s.Wrangler.Get(who, 0) + 1;
+            }
+        }
+
+        /// <summary>game.gd:1407-1415 _crash: a CRASH (once per 3 s per prop), blamed on whoever touched it last.</summary>
+        public static void Crash(NapState s, NapProp pr, NapEvents ev)
+        {
+            if (!s.Noisy.TryGetValue(pr.Eid, out var info) || s.Now - info.CrashT < 3.0)
+                return;
+            info.CrashT = s.Now;
+            int who = pr.LastToucher;
+            if (who != 0 && !s.Its.Contains(who))
+                s.Clumsy[who] = s.Clumsy.Get(who, 0) + 1;
+            Noise(s, "crash", pr.Pos, who, ev);
+        }
+
+        /// <summary>game.gd:1418-1430 on_prop_jolt: a hard knock on a cat (HISS), a cookie or a noisy prop (clatter,
+        /// once per 0.5 s).</summary>
+        public static void OnPropJolt(NapState s, NapProp prop, double dv, NapEvents ev)
+        {
+            if (s.Phase != "play" || dv < 3.0 || prop.Grabbers > 0)
+                return;
+            if (prop.IsCat)
+            {
+                if (dv > 4.0)
+                    Hiss(s, prop, true, ev);
+                return;
+            }
+            if (!(prop.IsCookie || s.Noisy.Has(prop.Eid)))
+                return;
+            if (s.Now - s.JoltT.Get(prop.Eid, -10.0) < 0.5)
+                return;
+            s.JoltT[prop.Eid] = s.Now;
+            Noise(s, "clatter", prop.Pos, prop.LastToucher, ev);
+        }
+
+        /// <summary>game.gd:1433-1436 on_prop_damaged: a broken noisy prop crashes (mode.gd's damage accounting first,
+        /// engine side).</summary>
+        public static void OnPropDamaged(NapState s, NapProp prop, double dollars, NapEvents ev)
+        {
+            if (s.Phase == "play" && dollars > 0.0 && s.Noisy.Has(prop.Eid))
+                Crash(s, prop, ev);
+        }
+
         // ------------------------------------------------------------ calls
 
         static void Respawn(NapEvents ev, int pid, Vector3 where) =>

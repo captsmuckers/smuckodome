@@ -208,6 +208,94 @@ namespace SmuckoDome.Core.Tests.Modes.GrandmasNap
         };
 
         [Test]
+        public void Props() => Golden.Run("grandmas_nap_rules", "props", item =>
+        {
+            var r = new NapRoster();
+            var s = new NapState { RoundLeft = 80.0 };
+            r.Everyone.Add(10);
+            s.Its.Add(10);
+            r.Bodies[10] = new NapBody { Pid = 10, PName = "Gran", Pos = NapRules.Seats[0] + GdVec.Up };
+            foreach (var row in item.In.List("roster"))
+            {
+                int pid = row[0].GetInt32();
+                r.Everyone.Add(pid);
+                r.Bodies[pid] = new NapBody { Pid = pid, PName = "Kid" + (pid - 30), Pos = ModeJson.Vec(row[1]) };
+            }
+            var ev = new NapEvents();
+            NapRules.SetupRound(s, r, () => 600, ev);
+            s.It[10].St = "nap";   // (awake enough to be startled)
+            Calls(ev);
+            foreach (var e in item.In.List("ents"))
+            {
+                int id = e[0].GetInt32();
+                bool cat = e[1].GetString() == "cat";
+                s.Props[id] = new NapProp { Eid = id, Pos = ModeJson.Vec(e[2]), IsCat = cat };
+                if (cat)
+                {
+                    s.Cats.Add(id);
+                    s.CatSt[id] = new NapCat();
+                }
+                else
+                {
+                    s.Noisy[id] = new NapNoisy();
+                }
+            }
+            var steps = new List<object>();
+            foreach (var op in item.In.List("ops"))
+            {
+                s.Now += op[1].GetDouble();
+                switch (op.Str(0))
+                {
+                    case "jolt":
+                        s.Phase = op.Str(4);
+                        NapRules.OnPropJolt(s, s.Props[op.Int(2)], op[3].GetDouble(), ev);
+                        break;
+                    case "damaged":
+                        s.Phase = op.Str(5);
+                        NapRules.OnPropDamaged(s, s.Props[op.Int(2)], op[3].GetDouble(), ev);
+                        break;
+                    case "gone":
+                        s.Props.Remove(op.Int(2));
+                        break;
+                    default:
+                        foreach (var mv in op[2].EnumerateArray())
+                        {
+                            var p = s.Props[mv[0].GetInt32()];
+                            p.Pos = ModeJson.Vec(mv[1]);
+                            p.Vel = ModeJson.Vec(mv[2]);
+                            p.Up = mv[3].GetDouble();
+                            p.Grabbers = mv[4].GetInt32();
+                            p.LastToucher = mv[5].GetInt32();
+                        }
+                        foreach (var b in op[3].EnumerateArray())
+                        {
+                            var p = r.Bodies[b[0].GetInt32()];
+                            p.Pos = ModeJson.Vec(b[1]);
+                            p.Vel = ModeJson.Vec(b[2]);
+                        }
+                        NapRules.TickProps(s, r, ev);
+                        break;
+                }
+                steps.Add(new
+                {
+                    calls = Calls(ev),
+                    state = new
+                    {
+                        noisy = s.Noisy.Select(kv => new object[] { kv.Key, kv.Value.Tipped, kv.Value.CrashT }).ToList(),
+                        cats = s.Cats.Select(id => new object[] { id, s.CatSt[id].Held, s.CatSt[id].Thrown, s.CatSt[id].ThrownT ?? -1.0, s.CatSt[id].HissT, s.CatSt[id].CreakT }).ToList(),
+                        jolt_t = Pairs(s.JoltT),
+                        wrangler = Pairs(s.Wrangler),
+                        clumsy = Pairs(s.Clumsy),
+                        its = s.It.Select(kv => new object[] { kv.Key, kv.Value.St, kv.Value.T, kv.Value.Scd, kv.Value.SpinYaw,
+                            new object[] { kv.Value.ResumeSt, kv.Value.ResumeT }, kv.Value.Pings, kv.Value.Heard.Count }).ToList(),
+                        now = s.Now,
+                    },
+                });
+            }
+            return new { steps };
+        }, Tol.Exact);
+
+        [Test]
         public void Sessions() => Golden.Run("grandmas_nap_rules", "sessions", item =>
         {
             var r = new NapRoster();

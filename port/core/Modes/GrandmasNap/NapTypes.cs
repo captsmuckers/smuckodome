@@ -94,6 +94,37 @@ namespace SmuckoDome.Core.Modes.GrandmasNap
         public int LastToucher;
     }
 
+    /// <summary>A noisy prop, a cat or a cookie as the props rules see it (game.entities): where, how fast, how upright
+    /// (its basis y . UP), hands on it ("grabbers"), "last_toucher", and whether it is a cat or a cookie.</summary>
+    public sealed class NapProp
+    {
+        public int Eid;
+        public Vector3 Pos;
+        public Vector3 Vel;
+        public double Up = 1.0;
+        public int Grabbers;
+        public int LastToucher;
+        public bool IsCat;
+        public bool IsCookie;
+    }
+
+    /// <summary>A noisy prop's state (game.gd:208 _noisy[eid]).</summary>
+    public sealed class NapNoisy
+    {
+        public bool Tipped;
+        public double CrashT = -10.0;
+    }
+
+    /// <summary>A cat's state (game.gd:822 _cat_st[eid]; ThrownT null = never thrown).</summary>
+    public sealed class NapCat
+    {
+        public bool Held;
+        public bool Thrown;
+        public double? ThrownT;
+        public double HissT = -10.0;
+        public double CreakT;
+    }
+
     /// <summary>One NOISE row (game.gd:181-192): hear range, loud (can startle), ping text, sound event, size, pitch.</summary>
     public sealed record NapNoiseDef(double Hear, bool Loud, string Ping, string Event, double Size, double Pitch);
 
@@ -175,6 +206,15 @@ namespace SmuckoDome.Core.Modes.GrandmasNap
         /// <summary>This house's hallway silent path (procgen) and the kitchen's silent column.</summary>
         public List<int> PathRows = new List<int>(NapRules.PathRows);
         public int KitchenSafe = 1;
+        /// <summary>The noisy props and cats (game.entities), the noisy props' state, the cats, their state, the last
+        /// clatter per prop, and the awards these rules count.</summary>
+        public GdDict<int, NapProp> Props = new GdDict<int, NapProp>();
+        public GdDict<int, NapNoisy> Noisy = new GdDict<int, NapNoisy>();
+        public List<int> Cats = new List<int>();
+        public GdDict<int, NapCat> CatSt = new GdDict<int, NapCat>();
+        public GdDict<int, double> JoltT = new GdDict<int, double>();
+        public GdDict<int, int> Wrangler = new GdDict<int, int>();
+        public GdDict<int, int> Clumsy = new GdDict<int, int>();
         /// <summary>_creaks: this house's creaky boards (creak_rects(PathRows, KitchenSafe)).</summary>
         public List<Rect2> Creaks = NapRules.CreakRects(NapRules.PathRows, 1);
     }
