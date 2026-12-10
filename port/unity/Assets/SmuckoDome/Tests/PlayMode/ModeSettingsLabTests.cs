@@ -133,5 +133,36 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual("wins_needed=3 round_time=90", after);
             yield return null;
         }
+
+        /// <summary>mode_settings_lab.gd bridge_settings (:15, probe :102-103 Bots.on()): the bridge's only row is BOTS; the
+        /// default is on, "off" in the store and the reload give bots off (no filler spawns).
+        /// Godot 4.7.2: before {bots_on true}, after {bots_on false}, ok.</summary>
+        [UnityTest]
+        public IEnumerator BridgeSettings()
+        {
+            MemorySettings.Process.Clear();
+            using var srv = SessionPeer.Server(7865, dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            srv.Session.ServerLoadMode("bridge");
+            var store = srv.Session.PrematchN!.Store;
+            var rows = new List<string>();
+            foreach (var r in store.Rows())
+                rows.Add(r.Id);
+            var m0 = (SmuckoDome.Modes.TapeBridge.TapeBridgeMode)srv.Session.Mode!;
+            bool before = m0.BotsOn();
+            Put(srv, "bots", "off");
+            srv.Session.PrematchN!.Clock.Switching = true;
+            srv.Session.ServerLoadMode("bridge");
+            var m1 = (SmuckoDome.Modes.TapeBridge.TapeBridgeMode)srv.Session.Mode!;
+            bool after = m1.BotsOn();
+            for (int i = 0; i < 60; i++)
+                srv.Session.Tick();
+            Debug.Log("PCLAB bridge_settings: rows=" + string.Join(",", rows) + " before bots_on=" + before + " after bots_on=" + after + " fillers=" + m1.Fillers.Count);
+            Assert.AreEqual("bots", string.Join(",", rows));
+            Assert.IsTrue(before, "bots on by default");
+            Assert.IsFalse(after, "BOTS off in the store");
+            Assert.AreEqual(0, m1.Fillers.Count, "no filler spawns");
+            yield return null;
+        }
     }
 }

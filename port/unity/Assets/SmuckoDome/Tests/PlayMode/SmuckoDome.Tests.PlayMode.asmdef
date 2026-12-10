@@ -18,7 +18,8 @@
         "SmuckoDome.Modes.LawnChairs",
         "SmuckoDome.Modes.Bumper",
         "SmuckoDome.Modes.Template",
-        "SmuckoDome.Modes.TugOfWar"
+        "SmuckoDome.Modes.TugOfWar",
+        "SmuckoDome.Modes.TapeBridge"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
