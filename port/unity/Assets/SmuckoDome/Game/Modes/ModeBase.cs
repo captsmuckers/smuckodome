@@ -171,7 +171,25 @@ namespace SmuckoDome.Game.Modes
                 pb.ResetMotion(pos);
         }
         /// <summary>mode.gd:227-244 wall_in: invisible player walls round lo..hi (call from BuildStatic).</summary>
-        public void WallIn(Vec3 lo, Vec3 hi, double height = 45.0, bool floor = false, bool solid = false) => throw new NotImplementedException();
+        public void WallIn(Vec3 lo, Vec3 hi, double height = 45.0, bool floor = false, bool solid = false)
+        {
+            float th = 1f;
+            var c = (lo + hi) * 0.5f;
+            float sx = hi.X - lo.X, sz = hi.Z - lo.Z;
+            float y = lo.Y + (float)height * 0.5f;
+            for (int k = 0; k < 4; k++)
+            {
+                bool alongX = k < 2;
+                float s = k % 2 == 0 ? -1f : 1f;
+                var size = alongX ? new Vec3(sx + 2f * th, (float)height, th) : new Vec3(th, (float)height, sz + 2f * th);
+                var pos = alongX ? new Vec3(c.X, y, c.Z + s * (sz * 0.5f + th * 0.5f)) : new Vec3(c.X + s * (sx * 0.5f + th * 0.5f), y, c.Z);
+                if (solid) World.Build.Collider(transform, size, pos);
+                else World.Build.Barrier(transform, size, pos);
+            }
+            if (floor)
+                World.Build.Collider(transform, new Vec3(sx, 1f, sz), new Vec3(c.X, lo.Y - 0.5f, c.Z));
+            PlayAreas.Add(new Aabb(lo, new Vec3(sx, (float)height, sz)));
+        }
         /// <summary>mode.gd:248-250.</summary>
         public void WallInLevel(double margin = 1.0, bool floor = false) => throw new NotImplementedException();
         /// <summary>mode.gd:255-273 level_box: the box round every static collider built so far.</summary>
