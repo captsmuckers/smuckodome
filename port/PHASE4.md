@@ -2119,7 +2119,7 @@ it hooks the S-FW input order.
 | P4-DL-18 | 494-509, 1266-1276, 2939-2964, 3991-4004 (1200-1259, 1289-1319, 2930-2936 stubbed here, gated by card 21's weapons area) | DeadlineRules.Players.cs | DeadlinePlayersTests.Sessions (`deadline_players`) | 17 | S | VM |
 | P4-DL-19 | 4009-4171 (crowd_sees 4137 and crowd_boss 4174-4219 stubbed, engine labs) | DeadlineRules.CrowdHooks.cs | DeadlineCrowdHookTests.Sessions (`deadline_hooks`) | 13, 17 | S | VM |
 | P4-DL-20 | 4262-4294, 6842-6858, 6885-6896 (results_text / extra_results need award(): card 32) | DeadlineRules.Deaths.cs | DeadlineDeathsTests (`deadline_deaths`: deaths, voice, records) | 19 | S | VM |
-| P4-DL-21 **part done** (areas `deadline_econ` (deadline_econ.gd; DeadlineRules.Gamble.cs + .Drops.cs; DeadlineEconTests gates 24 + 25) and `deadline_weapons` (deadline_weapons.gd: PlayersTick runs for real every frame; DeadlineRules.Weapons.cs + .Fire.cs; DeadlineWeaponTests gates 22 + 23 and the players' / use / down ticks of 17-18; the ray half of shooting is DlSeams, engine cards 39-40; grenades in flight need rays: not gated yet); still to do: econ's buttons / buys / text halves (26-28) and `deadline_bots` (29-31)) | exporter: weapons, economy/buttons/gamble, bots sessions | tools/port_export/deadline_play.gd (areas `deadline_weapons`, `deadline_econ`, `deadline_bots`) | golden | 15-20 | M | VM |
+| P4-DL-21 **done** (areas `deadline_econ` (DeadlineRules.Gamble.cs + .Drops.cs; DeadlineEconTests gates 24 + 25), `deadline_weapons` (PlayersTick runs for real every frame; DeadlineRules.Weapons.cs + .Fire.cs; DeadlineWeaponTests gates 22 + 23 and the players' / use / down ticks of 17-18; the ray half of shooting is DlSeams, engine cards 39-40; grenades in flight need rays: engine labs) and `deadline_bots` (DeadlineBots.Wants.cs + .Goals.cs; DeadlineBotTests.Helpers gates 30 + 31). Not covered by a golden: the buttons / buys / text halves of econ (26-28: world-button presses and the client mirror) and bot_input (29: drives bodies through buttons and rays); their gates stay the engine labs (buttons 58, shift 57)) | exporter: weapons, economy/buttons/gamble, bots sessions | tools/port_export/deadline_econ.gd, deadline_weapons.gd, deadline_bots.gd + golden | golden | 15-20 | M | VM |
 | P4-DL-22 | 1343-1371, 1397-1548 (+ ADS / sprint ticks 1289-1319) | DeadlineRules.Weapons.cs | DeadlineWeaponTests.Sessions (`deadline_weapons`, with 23 and the players' tick) | 21, Feel/WeaponFeel | S | VM |
 | P4-DL-23 | 1579-1679, 1727-1831 (_nade_tick's rays: engine labs) | DeadlineRules.Fire.cs | DeadlineWeaponTests.Sessions | 22, 06 | S | VM |
 | P4-DL-24 | 2495-2729 (+ _box_step 3155-3170) | DeadlineRules.Gamble.cs | DeadlineEconTests.Sessions (`deadline_econ`, with 25) | 21, 05 | S | VM |
@@ -2127,9 +2127,9 @@ it hooks the S-FW input order.
 | P4-DL-26 | 3097-3129, 3143-3170, 3188-3389 | DeadlineRules.Buttons.cs | DeadlineEconTests.Buttons | 24, 27 | S | VM |
 | P4-DL-27 | 3613-3646, 3661-3744 | DeadlineRules.Buys.cs | DeadlineEconTests.Buys | 21 | S | VM |
 | P4-DL-28 | 3392-3609 | DeadlineText.cs (hover chips, LED text from client mirror) | DeadlineEconTests.Text | 07, 27 | S | VM |
-| P4-DL-29 | 6948-7198 | DeadlineBots.Input.cs | DeadlineBotTests A (`deadline_bots`) | 21, Bots/Bots.cs | S | VM |
-| P4-DL-30 | 7202-7341, 7382-7416 | DeadlineBots.Wants.cs | DeadlineBotTests B | 29 | S | VM |
-| P4-DL-31 | 7420-7607, 7690-7727 | DeadlineBots.Goals.cs | DeadlineBotTests C | 30 | S | VM |
+| P4-DL-29 | 6948-7198 | DeadlineBots.Wants.cs (BotInput stub) | engine labs (shift 57, buttons 58); no golden (button presses and rays) | 21, Bots/Bots.cs | S | VM |
+| P4-DL-30 | 7202-7341, 7382-7416 | DeadlineBots.Wants.cs | DeadlineBotTests.Helpers (`deadline_bots`, with 31) | 29 | S | VM |
+| P4-DL-31 | 7420-7607 (minus _bot_press / _bot_press_ok: engine), 7690-7704 | DeadlineBots.Goals.cs | DeadlineBotTests.Helpers (`deadline_bots`, with 30) | 30 | S | VM |
 | P4-DL-32 | game.gd ranges of card 32 + IDeadlineHost impl | Modes/Deadline/DeadlineMode.cs | DeadlineLabTests.Boots (S-SMOKE --mode=deadline) | 01-31, S-FW, S-PROP, S-UI-PRE | M | PC |
 | P4-DL-33 | floor.gd:416-500, 504-563, 582-694 | Modes/Deadline/FloorBuild.cs | DeadlineLabTests.Path (card 55) | 32, S-BLD | S | PC |
 | P4-DL-34 | floor.gd:695-860 | FloorBuild.Dressing.cs | visual check + 55 | 33 | S | PC |
