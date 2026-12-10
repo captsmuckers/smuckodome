@@ -20,7 +20,7 @@ namespace SmuckoDome.Core.Deadline
         /// <summary>game.gd:3991 _back_to_work(pid).</summary>
         public virtual void BackToWork(int pid) => R.BackToWork(pid);
         /// <summary>game.gd:3613 _open_door(d, by).</summary>
-        public virtual void OpenDoor(int d, int by) => throw new NotImplementedException();
+        public virtual void OpenDoor(int d, int by) => R.OpenDoor(d, by);
         /// <summary>game.gd _set_wet(on) (the DECON SHOWERS trap).</summary>
         public virtual void SetWet(bool on) => R.SetWet(on);
         /// <summary>mode.gd note(pid, title, kind): a results line.</summary>

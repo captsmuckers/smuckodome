@@ -2125,7 +2125,7 @@ it hooks the S-FW input order.
 | P4-DL-24 | 2495-2729 (+ _box_step 3155-3170) | DeadlineRules.Gamble.cs | DeadlineEconTests.Sessions (`deadline_econ`, with 25) | 21, 05 | S | VM |
 | P4-DL-25 | 2758-2925 | DeadlineRules.Drops.cs | DeadlineEconTests.Sessions (`deadline_econ`, with 24) | 24 | S | VM |
 | P4-DL-26 | 3097-3129, 3143-3170, 3188-3389 | DeadlineRules.Buttons.cs | DeadlineEconTests.Buttons | 24, 27 | S | VM |
-| P4-DL-27 | 3613-3646, 3661-3744 | DeadlineRules.Buys.cs | DeadlineEconTests.Buys | 21 | S | VM |
+| P4-DL-27 | 3613-3646, 3661-3744 | DeadlineRules.Buys.cs | DeadlineBuysTests.Sessions (`deadline_buys`, tools/port_export/deadline_buys.gd) | 21 | S | VM |
 | P4-DL-28 | 3392-3609 | DeadlineText.cs (hover chips, LED text from client mirror) | DeadlineEconTests.Text | 07, 27 | S | VM |
 | P4-DL-29 | 6948-7198 | DeadlineBots.Wants.cs (BotInput stub) | engine labs (shift 57, buttons 58); no golden (button presses and rays) | 21, Bots/Bots.cs | S | VM |
 | P4-DL-30 | 7202-7341, 7382-7416 | DeadlineBots.Wants.cs | DeadlineBotTests.Helpers (`deadline_bots`, with 31) | 29 | S | VM |

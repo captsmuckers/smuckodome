@@ -99,6 +99,8 @@ namespace SmuckoDome.Core.Deadline
         public int RodeAt;
         /// <summary>"workaholic": still standing at midnight / the last one down in an overtime wipe (game.gd:903, 1149).</summary>
         public bool Workaholic;
+        /// <summary>"power": this player threw the breaker (game.gd:3695).</summary>
+        public bool Power;
         /// <summary>"best": the highest round this player was alive in (game.gd:724).</summary>
         public int Best;
         public int BoardW;
@@ -214,6 +216,8 @@ namespace SmuckoDome.Core.Deadline
         public int StatDowns;
         /// <summary>stats.ceo (game.gd:4291): PATIENT ZEROs killed; the key exists from the first one.</summary>
         public int StatCeo;
+        /// <summary>stats.perks (labs: perks bought).</summary>
+        public int StatPerks;
         public bool Power;
         /// <summary>_junk: supply-cabinet slots [junk index, entity id].</summary>
         public List<(int Junk, int Eid)> Junk = new List<(int, int)>();

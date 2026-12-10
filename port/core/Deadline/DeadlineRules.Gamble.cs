@@ -44,7 +44,7 @@ namespace SmuckoDome.Core.Deadline
         /// <summary>game.gd:3337 _nope(pid, text): the refusal chip (card P4-DL-26).</summary>
         public virtual void Nope(int pid, string text) => throw new NotImplementedException();
         /// <summary>game.gd:3736 _give_weapon(s, wname, up) (card P4-DL-27).</summary>
-        public virtual void GiveWeapon(DlPlayer s, string wname, bool up = false) => throw new NotImplementedException();
+        public virtual void GiveWeapon(DlPlayer s, string wname, bool up = false) => R.GiveWeapon(s, wname, up);
         /// <summary>game.gd:2738 _voice_tick(dt): PA / radio routing (engine).</summary>
         public virtual void VoiceTick(double dt) { }
     }
