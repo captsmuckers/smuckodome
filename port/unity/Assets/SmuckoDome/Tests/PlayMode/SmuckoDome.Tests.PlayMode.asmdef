@@ -15,6 +15,7 @@
         "SmuckoDome.Modes.DrivewayAvalanche",
         "SmuckoDome.Modes.YardSale",
         "SmuckoDome.Modes.FuseBox",
+        "SmuckoDome.Modes.LawnChairs",
         "SmuckoDome.Modes.Template"
     ],
     "includePlatforms": [],

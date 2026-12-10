@@ -22,7 +22,7 @@ namespace SmuckoDome.Tests.PlayMode
     public class ModeSettingsLabTests
     {
         /// <summary>Round games ported so far, with the rows Godot's lab printed for them ("rows").</summary>
-        static readonly (string Id, string Rows)[] Games = { ("sprinkler_jump", "rounds,bots"), ("patio_panic", "rounds,bots"), ("driveway_hockey", "rounds,bots"), ("driveway_avalanche", "it,rounds,bots"), ("bucket_brigade", "rounds,bots"), ("yard_sale", "rounds,bots"), ("fuse_box", "rounds,bots") };
+        static readonly (string Id, string Rows)[] Games = { ("sprinkler_jump", "rounds,bots"), ("patio_panic", "rounds,bots"), ("driveway_hockey", "rounds,bots"), ("driveway_avalanche", "it,rounds,bots"), ("bucket_brigade", "rounds,bots"), ("yard_sale", "rounds,bots"), ("fuse_box", "rounds,bots"), ("lawn_chairs", "rounds,bots") };
         static IEnumerable<string> GameIds() { foreach (var g in Games) yield return g.Id; }
 
         static void Until(SessionPeer s, Func<bool> c, double maxS = 30)
