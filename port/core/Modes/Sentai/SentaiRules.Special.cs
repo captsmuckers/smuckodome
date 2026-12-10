@@ -98,6 +98,7 @@ namespace SmuckoDome.Core.Modes.Sentai
             HeroVo(s, pid, "sp");
             Fx(s, "card", p.Pos + Up * 1.8f, V3(pid, h.Sq, mult), col, mult, name);
             Snd(s, "st_pose_boom", p.Pos + Up, 1.3, 1.15);
+            s.LabCount?.Invoke("specials");
             var me = p.Pos;
             var f = p.AimFlat;
             var aim = s.Inputs.TryGetValue(pid, out var inp) && inp.A.HasValue ? inp.A.Value : f;

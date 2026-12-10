@@ -217,6 +217,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                     Hit(s, pos + Up * 6.0f, 2.0, "fall", 0, pid, new Rgba(1, 0.6f, 0.2f));
                     Cap(s, "FINAL FORM!!", "", new Rgba(0.9f, 0.15f, 0.55f), "st_vo_final_form");
                     Fx(s, "shot", pos, new Vector3(pid, k.Sq, 0), new Rgba(0.9f, 0.2f, 0.6f), RiseT, "fall");
+                    s.LabNote?.Invoke("fell_at", s.Now);
                 }
                 else
                 {
@@ -302,6 +303,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                 if (new Vector2(d.X, d.Z).LengthGd() < 7.0)
                     Fling(s, hp, d, 11.0, 0, 0.8);
             }
+            s.LabNote?.Invoke("grew_at", s.Now);
         }
     }
 }

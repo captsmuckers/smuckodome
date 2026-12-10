@@ -19,6 +19,7 @@ namespace SmuckoDome.Core.Modes.Sentai
             h.RollD = p.AimFlat;
             Mv(h, 9);
             Snd(s, "st_swipe", p.Pos + Up, 1.0, 1.4);
+            s.LabCount?.Invoke("dives");
         }
 
         /// <summary>_dive_tick (game.gd:1707-1747): the dive's flight; on the kaiju it hits (a juggle if it is up there)
@@ -64,6 +65,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                     Fx(s, "boom", at, Vector3.Zero, col, 0.9);
                     Hit(s, at, 1.1, "dive", pid, kp, col);
                     Connect(s, pid, kp, false);
+                    s.LabCount?.Invoke("dives_hit");
                     return;
                 }
             }
@@ -106,6 +108,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                         Hit(s, kb.Pos + Up * 0.6f, 0.8, "juggle", pid, kp, HeroColor(s, pid));
                         Fx(s, "pop", kb.Pos + Up * 2.2f, Vector3.Zero, HeroColor(s, pid), 0.8, "JUGGLE x" + (k.Jn + 1) + "!");
                         Connect(s, pid, kp, false);
+                        s.LabCount?.Invoke("juggles");
                         return;
                     }
                     if (flat < 2.4 && Math.Abs(to.Y) < 1.8 && Front(me, f, kb.Pos, 0.25))
@@ -175,6 +178,7 @@ namespace SmuckoDome.Core.Modes.Sentai
             KnockBody(s, kb, AirT + 0.4);
             kb.Vel = new Vector3(f.X, 0, f.Z).Normalized() * 1.5f + Up * (float)LaunchUp;
             Fx(s, "launch", kb.Pos, new Vector3(by, kp, 0), s.HR.Has(by) ? HeroColor(s, by) : Gold, 1.0);
+            s.LabCount?.Invoke("launches");
             return true;
         }
 
@@ -224,6 +228,7 @@ namespace SmuckoDome.Core.Modes.Sentai
             Hit(s, at + Up, 2.2, "team", by, kp, Gold);
             if (!Launch(s, kp, new Vector3(0, 0, -1), by))
                 KnockBody(s, kb, 1.0);
+            s.LabCount?.Invoke("team_attacks");
         }
 
         /// <summary>_pose (game.gd:1876-1913): the heroic stance: arms the SPECIAL (MAX right after a chain), a coloured

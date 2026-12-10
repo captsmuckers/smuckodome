@@ -29,6 +29,12 @@ namespace SmuckoDome.Core.Modes.Sentai
                 return null;
             t = s.Now;
             double off = (pid % 7) * 0.31;
+            if (s.BotOverride != null)
+            {
+                var o = s.BotOverride(pid);
+                if (o != null)
+                    return o;
+            }
             if (s.K.Has(pid))
                 return BotKaiju(s, pid, p, t, off);
             if (s.HR.Has(pid))
@@ -224,7 +230,15 @@ namespace SmuckoDome.Core.Modes.Sentai
                 return Frame(m, aim, b);
             }
             if (sq.Open == 1)
+            {
+                if (s.OutOfSync != null && s.OutOfSync(sq))
+                {
+                    // (lab) out of sync: everyone presses on their own 3 s cycle, spread out
+                    double ph = (t + h.Ci * 0.7) % 3.0;
+                    return new SentaiInput { M = Vector2.Zero, A = aim, B = ph < 0.1 ? 8 : 0 };
+                }
                 return new SentaiInput { M = Vector2.Zero, A = aim, B = SyncPress() };
+            }
             int kp = 0;
             double kd = double.PositiveInfinity;
             foreach (var kv in s.K)
@@ -287,6 +301,8 @@ namespace SmuckoDome.Core.Modes.Sentai
                 bool afterChain = t - h.ComboT < 1.2;
                 if (kd < 6.0 && h.PoseCd <= 0.0 && h.Sp <= 0.0 && (afterChain || (t + off * 3.0) % 4.0 < 0.1))
                     b |= 8;
+                if (s.LabsOn && s.Lab == "sentai_net" && h.PosedAt == null && t > 4.0)
+                    b |= 8;   // (lab) pose once early so the client hears st_pose_boom
             }
             else
             {

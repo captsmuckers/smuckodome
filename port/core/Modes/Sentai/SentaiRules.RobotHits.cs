@@ -34,6 +34,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                 Fx(s, "pop", chest + Up * 5.0f, Vector3.Zero, new Rgba(0.3f, 0.8f, 1.0f), 3.0, "DOUBLE PUNCH!");
                 Snd(s, "st_double_punch", fist, 2.0);
                 Hit(s, fist, 1.8, "double", q, tp, new Rgba(0.4f, 0.85f, 1.0f));
+                s.LabCount?.Invoke("doubles");
             }
             else
             {
@@ -42,6 +43,7 @@ namespace SmuckoDome.Core.Modes.Sentai
             }
             DamageKaiju(s, tp, dmg, q);
             Fx(s, "boom", fist, Vector3.Zero, PunchCol, 1.6);
+            s.LabCount?.Invoke("arm_hits");
             sq.LastArm[slot] = s.Now;
             Act(s, k, slot, tp);
         }
@@ -74,6 +76,7 @@ namespace SmuckoDome.Core.Modes.Sentai
             Snd(s, "st_final_boom", at, 1.6, 1.25);
             Hit(s, at, 2.4, "burst", -1, tp, new Rgba(0.4f, 0.9f, 1.0f));
             Fx(s, "shot", s.K[tp].Pos, new Vector3(tp, k, 0), new Rgba(0.4f, 0.9f, 1.0f), 1.6, "clash");
+            s.LabCount?.Invoke("bursts");
         }
 
         /// <summary>_robot_hit (game.gd:2529-2594): a blow on the robot: from the front a block takes BLOCK_CUT per arm,
@@ -112,13 +115,17 @@ namespace SmuckoDome.Core.Modes.Sentai
                     if (s.K.TryGetValue(by, out var kb))
                         for (int i = 0; i < 3; i++)
                             kb.Cd[i] = Math.Max(kb.Cd[i], 1.4);
+                    s.LabCount?.Invoke("parries");
                     return;
                 }
                 if (blocks > 0)
                 {
                     dmg *= 1.0 - BlockCut * blocks;
                     if (fx)
+                    {
                         Snd(s, "st_limb_lock", sq.Pos + fwd * 3.0f + Up * 9.0f, 1.8, 0.9);
+                        s.LabCount?.Invoke("blocks");
+                    }
                 }
             }
             sq.Hp -= dmg;
@@ -157,6 +164,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                         i++;
                     }
                 }
+                s.LabCount?.Invoke("robot_broke");
             }
         }
     }

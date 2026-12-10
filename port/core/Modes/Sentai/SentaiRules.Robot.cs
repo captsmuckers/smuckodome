@@ -86,8 +86,8 @@ namespace SmuckoDome.Core.Modes.Sentai
             {
                 int who = PilotOf(s, sq, "leg_l") != 0 ? PilotOf(s, sq, "leg_l") : PilotOf(s, sq, "leg_r");
                 for (int i = 0; i < s.City.Count; i++)
-                    if (s.City[i].Up && Bdist(s, i, pos) < 2.2)
-                        CrushBuilding(s, i, who != 0 ? who : -1);
+                    if (s.City[i].Up && Bdist(s, i, pos) < 2.2 && CrushBuilding(s, i, who != 0 ? who : -1))
+                        s.LabCount?.Invoke("collateral");
                 foreach (int h in SmallHeroes(s))
                 {
                     var hp = Pl(s, h)!;
@@ -176,6 +176,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                     Snd(s, "st_final_charge", pos + Up * 8.0f, 2.0, 1.2);
                     Fx(s, "card", pos + Up * 12.0f, new Vector3(who, k, 1.0f), new Rgba(1.0f, 0.85f, 0.25f), 1.0, "EMBLEM BUSTER!!");
                     HeroVo(s, who, "sp");
+                    s.LabCount?.Invoke("busts");
                 }
             }
             if (sq.BustT >= 0.0)
@@ -318,6 +319,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                     Cap(s, "FINAL ATTACK!!", "", Gold, "st_vo_final");
                     Snd(s, "st_final_charge", pos + Up * 10.0f, 2.0);
                     Fx(s, "shot", s.K[tp].Pos, new Vector3(tp, k, 0), new Rgba(1.0f, 0.85f, 0.3f), FinishAnim, "final");
+                    s.LabNote?.Invoke("finisher_at", s.Now);
                 }
             }
             else if (sq.Open == 2)

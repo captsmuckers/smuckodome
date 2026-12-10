@@ -71,6 +71,7 @@ namespace SmuckoDome.Core.Modes.Sentai
                             sq.Hp = RobotHp;
                             SndUi(s, "st_vo_super_kansei", 0.9);
                             Fx(s, "shot", sq.Pos, new Vector3(-1, k, 0), new Rgba(1.0f, 0.8f, 0.3f), 2.2, "robot");
+                            s.LabNote?.Invoke("super_at", s.Now);
                         }
                         return;
                     }
@@ -181,6 +182,8 @@ namespace SmuckoDome.Core.Modes.Sentai
                 Park(Pl(s, q)!, true);
             }
             Cap(s, "GATTAI!!", "", Cyan, "st_vo_gattai");
+            s.LabNote?.Invoke("combined_at", s.Now);
+            s.LabCombinedForced?.Invoke(sq.Forced);
         }
 
         /// <summary>_park_pilots(k): every pilot parked at the robot (their camera follows their own body).</summary>

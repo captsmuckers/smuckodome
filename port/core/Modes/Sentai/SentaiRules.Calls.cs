@@ -26,7 +26,10 @@ namespace SmuckoDome.Core.Modes.Sentai
 
         /// <summary>_fx: an effect on every screen (kind, a, b, colour, size, word).</summary>
         public static void Fx(SentaiState s, string kind, Vector3 a, Vector3 b, Rgba c, double size = 1.0, string word = "")
-            => s.Calls.Add(new SentaiCall { Kind = SentaiCallKind.Fx, Text = kind, A = a, B = b, Color = c, Size = size, Sub = word });
+        {
+            s.LabCount?.Invoke("fx_" + kind);
+            s.Calls.Add(new SentaiCall { Kind = SentaiCallKind.Fx, Text = kind, A = a, B = b, Color = c, Size = size, Sub = word });
+        }
 
         /// <summary>_fx_all("_c_flat_all", [list]): the whole flattened list.</summary>
         public static void FlatAll(SentaiState s, List<int> list)

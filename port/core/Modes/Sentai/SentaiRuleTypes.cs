@@ -403,6 +403,31 @@ namespace SmuckoDome.Core.Modes.Sentai
         public double LabDmg = 1.0;
         /// <summary>Bot routes: pid -> (time picked, waypoint).</summary>
         public GdDict<int, (double T, Vector3 At)> Routes = new GdDict<int, (double, Vector3)>();
+
+        // ---- lab hooks (game.gd's `if labs != null:` calls into games/sentai/labs.gd from inside the rules).
+        // All null = no lab (a real match, the goldens): the rules behave exactly as without them.
+
+        /// <summary>labs.bot_override(pid) (game.gd:2877, bot_input): consulted by BotInput once the body exists and the
+        /// phase is "play" (the same point as game.gd), so it also drives RoundTick's fillers and the lab host bot.
+        /// Return null = the normal bot; non-null = that frame instead (an empty SentaiInput = labs.gd's {}).</summary>
+        public Func<int, SentaiInput?>? BotOverride;
+        /// <summary>labs.out_of_sync(s) (game.gd:3024, _bot_hero): true = a pilot bot in the GATTAI window presses on its
+        /// own 3 s cycle (spread out) instead of the beat (the sentai_combine lab).</summary>
+        public Func<SentaiSquad, bool>? OutOfSync;
+        /// <summary>labs.count(key) (m[key] += 1): sweeps, dodged, flat_kaiju{1,2,3} / flat_fire / flat_robot, techs,
+        /// rolls, blasts, blasts_hit, heavies, heavies_hit, dives, dives_hit, juggles, launches, team_attacks, specials,
+        /// collateral, busts, doubles, arm_hits, bursts, parries, blocks, robot_broke, and fx_&lt;kind&gt; (every Fx).</summary>
+        public Action<string>? LabCount;
+        /// <summary>labs.note(key, _now) (labs.gd keeps the first only, snapped to 0.1): fell_at, grew_at, super_at,
+        /// combined_at, finisher_at.</summary>
+        public Action<string, double>? LabNote;
+        /// <summary>labs.m["combined_forced"] = bool(s.forced) (game.gd:2215): called at every combine right after the
+        /// combined_at note, with the squad's Forced. Unlike a note it overwrites (the last combine wins), hence its own
+        /// hook rather than LabNote.</summary>
+        public Action<bool>? LabCombinedForced;
+        /// <summary>labs != null in game.gd (any lab running). Only the sentai_net bot pose (game.gd:3073) needs it beyond
+        /// the hooks themselves: set it with Lab = "sentai_net".</summary>
+        public bool LabsOn;
     }
 
     /// <summary>game.gd's constants (76-246, 1408, 3092-3094).</summary>
