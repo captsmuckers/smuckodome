@@ -160,10 +160,35 @@ namespace SmuckoDome.Core.Modes
         // ------------------------------------------------------------------ helpers for games (round_mode.gd:199-298)
 
         /// <summary>:202-223 end_round. Does nothing outside the play phase.</summary>
+        /// <summary>A game's end_round override, the part before super.end_round (e.g. driveway_avalanche game.gd:589-598
+        /// counts side wins from the unfiltered winners). Called for every end, including the machine's own clock end.</summary>
+        public Action<List<int>> BeforeEndRound;
+        /// <summary>A game's end_round override, the part after super.end_round (lab bookkeeping, game.gd:599).</summary>
+        public Action<List<int>> AfterEndRound;
+        /// <summary>A game's _pick_its override that skips super (labs fixing the IT): return the ITs, or null for the
+        /// default pick. Skipping super also skips the IT-turn count, as in Godot.</summary>
+        public Func<List<int>> PickItsInstead;
+        /// <summary>A game's _pick_its override, the part after super._pick_its: gets the picked ITs, returns the ITs.</summary>
+        public Func<List<int>, List<int>> PickItsAfter;
+        /// <summary>The current ITs (round_mode.gd _its), for games and labs.</summary>
+        public List<int> Its => _its;
+
         public void EndRound(List<int> winners)
         {
             if (Phase != RoundPhase.Play)
                 return;
+            if (BeforeEndRound != null)
+            {
+                BeforeEndRound(winners);
+                if (Phase != RoundPhase.Play)
+                    return;
+            }
+            EndRoundBase(winners);
+            AfterEndRound?.Invoke(winners);
+        }
+
+        void EndRoundBase(List<int> winners)
+        {
             winners = winners.FindAll(pid => Live(pid) && InRound(pid));
             _lastWinners = winners;
             bool oneVAll = IsOneVsAll;
@@ -346,6 +371,19 @@ namespace SmuckoDome.Core.Modes
         /// <summary>:374-381 _pick_its: fewest turns as IT this session first, random among equals; AWAY people last.
         /// (Public for the labs' "one IT from 7" check, which calls it directly.)</summary>
         public void PickIts()
+        {
+            var instead = PickItsInstead?.Invoke();
+            if (instead != null)
+            {
+                _its = new List<int>(instead);
+                return;
+            }
+            PickItsBase();
+            if (PickItsAfter != null)
+                _its = new List<int>(PickItsAfter(new List<int>(_its)));
+        }
+
+        void PickItsBase()
         {
             var ids = ItOrder(Everyone());
             int want = ids.Count >= TwoItsFrom ? 2 : 1;
