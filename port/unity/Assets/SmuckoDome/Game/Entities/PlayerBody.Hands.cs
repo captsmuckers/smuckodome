@@ -856,7 +856,12 @@ namespace SmuckoDome.Game.Entities
         {
             var ex = new List<int> { Eid };
             if (t != null && t.Valid)
+            {
                 ex.Add(t.Eid);
+                if (Game is GameSession gt)   // player.gd:1722-1723: things taped to it fly with it (a stacked tower)
+                    foreach (var o in gt.TapeSys.TapedGroup(t))
+                        ex.Add(o.Eid);
+            }
             double low = 0.15;
             if (t != null && t.Valid && !(t is PlayerBody))
             {
