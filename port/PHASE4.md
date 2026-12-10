@@ -646,7 +646,7 @@ Risk: _filter_inputs (845-853) strips slap/grab bits on every input (b & ~6). It
 | --- | --- | --- | --- | --- | --- | --- |
 | P4-LC-01 | game.gd:1242-1431 (bots) | port/core/Modes/LawnChairs/ChairBots.cs | `Modes.LawnChairs.ChairBotsTests` (golden `lawn_chairs`) | ChairRules, Core.Bots | S | VM |
 | P4-LC-02 | game.gd:669-676, 1158-1241 | port/core/Modes/LawnChairs/ChairView.cs | `Modes.LawnChairs.ChairViewTests` (prompt/lines/hud/awards golden) | ChairRules | S | VM |
-| P4-LC-03 | game.gd:763-796, 864-938 (decision parts only: which chair, culprit, tug outcome; springs stay engine) | port/core/Modes/LawnChairs/ChairSeats.cs | `Modes.LawnChairs.ChairSeatsTests` (golden from recorded seat ticks) | ChairRules | M | VM |
+| P4-LC-03 **DONE** | game.gd:763-796, 864-938 (decision parts only: which chair, culprit, tug outcome; springs stay engine) | port/core/Modes/LawnChairs/ChairSeats.cs | `Modes.LawnChairs.ChairSeatsTests` 2/2 (golden `lawn_chairs_seats`: free_near 120 items, seat_ticks 20 seeded sessions of 50-100 recorded seat ticks; exporter tools/port_export/lawn_chairs_seats.gd) | ChairRules | M | VM |
 | P4-LC-04 | game.gd:29-160 (META, consts), 161-215 | Modes/LawnChairs/LawnChairsMode.cs (META, Configure, BuildStatic) | compiles | S-BLD | S | PC |
 | P4-LC-05 | game.gd:254-273, 290-383, 601-668, 677-744, 1007-1017 (round wiring, chair/radio entities, manage/lob/upright fx) | LawnChairsMode.cs | LC-09/LC-10 labs | LC-02, LC-04, S-PROP, S-FX | M | PC |
 | P4-LC-06 | game.gd:745-1006 (inputs, sits, seat springs, exceptions, slap/jump gun, hecklers, bounds) | LawnChairsMode.Seats.cs | lc_sit, lc_tug | LC-03, LC-05, S-ROPE | M | PC |
@@ -657,6 +657,8 @@ Risk: _filter_inputs (845-853) strips slap/grab bits on every input (b & ~6). It
 | P4-LC-11 | lab lc_twists | LawnChairsLabTests.cs | lab assert | LC-07 | S | PC |
 | P4-LC-12 | labs lc_small, lc_three, lc_overtime | LawnChairsLabTests.cs | lab asserts | LC-01, LC-05, S-LAB-ROUND | S | PC |
 | P4-LC-13 | labs lc_round12, lc_big + settings + smoke | LawnChairsLabTests.cs, S-LAB-SETTINGS, S-SMOKE `--mode=lawn_chairs` | lab asserts | LC-01, LC-06 | S | PC |
+
+**LC-03 done (judgement calls):** ChairSeats.cs ports _free_chair_near, _try_sits, _seat (the dog lets go + ChairRules.Seat + the poof), _dog_flee's bookkeeping, _culprit and all of _seat_tick, including the spring force maths (returned as a "force" call; the engine only applies it). New engine calls go into LcState.Log: "fx" (the seat poof, scale ChairSeats.SeatPoofScale = 0.3), "jump_gun" (pid; _jump_gun itself stays engine-side: it draws randf and knocks), "dog_flee" (the dog's poof + oof), "force" (pid, apply_central_force). last_slapper / _calm and the per-player bits ChairTypes lacks (knocked, grab target, strength, facing) live in new types LcSeats / LcSeatPlayer (ChairSeats.cs); a grab target is (GrabKind "", "chair", "player", "prop"; GrabId). The lc_tug lab counter (_guard) is LcSeats.LabTug/Guards. _inputs_tick (button edges, slap back) stays with the PC card LC-06 and calls TrySits. ChairRules.cs's summary still says _try_sits/_seat_tick are engine side: left as is (not this card's file).
 
 Risk: the seat springs and drag-offs (_seat_tick) are physics feel. lc_tug's thresholds are tied to Godot spring constants, so expect to re-tune and keep the lab asserts as the bar. INVENTORY keeps _try_sits / _seat_tick engine-side; LC-03 is an optional cut (drop it if the split costs more than it saves).
 
@@ -903,8 +905,8 @@ Risk: the mower handling is in S-VEH, and the ram threshold (_rams 759-793, core
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
 | P4-BUM-01 | game.gd:432-541 (edge, inside, crumble schedule; tint/fx out) | port/core/Modes/Bumper/BumperMatch.Floor.cs | `Modes.Bumper.BumperMatchATests` (golden `bumper`, new exporter area) | BumperFloor | S | VM |
-| P4-BUM-02 | game.gd:827-910, 980-1113, 1114-1183 (stages, outs, credit, overtime, timeout, pies, lines) | port/core/Modes/Bumper/BumperMatch.cs (+ types) | `Modes.Bumper.BumperMatchBTests` (seeded rounds) | BUM-01 | M | VM |
-| P4-BUM-03 | game.gd:683-749, 780-822 (ball handling and punch maths -> returned forces) | port/core/Modes/Bumper/BumperBall.cs | `Modes.Bumper.BumperBallTests` (golden from recorded steps) | Core.Feel | M | VM |
+| P4-BUM-02 **DONE** | game.gd:827-910, 980-1113, 1114-1183 (stages, outs, credit, overtime, timeout, pies, lines) | port/core/Modes/Bumper/BumperMatch.cs (+ BumperMatchTypes.cs) | `Modes.Bumper.BumperMatchBTests` 10/10 (golden `bumper_match`, exporter tools/port_export/bumper_match.gd: stages, spawn, setup, outs, tick, overtime, timeout, pies, splat, results) | BUM-01 | M | VM |
+| P4-BUM-03 **DONE** | game.gd:683-749, 780-822 (ball handling and punch maths -> returned forces) | port/core/Modes/Bumper/BumperBall.cs (+ BumperBallTypes.cs) | `Modes.Bumper.BumperBallTests` 2/2 (golden `bumper_ball`, exporter tools/port_export/bumper_ball.gd: 26 sessions x 40 vehicle_step calls, 300 punches; _on_ground is an input) | Core.Feel | M | VM |
 | P4-BUM-04 | game.gd:1184-1257 (bot_input, _bot_spectator) | port/core/Modes/Bumper/BumperBots.cs | `Modes.Bumper.BumperBotsTests` | BUM-02 | S | VM |
 | P4-BUM-05 | game.gd:29-200 (META, consts, maps, _set_map/_center/_arena_xf/_local), 225-431, 1482-1504, 1767-1793 | Modes/Bumper/BumperMode.cs (BuildStatic, BuildFloor) | compiles; procgen floor screenshot per map | S-BLD, S-KIN, BumperFloor | M | PC |
 | P4-BUM-06 | game.gd:626-682, 683-822 (ball vehicles, ground shape query 675, contacts) | BumperMode.Balls.cs | bumper_knock | BUM-03, S-VEH | M | PC |
@@ -912,6 +914,16 @@ Risk: the mower handling is in S-VEH, and the ram threshold (_rams 759-793, core
 | P4-BUM-08 | labs bumper_knock, bumper_pies | Tests/PlayMode/BumperLabTests.cs | lab asserts | BUM-06, BUM-07 | S | PC |
 | P4-BUM-09 | labs bumper_stages, bumper_overtime | BumperLabTests.cs | lab asserts | BUM-04, BUM-07, S-LAB-ROUND | S | PC |
 | P4-BUM-10 | labs bumper_pool/tramp/deck/big (one parametrised test) + smoke | BumperLabTests.cs, S-SMOKE `--mode=bumper` | lab asserts | BUM-04, BUM-07 | S | PC |
+
+BUM-02 judgement calls (2026-12-09): BUM-01 was not done first, so BumperMatch.cs carries the small floor pieces the
+outs decision needs (_edge/_inside 432-451 over a minimal `BmTile` list: ring, state, t, eid); BUM-01 should port the
+crumble schedule onto that same `BmTile`/`BmState.Tiles`/`RingsLeft` rather than a second tile type. setup_round's
+`_build_floor` is a callback (`Action buildFloor`) called at the Godot point so its random draws keep their order; the
+sprinkler's parts, `_pies_left_over`, `_lab_setup`, `_pair_cd`/`_prev_v` and the award lines + LevelSeed label of
+extra_results stay engine-side (only the "Arena(s): ..." line is ported). on_splat leaves `count_pie_hit` (mode.gd) to
+the caller. `_spawn_my_bots`, `on_player_spawned`, `bench_spot`, `overtime_center` and the prompt strings were not cut
+(engine wiring for BUM-07). The match's machine fields (phase, round_n, kill_y, Net.lab, round_points) sit on
+`BmState`; add_points emits a "points" call so the machine can bump match_points.
 
 Risk: the INVENTORY decision was not to card the match ("mostly physics"). BUM-02 and BUM-03 cut what is pure anyway; BUM-03 is the riskiest (velocity-from-last-tick contacts, 751-779), so keep bumper_knock's numbers as the acceptance bar rather than bit-exact goldens.
 
@@ -1022,13 +1034,13 @@ The elev_* round labs run 150 s of sim at fixed 60 Hz; no sim speed-up per owner
 **Cards:**
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-ART-01 | bot.gd:1-294 | port/core/Artillery/Bot.cs | `Artillery.BotTests` (golden `artillery`: seeded decisions on the test map) | Sim, Weapons, Core.Bots | M | VM |
-| P4-ART-02 | game.gd:164-189, 226-236, 384-565 (settings, squads, _start_match, hazards, props, roster, units) | port/core/Artillery/Match.cs (+ MatchTypes.cs) | `Artillery.MatchATests` (golden: squads/units/props after start for seeds) | Sim, Terrain, Names | M | VM |
-| P4-ART-03 | game.gd:566-886 (round_tick phases, step world, drown/hurt, control, fire, explode) | port/core/Artillery/Match.Turn.cs | `Artillery.MatchBTests` (golden: event streams for scripted turns) | ART-02 | M | VM |
+| P4-ART-01 **DONE** | bot.gd:1-294 | port/core/Artillery/Bot.cs | `Artillery.BotTests` 1 test, 12 seeded first turns (golden `artillery_match/bot_think`: decision + every tick's controls) | Sim, Weapons, Core.Bots | M | VM |
+| P4-ART-02 **DONE** | game.gd:164-189, 226-236, 384-565 (settings, squads, _start_match, hazards, props, roster, units) | port/core/Artillery/Match.cs (+ MatchTypes.cs) | `Artillery.MatchATests` 2 tests (golden `artillery_match/{opt,start}`: 6 settings sets, 10 starts) | Sim, Terrain, Names | M | VM |
+| P4-ART-03 **DONE** | game.gd:566-886 (round_tick phases, step world, drown/hurt, control, fire, explode) + 887-985 (turn end, next turn, rotation) | port/core/Artillery/Match.Turn.cs | `Artillery.MatchBTests` 1 test, 6 scripted sessions up to 12,000 ticks (golden `artillery_match/sessions`: events, lab events, state every 90 ticks) | ART-02 | M | VM |
 | P4-ART-04 | game.gd:887-987, 994-1056, 1066-1100, 1146-1190 (turn end, rotation/sudden death, ctl/pick/fix, event + state packing, results) | port/core/Artillery/Match.Net.cs | `Artillery.MatchCTests` | ART-03 | S | VM |
 | P4-ART-05 | terrain_mesh.gd:46-203 (vertex/normal/colour arrays per chunk) | port/core/Artillery/TerrainMesh.cs | `Artillery.TerrainMeshTests` (golden counts + hash per chunk, seed 4242) | Terrain | S | VM |
 | P4-ART-06 | labs.gd:542-694 (art_terrain) | port/tests/Artillery/TerrainLabTests.cs | the lab's asserts (check the overlap with TerrainGridTests first) | Terrain, Sim | S | VM |
-| P4-ART-07 | labs.gd:1-233, 695-709 + headless driver for art_ffa_2/4/6, art_empty, art_sudden, art_practice | port/tests/Artillery/MatchLabTests.cs (Match + Bot with no engine) | lab asserts in dotnet (bot-only labs need no engine) | ART-01..04 | M | VM |
+| P4-ART-07 **DONE** | labs.gd:1-233, 695-709 + headless driver for art_ffa_2/4/6, art_empty, art_sudden, art_practice | port/tests/Artillery/MatchLabTests.cs (Match + Bot with no engine) | `Artillery.MatchLabTests` 10 tests: Ffa x3 labs x2 seeds (`[Category("Slow")]`), Empty, Sudden, Practice, BotMatches (3 whole bot matches bit-exact, golden `artillery_match/bot_matches`) | ART-01..04 | M | VM |
 | P4-ART-08 | game.gd:29-163, 188-225, 237-383 (META/settings schema, Configure, BuildStatic park, spawn/bench/unstuck/hud/banner, welcome, server_start, practice_reset, audience) | Modes/Artillery/ArtilleryMode.cs | compiles; art_ffa_2 PlayMode | ART-02..04, S-FW, S-UI-PRE | M | PC |
 | P4-ART-09 | game.gd:988-1145 (11 rpcs) | ArtilleryMode.Net.cs + 11 INetMessage classes + MessageIds | NetHandshake-style PlayMode round trip | ART-04, S-NET | M | PC |
 | P4-ART-10 | view.gd:80-163, 240-276, 436-452 + terrain_mesh.gd:22-45 (terrain, chunks, hash checks, material) | Modes/Artillery/ArtilleryView.Terrain.cs, TerrainMeshView.cs | art_net (later) + screenshot | ART-05, ART-09 | M | PC |
@@ -1038,6 +1050,21 @@ The elev_* round labs run 150 s of sim at fixed 60 Hz; no sim speed-up per owner
 | P4-ART-14 | view.gd:1001-1203 (camera, input, weapon pick, UI panel) | ArtilleryView.Input.cs | art_human | ART-11, S-UI-MODE | M | PC |
 | P4-ART-15 | labs art_weapons, art_human, art_guard (labs.gd:235-430) | Tests/PlayMode/ArtilleryLabTests.cs | lab asserts | ART-08, ART-09, ART-14 | M | PC |
 | P4-ART-16 | lab art_net (labs.gd:463-541) + settings + smoke | ArtilleryLabTests.cs + S-SMOKE (`--mode=artillery`, 2 clients) | lab asserts | ART-10, S-SMOKE | M | PC |
+
+Done notes (P4-ART-01..03, 2026-12-09): exporter `tools/port_export/artillery_match.gd`, golden area `artillery_match`.
+Judgement calls: (1) the engine side is one interface, `IMatchHost` (everyone, names, bot/away/body checks, Net.players,
+Net.lab, settings, announce/log, end_round, the emit sink, roster/state hooks, the bot's clock, BotBrain.skill, global
+random) plus `IMatchLab` (labs.gd hooks); (2) `_end_turn`/`_next_turn`/`_on_rotation` (887-985) went into ART-03 because
+round_tick's settle needs them: ART-04 keeps ctl/pick/fix requests, state packing and results; (3) the bot's
+per-tick search budget reads `IMatchHost.TicksUsec` (wall clock in play; the goldens use a fake clock, +250 us a
+read, so they are deterministic); (4) the bot's coarse-shot sort has hundreds of tied scores, so Bot.cs carries an
+exact port of Godot's SortArray introsort (`GodotIntroSort`), not GdSort.Custom (stable, differs past 16 rows with
+ties); (5) chunk/full hashes in the goldens are FNV-1a (the C# Terrain's documented choice), not Godot hash();
+(6) `_expected_squads` (226-236: Net.players, bots.gd fill) stays with the engine (ART-08); (7) opt() of an id with
+no META row errors in Godot (GODOT-BUG?: the `{"use": "bots"}` row has no id); C# returns null.
+ART-07 (done before ART-04, which it does not need for these labs): the pure part of practice_reset (game.gd:319-363)
+is `Match.PracticeReset` (the view/rpc part is `IMatchHost.OnPracticeReset`; ART-08 calls it); the labs run with the
+fake bot clock (deterministic), and `LabRound` in the test stands in for round_mode's play/post/practice flow.
 
 Notes: the GDScript labs drive the match through the mode object, and Match/Bot are pure, so ART-07 can run ffa/empty/sudden/practice headless in dotnet. Only art_weapons (jet/plate driving), art_human, art_guard (real inputs through rpcs) and art_net (processes) need Unity. RNG: Seeded + rng + hash() (LevelSeed 80-81); the goldens must use the Seeded port, not System.Random.
 
