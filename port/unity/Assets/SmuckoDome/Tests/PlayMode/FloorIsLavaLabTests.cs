@@ -29,6 +29,7 @@ namespace SmuckoDome.Tests.PlayMode
             ["lava_float"] = "{\"bookcase_fell_s\":0.97,\"chair_burnt_s\":12.38,\"fridge_under_s\":28.82,\"sofa_tilt_after\":0.24,\"sofa_tilt_empty\":0.0,\"sofa_tilt_loaded\":38.28,\"sofa_top_above\":0.41,\"tub_top_above\":0.48}",
             ["lava_touch"] = "{\"gap_s\":1.52,\"hot_t\":5.26,\"lurker_ok\":true,\"lurker_y\":0.0,\"once_ok\":true,\"out_after\":true,\"pop_vy\":6.33,\"swap_ok\":true,\"toast_t\":6.78,\"w_hit_by_L\":true}",
             ["lava_unstuck"] = "{\"checked\":21}",
+            ["lava_pk_feel"] = "{\"catch_fall\":{\"mantles\":0,\"open_t\":0.23,\"steps\":0,\"vy_open\":-5.32,\"window_s\":0.23},\"catch_jump\":{\"mantles\":0,\"open_t\":0.47,\"steps\":0,\"vy_open\":4.81,\"window_s\":0.6},\"catch_late\":{\"caught\":true,\"hs_after\":0.0,\"hs_in\":0.0,\"hs_min_in_mantle\":0.0,\"hs_out\":1.28,\"mantle_s\":0.47,\"mantles\":1,\"released_at\":0.41,\"rise\":1.75,\"steps\":0,\"vx_after\":0.0},\"catch_reach\":{\"fwd_m\":0.93,\"over_centre_max\":0.95,\"over_centre_min\":-0.75},\"cj_away\":{\"air_vz\":5.99,\"grabbed_other\":false,\"land_s\":0.82,\"mantles\":0,\"max_out\":2.64,\"out_at_land\":2.64,\"regrab_s\":-1.0,\"rise\":0.67,\"steps\":0},\"cj_side\":{\"air_vz\":5.99,\"dy_at_grab\":0.61,\"dz_at_grab\":2.07,\"grabbed_other\":true,\"land_s\":1.55,\"mantles\":0,\"max_out\":0.0,\"out_at_land\":-1.92,\"regrab_s\":0.4,\"rise\":0.63,\"steps\":0},\"cj_up\":{\"air_vz\":0.0,\"dy_at_grab\":1.56,\"dz_at_grab\":0.0,\"grabbed_other\":false,\"hs_after\":5.99,\"hs_in\":0.0,\"hs_min_in_mantle\":0.0,\"hs_out\":6.0,\"land_s\":1.43,\"mantle_s\":0.23,\"mantles\":1,\"max_out\":0.0,\"out_at_land\":-0.45,\"press_to_mantle_s\":1.25,\"regrab_s\":0.43,\"rise\":1.56,\"steps\":0,\"vx_after\":5.99},\"climb\":{\"climb_vy\":3.49,\"hs_after\":5.99,\"hs_in\":0.0,\"hs_min_in_mantle\":0.0,\"hs_out\":6.0,\"mantle_s\":0.23,\"mantles\":1,\"rise\":0.97,\"steps\":0,\"vx_after\":5.99},\"climb_sprint\":{\"climb_vy\":4.99,\"hs_after\":8.47,\"hs_in\":0.0,\"hs_min_in_mantle\":0.0,\"hs_out\":8.5,\"mantle_s\":0.22,\"mantles\":1,\"rise\":1.01,\"steps\":0,\"vx_after\":8.47},\"course\":{\"climbs\":10,\"hs_after\":5.99,\"hs_in\":5.99,\"hs_min_in_mantle\":1.5,\"hs_out\":6.0,\"mantle_s\":0.2,\"mantles\":2,\"press_to_mantle_s\":-0.77,\"rise\":0.9,\"steps\":0,\"top\":true,\"vx_after\":0.0},\"drop_land\":{\"hs_min_0_2s\":5.99,\"hs_touch\":5.99,\"knocked\":false,\"mantles\":0,\"steps\":0},\"drop_turn\":{\"first_response_s\":0.02,\"hs_min_0_2s\":5.37,\"hs_touch\":5.99,\"knocked\":false,\"mantles\":0,\"steps\":0,\"to_back_4_s\":0.05},\"head_run\":{\"hs_after\":5.99,\"hs_in\":5.99,\"hs_min_in_mantle\":1.5,\"hs_out\":6.0,\"mantle_s\":0.25,\"mantles\":1,\"on_top\":true,\"on_top_t\":1.18,\"press_to_mantle_s\":0.15,\"press_to_top_s\":0.38,\"rise\":1.01,\"steps\":0,\"vx_after\":5.99},\"head_stand\":{\"hs_after\":5.99,\"hs_in\":0.0,\"hs_min_in_mantle\":0.0,\"hs_out\":6.0,\"mantle_s\":0.33,\"mantles\":1,\"on_top\":true,\"on_top_t\":0.68,\"press_to_mantle_s\":0.08,\"press_to_top_s\":0.37,\"rise\":1.4,\"steps\":0,\"vx_after\":5.99},\"knee_walk\":{\"hs_after\":5.99,\"hs_in\":5.99,\"hs_min_crossing\":4.4,\"hs_min_in_mantle\":4.4,\"hs_out\":6.0,\"lost_s\":0.0,\"mantle_s\":0.15,\"mantles\":0,\"on_top\":true,\"on_top_t\":0.93,\"rise\":0.3,\"steps\":1,\"vx_after\":5.99},\"l26_far\":{\"hs_after\":5.99,\"hs_in\":5.99,\"hs_min_in_mantle\":1.5,\"hs_out\":6.0,\"mantle_s\":0.27,\"mantles\":1,\"on_top\":true,\"on_top_t\":1.52,\"press_to_mantle_s\":0.4,\"press_to_top_s\":0.63,\"rise\":1.12,\"steps\":0,\"vx_after\":5.99},\"l26_run\":{\"hs_after\":5.99,\"hs_in\":5.99,\"hs_min_in_mantle\":1.5,\"hs_out\":6.0,\"mantle_s\":0.37,\"mantles\":1,\"on_top\":true,\"on_top_t\":1.45,\"press_to_mantle_s\":0.17,\"press_to_top_s\":0.5,\"rise\":1.74,\"steps\":0,\"vx_after\":5.99},\"l26_sprint\":{\"hs_after\":8.47,\"hs_in\":8.47,\"hs_min_in_mantle\":0.46,\"hs_out\":8.5,\"mantle_s\":0.35,\"mantles\":1,\"on_top\":true,\"on_top_t\":1.25,\"press_to_mantle_s\":0.18,\"press_to_top_s\":0.5,\"rise\":1.63,\"steps\":0,\"vx_after\":8.47},\"l26_stand\":{\"hs_after\":5.99,\"hs_in\":0.0,\"hs_min_in_mantle\":0.0,\"hs_out\":6.0,\"mantle_s\":0.4,\"mantles\":1,\"on_top\":true,\"on_top_t\":0.82,\"press_to_mantle_s\":0.17,\"press_to_top_s\":0.5,\"rise\":1.75,\"steps\":0,\"vx_after\":5.99},\"no_34_sprint\":{\"mantles\":0,\"steps\":0},\"side\":{\"mantles\":0,\"side_vz\":2.2,\"steps\":0},\"side_sprint\":{\"mantles\":0,\"side_vz\":3.09,\"steps\":0},\"step7_push\":{\"hs_after\":3.0,\"hs_in\":0.0,\"hs_min_in_mantle\":0.26,\"hs_out\":3.0,\"mantle_s\":0.23,\"mantles\":1,\"on_top\":true,\"on_top_t\":0.6,\"press_to_mantle_s\":0.12,\"press_to_top_s\":0.3,\"push_delay_s\":0.12,\"rise\":0.6,\"steps\":0,\"vx_after\":3.0},\"step7_walk\":{\"hs_after\":5.99,\"hs_in\":5.99,\"hs_min_crossing\":1.5,\"hs_min_in_mantle\":1.5,\"hs_out\":6.0,\"lost_s\":0.03,\"mantle_s\":0.17,\"mantles\":1,\"on_top\":true,\"on_top_t\":0.97,\"rise\":0.6,\"steps\":0,\"vx_after\":5.99},\"vault_sprint\":{\"hs_after\":8.47,\"hs_in\":8.49,\"hs_min_crossing\":1.74,\"hs_min_in_mantle\":1.74,\"hs_out\":8.5,\"lost_s\":0.09,\"mantle_s\":0.18,\"mantles\":1,\"on_top\":true,\"on_top_t\":0.88,\"rise\":0.91,\"steps\":0,\"vx_after\":8.47},\"vault_walk\":{\"hs_after\":5.99,\"hs_in\":5.99,\"hs_min_crossing\":1.5,\"hs_min_in_mantle\":1.5,\"hs_out\":6.0,\"lost_s\":0.07,\"mantle_s\":0.2,\"mantles\":1,\"on_top\":true,\"on_top_t\":0.98,\"rise\":0.9,\"steps\":0,\"vx_after\":5.99}}",
             ["lava_routes"] = "{\"made_it\":22,\"routes\":22,\"times\":{\"F1 r0\":2.4,\"F1 r1\":3.7,\"F1 r2\":2.5,\"F2 r0\":2.2,\"F2 r1\":2.4,\"F2 r2\":2.3,\"F3 r0\":2.5,\"F3 r1\":2.1,\"F3 r2\":2.3,\"F4 r0\":2.1,\"F4 r1\":2.2,\"F4 r2\":2.4,\"F5 r0\":2.2,\"F5 r1\":2.2,\"F5 r2\":2.2,\"F6 r0\":2.3,\"F6 r1\":2.2,\"F6 r2\":3.4,\"F7 r0\":2.3,\"F7 r1\":2.1,\"F7 r2\":2.1,\"roof r0\":1.4},\"tower\":0}",
             ["lava_climb"] = "{\"above\":0,\"best_floors\":[1,3,7,7,8,8,8,8],\"climb_s\":[1.5,2.0,2.3,2.0,2.0,2.3,1.5],\"lava_at_end\":68.6,\"len_s\":184.6,\"median_floor\":8,\"opens\":7,\"peak_props\":16,\"players\":8,\"toasted_on\":[1,0,1,0,0,0,2],\"toasts\":7,\"tower\":0,\"up\":[7,7,6,6,6,6,4],\"winners\":1}",
         };
@@ -166,6 +167,30 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>FIL-24 floor_is_lava_settings (mode_settings_lab.gd:24, probe tower_seed): the rows are TOWER (level),
+        /// CRITTERS, BOTS; TOWER 4242 in the store and the reload a level setting does give tower 4242.</summary>
+        [UnityTest]
+        public IEnumerator FloorIsLavaSettings()
+        {
+            MemorySettings.Process.Clear();
+            using var srv = SessionPeer.Server(7889, dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            srv.Session.ServerLoadMode("floor_is_lava");
+            var rows = new List<string>();
+            foreach (var r in srv.Session.PrematchN!.Store.Rows())
+                rows.Add(r.Id);
+            long before = ((FloorIsLavaMode)srv.Session.Mode!).TowerSeed;
+            srv.Session.PrematchN!.Store.Values["level"] = 4242L;
+            srv.Session.PrematchN!.Clock.Switching = true;
+            srv.Session.ServerLoadMode("floor_is_lava");
+            var m1 = (FloorIsLavaMode)srv.Session.Mode!;
+            Debug.Log("PCLAB floor_is_lava_settings: rows=" + string.Join(",", rows) + " before tower=" + before + " after tower=" + m1.TowerSeed + " (godot: after 4242)");
+            Assert.AreEqual("level,enemies,bots", string.Join(",", rows));
+            Assert.AreEqual(4242L, m1.TowerSeed);
+            Assert.AreEqual("Tower 4242", m1.TowerName());
+            yield return null;
+        }
+
         // ------------------------------------------------------------------ FIL-25 + S-CLIMB: moves and jump feel
 
         [UnityTest]
@@ -188,6 +213,21 @@ namespace SmuckoDome.Tests.PlayMode
             Near(m, "lava_jump_feel", "sprint_jump.dist", 0.6);
             Near(m, "lava_jump_feel", "walk_jump.dist", 0.5);
             Near(m, "lava_jump_feel", "sprint_jump.off_hs", 0.25);
+        });
+
+        /// <summary>FIL-26 lava_pk_feel (pk_lab.gd): the climb feel numbers (mantle times, speeds through a mantle, the
+        /// catch window, climb speeds, the three climb jumps, landings) inside the lab's ranges, and near Godot's.</summary>
+        [UnityTest]
+        public IEnumerator LavaPkFeel() => Run("lava_pk_feel", 120, 7879, m =>
+        {
+            Near(m, "lava_pk_feel", "climb.climb_vy", 0.1);
+            Near(m, "lava_pk_feel", "climb_sprint.climb_vy", 0.1);
+            Near(m, "lava_pk_feel", "vault_walk.mantle_s", 0.06);
+            Near(m, "lava_pk_feel", "l26_stand.mantle_s", 0.08);
+            Near(m, "lava_pk_feel", "head_stand.mantle_s", 0.08);
+            Near(m, "lava_pk_feel", "catch_reach.fwd_m", 0.1);
+            Near(m, "lava_pk_feel", "cj_up.rise", 0.15);
+            Near(m, "lava_pk_feel", "side.side_vz", 0.1);
         });
 
         // ------------------------------------------------------------------ FIL-20: float, touch, unstuck

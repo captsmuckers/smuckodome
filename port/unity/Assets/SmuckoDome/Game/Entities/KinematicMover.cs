@@ -112,6 +112,8 @@ namespace SmuckoDome.Game.Entities
         public const float Radius = 0.38f, HalfH = 0.85f, Skin = 0.01f, FeetR = 0.26f;
         /// <summary>m: a lip this high the capsule rides over by itself (the rounded feet; climb.gd step_low 0.15).</summary>
         public const float StepUp = 0.2f;
+        /// <summary>m: Jolt's speculative contact distance (a wall this close stops your speed into it).</summary>
+        public const float SpecDist = 0.02f;
         public const double PkAirAccel = 7.5, AirAccel = 3.0;
         /// <summary>Godot's default_linear_damp (project 0.1): v *= 1 - 0.1 dt each tick, also on a crisp or set velocity
         /// (Godot's 5.99 m/s walk, its 1.42 m jump).</summary>
@@ -393,6 +395,19 @@ namespace SmuckoDome.Game.Entities
                 rest -= n * Vec3.Dot(rest, n);
                 hvel -= n * Math.Min(Vec3.Dot(hvel, n), 0f);
                 move = rest;
+            }
+            // Jolt's speculative contact: a wall within SpecDist of where you're heading already stops the part of your
+            // velocity that goes into it (the rigid body's 0.04 m gap closed on the next tick at zero speed)
+            var hd = new Vec3(hvel.X, 0, hvel.Z);
+            if (hd.LengthSquared() > 1e-6f && Cast(pos, Vec3.Normalize(hd), SpecDist, out var sc))
+            {
+                var n = sc.normal.ToGd();
+                n.Y = 0f;
+                if (n.LengthSquared() > 1e-6f && sc.point.y > pos.Y - HalfH + StepUp + 0.02f)
+                {
+                    n = Vec3.Normalize(n);
+                    hvel -= n * Math.Min(Vec3.Dot(hvel, n), 0f);
+                }
             }
             // vertical: land on the floor / a lip, bump the ceiling; on an edge's slope you slide off it
             float dy = vy * dtf;
