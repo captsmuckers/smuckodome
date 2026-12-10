@@ -117,9 +117,9 @@ namespace SmuckoDome.Game
         }
 
         /// <summary>game.gd:509-528 _end_early (the host called it).</summary>
-        public static ResultsCard Early(GameSession g, string why)
+        public static ResultsCard Early(GameSession g, string why, bool practice = false)
         {
-            ((IRoster)g.Roster).LogLine("Match ended early: " + why);
+            ((IRoster)g.Roster).LogLine((practice ? "Practice ended early: " : "Match ended early: ") + why);
             return Results.Early(g.ModeId, g.Mode != null ? Source(g) : null, true, 0, 0, EarlyTime);
         }
     }

@@ -198,6 +198,7 @@ namespace SmuckoDome.App
         {
             var s = new GameSession(node.Root.name, node.Facade, r, _modes);
             s.PrematchOn = !Args.Short && !Args.Has("no-intro");   // (prematch.gd:122-127 wanted)
+            s.PracticeAllowed = !Args.Has("no-practice");   // (prematch.gd:115-118)
             r.LocalBot = Args.Has("bot");
             if (Args.Has("bot"))
                 s.LocalBot = (pid, t) => s.Mode?.BotInput(pid, t) ?? BotRules.Wander(pid, t);

@@ -69,6 +69,8 @@ namespace SmuckoDome.Game
         }
         /// <summary>Pre-match screens on (AppEntry: unless --short / --no-intro; labs: the prematch tests).</summary>
         public bool PrematchOn;
+        /// <summary>prematch.gd:76 allowed: practice at all (--no-practice).</summary>
+        public bool PracticeAllowed = true;
         public PrematchNode? PrematchN { get; private set; }
         /// <summary>Client: the newest pre-match state from the server.</summary>
         public PrematchHudMsg? LastPrematch { get; private set; }
@@ -356,7 +358,13 @@ namespace SmuckoDome.Game
                 return;
             if (!_roster.IsHost(pid))
                 return;
-            ShowCard(ResultsFlow.Early(this, GdFormat.F("%s (the host) called everyone back to the yard", _roster.Players[pid].Name)), ResultsFlow.EarlyTime);
+            bool wasPractice = PrematchN != null && PrematchN.Clock.Practicing;   // game.gd:517-520
+            if (wasPractice)
+                PrematchN!.AbortPractice();   // back to the yard from practice: practice is over, no real match
+            var card = ResultsFlow.Early(this, GdFormat.F("%s (the host) called everyone back to the yard", _roster.Players[pid].Name), wasPractice);
+            if (wasPractice)
+                card.Head = "PRACTICE ENDED";
+            ShowCard(card, ResultsFlow.EarlyTime);
         }
 
         public void AskEndMatch()

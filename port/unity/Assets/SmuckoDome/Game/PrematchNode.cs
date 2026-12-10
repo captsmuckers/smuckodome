@@ -56,11 +56,28 @@ namespace SmuckoDome.Game
         public string SwitchedFrom = "";
         /// <summary>The last switching reload's reason (labs).</summary>
         public string SwitchWhy = "";
+        // ---- practice running (prematch.gd:87-100)
+        /// <summary>:89 the mode's own end fired in practice: the level reloads, practice goes on.</summary>
+        public bool Restarting;
+        /// <summary>:90 practice restarts (labs).</summary>
+        public int Restarts;
+        /// <summary>:88 seconds left before the practice cap.</summary>
+        public double PracticeT;
+        /// <summary>:94 why BACK IN runs ("host").</summary>
+        public string BackWhy = "";
+        /// <summary>:95 practice is over: the level reloads and the match starts at once.</summary>
+        public bool AfterPractice;
+        /// <summary>:98 practice is over: the level reloads and the screen opens again.</summary>
+        public bool Returning;
+        /// <summary>:100 practice rounds on this screen (labs).</summary>
+        public int Practices;
+        readonly GdDict<int, bool> _warned = new GdDict<int, bool>();
+        GdDict<string, long> _itTurns = new GdDict<string, long>();
 
         public PrematchNode(GameSession s)
         {
             _s = s;
-            Clock = new PrematchClock(this, Played) { Allowed = false };
+            Clock = new PrematchClock(this, Played) { Allowed = s.PracticeAllowed };   // prematch.gd:115-118 (--no-practice)
             Schema = new SettingsSchema(new SessionSettingsHooks(s.Modes), MemorySettings.Process, new SessionRunInfo(s.Roster));
             Store = new SettingsStore(Schema, null);
         }
@@ -115,7 +132,7 @@ namespace SmuckoDome.Game
 
         /// <summary>prematch.gd:129-130 keeps_plan: this reload keeps the teams (a practice restart / return / end, a
         /// level switch).</summary>
-        public bool KeepsPlan => Clock.Switching;
+        public bool KeepsPlan => Restarting || Clock.Switching || Returning || AfterPractice;
 
         /// <summary>The mode's loaded level ("" for a mode without one).</summary>
         string CurMap() => _s.Mode?.LevelKey() ?? "";
@@ -136,9 +153,148 @@ namespace SmuckoDome.Game
                 return;
             Clock.Suggest(pid, id, v);
         }
-        public void EpVote(int pid) { }
-        public void StartNow(string why) { }
-        public void BackToScreen(string why) { }
+        /// <summary>prematch.gd:811-820 _ep_vote: the end-practice vote (START THE MATCH; anyone, once it's called).</summary>
+        public void EpVote(int pid)
+        {
+            if (Clock.BackT >= 0.0 || Clock.GoT >= 0.0 || IsBot(pid))
+                return;
+            if (Clock.EpT < 0.0)
+            {
+                Clock.EpT = PrematchClock.EpVote;
+                Clock.EpYes.Clear();
+                _s.Announce(GdFormat.F("%s wants to START THE MATCH: %s to agree", PlayerName(pid), "V / Y"), true);
+                LabEvent("ep_vote");
+            }
+            Clock.EpYes[pid] = true;
+            EpCheck();
+        }
+
+        /// <summary>prematch.gd:823-832 _ep_check: more than half of the people: MATCH IN 5.</summary>
+        void EpCheck()
+        {
+            var hs = Clock.Humans();
+            int y = 0;
+            foreach (int pid in hs)
+                if (Clock.EpYes.Has(pid))
+                    y += 1;
+            if (hs.Count > 0 && y * 2 > hs.Count)
+            {
+                Clock.EpT = -1.0;
+                StartNow("vote");
+            }
+        }
+
+        /// <summary>prematch.gd:785-794 start_now: practice ends into the match, MATCH IN 5..1 (the host's Start match,
+        /// a passed vote, the cap).</summary>
+        public void StartNow(string why)
+        {
+            if (!Clock.Practicing || Restarting || Clock.BackT >= 0.0 || Clock.GoT >= 0.0)
+                return;
+            Clock.GoT = PrematchClock.Countdown;
+            Clock.GoWhy = why;
+            Clock.EpT = -1.0;
+            Clock.EpYes.Clear();
+            R.LogLine(GdFormat.F("Practice: match in %d (%s)", (long)PrematchClock.Countdown, why));
+            LabEvent("countdown");
+        }
+
+        /// <summary>prematch.gd:835-844 back_to_screen: the host's Back to settings, BACK IN 3..1, then the screen.</summary>
+        public void BackToScreen(string why)
+        {
+            if (!Clock.Practicing || Clock.BackT >= 0.0 || Clock.GoT >= 0.0 || Restarting)
+                return;
+            Clock.BackT = PrematchClock.BackIn;
+            BackWhy = why;
+            Clock.EpT = -1.0;
+            Clock.EpYes.Clear();
+            R.LogLine(GdFormat.F("Practice: back to the pre-match (%s)", why));
+            LabEvent("back_in");
+        }
+
+        /// <summary>prematch.gd:797-808 end_practice: the countdown ran out: the same level again, for real, same
+        /// teams (Begin: AfterPractice).</summary>
+        void EndPractice()
+        {
+            Clock.Practicing = false;
+            Clock.GoT = -1.0;
+            Clock.How = Clock.GoWhy;
+            AfterPractice = true;
+            Core.Modes.RoundMachine.ItTurns = _itTurns;   // (1 vs All: practice IT turns don't count)
+            SetModePracticing(false);
+            _s.ReplayLevel = CurMap();
+            R.LogLine(GdFormat.F("Practice over (%s)", Clock.How));
+            LabEvent("over");
+            _s.RequestMode(_s.ModeId);
+        }
+
+        /// <summary>prematch.gd:847-855 _return_to_screen: the same level reloads with the same teams and the screen
+        /// opens again (Begin: Returning).</summary>
+        void ReturnToScreen()
+        {
+            Clock.Practicing = false;
+            Clock.BackT = -1.0;
+            Returning = true;
+            Core.Modes.RoundMachine.ItTurns = _itTurns;
+            SetModePracticing(false);
+            _s.ReplayLevel = CurMap();
+            _s.RequestMode(_s.ModeId);
+        }
+
+        /// <summary>prematch.gd:858-865 _check_warn: PRACTICE 1:00 / 0:10 before the cap.</summary>
+        void CheckWarn()
+        {
+            foreach (int w in PrematchClock.Warn)
+            {
+                if (PracticeT <= w && !_warned.Has(w))
+                {
+                    _warned[w] = true;
+                    if (Clock.BackT < 0.0 && Clock.GoT < 0.0 && PracticeT > w - 2.0 && PracticeT > PrematchClock.Countdown)
+                    {
+                        _s.Announce(GdFormat.F("PRACTICE  %d:%02d", (long)(w / 60), (long)(w % 60)), true);
+                        LabEvent("warn" + w);
+                    }
+                }
+            }
+        }
+
+        /// <summary>prematch.gd:868-882 abort_practice: back to the yard from practice (game.gd _end_early): no screen,
+        /// no match.</summary>
+        public void AbortPractice()
+        {
+            Clock.Practicing = false;
+            Clock.BackT = -1.0;
+            Clock.GoT = -1.0;
+            Clock.EpT = -1.0;
+            Returning = false;
+            AfterPractice = false;
+            Restarting = false;
+            Core.Modes.RoundMachine.ItTurns = _itTurns;
+            SetModePracticing(false);
+            R.LogLine("Practice: back to the yard");
+            LabEvent("yard");
+        }
+
+        /// <summary>prematch.gd:885-894 restart_practice: the mode's own end fired in practice: reload the same level,
+        /// practice goes on (the clock and the teams carry over).</summary>
+        void RestartPractice()
+        {
+            Restarting = true;
+            Restarts += 1;
+            _s.ReplayLevel = CurMap();
+            _s.Announce("PRACTICE  AGAIN", true);
+            R.LogLine("Practice: the match ended, again");
+            _s.RequestMode(_s.ModeId);
+        }
+
+        /// <summary>mode.practicing (round_mode's machine reads its own copy).</summary>
+        void SetModePracticing(bool on)
+        {
+            if (_s.Mode == null)
+                return;
+            _s.Mode.Practicing = on;
+            if (_s.Mode is Modes.RoundModeBase rm && rm.Rounds != null)
+                rm.Rounds.Practicing = on;
+        }
         public void LabEvent(string what) => Events.Add(what);
 
         /// <summary>prematch.gd:614-656 _go, the host's part (after Core PrematchClock.Go made the AWAY list): a level
@@ -239,13 +395,76 @@ namespace SmuckoDome.Game
         {
             if (!Clock.Away.IsEmpty)
                 AwayTick();
-            return false;
+            if (!Clock.Practicing)
+                return false;
+            if (Restarting || Returning || AfterPractice)
+                return true;
+            PracticeT -= dt;
+            var roster = Roster();
+            foreach (int pid in Clock.EpYes.Keys())
+                if (!roster.Contains(pid))
+                    Clock.EpYes.Remove(pid);
+            if (Clock.EpT >= 0.0)
+            {
+                Clock.EpT -= dt;
+                EpCheck();
+                if (Clock.EpT < 0.0 && Clock.BackT < 0.0)
+                {
+                    Clock.EpYes.Clear();
+                    _s.Announce("Not enough votes: practice goes on");
+                    LabEvent("ep_fail");
+                }
+            }
+            CheckWarn();
+            if (Clock.BackT >= 0.0)
+            {
+                Clock.BackT -= dt;
+                if (Clock.BackT <= 0.0)
+                    ReturnToScreen();
+                return true;
+            }
+            if (Clock.GoT >= 0.0)
+            {
+                Clock.GoT -= dt;
+                if (Clock.GoT <= 0.0)
+                    EndPractice();
+                return true;
+            }
+            if (PracticeT <= PrematchClock.Countdown)
+            {
+                StartNow("time");
+                return true;
+            }
+            if (_s.Mode != null && _s.Mode.IsOver())
+                RestartPractice();
+            return true;
         }
 
         /// <summary>prematch.gd:696-720 _go_now (the match; practice is off): play, "GO!".</summary>
         public void GoNow(bool practice)
         {
             _s.SetState("play");
+            if (practice && Clock.Allowed)
+            {
+                Clock.Practicing = true;
+                Practices += 1;
+                PracticeT = _s.Mode != null ? _s.Mode.PracticeTime() : 300.0;
+                Clock.BackT = -1.0;
+                BackWhy = "";
+                Clock.EpT = -1.0;
+                Clock.EpYes.Clear();
+                Restarts = 0;
+                Clock.Ready.Clear();
+                _warned.Clear();
+                _itTurns = Core.Modes.RoundMachine.ItTurns.Duplicate();
+                SetModePracticing(true);
+                _s.Announce("PRACTICE!", true);
+                R.LogLine(GdFormat.F("Practice starts (%s)", Clock.PracWhy));
+                Events.Add("practice");
+                SendHud();
+                return;
+            }
+            Clock.Practicing = false;
             if (!(_s.Mode is Modes.RoundModeBase rm && rm.QuietGo))
                 _s.Announce("GO!", true);
             R.LogLine(GdFormat.F("Round starts (%s)", Clock.How));
@@ -264,6 +483,14 @@ namespace SmuckoDome.Game
         public void Begin()
         {
             _s.SetState("intro");
+            if (Restarting)   // practice restart (the mode's own end fired): practice goes on, nothing else changes
+            {
+                Restarting = false;
+                _s.SetState("play");
+                SetModePracticing(true);
+                LabEvent("restart");
+                return;
+            }
             if (Clock.Switching)   // a level setting's winner / the AWAY plan just loaded: straight on (no second screen)
             {
                 Clock.Switching = false;
@@ -271,6 +498,31 @@ namespace SmuckoDome.Game
                 GoNow(Carry == 1);
                 return;
             }
+            if (AfterPractice)   // practice ended into the match: the same level again, for real, at once
+            {
+                AfterPractice = false;
+                Clock.PostPractice = true;
+                Clock.Practicing = false;
+                Clock.Ready.Clear();
+                Clock.Away.Clear();
+                MapsBegin("", 0);
+                Clock.GoT = -1.0;
+                Played[_s.ModeId] = Sig();
+                GoNow(false);
+                return;
+            }
+            if (Returning)   // Back to settings from practice: the same screen again, same settings, nobody ready
+            {
+                Returning = false;
+                Clock.PostPractice = true;
+                Clock.Open();
+                Events.Add("open");
+                LabEvent("back");
+                SendHud();
+                return;
+            }
+            Clock.PostPractice = false;
+            Practices = 0;
             Clock.Open();
             Events.Add("open");
             SendHud();
@@ -279,6 +531,14 @@ namespace SmuckoDome.Game
         /// <summary>Server, every tick while the screen is up (game.gd:373-375).</summary>
         public void Tick(double dt)
         {
+            // prematch_sentai_4 race: a practice vote called during a running MATCH IN (ready / time / auto) must
+            // settle before that countdown starts the match. Clock.Tick handles the vote before the countdown, so
+            // the vote's time runs out on this tick when the countdown's does (a pass: PRACTICE IN instead).
+            if (Clock.GoT >= 0.0 && Clock.GoT - dt <= 0.0 && Clock.PvT >= 0.0 && Clock.PvLast == "" && Clock.PracInT < 0.0)
+            {
+                Clock.PvT = Math.Min(Clock.PvT, dt * 0.5);
+                LabEvent("pv_race");
+            }
             Clock.Tick(dt);
             _hudT -= dt;
             if (_hudT <= 0.0)

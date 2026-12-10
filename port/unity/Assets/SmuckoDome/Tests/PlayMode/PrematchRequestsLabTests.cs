@@ -57,7 +57,7 @@ namespace SmuckoDome.Tests.PlayMode
             return lab;
         }
 
-        static void Report(string name, Dictionary<string, object?> log, bool ok)
+        public static void Report(string name, Dictionary<string, object?> log, bool ok)
         {
             var parts = new List<string>();
             foreach (var kv in log)
@@ -92,13 +92,14 @@ namespace SmuckoDome.Tests.PlayMode
                 && pg.Clock.How == "host" && (double)log["after"]! >= 4.5 && (double)log["after"]! <= 5.6 && !pg.Clock.Practicing && pg.Clock.Away.IsEmpty);
         }
 
-        /// <summary>_off_lab: practice switched off (prematch_off; the slice's default): practice votes open nothing,
-        /// the host's START plays the match.</summary>
+        /// <summary>_off_lab: practice switched off (prematch_off / --no-practice): practice votes open nothing, the
+        /// host's START plays the match.</summary>
         [UnityTest]
         public IEnumerator PrematchOff()
         {
             using var lab = Open(7816, 3);
             var pg = lab.Pg;
+            pg.Clock.Allowed = false;   // (prematch.gd:117: --no-practice or the prematch_off lab)
             var log = new Dictionary<string, object?>();
             lab.Tick(1.0);
             foreach (int pid in new[] { 901, 902, 903 })
