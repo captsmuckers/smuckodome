@@ -318,6 +318,7 @@ namespace SmuckoDome.Tests.PlayMode
                 string aim = "";
                 string how = "fire";
                 double ct = -1;
+                bool? ads = null;
                 Vec3 Tgt()
                 {
                     if (aim.StartsWith("z:", StringComparison.Ordinal))
@@ -364,11 +365,14 @@ namespace SmuckoDome.Tests.PlayMode
                     }
                     var f = new InputFrame { Aim = a, CamOrigin = co, Human = true };
                     f.Held = c.LocalInputBits((Buttons)b);
+                    if (ct >= 1.0 && ct < 1.1)
+                        ads = ((int)f.Held & DeadlineTables.AdsBit) != 0;   // (_hc_tick's rep "ads": _cl_ads at the release)
                     return f;
                 };
 
                 // the server
                 (int Id, Vec2 From, Vec2 V, double T0)? zmove = null;
+                (int Id, double Yaw)? zyaw = null;
                 double tt = 0;
                 m.LabTickHook = dt =>
                 {
@@ -378,6 +382,8 @@ namespace SmuckoDome.Tests.PlayMode
                         m.S.Pl[pid].Hp = 99;
                         m.S.Pl[pid].St = DlSt.Up;
                     }
+                    if (zyaw != null && m.Crowd.Z.TryGetValue(zyaw.Value.Id, out var dy))
+                        dy.Yaw = zyaw.Value.Yaw;   // (held every tick: he'd turn to whoever's nearest)
                     if (zmove != null && m.Crowd.Z.TryGetValue(zmove.Value.Id, out var d))
                     {
                         var (_, from, v, t0) = zmove.Value;
@@ -392,6 +398,69 @@ namespace SmuckoDome.Tests.PlayMode
                     ["roof0"] = (new Vec3(-7.5f, 1.0f, -15.0f), new Vec3(-14.5f, 4.2f, -15.0f), new[] { new Vec2(-13.2f, -15.0f), new Vec2(-18.0f, -15.0f), new Vec2(-22.0f, -15.0f), new Vec2(-30.0f, -15.0f) }),
                     ["roof1"] = (new Vec3(14.0f, 1.0f, -2.0f), new Vec3(14.0f, 5.0f, -9.5f), new[] { new Vec2(14.0f, -8.0f), new Vec2(14.0f, -11.0f), new Vec2(14.5f, -14.5f) }),
                 };
+                // game.gd:9809-9813 AIM_CASES rows 0 and 2 (LAG_STEPS runs aim0 / aim2 first): [kind, metres, sideways,
+                // zone, ads]; _lab_aim_send 10374-10404 / _lab_aim_fire 10407-10421 / _lab_aim_check 10424-10444
+                var aimCases = new Dictionary<string, (ZKind K, float M, float Side, string Want, bool Ads)>
+                {
+                    ["aim0"] = (ZKind.Intern, 4.0f, 0.0f, "head", false),
+                    ["aim2"] = (ZKind.Intern, 9.0f, -1.0f, "head", true),
+                };
+                foreach (var kv in aimCases)
+                {
+                    string what = kv.Key;
+                    var ac = kv.Value;
+                    foreach (var tr in m.S.Traps)
+                    {
+                        tr.State = "ready";
+                        tr.T = 0.0;
+                    }
+                    m.R.SetWet(false);
+                    foreach (int id in m.Crowd.Z.Keys())
+                        m.Crowd.Kill(id, Vec2.Zero, 0, "", true);
+                    zmove = null;
+                    var p = m.PlayerOf(pid)!;
+                    var s = m.S.Pl[pid];
+                    s.Slots = new List<DlWeapon> { DeadlineRules.Weapon("P9 PISTOL") };
+                    s.Cur = 0;
+                    s.Cd = 0.0;
+                    var me = new Vec3(-7.0f, 1.0f, -0.5f);
+                    m.Respawn(p, me);
+                    var zp = new Vec2(me.X + ac.M, me.Z + ac.Side);
+                    int zid = m.Crowd.Spawn((int)ac.K, new DlEntry { Kind = "stairs", Pos = zp }, 9999.0, 0.0);
+                    zyaw = (zid, Math.Atan2(zp.X - me.X, zp.Y - me.Z));
+                    m.Crowd.Z[zid].Yaw = zyaw.Value.Yaw;
+                    m.S.StT = 0.0;
+                    yield return new WaitForSecondsRealtime(1.2f);
+                    if (!m.Crowd.Z.TryGetValue(zid, out var zd))
+                    {
+                        fails.Add(what + ": the coworker is gone");
+                        continue;
+                    }
+                    double sc = CrowdTables.Kinds[zd.K].Scale;
+                    var tgt = ac.Want == "head" ? DeadlineHits.HeadPos(zd) : new Vec3((float)zd.X, (float)(0.7 * sc), (float)zd.Z);
+                    int shots0 = m.ShotLog.Count, heads0 = m.Heads;
+                    ads = null;
+                    m.LabSend(pid, new DlLabGoMsg { Step = GdFormat.F("pt:%f,%f,%f", tgt.X, tgt.Y, tgt.Z), K = ac.Ads ? 1 : 0 });
+                    yield return new WaitForSecondsRealtime(2.6f);
+                    string got = "";
+                    for (int i = shots0; i < m.ShotLog.Count; i++)
+                        if (m.ShotLog[i].Id == zid)
+                        {
+                            got = m.ShotLog[i].Head ? "head" : "body";
+                            break;
+                        }
+                    var line = new GdDict<string, object?> { ["want"] = ac.Want, ["got"] = got != "" ? got : "MISS", ["ads"] = ads ?? false, ["k"] = (long)ac.K, ["m"] = (double)ac.M };
+                    if (got == "")
+                        line["shot"] = GdJson.Stringify(m.LastShot);
+                    if (m.Crowd.Z.TryGetValue(zid, out var zd2))
+                        line["yaw"] = Math.Round(zd2.Yaw ?? 0.0, 2);
+                    res[what] = line;
+                    if (got != ac.Want || (ads ?? false) != ac.Ads)
+                        fails.Add(what + ": " + GdJson.Stringify(line));
+                    if (got == "head" && m.Heads <= heads0 && ac.K != ZKind.Ceo)
+                        fails.Add(what + ": a head hit that didn't count as a headshot");
+                }
+                zyaw = null;
                 foreach (string what in new[] { "mov0", "mov1", "touch0", "roof0", "roof1" })
                 {
                     foreach (int id in m.Crowd.Z.Keys())
