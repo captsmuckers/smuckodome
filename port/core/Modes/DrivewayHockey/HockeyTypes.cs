@@ -103,6 +103,8 @@ namespace SmuckoDome.Core.Modes.DrivewayHockey
         public GdDict<int, long> OwnGoals = new GdDict<int, long>();
         public GdDict<int, long> Shots = new GdDict<int, long>();
         public GdDict<int, long> CarHits = new GdDict<int, long>();
+        /// <summary>Net.lab: the hockey_shot/hockey_goal labs skip the face-off respawn and freeze (game.gd:618-619).</summary>
+        public string Lab = "";
         public List<HkCall> Calls = new List<HkCall>();
     }
 }
