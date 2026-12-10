@@ -70,5 +70,10 @@ namespace SmuckoDome.Core.Tests.Modes.BigRick
                     };
             }
         }, Tol.Exact);
+
+        // ---------------------------------------------------------------- P4-BR-13 (B7; also round_tick, BR-03)
+
+        [Test]
+        public void Bots() => Golden.Run("big_rick_boss", "bots", Session, Tol.Exact);
     }
 }
