@@ -252,6 +252,8 @@ namespace SmuckoDome.Modes.Sentai
         public int CamMode, MyPair = -1, MyPhase = 1, BeatI = -1, LitN;
         public int NHitstop, NImpact, NCards, NShots;
         public bool ThemeOn;
+        public int KDraws;
+        public double WalkMax;
         public Rgba SkyCol = Sky[1];
         double _beatRt, _beatLastRt = -1;
         public readonly HashSet<int> Hidden = new HashSet<int>();
@@ -336,8 +338,11 @@ namespace SmuckoDome.Modes.Sentai
 
         // ------------------------------------------------------------ every frame (view.gd:157-247)
 
+        public int NProcess, KRows;
         public void Process(double dt)
         {
+            NProcess++;
+            if (_m.Cl != null) KRows = Math.Max(KRows, _m.Cl.K.Count);
             var cl = _m.Cl;
             Hitstop = Math.Max(0.0, Hitstop - dt);
             SlowT = Math.Max(0.0, SlowT - dt);
@@ -508,13 +513,13 @@ namespace SmuckoDome.Modes.Sentai
             km.GT += adt;
             if (Hitstop > 0.0 && st != 0)
                 return;
-            var dp = p.Position;
+            var dp = p.DrawnPosition;   // (Interp.drawn_pos)
             var at = new Vec3(dp.X, 0, dp.Z);
             double scl = 1.0, yaw = k.Yaw, tilt = 0.0;
             if (st == 0)
             {
                 at = dp - new Vec3(0, 0.85f, 0);
-                var f = -p.Forward;
+                var f = p.Forward;   // (Godot -vis.global_basis.z: the body walks along its -Z, the model's snout faces -Z: no half turn)
                 yaw = Math.Atan2(-f.X, -f.Z);
                 if (k.Air)
                     tilt = Math.Sin(AnimT * 9.0) * 0.6 - 0.4;
@@ -533,6 +538,7 @@ namespace SmuckoDome.Modes.Sentai
                 scl = form >= 2 ? SR.FinalScale : SR.GiantScale;
             double moved = new Vec2(at.X - km.Last.X, at.Z - km.Last.Z).Length() / Math.Max(dt, 0.001);
             km.Last = at;
+            KDraws++;
             km.Walk = GdMath.Lerp(km.Walk, GdMath.Clamp(moved / (st == 0 ? 5.0 : SR.GiantSpeed), 0.0, 1.0), 1.0 - Math.Exp(-8.0 * dt));
             double lift = 0, spin = 0, cock = 0, charge = 0;
             switch (k.Wind)
@@ -545,6 +551,7 @@ namespace SmuckoDome.Modes.Sentai
             }
             km.Spin = spin > 0.0 ? GdMath.Lerp(km.Spin, spin, 0.5) : 0.0;
             at.Y += (float)lift;
+            WalkMax = Math.Max(WalkMax, km.Walk);
             n.gameObject.SetActive(st != 4);
             n.position = at.ToUnity();
             SentaiLook.SetRot(n, tilt, spin == 0.0 ? yaw : yaw + km.Spin, 0);

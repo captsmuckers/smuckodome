@@ -26,14 +26,20 @@ namespace SmuckoDome.Modes.Sentai
 
         public override void ClientFrame(double dt)
         {
-            if (!Game.IsServer && Cl != null)
+            if (Game.IsServer)
+                return;
+            if (Cl != null)
                 EnsureView()?.Process(dt);
+            if (Lab == "sentai_net")
+                NetClientFrame(dt);   // (labs.gd process: sentai_net_client)
         }
 
         void HostViewTick(double dt)
         {
             if (!Game.Roster.Dedicated && Cl != null)
                 EnsureView()?.Process(dt);
+            if (Lab == "sentai_face")
+                FaceView(dt);   // (labs.gd process: _face_view)
         }
 
         void OnGUI()

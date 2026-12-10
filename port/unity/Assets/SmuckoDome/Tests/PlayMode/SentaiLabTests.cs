@@ -226,5 +226,55 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest] public IEnumerator Final() => RunLab("sentai_final", 95);
         [UnityTest] public IEnumerator Super() => RunLab("sentai_super", 95);
         [UnityTest] public IEnumerator FinishLab() => RunLab("sentai_finish", 135);
+        [UnityTest] public IEnumerator Mech() => RunLab("sentai_mech", 105);
+        [UnityTest] public IEnumerator Face() => RunLab("sentai_face", 70);
+
+        /// <summary>SEN-28 sentai_net: a real client joins (in-process here; Godot: a --join child), plays a hero against the
+        /// bots' kaiju in real time and reports what it saw and heard: all three phases, the robot, SUPER GATTAI, every
+        /// key caption and sound. (LAB_PORT 7848.)</summary>
+        [UnityTest]
+        public IEnumerator Net()
+        {
+            SentaiMode.LabOverride = "sentai_net";
+            SessionPeer? cl = null;
+            int fps = Application.targetFrameRate;
+            Application.targetFrameRate = 60;   // (the client draws at 60 Hz like Godot's --join child; batchmode spins otherwise)
+            try
+            {
+                using var srv = SessionPeer.Server(7848, dedicated: false, modes: new ModeRegistry());
+                srv.Session.RequestMode("sentai");
+                yield return NetHandshakeTests.Until(() => srv.Session.Mode is SentaiMode, 10, "the host loaded Sentai");
+                var m = (SentaiMode)srv.Session.Mode!;
+                Assert.IsTrue(m.NetWait, "the host waits for the client");
+                var node = SmuckoDome.Net.NetNode.Client("cl_SenNet", allowMultiple: true);
+                SessionPeer.RegisterAll(node.Facade);
+                var r = new Roster(node.Facade) { LocalName = "Viewer" };
+                r.StartClient();
+                node.Facade.Ready += r.SendRegister;
+                cl = new SessionPeer(node, r, new ModeRegistry());
+                cl.Node.StartClient("127.0.0.1", 7848);
+                float t0 = Time.realtimeSinceStartup;
+                int f0 = Time.frameCount;
+                while (!m.LabDone && Time.realtimeSinceStartup - t0 < 230f)
+                {
+                    System.Threading.Thread.Sleep(15);   // (labs.gd _pace: batchmode ignores targetFrameRate and spins; a real client draws ~60 Hz)
+                    yield return null;
+                }
+                var d = new GdDict<string, object?>();
+                foreach (var kv in m.LabM)
+                    if (!kv.Key.StartsWith("_", StringComparison.Ordinal))
+                        d[kv.Key] = kv.Value is int i32 ? (long)i32 : kv.Value;
+                Debug.Log("PCLAB sentai_net: " + GdJson.Stringify(d) + GdFormat.F(" real_s=%.1f", (double)(Time.realtimeSinceStartup - t0))
+                    + (cl.Session.Mode is SentaiMode cm ? GdFormat.F(" client view: kdraws %d walk_max %.2f kmodels %d steps %d process %d krows %d frames %d", (long)(cm.View?.KDraws ?? -1), cm.View?.WalkMax ?? -1.0, (long)(cm.View?.KaijuModels ?? -1), (long)cm.SndN.Get("st_kaiju_step", 0), (long)(cm.View?.NProcess ?? -1), (long)(cm.View?.KRows ?? -1), (long)(Time.frameCount - f0)) : ""));
+                Assert.IsTrue(m.LabDone, "no report from the client: " + GdJson.Stringify(d));
+                Assert.AreEqual("ok", m.LabM.Get("result", ""), GdJson.Stringify(d));
+            }
+            finally
+            {
+                cl?.Dispose();
+                SentaiMode.LabOverride = "";
+                Application.targetFrameRate = fps;
+            }
+        }
     }
 }

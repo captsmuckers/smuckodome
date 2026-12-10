@@ -17,8 +17,8 @@ namespace SmuckoDome.Modes.Sentai
     /// squads, 2 robots), and over Core's lab hooks (master 41536cab: BotOverride / OutOfSync / LabCount / LabNote /
     /// LabCombinedForced / LabsOn) city, foot, hits, grow, combine, robot, final, super, finish. labs.tick runs after
     /// Core's RoundTick, before ApplyOut (Godot: inside round_tick after the bot inputs; its state edits land the same
-    /// tick later; the robot lab's leg inputs go through BotOverride, so the bots don't overwrite them). Still to do:
-    /// face, mech, net; sentai_voices waits for the st_* sound bank.
+    /// tick later; the robot lab's leg inputs go through BotOverride, so the bots don't overwrite them). Also
+    /// mech / face (SentaiMode.LabsMech.cs) and net (SentaiMode.LabsNet.cs); sentai_voices waits for the st_* sound bank.
     /// </summary>
     public sealed partial class SentaiMode
     {
@@ -46,6 +46,10 @@ namespace SmuckoDome.Modes.Sentai
                 case "sentai_scale": FillTo(12); break;
                 case "sentai_face": FillTo(9); break;
                 case "sentai_voices": FillTo(14); break;
+                case "sentai_net":
+                    FillTo(SR.FillTo);
+                    NetWait = true;
+                    return false;   // (the match starts when the client is in: NetHold)
                 default: FillTo(SR.FillTo); break;
             }
             return true;
@@ -132,6 +136,10 @@ namespace SmuckoDome.Modes.Sentai
                     if (kaiju && S.K[pid].Form >= 2 && S.K[pid].St == 2 && SR.Pl(S, pid) is SentaiBody pk)
                         return new SentaiInput { M = Vec2.Zero, A = pk.AimFlat, B = SR.Pulse(S.Now, 1.0, 0.0) ? 8 : 0 };
                     break;
+                case "sentai_mech":
+                    return MechOverride(pid, kaiju);
+                case "sentai_face":
+                    return FaceOverride(pid, kaiju);
                 case "sentai_robot":
                     if (_legIn.TryGetValue(pid, out var lm))
                         return new SentaiInput { M = lm, B = 0 };
@@ -140,8 +148,8 @@ namespace SmuckoDome.Modes.Sentai
             return null;
         }
 
-        bool LabServerHold(double dt) => false;
-        void OnLabReport(int pid, SentaiLabRepMsg m) { }
+        bool LabServerHold(double dt) => NetHold();
+        void OnLabReport(int pid, SentaiLabRepMsg m) => NetReport(pid, m);
 
         /// <summary>labs.gd:203-210 on_end.</summary>
         void LabOnEnd(List<int> winners)
@@ -188,6 +196,9 @@ namespace SmuckoDome.Modes.Sentai
                 case "sentai_final": LabFinal(); break;
                 case "sentai_super": LabSuper(); break;
                 case "sentai_finish": LabFinish(); break;
+                case "sentai_mech": LabMech(); break;
+                case "sentai_face": LabFace(); break;
+                case "sentai_net": NetTick(); break;
             }
             if (Lab == "sentai_scale")
             {

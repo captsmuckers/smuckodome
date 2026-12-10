@@ -56,6 +56,7 @@ namespace SmuckoDome.Modes.Sentai
 
         public void Read(NetReader r)
         {
+            M = new SentaiStateMsg();   // (the net layer reuses message instances; a client keeps the last state it got)
             int n = (int)r.VarInt();
             for (int i = 0; i < n; i++)
                 M.K.Add(new SentaiKaijuRow
@@ -124,7 +125,7 @@ namespace SmuckoDome.Modes.Sentai
     {
         public List<int> Ids = new List<int>();
         public void Write(NetWriter w) { w.VarInt(Ids.Count); foreach (int i in Ids) w.VarInt(i); }
-        public void Read(NetReader r) { int n = (int)r.VarInt(); for (int i = 0; i < n; i++) Ids.Add((int)r.VarInt()); }
+        public void Read(NetReader r) { Ids = new List<int>(); int n = (int)r.VarInt(); for (int i = 0; i < n; i++) Ids.Add((int)r.VarInt()); }
     }
 
     /// <summary>A lab client's report (game.gd:3247-3256 _lab_seed_rep / _s_net_report).</summary>
