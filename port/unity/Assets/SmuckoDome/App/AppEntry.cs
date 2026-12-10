@@ -332,6 +332,7 @@ namespace SmuckoDome.App
             { "bumper", typeof(SmuckoDome.Modes.Bumper.BumperMode) },
             { "elevator", typeof(SmuckoDome.Modes.Elevator.ElevatorMode) },
             { "artillery", typeof(SmuckoDome.Modes.Artillery.ArtilleryMode) },
+            { "fire", typeof(SmuckoDome.Modes.Firefighters.FirefightersMode) },
             { "mow_your_stripes", typeof(SmuckoDome.Modes.MowYourStripes.MowYourStripesMode) },
             { "grandmas_nap", typeof(SmuckoDome.Modes.GrandmasNap.GrandmasNapMode) },
         };
@@ -353,6 +354,7 @@ namespace SmuckoDome.App
             "bumper" => SmuckoDome.Modes.Bumper.BumperMode.MetaTable,
             "elevator" => SmuckoDome.Modes.Elevator.ElevatorMode.MetaTable,
             "artillery" => SmuckoDome.Modes.Artillery.ArtilleryMode.MetaTable,
+            "fire" => SmuckoDome.Modes.Firefighters.FirefightersMode.MetaTable,
             "mow_your_stripes" => SmuckoDome.Modes.MowYourStripes.MowYourStripesMode.MetaTable,
             "grandmas_nap" => SmuckoDome.Modes.GrandmasNap.GrandmasNapMode.MetaTable,
             _ => null,   // TODO-L2: each ported mode's META
