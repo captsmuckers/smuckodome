@@ -44,6 +44,9 @@ namespace SmuckoDome.Core.Modes.CritterCourt
         /// <summary>animals.gd:58-61 stats: Pete for PETE, else the kind clamped to 0..7.</summary>
         public static CcAnimalStats StatsOf(int kind) => kind == Pete ? PeteStats : Stats[Math.Clamp(kind, 0, Kinds.Length - 1)];
 
+        /// <summary>game.gd:2110 VOICES: the voice.gd preset per kind (voice_fx).</summary>
+        public static readonly string[] Voices = { "helium", "muffled", "helium", "panic", "muffled", "zapped", "radio", "radio" };
+
         /// <summary>animals.gd:64-65 label.</summary>
         public static string Label(int kind) => StatsOf(kind).Name;
     }
