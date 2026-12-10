@@ -146,94 +146,225 @@ namespace SmuckoDome.Core.Modes.NeighborSiege
         // ------------------------------------------------------------------ geometry (P4-NS-02)
 
         /// <summary>neighbor_siege.gd:136-138 _f: RED is on -x and fires toward +x; the direction toward the enemy.</summary>
-        public static double F(int t) => throw new NotImplementedException("P4-NS-02");
+        public static double F(int t) => t == 0 ? 1.0 : -1.0;
 
         /// <summary>neighbor_siege.gd:141-142 _yard: yard coordinates (x = distance from the fence) -&gt; world.</summary>
-        public static Vector3 Yard(int t, Vector2 v, double y = 0.0) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 Yard(int t, Vector2 v, double y = 0.0) => new Vector3((float)(-F(t) * v.X), (float)y, v.Y);
 
         /// <summary>neighbor_siege.gd:145-146</summary>
-        public static Vector3 Pivot(int t) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 Pivot(int t) => new Vector3((float)(-F(t) * PivotX), (float)PivotY, 0f);
 
         /// <summary>neighbor_siege.gd:149-150</summary>
-        public static double BaseYaw(int t) => throw new NotImplementedException("P4-NS-02");
+        public static double BaseYaw(int t) => t == 0 ? 0.0 : GdMath.PI;
 
         /// <summary>neighbor_siege.gd:154-155 the tower's footprint centre on the ground.</summary>
-        public static Vector3 TowerPos(int t) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 TowerPos(int t) => Yard(t, Tower);
 
         /// <summary>neighbor_siege.gd:158-159</summary>
-        public static Vector3 UpgPos(int t, int i) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 UpgPos(int t, int i) => Yard(t, Upgrades[i].At);
 
         /// <summary>neighbor_siege.gd:162-163</summary>
-        public static Vector3 SeatPos(int t) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 SeatPos(int t) => Pivot(t) + new Vector3((float)(F(t) * SeatSpot.X), (float)-PivotY, SeatSpot.Y);
 
         /// <summary>neighbor_siege.gd:166-167</summary>
-        public static Vector3 Dir(double yaw) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 Dir(double yaw) => new Vector3((float)Math.Cos(yaw), 0f, (float)-Math.Sin(yaw));
 
         /// <summary>neighbor_siege.gd:170-171 Basis(UP, yaw) * Basis(Z, r_deg) at the pivot.</summary>
-        public static SgXf ArmXfY(int t, double yaw, double rDeg) => throw new NotImplementedException("P4-NS-02");
+        public static SgXf ArmXfY(int t, double yaw, double rDeg)
+        {
+            double r = GdMath.DegToRad(rDeg);
+            Vector3 Col(Vector3 e) => e.Rotated(GdVec.Back, r).Rotated(GdVec.Up, yaw);
+            return new SgXf(Col(GdVec.Right), Col(GdVec.Up), Col(GdVec.Back), Pivot(t));
+        }
 
         /// <summary>neighbor_siege.gd:174-175</summary>
-        public static Vector3 RestBucket(int t, double yaw) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 RestBucket(int t, double yaw) => ArmXfY(t, yaw, RestR).Mul(new Vector3((float)-ArmBucket, 0.3f, 0f));
 
         /// <summary>neighbor_siege.gd:179-181 where team t's ring may go: inside the other yard, clear of the fence.</summary>
-        public static Vector3 ClampTgt(int t, Vector3 v) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 ClampTgt(int t, Vector3 v)
+        {
+            double f = F(t);
+            return new Vector3((float)(f * GdMath.Clamp(v.X * f, AimNear, AimFar)), 0f, (float)GdMath.Clamp(v.Z, -AimSide, AimSide));
+        }
 
         /// <summary>neighbor_siege.gd:186-192 _shot: [start, velocity, landing point, flight time]. Deterministic.</summary>
         public static (Vector3 From, Vector3 Vel, Vector3 Target, double Time) Shot(int t, double yaw, double dist)
-            => throw new NotImplementedException("P4-NS-02");
+        {
+            Vector3 from = RestBucket(t, yaw);
+            Vector3 target = Pivot(t) + Dir(yaw) * (float)dist;
+            target.Y = (float)TargetY;
+            Vector3 vel = VelTo(from, target);
+            double hv = new Vector2(vel.X, vel.Z).LengthGd();
+            double time = new Vector2(target.X - from.X, target.Z - from.Z).LengthGd() / Math.Max(hv, 0.1);
+            return (from, vel, target, time);
+        }
 
         /// <summary>neighbor_siege.gd:196-203 launch velocity (at LAUNCH_ANGLE, no drag) that lands at target.</summary>
-        public static Vector3 VelTo(Vector3 from, Vector3 target) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 VelTo(Vector3 from, Vector3 target)
+        {
+            var flat = new Vector3(target.X - from.X, 0f, target.Z - from.Z);
+            double d = flat.LengthGd();
+            double th = GdMath.DegToRad(LaunchAngle);
+            double dy = target.Y - from.Y;
+            double den = 2.0 * Math.Cos(th) * Math.Cos(th) * (d * Math.Tan(th) - dy);
+            double v = Math.Sqrt(Gravity * d * d / Math.Max(den, 0.1));
+            return flat.Normalized() * (float)v * (float)Math.Cos(th) + GdVec.Up * (float)v * (float)Math.Sin(th);
+        }
 
         /// <summary>neighbor_siege.gd:210-211</summary>
-        public static bool Near2(Vector3 a, Vector3 b, double r) => throw new NotImplementedException("P4-NS-02");
+        public static bool Near2(Vector3 a, Vector3 b, double r) => new Vector2(a.X - b.X, a.Z - b.Z).LengthGd() < r;
 
         /// <summary>neighbor_siege.gd:215-218 a fort slot's centre (roof slots: the underside).</summary>
-        public static Vector3 SlotPos(int t, int k) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 SlotPos(int t, int k)
+        {
+            var s = Slots[k];
+            Vector3 g = TowerPos(t);
+            return new Vector3((float)(g.X + F(t) * s.X), (float)(s.Kind == "roof" ? RoofY : WallY), (float)(g.Z + s.Z));
+        }
 
         /// <summary>neighbor_siege.gd:221-222</summary>
-        public static Vector3 ShopPos(int t, int i) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 ShopPos(int t, int i) => Yard(t, Shop[i].At);
 
         /// <summary>neighbor_siege.gd:230-231 home_dir (team identity: turned toward your own tower).</summary>
-        public static Vector3 HomeDir(int team, Vector3 from) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 HomeDir(int team, Vector3 from) => Yard(team, Tower) - from;
 
         /// <summary>neighbor_siege.gd:234-236 spawn_point for a player of team t (team_of(pid) is the caller's).</summary>
-        public static Vector3 SpawnPoint(int t, int idx) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 SpawnPoint(int t, int idx) => Yard(t, new Vector2((float)(5.0 + (idx % 2) * 1.3), (float)(3.8 + (idx / 2 % 3) * 1.3)), 1.3);
 
         // ------------------------------------------------------------------ slots, bucket, reach (P4-NS-02)
 
         /// <summary>neighbor_siege.gd:626-631 _count: entities whose meta (ammo / fort) is team t.</summary>
-        public static int Count(SgState s, int t, string meta) => throw new NotImplementedException("P4-NS-02");
+        public static int Count(SgState s, int t, string meta)
+        {
+            int n = 0;
+            foreach (var e in s.Entities)
+            {
+                int? v = meta == "ammo" ? e.AmmoTeam : meta == "fort" ? e.FortTeam : null;
+                if (v.HasValue && v.Value == t)
+                    n++;
+            }
+            return n;
+        }
 
         /// <summary>neighbor_siege.gd:634-638</summary>
-        public static Vector3 Dims(SgData d) => throw new NotImplementedException("P4-NS-02");
+        public static Vector3 Dims(SgData d)
+        {
+            if (d.Size.HasValue)
+                return d.Size.Value;
+            double r = d.Radius ?? 0.4;
+            return new Vector3((float)(r * 2.0), (float)(d.Height ?? 0.8), (float)(r * 2.0));
+        }
 
         /// <summary>neighbor_siege.gd:642-671 where a piece sits in a slot: walls stand up, roofs lie flat.</summary>
-        public static SgXf SlotXf(int t, int k, SgData d) => throw new NotImplementedException("P4-NS-02");
+        public static SgXf SlotXf(int t, int k, SgData d)
+        {
+            string kind = Slots[k].Kind;
+            var fwd = new Vector3((float)F(t), 0f, 0f);
+            var side = new Vector3(0f, 0f, 1f);
+            Vector3 dims = Dims(d);
+            Vector3 pos = SlotPos(t, k);
+            Vector3 bx = GdVec.Right, by = GdVec.Up, bz = GdVec.Back;
+            if (!((d.Shape ?? "box") == "cyl" && kind != "roof"))
+            {
+                var ax = new List<int> { 0, 1, 2 };
+                GdSort.Custom(ax, (a, c) => Axis(dims, a) > Axis(dims, c));
+                Vector3[] want = kind switch
+                {
+                    "roof" => new[] { side, fwd, GdVec.Up },
+                    "side" => new[] { fwd, GdVec.Up, side },
+                    _ => new[] { side, GdVec.Up, fwd },
+                };
+                var cols = new Vector3[3];
+                for (int i = 0; i < 3; i++)
+                    cols[ax[i]] = want[i];
+                bx = cols[0]; by = cols[1]; bz = cols[2];
+                if (Det(bx, by, bz) < 0f)
+                    bz = -bz;
+                if (kind == "roof")
+                    pos.Y += Axis(dims, ax[2]) * 0.5f;
+            }
+            return new SgXf(bx, by, bz, pos);
+        }
+
+        static float Axis(Vector3 v, int i) => i == 0 ? v.X : (i == 1 ? v.Y : v.Z);
+
+        /// <summary>Basis.determinant() of the basis with columns x, y, z.</summary>
+        static float Det(Vector3 x, Vector3 y, Vector3 z) =>
+            x.X * (y.Y * z.Z - z.Y * y.Z) - y.X * (x.Y * z.Z - z.Y * x.Z) + z.X * (x.Y * y.Z - y.Y * x.Z);
 
         /// <summary>neighbor_siege.gd:674-679 the first empty slot (-1 = full).</summary>
-        public static int FreeSlot(SgState s, int t) => throw new NotImplementedException("P4-NS-02");
+        public static int FreeSlot(SgState s, int t)
+        {
+            for (int k = 0; k < Slots.Length; k++)
+            {
+                var p = s.Slots[t][k];
+                if (p == null || !p.HasSlot)
+                    return k;
+            }
+            return -1;
+        }
 
         /// <summary>neighbor_siege.gd:2216-2222 _free_slot_count (used by the bots).</summary>
-        public static int FreeSlotCount(SgState s, int t) => throw new NotImplementedException("P4-NS-02");
+        public static int FreeSlotCount(SgState s, int t)
+        {
+            int n = 0;
+            for (int k = 0; k < Slots.Length; k++)
+            {
+                var p = s.Slots[t][k];
+                if (p == null || !p.HasSlot)
+                    n++;
+            }
+            return n;
+        }
 
         /// <summary>neighbor_siege.gd:683-685 close enough to team t's standing tower for a piece to snap on.</summary>
-        public static bool AtTower(SgState s, int t, Vector3 pos, double r = SnapR) => throw new NotImplementedException("P4-NS-02");
+        public static bool AtTower(SgState s, int t, Vector3 pos, double r = SnapR)
+        {
+            Vector3 c = TowerPos(t) + new Vector3((float)(F(t) * 0.7), 0f, 0f);
+            return s.Hp[t] > 0.0 && Near2(pos, c, r);
+        }
 
         /// <summary>neighbor_siege.gd:717-718 _piece_hp: 3 for bouncy pieces, else 2.</summary>
-        public static int PieceHp(SgPiece piece) => throw new NotImplementedException("P4-NS-02");
+        public static int PieceHp(SgPiece piece) => (piece.Data?.Bounce ?? 0.0) > 0.5 ? 3 : 2;
 
         /// <summary>neighbor_siege.gd:943-944 _yaw</summary>
-        public static double Yaw(SgState s, int t) => throw new NotImplementedException("P4-NS-02");
+        public static double Yaw(SgState s, int t) => BaseYaw(t) + GdMath.DegToRad(s.Cats[t].Aim);
 
         /// <summary>neighbor_siege.gd:955-956 _aim_settled</summary>
-        public static bool AimSettled(SgState s, int t) => throw new NotImplementedException("P4-NS-02");
+        public static bool AimSettled(SgState s, int t) => Math.Abs(s.Cats[t].AimWant - s.Cats[t].Aim) < 0.3;
 
         /// <summary>neighbor_siege.gd:960-975 _bucket: things sitting in the bucket (free props; no people, frozen or
         /// held things). The query is w.ShapeHits(bucket + up 0.35, 0.95).</summary>
-        public static List<SgPiece> Bucket(SgState s, ISiegeWorld w, int t, double yaw) => throw new NotImplementedException("P4-NS-02");
+        public static List<SgPiece> Bucket(SgState s, ISiegeWorld w, int t, double yaw)
+        {
+            var found = new List<SgPiece>();
+            foreach (var b in w.ShapeHits(RestBucket(t, yaw) + GdVec.Up * 0.35f, (double)0.95f))   // SphereShape3D.radius is a float
+            {
+                if (!b.Rigid || found.Contains(b) || b.Freeze)
+                    continue;
+                if (b.IsPlayer || b.Grabbers > 0)
+                    continue;   // people never fly: no AIR MAIL into their yard
+                found.Add(b);
+            }
+            return found;
+        }
 
         /// <summary>neighbor_siege.gd:1166-1174 _reach: how far a body reaches out from its centre.</summary>
-        public static double Reach(SgPiece b) => throw new NotImplementedException("P4-NS-02");
+        public static double Reach(SgPiece b)
+        {
+            if (b.IsPlayer)
+                return 0.4;
+            var d = b.Data;
+            if (d == null)
+                return 0.2;
+            if (d.Size.HasValue)
+            {
+                Vector3 v = d.Size.Value;
+                // max_axis_index: x < y ? (y < z ? Z : Y) : (x < z ? Z : X)
+                float m = v.X < v.Y ? (v.Y < v.Z ? v.Z : v.Y) : (v.X < v.Z ? v.Z : v.X);
+                return GdMath.Clamp(m * 0.4, 0.15, 0.45);
+            }
+            return GdMath.Clamp(d.Radius ?? 0.2, 0.15, 0.45);
+        }
     }
 }
