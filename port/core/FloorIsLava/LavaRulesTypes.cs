@@ -44,6 +44,13 @@ namespace SmuckoDome.Core.FloorIsLava
         public bool NoGrab;                 // meta "nograb"
         /// <summary>_ground(): null (in the air), Static (a static collider) or the furniture body under them.</summary>
         public object? Ground;
+        // the bots read these too (FIL-13/14): player.gd facing, _jump_buf, _feet_ground(), _climb_n(climbing)
+        public Vector3 Facing = new Vector3(0, 0, -1);
+        public double JumpBuf;
+        /// <summary>_feet_ground(): null or a body (the rays under the feet).</summary>
+        public object? FeetGround;
+        /// <summary>_climb_n(climbing) while Climbing (player.gd 1278-1284: the volume's climb_n, else away from it).</summary>
+        public Vector3 ClimbN;
         /// <summary>Calls made on this body (pk_off, release, imp), drained after the game's own.</summary>
         public readonly List<LavaCall> Log = new List<LavaCall>();
 
@@ -85,6 +92,26 @@ namespace SmuckoDome.Core.FloorIsLava
         public bool Wet, Tipped, Pushed;
         public double WetT = -1.0;
         public int F;
+    }
+
+    /// <summary>game.gd _bot_plan[pid] (2838): {"k", "r", "i", "t", "wait", "tries"} + the keys bot_input adds
+    /// (null = absent): "sk_set", "decoy", "decoy_t", "jd", "lr", "lj", "lunged", "stall", "jh".</summary>
+    public sealed class LavaBotPlan
+    {
+        public int K, R, I, Tries;
+        public double T, Wait;
+        public bool? SkSet, Lr, Lj, Lunged;
+        public Vector3? Decoy;
+        public double? DecoyT, Jd, Stall, Jh;
+    }
+
+    /// <summary>game.gd _nav_c[pid] (3138): {"t": clock, "d": the way, "k": floor, "goal"}.</summary>
+    public sealed class LavaNavCache
+    {
+        public double T;
+        public Vector3 D;
+        public int K;
+        public Vector3 Goal;
     }
 
     /// <summary>A KINDS row (game.gd:164-187). Null / 0 = the key is absent.</summary>

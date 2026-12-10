@@ -332,6 +332,8 @@ func _x_super_unstuck(p) -> Vector3:
 
 var S = null
 var P = null
+## tools/port_export/lava_bots.gd builds on this composite: more of game.gd and more shims.
+var extra := {"consts": [], "vars": [], "funcs": [], "shims": "", "who": "lava_rules"}
 
 
 func _build() -> bool:
@@ -350,7 +352,7 @@ func _build() -> bool:
 			"func _climb_vol(c: Vector3, size: Vector3, n: Vector3, top: float) -> void:\n\t_x_op([\"climb\", c, size, n, top])\n"]],
 		"_lids": [["\t\tvar sb := StaticBody3D.new()", "\t\t_x_op([\"lid\", k, c, w, d])\n\t\tvar sb := StaticBody3D.new()"]],
 		"_build_layout": [["Procgen.new(HOLES).generate(s)", "_x_gen(s)"]]}})
-	var rules := c.cut(PATH, {"consts": CONSTS, "vars": VARS, "funcs": FUNCS, "swaps": {
+	var rules := c.cut(PATH, {"consts": CONSTS + extra.consts, "vars": VARS + extra.vars, "funcs": FUNCS + extra.funcs, "swaps": {
 		"respawn": [["super(p, where)", "_mode_respawn(p, where)"]],
 		"setup_round": [["enemies.reset(EnLab.level_for(Net.lab, setting(\"enemies\")))", "pass   # (enemies.reset: the critters, FIL-19)"]],
 		"voice_fx": [["return super(pid)", "return _x_super_voice(pid)"]],
@@ -361,7 +363,8 @@ func _build() -> bool:
 	var shims: String = LB.SHIMS.replace("var game = null\n", "var game = null   # (a FakeGame: _x_setup_game)\n")
 	shims = c.swap(shims, "\tvar lab := \"\"\n", "\tvar lab := \"\"\n\tvar players := {}\n", "lava_build.gd SHIMS")
 	shims = c.swap(shims, "func _apply_lids() -> void:   # (a client's lids; never reached: game is null)\n\tpass\n", "", "lava_build.gd SHIMS")
-	S = c.build("lava_rules", ["extends Node3D", shims, "class PlayerScript:\n\t" + pl, SHIMS, mode, builders, rules])
+	var player := "class PlayerScript:\n\t" + pl + "\n\tconst STEP_MAX: float = preload(\"res://scripts/feel/climb.gd\").T.step_max"
+	S = c.build(extra.who, ["extends Node3D", shims, player, SHIMS, extra.shims, mode, builders, rules])
 	return S != null
 
 
