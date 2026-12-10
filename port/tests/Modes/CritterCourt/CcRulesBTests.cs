@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Text.Json;
 using NUnit.Framework;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Modes;
 using SmuckoDome.Core.Modes.CritterCourt;
 using SmuckoDome.Core.Rng;
 using SmuckoDome.Core.Tests.Harness;
@@ -274,7 +275,47 @@ namespace SmuckoDome.Core.Tests.Modes.CritterCourt
             }
         }
 
-        static void ExecB4(CcCtx c, JsonElement op) => throw new System.ArgumentException("op " + op.Str("k"));
+        static void ExecB4(CcCtx c, JsonElement op)
+        {
+            var s = c.S;
+            switch (op.Str("k"))
+            {
+                // B5 (P4-CC-11)
+                case "etick":
+                {
+                    double dt = op.Double("dt");
+                    s.Clock += dt;
+                    s.RoundT += dt;
+                    s.RoundLeft -= dt;
+                    C.TickEvent(c, dt);
+                    C.TickRockets(c, dt);
+                    break;
+                }
+                case "query":
+                {
+                    var v = new List<object?>();
+                    foreach (var p in c.R.Bodies.Values())
+                        v.Add(new object?[] { p.Pid, C.VoiceFx(s, p.Pid), V(C.UnstuckPoint(c, p) ?? new Vector3(0, -99, 0)), C.UnstuckAllowed(c, p) });
+                    v.Add(new object?[] { 99, C.VoiceFx(s, 99), null, null });
+                    var sc = new ModeScoring(new CcRosterView(c.R, s));
+                    var lines = C.ExtraResults(c, sc, "COURT " + s.LevelSeed);
+                    c.Ev.Add("q", v, lines, sc.Awarded.Select(a => new object[] { a.Peer, a.Title, a.Kind }).ToList(),
+                        sc.AwardDetail.Select(kv => new object[] { kv.Key, kv.Value }).ToList());
+                    C.Sync(c);
+                    break;
+                }
+                default:
+                    ExecB5(c, op);
+                    break;
+            }
+        }
+
+        static void ExecB5(CcCtx c, JsonElement op) => throw new System.ArgumentException("op " + op.Str("k"));
+
+        // ------------------------------------------------------------ B5 (P4-CC-11)
+
+        [Test]
+        public void Events() => Golden.Run("cc_animals", "events", RunB, Tol.Exact);
 
         // ------------------------------------------------------------ B4 (P4-CC-10)
 

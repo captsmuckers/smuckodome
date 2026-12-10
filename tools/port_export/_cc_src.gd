@@ -151,11 +151,13 @@ class FakeGame:
 		pr._x_log = _x_log
 		var pos: Vector3 = at.origin if at is Transform3D else at
 		pr.global_position = pos
-		pr.global_rotation = Vector3(0, at.basis.get_euler().y, 0) if at is Transform3D else Vector3.ZERO
+		var yaw: float = at.basis.get_euler().y if at is Transform3D else 0.0
+		pr.global_rotation = Vector3.ZERO   # (engine-owned: the engine writes the real yaw into the next tick's world rows)
 		pr.mass = float(data.get("mass", 1.0))
 		pr.kind = "pete" if data.has("status") else ("cow" if pr.mass == 300.0 else "ball")
 		entities[pr.eid] = pr
-		_x_log.append(["spawn", pr.kind, pr.eid, [pos.x, pos.y, pos.z], pr.global_rotation.y])
+		# (the yaw logged to 1/1000 in (-pi, pi]: get_euler gives -pi for a half turn, the C# side passes +pi)
+		_x_log.append(["spawn", pr.kind, pr.eid, [pos.x, pos.y, pos.z], snappedf(wrapf(yaw, -PI + 0.001, PI + 0.001), 0.001)])
 		return pr
 	func despawn(id) -> void:
 		entities.erase(id)

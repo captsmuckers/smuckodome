@@ -49,7 +49,7 @@ namespace SmuckoDome.Core.Tests.Modes.CritterCourt
         public int Spawn(string kind, Vector3 at, double yaw)
         {
             NextEid++;
-            Ev.Add("spawn", kind, NextEid, at, yaw);
+            Ev.Add("spawn", kind, NextEid, at, GdMath.Snapped(GdMath.Wrapf(yaw, -Math.PI + 0.001, Math.PI + 0.001), 0.001));
             return NextEid;
         }
     }
@@ -70,6 +70,7 @@ namespace SmuckoDome.Core.Tests.Modes.CritterCourt
                 case Vector3 v3: return V(v3);
                 case Vector2 v2: return V2(v2);
                 case Rgba c: return new double[] { c.R, c.G, c.B, c.A };
+                case CcSync sy: return Conv(sy.ToDict());
                 case string _: return v;
                 case IDictionary d:
                 {
