@@ -1651,7 +1651,7 @@ view.gd 727).
 | P4-SEN-07 **DONE** | exporter B: groups B1-B8 | `tools/port_export/sentai_squad.gd` (area `sentai_squad`: hero moves, special/pose, sync/combine, robot ticks, robot hits, bots, routing, prompts) + golden. Done: cases hero_b, special, hero_a, robot_hits, robot, squad, route, prompt, bots, matches (6 whole round_tick matches with the fake world, reaching FINAL ATTACK); ~24 MB; reuses sentai_rules.gd's builder/fakes/dumps; robots and giants are put together by "robot"/"giant" ops so B6/B5 test before B4 | export runs | SEN-01 | M | VM (Claude) |
 | P4-SEN-08 | B1 | `SentaiRules.HeroA.cs` | `SentaiRulesBTests` (hero moves A) | SEN-07, SEN-06 | S | VM |
 | P4-SEN-09 **DONE** | B2 | `SentaiRules.HeroB.cs`. Done (first of B: B2 calls nothing in B1 but _mv): Dive, DiveTick, DoPunch (_punch), Launch, Connect, TeamAttack, Pose; Mv (B1) pulled forward | `SentaiRulesBTests.HeroB` 12 fights | SEN-08 | S | VM |
-| P4-SEN-10 | B3 | `SentaiRules.Special.cs` | `SentaiRulesBTests` (special/sync) | SEN-09 | S | VM |
+| P4-SEN-10 **DONE** | B3 | `SentaiRules.Special.cs`. Done: Special, TargetOf, SyncOk, FinalOut here; HeroColor, TireOf, PeopleShare, SquadW, Person, Present, HeroVo were pulled forward into SEN-03/04/05/06 | `SentaiRulesBTests.Special` 12 fights | SEN-09 | S | VM |
 | P4-SEN-11 | B4 | `SentaiRules.Squad.cs` | `SentaiRulesBTests` (squad/combine) | SEN-10 | S | VM |
 | P4-SEN-12 | B5 | `SentaiRules.Robot.cs` | `SentaiRulesBTests` (robot ticks) | SEN-11 | S | VM |
 | P4-SEN-13 | B6 | `SentaiRules.RobotHits.cs` | `SentaiRulesBTests` (robot hits) | SEN-12 | S | VM |
