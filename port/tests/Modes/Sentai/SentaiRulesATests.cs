@@ -246,5 +246,105 @@ namespace SmuckoDome.Core.Tests.Modes.Sentai
                 }
             }
         }
+
+        /// <summary>The kaiju / hits scenarios: after setup_round the kaiju's K.pos is its body's spot (hits only).</summary>
+        static SentaiState FightSetup(GoldenItem item, bool kaijuPos)
+        {
+            var s = SentaiFixture.Setup(item.In);
+            SentaiRules.SetupRound(s, 1);
+            if (kaijuPos)
+                foreach (var kv in s.K)
+                {
+                    var kb = s.Bodies[kv.Key].Pos;
+                    kv.Value.Pos = new System.Numerics.Vector3(kb.X, 0, kb.Z);
+                }
+            return s;
+        }
+
+        // ------------------------------------------------------------------ A4 hits / city (P4-SEN-06)
+        [Test]
+        public void Hits()
+        {
+            foreach (var item in Golden.Items("sentai_rules", "hits"))
+            {
+                var s = FightSetup(item, true);
+                var steps = item.Out.List("steps");
+                for (int si = 0; si < steps.Count; si++)
+                {
+                    var st = steps[si];
+                    var op = st.Get("op");
+                    if (st.Has("now"))
+                        s.Now = st.Get("now").GetDouble();
+                    switch (op[0].GetString())
+                    {
+                        case "setup":
+                            break;
+                        case "set":
+                            SentaiFixture.Set(s, op);
+                            break;
+                        case "land":
+                            SentaiRules.Land(s, op[2].GetInt32(), op[3].GetString()!);
+                            break;
+                        case "area":
+                        {
+                            double yaw = op[4].GetDouble();
+                            var fwd = new System.Numerics.Vector3((float)-System.Math.Sin(yaw), 0, (float)-System.Math.Cos(yaw));
+                            SentaiRules.Area(s, op[2].GetInt32(), SentaiFixture.Vec(op[3]), fwd, op[5].GetDouble(), op[6].GetDouble(),
+                                op[7].GetDouble(), op[8].GetDouble(), op[9].GetInt32(), op[10].GetInt32());
+                            break;
+                        }
+                        case "fling":
+                            SentaiRules.Fling(s, s.Bodies[op[2].GetInt32()], SentaiFixture.Vec(op[3]), op[4].GetDouble(), op[5].GetInt32(), op[6].GetDouble());
+                            break;
+                        case "knock":
+                            SentaiRules.Knock(s, s.Bodies[op[2].GetInt32()], SentaiFixture.Vec(op[3]), op[4].GetDouble(), op[6].GetDouble());
+                            break;
+                        case "hit":
+                            SentaiRules.HitBuilding(s, op[2].GetInt32(), op[4].GetInt32(), op[3].GetInt32());
+                            break;
+                        case "crush":
+                            Assert.AreEqual(op[5].GetBoolean(), SentaiRules.CrushBuilding(s, op[2].GetInt32(), op[3].GetInt32()), item.Where + " step " + si);
+                            break;
+                        case "flatten":
+                            SentaiRules.Flatten(s, op[2].GetInt32(), op[3].GetInt32());
+                            break;
+                        case "damage":
+                            SentaiRules.DamageKaiju(s, op[2].GetInt32(), op[3].GetDouble(), op[4].GetInt32());
+                            break;
+                        case "pend":
+                            foreach (var e in op[2].EnumerateArray())
+                                s.Pend.Add(new SentaiPend { T = e[0].GetDouble(), Id = e[1].GetInt32(), What = e[2].GetString()! });
+                            SentaiRules.PendTick(s, op[3].GetDouble());
+                            break;
+                        case "burn":
+                            s.Now = op[1].GetDouble();
+                            s.Ending = -1.0;
+                            SentaiRules.CheckEnd(s, op[2].GetDouble());
+                            s.Phase = "play";
+                            break;
+                        case "query":
+                        {
+                            int pid = op[2].GetInt32();
+                            var at = SentaiFixture.Vec(op[3]);
+                            var f = SentaiFixture.Vec(op[4]);
+                            double md = op[5].GetDouble();
+                            var cp = SentaiFixture.Vec(op[6]);
+                            Golden.Check(item, new
+                            {
+                                small = SentaiRules.SmallHeroes(s),
+                                invuln = SentaiRules.Invuln(s, pid),
+                                front = SentaiRules.Front(at, f, cp, md),
+                                clamp = V(SentaiRules.ClampCity(cp * 1.5f, md + 2.0)),
+                            }, $"steps[{si}].out", Tol.Exact);
+                            break;
+                        }
+                        default:
+                            Assert.Fail("op " + op[0]);
+                            break;
+                    }
+                    SentaiFixture.Check(item, si, st, s);
+                }
+            }
+        }
     }
 }
