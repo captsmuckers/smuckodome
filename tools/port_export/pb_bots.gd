@@ -5,7 +5,8 @@ extends RefCounted
 ## every query (a, b) is answered by a fixed set of seeded 2D wall segments per map, and every query with its answer ([ax, ay, az, bx, by, bz, ok])
 ## is written to the map's "walk" table. The C# test answers IPbNavWorld.Walkable(a, b) from that table (and fails
 ## on a query Godot never made).
-##   links:   _links(m) per map (+ the map's walk table: every query of all cases of that map).
+##   links:   _links(m) per map (+ the map's walk table: every query of all cases of that map; and the map's
+##            bases, buckets and cover, which refill / cover read).
 ##   near:    _near(m, pos) for random feet points (some on upper floors, some off the graph).
 ##   path:    _path(m, from, goal) for random pairs (nav points, jittered points, unreachable goals).
 ##   refill:  _nearest_refill(m, p) with random jugs on the field (some taken: ent null or despawned).
@@ -167,7 +168,11 @@ func run(w) -> void:
 		var table: Array = []
 		for key in m.walk_order:
 			table.append(m.walk[key])
-		links_items.append({"id": "links %s" % id, "in": {"map": id, "nav": _vs(nav), "walls": walls, "walk": table},
+		var cov: Array = []
+		for c in m.map.cover:
+			cov.append([_v(c[0]), _v(c[1])])
+		links_items.append({"id": "links %s" % id, "in": {"map": id, "nav": _vs(nav), "bases": _vs(m.map.bases),
+			"buckets": _vs(m.map.buckets), "cover": cov, "walls": walls, "walk": table},
 			"out": {"links": lo, "cached": again}})
 	w.write_case("links", SRC, links_items)
 	w.write_case("near", SRC, near_items)

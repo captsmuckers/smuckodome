@@ -215,7 +215,7 @@ func run(w) -> void:
 		m.map = Maps.make("park")
 		var ps: Array = []
 		for i in g.randi_range(0, 10):
-			var pid := i + 1 if g.randf() < 0.8 else g.randi_range(100, 4000000000)
+			var pid := i + 1 if g.randf() < 0.8 else g.randi_range(100, 2147483647)
 			if m.game.players_by_peer.has(pid):
 				continue
 			var p = m.FakeP.new()

@@ -42,7 +42,10 @@ namespace SmuckoDome.Core.Paintball
     /// </summary>
     public static partial class PaintballRules
     {
-        /// <summary>paintball.gd:444-474 _start_round.</summary>
+        /// <summary>
+        /// paintball.gd:444-474 _start_round. respawn(p, at) = log ("respawn", pid, at) and set p.Pos = at (the mode
+        /// teleports the body; mode.gd:207).
+        /// </summary>
         public static void StartRound(PbState s, GodotGlobalRandom g, IPbRoundHooks h) => throw new NotImplementedException();
 
         /// <summary>paintball.gd:517-535 _end_round.</summary>

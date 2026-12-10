@@ -196,8 +196,9 @@ namespace SmuckoDome.Core.Paintball
         public static string Nm(PbState s, int pid) => throw new NotImplementedException();
 
         /// <summary>
-        /// paintball.gd:2520-2535 my_spread. me = my body (null: none); sndV = its "_snd_v" (null: not a Vector3);
-        /// puppet = me.puppet.
+        /// paintball.gd:2520-2535 my_spread. me = the body of my peer id (null: none; _me() is also null when
+        /// !c.Multiplayer, which MySpread checks); sndV = its "_snd_v" (null: not a Vector3); puppet = me.puppet.
+        /// local_buttons() = c.LocalButtons.
         /// </summary>
         public static double MySpread(PbClient c, PbBody? me, Vector3? sndV, bool puppet) => throw new NotImplementedException();
     }

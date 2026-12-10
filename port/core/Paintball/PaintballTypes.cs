@@ -7,9 +7,10 @@ namespace SmuckoDome.Core.Paintball
 {
     // Card P4-PB-01: the shapes the paintball Core cards (PB-02..07) fill. Golden data: port/golden/paintball_rules,
     // paintball_net, pb_bots (tools/port_export/paintball_rules.gd, paintball_net.gd, pb_bots.gd).
-    // Decision (PHASE4.md PB-01): Core takes a small body (PbBody) in and writes its edits back into it; the physics
-    // effects (impulses, angular velocity, knock-downs, respawns) go out as PbCall entries in PbState.Log, in order,
-    // which the Unity mode applies to the Rigidbody after the tick. _tick_players stays in Core and golden-tested.
+    // Decision (PHASE4.md PB-01): Core takes a small body (PbBody) in and writes its edits back into it (mods, button
+    // mask, face_aim, angular velocity...); the physics effects (impulses, forces, knock-downs, respawns) go out as
+    // PbCall entries in PbState.Log, in order, which the Unity mode applies to the Rigidbody after the tick.
+    // _tick_players stays in Core and golden-tested.
 
     /// <summary>
     /// Anything in game.entities the rules look at (paintball.gd _tick_sprinklers 1418, _tick_storm 1726: rigid bodies
@@ -31,8 +32,8 @@ namespace SmuckoDome.Core.Paintball
     /// <summary>
     /// The player body as the rules see it (paintball.gd 654-831, 1024-1077, 444-477). In: Pos, Vel, AimFlat, Aim,
     /// Knocked, Mass, InVehicle, HasCam (filled by the Unity mode before the tick). Written by the rules and applied by
-    /// the mode after it: Mods, ButtonMask, FaceAim, Eliminated, Team, Facing, LastV. Impulses / angular velocity /
-    /// knock / respawn are PbState.Log calls ("imp", "ang", "knock", "respawn").
+    /// the mode after it: Mods, ButtonMask, FaceAim, Eliminated, Team, Facing, LastV, AngVel (added to). Impulses,
+    /// forces, knock-downs and respawns are PbState.Log calls ("imp", "force", "knock", "respawn", Pid first).
     /// </summary>
     public sealed class PbBody : PbEnt
     {
@@ -52,6 +53,8 @@ namespace SmuckoDome.Core.Paintball
         public int ButtonMask = -1;
         public bool FaceAim = true;
         public Vector3 LastV;
+        /// <summary>angular_velocity: the rules add to it (the dive, _eliminate's spin); the mode applies it.</summary>
+        public Vector3 AngVel;
         public override bool IsPlayer => true;
         public PbBody() { Mass = 60.0; }
     }

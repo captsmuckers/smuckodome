@@ -558,7 +558,8 @@ func _misc(w) -> void:
 		for d in st[2]:
 			var pid: int = d.pid
 			var p = m.game.players_by_peer[pid]
-			spawns.append(_v(m.spawn_point(pid, g.randi_range(0, 9))))
+			var idx := g.randi_range(0, 9)
+			spawns.append([idx, _v(m.spawn_point(pid, idx))])
 			homes.append(_v(m.home_dir(d.team, p.global_position)))
 			bens.append([m.button_enabled(pid, "bucket%d" % d.team), m.button_enabled(pid, "doom0")])
 			unst.append([_v(m.unstuck_point(p)), m.unstuck_allowed(p), m._wname(p)])
