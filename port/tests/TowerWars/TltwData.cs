@@ -57,7 +57,7 @@ namespace SmuckoDome.Core.Tests.TowerWars
                         ResT = s[9].ValueKind == JsonValueKind.Null ? null : s[9].DoubleList(),
                         Stock = s[10].ValueKind == JsonValueKind.Null ? null : s[10].EnumerateArray().Select(x => x.GetInt64()).ToList(),
                         StT = s[11].ValueKind == JsonValueKind.Null ? null : s[11].DoubleList(),
-                        LeakT = s.Double(12) < 0.0 ? (double?)null : s.Double(12),
+                        LeakT = s.Double(12) == -1.0 ? (double?)null : s.Double(12),
                     };
                 i++;
             }

@@ -28,6 +28,7 @@ namespace SmuckoDome.Core.TowerWars
         public double SpentB;       // "spent_b": gold a bot put into its yard
         public List<(int Col, int Row, int Role)> Plan = new List<(int Col, int Row, int Role)>();   // "plan": _plan()
         public double? PickAt;      // "pick_at": when a bot picks its race (null = no key yet)
+        public bool Body;           // "body": a bot body was asked for (_slots_tick)
     }
 
     /// <summary>One tower (team_line_tower_wars.gd:1067-1068 towers[L * N + ci]).</summary>
@@ -122,6 +123,15 @@ namespace SmuckoDome.Core.TowerWars
         public Func<long, bool> IsBot = pid => false;            // Net.is_bot(pid)
         public Action<double>? BotsTick;                         // _bots_tick(dt) (TltwBots.Attach; null = none)
         public Action<double>? InteractTick;                     // _interact_tick(dt): Unity's (slaps); null = none
+        // P4-TW-19 slots (TltwRules.Slots.cs): people joining and leaving
+        public GdDict<long, int> Teams = new GdDict<long, int>();         // mode.gd teams: pid -> team
+        public bool BotsOn = true;                                        // _bots_on (keep it equal to TltwBots.BotsOn)
+        public double GoldX = 1.0;                                        // start_gold_x() (the STARTING GOLD setting)
+        public List<long>[] ClosedProps = NewProps();                     // the props closing a yard (despawned when it opens)
+        public List<long> Players = new List<long>();                     // Net.players: people connected (in join order)
+        public HashSet<long> BodiesUp = new HashSet<long>();              // game.players_by_peer has a body for pid (Unity)
+        public List<long> Bodies = new List<long>();                      // bot bodies to spawn (Unity's; logged)
+        public Action<int>? Forget;                                       // s.brain = {} for yard L (TltwBots.Forget)
         // logs of what the GDScript does to the engine / clients:
         public long NextEid = 1;                                 // the next tower prop's entity id
         public List<object[]> Props = new List<object[]>();      // ["spawn", eid, L, ci, k, lvl, owner, busy] / ["despawn", eid]
@@ -149,6 +159,14 @@ namespace SmuckoDome.Core.TowerWars
             var q = new List<TltwQueued>[Lanes];
             for (int i = 0; i < Lanes; i++)
                 q[i] = new List<TltwQueued>();
+            return q;
+        }
+
+        static List<long>[] NewProps()
+        {
+            var q = new List<long>[Lanes];
+            for (int i = 0; i < Lanes; i++)
+                q[i] = new List<long>();
             return q;
         }
 

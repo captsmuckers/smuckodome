@@ -13,7 +13,7 @@ namespace SmuckoDome.Core.TowerWars
         public int K;
         public double T;        // how long it has been walking to it
         public bool Up;         // act.get("up", false): upgrade (or branch) the tower there
-        public int B;           // act.get("b", 0)
+        public int B = -1;      // "b" (-1 = no such key; act.get("b", 0) reads it as 0)
     }
 
     /// <summary>One slot's bot memory (team_line_tower_wars.gd s.brain; "leak_t" stays on the slot: TltwSlot.LeakT).</summary>
@@ -133,7 +133,7 @@ namespace SmuckoDome.Core.TowerWars
                     if (M.Grid[L][ci] == 0)
                         TltwRules.Build(M, s, L, ci, act.K);
                     else if (M.Towers.Has(L * TltwGrid.N + ci) && act.Up)
-                        TltwRules.Upgrade(M, s, L * TltwGrid.N + ci, act.B);
+                        TltwRules.Upgrade(M, s, L * TltwGrid.N + ci, act.B < 0 ? 0 : act.B);
                     br.Act = null;
                 }
                 else
