@@ -145,6 +145,8 @@ namespace SmuckoDome.Modes.FloorIsLava
                 RoundLeft = 999.0;
                 R.ClearPieces();
                 R.FurnDone.Clear();
+                if (Lab == "lava_procgen")
+                    Sweep();   // (game.gd:3494: part 1 first, then the bots on this tower)
                 LabRoutesSetup();
             }
         }
@@ -615,6 +617,20 @@ namespace SmuckoDome.Modes.FloorIsLava
                 LabM["tower"] = TowerSeed;
                 if (fails.Count > 0)
                     LabM["FAIL"] = "a bot couldn't climb: " + string.Join(", ", fails);
+                if (Lab == "lava_procgen")
+                {
+                    // game.gd:3597-3606: the sweep's numbers with the climb's, both FAILs in one
+                    foreach (var kv in SweepM)
+                        if (kv.Key != "SWEEP_FAIL")
+                            LabM[kv.Key] = kv.Value;
+                    var sf = new List<string>();
+                    if (LabM.Has("FAIL"))
+                        sf.Add((string)LabM["FAIL"]!);
+                    if (SweepM.Has("SWEEP_FAIL"))
+                        sf.Add((string)SweepM["SWEEP_FAIL"]!);
+                    if (sf.Count > 0)
+                        LabM["FAIL"] = string.Join("; ", sf);
+                }
                 Report();
             }
         }

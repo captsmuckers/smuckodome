@@ -37,6 +37,7 @@ namespace SmuckoDome.Tests.PlayMode
             ["lava_cam"] = "{\"arm_cut\":2529,\"outside\":0,\"positions\":138,\"views\":2760,\"worst_m\":0.0}",
             ["lava_sfx"] = "{\"amb_curve\":[-4.0,-9.3,-15.4,-28.5,-52.0,-80.0],\"amb_far\":-11.3,\"amb_near\":-4.0,\"host_heard\":{\"fil_climb\":3,\"fil_hatch\":3,\"fil_land\":2,\"fil_mantle\":9,\"fil_roof\":1,\"fil_sizzle\":2,\"fil_surge\":2}}",
             ["bots_floor_is_lava"] = "{\"bots_max\":3,\"ended_s\":18.0,\"fillers\":3,\"mode\":\"floor_is_lava\",\"moved_m\":13.84,\"setting\":\"on\"}",
+            ["lava_procgen"] = "{\"built_mismatch\":[],\"designed\":{\"band\":[3.0,5.5],\"long\":{\"catch\":1.5,\"gap\":5.75,\"rise\":0.5,\"run\":3.0,\"tol\":0.25},\"lunge\":{\"side\":3.0,\"tol\":0.25,\"up\":1.4},\"short\":{\"catch\":2.2,\"gap\":2.5,\"rise\":1.0,\"tol\":0.25}},\"fallbacks\":[0,0,0,0,0,0,0],\"first_try_pct\":[20,33,78,78,73,25,5],\"hard_moves_min\":[0,0,1,1,1,2,2],\"hatch_layouts\":[40,40,40,40,40,40,40],\"made_it\":22,\"mean_attempts\":[5.25,2.65,1.27,1.35,1.3,4.25,8.8],\"moves_min\":[4.0,4.0,4.0,4.0,4.0,4.0,4.0],\"moves_sum\":[17.4,17.4,15.5,15.6,15.4,16.1,16.0],\"orders\":34,\"per_seed_ms\":3487,\"pieces_never\":[],\"pieces_retired\":[\"garage.rack\",\"garage.car\",\"garage.pipe\",\"garage.loft\",\"garage.paint\",\"garage.hook\",\"garage.pegboard\",\"garage.heater\",\"kitchen.cabinets\",\"kitchen.hutch\",\"kitchen.potrack\",\"kitchen.fridge\",\"kitchen.tall\",\"kitchen.hood\",\"kitchen.pendants\",\"kitchen.shelves\",\"kids.bunk\",\"kids.blocks\",\"kids.frame\",\"kids.climbwall\",\"kids.swing\",\"kids.bookshelf\",\"kids.kite\",\"kids.tower\",\"laundry.shelves\",\"laundry.loft\",\"laundry.boiler\",\"laundry.tiles\",\"laundry.sheet\",\"laundry.corner\",\"laundry.detergent\",\"laundry.airing\",\"living.bookcase\",\"living.chandelier\",\"living.chimney\",\"living.bellpull\",\"living.curtains\",\"living.tallcase\",\"living.picture\",\"living.display\",\"library.gallery\",\"library.stacks\",\"library.balcony\",\"library.lamp\",\"library.gallery2\",\"library.loft\",\"library.bell\",\"library.steps\",\"attic.beam\",\"attic.shelf\",\"attic.chimney\",\"attic.gable\",\"attic.ridge\",\"attic.storage\",\"attic.rafter\",\"attic.dormer\"],\"pieces_used\":4,\"reach_best\":[[-2.0,9.69],[-1.0,8.97],[0.0,9.32],[0.5,9.32],[1.0,9.32],[1.5,9.02],[2.0,8.43],[2.5,7.84],[3.0,6.95],[3.46,1.0]],\"rerolls\":{\"a staircase\":2,\"a way up walled in\":50,\"no room for a fast way\":207,\"no room for a long2 way\":144,\"no room for a safe way\":115,\"too few dead ends (0)\":59,\"too few dead ends (1)\":30,\"too few dead ends (2)\":90},\"routes\":22,\"seeds\":40,\"slowest_ms\":4866,\"spare_safe_fast\":[\"34%/73%\",\"61%/67%\",\"30%/80%\",\"24%/75%\",\"32%/78%\",\"46%/82%\",\"37%/87%\"],\"surge\":[1.47,2.0,1.19,2.0,1.04,1.06,0.81],\"sweep_s\":139.5,\"t_fast_mean\":[3.3,3.7,3.3,3.4,3.3,3.4,3.3],\"t_safe_mean\":[7.1,7.2,9.3,9.4,9.3,11.3,11.7],\"theory\":{\"air_t\":0.81,\"catch_out\":0.95,\"climb\":3.5,\"climb_sprint\":5.0,\"jump_rise\":1.48,\"leap_out\":2.12,\"lunge_reach\":2.2,\"lunge_rise\":1.5,\"mantle_max\":3.41,\"side_leap\":2.72,\"sprint\":8.5,\"sprint_gap\":7.16,\"sprint_rise\":1.61,\"stand_reach\":1.8,\"tap_rise\":0.12,\"walk\":6.0,\"walk_gap\":4.85},\"this_tower\":323777,\"this_tower_moves\":[[4,7,7],[4,7,7],[7,4,4],[7,4,4],[8,4,4],[8,4,4],[8,4,4]],\"this_tower_surge\":[1.47,2.0,1.19,2.0,1.04,1.06,0.81],\"times\":{\"F1 r0\":3.4,\"F1 r1\":6.3,\"F1 r2\":6.8,\"F2 r0\":3.5,\"F2 r1\":4.0,\"F2 r2\":5.3,\"F3 r0\":8.2,\"F3 r1\":4.4,\"F3 r2\":2.8,\"F4 r0\":7.1,\"F4 r1\":2.7,\"F4 r2\":3.1,\"F5 r0\":8.6,\"F5 r1\":3.6,\"F5 r2\":3.2,\"F6 r0\":6.9,\"F6 r1\":2.7,\"F6 r2\":3.2,\"F7 r0\":9.3,\"F7 r1\":2.4,\"F7 r2\":4.0,\"roof r0\":1.4},\"tower\":323777,\"way_kinds\":{\"fast\":480,\"long1\":120,\"long2\":80,\"safe\":160},\"ways\":[\"F1 r0 fast 2.8s est 3.5s lava 10.2s\",\"F1 r1 safe 5.7s est 7.3s lava 8.6s\",\"F1 r2 safe 6.2s est 8.0s lava 8.9s\",\"F2 r0 fast 2.9s est 3.8s lava 8.7s\",\"F2 r1 safe 3.4s est 6.2s lava 8.5s\",\"F2 r2 safe 4.7s est 7.8s lava 7.8s\",\"F3 r0 long1 7.6s est 9.3s lava 10.9s\",\"F3 r1 fast 3.8s est 4.4s lava 10.9s\",\"F3 r2 fast 2.2s est 3.1s lava 11.0s\",\"F4 r0 long1 6.5s est 6.6s lava 8.5s\",\"F4 r1 fast 2.1s est 3.0s lava 8.5s\",\"F4 r2 fast 2.5s est 3.4s lava 8.5s\",\"F5 r0 long1 8.0s est 8.8s lava 11.8s\",\"F5 r1 fast 3.0s est 3.8s lava 11.8s\",\"F5 r2 fast 2.6s est 3.5s lava 12.1s\",\"F6 r0 long2 6.3s est 9.1s lava 11.6s\",\"F6 r1 fast 2.1s est 2.9s lava 11.9s\",\"F6 r2 fast 2.6s est 3.5s lava 11.9s\",\"F7 r0 long2 8.7s est 11.7s lava 13.7s\",\"F7 r1 fast 1.8s est 2.7s lava 13.9s\",\"F7 r2 fast 3.4s est 4.3s lava 14.6s\"],\"worst_s\":[6.8,5.3,8.2,7.1,8.6,6.9,9.3,1.4]}",
         };
 
         static void Flatten(string pre, object? v, SortedDictionary<string, object?> o)
@@ -267,6 +268,34 @@ namespace SmuckoDome.Tests.PlayMode
 
         [UnityTest, Category("Slow")]
         public IEnumerator LavaClimb() => Run("lava_climb", 420, 7887);
+
+        /// <summary>FIL-21: lava_procgen (game.gd:4596-4780 + 3492-3606): the generator sweep on 40 seeds (determinism, no
+        /// fallbacks over 1%, floors valid as float32 colliders, garage first / attic last, the built tower passes the
+        /// validator), then one bot per route of this generated tower climbs within 45 s. Gated on the lab's own FAIL
+        /// rules. KNOWN DIVERGENCE (Core, card L1-23b): Core's LavaProcgen.Generate and procgen.gd disagree on the floor
+        /// attempts of 11 of the 40 sweep seeds (the first: 16838 floor 6 needs 1 retry in Unity, 4 in Godot; 32676
+        /// from floor 2 on), so first_try_pct / mean_attempts / rerolls differ a little (PCLAB table); the 20 golden
+        /// lava_tower seeds still match exactly. The per-seed lines are logged as SWEEPSEED for the follow-up.</summary>
+        [UnityTest, Category("Slow")]
+        public IEnumerator LavaProcgen()
+        {
+            // (the tower Godot's baseline run drew, 323777, so the climb half is the same every run: FIL_SEED)
+            Environment.SetEnvironmentVariable("FIL_SEED", "323777");
+            try
+            {
+                yield return Run("lava_procgen", 200, 7874, m =>
+                {
+                    foreach (var key in new[] { "first_try_pct", "mean_attempts", "fallbacks", "moves_min", "hatch_layouts", "orders", "way_kinds", "this_tower_moves" })
+                        Assert.IsTrue(m.LabM.Has(key), "lava_procgen reports " + key);
+                    Assert.AreEqual(323777L, m.LabM["tower"], "the forced tower");
+                    Assert.AreEqual(m.LabM["routes"], m.LabM["made_it"], "every route of the generated tower climbed");
+                });
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("FIL_SEED", null);
+            }
+        }
 
         /// <summary>FIL-22: lava_climb_16 (game.gd:1522-1525, 15 bots + the host): the same climb gates (is_over 4932-4962:
         /// a winner, a round of at least 45 s, someone past floor 3, median >= 2, nobody through a shut hatch, <= 40 props).</summary>
