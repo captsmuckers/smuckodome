@@ -37,6 +37,24 @@ namespace SmuckoDome.Core.Tests.TowerWars
             b.Plan.Take(3).Select(p => (object)new List<int> { p.Cell, p.Kind }).ToList(),
         };
 
+        /// <summary>The bots (LtwBots, no bodies) with each yard's brain from the input lanes.</summary>
+        public static LtwBots Bots(LtwMatch m, JsonElement inp, bool botsOn = true)
+        {
+            var bots = new LtwBots(m, null, botsOn);
+            int i = 0;
+            foreach (var e in inp.List("lanes"))
+            {
+                if (e.Has("brain"))
+                {
+                    var b = Brain(e.Get("brain"));
+                    if (b != null)
+                        bots.Brains[i] = b;
+                }
+                i++;
+            }
+            return bots;
+        }
+
         /// <summary>A match from ltw_bots.gd _match (LtwBuildData.Match + sent_gold + seed).</summary>
         public static LtwMatch Match(JsonElement inp)
         {

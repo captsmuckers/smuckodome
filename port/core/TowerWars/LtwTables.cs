@@ -59,10 +59,6 @@ namespace SmuckoDome.Core.TowerWars
         public const double IncomeT = 12.0;         // :39 INCOME_T
         public const double RushAt = 780.0;         // :44 RUSH_AT
         public const double RushT = 20.0;           // :47 RUSH_T
-        public const double DriveX = LtwGrid.HalfW + 2.5;   // :32 DRIVE_X: the send board (lane-local x)
-        public static readonly double[] SendZ = { -8.5, -5.2, -1.9, 1.4, 4.7, 8.0 };   // :33 SEND_Z
-        public const int Tiers = 3;                 // :134 TIERS
-        public const int TSprinkler = 1, TLauncher = 2, TBbq = 3, TPool = 4, TTramp = 5;   // :102-106
         public const int CGnome = 0, CRaccoon = 1, CMower = 2, CDrone = 3, CTruck = 5;   // :141-146
 
         /// <summary>:93 RESEARCH0 + :97 RESEARCH_COST (index = kind): price of a kind's level-4 research.</summary>
