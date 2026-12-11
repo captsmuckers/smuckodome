@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 namespace SmuckoDome.Core.Casino
 {
@@ -26,13 +27,46 @@ namespace SmuckoDome.Core.Casino
         /// taking lo..hi and a player holding chips.</summary>
         public static long Apply(long v, string k, long lo, long hi, long chips)
         {
-            throw new NotImplementedException();
+            long top = Math.Min(chips, hi);
+            switch (k)   // (ordinal, case-sensitive: "K5" and "pq" are NOT keys)
+            {
+                case "kC":
+                    return 0;
+                case "k000":
+                    return Math.Min(v * 1000, hi);
+                case "pMIN":
+                    return lo;
+                case "pQ":
+                    return Math.Clamp(top / 4, lo, hi);   // (int division: truncates)
+                case "pH":
+                    return Math.Clamp(top / 2, lo, hi);
+                case "pALL":
+                    return Math.Clamp(top, 0, hi);
+            }
+            if (k.StartsWith("k", StringComparison.Ordinal) && IsValidInt(k.Substring(1)))
+                return Math.Min(v * 10 + long.Parse(k.Substring(1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture), hi);
+            return v;
         }
 
         /// <summary>keypad.gd:94-95 valid: the table would take bet v.</summary>
         public static bool Valid(long v, long lo, long hi, long chips)
         {
-            throw new NotImplementedException();
+            return v >= lo && v <= hi && v <= chips;
+        }
+
+        /// <summary>String.is_valid_int: an optional one leading + or -, then 1+ ASCII digits '0'-'9', nothing else
+        /// (no spaces, no other Unicode digits; "k 5" and "k5 " must not count).</summary>
+        static bool IsValidInt(string s)
+        {
+            if (s.Length == 0)
+                return false;
+            int i = (s[0] == '+' || s[0] == '-') ? 1 : 0;
+            if (i == 1 && s.Length == 1)
+                return false;
+            for (; i < s.Length; i++)
+                if (s[i] < '0' || s[i] > '9')
+                    return false;
+            return true;
         }
     }
 }
