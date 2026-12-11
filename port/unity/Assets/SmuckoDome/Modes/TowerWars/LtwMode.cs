@@ -62,7 +62,7 @@ namespace SmuckoDome.Modes.TowerWars
                 },
                 new GdDict<string, object?> { ["use"] = "bots" },
             },
-            Labs = new[] { "ltw_path", "ltw_kill", "ltw_send", "ltw_econ", "ltw_build", "ltw_net", "ltw_load", "ltw_bots", "ltw_bots8" },
+            Labs = new[] { "ltw_path", "ltw_kill", "ltw_send", "ltw_econ", "ltw_build", "ltw_branch", "ltw_races", "ltw_net", "ltw_load", "ltw_bots", "ltw_bots8" },
         };
 
 

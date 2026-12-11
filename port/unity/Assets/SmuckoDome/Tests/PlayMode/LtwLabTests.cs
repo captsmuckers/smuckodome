@@ -75,6 +75,11 @@ namespace SmuckoDome.Tests.PlayMode
             "site_busy, cancel_build_refund 45, cancel_build_gone, no_fire_while_building, built_then_fires, up_started, up_twice already upgrading, "
             + "cancel_up_refund 20, cancel_up_kept, up_level_during 1, up_level_after 2, up_spent 35, ok (+ HUD half: box_selected 6, group_paid 120, dbl_selected 2)");
 
+        [UnityTest]
+        public IEnumerator LtwBranch() => Run("ltw_branch", 10, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "before_research research it first, research '', again already researching, during research it first, researched [2,2,2], branch_req '', "
+            + "levels [5,4,5], names [BUG ZAPPER, BOUNCE HOUSE, SNOW CONE MACHINE], maxed already maxed, sell_back 378, zapped 3, bounced 2, chilled, ok");
+
         /// <summary>A whole bot match at 1x (Godot runs it at 6x): a winner by elimination in 8-35 minutes, no clock.</summary>
         [UnityTest, Category("Slow")]
         public IEnumerator LtwBots() => Run("ltw_bots", 36 * 60, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
