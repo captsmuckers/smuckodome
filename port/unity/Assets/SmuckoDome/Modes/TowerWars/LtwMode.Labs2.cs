@@ -11,7 +11,8 @@ namespace SmuckoDome.Modes.TowerWars
     /// <summary>
     /// line_tower_wars.gd:4140-4380 / 4833-4932, more labs the server runs: ltw_build (its server half: a construction
     /// site blocks and doesn't fire, a cancel gives the whole price back, an upgrade lands after UP_T; the HUD's box
-    /// select / group orders are the PC handoff's).
+    /// select / group orders are the PC handoff's), ltw_branch (the research gate, both branches work), ltw_races (each
+    /// race's specials land).
     /// </summary>
     public sealed partial class LtwMode
     {
@@ -215,6 +216,165 @@ namespace SmuckoDome.Modes.TowerWars
                     && (string)LabM["branch_req"]! == "" && GdVar.Int(lv[0]) == 5 && GdVar.Int(lv[1]) == 4 && GdVar.Int(lv[2]) == 5
                     && (string)LabM["maxed"]! == "already maxed" && GdVar.Int(LabM["zapped"]) == 3 && GdVar.Int(LabM["bounced"]) == 2 && (bool)LabM["chilled"]!;
                 Report();
+            }
+        }
+        static readonly string[] SpecialKeys = { "chill", "dot", "amp", "stun", "slow" };
+
+        /// <summary>line_tower_wars.gd:1349-1351 (_on_hit under the ltw_races lab: which specials each race's hits carried).
+        /// Core's OnHit has no lab hook, so the lab reads it off the pest: after one gadget fired at it alone, a pest that
+        /// was hit (gone, hurt, or left chilled / poisoned / painted / stunned / slowed) took an OnHit with the gadget's
+        /// stats, so the stats' special keys count. A bounce gadget (back > 0) never calls OnHit.</summary>
+        void LabSpecialsOf(LtwLane l, int c, LtwPest d)
+        {
+            var m = M!;
+            var s = LtwRules.Stat(l.Towers[c].K, l.Lvls[c]);
+            if (!(T.Num(s.Get("dmg", 0.0)) > 0.0) || T.Num(s.Get("back", 0L)) > 0)
+                return;
+            bool hit = !m.Creeps.Has(d.Id) || d.Hp < d.Max || d.SlowT > 0.0 || d.DotT > 0.0 || d.AmpT > 0.0 || d.StunT > 0.0;
+            if (!hit)
+                return;
+            foreach (var key in SpecialKeys)
+                if (T.Num(s.Get(key, 0.0)) > 0.0)
+                    _labX[key + l.Race] = 1.0;
+        }
+
+        /// <summary>line_tower_wars.gd:4833-4932 _lab_races: one yard per race, each builds 44 gadgets (every slot at least
+        /// once), upgrades and branches all of them, every gadget fires once at a raccoon, then a mixed wave of tier I-III
+        /// pests: every race kills >= 18 and loses <= 12, and the races' specials land (garden poisons + pays gold, garage
+        /// paints + aura, kitchen burns + stuns, pool hastes; all slow). The sfx tally (client side, ltw_sfx.gd) is left out.</summary>
+        void LabRaces()
+        {
+            var m = M!;
+            switch (_labPhase)
+            {
+                case 0:
+                    if (_ltwT < 0.5)
+                        return;
+                    _labPhase = 1;
+                    foreach (var l in m.Lanes)
+                    {
+                        l.Race = l.I % Races.N;
+                        l.Gold = 99999.0;
+                        var plan = BotPlan(l.I);
+                        int built = 0;
+                        for (int j = 0; j < Math.Min(plan.Count, 44); j++)
+                            if (LtwRules.Build(m, l.I, plan[j].Cell, plan[j].Kind) == "")
+                                built++;
+                        // Every role at least once (the plan has the special late in some yards).
+                        for (int s = 0; s < Races.Slots; s++)
+                        {
+                            int ks = LtwRules.KindFor(l.Race, s);
+                            bool has = false;
+                            foreach (var tw in l.Towers.Values())
+                                has = has || tw.K == ks;
+                            if (!has)
+                                foreach (int c in new[] { 17 * G.Cols + 2, 17 * G.Cols + 8, 1 * G.Cols + 2, 1 * G.Cols + 8, 17 * G.Cols + 1 })
+                                    if (l.Kinds[c] == 0 && LtwRules.Build(m, l.I, c, ks) == "")
+                                    {
+                                        built++;
+                                        break;
+                                    }
+                        }
+                        foreach (int c in l.Towers.Keys())
+                        {
+                            LtwRules.Upgrade(m, l.I, c, 0);
+                            LtwRules.Upgrade(m, l.I, c, 0);
+                        }
+                        for (int s = 0; s < Races.Slots; s++)
+                        {
+                            int ks = LtwRules.KindFor(l.Race, s);
+                            LtwRules.Research(m, l.I, ks);
+                            l.Res[ks] = 2;
+                        }
+                        int n = 0, branched = 0;
+                        foreach (int c in l.Towers.Keys())
+                        {
+                            if (LtwRules.Upgrade(m, l.I, c, n % 2) == "")
+                                branched++;
+                            n++;
+                        }
+                        _labX["built" + l.I] = built;
+                        _labX["branched" + l.I] = branched;
+                        _labX["towers" + l.I] = l.Towers.Count;
+                        _labX["lives0_" + l.I] = l.Lives;
+                        l.Gold = 0.0;
+                        // Every gadget fires once at a raccoon right next to it (its specials get counted).
+                        foreach (int c in l.Towers.Keys())
+                        {
+                            foreach (var tw2 in l.Towers.Values())
+                                tw2.Cd = 9.0;
+                            l.Towers[c].Cd = 0.0;
+                            var d = LabPest(l.I, T.CRaccoon, G.CellCenter(c) + new Vec2(0f, 1.2f));
+                            LtwRules.TowersTick(m, 0.016);
+                            LabSpecialsOf(l, c, d);
+                            if (m.Creeps.Has(d.Id))
+                            {
+                                m.Creeps.Remove(d.Id);
+                                l.Count -= 1;
+                            }
+                        }
+                        foreach (var tw2 in l.Towers.Values())
+                            tw2.Cd = 0.5;
+                    }
+                    m.Clock = 420.0;
+                    _labX["t0"] = _ltwT;
+                    int tn = T.TierN;
+                    int[] wave = { T.CGnome, T.CRaccoon, T.CDrone, T.CMower, T.CFlamingo, tn + T.CGnome, tn + T.CRaccoon, tn + T.CMower, tn + T.CDrone,
+                        tn + T.CGnome, tn + T.CFlamingo, tn + T.CMower, 2 * tn + T.CGnome, 2 * tn + T.CRaccoon, tn + T.CDrone, tn + T.CMower };
+                    foreach (var l in m.Lanes)
+                        foreach (int k in wave)
+                            for (long q = 0; q < T.Creeps[k].N; q++)
+                                l.Queue.Add((k, -1));
+                    break;
+                case 1:
+                {
+                    foreach (var l in m.Lanes)
+                    {
+                        if (l.Aura.Count > 0)
+                            _labX["aura" + l.Race] = 1.0;
+                        if (l.Tgold > 0)
+                            _labX["gold" + l.Race] = 1.0;
+                    }
+                    int left = 0;
+                    foreach (var l in m.Lanes)
+                        left += l.Queue.Count + l.Count;
+                    double el = _ltwT - _labX["t0"];
+                    if ((left == 0 && el > 5.0) || el > 150.0)
+                    {
+                        _labPhase = 2;
+                        var rows = new List<object?>();
+                        bool ok = true;
+                        foreach (var l in m.Lanes)
+                        {
+                            int r = l.Race;
+                            long lost = (long)_labX["lives0_" + l.I] - l.Lives;
+                            long kl = m.RaceKills.Get(r, 0);
+                            long built = (long)_labX["built" + l.I], branched = (long)_labX["branched" + l.I], towers = (long)_labX["towers" + l.I];
+                            rows.Add(Races.RaceInfos[r].Id + " built " + built + " branched " + branched + " kills " + kl + " lost " + lost);
+                            ok = ok && built >= 40 && branched == towers && kl >= 18 && lost <= 12;
+                        }
+                        LabM["races"] = rows;
+                        LabM["wave_s"] = Math.Round(el, 1);
+                        var sp = new GdDict<string, object?>();
+                        var have = new GdDict<string, List<string>>();
+                        foreach (var key in new[] { "dot", "stun", "amp", "aura", "gold", "slow", "chill" })
+                        {
+                            var h = new List<string>();
+                            for (int r = 0; r < Races.N; r++)
+                                if (_labX.ContainsKey(key + r))
+                                    h.Add(Races.RaceInfos[r].Id);
+                            have[key] = h;
+                            sp[key] = new List<object?>(h);
+                        }
+                        LabM["specials"] = sp;
+                        // garden poisons + pays gold, garage paints + aura, kitchen burns + stuns, pool hastes; all slow.
+                        ok = ok && have["dot"].Contains("garden") && have["gold"].Contains("garden") && have["amp"].Contains("garage") && have["aura"].Contains("garage")
+                            && have["dot"].Contains("kitchen") && have["stun"].Contains("kitchen") && have["aura"].Contains("pool") && have["slow"].Count == Races.N;
+                        LabM["ok"] = ok;
+                        Report();
+                    }
+                    break;
+                }
             }
         }
     }

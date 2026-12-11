@@ -80,6 +80,13 @@ namespace SmuckoDome.Tests.PlayMode
             "before_research research it first, research '', again already researching, during research it first, researched [2,2,2], branch_req '', "
             + "levels [5,4,5], names [BUG ZAPPER, BOUNCE HOUSE, SNOW CONE MACHINE], maxed already maxed, sell_back 378, zapped 3, bounced 2, chilled, ok");
 
+        /// <summary>One yard per race, all built, upgraded and branched, then a mixed tier I-III wave (up to 150 s).
+        /// The specials are read off the pests (Core's OnHit has no lab hook); the client sfx tally is not checked.</summary>
+        [UnityTest]
+        public IEnumerator LtwRaces() => Run("ltw_races", 160, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "races [backyard/garden/garage/kitchen/pool built 44 branched 44, kills 51/54/51/70/51, lost 0], specials {amp [garage], aura [garage, pool], "
+            + "chill [backyard, garden, kitchen], dot [garden, kitchen], gold [garden], slow [all 5], stun [kitchen, pool]}, sfx (not ported), ok");
+
         /// <summary>A whole bot match at 1x (Godot runs it at 6x): a winner by elimination in 8-35 minutes, no clock.</summary>
         [UnityTest, Category("Slow")]
         public IEnumerator LtwBots() => Run("ltw_bots", 36 * 60, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
