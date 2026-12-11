@@ -132,7 +132,7 @@ func _build() -> bool:
 			"RESEARCH0", "TOWER_COL0", "TOWER_ROLE0", "CREEPS", "TIER_N", "MULT", "RESEARCH_T", "BUILD_T", "UP_T", "SELL_BACK",
 			"LANE_CAP", "SPAWN_GAP", "PARTY_AT", "OVERTIME_AT", "INCOME_T", "WAVE_T", "WAVE_T_PARTY", "PRESSURE_COST",
 			"PRESSURE_BONUS", "FLAMINGO_COST", "FLAMINGO_ADD", "FLAMINGO_MAX", "PARTY_COST", "PARTY_AT_UNLOCK", "CHIP", "GIFT",
-			"LATE_GOLD", "START_GOLD", "LIVES_PER_YARD", "PATIO_Z", "BOT_NAMES", "TIERS", "BASE_INCOME", "PAD_X"],
+			"LATE_GOLD", "START_GOLD", "LIVES_PER_YARD", "PATIO_Z", "BOT_NAMES", "TIERS", "BASE_INCOME", "PAD_X", "STATE_MAX"],
 		"funcs": ["vis_of", "_ts", "_race_table", "kind_for", "race_of_kind", "slot_of", "race_slots", "role_kind", "_spent_at", "_lv",
 			"_f", "_lane_x", "_cell_xz", "_ci_at", "_flow", "_entry_open", "_build_problem", "_start_work", "_finish_work",
 			"_work_tick", "is_busy", "_build", "_upgrade", "_res_init", "_research", "_research_tick", "_sell", "_queue",
@@ -140,7 +140,7 @@ func _build() -> bool:
 			"_towers_tick", "_bounce", "_unlock_at", "_send", "_stock_init", "_stock_tick", "_hp_mul", "_hp_mul_at",
 			"_income_tick", "_waves_tick", "_hoa", "hoa_price", "_chip", "_slot_of", "pname_of", "_owner_name", "_bot_race",
 			"_srv_pick", "_pick_tick", "_end_pick", "_race_shown", "_new_bot_slot", "_open_lane", "spawn_data", "_take_bot_slot",
-			"_slots_tick", "_pad_pos", "_plan", "towers_in", "_defence_vs", "_walk_next", "_bot_plan", "_tiebreak", "_final_winner", "_humans"],
+			"_slots_tick", "_pad_pos", "_plan", "towers_in", "_defence_vs", "_walk_next", "_bot_plan", "_tiebreak", "_final_winner", "_humans", "_client_state", "_peer_state"],
 		"swaps": {"pname_of": [["return super.pname_of(pid)", "return str(names.get(pid, \"someone\"))"]],
 			"_end_pick": [["\tprint(", "\tpass  # print("]],
 			"_take_bot_slot": [["(Net.lab != \"\" or OS.get_cmdline_user_args().has(\"--tltw-demo\"))", "Net.lab != \"\""],
@@ -176,7 +176,23 @@ func _variants(c, src: String) -> String:
 			["\t_snap_t -= dt\n\tif _snap_t <= 0.0:\n\t\t_snap_t = SNAP_T\n\t\t_send_creeps()\n\t_net_clk += dt\n\t_cs_t -= dt\n\tif _cs_t <= 0.0:\n\t\t_cs_t = 0.25\n\t\t_cs = _client_state()\n\t\tif not Net.dedicated:\n\t\t\t_state_sounds()\n\t\t_send_state()", ""]]:
 		st = c.swap(st, pair[0], pair[1], "_server_tick")
 	st = st.replace("func _server_tick(dt: float) -> void:", "func _step(dt: float) -> void:")
-	return send + "\n\n\n" + build + "\n\n\n" + st
+	var sc: String = c.need(Cut.func_src(src, "_send_creeps"), "_send_creeps")
+	var cut2 := sc.find("\tvar peers := multiplayer.get_peers()")
+	if cut2 < 0:
+		c.err += "_send_creeps changed shape; "
+		return ""
+	sc = sc.substr(0, cut2).replace("func _send_creeps() -> void:", "func _creep_chunks() -> Array:") + "\treturn chunks\n"
+	var cst: String = c.need(Cut.func_src(src, "_c_state"), "_c_state")
+	cst = c.swap(cst, "func _c_state(d: Dictionary) -> void:", "func _unpack_state(d: Dictionary, text: Dictionary) -> Dictionary:", "_c_state")
+	cst = c.swap(cst, "_text.get(", "text.get(", "_c_state")
+	cst = c.swap(cst, "\t_cs = d\n\tif not Net.dedicated:\n\t\t_state_sounds()", "\treturn d", "_c_state")
+	var ss: String = c.need(Cut.func_src(src, "_send_state"), "_send_state")
+	var cut3 := ss.find("\tvar th := hash(text)")
+	if cut3 < 0:
+		c.err += "_send_state changed shape; "
+		return ""
+	ss = ss.substr(0, cut3).replace("func _send_state() -> void:", "func _text_part(cs: Dictionary) -> Dictionary:").replace("_cs.", "cs.") + "\treturn text\n"
+	return send + "\n\n\n" + build + "\n\n\n" + st + "\n\n\n" + sc + "\n\n\n" + cst + "\n\n\n" + ss
 
 
 func run(w) -> void:
