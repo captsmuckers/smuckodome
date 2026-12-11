@@ -178,6 +178,11 @@ namespace SmuckoDome.Game.Modes
         public virtual string PeerZone(int pid) => "";
 
         // ------------------------------------------------------------------ helpers (mode.gd:207-299)
+        /// <summary>Respawn into the ground is lifted out under the soft depenetration cap (EntityBase.SoftSettleIfBuried):
+        /// Jolt corrects that overlap by position, PhysX's default 10 m/s lift flings the body (port/PHASE2.md, Neighbor
+        /// Siege depenetration). Per mode, where Godot respawns into the ground on purpose: as a default it moves the
+        /// chaotic labs (critter_balance: big critters respawned at y 1.0 are lifted differently).</summary>
+        protected bool SoftRespawns;
         /// <summary>mode.gd:207-215 respawn: leave the vehicle, teleport to `where` (default a random spawn point + 0.5 up),
         /// zero velocities. The random index uses the global generator (randi() % 4).</summary>
         /// <summary>mode.gd:207-215 respawn (vehicles: phase 3).</summary>
@@ -191,7 +196,11 @@ namespace SmuckoDome.Game.Modes
             p.Velocity = Vec3.Zero;
             p.AngularVelocity = Vec3.Zero;
             if (p is PlayerBody pb)
+            {
                 pb.ResetMotion(pos);
+                if (SoftRespawns)
+                    pb.SoftSettleIfBuried();   // (a spot in the ground: lifted out, not flung)
+            }
         }
         /// <summary>mode.gd:227-244 wall_in: invisible player walls round lo..hi (call from BuildStatic).</summary>
         public void WallIn(Vec3 lo, Vec3 hi, double height = 45.0, bool floor = false, bool solid = false)

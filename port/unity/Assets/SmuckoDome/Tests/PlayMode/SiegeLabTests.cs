@@ -195,27 +195,32 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.IsFalse(Ok(m, "holding"));
             Assert.IsTrue(Ok(m, "melon_burst"), "the melon bursts where it lands");
         });
-        /// <summary>P4-NS-14 siege_toilet (Godot this PC: bought, flew 5.3 s, flattened the full hut 8 -> 0, tower_dmg 33.6). Unity:
-        /// bought into the bucket the same way, but it settles on the junk already there (auto-loaded at the first tick, a
-        /// random kind) and can sit just outside the bucket's 0.95 m query, so the shot may leave it behind: contact-physics
-        /// difference, reported; the buy path is what this checks.</summary>
+        /// <summary>P4-NS-14 siege_toilet (Godot: bought, flew 3.47 s (VM) / 5.3 s (PC), flattened the full hut 8 -> 0, tower_dmg
+        /// 40.5 (VM) / 33.6 (PC), land_err 1.72). It is bought into the bucket on top of the junk already there: the bought
+        /// prop settles under a soft depenetration cap (EntityBase.SoftSettle), as Jolt corrects that overlap by position, so
+        /// it stays in the bucket and flies. Unity: 3.47 s, 8 -> 0, 32.8, land_err 2.22.</summary>
         [UnityTest] public IEnumerator Toilet() => RunLab("siege_toilet", 30, m =>
         {
             Assert.AreEqual("", m.LabM.Get("buy", "x"), "THE TOILET bought through its BUY button");
             Assert.IsTrue(Ok(m, "toilet_in_bucket"), "it dropped into the bucket");
             Assert.AreEqual(8L, Convert.ToInt64(m.LabM.Get("hut_pieces", 0L)), "the full hut it is fired at");
             Assert.AreEqual(10L, Convert.ToInt64(m.LabM.Get("money_left", 0L)), "$60 - $50");
+            Assert.AreEqual(3.47, Num(m, "flight_s"), 0.6, "the shot takes the toilet along (Godot 3.47 s)");
+            Assert.Less(Num(m, "land_err"), 3.0, "it lands near the ring (Godot 1.72)");
+            Assert.AreEqual(0L, Convert.ToInt64(m.LabM.Get("hut_left", -1L)), "it flattens the hut, 8 -> 0");
+            Assert.AreEqual(37.0, Num(m, "tower_dmg"), 7.0, "and hits the tower (Godot 33.6-40.5)");
         });
-        /// <summary>P4-NS-15 siege_fort (Godot this PC: 4 pieces snapped by Use and a drop; 6 blocks: hp 54.6, hut_left 1). Unity:
-        /// the host respawns 0.07 m inside the 2.8 m snap radius and the solver's lift out of the ground nudges it past the
-        /// edge, so the later Uses miss (contact-physics difference, reported); snapping by Use at the tower, by a drop, and
-        /// the shells getting through in the end are what this checks.</summary>
+        /// <summary>P4-NS-15 siege_fort (Godot: 4 pieces snapped by Use and a drop; 6 blocks: hp 39.7 (VM) / 54.6 (PC), hut_left
+        /// 1, 3 wrecks). The host respawns 0.3 m into the ground beside the tower: lifted out under the soft depenetration cap
+        /// (ModeBase.Respawn), it stays inside the 2.8 m snap radius, so every Use snaps. Unity: 4, hp 43.1, 1, 3.</summary>
         [UnityTest] public IEnumerator Fort() => RunLab("siege_fort", 70, m =>
         {
-            Assert.GreaterOrEqual(Convert.ToInt64(m.LabM.Get("hut_pieces", 0L)), 2L, "Use at the tower snapped, and the drop");
+            Assert.AreEqual(4L, Convert.ToInt64(m.LabM.Get("hut_pieces", 0L)), "three Uses at the tower and the drop all snap");
             Assert.IsTrue(Ok(m, "dropped_snapped"), "a fort piece dropped by the tower snaps on");
             Assert.AreEqual(6L, Convert.ToInt64(m.LabM.Get("shots", 0L)), "six blocks fired");
-            Assert.Less(Num(m, "hp"), 90.0, "the shots got through in the end");
+            Assert.AreEqual(1L, Convert.ToInt64(m.LabM.Get("hut_left", -1L)), "one piece left on");
+            Assert.AreEqual(3L, Convert.ToInt64(m.LabM.Get("wrecks", -1L)), "three pieces wrecked by RED");
+            Assert.AreEqual(47.0, Num(m, "hp"), 10.0, "the hut takes most of it (Godot hp 39.7-54.6)");
         });
         /// <summary>P4-NS-15 siege_hut (Godot this PC: a full hut, 8 recliners: hp 94.4, every piece still on). Unity: the
         /// recliners knock two pieces loose and then hit (hp ~15): still far less than 8 bare hits (~22.7 each: the tower would

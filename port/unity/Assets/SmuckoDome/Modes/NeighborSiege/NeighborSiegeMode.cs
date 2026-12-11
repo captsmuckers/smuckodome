@@ -76,6 +76,7 @@ namespace SmuckoDome.Modes.NeighborSiege
             CamDist = 11.0;
             CamPitch = -30.0;
             Title = "NEIGHBOR SIEGE";
+            SoftRespawns = true;   // (siege_fort respawns the host 0.3 m into the ground beside its tower, as Godot does)
             Blurb = "Knock their tower down.";
             TimeLeft = R.RoundTime;
             KillY = -6.0;

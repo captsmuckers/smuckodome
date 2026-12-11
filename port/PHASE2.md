@@ -626,7 +626,12 @@ These answer every **verify** above; file:line refer to the FishNet package root
     into the wall next to the door at a 20-25 deg angle, over and over (stuck 8.5 s). Fix: GameSession syncs
     transforms after BuildStatic and after the load's spawns. Links then match Godot's (bar a few long ones); stuck
     3.1 s (Godot 2.6-5.5). The test asserts Godot's < 8 again.
-  - **Neighbor Siege fort snap + toilet bucket: open; cause found (PhysX's depenetration velocity), fix not adopted.**
+  - **Neighbor Siege fort snap + toilet bucket: closed (2026-12-10, per-body cap).** EntityBase.SoftSettle caps a body's
+    Rigidbody.maxDepenetrationVelocity at 3 m/s for 1 s (a contact takes the lower cap of its two bodies): Siege's bought
+    ammo spawned into the bucket. SoftSettleIfBuried (ModeBase.Respawn, modes with SoftRespawns: Siege) caps a respawned
+    player only while it overlaps static level geometry (at most 1 s). Fort 4 pieces / hp 43.1 / hut_left 1 / 3 wrecks,
+    toilet 3.47 s / 8 -> 0 / 32.8 / land_err 2.22; the global-cap-sensitive labs below unchanged. (A respawn cap in every
+    mode moved critter_balance: big critters respawned at y 1.0 are buried too.) History:
     Traced per tick: the toilet is bought into the bucket on top of the junk already there (Godot and Unity the same spot,
     y 1.37); 0.45 s later PhysX shoves it out at 5.5 m/s up (a junk piece shifting under it), it lands 1.5 m off and the
     shot leaves it. Jolt resolves overlap in its position steps (Baumgarte 0.2, 2 steps) and leaves no velocity, so

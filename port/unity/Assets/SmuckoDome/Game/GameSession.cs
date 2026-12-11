@@ -649,7 +649,10 @@ namespace SmuckoDome.Game
                     _stepList.Add(e);
             for (int i = 0; i < _stepList.Count; i++)
                 if (_stepList[i].Valid)
+                {
+                    _stepList[i].SettleTick(dt);
                     _stepList[i].Step(dt);
+                }
         }
 
         void CollectSnap(List<SnapEntity> into)

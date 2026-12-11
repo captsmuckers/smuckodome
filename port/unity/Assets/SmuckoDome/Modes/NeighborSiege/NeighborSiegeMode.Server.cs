@@ -142,7 +142,9 @@ namespace SmuckoDome.Modes.NeighborSiege
                         LedTick();
                         break;
                     case "ammo":
-                        Ammo(c.A, c.Text, c.Big, c.At);
+                        var am = Ammo(c.A, c.Text, c.Big, c.At);
+                        if (c.At != null && !c.Big)
+                            am.SoftSettle();   // (bought into the bucket, onto whatever is in it: settled, not flung)
                         break;
                     case "unslot":
                         if (EntOf(c.A) is EntityBase ue)

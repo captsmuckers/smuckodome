@@ -45,6 +45,92 @@ namespace SmuckoDome.Game.Entities
             Rb.interpolation = RigidbodyInterpolation.None;
         }
 
+        /// <summary>The depenetration cap <see cref="SoftSettle"/> sets (m/s). PhysX lifts overlapping bodies apart with up to
+        /// Physics.defaultMaxDepenetrationVelocity (10) and keeps it as velocity; Jolt resolves overlap in its position steps
+        /// and leaves none. 3 m/s gives Godot's numbers where Godot overlaps on purpose (port/PHASE2.md, Neighbor Siege).</summary>
+        public const float SoftDepenetration = 3f;
+        double _settleT;
+
+        /// <summary>For a body placed into an overlap on purpose (a prop spawned into a full bucket): for the next `seconds`
+        /// PhysX pushes it out of overlaps at most <see cref="SoftDepenetration"/> m/s (a contact takes the lower cap of
+        /// its two bodies), then the project default again. Ticked by GameSession.</summary>
+        public void SoftSettle(double seconds = 1.0)
+        {
+            _settleT = seconds;
+            _settleBuried = false;
+            Rb.maxDepenetrationVelocity = SoftDepenetration;
+        }
+
+        bool _settleBuried;
+        static readonly Collider[] _buriedHits = new Collider[8];
+
+        /// <summary>A body teleported into the level (a respawn spot in the ground): if its colliders overlap static level
+        /// geometry, the soft cap holds while they still do (at most `seconds`), so it is lifted out instead of flung.
+        /// Contacts with other bodies keep the default unless it is buried (a respawn beside someone).</summary>
+        public void SoftSettleIfBuried(double seconds = 1.0)
+        {
+            if (!BuriedInLevel())
+                return;
+            _settleT = seconds;
+            _settleBuried = true;
+            Rb.maxDepenetrationVelocity = SoftDepenetration;
+        }
+
+        /// <summary>Any of this body's colliders overlaps a solid collider with no Rigidbody (the static level), at the
+        /// body's current Rigidbody pose (valid right after a teleport, before the transforms sync).</summary>
+        bool BuriedInLevel()
+        {
+            if (!(Game is GameSession gs) || !Rb.detectCollisions)
+                return false;
+            var ps = gs.PhysicsScene;
+            var pose = new Pose(Rb.position, Rb.rotation);
+            foreach (var c in GetComponentsInChildren<Collider>())
+            {
+                if (!c.enabled || c.isTrigger)
+                    continue;
+                bool root = c.transform == transform;
+                var off = root ? Vector3.zero : transform.InverseTransformPoint(c.transform.position);
+                var lrot = root ? Quaternion.identity : Quaternion.Inverse(transform.rotation) * c.transform.rotation;
+                int n = 0;
+                switch (c)
+                {
+                    case CapsuleCollider cp:
+                    {
+                        var ctr = pose.position + pose.rotation * (off + lrot * cp.center);
+                        var ax = pose.rotation * lrot * (cp.direction == 0 ? Vector3.right : cp.direction == 2 ? Vector3.forward : Vector3.up);
+                        float half = Mathf.Max(cp.height * 0.5f - cp.radius, 0f);
+                        n = ps.OverlapCapsule(ctr - ax * half, ctr + ax * half, cp.radius, _buriedHits, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+                        break;
+                    }
+                    case BoxCollider bx:
+                        n = ps.OverlapBox(pose.position + pose.rotation * (off + lrot * bx.center), bx.size * 0.5f, _buriedHits,
+                            pose.rotation * lrot, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+                        break;
+                    case SphereCollider sp:
+                        n = ps.OverlapSphere(pose.position + pose.rotation * (off + lrot * sp.center), sp.radius, _buriedHits,
+                            Physics.AllLayers, QueryTriggerInteraction.Ignore);
+                        break;
+                }
+                for (int i = 0; i < n; i++)
+                    if (_buriedHits[i] != null && _buriedHits[i].attachedRigidbody == null && !_buriedHits[i].isTrigger)
+                        return true;
+            }
+            return false;
+        }
+
+        /// <summary>GameSession, each tick before <see cref="Step"/>: ends a soft settle.</summary>
+        public void SettleTick(double dt)
+        {
+            if (_settleT <= 0.0)
+                return;
+            _settleT -= dt;
+            if (_settleT <= 0.0 || (_settleBuried && !BuriedInLevel()))
+            {
+                _settleT = 0.0;
+                Rb.maxDepenetrationVelocity = Physics.defaultMaxDepenetrationVelocity;
+            }
+        }
+
         /// <summary>Godot setup(data) (prop.gd:109-150): called once before the body is placed.</summary>
         public virtual void Setup(GdDict<string, object?> d) { }
 
