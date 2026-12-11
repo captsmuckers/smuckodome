@@ -69,6 +69,8 @@ namespace SmuckoDome.App.Lobby
         public CrapsTable Craps = null!;
         /// <summary>THE BIG SPIN (P4-CAS-30).</summary>
         public SpinTable Spin = null!;
+        /// <summary>The Snail Derby (P4-CAS-31).</summary>
+        public DerbyTable Derby = null!;
         /// <summary>EARL'S bar and the Buzz meter (P4-CAS-38 / 39).</summary>
         public BarTable Bar = null!;
         /// <summary>Every seat you can sit in, and the jukebox (P4-CAS-40).</summary>
@@ -112,6 +114,8 @@ namespace SmuckoDome.App.Lobby
             AddTable(Craps);
             Spin = new SpinTable();
             AddTable(Spin);
+            Derby = new DerbyTable();
+            AddTable(Derby);
             Bar = new BarTable();
             AddTable(Bar);
             Cigars = new CigarsTable();
