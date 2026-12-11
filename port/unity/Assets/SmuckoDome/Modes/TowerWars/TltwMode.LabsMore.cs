@@ -12,7 +12,8 @@ namespace SmuckoDome.Modes.TowerWars
     /// <summary>
     /// More team_line_tower_wars.gd labs (the server halves): tltw_work (:4420-4527: a construction site that doesn't
     /// fire, cancel refunds, upgrades after UP_T, group orders through the many-request; the HUD's drag box and
-    /// double-click are the PC handoff's).
+    /// double-click are the PC handoff's), tltw_branch (:4582-4646: research before a branch, the
+    /// BUG ZAPPER / BOUNCE HOUSE / SOAKER CANNON specials).
     /// </summary>
     public sealed partial class TltwMode
     {
@@ -198,6 +199,99 @@ namespace SmuckoDome.Modes.TowerWars
                         Finish();
                     }
                     break;
+            }
+        }
+
+        void RemoveIf(TltwCreep? cr)
+        {
+            if (cr != null && M!.Creeps.ContainsKey(cr.Id))
+                TltwRules.RemoveCreep(M, cr, false);
+        }
+
+        static string NameOf(int k, int lvl) => (string)TltwRules.Ts(k, lvl)["name"]!;
+
+        /// <summary>team_line_tower_wars.gd:4582-4646 _lab_branch: no branch before the research (through the card's
+        /// requests), then a BUG ZAPPER chains 3 pests, a BOUNCE HOUSE throws back 2 gnomes, a SOAKER CANNON chills a
+        /// mower.</summary>
+        void LabBranch()
+        {
+            var m = M!;
+            var s = HostSlot();
+            if (s == null)
+                return;
+            int L = s.L;
+            int kz = L * G.N + 8 * G.Cols + 3, kt = L * G.N + 3 * G.Cols + 3, kh = L * G.N + 13 * G.Cols + 3;
+            if (_labPhase == 0 && _labClk > 0.5)
+            {
+                _labPhase = 1;
+                s.Gold = 9999.0;
+                foreach (var (key, k) in new[] { (kz, 2), (kt, 3), (kh, 0) })
+                {
+                    TltwRules.Build(m, s, L, key % G.N, k);
+                    TltwRules.Upgrade(m, s, key, 0);
+                    TltwRules.Upgrade(m, s, key, 0);
+                }
+                LabM["before_research"] = TltwRules.Upgrade(m, s, kz, 1);
+                LabM["research"] = SrvReq(1, AResearch + 2, 0);
+                LabM["again"] = TltwRules.Research(m, s, 2);
+                TltwRules.Research(m, s, 3);
+                TltwRules.Research(m, s, 0);
+                for (int k = 0; k < T.Towers.Count; k++)
+                    if (s.Res![k] == 1)
+                        s.ResT![k] = 0.1;
+                Drain();
+                _labX["clk"] = _labClk;
+            }
+            else if (_labPhase == 1 && _labClk - _labX["clk"] > 0.6)
+            {
+                _labPhase = 2;
+                LabM["researched"] = new List<object?> { s.Res![2], s.Res[3], s.Res[0] };
+                LabM["branch_req"] = SrvReq(1, AUpgrade, kz + 2 * G.MaxLanes * G.N);
+                TltwRules.Upgrade(m, s, kt, 0);
+                TltwRules.Upgrade(m, s, kh, 1);
+                int lz = m.Towers[kz].Lvl, lt = m.Towers[kt].Lvl, lh = m.Towers[kh].Lvl;
+                LabM["levels"] = new List<object?> { (long)lz, (long)lt, (long)lh };
+                LabM["names"] = new List<object?> { NameOf(2, lz), NameOf(3, lt), NameOf(0, lh) };
+                LabM["maxed"] = TltwRules.Upgrade(m, s, kz, 0);
+                foreach (var tw in m.Towers.Values())
+                    tw.Cd = 9.0;
+                // Zapper: 2 raccoons + a drone next to it, one shot.
+                var at = m.Towers[kz].Pos;
+                var ps = new[] { LabPest(L, 1, at + new Vec2(1.2f, 0)), LabPest(L, 1, at + new Vec2(-1.2f, 0)), LabPest(L, 3, at + new Vec2(0, 1.2f)) };
+                m.Towers[kz].Cd = 0.0;
+                TltwRules.TowersTick(m, 0.016);
+                int hurt = 0;
+                foreach (var cr in ps)
+                {
+                    if (cr != null && (!m.Creeps.ContainsKey(cr.Id) || cr.Hp < cr.Mx))
+                        hurt++;
+                    RemoveIf(cr);
+                }
+                LabM["zapped"] = (long)hurt;
+                m.Towers[kz].Cd = 9.0;
+                // Bounce house: two gnomes in range both fly back.
+                var bt = m.Towers[kt].Pos;
+                var g1 = LabPest(L, 0, bt + new Vec2(0, 1.0f));
+                var g2 = LabPest(L, 0, bt + new Vec2(0.8f, 1.0f));
+                m.Towers[kt].Cd = 0.0;
+                TltwRules.TowersTick(m, 0.016);
+                LabM["bounced"] = (long)((g1?.B != null ? 1 : 0) + (g2?.B != null ? 1 : 0));
+                RemoveIf(g1);
+                RemoveIf(g2);
+                m.Towers[kt].Cd = 9.0;
+                // Soaker cannon: a mower gets chilled.
+                var mw = LabPest(L, 2, m.Towers[kh].Pos + new Vec2(1.2f, 0));
+                m.Towers[kh].Cd = 0.0;
+                TltwRules.TowersTick(m, 0.016);
+                LabM["chilled"] = mw != null && mw.SlowT > 0.0 && mw.SlowF > 0.3;
+                RemoveIf(mw);
+                Drain();
+                var rs = (List<object?>)LabM["researched"]!;
+                var lv = (List<object?>)LabM["levels"]!;
+                LabM["ok"] = (string)LabM["before_research"]! == "research it first" && (string)LabM["research"]! == "" && (string)LabM["again"]! != ""
+                    && GdVar.Int(rs[0]) == 2 && GdVar.Int(rs[1]) == 2 && GdVar.Int(rs[2]) == 2 && (string)LabM["branch_req"]! == ""
+                    && lz == 5 && lt == 4 && lh == 5 && (string)LabM["maxed"]! == "maxed" && hurt == 3 && GdVar.Int(LabM["bounced"]) == 2 && (bool)LabM["chilled"]!;
+                Finish();
             }
         }
     }

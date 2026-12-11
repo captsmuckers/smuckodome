@@ -69,6 +69,11 @@ namespace SmuckoDome.Tests.PlayMode
             + "cancel_up_refund 50, cancel_up_kept, up_level_during 1, up_level_after 2, up_spent 95, group_upgrading 6, group_paid 90, group_level2 6, "
             + "group_left_after_sell 0 (+ HUD: box_selected 6, box_kind 0, still_selected 6, dbl_selected 2), ok");
 
+        [UnityTest]
+        public IEnumerator TltwBranch() => Run("tltw_branch", 5, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "before_research research it first, research \"\", again already researching, researched [2,2,2], branch_req \"\", levels [5,4,5], "
+            + "names [BUG ZAPPER, BOUNCE HOUSE, SOAKER CANNON], maxed, zapped 3, bounced 2, chilled, ok");
+
         [UnityTest, Category("Slow")]
         public IEnumerator TltwNet() => Run("tltw_net", 85, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
             "bytes_s 5460, pests 63, towers 39, state_max 680, snap_max 748 (Godot pace 2; here pace 1 from 5:00 with 1,500 gold a lot, the peak pests asserted), ok");
