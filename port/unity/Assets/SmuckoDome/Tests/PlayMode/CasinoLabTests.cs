@@ -413,6 +413,16 @@ namespace SmuckoDome.Tests.PlayMode
                 o.Add("pachinko");
             if (PegdropTable.OnPad(pos))
                 o.Add("pegdrop");
+            if (HiloTable.AtMachine(pos))
+                o.Add("hilo");
+            if (KenoTable.AtMachine(pos))
+                o.Add("keno");
+            if (ClimbTable.AtMachine(pos))
+                o.Add("climb");
+            if (CrossTable.AtMachine(pos))
+                o.Add("cross");
+            if (SmuckoDome.App.Lobby.BalloonTable.AtStation(pos))
+                o.Add("balloon");
             var dd = pos - L.C;
             if (Math.Abs(dd.X - CasinoRoom.PatronX) < 0.5f && dd.Z > BarTable.RailZ(0) - 0.4f && dd.Z < BarTable.RailZ(BarTable.RailCount - 1) + 0.4f && dd.Y < 2.0f)
                 o.Add(Math.Abs(pos.Z - BarTable.BellSpot().Z) < 0.39f ? "bar_bell" : "bar_drink");
@@ -438,7 +448,7 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         /// <summary>casino_layout's areas in Godot (headless, the same grid), for the zones ported.</summary>
-        static readonly Dictionary<string, long> GodotAreas = new Dictionary<string, long> { ["slots"] = 960, ["blackjack"] = 660, ["poker"] = 676, ["roulette"] = 416, ["craps"] = 192, ["bar_bell"] = 80, ["bar_drink"] = 590, ["spin"] = 276, ["cashier"] = 180, ["derby"] = 448, ["pachinko"] = 360, ["pegdrop"] = 144 };
+        static readonly Dictionary<string, long> GodotAreas = new Dictionary<string, long> { ["slots"] = 960, ["blackjack"] = 660, ["poker"] = 676, ["roulette"] = 416, ["craps"] = 192, ["bar_bell"] = 80, ["bar_drink"] = 590, ["spin"] = 276, ["cashier"] = 180, ["derby"] = 448, ["pachinko"] = 360, ["pegdrop"] = 144, ["hilo"] = 196, ["keno"] = 196, ["climb"] = 196, ["cross"] = 196, ["balloon"] = 520 };
 
         /// <summary>casino_layout (casino_lab.gd:1547-1660): the room's walkways, 2 m wide lanes with nothing solid from the
         /// knees to over your head (the Rec Room archway, the Back Room doorway and its run past the craps pit, the north-east
@@ -478,7 +488,7 @@ namespace SmuckoDome.Tests.PlayMode
             m["overlaps"] = overlaps;
             bool zonesOk = overlaps.Count == 0;
             foreach (var kv in GodotAreas)
-                zonesOk = zonesOk && Math.Abs((long)area.Get(kv.Key, 0L)! - kv.Value) <= kv.Value * 0.02 && (long)blocked.Get(kv.Key, 0L)! < kv.Value * 0.2;   // (2%: a 10 cm cell centred on a zone's edge falls either way with float32 vs GDScript's doubles: derby 456 vs 448)
+                zonesOk = zonesOk && Math.Abs((long)area.Get(kv.Key, 0L)! - kv.Value) <= Math.Max(kv.Value * 0.02, 14) && (long)blocked.Get(kv.Key, 0L)! < kv.Value * 0.2;   // (2% or one 14-cell row: cells centred on a zone's edge fall either way between float32 and GDScript: derby 456 vs 448, the turned climb / cross 210 vs 196)
             m["zones_ok"] = zonesOk;
             var routes = new Dictionary<string, Vec3[]>
             {

@@ -457,7 +457,8 @@ namespace SmuckoDome.App.Lobby
             if (!All.TryGetValue(Hover, out var e))
                 return null;
             bool lit = Lit.Get(Hover, true);
-            return (e.Label, lit ? "[" + PromptText.CapOf("grab", pad) + "] press" : "not now");
+            string dyn = Handlers.TryGetValue(e.Tid, out var hh) && hh is IHoverLabel hl ? hl.HoverLabel(e.Bid) : "";   // (the Rec Room's live odds: HIGHER x1.34 · 71%)
+            return (dyn != "" ? dyn : e.Label, lit ? "[" + PromptText.CapOf("grab", pad) + "] press" : "not now");
         }
     }
 }

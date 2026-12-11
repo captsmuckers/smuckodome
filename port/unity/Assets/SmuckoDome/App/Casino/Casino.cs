@@ -86,6 +86,12 @@ namespace SmuckoDome.App.Lobby
         public StageTable Stage = null!;
         /// <summary>The back poker table (P4-CAS-37).</summary>
         public HoldemTable Poker = null!;
+        /// <summary>THE REC ROOM's machines (P4-CAS-43..46).</summary>
+        public HiloTable Hilo = null!;
+        public BalloonTable Balloon = null!;
+        public KenoTable Keno = null!;
+        public ClimbTable Climb = null!;
+        public CrossTable Cross = null!;
 
         public Casino(LobbyMode mode, CasinoArea area)
         {
@@ -135,6 +141,16 @@ namespace SmuckoDome.App.Lobby
             AddTable(Stage);
             Poker = new HoldemTable();
             AddTable(Poker);
+            Hilo = new HiloTable();
+            AddTable(Hilo);
+            Balloon = new BalloonTable();
+            AddTable(Balloon);
+            Keno = new KenoTable();
+            AddTable(Keno);
+            Climb = new ClimbTable();
+            AddTable(Climb);
+            Cross = new CrossTable();
+            AddTable(Cross);
         }
 
         /// <summary>casino.gd:237-254 _build_table (labs add their own: casino_lab.gd LabTable).</summary>
@@ -187,6 +203,9 @@ namespace SmuckoDome.App.Lobby
         public void Teardown()
         {
             RefundLeavers();
+            foreach (var t in Tables.Values())   // (casino.gd:666-668: a round under way pays what it stands at, before the escrow goes back)
+                if (t is WingMachine wm)
+                    wm.CashUp();
             foreach (var tid in Escrow.Keys())
                 Refund(tid);
             foreach (var t in Tables.Values())

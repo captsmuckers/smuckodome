@@ -1,0 +1,291 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Core.Casino;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Game.WorldButtons;
+using H = SmuckoDome.Core.Casino.HiloRules;
+using W = SmuckoDome.Core.Casino.WingMachineRules;
+using Bld = SmuckoDome.Game.World.Build;
+using Vec3 = System.Numerics.Vector3;
+
+namespace SmuckoDome.App.Lobby
+{
+    /// <summary>
+    /// scripts/lobby/casino/hilo.gd (P4-CAS-44, over Core <see cref="HiloRules"/>): HI-LO, in the Rec Room on the west wall: a
+    /// tall card cabinet with one BIG playing card in its window. Type a bet, press DEAL: a card turns up. HIGHER or LOWER
+    /// (each says what you'd hold if right and your chance): the next card flips up. Right: the multiplier grows (0.95 x the
+    /// product of the fair factors 12/(13-r) or 12/(r-1)); wrong: the stake is gone; the same rank again is a push. A
+    /// can't-lose guess (HIGHER on an ace, LOWER on a king) just turns the next card. Capped at x500 (cashed out for you).
+    /// Every card is drawn from a full fresh deck (randi_range(0, 51)). The cabinet, the big card, the history row and the
+    /// arrows are the PC's view; the client state it reads is <see cref="BigCard"/>, <see cref="HistShown"/>, the LED.
+    /// </summary>
+    public sealed class HiloTable : WingMachine
+    {
+        public const string Tid = "hilo";
+        public override string Id => Tid;
+        public const float CardS = 2.0f;
+        public static readonly Vec3 BigAt = new Vec3(0.44f, 1.58f, 0.0f), HiAt = new Vec3(0.43f, 1.6f, 0.45f), LoAt = new Vec3(0.43f, 1.6f, -0.45f);
+
+        /// <summary>Server: the live round (null = none).</summary>
+        public HiloRound? Rnd;
+        /// <summary>Labs: the next cards drawn (0..51), in order.</summary>
+        public readonly List<int> Force = new List<int>();
+
+        public HiloTable()
+        {
+            Spot = CasinoRoom.Hilo;
+            Yaw = 0.0;
+            Title = "HI-LO";
+            Tint = new Rgba(0.9f, 0.1f, 0.2f);
+        }
+
+        /// <summary>casino_layout's walk-up zone (Godot area 196).</summary>
+        public static bool AtMachine(Vec3 pos) => ZoneAt(CasinoRoom.Hilo, 0.0, 1.5f, pos);
+
+        int DrawCard()
+        {
+            if (Force.Count > 0)
+            {
+                int c = Force[0];
+                Force.RemoveAt(0);
+                return c;
+            }
+            return Rng.RandiRange(0, 51);
+        }
+
+        // ------------------------------------------------------------------ the round
+
+        protected override WingRound? Live() => Rnd == null ? null : new WingRound { Pid = Rnd.Pid, Bet = Rnd.Bet, Mult = Rnd.Mult, Step = Rnd.Step };
+
+        protected override void SetMult(double m)
+        {
+            if (Rnd != null)
+                Rnd.Mult = m;
+        }
+
+        protected override void DropRound() => Rnd = null;
+
+        /// <summary>hilo.gd:60-65 begin: the first card turns up.</summary>
+        protected override void Begin(int pid, int bet)
+        {
+            int c = DrawCard();
+            Rnd = new HiloRound { Pid = pid, Bet = bet, Mult = 1.0, Step = 0, Card = c, Prod = 1.0, Hist = new List<int> { c }, Last = "deal" };
+        }
+
+        protected override bool Can(int pid, string bid) => H.Can(Rnd, bid);
+
+        protected override void Act(int pid, string bid)
+        {
+            switch (bid)
+            {
+                case "play":
+                    Play(pid);
+                    break;
+                case "hi":
+                case "lo":
+                    Guess(bid == "hi");
+                    break;
+                case "cash":
+                    CashOut();
+                    break;
+            }
+        }
+
+        /// <summary>hilo.gd:90-123 guess: the next card flips up (HiloRules.Guess with the labs' forced cards).</summary>
+        public void Guess(bool hi)
+        {
+            if (Rnd == null)
+                return;
+            int r = H.Rank(Rnd.Card);
+            if (H.Factor(r, hi) < 1.0)
+                return;
+            int c = DrawCard();
+            int r2 = H.Rank(c);
+            Rnd.Card = c;
+            Rnd.Hist.Add(c);
+            if (Rnd.Hist.Count > 7)
+                Rnd.Hist.RemoveAt(0);
+            if (r2 == r || H.Factor(r, hi) == 1.0)   // (a tie, or a can't-lose guess: a new card, nothing changes)
+            {
+                Rnd.Last = r2 == r ? "same" : "next";
+                Dirty = true;
+                return;
+            }
+            if ((r2 > r) == hi)
+            {
+                Rnd.Prod *= H.Factor(r, hi);
+                Rnd.Mult = H.Edge * Rnd.Prod;
+                Rnd.Step++;
+                Rnd.Last = "right";
+                Dirty = true;
+                if (Rnd.Mult >= H.Cap)
+                {
+                    Rnd.Mult = H.Cap;
+                    CashOut("cap");
+                }
+                return;
+            }
+            Rnd.Last = "wrong";
+            Bcast("_c_st", State());   // (the losing card shows before the round ends)
+            Bust();
+        }
+
+        protected override void View(GdDict<string, object?> v)
+        {
+            if (Rnd == null)
+                return;
+            var hist = new List<object?>();
+            foreach (int c in Rnd.Hist)
+                hist.Add((long)c);
+            v["card"] = (long)Rnd.Card;
+            v["prod"] = Rnd.Prod;
+            v["hist"] = hist;
+            v["last"] = Rnd.Last;
+        }
+
+        public static (int Rounds, double Rtp, double Cashed) LabRtp(int n, long seed = 31) => H.LabRtp(n, seed);
+
+        protected override Vec3 CamFrom() => new Vec3(2.8f, 1.98f, 0.0f);
+        protected override Vec3 CamTo() => new Vec3(0.4f, 1.5f, 0.0f);
+
+        // ------------------------------------------------------------------ build (every peer)
+
+        /// <summary>hilo.gd:166-207 build_game: DEAL and CASH OUT on the desk, HIGHER / LOWER on the face either side of the
+        /// card; a placeholder cabinet (the PC's view draws the real one).</summary>
+        protected override void BuildGame()
+        {
+            DeskBtn("play", 0.0, -0.02, new ButtonOptions { Glyph = "DEAL", Label = "DEAL BUTTON", Color = new Rgba(0.35f, 0.9f, 0.3f), Size = new Vec3(0.34f, 0.055f, 0.22f), GlyphH = 0.085 });
+            DeskBtn("cash", 0.0, -0.42, new ButtonOptions { Glyph = "CASH OUT", Label = "CASH OUT", Color = new Rgba(1.0f, 0.75f, 0.15f), Size = new Vec3(0.36f, 0.055f, 0.22f), GlyphH = 0.065 });
+            MBtn("hi", HiAt, Vec3.UnitX, Vec3.UnitY, new ButtonOptions { Glyph = "HIGHER", Label = "HIGHER", Color = new Rgba(0.3f, 0.6f, 1.0f), Size = new Vec3(0.38f, 0.06f, 0.3f), GlyphH = 0.05 });
+            MBtn("lo", LoAt, Vec3.UnitX, Vec3.UnitY, new ButtonOptions { Glyph = "LOWER", Label = "LOWER", Color = new Rgba(0.95f, 0.35f, 0.55f), Size = new Vec3(0.38f, 0.06f, 0.3f), GlyphH = 0.05 });
+            MCollider(new Vec3(0.8f, 2.6f, 1.5f), new Vec3(0, 1.3f, 0));
+            if (!Bld.Draws)
+                return;
+            Bld.Box(Mroot, new Vec3(0.8f, 2.4f, 1.5f), new Vec3(0, 1.2f, 0), Dark(Tint, 0.2f), default, false);
+            Bld.Box(Mroot, new Vec3(0.04f, 0.96f, 1.36f), new Vec3(0.41f, 1.5f, 0), new Rgba(0.04f, 0.3f, 0.32f), default, false);
+            Bld.Box(Mroot, new Vec3(0.9f, 0.5f, 1.6f), new Vec3(0.02f, 2.63f, 0), new Rgba(0.15f, 0.08f, 0.12f), default, false);
+        }
+
+        // ------------------------------------------------------------------ client
+
+        public int CCard = -1;
+        public double CProd = 1.0;
+        public readonly List<int> CHist = new List<int>();
+        public string CLast = "";
+        /// <summary>The big card in the window (-1 = none dealt / its back), how many times it was dealt / flipped, and the
+        /// small cards along the bottom (newest first, up to 6).</summary>
+        public int BigCard = -1, Deals;
+        public readonly List<int> HistShown = new List<int>();
+        int _shown = -2;
+
+        protected override void ReadView(GdDict<string, object?> s)
+        {
+            CCard = s.ContainsKey("card") ? (int)I(s["card"]) : -1;
+            CProd = F(s.Get("prod", 1.0));
+            CLast = s.Get("last", "") as string ?? "";
+            CHist.Clear();
+            if (s.Get("hist", null) is System.Collections.IList l)
+                foreach (var o in l)
+                    CHist.Add((int)I(o));
+        }
+
+        /// <summary>hilo.gd:224-233 _odds: "×1.34 71%", "×1.00 100%" on a can't-lose guess, "-" when it can't win.</summary>
+        public string Odds(bool hi)
+        {
+            if (!COn || CCard < 0)
+                return "";
+            int r = H.Rank(CCard);
+            if (H.Factor(r, hi) <= 0.0)
+                return "-";
+            if (H.Factor(r, hi) == 1.0)
+                return MultX(CMult) + " 100%";
+            return MultX(H.NextMult(CProd, r, hi)) + " " + GdFormat.Str((long)Math.Round(H.Chance(r, hi) * 100.0)) + "%";
+        }
+
+        public override string HoverLabel(string bid)
+        {
+            if (bid != "hi" && bid != "lo")
+                return "";
+            string o = Odds(bid == "hi");
+            return (bid == "hi" ? "HIGHER" : "LOWER") + (o == "" || o == "-" ? "" : " " + o.Replace(" ", " · "));
+        }
+
+        public override string GlyphText(string bid)
+        {
+            if (bid != "hi" && bid != "lo")
+                return "";
+            string o = Odds(bid == "hi");
+            return (bid == "hi" ? "HIGHER" : "LOWER") + (o != "" && o != "-" ? "\n" + o : "");
+        }
+
+        protected override bool Lit(string bid)
+        {
+            switch (bid)
+            {
+                case "play":
+                    return !COn;
+                case "hi":
+                case "lo":
+                    return COn && CCard >= 0 && H.Factor(H.Rank(CCard), bid == "hi") >= 1.0;
+                case "cash":
+                    return COn && CStep > 0;
+            }
+            return false;
+        }
+
+        /// <summary>hilo.gd:259-288 draw.</summary>
+        protected override void Draw()
+        {
+            if (CCard != _shown && CCard >= 0)
+            {
+                bool fresh = _shown < -1 || CLast == "deal";
+                _shown = CCard;
+                BigCard = CCard;
+                Deals++;
+                Sound("clink", BigAt, 0.6, 1.2);
+                if (!fresh)
+                {
+                    string last = CLast;
+                    After(Card.Slide + Card.FlipTime * 0.5, () => FlipFx(last));
+                }
+            }
+            HistShown.Clear();
+            for (int k = CHist.Count - 2; k >= 0 && HistShown.Count < 6; k--)
+                HistShown.Add(CHist[k]);
+            if (COn)
+                LedSet("BET " + W.Fmt(CBet) + "   " + MultX(CMult) + "\nCASH OUT " + (CStep > 0 ? W.Fmt(W.PayOf(CBet, CMult)) : "-"), new Rgba(0.45f, 1.0f, 0.55f));
+            else
+                LedIdle("HIGHER\nOR LOWER?", new Rgba(1.0f, 0.85f, 0.35f));
+        }
+
+        void FlipFx(string last)
+        {
+            if (last == "right")
+            {
+                Pop("RIGHT!  " + MultX(CMult), new Rgba(0.5f, 1.0f, 0.5f), 0.8);
+                Sound("jingle", BigAt, 0.7, 1.2);
+            }
+            else if (last == "same")
+            {
+                Pop("SAME!  no change", new Rgba(0.85f, 0.9f, 1.0f), 0.7);
+                Sound("tick", BigAt, 0.8, 0.9);
+            }
+        }
+
+        /// <summary>hilo.gd:303-319 ended: a bust waits for the losing card to flip.</summary>
+        protected override void OnEnded(string why, long pay, double mult)
+        {
+            double delay = why == "bust" ? Card.Slide + Card.FlipTime : 0.0;
+            HoldFor(delay + 3.5);
+            _shown = -2;
+            After(delay, () =>
+            {
+                ShowEnd(why, pay, mult, "WRONG!");
+                if (pay > 0)
+                    LedHold("WIN " + W.Fmt(pay) + "\n" + MultX(mult), new Rgba(1.0f, 0.9f, 0.3f));
+                else
+                    LedHold("BUSTED\nTHE HOUSE THANKS YOU", new Rgba(1.0f, 0.4f, 0.35f));
+            });
+        }
+    }
+}
