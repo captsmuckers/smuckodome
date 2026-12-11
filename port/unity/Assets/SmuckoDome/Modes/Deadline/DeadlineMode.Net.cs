@@ -53,7 +53,7 @@ namespace SmuckoDome.Modes.Deadline
             n.Register<DlLabGoMsg>((ushort)(b + 21));
             _subs.Add(n.OnClient<DlStateNetMsg>(m => { Cl = m.M; StatesGot++; OnClState(); }));
             _subs.Add(n.OnClient<DlCrowdMsg>(m => { CrowdGot++; ClCrowd(m.B); }));
-            _subs.Add(n.OnClient<DlSoundMsg>(m => { Count("snd:" + m.Ev); GunEchoCheck(m.Ev, m.Pos); }));
+            _subs.Add(n.OnClient<DlSoundMsg>(m => { Count("snd:" + m.Ev); GunEchoCheck(m.Ev, m.Pos); SmuckoDome.Game.Audio.AudioSystem.At(m.Ev, m.Pos, m.Size, m.Pitch); }));
             _subs.Add(n.OnClient<DlStingMsg>(m => Count("sting:" + m.Name)));
             _subs.Add(n.OnClient<DlUiMsg>(m => Count("ui:" + m.Ev)));
             _subs.Add(n.OnClient<DlPrivateSayMsg>(m => { Said.Add(m.Text); Count("say"); }));

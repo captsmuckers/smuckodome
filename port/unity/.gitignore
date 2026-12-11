@@ -21,3 +21,6 @@
 sysinfo.txt
 crashlytics-build.properties
 # Keep: Assets/ (with every .meta file), Packages/manifest.json, Packages/packages-lock.json, ProjectSettings/
+# P4-S-AUD-01: copies of the Godot tree's audio (Editor/AssetSync.cs), never committed
+/[Aa]ssets/[Ee]xternal/
+/[Aa]ssets/[Ee]xternal.meta

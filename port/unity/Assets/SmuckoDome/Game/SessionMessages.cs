@@ -167,4 +167,15 @@ namespace SmuckoDome.Game
             for (int i = 0; i < n; i++) T.Add(((int)r.VarInt(), (int)r.VarInt()));
         }
     }
+
+    /// <summary>game.gd:1104-1109 _c_sfx: a sound only (no visual): 3D at pos, or 2D (ui) for one player.</summary>
+    public sealed class SfxMsg : INetMessage
+    {
+        public string Ev = "";
+        public Vec3 Pos;
+        public float Size = 1f, Pitch = 1f;
+        public bool Ui;
+        public void Write(NetWriter w) { w.String(Ev); w.Float(Pos.X); w.Float(Pos.Y); w.Float(Pos.Z); w.Float(Size); w.Float(Pitch); w.Bool(Ui); }
+        public void Read(NetReader r) { Ev = r.String(); Pos = new Vec3(r.Float(), r.Float(), r.Float()); Size = r.Float(); Pitch = r.Float(); Ui = r.Bool(); }
+    }
 }

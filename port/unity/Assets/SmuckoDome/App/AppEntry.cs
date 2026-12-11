@@ -218,6 +218,7 @@ namespace SmuckoDome.App
             RenderSettings.ambientLight = new Color(0.55f, 0.6f, 0.65f);
             s.RigImpl.Cam.clearFlags = CameraClearFlags.SolidColor;
             s.RigImpl.Cam.backgroundColor = new Color(0.55f, 0.75f, 0.95f);
+            SmuckoDome.Game.Audio.AudioSystem.Ensure(transform);   // (S-AUD: the one sound player, on a peer that draws)
             var ui = gameObject.AddComponent<ClientUi>();
             ui.Session = s;
             ui.Entry = this;

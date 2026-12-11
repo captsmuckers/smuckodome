@@ -63,10 +63,14 @@ namespace SmuckoDome.Modes.Paintball
         /// board's (before the first team packet).</summary>
         public int ClTeam(PlayerBody p) => p.Team >= 0 ? p.Team : C.Board.Has(p.PeerId) ? C.Board[p.PeerId][5] : -1;
 
-        public void Hear(string ev)
+        /// <summary>A sound on this peer: the labs' tally, then the shared player (at a point, or 2D when at is null).</summary>
+        public void Hear(string ev, Vec3? at = null, double size = 1.0, double pitch = 1.0)
         {
             Heard[ev] = (Heard.TryGetValue(ev, out var n) ? n : 0) + 1;
-            ViewSound(ev);
+            if (at is Vec3 p)
+                SmuckoDome.Game.Audio.AudioSystem.At(ev, p, size, pitch);
+            else
+                SmuckoDome.Game.Audio.AudioSystem.Ui(ev, size);
         }
 
         /// <summary>paintball.gd:1979-2041 _on_my_state + _others_reload after a state packet.</summary>
@@ -85,7 +89,7 @@ namespace SmuckoDome.Modes.Paintball
                 if (rl == was || (kv.Value.Fl & 1) != 0)
                     continue;
                 if (Game.PlayersByPeer.TryGetValue((int)kv.Key, out var p) && p is PlayerBody pb && pb.Valid)
-                    Hear(rl ? "pnt_reload" : "pnt_reload_done");
+                    Hear(rl ? "pnt_reload" : "pnt_reload_done", pb.Position, 0.55);   // (paintball.gd:2038: at their body, quieter)
             }
             ViewState();
         }
@@ -95,10 +99,11 @@ namespace SmuckoDome.Modes.Paintball
         {
             bool rl = (mine.Fl & 2) != 0;
             bool mineRl = PredictMyState(mine);
-            if (rl && !_wasReloading && !mineRl)
-                Hear("pnt_reload");
-            else if (!rl && _wasReloading && (mine.Fl & 1) == 0 && !mineRl)
-                Hear("pnt_reload_done");
+            var meB = MyBody();
+            if (rl && !_wasReloading && !mineRl && meB != null)
+                Hear("pnt_reload", meB.Position, 0.8);
+            else if (!rl && _wasReloading && (mine.Fl & 1) == 0 && !mineRl && meB != null)
+                Hear("pnt_reload_done", meB.Position, 0.8);
             _wasReloading = rl;
             bool isOut = (mine.Fl & 1) != 0;
             if (isOut && !_wasOut)
@@ -109,8 +114,10 @@ namespace SmuckoDome.Modes.Paintball
         void ViewFeed(PbFeedMsg f)
         {
             if (f.Pid == Game.Net.MyId && !(Game.IsServer && Game.Roster.Dedicated))
-                Hear("pnt_out");
-            Hear("splat");
+                Hear("pnt_out");   // (2D, only the one going out)
+            var vp = Game.PlayersByPeer.TryGetValue(f.Pid, out var vb) && vb is PlayerBody vpb && vpb.Valid ? vpb.Position : (Vec3?)null;
+            if (vp != null)
+                Hear("splat", vp, 1.2, 0.8);   // (everyone: a wet splat at the one going out)
         }
 
         void ViewHitMark(PbHitMarkMsg hm)
@@ -123,7 +130,9 @@ namespace SmuckoDome.Modes.Paintball
         void ViewHurt(PbHurtMsg h)
         {
             Hurts++;
-            Hear("splat");
+            var meH = MyBody();
+            if (meH != null)
+                Hear("splat", meH.Position, 0.8, 0.9);
             ShotHurt(h.From, h.Dmg);
         }
 
@@ -151,7 +160,7 @@ namespace SmuckoDome.Modes.Paintball
                     DrawTracer((Vec3)a[0]!, (Vec3)a[1]!, (Vec3)a[2]!, t.Item3, t.Item4, t.Item5, a[6] is Vec3 lv ? lv : (Vec3?)null, (bool)a[7]!, t.Item6);
                 }
                 else if (c.Kind == "audio")
-                    Hear((string)a[0]!);
+                    Hear((string)a[0]!, (Vec3)a[1]!, Convert.ToDouble(a[2]));
             }
         }
 
@@ -177,7 +186,6 @@ namespace SmuckoDome.Modes.Paintball
         partial void ViewBuildImpl();
         partial void ViewCleanupImpl();
         partial void ViewFrameImpl(double dt);
-        partial void ViewSoundImpl(string ev);
         partial void ViewStateImpl();
         partial void ViewOutImpl();
         partial void DrawTracerImpl(Vec3 from, Vec3 to, Vec3 n, int team, int widx, long hit, Vec3? local, bool sky, int look);
@@ -191,7 +199,6 @@ namespace SmuckoDome.Modes.Paintball
         void ViewBuild() => ViewBuildImpl();
         void ViewCleanup() => ViewCleanupImpl();
         void ViewFrame(double dt) => ViewFrameImpl(dt);
-        void ViewSound(string ev) => ViewSoundImpl(ev);
         void ViewState() => ViewStateImpl();
         void ViewOut() => ViewOutImpl();
         void DrawTracer(Vec3 from, Vec3 to, Vec3 n, int team, int widx, long hit, Vec3? local, bool sky, int look) => DrawTracerImpl(from, to, n, team, widx, hit, local, sky, look);

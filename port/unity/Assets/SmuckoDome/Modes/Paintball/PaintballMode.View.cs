@@ -153,7 +153,7 @@ namespace SmuckoDome.Modes.Paintball
             }
             else
                 SplatAt(f.To, f.N, col, 0.22 + UnityEngine.Random.value * 0.18);
-            Hear("splat");
+            Hear("splat", f.To, 0.35, 1.5);
         }
 
         /// <summary>paintball.gd:2278-2297 _splat_at: a paint decal on a wall or the ground (the oldest go after 450).</summary>
@@ -261,7 +261,6 @@ namespace SmuckoDome.Modes.Paintball
 
         double _labRepT;
 
-        partial void ViewSoundImpl(string ev) { }   // TODO-L2: S-AUD plays it (the tally is what the labs read)
         partial void ViewStateImpl() { }
         partial void ViewOutImpl() => UiOutT = UnityEngine.Time.realtimeSinceStartupAsDouble;
     }

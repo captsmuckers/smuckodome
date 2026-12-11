@@ -560,7 +560,7 @@ namespace SmuckoDome.Modes.Sentai
             {
                 int stp = (int)Math.Floor(AnimT * 7.0 / Math.PI);
                 if (stp != km.Stp)
-                    _m.CountSound("st_kaiju_step");
+                    _m.CountSound("st_kaiju_step", at);
                 km.Stp = stp;
             }
             double swt = km.SwT, raise = cock, follow = 0.0;
@@ -682,15 +682,15 @@ namespace SmuckoDome.Modes.Sentai
         /// <summary>view.gd:482-529 _robot_sounds (counted on the mode).</summary>
         void RobotSounds(RModel r, int st, double asm, double walk, int sup, double sp)
         {
-            while (r.Fl < 6 && asm >= RobotRig.LimbFlyAt(r.Fl)) { _m.CountSound("st_limb_fly"); r.Fl++; }
-            while (r.Lk < 6 && asm >= RobotRig.LimbLockAt(r.Lk)) { _m.CountSound("st_limb_lock"); r.Lk++; }
-            if (!r.Fan && asm >= 1.05) { r.Fan = true; _m.CountSound("st_gattai_hit"); }
-            if (sup == 1 && !r.Sfl) { r.Sfl = true; _m.CountSound("st_limb_fly"); }
+            while (r.Fl < 6 && asm >= RobotRig.LimbFlyAt(r.Fl)) { _m.CountSound("st_limb_fly", r.Pos); r.Fl++; }
+            while (r.Lk < 6 && asm >= RobotRig.LimbLockAt(r.Lk)) { _m.CountSound("st_limb_lock", r.Pos); r.Lk++; }
+            if (!r.Fan && asm >= 1.05) { r.Fan = true; _m.CountSound("st_gattai_hit", r.Pos); }
+            if (sup == 1 && !r.Sfl) { r.Sfl = true; _m.CountSound("st_limb_fly", r.Pos); }
             if (sup >= 1 && sp >= RobotRig.SuperLock && !r.Slk)
             {
                 r.Slk = true;
-                _m.CountSound("st_limb_lock");
-                _m.CountSound("st_gattai_hit");
+                _m.CountSound("st_limb_lock", r.Pos);
+                _m.CountSound("st_gattai_hit", r.Pos);
                 SentaiFx.Boom(_root, r.Pos + new Vec3(0, 10, 0), new Rgba(1.0f, 0.8f, 0.3f), 3.0);
             }
             if (sup == 0) { r.Sfl = false; r.Slk = false; }
@@ -699,15 +699,15 @@ namespace SmuckoDome.Modes.Sentai
                 int stp = (int)Math.Floor(AnimT * 3.2 / Math.PI);
                 if (stp != r.Stp)
                 {
-                    _m.CountSound("st_robot_step");
+                    _m.CountSound("st_robot_step", r.Pos);
                     if (r.Mine) Shake = Math.Max(Shake, 0.04);
                 }
                 r.Stp = stp;
             }
             if (st == 3)
             {
-                if (r.Fs == 0 && r.Fin > 0.05) { r.Fs = 1; _m.CountSound("st_saber_shing"); }
-                else if (r.Fs == 1 && r.Fin >= RobotRig.FinSlash) { r.Fs = 2; _m.CountSound("st_slash"); }
+                if (r.Fs == 0 && r.Fin > 0.05) { r.Fs = 1; _m.CountSound("st_saber_shing", r.Pos); }
+                else if (r.Fs == 1 && r.Fin >= RobotRig.FinSlash) { r.Fs = 2; _m.CountSound("st_slash", r.Pos); }
                 else if (r.Fs == 2 && r.Fin >= RobotRig.FinFreeze)
                 {
                     r.Fs = 3;

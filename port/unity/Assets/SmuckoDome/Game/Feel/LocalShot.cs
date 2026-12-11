@@ -65,7 +65,7 @@ namespace SmuckoDome.Game.Feel
             Mark("sound:" + ev);
             _fx.Add(new Fx { Go = null, Shot = _cur, End = Usec() + 450000 });
             Trim();
-            var stop = SoundSink?.Invoke(ev, vol, pitch);
+            var stop = SoundSink != null ? SoundSink(ev, vol, pitch) : Audio.AudioSystem.UiStop(ev, vol, pitch);   // (S-AUD: the shared player)
             _sounds.Add((stop, _cur));
             if (_sounds.Count > 6)
                 _sounds.RemoveAt(0);

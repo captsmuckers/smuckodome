@@ -1,3 +1,4 @@
+using Vec3 = System.Numerics.Vector3;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Game;
 using UnityEngine;
@@ -22,7 +23,15 @@ namespace SmuckoDome.Modes.Sentai
         partial void ViewFxImpl(SentaiFxMsg f) => EnsureView()?.Fx(f.Kind, f.A, f.B, f.Color, f.Size, f.Word);
 
         /// <summary>A sound this screen played (counted per event: game.gd snd_n; the sound bank is TODO-L2).</summary>
-        public void CountSound(string ev) => SndN[ev] = SndN.Get(ev, 0) + 1;
+        /// <summary>A sound of the view: the labs' count, then the shared player (3D at a point, else 2D).</summary>
+        public void CountSound(string ev, Vec3? at = null, double size = 1.0)
+        {
+            SndN[ev] = SndN.Get(ev, 0) + 1;
+            if (at is Vec3 p)
+                SmuckoDome.Game.Audio.AudioSystem.At(ev, p, size);
+            else
+                SmuckoDome.Game.Audio.AudioSystem.Ui(ev, size);
+        }
 
         public override void ClientFrame(double dt)
         {

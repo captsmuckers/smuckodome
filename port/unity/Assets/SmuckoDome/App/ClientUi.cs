@@ -57,7 +57,9 @@ namespace SmuckoDome.App
             {
                 _lastMode = Session.ModeId;
                 _myVote = "";
+                _musicFor = "";
             }
+            MusicTick();
             var kb = Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
                 _menu = !_menu;
@@ -126,6 +128,28 @@ namespace SmuckoDome.App
         }
 
         bool _free;
+        string _musicFor = "";
+
+        /// <summary>scripts/music.gd: the yard's set, a game's own set (or its type's), the results sting.</summary>
+        void MusicTick()
+        {
+            string key = Session.ModeId + "|" + (Session.State == "results" ? "results" : "");
+            if (key == _musicFor || Session.ModeId == "")
+                return;
+            _musicFor = key;
+            string set;
+            if (Session.State == "results")
+                set = "results";
+            else if (Session.ModeId == "lobby")
+                set = SmuckoDome.Core.Audio.MusicPlan.Place(false);
+            else
+            {
+                var meta = Session.Modes.MetaOf(Session.ModeId);
+                set = SmuckoDome.Core.Audio.MusicPlan.SetFor(Session.ModeId, null, SmuckoDome.Game.Audio.AudioSystem.MusicTracks(),
+                    meta != null && meta.Music != "" ? meta.Music : null, meta != null && meta.Length == "LONG", meta?.Type ?? "");
+            }
+            SmuckoDome.Game.Audio.AudioSystem.Music(set);
+        }
 
         void Styles()
         {

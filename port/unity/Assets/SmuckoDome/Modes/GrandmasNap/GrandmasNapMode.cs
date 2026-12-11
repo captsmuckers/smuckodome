@@ -27,7 +27,7 @@ namespace SmuckoDome.Modes.GrandmasNap
     /// the rules' calls, prop jolts / damage measured here) and GN-10 (the messages, prompts). Client visuals (eyelids,
     /// sight wedge, eye-level camera) are GrandmasNapMode.Visuals.cs (GN-11); labs in GrandmasNapMode.Labs.cs.
     /// Bots: Core NapBots (P4-GN-06).
-    /// TODO-L2: models, signs and hints, sounds (GnSoundMsg is sent; nothing plays it), the cat's "wander" walk model.
+    /// TODO-L2: models, signs and hints, the cat's "wander" walk model.
     /// </summary>
     public sealed partial class GrandmasNapMode : RoundModeBase, ILevelSeedReceiver
     {

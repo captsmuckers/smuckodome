@@ -117,6 +117,7 @@ namespace SmuckoDome.Game
                 _subs.Add(net.OnClient<PrematchHudMsg>(m => { LastPrematch = m; State = m.State; }));
                 _subs.Add(net.OnClient<AnnounceMsg>(m => Announced?.Invoke(m.Text, m.Big)));
                 _subs.Add(net.OnClient<ModeHudMsg>(m => { LastHud = m.H; HudGot++; }));
+                _subs.Add(net.OnClient<SfxMsg>(m => { if (m.Ui) Audio.AudioSystem.Ui(m.Ev, m.Size); else Audio.AudioSystem.At(m.Ev, m.Pos, m.Size, m.Pitch); }));
                 _subs.Add(net.OnClient<TeamsMsg>(m => { foreach (var (p, t) in m.T) ClTeams[p] = t; ApplyClTeams(); }));
                 _subs.Add(net.OnClient<CardMsg>(m => { LastCard = m; State = "results"; CardShown?.Invoke(m); }));
                 _subs.Add(net.OnClient<LedMsg>(m =>
@@ -147,6 +148,7 @@ namespace SmuckoDome.Game
             net.Register<EndAskMsg>(MessageIds.AskEndMatch);
             net.Register<ModeHudMsg>(MessageIds.ModeHud);
             net.Register<TeamsMsg>(MessageIds.Teams);
+            net.Register<SfxMsg>(MessageIds.Sfx);
         }
 
         /// <summary>Add an entity kind (game.gd:19-24 KINDS). "prop" is built in; "player" arrives with PlayerBody.</summary>
@@ -1017,7 +1019,24 @@ namespace SmuckoDome.Game
         /// <summary>A line for this peer's screen (text, big).</summary>
         public event Action<string, bool>? Announced;
         public void Fx(string kind, Vec3 pos, double size = 1.0) { }
-        public void Sfx(string evt, Vec3 pos, double size = 1.0, double pitch = 1.0, int toPid = 0) { }
+        /// <summary>game.gd:1087-1101 sfx: a sound only, on every peer (Audio.at); toPid &gt; 0: only that player, 2D.</summary>
+        public void Sfx(string evt, Vec3 pos, double size = 1.0, double pitch = 1.0, int toPid = 0)
+        {
+            if (toPid > 0)
+            {
+                if (toPid == 1 || toPid == _net.MyId)
+                {
+                    if (!_roster.Dedicated)
+                        Audio.AudioSystem.Ui(evt, size);
+                }
+                else if (_net.IsServer)
+                    _net.ToPeer(toPid, new SfxMsg { Ev = evt, Pos = pos, Size = (float)size, Pitch = (float)pitch, Ui = true }, Delivery.Unreliable);
+                return;
+            }
+            if (!_roster.Dedicated)
+                Audio.AudioSystem.At(evt, pos, size, pitch);
+            Bcast(new SfxMsg { Ev = evt, Pos = pos, Size = (float)size, Pitch = (float)pitch }, Delivery.Unreliable);
+        }
         public void SetBoard(string text) => throw new NotImplementedException("board: phase 2 step 8");
         /// <summary>game.gd:913-918 vehicles: every vehicle entity.</summary>
         public IReadOnlyList<IVehicle> Vehicles()

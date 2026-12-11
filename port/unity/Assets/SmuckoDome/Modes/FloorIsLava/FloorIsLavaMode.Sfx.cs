@@ -79,7 +79,22 @@ namespace SmuckoDome.Modes.FloorIsLava
             else
                 return;
             AmbDb = LavaRules.LavaAmbDb(at.Y - _clY);
+            // (game.gd:2669-2676: the lava's rumble, an unpositioned loop that follows you, eased to its level)
+            if (_amb == null)
+            {
+                _amb = SmuckoDome.Game.Audio.AudioSystem.LoopPlayer(gameObject, "fil_lava_loop", -80.0);
+                if (_amb == null)
+                    return;
+                _amb.spatialBlend = 0f;
+                _ambDbNow = -80.0;
+            }
+            _ambDbNow = GdMath.Lerp(_ambDbNow, AmbDb, 0.1);
+            _amb.volume = (float)(Math.Pow(10.0, _ambDbNow / 20.0) * SmuckoDome.Game.Audio.Volumes.Gain("SFX"));
+            _amb.pitch = (float)(0.9 + 0.15 * GdMath.Clamp(1.0 - (at.Y - _clY) / 9.0, 0.0, 1.0));
         }
+
+        UnityEngine.AudioSource? _amb;
+        double _ambDbNow = -80.0;
 
         /// <summary>game.gd:2636-2640: a lava_sfx_net client sends its tally twice a second.</summary>
         void HeardReportTick(double dt)

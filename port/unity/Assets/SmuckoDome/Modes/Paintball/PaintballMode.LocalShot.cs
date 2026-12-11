@@ -62,7 +62,11 @@ namespace SmuckoDome.Modes.Paintball
                 return;
             _gfReady = true;
             Hm.SoundCb = kind => Hear(kind == Hitmarker.Head ? "pnt_head" : kind == Hitmarker.Kill || kind == Hitmarker.HeadKill ? "pnt_confirm" : "pnt_hit");
-            Ls.SoundSink = (ev, vol, pitch) => { Hear(ev); return null; };
+            Ls.SoundSink = (ev, vol, pitch) =>
+            {
+                Heard[ev] = (Heard.TryGetValue(ev, out var n) ? n : 0) + 1;
+                return SmuckoDome.Game.Audio.AudioSystem.UiStop(ev, vol, pitch);   // (mine: flat, cut if the server refuses)
+            };
         }
 
         partial void MyRttImpl(ref double rtt) => rtt = Game.IsServer ? 0.0 : Rtt.Mine;

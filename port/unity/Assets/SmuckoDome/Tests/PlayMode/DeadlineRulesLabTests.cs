@@ -725,8 +725,8 @@ namespace SmuckoDome.Tests.PlayMode
         /// the box never offers a held gun, BUDGET SURPLUS ($10, a box at every spot), at most 4 power-ups a round,
         /// filler bots, bots ride with the people; then reload timing (QUICKDRAW halves it), the empty trigger reloads,
         /// the copier's tray (15 s), a swipe through a boarded window, toner frags, crawlers from blasts (head low and
-        /// in front), a manager's drag to a reachable window, and the sound pass (every event sent). The Godot run's
-        /// "under 2 variants" audio-file check is not here: Unity has no audio import yet (S-AUD).</summary>
+        /// in front), a manager's drag to a reachable window, and the sound pass (every event sent, and at least 2 audio
+        /// variants each: the sound banks through S-AUD's AssetSync).</summary>
         [UnityTest]
         public IEnumerator Cod()
         {
@@ -1164,6 +1164,9 @@ namespace SmuckoDome.Tests.PlayMode
                             else
                                 fails.Add("no sound " + ev);
                         }
+                        foreach (var ev in new List<string>(want) { "dl_groan", "dl_shuffle", "dl_spawn" })   // (the last three: client ambience, crowd.gd)
+                            if (SmuckoDome.Game.Audio.AudioSystem.Clips(ev).Length < 2)
+                                fails.Add("under 2 variants: " + ev);
                         L["sounds"] = (long)got;
                         step = 11;
                         break;

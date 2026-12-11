@@ -70,9 +70,13 @@ namespace SmuckoDome.Modes.BigRick
                     break;
                 case BrSoundMsg s:
                     SndN[s.Ev] = SndN.Get(s.Ev, 0) + 1;
+                    SmuckoDome.Game.Audio.AudioSystem.At(s.Ev, s.P, s.Size, s.Pitch);
                     break;
                 case BrSfxMsg x:
                     SfxN[x.Name != "" ? x.Name : x.Fallback] = SfxN.Get(x.Name != "" ? x.Name : x.Fallback, 0) + 1;
+                    // (game.gd _c_sfx: Rick's own line from games/big_rick/, else the stock fallback event)
+                    if (x.Name == "" || !SmuckoDome.Game.Audio.AudioSystem.AtNamed("games/big_rick", x.Name, x.P, 1.0, x.Pitch))
+                        SmuckoDome.Game.Audio.AudioSystem.At(x.Fallback, x.P, 1.0, x.FbPitch);
                     break;
                 case BrFxMsg f:
                     FxN[f.Method] = FxN.Get(f.Method, 0) + 1;

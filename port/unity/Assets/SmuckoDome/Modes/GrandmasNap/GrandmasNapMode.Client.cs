@@ -116,7 +116,7 @@ namespace SmuckoDome.Modes.GrandmasNap
             _subs.Add(LevelSeedSync.Hook((GameSession)Game));
             _subs.Add(n.OnClient<GnStateMsg>(m => Cl = m));
             _subs.Add(n.OnClient<GnPingMsg>(m => OnPing(m.Text, m.Pos, m.Loud)));
-            _subs.Add(n.OnClient<GnSoundMsg>(m => { }));   // (the sound bank: TODO-L2)
+            _subs.Add(n.OnClient<GnSoundMsg>(m => SmuckoDome.Game.Audio.AudioSystem.At(m.Ev, m.Pos, m.Size, m.Pitch)));   // (S-AUD: the shared player)
             _subs.Add(n.OnClient<GnStartleMsg>(m => OnStartle(m.Yaw)));
             _subs.Add(n.OnClient<GnFlashMsg>(m => OnFlash(m.Text)));
         }

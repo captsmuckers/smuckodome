@@ -52,6 +52,8 @@ namespace SmuckoDome.Editor
                 locationPathName = Path.Combine("Builds", dir, exe),
                 options = BuildOptions.None,
             };
+            if (AssetSync.Sync() > 0)   // (P4-S-AUD-01: the sound banks are in the build)
+                AssetDatabase.Refresh();
             var report = BuildPipeline.BuildPlayer(opts);
             var sum = report.summary;
             Debug.Log(string.Format(CultureInfo.InvariantCulture, "BUILD {0}: {1}, {2} errors, {3:0.0} MB, {4:0.0} s -> {5}",

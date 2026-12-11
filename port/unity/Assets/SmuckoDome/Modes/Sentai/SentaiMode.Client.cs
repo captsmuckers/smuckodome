@@ -63,7 +63,11 @@ namespace SmuckoDome.Modes.Sentai
                     }
                     break;
                 case SentaiSndMsg s:
-                    Play(s.Ev);
+                    SndN[s.Ev] = SndN.Get(s.Ev, 0) + 1;
+                    if (s.Ui)
+                        SmuckoDome.Game.Audio.AudioSystem.Ui(s.Ev, s.Size);
+                    else
+                        SmuckoDome.Game.Audio.AudioSystem.At(s.Ev, s.At, s.Size, s.Pitch);
                     break;
                 case SentaiFxMsg f:
                     FxN[f.Kind] = FxN.Get(f.Kind, 0) + 1;
@@ -88,7 +92,7 @@ namespace SmuckoDome.Modes.Sentai
         }
 
         /// <summary>game.gd _play: counted (the labs read the counts), then the sound bank (TODO-L2).</summary>
-        void Play(string ev) => SndN[ev] = SndN.Get(ev, 0) + 1;
+        void Play(string ev) => CountSound(ev);   // (game.gd _play with at == null: 2D)
 
         public override string PromptFor(IPlayer p) => SR.PromptFor(Cl, p.PeerId);
 
