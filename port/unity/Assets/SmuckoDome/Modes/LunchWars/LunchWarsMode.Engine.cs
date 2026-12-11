@@ -27,7 +27,8 @@ namespace SmuckoDome.Modes.LunchWars
         // ---- Net
         int ILunchEngine.NetPlayerCount => Game.Roster.Players.Count;
         bool ILunchEngine.NetHas(int pid) => Game.Roster.Players.ContainsKey(pid);
-        bool ILunchEngine.IsBot(int pid) => Game.Roster.IsBot(pid);
+        /// <summary>net.gd is_bot: a --bot test client (the roster entry's Bot flag; Roster.IsBot means "not a peer").</summary>
+        bool ILunchEngine.IsBot(int pid) => Game.Roster.Players.TryGetValue(pid, out var e) && e.Bot;
         string ILunchEngine.Lab => Lab;
         bool ILunchEngine.LwFull => Environment.GetEnvironmentVariable("LW_FULL") != null;
         int ILunchEngine.MyId => Game.Net.MyId;

@@ -297,6 +297,24 @@ namespace SmuckoDome.Modes.LunchWars
             TimeLeft = R.TimeLeft;
             if (R.CsDue)
                 R.CsDue = false;   // (LW-31 sends it to the remote peers; the host's LEDs read R.Cs directly)
+            if (Debugging && R.Clock % 10.0 < dt)
+                DebugLine();
+        }
+
+        static readonly bool Debugging = Environment.GetEnvironmentVariable("LW_DEBUG") != null;
+
+        /// <summary>LW_DEBUG (lunch_wars.gd's DBG lines): every 10 s each slot's job, spot and hero, the toys and KOs.</summary>
+        void DebugLine()
+        {
+            var parts = new List<string>();
+            for (int t = 0; t < 2; t++)
+                foreach (var s in R.Slots[t])
+                {
+                    var p = Game.PlayersByPeer.TryGetValue(s.Pid, out var q) && q != null ? q.Position : new Vec3(float.NaN);
+                    parts.Add(GdFormat.F("%d:%d %s h%d @%.0f,%.0f", t, s.Pid, s.Brain.Do ?? "-", R.HeroOfPid(s.Pid), p.X, p.Z));
+                }
+            Debug.Log(GdFormat.F("LW DBG t=%d toys=%d/%d broken=%d/%d kos=%d/%d towers=%d/%d | %s", (long)R.Clock, R.Supply[0], R.Supply[1], R.ToysBroken[0],
+                R.ToysBroken[1], R.TeamKos[0], R.TeamKos[1], R.TowersUp(0), R.TowersUp(1), string.Join(" | ", parts)));
         }
 
         public override bool IsOver() => R.IsOver();
