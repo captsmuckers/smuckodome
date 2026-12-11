@@ -66,6 +66,8 @@ namespace SmuckoDome.App.Lobby
         public CrapsTable Craps = null!;
         /// <summary>EARL'S bar and the Buzz meter (P4-CAS-38 / 39).</summary>
         public BarTable Bar = null!;
+        /// <summary>Every seat you can sit in, and the jukebox (P4-CAS-40).</summary>
+        public LoungeTable Lounge = null!;
         /// <summary>Client: what I hold from the bar (1 a drink, 2 a scratcher, 3 an empty mug; 0 nothing): the key chip.</summary>
         public int MyMug;
         /// <summary>The karaoke stage (P4-CAS-25).</summary>
@@ -99,6 +101,8 @@ namespace SmuckoDome.App.Lobby
             AddTable(Craps);
             Bar = new BarTable();
             AddTable(Bar);
+            Lounge = new LoungeTable();
+            AddTable(Lounge);
             Blackjack = new BlackjackTable();
             AddTable(Blackjack);
             Stage = new StageTable();
