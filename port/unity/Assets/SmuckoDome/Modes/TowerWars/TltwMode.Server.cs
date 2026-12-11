@@ -214,7 +214,25 @@ namespace SmuckoDome.Modes.TowerWars
 
         // ------------------------------------------------------------------ the step
 
+        /// <summary>Labs (tltw_6v6, team_line_tower_wars.gd:2127-2133 server_tick): the mode's server tick, timed.</summary>
+        public double LabTickMs, LabMaxMs;
+        public long LabTicks;
+
         public override void ServerTick(double dt)
+        {
+            if (Lab != "tltw_6v6")
+            {
+                ServerStep(dt);
+                return;
+            }
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            ServerStep(dt);
+            double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            LabTickMs += ms;
+            LabMaxMs = Math.Max(LabMaxMs, ms);
+        }
+
+        void ServerStep(double dt)
         {
             if (M == null)
                 return;

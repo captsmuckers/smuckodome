@@ -62,7 +62,7 @@ namespace SmuckoDome.Modes.TowerWars
                 },
                 new GdDict<string, object?> { ["use"] = "bots" },
             },
-            Labs = new[] { "tltw_path", "tltw_build", "tltw_towers", "tltw_econ", "tltw_send", "tltw_net", "tltw_3v3" },
+            Labs = new[] { "tltw_path", "tltw_build", "tltw_towers", "tltw_econ", "tltw_send", "tltw_work", "tltw_branch", "tltw_races", "tltw_net", "tltw_6v6", "tltw_3v3" },
         };
 
         public const double PatioZ = 12.3, WalkZ = 16.0, SnapT = 0.125, LateGold = 40.0;

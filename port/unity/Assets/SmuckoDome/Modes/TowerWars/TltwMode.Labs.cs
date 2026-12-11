@@ -32,10 +32,13 @@ namespace SmuckoDome.Modes.TowerWars
             {
                 case "tltw_3v3":
                 case "tltw_net":
+                case "tltw_6v6":
                     m.Autopilot = true;   // (pace stays 1: no simulation speed-up in PlayMode labs)
-                    Instant = Lab == "tltw_net";
+                    Instant = Lab != "tltw_3v3";
                     if (Lab == "tltw_net")
                         m.WaveT = 5.0;
+                    if (Lab == "tltw_6v6")
+                        m.WaveT = 2.0;
                     break;
                 case "tltw_work":
                     m.Quiet = true;   // (build times on: the lab watches a construction site)
@@ -79,6 +82,7 @@ namespace SmuckoDome.Modes.TowerWars
                 case "tltw_branch": LabBranch(); break;
                 case "tltw_send": LabSend(); break;
                 case "tltw_races": LabRaces(); break;
+                case "tltw_6v6": Lab6v6(); break;
                 case "tltw_3v3":
                     if (m.Winner >= 0 || m.Clock * m.Pace > 3600.0)
                     {

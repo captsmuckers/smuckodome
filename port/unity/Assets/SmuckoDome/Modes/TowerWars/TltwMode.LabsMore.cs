@@ -14,7 +14,8 @@ namespace SmuckoDome.Modes.TowerWars
     /// fire, cancel refunds, upgrades after UP_T, group orders through the many-request; the HUD's drag box and
     /// double-click are the PC handoff's), tltw_branch (:4582-4646: research before a branch, the
     /// BUG ZAPPER / BOUNCE HOUSE / SOAKER CANNON specials), tltw_send (:4650-4713: sends across from the yard
-    /// you stand in, the BLOCK PARTY chip), tltw_races (:5034-5127: every race's specials land).
+    /// you stand in, the BLOCK PARTY chip), tltw_races (:5034-5127: every race's specials land),
+    /// tltw_6v6 (:4135-4146: 16 yards, perf and packet sizes).
     /// </summary>
     public sealed partial class TltwMode
     {
@@ -531,6 +532,42 @@ namespace SmuckoDome.Modes.TowerWars
                 ok = ok && have["dot"].Contains("garden") && have["gold"].Contains("garden") && have["amp"].Contains("garage") && have["aura"].Contains("garage")
                     && have["dot"].Contains("kitchen") && have["stun"].Contains("kitchen") && have["aura"].Contains("pool") && have["slow"].Count >= 4;
                 LabM["ok"] = ok;
+                Finish();
+            }
+        }
+        /// <summary>team_line_tower_wars.gd:4135-4146 tltw_6v6: 16 yards of bots for 90 s; the mode's server tick averages
+        /// under 8 ms, over 50 pests at the peak, the per-peer state and pest packets under STATE_MAX. Godot runs it at pace 4
+        /// (6 game minutes); PlayMode labs run at pace 1, so like tltw_net: 5:00 in with 1,500 gold a yard at 1 s (the bots
+        /// build mazes and send tier II), then 90 s of real game time.</summary>
+        void Lab6v6()
+        {
+            var m = M!;
+            LabTicks++;
+            if (_labClk > 1.0 && _labPhase == 0)
+            {
+                _labPhase = 1;
+                m.Clock = 300.0;
+                foreach (var sl in m.Slots)
+                    if (sl != null)
+                        sl.Gold = 1500.0;
+            }
+            if (_labClk >= 90.0)
+            {
+                int yards = 0;
+                foreach (var sl in m.Slots)
+                    if (sl != null)
+                        yards++;
+                double avg = LabTickMs / Math.Max(1.0, LabTicks);
+                LabM["avg_ms"] = Math.Round(avg, 2);
+                LabM["max_ms"] = Math.Round(LabMaxMs, 2);
+                LabM["yards"] = (long)yards;
+                LabM["peak_pests"] = (long)m.PeakCreeps;
+                LabM["ents"] = (long)Game.Entities.Count;
+                LabM["towers"] = (long)m.Towers.Count;
+                LabM["snap_bytes"] = (long)(m.Creeps.Count * 10);
+                LabM["state_max"] = (long)StateMaxSeen;
+                LabM["snap_max"] = (long)SnapMax;
+                LabM["ok"] = yards == 2 * G.MaxLanes && m.PeakCreeps > 50 && avg < 8.0 && StateMaxSeen > 0 && StateMaxSeen < StateMax && SnapMax < StateMax;
                 Finish();
             }
         }

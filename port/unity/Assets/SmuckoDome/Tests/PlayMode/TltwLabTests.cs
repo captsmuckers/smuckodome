@@ -90,6 +90,12 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator TltwNet() => Run("tltw_net", 85, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
             "bytes_s 5460, pests 63, towers 39, state_max 680, snap_max 748 (Godot pace 2; here pace 1 from 5:00 with 1,500 gold a lot, the peak pests asserted), ok");
 
+        /// <summary>16 bot yards for 90 s of game time (Godot: pace 4, 6 game minutes; here pace 1 from 5:00 with 1,500 gold a
+        /// yard): the mode's server tick under 8 ms on average, over 50 pests, both packets under STATE_MAX.</summary>
+        [UnityTest, Category("Slow")]
+        public IEnumerator Tltw6v6() => Run("tltw_6v6", 95, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "yards 16, peak_pests 318, avg_ms 2.31, max_ms 72.79, ents 272, towers 256, state_max 880, snap_max 1024, snap_bytes 2050 (pace 4), ok");
+
         /// <summary>A whole 3v3 bot match at pace 1 (Godot runs pace 2): a winner by flamingos.</summary>
         [UnityTest, Category("Slow")]
         public IEnumerator Tltw3v3() => Run("tltw_3v3", 61 * 60, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
