@@ -37,7 +37,12 @@ namespace SmuckoDome.Game.Entities
         readonly Dictionary<int, double> _paddleT = new Dictionary<int, double>();
         double _shoveCd, _clock;
 
-        public object? Kart => null;
+        /// <summary>vehicle.gd kart: the kart mode's handling state for this body (Modes/Kart KartDriveState), null otherwise.</summary>
+        public object? Kart => KartState;
+        public object? KartState;
+        /// <summary>The mode's VehicleStep poses the riders and sets NetFlags itself (kart_race.gd vehicle_step: vehicle.gd
+        /// returns straight after a handled vehicle_step).</summary>
+        public bool ModeOwnsStep;
         /// <summary>linear_damp as Godot sets it (the project default 0.1 is added on top, as for props).</summary>
         public double LinearDampSet { get => Rb.linearDamping - 0.1; set => Rb.linearDamping = 0.1f + (float)value; }
         /// <summary>angular_damp.</summary>
@@ -272,6 +277,8 @@ namespace SmuckoDome.Game.Entities
             // A mode can drive a vehicle itself (yoga balls in games/bumper); true = handled.
             if (Game is GameSession gs && gs.Mode != null && gs.Mode.VehicleStep(this, dt))
             {
+                if (ModeOwnsStep)
+                    return;
                 PoseRiders();
                 NetFlags = Driver != null ? 1 : 0;
                 return;
