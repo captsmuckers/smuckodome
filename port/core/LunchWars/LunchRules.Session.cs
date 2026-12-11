@@ -199,25 +199,103 @@ namespace SmuckoDome.Core.LunchWars
             return f;
         }
 
-        /// <summary>lunch_wars.gd 4313-4358 _client_state, the part the buttons and LEDs read (pick, clk, kids' heroes,
-        /// me.w, boss, broken lanes, queues, wave). The HUD's rest and the wire are LW-27 / LW-34..38.</summary>
+        /// <summary>lunch_wars.gd 4313-4358 _client_state (LW-27: all of it; the wire is LunchNet).</summary>
         public LunchCs ClientState(int me)
         {
-            var cs = new LunchCs { Pick = Clock < PICK_TIME, Clk = Clock, Wave = WaveAt };
+            var cs = new LunchCs { Pick = Clock < PICK_TIME, Clk = Clock, Wave = WaveAt, Tl = GdMath.CeilI(TimeLeft), Wn = Waves, Recess = Recess, Truck = TruckBack() };
             for (int t = 0; t < 2; t++)
                 foreach (var s in Slots[t])
-                    cs.Kids[s.Pid] = new LunchCsKid { H = Heroes != null ? Heroes.Kid(s.Pid).Hero : -1 };
+                {
+                    var k = new LunchCsKid { H = -1, T = t };
+                    if (Heroes != null)
+                    {
+                        var d = Heroes.Kid(s.Pid);
+                        k.H = d.Hero;
+                        k.Lv = d.Lv;
+                        k.K = d.Kills;
+                        k.D = d.Deaths;
+                        k.A = d.Assists;
+                        for (int i = 0; i < 6 && i < d.Items.Count; i++)
+                        {
+                            var sl = d.Items[i];
+                            k.It[i] = sl != null ? LunchItems.Idx(sl.K) + 1 : 0;
+                            k.St[i] = sl != null ? (int)sl.N : 0;
+                        }
+                        k.Nw = NetWorth(s);
+                    }
+                    cs.Kids[s.Pid] = k;
+                }
+            foreach (var p in E.Players())
+            {
+                int pid = p.PeerId;
+                double mx = MaxHp(pid);
+                long pc = Math.Clamp((long)Math.Ceiling(100.0 * KidHp.Get(pid, mx) / mx), 0, 100);
+                if (pc < 100)
+                    cs.Hp[pid] = pc;
+                long nl = GdMath.CeilI(NapUntil.Get(pid, 0.0) - Clock);
+                if (nl > 0)
+                    cs.Nap[pid] = nl;
+                int f = KidFlags(pid);
+                if (f != 0)
+                    cs.Fl[pid] = f;
+            }
             for (int t = 0; t < 2; t++)
+            {
+                cs.Kos[t] = TeamKos[t];
+                cs.Ls[t] = LunchState[t];
+                cs.Walls[t] = PiecesUp(t);
+                for (int i = 0; i < TOWERS.Length; i++)
+                {
+                    var tw = Towers[t][i];
+                    cs.Tw[t][i] = tw == null ? -1 : Math.Clamp((long)Math.Ceiling(100.0 * tw.Hp / tw.Max), 1, 100);
+                }
                 for (int lane = 0; lane < 2; lane++)
                 {
                     cs.Boss[t][lane] = BossAt[t][lane];
                     cs.Broken[t][lane] = LaneBroken(t, lane);
                     cs.Q[t][lane] = ChestQ[t][lane].Count;
                 }
-            var ms = SlotOf(me);
-            cs.MeW = ms != null ? (long)ms.Wallet : 0;
+            }
+            cs.Me = MeRecord(me);
+            cs.MeW = cs.Me != null ? cs.Me.W : 0;
             return cs;
         }
+
+        /// <summary>lunch_wars.gd 4279-4295 _me_record (null = {}: no slot or no heroes).</summary>
+        public LunchCsMe? MeRecord(int pid)
+        {
+            var s = SlotOf(pid);
+            if (s == null || Heroes == null)
+                return null;
+            var d = Heroes.Kid(pid);
+            var m = new LunchCsMe
+            {
+                W = (long)s.Wallet, Inc = (long)Income(s), En = (long)d.En, Emx = (long)Heroes.MaxEnergy(pid), Pts = Heroes.Points(pid),
+                Xp = Heroes.XpPct(pid), Bb = d.BbT, Bbc = BuybackCost(pid),
+            };
+            for (int i = 0; i < 4; i++)
+            {
+                m.Rk[i] = d.Ranks[i];
+                m.Rd[i] = d.Ready[i];
+            }
+            for (int i = 0; i < 6 && i < d.Items.Count; i++)
+                m.Ird[i] = d.Items[i] != null ? d.Items[i]!.Cd : 0.0;
+            var ch = d.Chan;
+            if (ch != null)
+            {
+                m.Ch = ch.Kind == "recall" ? 1 : 2;
+                m.Chp = Math.Clamp((long)(100.0 * (Clock - ch.Start) / Math.Max(0.1, ch.Secs)), 0, 100);
+            }
+            var body = E.PlayerByPeer(pid);
+            m.Home = body != null && body.Valid && InYard(body.Position, Teams.Get(pid, 0)) ? 1 : 0;
+            var pc = PetCard(pid);
+            for (int i = 0; i < 3 && i < pc.Count; i++)
+                m.Pet[i] = pc[i];
+            return m;
+        }
+
+        /// <summary>lunch_wars.gd 6952-6955 _truck_back: when the truck camp is back (0 = it's up, or no camps).</summary>
+        public double TruckBack() => Camps.Count == 0 || TruckUp() ? 0.0 : Camps[Camps.Count - 1].Back;
 
         // ------------------------------------------------------------------ results
 
