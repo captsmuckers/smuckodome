@@ -95,6 +95,9 @@ namespace SmuckoDome.Core.Yard
         public IReadOnlyList<YardGame> AddOns;
         /// <summary>Bots.on(): the yard's BOTS box.</summary>
         public bool BotsOn;
+        /// <summary>Port-only: which mode ids this build can load (null = all, as Godot). A Unity build that hasn't
+        /// ported a built-in game yet (kart, lunch, towers...) leaves it out of the list, the pools and random picks.</summary>
+        public Func<string, bool>? Installed;
 
         /// <summary>lobby.gd:660 votes: peer -> vote id ("random" = surprise me).</summary>
         public readonly GdDict<int, string> Votes = new GdDict<int, string>();
@@ -136,10 +139,10 @@ namespace SmuckoDome.Core.Yard
         {
             var o = new List<string[]>();
             foreach (var g in Games)
-                if (Array.IndexOf(Parked, g[0]) < 0)
+                if (Array.IndexOf(Parked, g[0]) < 0 && (Installed == null || Installed(g[0])))
                     o.Add(new[] { g[0], g[1], g[2] });
             foreach (var g in AddOns)
-                if (Array.IndexOf(Parked, g.Id) < 0)
+                if (Array.IndexOf(Parked, g.Id) < 0 && (Installed == null || Installed(g.Id)))
                     o.Add(new[] { g.Id, g.Name, g.Type });
             return o;
         }

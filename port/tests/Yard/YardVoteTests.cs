@@ -152,6 +152,28 @@ namespace SmuckoDome.Core.Tests.Yard
             return new { steps, next_randi = rng.Randi() };
         });
 
+        /// <summary>Port-only Installed filter: a build without TOWER WARS and LUNCH WARS never lists, pools or picks them.</summary>
+        [Test]
+        public void InstalledFilter()
+        {
+            var room = new Room();
+            room.BodyIds.Add(1);
+            room.Roster[1] = "P1";
+            var v = new YardVote(room, new GodotGlobalRandom(5), new[] { new YardGame { Id = "fuse_box", Name = "FUSE BOX", Type = "Free-for-all" } })
+            {
+                Installed = id => id != "towers" && id != "lunch",
+            };
+            var ids = v.AllGames().Select(g => g[0]).ToList();
+            CollectionAssert.DoesNotContain(ids, "towers");
+            CollectionAssert.DoesNotContain(ids, "lunch");
+            CollectionAssert.Contains(ids, "fuse_box");
+            CollectionAssert.DoesNotContain(v.Pool("Teams"), "towers");
+            for (int i = 0; i < 50; i++)
+                Assert.That(v.RandomPick("all", 1), Is.Not.EqualTo("towers").And.Not.EqualTo("lunch"));
+            v.Cast(1, "lunch");
+            Assert.IsFalse(v.Votes.ContainsKey(1), "an entry this build lacks is refused");
+        }
+
         [TearDown]
         public void ResetStatic() => YardVote.LastPlayed = "";
     }
