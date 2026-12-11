@@ -93,6 +93,20 @@ namespace SmuckoDome.App.Lobby
         /// <summary>table.gd zone_useful (client): does a click on this place's PLAY zone do anything for me now?</summary>
         public virtual bool ZoneUseful(string place) => Casino.Me.SeatTid == "" || Casino.Me.SeatTid != Id;
 
+        /// <summary>table.gd play_zone (every peer, buttons.gd:351-354): the table's own extra PLAY boxes for this place, beyond
+        /// the box round its buttons (world, Godot space: centre, size, yaw in degrees about Y). The Big Spin's whole wheel,
+        /// the lounge's chairs and the jukebox.</summary>
+        public virtual System.Collections.Generic.IEnumerable<(System.Numerics.Vector3 Center, System.Numerics.Vector3 Size, float Yaw)> PlayZone(string place) =>
+            System.Array.Empty<(System.Numerics.Vector3, System.Numerics.Vector3, float)>();
+
+        /// <summary>table.gd button_label (client, buttons.gd:913-918): the hover name of a button now ("" = its own label).
+        /// The Rec Room's live odds come through <see cref="IHoverLabel"/>.</summary>
+        public virtual string ButtonLabel(string bid) => this is IHoverLabel h ? h.HoverLabel(bid) : "";
+
+        /// <summary>table.gd play_label (client, buttons.gd:897-899): what a click on this place's PLAY zone does, as a prompt
+        /// ("{grab} Sit"; "" = no prompt, the click still works; null = "{grab} Play  NAME").</summary>
+        public virtual string? PlayLabel(string place) => null;
+
         /// <summary>table.gd riding (client): chips of mine riding on this table.</summary>
         public long Riding() => Casino.Me.Held.Get(Id, 0);
 

@@ -32,7 +32,9 @@ namespace SmuckoDome.App.Lobby
     ///   a keypad's pending bet and its flashes (CasinoKeypad.Client draws the LED).
     /// - Walking away from my place (AWAY) lets go of it (Release: the server hears CbtnLeaveReq; Space is CAS-23's).
     /// Labs set <see cref="LabDrive"/> and call <see cref="LocalTick"/> with their own camera pose and clicks.
-    /// Not here yet: tables' own extra PLAY boxes (play_zone) and zone_useful (no Unity table has them yet).
+    /// Tables add their own PLAY boxes (CasinoTable.PlayZone: the Big Spin's wheel, the lounge's chairs), can say a zone
+    /// does nothing for me now (ZoneUseful: the stool I sit on), name a button by its state (ButtonLabel) and say what a
+    /// zone's click does (PlayLabel: "[LMB] Sit").
     /// </summary>
     public sealed partial class CasinoButtons
     {
@@ -105,12 +107,29 @@ namespace SmuckoDome.App.Lobby
                 bc.size = Vector3.Max(hi - lo, Vector3.one * 0.05f);
                 z.AddComponent<CasinoZoneTag>().Place = pk;
                 PlayZones[pk] = z.transform.position.ToGd();
+                int bar = pk.IndexOf('|');
+                if (Handlers.TryGetValue(pk.Substring(0, bar), out var h) && h is CasinoTable t)
+                {
+                    int n = 0;
+                    foreach (var (c, sz, yaw) in t.PlayZone(pk.Substring(bar + 1)))
+                    {
+                        var x = new GameObject("Box" + n++);   // buttons.gd:351-363: the table's own boxes on the same zone
+                        x.layer = PhysicsLayers.ButtonPick;
+                        x.transform.SetParent(z.transform, false);
+                        x.transform.SetPositionAndRotation(c.ToUnity(), Quaternion.AngleAxis(yaw, Vector3.up));
+                        var xc = x.AddComponent<BoxCollider>();
+                        xc.isTrigger = true;
+                        xc.size = Vector3.Max(new Vector3(Mathf.Abs(sz.X), Mathf.Abs(sz.Y), Mathf.Abs(sz.Z)), Vector3.one * 0.05f);
+                        x.AddComponent<CasinoZoneTag>().Place = pk;
+                    }
+                }
             }
         }
 
         /// <summary>buttons.gd:275-293 pick with the PLAY zones (layer 22) too: the nearest button or zone down the ray,
-        /// within reach of the body, not behind something solid. A zone gives "@tid|place".</summary>
-        string PickAny(Vec3 o, Vec3 dir, Vec3 body, double reach)
+        /// within reach of the body, not behind something solid. A zone gives "@tid|place". skip: places ("tid|place")
+        /// the ray goes through (zone_useful said no).</summary>
+        string PickAny(Vec3 o, Vec3 dir, Vec3 body, double reach, List<string>? skip = null)
         {
             dir = Vec3.Normalize(dir);
             float len = Vec3.Distance(o, body) + (float)reach + 0.5f;
@@ -119,7 +138,17 @@ namespace SmuckoDome.App.Lobby
             for (int i = 0; i < n; i++)
             {
                 var col = _hits[i].collider;
-                if ((col.GetComponent<CasinoBtnTag>() != null || col.GetComponent<CasinoZoneTag>() != null) && (bi < 0 || _hits[i].distance < _hits[bi].distance))
+                var bt0 = col.GetComponent<CasinoBtnTag>();
+                var zt0 = bt0 == null ? col.GetComponent<CasinoZoneTag>() : null;
+                if (bt0 == null && zt0 == null)
+                    continue;
+                if (skip != null && skip.Count > 0)
+                {
+                    string pk0 = bt0 != null && All.TryGetValue(bt0.Key, out var e0) ? e0.Tid + "|" + ButtonRules.PlaceOf(e0.Bid) : zt0 != null ? zt0.Place : "";
+                    if (skip.Contains(pk0))
+                        continue;
+                }
+                if (bi < 0 || _hits[i].distance < _hits[bi].distance)
                     bi = i;
             }
             if (bi < 0)
@@ -141,12 +170,26 @@ namespace SmuckoDome.App.Lobby
         {
             if (At == null)
             {
-                string k0 = PickAny(o, dir, body, ZoneReach);
-                if (k0 != "" && !k0.StartsWith("@", StringComparison.Ordinal))
-                    k0 = "@" + All[k0].Tid + "|" + ButtonRules.PlaceOf(All[k0].Bid);
-                if (k0 == "" || PlaceDist(k0.Substring(1), body) > EnterReach - 0.2)
-                    return "";
-                return k0;
+                // (2026-12-05, the owner: no "[LMB] Sit" over the seat you're in: a zone that does nothing for me now lets
+                // the ray go on through it, buttons.gd:801-821)
+                List<string>? skip = null;
+                for (int i = 0; i < 3; i++)
+                {
+                    string k0 = PickAny(o, dir, body, ZoneReach, skip);
+                    if (k0 != "" && !k0.StartsWith("@", StringComparison.Ordinal))
+                        k0 = "@" + All[k0].Tid + "|" + ButtonRules.PlaceOf(All[k0].Bid);
+                    if (k0 == "" || PlaceDist(k0.Substring(1), body) > EnterReach - 0.2)
+                        return "";
+                    var pk = k0.Substring(1);
+                    int bar = pk.IndexOf('|');
+                    if (Handlers.TryGetValue(pk.Substring(0, bar), out var hz) && hz is CasinoTable tz && !tz.ZoneUseful(pk.Substring(bar + 1)))
+                    {
+                        (skip ??= new List<string>()).Add(pk);
+                        continue;
+                    }
+                    return k0;
+                }
+                return "";
             }
             string k = Pick(o, dir, body);
             if (k != "" && (All[k].Tid != At.Value.Tid || ButtonRules.PlaceOf(All[k].Bid) != At.Value.Place))
@@ -451,14 +494,17 @@ namespace SmuckoDome.App.Lobby
             {
                 var pk = Hover.Substring(1);
                 string tid = pk.Substring(0, pk.IndexOf('|'));
-                string nm = Handlers.TryGetValue(tid, out var h0) && h0 is CasinoTable t0 ? t0.PlayName() : "";
-                return ("", PromptText.FillPrompt("{grab} Play" + (nm != "" ? "  " + nm : ""), pad));
+                var t0 = Handlers.TryGetValue(tid, out var h0) ? h0 as CasinoTable : null;
+                string nm = t0 != null ? t0.PlayName() : "";
+                string? pl = t0?.PlayLabel(pk.Substring(pk.IndexOf('|') + 1));   // (a table that isn't a game says what the click does)
+                string txt = PromptText.FillPrompt(pl ?? "{grab} Play" + (nm != "" ? "  " + nm : ""), pad);
+                return txt == "" ? null : ("", txt);   // ("" = no prompt: the bar rail; a click still works)
             }
             if (!All.TryGetValue(Hover, out var e))
                 return null;
             bool lit = Lit.Get(Hover, true);
-            string dyn = Handlers.TryGetValue(e.Tid, out var hh) && hh is IHoverLabel hl ? hl.HoverLabel(e.Bid) : "";   // (the Rec Room's live odds: HIGHER x1.34 · 71%)
-            return (dyn != "" ? dyn : e.Label, lit ? "[" + PromptText.CapOf("grab", pad) + "] press" : "not now");
+            string dyn = Handlers.TryGetValue(e.Tid, out var hh) && hh is CasinoTable th ? th.ButtonLabel(e.Bid) : "";   // (the Rec Room's live odds: HIGHER x1.34 · 71%; the cage's BUY / WEAR / OFF)
+            return (dyn != "" ? dyn.ToUpperInvariant() : e.Label, lit ? "[" + PromptText.CapOf("grab", pad) + "] press" : "not now");
         }
     }
 }

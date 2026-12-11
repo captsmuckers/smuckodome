@@ -176,9 +176,8 @@ namespace SmuckoDome.App.Lobby
             Led.Redraw(0);
         }
 
-        /// <summary>cage.gd:170-180 button_label: the hover name follows the state (not wired yet: CasinoButtons' hover card reads
-        /// Btn.Label; see the hook in the report).</summary>
-        public string ButtonLabel(string bid)
+        /// <summary>cage.gd:170-180 button_label: the hover name follows the state.</summary>
+        public override string ButtonLabel(string bid)
         {
             if (bid.Length < 2 || !int.TryParse(bid.Substring(1), out int i) || i < 0 || i >= Prizes.Count)
                 return "";

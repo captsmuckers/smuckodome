@@ -212,6 +212,9 @@ namespace SmuckoDome.App.Lobby
         public override bool SharedPlace(string place) => place == "k0" || place == "";
         public override string PlayName() => "EARL'S";
 
+        /// <summary>bar.gd:413-416 play_label: no prompt over the rail (the owner, 2026-12-05); a click still orders.</summary>
+        public override string? PlayLabel(string place) => "";
+
         /// <summary>bar.gd:344-373 order: "" or why not (Core decides; the chips come off here).</summary>
         public string Order(int pid, int i, bool shout = false)
         {

@@ -150,6 +150,24 @@ namespace SmuckoDome.App.Lobby
 
         public override string PlayName() => "THE LOUNGE";
 
+        /// <summary>lounge.gd:205-207 play_label: what the crosshair says over a seat / the jukebox ("[LMB] Sit").</summary>
+        public override string? PlayLabel(string place) => place == "j0" ? "{grab} Next song  JUKEBOX" : "{grab} Sit";
+
+        /// <summary>lounge.gd:190-202 play_zone: a seat's whole chair or stool; the jukebox's whole cabinet.</summary>
+        public override IEnumerable<(Vec3 Center, Vec3 Size, float Yaw)> PlayZone(string place)
+        {
+            if (place == "j0")
+            {
+                yield return (L.At(Juke) + new Vec3(0, 0.9f, 0), new Vec3(0.66f, 1.8f, 1.04f), 0f);
+                yield break;
+            }
+            if (!place.StartsWith("c", StringComparison.Ordinal) || !int.TryParse(place.Substring(1), out int i) || i < 0 || i >= Seats().Count)
+                yield break;
+            var s = Seats()[i];
+            var sz = s.Kind == "stool" ? new Vec3(0.5f, s.H + 0.15f, 0.5f) : new Vec3(0.8f, 0.95f, 0.75f);
+            yield return (L.At(s.At) + Vec3.UnitY * sz.Y * 0.5f, sz, s.Yaw);
+        }
+
         /// <summary>lounge.gd:214-219 zone_useful: no "Sit" over the seat I'm in.</summary>
         public override bool ZoneUseful(string place) =>
             !(place.StartsWith("c", StringComparison.Ordinal) && Casino.Me.SeatTid == Id && int.TryParse(place.Substring(1), out int i) && Casino.Me.SeatIdx == i);

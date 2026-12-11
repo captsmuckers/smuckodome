@@ -478,8 +478,10 @@ namespace SmuckoDome.App.Lobby
             return true;
         }
 
-        /// <summary>wheel.gd:545-546 play_zone: the whole wheel is a PLAY zone too (centre, size; world Godot space, axis-aligned).
-        /// Not wired yet: CasinoButtons.BuildZones has no per-table zones (see the hook in the report).</summary>
-        public (Vec3 Center, Vec3 Size) PlayZone() => (L.At(CasinoRoom.Spin) + new Vec3(Out * 0.1f, 0, 0), new Vec3(0.6f, CasinoRoom.SpinR * 2f, CasinoRoom.SpinR * 2f));
+        /// <summary>wheel.gd:545-546 play_zone: the whole wheel is a PLAY zone too (so aiming at it from the stand says "Play").</summary>
+        public override IEnumerable<(Vec3 Center, Vec3 Size, float Yaw)> PlayZone(string place)
+        {
+            yield return (L.At(CasinoRoom.Spin) + new Vec3(Out * 0.1f, 0, 0), new Vec3(0.6f, CasinoRoom.SpinR * 2f, CasinoRoom.SpinR * 2f), 0f);
+        }
     }
 }
