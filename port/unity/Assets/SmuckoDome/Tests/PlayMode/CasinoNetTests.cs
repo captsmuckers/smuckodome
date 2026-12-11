@@ -30,7 +30,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// closes the empty casino; and the doors' LED counts an 86'd time down on Gambler's screen. LabPort +17 (as the
     /// other casino labs).
     /// </summary>
-    public class CasinoNetTests
+    public partial class CasinoNetTests
     {
         static readonly ushort Port = LabPort.At(17);
 
