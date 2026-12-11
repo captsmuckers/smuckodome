@@ -13,6 +13,7 @@ using SmuckoDome.Game.Entities;
 using SmuckoDome.Game.Space;
 using UnityEngine;
 using UnityEngine.TestTools;
+using CrapsTable = SmuckoDome.App.Lobby.CrapsTable;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using Vec3 = System.Numerics.Vector3;
 using Quat = System.Numerics.Quaternion;
@@ -400,6 +401,8 @@ namespace SmuckoDome.Tests.PlayMode
                 o.Add("slots");
             if (RouletteTable.AtConsole(pos) >= 0)
                 o.Add("roulette");
+            if (CrapsTable.AtConsole(pos) >= 0)
+                o.Add("craps");
             for (int i = 0; i < BjSeats.Seats; i++)
             {
                 var d = pos - BjSeats.SeatPos(i);
@@ -422,7 +425,7 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         /// <summary>casino_layout's areas in Godot (headless, the same grid), for the zones ported.</summary>
-        static readonly Dictionary<string, long> GodotAreas = new Dictionary<string, long> { ["slots"] = 960, ["blackjack"] = 660, ["poker"] = 676, ["roulette"] = 416 };
+        static readonly Dictionary<string, long> GodotAreas = new Dictionary<string, long> { ["slots"] = 960, ["blackjack"] = 660, ["poker"] = 676, ["roulette"] = 416, ["craps"] = 192 };
 
         /// <summary>casino_layout (casino_lab.gd:1547-1660): the room's walkways, 2 m wide lanes with nothing solid from the
         /// knees to over your head (the Rec Room archway, the Back Room doorway and its run past the craps pit, the north-east

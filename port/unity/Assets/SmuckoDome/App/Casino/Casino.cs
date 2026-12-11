@@ -62,6 +62,8 @@ namespace SmuckoDome.App.Lobby
         public SlotsTable Slots = null!;
         /// <summary>The Big Wheel of Maybe (P4-CAS-28).</summary>
         public RouletteTable Roulette = null!;
+        /// <summary>Backyard craps in the Back Room (P4-CAS-29).</summary>
+        public CrapsTable Craps = null!;
         /// <summary>The karaoke stage (P4-CAS-25).</summary>
         public StageTable Stage = null!;
         /// <summary>The back poker table (P4-CAS-37).</summary>
@@ -89,6 +91,8 @@ namespace SmuckoDome.App.Lobby
             AddTable(Slots);
             Roulette = new RouletteTable();
             AddTable(Roulette);
+            Craps = new CrapsTable();
+            AddTable(Craps);
             Blackjack = new BlackjackTable();
             AddTable(Blackjack);
             Stage = new StageTable();
