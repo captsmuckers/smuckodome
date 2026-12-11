@@ -71,14 +71,18 @@ namespace SmuckoDome.App.Lobby
         // ------------------------------------------------------------------ build
 
         /// <summary>layout.gd:256-268 build / build_steps: the main room, the stairs, EARL'S, the slot bank, the roulette
-        /// platform, the corners (EARL'S, THE REC ROOM and THE BACK ROOM: CAS-13).</summary>
+        /// platform, the corners, then THE REC ROOM and THE BACK ROOM (CAS-13).</summary>
         public static void BuildAll(Transform m)
         {
             Room(m);
             Stairs(m);
+            BuildBar(m);
+            BarLights(m);
             Slots(m);
             Roulette(m);
             Corners(m);
+            BuildWing(m);
+            BuildBackRoom(m);
         }
 
         /// <summary>layout.gd:303-363 _room: the carpet on its slab, the panelled walls (the south one with the Rec Room's

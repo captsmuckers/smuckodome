@@ -10,6 +10,7 @@ using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.Space;
 using UnityEngine;
 using UnityEngine.TestTools;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
@@ -367,5 +368,115 @@ namespace SmuckoDome.Tests.PlayMode
                 lab.Done = true;
             }
         }, "seats sit and stand clear; a slap knocks you off a seat (lounge_lab)", prebuilt: true);
+
+        // ------------------------------------------------------------------ the room (CAS-12 / 13)
+
+        static readonly Collider[] _hitCols = new Collider[16];
+        static PhysicsScene _scene;
+
+        /// <summary>casino_lab.gd intersect_point on mask 1 (the session's own physics scene): something solid here, not a
+        /// player (staticOnly: level geometry only, Godot's StaticBody3D filter).</summary>
+        static bool Solid(Vector3 at, bool staticOnly)
+        {
+            int n = _scene.OverlapSphere(at, 0.001f, _hitCols, 1 << 0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var c = _hitCols[i];
+                if (c.GetComponentInParent<PlayerBody>() != null)
+                    continue;
+                if (staticOnly && c.attachedRigidbody != null)
+                    continue;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>casino_layout (casino_lab.gd:1547-1660): the room's walkways, 2 m wide lanes with nothing solid from the
+        /// knees to over your head (the Rec Room archway, the Back Room doorway and its run past the craps pit, the north-east
+        /// floor, the bar, the cashier window, the foot of the stairs), and the zone sampler on a 10 cm grid over the main room
+        /// and both annexes for the tables ported so far (blackjack: no floor in two zones, nothing solid on its chairs'
+        /// floor). The other tables' zones join as they are ported (CAS-26..46).</summary>
+        [UnityTest]
+        public IEnumerator Layout() => Run("casino_layout", 3, (lab, gs, y, me) =>
+        {
+            if (!lab.At(0.5))
+                return;
+            _scene = me.gameObject.scene.GetPhysicsScene();
+            var m = lab.M;
+            int area = 0, blocked = 0;
+            for (int ix = 0; ix < 300; ix++)
+                for (int iz = 0; iz < 424; iz++)
+                {
+                    var pos = L.At(new Vec3(-15.0f + ix * 0.1f + 0.05f, 1.0f, -12.0f + iz * 0.1f + 0.05f));
+                    bool bj = false;
+                    for (int i = 0; i < BjSeats.Seats && !bj; i++)
+                    {
+                        var d = pos - BjSeats.SeatPos(i);
+                        bj = new System.Numerics.Vector2(d.X, d.Z).Length() < 0.6f && pos.Y - L.C.Y < 2.0f;
+                    }
+                    if (!bj)
+                        continue;
+                    area++;
+                    if (Solid((pos + new Vec3(0, 0.3f, 0)).ToUnity(), true))
+                        blocked++;
+                }
+            m["bj_area"] = area;
+            m["bj_blocked"] = blocked;
+            var routes = new Dictionary<string, Vec3[]>
+            {
+                ["rec_room"] = new[] { new Vec3(0, 0, 4.2f), new Vec3(3.4f, 0, 4.2f), new Vec3((CasinoRoom.ArchX0 + CasinoRoom.ArchX1) * 0.5f, 0, L.Half.Y - 1.0f) },
+                ["back_room"] = new[] { new Vec3(0, 0, 4.2f), new Vec3(-3.4f, 0, 4.4f), new Vec3(-4.8f, 0, 11.0f), new Vec3(-4.6f, 0, 20.9f), new Vec3(-13.0f, 0, 20.9f) },
+                ["ne_floor"] = new[] { new Vec3(3.6f, 0, -1.6f), new Vec3(8.0f, 0, -6.6f), new Vec3(9.0f, 0, -8.2f) },
+                ["bar"] = new[] { new Vec3(0, 0, 4.2f), new Vec3(CasinoRoom.PatronX - 0.4f, 0, 4.2f) },
+                ["cashier"] = new[] { new Vec3(0, 0, 4.2f), new Vec3(-4.6f, 0, 3.0f), new Vec3(CasinoRoom.Cashier.X, 0, CasinoRoom.Cashier.Z + 1.9f) },
+                ["exit"] = new[] { new Vec3(0, 0, 4.2f), new Vec3(0, 0, CasinoRoom.RampZ0 - 0.1f) },
+            };
+            var lanes = new GdDict<string, object?>();
+            bool lanesOk = true;
+            foreach (var kv in routes)
+            {
+                var bad = new List<object?>();
+                var pts = kv.Value;
+                for (int sI = 0; sI < pts.Length - 1; sI++)
+                {
+                    var a = pts[sI];
+                    var b = pts[sI + 1];
+                    var along = Vec3.Normalize(b - a);
+                    var across = new Vec3(-along.Z, 0, along.X);
+                    int n = (int)(Vec3.Distance(a, b) / 0.2f) + 1;
+                    for (int i = 0; i <= n; i++)
+                    {
+                        var c = Vec3.Lerp(a, b, (float)i / n);
+                        for (int j = 0; j < 9; j++)
+                            foreach (float hy in new[] { 0.35f, 0.9f, 1.6f })
+                                if (Solid(L.At(c + across * (-1.0f + j * 0.25f) + new Vec3(0, hy, 0)).ToUnity(), false) && bad.Count < 6)
+                                    bad.Add(Math.Round(c.X, 1) + "," + Math.Round(c.Z, 1));
+                    }
+                }
+                lanes[kv.Key] = bad;
+                lanesOk = lanesOk && bad.Count == 0;
+            }
+            m["walkways"] = lanes;
+            // the shell is closed: a body thrown at any wall stays in (the hard walls are the yard's; these are the room's)
+            var walls = new GdDict<string, object?>
+            {
+                ["north"] = Solid(L.At(new Vec3(0, 1.5f, -L.Half.Y - 0.2f)).ToUnity(), true),
+                ["east"] = Solid(L.At(new Vec3(L.Half.X + 0.2f, 1.5f, 0)).ToUnity(), true),
+                ["south"] = Solid(L.At(new Vec3(-2.0f, 1.5f, L.Half.Y + 0.2f)).ToUnity(), true),
+                ["rec_south"] = Solid(L.At(new Vec3(8.8f, 1.5f, L.WingHi.Y + 0.2f)).ToUnity(), true),
+                ["back_south"] = Solid(L.At(new Vec3(-8.8f, 1.5f, L.BackHi.Y + 0.2f)).ToUnity(), true),
+                ["ceiling"] = Solid(L.At(new Vec3(0, CasinoRoom.CeilH + 0.2f, 0)).ToUnity(), true),
+                ["landing"] = Solid(L.At(new Vec3(0, 1.0f, 11.0f)).ToUnity(), true),
+                ["arch_open"] = !Solid(L.At(new Vec3((CasinoRoom.ArchX0 + CasinoRoom.ArchX1) * 0.5f, 1.5f, L.Half.Y + 0.2f)).ToUnity(), true),
+                ["door_open"] = !Solid(L.At(new Vec3((CasinoRoom.BdoorX0 + CasinoRoom.BdoorX1) * 0.5f, 1.5f, L.Half.Y + 0.2f)).ToUnity(), true),
+            };
+            bool wallsOk = true;
+            foreach (var kv in walls)
+                wallsOk = wallsOk && (bool)kv.Value!;
+            m["walls"] = walls;
+            m["walls_ok"] = wallsOk;
+            lab.Ok = area == 660 && blocked < area * 0.2 && lanesOk && (bool)m["walls_ok"]!;
+            lab.Done = true;
+        }, "area blackjack 660, blocked {}, walkways {back_room [], bar [], cashier [], exit [], ne_floor [], rec_room []}, overlaps {}, ok", prebuilt: true);
     }
 }
