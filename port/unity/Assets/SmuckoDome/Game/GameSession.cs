@@ -75,6 +75,8 @@ namespace SmuckoDome.Game
         public PrematchNode? PrematchN { get; private set; }
         /// <summary>Client: the newest pre-match state from the server.</summary>
         public PrematchHudMsg? LastPrematch { get; private set; }
+        /// <summary>The pre-match message this peer draws from: the host's own copy (PrematchNode.HostView) or a client's.</summary>
+        public PrematchHudMsg? PrematchView => _net.IsServer ? PrematchN?.HostView : LastPrematch;
 
         /// <summary>Client: a LoadMode arrived and the mode is built (labs, tests).</summary>
         public event Action<string>? ModeLoaded;
@@ -221,6 +223,8 @@ namespace SmuckoDome.Game
                             RequestMode("lobby");
                     }
                     Buttons?.Filter(Inputs);   // (wb_post: inputs a lab or bot wrote in the mode's tick)
+                    if (Mode != null && State == "play")
+                        EndVoteTick(dt);   // game.gd:370
                     if (Mode != null)
                     {
                         ServerHudTick(dt);
@@ -458,12 +462,72 @@ namespace SmuckoDome.Game
         {
             if (!_net.IsServer || Mode == null || ModeId == "lobby" || State == "results" || !_roster.Players.ContainsKey(pid))
                 return;
-            if (!_roster.IsHost(pid))
+            if (_roster.IsHost(pid))
+            {
+                EndEarly(GdFormat.F("%s (the host) called everyone back to the yard", _roster.Players[pid].Name));
                 return;
+            }
+            // game.gd:471-477: anyone else starts (or joins) a vote
+            if (EndVoteT < 0.0)
+            {
+                EndVote.Clear();
+                EndVoteT = EndVoteTime;
+                Announce(GdFormat.F("%s wants to go BACK TO THE YARD: %s to agree. %d s", _roster.Players[pid].Name, EndVoteHow(), (long)EndVoteTime), true);
+            }
+            EndVote.Add(pid);
+            EndVoteCheck();
+        }
+
+        // ------------------------------------------------------------------ the end-match vote (game.gd:440-528)
+
+        /// <summary>game.gd:444 ENDVOTE_TIME: more than half of the players agree within 30 s.</summary>
+        public const double EndVoteTime = 30.0;
+        /// <summary>game.gd:446-447 _endvote / _endvote_t (-1 = no vote).</summary>
+        public readonly HashSet<int> EndVote = new HashSet<int>();
+        public double EndVoteT = -1.0;
+
+        /// <summary>game.gd:481-482 _endvote_how: Vote in a match; in practice V / Y is READY, so the pause menu.</summary>
+        public string EndVoteHow() => PrematchN != null && PrematchN.Clock.Practicing ? "Esc > Back to the yard" : "press Vote (V / Y)";
+        public int EndVoteVoters() => _roster.Players.Count;
+        public int EndVoteYes()
+        {
+            int n = 0;
+            foreach (int pid in EndVote)
+                if (_roster.Players.ContainsKey(pid)) n++;
+            return n;
+        }
+
+        void EndVoteCheck()
+        {
+            int n = EndVoteVoters();
+            if (n > 0 && EndVoteYes() * 2 > n)
+                EndEarly(GdFormat.F("The vote passed (%d of %d)", (long)EndVoteYes(), (long)n));
+        }
+
+        /// <summary>game.gd:503-511 _endvote_tick.</summary>
+        void EndVoteTick(double dt)
+        {
+            if (EndVoteT < 0.0)
+                return;
+            EndVoteT -= dt;
+            EndVoteCheck();   // someone may have left
+            if (EndVoteT <= 0.0 && State != "results")
+            {
+                EndVoteT = -1.0;
+                EndVote.Clear();
+                Announce("Not enough votes to go back to the yard. Playing on!");
+            }
+        }
+
+        /// <summary>game.gd:514-528 _end_early: back to the yard, no results paid out.</summary>
+        void EndEarly(string why)
+        {
+            EndVoteT = -1.0;
+            EndVote.Clear();
             bool wasPractice = PrematchN != null && PrematchN.Clock.Practicing;   // game.gd:517-520
             if (wasPractice)
                 PrematchN!.AbortPractice();   // back to the yard from practice: practice is over, no real match
-            var card = ResultsFlow.Early(this, GdFormat.F("%s (the host) called everyone back to the yard", _roster.Players[pid].Name), wasPractice);
+            var card = ResultsFlow.Early(this, why, wasPractice);
             if (wasPractice)
                 card.Head = "PRACTICE ENDED";
             ShowCard(card, ResultsFlow.EarlyTime);
@@ -602,6 +666,8 @@ namespace SmuckoDome.Game
             Bcast(new LoadModeMsg { Id = id }, Delivery.Reliable);
             _teamSent.Clear();
             LastHud = null;
+            EndVoteT = -1.0;
+            EndVote.Clear();
             _hudT = 0.0;
             ClientLoadMode(id);
             // game.gd:193-202: fresh teams that avoid recent teammates; spawning in plan order (RED, BLUE, RED...)
@@ -835,6 +901,15 @@ namespace SmuckoDome.Game
             {
                 h.Timer = -1.0;
                 h.Center = "";
+            }
+            if (EndVoteT > 0.0 && State != "results")   // game.gd:416-419
+            {
+                int n = EndVoteVoters();
+                h.Lines = new List<string>(h.Lines)
+                {
+                    GdFormat.F("BACK TO THE YARD?  %d/%d agree (need %d)  ·  %d s  ·  %s to agree", (long)EndVoteYes(), (long)n, (long)(n / 2 + 1), (long)Math.Ceiling(EndVoteT), EndVoteHow()),
+                };
+                h.Extra["endvote"] = true;
             }
             LastHud = h;
             Bcast(new ModeHudMsg { H = h }, Delivery.Unreliable);

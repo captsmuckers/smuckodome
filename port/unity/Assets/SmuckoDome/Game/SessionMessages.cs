@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Modes;
@@ -110,6 +111,13 @@ namespace SmuckoDome.Game
                 {
                     var o = new GdDict<string, object?>();
                     foreach (var kv in d) o[kv.Key] = Wire(kv.Value);
+                    return o;
+                }
+                case System.Collections.IDictionary dd:
+                {
+                    var o = new GdDict<string, object?>();   // (GdDict<int, ...> and other keyed dicts: string keys on the wire)
+                    foreach (System.Collections.DictionaryEntry kv in dd)
+                        o[Convert.ToString(kv.Key, System.Globalization.CultureInfo.InvariantCulture) ?? ""] = Wire(kv.Value);
                     return o;
                 }
                 case System.Collections.IEnumerable e:

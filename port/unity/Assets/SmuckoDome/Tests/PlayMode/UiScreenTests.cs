@@ -1,0 +1,207 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using SmuckoDome.App;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Game;
+using SmuckoDome.Game.UI;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+
+namespace SmuckoDome.Tests.PlayMode
+{
+    /// <summary>
+    /// S-UI-00..15 (theme.gd, hud.gd, prematch_hud.gd) as data + UI Toolkit views, and game.gd's end-match vote. The
+    /// models come from a real session's messages; the views are built without a panel and read back through their
+    /// named labels.
+    /// </summary>
+    public class UiScreenTests
+    {
+        static string Txt(VisualElement root, string name) => root.Q<Label>(name)?.text ?? "<none>";
+
+        /// <summary>The pre-match screen on the host: title, tags, the settings rows with their values (a step changes
+        /// one through the same ask a click sends), the ready bar (n / N ready, READY / START), MATCH IN once everyone
+        /// is ready; then PRACTICE: PRACTICE IN, and the practice badge while it runs.</summary>
+        [UnityTest]
+        public IEnumerator PrematchScreenHost()
+        {
+            using var srv = SessionPeer.Server(7814, dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            var gs = srv.Session;
+            gs.PrematchOn = true;
+            gs.ServerLoadMode("siege");
+            for (int i = 0; i < 30; i++) gs.Tick();
+            yield return null;
+            Assert.AreEqual("intro", gs.State);
+            PrematchModel M() => PrematchModel.From(gs.PrematchView!.H, gs.PrematchView.Open, gs.ModeId, gs.Modes, gs.Mode, 1, true, false, pid => "Host");
+            var m = M();
+            var v = new PrematchScreen();
+            var asks = new List<string>();
+            v.Ask = a => { asks.Add(a); gs.AskPrematch(a); };
+            v.Set(m);
+            var rows = new List<string>();
+            foreach (var r in m.Settings) rows.Add(r.Id + "=" + r.Value);
+            Debug.Log(GdFormat.F("PCLAB ui_prematch title '%s' tags '%s' clock %s count '%s' rows [%s] controls %d ready '%s' start %s practice %s",
+                m.Title, m.Tags, m.Clock, m.Count, string.Join(", ", rows), (long)m.Controls.Count, m.ReadyButton, m.StartButton ? "y" : "n", m.PracticeButton ? "y" : "n"));
+            Assert.AreEqual("NEIGHBOR SIEGE", Txt(v.Root, "title"));
+            Assert.AreEqual("0 / 1 ready", Txt(v.Root, "count"));
+            Assert.IsTrue(m.StartButton && m.PracticeButton);
+            var rt = m.Settings.Find(r => r.Id == "round_time");
+            Assert.IsNotNull(rt, "the ROUND TIME row");
+            Assert.AreEqual("3:00", rt!.Value);
+            Assert.AreEqual("3:00", v.Root.Q("row_round_time").Q<Label>("value").text);
+            Assert.AreEqual("{move}", m.Controls[0].Key);
+            // a step: the host sets the next value
+            gs.AskPrematch(m.StepAsk(rt, +1));
+            for (int i = 0; i < 20; i++) gs.Tick();
+            m = M();
+            v.Set(m);
+            Assert.AreEqual("5:00", m.Settings.Find(r => r.Id == "round_time")!.Value);
+            Assert.AreEqual("5:00", v.Root.Q("row_round_time").Q<Label>("value").text);
+            // PRACTICE: PRACTICE IN, then the badge
+            gs.AskPrematch("practice");
+            for (int i = 0; i < 20; i++) gs.Tick();
+            m = M();
+            v.Set(m);
+            Debug.Log("PCLAB ui_practice_in " + m.BigLabel + " " + m.BigNumber);
+            Assert.AreEqual("PRACTICE IN", Txt(v.Root, "big_label"));
+            for (int i = 0; i < 60 * 5 && gs.State != "play"; i++) gs.Tick();
+            for (int i = 0; i < 30; i++) gs.Tick();
+            yield return null;
+            var pm = PracticeModel.From(gs.PrematchView!.H, 1);
+            var pb = new PracticeBar();
+            pb.Set(pm);
+            Debug.Log("PCLAB ui_practice chips " + string.Join(" | ", pm.Chips) + " keys " + string.Join(" | ", pm.Keys));
+            Assert.IsTrue(pm.Shown, "the practice badge");
+            StringAssert.StartsWith("PRACTICE  ", pm.Chips[0].Text);
+            Assert.AreEqual(pm.Chips[0].Text, pb.Root.Q("chips").Q<Label>().text);
+        }
+
+        /// <summary>The same screen on a real client: the pre-match message carries the dictionary, the client's model
+        /// matches the host's (rows, count); READY from the client shows on both.</summary>
+        [UnityTest]
+        public IEnumerator PrematchScreenClient()
+        {
+            var kids = new List<SessionPeer>();
+            try
+            {
+                var srv = SessionPeer.Server(7815, dedicated: false, modes: new ModeRegistry());
+                kids.Add(srv);
+                srv.Session.PrematchOn = true;
+                var cl = DeadlineLabTests.Join(7815, "Ann", kids);
+                yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 2, 10, "the client registered");
+                srv.Session.RequestMode("tug");
+                yield return NetHandshakeTests.Until(() => cl.Session.State == "intro" && cl.Session.PrematchView != null && cl.Session.PrematchView.H.Count > 0, 20, "the screen on the client");
+                int me = cl.Net.MyId;
+                PrematchModel Cm() => PrematchModel.From(cl.Session.PrematchView!.H, true, cl.Session.ModeId, cl.Session.Modes, cl.Session.Mode, me, false, false, pid => "?");
+                PrematchModel Hm() => PrematchModel.From(srv.Session.PrematchView!.H, true, srv.Session.ModeId, srv.Session.Modes, srv.Session.Mode, 1, true, false, pid => "?");
+                var c = Cm();
+                var h = Hm();
+                Debug.Log(GdFormat.F("PCLAB ui_prematch_client title '%s' count '%s' rows %d (host %d) start %s practice '%s'", c.Title, c.Count, (long)c.Settings.Count, (long)h.Settings.Count, c.StartButton ? "y" : "n", c.PracticeLabel));
+                Assert.AreEqual(h.Title, c.Title);
+                Assert.AreEqual(h.Settings.Count, c.Settings.Count);
+                Assert.IsFalse(c.StartButton, "START is the host's");
+                Assert.AreEqual("VOTE PRACTICE", c.PracticeLabel);
+                Assert.AreEqual("0 / 2 ready", c.Count);
+                cl.Session.AskPrematch("ready");
+                yield return NetHandshakeTests.Until(() => Cm().Count == "1 / 2 ready" && Hm().Count == "1 / 2 ready", 5, "READY on both");
+                Assert.AreEqual("UNREADY  [{vote}]", Cm().ReadyButton);
+            }
+            finally
+            {
+                foreach (var k in kids) k.Dispose();
+            }
+        }
+
+        /// <summary>game.gd:440-528 the end-match vote: a non-host asks, the HUD line shows it (n/N agree, need), a
+        /// second agrees: more than half, back to the yard (the early results card).</summary>
+        [UnityTest]
+        public IEnumerator EndVote()
+        {
+            var kids = new List<SessionPeer>();
+            try
+            {
+                var srv = SessionPeer.Server(7816, dedicated: false, modes: new ModeRegistry());
+                kids.Add(srv);
+                var a = DeadlineLabTests.Join(7816, "Ann", kids);
+                var b = DeadlineLabTests.Join(7816, "Bea", kids);
+                yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 3, 10, "two clients registered");
+                srv.Session.RequestMode("tug");
+                yield return NetHandshakeTests.Until(() => a.Session.ModeId == "tug" && b.Session.ModeId == "tug" && srv.Session.State == "play", 15, "the match");
+                a.Session.AskEndMatch();
+                yield return NetHandshakeTests.Until(() => EndVoteModel.From(b.Session.LastHud).On, 5, "the vote on the HUD");
+                var ev = EndVoteModel.From(b.Session.LastHud);
+                Debug.Log("PCLAB endvote " + ev.Line);
+                StringAssert.StartsWith("BACK TO THE YARD?  1/3 agree (need 2)", ev.Line);
+                Assert.AreNotEqual("results", srv.Session.State);
+                b.Session.AskEndMatch();
+                yield return NetHandshakeTests.Until(() => srv.Session.State == "results", 5, "the vote passed");
+                Debug.Log("PCLAB endvote_passed " + srv.Session.LastCard?.Head);
+            }
+            finally
+            {
+                foreach (var k in kids) k.Dispose();
+            }
+        }
+
+        /// <summary>The yard's VOTE board: a tile per game (the META names) and RANDOM, my vote marked, START NOW for the host.</summary>
+        [Test]
+        public void VoteBoardTiles()
+        {
+            var reg = new ModeRegistry();
+            var m = VoteBoardModel.From(reg, "paintball", true);
+            var v = new VoteBoard();
+            v.Set(m);
+            var pb = m.Tiles.Find(t => t.Id == "paintball");
+            Debug.Log(GdFormat.F("PCLAB ui_vote tiles %d first '%s' paintball '%s'", (long)m.Tiles.Count, m.Tiles[0].Name, pb?.Name ?? "-"));
+            Assert.IsNotNull(pb);
+            Assert.AreEqual("BACKYARD PAINTBALL", pb!.Name);
+            Assert.IsTrue(pb.Mine);
+            Assert.AreEqual("> BACKYARD PAINTBALL", v.Root.Q<Button>("tile_paintball").text);
+            Assert.AreEqual("RANDOM", m.Tiles[m.Tiles.Count - 1].Name);
+            Assert.IsNull(m.Tiles.Find(t => t.Id == "lobby"));
+            Assert.IsTrue(UiStyle.Shown(v.Root.Q("start_now")));
+        }
+
+        /// <summary>hud.gd: the HUD view shows HudData (title, clock, lines, center, chips, bars) and announcements.</summary>
+        [Test]
+        public void HudScreenShows()
+        {
+            var h = new Core.Modes.HudData { Title = "TUG OF WAR", Timer = 65, Center = "2", Lines = new List<string> { "a", "b" } };
+            h.Extra["chips"] = "RED 0 - 0 BLUE";
+            h.Extra["bars"] = new List<object?> { new GdDict<string, object?> { ["text"] = "RED", ["v"] = 0.5, ["c"] = new List<object?> { 1.0, 0.0, 0.0, 1.0 } } };
+            var v = new HudScreen();
+            v.Set(ModeHudView.Describe(h), false);
+            v.Announce("GO!", true);
+            Assert.AreEqual("TUG OF WAR", Txt(v.Root, "title"));
+            Assert.AreEqual("1:05", Txt(v.Root, "clock"));
+            Assert.AreEqual("a\nb", Txt(v.Root, "lines"));
+            Assert.AreEqual("2", Txt(v.Root, "center"));
+            Assert.AreEqual("RED 0 - 0 BLUE", v.Root.Q("chip").Q<Label>().text);
+            Assert.AreEqual("RED", v.Root.Q("bar0").Q<Label>("text").text);
+            CollectionAssert.Contains(new List<string>(v.Said()), "GO!");
+            v.Set(ModeHudView.Describe(h), true);
+            Assert.AreEqual("", Txt(v.Root, "title"), "a mode with its own top bar");
+        }
+
+        /// <summary>prematch_hud.gd controls_rows: read from the card's lines ({token} + the words after it), Move first,
+        /// at most 8, a card's own rows win.</summary>
+        [Test]
+        public void ControlsRowsFromCard()
+        {
+            var r = ControlsRows.For("Pull the rope.", new[] { "{grab} the rope and pull together.", "{jump} to dig in your heels.", "{vote} to vote." }, "");
+            Debug.Log("PCLAB ui_controls " + string.Join(" | ", r));
+            Assert.AreEqual(("{move}", "Move"), r[0]);
+            Assert.AreEqual(("{grab}", "Grab"), r[1]);   // ("the ..." is not an action: the token's name; Godot printed the same)
+            Assert.AreEqual(("{jump}", "Dig in your heels"), r[2]);
+            Assert.AreEqual(3, r.Count, "{vote} is skipped");
+            // Godot 4 on this PC: [{move} Move, {grab} Grab, {use} It on the hut, {slap} FIRES the catapult, {jump} Jump]
+            var r2 = ControlsRows.For("Knock their TOWER down.", new[] { "{grab} a box and {use} it on the hut", "{slap} FIRES the catapult; {aim} slides the ring" }, "A {jump} over the fence sends you home.");
+            Assert.AreEqual("({move}, Move)|({grab}, Grab)|({use}, It on the hut)|({slap}, FIRES the catapult)|({jump}, Jump)", string.Join("|", r2));
+            var own = ControlsRows.For("", new string[0], "", new[] { ("{grab}", "Fire") });
+            Assert.AreEqual(1, own.Count);
+        }
+    }
+}

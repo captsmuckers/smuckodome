@@ -1,0 +1,9 @@
+/* P4-S-UI-00: scripts/ui/theme.gd as UI Toolkit classes (Game/UI/UiStyle.cs sets the same inline on runtime-built screens). */
+.sd-label { color: #2b2340; -unity-font-style: bold; font-size: 18px; }
+.sd-card { background-color: #fff6e0; border-width: 3px; border-bottom-width: 8px; border-color: #2b2340; border-radius: 14px; padding: 12px; }
+.sd-chip { border-radius: 10px; padding: 3px 10px; }
+.sd-button { background-color: #fffdf7; color: #2b2340; border-width: 3px; border-bottom-width: 8px; border-color: #2b2340; border-radius: 12px; padding: 8px 18px; -unity-font-style: bold; font-size: 18px; }
+.sd-button:hover { background-color: #ffffff; }
+.sd-button:active { border-bottom-width: 4px; padding-top: 12px; padding-bottom: 4px; }
+.sd-button:focus { border-color: #ffd23f; }
+.sd-button:disabled { color: rgba(43, 35, 64, 0.45); }

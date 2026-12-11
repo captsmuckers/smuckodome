@@ -25,8 +25,20 @@ namespace SmuckoDome.App
         string _lastMode = "";
         GUIStyle? _big, _mid, _box;
 
+        /// <summary>S-UI-00: the UI Toolkit screens (HUD, practice bar, vote board, pre-match screen).</summary>
+        public SmuckoDome.Game.UI.UiRoot? Ui;
+
         public void Hook()
         {
+            Ui = SmuckoDome.Game.UI.UiRoot.Create(transform);
+            Ui.Prematch.Ask = what => Session.AskPrematch(what);
+            Ui.Vote.Vote = (id, start) =>
+            {
+                if (!start)
+                    _myVote = id;
+                SendVote(id, start);
+            };
+            Session.Announced += (t, big) => Ui.Hud.Announce(t, big);
             Session.Announced += (t, big) =>
             {
                 _said.Add((t, big, Time.unscaledTime + (big ? 2.5f : 4f)));
@@ -51,6 +63,9 @@ namespace SmuckoDome.App
                 _menu = !_menu;
             if (kb != null && kb.vKey.wasPressedThisFrame && Session.State == "intro")
                 Session.AskPrematch("ready");
+            else if (kb != null && kb.vKey.wasPressedThisFrame && Session.State == "play" && SmuckoDome.Game.UI.EndVoteModel.From(Session.LastHud).On
+                && !(Session.PrematchN?.Clock.Practicing ?? false))
+                Session.AskEndMatch();   // game.gd:481: in a match, Vote agrees to the BACK TO THE YARD vote
             if (kb != null && kb.tabKey.wasPressedThisFrame)
                 _free = !_free;
             bool wantFree = _menu || _free || (Panel && Session.State != "play") || (Session.ModeId == "lobby" && _free)
@@ -60,6 +75,34 @@ namespace SmuckoDome.App
             if (wantFree && Cursor.lockState == CursorLockMode.Locked)
                 Cursor.lockState = CursorLockMode.None;
             Cursor.visible = Cursor.lockState != CursorLockMode.Locked;
+            UiTick();
+        }
+
+        /// <summary>The screens from what this peer knows (hud.gd set_hud / prematch_hud.gd show_hud).</summary>
+        void UiTick()
+        {
+            if (Ui == null)
+                return;
+            var mode = Session.Mode;
+            bool playing = Session.State == "play" && Session.ModeId != "lobby";
+            Ui.Hud.Tick();
+            SmuckoDome.Game.UI.UiStyle.Show(Ui.Hud.Root, playing && !_menu);
+            if (playing)
+                Ui.Hud.Set(SmuckoDome.Game.UI.ModeHudView.Describe(Session.LastHud), mode?.OwnTopBar ?? false);
+            var pv = Session.PrematchView;
+            var h = pv?.H ?? new SmuckoDome.Core.Gd.GdDict<string, object?>();
+            int me = Session.Net.MyId;
+            string NameOf(int pid) => Session.Roster.Players.TryGetValue(pid, out var e) ? e.Name
+                : Session.PlayersByPeer.TryGetValue(pid, out var p) && p is SmuckoDome.Game.Entities.PlayerBody pb ? pb.PName : "?";
+            bool screen = Session.State == "intro" && pv != null && pv.Open && h.Count > 0;
+            SmuckoDome.Game.UI.UiStyle.Show(Ui.Prematch.Root, screen && !_menu);
+            if (screen)
+                Ui.Prematch.Set(SmuckoDome.Game.UI.PrematchModel.From(h, true, Session.ModeId, Session.Modes, mode, me, Session.Roster.IAmHost, false, NameOf));
+            Ui.Practice.Set(SmuckoDome.Game.UI.PracticeModel.From(Session.State == "play" ? h : new SmuckoDome.Core.Gd.GdDict<string, object?>(), me));
+            bool vote = Session.ModeId == "lobby" && !_menu && Cursor.lockState != CursorLockMode.Locked;
+            SmuckoDome.Game.UI.UiStyle.Show(Ui.Vote.Root, vote);
+            if (vote)
+                Ui.Vote.Set(SmuckoDome.Game.UI.VoteBoardModel.From(Session.Modes, _myVote, Session.Roster.IAmHost));
         }
 
         bool _free;
@@ -84,14 +127,12 @@ namespace SmuckoDome.App
             // announcements
             float y = h * 0.18f;
             _said.RemoveAll(s => s.Until < Time.unscaledTime);
-            foreach (var s in _said)
+            foreach (var s in Ui != null ? new List<(string Text, bool Big, float Until)>() : _said)
             {
                 GUI.Label(new Rect(0, y, w, s.Big ? 56 : 30), s.Text, s.Big ? _big : _mid);
                 y += s.Big ? 56 : 30;
             }
             GUI.Label(new Rect(10, h - 30, w, 26), GdLine(), _mid);
-            if (Session.State == "play" && Session.ModeId != "lobby" && !(Session.Mode?.OwnTopBar ?? false))
-                SmuckoDome.Game.UI.ModeHudView.Draw(Session.LastHud);   // (S-UI-HUD: the mode's top bar)
             if (_menu)
             {
                 Menu(w, h);
@@ -101,10 +142,12 @@ namespace SmuckoDome.App
                 Card(w, h);
             else if (TabHeld && Session.State == "play")
                 TabCardView(w, h);
-            else if (Session.State == "intro")
+            else if (Session.State == "intro" && Ui == null)
                 Ready(w, h);
-            else if (Session.ModeId == "lobby")
+            else if (Session.ModeId == "lobby" && Ui == null)
                 Vote(w, h);
+            else if (Session.ModeId == "lobby" && Cursor.lockState == CursorLockMode.Locked)
+                GUI.Label(new Rect(w - 330, 10, 320, 30), "Tab: the VOTE board", _mid);
         }
 
         /// <summary>Hold Tab: the how-to-play card (hud.gd:945-961; not on the results card or the pre-round intro).</summary>
@@ -139,7 +182,7 @@ namespace SmuckoDome.App
             GUILayout.Label("SMUCKODOME (Unity slice)", _mid);
             if (GUILayout.Button("Resume", GUILayout.Height(40)))
                 _menu = false;
-            if (Session.Mode != null && Session.ModeId != "lobby" && Session.Roster.IAmHost && GUILayout.Button("Back to the yard (host)", GUILayout.Height(30)))
+            if (Session.Mode != null && Session.ModeId != "lobby" && GUILayout.Button(Session.Roster.IAmHost ? "Back to the yard (host)" : "Back to the yard (vote)", GUILayout.Height(30)))
             {
                 Session.AskEndMatch();
                 _menu = false;

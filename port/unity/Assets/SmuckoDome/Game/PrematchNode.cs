@@ -4,6 +4,7 @@ using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Modes;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Core.Settings;
+using SmuckoDome.Game.Modes;
 
 namespace SmuckoDome.Game
 {
@@ -26,8 +27,12 @@ namespace SmuckoDome.Game
         public double GoT = -1;
         public int ReadyN, Humans;
         public bool MeReady;
-        public void Write(NetWriter w) { w.Bool(Open); w.String(State); w.String(Mode); w.Double(Clock); w.Double(GoT); w.VarInt(ReadyN); w.VarInt(Humans); w.Bool(MeReady); }
-        public void Read(NetReader r) { Open = r.Bool(); State = r.String(); Mode = r.String(); Clock = r.Double(); GoT = r.Double(); ReadyN = (int)r.VarInt(); Humans = (int)r.VarInt(); MeReady = r.Bool(); }
+        /// <summary>S-UI-10..15: prematch.gd:909-930 hud() ({"t", "ready", "people", "bots", "n", "go", "why", "most", "pin", "offer",
+        /// "acting", "take", "after", "pv_used", "auto", "pv", "sug", "teams", "set"} plus "rows": each shown settings row as the
+        /// screen draws it) while the screen is up; practice_hud() (:897-907) while practising; else empty.</summary>
+        public GdDict<string, object?> H = new GdDict<string, object?>();
+        public void Write(NetWriter w) { w.Bool(Open); w.String(State); w.String(Mode); w.Double(Clock); w.Double(GoT); w.VarInt(ReadyN); w.VarInt(Humans); w.Bool(MeReady); w.Var(ModeHudMsg.Wire(H)); }
+        public void Read(NetReader r) { Open = r.Bool(); State = r.String(); Mode = r.String(); Clock = r.Double(); GoT = r.Double(); ReadyN = (int)r.VarInt(); Humans = (int)r.VarInt(); MeReady = r.Bool(); H = r.Var() as GdDict<string, object?> ?? new GdDict<string, object?>(); }
     }
 
     /// <summary>
@@ -400,6 +405,12 @@ namespace SmuckoDome.Game
             if (Restarting || Returning || AfterPractice)
                 return true;
             PracticeT -= dt;
+            _hudT -= dt;
+            if (_hudT <= 0.0)
+            {
+                _hudT = 0.2;
+                SendHud();   // (game.gd:407-408: the practice badge rides the HUD)
+            }
             var roster = Roster();
             foreach (int pid in Clock.EpYes.Keys())
                 if (!roster.Contains(pid))
@@ -550,9 +561,103 @@ namespace SmuckoDome.Game
 
         public void Ask(int pid, string what) => Clock.Ask(pid, what);
 
+        static List<object?> Ids(IEnumerable<int> pids)
+        {
+            var o = new List<object?>();
+            foreach (int p in pids) o.Add((long)p);
+            return o;
+        }
+
+        static long Ceil(double t) => t >= 0.0 ? (long)Math.Ceiling(t) : -1;
+
+        /// <summary>prematch.gd:909-930 hud(), plus "rows" (the shown settings rows: id, label, the value's label, help,
+        /// votable; a Godot client read them from its own copy of the schema).</summary>
+        public GdDict<string, object?> HudDict()
+        {
+            var hs = Clock.Humans();
+            var bots = new List<int>();
+            foreach (int pid in Roster())
+                if (IsBot(pid)) bots.Add(pid);
+            var h = new GdDict<string, object?>
+            {
+                ["t"] = (long)Math.Max(0, Math.Ceiling(Clock.ClockLeft())), ["ready"] = Ids(Clock.Ready.Keys()), ["people"] = Ids(hs), ["bots"] = Ids(bots),
+                ["n"] = (long)hs.Count, ["go"] = Ceil(Clock.GoT), ["why"] = Clock.GoWhy, ["most"] = Clock.MostOn, ["pin"] = Ceil(Clock.PracInT),
+                ["offer"] = Clock.Allowed, ["acting"] = (long)Clock.ActingHost, ["take"] = Ids(Clock.Take.Keys()), ["after"] = Clock.PostPractice,
+                ["pv_used"] = Clock.PvUsed, ["auto"] = Clock.Auto,
+            };
+            if (Clock.PvT >= 0.0)
+                h["pv"] = new GdDict<string, object?> { ["by"] = (long)Clock.PvBy, ["yes"] = Ids(Clock.PvYes.Keys()), ["no"] = Ids(Clock.PvNo.Keys()), ["t"] = Ceil(Clock.PvT) };
+            if (Clock.Suggestions.Count > 0)
+            {
+                var sg = new List<object?>();
+                foreach (var x in Clock.Suggestions)
+                    sg.Add(new GdDict<string, object?> { ["pid"] = (long)x.Pid, ["row"] = x.Row, ["value"] = x.Value });
+                h["sug"] = sg;
+            }
+            var m = _s.Mode;
+            if (m != null && m.TeamPlan.Count > 0 && _s.Modes.MetaOf(_s.ModeId) is ModeMeta meta && (meta.Type.Contains("Teams") || meta.Type == "Crews"))
+            {
+                var tp = new GdDict<string, object?>();
+                foreach (var kv in m.TeamPlan) tp[kv.Key.ToString()] = (long)kv.Value;
+                foreach (var kv in m.Teams)   // (the mode's own teams win: people who joined after the plan)
+                    if (R.Players.Has(kv.Key)) tp[kv.Key.ToString()] = (long)kv.Value;
+                h["teams"] = tp;
+            }
+            h["set"] = Store.Hud(hs, "");
+            var rows = new List<object?>();
+            var vals = Store.Settled(hs);
+            foreach (var r in Store.Rows())
+            {
+                if (!SettingsSchema.Shown(r, vals))
+                    continue;
+                vals.TryGetValue(r.Id, out var v);
+                // prematch_hud.gd:1140-1164 step_row: the neighbouring choices (a client sends "set:" / "suggest:" with them)
+                var ch = Schema.Choices(_s.ModeId, r, hs.Count);
+                int at = -1;
+                for (int i = 0; i < ch.Count; i++)
+                    if (SettingsSchema.Same(ch[i].Value, v)) at = i;
+                string Txt(object? x) => x is bool bx ? (bx ? "true" : "false") : Convert.ToString(x, System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                rows.Add(new GdDict<string, object?>
+                {
+                    ["id"] = r.Id, ["label"] = r.Label, ["value"] = Schema.LabelOf(_s.ModeId, r, v), ["help"] = r.Help, ["votable"] = r.Votable,
+                    ["adv"] = r.Advanced,
+                    ["prev"] = ch.Count > 0 ? Txt(ch[(at - 1 + ch.Count) % ch.Count].Value) : "",
+                    ["next"] = ch.Count > 0 ? Txt(ch[(at + 1) % ch.Count].Value) : "",
+                });
+            }
+            h["rows"] = rows;
+            return h;
+        }
+
+        /// <summary>prematch.gd:897-907 practice_hud.</summary>
+        public GdDict<string, object?> PracticeDict()
+        {
+            var hs = Clock.Humans();
+            long y = 0;
+            foreach (int pid in hs)
+                if (Clock.EpYes.Has(pid)) y++;
+            var h = new GdDict<string, object?>
+            {
+                ["t"] = (long)Math.Max(0, Math.Ceiling(PracticeT)), ["n"] = (long)hs.Count, ["back"] = Ceil(Clock.BackT), ["go"] = Ceil(Clock.GoT),
+                ["why"] = Clock.GoT >= 0.0 ? Clock.GoWhy : BackWhy,
+            };
+            h["ep"] = Clock.EpT >= 0.0 ? new GdDict<string, object?> { ["yes"] = Ids(Clock.EpYes.Keys()), ["y"] = y, ["t"] = Ceil(Clock.EpT) } : new GdDict<string, object?>();
+            h["practice"] = true;
+            return h;
+        }
+
+        /// <summary>The host's own copy of the last pre-match message (clients: GameSession.LastPrematch).</summary>
+        public PrematchHudMsg? HostView;
+
         void SendHud()
         {
             bool open = _s.State == "intro";
+            var hd = open ? HudDict() : Clock.Practicing ? PracticeDict() : new GdDict<string, object?>();
+            HostView = new PrematchHudMsg
+            {
+                Open = open, State = _s.State, Mode = _s.ModeId, Clock = Clock.ClockLeft(), GoT = Clock.GoT,
+                ReadyN = Clock.ReadyPeople(), Humans = Clock.Humans().Count, MeReady = Clock.Ready.Has(1), H = hd,
+            };
             foreach (int pid in R.Players.Keys())
             {
                 if (pid == 1)
@@ -560,7 +665,7 @@ namespace SmuckoDome.Game
                 var m = new PrematchHudMsg
                 {
                     Open = open, State = _s.State, Mode = _s.ModeId, Clock = Clock.ClockLeft(), GoT = Clock.GoT,
-                    ReadyN = Clock.ReadyPeople(), Humans = Clock.Humans().Count, MeReady = Clock.Ready.Has(pid),
+                    ReadyN = Clock.ReadyPeople(), Humans = Clock.Humans().Count, MeReady = Clock.Ready.Has(pid), H = hd,
                 };
                 _s.Net.ToPeer(pid, m, Delivery.Reliable);
             }
