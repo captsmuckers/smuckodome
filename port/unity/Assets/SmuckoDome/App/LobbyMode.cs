@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using SmuckoDome.Core.Bots;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Net;
+using SmuckoDome.App.Yard;
+using SmuckoDome.Core.Modes;
 using SmuckoDome.Core.Yard;
 using SmuckoDome.Game;
+using SmuckoDome.Game.Entities;
 using SmuckoDome.Game.Modes;
 using SmuckoDome.Game.Space;
 using UnityEngine;
@@ -13,13 +16,16 @@ using Vec3 = System.Numerics.Vector3;
 namespace SmuckoDome.App
 {
     /// <summary>
-    /// "lobby", THE YARD (scripts/modes/lobby.gd): a flat 80 x 80 m yard, players in the base spawn grid, filler-free
-    /// bots wander (bots.gd:144-146), and the VOTE, all of it in Core <see cref="YardVote"/> (lobby.gd:6-35, 660-938,
+    /// "lobby", THE YARD (scripts/modes/lobby.gd): the hub every session starts in after the SERVER screen and comes
+    /// back to after a match. The yard's scenery (<see cref="YardLayout"/>: fence and hard walls, house, trees, garage
+    /// and kart track, hoop, bowling lane, throw games, toy rack, trampoline), its toys and games (<see cref="Courts"/>,
+    /// <see cref="Throws"/>, <see cref="Toys"/> over the Core rules), the HUD rows and prompt line (Core
+    /// <see cref="YardHud"/>), unstuck, and the VOTE, all of it in Core <see cref="YardVote"/> (lobby.gd:6-35, 660-938,
     /// golden yard_vote): cast, names and LENGTH / player-range tags, TOWER WARS types, filters and Random votes, Start
     /// now, the 20 s window and 5 s countdown, the winner. The list is Godot's GAMES plus every other mode this build
     /// registers (as add-on rows from its META), limited to what the build has (YardVote.Installed).
-    /// TODO-L2: the vote menu UI and HUD rows (lobby.gd:1000-1020), the yard's houses, toys, courts, casino,
-    /// wardrobe, board, the BOTS ON/OFF box (P4-YARD cards, port/PHASE4.md section 6).
+    /// Still to come (PHASE4 6.1): the vote menu UI (P4-YARD-07), the BOTS box (09), hats and the Hall of Fame text
+    /// (16), the MIRROR button and shop (17), the balloon lift / paint / rockets on the kinematic player (13), the casino.
     /// </summary>
     public sealed class LobbyMode : ModeBase
     {
@@ -41,31 +47,74 @@ namespace SmuckoDome.App
         /// <summary>Labs: what the last closed vote picked and how (lobby.gd:872, the LAB line's fields).</summary>
         public GdDict<string, object?>? LastResult;
 
-        public override void Configure() => Title = "THE YARD";
-
-        public override void BuildStatic()
+        /// <summary>lobby.gd:66-72 _init.</summary>
+        public override void Configure()
         {
-            var go = new GameObject("yard_ground");
-            go.transform.SetParent(transform, false);
-            var box = go.AddComponent<BoxCollider>();
-            box.size = new Vector3(Half * 2f, 0.5f, Half * 2f);
-            go.transform.position = GdSpace.ToUnity(new Vec3(0, -0.25f, 0));
-            if (!Application.isBatchMode)
-            {
-                var vis = GameObject.CreatePrimitive(PrimitiveType.Plane);   // (10 x 10 m)
-                Destroy(vis.GetComponent<Collider>());
-                vis.name = "yard_grass";
-                vis.transform.SetParent(go.transform, false);
-                vis.transform.localPosition = new Vector3(0, 0.25f, 0);
-                vis.transform.localScale = new Vector3(Half * 0.2f, 1f, Half * 0.2f);
-            }
+            Title = "THE YARD";
+            CamDist = 8.0;
+            CamPitch = -20.0;
+            SpawnCenter = new Vec3(0, 1.3f, 4);
+            CamOffset = new Vec3(0, 11, 11);
         }
 
+        /// <summary>The yard's parts (lobby.gd:43-46 PARTS, without the casino, the labs and the BOTS box for now).</summary>
+        public YardWorld World = null!;
+        public Courts Courts = null!;
+        public Throws Throws = null!;
+        public Toys Toys = null!;
+        YardPart[] _parts = Array.Empty<YardPart>();
+        /// <summary>Seconds since the yard started (the balloons' wobble clock).</summary>
+        public double Clock;
+
+        /// <summary>lobby.gd:75-154 build_static.</summary>
+        public override void BuildStatic()
+        {
+            YardLayout.Build(this);
+            World = new YardWorld(this);
+            Courts = new Courts(this, World);
+            Throws = new Throws(this, World);
+            Toys = new Toys(this, World);
+            _parts = new YardPart[] { Toys, Courts, Throws };   // (lobby.gd:241 tick order: toys, courts, throws)
+            foreach (var pt in _parts)
+                pt.Build();
+        }
+
+        /// <summary>lobby.gd:167-183 server_start: the parts' toys, then the loose junk (trash cans, two big balls, a
+        /// stack of boxes, three dummies).</summary>
         public override void ServerStart()
         {
             if (Game is GameSession gs)
                 gs.VoteIn += OnVoteMsg;
+            foreach (var pt in _parts)
+                pt.ServerStart();
+            for (int i = 0; i < 3; i++)
+                Game.Spawn("prop", new Vec3(-4 + i * 0.9f, 0.5f, 12), 0f, Data(new GdDict<string, object?> { ["name"] = "Trash Can",
+                    ["parts"] = new List<object?> { Shape("cyl", 0.35, 0.9, 0.4, 0.45, 0.4) }, ["mass"] = 6.0, ["fragility"] = 0.0, ["model"] = "furniture/trashcan" }));
+            Game.Spawn("prop", new Vec3(3, 1, 2), 0f, Data(new GdDict<string, object?> { ["parts"] = new List<object?> { Shape("sphere", 0.45, 0, 1, 0.3, 0.3) },
+                ["mass"] = 1.0, ["bounce"] = 0.8, ["fragility"] = 0.0 }));
+            Game.Spawn("prop", new Vec3(-3, 1, 2), 0f, Data(new GdDict<string, object?> { ["parts"] = new List<object?> { Shape("sphere", 0.45, 0, 0.3, 0.5, 1) },
+                ["mass"] = 1.0, ["bounce"] = 0.8, ["fragility"] = 0.0 }));
+            for (int i = 0; i < 6; i++)
+                Game.Spawn("prop", new Vec3(16 + (i % 3) * 0.6f, 0.3f + (i / 3) * 0.55f, 4), 0f, Data(new GdDict<string, object?> {
+                    ["size"] = new List<object?> { 0.5, 0.5, 0.5 }, ["color"] = new List<object?> { 0.7, 0.55, 0.35 }, ["mass"] = 5.0, ["fragility"] = 0.0,
+                    ["model"] = "furniture/cardboardBoxClosed" }));
+            for (int i = 0; i < 3; i++)
+            {
+                var body = Shape("cyl", 0.18, 0.5, 0.2, 0.4, 0.9);
+                var head = Shape("sphere", 0.16, 0, 1, 0.85, 0.7);
+                head["offset"] = new List<object?> { 0.0, 0.35, 0.0 };
+                var hat = Shape("cyl", 0.02, 0.35, 0.9, 0.1, 0.1);
+                hat["offset"] = new List<object?> { 0.0, 0.6, 0.0 };
+                hat["nocol"] = true;
+                Game.Spawn("prop", new Vec3(-8 + i * 1.5f, 0.4f, 15), 0f, Data(new GdDict<string, object?> {
+                    ["parts"] = new List<object?> { body, head, hat }, ["mass"] = 3.0, ["fragility"] = 0.0 }));
+            }
         }
+
+        static SpawnData Data(GdDict<string, object?> d) => new SpawnData { Values = d };
+
+        static GdDict<string, object?> Shape(string shape, double r, double h, double cr, double cg, double cb)
+            => new GdDict<string, object?> { ["shape"] = shape, ["radius"] = r, ["height"] = h, ["color"] = new List<object?> { cr, cg, cb } };
 
         void OnDestroy()
         {
@@ -85,11 +134,132 @@ namespace SmuckoDome.App
 
         public override InputFrame? BotInput(int pid, double t) => BotRules.Wander(pid, t);
 
+        /// <summary>lobby.gd:197-245 server_tick (the vote, then the parts).</summary>
         public override void ServerTick(double dt)
         {
             base.ServerTick(dt);
+            Clock += dt;
             Tally(dt);
+            foreach (var pt in _parts)
+                pt.Tick(dt);
         }
+
+        // ------------------------------------------------------------------ HUD, prompt, boards (Core YardHud)
+
+        /// <summary>courts.gd _c_boards: BEST STREAK by the hoop, LAST ROLL by the lane (server copy; the board faces
+        /// show it when 3D text lands, TODO-L2).</summary>
+        public string HoopBoard = "BEST STREAK\n-", LaneBoard = "LAST ROLL\n-";
+        public void SetCourtBoards(string hoop, string lane)
+        {
+            HoopBoard = hoop;
+            LaneBoard = lane;
+        }
+
+        /// <summary>The parts' _c_me values per player ("throws": {"pts"}), sent with the HUD rows as "me".</summary>
+        readonly GdDict<int, GdDict<string, object?>> _me = new GdDict<int, GdDict<string, object?>>();
+        public void SetMe(int pid, string part, IReadOnlyList<KeyValuePair<string, object>> d)
+        {
+            if (!_me.TryGetValue(pid, out var m))
+                _me[pid] = m = new GdDict<string, object?>();
+            foreach (var kv in d)
+                m[kv.Key] = kv.Value;
+        }
+
+        /// <summary>lobby.gd:993-1016 hud (Core YardHud.Hud), plus "me" (the toys' and throws' _c_me per player:
+        /// balloons, paint, the cornhole tally) for each client's own prompt line.</summary>
+        public override HudData Hud()
+        {
+            var h = YardHud.Hud(Vote, HostName(), PNameOf);
+            var me = new GdDict<string, object?>();
+            foreach (var kv in Game.PlayersByPeer)
+            {
+                int pid = kv.Key;
+                var d = _me.TryGetValue(pid, out var m) ? m.Duplicate() : new GdDict<string, object?>();
+                if (Toys != null)
+                {
+                    d["bal"] = (long)Toys.R.BalloonsOf(pid);
+                    var g = kv.Value?.GrabTarget;
+                    if (g != null && g.Meta.TryGetValue("slot", out var sv) && Toys.R.Ammo.TryGetValue((int)GdVar.Int(sv), out var am))
+                        d["ammo"] = (long)am;
+                }
+                me[pid.ToString(System.Globalization.CultureInfo.InvariantCulture)] = d;
+            }
+            var votes = new GdDict<string, object?>();
+            foreach (var kv in h.Votes)
+                votes[kv.Key] = new List<object?>(kv.Value);
+            return new HudData
+            {
+                Title = h.Title, Timer = h.Timer, Lines = h.Lines, Center = h.Center,
+                Extra = new GdDict<string, object?> { ["chips"] = h.Chips, ["host_tag"] = h.HostTag, ["voted"] = h.Voted, ["votes"] = votes, ["me"] = me },
+            };
+        }
+
+        string HostName()
+        {
+            foreach (var kv in Game.Roster.Players)
+                if (Game.Roster.IsHost(kv.Key))
+                    return kv.Value.Name;
+            return "";
+        }
+
+        /// <summary>lobby.gd:950-966 prompt_for (client): the toy in your hands (from your net flags, as part.gd
+        /// held_by) and the "me" values from the HUD. The mirror-booth line is gone: the corner has a MIRROR button.</summary>
+        public override string PromptFor(IPlayer p)
+        {
+            string held = "";
+            int flags = p.NetFlags;
+            if ((flags & 1) != 0 && Game.Entities.TryGetValue(flags >> 8, out var e) && e != null && e.Valid)
+                held = e is PropBody pb && pb.Data.TryGetValue("toy", out var t) && t is string ts ? ts : "";
+            GdDict<string, object?>? me = null;
+            if (Game is GameSession gs && gs.LastHud != null && gs.LastHud.Extra.TryGetValue("me", out var mv) && mv is GdDict<string, object?> all
+                && all.TryGetValue(p.PeerId.ToString(System.Globalization.CultureInfo.InvariantCulture), out var mine))
+                me = mine as GdDict<string, object?>;
+            if (Toys == null)
+                return "";
+            var pos = p.Position;
+            return YardHud.PromptFor(new Vec3(float.NaN), Toys.Prompt(held, pos, me), Courts.Prompt(held, pos, me), Throws.Prompt(held, pos, me));
+        }
+
+        // ------------------------------------------------------------------ toy hooks (lobby.gd:968-990, no casino)
+
+        /// <summary>lobby.gd:975-978 on_slap -&gt; toys.gd:339-341: a slap pops one of the victim's balloons.</summary>
+        public override void OnSlap(IPlayer a, IEntity b)
+        {
+            if (b is IPlayer bp)
+                OnSlapBalloons(a.PeerId, bp);
+        }
+
+        /// <summary>lobby.gd:971-972 on_tool -&gt; toys.</summary>
+        public override void OnTool(IPlayer p, IEntity tool, double dt) => Toys?.OnTool(p, tool, dt);
+
+        /// <summary>lobby.gd:986-987 on_splat -&gt; toys (rockets).</summary>
+        public override void OnSplat(IProp prop, IEntity body) => Toys?.OnSplat(prop);
+
+        public void OnSlapBalloons(int by, IPlayer victim)
+        {
+            if (Toys != null && Toys.R.BalloonsOf(victim.PeerId) > 0)
+                Toys.R.Pop(World.Player(victim.PeerId)!, by);
+        }
+
+        // ------------------------------------------------------------------ unstuck (lobby.gd:1037-1063, yard half)
+
+        /// <summary>casino/layout.gd:43 OUTSIDE: where you come out of the cellar (an unstuck candidate in the yard).</summary>
+        public static readonly Vec3 CasinoOutside = new Vec3(9.6f, 1.0f, -15.6f);
+
+        /// <summary>lobby.gd:1037-1049 unstuck_point (the yard: no casino yet): the nearest yard spot with floor and room.</summary>
+        public override Vec3 UnstuckPoint(IPlayer p)
+        {
+            var cands = new List<Vec3>();
+            for (int i = 0; i < 8; i++)
+                cands.Add(SpawnPoint(p.PeerId, i));
+            cands.AddRange(new[] { CasinoOutside, new Vec3(20, 1.0f, 3), new Vec3(-8, 1.0f, 12), new Vec3(0, 1.0f, 16) });
+            var here = p.Position;
+            GdSort.Custom(cands, (a, b) => Vec3.Distance(a, here) < Vec3.Distance(b, here));
+            return SafeSpot(p, cands);
+        }
+
+        /// <summary>lobby.gd:1052-1057 unstuck (no casino seats yet): respawn there.</summary>
+        public override void Unstuck(IPlayer p, Vec3 at) => Respawn(p, at);
 
         // ------------------------------------------------------------------ the vote (Core YardVote)
 
