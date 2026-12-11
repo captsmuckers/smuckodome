@@ -49,17 +49,26 @@ exc=$(grep -hE "Exception|NullReference|error CS" "$LOGD"/*.log | sort | uniq -c
 mode_line=$(grep -m1 -hE "\] Mode: " "$LOGD/server.log" | sed "s/^.*\] Mode: /Mode: /")
 card=$(grep -h "Results card:" "$LOGD/server.log" | head -1 | sed 's/^.*Results card: //')
 cards_ok=1
+# a card the server wrote only after every client had left (the match ended because they quit: Deadline's wipe)
+# reached nobody: nothing to compare
+card_n=$(grep -n "Results card:" "$LOGD/server.log" | head -1 | cut -d: -f1)
+left_n=$(grep -n " left\.$" "$LOGD/server.log" | tail -1 | cut -d: -f1)
+left_c=$(grep -c " left\.$" "$LOGD/server.log")
+late=0
+[[ -n $card && -n $left_n && $left_c -ge $BOTS && $card_n -gt $left_n ]] && late=1
 for i in $(seq 1 "$BOTS"); do
+	[[ $late == 1 ]] && break
 	c=$(grep -h "Results card:" "$LOGD/bot$i.log" | head -1 | sed 's/^.*Results card: //')
 	[[ "$c" == "$card" ]] || cards_ok=0
 done
 echo "$mode_line   joined: $joined (want $BOTS)"
-[[ -n $card ]] && echo "results card: $card (every client: $([[ $cards_ok == 1 ]] && echo same || echo DIFFERENT))"
+[[ -n $card && $late == 1 ]] && echo "results card: $card (after every client left: not compared)"
+[[ -n $card && $late == 0 ]] && echo "results card: $card (every client: $([[ $cards_ok == 1 ]] && echo same || echo DIFFERENT))"
 [[ -n $exc ]] && { echo "exceptions:"; echo "$exc"; }
 echo "logs: $LOGD"
 ok=1
 [[ $joined -ge $BOTS && -z $exc ]] || ok=0
 [[ -n $card && $cards_ok == 0 ]] && ok=0
-[[ $CARD == 1 && -z $card ]] && { echo "no results card within ${SECS}s"; ok=0; }
+[[ $CARD == 1 && ( -z $card || $late == 1 ) ]] && { echo "no results card within ${SECS}s"; ok=0; }
 [[ $ok == 1 ]] && { echo "SMOKE OK"; exit 0; }
 echo "SMOKE FAIL"; exit 1
