@@ -260,6 +260,15 @@ namespace SmuckoDome.Core.Tests.LunchWars
             public void OnCast(int pid, int slot) => Rec("on_cast", pid, slot);
 
             // ---- bots and pings (lunch_bots.gd's FakeButtons and recorded ping shims)
+            public long InputButtons(int pid) => Inputs.TryGetValue(pid, out var i) ? i.B ?? 0 : 0;
+            public Vector3? InputAim(int pid) => Inputs.TryGetValue(pid, out var i) ? i.A : null;
+            public Vector3? InputOrigin(int pid) => null;
+            public void SetInputAim(int pid, Vector3 aim)
+            {
+                var i = Inputs.Get(pid, null!) ?? new WInput();
+                i.A = aim;
+                Inputs[pid] = i;
+            }
             public void SetInputs(int pid, Vector2 m, Vector2 r, Vector3 a, long b) => Inputs[pid] = new WInput { M = m, R = r, A = a, B = b };
             public Vector3 ButtonPos(string key)
             {
