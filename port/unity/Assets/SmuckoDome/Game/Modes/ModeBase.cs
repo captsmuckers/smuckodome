@@ -324,8 +324,35 @@ namespace SmuckoDome.Game.Modes
         public virtual string UnstuckAllowed(IPlayer p) => "";
         public virtual void Unstuck(IPlayer p, Vec3 at) => Respawn(p, at);
         public virtual string DebugSummary(IPlayer p) => "";
-        public Vec3 SafeSpot(IPlayer p, List<Vec3> cands) => throw new NotImplementedException();
-        public Vec3? StandingSpot(IPlayer p, Vec3 c) => throw new NotImplementedException();
+        /// <summary>mode.gd:762-768 safe_spot: the first candidate with solid floor under it (above kill_y) and room for a
+        /// body, lifted to stand on that floor. None fits: the first one, unchanged.</summary>
+        public Vec3 SafeSpot(IPlayer p, List<Vec3> cands)
+        {
+            foreach (var c in cands)
+            {
+                var at = StandingSpot(p, c);
+                if (at != null)
+                    return at.Value;
+            }
+            return cands.Count > 0 ? cands[0] : SpawnCenter;
+        }
+
+        /// <summary>mode.gd:773-797 standing_spot: c moved onto the floor below it (from 1.5 m above down to 8 m below),
+        /// or null if there is no floor or a body (capsule r 0.36, h 1.6) wouldn't fit there. Loose props don't count.</summary>
+        public Vec3? StandingSpot(IPlayer p, Vec3 c)
+        {
+            var ex = new List<int>();
+            foreach (var o in Players())
+                ex.Add(o.Eid);
+            var hit = Game.Physics.Ray(c + Vec3.UnitY * 1.5f, c - Vec3.UnitY * 8.0f, 1, ex);
+            if (hit == null || hit.Value.Position.Y < KillY + 1.0 || hit.Value.Normal.Y < 0.6f)
+                return null;
+            var at = hit.Value.Position + Vec3.UnitY * 1.0f;
+            foreach (var h in Game.Physics.Capsule(at + Vec3.UnitY * 0.05f, 0.36f, 1.6f, 1, ex, 8))
+                if (!h.IsRigid)
+                    return null;   // inside a wall / static thing (loose props get pushed aside, that's fine)
+            return at;
+        }
 
         // ------------------------------------------------------------------ world buttons (mode.gd:801-844)
         /// <summary>The mode's world buttons (made on first use; create them in BuildStatic so every peer has them).</summary>
