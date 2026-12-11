@@ -95,6 +95,7 @@ namespace SmuckoDome.Game
             _kinds["kinematic"] = go => go.AddComponent<KinematicBody>();
             _kinds["vehicle"] = go => go.AddComponent<VehicleBody>();
             Physics = new SessionPhysics(_phys);
+            Wallets = new Economy.WalletNet(net, roster, name);
             TapeSys = new World.TapeSystem(this);
             Snaps = new SnapshotSystem(net, CollectSnap, () => Mode != null && Mode.NetZones,
                 pid => Mode != null ? Mode.PeerZone(pid) : "", IsConnected, eid => Entities.TryGetValue(eid, out var e) ? e as IPuppet : null);
@@ -148,14 +149,19 @@ namespace SmuckoDome.Game
             net.Register<EndAskMsg>(MessageIds.AskEndMatch);
             net.Register<ModeHudMsg>(MessageIds.ModeHud);
             net.Register<TeamsMsg>(MessageIds.Teams);
+            Economy.WalletNet.RegisterMessages(net);
             net.Register<SfxMsg>(MessageIds.Sfx);
         }
 
         /// <summary>Add an entity kind (game.gd:19-24 KINDS). "prop" is built in; "player" arrives with PlayerBody.</summary>
         public void RegisterKind(string kind, Func<GameObject, EntityBase> make) => _kinds[kind] = make;
 
+        /// <summary>P4-YARD-17b: Smuckbucks and the shop (net.gd:602-730).</summary>
+        public readonly Economy.WalletNet Wallets;
+
         public void Dispose()
         {
+            Wallets.Dispose();
             for (int i = 0; i < _subs.Count; i++)
                 _subs[i].Dispose();
             _subs.Clear();

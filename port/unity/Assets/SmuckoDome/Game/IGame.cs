@@ -93,6 +93,9 @@ namespace SmuckoDome.Game
         public string Name = "";
         public Rgba Color;
         public string Look = "";
+        /// <summary>net.gd:300 "outfit" (slot -&gt; item id): the server's copy of the wallet's (WalletNet _dress). Not
+        /// synced to clients yet: other players' hats need the character rig.</summary>
+        public GdDict<string, string> Outfit = new GdDict<string, string>();
         /// <summary>net.gd:419 is_bot: a --bot test client (always READY on the pre-match screen).</summary>
         public bool Bot;
         /// <summary>Optional "skill" a lab sets for a bot (bot_brain.gd:25-27).</summary>

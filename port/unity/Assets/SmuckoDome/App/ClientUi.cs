@@ -44,6 +44,16 @@ namespace SmuckoDome.App
                     OpenMirror();
             };
             Ui.Shop.Asked = ShopAsk;
+            ShopRequest = a =>
+            {
+                if (a.Kind == "buy") Session.Wallets.RequestBuy(a.Id);
+                else Session.Wallets.RequestWear(a.Slot, a.Id);
+            };
+            Session.Wallets.Changed += (earned, msg) =>
+            {
+                if (Ui.Shop.OnWallet(ShopWallet(), msg))
+                    SmuckoDome.Game.Audio.AudioSystem.Ui("jingle");
+            };
             Ui.Shop.Done = CloseMirror;
             Session.Announced += (t, big) => Ui.Hud.Announce(t, big);
             Session.Announced += (t, big) =>
@@ -297,6 +307,7 @@ namespace SmuckoDome.App
             _mirrorGone = 0f;
             Ui.Shop.M.MyLook = MyLook();
             Ui.Shop.M.Pad = SmuckoDome.Game.Input.InputDevices.UsingPad;
+            Ui.Shop.M.Wallet = ShopWallet();
             Ui.Shop.Open();
         }
 
@@ -345,6 +356,19 @@ namespace SmuckoDome.App
             }
             else if (a.Kind == "buy" || a.Kind == "wear")
                 ShopRequest?.Invoke(a);
+        }
+
+        /// <summary>My wallet as the shop shows it (net.gd my_wallet; empty until the server's arrives).</summary>
+        SmuckoDome.Game.UI.ClientWallet ShopWallet()
+        {
+            var w = new SmuckoDome.Game.UI.ClientWallet();
+            var m = Session.Wallets.Mine;
+            if (m == null) return w;
+            w.Coins = m.Coins;
+            w.Chips = m.Chips;
+            w.Owned.AddRange(m.Owned);
+            foreach (var kv in m.Outfit) w.Outfit[kv.Key] = kv.Value;
+            return w;
         }
 
         /// <summary>YARD-17b: buy / wear to the server's wallet (Net.shop_request_buy / shop_request_wear).</summary>

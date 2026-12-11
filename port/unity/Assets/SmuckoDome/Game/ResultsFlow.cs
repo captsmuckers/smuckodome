@@ -112,8 +112,11 @@ namespace SmuckoDome.Game
                 if (pay.Count > 0)
                     txt += "\n\n" + string.Join("\n", pay);
             }
+            g.Wallets.PayRound(m.Scoring != null ? m.Scoring.Awarded : new List<Award>());   // game.gd:434 record_round -> _pay_round
             ((IRoster)g.Roster).LogLine("Round over:\n" + txt);
-            return Results.Build(Source(g), txt, new GdDict<int, long>(), ResultsTime);
+            var paid = new GdDict<int, long>();
+            foreach (var kv in g.Wallets.LastPay) paid[kv.Key] = kv.Value;
+            return Results.Build(Source(g), txt, paid, ResultsTime);
         }
 
         /// <summary>game.gd:509-528 _end_early (the host called it).</summary>

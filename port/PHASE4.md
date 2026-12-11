@@ -2387,7 +2387,8 @@ kart and Lunch Wars. Each of the three big modes needs its exporter card done be
 most of 13 and 19. A Unity client starts in THE YARD after the SERVER screen, walks the real yard, votes, and comes back
 to it after a match. PropBody now combines bounce as Maximum (Godot adds the two bounces; against the level that is the
 prop's own: Average halved it). Open: the paint marker (13), the hoop's real throws (S-HANDS hold pose), and the PC-ok UI
-cards 08, 16, 17, 20 (07 and 09 came from the PC: VoteMenuTests 5/5, YardBotsBoxTests 1/1).
+cards 08, 16, 20 (07, 09, 17 and 17b came from the PC: VoteMenuTests 5/5, YardBotsBoxTests 1/1,
+ShopPanelTests 4/4, WalletNetTests 2/2).
 
 **Core still missing (pure):** (all done now: see above)
 - `titles.gd:28-57` `pick` (champion crown and dunce cap from the ledger).
@@ -2459,12 +2460,13 @@ it becomes a MIRROR world button (aim + LMB) that opens the look editor. The flo
 | P4-YARD-14 **DONE** | courts.gd:1-323 | App/Yard/Courts.cs (hoop, bowling lane; board text kept server-side until 3D text) | yard_hoop (drop half), yard_bowl; the hoop's real throws are OPEN (YardLabTests.HoopThrows, Ignore: the held ball rides 6 cm lower / 18 cm nearer than Godot's, S-HANDS, so the arc clips the front rim) | 05, 11 | M | VM |
 | P4-YARD-15 **DONE** | throws.gd:1-235 | App/Yard/Throws.cs (cornhole, cans) | yard_cornhole, yard_cans | 05, 11 | S | VM |
 | P4-YARD-16 | titles.gd:60-235, lobby.gd:192-200 board | App/Yard/Titles.cs (hats on bodies), Hall of Fame board label | crown | 04 | S | PC-ok |
-| P4-YARD-17 | lobby.gd:134-140 wardrobe (pad becomes a MIRROR button), shop.gd 1-295, hud.gd mirror bits | App/Yard/Mirror.cs + Game/UI/ShopPanel.cs | shop, mirror_looks | S-BTN, S-UI-00 | M | PC-ok |
+| P4-YARD-17 **DONE (PC)** | lobby.gd:134-140 wardrobe (pad becomes a MIRROR button), shop.gd 1-295, hud.gd mirror bits | App/Yard/Mirror.cs + Game/UI/ShopPanel.cs | shop, mirror_looks | S-BTN, S-UI-00 | M | PC-ok |
+| P4-YARD-17b **DONE (PC)** | net.gd:602-730 (wallet_hello, _wallet_open, shop_do, _dress, _pay_round, _send_wallet), wallet.gd:41-55 / 258-287 (token, keep_copy, my_copies) | Game/Economy/WalletNet.cs (WalletHello / ShopBuy / ShopWear / Wallet, ids 30-33), Game/Platform/UnityPlatform.cs (IFiles / ICrypto / IRunInfo / IClock), pay in ResultsFlow.Finish | shop (WalletNetTests.ShopLab = lobby.gd _shop_lab), reconnect + restore | 17, L1-26 | M | PC-ok (added 2026-12-11 by GameDev-v3: no card had the wallet layer) |
 | P4-YARD-18 **DONE** | lobby.gd:1037-1063 unstuck_point (yard half), :968-988 hooks | LobbyMode (UnstuckPoint, Unstuck, OnSlap, OnTool, OnSplat) + ModeBase.SafeSpot / StandingSpot (mode.gd:762-797) | unstuck_lobby (YardLabTests.Unstuck) | 10 | S | VM |
 | P4-YARD-19 **PART** | yard_lab.gd 1-445 | Tests/PlayMode/YardLabTests.cs (harness + 11 labs: trees, walls, unstuck, hoop drop, bowl, cornhole, cans, kart, balloon, rpg, cleanup) | itself; open: yard_paint, the hoop's real throws | 12-15 | M | VM |
 | P4-YARD-20 | lobby.gd:266-328, 494-552, 557-624 | LobbyLabTests (+ team_mix, crown, shop) | itself | 04, 16, 17 | S | PC-ok |
 
-**Size:** 20 cards (14 done, 2 in part: 13, 19): 9 S and 11 M, 9 PC-ok. About 4,700 Godot lines become roughly 3,500 C# lines
+**Size:** 21 cards with 17b (16 done, 2 in part: 13, 19): 9 S and 11 M, 9 PC-ok. About 4,700 Godot lines become roughly 3,500 C# lines
 (Core about 700, Unity about 2,000, tests about 800).
 
 **Risks:**
