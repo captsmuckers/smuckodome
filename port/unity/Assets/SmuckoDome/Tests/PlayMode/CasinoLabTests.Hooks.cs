@@ -11,7 +11,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// <summary>The tables' S-CBTN client hooks (buttons.gd:351-354 play_zone, :801-821 zone_useful, :897-899 play_label,
     /// :913-918 button_label): the Big Spin's whole wheel is a PLAY zone (aimed at from the stand, past the desk); the lounge
     /// stool's chair is one ("[LMB] Sit"), and not while I sit on it (the ray goes on through); the prize counter's hover name
-    /// follows the state (BUY THE DEALER VISOR (5,000 CHIPS)). Unity only (Godot's casino_buttons checks the same by hand).</summary>
+    /// follows the state (BUY THE DEALER VISOR (5,000 CHIPS), or WEAR / TAKE OFF when an earlier lab bought it). Unity only (Godot's casino_buttons checks the same by hand).</summary>
     public partial class CasinoLabTests
     {
         [UnityTest]
@@ -59,7 +59,7 @@ namespace SmuckoDome.Tests.PlayMode
                 B.Hover = "";
                 lab.Ok = (string)m["spin_zone"]! == "@spin|" && ((string)m["spin_card"]!).Contains("Play") && (string)m["stool_zone"]! == "@lounge|c0"
                     && ((string)m["stool_card"]!).EndsWith("Sit") && (string)m["stool_seated"]! != "@lounge|c0"
-                    && ((string)m["cage_name"]!).StartsWith("BUY THE ") && ((string)m["cage_name"]!).EndsWith(" CHIPS)") && (string)m["cage_name"]! == ((string)m["cage_label"]!).ToUpperInvariant();
+                    && (((string)m["cage_name"]!).StartsWith("BUY THE ") || ((string)m["cage_name"]!).StartsWith("WEAR THE ") || ((string)m["cage_name"]!).StartsWith("TAKE OFF THE ")) && (string)m["cage_name"]! == ((string)m["cage_label"]!).ToUpperInvariant();
                 lab.Done = true;
             }
         }, "(Unity only) spin_zone @spin|, spin_card [LMB] Play  THE BIG SPIN, stool_zone @lounge|c0, stool_card [LMB] Sit, stool_seated not c0, cage_name BUY THE ...", prebuilt: true);
