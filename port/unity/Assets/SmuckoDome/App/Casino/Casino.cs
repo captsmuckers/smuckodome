@@ -490,6 +490,14 @@ namespace SmuckoDome.App.Lobby
                 b.Facing = new Vec3(0, 0, 1);
         }
 
+        /// <summary>casino.gd:1571-1573 let_go: out of your machine without a word (UNSTUCK); your client drops the machine's
+        /// camera (CasinoLetGoMsg; the client half is CAS-23's leave_machine).</summary>
+        public void LetGo(int pid)
+        {
+            Btn.Drop(pid, false);
+            ToPeer(pid, new CasinoLetGoMsg(), Delivery.Reliable);
+        }
+
         /// <summary>casino.gd:768-778: in the casino's walls.</summary>
         public bool IsInside(IPlayer p) => L.Inside(p.Position);
 
@@ -713,6 +721,10 @@ namespace SmuckoDome.App.Lobby
         // ------------------------------------------------------------------ client handlers (every peer with the casino)
 
         public void OnMe(CasinoMeMsg m) => Me = m;
+
+        /// <summary>Client: the server let go of me (casino.gd _c_let_go). CAS-23 leaves the machine camera here.</summary>
+        public void OnLetGo() => LetGosSeen++;
+        public int LetGosSeen;
 
         public void OnResult(CasinoResultMsg m)
         {

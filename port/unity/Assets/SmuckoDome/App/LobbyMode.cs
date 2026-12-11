@@ -285,9 +285,16 @@ namespace SmuckoDome.App
         /// <summary>casino/layout.gd:43 OUTSIDE: where you come out of the cellar (an unstuck candidate in the yard).</summary>
         public static readonly Vec3 CasinoOutside = new Vec3(9.6f, 1.0f, -15.6f);
 
-        /// <summary>lobby.gd:1037-1049 unstuck_point (the yard: no casino yet): the nearest yard spot with floor and room.</summary>
+        /// <summary>lobby.gd:1037-1049 unstuck_point. Inside SMUCKO'S: back to the foot of the cellar stairs (or a step to
+        /// either side; no free exit for the 86'd). In the yard: the nearest yard spot that has floor and room.</summary>
         public override Vec3 UnstuckPoint(IPlayer p)
         {
+            if (SmuckoDome.Core.Casino.CasinoLayout.Inside(p.Position))
+            {
+                var ar = SmuckoDome.App.Lobby.Casino.ArriveRoom;
+                return SafeSpot(p, new List<Vec3> { SmuckoDome.Core.Casino.CasinoLayout.At(ar), SmuckoDome.Core.Casino.CasinoLayout.At(ar + new Vec3(1.5f, 0, 0)),
+                    SmuckoDome.Core.Casino.CasinoLayout.At(ar + new Vec3(-1.5f, 0, 0)) });
+            }
             var cands = new List<Vec3>();
             for (int i = 0; i < 8; i++)
                 cands.Add(SpawnPoint(p.PeerId, i));
@@ -297,8 +304,16 @@ namespace SmuckoDome.App
             return SafeSpot(p, cands);
         }
 
-        /// <summary>lobby.gd:1052-1057 unstuck (no casino seats yet): respawn there.</summary>
-        public override void Unstuck(IPlayer p, Vec3 at) => Respawn(p, at);
+        /// <summary>lobby.gd:1052-1058 unstuck (P4-CAS-11): a casino seat pins your body every tick, so stand up first; then
+        /// respawn there, and the machine you were at lets go of you (its camera too: the stairs are next to roulette).</summary>
+        public override void Unstuck(IPlayer p, Vec3 at)
+        {
+            var c = Casino;
+            if (c != null && c.Seats.ContainsKey(p.PeerId))
+                c.Stand(p, true);
+            Respawn(p, at);
+            c?.LetGo(p.PeerId);
+        }
 
         // ------------------------------------------------------------------ the vote (Core YardVote)
 

@@ -478,5 +478,52 @@ namespace SmuckoDome.Tests.PlayMode
             lab.Ok = area == 660 && blocked < area * 0.2 && lanesOk && (bool)m["walls_ok"]!;
             lab.Done = true;
         }, "area blackjack 660, blocked {}, walkways {back_room [], bar [], cashier [], exit [], ne_floor [], rec_room []}, overlaps {}, ok", prebuilt: true);
+
+        // ------------------------------------------------------------------ unstuck (CAS-11)
+
+        static List<object?> Arr(Vec3 v) => new List<object?> { Math.Round(v.X, 2), Math.Round(v.Y, 2), Math.Round(v.Z, 2) };
+
+        /// <summary>unstuck_casino (scripts/bugs_lab.gd:353-412, the mode half): walked in, sat on a stool, then UNSTUCK: it
+        /// stands you up and puts you at the foot of the cellar stairs, inside, standing on the floor a second later, out
+        /// of any machine (and your client is told to let go of its camera).</summary>
+        [UnityTest]
+        public IEnumerator Unstuck() => Run("unstuck_casino", 6, (lab, gs, y, me) =>
+        {
+            var m = lab.M;
+            if (lab.At(0.5))
+                m["go_in"] = y.Area.GoIn(me);
+            else if (lab.At(1.0))
+            {
+                var c = y.Casino!;
+                m["sat"] = c.Sit(me, "bar", 1, L.StoolPos(1) + Vec3.UnitY * 0.9f, Quat.Identity);
+                c.Btn.Inside[1] = ("lab", "p0");   // (and in a machine: unstuck lets go of it)
+                m["from"] = Arr(me.Position);
+                m["_let0"] = c.LetGosSeen;
+            }
+            else if (lab.At(1.5))
+            {
+                var to = y.UnstuckPoint(me);
+                y.Unstuck(me, to);
+                m["to"] = Arr(to);
+                m["at"] = Arr(me.Position);
+            }
+            else if (lab.At(2.5))
+            {
+                var c = y.Casino!;
+                var now = me.Position;
+                var hit = gs.Physics.Ray(now, now - new Vec3(0, 5, 0), 1, new[] { me.Eid });
+                double gap = hit != null ? now.Y - hit.Value.Position.Y : 99;
+                m["now"] = Arr(now);
+                m["floor_gap"] = gap;
+                var foot = L.At(Casino.ArriveRoom);
+                m["at_stairs"] = c.IsInside(me) && new System.Numerics.Vector2(now.X - foot.X, now.Z - foot.Z).Length() < 2.5f;
+                m["stood"] = !c.Seats.ContainsKey(1) && !me.Freeze;
+                m["out_of_machine"] = c.Btn.InOf(1) == null;
+                m["let_go_sent"] = c.LetGosSeen > (int)m["_let0"]!;
+                lab.Ok = (string)m["go_in"]! == "" && (bool)m["sat"]! && (bool)m["at_stairs"]! && (bool)m["stood"]! && (bool)m["out_of_machine"]!
+                    && (bool)m["let_go_sent"]! && gap < 1.6 && me.Knocked <= 0.0 && me.GrabTarget == null;
+                lab.Done = true;
+            }
+        }, "from [-12.75, 0.9, -163.75], to [0, 1, -155.6], now [0, 0.85, -155.6], floor_gap 0.85, ok");
     }
 }

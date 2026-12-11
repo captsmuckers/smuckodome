@@ -16,7 +16,7 @@ namespace SmuckoDome.App.Lobby
             PressReq = MessageIds.Casino + 5, Pressed = MessageIds.Casino + 6, EnterReq = MessageIds.Casino + 7, LeaveReq = MessageIds.Casino + 8,
             Nope = MessageIds.Casino + 9, Entered = MessageIds.Casino + 10, Out = MessageIds.Casino + 11, Pend = MessageIds.Casino + 12,
             Flash = MessageIds.Casino + 13, HoverReq = MessageIds.Casino + 14, Me = MessageIds.Casino + 15, Result = MessageIds.Casino + 16,
-            Bj = MessageIds.Casino + 17;
+            Bj = MessageIds.Casino + 17, LetGo = MessageIds.Casino + 18;
 
         public static void Register(INetFacade n)
         {
@@ -37,6 +37,7 @@ namespace SmuckoDome.App.Lobby
             n.Register<CasinoMeMsg>(Me);
             n.Register<CasinoResultMsg>(Result);
             n.Register<BjStateWire>(Bj);
+            n.Register<CasinoLetGoMsg>(LetGo);
         }
     }
 
@@ -65,6 +66,13 @@ namespace SmuckoDome.App.Lobby
 
     /// <summary>casino_area.gd _c_ready_ok.</summary>
     public sealed class CasinoReadyOkMsg : INetMessage
+    {
+        public void Write(NetWriter w) { }
+        public void Read(NetReader r) { }
+    }
+
+    /// <summary>casino.gd _c_let_go: the server let go of you (UNSTUCK): leave your machine and its camera.</summary>
+    public sealed class CasinoLetGoMsg : INetMessage
     {
         public void Write(NetWriter w) { }
         public void Read(NetReader r) { }
