@@ -175,6 +175,9 @@ namespace SmuckoDome.App.Lobby
         /// <summary>casino.gd:374-375 spend: buying from the house.</summary>
         public bool Spend(int pid, long n) => Banked(() => Bank.Spend(pid, n), pid);
         void Touch(int pid, bool saveNow) => Banked(() => Bank.Touch(pid, saveNow), pid);
+        /// <summary>casino.gd _flush: this player's wallet saved and sent now.</summary>
+        public void Flush(int pid) => Banked(() => Bank.Flush(pid), pid);
+
         void FlushAll() => Banked(() =>
         {
             foreach (var pid in Bank.Dirty.Keys())

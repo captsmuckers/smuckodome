@@ -42,6 +42,8 @@ namespace SmuckoDome.App.Lobby
         /// (false: it rides on an outcome already and the table settles it).</summary>
         public virtual bool OnGone(int pid) => true;
         public virtual void OnStand(int pid, int idx) { }
+        /// <summary>table.gd stand_spot: where standing up from seat idx puts you (null: in front of the seat).</summary>
+        public virtual System.Numerics.Vector3? StandSpot(int idx) => null;
         /// <summary>A joiner (or a client that just built the casino) gets the table's state.</summary>
         public virtual void OnJoin(int pid) { }
         /// <summary>fair.gd:95-107: props only the house touches (the craps dice): touch_only -1, apart from every player and

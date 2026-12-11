@@ -749,7 +749,7 @@ namespace SmuckoDome.Tests.PlayMode
                 m["card"] = first + " " + (mid > 100 && mid < 350) + " " + wc.Shown["coins"] + " " + string.Join(",", wc.ShownPops) + " " + string.Join(",", wc.Rows()) + " " + wc.Flash + " " + wc.FlashBig;
 
                 bool ok = (bool)m["board_empty"]! && (bool)m["board_hot"]! && (bool)m["board_rows"]! && (bool)m["board_unchanged_not_sent"]! && (bool)m["joiner_board"]!
-                    && m["tab_seat"] as string == "casino:blackjack" && m["tab_lobby"] as string == "casino:blackjack" && ((string)m["tab_stairs"]!).StartsWith("casino / ", StringComparison.Ordinal)
+                    && m["tab_seat"] as string == "casino:blackjack" && m["tab_lobby"] as string == "casino:blackjack" && ((string)m["tab_stairs"]!).StartsWith("casino:roulette / ", StringComparison.Ordinal) /* (the roulette consoles are within 4.5 m of the foot of the stairs, as in Godot) */
                     && (string)m["prompt_hover"]! == "=" && (string)m["prompt_free"]! == "" && (string)m["prompt_seated"]! == "={use} stand up"
                     && (bool)m["hud"]! && (bool)m["env_back"]! && (bool)m["sun_on"]! && (string)m["card"]! == "100 True 350 +250 coins,chips 3.2 True";
                 m["ok"] = ok;

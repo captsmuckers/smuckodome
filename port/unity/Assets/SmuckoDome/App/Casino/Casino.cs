@@ -60,6 +60,8 @@ namespace SmuckoDome.App.Lobby
         public BlackjackTable Blackjack = null!;
         /// <summary>The one-armed bandits (P4-CAS-26 / 27).</summary>
         public SlotsTable Slots = null!;
+        /// <summary>The Big Wheel of Maybe (P4-CAS-28).</summary>
+        public RouletteTable Roulette = null!;
         /// <summary>The karaoke stage (P4-CAS-25).</summary>
         public StageTable Stage = null!;
         /// <summary>The back poker table (P4-CAS-37).</summary>
@@ -85,6 +87,8 @@ namespace SmuckoDome.App.Lobby
             BuildBoard();
             Slots = new SlotsTable();
             AddTable(Slots);
+            Roulette = new RouletteTable();
+            AddTable(Roulette);
             Blackjack = new BlackjackTable();
             AddTable(Blackjack);
             Stage = new StageTable();
@@ -273,9 +277,10 @@ namespace SmuckoDome.App.Lobby
             p.Freeze = false;
             if (p is PlayerBody pb)
                 pb.GrabLock = false;
+            Tables.TryGetValue(s.Tid, out var t);
             if (!knocked)
-                Mode.Respawn(p, s.Pos + Vec3.Transform(new Vec3(0, 0, 0.7f), s.Rot) + Vec3.UnitY * 0.1f);
-            if (Tables.TryGetValue(s.Tid, out var t))
+                Mode.Respawn(p, t?.StandSpot(s.Idx) ?? s.Pos + Vec3.Transform(new Vec3(0, 0, 0.7f), s.Rot) + Vec3.UnitY * 0.1f);   // (a chair: up in front of it)
+            if (t != null)
                 t.OnStand(p.PeerId, s.Idx);
         }
 
