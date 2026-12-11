@@ -134,6 +134,10 @@ namespace SmuckoDome.Core.Tests.LunchWars
             public void Feed(string kind, string an, int ah, string bn, int bh, int team) => throw No();
             public void Callout(string word, string an, int ah, string bn, int bh, int team, int killer, int victim) => throw No();
             public void OnCast(int pid, int slot) => throw No();
+            public long InputButtons(int pid) => throw No();
+            public Vector3? InputAim(int pid) => throw No();
+            public Vector3? InputOrigin(int pid) => throw No();
+            public void SetInputAim(int pid, Vector3 aim) => throw No();
             public void SetInputs(int pid, Vector2 m, Vector2 r, Vector3 a, long b) => throw No();
             public Vector3 ButtonPos(string key) => throw No();
             public Vector3 ButtonSpot(string key, double back) => throw No();

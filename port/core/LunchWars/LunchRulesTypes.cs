@@ -83,6 +83,14 @@ namespace SmuckoDome.Core.LunchWars
         void OnCast(int pid, int slot);
 
         // ---- bots and pings (LW-20..25)
+        /// <summary>game.inputs[pid].b (0 if none): the heroes read casts and attacks from it (LW-26).</summary>
+        long InputButtons(int pid);
+        /// <summary>game.inputs[pid].a, null if none.</summary>
+        Vector3? InputAim(int pid);
+        /// <summary>game.inputs[pid].o (the camera's origin), null if none.</summary>
+        Vector3? InputOrigin(int pid);
+        /// <summary>A bot's aim: game.inputs[pid].a = aim (the rest kept).</summary>
+        void SetInputAim(int pid, Vector3 aim);
         /// <summary>A bot's controls this frame: game.inputs[pid] = {m, r, a, b}.</summary>
         void SetInputs(int pid, Vector2 m, Vector2 r, Vector3 a, long b);
         /// <summary>world_buttons pos_of(key): the button's press point, INF if there's no such button.</summary>
