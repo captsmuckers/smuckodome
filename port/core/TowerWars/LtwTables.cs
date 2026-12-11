@@ -175,7 +175,8 @@ namespace SmuckoDome.Core.TowerWars
             return d;
         }
 
-        // batch 4 (P4-TW-13): the view tables
+        // batch 4 (P4-TW-13 / 14): the view tables
+        public const int Tiers = 3;                 // :134 TIERS
         /// <summary>:149-152 LANE_COLORS.</summary>
         public static readonly Rgba[] LaneColors =
         {
