@@ -327,8 +327,16 @@ namespace SmuckoDome.Game.Economy
             if (sid.Length != 12 || !IsHex(sid))
                 return;
             var d = new GdDict<string, object?> { ["server"] = copy.Server, ["data"] = copy.Data, ["sig"] = copy.Sig };
-            _pf.MakeDir(BackupDir);
-            _pf.WriteAtomic(BackupDir + "/" + sid + ".json", GdJson.Stringify(d));
+            try
+            {
+                _pf.MakeDir(BackupDir);
+                _pf.WriteAtomic(BackupDir + "/" + sid + ".json", GdJson.Stringify(d));
+            }
+            catch (System.IO.IOException e)
+            {
+                // a backup that can't be written must never stop the wallet message (or the rest of the packet)
+                UnityEngine.Debug.LogWarning("wallet backup not kept: " + e.Message);
+            }
         }
 
         static bool IsHex(string s)

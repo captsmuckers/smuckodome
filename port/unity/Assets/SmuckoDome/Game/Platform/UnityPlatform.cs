@@ -60,10 +60,24 @@ namespace SmuckoDome.Game.Platform
         {
             string p = P(path);
             Directory.CreateDirectory(Path.GetDirectoryName(p)!);
-            File.WriteAllText(p + ".tmp", text, new UTF8Encoding(false));
-            if (File.Exists(p))
-                File.Delete(p);
-            File.Move(p + ".tmp", p);
+            // (a temp name of this process's own: two games on one machine share the folder, e.g. several clients
+            // keeping the same server's backup at once; with one shared ".tmp" one process moved the other's away)
+            string tmp = p + "." + Process.GetCurrentProcess().Id + ".tmp";
+            File.WriteAllText(tmp, text, new UTF8Encoding(false));
+            for (int k = 0; ; k++)
+            {
+                try
+                {
+                    if (File.Exists(p))
+                        File.Delete(p);
+                    File.Move(tmp, p);
+                    return;
+                }
+                catch (IOException) when (k < 3)
+                {
+                    // another process swapped its copy in between: try again
+                }
+            }
         }
 
         public bool Exists(string path) => File.Exists(P(path)) || Directory.Exists(P(path));
