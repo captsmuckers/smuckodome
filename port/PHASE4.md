@@ -2527,6 +2527,39 @@ vs 4.5 s; casino_buttons' blackjack half and refusals equal). A remote client ge
 its copy and sends s_ready (CasinoReadyMsg): that is CAS-10. Space leaving a machine is CbtnLeaveReq; the client sends it
 with CAS-23, which also puts the leave hint on the machine's LED.
 
+**Done 2026-12-11, second pass (VM):** CAS-12 / 13 (`CasinoRoom`: the main room, stairs, slot bank colliders, roulette
+platform, corners, EARL'S, the Rec Room and the Back Room; colliders on every peer, the look only when `Build.Draws`),
+CAS-11 (unstuck inside: the foot of the stairs, seat stood up, `Casino.LetGo`) and CAS-21 (`CasinoFair`, the server
+guard). Labs against Godot headless: casino_layout (walkways all clear, blackjack zone 660 = 660, blocked none),
+unstuck_casino (to [0, 1, -155.6], floor gap 0.85, equal), casino_fair_touch at the blackjack table (every value equal,
+control slap 1.82 m vs 1.81). CAS-06 waits for its Core (no CasinoBank.cs on master yet; the bank lives in Casino.cs
+until then) and CAS-37 for PokerTable's Core (still stubs on master).
+
+**PC handoff (the client cards: CAS-10, the CAS-14 / 15 client half, CAS-19, CAS-22, CAS-23, CAS-24, CAS-25, CAS-36).**
+Everything is in namespace `SmuckoDome.App.Lobby` (App assembly). Keep `CasinoButtons` and `CasinoKeypad` free of the
+Build helpers; client looks go in new `*.Client.cs` files.
+- The area (CAS-10): `CasinoArea.Make()` builds the casino (`Casino.Build` -> `CasinoRoom.BuildAll(Root)` + tables);
+  `Shutdown()` frees it. Send `CasinoReadyMsg { Up = false }` once built (`Up = true`: unready); the server answers
+  `CasinoReadyOkMsg` (`ReadyOk`) and only then sends casino messages (`PeerOk(pid)`). `CasinoZonesMsg` fills `Zones`
+  (pids down there); `CasinoFadeMsg` counts in `Fades` (hook the fade there). `ZoneOfPeer` / `ZoneOfEntity` for the
+  snapshot zones. The marquee chasers are built by `CasinoArea.BuildDoor`.
+- Buttons, client half (CAS-14 / 15): picking is `CasinoButtons.Pick(o, dir, body)` (+ `Near`, `PosOf`, `Sight`,
+  `SolidHit`); a button's GameObject carries `CasinoBtnTag.Key` ("tid|bid"). Send `CbtnPressReq {Tid, Bid}`,
+  `CbtnEnterReq {Tid, Place}`, `CbtnLeaveReq` (Space), `CbtnHoverReq`. Subscribe on the client (in `CasinoArea.Build`'s
+  `_subs` or your own): `CbtnPressedMsg` (dip), `CbtnEnteredMsg {Tid, Place, Bid}`, `CbtnOutMsg`, `CbtnPendMsg {Key, V}`
+  (keypad LED), `CbtnFlashMsg`. `CbtnNopeMsg` already lands in `Casino.Nopes`.
+- My state and results (CAS-19, CAS-24): `Casino.Me` (`CasinoMeMsg`: Chips, In, SeatTid / SeatIdx, Ban, Held per table),
+  `Casino.LastResult` / `ResultsSeen` (`CasinoResultMsg {Tid, Pid, Stake, Pay}`, sent to everyone with the casino).
+  The High Rollers board is the GameObject "HighRollers" under the casino root; `Help` (Core) has the table texts.
+- The machine camera (CAS-23): enter = `CbtnEnteredMsg`, out = `CbtnOutMsg`, UNSTUCK = `CasinoLetGoMsg` ->
+  `Casino.OnLetGo()` (a counter now: call `leave_machine` there). Space sends `CbtnLeaveReq`. Room constants for the
+  framings are public on `CasinoRoom` (SlotMid, PachZ, Wheel, RouTable, Spin, Peg, BarX ..., Hilo ... Balloon).
+- The veil (CAS-22): `Casino.Fair.IsGuarded(pid)`; `CasinoFair.Apart(a, b)` for labs.
+- Fx and looks (CAS-25, CAS-36): `CasinoRoom.Glow / Shade / Neon / PointLight / VBox / VCyl / Ball / Ring` and the decor
+  furniture (`Stool`, `ClubChair`, `Booth`, `LowTable`, `Pendant`, `Bottles`). Named nodes to animate: "Fan",
+  "DiscoBall", "RecChaser0..15", "BackChaser0..29" (the neon labels are null until TODO-L2 3D text). Blackjack's felt:
+  `BlackjackTable.Shown` (the last `BjStateMsg`, set by `OnState`) and `BjSeats.Spot / ConFrame / OnCon / TotalPos`.
+
 **Owner-rule conflict to settle:** casino.gd:1591-1632 draws a `{grab} press {jump} leave` chip row on screen. CAS-23
 moves that hint onto the machine's LED. Confirm this with the owner when the card is taken.
 
@@ -2575,14 +2608,14 @@ moves that hint onto the machine's LED. Confirm this with the owner when the car
 | P4-CAS-08 **PART** (halo: Keypad.cs + Keypad.Rules.cs + ButtonRules.PlaceOf; KeypadTests, KeypadRulesTests. Open: buttons.gd reach / sight / rate checks, FairRules) | keypad.gd:18-121, 160; buttons.gd:41-49, 311, 392-510; fair.gd:157-166, 188-258 | Core/Casino/ButtonRules.cs, FairRules.cs | golden | 01 | S | PC-ok |
 | P4-CAS-09 **DONE** (App/Casino/CasinoArea.cs; CasinoLabTests.Door / Area; LobbyMode NetZones on) | casino_area.gd:89-330, 383-595 | CasinoArea.cs (doors, go_in / out, build / free, zones) | casino_area | 07, S-BTN, S-SUBLVL | M | VM |
 | P4-CAS-10 | casino_area.gd:597-800 | CasinoArea.Client.cs (fade, hide the yard, marquee LED) | casino_area_net | 09 | S | PC-ok |
-| P4-CAS-11 | lobby.gd casino hooks (above) | LobbyMode.Casino.cs | unstuck_casino | 09, YARD-18 | S | VM |
-| P4-CAS-12 / 13 | layout.gd:201-487 / wing, back_room, decor | Casino/Layout.cs / Wing, BackRoom, Decor.cs | casino_layout / screenshot | 07, S-BLD | M, M | VM |
+| P4-CAS-11 **DONE** (LobbyMode.UnstuckPoint / Unstuck + Casino.LetGo; CasinoLabTests.Unstuck) | lobby.gd casino hooks (above) | LobbyMode.Casino.cs | unstuck_casino | 09, YARD-18 | S | VM |
+| P4-CAS-12 / 13 **DONE** (App/Casino/CasinoRoom.cs + .Wing / .BackRoom / .Decor; CasinoLabTests.Layout) | layout.gd:201-487 / wing, back_room, decor | Casino/Layout.cs / Wing, BackRoom, Decor.cs | casino_layout / screenshot | 07, S-BLD | M, M | VM |
 | P4-CAS-14 / 15 **PART** (server halves done: App/Casino/CasinoButtons.cs, CasinoKeypad.cs, CasinoMsgs.cs; the client half (hover, outline, label, LED drawing, s_press / s_enter / s_hover / s_leave sends) is open) | buttons.gd:87-600 / 600-938 + keypad.gd:122-253 | CasinoButtons.cs / .Client.cs + Keypad.cs (S-CBTN) | casino_buttons | 08 | M, M | PC-ok |
 | P4-CAS-16 **DONE** (App/Casino/CasinoTable.cs) | table.gd:1-165 | CasinoTable.cs base | LabTable test | 14 | S | PC-ok |
 | P4-CAS-17 **DONE** (App/Casino/Casino.cs: the bank, in / out, own state, results, room shell; night board and callouts open) / 18 | casino.gd:109-295, 893-1042, 1133-1206 / 185-228, 1273-1345 + batch.gd | Casino.cs / Casino.Throttle.cs (S-SUBLVL) | casino_door / casino_area_batch | 06, 12, 16 | M, M | VM |
 | P4-CAS-19 | casino.gd:557-600, 781-842 | Casino.Results.cs (pops on the machine, callouts) | casino_quiet | 17 | S | PC-ok |
 | P4-CAS-20 **DONE** (Casino.cs seats; CasinoLabTests.Seats) | casino.gd:1043-1112 | Casino.Seats.cs (S-SEAT) | casino_lounge | 17 | S | VM |
-| P4-CAS-21 / 22 | fair.gd:44-176 / 178-273 | Fair.cs guard (S-GUARD) / Fair.Veil.cs | fair_touch / fair_view | 17 / 21 | M, S | VM / PC-ok |
+| P4-CAS-21 **DONE** (App/Casino/CasinoFair.cs; CasinoLabTests.FairTouch) / 22 | fair.gd:44-176 / 178-273 | Fair.cs guard (S-GUARD) / Fair.Veil.cs | fair_touch / fair_view | 17 / 21 | M, S | VM / PC-ok |
 | P4-CAS-23 | casino.gd:1470-1700 | Casino.Camera.cs (S-MCAM; Space leaves; the leave hint goes on the LED) | casino_camera, casino_leave | 17 | M | PC-ok |
 | P4-CAS-24 | casino.gd:1113-1132, 1207-1243, 1345-1470, 1716-1830; help.gd | Casino.Hud.cs (Tab card, High Rollers board) | casino_ui, casino_hints | S-UI-05 | M | PC-ok |
 | P4-CAS-25 | win_fx.gd, vision.gd, stage.gd; casino.gd:843-892 | WinFx.cs, Vision.cs, Stage.cs | screenshot | 17 | M | PC-ok |
