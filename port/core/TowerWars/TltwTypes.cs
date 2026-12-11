@@ -23,6 +23,11 @@ namespace SmuckoDome.Core.TowerWars
         public List<long>? Stock;   // per CREEPS kind
         public List<double>? StT;
         public double? LeakT;       // s.brain["leak_t"] (bots)
+        // P4-TW-TLTW-SETUP (_new_bot_slot :610-614, the race pick :683-711)
+        public int Kit;             // "kit"
+        public double SpentB;       // "spent_b": gold a bot put into its yard
+        public List<(int Col, int Row, int Role)> Plan = new List<(int Col, int Row, int Role)>();   // "plan": _plan()
+        public double? PickAt;      // "pick_at": when a bot picks its race (null = no key yet)
     }
 
     /// <summary>One tower (team_line_tower_wars.gd:1067-1068 towers[L * N + ci]).</summary>
@@ -104,6 +109,19 @@ namespace SmuckoDome.Core.TowerWars
         public List<int> Dead = new List<int>();                 // _dead
         public GodotGlobalRandom Rand = new GodotGlobalRandom(0); // the global randi / randf_range
         public GdDict<long, string> Names = new GdDict<long, string>();   // people's names (mode.pname_of for pid > 0)
+        // P4-TW-TLTW-SETUP / P4-TW-19 / 20: the slots, the race pick and the match loop
+        public int BotSeq;                                       // _bot_seq
+        public double PickT;                                     // _pick_t
+        public int Winner = -1;                                  // _winner (0 / 1, 2 = a true draw)
+        public string Banner = "";                               // _banner
+        public double BannerT;                                   // _banner_t
+        public bool Autopilot;                                   // _autopilot (the host's yard plays itself)
+        public bool Quiet;                                       // _quiet (labs: no bots, no waves)
+        public double TimeLeft = -1.0;                           // mode.gd time_left (-1 = no clock)
+        public int PeakCreeps;                                   // peak_creeps
+        public Func<long, bool> IsBot = pid => false;            // Net.is_bot(pid)
+        public Action<double>? BotsTick;                         // _bots_tick(dt) (TltwBots.Attach; null = none)
+        public Action<double>? InteractTick;                     // _interact_tick(dt): Unity's (slaps); null = none
         // logs of what the GDScript does to the engine / clients:
         public long NextEid = 1;                                 // the next tower prop's entity id
         public List<object[]> Props = new List<object[]>();      // ["spawn", eid, L, ci, k, lvl, owner, busy] / ["despawn", eid]
