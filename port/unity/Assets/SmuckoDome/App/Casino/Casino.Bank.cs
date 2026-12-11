@@ -29,7 +29,10 @@ namespace SmuckoDome.App.Lobby
         public GdDict<string, GdDict<long, long>> Escrow => Bank.Escrow;
         public int Bets => (int)Bank.Stats.Bets;
         public int Refunded => (int)Bank.Stats.Refunded;
-        public int Saves => (int)Bank.Stats.Saves;
+        /// <summary>casino.gd stats.saves: real wallet writes (a lab-only "lab&lt;pid&gt;" account is in the bank's Online here, but
+        /// in Godot it never is, so its flushes don't count).</summary>
+        public int Saves => (int)(Bank.Stats.Saves - _labSaves);
+        long _labSaves;
         public int Pities => (int)Bank.Stats.Pity;
         public GdDict<string, long> Rejected => Bank.Stats.Rejected;
         public int TopUps, EnteredN, LeftN;
@@ -131,7 +134,9 @@ namespace SmuckoDome.App.Lobby
             var b = Bank;
             var wn = Session.Wallets;
             foreach (var key in b.Saved)
-                if (!key.StartsWith("lab", StringComparison.Ordinal) && b.Files.TryGetValue(key, out var w))
+                if (key.StartsWith("lab", StringComparison.Ordinal))
+                    _labSaves++;
+                else if (b.Files.TryGetValue(key, out var w))
                     wn.Store.Save(key, w);
             b.Saved.Clear();
             foreach (var pid in b.Sent)

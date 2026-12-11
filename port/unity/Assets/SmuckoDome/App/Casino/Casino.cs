@@ -182,6 +182,8 @@ namespace SmuckoDome.App.Lobby
         public void ToLoaded<T>(T m, Delivery d) where T : INetMessage
         {
             var n = Game.Net;
+            if (CountBytes)
+                CountOut(m, false);   // (labs: casino_load's tally, Casino.Bytes)
             n.ToSome(p => p != n.MyId && Area.PeerOk(p), m, d);
             if (!Game.Roster.Dedicated && n.HasLocalPlayer)
                 n.ToPeer(n.MyId, m, d);
@@ -191,6 +193,8 @@ namespace SmuckoDome.App.Lobby
         public void ToPeer<T>(int pid, T m, Delivery d) where T : INetMessage
         {
             var n = Game.Net;
+            if (CountBytes)
+                CountOut(m, true);
             if (pid == n.MyId)
             {
                 if (!Game.Roster.Dedicated)
