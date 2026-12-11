@@ -74,15 +74,8 @@ namespace SmuckoDome.App.Lobby
         /// platform, the corners, then THE REC ROOM and THE BACK ROOM (CAS-13).</summary>
         public static void BuildAll(Transform m)
         {
-            Room(m);
-            Stairs(m);
-            BuildBar(m);
-            BarLights(m);
-            Slots(m);
-            Roulette(m);
-            Corners(m);
-            BuildWing(m);
-            BuildBackRoom(m);
+            foreach (var st in BuildSteps(m))   // (the same parts a client builds a frame at a time: Casino.Throttle.cs)
+                st.Run();
         }
 
         /// <summary>layout.gd:303-363 _room: the carpet on its slab, the panelled walls (the south one with the Rec Room's

@@ -238,8 +238,7 @@ namespace SmuckoDome.App.Lobby
         public void ClientTick(double dt)
         {
             _cl += dt;
-            foreach (var t in Tables.Values())
-                t.ClientTick(dt);
+            TickTables(dt);   // (casino.gd _throttle: far tables less often; Casino.Throttle.cs)
         }
     }
 }

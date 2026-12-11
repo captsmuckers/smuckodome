@@ -108,54 +108,7 @@ namespace SmuckoDome.App.Lobby
 
         // ------------------------------------------------------------------ build (every peer)
 
-        /// <summary>casino.gd:109-256 build: the room, then every table (only the tables ported so far).</summary>
-        public void Build()
-        {
-            CasinoRoom.BuildAll(Root);   // (layout.gd build: CAS-12 / 13)
-            BuildBoard();
-            Slots = new SlotsTable();
-            AddTable(Slots);
-            Roulette = new RouletteTable();
-            AddTable(Roulette);
-            Cage = new CageTable();
-            AddTable(Cage);
-            Cashier = new CashierTable();
-            AddTable(Cashier);
-            Craps = new CrapsTable();
-            AddTable(Craps);
-            Spin = new SpinTable();
-            AddTable(Spin);
-            Derby = new DerbyTable();
-            AddTable(Derby);
-            Pachinko = new PachinkoTable();
-            AddTable(Pachinko);
-            PegDrop = new PegdropTable();
-            AddTable(PegDrop);
-            Bar = new BarTable();
-            AddTable(Bar);
-            Cigars = new CigarsTable();
-            AddTable(Cigars);
-            Lounge = new LoungeTable();
-            AddTable(Lounge);
-            Blackjack = new BlackjackTable();
-            AddTable(Blackjack);
-            Stage = new StageTable();
-            AddTable(Stage);
-            Poker = new HoldemTable();
-            AddTable(Poker);
-            Hilo = new HiloTable();
-            AddTable(Hilo);
-            Balloon = new BalloonTable();
-            AddTable(Balloon);
-            Keno = new KenoTable();
-            AddTable(Keno);
-            Climb = new ClimbTable();
-            AddTable(Climb);
-            Cross = new CrossTable();
-            AddTable(Cross);
-            Pinball = new PinballTable();
-            AddTable(Pinball);
-        }
+        // Build() / BuildSteps(): the room, then every table, then the batch, as steps (Casino.Throttle.cs, CAS-18).
 
         /// <summary>casino.gd:237-254 _build_table (labs add their own: casino_lab.gd LabTable).</summary>
         public void AddTable(CasinoTable t)

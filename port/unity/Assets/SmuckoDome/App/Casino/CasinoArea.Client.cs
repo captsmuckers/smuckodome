@@ -24,8 +24,8 @@ namespace SmuckoDome.App.Lobby
     /// - Down there the yard isn't drawn; bodies in the other zone are hidden (they get no snapshots there).
     /// - The marquee over the cellar doors chases; the doors' LED reads OPEN, or 86'D and how long (CasinoBanMsg).
     /// Hiding is by Renderer / Light (enabled), like DeadlineMode.Watch: Godot's `visible` never touches collision.
-    /// Not here yet: the per-frame build budget (S-SUBLVL, casino_area.gd:244-311: CAS-18 builds it in one go for now),
-    /// the model preload poll (:556-588), spectators (Unity has none yet), the casino's music (S-AUD).
+    /// The build itself is a part at a time (S-SUBLVL, casino_area.gd:244-311: Casino.Throttle.cs, CAS-18).
+    /// Not here yet: the model preload poll (:556-588), spectators (Unity has none yet), the casino's music (S-AUD).
     /// </summary>
     public sealed partial class CasinoArea
     {
@@ -92,7 +92,7 @@ namespace SmuckoDome.App.Lobby
             }
             else
             {
-                if (want && c == null && _loadIn < 0)
+                if (want && c == null && _loadIn < 0 && _building == null)
                 {
                     StartFade();
                     _loadIn = 2;   // (two frames: the black is on screen before the build starts)
@@ -101,18 +101,30 @@ namespace SmuckoDome.App.Lobby
                 }
                 else if (!want && c != null)
                     LeaveLocal(c);
+                else if (!want && _building != null)
+                    DropBuilding();
                 if (_loadIn >= 0)
                 {
                     _loadIn -= 1;
                     if (_loadIn < 0 && ViewerIn())
                     {
-                        var t0 = System.Diagnostics.Stopwatch.StartNew();
-                        Make();
-                        LoadMs = t0.Elapsed.TotalMilliseconds;
-                        Loads++;
+                        if (LabDirect)
+                        {
+                            var t0 = System.Diagnostics.Stopwatch.StartNew();
+                            Make();   // (labs: the whole build in this frame, to compare with the budgeted one)
+                            LoadMs = t0.Elapsed.TotalMilliseconds;
+                            Loads++;
+                        }
+                        else
+                            MakeAsync();   // (CAS-18: a part at a time, BuildBudgetMs a frame; Casino.Throttle.cs)
                         _readyT = 0.0;
                         ReadyOk = false;
                     }
+                }
+                if (_building != null)
+                {
+                    BuildSome();
+                    _holdT = Math.Max(_holdT, 0.5);   // (the fade stays black until it's built)
                 }
                 // "my casino is built": again every READY_RESEND s until the server says it took it (one dropped or
                 // early s_ready left you in a casino that never got a table: v0.25.2 review)
