@@ -29,21 +29,12 @@ namespace SmuckoDome.Modes.TowerWars
         double _snapT, _csT, _netClk;
         public bool Instant;
         readonly GdDict<long, int> _eids = new GdDict<long, int>();            // Core tower eid -> the prop entity
-        readonly List<int>[] _closed = NewClosed();
         readonly GdDict<int, int> _prevB = new GdDict<int, int>();
         readonly GdDict<int, double> _slapCd = new GdDict<int, double>();
         readonly GdDict<int, (int Hash, double At)> _textSent = new GdDict<int, (int, double)>();
         /// <summary>Labs: bytes sent to one client (tltw_net), the biggest state and pest packets.</summary>
         public long NetBytes;
         public int StateMaxSeen, SnapMax, PropsSpawned;
-
-        static List<int>[] NewClosed()
-        {
-            var a = new List<int>[2 * G.MaxLanes];
-            for (int i = 0; i < a.Length; i++)
-                a[i] = new List<int>();
-            return a;
-        }
 
         public override void ServerStart()
         {
@@ -87,129 +78,106 @@ namespace SmuckoDome.Modes.TowerWars
             {
                 ["size"] = L3(2.4, 1.0, 0.08), ["color"] = PlayerBody.ColorData(new Rgba(0.85f, 0.15f, 0.12f)), ["frozen"] = true, ["nograb"] = true, ["fragility"] = 0.0, ["name"] = "",
             });
-            _closed[L].Clear();
-            if (f != null) _closed[L].Add(f.Eid);
-            if (s != null) _closed[L].Add(s.Eid);
+            M!.ClosedProps[L].Clear();
+            if (f != null) M.ClosedProps[L].Add(f.Eid);
+            if (s != null) M.ClosedProps[L].Add(s.Eid);
         }
 
-        /// <summary>team_line_tower_wars.gd:736-744 _open_lane.</summary>
-        void OpenLane(int L)
+        // ------------------------------------------------------------------ people and bots (Core TltwRules.Slots)
+
+        /// <summary>The engine's side into the match before a Core slots call: who is connected (join order), which pids
+        /// have a body, the bots switch, STARTING GOLD, the mode's teams, the bots' brains.</summary>
+        void SlotsIn()
         {
-            foreach (var id in _closed[L])
-                Game.Despawn(id);
-            _closed[L].Clear();
             var m = M!;
-            var s = TltwSetup.NewBotSlot(m, L, BotsPickRaces(), StartGoldX());
-            s.Gold = T.StartGold * StartGoldX() + LateGold * m.Clock * m.Pace / 60.0;   // (the waves have grown)
-            m.Slots[L] = s;
-            Array.Clear(m.Grid[L], 0, m.Grid[L].Length);
-            m.Dist[L] = G.Flow(m.Grid[L]);
-            Teams[(int)s.Pid] = L / G.MaxLanes;
+            m.Players.Clear();
+            foreach (var kv in Game.Roster.Players)
+                m.Players.Add(kv.Key);
+            m.BodiesUp.Clear();
+            foreach (var kv in Game.PlayersByPeer)
+                if (kv.Value != null && kv.Value.Valid)
+                    m.BodiesUp.Add(kv.Key);
+            m.BotsOn = _botsOn;
+            m.GoldX = StartGoldX();
+            m.Forget = Bots != null ? Bots.Forget : null;
+            m.Teams.Clear();
+            foreach (var kv in Teams)
+                m.Teams[kv.Key] = kv.Value;
+            _propsAt = m.Props.Count;
+            _pidsBefore = new long[m.Slots.Length];
+            for (int L = 0; L < m.Slots.Length; L++)
+                _pidsBefore[L] = m.Slots[L]?.Pid ?? 0;
         }
 
-        // ------------------------------------------------------------------ people and bots
+        int _propsAt;
+        long[] _pidsBefore = Array.Empty<long>();
 
-        /// <summary>team_line_tower_wars.gd:747-769 spawn_data.</summary>
+        /// <summary>After a Core slots call: the teams back, a taken bot's body and inputs gone, an opened yard's fence and
+        /// sign despawned (the Core logs them as "despawn" props: real entity ids, not tower ids), bot bodies spawned.</summary>
+        void SlotsOut()
+        {
+            var m = M!;
+            Teams.Clear();
+            foreach (var kv in m.Teams)
+                Teams[(int)kv.Key] = kv.Value;
+            TeamSize = m.TeamSize;
+            for (int i = m.Props.Count - 1; i >= _propsAt; i--)
+                if ((string)m.Props[i][0] == "despawn")
+                {
+                    Game.Despawn((int)Convert.ToInt64(m.Props[i][1]));
+                    m.Props.RemoveAt(i);
+                }
+            for (int L = 0; L < m.Slots.Length && L < _pidsBefore.Length; L++)
+            {
+                var s = m.Slots[L];
+                long old = _pidsBefore[L];
+                if (s == null || old >= 0 || s.Pid == old)
+                    continue;
+                if (!s.Bot)   // (a person took this bot's yard: the bot's body and inputs go)
+                {
+                    if (Game.PlayersByPeer.TryGetValue((int)old, out var op) && op != null)
+                        Game.Despawn(op.Eid);
+                    Game.Inputs.Remove((int)old);
+                    if (!m.Picking && m.Clock <= 0.0 && Lab != "" && !BotsPickRaces())
+                        s.Race = 0;   // (labs: a human yard is BACKYARD)
+                }
+            }
+            foreach (var pid in m.Bodies)
+            {
+                var s = TltwRules.SlotOfPid(m, pid);
+                if (s == null || Game.PlayersByPeer.ContainsKey((int)pid))
+                    continue;
+                int t = s.L / G.MaxLanes;
+                var pos = V(G.LaneX(s.L) + m.Rand.RandfRange(-3, 3), 1.2, PatioZ + 1.4);
+                ((GameSession)Game).SpawnAt("player", pos, Quat.Identity, new GdDict<string, object?>
+                {
+                    ["peer"] = s.Pid, ["name"] = "Bot " + s.Name, ["color"] = PlayerBody.ColorData(TeamColors[t].Lerp(new Rgba(1, 1, 1), 0.4f)),
+                    ["team"] = (long)t, ["hat"] = PlayerBody.ColorData(TeamColors[t]),
+                });
+            }
+            m.Bodies.Clear();
+        }
+
+        /// <summary>team_line_tower_wars.gd:747-769 spawn_data (Core TltwRules.SpawnData).</summary>
         public override SpawnData SpawnData(int pid)
         {
             var d = new SpawnData();
             if (M == null)
                 return d;
-            var s = TltwRules.SlotOfPid(M, pid);
-            if (s == null)
-            {
-                var hn = new int[2];
-                foreach (var x in M.Slots)
-                    if (x != null && !x.Bot)
-                        hn[x.L / G.MaxLanes]++;
-                int t = hn[0] <= hn[1] ? 0 : 1;
-                s = TakeBotSlot(t, pid) ?? TakeBotSlot(1 - t, pid);
-                if (s == null && TeamSize < G.MaxLanes)
-                {
-                    OpenLane(TeamSize);
-                    OpenLane(G.MaxLanes + TeamSize);
-                    TeamSize++;
-                    M.TeamSize = TeamSize;
-                    for (int k = 0; k < 2; k++)
-                    {
-                        M.MaxLives[k] += LivesPerYard;
-                        M.Tlives[k] += LivesPerYard;
-                    }
-                    s = TakeBotSlot(t, pid);
-                }
-                if (s == null)
-                    Teams[pid] = t;
-            }
-            int tt = Teams.Get(pid, 0);
+            SlotsIn();
+            int tt = TltwRules.SpawnData(M, pid);
+            SlotsOut();
             d.Values["team"] = (long)tt;
             d.Values["hat"] = PlayerBody.ColorData(TeamColors[tt]);
             return d;
         }
 
-        /// <summary>team_line_tower_wars.gd:772-799 _take_bot_slot.</summary>
-        TltwSlot? TakeBotSlot(int t, long pid)
-        {
-            var m = M!;
-            for (int i = 0; i < G.MaxLanes; i++)
-            {
-                var s = m.Slots[t * G.MaxLanes + i];
-                if (s == null || !s.Bot)
-                    continue;
-                long old = s.Pid;
-                if (Game.PlayersByPeer.TryGetValue((int)old, out var op) && op != null)
-                    Game.Despawn(op.Eid);
-                Game.Inputs.Remove((int)old);
-                Teams.Remove((int)old);
-                string was = s.Name;
-                s.Pid = pid;
-                s.Bot = false;
-                s.Name = PNameOf((int)pid);
-                BotForget(s.L);
-                Teams[(int)pid] = t;
-                if (m.Picking)
-                {
-                    s.Race = -1;
-                    s.Rnd = false;
-                }
-                else if (m.Clock <= 0.0 && Lab != "" && !BotsPickRaces())
-                    s.Race = 0;   // (labs: a human yard is BACKYARD)
-                if (m.Clock > 1.0)
-                    Game.Announce(s.Name + " took over " + was + "'s lot");
-                return s;
-            }
-            return null;
-        }
-
-        /// <summary>team_line_tower_wars.gd:824-843 _slots_tick.</summary>
+        /// <summary>team_line_tower_wars.gd:824-843 _slots_tick (Core TltwRules.SlotsTick), before each step.</summary>
         void SlotsTick()
         {
-            var m = M!;
-            foreach (var s in m.Slots)
-            {
-                if (s == null)
-                    continue;
-                if (!s.Bot && s.Pid > 0 && !Game.Roster.Players.ContainsKey((int)s.Pid))
-                {
-                    string was = s.Name;
-                    m.BotSeq++;
-                    s.Pid = -m.BotSeq;
-                    s.Bot = true;
-                    s.Name = TltwSetup.BotNames[(m.BotSeq - 1) % TltwSetup.BotNames.Length];
-                    BotForget(s.L);
-                    Teams[(int)s.Pid] = s.L / G.MaxLanes;
-                    Game.Announce(was + " left: Bot " + s.Name + " takes over the lot");
-                }
-                if (s.Bot && _botsOn && !Game.PlayersByPeer.ContainsKey((int)s.Pid))
-                {
-                    int t = s.L / G.MaxLanes;
-                    var pos = V(G.LaneX(s.L) + m.Rand.RandfRange(-3, 3), 1.2, PatioZ + 1.4);
-                    ((GameSession)Game).SpawnAt("player", pos, Quat.Identity, new GdDict<string, object?>
-                    {
-                        ["peer"] = s.Pid, ["name"] = "Bot " + s.Name, ["color"] = PlayerBody.ColorData(TeamColors[t].Lerp(new Rgba(1, 1, 1), 0.4f)),
-                        ["team"] = (long)t, ["hat"] = PlayerBody.ColorData(TeamColors[t]),
-                    });
-                }
-            }
+            SlotsIn();
+            TltwRules.SlotsTick(M!);
+            SlotsOut();
         }
 
         /// <summary>team_line_tower_wars.gd:1808-1834 _interact_tick / _slap_creeps: {slap} knocks a pest in your team's
