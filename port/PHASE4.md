@@ -1891,19 +1891,19 @@ the lava shader (`_lava_mat` 1456) becomes an emissive scrolling material. `game
 | P4-FIL-14 **DONE** | game.gd 2864-3116 `bot_input` | port/core/FloorIsLava/LavaBots.Input.cs | `FloorIsLava.LavaBotsBTests` (lava_bots: sessions; global rand via GodotGlobalRandom seeded) | FIL-13, FIL-10 | S | VM |
 | P4-FIL-15 **DONE** (FloorIsLavaMode.cs, LavaBuilder.cs; FloorIsLavaLabTests.BuiltHash) | META 62-92, `_init` 319, cam 344-371, `build_static` 372-441, seed 442-457, `_build_layout` engine half 458-526; plays LavaBuild ops into colliders (climb layer + metas) and primitive meshes | Modes/FloorIsLava/FloorIsLavaMode.cs, LavaBuilder.cs | PlayMode `FloorIsLavaLabTests.BuiltHash` (built_hash of seed 0 / 3 seeds == golden) | FIL-07, S-FW, S-BLD, S-CLIMB | M | PC |
 | P4-FIL-16 **DONE** (FloorIsLavaMode.Server.cs: mirrors + call drain) | server wiring: 1509-1514, 1579-1611, 1637-1680, 1681-1699, 1788-1793, 1957-2069 (apply forces), 2289-2351 (drag, splash prop, on_splat) | Modes/FloorIsLava/FloorIsLavaMode.Server.cs | PlayMode lava_float, lava_touch (FIL-20) | FIL-09..12, FIL-15, S-PROP, S-FX, S-AUD | M | PC |
-| P4-FIL-17 **DONE, looks partial** (FloorIsLavaMode.Client.cs: LavaStateMsg 701, lids, lava plane; spill / pants / eyes / bubbles / ambience TODO-L2) | client: 1456-1466, 2574-2658, 2669-2810 (state message, lava plane, lids swing, vis/light/pants/eyes/bubbles, ambience) | Modes/FloorIsLava/FloorIsLavaMode.Client.cs, Net/LavaStateMsg.cs | PlayMode lava_sfx (FIL-23) | FIL-16, S-NET, S-AUD, S-FX | M | PC |
+| P4-FIL-17 **DONE, looks partial** (FloorIsLavaMode.Client.cs: LavaStateMsg 701, lids, lava plane; sounds tallied (LavaSfxMsg 703, Heard / SfxSent, fil_hatch per lid) and the ambience level in FloorIsLavaMode.Sfx.cs, VM 2026-12-10; spill / pants / eyes / bubbles TODO-L2, audio itself S-AUD) | client: 1456-1466, 2574-2658, 2669-2810 (state message, lava plane, lids swing, vis/light/pants/eyes/bubbles, ambience) | Modes/FloorIsLava/FloorIsLavaMode.Client.cs, Net/LavaStateMsg.cs | PlayMode lava_sfx (FIL-23) | FIL-16, S-NET, S-AUD, S-FX | M | PC |
 | P4-FIL-18 **DONE** (LavaDecor.cs: boxes per record, no colliders) | decor.gd 1-1529 -> one coloured box per procgen record (+ `_dress` 630-689 for classic floors); real decor waits for the art pass | Modes/FloorIsLava/LavaDecor.cs | PlayMode `FloorIsLavaLabTests.DecorNoColliders` (decor adds no colliders: built_hash unchanged) | FIL-15 | S | PC |
 | P4-FIL-19 **DONE** (exporter `tools/port_export/lava_critters.gd`, golden `port/golden/lava_critters`: plan 81 incl. the en_lab digest, sized 48, scale 5, near 5, cells 60 with a fake physics world; `LavaCritters.cs` ported: Plan + digest + Sized pass; Scale / Near / Cells wait on FIL-04..07 (their towers come from LavaBuild)) | enemies.gd 122-164, 559-652 (plan, room scale, sizes, near route, floor cells) | port/core/FloorIsLava/LavaCritters.cs (+ exporter area `lava_critters`, Claude, same card) | `FloorIsLava.LavaCrittersTests` (plan for 60 seeds x OFF/SOME/LOTS = en_lab digest 204) | FIL-07 | M | VM |
-| P4-FIL-19b | enemies.gd 165-558, 653-1086 (state machine, ground/fly moves with rays, send/_c_en, models/anim) | Modes/FloorIsLava/LavaCritters.cs, Net/LavaCritterMsg.cs | PlayMode lava_en_* (FIL-27/28) | FIL-19, FIL-16, S-NET | L: split at 653 (sim 165-558 / moves+net+look 653-1086), 2 x M | PC |
+| P4-FIL-19b **DONE** (VM 2026-12-10: Modes/FloorIsLava/LavaEnemies.cs: the state machine, ground / fly moves on the session's rays, the 11-byte packet (LavaCritterMsg 704), the clients' table + placeholder bodies; wiring FloorIsLavaMode.Enemies.cs; models / clips are art) | enemies.gd 165-558, 653-1086 (state machine, ground/fly moves with rays, send/_c_en, models/anim) | Modes/FloorIsLava/LavaCritters.cs, Net/LavaCritterMsg.cs | PlayMode lava_en_* (FIL-27/28) | FIL-19, FIL-16, S-NET | L: split at 653 (sim 165-558 / moves+net+look 653-1086), 2 x M | PC |
 | P4-FIL-20 **DONE** (LavaFloat, LavaTouch, LavaUnstuck) | labs lava_float, lava_touch, lava_unstuck (3223-3384, 3842-3861) | Tests/PlayMode/FloorIsLavaLabTests.cs | ports those 3 asserts | FIL-16 | S | PC |
-| P4-FIL-21 **DONE for lava_routes** (22/22; lava_procgen's generator sweep not ported) | labs lava_routes, lava_procgen (3442-3567, 4553-4736) | FloorIsLavaLabTests.cs | ports them | FIL-14, FIL-16, S-CLIMB | M | PC |
-| P4-FIL-22 **DONE** (LavaClimb; lava_climb_16 not run) | labs lava_climb, lava_climb_16 (1522-1525, 4876-4906, `_climb_stats` 4737) | FloorIsLavaLabTests.cs | the climb gates | FIL-21 | S | PC |
-| P4-FIL-23 | labs lava_sfx, lava_sfx_net, lava_cam (4410-4552, 3755-3841) | FloorIsLavaLabTests.cs | ports them | FIL-17, S-SMOKE | S | PC |
+| P4-FIL-21 **DONE** (lava_routes 22/22; lava_procgen: FloorIsLavaMode.Sweep.cs, tower 323777 22/22 = Godot. Found: Core LavaProcgen.Generate differs from procgen.gd on 11 of the 40 sweep seeds' floor attempts: Core L1-23b follow-up) | labs lava_routes, lava_procgen (3442-3567, 4553-4736) | FloorIsLavaLabTests.cs | ports them | FIL-14, FIL-16, S-CLIMB | M | PC |
+| P4-FIL-22 **DONE** (LavaClimb, LavaClimb16: median 7 = Godot) | labs lava_climb, lava_climb_16 (1522-1525, 4876-4906, `_climb_stats` 4737) | FloorIsLavaLabTests.cs | the climb gates | FIL-21 | S | PC |
+| P4-FIL-23 **DONE** (LavaSfx, LavaSfxNet, LavaCam (+ shared ModeBase.CamRoom / CameraRig room clamp): = Godot) | labs lava_sfx, lava_sfx_net, lava_cam (4410-4552, 3755-3841) | FloorIsLavaLabTests.cs | ports them | FIL-17, S-SMOKE | S | PC |
 | P4-FIL-24 **DONE** (FloorIsLavaNetTests.LavaSeedNet, FloorIsLavaLabTests.FloorIsLavaSettings) | lab lava_seed_net (4812-4875) + floor_is_lava_settings | FloorIsLavaLabTests.cs | peers + late joiner agree; S-LAB-SETTINGS | FIL-15, S-SMOKE, S-LAB-SETTINGS | S | PC |
 | P4-FIL-25 **DONE** (LavaMoves, LavaJumpFeel, FloorIsLavaNetTests.LavaJumpNet) | labs lava_moves, lava_jump_feel, lava_jump_net (3873-3898, 3945-4410) | FloorIsLavaLabTests.cs | move numbers / hop heights / net release | S-CLIMB, FIL-15 | M | PC |
 | P4-FIL-26 **DONE** (LavaPkFeel, LavaPkReach, FloorIsLavaNetTests.LavaPkNet) | labs lava_pk_feel, lava_pk_net, lava_pk_reach (pk_lab.gd 1-643, reach_lab.gd 1-421) | FloorIsLavaLabTests.cs | climb feel, client = server, reach >= reach.gd best() | S-CLIMB, FIL-15 | L: split pk_lab (M) / reach_lab (M) | PC |
-| P4-FIL-27 | labs lava_en_plan, lava_en_spots, lava_en_off (en_lab.gd 215-358, 461-498) | FloorIsLavaLabTests.cs | ports them | FIL-19b | S | PC |
-| P4-FIL-28 | labs lava_en_net, lava_en_clean, lava_climb_en (en_lab.gd 364-460, 499-569) | FloorIsLavaLabTests.cs | ports them | FIL-19b, FIL-22, S-SMOKE | S | PC |
+| P4-FIL-27 **DONE** (FloorIsLavaMode.EnLab.cs; LavaEnOff, LavaEnSpots, FloorIsLavaNetTests.LavaEnPlan: = Godot) | labs lava_en_plan, lava_en_spots, lava_en_off (en_lab.gd 215-358, 461-498) | FloorIsLavaLabTests.cs | ports them | FIL-19b | S | PC |
+| P4-FIL-28 **DONE** (LavaEnClean, LavaClimbEn, FloorIsLavaNetTests.LavaEnNet: knock 2.59 m vs Godot 4.42 m (kinematic body, friction slide)) | labs lava_en_net, lava_en_clean, lava_climb_en (en_lab.gd 364-460, 499-569) | FloorIsLavaLabTests.cs | ports them | FIL-19b, FIL-22, S-SMOKE | S | PC |
 | P4-FIL-29 | two-process smoke `--mode=floor_is_lava` (2 clients, generated tower) | S-SMOKE runner | smoke passes | all above | S | PC |
 Notes: FIL-04/05/06 sit at about 250 lines each and are pure transcription; if the local model stalls, split them at a
 floor boundary. Risk: the builders mix looks and colliders (`show` flags, `Net.dedicated` returns). The op list must keep
@@ -2249,7 +2249,7 @@ it hooks the S-FW input order.
 | P4-DL-33 **DONE** (placeholder: FloorBuild.cs, the Godot colliders as boxes) | floor.gd:416-500, 504-563, 582-694 | Modes/Deadline/FloorBuild.cs | DeadlineLabTests.Path (card 55) | 32, S-BLD | S | PC |
 | P4-DL-34 partial (FloorBuild.cs: furniture colliders only; the dressing is art, tabled) | floor.gd:695-860 | FloorBuild.Dressing.cs | visual check + 55 | 33 | S | PC |
 | P4-DL-35 | gunlook.gd:1-135, game.gd:6170-6236 | GunLook.cs, DeadlineMode.Hands.cs | gunfeel (65) | Paintball pb_grip | S | PC |
-| P4-DL-36 **DONE** (DeadlineMode.Buttons.cs; the take volumes (_taker) not yet; DeadlineFlowLabTests.Buttons) | game.gd ranges of card 36 | DeadlineMode.Buttons.cs | Buttons lab (58) | 26, S-BTN | S | PC |
+| P4-DL-36 **DONE** (DeadlineMode.Buttons.cs + the take volumes (_taker / take_box on the shared IWorldButtons ITakeVolumes), VM 2026-12-10; DeadlineFlowLabTests.Buttons, DeadlineRulesLabTests.TakeVolumes) | game.gd ranges of card 36 | DeadlineMode.Buttons.cs | Buttons lab (58) | 26, S-BTN | S | PC |
 | P4-DL-37 **DONE** (placeholder: DeadlineMode.Client.cs ClCrowd: decode + lerp + capsule bodies) | crowd.gd:528-752 (visual half, lab_track, ambience, anim) | Modes/Deadline/Crowd.cs | Scale lab (54) | 14, S-AUD | S | PC |
 | P4-DL-38 partial (capsule + head sphere; the clip table / anims are art) | crowd.gd:753-968 | Crowd.Visual.cs | Scale lab (54) | 37, S-FX | S | PC |
 | P4-DL-39 **DONE** (DeadlineMode.Shoot.cs on S-SHOOT) | game.gd:1554-1576, 1683-1722, 1834-1994 | DeadlineMode.Shoot.cs | cod (59) headshot part | 23, S-SHOOT | M | PC |
@@ -2261,22 +2261,22 @@ it hooks the S-FW input order.
 | P4-DL-45 | 4915-5061 | DeadlineMode.BoxVis.cs | box (56) | 43 | S | PC |
 | P4-DL-46 | 5067-5300 | DeadlineMode.FxVis.cs | egg/trap (56) | 43, S-FX | S | PC |
 | P4-DL-47 | 5315-5554 | DeadlineMode.Windows.cs | elevator (57), buttons hold FIX (58) | 43 | S | PC |
-| P4-DL-48 partial (Client.cs IMGUI corners; prompt_for not ported) | 5559-5775 | DeadlineMode.Hud.cs | pad (60) | 28, S-UI-HUD | S | PC |
+| P4-DL-48 partial (Client.cs IMGUI corners; prompt_for **done**: DeadlineMode.Prompt.cs, DeadlineRulesLabTests.Prompts) | 5559-5775 | DeadlineMode.Hud.cs | pad (60) | 28, S-UI-HUD | S | PC |
 | P4-DL-49 | 5792-6016 | DeadlineMode.Overlay.cs | pad (60) | S-UI-MODE, S-AIM | S | PC |
-| P4-DL-50 | 6019-6166, 6241-6253, 6779-6831 | DeadlineMode.Frame.cs | spectate (61) | 49 | S | PC |
+| P4-DL-50 partial (_watch_tick: DeadlineMode.Watch.cs + shared CameraRig.WatchPeer; the rest of _process is looks) | 6019-6166, 6241-6253, 6779-6831 | DeadlineMode.Frame.cs | spectate (61) | 49 | S | PC |
 | P4-DL-51 **DONE** (fill squad, unwedge, bot press / spot / aim in .Seams.cs + DeadlineMode.cs; the heckle pie pile not yet) | 7344-7379, 7592-7594, 7621-7687, 7735-7738 | DeadlineMode.Bots.cs | shift (57) | 31 | S | PC |
-| P4-DL-52 | minimap.gd:1-118, 166-319 | Modes/Deadline/Minimap.cs | minimap (61) | 09 | S | PC |
-| P4-DL-53 | minimap.gd:358-476 | Minimap.Draw.cs | minimap (61) | 52 | S | PC |
-| P4-DL-54 **DONE** for scale (DeadlineFlowLabTests.Scale; down not yet) | labs down + scale (+ dispatch 7741-7848) | Tests/PlayMode/DeadlineLabTests.cs | ports 8485-8601, 8606-8689 | 32-38 | S | PC |
-| P4-DL-55 | lab path | same | 7898-7985 | 33, 37 | S | PC |
-| P4-DL-56 | labs box + trap + egg | same | 7990-8187 | 45, 46 | S | PC |
+| P4-DL-52 **DONE** (VM 2026-12-10: Modes/Deadline/Minimap.cs data half on Core MinimapPlan) | minimap.gd:1-118, 166-319 | Modes/Deadline/Minimap.cs | minimap (61) | 09 | S | PC |
+| P4-DL-53 **DONE** (Minimap.cs Draw: IMGUI placeholder radar; M cycles) | minimap.gd:358-476 | Minimap.Draw.cs | minimap (61) | 52 | S | PC |
+| P4-DL-54 **DONE** (scale: DeadlineFlowLabTests.Scale; down: DeadlineRulesLabTests.Down, crawl distance diverges: Unity 0.39 m vs Godot 0.84 m, gated at 0.3) | labs down + scale (+ dispatch 7741-7848) | Tests/PlayMode/DeadlineLabTests.cs | ports 8485-8601, 8606-8689 | 32-38 | S | PC |
+| P4-DL-55 **DONE** (DeadlineRulesLabTests.Path: 22 tests, = Godot) | lab path | same | 7898-7985 | 33, 37 | S | PC |
+| P4-DL-56 **DONE** for the rules (DeadlineRulesLabTests.Box / .Trap / .Egg, = Godot; the visuals of 45/46 are art) | labs box + trap + egg | same | 7990-8187 | 45, 46 | S | PC |
 | P4-DL-57 **DONE** (DeadlineFlowLabTests.Shift, .Elevator) | labs shift + elevator | same | 8241-8319, 10113-10175 | 47, 51 | S | PC |
-| P4-DL-58 **DONE** for the buys (DeadlineFlowLabTests.Buttons; the placement half needs a button list on IWorldButtons) | lab buttons | same | 8338-8469 | 36 | S | PC |
-| P4-DL-59 | lab cod | same | 8860-9235 | 39-42 | M | PC |
+| P4-DL-58 **DONE** (DeadlineFlowLabTests.Buttons, buys + placement over IWorldButtons.Keys: 93 buttons = Godot) | lab buttons | same | 8338-8469 | 36 | S | PC |
+| P4-DL-59 **DONE** (DeadlineRulesLabTests.Cod, = Godot; the audio-variant check waits for S-AUD) | lab cod | same | 8860-9235 | 39-42 | M | PC |
 | P4-DL-60 | lab pad | same | 9269-9562 | 48, 49 | M | PC |
-| P4-DL-61 | labs spectate + minimap | same | 10053-10106; minimap.gd 477-594 | 44, 50, 53 | S | PC |
+| P4-DL-61 **DONE** (DeadlineRulesLabTests.Spectate, .Minimap: = Godot) | labs spectate + minimap | same | 10053-10106; minimap.gd 477-594 | 44, 50, 53 | S | PC |
 | P4-DL-62 | labs box_start + perk_shuffle + perk_fixed (net halves) | same | 9667-9812 | 43, 10, S-SMOKE | M | PC |
-| P4-DL-63 | lab human | same | 9815-9988, 10205-10304, 10374-10550 | 40, S-SMOKE | M | PC |
+| P4-DL-63 partial (aim0 / aim2 in DeadlineNetLabTests.HumanLag; the machine-clicking steps of deadline_human not ported) | lab human | same | 9815-9988, 10205-10304, 10374-10550 | 40, S-SMOKE | M | PC |
 | P4-DL-64 **DONE** (DeadlineNetLabTests.HumanLag) | lab human_lag | same | 10159-10202, 10311-10371 | 63 | M | PC |
 | P4-DL-65 **DONE** (DeadlineNetLabTests.GunFeel: 11/11 steps, matches Godot) | lab gunfeel | same (+ test-only messages) | gunfeel_lab.gd:1-449 | 41, 42 | M | PC |
 
