@@ -42,6 +42,10 @@ namespace SmuckoDome.Core.Tests.LunchWars
             Knocked = Math.Max(Knocked, secs);
             M.Rec("knock", M.Ref(this), secs);
         }
+
+        public int GrabEid => 0;
+        public void ApplyForce(Vector3 force) => throw new NotSupportedException("the heroes push, they don't pull");
+        public void SetKnocked(double secs) => Knocked = secs;
     }
 
     sealed class LwToy

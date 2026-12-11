@@ -37,6 +37,9 @@ namespace SmuckoDome.Core.Tests.LunchWars
             public long ButtonMask { get; set; }
             public void ApplyImpulse(Vector3 impulse) { }
             public void Knock(double secs) { }
+            public int GrabEid => 0;
+            public void ApplyForce(Vector3 force) { }
+            public void SetKnocked(double secs) { }
         }
 
         /// <summary>tools/port_export/lunch_rules.gd FakeNet + Game2 + FakeButtons.</summary>
@@ -102,6 +105,35 @@ namespace SmuckoDome.Core.Tests.LunchWars
             public void Flash(int pid, string mode, string bid, string text) => Log.Add(new List<object?> { "flash", pid, mode, bid, text });
             public void ShopLocal() => Log.Add(new List<object?> { "c_shop_local", Me });
             public void ShopRpc(int pid) => Log.Add(new List<object?> { "c_shop_rpc", pid });
+
+            // The world isn't built in lunch_rules' export (server_start's clubhouse / lunch / towers were cut there):
+            // those spawns make nothing (eid 0) and the world calls are not used by the pick and the buttons.
+            public int SpawnPiece(int t, int i, Vector3 pos, Vector3 size, bool door) => 0;
+            public int SpawnLunch(int t, Vector3 pos) => 0;
+            public int SpawnTower(int t, int i, string kind, Vector3 pos) => 0;
+            public ILunchBody? Entity(int eid) => null;
+            public IReadOnlyList<ILunchBody> Players() => ByPeer.Values();
+            static Exception No() => new NotSupportedException("not used by the pick and the buttons");
+            public void SetState(int eid, int state) => throw No();
+            public void Loosen(int eid) => throw No();
+            public int Grabbers(int eid) => throw No();
+            public void Release(ILunchBody p) => throw No();
+            public void Respawn(ILunchBody p, Vector3 at) => throw No();
+            public void ResetProp(int eid, Vector3 pos) => throw No();
+            public void Announce(string text, bool big) => throw No();
+            public int SpawnToy(int t, int look, LunchUnit u, Vector3 pos, LunchToyExtra extra, int owner) => throw No();
+            public int SpawnFortPanel(int t, Vector3 pos, double yaw) => throw No();
+            public void Sfx(string ev, Vector3 at, double size, double pitch, int team, int byPid) => throw No();
+            public void TeamCue(int t, string ev, double vol) => throw No();
+            public void CueTo(int pid, string ev, double vol) => throw No();
+            public void CoinFx(int pid, Vector3 at, long amount, bool lastHit) => throw No();
+            public void ShotFx(Vector3 from, Vector3 to, double dur, string kind) => throw No();
+            public void ZoneFx(Vector3 pos, double r, double dur, string kind) => throw No();
+            public void LineFx(Vector3 from, Vector3 to, double width, double dur, string kind) => throw No();
+            public void HitFx(int kind, int id, Vector3 at, long amount, int flags, int byPid, int victim) => throw No();
+            public void Feed(string kind, string an, int ah, string bn, int bh, int team) => throw No();
+            public void Callout(string word, string an, int ah, string bn, int bh, int team, int killer, int victim) => throw No();
+            public void OnCast(int pid, int slot) => throw No();
         }
 
         /// <summary>The mode as the heroes see it during the pick: the rules' clock / HP, the engine's bodies and fx.</summary>

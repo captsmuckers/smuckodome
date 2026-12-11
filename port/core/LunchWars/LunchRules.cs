@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Rng;
@@ -38,6 +39,62 @@ namespace SmuckoDome.Core.LunchWars
         public readonly GdDict<int, long> SentN = new GdDict<int, long>();
         public bool BotsOnFlag = true;
         public bool Autopilot;
+
+        // ---- the world (LW-12..19)
+        public readonly List<LunchPiece>[] Pieces = { new List<LunchPiece>(), new List<LunchPiece>() };
+        /// <summary>A wall piece's entity -> (team, index) (the "piece" meta).</summary>
+        public readonly GdDict<int, (int T, int I)> PieceOf = new GdDict<int, (int T, int I)>();
+        public readonly ILunchBody?[] Lunch = new ILunchBody?[2];
+        /// <summary>0 home, 1 carried by the enemy, 2 dropped.</summary>
+        public readonly int[] LunchState = new int[2];
+        public readonly double[] LunchDropT = new double[2];
+        public readonly List<int>[] LunchCarriers = { new List<int>(), new List<int>() };
+        public readonly GdDict<int, LunchToy> Toys = new GdDict<int, LunchToy>();
+        /// <summary>Toys alive per team (index 2: neutral camps).</summary>
+        public readonly int[] Supply = new int[3];
+        public readonly LunchTower?[][] Towers = { new LunchTower?[5], new LunchTower?[5] };
+        /// <summary>A tower's entity -> (team, TOWERS index) (the "tower" meta).</summary>
+        public readonly GdDict<int, (int T, int I)> TowerAt = new GdDict<int, (int T, int I)>();
+        public readonly GdDict<int, double> KidHurt = new GdDict<int, double>();
+        public readonly GdDict<int, double> NapUntil = new GdDict<int, double>();
+        public readonly int[] TeamKos = new int[2];
+        public readonly List<LunchZone> Zones = new List<LunchZone>();
+        public readonly List<LunchWreck> Wrecks = new List<LunchWreck>();
+        /// <summary>later(): [clock, f, the hit flags of what made it].</summary>
+        public readonly List<(double At, Action Fn, int Flags)> Laters = new List<(double At, Action Fn, int Flags)>();
+        public double TickT = 10.0;
+        public double WaveAt = 60.0;
+        public int Waves;
+        public int Winner = -1;
+        public string WinText = "";
+        public bool Recess;
+        public bool FirstBlood;
+        public readonly int[] StealTries = new int[2];
+        public int ThiefPid;
+        public readonly GdDict<int, long> Returns = new GdDict<int, long>();
+        public readonly GdDict<int, long> Repairs = new GdDict<int, long>();
+        public readonly GdDict<int, long> ToyKills = new GdDict<int, long>();
+        public readonly GdDict<int, long> Drops = new GdDict<int, long>();
+        public readonly int[] WallsTorn = new int[2];
+        public readonly double[] RushUntil = new double[2];
+        public readonly int[] TowersDown = new int[2];
+        public readonly int[] ToysMade = new int[3];
+        public readonly int[] ToysBroken = new int[3];
+        public double FirstTowerT = -1.0;
+        public double FirstBrokenT = -1.0;
+        public double FirstStealT = -1.0;
+        /// <summary>Allowance multiplier (labs).</summary>
+        public double Econ = 1.0;
+        /// <summary>Labs: no bots moving, no waves.</summary>
+        public bool Quiet;
+        /// <summary>Set around a hit by its source (crit, ability, tower), read by the hurt functions.</summary>
+        public int HitFlags;
+        /// <summary>_snd_t: key -> clock (thud / alert rate limits).</summary>
+        public readonly GdDict<string, double> SndT = new GdDict<string, double>();
+        /// <summary>callout's _multi: killer -> (KOs in a row, clock of the last).</summary>
+        public readonly GdDict<int, (long N, double T)> Multi = new GdDict<int, (long N, double T)>();
+        /// <summary>Labs: [word, killer, victim].</summary>
+        public readonly List<(string Word, int Killer, int Victim)> Callouts = new List<(string Word, int Killer, int Victim)>();
 
         public LunchRules(ILunchEngine engine, GodotGlobalRandom rng)
         {

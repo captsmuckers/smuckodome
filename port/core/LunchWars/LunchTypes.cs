@@ -31,6 +31,12 @@ namespace SmuckoDome.Core.LunchWars
         long ButtonMask { get; set; }
         void ApplyImpulse(Vector3 impulse);
         void Knock(double secs);
+        /// <summary>The entity this kid holds (grab_target's eid), 0 = nothing (toys and buildings: 0).</summary>
+        int GrabEid { get; }
+        /// <summary><c>apply_central_force</c>.</summary>
+        void ApplyForce(Vector3 force);
+        /// <summary><c>p.knocked = secs</c> (MOM'S PICK-UP wakes a kid: 0).</summary>
+        void SetKnocked(double secs);
     }
 
     /// <summary>A zone the heroes drop (<c>m.add_zone({...})</c>): the optional keys are null when absent.</summary>
@@ -47,6 +53,8 @@ namespace SmuckoDome.Core.LunchWars
         public bool? Ground;
         public bool? Toss;
         public double? AllyHaste;
+        /// <summary>The mode's next damage tick (add_zone sets it).</summary>
+        public double Next;
     }
 
     /// <summary>
@@ -124,8 +132,8 @@ namespace SmuckoDome.Core.LunchWars
         Vector3? WalkieTarget(int t, ILunchBody p);
     }
 
-    /// <summary>The mode's per-kid slot dict as the shop sees it: <c>s.wallet</c>, <c>s.pid</c>.</summary>
-    public sealed class LunchWallet
+    /// <summary>The mode's per-kid slot dict as the shop sees it: <c>s.wallet</c>, <c>s.pid</c> (LunchSlot is one).</summary>
+    public class LunchWallet
     {
         public int Pid;
         public double Wallet;

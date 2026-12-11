@@ -42,6 +42,45 @@ namespace SmuckoDome.Core.LunchWars
         void ShopLocal();
         /// <summary>The SNACK SHACK opens on pid's client: rpc_id(pid, "_c_shop").</summary>
         void ShopRpc(int pid);
+
+        // ---- the world (LW-12..19)
+        /// <summary>mode.gd players(): every live player body, in players_by_peer order.</summary>
+        IReadOnlyList<ILunchBody> Players();
+        /// <summary>game.entities.get(eid) as a body (toys, towers, wall pieces, lunch boxes, panels); null if gone.</summary>
+        ILunchBody? Entity(int eid);
+        /// <summary>An entity's status state (the HP bar / lunch label): <c>e.state = s</c>.</summary>
+        void SetState(int eid, int state);
+        /// <summary>A broken wall piece comes loose: <c>freeze = false</c>, no more "nograb".</summary>
+        void Loosen(int eid);
+        /// <summary>How many kids hold this entity (the "grabbers" meta).</summary>
+        int Grabbers(int eid);
+        /// <summary>The kid lets go of what it holds (<c>p._release()</c>).</summary>
+        void Release(ILunchBody p);
+        /// <summary>mode.gd respawn(p, at): moved there, at rest.</summary>
+        void Respawn(ILunchBody p, Vector3 at);
+        /// <summary>mode.gd reset_prop: the prop back at pos, at rest.</summary>
+        void ResetProp(int eid, Vector3 pos);
+        void Announce(string text, bool big);
+        // spawns: the logic is the rules', the look is the engine's (LW-29)
+        int SpawnPiece(int t, int i, Vector3 pos, Vector3 size, bool door);
+        int SpawnLunch(int t, Vector3 pos);
+        int SpawnTower(int t, int i, string kind, Vector3 pos);
+        int SpawnToy(int t, int look, LunchUnit u, Vector3 pos, LunchToyExtra extra, int owner);
+        /// <summary>KEV's FORT TIME: one cardboard panel at pos, turned yaw about UP.</summary>
+        int SpawnFortPanel(int t, Vector3 pos, double yaw);
+        // the net relays (lunch_wars.gd sfx / team_cue / cue_to / coin_fx / shot_fx / zone_fx / line_fx / hit_fx / the
+        // _c_feed and _c_callout broadcasts / on_cast): the messages are LW-31's, the sounds LW-39's
+        void Sfx(string ev, Vector3 at, double size, double pitch, int team, int byPid);
+        void TeamCue(int t, string ev, double vol);
+        void CueTo(int pid, string ev, double vol);
+        void CoinFx(int pid, Vector3 at, long amount, bool lastHit);
+        void ShotFx(Vector3 from, Vector3 to, double dur, string kind);
+        void ZoneFx(Vector3 pos, double r, double dur, string kind);
+        void LineFx(Vector3 from, Vector3 to, double width, double dur, string kind);
+        void HitFx(int kind, int id, Vector3 at, long amount, int flags, int byPid, int victim);
+        void Feed(string kind, string an, int ah, string bn, int bh, int team);
+        void Callout(string word, string an, int ah, string bn, int bh, int team, int killer, int victim);
+        void OnCast(int pid, int slot);
     }
 
     /// <summary>A bot slot's brain (lunch_wars.gd s.brain): the keys read so far (more come with the bot cards).</summary>
@@ -51,12 +90,10 @@ namespace SmuckoDome.Core.LunchWars
     }
 
     /// <summary>A team slot (lunch_wars.gd slots[t][i]): {pid, bot, name, wallet, inc, body, brain, send_t}.</summary>
-    public sealed class LunchSlot
+    public sealed class LunchSlot : LunchWallet
     {
-        public int Pid;
         public bool Bot;
         public string Name = "";
-        public double Wallet;
         public double Inc;
         public bool Body;
         public LunchBrain Brain = new LunchBrain();
