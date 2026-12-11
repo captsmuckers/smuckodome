@@ -70,7 +70,10 @@ namespace SmuckoDome.Game.Entities
                 else
                     size = Vector3.one * (float)GdVar.Float(sz);
             }
-            // prop.gd:121-124: friction 0.7, bounce 0.05; Godot takes the lower friction of two surfaces
+            // prop.gd:121-124: friction 0.7, bounce 0.05; Godot takes the lower friction of two surfaces and adds the
+            // bounces (capped at 1): against the level (bounce 0) that is the prop's own. Port-only data
+            // "bounce_max": combine as Maximum, which gives that (the yard's basketball: Average halved its bounce and it
+            // died on the rim, lab yard_hoop). Not global yet: five other mode labs are tuned on Average.
             float fr = (float)GdVar.Float(d.TryGetValue("friction", out var fv) ? fv : 0.7);
             var mat = new PhysicsMaterial("prop")
             {
@@ -78,7 +81,7 @@ namespace SmuckoDome.Game.Entities
                 staticFriction = fr,
                 bounciness = (float)GdVar.Float(d.TryGetValue("bounce", out var bv) ? bv : 0.05),
                 frictionCombine = PhysicsMaterialCombine.Minimum,
-                bounceCombine = PhysicsMaterialCombine.Average,
+                bounceCombine = d.TryGetValue("bounce_max", out var bm) && bm is bool bmb && bmb ? PhysicsMaterialCombine.Maximum : PhysicsMaterialCombine.Average,
             };
             // prop.gd lock_tilt: stays upright (a puck); continuous_cd for fast ones
             if (d.TryGetValue("lock_tilt", out var lt) && lt is bool ltb && ltb)
