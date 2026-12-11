@@ -16,7 +16,26 @@ namespace SmuckoDome.Core.Casino
         /// buttons.gd:50 _PLACE_RE "^[a-z][0-9]+$".</summary>
         public static string PlaceOf(string bid)
         {
-            throw new NotImplementedException();
+            int dot = bid.IndexOf('.');   // (find("."): the first ".", -1 when there is none)
+            if (dot < 2)
+                return "";
+            string pre = bid.Substring(0, dot);
+            return IsPlace(pre) ? pre : "";
+        }
+
+        /// <summary>_PLACE_RE "^[a-z][0-9]+$": one ASCII letter 'a'..'z', then ONE OR MORE ASCII digits '0'..'9' and
+        /// nothing else. Checked by hand with char ranges: char.IsLower / char.IsDigit accept other Unicode letters
+        /// and digits ("é1" and "s٣" must give "").</summary>
+        static bool IsPlace(string s)
+        {
+            if (s.Length < 2)
+                return false;
+            if (s[0] < 'a' || s[0] > 'z')
+                return false;
+            for (int i = 1; i < s.Length; i++)
+                if (s[i] < '0' || s[i] > '9')
+                    return false;
+            return true;
         }
     }
 }

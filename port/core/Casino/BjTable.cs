@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using SmuckoDome.Core.Blackjack;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Rng;
@@ -53,55 +54,110 @@ namespace SmuckoDome.Core.Casino
         /// <summary>blackjack.gd:284-288 _split: "s&lt;i&gt;.&lt;key&gt;" -&gt; (i, key); (-1, "") when it isn't a place's button.</summary>
         public static (int Seat, string Key) Split(string bid)
         {
-            throw new NotImplementedException();
+            int dot = bid.IndexOf('.');
+            if (!bid.StartsWith("s", StringComparison.Ordinal) || dot < 2 || !IsValidInt(bid.Substring(1, dot - 1)))
+                return (-1, "");
+            int seat = int.Parse(bid.Substring(1, dot - 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            return (seat, bid.Substring(dot + 1));
+        }
+
+        /// <summary>GDScript String.is_valid_int(): an optional ONE leading '+' or '-', then at least one ASCII '0'-'9', nothing else (no spaces).</summary>
+        private static bool IsValidInt(string s)
+        {
+            int i = 0;
+            int n = s.Length;
+            if (n > 0 && (s[0] == '+' || s[0] == '-'))
+                i = 1;
+            if (i >= n)
+                return false;
+            for (; i < n; i++)
+                if (s[i] < '0' || s[i] > '9')
+                    return false;
+            return true;
         }
 
         /// <summary>blackjack.gd:229-230 betting_open.</summary>
         public bool BettingOpen()
         {
-            throw new NotImplementedException();
+            return Phase == "bets" || Phase == "play";
         }
 
         /// <summary>blackjack.gd:238-239 legal: a bet of this kind is allowed now.</summary>
         public bool Legal(string kind)
         {
-            throw new NotImplementedException();
+            return (kind == "bet" && Phase == "bets") || (kind == "double" && Phase == "play");
         }
 
         /// <summary>blackjack.gd:262-266 _seat_of: the place this player claimed, or -1.</summary>
         public int SeatOf(long pid)
         {
-            throw new NotImplementedException();
+            foreach (var kv in Claims)
+                if (kv.Value == pid)
+                    return kv.Key;
+            return -1;
         }
 
         /// <summary>blackjack.gd:291-296 owner_of: who plays place "s&lt;i&gt;" (0 = nobody).</summary>
         public long OwnerOf(string place)
         {
-            throw new NotImplementedException();
+            int i = Split(place + ".x").Seat;
+            if (i < 0 || i >= BjSeats.Seats)
+                return 0;
+            long fallback = 0;   // (no hand at the place: hands.get(i, {}).get("pid", 0))
+            if (Hands.TryGetValue(i, out var h))
+                fallback = h.Pid;
+            return Claims.Get(i, fallback);
         }
 
         /// <summary>blackjack.gd:299-312 button_enabled: the button is lit for this player.</summary>
         public bool ButtonEnabled(long pid, string bid)
         {
-            throw new NotImplementedException();
+            (int Seat, string Key) sp = Split(bid);
+            int i = sp.Seat;
+            if (i < 0 || i >= BjSeats.Seats || Claims.Get(i, pid) != pid)
+                return false;   // (someone else's place)
+            bool hasHand = Hands.TryGetValue(i, out var h);
+            switch (sp.Key)
+            {
+                case "play":
+                    return Phase == "bets" && !hasHand;
+                case "hit":
+                case "stand":
+                    return Phase == "play" && hasHand && h.Pid == pid && !h.Done;
+                case "double":
+                    return Phase == "play" && hasHand && h.Pid == pid && !h.Done && BlackjackRules.CanDouble(h.Cards);
+            }
+            return true;
         }
 
         /// <summary>blackjack.gd:352-359 _claim: place i is this player's (one place at a time).</summary>
         public void Claim(int i, long pid)
         {
-            throw new NotImplementedException();
+            if (Claims.Get(i, 0) == pid)
+                return;
+            int old = SeatOf(pid);
+            if (old >= 0)
+                Unclaim(old);
+            Claims[i] = pid;
         }
 
         /// <summary>blackjack.gd:363-368 _unclaim: walked away; a hand in play stands.</summary>
         public void Unclaim(int i)
         {
-            throw new NotImplementedException();
+            long pid = Claims.Get(i, 0);
+            Claims.Remove(i);
+            if (Hands.TryGetValue(i, out var h) && h.Pid == pid && Phase == "play")
+                h.Done = true;
         }
 
         /// <summary>blackjack.gd:275-280 _check_all_locked: everyone at a console has bet: deal now.</summary>
         public void CheckAllLocked()
         {
-            throw new NotImplementedException();
+            for (int i = 0; i < BjSeats.Seats; i++)
+                if (Claims.Has(i) && !Hands.Has(i))
+                    return;
+            if (!Hands.IsEmpty)
+                Timer = 0.01;
         }
     }
 }
