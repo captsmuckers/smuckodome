@@ -403,6 +403,8 @@ namespace SmuckoDome.Tests.PlayMode
                 o.Add("roulette");
             if (CrapsTable.AtConsole(pos) >= 0)
                 o.Add("craps");
+            if (SpinTable.AtStand(pos))
+                o.Add("spin");
             var dd = pos - L.C;
             if (Math.Abs(dd.X - CasinoRoom.PatronX) < 0.5f && dd.Z > BarTable.RailZ(0) - 0.4f && dd.Z < BarTable.RailZ(BarTable.RailCount - 1) + 0.4f && dd.Y < 2.0f)
                 o.Add(Math.Abs(pos.Z - BarTable.BellSpot().Z) < 0.39f ? "bar_bell" : "bar_drink");
@@ -428,7 +430,7 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         /// <summary>casino_layout's areas in Godot (headless, the same grid), for the zones ported.</summary>
-        static readonly Dictionary<string, long> GodotAreas = new Dictionary<string, long> { ["slots"] = 960, ["blackjack"] = 660, ["poker"] = 676, ["roulette"] = 416, ["craps"] = 192, ["bar_bell"] = 80, ["bar_drink"] = 590 };
+        static readonly Dictionary<string, long> GodotAreas = new Dictionary<string, long> { ["slots"] = 960, ["blackjack"] = 660, ["poker"] = 676, ["roulette"] = 416, ["craps"] = 192, ["bar_bell"] = 80, ["bar_drink"] = 590, ["spin"] = 276 };
 
         /// <summary>casino_layout (casino_lab.gd:1547-1660): the room's walkways, 2 m wide lanes with nothing solid from the
         /// knees to over your head (the Rec Room archway, the Back Room doorway and its run past the craps pit, the north-east
