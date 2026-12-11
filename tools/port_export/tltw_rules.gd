@@ -21,6 +21,9 @@ const Races = preload("res://scripts/modes/ltw_races.gd")
 const TEAM_NAMES := ["RED", "BLUE"]
 class FakeNet:
 	var lab := ""
+	var me_id := 1
+	func my_id() -> int:
+		return me_id
 	var players := {}
 	var bots := {}
 	func is_bot(pid: int) -> bool:
@@ -100,6 +103,39 @@ var title := "TEAM LINE TOWER WARS"
 var gold_x := 1.0
 var bodies: Array = []
 const TEAM_COLORS := [Color(0.95, 0.25, 0.2), Color(0.25, 0.5, 1.0)]
+class FakeMe:
+	var team := 0
+	var peer_id := 0
+var me_body = null
+func _me():
+	return me_body
+var _cs := {}
+var _occ := {}
+var _sel := -1
+var _many: Array = []
+var _tier := 0
+var _tier_seen := {0: true}
+var _cur_view := -1
+var pad_on := false
+class FakeUi:
+	var placing := -1
+var _ui = FakeUi.new()
+var work_lefts := {}
+func work_left(key: int) -> float:
+	return float(work_lefts.get(key, 0.0))
+class LtwHud:
+	const GOLD := Color("ffd23f")
+	const GREEN := Color("7ee081")
+	const RED := Color("ff6b6b")
+	const MUTED := Color("a99fc0")
+	const A_BUILD := 16
+	const A_UPGRADE := 32
+	const A_SELL := 33
+	const A_SEND := 48
+	const A_HOA := 64
+	const A_DESELECT := 34
+	const A_ALL := 36
+	const A_PAGE := 80
 func start_gold_x() -> float:
 	return gold_x
 func _forced_race(_L: int, dflt: int) -> int:
@@ -126,13 +162,15 @@ func _build() -> bool:
 	var src := FileAccess.get_file_as_string(TLTW)
 	var statics: Array = [c.need(Cut.decl(src, "static var", "TOWERS"), "static var TOWERS"),
 		c.need(Cut.decl(src, "static var", "BRANCH"), "static var BRANCH"),
-		c.need(Cut.decl(src, "static var", "RESEARCH_COST"), "static var RESEARCH_COST")]
+		c.need(Cut.decl(src, "static var", "RESEARCH_COST"), "static var RESEARCH_COST"),
+		c.need(Cut.decl(src, "static var", "TOWER_COL"), "static var TOWER_COL")]
 	S = c.build("tltw_rules", ["extends RefCounted", SHIMS, "\n".join(statics), c.cut(TLTW, {
 		"consts": ["COLS", "ROWS", "N", "CELL", "STREET", "PITCH", "GRID_TOP", "GRID_BOT", "MAX_LANES", "TOWERS0", "BRANCH0",
 			"RESEARCH0", "TOWER_COL0", "TOWER_ROLE0", "CREEPS", "TIER_N", "MULT", "RESEARCH_T", "BUILD_T", "UP_T", "SELL_BACK",
 			"LANE_CAP", "SPAWN_GAP", "PARTY_AT", "OVERTIME_AT", "INCOME_T", "WAVE_T", "WAVE_T_PARTY", "PRESSURE_COST",
 			"PRESSURE_BONUS", "FLAMINGO_COST", "FLAMINGO_ADD", "FLAMINGO_MAX", "PARTY_COST", "PARTY_AT_UNLOCK", "CHIP", "GIFT",
-			"LATE_GOLD", "START_GOLD", "LIVES_PER_YARD", "PATIO_Z", "BOT_NAMES", "TIERS", "BASE_INCOME", "PAD_X", "STATE_MAX"],
+			"LATE_GOLD", "START_GOLD", "LIVES_PER_YARD", "PATIO_Z", "BOT_NAMES", "TIERS", "BASE_INCOME", "PAD_X", "STATE_MAX", "CREEP_COL", "HOA_COL", "TIER_NAMES", "A_RESEARCH",
+			"A_BRANCH_B"],
 		"funcs": ["vis_of", "_ts", "_race_table", "kind_for", "race_of_kind", "slot_of", "race_slots", "role_kind", "_spent_at", "_lv",
 			"_f", "_lane_x", "_cell_xz", "_ci_at", "_flow", "_entry_open", "_build_problem", "_start_work", "_finish_work",
 			"_work_tick", "is_busy", "_build", "_upgrade", "_res_init", "_research", "_research_tick", "_sell", "_queue",
@@ -140,9 +178,12 @@ func _build() -> bool:
 			"_towers_tick", "_bounce", "_unlock_at", "_send", "_stock_init", "_stock_tick", "_hp_mul", "_hp_mul_at",
 			"_income_tick", "_waves_tick", "_hoa", "hoa_price", "_chip", "_slot_of", "pname_of", "_owner_name", "_bot_race",
 			"_srv_pick", "_pick_tick", "_end_pick", "_race_shown", "_new_bot_slot", "_open_lane", "spawn_data", "_take_bot_slot",
-			"_slots_tick", "_pad_pos", "_plan", "towers_in", "_defence_vs", "_walk_next", "_bot_plan", "_tiebreak", "_final_winner", "_humans", "_client_state", "_peer_state"],
+			"_slots_tick", "_pad_pos", "_plan", "towers_in", "_defence_vs", "_walk_next", "_bot_plan", "_tiebreak", "_final_winner", "_humans", "_client_state", "_peer_state", "tower_tip", "pest_tip", "_owner_l", "_tower_tip",
+			"_armor_line", "_dmg_line", "_mmss", "_my_race", "_card_kind", "_my_res", "_card_build", "_card_research", "_card_tower",
+			"_card_group", "_tier_tabs", "_card_sends", "_card_hoa", "_busy", "_cap1"],
 		"swaps": {"pname_of": [["return super.pname_of(pid)", "return str(names.get(pid, \"someone\"))"]],
 			"_end_pick": [["\tprint(", "\tpass  # print("]],
+			"_card_sends": [["LtwHud.Controls.using_pad", "pad_on"]],
 			"_take_bot_slot": [["(Net.lab != \"\" or OS.get_cmdline_user_args().has(\"--tltw-demo\"))", "Net.lab != \"\""],
 				["\t\t\tif _clock <= 0.0:\n\t\t\t\tfor a in OS.get_cmdline_user_args():\n\t\t\t\t\tif a.begins_with(\"--tltw-race=\"):   # (screenshots: the host's race)\n\t\t\t\t\t\ts.race = clampi(int(a.substr(12)), 0, Races.N - 1)\n", ""]],
 			"_slots_tick": [["\t\t\tvar t: int = s.L / MAX_LANES\n\t\t\tvar pos := Vector3(_lane_x(s.L) + randf_range(-3, 3), 1.2, PATIO_Z + 1.4)\n\t\t\tgame.spawn(\"player\", pos, {\"peer\": s.pid, \"name\": \"Bot \" + str(s.name), \"color\": Color.from_hsv(randf(), 0.5, 0.9),\n\t\t\t\t\"look\": \"\", \"outfit\": {}, \"team\": t, \"hat\": TEAM_COLORS[t]})\n", "\t\t\tbodies.append(s.pid)\n"]]}}), _variants(c, src)])

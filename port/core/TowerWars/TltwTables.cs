@@ -175,6 +175,30 @@ namespace SmuckoDome.Core.TowerWars
             return d;
         }
 
+        // batch 4 (P4-TW-23 / 24): the view tables
+        /// <summary>:165 CREEP_COL (by vis_of).</summary>
+        public static readonly Rgba[] CreepCol =
+            { new Rgba(0.95f, 0.3f, 0.25f), new Rgba(0.62f, 0.64f, 0.7f), new Rgba(0.35f, 0.8f, 0.3f), new Rgba(0.35f, 0.75f, 1.0f), new Rgba(1.0f, 0.78f, 0.2f) };
+
+        /// <summary>:166 HOA_COL.</summary>
+        public static readonly Rgba[] HoaCol =
+            { new Rgba(0.4f, 0.75f, 1.0f), new Rgba(1.0f, 0.5f, 0.75f), new Rgba(1.0f, 0.85f, 0.3f), new Rgba(0.55f, 0.95f, 0.5f) };
+
+        static readonly Rgba[] TowerCol0 =
+            { new Rgba(0.3f, 0.72f, 1.0f), new Rgba(0.3f, 0.9f, 0.85f), new Rgba(1.0f, 0.45f, 0.2f), new Rgba(0.78f, 0.5f, 1.0f) };   // :164 TOWER_COL0
+
+        /// <summary>:145 static var TOWER_COL (index = kind): races 1-4 are dt_color(dt).lerp(race colour, 0.45).</summary>
+        public static readonly List<Rgba> TowerCol = BuildTowerCol();
+
+        static List<Rgba> BuildTowerCol()
+        {
+            var out_ = new List<Rgba>(TowerCol0);
+            for (int r = 1; r < Races.N; r++)
+                for (int s = 0; s < Races.Slots; s++)
+                    out_.Add(Races.DtColor(Races.Towers[r - 1][s].Dt).Lerp(Races.RaceInfos[r].Col, 0.45));
+            return out_;
+        }
+
         /// <summary>A row value as a number (GDScript float(v)): long or double.</summary>
         public static double Num(object? v) => v is long l ? l : (double)v!;
     }
