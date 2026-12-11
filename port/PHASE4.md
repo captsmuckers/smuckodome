@@ -2586,6 +2586,43 @@ winners at "show", `Plaque` over the pot (the hand's name; 3D text TODO-L2), the
 POKER / NO-LIMIT HOLD'EM 10 / 20 neon, the lamp; `button_label` (RAISE reads BET before anyone bet). Test: a
 CasinoNetTests.PokerFelt with a real client, like Felt.
 
+**Done 2026-12-11, fourth pass (VM):** CAS-26 / 27 (slots), 28 (roulette), 29 (craps), 38 / 39 (EARL'S bar and the Buzz
+meter), 40's lounge half (every seat, the jukebox; the humidor is CAS-40's cigar half), the night board's rows kept,
+saved and paid (casino.gd:283-285, 702-757, 933-936), all server + client state in `App/Casino/` (namespace
+`SmuckoDome.App.Lobby`). A table's own client RPCs are one message, `CasinoTableMsg` (Casino+25: table id, the Godot
+method name, the args as Godot variants), routed to `CasinoTable.OnMsg`; tables send with `Bcast` / `ToPeerMsg`.
+Labs against Godot headless (`--fixed-fps 60`, LAB_PORT 7871): casino_fair_touch now at slot machine 2 like Godot,
+every value equal (reels kept, pays what it rolled, crate on the console "", the scratcher card_touch_only 1 /
+thief 0 / 0, the spray 16 / 0 / 160), casino_tables' slots + roulette halves equal (1975, 2000, 16 / 500, 7500, 500,
+net 50), casino_buttons' roulette part equal (held 10, taken, timer 3.0, disabled, 170), casino_dice (60 seeded
+throws: 53 rolls / 5 no-roll / 0 unresolved, max 2.52 s; Godot 300: 281 / 9 / off 8, 3.53 s), casino_fair_dice equal,
+drunk equal within tolerance (the vision and hangover parts are not here), casino_bar's rail half equal, casino_lounge
+equal without the cigar step, casino_layout's zones equal for slots 960, blackjack 660, poker 676, roulette 416,
+craps 192, bar_bell 80, bar_drink 590. Left out: shouting at Earl (S-VOICE's voice level), the next match's hangover
+hiccups.
+
+**PC handoff (the fourth pass's views, PC-ok; new `*.View.cs` / `.Client.cs` files, keep the server files free of
+looks):**
+- Slots (`SlotsTable.Client.cs`): per machine `Mc[i]` (`Pos[3]` reel positions in stops: draw the strips at
+  `slots.gd` DRUM / R / STEP / REEL_Z, symbols = Kenney food models + the golden toilet on TILE colours, `_draw_reel`;
+  `Anim` running = motion blur strips, `Last` = the landed result: `Lvl` 0..3 for the win effects (coins particles,
+  bulbs flashing, the beacon spinning a SpotLight round the room on 2+, the warm glow), `Win` = the bouncing symbols,
+  `NearMiss` = SO CLOSE! + trombone; the WIN read-out on the frame), the bulb ring chase (idle / spinning / win), the
+  payline, the lever's tween on `_c_spin`, the paytable in chips at `Mc[i].Bet` with `JpShown` for the toilets, the
+  JACKPOT neon over the bank (`JpShown`), the spray's chips (`SprayShown`, a MultiMesh bobbing), `_cabinet`'s real
+  model (layout.gd MODELS slot_machine). Sounds slot_stop per reel, tick on the tease crawl.
+- Roulette (`RouletteTable`): the wheel turning (`SpinT`, `SpinPocket`, roulette.gd:607-640: ease, the ball spiralling
+  in, the idle drift), the stacks on the felt (`BetRows`, `_draw_stacks`: one spot per player per square, a chip per
+  10, the bettor's colour, white edges), the felt's square labels, the console decks and brass trim, the payout
+  plaque text.
+- Craps (`CrapsTable`): the POINT puck (`Puck`), the felt's BACKYARD CRAPS paint, the console decks and their PAYS
+  lines, the dice pips are already prop parts.
+- EARL'S (`BarTable`): the rail's drink names and the bell's A ROUND FOR THE BAR, the ledges' tops and trims, the
+  scratchers' floating text (`CardTexts`), the mugs' status (FULL / 2 SIPS LEFT ...: prop meta "state" / "status"), the
+  drunk marks over heads (`Shown`: ~ / ~ ~ / @ @ / Z z z, foam), the snoring sound.
+- THE LOUNGE (`LoungeTable`): the sit pose for `anim_override` "sit" (the rig), the jukebox's dressing (dome, records,
+  neon tubes, grille, JUKEBOX neon), THE SNUG's dressing (lamp, picture, candle, neon), the Back Room's ashtrays.
+
 **Owner-rule conflict to settle:** casino.gd:1591-1632 draws a `{grab} press {jump} leave` chip row on screen. CAS-23
 moves that hint onto the machine's LED. Confirm this with the owner when the card is taken.
 
@@ -2645,9 +2682,9 @@ moves that hint onto the machine's LED. Confirm this with the owner when the car
 | P4-CAS-23 **DONE** (PC: App/Casino/Casino.Camera.cs (focus per table: CasinoTable.FocusXf / CasinoFocus, blackjack's console vantage; {jump} / teleport / UNSTUCK / server out / walk-away leave; tables left keep their camera until entered again; my body on render layer 20 off my own camera; the leave hint on my place's keypad LED, no chip row) + Game/Camera/CameraRig.OverrideLook (S-MCAM: a vantage you look round from; CamPosition / Aim follow every override); CasinoNetTests.Camera. Not yet: other tables' focus_xf (their cards), my floating labels (TODO-L2 3D text), the fair veil unveil (CAS-22)) | casino.gd:1470-1700 | Casino.Camera.cs (S-MCAM; Space leaves; the leave hint goes on the LED) | casino_camera, casino_leave | 17 | M | PC-ok |
 | P4-CAS-24 **DONE** (PC: App/Casino/Casino.Hud.cs: the High Rollers board (CasinoBoardMsg, Casino+21; every 3 s / at once on a callout, only when changed; joiners get it), Casino.Night (rows: CAS-06), the Tab card (Help per table here: LobbyMode.TabCard), the prompt line (LobbyMode.PromptFor inside; CasinoTable.Prompt / SeatPrompt), the indoor look (flat warm ambient, directional lights off, restored); Game/UI/WalletCard.cs (wallet_hud.gd model + UI Toolkit view, ClientUi: coins in the yard, chips down here, win flash); CasinoNetTests.Hud. Not yet: table game cards (panel), the buzz row (CAS-38), the board's letters (TODO-L2)) | casino.gd:1113-1132, 1207-1243, 1345-1470, 1716-1830; help.gd | Casino.Hud.cs (Tab card, High Rollers board) | casino_ui, casino_hints | S-UI-05 | M | PC-ok |
 | P4-CAS-25 **DONE** (PC: WinFx.cs WinFxPlayer (3 cycling lamps, confetti 60 / 160 + 120, sounds; a loss's red pulse; self-freeing), StageTable.cs (karaoke: SING!, Boost for S-VOICE, the spotlight via CasinoStageMsg Casino+22, 3 tomato pies), Vision.cs (drunk vision model with vision.gd's clamps: rig roll / FOV, UiRoot.Drunk tint / vignette / black; fed Casino.MyBuzz / MyAsleep by CAS-38), Casino.Smoke.cs (--casino-smoke: --bot clients on lab chips, moved round, pressing); CasinoNetTests.Fx. Not yet: the rising numbers / words (TODO-L2 3D text), the screen shader's hue / double vision / blur (post-process), the voice boost itself (S-VOICE)) | win_fx.gd, vision.gd, stage.gd; casino.gd:843-892 | WinFx.cs, Vision.cs, Stage.cs | screenshot | 17 | M | PC-ok |
-| P4-CAS-26..34 | slots (x2), roulette, craps, wheel, derby, pachinko, pegdrop, cage + cashier | one table class each, view and props | that table's lab | 16 | M x 9 | VM |
+| P4-CAS-26..34 (26 / 27 / 28 / 29 **DONE** VM: SlotsTable(.Client), RouletteTable, CrapsTable; CasinoLabTests.FairTouch / Tables / RouletteButtons / Dice / FairDice / Layout) | slots (x2), roulette, craps, wheel, derby, pachinko, pegdrop, cage + cashier | one table class each, view and props | that table's lab | 16 | M x 9 | VM |
 | P4-CAS-35 **DONE** (App/Casino/BlackjackTable.cs, server + state; CasinoLabTests.Blackjack) / 36 **DONE** (PC: App/Casino/Card.cs (cards.gd: deal / slide / flip / sweep / dim, faces cut from the atlas, AssetSync copies games/blackjack/cards.png to External/Resources/Cards; ranks wait for TODO-L2) + BlackjackTable.Client.cs (card_xf / shoe / discard, the felt sync, totals, per-place LEDs, button_lit); CasinoNetTests.Felt) / 37 **DONE, server + client state** (VM: App/Casino/HoldemTable.cs + .Client.cs, PkStateWire / PkHoleMsg (Casino+23 / +24); CasinoLabTests.Poker vs Godot casino_poker; the felt's looks are the PC card below) | blackjack.gd:131-228, 498-735; poker.gd:114-455, 1199-1595 | BlackjackTable / PokerTable views (6 seats, a console each) | casino_cards, casino_poker | 02, 05, 16 | M x 3 | VM |
-| P4-CAS-38..40 | bar.gd (x2), cigars + lounge | BarTable.cs (the open hijinks rail), Cigars.cs, Lounge.cs | casino_bar, casino_drinks, casino_cigar, casino_lounge | 16, 20 | M x 3 | VM |
+| P4-CAS-38..40 (38 / 39 **DONE** VM: BarTable; CasinoLabTests.Drunk / BarRail; 40 **lounge half DONE**: LoungeTable, CasinoLabTests.Lounge) | bar.gd (x2), cigars + lounge | BarTable.cs (the open hijinks rail), Cigars.cs, Lounge.cs | casino_bar, casino_drinks, casino_cigar, casino_lounge | 16, 20 | M x 3 | VM |
 | P4-CAS-41..42 | pinball.gd 1-750 / 751-1497 | PinballTable.cs (over Core PinballSim) | casino_pinball | 16 | M x 2 | VM |
 | P4-CAS-43..46 | wing_machine; hilo + keno; balloon; climb + cross | Rec Room machines | wing_lab | 16 | S + M x 3 | VM |
 | P4-CAS-47 | casino_lab.gd:1-229 | Tests/PlayMode/CasinoLabTests.cs harness | itself | S-RUN-04 | S | PC-ok |
