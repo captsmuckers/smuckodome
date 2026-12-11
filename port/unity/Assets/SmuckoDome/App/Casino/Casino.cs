@@ -70,6 +70,8 @@ namespace SmuckoDome.App.Lobby
         public int ResultsSeen;
         public readonly List<CbtnNopeMsg> Nopes = new List<CbtnNopeMsg>();
 
+        public BlackjackTable Blackjack = null!;
+
         public Casino(LobbyMode mode, CasinoArea area)
         {
             Mode = mode;
@@ -85,6 +87,8 @@ namespace SmuckoDome.App.Lobby
         public void Build()
         {
             BuildRoom();
+            Blackjack = new BlackjackTable();
+            AddTable(Blackjack);
         }
 
         /// <summary>casino.gd:237-254 _build_table (labs add their own: casino_lab.gd LabTable).</summary>

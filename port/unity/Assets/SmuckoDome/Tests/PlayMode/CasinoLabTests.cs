@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using SmuckoDome.App;
 using SmuckoDome.App.Lobby;
+using SmuckoDome.Core.Blackjack;
 using SmuckoDome.Core.Casino;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Net;
@@ -221,6 +222,106 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         // ------------------------------------------------------------------ blackjack by buttons
+
+        static string Bp(Casino c, int pid, string bid)
+        {
+            c.Btn.LabResetRate(pid);
+            return c.Btn.Use(pid, "blackjack", bid);
+        }
+
+        /// <summary>casino_buttons, the blackjack part (casino_lab.gd:2198-2232) and the refusals: a hand by buttons only.</summary>
+        [UnityTest]
+        public IEnumerator Blackjack() => Run("casino_buttons_bj", 60, (lab, gs, y, me) =>
+        {
+            var c = y.Casino;
+            if (c == null)
+                return;
+            var B = c.Blackjack;
+            var m = lab.M;
+            if (lab.At(0.3))
+            {
+                var w = c.WalletOf(1)!;
+                w.Chips = 1000;
+                w.Earned = 10;
+                // (a fixed shoe: Grandma shuffles from a random seed, so a lab run could open on her blackjack and skip the
+                // play; this one deals a hand that is played out)
+                B.T.Rng = new SmuckoDome.Core.Rng.GodotRng(7);
+                B.T.Shoe = BlackjackRules.NewShoe(B.T.Rng);
+                y.Respawn(me, BjSeats.SeatPos(0) + Vec3.UnitY);
+                return;
+            }
+            if (lab.T < 0.6)
+                return;
+            if (!m.ContainsKey("_bet"))
+            {
+                m["_bet"] = true;
+                var kp = new Dictionary<string, object?>();
+                Bp(c, 1, "s0.kC");
+                foreach (var b in new[] { "s0.k1", "s0.k5" }) Bp(c, 1, b);
+                kp["typed_15"] = B.Kps[0].K.Value(1);
+                Bp(c, 1, "s0.kC");
+                kp["clear"] = B.Kps[0].K.Value(1);
+                Bp(c, 1, "s0.pMIN");
+                kp["min"] = B.Kps[0].K.Value(1);
+                m["keypad"] = GdJson.Stringify(Gd(kp));
+                m["_kp"] = (long)kp["typed_15"]! == 15 && (long)kp["clear"]! == 0 && (long)kp["min"]! == 10;
+                var r = new List<object?>();
+                foreach (var b in new[] { "s0.kC", "s0.k2", "s0.k0", "s0.play" })
+                    r.Add(Bp(c, 1, b));
+                m["bj_presses"] = r;
+                m["bj_held"] = c.HeldOn("blackjack", 1);
+                m["bj_hit_too_early"] = Bp(c, 1, "s0.hit");   // not dealt yet: HIT isn't legal
+                // the refusals (buttons.gd _check / enter)
+                var rf = new Dictionary<string, object?>();
+                rf["unknown"] = Bp(c, 1, "s0.nope");
+                rf["range"] = c.Btn.Enter(1, "blackjack", "s5", true);   // the far side of the table
+                var dm = Dummy(gs, 902, BjSeats.SeatPos(0) + new Vec3(0.3f, 1, 0.3f));
+                rf["other"] = dm != null ? Bp(c, 902, "s0.k1") : "?";    // my place, my keypad: nobody else's
+                c.Btn.LabResetRate(1);
+                int ok = 0;
+                string last = "";
+                for (int i = 0; i < 9; i++)
+                {
+                    last = c.Btn.Press(1, "blackjack", "s0.k1");
+                    if (last == "")
+                        ok++;
+                }
+                rf["rate"] = ok + " ok, then " + last;
+                Bp(c, 1, "s0.kC");
+                m["refused"] = GdJson.Stringify(Gd(rf));
+                m["_rf"] = (string)rf["unknown"]! == "unknown" && (string)rf["range"]! == "range" && (string)rf["other"]! == "taken" && (string)rf["rate"]! == "8 ok, then rate";
+                m["_t0"] = lab.T;
+                return;
+            }
+            var h = B.T.Hands.TryGetValue(0, out var hh) ? hh : null;
+            int tick = (int)Math.Round(lab.T * 60.0);
+            if (B.T.Phase == "play" && h != null && !h.Done && tick % 20 == 0)
+            {
+                m["bj_dealt_into"] = "play";
+                m["bj_hole_hidden"] = B.T.State().Dealer.Count > 1 && B.T.State().Dealer[1] == -1;
+                m["bj_action"] = Bp(c, 1, BlackjackRules.Points(h.Cards) < 12 ? "s0.hit" : "s0.stand");
+            }
+            else if (B.T.Phase == "show" && !m.ContainsKey("bj_paid") && h != null)
+            {
+                int pay = BlackjackRules.Payout(h.Cards, false, (int)h.Bet, B.T.Dealer);
+                m["bj_cards"] = string.Join(",", h.Cards);
+                m["bj_dealer"] = string.Join(",", B.T.Dealer);
+                m["bj_bet"] = h.Bet;
+                m["bj_paid"] = c.ChipsOf(1) == 1000 - h.Bet + pay;
+                m["bj_leaks"] = (long)B.Leaks;
+                m["bj_states"] = (long)B.SentStates;
+                m["me_chips"] = c.Me.Chips;   // (the host's own _c_me copy)
+                var pr = (List<object?>)m["bj_presses"]!;
+                lab.Ok = (bool)m["_kp"]! && (bool)m["_rf"]! && pr.TrueForAll(x => (string)x! == "") && (long)m["bj_held"]! == 20
+                    && (string)m["bj_hit_too_early"]! == "disabled" && (bool)m["bj_paid"]! && (long)m["bj_leaks"]! == 0 && (long)m["bj_states"]! > 3;
+                lab.Done = true;
+            }
+            else if (lab.T - (double)m["_t0"]! > 50.0)
+            {
+                m["bj_stuck"] = B.T.Phase;
+                lab.Done = true;
+            }
+        }, "bj_presses [\"\",\"\",\"\",\"\"], bj_held 20, bj_hit_too_early disabled, bj_paid, bj_bet 20; refused: unknown, range, other taken, rate \"8 ok, then rate\"; keypad typed_15 15, clear 0, min 10, ok", prebuilt: true);
 
         // ------------------------------------------------------------------ seats
 

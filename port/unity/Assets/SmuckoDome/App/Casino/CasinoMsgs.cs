@@ -36,6 +36,7 @@ namespace SmuckoDome.App.Lobby
             n.Register<CbtnHoverReq>(HoverReq);
             n.Register<CasinoMeMsg>(Me);
             n.Register<CasinoResultMsg>(Result);
+            n.Register<BjStateWire>(Bj);
         }
     }
 
@@ -194,4 +195,33 @@ namespace SmuckoDome.App.Lobby
         public void Read(NetReader r) { Tid = r.String(); Pid = (int)r.VarInt(); Stake = r.VarInt(); Pay = r.VarInt(); }
     }
 
+    /// <summary>blackjack.gd _c_state: the table (the hole card is -1 until Grandma turns it over).</summary>
+    public sealed class BjStateWire : INetMessage
+    {
+        public Core.Casino.BjStateMsg S = new Core.Casino.BjStateMsg("bets", 0, new List<int>(), new List<Core.Casino.BjSeatRow>());
+        public void Write(NetWriter w)
+        {
+            w.String(S.Ph); w.VarInt(S.T);
+            w.VarInt(S.Dealer.Count); foreach (var c in S.Dealer) w.VarInt(c);
+            w.VarInt(S.Seats.Count);
+            foreach (var s in S.Seats)
+            {
+                w.String(s.Name); w.VarInt(s.Cards.Count); foreach (var c in s.Cards) w.VarInt(c);
+                w.VarInt(s.Bet); w.VarInt(s.Pid); w.Bool(s.Done);
+            }
+        }
+        public void Read(NetReader r)
+        {
+            string ph = r.String(); long t = r.VarInt();
+            var d = new List<int>(); int n = (int)r.VarInt(); for (int i = 0; i < n; i++) d.Add((int)r.VarInt());
+            var seats = new List<Core.Casino.BjSeatRow>(); int m = (int)r.VarInt();
+            for (int i = 0; i < m; i++)
+            {
+                string name = r.String(); var cs = new List<int>(); int k = (int)r.VarInt(); for (int j = 0; j < k; j++) cs.Add((int)r.VarInt());
+                long bet = r.VarInt(), pid = r.VarInt(); bool done = r.Bool();
+                seats.Add(new Core.Casino.BjSeatRow(name, cs, bet, pid, done));
+            }
+            S = new Core.Casino.BjStateMsg(ph, t, d, seats);
+        }
+    }
 }
