@@ -148,6 +148,47 @@ namespace SmuckoDome.Core.Tests.LunchWars
             };
         });
 
+        /// <summary>The toy stream's record (lunch_wars.gd 4141-4152 _send_toys, worked by hand from its formulas): eid u32,
+        /// x / z s16 in 5 mm, height u8 in 5 cm, yaw u8 (atan2(-fwd.x, -fwd.z) of fwd = -basis.z, 256 a turn), HP % u8
+        /// (ceil); 120 toys a chunk; and _c_toys's read back.</summary>
+        [Test]
+        public void ToyStream()
+        {
+            // a toy at (12.3456, 1.27, -40.001) turned 90 degrees left (yaw +pi/2: facing -x), 37.2 of 80 HP
+            var rot = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY, (float)(System.Math.PI / 2));
+            var chunks = LunchNet.PackToys(new[] { (70001, new System.Numerics.Vector3(12.3456f, 1.27f, -40.001f), rot, 37.2, 80.0) });
+            Assert.AreEqual(1, chunks.Count);
+            var b = chunks[0];
+            Assert.AreEqual(11, b.Length);
+            Assert.AreEqual(70001, b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24), "eid");
+            Assert.AreEqual(2469, (short)(b[4] | (b[5] << 8)), "x: round(12.3456 * 200)");
+            Assert.AreEqual(-8000, (short)(b[6] | (b[7] << 8)), "z: round(-40.001 * 200)");
+            Assert.AreEqual(25, b[8], "height: round(1.27 * 20)");
+            Assert.AreEqual(64, b[9], "yaw: a quarter turn (fwd (-1, 0, 0): atan2(1, 0) = pi/2 -> 64)");
+            Assert.AreEqual(47, b[10], "HP: ceil(100 * 37.2 / 80) = 47");
+            var back = LunchNet.ReadToys(b);
+            Assert.AreEqual(1, back.Count);
+            Assert.AreEqual(12.345f, back[0].Pos.X, 1e-4f);
+            Assert.AreEqual(1.25f, back[0].Pos.Y, 1e-4f);
+            Assert.AreEqual(-40.0f, back[0].Pos.Z, 1e-4f);
+            Assert.AreEqual(System.Math.PI / 2, back[0].Yaw, 1e-9);
+            Assert.AreEqual(47, back[0].Hp);
+            // clamps: off the map, below ground, a turn the other way, full / no max
+            var c2 = LunchNet.PackToys(new[] { (5, new System.Numerics.Vector3(400f, -3f, -400f), System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY, (float)(-System.Math.PI / 2)), 5.0, 0.0) })[0];
+            Assert.AreEqual(32767, (short)(c2[4] | (c2[5] << 8)));
+            Assert.AreEqual(-32767, (short)(c2[6] | (c2[7] << 8)));
+            Assert.AreEqual(0, c2[8]);
+            Assert.AreEqual(192, c2[9], "posmod(-64, 256)");
+            Assert.AreEqual(100, c2[10], "max(1, max): 5 / 1 -> clamped 100");
+            // 250 toys: chunks of 120
+            var many = new List<(int, System.Numerics.Vector3, System.Numerics.Quaternion, double, double)>();
+            for (int i = 0; i < 250; i++)
+                many.Add((i, System.Numerics.Vector3.Zero, System.Numerics.Quaternion.Identity, 1.0, 1.0));
+            var cs = LunchNet.PackToys(many);
+            CollectionAssert.AreEqual(new[] { 1320, 1320, 110 }, cs.Select(x => x.Length).ToArray());
+            Assert.AreEqual(250, cs.Sum(x => LunchNet.ReadToys(x).Count));
+        }
+
         /// <summary>The server side: a slow channel only when it changes, keyframes every NET_KEY_EVERY-th send, deltas
         /// between, and a peer that leaves is forgotten (_net_send).</summary>
         [Test]
