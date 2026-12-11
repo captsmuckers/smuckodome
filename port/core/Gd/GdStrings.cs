@@ -60,7 +60,7 @@ namespace SmuckoDome.Core.Gd
         /// Port of String::capitalize and String::_separate_compound_words (core/string/ustring.cpp, Godot 4.7).</summary>
         public static string Capitalize(string s)
         {
-            string aux = SeparateCompoundWords(s).Replace('_', ' ').Trim(GdSpace);
+            string aux = SeparateCompoundWords(s).Replace('_', ' ').Replace('-', ' ').Trim(GdSpace);   // (Godot 4.7: "Co-op" -> "Co Op")
             var cap = new System.Text.StringBuilder();
             bool first = true;
             foreach (string slice in aux.Split(' '))
