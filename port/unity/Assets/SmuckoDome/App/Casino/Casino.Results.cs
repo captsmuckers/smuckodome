@@ -47,22 +47,23 @@ namespace SmuckoDome.App.Lobby
         /// <summary>casino.gd:557-573 _flush_results.</summary>
         void FlushResults()
         {
-            if (_results.Count == 0)
+            var res = Bank.Results;   // (the bank's _results rows: CAS-06)
+            if (res.Count == 0)
                 return;
-            foreach (var k in _results.Keys())
+            foreach (var k in res.Keys())
             {
-                var r = _results[k];
+                var r = res[k];
                 Tables.TryGetValue(r.Tid, out var t);
                 double wait = t != null ? t.FxBatch : 0.0;
                 if (_clock - _resultT.Get(k, _clock) < wait)
                     continue;
-                _results.Remove(k);
+                res.Remove(k);
                 _resultT.Remove(k);
                 if (t != null && (t.OwnFx || (t.QuietPush && r.Stake == r.Pay)))
                     continue;
                 if (r.Stake <= 0 && r.Pay <= 0)
                     continue;
-                ToLoaded(new CasinoResultMsg { Tid = r.Tid, Pid = r.Pid, Stake = r.Stake, Pay = r.Pay }, Delivery.Reliable);
+                ToLoaded(new CasinoResultMsg { Tid = r.Tid, Pid = (int)r.Pid, Stake = r.Stake, Pay = r.Pay }, Delivery.Reliable);
             }
         }
 
@@ -77,8 +78,10 @@ namespace SmuckoDome.App.Lobby
         public void ResultFx(string tid, int pid, long stake, long pay)
         {
             string rk = tid + "|" + pid;
-            var rr = _results.Get(rk, (tid, pid, 0L, 0L));
-            _results[rk] = (tid, pid, rr.Stake + stake, rr.Pay + pay);
+            var rr = Bank.Results.Get(rk, null!) ?? new BankResult { Tid = tid, Pid = pid };
+            rr.Stake += stake;
+            rr.Pay += pay;
+            Bank.Results[rk] = rr;
             ResultStarted(rk);
         }
 
