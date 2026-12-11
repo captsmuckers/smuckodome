@@ -96,6 +96,9 @@ namespace SmuckoDome.Game.Camera
         /// <summary>camera_rig.gd override_xf (+ close_cam.fov / far): a mode's own camera (artillery's side-on view).
         /// Unity space: position, rotation, vertical FOV, far clip. Null = the orbit camera.</summary>
         public (Vector3 Pos, Quaternion Rot, float Fov, float Far)? Override;
+        /// <summary>camera_rig.gd override_look: with an <see cref="Override"/>, the position is the override's but the
+        /// view is yours (mouse / pad turn it: a casino machine's vantage over its console). Its Rot is ignored.</summary>
+        public bool OverrideLook;
         /// <summary>camera_rig.gd:34 watch_peer: follow this peer's body instead of your own (0 = mine; a mode's
         /// spectating, e.g. Deadline's benched players watching a teammate).</summary>
         public int WatchPeer;
@@ -136,13 +139,32 @@ namespace SmuckoDome.Game.Camera
             _t += dt;
             if (Override is { } ov)
             {
-                Cam.transform.SetPositionAndRotation(ov.Pos, ov.Rot);
+                // (CamPosition / Aim follow the override too: the casino's button picking reads them)
+                if (OverrideLook)
+                {
+                    if (focused && _controls != null)
+                        LookInput(dt);
+                    _camRot = CameraMath.Basis(Yaw, PitchDeg, ExtraRoll);
+                }
+                else
+                    _camRot = ov.Rot.ToGd();
+                _camPos = ov.Pos.ToGd();
+                Cam.transform.SetPositionAndRotation(ov.Pos, OverrideLook ? _camRot.ToUnity() : ov.Rot);
                 Cam.fieldOfView = ov.Fov;
                 Cam.farClipPlane = ov.Far;
                 return;
             }
             var mode = Session.Mode!;
             if (focused && _controls != null)
+                LookInput(dt);
+            BuildArm(mode, dt);
+        }
+
+        /// <summary>camera_rig.gd _input / _process: mouse and pad look, the zoom keys.</summary>
+        void LookInput(double dt)
+        {
+            if (_controls == null)
+                return;
             {
                 if (Cursor.lockState == CursorLockMode.Locked && Mouse.current != null)
                 {
@@ -167,9 +189,14 @@ namespace SmuckoDome.Game.Camera
                     PitchDeg = (float)GdMath.Clamp(PitchDeg + look.y * PadSens * 0.6 * dt * (InvertY ? -1.0 : 1.0), CameraMath.PitchMin, CameraMath.PitchMax);
                     _lastLook = _t;
                 }
-                if (_controls.ZoomIn.WasPressedThisFrame()) Distance = (float)GdMath.Clamp(Distance * 0.88, CameraMath.DistMin, DistMaxNow);
+                if (_controls!.ZoomIn.WasPressedThisFrame()) Distance = (float)GdMath.Clamp(Distance * 0.88, CameraMath.DistMin, DistMaxNow);
                 if (_controls.ZoomOut.WasPressedThisFrame()) Distance = (float)GdMath.Clamp(Distance * 1.14, CameraMath.DistMin, DistMaxNow);
             }
+        }
+
+        /// <summary>camera_rig.gd:130-224, the orbit camera: the arm from the focus, the room clamp, the spring.</summary>
+        void BuildArm(SmuckoDome.Game.Modes.ModeBase mode, double dt)
+        {
             var pc = Profiles.CamOf(mode.MoveProfile);
             var focus = mode.CamFocus;
             _excl.Clear();

@@ -79,6 +79,7 @@ namespace SmuckoDome.App.Lobby
             Root = new GameObject("Casino").transform;
             Root.SetParent(mode.transform, false);
             Btn = new CasinoButtons(this);
+            Btn.OnOut = LeaveMachine;   // (casino.gd:165: taken out / walked away: let go of the machine camera)
             Fair = new CasinoFair(this);
         }
 
@@ -724,12 +725,20 @@ namespace SmuckoDome.App.Lobby
         };
 
         /// <summary>Client: the server let go of me (casino.gd _c_let_go). CAS-23 leaves the machine camera here.</summary>
-        public void OnLetGo() => LetGosSeen++;
+        public void OnLetGo()
+        {
+            LetGosSeen++;
+            LeaveMachine();   // (casino.gd _c_let_go)
+        }
 
         /// <summary>casino.gd:1832-1860 client_leave (client): put back what the casino changed outside itself (the
         /// machine camera, the Tab card, the title, the wallet card, the drunk screen: CAS-23 / 24 / 25 fill it). Called
         /// when this peer's copy goes up the stairs (CasinoArea.LeaveLocal).</summary>
-        public void ClientLeave() => ClientLeaves++;
+        public void ClientLeave()
+        {
+            ClientLeaves++;
+            CamRelease();   // (the machine camera hands back the orbit camera; my body back on my screen)
+        }
         public int ClientLeaves;
         public int LetGosSeen;
 

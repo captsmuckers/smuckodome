@@ -29,6 +29,9 @@ namespace SmuckoDome.App.Lobby
         public string LedText = "";
         public Rgba LedCol;
         public string LimText = "";
+        /// <summary>The machine's own hint on the small line while I'm at this place ("SPACE: LEAVE": CAS-23), else the limits.</summary>
+        public string Hint = "";
+        public string LimShown => Hint != "" ? Hint : LimText;
         public GameObject? Screen, Led, Lim;
         string _msg = "";
         Rgba _msgCol = new Rgba(1, 1, 1);

@@ -44,6 +44,9 @@ namespace SmuckoDome.App.Lobby
         public string Hover = "";
         /// <summary>The place I'm in (the server said so).</summary>
         public (string Tid, string Place)? At;
+        /// <summary>The client clock when the server put me in (the machine camera: a table I left wants me again once I
+        /// enter it again).</summary>
+        public double AtT = -1.0;
         /// <summary>My place's button the machine camera frames (set on enter, then on each press).</summary>
         public (string Tid, string Bid)? LastPress;
         public CbtnNopeMsg? LastNope;
@@ -294,6 +297,7 @@ namespace SmuckoDome.App.Lobby
         public void OnEnteredMsg(CbtnEnteredMsg m)
         {
             At = (m.Tid, m.Place);
+            AtT = _cl;
             LastPress = (m.Tid, m.Bid);
             ShowHl(Hover);   // (now only my place's buttons pick)
             var w = PosOf(Key(m.Tid, m.Bid));

@@ -54,6 +54,8 @@ namespace SmuckoDome.App.Lobby
         public virtual bool QuietPush => false;
         /// <summary>table.gd fx_pos: where this player's result pops up at this table (null: above their last button).</summary>
         public virtual System.Numerics.Vector3? FxPos(int pid) => null;
+        /// <summary>table.gd focus_xf (client): this table's camera for me now (null: none; the machine camera, CAS-23).</summary>
+        public virtual CasinoFocus? FocusXf(IPlayer me) => null;
         /// <summary>casino.gd teardown: the lobby is going away.</summary>
         public virtual void Teardown() { }
 

@@ -141,6 +141,8 @@ namespace SmuckoDome.App.Lobby
                     bool focus = Application.isFocused;
                     cb.Btn.LocalTick(me != null && me.Valid ? me : null, cam?.O, cam?.Dir, focus && ctl != null && ctl.Grab.IsPressed(),
                         focus && ctl != null && ctl.Use.IsPressed(), me != null && (me.NetFlags & 1) != 0);
+                    if (want && Viewer() == G.Net.MyId)
+                        cb.CamTick(focus && ctl != null && ctl.Jump.WasPressedThisFrame());   // (casino.gd _cam_tick: the machine camera)
                 }
             }
             if (_dying != null)

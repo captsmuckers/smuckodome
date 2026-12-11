@@ -284,6 +284,26 @@ namespace SmuckoDome.App.Lobby
             Casino.ToLoaded(new BjStateWire { S = s }, Delivery.Reliable);
         }
 
+        /// <summary>blackjack.gd:715-726 focus_xf: at your place (after your first press at its console, while you're still
+        /// in reach) the camera is at your eyes over the console: your cards and Grandma's across the felt, the buttons
+        /// under you. A vantage: turned once, then yours to look round.</summary>
+        public override CasinoFocus? FocusXf(IPlayer me)
+        {
+            var lpn = Btn.LastPress;
+            if (!Btn.Engaged(Id) || lpn == null)
+                return null;
+            string bid = lpn.Value.Bid;
+            int dot = bid.IndexOf('.');
+            if (dot < 2 || !int.TryParse(bid.Substring(1, dot - 1), out int i) || i < 0 || i >= BjSeats.Seats)
+                return null;
+            var c = L.At(BjSeats.Bj);
+            double a = BjSeats.Ang(i);
+            var outw = new Vec3((float)Math.Cos(a), 0, (float)Math.Sin(a));
+            var pos = c + outw * 2.75f + new Vec3(0, 2.0f, 0);
+            var look = c + outw * 1.0f + new Vec3(0, (float)BjSeats.Top, 0);
+            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(look - pos), Look = true, Key = i.ToString() };
+        }
+
         public override void OnJoin(int pid) => Casino.ToPeer(pid, new BjStateWire { S = T.State() }, Delivery.Reliable);
 
         /// <summary>Client: the table's state (blackjack.gd _c_state; the cards are drawn by the view card).</summary>

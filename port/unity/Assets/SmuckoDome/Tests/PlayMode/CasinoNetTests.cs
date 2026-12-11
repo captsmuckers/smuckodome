@@ -491,5 +491,144 @@ namespace SmuckoDome.Tests.PlayMode
                 Store.HotUntil = 0.0;
             }
         }
+
+        /// <summary>casino_camera / casino_leave (P4-CAS-23; casino.gd:1466-1700, blackjack.gd:715-726) through a real client
+        /// with a camera rig: Gambler enters blackjack seat 2 and presses a key: the camera stands at his eyes over the
+        /// console (2.75 m out, 2 m up), turned once to the felt, his body off his own screen, and "SPACE: LEAVE" on his
+        /// console's LED (the other seats' LEDs keep their limits). {jump} leaves: the orbit camera back, out on the server,
+        /// the hint gone; the table keeps its camera to itself until he enters again. A teleport (> 1.5 m), UNSTUCK
+        /// (CasinoLetGoMsg) and the server taking him out each let go too.</summary>
+        [UnityTest]
+        public IEnumerator Camera()
+        {
+            Casino.LabChips = true;
+            Store.Banned.Clear();
+            var kids = new List<SessionPeer>();
+            var m = new Dictionary<string, object?>();
+            GameObject? rigGo = null;
+            try
+            {
+                using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("lobby");
+                yield return Until(() => gs.Mode is LobbyMode, 10, "the yard");
+                var y = (LobbyMode)gs.Mode!;
+                var A = y.Area;
+                var gc = DeadlineLabTests.Join(Port, "Gambler", kids);
+                int gid = 0;
+                yield return Until(() => (gid = PidOf(srv, "Gambler")) != 0 && gs.PlayersByPeer.ContainsKey(gid) && gc.Session.Mode is LobbyMode
+                    && gc.Session.PlayersByPeer.ContainsKey(gid), 30, "Gambler in the yard");
+                var rig = SmuckoDome.Game.Camera.CameraRig.Create(gc.Session, null);
+                rigGo = rig.gameObject;
+                gc.Session.RigImpl = rig;
+                var gb = gs.PlayersByPeer[gid];
+                y.Respawn(gb, CasinoArea.DoorSpot());
+                yield return Wait(0.3);
+                A.GoIn(gb);
+                yield return Until(() => A.Loaded.ContainsKey(gid) && AreaOf(gc).Casino != null, 15, "Gambler's casino built and ready");
+                var c = y.Casino!;
+                var gcas = AreaOf(gc).Casino!;
+                var B = gcas.Btn;
+                B.LabDrive = true;
+                var me = gc.Session.PlayersByPeer[gid];
+                var seat = BjSeats.SeatPos(2) + Vec3.UnitY;
+                Vec3 Eye() => me.Position + new Vec3(0, (float)CasinoButtons.Eye, 0);
+                void Aim(string key, bool click = false) => B.LocalTick(me, Eye(), B.PosOf(key) - Eye(), click, false, false);
+                IEnumerator EnterAndPress()
+                {
+                    yield return Wait(0.5);   // (clicks on a PLAY zone: one ask per 0.4 s)
+                    Aim("blackjack|s2.k5");
+                    Aim("blackjack|s2.k5", click: true);
+                    yield return Until(() => B.At != null, 5, "in s2");
+                    Aim("blackjack|s2.k5");
+                    c.Btn.LabResetRate(gid);
+                    Aim("blackjack|s2.k5", click: true);
+                    yield return Wait(0.3);
+                }
+                y.Respawn(gb, seat);
+                yield return Until(() => Vec3.Distance(me.Position, seat) < 0.3f, 5, "at seat 2");
+                gcas.CamTick(false);
+                m["no_cam_before"] = gcas.CamBy == "";
+                yield return EnterAndPress();
+                gcas.CamTick(false);
+                yield return null;   // (the rig's frame)
+                var bj = L.At(BjSeats.Bj);
+                double ang = BjSeats.Ang(2);
+                var outw = new Vec3((float)Math.Cos(ang), 0, (float)Math.Sin(ang));
+                var wantPos = bj + outw * 2.75f + new Vec3(0, 2, 0);
+                var wantFw = Vec3.Normalize(bj + outw + new Vec3(0, (float)BjSeats.Top, 0) - wantPos);
+                m["cam_by"] = gcas.CamBy;
+                m["cam_pos_err"] = Math.Round(Vec3.Distance(rig.CamPosition, wantPos), 3);
+                m["cam_aim_err"] = Math.Round(Vec3.Distance(Vec3.Normalize(rig.Aim()), wantFw), 3);
+                m["look"] = rig.OverrideLook;
+                m["self_hidden"] = gcas.SelfHidden && (rig.Cam.cullingMask & (1 << Casino.SelfLayer)) == 0;
+                var kps = gcas.Blackjack.Kps;
+                m["led_hint"] = kps[2].LimShown;
+                m["other_led"] = kps[3].LimShown;
+                // {jump}: leave
+                gcas.CamTick(true);
+                yield return null;
+                m["jump_left"] = gcas.CamBy == "" && rig.Override == null && B.At == null && !gcas.SelfHidden && (rig.Cam.cullingMask & (1 << Casino.SelfLayer)) != 0
+                    && kps[2].LimShown == kps[2].LimText;
+                yield return Until(() => c.Btn.InOf(gid) == null, 5, "the server hears I left");
+                gcas.CamTick(false);
+                m["left_table_stays_off"] = gcas.CamBy == "";
+                // in again: the camera is wanted again
+                yield return EnterAndPress();
+                gcas.CamTick(false);
+                m["back_in"] = gcas.CamBy == "blackjack";
+                // a teleport lets go
+                int l0 = gcas.Leaves;
+                var near = seat + new Vec3(0, 0, 2.2f);
+                y.Respawn(gb, near);
+                yield return Until(() => Vec3.Distance(me.Position, near) < 0.3f, 5, "moved 2.2 m");
+                gcas.CamTick(false);
+                m["teleport_left"] = gcas.Leaves == l0 + 1 && gcas.CamBy == "";
+                // UNSTUCK (the server's let go) lets go
+                y.Respawn(gb, seat);
+                yield return Until(() => Vec3.Distance(me.Position, seat) < 0.3f, 5, "back at seat 2");
+                gcas.CamTick(false);
+                yield return EnterAndPress();
+                gcas.CamTick(false);
+                int l1 = gcas.Leaves;
+                c.LetGo(gid);
+                yield return Until(() => gcas.LetGosSeen > 0, 5, "the let go");
+                m["letgo_left"] = gcas.Leaves == l1 + 1 && gcas.CamBy == "" && B.At == null;
+                // the server taking me out lets go
+                yield return EnterAndPress();
+                gcas.CamTick(false);
+                int l2 = gcas.Leaves;
+                c.Btn.Drop(gid, true);
+                yield return Until(() => B.At == null, 5, "told I'm out");
+                m["out_left"] = gcas.Leaves == l2 + 1 && gcas.CamBy == "";
+                // up the push bar from a machine: the copy goes, and with it the machine camera and the self-hide
+                yield return EnterAndPress();
+                gcas.CamTick(false);
+                m["cam_before_upstairs"] = gcas.CamBy == "blackjack" && rig.Override != null;
+                A.GoOut(gb);
+                yield return Until(() => AreaOf(gc).Casino == null, 5, "Gambler's copy gone");
+                m["upstairs_released"] = rig.Override == null && !gcas.SelfHidden && (rig.Cam.cullingMask & (1 << Casino.SelfLayer)) != 0;
+
+                bool ok = (bool)m["no_cam_before"]! && (string)m["cam_by"]! == "blackjack" && (double)m["cam_pos_err"]! < 0.01 && (double)m["cam_aim_err"]! < 0.01
+                    && (bool)m["look"]! && (bool)m["self_hidden"]! && ((string)m["led_hint"]!).EndsWith(": LEAVE", StringComparison.Ordinal) && (string)m["other_led"]! == "BET 10-250"
+                    && (bool)m["jump_left"]! && (bool)m["left_table_stays_off"]! && (bool)m["back_in"]! && (bool)m["teleport_left"]! && (bool)m["letgo_left"]! && (bool)m["out_left"]! && (bool)m["cam_before_upstairs"]! && (bool)m["upstairs_released"]!;
+                m["ok"] = ok;
+                var d = new GdDict<string, object?>();
+                foreach (var kv in m)
+                    d[kv.Key] = kv.Value;
+                Debug.Log("PCLAB casino_camera " + GdJson.Stringify(d) + "   (Godot casino_camera / casino_leave: the console camera per table, LEAVE / UNSTUCK release it; "
+                    + "the hint on the LED, owner 2026-12-11)");
+                Assert.IsTrue(ok, "casino_camera: " + GdJson.Stringify(d));
+            }
+            finally
+            {
+                if (rigGo != null)
+                    UnityEngine.Object.Destroy(rigGo);
+                foreach (var k in kids)
+                    k.Dispose();
+                Casino.LabChips = false;
+                Store.Banned.Clear();
+            }
+        }
     }
 }
