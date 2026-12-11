@@ -164,6 +164,11 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual(0, cr.Get("coin", 0), "not a bot's");
                 Assert.AreEqual(1, cr.Get("cue:lw_tower_hit", 0), "her team's cue");
                 Assert.AreEqual(0, cr.Get("cue:lw_tower_lost", 0), "not the other team's");
+                Assert.IsTrue(cl.Shop.Open, "the SNACK SHACK relay opened her shop (LW-36)");
+                Assert.IsFalse(sm.Shop.Open, "not the host's");
+                cl.ShopBuy("candy");
+                yield return srv.UntilTicks(() => sm.ActsIn.Count >= 2, 3, "her buy");
+                Assert.AreEqual((pid, 4, LunchItems.Idx("candy")), (sm.ActsIn[1].Pid, sm.ActsIn[1].Kind, sm.ActsIn[1].Arg), "a buy is _s_act 4 with the item's ORDER index");
                 Assert.AreEqual(pid, sm.ActsIn[0].Pid, "her action key reached the server as hers");
                 Assert.AreEqual(3, sm.ActsIn[0].Kind);
                 Assert.AreEqual(pid, sm.PingsIn[0].Pid, "her ping too");

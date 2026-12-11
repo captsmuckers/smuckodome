@@ -256,8 +256,17 @@ namespace SmuckoDome.Modes.LunchWars
         /// <summary>A remote client (the host's own messages are local calls, never these).</summary>
         bool Remote => !Game.IsServer;
 
+        /// <summary>The SNACK SHACK (LW-36's model; the panel draws it): the shop relay opens it on your window.</summary>
+        public readonly LunchShopModel Shop = new LunchShopModel();
+
+        /// <summary>Buy item `key` / sell your slot k (lunch_ui.gd _shop_click, the slots' right click): _s_act 4 / 5.</summary>
+        public string ShopBuy(string key) { var (k, a) = LunchShopModel.Buy(key); return RequestAct(k, a); }
+        public string ShopSell(int slot) { var (k, a) = LunchShopModel.Sell(slot); return RequestAct(k, a); }
+
         void Got(string kind, object? copy)
         {
+            if (kind == "shop")
+                Shop.Open = true;   // (lunch_ui.gd open_shop)
             ClRelays[kind] = ClRelays.Get(kind, 0L) + 1;
             ClientFx?.Invoke(kind, copy);
         }
@@ -265,8 +274,11 @@ namespace SmuckoDome.Modes.LunchWars
         /// <summary>The host's own window: the same hook, no message (Godot: `if ui != null: ui.x(...)`).</summary>
         void Local(string kind, object? rec)
         {
-            if (!Game.Roster.Dedicated)
-                ClientFx?.Invoke(kind, rec);
+            if (Game.Roster.Dedicated)
+                return;
+            if (kind == "shop")
+                Shop.Open = true;
+            ClientFx?.Invoke(kind, rec);
         }
 
         /// <summary>Server: to every remote peer (lunch_wars.gd 2672-2676 _bcast_mode).</summary>
