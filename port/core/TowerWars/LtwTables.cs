@@ -43,6 +43,29 @@ namespace SmuckoDome.Core.TowerWars
         public const double BoldT = 300.0;          // :52 BOLD_T
         public const int MaxQueue = 40;             // :53 MAX_QUEUE
         public const double BounceImmune = 3.0;     // :54 BOUNCE_IMMUNE
+        // batch 2 (P4-TW-06 / 07 / 08)
+        public const double GateZ = -LtwGrid.HalfL - 1.0;   // :30 GATE_Z: pests appear here
+        public const double DoorZ = LtwGrid.HalfL + 2.8;    // :31 DOOR_Z: ...and get in here
+        public const double SpawnGap = 0.4;         // :48 SPAWN_GAP
+        public const int MaxInLane = 70;            // :49 MAX_IN_LANE
+        public const double SellBack = 0.75;        // :50 SELL_BACK
+        public const long MaxLives = 40;            // :55 MAX_LIVES
+        public const double BuildT = 1.5;           // :59 BUILD_T
+        public static readonly double[] UpT = { 0.0, 0.0, 2.0, 3.0, 4.0 };   // :60 UP_T
+        public const double ResearchT = 20.0;       // :100 RESEARCH_T
+        public const int CFlamingo = 4;             // :145 C_FLAMINGO
+
+        /// <summary>:93 RESEARCH0 + :97 RESEARCH_COST (index = kind): price of a kind's level-4 research.</summary>
+        public static readonly long[] ResearchCost = BuildResearch();
+
+        static long[] BuildResearch()
+        {
+            var out_ = new List<long> { 0, 120, 180, 200, 150, 180 };
+            for (int r = 1; r < Races.N; r++)
+                for (int s = 0; s < Races.Slots; s++)
+                    out_.Add(Races.Research[r - 1][s]);
+            return out_.ToArray();
+        }
 
         static GdDict<string, object?> D(params (string Key, object? Value)[] kv)
         {
