@@ -2638,6 +2638,24 @@ spin_to_pegdrop 31.66 equal. Not wired yet (small CasinoTable / CasinoButtons.Cl
 PLAY zone (`SpinTable.PlayZone`) and the cage's BUY / WEAR / OFF hover name (`CageTable.ButtonLabel`); the pinball's
 control hint is `PinballTable.HintText(pad)` for the machine (the owner: on the DMD or the apron card, not the screen).
 
+**Done 2026-12-11, sixth pass (VM; labs written by sub-agents from the Godot files, gated here one card at a time):**
+- Hooks: `CasinoTable.PlayZone` (the Big Spin's whole wheel, the lounge's chairs and jukebox), `ZoneUseful` now picks
+  through (buttons.gd:801-821), `PlayLabel` (lounge "[LMB] Sit", bar none), `ButtonLabel` (the cage's BUY / WEAR / OFF,
+  the Rec Room's odds; upper-cased like Godot) in CasinoButtons.Client; CasinoLabTests.Hooks. The slots, roulette and
+  craps console vantages now `Look = true` (Godot's `{"xf"}` focus_xf), like blackjack / derby / pachinko.
+- CAS-18 (`Casino.Throttle.cs`): the client builds its copy in named steps under a 6 ms frame budget behind the fade
+  (CasinoArea.MakeAsync / BuildSome; the server, host and prebuilt labs still build at once), the far-table throttle
+  (casino.gd:1273-1345), and batch.gd's fold as `CasinoBatch` (StaticBatchingUtility.Combine; colliders untouched;
+  nothing combined under -nographics, so the visual result still wants a graphics run).
+- Labs (all vs Godot headless --fixed-fps 60, LAB_PORTs 7881-7884): casino_load (Slow; entities max 6 = 6, slot spins
+  569 vs 570, pachinko 1638 = 1638, peg drops 450 = 450, 0 stuck, ~4.1 kB/player-s vs 4.9; `Casino.CountBytes` tally),
+  casino_pay (every game's win = server = Me = wallet copy = file; derby by the real race, craps by CrapsRules +
+  Settle), casino_hints / leave / enter (host labs driving the host's own client half; Unity has no 3D text yet, so
+  hints scans every string the casino can show), casino_gone / quiet / fair / ride / net (fix_lab, pass_lab; the gone
+  lab found a real bug: a result after a leaver's refund saved a fresh wallet over their file, now loaded first in
+  Casino.Bank Prep), casino_area_batch (CasinoNetTests.AreaBatch: two real clients, batched vs direct builds have the
+  same colliders). `Casino.Saves` no longer counts flushes of lab-only accounts (Godot's stats.saves never did).
+
 **PC handoff (the fifth pass's views, PC-ok):**
 - Big Spin (`SpinTable`): the upright 25-wedge disc (Layout / SegCol, brass dividers and pegs, labels, hub) turned by
   -ShownAngle about the room's X axis (a placeholder Disc now), the flapper, THE BIG SPIN marquee, the stand's segment
@@ -2892,6 +2910,14 @@ scenario test:
 - Not ported yet (VM): ltw_build's server half (construction / cancel refunds: the Core has it, only the lab is
   missing), ltw_branch / tltw_branch / tltw_send / tltw_work rule labs, ltw_races / tltw_races, tltw_6v6, the LTW house
   model / ModelHull and bushes / trees (Build.Model), TLTW houses as models, TW-27 icon renders.
+
+**Done 2026-12-11, second pass (VM, sub-agents + gated here):** ltw_build (server half), ltw_branch, ltw_races
+(`LtwMode.Labs2.cs`), tltw_work, tltw_branch, tltw_send, tltw_races, tltw_6v6 (`TltwMode.LabsMore.cs`), all equal to
+Godot's asserts (ltw_branch levels [5,4,5], zapped 3, bounced 2; tltw_send income +2, across 2 / 3, party chip 40).
+Races labs count on-hit specials from each tower's forced first shot (Core OnHit has no lab hook; wave hits aren't
+counted). tltw_6v6 (Slow) runs pace 1 from 5:00 for 90 s: 16 yards, peak 384 pests, avg 0.39 ms / max 39 ms, state
+261 B, snap 1003 B (Godot pace 4: 318, 2.31 / 72.8 ms, 880 / 1024). Still open: the HUD halves (ltw_build phases 3-9,
+tltw_work's box select) and the races labs' sound tally (PC handoff).
 
 **PC handoff (Tower Wars client cards: S-RTS-01 / 02, S-TIP-01, TW-25 / 26 / 28 / 29 / 30 client half / 35 / 39).**
 All in namespace `SmuckoDome.Modes.TowerWars`. Keep the client UI in new files (`LtwMode.Hud.cs`, `TltwMode.Hud.cs`,
