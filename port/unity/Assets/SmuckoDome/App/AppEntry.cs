@@ -410,6 +410,7 @@ namespace SmuckoDome.App
             { "floor_is_lava", typeof(SmuckoDome.Modes.FloorIsLava.FloorIsLavaMode) },
             { "deadline", typeof(SmuckoDome.Modes.Deadline.DeadlineMode) },
             { "kart", typeof(SmuckoDome.Modes.Kart.KartRaceMode) },
+            { "lunch", typeof(SmuckoDome.Modes.LunchWars.LunchWarsMode) },
         };
 
         public bool Has(string id) => Modes.ContainsKey(id);
@@ -442,6 +443,7 @@ namespace SmuckoDome.App
             "floor_is_lava" => SmuckoDome.Modes.FloorIsLava.FloorIsLavaMode.MetaTable,
             "deadline" => SmuckoDome.Modes.Deadline.DeadlineMode.MetaTable,
             "kart" => SmuckoDome.Modes.Kart.KartRaceMode.MetaTable,
+            "lunch" => SmuckoDome.Modes.LunchWars.LunchWarsMode.MetaTable,
             _ => null,   // TODO-L2: each ported mode's META
         };
         public IReadOnlyList<string> Ids => new List<string>(Modes.Keys);
