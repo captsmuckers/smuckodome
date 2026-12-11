@@ -18,7 +18,7 @@ namespace SmuckoDome.App.Lobby
             Nope = MessageIds.Casino + 9, Entered = MessageIds.Casino + 10, Out = MessageIds.Casino + 11, Pend = MessageIds.Casino + 12,
             Flash = MessageIds.Casino + 13, HoverReq = MessageIds.Casino + 14, Me = MessageIds.Casino + 15, Result = MessageIds.Casino + 16,
             Bj = MessageIds.Casino + 17, LetGo = MessageIds.Casino + 18, Ban = MessageIds.Casino + 19, Pop = MessageIds.Casino + 20, Board = MessageIds.Casino + 21, Stage = MessageIds.Casino + 22,
-            Poker = MessageIds.Casino + 23, PokerHole = MessageIds.Casino + 24;
+            Poker = MessageIds.Casino + 23, PokerHole = MessageIds.Casino + 24, Table = MessageIds.Casino + 25;
 
         public static void Register(INetFacade n)
         {
@@ -46,6 +46,26 @@ namespace SmuckoDome.App.Lobby
             n.Register<CasinoStageMsg>(Stage);
             n.Register<PkStateWire>(Poker);
             n.Register<PkHoleMsg>(PokerHole);
+            n.Register<CasinoTableMsg>(Table);
+        }
+    }
+
+    /// <summary>table.gd bcast / to_peer: one of a table's own client RPCs (Op = the Godot method, "_c_spin"), its arguments
+    /// as Godot variants (ints arrive as long, floats as double). The client routes it to <see cref="CasinoTable.OnMsg"/>.
+    /// (FishNet reuses one instance per type: the router hands the table a copy of Args.)</summary>
+    public sealed class CasinoTableMsg : INetMessage
+    {
+        public string Tid = "", Op = "";
+        public List<object?> Args = new List<object?>();
+        public void Write(NetWriter w) { w.String(Tid); w.String(Op); w.VarInt(Args.Count); foreach (var a in Args) w.Var(a); }
+        public void Read(NetReader r)
+        {
+            Tid = r.String();
+            Op = r.String();
+            int n = (int)r.VarInt();
+            Args = new List<object?>(n);
+            for (int i = 0; i < n; i++)
+                Args.Add(r.Var());
         }
     }
 

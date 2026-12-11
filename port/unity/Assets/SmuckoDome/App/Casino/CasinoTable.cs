@@ -66,5 +66,35 @@ namespace SmuckoDome.App.Lobby
         public virtual void Teardown() { }
 
         public long Chips(int pid) => Casino.ChipsOf(pid);
+
+        // ------------------------------------------------------------------ the table's own client RPCs (table.gd bcast / to_peer)
+
+        /// <summary>table.gd bcast: a table RPC to every peer that has the casino (the host's own copy too).</summary>
+        public void Bcast(string op, params object?[] args)
+        {
+            if (Root == null)
+                return;   // (torn down)
+            Casino.ToLoaded(new CasinoTableMsg { Tid = Id, Op = op, Args = new System.Collections.Generic.List<object?>(args) }, SmuckoDome.Core.Net.Delivery.Reliable);
+        }
+
+        /// <summary>table.gd to_peer: a table RPC to one player.</summary>
+        public void ToPeerMsg(int pid, string op, params object?[] args)
+        {
+            if (Root == null)
+                return;
+            Casino.ToPeer(pid, new CasinoTableMsg { Tid = Id, Op = op, Args = new System.Collections.Generic.List<object?>(args) }, SmuckoDome.Core.Net.Delivery.Reliable);
+        }
+
+        /// <summary>Client: one of this table's RPCs arrived (args are a copy: keep them if you like).</summary>
+        public virtual void OnMsg(string op, System.Collections.Generic.List<object?> a) { }
+
+        /// <summary>table.gd zone_useful (client): does a click on this place's PLAY zone do anything for me now?</summary>
+        public virtual bool ZoneUseful(string place) => Casino.Me.SeatTid == "" || Casino.Me.SeatTid != Id;
+
+        /// <summary>table.gd riding (client): chips of mine riding on this table.</summary>
+        public long Riding() => Casino.Me.Held.Get(Id, 0);
+
+        protected static long I(object? v) => SmuckoDome.Core.Gd.GdVar.Int(v);
+        protected static double F(object? v) => SmuckoDome.Core.Gd.GdVar.Float(v);
     }
 }

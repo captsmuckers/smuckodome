@@ -58,6 +58,8 @@ namespace SmuckoDome.App.Lobby
         public readonly List<CbtnNopeMsg> Nopes = new List<CbtnNopeMsg>();
 
         public BlackjackTable Blackjack = null!;
+        /// <summary>The one-armed bandits (P4-CAS-26 / 27).</summary>
+        public SlotsTable Slots = null!;
         /// <summary>The karaoke stage (P4-CAS-25).</summary>
         public StageTable Stage = null!;
         /// <summary>The back poker table (P4-CAS-37).</summary>
@@ -81,6 +83,8 @@ namespace SmuckoDome.App.Lobby
         {
             CasinoRoom.BuildAll(Root);   // (layout.gd build: CAS-12 / 13)
             BuildBoard();
+            Slots = new SlotsTable();
+            AddTable(Slots);
             Blackjack = new BlackjackTable();
             AddTable(Blackjack);
             Stage = new StageTable();
@@ -225,6 +229,9 @@ namespace SmuckoDome.App.Lobby
                     o.Add(p);
             return o;
         }
+
+        /// <summary>bar.gd level_of: how drunk this player is (0 sober .. 3 wasted; the bar sets it, CAS-38).</summary>
+        public int DrunkLevel(int pid) => 0;
 
         public int PressedOf(int pid) => _pressed.Get(pid, 0);
         public int ButtonsOf(int pid) => _held.Get(pid, 0);
@@ -448,6 +455,13 @@ namespace SmuckoDome.App.Lobby
         {
             Chips = m.Chips, In = m.In, SeatTid = m.SeatTid, SeatIdx = m.SeatIdx, Ban = m.Ban, Held = new GdDict<string, long>(m.Held),
         };
+
+        /// <summary>Client: a table's own RPC (CasinoTableMsg; the facade reuses m, so the table gets a copy of the args).</summary>
+        public void OnTableMsg(CasinoTableMsg m)
+        {
+            if (Tables.TryGetValue(m.Tid, out var t))
+                t.OnMsg(m.Op, new List<object?>(m.Args));
+        }
 
         /// <summary>Client: the server let go of me (casino.gd _c_let_go). CAS-23 leaves the machine camera here.</summary>
         public void OnLetGo()

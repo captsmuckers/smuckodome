@@ -201,6 +201,13 @@ namespace SmuckoDome.App.Lobby
             BoardDirty = true;
         }
 
+        /// <summary>A callout that skips the gap (the jackpot: casino._callout_t = 0.0 first).</summary>
+        public void CalloutNow(string text)
+        {
+            _calloutT = 0.0;
+            Callout(text);
+        }
+
         /// <summary>casino.gd:897-903 (tick): the callout gap and the hot line running out.</summary>
         void TickCallouts(double dt)
         {

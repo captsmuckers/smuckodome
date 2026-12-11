@@ -391,6 +391,37 @@ namespace SmuckoDome.Tests.PlayMode
             return false;
         }
 
+        /// <summary>casino_lab.gd:1554-1572 _zones_at: the walk-up zones a floor point belongs to (the tables ported so far;
+        /// the rest join with their cards). Godot's areas on the 10 cm grid: <see cref="GodotAreas"/>.</summary>
+        static List<string> ZonesAt(Casino c, Vec3 pos)
+        {
+            var o = new List<string>();
+            if (SlotsTable.NearMachine(pos) >= 0)
+                o.Add("slots");
+            for (int i = 0; i < BjSeats.Seats; i++)
+            {
+                var d = pos - BjSeats.SeatPos(i);
+                if (new System.Numerics.Vector2(d.X, d.Z).Length() < 0.6f && pos.Y - L.C.Y < 2.0f)
+                {
+                    o.Add("blackjack");
+                    break;
+                }
+            }
+            for (int i = 0; i < 6; i++)
+            {
+                var d = pos - HoldemTable.SeatPos(i);
+                if (new System.Numerics.Vector2(d.X, d.Z).Length() < 0.6f && pos.Y - L.C.Y < 2.0f)
+                {
+                    o.Add("poker");
+                    break;
+                }
+            }
+            return o;
+        }
+
+        /// <summary>casino_layout's areas in Godot (headless, the same grid), for the zones ported.</summary>
+        static readonly Dictionary<string, long> GodotAreas = new Dictionary<string, long> { ["slots"] = 960, ["blackjack"] = 660, ["poker"] = 676 };
+
         /// <summary>casino_layout (casino_lab.gd:1547-1660): the room's walkways, 2 m wide lanes with nothing solid from the
         /// knees to over your head (the Rec Room archway, the Back Room doorway and its run past the craps pit, the north-east
         /// floor, the bar, the cashier window, the foot of the stairs), and the zone sampler on a 10 cm grid over the main room
@@ -403,25 +434,34 @@ namespace SmuckoDome.Tests.PlayMode
                 return;
             _scene = me.gameObject.scene.GetPhysicsScene();
             var m = lab.M;
-            int area = 0, blocked = 0;
+            var c = y.Casino!;
+            var area = new GdDict<string, object?>();
+            var blocked = new GdDict<string, object?>();
+            var overlaps = new GdDict<string, object?>();
             for (int ix = 0; ix < 300; ix++)
                 for (int iz = 0; iz < 424; iz++)
                 {
                     var pos = L.At(new Vec3(-15.0f + ix * 0.1f + 0.05f, 1.0f, -12.0f + iz * 0.1f + 0.05f));
-                    bool bj = false;
-                    for (int i = 0; i < BjSeats.Seats && !bj; i++)
+                    var z = ZonesAt(c, pos);
+                    foreach (var k in z)
                     {
-                        var d = pos - BjSeats.SeatPos(i);
-                        bj = new System.Numerics.Vector2(d.X, d.Z).Length() < 0.6f && pos.Y - L.C.Y < 2.0f;
+                        area[k] = (long)area.Get(k, 0L)! + 1;
+                        if (Solid((pos + new Vec3(0, 0.3f, 0)).ToUnity(), true))
+                            blocked[k] = (long)blocked.Get(k, 0L)! + 1;
                     }
-                    if (!bj)
-                        continue;
-                    area++;
-                    if (Solid((pos + new Vec3(0, 0.3f, 0)).ToUnity(), true))
-                        blocked++;
+                    if (z.Count > 1)
+                    {
+                        string key = string.Join("+", z);
+                        overlaps[key] = (long)overlaps.Get(key, 0L)! + 1;
+                    }
                 }
-            m["bj_area"] = area;
-            m["bj_blocked"] = blocked;
+            m["area"] = area;
+            m["blocked"] = blocked;
+            m["overlaps"] = overlaps;
+            bool zonesOk = overlaps.Count == 0;
+            foreach (var kv in GodotAreas)
+                zonesOk = zonesOk && (long)area.Get(kv.Key, 0L)! == kv.Value && (long)blocked.Get(kv.Key, 0L)! < kv.Value * 0.2;
+            m["zones_ok"] = zonesOk;
             var routes = new Dictionary<string, Vec3[]>
             {
                 ["rec_room"] = new[] { new Vec3(0, 0, 4.2f), new Vec3(3.4f, 0, 4.2f), new Vec3((CasinoRoom.ArchX0 + CasinoRoom.ArchX1) * 0.5f, 0, L.Half.Y - 1.0f) },
@@ -446,11 +486,11 @@ namespace SmuckoDome.Tests.PlayMode
                     int n = (int)(Vec3.Distance(a, b) / 0.2f) + 1;
                     for (int i = 0; i <= n; i++)
                     {
-                        var c = Vec3.Lerp(a, b, (float)i / n);
+                        var cp = Vec3.Lerp(a, b, (float)i / n);
                         for (int j = 0; j < 9; j++)
                             foreach (float hy in new[] { 0.35f, 0.9f, 1.6f })
-                                if (Solid(L.At(c + across * (-1.0f + j * 0.25f) + new Vec3(0, hy, 0)).ToUnity(), false) && bad.Count < 6)
-                                    bad.Add(Math.Round(c.X, 1) + "," + Math.Round(c.Z, 1));
+                                if (Solid(L.At(cp + across * (-1.0f + j * 0.25f) + new Vec3(0, hy, 0)).ToUnity(), false) && bad.Count < 6)
+                                    bad.Add(Math.Round(cp.X, 1) + "," + Math.Round(cp.Z, 1));
                     }
                 }
                 lanes[kv.Key] = bad;
@@ -475,9 +515,9 @@ namespace SmuckoDome.Tests.PlayMode
                 wallsOk = wallsOk && (bool)kv.Value!;
             m["walls"] = walls;
             m["walls_ok"] = wallsOk;
-            lab.Ok = area == 660 && blocked < area * 0.2 && lanesOk && (bool)m["walls_ok"]!;
+            lab.Ok = zonesOk && lanesOk && (bool)m["walls_ok"]!;
             lab.Done = true;
-        }, "area blackjack 660, blocked {}, walkways {back_room [], bar [], cashier [], exit [], ne_floor [], rec_room []}, overlaps {}, ok", prebuilt: true);
+        }, "area {balloon 520, bar_bell 80, bar_drink 590, blackjack 660, cashier 180, climb 196, craps 192, cross 196, derby 448, hilo 196, keno 196, pachinko 360, pegdrop 144, poker 676, roulette 416, slots 960, spin 276}, blocked {}, walkways {back_room [], bar [], cashier [], exit [], ne_floor [], rec_room []}, overlaps {}, ok", prebuilt: true);
 
         // ------------------------------------------------------------------ unstuck (CAS-11)
 
@@ -538,35 +578,38 @@ namespace SmuckoDome.Tests.PlayMode
             p.Slap();
         }
 
-        /// <summary>casino_fair_touch (fair_lab.gd:121-266), at Grandma's blackjack table (the slots are not ported yet; Godot
-        /// plays slot machine 2): a player in place 0 is guarded (touch_only themselves, kept apart from the bots); bots slap,
-        /// grab, shove, throw a mug and throw a person at them: they don't move, aren't knocked, and stay in their place.
-        /// Stepping out makes them slappable again (the control). The slot-only steps (reels, the crate on the console, the
-        /// scratcher, the jackpot spray) come with those tables.</summary>
+        /// <summary>casino_fair_touch (fair_lab.gd:121-266), at slot machine 2 as Godot plays it: a player spinning (25 a spin)
+        /// is guarded (touch_only themselves, kept apart from the bots); bots slap, grab, shove, throw a mug and throw a person
+        /// at them: they don't move, aren't knocked, stay in their machine, the reels keep what they rolled and the spin pays
+        /// exactly that. A frozen crate between my eye and my keypad doesn't block a press (props never do); a jackpot's spray
+        /// is the winner's alone (a bot walking over every chip banks none; the teardown credits the winner). Stepping out makes
+        /// them slappable again (the control). The scratcher step comes with the bar (CAS-38).</summary>
         [UnityTest]
-        public IEnumerator FairTouch() => Run("casino_fair_touch", 8, (lab, gs, y, me) =>
+        public IEnumerator FairTouch() => Run("casino_fair_touch", 9, (lab, gs, y, me) =>
         {
             var c = y.Casino;
             if (c == null)
                 return;
             var m = lab.M;
-            var bj = L.C + BjSeats.Bj;
-            var outv = me.Position - bj;
-            outv.Y = 0;
-            outv = outv.Length() > 0.01f ? Vec3.Normalize(outv) : Vec3.UnitX;
-            var right = new Vec3(-outv.Z, 0, outv.X);
+            const int slot = 2;
+            var outv = Vec3.UnitX;   // (the slots face +X: away from the machine)
+            var right = Vec3.UnitZ;
+            var S = c.Slots;
             if (lab.At(0.3))
             {
                 c.WalletOf(1)!.Chips = 1000;
-                y.Respawn(me, BjSeats.SeatPos(0) + Vec3.UnitY);
+                y.Respawn(me, L.SlotPos(slot) + new Vec3(1.6f, 1.0f, 0));
             }
-            else if (lab.At(0.6))
+            else if (lab.At(0.8))
             {
                 var r = new List<object?>();
-                foreach (var b in new[] { "s0.kC", "s0.k2", "s0.k5" })
-                    r.Add(Bp(c, 1, b));
-                m["presses"] = r;
-                m["in"] = c.Btn.InOf(1)?.Tid ?? "";
+                foreach (var b in new[] { "kC", "k2", "k5", "spin" })
+                {
+                    c.Btn.LabResetRate(1);
+                    r.Add(c.Btn.Use(1, "slots", "m" + slot + "." + b));
+                }
+                m["spin_presses"] = r;
+                m["_stops"] = new List<int>(S.Machines[slot].Stops);
                 m["_home"] = me.Position;
                 m["_moved"] = 0.0;
                 m["_knocked"] = 0.0;
@@ -576,14 +619,11 @@ namespace SmuckoDome.Tests.PlayMode
                 Dummy(gs, 953, h + outv * 1.4f - right * 0.3f);
                 Dummy(gs, 954, h + outv * 3.5f + Vec3.UnitY * 0.6f);
             }
-            else if (lab.At(1.0))
+            else if (lab.At(1.1))
             {
                 m["touch_only"] = me.Meta.TryGetValue("touch_only", out var t) ? GdVar.Int(t) : 0L;
                 m["guarded"] = c.Fair.IsGuarded(1);
                 m["apart_from_bot"] = CasinoFair.Apart(me, (PlayerBody)gs.PlayersByPeer[951]);
-            }
-            else if (lab.At(1.1))
-            {
                 var sb = (PlayerBody)gs.PlayersByPeer[951];
                 var gb = (PlayerBody)gs.PlayersByPeer[952];
                 var v0 = me.Velocity;
@@ -621,34 +661,75 @@ namespace SmuckoDome.Tests.PlayMode
             }
             else if (lab.At(2.5))
             {
+                var mc = S.Machines[slot];
                 m["moved"] = m["_moved"];
                 m["knocked"] = m["_knocked"];
-                m["still_in"] = c.Btn.InOf(1)?.Tid == "blackjack";
+                m["still_in"] = c.Btn.InOf(1)?.Tid == "slots";
+                m["still_mine"] = mc.Pid == 1;
+                var st = (List<int>)m["_stops"]!;
+                m["stops_same"] = mc.Stops.Count == 3 && mc.Stops[0] == st[0] && mc.Stops[1] == st[1] && mc.Stops[2] == st[2];
+            }
+            else if (lab.T > 2.5 && !m.ContainsKey("paid") && !S.Machines[slot].Spin)
+            {
+                var st = (List<int>)m["_stops"]!;
+                int mult = SlotsRules.Pays(SlotsRules.NamesOf(st));
+                m["paid"] = c.ChipsOf(1);
+                m["paid_right"] = mult < 0 || c.ChipsOf(1) == 1000 - 25 + 25 * mult;   // (-1: the jackpot)
+                // a crate on my console: props never block a press
+                string key = "slots|m" + slot + ".kC";
+                var bp = c.Btn.PosOf(key);
+                var eye = me.Position + Vec3.UnitY * (float)CasinoButtons.Eye;
+                var crate = c.SpawnProp(Vec3.Lerp(eye, bp, 0.5f), new GdDict<string, object?> { ["name"] = "lab crate", ["size"] = 0.25, ["mass"] = 5.0, ["frozen"] = true });
+                c.Btn.LabResetRate(1);
+                m["crate_press"] = c.Btn.Press(1, "slots", "m" + slot + ".kC");
+                gs.Despawn(crate.Eid);
+                // a jackpot's spray is the winner's
+                S.Spray.Clear();
+                var winner = (PlayerBody)gs.PlayersByPeer[953];
+                y.Respawn(winner, L.At(new Vec3(8, 1.0f, 9)));   // (across the room)
+                S.SprayOut(slot, 160, 953);
+                var thief = (PlayerBody)gs.PlayersByPeer[952];
+                long c0 = c.ChipsOf(952);
+                foreach (var ch in new List<(float X, float Z, long Chips, int Owner)>(S.Spray))
+                {
+                    thief.Position = L.At(new Vec3(ch.X, 0.9f, ch.Z));   // the bot walks over every sprayed chip
+                    S.TickSpray();
+                }
+                m["spray_left"] = (long)S.Spray.Count;
+                m["spray_thief"] = c.ChipsOf(952) - c0;
+                long m0 = c.ChipsOf(953);
+                S.Teardown();   // (the lobby closes: what's left is credited to the winner)
+                m["spray_credited"] = c.ChipsOf(953) - m0;
                 m["rec_before"] = c.Fair.RecOf(me);
+                m["_out_at"] = lab.T;
                 c.Btn.Drop(1);
             }
-            else if (lab.At(2.8))
+            else if (m.ContainsKey("_out_at") && !m.ContainsKey("touch_only_after") && lab.T > (double)m["_out_at"]! + 0.2)
             {
                 var sb = (PlayerBody)gs.PlayersByPeer[951];
                 m["touch_only_after"] = me.Meta.TryGetValue("touch_only", out var t) ? GdVar.Int(t) : 0L;
                 m["apart_after"] = CasinoFair.Apart(me, sb);
                 m["rec_after"] = c.Fair.RecOf(me) >= 0;
-                y.Respawn(sb, me.Position + right * 0.85f + outv * 0.3f);   // (from the side: not into the table)
+                y.Respawn(sb, me.Position + new Vec3(0.3f, 0, 0.85f));   // (from the side: not into the cabinet)
                 m["_home2"] = me.Position;
                 SlapAt(sb, me.Position);
                 m["control_knocked"] = me.Knocked > 0.0;
+                m["_ctl_at"] = lab.T;
             }
-            else if (lab.At(3.1))
+            else if (m.ContainsKey("_ctl_at") && lab.T > (double)m["_ctl_at"]! + 0.3)
             {
                 var hd = me.Position - (Vec3)m["_home2"]!;
                 hd.Y = 0;
-                m["control_moved"] = (double)hd.Length();
-                lab.Ok = (string)m["in"]! == "blackjack" && (long)m["touch_only"]! == 1 && (bool)m["guarded"]! && (bool)m["apart_from_bot"]!
+                m["control_moved"] = Math.Round((double)hd.Length(), 2);
+                var sp = (List<object?>)m["spin_presses"]!;
+                lab.Ok = sp.TrueForAll(x => (string)x! == "") && (long)m["touch_only"]! == 1 && (bool)m["guarded"]! && (bool)m["apart_from_bot"]!
                     && (double)m["slap_knocked"]! == 0.0 && !(bool)m["grab_picks_me"]! && !(bool)m["grab_picks_me_aimed"]!
-                    && (double)m["moved"]! < 0.12 && (double)m["knocked"]! == 0.0 && (bool)m["still_in"]!
+                    && (double)m["moved"]! < 0.12 && (double)m["knocked"]! == 0.0 && (bool)m["still_in"]! && (bool)m["still_mine"]! && (bool)m["stops_same"]!
+                    && (bool)m["paid_right"]! && (string)m["crate_press"]! == ""
+                    && (long)m["spray_left"]! == SlotsRules.SprayN && (long)m["spray_thief"]! == 0 && (long)m["spray_credited"]! == 160
                     && (long)m["touch_only_after"]! == 0 && !(bool)m["apart_after"]! && !(bool)m["rec_after"]! && (double)m["control_moved"]! > 0.3 && (bool)m["control_knocked"]!;
                 lab.Done = true;
             }
-        }, "touch_only 1, guarded, apart_from_bot, slap_dv 0, slap_knocked 0, grab_picks_me false (both), moved 0.0, knocked 0, still_in, rec_before 5, touch_only_after 0, apart_after false, rec_after false, control_knocked, control_moved 1.81, ok", prebuilt: true);
+        }, "spin_presses [\"\",\"\",\"\",\"\"], touch_only 1, guarded, apart_from_bot, slap_dv 0, slap_knocked 0, grab_picks_me false (both), moved 0.0, knocked 0, still_in, still_mine, stops_same, paid 1025 paid_right, crate_press \"\", spray_left 16, spray_thief 0, spray_credited 160, rec_before 5, touch_only_after 0, apart_after false, rec_after false, control_knocked, control_moved 1.81, ok", prebuilt: true);
     }
 }

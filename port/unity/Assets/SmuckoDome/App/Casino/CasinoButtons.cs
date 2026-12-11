@@ -172,8 +172,8 @@ namespace SmuckoDome.App.Lobby
             for (int i = 0; i < n; i++)
             {
                 var rb = _hits[i].collider.attachedRigidbody;
-                if (rb != null && !rb.isKinematic)
-                    continue;
+                if (rb != null && (!rb.isKinematic || rb.GetComponent<SmuckoDome.Game.Entities.EntityBase>() != null))
+                    continue;   // (Godot skips every RigidBody3D: players and props, frozen ones too, never block a press)
                 if (_hits[i].distance < best)
                 {
                     best = _hits[i].distance;
