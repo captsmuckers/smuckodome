@@ -1,0 +1,192 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Players;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace SmuckoDome.Game.Entities
+{
+    /// <summary>
+    /// Rig part (c4), scripts/cosmetics.gd dress / undress / _mount + WearAnchor and scripts/teams.gd dress: what a
+    /// character wears and its team colour. Hats and face things ride the head bone, back things the chest (Head / Chest
+    /// on the Kenney rigs): an anchor that follows the bone's position and its rotation relative to the rest pose (the
+    /// rig rests upright, so a hat sits straight and tilts with the head when it nods). Each item is the shop's model
+    /// (models/wear/&lt;id&gt;.glb, AssetSync copies them to Resources/Models/wear), fitted to its width, its bottom-centre
+    /// at the item's offset (metres: x right, y up, z toward the back) and turned by its yaw / tilt; prize recolours get
+    /// a shiny tinted material. Team games lay a see-through team colour over the body and what it wears (teams.gd
+    /// overlay, TINT 0.38; the outline shell waits for an outline shader).
+    /// </summary>
+    public static class Wear
+    {
+        public const string ResourcesDir = "Models/wear/";
+        public static readonly string[] HeadBones = { "Head", "head" }, BackBones = { "Chest", "torso" };
+        public const float TeamTint = 0.38f;
+
+        public static Transform? BoneFor(CharacterRig rig, string slot)
+        {
+            foreach (var n in slot == "back" ? BackBones : HeadBones)
+                if (rig.Bone(n) is Transform t)
+                    return t;
+            return null;
+        }
+
+        /// <summary>cosmetics.gd:113-119 undress: every worn item off.</summary>
+        public static void Undress(CharacterRig rig)
+        {
+            foreach (var a in rig.Holder.parent.GetComponentsInChildren<WearAnchor>(true))
+                if (a.Rig == rig)
+                    UnityEngine.Object.Destroy(a.gameObject);
+            rig.Worn.Clear();
+        }
+
+        /// <summary>cosmetics.gd:123-153 dress: the outfit on the rig (unknown ids skipped). Returns what went on.</summary>
+        public static List<string> Dress(CharacterRig rig, GdDict<string, string> outfit)
+        {
+            var on = new List<string>();
+            foreach (var slot in Cosmetics.SlotIds)
+            {
+                if (!outfit.TryGetValue(slot, out var id) || !Cosmetics.Items.TryGetValue(id, out var it))
+                    continue;
+                var anchor = Mount(rig, slot, "wear_att_" + slot);
+                if (anchor == null)
+                    continue;
+                string mdl = it.Model ?? id;
+                var prefab = Resources.Load<GameObject>(ResourcesDir + (mdl.Contains("/") ? mdl.Substring(mdl.LastIndexOf('/') + 1) : mdl));
+                var holder = new GameObject("wear_" + id).transform;
+                holder.SetParent(anchor.transform, false);
+                holder.localPosition = new Vector3(it.At.X, it.At.Y, it.At.Z);   // (Godot (x, y, -z) in its space = Unity (x, y, z))
+                holder.localRotation = Quaternion.Euler(0f, (float)-it.Yaw, 0f);
+                rig.Worn[slot] = id;
+                on.Add(id);
+                if (prefab == null)
+                    continue;   // (the model isn't synced: the anchor still says what's worn)
+                var m = UnityEngine.Object.Instantiate(prefab, holder, false).transform;
+                var b = CharacterRig.MeshBounds(m);
+                float s = b.size.x > 0.0001f ? (float)(it.W / b.size.x) : 1f;
+                m.localScale = Vector3.one * s;
+                m.localPosition = -new Vector3(b.center.x * s, b.min.y * s, b.center.z * s);
+                if (it.Tilt != 0.0)
+                    m.localRotation = Quaternion.Euler((float)-it.Tilt, 0f, 0f);
+                if (it.Tint is Rgba tc)
+                    foreach (var r in m.GetComponentsInChildren<Renderer>(true))
+                    {
+                        var mt = new Material(r.sharedMaterial);
+                        mt.color = new Color(tc.R, tc.G, tc.B, 1f);
+                        if (mt.HasProperty("_Metallic")) mt.SetFloat("_Metallic", 0.6f);
+                        if (mt.HasProperty("_Smoothness")) mt.SetFloat("_Smoothness", 0.7f);
+                        r.sharedMaterial = mt;
+                    }
+            }
+            return on;
+        }
+
+        /// <summary>cosmetics.gd:156-196 mount / _mount: an upright, unscaled frame that rides the slot's bone (null: no such
+        /// bone).</summary>
+        public static WearAnchor? Mount(CharacterRig rig, string slot, string name)
+        {
+            var bone = BoneFor(rig, slot);
+            if (bone == null)
+                return null;
+            var go = new GameObject(name);
+            go.transform.SetParent(rig.Holder.parent, false);   // (the body: unscaled, metres)
+            var a = go.AddComponent<WearAnchor>();
+            a.Rig = rig;
+            a.Bone = bone;
+            a.RestInv = Quaternion.Inverse(rig.RestInHolder(bone.name));
+            a.Follow();
+            return a;
+        }
+
+        // ------------------------------------------------------------------ team tint (teams.gd)
+
+        static readonly Dictionary<Color, Material> _overlays = new Dictionary<Color, Material>();
+
+        /// <summary>teams.gd:134-151 overlay: the see-through team colour (lit, so the look's own colours show through).</summary>
+        public static Material Overlay(Rgba c)
+        {
+            var key = new Color(c.R, c.G, c.B, 1f);
+            if (_overlays.TryGetValue(key, out var m) && m != null)
+                return m;
+            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            m = new Material(sh) { name = "team_overlay" };
+            var col = new Color(c.R, c.G, c.B, TeamTint);
+            m.color = col;
+            if (m.HasProperty("_BaseColor"))
+                m.SetColor("_BaseColor", col);
+            if (m.HasProperty("_Surface"))
+            {
+                m.SetFloat("_Surface", 1f);
+                m.SetOverrideTag("RenderType", "Transparent");
+                m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                m.SetInt("_ZWrite", 0);
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                m.renderQueue = (int)RenderQueue.Transparent + 1;
+            }
+            if (m.HasProperty("_Smoothness"))
+                m.SetFloat("_Smoothness", 0.1f);
+            return _overlays[key] = m;
+        }
+
+        /// <summary>teams.gd:155-164 dress: every renderer of the character and what it wears gets the overlay as an extra
+        /// pass (null: off). Returns how many renderers carry it.</summary>
+        public static int Tint(CharacterRig rig, Rgba? c)
+        {
+            int n = 0;
+            var ov = c is Rgba cc ? Overlay(cc) : null;
+            var roots = new List<Transform> { rig.Holder };
+            foreach (var a in rig.Holder.parent.GetComponentsInChildren<WearAnchor>(true))
+                if (a.Rig == rig)
+                    roots.Add(a.transform);
+            foreach (var root in roots)
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    var mats = new List<Material>(r.sharedMaterials);
+                    mats.RemoveAll(x => x != null && x.name == "team_overlay");
+                    if (ov != null)
+                    {
+                        mats.Add(ov);
+                        n++;
+                    }
+                    r.sharedMaterials = mats.ToArray();
+                }
+            return n;
+        }
+
+        /// <summary>teams.gd:126-129 color_of: the hat colour if the mode gave one, else the team's.</summary>
+        public static Rgba ColorOf(int team, Rgba? hat)
+        {
+            if (hat is Rgba h && h.A > 0f)
+                return new Rgba(h.R, h.G, h.B, 1f);
+            var tc = SmuckoDome.Core.Modes.TeamRules.TeamColors;
+            return team >= 0 && team < tc.Length ? tc[team] : new Rgba(1, 1, 1);
+        }
+    }
+
+    /// <summary>cosmetics.gd WearAnchor: follows the bone's position and its rotation relative to the rest pose (upright in
+    /// the rest pose, tilting with the head), unscaled. Once a frame after the animation.</summary>
+    public sealed class WearAnchor : MonoBehaviour
+    {
+        public CharacterRig? Rig;
+        public Transform? Bone;
+        public Quaternion RestInv = Quaternion.identity;
+
+        public void Follow()
+        {
+            if (Bone == null || Rig == null)
+                return;
+            transform.SetPositionAndRotation(Bone.position, Bone.rotation * RestInv);
+        }
+
+        void LateUpdate()
+        {
+            if (Bone == null)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Follow();
+        }
+    }
+}

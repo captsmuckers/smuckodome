@@ -285,6 +285,68 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>Rig part (c4): the shop's items on the real bones (cosmetics.gd dress / WearAnchor) and the team tint
+        /// (teams.gd dress). Hats and face things ride Head, packs ride Chest; upright in the rest pose, tilting with a nod;
+        /// each model fitted to its width; undress takes them off; the team colour lies over the body and what it wears,
+        /// and comes off again.</summary>
+        [Test]
+        public void WearOnRealBones()
+        {
+            var rig = Make("character-female-a", out var root);
+            try
+            {
+                var outfit = new SmuckoDome.Core.Gd.GdDict<string, string> { ["head"] = "ballcap", ["face"] = "glasses", ["back"] = "backpack" };
+                var on = Wear.Dress(rig, outfit);
+                Assert.AreEqual(3, on.Count, "three items on");
+                var anchors = root.GetComponentsInChildren<WearAnchor>(true);
+                Assert.AreEqual(3, anchors.Length);
+                foreach (var a in anchors)
+                {
+                    a.Follow();
+                    string want = a.name == "wear_att_back" ? "Chest" : "Head";
+                    Assert.AreEqual(want, a.Bone!.name, a.name + " rides " + want);
+                    Assert.Less((a.transform.position - a.Bone.position).magnitude, 1e-4f);
+                    Assert.Less(Quaternion.Angle(a.transform.rotation, rig.Holder.rotation), 0.01f, a.name + " upright at rest");
+                }
+                // the cap: its model fitted to the item's width (0.5 m), on the head
+                var capItem = SmuckoDome.Core.Players.Cosmetics.Items["ballcap"];
+                var cap = root.transform.Find("wear_att_head/wear_ballcap");
+                Assert.IsNotNull(cap, "the cap's holder");
+                Assert.Greater(cap!.childCount, 0, "the cap's model is there (AssetSync: models/wear)");
+                var cb = CharacterRig.MeshBounds(cap.GetChild(0));
+                float width = cb.size.x * cap.GetChild(0).localScale.x;
+                Assert.AreEqual((float)capItem.W, width, 0.01f, "fitted to its width");
+                // a nod: the head bone turns 30 degrees, the hat with it
+                var head = rig.Bone("Head")!;
+                head.rotation = Quaternion.AngleAxis(30f, rig.Holder.right) * head.rotation;
+                var hatA = System.Array.Find(anchors, x => x.name == "wear_att_head")!;
+                hatA.Follow();
+                Assert.AreEqual(30f, Quaternion.Angle(hatA.transform.rotation, rig.Holder.rotation), 0.05f, "the hat tilts with the head");
+                // the team tint: over the body and what it wears; off again
+                int tinted = Wear.Tint(rig, new SmuckoDome.Core.Gd.Rgba(0.95f, 0.25f, 0.2f));
+                int renderers = 0;
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    renderers++;
+                    Assert.IsTrue(System.Array.Exists(r.sharedMaterials, x => x != null && x.name == "team_overlay"), r.name + " tinted");
+                }
+                Assert.AreEqual(renderers, tinted);
+                Assert.AreEqual(new SmuckoDome.Core.Gd.Rgba(0.95f, 0.25f, 0.2f), Wear.ColorOf(0, null), "team 0's colour");
+                Assert.AreEqual(new SmuckoDome.Core.Gd.Rgba(0.1f, 0.9f, 0.1f), Wear.ColorOf(1, new SmuckoDome.Core.Gd.Rgba(0.1f, 0.9f, 0.1f, 1f)), "a mode's hat colour wins");
+                Wear.Tint(rig, null);
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                    Assert.IsFalse(System.Array.Exists(r.sharedMaterials, x => x != null && x.name == "team_overlay"), r.name + " untinted");
+                Debug.Log(GdFormat.F("PCLAB rig_wear items %d renderers_tinted %d cap_width %.3f", (long)on.Count, (long)tinted, (double)width));
+                // undress (destroyed at the end of the frame: check the worn list)
+                Wear.Undress(rig);
+                Assert.AreEqual(0, rig.Worn.Count, "undressed");
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
         [Test]
         public void PlayerAnimDrivesTheClips()
         {

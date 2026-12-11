@@ -47,6 +47,18 @@ namespace SmuckoDome.Game.Entities
         public Rgba Color { get; private set; } = Rgba.White;
         public int Team { get; set; } = -1;
         public string Look = "";
+        /// <summary>player.gd outfit / hat: what this body wears (rig part c4) and a mode's team hat colour (null: none).</summary>
+        public GdDict<string, string> Outfit = new GdDict<string, string>();
+        public Rgba? Hat;
+
+        static Rgba? HatOf(object? v)
+        {
+            if (v is Rgba r)
+                return r;
+            if (v is System.Collections.IList l && l.Count >= 3)
+                return new Rgba((float)GdVar.Float(l[0]), (float)GdVar.Float(l[1]), (float)GdVar.Float(l[2]), l.Count > 3 ? (float)GdVar.Float(l[3]) : 1f);
+            return null;
+        }
         public Vec3 Facing { get; set; } = new Vec3(0, 0, -1);
         public Vec3 Aim { get; set; } = new Vec3(0, 0, -1);   // (set: a mode's scripted throw, game.gd _bot_throw p.aim = ...)
         public Vec3 AimFlat { get; set; } = new Vec3(0, 0, -1);
@@ -124,6 +136,8 @@ namespace SmuckoDome.Game.Entities
                 Color = new Rgba((float)GdVar.Float(l[0]), (float)GdVar.Float(l[1]), (float)GdVar.Float(l[2]), l.Count > 3 ? (float)GdVar.Float(l[3]) : 1f);
             Team = d.TryGetValue("team", out var t) ? (int)GdVar.Int(t) : -1;
             Look = d.TryGetValue("look", out var lk) && lk is string ls ? ls : "";
+            Outfit = SmuckoDome.Core.Players.Cosmetics.Catalog.Clean(d.TryGetValue("outfit", out var of) ? of : null);   // (player.gd:249 outfit)
+            Hat = d.TryGetValue("hat", out var ht) ? HatOf(ht) : null;   // (player.gd:247 hat: a mode's team hat colour)
             Rb.mass = 60f;
             Rb.sleepThreshold = 0f;            // can_sleep = false
             Rb.linearDamping = 0.1f;           // Godot default_linear_damp 0.1 (project default; the body adds none)
@@ -136,7 +150,10 @@ namespace SmuckoDome.Game.Entities
             if (Looks.Draws && Rig == null)
                 Rig = CharacterRig.Build(transform, SmuckoDome.Core.Players.Looks.Resolve(Look, PName), BodyH);   // rig part (a)
             if (Rig != null)
+            {
                 Rig.Attach(this);
+                Rig.Dress(Outfit);   // (player.gd:2168 Cosmetics.dress; the team tint follows in the rig's frame)
+            }
             else
                 Looks.Player(transform, Color, BodyH);   // (no model: the capsule people, as player.gd falls back)
             if (Pose == null)

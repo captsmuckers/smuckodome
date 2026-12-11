@@ -64,6 +64,8 @@ namespace SmuckoDome.Game
         public string Look;
         public int Seq;
         public bool Host;
+        /// <summary>net.gd:300 "outfit" (slot -&gt; item id): what the player wears (rig part c4).</summary>
+        public SmuckoDome.Core.Gd.GdDict<string, string>? Outfit;
     }
 
     /// <summary>net.gd:483 <c>_c_players(p)</c> (MessageIds.Players): the whole roster in the server's order.</summary>
@@ -83,6 +85,10 @@ namespace SmuckoDome.Game
                 w.String(p.Look);
                 w.VarInt(p.Seq);
                 w.Bool(p.Host);
+                var o = p.Outfit;
+                w.VarInt(o != null ? o.Count : 0);
+                if (o != null)
+                    foreach (var kv in o) { w.String(kv.Key); w.String(kv.Value); }
             }
         }
 
@@ -99,7 +105,20 @@ namespace SmuckoDome.Game
                     Look = r.String(),
                     Seq = (int)r.VarInt(),
                     Host = r.Bool(),
+                    Outfit = ReadOutfit(r),
                 });
+        }
+
+        static SmuckoDome.Core.Gd.GdDict<string, string> ReadOutfit(NetReader r)
+        {
+            var o = new SmuckoDome.Core.Gd.GdDict<string, string>();
+            long n = r.VarInt();
+            for (long i = 0; i < n; i++)
+            {
+                string k = r.String();
+                o[k] = r.String();
+            }
+            return o;
         }
     }
 }

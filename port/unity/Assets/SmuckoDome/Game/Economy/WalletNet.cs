@@ -225,7 +225,8 @@ namespace SmuckoDome.Game.Economy
             var o = new GdDict<string, string>();
             foreach (var kv in w.Outfit) o[kv.Key] = kv.Value;
             e.Outfit = o;
-            Dressed?.Invoke(pid);
+            _ro.Resync();   // (net.gd:669 _sync: every peer's roster has it)
+            Dressed?.Invoke(pid);   // (net.gd:670 look_changed: the yard re-dresses you where you stand)
         }
 
         static bool Same(GdDict<string, string> a, GdDict<string, string> b)

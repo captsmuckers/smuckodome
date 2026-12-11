@@ -246,6 +246,9 @@ namespace SmuckoDome.Game
             return "";
         }
 
+        /// <summary>net.gd _sync from outside (the wallet's _dress: a new outfit goes to every peer).</summary>
+        public void Resync() => Sync();
+
         /// <summary>A look changed (net.gd look_changed): the yard re-dresses you where you stand (with the rig).</summary>
         public event Action<int>? LookChanged;
 
@@ -276,6 +279,7 @@ namespace SmuckoDome.Game
                     Look = kv.Value.Look,
                     Seq = _seq.TryGetValue(kv.Key, out int s) ? s : 0,
                     Host = kv.Key == _hostId,
+                    Outfit = kv.Value.Outfit,
                 });
             _botsOut.Mode = BotsMode;
             for (int i = 0; i < _audience.Count; i++)
@@ -317,7 +321,10 @@ namespace SmuckoDome.Game
             for (int i = 0; i < m.Rows.Count; i++)
             {
                 var r = m.Rows[i];
-                Players[r.Pid] = new RosterEntry { Name = r.Name, Color = r.Color, Look = r.Look };
+                var o = new GdDict<string, string>();   // (a copy: the facade reuses the message)
+                if (r.Outfit != null)
+                    foreach (var kv in r.Outfit) o[kv.Key] = kv.Value;
+                Players[r.Pid] = new RosterEntry { Name = r.Name, Color = r.Color, Look = r.Look, Outfit = o };
                 _hostFlag[r.Pid] = r.Host;
                 if (r.Host)
                     _hostId = r.Pid;

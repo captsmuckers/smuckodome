@@ -27,6 +27,13 @@ namespace SmuckoDome.Game.Entities
         public Bounds RestBounds;
         public float Fit;
         readonly Dictionary<string, Transform> _bones = new Dictionary<string, Transform>();
+        /// <summary>Each bone's rest rotation in the holder's space (captured at Build, before any animation: the wear
+        /// anchors' upright reference, cosmetics.gd corr_init).</summary>
+        readonly Dictionary<string, Quaternion> _rest = new Dictionary<string, Quaternion>();
+        /// <summary>Rig part (c4): slot -&gt; the item id it wears now; the team colour laid over it (null: none).</summary>
+        public readonly Dictionary<string, string> Worn = new Dictionary<string, string>();
+        public SmuckoDome.Core.Gd.Rgba? Tinted { get; private set; }
+        bool _tintSet;
 
         public static GameObject? Prefab(string look) => Resources.Load<GameObject>(ResourcesDir + look);
 
@@ -62,7 +69,10 @@ namespace SmuckoDome.Game.Entities
             }
             foreach (var t in model.GetComponentsInChildren<Transform>(true))
                 if (!rig._bones.ContainsKey(t.name))
+                {
                     rig._bones[t.name] = t;
+                    rig._rest[t.name] = Quaternion.Inverse(holder.rotation) * t.rotation;
+                }
             return rig;
         }
 
@@ -94,6 +104,15 @@ namespace SmuckoDome.Game.Entities
         }
 
         public Transform? Bone(string name) => _bones.TryGetValue(name, out var t) ? t : null;
+        public Quaternion RestInHolder(string name) => _rest.TryGetValue(name, out var q) ? q : Quaternion.identity;
+
+        /// <summary>player.gd:2204-2210 redress: the outfit off and on again; the team colour over it (re-applied next frame).</summary>
+        public void Dress(SmuckoDome.Core.Gd.GdDict<string, string> outfit)
+        {
+            Wear.Undress(this);
+            Wear.Dress(this, outfit);
+            _tintSet = false;
+        }
 
         /// <summary>Hook the body's animation choice: a new clip crossfades in (_play: anim.play(n, 0.15)).</summary>
         public void Attach(PlayerBody body)
@@ -116,6 +135,17 @@ namespace SmuckoDome.Game.Entities
 
         void LateUpdate()
         {
+            // teams.gd dress: the team colour over the body and what it wears, following the body's team
+            if (Body != null)
+            {
+                SmuckoDome.Core.Gd.Rgba? want = Body.Team >= 0 ? Wear.ColorOf(Body.Team, Body.Hat) : null;
+                if (!_tintSet || !Equals(want, Tinted))
+                {
+                    Wear.Tint(this, want);
+                    Tinted = want;
+                    _tintSet = true;
+                }
+            }
             if (Body == null || Anim == null)
                 return;
             var st = Body.Anim.Cur != "" ? Anim[Body.Anim.Cur] : null;

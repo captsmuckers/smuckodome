@@ -14,6 +14,7 @@ namespace SmuckoDome.Editor
     /// writes Audio/manifest.txt ("event|clip" per line; games' own sounds as "games/&lt;id&gt;|clip"), which the runtime
     /// (Game/Audio/AudioSystem) loads through Resources. Only changed files are copied (size + time).
     /// Also models/characters/*.glb into Assets/External/Resources/Models/characters/ (glTFast imports them: the player rig),
+    /// models/wear/*.glb into Resources/Models/wear/ (the shop's hats, glasses and packs: rig part c4),
     /// and the playing-card atlas games/blackjack/cards.png into Assets/External/Resources/Cards/ (P4-CAS-36; imported
     /// readable and unscaled by <see cref="CardsImport"/>: the casino's Card composes its faces from the cells).
     /// </summary>
@@ -83,6 +84,12 @@ namespace SmuckoDome.Editor
                     copied += Copy(f, to);
                     copied += LegacyAnimations(to + ".meta");
                 }
+            // The shop's wearables (rig part c4: Game/Entities/Wear puts them on the head / chest bones).
+            string wear = Path.Combine(root, "models", "wear");
+            string wdest = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ModelsDest, "wear"));
+            if (Directory.Exists(wear))
+                foreach (var f in SortedFiles(wear, "*.glb"))
+                    copied += Copy(f, Path.Combine(wdest, Path.GetFileName(f)));
             // The card atlas (CAS-36: Lobby.Card cuts each suit's face and the back out of it).
             string atlas = Path.Combine(root, "games", "blackjack", "cards.png");
             if (File.Exists(atlas))

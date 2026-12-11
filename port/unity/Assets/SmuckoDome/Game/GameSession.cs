@@ -108,6 +108,8 @@ namespace SmuckoDome.Game
                 _subs.Add(net.OnServer<VoteMsg>((pid, m) => VoteIn?.Invoke(pid, m)));
                 _roster.PlayerJoined += OnPlayerJoined;
                 _roster.PlayerLeft += OnPlayerLeft;
+                _roster.LookChanged += OnLookChanged;
+                Wallets.Dressed += OnLookChanged;   // (net.gd _dress: look_changed)
             }
             else
             {
@@ -176,6 +178,8 @@ namespace SmuckoDome.Game
             _subs.Clear();
             _roster.PlayerJoined -= OnPlayerJoined;
             _roster.PlayerLeft -= OnPlayerLeft;
+            _roster.LookChanged -= OnLookChanged;
+            Wallets.Dressed -= OnLookChanged;
             Snaps.Dispose();
             if (_scene.IsValid() && _scene.isLoaded)
                 SceneManager.UnloadSceneAsync(_scene);
@@ -882,13 +886,43 @@ namespace SmuckoDome.Game
                 return;   // PlayerBody is phase 2 step 4
             var info = _roster.Players[pid];
             int idx = _roster.Players.Keys().IndexOf(pid);
-            var d = new GdDict<string, object?> { ["peer"] = (long)pid, ["name"] = info.Name, ["color"] = PlayerBody.ColorData(info.Color), ["look"] = info.Look };
-            foreach (var kv in Mode.SpawnData(pid).Values)
-                d[kv.Key] = kv.Value;
+            var d = PlayerData(pid, info);
             var p = SpawnAt("player", Mode.SpawnPoint(pid, idx), Quat.Identity, d);
             if (p is IPlayer ip)
                 Mode.OnPlayerSpawned(ip);
         }
+
+        /// <summary>game.gd:306 / 320 the player's spawn data: peer, name, colour, look, outfit, then the mode's.</summary>
+        GdDict<string, object?> PlayerData(int pid, RosterEntry info)
+        {
+            var outfit = new GdDict<string, object?>();
+            foreach (var kv in info.Outfit)
+                outfit[kv.Key] = kv.Value;
+            var d = new GdDict<string, object?> { ["peer"] = (long)pid, ["name"] = info.Name, ["color"] = PlayerBody.ColorData(info.Color), ["look"] = info.Look, ["outfit"] = outfit };
+            foreach (var kv in Mode!.SpawnData(pid).Values)
+                d[kv.Key] = kv.Value;
+            return d;
+        }
+
+        /// <summary>game.gd:313-324 _on_look_changed (server, the yard only): a new look or outfit: the body is respawned
+        /// where it stands with it (a poof). Everywhere else it waits for the next spawn.</summary>
+        void OnLookChanged(int pid)
+        {
+            if (!_net.IsServer || ModeId != "lobby" || Mode == null || !PlayersByPeer.TryGetValue(pid, out var old) || old == null || !_roster.Players.ContainsKey(pid))
+                return;
+            var f = Vec3.Transform(new Vec3(0, 0, -1), old.Rotation);
+            float yaw = (float)Math.Atan2(-f.X, -f.Z);
+            var at = old.Position + Vec3.UnitY * 0.1f;
+            Despawn(old.Eid);
+            var p = SpawnAt("player", at, Quat.CreateFromAxisAngle(Vec3.UnitY, yaw), PlayerData(pid, _roster.Players[pid]));
+            if (p is IPlayer ip)
+                Mode.OnPlayerSpawned(ip);
+            Fx("poof", at + Vec3.UnitY, 0.8);
+            Redressed++;
+        }
+
+        /// <summary>(labs) bodies respawned for a new look or outfit.</summary>
+        public int Redressed;
 
         /// <summary>game.gd:327-335 _on_player_joined: the mode, the spawn log, the body (the announce comes with the
         /// HUD messages).</summary>
