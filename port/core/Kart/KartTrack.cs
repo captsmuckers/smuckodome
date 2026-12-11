@@ -13,7 +13,7 @@ namespace SmuckoDome.Core.Kart
     /// hazard queries. Godot's Vector2 is 32-bit and its scalars 64-bit: this keeps the same split, so every query is
     /// bit-exact with track.gd (golden kart_track).
     /// </summary>
-    public class KartTrack
+    public partial class KartTrack
     {
         public const double PadLen = 3.4, PadW = 3.2, ChevronArmLen = 1.35;
 
