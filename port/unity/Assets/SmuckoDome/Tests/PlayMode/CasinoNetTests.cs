@@ -770,5 +770,149 @@ namespace SmuckoDome.Tests.PlayMode
                 Store.HotUntil = 0.0;
             }
         }
+
+        /// <summary>casino_spectacle / casino_smoke (P4-CAS-25; win_fx.gd, stage.gd, vision.gd, casino.gd:838-892) with real
+        /// clients: a win plays three lamps and confetti at the table and frees itself (a big win: the fanfare and coins),
+        /// a loss a red pulse (a trombone past 100); the karaoke stage (SING!, the voice boost, the spotlight for everyone,
+        /// the tomato pies, off again on the way down); --casino-smoke moves a --bot client round the tables on lab chips
+        /// (its real wallet untouched) pressing use; drunk vision stays inside its clamps.</summary>
+        [UnityTest]
+        public IEnumerator Fx()
+        {
+            Casino.LabChips = true;
+            Store.Banned.Clear();
+            Store.Keys.Clear();   // (static: pids repeat between labs, and a pid with a real wallet key never gets lab chips)
+            var kids = new List<SessionPeer>();
+            var m = new Dictionary<string, object?>();
+            try
+            {
+                using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("lobby");
+                yield return srv.UntilTicks(() => gs.Mode is LobbyMode, 10, "the yard");
+                var y = (LobbyMode)gs.Mode!;
+                var A = y.Area;
+                var gc = DeadlineLabTests.Join(Port, "Gambler", kids);
+                int gid = 0;
+                yield return srv.UntilTicks(() => (gid = PidOf(srv, "Gambler")) != 0 && gs.PlayersByPeer.ContainsKey(gid) && gc.Session.Mode is LobbyMode, 30, "Gambler in the yard");
+                var gb = gs.PlayersByPeer[gid];
+                y.Respawn(gb, CasinoArea.DoorSpot());
+                yield return srv.WaitTicks(0.3);
+                A.GoIn(gb);
+                yield return srv.UntilTicks(() => A.Loaded.ContainsKey(gid) && AreaOf(gc).Casino != null, 15, "Gambler's casino");
+                var c = y.Casino!;
+                var gcas = AreaOf(gc).Casino!;
+                int Count(string ev) => SmoothTally(ev);
+
+                // a win: 3 lamps + confetti at the table, freed after 2.2 s; a big win: the fanfare and coins; a loss: a red pulse
+                int w0 = Count("slot_win"), b0 = Count("slot_bigwin"), co0 = Count("slot_coins"), t0 = Count("trombone");
+                c.ResultFx("lab", gid, 25, 75);
+                yield return srv.UntilTicks(() => gcas.Root.Find("WinFx") != null, 5, "the win's lamps");
+                var fx = gcas.Root.Find("WinFx");
+                m["win_lamps"] = fx.GetComponentsInChildren<Light>().Length;
+                m["win_confetti"] = fx.GetComponentsInChildren<ParticleSystem>().Length;
+                yield return srv.WaitTicks(2.5);
+                m["win_freed"] = gcas.Root.Find("WinFx") == null;
+                c.ResultFx("lab", gid, 100, 700);
+                yield return srv.UntilTicks(() => gcas.Root.Find("WinFx") != null, 5, "the big win");
+                m["big_confetti"] = gcas.Root.Find("WinFx").GetComponentsInChildren<ParticleSystem>(true).Length;
+                c.ResultFx("lab", gid, 150, 0);
+                yield return srv.UntilTicks(() => gcas.Root.Find("LoseFx") != null, 5, "the loss");
+                m["lose_light"] = gcas.Root.Find("LoseFx").GetComponent<Light>() != null;
+                yield return srv.WaitTicks(1.3);
+                m["lose_freed"] = gcas.Root.Find("LoseFx") == null;
+                // (the host's copy plays the wins too: 2 of each per win; the loss only on Gambler's)
+                m["sounds"] = (Count("slot_win") - w0) + " " + (Count("slot_bigwin") - b0) + " " + (Count("slot_coins") - co0) + " " + (Count("trombone") - t0);
+                yield return srv.WaitTicks(3.0);
+
+                // the karaoke stage
+                var stageAt = L.At(CasinoRoom.Stage + new Vec3(0, 1.3f, 0));
+                y.Respawn(gb, stageAt);
+                yield return srv.UntilTicks(() => c.Stage.Singers.ContainsKey(gid), 5, "on stage");
+                yield return srv.UntilTicks(() => gcas.Stage.On, 5, "the spotlight on");
+                yield return srv.WaitTicks(0.3);
+                m["stage"] = c.Stage.Boost.Get(gid, -1.0) + " " + c.Stage.Songs + " " + gcas.PopsSeen.Exists(p => p.Text == "SING!");
+                int pies = 0;
+                foreach (var kv in gs.Entities)
+                    if (kv.Value.Kind == "prop" && kv.Value.Meta.TryGetValue("zone", out var z) && z as string == "casino")
+                        pies++;
+                m["pies"] = pies;
+                y.Respawn(gb, BjSeats.SeatPos(2) + Vec3.UnitY);
+                yield return srv.UntilTicks(() => !gcas.Stage.On, 5, "the spotlight off");
+                m["stage_off"] = c.Stage.Boost.Get(gid, -1.0) == 0.0 && c.Stage.Singers.Count == 0;
+
+                // --casino-smoke: a --bot client on lab chips, moved round, pressing use
+                Casino.Smoke = true;
+                var bn = SmuckoDome.Net.NetNode.Client("cl_SmokeBot", allowMultiple: true);
+                SessionPeer.RegisterAll(bn.Facade);
+                var br = new Roster(bn.Facade) { LocalName = "SmokeBot", LocalBot = true };
+                br.StartClient();
+                bn.Facade.Ready += br.SendRegister;
+                var bc = new SessionPeer(bn, br, new ModeRegistry());
+                kids.Add(bc);
+                bc.Node.StartClient("127.0.0.1", Port);
+                int bid = 0;
+                yield return srv.UntilTicks(() => (bid = PidOf(srv, "SmokeBot")) != 0 && gs.PlayersByPeer.ContainsKey(bid) && gs.Wallets.Wallets.ContainsKey(bid), 30, "the smoke bot");
+                long realChips = gs.Wallets.Wallets[bid].W.Chips;
+                var bb = gs.PlayersByPeer[bid];
+                y.Respawn(bb, CasinoArea.DoorSpot());
+                yield return srv.WaitTicks(0.3);
+                A.GoIn(bb);
+                var lw = c.WalletOf(bid)!;
+                lw.Chips = 50;
+                int moves0 = c.SmokeMoves;
+                yield return srv.WaitTicks(5.0);
+                m["smoke"] = (c.SmokeMoves > moves0) + " " + (c.SmokeUses > 0) + " " + lw.Chips + " " + (lw != gs.Wallets.Wallets[bid].W) + " " + (gs.Wallets.Wallets[bid].W.Chips == realChips)
+                    + " " + L.Inside(bb.Position);
+                Casino.Smoke = false;
+
+                // drunk vision: wasted, the clamps; reduced; off; the nap; and fed through the casino on the client
+                var v = new Vision();
+                double maxRoll = 0, maxFov = 0, maxGhost = 0;
+                for (int i = 0; i < 6000; i++)
+                {
+                    v.Step(1.0 / 60.0, 100.0, false);
+                    maxRoll = Math.Max(maxRoll, Math.Abs(v.Roll));
+                    maxFov = Math.Max(maxFov, Math.Abs(v.Fov));
+                    maxGhost = Math.Max(maxGhost, v.Ghost);
+                }
+                m["vision_clamps"] = (maxRoll <= 4.0 * Math.PI / 180.0 + 1e-9) + " " + (maxRoll > 0.5 * Math.PI / 180.0) + " " + (maxFov <= 3.0) + " " + (maxGhost <= 0.012) + " " + Math.Round(v.Tint, 2) + " " + Math.Round(v.Vignette, 2);
+                v.Setting = "reduced";
+                v.Step(1.0 / 60.0, 100.0, false);
+                m["vision_reduced"] = v.Roll == 0.0 && v.Ghost == 0.0 && v.Tint > 0.0;
+                v.Setting = "off";
+                v.Step(1.0 / 60.0, 100.0, false);
+                m["vision_off"] = !v.Drawn && v.Tint == 0.0;
+                var nap = new Vision();
+                for (int i = 0; i < 300; i++)
+                    nap.Step(1.0 / 60.0, 0.0, true);
+                m["vision_nap"] = nap.Drawn && nap.Black > 0.99;
+                gcas.MyBuzz = 80.0;
+                yield return srv.WaitTicks(1.0);
+                m["vision_fed"] = gcas.Vision.Drawn && gcas.Vision.Smooth > 50.0;
+
+                bool ok = (int)m["win_lamps"]! == 3 && (int)m["win_confetti"]! == 1 && (bool)m["win_freed"]! && (int)m["big_confetti"]! == 2 && (bool)m["lose_light"]! && (bool)m["lose_freed"]!
+                    && (string)m["sounds"]! == "2 2 2 1" && (string)m["stage"]! == "30 1 True" && (int)m["pies"]! == 3 && (bool)m["stage_off"]!
+                    && (string)m["smoke"]! == "True True 1000 True True True" && (string)m["vision_clamps"]! == "True True True True 0.7 0.7"
+                    && (bool)m["vision_reduced"]! && (bool)m["vision_off"]! && (bool)m["vision_nap"]! && (bool)m["vision_fed"]!;
+                m["ok"] = ok;
+                var d = new GdDict<string, object?>();
+                foreach (var kv in m)
+                    d[kv.Key] = kv.Value;
+                Debug.Log("PCLAB casino_fx " + GdJson.Stringify(d) + "   (Godot win_fx.gd: 3 lamps, 60 / 160+120 confetti, 2.2 / 3.6 s; stage.gd BOOST 30, PIES 3; "
+                    + "vision.gd MAX_ROLL 4, MAX_GHOST 0.012, MAX_FOV 3)");
+                Assert.IsTrue(ok, "casino_fx: " + GdJson.Stringify(d));
+            }
+            finally
+            {
+                Casino.Smoke = false;
+                foreach (var k in kids)
+                    k.Dispose();
+                Casino.LabChips = false;
+                Store.Banned.Clear();
+            }
+        }
+
+        static int SmoothTally(string ev) => SmuckoDome.Game.Audio.AudioSystem.Tally.TryGetValue(ev, out var n) ? n : 0;
     }
 }

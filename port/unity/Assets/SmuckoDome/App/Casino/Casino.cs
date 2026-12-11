@@ -71,6 +71,8 @@ namespace SmuckoDome.App.Lobby
         public readonly List<CbtnNopeMsg> Nopes = new List<CbtnNopeMsg>();
 
         public BlackjackTable Blackjack = null!;
+        /// <summary>The karaoke stage (P4-CAS-25).</summary>
+        public StageTable Stage = null!;
 
         public Casino(LobbyMode mode, CasinoArea area)
         {
@@ -92,6 +94,8 @@ namespace SmuckoDome.App.Lobby
             BuildBoard();
             Blackjack = new BlackjackTable();
             AddTable(Blackjack);
+            Stage = new StageTable();
+            AddTable(Stage);
         }
 
         /// <summary>casino.gd:237-254 _build_table (labs add their own: casino_lab.gd LabTable).</summary>
@@ -144,7 +148,8 @@ namespace SmuckoDome.App.Lobby
         public Wallet? WalletOf(int pid)
         {
             var wn = Session.Wallets.Wallets;
-            bool bot = !((Roster)Session.Roster).IsPeer(pid) && pid != 1;
+            var ro = (Roster)Session.Roster;
+            bool bot = (!ro.IsPeer(pid) && pid != 1) || (Smoke && ro.Players.TryGetValue(pid, out var re) && re.Bot);   // (--casino-smoke: --bot clients play lab chips, never their real wallet)
             if (wn.TryGetValue(pid, out var e) && !bot)
             {
                 _left[pid] = e;
@@ -153,7 +158,7 @@ namespace SmuckoDome.App.Lobby
             }
             if (_left.TryGetValue(pid, out var lw) && !bot)
                 return lw.W;
-            if (LabChips && !Store.Keys.ContainsKey(pid))
+            if ((LabChips || Smoke) && !Store.Keys.ContainsKey(pid))
             {
                 if (!_labW.TryGetValue(pid, out var w))
                     _labW[pid] = w = new Wallet { Chips = 0, ChipsDay = "", PityT = 0, Earned = 10 };
@@ -619,6 +624,8 @@ namespace SmuckoDome.App.Lobby
             _clock += dt;
             _ticks++;
             Btn.Tick(dt);
+            if (Smoke)
+                SmokeTick(dt);
             TickCallouts(dt);
             foreach (var p in Mode.Players())
             {
@@ -742,6 +749,7 @@ namespace SmuckoDome.App.Lobby
             ClientLeaves++;
             CamRelease();   // (the machine camera hands back the orbit camera; my body back on my screen)
             SetEnv(false);   // (the sun and the yard's ambient back)
+            VisionTick(false, 0.0);   // (no roll, no FOV breathing up there)
             HudInside = false;
         }
         public int ClientLeaves;

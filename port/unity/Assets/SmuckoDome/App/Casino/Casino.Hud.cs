@@ -44,6 +44,11 @@ namespace SmuckoDome.App.Lobby
         /// <summary>Client: the wallet card's casino half (ClientUi reads them).</summary>
         public bool HudInside;
         public long HudChips = -1;
+        /// <summary>Client: drunk vision (P4-CAS-25), fed my buzz (0..100) and the nap: the bar sets them (CAS-38).</summary>
+        public readonly Vision Vision = new Vision();
+        public double MyBuzz;
+        public bool MyAsleep;
+        bool _visionOn;
         /// <summary>Client: the indoor look is on (labs).</summary>
         public bool EnvOn;
         readonly List<Light> _suns = new List<Light>();
@@ -199,11 +204,36 @@ namespace SmuckoDome.App.Lobby
         // ------------------------------------------------------------------ the client's frame: HUD, lighting
 
         /// <summary>casino.gd _process (the HUD half): the wallet card's casino rows and the indoor look.</summary>
-        public void HudTick(bool inside)
+        public void HudTick(bool inside, double dt)
         {
             HudInside = inside;
             HudChips = Me.Chips;
             SetEnv(inside);
+            VisionTick(inside, dt);
+        }
+
+        /// <summary>vision.gd _process: roll and FOV breathing on my camera while I'm down here; off (0) when I'm not.</summary>
+        void VisionTick(bool inside, double dt)
+        {
+            var rig = Session.RigImpl;
+            if (!inside)
+            {
+                if (_visionOn && rig != null)
+                {
+                    rig.ExtraRoll = 0f;
+                    rig.ExtraFov = 0.0;
+                }
+                _visionOn = false;
+                Vision.Drawn = false;
+                return;
+            }
+            Vision.Step(dt, MyBuzz, MyAsleep);
+            _visionOn = true;
+            if (rig != null)
+            {
+                rig.ExtraRoll = (float)Vision.Roll;
+                rig.ExtraFov = Vision.Fov;
+            }
         }
 
         /// <summary>casino.gd:1764-1795 _set_env: inside, a darker, warmer ambient and no sun (this machine only).</summary>

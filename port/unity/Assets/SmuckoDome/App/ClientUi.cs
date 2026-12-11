@@ -114,6 +114,8 @@ namespace SmuckoDome.App
                 return;
             var mode = Session.Mode;
             Ui.SetFade(mode is LobbyMode fl && fl.Area != null ? (float)fl.Area.FadeAlpha : 0f);   // (casino_area.gd _fade)
+            var vis = (mode as LobbyMode)?.Casino is SmuckoDome.App.Lobby.Casino vc && vc.Vision.Drawn ? vc.Vision : null;
+            Ui.SetDrunk(vis != null ? (float)vis.Tint : 0f, vis != null ? (float)vis.Vignette : 0f, vis != null ? (float)vis.Black : 0f);   // (vision.gd)
             bool playing = Session.State == "play" && Session.ModeId != "lobby";
             Ui.Hud.Tick();
             WalletTick(mode);

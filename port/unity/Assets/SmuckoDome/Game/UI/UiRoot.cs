@@ -21,8 +21,32 @@ namespace SmuckoDome.Game.UI
         public readonly ShopPanel Shop = new ShopPanel();
         /// <summary>P4-CAS-24: the wallet card, top right (wallet_hud.gd).</summary>
         public readonly WalletCardView Wallet = new WalletCardView();
+        /// <summary>P4-CAS-25: the drunk screen behind the HUD (a warm tint, the vignette's darkening, the nap's black).</summary>
+        public readonly VisualElement Drunk = MakeLayer("DrunkVision");
         /// <summary>A black screen over everything (the casino's way down and up: CasinoArea.FadeAlpha). Opacity 0 = off.</summary>
         public readonly VisualElement Fade = MakeFade();
+
+        static VisualElement MakeLayer(string name)
+        {
+            var f = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
+            f.style.position = Position.Absolute;
+            f.style.left = 0;
+            f.style.top = 0;
+            f.style.right = 0;
+            f.style.bottom = 0;
+            f.style.display = DisplayStyle.None;
+            return f;
+        }
+
+        /// <summary>The drunk screen: warm tint + vignette darkening, then the nap's black (0..1 each).</summary>
+        public void SetDrunk(float tint, float vignette, float black)
+        {
+            float a = Mathf.Clamp01(Mathf.Max(tint * 0.22f + vignette * 0.12f, black));
+            var warm = new Color(0.55f, 0.32f, 0.12f);
+            var c = Color.Lerp(warm, Color.black, Mathf.Clamp01(black + vignette * 0.3f));
+            Drunk.style.backgroundColor = new Color(c.r, c.g, c.b, a);
+            Drunk.style.display = a > 0.002f ? DisplayStyle.Flex : DisplayStyle.None;
+        }
 
         static VisualElement MakeFade()
         {
@@ -68,7 +92,7 @@ namespace SmuckoDome.Game.UI
             if (UiStyle.Sheet != null && !root.styleSheets.Contains(UiStyle.Sheet))
                 root.styleSheets.Add(UiStyle.Sheet);
             root.pickingMode = PickingMode.Ignore;
-            foreach (var e in new VisualElement[] { Hud.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Fade })
+            foreach (var e in new VisualElement[] { Drunk, Hud.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Fade })
                 if (e.parent != root)
                     root.Add(e);
         }
