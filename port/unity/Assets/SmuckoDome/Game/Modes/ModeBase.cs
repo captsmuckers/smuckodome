@@ -149,6 +149,9 @@ namespace SmuckoDome.Game.Modes
         /// <summary>vehicle.gd:430: a mode drives a vehicle itself (games/bumper's yoga balls); true = handled, the preset
         /// drive is skipped.</summary>
         public virtual bool VehicleStep(VehicleBody v, double dt) => false;
+        /// <summary>camera_rig.gd:166-169 chase_cam: run the camera for my body seated in v this frame (true: done; false: the
+        /// rig's default drift behind the vehicle). S-CAM-VEH, P4-KART-28.</summary>
+        public virtual bool ChaseCam(SmuckoDome.Game.Camera.IChaseRig rig, IVehicle v, double dt) => false;
         public virtual void OnSplat(IProp prop, IEntity body) { }
         public virtual SpawnData SpawnData(int pid) => new SpawnData();
         /// <summary>CLAUDE.md "prompt_for(player)": the key-chip prompt shown at the crosshair ("" = none).</summary>

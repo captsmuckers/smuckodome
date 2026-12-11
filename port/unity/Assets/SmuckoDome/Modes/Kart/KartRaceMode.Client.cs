@@ -45,6 +45,7 @@ namespace SmuckoDome.Modes.Kart
         public override void ClientFrame(double dt)
         {
             NetLabFrame(dt);
+            DashTick();   // (P4-KART-26: the dash on my kart)
             if (AudioSystem.I == null || AudioSystem.Silent)
                 return;
             bool revving = false;
@@ -104,6 +105,17 @@ namespace SmuckoDome.Modes.Kart
                     _gone.Add(k);
             foreach (var k in _gone)
                 _eng.Remove(k);
+        }
+
+        /// <summary>kart_race.gd:661-697 chase_cam (P4-KART-28): fast in behind, leading into turns, the FOV with speed and a
+        /// boost (S-CAM-VEH: Game/Camera/VehicleChaseCam.Kart).</summary>
+        public readonly SmuckoDome.Game.Camera.VehicleChaseCam.Kart Chase = new SmuckoDome.Game.Camera.VehicleChaseCam.Kart();
+
+        public override bool ChaseCam(SmuckoDome.Game.Camera.IChaseRig rig, IVehicle v, double dt)
+        {
+            if (!(v is EntityBase e))
+                return false;
+            return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0, BaseSpeed, dt);
         }
 
         /// <summary>kart_race.gd:520-526 _my_kart.</summary>

@@ -43,6 +43,7 @@ namespace SmuckoDome.Modes.Kart
         {
             Bump("standings");
             LastStandings = s;
+            BoardFrom(s);   // (P4-KART-25: the board's rows, mine highlighted)
         }
 
         /// <summary>kart_race.gd:932-943 _next_race: load the cup's next race ("&lt;cup&gt;@&lt;race&gt;"); the pre-match screen's

@@ -89,6 +89,21 @@ namespace SmuckoDome.Tests.PlayMode
 
         [UnityTest, Category("Slow")] public IEnumerator Kart() => Run("kart", 330);
         [UnityTest, Category("Slow")] public IEnumerator KartSolo() => Run("kart_solo", 330);
-        [UnityTest, Category("Slow")] public IEnumerator KartCup() => Run("kart_cup", 600);
+        /// <summary>kart_cup, plus P4-KART-25: the standings board was built for races 1-3 (the screen's model, mine highlighted).</summary>
+        [UnityTest, Category("Slow")]
+        public IEnumerator KartCup()
+        {
+            SmuckoDome.Game.UI.StandingsBoard.Log.Clear();
+            return Run("kart_cup", 600, m =>
+            {
+                var log = string.Join(" | ", SmuckoDome.Game.UI.StandingsBoard.Log);
+                Debug.Log("PCLAB kart_cup boards: " + log);
+                foreach (var r in new[] { "RACE 1/4", "RACE 2/4", "RACE 3/4" })
+                    Assert.IsTrue(SmuckoDome.Game.UI.StandingsBoard.Log.Exists(h => h.EndsWith(r, StringComparison.Ordinal)), "the board for " + r + ": " + log);
+                var last = SmuckoDome.Game.UI.StandingsBoard.Last!;
+                Assert.IsTrue(last.Rows.Count >= 2 && last.Rows.TrueForAll(x => x.Place == last.Rows.IndexOf(x) + 1), "a row per racer, places 1..n");
+                Assert.AreEqual(1, last.Rows.FindAll(x => x.Mine).Count, "my own row (the host, pid 1) highlighted once");
+            });
+        }
     }
 }

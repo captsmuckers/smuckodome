@@ -119,6 +119,7 @@ namespace SmuckoDome.App
             bool playing = Session.State == "play" && Session.ModeId != "lobby";
             Ui.Hud.Tick();
             WalletTick(mode);
+            Ui.Standings.Set(mode is SmuckoDome.Modes.Kart.KartRaceMode km && Session.State == "play" && !_menu ? km.Board : null);   // (P4-KART-25)
             SmuckoDome.Game.UI.UiStyle.Show(Ui.Hud.Root, playing && !_menu);
             if (playing)
                 Ui.Hud.Set(SmuckoDome.Game.UI.ModeHudView.Describe(Session.LastHud), mode?.OwnTopBar ?? false);

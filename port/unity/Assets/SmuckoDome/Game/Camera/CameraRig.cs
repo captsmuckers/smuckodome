@@ -22,7 +22,7 @@ namespace SmuckoDome.Game.Camera
     /// Not yet: vehicle chase cam, cursor modes, close-up overrides (override_xf), Build.cam_clear scenery,
     /// spectators, settings file (sens / invert are fields).
     /// </summary>
-    public sealed class CameraRig : MonoBehaviour, ICameraRig
+    public sealed class CameraRig : MonoBehaviour, ICameraRig, IChaseRig
     {
         public GameSession Session = null!;
         public UnityEngine.Camera Cam = null!;
@@ -36,12 +36,14 @@ namespace SmuckoDome.Game.Camera
         public Vec2 Shoulder;
         public double Zoom;
         public double ZoomFov = 0.68;
-        public double ExtraFov;
+        public double ExtraFov { get; set; }
         public float ExtraRoll;
         Vec2 _sh;
         double _zm;
         double _t;
         double _lastLook = -10.0;
+        /// <summary>Seconds since the mouse / stick last turned the view (the chase cameras wait for it).</summary>
+        public double LookIdle => _t - _lastLook;
         Vec3 _pivot;
         bool _hasPivot;
         readonly CameraFollow _follow = new CameraFollow();
@@ -206,8 +208,16 @@ namespace SmuckoDome.Game.Camera
                 var bp = me.DrawnPosition;
                 focus = bp + Vec3.UnitY * (float)(0.9 + CameraMath.UpRaise * up);
                 _excl.Add(me.Eid);
-                _follow.Step(bp, pc, Profiles.MoveOf(mode.MoveProfile).Walk, true, dt);
+                var veh = me.Vehicle;
+                _follow.Step(bp, pc, Profiles.MoveOf(mode.MoveProfile).Walk, veh == null, dt);
                 focus += _follow.Lead + Vec3.UnitY * (float)(-_follow.Drop);
+                if (veh != null)
+                {
+                    // camera_rig.gd:166-175 (S-CAM-VEH): a mode's own chase camera (the kart race), else drift behind
+                    _excl.Add(veh.Eid);
+                    if (!mode.ChaseCam(this, veh, dt) && veh is EntityBase vb)
+                        VehicleChaseCam.Default(this, vb.transform.forward.ToGd(), dt);
+                }
             }
             var camRoom = mode.CamRoom(focus);
             bool inRoom = camRoom.Size != Vec3.Zero;
