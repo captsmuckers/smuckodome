@@ -70,31 +70,88 @@ namespace SmuckoDome.Core.Kart
 
         public static KartCupDef? CupOf(string id)
         {
-            throw new System.NotImplementedException();
+            foreach (var c in Cups)
+                if (c.Id == id)
+                    return c;
+            return null;
         }
 
         /// <summary>:211-214 cup_label: "THUNDER CUP 2/4" ("" = a single race).</summary>
-        public string CupLabel() => throw new System.NotImplementedException();
+        public string CupLabel() => Cup == null ? "" : GdFormat.F("%s %d/4", CupOf(Cup.Id)!.Name, (long)(Cup.Race + 1));
 
         /// <summary>:868-905 _cup_race_over: points by finishing place, the standings for everyone; the last race
         /// ends the match (its results have the podium).</summary>
         public void CupRaceOver()
         {
-            throw new System.NotImplementedException();
+            var cup = Cup!;
+            if (cup.Scored.Contains(cup.Race))
+                return;
+            cup.Scored.Add(cup.Race);
+            Rank();
+            if (cup.Race < 3 && !Practicing)
+                H.RecordStats();
+            var order = new List<KartRacer>(Racers);
+            GdSort.Custom(order, (x, y) => x.Rank < y.Rank);
+            var gained = new GdDict<string, long>();
+            foreach (var r in order)
+            {
+                string k = r.Pid.ToString();
+                long pts = r.Rank < CupPoints.Length ? CupPoints[r.Rank] : 0;
+                gained[k] = pts;
+                cup.Pts[k] = cup.Pts.Get(k, 0L) + pts;
+                cup.Names[k] = r.Name;
+                cup.Cpu[k] = r.Cpu;
+                if (!cup.Places.ContainsKey(k))
+                    cup.Places[k] = new List<long>();
+                while (cup.Places[k].Count < cup.Race)
+                    cup.Places[k].Add(0);   // (joined late: no place in the races before)
+                cup.Places[k].Add(r.Rank + 1);
+            }
+            foreach (var kv in PlayTime)
+                cup.Play[kv.Key.ToString()] = cup.Play.Get(kv.Key.ToString(), 0.0) + kv.Value;
+            LabM["cup_races"] = (long)(cup.Race + 1);
+            H.LogLine(GdFormat.F("Cup %s race %d/4 (%s): %s", cup.Id, (long)(cup.Race + 1), TrackId, GdFormat.Str(gained)));
+            if (cup.Race >= 3)
+                return;   // (state stays "done": the match ends here)
+            State = "standings";
+            StandT = H.Lab == "" ? StandingsT : 3.0;
+            LastStandings = Standings(gained);
         }
 
         /// <summary>:918-928 standings: the cup, the race just run, the next track and a row per racer by points.</summary>
         public KartStandings Standings(GdDict<string, long> gained)
         {
-            throw new System.NotImplementedException();
+            var cup = Cup!;
+            var rows = new List<KartStandingRow>();
+            foreach (var kv in cup.Pts)
+                rows.Add(new KartStandingRow
+                {
+                    Pid = int.Parse(kv.Key), Name = cup.Names.Get(kv.Key, "?"), Cpu = cup.Cpu.Get(kv.Key, false), Pts = kv.Value,
+                    Got = gained.Get(kv.Key, 0L), Places = cup.Places.TryGetValue(kv.Key, out var pl) ? pl : new List<long>(),
+                });
+            GdSort.Custom(rows, (a, b) => a.Pts != b.Pts ? a.Pts > b.Pts : LastPlace(a) < LastPlace(b));
+            var c = CupOf(cup.Id)!;
+            string nxt = cup.Race < 3 ? c.Tracks[cup.Race + 1] : "";
+            return new KartStandings
+            {
+                Cup = c.Name, Race = cup.Race + 1, Track = T != null ? T.Title : "", Next = nxt, NextTitle = TitleOf(nxt), Rows = rows,
+                Final = cup.Race >= 3,
+            };
         }
 
-        public static long LastPlace(KartStandingRow row) => throw new System.NotImplementedException();
+        public static long LastPlace(KartStandingRow row) => row.Places.Count > 0 ? row.Places[row.Places.Count - 1] : 99;
 
         /// <summary>:937-942 _title_of: a track's title ("" for no track).</summary>
         public static string TitleOf(string t)
         {
-            throw new System.NotImplementedException();
+            if (t == "")
+                return "";
+            lock (_titles)
+            {
+                if (!_titles.TryGetValue(t, out var s))
+                    _titles[t] = s = KartTracks.Make(t)?.Title ?? "";
+                return s;
+            }
         }
 
         static readonly Dictionary<string, string> _titles = new Dictionary<string, string>();
