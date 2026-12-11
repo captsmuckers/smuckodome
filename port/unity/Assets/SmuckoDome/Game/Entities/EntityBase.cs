@@ -21,6 +21,8 @@ namespace SmuckoDome.Game.Entities
         protected Rigidbody Rb = null!;
         /// <summary>collision_layer / collision_mask on or off as a whole (Godot: both set to 0, e.g. a held tool).</summary>
         public bool Collides { get => Rb.detectCollisions; set => Rb.detectCollisions = value; }
+        /// <summary>gravity_scale 0 / 1 (the yard's balloons: tied, let go, back on the post).</summary>
+        public bool UseGravity { get => Rb.useGravity; set => Rb.useGravity = value; }
         public IGame Game = null!;
 
         public int Eid { get; set; }

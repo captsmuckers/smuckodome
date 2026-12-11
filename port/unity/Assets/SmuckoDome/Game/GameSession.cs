@@ -1021,6 +1021,20 @@ namespace SmuckoDome.Game
 
         /// <summary>A line for this peer's screen (text, big).</summary>
         public event Action<string, bool>? Announced;
+
+        /// <summary>Server: part.gd note / to_peer "_c_note": a banner on ONE player's screen (the host's own directly).</summary>
+        public void AnnounceTo(int pid, string text, bool big)
+        {
+            if (!_net.IsServer)
+                return;
+            if (pid == _net.MyId)
+            {
+                if (_net.HasLocalPlayer)
+                    Announced?.Invoke(text, big);
+            }
+            else if (_roster.Players.ContainsKey(pid))
+                _net.ToPeer(pid, new AnnounceMsg { Text = text, Big = big }, Delivery.Reliable);
+        }
         public void Fx(string kind, Vec3 pos, double size = 1.0) { }
         /// <summary>game.gd:1087-1101 sfx: a sound only, on every peer (Audio.at); toPid &gt; 0: only that player, 2D.</summary>
         public void Sfx(string evt, Vec3 pos, double size = 1.0, double pitch = 1.0, int toPid = 0)
