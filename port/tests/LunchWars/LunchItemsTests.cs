@@ -9,7 +9,7 @@ using SmuckoDome.Core.Tests.Harness;
 
 namespace SmuckoDome.Core.Tests.LunchWars
 {
-    public class LunchItemsTests
+    public partial class LunchItemsTests
     {
         static List<ItemSlot?> Slots(JsonElement input) => input.List("items").Select(e =>
             e.EnumerateObject().Any() ? new ItemSlot { K = e.Str("k"), N = e.Long("n"), Cd = e.Double("cd") } : null).ToList();

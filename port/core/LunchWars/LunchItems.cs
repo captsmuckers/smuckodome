@@ -56,7 +56,7 @@ namespace SmuckoDome.Core.LunchWars
     /// list directly (null = empty slot). buy / sell / use / tick (lunch_items.gd:129-243) drive the hero module and stay
     /// with the Lunch Wars mode (not in this card).
     /// </summary>
-    public static class LunchItems
+    public static partial class LunchItems
     {
         public const int Slots = 6;              // lunch_items.gd:8
         public const double SellBack = 0.5;      // :9
