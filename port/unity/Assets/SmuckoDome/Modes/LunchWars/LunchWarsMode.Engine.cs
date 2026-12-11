@@ -250,6 +250,7 @@ namespace SmuckoDome.Modes.LunchWars
             var m = new LwCastMsg { Pid = pid, Slot = slot, At = p.Position, C = LunchHeroes.HEROES[h].C };
             Local("cast", m);
             Bcast(m, Delivery.Unreliable);
+            CastSounds(pid, slot, LunchHeroes.HEROES[h], p.Position);   // (LW-39, lunch_wars.gd 2426-2432)
         }
 
         // ---- inputs (game.inputs)
