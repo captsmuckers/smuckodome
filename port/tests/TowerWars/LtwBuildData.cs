@@ -41,6 +41,10 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 l.Rnd = e.Bool("rnd");
             if (e.Has("pick_at"))
                 l.PickAt = e.Double("pick_at");
+            if (e.Has("threat"))
+                l.Threat = e.Double("threat");
+            if (e.Has("brain"))
+                l.Brain = LtwBotData.Brain(e.Get("brain"));
             if (e.Has("stock"))
             {
                 l.Stock = e.LongList("stock");

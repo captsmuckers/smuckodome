@@ -83,6 +83,31 @@ namespace SmuckoDome.Core.TowerWars
         public bool Bot;                                                  // a bot's yard
         public bool Rnd;                                                  // the race was a RANDOM pick
         public double? PickAt;                                            // "pick_at": when a bot picks (null = no key yet)
+        // batch 4 (P4-TW-11): a bot's brain ("brain": {} until its first think = null)
+        public LtwBrain? Brain;
+    }
+
+    /// <summary>A bot's next action (line_tower_wars.gd _bot_* return {"do", "cell", "kind", "at", "b"}; {} = null).
+    /// Cell / Kind / B are -1 when the dictionary has no such key.</summary>
+    public sealed class LtwBotAct
+    {
+        public string Do = "";       // "build", "up", "res", "send"
+        public int Cell = -1;
+        public int Kind = -1;
+        public Vector2 At;           // where the bot walks (lane-local x, z)
+        public int B = -1;           // the branch for "up" at level 3 (a.get("b", 0): -1 = no key)
+    }
+
+    /// <summary>A bot's brain (line_tower_wars.gd:1637 {"think", "plan", "pi", "skill", "act", "walk"} + "fav" from _bot_tech).</summary>
+    public sealed class LtwBrain
+    {
+        public double Think;
+        public List<(int Cell, int Kind)> Plan = new List<(int Cell, int Kind)>();
+        public int Pi;
+        public double Skill;
+        public LtwBotAct? Act;       // {} = null
+        public double Walk;
+        public List<int>? Fav;       // null = no "fav" key yet
     }
 
     /// <summary>The server-side match state the econ rules read and write (line_tower_wars.gd:158-181).</summary>
@@ -123,5 +148,13 @@ namespace SmuckoDome.Core.TowerWars
         public double TimeLeft = -1.0;                                    // mode.gd time_left (-1 = no clock)
         public Func<long, bool> IsBot = pid => false;                     // Net.is_bot(pid)
         public Action<double>? BotsTick;                                  // _bots_tick(dt) (card P4-TW-11; null = none yet)
+        // batch 4 (P4-TW-11 / 12)
+        public bool BotsOn = true;                                        // _bots_on (the yard's BOTS box)
+        public bool Instant;                                              // _instant (labs: bots act without walking)
+        /// <summary>Has bot yard l's body reached its action's spot (the GDScript measures the body: Unity's)? null = no
+        /// body: arrived at once (as with no player node).</summary>
+        public Func<LtwLane, LtwBotAct, bool>? BotAt;
+        /// <summary>Walk bot yard l's body toward its action's spot this tick (game.inputs; Unity's).</summary>
+        public Action<LtwLane, LtwBotAct>? BotWalk;
     }
 }
