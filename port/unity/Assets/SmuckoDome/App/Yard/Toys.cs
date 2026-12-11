@@ -12,10 +12,10 @@ namespace SmuckoDome.App.Yard
     /// a bathtub and the hot tub) and the toy rack (paint markers, the foam rocket launcher, the leaf blower, frisbees,
     /// four balloons on the post). Everything drives / floats itself home when flipped, abandoned or left lying around
     /// (Core <see cref="ToyRules"/> slots), the trampoline launches whatever lands on it, the rack refills paint and the
-    /// kiddie pool washes it off. The balloon lift, paint shots, rockets and the blower (P4-YARD-13) wait for S-KIN /
-    /// S-AIM: the rules are in Core already (TickFloats, Blast, Blow).
+    /// kiddie pool washes it off. The balloon lift, rockets and the blower are here (P4-YARD-13); the paint marker's shots,
+    /// splats and dry warning are <c>Toys.Paint.cs</c>.
     /// </summary>
-    public sealed class Toys : YardPart
+    public sealed partial class Toys : YardPart
     {
         public readonly ToyRules R;
         readonly GdDict<int, int> _prevB = new GdDict<int, int>();
@@ -85,11 +85,14 @@ namespace SmuckoDome.App.Yard
         {
             foreach (var k in _rcd.Keys())
                 _rcd[k] = System.Math.Max(0.0, _rcd[k] - dt);
+            foreach (var k in _cd.Keys())
+                _cd[k] = System.Math.Max(0.0, _cd[k] - dt);
             TickInputs();
             R.TickSlots(dt);
             MarkSlots();
             R.TickFloats(dt, Mode.Clock);
             R.TickTramp();
+            TickShots(dt);
             TickRockets(dt);
             R.TickRefill(dt);
             R.TickWash(dt);
@@ -112,11 +115,13 @@ namespace SmuckoDome.App.Yard
             }
         }
 
-        /// <summary>toys.gd:346-354 on_tool: Slap held with a tool in your hands (paint: P4-YARD-13, still open).</summary>
+        /// <summary>toys.gd:346-354 on_tool: Slap held with a tool in your hands.</summary>
         public void OnTool(IPlayer p, IEntity t, double dt)
         {
             string toy = t is PropBody pb && pb.Data.TryGetValue("toy", out var tv) && tv is string ts ? ts : "";
-            if (toy == "rpg")
+            if (toy == "paintgun")
+                FirePaint(p, t);
+            else if (toy == "rpg")
                 FireRocket(p, t);
             else if (toy == "blower" && W.Player(p.PeerId) is YardBody pbody && W.Alive(t.Eid) is YardBody tb)
                 R.Blow(pbody, tb, dt);

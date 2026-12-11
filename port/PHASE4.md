@@ -2386,7 +2386,7 @@ kart and Lunch Wars. Each of the three big modes needs its exporter card done be
 **Done 2026-12-11 (second session):** YARD-03, 05, 06 (Core, golden yard_games), YARD-10, 11, 12, 14, 15, 18 (Unity), and
 most of 13 and 19. A Unity client starts in THE YARD after the SERVER screen, walks the real yard, votes, and comes back
 to it after a match. PropBody now combines bounce as Maximum (Godot adds the two bounces; against the level that is the
-prop's own: Average halved it). Open: the paint marker (13), the hoop's real throws (S-HANDS hold pose), and the PC-ok UI
+prop's own: Average halved it). Open: the hoop's real throws (S-HANDS hold pose), and the PC-ok UI
 cards 08, 16, 20 (07, 09, 17 and 17b came from the PC: VoteMenuTests 5/5, YardBotsBoxTests 1/1,
 ShopPanelTests 4/4, WalletNetTests 2/2).
 
@@ -2456,14 +2456,14 @@ it becomes a MIRROR world button (aim + LMB) that opens the look editor. The flo
 | P4-YARD-10 **DONE** | lobby.gd:75-165, yard.gd 1-230 | LobbyMode.BuildStatic + App/Yard/YardLayout.cs (ground, fence colliders, hard walls, house, trees with trunk hulls, garage, track, court, lane) | walls_lobby, hitbox_trees_lobby (YardLabTests.Walls / HitboxTrees) | S-BLD | M | VM |
 | P4-YARD-11 **DONE** | lobby.gd:167-183, part.gd 1-153 | LobbyMode.ServerStart props + App/Yard/YardPart.cs, YardWorld.cs (IYardWorld over the session), YardProps.cs (spawn data) | yard_cleanup (YardLabTests.Cleanup) | 10, S-PROP | S | VM |
 | P4-YARD-12 **DONE** | toys.gd:1-365 | App/Yard/Toys.cs (garage karts, rack, respawn timers) | yard_kart (YardLabTests.Kart) | 05, 11, S-VEH | M | VM |
-| P4-YARD-13 **PART** | toys.gd:366-730 | Toys.cs (balloons lift, RPG, blower, trampoline, refill, pool wash: done; the paint marker's shots / splats / dry warning are OPEN) | yard_balloon, yard_rpg done (YardLabTests.Balloon / Rpg); yard_paint open | 12, S-KIN, S-AIM | M | VM |
+| P4-YARD-13 **DONE** | toys.gd:366-730 | Toys.cs (balloons lift, RPG, blower, trampoline, refill, pool wash) + Toys.Paint.cs (the paint marker on OnTool: shots, the nudge, splats and blobs drawn on every peer, the dry warning, the pool wash message; YardShotMsg / YardHitMsg / YardWashMsg = Lobby+1..3) | yard_balloon, yard_rpg, yard_paint (YardLabTests.Paint: shots 10, hits 10, nudge 1.37, blobs 10, ammo 15 / 25, dry warned; Godot nudge 1.39) | 12, S-KIN, S-AIM | M | VM |
 | P4-YARD-14 **DONE** | courts.gd:1-323 | App/Yard/Courts.cs (hoop, bowling lane; board text kept server-side until 3D text) | yard_hoop (drop half), yard_bowl; the hoop's real throws are OPEN (YardLabTests.HoopThrows, Ignore: the held ball rides 6 cm lower / 18 cm nearer than Godot's, S-HANDS, so the arc clips the front rim) | 05, 11 | M | VM |
 | P4-YARD-15 **DONE** | throws.gd:1-235 | App/Yard/Throws.cs (cornhole, cans) | yard_cornhole, yard_cans | 05, 11 | S | VM |
 | P4-YARD-16 | titles.gd:60-235, lobby.gd:192-200 board | App/Yard/Titles.cs (hats on bodies), Hall of Fame board label | crown | 04 | S | PC-ok |
 | P4-YARD-17 **DONE (PC)** | lobby.gd:134-140 wardrobe (pad becomes a MIRROR button), shop.gd 1-295, hud.gd mirror bits | App/Yard/Mirror.cs + Game/UI/ShopPanel.cs | shop, mirror_looks | S-BTN, S-UI-00 | M | PC-ok |
 | P4-YARD-17b **DONE (PC)** | net.gd:602-730 (wallet_hello, _wallet_open, shop_do, _dress, _pay_round, _send_wallet), wallet.gd:41-55 / 258-287 (token, keep_copy, my_copies) | Game/Economy/WalletNet.cs (WalletHello / ShopBuy / ShopWear / Wallet, ids 30-33), Game/Platform/UnityPlatform.cs (IFiles / ICrypto / IRunInfo / IClock), pay in ResultsFlow.Finish | shop (WalletNetTests.ShopLab = lobby.gd _shop_lab), reconnect + restore | 17, L1-26 | M | PC-ok (added 2026-12-11 by GameDev-v3: no card had the wallet layer) |
 | P4-YARD-18 **DONE** | lobby.gd:1037-1063 unstuck_point (yard half), :968-988 hooks | LobbyMode (UnstuckPoint, Unstuck, OnSlap, OnTool, OnSplat) + ModeBase.SafeSpot / StandingSpot (mode.gd:762-797) | unstuck_lobby (YardLabTests.Unstuck) | 10 | S | VM |
-| P4-YARD-19 **PART** | yard_lab.gd 1-445 | Tests/PlayMode/YardLabTests.cs (harness + 11 labs: trees, walls, unstuck, hoop drop, bowl, cornhole, cans, kart, balloon, rpg, cleanup) | itself; open: yard_paint, the hoop's real throws | 12-15 | M | VM |
+| P4-YARD-19 **PART** | yard_lab.gd 1-445 | Tests/PlayMode/YardLabTests.cs (harness + 12 labs: trees, walls, unstuck, hoop drop, bowl, cornhole, cans, kart, balloon, rpg, paint, cleanup) | itself; open: the hoop's real throws | 12-15 | M | VM |
 | P4-YARD-20 | lobby.gd:266-328, 494-552, 557-624 | LobbyLabTests (+ team_mix, crown, shop) | itself | 04, 16, 17 | S | PC-ok |
 
 **Size:** 21 cards with 17b (16 done, 2 in part: 13, 19): 9 S and 11 M, 9 PC-ok. About 4,700 Godot lines become roughly 3,500 C# lines

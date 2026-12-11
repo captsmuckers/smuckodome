@@ -577,6 +577,71 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }, "rockets_in_hold 1, blasts 1, moved 16.33, knocked, holding false, ok");
 
+        /// <summary>yard_paint (yard_lab.gd:196-234): hold a paint marker and Slap for 1.5 s at a dummy 6 m away: the shots
+        /// hit and nudge it and the paint sticks (the host draws it); back on the rack the marker refills; empty, it fires
+        /// nothing and says OUT OF PAINT.</summary>
+        [UnityTest]
+        public IEnumerator Paint() => Run("yard_paint", 8, (lab, gs, y, me) =>
+        {
+            var tg = y.Toys;
+            var gun = tg.SlotEntity("paintgun");
+            if (gun == null)
+                return;
+            var f = new Vec3(0, 0, -1);
+            var a = Vec3.Normalize(f * (float)Math.Cos(22.0 * Math.PI / 180.0) + new Vec3(0, -1, 0) * (float)Math.Sin(22.0 * Math.PI / 180.0));
+            int slot = (int)GdVar.Int(gun.Meta["slot"]);
+            var off = new Vec3(0, 0.3f, -0.9f);
+            if (lab.At(0.2))
+            {
+                y.Respawn(me, new Vec3(20, 1.0f, 3));
+                gs.SpawnAt("player", new Vec3(20, 1.0f, -3), Quat.Identity, new GdDict<string, object?> { ["peer"] = 902L, ["name"] = "Dummy",
+                    ["color"] = new List<object?> { 0.5, 0.5, 0.5 } });
+            }
+            var dummy = gs.PlayersByPeer.TryGetValue(902, out var dp) ? dp : null;
+            if (dummy == null)
+                return;
+            if (lab.At(0.5))
+            {
+                Hold(me, gun, off);
+                lab.M["_x"] = dummy.Position;
+            }
+            else if (lab.T > 1.0 && lab.T < 2.5)
+                gs.Inputs[1] = new InputFrame { Aim = a, CamOrigin = GdVec.Inf, Held = Buttons.Slap };
+            else if (lab.At(3.0))
+            {
+                lab.M["shots"] = (long)tg.PaintShots;
+                lab.M["hits"] = (long)tg.PaintHits;
+                lab.M["splats"] = (long)tg.Splats;
+                long blobs = 0;
+                foreach (var kv in tg.Paint)
+                    blobs += kv.Value.Count;
+                lab.M["paint_blobs_drawn"] = blobs;   // (the host's own copy: blobs stuck on the dummy)
+                lab.M["ammo_after"] = (long)tg.R.Ammo[slot];
+                var x = (Vec3)lab.M["_x"]!;
+                lab.M["nudge"] = (double)new System.Numerics.Vector2(dummy.Position.X - x.X, dummy.Position.Z - x.Z).Length();
+                y.Respawn(me, Y.Rack + new Vec3(-2.5f, 1.0f, 1.6f));
+                Hold(me, gun, off);   // (teleporting drops it: hand it back)
+            }
+            else if (lab.At(5.5))
+            {
+                lab.M["ammo_refilled"] = (long)tg.R.Ammo[slot];
+                tg.R.Ammo[slot] = 0.0;
+                y.Respawn(me, new Vec3(20, 1.0f, 3));
+                Hold(me, gun, off);
+            }
+            else if (lab.T > 6.0 && lab.T < 6.5)
+                gs.Inputs[1] = new InputFrame { Aim = a, CamOrigin = GdVec.Inf, Held = Buttons.Slap };
+            else if (lab.At(6.6))
+            {
+                var m = lab.M;
+                m["dry_warned"] = tg.DryT.ContainsKey(1);
+                m["shots_dry"] = (long)tg.PaintShots - (long)m["shots"]!;
+                lab.Ok = (long)m["shots"]! >= 6 && (long)m["hits"]! >= 1 && (long)m["ammo_after"]! <= Y.PaintMax - 6 && (long)m["ammo_refilled"]! == Y.PaintMax
+                    && (bool)m["dry_warned"]! && (long)m["shots_dry"]! == 0 && (double)m["nudge"]! > 0.3;
+                lab.Done = true;
+            }
+        }, "ammo_after 15, ammo_refilled 25, dry_warned, hits 10, nudge 1.39, paint_blobs_drawn 10, shots 10, shots_dry 0, splats 0, ok");
+
         /// <summary>yard_balloon (yard_lab.gd:108-161): 1 then 3 balloons lift you, never above the ceiling; a 4th is
         /// refused; letting go one by one (Use) = a gentle fall; they float back to the post; a slap pops one.</summary>
         [UnityTest]

@@ -137,6 +137,8 @@ namespace SmuckoDome.App
 
         void OnDestroy()
         {
+            foreach (var pt in _parts)
+                pt.Dispose();
             if (Game is GameSession gs)
                 gs.VoteIn -= OnVoteMsg;
         }
@@ -163,6 +165,9 @@ namespace SmuckoDome.App
             foreach (var pt in _parts)
                 pt.Tick(dt);
         }
+
+        /// <summary>Every peer that draws, every frame: the paint balls in flight.</summary>
+        public override void ClientFrame(double dt) => Toys?.DrawTick(dt);
 
         // ------------------------------------------------------------------ HUD, prompt, boards (Core YardHud)
 

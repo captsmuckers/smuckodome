@@ -27,6 +27,8 @@ namespace SmuckoDome.App.Yard
         /// <summary>part.gd tick: the server, every physics tick.</summary>
         public virtual void Tick(double dt) { }
         /// <summary>part.gd prompt: the client's line for its own player (toy in hand, the "me" values it was sent).</summary>
+        /// <summary>The yard is going away (every peer): drop message handlers.</summary>
+        public virtual void Dispose() { }
         public virtual string Prompt(string heldToy, System.Numerics.Vector3 pos, Core.Gd.GdDict<string, object?>? me) => "";
     }
 }
