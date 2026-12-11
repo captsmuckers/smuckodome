@@ -124,6 +124,8 @@ namespace SmuckoDome.Modes.FloorIsLava
 
         public static int FloorOf(double y) => LB.FloorOf(y);
 
+        public override Aabb CamRoom(Vec3 focus) => CamBounds(focus);
+
         /// <summary>game.gd:345-352 cam_bounds: the room the orbit camera belongs in.</summary>
         public static Aabb CamBounds(Vec3 focus)
         {

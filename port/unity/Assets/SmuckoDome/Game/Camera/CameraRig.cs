@@ -100,6 +100,36 @@ namespace SmuckoDome.Game.Camera
         /// spectating, e.g. Deadline's benched players watching a teammate).</summary>
         public int WatchPeer;
 
+        /// <summary>camera_rig.gd:244 ROOM_MARGIN: the camera keeps this far inside a mode's CamRoom.</summary>
+        public const float RoomMargin = 0.35f;
+        /// <summary>The arm's length this frame (camera_rig.gd arm.spring_length; labs: lava_cam's arm_cut).</summary>
+        public float ArmLength { get; private set; }
+
+        /// <summary>camera_rig.gd:248-251 room_clamp: p moved inside the box shrunk by m on every side.</summary>
+        public static Vec3 RoomClamp(Vec3 p, SmuckoDome.Core.Gd.Aabb box, float m)
+        {
+            var lo = box.Position + new Vec3(m);
+            var hi = box.End - new Vec3(m);
+            return new Vec3(Math.Clamp(p.X, lo.X, Math.Max(lo.X, hi.X)), Math.Clamp(p.Y, lo.Y, Math.Max(lo.Y, hi.Y)), Math.Clamp(p.Z, lo.Z, Math.Max(lo.Z, hi.Z)));
+        }
+
+        /// <summary>camera_rig.gd:255-263 room_exit: how far from o along unit d until m short of the box's side.</summary>
+        public static float RoomExit(Vec3 o, Vec3 d, SmuckoDome.Core.Gd.Aabb box, float m)
+        {
+            float t = float.PositiveInfinity;
+            var lo = box.Position;
+            var hi = box.End;
+            float[] oo = { o.X, o.Y, o.Z }, dd = { d.X, d.Y, d.Z }, ll = { lo.X, lo.Y, lo.Z }, hh = { hi.X, hi.Y, hi.Z };
+            for (int a = 0; a < 3; a++)
+            {
+                if (dd[a] > 1e-6f)
+                    t = Math.Min(t, (hh[a] - m - oo[a]) / dd[a]);
+                else if (dd[a] < -1e-6f)
+                    t = Math.Min(t, (ll[a] + m - oo[a]) / dd[a]);
+            }
+            return Math.Max(t, 0f);
+        }
+
         /// <summary>One frame of camera_rig.gd:130-224 (public for labs).</summary>
         public void Frame(double dt, bool focused)
         {
@@ -152,6 +182,8 @@ namespace SmuckoDome.Game.Camera
                 _follow.Step(bp, pc, Profiles.MoveOf(mode.MoveProfile).Walk, true, dt);
                 focus += _follow.Lead + Vec3.UnitY * (float)(-_follow.Drop);
             }
+            var camRoom = mode.CamRoom(focus);
+            bool inRoom = camRoom.Size != Vec3.Zero;
             if (!_hasPivot || Vec3.Distance(_pivot, focus) >= 12f)
             {
                 _pivot = focus;
@@ -159,6 +191,8 @@ namespace SmuckoDome.Game.Camera
             }
             else
                 _pivot = Vec3.Lerp(_pivot, focus, (float)(1.0 - Math.Exp(-pc.Follow * dt)));
+            if (inRoom)
+                _pivot = RoomClamp(_pivot, camRoom, RoomMargin);
             var basis = CameraMath.Basis(Yaw, PitchDeg, ExtraRoll);
             double ease = 1.0 - Math.Exp(-14.0 * dt);
             _zm = GdMath.Lerp(_zm, GdMath.Clamp(Zoom, 0.0, 1.0), ease);
@@ -181,7 +215,10 @@ namespace SmuckoDome.Game.Camera
             float len = (float)want;
             if (phys != null)
                 len = Math.Max(0f, phys.SphereCast(armOrigin, bz, 0.25f, (float)want + 0.15f, 1u, _excl) - 0.15f);   // SpringArm3D margin 0.15
-            _camPos = armOrigin + bz * Math.Min(len, (float)want);
+            if (inRoom)
+                len = Math.Min(len, RoomExit(armOrigin, bz, camRoom, RoomMargin));
+            ArmLength = Math.Min(len, (float)want);
+            _camPos = armOrigin + bz * ArmLength;
             _camRot = basis;
             Cam.transform.SetPositionAndRotation(_camPos.ToUnity(), _camRot.ToUnity());
         }

@@ -181,6 +181,7 @@ namespace SmuckoDome.Modes.FloorIsLava
                 "lava_routes" => () => LabRoutesTick(dt),
                 "lava_procgen" => () => LabRoutesTick(dt),
                 "lava_unstuck" => LabUnstuck,
+                "lava_cam" => () => LabCamTick(dt),
                 "lava_seed_net" => SeedNetTick,
                 _ => PkLab ? () => PkTick(dt) : (Action?)null,
             };
