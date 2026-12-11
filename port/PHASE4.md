@@ -2561,11 +2561,11 @@ moves that hint onto the machine's LED. Confirm this with the owner when the car
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
 | P4-CAS-01 | the "Core still missing" ranges | tools/port_export/casino_tables.gd + CasinoTypes.cs + stubs + loaders | goldens written | - | M | VM |
-| P4-CAS-02 | blackjack.gd:69-130, 229-497 | Core/Casino/BlackjackTable.cs | golden casino_blackjack | 01 | S | PC-ok |
+| P4-CAS-02 **DONE** (halo, local model: BjSeats.cs + BjTable.cs + BjTable.Deal.cs; BjSeatsTests, BjTableTests, BjDealTests) | blackjack.gd:69-130, 229-497 | Core/Casino/BlackjackTable.cs | golden casino_blackjack | 01 | S | PC-ok |
 | P4-CAS-03 / 04 / 05 | poker.gd:456-753 / 754-1058 / 1074-1198 | Core/Casino/PokerTable.A / .B / .Pack.cs | golden casino_poker (+ round-trip) | 01 | S, M, S | PC-ok |
 | P4-CAS-06 | casino.gd:296-660, 704-736, 989-1002 | Core/Casino/CasinoBank.cs | golden casino_bank | 01 | M | PC-ok |
-| P4-CAS-07 | layout.gd:1-200; casino_area.gd:171-178, 332-410 | Core/Casino/CasinoLayout.cs, AreaRules.cs | golden | 01 | S | PC-ok |
-| P4-CAS-08 | keypad.gd:18-121, 160; buttons.gd:41-49, 311, 392-510; fair.gd:157-166, 188-258 | Core/Casino/ButtonRules.cs, FairRules.cs | golden | 01 | S | PC-ok |
+| P4-CAS-07 **DONE** (halo: CasinoLayout.cs, CasinoLayoutTests; AreaRules (casino_area.gd idle timing) is in CasinoArea.cs, CAS-09) | layout.gd:1-200; casino_area.gd:171-178, 332-410 | Core/Casino/CasinoLayout.cs, AreaRules.cs | golden | 01 | S | PC-ok |
+| P4-CAS-08 **PART** (halo: Keypad.cs + Keypad.Rules.cs + ButtonRules.PlaceOf; KeypadTests, KeypadRulesTests. Open: buttons.gd reach / sight / rate checks, FairRules) | keypad.gd:18-121, 160; buttons.gd:41-49, 311, 392-510; fair.gd:157-166, 188-258 | Core/Casino/ButtonRules.cs, FairRules.cs | golden | 01 | S | PC-ok |
 | P4-CAS-09 | casino_area.gd:89-330, 383-595 | CasinoArea.cs (doors, go_in / out, build / free, zones) | casino_area | 07, S-BTN, S-SUBLVL | M | VM |
 | P4-CAS-10 | casino_area.gd:597-800 | CasinoArea.Client.cs (fade, hide the yard, marquee LED) | casino_area_net | 09 | S | PC-ok |
 | P4-CAS-11 | lobby.gd casino hooks (above) | LobbyMode.Casino.cs | unstuck_casino | 09, YARD-18 | S | VM |
@@ -2694,10 +2694,10 @@ scenario test:
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
 | P4-TW-01 | the "Core still missing" ranges (tools/port_export/tower_wars.gd pattern) | exporter areas tw_grid, ltw_rules, tltw_rules + TwTypes.cs, stubs, loaders | goldens written | - | M | VM |
-| P4-TW-02 | LTW 216-349, 2146-2151; TLTW 276-331, 863-893, 1213-1261 | Core/TowerWars/TwGrid.cs | golden tw_grid | 01 | S | PC-ok |
-| P4-TW-03 / 04 | LTW 1-215, 674-776 / TLTW 1-272, 346-422 | LtwTables.cs / TltwTables.cs | golden tables | 01 | S + S | PC-ok |
-| P4-TW-05 | LTW 1317-1396, 1503-1531; TLTW 1363-1441, 1560-1590 | TwHits.cs (both unit systems) | golden hits | 03, 04 | M | PC-ok |
-| P4-TW-06 / 07 / 08 | LTW 873-1098 / 1101-1316 / 1397-1502, 1534-1596 | LtwRules.Build / .Creeps / .Towers.cs | golden ltw_rules | 02, 05 | S x 3 | PC-ok |
+| P4-TW-02 **DONE** (halo + Claude 02a: LtwGrid.cs / .Path.cs, TltwGrid.cs / .Flow.cs; LtwGridPathTests, TltwGridGeoTests, TltwGridFlowTests) | LTW 216-349, 2146-2151; TLTW 276-331, 863-893, 1213-1261 | Core/TowerWars/TwGrid.cs | golden tw_grid | 01 | S | PC-ok |
+| P4-TW-03 **DONE** (halo: LtwTables.cs + LtwRules.Tables.cs, LtwTablesTests) / 04 | LTW 1-215, 674-776 / TLTW 1-272, 346-422 | LtwTables.cs / TltwTables.cs | golden tables | 01 | S + S | PC-ok |
+| P4-TW-05 **PART** (halo: the LTW half, LtwRules.Hits.cs + .Auras.cs, LtwHitsTests, LtwAurasTests; TLTW open) | LTW 1317-1396, 1503-1531; TLTW 1363-1441, 1560-1590 | TwHits.cs (both unit systems) | golden hits | 03, 04 | M | PC-ok |
+| P4-TW-06 / 07 / 08 **PART** (halo: 08's economy 1534-1596, LtwRules.Econ.cs, LtwEconTests) | LTW 873-1098 / 1101-1316 / 1397-1502, 1534-1596 | LtwRules.Build / .Creeps / .Towers.cs | golden ltw_rules | 02, 05 | S x 3 | PC-ok |
 | P4-TW-09 / 10 | LTW 460-672 / 1905-2016 | LtwRules.Pick.cs / .Match.cs | golden | 06-08 | S + S | PC-ok |
 | P4-TW-11 / 12 | LTW 1607-1902 / 2019-2106, 2225-2255 | LtwBots.cs / LtwNet.cs | golden; round-trip | 10 / 01 | M + S | PC-ok |
 | P4-TW-13 / 14 | LTW 2109-2195, 3107-3421 / 3422-3650, 3750-3790 | LtwView.cs / .Card.cs | golden view dicts | 10 | M + S | PC-ok |
@@ -2815,14 +2815,14 @@ S-SMOKE, S-NET.
 
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-KART-01 | track.gd, the 12 define(), rules / cup / items / bot | tools/port_export/kart.gd + KartTypes.cs + stubs; areas kart_track, kart_rows, kart_rules, kart_bot | goldens written | - | M | VM |
-| P4-KART-02 | track.gd:49-280 | Core/Kart/KartTrack.cs | golden kart_track | 01 | M | PC-ok |
-| P4-KART-03 / 04 | the 9 kit tracks' define() + kit.gd:25-47 / court, alley, park:30-206 | TrackData.Kit.cs / TrackData.Classic.cs | golden kart_track | 02 | S / M | PC-ok |
-| P4-KART-05 | track.gd:421-608 | Core/Kart/BoxRows.cs | golden kart_rows + kart_procgen | 02 | S | PC-ok |
-| P4-KART-06 | 225-256, 820-865, 1118-1225, 1326-1395, 1434-1572 (rule parts) | Core/Kart/KartRace.cs | golden kart_rules | 02 | M | PC-ok |
-| P4-KART-07 | 43-59, 174-216, 868-983, 2047-2066, 2354-2386 | KartCup.cs + KartItems.cs | golden kart_rules | 06 | M | PC-ok |
-| P4-KART-08 | 1789-2010 | Core/Kart/KartBot.cs (IKartWorld) | golden kart_bot | 02 | M | PC-ok |
-| P4-KART-09 | 2427-2663 | Core/Kart/KartResults.cs | golden kart_rules | 07 | M | PC-ok |
+| P4-KART-01 **DONE** (Core, golden kart_*) | track.gd, the 12 define(), rules / cup / items / bot | tools/port_export/kart.gd + KartTypes.cs + stubs; areas kart_track, kart_rows, kart_rules, kart_bot | goldens written | - | M | VM |
+| P4-KART-02 **DONE** (Core, golden kart_*) | track.gd:49-280 | Core/Kart/KartTrack.cs | golden kart_track | 01 | M | PC-ok |
+| P4-KART-03 / 04 **DONE** (Core, golden kart_*) | the 9 kit tracks' define() + kit.gd:25-47 / court, alley, park:30-206 | TrackData.Kit.cs / TrackData.Classic.cs | golden kart_track | 02 | S / M | PC-ok |
+| P4-KART-05 **DONE** (Core, golden kart_*) | track.gd:421-608 | Core/Kart/BoxRows.cs | golden kart_rows + kart_procgen | 02 | S | PC-ok |
+| P4-KART-06 **DONE** (Core, golden kart_*) | 225-256, 820-865, 1118-1225, 1326-1395, 1434-1572 (rule parts) | Core/Kart/KartRace.cs | golden kart_rules | 02 | M | PC-ok |
+| P4-KART-07 **DONE** (Core, golden kart_*) | 43-59, 174-216, 868-983, 2047-2066, 2354-2386 | KartCup.cs + KartItems.cs | golden kart_rules | 06 | M | PC-ok |
+| P4-KART-08 **DONE** (Core, golden kart_*) | 1789-2010 | Core/Kart/KartBot.cs (IKartWorld) | golden kart_bot | 02 | M | PC-ok |
+| P4-KART-09 **DONE** (Core, golden kart_*) | 2427-2663 | Core/Kart/KartResults.cs | golden kart_rules | 07 | M | PC-ok |
 | P4-KART-10 | kart_drive.gd:1-340; vehicle.gd:24, 204, 433 | Modes/Kart/KartDrive.cs + VehicleBody kart hookup | KartFeelLabTests (1:1 with Godot) | S-VEH-03 | M | VM |
 | P4-KART-11 | 1-134, 135-371, 714-865, 3126-3164 | KartRaceMode.cs + asmdef | builds; kart_settings | 06, S-FW | M | VM |
 | P4-KART-12 | track.gd:281-420, kit.gd:48-436 | Modes/Kart/TrackBuilder.cs | EditMode: road and grid from KartTrack | 02, S-BLD, S-BLD-LIGHT | M | VM |
@@ -2868,7 +2868,11 @@ S-SMOKE, S-NET.
 - The intro goal lines (intros.gd:143-160).
 
 **Core already done:** `port/core/LunchWars/LunchItems.cs` (330: tables, shop rows, Price, BotPlan / BotNext /
-BotStep), 5 tests, golden lunch_wars (exporter tools/port_export/lunch_wars.gd).
+BotStep), 5 tests, golden lunch_wars (exporter tools/port_export/lunch_wars.gd). **Done 2026-12-11 (PC):** LW-01..11
+(golden lunch_heroes + lunch_rules; LunchHeroData, LunchHeroes.Stats / .Tick / .Cast / .Attack / .Bots, LunchItems.Shop,
+LunchRules.Consts / .Pick / .Buttons; LunchHeroesTests, LunchItemsTests, LunchRulesTests).
+
+ILunchHost (LunchTypes.cs) is the mode as the heroes and items see it: every m.* they call. LunchRules implements it from LW-26. ILunchEngine (LunchRulesTypes.cs) is the game and net side the rules call: game.spawn / despawn / fx / inputs / players_by_peer / entities, Net.players / is_bot / lab / my_id, buttons.flash, the shop RPC, mode.gd pname_of. LunchLabTests' fake and the Unity mode (LW-30) implement it. _send_why / _send / pay landed with LW-11 (LW-15 skips them).
 
 **Core still missing** (all pure; engine calls go through one `ILunchHost` that the exporter records; global
 randf/randi go through GodotGlobalRandom):
@@ -2949,10 +2953,10 @@ S-UI-MODE, S-UI-RES, S-UI-PRE, S-LAB-SETTINGS, S-SMOKE.
 
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-LW-01 | extend tools/port_export/lunch_wars.gd: heroes, rules, bots | areas lunch_heroes, lunch_rules, lunch_bots + LunchTypes.cs, ILunchHost, stubs | goldens | - | M | VM |
-| P4-LW-02..06 | heroes.gd 15-221 / 229-433 / 437-505 + 694-748 + 1020-1046 / 749-1019 / 566-690 | Core/LunchWars/LunchHeroData.cs, LunchHeroes.Stats / .Tick / .Cast / .Attack.cs | LunchHeroesTests.* | 01 | S x 4, M | PC-ok |
-| P4-LW-07 / 08 | items.gd 130-248 / heroes.gd 1051-1226 | LunchItems.Shop.cs / LunchHeroes.Bots.cs | LunchItemsTests.Buy / .BotCast | 03 / 05, 07 | S / S | PC-ok |
-| P4-LW-09..11 | wars 1-160 + 243-316 / 470-701 / 704-824 | LunchRules.Consts / .Pick / .Buttons.cs | LunchRulesTests.* | 01 | S x 3 | PC-ok |
+| P4-LW-01 **DONE** (PC: areas lunch_heroes, lunch_rules; lunch_bots with LW-23) | extend tools/port_export/lunch_wars.gd: heroes, rules, bots | areas lunch_heroes, lunch_rules, lunch_bots + LunchTypes.cs, ILunchHost, stubs | goldens | - | M | VM |
+| P4-LW-02..06 **DONE** (PC: LunchHeroesTests) | heroes.gd 15-221 / 229-433 / 437-505 + 694-748 + 1020-1046 / 749-1019 / 566-690 | Core/LunchWars/LunchHeroData.cs, LunchHeroes.Stats / .Tick / .Cast / .Attack.cs | LunchHeroesTests.* | 01 | S x 4, M | PC-ok |
+| P4-LW-07 / 08 **DONE** (PC: LunchItemsTests.Shop, LunchHeroesTests bots) | items.gd 130-248 / heroes.gd 1051-1226 | LunchItems.Shop.cs / LunchHeroes.Bots.cs | LunchItemsTests.Buy / .BotCast | 03 / 05, 07 | S / S | PC-ok |
+| P4-LW-09..11 **DONE** (PC: LunchRulesTests; ILunchEngine) | wars 1-160 + 243-316 / 470-701 / 704-824 | LunchRules.Consts / .Pick / .Buttons.cs | LunchRulesTests.* | 01 | S x 3 | PC-ok |
 | P4-LW-12..14 | 855-1088 / 1252-1333 + 1546-1708 / 1334-1545 | LunchRules.Club / .Combat / .Toys.cs | .Club / .Combat / .Toys | 09, 13 | M x 3 | PC-ok |
 | P4-LW-15..20 | economy / towers / zones / kids / aim / pings (ranges above) | LunchRules.Economy / .Towers / .Zones / .Kids / .Aim / .Pings.cs | one test each | 13 | S x 6 | PC-ok |
 | P4-LW-21 / 22 | 6188-6567 / 6568-6800 | LunchRules.Pets.cs / .Jungle.cs | .Pets / .Jungle | 14 | M x 2 | PC-ok |
