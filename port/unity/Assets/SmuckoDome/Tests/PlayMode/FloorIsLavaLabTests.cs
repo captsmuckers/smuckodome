@@ -53,6 +53,38 @@ namespace SmuckoDome.Tests.PlayMode
                 o[pre] = v;
         }
 
+        /// <summary>A value as text with every number as a double (Godot's JSON and the lab's ints / floats compare equal).</summary>
+        static string Norm(object? v)
+        {
+            switch (v)
+            {
+                case null:
+                    return "null";
+                case string str:
+                    return "\"" + str + "\"";
+                case bool b:
+                    return b ? "true" : "false";
+                case GdDict<string, object?> d:
+                {
+                    var keys = d.Keys();
+                    keys.Sort(string.CompareOrdinal);
+                    var parts = new List<string>();
+                    foreach (var k in keys)
+                        parts.Add(k + ":" + Norm(d[k]));
+                    return "{" + string.Join(",", parts) + "}";
+                }
+                case IEnumerable e:
+                {
+                    var parts = new List<string>();
+                    foreach (var x in e)
+                        parts.Add(Norm(x));
+                    return "[" + string.Join(",", parts) + "]";
+                }
+                default:
+                    return GdVar.Float(v).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
         static string Show(object? v) => v switch
         {
             null => "-",
@@ -276,10 +308,10 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>FIL-21: lava_procgen (game.gd:4596-4780 + 3492-3606): the generator sweep on 40 seeds (determinism, no
         /// fallbacks over 1%, floors valid as float32 colliders, garage first / attic last, the built tower passes the
         /// validator), then one bot per route of this generated tower climbs within 45 s. Gated on the lab's own FAIL
-        /// rules. KNOWN DIVERGENCE (Core, card L1-23b): Core's LavaProcgen.Generate and procgen.gd disagree on the floor
-        /// attempts of 11 of the 40 sweep seeds (the first: 16838 floor 6 needs 1 retry in Unity, 4 in Godot; 32676
-        /// from floor 2 on), so first_try_pct / mean_attempts / rerolls differ a little (PCLAB table); the 20 golden
-        /// lava_tower seeds still match exactly. The per-seed lines are logged as SWEEPSEED for the follow-up.</summary>
+        /// rules, and the sweep's numbers (first-try %, mean attempts, rerolls by reason, ...) equal Godot's exactly: the
+        /// generator is Core's LavaProcgen, bit-exact with procgen.gd (it once diverged on 10 of the 40 seeds under
+        /// Unity's Mono only: Rect2 compared unrounded float sums; those seeds are in golden/lava_tower now). The
+        /// per-seed lines are logged as SWEEPSEED.</summary>
         [UnityTest, Category("Slow")]
         public IEnumerator LavaProcgen()
         {
@@ -291,6 +323,9 @@ namespace SmuckoDome.Tests.PlayMode
                 {
                     foreach (var key in new[] { "first_try_pct", "mean_attempts", "fallbacks", "moves_min", "hatch_layouts", "orders", "way_kinds", "this_tower_moves" })
                         Assert.IsTrue(m.LabM.Has(key), "lava_procgen reports " + key);
+                    var gd = (GdDict<string, object?>)GdJson.Parse(Godot["lava_procgen"])!;
+                    foreach (var key in new[] { "first_try_pct", "mean_attempts", "fallbacks", "moves_min", "moves_sum", "t_safe_mean", "t_fast_mean", "hard_moves_min", "hatch_layouts", "orders", "way_kinds", "rerolls", "this_tower_moves" })
+                        Assert.AreEqual(Norm(gd[key]), Norm(m.LabM[key]), "lava_procgen " + key + " (unity vs godot)");
                     Assert.AreEqual(323777L, m.LabM["tower"], "the forced tower");
                     Assert.AreEqual(m.LabM["routes"], m.LabM["made_it"], "every route of the generated tower climbed");
                 });
