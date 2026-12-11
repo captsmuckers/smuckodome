@@ -7,7 +7,7 @@ sessions for the M/L cards and reviews. Every card names its GDScript source as 
 that proves it, what it needs first, a size and a machine.
 
 Contents: 0 How to use this file. 1 Shared Unity pieces still missing. 2 Mode order. 3 The modes, one section each.
-4 Not ported in phase 4. 5 Totals.
+4 Not ported in phase 4. 5 Totals. 6 The unported areas: the Yard, the casino, Tower Wars, kart, Lunch Wars (2026-12-11).
 
 ---
 
@@ -2291,9 +2291,9 @@ Notes / risks: (1) Card 01 is the real design step: one `IDeadlineHost` and plai
 | games/duck_duck_goose, games/hose_down, games/ready_or_not, scripts/modes/hot_tub_rally.gd, scripts/modes/moving_day.gd | parked (scripts/modes/lobby.gd:703 PARKED; INVENTORY excludes them) | only if the owner un-parks one; then it gets a section here in the same shape |
 | games/blackjack/game.gd, games/poker/game.gd (standalone modes) | out of the vote list since the tables moved to the casino (lobby.gd:699-703). Their rules are in Core (Blackjack/BlackjackRules.cs, Poker/Cards.cs + CardsPots.cs) and the casino tables use them | phase 5 (casino) |
 | scripts/modes/bomb_squad.gd, scripts/modes/cart_derby.gd | not in the vote list (`--mode` only; INVENTORY "owner question") | ask the owner; drop if nobody misses them |
-| scripts/modes/lunch_wars.gd (+ lunch_feel, lunch_heroes, lunch_items, lunch_ui), line_tower_wars.gd, team_line_tower_wars.gd (+ ltw_hud, ltw_race_card, ltw_sfx), kart_race.gd (+ scripts/modes/kart/*) | phase 6 large modes; each needs a split map like Deadline's (INVENTORY "Files over 2,500 lines") | after wave 5; a Claude session writes their split maps in this file's format (Deadline's section is the model) |
-| The casino (scripts/lobby/casino*, 30 tables) | phase 5: table rules are in Core (L1-39), the area and fairness are Claude's | after wave 2 (it needs props, world buttons, chairs as vehicles, the HUD) |
-| Yard pieces beyond the slice (scripts/lobby/toys.gd, courts.gd, throws.gd, titles.gd, yard.gd, the shop and the mirror) | the hub, not a game mode | with phase 5, or as soon as S-PROP and S-AIM land (toys and throws reuse them) |
+| scripts/modes/lunch_wars.gd (+ lunch_feel, lunch_heroes, lunch_items, lunch_ui), line_tower_wars.gd, team_line_tower_wars.gd (+ ltw_hud, ltw_race_card, ltw_sfx), kart_race.gd (+ scripts/modes/kart/*) | phase 6 large modes; each needs a split map like Deadline's (INVENTORY "Files over 2,500 lines") | split maps and cards: section 6.3-6.5 (2026-12-11) |
+| The casino (scripts/lobby/casino*, 30 tables) | phase 5: table rules are in Core (L1-39), the area and fairness are Claude's | cards: section 6.2 (2026-12-11) |
+| Yard pieces beyond the slice (scripts/lobby/toys.gd, courts.gd, throws.gd, titles.gd, yard.gd, the shop and the mirror) | the hub, not a game mode | cards: section 6.1 (2026-12-11); the vote is done (YARD-01/02) |
 | Spectators, chat, kick / votekick, bug reports (scripts/spectator.gd, watch.gd, chat.gd, kick.gd, bugs.gd) | phase 3 network features, not modes | any time after phase 2; the `spectate_*` labs need S-UI-04 |
 
 ---
@@ -2335,3 +2335,648 @@ by its first size; `VM, PC` rows count as VM+PC).
 | **all** | **507** | **130** | **32** | **195** | **135** | **8** | **2** | **3** |
 
 By size: S 333, M 169, L 3. By machine: VM 162, PC 335, both 10. Unparsed: 0.
+
+---
+
+## 6. The unported areas: the Yard, the casino, Lunch Wars, Tower Wars, kart (written 2026-12-11)
+
+Written on the VM, Godot master 5b996229 / Unity `unity-first-open` 68b4f395, after a survey of the Godot code. These
+areas used to be "phase 5 / phase 6" in section 4. The card format is the one in sections 0.2 and 3.0. Two machine
+columns change meaning here:
+- **PC-ok** marks a card the PC can take later. These cards stay clear of `KinematicMover`, `Rope` and the build
+  helpers (`Build.*` / S-BLD). They are pure Core, UI, camera, data or rule-only tests.
+- **VM** marks everything else, including the exporters, which are Claude's.
+
+Owner rules that apply to every card below (memory notes, 2026-11-29 .. 12-05):
+- **No floor pads.** Every interaction is an aim-and-LEFT-CLICK world button, and Space leaves a machine.
+- **No on-screen instruction lines.** Info goes on the object (LED, sign) and rules go on the Tab card. Hover tooltips
+  are the one exception, and only in Tower Wars.
+- **The casino is fair.** No player can affect another player's game, bet, camera or outcome. Hijinks happen only at
+  side spots such as the bar rail and the lounge.
+- **Card tables seat 6**, with a button console per seat.
+- **Adult theme**: no artificial suburban or kids limit. Only user-facing text changes; mode ids and files stay.
+- **Names**: the first screen is the **SERVER**, the hub is **THE YARD**, and the pause menu's End match is **"Back to the
+  yard"** (the host ends it for everyone; other players start a vote that needs more than half).
+- **No simulation speed-up** in tests. Whole-match labs are `[Category("Slow")]`.
+
+Order: **the Yard first** (it's where every session starts, and the casino hangs off it). Then the casino, Tower Wars,
+kart and Lunch Wars. Each of the three big modes needs its exporter card done before any of its Core cards.
+
+### 6.1 THE YARD (`scripts/modes/lobby.gd` 1,063 + `scripts/lobby/{yard 230, toys 730, courts 323, throws 235, titles 235, bots_board 84, part 153, yard_lab 445}` + `scripts/ui/vote_menu.gd` 916 + `scripts/ui/shop.gd` 295; base mode.gd) - code YARD
+
+**Unity class:** `App/LobbyMode.cs` (mode id "lobby", title THE YARD). Partials and parts go in `App/Yard/`:
+`Toys.cs`, `Courts.cs`, `Throws.cs`, `Titles.cs`, `BotsBoard.cs`, the YardPart base from part.gd, and
+`YardLabs.cs`.
+
+**Already done:**
+- **The SERVER first screen and the room browser.** `App/ServerScreen` + Core `BrowserClient` / `ServerList`;
+  ServerScreenTests 3/3, BrowserClientTests 7/7.
+- **"Back to the yard".** GameSession's end vote, `EndVoteTime` 30 s, the "wants to go BACK TO THE YARD" announce;
+  UiScreenTests, ResultsLabTests.
+- **The pre-match screen** (PrematchLabTests). The results card ends on the yard.
+- **The vote (YARD-01/02, this session).** It is now Core `port/core/Yard/YardVote.cs`, bit-exact against golden
+  `yard_vote` (tools/port_export/yard_vote.gd; Yard.YardVoteTests 4/4).
+  - Covers: cast, the names, LENGTH, player ranges with NEEDS / MAX notes, TOWER WARS types, filters, Random votes,
+    PARKED, Start now, the tally (20 s window, 5 s countdown), the winner, the host's pick, `last_played`.
+  - `LobbyMode` forwards to it. `YardVote.Installed` (port-only) keeps games the build doesn't have out of the list.
+- **Used by the yard and already in Core:** the party ledger and Hall of Fame `board_text`
+  (Economy.cs `PartyLedger`), the wallet, cosmetics catalogue and shop rules (`WalletRules`, `Players/Cosmetics.cs`),
+  `TeamPlanner` (team_mix), and `BotRules.VoteOk` / `Wander`.
+
+**Core still missing (pure):**
+- `titles.gd:28-57` `pick` (champion crown and dunce cap from the ledger).
+- The yard games' scoring:
+  - `courts.gd` hoop streak and swish: 107-176.
+  - `courts.gd` bowling `_pin_down` / `_count`: 177-275.
+  - `throws.gd` cornhole: `_on_board` / `_landed` 125-160, 21 to win.
+  - `throws.gd` cans: `_can_down` / `_cans_down` 161-173.
+- `toys.gd` rule numbers and checks:
+  - Balloon rise by count: RISE / MAX_H / FALL_V :19-22.
+  - Paint ammo and refill: :23-25.
+  - RPG cooldown and blast falloff: :26-29.
+  - Blower cone: :30-31.
+  - Idle / abandon / flip timers: :13-18.
+- `lobby.gd:993-1016` `hud()` rows. `lobby.gd:948-966` `prompt_for` minus the casino.
+
+**Must be Unity:**
+- The yard scene (lobby.gd:75-165, yard.gd), the fence colliders, and the 45 m hard walls (:160-165).
+- Tree trunk hulls (`model_hull.gd` trunk; lab hitbox_trees_lobby).
+- The props, garage vehicles, rack toys, trampoline and kiddie pool.
+- The hats on bodies, the boards and labels, and the vote menu, shop and mirror UI.
+- Unstuck, using physics queries.
+
+**The wardrobe:** lobby.gd:186 WARDROBE is a floor pad with "press Use to change your look" (:134-136). Owner rule:
+it becomes a MIRROR world button (aim + LMB) that opens the look editor. The floating hint goes.
+
+**Shared pieces used:**
+- S-FW: unstuck, bots wander, lab timeline FW-12.
+- S-BLD: ground, fence, house, garage, track, court, lane; models become primitives through BLD-05.
+- S-PROP: balls, pins, boxes, beanbags, cans, balloons, paint marker, RPG rockets.
+- S-VEH: garage karts and carts.
+- S-BTN: BOTS box, MIRROR.
+- S-AIM: hoop / bowl / cornhole throws.
+- S-KIN: balloon lift and trampoline launch on the player body.
+- S-FX, S-AUD (yard playlist), S-UI-HUD, S-UI-05 (Tab card), S-NET (vote / shop messages; VoteMsg exists),
+  S-VOICE (casino drunk voices, through the casino).
+
+**Labs:**
+
+| Lab | Set-up (file:line) | Checks | Asserts |
+| --- | --- | --- | --- |
+| vote, vote_hoststart | lobby.gd:203-205, 214-226 | 870-877 | DONE: LobbyLabTests.Vote / VoteHostStart |
+| vote_window, vote_start, vote_override, vote_random | lobby.gd:206-212, 227-239 | 870-877 | closes after 20 s with an AFK voter; Start with no votes loads a random game; the host's Start-now pick overrides a running countdown; random:Teams never repeats the last game. The rules are in golden yard_vote. The PlayMode tests prove the wiring. |
+| vote_towers, vote_order (vote_show) | lobby.gd:334-387, 390-471 | in-function | one TOWER WARS entry, voter-picked type, ranges, LONG excluded from Random, Poker/Blackjack out; the VOTED row ordering on the menu (UI) |
+| crown (crown_show) | lobby.gd:494-552 (481-492) | in-function | crown and dunce follow the party ledger |
+| team_mix | lobby.gd:266-328 | in-function | 10 team games for 8 players: no identical back-to-back teams, few repeated pairs |
+| shop | lobby.gd:557-624 | in-function | buy, refusal, take off, re-wear, earn, the wallet survives a reload |
+| fitting | lobby.gd:627-657 | screenshot | wearables on dummies (manual) |
+| yard_kart / balloon / rpg / paint / hoop / bowl / cornhole / cans / cleanup | yard_lab.gd:79-427 (timeline :23-62) | `_report` :53 | each toy and game works; cleanup sends toys home |
+| shared | walls_lobby, unstuck_lobby, hitbox_trees_lobby, perf_yard, feel_lobby, profile_lobby, mirror_looks, endmatch, endvote, kick, votekick, prematch_practice_yard(vote) | - | section-1 cards; endmatch / endvote are done (UiScreenTests) |
+
+**Cards:**
+
+| Id | Source | Target | Test | Deps | Size | Machine |
+| --- | --- | --- | --- | --- | --- | --- |
+| P4-YARD-01 **DONE** | lobby.gd:6-42, 660-938, bots.gd:85, mode.gd:283-295 | tools/port_export/yard_vote.gd, golden yard_vote, YardVote stubs + tests | Yard.YardVoteTests (failing on stubs) | - | M | VM |
+| P4-YARD-02 **DONE** | same | port/core/Yard/YardVote.cs + LobbyMode wiring | YardVoteTests 4/4; LobbyLabTests 3/3 | 01 | M | VM |
+| P4-YARD-03 | titles.gd:28-57; courts.gd:107-275 rules; throws.gd:125-173; toys.gd:13-31 consts + idle rules; lobby.gd:948-1016 hud/prompt | exporter areas yard_titles, yard_games (extend yard_vote.gd) + stubs | goldens written | 01 | M | VM |
+| P4-YARD-04 | titles.gd:28-57 | Core/Yard/Titles.cs | golden yard_titles | 03 | S | PC-ok |
+| P4-YARD-05 | the courts/throws/toys rule parts above | Core/Yard/YardGames.cs | golden yard_games | 03 | S | PC-ok |
+| P4-YARD-06 | lobby.gd:993-1016 hud, :948-966 prompt_for (no casino), :941-945 | Core/Yard/YardHud.cs + LobbyMode.Hud | golden yard_games (hud rows) | 03 | S | PC-ok |
+| P4-YARD-07 | vote_menu.gd 1-916 | Game/UI/VoteMenu.cs + .uxml (grid, filter chips, LENGTH / range tags from YardVote, VOTED row, TOWER WARS type pick, Start now) | PlayMode vote_order / vote_towers (UI half) | 02, S-UI-00 | M | PC-ok |
+| P4-YARD-08 | lobby.gd:203-239 lab gates, :334-471 | Tests/PlayMode/LobbyLabTests (+ vote_window, vote_start, vote_override, vote_random, vote_towers) | itself | 02 | S | PC-ok |
+| P4-YARD-09 | bots_board.gd:1-84, bots.gd:48-60 on() | App/Yard/BotsBoard.cs (BOTS ON/OFF world button, stored per server; feeds YardVote.BotsOn and the filler) | bots_box lab | S-BTN | S | PC-ok |
+| P4-YARD-10 | lobby.gd:75-165, yard.gd 1-230 | LobbyMode.BuildStatic + App/Yard/YardLayout.cs (ground, fence colliders, hard walls, house, trees with trunk hulls, garage, track, court, lane) | walls_lobby, hitbox_trees_lobby | S-BLD | M | VM |
+| P4-YARD-11 | lobby.gd:167-183, part.gd 1-153 | LobbyMode.ServerStart props + App/Yard/YardPart.cs | yard_cleanup (part) | 10, S-PROP | S | VM |
+| P4-YARD-12 | toys.gd:1-365 | App/Yard/Toys.cs (garage karts, rack, respawn timers) | yard_kart | 05, 11, S-VEH | M | VM |
+| P4-YARD-13 | toys.gd:366-730 | Toys.Gear.cs (balloons lift, paint, RPG, blower, trampoline, pool wash) | yard_balloon, yard_rpg, yard_paint | 12, S-KIN, S-AIM | M | VM |
+| P4-YARD-14 | courts.gd:1-323 | App/Yard/Courts.cs (hoop, bowling lane, boards) | yard_hoop, yard_bowl | 05, 11 | M | VM |
+| P4-YARD-15 | throws.gd:1-235 | App/Yard/Throws.cs (cornhole, cans) | yard_cornhole, yard_cans | 05, 11 | S | VM |
+| P4-YARD-16 | titles.gd:60-235, lobby.gd:192-200 board | App/Yard/Titles.cs (hats on bodies), Hall of Fame board label | crown | 04 | S | PC-ok |
+| P4-YARD-17 | lobby.gd:134-140 wardrobe (pad becomes a MIRROR button), shop.gd 1-295, hud.gd mirror bits | App/Yard/Mirror.cs + Game/UI/ShopPanel.cs | shop, mirror_looks | S-BTN, S-UI-00 | M | PC-ok |
+| P4-YARD-18 | lobby.gd:1037-1063 unstuck_point (yard half), :968-988 hooks | LobbyMode.Hooks.cs | unstuck_lobby | 10 | S | VM |
+| P4-YARD-19 | yard_lab.gd 1-445 | Tests/PlayMode/YardLabTests.cs (harness + 9 labs) | itself | 12-15 | M | VM |
+| P4-YARD-20 | lobby.gd:266-328, 494-552, 557-624 | LobbyLabTests (+ team_mix, crown, shop) | itself | 04, 16, 17 | S | PC-ok |
+
+**Size:** 20 cards (2 done): 9 S and 11 M, 9 PC-ok. About 4,700 Godot lines become roughly 3,500 C# lines
+(Core about 700, Unity about 2,000, tests about 800).
+
+**Risks:**
+- Balloon lift and the trampoline act on the player body, so they wait for S-KIN on the dynamic body.
+- The karts in the garage need S-VEH.
+- The yard used to hold 16.5k of 18.5k nodes because of the casino. The casino is now an on-demand sub-level (6.2),
+  so YARD-10 must not build any casino geometry.
+
+### 6.2 SMUCKO'S casino (`scripts/lobby/casino.gd` 1,857 + `casino_area.gd` 803 + `scripts/lobby/casino/*` 27,140 incl. 8,521 lab lines; a yard sub-level, not a mode) - code CAS
+
+**Unity classes** (asmdef `SmuckoDome.Lobby.Casino`):
+- `Lobby/Casino/CasinoArea.cs` is always present in the yard.
+- `Lobby/Casino/Casino.cs` is built on demand.
+- Each table is `Lobby/Casino/Tables/<Table>Table.cs`.
+
+**Hook-in:**
+- lobby.gd:
+  - :48 (CasinoArea / CasinoLab nodes), :54-56, :72 `net_zones = true`.
+  - :160-165 hard walls; :239-240 ticks `casino` only while it exists.
+  - :972-980 slap and drunk voice, :1017-1020 Tab card, :1024-1063 zones / unstuck / seat release.
+- The cellar doors are world buttons (casino_area.gd:180-200).
+- The server builds the casino on the first `go_in` (:451-471).
+- It frees the casino `IDLE_FREE` 45 s after the last player leaves, if no chips ride (cap `IDLE_MAX` 180 s; :36-37,
+  :332-410).
+- A client builds its own copy behind a fade, and only while it watches the casino zone (:495-526, :612-760).
+  Snapshot zones exist already (SnapshotSystem.cs:17).
+
+**Core already done:** 0 `NotImplementedException`, all with goldens.
+- port/core/Casino `*Rules.cs` for 19 tables: roulette, craps, keno, wheel, hilo, slots, derby, pachinko, pegdrop,
+  balloon, climb, cross, wing_machine, bar, cashier, cigars, lounge, cage, and pinball (PinballSim.A-E).
+- Store.cs, Help.cs, Economy.cs `ChipsRules`, Blackjack/BlackjackRules.cs, Poker/Cards.cs + CardsPots.cs,
+  Net/InterestZones.cs.
+
+**Core still missing (pure):**
+- blackjack.gd table flow: :69-130 seats, :229-290 bet / legal / split, :352-497 claim / deal / pay / gone.
+- poker.gd hand engine: :456-690 seats / options / start, :754-1020 post / advance / act / timeout / streets /
+  showdown / pay, :1074-1191 state / pack / unpack.
+- casino.gd bank: :296-660 wallet / credit / spend / `try_bet` / held / settle / refund / leavers, :704-736 night save,
+  :989-1002 pity.
+- keypad.gd: :18-121, :160.
+- layout.gd: :143-200 (at / inside / in_wing / in_back / on_door / slot_pos / stool_pos), plus casino_area.gd:171-178
+  and :332-410 (idle timing).
+- buttons.gd: :41-49, :311, :392-510 (reach / sight / rate / disabled / enter / refuse).
+- fair.gd: :157-166, :188-258 (veil cone).
+
+**Must be Unity:**
+- Door buttons and fade; the room build (layout, wing, back room, decor).
+- Button hulls, pick and highlight; keypad LEDs.
+- Seats that pin bodies (casino.gd:1043-1112).
+- The machine camera with self-hide (:1470-1700).
+- The fair guard (collision exceptions, `touch_only`, fair.gd:44-166) and the client veil (:178-273).
+- Every table's props and fx, the video wall, the Tab card, HUD pops, the High Rollers board.
+
+**Owner-rule conflict to settle:** casino.gd:1591-1632 draws a `{grab} press {jump} leave` chip row on screen. CAS-23
+moves that hint onto the machine's LED. Confirm this with the owner when the card is taken.
+
+**New shared pieces (add to section 1 when built; they are built here first):**
+- **S-CBTN:** the casino place / button system. buttons.gd uses physics layer 23, places with enter / leave, PLAY zones
+  on layer 22, and hover. It also includes keypad.gd. The owner wants it separate from the general S-BTN.
+- **S-MCAM:** the machine camera: per-table `focus_xf`, self-hide render layer 20, Space releases.
+- **S-SEAT:** seats that pin a body every tick, with stand-up clearance. These are not vehicles.
+- **S-GUARD:** `touch_only` plus per-pair collision exceptions on PlayerBody (PhysX: `Physics.IgnoreCollision`).
+- **S-SUBLVL:** an on-demand sub-level with a per-frame build budget (casino_area.gd:244-311 `BUILD_BUDGET_MS` 6,
+  batch.gd).
+
+**Shared pieces used:** S-FW-04, S-BLD-01..05, S-PROP, S-FX, S-AUD (casino music set), S-UI-HUD, S-UI-05, S-BTN
+(doors), S-NET (MessageIds.Casino 140-219), S-VOICE-04 (drunk voices), S-SMOKE.
+
+**Labs** (lab.sh:18 maps `casino_*` / `drunk` to the yard; dispatch casino_lab.gd:66-99, `LabTable` :32-48):
+
+| Lab group | Set-up | Asserts |
+| --- | --- | --- |
+| casino_wallet / cashier / door | casino_lab.gd:230 / 388 / 531 | daily, pity, escrow, refused bets, teardown refund, signed backup, night payout; buy / cash-out caps; 86'd refused |
+| drunk, casino_cigar | :594, :3298 | tipsy → wasted voice fx; cigar puffs |
+| casino_odds / slots / tables / dice / games / spectacle | :699-1240 | RTP bands, slots over 400k spins, tables settle exactly, craps dice physics |
+| casino_camera / ui / pacifico / layout | :1262-1650 | machine camera per table, layout zones |
+| casino_pachinko / pegdrop / cards | :1663-2012 | ball games pay, blackjack card placement |
+| casino_buttons | :2072-2548 | hover pick; refusals by range / sight / disabled / rate; keypad; Big Spin and a blackjack hand by buttons only |
+| casino_poker | poker_lab.gd:80-368 | full hands, stacks conserved |
+| casino_load / pay / hints / leave / enter | casino_lab.gd:2561-3289 | entity cap; every game pays through the server; **no floating how-to text**; LEAVE / UNSTUCK release the camera; enter-to-play; full places |
+| casino_fair_touch / dice / places / shared / poker / view | fair_lab.gd:121-631 | **the fairness rule**: a guarded player can't be moved by slaps, grabs or throws; dice ignore players; nobody takes your place; shared tables wait for every rider; dumped free chips can't be cashed; another body in front of my camera is hidden on my screen only |
+| casino_fair / gone / quiet | fix_lab.gd:106-404 | derby <= 95%, leavers never lose or double-paid, no note / announce |
+| casino_ride / net | pass_lab.gd:80-277 | quitting can't beat the house; a 60-stack felt fits the state packet |
+| casino_hilo / balloon / keno / climb / cross | wing_lab.gd:156-588 | RTP 92-96% over 200k rounds, button-only rounds pay exactly |
+| casino_pinball / _net | pinball_lab.gd:80-584 | flipper, tunnel, plunger, multiball, tilt, RTP, fair |
+| casino_lounge / bar / sign / selftag | lounge_lab.gd:98-658 | seats sit and stand clear, stool drinks, a slap knocks you off a lounge seat (the hijinks spot), jukebox |
+| casino_drinks / cigar_net / derby_net | client_lab.gd:165-618 | a real client sees the same |
+| casino_area / _net / _batch | casino_area_lab.gd:171-485, casino_batch_lab.gd:35-212 | built on enter, freed when idle with chips paid back; a client builds or unloads with its zone; a batched build equals a direct one |
+
+**Cards:**
+
+| Id | Source | Target | Test | Deps | Size | Machine |
+| --- | --- | --- | --- | --- | --- | --- |
+| P4-CAS-01 | the "Core still missing" ranges | tools/port_export/casino_tables.gd + CasinoTypes.cs + stubs + loaders | goldens written | - | M | VM |
+| P4-CAS-02 | blackjack.gd:69-130, 229-497 | Core/Casino/BlackjackTable.cs | golden casino_blackjack | 01 | S | PC-ok |
+| P4-CAS-03 / 04 / 05 | poker.gd:456-753 / 754-1058 / 1074-1198 | Core/Casino/PokerTable.A / .B / .Pack.cs | golden casino_poker (+ round-trip) | 01 | S, M, S | PC-ok |
+| P4-CAS-06 | casino.gd:296-660, 704-736, 989-1002 | Core/Casino/CasinoBank.cs | golden casino_bank | 01 | M | PC-ok |
+| P4-CAS-07 | layout.gd:1-200; casino_area.gd:171-178, 332-410 | Core/Casino/CasinoLayout.cs, AreaRules.cs | golden | 01 | S | PC-ok |
+| P4-CAS-08 | keypad.gd:18-121, 160; buttons.gd:41-49, 311, 392-510; fair.gd:157-166, 188-258 | Core/Casino/ButtonRules.cs, FairRules.cs | golden | 01 | S | PC-ok |
+| P4-CAS-09 | casino_area.gd:89-330, 383-595 | CasinoArea.cs (doors, go_in / out, build / free, zones) | casino_area | 07, S-BTN, S-SUBLVL | M | VM |
+| P4-CAS-10 | casino_area.gd:597-800 | CasinoArea.Client.cs (fade, hide the yard, marquee LED) | casino_area_net | 09 | S | PC-ok |
+| P4-CAS-11 | lobby.gd casino hooks (above) | LobbyMode.Casino.cs | unstuck_casino | 09, YARD-18 | S | VM |
+| P4-CAS-12 / 13 | layout.gd:201-487 / wing, back_room, decor | Casino/Layout.cs / Wing, BackRoom, Decor.cs | casino_layout / screenshot | 07, S-BLD | M, M | VM |
+| P4-CAS-14 / 15 | buttons.gd:87-600 / 600-938 + keypad.gd:122-253 | CasinoButtons.cs / .Client.cs + Keypad.cs (S-CBTN) | casino_buttons | 08 | M, M | PC-ok |
+| P4-CAS-16 | table.gd:1-165 | CasinoTable.cs base | LabTable test | 14 | S | PC-ok |
+| P4-CAS-17 / 18 | casino.gd:109-295, 893-1042, 1133-1206 / 185-228, 1273-1345 + batch.gd | Casino.cs / Casino.Throttle.cs (S-SUBLVL) | casino_door / casino_area_batch | 06, 12, 16 | M, M | VM |
+| P4-CAS-19 | casino.gd:557-600, 781-842 | Casino.Results.cs (pops on the machine, callouts) | casino_quiet | 17 | S | PC-ok |
+| P4-CAS-20 | casino.gd:1043-1112 | Casino.Seats.cs (S-SEAT) | casino_lounge | 17 | S | VM |
+| P4-CAS-21 / 22 | fair.gd:44-176 / 178-273 | Fair.cs guard (S-GUARD) / Fair.Veil.cs | fair_touch / fair_view | 17 / 21 | M, S | VM / PC-ok |
+| P4-CAS-23 | casino.gd:1470-1700 | Casino.Camera.cs (S-MCAM; Space leaves; the leave hint goes on the LED) | casino_camera, casino_leave | 17 | M | PC-ok |
+| P4-CAS-24 | casino.gd:1113-1132, 1207-1243, 1345-1470, 1716-1830; help.gd | Casino.Hud.cs (Tab card, High Rollers board) | casino_ui, casino_hints | S-UI-05 | M | PC-ok |
+| P4-CAS-25 | win_fx.gd, vision.gd, stage.gd; casino.gd:843-892 | WinFx.cs, Vision.cs, Stage.cs | screenshot | 17 | M | PC-ok |
+| P4-CAS-26..34 | slots (x2), roulette, craps, wheel, derby, pachinko, pegdrop, cage + cashier | one table class each, view and props | that table's lab | 16 | M x 9 | VM |
+| P4-CAS-35..37 | blackjack.gd:131-228, 498-735; poker.gd:114-455, 1199-1595 | BlackjackTable / PokerTable views (6 seats, a console each) | casino_cards, casino_poker | 02, 05, 16 | M x 3 | VM |
+| P4-CAS-38..40 | bar.gd (x2), cigars + lounge | BarTable.cs (the open hijinks rail), Cigars.cs, Lounge.cs | casino_bar, casino_drinks, casino_cigar, casino_lounge | 16, 20 | M x 3 | VM |
+| P4-CAS-41..42 | pinball.gd 1-750 / 751-1497 | PinballTable.cs (over Core PinballSim) | casino_pinball | 16 | M x 2 | VM |
+| P4-CAS-43..46 | wing_machine; hilo + keno; balloon; climb + cross | Rec Room machines | wing_lab | 16 | S + M x 3 | VM |
+| P4-CAS-47 | casino_lab.gd:1-229 | Tests/PlayMode/CasinoLabTests.cs harness | itself | S-RUN-04 | S | PC-ok |
+| P4-CAS-48..56 | the lab rows above, one group per card | CasinoLabTests (+ fair / fix / pass) | itself | tables | M x 9 | VM |
+| P4-CAS-57..60 | wing_lab, pinball_lab, lounge_lab, client_lab | WingLab, PinLab, LoungeLab, ClientLab tests | itself | 43-46, 41, 40 | M x 4 | VM |
+| P4-CAS-61 | casino_area_lab.gd, casino_batch_lab.gd + smoke | CasinoAreaLabTests | itself | 09, 18 | M | VM |
+
+**Size:** 61 cards, 18 of them PC-ok. They split into 8 Core (about 1,500 C# lines), 38 Unity (about 14,000 lines) and 15
+lab cards (about 5,500 lines). That is roughly 21,000 lines.
+
+**Risks:**
+- Craps dice, pachinko, peg drop and the derby were tuned on Jolt.
+- Fairness depends on per-pair exceptions (PhysX `IgnoreCollision` for every collider pair).
+- The veil needs a per-camera layer cull.
+- The sub-level must not stall the yard while it builds.
+
+### 6.3 TOWER WARS: Line Tower Wars + Team Line Tower Wars (`line_tower_wars.gd` 5,064 + `team_line_tower_wars.gd` 5,192 + ltw_races.gd 431, ltw_sfx.gd 82, ui/ltw_hud.gd 1,686, ui/ltw_race_card.gd 354; base mode.gd) - code TW
+
+**Unity classes:** `Modes/TowerWars/TowerWarsModeBase.cs` (the shared client: requests, cursor, HUD, race card,
+sfx), plus `LtwMode.cs` and `TltwMode.cs` with partials per area. One vote entry: TOWER WARS, typed by its voters
+(YardVote, done).
+
+**The two files are sibling rewrites, not copies.** Only about 20% of lines match, and only 6 functions (44 lines) are
+identical. What they really share is ltw_races.gd, ltw_hud.gd (one view-dict contract, :24-41), ltw_race_card.gd and
+ltw_sfx.gd. They differ in three places:
+- **Pathing:** LTW uses a float distance field to one EXIT cell (`compute_dist` 254-300). TLTW uses an integer BFS to
+  the back row (`_flow` 863-885).
+- **Towers:** LTW keeps towers in a byte grid that clients draw. TLTW makes them frozen props.
+- **Units:** LTW uses `cd`. TLTW uses `rate` + `splash`.
+
+The plan is a shared Core `TwGrid` (BFS / distance field over a set of exit cells) and `TwHits` (dot, amp, stun, chill,
+chain, back, aura, haste, MULT), then per-mode rules.
+
+**Owner decisions applied:**
+- Builder races, every one unique: race 0 stays per mode (solo 5 gadgets, teams 4).
+- No clock: both files already set `time_left = -1`.
+- Sends are UI: drop the TLTW send pads (:80-81, :314, :1625, :1972) and LTW's driveway send board (:32-33).
+- WC3 controls: a command card plus hotkeys, a ghost on the mouse, click to place, and hover tooltips (wanted).
+- TLTW `_pace` speeds up the rules, which clashes with the no-speed-up rule. It stays a Core test parameter only;
+  PlayMode match labs run at pace 1 and are Slow.
+
+**Core already done:** `port/core/TowerWars/Races.cs` (430) + `RaceParts.cs` (494). These hold RACES, MULT, TOWERS,
+BRANCH and RESEARCH for races 1-4, TeamTower / TeamBranch, SpecialLines, Shoots and Parts. Golden `tower_wars`
+(9 files), 3 test classes.
+
+**Core still missing:**
+- Grid and maze: LTW 218-349, 2146; TLTW 276-331, 863-893, 1213-1261.
+- Race-0 tables and pests: LTW 22-155, 674-760; TLTW 38-235, 346-422.
+- Tower stats and targeting: LTW 1317-1531; TLTW 1363-1590.
+- Waves, sends, income and stock: LTW 1101-1193, 1534-1596; TLTW 1593-1802 (HOA).
+- Build, upgrade, branches, research, sell and work: LTW 873-1098; TLTW 894-913, 1013-1172.
+- Match, elimination and race pick: LTW 460-672, 761-870, 1905-2016; TLTW 530-859, 2127-2208, 3945-4005.
+- Bots: LTW 1607-1902; TLTW 1845-2124.
+- Packing: LTW 2019-2106, 2225-2255; TLTW 2209-2253, 2263-2335, 3769-3912.
+- HUD view dicts and tooltip text: LTW 2109-2195, 3086-3790; TLTW 3006-3768.
+
+**Must be Unity:**
+- build_static, the tower meshes and TLTW tower props.
+- Pest drawing, interpolation and shot streams.
+- The cursor camera, the HUD panels and the icon renders.
+
+**New shared pieces:**
+- **S-RTS-01:** the cursor-mode camera: free mouse, edge pan, wheel zoom, middle-drag, ground ray. Sources:
+  camera_rig.gd:45-148, ltw_hud.gd:730-822, 950-1058.
+- **S-RTS-02:** the ghost on the mouse, click to place, Shift to repeat, box select, double-click selects a kind, a pad
+  virtual cursor. Source: ltw_hud.gd:823-949, 1334-1436, 1678.
+- **S-TIP-01:** hover tooltips. Source: ltw_hud.gd:1265-1333.
+
+S-AIM, S-KIN and S-ROPE are not used.
+
+**Shared pieces used:** S-FW, S-BLD, S-PROP (TLTW towers), S-NET, S-AUD + S-FX (18 `audio/ltw_*` banks), S-UI-HUD (the
+base HUD hides in cursor mode), S-UI-RES, S-UI-PRE, S-LAB-SETTINGS, S-SMOKE, FW-08.
+
+**Messages:**
+
+| Mode | Godot RPC (line) | Unity message |
+| --- | --- | --- |
+| LTW | `_c_setup` 361 | LtwSetupMsg |
+| LTW | `_c_grid` 2225 | LtwGridMsg (reliable, on change) |
+| LTW | `_c_state` 2256 | LtwStateMsg |
+| LTW | `_c_creeps` 2597 | LtwCreepsMsg (unreliable, 10 Hz) |
+| LTW | `_c_tell` 2313 | TwTellMsg |
+| TLTW | `_c_creeps` 2263 | TltwCreepsMsg (8 Hz) |
+| TLTW | `_c_dead` 2312 | TltwDeadMsg |
+| TLTW | `_c_state` 3887 | TltwStateMsg |
+| TLTW | `_c_text` 3913 | TltwTextMsg |
+| shared | `_s_pick` | TwPickMsg |
+| shared | `_s_req` | TwReqMsg |
+| shared | `_s_req_many` | TwReqManyMsg |
+
+**Labs** (dispatch LTW `_lab_setup` 3837 / `_lab_tick` 3864, TLTW 4030 / 4054). "Core" marks a lab that becomes a Core
+scenario test:
+
+| Lab | Set-up | Asserts |
+| --- | --- | --- |
+| ltw_path / kill / send / econ / branch | 3979 / 4025 / 4058 / 4091 / 4308 | full-row wall refused, maze > 2.5x straight; 29 killed; send ok, locked tier refused, income +4, retarget; out of stock then refill, lives -2 / +2; research gate, levels [5,4,5] (all Core) |
+| ltw_build, ltw_tiers | 4140, 4565 | site busy, cancel refund, no fire while building; tier tabs, locked refused, tier-2 income |
+| ltw_keys / ghost / tips | 4429 / 4666 / 4730 | card keys, place, select, sell, Shift, RMB; ghost reasons (gate / taken / block / neighbour / poor; the strings are asserted); tower / pest / map / card tips |
+| ltw_races / sfx / race_pick | 4833 / 4938 / 4998 | each race's specials land; zap / pop / gold played; key and pad focus, RANDOM hidden |
+| ltw_bots, bots8, walk (Slow) | 3841-3845 | a winner in 8-35 min, no clock, last yard standing |
+| ltw_net / load | 3851 / 3847 | > 30 pests at < 16 kB/s; < 40 entities, < 12 kB peak |
+| tltw_path / build / towers / econ | 4218 / 4273 / 4305 / 4364 | wall refused, maze > 40 steps; a mate's yard ok, an enemy's refused; >= 80% killed; 15 sends, MULT (Core) |
+| tltw_work / branch / send | 4425 / 4582 / 4653 | as ltw_build + the client sees busy; zapped, bounced, chilled; across-street sends, HOA chip |
+| tltw_keys / ghost / tips / races / sfx / race_pick | 4753-5186 | as LTW + send income, the clock waits, bots picked |
+| tltw_3v3, match(6), net, 6v6 (Slow) | 4034 / 4039 / 4043 | a winner, > 10 towers each, > 50 kills; < 11 kB/s; 12 yards, > 50 pests, < 8 ms |
+| shared | ltw/tltw_settings, bots(_off)_ltw/tltw, unstuck_tltw, hitbox_fit_ltw, feel_tltw, vote_towers | section-1 cards; vote_towers in 6.1 |
+
+**Cards:**
+
+| Id | Source | Target | Test | Deps | Size | Machine |
+| --- | --- | --- | --- | --- | --- | --- |
+| P4-TW-01 | the "Core still missing" ranges (tools/port_export/tower_wars.gd pattern) | exporter areas tw_grid, ltw_rules, tltw_rules + TwTypes.cs, stubs, loaders | goldens written | - | M | VM |
+| P4-TW-02 | LTW 216-349, 2146-2151; TLTW 276-331, 863-893, 1213-1261 | Core/TowerWars/TwGrid.cs | golden tw_grid | 01 | S | PC-ok |
+| P4-TW-03 / 04 | LTW 1-215, 674-776 / TLTW 1-272, 346-422 | LtwTables.cs / TltwTables.cs | golden tables | 01 | S + S | PC-ok |
+| P4-TW-05 | LTW 1317-1396, 1503-1531; TLTW 1363-1441, 1560-1590 | TwHits.cs (both unit systems) | golden hits | 03, 04 | M | PC-ok |
+| P4-TW-06 / 07 / 08 | LTW 873-1098 / 1101-1316 / 1397-1502, 1534-1596 | LtwRules.Build / .Creeps / .Towers.cs | golden ltw_rules | 02, 05 | S x 3 | PC-ok |
+| P4-TW-09 / 10 | LTW 460-672 / 1905-2016 | LtwRules.Pick.cs / .Match.cs | golden | 06-08 | S + S | PC-ok |
+| P4-TW-11 / 12 | LTW 1607-1902 / 2019-2106, 2225-2255 | LtwBots.cs / LtwNet.cs | golden; round-trip | 10 / 01 | M + S | PC-ok |
+| P4-TW-13 / 14 | LTW 2109-2195, 3107-3421 / 3422-3650, 3750-3790 | LtwView.cs / .Card.cs | golden view dicts | 10 | M + S | PC-ok |
+| P4-TW-15..18 | TLTW 894-1172 / 1175-1362 / 1442-1559 / 1593-1802 | TltwRules.Build / .Creeps / .Towers / .Econ.cs | golden tltw_rules | 02, 05 | S x 4 | PC-ok |
+| P4-TW-19 / 20 | TLTW 530-859 / 2127-2208, 3945-4005 | TltwRules.Slots.cs / .Match.cs | golden | 15-18 | M + S | PC-ok |
+| P4-TW-21 / 22 | TLTW 1845-2124 / 2209-2335, 3769-3912 | TltwBots.cs / TltwNet.cs | golden; round-trip | 20 | M + M | PC-ok |
+| P4-TW-23 / 24 | TLTW 3006-3386 / 3387-3768 | TltwView.cs / .Card.cs | golden view dicts | 20 | M + M | PC-ok |
+| P4-S-RTS-01 / 02, P4-S-TIP-01 | ltw_hud.gd (ranges above), camera_rig.gd:45-148 | Game/Camera/CursorRig.cs, Game/UI/RtsCursor.cs, HoverTip.cs | PlayMode with a synthetic mouse | S-UI-00 | M, S, S | PC-ok |
+| P4-TW-25 / 26 | ltw_hud.gd 1-648 / 649-729, 1059-1264 | LtwHud.cs / .View.cs | screenshot + view-dict test | S-RTS, S-TIP | M + M | PC-ok |
+| P4-TW-27 | ltw_hud.gd 1437-1686 | LtwHud.Icons.cs (renders RaceParts) | screenshot | 25, S-BLD-04 | S | VM |
+| P4-TW-28 / 29 | ltw_race_card.gd / ltw_sfx.gd | RaceCard.cs / TwSfx.cs | ltw_race_pick (UI) / sfx counts | S-UI-00 / S-AUD-02 | M + S | PC-ok |
+| P4-TW-30 | requests, ghost, pick (both files) | TowerWarsModeBase.cs + TwReq / ReqMany / Pick / Tell msgs | PlayMode request round-trip | 25, S-RTS-02 | M | PC-ok |
+| P4-TW-31 / 32 | LTW 352-452, 778-835 / server wiring | LtwMode.cs / .Server.cs | Builds; ltw_send | 10, S-BLD, S-FW | S + M | VM |
+| P4-TW-33 / 34 | LTW 2318-2536 / 2537-2786, 3651-3749 | LtwMode.Visuals.cs / .Pests.cs | screenshot; ltw_net | 32 | M + M | VM |
+| P4-TW-35 | LTW client UI glue | LtwMode.Client.cs | ltw_tips | 26, 30 | S | PC-ok |
+| P4-TW-36 / 37 | TLTW 423-524 / 914-1012, server | TltwMode.cs / .Server.cs (tower props, slap pests) | Builds; tltw_build | 20, S-PROP | S + M | VM |
+| P4-TW-38 / 39 | TLTW 2254-2590 / 2616-2733, 3148-3205 | TltwMode.Pests.cs / .Client.cs | tltw_net / tltw_tips | 37 / 26, 30 | M / S | VM / PC-ok |
+| P4-TW-40 | LTW rule labs | Core scenario tests (path, kill, send, econ, branch) | itself | 10 | M | PC-ok |
+| P4-TW-41..44 | LTW build + tiers / keys + ghost + tips / races + sfx + pick / bots, net, load + smoke | Tests/PlayMode/LtwLabTests.cs | itself | 35, FW-12 | M x 4 | VM |
+| P4-TW-45 | TLTW rule labs | Core scenario tests | itself | 20 | M | PC-ok |
+| P4-TW-46..49 | TLTW work / keys + ghost + tips / races + sfx + pick / 3v3, match, net, 6v6 + smoke | TltwLabTests.cs | itself | 39 | M x 4 | VM |
+
+**Size:** 52 cards (49 TW + 3 shared): 31 S and 21 M, 39 of them PC-ok. That is roughly 13,000 C# lines: Core about
+5,500, Unity about 4,500, tests about 3,000.
+
+**Risks:**
+- TwHits has to reconcile `cd` and `rate`.
+- Pests are not entities, so the network-budget labs guard the packing.
+- The ghost and HUD "why" strings are asserted, so they must be kept verbatim.
+
+### 6.4 Kart: CUL-DE-SAC CUP (`scripts/modes/kart_race.gd` 3,240 + `scripts/modes/kart/*` 4,577; base mode.gd) - code KART
+
+**Unity class:** `Modes/Kart/KartRaceMode.cs`, with partials `.Race / .Drive / .Predict / .Items / .Bots / .Client /
+.Cup`. Tracks go in `Modes/Kart/Tracks/*.cs`.
+
+**Owner rules:**
+- The handling "felt good" and stays. `kart_drive.gd` is ported 1:1, and `kart_feel` must match Godot, not be retuned.
+- Every track keeps its own theme.
+- Cups stay.
+
+**Files:**
+- kart_race.gd 3240.
+- kart/track.gd 608: data, road and grid queries, box-row procgen.
+- kart/kit.gd 436: flat-track builders.
+- kart/kart_drive.gd 340: the handling.
+- feel_lab.gd 333, net_lab.gd 160, standings_ui.gd 63.
+- Tracks court 241, park 516 (heightmap), alley 308, and beach / jungle / factory / harbour / snow / neon / haunted /
+  volcano / space (104-153 each).
+- scripts/entities/vehicle.gd: the kart preset :24, `vehicle_step` hook :433.
+
+**Split map, kart_race.gd:**
+
+| Lines | What | Target |
+| --- | --- | --- |
+| 1-134, 135-278 | consts, CUPS, CUP_POINTS, TRACK_IDS, items, settings, track pick, grid cols, cpu fill | Core KartTypes / KartCup + KartRaceMode.cs |
+| 279-371, 372-713 | track look, flyover; client sparks, engine and skid audio, speed lines, chase cam 661-697 | KartRaceMode.Track / .Client.cs + VehicleChaseCam |
+| 714-994 | spawn, start, tick, cup race over, standings, next race | KartRaceMode.cs / .Cup.cs + Core KartCup |
+| 995-1281, 1446-1572 | racer tick, progress, laps, rank, respawn; pads, draft, bumps, rocket start | Core KartRace + KartRaceMode.Race.cs |
+| 1282-1445 | controls, `_ctl_from`, `vehicle_step`, flags, boost | Core + KartRaceMode.Drive.cs |
+| 1573-1770 | own-kart prediction and reconcile | KartRaceMode.Predict.cs |
+| 1771-2010 | CPU brain | Core KartBot (IKartWorld) + .Bots.cs |
+| 2011-2413 | boxes, `_roll_item` (odds by rank third), use, jet, shield, spin | Core KartItems + .Items.cs |
+| 2414-2663 | hud, prompt, records, results | Core KartResults + wiring |
+| 2714-3240 | labs, unstuck 3126-3164, kart_procgen 3165-3240 | KartLabTests, dotnet |
+
+**Core already done:**
+- MapVote.cs:38-64 KartCups / KartTracks.
+- Settings.cs:73-80.
+- Records.cs:302.
+- Bots.cs:215 (kart is a Native bot mode).
+- Intros.
+- LevelSeed / LayoutHash.
+- `MessageIds.Kart = 340`.
+
+**Core still missing:**
+- track.gd:49-280 queries.
+- Every track's `define()` (waypoints, checkpoints, box rows, shortcuts, pads, fall_y, offroad).
+- Ground and water tests (park heightmap :60-206, court, alley, kit).
+- Box-row procgen: track.gd:421-608.
+- Lap / rank / finish window: :820-865, :1118-1225.
+- Item odds and spin / shield rules: :2047-2066, :2354-2386.
+- Cup points: :868-944.
+- The bot line: :1796-2010.
+- HUD and results text: :2427-2663.
+
+**Must be Unity:**
+- The kart physics: kart_drive.gd:43-340 (ray suspension, yaw-rate steering, drift tiers, wall slide).
+- Own-kart prediction.
+- The track geometry, the chase camera, fx, audio and the standings UI.
+- `VehicleBody.Kart` is null today (VehicleBody.cs:40), and VehicleLabTests covers only the cart.
+
+**New shared pieces:**
+- **S-BLD-MESH:** procedural meshes and ribbons, for park's draped road (park.gd:279-376).
+- **S-BLD-LIGHT:** omni lights, glow, and the sky / fog look (kit.gd:181-240).
+- **S-CAM-VEH:** a vehicle chase cam in CameraRig ("not yet" at CameraRig.cs:22; camera_rig.gd:169-170).
+- **S-VEH-PRED:** client prediction of a vehicle you drive (kart_race.gd:1573-1770). It needs a design card from Claude.
+
+**Shared pieces used:** S-FW (FW-02 give_vehicle, still throwing at ModeBase.cs:283), S-BLD-01..05, S-VEH-01..05,
+S-PROP-01/02/04, S-FX, S-AUD, S-UI-HUD, S-UI-RES, S-UI-PRE (UI-12 map tab: prematch_map_kart), S-LAB-SETTINGS,
+S-SMOKE, S-NET.
+
+**Labs:**
+
+| Lab | Set-up | Asserts |
+| --- | --- | --- |
+| kart, kart_solo | 718-735, 2741-2785 | report: finished, times, best lap, place, max v |
+| kart_court / park / alley + kart_track_{beach..space} (9) | 147-150, 259-261, 2743-2746 | every kart finishes, unstuck <= 4, lap times |
+| kart_drift / jump / items | 2893-2915 / 2920-2968 / 2976-3083 | drift level >= 2 and the boost; a boosted kart clears 22 m, a plain one falls in; each of 12 items works |
+| kart_grid16 / rules / cup | 2790-2823 / 2829-2889 / 189-190, 2553-2568 | 16 slots in 4 columns, none off road; finish-window and spin rules, sounds once; 4 races, points add up |
+| kart_feel | feel_lab.gd:41-333 | accel t90 0.9-2.0 s, turn radius 7-13 m, response <= 0.15 s, drift tiers, walls keep speed, no flips, rocket start (owner rule: matched to Godot) |
+| kart_net / procgen | net_lab.gd:28-160 / 3169-3240 | prediction latency < 100 ms, 0 snaps; 200 seeds deterministic, validator, fallbacks <= 10% |
+| shared | kart_settings, prematch_map_kart, bots(_off)_kart, unstuck_kart, hitbox_fit_kart_court/park/alley | section-1 cards |
+
+**Cards:**
+
+| Id | Source | Target | Test | Deps | Size | Machine |
+| --- | --- | --- | --- | --- | --- | --- |
+| P4-KART-01 | track.gd, the 12 define(), rules / cup / items / bot | tools/port_export/kart.gd + KartTypes.cs + stubs; areas kart_track, kart_rows, kart_rules, kart_bot | goldens written | - | M | VM |
+| P4-KART-02 | track.gd:49-280 | Core/Kart/KartTrack.cs | golden kart_track | 01 | M | PC-ok |
+| P4-KART-03 / 04 | the 9 kit tracks' define() + kit.gd:25-47 / court, alley, park:30-206 | TrackData.Kit.cs / TrackData.Classic.cs | golden kart_track | 02 | S / M | PC-ok |
+| P4-KART-05 | track.gd:421-608 | Core/Kart/BoxRows.cs | golden kart_rows + kart_procgen | 02 | S | PC-ok |
+| P4-KART-06 | 225-256, 820-865, 1118-1225, 1326-1395, 1434-1572 (rule parts) | Core/Kart/KartRace.cs | golden kart_rules | 02 | M | PC-ok |
+| P4-KART-07 | 43-59, 174-216, 868-983, 2047-2066, 2354-2386 | KartCup.cs + KartItems.cs | golden kart_rules | 06 | M | PC-ok |
+| P4-KART-08 | 1789-2010 | Core/Kart/KartBot.cs (IKartWorld) | golden kart_bot | 02 | M | PC-ok |
+| P4-KART-09 | 2427-2663 | Core/Kart/KartResults.cs | golden kart_rules | 07 | M | PC-ok |
+| P4-KART-10 | kart_drive.gd:1-340; vehicle.gd:24, 204, 433 | Modes/Kart/KartDrive.cs + VehicleBody kart hookup | KartFeelLabTests (1:1 with Godot) | S-VEH-03 | M | VM |
+| P4-KART-11 | 1-134, 135-371, 714-865, 3126-3164 | KartRaceMode.cs + asmdef | builds; kart_settings | 06, S-FW | M | VM |
+| P4-KART-12 | track.gd:281-420, kit.gd:48-436 | Modes/Kart/TrackBuilder.cs | EditMode: road and grid from KartTrack | 02, S-BLD, S-BLD-LIGHT | M | VM |
+| P4-KART-13..18 | build_scene of beach / jungle / factory; harbour / snow / neon; haunted / volcano / space; court; alley; park | Tracks/*.cs | each track's lab (park: kart_jump) | 12 (park: S-BLD-MESH) | S x 4, M x 2 | VM |
+| P4-KART-19 / 20 | 995-1281, 1446-1525 / 1282-1445 | KartRaceMode.Race.cs / .Drive.cs | KartLabTests.Kart / kart_drift | 10, 11 | M / S | VM |
+| P4-KART-21 | 1573-1770 | KartRaceMode.Predict.cs + KartInput / KartAck msgs | kart_net | 20, S-VEH-PRED | M | VM |
+| P4-KART-22 / 23 | 2011-2204 / 2205-2413 | KartRaceMode.Items.cs / .Items.Tick.cs | kart_items | 07, 19, S-PROP | M x 2 | VM |
+| P4-KART-24 | 1771-1795 + KartBot wiring | KartRaceMode.Bots.cs | bots_kart, bots_off_kart | 08, 19 | S | VM |
+| P4-KART-25 / 26 | 866-994 + standings_ui.gd / 2414-2496 | KartRaceMode.Cup.cs + StandingsBoard.cs / KartRaceMode.Hud.cs | kart_cup / kart_rules (HUD) | 07 / 09, S-UI | S / S | PC-ok |
+| P4-KART-27 | 372-660, 698-713 | KartRaceMode.Client.cs (fx, engine, skid, speed lines) | screenshot + engine loop plays | 19, S-FX, S-AUD | M | VM |
+| P4-KART-28 | 661-697, camera_rig.gd:169-170 | Game/Camera/VehicleChaseCam.cs (S-CAM-VEH) | PlayMode: the camera trails | 20 | S | PC-ok |
+| P4-KART-29..33 | the lab rows above | KartLabTests.cs (+ track [TestCase]s), KartFeelLabTests.cs | itself | 19-26 | M x 4, S | VM |
+
+**Size:** 33 cards plus 4 new shared pieces: about 13 S and 20 M, 11 of them PC-ok. That is roughly 7,000 C# lines
+(Core 2,000, Unity 3,800, tests 1,200), plus about 800 for the shared pieces.
+
+**Risks:**
+- kart_drive is Jolt-tuned and sets velocities directly; kart_feel and kart_jump are the guards.
+- RigidBody prediction has no Unity precedent yet.
+- `_roll_item` and the CPU picks draw the global random, so their order is fixed.
+- Karts don't collide in physics (the mode pushes them apart, :1489-1525), so the kart layer ignores other karts.
+
+### 6.5 LUNCH WARS (`scripts/modes/lunch_wars.gd` 6,955 + lunch_heroes 1,239, lunch_ui 2,363, lunch_feel 690, lunch_items 337; base mode.gd) - code LW
+
+**Unity class:** `Modes/LunchWars/LunchWarsMode.cs` (partials `.Entities / .Server / .Net / .Client`), `LunchFeel.cs`,
+`LunchHud.cs` (UI Toolkit).
+
+**The Godot code is already the MOBA the owner asked for**, so the port copies it and designs nothing:
+- 8 heroes (lunch_heroes.gd:55-125), each with a basic attack, Q / E / R and an F ultimate, ranks, levels 1-15, energy
+  and statuses.
+- 19 shop items (lunch_items.gd:16-46).
+- 2 lanes, each with outer and inner towers, plus a roof sprinkler (:73-79). Waves every 30 s (:115-131).
+- Sends that raise income (:136-145, 1709-1793), allowance and buyback (:2535-2638).
+- Jungle camps and the ICE CREAM TRUCK (:6568-6800), pings (:2697-2829), the WALKIE-TALKIE teleport.
+- Full bots (:2836-3916).
+- The win: break a lane, open the clubhouse walls, carry the LUNCH home (:832-1088).
+
+**No floor pads:** everything is already world buttons. The "pad" hits in lunch_ui.gd are gamepad code.
+
+**Instruction text to cut:**
+- `prompt_for` "carry to a GAP" / "=RUN HOME!" (:4643-4645).
+- The hero card and tip body text (lunch_ui.gd:1940-2037). Keep the icon, name and numbers.
+- The intro goal lines (intros.gd:143-160).
+
+**Core already done:** `port/core/LunchWars/LunchItems.cs` (330: tables, shop rows, Price, BotPlan / BotNext /
+BotStep), 5 tests, golden lunch_wars (exporter tools/port_export/lunch_wars.gd).
+
+**Core still missing** (all pure; engine calls go through one `ILunchHost` that the exporter records; global
+randf/randi go through GodotGlobalRandom):
+- Items: buy / sell / use / tick, lunch_items.gd:130-248.
+- Heroes:
+  - Data and ranks :15-221.
+  - Stats, mitigation, XP and catch-up :229-433.
+  - Status tick :437-505.
+  - Attack :566-690.
+  - Cast and channel :694-1046.
+  - bot_cast / bot_items :1051-1226.
+- Mode:
+  - Consts and geometry :1-160, 243-316.
+  - Pick :609-701.
+  - Buttons and LED text :704-824.
+  - Clubhouse and lunch :855-1088.
+  - Bounty, XP share, combat :1252-1333, 1546-1708.
+  - Toy targeting :1334-1545.
+  - Waves, sends and economy :1709-1793, 2535-2638.
+  - Towers :1825-1971.
+  - Zones :1972-2097.
+  - Kids :2098-2268.
+  - Aim helpers :2269-2400.
+  - Pings :2697-2829.
+  - Pets :6188-6567.
+  - Jungle :6568-6800.
+  - Bots :2836-3916.
+  - Server tick, HUD and results :3917-4352, 4649-4734.
+  - Wire packing :4124-4205, 4353-4635.
+
+**Must be Unity:**
+- Players and toys (velocity-steered `prop`s with `net_sync=false`, :1176-1251, 1424-1545).
+- The scene, projectiles, fx and messages.
+- All of lunch_feel.gd and lunch_ui.gd.
+
+**New shared pieces:**
+- **S-NET-STREAM:** a per-mode compact entity stream that bypasses snapshots. Toys go at 11 B each, 10 Hz (:4124-4199).
+- Creep steering stays mode-local: lane points and desired velocity, no navmesh; bots route over a waypoint graph
+  (:2989-3098).
+- Team pings stay mode-local; promote them to S-PING if Tower Wars wants them.
+
+**Shared pieces used:** S-FW, S-BLD, S-PROP (PROP-04 velocity props), S-BTN (chests SEND x7, locker PICK, SHOP), S-AIM
+(ground spot), S-KIN (haste, slow, lunge), S-NET (18 messages), S-AUD (31 `audio/lw_*` banks), S-FX, S-UI-HUD,
+S-UI-MODE, S-UI-RES, S-UI-PRE, S-LAB-SETTINGS, S-SMOKE.
+
+**Messages:** each Godot RPC becomes one Unity message.
+
+| Godot RPC (line) | Unity message |
+| --- | --- |
+| `_c_shop` 827 | LwShopMsg |
+| `_c_cast` 2437 | LwCastMsg |
+| `_c_sfx` 2443, `_c_sfx_t` 2462 | LwSfxMsg |
+| `_c_cue` 2510 | LwCueMsg |
+| `_s_act` 2570 | LwActMsg (client to server) |
+| `_c_shot_u` 2680, `_c_zone_u` 2686 | unreliable messages |
+| `_c_feed` 2692 | LwFeedMsg |
+| `_s_ping` 2713, `_c_ping` 2771 | LwPingMsg |
+| `_c_coin` 2831 | LwCoinMsg |
+| `_c_toys` 4168 | LwToysMsg (unreliable) |
+| `_c_slow` 4504, `_c_fast` 4553 | LwSlowMsg / LwFastMsg |
+| `_c_hit` 6894, `_c_line` 6907, `_c_callout` 6946 | LwHitMsg / LwLineMsg / LwCalloutMsg |
+
+**Labs** (set-up :4744-4766, dispatch :4768-4816; `Tests/PlayMode/LunchLabTests.cs`):
+
+| Lab | Set-up | Asserts |
+| --- | --- | --- |
+| lunch, lunch_bots, lunch_6v6 (Slow) | 4748-4757, 5142 | every slot picked, casts > 0, attacks > 0, toys broken; LW_FULL: a winner |
+| lunch_lane / siege / endgame | 5212 / 5333 / 5299 | lane balance hi 4-7, lo >= 2, avg gold 250-700; wave make-up 5/5, >= 2 broken by 40 s; a steal ends the match |
+| lunch_pick / heist / repair / steal | 5362 / 5427 / 5473 / 6039 | teammate's hero refused, enemy's ok, RANDOM bonus 50; the host thief steals and wins; a wall snaps back at 50% HP |
+| lunch_tower | 5532 | shoots a toy first, switches to a kid; 50 / 100 / 25 damage gates; lock order |
+| lunch_sends / pot / combat | 5605 / 5654 / 5828 | refusals, queued 4, income +1, wallet 165; item stats, 6 slots, sell-back 80, cooldown; every hero ranks, 4 casts each |
+| lunch_feel / sound | 4840 / 5036 | wind-up, lunge, crit, taunt; no missing sfx, 1 alert after 2 hits |
+| lunch_ping / walkie / jungle | 6085 / 6147 / 6801 | 2 mates answer, 0 enemies, rate limit; channel >= 2.9 s; 3 gnomes, gold 56.3, respawn 60 s, truck x1.15 |
+| lunch_net (two-process) | 5964 | < 40,000 B/s per player |
+| shared | lunch_settings, bots(_off)_lunch, walls_lunch, unstuck_lunch | section-1 cards |
+
+**Cards:**
+
+| Id | Source | Target | Test | Deps | Size | Machine |
+| --- | --- | --- | --- | --- | --- | --- |
+| P4-LW-01 | extend tools/port_export/lunch_wars.gd: heroes, rules, bots | areas lunch_heroes, lunch_rules, lunch_bots + LunchTypes.cs, ILunchHost, stubs | goldens | - | M | VM |
+| P4-LW-02..06 | heroes.gd 15-221 / 229-433 / 437-505 + 694-748 + 1020-1046 / 749-1019 / 566-690 | Core/LunchWars/LunchHeroData.cs, LunchHeroes.Stats / .Tick / .Cast / .Attack.cs | LunchHeroesTests.* | 01 | S x 4, M | PC-ok |
+| P4-LW-07 / 08 | items.gd 130-248 / heroes.gd 1051-1226 | LunchItems.Shop.cs / LunchHeroes.Bots.cs | LunchItemsTests.Buy / .BotCast | 03 / 05, 07 | S / S | PC-ok |
+| P4-LW-09..11 | wars 1-160 + 243-316 / 470-701 / 704-824 | LunchRules.Consts / .Pick / .Buttons.cs | LunchRulesTests.* | 01 | S x 3 | PC-ok |
+| P4-LW-12..14 | 855-1088 / 1252-1333 + 1546-1708 / 1334-1545 | LunchRules.Club / .Combat / .Toys.cs | .Club / .Combat / .Toys | 09, 13 | M x 3 | PC-ok |
+| P4-LW-15..20 | economy / towers / zones / kids / aim / pings (ranges above) | LunchRules.Economy / .Towers / .Zones / .Kids / .Aim / .Pings.cs | one test each | 13 | S x 6 | PC-ok |
+| P4-LW-21 / 22 | 6188-6567 / 6568-6800 | LunchRules.Pets.cs / .Jungle.cs | .Pets / .Jungle | 14 | M x 2 | PC-ok |
+| P4-LW-23..25 | 2836-3102 / 3103-3448 / 3449-3916 | LunchBots.Route / .Plan / .Push.cs | LunchBotsTests.* | 09, 08 | M x 3 | PC-ok |
+| P4-LW-26 / 27 | 161-242 + 3917-4352 + 4649-4734 / 4124-4205 + 4353-4635 | LunchRules.cs (state, tick, hud, results) / LunchNet.cs | .Sessions / .Wire | 12-22 | M / S | PC-ok |
+| P4-LW-28 / 29 | 1-57, 317-469 + lobby / intros META / 832-854, 973-1000, 1089-1251, 1796-1824 | LunchWarsMode.cs + asmdef / .Entities.cs | LunchLabTests.Builds | S-FW, S-BLD, S-BTN, S-PROP | M x 2 | VM |
+| P4-LW-30 | ILunchHost impl, toy steering, 581-608, 2262-2268, 4212-4230 | LunchWarsMode.Server.cs | lunch_siege | 26, 29, S-KIN | M | VM |
+| P4-LW-31 | the 18 RPCs + the toy stream | LunchWarsMode.Net.cs, LwMsgs.cs (S-NET-STREAM) | 2-client smoke | 27, S-NET | M | PC-ok |
+| P4-LW-32 / 33 | lunch_feel.gd 1-433 / 434-690 | LunchFeel.cs / .Tick.cs | lunch_feel (fx) / manual | 31, S-FX | M / S | PC-ok |
+| P4-LW-34..38 | lunch_ui.gd 1-841 (no tip body text) / 842-1177 / 1178-1785 / 1786-2111 / 2112-2363 | LunchHud.cs (+ .Input / .Tick / .Map / .World) | EditMode builds; lunch_ping (client) | S-UI-MODE | M x 4, S | PC-ok |
+| P4-LW-39 | 1295-1313, 2401-2534, 4636-4648 (cut the instruction text) | LunchWarsMode.Client.cs + lw_* banks | lunch_sound | 31, S-AUD | S | PC-ok |
+| P4-LW-40 | the bot driver (plan into inputs), unstuck 4722-4734 | LunchWarsMode.Bots.cs | lunch_bots | 25, 30, FW-08 | S | VM |
+| P4-LW-41..46 | harness 4735-4839 + the lab rows above, in 6 groups | Tests/PlayMode/LunchLabTests.cs | itself | 30-40 | M x 3, S x 3 | VM |
+
+**Size:** 46 cards: 19 S, 26 M and 1 M exporter. 35 are PC-ok. That is roughly 11,000 C# lines: Core about 5,000 (27
+cards), Unity mode, UI and feel about 4,500, tests about 1,500.
+
+**Risks:**
+- The toys are velocity-steered physics props, so PhysX damping will move lane timing. lunch_lane and lunch_siege are
+  the guards.
+- With 130 toys per team, the stream must stay under 40 kB/s per player.
+
+### 6.6 Totals for section 6
+
+| Area | Cards | Done | PC-ok | Rough C# lines |
+| --- | --- | --- | --- | --- |
+| YARD | 20 | 2 | 9 | 3,500 |
+| CAS | 61 | 0 | 18 | 21,000 |
+| TW | 52 | 0 | 39 | 13,000 |
+| KART | 33 (+4 shared) | 0 | 11 | 7,800 |
+| LW | 46 | 0 | 35 | 11,000 |
+| **all** | **216** | **2** | **112** | **~56,000** |
+
+New shared pieces this section adds to section 1: S-CBTN, S-MCAM, S-SEAT, S-GUARD and S-SUBLVL (casino); S-RTS-01/02
+and S-TIP-01 (Tower Wars); S-BLD-MESH, S-BLD-LIGHT, S-CAM-VEH and S-VEH-PRED (kart); S-NET-STREAM (Lunch Wars).
