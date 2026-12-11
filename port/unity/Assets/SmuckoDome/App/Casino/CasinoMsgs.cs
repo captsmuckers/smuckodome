@@ -16,7 +16,7 @@ namespace SmuckoDome.App.Lobby
             PressReq = MessageIds.Casino + 5, Pressed = MessageIds.Casino + 6, EnterReq = MessageIds.Casino + 7, LeaveReq = MessageIds.Casino + 8,
             Nope = MessageIds.Casino + 9, Entered = MessageIds.Casino + 10, Out = MessageIds.Casino + 11, Pend = MessageIds.Casino + 12,
             Flash = MessageIds.Casino + 13, HoverReq = MessageIds.Casino + 14, Me = MessageIds.Casino + 15, Result = MessageIds.Casino + 16,
-            Bj = MessageIds.Casino + 17, LetGo = MessageIds.Casino + 18;
+            Bj = MessageIds.Casino + 17, LetGo = MessageIds.Casino + 18, Ban = MessageIds.Casino + 19;
 
         public static void Register(INetFacade n)
         {
@@ -38,6 +38,7 @@ namespace SmuckoDome.App.Lobby
             n.Register<CasinoResultMsg>(Result);
             n.Register<BjStateWire>(Bj);
             n.Register<CasinoLetGoMsg>(LetGo);
+            n.Register<CasinoBanMsg>(Ban);
         }
     }
 
@@ -76,6 +77,14 @@ namespace SmuckoDome.App.Lobby
     {
         public void Write(NetWriter w) { }
         public void Read(NetReader r) { }
+    }
+
+    /// <summary>casino_area.gd _c_ban: my 86'd time (the doors' LED counts it down on my screen).</summary>
+    public sealed class CasinoBanMsg : INetMessage
+    {
+        public float Secs;
+        public void Write(NetWriter w) => w.Float(Secs);
+        public void Read(NetReader r) => Secs = r.Float();
     }
 
     /// <summary>buttons.gd s_press (client to server).</summary>

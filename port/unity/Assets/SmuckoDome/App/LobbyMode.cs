@@ -180,7 +180,11 @@ namespace SmuckoDome.App
         public override string PeerZone(int pid) => Area != null ? Area.ZoneOfPeer(pid) : "";
 
         /// <summary>Every peer that draws, every frame: the paint balls in flight.</summary>
-        public override void ClientFrame(double dt) => Toys?.DrawTick(dt);
+        public override void ClientFrame(double dt)
+        {
+            Toys?.DrawTick(dt);
+            Area?.ClientFrame(dt);   // (casino_area.gd _process: the client's casino, the fade, the marquee)
+        }
 
         // ------------------------------------------------------------------ HUD, prompt, boards (Core YardHud)
 

@@ -729,6 +729,12 @@ namespace SmuckoDome.App.Lobby
 
         /// <summary>Client: the server let go of me (casino.gd _c_let_go). CAS-23 leaves the machine camera here.</summary>
         public void OnLetGo() => LetGosSeen++;
+
+        /// <summary>casino.gd:1832-1860 client_leave (client): put back what the casino changed outside itself (the
+        /// machine camera, the Tab card, the title, the wallet card, the drunk screen: CAS-23 / 24 / 25 fill it). Called
+        /// when this peer's copy goes up the stairs (CasinoArea.LeaveLocal).</summary>
+        public void ClientLeave() => ClientLeaves++;
+        public int ClientLeaves;
         public int LetGosSeen;
 
         public void OnResult(CasinoResultMsg m)

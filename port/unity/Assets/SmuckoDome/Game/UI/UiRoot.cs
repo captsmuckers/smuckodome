@@ -19,6 +19,29 @@ namespace SmuckoDome.Game.UI
         public readonly PromptBar Prompt = new PromptBar();
         /// <summary>P4-YARD-17: THE MIRROR (the yard's shop).</summary>
         public readonly ShopPanel Shop = new ShopPanel();
+        /// <summary>A black screen over everything (the casino's way down and up: CasinoArea.FadeAlpha). Opacity 0 = off.</summary>
+        public readonly VisualElement Fade = MakeFade();
+
+        static VisualElement MakeFade()
+        {
+            var f = new VisualElement { name = "ScreenFade", pickingMode = PickingMode.Ignore };
+            f.style.position = Position.Absolute;
+            f.style.left = 0;
+            f.style.top = 0;
+            f.style.right = 0;
+            f.style.bottom = 0;
+            f.style.backgroundColor = Color.black;
+            f.style.opacity = 0f;
+            f.style.display = DisplayStyle.None;
+            return f;
+        }
+
+        /// <summary>Show the fade at this opacity (0 hides it).</summary>
+        public void SetFade(float a)
+        {
+            Fade.style.opacity = a;
+            Fade.style.display = a > 0f ? DisplayStyle.Flex : DisplayStyle.None;
+        }
 
         public static UiRoot Create(Transform parent)
         {
@@ -43,7 +66,7 @@ namespace SmuckoDome.Game.UI
             if (UiStyle.Sheet != null && !root.styleSheets.Contains(UiStyle.Sheet))
                 root.styleSheets.Add(UiStyle.Sheet);
             root.pickingMode = PickingMode.Ignore;
-            foreach (var e in new VisualElement[] { Hud.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root })
+            foreach (var e in new VisualElement[] { Hud.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Fade })
                 if (e.parent != root)
                     root.Add(e);
         }

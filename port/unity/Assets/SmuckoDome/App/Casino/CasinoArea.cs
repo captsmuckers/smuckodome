@@ -30,7 +30,7 @@ namespace SmuckoDome.App.Lobby
     /// - A client's casino messages start once it says it has the casino built (s_ready: PeerOk); until then it gets only
     ///   the zones and the fade.
     /// </summary>
-    public sealed class CasinoArea : IButtonHandler
+    public sealed partial class CasinoArea : IButtonHandler
     {
         public const double IdleFreeDefault = 45.0, IdleMaxDefault = 180.0;
         public const string HandlerId = "casino_door";
@@ -66,7 +66,8 @@ namespace SmuckoDome.App.Lobby
             var n = G.Net;
             CasinoMsgs.Register(n);
             _subs.Add(n.OnClient<CasinoZonesMsg>(m => { if (!n.IsServer) { Zones = new GdDict<int, bool>(); foreach (var i in m.Ids) Zones[i] = true; } }));
-            _subs.Add(n.OnClient<CasinoFadeMsg>(_ => Fades++));
+            _subs.Add(n.OnClient<CasinoFadeMsg>(_ => { Fades++; StartFade(); }));
+            _subs.Add(n.OnClient<CasinoBanMsg>(m => MyBan = m.Secs));
             _subs.Add(n.OnClient<CasinoReadyOkMsg>(_ => ReadyOk = true));
             _subs.Add(n.OnClient<CasinoMeMsg>(m => Casino?.OnMe(m)));
             _subs.Add(n.OnClient<CasinoResultMsg>(m => Casino?.OnResult(m)));
@@ -108,6 +109,20 @@ namespace SmuckoDome.App.Lobby
                 Bld.Box(root, new Vec3(0.12f, 3.4f, 0.12f), mq + new Vec3(sx, 1.7f, 0), new Rgba(0.15f, 0.15f, 0.17f), default, false);
             Bld.Box(root, new Vec3(3.6f, 1.0f, 0.2f), mq + new Vec3(0, 3.0f, 0), new Rgba(0.12f, 0.08f, 0.1f), default, false);
             Bld.Label(root, "SMUCKO'S", mq + new Vec3(0, 3.02f, 0.12f), 72, new Rgba(1.0f, 0.35f, 0.7f), false);
+            for (int i = 0; i < 14; i++)   // chaser bulbs round the frame (the marquee animates them: CasinoArea.Client)
+            {
+                float u = i / 14f;
+                var p = i % 2 == 0 ? new Vec3(-1.75f + u * 3.5f, 3.48f, 0.12f) : new Vec3(-1.75f + u * 3.5f, 2.52f, 0.12f);
+                var b = CasinoRoom.Glow(root, new Vec3(0.1f, 0.1f, 0.05f), mq + p, new Rgba(1f, 0.85f, 0.4f), 3.0f);
+                if (b != null)
+                {
+                    b.name = "Chaser" + i;
+                    Chasers.Add(b);
+                }
+            }
+            Arrow = CasinoRoom.Neon(root, "v  DOWN HERE  v", mq + new Vec3(0, 2.25f, 0.12f), 44, new Rgba(0.5f, 1.0f, 0.9f));
+            if (Arrow != null)
+                Arrow.name = "MarqueeArrow";
             // the handle on the slanted doors (yard side) and its LED on the frame: OPEN, or 86'D and how long
             float a = -14f * MathF.PI / 180f;
             var n = new Vec3(0, MathF.Cos(a), MathF.Sin(a));    // Basis(RIGHT, -14 deg) * UP
@@ -290,7 +305,10 @@ namespace SmuckoDome.App.Lobby
             if (pid == G.Net.MyId)
             {
                 if (!G.Roster.Dedicated)
+                {
                     Fades++;
+                    StartFade();
+                }
             }
             else
                 G.Net.ToPeer(pid, new CasinoFadeMsg(), Delivery.Reliable);
@@ -387,10 +405,8 @@ namespace SmuckoDome.App.Lobby
         }
 
         public void OnHold(int pid, string bid, double dt) { }
-        public bool ButtonLit(string bid) => true;
         public string ButtonLabel(string bid) => "";
         public string ButtonChip(string bid, bool lit) => "";
-        public LedText? LedTextFor(string lid) => null;
 
         // ------------------------------------------------------------------ the lobby's hooks
 

@@ -113,6 +113,7 @@ namespace SmuckoDome.App
             if (Ui == null)
                 return;
             var mode = Session.Mode;
+            Ui.SetFade(mode is LobbyMode fl && fl.Area != null ? (float)fl.Area.FadeAlpha : 0f);   // (casino_area.gd _fade)
             bool playing = Session.State == "play" && Session.ModeId != "lobby";
             Ui.Hud.Tick();
             SmuckoDome.Game.UI.UiStyle.Show(Ui.Hud.Root, playing && !_menu);
