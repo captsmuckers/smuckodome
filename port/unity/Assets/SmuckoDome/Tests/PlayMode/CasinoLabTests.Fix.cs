@@ -340,5 +340,132 @@ namespace SmuckoDome.Tests.PlayMode
                 && ((string)m["board"]!).StartsWith("JUST NOW\nLab won 9,999", StringComparison.Ordinal) && (string)m["prompt_on_stage"]! == "";
         }, "ann \"\", board \"JUST NOW\\nLab won 9,999 on the slots (50x)!\\n\\nHIGH ROLLERS...\", pity 100, pops [GRANDMA,TIPSY,SING!], prompt_on_stage \"\", "
             + "text_calls [], topped_up 1000, ok");
+        // ------------------------------------------------------------------ casino_fair
+
+        /// <summary>casino_fair (fix_lab.gd:110-216): no Snail Derby card returns over 95% (20,000 cards; the mean about 88%) and
+        /// there is no meddling API; CHEERS pays once per drink and never more than it cost (three free WATERs, three times,
+        /// pay nothing; three SUDS pay 10 each once); no pity stack while a stack sits on a table; the daily top-up counts
+        /// bets riding; blackjack reshuffles at half a shoe. (BarTable.Toast is private: called by reflection, as fix_lab.gd
+        /// calls bar._toast.)</summary>
+        [UnityTest]
+        public IEnumerator Fair() => WingRun("casino_fair", 20, (lab, c, gs, y, me) =>
+        {
+            var m = lab.M;
+            var toasters = new List<int>();
+            var D = Tbl<DerbyTable>(c, DerbyTable.Tid);
+            return new List<WStep>
+            {
+                St("derby cards", () =>
+                {
+                    double hi = 0.0, sum = 0.0;
+                    const int n = 20000;
+                    for (int k = 0; k < n; k++)
+                    {
+                        D.NewCard();
+                        double r = DerbyRules.CardRtp(D.Odds);
+                        hi = Math.Max(hi, r);
+                        sum += r;
+                    }
+                    m["derby_card_max"] = WSnap(hi, 0.0001);
+                    m["derby_card_mean"] = WSnap(sum / n, 0.0001);
+                    var rt = D.LabRtp(20000);
+                    m["derby_rtp"] = rt.Rtp;
+                    m["derby_rtp_ok"] = rt.Ok;
+                    return true;
+                }),
+                St("derby: nobody meddles", () =>
+                {
+                    m["derby_meddle_api"] = typeof(DerbyTable).GetMethod("MeddleWith") != null || typeof(DerbyTable).GetMethod("Meddle") != null;
+                    return true;
+                }),
+                St("toasts", () =>
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int pid = 931 + k;
+                        var at = L.At(new Vec3(CasinoRoom.BarX - 1.2f, 1.0f, 3.0f + k * 0.6f));
+                        var p = Dummy(gs, pid, at)!;
+                        y.Respawn(p, at);
+                        c.WalletOf(pid)!.Chips = 100;
+                        toasters.Add(pid);
+                    }
+                    return true;
+                }, 0.3),
+                St("cheers", () =>
+                {
+                    var bar = c.Bar;
+                    var toast = typeof(BarTable).GetMethod("Toast", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+                    var cd = (GdDict<int, double>)typeof(BarTable).GetField("_toastCd", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(bar)!;
+                    int water = BarRules.Drinks.Length - 4;   // WATER
+                    const int suds = 0;
+                    List<object?> Chips() => toasters.ConvertAll(pid => (object?)c.ChipsOf(pid));
+                    List<BarTable.Mug> Mugs(int d) => toasters.ConvertAll(_ => new BarTable.Mug { D = d });
+                    void Round(List<BarTable.Mug> ms)   // three times (the cooldown cleared in between: it's the price that stops it)
+                    {
+                        for (int r = 0; r < 3; r++)
+                        {
+                            cd.Clear();
+                            for (int k = 0; k < 3; k++)
+                                toast.Invoke(bar, new object[] { gs.PlayersByPeer[toasters[k]], ms[k] });
+                        }
+                    }
+                    Round(Mugs(water));
+                    m["cheers_water"] = Chips();
+                    Round(Mugs(suds));   // three SUDS: 10 each, once per mug
+                    m["cheers_suds"] = Chips();
+                    m["cheers_water_ok"] = BarRules.Drinks[water].Id == "water";
+                    foreach (var pid in toasters)
+                        if (gs.PlayersByPeer.TryGetValue(pid, out var p) && p != null)
+                            gs.Despawn(p.Eid);
+                    return true;
+                }),
+                St("no pity with a stack on a table", () =>
+                {
+                    var w = c.WalletOf(1)!;
+                    w.Chips = 0;
+                    w.PityT = 0;
+                    if (!c.Escrow.Has("poker"))
+                        c.Escrow["poker"] = new GdDict<long, long>();
+                    c.Escrow["poker"][1] = 2000;   // (a whole stack parked at the poker table)
+                    c.PityCheck(1);
+                    m["pity_parked"] = w.Chips;
+                    c.Escrow["poker"].Remove(1);
+                    c.PityCheck(1);
+                    m["pity_bust"] = w.Chips;
+                    return true;
+                }),
+                St("no top-up on top of bets riding", () =>
+                {
+                    var w = c.WalletOf(1)!;
+                    w.Chips = 0;
+                    w.ChipsDay = "";
+                    w.Earned = 10;
+                    if (!c.Escrow.Has("roulette"))
+                        c.Escrow["roulette"] = new GdDict<long, long>();
+                    c.Escrow["roulette"][1] = 1000;   // (all of it on the wheel, then up the stairs and back down before the spin)
+                    c.Welcome(1);
+                    m["topup_riding"] = w.Chips;
+                    c.Escrow["roulette"][1] = 300;
+                    w.ChipsDay = "";
+                    c.Welcome(1);
+                    m["topup_part"] = w.Chips;   // 0 + 300 riding: topped up to 1,000 together
+                    c.Escrow["roulette"].Remove(1);
+                    return true;
+                }),
+                St("blackjack shoe", () =>
+                {
+                    m["bj_shuffle_at"] = BjTable.ShuffleAt;
+                    return true;
+                }),
+            };
+        }, m =>
+        {
+            static bool Is(object? l, long v) => l is List<object?> x && x.Count == 3 && x.TrueForAll(e => (long)e! == v);
+            return (double)m["derby_card_max"]! <= DerbyRules.RtpMax + 0.0001 && (double)m["derby_card_mean"]! > 0.86 && (bool)m["derby_rtp_ok"]!
+                && !(bool)m["derby_meddle_api"]! && (bool)m["cheers_water_ok"]! && Is(m["cheers_water"], 100) && Is(m["cheers_suds"], 110)
+                && (double)m["bj_shuffle_at"]! >= 0.5 && (long)m["pity_parked"]! == 0 && (long)m["pity_bust"]! == 100
+                && (long)m["topup_riding"]! == 0 && (long)m["topup_part"]! == 700;
+        }, "bj_shuffle_at 0.5, cheers_suds [110,110,110], cheers_water [100,100,100], cheers_water_ok, derby_card_max 0.95, derby_card_mean 0.88, "
+            + "derby_meddle_api false, derby_rtp {ok, 0.88}, pity_bust 100, pity_parked 0, topup_part 700, topup_riding 0, ok");
     }
 }
