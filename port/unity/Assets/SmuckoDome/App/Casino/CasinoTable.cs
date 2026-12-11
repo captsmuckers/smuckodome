@@ -60,6 +60,8 @@ namespace SmuckoDome.App.Lobby
         /// and the prompt while seated here ("" = "{use} stand up", "-" = none).</summary>
         public virtual string Prompt(IPlayer me) => "";
         public virtual string SeatPrompt(IPlayer me) => "";
+        /// <summary>The table's client side, every rendered frame on a peer that has the casino (table.gd _process).</summary>
+        public virtual void ClientTick(double dt) { }
         /// <summary>casino.gd teardown: the lobby is going away.</summary>
         public virtual void Teardown() { }
 

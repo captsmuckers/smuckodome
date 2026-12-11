@@ -13,7 +13,9 @@ namespace SmuckoDome.Editor
     /// music.txt) and games/&lt;id&gt;/*.ogg into the git-ignored Assets/External/Resources/Audio/ with the same names, and
     /// writes Audio/manifest.txt ("event|clip" per line; games' own sounds as "games/&lt;id&gt;|clip"), which the runtime
     /// (Game/Audio/AudioSystem) loads through Resources. Only changed files are copied (size + time).
-    /// Also models/characters/*.glb into Assets/External/Resources/Models/characters/ (glTFast imports them: the player rig).
+    /// Also models/characters/*.glb into Assets/External/Resources/Models/characters/ (glTFast imports them: the player rig),
+    /// and the playing-card atlas games/blackjack/cards.png into Assets/External/Resources/Cards/ (P4-CAS-36; imported
+    /// readable and unscaled by <see cref="CardsImport"/>: the casino's Card composes its faces from the cells).
     /// </summary>
     [InitializeOnLoad]
     public static class AssetSync
@@ -21,6 +23,8 @@ namespace SmuckoDome.Editor
         public const string Dest = "Assets/External/Resources/Audio";
         /// <summary>The Godot models/ tree's parts the port draws (models/characters: the player rig).</summary>
         public const string ModelsDest = "Assets/External/Resources/Models";
+        /// <summary>The playing-card atlas (CAS-36).</summary>
+        public const string CardsDest = "Assets/External/Resources/Cards";
 
         static AssetSync()
         {
@@ -79,6 +83,10 @@ namespace SmuckoDome.Editor
                     copied += Copy(f, to);
                     copied += LegacyAnimations(to + ".meta");
                 }
+            // The card atlas (CAS-36: Lobby.Card cuts each suit's face and the back out of it).
+            string atlas = Path.Combine(root, "games", "blackjack", "cards.png");
+            if (File.Exists(atlas))
+                copied += Copy(atlas, Path.GetFullPath(Path.Combine(Application.dataPath, "..", CardsDest, "cards.png")));
             string mf = Path.Combine(dest, "manifest.txt");
             string text = manifest.ToString();
             if (!File.Exists(mf) || File.ReadAllText(mf) != text)
@@ -144,6 +152,23 @@ namespace SmuckoDome.Editor
             File.Copy(from, to, true);
             File.SetLastWriteTimeUtc(to, fi.LastWriteTimeUtc);
             return 1;
+        }
+    }
+
+    /// <summary>The card atlas imports readable (Card reads its cells with GetPixels), uncompressed and at its own size
+    /// (the cells are cut by pixel), no mipmaps (each composed face makes its own).</summary>
+    public sealed class CardsImport : AssetPostprocessor
+    {
+        void OnPreprocessTexture()
+        {
+            if (!assetPath.Replace('\\', '/').Contains("External/Resources/Cards/"))
+                return;
+            var ti = (TextureImporter)assetImporter;
+            ti.isReadable = true;
+            ti.mipmapEnabled = false;
+            ti.npotScale = TextureImporterNPOTScale.None;
+            ti.textureCompression = TextureImporterCompression.Uncompressed;
+            ti.alphaIsTransparency = true;
         }
     }
 }

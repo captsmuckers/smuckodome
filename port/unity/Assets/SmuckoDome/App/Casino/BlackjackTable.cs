@@ -24,7 +24,7 @@ namespace SmuckoDome.App.Lobby
     /// hole card never leaves the server until Grandma turns it over. Messages go on the place's LED, never on the screen.
     /// The cards on the felt, the totals and the LED drawing are the client view (CAS-36, PC-ok).
     /// </summary>
-    public sealed class BlackjackTable : CasinoTable
+    public sealed partial class BlackjackTable : CasinoTable
     {
         public const long MinBet = 10, MaxBet = 250, StartBet = 25;
         public override string Id => BjTable.Id;
@@ -307,6 +307,5 @@ namespace SmuckoDome.App.Lobby
         public override void OnJoin(int pid) => Casino.ToPeer(pid, new BjStateWire { S = T.State() }, Delivery.Reliable);
 
         /// <summary>Client: the table's state (blackjack.gd _c_state; the cards are drawn by the view card).</summary>
-        public void OnState(BjStateMsg s) => Shown = s;
     }
 }

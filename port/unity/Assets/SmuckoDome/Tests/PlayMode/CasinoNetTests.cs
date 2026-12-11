@@ -10,6 +10,7 @@ using SmuckoDome.Core.Economy;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.Space;
 using UnityEngine;
 using UnityEngine.TestTools;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
@@ -906,6 +907,146 @@ namespace SmuckoDome.Tests.PlayMode
             finally
             {
                 Casino.Smoke = false;
+                foreach (var k in kids)
+                    k.Dispose();
+                Casino.LabChips = false;
+                Store.Banned.Clear();
+            }
+        }
+
+        /// <summary>casino_cards (P4-CAS-36; blackjack.gd:86-114, 509-712, cards.gd) through real clients: Gambler bets at
+        /// seat 2 and plays a hand by the server's button path. On his client the cards lie where card_xf puts them (Grandma's
+        /// hole card face down while he plays), his LED says YOUR TURN and his total, only his legal buttons are lit;
+        /// at the pay-out the hole card has turned over, the totals say WIN / PUSH / LOSE and so does his LED; Yardie,
+        /// who builds the casino mid-hand, gets the same cards laid out at once (no animation); the next hand sweeps the
+        /// cards into the discard rack.</summary>
+        [UnityTest]
+        public IEnumerator Felt()
+        {
+            Casino.LabChips = true;
+            Store.Banned.Clear();
+            Store.Keys.Clear();
+            var kids = new List<SessionPeer>();
+            var m = new Dictionary<string, object?>();
+            try
+            {
+                using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("lobby");
+                yield return srv.UntilTicks(() => gs.Mode is LobbyMode, 10, "the yard");
+                var y = (LobbyMode)gs.Mode!;
+                var A = y.Area;
+                var yc = DeadlineLabTests.Join(Port, "Yardie", kids);
+                var gc = DeadlineLabTests.Join(Port, "Gambler", kids);
+                int yid = 0, gid = 0;
+                yield return srv.UntilTicks(() =>
+                {
+                    yid = PidOf(srv, "Yardie");
+                    gid = PidOf(srv, "Gambler");
+                    return yid != 0 && gid != 0 && gs.PlayersByPeer.ContainsKey(gid) && gs.PlayersByPeer.ContainsKey(yid) && gc.Session.Mode is LobbyMode && yc.Session.Mode is LobbyMode;
+                }, 30, "both clients in the yard");
+                var gb = gs.PlayersByPeer[gid];
+                y.Respawn(gb, CasinoArea.DoorSpot());
+                yield return srv.WaitTicks(0.3);
+                A.GoIn(gb);
+                yield return srv.UntilTicks(() => A.Loaded.ContainsKey(gid) && AreaOf(gc).Casino != null, 15, "Gambler's casino");
+                var c = y.Casino!;
+                var gcas = AreaOf(gc).Casino!;
+                var T = c.Blackjack.T;
+                T.Rng = new SmuckoDome.Core.Rng.GodotRng(7);
+                T.Shoe = BlackjackRules.NewShoe(T.Rng);
+                c.WalletOf(gid)!.Chips = 1000;
+                y.Respawn(gb, BjSeats.SeatPos(2) + Vec3.UnitY);
+                yield return srv.WaitTicks(0.5);
+                string Bp(string bid)
+                {
+                    c.Btn.LabResetRate(gid);
+                    return c.Btn.Use(gid, "blackjack", bid);
+                }
+                m["bet"] = Bp("s2.kC") + Bp("s2.k2") + Bp("s2.k0") + Bp("s2.play");
+                // (every seated player has bet: the deal starts at once, blackjack.gd:160; BET IN 20 only flashes by)
+                yield return srv.UntilTicks(() => T.Phase == "play" && gcas.Blackjack.Shown?.Ph == "play", 10, "the deal");
+                yield return srv.WaitTicks(2.0);   // (the deal animates: 4 cards, 0.2 s apart, 0.32 s each)
+                var gbj = gcas.Blackjack;
+                var keys = new List<string>(gbj.Cards.Keys);
+                keys.Sort(string.CompareOrdinal);
+                m["cards"] = string.Join(",", keys);
+                double err = 0;
+                bool busy = false;
+                foreach (var kv in gbj.Cards)
+                {
+                    var want = kv.Key.StartsWith("d", StringComparison.Ordinal)
+                        ? BlackjackTable.CardPose(BjSeats.Seats, int.Parse(kv.Key.Substring(1)), gbj.Shown!.Dealer.Count)
+                        : BlackjackTable.CardPose(2, int.Parse(kv.Key.Substring(3)), gbj.Shown!.Seats[2].Cards.Count);
+                    err = Math.Max(err, (kv.Value.transform.position - want.position).magnitude + Quaternion.Angle(kv.Value.transform.rotation, want.rotation) / 1000f);
+                    busy |= kv.Value.Busy || kv.Value.Hidden;
+                }
+                m["card_pose_err"] = Math.Round(err, 4);
+                // blackjack.gd card_xf, independently: a hand of two is centred on its spot, STEP apart; Grandma's on hers, STEP_D
+                // apart; every card's top toward Grandma (a seat's toward the table's middle, hers toward -Z)
+                {
+                    var s0 = gbj.Cards["s2_0"].transform.position.ToGd();
+                    var s1 = gbj.Cards["s2_1"].transform.position.ToGd();
+                    var d0 = gbj.Cards["d0"].transform.position.ToGd();
+                    var d1 = gbj.Cards["d1"].transform.position.ToGd();
+                    var spot = BjSeats.Spot(2) + new Vec3(0, 0.0035f, 0);
+                    var dealer = L.At(BjSeats.Bj + new Vec3(0, (float)BjSeats.Top, -0.68f)) + new Vec3(0, 0.0035f, 0);
+                    var toMid = L.At(BjSeats.Bj) - BjSeats.Spot(2);
+                    toMid.Y = 0;
+                    var fwS = gbj.Cards["s2_0"].transform.forward.ToGd();
+                    var fwD = gbj.Cards["d0"].transform.forward.ToGd();
+                    m["hand_geometry"] = Vec3.Distance((s0 + s1) * 0.5f, spot) < 0.001f && Math.Abs(Vec3.Distance(s0, s1) - 0.115) < 0.001
+                        && Vec3.Distance((d0 + d1) * 0.5f, dealer) < 0.001f && Math.Abs(Vec3.Distance(d0, d1) - 0.17) < 0.001
+                        && Vec3.Dot(Vec3.Normalize(fwS), Vec3.Normalize(toMid)) > 0.999f && Vec3.Dot(fwD, new Vec3(0, 0, -1)) > 0.999f;
+                }
+                m["landed"] = !busy;
+                m["hole_down"] = gbj.Cards.TryGetValue("d1", out var hole) && hole.Face == -1;
+                var row = gbj.Shown!.Seats[2];
+                m["led_turn"] = gbj.Kps[2].Status == "YOUR TURN " + BlackjackRules.Points(row.Cards);
+                m["lit"] = gbj.ButtonLit("s2.stand") + " " + gbj.ButtonLit("s2.play") + " " + gbj.ButtonLit("s3.hit") + " " + gbj.ButtonLit("s2.k5");
+                m["total_mine"] = gbj.Totals[2].Text == BlackjackRules.Describe(row.Cards) || gbj.Totals[2].Text == "BLACKJACK!";
+                // Yardie builds the casino mid-hand: the cards are laid out at once
+                var yb = gs.PlayersByPeer[yid];
+                y.Respawn(yb, CasinoArea.DoorSpot());
+                yield return srv.WaitTicks(0.3);
+                A.GoIn(yb);
+                yield return srv.UntilTicks(() => A.Loaded.ContainsKey(yid) && AreaOf(yc).Casino?.Blackjack.Shown?.Ph == "play", 15, "Yardie's casino mid-hand");
+                var ybj = AreaOf(yc).Casino!.Blackjack;
+                bool laid = ybj.Cards.Count == gbj.Cards.Count;
+                foreach (var kv in ybj.Cards)
+                    laid &= !kv.Value.Busy && !kv.Value.Hidden;
+                m["joiner_laid_out"] = laid;
+                m["joiner_led"] = ybj.Kps[2].Status == "GAMBLER";
+                // stand: Grandma plays, the pay-out
+                m["stand"] = Bp("s2.stand");
+                yield return srv.UntilTicks(() => gbj.Shown?.Ph == "show", 15, "the pay-out");
+                yield return srv.WaitTicks(2.5);
+                m["hole_turned"] = gbj.Cards.TryGetValue("d1", out var h2) && h2.Face >= 0 && h2.Face == gbj.Shown!.Dealer[1];
+                string tot = gbj.Totals[2].Text;
+                m["total_show"] = tot.EndsWith("  WIN", StringComparison.Ordinal) || tot.EndsWith("  PUSH", StringComparison.Ordinal) || tot.EndsWith("  LOSE", StringComparison.Ordinal);
+                string led = gbj.Kps[2].Status;
+                m["led_show"] = led.StartsWith("WIN +", StringComparison.Ordinal) || led == "PUSH" || led == "LOSE";
+                m["grandma_total"] = gbj.Totals[BjSeats.Seats].Text.StartsWith("Grandma: ", StringComparison.Ordinal) && !gbj.Totals[BjSeats.Seats].Text.Contains("?");
+                // the next hand: the cards go into the discard rack
+                yield return srv.UntilTicks(() => gbj.Shown?.Ph == "bets", 20, "the next hand");
+                yield return srv.WaitTicks(1.5);
+                m["swept"] = gbj.Cards.Count == 0 && gcas.Root.GetComponentsInChildren<Card>().Length == 0;
+                m["card_sounds"] = Card.Sounds > 0;
+
+                bool ok = (string)m["bet"]! == "" && (string)m["cards"]! == "d0,d1,s2_0,s2_1"
+                    && (double)m["card_pose_err"]! < 0.001 && (bool)m["hand_geometry"]! && (bool)m["landed"]! && (bool)m["hole_down"]! && (bool)m["led_turn"]! && (string)m["lit"]! == "True False False True"
+                    && (bool)m["total_mine"]! && (bool)m["joiner_laid_out"]! && (bool)m["joiner_led"]! && (string)m["stand"]! == "" && (bool)m["hole_turned"]!
+                    && (bool)m["total_show"]! && (bool)m["led_show"]! && (bool)m["grandma_total"]! && (bool)m["swept"]! && (bool)m["card_sounds"]!;
+                m["ok"] = ok;
+                var d = new GdDict<string, object?>();
+                foreach (var kv in m)
+                    d[kv.Key] = kv.Value;
+                Debug.Log("PCLAB casino_cards " + GdJson.Stringify(d) + "   (Godot casino_cards: card_xf placement, the hole card face down, totals on the felt, "
+                    + "the LEDs per place, button_lit; a mid-hand joiner laid out)");
+                Assert.IsTrue(ok, "casino_cards: " + GdJson.Stringify(d));
+            }
+            finally
+            {
                 foreach (var k in kids)
                     k.Dispose();
                 Casino.LabChips = false;

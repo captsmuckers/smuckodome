@@ -225,6 +225,11 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>The client clock (results / pops; the area's frame steps it).</summary>
-        public void ClientTick(double dt) => _cl += dt;
+        public void ClientTick(double dt)
+        {
+            _cl += dt;
+            foreach (var t in Tables.Values())
+                t.ClientTick(dt);
+        }
     }
 }
