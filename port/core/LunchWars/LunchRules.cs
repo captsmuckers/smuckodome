@@ -107,6 +107,10 @@ namespace SmuckoDome.Core.LunchWars
         public readonly List<(int T, string Kind, int Pid)> PingsSent = new List<(int T, string Kind, int Pid)>();
         /// <summary>The jungle camps (LW-22 fills them; the ICE CREAM TRUCK is the last).</summary>
         public readonly List<LunchCamp> Camps = new List<LunchCamp>();
+        /// <summary>WOOF WES pid -> his pets.</summary>
+        public readonly GdDict<int, LunchPets> Pets = new GdDict<int, LunchPets>();
+        /// <summary>Labs: ICE CREAM TRUCKs beaten per team.</summary>
+        public readonly int[] TruckN = new int[2];
 
         public LunchRules(ILunchEngine engine, GodotGlobalRandom rng)
         {

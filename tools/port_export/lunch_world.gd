@@ -215,6 +215,12 @@ class Ent:
 	var linear_velocity := Vector3.ZERO
 	var mass := 20.0
 	var net_sync := true
+	var global_basis := Basis()
+	var angular_velocity := Vector3.ZERO:
+		set(v):
+			angular_velocity = v
+			if g != null:
+				g.rec(["spin", eid, v.y])
 	var state := 0:
 		set(v):
 			state = v
@@ -301,6 +307,10 @@ class Game:
 		for k in extra:
 			ex[k] = extra[k]
 		rec(["spawn_toy", t, look, str(u.name), v(pos), ex, owner, e.eid])
+		return e
+	func spawn_camp(ci: int, u: Dictionary, pos: Vector3):
+		var e = _ent(pos, float(u.mass))
+		rec(["spawn_camp", ci, str(u.name), v(pos), e.eid])
 		return e
 	func spawn_fort(t: int, pos: Vector3, _d: Dictionary):
 		var e = _ent(pos, 40.0)

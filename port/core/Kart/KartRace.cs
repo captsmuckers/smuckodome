@@ -54,6 +54,10 @@ namespace SmuckoDome.Core.Kart
         public double Lane, BotT = 2.0, BotHopCd;
         public double? Sk;
         public KartBotInput Inp;
+        /// <summary>kart_race.gd r["lab_sc"] (the track labs): null = not set; true = take every shortcut, false = none.</summary>
+        public bool? LabSc;
+        /// <summary>kart_race.gd r["lab_mv"] (kart_items): null = not set; the direction to drive (zero = stop, no hops).</summary>
+        public Vector2? LabMv;
     }
 
     /// <summary>What the race needs from the mode around it (the sounds, the announcements, the roster).</summary>
@@ -197,7 +201,11 @@ namespace SmuckoDome.Core.Kart
             }
         }
 
-        bool TrackLab() => false;   // kart_race.gd track_lab(): only in the kart labs
+        /// <summary>kart_race.gd track_lab(): a one-lap race on one track with 6 karts (kart_court / park / alley,
+        /// kart_track_&lt;id&gt;). The mode sets it.</summary>
+        public bool TrackLabOn;
+
+        bool TrackLab() => TrackLabOn;
 
         /// <summary>:1166-1201 _lap_done: lap time and best lap; the chime; the finish, the first CPU / human home.</summary>
         public void LapDone(KartRacer r)

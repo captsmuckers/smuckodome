@@ -70,6 +70,8 @@ namespace SmuckoDome.Core.Tests.LunchWars
         internal sealed class WEnt : WBody
         {
             public int GrabbersN;
+            /// <summary>The basis' yaw (Basis(UP, yaw)): set by lunch_steer's "face" op.</summary>
+            public float Yaw;
             public override int PeerId => 0;
             public override bool IsPlayer => false;
             public override List<object?> Ref => new List<object?> { "e", Eid };
@@ -291,6 +293,22 @@ namespace SmuckoDome.Core.Tests.LunchWars
             }
             public void ShowPingLocal(int kind, Vector3 at, int byPid) => Rec("show_ping", kind, V(at), byPid);
             public void PingRpc(int to, int kind, Vector3 at, int byPid) => Rec("c_ping", to, kind, V(at), byPid);
+
+            // ---- the toys' steering: Basis(UP, yaw).z is (sinf, 0, cosf); the yaw rate lands in a float32 vector
+            public Vector3 EntityForward(int eid)
+            {
+                float a = Entities[eid].Yaw;
+                return -new Vector3(MathF.Sin(a), 0f, MathF.Cos(a));
+            }
+            public void SetYawRate(int eid, double rate) => Rec("spin", eid, (double)(float)rate);
+
+            public int SpawnCampToy(int ci, LunchUnit u, Vector3 pos)
+            {
+                var e = Ent(pos, u.Mass);
+                e.IsToy = true;
+                Rec("spawn_camp", ci, u.Name, V(pos), e.Eid);
+                return e.Eid;
+            }
         }
 
         /// <summary>The heroes' mode: the rules and the engine (no pets: WOOF WES isn't in these sessions).</summary>
@@ -298,7 +316,7 @@ namespace SmuckoDome.Core.Tests.LunchWars
         {
             public LunchRules R = null!;
             public WEngine G = null!;
-            static Exception No() => new NotSupportedException("pets are LW-21's");
+
             public double Clock => R.Clock;
             public GdDict<int, double> KidHp => R.KidHp;
             public int TeamOf(int pid, int dflt) => R.Teams.Get(pid, dflt);
@@ -356,14 +374,14 @@ namespace SmuckoDome.Core.Tests.LunchWars
             public void AddZone(LunchZone z) => R.AddZone(z);
             public void HealToys(int t, Vector3 pos, double r, double amt) => R.HealToys(t, pos, r, amt);
             public int ToysNear(int t, Vector3 pos, double r) => R.ToysNear(t, pos, r);
-            public int WrecksNear(Vector3 pos, double r) => 0;
+            public int WrecksNear(Vector3 pos, double r) => R.WrecksNear(pos, r);
             public void Respawn(ILunchBody p, Vector3 at) => G.Respawn(p, at);
-            public void PetHeel(int pid) => throw No();
-            public string PetFetch(int pid, ILunchBody? tg, Vector3 spot, double dmg) => throw No();
-            public string PetTreat(int pid, double heal, double bite) => throw No();
-            public string PetRaise(int pid, int n, Vector3 pos) => throw No();
-            public string PetUlt(int pid, double secs, int dogs, ILunchBody? tg) => throw No();
-            public IReadOnlyList<long> PetCard(int pid) => throw No();
+            public void PetHeel(int pid) => R.PetHeel(pid);
+            public string PetFetch(int pid, ILunchBody? tg, Vector3 spot, double dmg) => R.PetFetch(pid, tg, spot, dmg);
+            public string PetTreat(int pid, double heal, double bite) => R.PetTreat(pid, heal, bite);
+            public string PetRaise(int pid, int n, Vector3 pos) => R.PetRaise(pid, n, pos);
+            public string PetUlt(int pid, double secs, int dogs, ILunchBody? tg) => R.PetUlt(pid, secs, dogs, tg);
+            public IReadOnlyList<long> PetCard(int pid) => R.PetCard(pid);
             public void OnCast(int pid, int slot) => G.OnCast(pid, slot);
             public void ChannelDone(ILunchBody p, LunchChan c) => R.ChannelDone(p, c);
             public void Pay(LunchWallet s, double cost) => R.Pay((LunchSlot)s, cost);
@@ -445,6 +463,12 @@ namespace SmuckoDome.Core.Tests.LunchWars
                 if (d.Sugar) o["sugar"] = true;
                 if (d.Rally != null) o["rally"] = d.Rally.Value;
                 if (d.RallyT != null) o["rally_t"] = d.RallyT.Value;
+                if (d.Pet) o["pet"] = true;
+                if (d.Frenzy != null) o["frenzy"] = d.Frenzy.Value;
+                if (d.FrenzyT != null) o["frenzy_t"] = d.FrenzyT.Value;
+                if (d.Camp != null) o["camp"] = d.Camp.Value;
+                if (d.Home != null) o["home"] = V(d.Home.Value);
+                if (d.AngryT != null) o["angry_t"] = d.AngryT.Value;
                 if (d.B.Valid)
                 {
                     o["stun"] = d.StunUntil ?? -1.0;

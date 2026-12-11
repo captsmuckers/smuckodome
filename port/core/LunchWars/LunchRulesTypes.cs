@@ -95,6 +95,16 @@ namespace SmuckoDome.Core.LunchWars
         void ShowPingLocal(int kind, Vector3 at, int byPid);
         /// <summary>A ping to one remote kid (_c_ping).</summary>
         void PingRpc(int to, int kind, Vector3 at, int byPid);
+
+        // ---- the toys' steering (the physics half is the engine's)
+        /// <summary>Where an entity faces: <c>-global_basis.z</c>.</summary>
+        Vector3 EntityForward(int eid);
+        /// <summary>The turn toward where a toy walks: <c>angular_velocity.y = rate</c>.</summary>
+        void SetYawRate(int eid, double rate);
+
+        // ---- the jungle
+        /// <summary>A camp monster's body (its look is the engine's): the new eid.</summary>
+        int SpawnCampToy(int ci, LunchUnit u, Vector3 pos);
     }
 
     /// <summary>
@@ -165,12 +175,36 @@ namespace SmuckoDome.Core.LunchWars
         public bool? All;
     }
 
-    /// <summary>A jungle camp (camps[i]): the side it's on, its toys, where (the rest comes with LW-22).</summary>
+    /// <summary>A jungle camp (camps[i]): {kind, side (-1 = the truck), pos, ids, back (clock it comes back), killer (team)}.</summary>
     public sealed class LunchCamp
     {
+        public string Kind = "";
         public int Side;
-        public List<int> Ids = new List<int>();
         public Vector3 Pos;
+        public List<int> Ids = new List<int>();
+        public double Back;
+        public int Killer = -1;
+    }
+
+    /// <summary>WOOF WES's pets (pets[pid]): BISCUIT's toy (0 = none), when he's back, the order, BIG BISCUIT's end, summons.</summary>
+    public sealed class LunchPets
+    {
+        public int Bis;
+        public double BisAt;
+        /// <summary>The current order; null = {}.</summary>
+        public LunchPetOrder? Order;
+        public double BigUntil;
+        public List<int> Units = new List<int>();
+    }
+
+    /// <summary>A pet order: fetch (tgt), guard (spot) or heel, until a clock. HasTgt / HasSpot: the keys there.</summary>
+    public sealed class LunchPetOrder
+    {
+        public string Kind = "";
+        public bool HasTgt;
+        public ILunchBody? Tgt;
+        public Vector3? Spot;
+        public double Until;
     }
 
     /// <summary>A team slot (lunch_wars.gd slots[t][i]): {pid, bot, name, wallet, inc, body, brain, send_t}.</summary>
@@ -236,6 +270,10 @@ namespace SmuckoDome.Core.LunchWars
         public bool Turret { get; init; }
         public double? Heal { get; init; }
         public double? Fly { get; init; }
+        /// <summary>A pet's kind (biscuit, big, dog, cat); null for every other unit.</summary>
+        public string? Kind { get; init; }
+        /// <summary>A camp that doesn't walk (the WASP NEST, the ICE CREAM TRUCK).</summary>
+        public bool Still { get; init; }
     }
 
     /// <summary>A SEND (TOY CHEST button): units = [[look, tier, count]], cost, inc (allowance a tick for good), at (unlock clock).</summary>

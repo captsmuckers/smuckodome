@@ -150,6 +150,11 @@ namespace SmuckoDome.Core.Kart
         /// a track's own list is empty here unless it has fixed ones (Back Alley's truck).</summary>
         public virtual List<(Vector2 C, double R)> Obstacles() => new List<(Vector2, double)>();
 
+        /// <summary>The engine's live obstacles (court.gd / park.gd / kit.gd obstacles(): Dad's van, the park mower, the
+        /// crossers, where their props are now); when set, the CPU driver steers round these instead of
+        /// <see cref="Obstacles"/>. A fresh list per call.</summary>
+        public Func<List<(Vector2 C, double R)>>? LiveObstacles;
+
         /// <summary>CPU karts: wait here for now? (closed doors ahead...)</summary>
         public virtual bool BotHold(Vector2 p) => false;
 
