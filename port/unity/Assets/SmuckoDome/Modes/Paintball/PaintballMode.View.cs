@@ -220,6 +220,15 @@ namespace SmuckoDome.Modes.Paintball
                 g.Go.SetActive(st != null && !isOut && p.Knocked <= 0.0);
                 bool crouch = st != null && (st.Fl & 4) != 0 && !isOut;
                 g.Go.transform.localPosition = new Vec3(0.36f, crouch ? -0.05f : 0.28f, -0.32f).ToUnity();
+                // paintball.gd:2458-2465: the crouch pose through the body's anim_override (taken off when standing)
+                if (crouch && p.Knocked <= 0.0)
+                {
+                    string anim = p.Anim.Speed > 0.6 ? "crouch-walk" : "crouch";
+                    if (!(p.Meta.TryGetValue("anim_override", out var ov) && ov as string == anim))
+                        p.Meta["anim_override"] = anim;
+                }
+                else if (p.Meta.ContainsKey("anim_override"))
+                    p.Meta.Remove("anim_override");
             }
         }
 

@@ -263,6 +263,53 @@ namespace SmuckoDome.Game.Entities
 
         public override void Step(double dt)
         {
+            StepBody(dt);
+            AnimTick(dt);
+        }
+
+        /// <summary>player.gd:318 _animate(dt), after the step on every peer that draws the body (none on a dedicated
+        /// server: Godot's _visual is null there): the clip choice and the state sounds.</summary>
+        public readonly PlayerAnim Anim = new PlayerAnim();
+        int _sndFlags;
+
+        /// <summary>The flags the choice reads. Climb / mantle are bits 30 / 29 here (PlayerBody.Kin), Godot's 32.</summary>
+        public PlayerAnim.Flags AnimFlags => new PlayerAnim.Flags
+        {
+            Grab = (NetFlags & 1) != 0, Ko = (NetFlags & 2) != 0, Slap = (NetFlags & 4) != 0, Out = (NetFlags & 8) != 0,
+            Seated = (NetFlags & 16) != 0, Climb = (NetFlags & ((1 << 30) | (1 << 29))) != 0, Platformer = (NetFlags & 128) != 0,
+        };
+
+        void AnimTick(double dt)
+        {
+            if (Game == null || Game.Roster == null || Game.Roster.Dedicated || !Valid)
+                return;
+            var pos = Position;
+            var dvel = Anim.Tick(dt, pos, AnimFlags, AirGround, Meta.TryGetValue("anim_override", out var ov) ? ov as string : null, out double impact);
+            if (impact > 0.0)
+                Audio.AudioSystem.Impact(pos, impact, 60.0);
+            // player.gd:2296-2309: sounds from state changes (net_flags is what gets synced, so the same on every peer)
+            int rise = NetFlags & ~_sndFlags & 0xFF;
+            _sndFlags = NetFlags & 0xFF;
+            var at = pos + Vec3.UnitY * 0.6f;
+            if ((rise & 4) != 0)
+                Audio.AudioSystem.At("slap", at, 0.9);
+            if ((rise & 1) != 0)
+                Audio.AudioSystem.At("grab", at, 0.6);
+            if ((rise & 2) != 0)
+                Audio.AudioSystem.At("oof", at, 1.0);
+            if (dvel.Y > 3.5f && Anim.SndV.Y > 3.0f && (NetFlags & 16) == 0)
+                Audio.AudioSystem.At("jump", pos, 0.55);
+        }
+
+        /// <summary>player.gd:2372-2374 _air_pose's ray: 1.05 m down from the drawn body on layers 1 | 2.</summary>
+        bool AirGround()
+        {
+            var at = DrawnPosition;
+            return Game.Physics.Ray(at, at - Vec3.UnitY * 1.05f, 1u | 2u, new[] { Eid }) != null;
+        }
+
+        void StepBody(double dt)
+        {
             _frame++;
             if (Puppet)
             {
