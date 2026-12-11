@@ -155,17 +155,15 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest] public IEnumerator DogMatch() => Run("paintball_dog", 700);
         [UnityTest] public IEnumerator Net() => Run("paintball_net", 700);
         [UnityTest] public IEnumerator MapBackyard() => Run("paintball_map_backyard", 600, "backyard");
-        /// <summary>paintball_map_culdesac: everything Godot's lab asserts except max_stuck_s &lt; 8. Known gap (PHASE2.md physics
-        /// parity): at the house's front door a bot pushing diagonally into the jamb slides along the wall in Unity's
-        /// KinematicMover (no wall friction), so pb_bots' "moved &lt; 0.6 dt" stuck test never fires its unstick; Godot's rigid
-        /// body stops against the wall and unsticks (Godot 3.6-5.1 s over five runs, Unity 8.5 s, same doorway).</summary>
+        /// <summary>paintball_map_culdesac, with Godot's bound max_stuck_s &lt; 8 (the default check). It was relaxed to 10 while
+        /// the waypoint links were cached on the first tick, before the house walls reached the physics scene (PHASE2.md).</summary>
         [UnityTest] public IEnumerator MapCuldesac() => Run("paintball_map_culdesac", 600, "culdesac", false, m =>
         {
             var L = m.LabM;
             Assert.IsTrue(m.S.Winner >= 0 && m.S.HitsLanded > 0 && m.S.OutsBy.Count > 0, "a match with hits and outs");
             Assert.GreaterOrEqual(Convert.ToInt64(L["n_rounds"]), 2L);
             Assert.GreaterOrEqual(Convert.ToInt64(L["cover_reached"]), 2L);
-            Assert.Less(Convert.ToDouble(L["max_stuck_s"]), 10.0, "stuck (Godot's bound is 8: the door gap above)");
+            Assert.Less(Convert.ToDouble(L["max_stuck_s"]), 8.0, "stuck (Godot's bound)");
         });
         [UnityTest] public IEnumerator MapPark() => Run("paintball_map_park", 800, "park");
         [UnityTest] public IEnumerator MapSite() => Run("paintball_map_site", 700, "site");

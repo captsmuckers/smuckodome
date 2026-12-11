@@ -616,11 +616,16 @@ These answer every **verify** above; file:line refer to the FishNet package root
   - **Bridge3v3** (bridge_3v3, bots): without the phantom zone table (Unity's stand-in box for Godot's collision-less
     Build.model table), BLUE places 3 of 4 pieces (RED built at 10.67 s, RED wins); Godot builds both (9.42 / 12.92 s).
   - Also in the batch: the sofa tilt, the plank-edge climb, Siege's fort snap drift / hut recliners / toilet bucket query.
-  - **Paintball map_culdesac** (bots, 4v4): a bot inside a house heading for the street cuts the front-door waypoint
-    (pb_bots pops it within 0.9 m, as Godot does) and pushes diagonally into the jamb. Unity's KinematicMover slides it
-    along the wall (z jitters ~1 m/s, no wall friction), so pb_bots' stuck test (moved < 0.6 dt) never fires its unstick:
-    max_stuck 8.5 s (Godot's bound 8). Godot's rigid body stops against the wall and unsticks: 3.6-5.1 s over five runs,
-    twice at the same door. The test asserts the rest of the lab and stuck < 10 s.
+  - **Paintball map_culdesac: CLOSED (VM, 2026-12-10), not a physics gap.** Godot traced with the same per-tick log: its
+    bots loop at a door the same way and slide along the wall at the same speed (the crisp controller's equilibrium:
+    0.35 m/s for a 0.1 stick component into the wall, 1.1 m/s for 0.3, the same in a hand model of CrispMove; Godot's
+    body is slick while walking, so no wall friction there either). The real cause: pb_bots caches the waypoint links
+    on the first bot think, and on that first tick Unity's PhysicsScene still had the new level colliders at a stale
+    pose (auto sync off; Godot places a body before it enters the tree). Unity's link table let the inside front-door
+    point (-9,0,0) link straight through the wall to the street (65, 69), so bots popped the door point and pushed
+    into the wall next to the door at a 20-25 deg angle, over and over (stuck 8.5 s). Fix: GameSession syncs
+    transforms after BuildStatic and after the load's spawns. Links then match Godot's (bar a few long ones); stuck
+    3.1 s (Godot 2.6-5.5). The test asserts Godot's < 8 again.
 ## Owner answers (2026-12-09)
 1. **Slice game:** Sprinkler Jump is fine.
 2. **Distribution:** Steam is the target, but approval may take a month or two, so Claude decided the interim:
