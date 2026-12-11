@@ -73,7 +73,7 @@ namespace SmuckoDome.Game.Economy
         public void Read(NetReader r)
         {
             Coins = r.Long(); Chips = r.Long(); Earned = r.Long(); Msg = r.String();
-            Owned.Clear();
+            Owned = new List<string>();   // (a fresh list: FishNetFacade reuses one message instance per type and WalletNet keeps it)
             int n = r.Int();
             for (int i = 0; i < n; i++) Owned.Add(r.String());
             Outfit = new GdDict<string, string>();

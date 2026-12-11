@@ -717,7 +717,11 @@ namespace SmuckoDome.App.Lobby
 
         // ------------------------------------------------------------------ client handlers (every peer with the casino)
 
-        public void OnMe(CasinoMeMsg m) => Me = m;
+        /// <summary>(a copy: FishNetFacade decodes every client message into one reused instance per type)</summary>
+        public void OnMe(CasinoMeMsg m) => Me = new CasinoMeMsg
+        {
+            Chips = m.Chips, In = m.In, SeatTid = m.SeatTid, SeatIdx = m.SeatIdx, Ban = m.Ban, Held = new GdDict<string, long>(m.Held),
+        };
 
         /// <summary>Client: the server let go of me (casino.gd _c_let_go). CAS-23 leaves the machine camera here.</summary>
         public void OnLetGo() => LetGosSeen++;
