@@ -92,10 +92,20 @@ namespace SmuckoDome.Game.World
         /// <summary>build.gd:418 fence_wall.</summary>
         public static void FenceWall(Transform parent, Vec3 size, Vec3 pos, Rgba? color = null)
             => Box(parent, size, pos, color ?? new Rgba(0.95f, 0.95f, 0.9f));   // TODO-L2: fence models on top
-        /// <summary>build.gd:514 wall: a wall from (x0, z0) to (x1, z1).</summary>
-        public static GameObject Wall(Transform parent, double x0, double z0, double x1, double z1, double baseY, double h, Rgba color, double thick = 0.3) => throw new NotImplementedException();
-        /// <summary>build.gd:521 ramp.</summary>
-        public static GameObject Ramp(Transform parent, double width, double length, double rise, Vec3 center, double yawDeg, Rgba color) => throw new NotImplementedException();
+        /// <summary>build.gd:514-517 wall: an axis-aligned wall between two XZ points.</summary>
+        public static GameObject Wall(Transform parent, double x0, double z0, double x1, double z1, double baseY, double h, Rgba color, double thick = 0.3)
+        {
+            double sx = Math.Max(Math.Abs(x1 - x0), thick);
+            double sz = Math.Max(Math.Abs(z1 - z0), thick);
+            return Box(parent, new Vec3((float)sx, (float)h, (float)sz), new Vec3((float)((x0 + x1) * 0.5), (float)(baseY + h * 0.5), (float)((z0 + z1) * 0.5)), color);
+        }
+        /// <summary>build.gd:521-524 ramp: a slab that rises toward local -Z (rotate with yaw_deg); center is the middle of the slope.</summary>
+        public static GameObject Ramp(Transform parent, double width, double length, double rise, Vec3 center, double yawDeg, Rgba color)
+        {
+            double slope = Math.Sqrt(length * length + rise * rise);
+            double ang = Math.Atan2(rise, length) * 180.0 / Math.PI;
+            return Box(parent, new Vec3((float)width, 0.2f, (float)slope), center, color, new Vec3((float)ang, (float)yawDeg, 0));
+        }
         /// <summary>build.gd:527 label: floating text (TextMeshPro 3D). Owner rule: prefer Board (a real sign) to floating text.</summary>
         public static GameObject? Label(Transform parent, string text, Vec3 pos, int size = 64, Rgba? color = null, bool billboard = true) => null;   // TODO-L2: 3D text
         /// <summary>build.gd:555 text_size / :562 fit_font (font size that fits a box, pixel size px).</summary>
