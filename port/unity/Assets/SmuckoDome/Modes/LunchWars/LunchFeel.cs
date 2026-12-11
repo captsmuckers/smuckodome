@@ -46,7 +46,7 @@ namespace SmuckoDome.Modes.LunchWars
         readonly Dictionary<int, (double Until, List<(Renderer R, Material[] Saved)> Saved)> _flash = new Dictionary<int, (double, List<(Renderer, Material[])>)>();
         readonly List<(AnimationState S, float Speed, double Until)> _stops = new List<(AnimationState, float, double)>();
         readonly Dictionary<int, (Transform Node, double T, double Amt, List<(Transform C, Vector3 S)> Base)> _squash = new Dictionary<int, (Transform, double, double, List<(Transform, Vector3)>)>();
-        sealed class Spark { public GameObject Go = null!; public Vector3 V; public double T, Life, Ring; public bool Pop, Fade; public Rgba C; }
+        sealed class Spark { public GameObject Go = null!; public Vector3 V; public double T, Life, Ring, Base; public bool Pop, Fade; public Rgba C; }
         readonly List<Spark> _sparks = new List<Spark>();
         sealed class Num { public TextMesh L = null!; public double T, Base, Dx; }
         readonly List<Num> _nums = new List<Num>();
@@ -288,6 +288,15 @@ namespace SmuckoDome.Modes.LunchWars
                 _sparks.Add(new Spark { Go = Prim(PrimitiveType.Cube, at, 0.07f * (float)size, mat), V = v, Life = Rf(0.16, 0.26) });
             }
             _sparks.Add(new Spark { Go = Prim(PrimitiveType.Sphere, at, 0.32f * (float)size, Mat(new Rgba(c.R, c.G, c.B, 0.4f), true)), Life = 0.14, Pop = true });
+        }
+
+        /// <summary>lunch_feel.gd 289-299 trail: a puff left behind a flying shot (fades in 0.18 s).</summary>
+        public void Trail(Vec3 at, Rgba c, double size)
+        {
+            if (_sparks.Count > 200)
+                return;
+            var go = Prim(PrimitiveType.Sphere, at, 0.14f * (float)size, Mat(new Rgba(c.R, c.G, c.B, 0.5f), true));
+            _sparks.Add(new Spark { Go = go, Life = 0.18, Fade = true, Base = 0.14 * size });
         }
 
         /// <summary>lunch_feel.gd 302-319 number: a billboard number that punches in, drifts up and fades in 1 s.</summary>
@@ -537,7 +546,7 @@ namespace SmuckoDome.Modes.LunchWars
                     tr.localScale = new Vector3(d, 0.01f, d);
                 }
                 else if (sp.Fade)
-                    tr.localScale = Vector3.one * (float)(1.0 - f2) * tr.localScale.x;
+                    tr.localScale = Vector3.one * (float)(sp.Base * (1.0 - f2));
                 else if (sp.Pop)
                     tr.localScale = Vector3.one * 0.32f * (float)(0.6 + f2);
                 else

@@ -68,6 +68,8 @@ namespace SmuckoDome.Modes.LunchWars
         public LunchRules R = null!;
         /// <summary>The combat feel (LunchFeel; null on a dedicated server).</summary>
         public LunchFeel? Feel;
+        /// <summary>Shots, ground zones and coin pops (LunchWorldFx; null on a dedicated server).</summary>
+        public LunchWorldFx? WorldFx;
         static readonly Rgba Hedge = new Rgba(0.2f, 0.45f, 0.18f);
         static readonly Rgba Gravel = new Rgba(0.5f, 0.47f, 0.42f);
         static readonly Rgba[] SendColors =
@@ -97,7 +99,10 @@ namespace SmuckoDome.Modes.LunchWars
             Scoring = new ModeScoring(this);
             NetSetup();   // (LW-27: the client state's two channels, LunchWarsMode.Net.cs)
             if (!Game.Roster.Dedicated)
+            {
                 Feel = LunchFeel.Attach(this);   // (LW-32 / 33: the combat feel, every window)
+                WorldFx = LunchWorldFx.Attach(this);   // (LW-38: shots, zones, coins)
+            }
         }
 
         bool IRosterView.IsBotClient(int pid) => Game.Roster.IsBot(pid);
