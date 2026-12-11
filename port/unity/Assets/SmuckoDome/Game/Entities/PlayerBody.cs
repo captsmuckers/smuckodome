@@ -62,6 +62,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary>player.gd:162 vehicle: the vehicle this player rides (null = on foot).</summary>
         public IVehicle? Vehicle => SeatedIn;
         public VehicleBody? SeatedIn { get; private set; }
+        /// <summary>The Kenney character drawn on this body (rig part a; null headless / without the model).</summary>
+        public CharacterRig? Rig;
         /// <summary>climb_pose.gd on this body (player.gd:2179).</summary>
         public ClimbPose? Pose;
         public object? Climbing => Mover != null && Mover.Climbing ? (object)Mover.S.Climb : null;
@@ -131,7 +133,12 @@ namespace SmuckoDome.Game.Entities
             Rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
             Meta["is_player"] = true;
             KinSetup(d);
-            Looks.Player(transform, Color, BodyH);
+            if (Looks.Draws && Rig == null)
+                Rig = CharacterRig.Build(transform, SmuckoDome.Core.Players.Looks.Resolve(Look, PName), BodyH);   // rig part (a)
+            if (Rig != null)
+                Rig.Attach(this);
+            else
+                Looks.Player(transform, Color, BodyH);   // (no model: the capsule people, as player.gd falls back)
             if (Pose == null)
                 Pose = ClimbPose.Attach(this);   // S-CLIMB-04: limbs while climbing / mantling (every peer)
         }

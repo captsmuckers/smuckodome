@@ -13,11 +13,14 @@ namespace SmuckoDome.Editor
     /// music.txt) and games/&lt;id&gt;/*.ogg into the git-ignored Assets/External/Resources/Audio/ with the same names, and
     /// writes Audio/manifest.txt ("event|clip" per line; games' own sounds as "games/&lt;id&gt;|clip"), which the runtime
     /// (Game/Audio/AudioSystem) loads through Resources. Only changed files are copied (size + time).
+    /// Also models/characters/*.glb into Assets/External/Resources/Models/characters/ (glTFast imports them: the player rig).
     /// </summary>
     [InitializeOnLoad]
     public static class AssetSync
     {
         public const string Dest = "Assets/External/Resources/Audio";
+        /// <summary>The Godot models/ tree's parts the port draws (models/characters: the player rig).</summary>
+        public const string ModelsDest = "Assets/External/Resources/Models";
 
         static AssetSync()
         {
@@ -66,6 +69,16 @@ namespace SmuckoDome.Editor
                         copied += Copy(f, Path.Combine(dest, "games", id, Path.GetFileName(f)));
                         manifest.Append("games/").Append(id).Append('|').Append(Path.GetFileNameWithoutExtension(f)).Append('\n');
                     }
+            // The character models (rig part a: glTFast imports the .glb, textures embedded) under Resources/Models.
+            string chars = Path.Combine(root, "models", "characters");
+            string mdest = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ModelsDest, "characters"));
+            if (Directory.Exists(chars))
+                foreach (var f in SortedFiles(chars, "*.glb"))
+                {
+                    string to = Path.Combine(mdest, Path.GetFileName(f));
+                    copied += Copy(f, to);
+                    copied += LegacyAnimations(to + ".meta");
+                }
             string mf = Path.Combine(dest, "manifest.txt");
             string text = manifest.ToString();
             if (!File.Exists(mf) || File.ReadAllText(mf) != text)
@@ -76,6 +89,36 @@ namespace SmuckoDome.Editor
             }
             return copied;
         }
+
+        /// <summary>glTFast's importer (com.unity.cloud.gltfast GltfImporter) defaults the editor import to Mecanim; the rig
+        /// plays legacy Animation clips (CrossFade, like Godot's AnimationPlayer). A new model gets a full meta with
+        /// animationMethod 1 (Legacy) before Unity first imports it; an existing one is switched (Unity reimports it).</summary>
+        static int LegacyAnimations(string meta)
+        {
+            if (!File.Exists(meta))
+            {
+                File.WriteAllText(meta, MetaTemplate.Replace("%GUID%", Guid.NewGuid().ToString("N")));
+                return 1;
+            }
+            string t = File.ReadAllText(meta);
+            if (t.Contains("animationMethod: 1"))
+                return 0;
+            var lines = t.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+                if (lines[i].TrimStart().StartsWith("animationMethod:", StringComparison.Ordinal))
+                    lines[i] = lines[i].Substring(0, lines[i].IndexOf('a')) + "animationMethod: 1";
+            File.WriteAllText(meta, string.Join("\n", lines));
+            return 1;
+        }
+
+        const string MetaTemplate = "fileFormatVersion: 2\nguid: %GUID%\nScriptedImporter:\n  internalIDToNameTable: []\n  externalObjects: {}\n"
+            + "  serializedVersion: 2\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
+            + "  script: {fileID: 11500000, guid: 715df9372183c47e389bb6e19fbc3b52, type: 3}\n"
+            + "  editorImportSettings:\n    generateSecondaryUVSet: 0\n"
+            + "  importSettings:\n    nodeNameMethod: 1\n    animationMethod: 1\n    generateMipMaps: 1\n    texturesReadable: 0\n"
+            + "    defaultMinFilterMode: 9729\n    defaultMagFilterMode: 9729\n    anisotropicFilterLevel: 1\n"
+            + "  instantiationSettings:\n    mask: -1\n    layer: 0\n    skinUpdateWhenOffscreen: 1\n    lightIntensityFactor: 1\n"
+            + "    sceneObjectCreation: 2\n  assetDependencies: []\n";
 
         static List<string> SortedDirs(string d)
         {
