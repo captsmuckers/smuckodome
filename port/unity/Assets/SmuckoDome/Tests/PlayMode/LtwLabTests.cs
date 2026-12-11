@@ -1,0 +1,77 @@
+using System;
+using System.Collections;
+using NUnit.Framework;
+using SmuckoDome.App;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Game;
+using SmuckoDome.Modes.TowerWars;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace SmuckoDome.Tests.PlayMode
+{
+    /// <summary>
+    /// LINE TOWER WARS labs (line_tower_wars.gd:3837-4135; P4-TW-40 / 44) on LtwMode + Core LtwRules, a host (pid 1)
+    /// ticked by hand at 60 Hz. Godot 4.7.2 headless --fixed-fps 60 (LAB_PORT 7872) numbers are in each test's text.
+    /// No simulation speed-up: the whole-match lab runs at 1x and is Slow.
+    /// </summary>
+    public class LtwLabTests
+    {
+        static IEnumerator Run(string lab, double maxSecs, Action<LtwMode> check, string godot)
+        {
+            TowerWarsModeBase.LabOverride = lab;
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(6), dedicated: false, modes: new ModeRegistry());
+                srv.Manual = true;
+                srv.Session.ServerLoadMode("ltw");
+                var m = (LtwMode)srv.Session.Mode!;
+                int ticks = 0;
+                while (!m.LabDone && ticks < maxSecs * 60 && srv.Session.Mode == m)
+                {
+                    for (int i = 0; i < 240 && !m.LabDone; i++, ticks++)
+                        srv.Session.Tick();
+                    yield return null;
+                }
+                Debug.Log("PCLAB " + lab + " " + GdJson.Stringify(m.LabM) + " game_s=" + (ticks / 60.0).ToString("F1") + "   (Godot: " + godot + ")");
+                Assert.IsTrue(m.LabDone, lab + " never reported: " + GdJson.Stringify(m.LabM));
+                check(m);
+            }
+            finally
+            {
+                TowerWarsModeBase.LabOverride = "";
+            }
+        }
+
+        static bool Ok(LtwMode m) => m.LabM.TryGetValue("ok", out var v) && v is bool b && b;
+
+        [UnityTest]
+        public IEnumerator LtwSend() => Run("ltw_send", 10, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "sent_ok, locked_refused, gold_after 76, income 14, queued_next 3, queued_self 0, payout 14, lane1_out, new_target 2, ok");
+
+        [UnityTest]
+        public IEnumerator LtwEcon() => Run("ltw_econ", 10, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "gnomes_sent 20, stock_left 0, refused out of stock (next in 1s), stock_refilled 2, victim_lives 18, sender_lives 22, catchup_gold 25, capped 40, ok");
+
+        [UnityTest]
+        public IEnumerator LtwPath() => Run("ltw_path", 150, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "row_built 10, row_refused 1, straight 17.0, maze_len 96.4, path_open, towers 80, gnome_walk_s 79.8, lives 19, ok");
+
+        [UnityTest]
+        public IEnumerator LtwKill() => Run("ltw_kill", 170, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "killed 29, lives 20, bounty 64, ok");
+
+        [UnityTest]
+        public IEnumerator LtwLoad() => Run("ltw_load", 45, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "lanes 16, ents 16, peak_creeps 72, peak_bytes 780, kbps_per_client 7.6, ok");
+
+        [UnityTest, Category("Slow")]
+        public IEnumerator LtwNet() => Run("ltw_net", 85, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "peak_pests 113, bytes_s 13301, ok");
+
+        /// <summary>A whole bot match at 1x (Godot runs it at 6x): a winner by elimination in 8-35 minutes, no clock.</summary>
+        [UnityTest, Category("Slow")]
+        public IEnumerator LtwBots() => Run("ltw_bots", 36 * 60, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "winner Lab, last yard standing, sim_min 16.1 (6x), outs 3, out_min [-1,9.5,13.2,16.1], tier_sends [243,78,8], towers [80,56,76,80]");
+    }
+}

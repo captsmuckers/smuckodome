@@ -411,6 +411,7 @@ namespace SmuckoDome.App
             { "deadline", typeof(SmuckoDome.Modes.Deadline.DeadlineMode) },
             { "kart", typeof(SmuckoDome.Modes.Kart.KartRaceMode) },
             { "lunch", typeof(SmuckoDome.Modes.LunchWars.LunchWarsMode) },
+            { "ltw", typeof(SmuckoDome.Modes.TowerWars.LtwMode) },
         };
 
         public bool Has(string id) => Modes.ContainsKey(id);
@@ -444,6 +445,7 @@ namespace SmuckoDome.App
             "deadline" => SmuckoDome.Modes.Deadline.DeadlineMode.MetaTable,
             "kart" => SmuckoDome.Modes.Kart.KartRaceMode.MetaTable,
             "lunch" => SmuckoDome.Modes.LunchWars.LunchWarsMode.MetaTable,
+            "ltw" => SmuckoDome.Modes.TowerWars.LtwMode.MetaTable,
             _ => null,   // TODO-L2: each ported mode's META
         };
         public IReadOnlyList<string> Ids => new List<string>(Modes.Keys);
