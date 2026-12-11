@@ -27,15 +27,13 @@ namespace SmuckoDome.App.Lobby
     /// - Seats (S-SEAT, casino.gd:1043-1112): sitting costs no entity; the body is frozen at the seat and put back every
     ///   tick, grabbing and slapping off; {use} stands you up; a slap knocks you off (the lounge seats are the hijinks spot).
     /// - Each player's own state (_c_me: chips, in, seat, ban, chips held per table) goes to them alone, when it changes.
-    /// The room built here is the shell (floor, walls, ceiling, the stairs and the landing); the dressing is CAS-12/13.
+    /// The room is <see cref="CasinoRoom"/> (layout.gd, CAS-12 / 13).
     /// </summary>
     public sealed class Casino
     {
         public const double SaveEvery = 5.0;
         public const int BetRate = 8;
         public const double BounceTime = 60.0;
-        static readonly Rgba Panel = new Rgba(0.36f, 0.2f, 0.12f), Wallpaper = new Rgba(0.18f, 0.32f, 0.24f), Carpet = new Rgba(0.42f, 0.08f, 0.12f),
-            Upper = new Rgba(0.12f, 0.09f, 0.1f);
 
         public readonly LobbyMode Mode;
         public readonly CasinoArea Area;
@@ -86,7 +84,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>casino.gd:109-256 build: the room, then every table (only the tables ported so far).</summary>
         public void Build()
         {
-            BuildRoom();
+            CasinoRoom.BuildAll(Root);   // (layout.gd build: CAS-12 / 13)
             Blackjack = new BlackjackTable();
             AddTable(Blackjack);
         }
@@ -100,32 +98,6 @@ namespace SmuckoDome.App.Lobby
             t.Root.SetParent(Root, false);
             t.Build();
             Tables[t.Id] = t;
-        }
-
-        /// <summary>layout.gd:306-404, the shell: the carpet on its slab, the panelled walls, the upper walls and the ceiling
-        /// (a closed box), the ramp up to the landing and the landing itself (the exit door's push bar is CasinoArea's).</summary>
-        void BuildRoom()
-        {
-            var c = L.C;
-            float hx = L.Half.X, hz = L.Half.Y, t = 0.3f, wallH = 3.2f, ceilH = 10.6f;
-            Bld.Box(Root, new Vec3(hx * 2 + 0.8f, 1.0f, hz * 2 + 0.8f), c + new Vec3(0, -0.5f, 0), Carpet);
-            foreach (float s in new[] { -1f, 1f })
-            {
-                Bld.Box(Root, new Vec3(hx * 2 + t * 2, wallH, t), c + new Vec3(0, wallH * 0.5f, s * (hz + t * 0.5f)), Wallpaper);
-                Bld.Box(Root, new Vec3(t, wallH, hz * 2), c + new Vec3(s * (hx + t * 0.5f), wallH * 0.5f, 0), Panel);
-                float up = ceilH - wallH;
-                Bld.Box(Root, new Vec3(hx * 2 + t * 2, up + 0.2f, t), c + new Vec3(0, wallH + up * 0.5f, s * (hz + t * 0.5f)), Upper);
-                Bld.Box(Root, new Vec3(t, up + 0.2f, hz * 2 + t * 2), c + new Vec3(s * (hx + t * 0.5f), wallH + up * 0.5f, 0), Upper);
-            }
-            Bld.Box(Root, new Vec3(hx * 2 + t * 4, t, hz * 2 + t * 4), c + new Vec3(0, ceilH + t * 0.5f, 0), Upper);
-            // the stairs: a ramp from RAMP_Z0 up to the landing at RAMP_Z1 (layout.gd:394-404; Build.ramp as a slanted slab)
-            float z0 = 5.4f, z1 = 10.4f, rampX = 1.5f, ln = z1 - z0, rise = (float)L.LandingY;
-            float ang = MathF.Atan2(rise, ln), slope = MathF.Sqrt(ln * ln + rise * rise), th = 0.2f;
-            var mid = c + new Vec3(0, rise * 0.5f, (z0 + z1) * 0.5f) - new Vec3(0, MathF.Cos(ang), -MathF.Sin(ang)) * (th * 0.5f);
-            Bld.Box(Root, new Vec3(rampX * 2, th, slope), mid, Panel, new Vec3(-ang * 180f / MathF.PI, 0, 0));
-            Bld.Box(Root, new Vec3(rampX * 2 + 1.0f, rise, hz - z1), c + new Vec3(0, rise * 0.5f, (z1 + hz) * 0.5f), Panel);
-            foreach (float sx in new[] { -1f, 1f })
-                Bld.Collider(Root, new Vec3(0.15f, 1.2f, ln), c + new Vec3(sx * (rampX + 0.1f), rise * 0.5f + 0.4f, (z0 + z1) * 0.5f));
         }
 
         public void ServerStart()
