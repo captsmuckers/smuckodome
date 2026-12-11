@@ -19,7 +19,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// cooked 5.02 s, burnt 12.0 s, 3 on the grill; cookout_window a in 1.03 s, d tray x -14.03 / peak 2.03, max_dv 4.11;
     /// cookout_topple a max_lean 0.21 / max_dv 3.62, d max_dv 1.23, b 0 left, c topple_dv 5.2; cookout_hands e charge
     /// 0.15, tray x -14.08; cookout_rules ok; cookout_bots burgers [3, 4], points [6, 8], resets [3, 1]; cookout_crowd
-    /// burgers [5, 2], max_ing 55, 6 v 6, 3 trays each, 4 orders. (Labs: LAB_PORT 7852, the client tests 7853.)
+    /// burgers [5, 2], max_ing 55, 6 v 6, 3 trays each, 4 orders. (Labs: LabPort +12, the client tests +13.)
     /// </summary>
     public class CookoutLineLabTests
     {
@@ -28,7 +28,7 @@ namespace SmuckoDome.Tests.PlayMode
             CookoutLineMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7852, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(12), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("cookout_line");
                 var m = (CookoutLineMode)srv.Session.Mode!;
@@ -75,14 +75,14 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator StateReachesClient()
         {
-            using var srv = SessionPeer.Server(7853, dedicated: true, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(13), dedicated: true, modes: new ModeRegistry());
             var node = NetNode.Client("cl_cook", allowMultiple: true);
             SessionPeer.RegisterAll(node.Facade);
             var r = new Roster(node.Facade) { LocalName = "Chef" };
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             using var cl = new SessionPeer(node, r, new ModeRegistry());
-            cl.Node.StartClient("127.0.0.1", 7853);
+            cl.Node.StartClient("127.0.0.1", LabPort.At(13));
             yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 1, 10, "the client registered");
             srv.Session.RequestMode("cookout_line");
             yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "cookout_line", 10, "the client loads cookout_line");

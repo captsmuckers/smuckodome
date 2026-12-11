@@ -15,7 +15,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// (_apply_size): a player-only ray across the court at 3 m stops at that size's hedge wall (x = hx) and no other; the
     /// net is a player-only wall at x 0 that world rays (rockets) pass; the court's top is at 0.06; the Pen's platform top is
     /// at PEN_Y with a 6 m radius, and shrinking it to 3 m lets a ray at 4.5 m down to the mud. The seed (a non-seeded lab:
-    /// 0) gives the Tab card "critter_court:0" with "Classic court" in its chip. (LAB_PORT 7849.)</summary>
+    /// 0) gives the Tab card "critter_court:0" with "Classic court" in its chip. (LabPort +9.)</summary>
     public class CritterCourtLabTests
     {
         /// <summary>A Critter Court lab as a host (pid 1) ticked by hand until it reports (game.gd lab_report).</summary>
@@ -24,7 +24,7 @@ namespace SmuckoDome.Tests.PlayMode
             CritterCourtMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7849, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(9), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("critter_court");
                 var m = (CritterCourtMode)srv.Session.Mode!;
@@ -67,7 +67,7 @@ namespace SmuckoDome.Tests.PlayMode
             CritterCourtMode.LabOverride = "critter_rocket";
             try
             {
-                using var srv = SessionPeer.Server(7849, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(9), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 var gs = srv.Session;
                 gs.ServerLoadMode("critter_court");
@@ -178,7 +178,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator Spawns()
         {
-            using var srv = SessionPeer.Server(7849, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(9), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             var gs = srv.Session;
             gs.ServerLoadMode("critter_court");
@@ -227,7 +227,7 @@ namespace SmuckoDome.Tests.PlayMode
             var kids = new System.Collections.Generic.List<SessionPeer>();
             try
             {
-                using var srv = SessionPeer.Server(7848, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(8), dedicated: false, modes: new ModeRegistry());
                 srv.Session.RequestMode("critter_court");
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is CritterCourtMode hm && hm.CoverProps.Count > 0, 15, "the host laid the cover");
                 var m = (CritterCourtMode)srv.Session.Mode!;
@@ -239,7 +239,7 @@ namespace SmuckoDome.Tests.PlayMode
                     r.StartClient();
                     node.Facade.Ready += r.SendRegister;
                     var cl = new SessionPeer(node, r, new ModeRegistry());
-                    cl.Node.StartClient("127.0.0.1", 7848);
+                    cl.Node.StartClient("127.0.0.1", LabPort.At(8));
                     kids.Add(cl);
                     return cl;
                 }

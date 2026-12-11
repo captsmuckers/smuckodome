@@ -16,7 +16,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// ph_step every small kind up to z ~-5.1; ph_wrong 1 wrong, stunned 1.5 s; ph_tag found 1, 0.65 s after release;
     /// ph_hide closest 2.65 m, host still, 2 taunts, 0 scrapes, props win; ph_taunt gaps 20.0 then 10.0;
     /// ph_rules ok (chair 12, fridge 90, back 60, stale move 0.55). ph_match hunters 3 rounds, 2 hunters, 19 disguises; ph_bots (Core PhBots P4-PH-05/06).
-    /// (Labs: LAB_PORT 7843, the client 7844.)</summary>
+    /// (Labs: LabPort +3, the client +4.)</summary>
     public class PropHuntLabTests
     {
         static IEnumerator Run(string lab, double maxSecs, Action<PropHuntMode>? check = null)
@@ -24,7 +24,7 @@ namespace SmuckoDome.Tests.PlayMode
             PropHuntMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7843, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(3), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("prop_hunt");
                 var m = (PropHuntMode)srv.Session.Mode!;
@@ -87,7 +87,7 @@ namespace SmuckoDome.Tests.PlayMode
             PropHuntMode.LabOverride = "ph_match";
             try
             {
-                using var srv = SessionPeer.Server(7843, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(3), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("prop_hunt");
                 var m = (PropHuntMode)srv.Session.Mode!;
@@ -131,7 +131,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PhNet()
         {
-            using var srv = SessionPeer.Server(7844, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(4), dedicated: false, modes: new ModeRegistry());
             srv.Session.RequestMode("prop_hunt");
             yield return NetHandshakeTests.Until(() => srv.Session.Mode is PropHuntMode, 10, "the host loaded the mode");
             var m = (PropHuntMode)srv.Session.Mode!;
@@ -141,7 +141,7 @@ namespace SmuckoDome.Tests.PlayMode
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             using var cl = new SessionPeer(node, r, new ModeRegistry());
-            cl.Node.StartClient("127.0.0.1", 7844);
+            cl.Node.StartClient("127.0.0.1", LabPort.At(4));
             yield return NetHandshakeTests.Until(() => cl.Session.Mode is PropHuntMode cm && cm.Cl != null && cm.Cl.Its.Count > 0, 20, "the client got the state");
             var cm = (PropHuntMode)cl.Session.Mode!;
             Debug.Log(GdFormat.F("PCLAB ph_net: server plan %s, client plan %s (built %d), its %d, client phase %s, scenery on the client %d",

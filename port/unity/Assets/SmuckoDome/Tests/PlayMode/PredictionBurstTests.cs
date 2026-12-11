@@ -101,7 +101,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator PredictedBurstNoLoss()
         {
             var modes = new PredictModes();
-            using var srv = SessionPeer.Server(7841, true, modes);
+            using var srv = SessionPeer.Server(LabPort.At(1), true, modes);
             srv.Session.RequestMode("predlab");
             var node = NetNode.Client("cl_Burst", allowMultiple: true);
             SessionPeer.RegisterAll(node.Facade);
@@ -110,7 +110,7 @@ namespace SmuckoDome.Tests.PlayMode
             node.Facade.Ready += r.SendRegister;
             using var cl = new SessionPeer(node, r, modes);
             using var relay = new BurstRelay();
-            int port = relay.Start(7841);
+            int port = relay.Start(LabPort.At(1));
             bool hold = false;
             cl.Session.LocalBot = (pid, t) => new InputFrame
             {

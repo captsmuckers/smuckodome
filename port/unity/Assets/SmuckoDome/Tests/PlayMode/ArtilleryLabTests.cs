@@ -18,7 +18,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// and the turn ends, airstrike 5 bombs / 5 booms, jump pack +9.94 m, plate solid; art_sudden sea up every turn, 1
     /// drowned, 3 rotations; art_practice starts over clean; art_ffa_2/4/6 1-2 winners (124 / 106 / 295 s).
     /// art_human: walked 1.84 m, jumped, grenade fuse 2 -> 2.02 s, idle turn 8.0 s; art_guard: all ten checks; art_net: see
-    /// ArtNet. (The labs share LAB_PORT 7839, art_net 7840.)</summary>
+    /// ArtNet. (The labs share LabPort +19, art_net +0.)</summary>
     public class ArtilleryLabTests
     {
         static IEnumerator Run(string lab, double maxSecs, Action<ArtilleryMode> check, Action<ArtilleryMode>? setup = null)
@@ -26,7 +26,7 @@ namespace SmuckoDome.Tests.PlayMode
             ArtilleryMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7839, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("artillery");
                 var m = (ArtilleryMode)srv.Session.Mode!;
@@ -88,7 +88,7 @@ namespace SmuckoDome.Tests.PlayMode
             var kids = new List<SessionPeer>();
             try
             {
-                using var srv = SessionPeer.Server(7840, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(0), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("artillery");
                 var m = (ArtilleryMode)srv.Session.Mode!;
@@ -100,7 +100,7 @@ namespace SmuckoDome.Tests.PlayMode
                     r.StartClient();
                     node.Facade.Ready += r.SendRegister;
                     var cl = new SessionPeer(node, r, new ModeRegistry());
-                    cl.Node.StartClient("127.0.0.1", 7840);
+                    cl.Node.StartClient("127.0.0.1", LabPort.At(0));
                     kids.Add(cl);
                 };
                 int ticks = 0;
@@ -132,14 +132,14 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator ArtClientTurn()
         {
-            using var srv = SessionPeer.Server(7840, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(0), dedicated: false, modes: new ModeRegistry());
             var node = SmuckoDome.Net.NetNode.Client("cl_ArtTurn", allowMultiple: true);
             SessionPeer.RegisterAll(node.Facade);
             var r = new Roster(node.Facade) { LocalName = "Turn" };
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             using var cl = new SessionPeer(node, r, new ModeRegistry());
-            cl.Node.StartClient("127.0.0.1", 7840);
+            cl.Node.StartClient("127.0.0.1", LabPort.At(0));
             yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 2, 10, "the client registered");
             srv.Session.RequestMode("artillery");
             yield return NetHandshakeTests.Until(() => srv.Session.Mode is ArtilleryMode && cl.Session.ModeId == "artillery", 10, "the client loads artillery");
@@ -179,7 +179,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator ArtillerySettings()
         {
             MemorySettings.Process.Clear();
-            using var srv = SessionPeer.Server(7839, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             srv.Session.ServerLoadMode("artillery");
             var store = srv.Session.PrematchN!.Store;

@@ -100,7 +100,7 @@ namespace SmuckoDome.Tests.PlayMode
             const double T = 8.6 + DeadlineTables.ReviveT + 0.6;
             int zid = -1;
             bool wall = false;
-            yield return DeadlineFlowLabTests.Run("deadline_pad", 60, 7863, m =>
+            yield return DeadlineFlowLabTests.Run("deadline_pad", 60, LabPort.At(3), m =>
             {
                 m.S.Stage = "lab";
                 var gs = (GameSession)m.Game;

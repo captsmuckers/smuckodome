@@ -46,7 +46,7 @@ namespace SmuckoDome.Tests.PlayMode
             try
             {
                 SessionPeer? s = null, c = null;
-                yield return Boot(7841, "siege", kids, (a, b) => { s = a; c = b; });
+                yield return Boot(LabPort.At(1), "siege", kids, (a, b) => { s = a; c = b; });
                 yield return new WaitForSecondsRealtime(0.6f);
                 var host = ModeHudView.Describe(s!.Session.LastHud);
                 var cl = ModeHudView.Describe(c!.Session.LastHud);
@@ -71,7 +71,7 @@ namespace SmuckoDome.Tests.PlayMode
             try
             {
                 SessionPeer? s = null, c = null;
-                yield return Boot(7842, "tug", kids, (a, b) => { s = a; c = b; });
+                yield return Boot(LabPort.At(2), "tug", kids, (a, b) => { s = a; c = b; });
                 yield return new WaitForSecondsRealtime(0.6f);
                 var host = ModeHudView.Describe(s!.Session.LastHud);
                 var cl = ModeHudView.Describe(c!.Session.LastHud);
@@ -95,7 +95,7 @@ namespace SmuckoDome.Tests.PlayMode
             try
             {
                 SessionPeer? s = null, c = null;
-                yield return Boot(7843, "paintball", kids, (a, b) => { s = a; c = b; });
+                yield return Boot(LabPort.At(3), "paintball", kids, (a, b) => { s = a; c = b; });
                 var m = (PaintballMode)s!.Session.Mode!;
                 var cm = (PaintballMode)c!.Session.Mode!;
                 int pid = c.Net.MyId;

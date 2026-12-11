@@ -61,7 +61,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator RoundSettings([ValueSource(nameof(GameIds))] string id)
         {
             MemorySettings.Process.Clear();
-            using var srv = SessionPeer.Server(7814, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(14), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             var m = new Dictionary<string, object>();
             var fails = new List<string>();
@@ -112,7 +112,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator TugSettings()
         {
             MemorySettings.Process.Clear();
-            using var srv = SessionPeer.Server(7861, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(1), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             srv.Session.ServerLoadMode("tug");
             var store = srv.Session.PrematchN!.Store;
@@ -141,7 +141,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator BridgeSettings()
         {
             MemorySettings.Process.Clear();
-            using var srv = SessionPeer.Server(7865, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(5), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             srv.Session.ServerLoadMode("bridge");
             var store = srv.Session.PrematchN!.Store;
@@ -172,7 +172,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator FireSettings()
         {
             MemorySettings.Process.Clear();
-            using var srv = SessionPeer.Server(7868, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(8), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             srv.Session.ServerLoadMode("fire");
             var store = srv.Session.PrematchN!.Store;

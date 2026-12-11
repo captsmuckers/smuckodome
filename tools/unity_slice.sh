@@ -4,7 +4,7 @@
 # are READY on the pre-match screen (bots always are), play the whole match (best of 3), get the results card and end
 # back in the yard. Pass: both clients log the same results card, both load the lobby again after it, the server
 # ran Sprinkler Jump, zero exceptions in any log.
-# Usage: LAB_PORT=7821 tools/unity_slice.sh [max_secs=420]      BUILD=1: build both first (as tools/unity_smoke.sh).
+# Usage: LAB_PORT=7851 tools/unity_slice.sh [max_secs=420]      BUILD=1: build both first (as tools/unity_smoke.sh).
 set -u
 cd "$(dirname "$0")/../port/unity"
 MAX=${1:-420}

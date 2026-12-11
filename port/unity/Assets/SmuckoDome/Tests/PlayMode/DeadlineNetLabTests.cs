@@ -24,7 +24,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// started a --join process with --fake-lag): deadline_gunfeel (games/deadline/gunfeel_lab.gd, card P4-DL-65: the
     /// S-SHOOT acceptance gate) and the seed net halves (card 62). The client's frames come from
     /// GameSession.LocalBot (raw keyboard / mouse bits through the mode's LocalInputBits, so its own gun runs on the
-    /// frame of the press exactly as a person's would) with a scripted camera (DeadlineMode.LabCam). LAB_PORT 7860-7869.
+    /// frame of the press exactly as a person's would) with a scripted camera (DeadlineMode.LabCam). LabPort +0..+9.
     /// </summary>
     public class DeadlineNetLabTests
     {
@@ -87,14 +87,14 @@ namespace SmuckoDome.Tests.PlayMode
             var res = new GdDict<string, object?>();
             try
             {
-                using var srv = SessionPeer.Server(7860, dedicated: true, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(0), dedicated: true, modes: new ModeRegistry());
                 srv.Session.RequestMode("deadline");
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is DeadlineMode, 10, "the mode loaded");
                 var m = (DeadlineMode)srv.Session.Mode!;
                 using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("60,10,0", new GodotRng(65))!);
-                int relay = proxy.StartManual("127.0.0.1", 7860);
+                int relay = proxy.StartManual("127.0.0.1", LabPort.At(0));
                 srv.PumpEachTick(proxy);   // (the relay on game time: see SessionPeer.PumpEachTick)
-                var cl = DeadlineLabTests.Join(7860, "Gunner", kids, relay);
+                var cl = DeadlineLabTests.Join(LabPort.At(0), "Gunner", kids, relay);
                 yield return NetHandshakeTests.Until(() => cl.Session.Mode is DeadlineMode cm && cm.Cl != null, 30, "the client loaded the mode");
                 var c = (DeadlineMode)cl.Session.Mode!;
                 TickClocks(srv, m, cl, c);
@@ -321,14 +321,14 @@ namespace SmuckoDome.Tests.PlayMode
             var res = new GdDict<string, object?>();
             try
             {
-                using var srv = SessionPeer.Server(7861, dedicated: true, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(1), dedicated: true, modes: new ModeRegistry());
                 srv.Session.RequestMode("deadline");
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is DeadlineMode, 10, "the mode loaded");
                 var m = (DeadlineMode)srv.Session.Mode!;
                 using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("120,20,0", new GodotRng(66))!);
-                int relay = proxy.StartManual("127.0.0.1", 7861);
+                int relay = proxy.StartManual("127.0.0.1", LabPort.At(1));
                 srv.PumpEachTick(proxy);   // (the relay on game time: see SessionPeer.PumpEachTick)
-                var cl = DeadlineLabTests.Join(7861, "Human", kids, relay);
+                var cl = DeadlineLabTests.Join(LabPort.At(1), "Human", kids, relay);
                 yield return NetHandshakeTests.Until(() => cl.Session.Mode is DeadlineMode cm && cm.Cl != null, 30, "the client loaded the mode");
                 var c = (DeadlineMode)cl.Session.Mode!;
                 TickClocks(srv, m, cl, c);
@@ -641,7 +641,7 @@ namespace SmuckoDome.Tests.PlayMode
             DeadlineMode.LabStartHook = mm => mm.S.Stage = "lab";
             var kids = new List<SessionPeer>();
             var f = new List<string>();
-            ushort port = (ushort)(lab == "deadline_box_start" ? 7862 : lab == "deadline_perk_shuffle" ? 7863 : 7864);
+            ushort port = (ushort)(lab == "deadline_box_start" ? LabPort.At(2) : lab == "deadline_perk_shuffle" ? LabPort.At(3) : LabPort.At(4));
             try
             {
                 using var srv = SessionPeer.Server(port, dedicated: false, modes: new ModeRegistry());

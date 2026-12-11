@@ -19,7 +19,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator ClientKeyboardWalksItsBodyOnTheServer()
         {
-            using var srv = SessionPeer.Server(7832);
+            using var srv = SessionPeer.Server(LabPort.At(12));
             using var cl = SessionPeer.Client("Walker");
             var lab = new LabRunner(srv);
             srv.Session.ServerLoadMode("netlab");
@@ -36,7 +36,7 @@ namespace SmuckoDome.Tests.PlayMode
             var kb = InputSystem.AddDevice<Keyboard>();
             try
             {
-                cl.Node.StartClient("127.0.0.1", 7832);
+                cl.Node.StartClient("127.0.0.1", LabPort.At(12));
                 yield return NetHandshakeTests.Until(() => cl.Net.MyId != 0 && cl.Session.PlayersByPeer.ContainsKey(cl.Net.MyId), 5, "own body on the client");
                 int pid = cl.Net.MyId;
                 var body = (PlayerBody)srv.Session.PlayersByPeer[pid];

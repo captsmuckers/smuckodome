@@ -15,7 +15,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// BumperBall / BumperFloor, ball vehicles (S-VEH), as a host (pid 1) ticked by hand, and a real client. Godot 4180e4f7
     /// baselines (headless, --fixed-fps 60): bumper_knock plain 2.16, dash 5.37, braced 1.73, headon 2.71 m; bumper_pies
     /// ball speed 5.16, credited; bumper_stages tramp, deck, pool (3 rounds); bumper_overtime one winner, 3.7 s; pool / tramp /
-    /// deck / big: one winner after 4 rounds, 20-45 knock-offs. (The labs share LAB_PORT 7839.)</summary>
+    /// deck / big: one winner after 4 rounds, 20-45 knock-offs. (The labs share LabPort +19.)</summary>
     public class BumperLabTests
     {
         static IEnumerator Run(string lab, double maxSecs, Action<BumperMode> check)
@@ -23,7 +23,7 @@ namespace SmuckoDome.Tests.PlayMode
             BumperMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7839, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("bumper");
                 var m = (BumperMode)srv.Session.Mode!;
@@ -63,14 +63,14 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator BumperNet()
         {
-            using var srv = SessionPeer.Server(7840, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(0), dedicated: false, modes: new ModeRegistry());
             var node = SmuckoDome.Net.NetNode.Client("cl_Bm", allowMultiple: true);
             SessionPeer.RegisterAll(node.Facade);
             var r = new Roster(node.Facade) { LocalName = "Bm" };
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             using var cl = new SessionPeer(node, r, new ModeRegistry());
-            cl.Node.StartClient("127.0.0.1", 7840);
+            cl.Node.StartClient("127.0.0.1", LabPort.At(0));
             yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 2, 10, "the client registered");
             srv.Session.RequestMode("bumper");
             yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "bumper", 10, "the client loads the arenas");

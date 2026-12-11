@@ -15,7 +15,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// P4-S-RM-01 engine side: a dedicated room (FishNet server + Roster) with RoomBeatNode, against a stand-in manager
     /// socket on 127.0.0.1 (the real manager logic is checked against these exact bodies in port/tests/Net/RoomBeatTests).
     /// The room beats with its players, forwards log lines, quits on {"op":"close"} and after --idle-exit alone.
-    /// Ports: the VM's LAB range 7860-7869.
+    /// Ports: LabPort +0..+9.
     /// </summary>
     public class RoomBeatTests
     {
@@ -62,10 +62,10 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator BeatsWithPlayersAndClosesOnRequest()
         {
-            const ushort port = 7861;
-            using var mgr = new FakeManager(7860);
+            ushort port = LabPort.At(1);
+            using var mgr = new FakeManager(LabPort.At(0));
             using var srv = NetHandshakeTests.MakeServer(port);
-            var a = Args(port, 7860, 0, "pw");
+            var a = Args(port, LabPort.At(0), 0, "pw");
             srv.Roster.RoomName = a.Room;
             srv.Roster.RoomPass = a.Pass;
             string quit = "";
@@ -92,7 +92,7 @@ namespace SmuckoDome.Tests.PlayMode
             var beats = mgr.Beats();
             Assert.GreaterOrEqual(beats.Count, 4, "a beat right away, then every 2 s");
             Assert.IsTrue(RoomBeat.TryParse(beats[0], out int p0, out string n0, out var names0, out string m0, out bool l0, out string v0, out int max0));
-            Assert.AreEqual(7861, p0);
+            Assert.AreEqual(LabPort.At(1), p0);
             Assert.AreEqual("Den", n0);
             Assert.AreEqual(0, names0.Count);
             Assert.AreEqual("THE YARD", m0);
@@ -119,10 +119,10 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator IdleExitWhenNobodyComes()
         {
-            const ushort port = 7863;
-            using var mgr = new FakeManager(7862);
+            ushort port = LabPort.At(3);
+            using var mgr = new FakeManager(LabPort.At(2));
             using var srv = NetHandshakeTests.MakeServer(port);
-            var a = Args(port, 7862, 1);
+            var a = Args(port, LabPort.At(2), 1);
             srv.Roster.RoomName = a.Room;
             string quit = "";
             using var room = new RoomBeatNode(a, port, srv.Roster, "dev", () => "", why => quit = why);
@@ -142,8 +142,8 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator NoManagerNoIdleIsInactive()
         {
-            using var srv = NetHandshakeTests.MakeServer(7864);
-            using var room = new RoomBeatNode(LaunchArgs.Parse(new[] { "--server", "--port=7864" }), 7864, srv.Roster, "dev", () => "", _ => Assert.Fail("quit"));
+            using var srv = NetHandshakeTests.MakeServer(LabPort.At(4));
+            using var room = new RoomBeatNode(LaunchArgs.Parse(new[] { "--server", $"--port={LabPort.At(4)}" }), LabPort.At(4), srv.Roster, "dev", () => "", _ => Assert.Fail("quit"));
             Assert.IsFalse(room.Active);
             for (int i = 0; i < 30; i++)
             {

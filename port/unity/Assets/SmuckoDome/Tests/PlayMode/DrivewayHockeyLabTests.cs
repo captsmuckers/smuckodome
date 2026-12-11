@@ -44,14 +44,14 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
-        [UnityTest] public IEnumerator HockeyShot() => Run("hockey_shot", 7824, 40, m =>
+        [UnityTest] public IEnumerator HockeyShot() => Run("hockey_shot", LabPort.At(4), 40, m =>
         {
             for (int i = 0; i < 4; i++)
                 Assert.GreaterOrEqual((double)m.LabM["aim" + i + "_m"]!, 2.5);
             Assert.GreaterOrEqual((double)m.LabM["dribble_carried_m"]!, 3.0);
         });
 
-        [UnityTest] public IEnumerator HockeyGoal() => Run("hockey_goal", 7825, 60, m =>
+        [UnityTest] public IEnumerator HockeyGoal() => Run("hockey_goal", LabPort.At(5), 60, m =>
         {
             Assert.AreEqual("RED 1-0", m.LabM["step0"]);
             Assert.AreEqual("BLUE 1-1", m.LabM["step1"]);
@@ -59,7 +59,7 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(true, m.LabM["round_over"]);
         });
 
-        [UnityTest] public IEnumerator HockeyRules() => Run("hockey_rules", 7828, 40, m =>
+        [UnityTest] public IEnumerator HockeyRules() => Run("hockey_rules", LabPort.At(8), 40, m =>
         {
             Assert.AreEqual(true, m.LabM["assist_near_pulled"]);
             Assert.AreEqual(false, m.LabM["assist_far_pulled"]);
@@ -67,7 +67,7 @@ namespace SmuckoDome.Tests.PlayMode
         });
 
         /// <summary>hockey_bots: the host and 7 filler bots (4 v 4) play a whole match; it finishes with goals.</summary>
-        [UnityTest] public IEnumerator HockeyBots() => Run("hockey_bots", 7829, 600, m =>
+        [UnityTest] public IEnumerator HockeyBots() => Run("hockey_bots", LabPort.At(9), 600, m =>
         {
             Assert.AreEqual(8L, m.LabM["players"]);
             Assert.GreaterOrEqual((long)m.LabM["shots"]!, 20L);

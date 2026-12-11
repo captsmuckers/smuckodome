@@ -14,11 +14,11 @@ namespace SmuckoDome.Tests.PlayMode
 {
     /// <summary>
     /// scripts/modes/paintball.gd + pb_lab.gd as a hand-ticked host (cards P4-PB-08..23). Each lab runs until its
-    /// lab_report (LabDone) or a cap, prints its LabM as a PCLAB line and asserts ok. LAB_PORT 7845.
+    /// lab_report (LabDone) or a cap, prints its LabM as a PCLAB line and asserts ok. LabPort +5.
     /// </summary>
     public class PaintballLabTests
     {
-        const int Port = 7845;
+        static readonly ushort Port = LabPort.At(5);
 
         static PaintballMode Load(SessionPeer srv, string lab, string map = "")
         {

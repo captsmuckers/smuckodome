@@ -16,7 +16,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// ys_bank banked 90 = TV worth, speed 4.9 empty / 2.48 with the TV (ratio 0.51); ys_steal guard held, 20 raided and
     /// stolen, snatched 1; ys_check 15 blankets, late spot gap 3.5, Barb skips the flamingo, the leaver's blanket goes;
     /// ys_overtime 1 overtime, 2.8 s, one winner; ys_match 8 players, 2 rounds, $570 banked, 7 Barb buys, 10 halved, 2 rains;
-    /// ys_big 16 players, 3 rounds, $1900 banked. (The labs share LAB_PORT 7839: they run one after another.)</summary>
+    /// ys_big 16 players, 3 rounds, $1900 banked. (The labs share LabPort +19: they run one after another.)</summary>
     public class YardSaleLabTests
     {
         static IEnumerator Run(string lab, double maxSecs, Action<YardSaleMode> check)
@@ -24,7 +24,7 @@ namespace SmuckoDome.Tests.PlayMode
             YardSaleMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7839, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("yard_sale");
                 var m = (YardSaleMode)srv.Session.Mode!;
@@ -62,14 +62,14 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator YsNet()
         {
-            using var srv = SessionPeer.Server(7840, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(0), dedicated: false, modes: new ModeRegistry());
             var node = SmuckoDome.Net.NetNode.Client("cl_Ys", allowMultiple: true);
             SessionPeer.RegisterAll(node.Facade);
             var r = new Roster(node.Facade) { LocalName = "Ys" };
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             using var cl = new SessionPeer(node, r, new ModeRegistry());
-            cl.Node.StartClient("127.0.0.1", 7840);
+            cl.Node.StartClient("127.0.0.1", LabPort.At(0));
             yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 2, 10, "the client registered");
             srv.Session.RequestMode("yard_sale");
             yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "yard_sale", 10, "the client loads the yard");

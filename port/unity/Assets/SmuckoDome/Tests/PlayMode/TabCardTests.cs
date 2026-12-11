@@ -8,7 +8,7 @@ using UnityEngine.TestTools;
 namespace SmuckoDome.Tests.PlayMode
 {
     /// <summary>S-FW: mode.gd tab_card() as ModeBase.TabCard (hud.gd:696-704): a mode with no card of its own shows its META
-    /// card; a mode's own non-null card wins. (LAB_PORT 7848.)</summary>
+    /// card; a mode's own non-null card wins. (LabPort +8.)</summary>
     public class TabCardTests
     {
         sealed class OwnCardMode : ModeBase
@@ -19,7 +19,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator MetaCardThenOwnCard()
         {
-            using var srv = SessionPeer.Server(7848, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(8), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             var gs = srv.Session;
             gs.ServerLoadMode("bumper");

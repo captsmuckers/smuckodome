@@ -60,7 +60,7 @@ Each mode's labs are listed in its META `"labs"` and implemented inline in game.
 2. **Report-only labs** (they print numbers; lab.sh or a person judged them): record the Godot numbers once with
    P4-S-RUN-03 into `port/golden/labs/<lab>.json`, then the Unity test asserts each number within the tolerance the
    card states (default: the PHASE2 2.5 rule, physics values within 10 % until retuned, counts exact).
-Every test runs headless (`-batchmode -nographics`) on `LAB_PORT` 7800-7999. The `<id>_settings` lab of every round
+Every test runs headless (`-batchmode -nographics`) on `LAB_PORT` .. +19 (Tests/PlayMode/LabPort.cs: VM 7850-7869 by default, the PC sets LAB_PORT=7800). The `<id>_settings` lab of every round
 game is one shared parameterised test (P4-S-LAB-02).
 
 ---

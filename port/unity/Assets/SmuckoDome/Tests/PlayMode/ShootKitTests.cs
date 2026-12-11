@@ -19,7 +19,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// big head, ray vs cylinder), the lag-rewind history and its limits, local shot cuts on a refusal (local_shot.gd),
     /// the recoil kick and its recovery (recoil.gd), the hit marker's predict / confirm / give-up rules (hitmarker.gd),
     /// the predicted gun timers (staged reload, cooldown, rounds in flight), and the round trip measured over a real
-    /// FishNet pair behind a 60 ms fake-lag relay. LAB_PORT 7851.
+    /// FishNet pair behind a 60 ms fake-lag relay. LabPort +11.
     /// </summary>
     public class ShootKitTests
     {
@@ -199,9 +199,9 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator RoundTripThroughFakeLag()
         {
             var spec = FakeLagSpec.Parse("60,0,0", new GodotRng(77))!;
-            using var srv = SessionPeer.Server(7851, dedicated: true);
+            using var srv = SessionPeer.Server(LabPort.At(11), dedicated: true);
             using var proxy = new UdpFakeLagProxy(spec);
-            int relay = proxy.Start("127.0.0.1", 7851);
+            int relay = proxy.Start("127.0.0.1", LabPort.At(11));
             var node = Net.NetNode.Client("cl_rtt", allowMultiple: true);
             SessionPeer.RegisterAll(node.Facade);
             var r = new Roster(node.Facade) { LocalName = "Rtt" };

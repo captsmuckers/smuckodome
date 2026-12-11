@@ -16,7 +16,7 @@ namespace SmuckoDome.Tests.PlayMode
 {
     /// <summary>port/PHASE4.md P4-FF-09..11: the FIRE WARS labs (scripts/modes/firefighters.gd:1108-1449) on ModeBase +
     /// Core FireRules, as a host (pid 1) ticked by hand; plus the static level and a dedicated server with a FishNet
-    /// client that sees the rooms burn, a hose being held and the ammo state. Ports 7866 (labs, one at a time), 7867 (net)
+    /// client that sees the rooms burn, a hose being held and the ammo state. LabPort +6 (labs, one at a time), +7 (net)
     /// and 7868 (ModeSettingsLabTests.FireSettings). Godot 4.7.2 baselines (this worktree, headless, --fixed-fps 60,
     /// LAB_PORT 7869): hose / hose_up out after 3.68 s, holder pushed 0.47 m; molotov lit room 1 after 1.2 s, out 1.86 s
     /// later (peak 0.4), whoosh 1 molotov 1; fire_wall max_z -0.6, full in 0.95 s; fire_cat 80 -&gt; 83; fire_1v1 BLUE
@@ -29,7 +29,7 @@ namespace SmuckoDome.Tests.PlayMode
             FirefightersMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7866, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(6), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("fire");
                 var m = (FirefightersMode)srv.Session.Mode!;
@@ -61,7 +61,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator Builds()
         {
-            using var srv = SessionPeer.Server(7866, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(6), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             srv.Session.ServerLoadMode("fire");
             var m = (FirefightersMode)srv.Session.Mode!;
@@ -187,7 +187,7 @@ namespace SmuckoDome.Tests.PlayMode
             FirefightersMode.LabOverride = "";
             try
             {
-                using var srv = SessionPeer.Server(7867, dedicated: true, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(7), dedicated: true, modes: new ModeRegistry());
                 var node = NetNode.Client("cl_fire", allowMultiple: true);
                 SessionPeer.RegisterAll(node.Facade);
                 var r = new Roster(node.Facade) { LocalName = "Sparky" };
@@ -196,7 +196,7 @@ namespace SmuckoDome.Tests.PlayMode
                 using var cl = new SessionPeer(node, r, new ModeRegistry());
                 srv.Session.ServerLoadMode("fire");
                 var m = (FirefightersMode)srv.Session.Mode!;
-                cl.Node.StartClient("127.0.0.1", 7867);
+                cl.Node.StartClient("127.0.0.1", LabPort.At(7));
                 yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "fire" && cl.Net.MyId != 0 && m.Game.PlayersByPeer.ContainsKey(cl.Net.MyId), 10, "the client loads fire and has a body");
                 var cm = (FirefightersMode)cl.Session.Mode!;
                 yield return NetHandshakeTests.Until(() =>

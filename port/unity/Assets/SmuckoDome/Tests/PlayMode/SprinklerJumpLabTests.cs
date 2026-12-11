@@ -51,12 +51,12 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
-        [UnityTest] public IEnumerator SjJump() => Run("sj_jump", 7800, 60, m => Assert.GreaterOrEqual((long)m.LabM["cleared"]!, 7L));
-        [UnityTest] public IEnumerator SjHit() => Run("sj_hit", 7801, 30, m => Assert.IsTrue((bool)m.LabM["on_porch"]!));
-        [UnityTest] public IEnumerator SjGrace() => Run("sj_grace", 7802, 30, m => Assert.GreaterOrEqual((double)m.LabM["travel_at_hit"]!, Math.Round(Math.PI * 0.5, 2)));
-        [UnityTest] public IEnumerator SjDuck() => Run("sj_duck", 7803, 60, m => Assert.AreEqual("hit", (string)m.LabM["jump_into_high"]!));
-        [UnityTest] public IEnumerator SjOvertime() => Run("sj_overtime", 7804, 120, m => Assert.AreEqual(1L, (long)m.LabM["winners"]!));
-        [UnityTest] public IEnumerator SjMatch() => Run("sj_match", 7805, 400, m => Assert.AreEqual(1L, (long)m.LabM["winners"]!));
+        [UnityTest] public IEnumerator SjJump() => Run("sj_jump", LabPort.At(0), 60, m => Assert.GreaterOrEqual((long)m.LabM["cleared"]!, 7L));
+        [UnityTest] public IEnumerator SjHit() => Run("sj_hit", LabPort.At(1), 30, m => Assert.IsTrue((bool)m.LabM["on_porch"]!));
+        [UnityTest] public IEnumerator SjGrace() => Run("sj_grace", LabPort.At(2), 30, m => Assert.GreaterOrEqual((double)m.LabM["travel_at_hit"]!, Math.Round(Math.PI * 0.5, 2)));
+        [UnityTest] public IEnumerator SjDuck() => Run("sj_duck", LabPort.At(3), 60, m => Assert.AreEqual("hit", (string)m.LabM["jump_into_high"]!));
+        [UnityTest] public IEnumerator SjOvertime() => Run("sj_overtime", LabPort.At(4), 120, m => Assert.AreEqual(1L, (long)m.LabM["winners"]!));
+        [UnityTest] public IEnumerator SjMatch() => Run("sj_match", LabPort.At(5), 400, m => Assert.AreEqual(1L, (long)m.LabM["winners"]!));
 
         /// <summary>P4-SJ-01, game.gd:186-187 + :762-767 sj_big: the host and 15 bots (16, the lobby cap) play the whole
         /// match; one winner; the results card lists all 16.</summary>
@@ -64,7 +64,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator SjBig()
         {
             GameSession? gs = null;
-            yield return Run("sj_big", 7806, 600, m =>
+            yield return Run("sj_big", LabPort.At(6), 600, m =>
             {
                 Assert.AreEqual(1L, (long)m.LabM["winners"]!, "one winner");
                 Assert.AreEqual(16L, (long)m.LabM["players"]!, "16 players");

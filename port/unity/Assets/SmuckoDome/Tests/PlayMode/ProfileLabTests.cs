@@ -212,7 +212,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator ProfileLobbyPartyRow()
         {
-            using var srv = SessionPeer.Server(7830);
+            using var srv = SessionPeer.Server(LabPort.At(10));
             var lab = new LabRunner(srv);
             srv.Session.ServerLoadMode("netlab");
             var spot = new Vec3(0, 150, 0);
@@ -265,7 +265,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator KnockImmune()
         {
-            using var srv = SessionPeer.Server(7831);
+            using var srv = SessionPeer.Server(LabPort.At(11));
             var lab = new LabRunner(srv);
             srv.Session.ServerLoadMode("netlab");
             var spot = new Vec3(0, 30, 0);

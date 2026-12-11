@@ -79,7 +79,7 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
-        const int Port = 7857;
+        static readonly int Port = LabPort.At(17);
         string _root = "";
 
         [SetUp]

@@ -17,7 +17,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// Cards P4-FIL-15/18/20-22/25 (+ S-CLIMB-01..03 through lava_moves / lava_jump_feel): the Floor Is Lava labs on the
     /// Unity mode, as a host ticked by hand. Each asserts the lab's own FAIL rules (game.gd, as written) and the numbers
     /// against the Godot baselines (master b04aa856, headless --fixed-fps 60, recorded 2026-12-10 into
-    /// <see cref="Godot"/>); "PCLAB" lines print Unity next to Godot. LAB_PORT 7880-7889.
+    /// <see cref="Godot"/>); "PCLAB" lines print Unity next to Godot. LabPort +0..+19.
     /// </summary>
     public class FloorIsLavaLabTests
     {
@@ -181,7 +181,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Environment.SetEnvironmentVariable("FIL_SEED", kv.Key.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 try
                 {
-                    using var srv = SessionPeer.Server(7880, dedicated: false, modes: new ModeRegistry());
+                    using var srv = SessionPeer.Server(LabPort.At(0), dedicated: false, modes: new ModeRegistry());
                     srv.Manual = true;
                     srv.Session.ServerLoadMode("floor_is_lava");
                     var m = (FloorIsLavaMode)srv.Session.Mode!;
@@ -215,7 +215,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator FloorIsLavaSettings()
         {
             MemorySettings.Process.Clear();
-            using var srv = SessionPeer.Server(7889, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(9), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             srv.Session.ServerLoadMode("floor_is_lava");
             var rows = new List<string>();
@@ -236,7 +236,7 @@ namespace SmuckoDome.Tests.PlayMode
         // ------------------------------------------------------------------ FIL-25 + S-CLIMB: moves and jump feel
 
         [UnityTest]
-        public IEnumerator LavaMoves() => Run("lava_moves", 120, 7881, m =>
+        public IEnumerator LavaMoves() => Run("lava_moves", 120, LabPort.At(1), m =>
         {
             Near(m, "lava_moves", "jump_h.rise_m", 0.1);
             Near(m, "lava_moves", "jump_h_pk.rise_m", 0.1);
@@ -247,7 +247,7 @@ namespace SmuckoDome.Tests.PlayMode
         });
 
         [UnityTest]
-        public IEnumerator LavaJumpFeel() => Run("lava_jump_feel", 60, 7882, m =>
+        public IEnumerator LavaJumpFeel() => Run("lava_jump_feel", 60, LabPort.At(2), m =>
         {
             Near(m, "lava_jump_feel", "stand_hold.rise", 0.1);
             Near(m, "lava_jump_feel", "stand_tap.rise", 0.08);
@@ -260,7 +260,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>FIL-26 lava_pk_feel (pk_lab.gd): the climb feel numbers (mantle times, speeds through a mantle, the
         /// catch window, climb speeds, the three climb jumps, landings) inside the lab's ranges, and near Godot's.</summary>
         [UnityTest]
-        public IEnumerator LavaPkFeel() => Run("lava_pk_feel", 120, 7879, m =>
+        public IEnumerator LavaPkFeel() => Run("lava_pk_feel", 120, LabPort.At(19), m =>
         {
             Near(m, "lava_pk_feel", "climb.climb_vy", 0.1);
             Near(m, "lava_pk_feel", "climb_sprint.climb_vy", 0.1);
@@ -275,7 +275,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>FIL-26 lava_pk_reach (reach_lab.gd): binary-searched reach of the real body is never over what Core
         /// Reach.Best() (the tower generator's limits) allows, and every search finds something; each row near Godot's.</summary>
         [UnityTest, Category("Slow")]
-        public IEnumerator LavaPkReach() => Run("lava_pk_reach", 400, 7878, m =>
+        public IEnumerator LavaPkReach() => Run("lava_pk_reach", 400, LabPort.At(18), m =>
         {
             foreach (var k in new[] { "gap_sprint_any_+0.0", "gap_walk_feet_+0.0", "rope_sprint", "lunge_rope", "side_leap", "top_out_+0", "top_up" })
                 Near(m, "lava_pk_reach", k, 0.35);
@@ -284,18 +284,18 @@ namespace SmuckoDome.Tests.PlayMode
         // ------------------------------------------------------------------ FIL-20: float, touch, unstuck
 
         [UnityTest]
-        public IEnumerator LavaFloat() => Run("lava_float", 90, 7883);
+        public IEnumerator LavaFloat() => Run("lava_float", 90, LabPort.At(3));
 
         [UnityTest]
-        public IEnumerator LavaTouch() => Run("lava_touch", 60, 7884);
+        public IEnumerator LavaTouch() => Run("lava_touch", 60, LabPort.At(4));
 
         [UnityTest]
-        public IEnumerator LavaUnstuck() => Run("lava_unstuck", 20, 7885, m => Assert.AreEqual(21L, m.LabM["checked"]));
+        public IEnumerator LavaUnstuck() => Run("lava_unstuck", 20, LabPort.At(5), m => Assert.AreEqual(21L, m.LabM["checked"]));
 
         // ------------------------------------------------------------------ FIL-21 / FIL-22: the bots climb
 
         [UnityTest, Category("Slow")]
-        public IEnumerator LavaRoutes() => Run("lava_routes", 80, 7886, m =>
+        public IEnumerator LavaRoutes() => Run("lava_routes", 80, LabPort.At(6), m =>
         {
             Assert.AreEqual(m.LabM["routes"], m.LabM["made_it"]);
             foreach (var k in ((GdDict<string, object?>)m.LabM["times"]!).Keys())
@@ -303,7 +303,7 @@ namespace SmuckoDome.Tests.PlayMode
         });
 
         [UnityTest, Category("Slow")]
-        public IEnumerator LavaClimb() => Run("lava_climb", 420, 7887);
+        public IEnumerator LavaClimb() => Run("lava_climb", 420, LabPort.At(7));
 
         /// <summary>FIL-21: lava_procgen (game.gd:4596-4780 + 3492-3606): the generator sweep on 40 seeds (determinism, no
         /// fallbacks over 1%, floors valid as float32 colliders, garage first / attic last, the built tower passes the
@@ -319,7 +319,7 @@ namespace SmuckoDome.Tests.PlayMode
             Environment.SetEnvironmentVariable("FIL_SEED", "323777");
             try
             {
-                yield return Run("lava_procgen", 200, 7874, m =>
+                yield return Run("lava_procgen", 200, LabPort.At(14), m =>
                 {
                     foreach (var key in new[] { "first_try_pct", "mean_attempts", "fallbacks", "moves_min", "hatch_layouts", "orders", "way_kinds", "this_tower_moves" })
                         Assert.IsTrue(m.LabM.Has(key), "lava_procgen reports " + key);
@@ -339,7 +339,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>FIL-22: lava_climb_16 (game.gd:1522-1525, 15 bots + the host): the same climb gates (is_over 4932-4962:
         /// a winner, a round of at least 45 s, someone past floor 3, median >= 2, nobody through a shut hatch, <= 40 props).</summary>
         [UnityTest, Category("Slow")]
-        public IEnumerator LavaClimb16() => Run("lava_climb_16", 420, 7888);
+        public IEnumerator LavaClimb16() => Run("lava_climb_16", 420, LabPort.At(8));
 
         /// <summary>FIL-23: lava_cam (game.gd:3800-3889): the orbit camera never leaves the room at any of the lab's points
         /// (corners, perches, half-way up climbs, under hatches) at 5 yaws x 4 pitches. Needs the rig's CamRoom
@@ -349,10 +349,10 @@ namespace SmuckoDome.Tests.PlayMode
         /// louder with the lava at your feet and fades with height. Audio isn't played in Unity yet: Heard is what this
         /// host would have played (Godot Audio.tally); server_sent is what the server sent.</summary>
         [UnityTest]
-        public IEnumerator LavaSfx() => Run("lava_sfx", 100, 7876);
+        public IEnumerator LavaSfx() => Run("lava_sfx", 100, LabPort.At(16));
 
         [UnityTest]
-        public IEnumerator LavaCam() => Run("lava_cam", 330, 7889, m =>
+        public IEnumerator LavaCam() => Run("lava_cam", 330, LabPort.At(9), m =>
         {
             Assert.AreEqual(0L, m.LabM["outside"], "views outside the room");
             Assert.AreEqual(GodotNum("lava_cam", "positions"), Num(m.LabM, "positions"), "the lab's points (the same tower)");
@@ -370,7 +370,7 @@ namespace SmuckoDome.Tests.PlayMode
             bool off = lab.StartsWith("bots_off", StringComparison.Ordinal);
             try
             {
-                using var srv = SessionPeer.Server(7875, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(15), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Roster.ShortRounds = true;
                 srv.Session.ServerLoadMode("floor_is_lava");
@@ -435,17 +435,17 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>FIL-27 lava_en_off (en_lab.gd:463-498): the CRITTERS row (default SOME, 3 choices); OFF: every floor
         /// opening spawns nothing and nothing is sent; LOTS on the same tower spawns some.</summary>
         [UnityTest]
-        public IEnumerator LavaEnOff() => Run("lava_en_off", 30, 7873);
+        public IEnumerator LavaEnOff() => Run("lava_en_off", 30, LabPort.At(13));
 
         /// <summary>FIL-27 lava_en_spots (en_lab.gd:265-324): a generated tower: every room's kinds at their scaled size
         /// spawn on the open floor they can walk to, clear of furniture, the ways up and the hatches; no critter collider.</summary>
         [UnityTest]
-        public IEnumerator LavaEnSpots() => Run("lava_en_spots", 60, 7872);
+        public IEnumerator LavaEnSpots() => Run("lava_en_spots", 60, LabPort.At(12));
 
         /// <summary>FIL-28 lava_climb_en (en_lab.gd:558-566): the lava_climb match (7 bots, the classic tower) with LOTS of
         /// critters: the climb gates hold and critters turned up.</summary>
         [UnityTest, Category("Slow")]
-        public IEnumerator LavaClimbEn() => Run("lava_climb_en", 420, 7871);
+        public IEnumerator LavaClimbEn() => Run("lava_climb_en", 420, LabPort.At(11));
 
         /// <summary>FIL-28 lava_en_clean (en_lab.gd:501-555): critters on three floors; the round ends: all gone, the host's
         /// drawn table empty (the empty packet); the mode reloads (prematch switching, as a level setting does): the old
@@ -457,7 +457,7 @@ namespace SmuckoDome.Tests.PlayMode
             FloorIsLavaMode.EnCleanCarry = null;
             try
             {
-                using var srv = SessionPeer.Server(7870, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(10), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("floor_is_lava");
                 var m = (FloorIsLavaMode)srv.Session.Mode!;

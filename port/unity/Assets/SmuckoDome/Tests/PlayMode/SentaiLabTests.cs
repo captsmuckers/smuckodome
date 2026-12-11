@@ -18,7 +18,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// and generated city 705798 are built as Godot builds them: the layout hash is Core SentaiProcgen's and both hashes'
     /// first 8 digits equal Godot's own log (headless baselines: classic layout 5098091b built 169403e6; 705798 layout
     /// ba9fdafa built 3b5f8510). Every building is a collider of its size; a flattened one stops colliding and comes back.
-    /// A real client and a late joiner build the same city from the shared seed message. (LAB_PORT 7846, the clients 7847.)
+    /// A real client and a late joiner build the same city from the shared seed message. (LabPort +6, the clients +7.)
     /// </summary>
     public class SentaiLabTests
     {
@@ -34,7 +34,7 @@ namespace SmuckoDome.Tests.PlayMode
             SentaiMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7846, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(6), dedicated: false, modes: new ModeRegistry());
                 if (forceSeed > 0)
                     srv.Session.ReplayLevel = "sentai:" + forceSeed;   // (game.replay_level: rule 1 of level_seed.gd resolve)
                 var m = Load(srv);
@@ -90,7 +90,7 @@ namespace SmuckoDome.Tests.PlayMode
             var kids = new List<SessionPeer>();
             try
             {
-                using var srv = SessionPeer.Server(7847, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(7), dedicated: false, modes: new ModeRegistry());
                 srv.Session.RequestMode("sentai");
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is SentaiMode, 10, "the host built the city");
                 var m = (SentaiMode)srv.Session.Mode!;
@@ -102,7 +102,7 @@ namespace SmuckoDome.Tests.PlayMode
                     r.StartClient();
                     node.Facade.Ready += r.SendRegister;
                     var cl = new SessionPeer(node, r, new ModeRegistry());
-                    cl.Node.StartClient("127.0.0.1", 7847);
+                    cl.Node.StartClient("127.0.0.1", LabPort.At(7));
                     kids.Add(cl);
                     return cl;
                 }
@@ -138,7 +138,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator Spawns()
         {
-            using var srv = SessionPeer.Server(7846, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(6), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             var gs = srv.Session;
             gs.ServerLoadMode("sentai");
@@ -179,7 +179,7 @@ namespace SmuckoDome.Tests.PlayMode
             SentaiMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7846, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(6), dedicated: false, modes: new ModeRegistry());
                 var m = Load(srv);
                 int ticks = 0;
                 while (!m.LabDone && ticks < maxSecs * 60 && srv.Session.Mode == m)
@@ -231,7 +231,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>SEN-28 sentai_net: a real client joins (in-process here; Godot: a --join child), plays a hero against the
         /// bots' kaiju in real time and reports what it saw and heard: all three phases, the robot, SUPER GATTAI, every
-        /// key caption and sound. (LAB_PORT 7848.)</summary>
+        /// key caption and sound. (LabPort +8.)</summary>
         [UnityTest]
         public IEnumerator Net()
         {
@@ -241,7 +241,7 @@ namespace SmuckoDome.Tests.PlayMode
             Application.targetFrameRate = 60;   // (the client draws at 60 Hz like Godot's --join child; batchmode spins otherwise)
             try
             {
-                using var srv = SessionPeer.Server(7848, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(8), dedicated: false, modes: new ModeRegistry());
                 srv.Session.RequestMode("sentai");
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is SentaiMode, 10, "the host loaded Sentai");
                 var m = (SentaiMode)srv.Session.Mode!;
@@ -252,7 +252,7 @@ namespace SmuckoDome.Tests.PlayMode
                 r.StartClient();
                 node.Facade.Ready += r.SendRegister;
                 cl = new SessionPeer(node, r, new ModeRegistry());
-                cl.Node.StartClient("127.0.0.1", 7848);
+                cl.Node.StartClient("127.0.0.1", LabPort.At(8));
                 float t0 = Time.realtimeSinceStartup;
                 int f0 = Time.frameCount;
                 while (!m.LabDone && Time.realtimeSinceStartup - t0 < 230f)

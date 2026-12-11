@@ -17,7 +17,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// --fixed-fps 60): elev_tilt balanced 0.83, one off 7.95, crowded 16.88 deg, 4 fell; elev_tiles dropped after
     /// 1.72 s, host out, 15 tiles left; elev_demo dummy on the balcony at 5.48 s, nobody fell; elev_events 6 riders left;
     /// elev_heckle ok; elev_run / mid / crowd / ffa / bots ok ("last"); elev_ot ok ("closest");
-    /// elevator_settings floors 6. (The labs share LAB_PORT 7839, the client test 7840.)</summary>
+    /// elevator_settings floors 6. (The labs share LabPort +19, the client test +0.)</summary>
     public class ElevatorLabTests
     {
         static IEnumerator Run(string lab, double maxSecs, Action<ElevatorMode> check)
@@ -25,7 +25,7 @@ namespace SmuckoDome.Tests.PlayMode
             ElevatorMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7839, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("elevator");
                 var m = (ElevatorMode)srv.Session.Mode!;
@@ -91,7 +91,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator ElevatorSettings()
         {
             MemorySettings.Process.Clear();
-            using var srv = SessionPeer.Server(7839, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             srv.Session.ServerLoadMode("elevator");
             var store = srv.Session.PrematchN!.Store;
@@ -117,14 +117,14 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator ElevatorNet()
         {
-            using var srv = SessionPeer.Server(7840, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(0), dedicated: false, modes: new ModeRegistry());
             var node = SmuckoDome.Net.NetNode.Client("cl_Elv", allowMultiple: true);
             SessionPeer.RegisterAll(node.Facade);
             var r = new Roster(node.Facade) { LocalName = "Elv" };
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             using var cl = new SessionPeer(node, r, new ModeRegistry());
-            cl.Node.StartClient("127.0.0.1", 7840);
+            cl.Node.StartClient("127.0.0.1", LabPort.At(0));
             yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 2, 10, "the client registered");
             srv.Session.RequestMode("elevator");
             yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "elevator", 10, "the client loads the shaft");

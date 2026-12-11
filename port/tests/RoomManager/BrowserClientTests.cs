@@ -1,6 +1,6 @@
 // P4-S-RM-02: the game's room-manager client (scripts/browser.gd) -> port/core/Net/BrowserClient.cs, in process against
 // the real RoomManager logic (fake processes, as RoomManagerScenarioTests): list, create, refused create, retries over a
-// lossy link, the give-up messages; and once over real loopback UDP on LAB ports (7870-7879).
+// lossy link, the give-up messages; and once over real loopback UDP (an OS-picked port: no lab range needed).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -246,12 +246,13 @@ namespace SmuckoDome.Core.Tests.RoomManager
             Assert.AreEqual(0, _errors.Count);
         }
 
-        /// <summary>Over real loopback UDP: the manager logic behind a socket on LAB port 7875, the client's
+        /// <summary>Over real loopback UDP: the manager logic behind a socket on a port the OS picks, the client's
         /// UdpBrowserSocket, a list and a create answered.</summary>
         [Test]
         public void RealUdpLoopback()
         {
-            using var server = new UdpClient(new IPEndPoint(IPAddress.Loopback, 7875));
+            using var server = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+            int port = ((IPEndPoint)server.Client.LocalEndPoint!).Port;
             var b = BrowserClient.Udp(new Clock());
             var lists = new List<List<RoomInfo>>();
             var created = new List<int>();
@@ -259,7 +260,7 @@ namespace SmuckoDome.Core.Tests.RoomManager
             b.RoomsListed += lists.Add;
             b.Created += (p, n) => created.Add(p);
             b.Error += errors.Add;
-            Assert.IsTrue(b.Open("127.0.0.1", 7875));
+            Assert.IsTrue(b.Open("127.0.0.1", port));
             void Pump(double secs)
             {
                 var until = DateTime.UtcNow.AddSeconds(secs);

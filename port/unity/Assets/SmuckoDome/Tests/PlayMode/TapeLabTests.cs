@@ -170,7 +170,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator Tape()
         {
             TapeLabMode.Scenario = "tape";
-            using var srv = SessionPeer.Server(7864, dedicated: false, modes: new TapeModes());
+            using var srv = SessionPeer.Server(LabPort.At(4), dedicated: false, modes: new TapeModes());
             srv.Manual = true;
             srv.Session.ServerLoadMode("lab");
             var m = (TapeLabMode)srv.Session.Mode!;
@@ -201,7 +201,7 @@ namespace SmuckoDome.Tests.PlayMode
             TapeLabMode.Scenario = "snap";
             try
             {
-                using var srv = SessionPeer.Server(7864, dedicated: false, modes: new TapeModes());
+                using var srv = SessionPeer.Server(LabPort.At(4), dedicated: false, modes: new TapeModes());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("lab");
                 var m = (TapeLabMode)srv.Session.Mode!;

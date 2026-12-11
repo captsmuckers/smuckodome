@@ -2,8 +2,8 @@
 # Unity port smoke (port/PHASE2.md step 6, port/PHASE4.md P4-S-RUN-02 / S-SMOKE): the dedicated Linux server build in a
 # mode + N --bot Linux client builds for SECS seconds on LAB_PORT. Pass: no exceptions in any log and the server logged
 # "joined (peer" N times. A results card, when the match ended in time, is printed (and must be on every client).
-# Usage: LAB_PORT=7820 tools/unity_smoke.sh [--mode=ID] [--bots=N] [--secs=S] [extra server args, e.g. --short]
-#        LAB_PORT=7820 tools/unity_smoke.sh [secs]         (the step 6 form: the lobby, 3 bots)
+# Usage: LAB_PORT=7850 tools/unity_smoke.sh [--mode=ID] [--bots=N] [--secs=S] [extra server args, e.g. --short]
+#        LAB_PORT=7850 tools/unity_smoke.sh [secs]         (the step 6 form: the lobby, 3 bots)
 #   --card: also FAIL unless every client logged the same results card (a whole match in SECS).
 #   BUILD=1: build both first (Unity -batchmode ... BuildScripts.LinuxServer / LinuxClient; UNITY=path to the editor).
 # Builds live in port/unity/Builds/{LinuxServer,LinuxClient}/ (git-ignored). Everything started is stopped by PID.

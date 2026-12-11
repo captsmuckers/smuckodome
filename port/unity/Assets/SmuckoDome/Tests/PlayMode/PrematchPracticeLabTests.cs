@@ -30,7 +30,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PrematchPvSettle()
         {
-            using var lab = Open(7819, 3);
+            using var lab = Open(LabPort.At(19), 3);
             var pg = lab.Pg;
             var log = new Dictionary<string, object?>();
             lab.Tick(0.5);
@@ -60,7 +60,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PrematchPvRacePass()
         {
-            using var lab = Open(7821, 3);
+            using var lab = Open(LabPort.At(1), 3);
             var pg = lab.Pg;
             var log = new Dictionary<string, object?>();
             lab.Tick(0.5);
@@ -88,7 +88,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PrematchPvRaceFail()
         {
-            using var lab = Open(7822, 3);
+            using var lab = Open(LabPort.At(2), 3);
             var pg = lab.Pg;
             var log = new Dictionary<string, object?>();
             lab.Tick(0.5);
@@ -115,7 +115,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PrematchPracticeReturn()
         {
-            using var lab = Open(7823, 2);
+            using var lab = Open(LabPort.At(3), 2);
             var pg = lab.Pg;
             var log = new Dictionary<string, object?>();
             var plan0 = lab.Gs.Mode!.TeamPlan.Duplicate();

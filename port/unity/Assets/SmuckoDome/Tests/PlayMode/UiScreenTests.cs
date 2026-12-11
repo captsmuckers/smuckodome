@@ -27,7 +27,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PrematchScreenHost()
         {
-            using var srv = SessionPeer.Server(7814, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(14), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             var gs = srv.Session;
             gs.PrematchOn = true;
@@ -87,10 +87,10 @@ namespace SmuckoDome.Tests.PlayMode
             var kids = new List<SessionPeer>();
             try
             {
-                var srv = SessionPeer.Server(7815, dedicated: false, modes: new ModeRegistry());
+                var srv = SessionPeer.Server(LabPort.At(15), dedicated: false, modes: new ModeRegistry());
                 kids.Add(srv);
                 srv.Session.PrematchOn = true;
-                var cl = DeadlineLabTests.Join(7815, "Ann", kids);
+                var cl = DeadlineLabTests.Join(LabPort.At(15), "Ann", kids);
                 yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 2, 10, "the client registered");
                 srv.Session.RequestMode("tug");
                 yield return NetHandshakeTests.Until(() => cl.Session.State == "intro" && cl.Session.PrematchView != null && cl.Session.PrematchView.H.Count > 0, 20, "the screen on the client");
@@ -123,10 +123,10 @@ namespace SmuckoDome.Tests.PlayMode
             var kids = new List<SessionPeer>();
             try
             {
-                var srv = SessionPeer.Server(7816, dedicated: false, modes: new ModeRegistry());
+                var srv = SessionPeer.Server(LabPort.At(16), dedicated: false, modes: new ModeRegistry());
                 kids.Add(srv);
-                var a = DeadlineLabTests.Join(7816, "Ann", kids);
-                var b = DeadlineLabTests.Join(7816, "Bea", kids);
+                var a = DeadlineLabTests.Join(LabPort.At(16), "Ann", kids);
+                var b = DeadlineLabTests.Join(LabPort.At(16), "Bea", kids);
                 yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 3, 10, "two clients registered");
                 srv.Session.RequestMode("tug");
                 yield return NetHandshakeTests.Until(() => a.Session.ModeId == "tug" && b.Session.ModeId == "tug" && srv.Session.State == "play", 15, "the match");

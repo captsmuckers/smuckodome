@@ -43,7 +43,7 @@ namespace SmuckoDome.Tests.PlayMode
     public class NetHandshakeTests
     {
         public const ushort PingId = MessageIds.TestPing;
-        public static ushort Port(int offset) => (ushort)(7810 + offset);
+        public static ushort Port(int offset) => LabPort.At(10 + offset);
 
         public static void RegisterAll(INetFacade f)
         {

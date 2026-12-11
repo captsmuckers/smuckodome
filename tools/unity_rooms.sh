@@ -7,7 +7,8 @@
 #   5. the manager's Close (POST /close?port=N) shuts it down: the room process exits and leaves the list,
 #   6. a second manager with --idle-exit=IDLE: its room quits by itself once it has been empty IDLE seconds,
 #   7. everything this script started is stopped by PID (rooms: only ones under this run's unpacked build folder).
-# Usage: LAB_PORT=7860 tools/unity_rooms.sh          (uses LAB_PORT .. LAB_PORT+5; must be in the VM's 7850-7899)
+# Usage: LAB_PORT=7860 tools/unity_rooms.sh          (uses LAB_PORT .. LAB_PORT+5: inside the VM's Unity range
+#        7850-7869, or the PC's 7800-7849)
 #   BUILD=0: reuse port/unity/Builds/Release/*.zip (default builds both first; UNITY=path to the editor).
 #   IDLE=12: the idle exit for step 6.
 # Pass: last line ROOMS OK (exit 0), else ROOMS FAIL with the step that failed.
@@ -15,7 +16,9 @@ set -u
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PROJ="$REPO/port/unity"
 PORT=${LAB_PORT:?set LAB_PORT}
-if (( PORT < 7850 || PORT + 5 > 7899 )); then echo "LAB_PORT must be 7850-7894 (the VM's lab range)" >&2; exit 2; fi
+if ! (( (PORT >= 7850 && PORT + 5 <= 7869) || (PORT >= 7800 && PORT + 5 <= 7849) )); then
+	echo "LAB_PORT must be 7850-7864 (the VM's Unity range) or 7800-7844 (the PC's)" >&2; exit 2
+fi
 MPORT=$PORT; RLO=$((PORT + 1)); RHI=$((PORT + 3)); HPORT=$((PORT + 5))
 IDLE=${IDLE:-12}
 UNITY=${UNITY:-$(command -v Unity || echo ~/Unity/Hub/Editor/6000.3.30f1/Editor/Unity)}

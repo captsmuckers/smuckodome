@@ -54,6 +54,6 @@ git diff > "$OUT/$CARD.patch"
 - One Unity per project at a time: the gate refuses to start while another editor has `port/unity` open. Run cards
   one after another, or give each worker its own clone.
 - Never run Unity gates during a Godot release test (`~/smuckodome_release_test.sh`): its labs are timing-sensitive.
-- Labs and tests use `LAB_PORT` 7800-7849 only; never 9960-9980.
+- Labs and tests use `LAB_PORT` .. `LAB_PORT`+19 (Tests/PlayMode/LabPort.cs): on the PC set `LAB_PORT=7800` (the PC owns 7800-7849); never 9960-9980.
 - Headless only (`-batchmode -nographics`): no windows on the owner's desktop.
 - No commits, pushes or tags from the runner.

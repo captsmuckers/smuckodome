@@ -42,7 +42,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator Drive()
         {
-            using var srv = SessionPeer.Server(7839, dedicated: false, modes: new FlatRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new FlatRegistry());
             srv.Manual = true;
             var gs = srv.Session;
             gs.ServerLoadMode("flat");

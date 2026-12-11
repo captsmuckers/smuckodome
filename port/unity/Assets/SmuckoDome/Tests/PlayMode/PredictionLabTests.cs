@@ -67,10 +67,10 @@ namespace SmuckoDome.Tests.PlayMode
     public class PredictionLabTests
     {
         [UnityTest]
-        public IEnumerator PredictedWalkNoLoss() => Run((ushort)7826, "60,10,0", 0);
+        public IEnumerator PredictedWalkNoLoss() => Run((ushort)LabPort.At(6), "60,10,0", 0);
 
         [UnityTest]
-        public IEnumerator PredictedWalkTwoPercentLoss() => Run((ushort)7827, "60,10,2", 4);
+        public IEnumerator PredictedWalkTwoPercentLoss() => Run((ushort)LabPort.At(7), "60,10,2", 4);
 
         /// <summary>A frame this long (3 FishNet ticks) is a hitch; the server's overflow it causes lands within the window.</summary>
         const double HitchMs = 50.0;

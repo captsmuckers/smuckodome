@@ -18,7 +18,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// DEADLINE core-flow labs (cards P4-DL-54/57/58): deadline_shift and deadline_elevator (game.gd:8241-8319,
     /// 10113-10175), deadline_scale (the crowd: 8606-8689), deadline_buttons' buy half (8338-8469). Host-only labs tick
     /// the session by hand (SessionPeer.Manual) like FloorIsLavaLabTests. Godot baselines in <see cref="Godot"/> (the
-    /// VM's Godot 4.7 run on master 12acf1b1); PCLAB lines print Unity next to Godot. LAB_PORT 7853-7859.
+    /// VM's Godot 4.7 run on master 12acf1b1); PCLAB lines print Unity next to Godot. LabPort +13..+19.
     /// </summary>
     public class DeadlineFlowLabTests
     {
@@ -98,7 +98,7 @@ namespace SmuckoDome.Tests.PlayMode
                 if (!ok)
                     f.Add(what);
             }
-            yield return Run("deadline_elevator", 30, 7853, m =>
+            yield return Run("deadline_elevator", 30, LabPort.At(13), m =>
             {
                 m.S.Stage = "lab";
                 m.S.Power = true;
@@ -184,7 +184,7 @@ namespace SmuckoDome.Tests.PlayMode
             int powerR = 0, spinR = 0, copyR = 0;
             var elev = new List<int>();
             bool jessTp = false;
-            yield return Run("deadline_shift", 900, 7854, m =>
+            yield return Run("deadline_shift", 900, LabPort.At(14), m =>
             {
                 m.Game.Rng.Seed(13);
                 var names = new[] { "Kevin", "Jess", "Barb" };
@@ -287,7 +287,7 @@ namespace SmuckoDome.Tests.PlayMode
             var bad = new List<string>();
             var counts = new Dictionary<string, int>();
             var last = new Dictionary<int, Vec3>();
-            yield return Run("deadline_scale", 1500, 7855, m =>
+            yield return Run("deadline_scale", 1500, LabPort.At(15), m =>
             {
                 m.S.Stage = "lab";
                 m.S.ShiftEnd = 99;
@@ -394,7 +394,7 @@ namespace SmuckoDome.Tests.PlayMode
             int step = 0;
             long money = 0;
             var f = new List<string>();
-            yield return Run("deadline_buttons", 30, 7856, m => m.S.Stage = "lab", (m, dt) =>
+            yield return Run("deadline_buttons", 30, LabPort.At(16), m => m.S.Stage = "lab", (m, dt) =>
             {
                 t += dt;
                 var host = m.PlayerOf(1);

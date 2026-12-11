@@ -71,7 +71,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PrematchForce()
         {
-            using var lab = Open(7815, 3);
+            using var lab = Open(LabPort.At(15), 3);
             var pg = lab.Pg;
             var log = new Dictionary<string, object?>();
             lab.Tick(1.0);
@@ -97,7 +97,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PrematchOff()
         {
-            using var lab = Open(7816, 3);
+            using var lab = Open(LabPort.At(16), 3);
             var pg = lab.Pg;
             pg.Clock.Allowed = false;   // (prematch.gd:117: --no-practice or the prematch_off lab)
             var log = new Dictionary<string, object?>();
@@ -120,7 +120,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PrematchAfk()
         {
-            using var lab = Open(7817, 1);
+            using var lab = Open(LabPort.At(17), 1);
             var pg = lab.Pg;
             var c = pg.Clock;
             var vals = pg.Store.Values;
@@ -160,7 +160,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PrematchAway()
         {
-            using var lab = Open(7818, 3, new TypedRegistry("sprinkler_jump", "Teams"));
+            using var lab = Open(LabPort.At(18), 3, new TypedRegistry("sprinkler_jump", "Teams"));
             var pg = lab.Pg;
             var log = new Dictionary<string, object?>();
             log["role_game"] = pg.RoleGame();

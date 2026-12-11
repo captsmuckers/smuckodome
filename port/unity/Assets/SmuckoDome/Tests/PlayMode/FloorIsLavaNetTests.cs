@@ -24,7 +24,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// late joiner build the same tower), lava_jump_net (a client's held / tapped jumps reach the server: full jumps and
     /// short hops), lava_pk_net (a client behind 60 ms of fake lag vaults, jumps onto the rope, climbs it in the fast
     /// gear and pulls up onto the tower: it draws itself where the server has it and never snaps), plus a dedicated
-    /// server with a predicting client playing a real round. Godot baselines in FloorIsLavaLabTests.Godot. LAB_PORT 7890-7899.
+    /// server with a predicting client playing a real round. Godot baselines in FloorIsLavaLabTests.Godot. LabPort +10..+19.
     /// </summary>
     public class FloorIsLavaNetTests
     {
@@ -71,14 +71,14 @@ namespace SmuckoDome.Tests.PlayMode
             var kids = new List<SessionPeer>();
             try
             {
-                using var srv = SessionPeer.Server(7890, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(10), dedicated: false, modes: new ModeRegistry());
                 srv.Session.RequestMode("floor_is_lava");
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is FloorIsLavaMode, 10, "the host built the tower");
                 var m = (FloorIsLavaMode)srv.Session.Mode!;
-                Join(7890, "Seed0", kids);
+                Join(LabPort.At(10), "Seed0", kids);
                 yield return NetHandshakeTests.Until(() => m.SeedRep.Count >= 1, 30, "client 1 reported its tower");
                 yield return new WaitForSecondsRealtime(2.0f);
-                Join(7890, "Seed1", kids);
+                Join(LabPort.At(10), "Seed1", kids);
                 yield return NetHandshakeTests.Until(() => m.SeedRep.Count >= 2, 30, "the late joiner reported its tower");
                 m.LabM["tower"] = m.TowerSeed;
                 m.LabM["layout"] = m.LayoutHash.Substring(0, 8);
@@ -111,11 +111,11 @@ namespace SmuckoDome.Tests.PlayMode
             var kids = new List<SessionPeer>();
             try
             {
-                using var srv = SessionPeer.Server(7891, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(11), dedicated: false, modes: new ModeRegistry());
                 srv.Session.RequestMode("floor_is_lava");
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is FloorIsLavaMode, 10, "the host built the tower");
                 var m = (FloorIsLavaMode)srv.Session.Mode!;
-                var cl = Join(7891, "Jumper", kids);
+                var cl = Join(LabPort.At(11), "Jumper", kids);
                 srv.Node.MaxFrameTicks = 1;   // (in-process peers: one tick per frame, see DeadlineNetLabTests.TickClocks)
                 cl.Node.MaxFrameTicks = 1;
                 double t0 = -1.0;
@@ -158,16 +158,16 @@ namespace SmuckoDome.Tests.PlayMode
             var kids = new List<SessionPeer>();
             try
             {
-                using var srv = SessionPeer.Server(7892, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(12), dedicated: false, modes: new ModeRegistry());
                 srv.Session.RequestMode("floor_is_lava");
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is FloorIsLavaMode, 10, "the host built the tower");
                 var m = (FloorIsLavaMode)srv.Session.Mode!;
                 var spec = FakeLagSpec.Parse("60,10,0", new GodotRng(4243))!;
                 using var proxy = new UdpFakeLagProxy(spec);
-                int relay = proxy.StartManual("127.0.0.1", 7892);
+                int relay = proxy.StartManual("127.0.0.1", LabPort.At(12));
                 srv.PumpEachTick(proxy);   // (the relay on game time: see SessionPeer.PumpEachTick)
                 srv.Node.MaxFrameTicks = 1;   // (in-process peers: one tick per frame, see DeadlineNetLabTests.TickClocks)
-                var cl = Join(7892, "Climber", kids, relay);
+                var cl = Join(LabPort.At(12), "Climber", kids, relay);
                 cl.Node.MaxFrameTicks = 1;
                 var rig = FloorIsLavaMode.Rig;
                 bool go = false, jumped = false, stop = false;
@@ -250,8 +250,8 @@ namespace SmuckoDome.Tests.PlayMode
             var kids = new List<SessionPeer>();
             try
             {
-                using var srv = SessionPeer.Server(7893, dedicated: true, modes: new ModeRegistry());
-                var cl = Join(7893, "Runner", kids);
+                using var srv = SessionPeer.Server(LabPort.At(13), dedicated: true, modes: new ModeRegistry());
+                var cl = Join(LabPort.At(13), "Runner", kids);
                 yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 1, 10, "the client registered");
                 srv.Session.RequestMode("floor_is_lava");
                 yield return NetHandshakeTests.Until(() => cl.Session.Mode is FloorIsLavaMode cm0 && cm0.TowerSeed >= 0, 15, "the client built the tower");
@@ -294,11 +294,11 @@ namespace SmuckoDome.Tests.PlayMode
             var kids = new List<SessionPeer>();
             try
             {
-                using var srv = SessionPeer.Server(7894, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(14), dedicated: false, modes: new ModeRegistry());
                 srv.Session.RequestMode("floor_is_lava");
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is FloorIsLavaMode, 10, "the host built the tower");
                 var m = (FloorIsLavaMode)srv.Session.Mode!;
-                Join(7894, "Ears", kids);
+                Join(LabPort.At(14), "Ears", kids);
                 yield return NetHandshakeTests.Until(() => m.LabDone, 120, "the lab reported");
                 Debug.Log("PCLAB lava_sfx_net: " + GdJson.Stringify(m.LabM));
                 Table("lava_sfx_net", m.LabM);
@@ -374,7 +374,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// SOME / LOTS (LOTS has every SOME critter), never the garage, a kind of that room; a joined client works out the
         /// same plans (the 60-seed digest and this tower's) and sees, from the packets, what the server spawned.</summary>
         [UnityTest]
-        public IEnumerator LavaEnPlan() => EnNetLab("lava_en_plan", 7895, 70, false);
+        public IEnumerator LavaEnPlan() => EnNetLab("lava_en_plan", LabPort.At(15), 70, false);
 
         /// <summary>FIL-28 lava_en_net (en_lab.gd:364-458): a critter is out before a lagged client (60 +-10 ms) joins; the
         /// late joiner draws it; it notices the client, winds up and knocks it away (the client's own drawn body moves);
@@ -384,7 +384,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// run is ~17x faster than real time (1249 packets vs 72 here), so the rat's 7 s IMMUNE ran out inside it. Gate: one
         /// knock within ~10% of Godot's.</summary>
         [UnityTest]
-        public IEnumerator LavaEnNet() => EnNetLab("lava_en_net", 7896, 90, true, m =>
+        public IEnumerator LavaEnNet() => EnNetLab("lava_en_net", LabPort.At(16), 90, true, m =>
         {
             double k = (double)m.LabM["client_knocked_m"]!;
             Assert.That(k, Is.InRange(1.95, 2.75), "lava_en_net client_knocked_m (Godot, one knock: 2.21-2.49)");

@@ -39,11 +39,11 @@ namespace SmuckoDome.Tests.PlayMode
             var kids = new List<SessionPeer>();
             try
             {
-                using var srv = SessionPeer.Server(7846, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(6), dedicated: false, modes: new ModeRegistry());
                 srv.Session.RequestMode("paintball");
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is PaintballMode, 10, "the mode loaded");
                 var m = (PaintballMode)srv.Session.Mode!;
-                var cl = DeadlineLabTests.Join(7846, "Ears", kids);
+                var cl = DeadlineLabTests.Join(LabPort.At(6), "Ears", kids);
                 yield return NetHandshakeTests.Until(() => ModeOf(cl) is PaintballMode cm && cm.Map != null, 30, "the client built the map");
                 var c = ModeOf(cl)!;
                 m.LabHeardSource = () =>
@@ -96,13 +96,13 @@ namespace SmuckoDome.Tests.PlayMode
             var res = new GdDict<string, object?>();
             try
             {
-                using var srv = SessionPeer.Server(7847, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(7), dedicated: false, modes: new ModeRegistry());
                 srv.Session.RequestMode("paintball");
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is PaintballMode, 10, "the mode loaded");
                 var m = (PaintballMode)srv.Session.Mode!;
                 using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("60,10,0", new GodotRng(67))!);
-                int relay = proxy.Start("127.0.0.1", 7847);
-                var cl = DeadlineLabTests.Join(7847, "Gunner", kids, relay);
+                int relay = proxy.Start("127.0.0.1", LabPort.At(7));
+                var cl = DeadlineLabTests.Join(LabPort.At(7), "Gunner", kids, relay);
                 yield return NetHandshakeTests.Until(() => ModeOf(cl) is PaintballMode cm && cm.Map != null, 30, "the client built the map");
                 var c = ModeOf(cl)!;
                 int pid = cl.Net.MyId;

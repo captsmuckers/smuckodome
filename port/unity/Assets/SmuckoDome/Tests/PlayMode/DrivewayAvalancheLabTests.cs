@@ -50,27 +50,27 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
-        [UnityTest] public IEnumerator DaHit() => Run("da_hit", 7833, 30, m =>
+        [UnityTest] public IEnumerator DaHit() => Run("da_hit", LabPort.At(13), 30, m =>
         {
             Assert.GreaterOrEqual((double)m.LabM["bin_slide_m"]!, 2.0);
             Assert.GreaterOrEqual((double)m.LabM["fridge_slide_m"]!, 2.0);
         });
 
-        [UnityTest] public IEnumerator DaTop() => Run("da_top", 7834, 30, m => Assert.AreEqual("climbers", m.LabM["winner"]));
+        [UnityTest] public IEnumerator DaTop() => Run("da_top", LabPort.At(14), 30, m => Assert.AreEqual("climbers", m.LabM["winner"]));
 
-        [UnityTest] public IEnumerator DaRules() => Run("da_rules", 7835, 30, m =>
+        [UnityTest] public IEnumerator DaRules() => Run("da_rules", LabPort.At(15), 30, m =>
         {
             Assert.AreEqual(true, m.LabM["shove_near"]);
             Assert.AreEqual(false, m.LabM["shove_far_or_immune"]);
         });
 
-        [UnityTest] public IEnumerator DaScale() => Run("da_scale", 7836, 120, m =>
+        [UnityTest] public IEnumerator DaScale() => Run("da_scale", LabPort.At(16), 120, m =>
         {
             Assert.AreEqual(12L, m.LabM["players"]);
             Assert.AreEqual(2L, m.LabM["its"]);
         });
 
-        [UnityTest] public IEnumerator DaMatch() => Run("da_match", 7837, 400, m => Assert.GreaterOrEqual((long)m.LabM["hits"]!, 3L));
+        [UnityTest] public IEnumerator DaMatch() => Run("da_match", LabPort.At(17), 400, m => Assert.GreaterOrEqual((long)m.LabM["hits"]!, 3L));
 
         /// <summary>Server + a real client (FishNet, real time): the client loads the hill, and the junk the IT rolls in
         /// da_hit shows up on the client where the server has it.</summary>
@@ -80,14 +80,14 @@ namespace SmuckoDome.Tests.PlayMode
             DrivewayAvalancheMode.LabOverride = "da_hit";
             try
             {
-                using var srv = SessionPeer.Server(7838, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(18), dedicated: false, modes: new ModeRegistry());
                 var node = SmuckoDome.Net.NetNode.Client("cl_Da", allowMultiple: true);
                 SessionPeer.RegisterAll(node.Facade);
                 var r = new Roster(node.Facade) { LocalName = "Da" };
                 r.StartClient();
                 node.Facade.Ready += r.SendRegister;
                 using var cl = new SessionPeer(node, r, new ModeRegistry());
-                cl.Node.StartClient("127.0.0.1", 7838);
+                cl.Node.StartClient("127.0.0.1", LabPort.At(18));
                 yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 2, 10, "the client registered");
                 srv.Session.RequestMode("driveway_avalanche");
                 yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "driveway_avalanche", 10, "the client loads the hill");

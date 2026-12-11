@@ -17,7 +17,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// gn_noise sprint pings 3, silent 0, crash 1, startled 1, turn error 15 deg; gn_rules ok (wedge 12 m).
     /// gn_run living 7 / hallway 5 cookies; gn_win crowd at 29.1 s, then Grandma at 90 s; gn_scale 2 ITs, 2 recliners, target 8,
     /// pings both; gn_bots kids 3 rounds, 18 cookies, 18 busts. (The bots: Core NapBots, P4-GN-06.)
-    /// (Labs: LAB_PORT 7839, the client 7840.)</summary>
+    /// (Labs: LabPort +19, the client +0.)</summary>
     public class GrandmasNapLabTests
     {
         static IEnumerator Run(string lab, double maxSecs, Action<GrandmasNapMode>? check = null)
@@ -25,7 +25,7 @@ namespace SmuckoDome.Tests.PlayMode
             GrandmasNapMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7839, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("grandmas_nap");
                 var m = (GrandmasNapMode)srv.Session.Mode!;
@@ -70,7 +70,7 @@ namespace SmuckoDome.Tests.PlayMode
             var kids = new System.Collections.Generic.List<SessionPeer>();
             try
             {
-                using var srv = SessionPeer.Server(7840, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(0), dedicated: false, modes: new ModeRegistry());
                 srv.Session.RequestMode("grandmas_nap");
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is GrandmasNapMode, 10, "the host built the house");
                 var m = (GrandmasNapMode)srv.Session.Mode!;
@@ -82,7 +82,7 @@ namespace SmuckoDome.Tests.PlayMode
                     r.StartClient();
                     node.Facade.Ready += r.SendRegister;
                     var cl = new SessionPeer(node, r, new ModeRegistry());
-                    cl.Node.StartClient("127.0.0.1", 7840);
+                    cl.Node.StartClient("127.0.0.1", LabPort.At(0));
                     kids.Add(cl);
                     return cl;
                 }
@@ -117,14 +117,14 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator GnNet()
         {
-            using var srv = SessionPeer.Server(7840, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(0), dedicated: false, modes: new ModeRegistry());
             var node = SmuckoDome.Net.NetNode.Client("cl_Gn", allowMultiple: true);
             SessionPeer.RegisterAll(node.Facade);
             var r = new Roster(node.Facade) { LocalName = "Gn" };
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             using var cl = new SessionPeer(node, r, new ModeRegistry());
-            cl.Node.StartClient("127.0.0.1", 7840);
+            cl.Node.StartClient("127.0.0.1", LabPort.At(0));
             yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 2, 10, "the client registered");
             srv.Session.RequestMode("grandmas_nap");
             yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "grandmas_nap", 10, "the client loads the house");

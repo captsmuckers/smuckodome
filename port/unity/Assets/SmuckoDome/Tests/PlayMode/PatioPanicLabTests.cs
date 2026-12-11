@@ -16,7 +16,7 @@ namespace SmuckoDome.Tests.PlayMode
 {
     /// <summary>port/PHASE4.md P4-PP-02..07: the Patio Panic labs (games/patio_panic/game.gd:910-1071) on RoundModeBase +
     /// Core PatioRules, as a host (pid 1) ticked by hand; plus the static level and a FishNet client that sees the
-    /// boards drop. Ports 7870-7879 (the VM's LAB_PORT range).</summary>
+    /// boards drop. LabPort +10..+19.</summary>
     public class PatioPanicLabTests
     {
         static IEnumerator Run(string lab, ushort port, double maxSecs, Action<PatioPanicMode> check)
@@ -59,7 +59,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator BuildsStatic()
         {
-            using var srv = SessionPeer.Server(7870, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(10), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             srv.Session.ServerLoadMode("patio_panic");
             var m = (PatioPanicMode)srv.Session.Mode!;
@@ -100,7 +100,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>P4-PP-05 pp_call (game.gd:912-960): only non-called boards shake; the host on the called colour stays
         /// dry; the bot on another colour is out and on the lounge; every board comes back up.</summary>
-        [UnityTest] public IEnumerator PpCall() => Run("pp_call", 7871, 40, m =>
+        [UnityTest] public IEnumerator PpCall() => Run("pp_call", LabPort.At(11), 40, m =>
         {
             Assert.AreEqual(0L, (long)m.LabM["wrong_boards"]!);
             Assert.Greater((long)m.LabM["shaking"]!, 0L);
@@ -111,7 +111,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>P4-PP-05 pp_judge (game.gd:967-989): the hopping host is judged out within JUDGE_T + 0.05 of the
         /// drop; the bot on the called board stays in.</summary>
-        [UnityTest] public IEnumerator PpJudge() => Run("pp_judge", 7872, 40, m =>
+        [UnityTest] public IEnumerator PpJudge() => Run("pp_judge", LabPort.At(12), 40, m =>
         {
             Assert.LessOrEqual((double)m.LabM["out_after_drop"]!, R.JudgeT + 0.05);
             Assert.GreaterOrEqual((long)m.LabM["judged"]!, 1L);
@@ -120,7 +120,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>P4-PP-06 pp_shove (game.gd:994-1050): the bump hits, never knocks down, never puts the bot in the
         /// pool alone, about 1-1.5 m mid-deck, stops short of the deck edge, small rise.</summary>
-        [UnityTest] public IEnumerator PpShove() => Run("pp_shove", 7873, 30, m =>
+        [UnityTest] public IEnumerator PpShove() => Run("pp_shove", LabPort.At(13), 30, m =>
         {
             Assert.IsTrue((bool)m.LabM["mid_hit"]! && (bool)m.LabM["edge_hit"]!);
             Assert.GreaterOrEqual((double)m.LabM["mid_dist"]!, 0.8);
@@ -129,7 +129,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>P4-PP-07 pp_overtime (game.gd:436-441): the buzzer with 3 dry goes to overtime and ends there with
         /// exactly one winner.</summary>
-        [UnityTest] public IEnumerator PpOvertime() => Run("pp_overtime", 7874, 120, m =>
+        [UnityTest] public IEnumerator PpOvertime() => Run("pp_overtime", LabPort.At(14), 120, m =>
         {
             Assert.AreEqual(1L, (long)m.LabM["winners"]!);
             Assert.IsTrue((bool)m.LabM["ended_in_overtime"]!);
@@ -137,7 +137,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>P4-PP-07 pp_match (game.gd:1053-1071): host + 7 bots, a whole match: one winner, outs &gt;= players,
         /// no repeated call, the squeeze leaves at most 2 safe boards, round lengths in range.</summary>
-        [UnityTest] public IEnumerator PpMatch() => Run("pp_match", 7875, 600, m =>
+        [UnityTest] public IEnumerator PpMatch() => Run("pp_match", LabPort.At(15), 600, m =>
         {
             Assert.AreEqual(1L, (long)m.LabM["winners"]!);
             Assert.AreEqual(0L, (long)m.LabM["repeats"]!);
@@ -148,7 +148,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator PpBig()
         {
-            yield return Run("pp_big", 7876, 900, m =>
+            yield return Run("pp_big", LabPort.At(16), 900, m =>
             {
                 Assert.AreEqual(1L, (long)m.LabM["winners"]!, "one winner");
                 Assert.AreEqual(16L, (long)m.LabM["players"]!, "16 players");
@@ -169,7 +169,7 @@ namespace SmuckoDome.Tests.PlayMode
             PatioPanicMode.LabOverride = "pp_match";
             try
             {
-                using var srv = SessionPeer.Server(7877, dedicated: true, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(17), dedicated: true, modes: new ModeRegistry());
                 var node = NetNode.Client("cl_pp", allowMultiple: true);
                 SessionPeer.RegisterAll(node.Facade);
                 var r = new Roster(node.Facade) { LocalName = "Pat" };
@@ -178,7 +178,7 @@ namespace SmuckoDome.Tests.PlayMode
                 using var cl = new SessionPeer(node, r, new ModeRegistry());
                 srv.Session.ServerLoadMode("patio_panic");
                 var m = (PatioPanicMode)srv.Session.Mode!;
-                cl.Node.StartClient("127.0.0.1", 7877);
+                cl.Node.StartClient("127.0.0.1", LabPort.At(17));
                 yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "patio_panic", 10, "the client loads patio_panic");
                 yield return NetHandshakeTests.Until(() =>
                 {

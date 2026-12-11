@@ -20,7 +20,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// RED by the clock at 21.0 s; tug_2v3 drift 0.26, RED 1-0 5.2 s after heaving; tug_1v1 drift 0.01, RED 1-0 7.3 s
     /// after heaving; tug_balloon thrown 7.95 m at 2.92 s, knocked off 3.78, soaks 1; tug_tape taped 1.53, torn 5.85,
     /// flag moved 0.42 while taped; tug_bots RED 2-0 in 78.4 s, on_beat 413, rope_share 0.77, 6 throws, 9 soaks.
-    /// (Ports 7850-7859: the labs share 7850 and run one after another.)</summary>
+    /// (LabPort +10..+19: the labs share +10 and run one after another.)</summary>
     public class TugLabTests
     {
         /// <summary>Run without the lab's own ok (a documented gap: the test asserts what holds).</summary>
@@ -31,7 +31,7 @@ namespace SmuckoDome.Tests.PlayMode
             TugOfWarMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7850, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(10), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("tug");
                 var m = (TugOfWarMode)srv.Session.Mode!;
@@ -66,7 +66,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator TugRopeFell()
         {
-            using var srv = SessionPeer.Server(7850, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(10), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             srv.Session.ServerLoadMode("tug");
             var m = (TugOfWarMode)srv.Session.Mode!;
@@ -119,7 +119,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator TugNet()
         {
-            using var srv = SessionPeer.Server(7860, dedicated: true, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(0), dedicated: true, modes: new ModeRegistry());
             var node = SmuckoDome.Net.NetNode.Client("cl_Tug", allowMultiple: true);
             SessionPeer.RegisterAll(node.Facade);
             var r = new Roster(node.Facade) { LocalName = "Tug" };
@@ -128,7 +128,7 @@ namespace SmuckoDome.Tests.PlayMode
             using var cl = new SessionPeer(node, r, new ModeRegistry());
             bool pull = false;
             cl.Session.Announced += (txt, big) => { if (txt == "PULL!") pull = true; };
-            cl.Node.StartClient("127.0.0.1", 7860);
+            cl.Node.StartClient("127.0.0.1", LabPort.At(0));
             yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 1, 10, "the client registered");
             srv.Session.RequestMode("tug");
             yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "tug", 10, "the client loads tug");

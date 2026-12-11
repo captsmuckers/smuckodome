@@ -16,7 +16,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// <summary>port/PHASE4.md P4-BB-03..09: the Bucket Brigade labs (games/bucket_brigade/game.gd:395-406, 1004-1287)
     /// on RoundModeBase + Core BucketRules, as a host (pid 1) ticked by hand; plus the static level, the client
     /// visuals, and a dedicated server with a FishNet client that sees the buckets, the bots and the pool levels.
-    /// Ports 7880-7886.</summary>
+    /// LabPort +0..+6.</summary>
     public class BucketBrigadeLabTests
     {
         static IEnumerator Run(string lab, ushort port, double maxSecs, Action<BucketBrigadeMode> check)
@@ -51,7 +51,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator BuildsStatic()
         {
-            using var srv = SessionPeer.Server(7880, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(0), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             srv.Session.ServerLoadMode("bucket_brigade");
             var m = (BucketBrigadeMode)srv.Session.Mode!;
@@ -85,7 +85,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>P4-BB-08 bucket_deliver (game.gd:1032-1075): the bucket fills to 10 L under a tap, arrives with
         /// &gt;= 6 L, the own pool rises by &gt;= 95% of it and the enemy pool stays empty.</summary>
-        [UnityTest] public IEnumerator Deliver() => Run("bucket_deliver", 7881, 40, m =>
+        [UnityTest] public IEnumerator Deliver() => Run("bucket_deliver", LabPort.At(1), 40, m =>
         {
             Assert.GreaterOrEqual((double)m.LabM["filled_L"]!, R.BucketL - 0.1);
             Assert.GreaterOrEqual((double)m.LabM["arrived_L"]!, 6.0);
@@ -94,7 +94,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>P4-BB-08 bucket_spill (game.gd:1081-1184): tipped drains, walking spills little, sprinting is
         /// faster and spills more, a slap spills HIT_SPILL, a thrown bucket splashes and knocks the foe.</summary>
-        [UnityTest] public IEnumerator Spill() => Run("bucket_spill", 7882, 60, m =>
+        [UnityTest] public IEnumerator Spill() => Run("bucket_spill", LabPort.At(2), 60, m =>
         {
             Assert.LessOrEqual((double)m.LabM["tipped_left_L"]!, 2.0);
             Assert.LessOrEqual((double)m.LabM["walk_spilt_L"]!, 3.0);
@@ -104,7 +104,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>P4-BB-09 bucket_rules (game.gd:1190-1278): 1 L per slosh with a 2 s cooldown, one steal and the
         /// steal-back refused, a release over your own pool pours, the card says 60 s.</summary>
-        [UnityTest] public IEnumerator Rules() => Run("bucket_rules", 7883, 40, m =>
+        [UnityTest] public IEnumerator Rules() => Run("bucket_rules", LabPort.At(3), 40, m =>
         {
             Assert.AreEqual(R.SloshL, (double)m.LabM["slosh_after_2_presses_L"]!, 0.011);
             Assert.AreEqual(1L, (long)m.LabM["steals"]!);
@@ -114,7 +114,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>P4-BB-04/09 bucket_bots (game.gd:395-406): 4 a side (the host played by bot_input) finish a match
         /// with a winner and &gt;= 60 L delivered; the results card has the water line.</summary>
-        [UnityTest] public IEnumerator Bots() => Run("bucket_bots", 7884, 420, m =>
+        [UnityTest] public IEnumerator Bots() => Run("bucket_bots", LabPort.At(4), 420, m =>
         {
             Assert.AreEqual(8L, (long)m.LabM["players"]!);
             Assert.AreNotEqual("none", m.LabM["winner"]);
@@ -133,7 +133,7 @@ namespace SmuckoDome.Tests.PlayMode
             BucketBrigadeMode.LabOverride = "bucket_deliver";
             try
             {
-                using var srv = SessionPeer.Server(7885, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(5), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("bucket_brigade");
                 var m = (BucketBrigadeMode)srv.Session.Mode!;
@@ -177,7 +177,7 @@ namespace SmuckoDome.Tests.PlayMode
             BucketBrigadeMode.LabOverride = "bucket_bots";
             try
             {
-                using var srv = SessionPeer.Server(7886, dedicated: true, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(6), dedicated: true, modes: new ModeRegistry());
                 var node = NetNode.Client("cl_bb", allowMultiple: true);
                 SessionPeer.RegisterAll(node.Facade);
                 var r = new Roster(node.Facade) { LocalName = "Bucky" };
@@ -186,7 +186,7 @@ namespace SmuckoDome.Tests.PlayMode
                 using var cl = new SessionPeer(node, r, new ModeRegistry());
                 srv.Session.ServerLoadMode("bucket_brigade");
                 var m = (BucketBrigadeMode)srv.Session.Mode!;
-                cl.Node.StartClient("127.0.0.1", 7886);
+                cl.Node.StartClient("127.0.0.1", LabPort.At(6));
                 yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "bucket_brigade", 10, "the client loads bucket_brigade");
                 yield return NetHandshakeTests.Until(() =>
                 {

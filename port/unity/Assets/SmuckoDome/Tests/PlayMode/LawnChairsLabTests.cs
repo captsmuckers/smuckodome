@@ -17,7 +17,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// unseat, quick throw blocked, late throw unseats; lc_twists all ok (dog 5.0 s); lc_small 2 players, 3 stops, 39.95 s;
     /// lc_round12 12 players, stops 3, outs 8,2,1, 34.73 s; lc_three outs 1,1; lc_check ok; lc_overtime 1 overtime 5.9 s;
     /// lc_big 16 players, outs 10,3,2, 41.6 s (ok on this PC; GameDev-v3 saw a FAIL in a loaded 8-worker run).
-    /// (The labs share LAB_PORT 7839.)</summary>
+    /// (The labs share LabPort +19.)</summary>
     public class LawnChairsLabTests
     {
         static IEnumerator Run(string lab, double maxSecs, Action<LawnChairsMode> check)
@@ -25,7 +25,7 @@ namespace SmuckoDome.Tests.PlayMode
             LawnChairsMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7839, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("lawn_chairs");
                 var m = (LawnChairsMode)srv.Session.Mode!;
@@ -66,14 +66,14 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator LcNet()
         {
-            using var srv = SessionPeer.Server(7840, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(0), dedicated: false, modes: new ModeRegistry());
             var node = SmuckoDome.Net.NetNode.Client("cl_Lc", allowMultiple: true);
             SessionPeer.RegisterAll(node.Facade);
             var r = new Roster(node.Facade) { LocalName = "Lc" };
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             using var cl = new SessionPeer(node, r, new ModeRegistry());
-            cl.Node.StartClient("127.0.0.1", 7840);
+            cl.Node.StartClient("127.0.0.1", LabPort.At(0));
             yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 2, 10, "the client registered");
             srv.Session.RequestMode("lawn_chairs");
             yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "lawn_chairs", 10, "the client loads the yard");

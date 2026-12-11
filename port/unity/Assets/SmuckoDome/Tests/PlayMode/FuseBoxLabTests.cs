@@ -16,7 +16,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// 0.58 s, reset to 4, next Sparky; fb_safe flipped at 0.58 s, next Volt at the panel; fb_noslap nothing (host moved
     /// 0.03); fb_wall min z 2.88 / 2.88 (glass 2.4), 13 shoves; fb_turns 10 done, max back 1.2 s, 2 panels; fb_match 8 players,
     /// 4 rounds, 55 presses, 23 zaps; fb_big 16 players, 2 rounds, 80 presses; fb_buttons all as expected (n 4);
-    /// fb_overtime 1 overtime, 4.0 s, one winner; fb_double 2 winners, 1 double. (The labs share LAB_PORT 7839.)</summary>
+    /// fb_overtime 1 overtime, 4.0 s, one winner; fb_double 2 winners, 1 double. (The labs share LabPort +19.)</summary>
     public class FuseBoxLabTests
     {
         static IEnumerator Run(string lab, double maxSecs, Action<FuseBoxMode> check)
@@ -24,7 +24,7 @@ namespace SmuckoDome.Tests.PlayMode
             FuseBoxMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7839, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("fuse_box");
                 var m = (FuseBoxMode)srv.Session.Mode!;
@@ -67,14 +67,14 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator FbNet()
         {
-            using var srv = SessionPeer.Server(7840, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(0), dedicated: false, modes: new ModeRegistry());
             var node = SmuckoDome.Net.NetNode.Client("cl_Fb", allowMultiple: true);
             SessionPeer.RegisterAll(node.Facade);
             var r = new Roster(node.Facade) { LocalName = "Fb" };
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             using var cl = new SessionPeer(node, r, new ModeRegistry());
-            cl.Node.StartClient("127.0.0.1", 7840);
+            cl.Node.StartClient("127.0.0.1", LabPort.At(0));
             yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 2, 10, "the client registered");
             srv.Session.RequestMode("fuse_box");
             yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "fuse_box", 10, "the client loads the garage");

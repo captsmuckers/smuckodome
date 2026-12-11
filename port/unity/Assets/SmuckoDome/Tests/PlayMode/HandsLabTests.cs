@@ -764,7 +764,7 @@ namespace SmuckoDome.Tests.PlayMode
         static double D(HandsLabMode m, string k) => Convert.ToDouble(m.M[k]);
 
         [UnityTest]
-        public IEnumerator Slap() => RunLab("slap", 7841, (m, me) =>
+        public IEnumerator Slap() => RunLab("slap", LabPort.At(1), (m, me) =>
         {
             // Godot: {"dummy_knocked":1.0,"dummy_pushed_m":3.98,"max_tilt_player":0.0}
             Assert.AreEqual(1.0, D(m, "dummy_knocked"), "the dummy goes down");
@@ -773,7 +773,7 @@ namespace SmuckoDome.Tests.PlayMode
         }, 10);
 
         [UnityTest]
-        public IEnumerator GrabTap() => RunLab("grab_tap", 7842, (m, me) =>
+        public IEnumerator GrabTap() => RunLab("grab_tap", LabPort.At(2), (m, me) =>
         {
             // Godot: held_pct 100, avg_lag_m 0.05, avg_sag_m 0.02, ghost_ok true, grip_m 0.03, kept_after_tap true, placed true,
             // place_err_m 0.0, obj_max_tilt 24.45, obj_tilt_after 0.0, speed_carrying 4.06, max_tilt_player 0.0
@@ -791,7 +791,7 @@ namespace SmuckoDome.Tests.PlayMode
         }, 15);
 
         [UnityTest]
-        public IEnumerator ThrowTap() => RunLab("throw_tap", 7843, (m, me) =>
+        public IEnumerator ThrowTap() => RunLab("throw_tap", LabPort.At(3), (m, me) =>
         {
             // Godot: kept_after_tap true, land_err_m 0.08, throw_dist_m 2.01, thrown_at_s 1.23, max_tilt_player 0.0
             Assert.IsTrue((bool)m.M["kept_after_tap"], "kept after the tap");
@@ -802,7 +802,7 @@ namespace SmuckoDome.Tests.PlayMode
         }, 15);
 
         [UnityTest]
-        public IEnumerator GrabLag60() => RunLab("grab_lag_60", 7844, (m, me) =>
+        public IEnumerator GrabLag60() => RunLab("grab_lag_60", LabPort.At(4), (m, me) =>
         {
             // Godot: kept 200/200, micro_kept 40/40, old_client_micro_kept 39/40, pass true
             Assert.AreEqual("200/200", m.M["kept"], "every 80-250 ms tap through 60,10,1 lag is kept");
@@ -811,7 +811,7 @@ namespace SmuckoDome.Tests.PlayMode
         }, 400);
 
         [UnityTest]
-        public IEnumerator CarryClass() => RunLab("carry_class", 7845, (m, me) =>
+        public IEnumerator CarryClass() => RunLab("carry_class", LabPort.At(5), (m, me) =>
         {
             // Godot: light 4.895 (settle 0.267, low 1.054), medium 4.011 (settle 0.667), heavy 2.558 (low 0.761),
             // over 1.361 (low 0.03, moved 3.675), light_sprint 7.352, medium_sprint 4.011; pass true
@@ -825,7 +825,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>lab_hands.gd throw_lag. Godot (PC): spread_m 0.0, dist_m 8.86; old client spread 1.25, dist 8.87.</summary>
         [UnityTest]
-        public IEnumerator ThrowLag() => RunLab("throw_lag", 7848, (m, me) =>
+        public IEnumerator ThrowLag() => RunLab("throw_lag", LabPort.At(8), (m, me) =>
         {
             Assert.IsTrue(m.Pass, "spread under 0.15 m through 120 ms of lag");
             Assert.Less(D(m, "spread_m"), 0.15);
@@ -835,7 +835,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>lab_hands.gd aim_reach. Godot (PC): every target hit; hoops rim_off 0.00-0.01, boxes miss 0.37-0.46,
         /// ground 0.48.</summary>
         [UnityTest]
-        public IEnumerator AimReach() => RunLab("aim_reach", 7849, (m, me) =>
+        public IEnumerator AimReach() => RunLab("aim_reach", LabPort.At(9), (m, me) =>
         {
             foreach (var r in new[] { "hoop_3.05m_at_5m", "hoop_3.05m_at_5m_half_windup", "hoop_3.05m_at_7m", "box_5m_high_at_8m",
                 "box_7m_high_at_6m", "box_2m_high_at_12m", "box_3m_high_at_15m", "ground_at_10m" })

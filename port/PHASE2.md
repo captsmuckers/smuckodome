@@ -414,8 +414,8 @@ Engine assemblies (Claude writes the skeletons; L = a local-model leaf card, 4.4
 
 ### 4.3 Build order and the assertion that proves each step
 
-Each step ends with tests that pass headless on the VM (`Unity -batchmode -runTests`, PlayMode) using `LAB_PORT`
-7800-7999. "Two-process" tests start a real dedicated server build and real client builds as processes.
+Each step ends with tests that pass headless on the VM (`Unity -batchmode -runTests`, PlayMode) on
+LAB_PORT .. LAB_PORT+19 (VM 7850-7869, PC 7800-7819; Tests/PlayMode/LabPort.cs). "Two-process" tests start a real dedicated server build and real client builds as processes.
 
 | # | Step | Proven by |
 | --- | --- | --- |

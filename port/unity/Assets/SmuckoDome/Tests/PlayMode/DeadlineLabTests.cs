@@ -16,7 +16,7 @@ using Vec3 = System.Numerics.Vector3;
 namespace SmuckoDome.Tests.PlayMode
 {
     /// <summary>
-    /// DEADLINE (cards P4-DL-32..65): the mode boots on a server and runs its own round machine over Core. LAB_PORT 7852-7869.
+    /// DEADLINE (cards P4-DL-32..65): the mode boots on a server and runs its own round machine over Core. LabPort +12 (the DEADLINE classes share the 20 lab ports; they run one after another).
     /// </summary>
     public partial class DeadlineLabTests
     {
@@ -49,11 +49,11 @@ namespace SmuckoDome.Tests.PlayMode
             var kids = new List<SessionPeer>();
             try
             {
-                using var srv = SessionPeer.Server(7852, dedicated: true, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(12), dedicated: true, modes: new ModeRegistry());
                 srv.Session.RequestMode("deadline");
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is DeadlineMode, 10, "the mode loaded");
                 var m = (DeadlineMode)srv.Session.Mode!;
-                var cl = Join(7852, "Worker", kids);
+                var cl = Join(LabPort.At(12), "Worker", kids);
                 yield return NetHandshakeTests.Until(() => cl.Session.Mode is DeadlineMode cm && cm.LevelSeed >= 0, 20, "the client loaded the mode and got the seed");
                 var c = (DeadlineMode)cl.Session.Mode!;
                 yield return NetHandshakeTests.Until(() => m.S.Pl.Count >= 4 && c.Cl != null, 20, "the squad and the client's state");

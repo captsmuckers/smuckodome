@@ -138,7 +138,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// <summary>port/PHASE2.md 4.3 step 3: GameSession tick, spawn/despawn, spawn log, snapshots.</summary>
     public class SessionSnapshotTests
     {
-        static ushort Port(int i) => (ushort)(7820 + i);
+        static ushort Port(int i) => LabPort.At(i);
 
         static GdDict<string, object?> Frozen() => new GdDict<string, object?> { ["frozen"] = true, ["name"] = "box" };
 

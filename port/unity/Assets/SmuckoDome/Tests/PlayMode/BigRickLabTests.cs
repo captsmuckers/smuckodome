@@ -17,13 +17,13 @@ namespace SmuckoDome.Tests.PlayMode
     /// <summary>P4-BR-14: Big Rick's static level (game.gd:274-397) as a hand-ticked host. Every part is built; the deck is
     /// walkable at DECK_Y, the trampoline's top and a table are solid; Rick stands at home with his capsule (and nothing
     /// else) in the way; each keg's PUMP is a HOLD world button: a player at its spot aiming at it and holding {grab} pumps
-    /// every tick (OnHold) without grabbing anything, and letting go stops it. (LAB_PORT 7845.)</summary>
+    /// every tick (OnHold) without grabbing anything, and letting go stops it. (LabPort +5.)</summary>
     public class BigRickLabTests
     {
         [UnityTest]
         public IEnumerator Static()
         {
-            using var srv = SessionPeer.Server(7845, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(5), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             var gs = srv.Session;
             gs.ServerLoadMode("big_rick");
@@ -88,7 +88,7 @@ namespace SmuckoDome.Tests.PlayMode
             BigRickMode.LabOverride = "boss_run";
             try
             {
-                using var srv = SessionPeer.Server(7845, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(5), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 var gs = srv.Session;
                 gs.ServerLoadMode("big_rick");
@@ -178,7 +178,7 @@ namespace SmuckoDome.Tests.PlayMode
             BigRickMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7845, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(5), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 var gs = srv.Session;
                 gs.ServerLoadMode("big_rick");
@@ -232,7 +232,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator Settings()
         {
             MemorySettings.Process.Clear();
-            using var srv = SessionPeer.Server(7845, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(5), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             srv.Session.ServerLoadMode("big_rick");
             var store = srv.Session.PrematchN!.Store;

@@ -25,7 +25,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator TemplateMatch()
         {
-            using var srv = SessionPeer.Server(7813, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(13), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             var gs = srv.Session;
             var roster = (GdDict<int, RosterEntry>)gs.Roster.Players;

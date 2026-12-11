@@ -17,7 +17,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// <summary>
     /// DEADLINE host-only rule labs (cards P4-DL-54 down, 55 path, 56 box / trap / egg): game.gd:8481-8601, 7895-7985,
     /// 7990-8187, ported line for line onto <see cref="DeadlineFlowLabTests.Run"/> (the session ticked by hand). Godot
-    /// baselines in <see cref="Godot"/>; PCLAB lines print Unity next to Godot. LAB_PORT 7862-7866.
+    /// baselines in <see cref="Godot"/>; PCLAB lines print Unity next to Godot. LabPort +2..+12.
     /// </summary>
     public class DeadlineRulesLabTests
     {
@@ -73,7 +73,7 @@ namespace SmuckoDome.Tests.PlayMode
             Vec3 x0 = Vec3.Zero;
             double back = 0.0, xMin = double.MaxValue;
             double started = -1;
-            yield return Run("deadline_down", 120, 7862, m => m.S.Stage = "lab", (m, dt) =>
+            yield return Run("deadline_down", 120, LabPort.At(2), m => m.S.Stage = "lab", (m, dt) =>
             {
                 t += dt;
                 var host = m.PlayerOf(1);
@@ -272,7 +272,7 @@ namespace SmuckoDome.Tests.PlayMode
         {
             double t = 0;
             int step = 0, uses = 0, spot0 = 0;
-            yield return Run("deadline_box", 120, 7863, m =>
+            yield return Run("deadline_box", 120, LabPort.At(3), m =>
             {
                 m.S.Stage = "lab";
                 m.S.Power = true;
@@ -408,7 +408,7 @@ namespace SmuckoDome.Tests.PlayMode
             double t = 0;
             int step = 0;
             long money = 0;
-            yield return Run("deadline_trap", 30, 7864, m =>
+            yield return Run("deadline_trap", 30, LabPort.At(4), m =>
             {
                 m.S.Stage = "lab";
                 m.S.Power = true;
@@ -475,7 +475,7 @@ namespace SmuckoDome.Tests.PlayMode
             double t = 0, zt = 0;
             int step = 0, zid = 0;
             Vec2? z0 = null;
-            yield return Run("deadline_egg", 80, 7865, m =>
+            yield return Run("deadline_egg", 80, LabPort.At(5), m =>
             {
                 m.S.Stage = "lab";
                 m.S.Power = true;
@@ -613,7 +613,7 @@ namespace SmuckoDome.Tests.PlayMode
             var fails = new List<string>();
             var times = new List<double>();
             var reached = new HashSet<int>();
-            yield return Run("deadline_path", 1200, 7866, m => m.S.Stage = "lab", (m, dt) =>
+            yield return Run("deadline_path", 1200, LabPort.At(6), m => m.S.Stage = "lab", (m, dt) =>
             {
                 t += dt;
                 var S = m.S;
@@ -735,7 +735,7 @@ namespace SmuckoDome.Tests.PlayMode
             bool mid = false, sawCrawl = false;
             double readyT = -1;
             var fails = new List<string>();
-            yield return Run("deadline_cod", 90, 7867, m => m.S.Stage = "lab", (m, dt) =>
+            yield return Run("deadline_cod", 90, LabPort.At(7), m => m.S.Stage = "lab", (m, dt) =>
             {
                 t += dt;
                 var host = m.PlayerOf(1);
@@ -1194,7 +1194,7 @@ namespace SmuckoDome.Tests.PlayMode
             double t = 0;
             int near = 0, walled = 0, phase = 0;
             var fails = new List<string>();
-            yield return Run("deadline_minimap", 30, 7868, m => m.S.Stage = "lab", (m, dt) =>
+            yield return Run("deadline_minimap", 30, LabPort.At(8), m => m.S.Stage = "lab", (m, dt) =>
             {
                 t += dt;
                 var mm = m.Map;
@@ -1329,7 +1329,7 @@ namespace SmuckoDome.Tests.PlayMode
             int phase = 0;
             Vec3 at = Vec3.Zero;
             double dry = 0, wet = 0;
-            yield return Run("deadline_wet", 30, 7869, m => m.S.Stage = "lab", (m, dt) =>
+            yield return Run("deadline_wet", 30, LabPort.At(9), m => m.S.Stage = "lab", (m, dt) =>
             {
                 t += dt;
                 var host = m.PlayerOf(1);
@@ -1396,7 +1396,7 @@ namespace SmuckoDome.Tests.PlayMode
         {
             int step = 0;
             var f = new List<string>();
-            yield return Run("deadline_takers", 30, 7870, m =>
+            yield return Run("deadline_takers", 30, LabPort.At(10), m =>
             {
                 m.S.Stage = "lab";
                 m.S.Power = true;
@@ -1479,7 +1479,7 @@ namespace SmuckoDome.Tests.PlayMode
             double t = 0;
             int first = 0;
             var f = new List<string>();
-            yield return Run("deadline_spectate", 30, 7871, m =>
+            yield return Run("deadline_spectate", 30, LabPort.At(11), m =>
             {
                 m.S.Stage = "lab";
                 m.S.Power = true;
@@ -1550,7 +1550,7 @@ namespace SmuckoDome.Tests.PlayMode
             double t = 0;
             int step = 0;
             var f = new List<string>();
-            yield return Run("deadline_prompt", 30, 7872, m =>
+            yield return Run("deadline_prompt", 30, LabPort.At(12), m =>
             {
                 m.S.Stage = "lab";
                 m.LabBot(900, "Kevin", Floor.Start + new Vec3(1.0f, 0.5f, 0.0f), false);

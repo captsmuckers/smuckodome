@@ -120,7 +120,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator RoundJoin()
         {
-            yield return Setup(MatchFormat.FreeForAll, 7811);
+            yield return Setup(MatchFormat.FreeForAll, LabPort.At(11));
             var roster = (GdDict<int, RosterEntry>)Gs.Roster.Players;
             UntilPhase(RoundPhase.Play);
             for (int i = 0; i < 30; i++) Tick();
@@ -160,7 +160,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator RoundLeave()
         {
-            yield return Setup(MatchFormat.OneVsAll, 7812);
+            yield return Setup(MatchFormat.OneVsAll, LabPort.At(12));
             UntilPhase(RoundPhase.Play);
             var crowd = new List<int>(_rm.CrowdIds());
             int leaver = 0;

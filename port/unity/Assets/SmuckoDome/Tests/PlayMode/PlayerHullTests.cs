@@ -19,14 +19,14 @@ namespace SmuckoDome.Tests.PlayMode
     /// The player's collider swap (PlayerBody.Hull.cs, S-FW for Prop Hunt, game.gd:949-1025): a player walks on the template
     /// yard as a capsule; becomes a chair's disguise hull (Core PhRules.DisguiseShape, centred -0.85 + h/2 like game.gd:957);
     /// still stands at the same height, walks, and stops at the fence (it collides, no tunnelling); the axis lock holds its
-    /// yaw against a spin; RestoreHull gives the capsule back and it walks again. (LAB_PORT 7842.)
+    /// yaw against a spin; RestoreHull gives the capsule back and it walks again. (LabPort +2.)
     /// </summary>
     public class PlayerHullTests
     {
         [UnityTest]
         public IEnumerator HullSwapWalksAndCollides()
         {
-            using var srv = SessionPeer.Server(7842, dedicated: false, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(2), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             var gs = srv.Session;
             gs.ServerLoadMode("template");

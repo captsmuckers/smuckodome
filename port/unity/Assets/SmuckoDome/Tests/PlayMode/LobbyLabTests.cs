@@ -276,7 +276,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>lobby.gd:203-205 --lab=vote: the host votes for the last game and expects it to load.</summary>
         [UnityTest]
-        public IEnumerator Vote() => VoteLab(7845, (gs, lobby) =>
+        public IEnumerator Vote() => VoteLab(LabPort.At(5), (gs, lobby) =>
         {
             if (!lobby.Votes.ContainsKey(1) && gs.PlayersByPeer.ContainsKey(1))
             {
@@ -291,7 +291,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator VoteHostStart()
         {
             bool started = false;
-            return VoteLab(7846, (gs, lobby) =>
+            return VoteLab(LabPort.At(6), (gs, lobby) =>
             {
                 if (!gs.PlayersByPeer.ContainsKey(901) && gs.PlayersByPeer.ContainsKey(1))
                 {
@@ -310,7 +310,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator WbtnBasic()
         {
-            using var srv = SessionPeer.Server(7847, dedicated: false, modes: new LobbyLabModes());
+            using var srv = SessionPeer.Server(LabPort.At(7), dedicated: false, modes: new LobbyLabModes());
             srv.Manual = true;
             srv.Session.ServerLoadMode("wbl");
             var lab = (WbtnLabMode)srv.Session.Mode!;

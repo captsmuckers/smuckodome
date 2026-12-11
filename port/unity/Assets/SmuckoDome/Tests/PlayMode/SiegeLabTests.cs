@@ -15,11 +15,11 @@ using Vec3 = System.Numerics.Vector3;
 namespace SmuckoDome.Tests.PlayMode
 {
     /// <summary>
-    /// scripts/modes/neighbor_siege.gd as a hand-ticked host (cards P4-NS-06..18). LAB_PORT 7844.
+    /// scripts/modes/neighbor_siege.gd as a hand-ticked host (cards P4-NS-06..18). LabPort +4.
     /// </summary>
     public class SiegeLabTests
     {
-        const int Port = 7844;
+        static readonly ushort Port = LabPort.At(4);
 
         static NeighborSiegeMode Load(SessionPeer srv, string lab = "")
         {

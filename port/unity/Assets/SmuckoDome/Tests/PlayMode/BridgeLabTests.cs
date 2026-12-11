@@ -29,7 +29,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// 0.75, red_bot_x -3.0, max_x_after -0.58, wall_y_after 0; bridge_rules ok (cooler_v_after 0, grill_home_x -8.7,
     /// grill_kg 30, jump_min_z 0.43, half across 0.5); bridge_1v1 BLUE at 33.4 s (built 5.6 / 4.98); bridge_3v3 RED at
     /// 24.6 s (built 9.42 / 12.92, 1 fall); bridge_bots ok, BLUE at 32.7 s (built 12.37 / 13.32, 9 falls, 2 lost).
-    /// (Ports 7862-7865: the labs share 7862 and run one after another.)
+    /// (LabPort +2..+5: the labs share +2 and run one after another.)
     /// </summary>
     public class BridgeLabTests
     {
@@ -38,7 +38,7 @@ namespace SmuckoDome.Tests.PlayMode
             TapeBridgeMode.LabOverride = lab;
             try
             {
-                using var srv = SessionPeer.Server(7862, dedicated: false, modes: new ModeRegistry());
+                using var srv = SessionPeer.Server(LabPort.At(2), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("bridge");
                 var m = (TapeBridgeMode)srv.Session.Mode!;
@@ -201,14 +201,14 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator BridgeNet()
         {
-            using var srv = SessionPeer.Server(7863, dedicated: true, modes: new ModeRegistry());
+            using var srv = SessionPeer.Server(LabPort.At(3), dedicated: true, modes: new ModeRegistry());
             var node = SmuckoDome.Net.NetNode.Client("cl_Bridge", allowMultiple: true);
             SessionPeer.RegisterAll(node.Facade);
             var r = new Roster(node.Facade) { LocalName = "Builder" };
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             using var cl = new SessionPeer(node, r, new ModeRegistry());
-            cl.Node.StartClient("127.0.0.1", 7863);
+            cl.Node.StartClient("127.0.0.1", LabPort.At(3));
             yield return NetHandshakeTests.Until(() => srv.Roster.Players.Count == 1, 10, "the client registered");
             srv.Session.RequestMode("bridge");
             yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "bridge", 10, "the client loads the bridge");
