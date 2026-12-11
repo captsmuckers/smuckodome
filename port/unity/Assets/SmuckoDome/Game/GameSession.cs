@@ -264,6 +264,10 @@ namespace SmuckoDome.Game
 
         // ------------------------------------------------------------------ input (game.gd:620-705)
 
+        /// <summary>This peer's own input frame of the current tick (sampled or a --bot's), null before the first: a mode
+        /// that predicts a body of its own reads it in the tick (kart_race.gd _local_kin).</summary>
+        public InputFrame? LastLocal { get; private set; }
+
         /// <summary>The local player's sampler (null on a dedicated server and in labs).</summary>
         public InputSampler? Sampler;
         /// <summary>--bot: the local player's input comes from this instead of the sampler (pid, seconds since the
@@ -293,6 +297,7 @@ namespace SmuckoDome.Game
             else
                 f = Sampler!.Sample(RigImpl, Mode, UiBlocking?.Invoke() ?? false, false, _net.Tick);
             ButtonsLocal(f);
+            LastLocal = f;
             if (_net.IsServer)
             {
                 Inputs[1] = f;

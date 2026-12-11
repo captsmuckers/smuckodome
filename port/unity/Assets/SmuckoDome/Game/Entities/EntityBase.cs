@@ -146,6 +146,23 @@ namespace SmuckoDome.Game.Entities
             TgtRot = Rotation;
         }
 
+        /// <summary>S-VEH-PRED: a client's own predicted body stops being a puppet (kart_race.gd:1585-1589 _predict_on:
+        /// puppet = false, freeze = false): a local physics body that snapshots no longer move (SnapshotReceiver jumps and
+        /// follows only touch puppets). <paramref name="worldOnly"/>: it collides with the level only (Godot collision_layer
+        /// 0, mask 1); other entities on a client are puppets with no collisions anyway.</summary>
+        public void MakeLocal(bool worldOnly = true)
+        {
+            Puppet = false;
+            Rb.isKinematic = _freeze;
+            Rb.detectCollisions = true;
+            if (worldOnly)
+                Rb.excludeLayers = ~PhysicsLayersWorldMask();
+            TgtPos = Position;
+            TgtRot = Rotation;
+        }
+
+        static int PhysicsLayersWorldMask() => World.PhysicsLayers.UnityMaskOf(1);
+
         /// <summary>One tick (Godot _physics_process). Puppets follow their target (prop.gd:215-218).</summary>
         public virtual void Step(double dt)
         {
