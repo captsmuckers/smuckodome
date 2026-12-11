@@ -2786,6 +2786,55 @@ scenario test:
 | P4-TW-45 | TLTW rule labs | Core scenario tests | itself | 20 | M | PC-ok |
 | P4-TW-46..49 | TLTW work / keys + ghost + tips / races + sfx + pick / 3v3, match, net, 6v6 + smoke | TltwLabTests.cs | itself | 39 | M x 4 | VM |
 
+**Done 2026-12-11 (VM; Core by a Claude sub-agent, Unity by Claude):**
+- Core: `LtwSetup` (NewLane / NewMatch / LaneX / W), `LtwBots` (TW-11) over `ITwBotBody`; `TltwSetup` (team size,
+  NewBotSlot, Plan, NewMatch), `TltwRules.Pick` / `.Match` (`Step` = _server_tick minus the engine, IsOver,
+  FinalWinner, Tiebreak; TW-19 / 20), `TltwBots` (TW-21) over `ITltwBotBody`; Core tests LtwSetupTests, LtwBotsTests
+  (4 / 8 bot yards end last yard standing at 17.1 / 16.9 min), TltwSetupTests, TltwBotsTests (3v3 at pace 1: RED at
+  20.7 min, 126 towers a side). TW-17b (TLTW towers tick) from cards 150 too.
+- Unity, `Modes/TowerWars/` (asmdef SmuckoDome.Modes.TowerWars; modes "ltw" and "tltw" in the registry):
+  `TowerWarsModeBase` (TW-30 server half: TwReqMsg / TwReqManyMsg / TwPickMsg up with the rate limit, TwTellMsg down,
+  BotsOn), `TwMsgs.cs` (LtwSetup / Grid / State / Creeps at Ltw+1..4, the shared four at Ltw+10..13, TltwCreeps / Dead
+  / State / Text at Tltw+1..4). `LtwMode` (.cs, .Server, .Client, .Bots, .Labs: TW-31 / 32 / 33 / 34 world half) and
+  `TltwMode` (same split: TW-36 / 37 / 38 world half, tower props from the Core's Props log, closed lots' fence +
+  sign, {slap} on pests through `m.InteractTick`, the per-peer state + text). Placeholder looks: gadgets / towers as
+  posts in their race colour (a gold cap on a branch, a brown pad while building), pests as boxes by armour / team.
+- Labs vs Godot headless --fixed-fps 60 (port 7872): ltw_send / econ / kill equal; ltw_path ok (maze 76.4 vs 96.4: the
+  bot plan's random flip against the lab's row-6 wall); ltw_load ok (peak 886 B vs 780); ltw_net 12.7 vs 13.3 kB/s;
+  ltw_bots (Slow, 1x, Godot 6x) "last yard standing" at 16.1 min, the same as Godot. tltw_path / build / towers / econ
+  equal (walk 51.7 s vs 53.1); tltw_net at pace 1 (5:00 in, 1,500 gold a lot; peak pests asserted: 4.2 kB/s, state
+  171 B, snap 1003 B < 1100); tltw_3v3 (Slow, pace 1, Godot pace 2) BLUE by flamingos at 20.2 min, 126 / 126 towers.
+  TwSmokeTests: a real client picks its race, builds through TwReqMsg and sees it, and pests reach its screen (LTW and
+  TLTW, bots on).
+- Not ported yet (VM): ltw_build's server half (construction / cancel refunds: the Core has it, only the lab is
+  missing), ltw_branch / tltw_branch / tltw_send / tltw_work rule labs, ltw_races / tltw_races, tltw_6v6, the LTW house
+  model / ModelHull and bushes / trees (Build.Model), TLTW houses as models, TW-27 icon renders.
+
+**PC handoff (Tower Wars client cards: S-RTS-01 / 02, S-TIP-01, TW-25 / 26 / 28 / 29 / 30 client half / 35 / 39).**
+All in namespace `SmuckoDome.Modes.TowerWars`. Keep the client UI in new files (`LtwMode.Hud.cs`, `TltwMode.Hud.cs`,
+`TwHud*.cs`); the server files stay as they are.
+- Orders: `mode.Req(a, arg)`, `mode.ReqMany(a, cells)`, `mode.Pick(r)` (r = Races.Random for RANDOM). Action ids are
+  the GDScript's: `ABuild + slot` (1-5 LTW / 0-4 TLTW), `AUpgrade` (arg = cell (+ cells * branch)), `ASell`,
+  `ASend + k` (arg = the tier tab), `AResearch + slot`, TLTW `AHoa + k`. Refusals come back as `LastTell` / `TellsSeen`
+  (TwTellMsg): the HUD's flash line (the one place on-screen words are allowed).
+- LTW client model: `Cl` (an `LtwRow` per yard: pid, name, lives, alive, gold, income, target, path length x10, `Pk` =
+  stock per kind, refill %, research per slot, research s left per slot, gadget count, race + 1, `Coming` per kind),
+  `CIt` / `CEl` / `CPick` / `CRush`, `VisKinds` / `VisLvls` / `VisBusy` per yard, `RaceOf(li)`, `LaneOfPos`,
+  `LocalOf`, `W`, `LaneOfPidAny`. The ghost's reasons (gate / taken / block / neighbour / poor, verbatim) are
+  line_tower_wars.gd:2963-2985 `ghost_problem` on top of `LtwRules.BuildProblem` / `LtwGrid.ComputeDist`.
+- TLTW client model: `Cs` (`TltwStateMsg`: my record MeGold / MeInc / MeKit / MeL / MeRace / MeStock / MeRefill /
+  MeRes / MeResLeft; `Ln` 5 ints a yard: L, pid, pests, queued | (race + 1) << 20, income; `Team` 9 ints a team:
+  flamingos, max, pressure, flamingos bought, HOA fund x3, income, pests; Unl, Ts, IncT, PartyUnl, WaveT, WaveN, El,
+  Pick, Party), `CText` (names, send logs, the feed), `TltwMode.CellPos`, `TltwGrid.LaneAt / CiAt`.
+- Cards to build: the cursor rig (camera_rig.gd:45-148: free mouse, edge pan, wheel zoom, middle-drag, ground ray),
+  the ghost on the mouse + click to place + Shift + box select + double-click a kind + pad cursor (ltw_hud.gd:823-949,
+  1334-1436), hover tooltips (:1265-1333; tower_tip / pest_tip / map hover in both modes), the HUD and command card
+  (ltw_hud.gd 1-1264 over the models above), the race card (ltw_race_card.gd: key and pad focus, RANDOM hidden while
+  picking), the sfx (ltw_sfx.gd: fire / hit / pop / leak / income / research / boss; the counters `ShotsSeen`,
+  `PopsSeen`, `LeaksSeen`, `DeadSeen` are where to hook them), projectiles / water streams from the shots, the yard
+  signs' and flamingo lawn's 3D text (TODO-L2). Labs to port with them: ltw / tltw keys, ghost, tips, tiers, race_pick,
+  sfx, work's HUD half.
+
 **Size:** 52 cards (49 TW + 3 shared): 31 S and 21 M, 39 of them PC-ok. That is roughly 13,000 C# lines: Core about
 5,500, Unity about 4,500, tests about 3,000.
 
