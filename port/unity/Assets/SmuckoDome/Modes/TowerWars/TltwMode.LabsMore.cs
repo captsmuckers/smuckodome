@@ -13,7 +13,8 @@ namespace SmuckoDome.Modes.TowerWars
     /// More team_line_tower_wars.gd labs (the server halves): tltw_work (:4420-4527: a construction site that doesn't
     /// fire, cancel refunds, upgrades after UP_T, group orders through the many-request; the HUD's drag box and
     /// double-click are the PC handoff's), tltw_branch (:4582-4646: research before a branch, the
-    /// BUG ZAPPER / BOUNCE HOUSE / SOAKER CANNON specials).
+    /// BUG ZAPPER / BOUNCE HOUSE / SOAKER CANNON specials), tltw_send (:4650-4713: sends across from the yard
+    /// you stand in, the BLOCK PARTY chip).
     /// </summary>
     public sealed partial class TltwMode
     {
@@ -292,6 +293,93 @@ namespace SmuckoDome.Modes.TowerWars
                     && GdVar.Int(rs[0]) == 2 && GdVar.Int(rs[1]) == 2 && GdVar.Int(rs[2]) == 2 && (string)LabM["branch_req"]! == ""
                     && lz == 5 && lt == 4 && lh == 5 && (string)LabM["maxed"]! == "maxed" && hurt == 3 && GdVar.Int(LabM["bounced"]) == 2 && (bool)LabM["chilled"]!;
                 Finish();
+            }
+        }
+        /// <summary>team_line_tower_wars.gd:4653-4713 _lab_send: a send from your own patio lands in the yard across; standing
+        /// in a teammate's yard it lands across from THAT yard; a BLOCK PARTY chip from the card fills every enemy yard once
+        /// teammates cover the rest; HOA prices scale with team size.</summary>
+        void LabSend()
+        {
+            var m = M!;
+            var s = HostSlot();
+            Game.PlayersByPeer.TryGetValue(1, out var host);
+            if (s == null || host == null)
+            {
+                if (_labClk > 6.0)
+                {
+                    LabM["ok"] = false;
+                    LabM["why"] = "no host slot / body";
+                    Finish();
+                }
+                return;
+            }
+            int L = s.L;
+            int t = L / G.MaxLanes;
+            int e = (1 - t) * G.MaxLanes + L % G.MaxLanes;
+            int mate = L + 1 < m.Slots.Length && m.Slots[L + 1] != null && (L + 1) / G.MaxLanes == t ? L + 1 : L - 1;
+            int me2 = (1 - t) * G.MaxLanes + mate % G.MaxLanes;
+            double dt = _labClk - _labT0;
+            switch (_labPhase)
+            {
+                case 0:
+                    if (_labClk > 0.6)
+                    {
+                        s.Gold = 500.0;
+                        _labX["inc0"] = s.Inc;
+                        Respawn(host, new System.Numerics.Vector3((float)G.LaneX(L), 1.2f, (float)(PatioZ + 1.4)));
+                        Step(1);
+                    }
+                    break;
+                case 1:
+                    if (dt > 0.5)
+                    {
+                        SrvReq(1, ASend + 1, 0);
+                        LabM["income_up"] = (long)(s.Inc - _labX["inc0"]);
+                        LabM["across"] = (long)(m.LaneQ[e].Count + m.LaneN[e]);
+                        Respawn(host, new System.Numerics.Vector3((float)G.LaneX(mate), 1.2f, (float)(G.GridTop + 6.0)));
+                        Step(2);
+                    }
+                    break;
+                case 2:
+                    if (dt > 0.5)
+                    {
+                        _labPhase = 3;
+                        SrvReq(1, ASend + 0, 0);
+                        LabM["across_mate"] = (long)(m.LaneQ[me2].Count + m.LaneN[me2]);
+                        LabM["log"] = new List<object?>(m.LaneLog[me2]);
+                        // Block party: the host chips in from the card (anywhere), teammates cover the rest.
+                        m.Clock = Math.Max(m.Clock, T.PartyAtUnlock + 1.0);
+                        _labX["inc1"] = s.Inc;
+                        LabM["chip"] = SrvReq(1, AHoa + 2, 0);
+                        LabM["party_chip"] = m.HoaFund[t][2];
+                        foreach (var x in m.Slots)
+                            if (x != null && x != s && x.L / G.MaxLanes == t)
+                            {
+                                x.Gold = 500.0;
+                                while (m.HoaFund[t][2] > 0 && TltwRules.Hoa(m, x, t, 2) == "")
+                                {
+                                }
+                            }
+                        Drain();
+                        int filled = 0;
+                        for (int i = 0; i < G.MaxLanes; i++)
+                        {
+                            int EL = (1 - t) * G.MaxLanes + i;
+                            if (m.Slots[EL] != null && m.LaneQ[EL].Count + m.LaneN[EL] >= 7)
+                                filled++;
+                        }
+                        LabM["party_yards"] = (long)filled;
+                        LabM["host_income_party"] = (long)(s.Inc - _labX["inc1"]);
+                        LabM["price_3"] = TltwRules.HoaPrice(T.PartyCost, 3);
+                        LabM["price_6"] = TltwRules.HoaPrice(T.PartyCost, 6);
+                        LabM["price_1"] = TltwRules.HoaPrice(T.PartyCost, 1);
+                        LabM["ok"] = GdVar.Int(LabM["income_up"]) == T.Creeps[1].Inc && GdVar.Int(LabM["across"]) == T.Creeps[1].N && GdVar.Int(LabM["across_mate"]) == T.Creeps[0].N
+                            && (string)LabM["chip"]! == "" && GdVar.Int(LabM["party_chip"]) == T.Chip
+                            && filled == m.TeamSize && GdVar.Int(LabM["host_income_party"]) >= 1
+                            && GdVar.Int(LabM["price_3"]) == T.PartyCost && GdVar.Int(LabM["price_6"]) == T.PartyCost * 2 && GdVar.Int(LabM["price_1"]) == 60;
+                        Finish();
+                    }
+                    break;
             }
         }
     }

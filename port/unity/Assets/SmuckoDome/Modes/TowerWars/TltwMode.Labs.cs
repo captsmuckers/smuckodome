@@ -77,6 +77,7 @@ namespace SmuckoDome.Modes.TowerWars
                 case "tltw_econ": LabEcon(); break;
                 case "tltw_work": LabWork(); break;
                 case "tltw_branch": LabBranch(); break;
+                case "tltw_send": LabSend(); break;
                 case "tltw_3v3":
                     if (m.Winner >= 0 || m.Clock * m.Pace > 3600.0)
                     {

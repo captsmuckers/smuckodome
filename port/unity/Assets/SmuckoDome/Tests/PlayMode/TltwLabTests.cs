@@ -74,6 +74,11 @@ namespace SmuckoDome.Tests.PlayMode
             "before_research research it first, research \"\", again already researching, researched [2,2,2], branch_req \"\", levels [5,4,5], "
             + "names [BUG ZAPPER, BOUNCE HOUSE, SOAKER CANNON], maxed, zapped 3, bounced 2, chilled, ok");
 
+        [UnityTest]
+        public IEnumerator TltwSend() => Run("tltw_send", 5, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "income_up 2, across 2, across_mate 3, log [Lab: 3 GARDEN GNOMES], chip \"\", party_chip 40, party_yards 3, host_income_party 1, "
+            + "price_1 60, price_3 180, price_6 360, ok");
+
         [UnityTest, Category("Slow")]
         public IEnumerator TltwNet() => Run("tltw_net", 85, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
             "bytes_s 5460, pests 63, towers 39, state_max 680, snap_max 748 (Godot pace 2; here pace 1 from 5:00 with 1,500 gold a lot, the peak pests asserted), ok");
