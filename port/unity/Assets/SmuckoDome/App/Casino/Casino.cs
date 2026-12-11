@@ -92,6 +92,8 @@ namespace SmuckoDome.App.Lobby
         public KenoTable Keno = null!;
         public ClimbTable Climb = null!;
         public CrossTable Cross = null!;
+        /// <summary>COSMIC COOKOUT, the pinball machine (P4-CAS-41 / 42).</summary>
+        public PinballTable Pinball = null!;
 
         public Casino(LobbyMode mode, CasinoArea area)
         {
@@ -151,6 +153,8 @@ namespace SmuckoDome.App.Lobby
             AddTable(Climb);
             Cross = new CrossTable();
             AddTable(Cross);
+            Pinball = new PinballTable();
+            AddTable(Pinball);
         }
 
         /// <summary>casino.gd:237-254 _build_table (labs add their own: casino_lab.gd LabTable).</summary>
@@ -203,6 +207,7 @@ namespace SmuckoDome.App.Lobby
         public void Teardown()
         {
             RefundLeavers();
+            Pinball?.CashUp();   // (casino.gd:666-668: a game under way pays its score)
             foreach (var t in Tables.Values())   // (casino.gd:666-668: a round under way pays what it stands at, before the escrow goes back)
                 if (t is WingMachine wm)
                     wm.CashUp();
