@@ -82,6 +82,7 @@ namespace SmuckoDome.Game
             net.Register<PlayersMsg>(MessageIds.Players);
             net.Register<RejectedMsg>(MessageIds.Rejected);
             net.Register<BotsModeMsg>(MessageIds.BotsMode);
+            net.Register<SetLookMsg>(MessageIds.SetLook);
         }
 
         /// <summary>Server side (net.gd:74-84 host): handlers, then the host's own player when not dedicated.
@@ -91,6 +92,7 @@ namespace SmuckoDome.Game
             Dedicated = dedicated;
             audienceSink?.Invoke(() => _audience);
             _subs.Add(_net.OnServer<RegisterMsg>(OnRegister));
+            _subs.Add(_net.OnServer<SetLookMsg>((pid, m) => ChangeLook(pid, m.Look)));
             _net.PeerDisconnected += OnPeerDisconnected;
             if (!dedicated)
                 AddPlayer(1, LocalName);
@@ -242,6 +244,23 @@ namespace SmuckoDome.Game
                 if (p != 1)
                     _net.ToPeer(p, _botsOut, Delivery.Reliable);
             return "";
+        }
+
+        /// <summary>A look changed (net.gd look_changed): the yard re-dresses you where you stand (with the rig).</summary>
+        public event Action<int>? LookChanged;
+
+        /// <summary>net.gd:359-368 change_look (server): an unknown look becomes "" (a surprise); logged; everyone gets it.</summary>
+        public void ChangeLook(int id, string look)
+        {
+            if (!Players.TryGetValue(id, out var e))
+                return;
+            look = SmuckoDome.Core.Players.Looks.Valid(look) ? look : "";
+            if (e.Look == look)
+                return;
+            e.Look = look;
+            LogLine(GdFormat.F("%s is now %s", e.Name, look != "" ? SmuckoDome.Core.Players.Looks.Nice(look) : "a surprise"));
+            Sync();
+            LookChanged?.Invoke(id);
         }
 
         /// <summary>net.gd:344-349 _sync: the roster and BOTS mode to every registered peer but 1.</summary>

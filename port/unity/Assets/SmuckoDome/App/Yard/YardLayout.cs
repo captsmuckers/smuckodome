@@ -66,11 +66,7 @@ namespace SmuckoDome.App.Yard
             // Trees: solid trunks on every peer (the dedicated server too)
             foreach (var p in Trees)
                 Trunk(t, p);
-            // The mirror corner (lobby.gd:134-140, without the floor pad and its floating hint)
-            World.Board(t, "MIRROR", Wardrobe + new Vec3(0, 0, -2.1f), 0.0, 40);
-            if (World.Draws)
-                for (int mx = -1; mx <= 1; mx += 2)
-                    World.Box(t, new Vec3(0.9f, 1.8f, 0.06f), Wardrobe + new Vec3(mx, 0.6f + 0.9f, -1.55f), new Rgba(0.75f, 0.85f, 0.9f), default, false);
+            // (the mirror corner, lobby.gd:134-140, is App/Yard/Mirror: the booth and its MIRROR buttons, P4-YARD-17)
             // Hall of Fame board (text from the server's party ledger: P4-YARD-16)
             World.Box(t, new Vec3(6.5f, 6.0f, 0.3f), new Vec3(-13.5f, 3.0f, -15.0f), ModeBase.DarkWood);
             World.Label(t, "HALL OF FAME", new Vec3(-13.5f, 3.2f, -14.8f), 30, new Rgba(1, 0.95f, 0.75f), false);

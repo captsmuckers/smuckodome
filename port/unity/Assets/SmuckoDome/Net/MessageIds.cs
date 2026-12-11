@@ -35,6 +35,7 @@ namespace SmuckoDome.Net
         public const ushort ButtonLed = 25;      // world_buttons.gd:657 _c_led
         public const ushort ButtonLeds = 26;     // world_buttons.gd:662 _c_leds
         public const ushort ButtonFlash = 27;    // world_buttons.gd:668 _c_flash
+        public const ushort SetLook = 28;        // net.gd:350 set_look (P4-YARD-17: the mirror's Body tab)
         public const ushort Wallet = 30;         // net.gd:700 _c_wallet
         public const ushort WalletHello = 31;    // net.gd:612 wallet_hello
         public const ushort ShopBuy = 32;        // net.gd:635

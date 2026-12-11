@@ -17,6 +17,8 @@ namespace SmuckoDome.Game.UI
         public readonly VoteMenu Vote = new VoteMenu();
         public readonly PrematchScreen Prematch = new PrematchScreen();
         public readonly PromptBar Prompt = new PromptBar();
+        /// <summary>P4-YARD-17: THE MIRROR (the yard's shop).</summary>
+        public readonly ShopPanel Shop = new ShopPanel();
 
         public static UiRoot Create(Transform parent)
         {
@@ -41,7 +43,7 @@ namespace SmuckoDome.Game.UI
             if (UiStyle.Sheet != null && !root.styleSheets.Contains(UiStyle.Sheet))
                 root.styleSheets.Add(UiStyle.Sheet);
             root.pickingMode = PickingMode.Ignore;
-            foreach (var e in new VisualElement[] { Hud.Root, Prompt.Root, Practice.Root, Vote.Root, Prematch.Root })
+            foreach (var e in new VisualElement[] { Hud.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root })
                 if (e.parent != root)
                     root.Add(e);
         }

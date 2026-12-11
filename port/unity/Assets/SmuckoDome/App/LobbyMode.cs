@@ -94,6 +94,7 @@ namespace SmuckoDome.App
             _parts = new YardPart[] { Toys, Courts, Throws };   // (lobby.gd:241 tick order: toys, courts, throws)
             foreach (var pt in _parts)
                 pt.Build();
+            new SmuckoDome.App.Yard.Mirror(WorldBtns).Build(transform);   // P4-YARD-17
         }
 
         /// <summary>lobby.gd:167-183 server_start: the parts' toys, then the loose junk (trash cans, two big balls, a

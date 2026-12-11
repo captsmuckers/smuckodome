@@ -554,8 +554,17 @@ namespace SmuckoDome.Game
             var cam = Mode.LocalCam();
             var c = Sampler.Controls;
             Buttons.LocalTick(_net.MyId, cam?.O, cam?.Dir, me.Position, me.Team, c.Grab.IsPressed(), c.Use.IsPressed(), Mode.ButtonActions(),
-                m => _net.ToServer(m, Delivery.Reliable));
+                m =>
+                {
+                    if (m.Kind == 0)
+                        LocalButtonPress?.Invoke(m.A, m.B);
+                    _net.ToServer(m, Delivery.Reliable);
+                });
         }
+
+        /// <summary>My own press of a world button (tid, bid), as it goes to the server: a button that opens something
+        /// on my screen only (the yard's MIRROR) listens here.</summary>
+        public event Action<string, string>? LocalButtonPress;
 
         /// <summary>This mode load's world buttons (every peer).</summary>
         public WorldButtonsNode? Buttons { get; private set; }

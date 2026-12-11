@@ -46,6 +46,14 @@ namespace SmuckoDome.Game
         public void Read(NetReader r) => Mode = r.String();
     }
 
+    /// <summary>net.gd:350 <c>set_look(look)</c> (client -&gt; server, MessageIds.SetLook): the mirror's Body tab.</summary>
+    public sealed class SetLookMsg : INetMessage
+    {
+        public string Look = "";
+        public void Write(NetWriter w) => w.String(Look);
+        public void Read(NetReader r) => Look = r.String();
+    }
+
     /// <summary>One roster row: net.gd:300 <c>players[id] = {"name", "color", "look", "outfit", "seq"}</c> plus
     /// "host" (net.gd:323-324). The outfit dictionary is not in the slice (shop/wardrobe are phase 3).</summary>
     public struct PlayerRow

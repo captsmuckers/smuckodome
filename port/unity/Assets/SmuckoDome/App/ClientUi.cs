@@ -37,7 +37,14 @@ namespace SmuckoDome.App
             Ui.Vote.Close = () => Ui.Vote.Hide();
             Ui.Vote.ColorOf = VoterColor;
             Ui.Vote.Fill = s => SmuckoDome.Game.UI.PromptText.Fill(s, SmuckoDome.Game.Input.InputDevices.UsingPad);
-            Session.UiBlocking = () => Ui != null && Ui.Vote.IsOpen;
+            Session.UiBlocking = () => Ui != null && (Ui.Vote.IsOpen || Ui.Shop.IsOpen);
+            Session.LocalButtonPress += (tid, bid) =>
+            {
+                if (tid == SmuckoDome.App.Yard.Mirror.Id && Session.ModeId == "lobby")
+                    OpenMirror();
+            };
+            Ui.Shop.Asked = ShopAsk;
+            Ui.Shop.Done = CloseMirror;
             Session.Announced += (t, big) => Ui.Hud.Announce(t, big);
             Session.Announced += (t, big) =>
             {
@@ -61,6 +68,11 @@ namespace SmuckoDome.App
             }
             MusicTick();
             var kb = Keyboard.current;
+            if (Ui != null && Ui.Shop.IsOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
+            {
+                CloseMirror();   // (Esc closes the mirror; the pause menu waits for the next press)
+                return;
+            }
             bool voteOpen = Ui != null && Ui.Vote.IsOpen;
             if (voteOpen && kb != null && (kb.vKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame))
                 Ui!.Vote.Hide();   // hud.gd:983-987: vote / menu / cancel close the vote menu
@@ -75,7 +87,7 @@ namespace SmuckoDome.App
                 Session.AskEndMatch();   // game.gd:481: in a match, Vote agrees to the BACK TO THE YARD vote
             if (kb != null && kb.tabKey.wasPressedThisFrame)
                 _free = !_free;
-            bool wantFree = _menu || _free || (Ui != null && Ui.Vote.IsOpen) || (Panel && Session.State != "play") || (Session.ModeId == "lobby" && _free)
+            bool wantFree = _menu || _free || (Ui != null && (Ui.Vote.IsOpen || Ui.Shop.IsOpen)) || (Panel && Session.State != "play") || (Session.ModeId == "lobby" && _free)
                 || (Session.Mode != null && Session.Mode.CursorMode && Session.State == "play");
             if (!wantFree && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && Application.isFocused)
                 Cursor.lockState = CursorLockMode.Locked;
@@ -127,6 +139,7 @@ namespace SmuckoDome.App
                 Ui.Prematch.Set(SmuckoDome.Game.UI.PrematchModel.From(h, true, Session.ModeId, Session.Modes, mode, me, Session.Roster.IAmHost, false, NameOf));
             Ui.Practice.Set(SmuckoDome.Game.UI.PracticeModel.From(Session.State == "play" ? h : new SmuckoDome.Core.Gd.GdDict<string, object?>(), me));
             VoteTick();
+            MirrorTick();
         }
 
         bool _free;
@@ -264,6 +277,78 @@ namespace SmuckoDome.App
                 SendVote(_myVote, true);
             GUILayout.EndArea();
         }
+
+        // ------------------------------------------------------------------ P4-YARD-17 the mirror (hud.gd:459-530)
+
+        float _mirrorGone;
+
+        string MyLook()
+        {
+            int me = Session.Net.MyId;
+            var e = Session.Roster.Players.TryGetValue(me, out var r) ? r : null;
+            return e != null ? SmuckoDome.Core.Players.Looks.Resolve(e.Look, e.Name) : "";
+        }
+
+        void OpenMirror()
+        {
+            if (Ui == null || Ui.Shop.IsOpen || !Session.PlayersByPeer.ContainsKey(Session.Net.MyId))
+                return;
+            if (Ui.Vote.IsOpen) Ui.Vote.Hide();
+            _mirrorGone = 0f;
+            Ui.Shop.M.MyLook = MyLook();
+            Ui.Shop.M.Pad = SmuckoDome.Game.Input.InputDevices.UsingPad;
+            Ui.Shop.Open();
+        }
+
+        void CloseMirror()
+        {
+            if (Ui == null) return;
+            Ui.Shop.Close();
+            if (Session.RigImpl != null) Session.RigImpl.Override = null;
+        }
+
+        /// <summary>hud.gd:505-527 _picker_tick: the booth's close-up while open; closes when you've really left (a
+        /// look change respawns your body: keep it open through that, up to 2 s), or the yard's gone.</summary>
+        void MirrorTick()
+        {
+            if (Ui == null || !Ui.Shop.IsOpen)
+                return;
+            if (!Session.PlayersByPeer.TryGetValue(Session.Net.MyId, out var p) || p == null)
+            {
+                _mirrorGone += Time.unscaledDeltaTime;
+                if (Session.ModeId != "lobby" || _mirrorGone > 2f)
+                    CloseMirror();
+                return;
+            }
+            if (Session.ModeId != "lobby")
+            {
+                CloseMirror();
+                return;
+            }
+            _mirrorGone = 0f;
+            Ui.Shop.M.MyLook = MyLook();
+            if (Session.RigImpl != null && Session.RigImpl.Cam != null && p is SmuckoDome.Game.Entities.PlayerBody pb)
+            {
+                var (pos, rot) = SmuckoDome.App.Yard.Mirror.CloseUp(pb.DrawnPosition);
+                Session.RigImpl.Override = (pos, rot, Session.RigImpl.Cam.fieldOfView, Session.RigImpl.Cam.farClipPlane);
+            }
+        }
+
+        /// <summary>What the shop asks for: a look goes to the server (set_look); buy / wear are YARD-17b's wallet
+        /// messages; a try-on re-dresses my own body (with the rig).</summary>
+        void ShopAsk(SmuckoDome.Game.UI.ShopModel.Ask a)
+        {
+            if (a.Kind == "look")
+            {
+                if (Session.IsServer) ((Roster)Session.Roster).ChangeLook(Session.Net.MyId, a.Id);
+                else Session.Net.ToServer(new SetLookMsg { Look = a.Id }, Delivery.Reliable);
+            }
+            else if (a.Kind == "buy" || a.Kind == "wear")
+                ShopRequest?.Invoke(a);
+        }
+
+        /// <summary>YARD-17b: buy / wear to the server's wallet (Net.shop_request_buy / shop_request_wear).</summary>
+        public Action<SmuckoDome.Game.UI.ShopModel.Ask>? ShopRequest;
 
         /// <summary>P4-YARD-07: the vote menu's model, made from the yard's vote list when it first opens.</summary>
         void OpenVote()
