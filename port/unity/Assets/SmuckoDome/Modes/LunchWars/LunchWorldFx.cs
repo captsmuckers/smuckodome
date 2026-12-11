@@ -222,6 +222,7 @@ namespace SmuckoDome.Modes.LunchWars
                         Destroy(_zones[i].Go);
                     _zones.RemoveAt(i);
                 }
+            M.FeedRows.Tick(now);   // (lunch_ui.gd _feed_tick)
             var cam = Camera.main;
             for (int i = _coins.Count - 1; i >= 0; i--)
             {

@@ -165,6 +165,8 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual(1, cr.Get("cue:lw_tower_hit", 0), "her team's cue");
                 Assert.AreEqual(0, cr.Get("cue:lw_tower_lost", 0), "not the other team's");
                 Assert.IsTrue(cl.Shop.Open, "the SNACK SHACK relay opened her shop (LW-36)");
+                Assert.AreEqual(1, cl.FeedRows.Rows.Count, "the feed relay is a row in her kill feed (LW-37)");
+                Assert.AreEqual("KO", cl.FeedRows.Rows[0].Word);
                 Assert.IsFalse(sm.Shop.Open, "not the host's");
                 cl.ShopBuy("candy");
                 yield return srv.UntilTicks(() => sm.ActsIn.Count >= 2, 3, "her buy");

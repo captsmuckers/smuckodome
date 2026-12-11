@@ -258,6 +258,14 @@ namespace SmuckoDome.Modes.LunchWars
 
         /// <summary>The SNACK SHACK (LW-36's model; the panel draws it): the shop relay opens it on your window.</summary>
         public readonly LunchShopModel Shop = new LunchShopModel();
+        /// <summary>The kill feed's rows (LW-37's model; the panel draws them). Every feed relay adds one, on every window.</summary>
+        public readonly LunchFeedModel FeedRows = new LunchFeedModel();
+
+        void FeedRow(object? rec)
+        {
+            if (rec is LwFeedMsg f)
+                FeedRows.Add(f.Kind, f.An, f.Ah, f.Bn, f.Bh, f.Team, UnityEngine.Time.realtimeSinceStartupAsDouble);
+        }
 
         /// <summary>Buy item `key` / sell your slot k (lunch_ui.gd _shop_click, the slots' right click): _s_act 4 / 5.</summary>
         public string ShopBuy(string key) { var (k, a) = LunchShopModel.Buy(key); return RequestAct(k, a); }
@@ -267,6 +275,8 @@ namespace SmuckoDome.Modes.LunchWars
         {
             if (kind == "shop")
                 Shop.Open = true;   // (lunch_ui.gd open_shop)
+            else if (kind.StartsWith("feed:"))
+                FeedRow(copy);
             ClRelays[kind] = ClRelays.Get(kind, 0L) + 1;
             ClientFx?.Invoke(kind, copy);
         }
@@ -278,6 +288,8 @@ namespace SmuckoDome.Modes.LunchWars
                 return;
             if (kind == "shop")
                 Shop.Open = true;
+            else if (kind.StartsWith("feed:"))
+                FeedRow(rec);
             ClientFx?.Invoke(kind, rec);
         }
 
