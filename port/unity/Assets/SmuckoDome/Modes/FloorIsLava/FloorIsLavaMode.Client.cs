@@ -61,7 +61,8 @@ namespace SmuckoDome.Modes.FloorIsLava
             n.Register<LavaLabMsg>((ushort)(b + 2));
             _subs.Add(LevelSeedSync.Hook(Gs));
             _subs.Add(n.OnClient<LavaStateMsg>(OnState));
-            _subs.Add(n.OnServer<LavaLabMsg>((pid, m) => { OnLabMsg(pid, m); LabReport?.Invoke(pid, m); }));
+            _subs.Add(n.OnServer<LavaLabMsg>((pid, m) => { OnLabMsg(pid, m); OnHeardMsg(m); LabReport?.Invoke(pid, m); }));
+            SfxSetup();
         }
 
         /// <summary>game.gd:2614-2628 _c_state.</summary>
@@ -107,14 +108,16 @@ namespace SmuckoDome.Modes.FloorIsLava
             var st = Game.IsServer ? ServerState() : Cl;
             if (st == null)
                 return;
+            double want = st.Y;
+            _clY = Math.Abs(_clY - want) < 1.0 ? GdMath.Lerp(_clY, want, 1.0 - Math.Exp(-6.0 * dt)) : want;
             if (_lava != null)
             {
-                double want = st.Y;
-                _clY = Math.Abs(_clY - want) < 1.0 ? GdMath.Lerp(_clY, want, 1.0 - Math.Exp(-6.0 * dt)) : want;
                 var p = _lava.transform.position;
                 _lava.transform.position = new Vector3(p.x, (float)_clY, p.z);
             }
             LidsTick(st, dt);
+            AmbTick(st);
+            HeardReportTick(dt);
         }
 
         /// <summary>game.gd:2697-2714 _lids_tick: the lids swing up (-100 degrees about their hinge) as their floor opens.</summary>
@@ -125,6 +128,9 @@ namespace SmuckoDome.Modes.FloorIsLava
             for (int f = 0; f < Math.Min(st.Lk.Count, Builder.Lids.Count); f++)
             {
                 bool open = st.Lk[f] == 1;
+                if (open && ClLk[f] == 0)
+                    foreach (var _ in Builder.Lids[f])
+                        Hear("fil_hatch");   // (game.gd:2711 Audio.at("fil_hatch", L.c): the cue that the way up is open, once per lid)
                 foreach (var (_, hinge) in Builder.Lids[f])
                 {
                     if (hinge == null)

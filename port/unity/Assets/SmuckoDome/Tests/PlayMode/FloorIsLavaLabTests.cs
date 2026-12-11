@@ -35,6 +35,8 @@ namespace SmuckoDome.Tests.PlayMode
             ["lava_climb"] = "{\"above\":0,\"best_floors\":[1,3,7,7,8,8,8,8],\"climb_s\":[1.5,2.0,2.3,2.0,2.0,2.3,1.5],\"lava_at_end\":68.6,\"len_s\":184.6,\"median_floor\":8,\"opens\":7,\"peak_props\":16,\"players\":8,\"toasted_on\":[1,0,1,0,0,0,2],\"toasts\":7,\"tower\":0,\"up\":[7,7,6,6,6,6,4],\"winners\":1}",
             ["lava_climb_16"] = "{\"above\":0,\"best_floors\":[2,2,4,4,5,5,6,6,7,7,8,8,8,8,8,8],\"climb_s\":[4.4,3.5,9.2,4.6,3.2,2.9,2.0],\"lava_at_end\":68.8,\"len_s\":186.7,\"median_floor\":7,\"opens\":7,\"peak_props\":20,\"players\":16,\"toasted_on\":[2,4,0,2,2,2,2],\"toasts\":22,\"tower\":0,\"up\":[16,14,14,12,10,8,6],\"winners\":1}",
             ["lava_cam"] = "{\"arm_cut\":2529,\"outside\":0,\"positions\":138,\"views\":2760,\"worst_m\":0.0}",
+            ["lava_sfx"] = "{\"amb_curve\":[-4.0,-9.3,-15.4,-28.5,-52.0,-80.0],\"amb_far\":-11.3,\"amb_near\":-4.0,\"host_heard\":{\"fil_climb\":3,\"fil_hatch\":3,\"fil_land\":2,\"fil_mantle\":9,\"fil_roof\":1,\"fil_sizzle\":2,\"fil_surge\":2}}",
+            ["bots_floor_is_lava"] = "{\"bots_max\":3,\"ended_s\":18.0,\"fillers\":3,\"mode\":\"floor_is_lava\",\"moved_m\":13.84,\"setting\":\"on\"}",
         };
 
         static void Flatten(string pre, object? v, SortedDictionary<string, object?> o)
@@ -274,11 +276,90 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>FIL-23: lava_cam (game.gd:3800-3889): the orbit camera never leaves the room at any of the lab's points
         /// (corners, perches, half-way up climbs, under hatches) at 5 yaws x 4 pitches. Needs the rig's CamRoom
         /// (camera_rig.gd cam_bounds: room_clamp / room_exit).</summary>
+        /// <summary>FIL-23: lava_sfx (game.gd:4452-4590): a bot climbs route 0, the lava comes, a bot standing in it
+        /// is toasted, the host goes to the roof: every fil_* event plays (fil_hatch once per lid), the ambience is
+        /// louder with the lava at your feet and fades with height. Audio isn't played in Unity yet: Heard is what this
+        /// host would have played (Godot Audio.tally); server_sent is what the server sent.</summary>
+        [UnityTest]
+        public IEnumerator LavaSfx() => Run("lava_sfx", 100, 7876);
+
         [UnityTest]
         public IEnumerator LavaCam() => Run("lava_cam", 330, 7889, m =>
         {
             Assert.AreEqual(0L, m.LabM["outside"], "views outside the room");
             Assert.AreEqual(GodotNum("lava_cam", "positions"), Num(m.LabM, "positions"), "the lab's points (the same tower)");
         });
+
+        // ------------------------------------------------------------------ BOTS ON / OFF (scripts/bots_lab.gd)
+
+        /// <summary>scripts/bots_lab.gd bots_floor_is_lava / bots_off_floor_is_lava: the host alone (idle), short clocks:
+        /// BOTS ON tops the match up with filler bots (bots.gd fill) that move (one > 1.5 m from where it was at 4 s)
+        /// and the match ends (results) within 225 s; BOTS OFF: no bot body in 25 s.</summary>
+        [UnityTest]
+        public IEnumerator BotsFill([Values("bots_floor_is_lava", "bots_off_floor_is_lava")] string lab)
+        {
+            FloorIsLavaMode.LabOverride = lab;
+            bool off = lab.StartsWith("bots_off", StringComparison.Ordinal);
+            try
+            {
+                using var srv = SessionPeer.Server(7875, dedicated: false, modes: new ModeRegistry());
+                srv.Manual = true;
+                srv.Roster.ShortRounds = true;
+                srv.Session.ServerLoadMode("floor_is_lava");
+                var m = (FloorIsLavaMode)srv.Session.Mode!;
+                var start = new Dictionary<int, System.Numerics.Vector3>();
+                double t = 0, moved = 0, ended = -1;
+                int most = 0;
+                while (t < (off ? 25.0 : 225.0) && ended < 0)
+                {
+                    for (int i = 0; i < 60; i++)
+                    {
+                        srv.Session.Tick();
+                        t += 1.0 / 60.0;
+                        if (srv.Session.State == "results" || srv.Session.Mode != m)
+                        {
+                            ended = Math.Round(t, 1);
+                            break;
+                        }
+                        var bots = new List<int>();
+                        foreach (var kv in srv.Session.PlayersByPeer)
+                            if (kv.Value != null && kv.Value.Valid && !srv.Roster.Players.ContainsKey(kv.Key))
+                                bots.Add(kv.Key);
+                        most = Math.Max(most, bots.Count);
+                        if (t > 4.0)
+                            foreach (int pid in bots)
+                            {
+                                var p = srv.Session.PlayersByPeer[pid].Position;
+                                if (!start.ContainsKey(pid))
+                                    start[pid] = p;
+                                moved = Math.Max(moved, new System.Numerics.Vector2(p.X - start[pid].X, p.Z - start[pid].Z).Length());
+                            }
+                    }
+                    yield return null;
+                }
+                var L = new GdDict<string, object?> { ["mode"] = "floor_is_lava", ["setting"] = off ? "off" : "on", ["bots_max"] = (long)most };
+                if (!off)
+                {
+                    L["moved_m"] = Math.Round(moved, 2);
+                    L["fillers"] = (long)m.Fillers.Count;
+                    if (ended >= 0)
+                        L["ended_s"] = ended;
+                }
+                Debug.Log("PCLAB " + lab + ": " + GdJson.Stringify(L));
+                Table(lab, L);
+                if (off)
+                    Assert.AreEqual(0, most, "bots appeared with BOTS OFF");
+                else
+                {
+                    Assert.Greater(most, 0, "no bots");
+                    Assert.GreaterOrEqual(moved, 1.5, "bots didn't move");
+                    Assert.GreaterOrEqual(ended, 0.0, "the match didn't end in 225 s");
+                }
+            }
+            finally
+            {
+                FloorIsLavaMode.LabOverride = "";
+            }
+        }
     }
 }

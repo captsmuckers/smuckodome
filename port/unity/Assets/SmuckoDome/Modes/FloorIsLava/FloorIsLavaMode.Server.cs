@@ -216,7 +216,7 @@ namespace SmuckoDome.Modes.FloorIsLava
                 CallsRun++;
                 switch (c.Kind)
                 {
-                    case "sfx": Game.Sfx((string)a[0]!, V(a[1]), (double)a[2]!, (double)a[3]!); break;
+                    case "sfx": SfxOut((string)a[0]!, V(a[1]), (double)a[2]!, (double)a[3]!); break;
                     case "fx": Game.Fx((string)a[0]!, V(a[1]), (double)a[2]!); break;
                     case "say": Game.Announce((string)a[0]!, (bool)a[1]!); break;
                     case "despawn":
@@ -344,7 +344,13 @@ namespace SmuckoDome.Modes.FloorIsLava
             Bt += dt;
             R.Bt = Bt;
             SyncIn();
-            if (LabBotInputs())
+            bool labIn = LabBotInputs();
+            if (DriveFillers())
+            {
+                SyncIn();   // (a new filler's mirror)
+                labIn = true;
+            }
+            if (labIn)
                 SyncInputs();
             base.ServerTick(dt);
             R.Phase = PhaseName();

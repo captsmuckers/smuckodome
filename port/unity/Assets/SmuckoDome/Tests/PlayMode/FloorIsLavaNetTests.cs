@@ -33,6 +33,7 @@ namespace SmuckoDome.Tests.PlayMode
             ["lava_seed_net"] = "{\"built\":\"09669d73\",\"clients\":2,\"layout\":\"32c21dde\",\"tower\":629273}",
             ["lava_jump_net"] = "{\"client_peer\":true,\"held_s\":[0.46,0.06,0.52,0.06,0.26,0.44],\"rises\":[1.31,0.32,1.31,0.32,1.24,1.31]}",
             ["lava_pk_net"] = "{\"client_big_steps\":0,\"client_frames\":1856,\"client_max_step_m\":0.3,\"client_off_m\":0.0,\"client_pos\":[40.0,5.35,25.02],\"climbs\":1,\"mantles\":2,\"server_pos\":[40.0,5.35,25.02]}",
+            ["lava_sfx_net"] = "{\"amb_curve\":[-4.0,-9.3,-15.4,-28.5,-52.0,-80.0],\"amb_far\":-11.3,\"amb_near\":-4.0,\"client_heard\":{\"fil_climb\":3,\"fil_hatch\":3,\"fil_land\":2,\"fil_mantle\":9,\"fil_roof\":1,\"fil_sizzle\":2,\"fil_surge\":2},\"client_is_peer\":true,\"host_heard\":{\"fil_climb\":3,\"fil_hatch\":3,\"fil_land\":2,\"fil_mantle\":9,\"fil_roof\":1,\"fil_sizzle\":2,\"fil_surge\":2}}",
         };
 
         static SessionPeer Join(ushort port, string name, List<SessionPeer> kids, int relay = 0)
@@ -274,6 +275,32 @@ namespace SmuckoDome.Tests.PlayMode
             {
                 foreach (var k in kids) k.Dispose();
                 Environment.SetEnvironmentVariable("FIL_SEED", null);
+            }
+        }
+
+        /// <summary>game.gd:4452-4590 lava_sfx_net (FIL-23): lava_sfx while a real joined client listens; the client's
+        /// tally (what it would play: the server's LavaSfxMsg + fil_hatch from the lids) has all of it.</summary>
+        [UnityTest]
+        public IEnumerator LavaSfxNet()
+        {
+            FloorIsLavaMode.LabOverride = "lava_sfx_net";
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(7894, dedicated: false, modes: new ModeRegistry());
+                srv.Session.RequestMode("floor_is_lava");
+                yield return NetHandshakeTests.Until(() => srv.Session.Mode is FloorIsLavaMode, 10, "the host built the tower");
+                var m = (FloorIsLavaMode)srv.Session.Mode!;
+                Join(7894, "Ears", kids);
+                yield return NetHandshakeTests.Until(() => m.LabDone, 120, "the lab reported");
+                Debug.Log("PCLAB lava_sfx_net: " + GdJson.Stringify(m.LabM));
+                Table("lava_sfx_net", m.LabM);
+                Assert.IsFalse(m.LabM.Has("FAIL"), "lava_sfx_net: " + GdJson.Stringify(m.LabM));
+            }
+            finally
+            {
+                foreach (var k in kids) k.Dispose();
+                FloorIsLavaMode.LabOverride = "";
             }
         }
     }
