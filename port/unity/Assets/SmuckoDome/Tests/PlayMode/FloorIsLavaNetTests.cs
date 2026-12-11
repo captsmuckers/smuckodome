@@ -131,7 +131,7 @@ namespace SmuckoDome.Tests.PlayMode
                                 held = true;
                     return new InputFrame { Held = held ? Buttons.Jump : Buttons.None, Aim = new Vec3(0, 0, -1), CamOrigin = GdVec.Inf, Human = true };
                 };
-                yield return NetHandshakeTests.Until(() => m.LabDone, 60, "lava_jump_net reported");
+                yield return srv.UntilTicks(() => m.LabDone, 60, "lava_jump_net reported", 600f);   // (game time: under load FishNet drops ticks)
                 Debug.Log("PCLAB lava_jump_net: " + GdJson.Stringify(m.LabM));
                 Table("lava_jump_net", m.LabM);
                 Assert.IsFalse(m.LabM.Has("FAIL"), GdJson.Stringify(m.LabM));

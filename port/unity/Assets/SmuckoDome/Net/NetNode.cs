@@ -54,6 +54,16 @@ namespace SmuckoDome.Net
 
         void Tick() => OnTick?.Invoke();
 
+        /// <summary>FishNet's TimeManager._maximumFrameTicks (default 3): ticks run in one frame before the rest are
+        /// dropped. In-process tests set 1 so a peer reads its messages between every two ticks, as a peer in its own
+        /// process does; with 3, every message waits up to 3 ticks for the next frame's read when a loaded machine
+        /// makes frames long.</summary>
+        public int MaxFrameTicks
+        {
+            get => _nm.TimeManager is TimeManager t ? (byte)typeof(TimeManager).GetField("_maximumFrameTicks", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(t)! : 0;
+            set => typeof(TimeManager).GetField("_maximumFrameTicks", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(_nm.TimeManager, (byte)Math.Clamp(value, 1, 25));
+        }
+
         /// <summary>A dedicated server or a host (a host has a local player, pid 1, and no FishNet client).</summary>
         public static NetNode Server(string name, ushort port, bool dedicated, bool allowMultiple = false)
         {

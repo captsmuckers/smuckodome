@@ -51,6 +51,18 @@ namespace SmuckoDome.Game.Feel
         public double Mine { get; private set; }
         public int Pongs { get; private set; }
         public Func<double> Clock = () => UnityEngine.Time.realtimeSinceStartupAsDouble;
+        int _minN;
+
+        /// <summary>Labs: measure on another clock from now on (in-process tests: the session's tick clock, which keeps
+        /// in step with the peers' ticks when a loaded machine makes FishNet drop ticks). Forgets what was measured on
+        /// the old clock and ignores the pongs of pings sent on it.</summary>
+        public void UseClock(Func<double> clock)
+        {
+            Clock = clock;
+            _next = 0.0;
+            _rtt.Clear();
+            _minN = _n + 1;
+        }
 
         /// <summary>Register the two messages (idempotent per type) and listen on this side.</summary>
         public void Attach(INetFacade net)
@@ -94,6 +106,8 @@ namespace SmuckoDome.Game.Feel
 
         void OnPong(int pid, ShotPongMsg m)
         {
+            if (m.N < _minN)
+                return;   // (a ping sent on the clock before UseClock)
             double rtt = Math.Max(0.0, Clock() - m.T);
             if (rtt > 3.0)
                 return;

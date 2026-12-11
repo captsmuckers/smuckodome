@@ -11,6 +11,7 @@ using SmuckoDome.Core.Rng;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Entities;
 using SmuckoDome.Modes.Deadline;
+using SmuckoDome.Net;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Vec2 = System.Numerics.Vector2;
@@ -40,6 +41,21 @@ namespace SmuckoDome.Tests.PlayMode
             ["deadline_gunfeel"] = "{\"press_to_flash\":[\"18.3 ms / 0 frames\",\"7.3 ms / 0 frames\",\"13.8 ms / 0 frames\"],\"refusals_sent\":2,\"result\":\"ok\",\"steps\":{\"down\":{\"cut_shots\":0,\"delays\":[[11433,0]],\"dry\":0,\"echo\":0,\"fired\":20,\"hm\":{\"cancelled\":0,\"confirmed\":4,\"hurt\":0,\"late\":0,\"pred\":4,\"server\":4,\"upgraded\":0},\"late\":0,\"lmg_snd\":0,\"n\":20,\"p9_snd\":4,\"refused\":0,\"reload_sounds\":0,\"rtt_ms\":73,\"server_shots\":4,\"shots\":4},\"fire\":{\"cut_shots\":0,\"delays\":[[18337,0]],\"dry\":0,\"echo\":0,\"fired\":1,\"hm\":{\"cancelled\":0,\"confirmed\":1,\"hurt\":0,\"late\":0,\"pred\":1,\"server\":1,\"upgraded\":0},\"late\":0,\"n\":1,\"refused\":0,\"reload_sounds\":0,\"rtt_ms\":79,\"server_shots\":1,\"shots\":1},\"head\":{\"cut_shots\":0,\"delays\":[[13750,0]],\"dry\":0,\"echo\":0,\"fired\":3,\"hm\":{\"cancelled\":0,\"confirmed\":1,\"hurt\":0,\"late\":0,\"pred\":1,\"server\":1,\"upgraded\":1},\"late\":0,\"n\":3,\"refused\":0,\"reload_sounds\":0,\"rtt_ms\":73,\"server_shots\":1,\"shots\":1},\"hold\":{\"cut_shots\":0,\"delays\":[[6992,0]],\"dry\":0,\"echo\":0,\"fired\":9,\"hm\":{\"cancelled\":0,\"confirmed\":6,\"hurt\":0,\"late\":0,\"pred\":6,\"server\":6,\"upgraded\":0},\"late\":0,\"n\":9,\"refused\":0,\"reload_sounds\":0,\"rtt_ms\":74,\"server_shots\":6,\"shots\":6},\"hurt\":{\"cut_shots\":0,\"delays\":[],\"dry\":0,\"echo\":0,\"fired\":9,\"hm\":{\"cancelled\":0,\"confirmed\":0,\"hurt\":1,\"late\":0,\"pred\":0,\"server\":0,\"upgraded\":0},\"late\":0,\"n\":9,\"refused\":0,\"reload_sounds\":0,\"rtt_ms\":76,\"server_shots\":0,\"shots\":0},\"known\":{\"cut_shots\":0,\"delays\":[],\"dry\":1,\"echo\":0,\"fired\":3,\"hm\":{\"cancelled\":0,\"confirmed\":0,\"hurt\":0,\"late\":0,\"pred\":0,\"server\":0,\"upgraded\":0},\"late\":0,\"n\":3,\"refused\":1,\"reload_sounds\":0,\"rtt_ms\":75,\"server_shots\":0,\"shots\":0},\"miss\":{\"cut_shots\":0,\"delays\":[[7267,0]],\"dry\":0,\"echo\":0,\"fired\":2,\"hm\":{\"cancelled\":0,\"confirmed\":0,\"hurt\":0,\"late\":0,\"pred\":0,\"server\":0,\"upgraded\":0},\"late\":0,\"n\":2,\"refused\":0,\"reload_sounds\":0,\"rtt_ms\":75,\"server_shots\":1,\"shots\":1},\"refuse\":{\"alive_after\":0,\"alive_before\":2,\"cut_shots\":1,\"delays\":[[18510,0]],\"dry\":0,\"echo\":0,\"fired\":3,\"hm\":{\"cancelled\":1,\"confirmed\":0,\"hurt\":0,\"late\":0,\"pred\":1,\"server\":0,\"upgraded\":0},\"late\":0,\"n\":3,\"refused\":1,\"reload_sounds\":0,\"rtt_ms\":74,\"server_shots\":0,\"shots\":1},\"reload\":{\"cut_shots\":0,\"delays\":[],\"dry\":0,\"echo\":0,\"fired\":9,\"hm\":{\"cancelled\":0,\"confirmed\":0,\"hurt\":0,\"late\":0,\"pred\":0,\"server\":0,\"upgraded\":0},\"late\":0,\"n\":9,\"refused\":0,\"reload_sounds\":1,\"rtt_ms\":73,\"server_shots\":0,\"shots\":0},\"spread\":{\"cut_shots\":0,\"delays\":[[12480,0]],\"dev\":{\"bad\":0,\"client\":6,\"matched\":6,\"server\":6,\"wide\":6,\"worst\":0.0019},\"dry\":0,\"echo\":0,\"fired\":15,\"hm\":{\"cancelled\":0,\"confirmed\":0,\"hurt\":0,\"late\":0,\"pred\":0,\"server\":0,\"upgraded\":0},\"late\":0,\"n\":15,\"refused\":0,\"reload_sounds\":0,\"rtt_ms\":74,\"server_shots\":6,\"shots\":6},\"wrong\":{\"cancel_ms\":172,\"cut_shots\":0,\"delays\":[[11866,0]],\"dry\":0,\"echo\":0,\"fired\":16,\"hm\":{\"cancelled\":1,\"confirmed\":0,\"hurt\":0,\"late\":0,\"pred\":1,\"server\":0,\"upgraded\":0},\"late\":0,\"n\":16,\"refused\":0,\"reload_sounds\":0,\"rtt_ms\":73,\"server_shots\":1,\"shots\":1,\"showing\":\"\"}},\"ttk\":{\"r1\":{\"AR-7 RIFLE\":\"2/1\",\"DMR-14 MARKSMAN\":\"1/1\",\"KR-45 SMG\":\"3/2\",\"MK-40 LMG\":\"2/1\",\"P9 PISTOL\":\"3/2\"},\"r3\":{\"AR-7 RIFLE\":\"3/2\",\"DMR-14 MARKSMAN\":\"1/1\",\"KR-45 SMG\":\"6/3\",\"MK-40 LMG\":\"3/2\",\"P9 PISTOL\":\"7/4\"},\"r8\":{\"AR-7 RIFLE\":\"7/4\",\"DMR-14 MARKSMAN\":\"2/1\",\"KR-45 SMG\":\"14/7\",\"MK-40 LMG\":\"7/4\",\"P9 PISTOL\":\"16/8\"}}}",
             ["deadline_human_lag"] = "{\"result\":\"ok\",\"steps\":{\"aim0\":{\"ads\":false,\"got\":\"head\",\"k\":0,\"m\":4.0,\"want\":\"head\",\"yaw\":1.57},\"aim2\":{\"ads\":true,\"got\":\"head\",\"k\":0,\"m\":9.0,\"want\":\"head\",\"yaw\":1.68},\"mov0\":{\"ads\":false,\"got\":\"body\",\"lag\":0.237,\"z\":\"(-1.0, 0.0, 3.02)\"},\"mov1\":{\"ads\":true,\"got\":\"body\",\"lag\":0.235,\"z\":\"(-1.0, 0.0, 3.02)\"},\"roof0\":{\"ads\":true,\"end\":\"(-9.59, 2.6, -15.67)\",\"hurt\":[],\"roof\":true},\"roof1\":{\"ads\":true,\"end\":\"(14.32, 3.99, -7.0)\",\"hurt\":[],\"roof\":true},\"touch0\":{\"ads\":false,\"got\":\"body\",\"lag\":0.236,\"z\":\"(-6.07, 0.0, -0.43)\"},\"trust\":{\"assist\":{\"hit\":false,\"snapped\":false},\"bot_snaps\":true,\"dropped\":{\"hit\":false,\"state\":-1},\"far\":{\"hit\":false,\"state\":-1},\"near\":{\"hit\":true,\"state\":1},\"none\":{\"hit\":true,\"state\":0},\"wall\":{\"hit\":false,\"state\":-1}}}}",
         };
+
+        /// <summary>In-process peers on game time. Both share one frame loop: under load a frame is long, FishNet runs up to
+        /// 3 ticks in it and reads messages once a frame, so every hop waits up to 3 ticks and wall-clock windows depend on
+        /// the frame rate, not the net ("the wrong marker went after 323 ms" with a 60 ms relay). So: one tick per frame on
+        /// both peers (a message is read between every two ticks, as in a peer of its own), and the round trip (server),
+        /// the hit marker, the predicted gun timers and the shot effects (client) read each peer's tick clock.</summary>
+        static void TickClocks(SessionPeer srv, DeadlineMode m, SessionPeer cl, DeadlineMode c)
+        {
+            srv.Node.MaxFrameTicks = 1;
+            cl.Node.MaxFrameTicks = 1;
+            m.Rtt.UseClock(() => srv.Ticks / (double)NetNode.TickRate);
+            c.Hm.Now = () => cl.Ticks / (double)NetNode.TickRate;
+            c.Gp.Ms = () => cl.Ticks * 1000L / NetNode.TickRate;
+            c.LocalShot.Usec = () => cl.Ticks * 1_000_000L / NetNode.TickRate;
+        }
 
         static readonly string[] Steps = { "fire", "miss", "head", "refuse", "known", "hold", "reload", "hurt", "spread", "wrong", "down" };
         const int Phantom = 65000;
@@ -76,10 +92,12 @@ namespace SmuckoDome.Tests.PlayMode
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is DeadlineMode, 10, "the mode loaded");
                 var m = (DeadlineMode)srv.Session.Mode!;
                 using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("60,10,0", new GodotRng(65))!);
-                int relay = proxy.Start("127.0.0.1", 7860);
+                int relay = proxy.StartManual("127.0.0.1", 7860);
+                srv.PumpEachTick(proxy);   // (the relay on game time: see SessionPeer.PumpEachTick)
                 var cl = DeadlineLabTests.Join(7860, "Gunner", kids, relay);
                 yield return NetHandshakeTests.Until(() => cl.Session.Mode is DeadlineMode cm && cm.Cl != null, 30, "the client loaded the mode");
                 var c = (DeadlineMode)cl.Session.Mode!;
+                TickClocks(srv, m, cl, c);
                 int pid = cl.Net.MyId;
                 yield return NetHandshakeTests.Until(() => m.S.Pl.Has(pid) && m.PlayerOf(pid) != null && c.PlayerOf(pid) != null, 20, "the client's body");
 
@@ -227,7 +245,7 @@ namespace SmuckoDome.Tests.PlayMode
                         s.Bleed = 30.0;
                     }
                     m.S.StT = 0.0;
-                    yield return new WaitForSecondsRealtime(step == "known" ? 1.0f : 0.6f);
+                    yield return srv.WaitTicks(step == "known" ? 1.0 : 0.6);   // (game time: see SessionPeer.WaitTicks)
                     // go
                     var zd = m.Crowd.Z.TryGetValue(zid, out var zz) ? zz : null;
                     Vec3 tgt = zd == null ? new Vec3(0, 1, -0.5f) : step switch
@@ -251,16 +269,17 @@ namespace SmuckoDome.Tests.PlayMode
                     double hold = step == "hold" ? 1.2 : step == "spread" ? 0.5 : step == "down" ? 0.8 : 0.08;
                     m.LabSend(pid, new DlLabGoMsg { Step = step, A = tgt, B = new Vec3((float)hold, how, 0), K = si });
                     float st = Time.realtimeSinceStartup;
+                    long stTicks = srv.Ticks;
                     bool hurtDone = false;
                     while (!(m.LabReps.TryGetValue(pid, out var rp) && (int)rp.V["si"] == si))
                     {
-                        if (step == "hurt" && !hurtDone && Time.realtimeSinceStartup - st > 1.0f)
+                        if (step == "hurt" && !hurtDone && srv.Ticks - stTicks > NetNode.TickRate)
                         {
                             hurtDone = true;
                             s.HitT = 99.0;
                             m.R.Hurt(pid, 1, new Vec2(0.0f, -0.5f));
                         }
-                        if (Time.realtimeSinceStartup - st > 25f)
+                        if (srv.Ticks - stTicks > 25 * NetNode.TickRate || Time.realtimeSinceStartup - st > 120f)
                         {
                             fails.Add(step + ": the client never answered");
                             break;
@@ -270,7 +289,7 @@ namespace SmuckoDome.Tests.PlayMode
                     if (m.LabReps.TryGetValue(pid, out var rep) && (int)rep.V["si"] == si)
                         Check(m, step, pid, s, rep.V, m.R.ShotsBy.Get(pid, 0) - shots0, fails, res);
                     downed = false;
-                    yield return new WaitForSecondsRealtime(0.3f);
+                    yield return srv.WaitTicks(0.3);
                 }
                 m.LabM["steps"] = res;
                 m.LabM["refusals_sent"] = (long)m.R.Refusals;
@@ -307,10 +326,12 @@ namespace SmuckoDome.Tests.PlayMode
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is DeadlineMode, 10, "the mode loaded");
                 var m = (DeadlineMode)srv.Session.Mode!;
                 using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("120,20,0", new GodotRng(66))!);
-                int relay = proxy.Start("127.0.0.1", 7861);
+                int relay = proxy.StartManual("127.0.0.1", 7861);
+                srv.PumpEachTick(proxy);   // (the relay on game time: see SessionPeer.PumpEachTick)
                 var cl = DeadlineLabTests.Join(7861, "Human", kids, relay);
                 yield return NetHandshakeTests.Until(() => cl.Session.Mode is DeadlineMode cm && cm.Cl != null, 30, "the client loaded the mode");
                 var c = (DeadlineMode)cl.Session.Mode!;
+                TickClocks(srv, m, cl, c);
                 int pid = cl.Net.MyId;
                 yield return NetHandshakeTests.Until(() => m.S.Pl.Has(pid) && m.PlayerOf(pid) != null && c.PlayerOf(pid) != null, 20, "the client's body");
 
@@ -430,7 +451,7 @@ namespace SmuckoDome.Tests.PlayMode
                     zyaw = (zid, Math.Atan2(zp.X - me.X, zp.Y - me.Z));
                     m.Crowd.Z[zid].Yaw = zyaw.Value.Yaw;
                     m.S.StT = 0.0;
-                    yield return new WaitForSecondsRealtime(1.2f);
+                    yield return srv.WaitTicks(1.2);   // (game time: see SessionPeer.WaitTicks)
                     if (!m.Crowd.Z.TryGetValue(zid, out var zd))
                     {
                         fails.Add(what + ": the coworker is gone");
@@ -441,7 +462,7 @@ namespace SmuckoDome.Tests.PlayMode
                     int shots0 = m.ShotLog.Count, heads0 = m.Heads;
                     ads = null;
                     m.LabSend(pid, new DlLabGoMsg { Step = GdFormat.F("pt:%f,%f,%f", tgt.X, tgt.Y, tgt.Z), K = ac.Ads ? 1 : 0 });
-                    yield return new WaitForSecondsRealtime(2.6f);
+                    yield return srv.WaitTicks(2.6);
                     string got = "";
                     for (int i = shots0; i < m.ShotLog.Count; i++)
                         if (m.ShotLog[i].Id == zid)
@@ -490,13 +511,13 @@ namespace SmuckoDome.Tests.PlayMode
                             zmove = (id, zp, new Vec2(0.0f, 2.4f), tt + 0.6);
                     }
                     m.S.StT = 0.0;
-                    yield return new WaitForSecondsRealtime(1.2f);
+                    yield return srv.WaitTicks(1.2);   // (game time: see SessionPeer.WaitTicks)
                     int shots0 = m.ShotLog.Count;
                     m.BlastLog.Clear();
                     m.LastShot.Clear();
                     string aimSpec = roof.TryGetValue(what, out var rf2) ? GdFormat.F("pt:%f,%f,%f", rf2.Aim.X, rf2.Aim.Y, rf2.Aim.Z) : "z:" + ids[0] + ":0.7";
                     m.LabSend(pid, new DlLabGoMsg { Step = aimSpec, K = what == "mov1" || what.StartsWith("roof", StringComparison.Ordinal) ? 1 : 0 });
-                    yield return new WaitForSecondsRealtime(2.6f);
+                    yield return srv.WaitTicks(2.6);
                     var line = new GdDict<string, object?>();
                     string bad = "";
                     if (what.StartsWith("roof", StringComparison.Ordinal))

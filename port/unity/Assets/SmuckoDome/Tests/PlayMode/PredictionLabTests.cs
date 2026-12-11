@@ -89,7 +89,8 @@ namespace SmuckoDome.Tests.PlayMode
             using var cl = new SessionPeer(node, r, modes);
             var spec = FakeLagSpec.Parse(lag, new GodotRng(4242))!;
             using var proxy = new UdpFakeLagProxy(spec);
-            int relay = proxy.Start("127.0.0.1", port);
+            int relay = proxy.StartManual("127.0.0.1", port);
+            srv.PumpEachTick(proxy);   // (the relay on game time: see SessionPeer.PumpEachTick)
             bool hold = false;
             cl.Session.LocalBot = (pid, t) => new InputFrame
             {
@@ -98,9 +99,11 @@ namespace SmuckoDome.Tests.PlayMode
                 CamOrigin = GdVec.Inf,
                 Human = true,
             };
+            srv.Node.MaxFrameTicks = 1;   // (in-process peers: one tick per frame, see DeadlineNetLabTests.TickClocks)
+            cl.Node.MaxFrameTicks = 1;
             cl.Node.StartClient("127.0.0.1", (ushort)relay);
             yield return NetHandshakeTests.Until(() => cl.Session.Pred != null && cl.Session.Pred.Acked != 0, 15, "own prediction running");
-            yield return new WaitForSecondsRealtime(1.5f);   // (land, settle)
+            yield return srv.WaitTicks(1.5);   // (land, settle)
             var pred = cl.Session.Pred!;
             var cbody = cl.Session.PredBody!;
             int cpid = cl.Net.MyId;
@@ -124,19 +127,24 @@ namespace SmuckoDome.Tests.PlayMode
             int sTicks = -1, sN = 0;
             bool sGo = false;
             double sTop = 0;
+            // (counted in inputs the body stepped, not server ticks: after a late burst the server steps two queued inputs
+            // in one tick (GameSession catch-up), and the client's count is in inputs too)
             Action onSrv = () =>
             {
-                if (!sGo && sbody.LastInput.Move.LengthSquared() > 0.5f)
-                    sGo = true;
+                if (!srv.Session.FreshInputs.TryGetValue(cpid, out var fresh))
+                    return;
+                foreach (var f in fresh)
+                {
+                    if (!sGo && f.Move.LengthSquared() > 0.5f)
+                        sGo = true;
+                    if (sGo && sTicks < 0)
+                        sN++;
+                }
                 if (sGo)
                 {
                     sTop = Math.Max(sTop, sbody.MoverHSpeed);
-                    if (sTicks < 0)
-                    {
-                        sN++;
-                        if (sbody.MoverHSpeed >= 0.9 * walk)
-                            sTicks = sN;
-                    }
+                    if (sTicks < 0 && sbody.MoverHSpeed >= 0.9 * walk)
+                        sTicks = sN;
                 }
             };
             srv.AfterTick += onSrv;
@@ -152,11 +160,17 @@ namespace SmuckoDome.Tests.PlayMode
             var q = srv.Session.InputQueueOf(cpid)!;
             int ov0 = q.Overflowed, ov = ov0, st0 = q.Starved, ovEvents = 0, ovUnexplained = 0, excused = 0, corrSeen = pred.Corrections;
             double maxFrameMs = 0, sinceHitch = 1e9;
-            IEnumerator Watch(float secs)
+            // (game time: the server's ticks. Under load FishNet runs at most 3 ticks a frame and drops the rest, so 10 s
+            // of wall-clock can be far less walking than "walked ~48 m in 10 s" expects.)
+            IEnumerator Watch(double secs)
             {
-                float t0 = Time.realtimeSinceStartup, last = t0;
-                while (Time.realtimeSinceStartup - t0 < secs)
+                float last = Time.realtimeSinceStartup;
+                long until = srv.Ticks + (long)Math.Round(secs * NetNode.TickRate);
+                float cap = Time.realtimeSinceStartup + 120f;
+                while (srv.Ticks < until)
                 {
+                    if (Time.realtimeSinceStartup > cap)
+                        Assert.Fail("the server stopped ticking");
                     yield return null;
                     float now = Time.realtimeSinceStartup;
                     double ms = (now - last) * 1000.0;
@@ -182,9 +196,9 @@ namespace SmuckoDome.Tests.PlayMode
             }
             hold = true;
             cGo = true;
-            yield return Watch(10f);
+            yield return Watch(10.0);
             hold = false;
-            yield return Watch(1.5f);
+            yield return Watch(1.5);
             cl.Session.Predicted -= onPred;
             srv.AfterTick -= onSrv;
             int corr = pred.Corrections - corr0 - excused;
