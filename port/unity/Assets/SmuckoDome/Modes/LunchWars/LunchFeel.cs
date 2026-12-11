@@ -379,6 +379,102 @@ namespace SmuckoDome.Modes.LunchWars
             }
         }
 
+        // ------------------------------------------------------------------ the target ring (lunch_feel.gd 612-677)
+
+        /// <summary>What the ring sits under now (-1 none) and where (holder of the ring's position, Godot space).</summary>
+        public int TargetEid = -1;
+        public Vec3 RingAt;
+        GameObject? _ring;
+
+        /// <summary>lunch_feel.gd 668-677 _score: within r and deg of the aim (anything within 0.8 m counts as straight
+        /// ahead); lower is better (the angle plus twice the distance); 1e9 = out.</summary>
+        public static double Score(Vec3 pos, Vec3 fa, Vec3 at, double r, double deg)
+        {
+            var to = new Vec3(at.X - pos.X, 0, at.Z - pos.Z);
+            double d = to.Length();
+            if (d > r)
+                return 1e9;
+            double ang = d < 0.8 ? 0.0 : Math.Acos(Math.Clamp(Vec3.Dot(fa, to / (float)d), -1.0, 1.0)) * 180.0 / Math.PI;
+            if (ang > deg)
+                return 1e9;
+            return ang + d * 2.0;
+        }
+
+        /// <summary>lunch_feel.gd 627-650: the basic attack's target the way the server picks it (target_at_aim): enemy
+        /// kids within the hero's reach + 0.4 first, then the enemy toys within reach + half their radius; inside 50
+        /// degrees of the aim for melee, 18 for throws. Returns the eid, or -1.</summary>
+        public static int PickTarget(Vec3 pos, Vec3 aim, double rng, bool ranged,
+            IEnumerable<(int Eid, Vec3 Pos)> kids, IEnumerable<(int Eid, Vec3 Pos, double Radius)> toys)
+        {
+            var fa = new Vec3(aim.X, 0, aim.Z);
+            fa = fa.LengthSquared() > 0f ? Vec3.Normalize(fa) : new Vec3(0, 0, -1);
+            double deg = ranged ? 18.0 : 50.0;
+            int best = -1;
+            double bs = 1e9;
+            foreach (var (eid, p) in kids)
+            {
+                double sc = Score(pos, fa, p, rng + 0.4, deg);
+                if (sc < bs) { bs = sc; best = eid; }
+            }
+            if (best >= 0)
+                return best;
+            foreach (var (eid, p, r) in toys)
+            {
+                double sc = Score(pos, fa, p, rng + r * 0.5, deg);
+                if (sc < bs) { bs = sc; best = eid; }
+            }
+            return best;
+        }
+
+        /// <summary>lunch_feel.gd 615-655 _target_tick (the ring; the local swing on the press waits for the client's input
+        /// prediction): your hero from the client state, the enemy kids (not down) and the enemy team's toys.</summary>
+        void TargetTick()
+        {
+            TargetEid = -1;
+            int me = MyId;
+            if (M.R.Cs == null || !M.R.Cs.Kids.TryGetValue(me, out var k) || k.H < 0 || k.H >= LunchHeroes.HEROES.Length
+                || !M.Game.PlayersByPeer.TryGetValue(me, out var mb) || mb == null || !mb.Valid || (mb.NetFlags & 2) != 0 || M.Game.Rig == null)
+            {
+                if (_ring != null) _ring.SetActive(false);
+                return;
+            }
+            var h = LunchHeroes.HEROES[k.H];
+            int foe = 1 - k.T;
+            var kids = new List<(int, Vec3)>();
+            foreach (var kv in M.Game.PlayersByPeer)
+            {
+                var q = kv.Value;
+                if (q == null || !q.Valid || kv.Key == me || (q.NetFlags & 2) != 0)
+                    continue;
+                int qt = M.R.Cs.Kids.TryGetValue(kv.Key, out var qk) ? qk.T : -1;
+                if (qt == foe)
+                    kids.Add((q.Eid, q.Position));
+            }
+            var toys = new List<(int, Vec3, double)>();
+            string tn = LunchRules.TEAM_NAMES[foe];
+            IEnumerable<int> ids = M.R.Toys.Count > 0 ? M.R.Toys.Keys() : M.ToyHp.Keys();
+            foreach (int eid in ids)
+                if (M.Game.Entities.TryGetValue(eid, out var e) && e is PropBody pb && pb.Valid && pb.PName.StartsWith(tn))
+                    toys.Add((eid, pb.Position, pb.Radius));
+            TargetEid = PickTarget(mb.Position, M.Game.Rig.Aim(), h.Rng, h.Ranged, kids, toys);
+            if (TargetEid < 0 || !M.Game.Entities.TryGetValue(TargetEid, out var t) || t == null)
+            {
+                TargetEid = -1;
+                if (_ring != null) _ring.SetActive(false);
+                return;
+            }
+            bool kid = t is PlayerBody;
+            double drop = kid ? 0.9 : (t is PropBody tp ? tp.Radius * 0.7 : 0.35);
+            RingAt = new Vec3(t.Position.X, (float)Math.Max(0.06, t.Position.Y - drop), t.Position.Z);
+            if (_ring == null)
+            {
+                _ring = Prim(PrimitiveType.Cylinder, RingAt, 1f, Mat(new Rgba(1.0f, 0.25f, 0.2f, 0.85f)));
+                _ring.transform.localScale = new Vector3(1.2f, 0.01f, 1.2f);
+            }
+            _ring.SetActive(true);
+            _ring.transform.position = RingAt.ToUnity();
+        }
+
         // ------------------------------------------------------------------ per frame (lunch_feel.gd 436-541)
 
         void Update() => Tick(Time.deltaTime);
@@ -495,6 +591,7 @@ namespace SmuckoDome.Modes.LunchWars
             else if (rig != null && rig.ShakeOffset != Vector2.zero)
                 rig.ShakeOffset = Vector2.zero;
             Hurt = Math.Max(0.0, Hurt - dt * 1.6);
+            TargetTick();
             if (BannerT >= 0.0)
             {
                 BannerT += dt;

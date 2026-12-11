@@ -22,6 +22,38 @@ namespace SmuckoDome.Tests.PlayMode
     /// </summary>
     public class LunchFeelTests
     {
+        /// <summary>lunch_feel.gd 615-677: the target ring's pick, the server's rule: in reach (+0.4 for kids, + half
+        /// the radius for toys), inside 50 degrees of the aim (18 for throws; anything within 0.8 m counts), the best of
+        /// angle + 2 x distance; kids before toys.</summary>
+        [Test]
+        public void TargetPick()
+        {
+            var pos = new Vec3(0, 1, 0);
+            var aim = new Vec3(0, -0.2f, -1);   // (looking along -Z, a little down)
+            var none = new List<(int, Vec3, double)>();
+            // a kid 1.5 m ahead with reach 1.2 (+0.4): in
+            Assert.AreEqual(7, LunchFeel.PickTarget(pos, aim, 1.2, false, new[] { (7, new Vec3(0, 1, -1.5f)) }, none));
+            // 1.7 m ahead: out of reach
+            Assert.AreEqual(-1, LunchFeel.PickTarget(pos, aim, 1.2, false, new[] { (7, new Vec3(0, 1, -1.7f)) }, none));
+            // 60 degrees off the aim at 1.4 m: out for melee (50)
+            var off60 = new Vec3((float)(1.4 * System.Math.Sin(System.Math.PI / 3)), 1, (float)(-1.4 * System.Math.Cos(System.Math.PI / 3)));
+            Assert.AreEqual(-1, LunchFeel.PickTarget(pos, aim, 1.2, false, new[] { (7, off60) }, none));
+            // ... but within 0.8 m anything counts
+            Assert.AreEqual(8, LunchFeel.PickTarget(pos, aim, 1.2, false, new[] { (8, new Vec3(0.7f, 1, 0.2f)) }, none));
+            // two kids: the straighter one, even a bit farther (angle + 2 x distance)
+            var a30 = new Vec3((float)(1.0 * System.Math.Sin(System.Math.PI / 6)), 1, (float)(-1.0 * System.Math.Cos(System.Math.PI / 6)));
+            Assert.AreEqual(9, LunchFeel.PickTarget(pos, aim, 1.2, false, new[] { (3, a30), (9, new Vec3(0, 1, -1.4f)) }, none));
+            // throws: 18 degrees
+            var a25 = new Vec3((float)(4 * System.Math.Sin(25 * System.Math.PI / 180)), 1, (float)(-4 * System.Math.Cos(25 * System.Math.PI / 180)));
+            Assert.AreEqual(-1, LunchFeel.PickTarget(pos, aim, 6.0, true, new[] { (4, a25) }, none));
+            Assert.AreEqual(4, LunchFeel.PickTarget(pos, aim, 6.0, false, new[] { (4, a25) }, none));
+            // toys: only with no kid in reach; a big toy's half radius adds reach
+            var toy = new[] { (20, new Vec3(0, 1, -2.0f), 2.0) };
+            Assert.AreEqual(20, LunchFeel.PickTarget(pos, aim, 1.2, false, new (int, Vec3)[0], toy), "1.2 + 2.0 x 0.5 = 2.2 m");
+            Assert.AreEqual(-1, LunchFeel.PickTarget(pos, aim, 1.2, false, new (int, Vec3)[0], new[] { (20, new Vec3(0, 1, -2.0f), 1.0) }), "1.2 + 1.0 x 0.5 = 1.7 m: out (half the radius, not all of it)");
+            Assert.AreEqual(7, LunchFeel.PickTarget(pos, aim, 1.2, false, new[] { (7, new Vec3(0, 1, -1.5f)) }, new[] { (21, new Vec3(0, 1, -1.0f), 2.0) }), "kids first, even with a toy closer");
+        }
+
         [UnityTest]
         public IEnumerator FeelRules()
         {
