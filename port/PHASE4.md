@@ -2387,7 +2387,7 @@ kart and Lunch Wars. Each of the three big modes needs its exporter card done be
 most of 13 and 19. A Unity client starts in THE YARD after the SERVER screen, walks the real yard, votes, and comes back
 to it after a match. PropBody now combines bounce as Maximum (Godot adds the two bounces; against the level that is the
 prop's own: Average halved it). Open: the paint marker (13), the hoop's real throws (S-HANDS hold pose), and the PC-ok UI
-cards 07, 08, 09, 16, 17, 20.
+cards 08, 16, 17, 20 (07 and 09 came from the PC: VoteMenuTests 5/5, YardBotsBoxTests 1/1).
 
 **Core still missing (pure):** (all done now: see above)
 - `titles.gd:28-57` `pick` (champion crown and dunce cap from the ledger).
@@ -2449,9 +2449,9 @@ it becomes a MIRROR world button (aim + LMB) that opens the look editor. The flo
 | P4-YARD-04 **DONE** | titles.gd:28-57 | Core/Yard/Titles.cs (exporter tools/port_export/yard_titles.gd, done with it) | Yard.TitlesTests 1/1 | - | S | PC-ok |
 | P4-YARD-05 **DONE** | the courts/throws/toys rule parts above | Core/Yard/YardGames.cs (consts), CourtRules.cs, ThrowRules.cs, ToyRules.cs, YardBody.cs (YardBody + IYardWorld), YardOps.cs | golden yard_games: Yard.YardGamesTests 7/7 | 03 | S | PC-ok |
 | P4-YARD-06 **DONE** | lobby.gd:993-1016 hud, :948-966 prompt_for (no casino), :941-945 | Core/Yard/YardHud.cs + LobbyMode.Hud / PromptFor | golden yard_games (hud rows): Yard.YardHudTests 2/2 | 03 | S | PC-ok |
-| P4-YARD-07 | vote_menu.gd 1-916 | Game/UI/VoteMenu.cs + .uxml (grid, filter chips, LENGTH / range tags from YardVote, VOTED row, TOWER WARS type pick, Start now) | PlayMode vote_order / vote_towers (UI half) | 02, S-UI-00 | M | PC-ok |
+| P4-YARD-07 **DONE (PC)** | vote_menu.gd 1-916 | Game/UI/VoteMenu.cs + .uxml (grid, filter chips, LENGTH / range tags from YardVote, VOTED row, TOWER WARS type pick, Start now) | PlayMode vote_order / vote_towers (UI half) | 02, S-UI-00 | M | PC-ok |
 | P4-YARD-08 | lobby.gd:203-239 lab gates, :334-471 | Tests/PlayMode/LobbyLabTests (+ vote_window, vote_start, vote_override, vote_random, vote_towers) | itself | 02 | S | PC-ok |
-| P4-YARD-09 | bots_board.gd:1-84, bots.gd:48-60 on() | App/Yard/BotsBoard.cs (BOTS ON/OFF world button, stored per server; feeds YardVote.BotsOn and the filler) | bots_box lab | S-BTN | S | PC-ok |
+| P4-YARD-09 **DONE (PC)** | bots_board.gd:1-84, bots.gd:48-60 on() | App/Yard/BotsBoard.cs (BOTS ON/OFF world button, stored per server; feeds YardVote.BotsOn and the filler) | bots_box lab | S-BTN | S | PC-ok |
 | P4-YARD-10 **DONE** | lobby.gd:75-165, yard.gd 1-230 | LobbyMode.BuildStatic + App/Yard/YardLayout.cs (ground, fence colliders, hard walls, house, trees with trunk hulls, garage, track, court, lane) | walls_lobby, hitbox_trees_lobby (YardLabTests.Walls / HitboxTrees) | S-BLD | M | VM |
 | P4-YARD-11 **DONE** | lobby.gd:167-183, part.gd 1-153 | LobbyMode.ServerStart props + App/Yard/YardPart.cs, YardWorld.cs (IYardWorld over the session), YardProps.cs (spawn data) | yard_cleanup (YardLabTests.Cleanup) | 10, S-PROP | S | VM |
 | P4-YARD-12 **DONE** | toys.gd:1-365 | App/Yard/Toys.cs (garage karts, rack, respawn timers) | yard_kart (YardLabTests.Kart) | 05, 11, S-VEH | M | VM |
@@ -2464,7 +2464,7 @@ it becomes a MIRROR world button (aim + LMB) that opens the look editor. The flo
 | P4-YARD-19 **PART** | yard_lab.gd 1-445 | Tests/PlayMode/YardLabTests.cs (harness + 11 labs: trees, walls, unstuck, hoop drop, bowl, cornhole, cans, kart, balloon, rpg, cleanup) | itself; open: yard_paint, the hoop's real throws | 12-15 | M | VM |
 | P4-YARD-20 | lobby.gd:266-328, 494-552, 557-624 | LobbyLabTests (+ team_mix, crown, shop) | itself | 04, 16, 17 | S | PC-ok |
 
-**Size:** 20 cards (12 done, 2 in part: 13, 19): 9 S and 11 M, 9 PC-ok. About 4,700 Godot lines become roughly 3,500 C# lines
+**Size:** 20 cards (14 done, 2 in part: 13, 19): 9 S and 11 M, 9 PC-ok. About 4,700 Godot lines become roughly 3,500 C# lines
 (Core about 700, Unity about 2,000, tests about 800).
 
 **Risks:**
