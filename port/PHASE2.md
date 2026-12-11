@@ -626,6 +626,38 @@ These answer every **verify** above; file:line refer to the FishNet package root
     into the wall next to the door at a 20-25 deg angle, over and over (stuck 8.5 s). Fix: GameSession syncs
     transforms after BuildStatic and after the load's spawns. Links then match Godot's (bar a few long ones); stuck
     3.1 s (Godot 2.6-5.5). The test asserts Godot's < 8 again.
+  - **Neighbor Siege fort snap + toilet bucket: open; cause found (PhysX's depenetration velocity), fix not adopted.**
+    Traced per tick: the toilet is bought into the bucket on top of the junk already there (Godot and Unity the same spot,
+    y 1.37); 0.45 s later PhysX shoves it out at 5.5 m/s up (a junk piece shifting under it), it lands 1.5 m off and the
+    shot leaves it. Jolt resolves overlap in its position steps (Baumgarte 0.2, 2 steps) and leaves no velocity, so
+    Godot's toilet stays. The fort is the same: the lab respawns the host 0.3 m into the ground and PhysX's lift out (up
+    to the default 10 m/s, kept as velocity) nudges it out of the 2.8 m snap radius. DynamicsManager
+    m_DefaultMaxDepenetrationVelocity 10 -> 3 gives Godot's numbers: siege_fort 4 pieces, hp 43.1, hut_left 1, 3 wrecks
+    (Godot 4 / 39.7 / 1 / 3), siege_toilet flies 3.53 s, hut 8 -> 0, tower 39.0, land_err 1.81 (Godot 3.47 / 8 -> 0 /
+    40.5 / 1.72). Not committed: as a global setting it moves the chaotic labs both ways. At 1 m/s: Big Rick Spawns (66%
+    notch never reached in 64 s; Godot's own boss_run misses it in one of two runs too), critter_match (a 14.4 s round),
+    lava_float (sofa 11.6 deg). At 3 m/s: critter_balance (skunk 82%), paintball_map_culdesac (cover_reached 0),
+    siege_load (the melon left in the bucket) and siege_ride (a tire hits the tower). Next step: cap it per body only
+    where Godot creates overlap on purpose (a respawn, a bought / spawned prop into a full bucket), or re-baseline those
+    labs once against Godot with the global cap. **Hut recliners: not a gap.** Godot's siege_hut is not repeatable: hp
+    94.4 (the PC, once), 9.0, 0.0, 0.0 (VM), hut_left 6 / 0 / 0; Unity hp 15.4, hut_left 6 is inside that spread.
+  - **TugTape: open.** Traced both (rope segments, the host and the BLUE dummy every 0.1 s). Not pin stiffness: Unity's
+    pins stay <= 0.81 m apart with Rope.Project off as well (RopeStretch 9: identical run), Godot's stretch to 0.91. The
+    first divergence is the host's haul walk in the first second (Godot 2.27 m/s and 0.45 m drift toward the rope;
+    Unity 1.9 m/s, 0.1 m), then BLUE's dummy (Unity z -0.66 vs -0.48 at 1.0 s) climbs onto the rope tail (y 0.85 ->
+    1.08 by 1.7 s) and is flung (18 m/s). Next lead: the haul grip spring and its 0.5 reaction on the hauler
+    (player.gd:1597-1599) against PlayerBody.Hands, not the joints.
+  - **Bridge3v3: open (a bot jam, contact dynamics).** Traced both. BLUE's third piece: bot 900 carries it to the slot's
+    stand spot (7.2, CANAL+1.3) while 904 (nothing left to fetch at first, walking to the pile) is pinned on that spot
+    between 900's plank and 902. Godot has the same jam and it clears at 8.3 s when 904 is shoved behind 900 (third
+    piece at ~8.6 s, built 12.92); in Unity 904 is pushed along x onto the spot instead and the jam holds to 20.8 s, so
+    the fourth piece never goes on in 245 s. No single physics setting found; the depenetration cap doesn't change it.
+  - **FIL sofa tilt: open (kinematic players).** Godot's 38 deg is not three people standing on one end: they fall off
+    the sides within 0.5 s and the sofa rolls onto the one standing in the lava beside it (local y -0.4, z -1.15: his
+    capsule props the side). Unity's KinematicMover players press down only while standing on it (PlayerBody.Kin, 60 kg
+    at the ground ray) and push nothing sideways, so the sofa stops at ~16 deg. Closing it needs the mover to push dynamic
+    bodies it touches (R5), not a tuning change.
+  - **Plank-edge climb (cantilever): open**, as recorded under "Friction model" above (not reworked in this batch).
 ## Owner answers (2026-12-09)
 1. **Slice game:** Sprinkler Jump is fine.
 2. **Distribution:** Steam is the target, but approval may take a month or two, so Claude decided the interim:
