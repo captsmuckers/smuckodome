@@ -112,115 +112,344 @@ namespace SmuckoDome.Core.Kart
 
         public KartRace(IKartRaceHost host, KartTrack track, string trackId = "")
         {
-            throw new System.NotImplementedException();
+            H = host;
+            T = track;
+            TrackId = trackId;
         }
 
         public KartRacer Add(KartRacer r)
         {
-            throw new System.NotImplementedException();
+            Racers.Add(r);
+            ByPid[r.Pid] = r;
+            return r;
         }
 
-        void Count(string k) => throw new System.NotImplementedException();
+        void Count(string k) => LabM[k] = (LabM.TryGetValue(k, out var v) ? Convert.ToInt64(v) : 0L) + 1;
 
-        static Vector3 KartPos(KartRacer r) => throw new System.NotImplementedException();
+        static Vector3 KartPos(KartRacer r) => r.Kart != null ? r.Kart.Position : Vector3.Zero;
 
         /// <summary>:1773-1774 _ai: a CPU, or a bot in a seat.</summary>
-        public bool Ai(KartRacer r) => throw new System.NotImplementedException();
+        public bool Ai(KartRacer r) => r.Cpu || H.IsBot(r.Pid);
 
         /// <summary>:1117-1132 _cpu_band: ahead of every human = ease off; behind every human = push.</summary>
         public double CpuBand(KartRacer r)
         {
-            throw new System.NotImplementedException();
+            double bestH = -1e9, worstH = 1e9;
+            foreach (var o in Racers)
+                if (!Ai(o))
+                {
+                    bestH = Math.Max(bestH, o.Prog);
+                    worstH = Math.Min(worstH, o.Prog);
+                }
+            if (bestH < -1e8)
+                return 1.0;
+            if (r.Prog > bestH + 25.0)
+                return 0.9;
+            if (r.Prog < worstH - 25.0)
+                return 1.08;
+            return 1.0;
         }
 
         /// <summary>:1135-1163 _progress: the arc length inside the window between the last and next checkpoint, and
         /// the next checkpoint's gate (within range, past its line).</summary>
         public void Progress(KartRacer r, Vector2 pos)
         {
-            throw new System.NotImplementedException();
+            var wp = T.Wp;
+            var cum = T.Cum;
+            int n = wp.Count;
+            int a = T.Cps[r.LastCp];
+            int b = T.Cps[r.NextCp];
+            double bd = 1e9;
+            double bs = cum[a];
+            int i = a;
+            int guard = 0;
+            while (i != b && guard < n)
+            {
+                var res = KartTrack.Seg(pos, wp[i], wp[(i + 1) % n]);
+                if (res.D < bd)
+                {
+                    bd = res.D;
+                    bs = cum[i] + (cum[i + 1] - cum[i]) * res.T;
+                }
+                i = (i + 1) % n;
+                guard++;
+            }
+            r.S = bs;
+            r.Prog = r.Laps * T.LapLen + bs;
+            var c = wp[b];
+            double gateR = T.W * 0.5 + 6.0;
+            if (pos.DistanceTo(c) < gateR && (pos - c).Dot(T.DirAt(b)) > 0.0)
+            {
+                r.LastCp = r.NextCp;
+                r.NextCp = (r.NextCp + 1) % T.Cps.Count;
+                if (r.LastCp == 0)
+                    LapDone(r);
+            }
         }
 
-        bool TrackLab() => throw new System.NotImplementedException();
+        bool TrackLab() => false;   // kart_race.gd track_lab(): only in the kart labs
 
         /// <summary>:1166-1201 _lap_done: lap time and best lap; the chime; the finish, the first CPU / human home.</summary>
         public void LapDone(KartRacer r)
         {
-            throw new System.NotImplementedException();
+            r.Laps++;
+            double lt = RaceT - r.LapT0;
+            r.LapT0 = RaceT;
+            r.LapTimes.Add(GdMath.Snapped(lt, 0.1));
+            if (r.BestLap < 0.0 || lt < r.BestLap)
+                r.BestLap = lt;
+            if (r.Fin)
+                return;
+            if (!r.Cpu && r.Laps < Laps)
+                H.SndTo(r.Pid, r.Laps == Laps - 1 ? "kart_final" : "kart_lap", 0.9);
+            if (r.Laps >= Laps)
+            {
+                if (H.Lab != "")
+                    SndLog["kart_finish"] = SndLog.Get("kart_finish", 0L) + 1;
+                H.Snd("kart_finish", KartPos(r), 1.5, 1.0);
+                r.Fin = true;
+                r.FinT = RaceT;
+                r.Item = "";
+                FinOrder.Add(r);
+                ClearEffects(r);
+                bool tl = H.Lab == "kart" || H.Lab == "kart_grid16" || H.Lab == "kart_cup" || TrackLab();
+                if (r.Cpu)
+                {
+                    if (!AnyFin)
+                        H.Announce(GdFormat.F("%s CROSSES FIRST", r.Name), true);
+                    if (tl && FirstFinT < 0.0)
+                        FirstFinT = RaceT;
+                }
+                else if (FinOrder.FindAll(x => !x.Cpu).Count == 1)   // the first human home
+                {
+                    if (FirstFinT < 0.0)
+                        FirstFinT = RaceT;
+                    bool solo = Humans().Count == 1;
+                    if (r.Rank == 0 || !solo)
+                        H.Announce(GdFormat.F("%s WINS!", r.Name), true);
+                    else
+                        H.Announce(GdFormat.F("%s: %s", r.Name, Ord(FinOrder.Count)), true);
+                }
+                AnyFin = true;
+            }
         }
 
-        public List<KartRacer> Humans() => throw new System.NotImplementedException();
+        public List<KartRacer> Humans() => Racers.FindAll(x => !x.Cpu);
 
         /// <summary>:1209-1213 _clear_effects: finished, out of the race's way.</summary>
         public static void ClearEffects(KartRacer r)
         {
-            throw new System.NotImplementedException();
+            r.SpinT = 0.0;
+            r.SlickT = 0.0;
+            r.FinedT = 0.0;
+            r.JetT = 0.0;
         }
 
         /// <summary>:1216-1224 _rank: finished first (by time), then by progress.</summary>
         public void Rank()
         {
-            throw new System.NotImplementedException();
+            var order = new List<KartRacer>(Racers);
+            GdSort.Custom(order, (x, y) =>
+            {
+                if (x.Fin != y.Fin)
+                    return x.Fin;
+                if (x.Fin)
+                    return x.FinT < y.FinT;
+                return x.Prog > y.Prog;
+            });
+            for (int i = 0; i < order.Count; i++)
+                order[i].Rank = i;
         }
 
         /// <summary>:1326-1339 _ctl_from: stick + buttons -&gt; kart controls. The circle-clamped stick is stretched back
         /// to the square (gas + full lock is both), a touch of stick curve; RT / LMB gas, LT brake.</summary>
         public static (double Steer, double Thr, bool Drift, bool DriftP) CtlFrom(Vector2 raw, int b, int pressed)
         {
-            throw new System.NotImplementedException();
+            double mx = Math.Max(Math.Abs(raw.X), Math.Abs(raw.Y));
+            if (mx > 0.01)
+                raw = Vector2.Clamp(raw * (float)(raw.LengthGd() / mx), -Vector2.One, Vector2.One);
+            double sx = Math.Sign(raw.X) * Math.Pow(Math.Abs(raw.X), 1.2);
+            double thr = -(double)raw.Y;
+            if ((b & 2) != 0)
+                thr = Math.Max(thr, 1.0);
+            if ((b & 32) != 0)
+                thr = Math.Min(thr, -1.0);
+            return (sx, thr, (b & DriftBtn) != 0, (pressed & DriftBtn) != 0);
         }
 
         /// <summary>:1371-1385 _flags: bits 1-3 drift (1 + tier), 16 drifting right, 32 boosting, 64 airborne, 128
         /// drafting, 256 grass (bit 0: a driver).</summary>
         public static int Flags(KartBoostState c, bool driven, bool drafting)
         {
-            throw new System.NotImplementedException();
+            int f = driven ? 1 : 0;
+            if (c.Drift)
+            {
+                f |= (1 + c.Lvl) << 1;
+                if (c.Dir > 0.0)
+                    f |= 16;
+            }
+            if (c.BoostT > 0.0)
+                f |= 32;
+            if (!c.Gnd)
+                f |= 64;
+            if (drafting)
+                f |= 128;
+            if (c.Top < c.BaseTop * 0.9)
+                f |= 256;
+            return f;
         }
 
         /// <summary>:1433-1436 _give_boost: longest wins, strongest wins.</summary>
         public static void GiveBoost(KartRacer r, double t, double pw)
         {
-            throw new System.NotImplementedException();
+            var c = r.C;
+            c.BoostPow = c.BoostT > 0.0 ? Math.Max(pw, c.BoostPow) : pw;
+            c.BoostT = Math.Max(c.BoostT, t);
         }
 
         /// <summary>:1439-1442 _boost: a boost with its sound.</summary>
         public void Boost(KartRacer r, double t, double size = 1.0, double pw = KartBoostState.BoostPowDefault)
         {
-            throw new System.NotImplementedException();
+            GiveBoost(r, t, pw);
+            H.Snd("kart_boost", KartPos(r), size, 1.0);
         }
 
         /// <summary>:1446-1456 _pads: drive over a boost pad for a shove (0.6 s between two).</summary>
         public void Pads(KartRacer r, Vector2 pos, double dt)
         {
-            throw new System.NotImplementedException();
+            r.PadCd = Math.Max(0.0, r.PadCd - dt);
+            if (r.PadCd > 0.0 || !T.OnPad(pos, KartPos(r).Y))
+                return;
+            r.PadCd = 0.6;
+            GiveBoost(r, PadBoost, PadPow);
+            Count("pads");
+            int own = !r.Cpu && Clock - r.KinT < 0.5 ? r.Pid : 0;
+            H.SndX("kart_boost", KartPos(r), 1.1, 1.15, own);
         }
 
-        static Vector3 Flat(Vector3 v) => throw new System.NotImplementedException();
+        static Vector3 Flat(Vector3 v) => new Vector3(v.X, 0f, v.Z);
 
         /// <summary>:1460-1480 _draft: tucked in close behind another kart at speed charges a draft; DRAFT_T of it
         /// is a boost.</summary>
         public void Draft(KartRacer r, double dt)
         {
-            throw new System.NotImplementedException();
+            var v = r.Kart!;
+            var c = r.C;
+            var fw = Flat(-v.BasisZ).Normalized();
+            var rt = new Vector3(-fw.Z, 0f, fw.X);
+            bool behind = false;
+            if (v.Velocity.Dot(fw) > c.BaseTop * 0.7 && c.Gnd)
+                foreach (var o in Racers)
+                {
+                    if (o == r || o.Kart == null)
+                        continue;
+                    var d = Flat(o.Kart.Position - v.Position);
+                    double along = d.Dot(fw);
+                    if (along > 3.0 && along < 12.0 && Math.Abs(d.Dot(rt)) < 1.3 + along * 0.05 && (-o.Kart.BasisZ).Dot(fw) > 0.8)
+                    {
+                        behind = true;
+                        break;
+                    }
+                }
+            r.Draft = behind ? r.Draft + dt : Math.Max(0.0, r.Draft - dt * 2.0);
+            if (r.Draft >= DraftT)
+            {
+                r.Draft = 0.0;
+                GiveBoost(r, 0.9, 1.25);
+                Count("drafts");
+                H.Snd("kart_boost", v.Position, 0.7, 1.3);
+            }
         }
 
         /// <summary>:1486-1520 _bumps: overlapping karts pushed apart, sharing the closing speed; a boosting kart (or
         /// the jetpack) is the heavier one; the bump sound at most every 0.4 s per pair.</summary>
         public void Bumps()
         {
-            throw new System.NotImplementedException();
+            int n = Racers.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var a = Racers[i];
+                if (a.Kart == null)
+                    continue;
+                for (int j = i + 1; j < n; j++)
+                {
+                    var b = Racers[j];
+                    if (b.Kart == null)
+                        continue;
+                    var d = b.Kart.Position - a.Kart.Position;
+                    if (Math.Abs(d.Y) > 1.2)
+                        continue;
+                    d.Y = 0f;
+                    double dist = d.LengthGd();
+                    if (dist > 1.75 || dist < 0.01)
+                        continue;
+                    var nrm = d / (float)dist;
+                    var va = a.Kart.Velocity;
+                    var vb = b.Kart.Velocity;
+                    double closing = (va - vb).Dot(nrm);
+                    double imp = Math.Max(closing, 0.0) * 0.68 + (1.75 - dist) * 5.0;
+                    if (closing > 0.8)
+                        imp = Math.Max(imp, 2.0);
+                    double ha = a.C.BoostT > 0.0 || a.JetT > 0.0 ? 0.35 : 1.0;
+                    double hb = b.C.BoostT > 0.0 || b.JetT > 0.0 ? 0.35 : 1.0;
+                    double wa = hb / (ha + hb) * 2.0 * 0.5;
+                    double wb = ha / (ha + hb) * 2.0 * 0.5;
+                    a.Kart.Velocity = va - nrm * (float)imp * (float)wa;
+                    b.Kart.Velocity = vb + nrm * (float)imp * (float)wb;
+                    string key = GdFormat.F("%d-%d", (long)a.Pid, (long)b.Pid);
+                    if (closing > 2.0 && Clock - BumpCd.Get(key, -9.0) > 0.4)
+                    {
+                        BumpCd[key] = Clock;
+                        Count("bumps");
+                        H.Snd("impact_light", a.Kart.Position + d * 0.5f, 0.6 + Math.Min(closing / 10.0, 0.6), 0.9);
+                    }
+                }
+            }
         }
 
         /// <summary>:1525-1546 _grid_gas: when did you floor it? CPUs at their bot_gas; a human from the last input their
         /// client sent (a human with no recent input: the input the server read, `serverInput`).</summary>
         public void GridGas(KartRacer r, (Vector2 Raw, int B)? serverInput = null)
         {
-            throw new System.NotImplementedException();
+            double thr;
+            if (r.Cpu)
+                thr = GridT < r.BotGas ? 1.0 : 0.0;
+            else if (Clock - r.KinT < 0.5)
+                thr = CtlFrom(r.KinRaw, r.KinB, 0).Thr;
+            else
+            {
+                var si = serverInput ?? (Vector2.Zero, 0);
+                thr = CtlFrom(si.Raw, si.B, 0).Thr;
+            }
+            if (thr > 0.5)
+            {
+                if (r.GasT < 0.0)
+                    r.GasT = GridT;
+            }
+            else
+                r.GasT = -1.0;
         }
 
         /// <summary>:1549-1561 _start_boosts: at GO, a rocket start (gas pressed as the 1 showed, held) or a flooded engine.</summary>
         public void StartBoosts()
         {
-            throw new System.NotImplementedException();
+            foreach (var r in Racers)
+            {
+                double t0 = r.GasT;
+                if (t0 > Rocket[0] && t0 <= Rocket[1])
+                {
+                    Boost(r, 1.1, 1.0, 1.35);
+                    r.Rocket = true;
+                    Count("rockets");
+                }
+                else if (t0 > Flood)
+                {
+                    r.C.BogT = 0.8;
+                    H.Fx("poof", KartPos(r) + (r.Kart != null ? r.Kart.BasisZ : Vector3.Zero) * 1.0f, 0.6);
+                    Count("floods");
+                }
+                r.GasT = -1.0;
+            }
         }
     }
 }
