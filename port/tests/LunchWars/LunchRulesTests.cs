@@ -134,6 +134,12 @@ namespace SmuckoDome.Core.Tests.LunchWars
             public void Feed(string kind, string an, int ah, string bn, int bh, int team) => throw No();
             public void Callout(string word, string an, int ah, string bn, int bh, int team, int killer, int victim) => throw No();
             public void OnCast(int pid, int slot) => throw No();
+            public void SetInputs(int pid, Vector2 m, Vector2 r, Vector3 a, long b) => throw No();
+            public Vector3 ButtonPos(string key) => throw No();
+            public Vector3 ButtonSpot(string key, double back) => throw No();
+            public string ButtonPress(int pid, string tid, string bid) => throw No();
+            public void ShowPingLocal(int kind, Vector3 at, int byPid) => throw No();
+            public void PingRpc(int to, int kind, Vector3 at, int byPid) => throw No();
         }
 
         /// <summary>The mode as the heroes see it during the pick: the rules' clock / HP, the engine's bodies and fx.</summary>

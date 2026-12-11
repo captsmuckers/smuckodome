@@ -81,12 +81,96 @@ namespace SmuckoDome.Core.LunchWars
         void Feed(string kind, string an, int ah, string bn, int bh, int team);
         void Callout(string word, string an, int ah, string bn, int bh, int team, int killer, int victim);
         void OnCast(int pid, int slot);
+
+        // ---- bots and pings (LW-20..25)
+        /// <summary>A bot's controls this frame: game.inputs[pid] = {m, r, a, b}.</summary>
+        void SetInputs(int pid, Vector2 m, Vector2 r, Vector3 a, long b);
+        /// <summary>world_buttons pos_of(key): the button's press point, INF if there's no such button.</summary>
+        Vector3 ButtonPos(string key);
+        /// <summary>world_buttons spot_for(key, back): where to stand to press it, INF if none.</summary>
+        Vector3 ButtonSpot(string key, double back);
+        /// <summary>world_buttons press(pid, tid, bid): "" = pressed, else why not.</summary>
+        string ButtonPress(int pid, string tid, string bid);
+        /// <summary>A ping on this machine's HUD (the host's own kid).</summary>
+        void ShowPingLocal(int kind, Vector3 at, int byPid);
+        /// <summary>A ping to one remote kid (_c_ping).</summary>
+        void PingRpc(int to, int kind, Vector3 at, int byPid);
     }
 
-    /// <summary>A bot slot's brain (lunch_wars.gd s.brain): the keys read so far (more come with the bot cards).</summary>
+    /// <summary>
+    /// A bot slot's brain (lunch_wars.gd s.brain), key for key: null = the key isn't there yet (the GDScript adds them
+    /// as it goes). Tgt / Foe can hold a null on purpose: Has* says the key is there. Ping: HasPing with a null Ping is
+    /// the emptied {}. Wall: Vector3 INF is a value ("no wall").
+    /// </summary>
     public sealed class LunchBrain
     {
         public double? PickAt;
+        public double? Think;
+        public Vector3? Goal;
+        public string? Do;
+        public bool HasTgt;
+        public ILunchBody? Tgt;
+        public long? Pb;
+        public double? Front;
+        public double? AbT;
+        public double? ShopT;
+        public double? SendT;
+        public bool HasFoe;
+        public ILunchBody? Foe;
+        public bool? Chase;
+        public bool? Sieging;
+        public bool? Healing;
+        public bool? Inside;
+        public int? Held;
+        public double? CarrySince;
+        public GdDict<int, double>? RepSkip;
+        public int? Piece;
+        public double? RepSince;
+        public string? Key;
+        public double? PressUntil;
+        public string? Pressed;
+        public Vector3? Wall;
+        public double? Stuck;
+        public double? SideT;
+        public Vector2? Side;
+        public bool HasPing;
+        public LunchPing? Ping;
+
+        public void SetTgt(ILunchBody? b) { HasTgt = true; Tgt = b; }
+        public void SetFoe(ILunchBody? b) { HasFoe = true; Foe = b; }
+    }
+
+    /// <summary>A bot's answer to a person's ping (brain.ping): where, what, until when, when it got there (-1 not yet).</summary>
+    public sealed class LunchPing
+    {
+        public Vector3 At;
+        public string Kind = "";
+        public double Until;
+        public double Arrived = -1.0;
+    }
+
+    /// <summary>A team's group push (_push[t]); null until the first _push_tick. Why / All: null until a push starts.</summary>
+    public sealed class LunchPush
+    {
+        public bool On;
+        public double Next;
+        public double Until;
+        public double Start;
+        public int Lane;
+        public int Thief;
+        public double Gx;
+        public int N;
+        public int Pushes;
+        public string? Why;
+        public bool? All;
+    }
+
+    /// <summary>A jungle camp (camps[i]): the side it's on, its toys, where (the rest comes with LW-22).</summary>
+    public sealed class LunchCamp
+    {
+        public int Side;
+        public List<int> Ids = new List<int>();
+        public Vector3 Pos;
     }
 
     /// <summary>A team slot (lunch_wars.gd slots[t][i]): {pid, bot, name, wallet, inc, body, brain, send_t}.</summary>
