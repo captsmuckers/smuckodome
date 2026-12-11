@@ -18,6 +18,36 @@ namespace SmuckoDome.Core.TowerWars
         public double Wz;
         public long Prog;          // "prog": steps left (the flow value of wc)
         public Vector2I Dir;       // "dir": the last step (Vector2i)
+        // batch 3 (P4-TW-16 / 17): the rest of the pest dictionary (team_line_tower_wars.gd:1193-1196 _spawn_creep)
+        public int Id;
+        public int K;              // its CREEPS kind
+        public int St;             // who sent it: team 0 / 1, 2 = a neighborhood wave
+        public double Y;
+        public double Hp;
+        public double Mx;
+        public double Spd;
+        public bool Air;
+        public bool Boss;          // boss or heavy
+        public double Armor;
+        public double SlowT;
+        public double SlowF;
+        public TltwBounce? B;      // "b": mid-bounce (null = walking)
+        public long From;          // the sender's pid (0 = nobody)
+        public double Dot;
+        public double DotT;
+        public long DotBy;
+        public double Amp;
+        public double AmpT;
+        public double StunT;
+        public double StunImm;
+    }
+
+    /// <summary>A pest in the air after a trampoline (cr.b = {"t", "fx", "fz"}).</summary>
+    public sealed class TltwBounce
+    {
+        public double T;
+        public double Fx;
+        public double Fz;
     }
 
     public static partial class TltwGrid

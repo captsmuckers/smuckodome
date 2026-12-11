@@ -96,6 +96,18 @@ namespace SmuckoDome.Core.LunchWars
         /// <summary>Labs: [word, killer, victim].</summary>
         public readonly List<(string Word, int Killer, int Victim)> Callouts = new List<(string Word, int Killer, int Victim)>();
 
+        // ---- bots and pings (LW-20..25)
+        /// <summary>Each team's group push (null until its first push tick).</summary>
+        public readonly LunchPush?[] Push = new LunchPush?[2];
+        /// <summary>Labs: bot WALKIE-TALKIE jumps per team.</summary>
+        public readonly int[] Walkies = new int[2];
+        /// <summary>pid -> the clocks of its last pings.</summary>
+        public readonly GdDict<int, List<double>> PingLog = new GdDict<int, List<double>>();
+        /// <summary>Labs: [team, kind, pid].</summary>
+        public readonly List<(int T, string Kind, int Pid)> PingsSent = new List<(int T, string Kind, int Pid)>();
+        /// <summary>The jungle camps (LW-22 fills them; the ICE CREAM TRUCK is the last).</summary>
+        public readonly List<LunchCamp> Camps = new List<LunchCamp>();
+
         public LunchRules(ILunchEngine engine, GodotGlobalRandom rng)
         {
             E = engine;

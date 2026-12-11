@@ -18,9 +18,9 @@ namespace SmuckoDome.Core.Tests.LunchWars
 {
     public class LunchWorldTests
     {
-        static List<object?> V(Vector3 v) => new List<object?> { (double)v.X, (double)v.Y, (double)v.Z };
+        internal static List<object?> V(Vector3 v) => new List<object?> { (double)v.X, (double)v.Y, (double)v.Z };
 
-        abstract class WBody : ILunchBody
+        internal abstract class WBody : ILunchBody
         {
             public WEngine G = null!;
             public bool Freed;
@@ -55,7 +55,7 @@ namespace SmuckoDome.Core.Tests.LunchWars
             public virtual int GrabEid => 0;
         }
 
-        sealed class WKid : WBody
+        internal sealed class WKid : WBody
         {
             public int Pid;
             public int Team = -1;
@@ -67,7 +67,7 @@ namespace SmuckoDome.Core.Tests.LunchWars
             public override int GrabEid => Grab != null && Grab.Valid ? Grab.Eid : 0;
         }
 
-        sealed class WEnt : WBody
+        internal sealed class WEnt : WBody
         {
             public int GrabbersN;
             public override int PeerId => 0;
@@ -75,14 +75,16 @@ namespace SmuckoDome.Core.Tests.LunchWars
             public override List<object?> Ref => new List<object?> { "e", Eid };
         }
 
-        sealed class WInput
+        internal sealed class WInput
         {
-            public long B;
+            public long? B;
             public Vector3? A;
+            public Vector2? M;
+            public Vector2? R;
         }
 
         /// <summary>tools/port_export/lunch_world.gd FakeNet + Game + the flat script's recorded shims.</summary>
-        sealed class WEngine : ILunchEngine
+        internal sealed class WEngine : ILunchEngine
         {
             public readonly GdDict<int, string> NetPlayers = new GdDict<int, string>();
             public readonly GdDict<int, WKid> ByPeer = new GdDict<int, WKid>();
@@ -103,10 +105,13 @@ namespace SmuckoDome.Core.Tests.LunchWars
 
             public int NetPlayerCount => NetPlayers.Count;
             public bool NetHas(int pid) => NetPlayers.Has(pid);
-            public bool IsBot(int pid) => false;
+            public readonly HashSet<int> NetBots = new HashSet<int>();
+            public LunchRules R = null!;
+            public bool IsBot(int pid) => NetBots.Contains(pid);
             public string Lab => "";
             public bool LwFull => false;
-            public int MyId => 1;
+            public int Me = 1;
+            public int MyId => Me;
             public bool BotsOn() => true;
             public string BasePnameOf(int pid)
             {
@@ -236,7 +241,7 @@ namespace SmuckoDome.Core.Tests.LunchWars
                 e.Velocity = Vector3.Zero;
                 Rec("reset_prop", eid, V(pos));
             }
-            public void Flash(int pid, string mode, string bid, string text) => throw new NotSupportedException();
+            public void Flash(int pid, string mode, string bid, string text) => Rec("flash", pid, mode, bid, text);
             public void ShopLocal() => throw new NotSupportedException();
             public void ShopRpc(int pid) => throw new NotSupportedException();
             public void Sfx(string ev, Vector3 at, double size, double pitch, int team, int byPid) => Rec("sfx", ev, V(at), size, pitch, team, byPid);
@@ -251,10 +256,45 @@ namespace SmuckoDome.Core.Tests.LunchWars
             public void Callout(string word, string an, int ah, string bn, int bh, int team, int killer, int victim) =>
                 Rec("callout", word, an, ah, bn, bh, team, killer, victim);
             public void OnCast(int pid, int slot) => Rec("on_cast", pid, slot);
+
+            // ---- bots and pings (lunch_bots.gd's FakeButtons and recorded ping shims)
+            public void SetInputs(int pid, Vector2 m, Vector2 r, Vector3 a, long b) => Inputs[pid] = new WInput { M = m, R = r, A = a, B = b };
+            public Vector3 ButtonPos(string key)
+            {
+                if (!key.StartsWith("m|send.", StringComparison.Ordinal))
+                    return GdVec.Inf;
+                var p = key.Split('|')[1].Split('.');
+                int t = int.Parse(p[1]), lane = int.Parse(p[2]), i = int.Parse(p[3]);
+                var c = LunchRules.CHEST[lane];
+                return LunchRules.At(t, new Vector2((float)(c.X - 1.2 + 0.4 * i), (float)(c.Y - 1.0)), 1.0);
+            }
+            public Vector3 ButtonSpot(string key, double back)
+            {
+                var at = ButtonPos(key);
+                if (!at.IsFinite())
+                    return GdVec.Inf;
+                var p = at + GdVec.Forward * (float)back;
+                return new Vector3(p.X, 0.95f, p.Z);
+            }
+            public string ButtonPress(int pid, string tid, string bid)
+            {
+                string r = "";
+                if (!R.ButtonEnabled(pid, bid))
+                {
+                    R.ButtonRefused(pid, bid, "disabled");
+                    r = "disabled";
+                }
+                else
+                    R.OnButton(pid, bid);
+                Rec("press", pid, tid, bid, r);
+                return r;
+            }
+            public void ShowPingLocal(int kind, Vector3 at, int byPid) => Rec("show_ping", kind, V(at), byPid);
+            public void PingRpc(int to, int kind, Vector3 at, int byPid) => Rec("c_ping", to, kind, V(at), byPid);
         }
 
         /// <summary>The heroes' mode: the rules and the engine (no pets: WOOF WES isn't in these sessions).</summary>
-        sealed class WHost : ILunchHost
+        internal sealed class WHost : ILunchHost
         {
             public LunchRules R = null!;
             public WEngine G = null!;
@@ -266,7 +306,7 @@ namespace SmuckoDome.Core.Tests.LunchWars
             public ILunchBody? PlayerByPeer(int pid) => G.PlayerByPeer(pid);
             public bool IsBot(int pid) => G.IsBot(pid);
             public bool Autopilot => R.Autopilot;
-            public long InputButtons(int pid) => G.Inputs.TryGetValue(pid, out var i) ? i.B : 0;
+            public long InputButtons(int pid) => G.Inputs.TryGetValue(pid, out var i) ? i.B ?? 0 : 0;
             public Vector3? InputAim(int pid) => G.Inputs.TryGetValue(pid, out var i) ? i.A : null;
             public Vector3? InputOrigin(int pid) => null;
             public void SetInputAim(int pid, Vector3 aim)
@@ -333,7 +373,7 @@ namespace SmuckoDome.Core.Tests.LunchWars
         // ------------------------------------------------------------------ JSON forms
 
         /// <summary>_ref: [] for null or freed, ["b", pid] for a kid, ["e", eid] else.</summary>
-        static List<object?> Ref(ILunchBody? b)
+        internal static List<object?> Ref(ILunchBody? b)
         {
             if (b == null || !b.Valid)
                 return new List<object?>();
@@ -341,9 +381,9 @@ namespace SmuckoDome.Core.Tests.LunchWars
         }
 
         /// <summary>_jv of a body field: null stays null, else _ref.</summary>
-        static object? RefOrNull(ILunchBody? b) => b == null ? null : Ref(b);
+        internal static object? RefOrNull(ILunchBody? b) => b == null ? null : Ref(b);
 
-        static Dictionary<string, object?> D<TK, TV>(GdDict<TK, TV> d, Func<TV, object?> f) where TK : notnull
+        internal static Dictionary<string, object?> D<TK, TV>(GdDict<TK, TV> d, Func<TV, object?> f) where TK : notnull
         {
             var o = new Dictionary<string, object?>();
             foreach (var kv in d)
@@ -351,7 +391,7 @@ namespace SmuckoDome.Core.Tests.LunchWars
             return o;
         }
 
-        static Dictionary<string, object?> Zone(LunchZone z)
+        internal static Dictionary<string, object?> Zone(LunchZone z)
         {
             var o = new Dictionary<string, object?> { ["pos"] = V(z.Pos), ["r"] = z.R, ["t"] = z.T, ["until"] = z.Until, ["dps"] = z.Dps, ["by"] = z.By, ["kind"] = z.Kind, ["next"] = z.Next };
             if (z.Slow != null) o["slow"] = z.Slow.Value;
@@ -361,7 +401,7 @@ namespace SmuckoDome.Core.Tests.LunchWars
             return o;
         }
 
-        static object? Chan(LunchChan? c)
+        internal static object? Chan(LunchChan? c)
         {
             var o = new Dictionary<string, object?>();
             if (c == null)
@@ -375,7 +415,7 @@ namespace SmuckoDome.Core.Tests.LunchWars
             return o;
         }
 
-        static Dictionary<string, object?> Snap(LunchRules r, WEngine g)
+        internal static Dictionary<string, object?> Snap(LunchRules r, WEngine g)
         {
             var kids = new Dictionary<string, object?>();
             foreach (var kv in r.Heroes!.K)
@@ -466,9 +506,9 @@ namespace SmuckoDome.Core.Tests.LunchWars
 
         // ------------------------------------------------------------------ the replay
 
-        static Vector3 Vec(JsonElement e) => new Vector3((float)e[0].GetDouble(), (float)e[1].GetDouble(), (float)e[2].GetDouble());
+        internal static Vector3 Vec(JsonElement e) => new Vector3((float)e[0].GetDouble(), (float)e[1].GetDouble(), (float)e[2].GetDouble());
 
-        static ILunchBody? By(LunchRules r, WEngine g, JsonElement x)
+        internal static ILunchBody? By(LunchRules r, WEngine g, JsonElement x)
         {
             if (x.ValueKind == JsonValueKind.Null)
                 return null;
@@ -492,7 +532,7 @@ namespace SmuckoDome.Core.Tests.LunchWars
             return null;
         }
 
-        static int ToyId(LunchRules r, int n)
+        internal static int ToyId(LunchRules r, int n)
         {
             var ids = r.Toys.Keys();
             if (n < 0)
@@ -500,7 +540,7 @@ namespace SmuckoDome.Core.Tests.LunchWars
             return n >= 0 && n < ids.Count ? ids[n] : -1;
         }
 
-        static LunchToyExtra Extra(JsonElement e)
+        internal static LunchToyExtra Extra(JsonElement e)
         {
             var x = new LunchToyExtra();
             foreach (var p in e.EnumerateObject())
@@ -520,16 +560,16 @@ namespace SmuckoDome.Core.Tests.LunchWars
             return x;
         }
 
-        static void Body(LunchRules r, WEngine g, int pid)
+        internal static void Body(LunchRules r, WEngine g, int pid)
         {
             g.NextEid += 1;
             var k = new WKid { G = g, Pid = pid, Eid = g.NextEid, Team = r.Teams.Get(pid, -1), Pname = "P" + pid, Position = r.SpawnPoint(pid, 0), Mass = 60f };
             g.ByPeer[pid] = k;
-            g.Inputs[pid] = new WInput();
+            g.Inputs[pid] = new WInput { B = 0 };
             r.OnPlayerSpawned(k);
         }
 
-        static object? Op(LunchRules r, WEngine g, JsonElement op)
+        internal static object? Op(LunchRules r, WEngine g, JsonElement op)
         {
             int I(int k) => op[k].GetInt32();
             double Dd(int k) => op[k].GetDouble();
@@ -577,6 +617,7 @@ namespace SmuckoDome.Core.Tests.LunchWars
                         case "nonap_t": d.NonapT = Dd(3); break;
                         case "streak": d.Streak = I(3); break;
                         case "en": d.En = Dd(3); break;
+                        case "chan": d.Chan = null; break;
                         default: throw new InvalidOperationException("kid_set " + op[2].GetString());
                     }
                     break;
@@ -728,17 +769,51 @@ namespace SmuckoDome.Core.Tests.LunchWars
             return null;
         }
 
-        static List<object?> Session(GoldenItem item)
+        internal static List<object?> Session(GoldenItem item) => Session(item, null, null);
+
+        /// <summary>extraOp: ops of another replay (handled = true when it took the op); extraSnap: more snapshot keys.</summary>
+        internal static List<object?> Session(GoldenItem item, Func<LunchRules, WEngine, JsonElement, (bool Handled, object? Res)>? extraOp,
+            Action<LunchRules, WEngine, Dictionary<string, object?>>? extraSnap)
+        {
+            var (r, g) = World(item);
+            var steps = new List<object?> { SnapAll(r, g, extraSnap) };
+            foreach (var op in item.In.List("ops"))
+            {
+                object? res = null;
+                bool done = false;
+                if (extraOp != null)
+                    (done, res) = extraOp(r, g, op);
+                if (!done)
+                    res = Op(r, g, op);
+                g.Flush();
+                var s = SnapAll(r, g, extraSnap);
+                s["res"] = res;
+                steps.Add(s);
+            }
+            return steps;
+        }
+
+        static Dictionary<string, object?> SnapAll(LunchRules r, WEngine g, Action<LunchRules, WEngine, Dictionary<string, object?>>? extraSnap)
+        {
+            var s = Snap(r, g);
+            extraSnap?.Invoke(r, g, s);
+            return s;
+        }
+
+        /// <summary>The world a session starts in: server_start, the people's bodies, the bots' bodies.</summary>
+        internal static (LunchRules R, WEngine G) World(GoldenItem item) => World(item.In.Long("seed"), item.In.Int("size"), item.In.IntList("people"));
+
+        internal static (LunchRules R, WEngine G) World(long seed, int size, List<int> people)
         {
             var g = new WEngine();
             var rng = new GodotGlobalRandom(0);
-            rng.Seed(item.In.Long("seed"));
+            rng.Seed(seed);
             var r = new LunchRules(g, rng);
+            g.R = r;
             r.HeroHost = new WHost { R = r, G = g };
-            var people = item.In.IntList("people");
             foreach (int p in people)
                 g.NetPlayers[p] = "P" + p;
-            r.TeamSize = item.In.Int("size");
+            r.TeamSize = size;
             r.ServerStart();
             foreach (int p in people)
             {
@@ -747,25 +822,16 @@ namespace SmuckoDome.Core.Tests.LunchWars
             }
             r.SlotsTick();
             g.Flush();
-            var steps = new List<object?> { Snap(r, g) };
-            foreach (var op in item.In.List("ops"))
-            {
-                object? res = Op(r, g, op);
-                g.Flush();
-                var s = Snap(r, g);
-                s["res"] = res;
-                steps.Add(s);
-            }
-            return steps;
+            return (r, g);
         }
 
-        [Test] public void Club() => Golden.Run("lunch_world", "club", Session);
-        [Test] public void Combat() => Golden.Run("lunch_world", "combat", Session);
-        [Test] public void Toys() => Golden.Run("lunch_world", "toys", Session);
-        [Test] public void Economy() => Golden.Run("lunch_world", "economy", Session);
-        [Test] public void Towers() => Golden.Run("lunch_world", "towers", Session);
-        [Test] public void Zones() => Golden.Run("lunch_world", "zones", Session);
-        [Test] public void Kids() => Golden.Run("lunch_world", "kids", Session);
-        [Test] public void Aim() => Golden.Run("lunch_world", "aim", Session);
+        [Test] public void Club() => Golden.Run("lunch_world", "club", item => Session(item));
+        [Test] public void Combat() => Golden.Run("lunch_world", "combat", item => Session(item));
+        [Test] public void Toys() => Golden.Run("lunch_world", "toys", item => Session(item));
+        [Test] public void Economy() => Golden.Run("lunch_world", "economy", item => Session(item));
+        [Test] public void Towers() => Golden.Run("lunch_world", "towers", item => Session(item));
+        [Test] public void Zones() => Golden.Run("lunch_world", "zones", item => Session(item));
+        [Test] public void Kids() => Golden.Run("lunch_world", "kids", item => Session(item));
+        [Test] public void Aim() => Golden.Run("lunch_world", "aim", item => Session(item));
     }
 }
