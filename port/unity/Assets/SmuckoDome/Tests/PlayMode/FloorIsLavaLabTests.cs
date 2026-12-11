@@ -38,6 +38,10 @@ namespace SmuckoDome.Tests.PlayMode
             ["lava_sfx"] = "{\"amb_curve\":[-4.0,-9.3,-15.4,-28.5,-52.0,-80.0],\"amb_far\":-11.3,\"amb_near\":-4.0,\"host_heard\":{\"fil_climb\":3,\"fil_hatch\":3,\"fil_land\":2,\"fil_mantle\":9,\"fil_roof\":1,\"fil_sizzle\":2,\"fil_surge\":2}}",
             ["bots_floor_is_lava"] = "{\"bots_max\":3,\"ended_s\":18.0,\"fillers\":3,\"mode\":\"floor_is_lava\",\"moved_m\":13.84,\"setting\":\"on\"}",
             ["lava_procgen"] = "{\"built_mismatch\":[],\"designed\":{\"band\":[3.0,5.5],\"long\":{\"catch\":1.5,\"gap\":5.75,\"rise\":0.5,\"run\":3.0,\"tol\":0.25},\"lunge\":{\"side\":3.0,\"tol\":0.25,\"up\":1.4},\"short\":{\"catch\":2.2,\"gap\":2.5,\"rise\":1.0,\"tol\":0.25}},\"fallbacks\":[0,0,0,0,0,0,0],\"first_try_pct\":[20,33,78,78,73,25,5],\"hard_moves_min\":[0,0,1,1,1,2,2],\"hatch_layouts\":[40,40,40,40,40,40,40],\"made_it\":22,\"mean_attempts\":[5.25,2.65,1.27,1.35,1.3,4.25,8.8],\"moves_min\":[4.0,4.0,4.0,4.0,4.0,4.0,4.0],\"moves_sum\":[17.4,17.4,15.5,15.6,15.4,16.1,16.0],\"orders\":34,\"per_seed_ms\":3487,\"pieces_never\":[],\"pieces_retired\":[\"garage.rack\",\"garage.car\",\"garage.pipe\",\"garage.loft\",\"garage.paint\",\"garage.hook\",\"garage.pegboard\",\"garage.heater\",\"kitchen.cabinets\",\"kitchen.hutch\",\"kitchen.potrack\",\"kitchen.fridge\",\"kitchen.tall\",\"kitchen.hood\",\"kitchen.pendants\",\"kitchen.shelves\",\"kids.bunk\",\"kids.blocks\",\"kids.frame\",\"kids.climbwall\",\"kids.swing\",\"kids.bookshelf\",\"kids.kite\",\"kids.tower\",\"laundry.shelves\",\"laundry.loft\",\"laundry.boiler\",\"laundry.tiles\",\"laundry.sheet\",\"laundry.corner\",\"laundry.detergent\",\"laundry.airing\",\"living.bookcase\",\"living.chandelier\",\"living.chimney\",\"living.bellpull\",\"living.curtains\",\"living.tallcase\",\"living.picture\",\"living.display\",\"library.gallery\",\"library.stacks\",\"library.balcony\",\"library.lamp\",\"library.gallery2\",\"library.loft\",\"library.bell\",\"library.steps\",\"attic.beam\",\"attic.shelf\",\"attic.chimney\",\"attic.gable\",\"attic.ridge\",\"attic.storage\",\"attic.rafter\",\"attic.dormer\"],\"pieces_used\":4,\"reach_best\":[[-2.0,9.69],[-1.0,8.97],[0.0,9.32],[0.5,9.32],[1.0,9.32],[1.5,9.02],[2.0,8.43],[2.5,7.84],[3.0,6.95],[3.46,1.0]],\"rerolls\":{\"a staircase\":2,\"a way up walled in\":50,\"no room for a fast way\":207,\"no room for a long2 way\":144,\"no room for a safe way\":115,\"too few dead ends (0)\":59,\"too few dead ends (1)\":30,\"too few dead ends (2)\":90},\"routes\":22,\"seeds\":40,\"slowest_ms\":4866,\"spare_safe_fast\":[\"34%/73%\",\"61%/67%\",\"30%/80%\",\"24%/75%\",\"32%/78%\",\"46%/82%\",\"37%/87%\"],\"surge\":[1.47,2.0,1.19,2.0,1.04,1.06,0.81],\"sweep_s\":139.5,\"t_fast_mean\":[3.3,3.7,3.3,3.4,3.3,3.4,3.3],\"t_safe_mean\":[7.1,7.2,9.3,9.4,9.3,11.3,11.7],\"theory\":{\"air_t\":0.81,\"catch_out\":0.95,\"climb\":3.5,\"climb_sprint\":5.0,\"jump_rise\":1.48,\"leap_out\":2.12,\"lunge_reach\":2.2,\"lunge_rise\":1.5,\"mantle_max\":3.41,\"side_leap\":2.72,\"sprint\":8.5,\"sprint_gap\":7.16,\"sprint_rise\":1.61,\"stand_reach\":1.8,\"tap_rise\":0.12,\"walk\":6.0,\"walk_gap\":4.85},\"this_tower\":323777,\"this_tower_moves\":[[4,7,7],[4,7,7],[7,4,4],[7,4,4],[8,4,4],[8,4,4],[8,4,4]],\"this_tower_surge\":[1.47,2.0,1.19,2.0,1.04,1.06,0.81],\"times\":{\"F1 r0\":3.4,\"F1 r1\":6.3,\"F1 r2\":6.8,\"F2 r0\":3.5,\"F2 r1\":4.0,\"F2 r2\":5.3,\"F3 r0\":8.2,\"F3 r1\":4.4,\"F3 r2\":2.8,\"F4 r0\":7.1,\"F4 r1\":2.7,\"F4 r2\":3.1,\"F5 r0\":8.6,\"F5 r1\":3.6,\"F5 r2\":3.2,\"F6 r0\":6.9,\"F6 r1\":2.7,\"F6 r2\":3.2,\"F7 r0\":9.3,\"F7 r1\":2.4,\"F7 r2\":4.0,\"roof r0\":1.4},\"tower\":323777,\"way_kinds\":{\"fast\":480,\"long1\":120,\"long2\":80,\"safe\":160},\"ways\":[\"F1 r0 fast 2.8s est 3.5s lava 10.2s\",\"F1 r1 safe 5.7s est 7.3s lava 8.6s\",\"F1 r2 safe 6.2s est 8.0s lava 8.9s\",\"F2 r0 fast 2.9s est 3.8s lava 8.7s\",\"F2 r1 safe 3.4s est 6.2s lava 8.5s\",\"F2 r2 safe 4.7s est 7.8s lava 7.8s\",\"F3 r0 long1 7.6s est 9.3s lava 10.9s\",\"F3 r1 fast 3.8s est 4.4s lava 10.9s\",\"F3 r2 fast 2.2s est 3.1s lava 11.0s\",\"F4 r0 long1 6.5s est 6.6s lava 8.5s\",\"F4 r1 fast 2.1s est 3.0s lava 8.5s\",\"F4 r2 fast 2.5s est 3.4s lava 8.5s\",\"F5 r0 long1 8.0s est 8.8s lava 11.8s\",\"F5 r1 fast 3.0s est 3.8s lava 11.8s\",\"F5 r2 fast 2.6s est 3.5s lava 12.1s\",\"F6 r0 long2 6.3s est 9.1s lava 11.6s\",\"F6 r1 fast 2.1s est 2.9s lava 11.9s\",\"F6 r2 fast 2.6s est 3.5s lava 11.9s\",\"F7 r0 long2 8.7s est 11.7s lava 13.7s\",\"F7 r1 fast 1.8s est 2.7s lava 13.9s\",\"F7 r2 fast 3.4s est 4.3s lava 14.6s\"],\"worst_s\":[6.8,5.3,8.2,7.1,8.6,6.9,9.3,1.4]}",
+            ["lava_en_off"] = "{\"lots_plan\":[\"\",\"rat\",\"\",\"\",\"cat\",\"bat\",\"bat\"],\"lots_spawns\":4,\"off_none_spawned\":0,\"off_nothing_sent\":0,\"off_plan_empty\":[\"\",\"\",\"\",\"\",\"\",\"\",\"\"],\"ok\":true,\"row_default_some\":\"some\",\"row_three_choices\":3,\"setting_default_some\":\"some\",\"setting_off\":\"off\"}",
+            ["lava_en_spots"] = "{\"critters have no collider\":0,\"critters turned up\":4,\"ok\":true,\"open_cells\":[982,1025,1105,1057,1113,982],\"room_scale\":[2.6,2.6,2.6,2.6,2.6,2.6],\"sizes_m_g\":{\"bat\":[0.78,0.87],\"cat\":[1.09,1.46],\"dog\":[1.95,1.77],\"ghost\":[1.82,1.4],\"rat\":[1.17,1.38],\"robot\":[0.88,0.93],\"spider\":[1.17,0.94],\"wasp\":[0.78,1.04]},\"spawn spots on the reachable floor, clear of the ways up\":[],\"spots\":120,\"tower\":494711}",
+            ["lava_en_clean"] = "{\"host_draws_three\":3,\"new_mode_empty\":0,\"ok\":true,\"old_node_freed\":\"<Object#null>\",\"one_enemies_node\":1,\"round_end_all_gone\":0,\"round_end_clients_told\":0,\"three_out\":3}",
+            ["lava_climb_en"] = "{\"above\":0,\"best_floors\":[3,5,7,8,8,8,8,8],\"climb_s\":[2.0,2.3,2.3,2.0,5.2,2.9,1.3],\"critter_hits\":6,\"critter_kinds\":[\"rat@2\",\"cat@5\",\"bat@6\",\"bat@7\"],\"critters\":4,\"critters_gone\":4,\"lava_at_end\":68.5,\"len_s\":187.4,\"median_floor\":8,\"opens\":7,\"peak_props\":16,\"players\":8,\"toasted_on\":[1,0,2,1,2,0,1],\"toasts\":12,\"tower\":0,\"up\":[8,8,7,7,6,6,5],\"winners\":1}",
         };
 
         static void Flatten(string pre, object? v, SortedDictionary<string, object?> o)
@@ -388,6 +392,67 @@ namespace SmuckoDome.Tests.PlayMode
             finally
             {
                 FloorIsLavaMode.LabOverride = "";
+            }
+        }
+
+        // ------------------------------------------------------------------ FIL-27/28: the critters (en_lab.gd)
+
+        /// <summary>FIL-27 lava_en_off (en_lab.gd:463-498): the CRITTERS row (default SOME, 3 choices); OFF: every floor
+        /// opening spawns nothing and nothing is sent; LOTS on the same tower spawns some.</summary>
+        [UnityTest]
+        public IEnumerator LavaEnOff() => Run("lava_en_off", 30, 7873);
+
+        /// <summary>FIL-27 lava_en_spots (en_lab.gd:265-324): a generated tower: every room's kinds at their scaled size
+        /// spawn on the open floor they can walk to, clear of furniture, the ways up and the hatches; no critter collider.</summary>
+        [UnityTest]
+        public IEnumerator LavaEnSpots() => Run("lava_en_spots", 60, 7872);
+
+        /// <summary>FIL-28 lava_climb_en (en_lab.gd:558-566): the lava_climb match (7 bots, the classic tower) with LOTS of
+        /// critters: the climb gates hold and critters turned up.</summary>
+        [UnityTest, Category("Slow")]
+        public IEnumerator LavaClimbEn() => Run("lava_climb_en", 420, 7871);
+
+        /// <summary>FIL-28 lava_en_clean (en_lab.gd:501-555): critters on three floors; the round ends: all gone, the host's
+        /// drawn table empty (the empty packet); the mode reloads (prematch switching, as a level setting does): the old
+        /// critters are gone with the old mode, the new one starts empty.</summary>
+        [UnityTest]
+        public IEnumerator LavaEnClean()
+        {
+            FloorIsLavaMode.LabOverride = "lava_en_clean";
+            FloorIsLavaMode.EnCleanCarry = null;
+            try
+            {
+                using var srv = SessionPeer.Server(7870, dedicated: false, modes: new ModeRegistry());
+                srv.Manual = true;
+                srv.Session.ServerLoadMode("floor_is_lava");
+                var m = (FloorIsLavaMode)srv.Session.Mode!;
+                int ticks = 0;
+                bool reloaded = false;
+                while (!m.LabDone && ticks < 60 * 60)
+                {
+                    for (int i = 0; i < 60 && !m.LabDone; i++, ticks++)
+                    {
+                        srv.Session.Tick();
+                        if (m.EnWantsReload && !reloaded)
+                        {
+                            reloaded = true;
+                            srv.Session.PrematchN!.Clock.Switching = true;
+                            srv.Session.ServerLoadMode("floor_is_lava");
+                            srv.Session.PrematchN!.Clock.Switching = false;
+                            m = (FloorIsLavaMode)srv.Session.Mode!;
+                        }
+                    }
+                    yield return null;
+                }
+                Debug.Log("PCLAB lava_en_clean: " + GdJson.Stringify(m.LabM));
+                Table("lava_en_clean", m.LabM);
+                Assert.IsTrue(m.LabDone && reloaded, "lava_en_clean didn't report: " + GdJson.Stringify(m.LabM));
+                Assert.IsFalse(m.LabM.Has("FAIL"), GdJson.Stringify(m.LabM));
+            }
+            finally
+            {
+                FloorIsLavaMode.LabOverride = "";
+                FloorIsLavaMode.EnCleanCarry = null;
             }
         }
     }

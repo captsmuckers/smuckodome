@@ -173,7 +173,12 @@ namespace SmuckoDome.Modes.FloorIsLava
         bool LabRoundTick(double dt)
         {
             if (Lab == "" || LabDone)
-                return Lab != "" && LabDone && Lab != "lava_climb" && Lab != "lava_climb_16";
+                return Lab != "" && LabDone && !Lab.StartsWith("lava_climb", StringComparison.Ordinal);
+            if (EnWants(Lab) && EnLabTick(dt))   // (game.gd:1801: the critter labs first)
+            {
+                LabTick?.Invoke(this);
+                return true;
+            }
             Action? run = Lab switch
             {
                 "lava_float" => LabFloatTick,
@@ -243,6 +248,8 @@ namespace SmuckoDome.Modes.FloorIsLava
                 if (med < 2) fails.Add("most bots never left the garage");
                 if (R.WallBad > 0) fails.Add("someone got through a shut hatch");
                 if (R.PeakPieces > 40) fails.Add(GdFormat.F("%d props at once", (long)R.PeakPieces));
+                if (Lab == "lava_climb_en")
+                    ClimbReport(LabM, fails);   // (en_lab.gd climb_report)
                 if (fails.Count > 0) LabM["FAIL"] = string.Join("; ", fails);
                 Report();
             }

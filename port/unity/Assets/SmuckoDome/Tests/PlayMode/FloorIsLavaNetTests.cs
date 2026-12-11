@@ -34,6 +34,8 @@ namespace SmuckoDome.Tests.PlayMode
             ["lava_jump_net"] = "{\"client_peer\":true,\"held_s\":[0.46,0.06,0.52,0.06,0.26,0.44],\"rises\":[1.31,0.32,1.31,0.32,1.24,1.31]}",
             ["lava_pk_net"] = "{\"client_big_steps\":0,\"client_frames\":1856,\"client_max_step_m\":0.3,\"client_off_m\":0.0,\"client_pos\":[40.0,5.35,25.02],\"climbs\":1,\"mantles\":2,\"server_pos\":[40.0,5.35,25.02]}",
             ["lava_sfx_net"] = "{\"amb_curve\":[-4.0,-9.3,-15.4,-28.5,-52.0,-80.0],\"amb_far\":-11.3,\"amb_near\":-4.0,\"client_heard\":{\"fil_climb\":3,\"fil_hatch\":3,\"fil_land\":2,\"fil_mantle\":9,\"fil_roof\":1,\"fil_sizzle\":2,\"fil_surge\":2},\"client_is_peer\":true,\"host_heard\":{\"fil_climb\":3,\"fil_hatch\":3,\"fil_land\":2,\"fil_mantle\":9,\"fil_roof\":1,\"fil_sizzle\":2,\"fil_surge\":2}}",
+            ["lava_en_plan"] = "{\"client_digest_same\":\"37f27a66\",\"client_plan_same_as_server\":\"[\\\"\\\", \\\"rat\\\", \\\"\\\", \\\"\\\", \\\"cat\\\", \\\"bat\\\", \\\"bat\\\"]\",\"client_sees_the_plan\":\"{ 1: \\\"rat\\\", 4: \\\"cat\\\", 5: \\\"bat\\\", 6: \\\"bat\\\" } vs { 1: \\\"rat\\\", 4: \\\"cat\\\", 5: \\\"bat\\\", 6: \\\"bat\\\" }\",\"every_kind_turns_up\":8,\"lots_rate\":0.69,\"off_none\":0,\"ok\":true,\"plans_consistent\":[],\"server_spawned_its_plan\":\"{ 1: \\\"rat\\\", 4: \\\"cat\\\", 5: \\\"bat\\\", 6: \\\"bat\\\" }\",\"some_rate\":0.35,\"tower\":0,\"wall_s\":9.7}",
+            ["lava_en_net"] = "{\"client_knocked_m\":4.42,\"client_off_m\":0.01,\"hit_after_s\":0.4,\"late_join_seen_s\":1.5,\"ok\":true,\"packets\":1249,\"server_vel_after_hit\":5.6,\"wall_s\":15.7}",
         };
 
         static SessionPeer Join(ushort port, string name, List<SessionPeer> kids, int relay = 0)
@@ -303,5 +305,75 @@ namespace SmuckoDome.Tests.PlayMode
                 FloorIsLavaMode.LabOverride = "";
             }
         }
+
+        /// <summary>The joined client's view for the critter labs (en_lab.gd client(), 5x a second).</summary>
+        static void EnReport(FloorIsLavaMode m, SessionPeer cl)
+        {
+            if (!(cl.Session.Mode is FloorIsLavaMode cm) || cm.Enemies == null)
+                return;
+            var rep = new FloorIsLavaMode.EnRep { Seed = cm.TowerSeed };
+            foreach (var kv in cm.Enemies.Seen)
+                rep.Seen[kv.Key] = (kv.Value.Kind, kv.Value.K, kv.Value.Pos, kv.Value.St, kv.Value.Packets);
+            if (cl.Session.PredBody is PlayerBody me)
+                rep.Me = me.DrawnPosition;
+            else if (cl.Session.PlayersByPeer.TryGetValue(cl.Net.MyId, out var mine) && mine != null && mine.Valid)
+                rep.Me = mine.DrawnPosition;   // (suspended: drawn from the server's snapshots)
+            if (cm.TowerSeed >= 0)
+            {
+                rep.PlanLots = LavaCritters.Plan(cm.TowerSeed, cm.Tower.Order, "lots", LavaBuild.NF);
+                rep.Digest = FloorIsLavaMode.EnDigest();
+            }
+            m.EnClientRep = rep;
+        }
+
+        static IEnumerator EnNetLab(string lab, ushort port, double secs, bool lag)
+        {
+            FloorIsLavaMode.LabOverride = lab;
+            var kids = new List<SessionPeer>();
+            UdpFakeLagProxy? proxy = null;
+            try
+            {
+                using var srv = SessionPeer.Server(port, dedicated: false, modes: new ModeRegistry());
+                srv.Session.RequestMode("floor_is_lava");
+                yield return NetHandshakeTests.Until(() => srv.Session.Mode is FloorIsLavaMode, 10, "the host built the tower");
+                var m = (FloorIsLavaMode)srv.Session.Mode!;
+                int relay = 0;
+                if (lag)
+                {
+                    proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("60,10,0", new GodotRng(4244))!);
+                    relay = proxy.Start("127.0.0.1", port);
+                }
+                yield return new WaitForSecondsRealtime(0.5f);
+                var cl = Join(port, "Critter", kids, relay);
+                float t0 = Time.realtimeSinceStartup;
+                while (!m.LabDone && Time.realtimeSinceStartup - t0 < secs)
+                {
+                    EnReport(m, cl);
+                    yield return new WaitForSecondsRealtime(0.2f);
+                }
+                Debug.Log("PCLAB " + lab + ": " + GdJson.Stringify(m.LabM));
+                Table(lab, m.LabM);
+                Assert.IsTrue(m.LabDone, lab + " didn't report: " + GdJson.Stringify(m.LabM));
+                Assert.IsFalse(m.LabM.Has("FAIL"), lab + ": " + GdJson.Stringify(m.LabM));
+            }
+            finally
+            {
+                foreach (var k in kids) k.Dispose();
+                proxy?.Dispose();
+                FloorIsLavaMode.LabOverride = "";
+            }
+        }
+
+        /// <summary>FIL-27 lava_en_plan (en_lab.gd:215-262, 327-358): plan() is deterministic, ~35% / ~70% of floors 2+ for
+        /// SOME / LOTS (LOTS has every SOME critter), never the garage, a kind of that room; a joined client works out the
+        /// same plans (the 60-seed digest and this tower's) and sees, from the packets, what the server spawned.</summary>
+        [UnityTest]
+        public IEnumerator LavaEnPlan() => EnNetLab("lava_en_plan", 7895, 70, false);
+
+        /// <summary>FIL-28 lava_en_net (en_lab.gd:364-458): a critter is out before a lagged client (60 +-10 ms) joins; the
+        /// late joiner draws it; it notices the client, winds up and knocks it away (the client's own drawn body moves);
+        /// held still, the client's copy sits where the server's is.</summary>
+        [UnityTest]
+        public IEnumerator LavaEnNet() => EnNetLab("lava_en_net", 7896, 90, true);
     }
 }

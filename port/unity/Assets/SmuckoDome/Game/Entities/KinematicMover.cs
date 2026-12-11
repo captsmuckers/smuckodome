@@ -142,6 +142,10 @@ namespace SmuckoDome.Game.Entities
             _solidMask = ~((1 << ClimbVolume.Layer) | (1 << LurkLayer) | (1 << PhysicsLayers.ButtonPick) | (1 << 2));
         }
 
+        /// <summary>Knocked (server, while the body is suspended): no control at all, as player.gd's knocked rigid body:
+        /// in the air it keeps its speed, on the ground friction (0.8 g) slows it; no jump.</summary>
+        public bool NoControl;
+
         public PlayerMoveState Capture() => S;
         public void Restore(in PlayerMoveState s) => S = s;
 
@@ -266,7 +270,7 @@ namespace SmuckoDome.Game.Entities
             s.AirT = ground || FeetGround(s.Pos) ? 0.0 : s.AirT + dt;
             S = s;
 
-            if (s.Parkour && ParkourStep(mv, hv, ground, (b & 16) != 0, dt))
+            if (s.Parkour && !NoControl && ParkourStep(mv, hv, ground, (b & 16) != 0, dt))
             {
                 s = S;
                 s.AirCap = 0.0;
@@ -287,10 +291,16 @@ namespace SmuckoDome.Game.Entities
                 nv = CrispMove.Push(mv, hv, spd, Pf, dt, s.Frame, ref s.Crisp);
             else
                 nv = hv + (mv * (float)spd - hv) * (float)(accel * dt);
+            if (NoControl)
+            {
+                float hl = hv.Length();
+                float slow = ground ? (float)(0.8 * Gravity * dt) : 0f;
+                nv = hl > slow ? hv * ((hl - slow) / hl) : Vec3.Zero;
+            }
             bool pkGround = (ground || s.AirT <= 0.0) && !s.Rise;
             AirKindStep(ref s, pkGround, riseDv);
             double vy = s.Vel.Y;
-            if (FeelJump && s.AirKind != AirLaunch)
+            if (FeelJump && s.AirKind != AirLaunch && !NoControl)
             {
                 bool takeoff = s.JumpBuf > 0.0 && s.JumpCd <= 0.0 && s.AirT <= CoyoteT;
                 if (pkGround)
@@ -316,7 +326,7 @@ namespace SmuckoDome.Game.Entities
             }
             else
                 vy -= Gravity * dt;
-            if (s.JumpBuf > 0.0 && s.JumpCd <= 0.0 && s.AirT <= CoyoteT)
+            if (s.JumpBuf > 0.0 && s.JumpCd <= 0.0 && s.AirT <= CoyoteT && !NoControl)
             {
                 // player.gd:872-893 _jump: the take-off speed replaces the vertical (an impulse on a resting body)
                 // Godot: this tick's gravity / platformer force still acts on top of the impulse (a resting body takes off

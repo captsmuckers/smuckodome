@@ -32,7 +32,7 @@ namespace SmuckoDome.Game.Entities
         public double GravityScale = 1.0;
         /// <summary>Server: the body is driven by the server, not its input (frozen, eliminated / a lurker): prediction
         /// suspends (OwnStateMsg.Suspended, PHASE2 2.4).</summary>
-        public bool KinSuspended => Frozen || Eliminated || GravityScale == 0.0;
+        public bool KinSuspended => Frozen || Eliminated || GravityScale == 0.0 || Knocked > 0.0;   // (knocked: no control, as player.gd's knocked body; PHASE2 2.4)
         /// <summary>player.gd:197 pk_stats (the server's mover counts them).</summary>
         public PkStats PkStats => Mover?.Stats ?? _noStats;
         static readonly PkStats _noStats = new PkStats();
@@ -57,6 +57,7 @@ namespace SmuckoDome.Game.Entities
             mv.FeelJump = Feel("jump");
             mv.S.Parkour = Parkour;
             bool susp = KinSuspended;
+            mv.NoControl = Knocked > 0.0;
             float dt = (float)GameSession.Dt;
             float vy0 = mv.S.Vel.Y;
             if (susp)

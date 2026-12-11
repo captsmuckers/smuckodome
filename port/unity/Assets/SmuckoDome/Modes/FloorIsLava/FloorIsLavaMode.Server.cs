@@ -198,6 +198,9 @@ namespace SmuckoDome.Modes.FloorIsLava
                 pr.State = b.State;
             }
             Drain(R.Log);
+            foreach (var c in R.EnLog)
+                if (c.Kind == "en_open")
+                    Enemies.FloorOpened(Convert.ToInt32(c.Args[0]));   // (game.gd:1784 enemies.floor_opened(f))
             R.EnLog.Clear();
             foreach (var lp in R.PlayersByPeer.Values())
                 Drain(lp.Log);
@@ -362,6 +365,7 @@ namespace SmuckoDome.Modes.FloorIsLava
             if (R.SendT <= 0.0)
                 R.SendState();
             SyncOut();
+            Enemies.Tick(dt);   // (game.gd:1691: every server tick, every phase)
             LabAfterTick(dt);
         }
 
@@ -371,6 +375,7 @@ namespace SmuckoDome.Modes.FloorIsLava
             R.RoundN = n;
             LabSetupBots(n);
             R.SetupRound(n);
+            Enemies.Reset(LevelFor(Lab, Setting("enemies")));   // (game.gd:1561)
             foreach (var lp in R.PlayersByPeer.Values())
                 lp.Parkour = Lab != "lava_moves";
             LabSetupRound(n);

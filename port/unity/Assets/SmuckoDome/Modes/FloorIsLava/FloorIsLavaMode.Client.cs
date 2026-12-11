@@ -63,6 +63,7 @@ namespace SmuckoDome.Modes.FloorIsLava
             _subs.Add(n.OnClient<LavaStateMsg>(OnState));
             _subs.Add(n.OnServer<LavaLabMsg>((pid, m) => { OnLabMsg(pid, m); OnHeardMsg(m); LabReport?.Invoke(pid, m); }));
             SfxSetup();
+            EnemiesSetup();
         }
 
         /// <summary>game.gd:2614-2628 _c_state.</summary>
@@ -118,6 +119,7 @@ namespace SmuckoDome.Modes.FloorIsLava
             LidsTick(st, dt);
             AmbTick(st);
             HeardReportTick(dt);
+            Enemies.Frame(dt);
         }
 
         /// <summary>game.gd:2697-2714 _lids_tick: the lids swing up (-100 degrees about their hinge) as their floor opens.</summary>

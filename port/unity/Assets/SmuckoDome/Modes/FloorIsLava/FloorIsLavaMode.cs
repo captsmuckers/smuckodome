@@ -110,6 +110,7 @@ namespace SmuckoDome.Modes.FloorIsLava
         {
             foreach (var s in _subs) s.Dispose();
             _subs.Clear();
+            Enemies?.Dispose();
         }
 
         /// <summary>Every body is a predicted kinematic one (PHASE2 2.2: "body": "kin").</summary>
