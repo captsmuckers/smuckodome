@@ -73,8 +73,10 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest] public IEnumerator PhTaunt() => Run("ph_taunt", 90);
         [UnityTest] public IEnumerator PhRules() => Run("ph_rules", 30);
         [UnityTest] public IEnumerator PhProcgen() => Run("ph_procgen", 10);
-        [UnityTest] public IEnumerator PhMatch() => Run("ph_match", 900);
-        [UnityTest] public IEnumerator PhBotsLab() => Run("ph_bots", 900);
+        // (900 s of game time ticked by hand: ~30 s alone, past the default 180 s UnityTest timeout when the machine is
+        // loaded. The timeout is wall-clock; the lab's own bound is maxSecs of game time.)
+        [UnityTest, Timeout(900000)] public IEnumerator PhMatch() => Run("ph_match", 900);
+        [UnityTest, Timeout(900000)] public IEnumerator PhBotsLab() => Run("ph_bots", 900);
 
         /// <summary>P4-PH-05 wired (Core PhBots.PropInput, master 79e98bf3): ph_match's 7 bots + the host (8 players); by the release every prop bot has walked to a cluster, disguised as one more of it and locked (Godot
         /// ph_match: 19 disguises in 3 rounds of 6 props). The hunter bots (PH-06) still stand still, so the round isn't played
