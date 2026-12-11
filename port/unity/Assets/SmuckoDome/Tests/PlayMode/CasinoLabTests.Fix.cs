@@ -270,5 +270,75 @@ namespace SmuckoDome.Tests.PlayMode
             "bal_file 1020, bal_ok, bal_presses [\"\" x4], cross_escrow 0, cross_file 1001, cross_held 20, cross_mult 1.06 (1.0555), "
             + "cross_presses [\"\" x5], gap_file 1000, late_file 1050, late_file2 1050, late_refunded 1000, pk_away_paid 1000, pk_buy [\"\" x10], "
             + "pk_conserved, pk_dan_allin \"\", pk_dan_chips 2500, pk_dan_place, quit_round_live, ok"));
+
+        // ------------------------------------------------------------------ casino_quiet
+
+        /// <summary>casino_quiet (fix_lab.gd:368-404): no screen text lines in the casino. No casino source calls Note() /
+        /// Announce() (App/Casino/*.cs, as fix_lab.gd scans casino/*.gd); the daily stack, Grandma's pity chips, TIPSY, SING!
+        /// and a big-win callout pop up in the room or go on the High Rollers board; no announce reaches the screen.</summary>
+        [UnityTest]
+        public IEnumerator Quiet() => WingRun("casino_quiet", 15, (lab, c, gs, y, me) =>
+        {
+            var m = lab.M;
+            var anns = new List<string>();
+            return new List<WStep>
+            {
+                St("sources", () =>
+                {
+                    var bad = new List<object?>();
+                    var dir = Path.Combine(UnityEngine.Application.dataPath, "SmuckoDome", "App", "Casino");
+                    var re = new System.Text.RegularExpressions.Regex(@"\bNote\(|\bAnnounce(To)?\(");
+                    foreach (var f in Directory.GetFiles(dir, "*.cs"))
+                    {
+                        var lines = File.ReadAllLines(f);
+                        for (int k = 0; k < lines.Length; k++)
+                        {
+                            string ln = lines[k].Trim();
+                            if (ln.StartsWith("//", StringComparison.Ordinal))
+                                continue;
+                            if (re.IsMatch(ln))
+                                bad.Add(Path.GetFileName(f) + ":" + (k + 1));
+                        }
+                    }
+                    m["text_calls"] = bad;
+                    m["sources_n"] = (long)Directory.GetFiles(dir, "*.cs").Length;
+                    gs.Announced += (t, big) => anns.Add(t);
+                    c.PopsSent.Clear();
+                    return true;
+                }),
+                St("daily stack and pity", () =>
+                {
+                    var w = c.WalletOf(1)!;
+                    w.Chips = 200;
+                    w.ChipsDay = "";
+                    w.Earned = 10;
+                    c.Welcome(1);
+                    m["topped_up"] = w.Chips;
+                    w.Chips = 0;
+                    w.PityT = 0;
+                    c.PityCheck(1);
+                    m["pity"] = w.Chips;
+                    c.Bar.AddBuzz(1, 25.0);   // TIPSY
+                    y.Respawn(me, L.At(CasinoRoom.Stage + new Vec3(0, 1.0f, 0)));   // SING!
+                    c.CalloutNow("Lab won 9,999 on the slots (50x)!");
+                    return true;
+                }, 1.0),
+                St("popped, not printed", () =>
+                {
+                    m["pops"] = c.PopsSent.ConvertAll(x => (object?)x.Text);
+                    m["ann"] = string.Join("|", anns);
+                    m["board"] = c.BoardText;
+                    m["prompt_on_stage"] = c.Prompt(me);
+                    return true;
+                }),
+            };
+        }, m =>
+        {
+            var said = (List<object?>)m["pops"]!;
+            return ((List<object?>)m["text_calls"]!).Count == 0 && (long)m["sources_n"]! > 10 && (string)m["ann"]! == "" && (long)m["topped_up"]! == 1000
+                && (long)m["pity"]! == 100 && !said.Contains("+800 CHIPS") && said.Contains("GRANDMA") && said.Contains("TIPSY") && said.Contains("SING!")
+                && ((string)m["board"]!).StartsWith("JUST NOW\nLab won 9,999", StringComparison.Ordinal) && (string)m["prompt_on_stage"]! == "";
+        }, "ann \"\", board \"JUST NOW\\nLab won 9,999 on the slots (50x)!\\n\\nHIGH ROLLERS...\", pity 100, pops [GRANDMA,TIPSY,SING!], prompt_on_stage \"\", "
+            + "text_calls [], topped_up 1000, ok");
     }
 }
