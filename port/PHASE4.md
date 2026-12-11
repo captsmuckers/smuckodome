@@ -3135,7 +3135,7 @@ S-UI-MODE, S-UI-RES, S-UI-PRE, S-LAB-SETTINGS, S-SMOKE.
 | P4-LW-15..20 **DONE** (PC: LunchWorldTests, LunchBotsTests) | economy / towers / zones / kids / aim / pings (ranges above) | LunchRules.Economy / .Towers / .Zones / .Kids / .Aim / .Pings.cs | one test each | 13 | S x 6 | PC-ok |
 | P4-LW-21 / 22 **DONE** (PC: LunchPetsTests, LunchWorldTests) | 6188-6567 / 6568-6800 | LunchRules.Pets.cs / .Jungle.cs | .Pets / .Jungle | 14 | M x 2 | PC-ok |
 | P4-LW-23..25 **DONE** (PC: LunchBotsTests; LW-14b ToysTick: LunchSteerTests) | 2836-3102 / 3103-3448 / 3449-3916 | LunchBots.Route / .Plan / .Push.cs | LunchBotsTests.* | 09, 08 | M x 3 | PC-ok |
-| P4-LW-26 **DONE** (VM, master 45798bdb: LunchRules.Host.cs + .Session.cs, LunchSessionTests 2/2) / 27 | 161-242 + 3917-4352 + 4649-4734 / 4124-4205 + 4353-4635 | LunchRules.cs (state, tick, hud, results) / LunchNet.cs | .Sessions / .Wire | 12-22 | M / S | PC-ok |
+| P4-LW-26 **DONE** (VM, master 45798bdb: LunchRules.Host.cs + .Session.cs, LunchSessionTests 2/2) / 27 **DONE** (PC: LunchCs = all of _client_state + LunchRules.MeRecord / TruckBack; Core/LunchWars/LunchNet.cs packers, LunchNetServer (_net_send's per-peer memory), LunchNetClient (_c_slow / _c_fast / _cl_rebuild); LunchWarsMode.Net.cs LwSlowMsg 360 / LwFastMsg 361 (stream 3); LunchNetTests vs golden lunch_net (Godot's own packers / decoders), LunchNetPlayTests (a real client's R.Cs and LEDs)) | 161-242 + 3917-4352 + 4649-4734 / 4124-4205 + 4353-4635 | LunchRules.cs (state, tick, hud, results) / LunchNet.cs | .Sessions / .Wire | 12-22 | M / S | PC-ok |
 | P4-LW-28 / 29 **DONE** (VM: LunchWarsMode.cs + .Entities.cs) | 1-57, 317-469 + lobby / intros META / 832-854, 973-1000, 1089-1251, 1796-1824 | LunchWarsMode.cs + asmdef / .Entities.cs | LunchLabTests.Builds | S-FW, S-BLD, S-BTN, S-PROP | M x 2 | VM |
 | P4-LW-30 **DONE** (VM: LunchWarsMode.Engine.cs; lunch_siege) | ILunchHost impl, toy steering, 581-608, 2262-2268, 4212-4230 | LunchWarsMode.Server.cs | lunch_siege | 26, 29, S-KIN | M | VM |
 | P4-LW-31 | the 18 RPCs + the toy stream | LunchWarsMode.Net.cs, LwMsgs.cs (S-NET-STREAM) | 2-client smoke | 27, S-NET | M | PC-ok |
@@ -3150,7 +3150,7 @@ S-UI-MODE, S-UI-RES, S-UI-PRE, S-LAB-SETTINGS, S-SMOKE.
 `LAB_PORT=... tools/unity_smoke.sh --mode=lunch --bots=3` (SMOKE OK: 3 --bot clients + 3 slot bots pick, push both lanes and fight; `LW_DEBUG=1` prints the bots every 10 s). What a client has today: the map, every button and LED (the
 host's LEDs read `R.Cs`; remote LEDs show their static text until LW-27), player bodies, and every toy / tower / wall as
 an ordinary snapshotted prop. Open, all PC-ok:
-- **P4-LW-27 (LunchNet.cs, 4124-4205 + 4353-4635).** `LunchRules.ClientState(me)` (Core, LW-26) fills only the LunchCs
+- **P4-LW-27 DONE (PC; row above).** Was: `LunchRules.ClientState(me)` (Core, LW-26) fills only the LunchCs
   subset the LEDs read (pick, clk, kids' heroes, me.w, boss, broken, q, wave). Extend LunchCs with the rest of
   _client_state (tl, kos, wn, recess, ls, walls, tw, kids' K/D/A / items / net worth, hp / nap / fl maps, truck and the me
   record: `KidFlags` and `NetWorth` are in Core already) and port _pack_slow / _pack_fast / _c_slow / _c_fast as pure

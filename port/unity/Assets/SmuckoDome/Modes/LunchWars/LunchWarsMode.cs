@@ -93,6 +93,7 @@ namespace SmuckoDome.Modes.LunchWars
                 R.TeamSize = 6;
             R.TimeLeft = TimeLeft;
             Scoring = new ModeScoring(this);
+            NetSetup();   // (LW-27: the client state's two channels, LunchWarsMode.Net.cs)
         }
 
         bool IRosterView.IsBotClient(int pid) => Game.Roster.IsBot(pid);
@@ -296,7 +297,10 @@ namespace SmuckoDome.Modes.LunchWars
             R.ServerTick(dt);
             TimeLeft = R.TimeLeft;
             if (R.CsDue)
-                R.CsDue = false;   // (LW-31 sends it to the remote peers; the host's LEDs read R.Cs directly)
+            {
+                R.CsDue = false;
+                NetSend();   // (LW-27: to the remote peers; the host's LEDs read R.Cs directly)
+            }
             if (Debugging && R.Clock % 10.0 < dt)
                 DebugLine();
         }

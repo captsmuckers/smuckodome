@@ -226,15 +226,30 @@ namespace SmuckoDome.Core.LunchWars
         public double SendT;
     }
 
-    /// <summary>A kid in the client state (_cs.kids[pid]): its hero.</summary>
+    /// <summary>A kid in the client state (_cs.kids[pid]): hero, team, level, K / D / A, the 6 item slots (ORDER index + 1,
+    /// 0 = empty) and their stacks, net worth (in 50s).</summary>
     public sealed class LunchCsKid
     {
         public int H = -1;
+        public int T, Lv, K, D, A;
+        public int[] It = new int[6], St = new int[6];
+        public long Nw;
+    }
+
+    /// <summary>lunch_wars.gd 4279-4295 _me_record: your own numbers (wallet, income, energy, ranks, cooldowns, the items'
+    /// cooldowns, channel kind / progress, buyback, in your yard, the pet card).</summary>
+    public sealed class LunchCsMe
+    {
+        public long W, Inc, En, Emx, Pts, Xp, Ch, Chp, Bbc, Home;
+        public int[] Rk = new int[4];
+        public double[] Rd = new double[4], Ird = new double[6];
+        public double Bb;
+        public long[] Pet = new long[3];
     }
 
     /// <summary>
-    /// The client state (lunch_wars.gd _cs) as far as the buttons and LEDs read it: pick, clk, kids, me.w, boss, broken,
-    /// q, wave. null = empty (not received yet). The wire cards (LW-27) fill it.
+    /// The client state (lunch_wars.gd 4313-4358 _client_state, the _cs Dictionary): the host builds it, remote peers
+    /// rebuild it from the two wire channels (LunchNet). null = empty (not received yet).
     /// </summary>
     public sealed class LunchCs
     {
@@ -247,6 +262,18 @@ namespace SmuckoDome.Core.LunchWars
         public bool[][] Broken = { new bool[2], new bool[2] };
         public long[][] Q = { new long[2], new long[2] };
         public double Wave;
+        /// <summary>tl (ceil of time_left), kos, wn (waves), recess, ls (lunch states), walls (pieces up), tw (towers' HP %,
+        /// -1 = down), truck (when the truck camp is back; 0 = up).</summary>
+        public long Tl, Wn;
+        public long[] Kos = new long[2];
+        public bool Recess;
+        public long[] Ls = new long[2], Walls = new long[2];
+        public long[][] Tw = { new long[5], new long[5] };
+        public double Truck;
+        /// <summary>hp % (under 100 only), nap seconds left (over 0 only), flags (KidFlags, non-zero only).</summary>
+        public GdDict<int, long> Hp = new GdDict<int, long>(), Nap = new GdDict<int, long>(), Fl = new GdDict<int, long>();
+        /// <summary>me (null = {}: not playing).</summary>
+        public LunchCsMe? Me;
     }
 
     /// <summary>A toy kind (UNITS / WAVE_* / TURRET). The optional flags are false / null when the key is absent.</summary>
