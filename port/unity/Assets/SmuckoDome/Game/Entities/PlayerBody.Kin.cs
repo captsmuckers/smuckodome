@@ -56,9 +56,18 @@ namespace SmuckoDome.Game.Entities
             mv.Pf = Prof();
             mv.FeelJump = Feel("jump");
             mv.S.Parkour = Parkour;
+            float dt = (float)GameSession.Dt;
+            // player.gd:349-353 (as ServerStep): the knock wears off (a kinematic body never reached ServerStep, so a
+            // knocked one stayed without control for good)
+            Knocked = Math.Max(Knocked - dt, 0.0);
+            SlapImmune = Math.Max(SlapImmune - dt, 0.0);
+            if (_slapKo && Knocked <= 0.0)
+            {
+                _slapKo = false;
+                SlapImmune = KnockImmune;
+            }
             bool susp = KinSuspended;
             mv.NoControl = Knocked > 0.0;
-            float dt = (float)GameSession.Dt;
             float vy0 = mv.S.Vel.Y;
             if (susp)
             {

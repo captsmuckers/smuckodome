@@ -326,7 +326,7 @@ namespace SmuckoDome.Tests.PlayMode
             m.EnClientRep = rep;
         }
 
-        static IEnumerator EnNetLab(string lab, ushort port, double secs, bool lag)
+        static IEnumerator EnNetLab(string lab, ushort port, double secs, bool lag, Action<FloorIsLavaMode>? check = null)
         {
             FloorIsLavaMode.LabOverride = lab;
             var kids = new List<SessionPeer>();
@@ -355,6 +355,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Table(lab, m.LabM);
                 Assert.IsTrue(m.LabDone, lab + " didn't report: " + GdJson.Stringify(m.LabM));
                 Assert.IsFalse(m.LabM.Has("FAIL"), lab + ": " + GdJson.Stringify(m.LabM));
+                check?.Invoke(m);
             }
             finally
             {
@@ -372,8 +373,16 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>FIL-28 lava_en_net (en_lab.gd:364-458): a critter is out before a lagged client (60 +-10 ms) joins; the
         /// late joiner draws it; it notices the client, winds up and knocks it away (the client's own drawn body moves);
-        /// held still, the client's copy sits where the server's is.</summary>
+        /// held still, the client's copy sits where the server's is. The knock: one hit moves the client 2.21 / 2.49 m in
+        /// Godot (two traced runs: 5 m/s, no control for 0.35 s, then the launched air brake, then crisp ground control
+        /// stops it); the baseline's 4.42 m is two hits: en_lab.gd's 2.5 s window is wall-clock and the headless Godot
+        /// run is ~17x faster than real time (1249 packets vs 72 here), so the rat's 7 s IMMUNE ran out inside it. Gate: one
+        /// knock within ~10% of Godot's.</summary>
         [UnityTest]
-        public IEnumerator LavaEnNet() => EnNetLab("lava_en_net", 7896, 90, true);
+        public IEnumerator LavaEnNet() => EnNetLab("lava_en_net", 7896, 90, true, m =>
+        {
+            double k = (double)m.LabM["client_knocked_m"]!;
+            Assert.That(k, Is.InRange(1.95, 2.75), "lava_en_net client_knocked_m (Godot, one knock: 2.21-2.49)");
+        });
     }
 }

@@ -294,11 +294,19 @@ namespace SmuckoDome.Game.Entities
             if (NoControl)
             {
                 float hl = hv.Length();
-                float slow = ground ? (float)(0.8 * Gravity * dt) : 0f;
+                // (friction only in contact: the ground ray still sees the floor for the first ticks of a knock up into the
+                // air, where Godot's rigid body already flies free)
+                bool contact = ground && s.Vel.Y <= 0f && s.Pos.Y - HalfH - gh.point.y < 0.05f;
+                float slow = contact ? (float)(0.8 * Gravity * dt) : 0f;
                 nv = hl > slow ? hv * ((hl - slow) / hl) : Vec3.Zero;
             }
             bool pkGround = (ground || s.AirT <= 0.0) && !s.Rise;
             AirKindStep(ref s, pkGround, riseDv);
+            if (NoControl)
+            {
+                s.AirKind = AirLaunch;   // player.gd:497-498 knocked: plain physics until you land (old air control after)
+                s.Rise = false;
+            }
             double vy = s.Vel.Y;
             if (FeelJump && s.AirKind != AirLaunch && !NoControl)
             {
