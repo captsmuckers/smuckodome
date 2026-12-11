@@ -26,34 +26,53 @@ namespace SmuckoDome.Core.Casino
             Dflt = start;
         }
 
-        /// <summary>keypad.gd:58-62 handles: this button id is one of this keypad's keys (prefix + a KEYS / PRESETS id).</summary>
+        /// <summary>keypad.gd:58-62 handles: this button id is one of this keypad's keys (prefix + a KEYS / PRESETS id,
+        /// the ids of _IDS at keypad.gd:65-69).</summary>
         public bool Handles(string bid)
         {
-            throw new NotImplementedException();
+            if (!bid.StartsWith(Pre, StringComparison.Ordinal))
+                return false;
+            string k = bid.Substring(Pre.Length);
+            foreach (var e in Keys)
+                if (e[1] == k)
+                    return true;
+            foreach (var e in Presets)
+                if (e[1] == k)
+                    return true;
+            return false;
         }
 
         /// <summary>keypad.gd:100-101 value: the player's pending bet (the default until they press something).</summary>
         public long Value(long pid)
         {
-            throw new NotImplementedException();
+            return Pend.Get(pid, Dflt);
         }
 
         /// <summary>keypad.gd:104-105 ok.</summary>
         public bool Ok(long pid, long chips)
         {
-            throw new NotImplementedException();
+            return Valid(Value(pid), Mn, Mx, chips);
         }
 
         /// <summary>keypad.gd:108-118 on_key: a key pressed (bid = the full button id, prefix included).</summary>
         public void OnKey(long pid, string bid, long chips)
         {
-            throw new NotImplementedException();
+            string k = bid.Substring(Pre.Length);
+            long v = Value(pid);
+            if (k.StartsWith("k", StringComparison.Ordinal) && k != "kC" && !Typing.Has(pid))
+                v = 0;   // (the first digit starts a new number: the shown bet isn't typed onto)
+            Pend[pid] = Apply(v, k, Mn, Mx, chips);
+            if (k.StartsWith("k", StringComparison.Ordinal))
+                Typing[pid] = true;
+            else
+                Typing.Remove(pid);
+            Mirror?.Invoke(pid);
         }
 
         /// <summary>keypad.gd:122-123 used: the bet was used (a spin, a deal): the next digit starts a new number.</summary>
         public void Used(long pid)
         {
-            throw new NotImplementedException();
+            Typing.Remove(pid);
         }
     }
 }
