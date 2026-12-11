@@ -183,6 +183,9 @@ namespace SmuckoDome.Modes.Deadline
             var kb = UnityEngine.InputSystem.Keyboard.current;
             Map?.Frame(dt, kb != null && kb.mKey.wasPressedThisFrame && Application.isFocused);
             TakersTick();
+            var ctl = Gs.Sampler?.Controls;
+            bool focus = Application.isFocused;
+            WatchTick(focus && ctl != null && ctl.Grab.IsPressed(), focus && ctl != null && ctl.Slap.IsPressed());
             GunFrame(dt);
             LocalShot.Tick();
             Hm.Tick();

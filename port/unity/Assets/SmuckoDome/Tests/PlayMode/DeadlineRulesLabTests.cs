@@ -31,6 +31,7 @@ namespace SmuckoDome.Tests.PlayMode
             ["deadline_cod"] = "{\"crawlers\":7,\"drag_to\":[23.1,-4.0],\"drops_capped\":4,\"pay\":{\"gun\":50,\"head\":100,\"hit\":10,\"melee\":130},\"result\":\"ok\",\"round_sizes\":[10,12,21,29,37,78,6,8,13,18,24],\"sale_boxes\":8,\"sounds\":17,\"speeds\":{\"1\":[100,0,0],\"2\":[100,0,0],\"3\":[83,17,0],\"8\":[0,98,2],\"14\":[0,0,100]},\"tray_s\":15.0,\"window_swipes\":1}",
             ["deadline_path"] = "{\"boards_first\":true,\"closed_doors_stop_them\":true,\"map_cells\":4160,\"map_problems\":[],\"max_stuck_s\":0.5,\"misses\":[],\"result\":\"ok\",\"slowest_s\":24.0,\"tests\":22}",
             ["deadline_minimap"] = "{\"line\":\"mates=2 zeds=1 open=3 size=(140.0, 140.0)\",\"result\":\"ok\"}",
+            ["deadline_spectate"] = "{\"back_to_work\":true,\"bled_out\":true,\"body_back\":true,\"body_hidden\":true,\"downed_not_watching\":true,\"downed_p9\":true,\"first\":900,\"lmb_next\":true,\"result\":\"ok\",\"rmb_back\":true,\"watching_teammate\":true}",
         };
 
         [TearDown]
@@ -1442,6 +1443,174 @@ namespace SmuckoDome.Tests.PlayMode
                         L["problems"] = string.Join(" | ", f);
                     L["result"] = f.Count == 0 ? "ok" : "FAIL";
                     step = 1;
+                }
+            });
+        }
+
+        // ------------------------------------------------------------------ deadline_spectate
+
+        /// <summary>game.gd:10048-10106 deadline_spectate: the host goes down (crawling, not watching, the P9 with its
+        /// last-stand reserve), bleeds out, then watches a teammate with his own body hidden; LMB / RMB step through the
+        /// living ones; the next hour brings him back to work and the camera home. (The client frame's _watch_tick is
+        /// called by the test each tick with the mouse buttons it holds: the hand-ticked host has no frame loop.)</summary>
+        [UnityTest]
+        public IEnumerator Spectate()
+        {
+            double t = 0;
+            int first = 0;
+            var f = new List<string>();
+            yield return Run("deadline_spectate", 30, 7871, m =>
+            {
+                m.S.Stage = "lab";
+                m.S.Power = true;
+                m.LabBot(900, "Kevin", Floor.Start + new Vec3(2.0f, 0.5f, 0.0f), false);
+                m.LabBot(901, "Jess", Floor.Start + new Vec3(-2.0f, 0.5f, 0.0f), false);
+            }, (m, dt) =>
+            {
+                double t0 = t;
+                t += dt;
+                bool At(double x) => t0 < x && t >= x;
+                var host = m.PlayerOf(1);
+                if (host == null || !m.S.Pl.Has(1))
+                    return;
+                var s = m.S.Pl[1];
+                var L = m.LabM;
+                void Chk(bool ok, string what)
+                {
+                    L[what] = ok;
+                    if (!ok)
+                        f.Add(what);
+                }
+                m.WatchTick(t >= 3.2 && t < 3.3, t >= 3.8 && t < 3.9);
+                if (At(1.0))
+                    m.R.GoDown(1);
+                if (At(2.0))
+                {
+                    Chk(s.St == DlSt.Down && m.Watch == 0, "downed_not_watching");
+                    var h = DeadlineRules.Held(s);
+                    Chk(h.W == "P9 PISTOL" && h.Res == DeadlineTables.DownRes, "downed_p9");
+                    s.Bleed = 0.05;
+                }
+                if (At(3.0))
+                {
+                    Chk(s.St == DlSt.Bench, "bled_out");
+                    Chk(m.Watch == 900 || m.Watch == 901, "watching_teammate");
+                    Chk(m.Hidden.TryGetValue(1, out var hid) && hid, "body_hidden");
+                    first = m.Watch;
+                    L["first"] = (long)first;
+                }
+                if (At(3.6))
+                    Chk((m.Watch == 900 || m.Watch == 901) && m.Watch != first, "lmb_next");
+                if (At(4.2))
+                    Chk(m.Watch == first, "rmb_back");
+                if (At(4.5))
+                {
+                    m.R.StartRound();
+                    m.S.Stage = "lab";
+                }
+                if (At(5.5))
+                {
+                    Chk(s.St == DlSt.Up && m.Watch == 0, "back_to_work");
+                    Chk(!(m.Hidden.TryGetValue(1, out var hid2) && hid2) && Vec3.Distance(host.Position, Floor.Start) < 4.0f, "body_back");
+                    if (f.Count > 0)
+                        L["problems"] = string.Join(",", f);
+                    L["result"] = f.Count == 0 ? "ok" : "FAIL";
+                }
+            });
+        }
+
+        // ------------------------------------------------------------------ prompt_for
+
+        /// <summary>game.gd:5557-5593 prompt_for over the host's mirrored state (the strings deadline_pad fills per
+        /// device: "[X] revive 12%    [B] drag"): a downed friend in reach, the jammed copier, a half-empty magazine and a
+        /// second gun, then down yourself (OUT COLD and the pistol), benched watching a teammate.</summary>
+        [UnityTest]
+        public IEnumerator Prompts()
+        {
+            double t = 0;
+            int step = 0;
+            var f = new List<string>();
+            yield return Run("deadline_prompt", 30, 7872, m =>
+            {
+                m.S.Stage = "lab";
+                m.LabBot(900, "Kevin", Floor.Start + new Vec3(1.0f, 0.5f, 0.0f), false);
+            }, (m, dt) =>
+            {
+                t += dt;
+                var host = m.PlayerOf(1);
+                if (host == null || !m.S.Pl.Has(900))
+                    return;
+                var s = m.R.PState(1);
+                var L = m.LabM;
+                void Want(string key, string got, string want)
+                {
+                    L[key] = got;
+                    if (got != want)
+                        f.Add(key + ": '" + got + "' want '" + want + "'");
+                }
+                switch (step)
+                {
+                    case 0:
+                        m.Respawn(host, Floor.Start + new Vec3(0, 0.5f, 0));
+                        m.Respawn(m.PlayerOf(900)!, Floor.Start + new Vec3(1.0f, 0.5f, 0));
+                        m.R.GoDown(900);
+                        m.S.Pl[900].Rev = 0.5;
+                        m.S.Pl[900].RevBy = 1;
+                        step = 1;
+                        t = 0;
+                        break;
+                    case 1:
+                        if (t < 0.6)
+                            return;
+                        Want("revive", m.PromptFor(host), "{use} revive " + (long)(m.View.P[900][8] is object o ? Convert.ToDouble(o) * 100.0 : 0) + "%    {crouch} drag");
+                        if (!L["revive"]!.ToString()!.StartsWith("{use} revive", StringComparison.Ordinal))
+                            f.Add("no revive chip");
+                        m.R.Revive(900, 0);
+                        m.Respawn(m.PlayerOf(900)!, Floor.Start + new Vec3(6.0f, 0.5f, 0));
+                        m.S.Copier.State = "jam";
+                        m.S.Copier.Slaps = 1;
+                        m.Respawn(host, new Vec3(Floor.Copier.X, 1.0f, Floor.Copier.Y + 0.6f));
+                        step = 2;
+                        t = 0;
+                        break;
+                    case 2:
+                        if (t < 0.6)
+                            return;
+                        Want("unjam", m.PromptFor(host), "{use} unjam 1/3");
+                        m.S.Copier.State = "idle";
+                        m.Respawn(host, Floor.Start + new Vec3(0, 0.5f, 0));
+                        s.Slots = new List<DlWeapon> { DeadlineRules.Weapon("P9 PISTOL"), DeadlineRules.Weapon("KR-45 SMG") };
+                        s.Cur = 0;
+                        s.Slots[0].Ammo = 5;
+                        step = 3;
+                        t = 0;
+                        break;
+                    case 3:
+                        if (t < 0.6)
+                            return;
+                        Want("reload_swap", m.PromptFor(host), "{reload} reload    {rotate|vote} swap");
+                        s.HitT = 99.0;
+                        m.R.GoDown(1);
+                        step = 4;
+                        t = 0;
+                        break;
+                    case 4:
+                        if (t < 0.6)
+                            return;
+                        Want("down", m.PromptFor(host), GdFormat.F("=OUT COLD %d    {grab} pistol", (long)Math.Ceiling(Convert.ToDouble(m.View.P[1][4]))));
+                        m.R.Bench(1);
+                        step = 5;
+                        t = 0;
+                        break;
+                    case 5:
+                        if (t < 0.6)
+                            return;
+                        m.WatchTick(false, false);
+                        Want("bench", m.PromptFor(host), "{grab} {slap} watch Kevin");
+                        if (f.Count > 0)
+                            L["problems"] = string.Join(" | ", f);
+                        L["result"] = f.Count == 0 ? "ok" : "FAIL";
+                        break;
                 }
             });
         }

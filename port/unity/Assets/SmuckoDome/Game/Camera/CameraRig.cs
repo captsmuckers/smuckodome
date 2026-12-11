@@ -96,6 +96,9 @@ namespace SmuckoDome.Game.Camera
         /// <summary>camera_rig.gd override_xf (+ close_cam.fov / far): a mode's own camera (artillery's side-on view).
         /// Unity space: position, rotation, vertical FOV, far clip. Null = the orbit camera.</summary>
         public (Vector3 Pos, Quaternion Rot, float Fov, float Far)? Override;
+        /// <summary>camera_rig.gd:34 watch_peer: follow this peer's body instead of your own (0 = mine; a mode's
+        /// spectating, e.g. Deadline's benched players watching a teammate).</summary>
+        public int WatchPeer;
 
         /// <summary>One frame of camera_rig.gd:130-224 (public for labs).</summary>
         public void Frame(double dt, bool focused)
@@ -141,7 +144,7 @@ namespace SmuckoDome.Game.Camera
             var focus = mode.CamFocus;
             _excl.Clear();
             double up = CameraMath.Up(PitchDeg);
-            if (Session.PlayersByPeer.TryGetValue(Session.Net.MyId, out var me) && me.Valid)
+            if (Session.PlayersByPeer.TryGetValue(WatchPeer != 0 ? WatchPeer : Session.Net.MyId, out var me) && me.Valid)
             {
                 var bp = me.DrawnPosition;
                 focus = bp + Vec3.UnitY * (float)(0.9 + CameraMath.UpRaise * up);
