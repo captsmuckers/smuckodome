@@ -1,0 +1,91 @@
+using System;
+using System.Collections;
+using NUnit.Framework;
+using SmuckoDome.App;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Game;
+using SmuckoDome.Modes.Kart;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace SmuckoDome.Tests.PlayMode
+{
+    /// <summary>
+    /// P4-KART-29..32: the Cul-de-sac Cup labs (scripts/modes/kart_race.gd:2663-3240, lab.sh) on the ported mode, as a host
+    /// (pid 1, on CPU autopilot like Godot's host) ticked by hand. Godot baselines (master 0a3c9aea, headless, --fixed-fps 60,
+    /// LAB_PORT 7870-7886), every one ok:
+    ///   kart_court: 6/6 finished, best lap 42.0, times 42.0-43.6, unstuck 0. kart_park: 6/6, best 43.05, 43.0-45.7.
+    ///   kart_alley: 6/6, best 40.53, 40.5-50.2, unstuck 1. kart_track_beach 39.95, jungle 37.58, factory 44.92,
+    ///   harbour 39.77, snow 42.1, neon 39.13, haunted 40.23, volcano 38.88, space 50.08 (6/6 each).
+    ///   kart (8 karts, 3 laps; report-only: here every kart home): 8/8, 123.9-131.4 s. kart_solo: 4/4, 134.1-138.9 s. kart_drift: drift_level 2, speed
+    ///   12.99 -> 18.1. kart_jump: boosted landed 22.1 m out, plain fell. kart_items: all 12. kart_grid16: 16 slots, gap
+    ///   2.77, max back 17.0, 16 got away. kart_rules ok. kart_cup: 4 races, 244 points. kart_procgen: 200 seeds, ok.
+    /// The asserts are the labs' own pass conditions ("ok"); the timings are logged (PCLAB lines) for the comparison table.
+    /// </summary>
+    public class KartLabTests
+    {
+        public static IEnumerator Run(string lab, double maxSecs, Action<KartRaceMode>? check = null)
+        {
+            KartRaceMode.LabOverride = lab;
+            KartRaceMode.CupState = null;
+            KartRaceMode.LastTrack = "";
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
+                srv.Manual = true;
+                srv.Session.ServerLoadMode("kart");
+                var m = (KartRaceMode)srv.Session.Mode!;
+                int ticks = 0;
+                float wall = Time.realtimeSinceStartup;
+                while (!m.LabDone && ticks < maxSecs * 60)
+                {
+                    for (int i = 0; i < 120 && !m.LabDone; i++, ticks++)
+                    {
+                        srv.Session.Tick();
+                        if (srv.Session.Mode != m)
+                        {
+                            // (kart_cup: the next race loads: follow it)
+                            m = (KartRaceMode)srv.Session.Mode!;
+                        }
+                        if (srv.Session.State == "results" && !m.LabDone && lab != "kart_cup")
+                            break;
+                    }
+                    if (srv.Session.State == "results" && !m.LabDone)
+                        break;
+                    yield return null;
+                }
+                Debug.Log("PCLAB " + lab + ": " + GdJson.Stringify(m.LabM) + GdFormat.F(" game_s=%.1f wall_s=%.1f", ticks / 60.0, (double)(Time.realtimeSinceStartup - wall)));
+                Assert.IsTrue(m.LabDone, lab + " reported: " + GdJson.Stringify(m.LabM));
+                if (lab == "kart" || lab == "kart_solo")   // (report-only labs: every kart home)
+                    Assert.AreEqual(Convert.ToInt64(m.LabM["racers"]), Convert.ToInt64(m.LabM["finished"]), lab + ": " + GdJson.Stringify(m.LabM));
+                else
+                    Assert.IsTrue(m.LabM.TryGetValue("ok", out var ok) && ok is bool b && b, lab + ": " + GdJson.Stringify(m.LabM));
+                check?.Invoke(m);
+            }
+            finally
+            {
+                KartRaceMode.LabOverride = "";
+                KartRaceMode.CupState = null;
+            }
+        }
+
+        [UnityTest] public IEnumerator KartProcgen() => Run("kart_procgen", 5);
+        [UnityTest] public IEnumerator KartRules() => Run("kart_rules", 30);
+        [UnityTest] public IEnumerator KartGrid16() => Run("kart_grid16", 30);
+        [UnityTest] public IEnumerator KartDrift() => Run("kart_drift", 30);
+        [UnityTest] public IEnumerator KartJump() => Run("kart_jump", 40);
+        [UnityTest] public IEnumerator KartItems() => Run("kart_items", 60);
+        [UnityTest] public IEnumerator KartFeel() => Run("kart_feel", 200);
+        [UnityTest] public IEnumerator KartCourt() => Run("kart_court", 200);
+        [UnityTest] public IEnumerator KartPark() => Run("kart_park", 200);
+        [UnityTest] public IEnumerator KartAlley() => Run("kart_alley", 200);
+
+        [UnityTest, Category("Slow")]
+        public IEnumerator KartTrack([Values("beach", "jungle", "factory", "harbour", "snow", "neon", "haunted", "volcano", "space")] string id)
+            => Run("kart_track_" + id, 200);
+
+        [UnityTest, Category("Slow")] public IEnumerator Kart() => Run("kart", 330);
+        [UnityTest, Category("Slow")] public IEnumerator KartSolo() => Run("kart_solo", 330);
+        [UnityTest, Category("Slow")] public IEnumerator KartCup() => Run("kart_cup", 600);
+    }
+}
