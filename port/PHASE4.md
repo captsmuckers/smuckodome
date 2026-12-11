@@ -3019,19 +3019,50 @@ S-UI-MODE, S-UI-RES, S-UI-PRE, S-LAB-SETTINGS, S-SMOKE.
 | P4-LW-02..06 **DONE** (PC: LunchHeroesTests) | heroes.gd 15-221 / 229-433 / 437-505 + 694-748 + 1020-1046 / 749-1019 / 566-690 | Core/LunchWars/LunchHeroData.cs, LunchHeroes.Stats / .Tick / .Cast / .Attack.cs | LunchHeroesTests.* | 01 | S x 4, M | PC-ok |
 | P4-LW-07 / 08 **DONE** (PC: LunchItemsTests.Shop, LunchHeroesTests bots) | items.gd 130-248 / heroes.gd 1051-1226 | LunchItems.Shop.cs / LunchHeroes.Bots.cs | LunchItemsTests.Buy / .BotCast | 03 / 05, 07 | S / S | PC-ok |
 | P4-LW-09..11 **DONE** (PC: LunchRulesTests; ILunchEngine) | wars 1-160 + 243-316 / 470-701 / 704-824 | LunchRules.Consts / .Pick / .Buttons.cs | LunchRulesTests.* | 01 | S x 3 | PC-ok |
-| P4-LW-12..14 | 855-1088 / 1252-1333 + 1546-1708 / 1334-1545 | LunchRules.Club / .Combat / .Toys.cs | .Club / .Combat / .Toys | 09, 13 | M x 3 | PC-ok |
-| P4-LW-15..20 | economy / towers / zones / kids / aim / pings (ranges above) | LunchRules.Economy / .Towers / .Zones / .Kids / .Aim / .Pings.cs | one test each | 13 | S x 6 | PC-ok |
-| P4-LW-21 / 22 | 6188-6567 / 6568-6800 | LunchRules.Pets.cs / .Jungle.cs | .Pets / .Jungle | 14 | M x 2 | PC-ok |
-| P4-LW-23..25 | 2836-3102 / 3103-3448 / 3449-3916 | LunchBots.Route / .Plan / .Push.cs | LunchBotsTests.* | 09, 08 | M x 3 | PC-ok |
-| P4-LW-26 / 27 | 161-242 + 3917-4352 + 4649-4734 / 4124-4205 + 4353-4635 | LunchRules.cs (state, tick, hud, results) / LunchNet.cs | .Sessions / .Wire | 12-22 | M / S | PC-ok |
-| P4-LW-28 / 29 | 1-57, 317-469 + lobby / intros META / 832-854, 973-1000, 1089-1251, 1796-1824 | LunchWarsMode.cs + asmdef / .Entities.cs | LunchLabTests.Builds | S-FW, S-BLD, S-BTN, S-PROP | M x 2 | VM |
-| P4-LW-30 | ILunchHost impl, toy steering, 581-608, 2262-2268, 4212-4230 | LunchWarsMode.Server.cs | lunch_siege | 26, 29, S-KIN | M | VM |
+| P4-LW-12..14 **DONE** (PC: LunchWorldTests) | 855-1088 / 1252-1333 + 1546-1708 / 1334-1545 | LunchRules.Club / .Combat / .Toys.cs | .Club / .Combat / .Toys | 09, 13 | M x 3 | PC-ok |
+| P4-LW-15..20 **DONE** (PC: LunchWorldTests, LunchBotsTests) | economy / towers / zones / kids / aim / pings (ranges above) | LunchRules.Economy / .Towers / .Zones / .Kids / .Aim / .Pings.cs | one test each | 13 | S x 6 | PC-ok |
+| P4-LW-21 / 22 **DONE** (PC: LunchPetsTests, LunchWorldTests) | 6188-6567 / 6568-6800 | LunchRules.Pets.cs / .Jungle.cs | .Pets / .Jungle | 14 | M x 2 | PC-ok |
+| P4-LW-23..25 **DONE** (PC: LunchBotsTests; LW-14b ToysTick: LunchSteerTests) | 2836-3102 / 3103-3448 / 3449-3916 | LunchBots.Route / .Plan / .Push.cs | LunchBotsTests.* | 09, 08 | M x 3 | PC-ok |
+| P4-LW-26 **DONE** (VM, master 45798bdb: LunchRules.Host.cs + .Session.cs, LunchSessionTests 2/2) / 27 | 161-242 + 3917-4352 + 4649-4734 / 4124-4205 + 4353-4635 | LunchRules.cs (state, tick, hud, results) / LunchNet.cs | .Sessions / .Wire | 12-22 | M / S | PC-ok |
+| P4-LW-28 / 29 **DONE** (VM: LunchWarsMode.cs + .Entities.cs) | 1-57, 317-469 + lobby / intros META / 832-854, 973-1000, 1089-1251, 1796-1824 | LunchWarsMode.cs + asmdef / .Entities.cs | LunchLabTests.Builds | S-FW, S-BLD, S-BTN, S-PROP | M x 2 | VM |
+| P4-LW-30 **DONE** (VM: LunchWarsMode.Engine.cs; lunch_siege) | ILunchHost impl, toy steering, 581-608, 2262-2268, 4212-4230 | LunchWarsMode.Server.cs | lunch_siege | 26, 29, S-KIN | M | VM |
 | P4-LW-31 | the 18 RPCs + the toy stream | LunchWarsMode.Net.cs, LwMsgs.cs (S-NET-STREAM) | 2-client smoke | 27, S-NET | M | PC-ok |
 | P4-LW-32 / 33 | lunch_feel.gd 1-433 / 434-690 | LunchFeel.cs / .Tick.cs | lunch_feel (fx) / manual | 31, S-FX | M / S | PC-ok |
 | P4-LW-34..38 | lunch_ui.gd 1-841 (no tip body text) / 842-1177 / 1178-1785 / 1786-2111 / 2112-2363 | LunchHud.cs (+ .Input / .Tick / .Map / .World) | EditMode builds; lunch_ping (client) | S-UI-MODE | M x 4, S | PC-ok |
 | P4-LW-39 | 1295-1313, 2401-2534, 4636-4648 (cut the instruction text) | LunchWarsMode.Client.cs + lw_* banks | lunch_sound | 31, S-AUD | S | PC-ok |
-| P4-LW-40 | the bot driver (plan into inputs), unstuck 4722-4734 | LunchWarsMode.Bots.cs | lunch_bots | 25, 30, FW-08 | S | VM |
-| P4-LW-41..46 | harness 4735-4839 + the lab rows above, in 6 groups | Tests/PlayMode/LunchLabTests.cs | itself | 30-40 | M x 3, S x 3 | VM |
+| P4-LW-40 **DONE** (VM: the bots' SetInputs / BotsOn in .Engine.cs, unstuck in LunchWarsMode.cs; Core drives) | the bot driver (plan into inputs), unstuck 4722-4734 | LunchWarsMode.Bots.cs | lunch_bots | 25, 30, FW-08 | S | VM |
+| P4-LW-41..46 **DONE** (VM: LunchLabTests 14/14, 4 Slow; lunch_combat / jungle / feel / sound / net and the shared rows open) | harness 4735-4839 + the lab rows above, in 6 groups | Tests/PlayMode/LunchLabTests.cs | itself | 30-40 | M x 3, S x 3 | VM |
+
+**PC handoff (2026-12-11, VM session): Lunch Wars' PC-ok cards.** The server side runs on the VM:
+`tools/unity_gate.sh LunchLabTests` (14 labs; Godot baselines in the class doc) and
+`LAB_PORT=... tools/unity_smoke.sh --mode=lunch --bots=3` (SMOKE OK: 3 --bot clients + 3 slot bots pick, push both lanes and fight; `LW_DEBUG=1` prints the bots every 10 s). What a client has today: the map, every button and LED (the
+host's LEDs read `R.Cs`; remote LEDs show their static text until LW-27), player bodies, and every toy / tower / wall as
+an ordinary snapshotted prop. Open, all PC-ok:
+- **P4-LW-27 (LunchNet.cs, 4124-4205 + 4353-4635).** `LunchRules.ClientState(me)` (Core, LW-26) fills only the LunchCs
+  subset the LEDs read (pick, clk, kids' heroes, me.w, boss, broken, q, wave). Extend LunchCs with the rest of
+  _client_state (tl, kos, wn, recess, ls, walls, tw, kids' K/D/A / items / net worth, hp / nap / fl maps, truck and the me
+  record: `KidFlags` and `NetWorth` are in Core already) and port _pack_slow / _pack_fast / _c_slow / _c_fast as pure
+  byte packers (golden: extend tools/port_export/lunch_wars.gd). `ServerTick` sets `R.CsDue` every 0.25 s: the mode
+  clears it in `LunchWarsMode.ServerTick`, which is where the sends go.
+- **P4-LW-31 (LunchWarsMode.Net.cs, LwMsgs.cs, S-NET-STREAM).** Every relay the rules make already lands in
+  `LunchWarsMode.Engine.cs` (`ShotFx`, `ZoneFx`, `LineFx`, `HitFx`, `Feed`, `Callout`, `CoinFx`, `OnCast`, `ShopRpc`,
+  `PingRpc`, `TeamCue` / `CueTo`); today they are counted in `Relays` (the labs read it) and the cues go out as
+  `Game.Sfx`. Replace the counters with the messages in the table above (keep the counts: the labs assert on them).
+  The toy stream: mark toy props as not snapshotted (`_spawn_toy`'s net_sync=false) and stream 11 B per toy at 10 Hz;
+  `_s_act` (LwActMsg, client to server) goes to `R.Act(pid, kind, arg)`. Copy out of each received message at once
+  (FishNet reuses one instance per type). Test: lunch_net (two processes, under 40 kB/s a player).
+- **P4-LW-32 / 33 (LunchFeel.cs).** Client fx from those messages (wind-ups, lunges, crits, KO callouts, coin pops).
+- **P4-LW-34..38 (LunchHud.cs, UI Toolkit).** The minimap, the teammates column, the ability bar (Q / E / R / F; the
+  heroes read F's cast through `_s_act`, Ctrl+key learns: bit 256 is already the learn modifier), the SNACK SHACK panel
+  (opened by `ShopRpc` / `ShopLocal`), the Tab scoreboard, the hero card (icon, name, numbers; no tip body text, owner
+  rule) and `LocalInputBits` (pad remap, lunch_wars.gd 1301-1312). lunch_pot's pad checks (`pad_sell`, `pad_y`) report
+  "no ui" until the shop panel exists. Diegetic first: the chest / locker / shack LEDs already carry their numbers.
+- **P4-LW-39 (LunchWarsMode.Client.cs + the 31 audio/lw_* banks).** The sounds are named in the relays (`sfx:<ev>`
+  and `cue:<ev>` in `Relays`); lunch_sound needs the banks.
+- Also open (not PC-only): the TOY_MODELS models and the camp / pet looks (boxes for now), Build.Paint / Banner text,
+  lunch_combat and lunch_jungle as PlayMode labs (their rules are golden-checked in Core), lunch_settings, bots_lunch /
+  bots_off_lunch / walls_lunch / unstuck_lunch (shared S-LAB rows). Bot casts in the 130 s lunch lab are 8 against
+  Godot's 23 (attacks 126 vs 151): worth a look when tuning (the bots cast through `BotCast`, not inputs).
 
 **Size:** 46 cards: 19 S, 26 M and 1 M exporter. 35 are PC-ok. That is roughly 11,000 C# lines: Core about 5,000 (27
 cards), Unity mode, UI and feel about 4,500, tests about 1,500.
