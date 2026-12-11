@@ -195,7 +195,7 @@ namespace SmuckoDome.Modes.Paintball
         }
 
         /// <summary>paintball.gd:2408-2468: everyone's marker on their body (swapped with the weapon, hidden when out).</summary>
-        void TickGuns()
+        void TickGuns(double dt)
         {
             if (!Build.Draws)
                 return;
@@ -217,7 +217,23 @@ namespace SmuckoDome.Modes.Paintball
                     _gunGos[p.Eid] = g;
                 }
                 bool isOut = st != null && (st.Fl & 1) != 0;
-                g.Go.SetActive(st != null && !isOut && p.Knocked <= 0.0);
+                // rig part (c): the two-handed hold (pb_grip.gd) and BIG HEAD (_scale_head) on a body with a character rig
+                PbGrip? grip = null;
+                if (p.Rig != null)
+                {
+                    grip = p.GetComponent<PbGrip>() ?? p.gameObject.AddComponent<PbGrip>();
+                    grip.Body = p;
+                    grip.Gun = g.Go.transform;
+                    grip.Kind = wid;
+                    bool shown = st != null && !isOut && (p.NetFlags & 1) == 0;
+                    grip.Active = shown && p.Knocked <= 0.0;
+                    double want = Math.Asin(Math.Clamp(st != null ? st.Ay : 0.0, -1.0, 1.0));
+                    if (kv.Key == Game.Net.MyId && Gs.RigImpl != null)
+                        want = Math.Asin(Math.Clamp(Gs.RigImpl.Aim().Y, -1.0, 1.0));   // my own: the camera, no lag
+                    grip.Pitch = GdMath.Lerp(grip.Pitch, want, Math.Clamp(dt * 14.0, 0.0, 1.0));
+                    grip.HeadWant = p.Team >= 0 && p.Team < 2 && C.ClHeads[p.Team] ? PbGrip.BigHead : 1.0;
+                }
+                g.Go.SetActive(st != null && !isOut && (p.Knocked <= 0.0 || grip == null));   // (knocked flat: the marker is out of your hands)
                 bool crouch = st != null && (st.Fl & 4) != 0 && !isOut;
                 g.Go.transform.localPosition = new Vec3(0.36f, crouch ? -0.05f : 0.28f, -0.32f).ToUnity();
                 // paintball.gd:2458-2465: the crouch pose through the body's anim_override (taken off when standing)
@@ -262,7 +278,7 @@ namespace SmuckoDome.Modes.Paintball
                 }
             }
             TickFlights(dt);
-            TickGuns();
+            TickGuns(dt);
             if (Game.IsServer && ((GameSession)Game).Sampler == null && ((GameSession)Game).LocalBot == null)
                 PbLocal(PoseB);   // (a hand-ticked host has no input sampler: its marker still runs, for the labs' poses)
             LocalShooter(dt);

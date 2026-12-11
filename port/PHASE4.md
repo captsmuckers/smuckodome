@@ -1952,7 +1952,7 @@ data (spawn/deck points, nav nodes) has to be dumped by the exporter from each m
 | pb_bots.gd 17-235, 347-373, 411-445 | `think`, `_go`, `_los` (ray 351), `_toward`, `_hover`, `_heckle` | PC PB-18 |
 | pb_ui.gd 1-497 | HUD canvas: crosshair, hitmarker, hurt, numbers, health, ammo, top, feed, board | PC PB-19 (S-UI-MODE) |
 | pb_map.gd, maps/pb_kit.gd, maps/{backyard,culdesac,park,site,mall}.gd | code-built levels | PC PB-10, PB-11 |
-| pb_grip.gd 1-95 | marker grip IK | S-SHOOT / phase-3 IK (INVENTORY C) |
+| pb_grip.gd 1-95 **DONE** (PC rig c3: Modes/Paintball/PbGrip.cs on the rig's bones via RigIk.IkWorld; BIG HEAD scales the Head bone; PaintballMode.TickGuns drives both; CharacterRigTests.PbGripOnRealBones) | marker grip IK | S-SHOOT / phase-3 IK (INVENTORY C) |
 
 **Shared pieces used:** S-SHOOT (marker shots, lag comp, local shot, recoil), S-FW (teams, players, unstuck), S-BTN (bucket
 hold, LED), S-BLD (maps), S-PROP (balloons, crates, hedges), S-FX (poof/splash/boom), S-AUD (pnt_* events), S-UI-MODE

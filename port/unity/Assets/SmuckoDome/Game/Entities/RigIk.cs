@@ -55,21 +55,29 @@ namespace SmuckoDome.Game.Entities
         /// the pole (a skeleton-space direction). The reach is clamped to [|l1 - l2| + 0.02, 0.995 (l1 + l2)] skeleton units.</summary>
         public static void Ik(CharacterRig rig, Transform a, Transform b, Transform c, Vec3 targetSkel, Vec3 poleSkel)
         {
+            float l1 = (b.position - a.position).magnitude, l2 = (c.position - b.position).magnitude;
+            float unit = rig.Model.lossyScale.y;   // (metres per skeleton unit)
+            IkWorld(a, b, c, ToWorld(rig, targetSkel), Dir(rig, poleSkel), Mathf.Abs(l1 - l2) + 0.02f * unit, 0.995f, rig.Model.right);
+        }
+
+        /// <summary>Two-bone IK in world space: the end bone's origin reaches the target (its distance clamped to [minD,
+        /// maxF (l1 + l2)]), the middle joint bends toward the pole (a world direction). climb_pose.gd _ik, pb_grip.gd _ik.</summary>
+        public static void IkWorld(Transform a, Transform b, Transform c, Vector3 target, Vector3 pole, float minD, float maxF, Vector3? side = null)
+        {
             Vector3 pa = a.position, pb = b.position, pc = c.position;
             float l1 = (pb - pa).magnitude, l2 = (pc - pb).magnitude;
             if (l1 < 1e-5f || l2 < 1e-5f)
                 return;
-            float unit = rig.Model.lossyScale.y;   // (metres per skeleton unit)
-            var target = ToWorld(rig, targetSkel);
             var to = target - pa;
-            float d = Mathf.Clamp(to.magnitude, Mathf.Abs(l1 - l2) + 0.02f * unit, (l1 + l2) * 0.995f);
+            float d = Mathf.Clamp(to.magnitude, minD, (l1 + l2) * maxF);
             var u = to.magnitude > 1e-5f ? to.normalized : Vector3.down;
             float ca = Mathf.Clamp((l1 * l1 + d * d - l2 * l2) / (2f * l1 * d), -1f, 1f);
             float sa = Mathf.Sqrt(1f - ca * ca);
-            var pole = Dir(rig, poleSkel);
+            pole = pole.sqrMagnitude > 1e-12f ? pole.normalized : Vector3.down;
             var v = pole - u * Vector3.Dot(pole, u);
+            var sd = side ?? Vector3.right;
             if (v.sqrMagnitude < 1e-10f)
-                v = Vector3.Cross(u, Mathf.Abs(Vector3.Dot(u, rig.Model.right)) < 0.9f ? rig.Model.right : Vector3.up);
+                v = Vector3.Cross(u, Mathf.Abs(Vector3.Dot(u, sd)) < 0.9f ? sd : Vector3.up);
             v = v.normalized;
             var b2 = pa + (u * ca + v * sa) * l1;
             var c2 = pa + u * d;

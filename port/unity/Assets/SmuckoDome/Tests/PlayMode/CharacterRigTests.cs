@@ -210,6 +210,81 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>Rig part (c): Paintball's two-handed hold (pb_grip.gd) and BIG HEAD (paintball.gd _scale_head) on the real
+        /// bones. The gun sits off the right shoulder along the aim (Godot's SEAT, recomputed here), the right hand on its
+        /// grip and the left on the foregrip (within 1 cm, or at the 0.999 clamp toward it), the pitch clamped to 55
+        /// degrees; the head eases to 2.6x at 4 a second and back.</summary>
+        [Test]
+        public void PbGripOnRealBones()
+        {
+            var rig = Make("character-male-b", out var root);
+            try
+            {
+                var gun = new GameObject("gun").transform;
+                gun.SetParent(root.transform, false);
+                var fwd = new System.Numerics.Vector3(0, 0, -1);   // (the body's facing, Godot space: the holder isn't turned)
+                var res = new List<string>();
+                foreach (var (kind, pitch) in new[] { ("marker", 0.2), ("slugger", -0.3), ("splatter", 1.5) })
+                {
+                    var sh = rig.Bone("RightArm")!.position;
+                    float ReachOf(string s) => ((rig.Bone(s + "ForeArm")!.position - rig.Bone(s + "Arm")!.position).magnitude
+                        + (rig.Bone(s + "Hand")!.position - rig.Bone(s + "ForeArm")!.position).magnitude) * 0.999f;
+                    float reachR = ReachOf("Right"), reachL = ReachOf("Left");
+                    var r = SmuckoDome.Modes.Paintball.PbGrip.Apply(rig, gun, fwd, pitch, kind)!.Value;
+                    double p = System.Math.Clamp(pitch, -55.0 * System.Math.PI / 180.0, 55.0 * System.Math.PI / 180.0);
+                    var dir = new Vector3(0, (float)System.Math.Sin(p), (float)System.Math.Cos(p));   // (Unity: forward +Z)
+                    var right = new Vector3(1, 0, 0);   // (the body's right, Unity +X)
+                    var seat = SmuckoDome.Modes.Paintball.PbGrip.Seat;
+                    var at = sh + right * seat.X + Vector3.up * seat.Y + dir * seat.Z;
+                    Assert.Less((gun.position - at).magnitude, 0.001f, kind + ": the gun off the right shoulder along the aim");
+                    Assert.Greater(Vector3.Dot(gun.forward, dir), 0.9999f, kind + ": pointing where you aim");
+                    var hold = SmuckoDome.Modes.Paintball.PbGrip.HoldOf(kind);
+                    Vector3 W(System.Numerics.Vector3 l) => gun.TransformPoint(new Vector3(l.X, l.Y, -l.Z));   // (gun-local Godot, -Z the barrel)
+                    float eR = 0f, eL = 0f;
+                    foreach (var (side, tgt, reach) in new[] { ("Right", W(hold.Grip), reachR), ("Left", W(hold.Fore), reachL) })
+                    {
+                        var a0 = rig.Bone(side + "Arm")!.position;
+                        var end = rig.Bone(side + "Hand")!.position;
+                        float want = (tgt - a0).magnitude, err = (end - tgt).magnitude;
+                        if (want <= reach)
+                            Assert.Less(err, 0.01f, kind + ": the " + side + " hand on its grip");
+                        else
+                        {
+                            Assert.AreEqual(reach, (end - a0).magnitude, 0.002f, kind + ": the " + side + " arm at full stretch toward its grip (pb_grip's 0.999 clamp)");
+                            Assert.Greater(Vector3.Dot((end - a0).normalized, (tgt - a0).normalized), 0.999f);
+                        }
+                        if (side == "Right") eR = Mathf.Max(0f, want - reach); else eL = Mathf.Max(0f, want - reach);
+                    }
+                    res.Add(GdFormat.F("%s p %.2f right_short_cm %.1f left_short_cm %.1f", kind, p, (double)eR * 100.0, (double)eL * 100.0));
+                }
+                // pb_grip.gd HOLD, per weapon (gun-local, -Z the barrel)
+                Assert.AreEqual(new System.Numerics.Vector3(0, -0.12f, 0.15f), SmuckoDome.Modes.Paintball.PbGrip.HoldOf("slugger").Grip);
+                Assert.AreEqual(new System.Numerics.Vector3(0, -0.09f, -0.24f), SmuckoDome.Modes.Paintball.PbGrip.HoldOf("slugger").Fore);
+                Assert.AreEqual(new System.Numerics.Vector3(0, -0.12f, 0.12f), SmuckoDome.Modes.Paintball.PbGrip.HoldOf("splatter").Grip);
+                Assert.AreEqual(new System.Numerics.Vector3(0, -0.1f, -0.17f), SmuckoDome.Modes.Paintball.PbGrip.HoldOf("splatter").Fore);
+                Assert.AreEqual(new System.Numerics.Vector3(0, -0.11f, 0.12f), SmuckoDome.Modes.Paintball.PbGrip.HoldOf("marker").Grip);
+                Assert.AreEqual(new System.Numerics.Vector3(0, -0.08f, -0.2f), SmuckoDome.Modes.Paintball.PbGrip.HoldOf("marker").Fore);
+                var grip = root.AddComponent<SmuckoDome.Modes.Paintball.PbGrip>();
+                grip.HeadWant = SmuckoDome.Modes.Paintball.PbGrip.BigHead;
+                for (int i = 0; i < 15; i++)
+                    grip.ScaleHead(rig, 1.0 / 60.0);
+                float half = rig.Bone("Head")!.localScale.x;
+                for (int i = 0; i < 30; i++)
+                    grip.ScaleHead(rig, 1.0 / 60.0);
+                Assert.AreEqual(2.6f, rig.Bone("Head")!.localScale.x, 1e-4, "BIG HEAD: 2.6x");
+                Assert.AreEqual(1.0f + 4f * 0.25f, half, 1e-3, "easing at 4 a second (a quarter second: 1 + 1)");
+                grip.HeadWant = 1.0;
+                for (int i = 0; i < 60; i++)
+                    grip.ScaleHead(rig, 1.0 / 60.0);
+                Assert.AreEqual(1.0f, rig.Bone("Head")!.localScale.x, 1e-4, "and back");
+                Debug.Log("PCLAB rig_pb_grip " + string.Join(" | ", res) + GdFormat.F(" | head_at_0.25s %.2f", (double)half));
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
         [Test]
         public void PlayerAnimDrivesTheClips()
         {
