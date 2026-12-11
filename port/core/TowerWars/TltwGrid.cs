@@ -27,25 +27,42 @@ namespace SmuckoDome.Core.TowerWars
         /// <summary>team_line_tower_wars.gd:280-281 _lane_x: the world x of yard L's middle.</summary>
         public static double LaneX(int lane)
         {
-            throw new NotImplementedException();
+            // L / MAX_LANES and L % MAX_LANES are int math; the rest is double.
+            return F(lane / MaxLanes) * (Street + Pitch * (lane % MaxLanes + 0.5));
         }
 
         /// <summary>team_line_tower_wars.gd:284-285 _cell_xz: the world (x, z) of cell ci of yard L.</summary>
         public static Vector2 CellXz(int lane, int ci)
         {
-            throw new NotImplementedException();
+            // GDScript computes in double and stores into the 32-bit Vector2: cast to float once.
+            double x = LaneX(lane) + (ci % Cols - 3) * Cell;
+            double z = GridTop + (ci / Cols + 0.5) * Cell;
+            return new Vector2((float)x, (float)z);
         }
 
         /// <summary>team_line_tower_wars.gd:294-302 _lane_at: the yard under a world x (or -1).</summary>
         public static int LaneAt(double x)
         {
-            throw new NotImplementedException();
+            // x = -0.0: -0.0 < 0.0 is false, so t = 1 (same as GDScript).
+            int t = x < 0.0 ? 0 : 1;
+            double ax = Math.Abs(x) - Street;
+            if (ax < 0.0)
+                return -1;
+            int i = (int)(ax / Pitch);   // truncates toward zero; ax >= 0 here, so this is floor
+            if (i >= MaxLanes)
+                return -1;
+            return t * MaxLanes + i;
         }
 
         /// <summary>team_line_tower_wars.gd:306-311 _ci_at: the grid cell of yard L under a world point (or -1).</summary>
         public static int CiAt(int lane, double x, double z)
         {
-            throw new NotImplementedException();
+            // int(floor(v)): floor first, then truncate (points left of the grid floor to -1, not 0).
+            int c = (int)Math.Floor((x - LaneX(lane)) / Cell + 3.5);
+            int r = (int)Math.Floor((z - GridTop) / Cell);
+            if (c < 0 || c >= Cols || r < 0 || r >= Rows)
+                return -1;
+            return r * Cols + c;
         }
     }
 }

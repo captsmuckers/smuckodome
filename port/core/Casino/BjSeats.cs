@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using SmuckoDome.Core.Gd;
 
 namespace SmuckoDome.Core.Casino
 {
@@ -27,37 +28,55 @@ namespace SmuckoDome.Core.Casino
         /// <summary>blackjack.gd:69-70 _ang: place i's angle round the table, radians.</summary>
         public static double Ang(int i)
         {
-            throw new NotImplementedException();
+            return GdMath.DegToRad(Ang0 + i * AngStep);
         }
 
         /// <summary>blackjack.gd:74-76 seat_pos: where you stand to play place i (on the floor).</summary>
         public static Vector3 SeatPos(int i)
         {
-            throw new NotImplementedException();
+            double a = Ang(i);
+            Vector3 dir = new Vector3((float)Math.Cos(a), 0, (float)Math.Sin(a));
+            return CasinoLayout.C + (Bj + dir * (float)(BjR + 0.85));
         }
 
         /// <summary>blackjack.gd:80-82 spot: where seat i's cards lie (on the felt).</summary>
         public static Vector3 Spot(int i)
         {
-            throw new NotImplementedException();
+            double a = Ang(i);
+            Vector3 dir = new Vector3((float)Math.Cos(a), 0, (float)Math.Sin(a));
+            return CasinoLayout.C + (Bj + dir * (float)SpotR) + new Vector3(0, (float)Top, 0);
         }
 
         /// <summary>blackjack.gd:118-123 con_frame.</summary>
         public static BjConFrame ConFrame(int i)
         {
-            throw new NotImplementedException();
+            double a = Ang(i);
+            Vector3 o = new Vector3((float)Math.Cos(a), 0, (float)Math.Sin(a));
+            double t = GdMath.DegToRad(Tilt);
+            Vector3 up = new Vector3(0, 1, 0);
+            return new BjConFrame(
+                CasinoLayout.C + Bj + o * (float)ConR + new Vector3(0, 1.0f, 0),
+                o * (float)Math.Sin(t) + up * (float)Math.Cos(t),
+                o * (float)Math.Cos(t) - up * (float)Math.Sin(t),
+                new Vector3((float)Math.Sin(a), 0, (float)-Math.Cos(a)),
+                o);
         }
 
         /// <summary>blackjack.gd:127-128 on_con: a point on a console: u along it toward the player, z to the player's left.</summary>
         public static Vector3 OnCon(BjConFrame f, double u, double z)
         {
-            throw new NotImplementedException();
+            return f.C + f.D * (float)u - f.Right * (float)z;
         }
 
         /// <summary>blackjack.gd:109-113 total_pos: the floating total by hand i (i &gt;= Seats: Grandma's).</summary>
         public static Vector3 TotalPos(int i)
         {
-            throw new NotImplementedException();
+            if (i >= Seats)
+                return CasinoLayout.C + (Bj + new Vector3(0, (float)(Top + 0.004), -0.3f));
+            Vector3 o = Spot(i);
+            Vector3 flat = new Vector3(1, 0, 1);
+            return new Vector3(0, (float)(CasinoLayout.C.Y + Top + 0.004), 0)
+                + (o + GdVec.Normalized((o - (CasinoLayout.C + Bj)) * flat) * 0.52f) * flat;
         }
     }
 }
