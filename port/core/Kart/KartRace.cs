@@ -20,7 +20,7 @@ namespace SmuckoDome.Core.Kart
     public sealed class KartBoostState
     {
         public const double BoostPowDefault = 1.3;   // kart_drive.gd:39 BOOST_POW
-        public double BoostT, BoostPow = BoostPowDefault, BogT, Dir, Top, BaseTop;
+        public double BoostT, BoostPow = BoostPowDefault, BogT, Dir, Top, BaseTop, YawW, Charge;
         public bool Drift, Gnd;
         public int Lvl;
         public KartBoostState(double top) { Top = top; BaseTop = top; }
@@ -46,6 +46,14 @@ namespace SmuckoDome.Core.Kart
         public int KinB;
         public double KinT = -9.0;
         public bool Rocket;
+        // ---- the CPU driver (KartBot: kart_race.gd route, narrow, route_i, sc_take, lane, bot_t, prev_b, bot_hop_cd, _sk, inp)
+        public List<Vector2> Route = new List<Vector2>();
+        public List<bool> Narrow = new List<bool>();
+        public List<bool> ScTake = new List<bool>();
+        public int RouteI, PrevB;
+        public double Lane, BotT = 2.0, BotHopCd;
+        public double? Sk;
+        public KartBotInput Inp;
     }
 
     /// <summary>What the race needs from the mode around it (the sounds, the announcements, the roster).</summary>
@@ -70,6 +78,8 @@ namespace SmuckoDome.Core.Kart
         bool HasBody(int pid);
         /// <summary>Records.record_stats(game, mode): a cup race's records go in before the next race.</summary>
         void RecordStats();
+        /// <summary>bot_brain.gd skill(pid) (Core Bots.Skill: the roster's "skill", else the hashed one).</summary>
+        double BotSkill(int pid);
     }
 
     /// <summary>

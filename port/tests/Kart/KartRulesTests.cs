@@ -39,6 +39,7 @@ namespace SmuckoDome.Core.Tests.Kart
             public bool InRoster(int pid) => Roster.Contains(pid);
             public bool HasBody(int pid) => false;
             public void RecordStats() { }
+            public double BotSkill(int pid) => 0.75;
         }
 
         static double[] V3(Vector3 v) => new double[] { v.X, v.Y, v.Z };
