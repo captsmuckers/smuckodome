@@ -100,14 +100,13 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest] public IEnumerator Tug2v3() => Run("tug_2v3", 30, m => Assert.AreEqual(new long[] { 1, 0 }, Pts(m)));
         [UnityTest] public IEnumerator Tug1v1() => Run("tug_1v1", 30, m => Assert.AreEqual(new long[] { 1, 0 }, Pts(m)));
         [UnityTest] public IEnumerator TugBalloon() => Run("tug_balloon", 15, m => Assert.AreEqual(1L, m.Soaks.Get(1, 0)));
-        /// <summary>tug_tape (Godot this PC, 4 identical runs: taped 1.53 s, BLUE keeps hold, torn 5.85 s, flag_x 0.3). Unity: the
-        /// same tape at 1.53 s, but the rope chain lies 0.1-0.2 m further -z, its free tail curls under BLUE's dummy, rolling
-        /// on it flings the dummy 2.6 -> 19 m/s (dv > 9 knocks: the rope drops), so the heaves never tear it. A documented
-        /// rope-chain gap (PHASE2.md "Physics parity batch"; first lead: pin-joint stiffness). This checks the taping.</summary>
-        [UnityTest] public IEnumerator TugTape() => RunAny("tug_tape", 20, m =>
+        /// <summary>tug_tape (Godot this PC, 4 identical runs: taped 1.53 s, BLUE keeps hold, torn 5.85 s, held 349 frames,
+        /// gap 0.91, flag_x 0.3). Unity (rope at PhysX's default solver iterations, Rope.cs): taped 1.53, torn 5.85, held 350,
+        /// gap 0.91; flag_x -0.77 (the hauler doesn't slide round RED's stump: PHASE2.md "Physics parity batch").</summary>
+        [UnityTest] public IEnumerator TugTape() => Run("tug_tape", 20, m =>
         {
-            Assert.IsTrue(m.LabM.Has("taped_at"), "RED taped the rope to its stump");
-            Assert.AreEqual(1.53, Convert.ToDouble(m.LabM["taped_at"]), 0.1, "at Godot's moment");
+            Assert.AreEqual(1.53, Convert.ToDouble(m.LabM["taped_at"]), 0.1, "taped at Godot's moment");
+            Assert.AreEqual(5.85, Convert.ToDouble(m.LabM["torn_at"]), 1.0, "torn by BLUE's heaves near Godot's moment");
             Assert.Less(Convert.ToDouble(m.LabM["max_seg_gap"]), 1.5, "the rope held together");
         });
         [UnityTest] public IEnumerator TugBots() => Run("tug_bots", 260, m => Assert.GreaterOrEqual(m.LabThrows, 1));

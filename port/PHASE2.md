@@ -646,12 +646,23 @@ These answer every **verify** above; file:line refer to the FishNet package root
     where Godot creates overlap on purpose (a respawn, a bought / spawned prop into a full bucket), or re-baseline those
     labs once against Godot with the global cap. **Hut recliners: not a gap.** Godot's siege_hut is not repeatable: hp
     94.4 (the PC, once), 9.0, 0.0, 0.0 (VM), hut_left 6 / 0 / 0; Unity hp 15.4, hut_left 6 is inside that spread.
-  - **TugTape: open.** Traced both (rope segments, the host and the BLUE dummy every 0.1 s). Not pin stiffness: Unity's
-    pins stay <= 0.81 m apart with Rope.Project off as well (RopeStretch 9: identical run), Godot's stretch to 0.91. The
-    first divergence is the host's haul walk in the first second (Godot 2.27 m/s and 0.45 m drift toward the rope;
-    Unity 1.9 m/s, 0.1 m), then BLUE's dummy (Unity z -0.66 vs -0.48 at 1.0 s) climbs onto the rope tail (y 0.85 ->
-    1.08 by 1.7 s) and is flung (18 m/s). Next lead: the haul grip spring and its 0.5 reaction on the hauler
-    (player.gd:1597-1599) against PlayerBody.Hands, not the joints.
+  - **TugTape: closed (VM, 2026-12-10): the rope's solver iterations.** Traced the hauler per tick in both engines
+    (Godot headless --fixed-fps 60 on LAB_PORT 7871; position, velocity, walk push, grip spring, leash, the _unwall rays
+    and, in Unity, the contact impulses). Identical to 1 mm and 0.01 m/s for 36 ticks. First divergence, tick 37
+    (0.617 s): the host walks into rope segment E5 (the neighbour of the one he holds, which has the grab's collision
+    exception): Godot loses 0.36 m/s of vz that tick, Unity 0.98 m/s (impulse 46 N s from a 4 kg segment). PhysX
+    solves an island at its bodies' highest solver count and Rope.cs gave the segments 40 / 12 (for the old tug_8v8
+    gap guard), so the chain answered like a far heavier body; the walk stalled at z -0.59, BLUE's dummy later rolled
+    onto the tail and was knocked off, and the tape never tore. With PhysX's defaults (6 / 1) ticks 37-39 match Godot
+    (vz -2.84 / -2.32 / -1.95 vs -2.79 / -2.32 / -1.96) and tug_tape passes: taped 1.53, torn 5.85, held 350 frames, gap
+    0.91, on_beat 3 (Godot 1.53 / 5.85 / 349 / 0.91 / 3). The other Tug labs move to or toward Godot (tug_even max
+    |flag| 0.06, was 0.23, Godot 0.02; tug_1v1 drift 0.02, was 0.06, Godot 0.01; tug_bots RED 2-0, rope_share 0.76, was
+    2-1 / 0.66, Godot 2-0 / 0.77; balloon thrown 7.91 m at 2.93 s, Godot 7.95 / 2.92; tug_8v8 gap 0.97, holding 16).
+    Left over (not chased): from tick 38 Godot's contact with E5 also shoves the host +x (vx 0.31 by 0.67 s, Unity 0.03:
+    the segment is Jolt's CylinderShape3D, Unity's a convex hull of the cylinder mesh), so Godot's _unwall middle ray
+    grazes RED's stump at 0.70 s and he slides round it (x drift 0.45 m, haul 2.15 m in the first second); Unity's ray
+    misses, he stays against the rope (drift 0.12 m, 1.74 m). Hence flag_x -0.77 vs 0.3 and flag_move_while_taped 0.08
+    vs 0.42 (both under the lab's 1.0).
   - **Bridge3v3: open (a bot jam, contact dynamics).** Traced both. BLUE's third piece: bot 900 carries it to the slot's
     stand spot (7.2, CANAL+1.3) while 904 (nothing left to fetch at first, walking to the pile) is pinned on that spot
     between 900's plank and 902. Godot has the same jam and it clears at 8.3 s when 904 is shoved behind 900 (third

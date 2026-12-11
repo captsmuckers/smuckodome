@@ -29,10 +29,14 @@ namespace SmuckoDome.Game.World
         /// <summary>Where each taped segment sits relative to its anchor (anchor, local offset): Project holds it there.</summary>
         readonly Dictionary<int, (EntityBase Anchor, Vec3 Local)> _tapePose = new Dictionary<int, (EntityBase, Vec3)>();
 
-        // TUNE: PhysX values (Godot's Jolt pins need none): solver iterations on the segments, so a chain pulled by
-        // 16 players stays within the tug_8v8 gap guard.
-        public int SolverIterations = 40;
-        public int SolverVelocityIterations = 12;
+        // TUNE: PhysX values: the segments' solver iterations, PhysX's defaults (6 / 1). They were 40 / 12 for the
+        // tug_8v8 gap guard, but PhysX solves a whole island at its bodies' highest count, so a player touching the
+        // chain met a rope that answered like a much heavier body: tug_tape's hauler, walking into the segment next to
+        // the one he holds, lost 1.0 m/s in one tick (Godot 0.36, the defaults 0.30; traced per tick 2026-12-10), the
+        // walk stalled, BLUE's dummy rolled onto the tail and was knocked off, and the tape never tore. With the
+        // defaults tug_tape tears at Godot's 5.85 s and every Tug lab is as close to Godot or closer (8v8 gap 0.97).
+        public int SolverIterations = 6;
+        public int SolverVelocityIterations = 1;
 
         /// <summary>Spawn <paramref name="n"/> segments from <paramref name="first"/> along <paramref name="dir"/>,
         /// <paramref name="segLen"/> apart (centre to centre), with the data <paramref name="dataOf"/>(i), and pin
