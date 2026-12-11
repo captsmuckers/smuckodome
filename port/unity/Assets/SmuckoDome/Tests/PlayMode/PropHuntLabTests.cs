@@ -76,7 +76,38 @@ namespace SmuckoDome.Tests.PlayMode
         // (900 s of game time ticked by hand: ~30 s alone, past the default 180 s UnityTest timeout when the machine is
         // loaded. The timeout is wall-clock; the lab's own bound is maxSecs of game time.)
         [UnityTest, Timeout(900000)] public IEnumerator PhMatch() => Run("ph_match", 900);
-        [UnityTest, Timeout(900000)] public IEnumerator PhBotsLab() => Run("ph_bots", 900);
+        /// <summary>ph_bots, made deterministic (it failed once in a full run with 0 hunter balls and passed alone). Three
+        /// things changed between runs, none of them the character rig (CharacterRig is never built in -batchmode):
+        /// - the houses: ph_bots is a seeded lab, so every run drew a random match seed from the clock (some houses give the
+        ///   hunters no lukewarm prop within throwing range all match). PH_SEED (level_seed.gd's forced rule) fixes it: 11;
+        /// - the bots' skills: BotRules' salt is drawn once per process from the session's global random, by whichever
+        ///   test runs bots first (a full run: another mode), which also shifts every later draw;
+        /// - who is IT: RoundMachine.ItTurns (round_mode.gd's static it_turns) remembers earlier Prop Hunt labs.
+        /// Seeded() resets the last two as a new server process would. Three runs in one process and one alone gave the same
+        /// match: r1 4 balls, r2 0, r3 2 (6 in all), 8 tags, 4 wrong grabs. The assertion is unchanged.</summary>
+        [UnityTest, Timeout(900000)] public IEnumerator PhBotsLab() => Seeded(PhBotsSeed, Run("ph_bots", 900));
+        public const string PhBotsSeed = "11";
+
+        /// <summary>Run a lab as a fresh server process would: the house seed forced through PH_SEED, no bot skill salt drawn yet,
+        /// nobody IT yet (PH_SEED and the IT turns are put back after; the salt is drawn afresh by the next bots).</summary>
+        static IEnumerator Seeded(string seed, IEnumerator lab)
+        {
+            string? old = Environment.GetEnvironmentVariable("PH_SEED");
+            Environment.SetEnvironmentVariable("PH_SEED", seed);
+            SmuckoDome.Core.Bots.BotRules.ResetSalt();   // (a fresh server process: the skill salt is drawn in this lab)
+            var turns = SmuckoDome.Core.Modes.RoundMachine.ItTurns;
+            SmuckoDome.Core.Modes.RoundMachine.ItTurns = new GdDict<string, long>();   // (nobody has been IT yet in this process)
+            try
+            {
+                while (lab.MoveNext())
+                    yield return lab.Current;
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("PH_SEED", old);
+                SmuckoDome.Core.Modes.RoundMachine.ItTurns = turns;
+            }
+        }
 
         /// <summary>P4-PH-05 wired (Core PhBots.PropInput, master 79e98bf3): ph_match's 7 bots + the host (8 players); by the release every prop bot has walked to a cluster, disguised as one more of it and locked (Godot
         /// ph_match: 19 disguises in 3 rounds of 6 props). The hunter bots (PH-06) still stand still, so the round isn't played
