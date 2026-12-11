@@ -64,6 +64,10 @@ namespace SmuckoDome.App.Lobby
         public RouletteTable Roulette = null!;
         /// <summary>Backyard craps in the Back Room (P4-CAS-29).</summary>
         public CrapsTable Craps = null!;
+        /// <summary>EARL'S bar and the Buzz meter (P4-CAS-38 / 39).</summary>
+        public BarTable Bar = null!;
+        /// <summary>Client: what I hold from the bar (1 a drink, 2 a scratcher, 3 an empty mug; 0 nothing): the key chip.</summary>
+        public int MyMug;
         /// <summary>The karaoke stage (P4-CAS-25).</summary>
         public StageTable Stage = null!;
         /// <summary>The back poker table (P4-CAS-37).</summary>
@@ -93,6 +97,8 @@ namespace SmuckoDome.App.Lobby
             AddTable(Roulette);
             Craps = new CrapsTable();
             AddTable(Craps);
+            Bar = new BarTable();
+            AddTable(Bar);
             Blackjack = new BlackjackTable();
             AddTable(Blackjack);
             Stage = new StageTable();
@@ -239,7 +245,27 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>bar.gd level_of: how drunk this player is (0 sober .. 3 wasted; the bar sets it, CAS-38).</summary>
-        public int DrunkLevel(int pid) => 0;
+        public int DrunkLevel(int pid) => Bar != null ? Bar.LevelOf(pid) : 0;
+
+        /// <summary>casino.gd voice_fx (lobby.gd:979): the bar's drunk voices ("" = the default).</summary>
+        public string VoiceFx(int pid) => Bar != null ? Bar.VoiceFx(pid) : "";
+
+        /// <summary>casino.gd:1012-1021 throw_out: Uncle Rick 86's you (BOUNCE_TIME s), up the stairs with a shove.</summary>
+        public void ThrowOut(IPlayer p, string why)
+        {
+            int pid = p.PeerId;
+            Store.Banned[pid] = BounceTime;
+            Area.GoOut(p);
+            Area.SendBan(pid);
+            p.ApplyCentralImpulse(new Vec3(0, 4.0f, 5.0f) * p.Mass);
+            if (p is PlayerBody pb)
+                pb.Knock(1.5);
+            PopHead(pid, "86'd!", PopRed, 1.4, true);   // (everyone sees it; the why goes to the log)
+            ThrownOut++;
+            Debug.Log("casino: Uncle Rick threw " + p.PName + " out (" + why + ")");
+            Game.Sfx("oof", Outside, 1.2, 0.8);
+        }
+        public int ThrownOut;
 
         public int PressedOf(int pid) => _pressed.Get(pid, 0);
         public int ButtonsOf(int pid) => _held.Get(pid, 0);

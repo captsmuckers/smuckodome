@@ -403,6 +403,9 @@ namespace SmuckoDome.Tests.PlayMode
                 o.Add("roulette");
             if (CrapsTable.AtConsole(pos) >= 0)
                 o.Add("craps");
+            var dd = pos - L.C;
+            if (Math.Abs(dd.X - CasinoRoom.PatronX) < 0.5f && dd.Z > BarTable.RailZ(0) - 0.4f && dd.Z < BarTable.RailZ(BarTable.RailCount - 1) + 0.4f && dd.Y < 2.0f)
+                o.Add(Math.Abs(pos.Z - BarTable.BellSpot().Z) < 0.39f ? "bar_bell" : "bar_drink");
             for (int i = 0; i < BjSeats.Seats; i++)
             {
                 var d = pos - BjSeats.SeatPos(i);
@@ -425,7 +428,7 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         /// <summary>casino_layout's areas in Godot (headless, the same grid), for the zones ported.</summary>
-        static readonly Dictionary<string, long> GodotAreas = new Dictionary<string, long> { ["slots"] = 960, ["blackjack"] = 660, ["poker"] = 676, ["roulette"] = 416, ["craps"] = 192 };
+        static readonly Dictionary<string, long> GodotAreas = new Dictionary<string, long> { ["slots"] = 960, ["blackjack"] = 660, ["poker"] = 676, ["roulette"] = 416, ["craps"] = 192, ["bar_bell"] = 80, ["bar_drink"] = 590 };
 
         /// <summary>casino_layout (casino_lab.gd:1547-1660): the room's walkways, 2 m wide lanes with nothing solid from the
         /// knees to over your head (the Rec Room archway, the Back Room doorway and its run past the craps pit, the north-east
@@ -588,7 +591,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// at them: they don't move, aren't knocked, stay in their machine, the reels keep what they rolled and the spin pays
         /// exactly that. A frozen crate between my eye and my keypad doesn't block a press (props never do); a jackpot's spray
         /// is the winner's alone (a bot walking over every chip banks none; the teardown credits the winner). Stepping out makes
-        /// them slappable again (the control). The scratcher step comes with the bar (CAS-38).</summary>
+        /// them slappable again (the control). A scratcher is its buyer's alone (a thief can't grab it or scratch it).</summary>
         [UnityTest]
         public IEnumerator FairTouch() => Run("casino_fair_touch", 9, (lab, gs, y, me) =>
         {
@@ -688,6 +691,20 @@ namespace SmuckoDome.Tests.PlayMode
                 c.Btn.LabResetRate(1);
                 m["crate_press"] = c.Btn.Press(1, "slots", "m" + slot + ".kC");
                 gs.Despawn(crate.Eid);
+                // a scratcher is its buyer's: a thief can't grab it or scratch it
+                var thief0 = (PlayerBody)gs.PlayersByPeer[952];
+                var card = c.Bar.SpawnCard(1, thief0.Position + new Vec3(0, -0.2f, 0), 1f, thief0.Position.Z - L.C.Z);
+                m["card_touch_only"] = GdVar.Int(card.Meta.Get("touch_only", 0L));
+                card.Velocity = Vec3.Zero;
+                card.Teleport(thief0.Position + new Vec3(0, -0.4f, 0) + thief0.AimFlat * 0.5f);
+                thief0.Scripted = true;
+                m["thief_picks_card"] = thief0.LabGrabCandidate() == card;
+                thief0.Scripted = false;
+                long tc0 = c.ChipsOf(952);
+                for (int k = 0; k < 3; k++)
+                    c.Bar.Scratch(thief0, card);
+                m["thief_scratched"] = (long)c.Bar.Cards[card.Eid].Shown;
+                m["thief_chips"] = c.ChipsOf(952) - tc0;
                 // a jackpot's spray is the winner's
                 S.Spray.Clear();
                 var winner = (PlayerBody)gs.PlayersByPeer[953];
@@ -731,10 +748,11 @@ namespace SmuckoDome.Tests.PlayMode
                     && (double)m["slap_knocked"]! == 0.0 && !(bool)m["grab_picks_me"]! && !(bool)m["grab_picks_me_aimed"]!
                     && (double)m["moved"]! < 0.12 && (double)m["knocked"]! == 0.0 && (bool)m["still_in"]! && (bool)m["still_mine"]! && (bool)m["stops_same"]!
                     && (bool)m["paid_right"]! && (string)m["crate_press"]! == ""
+                    && (long)m["card_touch_only"]! == 1 && !(bool)m["thief_picks_card"]! && (long)m["thief_scratched"]! == 0 && (long)m["thief_chips"]! == 0
                     && (long)m["spray_left"]! == SlotsRules.SprayN && (long)m["spray_thief"]! == 0 && (long)m["spray_credited"]! == 160
                     && (long)m["touch_only_after"]! == 0 && !(bool)m["apart_after"]! && !(bool)m["rec_after"]! && (double)m["control_moved"]! > 0.3 && (bool)m["control_knocked"]!;
                 lab.Done = true;
             }
-        }, "spin_presses [\"\",\"\",\"\",\"\"], touch_only 1, guarded, apart_from_bot, slap_dv 0, slap_knocked 0, grab_picks_me false (both), moved 0.0, knocked 0, still_in, still_mine, stops_same, paid 1025 paid_right, crate_press \"\", spray_left 16, spray_thief 0, spray_credited 160, rec_before 5, touch_only_after 0, apart_after false, rec_after false, control_knocked, control_moved 1.81, ok", prebuilt: true);
+        }, "spin_presses [\"\",\"\",\"\",\"\"], touch_only 1, guarded, apart_from_bot, slap_dv 0, slap_knocked 0, grab_picks_me false (both), moved 0.0, knocked 0, still_in, still_mine, stops_same, paid 1025 paid_right, crate_press \"\", card_touch_only 1, thief_picks_card false, thief_scratched 0, thief_chips 0, spray_left 16, spray_thief 0, spray_credited 160, rec_before 5, touch_only_after 0, apart_after false, rec_after false, control_knocked, control_moved 1.81, ok", prebuilt: true);
     }
 }

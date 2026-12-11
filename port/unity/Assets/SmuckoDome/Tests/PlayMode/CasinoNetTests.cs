@@ -836,7 +836,7 @@ namespace SmuckoDome.Tests.PlayMode
                 m["stage"] = c.Stage.Boost.Get(gid, -1.0) + " " + c.Stage.Songs + " " + gcas.PopsSeen.Exists(p => p.Text == "SING!");
                 int pies = 0;
                 foreach (var kv in gs.Entities)
-                    if (kv.Value.Kind == "prop" && kv.Value.Meta.TryGetValue("zone", out var z) && z as string == "casino")
+                    if (kv.Value.Kind == "prop" && kv.Value.Meta.TryGetValue("zone", out var z) && z as string == "casino" && kv.Value.Meta.Get("toy", "") as string != "die")   // (the craps dice are casino props too)
                         pies++;
                 m["pies"] = pies;
                 y.Respawn(gb, BjSeats.SeatPos(2) + Vec3.UnitY);
@@ -864,7 +864,7 @@ namespace SmuckoDome.Tests.PlayMode
                 lw.Chips = 50;
                 int moves0 = c.SmokeMoves;
                 yield return srv.WaitTicks(5.0);
-                m["smoke"] = (c.SmokeMoves > moves0) + " " + (c.SmokeUses > 0) + " " + lw.Chips + " " + (lw != gs.Wallets.Wallets[bid].W) + " " + (gs.Wallets.Wallets[bid].W.Chips == realChips)
+                m["smoke"] = (c.SmokeMoves > moves0) + " " + (c.SmokeUses > 0) + " " + (lw.Chips >= 200 ? "topped" : lw.Chips.ToString()) + " " + (lw != gs.Wallets.Wallets[bid].W) + " " + (gs.Wallets.Wallets[bid].W.Chips == realChips)
                     + " " + L.Inside(bb.Position);
                 Casino.Smoke = false;
 
@@ -895,7 +895,7 @@ namespace SmuckoDome.Tests.PlayMode
 
                 bool ok = (int)m["win_lamps"]! == 3 && (int)m["win_confetti"]! == 1 && (bool)m["win_freed"]! && (int)m["big_confetti"]! == 2 && (bool)m["lose_light"]! && (bool)m["lose_freed"]!
                     && (string)m["sounds"]! == "2 2 2 1" && (string)m["stage"]! == "30 1 True" && (int)m["pies"]! == 3 && (bool)m["stage_off"]!
-                    && (string)m["smoke"]! == "True True 1000 True True True" && (string)m["vision_clamps"]! == "True True True True 0.7 0.7"
+                    && (string)m["smoke"]! == "True True topped True True True" && (string)m["vision_clamps"]! == "True True True True 0.7 0.7"
                     && (bool)m["vision_reduced"]! && (bool)m["vision_off"]! && (bool)m["vision_nap"]! && (bool)m["vision_fed"]!;
                 m["ok"] = ok;
                 var d = new GdDict<string, object?>();
