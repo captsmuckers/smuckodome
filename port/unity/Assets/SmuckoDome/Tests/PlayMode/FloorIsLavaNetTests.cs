@@ -116,6 +116,8 @@ namespace SmuckoDome.Tests.PlayMode
                 yield return NetHandshakeTests.Until(() => srv.Session.Mode is FloorIsLavaMode, 10, "the host built the tower");
                 var m = (FloorIsLavaMode)srv.Session.Mode!;
                 var cl = Join(7891, "Jumper", kids);
+                srv.Node.MaxFrameTicks = 1;   // (in-process peers: one tick per frame, see DeadlineNetLabTests.TickClocks)
+                cl.Node.MaxFrameTicks = 1;
                 double t0 = -1.0;
                 var start = FloorIsLavaMode.Rig + new Vec3(-20, 0.95f, 14);
                 var seq = FloorIsLavaMode.JumpNetSeq;
@@ -162,8 +164,11 @@ namespace SmuckoDome.Tests.PlayMode
                 var m = (FloorIsLavaMode)srv.Session.Mode!;
                 var spec = FakeLagSpec.Parse("60,10,0", new GodotRng(4243))!;
                 using var proxy = new UdpFakeLagProxy(spec);
-                int relay = proxy.Start("127.0.0.1", 7892);
+                int relay = proxy.StartManual("127.0.0.1", 7892);
+                srv.PumpEachTick(proxy);   // (the relay on game time: see SessionPeer.PumpEachTick)
+                srv.Node.MaxFrameTicks = 1;   // (in-process peers: one tick per frame, see DeadlineNetLabTests.TickClocks)
                 var cl = Join(7892, "Climber", kids, relay);
+                cl.Node.MaxFrameTicks = 1;
                 var rig = FloorIsLavaMode.Rig;
                 bool go = false, jumped = false, stop = false;
                 double jt = 0.0, maxStep = 0.0, logT = 0.0, lastT = 0.0;
@@ -223,7 +228,7 @@ namespace SmuckoDome.Tests.PlayMode
                     }
                     return f;
                 };
-                yield return NetHandshakeTests.Until(() => m.LabDone, 90, "lava_pk_net reported");
+                yield return srv.UntilTicks(() => m.LabDone, 90, "lava_pk_net reported", 600f);
                 Debug.Log("PCLAB lava_pk_net: " + GdJson.Stringify(m.LabM) + " corrections " + (cl.Session.Pred?.Corrections ?? -1));
                 Table("lava_pk_net", m.LabM);
                 Assert.IsFalse(m.LabM.Has("FAIL"), GdJson.Stringify(m.LabM));
