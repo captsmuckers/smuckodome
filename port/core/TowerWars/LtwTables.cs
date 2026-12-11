@@ -54,6 +54,12 @@ namespace SmuckoDome.Core.TowerWars
         public static readonly double[] UpT = { 0.0, 0.0, 2.0, 3.0, 4.0 };   // :60 UP_T
         public const double ResearchT = 20.0;       // :100 RESEARCH_T
         public const int CFlamingo = 4;             // :145 C_FLAMINGO
+        // batch 3 (P4-TW-10)
+        public const double BaseIncome = 10.0;      // :38 BASE_INCOME
+        public const double IncomeT = 12.0;         // :39 INCOME_T
+        public const double RushAt = 780.0;         // :44 RUSH_AT
+        public const double RushT = 20.0;           // :47 RUSH_T
+        public const int CGnome = 0, CRaccoon = 1, CMower = 2, CDrone = 3, CTruck = 5;   // :141-146
 
         /// <summary>:93 RESEARCH0 + :97 RESEARCH_COST (index = kind): price of a kind's level-4 research.</summary>
         public static readonly long[] ResearchCost = BuildResearch();

@@ -23,6 +23,9 @@ const SHIMS := """
 const Races = preload("res://scripts/modes/ltw_races.gd")
 class FakeNet:
 	var lab := ""
+	var bots := {}
+	func is_bot(pid: int) -> bool:
+		return bots.has(pid)
 class FakeGame:
 	var said: Array = []
 	func fx(_a, _b, _c := 0.0) -> void:
@@ -50,6 +53,20 @@ var _nshots := 0
 var _lab_x := {}
 var tells: Array = []
 var grid_log: Array = []
+var _pick_t := 0.0
+var _income_t := 12.0
+var _rush_t := 0.0
+var _rush_n := 0
+var _winner := -1
+var _over_why := ""
+var _had_humans := false
+var _autopilot := false
+var _quiet := false
+var time_left := -1.0
+var title := "LINE TOWER WARS"
+var _cl: Array = []
+func _forced_race(_i: int, dflt: int) -> int:
+	return dflt
 func _w(i: int, v: Vector2, y := 0.0) -> Vector3:
 	return Vector3(v.x, y, v.y)
 func _tell(pid: int, text: String) -> void:
@@ -75,12 +92,17 @@ func _build() -> bool:
 	S = c.build("ltw_build", ["extends RefCounted", SHIMS, "\n".join(statics), c.cut(LTW, {
 		"consts": ["COLS", "ROWS", "CELL", "HALF_W", "HALF_L", "ENTRY", "EXIT", "GATE_Z", "DOOR_Z", "SPAWN_GAP", "MAX_IN_LANE",
 			"SELL_BACK", "MAX_LIVES", "BUILD_T", "UP_T", "TOWERS0", "BRANCH0", "RESEARCH0", "TOWER_COL0", "ROLE0", "RESEARCH_T",
-			"CREEPS", "C_FLAMINGO", "MULT", "BOUNCE_IMMUNE", "OVERTIME_AT", "OVERTIME_T", "BOLD_T"],
+			"CREEPS", "C_FLAMINGO", "MULT", "BOUNCE_IMMUNE", "INCOME_T", "BASE_INCOME", "RUSH_AT", "RUSH_T", "TIER_N", "C_GNOME",
+			"C_RACCOON", "C_MOWER", "C_DRONE", "C_TRUCK", "OVERTIME_AT", "OVERTIME_T", "BOLD_T"],
 		"funcs": ["_race_table", "_cap1", "stat", "race_of_kind", "slot_of", "kind_for", "vis_of", "bold_at", "boldness",
 			"cell_center", "cell_at", "compute_dist", "compute_next", "busy_of", "_auras", "_on_hit", "_bounce", "target_of",
 			"_creep_near_cell", "build_problem", "build", "_start_work", "_finish_work", "_work_tick", "upgrade", "research",
 			"_research_tick", "sell", "_lvl_bytes", "_spawn_creep", "_queue_tick", "_creeps_tick", "_progress", "_leak",
-			"_knock_out", "_catch_up", "_alive_lanes", "_hurt", "_shot", "_towers_tick"]})])
+			"_knock_out", "_catch_up", "_alive_lanes", "_hurt", "_shot", "_towers_tick", "_lane_of_pid", "_bot_race", "_srv_pick",
+			"_pick_tick", "_end_pick", "_income_tick", "_rush_tick", "_sim", "_check_end", "_last_out", "_best_of", "unlocked",
+			"_stock_tick"],
+		"swaps": {"_lane_of_pid": [["\tif is_server_side():\n", "\tif true:\n"]], "_sim": [["\t\t_bots_tick(dt)\n", "\t\tpass\n"]],
+			"_end_pick": [["\tprint(", "\tpass  # print("]]}})])
 	return S != null
 
 
@@ -99,6 +121,9 @@ func run(w) -> void:
 	_progress(w, g)
 	_move(w, g)
 	_towers(w, g)
+	_pick(w, g)
+	_rush(w, g)
+	_sim(w, g)
 
 
 # ------------------------------------------------------------------ state
@@ -558,3 +583,172 @@ func _towers(w, g: RandomNumberGenerator) -> void:
 		inp["ops"] = ops
 		items.append({"id": "towers %d" % n, "in": inp, "out": {"steps": steps}})
 	w.write_case("towers", SRC, items)
+
+
+# ------------------------------------------------------------------ race pick, rush hour, the match loop (P4-TW-09 / 10)
+
+## _lane_in plus the keys the pick / match cases read.
+static func _lane_in2(L: Dictionary) -> Dictionary:
+	var d := _lane_in(L)
+	d["inc"] = L.inc
+	d["bot"] = bool(L.get("bot", false))
+	d["rnd"] = bool(L.get("rnd", false))
+	if L.has("pick_at"):
+		d["pick_at"] = L.pick_at
+	if L.has("stock"):
+		d["stock"] = L.stock.duplicate()
+		d["st_t"] = L.st_t.duplicate()
+	return d
+
+
+func _pick(w, g: RandomNumberGenerator) -> void:
+	var o = S.new()
+	var items: Array = []
+	for n in 40:
+		_fresh(o)
+		o.Net.bots = {}
+		var nl := g.randi_range(2, 8)
+		o.n_lanes = nl
+		for i in nl:
+			var L: Dictionary = _lane(g, o, i, n, 0.0)
+			L.bot = g.randf() < 0.5
+			L.rnd = false
+			if L.bot:
+				L.pid = -(i + 1)
+				if g.randf() < 0.3:
+					o.Net.bots[L.pid] = true
+			elif g.randf() < 0.2:
+				o.Net.bots[L.pid] = true   # (a lab bot body in a player's yard)
+			L.race = -1 if g.randf() < 0.75 else g.randi_range(0, 4)
+			if L.bot and g.randf() < 0.3:
+				L.pick_at = g.randf_range(1.0, 4.0)
+			o.lanes.append(L)
+		o._picking = n % 9 != 4
+		o._pick_t = [20.0, 18.5, 3.0, 0.4][n % 4]
+		var seed_v := g.randi()
+		seed(seed_v)
+		var inp := {"lanes": o.lanes.map(func(L): return _lane_in2(L)), "bots": o.Net.bots.keys(), "picking": o._picking,
+			"pick_t": o._pick_t, "seed": seed_v}
+		var ops: Array = []
+		var steps: Array = []
+		for step in 20:
+			var r := g.randf()
+			var res = null
+			if r < 0.4:
+				var pid: int = o.lanes[g.randi_range(0, nl - 1)].pid if g.randf() < 0.85 else 999
+				var race := g.randi_range(-1, 6)
+				ops.append(["pick", pid, race])
+				res = o._srv_pick(pid, race)
+			elif r < 0.55:
+				ops.append(["bot_race"])
+				res = o._bot_race()
+			elif r < 0.65:
+				var pid: int = o.lanes[g.randi_range(0, nl - 1)].pid if g.randf() < 0.85 else 999
+				ops.append(["lane_of", pid])
+				res = o._lane_of_pid(pid)
+			else:
+				var dt: float = [0.5, 1.0, 2.0, 7.0][g.randi_range(0, 3)]
+				ops.append(["tick", dt])
+				if o._picking:
+					o._pick_tick(dt)
+			var lanes: Array = []
+			for L in o.lanes:
+				lanes.append([int(L.race), bool(L.rnd), float(L.get("pick_at", -1.0))])
+			steps.append({"res": res, "lanes": lanes, "picking": o._picking, "pick_t": o._pick_t})
+		inp["ops"] = ops
+		items.append({"id": "pick %d" % n, "in": inp, "out": {"steps": steps}})
+	w.write_case("pick", SRC, items)
+
+
+func _rush(w, g: RandomNumberGenerator) -> void:
+	var o = S.new()
+	var items: Array = []
+	for n in 40:
+		_fresh(o)
+		var nl := g.randi_range(1, 5)
+		o.n_lanes = nl
+		for i in nl:
+			var L: Dictionary = _lane(g, o, i, n, [0.0, 0.2][n % 2])
+			o.lanes.append(L)
+		o._clock = [700.0, 779.5, 900.0, 1500.0, 2600.0][n % 5] + g.randf_range(0.0, 30.0)
+		o._rush_n = [0, 0, 3, 5, 21, 22, 30][n % 7]
+		o._rush_t = [0.0, 2.0, 0.5][g.randi_range(0, 2)]
+		o._income_t = [12.0, 0.3, 5.0][g.randi_range(0, 2)]
+		var inp := {"lanes": o.lanes.map(func(L): return _lane_in2(L)), "clock": o._clock, "rush_n": o._rush_n, "rush_t": o._rush_t,
+			"income_t": o._income_t}
+		var ops: Array = []
+		var steps: Array = []
+		for step in 16:
+			var dt: float = [0.25, 1.0, 3.0, 12.5][g.randi_range(0, 3)]
+			var which: String = ["rush", "income"][g.randi_range(0, 1)]
+			ops.append([which, dt])
+			if which == "rush":
+				o._rush_tick(dt)
+			else:
+				o._income_tick(dt)
+			var lanes: Array = []
+			for L in o.lanes:
+				var rq: Array = []
+				for e in L.rq:
+					rq.append([e[0], e[1]])
+				lanes.append([float(L.gold), rq])
+			steps.append({"lanes": lanes, "rush_n": o._rush_n, "rush_t": o._rush_t, "income_t": o._income_t, "said": o.game.said.duplicate()})
+			o.game.said = []
+		inp["ops"] = ops
+		items.append({"id": "rush %d" % n, "in": inp, "out": {"steps": steps}})
+	w.write_case("rush", SRC, items)
+
+
+func _sim(w, g: RandomNumberGenerator) -> void:
+	var o = S.new()
+	var items: Array = []
+	var C: Array = S.CREEPS
+	for n in 24:
+		var nl := g.randi_range(2, 4)
+		var inp: Dictionary = _setup_pests(g, o, n, nl, g.randi_range(0, 14), [0.1, 0.2, 0.3][n % 3])
+		o.Net.bots = {}
+		o._clock = [100.0, 770.0, 1250.0][n % 3] + g.randf_range(0.0, 10.0)
+		o._rush_n = [0, 0, 22][n % 3]
+		o._rush_t = 0.0
+		o._income_t = g.randf_range(0.0, 12.0)
+		o._winner = -1 if n % 8 != 7 else 0
+		o._over_why = ""
+		o._had_humans = n % 2 == 0
+		o._autopilot = n % 6 == 4
+		o._quiet = n % 10 == 9
+		o.time_left = [-1.0, -1.0, -1.0, 3.0][n % 4]
+		for L in o.lanes:
+			L.bot = g.randf() < 0.6
+			L.rnd = false
+			L.lives = g.randi_range(1, 6)
+			var stock: Array = []
+			var st_t: Array = []
+			for k in C.size():
+				stock.append(g.randi_range(0, int(C[k].stock)))
+				st_t.append(0.0)
+			L.stock = stock
+			L.st_t = st_t
+		var seed_v := g.randi()
+		seed(seed_v)
+		inp.lanes = o.lanes.map(func(L): return _lane_in2(L))
+		inp.clock = o._clock
+		for key in ["rush_n", "rush_t", "income_t", "winner", "had_humans", "autopilot", "quiet", "time_left"]:
+			inp[key] = o.get("_" + key) if key != "time_left" else o.time_left
+		inp["seed"] = seed_v
+		var ops: Array = []
+		var steps: Array = []
+		for step in 40:
+			var dt: float = [0.1, 0.25, 0.5][g.randi_range(0, 2)]
+			ops.append(dt)
+			o._sim(dt)
+			o._check_end()
+			var out: Dictionary = _match_out(o)
+			out["winner"] = o._winner
+			out["over_why"] = o._over_why
+			out["clock"] = o._clock
+			out["time_left"] = o.time_left
+			out["rush"] = [o._rush_n, o._rush_t, o._income_t]
+			steps.append(out)
+		inp["ops"] = ops
+		items.append({"id": "sim %d" % n, "in": inp, "out": {"steps": steps}})
+	w.write_case("sim", SRC, items)

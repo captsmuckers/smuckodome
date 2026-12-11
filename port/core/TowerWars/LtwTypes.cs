@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Numerics;
 using SmuckoDome.Core.Gd;
@@ -78,6 +79,10 @@ namespace SmuckoDome.Core.TowerWars
         public double LostAt = -100.0;
         public long Stolen;
         public double Catchup;                                            // "catchup" (L.get("catchup", 0.0))
+        // batch 3 (P4-TW-09 / 10): the race pick
+        public bool Bot;                                                  // a bot's yard
+        public bool Rnd;                                                  // the race was a RANDOM pick
+        public double? PickAt;                                            // "pick_at": when a bot picks (null = no key yet)
     }
 
     /// <summary>The server-side match state the econ rules read and write (line_tower_wars.gd:158-181).</summary>
@@ -105,5 +110,18 @@ namespace SmuckoDome.Core.TowerWars
         public List<(long Pid, string Text)> Tells = new List<(long Pid, string Text)>();   // _tell(pid, text)
         public List<string> Said = new List<string>();                    // game.announce(text)
         public List<(int I, bool Path)> GridLog = new List<(int I, bool Path)>();             // _grid_changed(i, path)
+        // batch 3 (P4-TW-09 / 10): the race pick and the match loop
+        public double PickT;                                              // _pick_t
+        public double IncomeT = LtwTables.IncomeT;                        // _income_t
+        public double RushT;                                              // _rush_t
+        public int RushN;                                                 // _rush_n
+        public int Winner = -1;                                           // _winner
+        public string OverWhy = "";                                       // _over_why
+        public bool HadHumans;                                            // _had_humans
+        public bool Autopilot;                                            // _autopilot
+        public bool Quiet;                                                // _quiet
+        public double TimeLeft = -1.0;                                    // mode.gd time_left (-1 = no clock)
+        public Func<long, bool> IsBot = pid => false;                     // Net.is_bot(pid)
+        public Action<double>? BotsTick;                                  // _bots_tick(dt) (card P4-TW-11; null = none yet)
     }
 }
