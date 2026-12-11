@@ -95,8 +95,9 @@ namespace SmuckoDome.Core.LunchWars
                 }
                 d.Cd -= dt;
                 d.Re -= dt;
-                // Look around on a timer (or at once when the current target is gone).
-                if (d.Re <= 0.0 || (d.Tgt != null && !ValidTarget(d, d.Tgt)))
+                // Look around on a timer (or at once when the current target is gone). (A freed target is == null in
+                // Godot 4: it doesn't trigger the look-around; the walk below drops it.)
+                if (d.Re <= 0.0 || (d.Tgt != null && d.Tgt.Valid && !ValidTarget(d, d.Tgt)))
                 {
                     d.Re = Rng.RandfRange(0.3, 0.5);
                     d.Tgt = PickTarget(d, pos);

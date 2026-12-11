@@ -51,6 +51,12 @@ namespace SmuckoDome.Core.LunchWars
         public bool Pet;
         public double? StunUntil;
         public double? GluedUntil;
+        /// <summary>GOOD BOY!'s faster bites (pets): the extra attack speed and until when.</summary>
+        public double? Frenzy;
+        public double? FrenzyT;
+        /// <summary>Camp monsters: where they live and how long they stay angry.</summary>
+        public Vector3? Home;
+        public double? AngryT;
     }
 
     /// <summary>A tower (towers[t][i]): {eid, kind, lane, hp, max, cd, tgt, tgt2, ramp, force, force_t}.</summary>

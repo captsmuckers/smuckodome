@@ -308,6 +308,10 @@ class Game:
 			ex[k] = extra[k]
 		rec(["spawn_toy", t, look, str(u.name), v(pos), ex, owner, e.eid])
 		return e
+	func spawn_camp(ci: int, u: Dictionary, pos: Vector3):
+		var e = _ent(pos, float(u.mass))
+		rec(["spawn_camp", ci, str(u.name), v(pos), e.eid])
+		return e
 	func spawn_fort(t: int, pos: Vector3, _d: Dictionary):
 		var e = _ent(pos, 40.0)
 		rec(["spawn_fort", t, v(pos), e.eid])
