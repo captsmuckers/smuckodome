@@ -254,6 +254,13 @@ namespace SmuckoDome.Game.Economy
             }
         }
 
+        /// <summary>net.gd:689-696 _send_wallet with nothing earned (the casino's chips moved).</summary>
+        public void SendWallet(int pid)
+        {
+            if (Wallets.ContainsKey(pid))
+                Send(pid, 0, "");
+        }
+
         /// <summary>net.gd:689-696 _send_wallet.</summary>
         void Send(int pid, long earned, string msg)
         {

@@ -70,6 +70,7 @@ namespace SmuckoDome.App
             CamPitch = -20.0;
             SpawnCenter = new Vec3(0, 1.3f, 4);
             CamOffset = new Vec3(0, 11, 11);
+            NetZones = true;   // lobby.gd:72: snapshots by zone (the casino and the yard)
         }
 
         /// <summary>The yard's parts (lobby.gd:43-46 PARTS, without the casino, the labs and the BOTS box for now).</summary>
@@ -77,6 +78,9 @@ namespace SmuckoDome.App
         public Courts Courts = null!;
         public Throws Throws = null!;
         public Toys Toys = null!;
+        /// <summary>SMUCKO'S (P4-CAS-09): the cellar doors, the zones, and the casino while anyone is down there.</summary>
+        public SmuckoDome.App.Lobby.CasinoArea Area = null!;
+        public SmuckoDome.App.Lobby.Casino? Casino => Area?.Casino;
         YardPart[] _parts = Array.Empty<YardPart>();
         /// <summary>Seconds since the yard started (the balloons' wobble clock).</summary>
         public double Clock;
@@ -95,6 +99,8 @@ namespace SmuckoDome.App
             foreach (var pt in _parts)
                 pt.Build();
             new SmuckoDome.App.Yard.Mirror(WorldBtns).Build(transform);   // P4-YARD-17
+            Area = new SmuckoDome.App.Lobby.CasinoArea(this);
+            Area.Build();
         }
 
         /// <summary>lobby.gd:167-183 server_start: the parts' toys, then the loose junk (trash cans, two big balls, a
@@ -128,6 +134,7 @@ namespace SmuckoDome.App
                     ["parts"] = new List<object?> { body, head, hat }, ["mass"] = 3.0, ["fragility"] = 0.0 }));
             }
             Bots?.ServerStart();
+            Area?.ServerStart();
         }
 
         static SpawnData Data(GdDict<string, object?> d) => new SpawnData { Values = d };
@@ -139,6 +146,7 @@ namespace SmuckoDome.App
         {
             foreach (var pt in _parts)
                 pt.Dispose();
+            Area?.Shutdown();   // (casino.gd _exit_tree: every bet paid back before the yard goes)
             if (Game is GameSession gs)
                 gs.VoteIn -= OnVoteMsg;
         }
@@ -164,7 +172,12 @@ namespace SmuckoDome.App
             Tally(dt);
             foreach (var pt in _parts)
                 pt.Tick(dt);
+            Area?.Tick(dt);   // (then the casino, while it exists: lobby.gd:239-242)
         }
+
+        /// <summary>casino_area.gd zone_of_entity / zone_of_peer through lobby.gd:1024-1034.</summary>
+        public override string NetZone(IEntity e) => Area != null ? Area.ZoneOfEntity(e) : "";
+        public override string PeerZone(int pid) => Area != null ? Area.ZoneOfPeer(pid) : "";
 
         /// <summary>Every peer that draws, every frame: the paint balls in flight.</summary>
         public override void ClientFrame(double dt) => Toys?.DrawTick(dt);
@@ -252,6 +265,7 @@ namespace SmuckoDome.App
         {
             if (b is IPlayer bp)
                 OnSlapBalloons(a.PeerId, bp);
+            Casino?.OnSlap(a, b);   // lobby.gd:972-974 (slapped off a casino seat; the bar's hijinks)
         }
 
         /// <summary>lobby.gd:971-972 on_tool -&gt; toys.</summary>

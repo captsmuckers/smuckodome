@@ -1,0 +1,52 @@
+using SmuckoDome.Core.Casino;
+using SmuckoDome.Game.Entities;
+using UnityEngine;
+
+namespace SmuckoDome.App.Lobby
+{
+    /// <summary>
+    /// scripts/lobby/casino/table.gd (P4-CAS-16): the base of every SMUCKO'S table. A table takes bets through the casino's
+    /// bank (Casino.TryBet: it says when betting is open, who is in range, which kinds are legal, the bet sizes), presses
+    /// through the machine buttons (S-CBTN: OnButton / ButtonEnabled / OwnerOf), and settles with Casino.Settle. It is
+    /// built on every peer that has the casino (its buttons are pickable on the server too) and ticked by the server.
+    /// </summary>
+    public abstract class CasinoTable : ICasinoHandler
+    {
+        public Casino Casino = null!;
+        public CasinoButtons Btn = null!;
+        /// <summary>table.gd:13 id: the table id (bets, buttons).</summary>
+        public abstract string Id { get; }
+        /// <summary>table.gd:14-17: legal bet sizes (empty = any whole number from BetMin to BetMax: a keypad table), and the most
+        /// one player can have on this table at once.</summary>
+        public long[] Steps = { 25 };
+        public long BetMin = 1, BetMax = 100, Limit = 1000;
+        /// <summary>The table's own root under the casino (every peer).</summary>
+        public Transform Root = null!;
+
+        public virtual void Build() { }
+        public virtual void ServerStart() { }
+        public virtual void Tick(double dt) { }
+        public virtual bool BettingOpen() => false;
+        public virtual bool InRange(IPlayer p) => false;
+        public virtual bool Legal(string kind) => false;
+        public virtual void OnBet(int pid, string kind, long amount) { }
+        public virtual void OnButton(int pid, string bid) { }
+        public virtual bool ButtonEnabled(int pid, string bid) => true;
+        public virtual long OwnerOf(string place) => 0;
+        public virtual bool SharedPlace(string place) => false;
+        public virtual bool ButtonLit(string bid) => true;
+        /// <summary>table.gd play_name: the PLAY label's name (Help.TABLES).</summary>
+        public virtual string PlayName() => Id.ToUpperInvariant();
+        public virtual void OnSlap(IPlayer a, IEntity b) { }
+        /// <summary>table.gd on_gone: the player left the game; true = whatever they had here can be refunded now
+        /// (false: it rides on an outcome already and the table settles it).</summary>
+        public virtual bool OnGone(int pid) => true;
+        public virtual void OnStand(int pid, int idx) { }
+        /// <summary>A joiner (or a client that just built the casino) gets the table's state.</summary>
+        public virtual void OnJoin(int pid) { }
+        /// <summary>casino.gd teardown: the lobby is going away.</summary>
+        public virtual void Teardown() { }
+
+        public long Chips(int pid) => Casino.ChipsOf(pid);
+    }
+}
