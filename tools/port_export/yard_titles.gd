@@ -8,7 +8,7 @@ extends RefCounted
 const Cut = preload("res://tools/port_export/_cut.gd")
 const SRC := "scripts/lobby/titles.gd"
 
-const NAMES := ["Ann", "Bob", "bob", "Cy", "Dee", "Zoë", "émile", "日本", "a", "B", ""]
+const NAMES := ["Ann", "Bob", "bob", "Cy", "Dee", "Zoë", "émile", "日本", "a", "B", "", "ｚ", "🎲 dice"]   # (ｚ U+FF5A vs 🎲: code point order differs from UTF-16)
 
 var S = null
 
