@@ -77,29 +77,7 @@ namespace SmuckoDome.Modes.TowerWars
         /// <summary>line_tower_wars.gd:518-519 _bots_pick_races.</summary>
         bool BotsPickRaces() => Lab.StartsWith("ltw_bots", StringComparison.Ordinal) || Lab == "ltw_net" || Lab == "ltw_load" || Lab == "ltw_walk";
 
-        /// <summary>line_tower_wars.gd:661-670 _new_lane: a bot's yard until somebody takes it.</summary>
-        LtwLane NewLane(int i)
-        {
-            var kinds = new byte[G.Cols * G.Rows];
-            var dist = G.ComputeDist(kinds);
-            var l = new LtwLane
-            {
-                I = i, Pid = -(i + 1), Bot = true, Name = "Bot " + BotNames[i % BotNames.Length], Gold = StartGold * StartGoldX(), Inc = 0.0,
-                Lives = StartLives, Alive = true, Kinds = kinds, Lvls = new byte[kinds.Length], Dist = dist, Nxt = G.ComputeNext(kinds, dist),
-                Busy = new byte[kinds.Length], Race = M!.Picking ? -1 : 0,
-            };
-            foreach (var cd in T.Creeps)
-            {
-                l.Stock.Add(cd.Stock);
-                l.StT.Add(0.0);
-            }
-            for (int k = 0; k < T.Towers.Count; k++)
-            {
-                l.Res.Add(0);
-                l.ResT.Add(0.0);
-            }
-            return l;
-        }
+        LtwLane NewLane(int i) => LtwSetup.NewLane(M!, i, StartGoldX());   // (line_tower_wars.gd:661-670 _new_lane)
 
         /// <summary>line_tower_wars.gd:657-658 start_gold_x: RICH = x2.</summary>
         double StartGoldX() => Setting("gold") as string == "rich" ? 2.0 : 1.0;

@@ -155,4 +155,107 @@ namespace SmuckoDome.Modes.TowerWars
         public void Write(NetWriter w) => TwMsgIds.WriteBytes(w, Buf);
         public void Read(NetReader r) => Buf = TwMsgIds.ReadBytes(r);
     }
+
+    /// <summary>TLTW _c_creeps(data, shots): 10 bytes a pest (u16 id, u8 kind | sender team &lt;&lt; 4, u8 hp, s16 x, s16 z in
+    /// 1/20 m, u8 height, u8 flags) and the shots as int pairs (tower key | kind &lt;&lt; 12, pest id). 8 a second,
+    /// chunked under STATE_MAX.</summary>
+    public sealed class TltwCreepsMsg : INetMessage
+    {
+        public byte[] Data = Array.Empty<byte>();
+        public int[] Shots = Array.Empty<int>();
+        public void Write(NetWriter w) { TwMsgIds.WriteBytes(w, Data); w.VarInt(Shots.Length); foreach (var x in Shots) w.VarInt(x); }
+        public void Read(NetReader r)
+        {
+            Data = TwMsgIds.ReadBytes(r);
+            var s = new int[(int)r.VarInt()];
+            for (int i = 0; i < s.Length; i++)
+                s[i] = (int)r.VarInt();
+            Shots = s;
+        }
+    }
+
+    /// <summary>TLTW _c_dead(ids): pests gone this step (id | leaked &lt;&lt; 16), reliable.</summary>
+    public sealed class TltwDeadMsg : INetMessage
+    {
+        public int[] Ids = Array.Empty<int>();
+        public void Write(NetWriter w) { w.VarInt(Ids.Length); foreach (var x in Ids) w.VarInt(x); }
+        public void Read(NetReader r)
+        {
+            var s = new int[(int)r.VarInt()];
+            for (int i = 0; i < s.Length; i++)
+                s[i] = (int)r.VarInt();
+            Ids = s;
+        }
+    }
+
+    /// <summary>TLTW _c_state for one peer (team_line_tower_wars.gd:3864-3884 _peer_state): my yard's record only, every
+    /// yard as 5 ints (L, pid, pests, queued | race+1 &lt;&lt; 20, income), each team as 9 ints (flamingos, max, pressure,
+    /// flamingos bought, HOA fund x3, income, pests), the clocks. Unreliable, 4 a second.</summary>
+    public sealed class TltwStateMsg : INetMessage
+    {
+        public bool HasMe;
+        public long MeGold, MeInc;
+        public int MeKit, MeL, MeRace;
+        public byte[] MeStock = Array.Empty<byte>(), MeRefill = Array.Empty<byte>(), MeRes = Array.Empty<byte>();
+        public int[] MeResLeft = Array.Empty<int>();
+        public int[] Ln = Array.Empty<int>(), Team = Array.Empty<int>(), Unl = Array.Empty<int>();
+        public int Ts, IncT, PartyUnl, WaveT, WaveN, El, Pick = -1;
+        public bool Party;
+        public void Write(NetWriter w)
+        {
+            w.Bool(HasMe);
+            if (HasMe)
+            {
+                w.VarInt(MeGold); w.VarInt(MeInc); w.VarInt(MeKit); w.VarInt(MeL); w.VarInt(MeRace);
+                TwMsgIds.WriteBytes(w, MeStock); TwMsgIds.WriteBytes(w, MeRefill); TwMsgIds.WriteBytes(w, MeRes);
+                Ints(w, MeResLeft);
+            }
+            Ints(w, Ln); Ints(w, Team); Ints(w, Unl);
+            w.VarInt(Ts); w.VarInt(IncT); w.VarInt(PartyUnl); w.VarInt(WaveT); w.VarInt(WaveN); w.VarInt(El); w.VarInt(Pick); w.Bool(Party);
+        }
+        public void Read(NetReader r)
+        {
+            HasMe = r.Bool();
+            if (HasMe)
+            {
+                MeGold = r.VarInt(); MeInc = r.VarInt(); MeKit = (int)r.VarInt(); MeL = (int)r.VarInt(); MeRace = (int)r.VarInt();
+                MeStock = TwMsgIds.ReadBytes(r); MeRefill = TwMsgIds.ReadBytes(r); MeRes = TwMsgIds.ReadBytes(r);
+                MeResLeft = Ints(r);
+            }
+            Ln = Ints(r); Team = Ints(r); Unl = Ints(r);
+            Ts = (int)r.VarInt(); IncT = (int)r.VarInt(); PartyUnl = (int)r.VarInt(); WaveT = (int)r.VarInt(); WaveN = (int)r.VarInt(); El = (int)r.VarInt();
+            Pick = (int)r.VarInt(); Party = r.Bool();
+        }
+        public static void Ints(NetWriter w, int[] a) { w.VarInt(a.Length); foreach (var x in a) w.VarInt(x); }
+        public static int[] Ints(NetReader r)
+        {
+            var a = new int[(int)r.VarInt()];
+            for (int i = 0; i < a.Length; i++)
+                a[i] = (int)r.VarInt();
+            return a;
+        }
+    }
+
+    /// <summary>TLTW _c_text: yard names, each yard's send log, the feed. Reliable, only when it changed (at most once a
+    /// second).</summary>
+    public sealed class TltwTextMsg : INetMessage
+    {
+        public List<(int L, string Name)> Names = new List<(int, string)>();
+        public List<(int L, string[] Log)> Logs = new List<(int, string[])>();
+        public List<(int T, string Line)> Feed = new List<(int, string)>();
+        public void Write(NetWriter w)
+        {
+            w.VarInt(Names.Count); foreach (var (l, n) in Names) { w.VarInt(l); w.String(n); }
+            w.VarInt(Logs.Count); foreach (var (l, g) in Logs) { w.VarInt(l); w.VarInt(g.Length); foreach (var x in g) w.String(x); }
+            w.VarInt(Feed.Count); foreach (var (t, x) in Feed) { w.VarInt(t); w.String(x); }
+        }
+        public void Read(NetReader r)
+        {
+            var names = new List<(int, string)>(); int n = (int)r.VarInt(); for (int i = 0; i < n; i++) names.Add(((int)r.VarInt(), r.String()));
+            var logs = new List<(int, string[])>(); n = (int)r.VarInt();
+            for (int i = 0; i < n; i++) { int l = (int)r.VarInt(); var g = new string[(int)r.VarInt()]; for (int k = 0; k < g.Length; k++) g[k] = r.String(); logs.Add((l, g)); }
+            var feed = new List<(int, string)>(); n = (int)r.VarInt(); for (int i = 0; i < n; i++) feed.Add(((int)r.VarInt(), r.String()));
+            Names = names; Logs = logs; Feed = feed;
+        }
+    }
 }
