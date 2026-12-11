@@ -43,6 +43,9 @@ namespace SmuckoDome.Modes.TowerWars
                     m.Autopilot = true;
                     Instant = true;
                     break;
+                case "ltw_build":
+                    m.Quiet = true;   // (real construction times: no BuildNow)
+                    break;
                 default:
                     m.Quiet = true;
                     m.BuildNow = true;
@@ -69,6 +72,7 @@ namespace SmuckoDome.Modes.TowerWars
                 case "ltw_kill": LabKill(); break;
                 case "ltw_send": LabSend(); break;
                 case "ltw_econ": LabEcon(); break;
+                case "ltw_build": LabBuild(); break;
                 case "ltw_bots":
                 case "ltw_bots8":
                     foreach (var l in m.Lanes)

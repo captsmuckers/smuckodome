@@ -69,6 +69,12 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator LtwNet() => Run("ltw_net", 85, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
             "peak_pests 113, bytes_s 13301, ok");
 
+        /// <summary>ltw_build, the server half (the HUD half: box select, group orders, double-click, is the PC handoff's).</summary>
+        [UnityTest]
+        public IEnumerator LtwBuild() => Run("ltw_build", 12, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "site_busy, cancel_build_refund 45, cancel_build_gone, no_fire_while_building, built_then_fires, up_started, up_twice already upgrading, "
+            + "cancel_up_refund 20, cancel_up_kept, up_level_during 1, up_level_after 2, up_spent 35, ok (+ HUD half: box_selected 6, group_paid 120, dbl_selected 2)");
+
         /// <summary>A whole bot match at 1x (Godot runs it at 6x): a winner by elimination in 8-35 minutes, no clock.</summary>
         [UnityTest, Category("Slow")]
         public IEnumerator LtwBots() => Run("ltw_bots", 36 * 60, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
