@@ -216,5 +216,57 @@ namespace SmuckoDome.Tests.PlayMode
             "bc_file 1050, bc_left 0, bc_mid 950, bc_riding 50, bc_want 1050, bd_file 1000, bd_hand false, bj_bet 50, bj_phase_bd bets, bj_play [\"\" x5], "
             + "de_back_held 60, de_file 980, de_riding 60, de_want 980, derby_bets [\"\" x6], peg_drop \"\", pf_file 1100, pf_riding 50, pf_want 1100, "
             + "ra_file 1030, ra_left 0, ra_mid 930, ra_riding 70, rb_file 1000, rb_refunded 1000, rb_rows 0, rou_bets [\"\",\"\",\"\"], ok (cards / winner / slot by the run)"));
+
+        // ------------------------------------------------------------------ casino_net
+
+        static int TableMsgBytes(string tid, string op, object? arg)
+        {
+            var w = new NetWriter();
+            new CasinoTableMsg { Tid = tid, Op = op, Args = new List<object?> { arg } }.Write(w);
+            return w.ToSegment().Count;
+        }
+
+        /// <summary>casino_net's busy roulette felt (pass_lab.gd:239-262): 60 stacks; the state message stays small (the stacks
+        /// aren't in it) and the packed stacks too; they arrive intact (square, amount, pid); a state message doesn't wipe
+        /// them; an empty felt clears them. (Unity sends both reliably; the sizes are the encoded CasinoTableMsg bodies.)</summary>
+        [UnityTest]
+        public IEnumerator NetFelt() => WingRun("casino_net_felt", 6, (lab, c, gs, y, me) =>
+        {
+            var m = lab.M;
+            var R = c.Roulette;
+            var state = typeof(RouletteTable).GetMethod("State", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            List<object?> Wire() => RouletteRules.PackedBets(R.Bets).ConvertAll(x => (object?)(long)x);
+            return new List<WStep>
+            {
+                St("roulette: a busy felt", () =>
+                {
+                    var sqs = new[] { "red", "black", "n7", "n18", "high" };
+                    R.Bets.Clear();
+                    for (int k = 0; k < 12; k++)
+                        foreach (var q in sqs)
+                            R.Bets.Add(new RouletteBet { Pid = 2000 + k, Sq = q, Amt = 100 });
+                    var st = state.Invoke(R, null);
+                    m["rou_state_bytes"] = (long)TableMsgBytes(R.Id, "_c_state", st);
+                    m["rou_bets_bytes"] = (long)TableMsgBytes(R.Id, "_c_bets", Wire());
+                    R.OnMsg("_c_bets", new List<object?> { Wire() });
+                    bool ok = R.BetRows.Count == 60;
+                    for (int i = 0; i < Math.Min(60, R.BetRows.Count); i++)
+                    {
+                        var row = R.BetRows[i];
+                        var b = R.Bets[i];
+                        ok = ok && row.Sq == b.Sq && row.Amt == b.Amt && row.Pid == b.Pid;
+                    }
+                    m["rou_rows_ok"] = ok;
+                    R.OnMsg("_c_state", new List<object?> { state.Invoke(R, null) });
+                    m["rou_rows_kept"] = (long)R.BetRows.Count;   // 60: a state message doesn't wipe them
+                    R.Bets.Clear();
+                    R.OnMsg("_c_bets", new List<object?> { Wire() });
+                    m["rou_rows_cleared"] = (long)R.BetRows.Count;
+                    return true;
+                }),
+            };
+        }, m => (long)m["rou_state_bytes"]! < 400 && (long)m["rou_bets_bytes"]! < 1300 && (bool)m["rou_rows_ok"]! && (long)m["rou_rows_kept"]! == 60
+            && (long)m["rou_rows_cleared"]! == 0,
+            "rou_state_bytes 100, rou_bets_bytes 736 (var_to_bytes), rou_rows_ok, rou_rows_kept 60, rou_rows_cleared 0 (wheel_rest / wheel_join_t: SpinLateJoiner), ok");
     }
 }
