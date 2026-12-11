@@ -20,21 +20,31 @@ namespace SmuckoDome.Core.Kart
 
         public override bool IsWater(Vector2 p)
         {
-            throw new System.NotImplementedException();
+            foreach (var r in Water)
+                if (r.HasPoint(p))
+                    return true;
+            return false;
         }
 
-        public override bool NoGrass(Vector2 p) => throw new System.NotImplementedException();
+        public override bool NoGrass(Vector2 p) => IsWater(p);
 
         /// <summary>kit.gd:37-45 extent: the course's bounding rect (waypoints and shortcuts).</summary>
         public Rect2 Extent()
         {
-            throw new System.NotImplementedException();
+            var r = new Rect2(Wp[0], Vector2.Zero);
+            foreach (var p in Wp)
+                r = r.Expand(p);
+            foreach (var sc in Shortcuts)
+                foreach (var p in sc.Pts)
+                    r = r.Expand(p);
+            return r;
         }
 
         /// <summary>kit.gd:280-283 pad_at: a pad t of the way along segment i.</summary>
         protected KartPad PadAt(int i, double t)
         {
-            throw new System.NotImplementedException();
+            Vector2 a = Wp[i], b = Wp[(i + 1) % Wp.Count];
+            return new KartPad(a.Lerp(b, t), (b - a).Normalized());
         }
 
         static readonly Rgba Grey = new Rgba(0.6f, 0.6f, 0.6f);
@@ -47,10 +57,13 @@ namespace SmuckoDome.Core.Kart
         /// <summary>kit.gd:411-416 crosser_keep: box rows stay clear of the crossers' paths.</summary>
         protected List<(Vector2 A, Vector2 B)> CrosserKeep()
         {
-            throw new System.NotImplementedException();
+            var o = new List<(Vector2, Vector2)>();
+            foreach (var c in Crossers)
+                o.Add((c.A, c.B));
+            return o;
         }
 
-        public override List<(Vector2 A, Vector2 B)> KeepAway() => throw new System.NotImplementedException();
+        public override List<(Vector2 A, Vector2 B)> KeepAway() => CrosserKeep();
 
         protected static Vector3 V3(double x, double y, double z) => new Vector3((float)x, (float)y, (float)z);
         protected static Rgba Col(double r, double g, double b) => new Rgba((float)r, (float)g, (float)b);
@@ -65,7 +78,26 @@ namespace SmuckoDome.Core.Kart
 
         protected override void Define()
         {
-            throw new System.NotImplementedException();
+            Id = "beach";
+            Title = "SUNNY BOARDWALK";
+            Blurb = "Sunny Boardwalk: round the lagoon, out to the pier. Mind the crab.";
+            W = 10.0;
+            Wp = new List<Vector2> { V(0, 0), V(0, -36), V(4, -64), V(18, -84), V(40, -92), V(62, -86),
+                V(74, -70), V(72, -50), V(80, -32), V(98, -24), V(118, -30), V(132, -48),
+                V(150, -56), V(168, -46), V(172, -24), V(162, -4), V(140, 8), V(112, 12),
+                V(84, 18), V(64, 32), V(40, 42), V(20, 58), V(4, 54), V(0, 40) };
+            Cps = new List<int> { 0, 3, 6, 9, 15, 18, 21 };
+            Shortcuts = new List<KartShortcut> { Sc("sandbar", 5.0, 11, 15, 0.88, 0.35, 0, V(137, -52), V(148, -42), V(156, -26), V(163, -9)) };
+            Water = new List<Rect2> { Lagoon, Rc(V(SeaX, -260), V(200, 420)) };
+            Pads = new List<KartPad> { PadAt(1, 0.45), PadAt(16, 0.45), PadAt(18, 0.3) };
+            BoxRows = new List<BoxRow> { R(3, 4, 0.5), R(15, 16, 0.5), R(17, 18, 0.5), R(19, 20, 0.5) };
+            RowCands = new List<RowCand> { C(3, 4, 0.5, 0), C(8, 9, 0.5, 0), C(15, 16, 0.5, 0), C(19, 20, 0.5, 0), C(10, 11, 0.4, 1), C(6, 7, 0.5, 0),
+                C(13, 14, 0.5, 0), C(17, 18, 0.5, 0) };
+            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(4, 0.6, -1.0), P(8, 0.5, 1.0), P(12, 0.5, -1.0), P(16, 0.7, 1.0), P(20, 0.4, -1.0) };
+            Offroad = 0.6;
+            FallY = -1.6;
+            Margin = 60.0;
+            AddCrosser("", V3(3.2, 1.4, 2.2), V(89, -12), V(89, -25.5), 0.0, 3.0, 2.6, "", 0.5, Col(0.9, 0.25, 0.15));
         }
     }
 
@@ -78,7 +110,23 @@ namespace SmuckoDome.Core.Kart
 
         protected override void Define()
         {
-            throw new System.NotImplementedException();
+            Id = "jungle";
+            Title = "JUNGLE RUINS";
+            Blurb = "Jungle Ruins: round the pyramid, mind the sliding stone.";
+            W = 11.0;
+            Wp = new List<Vector2> { V(0, 0), V(0, -40), V(0, -72), V(8, -92), V(26, -104), V(60, -106),
+                V(92, -104), V(110, -92), V(118, -70), V(118, -40), V(112, -16), V(96, -4),
+                V(76, -8), V(60, -22), V(44, -28), V(32, -20), V(28, -2), V(32, 18),
+                V(40, 36), V(32, 56), V(14, 64), V(0, 50), V(0, 26) };
+            Cps = new List<int> { 0, 3, 6, 9, 12, 17, 19 };
+            Shortcuts = new List<KartShortcut> { Sc("courtyard", 6.0, 13, 17, 0.92, 0.35, 0, V(57, -19), V(48, -6), V(38, 8), V(33, 16)) };
+            Pads = new List<KartPad> { PadAt(1, 0.5), PadAt(5, 0.4), PadAt(8, 0.5) };
+            BoxRows = new List<BoxRow> { R(4, 5, 0.45), R(9, 10, 0.5), R(12, 13, 0.4), R(17, 18, 0.55) };
+            RowCands = new List<RowCand> { C(4, 5, 0.45, 0), C(9, 10, 0.5, 0), C(12, 13, 0.4, -1), C(17, 18, 0.55, 0), C(2, 3, 0.4, 0), C(6, 7, 0.5, 0),
+                C(19, 20, 0.5, 0), C(10, 11, 0.5, 0) };
+            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(5, 0.7, -1.0), P(9, 0.25, 1.0), P(11, 0.5, -1.0), P(18, 0.3, 1.0), P(20, 0.5, -1.0) };
+            AddCrosser("", V3(9.0, 3.0, 3.0), V(-16.5, -28), V(-5.5, -28), 0.0, 3.5, 2.2, "", 1.0, Ruin.Darkened(0.1));
+            NoScenery = new List<Rect2> { Court, Rc(V(-23, -33), V(17, 10)) };
         }
     }
 
@@ -89,7 +137,22 @@ namespace SmuckoDome.Core.Kart
 
         protected override void Define()
         {
-            throw new System.NotImplementedException();
+            Id = "factory";
+            Title = "GIZMO WORKS";
+            Blurb = "Gizmo Works: hairpins round the factory floor. Watch for the forklift.";
+            W = 13.0;
+            Wp = new List<Vector2> { V(0, 0), V(0, -45), V(0, -84), V(6, -98), V(22, -104), V(38, -98),
+                V(44, -84), V(44, -40), V(50, -26), V(66, -20), V(82, -26), V(88, -40),
+                V(88, -84), V(94, -98), V(110, -104), V(126, -98), V(132, -84), V(132, 36),
+                V(126, 52), V(110, 58), V(22, 58), V(6, 54), V(0, 40) };
+            Cps = new List<int> { 0, 4, 7, 9, 12, 14, 17, 20 };
+            Pads = new List<KartPad> { PadAt(1, 0.5), PadAt(7, 0.3), PadAt(17, 0.35) };
+            BoxRows = new List<BoxRow> { R(2, 3, 0.1), R(6, 7, 0.6), R(11, 12, 0.25), R(19, 20, 0.5) };
+            RowCands = new List<RowCand> { C(2, 3, 0.1, 0), C(6, 7, 0.6, 0), C(11, 12, 0.25, 0), C(19, 20, 0.5, 0), C(16, 17, 0.7, 0), C(16, 17, 0.15, 0),
+                C(19, 20, 0.2, 0), C(0, 1, 0.75, 0) };
+            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(6, 0.2, -1.0), P(11, 0.5, 1.0), P(16, 0.5, -1.0), P(16, 0.85, 1.0), P(19, 0.7, -1.0) };
+            Offroad = 0.72;
+            AddCrosser("", V3(1.6, 2.2, 3.2), V(100, -62), V(92.0, -62), 90.0, 3.0, 2.5, "kart_beepback", 0.0, Hazard);
         }
     }
 
@@ -100,7 +163,21 @@ namespace SmuckoDome.Core.Kart
 
         protected override void Define()
         {
-            throw new System.NotImplementedException();
+            Id = "harbour";
+            Title = "PIRATE COVE";
+            Blurb = "Pirate Cove: round the bay, over the drawbridge. The water's deep.";
+            W = 11.0;
+            Wp = new List<Vector2> { V(0, 0), V(0, -40), V(0, -90), V(6, -114), V(24, -128), V(60, -132),
+                V(96, -128), V(116, -114), V(124, -90), V(124, -56), V(118, -30), V(124, -6),
+                V(116, 30), V(96, 50), V(60, 50), V(24, 52), V(8, 48), V(0, 34) };
+            Cps = new List<int> { 0, 3, 5, 8, 11, 13, 15 };
+            Water = new List<Rect2> { Bay, Channel };
+            Pads = new List<KartPad> { PadAt(1, 0.55), PadAt(4, 0.5), PadAt(8, 0.5) };
+            BoxRows = new List<BoxRow> { R(2, 3, 0.3), R(6, 7, 0.4), R(9, 10, 0.5), R(14, 15, 0.3) };
+            RowCands = new List<RowCand> { C(2, 3, 0.3, 0), C(6, 7, 0.4, 0), C(9, 10, 0.5, 0), C(14, 15, 0.3, 0), C(5, 6, 0.4, 0), C(11, 12, 0.5, 0),
+                C(12, 13, 0.5, 0), C(0, 1, 0.8, 0) };
+            CurbProps = new List<CurbProp> { P(1, 0.3, -1.0), P(4, 0.5, 1.0), P(8, 0.4, -1.0), P(10, 0.5, 1.0), P(14, 0.8, -1.0), P(15, 0.6, 1.0) };
+            AddCrosser("", V3(3.2, 1.6, 2.0), V(136, -20), V(123.0, -20), 90.0, 3.5, 2.4, "", 1.5, Col(0.25, 0.22, 0.2));
         }
     }
 
@@ -109,7 +186,23 @@ namespace SmuckoDome.Core.Kart
     {
         protected override void Define()
         {
-            throw new System.NotImplementedException();
+            Id = "snow";
+            Title = "FROSTBITE PASS";
+            Blurb = "Frostbite Pass: through the pines, down the ski run if you dare.";
+            W = 10.0;
+            Wp = new List<Vector2> { V(0, 0), V(0, -50), V(0, -96), V(10, -114), V(30, -120), V(70, -120),
+                V(92, -110), V(100, -90), V(96, -66), V(84, -50), V(84, -26), V(96, -6),
+                V(116, 4), V(130, 22), V(128, 46), V(110, 60), V(80, 62), V(50, 56),
+                V(30, 62), V(12, 60), V(0, 46), V(0, 26) };
+            Cps = new List<int> { 0, 3, 5, 7, 12, 14, 16, 19 };
+            Shortcuts = new List<KartShortcut> { Sc("ski run", 5.0, 7, 12, 0.85, 0.35, 0, V(99, -84), V(106, -62), V(110, -32), V(114, 0)) };
+            Pads = new List<KartPad> { PadAt(1, 0.45), PadAt(4, 0.6), PadAt(15, 0.4) };
+            BoxRows = new List<BoxRow> { R(2, 3, 0.2), R(5, 6, 0.5), R(9, 10, 0.5), R(17, 18, 0.5) };
+            RowCands = new List<RowCand> { C(2, 3, 0.2, 0), C(5, 6, 0.5, 0), C(9, 10, 0.5, 0), C(17, 18, 0.5, 0), C(6, 7, 0.6, 1), C(13, 14, 0.5, 0),
+                C(16, 17, 0.5, 0), C(0, 1, 0.75, 0) };
+            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(4, 0.4, -1.0), P(9, 0.15, 1.0), P(12, 0.5, -1.0), P(16, 0.5, 1.0), P(18, 0.5, -1.0) };
+            Offroad = 0.55;
+            AddCrosser("", V3(2.6, 2.8, 5.0), V(-14, -30), V(-3.5, -30), 90.0, 4.0, 2.4, "kart_beepback", 1.0, Col(0.95, 0.5, 0.1));
         }
     }
 
@@ -121,7 +214,22 @@ namespace SmuckoDome.Core.Kart
 
         protected override void Define()
         {
-            throw new System.NotImplementedException();
+            Id = "neon";
+            Title = "NEON CITY";
+            Blurb = "Neon City: a street circuit after dark. Round the plaza, down Arcade Street.";
+            W = 12.0;
+            Night = true;
+            Wp = new List<Vector2> { V(0, 0), V(0, -45), V(0, -88), V(8, -104), V(24, -110), V(48, -110) };
+            Ring(Wp, RingC, RingR, 165.0, 135.0, 105.0, 75.0, 45.0, 15.0, -15.0);
+            Wp.AddRange(new[] { V(106, -86), V(108, -50), V(104, -24), V(88, -12), V(60, -10), V(44, -4),
+                V(38, 12), V(38, 40), V(30, 58), V(12, 64), V(0, 50), V(0, 26) });
+            Cps = new List<int> { 0, 3, 7, 12, 14, 17, 20, 23 };
+            Pads = new List<KartPad> { PadAt(1, 0.55), PadAt(14, 0.45), PadAt(17, 0.5) };
+            BoxRows = new List<BoxRow> { R(1, 2, 0.15), R(13, 14, 0.5), R(15, 16, 0.5), R(19, 20, 0.5) };
+            RowCands = new List<RowCand> { C(1, 2, 0.15, 0), C(13, 14, 0.5, 0), C(15, 16, 0.5, 0), C(19, 20, 0.5, 0), C(4, 5, 0.5, 0), C(16, 17, 0.45, 0),
+                C(21, 22, 0.5, 0), C(14, 15, 0.85, 0) };
+            CurbProps = new List<CurbProp> { P(1, 0.25, 1.0), P(2, 0.5, -1.0), P(13, 0.4, 1.0), P(14, 0.2, -1.0), P(16, 0.6, 1.0), P(19, 0.3, -1.0), P(20, 0.6, 1.0) };
+            AddCrosser("car/delivery", V3(2.2, 2.6, 5.4), V(119.5, -62), V(110.5, -62), 90.0, 4.0, 2.0, "kart_beepback", 2.5);
         }
     }
 
@@ -133,7 +241,22 @@ namespace SmuckoDome.Core.Kart
 
         protected override void Define()
         {
-            throw new System.NotImplementedException();
+            Id = "haunted";
+            Title = "GHOUL MANOR";
+            Blurb = "Ghoul Manor: round the haunted house at midnight. Mind the coffin.";
+            W = 12.0;
+            Night = true;
+            Wp = new List<Vector2> { V(0, 0), V(0, -50), V(0, -90), V(-6, -112), V(-24, -128), V(-50, -134),
+                V(-76, -126), V(-92, -108), V(-96, -84), V(-88, -62), V(-70, -52), V(-50, -50),
+                V(-34, -40), V(-30, -20), V(-40, 0), V(-56, 12), V(-68, 30), V(-62, 52),
+                V(-44, 62), V(-20, 62), V(-6, 54), V(0, 40) };
+            Cps = new List<int> { 0, 3, 6, 9, 12, 15, 18 };
+            Pads = new List<KartPad> { PadAt(1, 0.5), PadAt(5, 0.5), PadAt(18, 0.5) };
+            BoxRows = new List<BoxRow> { R(2, 3, 0.3), R(7, 8, 0.5), R(13, 14, 0.5), R(19, 20, 0.4) };
+            RowCands = new List<RowCand> { C(2, 3, 0.3, 0), C(7, 8, 0.5, 0), C(13, 14, 0.5, 0), C(19, 20, 0.4, 0), C(4, 5, 0.5, 0), C(10, 11, 0.5, 0),
+                C(16, 17, 0.5, 0), C(0, 1, 0.75, 0) };
+            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(4, 0.5, -1.0), P(8, 0.5, 1.0), P(11, 0.5, -1.0), P(16, 0.5, 1.0), P(19, 0.6, -1.0) };
+            AddCrosser("", V3(2.4, 1.0, 5.0), V(-84, 22), V(-67, 24), 84.0, 3.5, 2.0, "", 0.5, Col(0.25, 0.15, 0.1));
         }
     }
 
@@ -146,13 +269,39 @@ namespace SmuckoDome.Core.Kart
 
         protected override void Define()
         {
-            throw new System.NotImplementedException();
+            Id = "volcano";
+            Title = "MOUNT KABOOM";
+            Blurb = "Mount Kaboom: jump the lava channel, dodge the boulder.";
+            W = 11.0;
+            var raw = new[] { V(0, 0), V(0, -40), V(0, -74), V(-8, -92), V(-26, -102), V(-56, -102),
+                V(-76, -94), V(-84, -74), V(-74, -56), V(-86, -38), V(-82, -14), V(-82, 20),
+                V(-74, 44), V(-54, 58), V(-24, 60), V(-8, 56), V(0, 42) };
+            Wp = new List<Vector2>();
+            foreach (var p in raw)
+                Wp.Add(p * (float)S);
+            Cps = new List<int> { 0, 3, 6, 9, 11, 13, 15 };
+            Pads = new List<KartPad> { PadAt(1, 0.4), PadAt(4, 0.5), PadAt(13, 0.2) };
+            BoxRows = new List<BoxRow> { R(2, 3, 0.4), R(5, 6, 0.4), R(11, 12, 0.6), R(14, 15, 0.4) };
+            RowCands = new List<RowCand> { C(2, 3, 0.4, 0), C(5, 6, 0.4, 0), C(11, 12, 0.6, 0), C(14, 15, 0.4, 0), C(11, 12, 0.5, 0), C(12, 13, 0.5, 0),
+                C(0, 1, 0.8, 0), C(7, 8, 0.5, 0) };
+            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(4, 0.6, -1.0), P(8, 0.5, 1.0), P(11, 0.25, -1.0), P(13, 0.3, 1.0) };
+            Offroad = 0.6;
+            Lava = true;
+            double x = -82.0 * S;
+            double z1 = RampZ.Y * S;
+            Water = new List<Rect2> { Rc(V(x - W * 0.5 - 4.0, z1 + 1.0), V(W + 8.0, Channel)),
+                Rc(V(-125, -80), V(16, 22)), Rc(V(-36, 28), V(14, 16)), Rc(V(-60, 0), V(20, 22)) };
+            AddCrosser("", V3(4.0, 4.0, 4.0), V(-40, 58) * (float)S + V(0, 12.0), V(-40, 58) * (float)S + V(0, 4.5),
+                0.0, 4.0, 2.4, "", 3.0, Rock);
         }
 
         /// <summary>volcano.gd:46-48: the boulder's path, and the ramp, the channel and its landing.</summary>
         public override List<(Vector2 A, Vector2 B)> KeepAway()
         {
-            throw new System.NotImplementedException();
+            double x = -82.0 * S;
+            var o = CrosserKeep();
+            o.Add((V(x, RampZ.X * S - 2.0), V(x, RampZ.Y * S + 10.0)));
+            return o;
         }
     }
 
@@ -161,7 +310,22 @@ namespace SmuckoDome.Core.Kart
     {
         protected override void Define()
         {
-            throw new System.NotImplementedException();
+            Id = "space";
+            Title = "STAR STATION";
+            Blurb = "Star Station: walled corridors on an orbital deck. Brake for the corners.";
+            W = 10.0;
+            Night = true;
+            Wp = new List<Vector2> { V(0, 0), V(0, -50), V(0, -90), V(14, -104), V(40, -104), V(54, -90),
+                V(54, -60), V(68, -46), V(96, -46), V(110, -60), V(110, -96), V(124, -110),
+                V(150, -110), V(164, -96), V(164, -10), V(150, 6), V(110, 6), V(96, 20),
+                V(96, 44), V(82, 58), V(14, 58), V(0, 44) };
+            Cps = new List<int> { 0, 3, 6, 9, 12, 14, 16, 19 };
+            Pads = new List<KartPad> { PadAt(1, 0.45), PadAt(13, 0.5), PadAt(19, 0.45) };
+            BoxRows = new List<BoxRow> { R(2, 3, 0.4), R(5, 6, 0.5), R(10, 11, 0.4), R(15, 16, 0.5) };
+            RowCands = new List<RowCand> { C(2, 3, 0.4, 0), C(6, 7, 0.4, 0), C(10, 11, 0.4, 0), C(15, 16, 0.5, 0), C(5, 6, 0.5, 0), C(9, 10, 0.5, 0),
+                C(13, 14, 0.75, 0), C(19, 20, 0.2, 0), C(17, 18, 0.5, 0) };
+            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(5, 0.2, -1.0), P(9, 0.5, 1.0), P(13, 0.3, -1.0), P(15, 0.15, 1.0), P(19, 0.7, -1.0) };
+            Offroad = 0.75;
         }
     }
 }
