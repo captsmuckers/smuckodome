@@ -82,6 +82,8 @@ namespace SmuckoDome.App.Lobby
             _subs.Add(n.OnClient<CbtnPendMsg>(m => Casino?.Btn.OnPendMsg(m)));
             _subs.Add(n.OnClient<CbtnFlashMsg>(m => Casino?.Btn.OnFlashMsg(m)));
             _subs.Add(n.OnClient<BjStateWire>(m => Casino?.Blackjack?.OnState(m.S)));
+            _subs.Add(n.OnClient<PkStateWire>(m => Casino?.Poker?.OnState(m.A)));
+            _subs.Add(n.OnClient<PkHoleMsg>(m => Casino?.Poker?.OnHole(m.H, m.I, m.C)));
             _subs.Add(n.OnClient<CasinoLetGoMsg>(_ => Casino?.OnLetGo()));
             _subs.Add(n.OnServer<CasinoReadyMsg>(OnReady));
             _subs.Add(n.OnServer<CbtnPressReq>((pid, m) => Casino?.Btn.OnPressReq(pid, m)));

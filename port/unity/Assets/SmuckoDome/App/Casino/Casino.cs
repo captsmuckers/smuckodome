@@ -60,6 +60,8 @@ namespace SmuckoDome.App.Lobby
         public BlackjackTable Blackjack = null!;
         /// <summary>The karaoke stage (P4-CAS-25).</summary>
         public StageTable Stage = null!;
+        /// <summary>The back poker table (P4-CAS-37).</summary>
+        public HoldemTable Poker = null!;
 
         public Casino(LobbyMode mode, CasinoArea area)
         {
@@ -83,6 +85,8 @@ namespace SmuckoDome.App.Lobby
             AddTable(Blackjack);
             Stage = new StageTable();
             AddTable(Stage);
+            Poker = new HoldemTable();
+            AddTable(Poker);
         }
 
         /// <summary>casino.gd:237-254 _build_table (labs add their own: casino_lab.gd LabTable).</summary>

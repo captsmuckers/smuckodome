@@ -27,7 +27,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// (sit, held each tick, {use} stands you up, a slap knocks you off). A host in the real yard ticked by hand at 60 Hz;
     /// each prints a PCLAB line with Godot's LAB numbers (headless --fixed-fps 60) next to it. LabPort +17 (as the yard).
     /// </summary>
-    public class CasinoLabTests
+    public partial class CasinoLabTests
     {
         static readonly ushort Port = LabPort.At(17);
 

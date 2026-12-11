@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Net;
@@ -16,7 +17,8 @@ namespace SmuckoDome.App.Lobby
             PressReq = MessageIds.Casino + 5, Pressed = MessageIds.Casino + 6, EnterReq = MessageIds.Casino + 7, LeaveReq = MessageIds.Casino + 8,
             Nope = MessageIds.Casino + 9, Entered = MessageIds.Casino + 10, Out = MessageIds.Casino + 11, Pend = MessageIds.Casino + 12,
             Flash = MessageIds.Casino + 13, HoverReq = MessageIds.Casino + 14, Me = MessageIds.Casino + 15, Result = MessageIds.Casino + 16,
-            Bj = MessageIds.Casino + 17, LetGo = MessageIds.Casino + 18, Ban = MessageIds.Casino + 19, Pop = MessageIds.Casino + 20, Board = MessageIds.Casino + 21, Stage = MessageIds.Casino + 22;
+            Bj = MessageIds.Casino + 17, LetGo = MessageIds.Casino + 18, Ban = MessageIds.Casino + 19, Pop = MessageIds.Casino + 20, Board = MessageIds.Casino + 21, Stage = MessageIds.Casino + 22,
+            Poker = MessageIds.Casino + 23, PokerHole = MessageIds.Casino + 24;
 
         public static void Register(INetFacade n)
         {
@@ -42,6 +44,8 @@ namespace SmuckoDome.App.Lobby
             n.Register<CasinoPopMsg>(Pop);
             n.Register<CasinoBoardMsg>(Board);
             n.Register<CasinoStageMsg>(Stage);
+            n.Register<PkStateWire>(Poker);
+            n.Register<PkHoleMsg>(PokerHole);
         }
     }
 
@@ -269,6 +273,62 @@ namespace SmuckoDome.App.Lobby
                 seats.Add(new Core.Casino.BjSeatRow(name, cs, bet, pid, done));
             }
             S = new Core.Casino.BjStateMsg(ph, t, d, seats);
+        }
+    }
+
+    /// <summary>poker.gd _c_state: the packed public state (PokerTable.Pack: no unshown hole card in it).</summary>
+    public sealed class PkStateWire : INetMessage
+    {
+        public object?[] A = new object?[0];
+        public void Write(NetWriter w)
+        {
+            w.VarInt(Convert.ToInt64(A[0])); w.VarInt((int)A[1]!); w.VarInt((int)A[2]! + 1); w.VarInt((int)A[3]! + 1); w.VarInt(Convert.ToInt64(A[4]));
+            var b = (byte[])A[5]!; w.VarInt(b.Length); foreach (var x in b) w.Byte(x);
+            var nums = (int[])A[6]!; w.VarInt(nums.Length); foreach (var x in nums) w.VarInt(x);
+            var cards = (byte[])A[7]!; w.VarInt(cards.Length); foreach (var x in cards) w.Byte(x);
+            var names = (string[])A[8]!; w.VarInt(names.Length); foreach (var x in names) w.String(x);
+            var o = (int[])A[9]!; w.VarInt(o.Length); foreach (var x in o) w.VarInt(x);
+            w.Float((float)(double)A[10]!);
+            var r = (object?[])A[11]!;
+            w.Bool(r.Length > 0);
+            if (r.Length > 0)
+            {
+                w.String((string)r[0]!);
+                var won = (int[])r[1]!; w.VarInt(won.Length); foreach (var x in won) w.VarInt(x);
+            }
+        }
+        public void Read(NetReader r)
+        {
+            long h = r.VarInt(); int ph = (int)r.VarInt(), d = (int)r.VarInt() - 1, a = (int)r.VarInt() - 1; long pot = r.VarInt();
+            var b = new byte[(int)r.VarInt()]; for (int i = 0; i < b.Length; i++) b[i] = r.Byte();
+            var nums = new int[(int)r.VarInt()]; for (int i = 0; i < nums.Length; i++) nums[i] = (int)r.VarInt();
+            var cards = new byte[(int)r.VarInt()]; for (int i = 0; i < cards.Length; i++) cards[i] = r.Byte();
+            var names = new string[(int)r.VarInt()]; for (int i = 0; i < names.Length; i++) names[i] = r.String();
+            var o = new int[(int)r.VarInt()]; for (int i = 0; i < o.Length; i++) o[i] = (int)r.VarInt();
+            double t = r.Float();
+            object?[] res = new object?[0];
+            if (r.Bool())
+            {
+                string nm = r.String();
+                var won = new int[(int)r.VarInt()]; for (int i = 0; i < won.Length; i++) won[i] = (int)r.VarInt();
+                res = new object?[] { nm, won };
+            }
+            A = new object?[] { h, ph, d, a, pot, b, nums, cards, names, o, Math.Round(t, 1), res };
+        }
+    }
+
+    /// <summary>poker.gd _c_hole: my own hole cards (to their owner only).</summary>
+    public sealed class PkHoleMsg : INetMessage
+    {
+        public long H;
+        public int I;
+        public List<int> C = new List<int>();
+        public void Write(NetWriter w) { w.VarInt(H); w.VarInt(I); w.VarInt(C.Count); foreach (var c in C) w.VarInt(c); }
+        public void Read(NetReader r)
+        {
+            H = r.VarInt(); I = (int)r.VarInt();
+            var c = new List<int>(); int n = (int)r.VarInt(); for (int k = 0; k < n; k++) c.Add((int)r.VarInt());
+            C = c;
         }
     }
 }

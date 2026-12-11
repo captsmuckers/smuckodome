@@ -304,7 +304,7 @@ namespace SmuckoDome.Tests.PlayMode
                 m["server_took_out"] = B.Outs == 1 && outs == 2;
                 m["yardie_none"] = AreaOf(yc).Casino == null;
 
-                bool ok = (int)m["zones_built"]! == 6 && (string)m["hover_out"]! == "@blackjack|s2" && (string)m["hover_4m"]! == "" && m["card_out"] as string == "[LMB] Play  BLACKJACK"
+                bool ok = (int)m["zones_built"]! == 12 /* blackjack 6 + poker 6 */ && (string)m["hover_out"]! == "@blackjack|s2" && (string)m["hover_4m"]! == "" && m["card_out"] as string == "[LMB] Play  BLACKJACK"
                     && (int)m["use_holding_asks"]! == 0 && (int)m["enter_asks"]! == 1 && (string)m["at"]! == "blackjack|s2" && m["server_in"] as string == "s2"
                     && (string)m["hover_in"]! == "blackjack|s2.k5" && (string)m["card_in"]! == "KEY 5 / [LMB] press" && (string)m["hover_other_place"]! == ""
                     && (long)m["typed"]! == 15 && (string)m["led"]! == "15" && (int)m["dips"]! == 3 && (int)m["client_presses"]! == 3 && m["last_press"] as string == "s2.k5"
