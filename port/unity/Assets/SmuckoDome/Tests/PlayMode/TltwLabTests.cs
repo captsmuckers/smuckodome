@@ -61,6 +61,14 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator TltwEcon() => Run("tltw_econ", 5, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
             "gnome_sends 15, refused out of stock (next in 1s), stock_refilled 2, my_team 1, their_team -1, fire_vs_fur 160, fire_vs_ceramic 70, ok");
 
+        /// <summary>Construction sites, cancel refunds, upgrades after UP_T, group orders (the many-request the HUD sends; the
+        /// drag box / double-click halves are the PC handoff's).</summary>
+        [UnityTest]
+        public IEnumerator TltwWork() => Run("tltw_work", 20, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "site_busy, cancel_build_refund 30, cancel_build_gone, client_sees_busy, no_fire_while_building, built_then_fires, up_started, up_twice already upgrading, "
+            + "cancel_up_refund 50, cancel_up_kept, up_level_during 1, up_level_after 2, up_spent 95, group_upgrading 6, group_paid 90, group_level2 6, "
+            + "group_left_after_sell 0 (+ HUD: box_selected 6, box_kind 0, still_selected 6, dbl_selected 2), ok");
+
         [UnityTest, Category("Slow")]
         public IEnumerator TltwNet() => Run("tltw_net", 85, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
             "bytes_s 5460, pests 63, towers 39, state_max 680, snap_max 748 (Godot pace 2; here pace 1 from 5:00 with 1,500 gold a lot, the peak pests asserted), ok");
