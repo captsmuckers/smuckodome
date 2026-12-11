@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Kart;
+using SmuckoDome.Game.Audio;
+using SmuckoDome.Game.Entities;
+using UnityEngine;
+using Vec3 = System.Numerics.Vector3;
+
+namespace SmuckoDome.Modes.Kart
+{
+    /// <summary>
+    /// P4-KART-27 (part): the client side every frame (kart_race.gd:441-530 _process): each kart's engine loop (pitch
+    /// follows its speed, a rev on the grid) and tyre squeal (drifting or sliding), from the snapshot flags (bits 1-3 drift
+    /// tier, 32 boosting, 64 airborne). The drift smoke and sparks, boost flames, grass dust and speed lines (:533-658) wait
+    /// for S-FX: the spark bursts the server sends are counted (<see cref="SparkBursts"/>) and the flags carry everything
+    /// the effects will read.
+    /// </summary>
+    public sealed partial class KartRaceMode
+    {
+        sealed class EngineLoop
+        {
+            public AudioSource? E, S;
+            public Vec3 P;
+            public double V, Slip, Rev;
+        }
+
+        readonly Dictionary<int, EngineLoop> _eng = new Dictionary<int, EngineLoop>();
+        readonly List<int> _gone = new List<int>();
+        /// <summary>(tests) spark / flame bursts this peer was sent (kart_race.gd _c_sparks).</summary>
+        public int SparkBursts;
+
+        void OnSparks(KartSparksMsg m)
+        {
+            Bump("sparks");
+            SparkBursts += 1;   // (the burst itself: S-FX)
+        }
+
+        void ClientCleanup()
+        {
+            _eng.Clear();
+        }
+
+        /// <summary>kart_race.gd:441-517 _process (the sound half) and the net lab's client frame.</summary>
+        public override void ClientFrame(double dt)
+        {
+            NetLabFrame(dt);
+            if (AudioSystem.I == null || AudioSystem.Silent)
+                return;
+            bool revving = false;
+            if (Me != null && Me.State == "grid" && Gs.LastLocal is SmuckoDome.Core.Net.InputFrame f)
+                revving = f.Raw.Y < -0.5f || (f.Held & SmuckoDome.Core.Net.Buttons.Grab) != 0;
+            var mine = MyKart();
+            foreach (var kv in Game.Entities)
+            {
+                if (!(kv.Value is VehicleBody e) || !e.Valid || e.VehicleKind != "kart")
+                    continue;
+                if (!_eng.TryGetValue(e.Eid, out var s))
+                {
+                    s = new EngineLoop
+                    {
+                        E = AudioSystem.LoopPlayer(e.gameObject, "kart_engine", -10.0),
+                        S = AudioSystem.LoopPlayer(e.gameObject, "kart_skid", -60.0),
+                        P = e.DrawnPosition,
+                    };
+                    _eng[e.Eid] = s;
+                }
+                var pos = e.DrawnPosition;   // per frame: the tick position would stall every other frame on fast screens
+                var vel = (pos - s.P) / (float)Math.Max(dt, 0.001);
+                s.P = pos;
+                if (vel.LengthGd() > 45.0f)
+                    vel = Vec3.Zero;   // teleported (respawn)
+                var hv = new Vec3(vel.X, 0, vel.Z);
+                var fwd = -Vec3.Transform(GdVec.Back, e.Rotation);
+                fwd.Y = 0f;
+                fwd = fwd.Normalized();
+                var right = new Vec3(-fwd.Z, 0, fwd.X);
+                double a = 1.0 - Math.Exp(-8.0 * dt);
+                double prevV = s.V;
+                s.V = GdMath.Lerp(s.V, hv.LengthGd(), a);
+                s.Slip = GdMath.Lerp(s.Slip, Math.Abs(vel.Y) < 3.0f ? Math.Abs(hv.Dot(right)) : 0.0, a);
+                int fl = e.NetFlags;
+                double fr = GdMath.Clamp(s.V / BaseSpeed, 0.0, 1.8);
+                double rev = GdMath.Clamp((s.V - prevV) / Math.Max(dt, 0.001) * 0.04, 0.0, 0.25);   // a little extra when accelerating
+                s.Rev = GdMath.Lerp(s.Rev, revving && e == mine ? 1.0 : 0.0, 1.0 - Math.Exp(-6.0 * dt));
+                if (s.E != null)
+                {
+                    s.E.pitch = (float)(0.72 + fr * 1.0 + rev + s.Rev * 0.7 + ((fl & 32) != 0 ? 0.18 : 0.0));
+                    s.E.volume = (float)(Math.Pow(10.0, (-13.0 + 8.0 * GdMath.Clamp(fr + s.Rev * 0.6, 0.0, 1.0)) / 20.0) * Volumes.Gain("SFX"));
+                }
+                if (s.S != null)
+                {
+                    bool drifting = ((fl >> 1) & 7) != 0 && (fl & 64) == 0;
+                    double sq = GdMath.Clamp((s.Slip - 2.2) / 3.5, 0.0, 1.0) * GdMath.Clamp(s.V / 6.0, 0.0, 1.0);
+                    if (drifting)
+                        sq = Math.Max(sq, 0.75);
+                    s.S.volume = (float)(Math.Max(sq * 0.9, 0.001) * Volumes.Gain("SFX"));
+                    s.S.pitch = (float)(0.9 + sq * 0.25 + (drifting ? 0.1 * ((fl >> 1) & 7) : 0.0));
+                }
+            }
+            _gone.Clear();
+            foreach (var k in _eng.Keys)
+                if (!Game.Entities.ContainsKey(k))
+                    _gone.Add(k);
+            foreach (var k in _gone)
+                _eng.Remove(k);
+        }
+
+        /// <summary>kart_race.gd:520-526 _my_kart.</summary>
+        VehicleBody? MyKart()
+        {
+            if (Game.IsServer)
+                return ByPid.TryGetValue(Game.Net.MyId, out var r) && r.Kart.Valid ? r.Kart : null;
+            return Own != null && Own.Valid ? Own : null;
+        }
+    }
+}
