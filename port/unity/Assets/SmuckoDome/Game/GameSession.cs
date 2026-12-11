@@ -284,6 +284,7 @@ namespace SmuckoDome.Game
             }
             else
                 f = Sampler!.Sample(RigImpl, Mode, false, false, _net.Tick);
+            ButtonsLocal(f);
             if (_net.IsServer)
             {
                 Inputs[1] = f;
@@ -542,6 +543,17 @@ namespace SmuckoDome.Game
         }
 
         // ------------------------------------------------------------------ world buttons + vote messages (step 8)
+
+        /// <summary>world_buttons.gd _process for the local player (a human's sampler only: bots press on the server).</summary>
+        void ButtonsLocal(InputFrame f)
+        {
+            if (Buttons == null || Mode == null || Sampler == null || !PlayersByPeer.TryGetValue(_net.MyId, out var ip) || !(ip is PlayerBody me))
+                return;
+            var cam = Mode.LocalCam();
+            var c = Sampler.Controls;
+            Buttons.LocalTick(_net.MyId, cam?.O, cam?.Dir, me.Position, me.Team, c.Grab.IsPressed(), c.Use.IsPressed(), Mode.ButtonActions(),
+                m => _net.ToServer(m, Delivery.Reliable));
+        }
 
         /// <summary>This mode load's world buttons (every peer).</summary>
         public WorldButtonsNode? Buttons { get; private set; }

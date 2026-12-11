@@ -12,6 +12,10 @@ namespace SmuckoDome.Game.Input
     {
         public readonly InputActionMap Map = new InputActionMap("gameplay");
         public readonly InputAction Move, Look, Jump, Grab, Slap, Use, Rotate, Sprint, Reload, Crouch, Brake, ZoomIn, ZoomOut;
+        /// <summary>controls.gd DEFAULTS vote / scores / menu / chat / voice_ptt (the HUD and menus read these).</summary>
+        public readonly InputAction Vote, Scores, Menu, Chat, VoicePtt;
+        /// <summary>A mode's own extra actions (Deadline's G / F / stick click, game.gd _ensure_actions), any device.</summary>
+        public readonly InputActionMap ExtraMap = new InputActionMap("extra");
 
         public GameControls()
         {
@@ -36,6 +40,32 @@ namespace SmuckoDome.Game.Input
             Brake = Button("brake", null, "<Gamepad>/leftTrigger");
             ZoomIn = Button("zoom_in", null, "<Gamepad>/dpad/up");
             ZoomOut = Button("zoom_out", null, "<Gamepad>/dpad/down");
+            Vote = Button("vote", "<Keyboard>/v", "<Gamepad>/buttonNorth");
+            Scores = Button("scores", "<Keyboard>/tab", "<Gamepad>/select");
+            Menu = Button("menu", "<Keyboard>/escape", "<Gamepad>/start");
+            Chat = Button("chat", "<Keyboard>/enter", null);
+            Chat.AddBinding("<Keyboard>/numpadEnter");
+            VoicePtt = Button("voice_ptt", "<Keyboard>/t", "<Gamepad>/dpad/left");
+        }
+
+        /// <summary>A mode's extra action (made once; the map is re-enabled around the change). Bindings are Input System
+        /// paths; null = none on that device.</summary>
+        public InputAction Extra(string name, string? kb, string? pad)
+        {
+            var have = ExtraMap.FindAction(name);
+            if (have != null)
+                return have;
+            bool on = ExtraMap.enabled;
+            if (on)
+                ExtraMap.Disable();
+            var a = ExtraMap.AddAction(name, InputActionType.Button);
+            if (kb != null)
+                a.AddBinding(kb);
+            if (pad != null)
+                a.AddBinding(pad).WithInteraction("press(pressPoint=0.3)");
+            if (on || Map.enabled)
+                ExtraMap.Enable();   // (an empty map can report disabled: the controls' state decides)
+            return a;
         }
 
         InputAction Button(string name, string? kb, string? pad)
@@ -48,7 +78,7 @@ namespace SmuckoDome.Game.Input
             return a;
         }
 
-        public void Enable() => Map.Enable();
-        public void Disable() => Map.Disable();
+        public void Enable() { Map.Enable(); ExtraMap.Enable(); }
+        public void Disable() { Map.Disable(); ExtraMap.Disable(); }
     }
 }

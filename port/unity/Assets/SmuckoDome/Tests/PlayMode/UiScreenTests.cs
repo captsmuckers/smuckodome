@@ -203,5 +203,56 @@ namespace SmuckoDome.Tests.PlayMode
             var own = ControlsRows.For("", new string[0], "", new[] { ("{grab}", "Fire") });
             Assert.AreEqual(1, own.Count);
         }
+    
+        /// <summary>S-UI-03: controls.gd describe() of the default bindings, as Godot 4 printed them on this PC (action|kb|pad),
+        /// and the token fill per device.</summary>
+        [Test]
+        public void PromptTextKeys()
+        {
+            var golden = new[]
+            {
+                "move_up|W / Up|L-stick up",
+                "move_down|S / Down|L-stick down",
+                "move_left|A / Left|L-stick left",
+                "move_right|D / Right|L-stick right",
+                "jump|Space|A",
+                "grab|Left click|RT",
+                "slap|Right click|RB",
+                "use|E|X",
+                "rotate|Q|LT",
+                "sprint|Shift|LB",
+                "reload|R|X",
+                "crouch|C / Ctrl|B",
+                "brake||LT",
+                "vote|V|Y",
+                "scores|Tab|Back",
+                "zoom_in|Wheel up|D-pad up",
+                "zoom_out|Wheel down|D-pad down",
+                "look_left||R-stick left",
+                "look_right||R-stick right",
+                "look_up||R-stick up",
+                "look_down||R-stick down",
+                "menu|Escape|Start",
+                "chat|Enter / Kp Enter|",
+                "chat_team|Y|",
+                "voice_ptt|T|D-pad left",
+                "bug_report|F8|",
+            };
+            foreach (var g in golden)
+            {
+                var p = g.Split('|');
+                Assert.AreEqual(p[1] == "" ? "-" : p[1], PromptText.TextFor(p[0], false), p[0] + " keyboard");
+                Assert.AreEqual(p[2] == "" ? "-" : p[2], PromptText.TextFor(p[0], true), p[0] + " pad");
+            }
+            Assert.AreEqual("[LMB] fire    [E] use", PromptText.FillPrompt("{grab} fire    {use} use", false));
+            Assert.AreEqual("[RT] fire    [X] use", PromptText.FillPrompt("{grab} fire    {use} use", true));
+            Assert.AreEqual("Right click fires", PromptText.Fill("{slap|grab} fires", false));
+            Assert.AreEqual("RT fires", PromptText.Fill("{slap|grab} fires", true));
+            Assert.AreEqual("WASD to move", PromptText.Fill("{move} to move", false));
+            var chips = PromptText.Chips("[E] build GRILL $45    [RMB] battery");
+            Assert.AreEqual(2, chips.Count);
+            Assert.AreEqual((true, "E"), chips[0][0]);
+            Assert.AreEqual((false, "build GRILL $45"), chips[0][1]);
+        }
     }
 }

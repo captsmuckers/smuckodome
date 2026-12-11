@@ -418,4 +418,56 @@ namespace SmuckoDome.Game.UI
             S.Show(_startNow, m.StartNow);
         }
     }
+
+    /// <summary>S-UI-03, the UI half (hud.gd:212-276 set_prompt / fill_chips / _key_cap): the bottom prompt as chips: key
+    /// caps "[E]" and the short words after them; above it, a world button's name while one is under the crosshair.</summary>
+    public sealed class PromptBar
+    {
+        public readonly VisualElement Root = new VisualElement { name = "promptbar" };
+        readonly Label _name;
+        readonly VisualElement _row;
+        string _sig = "-";
+        public string Text { get; private set; } = "";
+
+        public PromptBar()
+        {
+            Root.pickingMode = PickingMode.Ignore;
+            Root.style.position = Position.Absolute;
+            Root.style.left = Root.style.right = 0;
+            Root.style.bottom = 12;
+            Root.style.alignItems = Align.Center;
+            Root.Add(_name = S.Text("", 22, S.Yellow, true, "name"));
+            Root.Add(_row = new VisualElement { name = "chips" });
+            _row.style.flexDirection = FlexDirection.Row;
+        }
+
+        /// <summary>text: already filled (PromptText.FillPrompt); name: the hovered button's ("" = none).</summary>
+        public void Set(string text, string name = "")
+        {
+            _name.text = name;
+            Text = text;
+            if (text + "|" + name == _sig)
+                return;
+            _sig = text + "|" + name;
+            _row.Clear();
+            foreach (var chip in PromptText.Chips(text))
+            {
+                var c = S.Pad(S.Box(new VisualElement { name = "chip" }, new Color(0.08f, 0.06f, 0.14f, 0.72f), 12, 0, 0), 12, 5);
+                c.style.flexDirection = FlexDirection.Row;
+                c.style.marginLeft = c.style.marginRight = 9;
+                foreach (var (cap, t) in chip)
+                {
+                    if (cap)
+                    {
+                        var k = S.Pad(S.Box(new VisualElement { name = "cap" }, S.Cream, 6, 2, 3), 7, 1);
+                        k.Add(S.Text(t, 15, S.Ink, true, "key"));
+                        c.Add(k);
+                    }
+                    else
+                        c.Add(S.Text(t, 18, new Color(1f, 0.95f, 0.7f), true, "words"));
+                }
+                _row.Add(c);
+            }
+        }
+    }
 }

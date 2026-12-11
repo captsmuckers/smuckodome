@@ -89,6 +89,26 @@ namespace SmuckoDome.App
             SmuckoDome.Game.UI.UiStyle.Show(Ui.Hud.Root, playing && !_menu);
             if (playing)
                 Ui.Hud.Set(SmuckoDome.Game.UI.ModeHudView.Describe(Session.LastHud), mode?.OwnTopBar ?? false);
+            // the bottom prompt (S-UI-03): a world button under the crosshair, else the mode's prompt_for
+            bool pad = SmuckoDome.Game.Input.InputDevices.UsingPad;
+            string pName = "", pText = "";
+            var mine = Session.PlayersByPeer.TryGetValue(Session.Net.MyId, out var myp) ? myp as SmuckoDome.Game.Entities.PlayerBody : null;
+            if (Session.State == "play" && mode != null && mine != null && !_menu)
+            {
+                var rig = Session.Rig;   // (world_buttons.gd _pick_now: the client's own pick down the camera ray)
+                string hk = rig != null && Session.Buttons != null ? Session.Buttons.Pick(rig.CamPosition, rig.Aim(), mine.Position) : "";
+                if (hk != "" && Session.Buttons!.HoverCard(hk, mine.Team, pad, mode.ButtonActions()) is var hc && hc != null)
+                {
+                    pName = hc.Value.Name;
+                    pText = hc.Value.Chip;
+                }
+                else
+                {
+                    string pf = mode.PromptFor(mine);
+                    pText = SmuckoDome.Game.UI.PromptText.FillPrompt(pf.StartsWith("=", StringComparison.Ordinal) ? pf.Substring(1) : pf, pad);
+                }
+            }
+            Ui.Prompt.Set(pText, pName);
             var pv = Session.PrematchView;
             var h = pv?.H ?? new SmuckoDome.Core.Gd.GdDict<string, object?>();
             int me = Session.Net.MyId;

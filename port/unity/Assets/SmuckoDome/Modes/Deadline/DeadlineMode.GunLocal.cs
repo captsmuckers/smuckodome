@@ -59,6 +59,11 @@ namespace SmuckoDome.Modes.Deadline
             return (rig.CamPosition, rig.Aim());
         }
 
+        public override (Vec3 O, Vec3 Dir)? LocalCam() => Cam() is var c && c != null ? (c.Value.Co, c.Value.A) : ((Vec3, Vec3)?)null;
+
+        /// <summary>(labs) the client-side pick, as LocalHover.</summary>
+        public string LabHover() => LocalHover();
+
         /// <summary>The button the crosshair is on (client-side pick: the press then belongs to the button).</summary>
         string LocalHover()
         {
@@ -75,35 +80,112 @@ namespace SmuckoDome.Modes.Deadline
         public override Buttons LocalInputBits(Buttons bIn)
         {
             int b = (int)bIn;
+            var ctl = (Game as GameSession)?.Sampler?.Controls ?? LabControls;
+            EnsureActions(ctl);
+            bool voting = Voting();
+            bool vote = ctl != null && ctl.Vote.IsPressed() && !voting;
             int grab = b & 256;
-            int lmb = b & 2, rmb = b & 4;
-            b &= ~(2 | 4 | 256);
-            if (lmb != 0 && !_lmbWas)
-                _lmbEaten = LocalHover() != "";
-            _lmbWas = lmb != 0;
-            if (lmb != 0 && !_lmbEaten)
-                b |= 4;
-            else if (lmb != 0)
-                grab = 1;
-            if (rmb != 0)
-                b |= DeadlineTables.AdsBit;
-            if ((b & 32) != 0)
+            if (SmuckoDome.Game.Input.InputDevices.UsingPad)
             {
-                b &= ~32;
-                b |= DeadlineTables.NadeBit;
+                int rt = b & 2, rb = b & 4, lt = b & (32 | 64), lb = b & 16;
+                b &= ~(2 | 4 | 16 | 32 | 64 | 256);
+                if (rt != 0) b |= 4;
+                if (rb != 0) b |= DeadlineTables.MeleeBit;
+                if (lt != 0) b |= DeadlineTables.AdsBit;
+                if (lb != 0) b |= DeadlineTables.NadeBit;
+                if (_dlSprint != null && _dlSprint.IsPressed()) b |= 16;
+                if (vote || (_dlSwap != null && _dlSwap.IsPressed())) b |= 64;
+                if ((b & 128) == 0)
+                    _xEaten = false;
+                else if (_xEaten || LocalHover() != "" || ClDownedNear())
+                {
+                    _xEaten = true;   // (until X is let go: a revive that ends under your thumb doesn't reload either)
+                    b &= ~128;
+                }
             }
-            if ((b & 128) == 0)
-                _xEaten = false;
-            else if (_xEaten || LocalHover() != "")
+            else
             {
-                _xEaten = true;
-                b &= ~128;
+                int lmb = b & 2, rmb = b & 4;
+                b &= ~(2 | 4 | 256);
+                if (lmb != 0 && !_lmbWas)
+                    _lmbEaten = LocalHover() != "";   // (a click on a button: the button system presses it)
+                _lmbWas = lmb != 0;
+                if (lmb != 0 && !_lmbEaten)
+                    b |= 4;   // (a held trigger that sweeps over a button keeps firing)
+                else if (lmb != 0)
+                    grab = 1;   // (a click held on a button: the server's hold reads {grab} / {use} held)
+                if (rmb != 0)
+                    b |= DeadlineTables.AdsBit;
+                if (vote || (_dlNade != null && _dlNade.IsPressed()))
+                    b |= DeadlineTables.NadeBit;
+                if (_dlGrab != null && _dlGrab.IsPressed())
+                    grab = 1;
+                if ((b & 128) == 0)
+                    _xEaten = false;
+                else if (_xEaten || LocalHover() != "")
+                {
+                    _xEaten = true;
+                    b &= ~128;
+                }
             }
             if (grab != 0)
                 b |= 2;
             GunLocal(b);
             return (Buttons)b;
         }
+
+        /// <summary>(tests) the controls a lab samples when the session has no sampler of its own.</summary>
+        public SmuckoDome.Game.Input.GameControls? LabControls;
+        UnityEngine.InputSystem.InputAction? _dlNade, _dlGrab, _dlSprint, _dlSwap;
+
+        /// <summary>game.gd:5683-5703 _ensure_actions: the extra Deadline keys (G throws, F grabs, the left stick click sprints,
+        /// D-pad right swaps), any device. Not in Settings > Controls.</summary>
+        void EnsureActions(SmuckoDome.Game.Input.GameControls? c)
+        {
+            if (c == null || _dlNade != null)
+                return;
+            _dlNade = c.Extra("dl_nade", "<Keyboard>/g", null);
+            _dlGrab = c.Extra("dl_grab", "<Keyboard>/f", null);
+            _dlSprint = c.Extra("dl_sprint", null, "<Gamepad>/leftStickPress");
+            _dlSwap = c.Extra("dl_swap", null, "<Gamepad>/dpad/right");
+        }
+
+        /// <summary>game.gd:5627-5628: {vote} is taken while an end-match vote, the pre-match screen or practice runs.</summary>
+        /// <summary>(labs) an end-match vote is running (deadline_pad sets hud._endvote_on itself).</summary>
+        public bool LabVoting;
+
+        bool Voting()
+        {
+            if (LabVoting)
+                return true;
+            if (!(Game is GameSession gs))
+                return false;
+            if (gs.State == "intro" || SmuckoDome.Game.UI.EndVoteModel.From(gs.LastHud).On)
+                return true;
+            var pv = gs.PrematchView;
+            return pv != null && pv.H.TryGetValue("practice", out var pr) && pr is bool pb && pb;
+        }
+
+        /// <summary>game.gd:5711-5722 _cl_downed_near: a downed coworker (player) within revive reach of me.</summary>
+        bool ClDownedNear()
+        {
+            var me = PlayerOf(MyId);
+            if (me == null || View == null)
+                return false;
+            foreach (var kv in View.P)
+            {
+                var o = kv.Value;
+                if (kv.Key == MyId || o.Count < 4 || Convert.ToInt32(o[3]) != (int)DlSt.Down)
+                    continue;
+                var q = PlayerOf(kv.Key);
+                if (q != null && Vec3.Distance(q.Position, me.Position) < DeadlineTables.ReviveR)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>game.gd:5706-5707 button_actions: on a pad only X presses a button (RT is the trigger).</summary>
+        public override Buttons ButtonActions() => SmuckoDome.Game.Input.InputDevices.UsingPad ? Buttons.Use : Buttons.Grab | Buttons.Use;
 
         public static string WName(int code) => code >= 0 ? DeadlineTables.WKeys[code % 100] : "";
 

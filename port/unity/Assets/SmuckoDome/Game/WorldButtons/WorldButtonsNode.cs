@@ -411,6 +411,76 @@ namespace SmuckoDome.Game.WorldButtons
 
         public string HoverOf(int pid) => _hoverOf.TryGetValue(pid, out var k) ? k : "";
 
+        /// <summary>The local player's own hover (world_buttons.gd hover: the client's pick).</summary>
+        public string LocalHover { get; private set; } = "";
+        string _sentHover = "";
+        bool _grabWas, _useWas;
+        /// <summary>(labs) presses this peer sent / made for its own player.</summary>
+        public int LocalPresses;
+
+        /// <summary>
+        /// world_buttons.gd:711-746 _process, the local player's half: pick the button under the camera ray, tell the
+        /// server what you aim at (the host directly), and on a fresh press of the mode's first press action (or its
+        /// second) press it: the host presses at once, a client sends ButtonMsg (the server's s_press). Unlit: nothing.
+        /// grabDown / useDown: whether {grab} / {use} are held now (the sampler's actions).
+        /// </summary>
+        public void LocalTick(int myId, Vec3? camO, Vec3? camDir, Vec3 body, int myTeam, bool grabDown, bool useDown, Buttons actions,
+            Action<ButtonMsg>? toServer)
+        {
+            string k = camO is Vec3 o && camDir is Vec3 d ? Pick(o, d, body) : "";
+            LocalHover = k;
+            if (k != _sentHover)
+            {
+                _sentHover = k;
+                if (_game.IsServer)
+                    AimAt(myId, k);
+                else
+                    toServer?.Invoke(new ButtonMsg { Kind = 1, A = k });
+            }
+            bool grabJust = grabDown && !_grabWas, useJust = useDown && !_useWas;
+            _grabWas = grabDown;
+            _useWas = useDown;
+            bool first = (actions & Buttons.Grab) != 0 ? grabJust : useJust;
+            bool second = (actions & Buttons.Grab) != 0 && (actions & Buttons.Use) != 0 && useJust;
+            if (k == "" || !(first || second) || !_all.TryGetValue(k, out var e))
+                return;
+            bool lit = !(e.Team >= 0 && myTeam != e.Team) && (!_handlers.TryGetValue(e.Tid, out var h) || h.ButtonLit(e.Bid));
+            if (!lit)
+                return;
+            LocalPresses++;
+            if (_game.IsServer)
+                Press(myId, e.Tid, e.Bid);
+            else
+                toServer?.Invoke(new ButtonMsg { Kind = 0, A = e.Tid, B = e.Bid });
+        }
+
+        /// <summary>world_buttons.gd:876-898 the hover card under the crosshair: the button's name (the handler's
+        /// button_label wins) and its chip ("[cap] press" with the mode's first press action, "RED ONLY" / "not now" when
+        /// unlit, else the handler's button_chip, filled for the device). Null: no such button.</summary>
+        public (string Name, string Chip)? HoverCard(string key, int myTeam, bool pad, Buttons actions)
+        {
+            if (!_all.TryGetValue(key, out var e) || !_handlers.TryGetValue(e.Tid, out var hd))
+                return null;
+            string nm = e.Label;
+            string o = hd.ButtonLabel(e.Bid);
+            if (o != "")
+                nm = o.ToUpperInvariant();
+            bool lit = hd.ButtonLit(e.Bid);
+            string first = (actions & Buttons.Grab) != 0 ? "grab" : "use";
+            string chip = "[" + SmuckoDome.Game.UI.PromptText.CapOf(first, pad) + "] press";
+            int t = e.Team;
+            bool other = t >= 0 && t < 2 && myTeam != t;
+            if (!lit)
+                chip = other ? (t == 0 ? "RED" : "BLUE") + " ONLY" : "not now";
+            if (!other)
+            {
+                string c = hd.ButtonChip(e.Bid, lit);   // (the handler says what a press does and costs)
+                if (c != "")
+                    chip = SmuckoDome.Game.UI.PromptText.FillPrompt(c, pad);
+            }
+            return (nm, chip);
+        }
+
         public void AimAt(int pid, string key)
         {
             if (key == "" || !_all.ContainsKey(key))

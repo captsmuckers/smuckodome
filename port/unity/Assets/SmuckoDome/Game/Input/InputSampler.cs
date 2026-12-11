@@ -35,6 +35,8 @@ namespace SmuckoDome.Game.Input
             var aim = new Vec3(0, 0, -1);
             int b = 0;
             bool focused = IgnoreFocus || UnityEngine.Application.isFocused;
+            if (focused)
+                InputDevices.Note();   // (controls.gd note_event: the device touched last)
             if (focused && !blocking)
             {
                 var v = Controls.Move.ReadValue<UnityEngine.Vector2>();

@@ -335,6 +335,9 @@ namespace SmuckoDome.Game.Modes
         public virtual LedText? LedTextFor(string lid) => null;
         /// <summary>The actions that press a button now (default grab and use).</summary>
         public virtual Buttons ButtonActions() => Buttons.Grab | Buttons.Use;
+        /// <summary>The local camera a world-button pick uses (world_buttons.gd _pick_now: the viewport camera); a mode's
+        /// lab can put its own here.</summary>
+        public virtual (Vec3 O, Vec3 Dir)? LocalCam() => Game?.Rig is ICameraRig r ? (r.CamPosition, r.Aim()) : ((Vec3, Vec3)?)null;
     }
 
     /// <summary>mode.gd:40-41 place_plan result {"xf", "box", "ok", "why"}; Empty = no placing.</summary>

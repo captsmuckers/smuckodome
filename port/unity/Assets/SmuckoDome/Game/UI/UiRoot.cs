@@ -16,6 +16,7 @@ namespace SmuckoDome.Game.UI
         public readonly PracticeBar Practice = new PracticeBar();
         public readonly VoteBoard Vote = new VoteBoard();
         public readonly PrematchScreen Prematch = new PrematchScreen();
+        public readonly PromptBar Prompt = new PromptBar();
 
         public static UiRoot Create(Transform parent)
         {
@@ -40,7 +41,7 @@ namespace SmuckoDome.Game.UI
             if (UiStyle.Sheet != null && !root.styleSheets.Contains(UiStyle.Sheet))
                 root.styleSheets.Add(UiStyle.Sheet);
             root.pickingMode = PickingMode.Ignore;
-            foreach (var e in new VisualElement[] { Hud.Root, Practice.Root, Vote.Root, Prematch.Root })
+            foreach (var e in new VisualElement[] { Hud.Root, Prompt.Root, Practice.Root, Vote.Root, Prematch.Root })
                 if (e.parent != root)
                     root.Add(e);
         }
