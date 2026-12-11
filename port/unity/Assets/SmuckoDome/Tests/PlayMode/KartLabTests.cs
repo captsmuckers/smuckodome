@@ -56,8 +56,11 @@ namespace SmuckoDome.Tests.PlayMode
                 }
                 Debug.Log("PCLAB " + lab + ": " + GdJson.Stringify(m.LabM) + GdFormat.F(" game_s=%.1f wall_s=%.1f", ticks / 60.0, (double)(Time.realtimeSinceStartup - wall)));
                 Assert.IsTrue(m.LabDone, lab + " reported: " + GdJson.Stringify(m.LabM));
-                if (lab == "kart" || lab == "kart_solo")   // (report-only labs: every kart home)
+                if (lab == "kart")   // (report-only labs: kart: every kart home (the CPUs are waited for); kart_solo: the
+                    // race ends when the one human is home, so the host finished and was ranked)
                     Assert.AreEqual(Convert.ToInt64(m.LabM["racers"]), Convert.ToInt64(m.LabM["finished"]), lab + ": " + GdJson.Stringify(m.LabM));
+                else if (lab == "kart_solo")
+                    Assert.IsTrue(Convert.ToInt64(m.LabM["finished"]) >= 1 && m.LabM.Has("host_place"), lab + ": " + GdJson.Stringify(m.LabM));
                 else
                     Assert.IsTrue(m.LabM.TryGetValue("ok", out var ok) && ok is bool b && b, lab + ": " + GdJson.Stringify(m.LabM));
                 check?.Invoke(m);
