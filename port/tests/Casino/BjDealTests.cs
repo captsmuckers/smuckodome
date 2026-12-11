@@ -1,4 +1,4 @@
-// scripts/lobby/casino/blackjack.gd:221-258, 418-488 _card / on_bet / _anyone_live / _deal / _pay / on_gone / _state ->
+// scripts/lobby/casino/blackjack.gd:221-259, 421-487 _card / on_bet / _anyone_live / _deal / _pay / on_gone / _state ->
 // port/core/Casino/BjTable.Deal.cs, against golden/casino_blackjack/deal (tools/port_export/casino_blackjack.gd). Card P4-CAS-02c.
 using System.Collections.Generic;
 using System.Linq;

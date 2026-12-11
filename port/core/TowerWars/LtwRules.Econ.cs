@@ -16,14 +16,14 @@ namespace SmuckoDome.Core.TowerWars
             throw new NotImplementedException();
         }
 
-        /// <summary>line_tower_wars.gd:1113-1138 send: yard i sends pest kind k at its target. "" = sent, else why not
+        /// <summary>line_tower_wars.gd:1113-1137 send: yard i sends pest kind k at its target. "" = sent, else why not
         /// (player-visible text, exactly as the GDScript formats it).</summary>
         public static string Send(LtwMatch m, int i, int k)
         {
             throw new NotImplementedException();
         }
 
-        /// <summary>line_tower_wars.gd:1141-1151 _stock_tick: WC3 send stock refills one at a time once unlocked.</summary>
+        /// <summary>line_tower_wars.gd:1141-1150 _stock_tick: WC3 send stock refills one at a time once unlocked.</summary>
         public static void StockTick(LtwMatch m, double dt)
         {
             throw new NotImplementedException();

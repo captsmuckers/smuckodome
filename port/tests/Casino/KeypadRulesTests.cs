@@ -1,4 +1,4 @@
-// scripts/lobby/casino/keypad.gd:73-93 apply / valid and buttons.gd:311-316 place_of -> port/core/Casino/Keypad.Rules.cs,
+// scripts/lobby/casino/keypad.gd:74-95 apply / valid and buttons.gd:311-316 place_of -> port/core/Casino/Keypad.Rules.cs,
 // ButtonRules.cs, against golden/casino_keypad (tools/port_export/casino_keypad.gd). Card P4-CAS-08a.
 using NUnit.Framework;
 using SmuckoDome.Core.Casino;

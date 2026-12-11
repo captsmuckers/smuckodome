@@ -13,7 +13,7 @@ namespace SmuckoDome.Core.Casino
 
         /// <summary>buttons.gd:311-316 place_of: the place a button id belongs to ("s2.hit" -> "s2", "m1.k5" -> "m1";
         /// "spin", "k5", "led." -> "": the table). The place is the part before the first ".", when it matches
-        /// buttons.gd:16 _PLACE_RE "^[a-z][0-9]+$".</summary>
+        /// buttons.gd:50 _PLACE_RE "^[a-z][0-9]+$".</summary>
         public static string PlaceOf(string bid)
         {
             throw new NotImplementedException();

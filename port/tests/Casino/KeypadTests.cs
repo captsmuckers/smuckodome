@@ -1,4 +1,4 @@
-// scripts/lobby/casino/keypad.gd:56-60, 97-119 handles / value / ok / on_key / used -> port/core/Casino/Keypad.cs,
+// scripts/lobby/casino/keypad.gd:58-62, 100-123 handles / value / ok / on_key / used -> port/core/Casino/Keypad.cs,
 // against golden/casino_keypad (tools/port_export/casino_keypad.gd). Card P4-CAS-08b.
 using System.Collections.Generic;
 using System.Linq;

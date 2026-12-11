@@ -4,7 +4,7 @@ using SmuckoDome.Core.Gd;
 
 namespace SmuckoDome.Core.TowerWars
 {
-    /// <summary>One send (pest) kind: line_tower_wars.gd:105-132 CREEPS. Vis = -1 when the row has no "vis" key.</summary>
+    /// <summary>One send (pest) kind: line_tower_wars.gd:110-132 CREEPS. Vis = -1 when the row has no "vis" key.</summary>
     public sealed record LtwCreepKind
     {
         public string Name { get; init; } = "";
@@ -30,7 +30,7 @@ namespace SmuckoDome.Core.TowerWars
     }
 
     /// <summary>
-    /// Line Tower Wars' data tables (scripts/modes/line_tower_wars.gd:59-135, 683-712): TOWERS / BRANCH over every race
+    /// Line Tower Wars' data tables (scripts/modes/line_tower_wars.gd:68-133, 693-712): TOWERS / BRANCH over every race
     /// (index = kind: 0 = nothing, then 5 gadgets per race) as the GDScript Dictionaries, and CREEPS. Data only (checked
     /// by LtwTablesTests.Rows against golden ltw_rules/rows). The rules over them are LtwRules.*.cs.
     /// A row value is a string, bool, double, long, double[] (a GDScript Array of floats) or long[] (of ints).
@@ -38,11 +38,11 @@ namespace SmuckoDome.Core.TowerWars
     public static class LtwTables
     {
         public const int TierN = 6;                 // :133 TIER_N sends per tier
-        public const double OvertimeAt = 1200.0;    // :47 OVERTIME_AT
-        public const double OvertimeT = 300.0;      // :48 OVERTIME_T
-        public const double BoldT = 300.0;          // :55 BOLD_T
-        public const int MaxQueue = 40;             // :56 MAX_QUEUE
-        public const double BounceImmune = 3.0;     // :57 BOUNCE_IMMUNE
+        public const double OvertimeAt = 1200.0;    // :45 OVERTIME_AT
+        public const double OvertimeT = 300.0;      // :46 OVERTIME_T
+        public const double BoldT = 300.0;          // :52 BOLD_T
+        public const int MaxQueue = 40;             // :53 MAX_QUEUE
+        public const double BounceImmune = 3.0;     // :54 BOUNCE_IMMUNE
 
         static GdDict<string, object?> D(params (string Key, object? Value)[] kv)
         {
@@ -52,7 +52,7 @@ namespace SmuckoDome.Core.TowerWars
             return d;
         }
 
-        /// <summary>:61-68 TOWERS0 (the backyard race, kinds 0-5).</summary>
+        /// <summary>:68-75 TOWERS0 (the backyard race, kinds 0-5).</summary>
         static readonly GdDict<string, object?>[] Towers0 =
         {
             D(),
@@ -63,7 +63,7 @@ namespace SmuckoDome.Core.TowerWars
             D(("name", "TRAMPOLINE"), ("tip", "bounces a pest back up the path"), ("cost", new long[] { 40L, 70L, 120L }), ("dmg", new double[] { 8.0, 18.0, 36.0 }), ("cd", new double[] { 4.0, 3.2, 2.5 }), ("rng", new double[] { 2.4, 2.7, 3.0 }), ("dt", "impact"), ("air", false), ("back", new long[] { 2L, 3L, 4L })),
         };
 
-        /// <summary>:72-88 BRANCH0.</summary>
+        /// <summary>:80-92 BRANCH0.</summary>
         static readonly GdDict<string, object?>[][] Branch0 =
         {
             new GdDict<string, object?>[0],
@@ -74,7 +74,7 @@ namespace SmuckoDome.Core.TowerWars
             new[] { D(("name", "BOUNCE HOUSE"), ("cost", 200L), ("dmg", 30.0), ("cd", 3.0), ("rng", 3.0), ("dt", "impact"), ("air", false), ("back", 4L), ("multi", true), ("tip", "bounces EVERY pest in range")), D(("name", "SUPER TRAMPOLINE"), ("cost", 200L), ("dmg", 90.0), ("cd", 2.2), ("rng", 3.2), ("dt", "impact"), ("air", false), ("back", 7L), ("tip", "bounces one pest a long way back")) },
         };
 
-        /// <summary>:105-132 CREEPS (kinds 0-17: tier I 0-5, II 6-11, III 12-17).</summary>
+        /// <summary>:110-132 CREEPS (kinds 0-17: tier I 0-5, II 6-11, III 12-17).</summary>
         public static readonly LtwCreepKind[] Creeps =
         {
             new LtwCreepKind { Name = "GARDEN GNOME", Cost = 6, Inc = 1, Hp = 45.0, Spd = 1.5, Arm = "ceramic", Lives = 1, Bounty = 1, Unlock = 0.0, N = 1, Stock = 20, Rs = 0.5, Tip = "slow, ceramic" },
@@ -97,10 +97,10 @@ namespace SmuckoDome.Core.TowerWars
             new LtwCreepKind { Name = "MONSTER TRUCK", Cost = 2600, Inc = 110, Hp = 110000.0, Spd = 0.6, Arm = "metal", Lives = 12, Bounty = 150, Unlock = 780.0, N = 1, Stock = 2, Rs = 25.0, Boss = true, Heavy = true, Vis = 5, Sc = 1.35, Col = new Rgba(0.8999999761581421f, 0.25f, 0.20000000298023224f), Tip = "BOSS: 12 lives, won't bounce" },
         };
 
-        /// <summary>:89 static var TOWERS: every race in one table (index = kind).</summary>
+        /// <summary>:95 static var TOWERS: every race in one table (index = kind).</summary>
         public static readonly List<GdDict<string, object?>> Towers = BuildTowers();
 
-        /// <summary>:90 static var BRANCH: [branch 0, branch 1] per kind (kind 0: empty).</summary>
+        /// <summary>:96 static var BRANCH: [branch 0, branch 1] per kind (kind 0: empty).</summary>
         public static readonly List<GdDict<string, object?>[]> Branch = BuildBranch();
 
         static List<GdDict<string, object?>> BuildTowers()

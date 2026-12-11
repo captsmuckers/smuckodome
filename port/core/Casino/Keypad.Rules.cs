@@ -4,7 +4,7 @@ namespace SmuckoDome.Core.Casino
 {
     /// <summary>
     /// The bet keypad on a machine (scripts/lobby/casino/keypad.gd): 1-9, C, 0, 000 and the presets MIN, 1/4, 1/2, ALL.
-    /// This file: the pure rules (keypad.gd:71-92), card P4-CAS-08a. The per-player state is Keypad.cs (card P4-CAS-08b).
+    /// This file: the pure rules (keypad.gd:72-95), card P4-CAS-08a. The per-player state is Keypad.cs (card P4-CAS-08b).
     /// Golden: port/golden/casino_keypad (tools/port_export/casino_keypad.gd).
     /// </summary>
     public sealed partial class Keypad
@@ -22,14 +22,14 @@ namespace SmuckoDome.Core.Casino
             new[] { "MIN", "pMIN", "MIN BET" }, new[] { "1/4", "pQ", "1/4 BET" }, new[] { "1/2", "pH", "1/2 BET" }, new[] { "ALL", "pALL", "ALL IN" },
         };
 
-        /// <summary>keypad.gd:73-89 apply: the pending bet v after key k (a key id without the button prefix), for a table
+        /// <summary>keypad.gd:74-91 apply: the pending bet v after key k (a key id without the button prefix), for a table
         /// taking lo..hi and a player holding chips.</summary>
         public static long Apply(long v, string k, long lo, long hi, long chips)
         {
             throw new NotImplementedException();
         }
 
-        /// <summary>keypad.gd:92-93 valid: the table would take bet v.</summary>
+        /// <summary>keypad.gd:94-95 valid: the table would take bet v.</summary>
         public static bool Valid(long v, long lo, long hi, long chips)
         {
             throw new NotImplementedException();

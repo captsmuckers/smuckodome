@@ -1,4 +1,4 @@
-// scripts/lobby/casino/blackjack.gd:229-311, 352-368 betting_open / legal / _seat_of / _check_all_locked / _split / owner_of /
+// scripts/lobby/casino/blackjack.gd:229-312, 352-368 betting_open / legal / _seat_of / _check_all_locked / _split / owner_of /
 // button_enabled / _claim / _unclaim -> port/core/Casino/BjTable.cs, against golden/casino_blackjack/rules
 // (tools/port_export/casino_blackjack.gd). Card P4-CAS-02b.
 using System.Collections.Generic;

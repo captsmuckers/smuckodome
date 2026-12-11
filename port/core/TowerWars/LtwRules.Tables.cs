@@ -9,7 +9,7 @@ namespace SmuckoDome.Core.TowerWars
     /// </summary>
     public static partial class LtwRules
     {
-        /// <summary>line_tower_wars.gd:674-690 stat: a gadget's stats at grid level byte lv (1-3 = levels, 4 / 5 = branch
+        /// <summary>line_tower_wars.gd:674-689 stat: a gadget's stats at grid level byte lv (1-3 = levels, 4 / 5 = branch
         /// 0 / 1). Values: string, bool, double or long (never an array).</summary>
         public static GdDict<string, object?> Stat(int k, int lv)
         {

@@ -4,7 +4,7 @@ using SmuckoDome.Core.Gd;
 
 namespace SmuckoDome.Core.TowerWars
 {
-    /// <summary>One pest on the server (line_tower_wars.gd:1170 creeps[id]: the dictionary keys as fields).</summary>
+    /// <summary>One pest on the server (line_tower_wars.gd:1171 creeps[id]: the dictionary keys as fields).</summary>
     public sealed class LtwPest
     {
         public int Id;
@@ -57,7 +57,7 @@ namespace SmuckoDome.Core.TowerWars
         public List<(int K, int From)> Queue = new List<(int K, int From)>();   // [k, sender] at the gate
     }
 
-    /// <summary>The server-side match state the econ rules read and write (line_tower_wars.gd:166-185).</summary>
+    /// <summary>The server-side match state the econ rules read and write (line_tower_wars.gd:158-181).</summary>
     public sealed class LtwMatch
     {
         public List<LtwLane> Lanes = new List<LtwLane>();

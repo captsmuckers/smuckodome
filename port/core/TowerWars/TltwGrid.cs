@@ -36,7 +36,7 @@ namespace SmuckoDome.Core.TowerWars
             throw new NotImplementedException();
         }
 
-        /// <summary>team_line_tower_wars.gd:294-303 _lane_at: the yard under a world x (or -1).</summary>
+        /// <summary>team_line_tower_wars.gd:294-302 _lane_at: the yard under a world x (or -1).</summary>
         public static int LaneAt(double x)
         {
             throw new NotImplementedException();

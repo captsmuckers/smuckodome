@@ -5,7 +5,7 @@ namespace SmuckoDome.Core.TowerWars
 {
     public static partial class LtwGrid
     {
-        /// <summary>line_tower_wars.gd:301-330 compute_next: the next cell on the way to the door from every cell
+        /// <summary>line_tower_wars.gd:301-329 compute_next: the next cell on the way to the door from every cell
         /// (-1 = none).</summary>
         public static int[] ComputeNext(byte[] kinds, float[] dist)
         {

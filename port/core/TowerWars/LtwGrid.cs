@@ -19,19 +19,19 @@ namespace SmuckoDome.Core.TowerWars
         public const int Entry = 5;                         // :28 ENTRY (row 0, col 5)
         public const int Exit = (Rows - 1) * Cols + 5;      // :29 EXIT (last row, col 5)
 
-        /// <summary>line_tower_wars.gd:226-228 cell_center: the lane-local centre of cell c (x, z).</summary>
+        /// <summary>line_tower_wars.gd:226-227 cell_center: the lane-local centre of cell c (x, z).</summary>
         public static Vector2 CellCenter(int c)
         {
             throw new NotImplementedException();
         }
 
-        /// <summary>line_tower_wars.gd:231-237 cell_at: the cell under a lane-local point (-1 = off the lawn).</summary>
+        /// <summary>line_tower_wars.gd:231-236 cell_at: the cell under a lane-local point (-1 = off the lawn).</summary>
         public static int CellAt(double lx, double lz)
         {
             throw new NotImplementedException();
         }
 
-        /// <summary>line_tower_wars.gd:254-298 compute_dist: walking distance to the back door from every cell
+        /// <summary>line_tower_wars.gd:254-297 compute_dist: walking distance to the back door from every cell
         /// (float.PositiveInfinity = blocked or cut off). kinds: one byte per cell, 0 = open lawn.</summary>
         public static float[] ComputeDist(byte[] kinds)
         {
