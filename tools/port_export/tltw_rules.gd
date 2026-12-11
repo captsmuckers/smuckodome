@@ -21,6 +21,10 @@ const Races = preload("res://scripts/modes/ltw_races.gd")
 const TEAM_NAMES := ["RED", "BLUE"]
 class FakeNet:
 	var lab := ""
+	var players := {}
+	var bots := {}
+	func is_bot(pid: int) -> bool:
+		return bots.has(pid)
 class FakeGame:
 	var said: Array = []
 	var props: Array = []
@@ -32,6 +36,8 @@ class FakeGame:
 		said.append(t)
 	func despawn(eid) -> void:
 		props.append(["despawn", eid])
+	var players_by_peer := {}
+	var inputs := {}
 var Net: FakeNet = FakeNet.new()
 var game: FakeGame = FakeGame.new()
 var team_size := 3
@@ -79,13 +85,32 @@ var _lab_x := {}
 var names := {}
 var tells: Array = []
 var next_eid := 1
+var teams := {}
+var _bot_seq := 0
+var _bots_on := true
+var _autopilot := false
+var _winner := -1
+var time_left := -1.0
+var _banner := ""
+var _banner_t := 0.0
+var peak_creeps := 0
+var closed_props: Array = []
+var _pick_t := 0.0
+var title := "TEAM LINE TOWER WARS"
+var gold_x := 1.0
+var bodies: Array = []
+const TEAM_COLORS := [Color(0.95, 0.25, 0.2), Color(0.25, 0.5, 1.0)]
+func start_gold_x() -> float:
+	return gold_x
+func _forced_race(_L: int, dflt: int) -> int:
+	return dflt
+func _bots_pick_races() -> bool:
+	return false
 func _tell(pid: int, text: String) -> void:
 	tells.append([pid, text])
 func _cell_pos(L: int, ci: int, y := 0.0) -> Vector3:
 	var w := _cell_xz(L, ci)
 	return Vector3(w.x, y, w.y)
-func _pad_pos(_L: int, _k: int) -> Vector3:
-	return Vector3.ZERO
 func _spawn_tower_prop(L: int, ci: int, k: int, lvl: int, owner: int, busy := 0) -> int:
 	var eid := next_eid
 	next_eid += 1
@@ -106,15 +131,52 @@ func _build() -> bool:
 		"consts": ["COLS", "ROWS", "N", "CELL", "STREET", "PITCH", "GRID_TOP", "GRID_BOT", "MAX_LANES", "TOWERS0", "BRANCH0",
 			"RESEARCH0", "TOWER_COL0", "TOWER_ROLE0", "CREEPS", "TIER_N", "MULT", "RESEARCH_T", "BUILD_T", "UP_T", "SELL_BACK",
 			"LANE_CAP", "SPAWN_GAP", "PARTY_AT", "OVERTIME_AT", "INCOME_T", "WAVE_T", "WAVE_T_PARTY", "PRESSURE_COST",
-			"PRESSURE_BONUS", "FLAMINGO_COST", "FLAMINGO_ADD", "FLAMINGO_MAX", "PARTY_COST", "PARTY_AT_UNLOCK", "CHIP", "GIFT"],
+			"PRESSURE_BONUS", "FLAMINGO_COST", "FLAMINGO_ADD", "FLAMINGO_MAX", "PARTY_COST", "PARTY_AT_UNLOCK", "CHIP", "GIFT",
+			"LATE_GOLD", "START_GOLD", "LIVES_PER_YARD", "PATIO_Z", "BOT_NAMES", "TIERS", "BASE_INCOME", "PAD_X"],
 		"funcs": ["vis_of", "_ts", "_race_table", "kind_for", "race_of_kind", "slot_of", "race_slots", "role_kind", "_spent_at", "_lv",
 			"_f", "_lane_x", "_cell_xz", "_ci_at", "_flow", "_entry_open", "_build_problem", "_start_work", "_finish_work",
 			"_work_tick", "is_busy", "_build", "_upgrade", "_res_init", "_research", "_research_tick", "_sell", "_queue",
 			"_spawn_creep", "_next_wp", "_creeps_tick", "_leak", "_tw_pid", "_remove_creep", "_hurt", "_on_hit", "_auras",
 			"_towers_tick", "_bounce", "_unlock_at", "_send", "_stock_init", "_stock_tick", "_hp_mul", "_hp_mul_at",
-			"_income_tick", "_waves_tick", "_hoa", "hoa_price", "_chip", "_slot_of", "pname_of", "_owner_name"],
-		"swaps": {"pname_of": [["return super.pname_of(pid)", "return str(names.get(pid, \"someone\"))"]]}})])
+			"_income_tick", "_waves_tick", "_hoa", "hoa_price", "_chip", "_slot_of", "pname_of", "_owner_name", "_bot_race",
+			"_srv_pick", "_pick_tick", "_end_pick", "_race_shown", "_new_bot_slot", "_open_lane", "spawn_data", "_take_bot_slot",
+			"_slots_tick", "_pad_pos", "_plan", "towers_in", "_defence_vs", "_walk_next", "_bot_plan", "_tiebreak", "_final_winner", "_humans"],
+		"swaps": {"pname_of": [["return super.pname_of(pid)", "return str(names.get(pid, \"someone\"))"]],
+			"_end_pick": [["\tprint(", "\tpass  # print("]],
+			"_take_bot_slot": [["(Net.lab != \"\" or OS.get_cmdline_user_args().has(\"--tltw-demo\"))", "Net.lab != \"\""],
+				["\t\t\tif _clock <= 0.0:\n\t\t\t\tfor a in OS.get_cmdline_user_args():\n\t\t\t\t\tif a.begins_with(\"--tltw-race=\"):   # (screenshots: the host's race)\n\t\t\t\t\t\ts.race = clampi(int(a.substr(12)), 0, Races.N - 1)\n", ""]],
+			"_slots_tick": [["\t\t\tvar t: int = s.L / MAX_LANES\n\t\t\tvar pos := Vector3(_lane_x(s.L) + randf_range(-3, 3), 1.2, PATIO_Z + 1.4)\n\t\t\tgame.spawn(\"player\", pos, {\"peer\": s.pid, \"name\": \"Bot \" + str(s.name), \"color\": Color.from_hsv(randf(), 0.5, 0.9),\n\t\t\t\t\"look\": \"\", \"outfit\": {}, \"team\": t, \"hat\": TEAM_COLORS[t]})\n", "\t\t\tbodies.append(s.pid)\n"]]}}), _variants(c, src)])
 	return S != null
+
+
+## Variants of _bot_plan for the split cards (P4-TW-21b / c): the head + team buys + send part (returns true where the
+## real one returns, false where it would go on to build), and the build / upgrade / research part alone. And the server
+## step: _server_tick without the labs, screenshots, network and sound parts, with the bots' bodies left out.
+func _variants(c, src: String) -> String:
+	var f: String = c.need(Cut.func_src(src, "_bot_plan"), "_bot_plan")
+	var cut_at := "\t# Build the next maze piece (or upgrade)."
+	var buys_at := "\t# Team buys when rich."
+	var head_end := f.find(buys_at)
+	var tail_at := f.find(cut_at)
+	if head_end < 0 or tail_at < 0:
+		c.err += "_bot_plan changed shape; "
+		return ""
+	var send := f.substr(0, tail_at).replace("func _bot_plan(s: Dictionary, br: Dictionary) -> void:", "func _bot_plan_send(s: Dictionary, br: Dictionary) -> bool:")
+	send = send.replace("\t\treturn\n", "\t\treturn true\n").replace("\t\t\treturn\n", "\t\t\treturn true\n")
+	send = send.replace("return true true", "return true")
+	send = send.rstrip("\n") + "\n\treturn false\n"
+	var build := f.substr(0, head_end) + f.substr(tail_at)
+	build = build.replace("func _bot_plan(s: Dictionary, br: Dictionary) -> void:", "func _bot_plan_build(s: Dictionary, br: Dictionary) -> void:")
+	build = build.replace("\tif not br.act.is_empty():\n\t\treturn\n", "")
+	var st: String = c.need(Cut.func_src(src, "_server_tick"), "_server_tick")
+	for pair in [["\tif Net.lab.begins_with(\"tltw\"):\n\t\t_lab_tick(dt)\n", ""],
+			["\tif _shot_at.size() == 2 and _clock > 2.0:   # --tltw-at=dx,z (screenshots): put the host there once\n\t\tvar hp = game.players_by_peer.get(1)\n\t\tvar hs = _slot_of(1)\n\t\tif hp != null and hs != null:\n\t\t\trespawn(hp, Vector3(_lane_x(hs.L) + _shot_at[0], 1.0, _shot_at[1]))\n\t\t_shot_at = []\n", ""],
+			["\t\t_cs_t -= dt\n\t\tif _cs_t <= 0.0:\n\t\t\t_cs_t = 0.25\n\t\t\t_cs = _client_state()\n\t\t\tif not Net.dedicated:\n\t\t\t\t_state_sounds()\n\t\t\t_send_state()\n", ""],
+			["\t\t_bots_tick(dt)\n", ""], ["\t_interact_tick(dt)\n", ""],
+			["\t_snap_t -= dt\n\tif _snap_t <= 0.0:\n\t\t_snap_t = SNAP_T\n\t\t_send_creeps()\n\t_net_clk += dt\n\t_cs_t -= dt\n\tif _cs_t <= 0.0:\n\t\t_cs_t = 0.25\n\t\t_cs = _client_state()\n\t\tif not Net.dedicated:\n\t\t\t_state_sounds()\n\t\t_send_state()", ""]]:
+		st = c.swap(st, pair[0], pair[1], "_server_tick")
+	st = st.replace("func _server_tick(dt: float) -> void:", "func _step(dt: float) -> void:")
+	return send + "\n\n\n" + build + "\n\n\n" + st
 
 
 func run(w) -> void:

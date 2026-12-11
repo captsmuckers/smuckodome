@@ -11,7 +11,7 @@ namespace SmuckoDome.Core.TowerWars
         public string Do = "";      // "build" / "up" / "res" / "send"
         public int Cell = -1;
         public int Kind = -1;
-        public int B;               // a.get("b", 0)
+        public int B = -1;          // "b" (-1 = no such key; a.get("b", 0) reads it as 0)
         public Vector2 At;          // lane-local (x, z) it walks to first
     }
 
@@ -231,7 +231,7 @@ namespace SmuckoDome.Core.TowerWars
 
         static long Cost(int k, int lvl) => ((long[])LtwTables.Towers[k]["cost"]!)[lvl];
 
-        static LtwBotAct Act(string what, int cell, int kind, Vector2 at, int b = 0)
+        static LtwBotAct Act(string what, int cell, int kind, Vector2 at, int b = -1)
             => new LtwBotAct { Do = what, Cell = cell, Kind = kind, At = at, B = b };
 
         /// <summary>line_tower_wars.gd:1705-1719 _bot_launcher: upgrade the weakest launcher, else build the plan's next one.</summary>
@@ -492,7 +492,7 @@ namespace SmuckoDome.Core.TowerWars
                     LtwRules.Build(M, l.I, a.Cell, a.Kind);
                     break;
                 case "up":
-                    LtwRules.Upgrade(M, l.I, a.Cell, a.B);
+                    LtwRules.Upgrade(M, l.I, a.Cell, a.B < 0 ? 0 : a.B);
                     break;
                 case "res":
                     LtwRules.Research(M, l.I, a.Kind);
