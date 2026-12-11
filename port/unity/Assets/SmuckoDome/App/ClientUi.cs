@@ -90,6 +90,8 @@ namespace SmuckoDome.App
                 y += s.Big ? 56 : 30;
             }
             GUI.Label(new Rect(10, h - 30, w, 26), GdLine(), _mid);
+            if (Session.State == "play" && Session.ModeId != "lobby" && !(Session.Mode?.OwnTopBar ?? false))
+                SmuckoDome.Game.UI.ModeHudView.Draw(Session.LastHud);   // (S-UI-HUD: the mode's top bar)
             if (_menu)
             {
                 Menu(w, h);

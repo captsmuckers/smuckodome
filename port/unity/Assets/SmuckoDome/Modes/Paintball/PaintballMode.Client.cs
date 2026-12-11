@@ -59,9 +59,9 @@ namespace SmuckoDome.Modes.Paintball
             ViewFrame(dt);
         }
 
-        /// <summary>A player's team as this client knows it: the board's (the server's teams; a body's team only comes with
-        /// its spawn data), else the body's.</summary>
-        public int ClTeam(PlayerBody p) => C.Board.Has(p.PeerId) ? C.Board[p.PeerId][5] : p.Team;
+        /// <summary>A player's team as this client knows it: the body's (GameSession syncs teams as they change), else the
+        /// board's (before the first team packet).</summary>
+        public int ClTeam(PlayerBody p) => p.Team >= 0 ? p.Team : C.Board.Has(p.PeerId) ? C.Board[p.PeerId][5] : -1;
 
         public void Hear(string ev)
         {

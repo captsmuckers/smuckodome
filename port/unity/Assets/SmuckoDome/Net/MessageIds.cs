@@ -45,6 +45,8 @@ namespace SmuckoDome.Net
         public const ushort LevelSeed = 40;      // procgen/level_seed.gd rpc
         public const ushort ShotPing = 41;       // NEW (S-SHOOT): Game.Feel.RttTracker, the server's ping (Godot read ENet's round trip)
         public const ushort ShotPong = 42;       // NEW (S-SHOOT): the client's echo
+        public const ushort ModeHud = 43;        // game.gd:1178 _c_hud (the mode's hud() at 5 Hz; MessageIds.Hud carries the pre-match screen's)
+        public const ushort Teams = 44;          // NEW: player teams as they change (Godot synced player.team as a property; snapshots carry no team)
         // 43-98 free for core (chat 50-54, voice 55-59, kick 60-69, bugs 70-74 when those are ported)
         public const ushort TestPing = 99;       // TEST ONLY: Tests/PlayMode PingMsg (never sent by a build)
 

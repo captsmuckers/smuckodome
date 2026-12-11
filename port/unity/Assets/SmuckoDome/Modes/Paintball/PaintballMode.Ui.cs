@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Modes;
 using SmuckoDome.Core.Paintball;
 using SmuckoDome.Game.Camera;
 using SmuckoDome.Game.Entities;
@@ -46,6 +47,7 @@ namespace SmuckoDome.Modes.Paintball
         }
 
         public readonly HudView HudModel = new HudView();
+        public override bool OwnTopBar => true;   // (pb_ui.gd _hide_defaults)
         public double UiShotT = -10.0, UiOutT = -10.0, UiGustT = -10.0, UiGustDir = 1.0;
         readonly List<(Vec3 At, int Dmg, double T, bool Head)> _nums = new List<(Vec3, int, double, bool)>();
         readonly List<(Vec3 From, double T)> _hurts = new List<(Vec3, double)>();
@@ -106,17 +108,31 @@ namespace SmuckoDome.Modes.Paintball
             // top (359-398): the host has the rules' hud(); a client knows the alive pips
             h.Problems.Clear();
             bool between = false;
+            int[]? pb = null;
+            var pbp = new List<int>();
             if (Game.IsServer)
             {
                 var hd = R.Hud(S);
-                var pb = hd.Pb;
+                pb = hd.Pb;
+                pbp.AddRange(hd.Pbp);
+            }
+            else if (Gs.LastHud is HudData lh && lh.Extra.TryGetValue("pb", out var lpb) && lpb is System.Collections.IList pl && pl.Count >= 12)
+            {
+                // (a client: the 5 Hz hud() packet, game.gd _c_hud)
+                pb = new int[pl.Count];
+                for (int i = 0; i < pl.Count; i++) pb[i] = Convert.ToInt32(pl[i]);
+                if (lh.Extra.TryGetValue("pbp", out var lpp) && lpp is System.Collections.IList ppl)
+                    foreach (var x in ppl) pbp.Add(Convert.ToInt32(x));
+            }
+            if (pb != null)
+            {
                 h.Points = new[] { pb[0], pb[1] };
                 bool ot = pb[11] == 1;
                 h.RoundText = ot ? "OVERTIME" : GdFormat.F("ROUND %d", (long)Math.Max(1, pb[2]));
                 h.Clock = pb[3] >= 0 ? GdFormat.F("%d:%02d", (long)(pb[3] / 60), (long)(pb[3] % 60)) : "--";
                 h.AliveN = new[] { pb[7], pb[8] };
                 h.TeamN = new[] { pb[9], pb[10] };
-                foreach (int i in hd.Pbp)
+                foreach (int i in pbp)
                     if (i >= 0 && i < R.Problems.Length)
                         h.Problems.Add(R.ProblemNames[R.Problems[i]]);
                 between = pb[6] > 0 && pb[2] > 0;

@@ -126,6 +126,9 @@ namespace SmuckoDome.Game.Modes
 
         // ------------------------------------------------------------------ HUD, spawning, events (mode.gd:132-202)
         public virtual HudData Hud() => new HudData { Title = Title, Timer = TimeLeft };
+        /// <summary>The mode draws its own top bar (pb_ui.gd _hide_defaults): the shared HUD (Game.UI.ModeHudView) leaves out
+        /// the title, clock, lines and bars.</summary>
+        public virtual bool OwnTopBar => false;
         public virtual Vec3 SpawnPoint(int pid, int idx) => SpawnCenter + new Vec3((idx % 4) * 1.3f - 1.95f, 0, (idx / 4) * 1.3f);
         public virtual void OnPlayerSpawned(IPlayer p) { }
         public virtual void OnPlayerLeft(int pid) { }

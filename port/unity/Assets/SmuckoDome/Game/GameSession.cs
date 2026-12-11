@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Feel;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Modes;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Core.Rng;
 using SmuckoDome.Game.Camera;
@@ -113,6 +114,8 @@ namespace SmuckoDome.Game
                 _subs.Add(net.OnClient<OwnStateMsg>(OnOwnState));
                 _subs.Add(net.OnClient<PrematchHudMsg>(m => { LastPrematch = m; State = m.State; }));
                 _subs.Add(net.OnClient<AnnounceMsg>(m => Announced?.Invoke(m.Text, m.Big)));
+                _subs.Add(net.OnClient<ModeHudMsg>(m => { LastHud = m.H; HudGot++; }));
+                _subs.Add(net.OnClient<TeamsMsg>(m => { foreach (var (p, t) in m.T) ClTeams[p] = t; ApplyClTeams(); }));
                 _subs.Add(net.OnClient<CardMsg>(m => { LastCard = m; State = "results"; CardShown?.Invoke(m); }));
                 _subs.Add(net.OnClient<LedMsg>(m =>
                 {
@@ -140,6 +143,8 @@ namespace SmuckoDome.Game
             net.Register<CardMsg>(MessageIds.Card);
             net.Register<AnnounceMsg>(MessageIds.Announce);
             net.Register<EndAskMsg>(MessageIds.AskEndMatch);
+            net.Register<ModeHudMsg>(MessageIds.ModeHud);
+            net.Register<TeamsMsg>(MessageIds.Teams);
         }
 
         /// <summary>Add an entity kind (game.gd:19-24 KINDS). "prop" is built in; "player" arrives with PlayerBody.</summary>
@@ -216,12 +221,21 @@ namespace SmuckoDome.Game
                             RequestMode("lobby");
                     }
                     Buttons?.Filter(Inputs);   // (wb_post: inputs a lab or bot wrote in the mode's tick)
+                    if (Mode != null)
+                    {
+                        ServerHudTick(dt);
+                        ServerTeamsTick();
+                    }
                     Snaps.ServerTick(dt);      // game.gd:393-396
                     // (HUD every 0.2 s, game.gd:397-422: a later step)
                 }
             }
             else
+            {
                 SendLocalInput();
+                if (ClTeams.Count > 0)
+                    ApplyClTeams();
+            }
             StepEntities(dt);
             _phys.Simulate((float)dt);
         }
@@ -586,6 +600,9 @@ namespace SmuckoDome.Game
             if (Mode != null && ModeId != "lobby" && keepPlan == null)
                 TeamsPlanner.RememberTeams(Mode.Teams, RosterNames());   // game.gd:187-188: the next team game mixes people up
             Bcast(new LoadModeMsg { Id = id }, Delivery.Reliable);
+            _teamSent.Clear();
+            LastHud = null;
+            _hudT = 0.0;
             ClientLoadMode(id);
             // game.gd:193-202: fresh teams that avoid recent teammates; spawning in plan order (RED, BLUE, RED...)
             var order = _roster.Players.Keys();
@@ -613,6 +630,9 @@ namespace SmuckoDome.Game
         /// <summary>game.gd:213-236 _c_load_mode (both sides; the client gets it as a message).</summary>
         public void ClientLoadMode(string id)
         {
+            ClTeams.Clear();
+            if (!_net.IsServer)
+                LastHud = null;
             if (_modeGo != null)
             {
                 foreach (var kv in Entities)
@@ -762,6 +782,9 @@ namespace SmuckoDome.Game
             foreach (var kv in SpawnLog)
                 _net.ToPeer(pid, kv.Value, Delivery.Reliable);
             SpawnPlayer(pid);
+            SendTeamsTo(pid);
+            if (LastHud != null)
+                _net.ToPeer(pid, new ModeHudMsg { H = LastHud }, Delivery.Reliable);
         }
 
         /// <summary>game.gd:342-349 _on_player_left.</summary>
@@ -774,6 +797,79 @@ namespace SmuckoDome.Game
             _catchUp.Remove(pid);
             if (Mode != null && State != "results")
                 Mode.OnPlayerLeft(pid);
+        }
+
+        // ------------------------------------------------------------------ the HUD and teams to the clients
+
+        /// <summary>The mode's last hud() (game.gd hud.last_hud): the host's own copy, a client's from ModeHudMsg.</summary>
+        public HudData? LastHud { get; private set; }
+        /// <summary>(tests) HUD packets a client got.</summary>
+        public int HudGot;
+        double _hudT;
+        public const double HudInterval = 0.2;   // game.gd:48 HUD_INTERVAL
+
+        /// <summary>game.gd:397-421: every HUD_INTERVAL the mode's hud() (the pre-match screen blanks the clock and lines;
+        /// the results card the clock and center) to the host's HUD and every client.</summary>
+        void ServerHudTick(double dt)
+        {
+            _hudT += dt;
+            if (_hudT < HudInterval)
+                return;
+            _hudT = 0.0;
+            var h = Mode!.Hud();
+            if (State == "intro")
+            {
+                h.Title = Mode.Title;
+                h.Timer = -1.0;
+                h.Lines = new List<string>();
+                h.Center = "";
+                h.Extra.Remove("bars");
+            }
+            if (State == "results")
+            {
+                h.Timer = -1.0;
+                h.Center = "";
+            }
+            LastHud = h;
+            Bcast(new ModeHudMsg { H = h }, Delivery.Unreliable);
+        }
+
+        readonly Dictionary<int, int> _teamSent = new Dictionary<int, int>();
+        /// <summary>A client's view of every player's team (from TeamsMsg), applied to the bodies it has.</summary>
+        public readonly Dictionary<int, int> ClTeams = new Dictionary<int, int>();
+
+        /// <summary>Player teams that changed since the last send go to every client (Godot synced player.team).</summary>
+        void ServerTeamsTick()
+        {
+            List<(int, int)>? ch = null;
+            foreach (var kv in PlayersByPeer)
+            {
+                if (!(kv.Value is PlayerBody p) || !p.Valid)
+                    continue;
+                if (_teamSent.TryGetValue(kv.Key, out var t) && t == p.Team)
+                    continue;
+                _teamSent[kv.Key] = p.Team;
+                (ch ??= new List<(int, int)>()).Add((kv.Key, p.Team));
+            }
+            if (ch != null)
+                Bcast(new TeamsMsg { T = ch }, Delivery.Reliable);
+        }
+
+        void SendTeamsTo(int pid)
+        {
+            var all = new List<(int, int)>();
+            foreach (var kv in PlayersByPeer)
+                if (kv.Value is PlayerBody p && p.Valid)
+                    all.Add((kv.Key, p.Team));
+            _net.ToPeer(pid, new TeamsMsg { T = all }, Delivery.Reliable);
+        }
+
+        /// <summary>A client: the server's teams onto the bodies (a body that spawns later gets it on the next tick).</summary>
+        void ApplyClTeams()
+        {
+            foreach (var kv in ClTeams)
+                if (PlayersByPeer.TryGetValue(kv.Key, out var ip) && ip is PlayerBody p && p.Valid && p.Team != kv.Value)
+                    p.Team = kv.Value;
         }
 
         /// <summary>game.gd:1113-1117 _bcast: every registered, connected peer but 1.</summary>

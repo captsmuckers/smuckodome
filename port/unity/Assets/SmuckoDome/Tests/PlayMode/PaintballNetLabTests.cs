@@ -208,7 +208,6 @@ namespace SmuckoDome.Tests.PlayMode
                 cpb.Team = 0;
                 m.Teams[pid] = 0;
                 R.Fresh(m.S, pid);
-                m.S.BoardDirty = true;   // (the client learns teams from the board: Godot synced the body's team)
                 yield return new WaitForSecondsRealtime(2.0f);
                 PlayerBody E1()
                 {

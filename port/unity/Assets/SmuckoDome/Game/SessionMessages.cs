@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Modes;
 using SmuckoDome.Core.Net;
 using Vec3 = System.Numerics.Vector3;
 using Quat = System.Numerics.Quaternion;
@@ -87,5 +89,74 @@ namespace SmuckoDome.Game
         public bool Big;
         public void Write(NetWriter w) { w.String(Text); w.Bool(Big); }
         public void Read(NetReader r) { Text = r.String(); Big = r.Bool(); }
+    }
+
+    /// <summary>
+    /// game.gd:397-421 / 1178 _c_hud: the mode's hud() dictionary at 5 Hz (HUD_INTERVAL): title, timer, lines, center and
+    /// the mode keys (Extra: "chips", "bars", a mode's own like paintball's "pb"). Extra values go as NetWriter.Var values;
+    /// arrays become lists and colours [r, g, b, a] (<see cref="Wire"/>).
+    /// </summary>
+    public sealed class ModeHudMsg : INetMessage
+    {
+        public HudData H = new HudData();
+
+        public static object? Wire(object? v)
+        {
+            switch (v)
+            {
+                case null: case bool _: case int _: case long _: case float _: case double _: case string _: return v;
+                case Rgba c: return new List<object?> { (double)c.R, (double)c.G, (double)c.B, (double)c.A };
+                case GdDict<string, object?> d:
+                {
+                    var o = new GdDict<string, object?>();
+                    foreach (var kv in d) o[kv.Key] = Wire(kv.Value);
+                    return o;
+                }
+                case System.Collections.IEnumerable e:
+                {
+                    var o = new List<object?>();
+                    foreach (var x in e) o.Add(Wire(x));
+                    return o;
+                }
+            }
+            return v.ToString();
+        }
+
+        public void Write(NetWriter w)
+        {
+            w.String(H.Title);
+            w.Double(H.Timer);
+            w.VarInt(H.Lines.Count);
+            foreach (var l in H.Lines) w.String(l);
+            w.String(H.Center);
+            w.Var(Wire(H.Extra));
+        }
+
+        public void Read(NetReader r)
+        {
+            H = new HudData { Title = r.String(), Timer = r.Double() };
+            int n = (int)r.VarInt();
+            for (int i = 0; i < n; i++) H.Lines.Add(r.String());
+            H.Center = r.String();
+            if (r.Var() is GdDict<string, object?> x)
+                H.Extra = x;
+        }
+    }
+
+    /// <summary>Player teams (pid -&gt; team) that changed since the last send (a newcomer gets them all).</summary>
+    public sealed class TeamsMsg : INetMessage
+    {
+        public List<(int Pid, int Team)> T = new List<(int, int)>();
+        public void Write(NetWriter w)
+        {
+            w.VarInt(T.Count);
+            foreach (var (p, t) in T) { w.VarInt(p); w.VarInt(t); }
+        }
+        public void Read(NetReader r)
+        {
+            T = new List<(int, int)>();
+            int n = (int)r.VarInt();
+            for (int i = 0; i < n; i++) T.Add(((int)r.VarInt(), (int)r.VarInt()));
+        }
     }
 }
