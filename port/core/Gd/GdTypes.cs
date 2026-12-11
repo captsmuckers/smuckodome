@@ -16,7 +16,7 @@ namespace SmuckoDome.Core.Gd
 
         public bool HasPoint(Vector3 p)
             => !(p.X < Position.X || p.Y < Position.Y || p.Z < Position.Z
-                 || p.X > Position.X + Size.X || p.Y > Position.Y + Size.Y || p.Z > Position.Z + Size.Z);
+                 || p.X > (float)(Position.X + Size.X) || p.Y > (float)(Position.Y + Size.Y) || p.Z > (float)(Position.Z + Size.Z));
 
         public Aabb Grow(float by)
             => new Aabb(Position - new Vector3(by, by, by), Size + new Vector3(by, by, by) * 2f);
@@ -38,9 +38,9 @@ namespace SmuckoDome.Core.Gd
         }
 
         public bool Intersects(Aabb o)
-            => !(Position.X >= o.Position.X + o.Size.X || Position.X + Size.X <= o.Position.X
-                 || Position.Y >= o.Position.Y + o.Size.Y || Position.Y + Size.Y <= o.Position.Y
-                 || Position.Z >= o.Position.Z + o.Size.Z || Position.Z + Size.Z <= o.Position.Z);
+            => !(Position.X >= (float)(o.Position.X + o.Size.X) || (float)(Position.X + Size.X) <= o.Position.X
+                 || Position.Y >= (float)(o.Position.Y + o.Size.Y) || (float)(Position.Y + Size.Y) <= o.Position.Y
+                 || Position.Z >= (float)(o.Position.Z + o.Size.Z) || (float)(Position.Z + Size.Z) <= o.Position.Z);
 
         /// <summary><c>get_endpoint(i)</c>, i = 0..7: bit 2 = x, bit 1 = y, bit 0 = z (Godot's order).</summary>
         public Vector3 GetEndpoint(int i)
@@ -49,7 +49,10 @@ namespace SmuckoDome.Core.Gd
         public override string ToString() => GdFormat.Str(this);
     }
 
-    /// <summary>Godot <c>Rect2</c>. In this codebase usually an (x, z) floor rectangle. has_point EXCLUDES the far edges.</summary>
+    /// <summary>Godot <c>Rect2</c>. In this codebase usually an (x, z) floor rectangle. has_point EXCLUDES the far edges.
+    /// The far edge (position + size) is cast to float before every compare (here and in Aabb): Unity's Mono JIT keeps
+    /// float sums in double precision unless told otherwise, so an uncast sum compared on the spot can come out on the
+    /// other side of a touching edge from Godot's float32 math (FIL procgen: 10 of 40 sweep seeds).</summary>
     public struct Rect2
     {
         public Vector2 Position;
@@ -62,7 +65,7 @@ namespace SmuckoDome.Core.Gd
         public Vector2 GetCenter() => Position + Size * 0.5f;
 
         public bool HasPoint(Vector2 p)
-            => p.X >= Position.X && p.Y >= Position.Y && p.X < Position.X + Size.X && p.Y < Position.Y + Size.Y;
+            => p.X >= Position.X && p.Y >= Position.Y && p.X < (float)(Position.X + Size.X) && p.Y < (float)(Position.Y + Size.Y);
 
         public Rect2 Grow(float by)
             => new Rect2(Position - new Vector2(by, by), Size + new Vector2(by, by) * 2f);
@@ -83,8 +86,8 @@ namespace SmuckoDome.Core.Gd
 
         /// <summary><c>intersects(b)</c> (touching edges do not count).</summary>
         public bool Intersects(Rect2 o)
-            => !(Position.X >= o.Position.X + o.Size.X || Position.X + Size.X <= o.Position.X
-                 || Position.Y >= o.Position.Y + o.Size.Y || Position.Y + Size.Y <= o.Position.Y);
+            => !(Position.X >= (float)(o.Position.X + o.Size.X) || (float)(Position.X + Size.X) <= o.Position.X
+                 || Position.Y >= (float)(o.Position.Y + o.Size.Y) || (float)(Position.Y + Size.Y) <= o.Position.Y);
 
         public float GetArea() => Size.X * Size.Y;
 

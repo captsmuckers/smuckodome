@@ -64,6 +64,8 @@ func run(w) -> void:
 	var seeds: Array = [1, 2, 3, 7, 42, 77, 1234, 99991, -5, 2147483648]
 	for k in 10:
 		seeds.append(g.randi_range(1, 999999))
+	# the FIL sweep's seeds (1000 + i * 7919) that once disagreed with C# on a retried floor's attempt count
+	seeds.append_array([16838, 32676, 96028, 143542, 151461, 167299, 175218, 198975, 206894, 294003])
 
 	# ---- floorgen + check: one floor per seed and k (its theme from floor_order), laid out like _try_floor
 	var items: Array = []
