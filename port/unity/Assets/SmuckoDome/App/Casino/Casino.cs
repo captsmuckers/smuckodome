@@ -124,6 +124,7 @@ namespace SmuckoDome.App.Lobby
 
         public void ServerStart()
         {
+            StartNight();
             RestoreHot();
             foreach (var t in Tables.Values())
                 t.ServerStart();
@@ -414,6 +415,7 @@ namespace SmuckoDome.App.Lobby
                 t.Tick(dt);
             TickLastCall();
             FlushResults();
+            TickNight(dt);
             TickBoard(dt);
             _saveT += dt;
             if (_saveT >= SaveEvery)

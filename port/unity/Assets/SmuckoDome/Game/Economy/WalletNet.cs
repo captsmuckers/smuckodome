@@ -255,6 +255,16 @@ namespace SmuckoDome.Game.Economy
             }
         }
 
+        /// <summary>The platform's files (the casino's night board file lives next to the wallets).</summary>
+        public SmuckoDome.Core.Platform.IFiles Files => _pf;
+
+        /// <summary>net.gd:689-696 _send_wallet with Smuckbucks earned (the casino's nightly prizes).</summary>
+        public void SendWalletEarned(int pid, long earned)
+        {
+            if (Wallets.ContainsKey(pid))
+                Send(pid, earned, "");
+        }
+
         /// <summary>net.gd:689-696 _send_wallet with nothing earned (the casino's chips moved).</summary>
         public void SendWallet(int pid)
         {

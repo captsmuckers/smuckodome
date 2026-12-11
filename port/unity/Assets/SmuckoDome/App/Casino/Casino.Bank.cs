@@ -178,11 +178,15 @@ namespace SmuckoDome.App.Lobby
         /// <summary>casino.gd _flush: this player's wallet saved and sent now.</summary>
         public void Flush(int pid) => Banked(() => Bank.Flush(pid), pid);
 
-        void FlushAll() => Banked(() =>
+        void FlushAll()
         {
-            foreach (var pid in Bank.Dirty.Keys())
-                Bank.Flush(pid);
-        });
+            Banked(() =>
+            {
+                foreach (var pid in Bank.Dirty.Keys())
+                    Bank.Flush(pid);
+            });
+            SaveNight();   // (casino.gd:436: the night board with every flush)
+        }
         /// <summary>casino.gd:337-355 credit: chips owed to someone who may have gone (their wallet, or their wallet file).</summary>
         public bool Credit(int pid, long n, long free = 0) => Banked(() => Bank.Credit(pid, n, free), pid);
         void RefundLeavers() => Banked(() => Bank.RefundLeavers());
