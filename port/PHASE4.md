@@ -2623,6 +2623,52 @@ looks):**
 - THE LOUNGE (`LoungeTable`): the sit pose for `anim_override` "sit" (the rig), the jukebox's dressing (dome, records,
   neon tubes, grille, JUKEBOX neon), THE SNUG's dressing (lamp, picture, candle, neon), the Back Room's ashtrays.
 
+**Done 2026-12-11, fifth pass (VM, written by four sub-agents from the Godot files and gated here one card at a time):**
+CAS-30 (THE BIG SPIN), 31 (the Snail Derby), 32 / 33 (pachinko, the Peg Drop), 34 (the cashier window and the prize
+counter), 40's cigar half (the humidor), 41 / 42 (COSMIC COOKOUT pinball), 43..46 (the Rec Room: WingMachine base, HI-LO,
+KENO, BALLOON POP, TREEHOUSE CLIMB, CROSS THE STREET). Every casino table now runs on the Unity server with its client
+state; CasinoLabTests 36/36 + CasinoNetTests 7/7. Labs vs Godot (LAB_PORTs 7872-7878): casino_games' spin and derby
+halves, casino_buttons' spin stage, casino_fair_shared, casino_net's wheel, casino_cashier, the prize counter, casino_cigar
+(+ casino_lounge's cigar step), casino_pachinko (per_bin = Godot's seed-31 counts), casino_pegdrop (natural = Godot's
+seed-77 counts, 3000 drops), casino_derby_net's server half (Godot's own run fails: its client lags 1.3 s), the five
+wing labs' button-only rounds (every chip count equal), casino_pinball (the bot's 20-game feature counts and weak RTP
+equal) and casino_pinball_net (two real clients: server = prediction = view). casino_layout: every zone, each within
+2% or one row of edge cells (derby 456 vs 448, the turned climb / cross 210 vs 196), spin_to_pachinko 15.9 and
+spin_to_pegdrop 31.66 equal. Not wired yet (small CasinoTable / CasinoButtons.Client hooks): the Big Spin's whole-wheel
+PLAY zone (`SpinTable.PlayZone`) and the cage's BUY / WEAR / OFF hover name (`CageTable.ButtonLabel`); the pinball's
+control hint is `PinballTable.HintText(pad)` for the machine (the owner: on the DMD or the apron card, not the screen).
+
+**PC handoff (the fifth pass's views, PC-ok):**
+- Big Spin (`SpinTable`): the upright 25-wedge disc (Layout / SegCol, brass dividers and pegs, labels, hub) turned by
+  -ShownAngle about the room's X axis (a placeholder Disc now), the flapper, THE BIG SPIN marquee, the stand's segment
+  names over the buttons and `Mine` per segment under them.
+- Cashier (`CashierTable`): the booth (lit window, brass bars, CASHIER neon, the rates sign), BUY / CASH OUT labels.
+- Prize counter (`CageTable`): the tinted prize models on the pegboard (`ModelNames()`, item Tint, at Spot(i) + (0, 1.45,
+  -0.9)), name and price labels, the BUY / WEAR / OFF glyph per button (`CapOf(i)`), the YOUR CHIPS LED.
+- Humidor (`CigarsTable`): the cabinet, glass lid, open box, CIGARS neon; per smoker (`Views`): a cigar on the head bone
+  (Length, gold band, ash, ember emission Glow), a curling trail (T), a puff when PuffN goes up; all smoke on render
+  layer 19, off my screen while `SmokeHidden`.
+- Snail Derby (`DerbyTable`): the track (felt lanes per snail colour, rails, gate, checkered finish, FINISH neon,
+  quarter posts), six snails at SnailPos(i, SnailD[i]) (shell Cols[i], tipped when SnailRest, wobble SnailWobble), the
+  tote board (ToteHead / ToteRows / ToteCall), the photo flash (FlashPos / FlashE), the consoles' odds LEDs (OddsText)
+  and MineText.
+- Pachinko (`PachinkoTable`): three cabinets, brass pins (PachinkoRules.Pins), tulips (TulipWide / TulipLit), START
+  glow, FEVER, steel balls from `Drawn` via BoardPoint, the top sign CabSign, ShakeZ, the POWER label.
+- Peg Drop (`PegdropTable`): back panel, glass, slots by pay ("Nx"), dividers, pegs (PegdropRules.Pegs), PEG DROP neon,
+  bowling balls from `Drawn` in the buyer's colour, the ghost marker (MarkerPos / MarkerOn).
+- Rec Room (`WingMachine` + each): cabinets, the LED screen (LedText / LedCol), caps from GlyphText(bid), coin bursts
+  (CoinBursts / CoinN), the marquee (Title); HI-LO's big card and history (BigCard / Deals / HistShown); KENO's board
+  colours (NumCol), tray balls (BallsOut / Tray), the bubble, PayLines; CLIMB's tree, planks (PlankPos / PlankShown /
+  PlankCol / PlankSnapped), RowText, the climber (KidAt / FallFrom / FallT); CROSS's street, LaneText, cosmetic traffic
+  (never in WalkerLane), the walker and the BonkT show (the art direction's adult setting applies); BALLOON's tank, the
+  balloon sized by Radius(ShownMult), scraps on Popped, the BoardText scoreboard with 22 bulbs, StationText per
+  pedestal, the arch chasers RecChaser0..15.
+- Pinball (`PinballTable(.Client)`): the cabinet (tilted body, rails, coin door, lockdown bar, side buttons pressing at
+  FlipA, plunger by PullShown, backbox, GI and FlashLight), the playfield from PinballSim.Segs / Circs (bumpers b0-b2,
+  B-U-N drops per DropsDown, GRILL saucer, flippers, SKY RAMP wire at RampAt, 43 inserts per LampLit with
+  PinballSim.Lamps / LampCols), balls at BallAt[i] when BallOn[i], the backglass art, the orange DMD (`Dmd`), 26 chaser
+  bulbs (Bulbs[k]), the GRILLMASTERS card (HsText); remove the placeholder BuildLooks / ShowLooks.
+
 **Owner-rule conflict to settle:** casino.gd:1591-1632 draws a `{grab} press {jump} leave` chip row on screen. CAS-23
 moves that hint onto the machine's LED. Confirm this with the owner when the card is taken.
 
@@ -2682,11 +2728,11 @@ moves that hint onto the machine's LED. Confirm this with the owner when the car
 | P4-CAS-23 **DONE** (PC: App/Casino/Casino.Camera.cs (focus per table: CasinoTable.FocusXf / CasinoFocus, blackjack's console vantage; {jump} / teleport / UNSTUCK / server out / walk-away leave; tables left keep their camera until entered again; my body on render layer 20 off my own camera; the leave hint on my place's keypad LED, no chip row) + Game/Camera/CameraRig.OverrideLook (S-MCAM: a vantage you look round from; CamPosition / Aim follow every override); CasinoNetTests.Camera. Not yet: other tables' focus_xf (their cards), my floating labels (TODO-L2 3D text), the fair veil unveil (CAS-22)) | casino.gd:1470-1700 | Casino.Camera.cs (S-MCAM; Space leaves; the leave hint goes on the LED) | casino_camera, casino_leave | 17 | M | PC-ok |
 | P4-CAS-24 **DONE** (PC: App/Casino/Casino.Hud.cs: the High Rollers board (CasinoBoardMsg, Casino+21; every 3 s / at once on a callout, only when changed; joiners get it), Casino.Night (rows: CAS-06), the Tab card (Help per table here: LobbyMode.TabCard), the prompt line (LobbyMode.PromptFor inside; CasinoTable.Prompt / SeatPrompt), the indoor look (flat warm ambient, directional lights off, restored); Game/UI/WalletCard.cs (wallet_hud.gd model + UI Toolkit view, ClientUi: coins in the yard, chips down here, win flash); CasinoNetTests.Hud. Not yet: table game cards (panel), the buzz row (CAS-38), the board's letters (TODO-L2)) | casino.gd:1113-1132, 1207-1243, 1345-1470, 1716-1830; help.gd | Casino.Hud.cs (Tab card, High Rollers board) | casino_ui, casino_hints | S-UI-05 | M | PC-ok |
 | P4-CAS-25 **DONE** (PC: WinFx.cs WinFxPlayer (3 cycling lamps, confetti 60 / 160 + 120, sounds; a loss's red pulse; self-freeing), StageTable.cs (karaoke: SING!, Boost for S-VOICE, the spotlight via CasinoStageMsg Casino+22, 3 tomato pies), Vision.cs (drunk vision model with vision.gd's clamps: rig roll / FOV, UiRoot.Drunk tint / vignette / black; fed Casino.MyBuzz / MyAsleep by CAS-38), Casino.Smoke.cs (--casino-smoke: --bot clients on lab chips, moved round, pressing); CasinoNetTests.Fx. Not yet: the rising numbers / words (TODO-L2 3D text), the screen shader's hue / double vision / blur (post-process), the voice boost itself (S-VOICE)) | win_fx.gd, vision.gd, stage.gd; casino.gd:843-892 | WinFx.cs, Vision.cs, Stage.cs | screenshot | 17 | M | PC-ok |
-| P4-CAS-26..34 (26 / 27 / 28 / 29 **DONE** VM: SlotsTable(.Client), RouletteTable, CrapsTable; CasinoLabTests.FairTouch / Tables / RouletteButtons / Dice / FairDice / Layout) | slots (x2), roulette, craps, wheel, derby, pachinko, pegdrop, cage + cashier | one table class each, view and props | that table's lab | 16 | M x 9 | VM |
+| P4-CAS-26..34 **DONE** (VM: SlotsTable(.Client), RouletteTable, CrapsTable, SpinTable, DerbyTable, PachinkoTable, PegdropTable, CageTable + CashierTable; CasinoLabTests.FairTouch / Tables / RouletteButtons / Dice / FairDice / Spin* / Derby* / Pachinko / Pegdrop / Cashier / Cage / Layout) | slots (x2), roulette, craps, wheel, derby, pachinko, pegdrop, cage + cashier | one table class each, view and props | that table's lab | 16 | M x 9 | VM |
 | P4-CAS-35 **DONE** (App/Casino/BlackjackTable.cs, server + state; CasinoLabTests.Blackjack) / 36 **DONE** (PC: App/Casino/Card.cs (cards.gd: deal / slide / flip / sweep / dim, faces cut from the atlas, AssetSync copies games/blackjack/cards.png to External/Resources/Cards; ranks wait for TODO-L2) + BlackjackTable.Client.cs (card_xf / shoe / discard, the felt sync, totals, per-place LEDs, button_lit); CasinoNetTests.Felt) / 37 **DONE, server + client state** (VM: App/Casino/HoldemTable.cs + .Client.cs, PkStateWire / PkHoleMsg (Casino+23 / +24); CasinoLabTests.Poker vs Godot casino_poker; the felt's looks are the PC card below) | blackjack.gd:131-228, 498-735; poker.gd:114-455, 1199-1595 | BlackjackTable / PokerTable views (6 seats, a console each) | casino_cards, casino_poker | 02, 05, 16 | M x 3 | VM |
-| P4-CAS-38..40 (38 / 39 **DONE** VM: BarTable; CasinoLabTests.Drunk / BarRail; 40 **lounge half DONE**: LoungeTable, CasinoLabTests.Lounge) | bar.gd (x2), cigars + lounge | BarTable.cs (the open hijinks rail), Cigars.cs, Lounge.cs | casino_bar, casino_drinks, casino_cigar, casino_lounge | 16, 20 | M x 3 | VM |
-| P4-CAS-41..42 | pinball.gd 1-750 / 751-1497 | PinballTable.cs (over Core PinballSim) | casino_pinball | 16 | M x 2 | VM |
-| P4-CAS-43..46 | wing_machine; hilo + keno; balloon; climb + cross | Rec Room machines | wing_lab | 16 | S + M x 3 | VM |
+| P4-CAS-38..40 **DONE** (VM: BarTable, LoungeTable, CigarsTable; CasinoLabTests.Drunk / BarRail / Lounge / Cigar) | bar.gd (x2), cigars + lounge | BarTable.cs (the open hijinks rail), Cigars.cs, Lounge.cs | casino_bar, casino_drinks, casino_cigar, casino_lounge | 16, 20 | M x 3 | VM |
+| P4-CAS-41..42 **DONE** (VM: PinballTable(.Client); CasinoLabTests.Pinball*) | pinball.gd 1-750 / 751-1497 | PinballTable.cs (over Core PinballSim) | casino_pinball | 16 | M x 2 | VM |
+| P4-CAS-43..46 **DONE** (VM: WingMachine + Hilo / Keno / Balloon / Climb / CrossTable; CasinoLabTests.Wing*) | wing_machine; hilo + keno; balloon; climb + cross | Rec Room machines | wing_lab | 16 | S + M x 3 | VM |
 | P4-CAS-47 | casino_lab.gd:1-229 | Tests/PlayMode/CasinoLabTests.cs harness | itself | S-RUN-04 | S | PC-ok |
 | P4-CAS-48..56 | the lab rows above, one group per card | CasinoLabTests (+ fair / fix / pass) | itself | tables | M x 9 | VM |
 | P4-CAS-57..60 | wing_lab, pinball_lab, lounge_lab, client_lab | WingLab, PinLab, LoungeLab, ClientLab tests | itself | 43-46, 41, 40 | M x 4 | VM |
