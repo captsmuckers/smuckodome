@@ -62,6 +62,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary>player.gd:162 vehicle: the vehicle this player rides (null = on foot).</summary>
         public IVehicle? Vehicle => SeatedIn;
         public VehicleBody? SeatedIn { get; private set; }
+        /// <summary>climb_pose.gd on this body (player.gd:2179).</summary>
+        public ClimbPose? Pose;
         public object? Climbing => Mover != null && Mover.Climbing ? (object)Mover.S.Climb : null;
         public GdDict<string, double> Mods { get; } = new GdDict<string, double>();
         public int ButtonMask = -1;
@@ -130,6 +132,8 @@ namespace SmuckoDome.Game.Entities
             Meta["is_player"] = true;
             KinSetup(d);
             Looks.Player(transform, Color, BodyH);
+            if (Pose == null)
+                Pose = ClimbPose.Attach(this);   // S-CLIMB-04: limbs while climbing / mantling (every peer)
         }
 
         /// <summary>The colour as spawn data (a loose list, NetWriter.Var-able).</summary>
