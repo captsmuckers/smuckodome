@@ -59,6 +59,10 @@ namespace SmuckoDome.Modes.Paintball
             ViewFrame(dt);
         }
 
+        /// <summary>A player's team as this client knows it: the board's (the server's teams; a body's team only comes with
+        /// its spawn data), else the body's.</summary>
+        public int ClTeam(PlayerBody p) => C.Board.Has(p.PeerId) ? C.Board[p.PeerId][5] : p.Team;
+
         public void Hear(string ev)
         {
             Heard[ev] = (Heard.TryGetValue(ev, out var n) ? n : 0) + 1;
@@ -112,8 +116,7 @@ namespace SmuckoDome.Modes.Paintball
         void ViewHitMark(PbHitMarkMsg hm)
         {
             HitMarks++;
-            bool head = (hm.Fl & 1) != 0, kill = (hm.Fl & 2) != 0;
-            Hear(kill ? "pnt_confirm" : head ? "pnt_head" : "pnt_hit");
+            bool head = (hm.Fl & 1) != 0, kill = (hm.Fl & 2) != 0;   // (the sounds: the hit marker's own, Hitmarker.SoundCb)
             ShotConfirm(hm.Dmg, head, kill, hm.At);
         }
 
@@ -124,7 +127,11 @@ namespace SmuckoDome.Modes.Paintball
             ShotHurt(h.From, h.Dmg);
         }
 
-        void ViewRev(double dir) => Revs++;
+        void ViewRev(double dir)
+        {
+            Revs++;
+            UiGust(dir);
+        }
 
         /// <summary>paintball.gd:2113-2154 _c_tr: Core decodes, the view draws each tracer and plays one fire sound a shooter.</summary>
         void ViewTracers(byte[] b)
@@ -148,7 +155,11 @@ namespace SmuckoDome.Modes.Paintball
             }
         }
 
-        void ViewWash(int eid) => Washes++;
+        void ViewWash(int eid)
+        {
+            Washes++;
+            WashPaint(eid);
+        }
 
         void ViewClear()
         {

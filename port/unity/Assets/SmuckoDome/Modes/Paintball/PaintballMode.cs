@@ -25,7 +25,7 @@ namespace SmuckoDome.Modes.Paintball
     /// (S-SHOOT hitscan with lag compensation: PB-12), .Problems (dog, blower, mower: PB-13/14), PbBots (PB-18),
     /// .Net / .Client / .View / .LocalShot / PbUi (PB-15..19), .Labs (PB-20..25).
     /// </summary>
-    public sealed partial class PaintballMode : ModeBase
+    public sealed partial class PaintballMode : ModeBase, IRosterView
     {
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
@@ -88,6 +88,7 @@ namespace SmuckoDome.Modes.Paintball
             CamPitch = -12.0;
             KillY = -8.0;
             PropsPassBarriers = true;   // (paint, balloons and junk pass the player-only cage and deck walls, as Godot's props do)
+            Scoring = new ModeScoring(this);   // (awards and notes for the results card; RoundModeBase makes its own)
             NetSetup();
             Rtt.Attach(Game.Net);
         }
@@ -299,6 +300,13 @@ namespace SmuckoDome.Modes.Paintball
             SyncIn();
             return PbBots.Think(this, p, 1.0 / 60.0);
         }
+
+        // ------------------------------------------------------------------ IRosterView (ModeScoring)
+        bool IRosterView.IsBotClient(int pid) => Game.Roster.Players.Has(pid) && Game.Roster.Players[pid].Bot;
+        bool IRosterView.InRoster(int pid) => Game.Roster.Players.Has(pid);
+        bool IRosterView.HasBody(int pid) => Game.PlayersByPeer.Has(pid);
+        bool IRosterView.InLab => Lab != "";
+        string IRosterView.NameOf(int pid) => PNameOf(pid);
 
         public PlayerBody? MyBody() => Game.PlayersByPeer.TryGetValue(Game.Net.MyId, out var p) && p is PlayerBody pb && pb.Valid ? pb : null;
     }

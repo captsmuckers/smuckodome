@@ -1,0 +1,218 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Paintball;
+using SmuckoDome.Game.Camera;
+using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.Feel;
+using SmuckoDome.Game.World;
+using UnityEngine;
+using R = SmuckoDome.Core.Paintball.PaintballRules;
+using Vec3 = System.Numerics.Vector3;
+
+namespace SmuckoDome.Modes.Paintball
+{
+    /// <summary>
+    /// Card P4-PB-19: scripts/modes/paintball/pb_ui.gd, the paintball HUD. What it shows is computed into
+    /// <see cref="HudModel"/> every frame (the crosshair gap from my spread, red over an enemy, the reload ring; health
+    /// with the regen "+"; the magazine (predicted), reserve, weapon name, low / NO PAINT / RELOADING; the top bar:
+    /// points, round, clock, overtime, alive pips, the problem chips; the kill feed; the board between rounds or after
+    /// I go out; the leaf blower's GUST warning; floating damage numbers; hurt arcs). Drawn by OnGUI when something
+    /// draws (placeholder look, TODO-L2: the pb_ui.gd panels and icons). The top bar's numbers come from the mode's
+    /// hud() on the host; a client has no hud dictionary until game.gd's _c_hud is ported (S-UI-HUD), so it shows
+    /// the alive pips it knows from the state packets.
+    /// </summary>
+    public sealed partial class PaintballMode
+    {
+        public sealed class HudView
+        {
+            public bool Alive;
+            public double GapPx;
+            public bool OverEnemy, Reloading;
+            public double ReloadF;
+            public int Hp;
+            public bool Regen, HpLow;
+            public string Weapon = "";
+            public int Mag, Res, Cap;
+            public bool MagLow;
+            public string AmmoChip = "";
+            public string RoundText = "", Clock = "";
+            public int[] Points = { 0, 0 }, AliveN = { 0, 0 }, TeamN = { 0, 0 };
+            public List<string> Problems = new List<string>();
+            public List<string> FeedLines = new List<string>();
+            public bool Board, Gust;
+            public List<string> BoardLines = new List<string>();
+            public int Numbers, HurtArcs;
+        }
+
+        public readonly HudView HudModel = new HudView();
+        public double UiShotT = -10.0, UiOutT = -10.0, UiGustT = -10.0, UiGustDir = 1.0;
+        readonly List<(Vec3 At, int Dmg, double T, bool Head)> _nums = new List<(Vec3, int, double, bool)>();
+        readonly List<(Vec3 From, double T)> _hurts = new List<(Vec3, double)>();
+        static double UiNow => Time.realtimeSinceStartupAsDouble;
+
+        void UiHitMark(int dmg, bool head, bool kill, Vec3 at) => _nums.Add((at, dmg, UiNow, head));
+        void UiHurt(Vec3 from, int dmg) => _hurts.Add((from, UiNow));
+        void UiGust(double dir)
+        {
+            UiGustT = UiNow;
+            UiGustDir = dir;
+        }
+
+        string NameOf(int pid)
+        {
+            if (Game.PlayersByPeer.TryGetValue(pid, out var p) && p is PlayerBody pb && pb.Valid)
+                return pb.PName;
+            return Game.Roster.Players.Has(pid) ? Game.Roster.Players[pid].Name : "someone";
+        }
+
+        /// <summary>pb_ui.gd:120-147 _draw, the data half.</summary>
+        public void UiUpdate()
+        {
+            var h = HudModel;
+            int my = Game.Net.MyId;
+            var me = MyBody();
+            var st = C.St.Has(my) ? C.St[my] : null;
+            h.Alive = me != null && st != null && (st.Fl & 1) == 0;
+            double now = UiNow;
+            _nums.RemoveAll(n => now - n.T > 0.9);
+            _hurts.RemoveAll(x => now - x.T > 1.2);
+            h.Numbers = _nums.Count;
+            h.HurtArcs = _hurts.Count;
+            if (h.Alive && st != null)
+            {
+                // crosshair (pb_ui.gd:174-201)
+                var rig = Game.Rig as CameraRig;
+                double fov = 62.0;
+                double spread = R.MySpread(C, PbOf(me!), null, false);
+                double px = Math.Tan(GdMath.DegToRad(spread)) / Math.Tan(GdMath.DegToRad(fov * 0.5)) * Screen.height * 0.5;
+                h.GapPx = GdMath.Clamp(px, 3.0, 140.0) + 3.0 + GdMath.Clamp(1.0 - (now - UiShotT) / 0.08, 0.0, 1.0) * 3.0;
+                h.OverEnemy = EnemyUnder(me!);
+                h.Reloading = (st.Fl & 2) != 0;
+                h.ReloadF = st.Rl;
+                // health (294-316)
+                h.Hp = st.Hp;
+                h.Regen = (st.Fl & 32) != 0;
+                h.HpLow = st.Hp < 35;
+                // ammo (318-357)
+                var wd = Guns.W(Guns.Ids[st.W]);
+                h.Weapon = wd.Name;
+                h.Cap = wd.Mag;
+                h.Mag = C.PredMag >= 0 ? C.PredMag : st.Mag;
+                h.Res = st.Res;
+                h.MagLow = h.Mag <= Math.Max(1, (int)(h.Cap * 0.25));
+                h.AmmoChip = h.Reloading ? "RELOADING" : h.Mag == 0 && h.Res == 0 ? "NO PAINT" : "";
+            }
+            // top (359-398): the host has the rules' hud(); a client knows the alive pips
+            h.Problems.Clear();
+            bool between = false;
+            if (Game.IsServer)
+            {
+                var hd = R.Hud(S);
+                var pb = hd.Pb;
+                h.Points = new[] { pb[0], pb[1] };
+                bool ot = pb[11] == 1;
+                h.RoundText = ot ? "OVERTIME" : GdFormat.F("ROUND %d", (long)Math.Max(1, pb[2]));
+                h.Clock = pb[3] >= 0 ? GdFormat.F("%d:%02d", (long)(pb[3] / 60), (long)(pb[3] % 60)) : "--";
+                h.AliveN = new[] { pb[7], pb[8] };
+                h.TeamN = new[] { pb[9], pb[10] };
+                foreach (int i in hd.Pbp)
+                    if (i >= 0 && i < R.Problems.Length)
+                        h.Problems.Add(R.ProblemNames[R.Problems[i]]);
+                between = pb[6] > 0 && pb[2] > 0;
+            }
+            else
+            {
+                h.AliveN = new[] { 0, 0 };
+                h.TeamN = new[] { 0, 0 };
+                foreach (var kv in C.St)
+                {
+                    int t = C.Board.Has(kv.Key) ? C.Board[kv.Key][5] : (Game.PlayersByPeer.TryGetValue((int)kv.Key, out var p) && p is PlayerBody pb2 ? pb2.Team : -1);
+                    if (t < 0 || t > 1) continue;
+                    h.TeamN[t]++;
+                    if ((kv.Value.Fl & 1) == 0) h.AliveN[t]++;
+                }
+            }
+            // feed (400-433): newest first, 6 s each, 5 rows
+            h.FeedLines.Clear();
+            for (int i = Feed.Count - 1; i >= 0 && h.FeedLines.Count < 5; i--)
+            {
+                var e = Feed[i];
+                if (C.ClT - e.T > 6.0)
+                    continue;
+                h.FeedLines.Add(GdFormat.F("%s [%s]%s %s", e.By != 0 ? NameOf(e.By) : "", Guns.W(Guns.Ids[Math.Clamp(e.W, 0, 2)]).Name, e.Head ? " (HEAD)" : "", NameOf(e.Pid)));
+            }
+            // board (455-497)
+            h.Board = now - UiOutT < 5.0 || between;
+            h.BoardLines.Clear();
+            if (h.Board)
+                foreach (var kv in C.Board)
+                    h.BoardLines.Add(GdFormat.F("%s %s outs %d deaths %d hits %d dmg %d heads %d", (kv.Value[5] == 0 ? "RED" : "BLUE"), NameOf((int)kv.Key),
+                        (long)kv.Value[0], (long)kv.Value[1], (long)kv.Value[2], (long)kv.Value[3], (long)kv.Value[4]));
+            h.Gust = now - UiGustT < 2.6;
+        }
+
+        PbBody PbOf(PlayerBody p) => new PbBody { Pid = p.PeerId, Pos = p.Position, Vel = p.Velocity };
+
+        /// <summary>pb_ui.gd:205-230 _enemy_under: the camera ray against the enemies' bodies, before any wall.</summary>
+        bool EnemyUnder(PlayerBody me)
+        {
+            var cam = Cam();
+            if (cam == null)
+                return false;
+            var (o, a) = cam.Value;
+            const float far = 60f;
+            var rids = new List<int>();
+            foreach (var kv in Game.PlayersByPeer)
+                if (kv.Value is PlayerBody pb && pb.Valid) rids.Add(pb.Eid);
+            var hit = Game.Physics.Ray(o, o + a * far, 1u, rids);
+            double lim = hit == null ? 1.0 : o.DistanceTo(hit.Value.Position) / far;
+            foreach (var kv in Game.PlayersByPeer)
+            {
+                if (!(kv.Value is PlayerBody q) || !q.Valid || q == me || ClTeam(q) == ClTeam(me) || ClTeam(q) < 0)
+                    continue;
+                if (!C.St.Has(q.PeerId) || (C.St[q.PeerId].Fl & 1) != 0)
+                    continue;
+                var h = ShotGeom.CapsuleHit(o, o + a * far, q.Position, q.Up, (C.St[q.PeerId].Fl & 4) != 0, ClTeam(q) < 2 && C.ClHeads[ClTeam(q)]);
+                if (h is BodyHit bh && bh.T < lim)
+                    return true;
+            }
+            return false;
+        }
+
+        void OnGUI()
+        {
+            if (!Build.Draws || Map == null || (Game.IsServer && Game.Roster.Dedicated))
+                return;
+            UiUpdate();
+            var h = HudModel;
+            float w = Screen.width, hh = Screen.height;
+            GUI.Label(new Rect(w * 0.5f - 60, 12, 120, 22), h.RoundText + "  " + h.Clock);
+            GUI.Label(new Rect(w * 0.5f - 160, 12, 90, 22), GdFormat.F("RED %d (%d/%d)", (long)h.Points[0], (long)h.AliveN[0], (long)h.TeamN[0]));
+            GUI.Label(new Rect(w * 0.5f + 70, 12, 90, 22), GdFormat.F("BLUE %d (%d/%d)", (long)h.Points[1], (long)h.AliveN[1], (long)h.TeamN[1]));
+            if (h.Problems.Count > 0)
+                GUI.Label(new Rect(w * 0.5f - 150, 40, 300, 22), string.Join("  ", h.Problems));
+            for (int i = 0; i < h.FeedLines.Count; i++)
+                GUI.Label(new Rect(w - 360, 16 + i * 22, 350, 22), h.FeedLines[i]);
+            if (h.Gust)
+                GUI.Label(new Rect(w * 0.5f - 40, 150, 120, 22), "GUST " + (UiGustDir > 0 ? "v" : "^"));
+            if (h.Alive)
+            {
+                var c = new Vector2(w * 0.5f, hh * 0.5f);
+                GUI.color = h.OverEnemy ? new Color(1f, 0.25f, 0.22f) : h.Reloading ? new Color(1, 1, 1, 0.45f) : Color.white;
+                float g = (float)h.GapPx;
+                GUI.DrawTexture(new Rect(c.x + g, c.y - 1.5f, 11, 3), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(c.x - g - 11, c.y - 1.5f, 11, 3), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(c.x - 1.5f, c.y + g, 3, 11), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(c.x - 1.5f, c.y - g - 11, 3, 11), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                GUI.Label(new Rect(24, hh - 60, 200, 24), GdFormat.F("PAINT %d%s", (long)h.Hp, h.Regen ? " +" : ""));
+                GUI.Label(new Rect(w - 284, hh - 90, 260, 24), GdFormat.F("%s  %d / %d  %s", h.Weapon, (long)h.Mag, (long)h.Res, h.AmmoChip));
+                Hm.Draw();
+            }
+            if (h.Board)
+                for (int i = 0; i < h.BoardLines.Count; i++)
+                    GUI.Label(new Rect(w * 0.5f - 250, hh * 0.25f + i * 20, 500, 20), h.BoardLines[i]);
+        }
+    }
+}
