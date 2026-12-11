@@ -2830,10 +2830,10 @@ scenario test:
 - `VehicleBody.Kart` is null today (VehicleBody.cs:40), and VehicleLabTests covers only the cart.
 
 **New shared pieces:**
-- **S-BLD-MESH:** procedural meshes and ribbons, for park's draped road (park.gd:279-376).
-- **S-BLD-LIGHT:** omni lights, glow, and the sky / fog look (kit.gd:181-240).
+- **S-BLD-MESH:** **DONE** (Game/World/MeshBuild.cs: MeshBuilder, HeightField, Cone). Procedural meshes and ribbons, for park's draped road (park.gd:279-376).
+- **S-BLD-LIGHT:** **DONE** (Game/World/Lights.cs: Omni, Glow, SceneLook). Omni lights, glow, and the sky / fog look (kit.gd:181-240).
 - **S-CAM-VEH:** a vehicle chase cam in CameraRig ("not yet" at CameraRig.cs:22; camera_rig.gd:169-170).
-- **S-VEH-PRED:** client prediction of a vehicle you drive (kart_race.gd:1573-1770). It needs a design card from Claude.
+- **S-VEH-PRED:** **DONE** (Game/Entities/VehiclePredictor.cs, EntityBase.MakeLocal, GameSession.LastLocal). Client prediction of a vehicle you drive (kart_race.gd:1573-1770). It needs a design card from Claude.
 
 **Shared pieces used:** S-FW (FW-02 give_vehicle, still throwing at ModeBase.cs:283), S-BLD-01..05, S-VEH-01..05,
 S-PROP-01/02/04, S-FX, S-AUD, S-UI-HUD, S-UI-RES, S-UI-PRE (UI-12 map tab: prematch_map_kart), S-LAB-SETTINGS,
@@ -2863,21 +2863,43 @@ S-SMOKE, S-NET.
 | P4-KART-07 **DONE** (Core, golden kart_*) | 43-59, 174-216, 868-983, 2047-2066, 2354-2386 | KartCup.cs + KartItems.cs | golden kart_rules | 06 | M | PC-ok |
 | P4-KART-08 **DONE** (Core, golden kart_*) | 1789-2010 | Core/Kart/KartBot.cs (IKartWorld) | golden kart_bot | 02 | M | PC-ok |
 | P4-KART-09 **DONE** (Core, golden kart_*) | 2427-2663 | Core/Kart/KartResults.cs | golden kart_rules | 07 | M | PC-ok |
-| P4-KART-10 | kart_drive.gd:1-340; vehicle.gd:24, 204, 433 | Modes/Kart/KartDrive.cs + VehicleBody kart hookup | KartFeelLabTests (1:1 with Godot) | S-VEH-03 | M | VM |
-| P4-KART-11 | 1-134, 135-371, 714-865, 3126-3164 | KartRaceMode.cs + asmdef | builds; kart_settings | 06, S-FW | M | VM |
-| P4-KART-12 | track.gd:281-420, kit.gd:48-436 | Modes/Kart/TrackBuilder.cs | EditMode: road and grid from KartTrack | 02, S-BLD, S-BLD-LIGHT | M | VM |
-| P4-KART-13..18 | build_scene of beach / jungle / factory; harbour / snow / neon; haunted / volcano / space; court; alley; park | Tracks/*.cs | each track's lab (park: kart_jump) | 12 (park: S-BLD-MESH) | S x 4, M x 2 | VM |
-| P4-KART-19 / 20 | 995-1281, 1446-1525 / 1282-1445 | KartRaceMode.Race.cs / .Drive.cs | KartLabTests.Kart / kart_drift | 10, 11 | M / S | VM |
-| P4-KART-21 | 1573-1770 | KartRaceMode.Predict.cs + KartInput / KartAck msgs | kart_net | 20, S-VEH-PRED | M | VM |
-| P4-KART-22 / 23 | 2011-2204 / 2205-2413 | KartRaceMode.Items.cs / .Items.Tick.cs | kart_items | 07, 19, S-PROP | M x 2 | VM |
-| P4-KART-24 | 1771-1795 + KartBot wiring | KartRaceMode.Bots.cs | bots_kart, bots_off_kart | 08, 19 | S | VM |
+| P4-KART-10 **DONE** (Unity: KartDrive.cs, VehicleBody.KartState / ModeOwnsStep; kart_feel = Godot's numbers) | kart_drive.gd:1-340; vehicle.gd:24, 204, 433 | Modes/Kart/KartDrive.cs + VehicleBody kart hookup | KartFeelLabTests (1:1 with Godot) | S-VEH-03 | M | VM |
+| P4-KART-11 **DONE** (KartRaceMode.cs, .Net, KartMessages; the cup flow's server half .Cup.cs) | 1-134, 135-371, 714-865, 3126-3164 | KartRaceMode.cs + asmdef | builds; kart_settings | 06, S-FW | M | VM |
+| P4-KART-12 **DONE** (Tracks/TrackView.cs + KitView.cs; Build.Ramp / Wall) | track.gd:281-420, kit.gd:48-436 | Modes/Kart/TrackBuilder.cs | EditMode: road and grid from KartTrack | 02, S-BLD, S-BLD-LIGHT | M | VM |
+| P4-KART-13..18 **DONE** (Tracks/<Id>View.cs x 12; park over S-BLD-MESH) | build_scene of beach / jungle / factory; harbour / snow / neon; haunted / volcano / space; court; alley; park | Tracks/*.cs | each track's lab (park: kart_jump) | 12 (park: S-BLD-MESH) | S x 4, M x 2 | VM |
+| P4-KART-19 / 20 **DONE** (KartRaceMode.Race.cs) | 995-1281, 1446-1525 / 1282-1445 | KartRaceMode.Race.cs / .Drive.cs | KartLabTests.Kart / kart_drift | 10, 11 | M / S | VM |
+| P4-KART-21 **DONE** (KartRaceMode.Predict.cs over S-VEH-PRED; KartNetLabTests) | 1573-1770 | KartRaceMode.Predict.cs + KartInput / KartAck msgs | kart_net | 20, S-VEH-PRED | M | VM |
+| P4-KART-22 / 23 **DONE** (KartRaceMode.Items.cs) | 2011-2204 / 2205-2413 | KartRaceMode.Items.cs / .Items.Tick.cs | kart_items | 07, 19, S-PROP | M x 2 | VM |
+| P4-KART-24 **DONE** (Core KartBot + Race.cs BotDrive; Core hooks LabSc / LabMv / LiveObstacles / TrackLabOn on master ac633763; bots_kart / bots_off_kart tests still open: no shared BotsLabTests yet) | 1771-1795 + KartBot wiring | KartRaceMode.Bots.cs | bots_kart, bots_off_kart | 08, 19 | S | VM |
 | P4-KART-25 / 26 | 866-994 + standings_ui.gd / 2414-2496 | KartRaceMode.Cup.cs + StandingsBoard.cs / KartRaceMode.Hud.cs | kart_cup / kart_rules (HUD) | 07 / 09, S-UI | S / S | PC-ok |
-| P4-KART-27 | 372-660, 698-713 | KartRaceMode.Client.cs (fx, engine, skid, speed lines) | screenshot + engine loop plays | 19, S-FX, S-AUD | M | VM |
+| P4-KART-27 **PART** (KartRaceMode.Client.cs: engine + skid loops; sparks, smoke, flames, dust and speed lines wait for S-FX, the flags carry them) | 372-660, 698-713 | KartRaceMode.Client.cs (fx, engine, skid, speed lines) | screenshot + engine loop plays | 19, S-FX, S-AUD | M | VM |
 | P4-KART-28 | 661-697, camera_rig.gd:169-170 | Game/Camera/VehicleChaseCam.cs (S-CAM-VEH) | PlayMode: the camera trails | 20 | S | PC-ok |
-| P4-KART-29..33 | the lab rows above | KartLabTests.cs (+ track [TestCase]s), KartFeelLabTests.cs | itself | 19-26 | M x 4, S | VM |
+| P4-KART-29..33 **DONE** (KartLabTests, KartFeelLab + KartFeel, KartNetLabTests; Godot baselines in the class docs; kart_settings / unstuck_kart / hitbox_fit_kart_* open: shared S-LAB cards) | the lab rows above | KartLabTests.cs (+ track [TestCase]s), KartFeelLabTests.cs | itself | 19-26 | M x 4, S | VM |
 
 **Size:** 33 cards plus 4 new shared pieces: about 13 S and 20 M, 11 of them PC-ok. That is roughly 7,000 C# lines
 (Core 2,000, Unity 3,800, tests 1,200), plus about 800 for the shared pieces.
+
+**PC handoff (2026-12-11, VM session): the kart's PC-ok cards.** Everything else of section 6.4 runs on the VM:
+`tools/unity_gate.sh "KartLabTests|KartNetLabTests"` and `LAB_PORT=... tools/unity_smoke.sh --mode=kart --bots=3`.
+- **P4-KART-25 (StandingsBoard.cs, standings_ui.gd:1-63).** The server half is done (KartRaceMode.Cup.cs: points,
+  `KartStandingsMsg` to every peer, the next race loads through the pre-match `Switching`). Every peer keeps
+  `KartRaceMode.LastStandings` (Core `KartStandings`: cup, race n/4, the track just run, the next track's title, rows
+  with pid / name / cpu / pts / got / places). The board is UI Toolkit, shown while `Race.State == "standings"` (10 s;
+  3 s in labs), your own row highlighted (`Game.Net.MyId`). Owner rule: no new screen text lines; it's a full board,
+  like the results card. Test: KartLabTests.KartCup already runs the four races; add a client-side check that the board
+  saw races 1-3.
+- **P4-KART-26 (KartRaceMode.Hud.cs, 2414-2496).** `Hud()` and `PromptFor()` already return Core's text
+  (`KartRace.Hud()` title / timer / GET READY, `KartRace.DrivePromptFor(Me)` place, lap, item, drift tier). What is left
+  is the look: the chip row under the crosshair (S-UI-03 prompt bar) and, owner's diegetic rule, a candidate for the
+  kart's own dash (an LED on the kart's nose for the item / place) instead of screen text. `Me` (KartMeMsg) is the data.
+- **P4-KART-28 (Game/Camera/VehicleChaseCam.cs, kart_race.gd:661-697 chase_cam, camera_rig.gd:169-170).** The mode
+  has no chase cam yet: the orbit rig follows the seated body. Inputs it needs: the drawn kart (`KartRaceMode.Own` on a
+  client, `ByPid[me].Kart` on the host), its flags (`NetFlags & 32` boosting) and `BaseSpeed`. Port the yaw lead (velocity
+  heading x 0.4, turn rate x 0.14, clamped 0.3), the FOV push (speed / 13.5 x 5, +12 on a boost) and the "mouse look
+  wins for 0.9 s" rule. Test: PlayMode, the rig's yaw trails the kart through a turn.
+- Also open (shared, not PC-only): drift sparks / boost flames / grass dust / speed lines (S-FX), the go-kart model and
+  3D text (models / labels are placeholders), `--kart-shot` screenshots, the records store hookup (`RecordStats` is a
+  no-op until S-UI-RES wires records).
 
 **Risks:**
 - kart_drive is Jolt-tuned and sets velocities directly; kart_feel and kart_jump are the guards.
