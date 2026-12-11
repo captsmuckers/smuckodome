@@ -296,6 +296,7 @@ namespace SmuckoDome.Modes.LunchWars
         {
             R.ServerTick(dt);
             TimeLeft = R.TimeLeft;
+            ToyTick(dt);   // (LW-31: the toy stream, lunch_wars.gd 4118-4121)
             if (R.CsDue)
             {
                 R.CsDue = false;

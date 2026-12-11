@@ -98,5 +98,115 @@ namespace SmuckoDome.Tests.PlayMode
                     k.Dispose();
             }
         }
+
+        /// <summary>P4-LW-31: the relays as messages and the toy stream, on a real client. The server's relays are fired the
+        /// way the rules fire them (the ILunchEngine calls): everyone's (shot, zone, line, feed, callout, sfx, cast) reach
+        /// Ivy; a hit only when she's in it or within HIT_FX_R; coins and the shop only when they're hers; a team cue only
+        /// for her team. Her action key and ping reach the server (_s_act / _s_ping). Toys are left out of the snapshot
+        /// and streamed (11 B each at 10 Hz): her copies follow the server's. Every message keeps its count in Relays.</summary>
+        [UnityTest]
+        public IEnumerator RelaysAndToysReachTheClient()
+        {
+            var kids = new List<SessionPeer>();
+            var M = new Dictionary<string, object?>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(9), dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("lunch");
+                yield return srv.UntilTicks(() => gs.Mode is LunchWarsMode, 10, "the lunch mode");
+                var sm = (LunchWarsMode)gs.Mode!;
+                var ivy = DeadlineLabTests.Join(LabPort.At(9), "Ivy", kids);
+                int pid = 0;
+                LunchWarsMode? cm = null;
+                yield return srv.UntilTicks(() =>
+                {
+                    foreach (var kv in srv.Roster.Players)
+                        if (kv.Value.Name == "Ivy") pid = kv.Key;
+                    cm = ivy.Session.Mode as LunchWarsMode;
+                    return pid != 0 && sm.R.SlotOf(pid) != null && gs.PlayersByPeer.ContainsKey(pid) && cm != null && cm.R.Cs != null;
+                }, 30, "Ivy in a slot");
+                var cl = cm!;
+                var seen = new List<string>();
+                cl.ClientFx += (k, rec) => seen.Add(k);
+                var E = (ILunchEngine)sm;
+                var me = gs.PlayersByPeer[pid].Position;
+                int myTeam = sm.R.Teams.Get(pid, 0);
+                var far = me + new System.Numerics.Vector3(200f, 0f, 0f);
+                var near = me + new System.Numerics.Vector3(5f, 0f, 0f);
+                E.ShotFx(me, far, 0.3, "pea");
+                E.ZoneFx(near, 2.0, 1.0, "glue");
+                E.LineFx(me, far, 0.5, 1.0, "aim");
+                E.Feed("ko", "Bot A", 1, "Bot B", 2, 0);
+                E.Callout("FIRST BLOOD", "Bot A", 1, "Bot B", 2, 0, -900, -901);
+                E.Sfx("lw_recall", near, 1.0, 1.0, myTeam, -900);
+                E.HitFx(0, 7, near, 12, 0, -900, -901);    // near her: she sees it
+                E.HitFx(0, 8, far, 13, 0, -900, -901);     // far from her, not hers: she doesn't
+                E.HitFx(0, 9, far, 14, 0, pid, -901);      // far, but she hit it: she does
+                E.CoinFx(pid, near, 25, true);             // hers
+                E.CoinFx(-900, near, 25, false);           // a bot's: not sent
+                E.ShopRpc(pid);
+                E.TeamCue(myTeam, "lw_tower_hit", 0.8);    // her team
+                E.TeamCue(1 - myTeam, "lw_tower_lost", 0.8);   // the other team
+                cl.RequestAct(3, 0);                       // recall (B)
+                cl.RequestPing(me + new System.Numerics.Vector3(3f, 0f, 3f));
+                yield return srv.UntilTicks(() => cl.ClRelays.Get("callout", 0) >= 1 && cl.ClRelays.Get("feed:ko", 0) >= 1 && cl.ClRelays.Get("shop", 0) >= 1
+                    && sm.ActsIn.Count >= 1 && sm.PingsIn.Count >= 1, 5, "the reliable ones");
+                yield return srv.WaitTicks(0.5);
+                var cr = cl.ClRelays;
+                foreach (var k in cr.Keys()) M["cl_" + k] = cr[k];
+                Assert.AreEqual(1, cr.Get("shot:pea", 0), "a shot");
+                Assert.AreEqual(1, cr.Get("zone:glue", 0), "a zone");
+                Assert.AreEqual(1, cr.Get("line:aim", 0), "a line");
+                Assert.AreEqual(1, cr.Get("sfx:lw_recall", 0), "a sound");
+                Assert.AreEqual(2, cr.Get("hit", 0), "the hit near her and the one she made, not the far one");
+                Assert.AreEqual(1, cr.Get("coin:last", 0), "her coins");
+                Assert.AreEqual(0, cr.Get("coin", 0), "not a bot's");
+                Assert.AreEqual(1, cr.Get("cue:lw_tower_hit", 0), "her team's cue");
+                Assert.AreEqual(0, cr.Get("cue:lw_tower_lost", 0), "not the other team's");
+                Assert.AreEqual(pid, sm.ActsIn[0].Pid, "her action key reached the server as hers");
+                Assert.AreEqual(3, sm.ActsIn[0].Kind);
+                Assert.AreEqual(pid, sm.PingsIn[0].Pid, "her ping too");
+                M["act"] = sm.ActsIn[0].Why;
+                M["ping"] = sm.PingsIn[0].Why;
+                Assert.AreEqual("here", sm.PingsIn[0].Why, "open ground: a HERE ping");
+                yield return srv.UntilTicks(() => cl.ClRelays.Get("ping", 0) >= 1, 3, "her own ping back (_c_ping to each person on the team)");
+                Assert.IsTrue(seen.Contains("callout") && seen.Contains("hit"), "the client hook (LW-32..38) gets them");
+                Assert.AreEqual(1, sm.Relays.Get("callout", 0), "the server still counts them (the labs read Relays)");
+                // the toy stream
+                yield return srv.UntilTicks(() => sm.R.Toys.Count > 0, 75, "a toy on the field", 120f);
+                yield return srv.UntilTicks(() => cl.ToysApplied > 10, 5, "the toy stream on Ivy's side");
+                int eid = -1;
+                foreach (var kv in sm.R.Toys) { eid = kv.Key; break; }
+                var se = (SmuckoDome.Game.Entities.EntityBase)gs.Entities[eid];
+                Assert.IsFalse(se.NetSync, "a toy is left out of the snapshot");
+                Assert.IsTrue(ivy.Session.Entities.ContainsKey(eid), "Ivy has the toy");
+                var pu = (SmuckoDome.Core.Net.IPuppet)ivy.Session.Entities[eid];
+                float d = new System.Numerics.Vector2(pu.TgtPos.X - se.Position.X, pu.TgtPos.Z - se.Position.Z).Length();
+                M["toys"] = (long)sm.R.Toys.Count;
+                M["toy_gap_m"] = Math.Round(d, 3);
+                M["toys_sent"] = sm.ToysSent;
+                M["toy_hp"] = (long)cl.ToyHpPct(eid);
+                Assert.Less(d, 1.0f, "Ivy's copy follows the server's toy (a stream record ago, plus the lead)");
+                // moved on the server (only the stream can tell her: it isn't in the snapshot): her copy follows
+                var to = se.Position + new System.Numerics.Vector3(3f, 0f, 2f);
+                se.Position = to;
+                yield return srv.WaitTicks(0.6);
+                se.Position = to;   // (a camp toy may have settled: put it back for the comparison)
+                yield return srv.WaitTicks(0.3);
+                float d2 = new System.Numerics.Vector2(pu.TgtPos.X - se.Position.X, pu.TgtPos.Z - se.Position.Z).Length();
+                M["moved_gap_m"] = Math.Round(d2, 3);
+                Assert.Less(d2, 0.5f, "after a 3.6 m move: her copy's target is where the server's toy is (a record behind, the toy still settling)");
+                Assert.AreEqual(sm.ToyHpPct(eid), cl.ToyHpPct(eid), "its HP bar");
+                var g = new GdDict<string, object?>();
+                foreach (var kv in M) g[kv.Key] = kv.Value;
+                Debug.Log("PCLAB lunch_relays " + GdJson.Stringify(g));
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+            }
+        }
     }
 }

@@ -338,6 +338,7 @@ namespace SmuckoDome.Modes.LunchWars
                 d["nograb"] = true;
             }
             var e = SpawnProp(pos, d);
+            ((EntityBase)e).NetSync = false;     // (lunch_wars.gd 1209: positions go out in the toy stream, not the snapshot)
             e.Meta["toy"] = (long)t;
             return e.Eid;
         }
@@ -358,6 +359,7 @@ namespace SmuckoDome.Modes.LunchWars
                 d["nograb"] = true;
             }
             var e = SpawnProp(pos, d);
+            ((EntityBase)e).NetSync = false;     // (lunch_wars.gd 6632)
             e.Meta["toy"] = 2L;
             return e.Eid;
         }

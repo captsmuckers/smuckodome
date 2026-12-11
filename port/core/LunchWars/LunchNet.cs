@@ -126,6 +126,53 @@ namespace SmuckoDome.Core.LunchWars
             return b.ToArray();
         }
 
+        // ------------------------------------------------------------------ the toy stream (lunch_wars.gd 4124-4190)
+        public const double TOY_NET_DT = 0.1;
+        public const int TOY_CHUNK = 120, TOY_REC = 11;   // (120 * 11 bytes < one 1392-byte packet)
+
+        /// <summary>lunch_wars.gd 4132-4157 _send_toys: 11 bytes a toy (eid u32, x / z s16 in 5 mm, height u8 in 5 cm, yaw u8,
+        /// HP % u8), in chunks of TOY_CHUNK toys. Rotation: the toy's (fwd = -basis.z).</summary>
+        public static List<byte[]> PackToys(IEnumerable<(int Eid, System.Numerics.Vector3 Pos, System.Numerics.Quaternion Rot, double Hp, double Max)> toys)
+        {
+            var o = new List<byte[]>();
+            var b = new List<byte>(TOY_CHUNK * TOY_REC);
+            int n = 0;
+            foreach (var (eid, pos, rot, hp, max) in toys)
+            {
+                var fwd = -System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitZ, rot);
+                S32(b, (uint)eid);
+                U16(b, Clamp(GdMath.RoundI(pos.X * 200.0), -32767, 32767));
+                U16(b, Clamp(GdMath.RoundI(pos.Z * 200.0), -32767, 32767));
+                U8(b, Clamp(GdMath.RoundI(pos.Y * 20.0), 0, 255));
+                long yaw = GdMath.RoundI(Math.Atan2(-fwd.X, -fwd.Z) / (Math.PI * 2.0) * 256.0);
+                U8(b, ((yaw % 256) + 256) % 256);
+                U8(b, Clamp((long)Math.Ceiling(100.0 * hp / Math.Max(1.0, max)), 0, 100));
+                n++;
+                if (n >= TOY_CHUNK)
+                {
+                    o.Add(b.ToArray());
+                    b.Clear();
+                    n = 0;
+                }
+            }
+            if (n > 0)
+                o.Add(b.ToArray());
+            return o;
+        }
+
+        /// <summary>lunch_wars.gd 4166-4176 _c_toys's read: each record's eid, position, yaw (radians) and HP %.</summary>
+        public static List<(int Eid, System.Numerics.Vector3 Pos, double Yaw, int Hp)> ReadToys(byte[] buf)
+        {
+            var o = new List<(int, System.Numerics.Vector3, double, int)>();
+            for (int at = 0; at < buf.Length - 10; at += TOY_REC)
+            {
+                int eid = buf[at] | (buf[at + 1] << 8) | (buf[at + 2] << 16) | (buf[at + 3] << 24);
+                float x = (short)(buf[at + 4] | (buf[at + 5] << 8)) / 200f, z = (short)(buf[at + 6] | (buf[at + 7] << 8)) / 200f, y = buf[at + 8] / 20f;
+                o.Add((eid, new System.Numerics.Vector3(x, y, z), buf[at + 9] / 256.0 * Math.PI * 2.0, buf[at + 10]));
+            }
+            return o;
+        }
+
         static bool Same(byte[] a, byte[] c)
         {
             if (a.Length != c.Length)

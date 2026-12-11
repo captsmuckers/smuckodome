@@ -3184,7 +3184,7 @@ S-UI-MODE, S-UI-RES, S-UI-PRE, S-LAB-SETTINGS, S-SMOKE.
 | P4-LW-26 **DONE** (VM, master 45798bdb: LunchRules.Host.cs + .Session.cs, LunchSessionTests 2/2) / 27 **DONE** (PC: LunchCs = all of _client_state + LunchRules.MeRecord / TruckBack; Core/LunchWars/LunchNet.cs packers, LunchNetServer (_net_send's per-peer memory), LunchNetClient (_c_slow / _c_fast / _cl_rebuild); LunchWarsMode.Net.cs LwSlowMsg 360 / LwFastMsg 361 (stream 3); LunchNetTests vs golden lunch_net (Godot's own packers / decoders), LunchNetPlayTests (a real client's R.Cs and LEDs)) | 161-242 + 3917-4352 + 4649-4734 / 4124-4205 + 4353-4635 | LunchRules.cs (state, tick, hud, results) / LunchNet.cs | .Sessions / .Wire | 12-22 | M / S | PC-ok |
 | P4-LW-28 / 29 **DONE** (VM: LunchWarsMode.cs + .Entities.cs) | 1-57, 317-469 + lobby / intros META / 832-854, 973-1000, 1089-1251, 1796-1824 | LunchWarsMode.cs + asmdef / .Entities.cs | LunchLabTests.Builds | S-FW, S-BLD, S-BTN, S-PROP | M x 2 | VM |
 | P4-LW-30 **DONE** (VM: LunchWarsMode.Engine.cs; lunch_siege) | ILunchHost impl, toy steering, 581-608, 2262-2268, 4212-4230 | LunchWarsMode.Server.cs | lunch_siege | 26, 29, S-KIN | M | VM |
-| P4-LW-31 | the 18 RPCs + the toy stream | LunchWarsMode.Net.cs, LwMsgs.cs (S-NET-STREAM) | 2-client smoke | 27, S-NET | M | PC-ok |
+| P4-LW-31 **DONE** (PC: LunchWarsMode.Net.cs, 17 messages at 360-376 (slow / fast, shop, cast, sfx (team loudness), cue, act, shot, zone, feed, ping ask / ping, coin, toys, hit (HIT_FX_R), line, callout); Relays counts kept; the client side counts ClRelays and raises ClientFx (the hook LW-32..38 draw from; the host's own window gets the same calls locally); RequestAct / RequestPing; the toy stream: toys NetSync=false, LunchNet.PackToys / ReadToys, 10 Hz on its own stream, the client's lead + ToyHp; LunchNetTests.ToyStream, LunchNetPlayTests.RelaysAndToysReachTheClient) | the 18 RPCs + the toy stream | LunchWarsMode.Net.cs, LwMsgs.cs (S-NET-STREAM) | 2-client smoke | 27, S-NET | M | PC-ok |
 | P4-LW-32 / 33 | lunch_feel.gd 1-433 / 434-690 | LunchFeel.cs / .Tick.cs | lunch_feel (fx) / manual | 31, S-FX | M / S | PC-ok |
 | P4-LW-34..38 | lunch_ui.gd 1-841 (no tip body text) / 842-1177 / 1178-1785 / 1786-2111 / 2112-2363 | LunchHud.cs (+ .Input / .Tick / .Map / .World) | EditMode builds; lunch_ping (client) | S-UI-MODE | M x 4, S | PC-ok |
 | P4-LW-39 | 1295-1313, 2401-2534, 4636-4648 (cut the instruction text) | LunchWarsMode.Client.cs + lw_* banks | lunch_sound | 31, S-AUD | S | PC-ok |
@@ -3202,7 +3202,7 @@ an ordinary snapshotted prop. Open, all PC-ok:
   record: `KidFlags` and `NetWorth` are in Core already) and port _pack_slow / _pack_fast / _c_slow / _c_fast as pure
   byte packers (golden: extend tools/port_export/lunch_wars.gd). `ServerTick` sets `R.CsDue` every 0.25 s: the mode
   clears it in `LunchWarsMode.ServerTick`, which is where the sends go.
-- **P4-LW-31 (LunchWarsMode.Net.cs, LwMsgs.cs, S-NET-STREAM).** Every relay the rules make already lands in
+- **P4-LW-31 DONE (PC; row above; the messages live in LunchWarsMode.Net.cs, not a separate LwMsgs.cs).** Was: Every relay the rules make already lands in
   `LunchWarsMode.Engine.cs` (`ShotFx`, `ZoneFx`, `LineFx`, `HitFx`, `Feed`, `Callout`, `CoinFx`, `OnCast`, `ShopRpc`,
   `PingRpc`, `TeamCue` / `CueTo`); today they are counted in `Relays` (the labs read it) and the cues go out as
   `Game.Sfx`. Replace the counters with the messages in the table above (keep the counts: the labs assert on them).

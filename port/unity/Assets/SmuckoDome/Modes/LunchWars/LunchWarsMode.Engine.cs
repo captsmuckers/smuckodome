@@ -5,6 +5,7 @@ using SmuckoDome.Core.LunchWars;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Entities;
+using SmuckoDome.Net;
 using Vec2 = System.Numerics.Vector2;
 using Vec3 = System.Numerics.Vector3;
 
@@ -69,8 +70,13 @@ namespace SmuckoDome.Modes.LunchWars
 
         // ---- buttons / the shop
         void ILunchEngine.Flash(int pid, string mode, string bid, string text) => WorldBtns.Flash(pid, mode, bid, text);
-        void ILunchEngine.ShopLocal() => Count("shop");   // (the SNACK SHACK panel: lunch_ui.gd, LW-36)
-        void ILunchEngine.ShopRpc(int pid) => Count("shop");
+        void ILunchEngine.ShopLocal() { Count("shop"); Local("shop", null); }   // (the SNACK SHACK panel: lunch_ui.gd, LW-36)
+
+        void ILunchEngine.ShopRpc(int pid)
+        {
+            Count("shop");
+            Game.Net.ToPeer(pid, new LwShopMsg(), Delivery.Reliable);   // (lunch_wars.gd 718 rpc_id(pid, "_c_shop"))
+        }
 
         // ---- the world
         IReadOnlyList<ILunchBody> ILunchEngine.Players()
@@ -128,35 +134,123 @@ namespace SmuckoDome.Modes.LunchWars
         int ILunchEngine.SpawnCampToy(int ci, LunchUnit u, Vec3 pos) => SpawnCampToy(ci, u, pos);
 
         // ---- the relays
+        /// <summary>lunch_wars.gd 2453-2459 sfx: the host plays it (unless dedicated), every remote peer gets LwSfxMsg.</summary>
         void ILunchEngine.Sfx(string ev, Vec3 at, double size, double pitch, int team, int byPid)
         {
             Count("sfx:" + ev);
-            Game.Sfx(ev, at, size, pitch);
+            PlaySfx(ev, at, size, pitch, team, byPid);
+            Bcast(new LwSfxMsg { Ev = ev, At = at, Size = (float)size, Pitch = (float)pitch, Team = team, By = byPid }, Delivery.Unreliable);
         }
 
+        /// <summary>lunch_wars.gd 2485-2496 team_cue: a flat cue for team t's peers (the host plays its own).</summary>
         void ILunchEngine.TeamCue(int t, string ev, double vol)
         {
             Count("cue:" + ev);
-            foreach (var kv in Game.PlayersByPeer)
-                if (kv.Key > 0 && kv.Value != null && R.Teams.Get(kv.Key, -1) == t)
-                    Game.Sfx(ev, kv.Value.Position, vol, 1.0, kv.Key);
+            foreach (int pid in Game.Net.Audience)
+                if (R.Teams.Get(pid, -1) == t)
+                    Cue(pid, ev, vol);
         }
 
+        /// <summary>lunch_wars.gd 2500-2506 cue_to: a flat cue for one kid.</summary>
         void ILunchEngine.CueTo(int pid, string ev, double vol)
         {
             Count("cue:" + ev);
-            if (pid > 0 && Game.PlayersByPeer.TryGetValue(pid, out var p) && p != null)
-                Game.Sfx(ev, p.Position, vol, 1.0, pid);
+            Cue(pid, ev, vol);
         }
 
-        void ILunchEngine.CoinFx(int pid, Vec3 at, long amount, bool lastHit) => Count(lastHit ? "coin:last" : "coin");
-        void ILunchEngine.ShotFx(Vec3 from, Vec3 to, double dur, string kind) => Count("shot:" + kind);
-        void ILunchEngine.ZoneFx(Vec3 pos, double r, double dur, string kind) => Count("zone:" + kind);
-        void ILunchEngine.LineFx(Vec3 from, Vec3 to, double width, double dur, string kind) => Count("line:" + kind);
-        void ILunchEngine.HitFx(int kind, int id, Vec3 at, long amount, int flags, int byPid, int victim) => Count("hit");
-        void ILunchEngine.Feed(string kind, string an, int ah, string bn, int bh, int team) => Count("feed:" + kind);
-        void ILunchEngine.Callout(string word, string an, int ah, string bn, int bh, int team, int killer, int victim) => Count("callout");
-        void ILunchEngine.OnCast(int pid, int slot) => Count("cast");
+        void Cue(int pid, string ev, double vol)
+        {
+            if (pid == 1)
+            {
+                if (!Game.Roster.Dedicated)
+                    SmuckoDome.Game.Audio.AudioSystem.Ui(ev, vol);
+            }
+            else if (pid > 1)
+                Game.Net.ToPeer(pid, new LwCueMsg { Ev = ev, Vol = (float)vol }, Delivery.Unreliable);
+        }
+
+        /// <summary>lunch_wars.gd 2653-2658 coin_fx: the coins pop for the kid who earned them.</summary>
+        void ILunchEngine.CoinFx(int pid, Vec3 at, long amount, bool lastHit)
+        {
+            Count(lastHit ? "coin:last" : "coin");
+            var m = new LwCoinMsg { At = at, Amount = amount, Last = lastHit };
+            if (pid == Game.Net.MyId)
+                Local(lastHit ? "coin:last" : "coin", m);
+            else if (pid > 1 && Game.Roster.Players.Has(pid))
+                Game.Net.ToPeer(pid, m, Delivery.Unreliable);
+        }
+
+        /// <summary>lunch_wars.gd 2641-2650 shot_fx / zone_fx, 6900-6903 line_fx: everyone (the host locally).</summary>
+        void ILunchEngine.ShotFx(Vec3 from, Vec3 to, double dur, string kind)
+        {
+            Count("shot:" + kind);
+            var m = new LwShotMsg { From = from, To = to, Dur = (float)dur, Kind = kind };
+            Local("shot:" + kind, m);
+            Bcast(m, Delivery.Unreliable);
+        }
+
+        void ILunchEngine.ZoneFx(Vec3 pos, double r, double dur, string kind)
+        {
+            Count("zone:" + kind);
+            var m = new LwZoneMsg { Pos = pos, R = (float)r, Dur = (float)dur, Kind = kind };
+            Local("zone:" + kind, m);
+            Bcast(m, Delivery.Unreliable);
+        }
+
+        void ILunchEngine.LineFx(Vec3 from, Vec3 to, double width, double dur, string kind)
+        {
+            Count("line:" + kind);
+            var m = new LwLineMsg { From = from, To = to, Width = (float)width, Dur = (float)dur, Kind = kind };
+            Local("line:" + kind, m);
+            Bcast(m, Delivery.Unreliable);
+        }
+
+        /// <summary>lunch_wars.gd 6877-6890 hit_fx: the hitter, the victim and anyone within HIT_FX_R of it.</summary>
+        void ILunchEngine.HitFx(int kind, int id, Vec3 at, long amount, int flags, int byPid, int victim)
+        {
+            Count("hit");
+            var m = new LwHitMsg { Kind = kind, Id = id, At = at, Amount = amount, Flags = flags, By = byPid, Victim = victim };
+            Local("hit", m);
+            Game.Net.ToSome(pid =>
+            {
+                if (pid == 1)
+                    return false;
+                if (pid == byPid || pid == victim)
+                    return true;
+                return Game.PlayersByPeer.TryGetValue(pid, out var q) && q != null && q.Valid
+                    && (q.Position.X - at.X) * (q.Position.X - at.X) + (q.Position.Z - at.Z) * (q.Position.Z - at.Z) < HIT_FX_R * HIT_FX_R;
+            }, m, Delivery.Unreliable);
+        }
+
+        /// <summary>lunch_wars.gd 2683-2690 feed: the kill feed, everyone (reliable).</summary>
+        void ILunchEngine.Feed(string kind, string an, int ah, string bn, int bh, int team)
+        {
+            Count("feed:" + kind);
+            var m = new LwFeedMsg { Kind = kind, An = an, Ah = ah, Bn = bn, Bh = bh, Team = team };
+            Local("feed:" + kind, m);
+            Bcast(m, Delivery.Reliable);
+        }
+
+        /// <summary>lunch_wars.gd 6938-6942 callout: the KO banner, everyone (reliable).</summary>
+        void ILunchEngine.Callout(string word, string an, int ah, string bn, int bh, int team, int killer, int victim)
+        {
+            Count("callout");
+            var m = new LwCalloutMsg { Word = word, An = an, Ah = ah, Bn = bn, Bh = bh, Team = team, Killer = killer, Victim = victim };
+            Local("callout", m);
+            Bcast(m, Delivery.Reliable);
+        }
+
+        /// <summary>lunch_wars.gd 2416-2425 on_cast's flash: a ring in the hero's colour at the caster's feet, everyone.</summary>
+        void ILunchEngine.OnCast(int pid, int slot)
+        {
+            Count("cast");
+            int h = R.HeroOfPid(pid);
+            if (h < 0 || h >= LunchHeroes.HEROES.Length || !Game.PlayersByPeer.TryGetValue(pid, out var p) || p == null || !p.Valid)
+                return;
+            var m = new LwCastMsg { Pid = pid, Slot = slot, At = p.Position, C = LunchHeroes.HEROES[h].C };
+            Local("cast", m);
+            Bcast(m, Delivery.Unreliable);
+        }
 
         // ---- inputs (game.inputs)
         long ILunchEngine.InputButtons(int pid) => Game.Inputs.TryGetValue(pid, out var i) ? (long)i.Held : 0L;
@@ -189,12 +283,15 @@ namespace SmuckoDome.Modes.LunchWars
         {
             Count("ping");
             PingsShown.Add((Game.Net.MyId, kind, byPid));
+            Local("ping", new LwPingMsg { K = kind, At = at, Pid = byPid });
         }
 
+        /// <summary>lunch_wars.gd 2767 rpc_id(q.peer_id, "_c_ping", k, at, pid) (Core picks who: people on the team).</summary>
         void ILunchEngine.PingRpc(int to, int kind, Vec3 at, int byPid)
         {
             Count("ping");
             PingsShown.Add((to, kind, byPid));
+            Game.Net.ToPeer(to, new LwPingMsg { K = kind, At = at, Pid = byPid }, Delivery.Reliable);
         }
 
         // ---- the toys' steering
