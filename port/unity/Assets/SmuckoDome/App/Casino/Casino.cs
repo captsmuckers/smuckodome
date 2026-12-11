@@ -62,6 +62,9 @@ namespace SmuckoDome.App.Lobby
         public SlotsTable Slots = null!;
         /// <summary>The Big Wheel of Maybe (P4-CAS-28).</summary>
         public RouletteTable Roulette = null!;
+        /// <summary>The prize counter and the cashier window (P4-CAS-34).</summary>
+        public CageTable Cage = null!;
+        public CashierTable Cashier = null!;
         /// <summary>Backyard craps in the Back Room (P4-CAS-29).</summary>
         public CrapsTable Craps = null!;
         /// <summary>THE BIG SPIN (P4-CAS-30).</summary>
@@ -99,6 +102,10 @@ namespace SmuckoDome.App.Lobby
             AddTable(Slots);
             Roulette = new RouletteTable();
             AddTable(Roulette);
+            Cage = new CageTable();
+            AddTable(Cage);
+            Cashier = new CashierTable();
+            AddTable(Cashier);
             Craps = new CrapsTable();
             AddTable(Craps);
             Spin = new SpinTable();
