@@ -49,9 +49,11 @@ namespace SmuckoDome.Core.Kart
             for (int k = 0; k < T.Shortcuts.Count; k++)
             {
                 double pr = T.Shortcuts[k].Bot;
+                if (r.LabSc != null)
+                    pr = r.LabSc.Value && pr > 0.0 ? 1.0 : 0.0;
                 if (mainOnly)
                     pr = 0.0;
-                else if (BotVary())
+                else if (r.LabSc == null && BotVary())
                     pr = Math.Min(1.0, pr * GdMath.Lerp(0.4, 1.4, BotSk(r)));   // sharp drivers know the shortcuts
                 take.Add(g.Randf() < pr);
             }
@@ -141,7 +143,7 @@ namespace SmuckoDome.Core.Kart
                 aim += new Vector2(-sdir.Y, sdir.X) * (float)r.Lane * (float)GdMath.Clamp((T.W - 6.0) / 10.0, 0.0, 0.4);
             var fw = new Vector2(-v.BasisZ.X, -v.BasisZ.Z).Normalized();
             var rt = new Vector2(-fw.Y, fw.X);
-            var obs = T.Obstacles();
+            var obs = T.LiveObstacles != null ? T.LiveObstacles() : T.Obstacles();
             foreach (var gp in GnomeSpots)
                 obs.Add((gp, 0.6));
             foreach (var (oc, orad) in obs)
@@ -161,6 +163,8 @@ namespace SmuckoDome.Core.Kart
                 b = 4;
                 r.BotT = g.RandfRange(1.5, 4.0) * (BotVary() ? GdMath.Lerp(0.6, 2.2, BotSk(r)) : 1.0);   // (sloppy: fire it off; sharp: wait for a shot)
             }
+            if (r.LabMv != null)
+                to = r.LabMv.Value;
             double err = to.LengthGd() > 0.1 ? fw.AngleTo(to.Normalized()) : 0.0;
             double turning = -c.YawW;   // (+ = turning right)
             double steer = GdMath.Clamp(err * 2.6 - turning * 0.18, -1.0, 1.0);
@@ -173,7 +177,7 @@ namespace SmuckoDome.Core.Kart
             double near = RouteTurn(route, i, pos, 0.0, 12.0);                                 // still turning here?
             bool narrow = r.Narrow[i] || r.Narrow[(i + 1) % n];
             bool driftBtn = false, hop = false;
-            bool canHop = !narrow && spd > 9.5 && c.Gnd && r.SpinT <= 0.0;
+            bool canHop = !narrow && spd > 9.5 && c.Gnd && r.SpinT <= 0.0 && r.LabMv == null;
             if (c.Drift)
             {
                 double dir = c.Dir;
@@ -199,7 +203,7 @@ namespace SmuckoDome.Core.Kart
                 r.BotHopCd = 1.0;
             }
             r.BotHopCd = Math.Max(0.0, r.BotHopCd - dt);
-            if (r.SpinT > 0.0 || T.BotHold(pos))
+            if (r.SpinT > 0.0 || T.BotHold(pos) || (r.LabMv != null && r.LabMv.Value == Vector2.Zero))
             {
                 double fwdV = v.Velocity.Dot(-v.BasisZ);
                 thr = fwdV > 1.0 && r.SpinT <= 0.0 ? -1.0 : 0.0;   // (brake to a stop; never reverse)
