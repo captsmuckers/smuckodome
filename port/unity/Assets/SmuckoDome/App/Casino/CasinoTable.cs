@@ -47,6 +47,13 @@ namespace SmuckoDome.App.Lobby
         /// <summary>fair.gd:95-107: props only the house touches (the craps dice): touch_only -1, apart from every player and
         /// every other prop (CasinoFair).</summary>
         public virtual System.Collections.Generic.IEnumerable<IEntity> HouseProps() => System.Array.Empty<IEntity>();
+        /// <summary>casino.gd:563-570: results batched this long before they show (pachinko's balls); a table that shows its
+        /// own (no shared effect); pushes not shown (the poker cash-out is chips back, not a push).</summary>
+        public virtual double FxBatch => 0.0;
+        public virtual bool OwnFx => false;
+        public virtual bool QuietPush => false;
+        /// <summary>table.gd fx_pos: where this player's result pops up at this table (null: above their last button).</summary>
+        public virtual System.Numerics.Vector3? FxPos(int pid) => null;
         /// <summary>casino.gd teardown: the lobby is going away.</summary>
         public virtual void Teardown() { }
 

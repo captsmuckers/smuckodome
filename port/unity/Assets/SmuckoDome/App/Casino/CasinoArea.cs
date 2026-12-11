@@ -71,7 +71,9 @@ namespace SmuckoDome.App.Lobby
             _subs.Add(n.OnClient<CasinoReadyOkMsg>(_ => ReadyOk = true));
             _subs.Add(n.OnClient<CasinoMeMsg>(m => Casino?.OnMe(m)));
             _subs.Add(n.OnClient<CasinoResultMsg>(m => Casino?.OnResult(m)));
-            _subs.Add(n.OnClient<CbtnNopeMsg>(m => { Casino?.Nopes.Add(m); Casino?.Btn.OnNopeMsg(m); }));
+            _subs.Add(n.OnClient<CasinoPopMsg>(m => Casino?.OnPop(m)));
+            // (the facade decodes into one reused instance per message type: keep copies, never m)
+            _subs.Add(n.OnClient<CbtnNopeMsg>(m => { Casino?.Nopes.Add(new CbtnNopeMsg { Tid = m.Tid, Bid = m.Bid, Why = m.Why }); Casino?.Btn.OnNopeMsg(m); }));
             _subs.Add(n.OnClient<CbtnPressedMsg>(m => Casino?.Btn.OnPressedMsg(m)));
             _subs.Add(n.OnClient<CbtnEnteredMsg>(m => Casino?.Btn.OnEnteredMsg(m)));
             _subs.Add(n.OnClient<CbtnOutMsg>(_ => Casino?.Btn.OnOutMsg()));

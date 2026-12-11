@@ -29,7 +29,7 @@ namespace SmuckoDome.App.Lobby
     /// - Each player's own state (_c_me: chips, in, seat, ban, chips held per table) goes to them alone, when it changes.
     /// The room is <see cref="CasinoRoom"/> (layout.gd, CAS-12 / 13).
     /// </summary>
-    public sealed class Casino
+    public sealed partial class Casino
     {
         public const double SaveEvery = 5.0;
         public const int BetRate = 8;
@@ -105,6 +105,7 @@ namespace SmuckoDome.App.Lobby
 
         public void ServerStart()
         {
+            RestoreHot();
             foreach (var t in Tables.Values())
                 t.ServerStart();
         }
@@ -359,22 +360,8 @@ namespace SmuckoDome.App.Lobby
             string rk = tid + "|" + pid;
             var rr = _results.Get(rk, (tid, pid, 0L, 0L));
             _results[rk] = (tid, pid, rr.Stake + stake, rr.Pay + pay);
+            ResultStarted(rk);
             Touch(pid, saveNow);
-        }
-
-        /// <summary>casino.gd:557-573 _flush_results: one result per player per table, to everyone with the casino.</summary>
-        void FlushResults()
-        {
-            if (_results.Count == 0)
-                return;
-            foreach (var k in _results.Keys())
-            {
-                var r = _results[k];
-                _results.Remove(k);
-                if (r.Stake <= 0 && r.Pay <= 0)
-                    continue;
-                ToLoaded(new CasinoResultMsg { Tid = r.Tid, Pid = r.Pid, Stake = r.Stake, Pay = r.Pay }, Delivery.Reliable);
-            }
         }
 
         /// <summary>casino.gd:631-647 refund: everything a table holds goes back (pid -1 = everyone).</summary>
@@ -466,6 +453,8 @@ namespace SmuckoDome.App.Lobby
                 Touch(pid, true);
                 return;
             }
+            if (w.Earned <= 0 && w.Chips <= 0 && w.ChipsDay == "")
+                PopHead(pid, "PLAY A MATCH FIRST", PopGrey);   // (then Earl gives you 1,000 chips a day)
             PityCheck(pid);
         }
 
@@ -479,6 +468,7 @@ namespace SmuckoDome.App.Lobby
             {
                 Pities++;
                 Touch(pid, true);
+                PopHead(pid, "GRANDMA", PopPink, 1.1);   // ("Don't tell your mother." The +100 pops on the wallet card)
             }
         }
 
@@ -627,6 +617,7 @@ namespace SmuckoDome.App.Lobby
             _clock += dt;
             _ticks++;
             Btn.Tick(dt);
+            TickCallouts(dt);
             foreach (var p in Mode.Players())
             {
                 int pid = p.PeerId;
@@ -651,6 +642,7 @@ namespace SmuckoDome.App.Lobby
             TickZones();
             foreach (var t in Tables.Values())
                 t.Tick(dt);
+            TickLastCall();
             FlushResults();
             _saveT += dt;
             if (_saveT >= SaveEvery)
@@ -737,11 +729,7 @@ namespace SmuckoDome.App.Lobby
         public int ClientLeaves;
         public int LetGosSeen;
 
-        public void OnResult(CasinoResultMsg m)
-        {
-            ResultsSeen++;
-            if (m.Pid == Game.Net.MyId)
-                LastResult = m;
-        }
+        /// <summary>Client: every result effect and pop-up word played here (WinFx; labs, CAS-25).</summary>
+        public readonly List<WinFx.Shown> FxLog = new List<WinFx.Shown>();
     }
 }

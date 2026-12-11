@@ -131,6 +131,7 @@ namespace SmuckoDome.App.Lobby
             if (cb != null && (!host || want || Keep))
             {
                 cb.Btn.ClientStep(dt);
+                cb.ClientTick(dt);
                 if (!cb.Btn.LabDrive)
                 {
                     // (buttons.gd _process: my aim and my clicks; the host's sampler too)

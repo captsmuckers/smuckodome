@@ -282,7 +282,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>buttons.gd:613-621 _c_nope: a clunk at the button (or at me).</summary>
         public void OnNopeMsg(CbtnNopeMsg m)
         {
-            LastNope = m;
+            LastNope = new CbtnNopeMsg { Tid = m.Tid, Bid = m.Bid, Why = m.Why };   // (the facade reuses m)
             var w = PosOf(Key(m.Tid, m.Bid));
             if (!float.IsFinite(w.X) && G.PlayersByPeer.TryGetValue(MyId, out var me) && me != null)
                 w = me.Position;

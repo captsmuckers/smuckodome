@@ -321,5 +321,175 @@ namespace SmuckoDome.Tests.PlayMode
                 Store.Banned.Clear();
             }
         }
+
+        sealed class BatchTable : CasinoTable
+        {
+            readonly string _id;
+            readonly double _batch;
+            readonly bool _own, _quiet;
+            public BatchTable(string id, double batch, bool own, bool quiet) { _id = id; _batch = batch; _own = own; _quiet = quiet; }
+            public override string Id => _id;
+            public override double FxBatch => _batch;
+            public override bool OwnFx => _own;
+            public override bool QuietPush => _quiet;
+        }
+
+        /// <summary>casino_quiet / the results path (P4-CAS-19; casino.gd:557-616, 780-842) through a real client: a win, a
+        /// loss and a push reach Gambler as his own (a loss and a push only he sees: the host's copy plays the win only);
+        /// Yardie up in the yard gets none. A batched table shows one result for two bets after its FxBatch; an OwnFx
+        /// table and a QuietPush push show nothing. A result pops just above the button Gambler pressed last. Pops: his
+        /// own GRANDMA over his head, a word to everyone down here; LAST CALL! when the yard's vote counts down. A second
+        /// callout inside CALLOUT_GAP is dropped; the board's line is in Core Store.</summary>
+        [UnityTest]
+        public IEnumerator Results()
+        {
+            Casino.LabChips = true;
+            Store.Banned.Clear();
+            Store.Hot = "";
+            Store.HotUntil = 0.0;
+            var kids = new List<SessionPeer>();
+            var m = new Dictionary<string, object?>();
+            try
+            {
+                using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("lobby");
+                yield return Until(() => gs.Mode is LobbyMode, 10, "the yard");
+                var y = (LobbyMode)gs.Mode!;
+                var A = y.Area;
+                var yc = DeadlineLabTests.Join(Port, "Yardie", kids);
+                var gc = DeadlineLabTests.Join(Port, "Gambler", kids);
+                int yid = 0, gid = 0;
+                yield return Until(() =>
+                {
+                    yid = PidOf(srv, "Yardie");
+                    gid = PidOf(srv, "Gambler");
+                    return yid != 0 && gid != 0 && gs.PlayersByPeer.ContainsKey(gid) && gc.Session.Mode is LobbyMode && yc.Session.Mode is LobbyMode;
+                }, 30, "both clients in the yard");
+                var gb = gs.PlayersByPeer[gid];
+                y.Respawn(gb, CasinoArea.DoorSpot());
+                yield return Wait(0.3);
+                A.GoIn(gb);
+                yield return Until(() => A.Loaded.ContainsKey(gid) && AreaOf(gc).Casino != null, 15, "Gambler's casino built and ready");
+                var c = y.Casino!;
+                var gcas = AreaOf(gc).Casino!;
+                var host = c;   // (the host's view is the server's own casino)
+                foreach (var t in new[] { new BatchTable("batch", 1.0, false, false), new BatchTable("own", 0.0, true, false), new BatchTable("quiet", 0.0, false, true) })
+                    c.AddTable(t);
+
+                // a win, a loss, a push: Gambler's own; the host's copy sees the win only; Yardie nothing
+                int h0 = host.FxLog.Count;
+                c.ResultFx("lab", gid, 25, 75);
+                yield return Until(() => gcas.ResultsSeen >= 1, 5, "the win");
+                m["win"] = gcas.LastResult != null && gcas.LastResult.Pay == 75 && gcas.FxLog.Count == 1 && gcas.FxLog[0].Kind == WinFx.Kind.Win && gcas.FxLog[0].Mine
+                    && gcas.FxLog[0].Text == "+50" && !gcas.FxLog[0].Big;
+                c.ResultFx("lab", gid, 50, 0);
+                yield return Until(() => gcas.ResultsSeen >= 2, 5, "the loss");
+                c.ResultFx("lab", gid, 25, 25);
+                yield return Until(() => gcas.ResultsSeen >= 3, 5, "the push");
+                c.ResultFx("lab", gid, 200, 750);   // (BIG: 500+ net)
+                yield return Until(() => gcas.ResultsSeen >= 4, 5, "the big win");
+                c.ResultFx("lab", gid, 10, 60);     // (BIG: 5x the stake)
+                yield return Until(() => gcas.ResultsSeen >= 5, 5, "the 5x win");
+                c.ResultFx("lab", gid, 100, 590);   // (not big: 490 net, under 5x)
+                yield return Until(() => gcas.ResultsSeen >= 6, 5, "a plain win");
+                m["kinds"] = string.Join(",", gcas.FxLog.ConvertAll(f => f.Kind + " " + f.Text + (f.Big ? " BIG" : "")));
+                yield return Wait(0.3);
+                var hk = host.FxLog.GetRange(h0, host.FxLog.Count - h0);
+                m["host_sees"] = string.Join(",", hk.ConvertAll(f => f.Kind + " " + f.Text + (f.Mine ? " mine" : "")));
+                m["yardie_none"] = AreaOf(yc).Casino == null;
+
+                // batched: two bets 0.3 s apart are one result, after the table's 1 s; own fx / a quiet push: nothing
+                int n0 = gcas.ResultsSeen;
+                c.ResultFx("batch", gid, 10, 0);
+                yield return Wait(0.6);
+                c.ResultFx("batch", gid, 10, 0);
+                yield return Wait(0.3);
+                m["batch_waits"] = gcas.ResultsSeen == n0;
+                yield return Wait(0.35);
+                m["batch_on_time"] = gcas.ResultsSeen > n0;   // (1 s from the FIRST bet, not the last)
+                yield return Until(() => gcas.ResultsSeen > n0, 5, "the batched result");
+                m["batch_one"] = gcas.LastResult!.Tid == "batch" && gcas.LastResult.Stake == 20;
+                c.ResultFx("own", gid, 10, 30);
+                c.ResultFx("quiet", gid, 10, 10);
+                yield return Wait(0.3);
+                c.ResultFx("quiet", gid, 10, 30);   // (a quiet table's win still shows)
+                yield return Until(() => gcas.ResultsSeen > n0 + 1, 5, "the quiet table's win");
+                yield return Wait(0.4);
+                m["own_and_quiet_push_hidden"] = gcas.ResultsSeen == n0 + 2 && gcas.LastResult.Tid == "quiet" && gcas.LastResult.Pay == 30;
+
+                // where it pops: just above the button I pressed last at that table
+                y.Respawn(gb, BjSeats.SeatPos(2) + Vec3.UnitY);
+                yield return Wait(0.5);
+                m["enter"] = c.Btn.Enter(gid, "blackjack", "s2");
+                c.Btn.LabResetRate(gid);
+                m["press"] = c.Btn.Press(gid, "blackjack", "s2.k5");
+                yield return Until(() => gcas.Btn.LastBy.ContainsKey(gid), 5, "the press echo");
+                c.ResultFx("blackjack", gid, 10, 30);
+                int f0 = gcas.FxLog.Count;
+                yield return Until(() => gcas.FxLog.Count > f0, 5, "the blackjack win");
+                var want = gcas.Btn.PosOf("blackjack|s2.k5") + Vec3.UnitY * 0.55f;
+                m["pos_err"] = Math.Round(Vec3.Distance(gcas.FxLog[gcas.FxLog.Count - 1].Pos, want), 3);
+                m["fx_pos_head"] = Vec3.Distance(c.FxPos("nowhere", gid), gb.Position + Vec3.UnitY * 1.9f) < 0.01f;
+
+                // pops: his own over his head; one to everyone down here
+                c.PopHead(gid, "GRANDMA", Casino.PopPink, 1.1);
+                c.Pop(-1, L.At(new Vec3(CasinoRoom.BarX, 3, 3)), "CHEERS");
+                yield return Until(() => gcas.PopsSeen.Count >= 2, 5, "the pops");
+                m["pops_gambler"] = string.Join(",", gcas.PopsSeen.ConvertAll(p => p.Text));
+                m["grandma_over_head"] = Vec3.Distance(gcas.PopsSeen[0].At, gb.Position + Vec3.UnitY * 2.1f) < 0.05f;
+                m["host_pops"] = string.Join(",", host.PopsSeen.ConvertAll(p => p.Text));
+                m["words"] = gcas.FxLog.FindAll(f => f.Kind == WinFx.Kind.Word).Count;
+
+                // LAST CALL!: everyone votes, the countdown starts; then the votes go (no match)
+                int p0 = gcas.PopsSeen.Count;
+                foreach (var pid in new[] { 1, yid, gid })
+                    y.Cast(pid, "tug");
+                yield return Until(() => gcas.PopsSeen.Count >= p0 + 2, 5, "LAST CALL!");
+                y.Vote.Votes.Clear();
+                m["last_call"] = string.Join(",", gcas.PopsSeen.GetRange(p0, gcas.PopsSeen.Count - p0).ConvertAll(p => p.Text));
+                yield return Wait(0.5);
+                m["still_yard"] = gs.ModeId == "lobby";
+
+                // callouts: one, a second inside the gap dropped; the line kept in Core Store
+                c.Callout("BIG WIN AT BLACKJACK");
+                c.Callout("ANOTHER");
+                m["callout"] = c.Hot + " / " + c.Callouts + " / " + Store.Hot + " / " + c.BoardDirty;
+                // Welcome on a wallet that has never played: PLAY A MATCH FIRST, then Grandma's pity stack (whatever earlier
+                // labs left in Gambler's wallet file)
+                var gw = c.WalletOf(gid)!;
+                gw.Chips = 0;
+                gw.Earned = 0;
+                gw.ChipsDay = "";
+                gw.PityT = 0;
+                int ps0 = c.PopsSent.Count;
+                c.Welcome(gid);
+                m["welcome_pops"] = string.Join(",", c.PopsSent.GetRange(ps0, c.PopsSent.Count - ps0).ConvertAll(p => p.Text));
+
+                bool ok = (bool)m["win"]! && (string)m["kinds"]! == "Win +50,Lose -50,Push PUSH,Win +550 BIG,Win +50 BIG,Win +490" && (string)m["host_sees"]! == "Win +50,Win +550,Win +50,Win +490"
+                    && (string)m["welcome_pops"]! == "PLAY A MATCH FIRST,GRANDMA"
+                    && (bool)m["yardie_none"]! && (bool)m["batch_waits"]! && (bool)m["batch_on_time"]! && (bool)m["batch_one"]! && (bool)m["own_and_quiet_push_hidden"]!
+                    && (string)m["enter"]! == "" && (string)m["press"]! == "" && (double)m["pos_err"]! < 0.01 && (bool)m["fx_pos_head"]!
+                    && (string)m["pops_gambler"]! == "GRANDMA,CHEERS" && (bool)m["grandma_over_head"]! && (string)m["host_pops"]! == "CHEERS" && (int)m["words"]! == 2
+                    && (string)m["last_call"]! == "LAST CALL!,LAST CALL!" && (bool)m["still_yard"]!
+                    && (string)m["callout"]! == "BIG WIN AT BLACKJACK / 1 / BIG WIN AT BLACKJACK / True";
+                m["ok"] = ok;
+                var d = new GdDict<string, object?>();
+                foreach (var kv in m)
+                    d[kv.Key] = kv.Value;
+                Debug.Log("PCLAB casino_results " + GdJson.Stringify(d) + "   (Godot: a win for everyone in the room, a loss / push only yours; fx_pos = last button + 0.55; "
+                    + "pops by word; LAST CALL! at the bar and on each head; one callout per 10 s)");
+                Assert.IsTrue(ok, "casino_results: " + GdJson.Stringify(d));
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+                Casino.LabChips = false;
+                Store.Banned.Clear();
+                Store.Hot = "";
+                Store.HotUntil = 0.0;
+            }
+        }
     }
 }
