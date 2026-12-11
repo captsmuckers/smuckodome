@@ -35,6 +35,17 @@ namespace SmuckoDome.Core.Tests.TowerWars
                     K = t.Int(1), L = t.Int(2), Cd = t.Double(3), Spent = t.Long(4), Bt = t.Double(5), To = t.Int(6), Pay = t.Long(7),
                     Btt = t.Double(8), B = t.Int(9),
                 };
+            if (e.Has("bot"))
+                l.Bot = e.Bool("bot");
+            if (e.Has("rnd"))
+                l.Rnd = e.Bool("rnd");
+            if (e.Has("pick_at"))
+                l.PickAt = e.Double("pick_at");
+            if (e.Has("stock"))
+            {
+                l.Stock = e.LongList("stock");
+                l.StT = e.DoubleList("st_t");
+            }
             l.Dist = LtwGrid.ComputeDist(l.Kinds);
             l.Nxt = LtwGrid.ComputeNext(l.Kinds, l.Dist);
             LtwRules.Auras(l);
