@@ -13,7 +13,7 @@ namespace SmuckoDome.Game.Entities
     /// on the Kenney rigs): an anchor that follows the bone's position and its rotation relative to the rest pose (the
     /// rig rests upright, so a hat sits straight and tilts with the head when it nods). Each item is the shop's model
     /// (models/wear/&lt;id&gt;.glb, AssetSync copies them to Resources/Models/wear), fitted to its width, its bottom-centre
-    /// at the item's offset (metres: x right, y up, z toward the back) and turned by its yaw / tilt; prize recolours get
+    /// at the item's offset (Godot metres: x the character's left, y up, z toward the back) and turned by its yaw / tilt; prize recolours get
     /// a shiny tinted material. Team games lay a see-through team colour over the body and what it wears (teams.gd
     /// overlay, TINT 0.38; the outline shell waits for an outline shader).
     /// </summary>
@@ -55,7 +55,9 @@ namespace SmuckoDome.Game.Entities
                 var prefab = Resources.Load<GameObject>(ResourcesDir + (mdl.Contains("/") ? mdl.Substring(mdl.LastIndexOf('/') + 1) : mdl));
                 var holder = new GameObject("wear_" + id).transform;
                 holder.SetParent(anchor.transform, false);
-                holder.localPosition = new Vector3(it.At.X, it.At.Y, it.At.Z);   // (Godot (x, y, -z) in its space = Unity (x, y, z))
+                // cosmetics.gd puts it at (at.x, at.y, -at.z) in a frame whose +z is the character's front; the anchor's frame
+                // here has its front on +Z too but is mirrored on x (glTFast): (-at.x, at.y, -at.z). (at.z &lt; 0: in front.)
+                holder.localPosition = new Vector3(-it.At.X, it.At.Y, -it.At.Z);
                 holder.localRotation = Quaternion.Euler(0f, (float)-it.Yaw, 0f);
                 rig.Worn[slot] = id;
                 on.Add(id);
@@ -67,7 +69,7 @@ namespace SmuckoDome.Game.Entities
                 m.localScale = Vector3.one * s;
                 m.localPosition = -new Vector3(b.center.x * s, b.min.y * s, b.center.z * s);
                 if (it.Tilt != 0.0)
-                    m.localRotation = Quaternion.Euler((float)-it.Tilt, 0f, 0f);
+                    m.localRotation = Quaternion.Euler((float)it.Tilt, 0f, 0f);   // (a turn about x keeps its sign in the x mirror; one about y flips: -yaw above)
                 if (it.Tint is Rgba tc)
                     foreach (var r in m.GetComponentsInChildren<Renderer>(true))
                     {

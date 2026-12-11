@@ -308,6 +308,11 @@ namespace SmuckoDome.Tests.PlayMode
                     Assert.Less((a.transform.position - a.Bone.position).magnitude, 1e-4f);
                     Assert.Less(Quaternion.Angle(a.transform.rotation, rig.Holder.rotation), 0.01f, a.name + " upright at rest");
                 }
+                // front and back (cosmetics.gd at.z &lt; 0 = in front; the character faces the holder's +Z): the glasses
+                // (at.z -0.14) in front of the head, the pack (+0.13) behind the chest
+                float Z(string path) => rig.Holder.InverseTransformPoint(root.transform.Find(path)!.position).z;
+                Assert.AreEqual(0.14f, Z("wear_att_face/wear_glasses") - Z("wear_att_face"), 0.001f, "the glasses in front of the face");
+                Assert.AreEqual(-0.13f, Z("wear_att_back/wear_backpack") - Z("wear_att_back"), 0.001f, "the pack on the back");
                 // the cap: its model fitted to the item's width (0.5 m), on the head
                 var capItem = SmuckoDome.Core.Players.Cosmetics.Items["ballcap"];
                 var cap = root.transform.Find("wear_att_head/wear_ballcap");
@@ -371,6 +376,168 @@ namespace SmuckoDome.Tests.PlayMode
         static readonly string[] Joints = { "Hips", "Spine", "Chest", "UpperChest", "Neck", "Head",
             "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand",
             "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToes", "RightUpLeg", "RightLeg", "RightFoot", "RightToes" };
+
+        /// <summary>Rig part (c)'s pose sheet: each piece of posing on the real bones, as PCLAB rigc_sheet lines (the
+        /// joints and Godot's target points, in the holder's space, metres) that the sheet is drawn from. Climbing: the 4
+        /// stroke phases at both walls, the targets ClimbPoseSolver gives (= Godot's climb_pose.gd). Paintball: the three
+        /// holds, the grip / fore points pb_grip.gd puts on the gun, a BIG HEAD on the splatter. Carrying: holding-both at
+        /// 1/3 with a ball (r 0.2) at Godot's hold point (player.gd _hold_point: 0.9 ahead, 0.45 up; it must land in front
+        /// of the toes). Wearing: a cap, glasses and a pack on their anchors.</summary>
+        [Test]
+        public void PoseSheetC()
+        {
+            var lines = new List<string>();
+            string Row(CharacterRig rig, string panel, params (string, Vector3)[] marks)
+            {
+                var parts = new List<string>();
+                foreach (var j in Joints)
+                {
+                    var p = rig.Holder.InverseTransformPoint(rig.Bone(j)!.position);
+                    parts.Add(GdFormat.F("%s %.4f %.4f %.4f", j, (double)p.x, (double)p.y, (double)p.z));
+                }
+                var ms = new List<string>();
+                foreach (var (n, w) in marks)
+                {
+                    var p = rig.Holder.InverseTransformPoint(w);
+                    ms.Add(GdFormat.F("%s %.4f %.4f %.4f", n, (double)p.x, (double)p.y, (double)p.z));
+                }
+                var hs = rig.Bone("Head")!.localScale.x;
+                string line = GdFormat.F("PCLAB rigc_sheet %s head %.2f | %s || %s", panel, (double)hs, string.Join(" | ", parts), string.Join(" | ", ms));
+                lines.Add(line);
+                return line;
+            }
+            // climbing
+            {
+                var rig = Make("character-female-a", out var root);
+                try
+                {
+                    var rest = new Dictionary<string, Quaternion>();
+                    foreach (var n in RigIk.Bones)
+                        rest[n] = rig.Bone(n)!.localRotation;
+                    string[] lim = { "L_hand", "R_hand", "L_foot", "R_foot" };
+                    foreach (double wall in new[] { 0.42, 0.0 })
+                    foreach (double phase in new[] { 0.0, 0.25, 0.5, 0.75 })
+                    {
+                        foreach (var kv in rest)
+                            rig.Bone(kv.Key)!.localRotation = kv.Value;
+                        var S = new ClimbPoseSolver { Kind = ClimbPoseSolver.Wall, WallD = wall, Phase = phase };
+                        var T = S.WallTargets();
+                        RigIk.Apply(rig, T, ClimbPoseSolver.Wall, phase, 0.0, 0.0, 0.0, 0.0, 1.0);
+                        var marks = new (string, Vector3)[4];
+                        for (int i = 0; i < 4; i++)
+                            marks[i] = (lim[i], RigIk.ToWorld(rig, T[i]));
+                        Row(rig, GdFormat.F("climb_wall%.2f_ph%.2f", wall, phase), marks);
+                    }
+                }
+                finally { Object.DestroyImmediate(root); }
+            }
+            // paintball holds (+ a BIG HEAD on the last)
+            {
+                var rig = Make("character-male-b", out var root);
+                try
+                {
+                    var gun = new GameObject("gun").transform;
+                    gun.SetParent(root.transform, false);
+                    foreach (var (kind, pitch) in new[] { ("marker", 0.2), ("slugger", -0.3), ("splatter", 0.6) })
+                    {
+                        var r = SmuckoDome.Modes.Paintball.PbGrip.Apply(rig, gun, new System.Numerics.Vector3(0, 0, -1), pitch, kind)!.Value;
+                        var hold = SmuckoDome.Modes.Paintball.PbGrip.HoldOf(kind);
+                        Vector3 W(System.Numerics.Vector3 l) => gun.TransformPoint(new Vector3(l.X, l.Y, -l.Z));
+                        if (kind == "splatter")
+                            rig.Bone("Head")!.localScale = Vector3.one * (float)SmuckoDome.Modes.Paintball.PbGrip.BigHead;
+                        Row(rig, "pb_" + kind + (kind == "splatter" ? "_bighead" : ""), ("R_grip", W(hold.Grip)), ("L_fore", W(hold.Fore)), ("gun", gun.position), ("muzzle", gun.position + gun.forward * 0.6f));
+                    }
+                }
+                finally { Object.DestroyImmediate(root); }
+            }
+            // carrying a ball at Godot's hold point
+            {
+                var rig = Make("character-female-a", out var root);
+                try
+                {
+                    var st = rig.Anim!["holding-both"];
+                    st.clip.SampleAnimation(rig.Anim.gameObject, st.length / 3f);
+                    var ball = root.transform.TransformPoint(new Vector3(0f, 0.45f, 0.9f));   // (Godot's (0, 0.45, -0.9) along facing (0, 0, -1); Unity flips Z, CharacterRig's note)
+                    var line = Row(rig, "carry_ball", ("ball", ball));
+                    var toe = rig.Holder.InverseTransformPoint(rig.Bone("LeftToes")!.position) - rig.Holder.InverseTransformPoint(rig.Bone("LeftFoot")!.position);
+                    var b = rig.Holder.InverseTransformPoint(ball) - rig.Holder.InverseTransformPoint(rig.Bone("Hips")!.position);
+                    toe.y = 0f; b.y = 0f;
+                    Assert.Greater(Vector3.Dot(toe.normalized, b.normalized), 0.5f, "the held ball is in front of the character");   // (front vs behind: the foot points ~28 degrees out)
+                }
+                finally { Object.DestroyImmediate(root); }
+            }
+            // wearing
+            {
+                var rig = Make("character-female-a", out var root);
+                try
+                {
+                    Wear.Dress(rig, new SmuckoDome.Core.Gd.GdDict<string, string> { ["head"] = "ballcap", ["face"] = "glasses", ["back"] = "backpack" });
+                    var marks = new List<(string, Vector3)>();
+                    foreach (var a in root.GetComponentsInChildren<WearAnchor>(true))
+                    {
+                        a.Follow();
+                        var rs = a.GetComponentsInChildren<Renderer>(true);   // (world boxes: the root isn't turned, so these are the holder's axes, the item's yaw included)
+                        var bb = rs[0].bounds;
+                        foreach (var r in rs) bb.Encapsulate(r.bounds);
+                        string id = a.name.Replace("wear_att_", "");
+                        marks.Add((id + "_anchor", a.transform.position));
+                        marks.Add((id + "_lo", bb.min));
+                        marks.Add((id + "_hi", bb.max));
+                    }
+                    // Godot 4's boxes for the same outfit on the same character (cosmetics.gd dress on Models.place's holder, probed
+                    // headless; its holder space has +x the character's left: x mirrored here)
+                    var godot = new Dictionary<string, (Vector3 lo, Vector3 hi)>
+                    {
+                        ["head"] = (new Vector3(-0.1642f, 1.4882f, -0.2416f), new Vector3(0.1642f, 1.7121f, 0.2584f)),
+                        ["face"] = (new Vector3(-0.1850f, 1.3882f, 0.0455f), new Vector3(0.1850f, 1.4957f, 0.2513f)),
+                        ["back"] = (new Vector3(-0.2165f, 0.8047f, -0.2142f), new Vector3(0.2165f, 1.2974f, -0.0403f)),
+                    };
+                    foreach (var kv in godot)
+                    {
+                        Vector3 M(Vector3 v) => new Vector3(-v.x, v.y, v.z);
+                        Vector3 glo = Vector3.Min(M(kv.Value.lo), M(kv.Value.hi)), ghi = Vector3.Max(M(kv.Value.lo), M(kv.Value.hi));
+                        var lo = rig.Holder.InverseTransformPoint(marks.Find(x => x.Item1 == kv.Key + "_lo").Item2);
+                        var hi = rig.Holder.InverseTransformPoint(marks.Find(x => x.Item1 == kv.Key + "_hi").Item2);
+                        Assert.Less((lo - glo).magnitude + (hi - ghi).magnitude, 0.01f, kv.Key + ": where Godot has it");
+                        marks.Add(("godot_" + kv.Key + "_lo", rig.Holder.TransformPoint(glo)));
+                        marks.Add(("godot_" + kv.Key + "_hi", rig.Holder.TransformPoint(ghi)));
+                    }
+                    // ... and where each item's mesh is weighted (the mean of its triangle corners, Godot's Mesh.get_faces): a box
+                    // can't tell a cap from one turned round (it is centred on its anchor); the brim pulls this forward
+                    var means = new Dictionary<string, Vector3>
+                    {
+                        ["head"] = new Vector3(0.0000f, 1.5686f, 0.0491f), ["face"] = new Vector3(-0.0001f, 1.4454f, 0.2320f), ["back"] = new Vector3(-0.0032f, 1.0315f, -0.1179f),
+                    };
+                    foreach (var a in root.GetComponentsInChildren<WearAnchor>(true))
+                    {
+                        string id = a.name.Replace("wear_att_", "");
+                        Vector3 sum = Vector3.zero;
+                        int n = 0;
+                        foreach (var mf in a.GetComponentsInChildren<MeshFilter>(true))
+                        {
+                            var mesh = mf.sharedMesh;
+                            var vs = mesh.vertices;
+                            foreach (int ti in mesh.triangles)
+                            {
+                                sum += rig.Holder.InverseTransformPoint(mf.transform.TransformPoint(vs[ti]));
+                                n++;
+                            }
+                        }
+                        Assert.Greater(n, 0, id + " has its mesh");
+                        var mean = sum / n;
+                        var g = means[id];
+                        var gm = new Vector3(-g.x, g.y, g.z);
+                        Assert.Less((mean - gm).magnitude, 0.01f, GdFormat.F("%s: weighted where Godot's is (%.3f %.3f %.3f vs %.3f %.3f %.3f)", id, (double)mean.x, (double)mean.y, (double)mean.z, (double)gm.x, (double)gm.y, (double)gm.z));
+                        marks.Add((id + "_mean", rig.Holder.TransformPoint(mean)));
+                    }
+                    Row(rig, "wear_cap_glasses_pack", marks.ToArray());
+                }
+                finally { Object.DestroyImmediate(root); }
+            }
+            foreach (var l in lines)
+                Debug.Log(l);
+            Assert.AreEqual(8 + 3 + 1 + 1, lines.Count);
+        }
 
         /// <summary>The pose sheet, against Godot: every clip of character-female-a sampled at 0, 1/3 and 2/3 of its length;
         /// the joints in the body's space (metres, Unity axes), as PCLAB lines, each within 2 cm of where Godot 4 has it

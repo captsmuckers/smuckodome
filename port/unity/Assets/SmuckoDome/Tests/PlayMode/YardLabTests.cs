@@ -87,10 +87,16 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         /// <summary>yard_lab.gd:72-74 _hold: put it in front of me and grab it.</summary>
+        /// <summary>yard_lab.gd:67-69 _hold: the thing put in front of you and grabbed in the same frame. Godot's grab ray
+        /// (player.gd _grab: chest to the thing, the grip where it hits) runs on the physics state from before the put,
+        /// so it misses and the grip is the thing's centre (grab_local (0, 0, 0), probed); Unity's ray sees the moved
+        /// collider and grips its near skin, which held the hoop ball a radius (0.2 m) further out and lower than
+        /// Godot's. The labs grip the centre like Godot's.</summary>
         static void Hold(PlayerBody me, IEntity e, Vec3 off)
         {
             Put(e, me.Position + off);
             me.DoGrab((EntityBase)e);
+            me.GrabLocal = Vec3.Zero;
         }
 
         // ------------------------------------------------------------------ level audits
@@ -225,10 +231,10 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest]
         public IEnumerator Hoop() => HoopLab(false);
 
-        /// <summary>yard_hoop's real throws. Open: Unity's held ball rides 6 cm lower and 18 cm nearer than Godot's
-        /// (S-HANDS hold pose), so the searched arc clips the front rim and bounces back out (Godot: it bounces up and
-        /// rolls in; throw_make 2). Ignored until the hold pose matches.</summary>
-        [UnityTest, Ignore("open (PHASE4 P4-YARD-19): the held ball's pose differs from Godot's (S-HANDS): the throws clip the front rim")]
+        /// <summary>yard_hoop's real throws (three from the line, a searched pitch + wind-up each; Godot: throw_make 2).
+        /// Was ignored: the ball rode 18 cm further / 6 cm lower than Godot's because the lab's grab gripped its skin,
+        /// not its centre (see Hold).</summary>
+        [UnityTest]
         public IEnumerator HoopThrows() => HoopLab(true);
 
         static IEnumerator HoopLab(bool throws) => Run(throws ? "yard_hoop" : "yard_hoop (drop)", 20, (lab, gs, y, me) =>
@@ -302,8 +308,7 @@ namespace SmuckoDome.Tests.PlayMode
                             }
                         }
                     }
-                    me.Aim = bestAim;
-                    gs.Inputs[1] = new InputFrame { Aim = me.Aim, CamOrigin = GdVec.Inf };
+                    me.Aim = bestAim;   // (no input frame, like yard_lab.gd: one with an aim turns a carrier to face it, player.gd:415, and the next throw would start facing this one's way)
                     lab.M["err" + i] = bestE;
                     lab.M["c" + i] = bestC;
                     me.Throw(bestC);
