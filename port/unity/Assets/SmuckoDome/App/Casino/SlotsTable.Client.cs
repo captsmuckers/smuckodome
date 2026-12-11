@@ -253,7 +253,7 @@ namespace SmuckoDome.App.Lobby
                 return null;
             var o = L.SlotPos(i);
             var pos = o + new Vec3(1.75f, 1.78f, 0.0f);
-            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(o + new Vec3(0.5f, 1.12f, 0.0f) - pos), Key = i.ToString() };
+            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(o + new Vec3(0.5f, 1.12f, 0.0f) - pos), Look = true, Key = i.ToString() };
         }
 
         /// <summary>slots.gd:1223-1234 button_lit: not someone else's machine; SPIN / the lever not while the reels turn.</summary>

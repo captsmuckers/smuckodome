@@ -557,7 +557,7 @@ namespace SmuckoDome.App.Lobby
                 return null;
             var c = ConC(i);
             var at = c + new Vec3(0, 0.95f, 0.95f);
-            return new CasinoFocus { Pos = at, Fw = Vec3.Normalize(c + new Vec3(0, -0.12f, -0.45f) - at), Key = i.ToString() };
+            return new CasinoFocus { Pos = at, Fw = Vec3.Normalize(c + new Vec3(0, -0.12f, -0.45f) - at), Look = true, Key = i.ToString() };
         }
 
         /// <summary>roulette.gd:734-744 button_lit: bets only between spins; SPIN NOW only with a bet of mine down.</summary>

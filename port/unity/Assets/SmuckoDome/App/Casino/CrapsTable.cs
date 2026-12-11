@@ -718,7 +718,7 @@ namespace SmuckoDome.App.Lobby
                 return null;
             var c = ConC(i);
             var pos = c + new Vec3(0, 1.2f, -1.05f);
-            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(c + new Vec3(0, -0.35f, 0.9f) - pos), Key = i.ToString() };
+            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(c + new Vec3(0, -0.35f, 0.9f) - pos), Look = true, Key = i.ToString() };
         }
 
         public override bool ButtonLit(string bid)
