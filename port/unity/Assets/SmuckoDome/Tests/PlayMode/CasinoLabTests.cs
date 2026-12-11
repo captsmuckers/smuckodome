@@ -525,5 +525,130 @@ namespace SmuckoDome.Tests.PlayMode
                 lab.Done = true;
             }
         }, "from [-12.75, 0.9, -163.75], to [0, 1, -155.6], now [0, 0.85, -155.6], floor_gap 0.85, ok");
+
+        // ------------------------------------------------------------------ fair play (CAS-21, S-GUARD)
+
+        static void SlapAt(PlayerBody p, Vec3 at)
+        {
+            var d = at - p.Position;
+            d.Y = 0;
+            p.AimFlat = Vec3.Normalize(d);
+            p.Facing = p.AimFlat;
+            p.SlapCooldown = 0.0;
+            p.Slap();
+        }
+
+        /// <summary>casino_fair_touch (fair_lab.gd:121-266), at Grandma's blackjack table (the slots are not ported yet; Godot
+        /// plays slot machine 2): a player in place 0 is guarded (touch_only themselves, kept apart from the bots); bots slap,
+        /// grab, shove, throw a mug and throw a person at them: they don't move, aren't knocked, and stay in their place.
+        /// Stepping out makes them slappable again (the control). The slot-only steps (reels, the crate on the console, the
+        /// scratcher, the jackpot spray) come with those tables.</summary>
+        [UnityTest]
+        public IEnumerator FairTouch() => Run("casino_fair_touch", 8, (lab, gs, y, me) =>
+        {
+            var c = y.Casino;
+            if (c == null)
+                return;
+            var m = lab.M;
+            var bj = L.C + BjSeats.Bj;
+            var outv = me.Position - bj;
+            outv.Y = 0;
+            outv = outv.Length() > 0.01f ? Vec3.Normalize(outv) : Vec3.UnitX;
+            var right = new Vec3(-outv.Z, 0, outv.X);
+            if (lab.At(0.3))
+            {
+                c.WalletOf(1)!.Chips = 1000;
+                y.Respawn(me, BjSeats.SeatPos(0) + Vec3.UnitY);
+            }
+            else if (lab.At(0.6))
+            {
+                var r = new List<object?>();
+                foreach (var b in new[] { "s0.kC", "s0.k2", "s0.k5" })
+                    r.Add(Bp(c, 1, b));
+                m["presses"] = r;
+                m["in"] = c.Btn.InOf(1)?.Tid ?? "";
+                m["_home"] = me.Position;
+                m["_moved"] = 0.0;
+                m["_knocked"] = 0.0;
+                var h = me.Position;
+                Dummy(gs, 951, h + outv * 0.85f);
+                Dummy(gs, 952, h + outv * 0.8f + right * 0.4f);
+                Dummy(gs, 953, h + outv * 1.4f - right * 0.3f);
+                Dummy(gs, 954, h + outv * 3.5f + Vec3.UnitY * 0.6f);
+            }
+            else if (lab.At(1.0))
+            {
+                m["touch_only"] = me.Meta.TryGetValue("touch_only", out var t) ? GdVar.Int(t) : 0L;
+                m["guarded"] = c.Fair.IsGuarded(1);
+                m["apart_from_bot"] = CasinoFair.Apart(me, (PlayerBody)gs.PlayersByPeer[951]);
+            }
+            else if (lab.At(1.1))
+            {
+                var sb = (PlayerBody)gs.PlayersByPeer[951];
+                var gb = (PlayerBody)gs.PlayersByPeer[952];
+                var v0 = me.Velocity;
+                SlapAt(sb, me.Position);
+                m["slap_dv"] = (double)(me.Velocity - v0).Length();
+                m["slap_knocked"] = me.Knocked;
+                gb.Scripted = true;
+                m["grab_picks_me"] = gb.LabGrabCandidate() == me;
+                gb.Scripted = false;
+                gb.Aim = Vec3.Normalize(me.Position - gb.Position);
+                var af = gb.Aim;
+                af.Y = 0;
+                gb.AimFlat = Vec3.Normalize(af);
+                m["grab_picks_me_aimed"] = gb.LabGrabCandidate() == me;
+            }
+            else if (lab.T > 1.15 && lab.T < 2.4)
+            {
+                var sh = (PlayerBody)gs.PlayersByPeer[953];
+                var fl = (PlayerBody)gs.PlayersByPeer[954];
+                var to = me.Position - sh.Position;
+                to.Y = 0;
+                if (!m.ContainsKey("_mug"))
+                {
+                    var mug = c.SpawnProp(me.Position + outv * 4.0f + new Vec3(0, 0.4f, 0), new GdDict<string, object?> { ["name"] = "lab mug", ["size"] = 0.3, ["mass"] = 4.0 });
+                    m["_mug"] = mug;
+                    mug.Velocity = Vec3.Normalize(me.Position - mug.Position) * 12.0f;
+                    fl.Knock(2.0);
+                    fl.Velocity = Vec3.Normalize(me.Position - fl.Position) * 11.0f;   // (a thrown ragdoll)
+                }
+                sh.Velocity = Vec3.Normalize(to) * 7.0f;   // (walking into them hard, every tick)
+                var hd = me.Position - (Vec3)m["_home"]!;
+                hd.Y = 0;
+                m["_moved"] = Math.Max((double)m["_moved"]!, hd.Length());
+                m["_knocked"] = Math.Max((double)m["_knocked"]!, me.Knocked);
+            }
+            else if (lab.At(2.5))
+            {
+                m["moved"] = m["_moved"];
+                m["knocked"] = m["_knocked"];
+                m["still_in"] = c.Btn.InOf(1)?.Tid == "blackjack";
+                m["rec_before"] = c.Fair.RecOf(me);
+                c.Btn.Drop(1);
+            }
+            else if (lab.At(2.8))
+            {
+                var sb = (PlayerBody)gs.PlayersByPeer[951];
+                m["touch_only_after"] = me.Meta.TryGetValue("touch_only", out var t) ? GdVar.Int(t) : 0L;
+                m["apart_after"] = CasinoFair.Apart(me, sb);
+                m["rec_after"] = c.Fair.RecOf(me) >= 0;
+                y.Respawn(sb, me.Position + right * 0.85f + outv * 0.3f);   // (from the side: not into the table)
+                m["_home2"] = me.Position;
+                SlapAt(sb, me.Position);
+                m["control_knocked"] = me.Knocked > 0.0;
+            }
+            else if (lab.At(3.1))
+            {
+                var hd = me.Position - (Vec3)m["_home2"]!;
+                hd.Y = 0;
+                m["control_moved"] = (double)hd.Length();
+                lab.Ok = (string)m["in"]! == "blackjack" && (long)m["touch_only"]! == 1 && (bool)m["guarded"]! && (bool)m["apart_from_bot"]!
+                    && (double)m["slap_knocked"]! == 0.0 && !(bool)m["grab_picks_me"]! && !(bool)m["grab_picks_me_aimed"]!
+                    && (double)m["moved"]! < 0.12 && (double)m["knocked"]! == 0.0 && (bool)m["still_in"]!
+                    && (long)m["touch_only_after"]! == 0 && !(bool)m["apart_after"]! && !(bool)m["rec_after"]! && (double)m["control_moved"]! > 0.3 && (bool)m["control_knocked"]!;
+                lab.Done = true;
+            }
+        }, "touch_only 1, guarded, apart_from_bot, slap_dv 0, slap_knocked 0, grab_picks_me false (both), moved 0.0, knocked 0, still_in, rec_before 5, touch_only_after 0, apart_after false, rec_after false, control_knocked, control_moved 1.81, ok", prebuilt: true);
     }
 }

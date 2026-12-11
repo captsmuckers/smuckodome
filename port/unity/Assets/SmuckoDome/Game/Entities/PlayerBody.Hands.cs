@@ -442,6 +442,13 @@ namespace SmuckoDome.Game.Entities
             }
         }
 
+        /// <summary>This body has its own collision exception with t (a thing held, or just let go of): the casino's fair-play
+        /// guard (CasinoFair) leaves that pair alone when it drops its own.</summary>
+        public bool OwnsException(EntityBase t) => _exc.Contains(t);
+
+        /// <summary>Labs: who a grab would pick right now (player.gd _grab_candidate).</summary>
+        public EntityBase? LabGrabCandidate() => GrabCandidate();
+
         /// <summary>add/remove_collision_exception_with both ways: Physics.IgnoreCollision for every collider pair.</summary>
         void Collide(EntityBase t, bool on)
         {

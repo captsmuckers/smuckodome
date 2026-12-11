@@ -23,7 +23,7 @@ namespace SmuckoDome.App.Lobby
     ///   stake out and pays the player; Refund gives a table's chips back; a leaver's chips go back into their wallet the
     ///   moment they are gone unless they ride on an outcome (the table settles those later, into their wallet file).
     /// - Fair play: a table only ever reads the presser's own place and chips; nobody's bet, camera or outcome can be
-    ///   touched by anyone else (the guard against bodies is CAS-21).
+    ///   touched by anyone else (the guard against bodies: CasinoFair, CAS-21).
     /// - Seats (S-SEAT, casino.gd:1043-1112): sitting costs no entity; the body is frozen at the seat and put back every
     ///   tick, grabbing and slapping off; {use} stands you up; a slap knocks you off (the lounge seats are the hijinks spot).
     /// - Each player's own state (_c_me: chips, in, seat, ban, chips held per table) goes to them alone, when it changes.
@@ -41,6 +41,8 @@ namespace SmuckoDome.App.Lobby
         public GameSession Session => (GameSession)Mode.Game;
         public readonly Transform Root;
         public readonly CasinoButtons Btn;
+        /// <summary>casino.gd:58 fair: fair play's guard (CAS-21; the veil is CAS-22).</summary>
+        public readonly CasinoFair Fair;
         public readonly GdDict<string, CasinoTable> Tables = new GdDict<string, CasinoTable>();
         /// <summary>casino.gd:61 escrow: table id -&gt; {pid: chips held}.</summary>
         public readonly GdDict<string, GdDict<int, long>> Escrow = new GdDict<string, GdDict<int, long>>();
@@ -77,6 +79,7 @@ namespace SmuckoDome.App.Lobby
             Root = new GameObject("Casino").transform;
             Root.SetParent(mode.transform, false);
             Btn = new CasinoButtons(this);
+            Fair = new CasinoFair(this);
         }
 
         // ------------------------------------------------------------------ build (every peer)
@@ -414,6 +417,7 @@ namespace SmuckoDome.App.Lobby
                 }
             Seats.Clear();
             Btn.Inside.Clear();
+            Fair.Teardown();
             FlushAll();
             foreach (var kv in new List<KeyValuePair<int, IEntity>>(Game.Entities))
                 if (kv.Value != null && kv.Value.Valid && kv.Value.Kind != "player" && kv.Value.Meta.TryGetValue("zone", out var z) && z as string == "casino")
@@ -641,6 +645,7 @@ namespace SmuckoDome.App.Lobby
                 _prevB[pid] = b;
             }
             TickSeats();
+            Fair.Tick(dt);
             if (_ticks % 30 == 0)
                 RefundLeavers();
             TickZones();

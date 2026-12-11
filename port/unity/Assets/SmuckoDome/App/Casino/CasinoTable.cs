@@ -44,6 +44,9 @@ namespace SmuckoDome.App.Lobby
         public virtual void OnStand(int pid, int idx) { }
         /// <summary>A joiner (or a client that just built the casino) gets the table's state.</summary>
         public virtual void OnJoin(int pid) { }
+        /// <summary>fair.gd:95-107: props only the house touches (the craps dice): touch_only -1, apart from every player and
+        /// every other prop (CasinoFair).</summary>
+        public virtual System.Collections.Generic.IEnumerable<IEntity> HouseProps() => System.Array.Empty<IEntity>();
         /// <summary>casino.gd teardown: the lobby is going away.</summary>
         public virtual void Teardown() { }
 
