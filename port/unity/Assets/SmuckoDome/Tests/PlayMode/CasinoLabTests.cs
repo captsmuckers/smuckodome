@@ -409,6 +409,10 @@ namespace SmuckoDome.Tests.PlayMode
                 o.Add("cashier");
             if (DerbyTable.AtConsole(pos))
                 o.Add("derby");
+            if (PachinkoTable.CabAt(pos) >= 0)
+                o.Add("pachinko");
+            if (PegdropTable.OnPad(pos))
+                o.Add("pegdrop");
             var dd = pos - L.C;
             if (Math.Abs(dd.X - CasinoRoom.PatronX) < 0.5f && dd.Z > BarTable.RailZ(0) - 0.4f && dd.Z < BarTable.RailZ(BarTable.RailCount - 1) + 0.4f && dd.Y < 2.0f)
                 o.Add(Math.Abs(pos.Z - BarTable.BellSpot().Z) < 0.39f ? "bar_bell" : "bar_drink");
@@ -434,7 +438,7 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         /// <summary>casino_layout's areas in Godot (headless, the same grid), for the zones ported.</summary>
-        static readonly Dictionary<string, long> GodotAreas = new Dictionary<string, long> { ["slots"] = 960, ["blackjack"] = 660, ["poker"] = 676, ["roulette"] = 416, ["craps"] = 192, ["bar_bell"] = 80, ["bar_drink"] = 590, ["spin"] = 276, ["cashier"] = 180, ["derby"] = 448 };
+        static readonly Dictionary<string, long> GodotAreas = new Dictionary<string, long> { ["slots"] = 960, ["blackjack"] = 660, ["poker"] = 676, ["roulette"] = 416, ["craps"] = 192, ["bar_bell"] = 80, ["bar_drink"] = 590, ["spin"] = 276, ["cashier"] = 180, ["derby"] = 448, ["pachinko"] = 360, ["pegdrop"] = 144 };
 
         /// <summary>casino_layout (casino_lab.gd:1547-1660): the room's walkways, 2 m wide lanes with nothing solid from the
         /// knees to over your head (the Rec Room archway, the Back Room doorway and its run past the craps pit, the north-east
@@ -529,9 +533,16 @@ namespace SmuckoDome.Tests.PlayMode
                 wallsOk = wallsOk && (bool)kv.Value!;
             m["walls"] = walls;
             m["walls_ok"] = wallsOk;
-            lab.Ok = zonesOk && lanesOk && (bool)m["walls_ok"]!;
+            var spinAt = L.At(CasinoRoom.Spin);
+            spinAt.Y = 0;
+            var pc = PachinkoTable.CabPos(2);
+            var ps = PegdropTable.StandSpot();
+            m["spin_to_pachinko"] = Math.Round((double)Vec3.Distance(spinAt, new Vec3(pc.X, 0, pc.Z)), 2);
+            m["spin_to_pegdrop"] = Math.Round((double)Vec3.Distance(spinAt, new Vec3(ps.X, 0, ps.Z)), 2);
+            wallsOk = wallsOk && (double)m["spin_to_pachinko"]! > 12.0 && (double)m["spin_to_pegdrop"]! > 12.0;
+            lab.Ok = zonesOk && lanesOk && wallsOk;
             lab.Done = true;
-        }, "area {balloon 520, bar_bell 80, bar_drink 590, blackjack 660, cashier 180, climb 196, craps 192, cross 196, derby 448, hilo 196, keno 196, pachinko 360, pegdrop 144, poker 676, roulette 416, slots 960, spin 276}, blocked {}, walkways {back_room [], bar [], cashier [], exit [], ne_floor [], rec_room []}, overlaps {}, ok", prebuilt: true);
+        }, "area {balloon 520, bar_bell 80, bar_drink 590, blackjack 660, cashier 180, climb 196, craps 192, cross 196, derby 448, hilo 196, keno 196, pachinko 360, pegdrop 144, poker 676, roulette 416, slots 960, spin 276}, blocked {}, walkways {back_room [], bar [], cashier [], exit [], ne_floor [], rec_room []}, overlaps {}, spin_to_pachinko 15.9, spin_to_pegdrop 31.66, ok", prebuilt: true);
 
         // ------------------------------------------------------------------ unstuck (CAS-11)
 

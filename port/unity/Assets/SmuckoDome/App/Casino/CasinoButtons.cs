@@ -418,6 +418,9 @@ namespace SmuckoDome.App.Lobby
             return Vec3.Distance(p.Position, PosOf(k)) <= Reach + 0.6;
         }
 
+        /// <summary>buttons.gd _hover_of: the key this player aims at ("" = none; pachinko's hold-to-fire).</summary>
+        public string HoverOf(int pid) => _hoverOf.Get(pid, "");
+
         public void SetHover(int pid, string key)
         {
             if (key == "" || !(All.ContainsKey(key) || (key.StartsWith("@", StringComparison.Ordinal) && Places.ContainsKey(key.Substring(1)))))
