@@ -215,6 +215,12 @@ class Ent:
 	var linear_velocity := Vector3.ZERO
 	var mass := 20.0
 	var net_sync := true
+	var global_basis := Basis()
+	var angular_velocity := Vector3.ZERO:
+		set(v):
+			angular_velocity = v
+			if g != null:
+				g.rec(["spin", eid, v.y])
 	var state := 0:
 		set(v):
 			state = v

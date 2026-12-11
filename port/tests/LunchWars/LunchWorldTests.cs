@@ -70,6 +70,8 @@ namespace SmuckoDome.Core.Tests.LunchWars
         internal sealed class WEnt : WBody
         {
             public int GrabbersN;
+            /// <summary>The basis' yaw (Basis(UP, yaw)): set by lunch_steer's "face" op.</summary>
+            public float Yaw;
             public override int PeerId => 0;
             public override bool IsPlayer => false;
             public override List<object?> Ref => new List<object?> { "e", Eid };
@@ -291,6 +293,14 @@ namespace SmuckoDome.Core.Tests.LunchWars
             }
             public void ShowPingLocal(int kind, Vector3 at, int byPid) => Rec("show_ping", kind, V(at), byPid);
             public void PingRpc(int to, int kind, Vector3 at, int byPid) => Rec("c_ping", to, kind, V(at), byPid);
+
+            // ---- the toys' steering: Basis(UP, yaw).z is (sinf, 0, cosf); the yaw rate lands in a float32 vector
+            public Vector3 EntityForward(int eid)
+            {
+                float a = Entities[eid].Yaw;
+                return -new Vector3(MathF.Sin(a), 0f, MathF.Cos(a));
+            }
+            public void SetYawRate(int eid, double rate) => Rec("spin", eid, (double)(float)rate);
         }
 
         /// <summary>The heroes' mode: the rules and the engine (no pets: WOOF WES isn't in these sessions).</summary>

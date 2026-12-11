@@ -140,6 +140,8 @@ namespace SmuckoDome.Core.Tests.LunchWars
             public string ButtonPress(int pid, string tid, string bid) => throw No();
             public void ShowPingLocal(int kind, Vector3 at, int byPid) => throw No();
             public void PingRpc(int to, int kind, Vector3 at, int byPid) => throw No();
+            public Vector3 EntityForward(int eid) => throw No();
+            public void SetYawRate(int eid, double rate) => throw No();
         }
 
         /// <summary>The mode as the heroes see it during the pick: the rules' clock / HP, the engine's bodies and fx.</summary>

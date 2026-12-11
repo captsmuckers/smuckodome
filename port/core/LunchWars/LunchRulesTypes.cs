@@ -95,6 +95,12 @@ namespace SmuckoDome.Core.LunchWars
         void ShowPingLocal(int kind, Vector3 at, int byPid);
         /// <summary>A ping to one remote kid (_c_ping).</summary>
         void PingRpc(int to, int kind, Vector3 at, int byPid);
+
+        // ---- the toys' steering (the physics half is the engine's)
+        /// <summary>Where an entity faces: <c>-global_basis.z</c>.</summary>
+        Vector3 EntityForward(int eid);
+        /// <summary>The turn toward where a toy walks: <c>angular_velocity.y = rate</c>.</summary>
+        void SetYawRate(int eid, double rate);
     }
 
     /// <summary>
