@@ -2439,8 +2439,8 @@ it becomes a MIRROR world button (aim + LMB) that opens the look editor. The flo
 | --- | --- | --- | --- | --- | --- | --- |
 | P4-YARD-01 **DONE** | lobby.gd:6-42, 660-938, bots.gd:85, mode.gd:283-295 | tools/port_export/yard_vote.gd, golden yard_vote, YardVote stubs + tests | Yard.YardVoteTests (failing on stubs) | - | M | VM |
 | P4-YARD-02 **DONE** | same | port/core/Yard/YardVote.cs + LobbyMode wiring | YardVoteTests 4/4; LobbyLabTests 3/3 | 01 | M | VM |
-| P4-YARD-03 | titles.gd:28-57; courts.gd:107-275 rules; throws.gd:125-173; toys.gd:13-31 consts + idle rules; lobby.gd:948-1016 hud/prompt | exporter areas yard_titles, yard_games (extend yard_vote.gd) + stubs | goldens written | 01 | M | VM |
-| P4-YARD-04 | titles.gd:28-57 | Core/Yard/Titles.cs | golden yard_titles | 03 | S | PC-ok |
+| P4-YARD-03 | (titles: done in YARD-04) courts.gd:107-275 rules; throws.gd:125-173; toys.gd:13-31 consts + idle rules; lobby.gd:948-1016 hud/prompt | exporter area yard_games + stubs | goldens written | 01 | M | VM |
+| P4-YARD-04 **DONE** | titles.gd:28-57 | Core/Yard/Titles.cs (exporter tools/port_export/yard_titles.gd, done with it) | Yard.TitlesTests 1/1 | - | S | PC-ok |
 | P4-YARD-05 | the courts/throws/toys rule parts above | Core/Yard/YardGames.cs | golden yard_games | 03 | S | PC-ok |
 | P4-YARD-06 | lobby.gd:993-1016 hud, :948-966 prompt_for (no casino), :941-945 | Core/Yard/YardHud.cs + LobbyMode.Hud | golden yard_games (hud rows) | 03 | S | PC-ok |
 | P4-YARD-07 | vote_menu.gd 1-916 | Game/UI/VoteMenu.cs + .uxml (grid, filter chips, LENGTH / range tags from YardVote, VOTED row, TOWER WARS type pick, Start now) | PlayMode vote_order / vote_towers (UI half) | 02, S-UI-00 | M | PC-ok |
@@ -2458,7 +2458,7 @@ it becomes a MIRROR world button (aim + LMB) that opens the look editor. The flo
 | P4-YARD-19 | yard_lab.gd 1-445 | Tests/PlayMode/YardLabTests.cs (harness + 9 labs) | itself | 12-15 | M | VM |
 | P4-YARD-20 | lobby.gd:266-328, 494-552, 557-624 | LobbyLabTests (+ team_mix, crown, shop) | itself | 04, 16, 17 | S | PC-ok |
 
-**Size:** 20 cards (2 done): 9 S and 11 M, 9 PC-ok. About 4,700 Godot lines become roughly 3,500 C# lines
+**Size:** 20 cards (3 done): 9 S and 11 M, 9 PC-ok. About 4,700 Godot lines become roughly 3,500 C# lines
 (Core about 700, Unity about 2,000, tests about 800).
 
 **Risks:**
@@ -2971,12 +2971,12 @@ cards), Unity mode, UI and feel about 4,500, tests about 1,500.
 
 | Area | Cards | Done | PC-ok | Rough C# lines |
 | --- | --- | --- | --- | --- |
-| YARD | 20 | 2 | 9 | 3,500 |
+| YARD | 20 | 3 | 9 | 3,500 |
 | CAS | 61 | 0 | 18 | 21,000 |
 | TW | 52 | 0 | 39 | 13,000 |
 | KART | 33 (+4 shared) | 0 | 11 | 7,800 |
 | LW | 46 | 0 | 35 | 11,000 |
-| **all** | **216** | **2** | **112** | **~56,000** |
+| **all** | **216** | **3** | **112** | **~56,000** |
 
 New shared pieces this section adds to section 1: S-CBTN, S-MCAM, S-SEAT, S-GUARD and S-SUBLVL (casino); S-RTS-01/02
 and S-TIP-01 (Tower Wars); S-BLD-MESH, S-BLD-LIGHT, S-CAM-VEH and S-VEH-PRED (kart); S-NET-STREAM (Lunch Wars).
