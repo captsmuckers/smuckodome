@@ -21,43 +21,117 @@ namespace SmuckoDome.Core.Casino
         /// <summary>blackjack.gd:221-224 _card: the next card off the shoe (a new shoe when it's empty).</summary>
         public int Card()
         {
-            throw new NotImplementedException();
+            if (Shoe.Count == 0)
+                Shoe = BlackjackRules.NewShoe(Rng);
+            int c = Shoe[Shoe.Count - 1];   // shoe.pop_back()
+            Shoe.RemoveAt(Shoe.Count - 1);
+            return c;
         }
 
         /// <summary>blackjack.gd:242-259 on_bet: kind "bet" (a new hand) or "double".</summary>
         public void OnBet(long pid, string kind, long amount)
         {
-            throw new NotImplementedException();
+            int s = SeatOf(pid);
+            if (kind == "bet")
+            {
+                Hands[s] = new BjHand { Pid = pid, Cards = new List<int>(), Bet = amount, Done = false, Dbl = false, T = Turn };
+                if (Timer < 0.0)
+                    Timer = BetTime;
+                CheckAllLocked();
+            }
+            else
+            {
+                var h = Hands[s];
+                h.Bet += amount;
+                h.Dbl = true;
+                h.Cards.Add(Card());
+                h.Done = true;
+                if (BlackjackRules.IsBust(h.Cards))
+                    St.Busts += 1;
+            }
         }
 
         /// <summary>blackjack.gd:421-425 _anyone_live: some hand isn't bust.</summary>
         public bool AnyoneLive()
         {
-            throw new NotImplementedException();
+            foreach (var kv in Hands)
+                if (!BlackjackRules.IsBust(kv.Value.Cards))
+                    return true;
+            return false;
         }
 
         /// <summary>blackjack.gd:428-447 _deal.</summary>
         public void Deal()
         {
-            throw new NotImplementedException();
+            if (Shoe.Count < 52 * BlackjackRules.Decks * ShuffleAt)   // :429 (52 * 6 * 0.5 = 156.0)
+                Shoe = BlackjackRules.NewShoe(Rng);
+            Phase = "play";
+            Dealer = new List<int> { Card(), Card() };
+            foreach (var kv in Hands)
+            {
+                var h = kv.Value;
+                h.Cards = new List<int> { Card(), Card() };
+                h.T = Turn;
+                St.Hands += 1;
+                if (BlackjackRules.IsBlackjack(h.Cards))
+                {
+                    h.Done = true;
+                    St.Blackjacks += 1;
+                }
+            }
+            if (BlackjackRules.DealerPeeks(Dealer[0]) && BlackjackRules.IsBlackjack(Dealer))
+            {
+                St.DealerBj += 1;
+                foreach (var kv in Hands)
+                    kv.Value.Done = true;
+                Phase = "dealer";
+                Timer = DealGap;
+            }
         }
 
         /// <summary>blackjack.gd:450-457 _pay: settle every hand.</summary>
         public void Pay()
         {
-            throw new NotImplementedException();
+            Phase = "show";
+            Timer = Show;
+            foreach (var kv in Hands)
+            {
+                var h = kv.Value;
+                int pay = BlackjackRules.Payout(h.Cards, false, (int)h.Bet, Dealer);
+                Settle?.Invoke(Id, h.Pid, h.Bet, pay, true);   // (the LED at the place shows WIN / PUSH / LOSE)
+            }
         }
 
         /// <summary>blackjack.gd:461-469 on_gone: the player left; true if the table handled it.</summary>
         public bool OnGone(long pid)
         {
-            throw new NotImplementedException();
+            if (Phase != "bets")
+                return false;
+            foreach (int i in Hands.Keys())   // (a copy: erase while looping, like hands.keys())
+            {
+                if (Hands[i].Pid == pid)
+                    Hands.Remove(i);
+            }
+            CheckAllLocked();   // (everyone left has bet: deal)
+            return true;
         }
 
         /// <summary>blackjack.gd:477-487 _state: what goes out (the hole card stays -1 until the dealer's turn).</summary>
         public BjStateMsg State()
         {
-            throw new NotImplementedException();
+            bool showHole = Phase == "dealer" || Phase == "show";
+            var d = new List<int>();
+            for (int k = 0; k < Dealer.Count; k++)
+                d.Add(k == 0 || showHole ? Dealer[k] : -1);
+            var seats = new List<BjSeatRow>();
+            for (int i = 0; i < BjSeats.Seats; i++)
+            {
+                string name = PlayerName(Claims.Get(i, 0)) ?? "";   // player_at: no such player -> ""
+                bool hasHand = Hands.TryGetValue(i, out var h);
+                seats.Add(new BjSeatRow(name, hasHand ? new List<int>(h.Cards) : new List<int>(),
+                    hasHand ? h.Bet : 0, Claims.Get(i, 0), hasHand && h.Done));
+            }
+            return new BjStateMsg(Phase, (long)Math.Ceiling(Math.Max(Timer, 0.0)), d, seats);   // ceili(maxf(timer, 0.0))
         }
     }
 }
