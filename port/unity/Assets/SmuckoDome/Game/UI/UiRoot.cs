@@ -19,6 +19,8 @@ namespace SmuckoDome.Game.UI
         public readonly PromptBar Prompt = new PromptBar();
         /// <summary>P4-YARD-17: THE MIRROR (the yard's shop).</summary>
         public readonly ShopPanel Shop = new ShopPanel();
+        /// <summary>P4-CAS-24: the wallet card, top right (wallet_hud.gd).</summary>
+        public readonly WalletCardView Wallet = new WalletCardView();
         /// <summary>A black screen over everything (the casino's way down and up: CasinoArea.FadeAlpha). Opacity 0 = off.</summary>
         public readonly VisualElement Fade = MakeFade();
 
@@ -66,7 +68,7 @@ namespace SmuckoDome.Game.UI
             if (UiStyle.Sheet != null && !root.styleSheets.Contains(UiStyle.Sheet))
                 root.styleSheets.Add(UiStyle.Sheet);
             root.pickingMode = PickingMode.Ignore;
-            foreach (var e in new VisualElement[] { Hud.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Fade })
+            foreach (var e in new VisualElement[] { Hud.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Fade })
                 if (e.parent != root)
                     root.Add(e);
         }

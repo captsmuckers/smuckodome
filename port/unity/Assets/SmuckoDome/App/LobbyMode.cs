@@ -176,6 +176,9 @@ namespace SmuckoDome.App
         }
 
         /// <summary>casino_area.gd zone_of_entity / zone_of_peer through lobby.gd:1024-1034.</summary>
+        /// <summary>lobby.gd tab_card: down in SMUCKO'S, the rules of the table here (casino.gd tab_card, CAS-24).</summary>
+        public override SmuckoDome.Game.Modes.TabCardData? TabCard() => Casino?.TabCard();
+
         public override string NetZone(IEntity e) => Area != null ? Area.ZoneOfEntity(e) : "";
         public override string PeerZone(int pid) => Area != null ? Area.ZoneOfPeer(pid) : "";
 
@@ -256,6 +259,8 @@ namespace SmuckoDome.App
             if (Game is GameSession gs && gs.LastHud != null && gs.LastHud.Extra.TryGetValue("me", out var mv) && mv is GdDict<string, object?> all
                 && all.TryGetValue(p.PeerId.ToString(System.Globalization.CultureInfo.InvariantCulture), out var mine))
                 me = mine as GdDict<string, object?>;
+            if (Casino != null && SmuckoDome.Core.Casino.CasinoLayout.Inside(p.Position))
+                return Casino.Prompt(p);   // (lobby.gd prompt_for: down in SMUCKO'S, the casino's line: CAS-24)
             if (Toys == null)
                 return "";
             var pos = p.Position;

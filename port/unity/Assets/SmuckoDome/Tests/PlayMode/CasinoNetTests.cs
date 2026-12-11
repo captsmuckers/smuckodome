@@ -6,6 +6,7 @@ using SmuckoDome.App;
 using SmuckoDome.App.Lobby;
 using SmuckoDome.Core.Blackjack;
 using SmuckoDome.Core.Casino;
+using SmuckoDome.Core.Economy;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Entities;
@@ -32,7 +33,6 @@ namespace SmuckoDome.Tests.PlayMode
     {
         static readonly ushort Port = LabPort.At(17);
 
-        static IEnumerator Until(Func<bool> c, float s, string what) => NetHandshakeTests.Until(c, s, what);
 
         sealed class LabTable : CasinoTable
         {
@@ -52,12 +52,6 @@ namespace SmuckoDome.Tests.PlayMode
 
         static CasinoArea AreaOf(SessionPeer p) => ((LobbyMode)p.Session.Mode!).Area;
 
-        static IEnumerator Wait(double s)
-        {
-            float t0 = Time.realtimeSinceStartup;
-            while (Time.realtimeSinceStartup - t0 < s)
-                yield return null;
-        }
 
         [UnityTest]
         public IEnumerator AreaNet()
@@ -71,13 +65,13 @@ namespace SmuckoDome.Tests.PlayMode
                 using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
                 var gs = srv.Session;
                 gs.ServerLoadMode("lobby");
-                yield return Until(() => gs.Mode is LobbyMode, 10, "the yard");
+                yield return srv.UntilTicks(() => gs.Mode is LobbyMode, 10, "the yard");
                 var y = (LobbyMode)gs.Mode!;
                 var A = y.Area;
                 var yc = DeadlineLabTests.Join(Port, "Yardie", kids);
                 var gc = DeadlineLabTests.Join(Port, "Gambler", kids);
                 int yid = 0, gid = 0;
-                yield return Until(() =>
+                yield return srv.UntilTicks(() =>
                 {
                     yid = PidOf(srv, "Yardie");
                     gid = PidOf(srv, "Gambler");
@@ -92,9 +86,9 @@ namespace SmuckoDome.Tests.PlayMode
 
                 // Gambler goes down through the doors (what the client's click runs on the server).
                 y.Respawn(gs.PlayersByPeer[gid], CasinoArea.DoorSpot());
-                yield return Wait(0.5);
+                yield return srv.WaitTicks(0.5);
                 m["press_in"] = y.WorldBtns.Press(gid, CasinoArea.HandlerId, "enter");
-                yield return Until(() => A.Loaded.ContainsKey(gid), 15, "Gambler's casino built and ready");
+                yield return srv.UntilTicks(() => A.Loaded.ContainsKey(gid), 15, "Gambler's casino built and ready");
                 m["gambler_faded"] = ga.Fades == 1;
                 m["ready_sends"] = ga.ReadySends;
                 var c = y.Casino!;
@@ -104,7 +98,7 @@ namespace SmuckoDome.Tests.PlayMode
                 m["held"] = c.HeldAll();
                 // Yardie moves in the yard while Gambler is down there: Gambler's client must not hear of it.
                 y.Respawn(gs.PlayersByPeer[yid], far);
-                yield return Wait(2.0);
+                yield return srv.WaitTicks(2.0);
                 m["rpc_to_gambler"] = A.PeerOk(gid);
                 m["rpc_to_yardie"] = A.PeerOk(yid);
                 m["snap_zones"] = y.PeerZone(gid) + "," + y.PeerZone(yid);
@@ -123,7 +117,7 @@ namespace SmuckoDome.Tests.PlayMode
                 // 86'd: the doors' LED counts it down on Gambler's screen, and the handle is dark there.
                 Store.Banned[gid] = 30.0;
                 A.SendBan(gid);
-                yield return Until(() => ga.MyBan > 0.0, 5, "the ban reaches Gambler");
+                yield return srv.UntilTicks(() => ga.MyBan > 0.0, 5, "the ban reaches Gambler");
                 var led = ga.LedTextFor("door");
                 m["ban_led"] = led?.Text;
                 m["ban_unlit"] = !ga.ButtonLit("enter") && ya.ButtonLit("enter") && ya.LedTextFor("door")?.Text == "OPEN";
@@ -134,12 +128,12 @@ namespace SmuckoDome.Tests.PlayMode
                 A.IdleMax = 2.0;
                 var copy = ga.Casino!;
                 y.Area.GoOut(gs.PlayersByPeer[gid]);
-                yield return Until(() => ga.Casino == null, 5, "Gambler's copy off the screen");
+                yield return srv.UntilTicks(() => ga.Casino == null, 5, "Gambler's copy off the screen");
                 m["left_at_once"] = !copy.Root.gameObject.activeSelf && copy.ClientLeaves == 1 && ga.Unloads == 1;
-                yield return Wait(CasinoArea.UnloadGrace + 0.5);
+                yield return srv.WaitTicks(CasinoArea.UnloadGrace + 0.5);
                 m["copy_freed"] = copy.Root == null;
                 m["gambler_yard_back"] = !ga.YardHidden && ga.Shown(gyEid) && ga.FadeAlpha < 1.0;
-                yield return Until(() => y.Casino == null, 10, "the server closes the empty casino");
+                yield return srv.UntilTicks(() => y.Casino == null, 10, "the server closes the empty casino");
                 m["refund"] = c.ChipsOf(gid);
                 m["server_closed"] = A.Zones.Count == 0 && A.Loaded.Count == 0;
 
@@ -184,13 +178,13 @@ namespace SmuckoDome.Tests.PlayMode
                 using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
                 var gs = srv.Session;
                 gs.ServerLoadMode("lobby");
-                yield return Until(() => gs.Mode is LobbyMode, 10, "the yard");
+                yield return srv.UntilTicks(() => gs.Mode is LobbyMode, 10, "the yard");
                 var y = (LobbyMode)gs.Mode!;
                 var A = y.Area;
                 var yc = DeadlineLabTests.Join(Port, "Yardie", kids);
                 var gc = DeadlineLabTests.Join(Port, "Gambler", kids);
                 int yid = 0, gid = 0;
-                yield return Until(() =>
+                yield return srv.UntilTicks(() =>
                 {
                     yid = PidOf(srv, "Yardie");
                     gid = PidOf(srv, "Gambler");
@@ -199,9 +193,9 @@ namespace SmuckoDome.Tests.PlayMode
                 }, 30, "both clients in the yard");
                 var gb = gs.PlayersByPeer[gid];
                 y.Respawn(gb, CasinoArea.DoorSpot());
-                yield return Wait(0.3);
+                yield return srv.WaitTicks(0.3);
                 A.GoIn(gb);
-                yield return Until(() => A.Loaded.ContainsKey(gid) && AreaOf(gc).Casino != null, 15, "Gambler's casino built and ready");
+                yield return srv.UntilTicks(() => A.Loaded.ContainsKey(gid) && AreaOf(gc).Casino != null, 15, "Gambler's casino built and ready");
                 var c = y.Casino!;
                 c.WalletOf(gid)!.Chips = 1000;
                 c.Blackjack.T.Rng = new SmuckoDome.Core.Rng.GodotRng(7);
@@ -213,7 +207,7 @@ namespace SmuckoDome.Tests.PlayMode
                 int outs = 0;
                 B.OnOut = () => outs++;
                 var me = gc.Session.PlayersByPeer[gid];
-                yield return Until(() => Vec3.Distance(me.Position, BjSeats.SeatPos(2) + Vec3.UnitY) < 0.3f, 5, "Gambler's client sees him at seat 2");
+                yield return srv.UntilTicks(() => Vec3.Distance(me.Position, BjSeats.SeatPos(2) + Vec3.UnitY) < 0.3f, 5, "Gambler's client sees him at seat 2");
                 Vec3 Eye() => me.Position + new Vec3(0, (float)CasinoButtons.Eye, 0);
                 void Aim(string key, bool click = false, bool use = false, bool holding = false)
                 {
@@ -230,25 +224,25 @@ namespace SmuckoDome.Tests.PlayMode
                 for (float t = 0f; t < 6f && c.Btn.PlaceDist("blackjack|s2", farAt) < 4.0; t += 0.05f)
                     farAt = BjSeats.SeatPos(2) + Vec3.UnitY + outw * t;
                 y.Respawn(gb, farAt);
-                yield return Until(() => Vec3.Distance(me.Position, farAt) < 0.3f, 5, "Gambler 4 m back");
+                yield return srv.UntilTicks(() => Vec3.Distance(me.Position, farAt) < 0.3f, 5, "Gambler 4 m back");
                 Idle("blackjack|s2.k5");
                 m["hover_4m"] = B.Hover;
                 m["place_dist_4m"] = Math.Round(c.Btn.PlaceDist("blackjack|s2", farAt), 2);
                 y.Respawn(gb, BjSeats.SeatPos(2) + Vec3.UnitY);
-                yield return Until(() => Vec3.Distance(me.Position, BjSeats.SeatPos(2) + Vec3.UnitY) < 0.3f, 5, "back at seat 2");
+                yield return srv.UntilTicks(() => Vec3.Distance(me.Position, BjSeats.SeatPos(2) + Vec3.UnitY) < 0.3f, 5, "back at seat 2");
                 // outside a game: the PLAY zone picks; one prompt; the server hears what I aim at
                 Aim("blackjack|s2.k5");
                 m["zones_built"] = B.PlayZones.Count;
                 m["hover_out"] = B.Hover;
                 m["card_out"] = B.HoverCard(false)?.Chip;
-                yield return Until(() => c.Btn.Hovering(gid), 5, "the server hears the hover");
+                yield return srv.UntilTicks(() => c.Btn.Hovering(gid), 5, "the server hears the hover");
                 m["server_hover"] = true;
                 Aim("blackjack|s2.k5", use: true, holding: true);   // ({use} with a mug in hand is the mug's)
                 m["use_holding_asks"] = B.EnterAsks;
                 Idle("blackjack|s2.k5");
                 Aim("blackjack|s2.k5", click: true);
                 m["enter_asks"] = B.EnterAsks;
-                yield return Until(() => B.At != null, 5, "the server put me in");
+                yield return srv.UntilTicks(() => B.At != null, 5, "the server put me in");
                 m["at"] = B.At!.Value.Tid + "|" + B.At.Value.Place;
                 m["server_in"] = c.Btn.InOf(gid)?.Place;
                 // in a game: only my place's buttons
@@ -263,39 +257,49 @@ namespace SmuckoDome.Tests.PlayMode
                 {
                     Idle(k);
                     Aim(k, click: true);
-                    yield return Wait(0.15);
+                    yield return srv.WaitTicks(0.15);
                 }
-                yield return Until(() => c.Blackjack.Kps[2].K.Value(gid) == 15 && gcas.Blackjack.Kps[2].LedText == "15", 5, "15 typed, on my LED");
-                yield return Wait(0.3);
+                yield return srv.UntilTicks(() => c.Blackjack.Kps[2].K.Value(gid) == 15 && gcas.Blackjack.Kps[2].LedText == "15", 5, "15 typed, on my LED");
+                yield return srv.WaitTicks(0.3);
                 m["typed"] = c.Blackjack.Kps[2].K.Value(gid);
                 m["led"] = gcas.Blackjack.Kps[2].LedText;
                 m["dips"] = B.Anims - a0;
                 m["client_presses"] = B.ClientPresses;
                 m["last_press"] = B.LastPress?.Bid;
                 c.Blackjack.Kps[2].Flash(gid, "NOT ENOUGH CHIPS");
-                yield return Until(() => gcas.Blackjack.Kps[2].LedText == "NOT ENOUGH CHIPS", 5, "the flash on my LED");
+                yield return srv.UntilTicks(() => gcas.Blackjack.Kps[2].LedText == "NOT ENOUGH CHIPS", 5, "the flash on my LED");
                 m["flash"] = gcas.Blackjack.Kps[2].LedText;
-                // walking away lets go; the server hears it
-                y.Respawn(gb, BjSeats.SeatPos(2) + new Vec3(0, 1, 7f));
-                yield return Until(() => Vec3.Distance(me.Position, BjSeats.SeatPos(2) + new Vec3(0, 1, 7f)) < 0.5f, 5, "Gambler's client sees him walk off");
+                // walking away lets go; the server hears it. 5.1 m from the place's buttons: past the client's AWAY (4.6 m) but
+                // inside the server's AWAY_SERVER (5.6 m), so it is my client that lets go (at 7 m the server's own drop could
+                // land first under load and count as a second "out")
+                var offW = BjSeats.SeatPos(2) - L.At(BjSeats.Bj);
+                offW.Y = 0;
+                offW = Vec3.Normalize(offW);
+                var off = BjSeats.SeatPos(2) + Vec3.UnitY;
+                for (float t = 0f; t < 8f && c.Btn.PlaceDist("blackjack|s2", off) < 5.1; t += 0.05f)
+                    off = BjSeats.SeatPos(2) + Vec3.UnitY + offW * t;
+                m["walk_off_dist"] = Math.Round(c.Btn.PlaceDist("blackjack|s2", off), 2);
+                y.Respawn(gb, off);
+                yield return srv.UntilTicks(() => Vec3.Distance(me.Position, off) < 0.5f, 5, "Gambler's client sees him walk off");
                 Idle("blackjack|s2.k5");
                 m["walked_off_at"] = B.At == null;
                 m["walk_outs"] = outs;
-                yield return Until(() => c.Btn.InOf(gid) == null, 5, "the server lets go of me");
+                m["walk_server_outs"] = B.Outs;   // (my client let go; the server didn't take me out)
+                yield return srv.UntilTicks(() => c.Btn.InOf(gid) == null, 5, "the server lets go of me");
                 m["server_out"] = true;
-                // a refused enter: asked from 7 m off (a client's enter takes the nearest free place in reach: none)
+                // a refused enter: asked from 5.1 m off (a client's enter takes the nearest free place in reach: none)
                 B.AskEnter("@blackjack|s2");
-                yield return Until(() => B.LastNope != null, 5, "the refusal");
+                yield return srv.UntilTicks(() => B.LastNope != null, 5, "the refusal");
                 m["nope"] = B.LastNope!.Why;
                 // back in, then the server takes me out (UNSTUCK, a teleport): it tells me
                 y.Respawn(gb, BjSeats.SeatPos(2) + Vec3.UnitY);
-                yield return Until(() => Vec3.Distance(me.Position, BjSeats.SeatPos(2) + Vec3.UnitY) < 0.3f, 5, "back at seat 2");
+                yield return srv.UntilTicks(() => Vec3.Distance(me.Position, BjSeats.SeatPos(2) + Vec3.UnitY) < 0.3f, 5, "back at seat 2");
                 Idle("blackjack|s2.k5");
-                yield return Wait(0.5);
+                yield return srv.WaitTicks(0.5);
                 Aim("blackjack|s2.k5", click: true);
-                yield return Until(() => B.At != null, 5, "in again");
+                yield return srv.UntilTicks(() => B.At != null, 5, "in again");
                 c.Btn.Drop(gid, true);
-                yield return Until(() => B.At == null, 5, "told I'm out");
+                yield return srv.UntilTicks(() => B.At == null, 5, "told I'm out");
                 m["server_took_out"] = B.Outs == 1 && outs == 2;
                 m["yardie_none"] = AreaOf(yc).Casino == null;
 
@@ -303,7 +307,7 @@ namespace SmuckoDome.Tests.PlayMode
                     && (int)m["use_holding_asks"]! == 0 && (int)m["enter_asks"]! == 1 && (string)m["at"]! == "blackjack|s2" && m["server_in"] as string == "s2"
                     && (string)m["hover_in"]! == "blackjack|s2.k5" && (string)m["card_in"]! == "KEY 5 / [LMB] press" && (string)m["hover_other_place"]! == ""
                     && (long)m["typed"]! == 15 && (string)m["led"]! == "15" && (int)m["dips"]! == 3 && (int)m["client_presses"]! == 3 && m["last_press"] as string == "s2.k5"
-                    && (string)m["flash"]! == "NOT ENOUGH CHIPS" && (string)m["nope"]! == "range" && (bool)m["walked_off_at"]! && (int)m["walk_outs"]! == 1
+                    && (string)m["flash"]! == "NOT ENOUGH CHIPS" && (string)m["nope"]! == "range" && (bool)m["walked_off_at"]! && (int)m["walk_outs"]! == 1 && (int)m["walk_server_outs"]! == 0
                     && (bool)m["server_took_out"]! && (bool)m["yardie_none"]!;
                 m["ok"] = ok;
                 var d = new GdDict<string, object?>();
@@ -354,13 +358,13 @@ namespace SmuckoDome.Tests.PlayMode
                 using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
                 var gs = srv.Session;
                 gs.ServerLoadMode("lobby");
-                yield return Until(() => gs.Mode is LobbyMode, 10, "the yard");
+                yield return srv.UntilTicks(() => gs.Mode is LobbyMode, 10, "the yard");
                 var y = (LobbyMode)gs.Mode!;
                 var A = y.Area;
                 var yc = DeadlineLabTests.Join(Port, "Yardie", kids);
                 var gc = DeadlineLabTests.Join(Port, "Gambler", kids);
                 int yid = 0, gid = 0;
-                yield return Until(() =>
+                yield return srv.UntilTicks(() =>
                 {
                     yid = PidOf(srv, "Yardie");
                     gid = PidOf(srv, "Gambler");
@@ -368,9 +372,9 @@ namespace SmuckoDome.Tests.PlayMode
                 }, 30, "both clients in the yard");
                 var gb = gs.PlayersByPeer[gid];
                 y.Respawn(gb, CasinoArea.DoorSpot());
-                yield return Wait(0.3);
+                yield return srv.WaitTicks(0.3);
                 A.GoIn(gb);
-                yield return Until(() => A.Loaded.ContainsKey(gid) && AreaOf(gc).Casino != null, 15, "Gambler's casino built and ready");
+                yield return srv.UntilTicks(() => A.Loaded.ContainsKey(gid) && AreaOf(gc).Casino != null, 15, "Gambler's casino built and ready");
                 var c = y.Casino!;
                 var gcas = AreaOf(gc).Casino!;
                 var host = c;   // (the host's view is the server's own casino)
@@ -380,21 +384,21 @@ namespace SmuckoDome.Tests.PlayMode
                 // a win, a loss, a push: Gambler's own; the host's copy sees the win only; Yardie nothing
                 int h0 = host.FxLog.Count;
                 c.ResultFx("lab", gid, 25, 75);
-                yield return Until(() => gcas.ResultsSeen >= 1, 5, "the win");
+                yield return srv.UntilTicks(() => gcas.ResultsSeen >= 1, 5, "the win");
                 m["win"] = gcas.LastResult != null && gcas.LastResult.Pay == 75 && gcas.FxLog.Count == 1 && gcas.FxLog[0].Kind == WinFx.Kind.Win && gcas.FxLog[0].Mine
                     && gcas.FxLog[0].Text == "+50" && !gcas.FxLog[0].Big;
                 c.ResultFx("lab", gid, 50, 0);
-                yield return Until(() => gcas.ResultsSeen >= 2, 5, "the loss");
+                yield return srv.UntilTicks(() => gcas.ResultsSeen >= 2, 5, "the loss");
                 c.ResultFx("lab", gid, 25, 25);
-                yield return Until(() => gcas.ResultsSeen >= 3, 5, "the push");
+                yield return srv.UntilTicks(() => gcas.ResultsSeen >= 3, 5, "the push");
                 c.ResultFx("lab", gid, 200, 750);   // (BIG: 500+ net)
-                yield return Until(() => gcas.ResultsSeen >= 4, 5, "the big win");
+                yield return srv.UntilTicks(() => gcas.ResultsSeen >= 4, 5, "the big win");
                 c.ResultFx("lab", gid, 10, 60);     // (BIG: 5x the stake)
-                yield return Until(() => gcas.ResultsSeen >= 5, 5, "the 5x win");
+                yield return srv.UntilTicks(() => gcas.ResultsSeen >= 5, 5, "the 5x win");
                 c.ResultFx("lab", gid, 100, 590);   // (not big: 490 net, under 5x)
-                yield return Until(() => gcas.ResultsSeen >= 6, 5, "a plain win");
+                yield return srv.UntilTicks(() => gcas.ResultsSeen >= 6, 5, "a plain win");
                 m["kinds"] = string.Join(",", gcas.FxLog.ConvertAll(f => f.Kind + " " + f.Text + (f.Big ? " BIG" : "")));
-                yield return Wait(0.3);
+                yield return srv.WaitTicks(0.3);
                 var hk = host.FxLog.GetRange(h0, host.FxLog.Count - h0);
                 m["host_sees"] = string.Join(",", hk.ConvertAll(f => f.Kind + " " + f.Text + (f.Mine ? " mine" : "")));
                 m["yardie_none"] = AreaOf(yc).Casino == null;
@@ -402,32 +406,32 @@ namespace SmuckoDome.Tests.PlayMode
                 // batched: two bets 0.3 s apart are one result, after the table's 1 s; own fx / a quiet push: nothing
                 int n0 = gcas.ResultsSeen;
                 c.ResultFx("batch", gid, 10, 0);
-                yield return Wait(0.6);
+                yield return srv.WaitTicks(0.6);
                 c.ResultFx("batch", gid, 10, 0);
-                yield return Wait(0.3);
+                yield return srv.WaitTicks(0.3);
                 m["batch_waits"] = gcas.ResultsSeen == n0;
-                yield return Wait(0.35);
+                yield return srv.WaitTicks(0.35);
                 m["batch_on_time"] = gcas.ResultsSeen > n0;   // (1 s from the FIRST bet, not the last)
-                yield return Until(() => gcas.ResultsSeen > n0, 5, "the batched result");
+                yield return srv.UntilTicks(() => gcas.ResultsSeen > n0, 5, "the batched result");
                 m["batch_one"] = gcas.LastResult!.Tid == "batch" && gcas.LastResult.Stake == 20;
                 c.ResultFx("own", gid, 10, 30);
                 c.ResultFx("quiet", gid, 10, 10);
-                yield return Wait(0.3);
+                yield return srv.WaitTicks(0.3);
                 c.ResultFx("quiet", gid, 10, 30);   // (a quiet table's win still shows)
-                yield return Until(() => gcas.ResultsSeen > n0 + 1, 5, "the quiet table's win");
-                yield return Wait(0.4);
+                yield return srv.UntilTicks(() => gcas.ResultsSeen > n0 + 1, 5, "the quiet table's win");
+                yield return srv.WaitTicks(0.4);
                 m["own_and_quiet_push_hidden"] = gcas.ResultsSeen == n0 + 2 && gcas.LastResult.Tid == "quiet" && gcas.LastResult.Pay == 30;
 
                 // where it pops: just above the button I pressed last at that table
                 y.Respawn(gb, BjSeats.SeatPos(2) + Vec3.UnitY);
-                yield return Wait(0.5);
+                yield return srv.WaitTicks(0.5);
                 m["enter"] = c.Btn.Enter(gid, "blackjack", "s2");
                 c.Btn.LabResetRate(gid);
                 m["press"] = c.Btn.Press(gid, "blackjack", "s2.k5");
-                yield return Until(() => gcas.Btn.LastBy.ContainsKey(gid), 5, "the press echo");
+                yield return srv.UntilTicks(() => gcas.Btn.LastBy.ContainsKey(gid), 5, "the press echo");
                 c.ResultFx("blackjack", gid, 10, 30);
                 int f0 = gcas.FxLog.Count;
-                yield return Until(() => gcas.FxLog.Count > f0, 5, "the blackjack win");
+                yield return srv.UntilTicks(() => gcas.FxLog.Count > f0, 5, "the blackjack win");
                 var want = gcas.Btn.PosOf("blackjack|s2.k5") + Vec3.UnitY * 0.55f;
                 m["pos_err"] = Math.Round(Vec3.Distance(gcas.FxLog[gcas.FxLog.Count - 1].Pos, want), 3);
                 m["fx_pos_head"] = Vec3.Distance(c.FxPos("nowhere", gid), gb.Position + Vec3.UnitY * 1.9f) < 0.01f;
@@ -435,7 +439,7 @@ namespace SmuckoDome.Tests.PlayMode
                 // pops: his own over his head; one to everyone down here
                 c.PopHead(gid, "GRANDMA", Casino.PopPink, 1.1);
                 c.Pop(-1, L.At(new Vec3(CasinoRoom.BarX, 3, 3)), "CHEERS");
-                yield return Until(() => gcas.PopsSeen.Count >= 2, 5, "the pops");
+                yield return srv.UntilTicks(() => gcas.PopsSeen.Count >= 2, 5, "the pops");
                 m["pops_gambler"] = string.Join(",", gcas.PopsSeen.ConvertAll(p => p.Text));
                 m["grandma_over_head"] = Vec3.Distance(gcas.PopsSeen[0].At, gb.Position + Vec3.UnitY * 2.1f) < 0.05f;
                 m["host_pops"] = string.Join(",", host.PopsSeen.ConvertAll(p => p.Text));
@@ -445,10 +449,10 @@ namespace SmuckoDome.Tests.PlayMode
                 int p0 = gcas.PopsSeen.Count;
                 foreach (var pid in new[] { 1, yid, gid })
                     y.Cast(pid, "tug");
-                yield return Until(() => gcas.PopsSeen.Count >= p0 + 2, 5, "LAST CALL!");
+                yield return srv.UntilTicks(() => gcas.PopsSeen.Count >= p0 + 2, 5, "LAST CALL!");
                 y.Vote.Votes.Clear();
                 m["last_call"] = string.Join(",", gcas.PopsSeen.GetRange(p0, gcas.PopsSeen.Count - p0).ConvertAll(p => p.Text));
-                yield return Wait(0.5);
+                yield return srv.WaitTicks(0.5);
                 m["still_yard"] = gs.ModeId == "lobby";
 
                 // callouts: one, a second inside the gap dropped; the line kept in Core Store
@@ -511,21 +515,21 @@ namespace SmuckoDome.Tests.PlayMode
                 using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
                 var gs = srv.Session;
                 gs.ServerLoadMode("lobby");
-                yield return Until(() => gs.Mode is LobbyMode, 10, "the yard");
+                yield return srv.UntilTicks(() => gs.Mode is LobbyMode, 10, "the yard");
                 var y = (LobbyMode)gs.Mode!;
                 var A = y.Area;
                 var gc = DeadlineLabTests.Join(Port, "Gambler", kids);
                 int gid = 0;
-                yield return Until(() => (gid = PidOf(srv, "Gambler")) != 0 && gs.PlayersByPeer.ContainsKey(gid) && gc.Session.Mode is LobbyMode
+                yield return srv.UntilTicks(() => (gid = PidOf(srv, "Gambler")) != 0 && gs.PlayersByPeer.ContainsKey(gid) && gc.Session.Mode is LobbyMode
                     && gc.Session.PlayersByPeer.ContainsKey(gid), 30, "Gambler in the yard");
                 var rig = SmuckoDome.Game.Camera.CameraRig.Create(gc.Session, null);
                 rigGo = rig.gameObject;
                 gc.Session.RigImpl = rig;
                 var gb = gs.PlayersByPeer[gid];
                 y.Respawn(gb, CasinoArea.DoorSpot());
-                yield return Wait(0.3);
+                yield return srv.WaitTicks(0.3);
                 A.GoIn(gb);
-                yield return Until(() => A.Loaded.ContainsKey(gid) && AreaOf(gc).Casino != null, 15, "Gambler's casino built and ready");
+                yield return srv.UntilTicks(() => A.Loaded.ContainsKey(gid) && AreaOf(gc).Casino != null, 15, "Gambler's casino built and ready");
                 var c = y.Casino!;
                 var gcas = AreaOf(gc).Casino!;
                 var B = gcas.Btn;
@@ -536,17 +540,17 @@ namespace SmuckoDome.Tests.PlayMode
                 void Aim(string key, bool click = false) => B.LocalTick(me, Eye(), B.PosOf(key) - Eye(), click, false, false);
                 IEnumerator EnterAndPress()
                 {
-                    yield return Wait(0.5);   // (clicks on a PLAY zone: one ask per 0.4 s)
+                    yield return srv.WaitTicks(0.5);   // (clicks on a PLAY zone: one ask per 0.4 s)
                     Aim("blackjack|s2.k5");
                     Aim("blackjack|s2.k5", click: true);
-                    yield return Until(() => B.At != null, 5, "in s2");
+                    yield return srv.UntilTicks(() => B.At != null, 5, "in s2");
                     Aim("blackjack|s2.k5");
                     c.Btn.LabResetRate(gid);
                     Aim("blackjack|s2.k5", click: true);
-                    yield return Wait(0.3);
+                    yield return srv.WaitTicks(0.3);
                 }
                 y.Respawn(gb, seat);
-                yield return Until(() => Vec3.Distance(me.Position, seat) < 0.3f, 5, "at seat 2");
+                yield return srv.UntilTicks(() => Vec3.Distance(me.Position, seat) < 0.3f, 5, "at seat 2");
                 gcas.CamTick(false);
                 m["no_cam_before"] = gcas.CamBy == "";
                 yield return EnterAndPress();
@@ -570,7 +574,7 @@ namespace SmuckoDome.Tests.PlayMode
                 yield return null;
                 m["jump_left"] = gcas.CamBy == "" && rig.Override == null && B.At == null && !gcas.SelfHidden && (rig.Cam.cullingMask & (1 << Casino.SelfLayer)) != 0
                     && kps[2].LimShown == kps[2].LimText;
-                yield return Until(() => c.Btn.InOf(gid) == null, 5, "the server hears I left");
+                yield return srv.UntilTicks(() => c.Btn.InOf(gid) == null, 5, "the server hears I left");
                 gcas.CamTick(false);
                 m["left_table_stays_off"] = gcas.CamBy == "";
                 // in again: the camera is wanted again
@@ -581,32 +585,32 @@ namespace SmuckoDome.Tests.PlayMode
                 int l0 = gcas.Leaves;
                 var near = seat + new Vec3(0, 0, 2.2f);
                 y.Respawn(gb, near);
-                yield return Until(() => Vec3.Distance(me.Position, near) < 0.3f, 5, "moved 2.2 m");
+                yield return srv.UntilTicks(() => Vec3.Distance(me.Position, near) < 0.3f, 5, "moved 2.2 m");
                 gcas.CamTick(false);
                 m["teleport_left"] = gcas.Leaves == l0 + 1 && gcas.CamBy == "";
                 // UNSTUCK (the server's let go) lets go
                 y.Respawn(gb, seat);
-                yield return Until(() => Vec3.Distance(me.Position, seat) < 0.3f, 5, "back at seat 2");
+                yield return srv.UntilTicks(() => Vec3.Distance(me.Position, seat) < 0.3f, 5, "back at seat 2");
                 gcas.CamTick(false);
                 yield return EnterAndPress();
                 gcas.CamTick(false);
                 int l1 = gcas.Leaves;
                 c.LetGo(gid);
-                yield return Until(() => gcas.LetGosSeen > 0, 5, "the let go");
+                yield return srv.UntilTicks(() => gcas.LetGosSeen > 0, 5, "the let go");
                 m["letgo_left"] = gcas.Leaves == l1 + 1 && gcas.CamBy == "" && B.At == null;
                 // the server taking me out lets go
                 yield return EnterAndPress();
                 gcas.CamTick(false);
                 int l2 = gcas.Leaves;
                 c.Btn.Drop(gid, true);
-                yield return Until(() => B.At == null, 5, "told I'm out");
+                yield return srv.UntilTicks(() => B.At == null, 5, "told I'm out");
                 m["out_left"] = gcas.Leaves == l2 + 1 && gcas.CamBy == "";
                 // up the push bar from a machine: the copy goes, and with it the machine camera and the self-hide
                 yield return EnterAndPress();
                 gcas.CamTick(false);
                 m["cam_before_upstairs"] = gcas.CamBy == "blackjack" && rig.Override != null;
                 A.GoOut(gb);
-                yield return Until(() => AreaOf(gc).Casino == null, 5, "Gambler's copy gone");
+                yield return srv.UntilTicks(() => AreaOf(gc).Casino == null, 5, "Gambler's copy gone");
                 m["upstairs_released"] = rig.Override == null && !gcas.SelfHidden && (rig.Cam.cullingMask & (1 << Casino.SelfLayer)) != 0;
 
                 bool ok = (bool)m["no_cam_before"]! && (string)m["cam_by"]! == "blackjack" && (double)m["cam_pos_err"]! < 0.01 && (double)m["cam_aim_err"]! < 0.01
@@ -628,6 +632,142 @@ namespace SmuckoDome.Tests.PlayMode
                     k.Dispose();
                 Casino.LabChips = false;
                 Store.Banned.Clear();
+            }
+        }
+
+        /// <summary>casino_ui / casino_hints (P4-CAS-24; casino.gd:1113-1132, 1207-1243, 1716-1815, help.gd, wallet_hud.gd)
+        /// through real clients: the High Rollers board (a callout on top, the night's rows, a client that builds the casino
+        /// later gets it at once), the Tab card (the table here, else the casino's), the prompt line (nothing while I aim at
+        /// a machine button; a seat's "{use} stand up"), the wallet card's chips down here, the indoor look (the sun off on
+        /// my machine only, back on the way up), and the wallet card itself (counting, pops, a win's flash).</summary>
+        [UnityTest]
+        public IEnumerator Hud()
+        {
+            Casino.LabChips = true;
+            Store.Banned.Clear();
+            Store.Hot = "";
+            Store.HotUntil = 0.0;
+            var kids = new List<SessionPeer>();
+            var m = new Dictionary<string, object?>();
+            GameObject? sun = null;
+            try
+            {
+                using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("lobby");
+                yield return srv.UntilTicks(() => gs.Mode is LobbyMode, 10, "the yard");
+                var y = (LobbyMode)gs.Mode!;
+                var A = y.Area;
+                var yc = DeadlineLabTests.Join(Port, "Yardie", kids);
+                var gc = DeadlineLabTests.Join(Port, "Gambler", kids);
+                int yid = 0, gid = 0;
+                yield return srv.UntilTicks(() =>
+                {
+                    yid = PidOf(srv, "Yardie");
+                    gid = PidOf(srv, "Gambler");
+                    return yid != 0 && gid != 0 && gs.PlayersByPeer.ContainsKey(gid) && gs.PlayersByPeer.ContainsKey(yid) && gc.Session.Mode is LobbyMode && yc.Session.Mode is LobbyMode;
+                }, 30, "both clients in the yard");
+                sun = new GameObject("LabSun");
+                var sl = sun.AddComponent<Light>();
+                sl.type = LightType.Directional;
+                var gb = gs.PlayersByPeer[gid];
+                y.Respawn(gb, CasinoArea.DoorSpot());
+                yield return srv.WaitTicks(0.3);
+                A.GoIn(gb);
+                yield return srv.UntilTicks(() => A.Loaded.ContainsKey(gid) && AreaOf(gc).Casino != null, 15, "Gambler's casino built and ready");
+                var c = y.Casino!;
+                var gcas = AreaOf(gc).Casino!;
+                yield return srv.UntilTicks(() => gcas.BoardText != "", 5, "the board");
+                m["board_empty"] = gcas.BoardText.StartsWith("HIGH ROLLERS\ntonight", StringComparison.Ordinal) && gcas.BoardText.Contains("Nobody yet");
+                c.Callout("JACKPOT ON THE SLOTS");
+                yield return srv.UntilTicks(() => gcas.BoardText.StartsWith("JUST NOW", StringComparison.Ordinal), 2, "the callout on the board at once");
+                m["board_hot"] = gcas.BoardText.StartsWith("JUST NOW\nJACKPOT ON THE SLOTS\n\nHIGH ROLLERS", StringComparison.Ordinal);
+                c.Night.Rows["k1"] = new NightRow { Name = "Gambler", Stack = 1500, Played = true };
+                yield return srv.UntilTicks(() => gcas.BoardText.Contains("1. Gambler  1,500"), 5, "the night's rows");
+                m["board_rows"] = true;
+                int sends = c.BoardSends;
+                yield return srv.WaitTicks(3.5);
+                m["board_unchanged_not_sent"] = c.BoardSends == sends;
+                // Yardie builds the casino later: the board comes with the tables
+                var yb = gs.PlayersByPeer[yid];
+                y.Respawn(yb, CasinoArea.DoorSpot());
+                yield return srv.WaitTicks(0.3);
+                A.GoIn(yb);
+                yield return srv.UntilTicks(() => A.Loaded.ContainsKey(yid) && AreaOf(yc).Casino != null, 15, "Yardie's casino");
+                yield return srv.UntilTicks(() => AreaOf(yc).Casino!.BoardText != "", 5, "Yardie's board");
+                m["joiner_board"] = AreaOf(yc).Casino!.BoardText == gcas.BoardText;
+
+                // the Tab card: at blackjack seat 2, then by the stairs
+                var seat = BjSeats.SeatPos(2) + Vec3.UnitY;
+                var me = gc.Session.PlayersByPeer[gid];
+                y.Respawn(gb, seat);
+                yield return srv.UntilTicks(() => Vec3.Distance(me.Position, seat) < 0.3f, 5, "at seat 2");
+                m["tab_seat"] = gcas.TabCard()?.Id;
+                m["tab_lobby"] = ((LobbyMode)gc.Session.Mode!).TabCard()?.Id;
+                var arrive = L.At(Casino.ArriveRoom);
+                y.Respawn(gb, arrive);
+                yield return srv.UntilTicks(() => Vec3.Distance(me.Position, arrive) < 0.3f, 5, "by the stairs");
+                m["tab_stairs"] = gcas.TabCard()?.Id + " / " + gcas.TabCard()?.Title;
+                // the prompt line: aiming at a button: nothing; seated: stand up
+                y.Respawn(gb, seat);
+                yield return srv.UntilTicks(() => Vec3.Distance(me.Position, seat) < 0.3f, 5, "back at seat 2");
+                gcas.Btn.LabDrive = true;
+                var eye = me.Position + new Vec3(0, (float)CasinoButtons.Eye, 0);
+                gcas.Btn.LocalTick(me, eye, gcas.Btn.PosOf("blackjack|s2.k5") - eye, false, false, false);
+                m["prompt_hover"] = gcas.Prompt(me);
+                gcas.Btn.LocalTick(me, eye, new Vec3(0, 1, 0), false, false, false);
+                m["prompt_free"] = gcas.Prompt(me);
+                c.Sit(gb, "blackjack", 2, seat, System.Numerics.Quaternion.Identity);
+                yield return srv.UntilTicks(() => gcas.Me.SeatTid == "blackjack", 5, "seated");
+                m["prompt_seated"] = gcas.Prompt(me);
+                c.Stand(gb);
+                // the wallet card's casino half; the indoor look
+                yield return srv.UntilTicks(() => gcas.HudChips == c.ChipsOf(gid), 5, "my chips on the card");
+                m["hud"] = gcas.HudInside && gcas.EnvOn && !sl.enabled;
+                A.GoOut(gb);
+                yield return srv.UntilTicks(() => AreaOf(gc).Casino == null, 5, "up the stairs");
+                m["env_back"] = sl.enabled && !gcas.EnvOn && !gcas.HudInside;
+                A.GoOut(yb);
+                yield return srv.UntilTicks(() => AreaOf(yc).Casino == null, 5, "Yardie up");
+                m["sun_on"] = sl.enabled;
+
+                // the wallet card (wallet_hud.gd): first value shown at once; a change pops and counts; a win flashes
+                var wc = new SmuckoDome.Game.UI.WalletCard { Coins = 100 };
+                wc.Tick(1.0 / 60.0);
+                double first = wc.Shown["coins"];
+                wc.Coins = 350;
+                wc.Tick(1.0 / 60.0);
+                double mid = wc.Shown["coins"];
+                for (int i = 0; i < 60; i++)
+                    wc.Tick(1.0 / 60.0);
+                wc.Casino = true;
+                wc.Chips = 40;
+                wc.Tick(1.0 / 60.0);
+                wc.Result(600, true);
+                m["card"] = first + " " + (mid > 100 && mid < 350) + " " + wc.Shown["coins"] + " " + string.Join(",", wc.ShownPops) + " " + string.Join(",", wc.Rows()) + " " + wc.Flash + " " + wc.FlashBig;
+
+                bool ok = (bool)m["board_empty"]! && (bool)m["board_hot"]! && (bool)m["board_rows"]! && (bool)m["board_unchanged_not_sent"]! && (bool)m["joiner_board"]!
+                    && m["tab_seat"] as string == "casino:blackjack" && m["tab_lobby"] as string == "casino:blackjack" && ((string)m["tab_stairs"]!).StartsWith("casino / ", StringComparison.Ordinal)
+                    && (string)m["prompt_hover"]! == "=" && (string)m["prompt_free"]! == "" && (string)m["prompt_seated"]! == "={use} stand up"
+                    && (bool)m["hud"]! && (bool)m["env_back"]! && (bool)m["sun_on"]! && (string)m["card"]! == "100 True 350 +250 coins,chips 3.2 True";
+                m["ok"] = ok;
+                var d = new GdDict<string, object?>();
+                foreach (var kv in m)
+                    d[kv.Key] = kv.Value;
+                Debug.Log("PCLAB casino_hud " + GdJson.Stringify(d) + "   (Godot casino_ui / casino_hints: the board by the server every 3 s and on a callout, "
+                    + "the Tab card per table, no floating how-to text, the wallet card)");
+                Assert.IsTrue(ok, "casino_hud: " + GdJson.Stringify(d));
+            }
+            finally
+            {
+                if (sun != null)
+                    UnityEngine.Object.Destroy(sun);
+                foreach (var k in kids)
+                    k.Dispose();
+                Casino.LabChips = false;
+                Store.Banned.Clear();
+                Store.Hot = "";
+                Store.HotUntil = 0.0;
             }
         }
     }

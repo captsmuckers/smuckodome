@@ -145,6 +145,7 @@ namespace SmuckoDome.App.Lobby
                         cb.CamTick(focus && ctl != null && ctl.Jump.WasPressedThisFrame());   // (casino.gd _cam_tick: the machine camera)
                 }
             }
+            Casino?.HudTick(want && Viewer() == G.Net.MyId);   // (casino.gd _process: the wallet card's chips, the indoor look; off on the way up)
             if (_dying != null)
             {
                 _dyingT -= dt;

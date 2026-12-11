@@ -116,6 +116,7 @@ namespace SmuckoDome.App
             Ui.SetFade(mode is LobbyMode fl && fl.Area != null ? (float)fl.Area.FadeAlpha : 0f);   // (casino_area.gd _fade)
             bool playing = Session.State == "play" && Session.ModeId != "lobby";
             Ui.Hud.Tick();
+            WalletTick(mode);
             SmuckoDome.Game.UI.UiStyle.Show(Ui.Hud.Root, playing && !_menu);
             if (playing)
                 Ui.Hud.Set(SmuckoDome.Game.UI.ModeHudView.Describe(Session.LastHud), mode?.OwnTopBar ?? false);
@@ -375,6 +376,39 @@ namespace SmuckoDome.App
             w.Owned.AddRange(m.Owned);
             foreach (var kv in m.Outfit) w.Outfit[kv.Key] = kv.Value;
             return w;
+        }
+
+        /// <summary>P4-CAS-24, hud.gd:911-913 + casino.gd _hud_tick: the wallet card in the yard (not over the vote, the shop or a
+        /// menu); down in SMUCKO'S it adds my chips, and my wins flash it.</summary>
+        public readonly SmuckoDome.Game.UI.WalletCard Wallet = new SmuckoDome.Game.UI.WalletCard();
+        SmuckoDome.App.Lobby.Casino? _walletCasino;
+        double _walletRes = -1.0;
+
+        void WalletTick(SmuckoDome.Game.Modes.ModeBase? mode)
+        {
+            if (Ui == null)
+                return;
+            var mine = Session.Wallets.Mine;
+            var c = (mode as LobbyMode)?.Casino;
+            Wallet.Coins = mine != null ? mine.Coins : -1;
+            Wallet.Casino = c != null && c.HudInside;
+            Wallet.Chips = c != null ? c.HudChips : -1;
+            if (c != _walletCasino)
+            {
+                _walletCasino = c;
+                _walletRes = c?.LastResultAt ?? -1.0;
+            }
+            if (c != null && c.LastResultAt != _walletRes && c.LastResult != null)
+            {
+                _walletRes = c.LastResultAt;
+                long net = c.LastResult.Pay - c.LastResult.Stake;
+                Wallet.Result(net, SmuckoDome.App.Lobby.WinFx.Big(c.LastResult.Stake, net));
+            }
+            Wallet.Tick(Time.deltaTime);
+            bool on = Session.ModeId == "lobby" && mine != null && !Ui.Vote.IsOpen && !Ui.Shop.IsOpen && !_menu;
+            SmuckoDome.Game.UI.UiStyle.Show(Ui.Wallet.Root, on);
+            if (on)
+                Ui.Wallet.Set(Wallet, Time.time);
         }
 
         /// <summary>YARD-17b: buy / wear to the server's wallet (Net.shop_request_buy / shop_request_wear).</summary>

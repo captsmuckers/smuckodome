@@ -89,6 +89,7 @@ namespace SmuckoDome.App.Lobby
         public void Build()
         {
             CasinoRoom.BuildAll(Root);   // (layout.gd build: CAS-12 / 13)
+            BuildBoard();
             Blackjack = new BlackjackTable();
             AddTable(Blackjack);
         }
@@ -645,6 +646,7 @@ namespace SmuckoDome.App.Lobby
                 t.Tick(dt);
             TickLastCall();
             FlushResults();
+            TickBoard(dt);
             _saveT += dt;
             if (_saveT >= SaveEvery)
             {
@@ -677,6 +679,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>casino.gd:1133-1138 on_join: every table's state to a joiner.</summary>
         public void OnJoin(int pid)
         {
+            SendBoard(pid);   // (casino.gd:1133: joiners get the board and every table's state)
             foreach (var t in Tables.Values())
                 t.OnJoin(pid);
         }
@@ -738,6 +741,8 @@ namespace SmuckoDome.App.Lobby
         {
             ClientLeaves++;
             CamRelease();   // (the machine camera hands back the orbit camera; my body back on my screen)
+            SetEnv(false);   // (the sun and the yard's ambient back)
+            HudInside = false;
         }
         public int ClientLeaves;
         public int LetGosSeen;

@@ -56,6 +56,10 @@ namespace SmuckoDome.App.Lobby
         public virtual System.Numerics.Vector3? FxPos(int pid) => null;
         /// <summary>table.gd focus_xf (client): this table's camera for me now (null: none; the machine camera, CAS-23).</summary>
         public virtual CasinoFocus? FocusXf(IPlayer me) => null;
+        /// <summary>table.gd prompt / seat_prompt (client): this table's part of the prompt line ("=" + text: only this),
+        /// and the prompt while seated here ("" = "{use} stand up", "-" = none).</summary>
+        public virtual string Prompt(IPlayer me) => "";
+        public virtual string SeatPrompt(IPlayer me) => "";
         /// <summary>casino.gd teardown: the lobby is going away.</summary>
         public virtual void Teardown() { }
 

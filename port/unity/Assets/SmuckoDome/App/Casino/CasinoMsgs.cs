@@ -16,7 +16,7 @@ namespace SmuckoDome.App.Lobby
             PressReq = MessageIds.Casino + 5, Pressed = MessageIds.Casino + 6, EnterReq = MessageIds.Casino + 7, LeaveReq = MessageIds.Casino + 8,
             Nope = MessageIds.Casino + 9, Entered = MessageIds.Casino + 10, Out = MessageIds.Casino + 11, Pend = MessageIds.Casino + 12,
             Flash = MessageIds.Casino + 13, HoverReq = MessageIds.Casino + 14, Me = MessageIds.Casino + 15, Result = MessageIds.Casino + 16,
-            Bj = MessageIds.Casino + 17, LetGo = MessageIds.Casino + 18, Ban = MessageIds.Casino + 19, Pop = MessageIds.Casino + 20;
+            Bj = MessageIds.Casino + 17, LetGo = MessageIds.Casino + 18, Ban = MessageIds.Casino + 19, Pop = MessageIds.Casino + 20, Board = MessageIds.Casino + 21;
 
         public static void Register(INetFacade n)
         {
@@ -40,6 +40,7 @@ namespace SmuckoDome.App.Lobby
             n.Register<CasinoLetGoMsg>(LetGo);
             n.Register<CasinoBanMsg>(Ban);
             n.Register<CasinoPopMsg>(Pop);
+            n.Register<CasinoBoardMsg>(Board);
         }
     }
 
@@ -97,6 +98,14 @@ namespace SmuckoDome.App.Lobby
         public float Size = 1f;
         public void Write(NetWriter w) { w.Vec3(At); w.String(Text); w.Color(Col); w.Float(Size); }
         public void Read(NetReader r) { At = r.Vec3(); Text = r.String(); Col = r.Color(); Size = r.Float(); }
+    }
+
+    /// <summary>casino.gd _c_board: the High Rollers board's text.</summary>
+    public sealed class CasinoBoardMsg : INetMessage
+    {
+        public string Text = "";
+        public void Write(NetWriter w) => w.String(Text);
+        public void Read(NetReader r) => Text = r.String();
     }
 
     /// <summary>buttons.gd s_press (client to server).</summary>
