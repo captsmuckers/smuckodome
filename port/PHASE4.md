@@ -2560,6 +2560,32 @@ Build helpers; client looks go in new `*.Client.cs` files.
   "DiscoBall", "RecChaser0..15", "BackChaser0..29" (the neon labels are null until TODO-L2 3D text). Blackjack's felt:
   `BlackjackTable.Shown` (the last `BjStateMsg`, set by `OnState`) and `BjSeats.Spot / ConFrame / OnCon / TotalPos`.
 
+**Done 2026-12-11, third pass (VM):** CAS-06 (the bank) and CAS-37's server and client state.
+- The bank: `Casino.Bank` is the Core `CasinoBank`. `Casino.Bank.cs` prepares it before every call (online wallets as
+  the same Wallet objects, lab-only accounts `lab<pid>` under LabChips / --casino-smoke, players, names, keys, the
+  tables as `IBankTable`, the wallet files of gone players who still hold chips) and drains it after (files saved,
+  wallets sent, GRANDMA pops, result rows started). `Casino.Escrow` / `Bets` / `Refunded` / `Saves` / `Rejected` read the
+  bank. Free chips now follow the stacks (FreeHeld) like casino.gd.
+- The poker table is `HoldemTable` (the Core class is `PokerTable`): its Core `Escrow` / `FreeHeld` ARE the bank's
+  `"poker"` entries; Core logs (settles, credits, hole cards, LED flashes) are done after every call; the actor's keypad
+  is mirrored when the turn moves (poker.gd:818, left out of the Core). `RigHoles` / `RigBoard` stack the next hand
+  (labs, screenshots); `Audit` records every message. The client state (`Cs`, `MyHole`, the LED lines, `ButtonLit`,
+  `FocusXf`, `Plaque`) is in HoldemTable.Client.cs.
+- casino_poker: every Godot assert holds (buy-ins, WAITING, hand 1 THREE OF A KIND [[0,120]] stacks [620,940,140],
+  hand 2 side pot [740,540,420], time outs [true,1,1,false,2], walk-away 520 back, sitting out, cash out, no leak, 13
+  hole messages to their owners, 6000 = 6000). Differences: the wire is compact (57 broadcasts / 6.2 kB over 25.9 s vs
+  Godot's 98 / 23.2 kB), and hands 3-5 are unrigged, so their stacks follow the seed.
+
+**PC handoff (CAS-37 view, PC-ok):** in a new `HoldemTable.View.cs` (keep HoldemTable.cs free of the Build helpers'
+looks): poker.gd:1256-1426 + 1428-1446 + 296-344. The felt from `Cs` (`Pk.Unpack` shape: "h", "ph", "d", "a", "pot",
+"b", "s" rows [pid, name, stack, bet, flags, last, cards, claim], "o", "t", "r") and `CardsOf(i)` (mine face up): hole
+cards at `hole_xf` (port it: rim(i, -0.3), HOLE_SC 0.9), the board turned to `MyPlace()` (board_xf), cards slide out
+from the dealer button and flip at the showdown (reuse `Card`), the pot pile + number at pot_pos, each place's bet pile
+at bet_pos, the dealer disc at button_pos, the turn ring pulsing (red under 6 s, `TurnLeft()`), chips sliding to the
+winners at "show", `Plaque` over the pot (the hand's name; 3D text TODO-L2), the rail torus and the betting line, the
+POKER / NO-LIMIT HOLD'EM 10 / 20 neon, the lamp; `button_label` (RAISE reads BET before anyone bet). Test: a
+CasinoNetTests.PokerFelt with a real client, like Felt.
+
 **Owner-rule conflict to settle:** casino.gd:1591-1632 draws a `{grab} press {jump} leave` chip row on screen. CAS-23
 moves that hint onto the machine's LED. Confirm this with the owner when the card is taken.
 
@@ -2603,7 +2629,7 @@ moves that hint onto the machine's LED. Confirm this with the owner when the car
 | P4-CAS-01 | the "Core still missing" ranges | tools/port_export/casino_tables.gd + CasinoTypes.cs + stubs + loaders | goldens written | - | M | VM |
 | P4-CAS-02 **DONE** (halo, local model: BjSeats.cs + BjTable.cs + BjTable.Deal.cs; BjSeatsTests, BjTableTests, BjDealTests) | blackjack.gd:69-130, 229-497 | Core/Casino/BlackjackTable.cs | golden casino_blackjack | 01 | S | PC-ok |
 | P4-CAS-03 / 04 / 05 | poker.gd:456-753 / 754-1058 / 1074-1198 | Core/Casino/PokerTable.A / .B / .Pack.cs | golden casino_poker (+ round-trip) | 01 | S, M, S | PC-ok |
-| P4-CAS-06 | casino.gd:296-660, 704-736, 989-1002 | Core/Casino/CasinoBank.cs | golden casino_bank | 01 | M | PC-ok |
+| P4-CAS-06 **DONE** (Core: CasinoBank.Wallets / Chips / Bets / Settle / Leave, cards 153-157, Claude; App: Casino.Bank.cs bridges the live server to it, the bank's own fields replaced) | casino.gd:296-660, 704-736, 989-1002 | Core/Casino/CasinoBank.cs | golden casino_bank | 01 | M | PC-ok |
 | P4-CAS-07 **DONE** (halo: CasinoLayout.cs, CasinoLayoutTests; AreaRules (casino_area.gd idle timing) is in CasinoArea.cs, CAS-09) | layout.gd:1-200; casino_area.gd:171-178, 332-410 | Core/Casino/CasinoLayout.cs, AreaRules.cs | golden | 01 | S | PC-ok |
 | P4-CAS-08 **PART** (halo: Keypad.cs + Keypad.Rules.cs + ButtonRules.PlaceOf; KeypadTests, KeypadRulesTests. Open: buttons.gd reach / sight / rate checks, FairRules) | keypad.gd:18-121, 160; buttons.gd:41-49, 311, 392-510; fair.gd:157-166, 188-258 | Core/Casino/ButtonRules.cs, FairRules.cs | golden | 01 | S | PC-ok |
 | P4-CAS-09 **DONE** (App/Casino/CasinoArea.cs; CasinoLabTests.Door / Area; LobbyMode NetZones on) | casino_area.gd:89-330, 383-595 | CasinoArea.cs (doors, go_in / out, build / free, zones) | casino_area | 07, S-BTN, S-SUBLVL | M | VM |
@@ -2620,7 +2646,7 @@ moves that hint onto the machine's LED. Confirm this with the owner when the car
 | P4-CAS-24 **DONE** (PC: App/Casino/Casino.Hud.cs: the High Rollers board (CasinoBoardMsg, Casino+21; every 3 s / at once on a callout, only when changed; joiners get it), Casino.Night (rows: CAS-06), the Tab card (Help per table here: LobbyMode.TabCard), the prompt line (LobbyMode.PromptFor inside; CasinoTable.Prompt / SeatPrompt), the indoor look (flat warm ambient, directional lights off, restored); Game/UI/WalletCard.cs (wallet_hud.gd model + UI Toolkit view, ClientUi: coins in the yard, chips down here, win flash); CasinoNetTests.Hud. Not yet: table game cards (panel), the buzz row (CAS-38), the board's letters (TODO-L2)) | casino.gd:1113-1132, 1207-1243, 1345-1470, 1716-1830; help.gd | Casino.Hud.cs (Tab card, High Rollers board) | casino_ui, casino_hints | S-UI-05 | M | PC-ok |
 | P4-CAS-25 **DONE** (PC: WinFx.cs WinFxPlayer (3 cycling lamps, confetti 60 / 160 + 120, sounds; a loss's red pulse; self-freeing), StageTable.cs (karaoke: SING!, Boost for S-VOICE, the spotlight via CasinoStageMsg Casino+22, 3 tomato pies), Vision.cs (drunk vision model with vision.gd's clamps: rig roll / FOV, UiRoot.Drunk tint / vignette / black; fed Casino.MyBuzz / MyAsleep by CAS-38), Casino.Smoke.cs (--casino-smoke: --bot clients on lab chips, moved round, pressing); CasinoNetTests.Fx. Not yet: the rising numbers / words (TODO-L2 3D text), the screen shader's hue / double vision / blur (post-process), the voice boost itself (S-VOICE)) | win_fx.gd, vision.gd, stage.gd; casino.gd:843-892 | WinFx.cs, Vision.cs, Stage.cs | screenshot | 17 | M | PC-ok |
 | P4-CAS-26..34 | slots (x2), roulette, craps, wheel, derby, pachinko, pegdrop, cage + cashier | one table class each, view and props | that table's lab | 16 | M x 9 | VM |
-| P4-CAS-35 **DONE** (App/Casino/BlackjackTable.cs, server + state; CasinoLabTests.Blackjack) / 36 **DONE** (PC: App/Casino/Card.cs (cards.gd: deal / slide / flip / sweep / dim, faces cut from the atlas, AssetSync copies games/blackjack/cards.png to External/Resources/Cards; ranks wait for TODO-L2) + BlackjackTable.Client.cs (card_xf / shoe / discard, the felt sync, totals, per-place LEDs, button_lit); CasinoNetTests.Felt) / 37 | blackjack.gd:131-228, 498-735; poker.gd:114-455, 1199-1595 | BlackjackTable / PokerTable views (6 seats, a console each) | casino_cards, casino_poker | 02, 05, 16 | M x 3 | VM |
+| P4-CAS-35 **DONE** (App/Casino/BlackjackTable.cs, server + state; CasinoLabTests.Blackjack) / 36 **DONE** (PC: App/Casino/Card.cs (cards.gd: deal / slide / flip / sweep / dim, faces cut from the atlas, AssetSync copies games/blackjack/cards.png to External/Resources/Cards; ranks wait for TODO-L2) + BlackjackTable.Client.cs (card_xf / shoe / discard, the felt sync, totals, per-place LEDs, button_lit); CasinoNetTests.Felt) / 37 **DONE, server + client state** (VM: App/Casino/HoldemTable.cs + .Client.cs, PkStateWire / PkHoleMsg (Casino+23 / +24); CasinoLabTests.Poker vs Godot casino_poker; the felt's looks are the PC card below) | blackjack.gd:131-228, 498-735; poker.gd:114-455, 1199-1595 | BlackjackTable / PokerTable views (6 seats, a console each) | casino_cards, casino_poker | 02, 05, 16 | M x 3 | VM |
 | P4-CAS-38..40 | bar.gd (x2), cigars + lounge | BarTable.cs (the open hijinks rail), Cigars.cs, Lounge.cs | casino_bar, casino_drinks, casino_cigar, casino_lounge | 16, 20 | M x 3 | VM |
 | P4-CAS-41..42 | pinball.gd 1-750 / 751-1497 | PinballTable.cs (over Core PinballSim) | casino_pinball | 16 | M x 2 | VM |
 | P4-CAS-43..46 | wing_machine; hilo + keno; balloon; climb + cross | Rec Room machines | wing_lab | 16 | S + M x 3 | VM |
