@@ -274,7 +274,8 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(want, srv.Session.ModeId, "that mode loaded");
         }
 
-        /// <summary>lobby.gd:203-205 --lab=vote: the host votes for the last game and expects it to load.</summary>
+        /// <summary>lobby.gd:203-205 --lab=vote: the host votes for the last game and expects it to load (Godot's last
+        /// GAMES entry is TOWER WARS; here the last one this registry has: GAMES order puts TUG after BRIDGE).</summary>
         [UnityTest]
         public IEnumerator Vote() => VoteLab(LabPort.At(5), (gs, lobby) =>
         {
@@ -283,7 +284,7 @@ namespace SmuckoDome.Tests.PlayMode
                 var games = lobby.AllGames();
                 lobby.Cast(1, games[games.Count - 1]);
             }
-        }, "bridge", "vote");
+        }, "tug", "vote");
 
         /// <summary>lobby.gd:214-226 --lab=vote_hoststart: the host has BRIDGE selected, the AFK guest voted TUG (a tie
         /// that used to roll at random), the host's own vote never arrived: Start now must load BRIDGE.</summary>

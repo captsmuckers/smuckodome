@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using SmuckoDome.Core.Bots;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Net;
+using SmuckoDome.Core.Yard;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Modes;
 using SmuckoDome.Game.Space;
@@ -12,32 +13,33 @@ using Vec3 = System.Numerics.Vector3;
 namespace SmuckoDome.App
 {
     /// <summary>
-    /// "lobby", the yard (scripts/modes/lobby.gd), slice subset (PHASE2 step 8): a flat 80 x 80 m yard, players in the
-    /// base spawn grid, filler-free bots wander (bots.gd:144-146), and the VOTE: cast (lobby.gd:670-688), the host's
-    /// Start now (:826-841), the tally with its 20 s window and 5 s countdown (:849-890), most votes wins with ties at
-    /// random (:905-926), the host's own pick on Start (:932-938), random picks never the game just played (:807-815).
-    /// The vote list is every mode this build has (ModeRegistry) but the lobby, plus "random".
+    /// "lobby", THE YARD (scripts/modes/lobby.gd): a flat 80 x 80 m yard, players in the base spawn grid, filler-free
+    /// bots wander (bots.gd:144-146), and the VOTE, all of it in Core <see cref="YardVote"/> (lobby.gd:6-35, 660-938,
+    /// golden yard_vote): cast, names and LENGTH / player-range tags, TOWER WARS types, filters and Random votes, Start
+    /// now, the 20 s window and 5 s countdown, the winner. The list is Godot's GAMES plus every other mode this build
+    /// registers (as add-on rows from its META), limited to what the build has (YardVote.Installed).
     /// TODO-L2: the vote menu UI and HUD rows (lobby.gd:1000-1020), the yard's houses, toys, courts, casino,
-    /// wardrobe, board, TOWER WARS types, random filters (random:Teams...), the BOTS ON/OFF box.
+    /// wardrobe, board, the BOTS ON/OFF box (P4-YARD cards, port/PHASE4.md section 6).
     /// </summary>
     public sealed class LobbyMode : ModeBase
     {
         public const float Half = 40f;
-        public const double VoteTime = 5.0;      // lobby.gd:33
-        public const double VoteWindow = 20.0;   // lobby.gd:35
+        public const double VoteTime = YardVote.VoteTime;
+        public const double VoteWindow = YardVote.VoteWindow;
 
-        /// <summary>lobby.gd:660 peer -&gt; vote id ("random" = surprise me).</summary>
-        public readonly GdDict<int, string> Votes = new GdDict<int, string>();
-        public double Countdown = -1.0;
-        public double Window = -1.0;
-        public int Voted, Total;
-        public static string LastPlayed = "";
+        /// <summary>The vote (Core); made on first use (it needs the session's room and random).</summary>
+        public YardVote Vote => _vote ??= MakeVote();
+        YardVote? _vote;
+
+        /// <summary>lobby.gd:42 last_played (static: survives the yard being rebuilt).</summary>
+        public static string LastPlayed { get => YardVote.LastPlayed; set => YardVote.LastPlayed = value; }
+        public GdDict<int, string> Votes => Vote.Votes;
+        public double Countdown => Vote.Countdown;
+        public double Window => Vote.Window;
+        public int Voted => Vote.Voted;
+        public int Total => Vote.Total;
         /// <summary>Labs: what the last closed vote picked and how (lobby.gd:872, the LAB line's fields).</summary>
         public GdDict<string, object?>? LastResult;
-        bool _forced;
-        int _forcedBy;
-        string _leaderId = "";
-        bool _leaderRandom;
 
         public override void Configure() => Title = "THE YARD";
 
@@ -89,204 +91,71 @@ namespace SmuckoDome.App
             Tally(dt);
         }
 
-        // ------------------------------------------------------------------ the games (lobby.gd:705-815)
+        // ------------------------------------------------------------------ the vote (Core YardVote)
 
         IModeRegistry Reg => ((GameSession)Game).Modes;
 
-        /// <summary>all_games(): every mode this build has but the lobby, as ids.</summary>
+        YardVote MakeVote()
+        {
+            var addOns = new List<YardGame>();
+            foreach (var id in Reg.Ids)
+            {
+                if (id == "lobby" || id == "template")   // (the template is a worked example, not a game)
+                    continue;
+                bool builtIn = false;
+                foreach (var g in YardVote.Games)
+                    builtIn |= g[0] == id;
+                if (builtIn)
+                    continue;   // (GAMES has its own name, type, length and range: lobby.gd:6-27)
+                var m = Reg.MetaOf(id);
+                addOns.Add(new YardGame
+                {
+                    Id = id, Name = m != null && m.Name != "" ? m.Name : id.ToUpperInvariant(), Type = m?.Type ?? "Free-for-all",
+                    Length = m != null && m.Length != "" ? m.Length : null,
+                    Players = m != null ? new[] { m.MinPlayers, m.MaxPlayers } : null, Quick = m?.Quick ?? false,
+                });
+            }
+            // BOTS ON: the yard's BOTS box (bots_board.gd) is not ported yet; the slice plays with bots on.
+            return new YardVote(new Room(this), Game.Rng, addOns) { BotsOn = true, Installed = Reg.Has };
+        }
+
+        /// <summary>The yard as the vote sees it: bodies, roster, host, announce / log / load.</summary>
+        sealed class Room : IYardRoom
+        {
+            readonly LobbyMode _m;
+            public Room(LobbyMode m) { _m = m; }
+            public IReadOnlyList<int> Bodies => _m.Game.PlayersByPeer.Keys();
+            public bool InRoster(int pid) => _m.Game.Roster.Players.ContainsKey(pid);
+            public string RosterName(int pid) => _m.Game.Roster.Players[pid].Name;
+            public string BodyName(int pid) => _m.Game.PlayersByPeer.TryGetValue(pid, out var p) && p != null ? p.PName : "";
+            public bool IsHost(int pid) => _m.Game.Roster.IsHost(pid);
+            public void Announce(string text) => _m.Game.Announce(text);
+            public void Log(string line) => _m.Game.Roster.LogLine(line);
+            public void RequestMode(string id)
+            {
+                _m.LastResult = _m.Vote.LastHow;
+                _m.Game.Roster.LogLine("Vote: " + GdJson.Stringify(_m.LastResult));
+                _m.Game.RequestMode(id);
+            }
+        }
+
+        /// <summary>all_games() ids, in vote-list order.</summary>
         public List<string> AllGames()
         {
             var o = new List<string>();
-            foreach (var id in Reg.Ids)
-                if (id != "lobby" && id != "template")   // (the template is a worked example, not a game)
-                    o.Add(id);
+            foreach (var g in Vote.AllGames())
+                o.Add(g[0]);
             return o;
         }
 
-        static string FilterOf(string randomId) => randomId.Contains(":") ? randomId.Substring(randomId.IndexOf(':') + 1) : "all";
+        public bool Fits(string id, int n) => Vote.Fits(id, n);
 
-        (int Lo, int Hi) PlayersOf(string id)
-        {
-            var m = Reg.MetaOf(id);
-            return m != null ? (m.MinPlayers, m.MaxPlayers) : (1, 12);
-        }
+        /// <summary>lobby.gd:670-686 cast.</summary>
+        public void Cast(int pid, string id) => Vote.Cast(pid, id);
 
-        /// <summary>lobby.gd:750-752 fits (bots fill a game's minimum: BOTS ON is the slice's yard setting).</summary>
-        public bool Fits(string id, int n)
-        {
-            var r = PlayersOf(id);
-            return BotRules.VoteOk(n, r.Lo, r.Hi, true);
-        }
+        /// <summary>lobby.gd:825-840 start_now_by.</summary>
+        public void StartNowBy(int pid, string pick = "") => Vote.StartNowBy(pid, pick);
 
-        string TypeOf(string id) => Reg.MetaOf(id)?.Type ?? "";
-        string LengthOf(string id) => Reg.MetaOf(id) is ModeMeta m && m.Length != "" ? m.Length.ToUpperInvariant() : "MEDIUM";
-
-        List<string> Pool(string filter, int n = -1, bool forRandom = false)
-        {
-            var o = new List<string>();
-            foreach (var g in AllGames())
-            {
-                if (n >= 0 && !Fits(g, n))
-                    continue;
-                if (filter == "" || filter == "all")
-                {
-                    if (!forRandom || LengthOf(g) != "LONG")
-                        o.Add(g);
-                }
-                else if ((filter == "quick" && Reg.MetaOf(g) is ModeMeta mm && mm.Quick) || TypeOf(g) == filter)
-                    o.Add(g);
-            }
-            return o;
-        }
-
-        /// <summary>lobby.gd:807-815 random_pick.</summary>
-        string RandomPick(string filter, int n = -1)
-        {
-            var ids = Pool(filter, n, true);
-            if (ids.Count == 0)
-                ids = Pool(filter, -1, true);
-            if (ids.Count == 0)
-                ids = Pool(filter);
-            if (ids.Count > 1)
-                ids.Remove(LastPlayed);
-            var all = AllGames();
-            return ids.Count > 0 ? ids[(int)(Game.Rng.Randi() % (uint)ids.Count)] : (all.Count > 0 ? all[0] : "lobby");
-        }
-
-        int PlayerCount() => Game.PlayersByPeer.Count;
-
-        string PName(int pid) => Game.Roster.Players.TryGetValue(pid, out var e) ? e.Name : "someone";
-
-        // ------------------------------------------------------------------ the vote (lobby.gd:665-938)
-
-        /// <summary>lobby.gd:670-688 cast.</summary>
-        public void Cast(int pid, string id)
-        {
-            bool ok = id.StartsWith("random", StringComparison.Ordinal) && Pool(FilterOf(id)).Count > 0;
-            if (AllGames().Contains(id))
-                ok = true;
-            if (ok && !id.StartsWith("random", StringComparison.Ordinal) && !Fits(id, PlayerCount()) && !Game.Roster.IsHost(pid))
-                ok = false;
-            if (ok && Game.Roster.Players.ContainsKey(pid))
-            {
-                Votes[pid] = id;
-                Game.Announce(GdFormat.F("%s votes %s", PName(pid), NameOf(id)));
-            }
-            else if (Game.Roster.Players.ContainsKey(pid))
-                Game.Roster.LogLine(GdFormat.F("Vote from %s refused: %s", PName(pid), id));
-        }
-
-        string NameOf(string id) => Reg.MetaOf(id)?.Name is string n && n != "" ? n : (id.StartsWith("random", StringComparison.Ordinal) ? "RANDOM GAME" : id.ToUpperInvariant());
-
-        /// <summary>lobby.gd:826-841 start_now_by.</summary>
-        public void StartNowBy(int pid, string pick = "")
-        {
-            if (pid == 0)
-                pid = 1;
-            if (!Game.Roster.IsHost(pid))
-                return;
-            if (_forced && (pick == "" || (Votes.ContainsKey(pid) && Votes[pid] == pick)))
-                return;
-            if (pick != "")
-                Cast(pid, pick);   // (the tile the host has selected: their vote may not have reached us, or was refused)
-            _forced = true;
-            _forcedBy = pid;
-            if (Countdown >= 0.0 && Votes.ContainsKey(pid))
-            {
-                _leaderId = HostPick();
-                Countdown = Math.Min(Countdown, VoteTime);
-            }
-            Game.Announce(GdFormat.F("%s is starting the next game", PName(pid)));
-        }
-
-        /// <summary>lobby.gd:849-890 _tally.</summary>
-        void Tally(double dt)
-        {
-            var keys = Votes.Keys();
-            for (int i = 0; i < keys.Count; i++)
-                if (!Game.PlayersByPeer.ContainsKey(keys[i]))
-                    Votes.Remove(keys[i]);
-            Total = PlayerCount();
-            Voted = Votes.Count;
-            if (Votes.Count == 0)
-                Window = -1.0;
-            else if (Window < 0.0)
-            {
-                Window = VoteWindow;
-                if (Voted < Total)
-                    Game.Announce(GdFormat.F("Voting closes in %d s", (long)VoteWindow));
-            }
-            else
-                Window = Math.Max(Window - dt, 0.0);
-            bool closing = Total > 0 && (Voted >= Total || Window == 0.0 || _forced);
-            if (!closing)
-            {
-                Countdown = -1.0;
-                _leaderId = "";
-                _leaderRandom = false;
-                return;
-            }
-            if (Countdown < 0)
-            {
-                Countdown = VoteTime;
-                _leaderId = _forced && Votes.ContainsKey(_forcedBy) ? HostPick() : Winner();
-            }
-            Countdown -= dt;
-            if (Countdown > 0)
-                return;
-            Countdown = -1.0;
-            string pick = _leaderId;
-            LastResult = new GdDict<string, object?>
-            {
-                ["picked"] = pick, ["random"] = _leaderRandom, ["type"] = TypeOf(pick),
-                ["voted"] = (long)Voted, ["total"] = (long)Total, ["forced"] = _forced, ["window_left"] = Math.Round(Window, 1),
-            };
-            Votes.Clear();
-            _forced = false;
-            _forcedBy = 0;
-            Window = -1.0;
-            LastPlayed = pick;
-            Game.Roster.LogLine("Vote: " + GdJson.Stringify(LastResult));
-            ((GameSession)Game).RequestMode(pick);
-        }
-
-        /// <summary>lobby.gd:905-926 _winner: most votes; ties at random; a winning "random" rolls a game.</summary>
-        string Winner()
-        {
-            var counts = new GdDict<string, long>();
-            foreach (var kv in Votes)
-                counts[kv.Value] = (counts.TryGetValue(kv.Value, out var c) ? c : 0) + 1;
-            if (counts.Count == 0)
-                counts["random"] = 1;   // the host started it before anyone voted
-            long best = 0;
-            var tied = new List<string>();
-            foreach (var kv in counts)
-            {
-                if (kv.Value > best)
-                {
-                    best = kv.Value;
-                    tied.Clear();
-                    tied.Add(kv.Key);
-                }
-                else if (kv.Value == best)
-                    tied.Add(kv.Key);
-            }
-            var all = AllGames();
-            string win = tied.Count > 0 ? tied[(int)(Game.Rng.Randi() % (uint)tied.Count)] : (all.Count > 0 ? all[0] : "lobby");
-            _leaderRandom = win.StartsWith("random", StringComparison.Ordinal);
-            if (_leaderRandom)
-                win = RandomPick(FilterOf(win), PlayerCount());
-            return win;
-        }
-
-        /// <summary>lobby.gd:932-938 _host_pick.</summary>
-        string HostPick()
-        {
-            string win = Votes[_forcedBy];
-            _leaderRandom = win.StartsWith("random", StringComparison.Ordinal);
-            if (_leaderRandom)
-                win = RandomPick(FilterOf(win), PlayerCount());
-            return win;
-        }
+        void Tally(double dt) => Vote.Tally(dt);
     }
 }
