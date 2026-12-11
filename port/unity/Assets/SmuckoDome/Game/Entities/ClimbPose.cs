@@ -240,10 +240,12 @@ namespace SmuckoDome.Game.Entities
 
     /// <summary>
     /// P4-S-CLIMB-04 on a body: climb_pose.gd's tick (what you're on, from the static level: the climb volume under you,
-    /// the wall's distance, a mantle's ledge from two rays) and the per-frame pose. The Unity body is still the placeholder
-    /// capsule (no character rig yet: TODO-L2 models), so the pose drives four placeholder limbs (two segments each, two-bone
-    /// IK toward the solver's targets) that show only while you climb or mantle; with a rig the same targets go to its
-    /// bones. Every peer works it out from what it has (the body's climb / mantle flags, the drawn body, the level).
+    /// the wall's distance, a mantle's ledge from two rays) and the per-frame pose, after the animation (LateUpdate). With
+    /// the character rig (rig part c) the targets go onto its real bones (<see cref="RigIk"/>: two-bone IK, the body spins,
+    /// the feet; skeleton space through the rig's own transform, its build included) and the placeholder limbs are gone;
+    /// with no rig (nothing draws: labs, a dedicated server) the same maths runs on the rest skeleton's numbers so the
+    /// labs can read <see cref="Ends"/>, and four placeholder limbs show only if something draws. Every peer works it out
+    /// from what it has (the body's climb / mantle flags, the drawn body, the level).
     /// </summary>
     public sealed class ClimbPose : MonoBehaviour
     {
@@ -270,8 +272,9 @@ namespace SmuckoDome.Game.Entities
         System.Numerics.Quaternion Rot => Body.Rotation;
         Vec3 Feet => Body.DrawnPosition + new Vec3(0, -0.85f, 0);
 
-        public Vec3 ToSkel(Vec3 w) => ClimbPoseSolver.ToSkel(w, Feet, Rot);
-        public Vec3 FromSkel(Vec3 s) => ClimbPoseSolver.FromSkel(s, Feet, Rot);
+        CharacterRig? Rig => Body != null && Body.Rig != null && Body.Rig.Model != null ? Body.Rig : null;
+        public Vec3 ToSkel(Vec3 w) => Rig is CharacterRig r ? RigIk.ToSkel(r, w.ToUnity()) : ClimbPoseSolver.ToSkel(w, Feet, Rot);
+        public Vec3 FromSkel(Vec3 s) => Rig is CharacterRig r ? RigIk.ToWorld(r, s).ToGd() : ClimbPoseSolver.FromSkel(s, Feet, Rot);
 
         static bool Flags(PlayerBody b) => (b.NetFlags & ((1 << 30) | (1 << 29))) != 0;
 
@@ -360,6 +363,16 @@ namespace SmuckoDome.Game.Entities
             }
             Targets = r.Value.Targets;
             Ends = new Vec3[4];
+            if (Rig is CharacterRig rig)
+            {
+                // rig part (c): onto the real bones, after the animation, by the influence
+                Show(false);
+                RigIk.Apply(rig, Targets, S.Kind, S.Phase, S.T, S.Speed, S.LedgeY, Body.DrawnPosition.Y, S.Influence);
+                string[] ends = { "LeftHand", "RightHand", "LeftFoot", "RightFoot" };
+                for (int i = 0; i < 4; i++)
+                    Ends[i] = rig.Bone(ends[i]) is Transform tb ? tb.position.ToGd() : FromSkel(Targets[i]);
+                return;
+            }
             for (int i = 0; i < 4; i++)
             {
                 var root = ClimbPoseSolver.Roots[i];
@@ -374,12 +387,12 @@ namespace SmuckoDome.Game.Entities
             Show(show && Build.Draws);
         }
 
-        void Update()
+        void LateUpdate()
         {
             if (Body == null)
                 return;
             Tick();   // (Godot runs it on the physics tick; sessions step their own physics scene, so once a frame here)
-            Pose(Time.deltaTime);
+            Pose(Time.deltaTime);   // (after the Animation component's pose: a skeleton modifier)
         }
 
         void Limb(int i, int k, Vec3 a, Vec3 b)

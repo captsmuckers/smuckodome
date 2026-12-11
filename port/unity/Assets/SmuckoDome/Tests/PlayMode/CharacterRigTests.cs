@@ -94,6 +94,122 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>Rig part (c): climb_pose.gd's IK on the real bones (RigIk). The solver's wall targets (wall 0.42 m and
+        /// wall_0.00) go onto character-female-a's skeleton: each hand and foot reaches its target within 1 cm when it's
+        /// within reach, else stops at Godot's clamp (0.995 x the limb); elbows bend toward their pole; the toes point into
+        /// the wall; half influence lands between the animation and the pose. The PCLAB line is the reach check Godot's
+        /// climb sheet asked about: how far each limb falls short at wall_0.00.</summary>
+        [Test]
+        public void ClimbIkOnRealBones()
+        {
+            var rig = Make("character-female-a", out var root);
+            try
+            {
+                string[,] limbs = { { "LeftArm", "LeftForeArm", "LeftHand" }, { "RightArm", "RightForeArm", "RightHand" },
+                    { "LeftUpLeg", "LeftLeg", "LeftFoot" }, { "RightUpLeg", "RightLeg", "RightFoot" } };
+                var rest = new Dictionary<string, Quaternion>();
+                foreach (var n in RigIk.Bones)
+                    rest[n] = rig.Bone(n)!.localRotation;
+                void Reset()
+                {
+                    foreach (var kv in rest)
+                        rig.Bone(kv.Key)!.localRotation = kv.Value;
+                }
+                var report = new List<string>();
+                int clamped = 0;
+                foreach (double wall in new[] { 0.42, 0.0 })
+                foreach (double phase in new[] { 0.0, 0.25, 0.5, 0.75 })
+                {
+                    Reset();
+                    var S = new ClimbPoseSolver { Kind = ClimbPoseSolver.Wall, WallD = wall, Phase = phase };
+                    var T = S.WallTargets();
+                    // the reach each limb has, before the pose (rest lengths)
+                    var reach = new float[4];
+                    var rootsW = new Vector3[4];
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Vector3 a = rig.Bone(limbs[i, 0])!.position, b = rig.Bone(limbs[i, 1])!.position, c = rig.Bone(limbs[i, 2])!.position;
+                        reach[i] = ((b - a).magnitude + (c - b).magnitude) * 0.995f;
+                        rootsW[i] = a;
+                    }
+                    RigIk.Apply(rig, T, ClimbPoseSolver.Wall, phase, 0.0, 0.0, 0.0, 0.0, 1.0);
+                    var shorts = new List<string>();
+                    for (int i = 0; i < 4; i++)
+                    {
+                        var end = rig.Bone(limbs[i, 2])!.position;
+                        rootsW[i] = rig.Bone(limbs[i, 0])!.position;   // (the spins moved the shoulders / hips: the reach is from where they are now)
+                        var tgt = RigIk.ToWorld(rig, T[i]);
+                        float want = (tgt - rootsW[i]).magnitude;
+                        if (want <= reach[i])
+                            Assert.Less((end - tgt).magnitude, 0.01f, "limb " + i + " reaches its target at wall " + wall);
+                        else
+                        {
+                            clamped++;
+                            Assert.AreEqual(reach[i], (end - rootsW[i]).magnitude, 0.001f, "limb " + i + " stops at Godot's clamp (0.995 x the limb), toward the target");
+                            Assert.Greater(Vector3.Dot((end - rootsW[i]).normalized, (tgt - rootsW[i]).normalized), 0.999f);
+                        }
+                        shorts.Add(GdFormat.F("%.1f", (double)Mathf.Max(0f, want - reach[i]) * 100.0));
+                    }
+                    // skeleton +x is the character's left: the left hand (and its target) on the body's left (Unity -X in
+                    // the holder's space, as the rest skeleton's left leg)
+                    Assert.Less(rig.Holder.InverseTransformPoint(rig.Bone("LeftHand")!.position).x, 0f, "the left hand on the left");
+                    Assert.Greater(rig.Holder.InverseTransformPoint(rig.Bone("RightHand")!.position).x, 0f, "the right hand on the right");
+                    // elbows toward their pole (out and down); toes into the wall
+                    var la = rig.Bone("LeftArm")!.position;
+                    var lh = rig.Bone("LeftHand")!.position;
+                    var le = rig.Bone("LeftForeArm")!.position;
+                    var axis = (lh - la).normalized;
+                    var bend = (le - la) - axis * Vector3.Dot(le - la, axis);
+                    var pole = RigIk.Dir(rig, new System.Numerics.Vector3(1.0f, -0.8f, -0.4f));
+                    pole -= axis * Vector3.Dot(pole, axis);
+                    Assert.Greater(Vector3.Dot(bend.normalized, pole.normalized), 0.9f, "the left elbow bends toward its pole");
+                    var toes = (rig.Bone("LeftToes")!.position - rig.Bone("LeftFoot")!.position).normalized;
+                    Assert.Greater(Vector3.Dot(toes, RigIk.Dir(rig, new System.Numerics.Vector3(0, -0.35f, 1.0f))), 0.999f, "toes into the wall, a bit down");
+                    report.Add(GdFormat.F("wall %.2f ph %.2f short_cm [%s]", wall, phase, string.Join(", ", shorts)));
+                }
+                Assert.Greater(clamped, 0, "some limb reached past its length (the top of the stroke): the clamp was checked");
+                // the reach check over a whole stroke: each limb's worst shortfall (cm) at wall 0.42 and wall_0.00
+                foreach (double wall in new[] { 0.42, 0.0 })
+                {
+                    Reset();
+                    var worst = new double[4];
+                    var reachR = new float[4];
+                    var rootR = new Vector3[4];
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Vector3 a0 = rig.Bone(limbs[i, 0])!.position, b0 = rig.Bone(limbs[i, 1])!.position, c0 = rig.Bone(limbs[i, 2])!.position;
+                        reachR[i] = ((b0 - a0).magnitude + (c0 - b0).magnitude) * 0.995f;
+                        rootR[i] = a0;
+                    }
+                    for (int k = 0; k < 16; k++)
+                    {
+                        var Sk2 = new ClimbPoseSolver { Kind = ClimbPoseSolver.Wall, WallD = wall, Phase = k / 16.0 };
+                        var Tk = Sk2.WallTargets();
+                        for (int i = 0; i < 4; i++)
+                            worst[i] = System.Math.Max(worst[i], ((RigIk.ToWorld(rig, Tk[i]) - rootR[i]).magnitude - reachR[i]) * 100.0);
+                    }
+                    report.Add(GdFormat.F("stroke wall %.2f worst_short_cm [%.1f, %.1f, %.1f, %.1f]", wall, System.Math.Max(0, worst[0]), System.Math.Max(0, worst[1]), System.Math.Max(0, worst[2]), System.Math.Max(0, worst[3])));
+                }
+                // half influence: between the animation's pose (here the rest) and the IK
+                Reset();
+                var S2 = new ClimbPoseSolver { Kind = ClimbPoseSolver.Wall, WallD = 0.42, Phase = 0.25 };
+                var T2 = S2.WallTargets();
+                var hand0 = rig.Bone("LeftHand")!.position;
+                RigIk.Apply(rig, T2, ClimbPoseSolver.Wall, 0.25, 0.0, 0.0, 0.0, 0.0, 1.0);
+                var hand1 = rig.Bone("LeftHand")!.position;
+                Reset();
+                RigIk.Apply(rig, T2, ClimbPoseSolver.Wall, 0.25, 0.0, 0.0, 0.0, 0.0, 0.5);
+                var handH = rig.Bone("LeftHand")!.position;
+                float f = Vector3.Dot(handH - hand0, hand1 - hand0) / (hand1 - hand0).sqrMagnitude;
+                Assert.That(f, Is.InRange(0.2f, 0.8f), "half influence: the hand partway");
+                Debug.Log("PCLAB rig_climb_ik " + string.Join(" | ", report) + GdFormat.F(" | half_influence %.2f", (double)f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
         [Test]
         public void PlayerAnimDrivesTheClips()
         {
