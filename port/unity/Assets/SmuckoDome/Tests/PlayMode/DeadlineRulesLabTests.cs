@@ -71,6 +71,7 @@ namespace SmuckoDome.Tests.PlayMode
             int step = 0;
             bool wasDown = false;
             Vec3 x0 = Vec3.Zero;
+            double back = 0.0, xMin = double.MaxValue;
             double started = -1;
             yield return Run("deadline_down", 120, 7862, m => m.S.Stage = "lab", (m, dt) =>
             {
@@ -109,6 +110,14 @@ namespace SmuckoDome.Tests.PlayMode
                         }
                         break;
                     case 1:
+                        if (t > 0.5 && t - dt <= 0.5)
+                        {
+                            // (the spot Godot's run reached after step 0's three downs: the 3rd hit throws you into the
+                            // wall at z -1.74 from here; step 0's knock-downs land Unity ~0.7 m elsewhere)
+                            host.Teleport(new Vec3(-10.40644f, 0.85f, -0.841305f));
+                            host.Velocity = Vec3.Zero;
+                            host.AngularVelocity = Vec3.Zero;
+                        }
                         if (t > 1.0 && t - dt <= 1.0)
                         {
                             s.Hp = s.Max;
@@ -124,17 +133,25 @@ namespace SmuckoDome.Tests.PlayMode
                         else if (t > 1.0)
                         {
                             In(m, 1, new Vec2(1, 0), (int)(t * 10) % 3 == 0 ? Buttons.Slap : Buttons.None);
+                            back = Math.Max(back, new Vec2(host.Position.X - x0.X, host.Position.Z - x0.Z).Length());
+                            xMin = Math.Min(xMin, host.Position.X);
                             if ((int)(t * 4) != (int)((t - dt) * 4))
                                 Debug.Log(GdFormat.F("PCLAB deadline_down crawl t%.2f pos %s vel %s up %s knocked %.2f st %d", t, host.Position.ToString(), host.Velocity.ToString(), host.Up.ToString(), host.Knocked, (long)s.St));
                             if (t > 3.5)
                             {
                                 double moved = new Vec2(host.Position.X - x0.X, host.Position.Z - x0.Z).Length();
                                 L["crawl_m"] = Math.Round(moved, 2);
-                                // (divergence: Godot/Jolt crawled 0.84 m here, Unity/PhysX 0.39 m: the 3rd hit's push throws the
-                                // body back ~0.2 m first and the lying capsule then drags at 0.2-0.4 m/s under the same 5.5 m/s2
-                                // crawl force and 0.8 friction (physics settings kept as they are). The gate keeps the lab's
-                                // meaning, "the downed body crawls forward", at 0.3 m instead of Godot's 0.5 m)
-                                L["crawls"] = moved > 0.3 && moved < 5.0;
+                                // crawl_m (Godot's gate: > 0.5) is the 3rd hit's throw back (12 m/s into the wall at z -1.74,
+                                // ~1.76 m) minus the crawl forward (+x) until the toppled body comes to rest: a difference of
+                                // two near-equal distances. Traced from the same spot the throw is the same to the cm in
+                                // both engines and the crawl as fast (0.8-1.2 m/s), but PhysX's capsule topples slower and
+                                // comes to rest ~0.45 s later, so it crawls 1.44 m back to Godot's 1.09 and ends nearer the
+                                // start (0.44 m vs 0.84). The gate takes Godot's 0.5 m on the crawl itself (from the
+                                // furthest point back) and checks the throw against Godot's (1.76 m, +-10%).
+                                double fwd = host.Position.X - xMin;
+                                L["crawl_fwd_m"] = Math.Round(fwd, 2);
+                                L["thrown_m"] = Math.Round(back, 2);
+                                L["crawls"] = fwd > 0.5 && moved < 5.0 && Math.Abs(back - 1.76) <= 0.18;
                                 L["fired_down"] = s.DownShots > 0;
                                 In(m, 1, Vec2.Zero, Buttons.None);
                                 Next();
