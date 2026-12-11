@@ -97,6 +97,15 @@ namespace SmuckoDome.Modes.TowerWars
                     }
                     break;
                 case "tltw_net":
+                    if (_labClk > 1.0 && _labPhase == 0)
+                    {
+                        // (Godot runs this lab at pace 2; PlayMode labs run at pace 1, so like ltw_net: 5:00 in, money to send)
+                        _labPhase = 1;
+                        m.Clock = 300.0;
+                        foreach (var sl in m.Slots)
+                            if (sl != null)
+                                sl.Gold = 1500.0;
+                    }
                     if (_labClk < 20.0)
                         NetBytes = 0;
                     else if (_labClk >= 80.0)
@@ -106,7 +115,9 @@ namespace SmuckoDome.Modes.TowerWars
                         LabM["towers"] = (long)m.Towers.Count;
                         LabM["state_max"] = (long)StateMaxSeen;
                         LabM["snap_max"] = (long)SnapMax;
-                        LabM["ok"] = m.Creeps.Count > 10 && GdVar.Int(LabM["bytes_s"]) < 11000 && StateMaxSeen > 0 && StateMaxSeen < StateMax && SnapMax < StateMax;
+                        LabM["peak_pests"] = (long)m.PeakCreeps;
+                        // (Godot: pests alive at the end > 10, at pace 2; at pace 1 the bots' mazes clear them, so the peak)
+                        LabM["ok"] = m.PeakCreeps > 10 && GdVar.Int(LabM["bytes_s"]) < 11000 && StateMaxSeen > 0 && StateMaxSeen < StateMax && SnapMax < StateMax;
                         Finish();
                     }
                     break;

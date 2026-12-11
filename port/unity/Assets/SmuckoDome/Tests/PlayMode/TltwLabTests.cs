@@ -63,7 +63,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         [UnityTest, Category("Slow")]
         public IEnumerator TltwNet() => Run("tltw_net", 85, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
-            "bytes_s 5460, pests 63, towers 39, state_max 680, snap_max 748 (Godot pace 2), ok");
+            "bytes_s 5460, pests 63, towers 39, state_max 680, snap_max 748 (Godot pace 2; here pace 1 from 5:00 with 1,500 gold a lot, the peak pests asserted), ok");
 
         /// <summary>A whole 3v3 bot match at pace 1 (Godot runs pace 2): a winner by flamingos.</summary>
         [UnityTest, Category("Slow")]
