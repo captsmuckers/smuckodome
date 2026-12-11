@@ -26,6 +26,9 @@ namespace SmuckoDome.Game.Camera
     {
         public GameSession Session = null!;
         public UnityEngine.Camera Cam = null!;
+        /// <summary>Camera3D h_offset / v_offset: a shake the mode sets (metres along the camera's own right / up, applied
+        /// after the rig places it; LunchFeel).</summary>
+        public UnityEngine.Vector2 ShakeOffset;
         public float Yaw { get; set; }
         public float PitchDeg { get; set; } = -22f;
         public float Distance { get; set; } = 7.5f;
@@ -258,6 +261,8 @@ namespace SmuckoDome.Game.Camera
             _camPos = armOrigin + bz * ArmLength;
             _camRot = basis;
             Cam.transform.SetPositionAndRotation(_camPos.ToUnity(), _camRot.ToUnity());
+            if (ShakeOffset != UnityEngine.Vector2.zero)
+                Cam.transform.position += Cam.transform.right * ShakeOffset.x + Cam.transform.up * ShakeOffset.y;
         }
     }
 }
