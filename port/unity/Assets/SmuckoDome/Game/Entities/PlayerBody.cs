@@ -397,6 +397,7 @@ namespace SmuckoDome.Game.Entities
             if (SeatedIn != null)
             {
                 SeatedStep(pressed);   // (player.gd:360-381: seated, the vehicle poses you)
+                SendHand();   // (player.gd:381)
                 return;
             }
 
@@ -504,6 +505,7 @@ namespace SmuckoDome.Game.Entities
                 _pkRise = false;
             }
             HandsStep(inp, hasInput, b, pressed, dt);
+            SendHand();   // (player.gd:587: the holder's screen hears what the hands are doing)
         }
 
         /// <summary>player.gd:626-647 _edges: presses this tick from the press counters (or the plain edge).</summary>

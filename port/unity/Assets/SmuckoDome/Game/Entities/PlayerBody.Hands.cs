@@ -91,6 +91,8 @@ namespace SmuckoDome.Game.Entities
             public Quat Rot = Quat.Identity;
             public bool Ok;
             public string Why = "";
+            /// <summary>The carried thing's box in its own frame (place_plan's "box": the ghost's size).</summary>
+            public SmuckoDome.Core.Gd.Aabb Box;
         }
 
         public int Grabbers => GrabbersOf(this);
@@ -490,6 +492,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary>player.gd:786-797 _feedback (the word on the owner's screen comes with the HUD; kept in FbLog).</summary>
         void Feedback(string word)
         {
+            if (PeerId == Game.Net.MyId)
+                Fx?.Flash();   // (player.gd:810: a bonk on red pulses the ghost; a remote client's needs the _c_feedback message)
             FbLog.Add(word);
             FbN += 1;
             if (FbLog.Count > 64)
@@ -1085,7 +1089,7 @@ namespace SmuckoDome.Game.Entities
                     }
                 }
             }
-            return new Plan { Pos = rest - off + Vec3.UnitY * 0.02f, Rot = basis, Ok = ok, Why = ok ? "" : why };
+            return new Plan { Pos = rest - off + Vec3.UnitY * 0.02f, Rot = basis, Ok = ok, Why = ok ? "" : why, Box = box };
         }
 
         /// <summary>player.gd:1940-1948 put_down.</summary>

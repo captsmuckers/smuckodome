@@ -178,4 +178,53 @@ namespace SmuckoDome.Game
         public void Write(NetWriter w) { w.String(Ev); w.Float(Pos.X); w.Float(Pos.Y); w.Float(Pos.Z); w.Float(Size); w.Float(Pitch); w.Bool(Ui); }
         public void Read(NetReader r) { Ev = r.String(); Pos = new Vec3(r.Float(), r.Float(), r.Float()); Size = r.Float(); Pitch = r.Float(); Ui = r.Bool(); }
     }
+
+    /// <summary>
+    /// player.gd:2045-2092 _c_hand (P4-S-AIM-03): what the holder's hands are doing, for their own screen. gm the grab mode
+    /// (0 = not holding); mash: someone holds you (how far you've wriggled, -1 = not held); ho: hold-to-hang-on only; the
+    /// throw ARC while winding up (p0, v0, the landing, the charge 0..1); the place GHOST for a tap (the plan's spot and
+    /// turn, the carried thing's box in its own frame, ok, and why not). Server to that player, ~20 times a second
+    /// (unreliable ordered); one "off" when the hands go empty.
+    /// </summary>
+    public sealed class HandMsg : INetMessage
+    {
+        public int Gm;
+        public float Mash = -1f;
+        public bool Ho, HasArc, HasGhost, GhostOk;
+        public Vec3 ArcP0, ArcV0, ArcLand;
+        public float ArcC;
+        public Vec3 GhostPos, BoxPos, BoxSize;
+        public System.Numerics.Quaternion GhostRot = System.Numerics.Quaternion.Identity;
+        public string Why = "";
+
+        public HandMsg Copy() => (HandMsg)MemberwiseClone();
+
+        public void Write(NetWriter w)
+        {
+            w.VarInt(Gm); w.Float(Mash); w.Bool(Ho);
+            w.Bool(HasArc);
+            if (HasArc) { w.Vec3(ArcP0); w.Vec3(ArcV0); w.Vec3(ArcLand); w.Float(ArcC); }
+            w.Bool(HasGhost);
+            if (HasGhost)
+            {
+                w.Vec3(GhostPos); w.Float(GhostRot.X); w.Float(GhostRot.Y); w.Float(GhostRot.Z); w.Float(GhostRot.W);
+                w.Vec3(BoxPos); w.Vec3(BoxSize); w.Bool(GhostOk); w.String(Why);
+            }
+        }
+
+        public void Read(NetReader r)
+        {
+            Gm = (int)r.VarInt(); Mash = r.Float(); Ho = r.Bool();
+            HasArc = r.Bool();
+            if (HasArc) { ArcP0 = r.Vec3(); ArcV0 = r.Vec3(); ArcLand = r.Vec3(); ArcC = r.Float(); }
+            HasGhost = r.Bool();
+            if (HasGhost)
+            {
+                GhostPos = r.Vec3(); GhostRot = new System.Numerics.Quaternion(r.Float(), r.Float(), r.Float(), r.Float());
+                BoxPos = r.Vec3(); BoxSize = r.Vec3(); GhostOk = r.Bool(); Why = r.String();
+            }
+            else
+                Why = "";
+        }
+    }
 }

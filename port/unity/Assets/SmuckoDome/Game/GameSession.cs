@@ -118,6 +118,7 @@ namespace SmuckoDome.Game
                 _subs.Add(net.OnClient<PrematchHudMsg>(m => { LastPrematch = m; State = m.State; }));
                 _subs.Add(net.OnClient<AnnounceMsg>(m => Announced?.Invoke(m.Text, m.Big)));
                 _subs.Add(net.OnClient<ModeHudMsg>(m => { LastHud = m.H; HudGot++; }));
+                _subs.Add(net.OnClient<HandMsg>(m => OnHand(m.Copy())));   // (player.gd _c_hand: my own body's hands; the facade reuses m)
                 _subs.Add(net.OnClient<SfxMsg>(m => { if (m.Ui) Audio.AudioSystem.Ui(m.Ev, m.Size); else Audio.AudioSystem.At(m.Ev, m.Pos, m.Size, m.Pitch); }));
                 _subs.Add(net.OnClient<TeamsMsg>(m => { foreach (var (p, t) in m.T) ClTeams[p] = t; ApplyClTeams(); }));
                 _subs.Add(net.OnClient<CardMsg>(m => { LastCard = m; State = "results"; CardShown?.Invoke(m); }));
@@ -151,6 +152,14 @@ namespace SmuckoDome.Game
             net.Register<TeamsMsg>(MessageIds.Teams);
             Economy.WalletNet.RegisterMessages(net);
             net.Register<SfxMsg>(MessageIds.Sfx);
+            net.Register<HandMsg>(MessageIds.Hand);
+        }
+
+        /// <summary>player.gd _c_hand on this client: my own body's hands (P4-S-AIM-03).</summary>
+        void OnHand(HandMsg m)
+        {
+            if (PlayersByPeer.TryGetValue(_net.MyId, out var p) && p is PlayerBody pb && pb.Valid)
+                pb.ShowHand(m);
         }
 
         /// <summary>Add an entity kind (game.gd:19-24 KINDS). "prop" is built in; "player" arrives with PlayerBody.</summary>
