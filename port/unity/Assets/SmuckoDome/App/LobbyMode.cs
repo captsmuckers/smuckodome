@@ -24,8 +24,9 @@ namespace SmuckoDome.App
     /// golden yard_vote): cast, names and LENGTH / player-range tags, TOWER WARS types, filters and Random votes, Start
     /// now, the 20 s window and 5 s countdown, the winner. The list is Godot's GAMES plus every other mode this build
     /// registers (as add-on rows from its META), limited to what the build has (YardVote.Installed).
-    /// Still to come (PHASE4 6.1): the vote menu UI (P4-YARD-07), the BOTS box (09), hats and the Hall of Fame text
-    /// (16), the MIRROR button and shop (17), the balloon lift / paint / rockets on the kinematic player (13), the casino.
+    /// The BOTS ON/OFF box is App/Yard/BotsBoard (P4-YARD-09); the vote menu is Game/UI/VoteMenu (P4-YARD-07).
+    /// Still to come (PHASE4 6.1): hats and the Hall of Fame text (16), the MIRROR button and shop (17), the paint
+    /// marker (13), the casino.
     /// </summary>
     public sealed class LobbyMode : ModeBase
     {
@@ -34,7 +35,21 @@ namespace SmuckoDome.App
         public const double VoteWindow = YardVote.VoteWindow;
 
         /// <summary>The vote (Core); made on first use (it needs the session's room and random).</summary>
-        public YardVote Vote => _vote ??= MakeVote();
+        public YardVote Vote
+        {
+            get
+            {
+                var v = _vote ??= MakeVote();
+                v.BotsOn = BotsOn;   // (the BOTS box's setting, Roster.BotsMode; clients have the server's copy)
+                return v;
+            }
+        }
+
+        /// <summary>BOTS ON / OFF (bots.gd on(): the server's setting).</summary>
+        public bool BotsOn => !(Game.Roster is Roster ro) || ro.BotsMode != "off";
+
+        /// <summary>P4-YARD-09: the BOTS box beside the spawn.</summary>
+        public SmuckoDome.App.Yard.BotsBoard? Bots;
         YardVote? _vote;
 
         /// <summary>lobby.gd:42 last_played (static: survives the yard being rebuilt).</summary>
@@ -69,6 +84,8 @@ namespace SmuckoDome.App
         /// <summary>lobby.gd:75-154 build_static.</summary>
         public override void BuildStatic()
         {
+            Bots = new SmuckoDome.App.Yard.BotsBoard(Game, WorldBtns);
+            Bots.Build(transform);
             YardLayout.Build(this);
             World = new YardWorld(this);
             Courts = new Courts(this, World);
@@ -109,6 +126,7 @@ namespace SmuckoDome.App
                 Game.Spawn("prop", new Vec3(-8 + i * 1.5f, 0.4f, 15), 0f, Data(new GdDict<string, object?> {
                     ["parts"] = new List<object?> { body, head, hat }, ["mass"] = 3.0, ["fragility"] = 0.0 }));
             }
+            Bots?.ServerStart();
         }
 
         static SpawnData Data(GdDict<string, object?> d) => new SpawnData { Values = d };
@@ -139,6 +157,7 @@ namespace SmuckoDome.App
         {
             base.ServerTick(dt);
             Clock += dt;
+            Bots?.Tick(dt);
             Tally(dt);
             foreach (var pt in _parts)
                 pt.Tick(dt);
@@ -285,8 +304,7 @@ namespace SmuckoDome.App
                     Players = m != null ? new[] { m.MinPlayers, m.MaxPlayers } : null, Quick = m?.Quick ?? false,
                 });
             }
-            // BOTS ON: the yard's BOTS box (bots_board.gd) is not ported yet; the slice plays with bots on.
-            return new YardVote(new Room(this), Game.Rng, addOns) { BotsOn = true, Installed = Reg.Has };
+            return new YardVote(new Room(this), Game.Rng, addOns) { BotsOn = BotsOn, Installed = Reg.Has };
         }
 
         /// <summary>The yard as the vote sees it: bodies, roster, host, announce / log / load.</summary>

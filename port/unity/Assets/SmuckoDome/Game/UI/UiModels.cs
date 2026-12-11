@@ -247,32 +247,6 @@ namespace SmuckoDome.Game.UI
         }
     }
 
-    /// <summary>The yard's VOTE board (vote_menu.gd, the slice's version): a tile per game, my vote, the host's START NOW.</summary>
-    public sealed class VoteBoardModel
-    {
-        public sealed class Tile { public string Id = "", Name = "", Type = "", Players = ""; public bool Mine; }
-        public List<Tile> Tiles = new List<Tile>();
-        public bool StartNow;
-
-        public static VoteBoardModel From(IModeRegistry reg, string myVote, bool host)
-        {
-            var m = new VoteBoardModel { StartNow = host };
-            foreach (var id in reg.Ids)
-            {
-                if (id == "lobby" || id == "template")
-                    continue;
-                var meta = reg.MetaOf(id);
-                m.Tiles.Add(new Tile
-                {
-                    Id = id, Name = meta?.Name ?? id.ToUpperInvariant(), Type = meta?.Type ?? "",
-                    Players = meta != null ? GdFormat.F("%d-%d", (long)meta.MinPlayers, (long)meta.MaxPlayers) : "", Mine = id == myVote,
-                });
-            }
-            m.Tiles.Add(new Tile { Id = "random", Name = "RANDOM", Mine = myVote == "random" });
-            return m;
-        }
-    }
-
     /// <summary>game.gd:416-419 / hud.gd:737 the end-match vote as the HUD carries it ("endvote" + its line).</summary>
     public sealed class EndVoteModel
     {

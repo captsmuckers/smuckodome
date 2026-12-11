@@ -378,47 +378,6 @@ namespace SmuckoDome.Game.UI
         }
     }
 
-    /// <summary>The yard's VOTE board (vote_menu.gd, the slice's version): a tile per game, START NOW for the host.</summary>
-    public sealed class VoteBoard
-    {
-        public readonly VisualElement Root;
-        public Action<string, bool>? Vote;
-        readonly VisualElement _tiles;
-        readonly Button _startNow;
-        string _sig = "-";
-        string _mine = "";
-
-        public VoteBoard()
-        {
-            Root = S.Card(new Color(0.08f, 0.06f, 0.14f, 0.85f), 12, 3, "vote");
-            Root.style.position = Position.Absolute;
-            Root.style.right = 10;
-            Root.style.top = 10;
-            Root.style.width = 340;
-            Root.Add(S.Text("VOTE: the next game", 20, S.Cream));
-            Root.Add(_tiles = new VisualElement { name = "tiles" });
-            Root.Add(_startNow = S.Btn("START NOW (host)", S.Orange, Color.white, () => Vote?.Invoke(_mine, true), 16, "start_now"));
-        }
-
-        public void Set(VoteBoardModel m)
-        {
-            string sig = "";
-            foreach (var t in m.Tiles) sig += t.Id + (t.Mine ? "*" : "") + ";";
-            if (sig != _sig)
-            {
-                _sig = sig;
-                _tiles.Clear();
-                foreach (var t in m.Tiles)
-                {
-                    var tt = t;
-                    if (t.Mine) _mine = t.Id;
-                    _tiles.Add(S.Btn((t.Mine ? "> " : "") + t.Name, t.Mine ? S.Yellow : S.Paper, S.Ink, () => Vote?.Invoke(tt.Id, false), 16, "tile_" + t.Id));
-                }
-            }
-            S.Show(_startNow, m.StartNow);
-        }
-    }
-
     /// <summary>S-UI-03, the UI half (hud.gd:212-276 set_prompt / fill_chips / _key_cap): the bottom prompt as chips: key
     /// caps "[E]" and the short words after them; above it, a world button's name while one is under the crosshair.</summary>
     public sealed class PromptBar

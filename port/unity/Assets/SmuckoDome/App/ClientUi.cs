@@ -32,12 +32,12 @@ namespace SmuckoDome.App
         {
             Ui = SmuckoDome.Game.UI.UiRoot.Create(transform);
             Ui.Prematch.Ask = what => Session.AskPrematch(what);
-            Ui.Vote.Vote = (id, start) =>
-            {
-                if (!start)
-                    _myVote = id;
-                SendVote(id, start);
-            };
+            Ui.Vote.Cast = id => { _myVote = id; SendVote(id, false); };
+            Ui.Vote.StartNow = id => SendVote(id, true);
+            Ui.Vote.Close = () => Ui.Vote.Hide();
+            Ui.Vote.ColorOf = VoterColor;
+            Ui.Vote.Fill = s => SmuckoDome.Game.UI.PromptText.Fill(s, SmuckoDome.Game.Input.InputDevices.UsingPad);
+            Session.UiBlocking = () => Ui != null && Ui.Vote.IsOpen;
             Session.Announced += (t, big) => Ui.Hud.Announce(t, big);
             Session.Announced += (t, big) =>
             {
@@ -61,16 +61,21 @@ namespace SmuckoDome.App
             }
             MusicTick();
             var kb = Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame)
+            bool voteOpen = Ui != null && Ui.Vote.IsOpen;
+            if (voteOpen && kb != null && (kb.vKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame))
+                Ui!.Vote.Hide();   // hud.gd:983-987: vote / menu / cancel close the vote menu
+            else if (kb != null && kb.escapeKey.wasPressedThisFrame)
                 _menu = !_menu;
-            if (kb != null && kb.vKey.wasPressedThisFrame && Session.State == "intro")
+            else if (kb != null && kb.vKey.wasPressedThisFrame && Session.ModeId == "lobby" && Session.State != "intro" && Ui != null)
+                OpenVote();   // hud.gd:996-998
+            else if (kb != null && kb.vKey.wasPressedThisFrame && Session.State == "intro")
                 Session.AskPrematch("ready");
             else if (kb != null && kb.vKey.wasPressedThisFrame && Session.State == "play" && SmuckoDome.Game.UI.EndVoteModel.From(Session.LastHud).On
                 && !(Session.PrematchN?.Clock.Practicing ?? false))
                 Session.AskEndMatch();   // game.gd:481: in a match, Vote agrees to the BACK TO THE YARD vote
             if (kb != null && kb.tabKey.wasPressedThisFrame)
                 _free = !_free;
-            bool wantFree = _menu || _free || (Panel && Session.State != "play") || (Session.ModeId == "lobby" && _free)
+            bool wantFree = _menu || _free || (Ui != null && Ui.Vote.IsOpen) || (Panel && Session.State != "play") || (Session.ModeId == "lobby" && _free)
                 || (Session.Mode != null && Session.Mode.CursorMode && Session.State == "play");
             if (!wantFree && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && Application.isFocused)
                 Cursor.lockState = CursorLockMode.Locked;
@@ -121,10 +126,7 @@ namespace SmuckoDome.App
             if (screen)
                 Ui.Prematch.Set(SmuckoDome.Game.UI.PrematchModel.From(h, true, Session.ModeId, Session.Modes, mode, me, Session.Roster.IAmHost, false, NameOf));
             Ui.Practice.Set(SmuckoDome.Game.UI.PracticeModel.From(Session.State == "play" ? h : new SmuckoDome.Core.Gd.GdDict<string, object?>(), me));
-            bool vote = Session.ModeId == "lobby" && !_menu && Cursor.lockState != CursorLockMode.Locked;
-            SmuckoDome.Game.UI.UiStyle.Show(Ui.Vote.Root, vote);
-            if (vote)
-                Ui.Vote.Set(SmuckoDome.Game.UI.VoteBoardModel.From(Session.Modes, _myVote, Session.Roster.IAmHost));
+            VoteTick();
         }
 
         bool _free;
@@ -190,8 +192,7 @@ namespace SmuckoDome.App
                 Ready(w, h);
             else if (Session.ModeId == "lobby" && Ui == null)
                 Vote(w, h);
-            else if (Session.ModeId == "lobby" && Cursor.lockState == CursorLockMode.Locked)
-                GUI.Label(new Rect(w - 330, 10, 320, 30), "Tab: the VOTE board", _mid);
+
         }
 
         /// <summary>Hold Tab: the how-to-play card (hud.gd:945-961; not on the results card or the pre-round intro).</summary>
@@ -264,12 +265,81 @@ namespace SmuckoDome.App
             GUILayout.EndArea();
         }
 
+        /// <summary>P4-YARD-07: the vote menu's model, made from the yard's vote list when it first opens.</summary>
+        void OpenVote()
+        {
+            if (Ui == null || !(Session.Mode is LobbyMode lm))
+                return;
+            if (Ui.Vote.M == null || _voteFor != lm)
+            {
+                _voteFor = lm;
+                Ui.Vote.Bind(new SmuckoDome.Game.UI.VoteMenuModel(lm.Vote, MetaCard));
+            }
+            VoteTick();
+            Ui.Vote.Open();
+        }
+
+        LobbyMode? _voteFor;
+
+        SmuckoDome.Core.Modes.IntroCard? MetaCard(string id)
+        {
+            var m = Session.Modes.MetaOf(id);
+            if (m == null)
+                return null;
+            return new SmuckoDome.Core.Modes.IntroCard { Goal = m.Card.Goal, How = m.Card.How, Tip = m.Card.Tip, Team = m.Card.Team };
+        }
+
+        /// <summary>hud.gd:737-743 set_hud: the server's "votes" feed the menu; a HUD without them closes it.</summary>
+        void VoteTick()
+        {
+            if (Ui == null)
+                return;
+            var h = Session.LastHud;
+            var m = Ui.Vote.M;
+            bool inYard = Session.ModeId == "lobby" && Session.Mode is LobbyMode lm && lm == _voteFor;
+            if (!inYard)
+            {
+                if (Ui.Vote.IsOpen)
+                    Ui.Vote.Hide();
+                return;
+            }
+            if (m == null)
+                return;
+            m.Humans = Math.Max(1, Session.Roster.Players.Count);
+            m.Host = Session.Roster.IAmHost;
+            if (h != null && h.Extra.TryGetValue("votes", out var vo) && vo is SmuckoDome.Core.Gd.GdDict<string, object?> vd)
+            {
+                var by = new SmuckoDome.Core.Gd.GdDict<string, List<string>>();
+                foreach (var kv in vd)
+                {
+                    var names = new List<string>();
+                    if (kv.Value is System.Collections.IList l)
+                        foreach (var n in l) names.Add(n?.ToString() ?? "");
+                    by[kv.Key] = names;
+                }
+                string voted = h.Extra.TryGetValue("voted", out var v) ? v?.ToString() ?? "" : (h.Lines.Count > 1 ? h.Lines[1] : "");
+                string center = h.Center ?? "";
+                string me = Session.Roster.Players.TryGetValue(Session.Net.MyId, out var e) ? e.Name : "";
+                m.ShowVotes(by, voted + (center != "" ? "   " + center : ""), me);
+            }
+            if (Ui.Vote.IsOpen)
+                Ui.Vote.Paint();
+        }
+
+        Color VoterColor(string name)
+        {
+            foreach (var kv in Session.Roster.Players)
+                if (kv.Value.Name == name)
+                    return SmuckoDome.Game.UI.UiStyle.Of(kv.Value.Color);
+            return SmuckoDome.Game.UI.UiStyle.Blue;
+        }
+
         void SendVote(string id, bool start)
         {
             if (Session.IsServer && Session.Mode is LobbyMode lm)
             {
-                if (start) lm.StartNowBy(1, id);
-                else lm.Cast(1, id);
+                if (start) lm.StartNowBy(Session.Net.MyId, id);
+                else lm.Cast(Session.Net.MyId, id);
             }
             else
                 Session.Net.ToServer(new VoteMsg { Id = id, Start = start }, Delivery.Reliable);

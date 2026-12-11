@@ -285,7 +285,7 @@ namespace SmuckoDome.Game
                 f.Seq = _net.Tick;
             }
             else
-                f = Sampler!.Sample(RigImpl, Mode, false, false, _net.Tick);
+                f = Sampler!.Sample(RigImpl, Mode, UiBlocking?.Invoke() ?? false, false, _net.Tick);
             ButtonsLocal(f);
             if (_net.IsServer)
             {
@@ -1006,6 +1006,8 @@ namespace SmuckoDome.Game
         public IModeRegistry Modes => _modes;
         /// <summary>The session's own PhysX scene (the kinematic mover casts against it).</summary>
         public PhysicsScene PhysicsScene => _phys;
+        /// <summary>hud.gd:436-438 blocking(): a menu is open (the vote menu), so the game sends no movement.</summary>
+        public Func<bool>? UiBlocking;
         public Bots.IBotDriver Bots => throw new NotImplementedException("bots: phase 2 step 9");
         /// <summary>game.gd:1120-1130 announce: everyone's screen (the host's own too) and the log.</summary>
         public void Announce(string text, bool big = false)

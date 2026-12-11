@@ -147,24 +147,6 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         /// <summary>The yard's VOTE board: a tile per game (the META names) and RANDOM, my vote marked, START NOW for the host.</summary>
-        [Test]
-        public void VoteBoardTiles()
-        {
-            var reg = new ModeRegistry();
-            var m = VoteBoardModel.From(reg, "paintball", true);
-            var v = new VoteBoard();
-            v.Set(m);
-            var pb = m.Tiles.Find(t => t.Id == "paintball");
-            Debug.Log(GdFormat.F("PCLAB ui_vote tiles %d first '%s' paintball '%s'", (long)m.Tiles.Count, m.Tiles[0].Name, pb?.Name ?? "-"));
-            Assert.IsNotNull(pb);
-            Assert.AreEqual("BACKYARD PAINTBALL", pb!.Name);
-            Assert.IsTrue(pb.Mine);
-            Assert.AreEqual("> BACKYARD PAINTBALL", v.Root.Q<Button>("tile_paintball").text);
-            Assert.AreEqual("RANDOM", m.Tiles[m.Tiles.Count - 1].Name);
-            Assert.IsNull(m.Tiles.Find(t => t.Id == "lobby"));
-            Assert.IsTrue(UiStyle.Shown(v.Root.Q("start_now")));
-        }
-
         /// <summary>hud.gd: the HUD view shows HudData (title, clock, lines, center, chips, bars) and announcements.</summary>
         [Test]
         public void HudScreenShows()

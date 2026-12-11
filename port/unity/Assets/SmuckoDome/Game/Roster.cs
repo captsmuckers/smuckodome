@@ -222,6 +222,28 @@ namespace SmuckoDome.Game
             }
         }
 
+        /// <summary>
+        /// net.gd:450-461 set_bots_mode_by (server): pid asks for BOTS "on" / "off". Only the host, or the listen
+        /// server's own player. Returns "" when done, else why not ("value" / "host"). Logged on a change; everyone
+        /// gets the setting (_bcast_bots_mode).
+        /// </summary>
+        public string SetBotsModeBy(int pid, string m)
+        {
+            if (m != "on" && m != "off")
+                return "value";
+            if (!(IsHost(pid) || (pid == 1 && !Dedicated)))
+                return "host";
+            string was = BotsMode;
+            BotsMode = m;
+            if (was != BotsMode)
+                LogLine(GdFormat.F("Bots %s (%s)", BotsMode, Players.TryGetValue(pid, out var e) ? e.Name : "?"));
+            _botsOut.Mode = BotsMode;
+            foreach (int p in _audience)
+                if (p != 1)
+                    _net.ToPeer(p, _botsOut, Delivery.Reliable);
+            return "";
+        }
+
         /// <summary>net.gd:344-349 _sync: the roster and BOTS mode to every registered peer but 1.</summary>
         void Sync()
         {
