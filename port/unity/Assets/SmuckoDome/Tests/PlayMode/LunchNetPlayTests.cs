@@ -178,6 +178,7 @@ namespace SmuckoDome.Tests.PlayMode
                 M["ping"] = sm.PingsIn[0].Why;
                 Assert.AreEqual("here", sm.PingsIn[0].Why, "open ground: a HERE ping");
                 yield return srv.UntilTicks(() => cl.ClRelays.Get("ping", 0) >= 1, 3, "her own ping back (_c_ping to each person on the team)");
+                Assert.AreEqual(1, cl.WorldFx!.PingsLive, "it shows on her screen (LW-37's ping marker)");
                 Assert.IsTrue(seen.Contains("callout") && seen.Contains("hit"), "the client hook (LW-32..38) gets them");
                 Assert.AreEqual(1, sm.Relays.Get("callout", 0), "the server still counts them (the labs read Relays)");
                 // the toy stream

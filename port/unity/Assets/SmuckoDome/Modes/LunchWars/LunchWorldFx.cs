@@ -67,10 +67,61 @@ namespace SmuckoDome.Modes.LunchWars
                 M.ClientFx -= OnFx;
         }
 
+        // ------------------------------------------------------------------ pings (lunch_ui.gd 853-962)
+        public const double PING_LIFE = 4.0;
+        public static readonly Rgba[] PING_COL = { new Rgba(1.0f, 0.3f, 0.25f), new Rgba(0.35f, 0.65f, 1.0f), new Rgba(1.0f, 0.85f, 0.25f), new Rgba(0.4f, 0.95f, 0.45f) };
+        readonly List<(GameObject Go, double Born, int K)> _pings = new List<(GameObject, double, int)>();
+        /// <summary>(labs) the pings shown now (kind 0 GO, 1 DEFEND, 2 HERE, 3 ON MY WAY).</summary>
+        public int PingsLive => _pings.Count;
+
+        /// <summary>lunch_ui.gd 861-873 _ping's spot (pure): the ground under the crosshair (the camera ray to y = 0 when
+        /// it looks down, else 20 m ahead on the flat), at most 60 m from you.</summary>
+        public static Vec3 PingSpot(Vec3 me, Vec3 camPos, Vec3 fwd)
+        {
+            var flat = new Vec3(fwd.X, 0, fwd.Z);
+            var spot = me + (flat.LengthSquared() > 0f ? Vec3.Normalize(flat) : new Vec3(0, 0, -1)) * 20f;
+            if (fwd.Y < -0.02f)
+                spot = camPos + fwd * ((0f - camPos.Y) / fwd.Y);
+            var off = new Vec3(spot.X - me.X, 0, spot.Z - me.Z);
+            if (off.Length() > 60f)
+                off = Vec3.Normalize(off) * 60f;
+            return new Vec3(me.X + off.X, 0, me.Z + off.Z);
+        }
+
+        /// <summary>G / middle click (lunch_ui.gd _ping): ping the ground under your crosshair.</summary>
+        public string PingAtCrosshair()
+        {
+            if (!M.Game.PlayersByPeer.TryGetValue(M.Game.Net.MyId, out var me) || me == null || !me.Valid || M.Game.Rig == null)
+                return "no kid";
+            return M.RequestPing(PingSpot(me.Position, M.Game.Rig.CamPosition, M.Game.Rig.Aim()));
+        }
+
+        /// <summary>lunch_ui.gd 882-939 show_ping: a beam and a ring on the ground in the ping's colour for 4 s, and its
+        /// clink (the icon on top and the minimap flash come with the HUD).</summary>
+        public void ShowPing(int k, Vec3 at)
+        {
+            var c = PING_COL[Math.Clamp(k, 0, 3)];
+            var n = new GameObject("ping");
+            n.transform.SetParent(_root, false);
+            n.transform.position = new Vec3(at.X, 0, at.Z).ToUnity();
+            var beam = Prim(PrimitiveType.Cylinder, new Vec3(at.X, 1.3f, at.Z), Mat(new Rgba(c.R, c.G, c.B, 0.6f)));
+            beam.transform.SetParent(n.transform, true);
+            beam.transform.localScale = new Vector3(0.1f, 1.3f, 0.1f);
+            var ring = Prim(PrimitiveType.Cylinder, new Vec3(at.X, 0.08f, at.Z), Mat(new Rgba(c.R, c.G, c.B, 0.7f)));
+            ring.transform.SetParent(n.transform, true);
+            ring.transform.localScale = new Vector3(1.9f, 0.01f, 1.9f);
+            _pings.Add((n, Now, k));
+            string ev = k != 3 ? "clink" : "tick";   // (lunch_ui.gd 936: GO high, DEFEND low)
+            Sounds.Add(ev);
+            if (!M.Game.Roster.Dedicated)
+                Audio.At(ev, at, 0.7, k == 0 ? 1.4 : (k == 1 ? 0.9 : 1.15));
+        }
+
         public void OnFx(string kind, object? rec)
         {
             switch (rec)
             {
+                case LwPingMsg pg: ShowPing(pg.K, pg.At); break;
                 case LwShotMsg s: Shoot(s.From, s.To, s.Dur, s.Kind); break;
                 case LwZoneMsg z: Zone(z.Pos, z.R, z.Dur, z.Kind); break;
                 case LwCoinMsg c: CoinPop(c.At, c.Amount, c.Last); break;
@@ -223,6 +274,13 @@ namespace SmuckoDome.Modes.LunchWars
                     _zones.RemoveAt(i);
                 }
             M.FeedRows.Tick(now);   // (lunch_ui.gd _feed_tick)
+            for (int i = _pings.Count - 1; i >= 0; i--)
+                if (now - _pings[i].Born >= PING_LIFE || _pings[i].Go == null)
+                {
+                    if (_pings[i].Go != null)
+                        Destroy(_pings[i].Go);
+                    _pings.RemoveAt(i);
+                }
             var cam = Camera.main;
             for (int i = _coins.Count - 1; i >= 0; i--)
             {
