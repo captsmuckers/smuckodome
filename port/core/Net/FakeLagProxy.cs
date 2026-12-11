@@ -75,6 +75,17 @@ namespace SmuckoDome.Core.Net
         /// <summary>fake_lag.gd:101-112 start: returns the local port, 0 on failure.</summary>
         public int Start(string ip, int serverPort)
         {
+            int port = Open(ip, serverPort);
+            if (port == 0)
+                return 0;
+            _running = true;
+            _thread = new Thread(Loop) { IsBackground = true, Name = "fake-lag" };
+            _thread.Start();
+            return port;
+        }
+
+        int Open(string ip, int serverPort)
+        {
             try
             {
                 _cl = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
@@ -88,11 +99,38 @@ namespace SmuckoDome.Core.Net
                 return 0;
             }
             Port = ((IPEndPoint)_cl.LocalEndPoint!).Port;
-            _running = true;
-            _thread = new Thread(Loop) { IsBackground = true, Name = "fake-lag" };
-            _thread.Start();
             return Port;
         }
+
+        /// <summary>Like <see cref="Start"/>, but no relay thread: the owner calls <see cref="Pump"/> with its own clock
+        /// (in-process tests: once a tick, on game time). A starved relay thread on a loaded machine stretches the round
+        /// trip past the spec; pumped from the game loop, each leg takes the spec's delay in ticks.</summary>
+        public int StartManual(string ip, int serverPort)
+        {
+            int port = Open(ip, serverPort);
+            if (port != 0)
+                _manual = new ManualState(Lag);
+            return port;
+        }
+
+        /// <summary>One relay step at `now` (seconds on the owner's clock): receive what is waiting on both sockets,
+        /// send what is due. For a proxy started with <see cref="StartManual"/>.</summary>
+        public void Pump(double now)
+        {
+            if (_manual == null || _cl == null || _sv == null)
+                return;
+            Step(_manual, now, _cl, _sv);
+        }
+
+        sealed class ManualState
+        {
+            public readonly FakeLagRelayQueue Q;
+            public readonly byte[] Buf = new byte[65536];
+            public EndPoint Client = new IPEndPoint(IPAddress.Any, 0);
+            public bool HaveClient;
+            public ManualState(FakeLagSpec lag) { Q = new FakeLagRelayQueue(lag); }
+        }
+        ManualState? _manual;
 
         /// <summary>fake_lag.gd:114-121 stop.</summary>
         public void Stop()
@@ -112,43 +150,46 @@ namespace SmuckoDome.Core.Net
         /// <summary>fake_lag.gd:123-142 _loop.</summary>
         void Loop()
         {
-            var q = new FakeLagRelayQueue(Lag);
-            var buf = new byte[65536];
-            EndPoint client = new IPEndPoint(IPAddress.Any, 0);
-            bool haveClient = false;
+            var st = new ManualState(Lag);
             var cl = _cl!;
             var sv = _sv!;
             while (_running)
             {
-                double now = _clock.Elapsed.TotalSeconds;
-                try
-                {
-                    while (cl.Available > 0)
-                    {
-                        EndPoint from = new IPEndPoint(IPAddress.Any, 0);
-                        int n = cl.ReceiveFrom(buf, ref from);
-                        client = from;
-                        haveClient = true;
-                        q.FromClient(Copy(buf, n), now);
-                    }
-                    while (sv.Available > 0)
-                    {
-                        int n = sv.Receive(buf);
-                        q.FromServer(Copy(buf, n), now);
-                    }
-                }
-                catch (SocketException)
-                {
-                    // (a refused packet on loopback: the GDScript ignored errors too)
-                }
-                FakeLagRelayQueue.Flush(q.Up, now, p => { try { sv.Send(p); } catch (SocketException) { } });
-                if (haveClient)
-                {
-                    var to = client;
-                    FakeLagRelayQueue.Flush(q.Down, now, p => { try { cl.SendTo(p, to); } catch (SocketException) { } });
-                }
+                Step(st, _clock.Elapsed.TotalSeconds, cl, sv);
                 Thread.Sleep(0);
                 SpinWait(250);
+            }
+        }
+
+        static void Step(ManualState st, double now, Socket cl, Socket sv)
+        {
+            var q = st.Q;
+            var buf = st.Buf;
+            try
+            {
+                while (cl.Available > 0)
+                {
+                    EndPoint from = new IPEndPoint(IPAddress.Any, 0);
+                    int n = cl.ReceiveFrom(buf, ref from);
+                    st.Client = from;
+                    st.HaveClient = true;
+                    q.FromClient(Copy(buf, n), now);
+                }
+                while (sv.Available > 0)
+                {
+                    int n = sv.Receive(buf);
+                    q.FromServer(Copy(buf, n), now);
+                }
+            }
+            catch (SocketException)
+            {
+                // (a refused packet on loopback: the GDScript ignored errors too)
+            }
+            FakeLagRelayQueue.Flush(q.Up, now, p => { try { sv.Send(p); } catch (SocketException) { } });
+            if (st.HaveClient)
+            {
+                var to = st.Client;
+                FakeLagRelayQueue.Flush(q.Down, now, p => { try { cl.SendTo(p, to); } catch (SocketException) { } });
             }
         }
 
