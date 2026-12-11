@@ -2383,7 +2383,13 @@ kart and Lunch Wars. Each of the three big modes needs its exporter card done be
   (Economy.cs `PartyLedger`), the wallet, cosmetics catalogue and shop rules (`WalletRules`, `Players/Cosmetics.cs`),
   `TeamPlanner` (team_mix), and `BotRules.VoteOk` / `Wander`.
 
-**Core still missing (pure):**
+**Done 2026-12-11 (second session):** YARD-03, 05, 06 (Core, golden yard_games), YARD-10, 11, 12, 14, 15, 18 (Unity), and
+most of 13 and 19. A Unity client starts in THE YARD after the SERVER screen, walks the real yard, votes, and comes back
+to it after a match. PropBody now combines bounce as Maximum (Godot adds the two bounces; against the level that is the
+prop's own: Average halved it). Open: the paint marker (13), the hoop's real throws (S-HANDS hold pose), and the PC-ok UI
+cards 07, 08, 09, 16, 17, 20.
+
+**Core still missing (pure):** (all done now: see above)
 - `titles.gd:28-57` `pick` (champion crown and dunce cap from the ledger).
 - The yard games' scoring:
   - `courts.gd` hoop streak and swish: 107-176.
@@ -2439,26 +2445,26 @@ it becomes a MIRROR world button (aim + LMB) that opens the look editor. The flo
 | --- | --- | --- | --- | --- | --- | --- |
 | P4-YARD-01 **DONE** | lobby.gd:6-42, 660-938, bots.gd:85, mode.gd:283-295 | tools/port_export/yard_vote.gd, golden yard_vote, YardVote stubs + tests | Yard.YardVoteTests (failing on stubs) | - | M | VM |
 | P4-YARD-02 **DONE** | same | port/core/Yard/YardVote.cs + LobbyMode wiring | YardVoteTests 4/4; LobbyLabTests 3/3 | 01 | M | VM |
-| P4-YARD-03 | (titles: done in YARD-04) courts.gd:107-275 rules; throws.gd:125-173; toys.gd:13-31 consts + idle rules; lobby.gd:948-1016 hud/prompt | exporter area yard_games + stubs | goldens written | 01 | M | VM |
+| P4-YARD-03 **DONE** | (titles: done in YARD-04) courts.gd:107-275 rules; throws.gd:125-173; toys.gd:13-31 consts + idle rules; lobby.gd:948-1016 hud/prompt | exporter area yard_games + stubs | goldens written (tools/port_export/yard_games.gd: 9 cases, 15 MB, two runs give the same bytes) | 01 | M | VM |
 | P4-YARD-04 **DONE** | titles.gd:28-57 | Core/Yard/Titles.cs (exporter tools/port_export/yard_titles.gd, done with it) | Yard.TitlesTests 1/1 | - | S | PC-ok |
-| P4-YARD-05 | the courts/throws/toys rule parts above | Core/Yard/YardGames.cs | golden yard_games | 03 | S | PC-ok |
-| P4-YARD-06 | lobby.gd:993-1016 hud, :948-966 prompt_for (no casino), :941-945 | Core/Yard/YardHud.cs + LobbyMode.Hud | golden yard_games (hud rows) | 03 | S | PC-ok |
+| P4-YARD-05 **DONE** | the courts/throws/toys rule parts above | Core/Yard/YardGames.cs (consts), CourtRules.cs, ThrowRules.cs, ToyRules.cs, YardBody.cs (YardBody + IYardWorld), YardOps.cs | golden yard_games: Yard.YardGamesTests 7/7 | 03 | S | PC-ok |
+| P4-YARD-06 **DONE** | lobby.gd:993-1016 hud, :948-966 prompt_for (no casino), :941-945 | Core/Yard/YardHud.cs + LobbyMode.Hud / PromptFor | golden yard_games (hud rows): Yard.YardHudTests 2/2 | 03 | S | PC-ok |
 | P4-YARD-07 | vote_menu.gd 1-916 | Game/UI/VoteMenu.cs + .uxml (grid, filter chips, LENGTH / range tags from YardVote, VOTED row, TOWER WARS type pick, Start now) | PlayMode vote_order / vote_towers (UI half) | 02, S-UI-00 | M | PC-ok |
 | P4-YARD-08 | lobby.gd:203-239 lab gates, :334-471 | Tests/PlayMode/LobbyLabTests (+ vote_window, vote_start, vote_override, vote_random, vote_towers) | itself | 02 | S | PC-ok |
 | P4-YARD-09 | bots_board.gd:1-84, bots.gd:48-60 on() | App/Yard/BotsBoard.cs (BOTS ON/OFF world button, stored per server; feeds YardVote.BotsOn and the filler) | bots_box lab | S-BTN | S | PC-ok |
-| P4-YARD-10 | lobby.gd:75-165, yard.gd 1-230 | LobbyMode.BuildStatic + App/Yard/YardLayout.cs (ground, fence colliders, hard walls, house, trees with trunk hulls, garage, track, court, lane) | walls_lobby, hitbox_trees_lobby | S-BLD | M | VM |
-| P4-YARD-11 | lobby.gd:167-183, part.gd 1-153 | LobbyMode.ServerStart props + App/Yard/YardPart.cs | yard_cleanup (part) | 10, S-PROP | S | VM |
-| P4-YARD-12 | toys.gd:1-365 | App/Yard/Toys.cs (garage karts, rack, respawn timers) | yard_kart | 05, 11, S-VEH | M | VM |
-| P4-YARD-13 | toys.gd:366-730 | Toys.Gear.cs (balloons lift, paint, RPG, blower, trampoline, pool wash) | yard_balloon, yard_rpg, yard_paint | 12, S-KIN, S-AIM | M | VM |
-| P4-YARD-14 | courts.gd:1-323 | App/Yard/Courts.cs (hoop, bowling lane, boards) | yard_hoop, yard_bowl | 05, 11 | M | VM |
-| P4-YARD-15 | throws.gd:1-235 | App/Yard/Throws.cs (cornhole, cans) | yard_cornhole, yard_cans | 05, 11 | S | VM |
+| P4-YARD-10 **DONE** | lobby.gd:75-165, yard.gd 1-230 | LobbyMode.BuildStatic + App/Yard/YardLayout.cs (ground, fence colliders, hard walls, house, trees with trunk hulls, garage, track, court, lane) | walls_lobby, hitbox_trees_lobby (YardLabTests.Walls / HitboxTrees) | S-BLD | M | VM |
+| P4-YARD-11 **DONE** | lobby.gd:167-183, part.gd 1-153 | LobbyMode.ServerStart props + App/Yard/YardPart.cs, YardWorld.cs (IYardWorld over the session), YardProps.cs (spawn data) | yard_cleanup (YardLabTests.Cleanup) | 10, S-PROP | S | VM |
+| P4-YARD-12 **DONE** | toys.gd:1-365 | App/Yard/Toys.cs (garage karts, rack, respawn timers) | yard_kart (YardLabTests.Kart) | 05, 11, S-VEH | M | VM |
+| P4-YARD-13 **PART** | toys.gd:366-730 | Toys.cs (balloons lift, RPG, blower, trampoline, refill, pool wash: done; the paint marker's shots / splats / dry warning are OPEN) | yard_balloon, yard_rpg done (YardLabTests.Balloon / Rpg); yard_paint open | 12, S-KIN, S-AIM | M | VM |
+| P4-YARD-14 **DONE** | courts.gd:1-323 | App/Yard/Courts.cs (hoop, bowling lane; board text kept server-side until 3D text) | yard_hoop (drop half), yard_bowl; the hoop's real throws are OPEN (YardLabTests.HoopThrows, Ignore: the held ball rides 6 cm lower / 18 cm nearer than Godot's, S-HANDS, so the arc clips the front rim) | 05, 11 | M | VM |
+| P4-YARD-15 **DONE** | throws.gd:1-235 | App/Yard/Throws.cs (cornhole, cans) | yard_cornhole, yard_cans | 05, 11 | S | VM |
 | P4-YARD-16 | titles.gd:60-235, lobby.gd:192-200 board | App/Yard/Titles.cs (hats on bodies), Hall of Fame board label | crown | 04 | S | PC-ok |
 | P4-YARD-17 | lobby.gd:134-140 wardrobe (pad becomes a MIRROR button), shop.gd 1-295, hud.gd mirror bits | App/Yard/Mirror.cs + Game/UI/ShopPanel.cs | shop, mirror_looks | S-BTN, S-UI-00 | M | PC-ok |
-| P4-YARD-18 | lobby.gd:1037-1063 unstuck_point (yard half), :968-988 hooks | LobbyMode.Hooks.cs | unstuck_lobby | 10 | S | VM |
-| P4-YARD-19 | yard_lab.gd 1-445 | Tests/PlayMode/YardLabTests.cs (harness + 9 labs) | itself | 12-15 | M | VM |
+| P4-YARD-18 **DONE** | lobby.gd:1037-1063 unstuck_point (yard half), :968-988 hooks | LobbyMode (UnstuckPoint, Unstuck, OnSlap, OnTool, OnSplat) + ModeBase.SafeSpot / StandingSpot (mode.gd:762-797) | unstuck_lobby (YardLabTests.Unstuck) | 10 | S | VM |
+| P4-YARD-19 **PART** | yard_lab.gd 1-445 | Tests/PlayMode/YardLabTests.cs (harness + 11 labs: trees, walls, unstuck, hoop drop, bowl, cornhole, cans, kart, balloon, rpg, cleanup) | itself; open: yard_paint, the hoop's real throws | 12-15 | M | VM |
 | P4-YARD-20 | lobby.gd:266-328, 494-552, 557-624 | LobbyLabTests (+ team_mix, crown, shop) | itself | 04, 16, 17 | S | PC-ok |
 
-**Size:** 20 cards (3 done): 9 S and 11 M, 9 PC-ok. About 4,700 Godot lines become roughly 3,500 C# lines
+**Size:** 20 cards (12 done, 2 in part: 13, 19): 9 S and 11 M, 9 PC-ok. About 4,700 Godot lines become roughly 3,500 C# lines
 (Core about 700, Unity about 2,000, tests about 800).
 
 **Risks:**
