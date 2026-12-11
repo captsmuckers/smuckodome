@@ -38,6 +38,9 @@ namespace SmuckoDome.App.Lobby
         public int TopUps, EnteredN, LeftN;
         /// <summary>Labs: lab-only chip accounts for players with no wallet (casino.gd:308-312, Net.lab "casino*").</summary>
         public static bool LabChips;
+        /// <summary>Labs: pids that play a real wallet (Session.Wallets) without a real connection (fix_lab.gd _real: a
+        /// player the lab can make drop). Unity counts any pid that isn't a connected peer as a bot; Godot only flagged bots.</summary>
+        public static readonly HashSet<int> LabReal = new HashSet<int>();
         readonly GdDict<int, Wallet> _labW = new GdDict<int, Wallet>();
         readonly GdDict<int, BankEntry> _entries = new GdDict<int, BankEntry>();
         readonly GdDict<CasinoTable, BankTable> _bankTables = new GdDict<CasinoTable, BankTable>();
@@ -64,6 +67,8 @@ namespace SmuckoDome.App.Lobby
         bool IsBot(int pid)
         {
             var ro = (Roster)Session.Roster;
+            if (LabReal.Contains(pid))
+                return false;
             return (!ro.IsPeer(pid) && pid != 1) || (Smoke && ro.Players.TryGetValue(pid, out var re) && re.Bot);   // (--casino-smoke: --bot clients play lab chips)
         }
 
@@ -126,6 +131,20 @@ namespace SmuckoDome.App.Lobby
                     if (!online)
                         b.Files[key] = wn.Store.Load(key);
                 }
+            // chips owed to a gone player with nothing left in escrow (a result that lands after the leaver refund gave the
+            // stake back: casino.gd:337-353 credit loads their wallet file then; without it Credit saved a fresh wallet)
+            if (ask != int.MinValue && !b.Online.Has(ask))
+            {
+                string ak = b.Keys.Get(ask, "");
+                if (ak != "" && !ak.StartsWith("lab", StringComparison.Ordinal) && !b.Files.Has(ak))
+                {
+                    bool online = false;
+                    foreach (var o in b.Online.Values())
+                        online |= o.Key == ak;
+                    if (!online)
+                        b.Files[ak] = wn.Store.Load(ak);
+                }
+            }
         }
 
         /// <summary>What the bank asked for, done on the server.</summary>
@@ -194,7 +213,8 @@ namespace SmuckoDome.App.Lobby
         }
         /// <summary>casino.gd:337-355 credit: chips owed to someone who may have gone (their wallet, or their wallet file).</summary>
         public bool Credit(int pid, long n, long free = 0) => Banked(() => Bank.Credit(pid, n, free), pid);
-        void RefundLeavers() => Banked(() => Bank.RefundLeavers());
+        /// <summary>casino.gd:396-419 _refund_leavers (every 30 ticks; labs call it to order a drop and a result).</summary>
+        public void RefundLeavers() => Banked(() => Bank.RefundLeavers());
 
         /// <summary>casino.gd:447-467 try_bet: "" = taken into escrow; else why not (dropped silently, logged once).</summary>
         public string TryBet(int pid, string tid, string kind, long amount)
