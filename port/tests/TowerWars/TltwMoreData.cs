@@ -69,6 +69,7 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 if (br != null)
                     bots.Brains[i] = br;
                 s.Body = s2[i][3].GetBoolean();
+                s.Kit = s2[i][4].GetInt32();
                 s.Plan = PlanCopy();
             }
             foreach (var p in e.List("teams"))
@@ -108,7 +109,7 @@ namespace SmuckoDome.Core.Tests.TowerWars
             var d = TltwData.Dump(m, open);
             d["slots2"] = m.Slots.Select(s => (object)(s == null ? new List<object?>() : new List<object?>
             {
-                s.PickAt ?? -1.0, s.SpentB, BrainOut(bots.Brains.Get(s.L, null!)), s.Body,
+                s.PickAt ?? -1.0, s.SpentB, BrainOut(bots.Brains.Get(s.L, null!)), s.Body, s.Kit,
             })).ToList();
             d["teams"] = m.Teams.Select(kv => (object)new List<long> { kv.Key, kv.Value }).ToList();
             d["bot_seq"] = m.BotSeq; d["bots_on"] = m.BotsOn; d["winner"] = m.Winner; d["time_left"] = m.TimeLeft; d["banner"] = m.Banner;

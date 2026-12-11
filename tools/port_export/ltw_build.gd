@@ -70,6 +70,39 @@ var _cl: Array = []
 var _bots_on := true
 var _instant := false
 var last_buf := PackedByteArray()
+var _cel := 0
+var _sel := -1
+var my_lane := -1
+var _vis_kinds: Array = []
+var _vis_lvls: Array = []
+func _my_lane() -> int:
+	return my_lane
+var pad_on := false
+class LtwHud:
+	const CREAM := Color("fff6e0")
+	const GOLD := Color("ffd23f")
+	const GREEN := Color("7ee081")
+	const RED := Color("ff6b6b")
+	const MUTED := Color("a99fc0")
+	const A_BUILD := 16
+	const A_UPGRADE := 32
+	const A_SELL := 33
+	const A_SEND := 48
+	const A_DESELECT := 34
+	const A_ALL := 36
+	const A_PAGE := 80
+class FakeHud:
+	var placing := -1
+var _hud = FakeHud.new()
+var _many: Array = []
+var _page := 0
+var _cur_view := -1
+var _tier := 0
+var _tier_seen := {0: true}
+var _vis_busy: Array = []
+var work_lefts := {}
+func work_left(li: int, c: int) -> float:
+	return float(work_lefts.get(li * 1000 + c, 0.0))
 func _forced_race(_i: int, dflt: int) -> int:
 	return dflt
 func _w(i: int, v: Vector2, y := 0.0) -> Vector3:
@@ -93,13 +126,15 @@ func _build() -> bool:
 	var src := FileAccess.get_file_as_string(LTW)
 	var statics: Array = [c.need(Cut.decl(src, "static var", "TOWERS"), "static var TOWERS"),
 		c.need(Cut.decl(src, "static var", "BRANCH"), "static var BRANCH"),
-		c.need(Cut.decl(src, "static var", "RESEARCH_COST"), "static var RESEARCH_COST")]
+		c.need(Cut.decl(src, "static var", "RESEARCH_COST"), "static var RESEARCH_COST"),
+		c.need(Cut.decl(src, "static var", "TOWER_COL"), "static var TOWER_COL"),
+		c.need(Cut.decl(src, "static var", "ROLE"), "static var ROLE")]
 	S = c.build("ltw_build", ["extends RefCounted", SHIMS, "\n".join(statics), c.cut(LTW, {
 		"consts": ["COLS", "ROWS", "CELL", "HALF_W", "HALF_L", "ENTRY", "EXIT", "GATE_Z", "DOOR_Z", "SPAWN_GAP", "MAX_IN_LANE",
 			"SELL_BACK", "MAX_LIVES", "BUILD_T", "UP_T", "TOWERS0", "BRANCH0", "RESEARCH0", "TOWER_COL0", "ROLE0", "RESEARCH_T",
 			"CREEPS", "C_FLAMINGO", "MULT", "BOUNCE_IMMUNE", "INCOME_T", "BASE_INCOME", "RUSH_AT", "RUSH_T", "TIER_N", "C_GNOME",
 			"C_RACCOON", "C_MOWER", "C_DRONE", "C_TRUCK", "DRIVE_X", "SEND_Z", "TIERS", "T_SPRINKLER", "T_LAUNCHER", "T_BBQ", "T_POOL",
-			"T_TRAMP", "MAX_QUEUE", "OVERTIME_AT", "OVERTIME_T", "BOLD_T"],
+			"T_TRAMP", "MAX_QUEUE", "CREEP_COL", "LANE_COLORS", "TIER_NAMES", "A_BRANCH_B", "A_RESEARCH", "OVERTIME_AT", "OVERTIME_T", "BOLD_T"],
 		"funcs": ["_race_table", "_cap1", "stat", "race_of_kind", "slot_of", "kind_for", "vis_of", "bold_at", "boldness",
 			"cell_center", "cell_at", "compute_dist", "compute_next", "busy_of", "_auras", "_on_hit", "_bounce", "target_of",
 			"_creep_near_cell", "build_problem", "build", "_start_work", "_finish_work", "_work_tick", "upgrade", "research",
@@ -107,11 +142,15 @@ func _build() -> bool:
 			"_knock_out", "_catch_up", "_alive_lanes", "_hurt", "_shot", "_towers_tick", "_lane_of_pid", "_bot_race", "_srv_pick",
 			"_pick_tick", "_end_pick", "_income_tick", "_rush_tick", "_sim", "_check_end", "_last_out", "_best_of", "unlocked",
 			"_stock_tick", "_bot_plan", "_bots_tick", "_bot", "_bot_decide", "_bot_launcher", "_bot_econ", "_bot_defend", "_bot_tech",
-			"_bot_send", "_defence_vs", "_bot_do", "_send_creeps", "_res_left", "_race_shown", "_shared_state", "path_len", "send"],
+			"_bot_send", "_defence_vs", "_bot_do", "_send_creeps", "_res_left", "_race_shown", "_shared_state", "path_len", "send", "_tower_tip", "_armor_line", "_dmg_line",
+			"pest_tip", "_mmss", "hud", "tower_tip", "spent_at", "_card_build", "_card_research", "_card_tower", "_card_group",
+			"_n_of", "_tier_tabs", "_card_sends", "card_kind", "race_of", "work_time"],
 		"swaps": {"_lane_of_pid": [["\tif is_server_side():\n", "\tif true:\n"]], "_sim": [["\t\t_bots_tick(dt)\n", "\t\tpass\n"]],
 			"_send_creeps": [["\t_nb([buf])\n\tif not Net.dedicated:\n\t\t_c_creeps(buf)\n\tfor pid in _synced:\n\t\tif pid != 1 and multiplayer.get_peers().has(pid):\n\t\t\trpc_id(pid, \"_c_creeps\", buf)", "\tlast_buf = buf"],
 				["\t_last_packet = buf.size()\n", ""]],
-			"_end_pick": [["\tprint(", "\tpass  # print("]]}})])
+			"_end_pick": [["\tprint(", "\tpass  # print("]],
+			"race_of": [["\tif is_server_side():\n", "\tif false:\n"]],
+			"_card_sends": [["LtwHud.Controls.using_pad", "pad_on"]]}})])
 	return S != null
 
 

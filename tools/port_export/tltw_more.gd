@@ -31,6 +31,7 @@ func run(w) -> void:
 	_sessions(w, g, "step", 10, ["step"], false)
 	_helpers(w, g)
 	_sessions(w, g, "bplan", 24, ["bplan"], false)
+	_net(w, g)
 
 
 static func _v3(v: Vector3) -> Array:
@@ -48,7 +49,7 @@ static func _brain_out(br: Dictionary) -> Array:
 static func _slot_more(s) -> Array:
 	if s == null:
 		return []
-	return [float(s.get("pick_at", -1.0)), float(s.get("spent_b", 0.0)), _brain_out(s.get("brain", {})), bool(s.get("body", false))]
+	return [float(s.get("pick_at", -1.0)), float(s.get("spent_b", 0.0)), _brain_out(s.get("brain", {})), bool(s.get("body", false)), int(s.get("kit", 0))]
 
 
 func _more(o) -> Dictionary:
@@ -265,3 +266,72 @@ func _helpers(w, g: RandomNumberGenerator) -> void:
 		inp["q"] = ins
 		items.append({"id": "bhelp %d" % n, "in": inp, "out": {"plan": o._plan(), "q": outs}})
 	w.write_case("bhelp", SRC, items)
+
+
+## The network forms (P4-TW-22): _client_state, the text part of _send_state, _peer_state for a few peers, _c_state's
+## unpacking of that (with the text part), and _send_creeps' chunks. int-keyed dictionaries are written as [key, value]
+## pairs, packed arrays as plain arrays.
+static func _cs_json(cs: Dictionary) -> Dictionary:
+	var me: Array = []
+	for pid in cs.me:
+		var r: Array = cs.me[pid]
+		me.append([pid, [r[0], r[1], r[2], r[3], Array(r[4]), Array(r[5]), Array(r[6]), Array(r[7]), r[8]]])
+	var lanes: Array = []
+	for L in cs.get("lanes", {}):
+		lanes.append([L, cs.lanes[L]])
+	var out := {}
+	for k in cs:
+		if k in ["me", "lanes"]:
+			continue
+		var v = cs[k]
+		out[k] = Array(v) if (v is PackedInt32Array or v is PackedByteArray) else v
+	out["me"] = me
+	if cs.has("lanes"):
+		out["lanes"] = lanes
+	return out
+
+
+static func _text_json(t: Dictionary) -> Dictionary:
+	return {"names": TR._pairs(t.names), "logs": TR._pairs(t.logs), "feed": t.feed}
+
+
+func _net(w, g: RandomNumberGenerator) -> void:
+	var o = S.new()
+	var items: Array = []
+	for n in 50:
+		var open: Array = _setup(g, o, n, "net")
+		if open.is_empty():
+			continue
+		o._picking = n % 5 == 2
+		o._party = n % 3 == 1
+		o._pace = [1.0, 1.0, 2.0][n % 3]
+		for L in open:
+			o.slots[L].kit = g.randi_range(0, 2)
+			if g.randf() < 0.3:
+				o.slots[L].race = -1
+			for j in g.randi_range(0, 3):
+				o.lane_log[L].append("log %d" % j)
+		for j in g.randi_range(0, 4):
+			o.feed.append([g.randi_range(0, 1), "feed %d" % j])
+		if n % 5 == 4:
+			for j in g.randi_range(100, 260):
+				o._spawn_creep(open[0], g.randi_range(0, 14), 0, 0, 1.0)
+		o._shots = PackedInt32Array()
+		for j in g.randi_range(0, 30):
+			o._shots.append(g.randi_range(0, 99999))
+		var inp := _input(o, open)
+		inp["shots_in"] = Array(o._shots)
+		var cs: Dictionary = o._client_state()
+		var text: Dictionary = o._text_part(cs)
+		var peers: Array = []
+		var pids: Array = cs.me.keys() + [999]
+		for pid in pids:
+			var pk: Dictionary = o._peer_state(cs, pid)
+			var un: Dictionary = o._unpack_state(pk.duplicate(true), text)
+			peers.append({"pid": pid, "peer": _cs_json(pk), "unpack": _cs_json(un)})
+		var chunks: Array = []
+		for ch in o._creep_chunks():
+			chunks.append(Array(ch))
+		items.append({"id": "net %d" % n, "in": inp, "out": {"cs": _cs_json(cs), "text": _text_json(text), "peers": peers, "chunks": chunks,
+			"after": tr._dump(o, open)}})
+	w.write_case("net", SRC, items)

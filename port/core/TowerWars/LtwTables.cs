@@ -175,6 +175,60 @@ namespace SmuckoDome.Core.TowerWars
             return d;
         }
 
+        // batch 4 (P4-TW-13 / 14): the view tables
+        public const int Tiers = 3;                 // :134 TIERS
+        /// <summary>:149-152 LANE_COLORS.</summary>
+        public static readonly Rgba[] LaneColors =
+        {
+            new Rgba(0.95f, 0.3f, 0.25f), new Rgba(0.25f, 0.55f, 1.0f), new Rgba(0.3f, 0.85f, 0.35f), new Rgba(1.0f, 0.8f, 0.2f),
+            new Rgba(0.75f, 0.4f, 0.95f), new Rgba(1.0f, 0.55f, 0.15f), new Rgba(0.2f, 0.85f, 0.85f), new Rgba(1.0f, 0.45f, 0.7f),
+            new Rgba(0.6f, 0.6f, 0.6f), new Rgba(0.55f, 0.35f, 0.2f), new Rgba(0.7f, 0.95f, 0.4f), new Rgba(0.3f, 0.3f, 0.75f),
+            new Rgba(0.9f, 0.9f, 0.55f), new Rgba(0.45f, 0.75f, 0.6f), new Rgba(0.85f, 0.3f, 0.55f), new Rgba(0.4f, 0.6f, 0.9f),
+        };
+
+        /// <summary>:2796 CREEP_COL (by vis_of).</summary>
+        public static readonly Rgba[] CreepCol =
+        {
+            new Rgba(0.95f, 0.3f, 0.25f), new Rgba(0.62f, 0.64f, 0.7f), new Rgba(0.9f, 0.3f, 0.2f), new Rgba(0.35f, 0.75f, 1.0f),
+            new Rgba(1.0f, 0.5f, 0.7f), new Rgba(1.0f, 0.85f, 0.5f),
+        };
+
+        static readonly Rgba[] TowerCol0 =
+        {
+            new Rgba(1f, 1f, 1f), new Rgba(0.3f, 0.72f, 1.0f), new Rgba(0.95f, 0.9f, 0.3f), new Rgba(1.0f, 0.45f, 0.2f), new Rgba(1.0f, 0.55f, 0.8f),
+            new Rgba(0.55f, 0.55f, 1.0f),
+        };   // :2795 TOWER_COL0
+
+        static readonly string[] Role0 = { "", "Cheap maze filler", "Long range; the only anti-air", "Splash fire; roasts raccoons",
+            "Slows every pest nearby", "Bounces a pest back up the path" };   // :2797 ROLE0
+
+        /// <summary>:98 static var TOWER_COL (index = kind): races 1-4 are dt_color(dt).lerp(race colour, 0.45).</summary>
+        public static readonly List<Rgba> TowerCol = BuildTowerCol();
+
+        /// <summary>:99 static var ROLE (index = kind): races 1-4 are _cap1(tip).</summary>
+        public static readonly List<string> Role = BuildRole();
+
+        static List<Rgba> BuildTowerCol()
+        {
+            var out_ = new List<Rgba>(TowerCol0);
+            for (int r = 1; r < Races.N; r++)
+                for (int s = 0; s < Races.Slots; s++)
+                    out_.Add(Races.DtColor(Races.Towers[r - 1][s].Dt).Lerp(Races.RaceInfos[r].Col, 0.45));
+            return out_;
+        }
+
+        static List<string> BuildRole()
+        {
+            var out_ = new List<string>(Role0);
+            for (int r = 1; r < Races.N; r++)
+                for (int s = 0; s < Races.Slots; s++)
+                {
+                    string t = Races.Towers[r - 1][s].Tip;
+                    out_.Add(t == "" ? t : t.Substring(0, 1).ToUpperInvariant() + t.Substring(1));
+                }
+            return out_;
+        }
+
         /// <summary>A row value as a number (GDScript float(v)): long or double.</summary>
         public static double Num(object? v) => v is long l ? l : (double)v!;
     }
