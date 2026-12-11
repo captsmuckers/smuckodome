@@ -127,6 +127,21 @@ namespace SmuckoDome.App.Lobby
                     }
                 }
             }
+            var cb = Casino;
+            if (cb != null && (!host || want || Keep))
+            {
+                cb.Btn.ClientStep(dt);
+                if (!cb.Btn.LabDrive)
+                {
+                    // (buttons.gd _process: my aim and my clicks; the host's sampler too)
+                    var cam = _m.LocalCam();
+                    var ctl = Gs?.Sampler?.Controls;
+                    G.PlayersByPeer.TryGetValue(G.Net.MyId, out var me);
+                    bool focus = Application.isFocused;
+                    cb.Btn.LocalTick(me != null && me.Valid ? me : null, cam?.O, cam?.Dir, focus && ctl != null && ctl.Grab.IsPressed(),
+                        focus && ctl != null && ctl.Use.IsPressed(), me != null && (me.NetFlags & 1) != 0);
+                }
+            }
             if (_dying != null)
             {
                 _dyingT -= dt;

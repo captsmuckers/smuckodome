@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using SmuckoDome.App;
 using SmuckoDome.App.Lobby;
+using SmuckoDome.Core.Blackjack;
 using SmuckoDome.Core.Casino;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Game;
@@ -16,7 +17,9 @@ using Vec3 = System.Numerics.Vector3;
 namespace SmuckoDome.Tests.PlayMode
 {
     /// <summary>
-    /// SMUCKO'S with real clients (P4-CAS-10, the client half of the area): casino_area_net (casino_area_lab.gd:315-432).
+    /// SMUCKO'S with real clients: casino_area_net (P4-CAS-10, the client half of the area) and casino_buttons_client
+    /// (P4-CAS-14 / 15, the client half of the machine buttons).
+    /// AreaNet (P4-CAS-10): casino_area_net (casino_area_lab.gd:315-432).
     /// A host and two clients in the yard. Yardie stays up; Gambler goes down through the doors. Gambler's client builds
     /// the casino behind the fade and says so; Yardie's never does. Neither gets the other's bodies: Yardie moves while
     /// Gambler is down, and Gambler's copy of Yardie stays put and is hidden; Yardie sees Gambler hidden and never inside.
@@ -153,6 +156,162 @@ namespace SmuckoDome.Tests.PlayMode
                 Debug.Log("PCLAB casino_area_net " + GdJson.Stringify(d) + "   (Godot: press_in \"\", bet \"\", held 50, rpc_to_gambler, not rpc_to_yardie, "
                     + "snap_zones [casino, yard], gambler_has_casino, gambler_no_yard_updates, yardie_no_casino, yardie_no_casino_updates, yardie_sees_yardie_move, ok)");
                 Assert.IsTrue(ok, "casino_area_net: " + GdJson.Stringify(d));
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+                Casino.LabChips = false;
+                Store.Banned.Clear();
+            }
+        }
+
+        /// <summary>casino_buttons, the client's half (casino_lab.gd:2072-2196 hover pick + enter-to-play, through a real
+        /// client): Gambler at blackjack seat 2 aims at the console from his head. Outside a game the PLAY zone picks
+        /// (one prompt) and the server hears it; a click asks to enter; in, only my place's buttons pick (seat 3's
+        /// don't); clicks on the keypad dip at once and press on the server (15 typed, mirrored to the LED, no double dip
+        /// from the echo); a flash shows on my LED; a refused enter clunks with the reason; walking away lets go (the
+        /// server hears it); the server taking me out tells me. Yardie's client gets none of it.</summary>
+        [UnityTest]
+        public IEnumerator ButtonsClient()
+        {
+            Casino.LabChips = true;
+            Store.Banned.Clear();
+            var kids = new List<SessionPeer>();
+            var m = new Dictionary<string, object?>();
+            try
+            {
+                using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("lobby");
+                yield return Until(() => gs.Mode is LobbyMode, 10, "the yard");
+                var y = (LobbyMode)gs.Mode!;
+                var A = y.Area;
+                var yc = DeadlineLabTests.Join(Port, "Yardie", kids);
+                var gc = DeadlineLabTests.Join(Port, "Gambler", kids);
+                int yid = 0, gid = 0;
+                yield return Until(() =>
+                {
+                    yid = PidOf(srv, "Yardie");
+                    gid = PidOf(srv, "Gambler");
+                    return yid != 0 && gid != 0 && gs.PlayersByPeer.ContainsKey(gid) && gc.Session.Mode is LobbyMode && yc.Session.Mode is LobbyMode
+                        && gc.Session.PlayersByPeer.ContainsKey(gid);
+                }, 30, "both clients in the yard");
+                var gb = gs.PlayersByPeer[gid];
+                y.Respawn(gb, CasinoArea.DoorSpot());
+                yield return Wait(0.3);
+                A.GoIn(gb);
+                yield return Until(() => A.Loaded.ContainsKey(gid) && AreaOf(gc).Casino != null, 15, "Gambler's casino built and ready");
+                var c = y.Casino!;
+                c.WalletOf(gid)!.Chips = 1000;
+                c.Blackjack.T.Rng = new SmuckoDome.Core.Rng.GodotRng(7);
+                c.Blackjack.T.Shoe = BlackjackRules.NewShoe(c.Blackjack.T.Rng);
+                y.Respawn(gb, BjSeats.SeatPos(2) + Vec3.UnitY);
+                var gcas = AreaOf(gc).Casino!;
+                var B = gcas.Btn;
+                B.LabDrive = true;
+                int outs = 0;
+                B.OnOut = () => outs++;
+                var me = gc.Session.PlayersByPeer[gid];
+                yield return Until(() => Vec3.Distance(me.Position, BjSeats.SeatPos(2) + Vec3.UnitY) < 0.3f, 5, "Gambler's client sees him at seat 2");
+                Vec3 Eye() => me.Position + new Vec3(0, (float)CasinoButtons.Eye, 0);
+                void Aim(string key, bool click = false, bool use = false, bool holding = false)
+                {
+                    var at = B.PosOf(key);
+                    B.LocalTick(me, Eye(), at - Eye(), click, use, holding);
+                }
+                void Idle(string key) => Aim(key);
+
+                // 4 m from seat 2's buttons: its PLAY zone is in pick reach (5 m) but the place is out of enter reach: nothing
+                var outw = BjSeats.SeatPos(2) - L.At(BjSeats.Bj);
+                outw.Y = 0;
+                outw = Vec3.Normalize(outw);
+                var farAt = BjSeats.SeatPos(2) + Vec3.UnitY;
+                for (float t = 0f; t < 6f && c.Btn.PlaceDist("blackjack|s2", farAt) < 4.0; t += 0.05f)
+                    farAt = BjSeats.SeatPos(2) + Vec3.UnitY + outw * t;
+                y.Respawn(gb, farAt);
+                yield return Until(() => Vec3.Distance(me.Position, farAt) < 0.3f, 5, "Gambler 4 m back");
+                Idle("blackjack|s2.k5");
+                m["hover_4m"] = B.Hover;
+                m["place_dist_4m"] = Math.Round(c.Btn.PlaceDist("blackjack|s2", farAt), 2);
+                y.Respawn(gb, BjSeats.SeatPos(2) + Vec3.UnitY);
+                yield return Until(() => Vec3.Distance(me.Position, BjSeats.SeatPos(2) + Vec3.UnitY) < 0.3f, 5, "back at seat 2");
+                // outside a game: the PLAY zone picks; one prompt; the server hears what I aim at
+                Aim("blackjack|s2.k5");
+                m["zones_built"] = B.PlayZones.Count;
+                m["hover_out"] = B.Hover;
+                m["card_out"] = B.HoverCard(false)?.Chip;
+                yield return Until(() => c.Btn.Hovering(gid), 5, "the server hears the hover");
+                m["server_hover"] = true;
+                Aim("blackjack|s2.k5", use: true, holding: true);   // ({use} with a mug in hand is the mug's)
+                m["use_holding_asks"] = B.EnterAsks;
+                Idle("blackjack|s2.k5");
+                Aim("blackjack|s2.k5", click: true);
+                m["enter_asks"] = B.EnterAsks;
+                yield return Until(() => B.At != null, 5, "the server put me in");
+                m["at"] = B.At!.Value.Tid + "|" + B.At.Value.Place;
+                m["server_in"] = c.Btn.InOf(gid)?.Place;
+                // in a game: only my place's buttons
+                Idle("blackjack|s2.k5");
+                m["hover_in"] = B.Hover;
+                m["card_in"] = B.HoverCard(false)?.Name + " / " + B.HoverCard(false)?.Chip;
+                Idle("blackjack|s3.k5");
+                m["hover_other_place"] = B.Hover;
+                // the keypad: clear, 1, 5 (each click dips once: the server's echo doesn't dip it again)
+                int a0 = B.Anims;
+                foreach (var k in new[] { "blackjack|s2.kC", "blackjack|s2.k1", "blackjack|s2.k5" })
+                {
+                    Idle(k);
+                    Aim(k, click: true);
+                    yield return Wait(0.15);
+                }
+                yield return Until(() => c.Blackjack.Kps[2].K.Value(gid) == 15 && gcas.Blackjack.Kps[2].LedText == "15", 5, "15 typed, on my LED");
+                yield return Wait(0.3);
+                m["typed"] = c.Blackjack.Kps[2].K.Value(gid);
+                m["led"] = gcas.Blackjack.Kps[2].LedText;
+                m["dips"] = B.Anims - a0;
+                m["client_presses"] = B.ClientPresses;
+                m["last_press"] = B.LastPress?.Bid;
+                c.Blackjack.Kps[2].Flash(gid, "NOT ENOUGH CHIPS");
+                yield return Until(() => gcas.Blackjack.Kps[2].LedText == "NOT ENOUGH CHIPS", 5, "the flash on my LED");
+                m["flash"] = gcas.Blackjack.Kps[2].LedText;
+                // walking away lets go; the server hears it
+                y.Respawn(gb, BjSeats.SeatPos(2) + new Vec3(0, 1, 7f));
+                yield return Until(() => Vec3.Distance(me.Position, BjSeats.SeatPos(2) + new Vec3(0, 1, 7f)) < 0.5f, 5, "Gambler's client sees him walk off");
+                Idle("blackjack|s2.k5");
+                m["walked_off_at"] = B.At == null;
+                m["walk_outs"] = outs;
+                yield return Until(() => c.Btn.InOf(gid) == null, 5, "the server lets go of me");
+                m["server_out"] = true;
+                // a refused enter: asked from 7 m off (a client's enter takes the nearest free place in reach: none)
+                B.AskEnter("@blackjack|s2");
+                yield return Until(() => B.LastNope != null, 5, "the refusal");
+                m["nope"] = B.LastNope!.Why;
+                // back in, then the server takes me out (UNSTUCK, a teleport): it tells me
+                y.Respawn(gb, BjSeats.SeatPos(2) + Vec3.UnitY);
+                yield return Until(() => Vec3.Distance(me.Position, BjSeats.SeatPos(2) + Vec3.UnitY) < 0.3f, 5, "back at seat 2");
+                Idle("blackjack|s2.k5");
+                yield return Wait(0.5);
+                Aim("blackjack|s2.k5", click: true);
+                yield return Until(() => B.At != null, 5, "in again");
+                c.Btn.Drop(gid, true);
+                yield return Until(() => B.At == null, 5, "told I'm out");
+                m["server_took_out"] = B.Outs == 1 && outs == 2;
+                m["yardie_none"] = AreaOf(yc).Casino == null;
+
+                bool ok = (int)m["zones_built"]! == 6 && (string)m["hover_out"]! == "@blackjack|s2" && (string)m["hover_4m"]! == "" && m["card_out"] as string == "[LMB] Play  BLACKJACK"
+                    && (int)m["use_holding_asks"]! == 0 && (int)m["enter_asks"]! == 1 && (string)m["at"]! == "blackjack|s2" && m["server_in"] as string == "s2"
+                    && (string)m["hover_in"]! == "blackjack|s2.k5" && (string)m["card_in"]! == "KEY 5 / [LMB] press" && (string)m["hover_other_place"]! == ""
+                    && (long)m["typed"]! == 15 && (string)m["led"]! == "15" && (int)m["dips"]! == 3 && (int)m["client_presses"]! == 3 && m["last_press"] as string == "s2.k5"
+                    && (string)m["flash"]! == "NOT ENOUGH CHIPS" && (string)m["nope"]! == "range" && (bool)m["walked_off_at"]! && (int)m["walk_outs"]! == 1
+                    && (bool)m["server_took_out"]! && (bool)m["yardie_none"]!;
+                m["ok"] = ok;
+                var d = new GdDict<string, object?>();
+                foreach (var kv in m)
+                    d[kv.Key] = kv.Value;
+                Debug.Log("PCLAB casino_buttons_client " + GdJson.Stringify(d) + "   (Godot casino_buttons: hover pick, enter-to-play, only my place's buttons, keypad typed_15 15, "
+                    + "refused range; buttons.gd client half)");
+                Assert.IsTrue(ok, "casino_buttons_client: " + GdJson.Stringify(d));
             }
             finally
             {

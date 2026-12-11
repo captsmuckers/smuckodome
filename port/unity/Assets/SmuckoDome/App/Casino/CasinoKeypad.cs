@@ -12,7 +12,7 @@ namespace SmuckoDome.App.Lobby
     /// presets as machine buttons on a table; the pending bets themselves are Core <see cref="Keypad"/> (server), mirrored
     /// to each player alone. Messages flash on that player's LED (flash). The LED's drawing is the client card's.
     /// </summary>
-    public sealed class CasinoKeypad
+    public sealed partial class CasinoKeypad
     {
         static readonly Rgba KeyCol = new Rgba(0.85f, 0.85f, 0.82f), ClearCol = new Rgba(0.95f, 0.35f, 0.3f), PresetCol = new Rgba(1.0f, 0.82f, 0.25f);
         public readonly Keypad K;

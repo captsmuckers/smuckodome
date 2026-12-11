@@ -71,7 +71,12 @@ namespace SmuckoDome.App.Lobby
             _subs.Add(n.OnClient<CasinoReadyOkMsg>(_ => ReadyOk = true));
             _subs.Add(n.OnClient<CasinoMeMsg>(m => Casino?.OnMe(m)));
             _subs.Add(n.OnClient<CasinoResultMsg>(m => Casino?.OnResult(m)));
-            _subs.Add(n.OnClient<CbtnNopeMsg>(m => Casino?.Nopes.Add(m)));
+            _subs.Add(n.OnClient<CbtnNopeMsg>(m => { Casino?.Nopes.Add(m); Casino?.Btn.OnNopeMsg(m); }));
+            _subs.Add(n.OnClient<CbtnPressedMsg>(m => Casino?.Btn.OnPressedMsg(m)));
+            _subs.Add(n.OnClient<CbtnEnteredMsg>(m => Casino?.Btn.OnEnteredMsg(m)));
+            _subs.Add(n.OnClient<CbtnOutMsg>(_ => Casino?.Btn.OnOutMsg()));
+            _subs.Add(n.OnClient<CbtnPendMsg>(m => Casino?.Btn.OnPendMsg(m)));
+            _subs.Add(n.OnClient<CbtnFlashMsg>(m => Casino?.Btn.OnFlashMsg(m)));
             _subs.Add(n.OnClient<BjStateWire>(m => Casino?.Blackjack?.OnState(m.S)));
             _subs.Add(n.OnClient<CasinoLetGoMsg>(_ => Casino?.OnLetGo()));
             _subs.Add(n.OnServer<CasinoReadyMsg>(OnReady));

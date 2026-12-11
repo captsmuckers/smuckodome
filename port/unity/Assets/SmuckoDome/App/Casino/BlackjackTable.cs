@@ -76,6 +76,7 @@ namespace SmuckoDome.App.Lobby
             Kps[i] = kp;
             kp.BuildKeys(Root, BjSeats.OnCon(f, -0.1, 0.32), right, d, n, 0.06f, 0.068f);
             kp.BuildPresets(Root, BjSeats.OnCon(f, -0.1, 0.085), right, d, n, 0.055f, 0.068f);
+            kp.BuildLed(Root, BjSeats.OnCon(f, -0.11, -0.15) + n * 0.001f, -d, n, 0.25f, 0.085f);   // (blackjack.gd:154)
             for (int k = 0; k < Acts.Length; k++)
                 Btn.Add(this, "s" + i + "." + Acts[k][0], Root, WorldButtonPose.Face(BjSeats.OnCon(f, ActAt[k][1], ActAt[k][0]), n, -d), new ButtonOptions
                 {

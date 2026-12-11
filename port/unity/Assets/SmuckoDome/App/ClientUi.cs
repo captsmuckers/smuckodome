@@ -132,6 +132,11 @@ namespace SmuckoDome.App
                     pName = hc.Value.Name;
                     pText = hc.Value.Chip;
                 }
+                else if (mode is LobbyMode lmc && lmc.Casino?.Btn.HoverCard(pad) is var cc && cc != null)
+                {
+                    pName = cc.Value.Name;   // (buttons.gd _ui_tick: a casino machine button or PLAY zone under the crosshair)
+                    pText = cc.Value.Chip;
+                }
                 else
                 {
                     string pf = mode.PromptFor(mine);

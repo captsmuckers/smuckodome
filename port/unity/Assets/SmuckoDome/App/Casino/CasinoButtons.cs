@@ -42,7 +42,7 @@ namespace SmuckoDome.App.Lobby
     /// and loose props never block it), and the table says it is enabled. Space (s_leave), walking away, a teleport or
     /// leaving the game takes you out. The client half (hover, outline, label, camera) is the PC's (CAS-15 / CAS-23).
     /// </summary>
-    public sealed class CasinoButtons
+    public sealed partial class CasinoButtons
     {
         public const double Reach = ButtonRules.Reach, EnterReach = Reach + 0.5, Away = Reach + 1.6, AwayServer = Reach + 2.6, Eye = 0.65;
         public const int Rate = ButtonRules.Rate;
@@ -53,6 +53,9 @@ namespace SmuckoDome.App.Lobby
             public GameObject Root = null!;
             public Vec3 Size;
             public bool Sphere;
+            /// <summary>The drawn cap (null where nothing draws): the client half dips it and dims it.</summary>
+            public GameObject? Cap;
+            public Rgba Color;
         }
 
         readonly Casino _c;
@@ -96,7 +99,7 @@ namespace SmuckoDome.App.Lobby
             list.Add(key);
             var e = new Btn
             {
-                Tid = tid, Bid = bid, Root = root, Size = o.Size, Sphere = o.Sphere,
+                Tid = tid, Bid = bid, Root = root, Size = o.Size, Sphere = o.Sphere, Color = o.Color,
                 Label = (o.Label != "" ? o.Label : (o.Glyph != "" ? o.Glyph : bid) + " BUTTON").ToUpperInvariant(),
             };
             All[key] = e;
@@ -112,7 +115,7 @@ namespace SmuckoDome.App.Lobby
             }
             body.AddComponent<CasinoBtnTag>().Key = key;
             if (o.Visual && Build.Draws)
-                Looks.Part(root.transform, o.Round ? PrimitiveType.Cylinder : PrimitiveType.Cube, new Vector3(0, o.Size.Y * 0.5f, 0),
+                e.Cap = Looks.Part(root.transform, o.Round ? PrimitiveType.Cylinder : PrimitiveType.Cube, new Vector3(0, o.Size.Y * 0.5f, 0),
                     o.Round ? new Vector3(o.Size.X, o.Size.Y * 0.5f, o.Size.Z) : new Vector3(o.Size.X, o.Size.Y, o.Size.Z), o.Color);
             return e;
         }
