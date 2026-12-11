@@ -14,7 +14,7 @@ namespace SmuckoDome.Modes.TowerWars
     /// fire, cancel refunds, upgrades after UP_T, group orders through the many-request; the HUD's drag box and
     /// double-click are the PC handoff's), tltw_branch (:4582-4646: research before a branch, the
     /// BUG ZAPPER / BOUNCE HOUSE / SOAKER CANNON specials), tltw_send (:4650-4713: sends across from the yard
-    /// you stand in, the BLOCK PARTY chip).
+    /// you stand in, the BLOCK PARTY chip), tltw_races (:5034-5127: every race's specials land).
     /// </summary>
     public sealed partial class TltwMode
     {
@@ -380,6 +380,158 @@ namespace SmuckoDome.Modes.TowerWars
                         Finish();
                     }
                     break;
+            }
+        }
+        readonly HashSet<string> _labSp = new HashSet<string>();
+        static readonly string[] HitKeys = { "chill", "dot", "amp", "stun", "slow" };
+
+        static double NumOr0(object? v) => v is long l ? l : v is int i ? i : v is double d ? d : v is float f ? f : 0.0;
+
+        /// <summary>team_line_tower_wars.gd:5130-5137 _ts_gold: gold per payout from yard L's economy towers.</summary>
+        int TsGold(int L)
+        {
+            int g = 0;
+            foreach (var tw in M!.Towers.Values())
+                if (tw.L == L && tw.K >= 4 && !TltwRules.IsBusy(tw))
+                    g += (int)NumOr0(TltwRules.Ts(tw.K, tw.Lvl).Get("gold", 0L));
+            return g;
+        }
+
+        /// <summary>team_line_tower_wars.gd:5037-5127 _lab_races: five RED yards, one per race, build a maze (every role and
+        /// gadget), go to level 3, research, take both branches, every tower fires once, then they kill a mixed wave; every
+        /// special shows up. Godot counts the specials in _on_hit (:1387-1391, a lab block the Core leaves out); here the
+        /// one forced shot per tower counts its level's on-hit keys when it hit (every path but the bounce calls _on_hit).</summary>
+        void LabRaces()
+        {
+            var m = M!;
+            if (_labPhase == 0)
+            {
+                if (_labClk < 0.5)
+                    return;
+                _labPhase = 1;
+                var plan = TltwSetup.Plan();
+                for (int L = 0; L < 5; L++)
+                {
+                    var s = m.Slots[L];
+                    if (s == null)
+                        continue;
+                    s.Race = L % Races.N;
+                    s.Gold = 99999.0;
+                    int built = 0;
+                    for (int i = 0; i < Math.Min(30, plan.Count); i++)
+                        if (TltwRules.Build(m, s, L, plan[i].Row * G.Cols + plan[i].Col, TltwRules.RoleKind(s.Race, plan[i].Role)) == "")
+                            built++;
+                    for (int j = 0; j < TltwRules.RaceSlots(s.Race); j++)
+                    {
+                        int kj = TltwRules.KindFor(s.Race, j);
+                        bool has = false;
+                        foreach (var tw in m.Towers.Values())
+                            has = has || (tw.L == L && tw.K == kj);
+                        if (!has)
+                            foreach (int ci in new[] { 15 * G.Cols + 1, 15 * G.Cols + 5, 0 * G.Cols + 1, 0 * G.Cols + 5 })
+                                if (m.Grid[L][ci] == 0 && TltwRules.Build(m, s, L, ci, kj) == "")
+                                {
+                                    built++;
+                                    break;
+                                }
+                    }
+                    var mine = new List<int>();
+                    foreach (var kv in m.Towers)
+                        if (kv.Value.L == L)
+                            mine.Add(kv.Key);
+                    foreach (int key in mine)
+                    {
+                        TltwRules.Upgrade(m, s, key, 0);
+                        TltwRules.Upgrade(m, s, key, 0);
+                    }
+                    TltwRules.ResInit(s);
+                    for (int j = 0; j < TltwRules.RaceSlots(s.Race); j++)
+                        s.Res![TltwRules.KindFor(s.Race, j)] = 2;
+                    int branched = 0, n = 0;
+                    foreach (int key in mine)
+                    {
+                        if (TltwRules.Upgrade(m, s, key, n % 2) == "")
+                            branched++;
+                        n++;
+                    }
+                    _labX["built" + L] = built;
+                    _labX["branched" + L] = branched;
+                    _labX["towers" + L] = mine.Count;
+                    s.Gold = 0.0;
+                    // Every tower fires once at a raccoon beside it (its specials get counted).
+                    foreach (int key in mine)
+                    {
+                        foreach (var tw2 in m.Towers.Values())
+                            tw2.Cd = 9.0;
+                        var tw = m.Towers[key];
+                        tw.Cd = 0.0;
+                        var cr = LabPest(L, 1, tw.Pos + new Vec2(0.0f, 1.0f));
+                        TltwRules.TowersTick(m, 0.016);
+                        var u = TltwRules.Ts(tw.K, tw.Lvl);
+                        bool hit = cr != null && (!m.Creeps.ContainsKey(cr.Id) || cr.Hp < cr.Mx);
+                        if (hit && NumOr0(u.Get("back", 0L)) <= 0.0)
+                        {
+                            int r = m.Slots[tw.Os]?.Race ?? s.Race;
+                            foreach (var hk in HitKeys)
+                                if (NumOr0(u.Get(hk, 0.0)) > 0.0)
+                                    _labSp.Add(hk + r);
+                        }
+                        RemoveIf(cr);
+                    }
+                    foreach (var tw2 in m.Towers.Values())
+                        tw2.Cd = 0.5;
+                }
+                Drain();
+                m.RaceKills.Clear();
+                _labX["lives"] = m.Tlives[0];
+                for (int L = 0; L < 5; L++)
+                    foreach (int k in new[] { 0, 1, 3, 2, 0, 5, 6, 8, 7, 1, 3 })
+                        for (int q = 0; q < T.Creeps[k].N; q++)
+                            TltwRules.Queue(m, L, k, 1, 0, 1.5);
+                _labX["t0"] = _labClk;
+                return;
+            }
+            if (_labPhase != 1)
+                return;
+            int left = 0;
+            for (int L = 0; L < 5; L++)
+                left += m.LaneQ[L].Count + m.LaneN[L];
+            for (int L = 0; L < 5; L++)
+                if (m.Slots[L] != null && TsGold(L) > 0)
+                    _labSp.Add("gold" + m.Slots[L]!.Race);
+            foreach (var kv in m.Aura)
+                if (m.Towers.TryGetValue(kv.Key, out var tw) && tw.L < 5 && m.Slots[tw.L] != null)
+                    _labSp.Add("aura" + m.Slots[tw.L]!.Race);
+            if ((left == 0 && _labClk - _labX["t0"] > 5.0) || _labClk - _labX["t0"] > 150.0)
+            {
+                _labPhase = 2;
+                var rows = new List<object?>();
+                bool ok = true;
+                for (int L = 0; L < 5; L++)
+                {
+                    int r = m.Slots[L]?.Race ?? 0;
+                    long kl = m.RaceKills.Get(r, 0);
+                    rows.Add(GdFormat.F("%s built %d branched %d kills %d", Races.RaceInfos[r].Id, (long)_labX["built" + L], (long)_labX["branched" + L], kl));
+                    ok = ok && _labX["built" + L] >= 26 && _labX["branched" + L] == _labX["towers" + L] && kl >= 12;
+                }
+                LabM["races"] = rows;
+                LabM["lost"] = (long)(_labX["lives"] - m.Tlives[0]);
+                var sp = new GdDict<string, object?>();
+                var have = new Dictionary<string, List<string>>();
+                foreach (var key in new[] { "dot", "stun", "amp", "aura", "gold", "slow", "chill" })
+                {
+                    var h = new List<string>();
+                    for (int r = 0; r < Races.N; r++)
+                        if (_labSp.Contains(key + r))
+                            h.Add(Races.RaceInfos[r].Id);
+                    have[key] = h;
+                    sp[key] = new List<object?>(h);
+                }
+                LabM["specials"] = sp;
+                ok = ok && have["dot"].Contains("garden") && have["gold"].Contains("garden") && have["amp"].Contains("garage") && have["aura"].Contains("garage")
+                    && have["dot"].Contains("kitchen") && have["stun"].Contains("kitchen") && have["aura"].Contains("pool") && have["slow"].Count >= 4;
+                LabM["ok"] = ok;
+                Finish();
             }
         }
     }

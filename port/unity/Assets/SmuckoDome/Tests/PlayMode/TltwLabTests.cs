@@ -79,6 +79,13 @@ namespace SmuckoDome.Tests.PlayMode
             "income_up 2, across 2, across_mate 3, log [Lab: 3 GARDEN GNOMES], chip \"\", party_chip 40, party_yards 3, host_income_party 1, "
             + "price_1 60, price_3 180, price_6 360, ok");
 
+        /// <summary>Five RED yards, one per builder race: maze, level 3, research, both branches, a mixed wave; every special
+        /// lands (Unity counts the on-hit keys from each tower's one forced shot: the Core's _on_hit has no lab block).</summary>
+        [UnityTest]
+        public IEnumerator TltwRaces() => Run("tltw_races", 160, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "every race built 30 branched 30 kills 24, lost 0, specials dot [garden,kitchen], stun [kitchen], amp [garage], aura [garage,pool], "
+            + "gold [garden], slow [all 5], chill [backyard,garden,kitchen], ok");
+
         [UnityTest, Category("Slow")]
         public IEnumerator TltwNet() => Run("tltw_net", 85, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
             "bytes_s 5460, pests 63, towers 39, state_max 680, snap_max 748 (Godot pace 2; here pace 1 from 5:00 with 1,500 gold a lot, the peak pests asserted), ok");
