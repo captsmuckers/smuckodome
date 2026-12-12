@@ -199,6 +199,12 @@ namespace SmuckoDome.Game.World
             m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
             m.SetFloat("_DstBlendAlpha", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
             m.SetFloat("_ZWrite", 0f);
+            // Straight alpha, as Godot's BLEND_MODE_MIX (specular fades with the alpha too): URP Lit's "preserve specular"
+            // (on by default) makes its own validation (the editor's material import, MatAssets.Make) switch the
+            // material to premultiplied (SrcBlend One + _ALPHAPREMULTIPLY_ON), so it goes off here, and the templates
+            // and the code agree.
+            if (m.HasProperty("_BlendModePreserveSpecular"))
+                m.SetFloat("_BlendModePreserveSpecular", 0f);
             m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
             m.SetShaderPassEnabled("DepthOnly", false);
