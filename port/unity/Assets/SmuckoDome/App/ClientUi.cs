@@ -545,9 +545,19 @@ namespace SmuckoDome.App
             GUILayout.BeginArea(new Rect(w / 2 - 260, h * 0.2f, 520, 140 + c.Rows.Count * 30), _box);
             GUILayout.Label(c.Head + (c.Sub != "" ? "  ·  " + c.Sub : ""), _big);
             foreach (var r in c.Rows)
-                GUILayout.Label(r.Rank + ".  " + r.Name + "   " + r.Val + " " + c.Unit + (r.Win ? "   WIN" : "") + (r.Mvp ? "   MVP" : ""), _mid);
+                GUILayout.Label(r.Rank + ".  " + r.Name + "   " + ValText(r.Val, c.Unit) + (r.Win ? "   WIN" : "") + (r.Mvp ? "   MVP" : ""), _mid);
             GUILayout.Label("Back to the yard in a moment...", _mid);
             GUILayout.EndArea();
+        }
+
+        /// <summary>results_card.gd:393-397 val_text: nothing for a row with no number (-1: team modes) or no unit.</summary>
+        static string ValText(double v, string unit)
+        {
+            if (v < 0.0 || unit == "")
+                return "";
+            string n = Math.Abs(v - Math.Round(v)) < 1e-6 ? ((long)Math.Round(v)).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            return unit == "$" ? "$" + n : n + " " + unit;
         }
     }
 }
