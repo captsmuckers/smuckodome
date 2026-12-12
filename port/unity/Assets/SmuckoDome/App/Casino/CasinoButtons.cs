@@ -216,10 +216,11 @@ namespace SmuckoDome.App.Lobby
             var at = _hits[bi].point.ToGd();
             if (Vec3.Distance(at, body) > reach)
                 return "";
+            string key = _hits[bi].collider.GetComponent<CasinoBtnTag>().Key;   // (before SolidHit: it reuses _hits)
             var wall = SolidHit(o, at);
             if (wall != null && Vec3.Distance(wall.Value, at) > 0.12f)
                 return "";
-            return _hits[bi].collider.GetComponent<CasinoBtnTag>().Key;
+            return key;
         }
 
         // ------------------------------------------------------------------ server
