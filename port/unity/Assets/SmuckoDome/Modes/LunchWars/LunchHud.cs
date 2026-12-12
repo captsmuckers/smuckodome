@@ -65,7 +65,7 @@ namespace SmuckoDome.Modes.LunchWars
             }
             foreach (int eid in M.ToyIds())
                 if (M.Game.Entities.TryGetValue(eid, out var e) && e != null && e.Valid && e is SmuckoDome.Game.Entities.PropBody pb)
-                    w.Toys.Add((pb.DrawnPosition, pb.PName));
+                    w.Toys.Add((pb.DrawnPosition, pb.PName, eid, M.ToyHpPct(eid)));
             if (M.WorldFx != null)
                 foreach (var pg in M.WorldFx.PingList())
                     w.Pings.Add(pg);
@@ -301,6 +301,12 @@ namespace SmuckoDome.Modes.LunchWars
             bool On() => Playing;
             return new List<ModeHudPanel>
             {
+                new ModeHudPanel { Id = "lw.hurt", At = HudAnchor.Full, Make = MakeHurt, Paint = PaintHurt, Model = () => M.Feel?.Hurt ?? 0.0,
+                    Shown = () => M.Feel != null && M.Feel.Hurt > 0.01 },
+                new ModeHudPanel { Id = "lw.bars", At = HudAnchor.Full, Make = MakeBars, Paint = PaintBars, Model = () => BarsShown,
+                    Shown = () => Model != null },
+                new ModeHudPanel { Id = "lw.banner", At = new HudAnchor(0.5f, 0, 0.5f, 0, -400, 150, 400, 250), Make = MakeBanner, Paint = PaintBanner,
+                    Model = () => M.Feel?.BannerWord, Shown = () => M.Feel != null && M.Feel.BannerT >= 0.0 },
                 new ModeHudPanel { Id = "lw.top", At = new HudAnchor(0.5f, 0, 0.5f, 0, -300, 90, 300, 132), Make = MakeTop, Paint = PaintTop, Model = () => Model,
                     Shown = () => Model != null },
                 new ModeHudPanel { Id = "lw.feed", At = new HudAnchor(1, 0, 1, 0, -330, 64, -12, 300), Make = MakeFeed, Paint = PaintFeed, Model = () => M.FeedRows,
@@ -322,6 +328,248 @@ namespace SmuckoDome.Modes.LunchWars
                 new ModeHudPanel { Id = "lw.board", At = HudAnchor.Full, Make = MakeBoard, Paint = PaintBoard, Model = () => Model?.Board, TakesTab = true,
                     Shown = () => Model != null && Model.BoardOk && (ForceBoard || (Keyboard.current != null && Keyboard.current.tabKey.isPressed && Application.isFocused)) },
             };
+        }
+
+        // ------------------------------------------------------------------ floating bars + the clutter rule (lunch_ui.gd 1399-1510, 2288-2355)
+
+        VisualElement? _group, _mapCard, _heroCard, _napCard, _shopCard, _chanCard, _matesCol;
+        sealed class BarView
+        {
+            public VisualElement Root = null!, Fill = null!, Shield = null!, Badge = null!;
+            public Label Lv = null!;
+            public readonly VisualElement[] Pips = new VisualElement[4];
+        }
+        readonly Dictionary<(bool, int), BarView> _bars = new Dictionary<(bool, int), BarView>();
+        /// <summary>(labs / shots) the bars on screen now, and how many the HUD hid (the clutter rule).</summary>
+        public int BarsShown, BarsCovered;
+        List<(float X, float Y, float W, float H)> _rects = new List<(float, float, float, float)>();
+        double _rectT;
+        static readonly Color[] PipCol = { new Color(0.4f, 0.7f, 1.0f), new Color(1.0f, 0.9f, 0.3f), new Color(0.4f, 1.0f, 0.5f), new Color(0.75f, 0.5f, 1.0f) };
+        // lunch_ui.gd BAR_W / BAR_H / TOY_W / TOY_H are fixed-size metres (Godot: a unit = the viewport height over
+        // 2 tan(fov / 2) pixels); at the 62 degree rig and 720 px: about 600 px a unit
+        const float PxUnit = 600f;
+
+        VisualElement MakeBars()
+        {
+            var root = Ig(new VisualElement());
+            root.style.overflow = Overflow.Hidden;
+            return root;
+        }
+
+        BarView NewBar(VisualElement parent, bool kid)
+        {
+            float w = (kid ? 0.12f : 0.06f) * PxUnit, h = Mathf.Max(3f, (kid ? 0.016f : 0.007f) * PxUnit);
+            var v = new BarView { Root = Ig(new VisualElement { name = kid ? "kidbar" : "toybar" }) };
+            v.Root.style.position = Position.Absolute;
+            v.Root.style.width = w + 2;
+            v.Root.style.height = h + 2;
+            Paint(v.Root, new Color(0.05f, 0.04f, 0.08f, 0.8f), new Color(0, 0, 0, 0), 0, 1);
+            v.Fill = Ig(new VisualElement { name = "fill" });
+            v.Fill.style.position = Position.Absolute;
+            v.Fill.style.left = 1;
+            v.Fill.style.top = 1;
+            v.Fill.style.height = h;
+            v.Root.Add(v.Fill);
+            v.Shield = Ig(new VisualElement { name = "shield" });
+            v.Shield.style.position = Position.Absolute;
+            v.Shield.style.top = 1;
+            v.Shield.style.height = h * 0.5f;
+            v.Shield.style.width = w * 0.3f;
+            v.Shield.style.backgroundColor = new Color(1, 1, 1, 0.95f);
+            v.Shield.style.display = DisplayStyle.None;
+            v.Root.Add(v.Shield);
+            if (kid)
+            {
+                float bs = h + 6f;
+                v.Badge = Box(bs, bs, Color.black, new Color(0, 0, 0, 0), 0, 2, "badge");
+                At(v.Badge, -bs - 2f, (h + 2 - bs) * 0.5f, bs, bs);
+                v.Lv = Centred(Lbl(11, new Color(1, 0.92f, 0.5f), true, 0, "lv"));
+                v.Badge.Add(v.Lv);
+                v.Root.Add(v.Badge);
+                for (int k = 0; k < 4; k++)
+                {
+                    var pip = Box(h, h, PipCol[k], new Color(0, 0, 0, 0), 0, 1, "pip" + k);
+                    At(pip, w + 4f + k * (h + 2f), 1, h, h);
+                    pip.style.display = DisplayStyle.None;
+                    v.Pips[k] = pip;
+                    v.Root.Add(pip);
+                }
+            }
+            parent.Add(v.Root);
+            return v;
+        }
+
+        /// <summary>The HUD cards on screen now, in panel pixels (lunch_ui.gd _hud_rects' list).</summary>
+        List<(float, float, float, float)> Rects(VisualElement root)
+        {
+            var cards = new List<(float, float, float, float)>();
+            foreach (var c in new[] { _group, _shopCard, _mapCard, _heroCard, _napCard, _chanCard })
+                if (c != null && c.panel != null && Visible(c))
+                {
+                    var r = c.worldBound;
+                    cards.Add((r.x, r.y, r.width, r.height));
+                }
+            var rows = new List<(float, float, float, float)>();
+            if (_matesCol != null && Visible(_matesCol))
+                foreach (var row in _matesCol.Children())
+                    if (row.resolvedStyle.display != DisplayStyle.None)
+                    {
+                        var r = row.worldBound;
+                        rows.Add((r.x, r.y, r.width, r.height));
+                    }
+            return LunchHudModel.CoverRects(cards, rows, root.panel?.visualTree.layout.width ?? 1280f);
+        }
+
+        static bool Visible(VisualElement e)
+        {
+            for (var p = e; p != null; p = p.parent)
+                if (p.resolvedStyle.display == DisplayStyle.None)
+                    return false;
+            return !float.IsNaN(e.worldBound.width) && e.worldBound.width > 0f;
+        }
+
+        void PaintBars(VisualElement root)
+        {
+            var cam = Camera.main;
+            if (root.panel == null || cam == null || Model == null)
+                return;
+            _rectT -= Time.unscaledDeltaTime;
+            if (_rectT <= 0.0)
+            {
+                _rectT = 0.1;   // (lunch_ui.gd _lbl_t: the rects every 0.1 s)
+                _rects = Rects(root);
+            }
+            var bars = LunchHudModel.Bars(M.R?.Cs, See(), M.Game.Net.MyId);
+            var seen = new HashSet<(bool, int)>();
+            BarsShown = BarsCovered = 0;
+            foreach (var b in bars)
+            {
+                var key = (b.Kid, b.Id);
+                seen.Add(key);
+                if (!_bars.TryGetValue(key, out var v))
+                    _bars[key] = v = NewBar(root, b.Kid);
+                var wp = SmuckoDome.Game.Space.GdSpace.ToUnity(b.At);
+                bool front = Vector3.Dot(wp - cam.transform.position, cam.transform.forward) > 0.1f;
+                Vector2 sp = front ? RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, wp, cam) : Vector2.zero;
+                bool covered = front && LunchHudModel.Covered(_rects, sp.x, sp.y);
+                bool on = front && !b.Hidden && !covered;
+                if (covered) BarsCovered++;
+                v.Root.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!on)
+                    continue;
+                BarsShown++;
+                float w = (b.Kid ? 0.12f : 0.06f) * PxUnit;
+                v.Root.style.left = sp.x - w * 0.5f - 1f;
+                v.Root.style.top = sp.y - (b.Kid ? 0.032f * PxUnit : 0f);
+                v.Root.style.backgroundColor = new Color(0.05f, 0.04f, 0.08f, 0.8f * b.Alpha);
+                v.Fill.style.width = w * (float)Math.Clamp(b.Pct, 0.0, 1.0);
+                v.Fill.style.backgroundColor = C(b.Fill);
+                v.Shield.style.display = b.Shield ? DisplayStyle.Flex : DisplayStyle.None;
+                if (b.Shield)
+                    v.Shield.style.left = 1f + w * (float)Math.Clamp(b.Pct, 0.0, 1.0) - w * 0.3f;
+                if (b.Kid)
+                {
+                    v.Lv.text = b.Lv;
+                    v.Badge.style.backgroundColor = C(LunchRules.TEAM_COLORS[Math.Clamp(b.Team, 0, 1)].Darkened(0.55));
+                    for (int k = 0; k < 4; k++)
+                        v.Pips[k].style.display = b.Pips[k] ? DisplayStyle.Flex : DisplayStyle.None;
+                }
+            }
+            var gone = new List<(bool, int)>();
+            foreach (var k in _bars.Keys)
+                if (!seen.Contains(k))
+                    gone.Add(k);
+            foreach (var k in gone)
+            {
+                _bars[k].Root.RemoveFromHierarchy();
+                _bars.Remove(k);
+            }
+        }
+
+        // ------------------------------------------------------------------ the hurt edge and the KO banner (lunch_feel.gd 61-95, 368-400, 526-537)
+
+        static Texture2D? _vig;
+
+        /// <summary>lunch_feel.gd's vignette shader as a texture: red, alpha smoothstep(0.28, 0.75, |uv - 0.5| x (1.25, 1)).</summary>
+        static Texture2D Vignette()
+        {
+            if (_vig != null)
+                return _vig;
+            const int N = 64;
+            var t = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "lunch_hurt" };
+            var px = new Color[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float dx = ((x + 0.5f) / N - 0.5f) * 1.25f, dy = (y + 0.5f) / N - 0.5f;
+                    px[y * N + x] = new Color(0.85f, 0.05f, 0.05f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.28f, 0.75f, Mathf.Sqrt(dx * dx + dy * dy))));
+                }
+            t.SetPixels(px);
+            t.Apply();
+            return _vig = t;
+        }
+
+        VisualElement MakeHurt()
+        {
+            var e = Ig(new VisualElement { name = "hurt" });
+            e.style.backgroundImage = new StyleBackground(Vignette());
+            e.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            return e;
+        }
+
+        void PaintHurt(VisualElement e)
+        {
+            float a = (float)(M.Feel!.Hurt * (LunchFeel.FxScale > 0.0 ? 1.0 : 0.5));
+            e.style.unityBackgroundImageTintColor = new Color(1, 1, 1, Mathf.Clamp01(a));
+        }
+
+        string _bannerSig = "";
+
+        VisualElement MakeBanner()
+        {
+            var root = Ig(new VisualElement());
+            root.style.alignItems = Align.Center;
+            var b = Card(new Color(0.08f, 0.05f, 0.12f, 0.88f), new Color(1, 0.85f, 0.3f, 0.9f), 3, 16, 16, 6, "banner");
+            b.style.flexDirection = FlexDirection.Row;
+            b.style.alignItems = Align.Center;
+            root.Add(b);
+            return root;
+        }
+
+        /// <summary>lunch_feel.gd _face: the hero's dot in the team's ring, the hero's id under it (TOYS: no one).</summary>
+        static VisualElement Face(string nm, int hi, int team)
+        {
+            var box = Gap(Col(), 12);
+            box.style.alignItems = Align.Center;
+            var hero = hi >= 0 && hi < LunchHeroes.HEROES.Length ? LunchHeroes.HEROES[hi] : null;
+            box.Add(Box(44, 44, hero != null ? C(hero.C) : new Color(0.5f, 0.5f, 0.5f), C(LunchRules.TEAM_COLORS[Math.Clamp(team, 0, 1)]), 3, 22, "dot"));
+            var tag = Lbl(13, Color.white, true, 4, "tag");
+            tag.text = hero != null ? hero.Id.ToUpperInvariant() : (nm == "" ? "TOYS" : "");
+            box.Add(tag);
+            return box;
+        }
+
+        void PaintBanner(VisualElement e)
+        {
+            var f = M.Feel!;
+            var b = e.Q("banner");
+            string sig = f.BannerWord + "|" + f.BannerA + "|" + f.BannerB + "|" + f.BannerAh + "|" + f.BannerBh;
+            if (sig != _bannerSig)
+            {
+                _bannerSig = sig;
+                b.Clear();
+                b.Add(Face(f.BannerA, f.BannerAh, f.BannerTeam));
+                var l = Gap(Lbl(f.BannerWord != "KO" ? 34 : 28, Color.white, true, 8, "word"), 12);
+                l.text = f.BannerWord;
+                var w = f.BannerWord;
+                l.style.color = w == "FIRST BLOOD" || w == "SHUT DOWN" ? C(LunchFeel.C_KILL) : (w.Contains("KO") && w != "KO" ? C(LunchFeel.C_CRIT) : Color.white);
+                b.Add(l);
+                b.Add(Face(f.BannerB, f.BannerBh, 1 - f.BannerTeam));
+            }
+            double t = f.BannerT;
+            float s2 = 1f + 0.35f * Mathf.Max(0f, 1f - (float)(t / 0.15));
+            b.style.scale = new Scale(new Vector3(s2, s2, 1f));
+            b.style.opacity = Mathf.Clamp01((float)((2.6 - t) / 0.4));
         }
 
         // ------------------------------------------------------------------ top: towers, KOs, the wave line (_draw_top)
@@ -456,7 +704,7 @@ namespace SmuckoDome.Modes.LunchWars
             root.style.flexDirection = FlexDirection.Row;
             root.style.justifyContent = Justify.Center;
             root.style.alignItems = Align.FlexEnd;
-            var grp = Card(PANEL_BG, new Color(1, 1, 1, 0.22f), 2, 18, 12, 8, "group");
+            var grp = _group = Card(PANEL_BG, new Color(1, 1, 1, 0.22f), 2, 18, 12, 8, "group");
             grp.style.flexDirection = FlexDirection.Row;
             grp.style.alignItems = Align.Center;
             root.Add(grp);
@@ -671,7 +919,7 @@ namespace SmuckoDome.Modes.LunchWars
 
         VisualElement MakeMates()
         {
-            var root = Col();
+            var root = _matesCol = Col();
             root.style.justifyContent = Justify.Center;
             for (int k = 0; k < 5; k++)
             {
@@ -726,7 +974,7 @@ namespace SmuckoDome.Modes.LunchWars
 
         VisualElement MakeMap()
         {
-            var mp = Card(new Color(0.08f, 0.07f, 0.12f, 0.9f), new Color(1, 1, 1, 0.3f), 2, 10, 4, 4);
+            var mp = _mapCard = Card(new Color(0.08f, 0.07f, 0.12f, 0.9f), new Color(1, 1, 1, 0.3f), 2, 10, 4, 4);
             var c = Ig(new VisualElement { name = "map" });
             c.style.width = LunchHudModel.MAP_PX_W;
             c.style.height = LunchHudModel.MAP_PX_H;
@@ -847,7 +1095,7 @@ namespace SmuckoDome.Modes.LunchWars
             var root = Ig(new VisualElement());
             root.style.alignItems = Align.Center;
             root.style.justifyContent = Justify.FlexEnd;
-            var cp = Card(PANEL_BG, new Color(0.6f, 0.85f, 1.0f, 0.8f), 2, 10, 8, 3, "chan");
+            var cp = _chanCard = Card(PANEL_BG, new Color(0.6f, 0.85f, 1.0f, 0.8f), 2, 10, 8, 3, "chan");
             cp.style.flexDirection = FlexDirection.Row;
             cp.style.alignItems = Align.Center;
             cp.Add(Gap(Lbl(13, new Color(0.85f, 0.95f, 1.0f), true, 3, "what"), 8));
@@ -868,7 +1116,7 @@ namespace SmuckoDome.Modes.LunchWars
 
         VisualElement MakeNap()
         {
-            var c = Card(new Color(0.06f, 0.06f, 0.14f, 0.85f), new Color(0.7f, 0.75f, 1.0f, 0.7f), 2, 14, 16, 6);
+            var c = _napCard = Card(new Color(0.06f, 0.06f, 0.14f, 0.85f), new Color(0.7f, 0.75f, 1.0f, 0.7f), 2, 14, 16, 6);
             c.style.alignItems = Align.Center;
             c.style.justifyContent = Justify.Center;
             c.Add(Lbl(34, new Color(0.85f, 0.9f, 1.0f), true, 8, "nap"));
@@ -896,7 +1144,7 @@ namespace SmuckoDome.Modes.LunchWars
         VisualElement MakeHero()
         {
             var root = Ig(new VisualElement());
-            var c = Card(new Color(0.06f, 0.05f, 0.12f, 0.92f), Gold, 3, 14, 14, 10, "card");
+            var c = _heroCard = Card(new Color(0.06f, 0.05f, 0.12f, 0.92f), Gold, 3, 14, 14, 10, "card");
             c.Add(Gap(Lbl(24, Gold, true, 6, "head"), 0, 5));
             c.Add(Gap(Lbl(13, new Color(1, 1, 1, 0.75f), true, 3, "sub"), 0, 5));
             for (int k = 0; k < 4; k++)
@@ -933,7 +1181,7 @@ namespace SmuckoDome.Modes.LunchWars
 
         VisualElement MakeShop()
         {
-            var s = Card(new Color(0.08f, 0.06f, 0.13f, 0.95f), new Color(1.0f, 0.45f, 0.55f, 0.95f), 3, 16, 14, 10);
+            var s = _shopCard = Card(new Color(0.08f, 0.06f, 0.13f, 0.95f), new Color(1.0f, 0.45f, 0.55f, 0.95f), 3, 16, 14, 10);
             s.pickingMode = PickingMode.Position;
             var hr = Gap(Row(0, "head_row"), 0, 6);
             var head = Lbl(24, new Color(1, 0.8f, 0.85f), true, 6, "head");

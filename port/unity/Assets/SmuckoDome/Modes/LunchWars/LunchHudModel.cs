@@ -127,7 +127,7 @@ namespace SmuckoDome.Modes.LunchWars
         public sealed class World
         {
             public readonly List<(int Pid, Vec3 Pos, int Team, string Name, bool Vis)> Kids = new List<(int, Vec3, int, string, bool)>();
-            public readonly List<(Vec3 Pos, string Name)> Toys = new List<(Vec3, string)>();
+            public readonly List<(Vec3 Pos, string Name, int Eid, int Pct)> Toys = new List<(Vec3, string, int, int)>();
             public readonly List<(Vec3 At, int K, double Age)> Pings = new List<(Vec3, int, double)>();
         }
 
@@ -418,7 +418,7 @@ namespace SmuckoDome.Modes.LunchWars
             }
             var cols = new[] { LunchRules.TEAM_COLORS[0].Lightened(0.3f), LunchRules.TEAM_COLORS[1].Lightened(0.3f) };
             var foes = new List<(Vec3, Rgba)>();
-            foreach (var (pos, nm) in w.Toys)
+            foreach (var (pos, nm, _, _) in w.Toys)
             {
                 int et = nm.StartsWith(LunchRules.TEAM_NAMES[0]) ? 0 : (nm.StartsWith(LunchRules.TEAM_NAMES[1]) ? 1 : -1);
                 var tc = et >= 0 ? cols[et] : new Rgba(1, 0.85f, 0.3f);
@@ -451,6 +451,109 @@ namespace SmuckoDome.Modes.LunchWars
                 double f = age % 1.0;
                 Add("ping", Mp(at.X, at.Z), (float)(4.0 + 6.0 * f), new Rgba(c.R, c.G, c.B, (float)(1.0 - f)), c);
             }
+        }
+
+        // ------------------------------------------------------------------ floating bars and the clutter rule (lunch_ui.gd 1399-1490, 2288-2355)
+
+        /// <summary>A floating bar: over a kid (team HP, level badge, shield, status pips) or a hurt toy (thin).</summary>
+        public sealed class Bar
+        {
+            public int Id;
+            public bool Kid;
+            public Vec3 At;
+            public double Pct;
+            public int Team;
+            public string Lv = "";
+            public bool Shield, Hidden;
+            /// <summary>slowed, floating / stunned, NOT NAP TIME, sneaking (your team only).</summary>
+            public readonly bool[] Pips = new bool[4];
+            public float Alpha = 1f;
+            public Rgba Fill;
+        }
+
+        /// <summary>lunch_ui.gd TAG_NEAR / RECT_PAD.</summary>
+        public const double TAG_NEAR = 14.0, RECT_PAD = 14.0;
+
+        /// <summary>lunch_ui.gd _tcol: a team's colour (2 = the neutral camps: gold).</summary>
+        public static Rgba TeamCol(int t) => t == 0 || t == 1 ? LunchRules.TEAM_COLORS[t] : new Rgba(1.0f, 0.8f, 0.25f);
+
+        /// <summary>lunch_ui.gd _set_bar's colour: the team's, lighter; under 30 % towards yellow.</summary>
+        public static Rgba BarCol(int team, double pct, float a)
+        {
+            var c = TeamCol(team).Lightened(0.15);
+            if (pct < 0.3)
+                c = c.Lerp(new Rgba(1, 0.95f, 0.3f), 0.35);
+            return new Rgba(c.R, c.G, c.B, a);
+        }
+
+        /// <summary>lunch_ui.gd _bars_tick / _toy_bars_tick: a bar over every kid on a team (1.35 m up; fainter at full HP;
+        /// an enemy SNEAKing farther than 4 m from you: none), and one over every hurt toy (0.6 m up, 220 at most).</summary>
+        public static List<Bar> Bars(LunchCs? cs, World w, int me)
+        {
+            var o = new List<Bar>();
+            int myTeam = -1;
+            Vec3 myPos = default;
+            bool haveMe = false;
+            foreach (var k in w.Kids)
+                if (k.Pid == me)
+                {
+                    myTeam = k.Team;
+                    myPos = k.Pos;
+                    haveMe = true;
+                }
+            foreach (var q in w.Kids)
+            {
+                if (q.Team < 0)
+                    continue;
+                long pct = cs != null ? cs.Hp.Get(q.Pid, 100L) : 100L;
+                long f = cs != null ? cs.Fl.Get(q.Pid, 0L) : 0L;
+                var b = new Bar
+                {
+                    Id = q.Pid, Kid = true, At = q.Pos + new Vec3(0, 1.35f, 0), Pct = pct / 100.0, Team = q.Team, Shield = (f & 1) != 0,
+                    Lv = (cs != null && cs.Kids.TryGetValue(q.Pid, out var kd) ? Math.Max(1, kd.Lv) : 1).ToString(), Alpha = pct >= 100 ? 0.6f : 1f,
+                };
+                b.Hidden = (f & 4) != 0 && q.Team != myTeam && haveMe && Vec3.Distance(myPos, q.Pos) > 4f;
+                b.Pips[0] = (f & 2) != 0;
+                b.Pips[1] = (f & 8) != 0;
+                b.Pips[2] = (f & 32) != 0;
+                b.Pips[3] = (f & 4) != 0 && q.Team == myTeam;
+                b.Fill = BarCol(q.Team, b.Pct, b.Alpha);
+                o.Add(b);
+            }
+            int toys = 0;
+            foreach (var (pos, nm, eid, pct) in w.Toys)
+            {
+                if (pct >= 100 || toys >= 220)
+                    continue;
+                toys++;
+                int team = nm.StartsWith(LunchRules.TEAM_NAMES[0]) ? 0 : (nm.StartsWith(LunchRules.TEAM_NAMES[1]) ? 1 : 2);
+                o.Add(new Bar { Id = eid, Kid = false, At = pos + new Vec3(0, 0.6f, 0), Pct = pct / 100.0, Team = team, Fill = BarCol(team, pct / 100.0, 1f) });
+            }
+            return o;
+        }
+
+        /// <summary>lunch_ui.gd _hud_rects: each HUD card grown by RECT_PAD (18 more on top: a bar's badge sits over its
+        /// point), the teammates' rows by RECT_PAD, and the top strip (the clock, bars, towers): 690 x 130 centred.</summary>
+        public static List<(float X, float Y, float W, float H)> CoverRects(IEnumerable<(float X, float Y, float W, float H)> cards,
+            IEnumerable<(float X, float Y, float W, float H)> rows, float screenW)
+        {
+            float p = (float)RECT_PAD;
+            var o = new List<(float, float, float, float)>();
+            foreach (var (x, y, w, h) in cards)
+                o.Add((x - p, y - p - 18f, w + 2 * p, h + 2 * p + 18f));
+            foreach (var (x, y, w, h) in rows)
+                o.Add((x - p, y - p, w + 2 * p, h + 2 * p));
+            o.Add((screenW * 0.5f - 345f, 0f, 690f, 130f));
+            return o;
+        }
+
+        /// <summary>lunch_ui.gd covered: a screen point under any HUD rect (no clutter behind the HUD).</summary>
+        public static bool Covered(List<(float X, float Y, float W, float H)> rects, float sx, float sy)
+        {
+            foreach (var (x, y, w, h) in rects)
+                if (sx >= x && sx <= x + w && sy >= y && sy <= y + h)
+                    return true;
+            return false;
         }
 
         /// <summary>lunch_ui.gd _board_tick: per team KOs, towers and walls left, and a row per kid (sorted by id).</summary>

@@ -27,6 +27,52 @@ namespace SmuckoDome.Tests.PlayMode
     {
         static string Txt(VisualElement root, string name) => root.Q<Label>(name)?.text ?? "<none>";
 
+        /// <summary>lunch_ui.gd _bars_tick / _toy_bars_tick / covered: a bar over every kid on a team (HP, level, shield,
+        /// status pips, fainter at full HP), none over an enemy SNEAKing farther than 4 m (a teammate's shows a purple pip),
+        /// a thin bar over each hurt toy only; and the clutter rule: a point under a HUD card (grown 14 px, 32 above) or the
+        /// top strip is covered.</summary>
+        [Test]
+        public void BarsAndClutter()
+        {
+            var cs = new LunchCs();
+            cs.Kids[1] = new LunchCsKid { H = 0, T = 0, Lv = 3 };
+            cs.Kids[2] = new LunchCsKid { H = 1, T = 1, Lv = 1 };
+            cs.Kids[3] = new LunchCsKid { H = 2, T = 1, Lv = 2 };
+            cs.Hp[1] = 40;
+            cs.Fl[1] = 1 | 2;
+            cs.Fl[3] = 4;
+            var w = new LunchHudModel.World();
+            w.Kids.Add((1, new System.Numerics.Vector3(0, 0, 0), 0, "Ivy", true));
+            w.Kids.Add((2, new System.Numerics.Vector3(2, 0, 0), 1, "Bot A", true));
+            w.Kids.Add((3, new System.Numerics.Vector3(10, 0, 0), 1, "Bot B", true));
+            w.Toys.Add((new System.Numerics.Vector3(5, 0, 5), "BLUE Pea Shooter", 50, 60));
+            w.Toys.Add((new System.Numerics.Vector3(6, 0, 5), "RED Pea Shooter", 51, 100));
+            var bars = LunchHudModel.Bars(cs, w, 1);
+            var kidBars = bars.FindAll(b => b.Kid);
+            Assert.AreEqual(3, kidBars.Count, "a bar over every kid");
+            var b1 = kidBars.Find(b => b.Id == 1)!;
+            Assert.AreEqual(0.4, b1.Pct, 1e-9);
+            Assert.IsTrue(b1.Shield);
+            Assert.IsTrue(b1.Pips[0], "slowed: the blue pip");
+            Assert.AreEqual("3", b1.Lv);
+            Assert.AreEqual(1f, b1.Alpha);
+            Assert.AreEqual(1.35f, b1.At.Y, 1e-5);
+            Assert.AreEqual(0.6f, kidBars.Find(b => b.Id == 2)!.Alpha, 1e-6, "full HP: fainter");
+            Assert.IsTrue(kidBars.Find(b => b.Id == 3)!.Hidden, "an enemy sneaking 10 m away");
+            var toys = bars.FindAll(b => !b.Kid);
+            Assert.AreEqual(1, toys.Count, "only the hurt toy");
+            Assert.AreEqual(50, toys[0].Id);
+            Assert.AreEqual(1, toys[0].Team);
+            var mate = LunchHudModel.Bars(cs, w, 2).Find(b => b.Kid && b.Id == 3)!;
+            Assert.IsFalse(mate.Hidden, "a teammate sees the sneak");
+            Assert.IsTrue(mate.Pips[3], "with the purple pip");
+            var rects = LunchHudModel.CoverRects(new[] { (100f, 600f, 600f, 100f) }, new (float, float, float, float)[0], 1280f);
+            Assert.IsTrue(LunchHudModel.Covered(rects, 110f, 570f), "just above a card (its badge would sit on it)");
+            Assert.IsTrue(LunchHudModel.Covered(rects, 640f, 50f), "the top strip");
+            Assert.IsFalse(LunchHudModel.Covered(rects, 640f, 400f), "the open field");
+            Assert.IsFalse(LunchHudModel.Covered(rects, 110f, 560f));
+        }
+
         [UnityTest]
         public IEnumerator ClientSeesTheHud()
         {
@@ -54,7 +100,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.IsNotNull(cl.HudView, "a window that draws has the HUD");
                 var mp = new ModePanels();
                 mp.Mount(cl);
-                Assert.AreEqual(11, mp.Mounted.Count, "the Lunch Wars panels");
+                Assert.AreEqual(14, mp.Mounted.Count, "the Lunch Wars panels");
                 int team = sm.R.Teams.Get(pid, -1);
                 // the pick
                 var m = cl.HudView!.Rebuild();
@@ -112,6 +158,13 @@ namespace SmuckoDome.Tests.PlayMode
                     Assert.AreEqual(team, sm.R.Teams.Get(q.Pid, -1), "a teammate in her column");
                 M["mates"] = (long)m.Mates.Count;
                 M["map_dots"] = (long)m.Map.Count;
+                // the floating bars: one over every kid on a team, with the HP the server has
+                var bars = LunchHudModel.Bars(cl.R.Cs, cl.HudView.See(), pid).FindAll(b => b.Kid);
+                int onTeams = 0;
+                foreach (var kv in ivy.Session.PlayersByPeer)
+                    if (kv.Value.Team >= 0) onTeams++;
+                Assert.AreEqual(onTeams, bars.Count, "a bar over every kid");
+                Assert.AreEqual(cl.R.Cs!.Hp.Get(pid, 100L) / 100.0, bars.Find(b => b.Id == pid)!.Pct, 1e-9, "hers");
                 // a buy at the SNACK SHACK: her first slot
                 cl.ShopBuy("candy");
                 yield return srv.UntilTicks(() => cl.R.Cs!.Kids[pid].It[0] > 0, 5, "the candy in her slot");
@@ -136,6 +189,16 @@ namespace SmuckoDome.Tests.PlayMode
                 var feed = mp.Element("lw.feed")!;
                 Assert.AreEqual(1, feed.childCount, "one row drawn");
                 Assert.AreEqual("KO", Txt(feed, "word"));
+                // a callout: the KO banner (lunch_feel.gd callout); a hit on her: the red edge
+                ((ILunchEngine)sm).Callout("FIRST BLOOD", "Bot A", 1, "Bot B", 2, 0, -900, -901);
+                yield return srv.UntilTicks(() => cl.Feel != null && cl.Feel.BannerT >= 0.0, 5, "the banner");
+                mp.Tick(true);
+                Assert.IsTrue(mp.IsShown("lw.banner"));
+                Assert.AreEqual("FIRST BLOOD", Txt(mp.Element("lw.banner")!, "word"));
+                Assert.IsFalse(mp.IsShown("lw.hurt"), "unhurt: no red edge");
+                cl.Feel!.Hurt = 0.5;
+                mp.Tick(true);
+                Assert.IsTrue(mp.IsShown("lw.hurt"), "hurt: the red edge");
                 // the Tab board: every kid, her row marked
                 cl.HudView.ForceBoard = true;
                 m = cl.HudView.Rebuild();
