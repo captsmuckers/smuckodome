@@ -15,7 +15,7 @@ namespace SmuckoDome.App.Lobby
     /// cabinet with a slanted board of 40 number buttons. Pick up to 10 (press again to un-pick), or QUICK PICK, CLEAR; type a
     /// bet, PLAY. The draw (10 of 40) is made on the server at PLAY, sent with ONE event ("_c_draw": the draw and the picks),
     /// and paid when the last ball lands (DRAW_T = 4.7 s; the bet's in escrow; walking away pays the draw at once). The
-    /// board's colours, the ten tray balls, the bubble and the pay table are the PC's view: it reads <see cref="NumCol"/>,
+    /// board's colours, the ten tray balls and the bubble are the PC's view (the pay table and the LED are drawn here): it reads <see cref="NumCol"/>,
     /// <see cref="BallsOut"/>, <see cref="Anim"/>, <see cref="PayLines"/> and the LED.
     /// </summary>
     public sealed class KenoTable : WingMachine
@@ -190,7 +190,7 @@ namespace SmuckoDome.App.Lobby
         public static Vec3 Tray(int i) => new Vec3(0.12f, 1.96f, 0.63f - i * 0.14f);
 
         /// <summary>keno.gd:235-260 build_game: the 40 numbers, PLAY / QUICK PICK / CLEAR, the cabinet's colliders; a
-        /// placeholder body (the PC's view draws the board's slab, the tray, the bubble, the pay table).</summary>
+        /// placeholder body, the status LED and the pay table sign (the PC's view draws the board's slab, the tray, the bubble).</summary>
         protected override void BuildGame()
         {
             var n = BoardN();
@@ -208,7 +208,14 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Mroot, new Vec3(0.45f, 1.75f, 1.6f), new Vec3(-0.18f, 1.9f, 0), Dark(Tint, 0.25f), default, false);
             Bld.Box(Mroot, new Vec3(0.62f, 0.4f, 0.95f), Board - n * 0.2f, new Rgba(0.06f, 0.05f, 0.12f), new Vec3(0, 0, -(float)BoardTilt), false);
             Bld.Box(Mroot, new Vec3(0.6f, 0.45f, 1.7f), new Vec3(-0.1f, 3.0f, 0), new Rgba(0.08f, 0.06f, 0.14f), default, false);
+            BuildLed(new Vec3(0.08f, 2.3f, 0), 1.2f, 0.26f);   // (keno.gd:264)
+            // keno.gd:313-323: the pay table, a sign on the cabinet's right (Draw fills it from PayLines)
+            Bld.Box(Mroot, new Vec3(0.04f, 0.9f, 0.36f), new Vec3(0.06f, 1.0f + 0.45f + 0.05f, -0.62f), new Rgba(0.05f, 0.04f, 0.08f), default, false);
+            _payT = Bld.LabelText(Mroot, PayLines, new Vec3(0.085f, 1.5f, -0.65f), 40, new Rgba(1, 0.9f, 0.5f), false, 0.001, 0, null, 90.0, false);
         }
+
+        /// <summary>The drawn pay table (null where nothing draws).</summary>
+        SmuckoDome.Game.World.WorldText? _payT;
 
         // ------------------------------------------------------------------ client
 
@@ -323,6 +330,8 @@ namespace SmuckoDome.App.Lobby
                 }
             }
             PayLines = txt;
+            if (_payT != null)
+                _payT.Text = txt;
             if (Anim != null)
                 LedSet("BET " + W.Fmt(CBet != 0 ? CBet : Anim.Bet) + "   " + k + " PICKS\nHITS " + K.Hits(p, dn), new Rgba(0.45f, 1.0f, 0.55f));
             else if (k > 0)

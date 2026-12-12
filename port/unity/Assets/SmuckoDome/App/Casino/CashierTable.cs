@@ -10,6 +10,7 @@ using UnityEngine;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using CR = SmuckoDome.Core.Casino.CashierRules;
 using Bld = SmuckoDome.Game.World.Build;
+using GdSpace = SmuckoDome.Game.Space.GdSpace;
 using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.App.Lobby
@@ -127,6 +128,16 @@ namespace SmuckoDome.App.Lobby
                 Bld.Box(Root, new Vec3(0.2f, 1.6f, 1.0f), c + new Vec3(sx * 0.85f, 1.9f, 0), CasinoRoom.Panel, default, false);
             Bld.Box(Root, new Vec3(1.9f, 0.5f, 1.0f), c + new Vec3(0, 2.45f, 0), new Rgba(0.12f, 0.08f, 0.1f), default, false);
             Bld.Box(Root, new Vec3(1.5f, 1.1f, 0.04f), c + new Vec3(0, 1.65f, -0.45f), new Rgba(0.95f, 0.8f, 0.45f), default, false);   // (the lit window: the PC's glow)
+            // cashier.gd:138-140: the rates over the window
+            Bld.LabelText(Root, GdFormat.F("BUY  1 SMUCKBUCK = %d CHIPS  (%d a day)\nCASH OUT  %d CHIPS = 1  (above %s, %d a day)", CR.Rate, CR.DailyCap,
+                CR.CashoutRate, ChipsRules.Fmt(CR.CashoutFloor), CR.CashoutDailyCap), c + new Vec3(0, 2.92f, 0.05f), 20, new Rgba(1, 0.95f, 0.7f), false, 0.0045, 6);
+            // cashier.gd:175-185: BUY / CASH OUT printed on the panel beside their rows
+            foreach (var (txt, u, col) in new[] { ("BUY", -0.075f, new Rgba(0.6f, 1, 0.6f)), ("CASH\nOUT", 0.075f, new Rgba(0.6f, 0.85f, 1)) })
+            {
+                var l = Bld.LabelText(Root, txt, OnDesk(u, -0.78f) + n * 0.003f, 40, col, false, 0.03 / 40.0, 6, new Rgba(0.08f, 0.05f, 0.03f), 0.0, false);
+                if (l != null)
+                    l.transform.localRotation = SmuckoDome.Game.World.WorldText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(-d));
+            }
         }
 
         // ------------------------------------------------------------------ server

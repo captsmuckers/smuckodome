@@ -24,7 +24,7 @@ namespace SmuckoDome.Modes.TowerWars
     /// Towers are frozen props (spawned with their "tw" data, never in snapshots); pests are data in a packed stream 8 a
     /// second, deaths a reliable list. Owner rules: unique builder races, no clock, sends on the command card (the TLTW send
     /// pads are gone), adult theme (user-facing text). NOT here (PC handoff): the RTS cursor / ghost / card / tips / race
-    /// card / sfx, and the yard signs' and lives' 3D text (TODO-L2).
+    /// card / sfx. The yard signs and the lives count are world text.
     /// </summary>
     public sealed partial class TltwMode : TowerWarsModeBase
     {
@@ -75,6 +75,9 @@ namespace SmuckoDome.Modes.TowerWars
         public int TeamSize = 3;
         /// <summary>Every peer: each team's flamingos (the client hides the fallen ones).</summary>
         readonly List<GameObject>[] _flamingos = { new List<GameObject>(), new List<GameObject>() };
+        /// <summary>team_line_tower_wars.gd:431-433 _signs (a yard sign per lane) and _lives_lbl (per team): drawn text.</summary>
+        readonly Dictionary<int, WorldText> _signs = new Dictionary<int, WorldText>();
+        readonly WorldText?[] _livesLbl = new WorldText?[2];
 
         /// <summary>team_line_tower_wars.gd:236-273 _init.</summary>
         public override void Configure()
@@ -138,6 +141,9 @@ namespace SmuckoDome.Modes.TowerWars
                     Build.Box(transform, V(10.0, 4.0, 6.0), V(lx, 2.0, WalkZ + 14.0), new Rgba(0.82f, 0.78f, 0.7f));   // (the house)
                     foreach (double s in new[] { -1.0, 1.0 })
                         Build.Box(transform, V(0.3, 1.6, 0.3), V(lx + s * (G.Cols * G.Cell * 0.5 + 0.3), 0.8, G.GridTop - 0.3), Wood);
+                    // the yard sign (owner name, filled in by the client state: :481-482)
+                    if (Build.LabelText(transform, "", V(lx, 2.6, G.GridTop - 0.6), 96, col.Lightened(0.35)) is WorldText sg)
+                        _signs[L] = sg;
                 }
                 if (!Game.Roster.Dedicated)
                 {
@@ -150,6 +156,7 @@ namespace SmuckoDome.Modes.TowerWars
                         _flamingos[t].Add(go);
                     }
                 }
+                _livesLbl[t] = Build.LabelText(transform, "", V(f * 3.5, 2.4, -14.0), 64, col.Lightened(0.25));   // (:495)
             }
             Build.Surround(transform, Vec3.Zero, new Vec2((float)(halfW + 2), 20), 31, "ns", 14.0);
         }
@@ -238,7 +245,21 @@ namespace SmuckoDome.Modes.TowerWars
             {
                 CText = new TltwTextMsg { Names = new List<(int, string)>(m.Names), Logs = new List<(int, string[])>(m.Logs), Feed = new List<(int, string)>(m.Feed) };
                 TextsSeen++;
+                ShowSigns();
             }));
+        }
+
+        /// <summary>team_line_tower_wars.gd:2576-2582 _refresh_world_bits: each lane's yard sign.</summary>
+        void ShowSigns()
+        {
+            foreach (var kv in _signs)
+            {
+                string txt = "SOLD\n(nobody home)";
+                foreach (var (l, nm) in CText.Names)
+                    if (l == kv.Key)
+                        txt = nm.ToUpperInvariant() + "'S YARD";
+                kv.Value.Text = txt;
+            }
         }
 
         void ShowFlamingos()
@@ -246,6 +267,8 @@ namespace SmuckoDome.Modes.TowerWars
             for (int t = 0; t < 2; t++)
             {
                 int up = CTeamLives(t);
+                if (_livesLbl[t] is WorldText ll)
+                    ll.Text = TeamRules.TeamNames[t] + " FLAMINGOS: " + up;   // (:2587-2588)
                 for (int k = 0; k < _flamingos[t].Count; k++)
                     if (_flamingos[t][k] != null)
                         _flamingos[t][k].SetActive(k < up);

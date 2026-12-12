@@ -6,6 +6,7 @@ using SmuckoDome.Game.Entities;
 using SmuckoDome.Game.Space;
 using UnityEngine;
 using Vec3 = System.Numerics.Vector3;
+using WorldText = SmuckoDome.Game.World.WorldText;
 using Audio = SmuckoDome.Game.Audio.AudioSystem;
 
 namespace SmuckoDome.Modes.LunchWars
@@ -48,7 +49,7 @@ namespace SmuckoDome.Modes.LunchWars
         readonly Dictionary<int, (Transform Node, double T, double Amt, List<(Transform C, Vector3 S)> Base)> _squash = new Dictionary<int, (Transform, double, double, List<(Transform, Vector3)>)>();
         sealed class Spark { public GameObject Go = null!; public Vector3 V; public double T, Life, Ring, Base; public bool Pop, Fade; public Rgba C; }
         readonly List<Spark> _sparks = new List<Spark>();
-        sealed class Num { public TextMesh L = null!; public double T, Base, Dx; }
+        sealed class Num { public WorldText L = null!; public double T, Base, Dx; }
         readonly List<Num> _nums = new List<Num>();
         sealed class Line { public GameObject Go = null!; public double Born, Dur; public Rgba C; }
         readonly List<Line> _lines = new List<Line>();
@@ -244,7 +245,7 @@ namespace SmuckoDome.Modes.LunchWars
             }
             var bs = new List<(Transform, Vector3)>();
             foreach (Transform ch in n)
-                if (ch.GetComponentInChildren<Collider>(true) == null && ch.GetComponent<TextMesh>() == null)   // (looks only: never a collider, the game's shape)
+                if (ch.GetComponentInChildren<Collider>(true) == null && ch.GetComponent<WorldText>() == null)   // (looks only: never a collider, the game's shape)
                     bs.Add((ch, ch.localScale));
             _squash[key] = (n, 0.0, amt, bs);
         }
@@ -292,19 +293,12 @@ namespace SmuckoDome.Modes.LunchWars
         {
             if (_nums.Count > 40)
                 return;
-            var go = new GameObject("num " + txt);
-            go.transform.SetParent(_root, false);
-            go.transform.position = (at + new Vec3(Rf(-0.35, 0.35), 0.45f, Rf(-0.35, 0.35))).ToUnity();
-            var l = go.AddComponent<TextMesh>();
-            l.text = txt;
-            l.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (l.font != null)
-                go.GetComponent<MeshRenderer>().sharedMaterial = l.font.material;
-            l.fontSize = 36;
-            l.anchor = TextAnchor.MiddleCenter;
-            l.color = new Color(c.R, c.G, c.B, 1f);
-            l.characterSize = (float)(0.02 * size);
-            _nums.Add(new Num { L = l, Base = 0.02 * size, Dx = Rf(-0.6, 0.6) });
+            // lunch_feel.gd 305-317: billboard, no depth test, fixed size (pixel 0.0009 x size), outline 10
+            var l = WorldText.Make(_root, txt, Vector3.zero, 36, new Color(c.R, c.G, c.B, 1f), true, 0.0009 * size, 10, new Color(0.12f, 0.04f, 0.06f), "num " + txt);
+            l.Overlay = true;
+            l.FixedSize = true;
+            l.transform.position = (at + new Vec3(Rf(-0.35, 0.35), 0.45f, Rf(-0.35, 0.35))).ToUnity();
+            _nums.Add(new Num { L = l, Base = 0.0009 * size, Dx = Rf(-0.6, 0.6) });
             NumsShown.Add((txt, c));
             Stats["nums"] += 1;
         }
@@ -557,13 +551,11 @@ namespace SmuckoDome.Modes.LunchWars
                     continue;
                 }
                 double punch = 1.0 + 0.8 * Math.Max(0.0, 1.0 - nm.T / 0.12);
-                nm.L.characterSize = (float)(nm.Base * punch);
+                nm.L.PixelSize = nm.Base * punch;
                 nm.L.transform.position += new Vector3((float)(nm.Dx * dt), (float)((1.6 - nm.T * 1.4) * dt), 0f);
-                var col = nm.L.color;
+                var col = nm.L.Color;
                 col.a = (float)Math.Clamp((1.0 - nm.T) / 0.35, 0.0, 1.0);
-                nm.L.color = col;
-                if (cam != null)
-                    nm.L.transform.rotation = cam.transform.rotation;   // (billboard)
+                nm.L.Color = col;
             }
             for (int i = _lines.Count - 1; i >= 0; i--)
             {

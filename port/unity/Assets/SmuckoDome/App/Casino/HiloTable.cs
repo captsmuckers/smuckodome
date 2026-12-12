@@ -16,8 +16,8 @@ namespace SmuckoDome.App.Lobby
     /// (each says what you'd hold if right and your chance): the next card flips up. Right: the multiplier grows (0.95 x the
     /// product of the fair factors 12/(13-r) or 12/(r-1)); wrong: the stake is gone; the same rank again is a push. A
     /// can't-lose guess (HIGHER on an ace, LOWER on a king) just turns the next card. Capped at x500 (cashed out for you).
-    /// Every card is drawn from a full fresh deck (randi_range(0, 51)). The cabinet, the big card, the history row and the
-    /// arrows are the PC's view; the client state it reads is <see cref="BigCard"/>, <see cref="HistShown"/>, the LED.
+    /// Every card is drawn from a full fresh deck (randi_range(0, 51)). The cabinet, the big card and the history row are the
+    /// PC's view (the arrows and the LED are drawn here); the client state it reads is <see cref="BigCard"/>, <see cref="HistShown"/>, the LED.
     /// </summary>
     public sealed class HiloTable : WingMachine
     {
@@ -164,6 +164,10 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Mroot, new Vec3(0.8f, 2.4f, 1.5f), new Vec3(0, 1.2f, 0), Dark(Tint, 0.2f), default, false);
             Bld.Box(Mroot, new Vec3(0.04f, 0.96f, 1.36f), new Vec3(0.41f, 1.5f, 0), new Rgba(0.04f, 0.3f, 0.32f), default, false);
             Bld.Box(Mroot, new Vec3(0.9f, 0.5f, 1.6f), new Vec3(0.02f, 2.63f, 0), new Rgba(0.15f, 0.08f, 0.12f), default, false);
+            BuildLed(new Vec3(0.43f, 2.17f, 0), 1.3f, 0.24f);   // (hilo.gd:207)
+            // hilo.gd:208-211 + 224-235 _side_label: the arrows over HIGHER and under LOWER
+            Bld.LabelText(Mroot, "▲", HiAt + new Vec3(0.01f, 0.23f, 0), 48, new Rgba(0.55f, 0.8f, 1.0f), false, 0.0022, 8, new Rgba(0.02f, 0.1f, 0.06f), 90.0, false);
+            Bld.LabelText(Mroot, "▼", LoAt + new Vec3(0.01f, -0.23f, 0), 48, new Rgba(1.0f, 0.6f, 0.75f), false, 0.0022, 8, new Rgba(0.02f, 0.1f, 0.06f), 90.0, false);
         }
 
         // ------------------------------------------------------------------ client

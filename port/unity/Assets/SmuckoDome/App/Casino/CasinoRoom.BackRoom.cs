@@ -76,10 +76,10 @@ namespace SmuckoDome.App.Lobby
             VBox(m, new Vec3(SignW + 0.12f, SignH + 0.12f, 0.06f), sc + new Vec3(0, 0, -0.04f), Brass);
             VBox(m, new Vec3(SignW, SignH, 0.1f), sc + new Vec3(0, 0, -0.08f), new Rgba(0.1f, 0.06f, 0.08f));
             var inner = new Vec2(SignW - 0.5f, SignH - 0.3f);
-            // (Build.fit_font has no Unity body yet (it throws): the top of each line's fit range, 84 and 40 px; TODO-L2 3D text
-            // fits them to `inner` with Build.FitFont when it lands)
-            Neon(m, BackName, sc + new Vec3(0, inner.Y * 0.18f, -0.15f), 84, new Rgba(1.0f, 0.45f, 0.3f), 180f).Named("BackRoomSign");
-            Neon(m, BackSub, sc + new Vec3(0, -inner.Y * 0.33f, -0.15f), 40, new Rgba(0.6f, 1.0f, 0.5f), 180f).Named("BackRoomArrow");
+            int fs = Bld.FitFont(BackName, new Vec2(inner.X, inner.Y * 0.62f), 0.01, 32, 84);   // (both lines sized to fit the board)
+            Neon(m, BackName, sc + new Vec3(0, inner.Y * 0.18f, -0.15f), fs, new Rgba(1.0f, 0.45f, 0.3f), 180f).Named("BackRoomSign");
+            int fs2 = Bld.FitFont(BackSub, new Vec2(inner.X, inner.Y * 0.3f), 0.01, 16, 40);
+            Neon(m, BackSub, sc + new Vec3(0, -inner.Y * 0.33f, -0.15f), fs2, new Rgba(0.6f, 1.0f, 0.5f), 180f).Named("BackRoomArrow");
             var bulbs = SignBulbs();
             for (int i = 0; i < bulbs.Count; i++)
                 Glow(m, new Vec3(0.08f, 0.08f, 0.05f), C + bulbs[i], new Rgba(1, 0.85f, 0.4f), 3.0f).Named("BackChaser" + i);

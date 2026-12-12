@@ -8,6 +8,7 @@ using SmuckoDome.Game.Space;
 using UnityEngine;
 using CR = SmuckoDome.Core.Modes.CritterCourt.CourtRules;
 using Vec3 = System.Numerics.Vector3;
+using WorldText = SmuckoDome.Game.World.WorldText;
 
 namespace SmuckoDome.Modes.CritterCourt
 {
@@ -135,7 +136,7 @@ namespace SmuckoDome.Modes.CritterCourt
     /// animal looks with their ticket and status, Animals.animate; CC-18 the fx rpcs, the widgets, prompt_for). The host
     /// ticks it with its server tick (Godot's _process at --fixed-fps), a client every rendered frame. Meshes only where
     /// something draws; the state the labs read (ArrowTarget, EdgeOn, Ui, the flying rockets, spins) always.
-    /// TODO-L2: confetti / trail emitters (S-FX), sounds (S-AUD), Label3D text (a TextMesh), the rail posts.
+    /// TODO-L2: confetti / trail emitters (S-FX), sounds (S-AUD), Label3D text is WorldText, the rail posts.
     /// </summary>
     public sealed partial class CritterCourtMode
     {
@@ -271,12 +272,8 @@ namespace SmuckoDome.Modes.CritterCourt
             g.transform.position = (p.Position + new Vec3(0, 1.6f, 0)).ToUnity();
             if (Draws)
             {
-                var tm = g.AddComponent<TextMesh>();
-                tm.text = "?";
-                tm.fontSize = 72;
-                tm.characterSize = 0.05f;
-                tm.anchor = TextAnchor.MiddleCenter;
-                tm.color = new Color(1f, 0.95f, 0.4f);
+                var l = WorldText.Make(g.transform, "?", Vector3.zero, 72, new Color(1f, 0.95f, 0.4f), true, WorldText.DefaultPx, 16, null, "text");   // (game.gd:2373-2375)
+                l.Overlay = true;
             }
             _spins.Add(new Spin { Pid = t.Pid, Kind = t.Kind, Node = g });
         }
@@ -418,8 +415,8 @@ namespace SmuckoDome.Modes.CritterCourt
                     Destroy(s.Node);
                     continue;
                 }
-                if (s.Node.TryGetComponent<TextMesh>(out var tm))
-                    tm.text = s.Text;
+                if (WorldText.Of(s.Node) is WorldText tm)
+                    tm.Text = s.Text;
                 keep.Add(s);
             }
             _spins.Clear();
@@ -509,11 +506,7 @@ namespace SmuckoDome.Modes.CritterCourt
                         status.transform.localPosition = new Vector3(0, 1.05f, 0);
                         if (Draws)
                         {
-                            var tm = status.AddComponent<TextMesh>();
-                            tm.fontSize = 34;
-                            tm.characterSize = 0.04f;
-                            tm.anchor = TextAnchor.MiddleCenter;
-                            tm.color = new Color(0.75f, 1f, 0.5f);
+                            WorldText.Make(status.transform, "", Vector3.zero, 34, new Color(0.75f, 1f, 0.5f), true, 0.005, 10, null, "text");   // (game.gd:3006-3011)
                         }
                         cur = new LookCur { Key = want, Look = look, Ticket = ticket, Status = status, Lx = p.Position.X, Lz = p.Position.Z };
                         _looks[pid] = cur;
@@ -531,8 +524,8 @@ namespace SmuckoDome.Modes.CritterCourt
                     if (sh != null) sh.localScale = Vector3.one * ((act & 1) != 0 ? 1.35f : 1.0f);
                 cur.Ticket.SetActive(st.Ticket);
                 cur.StatusText = (act & 8) != 0 ? "@ DIZZY @" : (act & 16) != 0 ? "WEBBED" : (act & 1) != 0 ? "SHELL" : (act & 32) != 0 ? "DENIED" : st.Mud ? "IN THE MUD" : "";
-                if (cur.Status.TryGetComponent<TextMesh>(out var stm))
-                    stm.text = cur.StatusText;
+                if (WorldText.Of(cur.Status) is WorldText stm)
+                    stm.Text = cur.StatusText;
             }
         }
 

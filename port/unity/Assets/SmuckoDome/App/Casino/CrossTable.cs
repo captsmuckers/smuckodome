@@ -6,6 +6,8 @@ using SmuckoDome.Game.WorldButtons;
 using X = SmuckoDome.Core.Casino.CrossRules;
 using W = SmuckoDome.Core.Casino.WingMachineRules;
 using Bld = SmuckoDome.Game.World.Build;
+using WText = SmuckoDome.Game.World.WorldText;
+using GdSpace = SmuckoDome.Game.Space.GdSpace;
 using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.App.Lobby
@@ -15,8 +17,8 @@ namespace SmuckoDome.App.Lobby
     /// east wall: a street under glass on the machine (8 lanes of traffic between two sidewalks). Type a bet, GO: the walker
     /// steps up to the curb. Every STEP crosses one lane: lane k gets you hit with chance BONK[k] (10% .. 35%), rolled on the
     /// server at the press; after k lanes the stake is worth 0.95 / (the chance of getting that far). CASH OUT after the
-    /// first lane; the far sidewalk cashes out for you. The street, the traffic, the walker and the lane multipliers are the
-    /// PC's view: it reads <see cref="WalkerLane"/>, <see cref="BonkT"/>, <see cref="LaneCol"/> and the LED.
+    /// first lane; the far sidewalk cashes out for you. The street, the traffic and the walker are the PC's view (the lane
+    /// multipliers and the LED are drawn here): it reads <see cref="WalkerLane"/>, <see cref="BonkT"/>, <see cref="LaneCol"/> and the LED.
     /// </summary>
     public sealed class CrossTable : WingMachine
     {
@@ -136,7 +138,21 @@ namespace SmuckoDome.App.Lobby
             float width = X.Lanes * LaneW + WalkW * 2.0f;
             Bld.Box(Mroot, new Vec3(Depth + 0.12f, 0.12f, width + 0.12f), OnStreet(0, 0, -0.06), Dark(Tint, 0.5f), new Vec3(0, 0, -(float)StreetTilt), false);
             Bld.Box(Mroot, new Vec3(Depth, 0.01f, X.Lanes * LaneW), OnStreet(0, 0, 0.0), new Rgba(0.22f, 0.22f, 0.26f), new Vec3(0, 0, -(float)StreetTilt), false);
+            // cross.gd:186-197: the lane multipliers along the street's top edge, lying on it
+            var face = WText.Facing(GdSpace.ToUnity(StN()), GdSpace.ToUnity(-StD()));
+            for (int k = 0; k < X.Lanes; k++)
+            {
+                var l = Bld.LabelText(Mroot, LaneText(k), OnStreet(LaneA(k), -Depth * 0.5 + 0.05, 0.008), 40, LaneCol(k), false, 0.0011, 6,
+                    new Rgba(0.05f, 0.05f, 0.08f), 0.0, false);
+                if (l != null)
+                    l.transform.localRotation = face;
+                _laneT[k] = l;
+            }
+            BuildLed(new Vec3(-0.33f, 1.93f, 0), 1.5f, 0.26f);   // (cross.gd:199)
         }
+
+        /// <summary>The drawn lane multipliers (null where nothing draws).</summary>
+        readonly WText?[] _laneT = new WText?[X.Lanes];
 
         // ------------------------------------------------------------------ client
 
@@ -203,6 +219,13 @@ namespace SmuckoDome.App.Lobby
                 if (CStep > 0)
                     Sound("jump", OnStreet(LaneA(CStep - 1), 0), 0.45, 1.4);
             }
+            for (int i = 0; i < X.Lanes; i++)   // (cross.gd:301-302)
+                if (_laneT[i] is WText lt)
+                {
+                    var lc = GdSpace.ToUnity(LaneCol(i));
+                    if (lt.Color != lc)
+                        lt.Color = lc;
+                }
             if (COn)
                 LedSet("BET " + W.Fmt(CBet) + "   LANE " + CStep + "/" + X.Lanes + "   " + MultX(CMult) + "\nCASH OUT " + (CStep > 0 ? W.Fmt(W.PayOf(CBet, CMult)) : "-"),
                     new Rgba(0.45f, 1.0f, 0.55f));

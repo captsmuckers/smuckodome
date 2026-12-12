@@ -9,6 +9,7 @@ using SmuckoDome.Game.WorldButtons;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using P = SmuckoDome.Core.Casino.PegdropRules;
 using Bld = SmuckoDome.Game.World.Build;
+using GdSpace = SmuckoDome.Game.Space.GdSpace;
 using Vec2 = System.Numerics.Vector2;
 using Vec3 = System.Numerics.Vector3;
 
@@ -118,7 +119,15 @@ namespace SmuckoDome.App.Lobby
             foreach (float s in new[] { -1f, 1f })
                 Bld.Collider(Root, new Vec3(0.15f, h + 1.0f, Depth + 0.2f), new Vec3(c.X + s * (w * 0.5f + 0.075f), (h + 1.0f) * 0.5f + c.Y, bz));
             if (Bld.Draws)
+            {
                 Bld.Box(Root, new Vec3(w + 0.4f, h + 0.6f, 0.06f), c + new Vec3(0, (h + 0.6f) * 0.5f, -Depth * 0.5f - 0.05f), new Rgba(0.2f, 0.12f, 0.25f), default, false);
+                for (int k = 0; k < 7; k++)   // pegdrop.gd:429-434: each slot's pay over it, on the glass
+                {
+                    float x = -w * 0.5f + (k + 0.5f) * w / 7.0f;
+                    var col = P.Pays[k] == 10 ? new Rgba(1, 0.85f, 0.2f) : (P.Pays[k] > 0 ? new Rgba(0.5f, 0.9f, 0.5f) : new Rgba(0.5f, 0.5f, 0.55f));
+                    Bld.LabelText(Root, P.Pays[k] + "x", c + new Vec3(x, (float)P.SlotH + 0.25f, Depth * 0.5f + 0.09f), 48, col.Lightened(0.3), false, 0.008);
+                }
+            }
             BuildStand();
         }
 
@@ -148,8 +157,14 @@ namespace SmuckoDome.App.Lobby
             {
                 Glyph = "DROP", Label = "DROP A BALL", Color = new Rgba(1.0f, 0.4f, 0.7f), Size = new Vec3(0.6f, 0.055f, 0.12f), GlyphH = 0.07,
             });
-            if (Bld.Draws)
-                Bld.Box(Root, new Vec3(StandW - 0.04f, 0.8f, 0.28f), new Vec3(c.X, L.C.Y + 0.4f, c.Z - 0.02f), new Rgba(0.25f, 0.14f, 0.3f), default, false);
+            if (!Bld.Draws)
+                return;
+            Bld.Box(Root, new Vec3(StandW - 0.04f, 0.8f, 0.28f), new Vec3(c.X, L.C.Y + 0.4f, c.Z - 0.02f), new Rgba(0.25f, 0.14f, 0.3f), default, false);
+            // pegdrop.gd:161-170: the heading over the DROP AT buttons
+            var head = Bld.LabelText(Root, "WHERE IT GOES IN", OnDesk(-0.175f, PosA0 + 2 * PosPitch) + n * 0.003f, 40, new Rgba(0.7f, 0.9f, 1.0f), false, 0.02 / 40.0, 6,
+                new Rgba(0.05f, 0.03f, 0.08f), 0.0, false);
+            if (head != null)
+                head.transform.localRotation = SmuckoDome.Game.World.WorldText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(-d));
         }
 
         public override void ServerStart()

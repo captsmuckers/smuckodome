@@ -25,6 +25,7 @@ namespace SmuckoDome.App.Lobby
             public string Text;
             public Rgba Col;
             public bool Mine, Big, Lights;
+            public double Size;
         }
 
         /// <summary>win_fx.gd:19-20 big: 5x the stake, or 500+.</summary>
@@ -45,7 +46,16 @@ namespace SmuckoDome.App.Lobby
 
         /// <summary>win_fx.gd:101-103 word: a word or two that rises and fades.</summary>
         public static void Word(Casino c, Vec3 pos, string text, Rgba col, double size = 1.0) =>
-            Add(c, new Shown { Kind = Kind.Word, Pos = pos, Text = text, Col = col });
+            Add(c, new Shown { Kind = Kind.Word, Pos = pos, Text = text, Col = col, Size = size });
+
+        /// <summary>win_fx.gd:106-128 _number: 96 px at 0.0035 x scale, outline 22, billboard, over everything.</summary>
+        static void Number(Transform parent, Vec3 pos, string text, Rgba col, double scale, float dur, float rise)
+        {
+            if (!SmuckoDome.Game.World.Build.Draws)
+                return;
+            SmuckoDome.Game.World.WorldTextRise.Spawn(parent, (pos + Vec3.UnitY * 0.25f).ToUnity(), text, new Color(col.R, col.G, col.B, col.A), 96,
+                0.0035 * scale, 22, new Color(0.12f, 0.05f, 0f, 0.95f), dur, rise);
+        }
 
         static void Add(Casino c, Shown s)
         {
@@ -54,14 +64,22 @@ namespace SmuckoDome.App.Lobby
             c.FxLog.Add(s);
             if (c.Game.Roster.Dedicated || c.Root == null)
                 return;
-            // the looks (P4-CAS-25): lamps, confetti, sounds; the rising number / word waits for 3D text (TODO-L2)
+            // the looks (P4-CAS-25): lamps, confetti, sounds, and the rising number / word (win_fx.gd _number)
             switch (s.Kind)
             {
                 case Kind.Win:
+                    Number(c.Root, s.Pos, s.Text, new Rgba(1.0f, 0.86f, 0.25f), (s.Big ? 1.6 : 1.0) * (s.Lights ? 1.0 : 0.4), s.Big ? 3.6f : 2.2f, s.Lights ? 0.9f : 0.25f);
                     WinFxPlayer.Win(c.Root, s.Pos, s.Big, s.Mine, s.Lights);
                     break;
                 case Kind.Lose:
+                    Number(c.Root, s.Pos, s.Text, new Rgba(1.0f, 0.35f, 0.3f), 0.85, 1.8f, -0.35f);
                     WinFxPlayer.Lose(c.Root, s.Pos, long.Parse(s.Text.Substring(1).Replace(",", "")));
+                    break;
+                case Kind.Push:
+                    Number(c.Root, s.Pos, s.Text, s.Col, 0.6, 1.6f, 0f);
+                    break;
+                case Kind.Word:
+                    Number(c.Root, s.Pos, s.Text, s.Col, 0.75 * (s.Size > 0 ? s.Size : 1.0), 2.6f, 0.45f);
                     break;
             }
         }

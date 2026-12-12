@@ -138,6 +138,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>Build.hint / Build.label: 3D text (visual only; Build's text is a later step).</summary>
         protected void Hint(string text, Vec3 pos, int size = 30, Rgba? c = null, double near = 12.0) => Build.Hint(Root, text, pos, size, c, near);
         protected GameObject? Label(string text, Vec3 pos, int size = 64, Rgba? c = null, bool billboard = true) => Build.Label(Root, text, pos, size, c, billboard);
+        /// <summary>Build.label then restyled (pixel_size, outline_size, rotation_degrees.y, double_sided): one WorldText.</summary>
+        protected void Text(string text, Vec3 pos, int size, Rgba c, double px, int outline, double yawDeg, Rgba? outlineC = null, bool doubleSided = true, int glow = 0)
+        {
+            var l = Build.LabelText(Root, text, pos, size, c, false, px, outline, outlineC, yawDeg, doubleSided);
+            if (l != null && glow > 0)
+                l.Glow = glow;
+        }
 
         /// <summary>model_hull.gd:157-164 trunk: a tree's trunk collider (no model library yet: the fallback, a `w` wide box
         /// `h` tall).</summary>
@@ -251,7 +258,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Box(V3(0.1, 1.2, 0.1), W3(sp, y + 0.6), DarkWood, Vec3.Zero, false);
                 double sy = YawDeg(rt) + 90.0;
                 Box(V3(1.6, 0.8, 0.06), W3(sp, y + 1.4), Col(1.0, 0.95, 0.5), Yaw(sy), false);
-                Label("YARD SALE\nEVERYTHING FREE", W3(sp, y + 1.4), 28, Col(0.75, 0.15, 0.1), false);
+                foreach (bool back in new[] { false, true })   // the words go on the board itself, both faces
+                {
+                    double r = sy * Math.PI / 180.0, o = back ? -0.035 : 0.035;
+                    Text("YARD SALE\nEVERYTHING FREE", W3(sp, y + 1.4) + new Vec3((float)(Math.Sin(r) * o), 0, (float)(Math.Cos(r) * o)), 28, Col(0.75, 0.15, 0.1),
+                        0.006, 0, sy + (back ? 180.0 : 0.0), null, false);
+                }
             }
         }
 

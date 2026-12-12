@@ -5,6 +5,7 @@ using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Core.Rng;
 using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.Space;
 using SmuckoDome.Game.World;
 using SmuckoDome.Game.WorldButtons;
 using UnityEngine;
@@ -61,6 +62,22 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Root, new Vec3((float)BjSeats.BjR * 1.6f, 0.8f, 0.5f), c + new Vec3(0, 0.4f, -0.2f), new Rgba(0.32f, 0.2f, 0.12f), default, false);
             for (int i = 0; i < BjSeats.Seats; i++)
                 Console(i);
+            if (Bld.Draws)
+            {
+                // blackjack.gd:182-195: each hand's total lies on the felt by its cards, read from that place
+                for (int i = 0; i <= BjSeats.Seats; i++)
+                {
+                    var tp = BjSeats.TotalPos(i);
+                    var l = Bld.LabelText(Root, "", tp, 30, new Rgba(1, 1, 1), false, 0.0028, 8, null, 0.0, false);
+                    if (l == null)
+                        continue;
+                    var o = (tp - c) * new Vec3(1, 0, 1);
+                    var outv = i < BjSeats.Seats && o.Length() > 0.001f ? Vec3.Normalize(o) : new Vec3(0, 0, 1);
+                    l.transform.localRotation = WorldText.Facing(Vector3.up, (-outv).ToUnity());   // (lying flat, the text's bottom toward the player)
+                    l.name = "Total" + i;
+                    TotalTexts[i] = l;
+                }
+            }
             T.Settle = (tid, pid, stake, pay, save) => Casino.Settle(tid, (int)pid, stake, pay, save);
             T.PlayerName = pid => Casino.PlayerOf((int)pid) is IPlayer p ? p.PName : null;
         }

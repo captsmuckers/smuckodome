@@ -19,8 +19,13 @@ namespace SmuckoDome.Modes.Sentai.Look
         public bool Move, Grow, Fade;
         public float Alpha0 = 1f;
         Renderer? _r;
+        SmuckoDome.Game.World.WorldText? _w;
 
-        void Awake() => _r = GetComponentInChildren<Renderer>();
+        void Awake()
+        {
+            _w = GetComponentInChildren<SmuckoDome.Game.World.WorldText>();
+            _r = _w != null ? null : GetComponentInChildren<Renderer>();
+        }
         void Update() => Step(Time.deltaTime);
 
         public void Step(float dt)
@@ -32,7 +37,13 @@ namespace SmuckoDome.Modes.Sentai.Look
                 transform.position = Vec3.Lerp(From, To, e).ToUnity();
             if (Grow)
                 transform.localScale = Vector3.Lerp(Scale0, Scale1, e);
-            if (Fade && _r != null)
+            if (Fade && _w != null)
+            {
+                var wc = _w.Color;
+                wc.a = Mathf.Lerp(Alpha0, 0f, Mathf.Clamp01((T - AlphaDelay) / Mathf.Max(Life - AlphaDelay, 1e-4f)));
+                _w.Color = wc;
+            }
+            else if (Fade && _r != null)
             {
                 float a = Mathf.Lerp(Alpha0, 0f, Mathf.Clamp01((T - AlphaDelay) / Mathf.Max(Life - AlphaDelay, 1e-4f)));
                 var c = _r.material.color;
@@ -47,8 +58,8 @@ namespace SmuckoDome.Modes.Sentai.Look
     /// <summary>
     /// games/sentai/look.gd:500-667 (card P4-SEN-20, on S-FX): coloured explosions, straight beams, spark bursts, dust rings,
     /// the LAUNCHER streaks and floating words. Pure decoration: each returns the parts it made (tests count them; they free
-    /// themselves). TODO-L2: Fx.spawn("poof") smoke puffs (the shared S-FX emitters), unshaded / alpha materials, a 3D text
-    /// renderer for the words (a TextMesh here).
+    /// themselves). TODO-L2: Fx.spawn("poof") smoke puffs (the shared S-FX emitters), unshaded / alpha materials. The words
+    /// are world text (WorldText).
     /// </summary>
     public static class SentaiFx
     {
@@ -172,14 +183,14 @@ namespace SmuckoDome.Modes.Sentai.Look
             g.transform.position = pos.ToUnity();
             if (Looks.Draws)
             {
-                var tm = g.AddComponent<TextMesh>();
-                tm.text = text;
-                tm.characterSize = 0.012f * 7f * (float)size;
-                tm.fontSize = 72;
-                tm.anchor = TextAnchor.MiddleCenter;
-                tm.color = new Color(c.R, c.G, c.B, c.A);
+                // look.gd:647-655: 72 px at 0.012 x size, outline 18, billboard, no depth test
+                var l = SmuckoDome.Game.World.WorldText.Make(g.transform, text, Vector3.zero, 72, new Color(c.R, c.G, c.B, c.A), true, 0.012 * size, 18,
+                    new Color(0.05f, 0.05f, 0.1f), "text");
+                l.Overlay = true;
             }
             var tw = Tw(g.transform, 0.9f);
+            tw.Fade = true;
+            tw.AlphaDelay = 0.4f;
             tw.Move = true;
             tw.From = pos;
             tw.To = pos + new Vec3(0, 1.5f * (float)size, 0);

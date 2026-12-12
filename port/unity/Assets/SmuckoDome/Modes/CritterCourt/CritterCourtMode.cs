@@ -132,7 +132,7 @@ namespace SmuckoDome.Modes.CritterCourt
             Box(new Vec3(0.05f, 0.55f, hz * 2.0f), new Vec3(0, 0.95f, cz), new Rgba(0.95f, 0.95f, 0.95f, 0.45f), false);
             Box(new Vec3(0.07f, 0.07f, hz * 2.0f), new Vec3(0, 1.24f, cz), White, false);
             Build.Barrier(transform, new Vec3(1.0f, 10.0f, hz * 2.0f + 2.0f), new Vec3(0, 5.0f, cz));
-            Build.Board(transform, "CRITTER COURT", new Vec3(0, 0.08f, cz + hz - 1.6f), 0.0, 60);   // (Build.paint: TODO-L2)
+            Build.Paint(transform, "CRITTER COURT", new Vec3(0, 0.08f, cz + hz - 1.6f), 110, new Rgba(1, 1, 1, 0.8f));   // (game.gd:315)
             for (int i = 0; i < 3; i++)
                 BuildHedges(i);
             BuildPen();

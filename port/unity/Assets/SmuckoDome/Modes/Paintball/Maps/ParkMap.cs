@@ -67,7 +67,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
                     B.Box(r, V(1.2, 0.3, 1.2), V(s * 32.4, 3.35, z), K.Col(0.85, 0.82, 0.75));
                 }
                 B.Box(r, V(0.3, 0.9, 9.4), V(s * 32.4, 3.9, 0), DARK_WOOD);
-                B.Label(r, "PINECONE PARK", V(s * 32.2, 3.9, 0), 64, K.Col(1, 0.92, 0.6), false);   // TODO-L2: yaw -90 * s, outline 12, one-sided
+                B.LabelText(r, "PINECONE PARK", V(s * 32.2, 3.9, 0), 64, K.Col(1, 0.92, 0.6), false, outline: 12, yawDeg: -90.0 * s, doubleSided: false);
             }
             B.Board(r, "PINECONE\nPARK", V(0, 0, -21.2), 0.0, 40);
             for (int t = 0; t < 2; t++)

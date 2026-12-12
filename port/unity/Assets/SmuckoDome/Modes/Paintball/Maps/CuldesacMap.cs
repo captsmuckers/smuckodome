@@ -99,7 +99,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
             // fallback 2.6 x 3 x 7.2 m box.
             K.Solid(r, "car/delivery", VAN_POS, V(VAN_SIZE.X, 0, VAN_SIZE.Z), 0.0, true, null, (VAN_SIZE, VAN_POS + V(0, VAN_SIZE.Y * 0.5, 0)));
             foreach (double k in new[] { -1.0, 1.0 })
-                B.Label(r, "SMUCKO MOVERS", VAN_POS + V(k * 1.33, 2.0, 1.2), 44, K.Col(1, 0.95, 0.6), false);   // TODO-L2: yaw 90 * k, outline 10, one-sided
+                B.LabelText(r, "SMUCKO MOVERS", VAN_POS + V(k * 1.33, 2.0, 1.2), 44, K.Col(1, 0.95, 0.6), false, outline: 10, yawDeg: 90.0 * k, doubleSided: false);
             foreach (double s in new[] { -1.0, 1.0 })
             {
                 K.Car(r, V(s * 3.3, 0, 8.0), 0.0, s < 0 ? "car/sedan" : "car/suv", mm);
@@ -220,7 +220,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
             foreach (double dx in new[] { -1.5, 1.5 })
                 B.Box(r, V(0.12, 1.9, 0.12), c + V(dx, y + 0.95, -1.5), DARK_WOOD);
             B.Box(r, V(3.6, 0.15, 2.2), c + V(0, y + 2.0, -0.6), K.Col(0.75, 0.3, 0.25), V(-12, 0, 0));
-            B.Label(r, "NO GROWNUPS", c + V(-s * 1.64, y + 0.6, 0), 30, K.Col(1, 0.95, 0.85), false);   // TODO-L2: yaw -90 * s, outline 8, one-sided
+            B.LabelText(r, "NO GROWNUPS", c + V(-s * 1.64, y + 0.6, 0), 30, K.Col(1, 0.95, 0.85), false, outline: 8, yawDeg: -90.0 * s, doubleSided: false);
             // ramp from the side yard up to the open side
             K.Stairs(r, V(s * 15.0, 0, 11.6), V(s * (TH.X + 1.6), y, 11.6), 1.2, WOOD);
             // the tree (trunk next to the platform, canopy over it)

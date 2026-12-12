@@ -9,6 +9,7 @@ using UnityEngine;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using S = SmuckoDome.Core.Casino.SlotsRules;
 using Bld = SmuckoDome.Game.World.Build;
+using WText = SmuckoDome.Game.World.WorldText;
 using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.App.Lobby
@@ -55,6 +56,11 @@ namespace SmuckoDome.App.Lobby
             public long Bet = S.StartBet;
             public int Fumbles;
             public GameObject? Cab;
+            /// <summary>The drawn WIN read-out over the reels and the paytable lines (null where nothing draws), and the bet /
+            /// jackpot the paytable was last filled for.</summary>
+            internal WText? WinT;
+            internal readonly List<WText?> PayT = new List<WText?>();
+            internal (long Bet, long Jp) PayKey = (-1, -1);
         }
 
         /// <summary>Client: per machine (the view card draws from it).</summary>
@@ -83,6 +89,53 @@ namespace SmuckoDome.App.Lobby
                 Bld.Box(r, new Vec3(0.92f, 0.08f, 1.24f), new Vec3(-0.05f, 2.36f, 0), Dark(col, 0.35f), default, false);
                 Bld.Box(r, new Vec3(0.4f, 0.78f, 1.1f), new Vec3(0.6f, 0.39f, 0), Dark(col, 0.35f), default, false);   // (under the desk)
                 Bld.Box(r, new Vec3(1.12f, 0.05f, (float)DeskDepth), Desk - DeskN() * 0.025f, Dark(col, 0.5f), new Vec3(0, 0, -(float)Tilt), false);
+                // slots.gd:676 + 786-793 _led: the WIN read-out on the frame over the reels
+                Mc[i].WinT = Bld.LabelText(r, "", new Vec3(0.44f, 1.67f, 0), 40, new Rgba(0.5f, 1, 0.5f), false, 0.0025, 0, null, 90.0, false);
+                Paytable(r, Mc[i]);
+                FillPaytable(Mc[i]);
+            }
+        }
+
+        /// <summary>slots.gd:795-823 PAY_ROWS: the symbol and the name of each paytable line.</summary>
+        static readonly (int Sym, string Name)[] PayRows =
+        {
+            (5, "3 GOLDEN TOILETS"), (4, "3 CAKES"), (3, "3 BURGERS"), (0, "3 HOT DOGS"), (2, "3 PIES"), (1, "3 DONUTS"), (0, "ANY 2 HOT DOGS"), (0, "ANY HOT DOG"),
+        };
+        /// <summary>slots.gd:40 TILE: each symbol's tile colour.</summary>
+        static readonly Rgba[] Tile =
+        {
+            new Rgba(1.0f, 0.55f, 0.5f), new Rgba(1.0f, 0.72f, 0.88f), new Rgba(1.0f, 0.8f, 0.5f), new Rgba(0.62f, 0.88f, 0.55f), new Rgba(0.78f, 0.66f, 1.0f),
+            new Rgba(1.0f, 0.88f, 0.4f),
+        };
+
+        /// <summary>slots.gd:800-823 _paytable: the paytable on the top glass (the head, then a name and its pay a line).</summary>
+        static void Paytable(Transform root, MachineView mc)
+        {
+            const float x = 0.42f;
+            mc.PayT.Add(Bld.LabelText(root, "PAYS", new Vec3(x, 2.25f, 0), 30, new Rgba(1, 0.95f, 0.7f), false, 0.0022, 0, null, 90.0, false));
+            for (int k = 0; k < PayRows.Length; k++)
+            {
+                float y = 2.17f - k * 0.058f;
+                Bld.LabelText(root, PayRows[k].Name, new Vec3(x, y, 0.46f), 26, Tile[PayRows[k].Sym].Lightened(0.15), false, 0.0022, 0, null, 90.0, false)?.Align(-1);
+                var pay = Bld.LabelText(root, "", new Vec3(x, y, -0.46f), 26, k > 0 ? new Rgba(1, 1, 0.85f) : new Rgba(1, 0.85f, 0.25f), false, 0.0022, 0, null, 90.0, false);
+                pay?.Align(1);
+                mc.PayT.Add(pay);
+            }
+        }
+
+        /// <summary>slots.gd:826-832 _fill_paytable: the pays in chips at the machine's bet (the jackpot's share of the pot).</summary>
+        void FillPaytable(MachineView mc)
+        {
+            if (mc.PayT.Count == 0 || mc.PayKey == (mc.Bet, JpShown))
+                return;
+            mc.PayKey = (mc.Bet, JpShown);
+            if (mc.PayT[0] is WText head)
+                head.Text = "PAYS  (bet " + mc.Bet + ")";
+            for (int k = 0; k < PayRows.Length && k + 1 < mc.PayT.Count; k++)
+            {
+                int x = k < 6 ? S.Three[PayRows[k].Sym] : S.Dogs[8 - k];
+                if (mc.PayT[k + 1] is WText pl)
+                    pl.Text = x < 0 ? ChipsRules.Fmt(JpShown * mc.Bet / S.MaxBet) : ChipsRules.Fmt(mc.Bet * x);
             }
         }
 
@@ -180,6 +233,9 @@ namespace SmuckoDome.App.Lobby
             mc.Bet = bet;
             mc.Last = null;
             SpinsSeen++;
+            if (mc.WinT != null)   // (slots.gd:921-923)
+                mc.WinT.Text = "";
+            FillPaytable(mc);
             if (Casino.Game.Roster.Dedicated)
                 return;
             var at = L.SlotPos(i);
@@ -199,6 +255,7 @@ namespace SmuckoDome.App.Lobby
                     long want = Kps[i].Shown;   // (the paytable follows the bet I'm typing, between spins)
                     if (want >= S.MinBet && want != mc.Bet && (Owner[i] == 0 || Owner[i] == MeId))
                         mc.Bet = want;
+                    FillPaytable(mc);   // (slots.gd:974 / 993: the bet or the jackpot changed)
                     continue;
                 }
                 a.T += dt;
@@ -235,6 +292,8 @@ namespace SmuckoDome.App.Lobby
                     sh.Win.Add(r);
             sh.Amount = m > 0 ? a.Bet * m : JpShown * a.Bet / S.MaxBet;
             sh.Lvl = m < 0 ? 3 : (m >= 15 ? 2 : (m >= 5 ? 1 : 0));
+            if (mc.WinT != null)   // (slots.gd:1060)
+                mc.WinT.Text = "WIN " + ChipsRules.Fmt(sh.Amount);
             if (Owner[i] == MeId)
             {
                 Kps[i].FlashNow("WIN " + ChipsRules.Fmt(sh.Amount), new Rgba(0.5f, 1.0f, 0.45f), 2.5);

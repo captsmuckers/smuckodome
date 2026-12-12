@@ -17,7 +17,7 @@ namespace SmuckoDome.Modes.Kart
     ///   drift").
     /// - The dash (the owner's diegetic rule, a candidate): an LED on your own kart's nose, facing you in the chase
     ///   camera, with your place and lap, then your item or what's going on (DRIFT: ORANGE, FLOATIE ON, WHOA).
-    ///   <see cref="DashLines"/> is its text (the letters wait for 3D text, TODO-L2, like every LED).
+    ///   <see cref="DashLines"/> is its text (drawn as world text on the screen, like every LED).
     /// </summary>
     public sealed partial class KartRaceMode
     {
@@ -26,6 +26,7 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>The dash LED's two lines (my kart): place / lap, then the item or state.</summary>
         public string[] DashLines = { "", "" };
         public GameObject? Dash;
+        WorldText? _dashText;
         VehicleBody? _dashOn;
 
         /// <summary>kart_race.gd:2466-2494 drive_prompt_for's information, as the dash shows it.</summary>
@@ -64,12 +65,17 @@ namespace SmuckoDome.Modes.Kart
         {
             DashLines = DashOf(Me);
             var mine = MyKart();
+            if (_dashText != null)
+                _dashText.Text = DashLines[1] == "" ? DashLines[0] : DashLines[0] + "\n" + DashLines[1];
             if (mine == _dashOn)
                 return;
             _dashOn = mine;
             if (Dash != null)
                 UnityEngine.Object.Destroy(Dash);
+            if (_dashText != null)
+                UnityEngine.Object.Destroy(_dashText.gameObject);
             Dash = null;
+            _dashText = null;
             if (mine == null || !Build.Draws)
                 return;
             Dash = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cube);
@@ -81,6 +87,11 @@ namespace SmuckoDome.Modes.Kart
             Dash.transform.localScale = new Vector3(0.42f, 0.14f, 0.02f);
             var mt = Dash.GetComponent<Renderer>().material;
             mt.color = new Color(0.03f, 0.05f, 0.04f);
+            // the LED's letters: a sibling just in front of the screen (toward the chase camera), not under its scaled box
+            _dashText = WorldText.Make(mine.transform, "", Dash.transform.localPosition + Dash.transform.localRotation * new Vector3(0, 0, -0.012f),
+                48, new Color(0.45f, 1f, 0.55f), false, 0.001, 0, null, "KartDash text");
+            _dashText.transform.localRotation = Dash.transform.localRotation;
+            _dashText.Text = DashLines[1] == "" ? DashLines[0] : DashLines[0] + "\n" + DashLines[1];
         }
 
         /// <summary>kart_race.gd:946-952 _c_standings: the board's data on this screen.</summary>

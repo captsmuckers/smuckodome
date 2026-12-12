@@ -142,7 +142,7 @@ namespace SmuckoDome.Modes.TugOfWar
             {
                 float side = (float)R.Side(t);
                 Build.Box(transform, new Vec3(0.12f, 0.03f, 20), new Vec3(side * (float)R.SdWinX, 0.025f, 0), TeamCol[t].Darkened(0.45), default, false);
-                // (Build.banner TEAM_NAMES[t] at (side * 12, 0, -9.4): TODO-L2, Build.Banner is not ported)
+                Build.Banner(transform, TeamRules.TeamNames[t], new Vec3(side * 12, 0, -9.4f), TeamCol[t], 0.0, 110);   // (tug_of_war.gd:115)
             }
             Build.Box(transform, new Vec3(0.1f, 0.1f, 0.1f), R.Drum + new Vec3(0, 0.05f, 0), DarkWood, default, false);
             Build.FenceWall(transform, new Vec3(40, 1.0f, 0.2f), new Vec3(0, 0.5f, -10));

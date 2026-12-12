@@ -57,11 +57,12 @@ namespace SmuckoDome.App.Lobby
 
         // ------------------------------------------------------------------ the board
 
-        /// <summary>casino.gd:153-157: the board's label on the wall (client; 3D text waits for TODO-L2).</summary>
+        /// <summary>casino.gd:153-157: the board's label on the wall (client: pixel 0.0075, no outline, one-sided).</summary>
         void BuildBoard()
         {
             if (!Game.Roster.Dedicated)
-                BoardLabel = Bld.Label(Root, "HIGH ROLLERS", L.At(CasinoRoom.HighRollers + new Vec3(0, 1.9f, 0.1f)), 30, new Rgba(0.95f, 1.0f, 0.85f), false);
+                BoardLabel = Bld.LabelText(Root, BoardText != "" ? BoardText : "HIGH ROLLERS", L.At(CasinoRoom.HighRollers + new Vec3(0, 1.9f, 0.1f)), 30,
+                    new Rgba(0.95f, 1.0f, 0.85f), false, 0.0075, 0, null, 0.0, false)?.gameObject;
         }
 
         /// <summary>casino.gd:1113-1124 _tick_board (server).</summary>
@@ -98,8 +99,8 @@ namespace SmuckoDome.App.Lobby
         public void OnBoard(CasinoBoardMsg m)
         {
             BoardText = m.Text;
-            if (BoardLabel != null && BoardLabel.GetComponent<TextMesh>() is TextMesh tm)
-                tm.text = m.Text;
+            if (SmuckoDome.Game.World.WorldText.Of(BoardLabel) is SmuckoDome.Game.World.WorldText wt)
+                wt.Text = m.Text;
         }
 
         // ------------------------------------------------------------------ the Tab card

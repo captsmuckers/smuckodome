@@ -142,12 +142,12 @@ namespace SmuckoDome.Modes.TapeBridge
                 var c = TeamCol[t];
                 var zc = R.Zone(t);
                 Build.Box(transform, new Vec3((float)R.ZoneHalf.X * 2, 0.02f, (float)R.ZoneHalf.Z * 2), zc + new Vec3(0, 0.01f, 0), new Rgba(c.R, c.G, c.B, 0.45f), default, false);
-                Build.Board(transform, TeamNameOf(t) + " BBQ", zc + new Vec3(0, 0, -2.3f), 0.0, 44, new Rgba(1, 1, 1));
+                Build.Board(transform, TeamNameOf(t) + " BBQ", zc + new Vec3(0, 0, -2.3f), 0.0, 44, new Rgba(1, 1, 1), c.Darkened(0.1), 1.1);
                 // Build.model table / burger / hot dog (:257-259): placeholder primitives (TODO-L2 models)
                 Build.Box(transform, new Vec3(1.8f, 0.8f, 0.9f), zc + new Vec3(0, 0.4f, -1.4f), DarkWood, default, false);
                 Build.Box(transform, new Vec3(0.3f, 0.2f, 0.3f), zc + new Vec3(-0.4f, 0.9f, -1.4f), new Rgba(0.6f, 0.35f, 0.15f), default, false);
                 Build.Box(transform, new Vec3(0.3f, 0.15f, 0.3f), zc + new Vec3(0.4f, 0.875f, -1.4f), new Rgba(0.85f, 0.45f, 0.3f), default, false);
-                // Build.paint "<TEAM> SIDE" (:260): TODO-L2 (Build.Paint is not ported)
+                Build.Paint(transform, TeamNameOf(t) + " SIDE", new Vec3(Math.Sign(BridgeRules.Lanes[t]) * 7.5f, 0.02f, (float)BridgeRules.Canal + 7.5f), 110, c);   // (:260)
             }
             Build.Surround(transform, Vec3.Zero, new Vec2(15, 13.5f), 15, "nwe");
             // (Godot sinks surround()'s big ground plane to -5.4 so it doesn't cover the drain: the Unity placeholder has none)

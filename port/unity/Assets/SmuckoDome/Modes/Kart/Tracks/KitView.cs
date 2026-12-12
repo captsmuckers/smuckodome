@@ -199,8 +199,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>kit.gd:216-229 cone: mountains, volcanoes (visual only; pair it with a collider if karts can reach it).</summary>
         protected void Cone(double rBottom, double rTop, double h, Vec3 pos, Rgba c) => MeshBuild.Cone(Root, rBottom, rTop, h, pos, c);
 
-        /// <summary>kit.gd:232-239 neon: glowing letters (visual; 3D text is a later step).</summary>
-        protected void Neon(string txt, Vec3 pos, double yaw, Rgba c, int size = 64, double px = 0.02) => Label(txt, pos, size, c, false);
+        /// <summary>kit.gd:232-239 neon: glowing letters (outline 8 in the colour darkened 0.6, unshaded; a glow round them).</summary>
+        protected void Neon(string txt, Vec3 pos, double yaw, Rgba c, int size = 64, double px = 0.02)
+            => Text(txt, pos, size, c, px, 8, yaw, new Rgba(c.R * 0.4f, c.G * 0.4f, c.B * 0.4f), true, 1);
 
         static readonly string[] CarKinds = { "car/sedan", "car/suv", "car/hatchback-sports", "car/van", "car/taxi", "car/truck" };
 
@@ -273,7 +274,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 var sp = front + face * 0.1f;
                 Box(V3(Math.Min(size.X - 1.0, 9.0), 1.1, 0.12), W3(sp, size.Y - 0.8), signC ?? Col(0.95, 0.9, 0.7), Yaw(yaw), false);
-                Label(signTxt, W3(sp + face * 0.08f, size.Y - 0.8), 44, Col(0.15, 0.1, 0.1), false);
+                Text(signTxt, W3(sp + face * 0.08f, size.Y - 0.8), 44, Col(0.15, 0.1, 0.1), 0.012, 0, yaw);
             }
             return true;
         }
@@ -289,7 +290,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (double s in new[] { -1.0, 1.0 })
                 Box(V3(0.12, 2.0, 0.12), W3(p + rt * (float)(s * 1.1), 1.0), DarkWood, Yaw(yaw));
             Box(V3(2.8, 1.1, 0.08), W3(p, 2.1), col ?? Col(0.95, 0.92, 0.7), Yaw(yaw), false);
-            Label(txt, W3(p, 2.1), 40, ink ?? Col(0.15, 0.12, 0.1), false);
+            foreach (bool back in new[] { false, true })
+                Text(txt, W3(p + face * (back ? -0.05f : 0.05f), 2.1), 40, ink ?? Col(0.15, 0.12, 0.1), 0.008, 0, yaw + (back ? 180.0 : 0.0));
         }
 
         /// <summary>kit.gd:330-346 multi_box: many copies of one small visual box (paint lines, corn stalks...): xfs =

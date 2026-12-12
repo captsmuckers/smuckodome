@@ -15,8 +15,9 @@ namespace SmuckoDome.App.Lobby
     /// own hole cards from the server, each place's LED line (mine: BUY IN 1,000 / WAITING FOR PLAYERS / YOUR TURN 14 ·
     /// CALL 40 / FOLDED / SITTING OUT / WIN +300; someone else's: their name, stack, THINKING, AWAY), the buttons lit only
     /// when legal for me, and the machine camera's vantage at my place. No text on the screen: it is all on the LEDs.
-    /// The felt itself (cards sliding and flipping, chip piles, the pot, the dealer button, the turn ring, the hand's name
-    /// over the pot) is the PC card (PHASE4 6.2 PC handoff: CAS-37 view).
+    /// The hand's name and the winners over the pot are drawn here (world text, DrawPlaque); the rest of the felt (cards
+    /// sliding and flipping, chip piles and their bet / pot labels, the dealer button, the turn ring) is the PC card (PHASE4
+    /// 6.2 PC handoff: CAS-37 view).
     /// </summary>
     public sealed partial class HoldemTable
     {
@@ -25,10 +26,37 @@ namespace SmuckoDome.App.Lobby
         public (long H, int I, List<int> C) MyHole = (-1, -1, new List<int>());
         public int StatesSeen, HolesSeen;
         double _tAt, _cl, _ledT;
-        /// <summary>The name of the last showdown's hand, for the view card's plaque over the pot.</summary>
+        /// <summary>The name of the last showdown's hand (the plaque over the pot).</summary>
         public string Plaque => Cs.Get("r", null) is GdDict<string, object?> r && Cs.Get("ph", "") as string == "show" ? (r.Get("name", "") as string ?? "") : "";
 
+        /// <summary>The drawn plaque over the pot and the winners' line under it (null where nothing draws).</summary>
+        SmuckoDome.Game.World.WorldText? _plaqueT, _plaque2T;
+
         int MeId => Casino.Game.Net.MyId;
+
+        /// <summary>poker.gd:1389-1400: the plaque over the pot at the showdown (the hand's name; "BOB & ANN  +300").</summary>
+        void DrawPlaque()
+        {
+            if (_plaqueT == null)
+                return;
+            _plaqueT.Text = Plaque;
+            string line = "";
+            if (Ph == "show" && Cs.Get("r", null) is GdDict<string, object?> r && r.Get("won", null) is System.Collections.IList won)
+            {
+                var names = new List<string>();
+                long amt = 0;
+                foreach (var w in won)
+                    if (w is System.Collections.IList e && e.Count >= 2)
+                    {
+                        names.Add(Row((int)N(e[0]))[1] as string ?? "");
+                        amt = Math.Max(amt, N(e[1]));
+                    }
+                if (names.Count > 0)
+                    line = string.Join(" & ", names) + "  +" + ChipsRules.Fmt(amt);
+            }
+            if (_plaque2T != null)
+                _plaque2T.Text = line;
+        }
 
         /// <summary>poker.gd:1206-1213 _c_state (the facade reuses its message: Unpack builds new objects).</summary>
         public void OnState(object?[] a)
@@ -37,6 +65,7 @@ namespace SmuckoDome.App.Lobby
             _tAt = _cl;
             StatesSeen++;
             Leds();
+            DrawPlaque();
         }
 
         /// <summary>poker.gd:1199-1202 _c_hole.</summary>

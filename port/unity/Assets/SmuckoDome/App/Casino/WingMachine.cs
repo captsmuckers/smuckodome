@@ -142,6 +142,19 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Mroot, new Vec3(0.15f, 0.18f, DeskW), new Vec3(0.47f, 0.82f, 0), Dark(Tint, 0.4f), default, false);
         }
 
+        /// <summary>wing_machine.gd:165-182 build_led: the status LED, a dark screen on the cabinet face (machine space centre c,
+        /// facing +X), wd x ht metres, its text drawn from <see cref="LedText"/> (shrunk to fit the width). Visual only.</summary>
+        protected void BuildLed(Vec3 c, float wd, float ht)
+        {
+            if (!Bld.Draws)
+                return;
+            Bld.Box(Mroot, new Vec3(0.05f, ht + 0.06f, wd + 0.06f), c + new Vec3(-0.03f, 0, 0), new Rgba(0.12f, 0.1f, 0.1f), default, false);
+            CasinoRoom.Glow(Mroot, new Vec3(0.02f, ht, wd), c, new Rgba(0.02f, 0.04f, 0.03f), 0.2f);
+            _ledT = Bld.LabelText(Mroot, "", c + new Vec3(0.015f, 0, 0), 64, new Rgba(1, 1, 1), false, ht * 0.28 / 64.0, 0, null, 90.0, false);
+            _ledFit = wd * 0.92;
+            LedSet(LedText, LedCol);
+        }
+
         public static Rgba Dark(Rgba c, float k) => new Rgba(c.R * (1 - k), c.G * (1 - k), c.B * (1 - k), c.A);
 
         public override void ServerStart() => Rng = new GodotRng(BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0));
@@ -372,6 +385,9 @@ namespace SmuckoDome.App.Lobby
         public string LedText = "";
         public Rgba LedCol = new Rgba(1.0f, 0.85f, 0.35f);
         double _holdUntil = -1.0;
+        /// <summary>The drawn status LED (null where nothing draws or the game has none) and the width it fits.</summary>
+        SmuckoDome.Game.World.WorldText? _ledT;
+        double _ledFit;
         /// <summary>The last round's end as shown (labs / the view): why, pay, mult.</summary>
         public (string Why, long Pay, double Mult)? Ended;
         /// <summary>Coin bursts out of the machine toward the player (wins; the PC's effect), and the coins of the last one.</summary>
@@ -457,6 +473,16 @@ namespace SmuckoDome.App.Lobby
         {
             LedText = txt;
             LedCol = col;
+            if (_ledT == null || (_ledT.Text == txt && _ledT.Color == col.ToUnity()))
+                return;
+            // wing_machine.gd:199-210 led_text: the colour, and shrunk to fit the screen's width
+            _ledT.Text = txt;
+            _ledT.Color = col.ToUnity();
+            int longest = 0;
+            foreach (var ln in txt.Split('\n'))
+                longest = Math.Max(longest, ln.Length);
+            double em = 0.6 * _ledT.PixelSize * 64.0;
+            _ledT.transform.localScale = Vector3.one * (float)Math.Min(1.0, _ledFit / Math.Max(0.001, longest * em));
         }
 
         protected bool Mine() => COwn == MeId;

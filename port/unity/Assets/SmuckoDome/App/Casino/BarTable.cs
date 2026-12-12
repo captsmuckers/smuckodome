@@ -9,6 +9,8 @@ using SmuckoDome.Game.WorldButtons;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using B = SmuckoDome.Core.Casino.BarRules;
 using Bld = SmuckoDome.Game.World.Build;
+using WText = SmuckoDome.Game.World.WorldText;
+using GdSpace = SmuckoDome.Game.Space.GdSpace;
 using Vec2 = System.Numerics.Vector2;
 using Vec3 = System.Numerics.Vector3;
 
@@ -152,10 +154,13 @@ namespace SmuckoDome.App.Lobby
                         Leds.Add(lk);
                     }
                     else
+                    {
                         Btn.Add(this, "bell", Root, WorldButtonPose.Face(c, n, -d), new ButtonOptions
                         {
                             Glyph = "BELL", Label = "RING THE BELL: A ROUND FOR THE BAR", Color = CasinoRoom.Brass, Size = new Vec3(0.17f, 0.05f, 0.17f), GlyphH = 0.045, Round = true,
                         });
+                        RailLabel("A ROUND\nFOR THE BAR", c + new Vec3(0, 0, 0.27f) + n * 0.003f, 0.028, new Rgba(1, 0.85f, 0.4f), n, -d);   // (bar.gd:201-203)
+                    }
                     continue;
                 }
                 int i = (int)Rail[k];
@@ -164,6 +169,7 @@ namespace SmuckoDome.App.Lobby
                 {
                     Glyph = PriceGlyph(dr), Label = PriceLabel(dr), Color = DrinkCol[i], Size = new Vec3(0.28f, 0.05f, 0.12f), GlyphH = 0.06,
                 });
+                RailLabel(dr.Name, c - d * 0.095f + n * 0.003f, 0.04, DrinkCol[i].Lightened(0.35), n, -d);   // (bar.gd:210-211)
             }
             Bld.Collider(Root, new Vec3(0.36f, 0.86f, ln), L.At(new Vec3(CasinoRoom.BarX - CasinoRoom.BarD * 0.5f - 0.18f, 0.43f, zc)));
             var n2 = Rail2N();
@@ -185,6 +191,7 @@ namespace SmuckoDome.App.Lobby
                 {
                     Glyph = PriceGlyph(dr), Label = PriceLabel(dr), Color = DrinkCol[i], Size = new Vec3(0.28f, 0.05f, 0.12f), GlyphH = 0.06,
                 });
+                RailLabel(dr.Name, c - d2 * 0.095f + n2 * 0.003f, 0.04, DrinkCol[i].Lightened(0.35), n2, -d2);   // (bar.gd:253-255)
             }
             float xc = Rail2X0 + (Rail2.Length - 1) * 0.25f;
             Bld.Collider(Root, new Vec3(Rail2.Length * 0.5f, 0.86f, 0.36f), L.At(new Vec3(xc, 0.43f, CasinoRoom.BarZ0 - 0.18f)));
@@ -194,6 +201,15 @@ namespace SmuckoDome.App.Lobby
                 Bld.Box(Root, new Vec3(RailD, 0.04f, ln), L.At(new Vec3(CasinoRoom.BarX - CasinoRoom.BarD * 0.5f - 0.24f, CasinoRoom.BarH - 0.18f, zc)), panel, new Vec3(0, 0, RailTilt), false);
                 Bld.Box(Root, new Vec3(Rail2.Length * 0.5f, 0.04f, RailD), L.At(new Vec3(xc, CasinoRoom.BarH - 0.18f, CasinoRoom.BarZ0 - 0.24f)), panel, new Vec3(-RailTilt, 0, 0), false);
             }
+        }
+
+        /// <summary>bar.gd:277-289 _rail_label: printed on the rail's face (readable from normal n, letters' up along up), h
+        /// metres an em. Visual only.</summary>
+        void RailLabel(string text, Vec3 at, double h, Rgba col, Vec3 n, Vec3 up)
+        {
+            var l = Bld.LabelText(Root, text, at, 40, col, false, h / 40.0, 8, new Rgba(0.08f, 0.04f, 0.02f), 0.0, false);
+            if (l != null)
+                l.transform.localRotation = WText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(up));
         }
 
         public override void ServerStart() => _rng = new GodotRng(BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0));
@@ -983,6 +999,11 @@ namespace SmuckoDome.App.Lobby
         public GdDict<string, object?> MyBar = new GdDict<string, object?>();
         public readonly GdDict<int, string> CardTexts = new GdDict<int, string>();
         int MeId => Casino.Game.Net.MyId;
+        /// <summary>The drawn scratcher texts (eid) and drunk marks over heads (pid); only where something draws.</summary>
+        readonly Dictionary<int, WText?> _cardT = new Dictionary<int, WText?>();
+        readonly Dictionary<int, WText?> _tags = new Dictionary<int, WText?>();
+        static readonly string[] TagText = { "", "~", "~ ~", "@ @", "Z z z" };
+        static readonly Rgba[] TagCol = { new Rgba(1, 1, 1), new Rgba(1, 0.7f, 0.75f), new Rgba(1, 0.55f, 0.6f), new Rgba(1, 0.4f, 0.9f), new Rgba(0.7f, 0.8f, 1.0f) };
 
         public override void OnMsg(string op, List<object?> a)
         {
@@ -1006,14 +1027,31 @@ namespace SmuckoDome.App.Lobby
                     }
                     break;
                 case "_c_card":
-                    CardTexts[(int)I(a[0])] = a[1] as string ?? "";
+                {
+                    int eid = (int)I(a[0]);
+                    string txt = a[1] as string ?? "";
+                    CardTexts[eid] = txt;
+                    // bar.gd:1023-1036: the scratcher's floating text over it (shows within 8 m)
+                    if (!Bld.Draws || !(Casino.Game.Entities.TryGetValue(eid, out var e) && e != null && e.Valid && e is UnityEngine.Component ec))
+                        break;
+                    if (!_cardT.TryGetValue(eid, out var l) || l == null)
+                    {
+                        l = Bld.LabelText(ec.transform, "", new Vec3(0, 0.25f, 0), 26, new Rgba(1, 0.95f, 0.6f), true, 0.004, 8);
+                        if (l == null)
+                            break;
+                        l.Near = 8.0;
+                        _cardT[eid] = l;
+                    }
+                    l.Text = txt;
                     break;
+                }
             }
         }
 
         /// <summary>bar.gd:1091-1107 _draw_leds: BUZZED 52 / TAB 45, or CUT OFF.</summary>
         public override void ClientTick(double dt)
         {
+            DrawTags();
             if (Leds.Count == 0)
                 return;
             double b = Casino.MyBuzz;
@@ -1034,6 +1072,46 @@ namespace SmuckoDome.App.Lobby
                 lk.Status = txt;
                 lk.StatusCol = col;
                 lk.Redraw(0);
+            }
+        }
+
+        /// <summary>bar.gd:1064-1088 _process: little marks over drunk heads (others see you stumble); foam moustaches.</summary>
+        void DrawTags()
+        {
+            if (!Bld.Draws)
+                return;
+            List<int>? gone = null;
+            foreach (var kv in _tags)
+                if (!Shown.ContainsKey(kv.Key) || kv.Value == null)
+                    (gone ??= new List<int>()).Add(kv.Key);
+            if (gone != null)
+                foreach (int pid in gone)
+                {
+                    if (_tags[pid] is WText old && old != null)
+                        UnityEngine.Object.Destroy(old.gameObject);
+                    _tags.Remove(pid);
+                }
+            foreach (var kv in Shown)
+            {
+                if (!(Casino.PlayerOf(kv.Key) is UnityEngine.Component pc))
+                    continue;
+                int fl = kv.Value.Flags;
+                int lv = (fl & 1) != 0 ? 4 : B.LevelFor(kv.Value.Buzz);
+                if (!_tags.TryGetValue(kv.Key, out var tag) || tag == null)
+                {
+                    tag = Bld.LabelText(pc.transform, "", new Vec3(0, 1.55f, 0), 40, new Rgba(1, 0.6f, 0.7f), true, 0.006, 8);
+                    if (tag == null)
+                        continue;
+                    _tags[kv.Key] = tag;
+                }
+                string txt = TagText[lv];
+                if ((fl & 4) != 0)
+                    txt = ("foam  " + txt).Trim();
+                tag.Text = txt;
+                var col = GdSpace.ToUnity(TagCol[lv]);
+                if (tag.Color != col)
+                    tag.Color = col;
+                tag.transform.localPosition = GdSpace.ToUnity(new Vec3(0, 1.55f + 0.05f * MathF.Sin(UnityEngine.Time.time * 4.0f + kv.Key), 0));
             }
         }
 

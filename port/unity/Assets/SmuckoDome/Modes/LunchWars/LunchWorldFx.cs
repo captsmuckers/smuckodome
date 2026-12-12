@@ -4,6 +4,7 @@ using SmuckoDome.Core.Gd;
 using SmuckoDome.Game.Space;
 using UnityEngine;
 using Vec3 = System.Numerics.Vector3;
+using WorldText = SmuckoDome.Game.World.WorldText;
 using Audio = SmuckoDome.Game.Audio.AudioSystem;
 
 namespace SmuckoDome.Modes.LunchWars
@@ -40,7 +41,7 @@ namespace SmuckoDome.Modes.LunchWars
         sealed class Shot { public GameObject Go = null!; public Vec3 From, To; public double T, Dur; public bool Arc; public string Kind = ""; }
         readonly List<Shot> _shots = new List<Shot>();
         readonly List<(GameObject Go, double Until)> _zones = new List<(GameObject, double)>();
-        sealed class Coin { public TextMesh L = null!; public double T; }
+        sealed class Coin { public WorldText L = null!; public double T; }
         readonly List<Coin> _coins = new List<Coin>();
         readonly Dictionary<Rgba, Material> _mats = new Dictionary<Rgba, Material>();
         /// <summary>(labs) live shots / zones / coins; the last coin's text; the sounds played (event).</summary>
@@ -211,20 +212,14 @@ namespace SmuckoDome.Modes.LunchWars
                 if (!M.Game.Roster.Dedicated)
                     Audio.At("slot_coins", at, 0.6, 1.25);
             }
-            var go = new GameObject("coin");
-            go.transform.SetParent(_root, false);
-            go.transform.position = (at + Vec3.UnitY * 1.2f).ToUnity();
-            var l = go.AddComponent<TextMesh>();
-            l.text = "+$" + amount;
-            l.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (l.font != null)
-                go.GetComponent<MeshRenderer>().sharedMaterial = l.font.material;
-            l.fontSize = 28;
-            l.anchor = TextAnchor.MiddleCenter;
-            l.color = new Color(GOLD.R, GOLD.G, GOLD.B, 1f);
-            l.characterSize = lastHit ? 0.028f : 0.02f;
+            // lunch_ui.gd 2237-2249: billboard, no depth test, fixed size (pixel 0.001; a last hit 0.0014), outline 8
+            var l = WorldText.Make(_root, "+$" + amount, Vector3.zero, 28, new Color(GOLD.R, GOLD.G, GOLD.B, 1f), true, lastHit ? 0.0014 : 0.001, 8,
+                new Color(0.25f, 0.15f, 0f), "coin");
+            l.Overlay = true;
+            l.FixedSize = true;
+            l.transform.position = (at + Vec3.UnitY * 1.2f).ToUnity();
             _coins.Add(new Coin { L = l });
-            LastCoin = l.text;
+            LastCoin = l.Text;
         }
 
         void Update() => Tick(Time.deltaTime);
@@ -277,11 +272,9 @@ namespace SmuckoDome.Modes.LunchWars
                 if (c.L != null)
                 {
                     c.L.transform.position += Vector3.up * (float)(dt * 0.9);
-                    var col = c.L.color;
+                    var col = c.L.Color;
                     col.a = (float)Math.Clamp(1.6 - c.T, 0.0, 1.0);
-                    c.L.color = col;
-                    if (cam != null)
-                        c.L.transform.rotation = cam.transform.rotation;
+                    c.L.Color = col;
                 }
                 if (c.T > 1.6)
                 {

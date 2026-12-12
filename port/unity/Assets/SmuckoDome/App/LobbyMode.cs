@@ -91,6 +91,7 @@ namespace SmuckoDome.App
             Bots = new SmuckoDome.App.Yard.BotsBoard(Game, WorldBtns);
             Bots.Build(transform);
             YardLayout.Build(this);
+            ShowCourtBoards();   // (courts.gd build: _show_boards)
             World = new YardWorld(this);
             Courts = new Courts(this, World);
             Throws = new Throws(this, World);
@@ -194,13 +195,37 @@ namespace SmuckoDome.App
 
         // ------------------------------------------------------------------ HUD, prompt, boards (Core YardHud)
 
-        /// <summary>courts.gd _c_boards: BEST STREAK by the hoop, LAST ROLL by the lane (server copy; the board faces
-        /// show it when 3D text lands, TODO-L2).</summary>
+        /// <summary>courts.gd _c_boards: BEST STREAK by the hoop, LAST ROLL by the lane, on both faces of the two
+        /// chalkboards where this peer draws them (courts.gd _show_boards).</summary>
         public string HoopBoard = "BEST STREAK\n-", LaneBoard = "LAST ROLL\n-";
         public void SetCourtBoards(string hoop, string lane)
         {
             HoopBoard = hoop;
             LaneBoard = lane;
+            ShowCourtBoards();
+        }
+
+        void ShowCourtBoards()
+        {
+            foreach (var (name, text) in new[] { ("HoopBoard", HoopBoard), ("LaneBoard", LaneBoard) })
+            {
+                var b = transform.Find(name);
+                if (b == null)
+                    continue;
+                foreach (var w in b.GetComponentsInChildren<SmuckoDome.Game.World.WorldText>(true))
+                    w.Text = text;
+            }
+        }
+
+        /// <summary>game.gd:1137-1144 _c_board: the Hall of Fame board's text, as big as fits the 6.5 x 6 m board.</summary>
+        public void SetHallBoard(string text)
+        {
+            var b = transform.Find("Board");
+            if (SmuckoDome.Game.World.WorldText.Of(b != null ? b.gameObject : null) is SmuckoDome.Game.World.WorldText w)
+            {
+                w.Text = text;
+                w.Size = SmuckoDome.Game.World.Build.FitFont(text, new System.Numerics.Vector2(5.9f, 5.4f), w.PixelSize, 18, 64);
+            }
         }
 
         /// <summary>The parts' _c_me values per player ("throws": {"pts"}), sent with the HUD rows as "me".</summary>

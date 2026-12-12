@@ -6,6 +6,7 @@ using SmuckoDome.Game.WorldButtons;
 using C = SmuckoDome.Core.Casino.ClimbRules;
 using W = SmuckoDome.Core.Casino.WingMachineRules;
 using Bld = SmuckoDome.Game.World.Build;
+using WText = SmuckoDome.Game.World.WorldText;
 using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.App.Lobby
@@ -16,7 +17,7 @@ namespace SmuckoDome.App.Lobby
     /// CLIMB; a BOARD button (1-4, 1-3 on MEDIUM) steps onto that board of the next row: a sound board and the multiplier
     /// climbs (0.95 / safe^rows), a rotten one snaps and the stake is gone. CASH OUT after the first row; the top row cashes
     /// out for you. The rotten boards are rolled at the start and never sent until their row is stepped on. The tower,
-    /// planks, row multipliers and the climber are the PC's view: it reads <see cref="PlankCol"/>, <see cref="KidAt"/>,
+    /// planks and the climber are the PC's view (the row multipliers and the LED are drawn here as world text): it reads <see cref="PlankCol"/>, <see cref="KidAt"/>,
     /// <see cref="FallT"/> and the LED.
     /// </summary>
     public sealed class ClimbTable : WingMachine
@@ -153,7 +154,19 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Mroot, new Vec3(0.5f, RowY0 - RowDy - 0.12f, 1.4f), new Vec3(0, (RowY0 - RowDy - 0.12f) * 0.5f, 0), Dark(Tint, 0.45f), default, false);
             Bld.Cyl(Mroot, 0.16, 3.8, Tower + new Vec3(0, 3.0f, 0), new Rgba(0.42f, 0.27f, 0.13f), default, false);
             Bld.Box(Mroot, new Vec3(0.06f, 0.26f, 1.06f), new Vec3(0.39f, 1.17f, 0), new Rgba(0.3f, 0.18f, 0.1f), default, false);
+            BuildLed(new Vec3(-0.32f, 2.0f, 0.84f), 0.42f, 0.9f);   // (climb.gd:222)
+            // climb.gd:235-245: the multiplier by each row of boards (left-aligned, facing the player)
+            for (int r = 0; r < C.Rows; r++)
+            {
+                var l = Bld.LabelText(Mroot, RowText(r), new Vec3(RowX - 0.08f, RowY0 + r * RowDy - 0.02f, -0.66f), 40, RowCol(r), false, 0.0022, 8,
+                    new Rgba(0.05f, 0.1f, 0.2f), 90.0, false);
+                l?.Align(-1);
+                _rowT[r] = l;
+            }
         }
+
+        /// <summary>The drawn row multipliers (null where nothing draws).</summary>
+        readonly WText?[] _rowT = new WText?[C.Rows];
 
         // ------------------------------------------------------------------ client
 
@@ -273,6 +286,14 @@ namespace SmuckoDome.App.Lobby
                 }
             }
             _lastPath = CPath.Count;
+            for (int r = 0; r < C.Rows; r++)   // (climb.gd:317-319)
+                if (_rowT[r] is WText rt)
+                {
+                    rt.Text = RowText(r);
+                    var rc = SmuckoDome.Game.Space.GdSpace.ToUnity(RowCol(r));
+                    if (rt.Color != rc)
+                        rt.Color = rc;
+                }
             if (COn)
                 LedSet(C.DiffNames[CDiff] + "\nBET " + W.Fmt(CBet) + "\nROW " + CStep + "/" + C.Rows + "\n" + MultX(CMult) + "\nCASH " + (CStep > 0 ? W.Fmt(W.PayOf(CBet, CMult)) : "-"),
                     new Rgba(0.45f, 1.0f, 0.55f));

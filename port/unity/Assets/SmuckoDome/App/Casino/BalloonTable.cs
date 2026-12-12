@@ -12,6 +12,7 @@ using L = SmuckoDome.Core.Casino.CasinoLayout;
 using B = SmuckoDome.Core.Casino.BalloonRules;
 using BState = SmuckoDome.Core.Casino.BalloonTable;
 using Bld = SmuckoDome.Game.World.Build;
+using WText = SmuckoDome.Game.World.WorldText;
 using Vec3 = System.Numerics.Vector3;
 using Quat = System.Numerics.Quaternion;
 
@@ -26,7 +27,8 @@ namespace SmuckoDome.App.Lobby
     /// POP (everyone still in loses their bet). The pop point (P(pop &gt; x) = 0.95 / x) is picked at lift-off and never sent
     /// before the pop. Fair: a station is its player's while their chips ride (OwnerOf), you can't press someone else's
     /// station, and nobody's cash-out touches anyone else's bet. Walking away while it rises cashes you out then; before
-    /// lift-off the bet comes back. The tank, balloon, scoreboard, confetti and station signs are the PC's view: it reads
+    /// lift-off the bet comes back. The scoreboard, the multiplier on the balloon and the station signs are drawn here (world
+    /// text); the tank, balloon and confetti are the PC's view: it reads
     /// <see cref="CPh"/>, <see cref="ShownMult"/>, <see cref="BoardText"/>, <see cref="StationText"/>, <see cref="Popped"/>.
     /// </summary>
     public sealed class BalloonTable : CasinoTable, IHoverLabel
@@ -126,6 +128,9 @@ namespace SmuckoDome.App.Lobby
                 {
                     Bld.Box(root, new Vec3(SdDepth, 0.3f, 1.0f), Sd - n * 0.15f, WingMachine.Dark(StCols[i], 0.55f), new Vec3(0, 0, -(float)STilt), false);
                     Bld.Box(root, new Vec3(0.34f, 0.95f, 1.0f), new Vec3(0.6f, 0.475f, 0), WingMachine.Dark(StCols[i], 0.35f), default, false);
+                    // balloon.gd:575-585: the station's little status sign on the pedestal's front (for the people behind you)
+                    _stT[i] = Bld.LabelText(root, "", new Vec3(0.78f, 0.55f, 0), 48, new Rgba(1, 0.95f, 0.7f), false, 0.0015, 10,
+                        new Rgba(0.05f, 0.03f, 0.05f), 90.0, false);
                 }
             }
             Bld.Collider(Root, new Vec3(1.0f, 1.3f, 1.0f), Centre() + new Vec3(0, 0.65f, 0));
@@ -133,6 +138,14 @@ namespace SmuckoDome.App.Lobby
             {
                 Bld.Cyl(Root, 0.45, 1.0, Centre() + new Vec3(0, 0.5f, 0), new Rgba(0.95f, 0.95f, 0.95f), default, false);
                 BalloonGo = Bld.Box(Root, new Vec3(1, 1, 1), Centre() + new Vec3(0, 1.32f + 0.5f, 0), new Rgba(1.0f, 0.2f, 0.45f), default, false);
+                // balloon.gd:509-518: the multiplier on the balloon's front (placed and sized each frame in ClientTick)
+                _multT = Bld.LabelText(Root, "", Centre() + new Vec3(0, 1.32f, 0), 96, new Rgba(1, 1, 1), false, 0.004, 16,
+                    new Rgba(0.45f, 0.02f, 0.15f), 180.0, false);
+                // balloon.gd:524-534: the scoreboard on the wall over the balloon (its dark board, then the text)
+                float wz = L.WingHi.Y - 0.06f;
+                Bld.Box(Root, new Vec3(4.2f, 1.2f, 0.1f), L.At(new Vec3(CasinoRoom.Balloon.X, 5.1f, wz)), new Rgba(0.06f, 0.04f, 0.08f), default, false);
+                _boardT = Bld.LabelText(Root, BoardText, L.At(new Vec3(CasinoRoom.Balloon.X, 5.1f, wz - 0.07f)), 120, BoardCol, false, 0.0068, 0, null,
+                    180.0, false);
             }
         }
 
@@ -382,6 +395,9 @@ namespace SmuckoDome.App.Lobby
         public readonly Rgba[] StationCol = new Rgba[B.Stations];
         public int Outs, Pops;
         public GameObject? BalloonGo;
+        /// <summary>The drawn scoreboard, multiplier and station signs (null where nothing draws); DrawTexts copies the fields in.</summary>
+        WText? _boardT, _multT;
+        readonly WText?[] _stT = new WText?[B.Stations];
         double _squeak;
         int MeId => Casino.Game.Net.MyId;
         bool Dedicated => Casino.Game.Roster.Dedicated;
@@ -501,6 +517,27 @@ namespace SmuckoDome.App.Lobby
                         }
                 kp.Redraw(Casino.Me.Chips);
             }
+            DrawTexts();
+        }
+
+        /// <summary>The scoreboard and station signs as drawn text (where something draws), when they changed.</summary>
+        void DrawTexts()
+        {
+            if (_boardT != null)
+            {
+                _boardT.Text = BoardText;
+                var bc = BoardCol.ToUnity();
+                if (_boardT.Color != bc)
+                    _boardT.Color = bc;
+            }
+            for (int i = 0; i < B.Stations; i++)
+                if (_stT[i] is WText st)
+                {
+                    st.Text = StationText[i] ?? "";
+                    var sc = StationCol[i].ToUnity();
+                    if (st.Color != sc)
+                        st.Color = sc;
+                }
         }
 
         /// <summary>balloon.gd:591-620 _process: the multiplier climbs on the client clock; the squeak.</summary>
@@ -534,6 +571,18 @@ namespace SmuckoDome.App.Lobby
                 BalloonGo.transform.localScale = new Vector3(r * 2f, r * 2.2f, r * 2f);
                 BalloonGo.transform.localPosition = (Centre() + new Vec3(0, 1.32f + r * 1.1f, 0)).ToUnity();
             }
+            if (_multT != null)
+            {
+                // balloon.gd:639-641: on the balloon's front, the multiplier while it rises, the countdown during bets
+                float r = (float)Radius(m);
+                _multT.gameObject.SetActive(!Popped);
+                _multT.transform.localPosition = (Centre() + new Vec3(0, 1.32f + r * 1.1f, -r - 0.02f)).ToUnity();
+                _multT.Text = CPh == "up" ? "×" + GdFormat.F("%.2f", m) : (CPh != "bets" ? "" : ((long)Math.Ceiling(Math.Max(0.0, CLeft))).ToString());
+                double px = 0.0028 + 0.0016 * r;
+                if (Math.Abs(_multT.PixelSize - px) > 1e-6)
+                    _multT.PixelSize = px;
+            }
+            DrawTexts();
         }
 
         /// <summary>balloon.gd:623-645 button_lit.</summary>

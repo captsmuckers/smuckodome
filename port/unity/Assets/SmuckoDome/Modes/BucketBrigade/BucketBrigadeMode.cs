@@ -236,8 +236,7 @@ namespace SmuckoDome.Modes.BucketBrigade
             var gs = g.transform.localScale;
             g.transform.localScale = new Vector3(gs.x, 0.01f, gs.z);
             Gauge[k] = g;
-            // Build.banner (TODO-L2): a board in the team colour for now
-            Build.Board(t, TeamRules.TeamNames[k] + " POOL", c + new Vec3((float)R.Side(k) * 2.9f, 0, 0), k == 0 ? 90.0 : -90.0, 72);
+            Build.Banner(t, TeamRules.TeamNames[k] + " POOL", c + new Vec3((float)R.Side(k) * 2.9f, 0, 0), tc, k == 0 ? 90.0 : -90.0);   // (game.gd:224)
         }
 
         // ------------------------------------------------------------------ the match (server, game.gd:229-337)

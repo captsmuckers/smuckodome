@@ -61,15 +61,19 @@ namespace SmuckoDome.App.Yard
             World.Box(t, new Vec3(16, 6, 1), new Vec3(0, 3, -18.5f), ModeBase.Wall);
             World.Box(t, new Vec3(17, 0.6f, 3), new Vec3(0, 6.3f, -18), new Rgba(0.55f, 0.2f, 0.2f));
             World.Box(t, new Vec3(1.6f, 2.6f, 0.2f), new Vec3(0, 1.3f, -17.9f), ModeBase.DarkWood);
-            World.Label(t, "SMUCKODOME", new Vec3(0, 8.0f, -20.55f), 150, new Rgba(1, 0.95f, 0.6f), false);
-            World.Label(t, "Smuck Happens.", new Vec3(0, 6.95f, -20.55f), 64, new Rgba(1, 0.75f, 0.45f), false);
+            // (lobby.gd:94-96 letters the model house's front at z -20.55, one-sided; on the old facade that is behind its
+            // wall, so the letters go on the facade's front, above the door)
+            World.LabelText(t, "SMUCKODOME", new Vec3(0, 4.55f, -17.94f), 150, new Rgba(1, 0.95f, 0.6f), false, doubleSided: false);
+            World.LabelText(t, "Smuck Happens.", new Vec3(0, 3.35f, -17.94f), 64, new Rgba(1, 0.75f, 0.45f), false, doubleSided: false);
             // Trees: solid trunks on every peer (the dedicated server too)
             foreach (var p in Trees)
                 Trunk(t, p);
             // (the mirror corner, lobby.gd:134-140, is App/Yard/Mirror: the booth and its MIRROR buttons, P4-YARD-17)
             // Hall of Fame board (text from the server's party ledger: P4-YARD-16)
             World.Box(t, new Vec3(6.5f, 6.0f, 0.3f), new Vec3(-13.5f, 3.0f, -15.0f), ModeBase.DarkWood);
-            World.Label(t, "HALL OF FAME", new Vec3(-13.5f, 3.2f, -14.8f), 30, new Rgba(1, 0.95f, 0.75f), false);
+            var hof = World.Label(t, "HALL OF FAME", new Vec3(-13.5f, 3.2f, -14.8f), 30, new Rgba(1, 0.95f, 0.75f), false);
+            if (hof != null)
+                hof.name = "Board";   // (game.gd _c_board sets its text, fitted to the 6.5 x 6 m board: LobbyMode.SetHallBoard)
             // Grill and the sad kiddie pool (the pool washes paint off)
             World.Cyl(t, 0.5, 0.9, new Vec3(-12, 0.45f, 6), ModeBase.Black);
             World.Cyl(t, 1.8, 0.35, new Vec3(-11, 0.17f, -1), new Rgba(0.3f, 0.7f, 1.0f));
@@ -180,6 +184,10 @@ namespace SmuckoDome.App.Yard
                 World.Cyl(t, rim * 0.8, 0.45, hoop + new Vec3(0, -0.24f, 0), new Rgba(0.95f, 0.95f, 0.95f), default, false);
             }
             World.Board(t, "HOOPS", new Vec3(c.X - Y.CourtSize.X * 0.5f + 0.6f, 0, c.Z + 4.5f), -50.0, 40);
+            // courts.gd:43-46: the chalkboard by the hoop (BEST STREAK; LobbyMode.SetCourtBoards writes both faces)
+            var hb = World.Board(t, "BEST STREAK\n00 by SOMEBODY", new Vec3(Y.Court.X + 4.6f, 0, (float)Y.BackboardZ + 0.6f), -20.0, 30);
+            if (hb != null)
+                hb.name = "HoopBoard";
         }
 
         /// <summary>yard.gd:183-205 _lane: slick wood with bumpers both sides, a backstop, the pit, the ball return.</summary>
@@ -206,6 +214,10 @@ namespace SmuckoDome.App.Yard
             }
             World.Box(t, new Vec3(0.7f, 0.4f, 0.7f), Y.BallHome - new Vec3(0, 0.42f, 0), new Rgba(0.3f, 0.3f, 0.33f));
             World.Board(t, "BOWLING", new Vec3(x - 2.2f, 0, (float)Y.FoulZ + 1.5f), -90.0, 40);
+            // courts.gd:47-48: the chalkboard by the lane (LAST ROLL)
+            var lb = World.Board(t, "LAST ROLL\nSOMEBODY: STRIKE", new Vec3((float)Y.LaneX - 2.4f, 0, (float)Y.FoulZ - 2.0f), -90.0, 30);
+            if (lb != null)
+                lb.name = "LaneBoard";
         }
 
         /// <summary>yard.gd:208-230 _throws: the lawn patch, the throw line, the cornhole board (four solid pieces round

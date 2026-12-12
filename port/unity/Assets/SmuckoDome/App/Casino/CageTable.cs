@@ -9,6 +9,8 @@ using SmuckoDome.Game.Entities;
 using SmuckoDome.Game.WorldButtons;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using Bld = SmuckoDome.Game.World.Build;
+using WText = SmuckoDome.Game.World.WorldText;
+using GdSpace = SmuckoDome.Game.Space.GdSpace;
 using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.App.Lobby
@@ -18,8 +20,9 @@ namespace SmuckoDome.App.Lobby
     /// casino-only wearables (cosmetics "currency": "chips") on a pegboard; a counter ledge along the outside of the wire with
     /// one button under each prize: BUY (trade the chips for it and wear it), then WEAR / OFF once it's yours. An LED on the
     /// counter front shows my chips. Chips buy nothing else, ever (no Smuckbucks, no gifts); bots can't. The counter is one
-    /// shared place (several can shop at once); a trade only ever reads the presser's own wallet (fair play). The prize
-    /// models, their names and prices and the BUY / WEAR / OFF glyphs are the PC's view (<see cref="CapOf"/>, <see cref="Prizes"/>).
+    /// shared place (several can shop at once); a trade only ever reads the presser's own wallet (fair play). Each prize's
+    /// name and price are printed on the ledge (world text); the prize models and the BUY / WEAR / OFF glyphs are the PC's
+    /// view (<see cref="CapOf"/>, <see cref="Prizes"/>).
     /// </summary>
     public sealed class CageTable : CasinoTable
     {
@@ -100,6 +103,12 @@ namespace SmuckoDome.App.Lobby
             {
                 var tint = Cosmetics.Items[Prizes[i]].Tint ?? new Rgba(0.8f, 0.8f, 0.8f);
                 Bld.Box(Root, new Vec3(0.3f, 0.2f, 0.2f), Spot(i) + new Vec3(0, 1.45f, -0.9f), tint, default, false);
+                // cage.gd:62-71: the prize's name and price printed on the ledge behind its button
+                var it = Cosmetics.Items[Prizes[i]];
+                var l = Bld.LabelText(Root, it.Name.ToUpperInvariant() + "\n" + ChipsRules.Fmt(it.Price) + " CHIPS", LedgeC(i) - d * 0.1f + n * 0.003f, 40,
+                    new Rgba(1, 0.95f, 0.7f), false, 0.036 / 40.0, 8, new Rgba(0.1f, 0.06f, 0.02f), 0.0, false);
+                if (l != null)
+                    l.transform.localRotation = WText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(-d));
             }
         }
 

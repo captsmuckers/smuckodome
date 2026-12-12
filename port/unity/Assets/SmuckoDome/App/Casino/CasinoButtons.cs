@@ -55,6 +55,8 @@ namespace SmuckoDome.App.Lobby
             public bool Sphere;
             /// <summary>The drawn cap (null where nothing draws): the client half dips it and dims it.</summary>
             public GameObject? Cap;
+            /// <summary>The glyph on the cap (null: none, or nothing draws).</summary>
+            public WorldText? Glyph;
             public Rgba Color;
         }
 
@@ -117,6 +119,21 @@ namespace SmuckoDome.App.Lobby
             if (o.Visual && Build.Draws)
                 e.Cap = Looks.Part(root.transform, o.Round ? PrimitiveType.Cylinder : PrimitiveType.Cube, new Vector3(0, o.Size.Y * 0.5f, 0),
                     o.Round ? new Vector3(o.Size.X, o.Size.Y * 0.5f, o.Size.Z) : new Vector3(o.Size.X, o.Size.Y, o.Size.Z), o.Color);
+            if (o.Visual && Build.Draws && o.Glyph != "")
+            {
+                // buttons.gd:190-205: the glyph lying on the cap (light ink gets a dark rim so it reads on a bright cap)
+                float gh = (float)(o.GlyphH > 0 ? o.GlyphH : Math.Min(o.Size.Z * 0.5f, 0.05f));
+                var col = o.Color;
+                float lum = 0.2126f * col.R + 0.7152f * col.G + 0.0722f * col.B;
+                var ink = o.Ink ?? (lum > 0.55f ? new Rgba(0.12f, 0.08f, 0.06f) : new Rgba(1, 1, 0.96f));
+                float il = 0.2126f * ink.R + 0.7152f * ink.G + 0.0722f * ink.B;
+                var dk = col.Darkened(0.6);
+                var g = SmuckoDome.Game.World.WorldText.Make(root.transform, o.Glyph, new Vector3(0, o.Size.Y + 0.0125f, 0), 64, new Color(ink.R, ink.G, ink.B, ink.A),
+                    false, gh / 64.0, il < 0.5f ? 0 : 12, new Color(dk.R, dk.G, dk.B), "glyph");
+                g.DoubleSided = false;
+                g.transform.localRotation = SmuckoDome.Game.World.WorldText.Facing(Vector3.up, Vector3.forward);
+                e.Glyph = g;
+            }
             return e;
         }
 

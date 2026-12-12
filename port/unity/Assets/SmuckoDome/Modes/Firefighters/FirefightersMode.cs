@@ -189,7 +189,8 @@ namespace SmuckoDome.Modes.Firefighters
                 float s = -F(t);
                 Build.Box(transform, new Vec3(48, 0.12f, 0.8f), new Vec3(0, 0.06f, s * 4.4f), tc.Darkened(0.15f), default, false);
                 Build.Box(transform, new Vec3(48, 0.03f, 0.9f), new Vec3(0, 0.025f, s * 0.6f), tc, default, false);
-                // Build.paint "<TEAM> SIDE" x3 (:175-176): TODO-L2 (Build.Paint is not ported)
+                foreach (float x in new[] { -13f, 0f, 13f })   // (:175-176: readable from your own side)
+                    Build.Paint(transform, TeamNameOf(t) + " SIDE", new Vec3(x, 0.035f, s * 2.3f), 220, tc.Lightened(0.15), t == 0 ? 180.0 : 0.0);
                 BuildHouse(t);
             }
             BuildFence();

@@ -8,6 +8,8 @@ using SmuckoDome.Game.WorldButtons;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using P = SmuckoDome.Core.Casino.PachinkoRules;
 using Bld = SmuckoDome.Game.World.Build;
+using WText = SmuckoDome.Game.World.WorldText;
+using GdSpace = SmuckoDome.Game.Space.GdSpace;
 using Vec2 = System.Numerics.Vector2;
 using Vec3 = System.Numerics.Vector3;
 
@@ -131,6 +133,13 @@ namespace SmuckoDome.App.Lobby
                 {
                     Bld.Box(Root, new Vec3(0.7f, 2.6f, 1.3f), CabPos(i) + new Vec3(0, 1.3f, 0), CabCols[i].Darkened(0.3), default, false);
                     Bld.Box(Root, new Vec3(0.03f, 1.72f, 1.0f), CabPos(i) + new Vec3((float)P.BoardX - 0.03f, 1.5f, 0), new Rgba(0.97f, 0.95f, 0.9f), default, false);
+                    // pachinko.gd:458-467: "5" under each tulip and FEVER under the START pocket, on the board
+                    float bx = (float)P.BoardX + 0.03f;
+                    foreach (var tp in P.Tulips)
+                        Bld.LabelText(Root, "5", CabPos(i) + new Vec3(bx, tp.Y - 0.1f, tp.X), 40, new Rgba(1, 0.8f, 0.9f), false, 0.0022, 14, null, 90.0);
+                    Bld.LabelText(Root, "FEVER", CabPos(i) + new Vec3(bx, P.Start.Y - 0.1f, P.Start.X), 32, new Rgba(0.6f, 1, 0.7f), false, 0.0018, 14, null, 90.0);
+                    // pachinko.gd:389-393: the sign on top of the cabinet (DrawCabs fills it from CabSign)
+                    _signT[i] = Bld.LabelText(Root, CabSign[i], CabPos(i) + new Vec3(0.4f, 2.45f, 0), 24, new Rgba(1, 0.9f, 0.5f), false, 0.004, 14, null, 90.0);
                 }
                 BuildDeck(i);
             }
@@ -170,9 +179,18 @@ namespace SmuckoDome.App.Lobby
             {
                 Glyph = "FIRE", Label = "FIRE (HOLD TO KEEP FIRING)", Color = new Rgba(1.0f, 0.25f, 0.3f), Size = new Vec3(0.21f, 0.06f, 0.21f), GlyphH = 0.06, Round = true,
             });
-            if (Bld.Draws)
-                Bld.Box(Root, new Vec3(0.38f, 0.6f, DeckW - 0.04f), CabPos(i) + new Vec3(0.58f, 0.3f, 0), CabCols[i].Darkened(0.4), default, false);
+            if (!Bld.Draws)
+                return;
+            Bld.Box(Root, new Vec3(0.38f, 0.6f, DeckW - 0.04f), CabPos(i) + new Vec3(0.58f, 0.3f, 0), CabCols[i].Darkened(0.4), default, false);
+            // pachinko.gd:185-194: POWER printed over the - / + buttons
+            var pw = Bld.LabelText(Root, "POWER", OnDeck(i, -0.14f, 0.083f) + n * 0.003f, 40, new Rgba(0.6f, 0.8f, 1.0f), false, 0.02 / 40.0, 6,
+                new Rgba(0.05f, 0.05f, 0.1f), 0.0, false);
+            if (pw != null)
+                pw.transform.localRotation = WText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(-d));
         }
+
+        /// <summary>The drawn cabinet signs (null where nothing draws).</summary>
+        readonly WText?[] _signT = new WText?[P.N];
 
         public override void ServerStart()
         {
@@ -638,6 +656,8 @@ namespace SmuckoDome.App.Lobby
             {
                 var c = CabRows[i];
                 CabSign[i] = c[1] > 0 ? "TILT " + c[1] : (c[0] > 0 ? "FEVER " + c[0] + "!" : "PEGGY'S");
+                if (_signT[i] is WText st)
+                    st.Text = CabSign[i];
                 TulipWide[i] = c[0] > 0;
                 TulipLit[i] = c[1] <= 0;
                 if (i >= Leds.Count)

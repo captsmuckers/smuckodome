@@ -9,6 +9,8 @@ using SmuckoDome.Game.WorldButtons;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using C = SmuckoDome.Core.Casino.CrapsRules;
 using Bld = SmuckoDome.Game.World.Build;
+using WText = SmuckoDome.Game.World.WorldText;
+using GdSpace = SmuckoDome.Game.Space.GdSpace;
 using Vec3 = System.Numerics.Vector3;
 using Quat = System.Numerics.Quaternion;
 
@@ -122,7 +124,10 @@ namespace SmuckoDome.App.Lobby
             var ps = CasinoRoom.PitSize;
             var rail = new Rgba(0.45f, 0.15f, 0.12f);
             if (Bld.Draws)
+            {
                 Bld.Box(Root, new Vec3(ps.X, 0.03f, ps.Y), L.At(c + new Vec3(0, 0.015f, 0)), CasinoRoom.Felt, default, false);
+                Bld.Paint(Root, "BACKYARD CRAPS", L.At(c + new Vec3(-0.6f, 0.035f, 0.3f)), 70, new Rgba(1, 0.95f, 0.75f), 180.0);   // (craps.gd:198)
+            }
             foreach (var s in new[] { -1f, 1f })
                 Bld.Box(Root, new Vec3(ps.X + 0.4f, 0.5f, 0.2f), L.At(new Vec3(c.X, 0.25f, c.Z + s * (ps.Y * 0.5f + 0.1f))), rail);
             Bld.Box(Root, new Vec3(0.2f, 0.5f, ps.Y), L.At(new Vec3(lo.X - 0.1f, 0.25f, c.Z)), rail);
@@ -137,7 +142,18 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Root, new Vec3(0.5f, 0.95f, 0.9f), L.At(new Vec3(lo.X - 0.45f, 0.475f, hi.Z - 0.5f)), new Rgba(0.32f, 0.2f, 0.12f));
             for (int i = 0; i < Cons; i++)
                 Console(i);
+            if (Bld.Draws)
+            {
+                // craps.gd:216-221: the POINT puck on the felt (OFF on the come-out), its number lying on it
+                Bld.Cyl(Root, 0.22, 0.05, L.At(new Vec3(c.X + 1.6f, 0.055f, lo.Z + 0.6f)), new Rgba(0.12f, 0.12f, 0.12f), default, false);
+                _puckT = Bld.LabelText(Root, "OFF", L.At(new Vec3(c.X + 1.6f, 0.085f, lo.Z + 0.6f)), 48, new Rgba(1, 1, 1), false, 0.004, 0);
+                if (_puckT != null)
+                    _puckT.transform.localRotation = WText.Facing(UnityEngine.Vector3.up, UnityEngine.Vector3.forward);
+            }
         }
+
+        /// <summary>The drawn puck (null where nothing draws).</summary>
+        WText? _puckT;
 
         /// <summary>craps.gd:136-186 _console.</summary>
         void Console(int i)
@@ -169,8 +185,18 @@ namespace SmuckoDome.App.Lobby
             {
                 Glyph = "ROLL", Label = "ROLL THE DICE", Color = new Rgba(1.0f, 0.95f, 0.9f), Size = new Vec3(0.44f, 0.05f, 0.12f), GlyphH = 0.06, Ink = new Rgba(0.8f, 0.1f, 0.15f),
             });
-            if (Bld.Draws)
-                Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.3f), new Vec3(cc.X, L.C.Y + 0.4f, cc.Z + 0.04f), new Rgba(0.35f, 0.12f, 0.1f), default, false);
+            if (!Bld.Draws)
+                return;
+            Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.3f), new Vec3(cc.X, L.C.Y + 0.4f, cc.Z + 0.04f), new Rgba(0.35f, 0.12f, 0.1f), default, false);
+            // craps.gd:175-185: the payouts printed under PASS / DON'T PASS
+            var face = WText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(-d));
+            foreach (var (txt, a) in new[] { ("PAYS 1:1 · WITH THE SHOOTER", 0.08f), ("PAYS 1:1 · 12 PUSHES", 0.32f) })
+            {
+                var l = Bld.LabelText(Root, txt, OnDesk(i, -0.19f, a) + n * 0.003f, 40, new Rgba(1, 0.9f, 0.6f), false, 0.0145 / 40.0, 6,
+                    new Rgba(0.1f, 0.05f, 0.03f), 0.0, false);
+                if (l != null)
+                    l.transform.localRotation = face;
+            }
         }
 
         public override void ServerStart()
@@ -648,7 +674,7 @@ namespace SmuckoDome.App.Lobby
         int MeId => Casino.Game.Net.MyId;
         bool CsFlying => Cs.Get("flying", false) is bool b && b;
 
-        /// <summary>The puck's text (the view card draws it): the point, or OFF.</summary>
+        /// <summary>The puck's text (drawn on the puck in ClientTick): the point, or OFF.</summary>
         public string Puck => I(Cs.Get("point", 0L)) > 0 ? I(Cs.Get("point", 0L)).ToString() : "OFF";
 
         public override void OnMsg(string op, List<object?> a)
@@ -668,6 +694,13 @@ namespace SmuckoDome.App.Lobby
         /// <summary>craps.gd:674-695 _process: the table LED on each console (the point, the last roll, who's shooting; my bets).</summary>
         public override void ClientTick(double dt)
         {
+            if (_puckT != null)   // (craps.gd:664-666)
+            {
+                _puckT.Text = Puck;
+                var pc = I(Cs.Get("point", 0L)) > 0 ? UnityEngine.Color.white : new UnityEngine.Color(0.6f, 0.6f, 0.6f);
+                if (_puckT.Color != pc)
+                    _puckT.Color = pc;
+            }
             if (Leds.Count == 0)
                 return;
             string txt = Cs.Get("led", "COME OUT") as string ?? "COME OUT";

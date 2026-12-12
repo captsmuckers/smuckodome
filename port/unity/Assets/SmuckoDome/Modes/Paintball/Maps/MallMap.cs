@@ -112,7 +112,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
                         B.Box(r, V(0.7, 0.5, 0.75), c + V(0, 0.6, tz), K.Col(0.75, 0.15, 0.15));
                         B.Box(r, V(0.72, 0.04, 0.04), c + V(0, 0.95, tz - 0.38), K.Col(0.75, 0.15, 0.15), default, false);
                     }
-                    B.Label(r, "CARTS", c + V(0, 1.4, 1.75), 30, K.Col(1, 1, 1), false);   // TODO-L2: outline 8, one-sided
+                    B.LabelText(r, "CARTS", c + V(0, 1.4, 1.75), 30, K.Col(1, 1, 1), false, outline: 8, doubleSided: false);
                 }
                 // light poles (thin colliders, a lamp head)
                 foreach (var lp in POLES)
@@ -227,7 +227,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
                 B.Box(r, V(w - 1.2, 3.0, 0.1), V(x, 4.1, z + 0.02), GLASS, default, false);
                 B.Box(r, V(1.8, 2.4, 0.12), V(x, 3.4, z + 0.05), K.Col(0.2, 0.3, 0.38), default, false);
                 B.Box(r, V(w - 0.6, 1.4, 0.3), V(x, 7.0, z + 0.15), shops[i].Col);
-                B.Label(r, shops[i].Name, V(x, 7.0, z + 0.32), shops[i].Name.Contains("\n") ? 72 : 110, K.Col(1, 1, 0.95), false);   // TODO-L2: outline 16, one-sided
+                B.LabelText(r, shops[i].Name, V(x, 7.0, z + 0.32), shops[i].Name.Contains("\n") ? 72 : 110, K.Col(1, 1, 0.95), false, outline: 16, doubleSided: false);
                 B.Box(r, V(0.4, 6.0, 0.4), V(x + w * 0.5, 3.0, z + 0.1), STUCCO.Darkened(0.1));
             }
             // awning over the walkway
@@ -250,7 +250,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
             B.Box(r, V(5.4, 0.15, 2.2), c + V(0, 2.65, 0.1), DARK);
             B.Box(r, V(3.6, 0.45, 0.5), c + V(0, 0.225, 0.45), K.Col(0.3, 0.5, 0.75));
             B.Box(r, V(1.4, 0.8, 0.06), c + V(1.6, 1.6, 0.73), K.Col(0.95, 0.95, 0.9), default, false);
-            B.Label(r, "BUS 9\nEVERY\nSO OFTEN", c + V(1.6, 1.6, 0.69), 22, K.Col(0.15, 0.15, 0.2), false);   // TODO-L2: yaw 180, no outline, one-sided
+            B.LabelText(r, "BUS 9\nEVERY\nSO OFTEN", c + V(1.6, 1.6, 0.69), 22, K.Col(0.15, 0.15, 0.2), false, outline: 0, yawDeg: 180.0, doubleSided: false);
             B.Box(r, V(2.8, 0.04, 1.2), c + V(0, 0.02, -1.6), K.Col(0.95, 0.8, 0.2, 0.9), default, false);
             B.Paint(r, "BUS", c + V(0, 0.05, -1.6), 70, K.Col(0.2, 0.2, 0.2, 0.85), 180.0);
         }

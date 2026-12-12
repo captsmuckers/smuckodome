@@ -19,7 +19,7 @@ namespace SmuckoDome.App.Lobby
     /// landed, each hand's total lies on the felt by its cards (busted hands dim; WIN / PUSH / LOSE at the pay-out), and
     /// every place's LED says what matters there (BET IN 25, YOUR TURN 15, WIN +50, someone's name, NEXT HAND). Buttons
     /// light only when they're legal for me. (No floating text and no rules plaque: the rules are on the Tab card.)
-    /// The totals' letters wait for 3D text (TODO-L2): <see cref="Totals"/> holds them.
+    /// <see cref="Totals"/> holds the totals' text (labs); <see cref="TotalTexts"/> draws them where something draws.
     /// </summary>
     public sealed partial class BlackjackTable
     {
@@ -29,6 +29,8 @@ namespace SmuckoDome.App.Lobby
         public readonly Dictionary<string, Card> Cards = new Dictionary<string, Card>();
         /// <summary>Each hand's total (6 seats, then Grandma's): text and colour.</summary>
         public readonly (string Text, Rgba Col)[] Totals = new (string, Rgba)[BjSeats.Seats + 1];
+        /// <summary>The totals lying on the felt (null where nothing draws).</summary>
+        public readonly SmuckoDome.Game.World.WorldText?[] TotalTexts = new SmuckoDome.Game.World.WorldText?[BjSeats.Seats + 1];
         bool _synced;
         double _labelT = -1.0;
 
@@ -231,6 +233,12 @@ namespace SmuckoDome.App.Lobby
             else
                 Totals[BjSeats.Seats] = ("Grandma: " + (BlackjackRules.IsBlackjack(d) ? "BLACKJACK!" : BlackjackRules.Describe(d)),
                     BlackjackRules.IsBust(d) ? new Rgba(1, 0.35f, 0.3f) : new Rgba(1, 0.95f, 0.8f));
+            for (int i = 0; i < TotalTexts.Length; i++)
+                if (TotalTexts[i] is SmuckoDome.Game.World.WorldText tt)
+                {
+                    tt.Text = Totals[i].Text ?? "";
+                    tt.Color = Totals[i].Col.ToUnity();
+                }
             Leds();
         }
 

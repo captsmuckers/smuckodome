@@ -321,14 +321,16 @@ namespace SmuckoDome.App.Lobby
             }
         }
 
-        /// <summary>layout.gd:247-253 neon: bright text on the wall (yaw: Godot degrees). Build.Label draws nothing yet
-        /// (TODO-L2: 3D text); the call stays so the text appears with it.</summary>
+        /// <summary>layout.gd:247-253 neon: bright text on the wall (yaw: Godot degrees): colour x 1.5, outline 6 in the
+        /// colour x 0.3, one-sided, and a glow round the letters (Godot's bloom on the unshaded label).</summary>
         public static GameObject? Neon(Transform p, string text, Vec3 pos, int size, Rgba col, float yaw = 0f)
         {
-            var l = Bld.Label(p, text, pos, size, new Rgba(col.R * 1.5f, col.G * 1.5f, col.B * 1.5f), false);
-            if (l != null)
-                l.transform.localRotation = System.Numerics.Quaternion.CreateFromAxisAngle(Vec3.UnitY, yaw * MathF.PI / 180f).ToUnity();
-            return l;
+            var l = Bld.LabelText(p, text, pos, size, new Rgba(col.R * 1.5f, col.G * 1.5f, col.B * 1.5f), false, SmuckoDome.Game.World.WorldText.DefaultPx,
+                6, new Rgba(col.R * 0.3f, col.G * 0.3f, col.B * 0.3f), yaw, false);
+            if (l == null)
+                return null;
+            l.Glow = 1;
+            return l.gameObject;
         }
 
         /// <summary>layout.gd:257-263 npc: a standing character (visual only).</summary>

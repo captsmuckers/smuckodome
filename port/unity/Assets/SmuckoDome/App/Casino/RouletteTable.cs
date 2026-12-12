@@ -9,6 +9,7 @@ using SmuckoDome.Game.WorldButtons;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using R = SmuckoDome.Core.Casino.RouletteRules;
 using Bld = SmuckoDome.Game.World.Build;
+using GdSpace = SmuckoDome.Game.Space.GdSpace;
 using Vec2 = System.Numerics.Vector2;
 using Vec3 = System.Numerics.Vector3;
 
@@ -102,6 +103,17 @@ namespace SmuckoDome.App.Lobby
             return (lo.X + w * k, lo.Y + rh * row, w, rh);
         }
 
+        /// <summary>roulette.gd:93-96 label_of: what's painted on a square.</summary>
+        public static string LabelOf(string sq)
+        {
+            if (sq.StartsWith("n", StringComparison.Ordinal))
+                return sq.Substring(1);
+            foreach (var o in R.Outside)
+                if (o[0] == sq)
+                    return o[1];
+            return sq;
+        }
+
         public static Vec3 SquarePos(string sq)
         {
             var r = SquareRect(sq);
@@ -165,6 +177,11 @@ namespace SmuckoDome.App.Lobby
                     else if (sq == "black")
                         col = new Rgba(0.12f, 0.12f, 0.14f);
                     Bld.Box(Root, new Vec3(r.W - 0.04f, 0.012f, r.H - 0.04f), L.At(new Vec3(r.X + r.W * 0.5f, Top + 0.016f, r.Z + r.H * 0.5f)), col, default, false);
+                    // roulette.gd:288-290: the square's name painted on it
+                    var pl = SmuckoDome.Game.World.WorldText.Of(Bld.Paint(Root, LabelOf(sq), L.At(new Vec3(r.X + r.W * 0.5f, Top + 0.024f, r.Z + r.H * 0.5f + r.H * 0.28f)), 28,
+                        new Rgba(1, 0.95f, 0.8f)));
+                    if (pl != null)
+                        pl.PixelSize = 0.0045;
                 }
             }
             for (int i = 0; i < Cons; i++)
@@ -215,8 +232,14 @@ namespace SmuckoDome.App.Lobby
             {
                 Glyph = "SPIN NOW", Label = "SPIN NOW", Color = new Rgba(0.35f, 0.9f, 0.25f), Size = new Vec3(0.62f, 0.045f, 0.085f), GlyphH = 0.05,
             });
-            if (Bld.Draws)
-                Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.26f), new Vec3(cc.X, L.C.Y + 0.4f, cc.Z), CasinoRoom.Panel, default, false);
+            if (!Bld.Draws)
+                return;
+            Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.26f), new Vec3(cc.X, L.C.Y + 0.4f, cc.Z), CasinoRoom.Panel, default, false);
+            // roulette.gd:254-264: what the bets pay, printed along the console
+            var pays = Bld.LabelText(Root, "NUMBER PAYS 17:1     RED BLACK ODD EVEN 1-9 10-18 PAY 1:1 (0 TAKES THEM)", OnDesk(i, 0.066f, 0.36f) + n * 0.003f, 40,
+                new Rgba(1, 0.85f, 0.5f), false, 0.017 / 40.0, 6, new Rgba(0.1f, 0.05f, 0.03f), 0.0, false);
+            if (pays != null)
+                pays.transform.localRotation = SmuckoDome.Game.World.WorldText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(-d));
         }
 
         public override void ServerStart() => _rng = new GodotRng(BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0));

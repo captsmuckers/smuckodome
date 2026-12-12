@@ -167,7 +167,7 @@ namespace SmuckoDome.Modes.Sentai
                     var e = L.Bld[n];
                     AddBuilding(e.At, e.S, e.Tint, e.Hp);
                     if (e.Kind == "tower" && Drawn)
-                        Build.Board(transform, "SMUCKO TOWER", c + new Vec3(0, 0.15f, 3.9f), 0.0, 64);   // (Build.paint: TODO-L2)
+                        Build.Paint(transform, "SMUCKO TOWER", c + new Vec3(0, 0.15f, 3.9f), 64, new Rgba(1, 1, 1));   // (game.gd:382)
                     n++;
                 }
             }

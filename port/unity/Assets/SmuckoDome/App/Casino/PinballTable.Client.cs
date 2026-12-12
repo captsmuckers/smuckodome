@@ -697,6 +697,7 @@ namespace SmuckoDome.App.Lobby
 
         GameObject?[] _ballGo = new GameObject?[PS.MaxBalls];
         GameObject?[] _flipGo = new GameObject?[2];
+        SmuckoDome.Game.World.WorldText? _dmdText;
 
         /// <summary>A placeholder cabinet (pinball.gd:259-296 body, legs, lockdown bar; :537-543 the backbox; :324 the
         /// playfield), the balls and the flippers. The PC's view card replaces it.</summary>
@@ -712,7 +713,6 @@ namespace SmuckoDome.App.Lobby
             CasinoRoom.VBox(Root, new Vec3(0.78f, 0.05f, 0.14f), W(new Vec3(0, 0.955f, -0.01f)), chrome);
             CasinoRoom.VBox(Root, new Vec3(0.62f, 0.02f, (float)PS.H + 0.08f), W(FieldToCab(Fp(PS.W * 0.5, PS.H * 0.5 - 0.02, -0.01))),
                 new Rgba(0.04f, 0.05f, 0.2f), new Vec3(tilt, (float)Yaw, 0));
-            CasinoRoom.VBox(Root, new Vec3(0.76f, 0.8f, 0.24f), W(new Vec3(0, 1.46f, -1.42f)), wood, new Vec3(-8f, (float)Yaw, 0));
             for (int i = 0; i < PS.MaxBalls; i++)
             {
                 _ballGo[i] = CasinoRoom.Ball(Root, (float)PS.R, W(new Vec3(0, 1, 0)), new Rgba(0.92f, 0.93f, 0.97f));
@@ -720,10 +720,37 @@ namespace SmuckoDome.App.Lobby
             }
             for (int s = 0; s < 2; s++)
                 _flipGo[s] = CasinoRoom.VBox(Root, new Vec3((float)PS.FlRp * 2f, 0.02f, (float)PS.FlLen), W(new Vec3(0, 1, 0)), new Rgba(0.97f, 0.97f, 0.97f));
+            BuildBackglass();
+        }
+
+        /// <summary>pinball.gd:537-597 the backbox's face: the backglass, the title and the orange dot-matrix display.</summary>
+        void BuildBackglass()
+        {
+            if (!Bld.Draws)
+                return;
+            var bb = new GameObject("Backbox").transform;
+            bb.SetParent(Root, false);
+            bb.localPosition = W(new Vec3(0, 1.06f, -1.32f)).ToUnity();
+            bb.localRotation = GdSpace.EulerDegToUnity(new Vec3(-8f, (float)Yaw, 0));   // (leans back a little, toward the wall)
+            CasinoRoom.VBox(bb, new Vec3(0.76f, 0.8f, 0.24f), new Vec3(0, 0.4f, -0.1f), new Rgba(0.13f, 0.08f, 0.22f));
+            Bld.Box(bb, new Vec3(0.68f, 0.72f, 0.01f), new Vec3(0, 0.42f, 0.025f), new Rgba(0.06f, 0.03f, 0.18f), default, false);
+            var t = Bld.LabelText(bb, "COSMIC\nCOOKOUT", new Vec3(-0.06f, 0.63f, 0.045f), 96, new Rgba(1.6f, 1.2f, 0.32f), false, 0.0011, 18,
+                new Rgba(0.7f, 0.1f, 0.05f), 0.0, false);
+            if (t != null)
+            {
+                t.transform.localRotation = Quaternion.Euler(0, 0, 0.06f * Mathf.Rad2Deg);
+                t.LineSpacing = -18f / 96f * 100f;
+            }
+            Bld.Box(bb, new Vec3(0.6f, 0.14f, 0.01f), new Vec3(0, 0.1f, 0.03f), new Rgba(0.02f, 0.01f, 0.0f), default, false);
+            _dmdText = Bld.LabelText(bb, Dmd, new Vec3(0, 0.1f, 0.037f), 64, new Rgba(1.5f, 0.75f, 0.12f), false, 0.0008, 0, null, 0.0, false);
+            if (_dmdText != null)
+                _dmdText.LineSpacing = -6f / 64f * 100f;
         }
 
         void ShowLooks()
         {
+            if (_dmdText != null)
+                _dmdText.Text = Dmd;
             for (int i = 0; i < PS.MaxBalls; i++)
             {
                 var g = _ballGo[i];

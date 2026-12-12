@@ -9,6 +9,8 @@ using SmuckoDome.Game.WorldButtons;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using D = SmuckoDome.Core.Casino.DerbyRules;
 using Bld = SmuckoDome.Game.World.Build;
+using WText = SmuckoDome.Game.World.WorldText;
+using GdSpace = SmuckoDome.Game.Space.GdSpace;
 using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.App.Lobby
@@ -21,7 +23,8 @@ namespace SmuckoDome.App.Lobby
     /// snail (again for more, up to 500 a race). The race is decided on the server at post time (the winner drawn at the
     /// posted odds) and sent as one "_c_race" (every snail's progress curve); clients play the curves (a late joiner from
     /// where the race is now). Nobody touches the race (fair play): the snails are not entities, nothing in the room moves them.
-    /// The tote board, the snails, the lanes, the finish arch and the console labels are the PC's view card; the state they
+    /// The tote board's text, the lane numbers, the distance marks and the console labels are drawn here (world text); the
+    /// snails, the finish arch and the board's final look are the PC's view card; the state they
     /// read is <see cref="Cs"/>, <see cref="SnailD"/> / <see cref="SnailRest"/>, <see cref="ToteHead"/> / <see cref="ToteRows"/> /
     /// <see cref="ToteCall"/>, <see cref="OddsText"/> / <see cref="MineText"/>, <see cref="FlashE"/>.
     /// </summary>
@@ -109,7 +112,7 @@ namespace SmuckoDome.App.Lobby
         // ------------------------------------------------------------------ build (every peer)
 
         /// <summary>derby.gd:243-297 build: the raised track table (solid: nobody walks across the race), the consoles. The lanes,
-        /// brass rails, gate, checkered finish, posts, snails and tote board are the PC's view (placeholders here).</summary>
+        /// brass rails, gate, checkered finish and snails are the PC's view (placeholders here; the tote board, posts and text are built).</summary>
         public override void Build()
         {
             float w = LaneW * D.N;
@@ -122,7 +125,20 @@ namespace SmuckoDome.App.Lobby
                 {
                     var lc = Cols[i].Darkened(0.55).Lerp(CasinoRoom.Felt, 0.5);
                     Bld.Box(Root, new Vec3(ln - 0.1f, 0.01f, LaneW - 0.02f), L.At(new Vec3(xm, CasinoRoom.TrackH + 0.005f, LaneZ(i))), i % 2 == 0 ? lc : lc.Lightened(0.12), default, false);
+                    // derby.gd:257-258: the lane's number painted at the gate
+                    var num = WText.Of(Bld.Paint(Root, (i + 1).ToString(), L.At(new Vec3(CasinoRoom.TrackX0 + 0.35f, CasinoRoom.TrackH + 0.012f, LaneZ(i))), 64,
+                        Cols[i].Lightened(0.3), 90.0));
+                    if (num != null)
+                        num.PixelSize = 0.0035;
                 }
+                for (int qi = 0; qi < 3; qi++)   // derby.gd:271-277: the distance posts along the far rail, their marks over them
+                {
+                    float px = (float)GdMath.Lerp(CasinoRoom.TrackX0, CasinoRoom.TrackX1, (qi + 1) * 0.25);
+                    Bld.Box(Root, new Vec3(0.04f, 0.35f, 0.04f), L.At(new Vec3(px, CasinoRoom.TrackH + 0.17f, CasinoRoom.TrackZ + w * 0.5f + 0.12f)), new Rgba(0.95f, 0.95f, 0.9f), default, false);
+                    Bld.LabelText(Root, new[] { "1/4", "1/2", "3/4" }[qi], L.At(new Vec3(px, CasinoRoom.TrackH + 0.45f, CasinoRoom.TrackZ + w * 0.5f + 0.12f)), 30,
+                        new Rgba(1, 1, 0.9f), false, 0.004, 14, null, 180.0);
+                }
+                ToteBoard();
             }
             for (int ci = 0; ci < ConXs.Length; ci++)
                 Console(ci);
@@ -150,9 +166,62 @@ namespace SmuckoDome.App.Lobby
                 {
                     Glyph = (i + 1).ToString(), Label = "BET ON " + D.Names[i], Color = Cols[i], Size = new Vec3(0.105f, 0.045f, 0.105f), GlyphH = 0.06, Round = true,
                 });
-            if (Bld.Draws)
-                Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.3f), new Vec3(c.X, L.C.Y + 0.4f, c.Z + 0.04f), CasinoRoom.Panel, default, false);
+            if (!Bld.Draws)
+                return;
+            Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.3f), new Vec3(c.X, L.C.Y + 0.4f, c.Z + 0.04f), CasinoRoom.Panel, default, false);
+            // derby.gd:177-189: per snail, the odds on a little screen over its button, its name and my chips under it
+            var face = WText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(-d));
+            var ol = new WText?[D.N];
+            var ml = new WText?[D.N];
+            for (int i = 0; i < D.N; i++)
+            {
+                float a = SnailA0 + i * SnailPitch;
+                var sp = OnDesk(-0.115f, a, ci) + n * 0.004f;
+                var scr = Bld.Box(Root, new Vec3(0.11f, 0.01f, 0.065f), sp, new Rgba(0.03f, 0.05f, 0.04f), default, false);
+                scr.transform.localRotation = GdSpace.ToUnity(SmuckoDome.Game.WorldButtons.WorldButtonsNode.FaceRot(WorldButtonPose.Face(sp, n, -d)));
+                ol[i] = FaceLabel("", OnDesk(-0.115f, a, ci) + n * 0.011f, 0.035, new Rgba(0.45f, 1, 0.5f), face);
+                FaceLabel(D.Names[i], OnDesk(0.083f, a, ci) + n * 0.003f, 0.019, Cols[i].Lightened(0.3), face);
+                ml[i] = FaceLabel("", OnDesk(0.13f, a, ci) + n * 0.003f, 0.019, new Rgba(1, 0.9f, 0.45f), face);
+            }
+            _oddsT.Add(ol);
+            _mineT.Add(ml);
         }
+
+        /// <summary>derby.gd:196-208 _face_label: printed on the console's face (h metres an em). Visual only.</summary>
+        WText? FaceLabel(string text, Vec3 at, double h, Rgba col, UnityEngine.Quaternion face)
+        {
+            var l = Bld.LabelText(Root, text, at, 40, col, false, h / 40.0, 6, new Rgba(0.08f, 0.05f, 0.03f), 0.0, false);
+            if (l != null)
+                l.transform.localRotation = face;
+            return l;
+        }
+
+        /// <summary>derby.gd:304-338 _tote_board: the board on the far (south) wall facing the consoles: a row a snail (its colour,
+        /// "1 GARY", the odds, its form or place), the head line over them and the commentary under. Visual only.</summary>
+        void ToteBoard()
+        {
+            var tb = new UnityEngine.GameObject("ToteBoard").transform;
+            tb.SetParent(Root, false);
+            tb.localPosition = GdSpace.ToUnity(L.At(new Vec3((CasinoRoom.TrackX0 + CasinoRoom.TrackX1) * 0.5f, 3.3f, L.BackHi.Y - 0.1f)));
+            tb.localRotation = GdSpace.EulerDegToUnity(new Vec3(0, 180, 0));   // (its face looks north, into the room)
+            Bld.Box(tb, new Vec3(7.4f, 3.1f, 0.06f), new Vec3(0, 0, -0.02f), CasinoRoom.Brass, default, false);
+            Bld.Box(tb, new Vec3(7.2f, 2.9f, 0.08f), new Vec3(0, 0, 0.03f), new Rgba(0.05f, 0.07f, 0.05f), default, false);
+            _toteHeadT = ToteLabel(tb, new Vec3(0, 1.1f, 0.08f), 0.0085, new Rgba(1, 0.85f, 0.3f));
+            for (int i = 0; i < D.N; i++)
+            {
+                float y = 0.66f - i * 0.33f;
+                CasinoRoom.Glow(tb, new Vec3(0.24f, 0.24f, 0.02f), new Vec3(-3.25f, y, 0.08f), Cols[i], 1.6f);
+                _toteRowT[i] = new[]
+                {
+                    ToteLabel(tb, new Vec3(-2.0f, y, 0.08f), 0.0068, new Rgba(0.95f, 1.0f, 0.85f)),
+                    ToteLabel(tb, new Vec3(-0.2f, y, 0.08f), 0.0068, new Rgba(1, 0.85f, 0.3f)),
+                    ToteLabel(tb, new Vec3(1.9f, y, 0.08f), 0.0062, new Rgba(0.75f, 0.9f, 0.75f)),
+                };
+            }
+            _toteCallT = ToteLabel(tb, new Vec3(0, -1.3f, 0.08f), 0.0062, new Rgba(1, 0.6f, 0.35f));
+        }
+
+        static WText? ToteLabel(UnityEngine.Transform parent, Vec3 at, double px, Rgba col) => Bld.LabelText(parent, "", at, 48, col, false, px, 0, null, 0.0, false);
 
         public override void ServerStart()
         {
@@ -435,13 +504,17 @@ namespace SmuckoDome.App.Lobby
         public readonly double[] SnailD = new double[D.N];
         public readonly bool[] SnailRest = new bool[D.N];
         public readonly double[] SnailWobble = new double[D.N];
-        /// <summary>The tote board's text (TODO-L2 3D text): the head line and colour, a row a snail [name, odds, form/place] and its
+        /// <summary>The tote board's text (drawn on the board by DrawTote where something draws): the head line and colour, a row a snail [name, odds, form/place] and its
         /// colour, the commentary line.</summary>
         public string ToteHead = "";
         public Rgba ToteHeadCol;
         public readonly string[][] ToteRows = new string[D.N][];
         public readonly Rgba[] ToteRowCol = new Rgba[D.N];
         public string ToteCall = "";
+        /// <summary>The drawn tote board and console labels (only where something draws; DrawTote / DrawConsole fill them).</summary>
+        WText? _toteHeadT, _toteCallT;
+        readonly WText?[][] _toteRowT = new WText?[D.N][];
+        readonly List<WText?[]> _oddsT = new List<WText?[]>(), _mineT = new List<WText?[]>();
         /// <summary>The consoles' labels (the same on every console: they're mine): odds over each snail button, my chips under it.</summary>
         public readonly string[] OddsText = new string[D.N];
         public readonly string[] MineText = new string[D.N];
@@ -659,6 +732,32 @@ namespace SmuckoDome.App.Lobby
                 ToteRowCol[i] = col;
             }
             ToteCall = _callT > 0.0 || ph == "show" ? _call : "";
+            if (_toteHeadT == null)
+                return;
+            _toteHeadT.Text = ToteHead;
+            TintTo(_toteHeadT, ToteHeadCol);
+            for (int i = 0; i < D.N; i++)
+            {
+                var row = _toteRowT[i];
+                if (row == null)
+                    continue;
+                for (int k = 0; k < 3; k++)
+                    if (row[k] is WText t)
+                    {
+                        t.Text = ToteRows[i][k];
+                        if (k != 1)   // (the odds column keeps its colour)
+                            TintTo(t, ToteRowCol[i]);
+                    }
+            }
+            if (_toteCallT != null)
+                _toteCallT.Text = ToteCall;
+        }
+
+        static void TintTo(WText t, Rgba c)
+        {
+            var u = GdSpace.ToUnity(c);
+            if (t.Color != u)
+                t.Color = u;
         }
 
         /// <summary>derby.gd:814-845 _draw_console: the odds over each snail button, my chips under it (after the race, what the
@@ -692,6 +791,14 @@ namespace SmuckoDome.App.Lobby
                 else
                     MineText[i] = "";
             }
+            foreach (var ol in _oddsT)
+                for (int i = 0; i < D.N; i++)
+                    if (ol[i] is WText t)
+                        t.Text = OddsText[i];
+            foreach (var ml in _mineT)
+                for (int i = 0; i < D.N; i++)
+                    if (ml[i] is WText t)
+                        t.Text = MineText[i];
             txt = txt.Replace(" TAKES THE LEAD", "\nLEADS").Replace(" GETS AWAY FIRST", "\nLEADS").Replace("THE STRETCH: ", "STRETCH\n");
             foreach (var rl in RaceLeds)
             {

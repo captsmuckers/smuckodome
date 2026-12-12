@@ -11,6 +11,7 @@ using UnityEngine;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using W = SmuckoDome.Core.Casino.WheelRules;
 using Bld = SmuckoDome.Game.World.Build;
+using WText = SmuckoDome.Game.World.WorldText;
 using Vec3 = System.Numerics.Vector3;
 using Quat = System.Numerics.Quaternion;
 
@@ -24,7 +25,7 @@ namespace SmuckoDome.App.Lobby
     /// pressed it, it spins; else the first press starts LAST_CALL seconds of last bets (their LEDs say so), then it spins.
     /// The server picks a random speed (nobody can aim it): one "_c_spin" {start angle, speed, t0}; every client plays the
     /// same 1D spin (constant friction) and the server already knows the segment. A win pays the segment's multiple; GRANDMA
-    /// buys everyone at the wheel a drink. The disc, its wedges and labels, the flapper and the marquee are the PC's view
+    /// buys everyone at the wheel a drink. The disc, its wedges and their labels, and the flapper are the PC's view (the marquee's name and the stand's labels are drawn here)
     /// (it reads <see cref="ShownAngle"/>, <see cref="Cs"/>, <see cref="Mine"/>); here a placeholder disc turns.
     /// </summary>
     public sealed class SpinTable : CasinoTable
@@ -121,6 +122,21 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Root, new Vec3(DeskDepth, 0.05f, DeskW), c - n * 0.025f, Lighter(CasinoRoom.Panel, 0.1f), new Vec3(0, 0, tilt), false);
             Bld.Box(Root, new Vec3(0.42f, 0.78f, DeskW - 0.04f), c + new Vec3(-Out * 0.04f, -0.56f, 0), CasinoRoom.Panel, default, false);
             Bld.Box(Root, new Vec3(0.44f, 0.04f, DeskW), c + new Vec3(-Out * 0.04f, -0.93f, 0), CasinoRoom.Brass, default, false);
+            // wheel.gd:163-185: the segment names over their buttons, and my chips on each one under them
+            var face = WText.Facing(n.ToUnity(), (-d).ToUnity());
+            for (int k = 0; k < W.SegNames.Length; k++)
+            {
+                string nm = W.SegNames[k];
+                var l = Bld.LabelText(Root, nm.Length > 3 ? nm : "pays " + W.SegMults[k] + "x", OnDesk(-0.212f, SegZ[k]) + n * 0.003f, 40, SegCol[k].Lightened(0.35),
+                    false, 0.028 / 40.0, 6, new Rgba(0.1f, 0.05f, 0.03f), 0.0, false);
+                if (l != null)
+                    l.transform.localRotation = face;
+                var rl = Bld.LabelText(Root, "", OnDesk(0.017f, SegZ[k]) + n * 0.003f, 40, new Rgba(1, 0.9f, 0.45f), false, 0.026 / 40.0, 6,
+                    new Rgba(0.1f, 0.05f, 0.03f), 0.0, false);
+                if (rl != null)
+                    rl.transform.localRotation = face;
+                _ridingT.Add(rl);
+            }
             // the wheel: a backboard, a disc that turns (a mark on SMUCK, slot 0, so the turn shows) and the flapper on top
             var w = L.At(CasinoRoom.Spin);
             Bld.Box(Root, new Vec3(0.15f, 4.0f, 0.3f), w + new Vec3(-Out * 0.1f, 0, 0), CasinoRoom.Panel, default, false);
@@ -132,10 +148,15 @@ namespace SmuckoDome.App.Lobby
             Bld.Cyl(disc, 0.25, 0.2, new Vec3(Out * 0.2f, 0, 0), CasinoRoom.Brass, new Vec3(0, 0, 90), false);
             Disc = disc;
             Bld.Box(Root, new Vec3(0.08f, 0.3f, 0.2f), w + new Vec3(Out * 0.3f, CasinoRoom.SpinR + 0.1f, 0), new Rgba(0.5f, 0.25f, 0.1f), default, false);   // the flapper
-            // the marquee board over the wheel (its words are the PC's: "THE BIG SPIN")
+            // the marquee board over the wheel and its name on it (wheel.gd:195-200)
             Bld.Box(Root, new Vec3(0.05f, 0.62f, 2.7f), L.At(CasinoRoom.Spin + new Vec3(Out * 0.25f, 2.1f, 0)), new Rgba(0.14f, 0.06f, 0.1f), default, false);
             Bld.Box(Root, new Vec3(0.04f, 0.7f, 2.8f), L.At(CasinoRoom.Spin + new Vec3(Out * 0.22f, 2.1f, 0)), CasinoRoom.Brass, default, false);
+            Bld.LabelText(Root, "THE BIG SPIN", L.At(CasinoRoom.Spin + new Vec3(Out * 0.3f, 2.1f, 0)), 64, new Rgba(1, 0.9f, 0.55f), false, 0.0075, 10,
+                new Rgba(0.3f, 0.1f, 0.02f), Out > 0f ? 90.0 : -90.0, false);
         }
+
+        /// <summary>The drawn "my chips" line under each segment button (null where nothing draws).</summary>
+        readonly List<WText?> _ridingT = new List<WText?>();
 
         static Rgba Lighter(Rgba c, float k) => new Rgba(c.R + (1 - c.R) * k, c.G + (1 - c.G) * k, c.B + (1 - c.B) * k, c.A);
 
@@ -444,6 +465,12 @@ namespace SmuckoDome.App.Lobby
             }
             if (Disc != null)
                 Disc.localRotation = Quat.CreateFromAxisAngle(Vec3.UnitX, -(float)ShownAngle).ToUnity();
+            for (int k = 0; k < _ridingT.Count; k++)   // (wheel.gd:508-511)
+                if (_ridingT[k] is WText rt)
+                {
+                    long v = Mine.Get(k, 0);
+                    rt.Text = v > 0 ? ChipsRules.Fmt(v) : "";
+                }
         }
 
         /// <summary>Client: the segment under the flapper now (the view's lit wedge).</summary>

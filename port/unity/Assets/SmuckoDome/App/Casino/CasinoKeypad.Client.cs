@@ -16,8 +16,8 @@ namespace SmuckoDome.App.Lobby
     /// a flashed message while it lasts ("NOT ENOUGH CHIPS", "WIN 250"), else the table's standing line (Status: "YOUR TURN
     /// 15"), else my pending bet: "0" dim, the amount, or "Invalid" in red when it's past my chips or the table's limits.
     /// The small line above it reads the table's limits ("BET 10-100"). The text and colour are <see cref="LedText"/> /
-    /// <see cref="LedCol"/> on every peer that has the casino; the screen is a dark box, the letters wait for 3D text
-    /// (Build.Label, TODO-L2) like the yard's LEDs.
+    /// <see cref="LedCol"/> on every peer that has the casino; where something draws, the screen is a dark box with the
+    /// letters lying on it (WorldText: the LED shrinks long words to fit, the small line sizes itself to the screen).
     /// </summary>
     public sealed partial class CasinoKeypad
     {
@@ -33,6 +33,10 @@ namespace SmuckoDome.App.Lobby
         public string Hint = "";
         public string LimShown => Hint != "" ? Hint : LimText;
         public GameObject? Screen, Led, Lim;
+        WorldText? _led, _lim;
+        Vector2 _limBox;
+        float _fit = 0.2f;
+        string _limDrawn = "", _ledDrawn = "";
         string _msg = "";
         Rgba _msgCol = new Rgba(1, 1, 1);
         double _msgUntil = -1.0;
@@ -56,10 +60,54 @@ namespace SmuckoDome.App.Lobby
                 if (mt.HasProperty("_Smoothness"))
                     mt.SetFloat("_Smoothness", 0.75f);
             }
-            var face = normal * 0.016f;
-            Lim = Bld.Label(parent, LimText, c + face - up * (hgt * 0.32f), 40, new Rgba(0.55f, 1.0f, 0.65f, 0.85f), false);
-            Led = Bld.Label(parent, "", c + face + up * (hgt * 0.12f), 64, new Rgba(0.4f, 1f, 0.5f), false);
+            if (Bld.Draws)
+            {
+                // keypad.gd:182-205: labels lying on the face (readable along the normal, text up along up)
+                var trot = Quaternion.LookRotation(-normal.ToUnity(), up.ToUnity());
+                _limBox = new Vector2(w, hgt);
+                _lim = WorldText.Make(parent, "", Vector3.zero, 40, new Color(0.55f, 1.0f, 0.65f, 0.85f), false, 0.001, 0, null, "Lim_" + K.Pre.TrimEnd('.'));
+                _lim.DoubleSided = false;
+                _lim.transform.SetPositionAndRotation((c + normal * 0.016f - up * (hgt * 0.32f)).ToUnity(), trot);
+                _led = WorldText.Make(parent, "", Vector3.zero, 64, new Color(0.4f, 1f, 0.5f), false, hgt * 0.42 / 64.0, 0, null, "LedText_" + K.Pre.TrimEnd('.'));
+                _led.DoubleSided = false;
+                _led.transform.SetPositionAndRotation((c + normal * 0.016f + up * (hgt * 0.12f)).ToUnity(), trot);
+                Lim = _lim.gameObject;
+                Led = _led.gameObject;
+                _fit = w * 0.9f;
+            }
             Redraw(0);
+        }
+
+        /// <summary>keypad.gd:160-164 lim_text: the small line, its pixel size fitted to the screen.</summary>
+        void LimDraw(string t)
+        {
+            if (_lim == null || t == _limDrawn)
+                return;
+            _limDrawn = t;
+            _lim.Text = t;
+            _lim.PixelSize = Math.Min(_limBox.y * 0.19f, _limBox.x * 0.9f / (Math.Max(t.Length, 4) * 0.6f)) / 40.0;
+        }
+
+        /// <summary>keypad.gd:240-253: the LED's letters and colour; long words shrink to fit the screen.</summary>
+        void LedDraw()
+        {
+            LimDraw(LimShown);
+            if (_led == null)
+                return;
+            string k = LedText + "|" + LedCol.R + "," + LedCol.G + "," + LedCol.B + "," + LedCol.A;
+            if (k == _ledDrawn)
+                return;
+            _ledDrawn = k;
+            _led.Text = LedText;
+            _led.Color = LedCol.ToUnity();
+            float em = (float)(0.6 * _led.PixelSize * 64.0);
+            int longest = 0, lines = 1;
+            foreach (var ln in LedText.Split('\n'))
+                longest = Math.Max(longest, ln.Length);
+            foreach (char ch in LedText)
+                if (ch == '\n')
+                    lines++;
+            _led.transform.localScale = Vector3.one * Math.Min(Math.Min(1f, _fit / Math.Max(0.001f, longest * em)), 1.6f / lines);
         }
 
         /// <summary>keypad.gd:213-216 _flash_now.</summary>
@@ -104,6 +152,7 @@ namespace SmuckoDome.App.Lobby
             }
             LedText = txt;
             LedCol = col;
+            LedDraw();
         }
     }
 }
