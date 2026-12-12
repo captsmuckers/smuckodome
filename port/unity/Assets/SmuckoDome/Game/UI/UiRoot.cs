@@ -94,6 +94,14 @@ namespace SmuckoDome.Game.UI
             if (UiStyle.Sheet != null && !root.styleSheets.Contains(UiStyle.Sheet))
                 root.styleSheets.Add(UiStyle.Sheet);
             root.pickingMode = PickingMode.Ignore;
+            // (a runtime PanelSettings with no theme style sheet has no font: every label drew empty in a player build.
+            // The built-in runtime font, inherited by every element; Godot draws its default font too)
+            if (root.style.unityFontDefinition.value.font == null && root.style.unityFontDefinition.value.fontAsset == null)
+            {
+                var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                if (f != null)
+                    root.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
+            }
             foreach (var e in new VisualElement[] { Drunk, Hud.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Standings.Root, Fade })
                 if (e.parent != root)
                     root.Add(e);
