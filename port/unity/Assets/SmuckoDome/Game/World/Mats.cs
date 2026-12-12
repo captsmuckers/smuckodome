@@ -23,12 +23,13 @@ namespace SmuckoDome.Game.World
         /// <summary>Resources/Mats/&lt;name&gt;: the templates (Editor/MatAssets.cs writes them).</summary>
         public const string Dir = "Mats/";
         public const string LitName = "Lit", LitClearName = "LitClear", LitGlowName = "LitGlow", LitClearGlowName = "LitClearGlow",
-            UnlitName = "Unlit", UnlitClearName = "UnlitClear", UnlitCutoutName = "UnlitCutout", VertexLitName = "VertexLit", VertexUnlitName = "VertexUnlit";
-        public static readonly string[] All = { LitName, LitClearName, LitGlowName, LitClearGlowName, UnlitName, UnlitClearName, UnlitCutoutName, VertexLitName, VertexUnlitName };
+            UnlitName = "Unlit", UnlitClearName = "UnlitClear", UnlitCutoutName = "UnlitCutout", VertexLitName = "VertexLit", VertexUnlitName = "VertexUnlit", OutlineName = "Outline";
+        public static readonly string[] All = { LitName, LitClearName, LitGlowName, LitClearGlowName, UnlitName, UnlitClearName, UnlitCutoutName, VertexLitName, VertexUnlitName, OutlineName };
 
         /// <summary>The URP shader behind each template (the editor makes them from these).</summary>
         public const string LitShader = "Universal Render Pipeline/Lit", UnlitShader = "Universal Render Pipeline/Unlit",
-            VertexLitShader = "Universal Render Pipeline/Particles/Simple Lit", VertexUnlitShader = "Universal Render Pipeline/Particles/Unlit";
+            VertexLitShader = "Universal Render Pipeline/Particles/Simple Lit", VertexUnlitShader = "Universal Render Pipeline/Particles/Unlit",
+            OutlineShader = "SmuckoDome/OutlineShell";
 
         static readonly Dictionary<string, Material?> _tpl = new Dictionary<string, Material?>();
         static Material? _white;
@@ -42,7 +43,7 @@ namespace SmuckoDome.Game.World
             m = Resources.Load<Material>(Dir + name);
             if (m == null)
             {
-                var sh = Shader.Find(name.StartsWith("Unlit") ? UnlitShader : name.StartsWith("VertexLit") ? VertexLitShader : name.StartsWith("Vertex") ? VertexUnlitShader : LitShader)
+                var sh = Shader.Find(name == OutlineName ? OutlineShader : name.StartsWith("Unlit") ? UnlitShader : name.StartsWith("VertexLit") ? VertexLitShader : name.StartsWith("Vertex") ? VertexUnlitShader : LitShader)
                     ?? Shader.Find(LitShader) ?? Shader.Find("Hidden/InternalErrorShader");
                 m = new Material(sh) { name = name };
                 if (name.Contains("Clear"))
@@ -120,6 +121,25 @@ namespace SmuckoDome.Game.World
             m.EnableKeyword("_EMISSION");
             m.SetColor("_EmissionColor", emission);
             m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+        }
+
+        /// <summary>world_buttons.gd _hull_mat: an unshaded hull in c with its front faces culled (a slightly bigger copy of
+        /// a box or ball shows only its rim round the real one: the hover outline).</summary>
+        public static Material Hull(Color c, string? name = null)
+        {
+            var m = Make(UnlitName, c, name ?? "hull");
+            m.SetFloat("_Cull", (float)CullMode.Front);
+            return m;
+        }
+
+        /// <summary>teams.gd overlay's outline pass: the mesh grown out by grow metres along its normals, unshaded in c,
+        /// front faces culled (SmuckoDome/OutlineShell; an extra material on a renderer).</summary>
+        public static Material Outline(Color c, float grow, string? name = null)
+        {
+            var m = new Material(Template(OutlineName)) { name = name ?? "outline" };
+            m.SetColor("_BaseColor", c);
+            m.SetFloat("_Grow", grow);
+            return m;
         }
 
         /// <summary>A shared lit material that draws a mesh's vertex colours (both sides).</summary>

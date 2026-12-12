@@ -106,27 +106,98 @@ namespace SmuckoDome.Game.World
             double ang = Math.Atan2(rise, length) * 180.0 / Math.PI;
             return Box(parent, new Vec3((float)width, 0.2f, (float)slope), center, color, new Vec3((float)ang, (float)yawDeg, 0));
         }
-        /// <summary>build.gd:527 label: floating text (TextMeshPro 3D). Owner rule: prefer Board (a real sign) to floating text.</summary>
-        public static GameObject? Label(Transform parent, string text, Vec3 pos, int size = 64, Rgba? color = null, bool billboard = true) => null;   // TODO-L2: 3D text
-        /// <summary>build.gd:555 text_size / :562 fit_font (font size that fits a box, pixel size px).</summary>
-        public static Vec2 TextSize(string text, int size, double px) => throw new NotImplementedException();
-        public static int FitFont(string text, Vec2 box, double px, int lo = 16, int hi = 64) => throw new NotImplementedException();
-        /// <summary>build.gd:574 board: a wooden sign with text.</summary>
-        public static GameObject? Board(Transform parent, string text, Vec3 pos, double yawDeg = 0.0, int size = 40, Rgba? ink = null)
+        /// <summary>build.gd:527 label: floating text (Label3D: WorldText, pixel 0.01, outline 14). Owner rule: prefer
+        /// Board (a real sign) to floating text. Visual only (null when nothing draws).</summary>
+        public static GameObject? Label(Transform parent, string text, Vec3 pos, int size = 64, Rgba? color = null, bool billboard = true)
+            => LabelText(parent, text, pos, size, color, billboard)?.gameObject;
+
+        /// <summary>Label, returning the WorldText to restyle (outline, pixel size, glow, sides). Null when nothing draws.</summary>
+        public static WorldText? LabelText(Transform parent, string text, Vec3 pos, int size = 64, Rgba? color = null, bool billboard = true,
+            double px = WorldText.DefaultPx, int outline = 14, Rgba? outlineColor = null, double yawDeg = 0.0, bool doubleSided = true)
+        {
+            if (!Draws)
+                return null;
+            var w = WorldText.Make(parent, text, pos.ToUnity(), size, (color ?? new Rgba(1, 1, 1)).ToUnity(), billboard, px, outline,
+                outlineColor?.ToUnity(), "label: " + text);
+            if (yawDeg != 0.0)
+                w.transform.localRotation = EulerDeg(new Vec3(0, (float)yawDeg, 0));
+            if (!doubleSided)
+                w.DoubleSided = false;
+            return w;
+        }
+
+        /// <summary>build.gd:555 text_size: the text's size in metres at font size `size`, pixel size px.</summary>
+        public static Vec2 TextSize(string text, int size, double px) => WorldText.Measure(text, size, px);
+        /// <summary>build.gd:562 fit_font: the biggest font size (lo..hi, steps of 2) at which text fits box metres at px.</summary>
+        public static int FitFont(string text, Vec2 box, double px, int lo = 16, int hi = 64) => WorldText.Fit(text, box, px, lo, hi);
+
+        public static readonly Rgba SignFace = new Rgba(0.95f, 0.91f, 0.8f), SignInk = new Rgba(0.22f, 0.15f, 0.1f), SignWood = new Rgba(0.45f, 0.32f, 0.2f);
+        public const double SignPx = 0.006;
+
+        /// <summary>build.gd:574 board: a board on two posts at ground point pos, facing +Z turned by yaw, text on both
+        /// faces. Visual only (no collider). Returns the sign's root.</summary>
+        public static GameObject? Board(Transform parent, string text, Vec3 pos, double yawDeg = 0.0, int size = 40, Rgba? ink = null,
+            Rgba? face = null, double h = 1.2, Rgba? post = null)
         {
             if (!Draws)
                 return null;   // (visual only: build.gd:285-286)
-            var g = Box(parent, new Vec3(2.4f, 0.9f, 0.08f), pos + new Vec3(0, 1.2f, 0), new Rgba(0.95f, 0.92f, 0.8f), new Vec3(0, (float)yawDeg, 0), false);
-            g.name = "board: " + text;   // TODO-L2: the text
-            return g;
+            var root = new GameObject("board: " + text).transform;
+            root.SetParent(parent, false);
+            root.localPosition = pos.ToUnity();
+            root.localRotation = EulerDeg(new Vec3(0, (float)yawDeg, 0));
+            var ts = TextSize(text, size, SignPx);
+            float w = ts.X * 1.1f + 0.3f, th = ts.Y + 0.16f, hh = (float)h, cy = hh + th * 0.5f;
+            var fc = face ?? SignFace;
+            var pc = post ?? SignWood;
+            Box(root, new Vec3(w, th, 0.07f), new Vec3(0, cy, 0), fc, default, false);
+            Box(root, new Vec3(w + 0.08f, 0.06f, 0.09f), new Vec3(0, hh + th + 0.03f, 0), pc, default, false);
+            foreach (float sx in new[] { -1f, 1f })
+                Box(root, new Vec3(0.09f, hh + th, 0.09f), new Vec3(sx * (w * 0.5f - 0.12f), (hh + th) * 0.5f, -0.07f), pc, default, false);
+            foreach (bool back in new[] { false, true })
+            {
+                var l = LabelText(root, text, new Vec3(0, cy, back ? -0.04f : 0.04f), size, ink ?? SignInk, false, SignPx, 0, null, back ? 180.0 : 0.0, false);
+                if (l != null)
+                    l.name = back ? "text back" : "text";
+            }
+            return root.gameObject;
         }
-        /// <summary>build.gd:600 banner (team colours).</summary>
-        public static GameObject? Banner(Transform parent, string text, Vec3 pos, Rgba teamColor, double yawDeg = 0.0, int size = 72, double h = 2.4) =>
-            Board(parent, text, pos, yawDeg, size, new Rgba(1, 1, 1));   // (build.gd:600-601: a board in the team colour; TODO-L2 its face colour, height, text)
-        /// <summary>build.gd:605 paint: text painted flat on the ground.</summary>
-        public static GameObject? Paint(Transform parent, string text, Vec3 pos, int size = 96, Rgba? color = null, double yawDeg = 0.0) => null;   // TODO-L2: 3D text (visual only)
-        /// <summary>build.gd:616 hint: text that fades in only near it.</summary>
-        public static GameObject? Hint(Transform parent, string text, Vec3 pos, int size = 30, Rgba? color = null, double near = 12.0) => null;   // TODO-L2: 3D text (visual only)
+
+        /// <summary>build.gd:600 banner: a team-coloured board on two tall poles (text in white).</summary>
+        public static GameObject? Banner(Transform parent, string text, Vec3 pos, Rgba teamColor, double yawDeg = 0.0, int size = 72, double h = 2.4)
+            => Board(parent, text, pos, yawDeg, size, new Rgba(1, 1, 1), Darkened(teamColor, 0.1f), h, new Rgba(0.75f, 0.75f, 0.78f));
+
+        static Rgba Darkened(Rgba c, float k) => new Rgba(c.R * (1f - k), c.G * (1f - k), c.B * (1f - k), c.A);
+
+        /// <summary>build.gd:605 paint: text painted flat on the ground at pos (readable from +Z, turned by yaw).</summary>
+        public static GameObject? Paint(Transform parent, string text, Vec3 pos, int size = 96, Rgba? color = null, double yawDeg = 0.0)
+        {
+            var c = color ?? new Rgba(1, 1, 1);
+            var l = LabelText(parent, text, pos + new Vec3(0, 0.015f, 0), size, new Rgba(c.R, c.G, c.B, c.A * 0.85f), false, WorldText.DefaultPx, 0, null, 0.0, false);
+            if (l == null)
+                return null;
+            l.transform.localRotation = EulerDeg(new Vec3(-90f, (float)yawDeg, 0));
+            l.name = "paint: " + text;
+            return l.gameObject;
+        }
+
+        /// <summary>build.gd:616 hint: small floating help text that only shows within `near` metres of the camera.</summary>
+        public static GameObject? Hint(Transform parent, string text, Vec3 pos, int size = 30, Rgba? color = null, double near = 12.0)
+        {
+            var l = LabelText(parent, text, pos, size, color ?? new Rgba(1, 1, 0.9f), true, 0.008, 10);
+            if (l == null)
+                return null;
+            l.Near = near;
+            l.name = "hint: " + text;
+            return l.gameObject;
+        }
+
+        /// <summary>build.gd fade_near: show any world text only within near metres of the camera.</summary>
+        public static void FadeNear(GameObject? g, double near)
+        {
+            var w = WorldText.Of(g);
+            if (w != null)
+                w.Near = near;
+        }
         /// <summary>build.gd:633 add_parts: a prop's shapes from spawn data "parts" ([{shape, size/radius/height, offset, color, nocol}...]).</summary>
         public static List<GameObject> AddParts(Transform body, IReadOnlyList<GdDict<string, object?>> parts, bool visual = true) => throw new NotImplementedException();
         /// <summary>build.gd:688 parts_radius (pure: port in phase 1 as Core.World.PartsMath if needed).</summary>
