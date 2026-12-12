@@ -211,7 +211,8 @@ namespace SmuckoDome.App
                 GUI.Label(new Rect(0, y, w, s.Big ? 56 : 30), s.Text, s.Big ? _big : _mid);
                 y += s.Big ? 56 : 30;
             }
-            GUI.Label(new Rect(10, h - 30, w, 26), GdLine(), _mid);
+            // (no on-screen instruction line: the owner hates screen text lines; key hints live on the machines and the
+            // pre-match card, as in Godot)
             if (_menu)
             {
                 Menu(w, h);
@@ -246,12 +247,6 @@ namespace SmuckoDome.App
                 GUILayout.Label("HIJINKS: " + c.Tip, _mid);
             GUILayout.Label("(release Tab to close)", _mid);
             GUILayout.EndArea();
-        }
-
-        string GdLine()
-        {
-            string m = Session.Mode != null ? Session.Mode.Title : "(connecting)";
-            return m + "   ·   WASD move · mouse look · Space jump · Shift sprint · LMB grab/throw · RMB slap · Tab mouse · Esc menu";
         }
 
         void Menu(float w, float h)
