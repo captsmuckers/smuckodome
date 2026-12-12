@@ -119,6 +119,7 @@ namespace SmuckoDome.Game
                 _subs.Add(net.OnClient<OwnStateMsg>(OnOwnState));
                 _subs.Add(net.OnClient<PrematchHudMsg>(m => { LastPrematch = m; State = m.State; }));
                 _subs.Add(net.OnClient<AnnounceMsg>(m => Announced?.Invoke(m.Text, m.Big)));
+                _subs.Add(net.OnClient<BoardMsg>(m => ShowBoard(m.Text)));
                 _subs.Add(net.OnClient<ModeHudMsg>(m => { LastHud = m.H; HudGot++; }));
                 _subs.Add(net.OnClient<HandMsg>(m => OnHand(m.Copy())));   // (player.gd _c_hand: my own body's hands; the facade reuses m)
                 _subs.Add(net.OnClient<SfxMsg>(m => { if (m.Ui) Audio.AudioSystem.Ui(m.Ev, m.Size); else Audio.AudioSystem.At(m.Ev, m.Pos, m.Size, m.Pitch); }));
@@ -149,6 +150,7 @@ namespace SmuckoDome.Game
             net.Register<PrematchHudMsg>(MessageIds.Hud);
             net.Register<CardMsg>(MessageIds.Card);
             net.Register<AnnounceMsg>(MessageIds.Announce);
+            net.Register<BoardMsg>(MessageIds.Board);
             net.Register<EndAskMsg>(MessageIds.AskEndMatch);
             net.Register<ModeHudMsg>(MessageIds.ModeHud);
             net.Register<TeamsMsg>(MessageIds.Teams);
@@ -1119,7 +1121,25 @@ namespace SmuckoDome.Game
                 Audio.AudioSystem.At(evt, pos, size, pitch);
             Bcast(new SfxMsg { Ev = evt, Pos = pos, Size = (float)size, Pitch = (float)pitch }, Delivery.Unreliable);
         }
-        public void SetBoard(string text) => throw new NotImplementedException("board: phase 2 step 8");
+        /// <summary>game.gd:1132-1135 set_board: the lobby's Hall of Fame board on every peer (this one's too; the lobby
+        /// resends it every 2 s for late joiners, lobby.gd:199-202).</summary>
+        public void SetBoard(string text)
+        {
+            if (!_net.IsServer)
+                return;
+            ShowBoard(text);
+            Bcast(new BoardMsg { Text = text }, Delivery.Reliable);
+        }
+
+        /// <summary>The board text this peer was last given ("" = none yet).</summary>
+        public string BoardText { get; private set; } = "";
+
+        /// <summary>game.gd:1138-1144 _c_board: the mode's board shows it (the yard's "Board" label).</summary>
+        void ShowBoard(string text)
+        {
+            BoardText = text;
+            Mode?.ShowBoard(text);
+        }
         /// <summary>game.gd:913-918 vehicles: every vehicle entity.</summary>
         public IReadOnlyList<IVehicle> Vehicles()
         {

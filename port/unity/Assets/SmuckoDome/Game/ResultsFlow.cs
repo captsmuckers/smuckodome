@@ -112,8 +112,11 @@ namespace SmuckoDome.Game
                 if (pay.Count > 0)
                     txt += "\n\n" + string.Join("\n", pay);
             }
-            g.Wallets.PayRound(m.Scoring != null ? m.Scoring.Awarded : new List<Award>());   // game.gd:434 record_round -> _pay_round
-            ((IRoster)g.Roster).LogLine("Round over:\n" + txt);
+            var awarded = m.Scoring != null ? m.Scoring.Awarded : new List<Award>();
+            g.Wallets.PayRound(awarded);   // game.gd:434 record_round -> _pay_round
+            var ro = (Roster)g.Roster;
+            ro.Party.RecordRound(awarded, ro.Names());   // (net.gd:512-533: the party ledger the Hall of Fame board shows)
+            ((IRoster)g.Roster).LogLine("Round over:\n" + txt + "\n\n" + ro.Party.StandingsLine());
             var paid = new GdDict<int, long>();
             foreach (var kv in g.Wallets.LastPay) paid[kv.Key] = kv.Value;
             return Results.Build(Source(g), txt, paid, ResultsTime);

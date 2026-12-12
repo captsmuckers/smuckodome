@@ -25,8 +25,8 @@ namespace SmuckoDome.App
     /// now, the 20 s window and 5 s countdown, the winner. The list is Godot's GAMES plus every other mode this build
     /// registers (as add-on rows from its META), limited to what the build has (YardVote.Installed).
     /// The BOTS ON/OFF box is App/Yard/BotsBoard (P4-YARD-09); the vote menu is Game/UI/VoteMenu (P4-YARD-07).
-    /// Still to come (PHASE4 6.1): hats and the Hall of Fame text (16), the MIRROR button and shop (17), the paint
-    /// marker (13), the casino.
+    /// The Hall of Fame board (the party ledger's text, resent every 2 s), the chalkboards and the crown / dunce cap
+    /// (App/Yard/Titles, P4-YARD-16) reach every client, late joiners too (YardBoardsNetTests).
     /// </summary>
     public sealed class LobbyMode : ModeBase
     {
@@ -78,6 +78,9 @@ namespace SmuckoDome.App
         public Courts Courts = null!;
         public Throws Throws = null!;
         public Toys Toys = null!;
+        /// <summary>P4-YARD-16: the crown and the dunce cap (titles.gd).</summary>
+        public SmuckoDome.App.Yard.Titles Titles = null!;
+        double _boardT;
         /// <summary>SMUCKO'S (P4-CAS-09): the cellar doors, the zones, and the casino while anyone is down there.</summary>
         public SmuckoDome.App.Lobby.CasinoArea Area = null!;
         public SmuckoDome.App.Lobby.Casino? Casino => Area?.Casino;
@@ -96,7 +99,9 @@ namespace SmuckoDome.App
             Courts = new Courts(this, World);
             Throws = new Throws(this, World);
             Toys = new Toys(this, World);
+            Titles = new SmuckoDome.App.Yard.Titles(this, World);
             _parts = new YardPart[] { Toys, Courts, Throws };   // (lobby.gd:241 tick order: toys, courts, throws)
+            Titles.Build();
             foreach (var pt in _parts)
                 pt.Build();
             new SmuckoDome.App.Yard.Mirror(WorldBtns).Build(transform);   // P4-YARD-17
@@ -147,6 +152,7 @@ namespace SmuckoDome.App
         {
             foreach (var pt in _parts)
                 pt.Dispose();
+            Titles?.Dispose();
             Area?.Shutdown();   // (casino.gd _exit_tree: every bet paid back before the yard goes)
             if (Game is GameSession gs)
                 gs.VoteIn -= OnVoteMsg;
@@ -174,6 +180,13 @@ namespace SmuckoDome.App
             foreach (var pt in _parts)
                 pt.Tick(dt);
             Area?.Tick(dt);   // (then the casino, while it exists: lobby.gd:239-242)
+            Titles?.Tick(dt);   // (then the titles)
+            _boardT -= dt;
+            if (_boardT <= 0.0 && Game.Roster is Roster ro)
+            {
+                _boardT = 2.0;   // lobby.gd:199-202: resend now and then so late joiners see it
+                Game.SetBoard(ro.Party.BoardText());
+            }
         }
 
         /// <summary>casino_area.gd zone_of_entity / zone_of_peer through lobby.gd:1024-1034.</summary>
@@ -190,6 +203,7 @@ namespace SmuckoDome.App
         public override void ClientFrame(double dt)
         {
             Toys?.DrawTick(dt);
+            Titles?.Frame();
             Area?.ClientFrame(dt);   // (casino_area.gd _process: the client's casino, the fade, the marquee)
         }
 
@@ -218,8 +232,14 @@ namespace SmuckoDome.App
         }
 
         /// <summary>game.gd:1137-1144 _c_board: the Hall of Fame board's text, as big as fits the 6.5 x 6 m board.</summary>
+        public override void ShowBoard(string text) => SetHallBoard(text);
+
+        /// <summary>The Hall of Fame text this peer shows (labs; the label holds it where something draws).</summary>
+        public string HallText = "";
+
         public void SetHallBoard(string text)
         {
+            HallText = text;
             var b = transform.Find("Board");
             if (SmuckoDome.Game.World.WorldText.Of(b != null ? b.gameObject : null) is SmuckoDome.Game.World.WorldText w)
             {

@@ -63,6 +63,25 @@ namespace SmuckoDome.Game
 
         public string Lab { get; set; } = "";
         public bool Dedicated { get; private set; }
+
+        /// <summary>net.gd:506-586 ledger / rounds_played / played: the party's points, wins, titles and shames by name for
+        /// this server session (Core PartyLedger; recorded at every match end, ResultsFlow.Finish). The yard's Hall of
+        /// Fame board and the crown / dunce cap read it.</summary>
+        public readonly SmuckoDome.Core.Economy.PartyLedger Party = new SmuckoDome.Core.Economy.PartyLedger();
+
+        /// <summary>net.gd "seq" of a roster row (join order; 0 when unknown, as players[pid].get("seq", 0)).</summary>
+        public int SeqOf(int pid) => _seq.TryGetValue(pid, out int s) ? s : 0;
+        /// <summary>Labs: a lab player's "seq" (lobby.gd:485 seq 100 + k).</summary>
+        public void LabSeq(int pid, int seq) => _seq[pid] = seq;
+
+        /// <summary>Peer -&gt; name of every roster row (net.gd record_round's `players`).</summary>
+        public GdDict<int, string> Names()
+        {
+            var d = new GdDict<int, string>();
+            foreach (var kv in Players)
+                d[kv.Key] = kv.Value.Name;
+            return d;
+        }
         public bool ShortRounds { get; set; }
 
         public event Action<int>? PlayerJoined;

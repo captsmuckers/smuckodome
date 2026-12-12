@@ -129,7 +129,11 @@ namespace SmuckoDome.App.Yard
         public void Announce(string text) => G.Announce(text);
         public void Fx(string name, Vec3 pos, double size) => G.Fx(name, pos, size);
         public void Sfx(string ev, Vec3 pos, double size, double pitch) => G.Sfx(ev, pos, size, pitch);
-        public void Boards(string hoop, string lane) => _m.SetCourtBoards(hoop, lane);
+        public void Boards(string hoop, string lane)
+        {
+            _m.SetCourtBoards(hoop, lane);
+            _m.Courts?.SendBoards(hoop, lane);
+        }
         public void Me(int pid, string part, IReadOnlyList<KeyValuePair<string, object>> d) => _m.SetMe(pid, part, d);
         public void Gust(Vec3 pos, Vec3 dir) => G.Fx("gust", pos, 0.5);
         /// <summary>toys.gd:463 bcast("_c_wash"): the paint on that body comes off on every peer (the splash is ToyRules').</summary>

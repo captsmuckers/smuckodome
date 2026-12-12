@@ -100,6 +100,8 @@ namespace SmuckoDome.Game.Modes
         public virtual void ServerTick(double dt) { if (TimeLeft > 0.0) TimeLeft = Math.Max(0.0, TimeLeft - dt); }
         /// <summary>Every client frame (Godot _process on the mode, client side): draw from received state.</summary>
         public virtual void ClientFrame(double dt) { }
+        /// <summary>game.gd:1138-1144 _c_board: the server's board text for a "Board" label (the yard's Hall of Fame).</summary>
+        public virtual void ShowBoard(string text) { }
         public virtual bool IsOver() => TimeLeft == 0.0;
         public virtual string ResultsText() => "";
 

@@ -84,6 +84,14 @@ namespace SmuckoDome.Game
     }
 
     /// <summary>game.gd:1127 _c_announce(text, big) (MessageIds.Announce, server -&gt; clients, reliable).</summary>
+    /// <summary>game.gd:1139 _c_board(text): the yard's Hall of Fame board (MessageIds.Board, reliable).</summary>
+    public sealed class BoardMsg : INetMessage
+    {
+        public string Text = "";
+        public void Write(NetWriter w) => w.String(Text);
+        public void Read(NetReader r) => Text = r.String();
+    }
+
     public sealed class AnnounceMsg : INetMessage
     {
         public string Text = "";
