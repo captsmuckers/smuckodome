@@ -154,13 +154,14 @@ namespace SmuckoDome.App.Lobby
             if (bi < 0)
                 return "";
             var at = _hits[bi].point.ToGd();
+            var hitCol = _hits[bi].collider;   // (before SolidHit: it casts into the same _hits buffer)
             if (Vec3.Distance(at, body) > reach)
                 return "";
             var wall = SolidHit(o, at);
             if (wall != null && Vec3.Distance(wall.Value, at) > 0.12f)
                 return "";
-            var bt = _hits[bi].collider.GetComponent<CasinoBtnTag>();
-            return bt != null ? bt.Key : "@" + _hits[bi].collider.GetComponent<CasinoZoneTag>().Place;
+            var bt = hitCol.GetComponent<CasinoBtnTag>();
+            return bt != null ? bt.Key : "@" + hitCol.GetComponent<CasinoZoneTag>().Place;
         }
 
         /// <summary>buttons.gd:787-826 _pick_now: outside a game only the PLAY zones (a button hit counts as its place's

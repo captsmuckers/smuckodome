@@ -210,6 +210,8 @@ namespace SmuckoDome.App.Lobby
                 (G as GameSession)?.Snaps.Refresh();
                 TellAll();
             }
+            if (SmuckoDome.App.Lobby.Casino.Smoke)
+                SmokeIn();
             var aud = G.Net.Audience;
             foreach (var pid in aud)
                 if (!_told.ContainsKey(pid) && pid != G.Net.MyId)
@@ -325,6 +327,27 @@ namespace SmuckoDome.App.Lobby
             }
             else
                 G.Net.ToPeer(pid, new CasinoFadeMsg(), Delivery.Reliable);
+        }
+
+        /// <summary>casino_area.gd:429-437 _smoke_in (--casino-smoke, server): every --bot client goes down the stairs
+        /// (Casino.SmokeTick moves them round the tables from there), and so does a --host run's own player, so a smoke
+        /// run's screenshots show the casino floor. A --bot client named Late* waits until it asks
+        /// (tools/perf_mode.sh --perf-enter).</summary>
+        void SmokeIn()
+        {
+            var ro = G.Roster as Roster;
+            foreach (var p in _m.Players())
+            {
+                int pid = p.PeerId;
+                if (Zones.ContainsKey(pid))
+                    continue;
+                bool host = pid == G.Net.MyId && !G.Roster.Dedicated;   // (a --host run's own player: the shots' camera)
+                if (!host && !(ro != null && ro.Players.TryGetValue(pid, out var re) && re.Bot && !re.Name.StartsWith("Late", StringComparison.Ordinal)))
+                    continue;
+                if (p.Vehicle != null || (p is PlayerBody pb && pb.Knocked > 0.0))
+                    continue;   // (GoIn would refuse: try again next tick)
+                GoIn(p);
+            }
         }
 
         /// <summary>casino_area.gd:446-462 go_in: the way down (the door button; bots and labs). "" = gone down; else why not.</summary>
