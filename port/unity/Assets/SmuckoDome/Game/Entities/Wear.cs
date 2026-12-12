@@ -130,7 +130,10 @@ namespace SmuckoDome.Game.Entities
         }
 
         /// <summary>teams.gd:155-164 dress: every renderer of the character and what it wears gets the overlay and the
-        /// outline shell as extra passes (null: off). Returns how many renderers carry it.</summary>
+        /// outline shell as extra passes (null: off). Extra materials on a renderer only draw its last submesh, so a
+        /// mesh with several submeshes (a model with several materials) gets the two passes on a "team_shell" child
+        /// instead: the same mesh with all its triangles in one submesh (skinned: the same bones). Returns how many
+        /// renderers carry it.</summary>
         public static int Tint(CharacterRig rig, Rgba? c)
         {
             int n = 0;
@@ -141,20 +144,96 @@ namespace SmuckoDome.Game.Entities
                 if (a.Rig == rig)
                     roots.Add(a.transform);
             foreach (var root in roots)
+            {
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                    if (r.name == ShellName)
+                    {
+                        r.transform.SetParent(null, false);   // (gone from the rig now; destroyed at the end of the frame)
+                        UnityEngine.Object.Destroy(r.gameObject);
+                    }
                 foreach (var r in root.GetComponentsInChildren<Renderer>(true))
                 {
                     var mats = new List<Material>(r.sharedMaterials);
                     mats.RemoveAll(x => x != null && (x.name == "team_overlay" || x.name == "team_outline"));
                     if (ov != null)
                     {
-                        mats.Add(ov);
-                        if (ol != null && !(r is ParticleSystemRenderer) && !(r is LineRenderer) && !(r is TrailRenderer))
-                            mats.Add(ol);
+                        bool lines = r is ParticleSystemRenderer || r is LineRenderer || r is TrailRenderer;
+                        var passes = new List<Material> { ov };
+                        if (ol != null && !lines)
+                            passes.Add(ol);
+                        if (!lines && SubmeshesOf(r) > 1 && Shell(r, passes.ToArray()))
+                        {
+                            r.sharedMaterials = mats.ToArray();
+                            n++;
+                            continue;
+                        }
+                        mats.AddRange(passes);
                         n++;
                     }
                     r.sharedMaterials = mats.ToArray();
                 }
+            }
             return n;
+        }
+
+        /// <summary>The child renderer that carries the team passes of a multi-submesh renderer.</summary>
+        public const string ShellName = "team_shell";
+
+        static int SubmeshesOf(Renderer r)
+        {
+            if (r is SkinnedMeshRenderer sk)
+                return sk.sharedMesh != null ? sk.sharedMesh.subMeshCount : 0;
+            var mf = r.GetComponent<MeshFilter>();
+            return r is MeshRenderer && mf != null && mf.sharedMesh != null ? mf.sharedMesh.subMeshCount : 0;
+        }
+
+        static readonly Dictionary<Mesh, Mesh> _merged = new Dictionary<Mesh, Mesh>();
+
+        /// <summary>m with every submesh's triangles in one submesh (same vertices, bones and blend shapes).</summary>
+        public static Mesh Merged(Mesh m)
+        {
+            if (_merged.TryGetValue(m, out var o) && o != null)
+                return o;
+            o = UnityEngine.Object.Instantiate(m);
+            o.name = m.name + " (one submesh)";
+            var tris = new List<int>();
+            for (int i = 0; i < m.subMeshCount; i++)
+                if (m.GetTopology(i) == MeshTopology.Triangles)
+                    tris.AddRange(m.GetTriangles(i));
+            o.subMeshCount = 1;
+            o.SetTriangles(tris, 0, true);
+            return _merged[m] = o;
+        }
+
+        static bool Shell(Renderer r, Material[] passes)
+        {
+            var go = new GameObject(ShellName);
+            go.transform.SetParent(r.transform, false);
+            go.layer = r.gameObject.layer;
+            Renderer nr;
+            if (r is SkinnedMeshRenderer sk)
+            {
+                var s = go.AddComponent<SkinnedMeshRenderer>();
+                s.sharedMesh = Merged(sk.sharedMesh);
+                s.bones = sk.bones;
+                s.rootBone = sk.rootBone;
+                s.localBounds = sk.localBounds;
+                s.updateWhenOffscreen = sk.updateWhenOffscreen;
+                s.quality = sk.quality;
+                for (int i = 0; i < sk.sharedMesh.blendShapeCount; i++)
+                    s.SetBlendShapeWeight(i, sk.GetBlendShapeWeight(i));
+                nr = s;
+            }
+            else
+            {
+                go.AddComponent<MeshFilter>().sharedMesh = Merged(r.GetComponent<MeshFilter>().sharedMesh);
+                nr = go.AddComponent<MeshRenderer>();
+            }
+            nr.shadowCastingMode = ShadowCastingMode.Off;
+            nr.receiveShadows = false;
+            nr.enabled = r.enabled;
+            nr.sharedMaterials = passes;
+            return true;
         }
 
         /// <summary>teams.gd:126-129 color_of: the hat colour if the mode gave one, else the team's.</summary>

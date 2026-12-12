@@ -329,16 +329,36 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual(30f, Quaternion.Angle(hatA.transform.rotation, rig.Holder.rotation), 0.05f, "the hat tilts with the head");
                 // the team tint: over the body and what it wears; off again
                 int tinted = Wear.Tint(rig, new SmuckoDome.Core.Gd.Rgba(0.95f, 0.25f, 0.2f));
-                int renderers = 0;
+                int renderers = 0, shells = 0;
+                bool Has(Renderer x, string nm) => System.Array.Exists(x.sharedMaterials, q => q != null && q.name == nm);
                 foreach (var r in root.GetComponentsInChildren<Renderer>(true))
                 {
+                    if (r.name == Wear.ShellName)
+                        continue;
                     renderers++;
-                    Assert.IsTrue(System.Array.Exists(r.sharedMaterials, x => x != null && x.name == "team_overlay"), r.name + " tinted");
+                    var sh = r.transform.Find(Wear.ShellName)?.GetComponent<Renderer>();
+                    var carrier = sh != null ? sh : r;
+                    if (sh != null)
+                    {
+                        shells++;
+                        // every submesh is covered: the shell's one submesh holds all the original triangles
+                        var src = r is SkinnedMeshRenderer sk ? sk.sharedMesh : r.GetComponent<MeshFilter>().sharedMesh;
+                        var dst = sh is SkinnedMeshRenderer ss ? ss.sharedMesh : sh.GetComponent<MeshFilter>().sharedMesh;
+                        long want = 0;
+                        for (int i = 0; i < src.subMeshCount; i++) want += src.GetIndexCount(i);
+                        Assert.AreEqual(1, dst.subMeshCount, r.name + " shell: one submesh");
+                        Assert.AreEqual(want, (long)dst.GetIndexCount(0), r.name + " shell: every submesh's triangles");
+                        Assert.IsFalse(Has(r, "team_overlay"), r.name + ": the passes are on the shell only");
+                    }
+                    Assert.IsTrue(Has(carrier, "team_overlay") && Has(carrier, "team_outline"), r.name + " tinted and outlined");
                 }
                 Assert.AreEqual(renderers, tinted);
+                Debug.Log(GdFormat.F("PCLAB rig_tint renderers %d shells %d", (long)renderers, (long)shells));
                 Assert.AreEqual(new SmuckoDome.Core.Gd.Rgba(0.95f, 0.25f, 0.2f), Wear.ColorOf(0, null), "team 0's colour");
                 Assert.AreEqual(new SmuckoDome.Core.Gd.Rgba(0.1f, 0.9f, 0.1f), Wear.ColorOf(1, new SmuckoDome.Core.Gd.Rgba(0.1f, 0.9f, 0.1f, 1f)), "a mode's hat colour wins");
                 Wear.Tint(rig, null);
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                    Assert.IsFalse(r.name == Wear.ShellName, "no shells left");
                 foreach (var r in root.GetComponentsInChildren<Renderer>(true))
                     Assert.IsFalse(System.Array.Exists(r.sharedMaterials, x => x != null && x.name == "team_overlay"), r.name + " untinted");
                 Debug.Log(GdFormat.F("PCLAB rig_wear items %d renderers_tinted %d cap_width %.3f", (long)on.Count, (long)tinted, (double)width));
