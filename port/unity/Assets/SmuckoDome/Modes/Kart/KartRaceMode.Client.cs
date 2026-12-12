@@ -118,12 +118,15 @@ namespace SmuckoDome.Modes.Kart
             return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0, BaseSpeed, dt);
         }
 
-        /// <summary>kart_race.gd:520-526 _my_kart.</summary>
+        /// <summary>kart_race.gd:520-526 _my_kart (on a client: the predicted kart, else the kart my status names).</summary>
         VehicleBody? MyKart()
         {
             if (Game.IsServer)
                 return ByPid.TryGetValue(Game.Net.MyId, out var r) && r.Kart.Valid ? r.Kart : null;
-            return Own != null && Own.Valid ? Own : null;
+            if (Own != null && Own.Valid)
+                return Own;
+            // a client that doesn't predict (a --bot client: the server drives it) still has a kart: the one _c_me names
+            return MeK >= 0 && Game.Entities.TryGetValue(MeK, out var e) && e is VehicleBody v && v.Valid ? v : null;
         }
     }
 }
