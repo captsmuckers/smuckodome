@@ -420,6 +420,8 @@ namespace SmuckoDome.App.Lobby
                     y = 0f;
                 if (e?.Cap != null)
                     e.Cap.transform.localPosition = new Vector3(0, e.Size.Y * 0.5f + y, 0);
+                if (e?.Glyph != null)
+                    e.Glyph.transform.localPosition = new Vector3(0, e.Size.Y + 0.0125f + y, 0);   // (the glyph dips with its cap)
                 if (t >= 0.21)
                     _dips.Remove(key);
                 else
@@ -452,12 +454,19 @@ namespace SmuckoDome.App.Lobby
             _hl.transform.localPosition = new Vector3(0, e.Size.Y * 0.5f, 0);
             _hl.transform.localRotation = Quaternion.identity;
             _hl.transform.localScale = new Vector3(e.Size.X + 0.025f, e.Size.Y + 0.02f, e.Size.Z + 0.025f);
-            var mt = _hl.GetComponent<Renderer>().material;
-            var col = Lit.Get(HlKey, true) ? HlOn : HlOff;
-            mt.color = new Color(col.R, col.G, col.B);
-            mt.EnableKeyword("_EMISSION");
-            mt.SetColor("_EmissionColor", new Color(col.R, col.G, col.B) * 0.8f);
+            // (buttons.gd _hull_mat: an unshaded hull, front faces culled, so only a rim shows round the cap)
+            bool on = Lit.Get(HlKey, true);
+            var col = on ? HlOn : HlOff;
+            var hm = on ? _hullOn : _hullOff;
+            if (hm == null)
+            {
+                hm = SmuckoDome.Game.World.Mats.Hull(new Color(col.R, col.G, col.B) * (on ? 1.4f : 1f), "casino hl");
+                if (on) _hullOn = hm; else _hullOff = hm;
+            }
+            _hl.GetComponent<Renderer>().sharedMaterial = hm;
         }
+
+        static Material? _hullOn, _hullOff;
 
         /// <summary>buttons.gd:839-853 _refresh: lit or not (each table says, for this client; unlit caps dim), and the
         /// keypad LEDs.</summary>

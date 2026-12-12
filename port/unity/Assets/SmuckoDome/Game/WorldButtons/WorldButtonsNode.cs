@@ -16,10 +16,10 @@ namespace SmuckoDome.Game.WorldButtons
     /// (unknown, rate, player, range, sight, team, cooldown, disabled), the {grab}/{use} input mask (plain bits and press
     /// counters), hold-to-use, LEDs (server text, one player's flash), the camera-ray pick (pick()). One per mode load,
     /// built in BuildStatic on every peer so keys line up. Godot space.
-    /// TODO-L2: the client visuals (cap, glyph, outline, LED Label3D, press animation), the client hover ray +
-    /// HUD chip and its ButtonHover/ButtonPress messages from the client, take boxes (Deadline, casino).
+    /// The client visuals (cap, glyph, hover outline, LED panels and their text) are WorldButtonsNode.Client.cs.
+    /// TODO-L2: the press animation, the client's ButtonHover/ButtonPress messages, take boxes (Deadline, casino).
     /// </summary>
-    public sealed class WorldButtonsNode : IWorldButtons
+    public sealed partial class WorldButtonsNode : IWorldButtons
     {
         public const int MaskBits = 2 | 8;   // {grab} and {use}
         static readonly int[] PcNib = { 0, 2 };
@@ -124,13 +124,17 @@ namespace SmuckoDome.Game.WorldButtons
             }
             body.AddComponent<ButtonTag>().Key = Key(tid, bid);
             body.GetComponent<ButtonTag>().Face = !e.Sphere;
+            if (Build.Draws)
+                AddLook(Key(tid, bid), root, o);
         }
 
         public void Led(IButtonHandler h, string lid, Transform parent, WorldButtonPose pose, LedOptions o)
         {
             _handlers[h.HandlerId] = h;
-            Place(parent, "WLed_" + lid, pose);
+            var root = Place(parent, "WLed_" + lid, pose);
             _leds[Key(h.HandlerId, lid)] = new LedE { Tid = h.HandlerId, Lid = lid, Text = o.Text };
+            if (Build.Draws)
+                LedLook(Key(h.HandlerId, lid), root, o);
         }
 
         public Vec3 PosOf(string key)
@@ -521,7 +525,7 @@ namespace SmuckoDome.Game.WorldButtons
         }
 
         /// <summary>What this peer's LED shows now (world_buttons.gd:806-830 _led_draw): a flash, the handler's own text,
-        /// the server's, or its start text. (Drawn by the TODO-L2 visuals; labs read it.)</summary>
+        /// the server's, or its start text. (Drawn by ClientDraw; labs read it.)</summary>
         public string LedShown(string key)
         {
             if (!_leds.TryGetValue(key, out var e))

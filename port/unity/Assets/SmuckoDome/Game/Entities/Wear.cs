@@ -15,13 +15,15 @@ namespace SmuckoDome.Game.Entities
     /// (models/wear/&lt;id&gt;.glb, AssetSync copies them to Resources/Models/wear), fitted to its width, its bottom-centre
     /// at the item's offset (Godot metres: x the character's left, y up, z toward the back) and turned by its yaw / tilt; prize recolours get
     /// a shiny tinted material. Team games lay a see-through team colour over the body and what it wears (teams.gd
-    /// overlay, TINT 0.38; the outline shell waits for an outline shader).
+    /// overlay, TINT 0.38) with a team-coloured outline shell round it (OUTLINE 0.035 m, Mats.Outline).
     /// </summary>
     public static class Wear
     {
         public const string ResourcesDir = "Models/wear/";
         public static readonly string[] HeadBones = { "Head", "head" }, BackBones = { "Chest", "torso" };
         public const float TeamTint = 0.38f;
+        /// <summary>teams.gd OUTLINE: metres the outline shell grows out of the body.</summary>
+        public const float TeamOutline = 0.035f;
 
         public static Transform? BoneFor(CharacterRig rig, string slot)
         {
@@ -103,6 +105,16 @@ namespace SmuckoDome.Game.Entities
         // ------------------------------------------------------------------ team tint (teams.gd)
 
         static readonly Dictionary<Color, Material> _overlays = new Dictionary<Color, Material>();
+        static readonly Dictionary<Color, Material> _outlines = new Dictionary<Color, Material>();
+
+        /// <summary>teams.gd overlay's next pass: the unshaded team-colour shell grown OUTLINE out of the body.</summary>
+        public static Material OutlineOf(Rgba c)
+        {
+            var key = new Color(c.R, c.G, c.B, 1f);
+            if (_outlines.TryGetValue(key, out var m) && m != null)
+                return m;
+            return _outlines[key] = SmuckoDome.Game.World.Mats.Outline(key, TeamOutline, "team_outline");
+        }
 
         /// <summary>teams.gd:134-151 overlay: the see-through team colour (lit, so the look's own colours show through).</summary>
         public static Material Overlay(Rgba c)
@@ -117,12 +129,13 @@ namespace SmuckoDome.Game.Entities
             return _overlays[key] = m;
         }
 
-        /// <summary>teams.gd:155-164 dress: every renderer of the character and what it wears gets the overlay as an extra
-        /// pass (null: off). Returns how many renderers carry it.</summary>
+        /// <summary>teams.gd:155-164 dress: every renderer of the character and what it wears gets the overlay and the
+        /// outline shell as extra passes (null: off). Returns how many renderers carry it.</summary>
         public static int Tint(CharacterRig rig, Rgba? c)
         {
             int n = 0;
             var ov = c is Rgba cc ? Overlay(cc) : null;
+            var ol = c is Rgba co ? OutlineOf(co) : null;
             var roots = new List<Transform> { rig.Holder };
             foreach (var a in rig.Holder.parent.GetComponentsInChildren<WearAnchor>(true))
                 if (a.Rig == rig)
@@ -131,10 +144,12 @@ namespace SmuckoDome.Game.Entities
                 foreach (var r in root.GetComponentsInChildren<Renderer>(true))
                 {
                     var mats = new List<Material>(r.sharedMaterials);
-                    mats.RemoveAll(x => x != null && x.name == "team_overlay");
+                    mats.RemoveAll(x => x != null && (x.name == "team_overlay" || x.name == "team_outline"));
                     if (ov != null)
                     {
                         mats.Add(ov);
+                        if (ol != null && !(r is ParticleSystemRenderer) && !(r is LineRenderer) && !(r is TrailRenderer))
+                            mats.Add(ol);
                         n++;
                     }
                     r.sharedMaterials = mats.ToArray();

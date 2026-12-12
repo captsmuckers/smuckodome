@@ -127,10 +127,11 @@ namespace SmuckoDome.App
             bool pad = SmuckoDome.Game.Input.InputDevices.UsingPad;
             string pName = "", pText = "";
             var mine = Session.PlayersByPeer.TryGetValue(Session.Net.MyId, out var myp) ? myp as SmuckoDome.Game.Entities.PlayerBody : null;
+            string hover = "";
             if (Session.State == "play" && mode != null && mine != null && !_menu)
             {
                 var rig = Session.Rig;   // (world_buttons.gd _pick_now: the client's own pick down the camera ray)
-                string hk = rig != null && Session.Buttons != null ? Session.Buttons.Pick(rig.CamPosition, rig.Aim(), mine.Position) : "";
+                string hk = hover = rig != null && Session.Buttons != null ? Session.Buttons.Pick(rig.CamPosition, rig.Aim(), mine.Position) : "";
                 if (hk != "" && Session.Buttons!.HoverCard(hk, mine.Team, pad, mode.ButtonActions()) is var hc && hc != null)
                 {
                     pName = hc.Value.Name;
@@ -148,6 +149,8 @@ namespace SmuckoDome.App
                 }
             }
             Ui.Prompt.Set(pText, pName);
+            if (SmuckoDome.Game.World.Build.Draws)
+                Session.Buttons?.ClientDraw(hover, mine != null ? mine.Team : -1, Time.deltaTime);   // (world_buttons.gd: caps, outline, LEDs)
             var pv = Session.PrematchView;
             var h = pv?.H ?? new SmuckoDome.Core.Gd.GdDict<string, object?>();
             int me = Session.Net.MyId;
