@@ -244,9 +244,7 @@ namespace SmuckoDome.Modes.MowYourStripes
             var go = new GameObject("lawn");
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = _lawn;
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
-            if (sh != null)
-                go.AddComponent<MeshRenderer>().sharedMaterial = new Material(sh);
+            go.AddComponent<MeshRenderer>().sharedMaterial = SmuckoDome.Game.World.Mats.VertexLit();
         }
 
         /// <summary>game.gd:245-264 _set_cell: a tall shaggy tuft for grass, a flat stripe in the team colour (darker for the

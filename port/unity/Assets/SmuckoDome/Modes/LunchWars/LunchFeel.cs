@@ -185,22 +185,10 @@ namespace SmuckoDome.Modes.LunchWars
             var key = new Rgba(c.R, c.G, c.B, add ? -c.A : c.A);
             if (_mats.TryGetValue(key, out var m) && m != null)
                 return m;
-            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Standard");
-            m = new Material(sh) { name = "lunch_feel" };
             var col = new Color(c.R, c.G, c.B, c.A);
-            m.color = col;
-            if (m.HasProperty("_BaseColor"))
-                m.SetColor("_BaseColor", col);
-            if (c.A < 1f && m.HasProperty("_Surface"))
-            {
-                m.SetFloat("_Surface", 1f);
-                m.SetOverrideTag("RenderType", "Transparent");
-                m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                m.SetInt("_DstBlend", add ? (int)UnityEngine.Rendering.BlendMode.One : (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                m.SetInt("_ZWrite", 0);
-                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m = SmuckoDome.Game.World.Mats.Unlit(col, "lunch_feel", false, add && c.A < 1f);
+            if (c.A < 1f)
                 m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 2;
-            }
             return _mats[key] = m;
         }
 
@@ -263,7 +251,7 @@ namespace SmuckoDome.Modes.LunchWars
 
         GameObject Prim(PrimitiveType t, Vec3 at, float size, Material mat)
         {
-            var go = GameObject.CreatePrimitive(t);
+            var go = SmuckoDome.Game.World.Mats.Prim(t);
             var col = go.GetComponent<Collider>();
             if (col != null)
                 DestroyImmediate(col);   // (now: a queued Destroy leaves it in the physics for the rest of the frame, and labs tick ~120 steps a frame)

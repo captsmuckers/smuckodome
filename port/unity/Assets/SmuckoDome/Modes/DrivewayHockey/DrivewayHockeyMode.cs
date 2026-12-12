@@ -163,7 +163,7 @@ namespace SmuckoDome.Modes.DrivewayHockey
 
         void Box(string name, Vec3 size, Vec3 pos, Color col, bool collide, bool invisible = false)
         {
-            var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var g = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cube);
             g.name = name;
             g.transform.SetParent(transform, false);
             g.transform.localPosition = pos.ToUnity();

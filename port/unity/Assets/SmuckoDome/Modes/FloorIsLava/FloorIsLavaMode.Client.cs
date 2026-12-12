@@ -90,7 +90,7 @@ namespace SmuckoDome.Modes.FloorIsLava
 
         void MakeLavaPlane()
         {
-            _lava = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            _lava = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Plane);
             _lava.name = "lava";
             UnityEngine.Object.DestroyImmediate(_lava.GetComponent<Collider>());   // (now, not at the frame's end: no first-frame phantom floor)
             _lava.transform.SetParent(transform, false);

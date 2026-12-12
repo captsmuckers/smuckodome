@@ -83,8 +83,7 @@ namespace SmuckoDome.Modes.Artillery
         {
             if (!Mats.TryGetValue(c, out var m))
             {
-                var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                m = new Material(sh) { color = c };
+                m = SmuckoDome.Game.World.Mats.Lit(c);
                 Mats[c] = m;
             }
             return m;
@@ -94,7 +93,7 @@ namespace SmuckoDome.Modes.Artillery
 
         GameObject Prim(PrimitiveType t, Transform parent, Vector3 local, Vector3 scale, Color c)
         {
-            var g = GameObject.CreatePrimitive(t);
+            var g = SmuckoDome.Game.World.Mats.Prim(t);
             DestroyImmediate(g.GetComponent<Collider>());
             g.transform.SetParent(parent, false);
             g.transform.localPosition = local;

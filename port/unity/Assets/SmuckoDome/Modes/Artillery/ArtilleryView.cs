@@ -305,9 +305,7 @@ namespace SmuckoDome.Modes.Artillery
         {
             if (_mat == null)
             {
-                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
-                _mat = new Material(sh);
-                if (_mat.HasProperty("_Cull")) _mat.SetFloat("_Cull", 0f);
+                _mat = SmuckoDome.Game.World.Mats.VertexLit();   // (vertex colours, both faces)
             }
             return _mat;
         }

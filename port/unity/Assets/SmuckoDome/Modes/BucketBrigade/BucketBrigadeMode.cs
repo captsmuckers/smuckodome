@@ -660,13 +660,13 @@ namespace SmuckoDome.Modes.BucketBrigade
                     continue;
                 if (!Discs.TryGetValue(kv.Key, out var disc) || disc == null)
                 {
-                    disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    disc = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cylinder);
                     disc.name = "water_disc";
                     DestroyImmediate(disc.GetComponent<Collider>());
                     if (!Build.Draws)
                         Destroy(disc.GetComponent<Renderer>());
                     else
-                        disc.GetComponent<Renderer>().material.color = Water.ToUnity();
+                        SmuckoDome.Game.World.Mats.SetColor(disc.GetComponent<Renderer>(), Water.ToUnity());
                     disc.transform.SetParent(ec.transform, false);
                     disc.transform.localScale = new Vector3((float)(R.BR * 0.81 * 2.0), 0.01f, (float)(R.BR * 0.81 * 2.0));
                     Discs[kv.Key] = disc;

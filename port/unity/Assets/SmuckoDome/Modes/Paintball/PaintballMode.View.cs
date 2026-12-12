@@ -57,11 +57,11 @@ namespace SmuckoDome.Modes.Paintball
         {
             if (!Build.Draws)
                 return null;
-            var g = GameObject.CreatePrimitive(t);
+            var g = SmuckoDome.Game.World.Mats.Prim(t);
             UnityEngine.Object.DestroyImmediate(g.GetComponent<Collider>());
             g.transform.SetParent(FxRoot(), false);
             g.transform.localScale = scale;
-            g.GetComponent<Renderer>().material.color = new Color(c.R, c.G, c.B, c.A);
+            SmuckoDome.Game.World.Mats.SetColor(g.GetComponent<Renderer>(), new Color(c.R, c.G, c.B, c.A));
             return g;
         }
 

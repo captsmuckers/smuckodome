@@ -29,7 +29,7 @@ namespace SmuckoDome.Game.World
         /// <summary>A primitive in Godot space: solid (Godot layer 1 static) unless collide is false; drawn when something draws.</summary>
         static GameObject Prim(Transform parent, string name, PrimitiveType shape, Vector3 scale, Vec3 pos, Rgba color, Vec3 rotDeg, bool collide)
         {
-            var g = GameObject.CreatePrimitive(shape);
+            var g = SmuckoDome.Game.World.Mats.Prim(shape);
             g.name = name;
             g.transform.SetParent(parent, false);
             g.transform.localPosition = pos.ToUnity();
@@ -48,7 +48,7 @@ namespace SmuckoDome.Game.World
             if (!Draws)
                 UnityEngine.Object.Destroy(g.GetComponent<Renderer>());
             else
-                g.GetComponent<Renderer>().material.color = new Color(color.R, color.G, color.B, color.A);
+                g.GetComponent<Renderer>().sharedMaterial = Mats.Shared(new Color(color.R, color.G, color.B, color.A));   // (URP; renderer.material still makes a copy)
             return g;
         }
 

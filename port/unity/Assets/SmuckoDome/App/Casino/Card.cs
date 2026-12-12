@@ -49,7 +49,7 @@ namespace SmuckoDome.App.Lobby
             c._body = body;
             if (Build.Draws)
             {
-                var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                var q = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Quad);
                 UnityEngine.Object.Destroy(q.GetComponent<Collider>());
                 q.transform.SetParent(body, false);
                 q.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);   // (flat, the texture's top toward local +Z: away from the reader)
@@ -235,22 +235,14 @@ namespace SmuckoDome.App.Lobby
                 m.color = new Color(0.42f, 0.42f, 0.42f);
                 return _faces[key] = m;
             }
-            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Standard");
-            m = new Material(sh);
             var tex = FaceTexture(s);
             if (tex != null)
             {
+                m = SmuckoDome.Game.World.Mats.UnlitCutout(Color.white);   // (the card's cut corners)
                 m.mainTexture = tex;
-                if (m.HasProperty("_BaseMap"))
-                    m.SetTexture("_BaseMap", tex);
-                if (m.HasProperty("_AlphaClip"))
-                {
-                    m.SetFloat("_AlphaClip", 1f);
-                    m.EnableKeyword("_ALPHATEST_ON");
-                }
             }
             else
-                m.color = s < 0 ? new Color(0.75f, 0.15f, 0.15f) : Color.white;
+                m = SmuckoDome.Game.World.Mats.Unlit(s < 0 ? new Color(0.75f, 0.15f, 0.15f) : Color.white);
             return _faces[key] = m;
         }
 

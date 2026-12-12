@@ -194,7 +194,7 @@ namespace SmuckoDome.App.Yard
         {
             if (!Looks.Draws)
                 return null;
-            var g = GameObject.CreatePrimitive(t);
+            var g = SmuckoDome.Game.World.Mats.Prim(t);
             Object.DestroyImmediate(g.GetComponent<Collider>());
             g.transform.SetParent(parent != null ? parent : FxRoot(), false);
             g.transform.localScale = scale;

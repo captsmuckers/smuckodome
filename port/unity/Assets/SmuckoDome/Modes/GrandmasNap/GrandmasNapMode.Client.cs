@@ -269,9 +269,7 @@ namespace SmuckoDome.Modes.GrandmasNap
                 var go = new GameObject("wedge" + _wedges.Count);
                 go.transform.SetParent(transform, false);
                 go.AddComponent<MeshFilter>().sharedMesh = FanMesh((float)R.SightRange, (float)R.ConeHalf);
-                var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-                if (sh != null)
-                    go.AddComponent<MeshRenderer>().sharedMaterial = new Material(sh) { color = new Color(1f, 0.85f, 0.3f, 0.25f) };
+                go.AddComponent<MeshRenderer>().sharedMaterial = SmuckoDome.Game.World.Mats.Unlit(new Color(1f, 0.85f, 0.3f, 0.25f), null, twoSided: true);
                 _wedges.Add(go);
             }
             var w = _wedges[i];

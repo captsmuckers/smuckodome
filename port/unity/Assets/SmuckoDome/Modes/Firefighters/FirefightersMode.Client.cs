@@ -166,12 +166,12 @@ namespace SmuckoDome.Modes.Firefighters
                 return;
             if (_reticle == null)
             {
-                _reticle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                _reticle = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cylinder);
                 Destroy(_reticle.GetComponent<Collider>());
                 _reticle.name = "reticle";
                 _reticle.transform.SetParent(transform, false);
                 _reticle.transform.localScale = new Vector3(1.9f, 0.01f, 1.9f);
-                _reticle.GetComponent<Renderer>().material.color = new Color(1.0f, 0.55f, 0.1f, 0.85f);
+                SmuckoDome.Game.World.Mats.SetColor(_reticle.GetComponent<Renderer>(), new Color(1.0f, 0.55f, 0.1f, 0.85f));
             }
             _reticle.SetActive(ReticleAt != null);
             if (ReticleAt is Vec3 at)
@@ -195,7 +195,7 @@ namespace SmuckoDome.Modes.Firefighters
                 {
                     if (!show)
                         continue;
-                    b = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    b = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cylinder);
                     Destroy(b.GetComponent<Collider>());
                     b.name = "bottle";
                     b.transform.SetParent(p.transform, false);
@@ -222,7 +222,7 @@ namespace SmuckoDome.Modes.Firefighters
                 {
                     if (!_flames.TryGetValue(e.Eid, out var fl) || fl == null)
                     {
-                        fl = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                        fl = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Sphere);
                         Destroy(fl.GetComponent<Collider>());
                         fl.name = "flame";
                         fl.transform.SetParent(e.transform, false);
@@ -242,7 +242,7 @@ namespace SmuckoDome.Modes.Firefighters
                         lr = go.AddComponent<LineRenderer>();
                         lr.widthMultiplier = 0.08f;
                         lr.positionCount = 16;
-                        lr.material = new Material(Shader.Find("Sprites/Default")) { color = new Color(0.6f, 0.8f, 1f, 0.8f) };
+                        lr.material = SmuckoDome.Game.World.Mats.VertexUnlit(new Color(0.6f, 0.8f, 1f, 0.8f));
                         _streams[e.Eid] = lr;
                     }
                     lr.enabled = st >= 1;

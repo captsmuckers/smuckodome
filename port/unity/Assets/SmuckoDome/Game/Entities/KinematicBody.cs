@@ -74,7 +74,7 @@ namespace SmuckoDome.Game.Entities
                 var off = V(part, "offset", Vec3.Zero);
                 var rot = V(part, "rot", Vec3.Zero);
                 var prim = shape == "cyl" ? PrimitiveType.Cylinder : shape == "sphere" ? PrimitiveType.Sphere : PrimitiveType.Cube;
-                var go = GameObject.CreatePrimitive(prim);
+                var go = SmuckoDome.Game.World.Mats.Prim(prim);
                 go.name = "part_" + shape;
                 go.transform.SetParent(transform, false);
                 go.transform.localPosition = off.ToUnity();

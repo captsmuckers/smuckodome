@@ -148,7 +148,7 @@ namespace SmuckoDome.Game.Entities
                 {
                     if (_cylMesh == null)
                     {
-                        var tmp = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                        var tmp = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cylinder);
                         _cylMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
                         Destroy(tmp);
                     }

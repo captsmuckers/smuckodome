@@ -150,8 +150,7 @@ namespace SmuckoDome.Modes.BigRick
             g.AddComponent<MeshFilter>();
             var mr = g.AddComponent<MeshRenderer>();
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            var sh = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
-            mr.material = new Material(sh);
+            mr.material = SmuckoDome.Game.World.Mats.VertexUnlit(Color.white);
             return g;
         }
 

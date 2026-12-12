@@ -79,10 +79,7 @@ namespace SmuckoDome.Game.World
         {
             if (_vcMat != null)
                 return _vcMat;
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Simple Lit") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            _vcMat = new Material(sh) { name = "vertex_colours" };
-            if (_vcMat.HasProperty("_Cull"))
-                _vcMat.SetFloat("_Cull", 0f);   // (two-sided: a draped strip reads the same from any side)
+            _vcMat = Mats.VertexLit();   // (two-sided: a draped strip reads the same from any side)
             return _vcMat;
         }
 

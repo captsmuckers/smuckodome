@@ -132,28 +132,16 @@ namespace SmuckoDome.Modes.LunchWars
         {
             if (_mats.TryGetValue(c, out var m) && m != null)
                 return m;
-            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Standard");
-            m = new Material(sh) { name = "lunch_world_fx" };
             var col = new Color(c.R, c.G, c.B, c.A);
-            m.color = col;
-            if (m.HasProperty("_BaseColor"))
-                m.SetColor("_BaseColor", col);
-            if (c.A < 1f && m.HasProperty("_Surface"))
-            {
-                m.SetFloat("_Surface", 1f);
-                m.SetOverrideTag("RenderType", "Transparent");
-                m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                m.SetInt("_ZWrite", 0);
-                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-            }
+            m = SmuckoDome.Game.World.Mats.Unlit(col, "lunch_world_fx", false, false);
+            if (c.A < 1f)
+                m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 0;
             return _mats[c] = m;
         }
 
         GameObject Prim(PrimitiveType t, Vec3 at, Material mat)
         {
-            var go = GameObject.CreatePrimitive(t);
+            var go = SmuckoDome.Game.World.Mats.Prim(t);
             var col = go.GetComponent<Collider>();
             if (col != null)
                 DestroyImmediate(col);   // (never in the physics, not for a step: see LunchFeel)

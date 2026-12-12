@@ -125,7 +125,7 @@ namespace SmuckoDome.Modes.SprinklerJump
                 c.AddComponent<BoxCollider>().size = new Vector3(d.Length() + 0.05f, 2.6f, 0.3f);
                 if (!Application.isBatchMode)
                 {
-                    var v = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    var v = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cube);
                     DestroyImmediate(v.GetComponent<Collider>());
                     v.transform.SetParent(c.transform, false);
                     v.transform.localPosition = new Vector3(0, -0.85f, 0);
@@ -140,7 +140,7 @@ namespace SmuckoDome.Modes.SprinklerJump
 
         void Box(string name, Vec3 size, Vec3 pos, Color col, bool collide)
         {
-            var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var g = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cube);
             g.name = name;
             g.transform.SetParent(transform, false);
             g.transform.localPosition = pos.ToUnity();
@@ -152,7 +152,7 @@ namespace SmuckoDome.Modes.SprinklerJump
 
         void Cyl(string name, double r, double h, Vec3 pos, Color col, bool collide, PhysicsMaterial? mat)
         {
-            var g = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            var g = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cylinder);
             g.name = name;
             g.transform.SetParent(transform, false);
             g.transform.localPosition = pos.ToUnity();

@@ -13,13 +13,13 @@ namespace SmuckoDome.Game.Entities
         {
             if (!Draws)
                 return null;
-            var g = GameObject.CreatePrimitive(shape);
+            var g = SmuckoDome.Game.World.Mats.Prim(shape);
             Object.DestroyImmediate(g.GetComponent<Collider>());   // (now: a visual part never collides, not even this frame)
             g.name = "look_" + shape;
             g.transform.SetParent(parent, false);
             g.transform.localPosition = localPos;
             g.transform.localScale = scale;
-            g.GetComponent<Renderer>().material.color = new Color(col.R, col.G, col.B, 1f);
+            g.GetComponent<Renderer>().sharedMaterial = SmuckoDome.Game.World.Mats.Shared(new Color(col.R, col.G, col.B, 1f));
             return g;
         }
 

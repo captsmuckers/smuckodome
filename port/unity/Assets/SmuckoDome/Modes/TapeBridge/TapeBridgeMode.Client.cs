@@ -45,12 +45,12 @@ namespace SmuckoDome.Modes.TapeBridge
                 return;
             if (_ghost == null)
             {
-                _ghost = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                _ghost = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cube);
                 Destroy(_ghost.GetComponent<Collider>());
                 _ghost.transform.SetParent(transform, false);
                 for (int i = 0; i < 2; i++)
                 {
-                    var m = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    var m = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cube);
                     Destroy(m.GetComponent<Collider>());
                     m.transform.SetParent(transform, false);
                     m.transform.localScale = new Vector3(0.3f, 0.05f, 0.55f);
@@ -69,7 +69,7 @@ namespace SmuckoDome.Modes.TapeBridge
             _ghost.transform.position = pl.Origin.ToUnity();
             _ghost.transform.rotation = rot;
             _ghost.transform.localScale = (SpanOf(t)!.Value + new Vec3(0.02f, 0.02f, 0.02f)).ToUnitySize();
-            _ghost.GetComponent<Renderer>().material.color = pl.Solid ? new Color(0.3f, 1.0f, 0.45f, 0.42f) : new Color(1.0f, 0.8f, 0.15f, 0.42f);
+            SmuckoDome.Game.World.Mats.SetColor(_ghost.GetComponent<Renderer>(), pl.Solid ? new Color(0.3f, 1.0f, 0.45f, 0.42f) : new Color(1.0f, 0.8f, 0.15f, 0.42f));
             var ends = new[] { pl.A, pl.B };
             for (int i = 0; i < 2; i++)
             {

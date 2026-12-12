@@ -66,7 +66,7 @@ namespace SmuckoDome.Game.Entities
 
         Transform Part(PrimitiveType t, Material m, string name)
         {
-            var g = GameObject.CreatePrimitive(t);
+            var g = SmuckoDome.Game.World.Mats.Prim(t);
             g.name = name;
             Destroy(g.GetComponent<Collider>());
             g.transform.SetParent(transform, false);
@@ -79,23 +79,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary>hand_fx.gd:89-95 _mat: see-through, unshaded, both sides.</summary>
         static Material Mat(Color c)
         {
-            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-            var m = new Material(sh);
+            var m = SmuckoDome.Game.World.Mats.Unlit(new Color(c.r, c.g, c.b, Mathf.Min(c.a, 0.999f)), null, twoSided: true);   // (always see-through: SetAlpha fades it)
             m.color = c;
-            if (m.HasProperty("_BaseColor"))
-                m.SetColor("_BaseColor", c);
-            if (m.HasProperty("_Surface"))
-            {
-                m.SetFloat("_Surface", 1f);
-                m.SetOverrideTag("RenderType", "Transparent");
-                m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-                m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-                m.SetInt("_ZWrite", 0);
-                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                m.renderQueue = (int)RenderQueue.Transparent;
-            }
-            if (m.HasProperty("_Cull"))
-                m.SetInt("_Cull", (int)CullMode.Off);
             return m;
         }
 

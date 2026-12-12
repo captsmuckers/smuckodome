@@ -405,7 +405,7 @@ namespace SmuckoDome.Game.Entities
             var t = _seg[i, k];
             if (t == null)
             {
-                var g = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                var g = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cylinder);
                 UnityEngine.Object.DestroyImmediate(g.GetComponent<Collider>());
                 g.transform.SetParent(_root, false);
                 g.GetComponent<Renderer>().material.color = new Color(0.95f, 0.8f, 0.65f);

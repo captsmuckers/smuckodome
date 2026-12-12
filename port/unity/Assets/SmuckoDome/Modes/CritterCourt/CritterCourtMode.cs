@@ -213,7 +213,7 @@ namespace SmuckoDome.Modes.CritterCourt
             plat.transform.SetParent(transform, false);
             plat.transform.localPosition = new Vector3(pen.X, (float)(PenY * 0.5), -pen.Z);
             Platform = plat.transform;
-            var cyl = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            var cyl = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cylinder);
             cyl.name = "platform";
             UnityEngine.Object.DestroyImmediate(cyl.GetComponent<Collider>());
             cyl.transform.SetParent(plat.transform, false);

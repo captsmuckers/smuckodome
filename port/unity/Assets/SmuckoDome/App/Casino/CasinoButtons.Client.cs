@@ -441,7 +441,7 @@ namespace SmuckoDome.App.Lobby
             var e = All[HlKey];
             if (_hl == null)
             {
-                _hl = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                _hl = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cube);
                 _hl.name = "CasinoBtnHl";
                 UnityEngine.Object.Destroy(_hl.GetComponent<Collider>());
                 _hl.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

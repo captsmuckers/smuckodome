@@ -276,13 +276,13 @@ namespace SmuckoDome.App.Lobby
         {
             if (!Bld.Draws)
                 return null;
-            var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            var g = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Sphere);
             g.name = "ball";
             UnityEngine.Object.DestroyImmediate(g.GetComponent<Collider>());
             g.transform.SetParent(p, false);
             g.transform.localPosition = pos.ToUnity();
             g.transform.localScale = new Vector3(r * 2f, r * 2f * squash, r * 2f);
-            g.GetComponent<Renderer>().material.color = col.ToUnity();
+            SmuckoDome.Game.World.Mats.SetColor(g.GetComponent<Renderer>(), col.ToUnity());
             return g;
         }
 

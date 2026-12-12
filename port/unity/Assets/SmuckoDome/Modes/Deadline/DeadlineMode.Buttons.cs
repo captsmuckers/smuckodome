@@ -202,7 +202,7 @@ namespace SmuckoDome.Modes.Deadline
                     continue;
                 foreach (var r in Fl.PerkMachines[i].GetComponentsInChildren<Renderer>())
                     if (r.material != null)
-                        r.material.color = new Color(col.R, col.G, col.B, col.A);
+                        SmuckoDome.Game.World.Mats.SetColor(r, new Color(col.R, col.G, col.B, col.A));
             }
         }
 

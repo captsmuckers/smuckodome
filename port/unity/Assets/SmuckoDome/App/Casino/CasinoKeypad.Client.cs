@@ -45,7 +45,7 @@ namespace SmuckoDome.App.Lobby
             var rot = WorldButtonsNode.FaceRot(pose).ToUnity();
             if (Bld.Draws)
             {
-                Screen = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Screen = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cube);
                 Screen.name = "Led_" + K.Pre.TrimEnd('.');
                 UnityEngine.Object.Destroy(Screen.GetComponent<Collider>());
                 Screen.transform.SetParent(parent, false);

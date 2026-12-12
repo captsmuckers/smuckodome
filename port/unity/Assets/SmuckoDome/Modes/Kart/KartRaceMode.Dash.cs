@@ -72,7 +72,7 @@ namespace SmuckoDome.Modes.Kart
             Dash = null;
             if (mine == null || !Build.Draws)
                 return;
-            Dash = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Dash = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cube);
             Dash.name = "KartDash";
             UnityEngine.Object.Destroy(Dash.GetComponent<Collider>());
             Dash.transform.SetParent(mine.transform, false);

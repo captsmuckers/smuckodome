@@ -110,22 +110,8 @@ namespace SmuckoDome.Game.Entities
             var key = new Color(c.R, c.G, c.B, 1f);
             if (_overlays.TryGetValue(key, out var m) && m != null)
                 return m;
-            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            m = new Material(sh) { name = "team_overlay" };
-            var col = new Color(c.R, c.G, c.B, TeamTint);
-            m.color = col;
-            if (m.HasProperty("_BaseColor"))
-                m.SetColor("_BaseColor", col);
-            if (m.HasProperty("_Surface"))
-            {
-                m.SetFloat("_Surface", 1f);
-                m.SetOverrideTag("RenderType", "Transparent");
-                m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-                m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-                m.SetInt("_ZWrite", 0);
-                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                m.renderQueue = (int)RenderQueue.Transparent + 1;
-            }
+            m = SmuckoDome.Game.World.Mats.Lit(new Color(c.R, c.G, c.B, TeamTint), "team_overlay");   // (TeamTint &lt; 1: see-through)
+            m.renderQueue = (int)RenderQueue.Transparent + 1;
             if (m.HasProperty("_Smoothness"))
                 m.SetFloat("_Smoothness", 0.1f);
             return _overlays[key] = m;
