@@ -25,6 +25,23 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>lunch_feel.gd 615-677: the target ring's pick, the server's rule: in reach (+0.4 for kids, + half
         /// the radius for toys), inside 50 degrees of the aim (18 for throws; anything within 0.8 m counts), the best of
         /// angle + 2 x distance; kids before toys.</summary>
+        /// <summary>lunch_feel.gd 655-667: the local swing on the press. A fresh press starts it (held: once), the cooldown
+        /// is 0.9 x the attack time, holding something blocks it, and the pose comes off 0.22 s later.</summary>
+        [Test]
+        public void LocalSwing()
+        {
+            var s = new LunchFeel.Swing();
+            Assert.AreEqual(1, s.Tick(0.016, true, true, 1.0), "the press: the swing starts this frame");
+            Assert.AreEqual(0, s.Tick(0.016, true, true, 1.0), "held: not again");
+            Assert.AreEqual(0, s.Tick(0.1, false, true, 1.0));
+            Assert.AreEqual(-1, s.Tick(0.11, false, true, 1.0), "0.22 s later the pose comes off");
+            Assert.AreEqual(0, s.Tick(0.1, true, true, 1.0), "a new press inside the cooldown (0.9 s): nothing");
+            Assert.AreEqual(0, s.Tick(0.6, false, true, 1.0));
+            Assert.AreEqual(0, s.Tick(0.016, true, false, 1.0), "holding something: no swing");
+            Assert.AreEqual(0, s.Tick(0.016, false, true, 1.0));
+            Assert.AreEqual(1, s.Tick(0.016, true, true, 1.0), "the cooldown over: it swings");
+        }
+
         [Test]
         public void TargetPick()
         {

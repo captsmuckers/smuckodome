@@ -70,10 +70,12 @@ namespace SmuckoDome.Modes.LunchWars
         /// while you have a point; otherwise LB is just sprint). The keyboard is untouched.</summary>
         public override Buttons LocalInputBits(Buttons bIn)
         {
-            if (!SmuckoDome.Game.Input.InputDevices.UsingPad)
-                return bIn;
-            return PadBits(bIn, PadB(), R.Cs?.Me?.Pts ?? 0);
+            LocalBits = !SmuckoDome.Game.Input.InputDevices.UsingPad ? bIn : PadBits(bIn, PadB(), R.Cs?.Me?.Pts ?? 0);
+            return LocalBits;
         }
+
+        /// <summary>This window's own buttons as last sampled (the local swing on the press reads them).</summary>
+        public Buttons LocalBits;
 
         /// <summary>The remap itself (pure): reload and learn come off; B is reload; sprint (LB) with a point is learn.</summary>
         public static Buttons PadBits(Buttons bIn, bool padB, long pts)

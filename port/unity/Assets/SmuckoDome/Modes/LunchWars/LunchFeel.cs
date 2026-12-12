@@ -417,8 +417,59 @@ namespace SmuckoDome.Modes.LunchWars
             return best;
         }
 
-        /// <summary>lunch_feel.gd 615-655 _target_tick (the ring; the local swing on the press waits for the client's input
-        /// prediction): your hero from the client state, the enemy kids (not down) and the enemy team's toys.</summary>
+        /// <summary>lunch_feel.gd 655-667, the local swing on the press (pure): a fresh press of the attack (slap) with the
+        /// cooldown over and nothing held starts the swing now (a client's server swing is a round trip later); the
+        /// cooldown is 0.9 x the hero's attack time; the pose comes off after 0.22 s.</summary>
+        public sealed class Swing
+        {
+            public double Cd, Off;
+            bool _was;
+
+            /// <summary>Returns +1 when the swing starts this frame, -1 when its pose ends, 0 otherwise.</summary>
+            public int Tick(double dt, bool slap, bool free, double acd)
+            {
+                int o = 0;
+                Cd -= dt;
+                if (slap && !_was && Cd <= 0.0 && free)
+                {
+                    Cd = acd * 0.9;
+                    Off = 0.22;
+                    o = 1;
+                }
+                _was = slap;
+                if (o == 0 && Off > 0.0)
+                {
+                    Off -= dt;
+                    if (Off <= 0.0)
+                        o = -1;
+                }
+                return o;
+            }
+        }
+
+        public const string SWING_POSE = "attack-melee-right";
+        public readonly Swing LocalSwing = new Swing();
+        /// <summary>(labs) swings started on the press.</summary>
+        public int LocalSwings;
+
+        /// <summary>The local swing on this window's own body (a remote client only, not under the free mouse).</summary>
+        void SwingTick(IPlayer mb, LunchHero h, double dt)
+        {
+            bool slap = (M.LocalBits & SmuckoDome.Core.Net.Buttons.Slap) != 0 && !M.CursorMode && !M.Game.IsServer;
+            int s = LocalSwing.Tick(dt, slap, mb.GrabTarget == null, h.Acd);
+            if (!(mb is PlayerBody pb))
+                return;
+            if (s > 0)
+            {
+                pb.Meta["anim_override"] = SWING_POSE;
+                LocalSwings++;
+            }
+            else if (s < 0 && pb.Meta.TryGetValue("anim_override", out var ov) && ov as string == SWING_POSE)
+                pb.Meta.Remove("anim_override");
+        }
+
+        /// <summary>lunch_feel.gd 615-667 _target_tick: the ring (your hero from the client state, the enemy kids (not down)
+        /// and the enemy team's toys) and the local swing on the press.</summary>
         void TargetTick()
         {
             TargetEid = -1;
@@ -430,6 +481,7 @@ namespace SmuckoDome.Modes.LunchWars
                 return;
             }
             var h = LunchHeroes.HEROES[k.H];
+            SwingTick(mb, h, Time.deltaTime);
             int foe = 1 - k.T;
             var kids = new List<(int, Vec3)>();
             foreach (var kv in M.Game.PlayersByPeer)
