@@ -16,7 +16,7 @@ namespace SmuckoDome.Modes.Kart
     /// - The prompt line stays Core's drive_prompt_for on the shared S-UI-03 bar (key chips: "{slap} BANANA", "{sprint}
     ///   drift").
     /// - The dash (the owner's diegetic rule, a candidate): an LED on your own kart's nose, facing you in the chase
-    ///   camera, with your place and lap, then your item or what's going on (DRIFT: ORANGE, FLOATIE ON, WHOA).
+    ///   camera (on a mast over the driver's head line), with your place and lap, then your item or what's going on (DRIFT: ORANGE, FLOATIE ON, WHOA).
     ///   <see cref="DashLines"/> is its text (drawn as world text on the screen, like every LED).
     /// </summary>
     public sealed partial class KartRaceMode
@@ -78,20 +78,30 @@ namespace SmuckoDome.Modes.Kart
             _dashText = null;
             if (mine == null || !Build.Draws)
                 return;
-            Dash = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cube);
-            Dash.name = "KartDash";
-            UnityEngine.Object.Destroy(Dash.GetComponent<Collider>());
+            // On a short mast at the nose, up over the driver's head line: Godot draws the driver in the kart from the chase
+            // camera too (no hidden body: camera_rig.gd only keeps the arm clear of it), so a dash low on the nose (y 0.62)
+            // sat behind the body. The chase camera (7 m back, pitch -14, aimed 0.9 m over the body) looks over the head to
+            // a panel 1.75 m up at the front edge (seat y 0.55, head top ~1.3), big enough to read from 8 m.
+            Dash = new GameObject("KartDash");
             Dash.transform.SetParent(mine.transform, false);
-            Dash.transform.localPosition = new Vector3(0, 0.62f, 0.55f);   // (on the nose, above the wheel: the chase camera sees it)
-            Dash.transform.localRotation = Quaternion.Euler(-20f, 0f, 0f);
-            Dash.transform.localScale = new Vector3(0.42f, 0.14f, 0.02f);
-            var mt = Dash.GetComponent<Renderer>().material;
-            mt.color = new Color(0.03f, 0.05f, 0.04f);
-            // the LED's letters: a sibling just in front of the screen (toward the chase camera), not under its scaled box
-            _dashText = WorldText.Make(mine.transform, "", Dash.transform.localPosition + Dash.transform.localRotation * new Vector3(0, 0, -0.012f),
-                48, new Color(0.45f, 1f, 0.55f), false, 0.001, 0, null, "KartDash text");
-            _dashText.transform.localRotation = Dash.transform.localRotation;
+            Dash.transform.localPosition = new Vector3(0, 1.75f, 1.0f);
+            Dash.transform.localRotation = Quaternion.Euler(15f, 0f, 0f);   // (its face, -Z, turned up toward the camera behind and above)
+            Part(Dash.transform, "mast", new Vector3(0, -0.85f, 0.02f), new Vector3(0.05f, 1.5f, 0.05f), new Color(0.15f, 0.15f, 0.17f));
+            Part(Dash.transform, "screen", Vector3.zero, new Vector3(0.95f, 0.3f, 0.03f), new Color(0.03f, 0.05f, 0.04f));
+            // the LED's letters just in front of the screen (toward the chase camera)
+            _dashText = WorldText.Make(Dash.transform, "", new Vector3(0, 0, -0.018f), 48, new Color(0.45f, 1f, 0.55f), false, 0.0022, 0, null, "KartDash text");
             _dashText.Text = DashLines[1] == "" ? DashLines[0] : DashLines[0] + "\n" + DashLines[1];
+        }
+
+        static void Part(Transform parent, string name, Vector3 at, Vector3 size, Color c)
+        {
+            var g = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cube);
+            g.name = name;
+            UnityEngine.Object.Destroy(g.GetComponent<Collider>());
+            g.transform.SetParent(parent, false);
+            g.transform.localPosition = at;
+            g.transform.localScale = size;
+            g.GetComponent<Renderer>().material.color = c;
         }
 
         /// <summary>kart_race.gd:946-952 _c_standings: the board's data on this screen.</summary>
