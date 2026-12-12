@@ -197,6 +197,8 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>win_fx.gd:131-165 _confetti: a one-shot burst of little coloured cards.</summary>
+        static Material? _confettiMat;
+
         static ParticleSystem Confetti(Transform parent, int n, bool big, bool now)
         {
             var go = new GameObject("Confetti");
@@ -234,6 +236,9 @@ namespace SmuckoDome.App.Lobby
             g.SetKeys(new[] { new GradientColorKey(WinCols[0], 0f), new GradientColorKey(WinCols[1], 0.25f), new GradientColorKey(WinCols[2], 0.5f),
                 new GradientColorKey(WinCols[3], 0.75f), new GradientColorKey(Color.white, 1f) }, new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
             col.color = g;
+            // (a ParticleSystem's default material is the Built-in pipeline's: magenta squares under URP)
+            go.GetComponent<ParticleSystemRenderer>().sharedMaterial = _confettiMat != null ? _confettiMat
+                : (_confettiMat = SmuckoDome.Game.World.Mats.VertexUnlit(Color.white, "confetti"));
             if (now)
                 ps.Play();
             return ps;
