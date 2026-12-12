@@ -229,7 +229,7 @@ namespace SmuckoDome.App
 
         public void QuitNow() => Quit(0);
 
-        /// <summary>The window as a binary PPM (P6), UI included (no image-conversion module in this project).</summary>
+        /// <summary>The window as a PNG, UI included (ImageConversion.EncodeToPNG).</summary>
         System.Collections.IEnumerator Shot(string path)
         {
             yield return new WaitForEndOfFrame();
@@ -237,22 +237,7 @@ namespace SmuckoDome.App
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
             tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
             tex.Apply();
-            var px = tex.GetPixels32();
-            using (var f = System.IO.File.Create(path))
-            {
-                var head = System.Text.Encoding.ASCII.GetBytes("P6\n" + w + " " + h + "\n255\n");
-                f.Write(head, 0, head.Length);
-                var row = new byte[w * 3];
-                for (int y = h - 1; y >= 0; y--)
-                {
-                    for (int x = 0; x < w; x++)
-                    {
-                        var c = px[y * w + x];
-                        row[x * 3] = c.r; row[x * 3 + 1] = c.g; row[x * 3 + 2] = c.b;
-                    }
-                    f.Write(row, 0, row.Length);
-                }
-            }
+            System.IO.File.WriteAllBytes(path, ImageConversion.EncodeToPNG(tex));
             Destroy(tex);
         }
 
