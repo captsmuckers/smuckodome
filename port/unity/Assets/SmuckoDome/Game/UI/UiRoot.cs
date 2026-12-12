@@ -17,6 +17,8 @@ namespace SmuckoDome.Game.UI
         public readonly VoteMenu Vote = new VoteMenu();
         public readonly PrematchScreen Prematch = new PrematchScreen();
         public readonly PromptBar Prompt = new PromptBar();
+        /// <summary>The active mode's own panels (ModeBase.HudPanels: Lunch Wars' ability bar, minimap, shop...).</summary>
+        public readonly ModePanels Modes = new ModePanels();
         /// <summary>P4-YARD-17: THE MIRROR (the yard's shop).</summary>
         public readonly ShopPanel Shop = new ShopPanel();
         /// <summary>P4-KART-25: the cup standings between races (standings_ui.gd).</summary>
@@ -102,7 +104,7 @@ namespace SmuckoDome.Game.UI
                 if (f != null)
                     root.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
             }
-            foreach (var e in new VisualElement[] { Drunk, Hud.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Standings.Root, Fade })
+            foreach (var e in new VisualElement[] { Drunk, Hud.Root, Modes.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Standings.Root, Fade })
                 if (e.parent != root)
                     root.Add(e);
         }

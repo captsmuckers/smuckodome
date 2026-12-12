@@ -131,6 +131,12 @@ namespace SmuckoDome.Game.Modes
         /// <summary>The mode draws its own top bar (pb_ui.gd _hide_defaults): the shared HUD (Game.UI.ModeHudView) leaves out
         /// the title, clock, lines and bars.</summary>
         public virtual bool OwnTopBar => false;
+        static readonly SmuckoDome.Game.UI.ModeHudPanel[] NoPanels = new SmuckoDome.Game.UI.ModeHudPanel[0];
+        /// <summary>The mode's own HUD panels (client side; Game.UI.ModePanels in UiRoot mounts them while this mode is
+        /// active and unmounts them on a mode change). Called once per mount.</summary>
+        public virtual IReadOnlyList<SmuckoDome.Game.UI.ModeHudPanel> HudPanels() => NoPanels;
+        /// <summary>How far (reference px) the bottom prompt sits up, over the mode's own bottom panels.</summary>
+        public virtual float PromptLift => 0f;
         public virtual Vec3 SpawnPoint(int pid, int idx) => SpawnCenter + new Vec3((idx % 4) * 1.3f - 1.95f, 0, (idx / 4) * 1.3f);
         public virtual void OnPlayerSpawned(IPlayer p) { }
         public virtual void OnPlayerLeft(int pid) { }

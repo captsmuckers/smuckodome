@@ -83,6 +83,8 @@ namespace SmuckoDome.App
                 CloseMirror();   // (Esc closes the mirror; the pause menu waits for the next press)
                 return;
             }
+            if (Ui != null && !_menu && kb != null && kb.escapeKey.wasPressedThisFrame && Ui.Modes.TryClose())
+                return;   // (Esc closes a mode panel that closes, the SNACK SHACK; the pause menu waits for the next press)
             bool voteOpen = Ui != null && Ui.Vote.IsOpen;
             if (voteOpen && kb != null && (kb.vKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame))
                 Ui!.Vote.Hide();   // hud.gd:983-987: vote / menu / cancel close the vote menu
@@ -123,6 +125,10 @@ namespace SmuckoDome.App
             SmuckoDome.Game.UI.UiStyle.Show(Ui.Hud.Root, playing && !_menu);
             if (playing)
                 Ui.Hud.Set(SmuckoDome.Game.UI.ModeHudView.Describe(Session.LastHud), mode?.OwnTopBar ?? false);
+            // the mode's own panels (ModeBase.HudPanels): mounted for the active mode, gone with it
+            Ui.Modes.Mount(mode);
+            Ui.Modes.Tick(playing && !_menu);
+            Ui.Prompt.Root.style.bottom = 12 + (playing && mode != null ? mode.PromptLift : 0f);
             // the bottom prompt (S-UI-03): a world button under the crosshair, else the mode's prompt_for
             bool pad = SmuckoDome.Game.Input.InputDevices.UsingPad;
             string pName = "", pText = "";
@@ -223,7 +229,7 @@ namespace SmuckoDome.App
             }
             if (Session.State == "results")
                 Card(w, h);
-            else if (TabHeld && Session.State == "play")
+            else if (TabHeld && Session.State == "play" && !(Ui != null && Ui.Modes.TabTaken))
                 TabCardView(w, h);
             else if (Session.State == "intro" && Ui == null)
                 Ready(w, h);
