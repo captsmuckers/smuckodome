@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Game.Space;
@@ -18,6 +19,10 @@ namespace SmuckoDome.Game.WorldButtons
         sealed class Look
         {
             public Renderer? Mesh, Top;
+            public Transform? Cap;
+            /// <summary>The press dip: seconds into it (-1 = still), and how deep (size.y * 0.7).</summary>
+            public double AnimT = -1;
+            public float Dip;
             public GameObject? Hl;
             public Material[] On = null!, Off = null!;
             public Material Hot = null!;
@@ -50,7 +55,7 @@ namespace SmuckoDome.Game.WorldButtons
         {
             var g = Mats.Prim(round ? PrimitiveType.Cylinder : PrimitiveType.Cube);
             g.name = name;
-            Object.DestroyImmediate(g.GetComponent<Collider>());
+            UnityEngine.Object.DestroyImmediate(g.GetComponent<Collider>());
             g.transform.SetParent(parent, false);
             g.transform.localPosition = pos;
             g.transform.localScale = round ? new Vector3(s.x, s.y * 0.5f, s.z) : s;
@@ -71,7 +76,7 @@ namespace SmuckoDome.Game.WorldButtons
             if (!o.Visual)
             {
                 var sp = Mats.Prim(PrimitiveType.Sphere);
-                Object.DestroyImmediate(sp.GetComponent<Collider>());
+                UnityEngine.Object.DestroyImmediate(sp.GetComponent<Collider>());
                 sp.name = "hl";
                 sp.transform.SetParent(root.transform, false);
                 sp.transform.localScale = Vector3.one * (o.Size.X + 0.06f);
@@ -86,6 +91,8 @@ namespace SmuckoDome.Game.WorldButtons
             Shape(root.transform, rnd, new Vector3(size.x + rim, 0.02f, size.z + rim), new Vector3(0, 0.006f, 0), Flat(new Rgba(0.12f, 0.09f, 0.1f)), "bezel");
             var cap = new GameObject("cap").transform;
             cap.SetParent(root.transform, false);
+            lk.Cap = cap;
+            lk.Dip = size.y * 0.7f;
             var col = o.Color;
             lk.On = new[] { LitMat(col), LitMat(col.Lightened(0.3)) };
             lk.Hot = LitMat(col.Lightened(0.45), 0.9f);
@@ -139,12 +146,105 @@ namespace SmuckoDome.Game.WorldButtons
                 lk.Top.sharedMaterial = on && lk.Lit ? lk.Hot : (lk.Lit ? lk.On[1] : lk.Off[1]);
         }
 
+        // ------------------------------------------------------------------ presses (world_buttons.gd:640-700)
+
+        readonly Dictionary<string, double> _predicted = new Dictionary<string, double>();
+        /// <summary>(labs) presses animated on this peer, per key; refusals heard (_c_nope).</summary>
+        public readonly Dictionary<string, int> Animated = new Dictionary<string, int>();
+        public int Nopes;
+        bool _hello;
+
+        /// <summary>world_buttons.gd:642-646 _c_press: someone pressed key; animate it, unless it was my own press that I
+        /// already animated (in the last 0.6 s).</summary>
+        public void ClientPressed(string key, int pid)
+        {
+            if (pid == _game.Net.MyId && _predicted.TryGetValue(key, out var t) && _clock - t < 0.6)
+                return;
+            Anim(key);
+        }
+
+        /// <summary>world_buttons.gd:650-653 _c_nope: my press was refused: a clunk at the button.</summary>
+        public void ClientNope(string key, string why)
+        {
+            Nopes++;
+            Clunk(key, 0.35, 1.6);
+        }
+
+        void Clunk(string key, double size, double pitch)
+        {
+            if (_game.Roster.Dedicated)
+                return;
+            var at = PosOf(key);
+            if (GdVec.IsFinite(at))
+                Audio.AudioSystem.At("clunk", at, size, pitch);
+        }
+
+        /// <summary>world_buttons.gd:679-697 anim: a click, and the cap dips in (0.05 s) and springs back (0.16 s, back-out).</summary>
+        public void Anim(string key)
+        {
+            if (!_all.ContainsKey(key) || _game.Roster.Dedicated)
+                return;
+            Animated[key] = (Animated.TryGetValue(key, out var n) ? n : 0) + 1;
+            var at = PosOf(key);
+            if (GdVec.IsFinite(at))
+                Audio.AudioSystem.At("click", at, 0.6, 0.9 + UnityEngine.Random.value * 0.15);
+            if (_looks.TryGetValue(key, out var lk) && lk.Cap != null)
+                lk.AnimT = 0.0;   // (a new press restarts it: the tween is killed)
+        }
+
+        /// <summary>The cap's dip at t seconds into the press (0 = rest; Tween TRANS_BACK EASE_OUT on the way back).</summary>
+        public static float DipAt(double t, float d)
+        {
+            if (t < 0.05)
+                return (float)(-d * t / 0.05);
+            double u = Math.Min(1.0, (t - 0.05) / 0.16) - 1.0;
+            const double c1 = 1.70158, c3 = c1 + 1.0;
+            double f = 1.0 + c3 * u * u * u + c1 * u * u;   // ease-out back
+            return (float)(-d * (1.0 - f));
+        }
+
+        void AnimTick(double dt)
+        {
+            foreach (var lk in _looks.Values)
+            {
+                if (lk.AnimT < 0 || lk.Cap == null)
+                    continue;
+                lk.AnimT += dt;
+                bool done = lk.AnimT >= 0.21;
+                var p = lk.Cap.localPosition;
+                p.y = done ? 0f : DipAt(lk.AnimT, lk.Dip);
+                lk.Cap.localPosition = p;
+                if (done)
+                    lk.AnimT = -1;
+            }
+        }
+
+        /// <summary>world_buttons.gd:715-717 s_hello: a client with a body asks once for the server's LED texts (a joiner
+        /// gets what was set before it came). True once, when it's time to send it.</summary>
+        public bool HelloDue(bool haveBody)
+        {
+            if (_hello || _game.IsServer || !haveBody || (_all.Count == 0 && _leds.Count == 0))
+                return false;
+            _hello = true;
+            return true;
+        }
+
+        /// <summary>Server: world_buttons.gd:606-608, the LED texts a hello gets (empty: none set).</summary>
+        public List<(string Key, string Text)> ServerLeds()
+        {
+            var o = new List<(string, string)>();
+            foreach (var kv in _srvLed)
+                o.Add((kv.Key, kv.Value));
+            return o;
+        }
+
         /// <summary>world_buttons.gd:711-735 (the looks) + 793-838 _refresh / _led_draw: once a frame on a drawing peer;
         /// hover = the button under my crosshair ("" = none), myTeam = my team (-1 none).</summary>
         public void ClientDraw(string hover, int myTeam, double dt)
         {
             if (_looks.Count == 0 && _ledLooks.Count == 0)
                 return;
+            AnimTick(dt);
             _litT -= dt;
             if (_litT <= 0.0)
             {

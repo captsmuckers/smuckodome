@@ -56,12 +56,48 @@ namespace SmuckoDome.Game
 
     /// <summary>world_buttons.gd:592 s_press(tid, bid) and :600 s_hover(key) (client -&gt; server, reliable).
     /// Kind 0 = press (A = tid, B = bid), 1 = hover (A = key).</summary>
+    /// <remarks>Kind 0 = s_press (A tid, B bid), 1 = s_hover (A key), 2 = s_hello (world_buttons.gd:592-608).</remarks>
     public sealed class ButtonMsg : INetMessage
     {
         public byte Kind;
         public string A = "", B = "";
         public void Write(NetWriter w) { w.Byte(Kind); w.String(A); w.String(B); }
         public void Read(NetReader r) { Kind = r.Byte(); A = r.String(); B = r.String(); }
+    }
+
+    /// <summary>world_buttons.gd:642 _c_press(key, pid): someone pressed it (every client animates it; MessageIds.ButtonPressed).</summary>
+    public sealed class ButtonPressedMsg : INetMessage
+    {
+        public string Key = "";
+        public int Pid;
+        public void Write(NetWriter w) { w.String(Key); w.VarInt(Pid); }
+        public void Read(NetReader r) { Key = r.String(); Pid = (int)r.VarInt(); }
+    }
+
+    /// <summary>world_buttons.gd:650 _c_nope(key, why): my press was refused (MessageIds.ButtonNope).</summary>
+    public sealed class ButtonNopeMsg : INetMessage
+    {
+        public string Key = "", Why = "";
+        public void Write(NetWriter w) { w.String(Key); w.String(Why); }
+        public void Read(NetReader r) { Key = r.String(); Why = r.String(); }
+    }
+
+    /// <summary>world_buttons.gd:662 _c_leds(d): every LED text the server set, for a client's hello (MessageIds.ButtonLeds).</summary>
+    public sealed class ButtonLedsMsg : INetMessage
+    {
+        public readonly List<(string Key, string Text)> Leds = new List<(string, string)>();
+        public void Write(NetWriter w)
+        {
+            w.VarInt(Leds.Count);
+            foreach (var (k, t) in Leds) { w.String(k); w.String(t); }
+        }
+        public void Read(NetReader r)
+        {
+            Leds.Clear();
+            int n = (int)r.VarInt();
+            for (int i = 0; i < n; i++)
+                Leds.Add((r.String(), r.String()));
+        }
     }
 
     /// <summary>world_buttons.gd:657 _c_led(key, text) and :668 _c_flash(key, text, secs) (server -&gt; clients).</summary>

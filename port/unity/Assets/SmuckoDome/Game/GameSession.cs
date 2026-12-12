@@ -125,6 +125,13 @@ namespace SmuckoDome.Game
                 _subs.Add(net.OnClient<SfxMsg>(m => { if (m.Ui) Audio.AudioSystem.Ui(m.Ev, m.Size); else Audio.AudioSystem.At(m.Ev, m.Pos, m.Size, m.Pitch); }));
                 _subs.Add(net.OnClient<TeamsMsg>(m => { foreach (var (p, t) in m.T) ClTeams[p] = t; ApplyClTeams(); }));
                 _subs.Add(net.OnClient<CardMsg>(m => { LastCard = m; State = "results"; CardShown?.Invoke(m); }));
+                _subs.Add(net.OnClient<ButtonPressedMsg>(m => Buttons?.ClientPressed(m.Key, m.Pid)));
+                _subs.Add(net.OnClient<ButtonNopeMsg>(m => Buttons?.ClientNope(m.Key, m.Why)));
+                _subs.Add(net.OnClient<ButtonLedsMsg>(m =>
+                {
+                    if (Buttons == null) return;
+                    foreach (var (k, t) in m.Leds) Buttons.ClientLed(k, t);
+                }));
                 _subs.Add(net.OnClient<LedMsg>(m =>
                 {
                     if (Buttons == null) return;
@@ -145,6 +152,9 @@ namespace SmuckoDome.Game
             net.Register<OwnStateMsg>(MessageIds.OwnState);
             net.Register<ButtonMsg>(MessageIds.ButtonPress);
             net.Register<LedMsg>(MessageIds.ButtonLed);
+            net.Register<ButtonPressedMsg>(MessageIds.ButtonPressed);
+            net.Register<ButtonNopeMsg>(MessageIds.ButtonNope);
+            net.Register<ButtonLedsMsg>(MessageIds.ButtonLeds);
             net.Register<VoteMsg>(MessageIds.Lobby);
             net.Register<PrematchAskMsg>(MessageIds.PregameAsk);
             net.Register<PrematchHudMsg>(MessageIds.Hud);
@@ -202,6 +212,8 @@ namespace SmuckoDome.Game
             if (!_net.IsServer)
                 Snaps.ClientTick(dt);   // game.gd:356-359 _apply_jumps, _apply_ramps
             Buttons?.ClientTick(dt);
+            if (!_net.IsServer && Buttons != null && Buttons.HelloDue(PlayersByPeer.ContainsKey(_net.MyId)))
+                _net.ToServer(new ButtonMsg { Kind = 2 }, Delivery.Reliable);   // (world_buttons.gd:715-717 s_hello)
             if (_net.IsServer)
             {
                 _roster.ServerTick(dt);
@@ -601,7 +613,17 @@ namespace SmuckoDome.Game
         {
             if (Buttons == null || !_roster.Players.ContainsKey(pid))
                 return;
-            if (m.Kind == 0)
+            if (m.Kind == 2)
+            {
+                var leds = Buttons.ServerLeds();   // world_buttons.gd:606-608 s_hello
+                if (leds.Count > 0)
+                {
+                    var o = new ButtonLedsMsg();
+                    o.Leds.AddRange(leds);
+                    _net.ToPeer(pid, o, Delivery.Reliable);
+                }
+            }
+            else if (m.Kind == 0)
             {
                 Buttons.AimAt(pid, WorldButtonsNode.Key(m.A, m.B));   // (the press says what you aim at)
                 Buttons.Press(pid, m.A, m.B);
@@ -775,6 +797,8 @@ namespace SmuckoDome.Game
             {
                 SendLed = (key, text) => Bcast(new LedMsg { Key = key, Text = text }, Delivery.Reliable),
                 SendFlash = (pid, key, text, secs) => { if (pid != 1) _net.ToPeer(pid, new LedMsg { Key = key, Text = text, Secs = secs }, Delivery.Reliable); },
+                SendPressed = (key, pid) => Bcast(new ButtonPressedMsg { Key = key, Pid = pid }, Delivery.Reliable),
+                SendNope = (pid, key, why) => { if (pid != 1) _net.ToPeer(pid, new ButtonNopeMsg { Key = key, Why = why }, Delivery.Reliable); },
             };
             Mode.Btns = Buttons;
             _modeGo.AddComponent<SessionFrame>().Session = this;   // (Godot _process on the mode: Frame)

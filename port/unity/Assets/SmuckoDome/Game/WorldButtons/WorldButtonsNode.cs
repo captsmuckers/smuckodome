@@ -17,7 +17,8 @@ namespace SmuckoDome.Game.WorldButtons
     /// counters), hold-to-use, LEDs (server text, one player's flash), the camera-ray pick (pick()). One per mode load,
     /// built in BuildStatic on every peer so keys line up. Godot space.
     /// The client visuals (cap, glyph, hover outline, LED panels and their text) are WorldButtonsNode.Client.cs.
-    /// TODO-L2: the press animation, the client's ButtonHover/ButtonPress messages, take boxes (Deadline, casino).
+    /// The press animation, the click / clunk and the client's hello (LED catch-up) are in WorldButtonsNode.Client.cs;
+    /// the client's hover and press go to the server as ButtonMsg (s_hover / s_press / s_hello).
     /// </summary>
     public sealed partial class WorldButtonsNode : IWorldButtons
     {
@@ -72,6 +73,10 @@ namespace SmuckoDome.Game.WorldButtons
         /// <summary>Server -&gt; clients (LED text, one player's flash). GameSession wires these to messages.</summary>
         public Action<string, string>? SendLed;
         public Action<int, string, string, double>? SendFlash;
+        /// <summary>Server: world_buttons.gd:444 bcast("_c_press", [key, pid]) (to every client; the host animates itself).</summary>
+        public Action<string, int>? SendPressed;
+        /// <summary>Server: world_buttons.gd:435 to_peer(pid, "_c_nope", [key, err]) (a client only; the host is direct).</summary>
+        public Action<int, string, string>? SendNope;
 
         public WorldButtonsNode(IGame game, Func<PhysicsScene> scene, Func<int, int> teamOf)
         {
@@ -335,6 +340,10 @@ namespace SmuckoDome.Game.WorldButtons
                 Refused[err] = (Refused.TryGetValue(err, out var c) ? c : 0) + 1;
                 if (_logged.Add(pid + "/" + err))
                     _game.Roster.LogLine(GdFormat.F("world buttons: refused %s from %s (%s)", key, (_game.Roster.Players.TryGetValue(pid, out var re) ? re.Name : pid.ToString()), err));
+                if (_game.Net.HasLocalPlayer && pid == _game.Net.MyId)
+                    ClientNope(key, err);
+                else
+                    SendNope?.Invoke(pid, key, err);
                 if (_handlers.TryGetValue(tid, out var hr) && (err == "team" || err == "disabled" || err == "cooldown"))
                     hr.ButtonRefused(pid, bid, err);
                 return err;
@@ -343,6 +352,9 @@ namespace SmuckoDome.Game.WorldButtons
             var e = _all[key];
             if (e.Cooldown > 0.0)
                 _cd[key] = _clock + e.Cooldown;
+            if (_game.Net.HasLocalPlayer)
+                ClientPressed(key, pid);
+            SendPressed?.Invoke(key, pid);
             _handlers[tid].OnButton(pid, bid);
             return "";
         }
@@ -450,8 +462,13 @@ namespace SmuckoDome.Game.WorldButtons
                 return;
             bool lit = !(e.Team >= 0 && myTeam != e.Team) && (!_handlers.TryGetValue(e.Tid, out var h) || h.ButtonLit(e.Bid));
             if (!lit)
+            {
+                Clunk(k, 0.3, 1.5);   // (world_buttons.gd:745: an unlit button just clunks)
                 return;
+            }
             LocalPresses++;
+            _predicted[k] = _clock;   // (I animate it now; the server's _c_press for my press is skipped)
+            Anim(k);
             if (_game.IsServer)
                 Press(myId, e.Tid, e.Bid);
             else
