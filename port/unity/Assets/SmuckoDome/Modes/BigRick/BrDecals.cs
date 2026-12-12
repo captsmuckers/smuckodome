@@ -305,7 +305,7 @@ namespace SmuckoDome.Modes.BigRick
             float w = Mathf.Min(620f, sw * 0.5f), x0 = (sw - w) * 0.5f, y0 = 108f, h = 26f;
             var old = GUI.color;
             GUI.color = new Color(1, 0.9f, 0.75f);
-            GUI.Label(new Rect(x0, y0 - 26, w, 20), GdFormat.F("%s  %d/3", Core.Modes.BigRick.RickRules.Courses[Math.Clamp(Course, 0, 2)], (long)(Course + 1)),
+            GUI.Label(new Rect(x0, y0 - 31, w, 26), GdFormat.F("%s  %d/3", Core.Modes.BigRick.RickRules.Courses[Math.Clamp(Course, 0, 2)], (long)(Course + 1)),
                 new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperRight, fontSize = 18 });
             Rect(x0 - 3, y0 - 3, w + 6, h + 6, new Color(0, 0, 0, 0.6f));
             Rect(x0, y0, w * Mathf.Clamp01((float)Aw), h, new Color(1.0f, 0.55f, 0.12f));
