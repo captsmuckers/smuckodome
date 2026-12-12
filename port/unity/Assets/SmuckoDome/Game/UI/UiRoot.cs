@@ -96,6 +96,11 @@ namespace SmuckoDome.Game.UI
             if (UiStyle.Sheet != null && !root.styleSheets.Contains(UiStyle.Sheet))
                 root.styleSheets.Add(UiStyle.Sheet);
             root.pickingMode = PickingMode.Ignore;
+            // (with no theme style sheet the document root doesn't fill the screen: its children are all absolute, so it
+            // was 0 px tall and every percentage top (the announcements at 18 %, the centre line at 30 %) sat at the top,
+            // over the title and the clock. The theme's .unity-ui-document__root rule, by hand)
+            root.style.position = Position.Absolute;
+            root.style.left = root.style.right = root.style.top = root.style.bottom = 0;
             // (a runtime PanelSettings with no theme style sheet has no font: every label drew empty in a player build.
             // The built-in runtime font, inherited by every element; Godot draws its default font too)
             if (root.style.unityFontDefinition.value.font == null && root.style.unityFontDefinition.value.fontAsset == null)
