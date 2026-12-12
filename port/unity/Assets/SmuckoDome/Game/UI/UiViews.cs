@@ -24,14 +24,23 @@ namespace SmuckoDome.Game.UI
             Root.pickingMode = PickingMode.Ignore;
             Root.style.position = Position.Absolute;
             Root.style.left = Root.style.right = Root.style.top = Root.style.bottom = 0;
+            // hud.gd:74-77 + 813-840: the title (30) at the top, the clock (42) under it at 44, each across the whole
+            // width and centred on its own line (absolute, so a long title never runs into the clock); the two team bars
+            // beside the clock (centre -330..-70 and +70..+330, 52..84).
             var top = new VisualElement { name = "top" };
-            top.style.alignItems = Align.Center;
-            top.style.paddingTop = 8;
+            top.pickingMode = PickingMode.Ignore;
+            top.style.position = Position.Absolute;
+            top.style.left = top.style.right = top.style.top = 0;
+            top.style.height = 100;
             Root.Add(top);
-            top.Add(_title = S.Text("", 26, S.Cream, true, "title"));
-            top.Add(_clock = S.Text("", 24, S.Cream, true, "clock"));
+            top.Add(_title = TopLine(S.Text("", 30, S.Cream, true, "title"), 8));
+            top.Add(_clock = TopLine(S.Text("", 42, S.Cream, true, "clock"), 44));
             top.Add(_bars = new VisualElement { name = "bars" });
-            _bars.style.flexDirection = FlexDirection.Row;
+            _bars.pickingMode = PickingMode.Ignore;
+            _bars.style.position = Position.Absolute;
+            _bars.style.left = _bars.style.right = 0;
+            _bars.style.top = 52;
+            _bars.style.height = 32;
             _chips = new VisualElement { name = "chips" };
             _chips.style.position = Position.Absolute;
             _chips.style.left = 14;
@@ -52,6 +61,19 @@ namespace SmuckoDome.Game.UI
             _ann.style.left = _ann.style.right = 0;
             _ann.style.top = Length.Percent(18);
             _ann.style.alignItems = Align.Center;
+        }
+
+        /// <summary>hud.gd _label(size, CENTER, TOP) with offset_top: one centred line across the screen, a dark rim.</summary>
+        static Label TopLine(Label l, float y)
+        {
+            l.pickingMode = PickingMode.Ignore;
+            l.style.position = Position.Absolute;
+            l.style.left = l.style.right = 0;
+            l.style.top = y;
+            l.style.unityTextAlign = TextAnchor.UpperCenter;
+            l.style.whiteSpace = WhiteSpace.NoWrap;
+            l.style.textShadow = new TextShadow { offset = new Vector2(0, 2), blurRadius = 3, color = new Color(0, 0, 0, 0.9f) };
+            return l;
         }
 
         /// <summary>hud.gd:762-768.</summary>
@@ -81,10 +103,13 @@ namespace SmuckoDome.Game.UI
                     {
                         var b = s.Bars[i];
                         var bg = new VisualElement { name = "bar" + i };
+                        bg.style.position = Position.Absolute;
+                        bg.style.left = Length.Percent(50);
+                        bg.style.marginLeft = i == 0 ? -330 : 70;
                         bg.style.width = 260;
-                        bg.style.height = 22;
-                        bg.style.marginLeft = bg.style.marginRight = 8;
-                        bg.style.backgroundColor = new Color(0, 0, 0, 0.45f);
+                        bg.style.top = 0;
+                        bg.style.height = 32;
+                        bg.style.backgroundColor = new Color(0, 0, 0, 0.5f);
                         var fill = new VisualElement { name = "fill" };
                         fill.style.position = Position.Absolute;
                         fill.style.top = fill.style.bottom = 0;
@@ -92,8 +117,11 @@ namespace SmuckoDome.Game.UI
                         if (i == 0) fill.style.right = 0; else fill.style.left = 0;   // (bar 0 fills from the right)
                         fill.style.backgroundColor = S.Of(b.C);
                         bg.Add(fill);
-                        var l = S.Text(b.Text, 15, Color.white, true, "text");
+                        var l = S.Text(b.Text, 20, Color.white, true, "text");
+                        l.style.position = Position.Absolute;
+                        l.style.left = l.style.right = l.style.top = l.style.bottom = 0;
                         l.style.unityTextAlign = TextAnchor.MiddleCenter;
+                        l.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 2, color = new Color(0, 0, 0, 0.9f) };
                         bg.Add(l);
                         _bars.Add(bg);
                     }
