@@ -165,6 +165,9 @@ namespace SmuckoDome.Game.UI
     {
         public readonly VisualElement Root;
         public Action<string>? Ask;
+        /// <summary>prematch_hud.gd:712-717 _fill (hud._fill: tokens as key names in words) and hud.fill_prompt (tokens as
+        /// "[key]" caps: the CONTROLS chips, READY [V]). Unset (tests): the text as it comes.</summary>
+        public Func<string, string>? Fill, FillCaps;
         public string Tab = "controls";
         readonly Label _title, _tags, _clock, _acting, _goal, _score, _how, _tip, _count, _soon, _pv, _big, _bigN;
         readonly VisualElement _controls, _settings, _teams, _faces, _tabs;
@@ -275,10 +278,11 @@ namespace SmuckoDome.Game.UI
             _tags.text = m.Tags;
             _clock.text = m.Clock;
             _acting.text = m.Acting;
-            _goal.text = m.Goal;
-            _score.text = m.Score;
-            _how.text = string.Join("\n", m.How);
-            _tip.text = m.Tip != "" ? "HIJINKS: " + m.Tip : "";
+            string F(string t) => Fill != null ? Fill(t) : t;
+            _goal.text = F(m.Goal);
+            _score.text = F(m.Score);
+            _how.text = F(string.Join("\n", m.How));
+            _tip.text = m.Tip != "" ? "HIJINKS: " + F(m.Tip) : "";
             string cs = string.Join("|", m.Controls);
             if (cs != _ctlSig)
             {
@@ -288,7 +292,7 @@ namespace SmuckoDome.Game.UI
                 {
                     var row = new VisualElement { name = "ctl" };
                     row.style.flexDirection = FlexDirection.Row;
-                    row.Add(S.Chip(k, S.Ink, S.Cream, 15, "key"));
+                    row.Add(S.Chip(FillCaps != null ? FillCaps(k).Replace("[", "").Replace("]", "") : k, S.Ink, S.Cream, 15, "key"));
                     row.Add(S.Text(t, 17, S.Ink, true, "action"));
                     _controls.Add(row);
                 }
@@ -351,7 +355,7 @@ namespace SmuckoDome.Game.UI
             _pv.text = m.Pv;
             S.Show(_pvYes, m.Pv != "" && m.PvYes);
             S.Show(_pvNo, m.Pv != "" && m.PvNo);
-            _ready.text = m.ReadyButton;
+            _ready.text = FillCaps != null ? FillCaps(m.ReadyButton) : m.ReadyButton;
             S.Show(_ready, m.ReadyButton != "");
             S.Show(_start, m.StartButton);
             S.Show(_practice, m.PracticeButton);

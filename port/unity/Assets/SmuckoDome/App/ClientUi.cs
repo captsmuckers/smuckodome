@@ -37,6 +37,8 @@ namespace SmuckoDome.App
             Ui.Vote.Close = () => Ui.Vote.Hide();
             Ui.Vote.ColorOf = VoterColor;
             Ui.Vote.Fill = s => SmuckoDome.Game.UI.PromptText.Fill(s, SmuckoDome.Game.Input.InputDevices.UsingPad);
+            Ui.Prematch.Fill = s => SmuckoDome.Game.UI.PromptText.Fill(s, SmuckoDome.Game.Input.InputDevices.UsingPad);
+            Ui.Prematch.FillCaps = s => SmuckoDome.Game.UI.PromptText.FillPrompt(s, SmuckoDome.Game.Input.InputDevices.UsingPad);
             Session.UiBlocking = () => Ui != null && (Ui.Vote.IsOpen || Ui.Shop.IsOpen);
             Session.LocalButtonPress += (tid, bid) =>
             {
