@@ -89,7 +89,11 @@ namespace SmuckoDome.Editor
             string wdest = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ModelsDest, "wear"));
             if (Directory.Exists(wear))
                 foreach (var f in SortedFiles(wear, "*.glb"))
-                    copied += Copy(f, Path.Combine(wdest, Path.GetFileName(f)));
+                {
+                    string to = Path.Combine(wdest, Path.GetFileName(f));
+                    copied += Copy(f, to);
+                    copied += MarkImport(to + ".meta");
+                }
             // The card atlas (CAS-36: Lobby.Card cuts each suit's face and the back out of it).
             string atlas = Path.Combine(root, "games", "blackjack", "cards.png");
             if (File.Exists(atlas))
@@ -116,18 +120,43 @@ namespace SmuckoDome.Editor
                 return 1;
             }
             string t = File.ReadAllText(meta);
-            if (t.Contains("animationMethod: 1"))
+            if (t.Contains("animationMethod: 1") && t.Contains("userData: " + ImportMark))
                 return 0;
             var lines = t.Split('\n');
             for (int i = 0; i < lines.Length; i++)
+            {
                 if (lines[i].TrimStart().StartsWith("animationMethod:", StringComparison.Ordinal))
                     lines[i] = lines[i].Substring(0, lines[i].IndexOf('a')) + "animationMethod: 1";
+                if (lines[i].StartsWith("  userData:", StringComparison.Ordinal))
+                    lines[i] = "  userData: " + ImportMark;
+            }
             File.WriteAllText(meta, string.Join("\n", lines));
             return 1;
         }
 
+        /// <summary>An existing meta without the <see cref="ImportMark"/> gets it (so Unity imports the model again).</summary>
+        static int MarkImport(string meta)
+        {
+            if (!File.Exists(meta))
+                return 0;
+            string t = File.ReadAllText(meta);
+            if (t.Contains("userData: " + ImportMark))
+                return 0;
+            var lines = t.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+                if (lines[i].StartsWith("  userData:", StringComparison.Ordinal))
+                    lines[i] = "  userData: " + ImportMark;
+            File.WriteAllText(meta, string.Join("\n", lines));
+            return 1;
+        }
+
+        /// <summary>Written into each model's meta (userData): a model imported before the mark changed is imported again.
+        /// "tex1": the first import with the Image Conversion module (glTFast needs it to decode the embedded PNG
+        /// textures; without it the characters drew untextured white).</summary>
+        const string ImportMark = "tex1";
+
         const string MetaTemplate = "fileFormatVersion: 2\nguid: %GUID%\nScriptedImporter:\n  internalIDToNameTable: []\n  externalObjects: {}\n"
-            + "  serializedVersion: 2\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
+            + "  serializedVersion: 2\n  userData: " + ImportMark + "\n  assetBundleName: \n  assetBundleVariant: \n"
             + "  script: {fileID: 11500000, guid: 715df9372183c47e389bb6e19fbc3b52, type: 3}\n"
             + "  editorImportSettings:\n    generateSecondaryUVSet: 0\n"
             + "  importSettings:\n    nodeNameMethod: 1\n    animationMethod: 1\n    generateMipMaps: 1\n    texturesReadable: 0\n"
