@@ -61,7 +61,7 @@ namespace SmuckoDome.Game.Camera
             var rig = go.AddComponent<CameraRig>();
             rig.Session = s;
             rig._controls = controls;
-            var camGo = new GameObject("Camera");
+            var camGo = new GameObject("Camera") { tag = "MainCamera" };   // (Camera.main: billboards, the audio listener's spot)
             camGo.transform.SetParent(go.transform, false);
             rig.Cam = camGo.AddComponent<UnityEngine.Camera>();
             rig.Cam.fieldOfView = 62f;
