@@ -164,6 +164,7 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Mroot, new Vec3(0.8f, 2.4f, 1.5f), new Vec3(0, 1.2f, 0), Dark(Tint, 0.2f), default, false);
             Bld.Box(Mroot, new Vec3(0.04f, 0.96f, 1.36f), new Vec3(0.41f, 1.5f, 0), new Rgba(0.04f, 0.3f, 0.32f), default, false);
             Bld.Box(Mroot, new Vec3(0.9f, 0.5f, 1.6f), new Vec3(0.02f, 2.63f, 0), new Rgba(0.15f, 0.08f, 0.12f), default, false);
+            CasinoRoom.Neon(Mroot, "HI-LO", new Vec3(0.48f, 2.64f, 0), 64, new Rgba(1.0f, 0.85f, 0.3f), 90f);   // (hilo.gd:204)
             BuildLed(new Vec3(0.43f, 2.17f, 0), 1.3f, 0.24f);   // (hilo.gd:207)
             // hilo.gd:208-211 + 224-235 _side_label: the arrows over HIGHER and under LOWER
             Bld.LabelText(Mroot, "▲", HiAt + new Vec3(0.01f, 0.23f, 0), 48, new Rgba(0.55f, 0.8f, 1.0f), false, 0.0022, 8, new Rgba(0.02f, 0.1f, 0.06f), 90.0, false);

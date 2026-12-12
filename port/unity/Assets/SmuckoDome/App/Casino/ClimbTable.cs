@@ -154,6 +154,7 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Mroot, new Vec3(0.5f, RowY0 - RowDy - 0.12f, 1.4f), new Vec3(0, (RowY0 - RowDy - 0.12f) * 0.5f, 0), Dark(Tint, 0.45f), default, false);
             Bld.Cyl(Mroot, 0.16, 3.8, Tower + new Vec3(0, 3.0f, 0), new Rgba(0.42f, 0.27f, 0.13f), default, false);
             Bld.Box(Mroot, new Vec3(0.06f, 0.26f, 1.06f), new Vec3(0.39f, 1.17f, 0), new Rgba(0.3f, 0.18f, 0.1f), default, false);
+            CasinoRoom.Neon(Mroot, "TREEHOUSE CLIMB", new Vec3(-0.3f, 5.75f, 0), 64, new Rgba(0.6f, 1.0f, 0.45f), 90f);   // (climb.gd:212)
             BuildLed(new Vec3(-0.32f, 2.0f, 0.84f), 0.42f, 0.9f);   // (climb.gd:222)
             // climb.gd:235-245: the multiplier by each row of boards (left-aligned, facing the player)
             for (int r = 0; r < C.Rows; r++)

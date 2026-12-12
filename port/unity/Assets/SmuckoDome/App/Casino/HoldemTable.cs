@@ -134,6 +134,7 @@ namespace SmuckoDome.App.Lobby
                 // poker.gd:290-296: the winning hand's name over the pot, and who won what under it (DrawPlaque fills them)
                 _plaqueT = Bld.LabelText(Root, "", c + new Vec3(0, Top + 0.85f, 0), 64, new Rgba(1, 0.85f, 0.25f), true, 0.0042, 14, new Rgba(0.25f, 0.05f, 0.05f));
                 _plaque2T = Bld.LabelText(Root, "", c + new Vec3(0, Top + 0.62f, 0), 34, new Rgba(1, 1, 0.92f), true, 0.0036, 10);
+                BuildChips();
             }
         }
 

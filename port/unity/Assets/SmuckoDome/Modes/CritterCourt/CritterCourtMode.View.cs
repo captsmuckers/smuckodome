@@ -501,6 +501,8 @@ namespace SmuckoDome.Modes.CritterCourt
                         var ticket = Prim(PrimitiveType.Cube, new Vec3(0, (float)CcAnimalLooks.Top[Math.Clamp(st.Kind, 0, 8)] + 0.35f, 0.1f),
                             new Vector3(0.36f, 0.2f, 0.03f), new Rgba(1.0f, 0.85f, 0.2f), p.transform, false);
                         ticket.name = "cc_ticket";
+                        if (Draws)
+                            WorldText.Make(ticket.transform, "1 UP", Vector3.zero, 30, new Color(0.3f, 0.15f, 0.0f), true, 0.004, 0, null, "1up");   // (game.gd:3000-3002)
                         var status = new GameObject("cc_status");
                         status.transform.SetParent(p.transform, false);
                         status.transform.localPosition = new Vector3(0, 1.05f, 0);

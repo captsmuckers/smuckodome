@@ -137,6 +137,9 @@ namespace SmuckoDome.App.Lobby
                 CasinoRoom.LowTable(Root, L.At(new Vec3(SnugX + 0.1f, 0, tz)), 0.76f, 0.4f, blen - 0.3f);
                 CasinoRoom.LowTable(Root, L.At(new Vec3(12.9f, 0, 9.85f)), 0.5f, 0.38f);
                 CasinoRoom.Pendant(Root, L.C + new Vec3(SnugX + 0.15f, 0, tz), 1.95f, 0.24f);
+                var sn = CasinoRoom.Neon(Root, "THE SNUG", L.C + new Vec3(L.Half.X - 0.05f, 2.75f, tz), 44, new Rgba(1.0f, 0.5f, 0.45f), -90f);   // (lounge.gd:152-153)
+                if (SmuckoDome.Game.World.WorldText.Of(sn) is SmuckoDome.Game.World.WorldText sw)
+                    sw.PixelSize = 0.008;
             }
             var o = L.At(Juke);
             Bld.Collider(Root, new Vec3(0.62f, 1.75f, 1.0f), o + new Vec3(0, 0.875f, 0));
@@ -145,7 +148,12 @@ namespace SmuckoDome.App.Lobby
                 Glyph = "NEXT", Label = "NEXT SONG", Color = new Rgba(1.0f, 0.35f, 0.5f), Size = new Vec3(0.17f, 0.05f, 0.17f), Round = true, GlyphH = 0.045,
             });
             if (Bld.Draws)
+            {
                 Bld.Box(Root, new Vec3(0.6f, 1.25f, 0.98f), o + new Vec3(0, 0.625f, 0), CasinoRoom.Wood, default, false);
+                var jt = CasinoRoom.Neon(Root, "JUKEBOX", o + new Vec3(-0.32f - 0.03f, 1.6f, 0), 40, new Rgba(1.0f, 0.85f, 0.4f), -90f);   // (lounge.gd:185-186)
+                if (SmuckoDome.Game.World.WorldText.Of(jt) is SmuckoDome.Game.World.WorldText jw)
+                    jw.PixelSize = 0.0045;
+            }
         }
 
         public override string PlayName() => "THE LOUNGE";

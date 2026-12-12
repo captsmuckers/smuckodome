@@ -128,6 +128,9 @@ namespace SmuckoDome.App.Lobby
                 Bld.Box(Root, new Vec3(0.2f, 1.6f, 1.0f), c + new Vec3(sx * 0.85f, 1.9f, 0), CasinoRoom.Panel, default, false);
             Bld.Box(Root, new Vec3(1.9f, 0.5f, 1.0f), c + new Vec3(0, 2.45f, 0), new Rgba(0.12f, 0.08f, 0.1f), default, false);
             Bld.Box(Root, new Vec3(1.5f, 1.1f, 0.04f), c + new Vec3(0, 1.65f, -0.45f), new Rgba(0.95f, 0.8f, 0.45f), default, false);   // (the lit window: the PC's glow)
+            var cn = CasinoRoom.Neon(Root, "CASHIER", c + new Vec3(0, 2.45f, 0.52f), 64, new Rgba(0.4f, 1.0f, 0.55f));   // (cashier.gd:136-137)
+            if (SmuckoDome.Game.World.WorldText.Of(cn) is SmuckoDome.Game.World.WorldText cw)
+                cw.PixelSize = 0.006;
             // cashier.gd:138-140: the rates over the window
             Bld.LabelText(Root, GdFormat.F("BUY  1 SMUCKBUCK = %d CHIPS  (%d a day)\nCASH OUT  %d CHIPS = 1  (above %s, %d a day)", CR.Rate, CR.DailyCap,
                 CR.CashoutRate, ChipsRules.Fmt(CR.CashoutFloor), CR.CashoutDailyCap), c + new Vec3(0, 2.92f, 0.05f), 20, new Rgba(1, 0.95f, 0.7f), false, 0.0045, 6);

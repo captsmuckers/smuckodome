@@ -91,6 +91,9 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Root, new Vec3(0.5f, 0.05f, 1.2f), c - n * 0.025f, new Rgba(0.35f, 0.18f, 0.1f), new Vec3(0, 0, (float)TiltDeg), false);
             var box = L.At(new Vec3(CasinoRoom.BarX - 0.05f, CasinoRoom.BarH, StandZ));   // the open box of cigars on the counter behind
             Bld.Box(Root, new Vec3(0.36f, 0.08f, 0.5f), box + new Vec3(0, 0.04f, 0), new Rgba(0.4f, 0.2f, 0.1f), default, false);
+            var sn = CasinoRoom.Neon(Root, "CIGARS", new Vec3(c.X - 0.05f, L.C.Y + 0.6f, c.Z), 40, new Rgba(1.0f, 0.6f, 0.25f), -90f);   // (cigars.gd:98-99)
+            if (SmuckoDome.Game.World.WorldText.Of(sn) is SmuckoDome.Game.World.WorldText sw)
+                sw.PixelSize = 0.005;
         }
 
         public override void ServerStart() => _rng = new GodotRng(BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0));

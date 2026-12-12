@@ -197,6 +197,8 @@ namespace SmuckoDome.App.Lobby
                 }
                 case "_c_jp":
                     JpShown = I(a[0]);
+                    if (_jpT != null)
+                        _jpT.Text = "JACKPOT " + SmuckoDome.Core.Economy.ChipsRules.Fmt(JpShown);
                     break;
                 case "_c_spray":
                     SprayShown.Clear();

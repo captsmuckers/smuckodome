@@ -23,7 +23,8 @@ namespace SmuckoDome.Game.World
         /// <summary>Something draws (not -batchmode / a null graphics device).</summary>
         public static bool Draws => !Application.isBatchMode && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null;
 
-        static Quaternion EulerDeg(Vec3 deg)
+        /// <summary>A Godot rotation_degrees (YXZ) as a Unity rotation.</summary>
+        public static Quaternion EulerDeg(Vec3 deg)
             => System.Numerics.Quaternion.CreateFromYawPitchRoll(deg.Y * Mathf.Deg2Rad, deg.X * Mathf.Deg2Rad, deg.Z * Mathf.Deg2Rad).ToUnity();
 
         /// <summary>A primitive in Godot space: solid (Godot layer 1 static) unless collide is false; drawn when something draws.</summary>

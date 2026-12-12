@@ -174,6 +174,41 @@ namespace SmuckoDome.Modes.TowerWars
             Build.Box(transform, V(3.0, 1.2, 0.2), V(cx, 0.6, T.GateZ - 0.4), new Rgba(0.9f, 0.9f, 0.9f), default, false);
             Build.FenceWall(transform, V(0.2, 1.4, 2 * G.HalfL + 17.8), V(cx - G.HalfW - 0.6, 0.7, 0.6));
             Build.FenceWall(transform, V(0.2, 1.4, 2 * G.HalfL + 17.8), V(cx + DriveX + 2.4, 0.7, 0.6));
+            // line_tower_wars.gd:436-443: the owner's sign up over the house (a constant small size on screen, so it never covers
+            // your own yard) and the gate's "PESTS FROM ..." (ShowSigns fills them from the state)
+            var owner = Build.LabelText(transform, "", V(cx, 9.5, G.HalfL + 9.0), 80, col.Lightened(0.25));
+            if (owner != null)
+            {
+                owner.FixedSize = true;
+                owner.PixelSize = 0.0006;
+            }
+            var gate = Build.LabelText(transform, "", V(cx, 3.3, T.GateZ - 0.6), 46, new Rgba(1, 0.85f, 0.6f));
+            if (owner != null && gate != null)
+                _yardSigns[i] = (owner, gate);
+        }
+
+        /// <summary>line_tower_wars.gd:431 _signs: per yard, the owner sign and the gate sign (drawn text).</summary>
+        readonly Dictionary<int, (WorldText Owner, WorldText Gate)> _yardSigns = new Dictionary<int, (WorldText, WorldText)>();
+
+        /// <summary>line_tower_wars.gd:2282-2292 (in _c_state): "BOB'S YARD / 20 lives   income 12" (OVERRUN when out) over
+        /// every yard but mine (the HUD has mine), and "PESTS FROM ANN" at the gate of a live yard someone sends at.</summary>
+        void ShowSigns()
+        {
+            int mine = LaneOfPidAny(Game.Net.MyId);
+            foreach (var kv in _yardSigns)
+            {
+                int i = kv.Key;
+                if (i >= Cl.Count)
+                    continue;
+                var me = Cl[i];
+                int from = -1;
+                for (int j = 0; j < Cl.Count; j++)
+                    if (Cl[j].Target == i && Cl[j].Alive)
+                        from = j;
+                kv.Value.Owner.Text = me.Name.ToUpperInvariant() + "'S YARD\n" + (me.Alive ? GdFormat.F("%d lives   income %d", me.Lives, me.Income) : "OVERRUN");
+                kv.Value.Owner.gameObject.SetActive(i != mine);
+                kv.Value.Gate.Text = from >= 0 && me.Alive ? "PESTS FROM " + Cl[from].Name.ToUpperInvariant() : "";
+            }
         }
 
         /// <summary>line_tower_wars.gd:446-451 spawn_point: on your patio (no yard: the street).</summary>

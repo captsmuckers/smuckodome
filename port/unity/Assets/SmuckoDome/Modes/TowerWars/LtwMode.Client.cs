@@ -88,6 +88,7 @@ namespace SmuckoDome.Modes.TowerWars
             CEl = d.El;
             CPick = d.Pick;
             CRush = d.Rush;
+            ShowSigns();
         }
 
         /// <summary>A yard's race on this client (row byte [last] - 1; -1 = not picked).</summary>

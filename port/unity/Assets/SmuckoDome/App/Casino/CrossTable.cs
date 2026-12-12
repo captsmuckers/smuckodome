@@ -148,6 +148,7 @@ namespace SmuckoDome.App.Lobby
                     l.transform.localRotation = face;
                 _laneT[k] = l;
             }
+            CasinoRoom.Neon(Mroot, "CROSS THE STREET", new Vec3(-0.34f, 2.3f, 0), 56, new Rgba(1.0f, 0.75f, 0.3f), 90f);   // (cross.gd:198)
             BuildLed(new Vec3(-0.33f, 1.93f, 0), 1.5f, 0.26f);   // (cross.gd:199)
         }
 

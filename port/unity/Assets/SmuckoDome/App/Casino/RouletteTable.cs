@@ -186,6 +186,95 @@ namespace SmuckoDome.App.Lobby
             }
             for (int i = 0; i < Cons; i++)
                 Console(i);
+            if (Bld.Draws)
+                BuildWheel();
+        }
+
+        // ------------------------------------------------------------------ the wheel (client view)
+
+        UnityEngine.Transform? _wheel, _ball;
+        double _wheelA, _w0;
+
+        static Vec3 WheelAt => L.At(CasinoRoom.Wheel + new Vec3(0, CasinoRoom.PlatformH, 0));
+
+        /// <summary>roulette.gd:327-357 _wheel_look / _build_wheel: the placeholder wheel on the platform (origin = the wheel
+        /// centre on the platform top; pocket k of ORDER at angle TAU*k/N counter-clockwise from +X, its number by the rim)
+        /// and the ball.</summary>
+        void BuildWheel()
+        {
+            var w = new UnityEngine.GameObject("RouletteWheel").transform;
+            w.SetParent(Root, false);
+            w.localPosition = GdSpace.ToUnity(WheelAt);
+            float wr = CasinoRoom.WheelR;
+            Bld.Cyl(w, wr, 0.18, new Vec3(0, 0.09f, 0), new Rgba(0.35f, 0.2f, 0.1f), default, false);
+            Bld.Cyl(w, wr * 0.55, 0.22, new Vec3(0, 0.11f, 0), CasinoRoom.Brass, default, false);
+            Bld.Cyl(w, 0.12, 0.6, new Vec3(0, 0.3f, 0), CasinoRoom.Brass, default, false);
+            int nn = R.Order.Length;
+            for (int k = 0; k < nn; k++)
+            {
+                int n = R.Order[k];
+                double a = Math.PI * 2 * k / nn;
+                var dir = new Vec3((float)Math.Cos(a), 0, (float)Math.Sin(a));
+                var col = n == 0 ? new Rgba(0.1f, 0.55f, 0.25f) : (R.IsRed(n) ? new Rgba(0.75f, 0.1f, 0.1f) : new Rgba(0.1f, 0.1f, 0.12f));
+                float deg = (float)(a * 180.0 / Math.PI);
+                Bld.Box(w, new Vec3(0.55f, 0.06f, (float)(Math.PI * 2 * wr * 0.8 / nn - 0.03)), dir * wr * 0.78f + new Vec3(0, 0.2f, 0), col, new Vec3(0, -deg, 0), false);
+                double ad = a + Math.PI / nn;
+                Bld.Box(w, new Vec3(0.5f, 0.1f, 0.03f), new Vec3((float)Math.Cos(ad), 0, (float)Math.Sin(ad)) * wr * 0.78f + new Vec3(0, 0.24f, 0), CasinoRoom.Brass,
+                    new Vec3(0, (float)(-ad * 180.0 / Math.PI), 0), false);
+                var l = Bld.LabelText(w, n.ToString(System.Globalization.CultureInfo.InvariantCulture), dir * wr * 0.95f + new Vec3(0, 0.25f, 0), 40, new Rgba(1, 1, 0.9f), false, 0.006);
+                if (l != null)
+                    l.transform.localRotation = Bld.EulerDeg(new Vec3(-90f, -deg + 90f, 0));   // (lying flat, reading from the rim)
+            }
+            _wheel = w;
+            var b = SmuckoDome.Game.World.Mats.Prim(UnityEngine.PrimitiveType.Sphere);
+            UnityEngine.Object.DestroyImmediate(b.GetComponent<UnityEngine.Collider>());
+            b.name = "RouletteBall";
+            b.transform.SetParent(Root, false);
+            b.transform.localScale = UnityEngine.Vector3.one * 0.26f;
+            SmuckoDome.Game.World.Mats.SetColor(b.GetComponent<UnityEngine.Renderer>(), new UnityEngine.Color(0.97f, 0.97f, 0.95f));
+            _ball = b.transform;
+            WheelFrame(0.0);
+        }
+
+        static double Smooth(double a, double b, double x)
+        {
+            double t = Math.Clamp((x - a) / (b - a), 0.0, 1.0);
+            return t * t * (3.0 - 2.0 * t);
+        }
+
+        /// <summary>roulette.gd:607-637 _process: the wheel turns (three turns easing out over a spin, slowly otherwise); the
+        /// ball runs the other way round the rim, spirals in and drops into its pocket; between spins it sits in the last
+        /// number's pocket (on the rim before the first).</summary>
+        void WheelFrame(double dt)
+        {
+            if (_wheel == null || _ball == null)
+                return;
+            float wr = CasinoRoom.WheelR;
+            int nn = R.Order.Length;
+            double ballA = 0.0, ballR = wr * 0.92, ballY = 0.35;
+            if (SpinT >= 0.0)
+            {
+                double u = Math.Clamp(SpinT / (R.SpinTime - 0.5), 0.0, 1.0);
+                double ease = 1.0 - Math.Pow(1.0 - u, 3.0);
+                _wheelA = _w0 + ease * Math.PI * 2 * 3.0;
+                double k = Array.IndexOf(R.Order, SpinPocket);
+                ballA = _wheelA + Math.PI * 2 * k / nn - (1.0 - ease) * Math.PI * 2 * 7.0;
+                ballR = wr * 0.92 + (wr * 0.78 - wr * 0.92) * Smooth(0.6, 0.95, u);
+                ballY = 0.35 + Math.Abs(Math.Sin(u * 40.0)) * 0.12 * Smooth(0.55, 0.75, u) * (1.0 - Smooth(0.85, 1.0, u));
+            }
+            else
+            {
+                _wheelA += dt * 0.15;
+                int last = (int)I(Cs.Get("n", (long)SpinPocket));
+                double k = Array.IndexOf(R.Order, Math.Max(0, last));
+                ballA = _wheelA + Math.PI * 2 * k / nn;
+                bool any = (int)I(Cs.Get("n", -1L)) >= 0;
+                ballR = any ? wr * 0.78 : wr * 0.92;
+                if (!any)
+                    ballA = 0.0;
+            }
+            _wheel.localRotation = Bld.EulerDeg(new Vec3(0, (float)(-_wheelA * 180.0 / Math.PI), 0));
+            _ball.localPosition = GdSpace.ToUnity(WheelAt + new Vec3((float)Math.Cos(ballA), 0, (float)Math.Sin(ballA)) * (float)ballR + new Vec3(0, (float)ballY, 0));
         }
 
         /// <summary>roulette.gd:206-265 _console.</summary>
@@ -499,6 +588,7 @@ namespace SmuckoDome.App.Lobby
                     break;
                 case "_c_spin":
                     SpinT = 0.0;
+                    _w0 = _wheelA;
                     SpinPocket = (int)I(a[0]);
                     SpinsSeen++;
                     if (!Casino.Game.Roster.Dedicated)
@@ -515,6 +605,7 @@ namespace SmuckoDome.App.Lobby
                 if (SpinT > R.SpinTime + R.ShowTime)
                     SpinT = -1.0;
             }
+            WheelFrame(dt);
             DrawLeds();
         }
 

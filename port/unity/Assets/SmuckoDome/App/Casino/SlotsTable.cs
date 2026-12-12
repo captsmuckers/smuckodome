@@ -96,8 +96,14 @@ namespace SmuckoDome.App.Lobby
                 Mc.Add(new MachineView());
             }
             if (Bld.Draws)
+            {
                 BuildLooks();
+                _jpT = WorldText.Of(CasinoRoom.Neon(Root, "JACKPOT " + ChipsRules.Fmt(JpShown), L.At(new Vec3(-L.Half.X + 0.2f, 2.5f, CasinoRoom.SlotMid)), 44,
+                    new Rgba(1, 0.85f, 0.2f), 90f));   // (slots.gd:153 _jp_l, its number from _c_jp)
+            }
         }
+
+        WorldText? _jpT;
 
         public static Vec3 DeskN() => new Vec3((float)Math.Sin(Tilt * Math.PI / 180.0), (float)Math.Cos(Tilt * Math.PI / 180.0), 0);
         /// <summary>Along the desk, toward the player.</summary>

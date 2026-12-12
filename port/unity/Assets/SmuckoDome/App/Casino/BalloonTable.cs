@@ -146,6 +146,7 @@ namespace SmuckoDome.App.Lobby
                 Bld.Box(Root, new Vec3(4.2f, 1.2f, 0.1f), L.At(new Vec3(CasinoRoom.Balloon.X, 5.1f, wz)), new Rgba(0.06f, 0.04f, 0.08f), default, false);
                 _boardT = Bld.LabelText(Root, BoardText, L.At(new Vec3(CasinoRoom.Balloon.X, 5.1f, wz - 0.07f)), 120, BoardCol, false, 0.0068, 0, null,
                     180.0, false);
+                CasinoRoom.Neon(Root, "BALLOON POP", L.At(new Vec3(CasinoRoom.Balloon.X, 6.4f, wz - 0.02f)), 100, new Rgba(1.0f, 0.45f, 0.7f), 180f);   // (balloon.gd:535)
             }
         }
 

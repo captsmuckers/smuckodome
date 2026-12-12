@@ -78,6 +78,7 @@ namespace SmuckoDome.App.Lobby
         public override void ClientTick(double dt)
         {
             _cl += dt;
+            SyncChips(dt);
             _ledT -= dt;
             if (_ledT <= 0.0)
             {

@@ -137,22 +137,75 @@ namespace SmuckoDome.App.Lobby
                     rl.transform.localRotation = face;
                 _ridingT.Add(rl);
             }
-            // the wheel: a backboard, a disc that turns (a mark on SMUCK, slot 0, so the turn shows) and the flapper on top
+            // the wheel (wheel.gd:193 + 208-267 _placeholder): a root at the wheel turned to face +X when OUT > 0, the backboard,
+            // the disc (its coloured wedges, brass dividers and rim pegs, each wedge's multiplier and name, the hub) and
+            // the flapper on top. Built in the placeholder's own (Godot) frame, so the disc turns as Godot's does.
             var w = L.At(CasinoRoom.Spin);
-            Bld.Box(Root, new Vec3(0.15f, 4.0f, 0.3f), w + new Vec3(-Out * 0.1f, 0, 0), CasinoRoom.Panel, default, false);
+            var root = new GameObject("BigSpin").transform;
+            root.SetParent(Root, false);
+            root.localPosition = w.ToUnity();
+            root.localRotation = Bld.EulerDeg(new Vec3(0, Out > 0f ? 180f : 0f, 0));
+            Bld.Box(root, new Vec3(0.15f, 4.0f, 0.3f), new Vec3(0.1f, 0, 0), CasinoRoom.Panel, default, false);
             var disc = new GameObject("Disc").transform;
-            disc.SetParent(Root, false);
-            disc.localPosition = w.ToUnity();
-            Bld.Cyl(disc, CasinoRoom.SpinR, 0.12, new Vec3(Out * 0.1f, 0, 0), new Rgba(0.2f, 0.12f, 0.08f), new Vec3(0, 0, 90), false);
-            Bld.Box(disc, new Vec3(0.04f, CasinoRoom.SpinR * 0.5f, 0.25f), new Vec3(Out * 0.18f, CasinoRoom.SpinR * 0.7f, 0), SegCol[4], default, false);
-            Bld.Cyl(disc, 0.25, 0.2, new Vec3(Out * 0.2f, 0, 0), CasinoRoom.Brass, new Vec3(0, 0, 90), false);
+            disc.SetParent(root, false);
+            float sr = CasinoRoom.SpinR;
+            int nseg = Layout.Count;
+            Bld.Cyl(disc, sr, 0.12, new Vec3(-0.1f, 0, 0), new Rgba(0.2f, 0.12f, 0.08f), new Vec3(0, 0, 90), false);
+            float r0 = 0.42f, r1 = sr * 0.97f;
+            var mb = new SmuckoDome.Game.World.MeshBuilder();
+            for (int k = 0; k < nseg; k++)
+            {
+                var col = SegCol[Layout[k]];
+                for (int j = 0; j < 4; j++)   // 4 strips per slot so the rim is round
+                {
+                    double a0 = Math.PI * 2 * (k + j / 4.0) / nseg, a1 = Math.PI * 2 * (k + (j + 1) / 4.0) / nseg;
+                    Vec3 P(double a, float r) => new Vec3(-0.17f, (float)Math.Cos(a) * r, (float)Math.Sin(a) * r);
+                    var nrm = new Vec3(-1, 0, 0);
+                    int i0 = mb.Vertex(P(a0, r0), col, nrm), i1 = mb.Vertex(P(a0, r1), col, nrm), i2 = mb.Vertex(P(a1, r1), col, nrm), i3 = mb.Vertex(P(a1, r0), col, nrm);
+                    mb.Tri(i0, i1, i2);
+                    mb.Tri(i0, i2, i3);
+                }
+            }
+            mb.Commit(disc, "face");
+            for (int k = 0; k < nseg; k++)
+            {
+                double a = Math.PI * 2 * k / nseg;
+                var dir = new Vec3(0, (float)Math.Cos(a), (float)Math.Sin(a));
+                float ad = (float)(a * 180.0 / Math.PI);
+                Bld.Box(disc, new Vec3(0.03f, r1 - r0, 0.025f), new Vec3(-0.19f, 0, 0) + dir * (r0 + r1) * 0.5f, CasinoRoom.Brass, new Vec3(ad, 0, 0), false);   // (_on_face(a): a turn about x)
+                Bld.Cyl(disc, 0.03, 0.12, new Vec3(-0.24f, 0, 0) + dir * (sr - 0.04f), CasinoRoom.Brass, new Vec3(0, 0, 90), false);
+                int sg = Layout[k];
+                double mid = Math.PI * 2 * (k + 0.5) / nseg;
+                var mdir = new Vec3(0, (float)Math.Cos(mid), (float)Math.Sin(mid));
+                var ink = sg == 0 ? new Rgba(0.1f, 0.05f, 0.05f) : new Rgba(1, 1, 0.96f);
+                bool big = W.SegNames[sg].Length > 3;
+                FaceLabel(disc, W.SegMults[sg] + "x", mdir * (big ? 0.66f : 0.72f) * sr, mid, big ? 0.15 : 0.2, ink);
+                if (big)
+                    FaceLabel(disc, W.SegNames[sg], mdir * 0.87f * sr, mid, 0.085, ink);
+            }
+            Bld.Cyl(disc, 0.45, 0.06, new Vec3(-0.2f, 0, 0), CasinoRoom.Panel, new Vec3(0, 0, 90), false);
+            Bld.Cyl(disc, 0.25, 0.2, new Vec3(-0.2f, 0, 0), CasinoRoom.Brass, new Vec3(0, 0, 90), false);
+            Bld.Box(root, new Vec3(0.2f, 0.3f, 0.08f), new Vec3(-0.3f, sr + 0.1f, 0), new Rgba(0.5f, 0.25f, 0.1f), default, false);   // the flapper
             Disc = disc;
-            Bld.Box(Root, new Vec3(0.08f, 0.3f, 0.2f), w + new Vec3(Out * 0.3f, CasinoRoom.SpinR + 0.1f, 0), new Rgba(0.5f, 0.25f, 0.1f), default, false);   // the flapper
             // the marquee board over the wheel and its name on it (wheel.gd:195-200)
             Bld.Box(Root, new Vec3(0.05f, 0.62f, 2.7f), L.At(CasinoRoom.Spin + new Vec3(Out * 0.25f, 2.1f, 0)), new Rgba(0.14f, 0.06f, 0.1f), default, false);
             Bld.Box(Root, new Vec3(0.04f, 0.7f, 2.8f), L.At(CasinoRoom.Spin + new Vec3(Out * 0.22f, 2.1f, 0)), CasinoRoom.Brass, default, false);
             Bld.LabelText(Root, "THE BIG SPIN", L.At(CasinoRoom.Spin + new Vec3(Out * 0.3f, 2.1f, 0)), 64, new Rgba(1, 0.9f, 0.55f), false, 0.0075, 10,
                 new Rgba(0.3f, 0.1f, 0.02f), Out > 0f ? 90.0 : -90.0, false);
+        }
+
+        /// <summary>wheel.gd:270-277 _face_label: text lying on the face, upright (reading left to right) when its slot is under
+        /// the flapper; em = the letters' height in metres.</summary>
+        static void FaceLabel(Transform disc, string text, Vec3 at, double a, double em, Rgba ink)
+        {
+            var l = Bld.LabelText(disc, text, new Vec3(-0.21f, 0, 0) + at, 48, ink, false, em / 48.0, ink.R * 0.299f + ink.G * 0.587f + ink.B * 0.114f < 0.5f ? 0 : 10,
+                new Rgba(0.15f, 0.05f, 0.05f), 0.0, false);
+            if (l == null)
+                return;
+            float sa = (float)Math.Sin(a), ca = (float)Math.Cos(a);
+            // Godot Basis(x = (0, -sin a, cos a), y = (0, cos a, sin a), z = (-1, 0, 0)) as a rotation (rows = the axes' images)
+            var m = new System.Numerics.Matrix4x4(0, -sa, ca, 0, 0, ca, sa, 0, -1, 0, 0, 0, 0, 0, 0, 1);
+            l.transform.localRotation = Quat.CreateFromRotationMatrix(m).ToUnity();
         }
 
         /// <summary>The drawn "my chips" line under each segment button (null where nothing draws).</summary>
@@ -464,7 +517,7 @@ namespace SmuckoDome.App.Lobby
                     SpinT = -1.0;
             }
             if (Disc != null)
-                Disc.localRotation = Quat.CreateFromAxisAngle(Vec3.UnitX, -(float)ShownAngle).ToUnity();
+                Disc.localRotation = Bld.EulerDeg(new Vec3((float)(-ShownAngle * 180.0 / Math.PI), 0, 0));   // (wheel.gd:507 rotation.x = -a: the segment at a sits under the flapper)
             for (int k = 0; k < _ridingT.Count; k++)   // (wheel.gd:508-511)
                 if (_ridingT[k] is WText rt)
                 {
