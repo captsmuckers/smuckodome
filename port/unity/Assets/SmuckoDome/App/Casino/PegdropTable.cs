@@ -120,12 +120,29 @@ namespace SmuckoDome.App.Lobby
                 Bld.Collider(Root, new Vec3(0.15f, h + 1.0f, Depth + 0.2f), new Vec3(c.X + s * (w * 0.5f + 0.075f), (h + 1.0f) * 0.5f + c.Y, bz));
             if (Bld.Draws)
             {
+                // pegdrop.gd:418-457 _look (origin = the bottom centre of the board): the back, the glass front the pays sit on,
+                // the brass sides and dropper rail, the slots' floors and dividers, the name in neon, the pegs
                 Bld.Box(Root, new Vec3(w + 0.4f, h + 0.6f, 0.06f), c + new Vec3(0, (h + 0.6f) * 0.5f, -Depth * 0.5f - 0.05f), new Rgba(0.2f, 0.12f, 0.25f), default, false);
-                for (int k = 0; k < 7; k++)   // pegdrop.gd:429-434: each slot's pay over it, on the glass
+                Bld.Box(Root, new Vec3(w + 0.4f, h + 0.6f, 0.03f), c + new Vec3(0, (h + 0.6f) * 0.5f, Depth * 0.5f + 0.05f), new Rgba(0.8f, 0.9f, 1.0f, 0.07f), default, false);
+                foreach (float s in new[] { -1f, 1f })
+                    Bld.Box(Root, new Vec3(0.15f, h + 0.6f, Depth + 0.2f), c + new Vec3(s * (w * 0.5f + 0.075f), (h + 0.6f) * 0.5f, 0), CasinoRoom.Brass, default, false);
+                Bld.Box(Root, new Vec3(w + 0.4f, 0.12f, Depth + 0.2f), c + new Vec3(0, (float)(P.EntryV + P.BallR + 0.12), 0), CasinoRoom.Brass, default, false);   // the dropper rail
+                for (int k = 0; k < 7; k++)   // pegdrop.gd:429-434: each slot's floor, and its pay over it, on the glass
                 {
                     float x = -w * 0.5f + (k + 0.5f) * w / 7.0f;
                     var col = P.Pays[k] == 10 ? new Rgba(1, 0.85f, 0.2f) : (P.Pays[k] > 0 ? new Rgba(0.5f, 0.9f, 0.5f) : new Rgba(0.5f, 0.5f, 0.55f));
+                    Bld.Box(Root, new Vec3(w / 7.0f - 0.1f, 0.03f, Depth), c + new Vec3(x, 0.02f, 0), col, default, false);
                     Bld.LabelText(Root, P.Pays[k] + "x", c + new Vec3(x, (float)P.SlotH + 0.25f, Depth * 0.5f + 0.09f), 48, col.Lightened(0.3), false, 0.008);
+                }
+                for (int k = 1; k < 7; k++)
+                    Bld.Box(Root, new Vec3((float)P.DivR * 2f, (float)P.SlotH, Depth), c + new Vec3(-w * 0.5f + k * w / 7.0f, (float)P.SlotH * 0.5f, 0), new Rgba(0.9f, 0.9f, 0.95f), default, false);
+                CasinoRoom.Neon(Root, "PEG DROP", c + new Vec3(0, h + 0.2f, Depth * 0.5f + 0.1f), 70, new Rgba(1, 0.4f, 0.7f));
+                foreach (var pg in P.Pegs())
+                {
+                    var peg = Bld.Cyl(Root, P.PegR, Depth, c + new Vec3(-w * 0.5f + pg.X, pg.Y, 0), new Rgba(0.95f, 0.4f, 0.5f), new Vec3(90, 0, 0), false);
+                    var pr = peg.GetComponent<UnityEngine.Renderer>();
+                    if (pr != null)
+                        pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 }
             }
             BuildStand();
