@@ -165,6 +165,9 @@ namespace SmuckoDome.Modes.TowerWars
             if (M == null)
                 return d;
             SlotsIn();
+            // (mode.pname_of: TltwRules.PnameOf reads M.Names, which nothing filled, so every person's yard read SOMEONE'S)
+            if (pid > 0)
+                M.Names[pid] = PNameOf(pid);
             int tt = TltwRules.SpawnData(M, pid);
             SlotsOut();
             d.Values["team"] = (long)tt;
