@@ -75,8 +75,17 @@ namespace SmuckoDome.Modes.LunchWars
         public LunchHudModel Rebuild()
         {
             string hover = M.Btns is SmuckoDome.Game.WorldButtons.WorldButtonsNode wb ? wb.LocalHover : "";
-            Model = LunchHudModel.Build(M.R?.Cs, M.Game.Net.MyId, See(), SmuckoDome.Game.Input.InputDevices.UsingPad, hover,
-                0, false, pid => M.R != null ? M.R.PnameOf(pid) : "");
+            var w = See();
+            // the Tab board's names: the body's name first (a client has no bot slots, so PnameOf says "a bot" for a slot bot)
+            string NameOf(int pid)
+            {
+                foreach (var k in w.Kids)
+                    if (k.Pid == pid && k.Name != "")
+                        return k.Name;
+                return M.R != null ? M.R.PnameOf(pid) : "";
+            }
+            Model = LunchHudModel.Build(M.R?.Cs, M.Game.Net.MyId, w, SmuckoDome.Game.Input.InputDevices.UsingPad, hover,
+                0, false, NameOf);
             if (M.Shop.Open && M.R?.Cs != null)
                 M.Shop.Refresh(M.R.Cs, M.Game.Net.MyId, SmuckoDome.Game.Input.InputDevices.UsingPad);
             Version++;
