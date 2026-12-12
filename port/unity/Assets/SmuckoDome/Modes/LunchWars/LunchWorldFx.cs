@@ -74,6 +74,14 @@ namespace SmuckoDome.Modes.LunchWars
         readonly List<(GameObject Go, double Born, int K)> _pings = new List<(GameObject, double, int)>();
         /// <summary>(labs) the pings shown now (kind 0 GO, 1 DEFEND, 2 HERE, 3 ON MY WAY).</summary>
         public int PingsLive => _pings.Count;
+        /// <summary>The live pings for the minimap (where, kind, age in seconds).</summary>
+        public IEnumerable<(Vec3 At, int K, double Age)> PingList()
+        {
+            double now = Now;
+            foreach (var (go, born, k) in _pings)
+                if (go != null)
+                    yield return (go.transform.position.ToGd(), k, now - born);
+        }
 
         /// <summary>lunch_ui.gd 861-873 _ping's spot (pure): the ground under the crosshair (the camera ray to y = 0 when
         /// it looks down, else 20 m ahead on the flat), at most 60 m from you.</summary>

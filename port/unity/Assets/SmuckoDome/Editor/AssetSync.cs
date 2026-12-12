@@ -26,6 +26,8 @@ namespace SmuckoDome.Editor
         public const string ModelsDest = "Assets/External/Resources/Models";
         /// <summary>The playing-card atlas (CAS-36).</summary>
         public const string CardsDest = "Assets/External/Resources/Cards";
+        /// <summary>UI pictures from the Godot ui/ tree (Lunch Wars' icons).</summary>
+        public const string UiDest = "Assets/External/Resources/UI";
 
         static AssetSync()
         {
@@ -94,6 +96,12 @@ namespace SmuckoDome.Editor
                     copied += Copy(f, to);
                     copied += MarkImport(to + ".meta");
                 }
+            // Lunch Wars' item / ability icons (ui/lunch/*.png, LW-34..37: the HUD's squares; Resources/UI/lunch/<key>).
+            string icons = Path.Combine(root, "ui", "lunch");
+            string idest = Path.GetFullPath(Path.Combine(Application.dataPath, "..", UiDest, "lunch"));
+            if (Directory.Exists(icons))
+                foreach (var f in SortedFiles(icons, "*.png"))
+                    copied += Copy(f, Path.Combine(idest, Path.GetFileName(f)));
             // The card atlas (CAS-36: Lobby.Card cuts each suit's face and the back out of it).
             string atlas = Path.Combine(root, "games", "blackjack", "cards.png");
             if (File.Exists(atlas))

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace SmuckoDome.Game.UI
@@ -55,6 +56,7 @@ namespace SmuckoDome.Game.UI
         public readonly VisualElement Root = new VisualElement { name = "modepanels" };
         readonly List<(ModeHudPanel P, VisualElement E)> _on = new List<(ModeHudPanel, VisualElement)>();
         object? _for;
+        float _w, _h;
 
         public ModePanels()
         {
@@ -75,6 +77,7 @@ namespace SmuckoDome.Game.UI
                 return;
             Unmount();
             _for = m;
+            _w = _h = 0f;
             if (mode == null)
                 return;
             foreach (var p in mode.HudPanels())
@@ -99,6 +102,16 @@ namespace SmuckoDome.Game.UI
         /// <summary>Per frame: each panel shown when the HUD is (on) and it wants to be, then painted.</summary>
         public void Tick(bool on)
         {
+            // In a drawn panel: the anchors as pixels of the screen's own size (percent edges don't resolve vertically on
+            // the runtime root); a batch test keeps the percent styles.
+            var vt = Root.panel?.visualTree;
+            if (vt != null && vt.layout.width > 0f && vt.layout.height > 0f && (vt.layout.width != _w || vt.layout.height != _h))
+            {
+                _w = vt.layout.width;
+                _h = vt.layout.height;
+                foreach (var (p, e) in _on)
+                    PlacePx(e, p.At, _w, _h);
+            }
             foreach (var (p, e) in _on)
             {
                 bool show = on && (p.Shown?.Invoke() ?? true);
@@ -154,6 +167,21 @@ namespace SmuckoDome.Game.UI
                         return true;
                 return false;
             }
+        }
+
+        /// <summary>The anchors as pixels of a w x h screen.</summary>
+        public static void PlacePx(VisualElement e, HudAnchor a, float w, float h)
+        {
+            var s = e.style;
+            float l = a.L * w + a.OL, r = a.R * w + a.OR, t = a.T * h + a.OT, b = a.B * h + a.OB;
+            s.position = Position.Absolute;
+            s.left = l;
+            s.top = t;
+            s.width = Mathf.Max(0f, r - l);
+            s.height = Mathf.Max(0f, b - t);
+            s.right = StyleKeyword.Auto;
+            s.bottom = StyleKeyword.Auto;
+            s.marginLeft = s.marginRight = s.marginTop = s.marginBottom = 0;
         }
 
         /// <summary>Godot's anchors + offsets as absolute UI Toolkit position: percent edges, pixel margins.</summary>

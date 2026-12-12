@@ -70,6 +70,16 @@ namespace SmuckoDome.Modes.LunchWars
         public LunchFeel? Feel;
         /// <summary>Shots, ground zones and coin pops (LunchWorldFx; null on a dedicated server).</summary>
         public LunchWorldFx? WorldFx;
+        /// <summary>LW-34..37: the HUD panels' model, keys and views (lunch_ui.gd), on a window that draws.</summary>
+        public LunchHud? HudView;
+
+        /// <summary>The Lunch Wars HUD on the mode panel API (UiRoot mounts them while this mode is active).</summary>
+        public override IReadOnlyList<SmuckoDome.Game.UI.ModeHudPanel> HudPanels() => HudView != null ? HudView.Panels() : base.HudPanels();
+        /// <summary>lunch_ui.gd 296: the prompt pill stacks up from the bottom group (-176).</summary>
+        public override float PromptLift => 176f;
+
+        /// <summary>The toys this window knows (the host's own; a client's streamed ones).</summary>
+        public IEnumerable<int> ToyIds() => Game.IsServer ? R.Toys.Keys() : ToyHp.Keys();
         static readonly Rgba Hedge = new Rgba(0.2f, 0.45f, 0.18f);
         static readonly Rgba Gravel = new Rgba(0.5f, 0.47f, 0.42f);
         static readonly Rgba[] SendColors =
@@ -102,6 +112,7 @@ namespace SmuckoDome.Modes.LunchWars
             {
                 Feel = LunchFeel.Attach(this);   // (LW-32 / 33: the combat feel, every window)
                 WorldFx = LunchWorldFx.Attach(this);   // (LW-38: shots, zones, coins)
+                HudView = LunchHud.Attach(this);   // (LW-34..37: the HUD panels, mounted through HudPanels)
             }
         }
 
