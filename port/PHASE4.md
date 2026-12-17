@@ -3269,3 +3269,49 @@ cards), Unity mode, UI and feel about 4,500, tests about 1,500.
 
 New shared pieces this section adds to section 1: S-CBTN, S-MCAM, S-SEAT, S-GUARD and S-SUBLVL (casino); S-RTS-01/02
 and S-TIP-01 (Tower Wars); S-BLD-MESH, S-BLD-LIGHT, S-CAM-VEH and S-VEH-PRED (kart); S-NET-STREAM (Lunch Wars).
+
+## 7. Visual audit (VM, 2026-12-11)
+
+How it was run: the Linux player build (`unity-first-open` after 7854f339) under Xvfb. For each registered mode there
+was a dedicated server, one windowed `--bot` client joined over the network (the realistic client path, 1280x720),
+and two headless `--bot` clients. Each run took 2-3 `--shot` pictures mid-match. The casino used `--casino-smoke`
+and Lunch Wars' Tab board used `--lunch-board`. The pictures and logs are in
+`~/Projects/smuckodome-shots/vm_shots/audit/` (`<mode>_N.png`, `logs/<mode>_{server,client,bot1,bot2}.log`). There
+were no exceptions in any mode's log after the fixes below. The first pass, against a stale server build, logged
+`dropped a bad message 2` on every client: rebuild both players together.
+
+**Fixed in this pass** (one commit each): the kart dash mast on a joined client (a778b3b9); slot-bot names on the
+Lunch Wars Tab board (704966b3); `-1` on results-card rows (da60a0b5); announcements drawn over the title and clock in
+every mode, because the UI root was 0 px tall (5ce80171); raw `{move}` / `{drive}` / `READY [{vote}]` tokens on the
+pre-match screen (26ffedb2); Big Rick's course label clipped by its bar (963b4a66); TLTW yards reading SOMEONE'S
+YARD (6f293da2); magenta casino confetti (61489ba4); a casino client NRE when aiming at a machine (657b6e84).
+
+**Open items** (one line each: mode | what is wrong | owner). PC-ok = UI / data that stays clear of S-BLD and movers.
+
+| # | Mode | What is wrong | Owner |
+| --- | --- | --- | --- |
+| 1 | all | Every `Build.model` prop is a tinted box: only `characters` and `wear` are imported (48 of Godot's ~470 .glb). It is the biggest visual gap (trees, furniture, the toy rack, karts, the casino décor). It is placeholder by design (BLD-05) until the art redesign. | VM |
+| 2 | all IMGUI HUDs | The default-skin IMGUI text is small and grey with no rim, so it can't be read against the sky. This covers the Paintball top line and the PAINT / MARKER corners, Sentai's CITY DOWN / GROW board, Deadline's corners, Artillery's WIND line, and the Siege lines. Move them onto the UiStyle text (HudScreen's rimmed labels). | PC-ok |
+| 3 | all round modes | Top-left status lines (ROUND x of 3, Rounds:, Points:, IT:) are lines on the screen. Godot has them too, but the owner's rule says info goes on objects or the Tab card. This is a design call. | PC-ok |
+| 4 | Siege | Instruction lines under the bars ("BUILD YOUR HUT · 6 s", "SIEGE · knock their tower down") and a role line at the bottom ("RED · BUILDER"): the owner's no-instruction-lines rule. | PC-ok |
+| 5 | Driveway Hockey | The top-left lines show two contradicting scores ("RED 0 BLUE 0" and "RED 1 - 0 BLUE"). | PC-ok |
+| 6 | Kart | The chase camera has no collision: it sits behind or inside the alley walls and fences, and the kart is hidden (kart_2). | VM |
+| 7 | Yard / casino | The third-person camera sometimes pulls in to the back of the head, which fills the screen (lobby_3, casino_v2_1/2/4). | VM |
+| 8 | Sentai | The camera ends up inside the giant kaiju / robot spheres, so the whole screen is one colour (sentai_2/3). The call-out words ("ORANGE THUNDER!!", "ORANGE!", "WHITE SPLASH!!") draw on top of each other. | VM |
+| 9 | Prop Hunt | `--bot` clients stand still and never disguise, so hiders stay people all round (status: 0-1 moving). Core PhBots exists, but the net-bot path doesn't seem to reach it. | VM |
+| 10 | LTW | There is no HUD at all: gold, lives, the build bar and the send cards (TW UI cards, 6.3). The `--bot` client lanes stay empty (no towers in 50 s). | PC-ok (HUD) / VM (bots) |
+| 11 | TLTW | There is no HUD either. The two-line SOLD lane labels overlap the neighbour's label. The `--bot` client yards don't build. | PC-ok (HUD) / VM (bots) |
+| 12 | results card | The IMGUI placeholder card is see-through, so the yard's world signs (SMUCKODOME, CHAMPION, LOSER) read through it. It needs the real results_card.gd (S-UI-RES). | PC-ok |
+| 13 | Floor Is Lava | The lava is a flat yellow plane, not Godot's lava look. One shot has the camera inside a floor block. The bots topped out at floor 2 and the match ended in ~35 s. | VM |
+| 14 | Fire Wars | The fire is plain orange spheres. The "BLUE SIDE" floor lettering reads mirrored from the red side: check it against Godot's orientation. | VM |
+| 15 | Deadline | The HUD says ROUND 0 through the buy phase. The level is all grey boxes. | VM |
+| 16 | Artillery | The top line says ROUND 0. A pale see-through band crosses the island's base below the sea line. | VM |
+| 17 | Elevator | The camera is far off and static, so the players are tiny (elevator_1-3). Compare it with Godot's shaft camera. | VM |
+| 18 | pre-match | The SETTINGS tab label wraps ("SETTING / S"). A world sign shows through the top bar (BACK ALLEY 500). | PC-ok |
+| 19 | casino | A bot body floats near the ceiling over the Rec Room (casino_v2_3). It could be the smoke's teleport or a balloon, so it needs a check. | VM |
+| 20 | server build | Every mode logs "Trying to access a shader but no shaders were included" once: the dedicated server still builds visuals (Mats). | VM |
+| 21 | all | The adult theme isn't applied yet (TOY RACK, kids' yard text). This follows Godot and is the owner's 12-05 rule. | VM |
+
+Modes with nothing beyond the shared items above: Sprinkler Jump, Patio Panic, Bucket Brigade, Driveway Avalanche,
+Yard Sale, Fuse Box, Lawn Chairs, Tug of War, Duct Tape Bridge, Yoga Ball Sumo, Mow Your Stripes, Grandma's Nap,
+Cookout Line, Big Rick, Critter Court, Lunch Wars.
