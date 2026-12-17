@@ -58,7 +58,7 @@ namespace SmuckoDome.Modes.Firefighters
         public Vec3? ReticleAt;
         GameObject? _reticle;
         readonly Dictionary<int, GameObject> _bottles = new Dictionary<int, GameObject>();
-        readonly Dictionary<int, GameObject> _flames = new Dictionary<int, GameObject>();
+        readonly Dictionary<int, FireFx> _flames = new Dictionary<int, FireFx>();
         readonly Dictionary<int, LineRenderer> _streams = new Dictionary<int, LineRenderer>();
 
         void ConfigureNet()
@@ -218,20 +218,18 @@ namespace SmuckoDome.Modes.Firefighters
                     continue;
                 int hp = e.IsPuppet ? (e.NetFlags & 255) : (int)Math.Round(e.Health * 100.0);
                 int st = e.IsPuppet ? (e.NetFlags >> 8) : e.State;
-                if (e.Data.ContainsKey("fx"))
+                if (Build.Draws && e.Data.TryGetValue("fx", out var fxk) && fxk is string kind)
                 {
                     if (!_flames.TryGetValue(e.Eid, out var fl) || fl == null)
                     {
-                        fl = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Sphere);
-                        Destroy(fl.GetComponent<Collider>());
-                        fl.name = "flame";
-                        fl.transform.SetParent(e.transform, false);
-                        fl.GetComponent<Renderer>().material.color = new Color(1.0f, 0.5f, 0.1f);
+                        // prop.gd: the prop carries an fx.gd Fire at its data's fx_at
+                        var at = Vector3.zero;
+                        if (e.Data.TryGetValue("fx_at", out var fa) && fa is System.Collections.IList al && al.Count >= 3)
+                            at = new Vec3((float)SmuckoDome.Core.Gd.GdVar.Float(al[0]), (float)SmuckoDome.Core.Gd.GdVar.Float(al[1]), (float)SmuckoDome.Core.Gd.GdVar.Float(al[2])).ToUnity();
+                        fl = FireFx.Make(e.transform, kind, at);
                         _flames[e.Eid] = fl;
                     }
-                    float k = hp / 100f;
-                    fl.SetActive(k > 0.01f);
-                    fl.transform.localScale = Vector3.one * (0.3f + k * 1.2f);
+                    fl.Drive(kind == "wick" ? 1f : hp / 100f);
                 }
                 if (e.Data.TryGetValue("tool", out var tl) && tl as string == "hose")
                 {
