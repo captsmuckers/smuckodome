@@ -133,6 +133,87 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>P4-TW-28: the race pick card on real clients, both modes. While the pick runs the card is up with every
+        /// race's gadgets (LTW 5 a race; TLTW's backyard set 4) and RANDOM last; focus wraps; a lock-in reaches the server
+        /// and comes back as LOCKED IN with my chip on that card; a second lock is ignored; a RANDOM pick shows on the
+        /// RANDOM card (its race stays hidden until the pick ends). LabPort +15.</summary>
+        [UnityTest]
+        public IEnumerator RaceCards()
+        {
+            var kids = new List<SessionPeer>();
+            var d = new GdDict<string, object?>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(15), dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("ltw");
+                yield return srv.UntilTicks(() => gs.Mode is LtwMode, 10, "the ltw mode");
+                var m = (LtwMode)gs.Mode!;
+                var cl = DeadlineLabTests.Join(LabPort.At(15), "Picker", kids);
+                var cl2 = DeadlineLabTests.Join(LabPort.At(15), "Gambler", kids);
+                int cid = 0;
+                yield return srv.UntilTicks(() => (cid = PidOf(srv, "Picker")) != 0 && cl.Session.Mode is LtwMode c0 && c0.RaceCard != null && c0.RaceCard.Shown
+                    && cl2.Session.Mode is LtwMode c2 && c2.RaceCard!.Shown, 30, "the race card up on both clients");
+                var c = (LtwMode)cl.Session.Mode!;
+                var g2 = (LtwMode)cl2.Session.Mode!;
+                var rc = c.RaceCard!;
+                Assert.AreEqual(Races.N + 1, rc.Cards, "every race + RANDOM");
+                Assert.AreEqual(5, rc.Towers[0].Count);
+                Assert.AreEqual((string)LtwTables.Towers[LtwRules.KindFor(1, 0)]["name"]!, rc.Towers[1][0].Name);
+                rc.Focus = 0;
+                rc.Move(-1);
+                Assert.AreEqual(Races.N, rc.Focus, "focus wraps to RANDOM");
+                Assert.AreEqual("?", rc.Strip()[2].Name, "RANDOM's strip");
+                rc.Move(1);
+                rc.Lock(3);
+                g2.RaceCard!.Lock(g2.RaceCard.Cards - 1);   // RANDOM
+                yield return srv.UntilTicks(() => rc.Locked == 3 && rc.Picks.Exists(p => p.Name == "Picker" && p.Race == 3), 10, "LOCKED IN, my chip on card 3");
+                Assert.AreEqual("LOCKED IN", rc.KeysLine);
+                rc.Lock(1);
+                Assert.AreEqual(1, rc.ChosenLog.Count, "a second lock is ignored");
+                yield return srv.WaitTicks(0.5);
+                Assert.IsTrue(rc.Picks.Exists(p => p.Name == "Gambler" && p.Race == Races.Random), "a RANDOM pick: its chip on RANDOM (the race stays hidden, _race_shown)");
+                Assert.AreEqual(Races.Random, g2.RaceCard.Locked, "and RANDOM is what Gambler sees locked");
+                d["ltw_picks"] = rc.Picks.Count;
+                m.SrvPick(1, 2);
+                yield return srv.UntilTicks(() => !m.M!.Picking, 25, "the pick over");
+                yield return srv.UntilTicks(() => !rc.Shown, 5, "the card gone");
+                Assert.AreEqual(3, m.M!.Lanes[LtwRules.LaneOfPid(m.M, cid)].Race, "the server has my race");
+                Debug.Log("PCLAB tw_race_card " + GdJson.Stringify(d));
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+            }
+            kids.Clear();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(16), dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("tltw");
+                yield return srv.UntilTicks(() => gs.Mode is TltwMode, 10, "the tltw mode");
+                var m = (TltwMode)gs.Mode!;
+                var cl = DeadlineLabTests.Join(LabPort.At(16), "Picker", kids);
+                int cid = 0;
+                yield return srv.UntilTicks(() => (cid = PidOf(srv, "Picker")) != 0 && cl.Session.Mode is TltwMode c0 && c0.RaceCard != null && c0.RaceCard.Shown, 30, "the TLTW race card up");
+                var c = (TltwMode)cl.Session.Mode!;
+                var rc = c.RaceCard!;
+                Assert.AreEqual(4, rc.Towers[0].Count, "the backyard set: 4");
+                StringAssert.StartsWith("Cheap blocker", rc.Towers[0][0].Tip, "TOWER_ROLE0, capitalised");
+                rc.Lock(2);
+                yield return srv.UntilTicks(() => rc.Locked == 2 && rc.Picks.Exists(p => p.Name == "Picker" && p.Race == 2), 10, "TLTW: LOCKED IN with my chip");
+                m.SrvPick(1, 0);
+                yield return srv.UntilTicks(() => !m.M!.Picking, 25, "the pick over");
+                Assert.AreEqual(2, TltwRules.SlotOfPid(m.M!, cid)!.Race);
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+            }
+        }
+
         [UnityTest]
         public IEnumerator LtwHud()
         {
@@ -172,7 +253,7 @@ namespace SmuckoDome.Tests.PlayMode
                 // the panels mount and paint
                 var mp = new ModePanels();
                 mp.Mount(c);
-                Assert.AreEqual(9, mp.Mounted.Count);
+                Assert.AreEqual(10, mp.Mounted.Count, "9 HUD panels + the race card");
                 foreach (var (p, e) in mp.Mounted)
                     p.Paint?.Invoke(e);
                 d["panels"] = string.Join(" ", System.Linq.Enumerable.Select(mp.Mounted, x => x.P.Id));

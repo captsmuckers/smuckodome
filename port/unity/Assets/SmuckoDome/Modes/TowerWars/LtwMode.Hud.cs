@@ -20,6 +20,8 @@ namespace SmuckoDome.Modes.TowerWars
     {
         public const int MANY_MAX = 64;   // line_tower_wars.gd:61
         public TwHud? TwUi;
+        /// <summary>The race pick card (P4-TW-28; null on a dedicated server).</summary>
+        public TwRaceCard? RaceCard;
         /// <summary>The HUD's client model (rebuilt every 0.1 s) and the view it last drew.</summary>
         public readonly LtwClient UiCl = new LtwClient();
         public GdDict<string, object?>? UiView;
@@ -30,7 +32,15 @@ namespace SmuckoDome.Modes.TowerWars
         readonly Dictionary<(int, int), (double At, double Secs)> _busyAt = new Dictionary<(int, int), (double, double)>();
         double _uiT;
 
-        public override IReadOnlyList<ModeHudPanel> HudPanels() => TwUi != null ? TwUi.Panels() : base.HudPanels();
+        public override IReadOnlyList<ModeHudPanel> HudPanels()
+        {
+            if (TwUi == null)
+                return base.HudPanels();
+            var o = new List<ModeHudPanel>(TwUi.Panels());
+            if (RaceCard != null)
+                o.Add(RaceCard.Panel());
+            return o;
+        }
 
         /// <summary>line_tower_wars.gd:2812-2830 (the HUD half): every window (not a dedicated server).</summary>
         void HudSetup()
@@ -42,6 +52,12 @@ namespace SmuckoDome.Modes.TowerWars
                 View = () => UiView,
                 Command = CmdLocal,
                 CursorOn = () => CursorMode,
+                KeysLive = () => UnityEngine.Application.isFocused && CPick < 0,
+            };
+            // line_tower_wars.gd:2846-2865: the race card (each race's five gadgets: name, role)
+            RaceCard = new TwRaceCard((r, s) => LtwRules.KindFor(r, s), k => (string)T.Towers[k]["name"]!, (r, s) => T.Role[LtwRules.KindFor(r, s)], r => Races.Slots)
+            {
+                Chosen = Pick,
                 KeysLive = () => UnityEngine.Application.isFocused,
             };
         }
@@ -114,10 +130,12 @@ namespace SmuckoDome.Modes.TowerWars
             if (TwUi == null)
                 return;
             TwUi.Tick(dt);
+            RaceCard?.Tick();   // (every frame: its keys are "pressed this frame")
             _uiT -= dt;
             if (_uiT > 0.0)
                 return;
             _uiT = 0.1;
+            RaceTick();
             if (Cl.Count == 0 || CPick >= 0)
             {
                 UiView = null;
@@ -134,6 +152,20 @@ namespace SmuckoDome.Modes.TowerWars
             UiView = LtwRules.View(UiCl, li, Game.PlayersByPeer.ContainsKey(Game.Net.MyId));
             foreach (var f in UiCl.Flashes)
                 TwUi.Flash(f);
+        }
+
+        /// <summary>line_tower_wars.gd:3255-3263: the race card while the pick runs: everyone's picks (bots' names without
+        /// "Bot "), my race, the seconds left (a spectator: hidden).</summary>
+        void RaceTick()
+        {
+            if (RaceCard == null)
+                return;
+            int li = MyLaneUi();
+            var picks = new List<(string, SmuckoDome.Core.Gd.Rgba, int)>();
+            for (int i = 0; i < Cl.Count; i++)
+                if (RaceOf(i) >= 0)
+                    picks.Add((Cl[i].Name.StartsWith("Bot ") ? Cl[i].Name.Substring(4) : Cl[i].Name, T.LaneColors[i % T.LaneColors.Length], RaceOf(i)));
+            RaceCard.Show(CPick >= 0 && li >= 0 ? CPick : -1, RaceOf(li), picks);
         }
 
         /// <summary>line_tower_wars.gd:2981-3013 _cmd_local: what a card action does.</summary>

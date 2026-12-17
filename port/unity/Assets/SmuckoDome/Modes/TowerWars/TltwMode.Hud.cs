@@ -19,6 +19,9 @@ namespace SmuckoDome.Modes.TowerWars
     public sealed partial class TltwMode
     {
         public TwHud? TwUi;
+        public TwRaceCard? RaceCard;
+        static readonly string[] Role0 = { "cheap blocker, hits drones", "slows everything near", "big damage, ground only", "bounces pests back" };   // :167 TOWER_ROLE0
+        static string Cap1(string t) => t == "" ? t : t.Substring(0, 1).ToUpperInvariant() + t.Substring(1);
         public readonly TltwClient UiCl = new TltwClient();
         public GdDict<string, object?>? UiView;
         public int UiSel = -1, UiPage, UiTPage, UiTier;
@@ -29,7 +32,15 @@ namespace SmuckoDome.Modes.TowerWars
         readonly Dictionary<int, (double At, double Secs, int B)> _busySeen = new Dictionary<int, (double, double, int)>();
         double _uiT, _occT;
 
-        public override IReadOnlyList<ModeHudPanel> HudPanels() => TwUi != null ? TwUi.Panels() : base.HudPanels();
+        public override IReadOnlyList<ModeHudPanel> HudPanels()
+        {
+            if (TwUi == null)
+                return base.HudPanels();
+            var o = new List<ModeHudPanel>(TwUi.Panels());
+            if (RaceCard != null)
+                o.Add(RaceCard.Panel());
+            return o;
+        }
 
         void HudSetup()
         {
@@ -40,6 +51,13 @@ namespace SmuckoDome.Modes.TowerWars
                 View = () => UiView,
                 Command = CmdLocal,
                 CursorOn = () => CursorMode,
+                KeysLive = () => UnityEngine.Application.isFocused && Cs.Pick < 0,
+            };
+            // team_line_tower_wars.gd:2645-2660: the race card (each race's gadgets: name, role)
+            RaceCard = new TwRaceCard((r, s) => TltwRules.KindFor(r, s), k => (string)T.Towers[k]["name"]!,
+                (r, s) => Cap1(r == 0 ? Role0[s] : Races.Towers[r - 1][s].Tip), TltwRules.RaceSlots)
+            {
+                Chosen = Pick,
                 KeysLive = () => UnityEngine.Application.isFocused,
             };
         }
@@ -137,6 +155,7 @@ namespace SmuckoDome.Modes.TowerWars
             if (TwUi == null)
                 return;
             TwUi.Tick(dt);
+            RaceCard?.Tick();   // (every frame: its keys are "pressed this frame")
             _occT -= dt;
             if (_occT <= 0.0)
             {
@@ -147,7 +166,7 @@ namespace SmuckoDome.Modes.TowerWars
             if (_uiT > 0.0)
                 return;
             _uiT = 0.1;
-            if (StatesSeen == 0 || Cs.Pick >= 0)
+            if (StatesSeen == 0)
             {
                 UiView = null;
                 return;
@@ -155,11 +174,38 @@ namespace SmuckoDome.Modes.TowerWars
             Game.PlayersByPeer.TryGetValue(Game.Net.MyId, out var me);
             if (me != null && !me.Valid)
                 me = null;
+            if (Cs.Pick >= 0)
+            {
+                FillUiClient(me);   // (the yards' races for the chips)
+                RaceTick();
+                UiView = null;
+                return;
+            }
+            RaceCard?.Show(-1, -1, System.Array.Empty<(string, SmuckoDome.Core.Gd.Rgba, int)>());
             if (UiSel >= 0 && !UiOcc.Has(UiSel))
                 UiSel = -1;
             FillUiClient(me);
             int laneAt = me != null ? G.LaneAt(me.Position.X) : -1;
             UiView = TltwRules.View(UiCl, laneAt);
+        }
+
+        /// <summary>team_line_tower_wars.gd 3175-3190: the race card while the pick runs (my race from my yard's row).</summary>
+        void RaceTick()
+        {
+            if (RaceCard == null)
+                return;
+            int myR = -1;
+            var picks = new List<(string, SmuckoDome.Core.Gd.Rgba, int)>();
+            if (UiCl.Cs.Lanes != null)
+                foreach (var kv in UiCl.Cs.Lanes)
+                {
+                    var row = kv.Value;
+                    if (row.Race >= 0)
+                        picks.Add((row.Name.StartsWith("Bot ") ? row.Name.Substring(4) : row.Name, TeamColors[kv.Key / G.MaxLanes], row.Race));
+                    if (row.Pid == Game.Net.MyId)
+                        myR = row.Race;
+                }
+            RaceCard.Show(Cs.HasMe ? Cs.Pick : -1, myR, picks);
         }
 
         /// <summary>team_line_tower_wars.gd 2735-2779 _cmd_local.</summary>
