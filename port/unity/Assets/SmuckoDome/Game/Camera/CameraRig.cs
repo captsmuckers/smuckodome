@@ -236,8 +236,6 @@ namespace SmuckoDome.Game.Camera
             }
             else
                 _pivot = Vec3.Lerp(_pivot, focus, (float)(1.0 - Math.Exp(-pc.Follow * dt)));
-            if (inRoom)
-                _pivot = RoomClamp(_pivot, camRoom, RoomMargin);
             if (Session.Physics is SessionPhysics sp)
             {
                 // The eased pivot trails a fast body (a kart at 20 m/s is ~1.5 m behind) and cuts corners: it never goes
@@ -252,6 +250,8 @@ namespace SmuckoDome.Game.Camera
                         _pivot = focus + ld * Math.Max(0f, free);
                 }
             }
+            if (inRoom)
+                _pivot = RoomClamp(_pivot, camRoom, RoomMargin);   // (after the wall guard: the room box has the last word)
             var basis = CameraMath.Basis(Yaw, PitchDeg, ExtraRoll);
             double ease = 1.0 - Math.Exp(-14.0 * dt);
             _zm = GdMath.Lerp(_zm, GdMath.Clamp(Zoom, 0.0, 1.0), ease);
