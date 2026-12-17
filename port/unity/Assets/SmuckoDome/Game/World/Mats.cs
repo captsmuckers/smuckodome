@@ -83,10 +83,11 @@ namespace SmuckoDome.Game.World
         {
             if (!_meshes.TryGetValue(t, out var mesh))
             {
+                // (CreatePrimitive's own meshes: "Cylinder.fbx" is another, 2 m wide mesh, "New-Cylinder.fbx" is the primitive's)
                 string file = t switch
                 {
-                    PrimitiveType.Sphere => "Sphere.fbx", PrimitiveType.Capsule => "Capsule.fbx", PrimitiveType.Cylinder => "Cylinder.fbx",
-                    PrimitiveType.Plane => "Plane.fbx", PrimitiveType.Quad => "Quad.fbx", _ => "Cube.fbx",
+                    PrimitiveType.Sphere => "New-Sphere.fbx", PrimitiveType.Capsule => "New-Capsule.fbx", PrimitiveType.Cylinder => "New-Cylinder.fbx",
+                    PrimitiveType.Plane => "New-Plane.fbx", PrimitiveType.Quad => "Quad.fbx", _ => "Cube.fbx",
                 };
                 mesh = _meshes[t] = Resources.GetBuiltinResource<Mesh>(file);
             }
