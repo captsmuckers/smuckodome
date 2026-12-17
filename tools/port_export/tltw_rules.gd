@@ -106,6 +106,9 @@ const TEAM_COLORS := [Color(0.95, 0.25, 0.2), Color(0.25, 0.5, 1.0)]
 class FakeMe:
 	var team := 0
 	var peer_id := 0
+	var global_position := Vector3.ZERO
+var _page := 0
+var _tpage := 0
 var me_body = null
 func _me():
 	return me_body
@@ -124,6 +127,7 @@ var work_lefts := {}
 func work_left(key: int) -> float:
 	return float(work_lefts.get(key, 0.0))
 class LtwHud:
+	const CREAM := Color("fff6e0")
 	const GOLD := Color("ffd23f")
 	const GREEN := Color("7ee081")
 	const RED := Color("ff6b6b")
@@ -176,7 +180,7 @@ func _build() -> bool:
 			"_work_tick", "is_busy", "_build", "_upgrade", "_res_init", "_research", "_research_tick", "_sell", "_queue",
 			"_spawn_creep", "_next_wp", "_creeps_tick", "_leak", "_tw_pid", "_remove_creep", "_hurt", "_on_hit", "_auras",
 			"_towers_tick", "_bounce", "_unlock_at", "_send", "_stock_init", "_stock_tick", "_hp_mul", "_hp_mul_at",
-			"_income_tick", "_waves_tick", "_hoa", "hoa_price", "_chip", "_slot_of", "pname_of", "_owner_name", "_bot_race",
+			"_income_tick", "_waves_tick", "_hoa", "hoa_price", "_chip", "_slot_of", "pname_of", "_lane_at", "_clock_left", "_send_from_client", "_view", "_owner_name", "_bot_race",
 			"_srv_pick", "_pick_tick", "_end_pick", "_race_shown", "_new_bot_slot", "_open_lane", "spawn_data", "_take_bot_slot",
 			"_slots_tick", "_pad_pos", "_plan", "towers_in", "_defence_vs", "_walk_next", "_bot_plan", "_tiebreak", "_final_winner", "_humans", "_client_state", "_peer_state", "tower_tip", "pest_tip", "_owner_l", "_tower_tip",
 			"_armor_line", "_dmg_line", "_mmss", "_my_race", "_card_kind", "_my_res", "_card_build", "_card_research", "_card_tower",

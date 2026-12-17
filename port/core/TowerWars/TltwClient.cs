@@ -24,6 +24,10 @@ namespace SmuckoDome.Core.TowerWars
         public int Tier;                                         // _tier
         public GdDict<int, bool> TierSeen = new GdDict<int, bool> { [0] = true };   // _tier_seen
         public int CurView = -1;                                 // _cur_view
+        public int Page;                                         // _page (1: the HOA board on the bottom row)
+        public int TPage;                                        // _tpage (1: research on the top row)
+        /// <summary>pname_of(pid): a player's name (the reliable text's names).</summary>
+        public Func<long, string> PnameOf = pid => "someone";
         public bool UsingPad;                                    // LtwHud.Controls.using_pad
         /// <summary>work_left(key): seconds of work left on the tower at key (the client times it).</summary>
         public Func<int, double> WorkLeft = key => 0.0;
