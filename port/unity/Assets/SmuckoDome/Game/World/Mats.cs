@@ -59,13 +59,48 @@ namespace SmuckoDome.Game.World
         /// <summary>The shared white lit material every <see cref="Prim"/> starts with (do not change it).</summary>
         public static Material White => _white != null ? _white : (_white = new Material(Template(LitName)) { name = "white" });
 
-        /// <summary>GameObject.CreatePrimitive with a URP material (see the class notes).</summary>
+        /// <summary>No graphics device (the dedicated server build, -nographics): nothing is ever drawn.</summary>
+        public static bool NoGraphics => SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null;
+
+        static readonly Dictionary<PrimitiveType, Mesh?> _meshes = new Dictionary<PrimitiveType, Mesh?>();
+
+        /// <summary>GameObject.CreatePrimitive with a URP material (see the class notes). With no graphics device (the
+        /// dedicated server) the same object is put together by hand, the collider and the built-in mesh (mesh colliders
+        /// read it) with a renderer that has no material: CreatePrimitive's default material touches a shader, which a
+        /// Dedicated Server build strips ("Trying to access a shader but no shaders were included").</summary>
         public static GameObject Prim(PrimitiveType t)
         {
+            if (NoGraphics)
+                return PrimNoGraphics(t);
             var g = GameObject.CreatePrimitive(t);
             var r = g.GetComponent<Renderer>();
             if (r != null)
                 r.sharedMaterial = White;
+            return g;
+        }
+
+        static GameObject PrimNoGraphics(PrimitiveType t)
+        {
+            if (!_meshes.TryGetValue(t, out var mesh))
+            {
+                string file = t switch
+                {
+                    PrimitiveType.Sphere => "Sphere.fbx", PrimitiveType.Capsule => "Capsule.fbx", PrimitiveType.Cylinder => "Cylinder.fbx",
+                    PrimitiveType.Plane => "Plane.fbx", PrimitiveType.Quad => "Quad.fbx", _ => "Cube.fbx",
+                };
+                mesh = _meshes[t] = Resources.GetBuiltinResource<Mesh>(file);
+            }
+            var g = new GameObject(t.ToString());
+            g.AddComponent<MeshFilter>().sharedMesh = mesh;
+            g.AddComponent<MeshRenderer>().enabled = false;
+            switch (t)
+            {
+                case PrimitiveType.Sphere: g.AddComponent<SphereCollider>(); break;
+                case PrimitiveType.Capsule:
+                case PrimitiveType.Cylinder: g.AddComponent<CapsuleCollider>().height = 2f; break;   // (as CreatePrimitive: r 0.5, 2 m; a cylinder collides as a capsule)
+                case PrimitiveType.Cube: g.AddComponent<BoxCollider>(); break;
+                default: g.AddComponent<MeshCollider>().sharedMesh = mesh; break;
+            }
             return g;
         }
 

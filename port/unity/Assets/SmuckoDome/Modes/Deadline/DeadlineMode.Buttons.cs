@@ -194,8 +194,8 @@ namespace SmuckoDome.Modes.Deadline
         /// <summary>The machines' looks follow the shift's perk order (floor.gd style_perks; placeholder: recolour).</summary>
         void StylePerks()
         {
-            if (Fl == null)
-                return;
+            if (Fl == null || !SmuckoDome.Game.World.Build.Draws)
+                return;   // (looks only: a dedicated server touches no material)
             for (int i = 0; i < Math.Min(Fl.PerkMachines.Count, S.Perks.Count); i++)
             {
                 if (!Floor.PerkCol.TryGetValue(S.Perks[i], out var col))
