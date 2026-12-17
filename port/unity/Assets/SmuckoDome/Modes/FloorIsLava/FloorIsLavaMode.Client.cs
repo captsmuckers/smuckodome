@@ -97,9 +97,15 @@ namespace SmuckoDome.Modes.FloorIsLava
             _lava.transform.localScale = new Vector3(14f, 1f, 14f);   // 140 x 140 m
             _lava.transform.position = new Vec3(0, (float)LavaRules.Lava0, 0).ToUnity();
             var r = _lava.GetComponent<Renderer>();
-            r.material.color = new Color(1.0f, 0.35f, 0.05f);
-            r.material.EnableKeyword("_EMISSION");
-            r.material.SetColor("_EmissionColor", new Color(1.6f, 0.45f, 0.05f));
+            var lava = Resources.Load<Material>("Mats/Lava");   // (game.gd:1393 LAVA_SHADER: Game/World/Shaders/Lava.shader)
+            if (lava != null)
+                r.sharedMaterial = lava;
+            else
+            {
+                r.material.color = new Color(1.0f, 0.35f, 0.05f);
+                r.material.EnableKeyword("_EMISSION");
+                r.material.SetColor("_EmissionColor", new Color(1.6f, 0.45f, 0.05f));
+            }
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 

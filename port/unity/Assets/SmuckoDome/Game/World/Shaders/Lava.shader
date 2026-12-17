@@ -1,0 +1,102 @@
+// games/floor_is_lava/game.gd:1393-1452 LAVA_SHADER: the Floor Is Lava lava, unshaded, back faces culled (a ghost under it
+// sees its room's ceiling, not a glowing lid). Moving Voronoi cells: deep red / crust plates, orange seams, yellow-hot
+// cracks pulsing per cell, small fast bubbles on top; the surface bobs a little. (Godot also brightens it where it
+// meets a wall, from the depth texture: left out, the URP asset doesn't keep one.)
+Shader "SmuckoDome/Lava"
+{
+    Properties
+    {
+        _Scale ("Cells per metre", Float) = 0.55
+    }
+    SubShader
+    {
+        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
+        Pass
+        {
+            Name "Lava"
+            Tags { "LightMode" = "UniversalForward" }
+            Cull Back
+            ZWrite On
+            ZTest LEqual
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float _Scale;
+            CBUFFER_END
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 wpos : TEXCOORD0;
+            };
+
+            float2 h2(float2 p)
+            {
+                p = float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)));
+                return frac(sin(p) * 43758.5453);
+            }
+
+            // (nearest distance, second nearest, the nearest cell's id)
+            float3 cells(float2 p, float t)
+            {
+                float2 i = floor(p);
+                float2 f = frac(p);
+                float d1 = 8.0, d2 = 8.0, id = 0.0;
+                for (int y = -1; y <= 1; y++)
+                    for (int x = -1; x <= 1; x++)
+                    {
+                        float2 g = float2(x, y);
+                        float2 o = h2(i + g);
+                        float2 q = g + 0.5 + 0.38 * sin(t + 6.2831 * o) - f;
+                        float d = dot(q, q);
+                        if (d < d1) { d2 = d1; d1 = d; id = o.x; }
+                        else if (d < d2) { d2 = d; }
+                    }
+                return float3(sqrt(d1), sqrt(d2), id);
+            }
+
+            Varyings vert(Attributes v)
+            {
+                Varyings o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                float3 w = TransformObjectToWorld(v.positionOS.xyz);
+                float t = _Time.y;
+                // (Godot's world z is Unity's -z: the pattern only needs to move, not to match)
+                w.y += sin(w.x * 0.8 + t * 1.3) * 0.025 + cos(w.z * 1.1 + t * 0.9) * 0.025;
+                o.wpos = w;
+                o.positionCS = TransformWorldToHClip(w);
+                return o;
+            }
+
+            half4 frag(Varyings i) : SV_Target
+            {
+                float t = _Time.y;
+                float2 p = i.wpos.xz * _Scale + float2(t * 0.04, t * 0.025);
+                float3 c = cells(p, t * 0.35);
+                float edge = c.y - c.x;
+                float3 deep = float3(0.62, 0.06, 0.02);
+                float3 mid = float3(1.0, 0.36, 0.04);
+                float3 hot = float3(1.0, 0.86, 0.25);
+                float3 crust = float3(0.2, 0.06, 0.04);
+                float w = 0.5 + 0.5 * sin(t * 0.7 + c.z * 30.0);
+                float3 col = c.z > 0.55 ? crust : deep;
+                if (edge < 0.22) col = mid;
+                if (edge < 0.07 + 0.03 * w) col = hot;
+                float3 b = cells(i.wpos.xz * 1.6 - float2(t * 0.09, 0.0), t);
+                if (b.x < 0.09 + 0.04 * w) col = lerp(col, hot, 0.7);
+                return half4(col * 1.25, 1.0);
+            }
+            ENDHLSL
+        }
+    }
+}
