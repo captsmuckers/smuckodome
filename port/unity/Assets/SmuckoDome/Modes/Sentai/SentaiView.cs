@@ -440,7 +440,7 @@ namespace SmuckoDome.Modes.Sentai
                 for (int c = 0; c < p.transform.childCount; c++)
                 {
                     var ch = p.transform.GetChild(c);
-                    if (ch.name.StartsWith("look_", StringComparison.Ordinal))
+                    if (SmuckoDome.Game.Entities.Looks.IsBodyLook(ch))
                         ch.gameObject.SetActive(!h);
                 }
                 if (cl.H.TryGetValue(kv.Key, out var hd) && play)
@@ -848,7 +848,7 @@ namespace SmuckoDome.Modes.Sentai
             for (int c = 0; c < p.transform.childCount; c++)
             {
                 var ch = p.transform.GetChild(c);
-                if (ch.name.StartsWith("look_", StringComparison.Ordinal))
+                if (SmuckoDome.Game.Entities.Looks.IsBodyLook(ch))
                     ch.gameObject.SetActive(!flick);
             }
         }

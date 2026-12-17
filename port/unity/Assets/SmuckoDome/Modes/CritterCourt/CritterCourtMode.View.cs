@@ -480,7 +480,7 @@ namespace SmuckoDome.Modes.CritterCourt
                 for (int i = 0; i < p.transform.childCount; i++)
                 {
                     var ch = p.transform.GetChild(i);
-                    if (ch.name.StartsWith("look_", StringComparison.Ordinal))
+                    if (SmuckoDome.Game.Entities.Looks.IsBodyLook(ch))
                         ch.gameObject.SetActive(bodyOn);
                 }
                 string want = animal ? GdFormat.F("%d:%d", (long)st.Kind, (long)TeamOf(pid)) : "";

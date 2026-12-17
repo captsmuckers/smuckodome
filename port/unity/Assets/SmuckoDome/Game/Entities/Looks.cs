@@ -23,6 +23,12 @@ namespace SmuckoDome.Game.Entities
             return g;
         }
 
+        /// <summary>Is this child of a player's body its look (Godot player._visual): a placeholder part ("look_...") or the
+        /// character model (CharacterRig's "character_..." holder, with the worn items on it)? Modes that hide the body
+        /// (a disguise, a giant's pilot) switch these off.</summary>
+        public static bool IsBodyLook(Transform ch)
+            => ch.name.StartsWith("look_", System.StringComparison.Ordinal) || ch.name.StartsWith("character_", System.StringComparison.Ordinal);
+
         /// <summary>A player: a capsule in its colour and a dark nose on the face (Godot -Z = Unity +Z).</summary>
         public static void Player(Transform t, Rgba col, double bodyH)
         {

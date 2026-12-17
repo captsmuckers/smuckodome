@@ -167,7 +167,7 @@ namespace SmuckoDome.Modes.BigRick
             for (int c = 0; c < pb.transform.childCount; c++)
             {
                 var ch = pb.transform.GetChild(c);
-                if (ch.name.StartsWith("look_", StringComparison.Ordinal))
+                if (SmuckoDome.Game.Entities.Looks.IsBodyLook(ch))
                     ch.gameObject.SetActive(on);
             }
         }

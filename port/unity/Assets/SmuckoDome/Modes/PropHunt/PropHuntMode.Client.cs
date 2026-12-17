@@ -194,7 +194,7 @@ namespace SmuckoDome.Modes.PropHunt
                 for (int i = 0; i < t.childCount; i++)
                 {
                     var ch = t.GetChild(i);
-                    if (ch.name.StartsWith("look_", StringComparison.Ordinal))
+                    if (SmuckoDome.Game.Entities.Looks.IsBodyLook(ch))
                         ch.gameObject.SetActive(k < 0);
                 }
                 bool built = false;
