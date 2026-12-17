@@ -41,6 +41,26 @@ namespace SmuckoDome.Game.Camera
             return o + d * t;
         }
 
+        /// <summary>The camera ray through a screen point, in Godot space (origin, unit direction).</summary>
+        public static (Vec3 O, Vec3 D)? RayOf(UnityEngine.Camera? cam, Vector2 screen)
+        {
+            if (cam == null)
+                return null;
+            var r = cam.ScreenPointToRay(screen);
+            return (r.origin.ToGd(), Vec3.Normalize(r.direction.ToGd()));
+        }
+
+        /// <summary>The distance from point p to the ray (o, unit d) as Godot computes it: |p - o| x sin(angle(d, p - o)).</summary>
+        public static double RayDist(Vec3 p, Vec3 o, Vec3 d)
+        {
+            var v = p - o;
+            double len = v.Length();
+            if (len < 1e-9)
+                return 0.0;
+            double cos = Math.Clamp(Vec3.Dot(v, d) / (len * d.Length()), -1.0, 1.0);
+            return len * Math.Sin(Math.Acos(cos));
+        }
+
         /// <summary>The pan step for an edge push e (-1..1 each way) over dt at camera yaw and distance.</summary>
         public static Vec3 PanStep(Vector2 e, float yaw, float dist, double dt)
         {

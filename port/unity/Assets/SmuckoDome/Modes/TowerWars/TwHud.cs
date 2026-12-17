@@ -230,6 +230,12 @@ namespace SmuckoDome.Modes.TowerWars
             var at = over ? null : ground(sp);
             if (Placing >= 0)
                 LastGhost = Ghost(Placing, at);
+            HoverCell = HoverTier = -1;
+            HoverTip = null;
+            if (over)
+                HoverUi(sp);
+            else if (Placing < 0 && at != null && Ray(sp) is { } ray)
+                HoverTip = Hover(at.Value, ray.O, ray.D);
             if (pad || m == null)
                 return;   // (the controller's clicks: PadTick)
             if (m.leftButton.wasPressedThisFrame && !over)
@@ -371,12 +377,13 @@ namespace SmuckoDome.Modes.TowerWars
             ClickWorld(ground(sp), false, false);
         }
 
-        static bool Hit(VisualElement e, Vector2 screenTopLeft)
+        static bool Hit(VisualElement e, Vector2 screenTopLeft, float grow = 0f)
         {
             if (e.panel == null || e.resolvedStyle.display == DisplayStyle.None)
                 return false;
             var p = RuntimePanelUtils.ScreenToPanel(e.panel, screenTopLeft);
-            return e.worldBound.Contains(p);
+            var r = e.worldBound;
+            return new Rect(r.x - grow, r.y - grow, r.width + 2 * grow, r.height + 2 * grow).Contains(p);
         }
 
         /// <summary>ltw_hud.gd 1415-1430 step_cursor: the D-pad to the next / previous filled slot.</summary>
@@ -462,6 +469,185 @@ namespace SmuckoDome.Modes.TowerWars
             var o = root.worldBound.position;
             _vcur.style.left = a.x - o.x;
             _vcur.style.top = a.y - o.y;
+        }
+
+        // ------------------------------------------------------------------ the tooltip (ltw_hud.gd 1265-1330, S-TIP-01)
+
+        /// <summary>The tooltip box: the title (+ [key]), the cost line, the body lines, the why (red / gold) or the hint
+        /// (muted). Near: next to the cursor (the world, placing); else just above the card, right-aligned.</summary>
+        public sealed class TipModel
+        {
+            public string Title = "", Key = "", Cost = "", Why = "";
+            public List<string> Lines = new List<string>();
+            public bool Gold, Hint, Near;
+            public Color? C;
+        }
+
+        /// <summary>The mode's world hover (line_tower_wars.gd _ui_hover): a pest near the cursor's ray, else a gadget under
+        /// the ground point. (ground point, ray origin, ray direction) -&gt; the tip, or null.</summary>
+        public Func<System.Numerics.Vector3, System.Numerics.Vector3, System.Numerics.Vector3, SmuckoDome.Core.TowerWars.LtwTip?> Hover = (a, o, d) => null;
+        /// <summary>The camera ray through a screen point (Godot space), or null.</summary>
+        public Func<Vector2, (System.Numerics.Vector3 O, System.Numerics.Vector3 D)?> Ray = sp => null;
+        /// <summary>What the cursor is over (set each frame by CursorTick; labs / tests may set them).</summary>
+        public int HoverCell = -1, HoverTier = -1;
+        public SmuckoDome.Core.TowerWars.LtwTip? HoverTip;
+
+        static List<string> Strs(object? o)
+        {
+            var r = new List<string>();
+            foreach (var x in L(o))
+                r.Add(Str(x));
+            return r;
+        }
+
+        /// <summary>ltw_hud.gd 1265-1293 _tip_tick's choice: the armed slot (Press again to sell), the hovered slot (mouse),
+        /// the D-pad slot (controller), the slot just pressed (3 s, not while placing); else a hovered send tier; else
+        /// placing (the gadget and the ghost's why); else the world hover. Null: no tip.</summary>
+        public TipModel? TipNow()
+        {
+            var items = Items;
+            bool pad = UsingPad();
+            int i = -1;
+            if (Armed >= 0)
+                i = Armed;
+            else if (HoverCell >= 0 && !pad)
+                i = HoverCell;
+            else if (PadCur >= 0 && pad)
+                i = PadCur;
+            else if (_focusT > 0.0 && Placing < 0)
+                i = Focus;
+            var it = i >= 0 && i < items.Count ? items[i] as GdDict<string, object?> : null;
+            if (it != null)
+            {
+                var d = new TipModel
+                {
+                    Title = Str(it.Get("name", "")), Key = pad ? "" : KeyName(i), Cost = Str(it.Get("cost_long", it.Get("cost", ""))),
+                    Lines = Strs(it.Get("tip", null)), Why = Str(it.Get("why", "")),
+                };
+                if (i == Armed)
+                {
+                    d.Why = "Press " + KeyName(i) + " again to sell";
+                    d.Gold = true;
+                }
+                return d;
+            }
+            var tiers = L(Card.Get("tiers", null));
+            if (HoverTier >= 0 && HoverTier < tiers.Count && !pad)
+            {
+                var t = D(tiers[HoverTier]);
+                return new TipModel { Title = Str(t.Get("name", "")), Key = "`", Lines = Strs(t.Get("tip", null)), Why = Str(t.Get("why", "")) };
+            }
+            if (Placing >= 0)
+            {
+                TipModel? d = null;
+                foreach (var x in items)
+                    if (x is GdDict<string, object?> xi && Num(xi.Get("a", 0L)) == Placing)
+                        d = new TipModel { Title = Str(xi.Get("name", "")), Cost = Str(xi.Get("cost", "")), Why = LastGhost.Why, Near = true };
+                return d;
+            }
+            if (HoverTip != null)
+            {
+                var h = HoverTip;
+                var d = new TipModel { Title = h.Title, Cost = h.Cost, Lines = new List<string>(h.Lines), Near = true, C = new Color(h.C.R, h.C.G, h.C.B, h.C.A) };
+                if (!string.IsNullOrEmpty(h.Hint))
+                {
+                    d.Why = h.Hint!;
+                    d.Hint = true;
+                }
+                return d;
+            }
+            return null;
+        }
+
+        /// <summary>ltw_hud.gd key_name: the slot's hotkey (the 1-= layout).</summary>
+        public static string KeyName(int i) => i >= 0 && i < KEY_NAMES.Length ? KEY_NAMES[i] : "";
+
+        /// <summary>The cursor over the card: which slot / send tier (screen px, origin bottom left).</summary>
+        void HoverUi(Vector2 sp)
+        {
+            HoverCell = HoverTier = -1;
+            var p = new Vector2(sp.x, Screen.height - sp.y);
+            for (int i = 0; i < _cells.Count; i++)
+                if (Hit(_cells[i].P, p))
+                    HoverCell = i;
+            for (int j = 0; j < _tiers.Count; j++)
+                if (Hit(_tiers[j].P, p, 2f))
+                    HoverTier = j;
+        }
+
+        VisualElement? _tipBox, _tipRoot;
+        Label? _tipTitle, _tipCost, _tipBody, _tipWhy;
+
+        VisualElement MakeTip()
+        {
+            var root = Ig(new VisualElement());
+            _tipRoot = root;
+            var b = Box(new Color(0.1f, 0.08f, 0.17f, 0.95f), Gold * 0.7f, 2, 12);
+            b.style.position = Position.Absolute;
+            b.style.paddingLeft = b.style.paddingRight = 12;
+            b.style.paddingTop = b.style.paddingBottom = 8;
+            b.style.maxWidth = 380;
+            _tipTitle = Lbl(17, Gold, true, 4);
+            _tipCost = Lbl(14, new Color(1f, 0.9f, 0.55f), true, 3);
+            _tipBody = Lbl(14, Cream, false, 3);
+            _tipBody.style.whiteSpace = WhiteSpace.Normal;
+            _tipBody.style.minWidth = 260;
+            _tipWhy = Lbl(14, Red, true, 3);
+            _tipWhy.style.whiteSpace = WhiteSpace.Normal;
+            b.Add(_tipTitle);
+            b.Add(_tipCost);
+            b.Add(_tipBody);
+            b.Add(_tipWhy);
+            root.Add(b);
+            _tipBox = b;
+            return root;
+        }
+
+        /// <summary>The cursor in screen px (origin bottom left): the controller's or the mouse's.</summary>
+        Vector2 CursorPos()
+        {
+            if (UsingPad() && PadCursor.x >= 0f)
+                return PadCursor;
+            return Mouse.current != null ? Mouse.current.position.ReadValue() : new Vector2(-1, -1);
+        }
+
+        void PaintTip(VisualElement root)
+        {
+            var d = TipNow();
+            Show(_tipBox!, d != null);
+            if (d == null || root.panel == null)
+                return;
+            _tipTitle!.text = d.Title + (d.Key != "" ? "   [" + d.Key + "]" : "");
+            _tipTitle.style.color = d.C is Color c ? Color.Lerp(c, Color.white, 0.25f) : Gold;
+            _tipCost!.text = d.Cost;
+            Show(_tipCost, d.Cost != "");
+            _tipBody!.text = string.Join("\n", d.Lines);
+            Show(_tipBody, d.Lines.Count > 0);
+            _tipWhy!.text = d.Why;
+            Show(_tipWhy, d.Why != "");
+            _tipWhy.style.color = d.Hint ? Muted : (d.Gold ? Gold : Red);
+            // where: next to the cursor (flipped at the edges), or just above the card
+            var rs = root.worldBound;
+            var tsz = new Vector2(_tipBox!.resolvedStyle.width, _tipBox.resolvedStyle.height);
+            if (float.IsNaN(tsz.x)) tsz = Vector2.zero;
+            Vector2 pos;
+            if (d.Near)
+            {
+                var cp = CursorPos();
+                var sp = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(cp.x, Screen.height - cp.y)) - rs.position;
+                pos = sp + new Vector2(22, 18);
+                if (pos.x + tsz.x > rs.width - 6) pos.x = sp.x - tsz.x - 14;
+                if (pos.y + tsz.y > rs.height - 6) pos.y = sp.y - tsz.y - 10;
+            }
+            else
+            {
+                float top = _cardRoot != null && _cardRoot.panel != null ? _cardRoot.worldBound.yMin - rs.yMin : rs.height - 200f;
+                pos = new Vector2(rs.width - 10 - tsz.x, top - 34 - tsz.y);
+            }
+            pos.x = Mathf.Clamp(pos.x, 4f, Mathf.Max(4f, rs.width - tsz.x - 4f));
+            pos.y = Mathf.Clamp(pos.y, 4f, Mathf.Max(4f, rs.height - tsz.y - 4f));
+            _tipBox.style.left = pos.x;
+            _tipBox.style.top = pos.y;
         }
 
         static void Ui(string ev, double vol)
@@ -584,7 +770,7 @@ namespace SmuckoDome.Modes.TowerWars
         {
             var o = PanelsRaw();
             foreach (var p in o)
-                if (p.Id != "tw.flash" && p.Id != "tw.box" && p.Id != "tw.vcur")
+                if (p.Id != "tw.flash" && p.Id != "tw.box" && p.Id != "tw.vcur" && p.Id != "tw.tip")
                     p.Make = Kept(p.Make);
             return o;
         }
@@ -608,6 +794,7 @@ namespace SmuckoDome.Modes.TowerWars
                 new ModeHudPanel { Id = "tw.box", At = new HudAnchor(0, 0, 1, 1, 0, 0, 0, 0), Make = MakeBox, Paint = PaintBox, Model = () => DragBox, Shown = () => On() && DragBox != null },
                 new ModeHudPanel { Id = "tw.vcur", At = new HudAnchor(0, 0, 1, 1, 0, 0, 0, 0), Make = MakeVCursor, Paint = PaintVCursor, Model = () => PadCursor,
                     Shown = () => On() && CursorOn() && UsingPad() && PadCursor.x >= 0f },
+                new ModeHudPanel { Id = "tw.tip", At = new HudAnchor(0, 0, 1, 1, 0, 0, 0, 0), Make = MakeTip, Paint = PaintTip, Model = () => TipNow(), Shown = On },
                 new ModeHudPanel { Id = "tw.flash", At = new HudAnchor(0.5f, 1, 0.5f, 1, -MID_W * 0.5f, -CON_H - 52, MID_W * 0.5f, -CON_H - 16), Make = MakeFlash, Paint = PaintFlash,
                     Model = () => FlashText, Shown = () => On() && _flashT > 0.0 },
             };
@@ -1041,9 +1228,12 @@ namespace SmuckoDome.Modes.TowerWars
         Label? _cardHead, _cardFoot;
         string _cardTitle = "";
 
+        VisualElement? _cardRoot;
+
         VisualElement MakeCard()
         {
             var root = Ig(new VisualElement());
+            _cardRoot = root;
             // the header tab (title, the send tiers, the pad hint)
             var tab = Box(Plum, Edge, 2, 8);
             tab.style.position = Position.Absolute;

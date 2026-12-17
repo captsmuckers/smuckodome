@@ -40,6 +40,7 @@ namespace SmuckoDome.Modes.TowerWars
             TwUi.PickAll = at => UiPick(at, true);
             TwUi.Unpick = () => { UiSel = -1; UiMany.Clear(); };
             TwUi.Selected = () => UiSel >= 0;
+            TwUi.Hover = UiHover;
             TwUi.PickBox = r => UiPickBox(r, Game.Rig is CameraRig cr ? cr.Cam : Camera.main);
         }
 
@@ -81,8 +82,34 @@ namespace SmuckoDome.Modes.TowerWars
                 var sp = pad ? TwUi.PadCursor : m!.position.ReadValue();
                 Cursor.Tick(dt, sp, new Vector2(Screen.width, Screen.height), Application.isFocused, TwUi.OverUi(sp), pad);
             }
+            TwUi.Ray = sp => CursorRig.RayOf(ucam, sp);
             TwUi.CursorTick(sp => CursorRig.GroundRay(ucam, sp));
             TwUi.PadTick(dt, sp => CursorRig.GroundRay(ucam, sp));
+        }
+
+        /// <summary>team_line_tower_wars.gd 2989-3005 _ui_hover: a pest within 0.8 m of the cursor's ray (0.3 up, a truck
+        /// 0.8), else a tower under the ground point.</summary>
+        public LtwTip? UiHover(Vec3 at, Vec3 o, Vec3 d)
+        {
+            int best = -1;
+            double bd = 0.8;
+            foreach (var kv in _cv)
+            {
+                var v = kv.Value;
+                var p = (v.Go != null ? v.Go.transform.position.ToGd() : v.Pos) + new Vec3(0, v.K != 4 ? 0.3f : 0.8f, 0);
+                double r = CursorRig.RayDist(p, o, d);
+                if (r < bd)
+                {
+                    bd = r;
+                    best = kv.Key;
+                }
+            }
+            if (best >= 0)
+                return TltwRules.PestTip(_cv[best].K, _cv[best].Hp / 255.0);
+            int key = TltwRules.KeyAt(at.X, at.Z);
+            if (key < 0 || !UiOcc.Has(key))
+                return null;
+            return TltwRules.TowerTip(UiCl, key);
         }
 
         int MyTeam()

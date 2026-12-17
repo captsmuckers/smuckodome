@@ -273,8 +273,66 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual(-1, ui.Placing, "a plain click: placing done");
                 yield return srv.UntilTicks(() => m.M.Lanes[li].Towers.ContainsKey(c2), 5, "the second built on the server");
                 yield return srv.UntilTicks(() => c.VisKinds[li][c1] != 0 && c.VisKinds[li][c2] != 0 && c.VisBusy[li][c1] == 0 && c.VisBusy[li][c2] == 0, 10, "both done, on the client");
+                // the tooltip (S-TIP-01): the world hover on your gadget, then the card's slots / tiers / placing ahead of it
+                var tip = c.UiHover(At(li, c1), new System.Numerics.Vector3(At(li, c1).X, 30f, At(li, c1).Z), new System.Numerics.Vector3(0, -1, 0));
+                Assert.IsNotNull(tip, "a gadget under the cursor has a tip");
+                StringAssert.EndsWith("lv 1", tip!.Title);
+                Assert.AreEqual("Click to select", tip.Hint);
+                Assert.IsNull(c.UiHover(At(li, 0), new System.Numerics.Vector3(At(li, 0).X, 30f, At(li, 0).Z), new System.Numerics.Vector3(0, -1, 0)), "empty lawn: none");
+                ui.HoverTip = tip;
+                int fs = SlotOf(c, TwHud.A_SEND);
+                ui.Focus = fs;
+                Assert.AreEqual((string)D(L(D(c.UiView!["card"])["items"])[fs])["name"]!, ui.TipNow()!.Title, "a slot pressed in the last 3 s keeps its tip ahead of the world (focus)");
+                ui.Focus = -1;
+                var tm = ui.TipNow()!;
+                Assert.IsTrue(tm.Near && tm.Hint, "the world tip: by the cursor, the hint muted");
+                Assert.AreEqual("Click to select", tm.Why);
+                Assert.AreEqual(tip.Title, tm.Title);
+                var cardItems = L(D(c.UiView!["card"])["items"]);
+                int bs = SlotOf(c, TwHud.A_BUILD + 1);
+                var bi = D(cardItems[bs]);
+                ui.HoverCell = bs;
+                tm = ui.TipNow()!;
+                Assert.AreEqual((string)bi["name"]!, tm.Title, "a hovered slot beats the world");
+                Assert.AreEqual(TwHud.KeyName(bs), tm.Key);
+                Assert.AreEqual(L(bi["tip"]).Count, tm.Lines.Count, "its tip lines");
+                Assert.IsFalse(tm.Near, "a card tip sits above the card");
+                ui.Armed = bs;
+                tm = ui.TipNow()!;
+                Assert.AreEqual("Press " + TwHud.KeyName(bs) + " again to sell", tm.Why);
+                Assert.IsTrue(tm.Gold);
+                ui.Armed = -1;
+                ui.HoverCell = -1;
+                var tiersV = L(D(c.UiView!["card"])["tiers"]);
+                if (tiersV.Count > 0)
+                {
+                    ui.HoverTier = 0;
+                    tm = ui.TipNow()!;
+                    Assert.AreEqual("`", tm.Key, "a send tier's tip");
+                    Assert.AreEqual((string)D(tiersV[0])["name"]!, tm.Title);
+                    ui.HoverTier = -1;
+                }
+                var tipPadWas = ui.UsingPad;
+                ui.UsingPad = () => true;
+                ui.PadCur = bs;
+                ui.HoverCell = (bs + 1) % cardItems.Count;
+                tm = ui.TipNow()!;
+                Assert.AreEqual((string)bi["name"]!, tm.Title, "with a controller: the D-pad slot, not the mouse's");
+                Assert.AreEqual("", tm.Key, "no hotkey with a controller");
+                ui.UsingPad = tipPadWas;
+                ui.PadCur = -1;
+                ui.HoverCell = -1;
+                ui.Press(bs);
+                ui.ClickWorld(At(li, c1), false, false);
+                tm = ui.TipNow()!;
+                Assert.IsTrue(tm.Near, "placing: the tip by the cursor");
+                Assert.AreEqual("Something's already there", tm.Why, "with the ghost's why");
+                ui.Cancel();
+                ui.HoverTip = null;
+                d["tip"] = tip.Title + " | " + tip.Cost;
                 ui.ClickWorld(At(li, c1), false, false);
                 Assert.AreEqual(c1, c.UiSel, "a click picks your gadget");
+                Assert.AreEqual("", c.UiHover(At(li, c1), new System.Numerics.Vector3(At(li, c1).X, 30f, At(li, c1).Z), new System.Numerics.Vector3(0, -1, 0))!.Hint, "selected: no hint");
                 Assert.AreEqual(0, c.UiMany.Count);
                 ui.ClickWorld(At(li, c2), false, true);
                 Assert.AreEqual(c2, c.UiSel, "double-click: that one");
@@ -455,6 +513,12 @@ namespace SmuckoDome.Tests.PlayMode
                     Assert.Greater(cam.WorldToScreenPoint(At(foe.L, ci).ToUnity()).z, 0f);
                     c.UiPickBox(new Rect(0, 0, cam.pixelWidth, cam.pixelHeight), cam);
                     Assert.AreEqual(key, c.UiSel, "the drag box over both yards: only your team's tower");
+                    var down = new System.Numerics.Vector3(0, -1, 0);
+                    var mt = c.UiHover(At(s.L, ci), At(s.L, ci) + new System.Numerics.Vector3(0, 30, 0), down);
+                    var ft = c.UiHover(At(foe.L, ci), At(foe.L, ci) + new System.Numerics.Vector3(0, 30, 0), down);
+                    Assert.IsNotNull(mt, "your tower's tip");
+                    Assert.IsNotNull(ft, "theirs too");
+                    Assert.AreNotEqual(mt!.Cost, ft!.Cost, "theirs names its yard, not your upgrade price");
                 }
                 finally
                 {
@@ -509,6 +573,8 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(1f, cr.Pan.Z, 1e-4f);
             cr.Recenter();
             Assert.AreEqual(-6.5f, cr.Pan.Z, 1e-4f);
+            Assert.AreEqual(1.0, SmuckoDome.Game.Camera.CursorRig.RayDist(new System.Numerics.Vector3(0, 1, 5), System.Numerics.Vector3.Zero, new System.Numerics.Vector3(0, 0, 1)), 1e-6, "a point 1 m off the ray");
+            Assert.AreEqual(5.0, SmuckoDome.Game.Camera.CursorRig.RayDist(new System.Numerics.Vector3(0, 0, -5), System.Numerics.Vector3.Zero, new System.Numerics.Vector3(1, 0, 0)), 1e-5, "square to it");
             var scr = new Vector2(1280, 720);
             Assert.AreEqual(new Vector2(-1, 0), SmuckoDome.Game.Camera.CursorRig.EdgeOf(new Vector2(5, 360), scr, true, false), "the left edge");
             Assert.AreEqual(Vector2.zero, SmuckoDome.Game.Camera.CursorRig.EdgeOf(new Vector2(12, 360), scr, true, false), "12 px in: no pan for the mouse");
@@ -558,7 +624,7 @@ namespace SmuckoDome.Tests.PlayMode
                 // the panels mount and paint
                 var mp = new ModePanels();
                 mp.Mount(c);
-                Assert.AreEqual(12, mp.Mounted.Count, "9 HUD panels + the drag box + the pad cursor + the race card");
+                Assert.AreEqual(13, mp.Mounted.Count, "9 HUD panels + the drag box, the pad cursor, the tip + the race card");
                 foreach (var (p, e) in mp.Mounted)
                     p.Paint?.Invoke(e);
                 d["panels"] = string.Join(" ", System.Linq.Enumerable.Select(mp.Mounted, x => x.P.Id));

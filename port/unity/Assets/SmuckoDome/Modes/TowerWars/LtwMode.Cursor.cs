@@ -37,6 +37,7 @@ namespace SmuckoDome.Modes.TowerWars
             TwUi.PickAll = at => UiPick(at, true);
             TwUi.Unpick = () => { UiSel = -1; UiMany.Clear(); };
             TwUi.Selected = () => UiSel >= 0;
+            TwUi.Hover = UiHover;
             TwUi.PickBox = r => UiPickBox(r, BoxCam());
         }
 
@@ -81,8 +82,39 @@ namespace SmuckoDome.Modes.TowerWars
                 var sp = pad ? TwUi.PadCursor : m!.position.ReadValue();
                 Cursor.Tick(dt, sp, new Vector2(Screen.width, Screen.height), Application.isFocused, TwUi.OverUi(sp), pad);
             }
+            TwUi.Ray = sp => CursorRig.RayOf(ucam, sp);
             TwUi.CursorTick(sp => CursorRig.GroundRay(ucam, sp));
             TwUi.PadTick(dt, sp => CursorRig.GroundRay(ucam, sp));
+        }
+
+        /// <summary>line_tower_wars.gd 3086-3104 _ui_hover: a pest within 0.75 m of the cursor's ray (at its body's
+        /// middle: drone 1.7, truck 0.7, else 0.35, times its size), else your / their gadget under the ground point.</summary>
+        public LtwTip? UiHover(Vec3 at, Vec3 o, Vec3 d)
+        {
+            int best = -1;
+            double bd = 0.75;
+            foreach (var kv in _cv)
+            {
+                var v = kv.Value;
+                int vis = LtwRules.VisOf(v.K);
+                var p = (v.Go != null ? v.Go.transform.position.ToGd() : v.To)
+                    + new Vec3(0, (float)((vis == LtwTables.CDrone ? 1.7 : (vis == LtwTables.CTruck ? 0.7 : 0.35)) * (LtwTables.Creeps[v.K].Sc ?? 1.0)), 0);
+                double r = CursorRig.RayDist(p, o, d);
+                if (r < bd)
+                {
+                    bd = r;
+                    best = kv.Key;
+                }
+            }
+            if (best >= 0)
+                return LtwRules.PestTip(_cv[best].K, _cv[best].Hp, CEl);
+            int li = LaneOfPos(at);
+            if (li < 0 || li >= VisKinds.Count)
+                return null;
+            int c = G.CellAt(at.X - LaneX(li, NLanes), at.Z);
+            if (c < 0 || VisKinds[li][c] == 0)
+                return null;
+            return LtwRules.TowerTip(VisKinds[li][c], VisLvls[li][c], li == MyLaneUi(), UiSel == c, li < Cl.Count ? Cl[li].Name : "?");
         }
 
         /// <summary>The cell of your yard under a ground point (-1: not your yard / off the lawn).</summary>
