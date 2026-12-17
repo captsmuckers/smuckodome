@@ -89,6 +89,8 @@ namespace SmuckoDome.Modes.TowerWars
             CEl = d.El;
             CPick = d.Pick;
             CRush = d.Rush;
+            if (!Game.Roster.Dedicated)
+                StateSounds();   // (P4-TW-29: payouts, research done)
             ShowSigns();
         }
 
@@ -168,6 +170,8 @@ namespace SmuckoDome.Modes.TowerWars
                 {
                     if (v != null)
                         Destroy(v.Go);
+                    else if (cd.Boss && _sndReady && draw)
+                        TwSfx.Boss(to, li == MyLaneUi());   // (a truck pulled up at the gate, ltw_sfx boss)
                     v = new PestVis { K = k };
                     if (draw)
                     {
@@ -189,16 +193,36 @@ namespace SmuckoDome.Modes.TowerWars
                 if (seen.Contains(id))
                     continue;
                 var v = _cv[id];
+                bool mine = v.Lane == MyLaneUi() && MyLaneUi() >= 0;
                 if (v.To.Z >= T.DoorZ - 1.0)
+                {
                     LeaksSeen++;
+                    if (mine && draw)
+                        TwSfx.Leak();   // one of yours got in
+                }
                 else if (v.Hp < 0.6f)
+                {
                     PopsSeen++;
+                    if (draw)
+                        TwSfx.PestDied((v.Go != null ? v.Go.transform.position.ToGd() : v.To) + new Vec3(0, 0.4f, 0), mine);
+                }
                 if (v.Go != null)
                     Destroy(v.Go);
                 _cv.Remove(id);
             }
             int ns = o + 2 <= buf.Length ? U16(buf, o) : 0;
             ShotsSeen += ns;
+            o += 2;
+            for (int j = 0; j < ns && draw; j++)
+            {
+                if (o + 4 > buf.Length)
+                    break;
+                int sli = buf[o], sc = buf[o + 1], sid = U16(buf, o + 2);
+                o += 4;
+                if (sli < VisKinds.Count && _cv.TryGetValue(sid, out var tv))
+                    Projectile(sli, sc, VisKinds[sli][sc], tv.Go != null ? tv.Go.transform.position.ToGd() : tv.To);
+            }
+            _sndReady = true;
         }
 
         static int U16(byte[] b, int o) => b[o] | (b[o + 1] << 8);
@@ -209,6 +233,7 @@ namespace SmuckoDome.Modes.TowerWars
         {
             base.ClientFrame(dt);
             HudTick(dt);   // (P4-TW-25 / 26: the HUD's view, LtwMode.Hud.cs)
+            ProjTick(dt);   // (P4-TW-29: the shots fly and land, LtwMode.Sfx.cs)
             foreach (var v in _cv.Values)
             {
                 if (v.Go == null)

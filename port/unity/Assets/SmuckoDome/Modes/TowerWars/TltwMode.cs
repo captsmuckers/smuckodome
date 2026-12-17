@@ -243,6 +243,8 @@ namespace SmuckoDome.Modes.TowerWars
                 c.Read(new SmuckoDome.Core.Net.NetReader(w.ToSegment()));   // (a deep copy: the facade reuses m)
                 Cs = c;
                 StatesSeen++;
+                if (!Game.Roster.Dedicated)
+                    StateSounds();   // (P4-TW-29)
                 ShowFlamingos();
             }));
             Subs.Add(n.OnClient<TltwTextMsg>(m =>
@@ -295,6 +297,8 @@ namespace SmuckoDome.Modes.TowerWars
                     continue;
                 if (!_cv.TryGetValue(id, out var v))
                 {
+                    if (_sndReady && draw && T.Creeps[Math.Min(kk & 15, T.Creeps.Length - 1)].Boss)
+                        TwSfx.Boss(pos, InMyYard(pos), "whistle");   // the HOA board walks in (P4-TW-29)
                     v = new PestVis { K = kk & 15, St = kk >> 4, Pos = pos };
                     if (draw)
                     {
@@ -318,6 +322,9 @@ namespace SmuckoDome.Modes.TowerWars
                 v.Hp = hp;
             }
             ShotsSeen += shots.Length / 2;
+            if (draw)
+                ShotSounds(shots);
+            _sndReady = true;
         }
 
         /// <summary>team_line_tower_wars.gd:2312-2328 _c_dead.</summary>
@@ -332,6 +339,11 @@ namespace SmuckoDome.Modes.TowerWars
                     LeaksSeen++;
                 if (_cv.TryGetValue(id, out var v))
                 {
+                    if (!Game.Roster.Dedicated && x >> 16 == 0)
+                    {
+                        var at = (v.Go != null ? v.Go.transform.position.ToGd() : v.Pos) + new Vec3(0, 0.3f, 0);
+                        TwSfx.PestDied(at, InMyYard(at));   // (a leak's alarm comes from the server, to the yard's owner)
+                    }
                     if (v.Go != null)
                         Destroy(v.Go);
                     _cv.Remove(id);

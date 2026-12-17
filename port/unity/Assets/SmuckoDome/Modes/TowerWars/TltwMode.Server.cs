@@ -49,6 +49,7 @@ namespace SmuckoDome.Modes.TowerWars
             var rand = new SmuckoDome.Core.Rng.GodotGlobalRandom(Lab != "" ? 4242 : BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0));
             M = TltwSetup.NewMatch(TeamSize, rand, WantsPick(), BotsPickRaces(), StartGoldX());
             M.IsBot = BotClient;   // (team_line_tower_wars.gd Net.is_bot: --bot clients)
+            M.SfxTo = (ev, pid) => Game.Sfx(ev, System.Numerics.Vector3.Zero, 0.8, 1.0, (int)pid);   // (P4-TW-29: the leak alarm, the gift's till)
             M.InteractTick = InteractTick;
             for (int L = 0; L < 2 * G.MaxLanes; L++)
             {

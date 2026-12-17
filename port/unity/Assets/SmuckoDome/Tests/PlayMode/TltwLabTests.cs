@@ -81,6 +81,11 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>Five RED yards, one per builder race: maze, level 3, research, both branches, a mixed wave; every special
         /// lands (Unity counts the on-hit keys from each tower's one forced shot: the Core's _on_hit has no lab block).</summary>
+        /// <summary>tltw_sfx (P4-TW-29): the sounds on the host's client side.</summary>
+        [UnityTest]
+        public IEnumerator TltwSfx() => Run("tltw_sfx", 130, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "fired >= 3, pop, gold, leak alarm, flamingo, whistle, wave, payout, research, till (ok)");
+
         [UnityTest]
         public IEnumerator TltwRaces() => Run("tltw_races", 160, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
             "every race built 30 branched 30 kills 24, lost 0, specials dot [garden,kitchen], stun [kitchen], amp [garage], aura [garage,pool], "

@@ -75,6 +75,7 @@ namespace SmuckoDome.Modes.TowerWars
                 case "ltw_build": LabBuild(); break;
                 case "ltw_branch": LabBranch(); break;
                 case "ltw_races": LabRaces(); break;
+                case "ltw_sfx": LabSfx(); break;   // (P4-TW-29, LtwMode.LabsSfx.cs)
                 case "ltw_bots":
                 case "ltw_bots8":
                     foreach (var l in m.Lanes)

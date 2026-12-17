@@ -123,6 +123,8 @@ namespace SmuckoDome.Core.TowerWars
         public Func<long, bool> IsBot = pid => false;            // Net.is_bot(pid)
         public Action<double>? BotsTick;                         // _bots_tick(dt) (TltwBots.Attach; null = none)
         public Action<double>? InteractTick;                     // _interact_tick(dt): Unity's (slaps); null = none
+        /// <summary>game.sfx(event, ZERO, 0.8, 1.0, pid): a flat sound for one player (the leak alarm, the gift's till); null = none.</summary>
+        public Action<string, long>? SfxTo;
         // P4-TW-19 slots (TltwRules.Slots.cs): people joining and leaving
         public GdDict<long, int> Teams = new GdDict<long, int>();         // mode.gd teams: pid -> team
         public bool BotsOn = true;                                        // _bots_on (keep it equal to TltwBots.BotsOn)

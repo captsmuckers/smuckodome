@@ -71,6 +71,10 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>ltw_build, the server half (the HUD half: box select, group orders, double-click, is the PC handoff's).</summary>
         [UnityTest]
+        public IEnumerator LtwSfx() => Run("ltw_sfx", 60, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
+            "fired >= 3, a zap, a pop, a gold tick, a leak, the truck's horn, a payout and research done (ok)");
+
+        [UnityTest]
         public IEnumerator LtwBuild() => Run("ltw_build", 12, m => Assert.IsTrue(Ok(m), GdJson.Stringify(m.LabM)),
             "site_busy, cancel_build_refund 45, cancel_build_gone, no_fire_while_building, built_then_fires, up_started, up_twice already upgrading, "
             + "cancel_up_refund 20, cancel_up_kept, up_level_during 1, up_level_after 2, up_spent 35, ok (+ HUD half: box_selected 6, group_paid 120, dbl_selected 2)");
