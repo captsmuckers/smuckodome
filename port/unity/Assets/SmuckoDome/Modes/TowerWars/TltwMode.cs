@@ -143,8 +143,10 @@ namespace SmuckoDome.Modes.TowerWars
                     Build.Box(transform, V(10.0, 4.0, 6.0), V(lx, 2.0, WalkZ + 14.0), new Rgba(0.82f, 0.78f, 0.7f));   // (the house)
                     foreach (double s in new[] { -1.0, 1.0 })
                         Build.Box(transform, V(0.3, 1.6, 0.3), V(lx + s * (G.Cols * G.Cell * 0.5 + 0.3), 0.8, G.GridTop - 0.3), Wood);
-                    // the yard sign (owner name, filled in by the client state: :481-482)
-                    if (Build.LabelText(transform, "", V(lx, 2.6, G.GridTop - 0.6), 96, col.Lightened(0.35)) is WorldText sg)
+                    // the yard sign (owner name, filled in by the client state: :481-482). Godot's is a billboard; here it
+                    // stands across its own lane (facing the yard, readable from both sides), so seen at an angle across
+                    // the road it narrows with the lane instead of running into the next yard's sign (audit #11)
+                    if (Build.LabelText(transform, "", V(lx, 2.6, G.GridTop - 0.6), 96, col.Lightened(0.35), false) is WorldText sg)
                         _signs[L] = sg;
                 }
                 if (!Game.Roster.Dedicated)
