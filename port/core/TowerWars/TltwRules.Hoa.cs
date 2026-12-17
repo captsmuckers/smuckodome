@@ -120,6 +120,8 @@ namespace SmuckoDome.Core.TowerWars
                     s.Gold -= g;
                     poor.Gold += g;
                     m.Chipped[s.Pid] = m.Chipped.Get(s.Pid, 0) + (long)g;
+                    foreach (long q in new[] { s.Pid, poor.Pid })
+                        m.SfxTo?.Invoke("cash", q);   // the gift: both hear the till (:1752-1753)
                     m.Said.Add(GdFormat.F("%s gave $%d to %s", PnameOf(m, s.Pid), (long)g, OwnerName(m, poor.L)));
                     break;
             }

@@ -36,6 +36,8 @@ namespace SmuckoDome.Core.TowerWars
             if (s != null)
             {
                 m.LeaksIn[s.Pid] = m.LeaksIn.Get(s.Pid, 0) + 1;
+                if (s.Pid > 0)
+                    m.SfxTo?.Invoke("ltw_leak", s.Pid);   // your yard's alarm (:1333)
                 if (s.Bot)
                     s.LeakT = m.Clock;   // s.brain["leak_t"]
             }
