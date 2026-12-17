@@ -105,13 +105,7 @@ namespace SmuckoDome.Modes.TowerWars
         /// <summary>line_tower_wars.gd:222-223 _w: lane-local (x, z) to world.</summary>
         public Vec3 W(int i, Vec2 v, double y = 0.0) => new Vec3((float)(LaneX(i, NLanes) + v.X), (float)y, v.Y);
         /// <summary>line_tower_wars.gd:240-251 lane_of_pos / local_of.</summary>
-        public int LaneOfPos(Vec3 pos)
-        {
-            if (NLanes <= 0)
-                return -1;
-            int i = (int)Math.Round(pos.X / Spacing + (NLanes - 1) * 0.5);
-            return i < 0 || i >= NLanes ? -1 : i;
-        }
+        public int LaneOfPos(Vec3 pos) => LtwRules.LaneOfPos(pos.X, NLanes);   // (round half away from zero, as GDScript)
         public Vec2 LocalOf(int i, Vec3 pos) => new Vec2((float)(pos.X - LaneX(i, NLanes)), pos.Z);
 
         static Vec3 V(double x, double y, double z) => new Vec3((float)x, (float)y, (float)z);

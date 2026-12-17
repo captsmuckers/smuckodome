@@ -329,6 +329,28 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual("Something's already there", tm.Why, "with the ghost's why");
                 ui.Cancel();
                 ui.HoverTip = null;
+                // the minimap: the picture (every yard twice: board strip + lawn; your gadgets; you), the hover, the click
+                yield return srv.UntilTicks(() => c.UiMap != null && c.UiMap.Towers.Count >= 3, 5, "the minimap with the gadgets");
+                var map = c.UiMap!;
+                Assert.AreEqual(2 * c.NLanes, map.Rects.Count, "a board strip and a lawn a yard");
+                Assert.IsTrue(map.Me.HasValue, "you on the map");
+                var mineRect = map.Rects[2 * li + 1];
+                Assert.AreEqual(new SmuckoDome.Core.Gd.Rgba(1f, 0.85f, 0.25f), mineRect.Border!.Value, "your yard's gold edge");
+                var size = new Vector2(274, 146);
+                var (ms, mox, moy) = map.Fit(size.x, size.y);
+                var mapMid = At(li, 7 * LtwGrid.Cols + 5);
+                var back = ui.MapLocalToWorld(new Vector2(mapMid.X * ms + mox, mapMid.Z * ms + moy), size)!.Value;
+                Assert.AreEqual(mapMid.X, back.X, 1e-3, "minimap point -> world x");
+                Assert.AreEqual(mapMid.Z, back.Z, 1e-3, "-> world z");
+                var mh = ui.MapHover(mapMid.X, mapMid.Z);
+                StringAssert.EndsWith("  (you)", mh!.Title, "the minimap hover on your yard");
+                Assert.AreEqual("Click: look there", mh.Hint);
+                var meP = c.Game.PlayersByPeer[cl.Session.Net.MyId].Position;
+                ui.LookAt(meP.X + 12, meP.Z - 5);
+                Assert.AreEqual(12f, c.Cursor!.Pan.X, 1e-3f, "a minimap click pans the camera there");
+                Assert.AreEqual(-5f, c.Cursor.Pan.Z, 1e-3f);
+                c.Cursor.Recenter();
+                d["map"] = map.Rects.Count + " rects, " + map.Towers.Count + " towers, " + map.Dots.Count + " dots";
                 d["tip"] = tip.Title + " | " + tip.Cost;
                 ui.ClickWorld(At(li, c1), false, false);
                 Assert.AreEqual(c1, c.UiSel, "a click picks your gadget");
@@ -519,6 +541,9 @@ namespace SmuckoDome.Tests.PlayMode
                     Assert.IsNotNull(mt, "your tower's tip");
                     Assert.IsNotNull(ft, "theirs too");
                     Assert.AreNotEqual(mt!.Cost, ft!.Cost, "theirs names its yard, not your upgrade price");
+                    yield return srv.UntilTicks(() => c.UiMap != null && c.UiMap.Towers.Count >= 2, 5, "the minimap");
+                    Assert.AreEqual(c.UiOcc.Count, c.UiMap!.Towers.Count, "every tower this peer sees");
+                    StringAssert.Contains("flamingos", c.TwUi!.MapHover(At(s.L, ci).X, 0)!.Lines[0], "the yard's team line");
                 }
                 finally
                 {
@@ -624,7 +649,7 @@ namespace SmuckoDome.Tests.PlayMode
                 // the panels mount and paint
                 var mp = new ModePanels();
                 mp.Mount(c);
-                Assert.AreEqual(13, mp.Mounted.Count, "9 HUD panels + the drag box, the pad cursor, the tip + the race card");
+                Assert.AreEqual(14, mp.Mounted.Count, "9 HUD panels + the drag box, the pad cursor, the tip, the minimap + the race card");
                 foreach (var (p, e) in mp.Mounted)
                     p.Paint?.Invoke(e);
                 d["panels"] = string.Join(" ", System.Linq.Enumerable.Select(mp.Mounted, x => x.P.Id));

@@ -153,6 +153,7 @@ namespace SmuckoDome.Modes.TowerWars
             }
             UiCl.Flashes.Clear();
             UiView = LtwRules.View(UiCl, li, Game.PlayersByPeer.ContainsKey(Game.Net.MyId));
+            UiMap = MapNow();
             foreach (var f in UiCl.Flashes)
                 TwUi.Flash(f);
         }

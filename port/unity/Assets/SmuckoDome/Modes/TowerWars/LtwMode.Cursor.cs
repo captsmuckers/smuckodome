@@ -38,6 +38,9 @@ namespace SmuckoDome.Modes.TowerWars
             TwUi.Unpick = () => { UiSel = -1; UiMany.Clear(); };
             TwUi.Selected = () => UiSel >= 0;
             TwUi.Hover = UiHover;
+            TwUi.MapSrc = () => UiMap;
+            TwUi.MapHover = (x, z) => LtwRules.MapHover(UiCl, NLanes, x);
+            TwUi.LookAt = MapLookAt;
             TwUi.PickBox = r => UiPickBox(r, BoxCam());
         }
 
@@ -115,6 +118,39 @@ namespace SmuckoDome.Modes.TowerWars
             if (c < 0 || VisKinds[li][c] == 0)
                 return null;
             return LtwRules.TowerTip(VisKinds[li][c], VisLvls[li][c], li == MyLaneUi(), UiSel == c, li < Cl.Count ? Cl[li].Name : "?");
+        }
+
+        /// <summary>The minimap's picture, made on the HUD's 0.1 s tick (line_tower_wars.gd _map_data).</summary>
+        public TwMap? UiMap;
+
+        /// <summary>line_tower_wars.gd _map_data from what this peer draws: the client model, the pests, the kids.</summary>
+        public TwMap? MapNow()
+        {
+            var pests = new List<(int, float, float)>();
+            foreach (var v in _cv.Values)
+            {
+                var p = v.Go != null ? v.Go.transform.position.ToGd() : v.To;
+                pests.Add((v.K, p.X, p.Z));
+            }
+            var kids = new List<(long, float, float)>();
+            foreach (var kv in Game.PlayersByPeer)
+                if (kv.Value != null && kv.Value.Valid)
+                    kids.Add((kv.Key, kv.Value.Position.X, kv.Value.Position.Z));
+            return LtwRules.MapData(UiCl, NLanes, Game.Net.MyId, pid =>
+            {
+                for (int i = 0; i < Cl.Count; i++)
+                    if (Cl[i].Pid == pid)
+                        return i;
+                return -1;
+            }, pests, kids);
+        }
+
+        /// <summary>ltw_hud.gd 950-955 look_at_world: the minimap click points the camera there (from your kid).</summary>
+        void MapLookAt(double x, double z)
+        {
+            if (Cursor == null || !Game.PlayersByPeer.TryGetValue(Game.Net.MyId, out var me) || me == null || !me.Valid)
+                return;
+            Cursor.LookAt(new Vec3((float)x, 0, (float)z), me.Position);
         }
 
         /// <summary>The cell of your yard under a ground point (-1: not your yard / off the lawn).</summary>

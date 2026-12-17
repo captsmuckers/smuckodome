@@ -190,6 +190,7 @@ namespace SmuckoDome.Modes.TowerWars
             FillUiClient(me);
             int laneAt = me != null ? G.LaneAt(me.Position.X) : -1;
             UiView = TltwRules.View(UiCl, laneAt);
+            UiMap = MapNow();
         }
 
         /// <summary>team_line_tower_wars.gd 3175-3190: the race card while the pick runs (my race from my yard's row).</summary>

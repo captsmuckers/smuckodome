@@ -372,10 +372,134 @@ namespace SmuckoDome.Modes.TowerWars
                         }
                         return;
                     }
+                if (MapPointAt(p) is { } mw)
+                    LookAt(mw.X, mw.Z);
                 return;
             }
             ClickWorld(ground(sp), false, false);
         }
+
+        // ------------------------------------------------------------------ the minimap (ltw_hud.gd 391-398, 795-809, 1636-1676)
+
+        /// <summary>The mode's minimap picture (_map_data), its hover (_ui_map_hover: world x, z) and look-there (a click on
+        /// it: look_at_world).</summary>
+        public Func<SmuckoDome.Core.TowerWars.TwMap?> MapSrc = () => null;
+        public Func<double, double, SmuckoDome.Core.TowerWars.LtwTip?> MapHover = (x, z) => null;
+        public Action<double, double> LookAt = (x, z) => { };
+        VisualElement? _map;
+
+        /// <summary>ltw_hud.gd 795-809 _map_point: the world (x, z) under a point on the minimap (panel px), or null.</summary>
+        public (double X, double Z)? MapPointAt(Vector2 screenTopLeft)
+        {
+            if (_map == null || _map.panel == null || _map.resolvedStyle.display == DisplayStyle.None)
+                return null;
+            var p = RuntimePanelUtils.ScreenToPanel(_map.panel, screenTopLeft);
+            var r = _map.worldBound;
+            if (!r.Contains(p))
+                return null;
+            return MapLocalToWorld(p - r.position, r.size);
+        }
+
+        /// <summary>A point inside a w x h minimap to the world (x, z), by MiniMap._draw's fit; null with no picture.</summary>
+        public (double X, double Z)? MapLocalToWorld(Vector2 local, Vector2 size)
+        {
+            var d = MapSrc();
+            if (d == null || size.x <= 0f || size.y <= 0f)
+                return null;
+            var (s, ox, oy) = d.Fit(size.x, size.y);
+            return ((local.x - ox) / s, (local.y - oy) / s);
+        }
+
+        VisualElement MakeMap()
+        {
+            var root = Box(Panel, Edge, 3, 14);
+            root.style.paddingLeft = root.style.paddingRight = 8;
+            root.style.paddingTop = root.style.paddingBottom = 8;
+            _map = new VisualElement { pickingMode = PickingMode.Position };
+            _map.style.flexGrow = 1;
+            _map.style.overflow = Overflow.Hidden;
+            _map.generateVisualContent += DrawMap;
+            _map.RegisterCallback<ClickEvent>(e =>
+            {
+                if (MapLocalToWorld(e.localPosition, _map.contentRect.size) is { } w)
+                    LookAt(w.X, w.Z);
+            });
+            root.Add(_map);
+            return root;
+        }
+
+        static Color Cc(SmuckoDome.Core.Gd.Rgba c) => new Color(c.R, c.G, c.B, c.A);
+
+        /// <summary>ltw_hud.gd 1639-1676 MiniMap._draw: the backdrop, the rects (with borders), the towers (at least 1.5 px
+        /// half size), the dots, you (a dark dot, a white dot, a ring).</summary>
+        void DrawMap(MeshGenerationContext mgc)
+        {
+            var d = MapSrc();
+            if (d == null || _map == null)
+                return;
+            var size = _map.contentRect.size;
+            if (size.x <= 0f || size.y <= 0f)
+                return;
+            var (s, ox, oy) = d.Fit(size.x, size.y);
+            var p = mgc.painter2D;
+            void Rect(float x, float y, float w, float h, Color fill)
+            {
+                p.fillColor = fill;
+                p.BeginPath();
+                p.MoveTo(new Vector2(x, y));
+                p.LineTo(new Vector2(x + w, y));
+                p.LineTo(new Vector2(x + w, y + h));
+                p.LineTo(new Vector2(x, y + h));
+                p.ClosePath();
+                p.Fill();
+            }
+            void Circle(Vector2 c, float r, Color col)
+            {
+                p.fillColor = col;
+                p.BeginPath();
+                p.Arc(c, r, 0f, 360f);
+                p.ClosePath();
+                p.Fill();
+            }
+            Rect(0, 0, size.x, size.y, new Color(0.2f, 0.32f, 0.18f, 0.55f));
+            foreach (var r in d.Rects)
+            {
+                float x = r.X * s + ox, y = r.Z * s + oy, w = r.W * s, h = r.H * s;
+                Rect(x, y, w, h, Cc(r.Fill));
+                if (r.Border is { } b)
+                {
+                    p.strokeColor = Cc(b);
+                    p.lineWidth = 1.5f;
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(x, y));
+                    p.LineTo(new Vector2(x + w, y));
+                    p.LineTo(new Vector2(x + w, y + h));
+                    p.LineTo(new Vector2(x, y + h));
+                    p.ClosePath();
+                    p.Stroke();
+                }
+            }
+            foreach (var t in d.Towers)
+            {
+                float hs = Mathf.Max(1.5f, (float)(t.S * s * 0.5));
+                Rect(t.X * s + ox - hs, t.Z * s + oy - hs, hs * 2f, hs * 2f, Cc(t.C));
+            }
+            foreach (var dot in d.Dots)
+                Circle(new Vector2(dot.X * s + ox, dot.Z * s + oy), (float)dot.R, Cc(dot.C));
+            if (d.Me is { } me)
+            {
+                var m = new Vector2(me.X * s + ox, me.Z * s + oy);
+                Circle(m, 5f, Ink);
+                Circle(m, 3.6f, Color.white);
+                p.strokeColor = new Color(1f, 1f, 1f, 0.9f);
+                p.lineWidth = 1.5f;
+                p.BeginPath();
+                p.Arc(m, 7.5f, 0f, 360f);
+                p.Stroke();
+            }
+        }
+
+        void PaintMap(VisualElement _) => _map?.MarkDirtyRepaint();
 
         static bool Hit(VisualElement e, Vector2 screenTopLeft, float grow = 0f)
         {
@@ -573,6 +697,8 @@ namespace SmuckoDome.Modes.TowerWars
             for (int j = 0; j < _tiers.Count; j++)
                 if (Hit(_tiers[j].P, p, 2f))
                     HoverTier = j;
+            if (MapPointAt(p) is { } mw)
+                HoverTip = MapHover(mw.X, mw.Z);
         }
 
         VisualElement? _tipBox, _tipRoot;
@@ -795,6 +921,8 @@ namespace SmuckoDome.Modes.TowerWars
                 new ModeHudPanel { Id = "tw.vcur", At = new HudAnchor(0, 0, 1, 1, 0, 0, 0, 0), Make = MakeVCursor, Paint = PaintVCursor, Model = () => PadCursor,
                     Shown = () => On() && CursorOn() && UsingPad() && PadCursor.x >= 0f },
                 new ModeHudPanel { Id = "tw.tip", At = new HudAnchor(0, 0, 1, 1, 0, 0, 0, 0), Make = MakeTip, Paint = PaintTip, Model = () => TipNow(), Shown = On },
+                new ModeHudPanel { Id = "tw.map", At = new HudAnchor(0, 1, 0, 1, 10, -CON_H - 10, 300, -10), Make = MakeMap, Paint = PaintMap, Model = () => MapSrc(),
+                    Shown = () => On() && MapSrc() != null },
                 new ModeHudPanel { Id = "tw.flash", At = new HudAnchor(0.5f, 1, 0.5f, 1, -MID_W * 0.5f, -CON_H - 52, MID_W * 0.5f, -CON_H - 16), Make = MakeFlash, Paint = PaintFlash,
                     Model = () => FlashText, Shown = () => On() && _flashT > 0.0 },
             };

@@ -41,6 +41,9 @@ namespace SmuckoDome.Modes.TowerWars
             TwUi.Unpick = () => { UiSel = -1; UiMany.Clear(); };
             TwUi.Selected = () => UiSel >= 0;
             TwUi.Hover = UiHover;
+            TwUi.MapSrc = () => UiMap;
+            TwUi.MapHover = (x, z) => TltwRules.MapHover(UiCl, x);
+            TwUi.LookAt = MapLookAt;
             TwUi.PickBox = r => UiPickBox(r, Game.Rig is CameraRig cr ? cr.Cam : Camera.main);
         }
 
@@ -110,6 +113,31 @@ namespace SmuckoDome.Modes.TowerWars
             if (key < 0 || !UiOcc.Has(key))
                 return null;
             return TltwRules.TowerTip(UiCl, key);
+        }
+
+        /// <summary>The minimap's picture, made on the HUD's 0.1 s tick (team_line_tower_wars.gd _map_data).</summary>
+        public TwMap? UiMap;
+
+        public TwMap? MapNow()
+        {
+            var pests = new List<(int, float, float)>();
+            foreach (var v in _cv.Values)
+            {
+                var p = v.Go != null ? v.Go.transform.position.ToGd() : v.Pos;
+                pests.Add((v.K, p.X, p.Z));
+            }
+            var kids = new List<(long, int, float, float)>();
+            foreach (var kv in Game.PlayersByPeer)
+                if (kv.Value != null && kv.Value.Valid)
+                    kids.Add((kv.Key, kv.Value.Team, kv.Value.Position.X, kv.Value.Position.Z));
+            return TltwRules.MapData(UiCl, pests, kids);
+        }
+
+        void MapLookAt(double x, double z)
+        {
+            if (Cursor == null || !Game.PlayersByPeer.TryGetValue(Game.Net.MyId, out var me) || me == null || !me.Valid)
+                return;
+            Cursor.LookAt(new Vec3((float)x, 0, (float)z), me.Position);
         }
 
         int MyTeam()
