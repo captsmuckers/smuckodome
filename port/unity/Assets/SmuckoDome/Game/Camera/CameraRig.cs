@@ -192,7 +192,7 @@ namespace SmuckoDome.Game.Camera
                     else if (wheel < 0f) Distance = (float)GdMath.Clamp(Distance * 1.14, CameraMath.DistMin, DistMaxNow);
                 }
                 var look = _controls.Look.ReadValue<Vector2>();
-                if (look.magnitude > 0.05f)
+                if (look.magnitude > 0.05f && !(Session.Mode?.CursorMode ?? false))   // (camera_rig.gd:133: in a cursor mode the stick is the cursor's)
                 {
                     Yaw -= (float)(look.x * PadSens * dt * Math.PI / 180.0);
                     PitchDeg = (float)GdMath.Clamp(PitchDeg + look.y * PadSens * 0.6 * dt * (InvertY ? -1.0 : 1.0), CameraMath.PitchMin, CameraMath.PitchMax);

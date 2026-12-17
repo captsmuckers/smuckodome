@@ -11,8 +11,8 @@ namespace SmuckoDome.Game.Camera
     /// (ModeBase.CursorMode: Tower Wars) drives with the free mouse: the ground point under a screen point, wheel zoom
     /// (CameraRig.Distance within DistMaxNow; the rig itself only zooms while the mouse is captured), and edge pan (the
     /// cursor within EDGE_PX of the window edge: 14 + distance x 0.8 m/s along the camera's yaw, at most 70 m from your
-    /// body). Reads CameraRig, never edits it: the pan is kept here (Pan) and handed to PanSink, which needs CameraRig's
-    /// focus_offset hook (camera_rig.gd 48) to move the view; until it exists it is data only.
+    /// body). The pan is kept here (Pan) and handed to PanSink: the modes point it at CameraRig.FocusOffset (camera_rig.gd 48
+    /// focus_offset), which moves the view.
     /// </summary>
     public sealed class CursorRig
     {
@@ -21,7 +21,7 @@ namespace SmuckoDome.Game.Camera
         /// <summary>camera_rig.gd focus_offset: the view's offset from your body (Godot metres, y = 0).</summary>
         public Vec3 Pan, HomePan;
         bool _panSet;
-        /// <summary>Where the pan goes (CameraRig's focus_offset once the VM adds it); null: kept as data.</summary>
+        /// <summary>Where the pan goes (the modes: CameraRig.FocusOffset); null: kept as data.</summary>
         public Action<Vec3>? PanSink;
 
         /// <summary>ltw_hud.gd 739-749 ground_ray: the ground point (y = 0) under a screen point (pixels, origin bottom

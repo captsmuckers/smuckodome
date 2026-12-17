@@ -46,6 +46,7 @@ namespace SmuckoDome.Modes.TowerWars
                 return;
             var cam = Game.Rig as CameraRig;
             Cursor.Rig = cam;
+            Cursor.PanSink ??= p => { if (Game.Rig is CameraRig r) r.FocusOffset = p; };   // (camera_rig.gd focus_offset)
             var ucam = cam != null ? cam.Cam : Camera.main;
             var m = UnityEngine.InputSystem.Mouse.current;
             if (m != null)
