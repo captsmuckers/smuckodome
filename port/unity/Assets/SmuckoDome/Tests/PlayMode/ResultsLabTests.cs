@@ -6,6 +6,8 @@ using SmuckoDome.App;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Game;
 using SmuckoDome.Modes.SprinklerJump;
+using SmuckoDome.Core.Modes;
+using UnityEngine.UIElements;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -56,6 +58,65 @@ namespace SmuckoDome.Tests.PlayMode
             finally
             {
                 SprinklerJumpMode.LabOverride = "";
+            }
+        }
+
+        /// <summary>Section 7 #12: the whole card (teams, colours, bots, MVP pay, awards) reaches a real client over the
+        /// network, so its results card can draw it (the card message used to carry names, ranks and pay only).</summary>
+        [UnityTest]
+        public IEnumerator CardReachesAClient()
+        {
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(10), dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("sprinkler_jump");
+                var cl = DeadlineLabTests.Join(LabPort.At(10), "Watcher", kids);
+                yield return srv.UntilTicks(() => cl.Session.ModeId == "sprinkler_jump", 20, "the client in the match");
+                var card = new ResultsCard { Kind = "match", Mode = "sprinkler_jump", Title = "Sprinkler Jump", Fmt = "Teams", Layout = "teams", Head = "BLUE WINS!", Sub = "2 - 1", Unit = "", Details = "x", Time = 10 };
+                for (int i = 0; i < 6; i++)
+                {
+                    var r = new ResultsRow { Pid = 50 + i, Name = "P" + i, Color = new Rgba(0.1f * i, 0.5f, 0.9f), Team = i % 2, Tcol = i % 2 == 0 ? new Rgba(0.95f, 0.25f, 0.2f) : new Rgba(0.25f, 0.5f, 1.0f),
+                        Bot = i > 3, Rank = i + 1, Win = i % 2 == 1, Mvp = i == 1, MvpPay = 25, Val = -1, Pay = 60 - i, Pts = 2, Total = 7, Secs = 90 + i };
+                    if (i == 2)
+                    {
+                        r.Awards.Add(("Pusher", "fame", "7 shoves"));
+                        r.Awards.Add(("Soggy", "shame", "fell in 5 times"));
+                    }
+                    card.Rows.Add(r);
+                }
+                card.Teams.Add(new ResultsTeam { T = 0, Name = "RED", Color = new Rgba(0.95f, 0.25f, 0.2f), Score = 1, Won = false });
+                card.Teams.Add(new ResultsTeam { T = 1, Name = "BLUE", Color = new Rgba(0.25f, 0.5f, 1.0f), Score = 2, Won = true });
+                typeof(GameSession).GetMethod("ShowCard", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(gs, new object[] { card, 10.0 });
+                yield return srv.UntilTicks(() => cl.Session.LastCard != null && cl.Session.State == "results", 5, "the card on the client");
+                var got = cl.Session.LastCard!.ToCard();
+                Debug.Log("PCLAB results_net: " + cl.Session.LastCard.Line() + " | teams " + got.Teams.Count + " awards " + got.Rows[2].Awards.Count);
+                Assert.AreEqual("teams", got.Layout);
+                Assert.AreEqual("Teams", got.Fmt);
+                Assert.AreEqual(2, got.Teams.Count);
+                Assert.IsTrue(got.Teams[1].Won);
+                Assert.AreEqual(6, got.Rows.Count);
+                for (int i = 0; i < 6; i++)
+                {
+                    Assert.AreEqual(card.Rows[i].Team, got.Rows[i].Team);
+                    Assert.AreEqual(card.Rows[i].Tcol, got.Rows[i].Tcol);
+                    Assert.AreEqual(card.Rows[i].Color, got.Rows[i].Color);
+                    Assert.AreEqual(card.Rows[i].Bot, got.Rows[i].Bot);
+                    Assert.AreEqual(card.Rows[i].MvpPay, got.Rows[i].MvpPay);
+                    Assert.AreEqual(card.Rows[i].Secs, got.Rows[i].Secs);
+                    CollectionAssert.AreEqual(card.Rows[i].Awards, got.Rows[i].Awards);
+                }
+                // and the client's card draws it
+                var v = new SmuckoDome.Game.UI.ResultsCardView();
+                v.Show(got, 51);
+                Assert.AreEqual(59, v.MyPay);
+                Assert.IsNotNull(v.Root.Q("banner1"));
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
             }
         }
 

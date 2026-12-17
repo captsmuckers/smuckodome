@@ -169,12 +169,39 @@ namespace SmuckoDome.App
             if (screen)
                 Ui.Prematch.Set(SmuckoDome.Game.UI.PrematchModel.From(h, true, Session.ModeId, Session.Modes, mode, me, Session.Roster.IAmHost, false, NameOf));
             Ui.Practice.Set(SmuckoDome.Game.UI.PracticeModel.From(Session.State == "play" ? h : new SmuckoDome.Core.Gd.GdDict<string, object?>(), me));
+            ResultsTick(me);
             VoteTick();
             MirrorTick();
         }
 
         bool _free;
         string _musicFor = "";
+        SmuckoDome.Game.CardMsg? _cardShown;
+
+        /// <summary>results_card.gd on the UI root (section 7 #12): shown from the card message while the session is on
+        /// its results, Tab for the details, gone after.</summary>
+        void ResultsTick(int me)
+        {
+            var c = Session.State == "results" ? Session.LastCard : null;
+            if (c == null)
+            {
+                if (_cardShown != null)
+                {
+                    Ui!.Results.Clear();
+                    _cardShown = null;
+                }
+                return;
+            }
+            if (!ReferenceEquals(c, _cardShown))
+            {
+                _cardShown = c;
+                Ui!.Results.TabKey = () => SmuckoDome.Game.UI.PromptText.KeyOf("scores", SmuckoDome.Game.Input.InputDevices.UsingPad);
+                Ui.Results.Sound = (ev, vol) => SmuckoDome.Game.Audio.AudioSystem.Ui(ev, vol);
+                Ui.Results.Show(c.ToCard(), me);
+            }
+            bool tab = (Keyboard.current != null && Keyboard.current.tabKey.isPressed) || (Gamepad.current != null && Gamepad.current.selectButton.isPressed);
+            Ui!.Results.Tick(Time.deltaTime, tab && Application.isFocused);
+        }
 
         /// <summary>scripts/music.gd: the yard's set, a game's own set (or its type's), the results sting.</summary>
         void MusicTick()
@@ -229,8 +256,8 @@ namespace SmuckoDome.App
                 Menu(w, h);
                 return;
             }
-            if (Session.State == "results")
-                Card(w, h);
+            if (Session.State == "results" && Ui == null)
+                Card(w, h);   // (the IMGUI list only without the UI root: the real card is Ui.Results)
             else if (TabHeld && Session.State == "play" && !(Ui != null && Ui.Modes.TabTaken))
                 TabCardView(w, h);
             else if (Session.State == "intro" && Ui == null)

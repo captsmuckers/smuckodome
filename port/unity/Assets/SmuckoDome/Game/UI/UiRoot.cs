@@ -25,6 +25,8 @@ namespace SmuckoDome.Game.UI
         public readonly StandingsBoardView Standings = new StandingsBoardView();
         /// <summary>P4-CAS-24: the wallet card, top right (wallet_hud.gd).</summary>
         public readonly WalletCardView Wallet = new WalletCardView();
+        /// <summary>The end-of-match results card (results_card.gd; section 7 #12).</summary>
+        public readonly ResultsCardView Results = new ResultsCardView();
         /// <summary>P4-CAS-25: the drunk screen behind the HUD (a warm tint, the vignette's darkening, the nap's black).</summary>
         public readonly VisualElement Drunk = MakeLayer("DrunkVision");
         /// <summary>A black screen over everything (the casino's way down and up: CasinoArea.FadeAlpha). Opacity 0 = off.</summary>
@@ -109,7 +111,7 @@ namespace SmuckoDome.Game.UI
                 if (f != null)
                     root.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
             }
-            foreach (var e in new VisualElement[] { Drunk, Hud.Root, Modes.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Standings.Root, Fade })
+            foreach (var e in new VisualElement[] { Drunk, Hud.Root, Modes.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Standings.Root, Results.Root, Fade })
                 if (e.parent != root)
                     root.Add(e);
         }
