@@ -40,6 +40,99 @@ namespace SmuckoDome.Tests.PlayMode
             return -1;
         }
 
+        static int TSlotOf(TltwMode c, int a)
+        {
+            var items = L(D(c.UiView!["card"])["items"]);
+            for (int i = 0; i < items.Count; i++)
+                if (items[i] is GdDict<string, object?> it && (long)it["a"]! == a)
+                    return i;
+            return -1;
+        }
+
+        /// <summary>Section 7 item #11 (the HUD half): Team LTW's HUD on a real client: both teams' flamingo bars, the
+        /// YARDS board (team head rows, then the yards), BUILD · SEND, your name on the portrait; the HOA page and an HOA
+        /// purchase reaching the server (the card's A_HOA 64: the server's ids now match Godot's); a tower built and sold
+        /// on the second press. LabPort +14.</summary>
+        [UnityTest]
+        public IEnumerator TltwHud()
+        {
+            var kids = new List<SessionPeer>();
+            var d = new GdDict<string, object?>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(14), dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("tltw");
+                yield return srv.UntilTicks(() => gs.Mode is TltwMode, 10, "the tltw mode");
+                var m = (TltwMode)gs.Mode!;
+                var cl = DeadlineLabTests.Join(LabPort.At(14), "Mayor", kids);
+                int cid = 0;
+                yield return srv.UntilTicks(() => (cid = PidOf(srv, "Mayor")) != 0 && gs.PlayersByPeer.ContainsKey(cid) && cl.Session.Mode is TltwMode, 30, "the client in a lot");
+                var c = (TltwMode)cl.Session.Mode!;
+                Assert.IsNotNull(c.TwUi, "the client's window has the HUD");
+                c.Pick(1);
+                m.SrvPick(1, 0);
+                yield return srv.UntilTicks(() => !m.M!.Picking, 25, "the pick over");
+                var s = TltwRules.SlotOfPid(m.M!, cid)!;
+                yield return srv.UntilTicks(() => c.Cs.HasMe && c.Cs.MeL == s.L && c.TextsSeen > 0 && c.UiView != null, 10, "my state, the names, the view");
+                var v = c.UiView!;
+                Assert.AreEqual(2, L(v["lives"]).Count, "both teams' flamingo bars");
+                StringAssert.EndsWith(" flamingos", (string)D(L(v["lives"])[0])["text"]!);
+                var rows = L(D(v["board"])["rows"]);
+                Assert.AreEqual(true, D(rows[0])["head"], "the board starts with a team's head row");
+                Assert.AreEqual("BUILD  ·  SEND", (string)D(v["card"])["title"]!);
+                d["port"] = D(v["port"])["title"];
+                d["rows"] = (long)rows.Count;
+                // the HOA page, and a purchase
+                int hp = TSlotOf(c, TwHud.A_PAGE + 1);
+                Assert.GreaterOrEqual(hp, 0, "the HOA tab");
+                c.TwUi!.Press(hp);
+                yield return srv.UntilTicks(() => (string)D(c.UiView!["card"])["title"]! == "HOA BOARD", 2, "the HOA board");
+                s.Gold += 2000;
+                yield return srv.UntilTicks(() => c.Cs.MeGold >= 2000, 5, "the gold on the client");
+                int hoa = -1;
+                var items = L(D(c.UiView!["card"])["items"]);
+                for (int i = 0; i < items.Count; i++)
+                    if (items[i] is GdDict<string, object?> it && (long)it["a"]! >= TltwIds.AHoa && (long)it["a"]! < TltwIds.AHoa + 4 && (long)it["state"]! == 0)
+                    {
+                        hoa = i;
+                        break;
+                    }
+                Assert.GreaterOrEqual(hoa, 0, "an HOA purchase you can afford");
+                d["hoa_a"] = ((GdDict<string, object?>)items[hoa]!)["a"];
+                double g0 = s.Gold;
+                int team = s.L / TltwGrid.MaxLanes;
+                long f0 = m.M.HoaFund[team][0] + m.M.HoaFund[team][1] + m.M.HoaFund[team][2];
+                c.TwUi.Press(hoa);
+                if (c.TwUi.Armed == hoa)
+                    c.TwUi.Press(hoa);   // (a confirm slot)
+                yield return srv.UntilTicks(() => s.Gold < g0, 5, "the HOA purchase paid on the server");
+                d["hoa_cost"] = g0 - s.Gold;
+                Assert.Greater(m.M.HoaFund[team][0] + m.M.HoaFund[team][1] + m.M.HoaFund[team][2], f0, "it went into the team's HOA fund (not a research order)");
+                c.TwUi.Press(TSlotOf(c, TwHud.A_PAGE));
+                // a tower: built, selected, sold on the second press
+                int key = s.L * TltwGrid.N + 8 * TltwGrid.Cols + 3;
+                c.Req(TltwMode.ABuild + 0, key);
+                yield return srv.UntilTicks(() => c.UiOcc.Has(key) && c.UiOcc[key][5] == 0, 10, "the tower built, on the client");
+                c.UiSel = key;
+                c.CmdLocal(-1);
+                yield return srv.UntilTicks(() => TSlotOf(c, TwHud.A_SELL) >= 0, 2, "the tower's card");
+                d["tower_title"] = D(c.UiView!["card"])["title"];
+                int sell = TSlotOf(c, TwHud.A_SELL);
+                c.TwUi.Press(sell);
+                Assert.AreEqual(sell, c.TwUi.Armed, "SELL? first");
+                c.TwUi.Press(sell);
+                yield return srv.UntilTicks(() => !c.UiOcc.Has(key), 5, "sold, gone from the client");
+                Assert.AreEqual(-1, c.UiSel, "the selection cleared");
+                Debug.Log("PCLAB tltw_hud " + GdJson.Stringify(d));
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+            }
+        }
+
         [UnityTest]
         public IEnumerator LtwHud()
         {

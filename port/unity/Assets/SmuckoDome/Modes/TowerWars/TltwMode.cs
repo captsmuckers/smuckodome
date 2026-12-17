@@ -67,7 +67,7 @@ namespace SmuckoDome.Modes.TowerWars
 
         public const double PatioZ = 12.3, WalkZ = 16.0, SnapT = 0.125, LateGold = 40.0;
         public const int LivesBase = 20, LivesPerYard = 15, ManyMax = 48, StateMax = 1100;
-        public const int ABuild = 16, AUpgrade = 32, ASell = 33, ASend = 48, AHoa = 56, AResearch = 64;
+        public const int ABuild = 16, AUpgrade = 32, ASell = 33, ASend = 48, AHoa = 64, AResearch = 96;   // (ltw_hud.gd A_HOA 64, team_line_tower_wars.gd:148 A_RESEARCH 96: the card's ids)
         public static readonly string[] BotNames = { "Barb", "Doug", "Linda", "Gary", "Sheryl", "Hank", "Donna", "Rusty", "Pam", "Earl", "Kathy", "Wayne", "Trish", "Dale", "Connie", "Butch" };
         public static readonly Rgba[] TeamColors = { new Rgba(0.95f, 0.25f, 0.2f), new Rgba(0.25f, 0.5f, 1.0f) };
         static readonly Rgba Grass = new Rgba(0.36f, 0.62f, 0.28f), Asphalt = new Rgba(0.22f, 0.22f, 0.24f), Wood = new Rgba(0.55f, 0.38f, 0.22f),
@@ -93,6 +93,7 @@ namespace SmuckoDome.Modes.TowerWars
             if (Lab == "tltw_6v6")
                 TeamSize = G.MaxLanes;
             NetSetup();
+            HudSetup();   // (P4-TW-25 / 26: the HUD, every window)
         }
 
         static Vec3 V(double x, double y, double z) => new Vec3((float)x, (float)y, (float)z);
@@ -340,6 +341,7 @@ namespace SmuckoDome.Modes.TowerWars
         public override void ClientFrame(double dt)
         {
             base.ClientFrame(dt);
+            HudTick(dt);   // (the HUD's view, TltwMode.Hud.cs)
             if (!Game.IsServer)
                 Now += dt;
             foreach (var v in _cv.Values)
