@@ -46,6 +46,13 @@ namespace SmuckoDome.Core.TowerWars
         public int CurView = -1;                                 // _cur_view
         public bool UsingPad;                                    // LtwHud.Controls.using_pad
         public long Cel;                                         // _cel (the clock the server sent)
+        public long Cit;                                         // _cit (seconds to the next income)
+        public bool Crush;                                       // _crush (rush hour now)
+        /// <summary>_cc: per yard, the pests coming at it per kind.</summary>
+        public List<long[]> Cc = new List<long[]>();
+        public long MyLives = -1;                                // _my_lives (what the HUD last showed; -1 none)
+        /// <summary>The HUD's flash lines _view asked for (_hud.flash: "-N" when your lives drop).</summary>
+        public List<string> Flashes = new List<string>();
         /// <summary>work_left(li, c): seconds of work left (the client times it with the engine clock).</summary>
         public Func<int, int, double> WorkLeft = (li, c) => 0.0;
 
