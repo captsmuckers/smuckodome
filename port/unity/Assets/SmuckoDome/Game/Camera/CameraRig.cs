@@ -233,6 +233,20 @@ namespace SmuckoDome.Game.Camera
                 _pivot = Vec3.Lerp(_pivot, focus, (float)(1.0 - Math.Exp(-pc.Follow * dt)));
             if (inRoom)
                 _pivot = RoomClamp(_pivot, camRoom, RoomMargin);
+            if (Session.Physics is SessionPhysics sp)
+            {
+                // The eased pivot trails a fast body (a kart at 20 m/s is ~1.5 m behind) and cuts corners: it never goes
+                // through a wall from where the body really is, or the arm would start on the wall's far side.
+                var lag = _pivot - focus;
+                float ll = lag.Length();
+                if (ll > 0.01f)
+                {
+                    var ld = lag / ll;
+                    float free = sp.SphereCast(focus, ld, 0.25f, ll + 0.15f, 1u, _excl, skipPuppets: true) - 0.15f;
+                    if (free < ll)
+                        _pivot = focus + ld * Math.Max(0f, free);
+                }
+            }
             var basis = CameraMath.Basis(Yaw, PitchDeg, ExtraRoll);
             double ease = 1.0 - Math.Exp(-14.0 * dt);
             _zm = GdMath.Lerp(_zm, GdMath.Clamp(Zoom, 0.0, 1.0), ease);
@@ -254,7 +268,7 @@ namespace SmuckoDome.Game.Camera
             var bz = Vec3.Transform(Vec3.UnitZ, basis);
             float len = (float)want;
             if (phys != null)
-                len = Math.Max(0f, phys.SphereCast(armOrigin, bz, 0.25f, (float)want + 0.15f, 1u, _excl) - 0.15f);   // SpringArm3D margin 0.15
+                len = Math.Max(0f, phys.SphereCast(armOrigin, bz, 0.25f, (float)want + 0.15f, 1u, _excl, skipPuppets: true) - 0.15f);   // SpringArm3D margin 0.15
             if (inRoom)
                 len = Math.Min(len, RoomExit(armOrigin, bz, camRoom, RoomMargin));
             ArmLength = Math.Min(len, (float)want);

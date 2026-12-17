@@ -64,17 +64,34 @@ namespace SmuckoDome.Game
         }
 
         /// <summary>A sphere swept from <paramref name="from"/> along unit <paramref name="dir"/> (Godot SpringArm3D's
-        /// cast): the distance to the first hit outside the excluded entities, or <paramref name="maxDist"/>.</summary>
-        public float SphereCast(Vec3 from, Vec3 dir, float radius, float maxDist, uint godotMask, IReadOnlyList<int>? excludeEids = null)
+        /// cast): the distance to the first hit outside the excluded entities, or <paramref name="maxDist"/>.
+        /// <paramref name="skipPuppets"/>: a client's puppets are not hit (Godot make_puppet: collision_layer 0, so the
+        /// orbit camera's arm passes other players, props and vehicles). A sweep doesn't report a collider it starts
+        /// inside (Unity: distance 0, and a ray from inside a box misses it), so a ray from the far end back toward
+        /// <paramref name="from"/> finds any wall face between them as well.</summary>
+        public float SphereCast(Vec3 from, Vec3 dir, float radius, float maxDist, uint godotMask, IReadOnlyList<int>? excludeEids = null,
+            bool skipPuppets = false)
         {
-            int n = _scene.SphereCast(from.ToUnity(), radius, dir.ToUnity(), _hits, maxDist, PhysicsLayers.UnityMaskOf(godotMask), QueryTriggerInteraction.Ignore);
+            int mask = PhysicsLayers.UnityMaskOf(godotMask);
+            var o = from.ToUnity();
+            var d = dir.ToUnity();
             float best = maxDist;
+            int n = _scene.SphereCast(o, radius, d, _hits, maxDist, mask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
             {
-                if (Excluded(EntityOf(_hits[i].collider), excludeEids))
+                var e = EntityOf(_hits[i].collider);
+                if (Excluded(e, excludeEids) || (skipPuppets && e != null && e.Puppet))
                     continue;
                 if (_hits[i].distance > 0f && _hits[i].distance < best)
                     best = _hits[i].distance;
+            }
+            n = _scene.Raycast(o + d * maxDist, -d, _hits, maxDist, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var e = EntityOf(_hits[i].collider);
+                if (Excluded(e, excludeEids) || (skipPuppets && e != null && e.Puppet))
+                    continue;
+                best = Mathf.Min(best, Mathf.Max(0f, maxDist - _hits[i].distance));
             }
             return best;
         }
