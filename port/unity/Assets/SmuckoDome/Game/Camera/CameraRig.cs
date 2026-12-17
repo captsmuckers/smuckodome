@@ -36,6 +36,9 @@ namespace SmuckoDome.Game.Camera
         public double PadSens = 160.0;
         public bool InvertY;
         public double DistMaxNow = CameraMath.DistMax;
+        /// <summary>camera_rig.gd focus_offset: the pivot moved off your body (world metres; a cursor mode's pan, Sentai's
+        /// shake). ResetFor clears it.</summary>
+        public Vec3 FocusOffset;
         public Vec2 Shoulder;
         public double Zoom;
         public double ZoomFov = 0.68;
@@ -80,7 +83,8 @@ namespace SmuckoDome.Game.Camera
             ExtraRoll = 0f;
             ExtraFov = 0.0;
             _follow.Reset();
-            DistMaxNow = CameraMath.DistMax;
+            DistMaxNow = mode.CamDistMax;
+            FocusOffset = Vec3.Zero;
             Distance = (float)mode.CamDist;
             PitchDeg = (float)mode.CamPitch;
             Yaw = (float)mode.CamYaw;
@@ -222,6 +226,7 @@ namespace SmuckoDome.Game.Camera
                         VehicleChaseCam.Default(this, vb.transform.forward.ToGd(), dt);
                 }
             }
+            focus += FocusOffset;
             var camRoom = mode.CamRoom(focus);
             bool inRoom = camRoom.Size != Vec3.Zero;
             if (!_hasPivot || Vec3.Distance(_pivot, focus) >= 12f)

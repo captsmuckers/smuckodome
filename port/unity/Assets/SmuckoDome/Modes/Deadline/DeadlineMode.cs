@@ -103,6 +103,7 @@ namespace SmuckoDome.Modes.Deadline
             Title = "DEADLINE";
             MoveProfile = "shooter";   // crisp starts / stops, faces the aim, strafe / backpedal speeds (profiles.gd)
             CamDist = Profiles.Cam["shooter"].Dist;
+            CamDistMax = 3.0;   // (game.gd:5936 cam_dist_max)
             CamPitch = Profiles.Cam["shooter"].Pitch;
             SpawnCenter = Floor.Start;
             KillY = -8.0;

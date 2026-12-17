@@ -93,6 +93,7 @@ namespace SmuckoDome.Modes.TowerWars
             Blurb = "Everyone owns a lot. Maze it with gadgets, send pests next door, last lot standing wins.";
             KillY = -8.0;
             CamDist = 27.0;
+            CamDistMax = 40.0;   // (line_tower_wars.gd:212 / team_line_tower_wars.gd:243 cam_dist_max)
             CamPitch = -58.0;
             CamOffset = new Vec3(0, 26, 22);
             NetSetup();

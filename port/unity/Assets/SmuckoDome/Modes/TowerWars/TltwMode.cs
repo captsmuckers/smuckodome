@@ -87,6 +87,7 @@ namespace SmuckoDome.Modes.TowerWars
             Blurb = "Maze your lot, send pests at theirs, keep your flamingos standing.";
             KillY = -6.0;
             CamDist = 27.0;
+            CamDistMax = 40.0;   // (line_tower_wars.gd:212 / team_line_tower_wars.gd:243 cam_dist_max)
             CamPitch = -58.0;
             CamOffset = new Vec3(0, 24, 18);
             if (Lab == "tltw_6v6")

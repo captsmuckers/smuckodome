@@ -48,6 +48,8 @@ namespace SmuckoDome.Game.Modes
         /// <summary>mode.gd cursor_mode: the mouse stays free while playing (you aim with it; artillery).</summary>
         public bool CursorMode;
         public double CamDist = 7.5;
+        /// <summary>mode.gd cam_dist_max (camera_rig.gd:110): how far the wheel may zoom out.</summary>
+        public double CamDistMax = 16.0;
         public double CamPitch = -22.0;
         public double CamYaw;
         /// <summary>"party" | "shooter" | "platformer" (scripts/feel/profiles.gd).</summary>

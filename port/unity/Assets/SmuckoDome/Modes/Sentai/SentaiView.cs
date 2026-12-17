@@ -212,8 +212,8 @@ namespace SmuckoDome.Modes.Sentai
     /// the bodies hidden inside them; the hero suits (helmet, belt, the special's aura, the HEAVY charge ring, the
     /// invulnerable flicker); hit-stop (the models hold, the clock stops), impact frames, cut-ins, shots (the clash's slow
     /// motion, the finisher's cut-in); the painted sky per phase; the robot's and the sync window's sounds (counted). The
-    /// camera stays the player's: shake / FOV punch are kept as values (TODO-L2: on the rig), as are the Kenney hero
-    /// animations (MV_ANIM), the theme song (a flag) and the cam pull-out (a mode).
+    /// camera stays the player's: the shake and FOV punch go on the rig, which pulls out while you're a giant or inside the
+    /// robot (CamMode). The Kenney hero animations (MV_ANIM) and the theme song (a flag) are kept as values.
     /// </summary>
     public sealed class SentaiView
     {
@@ -274,7 +274,7 @@ namespace SmuckoDome.Modes.Sentai
                 case "boom": SentaiFx.Boom(_root, a, c, size); break;
                 case "poof": _m.Game.Fx("poof", a, size); break;
                 case "beam": SentaiFx.Beam(_root, a, b, c, size); break;
-                case "pop": SentaiFx.PopWord(_root, a, word, c, size); break;
+                case "pop": Pop(a, word, c, size); break;
                 case "spark": SentaiFx.Sparks(_root, a, b, c, size); break;
                 case "dust": SentaiFx.DustRing(_root, a, c, size); break;
                 case "launch": SentaiFx.LaunchStreak(_root, a, c); break;
@@ -286,13 +286,44 @@ namespace SmuckoDome.Modes.Sentai
                         NCards++;
                     }
                     else
-                        SentaiFx.PopWord(_root, a, word, c, 0.8 * size);
+                        Pop(a, word, c, 0.8 * size);
                     break;
                 case "shot":
                     if ((int)b.Y == MyPair || ((int)b.X > 0 && (int)b.X == _m.Game.Net.MyId))
                         StartShot(word, size, (int)b.Y);
                     break;
             }
+        }
+
+        readonly List<(FxTween Tw, double Size)> _words = new List<(FxTween, double)>();
+
+        /// <summary>look.gd pop_word, stacked: a word that would start on top of one still floating near it (a hero's
+        /// colour call and the special's name pop together, 0.2 m apart) starts one line above it instead, so the call-outs
+        /// never draw over each other.</summary>
+        void Pop(Vec3 at, string word, Rgba c, double size)
+        {
+            _words.RemoveAll(w => w.Tw == null);
+            float line = (float)(0.95 * size);
+            for (int tries = 0; tries < 6; tries++)
+            {
+                bool moved = false;
+                foreach (var (tw, sz) in _words)
+                {
+                    var p = tw.transform.position.ToGd();
+                    float gap = Math.Max(line, (float)(0.95 * sz));
+                    if (new Vec2(p.X - at.X, p.Z - at.Z).Length() < 4.0f * (float)Math.Max(size, sz) && Math.Abs(p.Y - at.Y) < gap)
+                    {
+                        at.Y = p.Y + gap;
+                        moved = true;
+                    }
+                }
+                if (!moved)
+                    break;
+            }
+            var t = SentaiFx.PopWord(_root, at, word, c, size);
+            var ft = t.GetComponent<FxTween>();
+            if (ft != null)
+                _words.Add((ft, size));
         }
 
         /// <summary>view.gd:106-128 _hit: hit-stop, shake, the FOV punch, a flash, an impact frame (big hits up close).</summary>
@@ -423,7 +454,14 @@ namespace SmuckoDome.Modes.Sentai
             int want = 0;
             if (Hidden.Contains(me) && !SmallKaiju(cl, me))
                 want = MyPhase >= 3 ? 2 : 1;
+            if (want != CamMode && _m.Game.Rig is SmuckoDome.Game.Camera.CameraRig rig)
+            {
+                // view.gd:233-237: pull out while you're a giant or inside the robot (further for the final form)
+                rig.DistMaxNow = want == 0 ? 16.0 : want == 1 ? 40.0 : 50.0;
+                rig.Distance = (float)(want == 0 ? _m.CamDist : want == 1 ? 24.0 : 30.0);
+            }
             CamMode = want;
+            CameraShake();
             SkyTick(dt, play);
             bool robotOut = false;
             foreach (var s in cl.S)
@@ -832,8 +870,30 @@ namespace SmuckoDome.Modes.Sentai
         public Transform? KaijuNode(int pid) => _k.TryGetValue(pid, out var k) ? k.Node : null;
         public Transform? RobotNode(int i) => _r.TryGetValue(i, out var r) ? r.Node : null;
 
+        /// <summary>view.gd:145-153 _camera: shake and the FOV punch only (hits you're in or near); the camera itself is the
+        /// player's.</summary>
+        void CameraShake()
+        {
+            if (!(_m.Game.Rig is SmuckoDome.Game.Camera.CameraRig rig))
+                return;
+            float j = (float)(Math.Min(Shake, 0.12) * (CamMode > 0 ? 4.0 : 2.0));
+            rig.ExtraFov = -FovKick;
+            rig.FocusOffset = new Vec3(UnityEngine.Random.Range(-1f, 1f), UnityEngine.Random.Range(-1f, 1f), UnityEngine.Random.Range(-1f, 1f)) * j;
+        }
+
         public void Cleanup()
         {
+            // view.gd:694-701: the rig back to the player's own view
+            if (_m.Game.Rig is SmuckoDome.Game.Camera.CameraRig rig)
+            {
+                if (CamMode > 0)
+                {
+                    rig.DistMaxNow = 16.0;
+                    rig.Distance = 7.5f;
+                }
+                rig.FocusOffset = Vec3.Zero;
+                rig.ExtraFov = 0.0;
+            }
             foreach (var kv in _suited) foreach (var n in new[] { kv.Value.Helmet, kv.Value.Belt, kv.Value.Aura }) if (n != null) UnityEngine.Object.Destroy(n.gameObject);
             _suited.Clear();
             if (_root != null) UnityEngine.Object.Destroy(_root.gameObject);
