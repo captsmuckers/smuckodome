@@ -651,7 +651,10 @@ namespace SmuckoDome.Modes.Artillery
                 }
             }
             if (St != null)
-                GUI.Label(new Rect(10, 40, 600, 30), GdFormat.F("WIND %+.1f   SEA %.1f m   ROUND %d%s", St.Wind, St.Sea, (long)St.Rot, St.Sd ? "   SUDDEN DEATH" : ""), _lbl);
+                // (rot is rotations completed, game.gd:108: the round being played is rot + 1; Godot's sea gauges climb
+                // one notch a rotation up to the sudden-death mark, view.gd:827-839)
+                GUI.Label(new Rect(10, 40, 600, 30), GdFormat.F("WIND %+.1f   SEA %.1f m   %s", St.Wind, St.Sea,
+                    St.Sd ? "SUDDEN DEATH" : GdFormat.F("ROUND %d / %d", (long)(St.Rot + 1), (long)Math.Max(St.Sdr, St.Rot + 1))), _lbl);
             if (!_panel || St == null)
                 return;
             // the weapons case
