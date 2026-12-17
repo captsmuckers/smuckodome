@@ -57,6 +57,14 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual("BLUE 1-1", m.LabM["step1"]);
             Assert.AreEqual("RED 3-1", m.LabM["step3"]);
             Assert.AreEqual(true, m.LabM["round_over"]);
+            // section 7 #5: one score on the top-left: the goals right under ROUND, then the rounds won (game.gd:736-742)
+            var h = m.Hud();
+            Debug.Log("PCLAB hockey_hud: " + string.Join(" | ", h.Lines));
+            StringAssert.StartsWith("ROUND", h.Lines[0]);
+            StringAssert.IsMatch(@"^RED \d+  -  \d+ BLUE$", h.Lines[1], "the goals under ROUND");
+            StringAssert.IsMatch(@"^Rounds: RED \d+  BLUE \d+$", h.Lines[2], "the rounds line says what it counts");
+            foreach (var l in h.Lines)
+                StringAssert.DoesNotMatch(@"^RED \d+   BLUE \d+$", l, "no bare second score");
         });
 
         [UnityTest] public IEnumerator HockeyRules() => Run("hockey_rules", LabPort.At(8), 40, m =>

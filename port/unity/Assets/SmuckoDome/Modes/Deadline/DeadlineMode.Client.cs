@@ -257,28 +257,45 @@ namespace SmuckoDome.Modes.Deadline
         {
             if (Application.isBatchMode || Game == null || Cl == null)
                 return;
-            var me = DeadlineText.Me(View);
-            // game.gd:6050-6082: no round tally and no clock before round 1 (the start / buy time); the break shows the
-            // countdown to the next hour beside the clock
-            int r = Cl.R;
-            int bt = (int)Math.Ceiling(Cl.T);
-            if (r >= 1)
-            {
-                GUI.color = new Color(0.78f, 0.06f, 0.04f);
-                GUI.Label(new Rect(24, Screen.height - 96, 300, 40), "ROUND " + r);
-            }
-            GUI.color = Color.white;
-            string clock = Cl.S == "break" && r >= 0 && bt > 0 ? (r > 0 ? DeadlineRules.ClockText(r) + "   " : "") + GdFormat.F("NEXT 0:%02d", (long)bt)
-                : r > 0 ? DeadlineRules.ClockText(r) : "";
-            GUI.Label(new Rect(24, Screen.height - 64, 300, 30), clock);
-            if (me.Count >= 14)
-            {
-                GUI.Label(new Rect(Screen.width - 260, Screen.height - 96, 240, 30), "$" + Convert.ToInt64(me[0]));
-                string mag = Convert.ToInt32(me[7]) >= 0 ? Convert.ToInt32(me[7]) + " / " + Convert.ToInt32(me[11]) : "";
-                GUI.Label(new Rect(Screen.width - 260, Screen.height - 64, 240, 30), me[6] + "   " + mag);
-            }
             Hm.Draw();
             Map?.Draw();
+        }
+
+        /// <summary>Section 7 item #2: the CoD corners as rimmed labels. Bottom left: ROUND n (blood red, only from round 1:
+        /// game.gd:6050-6082) over the clock (the break: NEXT 0:SS beside it). Bottom right: your money over your weapon and
+        /// magazine.</summary>
+        public override IReadOnlyList<SmuckoDome.Game.UI.ModeHudPanel> HudPanels()
+        {
+            bool On() => Cl != null;
+            string Round() => Cl != null && Cl.R >= 1 ? "ROUND " + Cl.R : "";
+            string Clock()
+            {
+                if (Cl == null)
+                    return "";
+                int r = Cl.R, bt = (int)Math.Ceiling(Cl.T);
+                return Cl.S == "break" && r >= 0 && bt > 0 ? (r > 0 ? DeadlineRules.ClockText(r) + "   " : "") + GdFormat.F("NEXT 0:%02d", (long)bt)
+                    : r > 0 ? DeadlineRules.ClockText(r) : "";
+            }
+            string Money()
+            {
+                var me = DeadlineText.Me(View);
+                return me.Count >= 14 ? "$" + Convert.ToInt64(me[0]) : "";
+            }
+            string Gun()
+            {
+                var me = DeadlineText.Me(View);
+                if (me.Count < 14)
+                    return "";
+                string mag = Convert.ToInt32(me[7]) >= 0 ? Convert.ToInt32(me[7]) + " / " + Convert.ToInt32(me[11]) : "";
+                return me[6] + "   " + mag;
+            }
+            return new List<SmuckoDome.Game.UI.ModeHudPanel>
+            {
+                SmuckoDome.Game.UI.HudText.Line("dl.round", SmuckoDome.Game.UI.HudText.BottomLeft(24, 64, 320, 42), Round, 34, () => new Color(0.86f, 0.1f, 0.08f), TextAnchor.LowerLeft, On),
+                SmuckoDome.Game.UI.HudText.Line("dl.clock", SmuckoDome.Game.UI.HudText.BottomLeft(24, 30, 420, 30), Clock, 22, null, TextAnchor.LowerLeft, On),
+                SmuckoDome.Game.UI.HudText.Line("dl.money", SmuckoDome.Game.UI.HudText.BottomRight(24, 64, 300, 36), Money, 28, () => new Color(0.55f, 0.95f, 0.5f), TextAnchor.LowerRight, On),
+                SmuckoDome.Game.UI.HudText.Line("dl.gun", SmuckoDome.Game.UI.HudText.BottomRight(24, 30, 360, 30), Gun, 22, null, TextAnchor.LowerRight, On),
+            };
         }
     }
 }

@@ -6,6 +6,7 @@ using SmuckoDome.Core.Paintball;
 using SmuckoDome.Game.Camera;
 using SmuckoDome.Game.Entities;
 using SmuckoDome.Game.Feel;
+using SmuckoDome.Game.UI;
 using SmuckoDome.Game.World;
 using UnityEngine;
 using R = SmuckoDome.Core.Paintball.PaintballRules;
@@ -203,15 +204,7 @@ namespace SmuckoDome.Modes.Paintball
             UiUpdate();
             var h = HudModel;
             float w = Screen.width, hh = Screen.height;
-            GUI.Label(new Rect(w * 0.5f - 60, 12, 120, 22), h.RoundText + "  " + h.Clock);
-            GUI.Label(new Rect(w * 0.5f - 160, 12, 90, 22), GdFormat.F("RED %d (%d/%d)", (long)h.Points[0], (long)h.AliveN[0], (long)h.TeamN[0]));
-            GUI.Label(new Rect(w * 0.5f + 70, 12, 90, 22), GdFormat.F("BLUE %d (%d/%d)", (long)h.Points[1], (long)h.AliveN[1], (long)h.TeamN[1]));
-            if (h.Problems.Count > 0)
-                GUI.Label(new Rect(w * 0.5f - 150, 40, 300, 22), string.Join("  ", h.Problems));
-            for (int i = 0; i < h.FeedLines.Count; i++)
-                GUI.Label(new Rect(w - 360, 16 + i * 22, 350, 22), h.FeedLines[i]);
-            if (h.Gust)
-                GUI.Label(new Rect(w * 0.5f - 40, 150, 120, 22), "GUST " + (UiGustDir > 0 ? "v" : "^"));
+            // (the texts are rimmed UI Toolkit labels now: HudPanels below, section 7 item #2)
             if (h.Alive)
             {
                 var c = new Vector2(w * 0.5f, hh * 0.5f);
@@ -222,13 +215,35 @@ namespace SmuckoDome.Modes.Paintball
                 GUI.DrawTexture(new Rect(c.x - 1.5f, c.y + g, 3, 11), Texture2D.whiteTexture);
                 GUI.DrawTexture(new Rect(c.x - 1.5f, c.y - g - 11, 3, 11), Texture2D.whiteTexture);
                 GUI.color = Color.white;
-                GUI.Label(new Rect(24, hh - 60, 200, 24), GdFormat.F("PAINT %d%s", (long)h.Hp, h.Regen ? " +" : ""));
-                GUI.Label(new Rect(w - 284, hh - 90, 260, 24), GdFormat.F("%s  %d / %d  %s", h.Weapon, (long)h.Mag, (long)h.Res, h.AmmoChip));
                 Hm.Draw();
             }
-            if (h.Board)
-                for (int i = 0; i < h.BoardLines.Count; i++)
-                    GUI.Label(new Rect(w * 0.5f - 250, hh * 0.25f + i * 20, 500, 20), h.BoardLines[i]);
+        }
+
+        /// <summary>Section 7 item #2: the HUD's text on rimmed labels (pb_ui.gd's sizes and colours: the round 14 gold /
+        /// OVERTIME red, the clock 26, the team points, the problem chips' yellow, the GUST chip 22, health 28, the ammo
+        /// line, the feed, the board).</summary>
+        public override IReadOnlyList<SmuckoDome.Game.UI.ModeHudPanel> HudPanels()
+        {
+            var h = HudModel;
+            bool On() => Map != null;
+            var red = Color.Lerp(UiStyle.Of(TeamRules.TeamColors[0]), Color.white, 0.25f);
+            var blue = Color.Lerp(UiStyle.Of(TeamRules.TeamColors[1]), Color.white, 0.25f);
+            var gold = new Color(1f, 0.92f, 0.6f);
+            return new List<SmuckoDome.Game.UI.ModeHudPanel>
+            {
+                HudText.Line("pb.round", HudText.TopMid(0, 8, 240, 20), () => h.RoundText, 14, () => h.RoundText.StartsWith("OVERTIME") ? new Color(1f, 0.45f, 0.35f) : gold, TextAnchor.UpperCenter, On),
+                HudText.Line("pb.clock", HudText.TopMid(0, 24, 240, 34), () => h.Clock, 26, null, TextAnchor.UpperCenter, On),
+                HudText.Line("pb.red", HudText.TopMid(-170, 12, 200, 30), () => GdFormat.F("RED %d (%d/%d)", (long)h.Points[0], (long)h.AliveN[0], (long)h.TeamN[0]), 22, () => red, TextAnchor.UpperRight, On),
+                HudText.Line("pb.blue", HudText.TopMid(170, 12, 200, 30), () => GdFormat.F("BLUE %d (%d/%d)", (long)h.Points[1], (long)h.AliveN[1], (long)h.TeamN[1]), 22, () => blue, TextAnchor.UpperLeft, On),
+                HudText.Line("pb.problems", HudText.TopMid(0, 62, 600, 24), () => string.Join("   ", h.Problems), 14, () => new Color(1f, 0.85f, 0.35f), TextAnchor.UpperCenter, On),
+                HudText.Line("pb.feed", HudText.TopRight(16, 16, 360, 140), () => string.Join("\n", h.FeedLines), 16, null, TextAnchor.UpperRight, On),
+                HudText.Line("pb.gust", HudText.TopMid(0, 140, 240, 30), () => h.Gust ? "GUST " + (UiGustDir > 0 ? "v" : "^") : "", 22, () => new Color(1f, 0.85f, 0.3f), TextAnchor.UpperCenter, On),
+                HudText.Line("pb.paint", HudText.BottomLeft(24, 28, 260, 36), () => h.Alive ? GdFormat.F("PAINT %d%s", (long)h.Hp, h.Regen ? " +" : "") : "", 28,
+                    () => h.HpLow ? new Color(1f, 0.4f, 0.35f) : Color.white, TextAnchor.LowerLeft, On),
+                HudText.Line("pb.ammo", HudText.BottomRight(24, 28, 360, 36), () => h.Alive ? GdFormat.F("%s  %d / %d  %s", h.Weapon, (long)h.Mag, (long)h.Res, h.AmmoChip) : "", 24,
+                    () => h.MagLow ? new Color(1f, 0.4f, 0.3f) : Color.white, TextAnchor.LowerRight, On),
+                HudText.Line("pb.board", new HudAnchor(0.5f, 0.25f, 0.5f, 0.25f, -280, 0, 280, 400), () => h.Board ? string.Join("\n", h.BoardLines) : "", 18, null, TextAnchor.UpperCenter, On),
+            };
         }
     }
 }

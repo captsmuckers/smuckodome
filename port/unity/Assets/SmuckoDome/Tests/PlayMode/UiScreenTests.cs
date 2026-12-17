@@ -24,6 +24,66 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>The pre-match screen on the host: title, tags, the settings rows with their values (a step changes
         /// one through the same ask a click sends), the ready bar (n / N ready, READY / START), MATCH IN once everyone
         /// is ready; then PRACTICE: PRACTICE IN, and the practice badge while it runs.</summary>
+        /// <summary>Section 7 item #18: the pre-match screen on a real 1280 x 720 panel. The CONTROLS / SETTINGS / TEAMS tabs
+        /// are one line each (SETTINGS used to wrap to "SETTING / S") and all three fit in the right card; the backdrop is
+        /// opaque (a world sign read through the title bar).</summary>
+        [UnityTest]
+        public IEnumerator PrematchTabsAndBackdrop()
+        {
+            // (a panel set up as UiRoot.Create / OnEnable: scale with screen at 1280 x 720, the theme sheet, the runtime font;
+            // UiRoot itself builds its screens in field initialisers, which the editor refuses on AddComponent in a test)
+            var ps = ScriptableObject.CreateInstance<PanelSettings>();
+            ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            ps.referenceResolution = new Vector2Int(1280, 720);
+            ps.match = 0.5f;
+            var holder = new GameObject("ui_holder");
+            try
+            {
+                var doc = holder.AddComponent<UIDocument>();
+                doc.panelSettings = ps;
+                yield return null;
+                var root = doc.rootVisualElement;
+                if (UiStyle.Sheet != null)
+                    root.styleSheets.Add(UiStyle.Sheet);
+                root.style.position = Position.Absolute;
+                root.style.left = root.style.right = root.style.top = root.style.bottom = 0;
+                var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                if (f != null)
+                    root.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
+                var v = new PrematchScreen();
+                root.Add(v.Root);
+                // a long HOW IT PLAYS, as the kart cup's (it used to grow the left card and squeeze the right one)
+                v.Root.Q<Label>("how").text = string.Concat(System.Linq.Enumerable.Repeat("Hop into a turn with Shift or Space and hold it to DRIFT: blue, orange, purple sparks. ", 8));
+                v.Root.Q<Label>("goal").text = "Race round the neighbourhood in a go-kart: the best-placed human across the line wins (alone with the CPU neighbours, only 1st place counts).";
+                for (int i = 0; i < 6; i++)
+                    yield return null;
+                var c = v.Root.Q<Button>("tab_controls");
+                var st = v.Root.Q<Button>("tab_settings");
+                var te = v.Root.Q<Button>("tab_teams");
+                var right = v.Root.Q("right");
+                Debug.Log(GdFormat.F("PCLAB prematch_tabs screen %dx%d controls %s settings %s teams %s right %s", (long)Screen.width, (long)Screen.height,
+                    c.worldBound.ToString(), st.worldBound.ToString(), te.worldBound.ToString(), right.worldBound.ToString()));
+                Assert.Greater(st.worldBound.height, 0f, "laid out");
+                if (st.worldBound.width > 40f)   // (text is measured only when the editor has graphics: -nographics gives 0-wide text)
+                {
+                    Assert.AreEqual(c.worldBound.height, st.worldBound.height, 0.5f, "SETTINGS one line, as tall as CONTROLS");
+                    Assert.LessOrEqual(te.worldBound.xMax, right.worldBound.xMax + 0.5f, "TEAMS inside the card");
+                    Assert.AreEqual(st.worldBound.y, te.worldBound.y, 0.5f, "one row");
+                }
+                var left = v.Root.Q("left");
+                if (left.worldBound.width > 0f)
+                    Assert.AreEqual(1.25f, (left.worldBound.width + 14f) / (right.worldBound.width), 0.08f, "left : right = 1.25 : 1 whatever the text");
+                Assert.AreEqual(0f, st.resolvedStyle.flexShrink, "the tabs never shrink (so never wrap)");
+                Assert.AreEqual(WhiteSpace.NoWrap, st.resolvedStyle.whiteSpace);
+                Assert.AreEqual(1f, v.Root.resolvedStyle.backgroundColor.a, "an opaque backdrop");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(holder);
+                UnityEngine.Object.DestroyImmediate(ps);
+            }
+        }
+
         [UnityTest]
         public IEnumerator PrematchScreenHost()
         {

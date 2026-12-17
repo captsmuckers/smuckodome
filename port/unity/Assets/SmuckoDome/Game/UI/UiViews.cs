@@ -180,7 +180,9 @@ namespace SmuckoDome.Game.UI
             Root = new VisualElement { name = "prematch" };
             Root.style.position = Position.Absolute;
             Root.style.left = Root.style.right = Root.style.top = Root.style.bottom = 0;
-            Root.style.backgroundColor = new Color(0.12f, 0.1f, 0.2f, 0.92f);
+            // prematch_hud.gd:169-170: an opaque base (the blurred vote picture and the shade go over it in Godot), so no
+            // world sign reads through the title bar (section 7 item #18: BACK ALLEY 500 behind the kart cup's title)
+            Root.style.backgroundColor = new Color(0.1f, 0.08f, 0.18f, 1f);
             S.Pad(Root, 24, 18);
             // title bar
             var bar = new VisualElement { name = "titlebar" };
@@ -200,9 +202,14 @@ namespace SmuckoDome.Game.UI
             mid.style.flexDirection = FlexDirection.Row;
             mid.style.flexGrow = 1;
             mid.style.marginTop = 12;
+            // prematch_hud.gd:225-240 / 327-329: left : right = 1.25 : 1 (stretch ratios), 14 px apart, whatever the text (a
+            // long HOW IT PLAYS grew the left card's basis and squeezed the right one until its tabs wrapped, #18)
             var left = S.Card(S.Cream, 16, 3, "left");
-            left.style.flexGrow = 1;
-            left.style.marginRight = 12;
+            left.style.flexGrow = 1.25f;
+            left.style.flexBasis = 0;
+            left.style.flexShrink = 1;
+            left.style.minWidth = 0;
+            left.style.marginRight = 14;
             left.Add(S.Text("HOW IT PLAYS", 16, S.Muted));
             left.Add(_goal = S.Text("", 20, S.Ink, true, "goal"));
             left.Add(_score = S.Text("", 18, S.Ink, true, "score"));
@@ -211,13 +218,23 @@ namespace SmuckoDome.Game.UI
             _how.style.whiteSpace = _goal.style.whiteSpace = _score.style.whiteSpace = _tip.style.whiteSpace = WhiteSpace.Normal;
             mid.Add(left);
             var right = S.Card(S.Cream, 16, 3, "right");
-            right.style.width = Length.Percent(42);
+            right.style.flexGrow = 1f;
+            right.style.flexBasis = 0;
+            right.style.minWidth = 0;
             _tabs = new VisualElement { name = "tabs" };
             _tabs.style.flexDirection = FlexDirection.Row;
             foreach (var t in new[] { "controls", "settings", "teams" })
             {
                 string tt = t;
-                _tabs.Add(S.Btn(t.ToUpperInvariant(), S.Paper, S.Ink, () => SetTab(tt), 15, "tab_" + t));
+                // prematch_hud.gd:334-343: natural-size buttons (size 14, 6 px apart) that never shrink, so SETTINGS can't
+                // wrap to "SETTING / S" (section 7 item #18)
+                var tb = S.Btn(t.ToUpperInvariant(), S.Paper, S.Ink, () => SetTab(tt), 14, "tab_" + t);
+                tb.style.flexShrink = 0;
+                tb.style.whiteSpace = WhiteSpace.NoWrap;
+                tb.style.marginRight = 6;
+                tb.style.marginLeft = 0;
+                S.Pad(tb, 12, 6);
+                _tabs.Add(tb);
             }
             right.Add(_tabs);
             right.Add(_controls = new VisualElement { name = "controls" });

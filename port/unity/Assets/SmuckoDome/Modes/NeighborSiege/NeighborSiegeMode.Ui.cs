@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Modes.NeighborSiege;
+using SmuckoDome.Game.UI;
 using UnityEngine;
 using R = SmuckoDome.Core.Modes.NeighborSiege.SiegeRules;
 using F = SmuckoDome.Core.Modes.NeighborSiege.SiegeFlags;
@@ -13,7 +14,7 @@ namespace SmuckoDome.Modes.NeighborSiege
     /// upgrade chips under its HP bar (PATCH n/3, RELOAD, SPIKED, BRACE when ready after the build), the phase under the
     /// clock (BUILD YOUR HUT · n s / SIEGE), the prompt pill led by my team and role (_cl_role: GUNNER / CARRYING / BUILDER /
     /// CREW). All from the synced catapult flags. The state is kept as data (UiRole, UiMoney, UiChips, UiPhase), refreshed at
-    /// 10 Hz like Godot's; drawn with IMGUI (S-UI-MODE placeholder for the Control nodes).
+    /// 10 Hz like Godot's; drawn as rimmed HUD labels (HudPanels; the phase and role lines are data only, section 7 #4).
     /// </summary>
     public sealed partial class NeighborSiegeMode
     {
@@ -61,26 +62,18 @@ namespace SmuckoDome.Modes.NeighborSiege
                 UiPhase = "SIEGE  ·  knock their tower down";
         }
 
-        void OnGUI()
+        /// <summary>Section 7 item #2: each team's chips and allowance under its bar as rimmed labels (gold, 18). Item #4:
+        /// the phase line (BUILD YOUR HUT · n s / SIEGE · knock their tower down) and the role line (RED · BUILDER) are
+        /// no longer drawn: the owner's no-instruction-lines rule. UiPhase / UiRole stay as data.</summary>
+        public override IReadOnlyList<ModeHudPanel> HudPanels()
         {
-            if (!UiVisible || Game == null || Game.Roster.Dedicated)
-                return;
-            float w = Screen.width, h = Screen.height;
             var gold = new Color(1, 0.85f, 0.25f);
-            var old = GUI.color;
-            var st = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold };
-            for (int t = 0; t < 2; t++)
+            bool On() => UiVisible;
+            return new List<ModeHudPanel>
             {
-                GUI.color = gold;
-                string row = t == 0 ? string.Join(" ", UiChips[0]) + "  " + UiMoney[0] : UiMoney[1] + "  " + string.Join(" ", UiChips[1]);
-                GUI.Label(new Rect(t == 0 ? w * 0.5f - 330 : w * 0.5f + 70, 88, 260, 24), row,
-                    new GUIStyle(st) { alignment = t == 0 ? TextAnchor.UpperRight : TextAnchor.UpperLeft });
-            }
-            GUI.color = Color.white;
-            GUI.Label(new Rect(w * 0.5f - 170, 118, 340, 24), UiPhase, new GUIStyle(st) { alignment = TextAnchor.UpperCenter, fontSize = 16 });
-            if (UiRole != "")
-                GUI.Label(new Rect(w * 0.5f - 200, h - 104, 400, 30), UiRole, new GUIStyle(st) { alignment = TextAnchor.UpperCenter, fontSize = 15 });
-            GUI.color = old;
+                HudText.Line("ns.chips0", HudText.TopMid(-200, 88, 260, 26), () => (string.Join(" ", UiChips[0]) + "  " + UiMoney[0]).Trim(), 18, () => gold, TextAnchor.UpperRight, On),
+                HudText.Line("ns.chips1", HudText.TopMid(200, 88, 260, 26), () => (UiMoney[1] + "  " + string.Join(" ", UiChips[1])).Trim(), 18, () => gold, TextAnchor.UpperLeft, On),
+            };
         }
     }
 }

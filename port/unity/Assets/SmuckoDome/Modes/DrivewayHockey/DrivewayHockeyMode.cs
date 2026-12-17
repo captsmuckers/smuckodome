@@ -24,8 +24,7 @@ namespace SmuckoDome.Modes.DrivewayHockey
     /// end_round), runs the bin goalies (_bins_tick, engine side), the filler bots (_balance) and the game's labs
     /// (hockey_shot, hockey_goal, hockey_rules, hockey_bots; Lab = Net.lab).
     /// TODO-L2: boards, models (the Kenney sedan over Gary's box, trees, cones), sounds and fx, the slippery oil for
-    /// players (PlayerBody has no "slippery" ground yet: the oil only makes the can slide), prompts, the HUD's
-    /// HudLines (GOALS under ROUND), HOCKEY_LOG.
+    /// players (PlayerBody has no "slippery" ground yet: the oil only makes the can slide), prompts, HOCKEY_LOG.
     /// </summary>
     public sealed class DrivewayHockeyMode : RoundModeBase
     {
@@ -372,6 +371,15 @@ namespace SmuckoDome.Modes.DrivewayHockey
         public override Vec3 RoundSpawn(int pid, int i) => R.RoundSpawn(Sync(), pid);
         public override List<int> TimeoutWinners() => R.TimeoutWinners(S, Sync());
         public override List<string> RoundLines() => R.RoundLines(S);
+
+        /// <summary>game.gd:736-742 hud(): the goals line moves right under ROUND and the base's round-wins line becomes
+        /// "Rounds: RED n  BLUE n" (section 7 item #5: the top-left showed "RED 0   BLUE 0" over "RED 1  -  0 BLUE").</summary>
+        public override HudData Hud()
+        {
+            var h = base.Hud();
+            R.HudLines(h.Lines, new long[] { Rounds.TeamWins[0], Rounds.TeamWins[1] });
+            return h;
+        }
 
         public override List<string> ExtraResults()
         {

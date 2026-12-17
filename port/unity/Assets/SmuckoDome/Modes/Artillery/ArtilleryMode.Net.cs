@@ -289,6 +289,13 @@ namespace SmuckoDome.Modes.Artillery
         readonly List<IDisposable> _subs = new List<IDisposable>();
         public ArtilleryView? View;
 
+        /// <summary>Section 7 item #2: the WIND / SEA / ROUND line as a rimmed HUD label (top left, under the chips).</summary>
+        public override IReadOnlyList<SmuckoDome.Game.UI.ModeHudPanel> HudPanels() => new List<SmuckoDome.Game.UI.ModeHudPanel>
+        {
+            SmuckoDome.Game.UI.HudText.Line("art.wind", SmuckoDome.Game.UI.HudText.TopLeft(14, 44, 640, 28), () => View != null ? View.WindLine() : "", 20,
+                () => View?.St != null && View.St.Sd ? new UnityEngine.Color(1f, 0.45f, 0.35f) : SmuckoDome.Game.UI.UiStyle.Cream, UnityEngine.TextAnchor.UpperLeft),
+        };
+
         void NetSetup()
         {
             var n = Game.Net;

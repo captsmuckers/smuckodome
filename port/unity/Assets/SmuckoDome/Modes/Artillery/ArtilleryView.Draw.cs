@@ -607,6 +607,11 @@ namespace SmuckoDome.Modes.Artillery
 
         GUIStyle? _lbl, _big;
 
+        /// <summary>The top-left line: wind, sea level, the round (rot is rotations completed, game.gd:108: the round being
+        /// played is rot + 1; Godot's sea gauges climb one notch a rotation up to the sudden-death mark, view.gd:827-839).</summary>
+        public string WindLine() => St == null ? "" : GdFormat.F("WIND %+.1f   SEA %.1f m   %s", St.Wind, St.Sea,
+            St.Sd ? "SUDDEN DEATH" : GdFormat.F("ROUND %d / %d", (long)(St.Rot + 1), (long)Math.Max(St.Sdr, St.Rot + 1)));
+
         void OnGUI()
         {
             if (!Visual || Mode == null)
@@ -650,11 +655,7 @@ namespace SmuckoDome.Modes.Artillery
                         GUI.Label(new Rect(sp.x - 110, Screen.height - sp.y - 20, 60, 40), GdFormat.F("%02d", (long)Math.Clamp(secs, 0, 99)), _big);
                 }
             }
-            if (St != null)
-                // (rot is rotations completed, game.gd:108: the round being played is rot + 1; Godot's sea gauges climb
-                // one notch a rotation up to the sudden-death mark, view.gd:827-839)
-                GUI.Label(new Rect(10, 40, 600, 30), GdFormat.F("WIND %+.1f   SEA %.1f m   %s", St.Wind, St.Sea,
-                    St.Sd ? "SUDDEN DEATH" : GdFormat.F("ROUND %d / %d", (long)(St.Rot + 1), (long)Math.Max(St.Sdr, St.Rot + 1))), _lbl);
+            // (the WIND / SEA / ROUND line: a rimmed HUD label, WindLine + ArtilleryMode.HudPanels, section 7 item #2)
             if (!_panel || St == null)
                 return;
             // the weapons case

@@ -265,6 +265,17 @@ namespace SmuckoDome.Tests.PlayMode
             CollectionAssert.IsSubsetOf(new[] { "PATCH 1/3", "RELOAD", "SPIKED" }, m.UiChips[0]);
             StringAssert.StartsWith("RED", m.UiRole);
             StringAssert.StartsWith("SIEGE", m.UiPhase);
+            // section 7 #2 / #4: the chips row is a rimmed HUD label with this data; no phase / role line is drawn
+            var ps = m.HudPanels();
+            var chips = System.Linq.Enumerable.First(ps, p => p.Id == "ns.chips0");
+            Assert.IsTrue(chips.Shown!(), "the chips row shows mid-match");
+            StringAssert.Contains(m.UiMoney[0], (string)chips.Model!()!);
+            StringAssert.Contains("SPIKED", (string)chips.Model!()!);
+            foreach (var p in ps)
+            {
+                Assert.AreNotEqual(m.UiPhase, p.Model?.Invoke() as string, "no phase line");
+                Assert.AreNotEqual(m.UiRole, p.Model?.Invoke() as string, "no role line");
+            }
         });
         /// <summary>P4-NS-17 siege_buttons (Godot: ok).</summary>
         [UnityTest] public IEnumerator Buttons() => RunLab("siege_buttons", 15, m => Assert.IsTrue(Ok(m, "ok"), "every button pickable, refusals, MAN IT pull, no grab under a button"));

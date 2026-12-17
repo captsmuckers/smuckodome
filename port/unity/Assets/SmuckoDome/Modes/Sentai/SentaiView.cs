@@ -147,7 +147,22 @@ namespace SmuckoDome.Modes.Sentai
             Tint = new Rgba(Tint.R + (want.R - Tint.R) * k, Tint.G + (want.G - Tint.G) * k, Tint.B + (want.B - Tint.B) * k, Tint.A + (want.A - Tint.A) * k);
         }
 
-        /// <summary>ui.gd _draw, as IMGUI.</summary>
+        // ---- section 7 item #2: the texts as rimmed HUD labels (SentaiMode.HudPanels); Draw keeps the tint, the impact
+        // frame and the flash.
+        public bool Playing => St != null && Ph == "play";
+        public string PhaseText(int i) => Playing ? Phases[i] : "";
+        public string CityLine() => Playing ? GdFormat.F("CITY DOWN  %d%% / %d%%", (long)Math.Round(St!.Ct * 100.0), (long)Math.Round(St.Tg * 100.0)) : "";
+        public string KaijuLines()
+        {
+            if (!Playing)
+                return "";
+            var o = new List<string>();
+            foreach (var k in St!.K)
+                o.Add(GdFormat.F("%s  %d%%", k.Name, (long)Math.Round(k.HpShare * 100.0)) + (k.St == 0 ? GdFormat.F("   GROW %d%%", (long)Math.Round(k.Grow * 100.0)) : ""));
+            return string.Join("\n", o);
+        }
+
+        /// <summary>ui.gd _draw, as IMGUI: the tint, the impact frame, the flash (the texts: HudPanels).</summary>
         public void Draw()
         {
             float w = Screen.width, h = Screen.height;
@@ -163,38 +178,6 @@ namespace SmuckoDome.Modes.Sentai
             {
                 GUI.color = new Color(0.02f, 0.02f, 0.05f, 0.55f);
                 GUI.DrawTexture(new Rect(0, 0, w, h), Texture2D.whiteTexture);
-            }
-            if (playing && St != null)
-            {
-                float bw = Mathf.Min(360f, w * 0.3f), x0 = w * 0.5f - bw * 0.5f;
-                for (int i = 0; i < 3; i++)
-                {
-                    bool cur = i + 1 == Phase;
-                    GUI.color = cur ? Color.white : new Color(1, 1, 1, 0.5f);
-                    GUI.Label(new Rect(x0 + i * bw / 3f, 86, bw / 3f, 20), Phases[i]);
-                }
-                GUI.color = Color.white;
-                GUI.Label(new Rect(x0, 112, bw, 20), GdFormat.F("CITY DOWN  %d%% / %d%%", (long)Math.Round(St.Ct * 100.0), (long)Math.Round(St.Tg * 100.0)));
-                float y = 140;
-                foreach (var k in St.K)
-                {
-                    GUI.Label(new Rect(x0, y, bw, 20), GdFormat.F("%s  %d%%", k.Name, (long)Math.Round(k.HpShare * 100.0)) + (k.St == 0 ? GdFormat.F("   GROW %d%%", (long)Math.Round(k.Grow * 100.0)) : ""));
-                    y += 22;
-                }
-            }
-            if (Card != null)
-            {
-                var c = Card.Value;
-                GUI.color = new Color(c.C.R, c.C.G, c.C.B, 0.85f);
-                GUI.Label(new Rect(0, h * 0.7f, w, 60), c.Text, new GUIStyle(GUI.skin.label) { fontSize = 40, alignment = TextAnchor.MiddleCenter });
-            }
-            if (Cap != null)
-            {
-                var c = Cap.Value;
-                GUI.color = new Color(c.C.R, c.C.G, c.C.B, 1f);
-                GUI.Label(new Rect(0, h * 0.25f, w, 90), c.Text, new GUIStyle(GUI.skin.label) { fontSize = 72, alignment = TextAnchor.MiddleCenter });
-                if (c.Sub != "")
-                    GUI.Label(new Rect(0, h * 0.25f + 80, w, 40), c.Sub, new GUIStyle(GUI.skin.label) { fontSize = 26, alignment = TextAnchor.MiddleCenter });
             }
             if (Flash.A > 0.0)
             {

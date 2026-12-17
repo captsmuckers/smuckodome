@@ -58,5 +58,28 @@ namespace SmuckoDome.Modes.Sentai
         }
 
         void ViewCleanup() => View?.Cleanup();
+
+        /// <summary>Section 7 item #2: ui.gd's texts as rimmed HUD labels: the STREET / GIANT / FINAL row (the current one
+        /// white, the others half), CITY DOWN n% / target, each kaiju's share and GROW, the call-out card (40, its colour),
+        /// the caption (72) and its sub line (26).</summary>
+        public override System.Collections.Generic.IReadOnlyList<SmuckoDome.Game.UI.ModeHudPanel> HudPanels()
+        {
+            var o = new System.Collections.Generic.List<SmuckoDome.Game.UI.ModeHudPanel>();
+            for (int i = 0; i < 3; i++)
+            {
+                int ii = i;
+                o.Add(SmuckoDome.Game.UI.HudText.Line("sen.phase" + i, SmuckoDome.Game.UI.HudText.TopMid(-120 + i * 120, 86, 120, 24), () => View?.Ui.PhaseText(ii) ?? "", 18,
+                    () => View != null && ii + 1 == View.Ui.Phase ? Color.white : new Color(1, 1, 1, 0.5f), TextAnchor.UpperCenter));
+            }
+            o.Add(SmuckoDome.Game.UI.HudText.Line("sen.city", SmuckoDome.Game.UI.HudText.TopMid(0, 112, 420, 26), () => View?.Ui.CityLine() ?? "", 20, null, TextAnchor.UpperCenter));
+            o.Add(SmuckoDome.Game.UI.HudText.Line("sen.kaiju", SmuckoDome.Game.UI.HudText.TopMid(0, 140, 420, 120), () => View?.Ui.KaijuLines() ?? "", 18, null, TextAnchor.UpperCenter));
+            o.Add(SmuckoDome.Game.UI.HudText.Line("sen.card", new SmuckoDome.Game.UI.HudAnchor(0, 0.7f, 1, 0.7f, 0, 0, 0, 60), () => View?.Ui.Card?.Text ?? "", 40,
+                () => View?.Ui.Card is { } c ? new Color(c.C.R, c.C.G, c.C.B, 0.9f) : Color.white, TextAnchor.MiddleCenter));
+            o.Add(SmuckoDome.Game.UI.HudText.Line("sen.cap", new SmuckoDome.Game.UI.HudAnchor(0, 0.25f, 1, 0.25f, 0, 0, 0, 90), () => View?.Ui.Cap?.Text ?? "", 72,
+                () => View?.Ui.Cap is { } c ? new Color(c.C.R, c.C.G, c.C.B, 1f) : Color.white, TextAnchor.MiddleCenter));
+            o.Add(SmuckoDome.Game.UI.HudText.Line("sen.sub", new SmuckoDome.Game.UI.HudAnchor(0, 0.25f, 1, 0.25f, 0, 80, 0, 120), () => View?.Ui.Cap?.Sub ?? "", 26,
+                () => View?.Ui.Cap is { } c ? new Color(c.C.R, c.C.G, c.C.B, 1f) : Color.white, TextAnchor.MiddleCenter));
+            return o;
+        }
     }
 }
