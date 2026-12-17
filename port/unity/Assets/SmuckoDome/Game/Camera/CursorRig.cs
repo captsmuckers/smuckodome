@@ -49,10 +49,25 @@ namespace SmuckoDome.Game.Camera
             return v * (float)(dt * (14.0 + dist * 0.8));
         }
 
+        /// <summary>The edge push of a cursor (ltw_hud.gd 842-861): within EDGE_PX of the window's edge (the controller's
+        /// cursor: 1.5 x that, and not over a panel), -1 / +1 each way; the top edge pans forward (-y).</summary>
+        public static Vector2 EdgeOf(Vector2 p, Vector2 screen, bool on, bool pad)
+        {
+            var e = Vector2.zero;
+            if (!on || p.x < 0 || p.y < 0 || p.x > screen.x || p.y > screen.y)
+                return e;
+            float px = pad ? EDGE_PX * 1.5f : EDGE_PX;
+            if (p.x < px) e.x = -1;
+            else if (p.x > screen.x - px) e.x = 1;
+            if (p.y > screen.y - px) e.y = -1;   // (Unity's screen y is up)
+            else if (p.y < px) e.y = 1;
+            return e;
+        }
+
         public static Vec3 Clamp(Vec3 p) => p.Length() > PAN_MAX ? Vec3.Normalize(p) * PAN_MAX : p;
 
         /// <summary>Per frame (cursor mode, not over a panel): wheel zoom, edge pan.</summary>
-        public void Tick(double dt, Vector2 mouse, Vector2 screenSize, bool focused, bool overUi)
+        public void Tick(double dt, Vector2 mouse, Vector2 screenSize, bool focused, bool overUi, bool pad = false)
         {
             if (!_panSet)
             {
@@ -75,16 +90,11 @@ namespace SmuckoDome.Game.Camera
                 Rig.PitchDeg = Mathf.Clamp(Rig.PitchDeg + rel.y * 0.25f, -80f, -25f);   // (Unity's mouse y is up)
             }
             var kb = Keyboard.current;
-            if (focused && kb != null && kb.f1Key.wasPressedThisFrame)
-                Recenter();
+            var gp = Gamepad.current;
+            if (focused && ((kb != null && kb.f1Key.wasPressedThisFrame) || (gp != null && gp.rightStickButton.wasPressedThisFrame)))
+                Recenter();   // (F1 / R-stick click)
             var e = Vector2.zero;
-            if (focused && !Dragging && mouse.x >= 0 && mouse.y >= 0 && mouse.x <= screenSize.x && mouse.y <= screenSize.y)
-            {
-                if (mouse.x < EDGE_PX) e.x = -1;
-                else if (mouse.x > screenSize.x - EDGE_PX) e.x = 1;
-                if (mouse.y > screenSize.y - EDGE_PX) e.y = -1;   // (Unity's screen y is up: the top edge pans forward)
-                else if (mouse.y < EDGE_PX) e.y = 1;
-            }
+            e = EdgeOf(mouse, screenSize, focused && !Dragging && !(pad && overUi), pad);
             if (e != Vector2.zero && Rig != null)
                 Pan += PanStep(e, Rig.Yaw, Rig.Distance, dt);
             Pan = Clamp(Pan);

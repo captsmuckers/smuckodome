@@ -104,6 +104,8 @@ namespace SmuckoDome.Modes.TowerWars
                     return;
                 }
                 Placing = a;
+                if (UsingPad())
+                    PadCursor = new Vector2(Screen.width * 0.5f, Screen.height * (1f - 0.42f));
                 Ui("click", 0.6);
                 return;
             }
@@ -220,13 +222,16 @@ namespace SmuckoDome.Modes.TowerWars
         {
             var m = Mouse.current;
             var kb = Keyboard.current;
-            if (m == null || !KeysLive() || V.Count == 0)
+            bool pad = UsingPad() && PadCursor.x >= 0f;
+            if ((m == null && !pad) || !KeysLive() || V.Count == 0)
                 return;
-            var sp = m.position.ReadValue();
+            var sp = pad ? PadCursor : m!.position.ReadValue();
             bool over = OverUi(sp);
             var at = over ? null : ground(sp);
             if (Placing >= 0)
                 LastGhost = Ghost(Placing, at);
+            if (pad || m == null)
+                return;   // (the controller's clicks: PadTick)
             if (m.leftButton.wasPressedThisFrame && !over)
             {
                 double now = Time.realtimeSinceStartupAsDouble;
@@ -307,6 +312,156 @@ namespace SmuckoDome.Modes.TowerWars
             st.top = a.y - o.y;
             st.width = z.x - a.x;
             st.height = z.y - a.y;
+        }
+
+        // ------------------------------------------------------------------ the controller (ltw_hud.gd 823-837, 1355-1363, 1415-1430)
+
+        /// <summary>The controller is the last device used (Controls.using_pad): the cursor is PadCursor, not the mouse.</summary>
+        public Func<bool> UsingPad = () => SmuckoDome.Game.Input.InputDevices.UsingPad;
+        /// <summary>The controller's cursor (screen pixels, origin bottom left); x &lt; 0 until first placed mid-screen.</summary>
+        public Vector2 PadCursor = new Vector2(-1, -1);
+        /// <summary>The card slot the D-pad is on (-1 none): the ring; {use} presses it.</summary>
+        public int PadCur = -1;
+        public int PadCurAction = -1;
+
+        /// <summary>The right stick moves the cursor (900 px/s, at least 0.3 of it past a 0.15 tilt), kept 4 px inside.</summary>
+        public void PadMove(Vector2 look, double dt, Vector2 screen)
+        {
+            if (PadCursor.x < 0f)
+                PadCursor = screen * 0.5f;
+            if (look.magnitude > 0.15f)
+                PadCursor += look * (float)(900.0 * dt * Math.Clamp(look.magnitude, 0.3, 1.0));
+            PadCursor = new Vector2(Mathf.Clamp(PadCursor.x, 4f, screen.x - 4f), Mathf.Clamp(PadCursor.y, 4f, screen.y - 4f));
+        }
+
+        /// <summary>ltw_hud.gd 909-930 _click at the controller's cursor ({grab}): on the card a slot or a send tier (a
+        /// locked tier flashes why), else the lawn.</summary>
+        public void PadClick(Func<Vector2, System.Numerics.Vector3?> ground)
+        {
+            var sp = PadCursor;
+            if (OverUi(sp))
+            {
+                var p = new Vector2(sp.x, Screen.height - sp.y);
+                for (int i = 0; i < _cells.Count; i++)
+                    if (Hit(_cells[i].P, p))
+                    {
+                        Press(i);
+                        return;
+                    }
+                var tiers = L(Card.Get("tiers", null));
+                for (int j = 0; j < _tiers.Count && j < tiers.Count; j++)
+                    if (Hit(_tiers[j].P, p))
+                    {
+                        var t = D(tiers[j]);
+                        if (Num(t.Get("state", 0L)) == 2)
+                        {
+                            Flash(Str(t.Get("why", "")));
+                            Ui("clunk", 0.6);
+                        }
+                        else
+                        {
+                            Ui("click", 0.6);
+                            Commands.Add(A_TIER + j);
+                            Command(A_TIER + j);
+                        }
+                        return;
+                    }
+                return;
+            }
+            ClickWorld(ground(sp), false, false);
+        }
+
+        static bool Hit(VisualElement e, Vector2 screenTopLeft)
+        {
+            if (e.panel == null || e.resolvedStyle.display == DisplayStyle.None)
+                return false;
+            var p = RuntimePanelUtils.ScreenToPanel(e.panel, screenTopLeft);
+            return e.worldBound.Contains(p);
+        }
+
+        /// <summary>ltw_hud.gd 1415-1430 step_cursor: the D-pad to the next / previous filled slot.</summary>
+        public void StepCursor(int d)
+        {
+            var items = Items;
+            int n = items.Count;
+            if (n == 0)
+                return;
+            int i = PadCur;
+            for (int tries = 0; tries < n; tries++)
+            {
+                i = i >= 0 ? ((i + d) % n + n) % n : (d > 0 ? 0 : n - 1);
+                if (items[i] != null)
+                    break;
+            }
+            if (items[i] == null)
+                return;
+            PadCur = i;
+            PadCurAction = (int)Num(D(items[i]).Get("a", 0L));
+        }
+
+        /// <summary>Per frame with a controller: the stick moves the cursor, {grab} clicks, {slap} cancels, the D-pad steps
+        /// the card, {use} presses it, LB the send tier, L-stick the board (ltw_hud.gd 1355-1363; R-stick recenters in
+        /// CursorRig).</summary>
+        public void PadTick(double dt, Func<Vector2, System.Numerics.Vector3?> ground)
+        {
+            var g = Gamepad.current;
+            if (g == null || !KeysLive() || V.Count == 0)
+                return;
+            if (CursorOn() && UsingPad())
+            {
+                PadMove(g.rightStick.ReadValue(), dt, new Vector2(Screen.width, Screen.height));
+                if (g.rightTrigger.wasPressedThisFrame)
+                    PadClick(ground);
+                if (g.rightShoulder.wasPressedThisFrame)
+                    Cancel();
+            }
+            if (g.leftStickButton.wasPressedThisFrame)
+                BoardOpen = !BoardOpen;
+            if (g.dpad.left.wasPressedThisFrame || g.dpad.right.wasPressedThisFrame)
+                StepCursor(g.dpad.right.wasPressedThisFrame ? 1 : -1);
+            if (g.leftShoulder.wasPressedThisFrame && L(Card.Get("tiers", null)).Count > 0)
+                CycleTier();
+            if (g.buttonWest.wasPressedThisFrame && PadCur >= 0)
+                Press(PadCur);
+        }
+
+        VisualElement? _vcur;
+
+        /// <summary>ltw_hud.gd 1678-1686 VCursor: the controller's arrow (white, a dark edge).</summary>
+        VisualElement MakeVCursor()
+        {
+            var root = Ig(new VisualElement());
+            _vcur = Ig(new VisualElement());
+            _vcur.style.position = Position.Absolute;
+            _vcur.style.width = 18;
+            _vcur.style.height = 27;
+            _vcur.generateVisualContent += mgc =>
+            {
+                var pts = new[] { new Vector2(0, 0), new Vector2(0, 22), new Vector2(6, 17), new Vector2(10, 26), new Vector2(14, 24), new Vector2(10, 15), new Vector2(17, 15) };
+                var p = mgc.painter2D;
+                p.BeginPath();
+                p.MoveTo(pts[0]);
+                for (int i = 1; i < pts.Length; i++)
+                    p.LineTo(pts[i]);
+                p.ClosePath();
+                p.fillColor = Color.white;
+                p.Fill();
+                p.strokeColor = new Color32(0x2b, 0x23, 0x40, 0xff);
+                p.lineWidth = 2f;
+                p.Stroke();
+            };
+            root.Add(_vcur);
+            return root;
+        }
+
+        void PaintVCursor(VisualElement root)
+        {
+            if (_vcur == null || root.panel == null)
+                return;
+            var a = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(PadCursor.x, Screen.height - PadCursor.y));
+            var o = root.worldBound.position;
+            _vcur.style.left = a.x - o.x;
+            _vcur.style.top = a.y - o.y;
         }
 
         static void Ui(string ev, double vol)
@@ -429,7 +584,7 @@ namespace SmuckoDome.Modes.TowerWars
         {
             var o = PanelsRaw();
             foreach (var p in o)
-                if (p.Id != "tw.flash" && p.Id != "tw.box")
+                if (p.Id != "tw.flash" && p.Id != "tw.box" && p.Id != "tw.vcur")
                     p.Make = Kept(p.Make);
             return o;
         }
@@ -451,6 +606,8 @@ namespace SmuckoDome.Modes.TowerWars
                     Model = () => V.Get("port", null), Shown = () => On() && D(V.Get("port", null)).Count > 0 },
                 new ModeHudPanel { Id = "tw.card", At = CardAt(), Make = MakeCard, Paint = PaintCard, Model = () => Card, Shown = () => On() && Items.Count > 0 },
                 new ModeHudPanel { Id = "tw.box", At = new HudAnchor(0, 0, 1, 1, 0, 0, 0, 0), Make = MakeBox, Paint = PaintBox, Model = () => DragBox, Shown = () => On() && DragBox != null },
+                new ModeHudPanel { Id = "tw.vcur", At = new HudAnchor(0, 0, 1, 1, 0, 0, 0, 0), Make = MakeVCursor, Paint = PaintVCursor, Model = () => PadCursor,
+                    Shown = () => On() && CursorOn() && UsingPad() && PadCursor.x >= 0f },
                 new ModeHudPanel { Id = "tw.flash", At = new HudAnchor(0.5f, 1, 0.5f, 1, -MID_W * 0.5f, -CON_H - 52, MID_W * 0.5f, -CON_H - 16), Make = MakeFlash, Paint = PaintFlash,
                     Model = () => FlashText, Shown = () => On() && _flashT > 0.0 },
             };
@@ -882,6 +1039,7 @@ namespace SmuckoDome.Modes.TowerWars
         readonly List<CellView> _cells = new List<CellView>();
         readonly List<(VisualElement P, Label L)> _tiers = new List<(VisualElement, Label)>();
         Label? _cardHead, _cardFoot;
+        string _cardTitle = "";
 
         VisualElement MakeCard()
         {
@@ -987,7 +1145,14 @@ namespace SmuckoDome.Modes.TowerWars
             var c = Card;
             string title = Str(c.Get("title", ""));
             _cardHead!.text = title;
-            _cardFoot!.text = "";
+            bool padOn = UsingPad();
+            if (title != _cardTitle)
+            {
+                _cardTitle = title;
+                PadCur = -1;
+                PadCurAction = -1;
+            }
+            _cardFoot!.text = padOn ? "D-pad  " + SmuckoDome.Game.UI.PromptText.KeyOf("use", true) : "";
             var tiers = L(c.Get("tiers", null));
             int on = (int)Num(c.Get("tier", 0L));
             Tier = tiers.Count > 0 ? on : -1;
@@ -1009,7 +1174,8 @@ namespace SmuckoDome.Modes.TowerWars
                 var w = _cells[i];
                 var it = i < items.Count ? items[i] as GdDict<string, object?> : null;
                 bool empty = it == null;
-                Show(w.Key, !empty);
+                Show(w.Key, !empty && !padOn);
+                Show(w.Ring, !empty && padOn && i == PadCur);
                 Show(w.Cost, !empty);
                 if (empty)
                 {

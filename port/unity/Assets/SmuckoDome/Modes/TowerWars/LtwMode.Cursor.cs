@@ -75,12 +75,14 @@ namespace SmuckoDome.Modes.TowerWars
             Cursor.PanSink ??= p => { if (Game.Rig is CameraRig r) r.FocusOffset = p; };   // (camera_rig.gd focus_offset)
             var ucam = cam != null ? cam.Cam : Camera.main;
             var m = UnityEngine.InputSystem.Mouse.current;
-            if (m != null)
+            bool pad = TwUi.UsingPad() && TwUi.PadCursor.x >= 0f;
+            if (m != null || pad)
             {
-                var sp = m.position.ReadValue();
-                Cursor.Tick(dt, sp, new Vector2(Screen.width, Screen.height), Application.isFocused, TwUi.OverUi(sp));
+                var sp = pad ? TwUi.PadCursor : m!.position.ReadValue();
+                Cursor.Tick(dt, sp, new Vector2(Screen.width, Screen.height), Application.isFocused, TwUi.OverUi(sp), pad);
             }
             TwUi.CursorTick(sp => CursorRig.GroundRay(ucam, sp));
+            TwUi.PadTick(dt, sp => CursorRig.GroundRay(ucam, sp));
         }
 
         /// <summary>The cell of your yard under a ground point (-1: not your yard / off the lawn).</summary>

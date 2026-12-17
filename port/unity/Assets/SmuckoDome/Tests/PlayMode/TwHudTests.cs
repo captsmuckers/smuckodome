@@ -329,6 +329,47 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.IsFalse(ui.BoxUp(new Vector2(300, 300)), "placing: no box");
                 ui.Cancel();
                 ui.PickBox = keep;
+                // the controller: the stick moves the cursor, the D-pad steps the card, a press drops the cursor mid-screen
+                // (0.42 down), {grab} clicks the lawn there
+                var padWas = ui.UsingPad;
+                ui.UsingPad = () => true;
+                var scr = new Vector2(1280, 720);
+                ui.PadCursor = new Vector2(-1, -1);
+                ui.PadMove(Vector2.zero, 0.1, scr);
+                Assert.AreEqual(new Vector2(640, 360), ui.PadCursor, "first: mid-screen");
+                ui.PadMove(new Vector2(0.1f, 0f), 1.0, scr);
+                Assert.AreEqual(640f, ui.PadCursor.x, "under 0.15 tilt: still");
+                ui.PadMove(new Vector2(0.2f, 0f), 1.0, scr);
+                Assert.AreEqual(640f + 0.2f * 900f * 0.3f, ui.PadCursor.x, 1e-3f, "a small tilt: at least 0.3 of the speed");
+                ui.PadMove(new Vector2(0f, 1f), 0.25, scr);
+                Assert.AreEqual(360f + 225f, ui.PadCursor.y, 1e-3f, "full up: 900 px/s");
+                ui.PadMove(new Vector2(1f, 1f).normalized, 5.0, scr);
+                Assert.AreEqual(new Vector2(1276, 716), ui.PadCursor, "kept 4 px inside");
+                var items = L(D(c.UiView!["card"])["items"]);
+                int firstFilled = -1, lastFilled = -1;
+                for (int i = 0; i < items.Count; i++)
+                    if (items[i] != null)
+                    {
+                        if (firstFilled < 0) firstFilled = i;
+                        lastFilled = i;
+                    }
+                ui.PadCur = -1;
+                ui.StepCursor(1);
+                Assert.AreEqual(firstFilled, ui.PadCur, "D-pad right from nothing: the first slot");
+                ui.StepCursor(-1);
+                Assert.AreEqual(lastFilled, ui.PadCur, "left from the first: wraps to the last");
+                for (int i = 0; i < items.Count && ui.PadCurAction != TwHud.A_BUILD + 1; i++)
+                    ui.StepCursor(1);
+                Assert.AreEqual(TwHud.A_BUILD + 1, ui.PadCurAction, "stepped onto the first gadget");
+                ui.Press(ui.PadCur);
+                Assert.AreEqual(TwHud.A_BUILD + 1, ui.Placing);
+                Assert.AreEqual(Screen.width * 0.5f, ui.PadCursor.x, 1e-3f, "the cursor to mid-screen");
+                Assert.AreEqual(Screen.height * 0.58f, ui.PadCursor.y, 1e-3f, "0.42 down");
+                int c3 = 10 * LtwGrid.Cols + 5;
+                ui.PadClick(sp => sp == ui.PadCursor ? At(li, c3) : (System.Numerics.Vector3?)null);
+                Assert.AreEqual(-1, ui.Placing, "{grab} on the lawn: placed");
+                yield return srv.UntilTicks(() => m.M.Lanes[li].Towers.ContainsKey(c3), 5, "the controller's build on the server");
+                ui.UsingPad = padWas;
                 ui.ClickWorld(At(li, c1), false, false);
                 Assert.IsTrue(ui.Cancel(), "RMB / Esc: deselect");
                 Assert.AreEqual(-1, c.UiSel);
@@ -468,6 +509,14 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(1f, cr.Pan.Z, 1e-4f);
             cr.Recenter();
             Assert.AreEqual(-6.5f, cr.Pan.Z, 1e-4f);
+            var scr = new Vector2(1280, 720);
+            Assert.AreEqual(new Vector2(-1, 0), SmuckoDome.Game.Camera.CursorRig.EdgeOf(new Vector2(5, 360), scr, true, false), "the left edge");
+            Assert.AreEqual(Vector2.zero, SmuckoDome.Game.Camera.CursorRig.EdgeOf(new Vector2(12, 360), scr, true, false), "12 px in: no pan for the mouse");
+            Assert.AreEqual(new Vector2(-1, 0), SmuckoDome.Game.Camera.CursorRig.EdgeOf(new Vector2(12, 360), scr, true, true), "the controller's edge is 15 px");
+            Assert.AreEqual(new Vector2(0, -1), SmuckoDome.Game.Camera.CursorRig.EdgeOf(new Vector2(640, 715), scr, true, false), "the top edge: forward");
+            Assert.AreEqual(new Vector2(1, 1), SmuckoDome.Game.Camera.CursorRig.EdgeOf(new Vector2(1275, 5), scr, true, false), "the bottom right corner");
+            Assert.AreEqual(Vector2.zero, SmuckoDome.Game.Camera.CursorRig.EdgeOf(new Vector2(5, 360), scr, false, false), "off: none");
+            Assert.AreEqual(Vector2.zero, SmuckoDome.Game.Camera.CursorRig.EdgeOf(new Vector2(-1, -1), scr, true, false), "outside the window: none");
         }
 
         [UnityTest]
@@ -509,7 +558,7 @@ namespace SmuckoDome.Tests.PlayMode
                 // the panels mount and paint
                 var mp = new ModePanels();
                 mp.Mount(c);
-                Assert.AreEqual(11, mp.Mounted.Count, "9 HUD panels + the drag box + the race card");
+                Assert.AreEqual(12, mp.Mounted.Count, "9 HUD panels + the drag box + the pad cursor + the race card");
                 foreach (var (p, e) in mp.Mounted)
                     p.Paint?.Invoke(e);
                 d["panels"] = string.Join(" ", System.Linq.Enumerable.Select(mp.Mounted, x => x.P.Id));
