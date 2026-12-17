@@ -34,6 +34,15 @@ class FakeGame:
 		pass
 	func announce(t: String, _big := false) -> void:
 		said.append(t)
+class FakeCam:
+	var sc := 10.0
+	var off := Vector2(640, 360)
+	var behind_z := 99.0
+	func is_position_behind(p: Vector3) -> bool:
+		return p.z > behind_z
+	func unproject_position(p: Vector3) -> Vector2:
+		return Vector2(p.x * sc, p.z * sc) + off
+var fake_cam: FakeCam = FakeCam.new()
 var Net: FakeNet = FakeNet.new()
 var game: FakeGame = FakeGame.new()
 var lanes: Array = []
@@ -142,7 +151,7 @@ func _build() -> bool:
 			"SELL_BACK", "MAX_LIVES", "BUILD_T", "UP_T", "TOWERS0", "BRANCH0", "RESEARCH0", "TOWER_COL0", "ROLE0", "RESEARCH_T",
 			"CREEPS", "C_FLAMINGO", "MULT", "BOUNCE_IMMUNE", "INCOME_T", "BASE_INCOME", "RUSH_AT", "RUSH_T", "TIER_N", "C_GNOME",
 			"C_RACCOON", "C_MOWER", "C_DRONE", "C_TRUCK", "DRIVE_X", "SEND_Z", "TIERS", "T_SPRINKLER", "T_LAUNCHER", "T_BBQ", "T_POOL",
-			"T_TRAMP", "MAX_QUEUE", "CREEP_COL", "LANE_COLORS", "TIER_NAMES", "A_BRANCH_B", "A_RESEARCH", "OVERTIME_AT", "OVERTIME_T", "BOLD_T", "START_LIVES", "SPACING"],
+			"T_TRAMP", "MAX_QUEUE", "CREEP_COL", "LANE_COLORS", "TIER_NAMES", "A_BRANCH_B", "A_RESEARCH", "OVERTIME_AT", "OVERTIME_T", "BOLD_T", "START_LIVES", "SPACING", "MANY_MAX"],
 		"funcs": ["_race_table", "_cap1", "stat", "race_of_kind", "slot_of", "kind_for", "vis_of", "bold_at", "boldness",
 			"cell_center", "cell_at", "compute_dist", "compute_next", "busy_of", "_auras", "_on_hit", "_bounce", "target_of",
 			"_creep_near_cell", "build_problem", "build", "_start_work", "_finish_work", "_work_tick", "upgrade", "research",
@@ -152,8 +161,9 @@ func _build() -> bool:
 			"_stock_tick", "_bot_plan", "_bots_tick", "_bot", "_bot_decide", "_bot_launcher", "_bot_econ", "_bot_defend", "_bot_tech",
 			"_bot_send", "_defence_vs", "_bot_do", "_send_creeps", "_res_left", "_race_shown", "_shared_state", "path_len", "send", "_tower_tip", "_armor_line", "_dmg_line",
 			"pest_tip", "_mmss", "hud", "tower_tip", "spent_at", "_card_build", "_card_research", "_card_tower", "_card_group",
-			"_n_of", "_tier_tabs", "_card_sends", "card_kind", "race_of", "work_time", "_view", "lane_x", "_would_block", "ghost_problem"],
-		"swaps": {"_lane_of_pid": [["\tif is_server_side():\n", "\tif true:\n"]], "_sim": [["\t\t_bots_tick(dt)\n", "\t\tpass\n"]],
+			"_n_of", "_tier_tabs", "_card_sends", "card_kind", "race_of", "work_time", "_view", "lane_x", "_would_block", "ghost_problem", "_ui_pick_box"],
+		"swaps": {"_ui_pick_box": [["var cam := get_viewport().get_camera_3d()", "var cam = fake_cam"]],
+			"_lane_of_pid": [["\tif is_server_side():\n", "\tif true:\n"]], "_sim": [["\t\t_bots_tick(dt)\n", "\t\tpass\n"]],
 			"_send_creeps": [["\t_nb([buf])\n\tif not Net.dedicated:\n\t\t_c_creeps(buf)\n\tfor pid in _synced:\n\t\tif pid != 1 and multiplayer.get_peers().has(pid):\n\t\t\trpc_id(pid, \"_c_creeps\", buf)", "\tlast_buf = buf"],
 				["\t_last_packet = buf.size()\n", ""]],
 			"_end_pick": [["\tprint(", "\tpass  # print("]],
