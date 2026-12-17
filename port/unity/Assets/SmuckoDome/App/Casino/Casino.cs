@@ -307,6 +307,9 @@ namespace SmuckoDome.App.Lobby
             return true;
         }
 
+        /// <summary>How far a knocked sitter is lifted (the body's half height 0.85 less lounge.gd SIT_UP 0.32, plus a little).</summary>
+        public const float SeatLift = 0.56f;
+
         /// <summary>casino.gd:1054-1068 stand: up in front of the seat (knocked: where the slap left you).</summary>
         public void Stand(IPlayer p, bool knocked = false)
         {
@@ -322,6 +325,11 @@ namespace SmuckoDome.App.Lobby
             Tables.TryGetValue(s.Tid, out var t);
             if (!knocked)
                 Mode.Respawn(p, t?.StandSpot(s.Idx) ?? s.Pos + Vec3.Transform(new Vec3(0, 0, 0.7f), s.Rot) + Vec3.UnitY * 0.1f);   // (a chair: up in front of it)
+            else
+                // Knocked off where you sat: the held body's capsule reaches ~0.5 m into the seat. Jolt eases a body out of
+                // that; PhysX shoves it out at up to 10 m/s, which flung slapped sitters to the ceiling (audit #19). Up onto
+                // the seat top first, velocity kept (the slap's push comes after).
+                p.Position = s.Pos + Vec3.UnitY * SeatLift;
             if (t != null)
                 t.OnStand(p.PeerId, s.Idx);
         }
