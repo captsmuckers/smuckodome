@@ -69,6 +69,7 @@ namespace SmuckoDome.Modes.TowerWars
                 busy[c] = (byte)(packed[c] >> 4);
                 lvls[c] = (byte)(packed[c] & 15);
             }
+            StampBusy(i, busy, lvls);   // (the HUD's work bars, LtwMode.Hud.cs)
             VisLvls[i] = lvls;
             VisBusy[i] = busy;
             if (!Game.Roster.Dedicated)
@@ -207,6 +208,7 @@ namespace SmuckoDome.Modes.TowerWars
         public override void ClientFrame(double dt)
         {
             base.ClientFrame(dt);
+            HudTick(dt);   // (P4-TW-25 / 26: the HUD's view, LtwMode.Hud.cs)
             foreach (var v in _cv.Values)
             {
                 if (v.Go == null)

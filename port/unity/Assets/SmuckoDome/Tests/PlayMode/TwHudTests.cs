@@ -1,0 +1,140 @@
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using SmuckoDome.App;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.TowerWars;
+using SmuckoDome.Game.UI;
+using SmuckoDome.Modes.TowerWars;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace SmuckoDome.Tests.PlayMode
+{
+    /// <summary>
+    /// P4-TW-25 / 26 / 35 (section 7 item #10, the HUD half): Line Tower Wars' HUD on a real client after the pick. The
+    /// view (LtwRules.View over the client model) shows your yard (YOU 20 lives, your gold, the YARDS board with every
+    /// yard, BUILD · SEND with your race's five gadgets); the nine panels mount through ModePanels and paint; a build slot
+    /// arms placing (and again cancels); the research tab flips the page; a send reaches the server and costs your gold;
+    /// a selected gadget's card sells only on the second press (SELL?), and the server takes it away. LabPort +13.
+    /// </summary>
+    public class TwHudTests
+    {
+        static int PidOf(SessionPeer srv, string name)
+        {
+            foreach (var kv in srv.Roster.Players)
+                if (kv.Value.Name == name)
+                    return kv.Key;
+            return 0;
+        }
+
+        static GdDict<string, object?> D(object? o) => (GdDict<string, object?>)o!;
+        static IList L(object? o) => (IList)o!;
+
+        static int SlotOf(LtwMode c, int a)
+        {
+            var items = L(D(c.UiView!["card"])["items"]);
+            for (int i = 0; i < items.Count; i++)
+                if (items[i] is GdDict<string, object?> it && (long)it["a"]! == a)
+                    return i;
+            return -1;
+        }
+
+        [UnityTest]
+        public IEnumerator LtwHud()
+        {
+            var kids = new List<SessionPeer>();
+            var d = new GdDict<string, object?>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(13), dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("ltw");
+                yield return srv.UntilTicks(() => gs.Mode is LtwMode, 10, "the ltw mode");
+                var m = (LtwMode)gs.Mode!;
+                var cl = DeadlineLabTests.Join(LabPort.At(13), "Mayor", kids);
+                int cid = 0;
+                yield return srv.UntilTicks(() => (cid = PidOf(srv, "Mayor")) != 0 && gs.PlayersByPeer.ContainsKey(cid) && cl.Session.Mode is LtwMode cm && cm.NLanes > 0, 30, "the client in a yard");
+                var c = (LtwMode)cl.Session.Mode!;
+                Assert.IsNotNull(c.TwUi, "the client's window has the HUD");
+                c.Pick(2);
+                m.SrvPick(1, 2);
+                yield return srv.UntilTicks(() => !m.M!.Picking, 25, "the pick over");
+                int li = LtwRules.LaneOfPid(m.M!, cid);
+                yield return srv.UntilTicks(() => c.UiView != null && c.Cl.Count == m.NLanes && c.MyLaneUi() == li, 10, "the HUD's view");
+                var v = c.UiView!;
+                var lives = L(v["lives"]);
+                Assert.AreEqual("YOU  20 lives", (string)D(lives[0])["text"]!);
+                Assert.AreEqual("$" + c.Cl[li].Gold, (string)L(L(v["res"])[0])[1]!, "your gold");
+                Assert.AreEqual(m.NLanes, L(D(v["board"])["rows"]).Count, "every yard on the board");
+                Assert.AreEqual("BUILD  ·  SEND", (string)D(v["card"])["title"]!);
+                Assert.GreaterOrEqual(SlotOf(c, TwHud.A_BUILD + 1), 0, "your first gadget on the card");
+                int race = m.M!.Lanes[li].Race;
+                var first = (GdDict<string, object?>)L(D(v["card"])["items"])[SlotOf(c, TwHud.A_BUILD + 1)]!;
+                string want = (string)LtwRules.Stat(LtwRules.KindFor(race, 0), 1)["name"]!;
+                StringAssert.Contains(want, (string)first["name"]!, "your race's first gadget (race " + race + ")");
+                d["first_gadget"] = first["name"];
+                d["title"] = D(v["card"])["title"];
+                d["port"] = D(v["port"])["title"];
+                // the panels mount and paint
+                var mp = new ModePanels();
+                mp.Mount(c);
+                Assert.AreEqual(9, mp.Mounted.Count);
+                foreach (var (p, e) in mp.Mounted)
+                    p.Paint?.Invoke(e);
+                d["panels"] = string.Join(" ", System.Linq.Enumerable.Select(mp.Mounted, x => x.P.Id));
+                mp.Unmount();
+                // a build slot: placing armed (cursor mode), again: cancelled
+                c.CursorMode = true;
+                int b1 = SlotOf(c, TwHud.A_BUILD + 1);
+                c.TwUi!.Press(b1);
+                Assert.AreEqual(TwHud.A_BUILD + 1, c.TwUi.Placing, "placing the first gadget");
+                c.TwUi.Press(b1);
+                Assert.AreEqual(-1, c.TwUi.Placing, "pressed again: cancelled");
+                // the research tab
+                int rt = SlotOf(c, TwHud.A_PAGE + 1);
+                Assert.GreaterOrEqual(rt, 0, "the research tab");
+                c.TwUi.Press(rt);
+                Assert.AreEqual(1, c.UiPage);
+                yield return null;
+                yield return null;
+                yield return srv.UntilTicks(() => (string)D(c.UiView!["card"])["title"]! == "RESEARCH  ·  SEND", 2, "the research page");
+                c.TwUi.Press(SlotOf(c, TwHud.A_PAGE));
+                // a send: it reaches the server and costs gold
+                m.M!.Lanes[li].Gold += 500;
+                yield return srv.UntilTicks(() => c.Cl[li].Gold >= 500, 5, "the gold on the client");
+                int s1 = SlotOf(c, TwHud.A_SEND);
+                Assert.GreaterOrEqual(s1, 0, "the first send slot");
+                double g0 = m.M.Lanes[li].Gold;
+                c.TwUi.Press(s1);
+                yield return srv.UntilTicks(() => m.M.Lanes[li].Gold < g0, 5, "the send paid for on the server");
+                d["send_cost"] = g0 - m.M.Lanes[li].Gold;
+                // build one (the request), select it, sell: the first press arms, the second sells
+                int cell = 8 * LtwGrid.Cols + 5;
+                c.Req(TwHud.A_BUILD + 1, cell);
+                yield return srv.UntilTicks(() => c.VisKinds[li][cell] != 0 && c.VisBusy[li][cell] == 0, 10, "the gadget built");
+                c.UiSel = cell;
+                c.CmdLocal(-1);   // (any unknown action: just redraw)
+                yield return srv.UntilTicks(() => SlotOf(c, TwHud.A_SELL) >= 0, 2, "the gadget's card");
+                d["tower_title"] = D(c.UiView!["card"])["title"];
+                int sell = SlotOf(c, TwHud.A_SELL);
+                c.TwUi.Press(sell);
+                Assert.AreEqual(sell, c.TwUi.Armed, "the first press arms it (SELL?)");
+                Assert.IsTrue(m.M.Lanes[li].Towers.ContainsKey(cell), "not sold yet");
+                c.TwUi.Press(sell);
+                yield return srv.UntilTicks(() => !m.M.Lanes[li].Towers.ContainsKey(cell), 5, "sold on the second press");
+                Assert.AreEqual(-1, c.UiSel, "the selection cleared");
+                // the board key folds the board
+                Assert.IsTrue(c.TwUi.BoardOpen);
+                c.TwUi.BoardOpen = false;
+                d["commands"] = string.Join(",", c.TwUi.Commands);
+                Debug.Log("PCLAB tw_hud " + GdJson.Stringify(d));
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+            }
+        }
+    }
+}

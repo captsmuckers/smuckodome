@@ -4,7 +4,8 @@
     "references": [
         "SmuckoDome.Core",
         "SmuckoDome.Game",
-        "SmuckoDome.Net"
+        "SmuckoDome.Net",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

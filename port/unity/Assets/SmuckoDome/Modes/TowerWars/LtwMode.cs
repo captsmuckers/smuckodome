@@ -97,6 +97,7 @@ namespace SmuckoDome.Modes.TowerWars
             CamPitch = -58.0;
             CamOffset = new Vec3(0, 26, 22);
             NetSetup();
+            HudSetup();   // (P4-TW-25 / 26: the HUD, every window)
         }
 
         public static double LaneX(int i, int n) => (i - (n - 1) * 0.5) * Spacing;
