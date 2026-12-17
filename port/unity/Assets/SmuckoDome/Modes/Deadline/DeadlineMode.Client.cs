@@ -258,10 +258,19 @@ namespace SmuckoDome.Modes.Deadline
             if (Application.isBatchMode || Game == null || Cl == null)
                 return;
             var me = DeadlineText.Me(View);
-            GUI.color = new Color(0.78f, 0.06f, 0.04f);
-            GUI.Label(new Rect(24, Screen.height - 96, 300, 40), "ROUND " + Cl.R);
+            // game.gd:6050-6082: no round tally and no clock before round 1 (the start / buy time); the break shows the
+            // countdown to the next hour beside the clock
+            int r = Cl.R;
+            int bt = (int)Math.Ceiling(Cl.T);
+            if (r >= 1)
+            {
+                GUI.color = new Color(0.78f, 0.06f, 0.04f);
+                GUI.Label(new Rect(24, Screen.height - 96, 300, 40), "ROUND " + r);
+            }
             GUI.color = Color.white;
-            GUI.Label(new Rect(24, Screen.height - 64, 300, 30), DeadlineRules.ClockText(Math.Max(1, Cl.R)) + (Cl.S == "break" ? "   " + (int)Math.Ceiling(Cl.T) : ""));
+            string clock = Cl.S == "break" && r >= 0 && bt > 0 ? (r > 0 ? DeadlineRules.ClockText(r) + "   " : "") + GdFormat.F("NEXT 0:%02d", (long)bt)
+                : r > 0 ? DeadlineRules.ClockText(r) : "";
+            GUI.Label(new Rect(24, Screen.height - 64, 300, 30), clock);
             if (me.Count >= 14)
             {
                 GUI.Label(new Rect(Screen.width - 260, Screen.height - 96, 240, 30), "$" + Convert.ToInt64(me[0]));
