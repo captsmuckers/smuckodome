@@ -23,6 +23,9 @@ const SHIMS := """
 const Races = preload("res://scripts/modes/ltw_races.gd")
 class FakeNet:
 	var lab := ""
+	var me_id := 1
+	func my_id() -> int:
+		return me_id
 	var bots := {}
 	func is_bot(pid: int) -> bool:
 		return bots.has(pid)
@@ -43,6 +46,12 @@ class FakeCam:
 	func unproject_position(p: Vector3) -> Vector2:
 		return Vector2(p.x * sc, p.z * sc) + off
 var fake_cam: FakeCam = FakeCam.new()
+class FakeBody:
+	var global_position := Vector3.ZERO
+	var team := 0
+var map_lanes := {}
+func _map_lane_of(pid: int) -> int:
+	return int(map_lanes.get(pid, -1))
 var Net: FakeNet = FakeNet.new()
 var game: FakeGame = FakeGame.new()
 var lanes: Array = []
@@ -161,8 +170,9 @@ func _build() -> bool:
 			"_stock_tick", "_bot_plan", "_bots_tick", "_bot", "_bot_decide", "_bot_launcher", "_bot_econ", "_bot_defend", "_bot_tech",
 			"_bot_send", "_defence_vs", "_bot_do", "_send_creeps", "_res_left", "_race_shown", "_shared_state", "path_len", "send", "_tower_tip", "_armor_line", "_dmg_line",
 			"pest_tip", "_mmss", "hud", "tower_tip", "spent_at", "_card_build", "_card_research", "_card_tower", "_card_group",
-			"_n_of", "_tier_tabs", "_card_sends", "card_kind", "race_of", "work_time", "_view", "lane_x", "_would_block", "ghost_problem", "_ui_pick_box"],
-		"swaps": {"_ui_pick_box": [["var cam := get_viewport().get_camera_3d()", "var cam = fake_cam"]],
+			"_n_of", "_tier_tabs", "_card_sends", "card_kind", "race_of", "work_time", "_view", "lane_x", "_would_block", "ghost_problem", "_ui_pick_box", "_map_data", "_ui_map_hover", "lane_of_pos"],
+		"swaps": {"_map_data": [["var li := _lane_of_pid(my_pid)", "var li := _map_lane_of(my_pid)"], ["var pl := _lane_of_pid(pid)", "var pl := _map_lane_of(pid)"]],
+			"_ui_pick_box": [["var cam := get_viewport().get_camera_3d()", "var cam = fake_cam"]],
 			"_lane_of_pid": [["\tif is_server_side():\n", "\tif true:\n"]], "_sim": [["\t\t_bots_tick(dt)\n", "\t\tpass\n"]],
 			"_send_creeps": [["\t_nb([buf])\n\tif not Net.dedicated:\n\t\t_c_creeps(buf)\n\tfor pid in _synced:\n\t\tif pid != 1 and multiplayer.get_peers().has(pid):\n\t\t\trpc_id(pid, \"_c_creeps\", buf)", "\tlast_buf = buf"],
 				["\t_last_packet = buf.size()\n", ""]],
