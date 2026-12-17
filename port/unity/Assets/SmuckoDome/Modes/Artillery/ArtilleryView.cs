@@ -306,8 +306,57 @@ namespace SmuckoDome.Modes.Artillery
             if (_mat == null)
             {
                 _mat = SmuckoDome.Game.World.Mats.VertexLit();   // (vertex colours, both faces)
+                _mat.mainTexture = Noise();
             }
             return _mat;
+        }
+
+        /// <summary>terrain_mesh.gd:28-38 the albedo noise: seamless fractal noise (4 octaves) from 0.72 to 1.08 (0.75..1 here:
+        /// an 8-bit texture), multiplied into the vertex colours, so long merged rows of soil and rock read as ground and
+        /// not as flat smeared bands.</summary>
+        static Texture2D Noise()
+        {
+            const int n = 256;
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, name = "terrain_noise" };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    double v = 0, amp = 0.5, tot = 0;
+                    for (int o = 0; o < 4; o++)
+                    {
+                        int per = 8 << o;   // (seamless: whole periods across the tile)
+                        double fx = (double)x / n * per, fy = (double)y / n * per;
+                        v += amp * Tiled(fx, fy, per);
+                        tot += amp;
+                        amp *= 0.5;
+                    }
+                    byte b = (byte)(255.0 * (0.75 + 0.25 * Math.Clamp(v / tot, 0.0, 1.0)));
+                    px[y * n + x] = new Color32(b, b, b, 255);
+                }
+            t.SetPixels32(px);
+            t.Apply(true);
+            return t;
+        }
+
+        /// <summary>Value noise that wraps every `per` cells.</summary>
+        static double Tiled(double x, double y, int per)
+        {
+            int x0 = (int)Math.Floor(x), y0 = (int)Math.Floor(y);
+            double fx = x - x0, fy = y - y0;
+            fx = fx * fx * (3 - 2 * fx);
+            fy = fy * fy * (3 - 2 * fy);
+            double H(int i, int j)
+            {
+                i = ((i % per) + per) % per;
+                j = ((j % per) + per) % per;
+                uint h = unchecked((uint)i * 374761393u + (uint)j * 668265263u + (uint)per * 2246822519u);
+                h = unchecked((h ^ (h >> 13)) * 1274126177u);
+                return ((h ^ (h >> 16)) & 0xffff) / 65535.0;
+            }
+            double a = H(x0, y0) + (H(x0 + 1, y0) - H(x0, y0)) * fx;
+            double c = H(x0, y0 + 1) + (H(x0 + 1, y0 + 1) - H(x0, y0 + 1)) * fx;
+            return a + (c - a) * fy;
         }
 
         /// <summary>view.gd:436-451 _build_chunk over Core TerrainMesh.Build (Godot axes and winding -> Unity: z flips,
@@ -338,6 +387,7 @@ namespace SmuckoDome.Modes.Artillery
             var nrm = new Vector3[nv];
             var col = new Color[nv];
             var tri = new int[nv];
+            var uv = new Vector2[nv];
             for (int i = 0; i < nv; i++)
             {
                 var p = cm.Vertices[i];
@@ -346,6 +396,9 @@ namespace SmuckoDome.Modes.Artillery
                 nrm[i] = new Vector3(q.X, q.Y, -q.Z);
                 var c = i < cm.Colors.Length ? cm.Colors[i] : new Rgba(1, 1, 1);
                 col[i] = new Color(c.R, c.G, c.B, c.A);
+                // (uv1_triplanar, scale 0.18: the face's own plane by its normal's main axis)
+                float ax = Math.Abs(q.X), ay = Math.Abs(q.Y), az = Math.Abs(q.Z);
+                uv[i] = (az >= ax && az >= ay ? new Vector2(p.X, p.Y) : ax >= ay ? new Vector2(p.Z, p.Y) : new Vector2(p.X, p.Z)) * 0.18f;
             }
             for (int i = 0; i + 2 < nv; i += 3)
             {
@@ -357,6 +410,7 @@ namespace SmuckoDome.Modes.Artillery
             mesh.vertices = v;
             mesh.normals = nrm;
             mesh.colors = col;
+            mesh.uv = uv;
             mesh.triangles = tri;
             mesh.RecalculateBounds();
             go.GetComponent<MeshFilter>().sharedMesh = mesh;
