@@ -476,7 +476,18 @@ namespace SmuckoDome.Game
             _netBotT += dt;
             foreach (var kv in _roster.Players)
                 if (kv.Value.Bot && PlayersByPeer.ContainsKey(kv.Key))
-                    Inputs[kv.Key] = Mode.BotInput(kv.Key, _netBotT) ?? new InputFrame { Aim = new Vec3(0, 0, -1), CamOrigin = Core.Gd.GdVec.Inf };
+                {
+                    var f = Mode.BotInput(kv.Key, _netBotT) ?? new InputFrame { Aim = new Vec3(0, 0, -1), CamOrigin = Core.Gd.GdVec.Inf };
+                    if (FreshInputs.TryGetValue(kv.Key, out var fresh))
+                    {
+                        // A predicted (kinematic) body steps with the frames its owner sent this tick, not Inputs: the bot's
+                        // frame takes their place, one step a tick, keeping the newest sequence number the owner acks.
+                        f.Seq = fresh.Count > 0 ? fresh[fresh.Count - 1].Seq : Inputs.TryGetValue(kv.Key, out var was) ? was.Seq : f.Seq;
+                        fresh.Clear();
+                        fresh.Add(f);
+                    }
+                    Inputs[kv.Key] = f;
+                }
         }
 
         // ------------------------------------------------------------------ results (step 11)
