@@ -281,6 +281,54 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual(2, c.UiMany.Count, "double-click: every one like it");
                 ui.ClickWorld(At(li, 0), false, false);
                 Assert.AreEqual(-1, c.UiSel, "a click on empty lawn picks nothing");
+                // the drag box: a real camera over your yard
+                var camGo = new GameObject("boxcam");
+                try
+                {
+                    var cam = camGo.AddComponent<Camera>();
+                    var mid = At(li, 7 * LtwGrid.Cols + 5);
+                    camGo.transform.position = new System.Numerics.Vector3(mid.X, 20f, mid.Z).ToUnity();
+                    camGo.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
+                    c.UiPickBox(new Rect(0, 0, cam.pixelWidth, cam.pixelHeight), cam);
+                    Assert.AreEqual(2, c.UiMany.Count, "the whole screen: both gadgets (one kind + level)");
+                    Assert.IsTrue(c.UiSel == c1 || c.UiSel == c2);
+                    var p1 = cam.WorldToScreenPoint(new System.Numerics.Vector3(At(li, c1).X, 0.3f, At(li, c1).Z).ToUnity());
+                    c.UiPickBox(new Rect(p1.x - 4, p1.y - 4, 8, 8), cam);
+                    Assert.AreEqual(c1, c.UiSel, "a box round one gadget: that one");
+                    Assert.AreEqual(0, c.UiMany.Count);
+                    c.UiPickBox(new Rect(0, 0, 3, 3), cam);
+                    Assert.AreEqual(-1, c.UiSel, "an empty box: nothing");
+                    d["box_px"] = (double)Mathf.Round(p1.x) + "," + Mathf.Round(p1.y);
+                }
+                finally
+                {
+                    Object.DestroyImmediate(camGo);
+                }
+                // the box gesture: 8 px before it's a box; none while placing; let go: PickBox gets the rectangle
+                Rect? got = null;
+                var keep = ui.PickBox;
+                ui.PickBox = r => got = r;
+                ui.BoxDown(new Vector2(100, 100), false);
+                ui.BoxMove(new Vector2(105, 104));
+                Assert.IsNull(ui.DragBox, "under 8 px: still a click");
+                Assert.IsFalse(ui.BoxUp(new Vector2(106, 104)), "a click, not a box");
+                Assert.IsNull(got);
+                ui.BoxDown(new Vector2(300, 200), false);
+                ui.BoxMove(new Vector2(200, 260));
+                Assert.IsNotNull(ui.DragBox, "a drag: the box shows");
+                Assert.IsTrue(ui.BoxUp(new Vector2(180, 280)));
+                Assert.AreEqual(new Rect(180, 200, 120, 80), got!.Value, "the rectangle let go on");
+                Assert.IsNull(ui.DragBox, "gone after");
+                got = null;
+                ui.BoxDown(new Vector2(100, 100), true);
+                ui.BoxMove(new Vector2(300, 300));
+                Assert.IsFalse(ui.BoxUp(new Vector2(300, 300)), "pressed over a panel: no box");
+                ui.Press(SlotOf(c, TwHud.A_BUILD + 1));
+                ui.BoxDown(new Vector2(100, 100), false);
+                ui.BoxMove(new Vector2(300, 300));
+                Assert.IsFalse(ui.BoxUp(new Vector2(300, 300)), "placing: no box");
+                ui.Cancel();
+                ui.PickBox = keep;
                 ui.ClickWorld(At(li, c1), false, false);
                 Assert.IsTrue(ui.Cancel(), "RMB / Esc: deselect");
                 Assert.AreEqual(-1, c.UiSel);
@@ -357,6 +405,20 @@ namespace SmuckoDome.Tests.PlayMode
                 yield return srv.UntilTicks(() => c.UiOcc.Has(fkey), 10, "the other team's tower on the client");
                 ui.ClickWorld(At(foe.L, ci), false, false);
                 Assert.AreEqual(-1, c.UiSel, "not the other team's tower");
+                var camGo = new GameObject("boxcam");
+                try
+                {
+                    var cam = camGo.AddComponent<Camera>();
+                    camGo.transform.position = new Vector3(0f, 220f, 0f);
+                    camGo.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
+                    Assert.Greater(cam.WorldToScreenPoint(At(foe.L, ci).ToUnity()).z, 0f);
+                    c.UiPickBox(new Rect(0, 0, cam.pixelWidth, cam.pixelHeight), cam);
+                    Assert.AreEqual(key, c.UiSel, "the drag box over both yards: only your team's tower");
+                }
+                finally
+                {
+                    Object.DestroyImmediate(camGo);
+                }
             }
             finally
             {
@@ -447,7 +509,7 @@ namespace SmuckoDome.Tests.PlayMode
                 // the panels mount and paint
                 var mp = new ModePanels();
                 mp.Mount(c);
-                Assert.AreEqual(10, mp.Mounted.Count, "9 HUD panels + the race card");
+                Assert.AreEqual(11, mp.Mounted.Count, "9 HUD panels + the drag box + the race card");
                 foreach (var (p, e) in mp.Mounted)
                     p.Paint?.Invoke(e);
                 d["panels"] = string.Join(" ", System.Linq.Enumerable.Select(mp.Mounted, x => x.P.Id));

@@ -37,6 +37,32 @@ namespace SmuckoDome.Modes.TowerWars
             TwUi.PickAll = at => UiPick(at, true);
             TwUi.Unpick = () => { UiSel = -1; UiMany.Clear(); };
             TwUi.Selected = () => UiSel >= 0;
+            TwUi.PickBox = r => UiPickBox(r, BoxCam());
+        }
+
+        Camera? BoxCam() => Game.Rig is CameraRig cr ? cr.Cam : Camera.main;
+
+        /// <summary>line_tower_wars.gd 3040-3066 _ui_pick_box: your gadgets whose cell (0.3 m up) the camera shows inside
+        /// the screen rectangle (pixels, origin bottom left); the group by LtwRules.PickBox.</summary>
+        public void UiPickBox(Rect r, Camera? cam)
+        {
+            int li = MyLaneUi();
+            UiSel = -1;
+            UiMany.Clear();
+            if (li < 0 || cam == null)
+                return;
+            var best = LtwRules.PickBox(VisKinds[li], VisLvls[li], c =>
+            {
+                var cc = G.CellCenter(c);
+                var sp = cam.WorldToScreenPoint(new Vec3((float)(LaneX(li, NLanes) + cc.X), 0.3f, cc.Y).ToUnity());
+                return sp.z > 0f && r.Contains(new Vector2(sp.x, sp.y));
+            });
+            if (best.Count == 0)
+                return;
+            UiSel = best[0];
+            if (best.Count > 1)
+                UiMany.AddRange(best);
+            _uiT = 0.0;
         }
 
         /// <summary>Per frame: the cursor's camera and clicks (a cursor mode, the HUD up).</summary>

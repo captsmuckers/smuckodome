@@ -40,6 +40,30 @@ namespace SmuckoDome.Modes.TowerWars
             TwUi.PickAll = at => UiPick(at, true);
             TwUi.Unpick = () => { UiSel = -1; UiMany.Clear(); };
             TwUi.Selected = () => UiSel >= 0;
+            TwUi.PickBox = r => UiPickBox(r, Game.Rig is CameraRig cr ? cr.Cam : Camera.main);
+        }
+
+        /// <summary>team_line_tower_wars.gd 2908-2934 _ui_pick_box: your team's towers the camera shows inside the screen
+        /// rectangle (pixels, origin bottom left); the group by TltwRules.PickBox.</summary>
+        public void UiPickBox(Rect r, Camera? cam)
+        {
+            int team = MyTeam();
+            UiSel = -1;
+            UiMany.Clear();
+            if (team < 0 || cam == null)
+                return;
+            var best = TltwRules.PickBox(UiOcc, team, key =>
+            {
+                var cx = G.CellXz(key / G.N, key % G.N);
+                var sp = cam.WorldToScreenPoint(new Vec3(cx.X, 0.3f, cx.Y).ToUnity());
+                return sp.z > 0f && r.Contains(new Vector2(sp.x, sp.y));
+            });
+            if (best.Count == 0)
+                return;
+            UiSel = best[0];
+            if (best.Count > 1)
+                UiMany.AddRange(best);
+            _uiT = 0.0;
         }
 
         void CursorTick(double dt)

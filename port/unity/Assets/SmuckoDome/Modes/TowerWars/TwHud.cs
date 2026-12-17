@@ -234,9 +234,79 @@ namespace SmuckoDome.Modes.TowerWars
                 _lastClickT = now;
                 bool shift = kb != null && kb.shiftKey.isPressed, ctrl = kb != null && kb.ctrlKey.isPressed;
                 ClickWorld(at, shift, ctrl || dbl);
+                BoxDown(sp, over);
             }
+            else if (m.leftButton.isPressed)
+                BoxMove(sp);
+            if (m.leftButton.wasReleasedThisFrame)
+                BoxUp(sp);
             if (m.rightButton.wasPressedThisFrame || (kb != null && kb.escapeKey.wasPressedThisFrame))
                 Cancel();
+        }
+
+        // ---- the WC3 drag box (ltw_hud.gd 970-990): LMB down on the lawn (not placing), 8 px of travel makes it a box,
+        // drawn while held; let go: PickBox with the screen rectangle (pixels, origin bottom left).
+        public const float BOX_MIN = 8f;
+        public Action<Rect> PickBox = r => { };
+        Vector2 _boxFrom = new Vector2(-1, -1);
+        /// <summary>The box being dragged (screen pixels, origin bottom left), or null.</summary>
+        public Rect? DragBox;
+
+        public void BoxDown(Vector2 sp, bool overUi)
+        {
+            _boxFrom = Placing < 0 && !overUi ? sp : new Vector2(-1, -1);
+            DragBox = null;
+        }
+
+        public void BoxMove(Vector2 sp)
+        {
+            if (_boxFrom.x < 0f || (DragBox == null && Vector2.Distance(sp, _boxFrom) <= BOX_MIN))
+                return;
+            DragBox = Rect.MinMaxRect(Mathf.Min(_boxFrom.x, sp.x), Mathf.Min(_boxFrom.y, sp.y), Mathf.Max(_boxFrom.x, sp.x), Mathf.Max(_boxFrom.y, sp.y));
+        }
+
+        /// <summary>LMB up: a box picks what's inside it. True when it did.</summary>
+        public bool BoxUp(Vector2 sp)
+        {
+            BoxMove(sp);
+            var b = DragBox;
+            DragBox = null;
+            _boxFrom = new Vector2(-1, -1);
+            if (b == null)
+                return false;
+            PickBox(b.Value);
+            return true;
+        }
+
+        VisualElement? _boxEl;
+
+        VisualElement MakeBox()
+        {
+            var root = Ig(new VisualElement());
+            _boxEl = Ig(new VisualElement());
+            var st = _boxEl.style;
+            st.position = Position.Absolute;
+            st.backgroundColor = new Color(0.4f, 1.0f, 0.45f, 0.12f);
+            st.borderLeftWidth = st.borderRightWidth = st.borderTopWidth = st.borderBottomWidth = 2;
+            var bc = new Color(0.45f, 1.0f, 0.5f);
+            st.borderLeftColor = st.borderRightColor = st.borderTopColor = st.borderBottomColor = bc;
+            root.Add(_boxEl);
+            return root;
+        }
+
+        void PaintBox(VisualElement root)
+        {
+            if (_boxEl == null || DragBox == null || root.panel == null)
+                return;
+            var b = DragBox.Value;
+            var a = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(b.xMin, Screen.height - b.yMax));
+            var z = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(b.xMax, Screen.height - b.yMin));
+            var o = root.worldBound.position;
+            var st = _boxEl.style;
+            st.left = a.x - o.x;
+            st.top = a.y - o.y;
+            st.width = z.x - a.x;
+            st.height = z.y - a.y;
         }
 
         static void Ui(string ev, double vol)
@@ -359,7 +429,7 @@ namespace SmuckoDome.Modes.TowerWars
         {
             var o = PanelsRaw();
             foreach (var p in o)
-                if (p.Id != "tw.flash")
+                if (p.Id != "tw.flash" && p.Id != "tw.box")
                     p.Make = Kept(p.Make);
             return o;
         }
@@ -380,6 +450,7 @@ namespace SmuckoDome.Modes.TowerWars
                 new ModeHudPanel { Id = "tw.port", At = new HudAnchor(0.5f, 1, 0.5f, 1, -MID_W * 0.5f, -CON_H - 10, MID_W * 0.5f, -10), Make = MakePort, Paint = PaintPort,
                     Model = () => V.Get("port", null), Shown = () => On() && D(V.Get("port", null)).Count > 0 },
                 new ModeHudPanel { Id = "tw.card", At = CardAt(), Make = MakeCard, Paint = PaintCard, Model = () => Card, Shown = () => On() && Items.Count > 0 },
+                new ModeHudPanel { Id = "tw.box", At = new HudAnchor(0, 0, 1, 1, 0, 0, 0, 0), Make = MakeBox, Paint = PaintBox, Model = () => DragBox, Shown = () => On() && DragBox != null },
                 new ModeHudPanel { Id = "tw.flash", At = new HudAnchor(0.5f, 1, 0.5f, 1, -MID_W * 0.5f, -CON_H - 52, MID_W * 0.5f, -CON_H - 16), Make = MakeFlash, Paint = PaintFlash,
                     Model = () => FlashText, Shown = () => On() && _flashT > 0.0 },
             };

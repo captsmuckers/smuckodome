@@ -21,6 +21,8 @@ namespace SmuckoDome.Game.Camera
         /// <summary>camera_rig.gd focus_offset: the view's offset from your body (Godot metres, y = 0).</summary>
         public Vec3 Pan, HomePan;
         bool _panSet;
+        /// <summary>The middle button is turning the camera (no edge pan meanwhile).</summary>
+        public bool Dragging;
         /// <summary>Where the pan goes (the modes: CameraRig.FocusOffset); null: kept as data.</summary>
         public Action<Vec3>? PanSink;
 
@@ -64,8 +66,19 @@ namespace SmuckoDome.Game.Camera
                 if (wheel > 0f) Rig.Distance = Mathf.Clamp(Rig.Distance * 0.88f, (float)CameraMath.DistMin, (float)Rig.DistMaxNow);
                 else if (wheel < 0f) Rig.Distance = Mathf.Clamp(Rig.Distance * 1.14f, (float)CameraMath.DistMin, (float)Rig.DistMaxNow);
             }
+            // ltw_hud.gd 965-980: middle-drag turns the camera (yaw, pitch -80..-25); F1 recenters (1000-1002).
+            Dragging = focused && m != null && m.middleButton.isPressed;
+            if (Dragging && Rig != null)
+            {
+                var rel = m!.delta.ReadValue();
+                Rig.Yaw -= rel.x * 0.006f;
+                Rig.PitchDeg = Mathf.Clamp(Rig.PitchDeg + rel.y * 0.25f, -80f, -25f);   // (Unity's mouse y is up)
+            }
+            var kb = Keyboard.current;
+            if (focused && kb != null && kb.f1Key.wasPressedThisFrame)
+                Recenter();
             var e = Vector2.zero;
-            if (focused && mouse.x >= 0 && mouse.y >= 0 && mouse.x <= screenSize.x && mouse.y <= screenSize.y)
+            if (focused && !Dragging && mouse.x >= 0 && mouse.y >= 0 && mouse.x <= screenSize.x && mouse.y <= screenSize.y)
             {
                 if (mouse.x < EDGE_PX) e.x = -1;
                 else if (mouse.x > screenSize.x - EDGE_PX) e.x = 1;
