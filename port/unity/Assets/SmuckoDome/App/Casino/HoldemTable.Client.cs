@@ -66,6 +66,7 @@ namespace SmuckoDome.App.Lobby
             StatesSeen++;
             Leds();
             DrawPlaque();
+            SyncCards();   // (poker.gd:1213: the cards follow every state; HoldemTable.View.cs)
         }
 
         /// <summary>poker.gd:1199-1202 _c_hole.</summary>
@@ -79,6 +80,9 @@ namespace SmuckoDome.App.Lobby
         {
             _cl += dt;
             SyncChips(dt);
+            if (Cs.Count > 0 && MyPlace() != View)
+                SyncCards();   // (poker.gd:1408-1411: I took or left a place: the board turns to me)
+            RingTick();
             _ledT -= dt;
             if (_ledT <= 0.0)
             {

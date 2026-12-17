@@ -2576,7 +2576,7 @@ Build helpers; client looks go in new `*.Client.cs` files.
   hole messages to their owners, 6000 = 6000). Differences: the wire is compact (57 broadcasts / 6.2 kB over 25.9 s vs
   Godot's 98 / 23.2 kB), and hands 3-5 are unrigged, so their stacks follow the seed.
 
-**PC handoff (CAS-37 view, PC-ok):** in a new `HoldemTable.View.cs` (keep HoldemTable.cs free of the Build helpers'
+**PC handoff (CAS-37 view, PC-ok) DONE (PC, 2026-12-17):** App/Casino/HoldemTable.View.cs: the cards (hole_xf / board_xf turned to MyPlace, dealt from the button in the deal's order, flipped, swept to the middle, laid out at once for a joiner; face_of), the turn rings pulsing gold / red under 6 s, the rail torus, the brass betting line, the lamp, button_label (BET BUTTON). The chips, pot, button, plaque and neon were already in HoldemTable.Chips.cs. CasinoNetTests.PokerFelt (3 real clients) + PokerFaceOf. The original brief: in a new `HoldemTable.View.cs` (keep HoldemTable.cs free of the Build helpers'
 looks): poker.gd:1256-1426 + 1428-1446 + 296-344. The felt from `Cs` (`Pk.Unpack` shape: "h", "ph", "d", "a", "pot",
 "b", "s" rows [pid, name, stack, bet, flags, last, cards, claim], "o", "t", "r") and `CardsOf(i)` (mine face up): hole
 cards at `hole_xf` (port it: rim(i, -0.3), HOLE_SC 0.9), the board turned to `MyPlace()` (board_xf), cards slide out
