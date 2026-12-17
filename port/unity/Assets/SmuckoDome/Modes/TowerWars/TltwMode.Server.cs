@@ -48,7 +48,7 @@ namespace SmuckoDome.Modes.TowerWars
             TeamSize = TltwSetup.TeamSize(TeamSize, humans, _botsOn);
             var rand = new SmuckoDome.Core.Rng.GodotGlobalRandom(Lab != "" ? 4242 : BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0));
             M = TltwSetup.NewMatch(TeamSize, rand, WantsPick(), BotsPickRaces(), StartGoldX());
-            M.IsBot = pid => pid > 0 && Game.Roster.IsBot((int)pid);
+            M.IsBot = BotClient;   // (team_line_tower_wars.gd Net.is_bot: --bot clients)
             M.InteractTick = InteractTick;
             for (int L = 0; L < 2 * G.MaxLanes; L++)
             {
@@ -191,7 +191,7 @@ namespace SmuckoDome.Modes.TowerWars
             foreach (var p in Players())
             {
                 int pid = p.PeerId;
-                if (pid > 0 && !Game.Roster.IsBot(pid) && p is PlayerBody pm)
+                if (pid > 0 && !BotClient(pid) && p is PlayerBody pm)
                     pm.ButtonMask = ~(2 | 8);
                 int b = Game.Inputs.TryGetValue(pid, out var f) ? (int)f.Held : 0;
                 int pressed = b & ~_prevB.Get(pid, 0);

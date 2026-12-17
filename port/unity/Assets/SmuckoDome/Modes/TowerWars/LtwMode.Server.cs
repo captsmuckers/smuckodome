@@ -56,7 +56,7 @@ namespace SmuckoDome.Modes.TowerWars
             n = Math.Clamp(Math.Max(n, humans), 2, MaxLanes);
             if (!_botsOn)
                 n = Math.Clamp(humans, 2, MaxLanes);   // BOTS OFF: a yard per person; a spare one stays empty
-            M = new LtwMatch { NLanes = n, IsBot = pid => pid > 0 && Game.Roster.IsBot((int)pid) };
+            M = new LtwMatch { NLanes = n, IsBot = BotClient };   // (line_tower_wars.gd Net.is_bot: --bot clients)
             M.Rand = new SmuckoDome.Core.Rng.GodotGlobalRandom(Lab != "" ? 4242 : BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0));
             M.Picking = WantsPick();
             M.PickT = Races.PickT;
@@ -193,7 +193,7 @@ namespace SmuckoDome.Modes.TowerWars
         void MaskTick()
         {
             foreach (var p in Players())
-                if (p.PeerId > 0 && !Game.Roster.IsBot(p.PeerId) && p is PlayerBody pb)
+                if (p.PeerId > 0 && !BotClient(p.PeerId) && p is PlayerBody pb)
                     pb.ButtonMask = ~(2 | 8);
         }
 

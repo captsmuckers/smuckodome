@@ -19,6 +19,10 @@ namespace SmuckoDome.Modes.TowerWars
     public abstract class TowerWarsModeBase : ModeBase, IRosterView
     {
         bool IRosterView.IsBotClient(int pid) => Game.Roster.IsBot(pid);
+
+        /// <summary>net.gd:419 Net.is_bot: a --bot test client (it plays itself). Roster.IsBot is "not a peer" (a filler
+        /// bot); the Tower Wars brains drive --bot clients' yards, so they need Godot's meaning.</summary>
+        protected bool BotClient(long pid) => pid > 0 && Game.Roster.Players.TryGetValue((int)pid, out var e) && e.Bot;
         bool IRosterView.InRoster(int pid) => Game.Roster.Players.ContainsKey(pid);
         bool IRosterView.HasBody(int pid) => Game.PlayersByPeer.ContainsKey(pid);
         bool IRosterView.InLab => Lab != "";
