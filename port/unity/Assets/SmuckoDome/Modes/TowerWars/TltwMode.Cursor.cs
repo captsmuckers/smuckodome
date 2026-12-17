@@ -1,0 +1,132 @@
+using System.Collections.Generic;
+using SmuckoDome.Core.TowerWars;
+using SmuckoDome.Game.Camera;
+using SmuckoDome.Game.Space;
+using SmuckoDome.Game.World;
+using UnityEngine;
+using Vec3 = System.Numerics.Vector3;
+using G = SmuckoDome.Core.TowerWars.TltwGrid;
+
+namespace SmuckoDome.Modes.TowerWars
+{
+    /// <summary>
+    /// P4-TW-30 / S-RTS-01 / 02 (TLTW): the RTS cursor on this peer, as LtwMode.Cursor.cs. The ghost while placing
+    /// (team_line_tower_wars.gd 2791-2824 _ui_ghost: your team's open yards only, TltwRules.GhostProblem's why), the
+    /// placing order (2872-2875 _ui_place: the key under the click), a pick (2879-2885 _ui_pick: a tower in one of your
+    /// team's yards) and a pick-all (double-click / Ctrl), the camera's wheel zoom and edge pan (CursorRig).
+    /// </summary>
+    public sealed partial class TltwMode
+    {
+        public const float HOME_PAN = 8.0f;   // team_line_tower_wars.gd:45
+        public CursorRig? Cursor;
+        GameObject? _ghostBox;
+        Material? _ghostOk, _ghostNo;
+        /// <summary>(labs) the key the ghost last sat on (-1 none).</summary>
+        public int GhostKey = -1;
+
+        void CursorSetup()
+        {
+            if (TwUi == null)
+                return;
+            Cursor = new CursorRig { HomePan = new Vec3(0, 0, -HOME_PAN) };
+            TwUi.Ghost = UiGhost;
+            TwUi.Place = (a, at) =>
+            {
+                int key = TltwRules.KeyAt(at.X, at.Z);
+                if (key >= 0)
+                    Req(a, key);
+            };
+            TwUi.Pick = at => UiPick(at, false);
+            TwUi.PickAll = at => UiPick(at, true);
+            TwUi.Unpick = () => { UiSel = -1; UiMany.Clear(); };
+            TwUi.Selected = () => UiSel >= 0;
+        }
+
+        void CursorTick(double dt)
+        {
+            if (Cursor == null || TwUi == null || !CursorMode || UiView == null)
+                return;
+            var cam = Game.Rig as CameraRig;
+            Cursor.Rig = cam;
+            var ucam = cam != null ? cam.Cam : Camera.main;
+            var m = UnityEngine.InputSystem.Mouse.current;
+            if (m != null)
+            {
+                var sp = m.position.ReadValue();
+                Cursor.Tick(dt, sp, new Vector2(Screen.width, Screen.height), Application.isFocused, TwUi.OverUi(sp));
+            }
+            TwUi.CursorTick(sp => CursorRig.GroundRay(ucam, sp));
+        }
+
+        int MyTeam()
+        {
+            Game.PlayersByPeer.TryGetValue(Game.Net.MyId, out var me);
+            return me != null && me.Valid ? me.Team : -1;
+        }
+
+        IEnumerable<(int, double, double)> DrawnPests()
+        {
+            foreach (var v in _cv.Values)
+            {
+                var p = v.Go != null ? v.Go.transform.position.ToGd() : v.Pos;
+                yield return (v.K, p.X, p.Z);
+            }
+        }
+
+        /// <summary>team_line_tower_wars.gd 2791-2824 _ui_ghost: placing a (A_BUILD + j) at a ground point; null hides it.</summary>
+        public (bool Ok, string Why) UiGhost(int a, Vec3? at)
+        {
+            GhostKey = -1;
+            if (_ghostBox != null)
+                _ghostBox.SetActive(false);
+            int team = MyTeam();
+            if (a < 0 || at == null || team < 0)
+                return (false, "");
+            int k = TltwRules.CardKind(UiCl, a - TwHud.A_BUILD);
+            if (k < 0)
+                return (false, "");
+            int key = TltwRules.KeyAt(at.Value.X, at.Value.Z);
+            if (key < 0 || (key / G.N) / G.MaxLanes != team || UiCl.Cs.Lanes == null || !UiCl.Cs.Lanes.Has(key / G.N))
+                return (false, "Build in your team's yards");
+            string why = TltwRules.GhostProblem(UiCl, key, k, DrawnPests());
+            GhostKey = key;
+            if (!Game.Roster.Dedicated)
+                ShowGhost(key, why == "");
+            return (why == "", why);
+        }
+
+        void ShowGhost(int key, bool ok)
+        {
+            if (_ghostBox == null)
+            {
+                _ghostBox = Mats.Prim(PrimitiveType.Cube);
+                var col = _ghostBox.GetComponent<Collider>();
+                if (col != null)
+                    DestroyImmediate(col);   // (never in the physics)
+                _ghostBox.name = "Ghost";
+                _ghostBox.transform.SetParent(transform, false);
+                _ghostBox.transform.localScale = new Vector3((float)G.Cell * 0.95f, 0.6f, (float)G.Cell * 0.95f);
+                _ghostOk = Mats.Lit(new Color(0.45f, 1.0f, 0.5f, 0.62f));
+                _ghostNo = Mats.Lit(new Color(1.0f, 0.3f, 0.25f, 0.62f));
+            }
+            var cx = G.CellXz(key / G.N, key % G.N);
+            _ghostBox.transform.position = new Vec3(cx.X, 0.3f, cx.Y).ToUnity();
+            _ghostBox.GetComponent<Renderer>().sharedMaterial = ok ? _ghostOk : _ghostNo;
+            _ghostBox.SetActive(true);
+        }
+
+        /// <summary>team_line_tower_wars.gd 2879-2892 _ui_pick / _ui_pick_all.</summary>
+        public void UiPick(Vec3 at, bool all)
+        {
+            UiSel = -1;
+            UiMany.Clear();
+            int key = TltwRules.KeyAt(at.X, at.Z);
+            int team = MyTeam();
+            if (team >= 0 && key >= 0 && UiOcc.Has(key) && (key / G.N) / G.MaxLanes == team)
+                UiSel = key;
+            if (all)
+                SelectLike();
+            _uiT = 0.0;
+        }
+    }
+}

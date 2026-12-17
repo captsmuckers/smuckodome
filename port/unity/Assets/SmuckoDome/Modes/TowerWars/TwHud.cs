@@ -138,6 +138,107 @@ namespace SmuckoDome.Modes.TowerWars
             }
         }
 
+        // ------------------------------------------------------------------ the RTS cursor (ltw_hud.gd 823-949)
+
+        /// <summary>The mode's halves (line_tower_wars.gd _ui_ghost / _ui_place / _ui_pick / _ui_pick_all / unpick): the
+        /// ghost's verdict for placing a at a ground point (and its look), the placing order, a pick, a pick-all, a deselect.</summary>
+        public Func<int, System.Numerics.Vector3?, (bool Ok, string Why)> Ghost = (a, at) => (false, "");
+        public Action<int, System.Numerics.Vector3> Place = (a, at) => { };
+        public Action<System.Numerics.Vector3> Pick = at => { }, PickAll = at => { };
+        public Action Unpick = () => { };
+        public Func<bool> Selected = () => false;
+        /// <summary>The last ghost verdict (labs).</summary>
+        public (bool Ok, string Why) LastGhost;
+        readonly List<VisualElement> _made = new List<VisualElement>();
+        double _lastClickT = -9.0;
+
+        /// <summary>ltw_hud.gd 752-757 over_ui: is a screen point (pixels, origin bottom left) over one of our panels?</summary>
+        public bool OverUi(Vector2 screen)
+        {
+            foreach (var e in _made)
+            {
+                if (e.panel == null || e.resolvedStyle.display == DisplayStyle.None)
+                    continue;
+                var p = RuntimePanelUtils.ScreenToPanel(e.panel, new Vector2(screen.x, Screen.height - screen.y));
+                if (e.worldBound.Contains(p))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>ltw_hud.gd 886-907 cancel_place / _cancel (RMB / Esc / the pad's slap): placing off, else deselect.</summary>
+        public bool Cancel()
+        {
+            if (Placing >= 0)
+            {
+                Placing = -1;
+                Ghost(-1, null);
+                return true;
+            }
+            if (Selected())
+            {
+                Unpick();
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>ltw_hud.gd 909-947 _click, on the lawn (clicks on our panels are UI Toolkit's): placing: the ghost says
+        /// yes (Shift keeps placing) or flashes why; else pick there (all = double-click / Ctrl: every one like it).</summary>
+        public void ClickWorld(System.Numerics.Vector3? at, bool shift, bool all)
+        {
+            if (at == null)
+                return;
+            if (Placing >= 0)
+            {
+                var g = Ghost(Placing, at);
+                LastGhost = g;
+                if (!g.Ok)
+                {
+                    Flash(g.Why != "" ? g.Why : "Can't build there");
+                    Ui("clunk", 0.6);
+                    return;
+                }
+                int a = Placing;
+                if (!shift)
+                {
+                    Placing = -1;
+                    Ghost(-1, null);
+                }
+                Place(a, at.Value);
+                return;
+            }
+            if (all)
+                PickAll(at.Value);
+            else
+                Pick(at.Value);
+        }
+
+        /// <summary>ltw_hud.gd 823-884 (the mouse half of _cursor_tick, 962-1009 _input): the ghost under the cursor while
+        /// placing, LMB on the lawn, RMB / Esc to cancel. ground: the ground point under a screen point.</summary>
+        public void CursorTick(Func<Vector2, System.Numerics.Vector3?> ground)
+        {
+            var m = Mouse.current;
+            var kb = Keyboard.current;
+            if (m == null || !KeysLive() || V.Count == 0)
+                return;
+            var sp = m.position.ReadValue();
+            bool over = OverUi(sp);
+            var at = over ? null : ground(sp);
+            if (Placing >= 0)
+                LastGhost = Ghost(Placing, at);
+            if (m.leftButton.wasPressedThisFrame && !over)
+            {
+                double now = Time.realtimeSinceStartupAsDouble;
+                bool dbl = now - _lastClickT < 0.35;
+                _lastClickT = now;
+                bool shift = kb != null && kb.shiftKey.isPressed, ctrl = kb != null && kb.ctrlKey.isPressed;
+                ClickWorld(at, shift, ctrl || dbl);
+            }
+            if (m.rightButton.wasPressedThisFrame || (kb != null && kb.escapeKey.wasPressedThisFrame))
+                Cancel();
+        }
+
         static void Ui(string ev, double vol)
         {
             if (Application.isBatchMode)
@@ -251,7 +352,19 @@ namespace SmuckoDome.Modes.TowerWars
 
         // ------------------------------------------------------------------ the panels (ltw_hud.gd 260-551 places)
 
+        /// <summary>A panel's Make, remembered for OverUi.</summary>
+        Func<VisualElement> Kept(Func<VisualElement> make) => () => { var e = make(); _made.Add(e); return e; };
+
         public IReadOnlyList<ModeHudPanel> Panels()
+        {
+            var o = PanelsRaw();
+            foreach (var p in o)
+                if (p.Id != "tw.flash")
+                    p.Make = Kept(p.Make);
+            return o;
+        }
+
+        IReadOnlyList<ModeHudPanel> PanelsRaw()
         {
             bool On() => V.Count > 0;
             return new List<ModeHudPanel>

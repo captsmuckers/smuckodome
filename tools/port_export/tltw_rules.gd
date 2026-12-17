@@ -75,6 +75,7 @@ var _quiet := false
 var _build_now := false
 var _picking := false
 var race_kills := {}
+var _cv := {}
 var kills := {}
 var built := {}
 var sent_gold := {}
@@ -184,8 +185,9 @@ func _build() -> bool:
 			"_srv_pick", "_pick_tick", "_end_pick", "_race_shown", "_new_bot_slot", "_open_lane", "spawn_data", "_take_bot_slot",
 			"_slots_tick", "_pad_pos", "_plan", "towers_in", "_defence_vs", "_walk_next", "_bot_plan", "_tiebreak", "_final_winner", "_humans", "_client_state", "_peer_state", "tower_tip", "pest_tip", "_owner_l", "_tower_tip",
 			"_armor_line", "_dmg_line", "_mmss", "_my_race", "_card_kind", "_my_res", "_card_build", "_card_research", "_card_tower",
-			"_card_group", "_tier_tabs", "_card_sends", "_card_hoa", "_busy", "_cap1"],
-		"swaps": {"pname_of": [["return super.pname_of(pid)", "return str(names.get(pid, \"someone\"))"]],
+			"_card_group", "_tier_tabs", "_card_sends", "_card_hoa", "_busy", "_cap1", "_mine", "_client_can_build", "_key_at", "ghost_problem"],
+		"swaps": {"_mine": [["if _cs.is_empty() or not multiplayer.has_multiplayer_peer():", "if _cs.is_empty():"]],
+			"pname_of": [["return super.pname_of(pid)", "return str(names.get(pid, \"someone\"))"]],
 			"_end_pick": [["\tprint(", "\tpass  # print("]],
 			"_card_sends": [["LtwHud.Controls.using_pad", "pad_on"]],
 			"_take_bot_slot": [["(Net.lab != \"\" or OS.get_cmdline_user_args().has(\"--tltw-demo\"))", "Net.lab != \"\""],

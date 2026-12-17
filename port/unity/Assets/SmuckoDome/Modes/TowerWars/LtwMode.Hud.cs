@@ -54,6 +54,7 @@ namespace SmuckoDome.Modes.TowerWars
                 CursorOn = () => CursorMode,
                 KeysLive = () => UnityEngine.Application.isFocused && CPick < 0,
             };
+            CursorSetup();   // (P4-TW-30: the RTS cursor, LtwMode.Cursor.cs)
             // line_tower_wars.gd:2846-2865: the race card (each race's five gadgets: name, role)
             RaceCard = new TwRaceCard((r, s) => LtwRules.KindFor(r, s), k => (string)T.Towers[k]["name"]!, (r, s) => T.Role[LtwRules.KindFor(r, s)], r => Races.Slots)
             {
@@ -131,6 +132,7 @@ namespace SmuckoDome.Modes.TowerWars
                 return;
             TwUi.Tick(dt);
             RaceCard?.Tick();   // (every frame: its keys are "pressed this frame")
+            CursorTick(dt);
             _uiT -= dt;
             if (_uiT > 0.0)
                 return;
@@ -139,6 +141,7 @@ namespace SmuckoDome.Modes.TowerWars
             if (Cl.Count == 0 || CPick >= 0)
             {
                 UiView = null;
+                TwUi.Placing = -1;
                 return;
             }
             FillUiClient();

@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Core.TowerWars;
+using SmuckoDome.Game.Camera;
+using SmuckoDome.Game.Space;
+using SmuckoDome.Game.World;
+using UnityEngine;
+using Vec3 = System.Numerics.Vector3;
+using G = SmuckoDome.Core.TowerWars.LtwGrid;
+
+namespace SmuckoDome.Modes.TowerWars
+{
+    /// <summary>
+    /// P4-TW-30 / S-RTS-01 / 02 (LTW): the RTS cursor on this peer (cursor_mode: the mouse is free). The ghost on the
+    /// cursor while placing (line_tower_wars.gd 2934-2956 _ui_ghost: the cell box green or red, LtwRules.GhostProblem's
+    /// why), the placing order (_ui_place: the cell under the click, in your own yard), a pick (_ui_pick: your gadget
+    /// there) and a pick-all (double-click / Ctrl: every one like it), the camera's wheel zoom and edge pan (CursorRig).
+    /// Not here yet: the drag box, the pad cursor, the ghost's model and range ring (a box for now).
+    /// </summary>
+    public sealed partial class LtwMode
+    {
+        public const float HOME_PAN = 6.5f;   // line_tower_wars.gd:34
+        public CursorRig? Cursor;
+        GameObject? _ghostBox;
+        Material? _ghostOk, _ghostNo;
+        /// <summary>(labs) the cell the ghost last sat on (-1 none).</summary>
+        public int GhostCell = -1;
+
+        void CursorSetup()
+        {
+            if (TwUi == null)
+                return;
+            Cursor = new CursorRig { HomePan = new Vec3(0, 0, -HOME_PAN) };
+            TwUi.Ghost = UiGhost;
+            TwUi.Place = UiPlace;
+            TwUi.Pick = at => UiPick(at, false);
+            TwUi.PickAll = at => UiPick(at, true);
+            TwUi.Unpick = () => { UiSel = -1; UiMany.Clear(); };
+            TwUi.Selected = () => UiSel >= 0;
+        }
+
+        /// <summary>Per frame: the cursor's camera and clicks (a cursor mode, the HUD up).</summary>
+        void CursorTick(double dt)
+        {
+            if (Cursor == null || TwUi == null || !CursorMode || UiView == null)
+                return;
+            var cam = Game.Rig as CameraRig;
+            Cursor.Rig = cam;
+            var ucam = cam != null ? cam.Cam : Camera.main;
+            var m = UnityEngine.InputSystem.Mouse.current;
+            if (m != null)
+            {
+                var sp = m.position.ReadValue();
+                Cursor.Tick(dt, sp, new Vector2(Screen.width, Screen.height), Application.isFocused, TwUi.OverUi(sp));
+            }
+            TwUi.CursorTick(sp => CursorRig.GroundRay(ucam, sp));
+        }
+
+        /// <summary>The cell of your yard under a ground point (-1: not your yard / off the lawn).</summary>
+        int MyCellAt(Vec3 at)
+        {
+            int li = MyLaneUi();
+            if (li < 0 || LaneOfPos(at) != li)
+                return -1;
+            return G.CellAt(at.X - LaneX(li, NLanes), at.Z);
+        }
+
+        IEnumerable<(int, double, double)> DrawnPests()
+        {
+            foreach (var v in _cv.Values)
+            {
+                var p = v.Go != null ? v.Go.transform.position.ToGd() : v.To;
+                yield return (v.K, p.X, p.Z);
+            }
+        }
+
+        /// <summary>line_tower_wars.gd 2934-2956 _ui_ghost: placing a (A_BUILD + slot) at a ground point; null hides it.</summary>
+        public (bool Ok, string Why) UiGhost(int a, Vec3? at)
+        {
+            GhostCell = -1;
+            if (_ghostBox != null)
+                _ghostBox.SetActive(false);
+            if (a < 0 || at == null)
+                return (false, "");
+            int li = MyLaneUi();
+            if (li < 0 || a - TwHud.A_BUILD < 1 || a - TwHud.A_BUILD > Races.Slots)
+                return (false, "");
+            int c = MyCellAt(at.Value);
+            if (c < 0)
+                return (false, "Build in your own yard");
+            FillUiClient();
+            int k = UiCl.CardKind(li, a - TwHud.A_BUILD);
+            string why = LtwRules.GhostProblem(UiCl, li, c, k, DrawnPests(), NLanes);
+            GhostCell = c;
+            if (!Game.Roster.Dedicated)
+                ShowGhost(li, c, why == "");
+            return (why == "", why);
+        }
+
+        void ShowGhost(int li, int c, bool ok)
+        {
+            if (_ghostBox == null)
+            {
+                _ghostBox = Mats.Prim(PrimitiveType.Cube);
+                var col = _ghostBox.GetComponent<Collider>();
+                if (col != null)
+                    DestroyImmediate(col);   // (never in the physics)
+                _ghostBox.name = "Ghost";
+                _ghostBox.transform.SetParent(transform, false);
+                _ghostBox.transform.localScale = new Vector3((float)G.Cell * 0.95f, 0.6f, (float)G.Cell * 0.95f);
+                _ghostOk = Mats.Lit(new Color(0.45f, 1.0f, 0.5f, 0.62f));
+                _ghostNo = Mats.Lit(new Color(1.0f, 0.3f, 0.25f, 0.62f));
+            }
+            var cc = G.CellCenter(c);
+            _ghostBox.transform.position = new Vec3((float)(LaneX(li, NLanes) + cc.X), 0.3f, cc.Y).ToUnity();
+            _ghostBox.GetComponent<Renderer>().sharedMaterial = ok ? _ghostOk : _ghostNo;
+            _ghostBox.SetActive(true);
+        }
+
+        /// <summary>line_tower_wars.gd _ui_place: the order for the cell under the click (your yard only).</summary>
+        void UiPlace(int a, Vec3 at)
+        {
+            int c = MyCellAt(at);
+            if (c >= 0)
+                Req(a, c);
+        }
+
+        /// <summary>line_tower_wars.gd _ui_pick / _ui_pick_all: your gadget there (all: every one like it), else nothing.</summary>
+        public void UiPick(Vec3 at, bool all)
+        {
+            int li = MyLaneUi();
+            UiSel = -1;
+            UiMany.Clear();
+            int c = MyCellAt(at);
+            if (c >= 0 && VisKinds[li][c] != 0)
+                UiSel = c;
+            if (all)
+                SelectLike();
+            _uiT = 0.0;
+        }
+    }
+}

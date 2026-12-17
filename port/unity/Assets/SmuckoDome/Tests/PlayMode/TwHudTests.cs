@@ -4,6 +4,7 @@ using NUnit.Framework;
 using SmuckoDome.App;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.TowerWars;
+using SmuckoDome.Game.Space;
 using SmuckoDome.Game.UI;
 using SmuckoDome.Modes.TowerWars;
 using UnityEngine;
@@ -212,6 +213,199 @@ namespace SmuckoDome.Tests.PlayMode
                 foreach (var k in kids)
                     k.Dispose();
             }
+        }
+
+        /// <summary>P4-TW-30 / S-RTS-01 / 02 (LTW): the RTS cursor on a real client. A build slot arms placing; a click on
+        /// the gate cell is refused with Godot's why (ghost_problem) and keeps placing; a click in another yard is
+        /// refused; a Shift-click builds and keeps placing; a plain click builds and stops; on the lawn a click picks your
+        /// gadget, a double-click picks every one like it; RMB / Esc deselects. LabPort +17.</summary>
+        [UnityTest]
+        public IEnumerator LtwCursor()
+        {
+            var kids = new List<SessionPeer>();
+            var d = new GdDict<string, object?>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(17), dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("ltw");
+                yield return srv.UntilTicks(() => gs.Mode is LtwMode, 10, "the ltw mode");
+                var m = (LtwMode)gs.Mode!;
+                var cl = DeadlineLabTests.Join(LabPort.At(17), "Mayor", kids);
+                int cid = 0;
+                yield return srv.UntilTicks(() => (cid = PidOf(srv, "Mayor")) != 0 && gs.PlayersByPeer.ContainsKey(cid) && cl.Session.Mode is LtwMode cm && cm.NLanes > 0, 30, "the client in a yard");
+                var c = (LtwMode)cl.Session.Mode!;
+                Assert.IsTrue(c.CursorMode, "LTW is a cursor mode (cursor_mode = true)");
+                Assert.IsNotNull(c.Cursor, "the cursor rig");
+                c.Pick(2);
+                m.SrvPick(1, 2);
+                yield return srv.UntilTicks(() => !m.M!.Picking, 25, "the pick over");
+                int li = LtwRules.LaneOfPid(m.M!, cid);
+                m.M!.Lanes[li].Gold += 500;
+                yield return srv.UntilTicks(() => c.UiView != null && c.MyLaneUi() == li && c.Cl[li].Gold >= 500, 10, "the HUD's view, the gold");
+                System.Numerics.Vector3 At(int lane, int cell)
+                {
+                    var cc = LtwGrid.CellCenter(cell);
+                    return new System.Numerics.Vector3((float)(LtwSetup.LaneX(lane, c.NLanes) + cc.X), 0f, cc.Y);
+                }
+                var ui = c.TwUi!;
+                ui.Press(SlotOf(c, TwHud.A_BUILD + 1));
+                Assert.AreEqual(TwHud.A_BUILD + 1, ui.Placing, "placing the first gadget");
+                ui.ClickWorld(At(li, LtwGrid.Entry), false, false);
+                Assert.AreEqual("Keep the gate path clear", ui.LastGhost.Why, "the gate cell: Godot's why");
+                Assert.AreEqual("Keep the gate path clear", ui.FlashText, "flashed");
+                Assert.AreEqual(TwHud.A_BUILD + 1, ui.Placing, "still placing");
+                Assert.AreEqual(LtwGrid.Entry, c.GhostCell, "the ghost on the gate cell");
+                if (c.NLanes > 1)
+                {
+                    ui.ClickWorld(At((li + 1) % c.NLanes, 40), false, false);
+                    Assert.AreEqual("Build in your own yard", ui.LastGhost.Why);
+                }
+                int c1 = 8 * LtwGrid.Cols + 5, c2 = 8 * LtwGrid.Cols + 3;
+                ui.ClickWorld(At(li, c1), true, false);
+                Assert.IsTrue(ui.LastGhost.Ok, "a free cell: ok (" + ui.LastGhost.Why + ")");
+                Assert.AreEqual(TwHud.A_BUILD + 1, ui.Placing, "Shift: still placing");
+                yield return srv.UntilTicks(() => m.M.Lanes[li].Towers.ContainsKey(c1), 5, "built on the server");
+                yield return srv.UntilTicks(() => c.VisKinds[li][c1] != 0, 10, "the client sees it");
+                ui.ClickWorld(At(li, c1), false, false);
+                Assert.AreEqual("Something's already there", ui.LastGhost.Why);
+                ui.ClickWorld(At(li, c2), false, false);
+                Assert.AreEqual(-1, ui.Placing, "a plain click: placing done");
+                yield return srv.UntilTicks(() => m.M.Lanes[li].Towers.ContainsKey(c2), 5, "the second built on the server");
+                yield return srv.UntilTicks(() => c.VisKinds[li][c1] != 0 && c.VisKinds[li][c2] != 0 && c.VisBusy[li][c1] == 0 && c.VisBusy[li][c2] == 0, 10, "both done, on the client");
+                ui.ClickWorld(At(li, c1), false, false);
+                Assert.AreEqual(c1, c.UiSel, "a click picks your gadget");
+                Assert.AreEqual(0, c.UiMany.Count);
+                ui.ClickWorld(At(li, c2), false, true);
+                Assert.AreEqual(c2, c.UiSel, "double-click: that one");
+                Assert.AreEqual(2, c.UiMany.Count, "double-click: every one like it");
+                ui.ClickWorld(At(li, 0), false, false);
+                Assert.AreEqual(-1, c.UiSel, "a click on empty lawn picks nothing");
+                ui.ClickWorld(At(li, c1), false, false);
+                Assert.IsTrue(ui.Cancel(), "RMB / Esc: deselect");
+                Assert.AreEqual(-1, c.UiSel);
+                Assert.IsFalse(ui.Cancel(), "nothing left to cancel");
+                d["flashed"] = string.Join("|", ui.Flashed);
+                d["towers"] = (long)m.M.Lanes[li].Towers.Count;
+                Debug.Log("PCLAB tw_cursor " + GdJson.Stringify(d));
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+            }
+        }
+
+        /// <summary>P4-TW-30 (TLTW): the cursor on a real client: the gate-free build refused off your team's yards and
+        /// on a built cell, a click builds in your yard, picks it, Esc deselects. LabPort +18.</summary>
+        [UnityTest]
+        public IEnumerator TltwCursor()
+        {
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(18), dedicated: false, modes: new ModeRegistry());
+                var gs = srv.Session;
+                gs.ServerLoadMode("tltw");
+                yield return srv.UntilTicks(() => gs.Mode is TltwMode, 10, "the tltw mode");
+                var m = (TltwMode)gs.Mode!;
+                var cl = DeadlineLabTests.Join(LabPort.At(18), "Mayor", kids);
+                int cid = 0;
+                yield return srv.UntilTicks(() => (cid = PidOf(srv, "Mayor")) != 0 && gs.PlayersByPeer.ContainsKey(cid) && cl.Session.Mode is TltwMode, 30, "the client in a lot");
+                var c = (TltwMode)cl.Session.Mode!;
+                Assert.IsTrue(c.CursorMode, "TLTW is a cursor mode");
+                c.Pick(1);
+                m.SrvPick(1, 0);
+                yield return srv.UntilTicks(() => !m.M!.Picking, 25, "the pick over");
+                var s = TltwRules.SlotOfPid(m.M!, cid)!;
+                s.Gold += 1000;
+                yield return srv.UntilTicks(() => c.Cs.HasMe && c.Cs.MeL == s.L && c.Cs.MeGold >= 1000 && c.UiView != null, 10, "my state, the view");
+                System.Numerics.Vector3 At(int lane, int ci)
+                {
+                    var v = TltwGrid.CellXz(lane, ci);
+                    return new System.Numerics.Vector3(v.X, 0f, v.Y);
+                }
+                var ui = c.TwUi!;
+                ui.Press(TSlotOf(c, TwHud.A_BUILD + 0));
+                Assert.AreEqual(TwHud.A_BUILD, ui.Placing, "placing the first tower");
+                int enemy = (1 - s.L / TltwGrid.MaxLanes) * TltwGrid.MaxLanes;
+                ui.ClickWorld(At(enemy, 40), false, false);
+                Assert.AreEqual("Build in your team's yards", ui.LastGhost.Why);
+                int ci = 8 * TltwGrid.Cols + 3, key = s.L * TltwGrid.N + ci;
+                ui.ClickWorld(At(s.L, ci), false, false);
+                Assert.IsTrue(ui.LastGhost.Ok, "a free cell (" + ui.LastGhost.Why + ")");
+                Assert.AreEqual(-1, ui.Placing, "placed");
+                Assert.AreEqual(-1, c.GhostKey, "placing done: the ghost hidden");
+                yield return srv.UntilTicks(() => m.M.Towers.Has(key), 5, "built on the server");
+                yield return srv.UntilTicks(() => c.UiOcc.Has(key), 10, "on the client");
+                ui.Press(TSlotOf(c, TwHud.A_BUILD + 0));
+                ui.ClickWorld(At(s.L, ci), false, false);
+                Assert.AreEqual("Something's already there", ui.LastGhost.Why);
+                ui.Cancel();
+                Assert.AreEqual(-1, ui.Placing, "Esc: placing off");
+                ui.ClickWorld(At(s.L, ci), false, false);
+                Assert.AreEqual(key, c.UiSel, "a click picks your tower");
+                // a tower in the other team's yard: never yours to pick
+                TltwSlot? foe = null;
+                for (int i = 0; i < TltwGrid.MaxLanes && foe == null; i++)
+                    if (m.M.Slots[enemy + i] is TltwSlot fs)
+                        foe = fs;
+                Assert.IsNotNull(foe, "a yard on the other team (a bot)");
+                foe!.Gold += 500;
+                int fkey = foe.L * TltwGrid.N + ci;
+                Assert.AreEqual("", m.SrvReq((int)foe.Pid, TltwMode.ABuild + 0, fkey), "the bot's build");
+                yield return srv.UntilTicks(() => c.UiOcc.Has(fkey), 10, "the other team's tower on the client");
+                ui.ClickWorld(At(foe.L, ci), false, false);
+                Assert.AreEqual(-1, c.UiSel, "not the other team's tower");
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+            }
+        }
+
+        /// <summary>CursorRig (camera_rig.gd focus_offset + ltw_hud.gd ground_ray / edge pan): the ground point under the
+        /// screen middle of a camera looking down, nothing for a camera looking up; the pan step turns with the yaw and grows
+        /// with the distance; the pan stops at 70 m.</summary>
+        [Test]
+        public void CursorRigMath()
+        {
+            var go = new GameObject("cam");
+            try
+            {
+                var cam = go.AddComponent<Camera>();
+                go.transform.position = new System.Numerics.Vector3(3f, 10f, 4f).ToUnity();
+                go.transform.rotation = Quaternion.LookRotation(Vector3.down + new Vector3(0f, 0f, 0.001f));
+                var g = SmuckoDome.Game.Camera.CursorRig.GroundRay(cam, new Vector2(cam.pixelWidth * 0.5f, cam.pixelHeight * 0.5f));
+                Assert.IsNotNull(g);
+                Assert.AreEqual(3f, g!.Value.X, 0.05f);
+                Assert.AreEqual(4f, g.Value.Z, 0.05f);
+                Assert.AreEqual(0f, g.Value.Y, 1e-4f);
+                go.transform.rotation = Quaternion.LookRotation(Vector3.up + new Vector3(0f, 0f, 0.001f));
+                Assert.IsNull(SmuckoDome.Game.Camera.CursorRig.GroundRay(cam, new Vector2(cam.pixelWidth * 0.5f, cam.pixelHeight * 0.5f)), "the sky: no ground");
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+            var up = SmuckoDome.Game.Camera.CursorRig.PanStep(new Vector2(0, -1), 0f, 10f, 1.0);
+            Assert.AreEqual(-22f, up.Z, 1e-4f, "the top edge at yaw 0: forward (-z), 14 + 10 x 0.8 m/s");
+            Assert.AreEqual(0f, up.X, 1e-4f);
+            var turned = SmuckoDome.Game.Camera.CursorRig.PanStep(new Vector2(0, -1), Mathf.PI / 2f, 10f, 1.0);
+            Assert.AreEqual(-22f, turned.X, 1e-3f, "yaw 90: forward is -x");
+            Assert.AreEqual(0f, turned.Z, 1e-3f);
+            var right = SmuckoDome.Game.Camera.CursorRig.PanStep(new Vector2(1, 0), 0f, 0f, 0.5);
+            Assert.AreEqual(7f, right.X, 1e-4f);
+            Assert.AreEqual(70f, SmuckoDome.Game.Camera.CursorRig.Clamp(new System.Numerics.Vector3(100f, 0f, 0f)).Length(), 1e-3f);
+            var cr = new SmuckoDome.Game.Camera.CursorRig { HomePan = new System.Numerics.Vector3(0, 0, -6.5f) };
+            cr.Tick(0.1, new Vector2(-1, -1), new Vector2(1280, 720), true, false);
+            Assert.AreEqual(-6.5f, cr.Pan.Z, 1e-4f, "starts at the home pan (mouse outside: no edge pan)");
+            cr.LookAt(new System.Numerics.Vector3(10f, 0f, 2f), new System.Numerics.Vector3(4f, 1f, 1f));
+            Assert.AreEqual(6f, cr.Pan.X, 1e-4f);
+            Assert.AreEqual(1f, cr.Pan.Z, 1e-4f);
+            cr.Recenter();
+            Assert.AreEqual(-6.5f, cr.Pan.Z, 1e-4f);
         }
 
         [UnityTest]

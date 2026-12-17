@@ -93,6 +93,7 @@ namespace SmuckoDome.Modes.TowerWars
             if (Lab == "tltw_6v6")
                 TeamSize = G.MaxLanes;
             NetSetup();
+            CursorMode = true;   // (team_line_tower_wars.gd:172 cursor_mode: the mouse is free, the HUD runs the cursor)
             HudSetup();   // (P4-TW-25 / 26: the HUD, every window)
         }
 

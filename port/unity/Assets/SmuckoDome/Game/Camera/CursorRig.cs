@@ -1,0 +1,85 @@
+using System;
+using SmuckoDome.Game.Space;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Vec3 = System.Numerics.Vector3;
+
+namespace SmuckoDome.Game.Camera
+{
+    /// <summary>
+    /// P4-S-RTS-01 (part), camera_rig.gd 45-56 / 112-118 + ltw_hud.gd 739-749 / 823-862: the RTS view a cursor mode
+    /// (ModeBase.CursorMode: Tower Wars) drives with the free mouse: the ground point under a screen point, wheel zoom
+    /// (CameraRig.Distance within DistMaxNow; the rig itself only zooms while the mouse is captured), and edge pan (the
+    /// cursor within EDGE_PX of the window edge: 14 + distance x 0.8 m/s along the camera's yaw, at most 70 m from your
+    /// body). Reads CameraRig, never edits it: the pan is kept here (Pan) and handed to PanSink, which needs CameraRig's
+    /// focus_offset hook (camera_rig.gd 48) to move the view; until it exists it is data only.
+    /// </summary>
+    public sealed class CursorRig
+    {
+        public const float EDGE_PX = 10f, PAN_MAX = 70f;
+        public CameraRig? Rig;
+        /// <summary>camera_rig.gd focus_offset: the view's offset from your body (Godot metres, y = 0).</summary>
+        public Vec3 Pan, HomePan;
+        bool _panSet;
+        /// <summary>Where the pan goes (CameraRig's focus_offset once the VM adds it); null: kept as data.</summary>
+        public Action<Vec3>? PanSink;
+
+        /// <summary>ltw_hud.gd 739-749 ground_ray: the ground point (y = 0) under a screen point (pixels, origin bottom
+        /// left), or null when the ray doesn't come down (looking at the sky).</summary>
+        public static Vec3? GroundRay(UnityEngine.Camera? cam, Vector2 screen)
+        {
+            if (cam == null)
+                return null;
+            var r = cam.ScreenPointToRay(screen);
+            var o = r.origin.ToGd();
+            var d = r.direction.ToGd();
+            if (d.Y > -0.02f)
+                return null;
+            float t = -o.Y / d.Y;
+            return o + d * t;
+        }
+
+        /// <summary>The pan step for an edge push e (-1..1 each way) over dt at camera yaw and distance.</summary>
+        public static Vec3 PanStep(Vector2 e, float yaw, float dist, double dt)
+        {
+            float c = Mathf.Cos(yaw), s = Mathf.Sin(yaw);
+            var v = new Vec3(e.x * c + e.y * s, 0, -e.x * s + e.y * c);   // (Basis(UP, yaw) * (e.x, 0, e.y))
+            return v * (float)(dt * (14.0 + dist * 0.8));
+        }
+
+        public static Vec3 Clamp(Vec3 p) => p.Length() > PAN_MAX ? Vec3.Normalize(p) * PAN_MAX : p;
+
+        /// <summary>Per frame (cursor mode, not over a panel): wheel zoom, edge pan.</summary>
+        public void Tick(double dt, Vector2 mouse, Vector2 screenSize, bool focused, bool overUi)
+        {
+            if (!_panSet)
+            {
+                _panSet = true;
+                Pan = HomePan;
+            }
+            var m = Mouse.current;
+            if (Rig != null && m != null && focused && !overUi)
+            {
+                float wheel = m.scroll.ReadValue().y;
+                if (wheel > 0f) Rig.Distance = Mathf.Clamp(Rig.Distance * 0.88f, (float)CameraMath.DistMin, (float)Rig.DistMaxNow);
+                else if (wheel < 0f) Rig.Distance = Mathf.Clamp(Rig.Distance * 1.14f, (float)CameraMath.DistMin, (float)Rig.DistMaxNow);
+            }
+            var e = Vector2.zero;
+            if (focused && mouse.x >= 0 && mouse.y >= 0 && mouse.x <= screenSize.x && mouse.y <= screenSize.y)
+            {
+                if (mouse.x < EDGE_PX) e.x = -1;
+                else if (mouse.x > screenSize.x - EDGE_PX) e.x = 1;
+                if (mouse.y > screenSize.y - EDGE_PX) e.y = -1;   // (Unity's screen y is up: the top edge pans forward)
+                else if (mouse.y < EDGE_PX) e.y = 1;
+            }
+            if (e != Vector2.zero && Rig != null)
+                Pan += PanStep(e, Rig.Yaw, Rig.Distance, dt);
+            Pan = Clamp(Pan);
+            PanSink?.Invoke(new Vec3(Pan.X, 0, Pan.Z));
+        }
+
+        /// <summary>ltw_hud.gd 950-959 look_at_world / recenter.</summary>
+        public void LookAt(Vec3 at, Vec3 me) => Pan = Clamp(new Vec3(at.X - me.X, 0, at.Z - me.Z));
+        public void Recenter() => Pan = HomePan;
+    }
+}

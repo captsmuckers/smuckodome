@@ -97,6 +97,7 @@ namespace SmuckoDome.Modes.TowerWars
             CamPitch = -58.0;
             CamOffset = new Vec3(0, 26, 22);
             NetSetup();
+            CursorMode = true;   // (line_tower_wars.gd:156 cursor_mode: the mouse is free, the HUD runs the cursor)
             HudSetup();   // (P4-TW-25 / 26: the HUD, every window)
         }
 
