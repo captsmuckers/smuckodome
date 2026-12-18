@@ -217,6 +217,86 @@ namespace SmuckoDome.Modes.Paintball
                 GUI.color = Color.white;
                 Hm.Draw();
             }
+            if (h.Board)
+                DrawBoard(w, hh, h);
+        }
+
+        GUIStyle? _boardTxt;
+
+        /// <summary>pb_ui.gd:455-497 _draw_board: two team columns (name, OUTS, DOWNS, HITS, DMG), sorted by outs then
+        /// damage, you highlighted, the out greyed; the map's name above. (It was a column of plain text lines over the
+        /// middle of the screen: playtest 2026-12-17.)</summary>
+        void DrawBoard(float vw, float vh, HudView h)
+        {
+            var rows = new[] { new List<(int Pid, string Nm, int[] Bd, bool Out)>(), new List<(int Pid, string Nm, int[] Bd, bool Out)>() };
+            foreach (var kv in Game.PlayersByPeer)
+            {
+                if (!(kv.Value is PlayerBody p) || !p.Valid)
+                    continue;
+                int t = ClTeam(p);
+                if (t < 0 || t > 1)
+                    continue;
+                var bd = C.Board.Has(kv.Key) ? C.Board[kv.Key] : new[] { 0, 0, 0, 0, 0, t };
+                bool dead = C.St.Has(kv.Key) && (C.St[kv.Key].Fl & 1) != 0;
+                rows[t].Add((kv.Key, p.PName, bd, dead));
+            }
+            for (int t = 0; t < 2; t++)
+                GdSort.Custom(rows[t], (a, b) => a.Bd[0] > b.Bd[0] || (a.Bd[0] == b.Bd[0] && a.Bd[3] > b.Bd[3]));
+            int n = Math.Max(rows[0].Count, rows[1].Count);
+            const float colw = 360f;
+            float bh = 70f + n * 30f;
+            var r = new Rect(vw * 0.5f - colw - 10, vh * 0.5f - bh * 0.5f - 20, colw * 2 + 20, bh);
+            Fill(r, new Color(0.06f, 0.05f, 0.1f, 0.86f));
+            var gold = new Color(1f, 0.92f, 0.6f);
+            if (Map != null)
+                BoardText(new Rect(r.x, r.y - 30, r.width, 24), Map.Data.Name, 18, gold, TextAnchor.LowerCenter);
+            var heads = new[] { "OUTS", "DOWNS", "HITS", "DMG" };
+            int me = Game.Net.MyId;
+            for (int t = 0; t < 2; t++)
+            {
+                float x0 = r.x + 10 + t * (colw + 10) - (t == 0 ? 0 : 10);
+                var hr = new Rect(x0, r.y + 8, colw - 10 + (t == 1 ? 10 : 0), 30);
+                var tc = UiStyle.Of(TeamRules.TeamColors[t]);
+                Fill(hr, new Color(tc.r * 0.8f, tc.g * 0.8f, tc.b * 0.8f, 0.9f));
+                BoardText(new Rect(hr.x + 10, hr.y, 60, hr.height), t == 0 ? "RED" : "BLUE", 18, Color.white, TextAnchor.MiddleLeft);
+                BoardText(new Rect(hr.x + 70, hr.y, 60, hr.height), h.Points[t].ToString(System.Globalization.CultureInfo.InvariantCulture), 18, gold, TextAnchor.MiddleLeft);
+                for (int k = 0; k < heads.Length; k++)
+                    BoardText(new Rect(x0 + 150 + k * 52, hr.y, 50, hr.height), heads[k], 11, new Color(1, 1, 1, 0.8f), TextAnchor.MiddleCenter);
+                for (int i = 0; i < rows[t].Count; i++)
+                {
+                    var row = rows[t][i];
+                    float y = r.y + 48 + i * 30;
+                    if (row.Pid == me)
+                        Fill(new Rect(x0, y - 2, hr.width, 28), new Color(1f, 0.85f, 0.3f, 0.18f));
+                    var nc = row.Out ? new Color(1, 1, 1, 0.45f) : Color.white;
+                    string nm = row.Nm ?? "";
+                    if (nm.Length > 14)
+                        nm = nm.Substring(0, 13) + ".";
+                    Fill(new Rect(x0 + 9, y + 7, 10, 10), row.Out ? new Color(1, 1, 1, 0.25f) : tc);
+                    BoardText(new Rect(x0 + 26, y, 124, 24), nm, 16, nc, TextAnchor.MiddleLeft);
+                    for (int k = 0; k < 4; k++)
+                        BoardText(new Rect(x0 + 150 + k * 52, y, 50, 24), row.Bd[k].ToString(System.Globalization.CultureInfo.InvariantCulture), 16, nc, TextAnchor.MiddleCenter);
+                }
+            }
+        }
+
+        static void Fill(Rect r, Color c)
+        {
+            var old = GUI.color;
+            GUI.color = c;
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
+        void BoardText(Rect r, string s, int size, Color col, TextAnchor anchor)
+        {
+            _boardTxt ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, clipping = TextClipping.Overflow, wordWrap = false };
+            _boardTxt.fontSize = size;
+            _boardTxt.alignment = anchor;
+            _boardTxt.normal.textColor = new Color(0.08f, 0.06f, 0.12f, 0.85f * col.a);
+            GUI.Label(new Rect(r.x + 1, r.y + 1, r.width, r.height), s, _boardTxt);   // (the ink outline, as a drop shadow)
+            _boardTxt.normal.textColor = col;
+            GUI.Label(r, s, _boardTxt);
         }
 
         /// <summary>Section 7 item #2: the HUD's text on rimmed labels (pb_ui.gd's sizes and colours: the round 14 gold /
@@ -242,7 +322,6 @@ namespace SmuckoDome.Modes.Paintball
                     () => h.HpLow ? new Color(1f, 0.4f, 0.35f) : Color.white, TextAnchor.LowerLeft, On),
                 HudText.Line("pb.ammo", HudText.BottomRight(24, 28, 360, 36), () => h.Alive ? GdFormat.F("%s  %d / %d  %s", h.Weapon, (long)h.Mag, (long)h.Res, h.AmmoChip) : "", 24,
                     () => h.MagLow ? new Color(1f, 0.4f, 0.3f) : Color.white, TextAnchor.LowerRight, On),
-                HudText.Line("pb.board", new HudAnchor(0.5f, 0.25f, 0.5f, 0.25f, -280, 0, 280, 400), () => h.Board ? string.Join("\n", h.BoardLines) : "", 18, null, TextAnchor.UpperCenter, On),
             };
         }
     }

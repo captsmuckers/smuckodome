@@ -80,7 +80,7 @@ namespace SmuckoDome.Tests.PlayMode
         [Test]
         public void ModesMoveTheirTextOntoPanels()
         {
-            CollectionAssert.AreEquivalent(new[] { "pb.round", "pb.clock", "pb.red", "pb.blue", "pb.problems", "pb.feed", "pb.gust", "pb.paint", "pb.ammo", "pb.board" },
+            CollectionAssert.AreEquivalent(new[] { "pb.round", "pb.clock", "pb.red", "pb.blue", "pb.problems", "pb.feed", "pb.gust", "pb.paint", "pb.ammo" },
                 Ids<SmuckoDome.Modes.Paintball.PaintballMode>());
             CollectionAssert.AreEquivalent(new[] { "ns.chips0", "ns.chips1" }, Ids<SmuckoDome.Modes.NeighborSiege.NeighborSiegeMode>(),
                 "Siege: the chips and money only (no BUILD YOUR HUT / SIEGE line, no role line: #4)");
