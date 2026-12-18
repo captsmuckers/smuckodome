@@ -32,6 +32,8 @@ namespace SmuckoDome.Tests.PlayMode
                 var r = new ResultsRow { Pid = i == 1 ? 1 : 100 + i, Name = i == 0 ? "Bob" : (i == 1 ? "Host" : "Player" + i), Color = new Rgba(0.2f + i * 0.04f, 0.5f, 0.8f), Rank = i + 1,
                     Win = i == 0, Mvp = i == 0, MvpPay = 25, Val = 12 - i * 0.5, Pay = 100 - i * 5, Bot = i >= 4, Team = layout == "teams" ? i % 2 : -1, Pts = 3, Total = 9, Secs = 125 };
                 r.Tcol = r.Team == 0 ? new Rgba(0.95f, 0.25f, 0.2f) : new Rgba(0.25f, 0.5f, 1.0f);
+                r.Look = SmuckoDome.Core.Players.Looks.List[i % SmuckoDome.Core.Players.Looks.List.Count].Id;
+                r.Outfit["hat"] = i % 2 == 0 ? "cap" : "";
                 if (i == 2)
                 {
                     r.Awards.Add(("Pusher", "fame", "7 shoves"));
@@ -100,6 +102,8 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual(c.Rows[i].MvpPay, b.Rows[i].MvpPay);
                 Assert.AreEqual(c.Rows[i].Secs, b.Rows[i].Secs);
                 CollectionAssert.AreEqual(c.Rows[i].Awards, b.Rows[i].Awards);
+                Assert.AreEqual(c.Rows[i].Look, b.Rows[i].Look, "the look (the portrait)");
+                Assert.AreEqual(i % 2 == 0 ? "cap" : null, b.Rows[i].Outfit.Get("hat", null), "the outfit (worn items only)");
             }
         }
 
@@ -203,6 +207,28 @@ namespace SmuckoDome.Tests.PlayMode
                 Object.DestroyImmediate(holder);
                 Object.DestroyImmediate(ps);
             }
+        }
+
+        /// <summary>portrait.gd as the card uses it (results_card.gd:485-487, 578): the podium asks for each placed player's
+        /// waist-up picture, live (the winning 1st cheers: emote-yes), the cards for a still head shot; the team tint goes
+        /// with a team row; with no picture (nothing draws) the initial stays.</summary>
+        [Test]
+        public void PortraitsAsked()
+        {
+            var v = new ResultsCardView();
+            var asked = new List<(string Name, Vector2Int Px, string Shot, string Anim, bool Live)>();
+            v.MakePortrait = (r, px, shot, anim, live) => { asked.Add((r.Name, px, shot, anim, live)); return null; };
+            v.Show(Card(6), 1);
+            Assert.AreEqual(6, asked.Count, "one picture a card");
+            var bob = asked.Find(a => a.Name == "Bob");
+            Assert.AreEqual(("body", "emote-yes", true), (bob.Shot, bob.Anim, bob.Live), "the winner on the podium cheers, live");
+            Assert.AreEqual(new Vector2Int((int)(196 * 1.4f), (int)(196 * 0.74f * 1.4f)), bob.Px, "196 px wide (6 players), 1.4x");
+            var host = asked.Find(a => a.Name == "Host");
+            Assert.AreEqual(("body", "idle", true), (host.Shot, host.Anim, host.Live));
+            var p4 = asked.Find(a => a.Name == "Player4");
+            Assert.AreEqual(("head", "idle", false, new Vector2Int(96, 96)), (p4.Shot, p4.Anim, p4.Live, p4.Px), "a card: a still head shot");
+            Assert.AreEqual(6, v.Root.Query<Label>("initial").ToList().Count, "no pictures: the initials");
+            Assert.AreEqual(0, v.Portraits.Count);
         }
 
         [UnityTest]

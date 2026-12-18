@@ -19,6 +19,8 @@ namespace SmuckoDome.Game
         public readonly List<(Rgba Color, int Team, Rgba Tcol, bool Bot, long MvpPay, long Pts, long Total, long Secs, List<(string, string, string)> Awards)> More =
             new List<(Rgba, int, Rgba, bool, long, long, long, long, List<(string, string, string)>)>();
         public readonly List<(int T, string Name, Rgba Color, long Score, bool Won)> Teams = new List<(int, string, Rgba, long, bool)>();
+        /// <summary>Each row's look and outfit (slot -&gt; item), for its portrait (portrait.gd).</summary>
+        public readonly List<(string Look, List<(string, string)> Outfit)> Looks = new List<(string, List<(string, string)>)>();
 
         public static CardMsg From(ResultsCard c)
         {
@@ -27,6 +29,11 @@ namespace SmuckoDome.Game
             {
                 m.Rows.Add((r.Pid, r.Name, r.Rank, r.Win, r.Mvp, r.Val, r.Pay));
                 m.More.Add((r.Color, r.Team, r.Tcol, r.Bot, r.MvpPay, r.Pts, r.Total, r.Secs, new List<(string, string, string)>(r.Awards)));
+                var of = new List<(string, string)>();
+                foreach (var kv in r.Outfit)
+                    if (kv.Value is string v && v != "")
+                        of.Add((kv.Key, v));
+                m.Looks.Add((r.Look, of));
             }
             foreach (var t in c.Teams)
                 m.Teams.Add((t.T, t.Name, t.Color, t.Score, t.Won));
@@ -46,6 +53,12 @@ namespace SmuckoDome.Game
                     var x = More[i];
                     row.Color = x.Color; row.Team = x.Team; row.Tcol = x.Tcol; row.Bot = x.Bot; row.MvpPay = x.MvpPay; row.Pts = x.Pts; row.Total = x.Total; row.Secs = x.Secs;
                     row.Awards.AddRange(x.Awards);
+                }
+                if (i < Looks.Count)
+                {
+                    row.Look = Looks[i].Look;
+                    foreach (var (k, v) in Looks[i].Outfit)
+                        row.Outfit[k] = v;
                 }
                 c.Rows.Add(row);
             }
@@ -73,6 +86,13 @@ namespace SmuckoDome.Game
                 {
                     w.String(a.Item1); w.String(a.Item2); w.String(a.Item3);
                 }
+                var lk = i < Looks.Count ? Looks[i] : ("", new List<(string, string)>());
+                w.String(lk.Item1);
+                w.VarInt(lk.Item2.Count);
+                foreach (var (k, v) in lk.Item2)
+                {
+                    w.String(k); w.String(v);
+                }
             }
             w.VarInt(Teams.Count);
             foreach (var t in Teams)
@@ -87,6 +107,7 @@ namespace SmuckoDome.Game
             Fmt = r.String(); Layout = r.String();
             Rows.Clear();
             More.Clear();
+            Looks.Clear();
             Teams.Clear();
             long n = r.VarInt();
             if (n < 0 || n > 64)
@@ -106,6 +127,14 @@ namespace SmuckoDome.Game
                 for (long k = 0; k < na; k++)
                     aw.Add((r.String(), r.String(), r.String()));
                 More.Add((col, team, tcol, bot, mvp, pts, total, secs, aw));
+                string look = r.String();
+                long no = r.VarInt();
+                if (no < 0 || no > 16)
+                    throw new ArgumentException("bad card outfit count");
+                var outfit = new List<(string, string)>();
+                for (long k = 0; k < no; k++)
+                    outfit.Add((r.String(), r.String()));
+                Looks.Add((look, outfit));
             }
             long nt = r.VarInt();
             if (nt < 0 || nt > 8)

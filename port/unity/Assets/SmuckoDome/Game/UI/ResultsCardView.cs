@@ -19,8 +19,8 @@ namespace SmuckoDome.Game.UI
     ///   coin bounce. Your own pay counts up in the footer (it replaces the toast), with the Tab chip and the bar to the yard.
     ///   Hold Tab for the mode's full results text; hover a card for its numbers. Revealed from last place up, the podium
     ///   last; the whole card scales down to fit (16 players at 1280 x 720).
-    /// The portraits are Godot's no-texture path (the name's initial on the player's colour): the 3D portrait renders
-    /// (portrait.gd) are not ported yet.
+    /// The portraits are portrait.gd's (Portrait.cs: the real character, live on the podium, a still head on the cards);
+    /// where nothing draws, Godot's no-texture path (the name's initial on the player's colour).
     /// </summary>
     public sealed class ResultsCardView
     {
@@ -49,6 +49,11 @@ namespace SmuckoDome.Game.UI
         public Action<string, double> Sound = (ev, vol) => { };
 
         VisualElement? _box, _details, _tip;
+        /// <summary>The portraits on the cards (portrait.gd), disposed with the card.</summary>
+        public readonly List<Portrait> Portraits = new List<Portrait>();
+        /// <summary>How a portrait is made (Portrait.Make; labs may swap it).</summary>
+        public Func<ResultsRow, Vector2Int, string, string, bool, Portrait?> MakePortrait = (r, px, shot, anim, live) =>
+            Portrait.Make(r.Look, r.Outfit, r.Team >= 0 ? r.Tcol : (Rgba?)null, px, shot, anim, live);
         Label? _tipL;
         readonly List<Piece> _cards = new List<Piece>();
         readonly List<Action> _ticks = new List<Action>();
@@ -65,6 +70,9 @@ namespace SmuckoDome.Game.UI
 
         public void Clear()
         {
+            foreach (var p in Portraits)
+                p.Dispose();
+            Portraits.Clear();
             Root.Clear();
             Root.style.display = DisplayStyle.None;
             Data = null;
@@ -673,7 +681,20 @@ namespace SmuckoDome.Game.UI
             var pcen = new Vector2(w * 0.5f, top + ph * 0.52f);
             var col = C(row.Color);
             body.Add(Ink(p => Circle(p, pcen, ph * 0.42f, new Color(col.r, col.g, col.b, 0.35f))));
-            body.Add(TxtAt(row.Name.Length > 0 ? row.Name.Substring(0, 1).ToUpperInvariant() : "?", 52, col, pcen.x - 40f, pcen.y + 18f, 80f, 8, TextAnchor.UpperCenter, "initial"));
+            // the portrait: their real character waist up, animating (the winner cheers); else the initial
+            var pt = MakePortrait(row, new Vector2Int((int)(w * 1.4f), (int)(ph * 1.4f)), "body", row.Win && place == 0 ? "emote-yes" : "idle", true);
+            if (pt != null)
+            {
+                Portraits.Add(pt);
+                var img = new VisualElement { name = "portrait", pickingMode = PickingMode.Ignore };
+                Abs(img, 0, top - 8f);
+                img.style.width = w;
+                img.style.height = ph;
+                img.style.backgroundImage = Background.FromRenderTexture(pt.Tex);
+                body.Add(img);
+            }
+            else
+                body.Add(TxtAt(row.Name.Length > 0 ? row.Name.Substring(0, 1).ToUpperInvariant() : "?", 52, col, pcen.x - 40f, pcen.y + 18f, 80f, 8, TextAnchor.UpperCenter, "initial"));
             if (row.Win)
                 body.Add(TrophyAt(new Vector2(26, top + 4), 16f));
             if (row.Mvp)
@@ -779,7 +800,21 @@ namespace SmuckoDome.Game.UI
             var col = C(row.Color);
             var pbg = Color.Lerp(new Color(col.r, col.g, col.b, 0.45f), Color.white, 0.3f);
             body.Add(BoxAt(46, 5, H - 10, H - 10, pbg, 10, 2, 0));
-            body.Add(TxtAt(row.Name.Length > 0 ? row.Name.Substring(0, 1).ToUpperInvariant() : "?", 28, col, 46, 5 + (H - 10) * 0.5f + 10f, H - 10, 6, TextAnchor.UpperCenter, "initial"));
+            // the portrait: their head and shoulders, a still picture; else the initial
+            var pt = MakePortrait(row, new Vector2Int(96, 96), "head", "idle", false);
+            if (pt != null)
+            {
+                Portraits.Add(pt);
+                var img = new VisualElement { name = "portrait", pickingMode = PickingMode.Ignore };
+                Abs(img, 48, 7);
+                img.style.width = img.style.height = H - 14;
+                img.style.backgroundImage = Background.FromRenderTexture(pt.Tex);
+                img.style.borderTopLeftRadius = img.style.borderTopRightRadius = img.style.borderBottomLeftRadius = img.style.borderBottomRightRadius = 8;
+                img.style.overflow = Overflow.Hidden;
+                body.Add(img);
+            }
+            else
+                body.Add(TxtAt(row.Name.Length > 0 ? row.Name.Substring(0, 1).ToUpperInvariant() : "?", 28, col, 46, 5 + (H - 10) * 0.5f + 10f, H - 10, 6, TextAnchor.UpperCenter, "initial"));
             if (row.Mvp)
                 body.Add(Mvp(new Vector2(46 + H - 10 - 4, 5 + 8), 12f, GdFormat.F("MVP  +%d", row.MvpPay)));
             if (row.Win)
