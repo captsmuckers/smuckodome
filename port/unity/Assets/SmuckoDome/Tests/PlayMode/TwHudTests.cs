@@ -649,6 +649,7 @@ namespace SmuckoDome.Tests.PlayMode
                 int li = LtwRules.LaneOfPid(m.M!, cid);
                 yield return srv.UntilTicks(() => c.UiView != null && c.Cl.Count == m.NLanes && c.MyLaneUi() == li, 10, "the HUD's view");
                 var v = c.UiView!;
+                Assert.IsTrue(c.OwnTopBar, "ltw_hud.gd _set_on: the shared HUD's title / clock / lines hide under the top strip");
                 var lives = L(v["lives"]);
                 Assert.AreEqual("YOU  20 lives", (string)D(lives[0])["text"]!);
                 Assert.AreEqual("$" + c.Cl[li].Gold, (string)L(L(v["res"])[0])[1]!, "your gold");

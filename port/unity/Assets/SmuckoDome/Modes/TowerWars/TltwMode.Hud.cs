@@ -32,6 +32,10 @@ namespace SmuckoDome.Modes.TowerWars
         readonly Dictionary<int, (double At, double Secs, int B)> _busySeen = new Dictionary<int, (double, double, int)>();
         double _uiT, _occT;
 
+        /// <summary>ltw_hud.gd:1010-1021 _set_on: while the Tower Wars HUD is up it replaces the shared HUD's title, clock and
+        /// lines (the title showed through the top strip: playtest 2026-12-17).</summary>
+        public override bool OwnTopBar => TwUi != null && UiView != null && UiView.Count > 0;
+
         public override IReadOnlyList<ModeHudPanel> HudPanels()
         {
             if (TwUi == null)
