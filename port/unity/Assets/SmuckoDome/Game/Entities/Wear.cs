@@ -66,6 +66,7 @@ namespace SmuckoDome.Game.Entities
                 if (prefab == null)
                     continue;   // (the model isn't synced: the anchor still says what's worn)
                 var m = UnityEngine.Object.Instantiate(prefab, holder, false).transform;
+                SmuckoDome.Game.World.ArtLook.Restyle(m);   // (the art style test, --art=A|B|C)
                 var b = CharacterRig.MeshBounds(m);
                 float s = b.size.x > 0.0001f ? (float)(it.W / b.size.x) : 1f;
                 m.localScale = Vector3.one * s;

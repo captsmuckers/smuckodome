@@ -53,6 +53,7 @@ namespace SmuckoDome.Game.World
                 if (name.Contains("Glow"))
                     m.EnableKeyword("_EMISSION");
             }
+            m = ArtLook.Template(name, m);   // (the art style test, --art=A|B|C: no-op otherwise)
             return (_tpl[name] = m)!;
         }
 

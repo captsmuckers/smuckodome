@@ -1,0 +1,255 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace SmuckoDome.Game.World
+{
+    /// <summary>
+    /// The art style test (2026-12-18; memory: art direction "stylized, chunky but detailed", adult): three candidate
+    /// looks the owner picks from, chosen on a drawing client with <c>--art=A|B|C</c>. No flag (or anything else) = the
+    /// game's normal look, untouched. (<c>--look=</c> is the character look, so the flag is --art.)
+    /// <list type="bullet">
+    /// <item><b>A, "Ink"</b>: toon ramp (2 hard bands, cool shadow tint, hard highlight and rim) + screen-space ink lines
+    /// (depth and normal edges) + a saturated, untonemapped grade.</item>
+    /// <item><b>B, "Painted"</b>: soft wrapped light, a warm rim, cool-to-warm split toning, soft bloom, vignette:
+    /// painterly stylised PBR.</item>
+    /// <item><b>C, "Chunky"</b>: URP Lit PBR, every Build box chamfered, heavy post: SSAO, ACES, strong bloom,
+    /// contrast.</item>
+    /// </list>
+    /// Pieces: <see cref="Mats"/> asks <see cref="Template"/> for its lit templates (the single material source);
+    /// CharacterRig / Wear pass their glTF models to <see cref="Restyle"/>; Build.Prim swaps cubes for
+    /// <see cref="ArtMesh.Box"/>; the camera gets renderer 1 (Resources/ArtLook/Renderer: post data, SSAO, the ink pass),
+    /// a global Volume and the <see cref="Driver"/> (sky, sun shadows, shader globals). Assets: Editor/LookAssets.Make.
+    /// </summary>
+    public static class ArtLook
+    {
+        public const string StylizedName = "Stylized", SkyName = "SkyGradient", InkName = "EdgeOutline";
+        public const string StylizedShader = "SmuckoDome/Stylized", SkyShader = "SmuckoDome/SkyGradient", InkShader = "SmuckoDome/EdgeOutline";
+        public const string RendererResource = "ArtLook/Renderer", AoFeature = "ArtLook SSAO", InkFeature = "ArtLook Ink";
+        /// <summary>Renderer index of Resources/ArtLook/Renderer in Settings/URP's list (0 = the game's own).</summary>
+        public const int RendererIndex = 1;
+
+        /// <summary>"A", "B", "C", or "" (the normal look).</summary>
+        public static readonly string Id = Parse(Environment.GetCommandLineArgs());
+
+        public static string Parse(string[] args)
+        {
+            foreach (var a in args)
+                if (a.StartsWith("--art=", StringComparison.Ordinal))
+                {
+                    var v = a.Substring(6).Trim().ToUpperInvariant();
+                    return v == "A" || v == "B" || v == "C" ? v : "";
+                }
+            return "";
+        }
+
+        /// <summary>A look is on and something draws.</summary>
+        public static bool On => Id != "" && !Mats.NoGraphics;
+        public static bool Toon => On && (Id == "A" || Id == "B");
+        /// <summary>Look C: Build boxes get chamfered meshes.</summary>
+        public static bool Bevel => On && Id == "C";
+
+        public static string Title => Id switch { "A" => "A Ink", "B" => "B Painted", "C" => "C Chunky", _ => "default" };
+
+        static Shader? _sty;
+
+        /// <summary>Mats.Template's hook: the opaque lit templates (Lit, LitGlow) as this look draws them.</summary>
+        public static Material Template(string name, Material m)
+        {
+            if (!On || (name != Mats.LitName && name != Mats.LitGlowName))
+                return m;
+            var c = new Material(m) { name = m.name + " " + Id };
+            if (Toon)
+            {
+                if (_sty == null)
+                    _sty = Resources.Load<Material>(Mats.Dir + StylizedName)?.shader ?? Shader.Find(StylizedShader);
+                if (_sty != null)
+                    c.shader = _sty;
+                c.SetFloat("_Smoothness", Id == "A" ? 0.55f : 0.3f);
+            }
+            else
+                c.SetFloat("_Smoothness", 0.32f);   // (C: satin plastic-paint PBR)
+            return c;
+        }
+
+        static readonly Dictionary<Material, Material> _restyled = new Dictionary<Material, Material>();
+
+        /// <summary>A glTF model's materials (characters, wear) in this look: A / B draw them with the stylised shader (base
+        /// colour and texture kept); C keeps glTFast's PBR. Shared per source material.</summary>
+        public static void Restyle(Transform model)
+        {
+            if (!Toon)
+                return;
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                var ms = r.sharedMaterials;
+                for (int i = 0; i < ms.Length; i++)
+                {
+                    var src = ms[i];
+                    if (src == null || src.shader == _sty)
+                        continue;
+                    if (!_restyled.TryGetValue(src, out var dst) || dst == null)
+                    {
+                        dst = new Material(Mats.Template(Mats.LitName)) { name = src.name + " " + Id };
+                        var tex = src.HasProperty("baseColorTexture") ? src.GetTexture("baseColorTexture") : src.mainTexture;
+                        if (tex != null)
+                            dst.SetTexture("_BaseMap", tex);
+                        dst.color = src.HasProperty("baseColorFactor") ? src.GetColor("baseColorFactor") : src.HasProperty("_BaseColor") ? src.GetColor("_BaseColor") : Color.white;
+                        _restyled[src] = dst;
+                    }
+                    ms[i] = dst;
+                }
+                r.sharedMaterials = ms;
+            }
+        }
+
+        /// <summary>Put the look on the drawing client's camera (AppEntry.MakeHumanClient). No-op without --art.</summary>
+        public static void Setup(UnityEngine.Camera cam)
+        {
+            if (!On || cam.GetComponent<Driver>() != null)
+                return;
+            cam.gameObject.AddComponent<Driver>();
+        }
+
+        /// <summary>The camera side of a look: renderer, features, post Volume, sky, sun shadows, shader globals.</summary>
+        public sealed class Driver : MonoBehaviour
+        {
+            UnityEngine.Camera _cam = null!;
+            Material? _sky;
+            float _sunCheck;
+
+            void Start()
+            {
+                _cam = GetComponent<UnityEngine.Camera>();
+                if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+                    {
+                    urp.shadowDistance = 30f;   // (a shorter shadow range and a bigger map: sharper shadows)
+                    urp.mainLightShadowmapResolution = 4096;
+                }
+                var data = _cam.GetUniversalAdditionalCameraData();
+                data.SetRenderer(RendererIndex);
+                data.renderPostProcessing = true;
+                data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+                var rd = Resources.Load<ScriptableRendererData>(RendererResource);
+                if (rd != null)
+                {
+                    foreach (var f in rd.rendererFeatures)
+                        if (f != null)
+                            f.SetActive(f.name == InkFeature ? Id == "A" : f.name == AoFeature ? Id == "C" : f.isActive);
+                }
+                else
+                    Debug.LogWarning("ArtLook: no " + RendererResource + " (run Editor LookAssets.Make)");
+                var vg = new GameObject("ArtLook volume");
+                vg.transform.SetParent(transform, false);
+                var vol = vg.AddComponent<Volume>();
+                vol.isGlobal = true;
+                vol.priority = 10;
+                vol.sharedProfile = Profile();
+                var skyTpl = Resources.Load<Material>(Mats.Dir + SkyName);
+                if (skyTpl != null)
+                    RenderSettings.skybox = _sky = new Material(skyTpl);
+                Globals();
+                Debug.Log("ArtLook: " + Title + (rd != null ? "" : " (no renderer asset)"));
+            }
+
+            static void G(string n, float f) => Shader.SetGlobalFloat(n, f);
+            static void G(string n, Color c) => Shader.SetGlobalColor(n, c);
+
+            static void Globals()
+            {
+                if (Id == "A")
+                {
+                    G("_SD_Bands", 2f); G("_SD_Wrap", 0.15f); G("_SD_ShadowTint", new Color(0.6f, 0.58f, 0.86f));
+                    G("_SD_Rim", 0.45f); G("_SD_RimPower", 3.5f); G("_SD_RimColor", new Color(1f, 0.97f, 0.9f));
+                    G("_SD_Spec", 0.5f); G("_SD_SpecHard", 1f);
+                    G("_SD_AmbSky", new Color(1.1f, 1.1f, 1.15f)); G("_SD_AmbGround", new Color(0.9f, 0.85f, 0.9f));
+                    G("_SD_Ink", new Color(0.07f, 0.05f, 0.1f, 0.92f)); G("_SD_InkWidth", 2.6f); G("_SD_InkDepth", 0.02f); G("_SD_InkNormal", 0.18f);
+                }
+                else
+                {
+                    G("_SD_Bands", 0f); G("_SD_Wrap", 0.6f); G("_SD_ShadowTint", new Color(0.66f, 0.62f, 0.86f));
+                    G("_SD_Rim", 0.7f); G("_SD_RimPower", 2.6f); G("_SD_RimColor", new Color(1f, 0.78f, 0.52f));
+                    G("_SD_Spec", 0.3f); G("_SD_SpecHard", 0f);
+                    G("_SD_AmbSky", new Color(1.08f, 1.04f, 1.0f)); G("_SD_AmbGround", new Color(0.95f, 0.78f, 0.66f));
+                }
+            }
+
+            static VolumeProfile Profile()
+            {
+                var p = ScriptableObject.CreateInstance<VolumeProfile>();
+                var tm = p.Add<Tonemapping>(true);
+                var ca = p.Add<ColorAdjustments>(true);
+                var bl = p.Add<Bloom>(true);
+                var vg = p.Add<Vignette>(true);
+                switch (Id)
+                {
+                    case "A":
+                        tm.mode.Override(TonemappingMode.None);
+                        ca.saturation.Override(12f); ca.contrast.Override(10f); ca.postExposure.Override(-0.15f);
+                        bl.threshold.Override(1.05f); bl.intensity.Override(0.35f); bl.scatter.Override(0.55f);
+                        vg.intensity.Override(0.12f);
+                        break;
+                    case "B":
+                        tm.mode.Override(TonemappingMode.Neutral);
+                        ca.saturation.Override(16f); ca.contrast.Override(8f); ca.postExposure.Override(0.15f);
+                        var wb = p.Add<WhiteBalance>(true);
+                        wb.temperature.Override(10f); wb.tint.Override(3f);
+                        var st = p.Add<SplitToning>(true);
+                        st.shadows.Override(new Color(0.42f, 0.52f, 0.72f)); st.highlights.Override(new Color(1f, 0.82f, 0.6f)); st.balance.Override(-10f);
+                        bl.threshold.Override(0.8f); bl.intensity.Override(0.75f); bl.scatter.Override(0.8f);
+                        bl.tint.Override(new Color(1f, 0.9f, 0.78f));
+                        vg.intensity.Override(0.26f); vg.smoothness.Override(0.5f);
+                        break;
+                    default:
+                        tm.mode.Override(TonemappingMode.ACES);
+                        ca.saturation.Override(22f); ca.contrast.Override(20f); ca.postExposure.Override(0.55f);
+                        var smh = p.Add<ShadowsMidtonesHighlights>(true);
+                        smh.shadows.Override(new Vector4(0.92f, 0.95f, 1.08f, 0f));
+                        bl.threshold.Override(0.75f); bl.intensity.Override(1.2f); bl.scatter.Override(0.72f);
+                        vg.intensity.Override(0.3f); vg.smoothness.Override(0.45f);
+                        break;
+                }
+                return p;
+            }
+
+            void LateUpdate()
+            {
+                if (_cam == null)
+                    return;
+                if (_sky != null)
+                {
+                    // the mode's clear colour leads (SceneLook "horizon"); the look sets the top and the ground from it
+                    var hz = _cam.backgroundColor;
+                    Color.RGBToHSV(hz, out float h, out float s, out float v);
+                    Color top, ground;
+                    if (Id == "B")
+                    {
+                        top = Color.Lerp(Color.HSVToRGB(h, Mathf.Clamp01(s * 1.2f), v * 0.85f), new Color(0.42f, 0.55f, 0.82f), 0.35f);
+                        hz = Color.Lerp(hz, new Color(1f, 0.86f, 0.7f), 0.15f);
+                    }
+                    else
+                        top = Color.HSVToRGB(h, Mathf.Clamp01(s * (Id == "A" ? 2.0f : 1.7f)), v * (Id == "A" ? 0.85f : 0.62f));
+                    ground = hz * 0.45f;
+                    G("_SD_SkyTop", top); G("_SD_SkyHorizon", hz); G("_SD_SkyGround", ground);
+                    if (_cam.clearFlags == CameraClearFlags.SolidColor)
+                        _cam.clearFlags = CameraClearFlags.Skybox;
+                }
+                _sunCheck -= Time.unscaledDeltaTime;
+                if (_sunCheck <= 0f)
+                {
+                    _sunCheck = 1f;
+                    foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                        if (l.type == LightType.Directional && (l.cullingMask & 1) != 0 && l.shadows == LightShadows.None)
+                        {
+                            l.shadows = LightShadows.Soft;
+                            l.shadowStrength = Id == "B" ? 0.65f : Id == "A" ? 0.8f : 0.9f;
+                            l.shadowBias = 0.05f;
+                            l.shadowNormalBias = 0.4f;
+                        }
+                }
+            }
+        }
+    }
+}

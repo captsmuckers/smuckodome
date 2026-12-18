@@ -50,6 +50,7 @@ namespace SmuckoDome.Game.Entities
             holder.localScale = new Vector3(bd.X, bd.Y, bd.Z);
             var model = Instantiate(prefab, holder, false).transform;
             model.name = look;
+            SmuckoDome.Game.World.ArtLook.Restyle(model);   // (the art style test, --art=A|B|C)
             var rig = holder.gameObject.AddComponent<CharacterRig>();
             rig.LookId = look;
             rig.Holder = holder;
