@@ -608,7 +608,49 @@ namespace SmuckoDome.Game.UI
                 v.Add(S.Text(by[k][0].LicenceUrl, 14, S.Ink, false));
             }
             v.Add(S.Text("Some tracks are trimmed, faded and volume-matched.", 13, S.Muted, false));
+            // credits.gd:129-142: the attribution models (CC BY), then every other sound / model line
+            var files = CreditFiles();
+            var models = SmuckoDome.Core.Credits.CreditsText.CcByModels(files);
+            if (models.Count > 0)
+            {
+                v.Add(Head("MODELS (CC BY)"));
+                foreach (var r in models)
+                {
+                    var l2 = Wrap(S.Text("\"" + r["title"] + "\" " + r["author"], 15, S.Ink, false, "model"));
+                    l2.tooltip = (string)r["url"]!;
+                    v.Add(l2);
+                    v.Add(Wrap(S.Text("    " + r["where"] + "  ·  " + r["url"], 13, S.Muted, false, "model_where")));
+                    v.Add(Wrap(S.Text(SmuckoDome.Core.Credits.CreditsText.LicenceText((string)r["licence"]!), 14, S.Ink, false)));
+                    v.Add(Wrap(S.Text((string)r["licence_url"]!, 14, S.Ink, false)));
+                }
+            }
+            v.Add(Head("SOUNDS AND MODELS"));
+            foreach (var line in SmuckoDome.Core.Credits.CreditsText.OtherLines(files))
+                v.Add(Wrap(S.Text(line, 14, S.Ink, false, "other")));
         }
+
+        static Label Head(string t)
+        {
+            var l = S.Text(t, 20, S.Ink, true, "head");
+            l.style.marginTop = 12;
+            return l;
+        }
+
+        static Label Wrap(Label l)
+        {
+            l.style.whiteSpace = WhiteSpace.Normal;
+            return l;
+        }
+
+        /// <summary>credits.gd FILES as the build carries them (Resources/Credits/&lt;name&gt;, Editor/AssetSync); a missing
+        /// one reads as empty. Tests can swap it.</summary>
+        public static Func<List<(string Path, string? Text)>> CreditFiles = () =>
+        {
+            var o = new List<(string, string?)>();
+            foreach (var f in SmuckoDome.Core.Credits.CreditsText.Files)
+                o.Add((f, Resources.Load<TextAsset>("Credits/" + SmuckoDome.Core.Credits.CreditsText.ResourceName(f))?.text));
+            return o;
+        };
 
         /// <summary>credits.gd:30-37 places(): a set's place name, else the game's META name (capitalized), else the id.</summary>
         public static string PlaceName(string set, SmuckoDome.Game.Modes.IModeRegistry? modes)

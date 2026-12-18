@@ -1,0 +1,7 @@
+{"area":"credits","case":"licence_text","count":5,"generator":"tools/port_export/credits.gd","source":"scripts/ui/credits.gd","items":[
+{"in":{"licence":"CC BY 4.0"},"out":"Licensed under Creative Commons: By Attribution 4.0"},
+{"in":{"licence":"CC BY 3.0"},"out":"Licensed under Creative Commons: By Attribution 3.0"},
+{"in":{"licence":"CC0 1.0"},"out":"Creative Commons Zero (CC0)"},
+{"in":{"licence":"CC BY-SA 4.0"},"out":"CC BY-SA 4.0"},
+{"in":{"licence":""},"out":""}
+]}

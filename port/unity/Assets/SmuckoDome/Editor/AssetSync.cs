@@ -28,6 +28,8 @@ namespace SmuckoDome.Editor
         public const string CardsDest = "Assets/External/Resources/Cards";
         /// <summary>UI pictures from the Godot ui/ tree (Lunch Wars' icons).</summary>
         public const string UiDest = "Assets/External/Resources/UI";
+        /// <summary>The CREDITS.txt files (credits.gd FILES) as Resources/Credits/&lt;name&gt;.txt text assets.</summary>
+        public const string CreditsDest = "Assets/External/Resources/Credits";
 
         static AssetSync()
         {
@@ -102,6 +104,14 @@ namespace SmuckoDome.Editor
             if (Directory.Exists(icons))
                 foreach (var f in SortedFiles(icons, "*.png"))
                     copied += Copy(f, Path.Combine(idest, Path.GetFileName(f)));
+            // The sound / model credits (credits.gd FILES: the Credits page's MODELS (CC BY) and SOUNDS AND MODELS).
+            foreach (var res in SmuckoDome.Core.Credits.CreditsText.Files)
+            {
+                string from = Path.Combine(root, res.Substring("res://".Length));
+                if (File.Exists(from))
+                    copied += Copy(from, Path.GetFullPath(Path.Combine(Application.dataPath, "..", CreditsDest,
+                        SmuckoDome.Core.Credits.CreditsText.ResourceName(res) + ".txt")));
+            }
             // The card atlas (CAS-36: Lobby.Card cuts each suit's face and the back out of it).
             string atlas = Path.Combine(root, "games", "blackjack", "cards.png");
             if (File.Exists(atlas))
