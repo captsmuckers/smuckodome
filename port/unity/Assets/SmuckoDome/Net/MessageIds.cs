@@ -48,7 +48,11 @@ namespace SmuckoDome.Net
         public const ushort ShotPong = 42;       // NEW (S-SHOOT): the client's echo
         public const ushort ModeHud = 43;        // game.gd:1178 _c_hud (the mode's hud() at 5 Hz; MessageIds.Hud carries the pre-match screen's)
         public const ushort Teams = 44;          // NEW: player teams as they change (Godot synced player.team as a property; snapshots carry no team)
-        // 43-98 free for core (chat 50-54, voice 55-59, kick 60-69, bugs 70-74 when those are ported)
+        public const ushort BugReport = 70;      // bugs.gd:272 _s_report
+        public const ushort BugAnswer = 71;      // bugs.gd:231 _c_report
+        public const ushort UnstuckAsk = 72;     // bugs.gd:278 _s_unstuck
+        public const ushort UnstuckAnswer = 73;  // bugs.gd:244 _c_unstuck
+        // 45-98 free for core (chat 50-54, voice 55-59, kick 60-69, bugs 70-74)
         public const ushort TestPing = 99;       // TEST ONLY: Tests/PlayMode PingMsg (never sent by a build)
 
         // ---- mode blocks (base ids; a mode uses base .. base+19)

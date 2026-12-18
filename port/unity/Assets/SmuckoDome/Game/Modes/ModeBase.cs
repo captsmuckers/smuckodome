@@ -332,7 +332,19 @@ namespace SmuckoDome.Game.Modes
         public double VoiceLevel(int pid) => throw new NotImplementedException();
 
         // ------------------------------------------------------------------ unstuck (mode.gd:732-798)
-        public virtual Vec3 UnstuckPoint(IPlayer p) => throw new NotImplementedException();
+        /// <summary>mode.gd:739-744 unstuck_point: the first of 8 spawn points (from your place in the player list)
+        /// with floor under it and room for you.</summary>
+        public virtual Vec3 UnstuckPoint(IPlayer p) => SafeSpot(p, UnstuckCands(p, SpawnPoint));
+
+        /// <summary>The 8 candidates from your index in the roster ((idx + i) % 12).</summary>
+        protected List<Vec3> UnstuckCands(IPlayer p, Func<int, int, Vec3> at)
+        {
+            int idx = Math.Max(0, Game.Roster.Players.Keys().IndexOf(p.PeerId));
+            var c = new List<Vec3>();
+            for (int i = 0; i < 8; i++)
+                c.Add(at(p.PeerId, (idx + i) % 12));
+            return c;
+        }
         /// <summary>"" = allowed, else the reason shown.</summary>
         public virtual string UnstuckAllowed(IPlayer p) => "";
         public virtual void Unstuck(IPlayer p, Vec3 at) => Respawn(p, at);

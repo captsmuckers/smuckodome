@@ -125,7 +125,8 @@ namespace SmuckoDome.Game.Modes
         public override List<int> TeamScore() => Rounds.TeamScore();
         public override HudData Hud() => Rounds.Hud(RoundLines());
         public override string VoiceFx(int pid) => Rounds.VoiceFx(pid) ?? base.VoiceFx(pid);
-        public override Vec3 UnstuckPoint(IPlayer p) => throw new NotImplementedException();
+        /// <summary>round_mode.gd:718-723 unstuck_point: the same over the round spawns.</summary>
+        public override Vec3 UnstuckPoint(IPlayer p) => SafeSpot(p, UnstuckCands(p, RoundSpawn));
         public override string DebugSummary(IPlayer p) => Rounds.DebugSummary(p.PeerId);
 
         // ---- IRoundHost (the machine's view of the game), implemented in phase 3

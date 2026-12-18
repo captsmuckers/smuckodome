@@ -135,6 +135,8 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual(DisplayStyle.None, nav.Ring.style.display.value, "no ring for the mouse");
                 Assert.IsTrue(nav.Move(new Vector2Int(0, 1)) && nav.Move(new Vector2Int(0, 1)));
                 Assert.AreEqual("btn_leave", nav.Focus!.name);
+                Assert.IsTrue(nav.Move(new Vector2Int(0, 1)) && nav.Move(new Vector2Int(0, 1)));
+                Assert.AreEqual("btn_report", nav.Focus!.name, "the extras under Leave server");
                 Assert.IsFalse(nav.Move(new Vector2Int(0, 1)), "no wrap at the bottom");
             }
             finally

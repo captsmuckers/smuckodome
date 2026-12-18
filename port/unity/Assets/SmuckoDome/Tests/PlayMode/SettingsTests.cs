@@ -270,7 +270,7 @@ namespace SmuckoDome.Tests.PlayMode
         public void PauseEntries()
         {
             var m = PauseModel.From(false, true, false, false, false);
-            Assert.AreEqual(new[] { "resume", "howto", "settings", "yard", "leave" }, m.Entries.Select(e => e.Id).ToArray(), "a match, the host");
+            Assert.AreEqual(new[] { "resume", "howto", "settings", "yard", "leave", "unstuck", "report" }, m.Entries.Select(e => e.Id).ToArray(), "a match, the host");
             Assert.AreEqual("Back to the yard", m.TextOf("yard"));
             var y = PauseModel.From(true, true, false, false, false);
             Assert.IsFalse(y.Has("yard"), "in the yard: no Back to the yard");
@@ -278,7 +278,7 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual("Vote: back to the yard", g.TextOf("yard"));
             Assert.AreEqual("Agree: back to the yard", PauseModel.From(false, false, false, false, true).TextOf("yard"));
             var p = PauseModel.From(false, true, true, false, false);
-            Assert.AreEqual(new[] { "resume", "howto", "settings", "start", "back", "yard", "leave" }, p.Entries.Select(e => e.Id).ToArray(), "practice, the host");
+            Assert.AreEqual(new[] { "resume", "howto", "settings", "start", "back", "yard", "leave", "unstuck", "report" }, p.Entries.Select(e => e.Id).ToArray(), "practice, the host");
             Assert.AreEqual("Start match", p.TextOf("start"));
             var pg = PauseModel.From(false, false, true, true, false);
             Assert.AreEqual("Agree: start the match", pg.TextOf("start"));
@@ -289,7 +289,7 @@ namespace SmuckoDome.Tests.PlayMode
             menu.Ask = id => asked = id;
             menu.Set(true, p);
             Assert.IsTrue(menu.IsOpen);
-            Assert.AreEqual(7, menu.Root.Query<Button>().ToList().Count);
+            Assert.AreEqual(9, menu.Root.Query<Button>().ToList().Count);
             Click(menu.Root.Q<Button>("btn_settings"));
             Assert.AreEqual("settings", asked);
             menu.Set(false, p);

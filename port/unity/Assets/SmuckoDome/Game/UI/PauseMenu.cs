@@ -19,7 +19,7 @@ namespace SmuckoDome.Game.UI
 
         /// <summary>hud.gd:404-428 _set_paused's rules. inYard: the mode is the yard (lobby); host: I'm the host; practice: a
         /// practice warm-up runs; practiceVote: someone asked to start; endVote: a back-to-the-yard vote runs.</summary>
-        public static PauseModel From(bool inYard, bool host, bool practice, bool practiceVote, bool endVote)
+        public static PauseModel From(bool inYard, bool host, bool practice, bool practiceVote, bool endVote, string reportKey = "F8")
         {
             var m = new PauseModel();
             m.Entries.Add(("resume", "Resume", "green", ""));
@@ -34,6 +34,9 @@ namespace SmuckoDome.Game.UI
                 m.Entries.Add(("yard", host ? "Back to the yard" : (endVote ? "Agree: back to the yard" : "Vote: back to the yard"), "orange",
                     (host ? "Ends {0} for everyone (you're the host)" : "Ends {0} if more than half agree").Replace("{0}", practice ? "practice" : "the match")));
             m.Entries.Add(("leave", "Leave server", "red", ""));
+            // hud.gd:1046-1065 _add_bug_buttons: the extras, a little apart from Leave server
+            m.Entries.Add(("unstuck", "Unstuck", "orange", ""));
+            m.Entries.Add(("report", "Report a bug", "paper", "Tell us what went wrong (" + reportKey + ")"));
             return m;
         }
 
@@ -96,9 +99,11 @@ namespace SmuckoDome.Game.UI
             {
                 string id = e.Id;
                 var col = S.Named(e.Color);
-                var b = S.Btn(e.Text, col, e.Color == "yellow" ? S.Ink : Color.white, () => Ask(id), 19, "btn_" + id);
+                var b = S.Btn(e.Text, col, e.Color == "yellow" || e.Color == "paper" ? S.Ink : Color.white, () => Ask(id), 19, "btn_" + id);
                 b.style.height = 46;
                 b.style.marginBottom = 12;
+                if (id == "unstuck")
+                    b.style.marginTop = 6;   // (hud.gd:396-398 the gap before the extras)
                 if (e.Tip != "")
                     b.tooltip = e.Tip;
                 _list.Add(b);

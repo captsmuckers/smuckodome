@@ -32,6 +32,43 @@ namespace SmuckoDome.Game.UI
         public readonly SettingsScreen Settings = new SettingsScreen();
         /// <summary>A controller's focus in the menus (Godot's Control focus; the ring over the focused button).</summary>
         public readonly PadNav Nav = new PadNav();
+        /// <summary>bug_report.gd's window, and hud.gd bug_toast's line (bottom, 96 px up).</summary>
+        public readonly BugReportWindow Report = new BugReportWindow();
+        public readonly Label BugToast = MakeToast();
+        public double BugToastT;
+
+        static Label MakeToast()
+        {
+            var l = UiStyle.Text("", 22, new Color(1, 0.95f, 0.7f), true, "bug_toast");
+            l.style.position = Position.Absolute;
+            l.style.left = l.style.right = 0;
+            l.style.bottom = 96;
+            l.style.unityTextAlign = TextAnchor.LowerCenter;
+            l.style.unityTextOutlineWidth = 0.6f;
+            l.style.unityTextOutlineColor = UiStyle.Ink;
+            l.pickingMode = PickingMode.Ignore;
+            l.style.display = DisplayStyle.None;
+            return l;
+        }
+
+        /// <summary>hud.gd:1084-1093 bug_toast: shown 8 s with the "add a note" key, else 4 s; fades in its last second.</summary>
+        public void Toast(string text, bool offerNote, string noteKey)
+        {
+            BugToast.text = text + (offerNote ? "  (" + noteKey + ": add a note)" : "");
+            BugToast.style.display = DisplayStyle.Flex;
+            BugToast.style.opacity = 1;
+            BugToastT = offerNote ? 8.0 : 4.0;
+        }
+
+        public void ToastTick(double dt)
+        {
+            if (BugToastT <= 0)
+                return;
+            BugToastT -= dt;
+            BugToast.style.opacity = Mathf.Clamp01((float)BugToastT);
+            if (BugToastT <= 0)
+                BugToast.style.display = DisplayStyle.None;
+        }
         /// <summary>P4-CAS-25: the drunk screen behind the HUD (a warm tint, the vignette's darkening, the nap's black).</summary>
         public readonly VisualElement Drunk = MakeLayer("DrunkVision");
         /// <summary>A black screen over everything (the casino's way down and up: CasinoArea.FadeAlpha). Opacity 0 = off.</summary>
@@ -116,7 +153,7 @@ namespace SmuckoDome.Game.UI
                 if (f != null)
                     root.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
             }
-            foreach (var e in new VisualElement[] { Drunk, Hud.Root, Modes.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Standings.Root, Results.Root, Pause.Root, Settings.Root, Fade, Nav.Ring })
+            foreach (var e in new VisualElement[] { Drunk, Hud.Root, Modes.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Standings.Root, Results.Root, Pause.Root, Settings.Root, Report.Root, BugToast, Fade, Nav.Ring })
                 if (e.parent != root)
                     root.Add(e);
         }

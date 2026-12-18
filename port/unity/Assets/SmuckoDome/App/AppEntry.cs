@@ -40,6 +40,7 @@ namespace SmuckoDome.App
             CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
             CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
             Application.runInBackground = true;
+            SmuckoDome.Game.Bugs.BugLog.Install();   // (net.gd _ready: BugLog.install, the last lines for bug reports)
             Args = LaunchArgs.Parse(LaunchArgs.UserArgs(Environment.GetCommandLineArgs()));
             double qa = Args.Float("quit-after", 0);
             if (qa > 0)
@@ -130,6 +131,9 @@ namespace SmuckoDome.App
             var r = new Roster(node.Facade) { LocalName = name ?? Args.Name, Version = BuildInfo.Version, RoomName = Args.Room, RoomPass = Args.Pass, LocalLook = MyLook() };
             r.StartServer(dedicated, src => node.Facade.AudienceSource = src);
             var s = MakeSession(node, r);
+            s.Bugs.ServerPort = port;
+            if (dedicated && Args.DirPort > 0)
+                s.Bugs.ForwardPort = Args.DirPort;   // (bugs.gd:449: a room the manager started forwards its reports there)
             if (!node.StartServer((ushort)port))
             {
                 Debug.LogError("SmuckoDome: could not listen on port " + port);
@@ -277,6 +281,7 @@ namespace SmuckoDome.App
         GameSession MakeSession(NetNode node, Roster r)
         {
             var s = new GameSession(node.Root.name, node.Facade, r, _modes);
+            s.Bugs.Version = BuildInfo.Version;
             s.PrematchOn = !Args.Short && !Args.Has("no-intro");   // (prematch.gd:122-127 wanted)
             s.PracticeAllowed = !Args.Has("no-practice");   // (prematch.gd:115-118)
             r.LocalBot = Args.Has("bot");

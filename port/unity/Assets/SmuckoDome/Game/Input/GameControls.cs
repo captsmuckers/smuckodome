@@ -14,7 +14,7 @@ namespace SmuckoDome.Game.Input
         public readonly InputActionMap Map = new InputActionMap("gameplay");
         public readonly InputAction Move, Look, Jump, Grab, Slap, Use, Rotate, Sprint, Reload, Crouch, Brake, ZoomIn, ZoomOut;
         /// <summary>controls.gd DEFAULTS vote / scores / menu / chat / voice_ptt (the HUD and menus read these).</summary>
-        public readonly InputAction Vote, Scores, Menu, Chat, VoicePtt;
+        public readonly InputAction Vote, Scores, Menu, Chat, VoicePtt, BugReport;
         /// <summary>A mode's own extra actions (Deadline's G / F / stick click, game.gd _ensure_actions), any device.</summary>
         public readonly InputActionMap ExtraMap = new InputActionMap("extra");
 
@@ -38,6 +38,7 @@ namespace SmuckoDome.Game.Input
             Menu = Map.AddAction("menu", InputActionType.Button);
             Chat = Map.AddAction("chat", InputActionType.Button);
             VoicePtt = Map.AddAction("voice_ptt", InputActionType.Button);
+            BugReport = Map.AddAction("bug_report", InputActionType.Button);   // (F8: the report window, hud.gd:1032)
             ApplyBindings();
             Bindings.Changed += ApplyBindings;
         }
@@ -124,6 +125,7 @@ namespace SmuckoDome.Game.Input
             ButtonBindings(Menu, "menu");
             ButtonBindings(Chat, "chat");
             ButtonBindings(VoicePtt, "voice_ptt");
+            ButtonBindings(BugReport, "bug_report");
             if (on)
                 Map.Enable();
         }

@@ -96,6 +96,7 @@ namespace SmuckoDome.Game
             _kinds["vehicle"] = go => go.AddComponent<VehicleBody>();
             Physics = new SessionPhysics(_phys);
             Wallets = new Economy.WalletNet(net, roster, name);
+            Bugs = new SmuckoDome.Game.Bugs.BugsNet(this, net, roster, name);
             TapeSys = new World.TapeSystem(this);
             Snaps = new SnapshotSystem(net, CollectSnap, () => Mode != null && Mode.NetZones,
                 pid => Mode != null ? Mode.PeerZone(pid) : "", IsConnected, eid => Entities.TryGetValue(eid, out var e) ? e as IPuppet : null);
@@ -165,6 +166,7 @@ namespace SmuckoDome.Game
             net.Register<ModeHudMsg>(MessageIds.ModeHud);
             net.Register<TeamsMsg>(MessageIds.Teams);
             Economy.WalletNet.RegisterMessages(net);
+            SmuckoDome.Game.Bugs.BugsNet.RegisterMessages(net);
             net.Register<SfxMsg>(MessageIds.Sfx);
             net.Register<HandMsg>(MessageIds.Hand);
         }
@@ -181,10 +183,13 @@ namespace SmuckoDome.Game
 
         /// <summary>P4-YARD-17b: Smuckbucks and the shop (net.gd:602-730).</summary>
         public readonly Economy.WalletNet Wallets;
+        /// <summary>scripts/bugs.gd: bug reports + unstuck.</summary>
+        public readonly SmuckoDome.Game.Bugs.BugsNet Bugs;
 
         public void Dispose()
         {
             Wallets.Dispose();
+            Bugs.Dispose();
             for (int i = 0; i < _subs.Count; i++)
                 _subs[i].Dispose();
             _subs.Clear();
@@ -209,6 +214,8 @@ namespace SmuckoDome.Game
         {
             double dt = Dt;
             PreTick?.Invoke();
+            if (_net.IsServer)
+                Bugs.Tick();   // (the room manager's answers to forwarded reports)
             if (!_net.IsServer)
                 Snaps.ClientTick(dt);   // game.gd:356-359 _apply_jumps, _apply_ramps
             Buttons?.ClientTick(dt);

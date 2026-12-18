@@ -40,7 +40,15 @@ namespace SmuckoDome.App
             Ui.Prematch.Fill = s => SmuckoDome.Game.UI.PromptText.Fill(s, SmuckoDome.Game.Input.InputDevices.UsingPad);
             Ui.Prematch.FillCaps = s => SmuckoDome.Game.UI.PromptText.FillPrompt(s, SmuckoDome.Game.Input.InputDevices.UsingPad);
             // hud.gd:437-438 blocking(): the pause menu, Settings, the how-to-play card opened from it, the mirror, the vote menu
-            Session.UiBlocking = () => Ui != null && (Ui.Vote.IsOpen || Ui.Shop.IsOpen || _menu || Ui.Settings.IsOpen || _howTo);
+            Session.UiBlocking = () => Ui != null && (Ui.Vote.IsOpen || Ui.Shop.IsOpen || _menu || Ui.Settings.IsOpen || _howTo || Ui.Report.IsOpen);
+            // bugs.gd / bug_report.gd: the report window sends through the session's BugsNet; its answers and toasts come back
+            Ui.Report.Send = (cat, text, ctx, re) => Session.Bugs.SendReport(cat, text, ctx, re);
+            Session.Bugs.ReportResult += (ok, n, msg) => Ui.Report.OnResult(ok, n, msg, Time.unscaledTimeAsDouble);
+            Session.Bugs.Toast = (t, note) =>
+            {
+                Ui.Toast(t, note, SmuckoDome.Game.UI.PromptText.KeyOf("bug_report", SmuckoDome.Game.Input.InputDevices.UsingPad));
+                SmuckoDome.Game.Audio.AudioSystem.Ui("announce", 0.7);
+            };
             Ui.Settings.FocusTo = e => Ui.Nav.Set(e);
             Ui.Settings.FocusTo = e => Ui.Nav.Set(e);
             Session.LocalButtonPress += (tid, bid) =>
@@ -94,6 +102,27 @@ namespace SmuckoDome.App
             bool vote = ctl != null ? ctl.Vote.WasPressedThisFrame() : kb != null && kb.vKey.wasPressedThisFrame;
             if (NavTick())
                 return;   // (B backed out of a menu this frame)
+            if (Ui != null)
+            {
+                Ui.ToastTick(Time.unscaledDeltaTime);
+                Ui.Report.Tick(Time.unscaledTimeAsDouble);
+            }
+            if (Ui != null && Ui.Report.IsOpen)
+            {
+                // bug_report.gd:235-238: menu / cancel close it (the category list first)
+                if (esc || (gp != null && gp.buttonEast.wasPressedThisFrame))
+                {
+                    if (Ui.Report.ListOpen) Ui.Report.Pick(Ui.Report.Selected);
+                    else Ui.Report.Close();
+                }
+                UiTick();
+                return;
+            }
+            if (Ui != null && !Ui.Settings.IsOpen && ctl != null && ctl.BugReport.WasPressedThisFrame())
+            {
+                OpenReport();   // (hud.gd:1032-1035 F8)
+                return;
+            }
             if (Ui != null && Ui.Settings.IsOpen)
             {
                 // settings.gd:101-105: Esc / Start / B closes Settings (back to the pause menu), unless a binding is listening
@@ -218,6 +247,8 @@ namespace SmuckoDome.App
         {
             if (Ui == null)
                 return (null, null);
+            if (Ui.Report.IsOpen)
+                return (Ui.Report.Root, UnityEngine.UIElements.UQueryExtensions.Q(Ui.Report.Root, "category"));
             if (Ui.Settings.IsOpen)
                 return (Ui.Settings.Root, Ui.Settings.TabButton(Ui.Settings.Page));
             if (_menu)
@@ -309,7 +340,23 @@ namespace SmuckoDome.App
                     _menu = false;
                     Entry?.Leave();
                     break;
+                case "unstuck":
+                    _menu = false;
+                    Session.Bugs.RequestUnstuck();   // (hud.gd:1047-1051)
+                    break;
+                case "report":
+                    OpenReport();
+                    break;
             }
+        }
+
+        /// <summary>hud.gd:1073-1080 open_bug_report: the window (right after an unstuck, the note on its report).</summary>
+        void OpenReport()
+        {
+            if (Ui == null || Ui.Report.IsOpen)
+                return;
+            _menu = false;
+            Ui.Report.Open(Session.Bugs.Categories(), Session.Bugs.ClientContext(), Session.Bugs.PendingFollowUp());
         }
 
         /// <summary>The pause menu's entries now (hud.gd _set_paused's rules).</summary>
@@ -319,7 +366,8 @@ namespace SmuckoDome.App
             bool practice = Session.State == "play" && SmuckoDome.Game.UI.UiData.B(h.Get("practice", false));
             bool pvote = practice && h.Get("ep", null) is SmuckoDome.Core.Gd.GdDict<string, object?> ep && ep.Count > 0;
             return SmuckoDome.Game.UI.PauseModel.From(Session.ModeId == "lobby", Session.Roster.IAmHost, practice, pvote,
-                SmuckoDome.Game.UI.EndVoteModel.From(Session.LastHud).On);
+                SmuckoDome.Game.UI.EndVoteModel.From(Session.LastHud).On,
+                SmuckoDome.Game.UI.PromptText.KeyOf("bug_report", SmuckoDome.Game.Input.InputDevices.UsingPad));
         }
         SmuckoDome.Game.CardMsg? _cardShown;
 
