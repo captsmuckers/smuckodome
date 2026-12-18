@@ -81,8 +81,7 @@ for m in "${ML[@]}"; do
 	if [[ $started == yes ]]; then
 		ts=$SECONDS; k=1
 		for s in "${SL[@]}"; do
-			wait_for $(( ts + s - SECONDS > 0 ? ts + s - SECONDS : 0 )) false
-			all_have "Results card:" $((n_card + 1)) && break
+			wait_for $(( ts + s - SECONDS > 0 ? ts + s - SECONDS : 0 )) all_have "Results card:" $((n_card + 1)) && break
 			f="$OUT/${m}_$k.png"; [[ -e $f ]] && f="$OUT/${m}_${TAG}_$k.png"
 			import -display :$DN -window root "$f" 2>/dev/null && say "shot $f"
 			k=$((k + 1))
