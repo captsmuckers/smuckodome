@@ -244,6 +244,10 @@ namespace SmuckoDome.App
             RenderSettings.ambientLight = new Color(0.55f, 0.6f, 0.65f);
             s.RigImpl.Cam.clearFlags = CameraClearFlags.SolidColor;
             s.RigImpl.Cam.backgroundColor = new Color(0.55f, 0.75f, 0.95f);
+            // the art style test (--art=A|B|C; --art=0 = the props corner in the normal look; --shot-cam): no-op without them
+            SmuckoDome.Game.World.ArtLook.Setup(s.RigImpl.Cam);
+            SmuckoDome.Game.World.ShotCam.Attach(s.RigImpl.Cam);
+            s.ModeLoaded += SmuckoDome.Game.World.StyleProps.OnMode;
             SmuckoDome.Game.Audio.AudioSystem.Ensure(transform);   // (S-AUD: the one sound player, on a peer that draws)
             var ui = gameObject.AddComponent<ClientUi>();
             ui.Session = s;
