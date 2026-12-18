@@ -447,13 +447,29 @@ namespace SmuckoDome.App
             int gos = FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
             int mats = Resources.FindObjectsOfTypeAll<Material>().Length, meshes = Resources.FindObjectsOfTypeAll<Mesh>().Length;
             int texs = Resources.FindObjectsOfTypeAll<Texture>().Length;
+            GC.Collect();
+            int alive = 0, ves = 0;
+            foreach (var w in ModeRegistry.Made)
+                if (w.Target != null)
+                    alive++;
+            foreach (var doc in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
+                if (doc.rootVisualElement != null)
+                    ves += CountVe(doc.rootVisualElement);
             Roster?.LogLine(string.Format(CultureInfo.InvariantCulture,
-                "perf: {0} frame {1:0.0} ms avg {2:0.0} max, heap {3:0} MB, native {4:0} MB, objects {5}, materials {6}, meshes {7}, textures {8}",
+                "perf: {0} frame {1:0.0} ms avg {2:0.0} max, heap {3:0} MB, native {4:0} MB, objects {5}, materials {6}, meshes {7}, textures {8}, modes alive {9}/{10}, ui elements {11}",
                 Session != null ? Session.ModeId : "-", avg, _perfMax * 1000.0, GC.GetTotalMemory(false) / 1048576.0,
-                UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576.0, gos, mats, meshes, texs));
+                UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576.0, gos, mats, meshes, texs, alive, ModeRegistry.Made.Count, ves));
             _perfFrames = 0;
             _perfMax = 0;
             _perfStart = Time.realtimeSinceStartup;
+        }
+
+        static int CountVe(UnityEngine.UIElements.VisualElement e)
+        {
+            int n = 1;
+            foreach (var c in e.Children())
+                n += CountVe(c);
+            return n;
         }
 
         void Quit(int code)
@@ -524,7 +540,16 @@ namespace SmuckoDome.App
         };
 
         public bool Has(string id) => Modes.ContainsKey(id);
-        public ModeBase Create(string id, GameObject host) => (ModeBase)host.AddComponent(Modes[id]);
+        public ModeBase Create(string id, GameObject host)
+        {
+            var m = (ModeBase)host.AddComponent(Modes[id]);
+            Made.Add(new WeakReference(m));
+            return m;
+        }
+
+        /// <summary>Every mode made (weakly held): AppEntry's --perf-log counts the C# objects still alive after a full GC
+        /// (a mode kept alive by a leftover event handler or a static list).</summary>
+        public static readonly List<WeakReference> Made = new List<WeakReference>();
         public ModeMeta? MetaOf(string id) => id switch
         {
             "sprinkler_jump" => SmuckoDome.Modes.SprinklerJump.SprinklerJumpMode.MetaTable,
