@@ -291,6 +291,18 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Greater(Num(m, "shots"), 10.0);
             Assert.AreEqual(6L, Convert.ToInt64(m.LabM.Get("players", 0L)));
         });
+        /// <summary>The results text of a real match (no lab): the mode makes its own Scoring. Playtest 2026-12-17: it had
+        /// none, so ResultsText threw every tick at the end of the match and the server never sent the card.</summary>
+        [UnityTest]
+        public IEnumerator ResultsText()
+        {
+            using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
+            var m = Load(srv);
+            yield return null;
+            Assert.IsNotNull(m.Scoring);
+            StringAssert.StartsWith("NEIGHBOR SIEGE", m.ResultsText());
+        }
+
         /// <summary>P4-NS-18 siege_bots (Godot: ok; huts built, both towers hit, upgrades bought).</summary>
         [UnityTest] public IEnumerator Bots() => RunLab("siege_bots", 230, m => Assert.IsTrue(Ok(m, "ok"), "an all-bot 3v3 builds, hits both towers, shops"));
     }

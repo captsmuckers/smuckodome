@@ -20,7 +20,7 @@ namespace SmuckoDome.Modes.NeighborSiege
     /// <see cref="SiegeRules"/> / <see cref="SiegeFlags"/> / <see cref="SiegeBots"/>. Two back yards, one tall fence, a brick
     /// TOWER each with 100 HP; the catapult, fort, flight and client halves are the partials (NS-07..12).
     /// </summary>
-    public sealed partial class NeighborSiegeMode : ModeBase
+    public sealed partial class NeighborSiegeMode : ModeBase, IRosterView
     {
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
@@ -84,7 +84,15 @@ namespace SmuckoDome.Modes.NeighborSiege
             CamFocus = Vec3.Zero;
             CamOffset = new Vec3(0, 24, 19);
             PropsPassBarriers = true;   // (Godot's props pass the player-only wall over the fence: every shot flies over it)
+            Scoring = new ModeScoring(this);   // (awards and notes for the results card; ResultsText needs it)
         }
+
+        // ------------------------------------------------------------------ IRosterView (ModeScoring)
+        bool IRosterView.IsBotClient(int pid) => Game.Roster.IsBot(pid);
+        bool IRosterView.InRoster(int pid) => Game.Roster.Players.Has(pid);
+        bool IRosterView.HasBody(int pid) => Game.PlayersByPeer.Has(pid);
+        bool IRosterView.InLab => Lab != "";
+        string IRosterView.NameOf(int pid) => PNameOf(pid);
 
         // ------------------------------------------------------------------ geometry hooks (Core NS-02)
 
