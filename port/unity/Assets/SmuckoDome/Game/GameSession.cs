@@ -264,7 +264,7 @@ namespace SmuckoDome.Game
                     }
                     if (practicing) { }   // practice never ends on the mode's win (no results, no pay); the pre-match ends it
                     else if (State == "play" && ModeId != "lobby" && Mode != null && Mode.IsOver())
-                        ShowCard(ResultsFlow.Finish(this), ResultsFlow.ResultsTime);   // game.gd:386-387 finish_match
+                        FinishMatch();   // game.gd:386-387 finish_match
                     else if (State == "results")
                     {
                         CheckFalls();   // game.gd:389
@@ -513,6 +513,26 @@ namespace SmuckoDome.Game
         public event Action<CardMsg>? CardShown;
 
         /// <summary>game.gd:1161-1165 show_card: results state, the card to everyone, the yard after `secs`.</summary>
+        /// <summary>game.gd:386-387 finish_match. A mode whose results throw would throw again every tick: the match never
+        /// ends and the clients time out (Siege, playtest 2026-12-17). Log it once and go back to the yard instead.</summary>
+        void FinishMatch()
+        {
+            Core.Modes.ResultsCard card;
+            try
+            {
+                card = ResultsFlow.Finish(this);
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                _roster.LogLine("Results failed (" + e.GetType().Name + "): back to the yard");
+                State = "results";
+                _resultsT = 0.0;
+                return;
+            }
+            ShowCard(card, ResultsFlow.ResultsTime);
+        }
+
         void ShowCard(Core.Modes.ResultsCard card, double secs)
         {
             State = "results";

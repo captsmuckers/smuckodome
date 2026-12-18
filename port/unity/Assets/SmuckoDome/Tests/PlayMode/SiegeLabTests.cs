@@ -303,6 +303,25 @@ namespace SmuckoDome.Tests.PlayMode
             StringAssert.StartsWith("NEIGHBOR SIEGE", m.ResultsText());
         }
 
+        /// <summary>GameSession.FinishMatch: a mode whose results throw logs it once and the server goes back to the yard
+        /// (before, it threw every tick and every client timed out).</summary>
+        [UnityTest]
+        public IEnumerator ResultsThrowGoesToTheYard()
+        {
+            using var srv = SessionPeer.Server(Port, dedicated: false, modes: new ModeRegistry());
+            var m = Load(srv);
+            var gs = srv.Session;
+            m.Scoring = null!;
+            m.S.Winner = 1;
+            LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("NullReferenceException"));
+            for (int i = 0; i < 20 && gs.ModeId != "lobby"; i++)
+            {
+                gs.Tick();
+                yield return null;
+            }
+            Assert.AreEqual("lobby", gs.ModeId);
+        }
+
         /// <summary>P4-NS-18 siege_bots (Godot: ok; huts built, both towers hit, upgrades bought).</summary>
         [UnityTest] public IEnumerator Bots() => RunLab("siege_bots", 230, m => Assert.IsTrue(Ok(m, "ok"), "an all-bot 3v3 builds, hits both towers, shops"));
     }
