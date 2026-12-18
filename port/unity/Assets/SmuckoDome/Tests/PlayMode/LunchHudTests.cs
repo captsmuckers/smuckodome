@@ -1,3 +1,4 @@
+using SmuckoDome.Core.Net;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -73,6 +74,50 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.IsFalse(LunchHudModel.Covered(rects, 110f, 560f));
         }
 
+        /// <summary>lunch_ui.gd 1222-1283: which held key aims (F, then Q / E / R; E only off a world button; none with Ctrl)
+        /// and each aim's shape: a line r long ahead, a spot disc where the camera ray meets the ground (at most r away) in a
+        /// range ring, an area ring; Godot's key chips from the actions (hud.key_of).</summary>
+        [Test]
+        public void AimAndKeys()
+        {
+            Assert.AreEqual(3, LunchLooks.HeldSlot(true, Buttons.Rotate, "", false), "F first");
+            Assert.AreEqual(0, LunchLooks.HeldSlot(false, Buttons.Rotate | Buttons.Use, "", false));
+            Assert.AreEqual(1, LunchLooks.HeldSlot(false, Buttons.Use, "", false));
+            Assert.AreEqual(-1, LunchLooks.HeldSlot(false, Buttons.Use, "m|chest", false), "E on a world button presses it");
+            Assert.AreEqual(2, LunchLooks.HeldSlot(false, Buttons.Reload, "", false));
+            Assert.AreEqual(-1, LunchLooks.HeldSlot(true, Buttons.None, "", true), "Ctrl: learning, no aim");
+            LunchAbility? line = null, spot = null, area = null;
+            foreach (var h in LunchHeroes.HEROES)
+                for (int k = 0; k < 4; k++)
+                {
+                    var a = LunchHeroes.AbOf(h, k);
+                    if (a.Aim == "line" && line == null) line = a;
+                    else if (a.Aim == "spot" && spot == null) spot = a;
+                    else if (a.Aim != "line" && a.Aim != "spot" && (a.Ar ?? a.R) > 0.1 && area == null) area = a;
+                }
+            var pos = new System.Numerics.Vector3(2, 0, 3);
+            var l = LunchLooks.Indicator(line!, pos, new System.Numerics.Vector3(2, 5, 13), new System.Numerics.Vector3(0, -0.2f, -1));
+            Assert.AreEqual("line", l.Kind);
+            Assert.AreEqual(3f - (float)line!.R * 0.5f, l.At.Z, 1e-3f, "centred half its length ahead (Godot -z ahead)");
+            Assert.AreEqual(line.R < 10 ? 1.0f : 0.6f, l.R, 1e-5f);
+            var sp = LunchLooks.Indicator(spot!, pos, new System.Numerics.Vector3(2, 10, 13), System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(0, -1, -1)));
+            Assert.AreEqual("spot", sp.Kind);
+            Assert.AreEqual(Math.Max(3f - (float)spot!.R, 3f), sp.At.Z, 1e-3f, "where the ray meets the ground (z 3), within the range");
+            Assert.AreEqual((float)spot.R, sp.Range, 1e-5f, "the range ring");
+            var far = LunchLooks.Indicator(spot, pos, new System.Numerics.Vector3(2, 1, 13), new System.Numerics.Vector3(0, 0, -1));
+            Assert.AreEqual(3f - (float)spot.R, far.At.Z, 1e-3f, "looking level: the full range ahead");
+            var ar = LunchLooks.Indicator(area!, pos, pos + new System.Numerics.Vector3(0, 5, 5), new System.Numerics.Vector3(0, -0.5f, -1));
+            Assert.AreEqual("area", ar.Kind);
+            Assert.AreEqual((float)(area!.Ar ?? area.R), ar.Range, 1e-5f);
+            Assert.AreEqual(new[] { "Q", "E", "R", "F" }, new[] { LunchHudModel.KbKey(0), LunchHudModel.KbKey(1), LunchHudModel.KbKey(2), LunchHudModel.KbKey(3) },
+                "the chips from the actions' keys");
+            Assert.AreEqual("RMB", LunchHudModel.Cap("Right click"));
+            Assert.AreEqual("LMB", LunchHudModel.Cap("Left click"));
+            Assert.AreEqual("Escap", LunchHudModel.Cap("Escape"), "cut to 5");
+            Assert.AreEqual("10/[20]/30", LunchHudModel.Ranks(new[] { 10.0, 20.0, 30.0 }, 2));
+            Assert.AreEqual("[1.5]/2", LunchHudModel.Ranks(new[] { 1.5, 2.0 }, 1));
+        }
+
         [UnityTest]
         public IEnumerator ClientSeesTheHud()
         {
@@ -100,7 +145,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.IsNotNull(cl.HudView, "a window that draws has the HUD");
                 var mp = new ModePanels();
                 mp.Mount(cl);
-                Assert.AreEqual(14, mp.Mounted.Count, "the Lunch Wars panels");
+                Assert.AreEqual(15, mp.Mounted.Count, "the Lunch Wars panels (+ the tooltip)");
                 int team = sm.R.Teams.Get(pid, -1);
                 // the pick
                 var m = cl.HudView!.Rebuild();
@@ -182,6 +227,89 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual("✓", shop.Q("cell_candy").Q<Label>("owned").text, "the candy she holds");
                 Assert.IsTrue(mp.TryClose(), "Esc");
                 Assert.IsFalse(cl.Shop.Open);
+                // tooltips (lunch_ui.gd _tip_tick, head and numbers): an ability, her candy slot, a shop cell; only with the mouse free
+                var hud = cl.HudView;
+                hud.HoverTip = "ab:0";
+                var ab0 = LunchHeroes.AbOf(hero, 0);
+                var tc = hud.TipNow(true)!;
+                Assert.AreEqual(ab0.Name, tc.Head);
+                StringAssert.StartsWith("[Q]  RANK ", tc.Sub, "the key and rank");
+                StringAssert.StartsWith("POWER ", tc.Chips);
+                StringAssert.Contains(ab0.En + " ENERGY", tc.Chips);
+                Assert.IsNull(hud.TipNow(false), "the mouse captured: no tip");
+                hud.HoverTip = "it:0";
+                tc = hud.TipNow(true)!;
+                StringAssert.StartsWith(LunchItems.Items["candy"].Name + "   $" + LunchItems.Total("candy"), tc.Head);
+                StringAssert.Contains("[1]  SELL $" + (long)(LunchItems.Total("candy") * LunchItems.SellBack), tc.Extra, "its sell price");
+                hud.HoverTip = "it:5";
+                Assert.IsNull(hud.TipNow(true), "an empty slot");
+                hud.HoverTip = "shop:juice";
+                tc = hud.TipNow(true)!;
+                Assert.AreEqual("juice", tc.Icon);
+                hud.Tip = tc;
+                mp.Tick(true);
+                Assert.IsTrue(mp.IsShown("lw.tip"), "the tip card shows");
+                Assert.AreEqual(tc.Head, Txt(mp.Element("lw.tip")!, "head"));
+                hud.Tip = null;
+                M["tip"] = tc.Head + " | " + tc.Sub;
+                // the controller (lunch_ui.gd _pad_button): the shop's highlight, rows, onto her slots, R3 sells / buys, L3 closes
+                int n = LunchItems.Order.Length;
+                cl.Shop.Open = true;
+                cl.Shop.Pad = 0;
+                hud.PadButton("right", false);
+                Assert.AreEqual(1, cl.Shop.Pad);
+                Assert.AreEqual("shop:" + LunchItems.Order[1], hud.HoverTip, "the tip follows the highlight");
+                hud.PadButton("left", false);
+                hud.PadButton("left", false);
+                Assert.AreEqual(n - 1, cl.Shop.Pad, "wraps round the shop");
+                int shopRows = LunchItems.ShopRows.Length;
+                cl.Shop.Pad = LunchShopModel.CellAt(shopRows - 1, 2);
+                hud.PadButton("down", false);
+                Assert.AreEqual(n + 2, cl.Shop.Pad, "below the last row: her slots");
+                Assert.AreEqual("it:2", hud.HoverTip);
+                Assert.AreEqual(2, hud.PadSlot);
+                hud.PadButton("left", false);
+                hud.PadButton("left", false);
+                hud.PadButton("left", false);
+                Assert.AreEqual(n + LunchItems.Slots - 1, cl.Shop.Pad, "wraps round her slots");
+                hud.PadButton("up", false);
+                Assert.AreEqual(LunchShopModel.CellAt(shopRows - 1, LunchItems.Slots - 1), cl.Shop.Pad, "back up onto the last row");
+                cl.Shop.Pad = n;
+                hud.Asked.Clear();
+                hud.PadButton("r3", false);
+                Assert.AreEqual((5, 0), hud.Asked[0], "R3 on her slot sells it");
+                cl.Shop.Pad = 3;
+                hud.PadButton("r3", false);
+                Assert.AreEqual(LunchShopModel.Buy(LunchItems.Order[3]), hud.Asked[1], "R3 on a cell buys it");
+                hud.PadButton("l3", false);
+                Assert.IsFalse(cl.Shop.Open, "L3 closes the shop");
+                hud.PadSlot = 0;
+                hud.PadButton("right", false);
+                Assert.AreEqual(1, hud.PadSlot, "outside the shop: D-pad right picks the next slot");
+                hud.PadButton("left", false);
+                Assert.AreEqual(1, hud.PadSlot, "D-pad left outside the shop is push-to-talk's");
+                hud.PadButton("r3", false);
+                Assert.AreEqual((2, 1), hud.Asked[2], "R3 uses the picked slot");
+                hud.PadButton("up", false);
+                Assert.AreEqual(3, hud.Asked.Count, "D-pad up outside the shop is the camera's");
+                // the hero look on her body (lunch_ui.gd _looks_tick / _dress)
+                var tmp = new GameObject("count");
+                int wantParts = LunchLooks.Dress(tmp.transform, hero.Id);
+                UnityEngine.Object.DestroyImmediate(tmp);
+                yield return srv.UntilTicks(() => hud.Looks != null && hud.Looks.PartsOn.ContainsKey(pid), 5, "her hero's look");
+                Assert.AreEqual(wantParts, hud.Looks!.PartsOn[pid], hero.Id + "'s props on her body");
+                var body = (SmuckoDome.Game.Entities.PlayerBody)ivy.Session.PlayersByPeer[pid];
+                Assert.IsNotNull(body.transform.Find("HeroLook"), "under her body");
+                // a different hero on her row (a re-pick): the old look goes, one look stays
+                cl.R.Cs!.Kids[pid].H = (hi + 1) % LunchHeroes.HEROES.Length;
+                hud.Looks.LooksTick();
+                yield return null;
+                int looks = 0;
+                foreach (Transform ch in body.transform)
+                    if (ch.name == "HeroLook")
+                        looks++;
+                Assert.AreEqual(1, looks, "one look at a time");
+                M["look_parts"] = (long)wantParts;
                 // a KO relay: a row in her feed
                 ((ILunchEngine)sm).Feed("ko", "Bot A", 1, "Bot B", 2, 0);
                 yield return srv.UntilTicks(() => cl.FeedRows.Rows.Count >= 1, 5, "the feed row");

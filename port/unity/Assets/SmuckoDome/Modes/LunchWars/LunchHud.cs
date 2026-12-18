@@ -85,7 +85,7 @@ namespace SmuckoDome.Modes.LunchWars
                 return M.R != null ? M.R.PnameOf(pid) : "";
             }
             Model = LunchHudModel.Build(M.R?.Cs, M.Game.Net.MyId, w, SmuckoDome.Game.Input.InputDevices.UsingPad, hover,
-                0, false, NameOf);
+                PadSlot, false, NameOf);
             if (M.Shop.Open && M.R?.Cs != null)
                 M.Shop.Refresh(M.R.Cs, M.Game.Net.MyId, SmuckoDome.Game.Input.InputDevices.UsingPad);
             Version++;
@@ -96,6 +96,7 @@ namespace SmuckoDome.Modes.LunchWars
 
         void Update()
         {
+            Tip = TipNow(M.CursorMode);   // (lunch_ui.gd _tip_tick: m.cursor_mode = the shop open or Alt)
             _t -= Time.unscaledDeltaTime;
             if (_t <= 0.0)
             {
@@ -106,7 +107,14 @@ namespace SmuckoDome.Modes.LunchWars
             if (ShotShop && Playing && !M.Shop.Open && M.R?.Cs != null && !M.R.Cs.Pick)
                 M.Shop.Open = true;
             M.CursorMode = Playing && (M.Shop.Open || _alt);
+            Looks ??= new LunchLooks(M);
+            if (_t >= 0.099)
+                Looks.LooksTick();   // (lunch_ui.gd _looks_tick, with the model: 10 a second)
+            Looks.IndicatorTick(_fHeld, Playing);
         }
+
+        /// <summary>The aim indicators and hero looks (LunchLooks.cs, lunch_ui.gd 1197-1390).</summary>
+        public LunchLooks? Looks;
 
         // ------------------------------------------------------------------ keys (lunch_ui.gd 979-1030)
 
@@ -147,6 +155,124 @@ namespace SmuckoDome.Modes.LunchWars
             for (int i = 0; i < digits.Length; i++)
                 if (digits[i].wasPressedThisFrame)
                     Act(2, i);
+            var g = Gamepad.current;
+            if (g != null)
+            {
+                bool lb = g.leftShoulder.isPressed;   // (Godot's "sprint" on a pad)
+                if (g.dpad.left.wasPressedThisFrame) PadButton("left", lb);
+                if (g.dpad.right.wasPressedThisFrame) PadButton("right", lb);
+                if (g.dpad.up.wasPressedThisFrame) PadButton("up", lb);
+                if (g.dpad.down.wasPressedThisFrame) PadButton("down", lb);
+                if (g.rightStickButton.wasPressedThisFrame) PadButton("r3", lb);
+                if (g.leftStickButton.wasPressedThisFrame) PadButton("l3", lb);
+            }
+        }
+
+        // ------------------------------------------------------------------ the controller (lunch_ui.gd 1036-1148 _pad_button)
+
+        /// <summary>The item slot the D-pad picked (R3 uses it).</summary>
+        public int PadSlot;
+
+        static int Posmod(int a, int n) => ((a % n) + n) % n;
+
+        /// <summary>lunch_ui.gd:1036-1110 _pad_button for the shop and slots (the abilities and Y are the mode's input bits):
+        /// D-pad left / right walk the shop's row, your slots in the shop, or the picked slot outside it (right only: left is
+        /// push-to-talk); D-pad up / down change shop rows and drop from the last row onto your slots; R3 buys / sells the
+        /// highlighted cell, else uses the picked slot (LB + R3 pings); L3 closes the shop, opens it at home, else recalls.</summary>
+        public void PadButton(string b, bool lb)
+        {
+            int n = LunchItems.Order.Length, slots = LunchItems.Slots;
+            var sh = M.Shop;
+            switch (b)
+            {
+                case "left":
+                case "right":
+                {
+                    int d = b == "left" ? -1 : 1;
+                    if (sh.Open && sh.Pad >= n)
+                    {
+                        sh.Pad = n + Posmod(sh.Pad - n + d, slots);
+                        PadHover();
+                    }
+                    else if (sh.Open)
+                    {
+                        sh.Pad = Posmod(sh.Pad + d, n);
+                        PadHover();
+                    }
+                    else if (b == "right")
+                        PadSlot = Posmod(PadSlot + 1, slots);
+                    break;
+                }
+                case "up":
+                case "down":
+                {
+                    if (!sh.Open)
+                        return;   // (the camera zoom keeps these outside the shop)
+                    bool up = b == "up";
+                    int rows = LunchItems.ShopRows.Length;
+                    if (sh.Pad >= n)
+                    {
+                        if (up)
+                            sh.Pad = LunchShopModel.CellAt(rows - 1, sh.Pad - n);
+                    }
+                    else
+                    {
+                        var rc = LunchShopModel.Rc(sh.Pad);
+                        if (up)
+                            sh.Pad = LunchShopModel.CellAt(Math.Max(0, rc.Row - 1), rc.Col);
+                        else if (rc.Row + 1 < rows)
+                            sh.Pad = LunchShopModel.CellAt(rc.Row + 1, rc.Col);
+                        else
+                            sh.Pad = n + Math.Min(rc.Col, slots - 1);   // (below the last row: your slots)
+                    }
+                    PadHover();
+                    break;
+                }
+                case "r3":
+                    if (!sh.Open && lb)
+                        M.WorldFx?.PingAtCrosshair();
+                    else if (sh.Open && sh.Pad >= n)
+                    {
+                        Asked.Add(LunchShopModel.Sell(sh.Pad - n));
+                        M.ShopSell(sh.Pad - n);
+                    }
+                    else if (sh.Open)
+                    {
+                        Asked.Add(LunchShopModel.Buy(LunchItems.Order[sh.Pad]));
+                        M.ShopBuy(LunchItems.Order[sh.Pad]);
+                    }
+                    else
+                        Act(2, PadSlot);
+                    break;
+                case "l3":
+                {
+                    var cs = M.R?.Cs;
+                    int me = M.Game.Net.MyId;
+                    if (sh.Open)
+                        sh.Open = false;
+                    else if (cs?.Me != null && cs.Me.Home == 1 && cs.Nap.Get(me, 0L) <= 0)
+                    {
+                        sh.Open = true;
+                        PadHover();
+                    }
+                    else
+                        Act(3);
+                    break;
+                }
+            }
+        }
+
+        /// <summary>lunch_ui.gd:1141-1148 _pad_hover: the shop highlight -&gt; the tooltip (a cell, or your slot and its sell price).</summary>
+        void PadHover()
+        {
+            int n = LunchItems.Order.Length;
+            if (M.Shop.Pad >= n)
+            {
+                PadSlot = M.Shop.Pad - n;
+                HoverTip = "it:" + PadSlot;
+            }
+            else
+                HoverTip = "shop:" + LunchItems.Order[M.Shop.Pad];
         }
 
         /// <summary>(the aim indicator) F is held.</summary>
@@ -293,6 +419,79 @@ namespace SmuckoDome.Modes.LunchWars
             nameLbl.text = t != null ? "" : name;
         }
 
+        // ------------------------------------------------------------------ tooltips (lunch_ui.gd 391-392, 449-450, 722-741, 1966-2000)
+
+        /// <summary>What the mouse is over: "ab:k", "it:k", "shop:key" or "".</summary>
+        public string HoverTip = "";
+        /// <summary>The tooltip card shown now (null: none). Only while the mouse is free (the cursor's out, Alt or the shop).</summary>
+        public LunchHudModel.TipCard? Tip;
+        VisualElement? _tipCard, _tipIcon;
+        Label? _tipHead, _tipSub, _tipChips, _tipExtra;
+
+        void HoverKey(VisualElement e, string key)
+        {
+            e.RegisterCallback<PointerEnterEvent>(_ => HoverTip = key);
+            e.RegisterCallback<PointerLeaveEvent>(_ => { if (HoverTip == key) HoverTip = ""; });
+        }
+
+        /// <summary>lunch_ui.gd _tip_tick's gate + card: the mouse is free and over something with a tip.</summary>
+        public LunchHudModel.TipCard? TipNow(bool mouseFree) =>
+            mouseFree ? LunchHudModel.TipFor(M.R?.Cs, M.Game.Net.MyId, HoverTip, SmuckoDome.Game.Input.InputDevices.UsingPad, M.Shop.Open) : null;
+
+        VisualElement MakeTip()
+        {
+            var root = Ig(new VisualElement());
+            _tipCard = Card(new Color(0.06f, 0.05f, 0.1f, 0.95f), new Color(1, 0.85f, 0.3f, 0.85f), 2, 10, 12, 8, "tip");
+            _tipCard.style.position = Position.Absolute;
+            _tipCard.style.maxWidth = 380;
+            var head = Row(8);
+            head.style.alignItems = Align.Center;
+            _tipIcon = Ig(new VisualElement { name = "icon" });
+            _tipIcon.style.width = _tipIcon.style.height = 48;
+            _tipIcon.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+            head.Add(_tipIcon);
+            var hv = Col();
+            _tipHead = Lbl(17, Gold, true, 5, "head");
+            _tipSub = Lbl(12, new Color(1, 1, 1, 0.65f), true, 3, "sub");
+            hv.Add(_tipHead);
+            hv.Add(_tipSub);
+            head.Add(hv);
+            _tipCard.Add(head);
+            _tipChips = Lbl(13, C(LunchHudModel.MONEY_GREEN), true, 4, "chips");
+            _tipChips.style.whiteSpace = WhiteSpace.Normal;
+            _tipCard.Add(_tipChips);
+            _tipExtra = Lbl(12, new Color(1, 1, 1, 0.8f), true, 3, "extra");
+            _tipCard.Add(_tipExtra);
+            root.Add(_tipCard);
+            return root;
+        }
+
+        void PaintTip(VisualElement root)
+        {
+            var t = Tip;
+            if (t == null || _tipCard == null)
+                return;
+            var tex = Icon(t.Icon);
+            _tipIcon!.style.backgroundImage = tex != null ? new StyleBackground(tex) : new StyleBackground(StyleKeyword.None);
+            _tipIcon.style.display = tex != null ? DisplayStyle.Flex : DisplayStyle.None;
+            _tipHead!.text = t.Head;
+            _tipSub!.text = t.Sub;
+            _tipChips!.text = t.Chips;
+            _tipExtra!.text = t.Extra;
+            _tipExtra.style.display = t.Extra != "" ? DisplayStyle.Flex : DisplayStyle.None;
+            // lunch_ui.gd:1998-2000: right of the mouse, its bottom 12 px over it, kept on screen
+            var mouse = Mouse.current;
+            if (mouse == null || root.panel == null)
+                return;
+            var sp = mouse.position.ReadValue();
+            var mp = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(sp.x, Screen.height - sp.y)) - root.worldBound.position;
+            var vs = root.worldBound.size;
+            float w = _tipCard.resolvedStyle.width, h = _tipCard.resolvedStyle.height;
+            if (float.IsNaN(w)) w = h = 0f;
+            _tipCard.style.left = Mathf.Clamp(mp.x + 18f, 4f, Mathf.Max(4f, vs.x - w - 4f));
+            _tipCard.style.top = Mathf.Clamp(mp.y - h - 12f, 4f, Mathf.Max(4f, vs.y - h - 4f));
+        }
+
         static VisualElement IconBox(float inset)
         {
             var e = Ig(new VisualElement { name = "icon" });
@@ -334,6 +533,7 @@ namespace SmuckoDome.Modes.LunchWars
                     Shown = () => On() && Model!.Card != null },
                 new ModeHudPanel { Id = "lw.shop", At = new HudAnchor(0.5f, 0.5f, 0.5f, 0.5f, -330, -230, 330, 120), Make = MakeShop, Paint = PaintShop, Model = () => M.Shop,
                     Shown = () => On() && M.Shop.Open, Close = () => M.Shop.Open = false },
+                new ModeHudPanel { Id = "lw.tip", At = HudAnchor.Full, Make = MakeTip, Paint = PaintTip, Model = () => Tip, Shown = () => Tip != null },
                 new ModeHudPanel { Id = "lw.board", At = HudAnchor.Full, Make = MakeBoard, Paint = PaintBoard, Model = () => Model?.Board, TakesTab = true,
                     Shown = () => Model != null && Model.BoardOk && (ForceBoard || (Keyboard.current != null && Keyboard.current.tabKey.isPressed && Application.isFocused)) },
             };
@@ -769,6 +969,7 @@ namespace SmuckoDome.Modes.LunchWars
                 v.Sq = Box(62, 62, new Color(0.2f, 0.18f, 0.3f), new Color(1, 1, 1, 0.35f), 3, 12, "sq");
                 v.Sq.pickingMode = PickingMode.Position;
                 v.Sq.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) Act(1, slot); });   // (a click learns it when you can)
+                HoverKey(v.Sq, "ab:" + slot);
                 v.Icon = IconBox(3);
                 v.Sq.Add(v.Icon);
                 v.Name = Centred(Lbl(10, Color.white, true, 4, "name"));
@@ -826,6 +1027,7 @@ namespace SmuckoDome.Modes.LunchWars
                     if (ev.button == 1 && M.Shop.Open) M.ShopSell(slot);   // (right click on your slot in the shop: sell)
                     else if (ev.button == 0) Act(2, slot);
                 });
+                HoverKey(v.Sq, "it:" + slot);
                 v.Icon = IconBox(2);
                 v.Sq.Add(v.Icon);
                 v.Name = Centred(Lbl(8, Color.white, true, 3, "name"));
@@ -1216,6 +1418,7 @@ namespace SmuckoDome.Modes.LunchWars
                 var c = Gap(Box(70, 92, new Color(1, 1, 1, 0.06f), new Color(1, 1, 1, 0.15f), 2, 10, "cell_" + key), 6);
                 c.pickingMode = PickingMode.Position;
                 c.RegisterCallback<PointerDownEvent>(ev => { if (ev.button == 0) M.ShopBuy(key); });
+                HoverKey(c, "shop:" + key);
                 var ic = Ig(new VisualElement { name = "icon" });
                 At(ic, 6, 4, 54, 54);
                 ic.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);

@@ -28,7 +28,15 @@ namespace SmuckoDome.Modes.LunchWars
         public static readonly Rgba ENERGY_C = new Rgba(0.35f, 0.7f, 1.0f);
         static readonly Rgba HpGreen = new Rgba(0.3f, 0.8f, 0.35f), HpRed = new Rgba(1.0f, 0.35f, 0.25f), Grey = new Rgba(0.5f, 0.5f, 0.55f);
         static readonly string[] PadKeys = { "LT", "X", "B", "Y" };
-        static readonly string[] KbKeys = { "Q", "E", "R", "F" };
+        /// <summary>lunch_ui.gd:38 AB_KEYS: the actions behind the first three ability keys (the fourth is the raw F).</summary>
+        public static readonly string[] AbKeys = { "rotate", "use", "reload", "" };
+
+        /// <summary>lunch_ui.gd:1776-1781 _cap: RMB / LMB, else the key's name cut to 5.</summary>
+        public static string Cap(string t) => t.StartsWith("Right", StringComparison.Ordinal) ? "RMB" : t.StartsWith("Left", StringComparison.Ordinal) ? "LMB" : (t.Length > 5 ? t.Substring(0, 5) : t);
+
+        /// <summary>lunch_ui.gd:1690: ability k's key on the keyboard, from the action's binding (hud.key_of: follows
+        /// Settings > Controls once rebinding lands), F for the fourth.</summary>
+        public static string KbKey(int k) => k < 3 ? Cap(SmuckoDome.Game.UI.PromptText.KeyOf(AbKeys[k], false)) : "F";
         /// <summary>lunch_ui.gd MAP / MAP_SIZE: the field (x -55..55, z -21..15) on a 300 x 102 card.</summary>
         public const float MAP_X = -55f, MAP_Z = -21f, MAP_W = 110f, MAP_H = 36f, MAP_PX_W = 300f, MAP_PX_H = 102f;
         public const double VISION_KID = 12.0, VISION_TOY = 8.0, VISION_TOWER = 10.0, VISION_PET = 15.0;
@@ -159,6 +167,95 @@ namespace SmuckoDome.Modes.LunchWars
 
         /// <summary>The whole HUD for kid `me` (lunch_ui.gd _ui_tick, _bottom, _mates_tick, _draw_top, _draw_map,
         /// _pick_card_tick, _board_tick). hover: the world button under your crosshair ("m|pick.T.HI" shows that hero's card).</summary>
+        // ------------------------------------------------------------------ tooltips (lunch_ui.gd 1966-2036, head and numbers)
+
+        /// <summary>A tooltip card: the icon, the head, the sub line, the number chips and one more line of numbers (the
+        /// owner rule cuts Godot's body text; the SELL price and an item's ACTIVE name / cooldown stay).</summary>
+        public sealed class TipCard
+        {
+            public string Icon = "", Head = "", Sub = "", Chips = "", Extra = "";
+        }
+
+        /// <summary>lunch_ui.gd:2003-2008 _ranks: each rank's value, mine in brackets ("10/[20]/30").</summary>
+        public static string Ranks(double[] v, int r)
+        {
+            var o = new List<string>();
+            for (int i = 0; i < v.Length; i++)
+            {
+                string s = v[i] == Math.Floor(v[i]) ? ((long)v[i]).ToString() : GdFormat.Str(Math.Round(v[i] / 0.1) * 0.1);
+                o.Add(i == r - 1 ? "[" + s + "]" : s);
+            }
+            return string.Join("/", o);
+        }
+
+        /// <summary>lunch_ui.gd:2011-2029 _item_tip (the head, the recipe or PART / a stack, the stat chips; the active's name
+        /// and cooldown instead of its tip text, then extra).</summary>
+        public static TipCard ItemTip(string key, string extra)
+        {
+            var itd = LunchItems.Items[key];
+            var t = new TipCard { Icon = key, Head = itd.Name + "   $" + LunchItems.Total(key) };
+            if (itd.Parts.Length > 0)
+            {
+                var names = new List<string>();
+                foreach (var pk in itd.Parts)
+                    names.Add(LunchItems.Items[pk].Name);
+                t.Sub = string.Join(" + ", names) + "  +  $" + itd.Fee;
+            }
+            else
+                t.Sub = itd.Stack <= 0 ? "PART" : "x" + itd.Stack + " A STACK";
+            t.Chips = string.Join("   ", LunchItems.Chips(key));
+            var lines = new List<string>();
+            if (itd.Active != null)
+                lines.Add("ACTIVE " + itd.Active.Name + " (" + (long)itd.Active.Cd + " s)");
+            if (extra != "")
+                lines.Add(extra);
+            t.Extra = string.Join("\n", lines);
+            return t;
+        }
+
+        /// <summary>lunch_ui.gd:1966-2000 _tip_tick's card for a hover key: "ab:k" (my ability k: name, key, rank, signature /
+        /// ultimate, power / cooldown per rank, energy, reach), "it:k" (my item slot k: the item and its sell price), "shop:key"
+        /// (a shop cell). Null: nothing to say.</summary>
+        public static TipCard? TipFor(LunchCs? cs, int me, string hover, bool pad, bool shopOpen)
+        {
+            if (cs == null || hover == "")
+                return null;
+            var parts = hover.Split(':');
+            var kd = cs.Kids.TryGetValue(me, out var k0) ? k0 : new LunchCsKid();
+            var mine = cs.Me ?? new LunchCsMe();
+            switch (parts[0])
+            {
+                case "ab":
+                {
+                    if (kd.H < 0 || parts.Length < 2)
+                        return null;
+                    var hero = LunchHeroes.HEROES[kd.H];
+                    int k = int.Parse(parts[1]);
+                    var ab = LunchHeroes.AbOf(hero, k);
+                    int r = mine.Rk[k];
+                    string tag = LunchHeroes.SLOTS[k] == hero.Sig ? "  ·  SIGNATURE (LV 3)" : (k == 3 ? "  ·  ULTIMATE (LV 6/11/15)" : "");
+                    return new TipCard
+                    {
+                        Icon = ab.Icon, Head = ab.Name, Sub = "[" + KbKey(k) + "]  RANK " + r + "/" + (k == 3 ? 3 : 4) + tag,
+                        Chips = "POWER " + Ranks(ab.Pow, r) + "   ·   CD " + Ranks(ab.Cd, r) + " s   ·   " + ab.En + " ENERGY" + (ab.R > 0.0 ? "   ·   " + (long)ab.R + " m" : ""),
+                    };
+                }
+                case "it":
+                {
+                    if (parts.Length < 2)
+                        return null;
+                    int k2 = int.Parse(parts[1]);
+                    if (k2 >= kd.It.Length || kd.It[k2] <= 0)
+                        return null;
+                    string key = LunchItems.Order[kd.It[k2] - 1];
+                    return ItemTip(key, "[" + (pad && shopOpen ? "R3" : (k2 + 1).ToString()) + "]  SELL $" + (long)(LunchItems.Total(key) * LunchItems.SellBack));
+                }
+                case "shop":
+                    return parts.Length > 1 && LunchItems.Items.Has(parts[1]) ? ItemTip(parts[1], "") : null;
+            }
+            return null;
+        }
+
         public static LunchHudModel Build(LunchCs? cs, int me, World w, bool pad, string hover, int padSlot = 0, bool practice = false, Func<int, string>? nameOf = null)
         {
             var m = new LunchHudModel { Me = me };
@@ -221,7 +318,7 @@ namespace SmuckoDome.Modes.LunchWars
             {
                 var ab = LunchHeroes.AbOf(h, k);
                 string tag = LunchHeroes.SLOTS[k] == h.Sig ? "  (SIGNATURE)" : (k == 3 ? "  (ULTIMATE)" : "");
-                c.Rows.Add((ab.Icon, "[" + KbKeys[k] + "] " + ab.Name + tag));
+                c.Rows.Add((ab.Icon, "[" + KbKey(k) + "] " + ab.Name + tag));
             }
             return c;
         }
@@ -270,7 +367,7 @@ namespace SmuckoDome.Modes.LunchWars
                 int r = mine.Rk[k];
                 a.Icon = ab.Icon;
                 a.Name = ab.Name;
-                a.Key = pad ? (k == 3 && practice ? "UP" : PadKeys[k]) : KbKeys[k];
+                a.Key = pad ? (k == 3 && practice ? "UP" : PadKeys[k]) : KbKey(k);
                 double cd = Math.Max(0.0, mine.Rd[k] - cs.Clk);
                 double full = ab.Cd.Length > 0 ? ab.Cd[Math.Clamp(r - 1, 0, ab.Cd.Length - 1)] : 1.0;
                 a.CdFrac = r > 0 ? Math.Clamp(cd / Math.Max(1.0, full), 0.0, 1.0) : 0.0;
