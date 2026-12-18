@@ -279,6 +279,10 @@ namespace SmuckoDome.App.Lobby
         /// <summary>The lobby is going away (a match loads): the casino's teardown pays every bet back.</summary>
         public void Shutdown()
         {
+            // (a match that starts while this window is down in SMUCKO'S: put back the yard's ambient and sun, the orbit
+            // camera, the vision; LeaveLocal does it on the stairs. Without it the next mode stayed dark: playtest 2026-12-17)
+            if (Casino != null && SmuckoDome.Game.World.Build.Draws)
+                Casino.ClientLeave();
             if (Casino != null && G.Net.IsServer)
             {
                 var c = Casino;
