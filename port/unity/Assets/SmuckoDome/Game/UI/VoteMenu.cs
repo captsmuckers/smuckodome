@@ -91,7 +91,7 @@ namespace SmuckoDome.Game.UI
             body.style.marginTop = 10;
             body.style.alignItems = Align.Stretch;
             Root.Add(body);
-            var scroll = new ScrollView(ScrollViewMode.Vertical) { name = "grid_scroll" };
+            var scroll = new ScrollView(ScrollViewMode.Vertical) { name = "grid_scroll", horizontalScrollerVisibility = ScrollerVisibility.Hidden };
             scroll.style.flexGrow = 1;
             body.Add(scroll);
             _votedBox = new VisualElement { name = "voted_box" };

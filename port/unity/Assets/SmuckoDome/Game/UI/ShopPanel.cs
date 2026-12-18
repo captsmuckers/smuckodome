@@ -64,7 +64,7 @@ namespace SmuckoDome.Game.UI
             _msg.style.whiteSpace = WhiteSpace.Normal;
             _msg.style.marginTop = 10;
 
-            var sc = new ScrollView(ScrollViewMode.Vertical);
+            var sc = new ScrollView(ScrollViewMode.Vertical) { name = "grid_scroll", horizontalScrollerVisibility = ScrollerVisibility.Hidden };
             sc.style.flexGrow = 1;
             sc.style.marginTop = 10;
             panel.Add(sc);

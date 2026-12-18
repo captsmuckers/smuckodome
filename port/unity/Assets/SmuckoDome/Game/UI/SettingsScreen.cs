@@ -317,7 +317,7 @@ namespace SmuckoDome.Game.UI
             sc.contentViewport.style.minHeight = 0;
             sc.contentViewport.style.overflow = Overflow.Hidden;
             sc.contentContainer.style.flexShrink = 0;
-            sc.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            sc.verticalScrollerVisibility = ScrollerVisibility.Auto;   // (Theme.uss draws it: theme.gd's thin VScrollBar)
             sc.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             sc.mouseWheelScrollSize = 40;
             return sc;

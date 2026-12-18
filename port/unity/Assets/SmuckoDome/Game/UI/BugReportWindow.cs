@@ -92,7 +92,8 @@ namespace SmuckoDome.Game.UI
             _infoBox.style.height = 160;
             _infoBox.style.display = DisplayStyle.None;
             _infoBox.contentViewport.style.overflow = Overflow.Hidden;
-            _infoBox.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            _infoBox.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            _infoBox.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             Paper(_infoBox);
             _infoBox.Add(_infoText = S.Text("", 12, S.Ink, false, "info_text"));
             _infoText.style.whiteSpace = WhiteSpace.Normal;
@@ -118,7 +119,8 @@ namespace SmuckoDome.Game.UI
             _list = new ScrollView(ScrollViewMode.Vertical);
             _list.style.flexGrow = 1;
             _list.contentViewport.style.overflow = Overflow.Hidden;
-            _list.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            _list.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            _list.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             _list.mouseWheelScrollSize = 40;
             _listCard.Add(_list);
             center.Add(_listCard);
