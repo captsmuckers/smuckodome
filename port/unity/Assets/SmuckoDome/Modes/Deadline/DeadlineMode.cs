@@ -204,6 +204,17 @@ namespace SmuckoDome.Modes.Deadline
 
         /// <summary>game.gd:370-371 spawn_point: the aisle between the cubicle islands.</summary>
         public override Vec3 SpawnPoint(int pid, int idx) => DeadlineRules.SpawnPoint(pid, idx);
+        /// <summary>game.gd:9241-9247 unstuck_point: anyone not up (down, benched, out, hired) to the balcony's middle.</summary>
+        public override Vec3 UnstuckPoint(IPlayer p)
+        {
+            if (S.Pl.TryGetValue(p.PeerId, out var s) && s.St != DlSt.Up)
+                return SafeSpot(p, new List<Vec3> { new Vec3((Floor.BalconyLo.X + Floor.BalconyHi.X) * 0.5f, (float)(Floor.BalconyY + 1.0), (Floor.BalconyLo.Y + Floor.BalconyHi.Y) * 0.5f) });
+            return base.UnstuckPoint(p);
+        }
+
+        /// <summary>game.gd:9250-9256 unstuck_allowed (DeadlineRules; the server's R).</summary>
+        public override string UnstuckAllowed(IPlayer p) => R?.UnstuckAllowed(p.PeerId) ?? "";
+
         public override Vec3 RoundSpawn(int pid, int i) => SpawnPoint(pid, i);
 
         // ================================================================== server: start and the loop (game.gd:381-563)

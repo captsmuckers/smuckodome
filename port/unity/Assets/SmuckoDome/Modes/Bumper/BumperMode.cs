@@ -720,6 +720,23 @@ namespace SmuckoDome.Modes.Bumper
 
         /// <summary>game.gd:221-222 spawn_point: on the lawn beside the current arena.</summary>
         public override Vec3 SpawnPoint(int pid, int idx) => M.MapC(S.MapId) + new Vec3(-7.0f + (idx % 8) * 2.0f, 1.2f, (float)(RMax + 6.0 + (idx / 8) * 2.0));
+        /// <summary>game.gd:1886-1891 unstuck_point: six spots round the rink (R_MAX + 5 out, 1.2 up), then a spawn.</summary>
+        public override Vec3 UnstuckPoint(IPlayer p)
+        {
+            var c = M.MapC(S.MapId);
+            var cands = new List<Vec3>();
+            for (int k = 0; k < 6; k++)
+            {
+                double a = Math.PI * 2 * k / 6.0;
+                cands.Add(c + new Vec3((float)Math.Cos(a), 0, (float)Math.Sin(a)) * (float)(RMax + 5.0) + new Vec3(0, 1.2f, 0));
+            }
+            cands.Add(SpawnPoint(p.PeerId, 0));
+            return SafeSpot(p, cands);
+        }
+
+        /// <summary>game.gd:1894-1897 unstuck_allowed.</summary>
+        public override string UnstuckAllowed(IPlayer p) => S.BallOf.Has(p.PeerId) ? "You're on a ball: roll your way out!" : "";
+
         public override Vec3 RoundSpawn(int pid, int i) => M.RoundSpawn(S, Sync(), i);
         public override string RoundBanner() => M.RoundBanner(S, RoundN);
         public override List<int> TimeoutWinners() => M.TimeoutWinners(S, Sync());

@@ -384,6 +384,32 @@ namespace SmuckoDome.Modes.LawnChairs
 
         // ------------------------------------------------------------------ the round machine (game.gd:247-666)
 
+        /// <summary>game.gd:1831-1838 unstuck_point: six spots round the ring, 3 m out, from where you are.</summary>
+        public override Vec3 UnstuckPoint(IPlayer p)
+        {
+            int c = Math.Max(S.Chairs.Count, 1);
+            double a = Math.Atan2(p.Position.Z, p.Position.X);
+            var cands = new List<Vec3>();
+            for (int k = 0; k < 6; k++)
+            {
+                double b = a + k * Math.PI * 2 / 6.0;
+                cands.Add(new Vec3((float)Math.Cos(b), 0, (float)Math.Sin(b)) * (float)(R.RingRadius(c) + 3.0) + Vec3.UnitY * 1.5f);
+            }
+            return SafeSpot(p, cands);
+        }
+
+        /// <summary>game.gd:1841-1848 unstuck_allowed.</summary>
+        public override string UnstuckAllowed(IPlayer p)
+        {
+            if (S.SeatOf.Has(p.PeerId))
+                return "You're in a chair: you're not stuck!";
+            if (S.HolderOf.Values().Contains(p.PeerId) || S.HolderOf.Has(p.PeerId))
+                return "Someone's got hold of you!";
+            if (S.Stage == "hush" || S.Stage == "sit" || S.Stage == "reveal")
+                return "Not while everyone's going for a chair!";
+            return "";
+        }
+
         public override Vec3 RoundSpawn(int pid, int i) => R.RoundSpawn(S, Sync(), i);
         public override Vec3 SpawnPoint(int pid, int idx) => RoundSpawn(pid, idx);
         public override Vec3 OvertimeCenter() => R.OvertimeCenter(S);

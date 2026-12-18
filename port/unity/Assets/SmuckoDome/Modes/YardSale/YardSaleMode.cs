@@ -362,6 +362,13 @@ namespace SmuckoDome.Modes.YardSale
 
         // ------------------------------------------------------------------ rounds (server, game.gd:184-306)
 
+        /// <summary>game.gd:1322-1324 unstuck_point: in front of your blanket, else the round default.</summary>
+        public override Vec3 UnstuckPoint(IPlayer p)
+        {
+            var c = S.Blankets.Get(p.PeerId, new Vec3(0, 0, 5));
+            return SafeSpot(p, new List<Vec3> { c * 0.8f + Vec3.UnitY, c * 0.7f + Vec3.UnitY, base.UnstuckPoint(p) });
+        }
+
         public override Vec3 RoundSpawn(int pid, int i) => R.RoundSpawn(i, Everyone().Count);
         public override Vec3 SpawnPoint(int pid, int idx) => RoundSpawn(pid, idx);
         public override Vec3 OvertimeCenter() => R.Pedestal;

@@ -272,6 +272,16 @@ namespace SmuckoDome.Modes.FuseBox
 
         // ------------------------------------------------------------------ rounds (server, game.gd:388-631)
 
+        /// <summary>game.gd:1626-1627 unstuck_point: your bleacher seat, else the first.</summary>
+        public override Vec3 UnstuckPoint(IPlayer p) => SafeSpot(p, new List<Vec3> { R.BleacherFor(Sync(), p.PeerId, Game.Rng), R.BleacherSpot(0) });
+
+        /// <summary>game.gd:1630-1635 unstuck_allowed.</summary>
+        public override string UnstuckAllowed(IPlayer p)
+        {
+            Sync();
+            return R.UnstuckAllowed(S, p.PeerId);
+        }
+
         public override Vec3 RoundSpawn(int pid, int i) => R.BleacherSpot(i);
         public override Vec3 SpawnPoint(int pid, int idx) => R.BleacherSpot(idx);
         public override List<int> AliveIds() => R.AliveIds(S, Sync());

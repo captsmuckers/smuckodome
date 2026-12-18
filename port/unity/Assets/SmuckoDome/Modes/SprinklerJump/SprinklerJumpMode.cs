@@ -171,6 +171,17 @@ namespace SmuckoDome.Modes.SprinklerJump
 
         // ------------------------------------------------------------------ rounds (server)
 
+        /// <summary>game.gd:789-792 unstuck_point: out of the round: the porch.</summary>
+        public override Vec3 UnstuckPoint(IPlayer p)
+        {
+            if (S.Out.Has(p.PeerId) || p.Eliminated)
+                return SafeSpot(p, new List<Vec3> { R.Porch + new Vec3(0, 1.2f, 0), R.Porch + new Vec3(1.5f, 1.2f, 0) });
+            return base.UnstuckPoint(p);
+        }
+
+        /// <summary>game.gd:795-802 unstuck_allowed.</summary>
+        public override string UnstuckAllowed(IPlayer p) => R.UnstuckAllowed(S, p.PeerId, p.Eliminated, PhaseName);
+
         public override Vec3 RoundSpawn(int pid, int i) => R.RoundSpawn(i, Everyone().Count);
         public override Vec3? BenchSpot(IPlayer p) => R.PorchSpot(Game.Rng);
         public override Vec3 OvertimeCenter() => Vec3.Zero;

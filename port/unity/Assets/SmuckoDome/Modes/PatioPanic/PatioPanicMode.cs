@@ -518,6 +518,22 @@ namespace SmuckoDome.Modes.PatioPanic
             }
         }
 
+        /// <summary>game.gd:1084-1095 unstuck_point: out: the lounge; else the six nearest boards still up (else the round default).</summary>
+        public override Vec3 UnstuckPoint(IPlayer p)
+        {
+            if (S.Out.Has(p.PeerId) || p.Eliminated)
+                return SafeSpot(p, new List<Vec3> { R.Lounge + new Vec3(0, 1.4f, 0.3f), R.Lounge + new Vec3(2, 1.4f, 0.3f) });
+            var up = new List<Vec3>();
+            for (int i = 0; i < Tiles.Count && i < S.TState.Count; i++)
+                if (S.TState[i] == 0)
+                    up.Add(R.TilePos(S.Grid, i) + Vec3.UnitY);
+            if (up.Count == 0)
+                return base.UnstuckPoint(p);
+            var here = p.Position;
+            GdSort.Custom(up, (x, y) => Vec3.Distance(x, here) < Vec3.Distance(y, here));
+            return SafeSpot(p, up.GetRange(0, Math.Min(6, up.Count)));
+        }
+
         public override Vec3 RoundSpawn(int pid, int i)
             => R.RoundSpawn(i, Everyone().Count, R.Headcount(SuddenDeath, RoundN, Everyone().Count, Game.Roster.Players.Count));
         public override Vec3? BenchSpot(IPlayer p) => R.LoungeSpot(Game.Rng);
