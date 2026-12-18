@@ -109,7 +109,7 @@ namespace SmuckoDome.App
                 _howTo = false;   // (the How to play card from the pause menu: Esc / Tab put it away)
                 return;
             }
-            if (Ui != null && Ui.Shop.IsOpen && esc)
+            if (Ui != null && Ui.Shop.IsOpen && (esc || (ctl != null && ctl.Use.WasPressedThisFrame())))   // (hud.gd:1013 use / menu / cancel)
             {
                 CloseMirror();   // (Esc closes the mirror; the pause menu waits for the next press)
                 return;
@@ -505,6 +505,9 @@ namespace SmuckoDome.App
             if (Ui == null) return;
             Ui.Shop.Close();
             if (Session.RigImpl != null) Session.RigImpl.Override = null;
+            // hud.gd:478-482: your character back to facing where the body faces
+            if (Session.PlayersByPeer.TryGetValue(Session.Net.MyId, out var p) && p is SmuckoDome.Game.Entities.PlayerBody pb && pb.Rig != null)
+                pb.Rig.Holder.localRotation = Quaternion.identity;
         }
 
         /// <summary>hud.gd:505-527 _picker_tick: the booth's close-up while open; closes when you've really left (a
@@ -532,6 +535,8 @@ namespace SmuckoDome.App
                 var (pos, rot) = SmuckoDome.App.Yard.Mirror.CloseUp(pb.DrawnPosition);
                 Session.RigImpl.Override = (pos, rot, Session.RigImpl.Cam.fieldOfView, Session.RigImpl.Cam.farClipPlane);
             }
+            if (p is SmuckoDome.Game.Entities.PlayerBody me && me.Rig != null)
+                me.Rig.Holder.rotation = SmuckoDome.App.Yard.Mirror.FaceCamera(me.DrawnPosition);   // (hud.gd:524-527)
         }
 
         /// <summary>What the shop asks for: a look goes to the server (set_look); buy / wear are YARD-17b's wallet
@@ -540,6 +545,8 @@ namespace SmuckoDome.App
         {
             if (a.Kind == "look")
             {
+                SmuckoDome.Game.UI.UserSettings.Look = a.Id;   // (hud.gd:492-495: kept in settings for next time)
+                ((Roster)Session.Roster).LocalLook = a.Id;
                 if (Session.IsServer) ((Roster)Session.Roster).ChangeLook(Session.Net.MyId, a.Id);
                 else Session.Net.ToServer(new SetLookMsg { Look = a.Id }, Delivery.Reliable);
             }

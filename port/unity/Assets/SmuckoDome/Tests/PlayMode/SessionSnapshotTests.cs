@@ -106,11 +106,11 @@ namespace SmuckoDome.Tests.PlayMode
             GameSession.RegisterMessages(f);
         }
 
-        public static SessionPeer Server(ushort port, bool dedicated = true, IModeRegistry? modes = null)
+        public static SessionPeer Server(ushort port, bool dedicated = true, IModeRegistry? modes = null, string look = "")
         {
             var node = NetNode.Server("srv", port, dedicated, allowMultiple: true);
             RegisterAll(node.Facade);
-            var r = new Roster(node.Facade) { LocalName = "Lab" };
+            var r = new Roster(node.Facade) { LocalName = "Lab", LocalLook = look };
             r.StartServer(dedicated, src => node.Facade.AudienceSource = src);
             var p = new SessionPeer(node, r, modes);
             Assert.IsTrue(node.StartServer(port), "server start");

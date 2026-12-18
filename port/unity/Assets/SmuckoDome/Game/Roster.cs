@@ -56,6 +56,9 @@ namespace SmuckoDome.Game
         /// <summary>--bot: register as a bot client (net.gd:245 register(..., bot)).</summary>
         public bool LocalBot;
         public string LocalPass = "";
+        /// <summary>net.gd:48 local_look: my character ("" = from my name). A client sends it right after register
+        /// (main.gd:331); the host's own entry starts with it (net.gd:294).</summary>
+        public string LocalLook = "";
         /// <summary>BotsS.setting (bots.gd:38).</summary>
         public string BotsMode = "on";
         /// <summary>Client: the refusal text the server sent (net.gd:478-480 _rejected).</summary>
@@ -129,6 +132,7 @@ namespace SmuckoDome.Game
         public void SendRegister()
         {
             _net.ToServer(new RegisterMsg { Name = LocalName, Pass = LocalPass, Version = Version, Bot = LocalBot }, Delivery.Reliable);
+            _net.ToServer(new SetLookMsg { Look = LocalLook }, Delivery.Reliable);
         }
 
         public void Stop()
@@ -212,7 +216,7 @@ namespace SmuckoDome.Game
         void AddPlayer(int id, string pname, bool bot = false)
         {
             _joinSeq += 1;
-            Players[id] = new RosterEntry { Name = pname, Color = Palette[_colorI % Palette.Length], Look = "", Bot = bot };
+            Players[id] = new RosterEntry { Name = pname, Color = Palette[_colorI % Palette.Length], Look = id == 1 && !Dedicated ? LocalLook : "", Bot = bot };
             _seq[id] = _joinSeq;
             _audience.Add(id);
             PickHost();

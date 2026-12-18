@@ -168,6 +168,18 @@ namespace SmuckoDome.Game.UI
         }
 
         /// <summary>controls.gd:45-55 ltw_grid: Tower Wars' Warcraft 3 grid hotkeys (QWER / ASDF / ZXCV).</summary>
+        /// <summary>menu.gd:228 / hud.gd:492-495 [net] look: the look last picked (the mirror; "" = from the name).
+        /// An unknown look reads as "".</summary>
+        public static string Look
+        {
+            get
+            {
+                string l = Get("net.look") ?? "";
+                return SmuckoDome.Core.Players.Looks.Valid(l) ? l : "";
+            }
+            set => Set("net.look", SmuckoDome.Core.Players.Looks.Valid(value) ? value : "");
+        }
+
         public static bool LtwGrid
         {
             get => Get("controls.ltw_grid") == "1";

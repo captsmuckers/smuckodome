@@ -127,7 +127,7 @@ namespace SmuckoDome.App
                 port = Args.Port;
             var node = NetNode.Server("srv", (ushort)port, dedicated);
             RegisterAll(node.Facade);
-            var r = new Roster(node.Facade) { LocalName = name ?? Args.Name, Version = BuildInfo.Version, RoomName = Args.Room, RoomPass = Args.Pass };
+            var r = new Roster(node.Facade) { LocalName = name ?? Args.Name, Version = BuildInfo.Version, RoomName = Args.Room, RoomPass = Args.Pass, LocalLook = MyLook() };
             r.StartServer(dedicated, src => node.Facade.AudienceSource = src);
             var s = MakeSession(node, r);
             if (!node.StartServer((ushort)port))
@@ -168,7 +168,7 @@ namespace SmuckoDome.App
                 addr = "127.0.0.1";
             var node = NetNode.Client("cl");
             RegisterAll(node.Facade);
-            var r = new Roster(node.Facade) { LocalName = name, Version = BuildInfo.Version, LocalPass = pass };
+            var r = new Roster(node.Facade) { LocalName = name, Version = BuildInfo.Version, LocalPass = pass, LocalLook = MyLook() };
             r.StartClient();
             node.Facade.Ready += r.SendRegister;
             MakeSession(node, r);
@@ -230,6 +230,15 @@ namespace SmuckoDome.App
             ui.Hook();
             SmuckoDome.Game.UI.UserSettings.ApplyVideo();   // (video.gd apply: VSync on, no frame cap unless the player chose; the rest once chosen)
             SmuckoDome.Game.UI.UserSettings.ApplyCamera(s.RigImpl);   // (settings.gd [controls] mouse_sens / pad_sens / invert_y)
+        }
+
+        /// <summary>main.gd:67 --look=, else menu.gd:228 the saved [net] look ("" = from the name).</summary>
+        string MyLook()
+        {
+            string l = Args.Str("look", "");
+            if (SmuckoDome.Core.Players.Looks.Valid(l))
+                return l;
+            return Windowed ? SmuckoDome.Game.UI.UserSettings.Look : "";
         }
 
         static bool _left;

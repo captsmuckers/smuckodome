@@ -43,6 +43,16 @@ namespace SmuckoDome.App.Yard
         }
 
         /// <summary>hud.gd:518-527: the close-up while the mirror is open (Godot space -&gt; Unity space for the rig).</summary>
+        /// <summary>hud.gd:525-527: while the mirror is open your character turns to face the close-up camera (on your
+        /// screen only): Godot's visual yaw atan2(-d.x, -d.z) of d = camera - chest, as a Unity world rotation.</summary>
+        public static Quaternion FaceCamera(Vec3 chest)
+        {
+            var cam = new Vec3(chest.X, chest.Y + 0.9f, Wardrobe.Z + 4.6f);
+            var d = cam - chest;
+            float yaw = Mathf.Atan2(-d.X, -d.Z);
+            return Quaternion.Euler(0, -yaw * Mathf.Rad2Deg, 0);   // (Godot -> Unity: z flips, a yaw turns the other way)
+        }
+
         public static (Vector3 Pos, Quaternion Rot) CloseUp(Vec3 chest)
         {
             var camPos = new Vec3(chest.X, chest.Y + 0.9f, Wardrobe.Z + 4.6f);
