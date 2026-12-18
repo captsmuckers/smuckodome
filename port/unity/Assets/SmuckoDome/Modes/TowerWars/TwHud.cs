@@ -923,7 +923,7 @@ namespace SmuckoDome.Modes.TowerWars
                 new ModeHudPanel { Id = "tw.tip", At = new HudAnchor(0, 0, 1, 1, 0, 0, 0, 0), Make = MakeTip, Paint = PaintTip, Model = () => TipNow(), Shown = On },
                 new ModeHudPanel { Id = "tw.map", At = new HudAnchor(0, 1, 0, 1, 10, -CON_H - 10, 300, -10), Make = MakeMap, Paint = PaintMap, Model = () => MapSrc(),
                     Shown = () => On() && MapSrc() != null },
-                new ModeHudPanel { Id = "tw.flash", At = new HudAnchor(0.5f, 1, 0.5f, 1, -MID_W * 0.5f, -CON_H - 52, MID_W * 0.5f, -CON_H - 16), Make = MakeFlash, Paint = PaintFlash,
+                new ModeHudPanel { Id = "tw.flash", At = HudAnchor.Full, Make = MakeFlash, Paint = PaintFlash,
                     Model = () => FlashText, Shown = () => On() && _flashT > 0.0 },
             };
         }
@@ -1532,15 +1532,35 @@ namespace SmuckoDome.Modes.TowerWars
         VisualElement MakeFlash()
         {
             var root = Ig(new VisualElement());
-            _flash = Centred(Lbl(16, Red, true, 6));
+            _flash = Lbl(16, Red, true, 6);
+            _flash.style.position = Position.Absolute;
+            _flash.style.whiteSpace = WhiteSpace.NoWrap;
             root.Add(_flash);
             return root;
         }
 
-        void PaintFlash(VisualElement _)
+        /// <summary>(labs) where the flash line sits: panel px of its top-left, and whether it follows the cursor.</summary>
+        public Vector2 FlashAt;
+        public bool FlashOnCursor;
+
+        /// <summary>ltw_hud.gd 1295-1296: a short "can't" next to the cursor (18 right, 30 up), so the reason is where you
+        /// were looking. With no cursor (a batch run): over the console, as before.</summary>
+        public static Vector2 FlashSpot(Vector2? cursorPanel, Vector2 panelSize) =>
+            cursorPanel is { } c ? c + new Vector2(18f, -30f) : new Vector2(panelSize.x * 0.5f - MID_W * 0.5f, panelSize.y - CON_H - 52f);
+
+        void PaintFlash(VisualElement root)
         {
             _flash!.text = FlashText;
             _flash.style.opacity = (float)FlashAlpha;
+            Vector2? cp = null;
+            var sc = CursorPos();
+            if (sc.x >= 0f && root.panel != null)
+                cp = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(sc.x, Screen.height - sc.y)) - root.worldBound.position;
+            var size = root.worldBound.size;
+            FlashOnCursor = cp != null;
+            FlashAt = FlashSpot(cp, size);
+            _flash.style.left = FlashAt.x;
+            _flash.style.top = FlashAt.y;
         }
     }
 }

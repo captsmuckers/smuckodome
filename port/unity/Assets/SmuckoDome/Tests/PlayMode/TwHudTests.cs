@@ -256,6 +256,15 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual("Keep the gate path clear", ui.FlashText, "flashed");
                 Assert.AreEqual(TwHud.A_BUILD + 1, ui.Placing, "still placing");
                 Assert.AreEqual(LtwGrid.Entry, c.GhostCell, "the ghost on the gate cell");
+                // the ghost: the cell outline, the see-through model, the range ring at the gadget's level-1 range, red here
+                var gh = c.Ghost!;
+                Assert.IsTrue(gh.OutlineOn && gh.ModelOn && gh.RingOn, "outline, model and ring");
+                Assert.IsFalse(gh.IsOk, "red on the gate cell");
+                int gk = c.UiCl.CardKind(li, 1);
+                Assert.AreEqual((float)System.Convert.ToDouble(LtwRules.Stat(gk, 1)["rng"]), gh.RingR, 1e-4f, "the range ring's radius");
+                var gc = At(li, LtwGrid.Entry);
+                Assert.Less(System.Numerics.Vector3.Distance(gh.At, gc), 1e-3f, "on the cell's centre");
+                d["ghost_ring"] = (double)gh.RingR;
                 if (c.NLanes > 1)
                 {
                     ui.ClickWorld(At((li + 1) % c.NLanes, 40), false, false);
@@ -408,6 +417,7 @@ namespace SmuckoDome.Tests.PlayMode
                 ui.BoxMove(new Vector2(300, 300));
                 Assert.IsFalse(ui.BoxUp(new Vector2(300, 300)), "placing: no box");
                 ui.Cancel();
+                Assert.IsFalse(c.Ghost!.OutlineOn || c.Ghost.ModelOn || c.Ghost.RingOn, "cancelled: the ghost hidden");
                 ui.PickBox = keep;
                 // the controller: the stick moves the cursor, the D-pad steps the card, a press drops the cursor mid-screen
                 // (0.42 down), {grab} clicks the lawn there
@@ -510,6 +520,9 @@ namespace SmuckoDome.Tests.PlayMode
                 ui.Press(TSlotOf(c, TwHud.A_BUILD + 0));
                 ui.ClickWorld(At(s.L, ci), false, false);
                 Assert.AreEqual("Something's already there", ui.LastGhost.Why);
+                Assert.IsTrue(c.Ghost!.OutlineOn && c.Ghost.RingOn, "the outline and the range over a built cell");
+                Assert.IsFalse(c.Ghost.ModelOn, "but no model on a built cell (team_line_tower_wars.gd:2818)");
+                Assert.AreEqual((float)System.Convert.ToDouble(TltwTables.Towers[TltwRules.CardKind(c.UiCl, 0)]["rng"]), c.Ghost.RingR, 1e-4f);
                 ui.Cancel();
                 Assert.AreEqual(-1, ui.Placing, "Esc: placing off");
                 ui.ClickWorld(At(s.L, ci), false, false);
@@ -598,6 +611,9 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(1f, cr.Pan.Z, 1e-4f);
             cr.Recenter();
             Assert.AreEqual(-6.5f, cr.Pan.Z, 1e-4f);
+            // the flash line follows the cursor (ltw_hud.gd: 18 right, 30 up), else sits over the console
+            Assert.AreEqual(new Vector2(118, 170), TwHud.FlashSpot(new Vector2(100, 200), new Vector2(1280, 720)));
+            Assert.AreEqual(new Vector2(640 - TwHud.MID_W * 0.5f, 720 - TwHud.CON_H - 52), TwHud.FlashSpot(null, new Vector2(1280, 720)));
             Assert.AreEqual(1.0, SmuckoDome.Game.Camera.CursorRig.RayDist(new System.Numerics.Vector3(0, 1, 5), System.Numerics.Vector3.Zero, new System.Numerics.Vector3(0, 0, 1)), 1e-6, "a point 1 m off the ray");
             Assert.AreEqual(5.0, SmuckoDome.Game.Camera.CursorRig.RayDist(new System.Numerics.Vector3(0, 0, -5), System.Numerics.Vector3.Zero, new System.Numerics.Vector3(1, 0, 0)), 1e-5, "square to it");
             var scr = new Vector2(1280, 720);

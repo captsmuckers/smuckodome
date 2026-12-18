@@ -21,8 +21,8 @@ namespace SmuckoDome.Modes.TowerWars
     {
         public const float HOME_PAN = 6.5f;   // line_tower_wars.gd:34
         public CursorRig? Cursor;
-        GameObject? _ghostBox;
-        Material? _ghostOk, _ghostNo;
+        /// <summary>The build ghost: the cell outline, the see-through model, the range ring (TwGhost.cs).</summary>
+        public TwGhost? Ghost;
         /// <summary>(labs) the cell the ghost last sat on (-1 none).</summary>
         public int GhostCell = -1;
 
@@ -175,8 +175,7 @@ namespace SmuckoDome.Modes.TowerWars
         public (bool Ok, string Why) UiGhost(int a, Vec3? at)
         {
             GhostCell = -1;
-            if (_ghostBox != null)
-                _ghostBox.SetActive(false);
+            Ghost?.Hide();
             if (a < 0 || at == null)
                 return (false, "");
             int li = MyLaneUi();
@@ -190,28 +189,17 @@ namespace SmuckoDome.Modes.TowerWars
             string why = LtwRules.GhostProblem(UiCl, li, c, k, DrawnPests(), NLanes);
             GhostCell = c;
             if (!Game.Roster.Dedicated)
-                ShowGhost(li, c, why == "");
+                ShowGhost(li, c, k, why == "");
             return (why == "", why);
         }
 
-        void ShowGhost(int li, int c, bool ok)
+        /// <summary>line_tower_wars.gd 2950-2955 + _outline: the ghost on cell c of yard li, its range ring at level 1.</summary>
+        void ShowGhost(int li, int c, int k, bool ok)
         {
-            if (_ghostBox == null)
-            {
-                _ghostBox = Mats.Prim(PrimitiveType.Cube);
-                var col = _ghostBox.GetComponent<Collider>();
-                if (col != null)
-                    DestroyImmediate(col);   // (never in the physics)
-                _ghostBox.name = "Ghost";
-                _ghostBox.transform.SetParent(transform, false);
-                _ghostBox.transform.localScale = new Vector3((float)G.Cell * 0.95f, 0.6f, (float)G.Cell * 0.95f);
-                _ghostOk = Mats.Lit(new Color(0.45f, 1.0f, 0.5f, 0.62f));
-                _ghostNo = Mats.Lit(new Color(1.0f, 0.3f, 0.25f, 0.62f));
-            }
+            Ghost ??= new TwGhost(transform, (float)G.Cell);
             var cc = G.CellCenter(c);
-            _ghostBox.transform.position = new Vec3((float)(LaneX(li, NLanes) + cc.X), 0.3f, cc.Y).ToUnity();
-            _ghostBox.GetComponent<Renderer>().sharedMaterial = ok ? _ghostOk : _ghostNo;
-            _ghostBox.SetActive(true);
+            float rng = (float)Convert.ToDouble(LtwRules.Stat(k, 1)["rng"]);
+            Ghost.Show(new Vec3((float)(LaneX(li, NLanes) + cc.X), 0, cc.Y), ok, true, rng);
         }
 
         /// <summary>line_tower_wars.gd _ui_place: the order for the cell under the click (your yard only).</summary>

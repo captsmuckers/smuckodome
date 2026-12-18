@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.TowerWars;
 using SmuckoDome.Game.Camera;
@@ -6,6 +7,7 @@ using SmuckoDome.Game.World;
 using UnityEngine;
 using Vec3 = System.Numerics.Vector3;
 using G = SmuckoDome.Core.TowerWars.TltwGrid;
+using T = SmuckoDome.Core.TowerWars.TltwTables;
 
 namespace SmuckoDome.Modes.TowerWars
 {
@@ -19,8 +21,8 @@ namespace SmuckoDome.Modes.TowerWars
     {
         public const float HOME_PAN = 8.0f;   // team_line_tower_wars.gd:45
         public CursorRig? Cursor;
-        GameObject? _ghostBox;
-        Material? _ghostOk, _ghostNo;
+        /// <summary>The build ghost: the cell outline, the see-through model, the range ring (TwGhost.cs).</summary>
+        public TwGhost? Ghost;
         /// <summary>(labs) the key the ghost last sat on (-1 none).</summary>
         public int GhostKey = -1;
 
@@ -159,8 +161,7 @@ namespace SmuckoDome.Modes.TowerWars
         public (bool Ok, string Why) UiGhost(int a, Vec3? at)
         {
             GhostKey = -1;
-            if (_ghostBox != null)
-                _ghostBox.SetActive(false);
+            Ghost?.Hide();
             int team = MyTeam();
             if (a < 0 || at == null || team < 0)
                 return (false, "");
@@ -173,28 +174,17 @@ namespace SmuckoDome.Modes.TowerWars
             string why = TltwRules.GhostProblem(UiCl, key, k, DrawnPests());
             GhostKey = key;
             if (!Game.Roster.Dedicated)
-                ShowGhost(key, why == "");
+                ShowGhost(key, k, why == "");
             return (why == "", why);
         }
 
-        void ShowGhost(int key, bool ok)
+        /// <summary>team_line_tower_wars.gd 2807-2822: the ghost on key's cell, the model only on a free cell, the range ring.</summary>
+        void ShowGhost(int key, int k, bool ok)
         {
-            if (_ghostBox == null)
-            {
-                _ghostBox = Mats.Prim(PrimitiveType.Cube);
-                var col = _ghostBox.GetComponent<Collider>();
-                if (col != null)
-                    DestroyImmediate(col);   // (never in the physics)
-                _ghostBox.name = "Ghost";
-                _ghostBox.transform.SetParent(transform, false);
-                _ghostBox.transform.localScale = new Vector3((float)G.Cell * 0.95f, 0.6f, (float)G.Cell * 0.95f);
-                _ghostOk = Mats.Lit(new Color(0.45f, 1.0f, 0.5f, 0.62f));
-                _ghostNo = Mats.Lit(new Color(1.0f, 0.3f, 0.25f, 0.62f));
-            }
+            Ghost ??= new TwGhost(transform, (float)G.Cell);
             var cx = G.CellXz(key / G.N, key % G.N);
-            _ghostBox.transform.position = new Vec3(cx.X, 0.3f, cx.Y).ToUnity();
-            _ghostBox.GetComponent<Renderer>().sharedMaterial = ok ? _ghostOk : _ghostNo;
-            _ghostBox.SetActive(true);
+            float rng = (float)Convert.ToDouble(T.Towers[k]["rng"]);
+            Ghost.Show(new Vec3(cx.X, 0, cx.Y), ok, !UiOcc.Has(key), rng);
         }
 
         /// <summary>team_line_tower_wars.gd 2879-2892 _ui_pick / _ui_pick_all.</summary>
