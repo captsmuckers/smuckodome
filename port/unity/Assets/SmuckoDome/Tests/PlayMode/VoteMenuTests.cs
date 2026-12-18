@@ -28,7 +28,7 @@ namespace SmuckoDome.Tests.PlayMode
             public void RequestMode(string id) { }
         }
 
-        static (VoteMenu V, VoteMenuModel M, YardVote Y) Make(int humans = 6, bool host = false)
+        internal static (VoteMenu V, VoteMenuModel M, YardVote Y) Make(int humans = 6, bool host = false)
         {
             var room = new Room();
             for (int i = 0; i < humans; i++) room.B.Add(i + 1);

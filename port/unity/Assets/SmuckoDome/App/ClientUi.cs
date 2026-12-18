@@ -39,7 +39,10 @@ namespace SmuckoDome.App
             Ui.Vote.Fill = s => SmuckoDome.Game.UI.PromptText.Fill(s, SmuckoDome.Game.Input.InputDevices.UsingPad);
             Ui.Prematch.Fill = s => SmuckoDome.Game.UI.PromptText.Fill(s, SmuckoDome.Game.Input.InputDevices.UsingPad);
             Ui.Prematch.FillCaps = s => SmuckoDome.Game.UI.PromptText.FillPrompt(s, SmuckoDome.Game.Input.InputDevices.UsingPad);
-            Session.UiBlocking = () => Ui != null && (Ui.Vote.IsOpen || Ui.Shop.IsOpen);
+            // hud.gd:437-438 blocking(): the pause menu, Settings, the how-to-play card opened from it, the mirror, the vote menu
+            Session.UiBlocking = () => Ui != null && (Ui.Vote.IsOpen || Ui.Shop.IsOpen || _menu || Ui.Settings.IsOpen || _howTo);
+            Ui.Settings.FocusTo = e => Ui.Nav.Set(e);
+            Ui.Settings.FocusTo = e => Ui.Nav.Set(e);
             Session.LocalButtonPress += (tid, bid) =>
             {
                 if (tid == SmuckoDome.App.Yard.Mirror.Id && Session.ModeId == "lobby")
@@ -89,6 +92,8 @@ namespace SmuckoDome.App
             var ctl = Session.Sampler?.Controls;   // (the bound keys: Settings > Controls; raw keys only without a sampler)
             bool esc = ctl != null ? ctl.Menu.WasPressedThisFrame() : (kb != null && kb.escapeKey.wasPressedThisFrame) || (gp != null && gp.startButton.wasPressedThisFrame);
             bool vote = ctl != null ? ctl.Vote.WasPressedThisFrame() : kb != null && kb.vKey.wasPressedThisFrame;
+            if (NavTick())
+                return;   // (B backed out of a menu this frame)
             if (Ui != null && Ui.Settings.IsOpen)
             {
                 // settings.gd:101-105: Esc / Start / B closes Settings (back to the pause menu), unless a binding is listening
@@ -204,6 +209,73 @@ namespace SmuckoDome.App
         bool _free;
         string _musicFor = "";
         bool _howTo;
+        UnityEngine.UIElements.VisualElement? _navScope;
+
+        /// <summary>The menu a controller's focus is in, and where its focus starts (Godot's grab_focus calls): Settings
+        /// (its page's tab, settings.gd:93), the pause menu (Resume, hud.gd:428 / :371), the mirror (shop.gd:217), the vote
+        /// menu (vote_menu.gd:586-589), the pre-match screen (READY, prematch_hud.gd:604); none otherwise.</summary>
+        (UnityEngine.UIElements.VisualElement? Scope, UnityEngine.UIElements.VisualElement? Start) NavScope()
+        {
+            if (Ui == null)
+                return (null, null);
+            if (Ui.Settings.IsOpen)
+                return (Ui.Settings.Root, Ui.Settings.TabButton(Ui.Settings.Page));
+            if (_menu)
+                return (Ui.Pause.Root, UnityEngine.UIElements.UQueryExtensions.Q(Ui.Pause.Root, "btn_resume"));
+            if (Ui.Shop.IsOpen)
+                return (Ui.Shop.Root, Ui.Shop.StartFocus());
+            if (Ui.Vote.IsOpen)
+                return (Ui.Vote.Root, Ui.Vote.StartFocus());
+            if (SmuckoDome.Game.UI.UiStyle.Shown(Ui.Prematch.Root))
+                return (Ui.Prematch.Root, UnityEngine.UIElements.UQueryExtensions.Q(Ui.Prematch.Root, "ready"));
+            return (null, null);
+        }
+
+        /// <summary>controls.gd _menu_pad: the D-pad / stick move the focus, A presses, B backs out (the pause menu
+        /// hud.gd:1024-1027, the mirror :1013, the vote menu :984; Settings closes itself), LB / RB step the pre-match tabs,
+        /// the vote filters, the mirror's tabs. True when B closed something this frame.</summary>
+        bool NavTick()
+        {
+            if (Ui == null)
+                return false;
+            var nav = Ui.Nav;
+            var pin = nav.Read(Gamepad.current);
+            nav.ShowRing = SmuckoDome.Game.Input.InputDevices.UsingPad;
+            var (scope, start) = NavScope();
+            if (scope != _navScope)
+            {
+                _navScope = scope;
+                if (scope == null) nav.Drop();
+                else nav.Use(scope, start);
+            }
+            else if (scope != null && (nav.Focus == null || !SmuckoDome.Game.UI.PadNav.Shows(nav.Focus, scope)))
+                nav.Use(scope, start);   // (the menu rebuilt its buttons: back to its start)
+            nav.Paint();
+            if (scope == null || !pin.Any || (Ui.Settings.IsOpen && Ui.Settings.Listen != null))
+                return false;   // (a binding being listened for takes the pad's presses)
+            if (pin.Dir != Vector2Int.zero)
+                nav.Move(pin.Dir);
+            if (pin.Accept)
+                nav.Submit();
+            if (pin.Lb || pin.Rb)
+            {
+                int d = pin.Rb ? 1 : -1;
+                bool did = true;
+                if (scope == Ui.Prematch.Root) Ui.Prematch.StepTab(d);
+                else if (scope == Ui.Vote.Root) { Ui.Vote.StepFilter(d); nav.Use(scope, Ui.Vote.StartFocus()); }
+                else if (scope == Ui.Shop.Root) { Ui.Shop.StepTab(d); nav.Use(scope, Ui.Shop.StartFocus()); }
+                else did = false;
+                if (did)
+                    SmuckoDome.Game.Audio.AudioSystem.Ui("click", 1.0);
+            }
+            if (pin.Cancel && !Ui.Settings.IsOpen)
+            {
+                if (scope == Ui.Pause.Root) { _menu = false; return true; }
+                if (scope == Ui.Shop.Root) { CloseMirror(); return true; }
+                if (scope == Ui.Vote.Root) { Ui.Vote.Hide(); return true; }
+            }
+            return false;
+        }
 
         /// <summary>hud.gd:363-390 the pause menu's buttons.</summary>
         void PauseAsk(string id)

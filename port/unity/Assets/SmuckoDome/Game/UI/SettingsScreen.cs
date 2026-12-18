@@ -44,6 +44,11 @@ namespace SmuckoDome.Game.UI
         public Func<string> Token = () => "";
         /// <summary>The game list, for the credits' "where it plays" (credits.gd places: a game's META name).</summary>
         public SmuckoDome.Game.Modes.IModeRegistry? Modes;
+        /// <summary>Where a controller's focus goes (the shown page's tab; the button just rebound).</summary>
+        public Action<VisualElement> FocusTo = _ => { };
+
+        /// <summary>settings.gd:93 the page's tab takes the focus.</summary>
+        public Button? TabButton(string p) => _tabs.TryGetValue(p, out var b) ? b : null;
         public Action<string>? UseToken;
         /// <summary>(labs) the last message the Profile page showed.</summary>
         public string ProfileMsg = "";
@@ -140,6 +145,8 @@ namespace SmuckoDome.Game.UI
             {
                 kv.Value.style.backgroundColor = kv.Key == p ? S.Yellow : S.Paper;
             }
+            if (_tabs.TryGetValue(p, out var tb))
+                FocusTo(tb);
             Click();
         }
 
@@ -412,6 +419,14 @@ namespace SmuckoDome.Game.UI
         /// <summary>settings.gd:363-385 _input while listening, given the pressed control's code (Bindings.CodeOf): Esc /
         /// Back cancel (unless that's the key being rebound); the keyboard column takes keys and the mouse, the controller
         /// column the pad; then the rebind. True when it took the press.</summary>
+        /// <summary>settings.gd:388-393 _refocus: after the rows are rebuilt a controller keeps its place.</summary>
+        void Refocus(string action, string col)
+        {
+            var b = Root.Q("row_" + action)?.Q<Button>(col == "pad" ? "bind_pad" : "bind_kb");
+            if (b != null)
+                FocusTo(b);
+        }
+
         public bool Offer(string code)
         {
             if (Listen is not { } ls || code == "")
@@ -420,6 +435,7 @@ namespace SmuckoDome.Game.UI
             {
                 Listen = null;
                 FillControls();
+                Refocus(ls.Action, ls.Col);
                 return true;
             }
             if ((ls.Col == "pad") != Bindings.IsPad(code))
@@ -427,6 +443,7 @@ namespace SmuckoDome.Game.UI
             Bindings.Rebind(ls.Action, code);
             Listen = null;
             FillControls();
+            Refocus(ls.Action, ls.Col);
             return true;
         }
 

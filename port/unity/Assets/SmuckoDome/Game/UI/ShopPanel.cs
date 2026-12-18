@@ -56,6 +56,7 @@ namespace SmuckoDome.Game.UI
                 var b = S.Btn(tb[1], S.Paper, S.Ink, () => Do(M.SetTab(id)), 17, "tab_" + id);
                 b.style.flexGrow = 1;
                 tabs.Add(b);
+                b.focusable = false;   // (shop.gd:66 FOCUS_NONE: LB / RB switch the tabs; the focus stays in the grid)
                 _tabs[id] = b;
             }
             panel.Add(tabs);
@@ -95,6 +96,30 @@ namespace SmuckoDome.Game.UI
         {
             foreach (var a in asks) Asked?.Invoke(a);
             Paint();
+        }
+
+        /// <summary>LB / RB (hud.gd:1011-1012 tab_step).</summary>
+        public void StepTab(int d) => Do(M.TabStep(d));
+
+        /// <summary>shop.gd:203-217 the controller's start: the item worn or tried on, else "Nothing", else the first.</summary>
+        public VisualElement? StartFocus()
+        {
+            Button? none = null, lit = null, first = null;
+            int i = 0;
+            var es = new List<ShopModel.Entry>(M.Entries());
+            foreach (var e in _grid.Children())
+            {
+                if (e is not Button b)
+                    continue;
+                first ??= b;
+                if (i < es.Count)
+                {
+                    if (es[i].Look < 0 && es[i].Id == "") none = b;
+                    if (es[i].Bg == "yellow" || es[i].Bg == "orange_light") lit = b;
+                }
+                i++;
+            }
+            return lit ?? none ?? first;
         }
 
         public void Open()

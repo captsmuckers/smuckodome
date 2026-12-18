@@ -169,6 +169,7 @@ namespace SmuckoDome.Game.UI
             {
                 string ff = f;
                 var c = S.Btn(text, S.Paper, S.Ink, () => { M!.SetFilter(ff); Paint(); }, 15, "chip_" + f);
+                c.focusable = false;   // (vote_menu.gd:126 FOCUS_NONE: LB / RB switch filters, the focus stays in the grid)
                 _chips.Add(c);
                 _chipBtns[f] = c;
             }
@@ -185,6 +186,34 @@ namespace SmuckoDome.Game.UI
         }
 
         public void Hide() => S.Show(Root, false);
+
+        /// <summary>vote_menu.gd:536-544 LB / RB: the next / previous filter chip (wrapping).</summary>
+        public void StepFilter(int d)
+        {
+            if (M == null)
+                return;
+            var keys = new List<string>();
+            foreach (var (f, _) in M.Chips())
+                keys.Add(f);
+            if (keys.Count == 0)
+                return;
+            int i = Math.Max(0, keys.IndexOf(M.Filter));
+            M.SetFilter(keys[((i + d) % keys.Count + keys.Count) % keys.Count]);
+            Paint();
+        }
+
+        /// <summary>vote_menu.gd:586-589 / 548-555: the controller starts on my vote's tile, else the first tile showing
+        /// (the voted row first).</summary>
+        public VisualElement? StartFocus()
+        {
+            if (M != null && M.MyVote != "" && _tiles.TryGetValue(M.MyVote, out var t) && PadNav.Shows(t.B, Root))
+                return t.B;
+            foreach (var g in new[] { _votedGrid, _grid })
+                foreach (var e in g.Children())
+                    if (e is Button b && PadNav.Shows(b, Root))
+                        return b;
+            return null;
+        }
 
         /// <summary>A press on a tile: select it (a second press on the shown card votes; :413-419).</summary>
         public void Press(string id, bool mouse)

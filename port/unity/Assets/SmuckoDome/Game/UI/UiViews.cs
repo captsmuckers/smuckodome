@@ -279,6 +279,16 @@ namespace SmuckoDome.Game.UI
             SetTab("controls");
         }
 
+        /// <summary>prematch_hud.gd:1296-1300 LB / RB: controls, settings (and teams when it shows), wrapping.</summary>
+        public void StepTab(int d)
+        {
+            var order = new List<string> { "controls", "settings" };
+            if (S.Shown(_tabs.Q("tab_teams")))
+                order.Add("teams");
+            int i = Math.Max(0, order.IndexOf(Tab));
+            SetTab(order[((i + d) % order.Count + order.Count) % order.Count]);
+        }
+
         public void SetTab(string t)
         {
             Tab = t;
