@@ -20,6 +20,8 @@ namespace SmuckoDome.Game
         INetFacade Net { get; }
         /// <summary>The Net autoload's roster and flags (scripts/net.gd): players, lab, dedicated...</summary>
         IRoster Roster { get; }
+        /// <summary>scripts/voice.gd (mode.gd voice_effect / voice_level / voice_range_boost / echo_zone reach it).</summary>
+        SmuckoDome.Game.Voice.VoiceNet Voice { get; }
 
         /// <summary><c>players_by_peer</c>: peer -&gt; body, in spawn order (GdDict: iteration order matters).</summary>
         GdDict<int, IPlayer> PlayersByPeer { get; }

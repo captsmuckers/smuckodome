@@ -68,6 +68,7 @@ namespace SmuckoDome.Game.UI
             center.style.left = center.style.right = center.style.top = center.style.bottom = 0;
             center.style.alignItems = Align.Center;
             center.style.justifyContent = Justify.Center;
+            center.style.flexDirection = FlexDirection.Row;
             Root.Add(center);
             var card = S.Pad(S.Box(new VisualElement { name = "card" }, S.Cream, 22, 4, 8), 26, 26);
             card.style.width = 372;
@@ -81,6 +82,79 @@ namespace SmuckoDome.Game.UI
             card.Add(sub);
             _list = new VisualElement { name = "entries" };
             card.Add(_list);
+            // voice_players.gd: PLAYERS, each with its tags and a Mute toggle (beside the card: 720 px has no room under it)
+            _players = S.Pad(S.Box(new VisualElement { name = "players" }, S.Cream, 22, 4, 8), 18, 18);
+            _players.style.width = 300;
+            _players.style.maxHeight = 560;
+            _players.style.marginLeft = 16;
+            _players.style.alignSelf = Align.Center;
+            var pt = S.Text("PLAYERS", 14, S.Muted, true, "players_title");
+            pt.style.marginBottom = 6;
+            _players.Add(pt);
+            _pscroll = new ScrollView(ScrollViewMode.Vertical) { name = "players_scroll", horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+            _pscroll.style.flexShrink = 1;
+            _pscroll.style.minHeight = 0;
+            _players.Add(_pscroll);
+            center.Add(_players);
+        }
+
+        readonly VisualElement _players;
+        readonly ScrollView _pscroll;
+        string _psig = "";
+        /// <summary>The Mute toggle (name, muted now).</summary>
+        public Action<string, bool> Mute = (_, __) => { };
+
+        public struct PlayerRow
+        {
+            public int Pid;
+            public string Name;
+            public bool You, Bot, Host, Muted;
+        }
+
+        /// <summary>voice_players.gd refresh: in join order; "(you)", "[bot]", a HOST tag; Mute / Muted for the others.
+        /// (Kick / Vote kick: the kick system isn't ported.)</summary>
+        public void SetPlayers(List<PlayerRow> rows)
+        {
+            var sig = new System.Text.StringBuilder();
+            foreach (var r in rows)
+                sig.Append(r.Pid).Append(r.Name).Append(r.You).Append(r.Bot).Append(r.Host).Append(r.Muted).Append('|');
+            if (sig.ToString() == _psig)
+                return;
+            _psig = sig.ToString();
+            _pscroll.Clear();
+            int others = 0;
+            foreach (var r in rows)
+            {
+                var row = new VisualElement { name = "player_" + r.Pid };
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.Center;
+                row.style.marginBottom = 4;
+                row.style.flexShrink = 0;
+                if (r.Host)
+                {
+                    var tag = S.Text("HOST", 12, S.Ink, true, "host");
+                    S.Box(tag, S.Yellow, 6, 2, 0);
+                    S.Pad(tag, 5, 1);
+                    tag.style.marginRight = 6;
+                    tag.tooltip = "The server host: can start the next game and kick players";
+                    row.Add(tag);
+                }
+                var l = S.Text(r.Name + (r.You ? "  (you)" : "") + (r.Bot ? "  [bot]" : ""), 16, S.Ink, false, "name");
+                l.style.flexGrow = 1;
+                l.style.overflow = Overflow.Hidden;
+                row.Add(l);
+                if (!r.You)
+                {
+                    others++;
+                    string nm = r.Name;
+                    bool m = r.Muted;
+                    var b = S.Btn(m ? "Muted" : "Mute", m ? S.Red : S.Paper, m ? Color.white : S.Ink, () => Mute(nm, !m), 14, "mute");
+                    S.Pad(b, 10, 2);
+                    row.Add(b);
+                }
+                _pscroll.Add(row);
+            }
+            _players.Q<Label>("players_title").text = others > 0 ? "PLAYERS" : "Nobody else here yet.";
         }
 
         public bool IsOpen => Root.style.display != DisplayStyle.None;

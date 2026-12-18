@@ -326,10 +326,24 @@ namespace SmuckoDome.Game.Modes
 
         // ------------------------------------------------------------------ voice (mode.gd:567-612)
         /// <summary>Polled 5x a second: the speaker's effect ("" = normal; default ghost when eliminated / out of lives).</summary>
-        public virtual string VoiceFx(int pid) => throw new NotImplementedException();
-        public void VoiceEffect(int pid, string fxName) => throw new NotImplementedException();
-        public void ClearVoiceEffect(int pid) => throw new NotImplementedException();
-        public double VoiceLevel(int pid) => throw new NotImplementedException();
+        /// <summary>mode.gd:570-574 voice_fx: eliminated = ghost (the modes add their own; round modes: out of the round).</summary>
+        public virtual string VoiceFx(int pid) =>
+            Game.PlayersByPeer.TryGetValue(pid, out var p) && p != null && p.Valid && p.Eliminated ? "ghost" : "";
+
+        /// <summary>mode.gd:578-581 voice_effect: this speaker sounds like fxName until cleared or the mode ends.</summary>
+        public void VoiceEffect(int pid, string fxName) => Game.Voice.SetEffect(pid, fxName);
+
+        public void ClearVoiceEffect(int pid) => Game.Voice.SetEffect(pid, "");
+
+        /// <summary>mode.gd:590-592 voice_level: RMS 0..1 (0 silent; the test tone ~0.3, speech ~0.03-0.2). Bots: 0.</summary>
+        public double VoiceLevel(int pid) => Game.Voice.Level(pid);
+
+        /// <summary>mode.gd:596-599 voice_range_boost: megaphones (0 = normal again).</summary>
+        public void VoiceRangeBoost(int pid, double metres) => Game.Voice.SetRangeBoost(pid, metres);
+
+        /// <summary>mode.gd:603-604 echo_zone: a box (Godot space) where positional voices get a room echo.</summary>
+        public void EchoZone(Vec3 center, Vec3 size, double amount = 0.6) =>
+            Game.Voice.EchoZones.Add((this, SmuckoDome.Game.Space.GdSpace.ToUnity(center), SmuckoDome.Game.Space.GdSpace.ToUnitySize(size), amount));
 
         // ------------------------------------------------------------------ unstuck (mode.gd:732-798)
         /// <summary>mode.gd:739-744 unstuck_point: the first of 8 spawn points (from your place in the player list)

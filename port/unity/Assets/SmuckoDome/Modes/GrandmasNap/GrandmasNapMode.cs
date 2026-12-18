@@ -319,6 +319,7 @@ namespace SmuckoDome.Modes.GrandmasNap
                     Pid = kv.Key, PName = pb.PName, Pos = pb.Position, Vel = pb.Velocity, AimFlat = pb.AimFlat, Knocked = pb.Knocked, Mass = pb.Mass,
                     Grounded = pb.Ground() != null, GrabPlayer = g is PlayerBody gp ? gp.PeerId : 0,
                     GrabCookie = g != null && g.Meta.Has("cookie") ? g.Eid : 0,
+                    Voice = VoiceLevel(kv.Key),   // (game.gd:1242 voice_level: loud talk near her chair wakes her)
                 };
             }
             S.Its = new List<int>(Rounds.Its);

@@ -135,6 +135,31 @@ namespace SmuckoDome.Modes.Deadline
 
             public override void ElevatorNode(bool closed) => FloorBuild.SetClosed(M.Fl.Elevator, closed);
 
+            double _voiceT;
+            readonly GdDict<int, double> _boosts = new GdDict<int, double>();
+
+            /// <summary>game.gd:2730-2756 _voice_tick: the downed are heard further (12 m more: yelling for help), the
+            /// clocked-out talk to everyone (the walkie), and the PA desk mic / SPEAKERPHONE reach the whole floor.</summary>
+            public override void VoiceTick(double dt)
+            {
+                _voiceT -= dt;
+                if (_voiceT > 0.0)
+                    return;
+                _voiceT = 0.3;
+                foreach (var pid in M.S.Pl.Keys())
+                {
+                    var s2 = M.S.Pl[pid];
+                    double b = s2.St == DlSt.Down ? 12.0 : s2.St == DlSt.Out ? 400.0 : 0.0;
+                    if (M.S.Now < s2.PaT || M.S.Now - s2.SpeakT < 0.4)
+                        b = 400.0;
+                    if (_boosts.Get(pid, -1.0) != b)
+                    {
+                        _boosts[pid] = b;
+                        M.VoiceRangeBoost(pid, b);
+                    }
+                }
+            }
+
             public override void WetFloors(bool on) => M.SetWet(on);
 
             public override void Flash(int pid, string zone, string bid, string text, double t, Rgba col) =>

@@ -465,7 +465,7 @@ namespace SmuckoDome.Modes.FloorIsLava
         public override string VoiceFx(int pid)
         {
             string v = R != null ? R.VoiceFx(pid) : "";
-            return v != "" ? v : (Rounds.VoiceFx(pid) ?? "");
+            return v != "" ? v : base.VoiceFx(pid);   // (game.gd:2504 super: round_mode.gd, then mode.gd)
         }
         public override Vec3 UnstuckPoint(IPlayer p) => _lp.TryGetValue(p.PeerId, out var lp) ? R.UnstuckPoint(lp) : p.Position;
         public override string UnstuckAllowed(IPlayer p) => _lp.TryGetValue(p.PeerId, out var lp) ? R.UnstuckAllowed(lp) : "";

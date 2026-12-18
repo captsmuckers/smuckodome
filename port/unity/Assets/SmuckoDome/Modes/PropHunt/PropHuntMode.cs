@@ -359,7 +359,7 @@ namespace SmuckoDome.Modes.PropHunt
                 _r.Bodies[kv.Key] = new PhBody
                 {
                     Pid = kv.Key, PName = pb.PName, Pos = pb.Position, Vel = pb.Velocity, Aim = pb.Aim, Facing = pb.Facing, Knocked = pb.Knocked,
-                    Mass = pb.Mass, Yaw = YawOf(pb.Rotation), Voice = LabTalk.Has(kv.Key) ? 1.0 : 0.0, Eid = pb.Eid, AxisLock = pb.AxisLock,
+                    Mass = pb.Mass, Yaw = YawOf(pb.Rotation), Voice = LabTalk.Has(kv.Key) ? 1.0 : VoiceLevel(kv.Key), Eid = pb.Eid, AxisLock = pb.AxisLock,
                     GrabPlayer = g is PlayerBody gp ? gp.PeerId : 0, GrabEnt = g != null && !(g is PlayerBody) ? g.Eid : 0,
                 };
             }

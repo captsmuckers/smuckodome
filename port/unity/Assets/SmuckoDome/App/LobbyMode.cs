@@ -194,7 +194,8 @@ namespace SmuckoDome.App
         public override SmuckoDome.Game.Modes.TabCardData? TabCard() => Casino?.TabCard();
 
         /// <summary>lobby.gd:978-981 voice_fx: the casino bar's drunk voices, else the default (none).</summary>
-        public override string VoiceFx(int pid) => Casino?.VoiceFx(pid) ?? "";
+        /// <summary>lobby.gd:979-981 voice_fx: the casino's (the bar's drinks), else mode.gd's (eliminated = ghost).</summary>
+        public override string VoiceFx(int pid) => Casino?.VoiceFx(pid) is string f && f != "" ? f : base.VoiceFx(pid);
 
         public override string NetZone(IEntity e) => Area != null ? Area.ZoneOfEntity(e) : "";
         public override string PeerZone(int pid) => Area != null ? Area.ZoneOfPeer(pid) : "";

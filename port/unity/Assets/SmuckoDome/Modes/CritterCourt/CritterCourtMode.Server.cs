@@ -696,7 +696,8 @@ namespace SmuckoDome.Modes.CritterCourt
 
         public override List<string> RoundLines() => CR.RoundLines();
         public override List<string> ExtraResults() => CR.ExtraResults(C, Scoring, CourtName());
-        public override string VoiceFx(int pid) => CR.VoiceFx(S, pid) is string v && v != "" ? v : base.VoiceFx(pid);
+        /// <summary>game.gd:2112-2116 voice_fx: a critter in the pen sounds like its kind; else "" (no super: nobody turns ghost here).</summary>
+        public override string VoiceFx(int pid) => CR.VoiceFx(S, pid) ?? "";
 
         public override Vec3 UnstuckPoint(IPlayer p)
         {

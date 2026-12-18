@@ -43,6 +43,8 @@ namespace SmuckoDome.App.Lobby
         {
             var st = CasinoRoom.Stage;
             var sz = CasinoRoom.StageSize;
+            // stage.gd:30 echo_zone: voices on the stage get a hall echo (the lobby mode owns it)
+            Casino.Mode.EchoZone(L.At(st + new Vec3(0, 1.5f, 0)), new Vec3(sz.X, 3.0f, sz.Z), 0.7);
             Bld.Box(Root, new Vec3(2.0f, 0.2f, 0.5f), L.At(st + new Vec3(0, 0.1f, sz.Z * 0.5f + 0.25f)), new Rgba(0.22f, 0.2f, 0.26f));
             Bld.Cyl(Root, 0.3, 0.5, L.At(st + new Vec3(sz.X * 0.5f + 0.6f, 0.25f, sz.Z * 0.5f + 0.4f)), new Rgba(0.75f, 0.75f, 0.8f));
             if (Bld.Draws && !Casino.Game.Roster.Dedicated)
@@ -71,13 +73,13 @@ namespace SmuckoDome.App.Lobby
             foreach (var pid in now.Keys())
                 if (!Singers.ContainsKey(pid))
                 {
-                    Boost[pid] = BoostRange;
+                    SetBoost(pid, BoostRange);
                     Songs++;
                     Casino.PopHead(pid, "SING!", Casino.PopPink, 1.2);   // (on stage: the whole room hears you)
                 }
             foreach (var pid in Singers.Keys())
                 if (!now.ContainsKey(pid))
-                    Boost[pid] = 0.0;
+                    SetBoost(pid, 0.0);
             if (now.Count != Singers.Count)
                 Casino.ToLoaded(new CasinoStageMsg { On = now.Count > 0 }, Delivery.Reliable);
             Singers.Clear();
@@ -119,8 +121,15 @@ namespace SmuckoDome.App.Lobby
         public override void Teardown()
         {
             foreach (var pid in Singers.Keys())
-                Boost[pid] = 0.0;
+                SetBoost(pid, 0.0);
             Singers.Clear();
+        }
+
+        /// <summary>stage.gd:52 / :57 / :77 mode.voice_range_boost: the whole room hears a singer.</summary>
+        void SetBoost(int pid, double b)
+        {
+            Boost[pid] = b;
+            Casino.Mode.VoiceRangeBoost(pid, b);
         }
 
         public override void OnJoin(int pid) => Casino.ToPeer(pid, new CasinoStageMsg { On = Singers.Count > 0 }, Delivery.Reliable);

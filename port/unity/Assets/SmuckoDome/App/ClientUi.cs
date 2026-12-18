@@ -50,7 +50,11 @@ namespace SmuckoDome.App
                 SmuckoDome.Game.Audio.AudioSystem.Ui("announce", 0.7);
             };
             Ui.Settings.FocusTo = e => Ui.Nav.Set(e);
-            Ui.Settings.FocusTo = e => Ui.Nav.Set(e);
+            // voice: Settings > Voice applies at once (voice.gd set_pref), its meter reads the mic, the pause menu mutes
+            Ui.Settings.VoiceChanged = () => Session.Voice.ApplyPrefs();
+            Ui.Settings.MicLevel = () => Session.Voice.LastMicRms;
+            Ui.Settings.MicDevices = SmuckoDome.Game.Voice.MicCapture.Devices;
+            Ui.Pause.Mute = (nm, on) => SmuckoDome.Game.Voice.VoiceNet.SetMuted(nm, on);
             Session.LocalButtonPress += (tid, bid) =>
             {
                 if (tid == SmuckoDome.App.Yard.Mirror.Id && Session.ModeId == "lobby")
@@ -100,6 +104,9 @@ namespace SmuckoDome.App
             var ctl = Session.Sampler?.Controls;   // (the bound keys: Settings > Controls; raw keys only without a sampler)
             bool esc = ctl != null ? ctl.Menu.WasPressedThisFrame() : (kb != null && kb.escapeKey.wasPressedThisFrame) || (gp != null && gp.startButton.wasPressedThisFrame);
             bool vote = ctl != null ? ctl.Vote.WasPressedThisFrame() : kb != null && kb.vKey.wasPressedThisFrame;
+            // voice.gd _process: capture / send / play (push-to-talk is the bound voice_ptt; typing in a box sends nothing)
+            Session.Voice.ClientTick(Time.unscaledDeltaTime, ctl != null && ctl.VoicePtt.IsPressed(),
+                Ui != null && (Ui.Report.IsOpen || Ui.Settings.Listen != null));
             if (NavTick())
                 return;   // (B backed out of a menu this frame)
             if (Ui != null)
@@ -231,6 +238,7 @@ namespace SmuckoDome.App
             Ui.Practice.Set(SmuckoDome.Game.UI.PracticeModel.From(Session.State == "play" ? h : new SmuckoDome.Core.Gd.GdDict<string, object?>(), me));
             ResultsTick(me);
             Ui.Pause.Set(_menu && !Ui.Settings.IsOpen, PauseNow());
+            VoiceUiTick();
             VoteTick();
             MirrorTick();
         }
@@ -348,6 +356,43 @@ namespace SmuckoDome.App
                     OpenReport();
                     break;
             }
+        }
+
+        /// <summary>voice_hud.gd / voice_players.gd / voice_settings.gd's meter, from the session's voice.</summary>
+        void VoiceUiTick()
+        {
+            if (Ui == null)
+                return;
+            var v = Session.Voice;
+            var ro = (Roster)Session.Roster;
+            int me = Session.Net.MyId;
+            int myTeam = v.TeamOf(me);
+            var talking = new List<SmuckoDome.Game.UI.VoiceHud.Talker>();
+            foreach (var pid in ro.Players.Keys())
+                if (pid != me && v.IsTalking(pid))
+                {
+                    var e = ro.Players[pid];
+                    int t = v.TeamOf(pid);
+                    var cols = SmuckoDome.Core.Teams.TeamPlanner.TeamColors;
+                    var c = t >= 0 && t < cols.Length ? SmuckoDome.Game.UI.UiStyle.Of(cols[t]) : SmuckoDome.Game.UI.UiStyle.Of(e.Color);
+                    talking.Add(new SmuckoDome.Game.UI.VoiceHud.Talker { Pid = pid, Name = e.Name, Color = c, Muted = v.IsMuted(pid) });
+                }
+            Ui.VoiceHud.Set(v.Transmitting, v.VoiceMode(), myTeam, talking);
+            if (_menu)
+            {
+                var ids = ro.Players.Keys();
+                ids.Sort((a, b) => ro.SeqOf(a).CompareTo(ro.SeqOf(b)));
+                var muted = SmuckoDome.Game.Voice.VoiceNet.Muted();
+                var rows = new List<SmuckoDome.Game.UI.PauseMenu.PlayerRow>();
+                foreach (var pid in ids)
+                {
+                    var e = ro.Players[pid];
+                    rows.Add(new SmuckoDome.Game.UI.PauseMenu.PlayerRow { Pid = pid, Name = e.Name, You = pid == me, Bot = e.Bot, Host = ro.IsHost(pid), Muted = muted.Contains(e.Name) });
+                }
+                Ui.Pause.SetPlayers(rows);
+            }
+            if (Ui.Settings.IsOpen && Ui.Settings.Page == "Voice")
+                Ui.Settings.DrawMeter();
         }
 
         /// <summary>hud.gd:1073-1080 open_bug_report: the window (right after an unstuck, the note on its report).</summary>

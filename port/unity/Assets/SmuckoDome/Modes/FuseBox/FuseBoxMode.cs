@@ -110,6 +110,7 @@ namespace SmuckoDome.Modes.FuseBox
         public override void BuildStatic()
         {
             float HX = (float)R.HalfX, HZ = (float)R.HalfZ, WH = (float)R.WallH, WZ = (float)R.WallZ;
+            EchoZone(new Vec3(0, WH * 0.5f, 0), new Vec3(HX * 2, WH + 0.6f, HZ * 2), 0.5);   // (game.gd:215: voices echo in the garage)
             for (int i = 0; i < 4; i++)   // wall_in(-25..25)
             {
                 bool x = i < 2;

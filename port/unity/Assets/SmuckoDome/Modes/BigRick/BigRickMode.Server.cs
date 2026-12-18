@@ -248,7 +248,8 @@ namespace SmuckoDome.Modes.BigRick
                         PlayerOf(c.Pid)?.ApplyCentralForce(c.Pos ?? Vec3.Zero);
                         break;
                     case RickCallKind.Boost:
-                        Boosts[c.Pid] = c.F;   // (voice_range_boost: no engine twin yet)
+                        Boosts[c.Pid] = c.F;
+                        VoiceRangeBoost(c.Pid, c.F);   // (game.gd:689-693: Rick's megaphone)
                         break;
                     case RickCallKind.Throw:
                         if (PlayerOf(c.Pid) is PlayerBody tp && tp.GrabTarget is EntityBase held)

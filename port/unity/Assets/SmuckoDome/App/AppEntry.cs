@@ -215,6 +215,14 @@ namespace SmuckoDome.App
             if (!Args.Has("bot"))
                 s.Sampler = new SmuckoDome.Game.Input.InputSampler();
             s.RigImpl = SmuckoDome.Game.Camera.CameraRig.Create(s, s.Sampler?.Controls);
+            // voice.gd _ready / can_capture: --voice-test-tone sends a tone, --voice-mode= picks the mode; a real mic
+            // only on a human client (never --bot, --mute, a lab or a screenshot run) and not with input "off"
+            s.Voice.TestTone = Args.Has("voice-test-tone");
+            if (Args.Str("voice-mode", "") != "")
+                s.Voice.TestMode = SmuckoDome.Core.Net.VoiceRules.ModeIndex(Args.Str("voice-mode", ""));
+            if (!Args.Has("bot") && !Args.Has("mute") && !Args.Has("lab") && !Args.Has("screenshot") && SmuckoDome.Game.Voice.VoiceNet.Pref("input") != "off")
+                s.Voice.Capture = new SmuckoDome.Game.Voice.MicCapture();
+            s.Voice.ApplyPrefs();
             s.ModeLoaded += _ => { if (s.Mode != null) s.RigImpl.ResetFor(s.Mode); };
             if (FindFirstObjectByType<Light>() == null)
             {

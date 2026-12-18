@@ -34,6 +34,8 @@ namespace SmuckoDome.Game.UI
         public readonly PadNav Nav = new PadNav();
         /// <summary>bug_report.gd's window, and hud.gd bug_toast's line (bottom, 96 px up).</summary>
         public readonly BugReportWindow Report = new BugReportWindow();
+        /// <summary>voice_hud.gd: ON AIR and who is talking.</summary>
+        public readonly VoiceHud VoiceHud = new VoiceHud();
         public readonly Label BugToast = MakeToast();
         public double BugToastT;
 
@@ -153,7 +155,7 @@ namespace SmuckoDome.Game.UI
                 if (f != null)
                     root.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
             }
-            foreach (var e in new VisualElement[] { Drunk, Hud.Root, Modes.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Standings.Root, Results.Root, Pause.Root, Settings.Root, Report.Root, BugToast, Fade, Nav.Ring })
+            foreach (var e in new VisualElement[] { Drunk, Hud.Root, Modes.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Standings.Root, Results.Root, VoiceHud.Root, Pause.Root, Settings.Root, Report.Root, BugToast, Fade, Nav.Ring })
                 if (e.parent != root)
                     root.Add(e);
         }

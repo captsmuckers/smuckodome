@@ -29,7 +29,7 @@ namespace SmuckoDome.Game.UI
     /// </summary>
     public sealed class SettingsScreen
     {
-        public static readonly string[] Tabs = { "Video", "Audio", "Controls", "Profile", "Credits" };
+        public static readonly string[] Tabs = { "Video", "Audio", "Voice", "Controls", "Profile", "Credits" };
         public readonly VisualElement Root = new VisualElement { name = "settings" };
         public string Page = "Video";
         public bool IsOpen => Root.style.display != DisplayStyle.None;
@@ -42,6 +42,12 @@ namespace SmuckoDome.Game.UI
         public Func<SmuckoDome.Game.Camera.CameraRig?> Rig = () => null;
         /// <summary>The profile code and how to change it (WalletNet.LocalToken / UseToken).</summary>
         public Func<string> Token = () => "";
+        /// <summary>A voice setting changed (voice.gd set_pref -&gt; apply_prefs).</summary>
+        public Action VoiceChanged = () => { };
+        /// <summary>The mic's level now (RMS of what it just captured; the Voice page's meter).</summary>
+        public Func<double> MicLevel = () => 0.0;
+        /// <summary>The microphones to pick from ("Default" first).</summary>
+        public Func<List<string>> MicDevices = () => new List<string> { "Default" };
         /// <summary>The game list, for the credits' "where it plays" (credits.gd places: a game's META name).</summary>
         public SmuckoDome.Game.Modes.IModeRegistry? Modes;
         /// <summary>Where a controller's focus goes (the shown page's tab; the button just rebound).</summary>
@@ -80,19 +86,25 @@ namespace SmuckoDome.Game.UI
             var head = Row(10);
             head.style.marginBottom = 12;
             card.Add(head);
-            var t = S.Text("SETTINGS", 30, S.Ink, true, "title");
+            var t = S.Text("SETTINGS", 28, S.Ink, true, "title");
             t.style.flexGrow = 1;
+            t.style.flexShrink = 0;
+            t.style.whiteSpace = WhiteSpace.NoWrap;   // (six tabs since Voice: nothing wraps, the tabs are a little smaller)
             head.Add(t);
             foreach (var p in Tabs)
             {
                 string pp = p;
-                var b = S.Btn(p, S.Paper, S.Ink, () => Show(pp), 16, "tab_" + p);
-                S.Pad(b, 10, 4);
+                var b = S.Btn(p, S.Paper, S.Ink, () => Show(pp), 15, "tab_" + p);
+                S.Pad(b, 8, 4);
                 b.style.marginLeft = 4;
+                b.style.flexShrink = 0;
+                b.style.whiteSpace = WhiteSpace.NoWrap;
                 head.Add(b);
                 _tabs[p] = b;
             }
             var done = S.Btn("Done", S.Green, Color.white, Close, 17, "done");
+            done.style.flexShrink = 0;
+            done.style.whiteSpace = WhiteSpace.NoWrap;
             S.Pad(done, 12, 4);
             done.style.marginLeft = 8;
             head.Add(done);
@@ -104,6 +116,7 @@ namespace SmuckoDome.Game.UI
             card.Add(stack);
             _pages["Video"] = VideoPage();
             _pages["Audio"] = AudioPage();
+            _pages["Voice"] = VoicePage();
             _pages["Controls"] = ControlsPage();
             _pages["Profile"] = ProfilePage();
             _pages["Credits"] = CreditsPage();
@@ -137,6 +150,8 @@ namespace SmuckoDome.Game.UI
         public void Show(string p)
         {
             Page = p;
+            if (p == "Voice")
+                FillVoice(((ScrollView)_pages["Voice"]).contentContainer);   // (the devices and values as they are now)
             if (p == "Credits" && Modes != null)
                 FillCredits(((ScrollView)_pages["Credits"]).contentContainer);
             foreach (var kv in _pages)
@@ -303,6 +318,127 @@ namespace SmuckoDome.Game.UI
                 v.Add(row);
             }
             return v;
+        }
+
+        /// <summary>voice_settings.gd _slider: a bar from lo to hi in 60 steps (click / drag, - / +), its value as fmt says.</summary>
+        VisualElement Slider(VisualElement parent, string label, double lo, double hi, Func<double> get, Action<double> set, Func<double, string> fmt, string name)
+        {
+            var row = Row(0, name);
+            row.style.marginBottom = 10;
+            RowLabel(row, label);
+            var bar = S.Box(new VisualElement { name = "bar" }, S.Paper, 8, 2, 0);
+            bar.style.width = 300;
+            bar.style.height = 22;
+            var fill = new VisualElement { name = "fill", pickingMode = PickingMode.Ignore };
+            fill.style.position = Position.Absolute;
+            fill.style.left = fill.style.top = fill.style.bottom = 0;
+            fill.style.backgroundColor = S.Blue;
+            fill.style.borderTopLeftRadius = fill.style.borderBottomLeftRadius = 6;
+            bar.Add(fill);
+            var pct = S.Text("", 16, S.Ink, true, "pct");
+            pct.style.width = 70;
+            pct.style.marginLeft = 10;
+            double step = (hi - lo) / 60.0;
+            void Draw()
+            {
+                double v = get();
+                fill.style.width = Length.Percent((float)((v - lo) / (hi - lo) * 100.0));
+                pct.text = fmt(v);
+            }
+            void SetV(double x)
+            {
+                x = lo + Math.Round((Math.Clamp(x, lo, hi) - lo) / step) * step;
+                set(x);
+                Draw();
+                VoiceChanged();
+            }
+            bar.RegisterCallback<PointerDownEvent>(e => { SetV(lo + (hi - lo) * e.localPosition.x / Math.Max(1f, bar.layout.width)); bar.CapturePointer(e.pointerId); });
+            bar.RegisterCallback<PointerMoveEvent>(e => { if (bar.HasPointerCapture(e.pointerId)) SetV(lo + (hi - lo) * e.localPosition.x / Math.Max(1f, bar.layout.width)); });
+            bar.RegisterCallback<PointerUpEvent>(e => bar.ReleasePointer(e.pointerId));
+            var minus = S.Btn("-", S.Paper, S.Ink, () => SetV(get() - step), 16, "minus");
+            var plus = S.Btn("+", S.Paper, S.Ink, () => SetV(get() + step), 16, "plus");
+            S.Pad(minus, 10, 2);
+            S.Pad(plus, 10, 2);
+            row.Add(minus);
+            row.Add(bar);
+            row.Add(plus);
+            row.Add(pct);
+            Draw();
+            parent.Add(row);
+            return row;
+        }
+
+        VisualElement? _meterFill, _meterMark;
+
+        /// <summary>scripts/ui/voice_settings.gd: voice chat input, who hears you, the microphone, its volume, the open-mic
+        /// threshold with a live level meter (the red mark = the threshold), others' volume, voice effects, text chat.</summary>
+        VisualElement VoicePage()
+        {
+            var v = Scroll("voice");
+            FillVoice(v.contentContainer);
+            return v;
+        }
+
+        void FillVoice(VisualElement p)
+        {
+            p.Clear();
+            string ptt = SmuckoDome.Game.Input.Bindings.TextFor("voice_ptt", false);
+            Option(p, "Voice chat", new List<(string, string)> { ("ptt", "Push to talk (hold " + ptt + ")"), ("open", "Open mic"), ("off", "Off") },
+                SmuckoDome.Game.Voice.VoiceNet.Pref("input"), x => { SmuckoDome.Game.Voice.VoiceNet.SetPref("input", x); VoiceChanged(); }, "opt_input");
+            Option(p, "Who hears you", new List<(string, string)> { ("proximity", "People near you (3D, ~" + (int)SmuckoDome.Core.Net.VoiceRules.Range + " m)"),
+                    ("team", "Your team only (team games)"), ("both", "Your team + people near you") },
+                SmuckoDome.Game.Voice.VoiceNet.Pref("mode"), x => { SmuckoDome.Game.Voice.VoiceNet.SetPref("mode", x); VoiceChanged(); }, "opt_voice_mode");
+            var devs = new List<(string, string)>();
+            foreach (var d in MicDevices())
+                devs.Add((d, d == "Default" ? "System default" : d));
+            Option(p, "Microphone", devs, SmuckoDome.Game.Voice.VoiceNet.Pref("device"), x => { SmuckoDome.Game.Voice.VoiceNet.SetPref("device", x); VoiceChanged(); }, "opt_device");
+            Slider(p, "Mic volume", 0.0, 2.0, () => SmuckoDome.Game.Voice.VoiceNet.PrefD("mic_vol"), x => SmuckoDome.Game.Voice.VoiceNet.SetPref("mic_vol", UserSettings.Str(x)),
+                x => (long)Math.Round(x * 100) + "%", "sl_mic_vol");
+            Slider(p, "Open mic sensitivity", -70.0, -10.0, () => SmuckoDome.Game.Voice.VoiceNet.PrefD("threshold"), x => { SmuckoDome.Game.Voice.VoiceNet.SetPref("threshold", UserSettings.Str(x)); DrawMeter(); },
+                x => (long)x + " dB", "sl_threshold");
+            var mrow = Row(0, "meter");
+            mrow.style.marginBottom = 10;
+            RowLabel(mrow, "Mic level");
+            var meter = S.Box(new VisualElement { name = "meter_bar" }, S.Paper, 8, 2, 0);
+            meter.style.width = 320;
+            meter.style.height = 22;
+            _meterFill = new VisualElement { name = "meter_fill", pickingMode = PickingMode.Ignore };
+            _meterFill.style.position = Position.Absolute;
+            _meterFill.style.left = _meterFill.style.top = _meterFill.style.bottom = 0;
+            _meterFill.style.backgroundColor = S.Green;
+            meter.Add(_meterFill);
+            _meterMark = new VisualElement { name = "meter_mark", pickingMode = PickingMode.Ignore };
+            _meterMark.style.position = Position.Absolute;
+            _meterMark.style.top = _meterMark.style.bottom = 0;
+            _meterMark.style.width = 3;
+            _meterMark.style.backgroundColor = S.Red;
+            meter.Add(_meterMark);
+            mrow.Add(meter);
+            p.Add(mrow);
+            Slider(p, "Voice volume (others)", 0.0, 1.0, () => SmuckoDome.Game.Voice.VoiceNet.PrefD("voice_vol"), x => SmuckoDome.Game.Voice.VoiceNet.SetPref("voice_vol", UserSettings.Str(x)),
+                x => (long)Math.Round(x * 100) + "%", "sl_voice_vol");
+            Check(p, "Voice effects", SmuckoDome.Game.Voice.VoiceNet.PrefB("fx_on"), on => { SmuckoDome.Game.Voice.VoiceNet.SetPref("fx_on", on ? "1" : "0"); VoiceChanged(); }, "chk_fx_on");
+            Check(p, "Text chat", SmuckoDome.Game.Voice.VoiceNet.PrefB("chat_on"), on => { SmuckoDome.Game.Voice.VoiceNet.SetPref("chat_on", on ? "1" : "0"); VoiceChanged(); }, "chk_chat_on");
+            var info = S.Text(GdFormatInfo(ptt), 13, S.Muted, false, "voice_info");
+            info.style.whiteSpace = WhiteSpace.Normal;
+            p.Add(info);
+            DrawMeter();
+        }
+
+        static string GdFormatInfo(string ptt) =>
+            "Keys (Controls tab): chat " + SmuckoDome.Core.Gd.GdStrings.GetSlice(SmuckoDome.Game.Input.Bindings.TextFor("chat", false), " /", 0) + ", team chat "
+            + SmuckoDome.Game.Input.Bindings.TextFor("chat_team", false) + ", push to talk " + ptt + ". Tab switches All / Team while typing. Mute someone from the pause menu ("
+            + SmuckoDome.Game.Input.Bindings.TextFor("menu", false) + ").\nOpen mic sends when the level passes the red mark. Voice effects: games make people sound underwater, on helium, ghostly... (off = everyone as they are).";
+
+        /// <summary>voice_settings.gd _process: the meter (-70 .. -10 dB) and the threshold's mark.</summary>
+        public void DrawMeter()
+        {
+            if (_meterFill == null || _meterMark == null)
+                return;
+            double db = Math.Clamp(SmuckoDome.Core.Net.VoiceRules.LinearToDb(Math.Max(MicLevel(), 0.00001)), -70.0, -10.0);
+            _meterFill.style.width = Length.Percent((float)((db + 70.0) / 60.0 * 100.0));
+            double th = Math.Clamp(SmuckoDome.Game.Voice.VoiceNet.PrefD("threshold"), -70.0, -10.0);
+            _meterMark.style.left = Length.Percent((float)((th + 70.0) / 60.0 * 100.0));
         }
 
         /// <summary>A ScrollView that scrolls with no theme stylesheet (UiRoot has none): the viewport clips and shrinks, the
