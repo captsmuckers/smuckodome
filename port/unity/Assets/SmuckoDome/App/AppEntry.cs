@@ -318,6 +318,7 @@ namespace SmuckoDome.App
                 s.ModeLoaded += id => r.LogLine("Mode loaded: " + id);
                 s.CardShown += c => r.LogLine("Results card: " + c.Line());
             }
+            s.ModeLoaded += _ => _unloadAt = Time.frameCount + 2;
             _botVote = Args.Str("bot-vote", Args.Has("bot") ? "random" : "none");
             Node = node;
             Roster = r;
@@ -339,8 +340,19 @@ namespace SmuckoDome.App
         int _perfFrames;
         float _perfStart = -1;
 
+        // Godot frees a level's materials and meshes with its nodes (refcounted); Unity doesn't free the materials and
+        // meshes the code made (renderer.material copies, new Mesh) when their objects go. Two frames after each mode
+        // loads (the old mode's Destroy has happened), unload the ones nothing uses any more. Without it a drawing
+        // client gained ~1,200 materials and ~140 MB a mode (playtest 2026-12-17, 5 modes: 280 MB -> 1 GB).
+        int _unloadAt = -1;
+
         void Update()
         {
+            if (_unloadAt > 0 && Time.frameCount >= _unloadAt)
+            {
+                _unloadAt = -1;
+                Resources.UnloadUnusedAssets();
+            }
             _room?.Tick(Time.unscaledDeltaTime);
             if (_dropped != null)
             {
