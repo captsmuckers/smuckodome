@@ -830,6 +830,7 @@ namespace SmuckoDome.Game
             Entities.Clear();
             PlayersByPeer.Clear();
             TapeSys.Clear();
+            Voice.EchoZones.Clear();   // (the old mode's echo zones went with it; holding them kept every old yard alive)
             if (_net.IsServer)
                 SpawnLog.Clear();
             Snaps.Reset();

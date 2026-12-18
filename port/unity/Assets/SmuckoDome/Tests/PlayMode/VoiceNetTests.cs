@@ -169,8 +169,7 @@ namespace SmuckoDome.Tests.PlayMode
             // Deadline: a downed player is heard 12 m further, a clocked-out one everywhere (_voice_tick, every 0.3 s)
             srv.Session.ServerLoadMode("deadline");
             yield return NetHandshakeTests.Until(() => srv.Session.ModeId == "deadline" && srv.Session.Mode is SmuckoDome.Modes.Deadline.DeadlineMode dm && dm.S.Pl.ContainsKey(1), 20, "deadline with a player row");
-            v.PruneZones();
-            Assert.IsFalse(v.EchoZones.Any(z => ReferenceEquals(z.Owner, fb)), "the old mode's zone is gone");
+            Assert.IsFalse(v.EchoZones.Any(z => ReferenceEquals(z.Owner, fb)), "the old mode's zone is gone as the next mode loads (no prune needed: it kept old modes alive)");
             var d = (SmuckoDome.Modes.Deadline.DeadlineMode)srv.Session.Mode!;
             // (Godot runs _voice_tick inside the floor's play tick, so drive the seam directly, 0.3 s apart)
             d.S.Pl[1].St = SmuckoDome.Core.Deadline.DlSt.Down;
