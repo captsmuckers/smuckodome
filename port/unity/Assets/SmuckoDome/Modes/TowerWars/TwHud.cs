@@ -932,7 +932,9 @@ namespace SmuckoDome.Modes.TowerWars
         static HudAnchor CardAt()
         {
             int cols = CARD_COLS, rows = 12 / cols;
-            float cw = CELL * cols + 5 * (cols - 1) + 20, ch = CELL * rows + 5 * (rows - 1) + 16;
+            // (+ 6: the grid box's 3 px border is inside its width in UI Toolkit; without it the 6th key wrapped to a third
+            // row below the screen's edge: playtest 2026-12-17)
+            float cw = CELL * cols + 5 * (cols - 1) + 20 + 6, ch = CELL * rows + 5 * (rows - 1) + 16 + 6;
             return new HudAnchor(1, 1, 1, 1, -cw - 10, -ch - 30, -10, -10);
         }
 
@@ -1155,10 +1157,14 @@ namespace SmuckoDome.Modes.TowerWars
 
         VisualElement MakeBoard()
         {
+            // (the panel's slot is the whole anchor box: the board sits at its top, as tall as its rows, not the box's
+            // 432 px; playtest 2026-12-17)
+            var slot = Ig(new VisualElement());
             var b = Box(Panel, Edge, 2, 12);
             b.style.paddingLeft = b.style.paddingRight = 8;
             b.style.paddingTop = b.style.paddingBottom = 6;
-            b.style.alignSelf = Align.FlexStart;
+            b.style.alignSelf = Align.Stretch;
+            slot.Add(b);
             var head = Row();
             _boardTitle = Lbl(14, Gold, true, 4);
             _boardTitle.style.flexGrow = 1;
@@ -1167,7 +1173,8 @@ namespace SmuckoDome.Modes.TowerWars
             for (int i = 0; i < 2; i++)
             {
                 var cl = Lbl(13, Muted, true, 3);
-                cl.style.width = 50;
+                cl.style.width = 56;
+                cl.style.whiteSpace = WhiteSpace.NoWrap;   // ("Income" wrapped to "Incom / e" at 50 px)
                 cl.style.unityTextAlign = TextAnchor.MiddleRight;
                 head.Add(cl);
                 _boardCols.Add(cl);
@@ -1183,11 +1190,13 @@ namespace SmuckoDome.Modes.TowerWars
                 var nm = Lbl(14, Cream, false, 4);
                 nm.style.flexGrow = 1;
                 nm.style.overflow = Overflow.Hidden;
+                nm.style.whiteSpace = WhiteSpace.NoWrap;   // ("RED 65 flamingos" wrapped onto two rows)
+                nm.style.textOverflow = TextOverflow.Ellipsis;
                 var v0 = Lbl(14, Cream, true, 4);
-                v0.style.width = 50;
+                v0.style.width = 56;
                 v0.style.unityTextAlign = TextAnchor.MiddleRight;
                 var v1 = Lbl(14, Cream, true, 4);
-                v1.style.width = 50;
+                v1.style.width = 56;
                 v1.style.unityTextAlign = TextAnchor.MiddleRight;
                 row.Add(sw);
                 row.Add(nm);
@@ -1196,7 +1205,7 @@ namespace SmuckoDome.Modes.TowerWars
                 b.Add(row);
                 _rows.Add((row, sw, nm, v0, v1));
             }
-            return b;
+            return slot;
         }
 
         void PaintBoard(VisualElement _)
@@ -1415,7 +1424,7 @@ namespace SmuckoDome.Modes.TowerWars
                 var c = new CellView { P = Box(Plum, Edge, 2, 10) };
                 c.P.style.width = c.P.style.height = CELL;
                 c.P.style.marginRight = i % CARD_COLS == CARD_COLS - 1 ? 0 : 5;
-                c.P.style.marginBottom = 5;
+                c.P.style.marginBottom = i < 12 - CARD_COLS ? 5 : 0;
                 c.Glyph = Centred(Lbl(26, Cream, true, 4));
                 c.P.Add(c.Glyph);
                 c.Sweep = Box(new Color(0, 0, 0, 0.5f), Color.clear, 0, 8);
