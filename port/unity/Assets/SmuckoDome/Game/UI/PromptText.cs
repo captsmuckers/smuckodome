@@ -9,53 +9,16 @@ namespace SmuckoDome.Game.UI
     /// describe() gives them (OS.get_keycode_string for keys, "Left click" / "LB" / "RT" / "L-stick up"...) and
     /// :231-238 text_for; hud.gd:534-539 key_of (the first binding, else the other device's), :541-553 _pair_tokens
     /// ("{kb|pad}": a mode's own pad layout), :564-578 _fill, :309-311 cap_of (short mouse names for key caps) and
-    /// :313-326 fill_prompt (tokens become "[cap]" chips). Rebinding (Settings > Controls) is a later card: this is the
-    /// default map, which the Unity GameControls also binds.
+    /// :313-326 fill_prompt (tokens become "[cap]" chips). The names come from the bound keys (Input.Bindings = controls.gd:
+    /// the defaults or what the player rebound in Settings &gt; Controls), which GameControls also binds.
     /// </summary>
     public static class PromptText
     {
-        /// <summary>action -&gt; (keyboard / mouse names, pad names), controls.gd DEFAULTS order.</summary>
-        public static readonly Dictionary<string, (string[] Kb, string[] Pad)> Defaults = new Dictionary<string, (string[], string[])>
-        {
-            ["move_up"] = (new[] { "W", "Up" }, new[] { "L-stick up" }),
-            ["move_down"] = (new[] { "S", "Down" }, new[] { "L-stick down" }),
-            ["move_left"] = (new[] { "A", "Left" }, new[] { "L-stick left" }),
-            ["move_right"] = (new[] { "D", "Right" }, new[] { "L-stick right" }),
-            ["jump"] = (new[] { "Space" }, new[] { "A" }),
-            ["grab"] = (new[] { "Left click" }, new[] { "RT" }),
-            ["slap"] = (new[] { "Right click" }, new[] { "RB" }),
-            ["use"] = (new[] { "E" }, new[] { "X" }),
-            ["rotate"] = (new[] { "Q" }, new[] { "LT" }),
-            ["sprint"] = (new[] { "Shift" }, new[] { "LB" }),
-            ["reload"] = (new[] { "R" }, new[] { "X" }),
-            ["crouch"] = (new[] { "C", "Ctrl" }, new[] { "B" }),
-            ["brake"] = (new string[0], new[] { "LT" }),
-            ["vote"] = (new[] { "V" }, new[] { "Y" }),
-            ["scores"] = (new[] { "Tab" }, new[] { "Back" }),
-            ["zoom_in"] = (new[] { "Wheel up" }, new[] { "D-pad up" }),
-            ["zoom_out"] = (new[] { "Wheel down" }, new[] { "D-pad down" }),
-            ["look_left"] = (new string[0], new[] { "R-stick left" }),
-            ["look_right"] = (new string[0], new[] { "R-stick right" }),
-            ["look_up"] = (new string[0], new[] { "R-stick up" }),
-            ["look_down"] = (new string[0], new[] { "R-stick down" }),
-            ["menu"] = (new[] { "Escape" }, new[] { "Start" }),
-            ["chat"] = (new[] { "Enter", "Kp Enter" }, new string[0]),
-            ["chat_team"] = (new[] { "Y" }, new string[0]),
-            ["voice_ptt"] = (new[] { "T" }, new[] { "D-pad left" }),
-            ["bug_report"] = (new[] { "F8" }, new string[0]),
-        };
-
         static readonly string[] Fillable = { "grab", "slap", "use", "jump", "sprint", "vote", "rotate", "brake", "chat", "menu", "scores", "reload", "crouch" };
         static readonly Regex PairRe = new Regex("\\[?\\{(\\w+)\\|(\\w+)\\}\\]?");
 
         /// <summary>controls.gd:231-238 text_for: "E / Shift" style, keyboard or pad; "-" when unbound.</summary>
-        public static string TextFor(string action, bool pad)
-        {
-            if (!Defaults.TryGetValue(action, out var b))
-                return "-";
-            var l = pad ? b.Pad : b.Kb;
-            return l.Length == 0 ? "-" : string.Join(" / ", l);
-        }
+        public static string TextFor(string action, bool pad) => SmuckoDome.Game.Input.Bindings.TextFor(action, pad);   // (the bound keys: Settings > Controls)
 
         static string First(string t)
         {

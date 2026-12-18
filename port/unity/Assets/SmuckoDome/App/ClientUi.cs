@@ -57,6 +57,11 @@ namespace SmuckoDome.App
                     SmuckoDome.Game.Audio.AudioSystem.Ui("jingle");
             };
             Ui.Shop.Done = CloseMirror;
+            Ui.Pause.Ask = PauseAsk;
+            Ui.Settings.Rig = () => Session.RigImpl;
+            Ui.Settings.Token = () => Session.Wallets.LocalToken();
+            Ui.Settings.Modes = Session.Modes;
+            Ui.Settings.UseToken = t => Session.Wallets.UseToken(t);
             Session.Announced += (t, big) => Ui.Hud.Announce(t, big);
             Session.Announced += (t, big) =>
             {
@@ -80,23 +85,42 @@ namespace SmuckoDome.App
             }
             MusicTick();
             var kb = Keyboard.current;
-            if (Ui != null && Ui.Shop.IsOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
+            var gp = Gamepad.current;
+            var ctl = Session.Sampler?.Controls;   // (the bound keys: Settings > Controls; raw keys only without a sampler)
+            bool esc = ctl != null ? ctl.Menu.WasPressedThisFrame() : (kb != null && kb.escapeKey.wasPressedThisFrame) || (gp != null && gp.startButton.wasPressedThisFrame);
+            bool vote = ctl != null ? ctl.Vote.WasPressedThisFrame() : kb != null && kb.vKey.wasPressedThisFrame;
+            if (Ui != null && Ui.Settings.IsOpen)
+            {
+                // settings.gd:101-105: Esc / Start / B closes Settings (back to the pause menu), unless a binding is listening
+                bool was = Ui.Settings.Listen != null;
+                bool listening = Ui.Settings.Tick();
+                if (!was && !listening && (esc || (gp != null && gp.buttonEast.wasPressedThisFrame)))
+                    Ui.Settings.Close();
+                UiTick();
+                return;
+            }
+            if (_howTo && (esc || (ctl != null ? ctl.Scores.WasPressedThisFrame() : kb != null && kb.tabKey.wasPressedThisFrame)))
+            {
+                _howTo = false;   // (the How to play card from the pause menu: Esc / Tab put it away)
+                return;
+            }
+            if (Ui != null && Ui.Shop.IsOpen && esc)
             {
                 CloseMirror();   // (Esc closes the mirror; the pause menu waits for the next press)
                 return;
             }
-            if (Ui != null && !_menu && kb != null && kb.escapeKey.wasPressedThisFrame && Ui.Modes.TryClose())
+            if (Ui != null && !_menu && esc && Ui.Modes.TryClose())
                 return;   // (Esc closes a mode panel that closes, the SNACK SHACK; the pause menu waits for the next press)
             bool voteOpen = Ui != null && Ui.Vote.IsOpen;
-            if (voteOpen && kb != null && (kb.vKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame))
+            if (voteOpen && (vote || esc))
                 Ui!.Vote.Hide();   // hud.gd:983-987: vote / menu / cancel close the vote menu
-            else if (kb != null && kb.escapeKey.wasPressedThisFrame)
+            else if (esc)
                 _menu = !_menu;
-            else if (kb != null && kb.vKey.wasPressedThisFrame && Session.ModeId == "lobby" && Session.State != "intro" && Ui != null)
+            else if (vote && Session.ModeId == "lobby" && Session.State != "intro" && Ui != null)
                 OpenVote();   // hud.gd:996-998
-            else if (kb != null && kb.vKey.wasPressedThisFrame && Session.State == "intro")
+            else if (vote && Session.State == "intro")
                 Session.AskPrematch("ready");
-            else if (kb != null && kb.vKey.wasPressedThisFrame && Session.State == "play" && SmuckoDome.Game.UI.EndVoteModel.From(Session.LastHud).On
+            else if (vote && Session.State == "play" && SmuckoDome.Game.UI.EndVoteModel.From(Session.LastHud).On
                 && !(Session.PrematchN?.Clock.Practicing ?? false))
                 Session.AskEndMatch();   // game.gd:481: in a match, Vote agrees to the BACK TO THE YARD vote
             if (kb != null && kb.tabKey.wasPressedThisFrame)
@@ -118,6 +142,8 @@ namespace SmuckoDome.App
                 return;
             var mode = Session.Mode;
             Ui.SetFade(mode is LobbyMode fl && fl.Area != null ? (float)fl.Area.FadeAlpha : 0f);   // (casino_area.gd _fade)
+            if ((mode as LobbyMode)?.Casino is SmuckoDome.App.Lobby.Casino vs)
+                vs.Vision.Setting = SmuckoDome.Game.UI.UserSettings.ScreenFx;   // (Settings > Video > Screen effects, video.gd screen_fx)
             var vis = (mode as LobbyMode)?.Casino is SmuckoDome.App.Lobby.Casino vc && vc.Vision.Drawn ? vc.Vision : null;
             Ui.SetDrunk(vis != null ? (float)vis.Tint : 0f, vis != null ? (float)vis.Vignette : 0f, vis != null ? (float)vis.Black : 0f);   // (vision.gd)
             bool playing = Session.State == "play" && Session.ModeId != "lobby";
@@ -170,12 +196,59 @@ namespace SmuckoDome.App
                 Ui.Prematch.Set(SmuckoDome.Game.UI.PrematchModel.From(h, true, Session.ModeId, Session.Modes, mode, me, Session.Roster.IAmHost, false, NameOf));
             Ui.Practice.Set(SmuckoDome.Game.UI.PracticeModel.From(Session.State == "play" ? h : new SmuckoDome.Core.Gd.GdDict<string, object?>(), me));
             ResultsTick(me);
+            Ui.Pause.Set(_menu && !Ui.Settings.IsOpen, PauseNow());
             VoteTick();
             MirrorTick();
         }
 
         bool _free;
         string _musicFor = "";
+        bool _howTo;
+
+        /// <summary>hud.gd:363-390 the pause menu's buttons.</summary>
+        void PauseAsk(string id)
+        {
+            SmuckoDome.Game.Audio.AudioSystem.Ui("click", 1.0);
+            switch (id)
+            {
+                case "resume":
+                    _menu = false;
+                    break;
+                case "howto":
+                    _menu = false;
+                    _howTo = true;   // (hud.gd show_how_to_play: the card until Esc / Tab)
+                    break;
+                case "settings":
+                    Ui?.Settings.Open();
+                    break;
+                case "start":
+                    _menu = false;
+                    Session.AskPrematch(Session.Roster.IAmHost ? "start" : "practice_end");
+                    break;
+                case "back":
+                    _menu = false;
+                    Session.AskPrematch("back");
+                    break;
+                case "yard":
+                    _menu = false;
+                    Session.AskEndMatch();
+                    break;
+                case "leave":
+                    _menu = false;
+                    Entry?.Leave();
+                    break;
+            }
+        }
+
+        /// <summary>The pause menu's entries now (hud.gd _set_paused's rules).</summary>
+        public SmuckoDome.Game.UI.PauseModel PauseNow()
+        {
+            var h = Session.PrematchView?.H ?? new SmuckoDome.Core.Gd.GdDict<string, object?>();
+            bool practice = Session.State == "play" && SmuckoDome.Game.UI.UiData.B(h.Get("practice", false));
+            bool pvote = practice && h.Get("ep", null) is SmuckoDome.Core.Gd.GdDict<string, object?> ep && ep.Count > 0;
+            return SmuckoDome.Game.UI.PauseModel.From(Session.ModeId == "lobby", Session.Roster.IAmHost, practice, pvote,
+                SmuckoDome.Game.UI.EndVoteModel.From(Session.LastHud).On);
+        }
         SmuckoDome.Game.CardMsg? _cardShown;
 
         /// <summary>results_card.gd on the UI root (section 7 #12): shown from the card message while the session is on
@@ -199,7 +272,7 @@ namespace SmuckoDome.App
                 Ui.Results.Sound = (ev, vol) => SmuckoDome.Game.Audio.AudioSystem.Ui(ev, vol);
                 Ui.Results.Show(c.ToCard(), me);
             }
-            bool tab = (Keyboard.current != null && Keyboard.current.tabKey.isPressed) || (Gamepad.current != null && Gamepad.current.selectButton.isPressed);
+            bool tab = TabHeld || (Session.Sampler == null && Gamepad.current != null && Gamepad.current.selectButton.isPressed);
             Ui!.Results.Tick(Time.deltaTime, tab && Application.isFocused);
         }
 
@@ -253,12 +326,13 @@ namespace SmuckoDome.App
             // pre-match card, as in Godot)
             if (_menu)
             {
-                Menu(w, h);
+                if (Ui == null)
+                    Menu(w, h);   // (the IMGUI one only without the UI root: the real one is Ui.Pause)
                 return;
             }
             if (Session.State == "results" && Ui == null)
                 Card(w, h);   // (the IMGUI list only without the UI root: the real card is Ui.Results)
-            else if (TabHeld && Session.State == "play" && !(Ui != null && Ui.Modes.TabTaken))
+            else if ((TabHeld || _howTo) && Session.State == "play" && !(Ui != null && Ui.Modes.TabTaken))
                 TabCardView(w, h);
             else if (Session.State == "intro" && Ui == null)
                 Ready(w, h);
@@ -268,7 +342,7 @@ namespace SmuckoDome.App
         }
 
         /// <summary>Hold Tab: the how-to-play card (hud.gd:945-961; not on the results card or the pre-round intro).</summary>
-        static bool TabHeld => Keyboard.current != null && Keyboard.current.tabKey.isPressed;
+        bool TabHeld => Session.Sampler?.Controls is { } c ? c.Scores.IsPressed() : Keyboard.current != null && Keyboard.current.tabKey.isPressed;   // (the bound "scores")
 
         /// <summary>The Tab card (IMGUI placeholder for hud.gd's intro panel): title, team chip, goal, how lines, tip.</summary>
         void TabCardView(float w, float h)

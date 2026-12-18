@@ -336,6 +336,16 @@ namespace SmuckoDome.Game.Economy
             return t;
         }
 
+        /// <summary>settings.gd:151-163 (Settings &gt; Profile): use another PC's profile code from the next join on; the old one
+        /// is kept beside it (profile_token.old.txt), as Godot keeps [profile] old_token.</summary>
+        public void UseToken(string token)
+        {
+            string old = _pf.ReadOrNull("profile_token.txt") ?? "";
+            if (old != "")
+                _pf.WriteAtomic("profile_token.old.txt", old);
+            _pf.WriteAtomic("profile_token.txt", token);
+        }
+
         string BackupDir => "wallet_backups" + Store.LabTag();
 
         /// <summary>wallet.gd:258-272 keep_copy: the newest signed copy from each server.</summary>

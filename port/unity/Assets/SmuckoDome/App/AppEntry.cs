@@ -47,7 +47,11 @@ namespace SmuckoDome.App
             bool headless = Application.isBatchMode || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null;
             if (headless)
                 Application.targetFrameRate = 60;   // (a headless player would spin; FishNet ticks at 60 Hz anyway)
-            if (Args.Server || Args.Host)
+            if (Windowed)
+                SmuckoDome.Game.UI.UserSettings.UsePlayerPrefs();   // (settings.cfg: the player's bindings, video, camera; before any input map)
+            if (_left)
+                ShowServerScreen();   // (main.gd leave: the scene again, at the server list, whatever the command line said)
+            else if (Args.Server || Args.Host)
                 StartServer(dedicated: Args.Server);
             else if (Args.Join)
                 StartClient();
@@ -203,6 +207,7 @@ namespace SmuckoDome.App
         {
             if (!Windowed || Args.Server)
                 return;
+            SmuckoDome.Game.UI.UserSettings.UsePlayerPrefs();
             if (!Args.Has("bot"))
                 s.Sampler = new SmuckoDome.Game.Input.InputSampler();
             s.RigImpl = SmuckoDome.Game.Camera.CameraRig.Create(s, s.Sampler?.Controls);
@@ -223,8 +228,27 @@ namespace SmuckoDome.App
             ui.Session = s;
             ui.Entry = this;
             ui.Hook();
-            Application.targetFrameRate = -1;
-            QualitySettings.vSyncCount = 1;
+            SmuckoDome.Game.UI.UserSettings.ApplyVideo();   // (video.gd apply: VSync on, no frame cap unless the player chose; the rest once chosen)
+            SmuckoDome.Game.UI.UserSettings.ApplyCamera(s.RigImpl);   // (settings.gd [controls] mouse_sens / pad_sens / invert_y)
+        }
+
+        static bool _left;
+
+        /// <summary>main.gd:364-367 leave (the pause menu's Leave server): close the connection and the session, then the boot
+        /// scene again, which shows the server list.</summary>
+        public void Leave()
+        {
+            _left = true;
+            var ui = GetComponent<ClientUi>();
+            if (ui != null)
+                Destroy(ui);
+            if (Session?.RigImpl != null)
+                Destroy(Session.RigImpl.gameObject);
+            Session?.Dispose();
+            Node?.Dispose();
+            Session = null;
+            Node = null;
+            UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
         }
 
         public void QuitNow() => Quit(0);

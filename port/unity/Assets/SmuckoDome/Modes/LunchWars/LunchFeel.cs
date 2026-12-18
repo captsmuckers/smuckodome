@@ -30,7 +30,7 @@ namespace SmuckoDome.Modes.LunchWars
 
         public LunchWarsMode M = null!;
         /// <summary>video.gd screen_fx: 1 full, 0.4 reduced, 0 off (shake only).</summary>
-        public static double FxScale = 1.0;
+        public static double FxScale => SmuckoDome.Game.UI.UserSettings.FxScale;   // (Settings > Video > Screen effects)
         /// <summary>lunch_feel.gd stats (labs / screenshots).</summary>
         public readonly GdDict<string, long> Stats = new GdDict<string, long> { ["hits"] = 0, ["flashes"] = 0, ["stops"] = 0, ["shakes"] = 0, ["nums"] = 0, ["callouts"] = 0, ["casts"] = 0, ["lines"] = 0 };
         public double Trauma, Hurt;
