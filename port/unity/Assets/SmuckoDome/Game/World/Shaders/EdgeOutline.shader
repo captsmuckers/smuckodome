@@ -41,7 +41,7 @@ Shader "SmuckoDome/EdgeOutline"
                 }
                 float e = max(smoothstep(_SD_InkDepth, _SD_InkDepth * 2.0, de), smoothstep(_SD_InkNormal, _SD_InkNormal * 1.6, ne));
                 e *= saturate(1.0 - d / 120.0) * _SD_Ink.a;   // (fades out far away: no noise on the horizon)
-                col.rgb = lerp(col.rgb, _SD_Ink.rgb, e);
+                col.rgb = lerp(col.rgb, min(col.rgb * 0.3, _SD_Ink.rgb), e);   // (never lighter than the surface: dark rooms keep dark lines)
                 return col;
             }
             ENDHLSL

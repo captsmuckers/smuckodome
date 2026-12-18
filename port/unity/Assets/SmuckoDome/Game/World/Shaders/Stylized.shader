@@ -108,9 +108,12 @@ Shader "SmuckoDome/Stylized"
                 return d;
             }
 
-            half3 Shade(Light l, half3 n, half3 v, half3 albedo, half spec)
+            // the sun bands its shadow too; a lamp bands only its angle (its falloff stays smooth, or a dim lamp's light
+            // rounds down to nothing)
+            half3 Shade(Light l, half3 n, half3 v, half3 albedo, half spec, bool sun)
             {
-                half lit = Ramp(dot(n, l.direction), l.distanceAttenuation * l.shadowAttenuation);
+                half lit = sun ? Ramp(dot(n, l.direction), l.distanceAttenuation * l.shadowAttenuation)
+                               : Ramp(dot(n, l.direction), 1.0) * l.distanceAttenuation * l.shadowAttenuation;
                 half3 h = SafeNormalize(l.direction + v);
                 half sp = pow(saturate(dot(n, h)), exp2(10.0 * _Smoothness + 1.0));
                 sp = lerp(sp, smoothstep(0.45, 0.55, sp), _SD_SpecHard) * _SD_Spec * spec * lit;
@@ -141,7 +144,7 @@ Shader "SmuckoDome/Stylized"
                     AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(suv);
                     col *= ao.indirectAmbientOcclusion;
                 #endif
-                col += Shade(main, n, v, albedo, spec);
+                col += Shade(main, n, v, albedo, spec, true);
 
                 #if defined(_ADDITIONAL_LIGHTS)
                     InputData inputData = (InputData)0;
@@ -152,12 +155,12 @@ Shader "SmuckoDome/Stylized"
                     UNITY_LOOP for (uint li = 0; li < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); li++)
                     {
                         Light l = GetAdditionalLight(li, i.positionWS, shadowMask);
-                        col += Shade(l, n, v, albedo, spec);
+                        col += Shade(l, n, v, albedo, spec, false);
                     }
                     #endif
                     LIGHT_LOOP_BEGIN(count)
                         Light l = GetAdditionalLight(lightIndex, i.positionWS, shadowMask);
-                        col += Shade(l, n, v, albedo, spec);
+                        col += Shade(l, n, v, albedo, spec, false);
                     LIGHT_LOOP_END
                 #endif
 
