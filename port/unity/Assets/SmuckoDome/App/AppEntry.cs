@@ -77,6 +77,11 @@ namespace SmuckoDome.App
                 scr.LoadSettings(Args.Name);
             if (Args.Has("address"))
                 scr.AddressBox = Args.Str("address");   // (--address=HOST[:PORT] pre-fills the Server box)
+            if (_lastError != "")
+            {
+                scr.SetStatus(_lastError);   // (menu.gd: Net.last_error under the buttons)
+                _lastError = "";
+            }
             scr.JoinRequested += (ip, port, name, pass) =>
             {
                 Destroy(scr);
@@ -195,11 +200,15 @@ namespace SmuckoDome.App
                 Quit(1);
                 return;
             }
+            bool joined = false;
+            node.Facade.Ready += () => joined = true;
             node.Facade.PeerDisconnected += _ =>
             {
-                r.LogLine("disconnected from the server");
+                r.LogLine(joined ? "disconnected from the server" : "could not connect to the server");
                 if (Application.isBatchMode)
                     Quit(0);
+                else if (!_leaving && !_quitting && ReferenceEquals(Node, node))
+                    _dropped = joined ? "Disconnected from the server." : "Could not connect to the server.";   // (net.gd:62-63)
             };
         }
 
@@ -254,11 +263,17 @@ namespace SmuckoDome.App
         }
 
         static bool _left;
+        /// <summary>main.gd:343-349 _fail: the window lost its server (or never reached it). Update() acts on it: a --join
+        /// game quits, a game joined from the Server screen goes back to it with the message.</summary>
+        string? _dropped;
+        bool _leaving;
+        static string _lastError = "";
 
         /// <summary>main.gd:364-367 leave (the pause menu's Leave server): close the connection and the session, then the boot
         /// scene again, which shows the server list.</summary>
         public void Leave()
         {
+            _leaving = true;
             _left = true;
             var ui = GetComponent<ClientUi>();
             if (ui != null)
@@ -327,6 +342,19 @@ namespace SmuckoDome.App
         void Update()
         {
             _room?.Tick(Time.unscaledDeltaTime);
+            if (_dropped != null)
+            {
+                string why = _dropped;
+                _dropped = null;
+                if (Args.Join)
+                {
+                    Quit(1);   // (main.gd:345-347: a --join / --host game quits)
+                    return;
+                }
+                _lastError = why;
+                Leave();
+                return;
+            }
             if (Session != null && Session.IsServer && Time.realtimeSinceStartupAsDouble >= _statusAt)
             {
                 // (the smoke's proof that bodies move: players, how many are moving, the farthest from the middle)
