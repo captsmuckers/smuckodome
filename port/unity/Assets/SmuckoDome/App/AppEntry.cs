@@ -312,10 +312,17 @@ namespace SmuckoDome.App
 
         double _statusAt = 10;
         List<(double, string)>? _shots;
-        // watch.gd:87-113 BotVoter: a --bot client votes in every fresh lobby after 3-8 s (--bot-vote=ID|random|none)
+        // watch.gd:87-113 BotVoter: a --bot client votes in every fresh lobby after 3-8 s (--bot-vote=ID|random|none).
+        // A comma list (--bot-vote=a,b,c; port-only, tools/unity_playtest.sh) votes its items in order, one per fresh
+        // yard, then stops voting.
         string _botVote = "none";
         object? _votedIn;
         double _voteAt = -1;
+        int _voteN;
+        // --perf-log (port-only, tools/unity_playtest.sh): every 10 s a "perf:" line (frame ms, heap, object counts)
+        double _perfAt = 10, _perfMax;
+        int _perfFrames;
+        float _perfStart = -1;
 
         void Update()
         {
@@ -349,11 +356,19 @@ namespace SmuckoDome.App
                 else if (_voteAt > 0 && Time.realtimeSinceStartupAsDouble >= _voteAt)
                 {
                     _voteAt = -1;
-                    string id = _botVote != "random" && !_modes.Has(_botVote) ? "random" : _botVote;
-                    Session.Net.ToServer(new VoteMsg { Id = id }, Delivery.Reliable);
-                    Roster?.LogLine("bot votes " + id);
+                    var seq = _botVote.Split(',');
+                    string want = seq.Length > 1 ? (_voteN < seq.Length ? seq[_voteN] : "none") : _botVote;
+                    _voteN++;
+                    if (want != "none" && want != "lobby")
+                    {
+                        string id = want != "random" && !_modes.Has(want) ? "random" : want;
+                        Session.Net.ToServer(new VoteMsg { Id = id }, Delivery.Reliable);
+                        Roster?.LogLine("bot votes " + id);
+                    }
                 }
             }
+            if (Args.Has("perf-log"))
+                PerfLog();
             // --shot=PATH[,PATH2...] --shot-at=S[,S2...]: screenshots of this window (playtest notes, labs)
             if (_shots == null)
             {
@@ -377,6 +392,28 @@ namespace SmuckoDome.App
                 Roster?.LogLine("quit-after: quitting");
                 Quit(0);
             }
+        }
+
+        void PerfLog()
+        {
+            _perfFrames++;
+            _perfMax = Math.Max(_perfMax, Time.unscaledDeltaTime);
+            if (_perfStart < 0)
+                _perfStart = Time.realtimeSinceStartup;
+            if (Time.realtimeSinceStartupAsDouble < _perfAt)
+                return;
+            _perfAt = Time.realtimeSinceStartupAsDouble + 10;
+            double avg = (Time.realtimeSinceStartup - _perfStart) * 1000.0 / Math.Max(_perfFrames, 1);
+            int gos = FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+            int mats = Resources.FindObjectsOfTypeAll<Material>().Length, meshes = Resources.FindObjectsOfTypeAll<Mesh>().Length;
+            int texs = Resources.FindObjectsOfTypeAll<Texture>().Length;
+            Roster?.LogLine(string.Format(CultureInfo.InvariantCulture,
+                "perf: {0} frame {1:0.0} ms avg {2:0.0} max, heap {3:0} MB, native {4:0} MB, objects {5}, materials {6}, meshes {7}, textures {8}",
+                Session != null ? Session.ModeId : "-", avg, _perfMax * 1000.0, GC.GetTotalMemory(false) / 1048576.0,
+                UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576.0, gos, mats, meshes, texs));
+            _perfFrames = 0;
+            _perfMax = 0;
+            _perfStart = Time.realtimeSinceStartup;
         }
 
         void Quit(int code)
