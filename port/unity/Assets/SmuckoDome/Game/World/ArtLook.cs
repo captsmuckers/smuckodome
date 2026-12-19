@@ -7,9 +7,9 @@ using UnityEngine.Rendering.Universal;
 namespace SmuckoDome.Game.World
 {
     /// <summary>
-    /// The art style test (2026-12-18; memory: art direction "stylized, chunky but detailed", adult): three candidate
-    /// looks the owner picks from, chosen on a drawing client with <c>--art=A|B|C</c>. No flag (or anything else) = the
-    /// game's normal look, untouched. (<c>--look=</c> is the character look, so the flag is --art.)
+    /// The game's look. The owner picked C "Chunky" (2026-12-19) from the art style test (2026-12-18), so C is the default
+    /// on every drawing client. <c>--art=0</c> = the old flat look (no post, no bevels) for comparison; <c>--art=A|B</c> =
+    /// the rejected test looks, kept while they cost nothing. (<c>--look=</c> is the character look, so the flag is --art.)
     /// <list type="bullet">
     /// <item><b>A, "Ink"</b>: toon ramp (2 hard bands, cool shadow tint, hard highlight and rim) + screen-space ink lines
     /// (depth and normal edges) + a saturated, untonemapped grade.</item>
@@ -31,7 +31,7 @@ namespace SmuckoDome.Game.World
         /// <summary>Renderer index of Resources/ArtLook/Renderer in Settings/URP's list (0 = the game's own).</summary>
         public const int RendererIndex = 1;
 
-        /// <summary>"A", "B", "C", or "" (the normal look).</summary>
+        /// <summary>"C" (default), "A", "B", or "" (--art=0: the old flat look).</summary>
         public static readonly string Id = Parse(Environment.GetCommandLineArgs());
 
         public static string Parse(string[] args)
@@ -40,9 +40,9 @@ namespace SmuckoDome.Game.World
                 if (a.StartsWith("--art=", StringComparison.Ordinal))
                 {
                     var v = a.Substring(6).Trim().ToUpperInvariant();
-                    return v == "A" || v == "B" || v == "C" ? v : "";
+                    return v == "0" || v == "OLD" ? "" : v == "A" || v == "B" ? v : "C";
                 }
-            return "";
+            return "C";
         }
 
         /// <summary>A look is on and something draws.</summary>
@@ -51,7 +51,7 @@ namespace SmuckoDome.Game.World
         /// <summary>Look C: Build boxes get chamfered meshes.</summary>
         public static bool Bevel => On && Id == "C";
 
-        public static string Title => Id switch { "A" => "A Ink", "B" => "B Painted", "C" => "C Chunky", _ => "default" };
+        public static string Title => Id switch { "A" => "A Ink", "B" => "B Painted", "C" => "C Chunky", _ => "old" };
 
         static Shader? _sty;
 
@@ -105,7 +105,7 @@ namespace SmuckoDome.Game.World
             }
         }
 
-        /// <summary>Put the look on the drawing client's camera (AppEntry.MakeHumanClient). No-op without --art.</summary>
+        /// <summary>Put the look on the drawing client's camera (AppEntry.MakeHumanClient). No-op with --art=0.</summary>
         public static void Setup(UnityEngine.Camera cam)
         {
             if (!On || cam.GetComponent<Driver>() != null)

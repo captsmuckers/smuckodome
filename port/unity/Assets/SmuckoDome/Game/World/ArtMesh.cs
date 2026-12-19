@@ -4,7 +4,7 @@ using UnityEngine;
 namespace SmuckoDome.Game.World
 {
     /// <summary>
-    /// Chunky code-made meshes for the art style test (ArtLook, StyleProps): a chamfered box whose bevel stays the same
+    /// Chunky code-made meshes for the look (ArtLook): a chamfered box whose bevel stays the same
     /// width in metres however the box is scaled, and a lathe (barrels, drums, stools). Unity space, flat-shaded faces.
     /// </summary>
     public static class ArtMesh

@@ -5,25 +5,26 @@ using UnityEngine;
 namespace SmuckoDome.Tests.PlayMode
 {
     /// <summary>
-    /// The art style test (Game/World/ArtLook.cs): --art= picks A / B / C and nothing else changes the look (no flag, a bad
-    /// value or --art=0 = the normal look, so the tests and every normal run draw as before); the chamfered box keeps the
+    /// The look (Game/World/ArtLook.cs): C "Chunky" is the default (no flag, a bad value); --art=0 is the old flat look,
+    /// --art=A|B the rejected test looks; nothing draws a look where nothing draws (the -nographics test run); the chamfered box keeps the
     /// Cube primitive's -0.5..0.5 bounds with outward normals; the lathe is closed and faces out.
     /// </summary>
     public class ArtLookTests
     {
         [Test]
-        public void FlagPicksALookAndDefaultsOff()
+        public void FlagPicksALookAndDefaultsToChunky()
         {
-            Assert.AreEqual("", ArtLook.Parse(new[] { "game", "--look=character-male-a" }), "--look is the character, not the art");
-            Assert.AreEqual("", ArtLook.Parse(new[] { "game" }));
-            Assert.AreEqual("", ArtLook.Parse(new[] { "game", "--art=0" }));
-            Assert.AreEqual("", ArtLook.Parse(new[] { "game", "--art=Z" }));
+            Assert.AreEqual("C", ArtLook.Parse(new[] { "game", "--look=character-male-a" }), "--look is the character, not the art");
+            Assert.AreEqual("C", ArtLook.Parse(new[] { "game" }));
+            Assert.AreEqual("", ArtLook.Parse(new[] { "game", "--art=0" }), "--art=0: the old look");
+            Assert.AreEqual("", ArtLook.Parse(new[] { "game", "--art=old" }));
+            Assert.AreEqual("C", ArtLook.Parse(new[] { "game", "--art=Z" }));
             Assert.AreEqual("A", ArtLook.Parse(new[] { "game", "--art=a" }));
             Assert.AreEqual("C", ArtLook.Parse(new[] { "game", "--join=x", "--art=C" }));
-            Assert.AreEqual("", ArtLook.Id, "the test run itself is in the normal look");
-            Assert.IsFalse(ArtLook.On);
+            if (Mats.NoGraphics)
+                Assert.IsFalse(ArtLook.On, "no look where nothing draws");
             var m = Mats.Template(Mats.LitName);
-            Assert.AreEqual(Mats.LitShader, m.shader.name, "Mats keeps URP Lit without --art");
+            Assert.AreEqual(Mats.LitShader, m.shader.name, "C keeps URP Lit");
         }
 
         [Test]

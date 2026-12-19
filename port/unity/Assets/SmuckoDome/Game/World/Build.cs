@@ -49,7 +49,7 @@ namespace SmuckoDome.Game.World
             if (!Draws)
                 UnityEngine.Object.Destroy(g.GetComponent<Renderer>());
             else if (shape == PrimitiveType.Cube && ArtLook.Bevel)
-                g.GetComponent<MeshFilter>().sharedMesh = ArtMesh.Box(scale);   // (art style test C: chamfered boxes)
+                g.GetComponent<MeshFilter>().sharedMesh = ArtMesh.Box(scale);   // (look C: chamfered boxes)
             if (Draws)
                 g.GetComponent<Renderer>().sharedMaterial = Mats.Shared(new Color(color.R, color.G, color.B, color.A));   // (URP; renderer.material still makes a copy)
             return g;

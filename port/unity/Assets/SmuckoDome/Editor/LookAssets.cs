@@ -8,7 +8,7 @@ using UnityEngine.Rendering.Universal;
 namespace SmuckoDome.Editor
 {
     /// <summary>
-    /// The art style test's assets (Game/World/ArtLook.cs, --art=A|B|C). Run once after changing them:
+    /// The look assets (Game/World/ArtLook.cs: C by default, --art=A|B|0). Run once after changing them:
     /// <c>Unity -batchmode -nographics -quit -projectPath port/unity -executeMethod SmuckoDome.Editor.LookAssets.Make</c>,
     /// then commit what it wrote:
     /// <list type="bullet">

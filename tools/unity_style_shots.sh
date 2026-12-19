@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The art style test's screenshots (Game/World/ArtLook.cs): one scene, one look, under its own Xvfb. A dedicated server
-# in MODE, one windowed --bot client with --art=LOOK (0 = the normal look with the props corner) taking --shot pictures,
+# Look screenshots (Game/World/ArtLook.cs): one scene, one look, under its own Xvfb. A dedicated server
+# in MODE, one windowed --bot client with --art=LOOK (C = the default look, 0 = the old flat look) taking --shot pictures,
 # and BOTS headless --bot clients (so there are characters about). Builds: port/unity/Builds/{LinuxServer,LinuxClient}.
 # Usage: LAB_PORT=7850 tools/unity_style_shots.sh LOOK MODE OUTPREFIX SHOT_AT[,..] [--shot-cam=..] [extra server args]
 #   e.g. tools/unity_style_shots.sh A lobby ~/shots/A_yard 14,20 "--shot-cam=17:6,3,-3,6.5,0.6,-9"
