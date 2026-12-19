@@ -84,6 +84,8 @@ namespace SmuckoDome.App
         /// <summary>SMUCKO'S (P4-CAS-09): the cellar doors, the zones, and the casino while anyone is down there.</summary>
         public SmuckoDome.App.Lobby.CasinoArea Area = null!;
         public SmuckoDome.App.Lobby.Casino? Casino => Area?.Casino;
+        /// <summary>SMUCKO'S is indoors: the camera keeps off its walls (CameraRig.SideClear).</summary>
+        public override bool CamIndoors(System.Numerics.Vector3 focus) => Casino != null && SmuckoDome.Core.Casino.CasinoLayout.Inside(focus);
         YardPart[] _parts = Array.Empty<YardPart>();
         /// <summary>Seconds since the yard started (the balloons' wobble clock).</summary>
         public double Clock;

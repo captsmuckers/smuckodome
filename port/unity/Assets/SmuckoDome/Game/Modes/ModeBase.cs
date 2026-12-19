@@ -169,6 +169,9 @@ namespace SmuckoDome.Game.Modes
         /// <summary>camera_rig.gd:177-187 (opt-in) cam_bounds(focus): the room the orbit view belongs in (size zero = none):
         /// the pivot stays inside it and the arm never leaves it (Floor Is Lava's closed rooms).</summary>
         public virtual SmuckoDome.Core.Gd.Aabb CamRoom(Vec3 focus) => default;
+        /// <summary>The camera is indoors here (a cam room, or a mode's own rooms such as the casino): it keeps
+        /// CameraRig.SideClear off the walls beside it.</summary>
+        public virtual bool CamIndoors(Vec3 focus) => CamRoom(focus).Size != Vec3.Zero;
         /// <summary>mode.gd tab_card(): this mode's own how-to-play card for Tab (null: the META card, TabCardData.For).
         /// Client side; built from what the client knows (a seeded level's name, the table you're at).</summary>
         public virtual TabCardData? TabCard() => null;

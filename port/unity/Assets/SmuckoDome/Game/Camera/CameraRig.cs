@@ -91,6 +91,39 @@ namespace SmuckoDome.Game.Camera
             _hasPivot = false;
         }
 
+        /// <summary>Indoors, with the arm out at least 2 m: slide the camera sideways (along its own right, level) off a
+        /// wall closer than <see cref="SideClear"/>; between two walls closer than that, to the middle; at most a third of
+        /// the arm. The view's direction is unchanged.</summary>
+        Vec3 SideClearOf(Vec3 pos, Vec3 right, float most)
+        {
+            SideShift = 0f;
+            right.Y = 0f;
+            if (right.LengthSquared() < 1e-6f)
+                return pos;
+            right = Vec3.Normalize(right);
+            float Free(Vec3 dir)
+            {
+                var hit = Session.Physics.Ray(pos, pos + dir * SideClear, 1u, _excl);
+                return hit != null ? Vec3.Distance(pos, hit.Value.Position) : SideClear;
+            }
+            float r = Free(right), l = Free(-right);
+            float s;
+            if (r < SideClear && l < SideClear)
+                s = (r - l) * 0.5f;
+            else if (r < SideClear)
+                s = -(SideClear - r);
+            else if (l < SideClear)
+                s = SideClear - l;
+            else
+                return pos;
+            s = Math.Clamp(s, -most, most);   // (a short arm slides less: you stay in the picture, never beside your own head)
+            SideShift = s;
+            return pos + right * s;
+        }
+
+        /// <summary>The last sideways slide off a wall (m, + = right; tests).</summary>
+        public float SideShift { get; private set; }
+
         public Vec3 Aim() => Vec3.Transform(new Vec3(0, 0, -1), _camRot);
         public Vec3 CamPosition => _camPos;
         public Vec2 ToWorld(Vec2 stick) => CameraMath.ToWorld(stick, Yaw);
@@ -114,6 +147,9 @@ namespace SmuckoDome.Game.Camera
 
         /// <summary>camera_rig.gd:244 ROOM_MARGIN: the camera keeps this far inside a mode's CamRoom.</summary>
         public const float RoomMargin = 0.35f;
+        /// <summary>Indoors (ModeBase.CamIndoors: a cam room, the casino) the camera keeps this far from a wall beside it: the spring arm only
+        /// looks back along itself, so a camera sliding along a wall showed it over half the screen (the casino).</summary>
+        public const float SideClear = 1.4f;
         /// <summary>The arm's length this frame (camera_rig.gd arm.spring_length; labs: lava_cam's arm_cut).</summary>
         public float ArmLength { get; private set; }
 
@@ -278,6 +314,8 @@ namespace SmuckoDome.Game.Camera
                 len = Math.Min(len, RoomExit(armOrigin, bz, camRoom, RoomMargin));
             ArmLength = Math.Min(len, (float)want);
             _camPos = armOrigin + bz * ArmLength;
+            if ((inRoom || mode.CamIndoors(focus)) && ArmLength >= 2.0f)
+                _camPos = SideClearOf(_camPos, Vec3.Transform(Vec3.UnitX, basis), ArmLength * 0.35f);
             _camRot = basis;
             Cam.transform.SetPositionAndRotation(_camPos.ToUnity(), _camRot.ToUnity());
             if (ShakeOffset != UnityEngine.Vector2.zero)
