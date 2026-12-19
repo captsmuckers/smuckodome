@@ -40,9 +40,17 @@ namespace SmuckoDome.App
             Ui.Prematch.Fill = s => SmuckoDome.Game.UI.PromptText.Fill(s, SmuckoDome.Game.Input.InputDevices.UsingPad);
             Ui.Prematch.FillCaps = s => SmuckoDome.Game.UI.PromptText.FillPrompt(s, SmuckoDome.Game.Input.InputDevices.UsingPad);
             // hud.gd:437-438 blocking(): the pause menu, Settings, the how-to-play card opened from it, the mirror, the vote menu
-            Session.UiBlocking = () => Ui != null && (Ui.Vote.IsOpen || Ui.Shop.IsOpen || _menu || Ui.Settings.IsOpen || _howTo || Ui.Report.IsOpen);
+            Session.UiBlocking = () => Ui != null && (Ui.Vote.IsOpen || Ui.Shop.IsOpen || _menu || Ui.Settings.IsOpen || _howTo || Ui.Report.IsOpen || Ui.Chat.Typing);
             // bugs.gd / bug_report.gd: the report window sends through the session's BugsNet; its answers and toasts come back
             Ui.Report.Send = (cat, text, ctx, re) => Session.Bugs.SendReport(cat, text, ctx, re);
+            // chat.gd / chat_box.gd: the box sends through the session's ChatNet and shows what arrives (Text chat on)
+            Ui.Chat.Send = (t, team) => Session.Chat.Send(t, team);
+            Ui.Chat.OnTeam = () => Session.Chat.MyTeam() >= 0;
+            Session.Chat.LineAdded += l =>
+            {
+                if (SmuckoDome.Game.Voice.VoiceNet.PrefB("chat_on"))
+                    Ui.Chat.AddLine(l, Time.unscaledTimeAsDouble);
+            };
             Session.Bugs.ReportResult += (ok, n, msg) => Ui.Report.OnResult(ok, n, msg, Time.unscaledTimeAsDouble);
             Session.Bugs.Toast = (t, note) =>
             {
@@ -88,10 +96,34 @@ namespace SmuckoDome.App
 
         bool Panel => _menu || Session.ModeId == "lobby" || Session.State == "intro" || Session.State == "results";
 
+        /// <summary>--chat-demo: seconds until chat.gd _demo's lines and the open box (-1 = never).</summary>
+        public float ChatDemoAt = -1f;
+
+        void ChatDemo()
+        {
+            var t = SmuckoDome.Core.Modes.TeamRules.TeamColors;
+            var g = SmuckoDome.Game.Chat.ChatNet.System;
+            foreach (var l in new[]
+            {
+                new SmuckoDome.Game.Chat.ChatLine(g, 0, "", SmuckoDome.Core.Gd.Rgba.White, "Bob joined"),
+                new SmuckoDome.Game.Chat.ChatLine(SmuckoDome.Game.Chat.ChatNet.All, 2, "Ann", t[0], "who put the couch on the roof"),
+                new SmuckoDome.Game.Chat.ChatLine(SmuckoDome.Game.Chat.ChatNet.Team, 3, "Bob", t[0], "go left, I'll grab the fridge"),
+                new SmuckoDome.Game.Chat.ChatLine(SmuckoDome.Game.Chat.ChatNet.All, 4, "Cat", t[1], "[gg] already <b>"),
+            })
+                Ui!.Chat.AddLine(l, Time.unscaledTimeAsDouble);
+            Ui!.Chat.Open(true);
+            Ui.Chat.Edit.value = "on my way";
+        }
+
         void Update()
         {
             if (Session == null)
                 return;
+            if (ChatDemoAt >= 0f && Ui != null && Time.realtimeSinceStartup >= ChatDemoAt)
+            {
+                ChatDemoAt = -1f;
+                ChatDemo();
+            }
             if (Session.ModeId != _lastMode)
             {
                 _lastMode = Session.ModeId;
@@ -106,13 +138,19 @@ namespace SmuckoDome.App
             bool vote = ctl != null ? ctl.Vote.WasPressedThisFrame() : kb != null && kb.vKey.wasPressedThisFrame;
             // voice.gd _process: capture / send / play (push-to-talk is the bound voice_ptt; typing in a box sends nothing)
             Session.Voice.ClientTick(Time.unscaledDeltaTime, ctl != null && ctl.VoicePtt.IsPressed(),
-                Ui != null && (Ui.Report.IsOpen || Ui.Settings.Listen != null));
+                Ui != null && (Ui.Report.IsOpen || Ui.Settings.Listen != null || Ui.Chat.Typing));
             if (NavTick())
                 return;   // (B backed out of a menu this frame)
             if (Ui != null)
             {
                 Ui.ToastTick(Time.unscaledDeltaTime);
                 Ui.Report.Tick(Time.unscaledTimeAsDouble);
+                Ui.Chat.Tick(Time.unscaledTimeAsDouble);
+            }
+            if (Ui != null && (Ui.Chat.Typing || Ui.Chat.ClosedFrame >= Time.frameCount - 1))
+            {
+                UiTick();   // (typing: the box has the keys; the Enter / Esc that closed it doesn't also reopen it or open the menu)
+                return;
             }
             if (Ui != null && Ui.Report.IsOpen)
             {
@@ -124,6 +162,17 @@ namespace SmuckoDome.App
                 }
                 UiTick();
                 return;
+            }
+            if (Ui != null && ctl != null && SmuckoDome.Game.Voice.VoiceNet.PrefB("chat_on") && !(Session.UiBlocking?.Invoke() ?? false))
+            {
+                // chat_box.gd:85-95: the chat key opens it, the team-chat key in Team (team matches only)
+                bool t = ctl.ChatTeam.WasPressedThisFrame();
+                if (t || ctl.Chat.WasPressedThisFrame())
+                {
+                    Ui.Chat.Open(t && Session.Chat.MyTeam() >= 0);
+                    UiTick();
+                    return;
+                }
             }
             if (Ui != null && !Ui.Settings.IsOpen && ctl != null && ctl.BugReport.WasPressedThisFrame())
             {

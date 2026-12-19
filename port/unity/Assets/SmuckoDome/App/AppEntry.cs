@@ -253,6 +253,8 @@ namespace SmuckoDome.App
             ui.Session = s;
             ui.Entry = this;
             ui.Hook();
+            if (Args.Has("chat-demo"))
+                ui.ChatDemoAt = 1.5f;   // (chat.gd --chat-demo: screenshots with a few lines and the box open)
             SmuckoDome.Game.UI.UserSettings.ApplyVideo();   // (video.gd apply: VSync on, no frame cap unless the player chose; the rest once chosen)
             SmuckoDome.Game.UI.UserSettings.ApplyCamera(s.RigImpl);   // (settings.gd [controls] mouse_sens / pad_sens / invert_y)
         }

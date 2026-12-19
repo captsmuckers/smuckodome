@@ -97,6 +97,7 @@ namespace SmuckoDome.Game
             Physics = new SessionPhysics(_phys);
             Wallets = new Economy.WalletNet(net, roster, name);
             Bugs = new SmuckoDome.Game.Bugs.BugsNet(this, net, roster, name);
+            Chat = new SmuckoDome.Game.Chat.ChatNet(this, net, roster);
             Voice = new SmuckoDome.Game.Voice.VoiceNet(this, net, roster);
             TapeSys = new World.TapeSystem(this);
             Snaps = new SnapshotSystem(net, CollectSnap, () => Mode != null && Mode.NetZones,
@@ -168,6 +169,7 @@ namespace SmuckoDome.Game
             net.Register<TeamsMsg>(MessageIds.Teams);
             Economy.WalletNet.RegisterMessages(net);
             SmuckoDome.Game.Bugs.BugsNet.RegisterMessages(net);
+            SmuckoDome.Game.Chat.ChatNet.RegisterMessages(net);
             SmuckoDome.Game.Voice.VoiceNet.RegisterMessages(net);
             net.Register<SfxMsg>(MessageIds.Sfx);
             net.Register<HandMsg>(MessageIds.Hand);
@@ -187,12 +189,15 @@ namespace SmuckoDome.Game
         public readonly Economy.WalletNet Wallets;
         /// <summary>scripts/bugs.gd: bug reports + unstuck.</summary>
         public readonly SmuckoDome.Game.Bugs.BugsNet Bugs;
+        /// <summary>scripts/chat.gd: text chat.</summary>
+        public readonly SmuckoDome.Game.Chat.ChatNet Chat;
         /// <summary>scripts/voice.gd: voice chat (the dedicated server only relays).</summary>
         public SmuckoDome.Game.Voice.VoiceNet Voice { get; }
 
         public void Dispose()
         {
             Wallets.Dispose();
+            Chat.Dispose();
             Bugs.Dispose();
             Voice.Dispose();
             for (int i = 0; i < _subs.Count; i++)

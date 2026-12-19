@@ -48,6 +48,8 @@ namespace SmuckoDome.Net
         public const ushort ShotPong = 42;       // NEW (S-SHOOT): the client's echo
         public const ushort ModeHud = 43;        // game.gd:1178 _c_hud (the mode's hud() at 5 Hz; MessageIds.Hud carries the pre-match screen's)
         public const ushort Teams = 44;          // NEW: player teams as they change (Godot synced player.team as a property; snapshots carry no team)
+        public const ushort ChatSay = 50;        // chat.gd:73 _s_say
+        public const ushort ChatLine = 51;       // chat.gd:158 _c_line
         public const ushort VoiceFrame = 55;     // voice.gd:438 _s_frame
         public const ushort VoiceRelay = 56;     // voice.gd:518 _c_frame
         public const ushort VoiceFx = 57;        // voice.gd:634 _c_fx

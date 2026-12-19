@@ -4,6 +4,7 @@
 # and BOTS headless --bot clients (so there are characters about). Builds: port/unity/Builds/{LinuxServer,LinuxClient}.
 # Usage: LAB_PORT=7850 tools/unity_style_shots.sh LOOK MODE OUTPREFIX SHOT_AT[,..] [--shot-cam=..] [extra server args]
 #   e.g. tools/unity_style_shots.sh A lobby ~/shots/A_yard 14,20 "--shot-cam=17:6,3,-3,6.5,0.6,-9"
+#   CLIENT_ARGS="--chat-demo": extra args for the windowed client.
 #   MODE lobby + server arg --casino-smoke: the bots (and this window) are taken into the casino.
 # Writes OUTPREFIX_N.png (N = 1..) and OUTPREFIX_client.log (with the --perf-log frame times). Stops what it started.
 set -u
@@ -33,7 +34,7 @@ XDG_CONFIG_HOME="$TMP/srv" "$SRV" -batchmode -nographics -logFile "$TMP/server.l
 pids+=($!); sleep 3
 DISPLAY=:$DN PULSE_SERVER=unix:/nonexistent XDG_CONFIG_HOME="$TMP/cli" "$CLI" -screen-width 1280 -screen-height 720 -screen-fullscreen 0 \
 	-logFile "${OUT}_client.log" -- --join=127.0.0.1:"$PORT" --name=Smucko --bot --bot-vote=none --mute --no-update --no-intro --perf-log \
-	--art="$LOOK" --shot="$paths" --shot-at="$AT" --quit-after=$QA "${CAM[@]}" >/dev/null 2>&1 &
+	--art="$LOOK" --shot="$paths" --shot-at="$AT" --quit-after=$QA "${CAM[@]}" ${CLIENT_ARGS:-} >/dev/null 2>&1 &
 pids+=($!); CPID=$!
 for i in $(seq 1 "$BOTS"); do
 	mkdir -p "$TMP/b$i"
