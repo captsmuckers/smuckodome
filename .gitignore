@@ -3,3 +3,8 @@ build/
 *.tmp
 version.txt
 clips/
+
+# Unity: licensed / paid art packs. Never commit them: the repo is public (port/unity/Assets/ThirdParty/README.md).
+port/unity/Assets/ThirdParty/*
+!port/unity/Assets/ThirdParty/README.md
+!port/unity/Assets/ThirdParty/README.md.meta

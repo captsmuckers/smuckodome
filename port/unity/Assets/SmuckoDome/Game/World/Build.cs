@@ -80,7 +80,28 @@ namespace SmuckoDome.Game.World
             return g;
         }
         /// <summary>build.gd:284 model: a Kenney model ("kit/name", scripts/models.gd), scaled to fit (0 = natural size).</summary>
-        public static GameObject? Model(Transform parent, string name, Vec3 pos, Vec3 fit = default, double yawDeg = 0.0, bool stretch = false) => null;   // TODO-L2: the model library (phase 3 look)
+        /// <summary>build.gd:284 model: a real art model (<see cref="Models"/>, Assets/ThirdParty), or null when it isn't
+        /// installed or nothing draws (callers pair it with Collider and draw a box or nothing without it).</summary>
+        public static GameObject? Model(Transform parent, string name, Vec3 pos, Vec3 fit = default, double yawDeg = 0.0, bool stretch = false)
+            => Draws ? Models.Place(parent, name, pos, fit, yawDeg, stretch) : null;
+
+        /// <summary>Box, drawn as the art model <paramref name="model"/> when it is installed (Assets/ThirdParty; fitted
+        /// uniformly into the box, bottom-centre on the box's floor). The box GameObject (collider, name) is always made
+        /// and returned, so gameplay is the same with or without the packs; with a model it just doesn't draw.</summary>
+        public static GameObject BoxOrModel(string model, Transform parent, Vec3 size, Vec3 pos, Rgba color, Vec3 rotDeg = default, bool collide = true)
+        {
+            var g = Box(parent, size, pos, color, rotDeg, collide);
+            if (!Draws)
+                return g;
+            var t = g.transform;
+            var m = Models.Place(parent, model, t.localPosition - t.localRotation * new Vector3(0, size.Y * 0.5f, 0), t.localRotation, new Vector3(size.X, size.Y, size.Z), false);
+            if (m != null)
+            {
+                g.GetComponent<Renderer>().enabled = false;
+                m.transform.SetParent(t, true);   // (goes with the box if the box moves or is destroyed)
+            }
+            return g;
+        }
         /// <summary>build.gd:305 fence_line.</summary>
         public static void FenceLine(Transform parent, Vec3 a, Vec3 b, string kind = "suburban/fence", double seg = 1.75, double h = 1.0) => throw new NotImplementedException();
         /// <summary>build.gd:326 surround: neighbours' houses and trees outside the play area (seeded by seedN).</summary>
