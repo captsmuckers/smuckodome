@@ -92,7 +92,8 @@ namespace SmuckoDome.Tests.PlayMode
                 ann.Session.Chat.Send("hi \u0001  there");
                 yield return NetHandshakeTests.Until(() => Texts(bob.Session.Chat).Contains("Ann: hi there"), 10, "Bob gets Ann's line");
                 Assert.Contains("Ann: hi there", Texts(host));
-                Assert.Contains("Ann: hi there", Texts(ann.Session.Chat), "the sender sees their own line from the server");
+                // the sender's own copy can arrive after Bob's: wait for it
+                yield return NetHandshakeTests.Until(() => Texts(ann.Session.Chat).Contains("Ann: hi there"), 10, "the sender sees their own line from the server");
                 Assert.AreEqual(ChatNet.All, bob.Session.Chat.Log.Last().Kind);
 
                 // Team without a team match is All
