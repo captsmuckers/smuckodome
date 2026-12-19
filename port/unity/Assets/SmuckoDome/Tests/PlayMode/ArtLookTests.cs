@@ -28,6 +28,17 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         [Test]
+        public void ExposurePerModeRoofAndCasino()
+        {
+            float b = ArtLook.BaseExposure;
+            Assert.AreEqual(b, ArtLook.ExposureFor("sprinkler_jump", "", false), 1e-5f, "an outdoor mode: the base");
+            Assert.AreEqual(b + ArtLook.RoofExposure, ArtLook.ExposureFor("sprinkler_jump", "", true), 1e-5f, "under a roof: brighter");
+            Assert.Greater(ArtLook.ExposureFor("elevator", "", false), b, "the night shaft: brighter");
+            Assert.AreEqual(b + ArtLook.PlaceExposure["casino"], ArtLook.ExposureFor("lobby", "casino", true), 1e-5f,
+                "the casino has its own exposure (no roof extra on top)");
+        }
+
+        [Test]
         public void BevelBoxFitsTheCube()
         {
             var size = new Vector3(4f, 0.2f, 1f);
