@@ -220,5 +220,36 @@ namespace SmuckoDome.Tests.PlayMode
                 lab.Done = true;
             }
         }, "counter_len 8.2, return_len 2.8, rail_on_counter, drinks_done 11, bell \"\", earl [true, 0], ok", prebuilt: true);
+
+        /// <summary>bar.gd:634-637: shouting at the counter orders the nearest drink, to the front of the queue, once
+        /// per 4 s (the voice level is faked: no mic in a test).</summary>
+        [UnityTest]
+        public IEnumerator BarShout() => Run("casino_bar", 20, (lab, gs, y, me) =>
+        {
+            var c = y.Casino;
+            if (c == null)
+                return;
+            var bar = c.Bar;
+            var m = lab.M;
+            if (lab.At(0.3))
+            {
+                c.WalletOf(1)!.Chips = 5000;
+                bar.O.Cut.Remove(1);
+                bar.Buzz[1] = 0.0;
+                y.Respawn(me, BarTable.DrinkSpot(2) + new Vec3(0, 1.0f, 0));
+                m["_t0"] = lab.T;
+                m["_served0"] = bar.Served;
+                m["near"] = (long)BarTable.DrinkNear(BarTable.DrinkSpot(2), BarRules.Drinks.Length);
+                bar.VoiceLevel = pid => pid == 1 && lab.T - (double)m["_t0"]! > 0.5 ? BarTable.Shout * 2.0 : 0.0;
+            }
+            else if (m.ContainsKey("_t0") && lab.T - (double)m["_t0"]! > 3.0 && !lab.Done)
+            {
+                m["at_counter"] = BarTable.AtCounter(me.Position);
+                m["shouts"] = bar.Shouts;
+                m["served"] = bar.Served - (int)m["_served0"]!;
+                lab.Ok = (long)m["near"]! == 2 && (bool)m["at_counter"]! && bar.Shouts == 1 && bar.Served > (int)m["_served0"]!;
+                lab.Done = true;
+            }
+        }, "near 2, at_counter, shouts 1 (the 4 s cooldown), served, ok", prebuilt: true);
     }
 }

@@ -32,7 +32,8 @@ namespace SmuckoDome.App.Lobby
     ///   and drops you; wasted and sprinting, you may trip; hiccups; hot sauce comes back up as fire; moon milk floats you;
     ///   CHEERS (3 sipping within 3 m and 2 s: the house pays 10 each, once a minute, never more than the drink cost);
     ///   Uncle Rick throws out anyone who knocks 3 different people over in 20 s, and anyone napping on the craps table.
-    /// Left out: shouting at Earl (S-VOICE's voice level is not ported) and the next match's hangover hiccups.
+    /// Shouting at Earl (bar.gd:634-637): at the counter, a voice louder than SHOUT orders the drink whose button is
+    /// nearest, to the front of the queue ("WHAT? OH, A ..."), once per 4 s. Left out: the next match's hangover hiccups.
     /// The rail's labels, the mugs' and cards' floating text, the drunk marks over heads and the LED drawing are the client
     /// view (PC); the state is here.
     /// </summary>
@@ -81,7 +82,11 @@ namespace SmuckoDome.App.Lobby
         readonly GdDict<int, List<double[]>> _sober = new GdDict<int, List<double[]>>();
         public readonly GdDict<int, double> Asleep = new GdDict<int, double>(), Jitters = new GdDict<int, double>(), Floaty = new GdDict<int, double>(),
             Foam = new GdDict<int, double>(), Fire = new GdDict<int, double>(), Giggle = new GdDict<int, double>(), NoHic = new GdDict<int, double>();
-        readonly GdDict<int, double> _hicT = new GdDict<int, double>(), _toastCd = new GdDict<int, double>();
+        readonly GdDict<int, double> _hicT = new GdDict<int, double>(), _toastCd = new GdDict<int, double>(), _shoutCd = new GdDict<int, double>();
+        /// <summary>bar.gd st.shouts: orders shouted at Earl.</summary>
+        public long Shouts;
+        /// <summary>A speaker's loudness now (the mode's voice_level; tests set it).</summary>
+        public Func<int, double>? VoiceLevel;
         public readonly GdDict<int, int> Hiccups = new GdDict<int, int>();
         /// <summary>The orders: cut off, cheats, the queue, the tab (Core).</summary>
         public readonly BarOrders O = new BarOrders();
@@ -119,6 +124,23 @@ namespace SmuckoDome.App.Lobby
         public static Vec3 BellSpot() => L.At(new Vec3(CasinoRoom.PatronX, 0, RailZ(Array.IndexOf(Rail, "bell"))));
 
         /// <summary>bar.gd:332-341 at_counter: along its front (the drink rail, the west stools) or at its north return.</summary>
+        /// <summary>bar.gd:171-180 drink_near: the drink whose rail button is nearest along the counter.</summary>
+        public static int DrinkNear(Vec3 pos, int drinks)
+        {
+            int best = 0;
+            float bd = 1e9f;
+            for (int i = 0; i < drinks; i++)
+            {
+                float dz = MathF.Abs(pos.Z - L.C.Z - RailZ(RailOf(i)));
+                if (dz < bd)
+                {
+                    bd = dz;
+                    best = i;
+                }
+            }
+            return best;
+        }
+
         public static bool AtCounter(Vec3 pos)
         {
             var d = pos - L.C;
@@ -248,6 +270,13 @@ namespace SmuckoDome.App.Lobby
             }
             if (r == "" && row != null && nd.HasValue)
                 row.Drinks = nd.Value;
+            if (r == "" && shout)
+            {
+                // bar.gd:365-369: Earl hears you over the noise
+                Shouts++;
+                Casino.Game.Sfx("announce", L.At(new Vec3(CasinoRoom.EarlX, 1.6f, EarlZ)), 0.8, 0.8);
+                Flash(pid, GdFormat.F("WHAT? OH,\nA %s", B.Drinks[i].Name), new Rgba(1, 0.85f, 0.4f));
+            }
             switch (r)
             {
                 case "cut":
@@ -537,6 +566,7 @@ namespace SmuckoDome.App.Lobby
             Down(Giggle, dt);
             Down(NoHic, dt);
             Down(_toastCd, dt);
+            Down(_shoutCd, dt);
             Down(Fire, dt, BreatheFire);
             Sync(dt);
         }
@@ -555,6 +585,12 @@ namespace SmuckoDome.App.Lobby
                     Scratch(p, h);
                 else
                     Sip(p, h);
+            }
+            // bar.gd:634-637: just shout
+            if (inside && AtCounter(p.Position) && !_shoutCd.ContainsKey(pid) && (VoiceLevel ?? Casino.Mode.VoiceLevel)(pid) > Shout)
+            {
+                _shoutCd[pid] = 4.0;
+                Order(pid, DrinkNear(p.Position, B.Drinks.Length), true);
             }
             double b = BuzzOf(pid);
             if (b > 0.0 || _sober.ContainsKey(pid))
