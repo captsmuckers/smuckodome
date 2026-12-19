@@ -55,6 +55,36 @@ namespace SmuckoDome.Game.World
 
         static Shader? _sty;
 
+        /// <summary>Look C's base exposure (EV, ColorAdjustments.postExposure) outdoors in daylight.</summary>
+        public const float BaseExposure = 0.2f;
+        /// <summary>Extra EV under a roof (something solid above the camera): the sun is shut out there, so rooms only
+        /// have the ambient and their lamps. Faded in over <see cref="ExposureFade"/> seconds.</summary>
+        public const float RoofExposure = 0.55f, ExposureFade = 0.6f;
+
+        /// <summary>Per-mode extra EV on top of <see cref="BaseExposure"/> (C's ACES + contrast darken the night and
+        /// interior sets that were tuned for the old flat look). Unlisted modes: 0.</summary>
+        public static readonly Dictionary<string, float> ModeExposure = new Dictionary<string, float>
+        {
+            { "elevator", 0.6f },   // (the night shaft)
+            { "sentai", 0.35f },    // (the city at dusk)
+            { "floor_is_lava", 0.3f },   // (the rooms; the lava is emissive and blooms on its own)
+            { "deadline", 0.15f },
+            { "fire", 0.1f },
+        };
+        /// <summary>Extra EV in a place inside a mode (<see cref="Place"/>): the casino is a dark room by design.</summary>
+        public static readonly Dictionary<string, float> PlaceExposure = new Dictionary<string, float> { { "casino", 1.0f } };
+
+        /// <summary>The mode now loaded (AppEntry: GameSession.ModeLoaded).</summary>
+        public static string Mode { get; private set; } = "";
+        /// <summary>A place inside the mode with its own light ("casino": Casino.SetEnv), or "".</summary>
+        public static string Place { get; set; } = "";
+        public static void OnMode(string id) { Mode = id ?? ""; Place = ""; }
+
+        /// <summary>The EV look C wants for the current mode / place, with or without a roof over the camera.</summary>
+        public static float ExposureFor(string mode, string place, bool roofed)
+            => BaseExposure + (ModeExposure.TryGetValue(mode, out var m) ? m : 0f) + (PlaceExposure.TryGetValue(place, out var p) ? p : 0f)
+                + (roofed && place == "" ? RoofExposure : 0f);
+
         /// <summary>Mats.Template's hook: the opaque lit templates (Lit, LitGlow) as this look draws them.</summary>
         public static Material Template(string name, Material m)
         {
@@ -118,7 +148,9 @@ namespace SmuckoDome.Game.World
         {
             UnityEngine.Camera _cam = null!;
             Material? _sky;
-            float _sunCheck;
+            float _sunCheck, _roofCheck;
+            bool _roofed;
+            ColorAdjustments? _grade;
 
             void Start()
             {
@@ -147,6 +179,7 @@ namespace SmuckoDome.Game.World
                 vol.isGlobal = true;
                 vol.priority = 10;
                 vol.sharedProfile = Profile();
+                vol.sharedProfile.TryGet(out _grade);
                 var skyTpl = Resources.Load<Material>(Mats.Dir + SkyName);
                 if (skyTpl != null)
                     RenderSettings.skybox = _sky = new Material(skyTpl);
@@ -204,10 +237,12 @@ namespace SmuckoDome.Game.World
                         break;
                     default:
                         tm.mode.Override(TonemappingMode.ACES);
-                        ca.saturation.Override(22f); ca.contrast.Override(20f); ca.postExposure.Override(0.55f);
+                        ca.saturation.Override(20f); ca.contrast.Override(16f); ca.postExposure.Override(BaseExposure);
                         var smh = p.Add<ShadowsMidtonesHighlights>(true);
                         smh.shadows.Override(new Vector4(0.92f, 0.95f, 1.08f, 0f));
-                        bl.threshold.Override(0.75f); bl.intensity.Override(1.2f); bl.scatter.Override(0.72f);
+                        // threshold above 1 (gamma): only emissive glows (neon, lamps, lava, FX) bloom; lit white walls, signs,
+                        // TMP world text (colour <= 1) and the sky round the HUD stay crisp
+                        bl.threshold.Override(1.1f); bl.intensity.Override(0.9f); bl.scatter.Override(0.7f);
                         vg.intensity.Override(0.3f); vg.smoothness.Override(0.45f);
                         break;
                 }
@@ -230,11 +265,27 @@ namespace SmuckoDome.Game.World
                         hz = Color.Lerp(hz, new Color(1f, 0.86f, 0.7f), 0.15f);
                     }
                     else
+                    {
                         top = Color.HSVToRGB(h, Mathf.Clamp01(s * (Id == "A" ? 2.0f : 1.7f)), v * (Id == "A" ? 0.85f : 0.62f));
+                        if (Id == "C")
+                            hz = Color.HSVToRGB(h, Mathf.Clamp01(s * 1.15f), v * 0.85f);   // (a less white haze behind the HUD's top line)
+                    }
                     ground = hz * 0.45f;
                     G("_SD_SkyTop", top); G("_SD_SkyHorizon", hz); G("_SD_SkyGround", ground);
                     if (_cam.clearFlags == CameraClearFlags.SolidColor)
                         _cam.clearFlags = CameraClearFlags.Skybox;
+                }
+                if (_grade != null && Id == "C")
+                {
+                    _roofCheck -= Time.unscaledDeltaTime;
+                    if (_roofCheck <= 0f)
+                    {
+                        _roofCheck = 0.25f;
+                        _roofed = Physics.Raycast(_cam.transform.position, Vector3.up, 40f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                    }
+                    float want = ExposureFor(Mode, Place, _roofed), cur = _grade.postExposure.value;
+                    if (!Mathf.Approximately(want, cur))
+                        _grade.postExposure.Override(Mathf.MoveTowards(cur, want, Time.unscaledDeltaTime / ExposureFade));
                 }
                 _sunCheck -= Time.unscaledDeltaTime;
                 if (_sunCheck <= 0f)

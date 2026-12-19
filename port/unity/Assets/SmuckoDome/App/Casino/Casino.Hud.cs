@@ -248,7 +248,9 @@ namespace SmuckoDome.App.Lobby
                 _ambient = RenderSettings.ambientLight;
                 _ambientMode = RenderSettings.ambientMode;
                 RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-                RenderSettings.ambientLight = new Color(0.55f, 0.42f, 0.4f) * 0.55f;
+                // (look C's ACES + contrast crush a dim flat ambient: a brighter one there, plus its casino exposure)
+                RenderSettings.ambientLight = new Color(0.55f, 0.42f, 0.4f) * (SmuckoDome.Game.World.ArtLook.On ? 0.8f : 0.55f);
+                SmuckoDome.Game.World.ArtLook.Place = "casino";
                 _suns.Clear();
                 foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (l.type == LightType.Directional && l.enabled)
@@ -261,6 +263,7 @@ namespace SmuckoDome.App.Lobby
             {
                 RenderSettings.ambientMode = _ambientMode;
                 RenderSettings.ambientLight = _ambient;
+                SmuckoDome.Game.World.ArtLook.Place = "";
                 foreach (var l in _suns)
                     if (l != null)
                         l.enabled = true;
