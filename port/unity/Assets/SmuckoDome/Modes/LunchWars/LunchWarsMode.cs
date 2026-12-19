@@ -421,7 +421,9 @@ namespace SmuckoDome.Modes.LunchWars
             return string.Join("\n", lines);
         }
 
-        public override List<int> TeamScore() => new List<int> { R.PiecesUp(0), R.PiecesUp(1) };
+        /// <summary>The results card's team score: towers taken (the first pair in ResultsTeamLine). Godot has no
+        /// team_score() here (its card shows no pair); wall pieces still up read as "RED WINS / 0 - 11" after a heist.</summary>
+        public override List<int> TeamScore() => new List<int> { R.TowersDown[0], R.TowersDown[1] };
 
         // ------------------------------------------------------------------ unstuck (lunch_wars.gd 4722-4732)
 

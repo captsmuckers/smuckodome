@@ -72,6 +72,7 @@ namespace SmuckoDome.Tests.PlayMode
         {
             Assert.AreEqual(1L, m.LabM["thief"]);
             Assert.Less((double)m.LabM["carry_time"]!, 60.0);
+            CollectionAssert.AreEqual(new[] { m.R.TowersDown[0], m.R.TowersDown[1] }, m.TeamScore(), "the card's score is towers taken, not walls up");
         });
 
         [UnityTest] public IEnumerator LunchRepair() => Run("lunch_repair", LabPort.At(4), 30, m =>
