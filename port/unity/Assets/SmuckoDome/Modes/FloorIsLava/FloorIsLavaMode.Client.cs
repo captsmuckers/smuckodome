@@ -99,7 +99,10 @@ namespace SmuckoDome.Modes.FloorIsLava
             var r = _lava.GetComponent<Renderer>();
             var lava = Resources.Load<Material>("Mats/Lava");   // (game.gd:1393 LAVA_SHADER: Game/World/Shaders/Lava.shader)
             if (lava != null)
+            {
                 r.sharedMaterial = lava;
+                _lava.AddComponent<DepthTextureRequest>();   // (the wall rim: the depth texture only while the lava lives)
+            }
             else
             {
                 r.material.color = new Color(1.0f, 0.35f, 0.05f);

@@ -1,16 +1,19 @@
 // games/floor_is_lava/game.gd:1393-1452 LAVA_SHADER: the Floor Is Lava lava, unshaded, back faces culled (a ghost under it
 // sees its room's ceiling, not a glowing lid). Moving Voronoi cells: deep red / crust plates, orange seams, yellow-hot
 // cracks pulsing per cell, small fast bubbles on top; the surface bobs a little. (Godot also brightens it where it
-// meets a wall, from the depth texture: left out, the URP asset doesn't keep one.)
+// meets a wall, from the depth texture: _Rim, which FloorIsLava's LavaDepthRim sets to 1 only while it has turned the
+// camera's depth texture on; the URP asset keeps none by default. Drawn at the transparent queue's start, after URP's
+// depth copy, but opaque: no blend, it writes depth.)
 Shader "SmuckoDome/Lava"
 {
     Properties
     {
         _Scale ("Cells per metre", Float) = 0.55
+        _Rim ("Wall rim (needs the depth texture)", Float) = 0
     }
     SubShader
     {
-        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
+        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent-100" }
         Pass
         {
             Name "Lava"
@@ -23,9 +26,11 @@ Shader "SmuckoDome/Lava"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float _Scale;
+                float _Rim;
             CBUFFER_END
 
             struct Attributes
@@ -38,6 +43,7 @@ Shader "SmuckoDome/Lava"
             {
                 float4 positionCS : SV_POSITION;
                 float3 wpos : TEXCOORD0;
+                float eye : TEXCOORD1;
             };
 
             float2 h2(float2 p)
@@ -75,6 +81,7 @@ Shader "SmuckoDome/Lava"
                 w.y += sin(w.x * 0.8 + t * 1.3) * 0.025 + cos(w.z * 1.1 + t * 0.9) * 0.025;
                 o.wpos = w;
                 o.positionCS = TransformWorldToHClip(w);
+                o.eye = -TransformWorldToView(w).z;
                 return o;
             }
 
@@ -94,6 +101,14 @@ Shader "SmuckoDome/Lava"
                 if (edge < 0.07 + 0.03 * w) col = hot;
                 float3 b = cells(i.wpos.xz * 1.6 - float2(t * 0.09, 0.0), t);
                 if (b.x < 0.09 + 0.04 * w) col = lerp(col, hot, 0.7);
+                if (_Rim > 0.0)
+                {
+                    // brighter where it meets a wall: the scene's depth behind this pixel is within 0.18 m
+                    float2 uv = i.positionCS.xy / _ScaledScreenParams.xy;
+                    float scene = LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams);
+                    float r = 1.0 - smoothstep(0.0, 0.18, scene - i.eye);
+                    col = lerp(col, hot, r * _Rim);
+                }
                 return half4(col * 1.25, 1.0);
             }
             ENDHLSL
