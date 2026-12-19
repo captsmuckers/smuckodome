@@ -1,0 +1,76 @@
+using System.Collections;
+using NUnit.Framework;
+using SmuckoDome.Game.Entities;
+using UnityEngine;
+using UnityEngine.TestTools;
+using CoreLooks = SmuckoDome.Core.Players.Looks;
+
+namespace SmuckoDome.Tests.PlayMode
+{
+    /// <summary>
+    /// The pack avatar (AvatarSkin; BoZo in the git-ignored Assets/ThirdParty). Without the pack nothing changes: the rig
+    /// is the Kenney character with no skin. With it (forced on in batchmode) every look gets an avatar BODY_H-ish tall,
+    /// the Kenney meshes are hidden, and the avatar follows the Kenney clip (its feet move while walking).
+    /// </summary>
+    public class AvatarSkinTests
+    {
+        const double BodyH = 1.7;
+
+        [TearDown]
+        public void Done() => AvatarSkin.Force = false;
+
+        [Test]
+        public void WithoutThePackTheRigIsUnchanged()
+        {
+            if (AvatarSkin.BasePrefab() != null)
+                Assert.Ignore("the avatar pack is installed");
+            AvatarSkin.Force = true;
+            var root = new GameObject("skin_test");
+            try
+            {
+                var rig = CharacterRig.Build(root.transform, CoreLooks.List[0].Id, BodyH);
+                Assert.IsNotNull(rig);
+                Assert.IsNull(rig!.Skin);
+            }
+            finally { Object.Destroy(root); }
+        }
+
+        [UnityTest]
+        public IEnumerator EveryLookGetsAnAvatarThatFollowsTheClip()
+        {
+            if (AvatarSkin.BasePrefab() == null)
+            {
+                Assert.Ignore("no avatar pack installed (Assets/ThirdParty)");
+                yield break;
+            }
+            AvatarSkin.Force = true;
+            LogAssert.ignoreFailingMessages = true;   // (the pack's outfit system makes RenderTextures: none under -nographics)
+            foreach (var l in CoreLooks.List)
+            {
+                var root = new GameObject("skin_test");
+                var rig = CharacterRig.Build(root.transform, l.Id, BodyH);
+                Assert.IsNotNull(rig);
+                Assert.IsNotNull(rig!.Skin, l.Id + " has the avatar");
+                foreach (var r in rig.Model.GetComponentsInChildren<Renderer>(true))
+                    Assert.IsFalse(r.enabled, l.Id + ": the Kenney mesh is hidden");
+                var head = rig.Skin!.Bone(HumanBodyBones.Head)!;
+                var foot = rig.Skin.Bone(HumanBodyBones.LeftFoot)!;
+                rig.Play("walk", 0.0);
+                yield return null;
+                float h = root.transform.InverseTransformPoint(head.position).y + (float)(BodyH * 0.5);
+                Assert.That(h, Is.InRange(BodyH * 0.6, BodyH * 1.15), l.Id + " head height");
+                var p0 = foot.position;
+                float moved = 0f;
+                for (int i = 0; i < 12; i++)
+                {
+                    yield return new WaitForSeconds(0.06f);   // (most of a walk cycle)
+                    moved = Mathf.Max(moved, Vector3.Distance(p0, foot.position));
+                }
+                Assert.Greater(moved, 0.05f, l.Id + ": the avatar's foot moves with the walk clip");
+                Object.Destroy(root);
+            }
+            for (int i = 0; i < 5; i++)
+                yield return null;   // (the pack's leftovers settle inside this test)
+        }
+    }
+}

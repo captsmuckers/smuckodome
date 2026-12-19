@@ -31,3 +31,17 @@ Nothing loads on a dedicated server or a `-nographics` run, so gameplay and test
 Copy the packs in by hand (or from a private store) on each machine that builds a release. Release builds made
 without them fall back to boxes. Record what is installed and its licence in `Assets/ThirdParty/PACKS.txt` (also
 git-ignored).
+
+## The player avatar (BoZo Modular Characters)
+
+Import any BoZo Modular Characters pack (Everyday is the base) headless, then wire it up:
+
+    Unity -batchmode -nographics -quit -projectPath port/unity -importPackage "<...>/BoZo Modular Characters - Everyday Pack.unitypackage"
+    Unity -batchmode -nographics -quit -projectPath port/unity -executeMethod SmuckoDome.Editor.ThirdPartySetup.Run
+    git checkout port/unity/Packages port/unity/ProjectSettings   (the import adds shadergraph to the manifest and its
+                                                                   AutoIncludeShaders script edits GraphicsSettings)
+
+`ThirdPartySetup.Run` moves `Assets/BoZo_*` here, deletes the pack's Demo, its editor tools and
+BoZo_AutoIncludeShaders, and writes `Resources/Models/avatar/base.prefab` (textures baked at 1024) plus
+`Resources/Models/avatar/keep/*.mat`, which keep the shaders the pack finds by name in player builds. With the base
+installed, every player draws as a BoZo character (Game/Entities/AvatarSkin.cs). `--no-avatar` keeps the Kenney one.

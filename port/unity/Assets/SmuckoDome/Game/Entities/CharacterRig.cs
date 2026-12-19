@@ -33,6 +33,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary>Rig part (c4): slot -&gt; the item id it wears now; the team colour laid over it (null: none).</summary>
         public readonly Dictionary<string, string> Worn = new Dictionary<string, string>();
         public SmuckoDome.Core.Gd.Rgba? Tinted { get; private set; }
+        /// <summary>The pack avatar drawn over this rig (AvatarSkin), or null: the Kenney model shows.</summary>
+        public AvatarSkin? Skin;
         bool _tintSet;
 
         public static GameObject? Prefab(string look) => Resources.Load<GameObject>(ResourcesDir + look);
@@ -74,6 +76,7 @@ namespace SmuckoDome.Game.Entities
                     rig._bones[t.name] = t;
                     rig._rest[t.name] = Quaternion.Inverse(holder.rotation) * t.rotation;
                 }
+            rig.Skin = AvatarSkin.Attach(rig, look, bodyH);   // (the pack's avatar when installed; else nothing changes)
             return rig;
         }
 

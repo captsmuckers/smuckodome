@@ -153,6 +153,8 @@ namespace SmuckoDome.Game.Entities
             {
                 Rig.Attach(this);
                 Rig.Dress(Outfit);   // (player.gd:2168 Cosmetics.dress; the team tint follows in the rig's frame)
+                if (Rig.Skin != null && !Color.Equals(Rgba.White))
+                    Rig.Skin.Recolour(Color);   // (the pack avatar: the player's colour on the top)
             }
             else
                 Looks.Player(transform, Color, BodyH);   // (no model: the capsule people, as player.gd falls back)

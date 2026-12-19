@@ -8,3 +8,5 @@ clips/
 port/unity/Assets/ThirdParty/*
 !port/unity/Assets/ThirdParty/README.md
 !port/unity/Assets/ThirdParty/README.md.meta
+# (packs that import to their own root before ThirdPartySetup moves them)
+port/unity/Assets/BoZo_*

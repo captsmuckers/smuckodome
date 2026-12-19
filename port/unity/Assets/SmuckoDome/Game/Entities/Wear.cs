@@ -27,6 +27,8 @@ namespace SmuckoDome.Game.Entities
 
         public static Transform? BoneFor(CharacterRig rig, string slot)
         {
+            if (rig.Skin != null && rig.Skin.WearBone(slot, out _) is Transform st)
+                return st;   // (the pack avatar's head / chest)
             foreach (var n in slot == "back" ? BackBones : HeadBones)
                 if (rig.Bone(n) is Transform t)
                     return t;
@@ -98,7 +100,10 @@ namespace SmuckoDome.Game.Entities
             var a = go.AddComponent<WearAnchor>();
             a.Rig = rig;
             a.Bone = bone;
-            a.RestInv = Quaternion.Inverse(rig.RestInHolder(bone.name));
+            var rest = rig.RestInHolder(bone.name);
+            if (rig.Skin != null && rig.Skin.WearBone(slot, out var sr) == bone)
+                rest = sr;
+            a.RestInv = Quaternion.Inverse(rest);
             a.Follow();
             return a;
         }
@@ -249,6 +254,7 @@ namespace SmuckoDome.Game.Entities
 
     /// <summary>cosmetics.gd WearAnchor: follows the bone's position and its rotation relative to the rest pose (upright in
     /// the rest pose, tilting with the head), unscaled. Once a frame after the animation.</summary>
+    [DefaultExecutionOrder(1000)]   // (after AvatarSkin poses the avatar)
     public sealed class WearAnchor : MonoBehaviour
     {
         public CharacterRig? Rig;

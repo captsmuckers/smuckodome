@@ -1,0 +1,105 @@
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace SmuckoDome.Editor
+{
+    /// <summary>
+    /// Wires installed art packs (Assets/ThirdParty, git-ignored) to the names the game loads. Run after importing a pack:
+    /// <c>Unity -batchmode -nographics -quit -projectPath port/unity -executeMethod SmuckoDome.Editor.ThirdPartySetup.Run</c>.
+    /// Writes only under Assets/ThirdParty, so nothing it makes can be committed. Without a pack it does nothing.
+    /// <list type="bullet">
+    /// <item>BoZo Modular Characters (any of its packs): <c>Resources/Models/avatar/base.prefab</c>, a variant of the pack's
+    /// BSMC_CharacterBase. The player's avatar (Game/Entities/AvatarSkin.cs) loads it.</item>
+    /// </list>
+    /// </summary>
+    public static class ThirdPartySetup
+    {
+        const string Root = "Assets/ThirdParty";
+        const string AvatarOut = Root + "/Resources/Models/avatar/base.prefab";
+
+        [MenuItem("SmuckoDome/Wire third-party packs")]
+        public static void Run()
+        {
+            Adopt();
+            Avatar();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+        }
+
+        /// <summary>Packs that import to their own root folder (Assets/BoZo_*) move under Assets/ThirdParty (GUIDs kept),
+        /// minus what the game doesn't need: the demo, the editor tools, BoZo_AutoIncludeShaders (it edits
+        /// ProjectSettings/GraphicsSettings.asset, which is in git, every time the editor loads) and the icon-capture
+        /// RenderTexture assets (they fail to create under -nographics, which fails the first PlayMode test).</summary>
+        static void Adopt()
+        {
+            foreach (var dir in AssetDatabase.GetSubFolders("Assets"))
+            {
+                var name = Path.GetFileName(dir);
+                if (!name.StartsWith("BoZo_", System.StringComparison.Ordinal))
+                    continue;
+                var to = Root + "/" + name;
+                if (AssetDatabase.IsValidFolder(to))
+                {
+                    Debug.LogWarning("ThirdPartySetup: " + to + " already there; merge " + dir + " by hand");
+                    continue;
+                }
+                var err = AssetDatabase.MoveAsset(dir, to);
+                Debug.Log("ThirdPartySetup: " + dir + " -> " + to + (string.IsNullOrEmpty(err) ? "" : " FAILED " + err));
+            }
+            foreach (var dir in AssetDatabase.GetSubFolders(Root))
+                foreach (var junk in new[] { "/Demo", "/Scripts/Editor", "/Scripts/CharacterCreator/BoZo_AutoIncludeShaders.cs", "/STYLIZED_Built-In_Shaders.unitypackage", "/Textures/IconRT.asset", "/Textures/OutfitIconRT.asset" })
+                    if (AssetDatabase.DeleteAsset(dir + junk))
+                        Debug.Log("ThirdPartySetup: removed " + dir + junk);
+        }
+
+        static void Avatar()
+        {
+            string? src = null;
+            foreach (var g in AssetDatabase.FindAssets("BSMC_CharacterBase t:Prefab", new[] { Root }))
+            {
+                var p = AssetDatabase.GUIDToAssetPath(g);
+                if (Path.GetFileNameWithoutExtension(p) == "BSMC_CharacterBase")
+                    src = p;
+            }
+            if (src == null)
+            {
+                Debug.Log("ThirdPartySetup: no BoZo character base installed; the avatar stays the default character");
+                return;
+            }
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(src);
+            Directory.CreateDirectory(Path.GetDirectoryName(AvatarOut)!);
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            // the pack bakes every character's outfits into its own textures, 2048 square by default (tens of MB per
+            // player): 1024 is plenty at game distance
+            foreach (var mb in inst.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                var so = new SerializedObject(mb);
+                var ts = so.FindProperty("_textureSize");
+                if (ts != null && ts.propertyType == SerializedPropertyType.Enum)
+                {
+                    ts.intValue = 1024;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
+            PrefabUtility.SaveAsPrefabAsset(inst, AvatarOut);
+            Object.DestroyImmediate(inst);
+            Debug.Log("ThirdPartySetup: avatar base " + src + " -> " + AvatarOut);
+            // the shaders the pack finds by name at runtime (Shader.Find: texture baking, colours, decals). Its own
+            // BoZo_AutoIncludeShaders put them in GraphicsSettings (a git file); a material each in Resources keeps them
+            // in player builds instead
+            var keep = Path.GetDirectoryName(AvatarOut)!.Replace('\\', '/') + "/keep";
+            Directory.CreateDirectory(keep);
+            foreach (var sh in new[] { "Hidden/TextureLayerer", "BoZo/BakeTexture", "Hidden/BoZo_DecalProjector", "Hidden/BoZo_Decal", "Shader Graphs/BoZo_ColorEditor" })
+            {
+                var shader = Shader.Find(sh);
+                if (shader == null)
+                {
+                    Debug.LogWarning("ThirdPartySetup: no shader " + sh);
+                    continue;
+                }
+                AssetDatabase.CreateAsset(new Material(shader), keep + "/" + sh.Replace('/', '_').Replace(' ', '_') + ".mat");
+            }
+        }
+    }
+}

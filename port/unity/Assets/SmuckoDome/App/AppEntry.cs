@@ -246,6 +246,7 @@ namespace SmuckoDome.App
             s.RigImpl.Cam.backgroundColor = new Color(0.55f, 0.75f, 0.95f);
             // the look (C "Chunky" by default; --art=0 = the old flat look) and --shot-cam (no-op without it)
             SmuckoDome.Game.World.ArtLook.Setup(s.RigImpl.Cam);
+            SmuckoDome.Game.Entities.AvatarSkin.Off = Args.Has("no-avatar");   // (keep the default character over an installed avatar pack)
             s.ModeLoaded += SmuckoDome.Game.World.ArtLook.OnMode;   // (per-mode exposure)
             SmuckoDome.Game.World.ShotCam.Attach(s.RigImpl.Cam);
             SmuckoDome.Game.Audio.AudioSystem.Ensure(transform);   // (S-AUD: the one sound player, on a peer that draws)
