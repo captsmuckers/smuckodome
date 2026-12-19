@@ -16,7 +16,7 @@ namespace SmuckoDome.Game.UI
         public static readonly Color Ink = Hex("2b2340"), Cream = Hex("fff6e0"), Paper = Hex("fffdf7"), Yellow = Hex("ffd23f"),
             Red = Hex("ef476f"), Green = Hex("3bb273"), Orange = Hex("ff8c42"), Blue = Hex("4d9de0"), Muted = Hex("7a6f8f");
 
-        static Color Hex(string h) => ColorUtility.TryParseHtmlString("#" + h, out var c) ? c : Color.magenta;
+        public static Color Hex(string h) => ColorUtility.TryParseHtmlString("#" + h, out var c) ? c : Color.magenta;
 
         public static Color Named(string n) => n switch
         {

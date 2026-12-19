@@ -15,6 +15,8 @@ namespace SmuckoDome.Game.UI
     {
         public readonly VisualElement Root = new VisualElement { name = "hud" };
         readonly Label _title, _clock, _lines, _center;
+        /// <summary>hud.gd:103-106 _kick_l: a running vote kick, one red line under the clock.</summary>
+        public readonly Label KickLine;
         readonly VisualElement _chips, _bars, _ann;
         readonly List<(Label L, float Until)> _said = new List<(Label, float)>();
         string _chipsSig = "-", _barsSig = "-";
@@ -35,6 +37,7 @@ namespace SmuckoDome.Game.UI
             Root.Add(top);
             top.Add(_title = TopLine(S.Text("", 30, S.Cream, true, "title"), 8));
             top.Add(_clock = TopLine(S.Text("", 42, S.Cream, true, "clock"), 44));
+            Root.Add(KickLine = TopLine(S.Text("", 22, UiStyle.Hex("ff6b6b"), true, "kick"), 96));
             top.Add(_bars = new VisualElement { name = "bars" });
             _bars.pickingMode = PickingMode.Ignore;
             _bars.style.position = Position.Absolute;

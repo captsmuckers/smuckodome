@@ -208,7 +208,7 @@ namespace SmuckoDome.App
                 if (Application.isBatchMode)
                     Quit(0);
                 else if (!_leaving && !_quitting && ReferenceEquals(Node, node))
-                    _dropped = joined ? "Disconnected from the server." : "Could not connect to the server.";   // (net.gd:62-63)
+                    _dropped = r.Rejected != "" ? r.Rejected : joined ? "Disconnected from the server." : "Could not connect to the server.";   // (net.gd:62-63: the reason the server gave first, e.g. a kick)
             };
         }
 

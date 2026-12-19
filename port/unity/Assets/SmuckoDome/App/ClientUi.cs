@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Modes;
@@ -63,6 +64,9 @@ namespace SmuckoDome.App
             Ui.Settings.MicLevel = () => Session.Voice.LastMicRms;
             Ui.Settings.MicDevices = SmuckoDome.Game.Voice.MicCapture.Devices;
             Ui.Pause.Mute = (nm, on) => SmuckoDome.Game.Voice.VoiceNet.SetMuted(nm, on);
+            Ui.Pause.Kick = pid => Session.Kick.RequestKick(pid);
+            Ui.Pause.Votekick = pid => Session.Kick.RequestVotekick(pid);
+            Ui.Pause.Vote = yes => Session.Kick.RequestVote(yes);
             Session.LocalButtonPress += (tid, bid) =>
             {
                 if (tid == SmuckoDome.App.Yard.Mirror.Id && Session.ModeId == "lobby")
@@ -146,6 +150,7 @@ namespace SmuckoDome.App
                 Ui.ToastTick(Time.unscaledDeltaTime);
                 Ui.Report.Tick(Time.unscaledTimeAsDouble);
                 Ui.Chat.Tick(Time.unscaledTimeAsDouble);
+                Ui.Hud.KickLine.text = Session.Kick.HudLine();   // (hud.gd:923)
             }
             if (Ui != null && (Ui.Chat.Typing || Ui.Chat.ClosedFrame >= Time.frameCount - 1))
             {
@@ -436,9 +441,16 @@ namespace SmuckoDome.App
                 foreach (var pid in ids)
                 {
                     var e = ro.Players[pid];
-                    rows.Add(new SmuckoDome.Game.UI.PauseMenu.PlayerRow { Pid = pid, Name = e.Name, You = pid == me, Bot = e.Bot, Host = ro.IsHost(pid), Muted = muted.Contains(e.Name) });
+                    // voice_players.gd: the host gets Kick, everyone else Vote kick; never on the listen-server host
+                    bool listenHost = ro.IsHost(pid) && !ro.Dedicated;
+                    bool iHost = ro.IAmHost;
+                    rows.Add(new SmuckoDome.Game.UI.PauseMenu.PlayerRow { Pid = pid, Name = e.Name, You = pid == me, Bot = e.Bot, Host = ro.IsHost(pid), Muted = muted.Contains(e.Name),
+                        CanKick = iHost && !listenHost, CanVotekick = !iHost && !listenHost, VoteRunning = Session.Kick.Running });
                 }
                 Ui.Pause.SetPlayers(rows);
+                var k = Session.Kick;
+                Ui.Pause.SetVote(k.Running ? GdFormat.F("KICK %s?  %d/%d yes, need %d  ·  %d s", (string)k.State["name"]!, GdVar.Int(k.State["yes"]),
+                    (long)((System.Collections.IList)k.State["voters"]!).Count, GdVar.Int(k.State["need"]), GdVar.Int(k.State["t"])) : "", k.CanVote(), k.MyVote());
             }
             if (Ui.Settings.IsOpen && Ui.Settings.Page == "Voice")
                 Ui.Settings.DrawMeter();

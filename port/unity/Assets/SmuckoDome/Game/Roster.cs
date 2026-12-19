@@ -183,7 +183,13 @@ namespace SmuckoDome.Game
                 return;
             }
             pname = GdStrings.Substr(GdStrings.StripEdges(pname), 0, 16);
-            // (kick.ban_reason: not in the slice)
+            string banned = BanReason?.Invoke(pname, id) ?? "";   // (kick.gd ban_reason)
+            if (banned != "")
+            {
+                LogLine(GdFormat.F("Refused %s: kicked a little while ago.", pname));
+                Refuse(id, banned);
+                return;
+            }
             if (pname == "")
                 pname = GdFormat.F("Player%d", Players.Count + 1);
             string bas = pname;
@@ -196,10 +202,25 @@ namespace SmuckoDome.Game
             AddPlayer(id, pname, m.Bot);
         }
 
-        void Refuse(int id, string text)
+        /// <summary>Server: kick.gd's ban check at register (name, peer -&gt; why not, "" = they may join).</summary>
+        public Func<string, int, string>? BanReason;
+
+        /// <summary>Server: kick.gd remove's drop: tell a player why, then disconnect them (a roster row with no
+        /// connection, a filler, just leaves).</summary>
+        public void Remove(int id, string text)
+        {
+            if (!_net.IsServer || !Players.ContainsKey(id))
+                return;
+            if (IsPeer(id))
+                Refuse(id, text, 1.0);
+            else
+                OnPeerDisconnected(id);
+        }
+
+        void Refuse(int id, string text, double delay = RejectDelay)
         {
             _net.ToPeer(id, new RejectedMsg { Text = text }, Delivery.Reliable);
-            _kicks.Add((id, RejectDelay));
+            _kicks.Add((id, delay));
         }
 
         /// <summary>net.gd:285-289 _name_taken (case-insensitive).</summary>

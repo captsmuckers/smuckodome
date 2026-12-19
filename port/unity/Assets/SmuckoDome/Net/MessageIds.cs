@@ -50,6 +50,8 @@ namespace SmuckoDome.Net
         public const ushort Teams = 44;          // NEW: player teams as they change (Godot synced player.team as a property; snapshots carry no team)
         public const ushort ChatSay = 50;        // chat.gd:73 _s_say
         public const ushort ChatLine = 51;       // chat.gd:158 _c_line
+        public const ushort KickAsk = 60;        // kick.gd ask_kick / ask_votekick / ask_vote
+        public const ushort KickState = 61;      // kick.gd _c_state
         public const ushort VoiceFrame = 55;     // voice.gd:438 _s_frame
         public const ushort VoiceRelay = 56;     // voice.gd:518 _c_frame
         public const ushort VoiceFx = 57;        // voice.gd:634 _c_fx

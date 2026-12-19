@@ -98,6 +98,7 @@ namespace SmuckoDome.Game
             Wallets = new Economy.WalletNet(net, roster, name);
             Bugs = new SmuckoDome.Game.Bugs.BugsNet(this, net, roster, name);
             Chat = new SmuckoDome.Game.Chat.ChatNet(this, net, roster);
+            Kick = new SmuckoDome.Game.Kick.KickNet(this, net, roster);
             Voice = new SmuckoDome.Game.Voice.VoiceNet(this, net, roster);
             TapeSys = new World.TapeSystem(this);
             Snaps = new SnapshotSystem(net, CollectSnap, () => Mode != null && Mode.NetZones,
@@ -170,6 +171,7 @@ namespace SmuckoDome.Game
             Economy.WalletNet.RegisterMessages(net);
             SmuckoDome.Game.Bugs.BugsNet.RegisterMessages(net);
             SmuckoDome.Game.Chat.ChatNet.RegisterMessages(net);
+            SmuckoDome.Game.Kick.KickNet.RegisterMessages(net);
             SmuckoDome.Game.Voice.VoiceNet.RegisterMessages(net);
             net.Register<SfxMsg>(MessageIds.Sfx);
             net.Register<HandMsg>(MessageIds.Hand);
@@ -191,6 +193,8 @@ namespace SmuckoDome.Game
         public readonly SmuckoDome.Game.Bugs.BugsNet Bugs;
         /// <summary>scripts/chat.gd: text chat.</summary>
         public readonly SmuckoDome.Game.Chat.ChatNet Chat;
+        /// <summary>scripts/kick.gd: host kick, vote kick, the rejoin ban.</summary>
+        public readonly SmuckoDome.Game.Kick.KickNet Kick;
         /// <summary>scripts/voice.gd: voice chat (the dedicated server only relays).</summary>
         public SmuckoDome.Game.Voice.VoiceNet Voice { get; }
 
@@ -198,6 +202,7 @@ namespace SmuckoDome.Game
         {
             Wallets.Dispose();
             Chat.Dispose();
+            Kick.Dispose();
             Bugs.Dispose();
             Voice.Dispose();
             for (int i = 0; i < _subs.Count; i++)
@@ -237,6 +242,7 @@ namespace SmuckoDome.Game
             if (_net.IsServer)
             {
                 _roster.ServerTick(dt);
+                Kick.ServerTick(dt);   // (kick.gd _process: the vote's clock)
                 if (_pendingMode != "")
                 {
                     string m = _pendingMode;

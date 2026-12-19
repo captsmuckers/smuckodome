@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SmuckoDome.Core.Gd;
 using UnityEngine;
 using UnityEngine.UIElements;
 using S = SmuckoDome.Game.UI.UiStyle;
@@ -88,6 +89,14 @@ namespace SmuckoDome.Game.UI
             _players.style.maxHeight = 560;
             _players.style.marginLeft = 16;
             _players.style.alignSelf = Align.Center;
+            // voice_players.gd _kickrow: the running vote kick ("KICK Bob?  1/3 yes, need 2  ·  25 s  [Yes] [No]")
+            _kickRow = new VisualElement { name = "kick_row" };
+            _kickRow.style.flexDirection = FlexDirection.Row;
+            _kickRow.style.alignItems = Align.Center;
+            _kickRow.style.flexWrap = Wrap.Wrap;
+            _kickRow.style.marginBottom = 8;
+            S.Show(_kickRow, false);
+            _players.Add(_kickRow);
             var pt = S.Text("PLAYERS", 14, S.Muted, true, "players_title");
             pt.style.marginBottom = 6;
             _players.Add(pt);
@@ -103,13 +112,72 @@ namespace SmuckoDome.Game.UI
         string _psig = "";
         /// <summary>The Mute toggle (name, muted now).</summary>
         public Action<string, bool> Mute = (_, __) => { };
+        /// <summary>kick.gd request_kick / request_votekick / request_vote.</summary>
+        public Action<int> Kick = _ => { }, Votekick = _ => { };
+        public Action<bool> Vote = _ => { };
+        readonly VisualElement _kickRow;
+        string _ksig = "";
+        int _armed;          // (the peer whose Kick waits for its confirm press)
+        double _armedUntil;
+        /// <summary>Seconds (the 3 s "Sure?"; tests move it).</summary>
+        public Func<double> Clock = () => Time.unscaledTimeAsDouble;
 
         public struct PlayerRow
         {
             public int Pid;
             public string Name;
             public bool You, Bot, Host, Muted;
+            /// <summary>voice_players.gd: I'm the host and they aren't the listen-server host: Kick.</summary>
+            public bool CanKick;
+            /// <summary>Not the host: Vote kick (disabled while a vote runs).</summary>
+            public bool CanVotekick, VoteRunning;
         }
+
+        /// <summary>voice_players.gd _refresh_vote: the running vote's line, and Yes / No for a voter (mine lit).
+        /// text "" = no vote.</summary>
+        public void SetVote(string text, bool canVote, int myVote)
+        {
+            string sig = text + "|" + canVote + "|" + myVote;
+            if (sig == _ksig)
+                return;
+            _ksig = sig;
+            _kickRow.Clear();
+            S.Show(_kickRow, text != "");
+            if (text == "")
+                return;
+            var l = S.Text(text, 15, S.Red, true, "kick_line");
+            l.style.flexGrow = 1;
+            l.style.whiteSpace = WhiteSpace.Normal;
+            _kickRow.Add(l);
+            if (!canVote)
+                return;
+            foreach (bool yes in new[] { true, false })
+            {
+                bool on = myVote == (yes ? 1 : -1);
+                bool y = yes;
+                var b = S.Btn(yes ? "Yes" : "No", on ? (yes ? S.Red : S.Green) : S.Paper, on ? Color.white : S.Ink, () => Vote(y), 14, yes ? "vote_yes" : "vote_no");
+                S.Pad(b, 10, 2);
+                b.style.marginLeft = 4;
+                _kickRow.Add(b);
+            }
+        }
+
+        /// <summary>voice_players.gd _kick_pressed: Kick needs a second press within 3 s ("Sure?").</summary>
+        public void KickPressed(int pid)
+        {
+            if (_armed == pid && Clock() < _armedUntil)
+            {
+                _armed = 0;
+                _psig = "";
+                Kick(pid);
+                return;
+            }
+            _armed = pid;
+            _armedUntil = Clock() + 3.0;
+            _psig = "";   // (redraw: "Sure?")
+        }
+
+        public bool Armed(int pid) => _armed == pid && Clock() < _armedUntil;
 
         /// <summary>voice_players.gd refresh: in join order; "(you)", "[bot]", a HOST tag; Mute / Muted for the others.
         /// (Kick / Vote kick: the kick system isn't ported.)</summary>
@@ -117,7 +185,7 @@ namespace SmuckoDome.Game.UI
         {
             var sig = new System.Text.StringBuilder();
             foreach (var r in rows)
-                sig.Append(r.Pid).Append(r.Name).Append(r.You).Append(r.Bot).Append(r.Host).Append(r.Muted).Append('|');
+                sig.Append(r.Pid).Append(r.Name).Append(r.You).Append(r.Bot).Append(r.Host).Append(r.Muted).Append(r.CanKick).Append(r.CanVotekick).Append(r.VoteRunning).Append(Armed(r.Pid)).Append('|');
             if (sig.ToString() == _psig)
                 return;
             _psig = sig.ToString();
@@ -148,6 +216,25 @@ namespace SmuckoDome.Game.UI
                     others++;
                     string nm = r.Name;
                     bool m = r.Muted;
+                    int pid = r.Pid;
+                    if (r.CanKick)
+                    {
+                        bool sure = Armed(pid);
+                        var k = S.Btn(sure ? "Sure?" : "Kick", sure ? S.Red : S.Paper, sure ? Color.white : S.Red, () => KickPressed(pid), 14, "kick");
+                        k.tooltip = GdFormat.F("Disconnect %s (they can't rejoin for 5 minutes)", nm);
+                        S.Pad(k, 10, 2);
+                        k.style.marginRight = 4;
+                        row.Add(k);
+                    }
+                    else if (r.CanVotekick)
+                    {
+                        var vk = S.Btn("Vote kick", S.Paper, S.Red, () => Votekick(pid), 14, "votekick");
+                        vk.tooltip = GdFormat.F("Start a vote to kick %s (more than half of the others must agree in 30 s)", nm);
+                        vk.SetEnabled(!r.VoteRunning);
+                        S.Pad(vk, 10, 2);
+                        vk.style.marginRight = 4;
+                        row.Add(vk);
+                    }
                     var b = S.Btn(m ? "Muted" : "Mute", m ? S.Red : S.Paper, m ? Color.white : S.Ink, () => Mute(nm, !m), 14, "mute");
                     S.Pad(b, 10, 2);
                     row.Add(b);
