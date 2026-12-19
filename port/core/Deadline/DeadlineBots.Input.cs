@@ -234,6 +234,26 @@ namespace SmuckoDome.Core.Deadline
             }
             // 2. fight (the CEO, or a Manager dragging a friend, first)
             int zid = NearestZ(pos, 18.0, true);
+            // (not in game.gd) the shift's last few: hunt them anywhere on the floor, and wait inside the window of one
+            // still walking up outside; the bots used to hang out while a straggler 18 m+ away kept the shift going
+            // (playtest 2026-12-17: round 3 ran past 10 min). People's rules are unchanged.
+            if (zid == 0 && LastFew())
+            {
+                zid = NearestZ(pos, 1e9, true);
+                int za = zid == 0 ? NearestZ(pos, 1e9) : 0;
+                if (za > 0)
+                {
+                    var dz = Crowd.Z[za];
+                    var spot = ZSpot(dz);
+                    if (spot.DistanceTo(pos) > 1.5)
+                    {
+                        BWhy = "hunt";
+                        o.M = BotGo(pos, spot);
+                    }
+                    o.A = Toward(dz.X, dz.Z, pos);
+                    return o;
+                }
+            }
             if (Dry(cw))
             {
                 var g0 = BotSpendGoal(pid, s);
@@ -395,6 +415,17 @@ namespace SmuckoDome.Core.Deadline
                 o.M = BotGo(pos, hc) * 0.6f;
             }
             return o;
+        }
+
+        /// <summary>Most of a shift's crowd a bot hunts down anywhere (not in game.gd).</summary>
+        public const int HuntLeft = 3;
+
+        /// <summary>Not in game.gd: the shift is down to its last <see cref="HuntLeft"/> (none left to spawn, some already
+        /// dealt with, no CEO still to come), so the bots go and find them instead of waiting where they are.</summary>
+        public bool LastFew()
+        {
+            int alive = Crowd.Alive();
+            return S.Queue == 0 && alive > 0 && alive <= HuntLeft && S.SpawnedRound > alive && !(BossRound(S.RoundNo) && S.CeoId == 0);
         }
 
         /// <summary>game.gd:7344-7352 the middle of the standing squad on the floor (none: the bot's own spot).</summary>
