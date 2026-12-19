@@ -56,12 +56,17 @@ namespace SmuckoDome.Modes.Elevator
             return F(inp.Move, (int)inp.Held);
         }
 
-        /// <summary>:1637-1646 bot_input</summary>
+        /// <summary>:1637-1646 bot_input (plus: a bot holds still until the round begins).</summary>
         public override InputFrame? BotInput(int pid, double t)
         {
             var p = PlayerOf(pid);
             if (p == null || Rl.Winner != 0)
                 return null;
+            // Hold still until GO (not in elevator.gd): in the pre-match screen the server doesn't drive --bot clients,
+            // so each one ran this on its own copy (no riders there) and fell back to Bots.Wander: it walked off the
+            // platform and was OUT before the round began (playtest 2026-12-17). People still walk about freely.
+            if (!Rl.Begun)
+                return F(Vec2.Zero, 0);
             var bm = Mem(pid);
             if (p.Eliminated)
                 return BotHeckle(p, bm);

@@ -217,10 +217,16 @@ namespace SmuckoDome.Game.UI
             _box = new GUIStyle(GUI.skin.box) { fontSize = 16 };
         }
 
+        /// <summary>What the screen paints behind its panel (the boot scene has no camera: without it a game that was
+        /// dropped back here left its last frame, HUD and all, frozen behind the panel; playtest check 2026-12-19).</summary>
+        public static readonly Color Backdrop = new Color(0.12f, 0.12f, 0.12f, 1f);
+
         void OnGUI()
         {
             Styles();
             float w = Screen.width, h = Screen.height;
+            if (Event.current.type == EventType.Repaint)
+                GUI.DrawTexture(new Rect(0, 0, w, h), Texture2D.whiteTexture, ScaleMode.StretchToFill, false, 0f, Backdrop, 0f, 0f);
             GUILayout.BeginArea(new Rect(w / 2 - 330, 30, 660, h - 60), _box);
             GUILayout.Label("SMUCKODOME", _big);
             Row("Name", ref PlayerName);

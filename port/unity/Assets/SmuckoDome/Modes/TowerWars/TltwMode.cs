@@ -147,8 +147,12 @@ namespace SmuckoDome.Modes.TowerWars
                     // the yard sign (owner name, filled in by the client state: :481-482). Godot's is a billboard; here it
                     // stands across its own lane (facing the yard, readable from both sides), so seen at an angle across
                     // the road it narrows with the lane instead of running into the next yard's sign (audit #11)
+                    // the yard across the road sees its back: it turns to read the right way round (was mirrored)
                     if (Build.LabelText(transform, "", V(lx, 2.6, G.GridTop - 0.6), 96, col.Lightened(0.35), false) is WorldText sg)
+                    {
+                        sg.FaceViewer = true;
                         _signs[L] = sg;
+                    }
                 }
                 if (!Game.Roster.Dedicated)
                 {

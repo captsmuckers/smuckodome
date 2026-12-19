@@ -69,6 +69,47 @@ namespace SmuckoDome.Game.World
         /// <summary>visibility_range_end (0 = always shown).</summary>
         public double Near;
 
+        bool _face, _flipped;
+        Quaternion _faceBase = Quaternion.identity;
+        /// <summary>How far (metres) the camera must cross a sign's edge before <see cref="FaceViewer"/> turns it (no
+        /// flicker when the camera runs along the edge).</summary>
+        public const float FaceSlack = 0.3f;
+
+        /// <summary>Readable from wherever this window's camera is: a standing sign seen from behind turns round its
+        /// up axis (not mirrored), floor paint seen from above its top edge spins round (not upside down). Set it after
+        /// the rotation: the rotation at that moment is the one it turns from. Not with <see cref="Billboard"/>.</summary>
+        public bool FaceViewer
+        {
+            get => _face;
+            set
+            {
+                if (_face)
+                    transform.localRotation = _faceBase;
+                _face = value;
+                _faceBase = transform.localRotation;
+                _flipped = false;
+            }
+        }
+
+        /// <summary>Turns a <see cref="FaceViewer"/> sign to read from eye (world); true when it is turned round.</summary>
+        public bool FaceTo(Vector3 eye)
+        {
+            if (!_face)
+                return false;
+            var p = transform.parent;
+            var w = (p != null ? p.rotation : Quaternion.identity) * _faceBase;
+            var front = w * Vector3.back;   // (TMP reads from local -Z)
+            var to = eye - transform.position;
+            bool flat = Mathf.Abs(front.y) > 0.7f;
+            float wrong = flat ? Vector3.Dot(to, w * Vector3.up) : -Vector3.Dot(to, front);
+            if (wrong > FaceSlack)
+                _flipped = true;
+            else if (wrong < -FaceSlack)
+                _flipped = false;
+            transform.localRotation = _flipped ? _faceBase * Quaternion.AngleAxis(180f, flat ? Vector3.forward : Vector3.up) : _faceBase;
+            return _flipped;
+        }
+
         /// <summary>The TextMeshPro behind it (same GameObject).</summary>
         public TextMeshPro Tmp => _tmp;
 
@@ -267,13 +308,15 @@ namespace SmuckoDome.Game.World
 
         void LateUpdate()
         {
-            if (!Billboard && Near <= 0.0 && !_fixed)
+            if (!Billboard && Near <= 0.0 && !_fixed && !_face)
                 return;
             var cam = UnityEngine.Camera.main;
             if (cam == null)
                 return;
             if (Billboard)
                 transform.rotation = cam.transform.rotation;
+            else if (_face)
+                FaceTo(cam.transform.position);
             if (_fixed)
             {
                 float depth = Mathf.Max(0.05f, Vector3.Dot(transform.position - cam.transform.position, cam.transform.forward));
