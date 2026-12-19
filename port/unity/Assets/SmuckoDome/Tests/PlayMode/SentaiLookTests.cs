@@ -117,6 +117,14 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.Greater(Vector3.Dot(beam.forward, new Vec3(0, 0, -1).ToUnityDir()), 0.99f, "the beam points from a to b");
                 foreach (var tw in root.GetComponentsInChildren<FxTween>())
                     tw.Step(0.45f);
+                // look.gd boom: unshaded, see-through, fading (a lit opaque sphere hid the camera inside it)
+                // (no renderers where nothing draws: -nographics)
+                if (boom[1].GetComponentInChildren<Renderer>() is Renderer br && br.sharedMaterial is Material bm)
+                {
+                    Assert.AreNotEqual("Universal Render Pipeline/Lit", bm.shader.name, "the boom is unshaded");
+                    Assert.Greater(bm.renderQueue, 2500, "the boom is see-through");
+                    Assert.Less(bm.color.a, 1f, "the boom fades");
+                }
                 float wordY = World(word).Y;
                 foreach (var tw in root.GetComponentsInChildren<FxTween>())
                     tw.Step(1.0f);

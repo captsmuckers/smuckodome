@@ -19,6 +19,7 @@ namespace SmuckoDome.Modes.Sentai.Look
         public bool Move, Grow, Fade;
         public float Alpha0 = 1f;
         Renderer? _r;
+        Material? _own;
         SmuckoDome.Game.World.WorldText? _w;
 
         void Awake()
@@ -28,8 +29,29 @@ namespace SmuckoDome.Modes.Sentai.Look
         }
         void Update() => Step(Time.deltaTime);
 
+        /// <summary>look.gd's fx are unshaded and see-through (StandardMaterial3D SHADING_MODE_UNSHADED, TRANSPARENCY_ALPHA,
+        /// back faces culled): the part's own unlit clear material in its colour, so a fade really fades and a boom the
+        /// camera sits inside is invisible from within (a lit opaque one filled the screen for its whole life).</summary>
+        void Glass()
+        {
+            if (_r == null || _own != null)
+                return;
+            var c = _r.sharedMaterial != null ? _r.sharedMaterial.color : Color.white;
+            _own = SmuckoDome.Game.World.Mats.Unlit(new Color(c.r, c.g, c.b, Mathf.Min(c.a, 0.99f)), "sentai_fx");
+            _own.color = c;
+            _r.sharedMaterial = _own;
+            _r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        void OnDestroy()
+        {
+            if (_own != null)
+                Destroy(_own);
+        }
+
         public void Step(float dt)
         {
+            Glass();
             T += dt;
             float u = Mathf.Clamp01((T - Delay) / Mathf.Max(Life, 1e-4f));
             float e = 1f - Mathf.Pow(1f - u, 3f);   // (ease out, cubic)
@@ -46,9 +68,9 @@ namespace SmuckoDome.Modes.Sentai.Look
             else if (Fade && _r != null)
             {
                 float a = Mathf.Lerp(Alpha0, 0f, Mathf.Clamp01((T - AlphaDelay) / Mathf.Max(Life - AlphaDelay, 1e-4f)));
-                var c = _r.material.color;
+                var c = _own!.color;
                 c.a = a;
-                _r.material.color = c;
+                _own.color = c;
             }
             if (T >= Delay + Life)
                 Destroy(gameObject);
