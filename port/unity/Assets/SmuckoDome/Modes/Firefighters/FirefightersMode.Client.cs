@@ -229,7 +229,7 @@ namespace SmuckoDome.Modes.Firefighters
                         fl = FireFx.Make(e.transform, kind, at);
                         _flames[e.Eid] = fl;
                     }
-                    fl.Drive(kind == "wick" ? 1f : hp / 100f);
+                    fl.Drive(kind == "wick" ? 1f : hp / 100f, st / 100f);   // prop.gd:374 (state = the soot left)
                 }
                 if (e.Data.TryGetValue("tool", out var tl) && tl as string == "hose")
                 {

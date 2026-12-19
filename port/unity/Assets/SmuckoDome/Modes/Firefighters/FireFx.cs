@@ -15,10 +15,10 @@ namespace SmuckoDome.Modes.Firefighters
         ParticleSystem _flames = null!;
         ParticleSystem? _smoke, _embers, _halo;
         Light? _light;
-        Renderer? _glow;
-        float _i, _t;
-        static Material? _alpha, _add;
-        static Texture2D? _soft;
+        Renderer? _glow, _soot;
+        float _i, _t, _burnt = -1f;
+        static Material? _alpha, _add, _flameMat;
+        static Texture2D? _soft, _flame;
 
         static readonly (float T, Color C)[] FlameCols =
         {
@@ -37,36 +37,48 @@ namespace SmuckoDome.Modes.Firefighters
             return f;
         }
 
-        /// <summary>fx.gd soft_tex: a round sprite that fades to its edge.</summary>
-        static Texture2D Soft()
+        /// <summary>A white radial gradient sprite (Godot GradientTexture2D FILL_RADIAL, centre to the edge's middle):
+        /// alpha by the distance from the centre, 0..1 at the edge, linear between the stops.</summary>
+        static Texture2D Radial(string name, (float At, float A)[] stops)
         {
-            if (_soft != null)
-                return _soft;
             const int n = 64;
-            var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "fire_soft" };
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = name };
             var px = new Color32[n * n];
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
                     float dx = (x + 0.5f) / n * 2f - 1f, dy = (y + 0.5f) / n * 2f - 1f;
-                    float a = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
-                    px[y * n + x] = new Color32(255, 255, 255, (byte)(a * a * 255f));
+                    float r = Mathf.Sqrt(dx * dx + dy * dy), a = stops[stops.Length - 1].A;
+                    for (int i = 1; i < stops.Length; i++)
+                        if (r <= stops[i].At)
+                        {
+                            a = Mathf.Lerp(stops[i - 1].A, stops[i].A, (r - stops[i - 1].At) / (stops[i].At - stops[i - 1].At));
+                            break;
+                        }
+                    px[y * n + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255f));
                 }
             t.SetPixels32(px);
             t.Apply();
-            return _soft = t;
+            return t;
         }
 
-        static Material Mat(bool add)
+        /// <summary>fx.gd soft_tex: a round sprite that fades to its edge (1, 0.55 at 0.45, 0).</summary>
+        static Texture2D Soft() => _soft != null ? _soft : _soft = Radial("fire_soft", new[] { (0f, 1f), (0.45f, 0.55f), (1f, 0f) });
+
+        /// <summary>fx.gd flame_tex: a cartoon flame tongue, solid in the middle with a quick soft edge.</summary>
+        static Texture2D Flame() => _flame != null ? _flame : _flame = Radial("fire_flame", new[] { (0f, 1f), (0.55f, 0.95f), (0.8f, 0.45f), (1f, 0f) });
+
+        /// <summary>fx.gd sprite_mat: "mix" flames and smoke on the flame sprite, "add" glows on the soft one.</summary>
+        static Material Mat(bool add, bool flame = false)
         {
-            var m = add ? _add : _alpha;
+            var m = add ? _add : flame ? _flameMat : _alpha;
             if (m != null)
                 return m;
-            m = SmuckoDome.Game.World.Mats.VertexUnlit(Color.white, add ? "fire_add" : "fire");
-            m.mainTexture = Soft();
+            m = SmuckoDome.Game.World.Mats.VertexUnlit(Color.white, add ? "fire_add" : flame ? "fire_flame" : "fire");
+            m.mainTexture = flame ? Flame() : Soft();
             if (add && m.HasProperty("_DstBlend"))
                 m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);   // (additive: the halo and the embers)
-            return add ? (_add = m) : (_alpha = m);
+            return add ? (_add = m) : flame ? (_flameMat = m) : (_alpha = m);
         }
 
         static Gradient Grad((float T, Color C)[] keys)
@@ -85,7 +97,8 @@ namespace SmuckoDome.Modes.Firefighters
 
         /// <summary>fx.gd emitter: a looping system that rises (Godot's gravity up), boxed or from a sphere.</summary>
         ParticleSystem Emitter(string name, int amount, float life, float v0, float v1, float spread, float rise, float s0, float s1,
-            (float T, Color C)[] cols, Vector3 box, bool add, Vector3 at, AnimationCurve? size = null, float damp = 0f)
+            (float T, Color C)[] cols, Vector3 box, bool add, Vector3 at, AnimationCurve? size = null, float damp = 0f,
+            bool flame = false, Vector2? quad = null)
         {
             var go = new GameObject(name);
             go.transform.SetParent(transform, false);
@@ -98,7 +111,16 @@ namespace SmuckoDome.Modes.Firefighters
             main.playOnAwake = false;
             main.startLifetime = new ParticleSystem.MinMaxCurve(life * 0.8f, life);
             main.startSpeed = new ParticleSystem.MinMaxCurve(v0, v1);
-            main.startSize = new ParticleSystem.MinMaxCurve(s0, s1);
+            if (quad is Vector2 qd)
+            {
+                // fx.gd emitter "quad": the sprite's own shape (a flame tongue is taller than wide)
+                main.startSize3D = true;
+                main.startSizeX = new ParticleSystem.MinMaxCurve(s0 * qd.x, s1 * qd.x);
+                main.startSizeY = new ParticleSystem.MinMaxCurve(s0 * qd.y, s1 * qd.y);
+                main.startSizeZ = new ParticleSystem.MinMaxCurve(s0, s1);
+            }
+            else
+                main.startSize = new ParticleSystem.MinMaxCurve(s0, s1);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             main.gravityModifier = -rise / 9.81f;
             main.maxParticles = amount;
@@ -130,7 +152,7 @@ namespace SmuckoDome.Modes.Firefighters
                 lv.drag = damp;
             }
             var r = go.GetComponent<ParticleSystemRenderer>();
-            r.sharedMaterial = Mat(add);
+            r.sharedMaterial = Mat(add, flame);
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return ps;
         }
@@ -140,20 +162,20 @@ namespace SmuckoDome.Modes.Firefighters
             if (Kind == "wick")
             {
                 _flames = Emitter("flames", 10, 0.4f, 0.4f, 0.9f, 10f, 1.5f, 0.1f, 0.16f, FlameCols, Vector3.zero, false, Vector3.zero,
-                    AnimationCurve.Linear(0f, 1f, 1f, 0.1f));
+                    AnimationCurve.Linear(0f, 1f, 1f, 0.1f), 0f, true, new Vector2(0.7f, 1.1f));
                 _flames.Play();
                 return;
             }
             bool big = Kind == "window";
             _flames = Emitter("flames", big ? 34 : 24, 0.9f, 1.0f, 2.2f, 12f, 2.0f, 0.4f, 0.7f, FlameCols,
                 big ? new Vector3(0.7f, 0.35f, 0.1f) : new Vector3(0.9f, 0.05f, 0.9f), false, big ? new Vector3(0, -0.1f, -0.1f) : Vector3.zero,
-                new AnimationCurve(new Keyframe(0f, 0.7f), new Keyframe(0.5f, 1.0f), new Keyframe(1f, 0.15f)), 0.5f);
+                new AnimationCurve(new Keyframe(0f, 0.7f), new Keyframe(0.5f, 1.0f), new Keyframe(1f, 0.15f)), 0.5f, true, new Vector2(0.7f, 1.2f));
             _halo = Emitter("halo", 4, 0.7f, 0.2f, 0.5f, 20f, 0f, 2.2f, 2.8f,
                 new[] { (0f, new Color(1, 0.5f, 0.1f, 0)), (0.3f, new Color(1, 0.5f, 0.15f, 0.22f)), (1f, new Color(1, 0.4f, 0.1f, 0)) },
                 Vector3.zero, true, new Vector3(0, 0.4f, -0.2f));
             _smoke = Emitter("smoke", big ? 26 : 12, 4.0f, 1.4f, 2.2f, 14f, 0.4f, 1.0f, 1.5f,
                 new[] { (0f, new Color(0.08f, 0.07f, 0.07f, 0)), (0.08f, new Color(0.1f, 0.09f, 0.09f, 0.85f)), (0.5f, new Color(0.2f, 0.19f, 0.19f, 0.6f)), (1f, new Color(0.38f, 0.38f, 0.38f, 0)) },
-                new Vector3(0.6f, 0.2f, 0.2f), false, new Vector3(0, big ? 1.1f : 0.6f, -0.1f), AnimationCurve.Linear(0f, 0.6f, 1f, 3.8f), 0.3f);
+                new Vector3(0.6f, 0.2f, 0.2f), false, new Vector3(0, big ? 1.1f : 0.6f, -0.1f), AnimationCurve.Linear(0f, 0.6f, 1f, 3.8f), 0.3f, true);
             _embers = Emitter("embers", 10, 1.6f, 1.5f, 3.5f, 35f, 0.8f, 0.05f, 0.09f,
                 new[] { (0f, new Color(1, 0.85f, 0.4f, 1)), (0.7f, new Color(1, 0.4f, 0.05f, 1)), (1f, new Color(1, 0.2f, 0, 0)) },
                 new Vector3(0.7f, 0.3f, 0.2f), true, Vector3.zero, null, 0.5f);
@@ -177,6 +199,18 @@ namespace SmuckoDome.Modes.Firefighters
                 _glow = q.GetComponent<Renderer>();
                 _glow.sharedMaterial = SmuckoDome.Game.World.Mats.Unlit(new Color(1.0f, 0.55f, 0.15f, 0.5f), "fire_glow", true);
                 _glow.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                // the soot the fire leaves on the wall above the window (fx.gd:274-286): a soft dark smudge
+                var sq = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Quad);
+                Object.DestroyImmediate(sq.GetComponent<Collider>());
+                sq.name = "soot";
+                sq.transform.SetParent(transform, false);
+                sq.transform.localPosition = new Vector3(0, 0.7f, 0.24f);
+                sq.transform.localScale = new Vector3(3.0f, 2.4f, 1f);
+                _soot = sq.GetComponent<Renderer>();
+                var sm = SmuckoDome.Game.World.Mats.Unlit(new Color(0.05f, 0.04f, 0.04f, 0.5f), "fire_soot");
+                sm.mainTexture = Soft();
+                _soot.sharedMaterial = sm;
+                _soot.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             Drive(0f);
         }
@@ -191,8 +225,8 @@ namespace SmuckoDome.Modes.Firefighters
                 ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
 
-        /// <summary>fx.gd drive: intensity 0..1 (0 = out).</summary>
-        public void Drive(float intensity)
+        /// <summary>fx.gd drive: intensity 0..1 (0 = out), burnt 0..1 (the soot left on the wall).</summary>
+        public void Drive(float intensity, float burnt = 0f)
         {
             _i = intensity;
             bool on = intensity > 0.02f;
@@ -213,6 +247,14 @@ namespace SmuckoDome.Modes.Firefighters
                 var c = _glow.sharedMaterial.color;
                 if (Mathf.Abs(c.a - intensity * 0.9f) > 0.02f)
                     _glow.material.color = new Color(c.r, c.g, c.b, intensity * 0.9f);
+            }
+            if (_soot != null && Mathf.Abs(burnt - _burnt) > 0.01f)
+            {
+                _burnt = burnt;
+                float a = Mathf.Clamp01(burnt) * 0.85f;
+                _soot.enabled = a > 0.01f;
+                var sc = _soot.sharedMaterial.color;
+                _soot.sharedMaterial.color = new Color(sc.r, sc.g, sc.b, a);
             }
         }
 
