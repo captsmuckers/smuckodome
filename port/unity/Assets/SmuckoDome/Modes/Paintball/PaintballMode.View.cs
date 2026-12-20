@@ -187,7 +187,7 @@ namespace SmuckoDome.Modes.Paintball
             if (prefab == null)
                 return null;
             var go = UnityEngine.Object.Instantiate(prefab, FxRoot());
-            go.transform.localScale = Vector3.one * (float)(r * 2.0 * 1.8);
+            go.transform.localScale = Vector3.one * (float)(r * 2.0 * 2.6);
             var rend = go.GetComponentInChildren<Renderer>();
             if (rend != null)
             {
