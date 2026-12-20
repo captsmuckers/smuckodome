@@ -198,7 +198,10 @@ namespace SmuckoDome.App.Lobby
             }
             float bz0 = BackZ0, bz1 = BackZ1, bzc = (bz0 + bz1) * 0.5f, bl = bz1 - bz0;
             Bld.Box(m, new Vec3(0.7f, 0.95f, bl), C + new Vec3(ShelfX, 0.475f, bzc), Wood);
-            Npc(m, "character-male-c", C + new Vec3(EarlX, 0, 2.0f), -90f);   // (Earl, the one NPC the owner kept)
+            // the bartender (Game/Entities/Lilith.cs; a licensed model, git-ignored) stands behind the counter in
+            // Earl's place; without the pack, Earl (the one NPC the owner kept) is the stand-in
+            if (SmuckoDome.Game.Entities.Lilith.Place(m, C + new Vec3(LilithX, 0, 2.0f), -90f) == null)
+                Npc(m, "character-male-c", C + new Vec3(EarlX, 0, 2.0f), -90f);
             if (!Bld.Draws)
                 return;
             var dark = Wood.Darkened(0.35);

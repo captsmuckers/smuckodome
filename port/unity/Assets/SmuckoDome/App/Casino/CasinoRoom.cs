@@ -48,6 +48,8 @@ namespace SmuckoDome.App.Lobby
         // EARL'S (:88-100)
         public const float BarX = 11.6f, BarZ0 = -1.4f, BarZ1 = 6.8f, BarH = 1.1f, BarD = 0.8f, RetX1 = 14.4f, EarlX = 12.9f,
             ShelfX = 14.65f, BackZ0 = -0.5f, BackZ1 = 6.6f, BellZ = 5.03f, PatronX = 10.5f;
+        /// <summary>The bartender's feet: just behind the counter (its back is BarX + BarD / 2 = 12.0), facing the customers.</summary>
+        public const float LilithX = 12.45f;
         public static readonly Vec3 Pit = new Vec3(-9.4f, 0, 16.9f);       // :103 (the Back Room's craps pit)
         public static readonly Vec2 PitSize = new Vec2(6.0f, 3.0f);
         public static readonly Vec3 Bj = new Vec3(-7.4f, 0, 7.0f);         // :106

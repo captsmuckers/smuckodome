@@ -11,9 +11,11 @@ namespace SmuckoDome.Editor
     /// <list type="bullet">
     /// <item>BoZo Modular Characters (any of its packs): <c>Resources/Models/avatar/base.prefab</c>, a variant of the pack's
     /// BSMC_CharacterBase. The player's avatar (Game/Entities/AvatarSkin.cs) loads it.</item>
+    /// <item>Vampire Girl by triangle (Fab; the casino's bartender): <c>Resources/Models/lilith/base.prefab</c>, her
+    /// materials converted to URP Lit in place (ThirdPartySetup.Lilith.cs). Game/Entities/Lilith.cs loads it.</item>
     /// </list>
     /// </summary>
-    public static class ThirdPartySetup
+    public static partial class ThirdPartySetup
     {
         const string Root = "Assets/ThirdParty";
         const string AvatarOut = Root + "/Resources/Models/avatar/base.prefab";
@@ -23,11 +25,13 @@ namespace SmuckoDome.Editor
         {
             Adopt();
             Avatar();
+            Lilith();
+            Mixamo();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }
 
-        /// <summary>Packs that import to their own root folder (Assets/BoZo_*) move under Assets/ThirdParty (GUIDs kept),
+        /// <summary>Packs that import to their own root folder (Assets/BoZo_*, Assets/triangle_*) move under Assets/ThirdParty (GUIDs kept),
         /// minus what the game doesn't need: the demo, the editor tools, BoZo_AutoIncludeShaders (it edits
         /// ProjectSettings/GraphicsSettings.asset, which is in git, every time the editor loads) and the icon-capture
         /// RenderTexture assets (they fail to create under -nographics, which fails the first PlayMode test).</summary>
@@ -36,7 +40,7 @@ namespace SmuckoDome.Editor
             foreach (var dir in AssetDatabase.GetSubFolders("Assets"))
             {
                 var name = Path.GetFileName(dir);
-                if (!name.StartsWith("BoZo_", System.StringComparison.Ordinal))
+                if (!name.StartsWith("BoZo_", System.StringComparison.Ordinal) && !name.StartsWith("triangle_", System.StringComparison.Ordinal))
                     continue;
                 var to = Root + "/" + name;
                 if (AssetDatabase.IsValidFolder(to))

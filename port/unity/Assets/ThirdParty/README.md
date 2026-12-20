@@ -45,3 +45,28 @@ Import any BoZo Modular Characters pack (Everyday is the base) headless, then wi
 BoZo_AutoIncludeShaders, and writes `Resources/Models/avatar/base.prefab` (textures baked at 1024) plus
 `Resources/Models/avatar/keep/*.mat`, which keep the shaders the pack finds by name in player builds. With the base
 installed, every player draws as a BoZo character (Game/Entities/AvatarSkin.cs). `--no-avatar` keeps the Kenney one.
+
+## The casino bartender (Vampire Girl by triangle, Fab)
+
+Import the Unity package headless (it lands in `Assets/triangle_3`, git-ignored too), then wire it up:
+
+    Unity -batchmode -nographics -quit -projectPath port/unity -importPackage "<...>/vampire_girl_122_unity.unitypackage"
+    Unity -batchmode -nographics -quit -projectPath port/unity -executeMethod SmuckoDome.Editor.ThirdPartySetup.Run
+    git status   (expect no change under Packages/ or ProjectSettings/; revert any)
+
+`ThirdPartySetup.Run` moves `Assets/triangle_3` here, deletes the HDRP scene, volume profile, shader graphs, the
+pack's prefabs and the Underwear / Nightwear / AllPartsTogether variants, converts her materials to URP Lit in place
+(full-resolution textures; baked helpers in `triangle_3/.../Baked`: MetallicGloss maps, the hair's base+alpha, the
+violet iris) and writes `Resources/Models/lilith/base.prefab` (Humanoid). She stands behind EARL'S counter in
+Earl's place (Game/Entities/Lilith.cs); without her, Earl's Kenney model is back. Studio pictures to compare with
+the store's renders (needs a display, e.g. Xvfb; reverts nothing itself, so `git checkout port/unity/ProjectSettings`
+after a graphics editor run):
+
+    Unity -batchmode -quit -projectPath port/unity -executeMethod SmuckoDome.Editor.LilithStudio.Shots -- --out=DIR
+
+### Lilith's animations (Mixamo)
+
+Copy the Mixamo FBX clips she uses into `Assets/ThirdParty/Mixamo/` as `X Bot@<Clip Name>.fbx` (the clip takes the
+name after the @; the list is `Lilith.Actions` / `Lilith.Moods` in Game/Entities/Lilith.cs), then run
+`ThirdPartySetup.Run`: it imports them as Humanoids (root motion baked, idles looped) and writes
+`Resources/Models/lilith/anim.controller`. Without them she has a procedural idle.
