@@ -106,7 +106,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             var llm = new FakeLlm();
             var tts = new FakeTts();
             var s = Make(Rung.Prerender, llm, tts, d.Path, cache);
-            var r = s.TalkAsync(new TalkRequest { Player = "V", Text = "a gin, please", State = new BarState { Chips = 9 } }).Result;
+            var r = s.TalkAsync(new TalkRequest { Player = "V", Text = "a suds, please", State = new BarState { Chips = 19 } }).Result;
             Assert.AreEqual("pour", r.Action);
             Assert.AreEqual("prerender tier", r.Fallback);
             Assert.IsTrue(File.Exists(r.WavPath));
@@ -421,7 +421,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             h.StartAsync().Wait();
             Assert.AreEqual(Rung.Off, h.Plan.Rung);
             Assert.AreEqual(0, procs.Started.Count);
-            var r = h.Service!.TalkAsync(new TalkRequest { Player = "V", Text = "a beer please", State = new BarState { Chips = 3 } }).Result;
+            var r = h.Service!.TalkAsync(new TalkRequest { Player = "V", Text = "a beer please", State = new BarState { Chips = 30 } }).Result;
             Assert.AreEqual("pour", r.Action, "scripted text still works with nothing installed");
         }
 

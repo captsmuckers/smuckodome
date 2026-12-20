@@ -123,7 +123,7 @@ namespace SmuckoDome.Core.Casino
             return new[] { "", "tipsy", "drunk", "wasted", "wasted" }[LevelOf(buzz, asleep)];
         }
 
-        /// <summary>bar.gd:399-404 drink_of: the DRINKS index a button orders ("k0.r&lt;i&gt;" on the corner rail, "d&lt;i&gt;"), or -1.</summary>
+        /// <summary>bar.gd:399-404 drink_of (the Godot rail's button ids; the Unity port orders by talking, BarMenu) ("k0.r&lt;i&gt;" on the corner rail, "d&lt;i&gt;"), or -1.</summary>
         public static int DrinkOf(string bid)
         {
             if (bid.StartsWith("k0.r", StringComparison.Ordinal))
@@ -167,21 +167,33 @@ namespace SmuckoDome.Core.Casino
             return "";
         }
 
-        // ------------------------------------------------------------------ serving (the Unity port, the owner 2026-12-19)
+        // ------------------------------------------------------------------ serving (the Unity port, the owner 2026-12-19 / 20)
         // Every order gets the whole routine, one at a time in queue order: Lilith goes to the drink's station, makes it,
         // carries it to the buyer's spot behind the counter and slides it the last bit along the counter. The server
         // times it; every client animates the same legs from one serve-start message. (Godot served 0.9 s apart.)
+        // 2026-12-20 (the owner, after the first demo video): "interacting with Lilith is the experience, not the drink".
+        // No 4-6 s target any more: a serve takes as long as her slow, deliberate walk and work need. Her walk is the
+        // Mixamo catwalk, and these numbers are its root motion at her size (LilithStudio.MeasureWalk), so the clients move
+        // her exactly at the clip's stride: no foot sliding.
 
-        /// <summary>Walking speed behind the bar (m/s).</summary>
-        public const double ServeWalk = 1.6;
-        /// <summary>The shortest a walk leg takes (a turn on the spot when she's already there).</summary>
-        public const double ServeTurn = 0.4;
-        /// <summary>Setting the drink down and pushing it off along the counter.</summary>
-        public const double ServeSlide = 0.8;
+        /// <summary>The catwalk clips play at this rate (slower than Mixamo's own: sultry, unhurried).</summary>
+        public const double WalkPace = 0.85;
+        /// <summary>Her cruising speed (m/s): the catwalk loop's stride (1.016 m/s at her 1.86 m) at <see cref="WalkPace"/>.</summary>
+        public const double ServeWalk = 1.016 * WalkPace;
+        /// <summary>The walk-start clip (Female Start Walking) at <see cref="WalkPace"/>: seconds, and metres it covers.</summary>
+        public const double StartT = 1.867 / WalkPace, StartD = 1.79;
+        /// <summary>The walk-stop clip (Catwalk Walk Stop) at <see cref="WalkPace"/>: seconds, and metres it covers.</summary>
+        public const double StopT = 1.933 / WalkPace, StopD = 0.892;
+        /// <summary>A short walk (too short for the start and stop clips) eases in and out over this long at each end.</summary>
+        public const double WalkEase = 0.7;
+        /// <summary>Turning on the spot, eased: a fixed settle plus this many seconds per 180 degrees.</summary>
+        public const double TurnSettle = 0.45, TurnPer180 = 1.1;
+        /// <summary>Setting the drink down and pushing it off along the counter (slow and deliberate).</summary>
+        public const double ServeSlide = 1.8;
         /// <summary>When, into the slide, the drink leaves her hand (the server spawns it then).</summary>
-        public const double ServeRelease = 0.35;
-        /// <summary>A whole serve takes this long, whatever the walks: padded at the station, or she hurries.</summary>
-        public const double ServeMin = 4.0, ServeMax = 6.0;
+        public const double ServeRelease = 0.9;
+        /// <summary>Her one-shot actions (pour, reach, slide) play at this rate.</summary>
+        public const double ActPace = 0.75;
 
         /// <summary>Where a drink is made: "taps" (draught), "shelf" (bottles and spirits), "glasses" (a glass from the
         /// rack: water, coffee), "register" (a scratcher). "" for no such drink.</summary>
@@ -204,17 +216,44 @@ namespace SmuckoDome.Core.Casino
             }
         }
 
-        /// <summary>How long she works at a station (picking up, pouring).</summary>
+        /// <summary>How long she works at a station (picking up, pouring), at her slow pace.</summary>
         public static double ServeWork(string station)
         {
             switch (station)
             {
-                case "taps": return 1.6;
-                case "glasses": return 1.2;
-                case "register": return 0.9;
-                default: return 2.0;
+                case "taps": return 3.4;
+                case "glasses": return 2.8;
+                case "register": return 2.2;
+                default: return 4.4;   // (the shelf: take the bottle down, then pour)
             }
         }
+
+        /// <summary>Turning on the spot through deg degrees (eased; nothing under 3 degrees).</summary>
+        public static double TurnTime(double deg)
+        {
+            deg = Math.Abs(deg);
+            return deg < 3.0 ? 0.0 : TurnSettle + TurnPer180 * Math.Min(deg, 180.0) / 180.0;
+        }
+
+        /// <summary>Whether a walk of dist metres uses the start and stop clips (else it eases in and out).</summary>
+        public static bool LongWalk(double dist) => dist >= StartD + StopD + 0.2;
+
+        /// <summary>Moving dist metres from standing to standing: the start clip, cruising at <see cref="ServeWalk"/>, the stop
+        /// clip; a short one eases in and out (a trapezoid of speed, ramps of <see cref="WalkEase"/>; a very short one a
+        /// triangle). 0 for no distance.</summary>
+        public static double MoveTime(double dist)
+        {
+            if (dist < 0.02)
+                return 0.0;
+            if (LongWalk(dist))
+                return StartT + StopT + (dist - StartD - StopD) / ServeWalk;
+            if (dist >= WalkEase * ServeWalk)
+                return dist / ServeWalk + WalkEase;
+            return 2.0 * Math.Sqrt(dist * WalkEase / ServeWalk);
+        }
+
+        /// <summary>A whole walk: turn to the way (turnIn degrees), move dist metres, turn to face the work (turnOut).</summary>
+        public static double WalkTime(double dist, double turnIn, double turnOut) => TurnTime(turnIn) + MoveTime(dist) + TurnTime(turnOut);
 
         /// <summary>One serve's legs (seconds from its start): Go (to the station), Work (make it), Carry (to the buyer's
         /// spot), Slide (set it down and push it off).</summary>
@@ -235,32 +274,10 @@ namespace SmuckoDome.Core.Casino
             public int LegAt(double t) => t < Go ? 0 : t < Go + Work ? 1 : t < Go + Work + Carry ? 2 : t < Total ? 3 : 4;
         }
 
-        /// <summary>The serve plan for a drink, from her walking distances (metres) to the station and from there to the
-        /// buyer's spot: walks at <see cref="ServeWalk"/> (each at least <see cref="ServeTurn"/>); a serve shorter than
-        /// <see cref="ServeMin"/> works longer at the station, one longer than <see cref="ServeMax"/> hurries the walks.</summary>
-        public static ServeLegs ServePlan(int drink, double goDist, double carryDist)
-        {
-            double go = Math.Max(ServeTurn, Math.Max(0.0, goDist) / ServeWalk);
-            double carry = Math.Max(ServeTurn, Math.Max(0.0, carryDist) / ServeWalk);
-            double work = ServeWork(ServeStation(drink));
-            double total = go + work + carry + ServeSlide;
-            if (total < ServeMin)
-                work += ServeMin - total;
-            else if (total > ServeMax)
-            {
-                double room = Math.Max(2.0 * ServeTurn, ServeMax - work - ServeSlide);
-                double k = room / (go + carry);
-                go = Math.Max(ServeTurn, go * k);
-                carry = Math.Max(ServeTurn, carry * k);
-                double over = go + carry - room;
-                if (over > 1e-9)
-                {
-                    // (one leg hit the floor: the other gives up the difference)
-                    if (go > carry) go -= over; else carry -= over;
-                }
-            }
-            return new ServeLegs(go, work, carry, ServeSlide);
-        }
+        /// <summary>The serve plan for a drink from her two walks' times (seconds, <see cref="WalkTime"/>: to the station,
+        /// and from there to the buyer's spot): exactly as long as they and the work take. No padding, no hurrying.</summary>
+        public static ServeLegs ServePlan(int drink, double goTime, double carryTime)
+            => new ServeLegs(Math.Max(0.0, goTime), ServeWork(ServeStation(drink)), Math.Max(0.0, carryTime), ServeSlide);
 
         /// <summary>bar.gd:424-436 buy_round: the bell's price, 10 chips a head at the counter.</summary>
         public static long RoundPrice(int atCounter)

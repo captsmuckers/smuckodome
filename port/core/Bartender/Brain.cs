@@ -22,6 +22,8 @@ namespace SmuckoDome.Core.Bartender
         public string Say { get; init; } = "";
         public string Mood { get; init; } = "bored";
         public string Action { get; init; } = "none";
+        /// <summary>The menu drink the action call named (a BarRules drink id), "" none (2026-12-20: ordering by talking).</summary>
+        public string Drink { get; init; } = "";
         public int Retries { get; init; }
         /// <summary>"" for an LLM line; otherwise why a scripted line was used ("llm timeout", "prerender tier"...).</summary>
         public string Fallback { get; init; } = "";
@@ -100,17 +102,29 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>Call 1 only: the action (also usable alone so the body can start moving before the line is ready).</summary>
         public async Task<(string action, double seconds)> PickActionAsync(string player, string text, BarState state, CancellationToken ct)
         {
+            var (a, _, s) = await PickActionAndDrinkAsync(player, text, state, ct).ConfigureAwait(false);
+            return (a, s);
+        }
+
+        /// <summary>Call 1 with the drink: the action, and the menu drink they asked for (a drink id, "" none or not on the
+        /// menu). The game server orders it (Core Casino.BarMenu.Resolve).</summary>
+        public async Task<(string action, string drink, double seconds)> PickActionAndDrinkAsync(string player, string text, BarState state, CancellationToken ct)
+        {
             string body = Prompts.ChatBody(Prompts.ActionSystem, Prompts.ActionUser(player, state, History(player), _p.HistoryTurns, text),
-                Prompts.ActionSchema(_p), _p.ActionTemperature, 16, false, 0);
+                Prompts.ActionSchema(_p), _p.ActionTemperature, 32, false, 0);   // (32: room for the drink too)
             var r = await _llm.ChatAsync(body, false, ct).ConfigureAwait(false);
-            string a = LineText.SafeJson(r.Text).Get("action", null) as string ?? "";
-            return (_p.Actions.Contains(a) ? a : "none", r.TotalS);
+            var j = LineText.SafeJson(r.Text);
+            string a = j.Get("action", null) as string ?? "";
+            string d = j.Get("drink", null) as string ?? "";
+            if (SmuckoDome.Core.Casino.BarMenu.ById(d) < 0)
+                d = "";
+            return (_p.Actions.Contains(a) ? a : "none", d, r.TotalS);
         }
 
         public async Task<BrainReply> RespondAsync(string player, string text, BarState state, CancellationToken ct)
         {
             var timings = new Dictionary<string, double>();
-            var (action, aS) = await PickActionAsync(player, text, state, ct).ConfigureAwait(false);
+            var (action, drink, aS) = await PickActionAndDrinkAsync(player, text, state, ct).ConfigureAwait(false);
             timings["llm_action_s"] = Math.Round(aS, 3);
             string user = Prompts.LineUser(player, state, History(player), _p.HistoryTurns, text, _p.Describe(action));
             var pool = RepeatPool(player);
@@ -144,7 +158,7 @@ namespace SmuckoDome.Core.Bartender
             timings["llm_say_total_s"] = Math.Round(lineS, 3);
             timings["llm_total_s"] = Math.Round(lineS + aS, 3);
             Remember(player, text, action, say);
-            return new BrainReply { Say = say, Mood = mood, Action = action, Retries = retries, Timings = timings };
+            return new BrainReply { Say = say, Mood = mood, Action = action, Drink = drink, Retries = retries, Timings = timings };
         }
 
         /// <summary>Adds an exchange to the player's history (also used for scripted replies, so the LLM sees them later).</summary>

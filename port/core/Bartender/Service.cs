@@ -52,6 +52,9 @@ namespace SmuckoDome.Core.Bartender
         public string Say { get; init; } = "";
         public string Mood { get; init; } = "bored";
         public string Action { get; init; } = "none";
+        /// <summary>The menu drink her brain named (a BarRules drink id; "" none). The server orders from it and the words
+        /// (Core Casino.BarMenu.Resolve).</summary>
+        public string Drink { get; init; } = "";
         public string Heard { get; init; } = "";
         /// <summary>"" = an LLM line; else why a scripted line was used.</summary>
         public string Fallback { get; init; } = "";
@@ -171,7 +174,7 @@ namespace SmuckoDome.Core.Bartender
             timings["total_s"] = Math.Round(total.Elapsed.TotalSeconds, 3);
             return new TalkReply
             {
-                Say = reply.Say, Mood = reply.Mood, Action = reply.Action, Heard = text, Fallback = reply.Fallback,
+                Say = reply.Say, Mood = reply.Mood, Action = reply.Action, Drink = reply.Drink, Heard = text, Fallback = reply.Fallback,
                 WavPath = wavPath, Cues = cues, Timings = timings,
             };
         }

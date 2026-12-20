@@ -121,38 +121,56 @@ namespace SmuckoDome.Core.Tests.Casino
         [Test]
         public void ServePlanTiming()
         {
-            // every drink, every walk: 4..6 s in all, legs in order, the drink leaves her hand inside the slide
+            // (2026-12-20: no 4-6 s target; a serve takes as long as her walks and work. Checked for consistency, not a cap)
             for (int i = 0; i < BarRules.Drinks.Length; i++)
-                foreach (double go in new[] { 0.0, 0.3, 1.0, 2.5, 6.0, 12.0 })
-                    foreach (double carry in new[] { 0.0, 0.5, 2.0, 5.5, 9.0, 20.0 })
+                foreach (double go in new[] { 0.0, 0.4, 1.3, 3.9, 9.0 })
+                    foreach (double carry in new[] { 0.0, 0.8, 2.0, 5.5, 12.0 })
                     {
                         var p = BarRules.ServePlan(i, go, carry);
                         string at = i + " " + go + " " + carry;
-                        Assert.GreaterOrEqual(p.Total, BarRules.ServeMin - 1e-9, at);
-                        Assert.LessOrEqual(p.Total, BarRules.ServeMax + 1e-9, at);
-                        Assert.GreaterOrEqual(p.Go, BarRules.ServeTurn - 1e-9, at);
-                        Assert.GreaterOrEqual(p.Carry, BarRules.ServeTurn - 1e-9, at);
-                        Assert.GreaterOrEqual(p.Work, BarRules.ServeWork(BarRules.ServeStation(i)) - 1e-9, at);
+                        Assert.AreEqual(go, p.Go, 1e-12, at);
+                        Assert.AreEqual(carry, p.Carry, 1e-12, at);
+                        Assert.AreEqual(BarRules.ServeWork(BarRules.ServeStation(i)), p.Work, 1e-12, at);
+                        Assert.AreEqual(go + p.Work + carry + BarRules.ServeSlide, p.Total, 1e-9, at);
                         Assert.Greater(p.Release, p.Go + p.Work + p.Carry, at);
                         Assert.Less(p.Release, p.Total, at);
-                        Assert.AreEqual(0, p.LegAt(0.0), at);
-                        Assert.AreEqual(1, p.LegAt(p.Go + 1e-6), at);
+                        if (go > 0.0)
+                            Assert.AreEqual(0, p.LegAt(0.0), at);
                         Assert.AreEqual(3, p.LegAt(p.Release), at);
                         Assert.AreEqual(4, p.LegAt(p.Total), at);
+                        Assert.AreEqual(p.Total, BarRules.ServePlan(i, go, carry).Total, 0.0, "same in, same out (server and clients)");
                     }
-            // a short walk is padded at the station (exactly the minimum); a long one hurries (exactly the maximum)
-            var shortP = BarRules.ServePlan(0, 0.5, 0.5);
-            Assert.AreEqual(BarRules.ServeMin, shortP.Total, 1e-9);
-            Assert.Greater(shortP.Work, BarRules.ServeWork("taps"));
-            var longP = BarRules.ServePlan(4, 6.0, 8.0);
-            Assert.AreEqual(BarRules.ServeMax, longP.Total, 1e-9);
-            Assert.AreEqual(BarRules.ServeWork("shelf"), longP.Work, 1e-9);
-            Assert.Less(longP.Carry * BarRules.ServeWalk, 8.0);
-            // in between: walking speed, as planned
-            var mid = BarRules.ServePlan(0, 1.6, 3.2);
-            Assert.AreEqual(1.0, mid.Go, 1e-9);
-            Assert.AreEqual(2.0, mid.Carry, 1e-9);
-            Assert.AreEqual(1.0 + 1.6 + 2.0 + BarRules.ServeSlide, mid.Total, 1e-9);
+            Assert.AreEqual(0.0, BarRules.ServePlan(0, -1.0, -2.0).Go);
+        }
+
+        [Test]
+        public void WalkTiming()
+        {
+            // her walk is stride-matched: cruising, she covers ServeWalk m/s (the catwalk clip's own stride at WalkPace)
+            Assert.AreEqual(1.016 * BarRules.WalkPace, BarRules.ServeWalk, 1e-12);
+            Assert.AreEqual(0.0, BarRules.MoveTime(0.0));
+            Assert.AreEqual(0.0, BarRules.TurnTime(2.0));
+            Assert.AreEqual(BarRules.TurnSettle + BarRules.TurnPer180 * 0.5, BarRules.TurnTime(-90.0), 1e-12);
+            Assert.AreEqual(BarRules.TurnTime(180.0), BarRules.TurnTime(270.0), 1e-12);
+            // long walks: the start and stop clips plus cruising; a longer walk takes longer, by distance / speed
+            double d = BarRules.StartD + BarRules.StopD + 1.0;
+            Assert.IsTrue(BarRules.LongWalk(d));
+            Assert.AreEqual(BarRules.StartT + BarRules.StopT + 1.0 / BarRules.ServeWalk, BarRules.MoveTime(d), 1e-9);
+            Assert.AreEqual(1.0 / BarRules.ServeWalk, BarRules.MoveTime(d + 1.0) - BarRules.MoveTime(d), 1e-9);
+            // short walks ease in and out; the trapezoid meets the triangle where the ramps meet
+            double e = BarRules.WalkEase * BarRules.ServeWalk;
+            Assert.AreEqual(2.0 * BarRules.WalkEase, BarRules.MoveTime(e), 1e-9);
+            Assert.AreEqual(2.0 * BarRules.WalkEase, BarRules.MoveTime(e - 1e-9), 1e-6);
+            // never faster than her stride on average, and always increasing
+            double prev = 0.0;
+            for (double x = 0.05; x < 8.0; x += 0.05)
+            {
+                double t = BarRules.MoveTime(x);
+                Assert.Greater(t, prev, "x " + x);
+                Assert.GreaterOrEqual(t, x / BarRules.ServeWalk - 1e-9, "x " + x);
+                prev = t;
+            }
+            Assert.AreEqual(BarRules.TurnTime(90) + BarRules.MoveTime(2.0) + BarRules.TurnTime(45), BarRules.WalkTime(2.0, 90, -45), 1e-12);
         }
     }
 }

@@ -65,6 +65,11 @@
       "Mm. I've heard sadder stories, mostly from you.",
       "I'd say I care, but I'm on the clock."
     ] },
+    "ask_menu": { "mood": "bored", "lines": [
+      "Read the board, darling. If it isn't on it, I don't pour it.",
+      "Name something on the menu. I don't do guesswork for your kind of tip.",
+      "The board is right behind me. Pick one, or stop wasting my evening."
+    ] },
     "none": { "mood": "eyeroll", "lines": [
       "Leaving already? The house will miss your money more than I will.",
       "Goodnight. Try to lose a little less tomorrow.",

@@ -37,19 +37,33 @@ namespace SmuckoDome.Core.Bartender
             return false;
         }
 
-        /// <summary>The action for a chat line, the same rules as the LLM's action prompt.</summary>
+        /// <summary>The action for a chat line, the same rules as the LLM's action prompt. Ordering is by talking
+        /// (2026-12-20): a drink on the menu (Core Casino.BarMenu) is poured when they can pay for it (a free one always);
+        /// asking for a drink that isn't on the menu gets "ask_menu" (her scripted "read the board" lines).</summary>
         public static string Intent(string text, BarState state)
         {
             string n = LineText.Normalize(text.Replace("'", "")).Trim();
             if (Has(n, Bye))
                 return "none";
+            int d = SmuckoDome.Core.Casino.BarMenu.Match(text);
+            if (d >= 0)
+            {
+                int price = SmuckoDome.Core.Casino.BarRules.Drinks[d].Price;
+                if (price == 0)
+                    return "pour";
+                if (Has(n, Credit) || (state.Chips >= 0 && state.Chips < price))
+                    return "refuse";
+                return "pour";
+            }
             if (Has(n, Credit))
                 return "refuse";
+            if (state.LastOrder != "" && Has(n, MyDrink))
+                return state.Chips == 0 ? "refuse" : "slide_drink";
             if (Has(n, Order))
             {
                 if (state.Chips == 0)
                     return "refuse";
-                return state.LastOrder != "" && Has(n, MyDrink) ? "slide_drink" : "pour";
+                return "ask_menu";
             }
             if (Has(n, Flirt))
                 return "lean_in";
@@ -82,7 +96,9 @@ namespace SmuckoDome.Core.Bartender
         public BrainReply Reply(string text, BarState state, string why)
         {
             string action = Intent(text, state);
-            return ForAction(action, why);
+            var r = ForAction(action, why);
+            int d = action == "pour" ? SmuckoDome.Core.Casino.BarMenu.Match(text) : -1;
+            return d >= 0 ? r with { Drink = SmuckoDome.Core.Casino.BarRules.Drinks[d].Id } : r;
         }
 
         public BrainReply ForAction(string action, string why)
