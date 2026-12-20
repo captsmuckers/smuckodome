@@ -14,17 +14,20 @@ using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.App.Lobby
 {
-    /// <summary>Her voice for one line, to one client in range (reliable, in order): a run of Core VoiceCodec frames
-    /// (LineAudio: 16 kHz IMA ADPCM, 40 ms each) starting at frame First.</summary>
+    /// <summary>Her voice for one line, to one client in range (reliable, in order): a run of N 40 ms frames of 16-bit mono
+    /// PCM at Rate (Core LineAudio.EncodePcm: the TTS wav's own rate, 24 kHz from Qwen3-TTS) starting at frame First.
+    /// 2026-12-20 owner: "staticky, like an old radio": it used to be the voice chat's 16 kHz IMA ADPCM frames, under the
+    /// retired id Casino + 27; this format has its own id (<see cref="CasinoMsgs.LilithAudio"/> = Casino + 28).</summary>
     public sealed class LilithAudioMsg : INetMessage
     {
-        public int Seq, First, N;
+        public int Seq, First, N, Rate;
         public byte[] Data = Array.Empty<byte>();
         public void Write(NetWriter w)
         {
             w.VarInt(Seq);
             w.VarInt(First);
             w.VarInt(N);
+            w.VarInt(Rate);
             w.VarInt(Data.Length);
             foreach (var b in Data) w.Byte(b);
         }
@@ -32,8 +35,9 @@ namespace SmuckoDome.App.Lobby
         {
             Seq = (int)r.VarInt();
             First = (int)r.VarInt();
-            N = (int)Math.Min(r.VarInt(), BarTalk.ChunkFrames);
-            int n = (int)Math.Min(r.VarInt(), BarTalk.ChunkFrames * VoiceCodec.Bytes);
+            N = (int)Math.Min(r.VarInt(), BarTalk.ChunkBytes / LineAudio.PcmFrameBytes(LineAudio.MinRate));
+            Rate = (int)Math.Clamp(r.VarInt(), LineAudio.MinRate, LineAudio.MaxRate);
+            int n = (int)Math.Min(r.VarInt(), BarTalk.ChunkBytes);
             Data = new byte[n];
             for (int i = 0; i < n; i++) Data[i] = r.Byte();
         }
@@ -44,14 +48,16 @@ namespace SmuckoDome.App.Lobby
     /// stool) and push-to-talk voice near it go through Core <see cref="TalkRouter"/> (one reply at a time, one waiting line
     /// each) to the brain (<see cref="HostBrain"/>: her sidecar or scripted lines; the demo's set under --lilith-demo). Her
     /// reply goes out once: <c>_c_say</c> (line, mood, action, the Rhubarb cues packed, how many audio frames this client
-    /// gets) to every player in the casino, the audio (her WAV as LineAudio frames, ~8 KB a second, in 25-frame chunks)
+    /// gets) to every player in the casino, the audio (her WAV as 16-bit PCM at its own rate, LineAudio.EncodePcm, ~48 KB a
+    /// second at 24 kHz, in chunks of at most <see cref="ChunkBytes"/>)
     /// only to those within <see cref="TalkRouter.HearRange"/> of her, and the line as a chat line from "Lilith" to them.
     /// Client: the chunks are put together and played as positional audio from her mouth (Lilith.Speak), her mouth on the
     /// cues, the mood held, the action played; out of range, the mouth moves on the cues without sound.
     /// </summary>
     public sealed class BarTalk
     {
-        public const int ChunkFrames = 25;
+        /// <summary>Bytes of line audio in one message at most (whole 40 ms frames: 4 at 24 kHz, 7680 bytes).</summary>
+        public const int ChunkBytes = 8192;
         public const string Name = "Lilith";
         public static readonly Rgba ChatColor = new Rgba(0.95f, 0.3f, 0.45f);
         /// <summary>A client waits this long for a line's audio before saying it silently.</summary>
@@ -181,8 +187,17 @@ namespace SmuckoDome.App.Lobby
             {
                 Chips = C.ChipsOf(pid), LastOrder = LastOrder.Get(pid, ""), Tab = _bar.O.Tab.Get(pid, 0),
                 CutOff = _bar.O.Cut.Has(pid), Cheat = _bar.O.Cheats.Has(pid), Waiting = waiting,
+                // (2026-12-20 PC take 5/6: how drunk they really are, material for her instead of an invented past)
+                Buzz = BuzzName(_bar.LevelOf(pid)),
             };
         }
+
+        /// <summary>A bar level (BarTable.LevelOf) as her line is told it: "TIPSY" ... "LEGLESS"; sober is "" (nothing to tell, a shorter prompt).</summary>
+        public static string BuzzName(int level) =>
+            level >= 1 && level < SmuckoDome.Core.Casino.BarRules.LevelNames.Length ? SmuckoDome.Core.Casino.BarRules.LevelNames[level] : "";
+
+        /// <summary>Lab: the state her brain gets for a player.</summary>
+        public BarState StateFor(int pid) => StateOf(pid);
 
         void Start(TalkJob j)
         {
@@ -221,12 +236,14 @@ namespace SmuckoDome.App.Lobby
         public void Say(int toPid, TalkReply r)
         {
             var frames = new List<byte[]>();
+            int rate = 0;
             if (r.WavPath != "" && File.Exists(r.WavPath))
             {
-                try { frames = LineAudio.Encode(File.ReadAllBytes(r.WavPath)); }
+                // (her wav as it is, 16-bit PCM at its own rate: the voice chat's ADPCM made her sound like an old radio)
+                try { (rate, frames) = LineAudio.EncodePcm(File.ReadAllBytes(r.WavPath)); }
                 catch (Exception e) { UnityEngine.Debug.LogWarning("bartender: " + r.WavPath + ": " + e.Message); }
             }
-            double dur = frames.Count > 0 ? frames.Count * LineAudio.FrameS : r.Cues.Count > 0 ? r.Cues[r.Cues.Count - 1].End : BartenderService.ExpectedAudioS(r.Say);
+            double dur = frames.Count > 0 ? frames.Count * LineAudio.PcmFrameS(rate) : r.Cues.Count > 0 ? r.Cues[r.Cues.Count - 1].End : BartenderService.ExpectedAudioS(r.Say);
             _seq++;
             Said++;
             LastReply = r;
@@ -242,13 +259,14 @@ namespace SmuckoDome.App.Lobby
                 _bar.ToPeerMsg(pid, "_c_say", (long)_seq, (long)toPid, r.Say, r.Mood, r.Action, cues, h ? (long)frames.Count : 0L, dur);
                 if (!h || frames.Count == 0)
                     continue;
-                for (int i = 0; i < frames.Count; i += ChunkFrames)
+                int fb = LineAudio.PcmFrameBytes(rate), per = Math.Max(1, ChunkBytes / fb);
+                for (int i = 0; i < frames.Count; i += per)
                 {
-                    int n = Math.Min(ChunkFrames, frames.Count - i);
-                    var data = new byte[n * VoiceCodec.Bytes];
+                    int n = Math.Min(per, frames.Count - i);
+                    var data = new byte[n * fb];
                     for (int k = 0; k < n; k++)
-                        Buffer.BlockCopy(frames[i + k], 0, data, k * VoiceCodec.Bytes, VoiceCodec.Bytes);
-                    C.ToPeer(pid, new LilithAudioMsg { Seq = _seq, First = i, N = n, Data = data }, Delivery.Reliable);
+                        Buffer.BlockCopy(frames[i + k], 0, data, k * fb, fb);
+                    C.ToPeer(pid, new LilithAudioMsg { Seq = _seq, First = i, N = n, Rate = rate, Data = data }, Delivery.Reliable);
                     AudioBytes += data.Length;
                 }
             }
@@ -261,7 +279,7 @@ namespace SmuckoDome.App.Lobby
 
         sealed class Line
         {
-            public int Seq, To, Frames;
+            public int Seq, To, Frames, Rate;
             public string Say = "", Mood = "", Action = "";
             public List<MouthCue> Cues = new List<MouthCue>();
             public double Dur;
@@ -275,7 +293,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>Client (labs): lines said here, and the last one's (say, mood, action, audio frames got, cues).</summary>
         public int SaidHere;
         public string LastSay = "", LastMood = "", LastAction = "";
-        public int LastFrames, LastCues;
+        public int LastFrames, LastCues, LastRate;
         public bool LastPlayedAudio;
 
         public void OnSay(List<object?> a)
@@ -299,14 +317,16 @@ namespace SmuckoDome.App.Lobby
         public void OnAudio(LilithAudioMsg m)
         {
             var l = _pending;
-            if (l == null || m.Seq != l.Seq || m.First < 0)
+            if (l == null || m.Seq != l.Seq || m.First < 0 || (l.Rate != 0 && m.Rate != l.Rate))
                 return;
-            for (int k = 0; k < m.N && m.First + k < l.Frames && (k + 1) * VoiceCodec.Bytes <= m.Data.Length; k++)
+            l.Rate = m.Rate;
+            int fb = LineAudio.PcmFrameBytes(m.Rate);
+            for (int k = 0; k < m.N && m.First + k < l.Frames && (k + 1) * fb <= m.Data.Length; k++)
             {
                 if (l.Audio[m.First + k] != null)
                     continue;
-                var f = new byte[VoiceCodec.Bytes];
-                Buffer.BlockCopy(m.Data, k * VoiceCodec.Bytes, f, 0, VoiceCodec.Bytes);
+                var f = new byte[fb];
+                Buffer.BlockCopy(m.Data, k * fb, f, 0, fb);
                 l.Audio[m.First + k] = f;
                 l.Got++;
             }
@@ -353,6 +373,7 @@ namespace SmuckoDome.App.Lobby
             LastAction = l.Action;
             LastFrames = l.Got;
             LastCues = l.Cues.Count;
+            LastRate = l.Rate;
             LastPlayedAudio = false;
             var her = Lilith.Current;
             if (her == null)
@@ -362,14 +383,11 @@ namespace SmuckoDome.App.Lobby
             _clip = null;
             UnityEngine.AudioClip? clip = null;
             float vol = SmuckoDome.Game.Audio.AudioSystem.Silent ? 0f : (float)SmuckoDome.Game.Audio.Volumes.Gain("SFX");
-            if (l.Got > 0 && vol > 0f)
+            if (l.Got > 0 && l.Rate > 0 && vol > 0f)
             {
-                var frames = new List<byte[]>();
-                foreach (var f in l.Audio)
-                    frames.Add(f ?? new byte[VoiceCodec.Bytes]);   // (a lost chunk is silence)
-                var pcm = LineAudio.Decode(frames);
+                var pcm = LineAudio.DecodePcm(l.Audio, l.Rate);   // (a lost chunk is silence; the cues line up, same timeline)
                 Normalize(pcm);
-                clip = UnityEngine.AudioClip.Create("lilith_line_" + l.Seq, pcm.Length, 1, VoiceCodec.Rate, false);
+                clip = UnityEngine.AudioClip.Create("lilith_line_" + l.Seq, pcm.Length, 1, l.Rate, false);
                 clip.SetData(pcm, 0);
                 _clip = clip;
                 LastPlayedAudio = true;

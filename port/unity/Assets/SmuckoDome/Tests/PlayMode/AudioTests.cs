@@ -179,6 +179,53 @@ namespace SmuckoDome.Tests.PlayMode
             return Math.Sqrt(sum / Math.Max(1, n));
         }
 
+        /// <summary>Her line on the wire (2026-12-20 owner: "staticky, like an old radio"): 16-bit PCM at the TTS's 24 kHz in
+        /// <see cref="SmuckoDome.App.Lobby.LilithAudioMsg"/> chunks, written and read back, bit-exact; the clip plays at that rate.</summary>
+        [Test]
+        public void HerLineCrossesTheWireBitExact()
+        {
+            int rate = 24000, n = 30000;
+            var pcm = new byte[n * 2];
+            var rng = new System.Random(3);
+            for (int i = 0; i < n; i++)
+            {
+                short v = (short)(Math.Sin(2 * Math.PI * 9500 * i / rate) * 6000 + rng.Next(-2000, 2000));
+                pcm[i * 2] = (byte)(v & 0xff);
+                pcm[i * 2 + 1] = (byte)((v >> 8) & 0xff);
+            }
+            var (r, frames) = LineAudio.EncodePcm(Wav.Write(pcm, rate));
+            Assert.AreEqual(rate, r);
+            int fb = LineAudio.PcmFrameBytes(r), per = Math.Max(1, SmuckoDome.App.Lobby.BarTalk.ChunkBytes / fb);
+            var got = new byte[frames.Count][];
+            for (int i = 0; i < frames.Count; i += per)
+            {
+                int k = Math.Min(per, frames.Count - i);
+                var data = new byte[k * fb];
+                for (int j = 0; j < k; j++)
+                    Buffer.BlockCopy(frames[i + j], 0, data, j * fb, fb);
+                var w = new SmuckoDome.Core.Net.NetWriter();
+                new SmuckoDome.App.Lobby.LilithAudioMsg { Seq = 1, First = i, N = k, Rate = r, Data = data }.Write(w);
+                var m = new SmuckoDome.App.Lobby.LilithAudioMsg();
+                m.Read(new SmuckoDome.Core.Net.NetReader(w.ToSegment()));
+                Assert.AreEqual(rate, m.Rate);
+                Assert.AreEqual(k, m.N);
+                for (int j = 0; j < m.N; j++)
+                {
+                    got[m.First + j] = new byte[fb];
+                    Buffer.BlockCopy(m.Data, j * fb, got[m.First + j], 0, fb);
+                }
+            }
+            var back = new byte[n * 2];
+            for (int f = 0; f < got.Length; f++)
+                Buffer.BlockCopy(got[f], 0, back, f * fb, Math.Min(fb, back.Length - f * fb));
+            CollectionAssert.AreEqual(pcm, back, "bit-exact at 24 kHz");
+            var s = LineAudio.DecodePcm(got, rate);
+            var clip = AudioClip.Create("lilith_wire_test", s.Length, 1, rate, false);
+            Assert.AreEqual(rate, clip.frequency);
+            Assert.AreEqual((double)s.Length / rate, clip.length, 1e-3, "the clip lasts what the cues expect");
+            UnityEngine.Object.Destroy(clip);
+        }
+
         /// <summary>Her voice over the casino's bed, measured (2026-12-20: in the first video she sat 11-15 dB under it): a
         /// quiet line (her rendered voices come in near -30 dBFS) through the game's own path (LineAudio frames, BarTalk's
         /// level), played at a player 2 m from her (Lilith.HearGain, the default SFX bus), against the casino's song ("Arroz
@@ -195,8 +242,8 @@ namespace SmuckoDome.Tests.PlayMode
             var mus = new float[song.samples * song.channels];
             Assert.IsTrue(song.GetData(mus, 0), "the song decodes");
             double bed = Rms(mus);
-            // a speech-like line: 200 Hz voiced bursts with pauses, peak ~0.06 (about -30 dBFS RMS), 16 kHz
-            int rate = SmuckoDome.Core.Net.VoiceCodec.Rate, n = rate * 2;
+            // a speech-like line: 200 Hz voiced bursts with pauses, peak ~0.06 (about -30 dBFS RMS), 24 kHz (the TTS rate)
+            int rate = 24000, n = rate * 2;
             var pcm16 = new byte[n * 2];
             for (int i = 0; i < n; i++)
             {
@@ -206,8 +253,8 @@ namespace SmuckoDome.Tests.PlayMode
                 pcm16[i * 2] = (byte)(v & 0xff);
                 pcm16[i * 2 + 1] = (byte)((v >> 8) & 0xff);
             }
-            var frames = LineAudio.Encode(Wav.Write(pcm16, rate));
-            var line = LineAudio.Decode(frames);
+            var (lineRate, frames) = LineAudio.EncodePcm(Wav.Write(pcm16, rate));
+            var line = LineAudio.DecodePcm(frames, lineRate);
             double raw = Rms(line);
             SmuckoDome.App.Lobby.BarTalk.Normalize(line);
             double voice = Rms(line) * Volumes.Gain("SFX") * SmuckoDome.Game.Entities.Lilith.HearGain(2f);

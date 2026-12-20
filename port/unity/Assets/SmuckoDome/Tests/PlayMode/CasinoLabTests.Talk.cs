@@ -52,7 +52,7 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         /// <summary>Chat at the counter reaches her and her reply comes back once: the line (say, mood, action, cues) to the
-        /// casino, 25 audio frames (1 s) to a player in range, the chat line from Lilith; chat from across the room doesn't
+        /// casino, 25 audio frames (1 s of 16-bit PCM at the wav's 24 kHz) to a player in range, the chat line from Lilith; chat from across the room doesn't
         /// reach her; push-to-talk near the counter is cut into one utterance (a 16 kHz WAV for speech-to-text); with the
         /// scripted brain (tests / headless: --bartender off) she still answers in text.</summary>
         [UnityTest]
@@ -85,6 +85,7 @@ namespace SmuckoDome.Tests.PlayMode
                 m["client_action"] = bar.Talk.LastAction;
                 m["client_frames"] = (long)bar.Talk.LastFrames;
                 m["client_cues"] = (long)bar.Talk.LastCues;
+                m["client_rate"] = (long)bar.Talk.LastRate;
                 m["audio_bytes"] = (long)bar.Talk.AudioBytes;
                 bool chat = false;
                 for (int i = (int)m["_chat0"]!; i < gs.Chat.Log.Count; i++)
@@ -126,11 +127,11 @@ namespace SmuckoDome.Tests.PlayMode
                 m["scripted_frames"] = (long)bar.Talk.LastFrames;
                 lab.Ok = (long)m["asked"]! == 1 && (string)m["asked_text"]! == "Evening. Can I get a whiskey sour?" && (long)m["said"]! == 1 && (long)m["to"]! == 1
                     && ((string)m["client_say"]!).StartsWith("Evening, ", StringComparison.Ordinal) && (string)m["client_mood"]! == "sultry" && (string)m["client_action"]! == "pour"
-                    && (long)m["client_frames"]! == 25 && (long)m["client_cues"]! == 3 && (long)m["audio_bytes"]! == 25 * SmuckoDome.Core.Net.VoiceCodec.Bytes
+                    && (long)m["client_frames"]! == 25 && (long)m["client_cues"]! == 3 && (long)m["audio_bytes"]! == 48000 && (long)m["client_rate"]! == 24000
                     && (bool)m["chat_line"]! && (long)m["far_said"]! == 1 && (bool)m["voice_asked"]! && (long)m["voice_wav_rate"]! == 16000 && (long)m["utterances"]! == 1
                     && (long)m["said_after_voice"]! == 2 && (string)m["host_tier"]! == "off" && (bool)m["scripted_say"]! && (long)m["scripted_frames"]! == 0;
                 lab.Done = true;
             }
-        }, "port only: asked 1, said 1 to 1, client line (sultry, pour, 25 frames, 3 cues), 8075 audio bytes, chat line from Lilith, far chat ignored, one push-to-talk utterance as a 16 kHz WAV, host brain off -> scripted text, ok", prebuilt: true);
+        }, "port only: asked 1, said 1 to 1, client line (sultry, pour, 25 frames, 3 cues), 48000 audio bytes (16-bit PCM at 24 kHz), chat line from Lilith, far chat ignored, one push-to-talk utterance as a 16 kHz WAV, host brain off -> scripted text, ok", prebuilt: true);
     }
 }

@@ -105,7 +105,14 @@ namespace SmuckoDome.App.Lobby
                 try
                 {
                     await host.StartAsync().ConfigureAwait(false);
-                    await host.PrerenderMissingAsync().ConfigureAwait(false);
+                    if (!host.Stopping)
+                        await host.PrerenderMissingAsync().ConfigureAwait(false);
+                }
+                catch (Exception e) when (host.Stopping)
+                {
+                    // (quitting mid-start or mid-pre-render is Core's clean cancel: it has logged "start cancelled" / "pre-render
+                    // cancelled" already, nothing failed)
+                    _ = e;
                 }
                 catch (Exception e)
                 {
