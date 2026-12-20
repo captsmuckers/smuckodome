@@ -65,7 +65,7 @@ namespace SmuckoDome.Game.Entities
             var l = kl.AddComponent<Light>();
             l.type = LightType.Spot;
             l.color = new Color(1f, 0.82f, 0.68f);
-            l.intensity = 2.2f;
+            l.intensity = 1.6f;   // (2.2 before the bar was dimmed, 2026-12-19: still reads, warm, out of the gloom)
             l.range = 5f;
             l.spotAngle = 55f;
             l.innerSpotAngle = 25f;

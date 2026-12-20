@@ -1,0 +1,144 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Game.World;
+using UnityEngine;
+
+namespace SmuckoDome.App.Lobby
+{
+    /// <summary>
+    /// LILITH'S mood (the owner, 2026-12-19: dimmer, warm, intimate; no bloom on the shades and empty glasses). The Bar Pub
+    /// Tavern Kit was lit for the Built-in pipeline; under the casino's look (URP, strong bloom) its pendant shades, candle
+    /// flames and empty glassware flared white. Every kit piece placed (Models.Placed: the bar's dressing, the drinks
+    /// served in kit glasses, what Lilith holds) gets tuned copies of its materials, made once per source material (the
+    /// pack's assets are never changed):
+    /// - emission down (the pendants' bulbs and shades most), so only a soft glow is left over the bloom threshold;
+    /// - glass and glassware: no specular highlights (URP Lit's sun-sized white dots on every rim) and less smoothness;
+    /// - lamp shades: matte, a touch darker (the light under them lit them up like bulbs);
+    /// - candle flames: smaller and fainter; any light a piece brings: dimmer.
+    /// The bar's own lights (the pendants' pools, Lilith's key, the room light over the bar) are dimmed where they're made.
+    /// </summary>
+    public static partial class CasinoRoom
+    {
+        /// <summary>The bar's lights against the casino's (1 = as before 2026-12-19).</summary>
+        public const float PendantLight = 0.5f, PendantRange = 2.4f, BarRoomLight = 2.4f;
+
+        static bool _moodHooked;
+
+        /// <summary>Hook the tuning in (once; the casino's build calls it before dressing the bar).</summary>
+        public static void HookBarMood()
+        {
+            if (_moodHooked)
+                return;
+            _moodHooked = true;
+            Models.Placed += (name, g) =>
+            {
+                if (name.StartsWith("bar/", StringComparison.Ordinal))
+                    BarMood(name.Substring(4), g);
+            };
+        }
+
+        static readonly Dictionary<(Material, string), Material> _moodMats = new Dictionary<(Material, string), Material>();
+
+        static readonly string[] Glassy = { "glass", "mug", "beer", "whisky", "shot", "flute", "wine", "cocktail", "glassware", "glass_rack", "beer_bottle", "decanter", "bottle", "liquor", "shelf" };
+
+        static string KindOf(string piece)
+        {
+            if (piece.StartsWith("pendant", StringComparison.Ordinal))
+                return "pendant";
+            if (piece == "candle")
+                return "candle";
+            foreach (var g in Glassy)
+                if (piece.Contains(g))
+                    return "glass";
+            return "other";
+        }
+
+        /// <summary>A placed kit piece's renderers, particles and lights, tuned for the bar's mood.</summary>
+        public static void BarMood(string piece, GameObject g)
+        {
+            string kind = KindOf(piece);
+            foreach (var r in g.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is ParticleSystemRenderer)
+                    continue;
+                var mats = r.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (m == null)
+                        continue;
+                    if (!_moodMats.TryGetValue((m, kind), out var t))
+                        _moodMats[(m, kind)] = t = Tune(m, kind);
+                    if (t != m)
+                    {
+                        mats[i] = t;
+                        changed = true;
+                    }
+                }
+                if (changed)
+                    r.sharedMaterials = mats;
+            }
+            foreach (var ps in g.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                var main = ps.main;
+                main.startSizeMultiplier *= 0.7f;
+                var c = main.startColor;
+                main.startColor = new ParticleSystem.MinMaxGradient(Fade(c.colorMin, 0.5f), Fade(c.colorMax, 0.5f));
+                if (c.mode == ParticleSystemGradientMode.Color)
+                    main.startColor = Fade(c.color, 0.5f);
+            }
+            foreach (var l in g.GetComponentsInChildren<Light>(true))
+            {
+                if (kind == "candle")
+                {
+                    // (the kit's candle light is 8 at 0.7 m: a hot white spot on the slick counter top)
+                    l.intensity = 0.7f;
+                    l.range = 0.55f;
+                    l.color = new Color(1f, 0.62f, 0.3f);
+                }
+                else
+                    l.intensity *= 0.55f;
+            }
+        }
+
+        static Color Fade(Color c, float k) => new Color(c.r, c.g, c.b, c.a * k);
+
+        /// <summary>A tuned copy of m for this kind of piece, or m itself when nothing needs changing.</summary>
+        static Material Tune(Material m, string kind)
+        {
+            bool emissive = m.IsKeywordEnabled("_EMISSION") && m.HasProperty("_EmissionColor");
+            bool transparent = (m.HasProperty("_Surface") && m.GetFloat("_Surface") > 0.5f) || m.renderQueue >= 2450;
+            bool lit = m.HasProperty("_Smoothness");
+            bool glass = kind == "glass" && lit;
+            bool shade = kind == "pendant" && lit && !transparent;
+            if (!emissive && !glass && !shade && !(transparent && lit))
+                return m;
+            var t = new Material(m) { name = m.name + " (bar mood)" };
+            if (emissive)
+                t.SetColor("_EmissionColor", m.GetColor("_EmissionColor") * (kind == "pendant" ? 0.3f : kind == "candle" ? 0.45f : 0.6f));
+            if (glass || (transparent && lit))
+            {
+                // the kit's glass is clear (alpha 0) and mirror-smooth (0.94): all it shows is the casino's bright
+                // reflections and the lights' highlights, so empty glasses and the pendants' glass shades read white
+                // and bloom. Rougher (URP's fresnel falls with smoothness), a faint tint so they still read as glass.
+                t.SetFloat("_Smoothness", Mathf.Min(m.GetFloat("_Smoothness"), transparent ? (kind == "pendant" ? 0.35f : 0.25f) : 0.4f));
+                if (t.HasProperty("_SpecularHighlights"))
+                    t.SetFloat("_SpecularHighlights", 0f);
+                t.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+                if (transparent && t.HasProperty("_BaseColor"))
+                {
+                    var b = m.GetColor("_BaseColor");
+                    t.SetColor("_BaseColor", kind == "pendant" ? new Color(0.9f, 0.62f, 0.36f, Mathf.Max(b.a, 0.24f)) : new Color(b.r * 0.85f, b.g * 0.88f, b.b * 0.9f, Mathf.Max(b.a, 0.08f)));
+                }
+            }
+            if (shade)
+            {
+                t.SetFloat("_Smoothness", Mathf.Min(m.GetFloat("_Smoothness"), 0.3f));
+                if (t.HasProperty("_BaseColor"))
+                    t.SetColor("_BaseColor", m.GetColor("_BaseColor") * new Color(0.8f, 0.75f, 0.68f, 1f));
+            }
+            return t;
+        }
+    }
+}

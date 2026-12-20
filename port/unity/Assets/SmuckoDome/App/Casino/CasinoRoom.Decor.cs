@@ -312,8 +312,9 @@ namespace SmuckoDome.App.Lobby
         {
             if (!Bld.Draws)
                 return;
+            float k = SmuckoDome.Game.World.Models.Load("bar/counter") != null ? 0.6f : 1f;   // (LILITH'S kit bar: dimmer, its pendants carry it, 2026-12-19)
             foreach (var (lp, col, e, r) in new[] {
-                         (new Vec3(13.6f, 2.2f, 3.0f), new Rgba(1.0f, 0.72f, 0.42f), 2.5f, 5.0f), (new Vec3(11.0f, 2.3f, 2.6f), new Rgba(1.0f, 0.82f, 0.6f), 2.5f, 6.0f),
+                         (new Vec3(13.6f, 2.2f, 3.0f), new Rgba(1.0f, 0.72f, 0.42f), 2.5f * k, 5.0f), (new Vec3(11.0f, 2.3f, 2.6f), new Rgba(1.0f, 0.8f, 0.55f), 2.5f * k, 6.0f),
                          (new Vec3(13.4f, 2.0f, -5.0f), new Rgba(1.0f, 0.78f, 0.5f), 2.5f, 4.5f), (new Vec3(12.9f, 2.2f, 9.8f), new Rgba(1.0f, 0.75f, 0.5f), 2.5f, 5.0f) })
                 PointLight(m, C + lp, col, e, r);
         }

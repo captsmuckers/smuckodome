@@ -55,6 +55,7 @@ namespace SmuckoDome.App.Lobby
         {
             if (Models.Load("bar/counter") == null)
                 return false;
+            HookBarMood();   // (CasinoRoom.BarMood.cs: the kit's glow and glassware tuned for the casino's bloom)
             foreach (var g in solid)
                 foreach (var r in g.GetComponentsInChildren<Renderer>())
                     r.enabled = false;
@@ -94,7 +95,7 @@ namespace SmuckoDome.App.Lobby
             foreach (float mz in new[] { 0.6f, 4.3f, 6.3f })
                 Kit(m, "menu", new Vec3(BarX + 0.25f, bh, mz), new Vec3(0, 0.26f, 0), KitFaceCustomers);
             // gothic touches for a vampire's bar: candles along the counter, a decanter of something very red by the taps
-            foreach (float cz in new[] { -0.6f, 1.2f, 3.7f, 5.4f })
+            foreach (float cz in new[] { -0.6f, 1.2f, 4.0f, 5.4f })   // (4.0: clear of the decanter, which its flame lit up white)
                 Kit(m, "candle", new Vec3(BarX + 0.28f, bh, cz), new Vec3(0, 0.22f, 0), KitFaceCustomers);
             Kit(m, "decanter", new Vec3(BarX + 0.3f, bh, 3.45f), new Vec3(0, 0.28f, 0), KitFaceCustomers);
             Kit(m, "glass_rack", new Vec3(BarX + 0.1f, 2.05f, 5.0f), new Vec3(0, 1.45f, 0), KitFaceCustomers);
@@ -105,11 +106,16 @@ namespace SmuckoDome.App.Lobby
             foreach (float pz in new[] { -0.4f, 1.6f, 3.6f, 5.6f })
             {
                 Kit(m, "pendant_long", new Vec3(BarX, 2.35f, pz), new Vec3(0, 3.4f, 0), 0f);
-                PointLight(m, C + new Vec3(BarX, 1.85f, pz), new Rgba(1.0f, 0.74f, 0.46f), 0.9f, 2.6f);   // (below the shade: it lights the counter, not the shade)
+                PointLight(m, C + new Vec3(BarX, 1.75f, pz), new Rgba(1.0f, 0.7f, 0.42f), PendantLight, PendantRange);   // (below the shade: it lights the counter, not the shade; dim and warm, 2026-12-19)
             }
             Kit(m, "pendant_long", new Vec3(BarX + 1.4f, 2.35f, BarZ0 + 0.4f), new Vec3(0, 3.4f, 0), 0f);
             // the bar's name: LILITH'S in deep red neon (the casino's own neon; the kit has no fitting sign)
             float hx = L.Half.X;
+            // the room's pool of light over the bar (CasinoRoom's _lights) gives way to the pendants: dim, warm, intimate
+            var roomLight = (C + new Vec3(10.8f, 2.6f, 4.0f)).ToUnity();
+            foreach (var l in m.GetComponentsInChildren<Light>(true))
+                if (l.type == LightType.Point && (l.transform.localPosition - roomLight).sqrMagnitude < 0.01f)
+                    l.intensity = BarRoomLight;
             Neon(m, SmuckoDome.Core.Casino.BarRules.BarName, C + new Vec3(hx - 0.05f, 4.1f, (bz0 + bz1) * 0.5f), 130, BarNeon, -90f).Named("EarlsSign");
             return true;
         }

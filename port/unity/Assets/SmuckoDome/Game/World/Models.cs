@@ -20,6 +20,10 @@ namespace SmuckoDome.Game.World
         static readonly Dictionary<string, Bounds> _bounds = new Dictionary<string, Bounds>();
 
         /// <summary>The prefab for name, or null (no pack installed, or nothing draws). Misses are cached too.</summary>
+        /// <summary>After each Place (name, the holder): a room can tune a pack's look for its lighting (LILITH'S bar dims
+        /// the bar kit's glow, CasinoRoom.BarMood). Per instance; the pack's assets are never changed.</summary>
+        public static System.Action<string, GameObject>? Placed;
+
         public static GameObject? Load(string name)
         {
             if (!Build.Draws || string.IsNullOrEmpty(name))
@@ -67,6 +71,7 @@ namespace SmuckoDome.Game.World
             n.transform.localRotation = Quaternion.identity;
             n.transform.localScale = Vector3.Scale(n.transform.localScale, s);
             n.transform.localPosition = -new Vector3(b.center.x * s.x, b.min.y * s.y, b.center.z * s.z);
+            Placed?.Invoke(name, holder);
             return holder;
         }
 
