@@ -60,6 +60,22 @@ namespace SmuckoDome.Core.Bartender
 
         static readonly string[] Insult = { "lousy", "stupid", "ugly", "idiot", "hate you", "you suck", "worst", "terrible", "useless", "shut up", "old hag", "hag", "witch", "bitch", "boring", "slow", "dumb", "loser", "pathetic", "rude", "creepy", "gross" };
 
+        /// <summary>The insult words in a line ("lousy", "slow"...), what she must not agree to (LineText.Concedes).</summary>
+        public static List<string> InsultWords(string text)
+        {
+            string n = " " + LineText.Normalize(text.Replace("'", "")).Trim() + " ";
+            var l = new List<string>();
+            foreach (var w in Insult)
+                if (n.Contains(" " + w + " "))
+                    l.Add(w);
+            return l;
+        }
+
+        static readonly string[] Praise = { "amazing", "incredible", "gorgeous", "beautiful", "stunning", "best", "great", "perfect", "wonderful", "lovely", "fantastic", "delicious", "awesome", "brilliant", "pretty", "cute", "sexy", "love", "loved", "good job", "nice job", "well done" };
+
+        /// <summary>Pays her (or her drink) a compliment ("that last drink was incredible", "you're kind of amazing").</summary>
+        public static bool Compliments(string text) => !Insults(text) && Has(LineText.Normalize(text.Replace("'", "")).Trim(), Praise);
+
         /// <summary>The action for a chat line, the same rules as the LLM's action prompt. Ordering is by talking
         /// (2026-12-20): a drink on the menu (Core Casino.BarMenu) is poured when they can pay for it (a free one always);
         /// asking for a drink that isn't on the menu gets "ask_menu" (her scripted "read the board" lines).</summary>

@@ -77,6 +77,13 @@ namespace SmuckoDome.Core.Bartender
         HostFacts _host = new HostFacts();
         Persona _persona = new Persona();
         GodotRng _rng = new GodotRng(1);
+        readonly CancellationTokenSource _stop = new CancellationTokenSource();
+
+        /// <summary>Stop() was called (the game is quitting): start and pre-render end quietly, nothing new is started.</summary>
+        public bool Stopping => _stop.IsCancellationRequested;
+        /// <summary>The last PrerenderMissingAsync was cut short by Stop() (or its token); the lines it didn't finish render
+        /// on the next start (PrerenderCache.Missing).</summary>
+        public bool PrerenderCancelled { get; private set; }
 
         public BartenderPlan Plan { get; private set; } = new BartenderPlan();
         public BartenderService? Service { get; private set; }
@@ -103,6 +110,22 @@ namespace SmuckoDome.Core.Bartender
         /// ending at Off (scripted text only) if nothing runs.</summary>
         public async Task StartAsync(CancellationToken ct = default)
         {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _stop.Token);
+            try
+            {
+                await StartCore(linked.Token).ConfigureAwait(false);
+            }
+            catch (Exception) when (Stopping)
+            {
+                // (2026-12-20 PC take 4: a client that quit while she was starting logged "start failed": quitting is a
+                // clean cancel, the processes are already stopped)
+                _log("bartender: start cancelled (quitting)");
+                StopProcesses();
+            }
+        }
+
+        async Task StartCore(CancellationToken ct)
+        {
             _manifest = Manifest.Parse(_o.ManifestText);
             _rng = new GodotRng(_o.Seed);
             (_persona, PersonaSource) = PersonaLoader.Load(ReadOrNull, _o.PersonaPaths, _log);
@@ -116,6 +139,7 @@ namespace SmuckoDome.Core.Bartender
             _log("bartender: plan " + plan.Rung + " (" + plan.Reason + ")");
             while (true)
             {
+                ct.ThrowIfCancellationRequested();
                 var miss = _install.Missing(plan, File.Exists);
                 if (miss.Count == 0 && await TryStart(plan, ct).ConfigureAwait(false))
                     break;
@@ -221,32 +245,51 @@ namespace SmuckoDome.Core.Bartender
                 ttsUp ? new QwenVoice(new QwenTtsHttp(_http, url(SidecarPorts.Tts)), voice) : null,
                 Plan.LiveChat ? new WhisperStt(new WhisperHttp(_http, url(SidecarPorts.Stt))) : null,
                 _install.BinOrEmpty("rhubarb") != "" ? new RhubarbLipsync(new Rhubarb(_run, _install.BinOrEmpty("rhubarb"))) : null,
-                Cache, Path.Combine(_o.Cache, "out"));
+                Cache, Path.Combine(_o.Cache, "out"), log: _log);
         }
 
         /// <summary>Renders every scripted and event line that is not cached yet (dialog-text lip sync). Run once after
         /// start, in the background. In the prerender tier the TTS server is stopped afterwards (frees RAM and CPU).
-        /// Returns per-line (text, synth seconds, audio seconds, lipsync seconds).</summary>
+        /// Returns per-line (text, synth seconds, audio seconds, lipsync seconds).
+        /// Stop() (or <paramref name="ct"/>) during it is a clean cancel, not an error: it logs how many lines are left for the
+        /// next start and returns what it rendered (<see cref="PrerenderCancelled"/>). Each line is stored whole (wav, then
+        /// cues last), so a line cut off half way is simply missing next time.</summary>
         public async Task<List<(string text, double synthS, double audioS, double lipsS)>> PrerenderMissingAsync(CancellationToken ct = default)
         {
             var done = new List<(string, double, double, double)>();
-            if (Cache == null || Plan.Tier == Tier.Off)
+            PrerenderCancelled = false;
+            if (Cache == null || Plan.Tier == Tier.Off || Stopping)
                 return done;
             var todo = Cache.Missing(ScriptedBartender.AllLines(_persona));
             if (todo.Count > 0)
             {
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _stop.Token);
+                var token = linked.Token;
                 string voice = _install.Voices.ContainsKey(Plan.TtsModel) ? QwenTtsHttp.VoiceName : "";
                 var tts = new QwenTtsHttp(_http, "http://127.0.0.1:" + SidecarPorts.Tts);
                 var lips = new Rhubarb(_run, _install.BinOrEmpty("rhubarb"));
                 _log("bartender: pre-rendering " + todo.Count + " lines");
-                foreach (var line in todo)
+                try
                 {
-                    ct.ThrowIfCancellationRequested();
-                    var r = await tts.SynthAsync(line, voice, ct, seed: 7).ConfigureAwait(false);
-                    string wav = Cache.StoreWav(line, Wav.Write(r.Pcm16, r.SampleRate));
-                    var sw = Stopwatch.StartNew();
-                    Cache.StoreCues(line, lips.Cues(wav, line, 60000));
-                    done.Add((line, r.TotalS, r.AudioS, sw.Elapsed.TotalSeconds));
+                    foreach (var line in todo)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var r = await tts.SynthAsync(line, voice, token, seed: 7).ConfigureAwait(false);
+                        token.ThrowIfCancellationRequested();
+                        string wav = Cache.StoreWav(line, Wav.Write(r.Pcm16, r.SampleRate));
+                        var sw = Stopwatch.StartNew();
+                        Cache.StoreCues(line, lips.Cues(wav, line, 60000));
+                        done.Add((line, r.TotalS, r.AudioS, sw.Elapsed.TotalSeconds));
+                    }
+                }
+                catch (Exception) when (token.IsCancellationRequested)
+                {
+                    // (2026-12-20 PC take 4: the client quit 7 lines into 10 and logged "start failed: The server returned
+                    // an invalid or unrecognized response": the TTS was stopped under the request. A quit is a cancel.)
+                    PrerenderCancelled = true;
+                    _log("bartender: pre-render cancelled (" + done.Count + " of " + todo.Count + " lines done; the other "
+                        + (todo.Count - done.Count) + " render on the next start)");
+                    return done;
                 }
             }
             if (Plan.Tier == Tier.Prerender)
@@ -284,8 +327,14 @@ namespace SmuckoDome.Core.Bartender
             _running.Clear();
         }
 
-        public void Stop() => StopProcesses();
+        /// <summary>Ends the processes it started and cancels a start or pre-render in progress (a clean cancel).</summary>
+        public void Stop()
+        {
+            try { _stop.Cancel(); }
+            catch (ObjectDisposedException) { }
+            StopProcesses();
+        }
 
-        public void Dispose() => StopProcesses();
+        public void Dispose() => Stop();
     }
 }

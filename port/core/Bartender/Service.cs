@@ -65,6 +65,43 @@ namespace SmuckoDome.Core.Bartender
         public Dictionary<string, double> Timings { get; init; } = new Dictionary<string, double>();
     }
 
+    /// <summary>Her line retries over a session (2026-12-20 PC take 4: latency rose with retries nobody could count). Each
+    /// retry costs about one LLM call.</summary>
+    public sealed class RetryStats
+    {
+        public int Turns { get; private set; }
+        public int Retries { get; private set; }
+        public int Max { get; private set; }
+        /// <summary>Turns that needed any retry.</summary>
+        public int Retried { get; private set; }
+        public readonly Dictionary<string, int> ByReason = new Dictionary<string, int>();
+
+        public void Add(int retries, IEnumerable<string> why)
+        {
+            Turns++;
+            Retries += retries;
+            Max = Math.Max(Max, retries);
+            if (retries > 0)
+                Retried++;
+            foreach (var w in why)
+                ByReason[w] = ByReason.TryGetValue(w, out int n) ? n + 1 : 1;
+        }
+
+        public double Mean => Turns == 0 ? 0 : (double)Retries / Turns;
+
+        /// <summary>"turns 20, retries 9 (0.45 a turn, max 2, 7 turns retried); top: a repeat 4, ...".</summary>
+        public string Summary()
+        {
+            var top = new List<KeyValuePair<string, int>>(ByReason);
+            top.Sort((a, b) => b.Value != a.Value ? b.Value.CompareTo(a.Value) : string.CompareOrdinal(a.Key, b.Key));
+            var bits = new List<string>();
+            for (int i = 0; i < top.Count && i < 3; i++)
+                bits.Add(top[i].Key + " " + top[i].Value);
+            return "turns " + Turns + ", retries " + Retries + " (" + Mean.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+                + " a turn, max " + Max + ", " + Retried + " turns retried)" + (bits.Count > 0 ? "; top: " + string.Join(", ", bits) : "");
+        }
+    }
+
     /// <summary>
     /// The bartender pipeline (app.py talk()): STT (CPU) -> brain (two LLM calls) -> TTS -> Rhubarb. Every stage has a
     /// time limit; a stage that fails or times out falls back (scripted reply with its pre-rendered voice, or text only)
@@ -83,11 +120,14 @@ namespace SmuckoDome.Core.Bartender
         readonly SemaphoreSlim _one = new SemaphoreSlim(1, 1);
         public readonly StageGovernor Governor;
         public readonly BartenderPlan Plan;
+        public readonly RetryStats Retries = new RetryStats();
+        readonly Action<string>? _log;
         public const int KeepReplies = 40;
 
         public BartenderService(BartenderPlan plan, BartenderBrain? brain, ScriptedBartender scripted, ITts? tts, IStt? stt,
-            ILipsync? lipsync, PrerenderCache? cache, string outDir, StageGovernor? governor = null)
+            ILipsync? lipsync, PrerenderCache? cache, string outDir, StageGovernor? governor = null, Action<string>? log = null)
         {
+            _log = log;
             Plan = plan;
             _brain = plan.LiveChat ? brain : null;
             _scripted = scripted;
@@ -149,6 +189,10 @@ namespace SmuckoDome.Core.Bartender
                     using var cts = Limit(Governor.Limits.Llm, ct);
                     reply = await _brain.RespondAsync(req.Player, text, req.State, cts.Token).ConfigureAwait(false);
                     Governor.ReportTime("llm", sw.Elapsed.TotalSeconds, Governor.Limits.Llm);
+                    Retries.Add(reply.Retries, reply.RetryWhy);
+                    _log?.Invoke("bartender: line retries " + reply.Retries + (reply.RetryWhy.Count > 0 ? " (" + string.Join("; ", reply.RetryWhy) + ")" : "")
+                        + ", llm " + Math.Round(sw.Elapsed.TotalSeconds, 2).ToString(System.Globalization.CultureInfo.InvariantCulture) + " s"
+                        + (reply.Fallback != "" ? ", fallback " + reply.Fallback : "") + "; session " + Retries.Summary());
                 }
                 catch (Exception e) when (!ct.IsCancellationRequested)
                 {

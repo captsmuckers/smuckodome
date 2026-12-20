@@ -189,7 +189,7 @@ namespace SmuckoDome.Core.Casino
                 Goal = "Lilith's bar. Drinks cost chips; the BUZZ mugs on your wallet show how drunk you are.",
                 How = new List<string>
                 {
-                    "Order by talking to Lilith (push-to-talk or chat at the counter): name a drink from the board on the wall. She makes it and slides it down the counter to you.",
+                    "Order by talking to Lilith (push-to-talk or chat at the counter): name a drink from the board on the wall. She makes it and slides it down the counter to you. You can order one more while she makes it; past that she tells you to wait.",
                     "{grab} picks it up, {use} takes a sip (3 sips a mug).",
                     "Water and coffee sober you up. The BELL buys a round of SUDS for everyone at the counter.",
                     "The HUMIDOR at the south end sells cigars (20 chips or $2): {use} with empty hands takes a puff.",

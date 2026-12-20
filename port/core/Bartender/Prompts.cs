@@ -18,7 +18,9 @@ namespace SmuckoDome.Core.Bartender
         public bool CutOff { get; init; }
         /// <summary>Caught cheating today: no Grandma (BarOrders.Cheats).</summary>
         public bool Cheat { get; init; }
-        /// <summary>Has an order waiting already (one at a time; BarOrders.Queue).</summary>
+        /// <summary>Has an order waiting already (in BarOrders.Queue: the drink she's making has left the queue). One waiting
+        /// order per player is allowed on top of the one she's making ("And a Suds while I wait" is taken, 2026-12-20 PC
+        /// take 4, a decision); with one already waiting, the next is refused as "queued".</summary>
         public bool Waiting { get; init; }
     }
 
@@ -87,8 +89,13 @@ namespace SmuckoDome.Core.Bartender
         public static string ActionUser(string player, BarState s, IReadOnlyList<HistoryEntry> h, int turns, string text)
             => StateText(player, s) + HistoryText(h, turns) + "\ncustomer says: " + Repr(text);
 
-        public static string LineUser(string player, BarState s, IReadOnlyList<HistoryEntry> h, int turns, string text, string bodyDoes, bool tab = false)
-            => StateText(player, s, tab) + HistoryText(h, turns, true) + "\ncustomer says: " + Repr(text) + "\nWhat you do: " + bodyDoes;
+        /// <summary>The line call's user message: the state, the last few turns (their words and her actions only), what her
+        /// body does, then their words now, last and marked as the thing to answer, with the per-intent instruction
+        /// (<paramref name="answer"/>, BartenderBrain.AnswerHint). 2026-12-20 PC take 4: with their words in the middle and her
+        /// last line in the history, old context leaked into the answer.</summary>
+        public static string LineUser(string player, BarState s, IReadOnlyList<HistoryEntry> h, int turns, string text, string bodyDoes, bool tab = false, string answer = "")
+            => StateText(player, s, tab) + HistoryText(h, turns) + "\nWhat you do: " + bodyDoes
+                + "\nThey say now (answer this): " + Repr(text) + (answer != "" ? "\n" + answer : "");
 
         /// <summary>brain.py _persona_system: brief + style rules + the rotated example lines + the JSON instruction.</summary>
         public static string PersonaSystem(Persona p, IReadOnlyList<string> examples)

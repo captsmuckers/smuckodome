@@ -195,7 +195,10 @@ namespace SmuckoDome.Core.Tests.Bartender
             var r = b.RespondAsync("Vinny", "Alright, I'm out. Goodnight, gorgeous.", new BarState { Chips = 90 }, CancellationToken.None).Result;
             Assert.AreEqual("Go home. The stool needs a rest from you.", r.Say);
             Assert.AreEqual(1, r.Retries);
-            StringAssert.Contains("you said: \"Here's your Suds. Try not to cry into it.\"", llm.Bodies[llm.Bodies.Count - 1].Replace("\\\"", "\""));
+            // (2026-12-20 PC take 4: her own last line in the prompt leaked into the next answer, a goodbye about the water she'd
+            // poured: the line call no longer sees it; the brain's repeat checks keep her from echoing it or the customer)
+            StringAssert.DoesNotContain("you said:", llm.Bodies[llm.Bodies.Count - 1]);
+            StringAssert.Contains("They say now (answer this): \"Alright, I'm out. Goodnight, gorgeous.\"", llm.Bodies[llm.Bodies.Count - 1].Replace("\\\"", "\""));
             StringAssert.DoesNotContain("you said:", llm.Bodies[llm.Bodies.Count - 3], "the action call stays actions only");
             Assert.AreEqual("sultry", r.Mood, "a bored goodbye is sultry (no snap without provocation)");
         }
