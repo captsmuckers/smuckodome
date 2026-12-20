@@ -83,6 +83,8 @@ namespace SmuckoDome.App.Lobby
         public int Orders;
         public int LastOrderDrink = -1;
         public string LastOrderResult = "";
+        /// <summary>Server (labs): orders that failed after her line, and were answered with her refusal instead.</summary>
+        public int Refusals;
 
         public BarTalk(BarTable bar) { _bar = bar; }
 
@@ -134,8 +136,15 @@ namespace SmuckoDome.App.Lobby
                 }
                 if (C.PlayerOf(d.Job.Pid) != null)
                 {
-                    TakeOrder(d.Job, d.Reply);
-                    Say(d.Job.Pid, d.Reply);
+                    var reply = d.Reply;
+                    string failed = TakeOrder(d.Job, reply);
+                    if (failed != "")
+                    {
+                        // the order failed after her line was written (the server's check is the last word): she says so instead
+                        Refusals++;
+                        reply = Brain.Refused(failed, reply.Heard);
+                    }
+                    Say(d.Job.Pid, reply);
                 }
             }
             var job = Router.Next();
@@ -145,18 +154,34 @@ namespace SmuckoDome.App.Lobby
 
         /// <summary>The order in an exchange, if any (2026-12-20: ordering is only by talking): the drink her brain named or
         /// the player's words name (Core BarMenu.Resolve; never anything the client claims), paid from their wallet like
-        /// the old buttons; a loud push-to-talk order jumps the queue.</summary>
-        void TakeOrder(TalkJob job, TalkReply r)
+        /// the old buttons; a loud push-to-talk order jumps the queue. Returns "" (no order, or it went in) or why the order
+        /// failed ("chips", "cut", "cheat", "queued").</summary>
+        string TakeOrder(TalkJob job, TalkReply r)
         {
             if (LilithDemo.On)
-                return;   // (the recorded demo places its own orders, on the house: LilithDemo)
+                return "";   // (the recorded demo places its own orders, on the house: LilithDemo)
             int d = SmuckoDome.Core.Casino.BarMenu.Resolve(r.Heard, r.Action, r.Drink, LastOrder.Get(job.Pid, ""));
             LastOrderDrink = d;
             if (d < 0)
-                return;
+                return "";
             bool shout = job.Voice && LoudAt.TryGetValue(job.Pid, out var la) && la >= job.At - 0.2;
             LastOrderResult = _bar.OrderByTalk(job.Pid, d, shout);
             Orders++;
+            return LastOrderResult;
+        }
+
+        /// <summary>The customer's state for her brain: chips, last order, what they've spent here, and whether an order would
+        /// be refused (cut off, caught cheating, one already waiting), so her line says what really happens.</summary>
+        BarState StateOf(int pid)
+        {
+            bool waiting = false;
+            foreach (var q in _bar.O.Queue)
+                waiting |= q.Pid == pid;
+            return new BarState
+            {
+                Chips = C.ChipsOf(pid), LastOrder = LastOrder.Get(pid, ""), Tab = _bar.O.Tab.Get(pid, 0),
+                CutOff = _bar.O.Cut.Has(pid), Cheat = _bar.O.Cheats.Has(pid), Waiting = waiting,
+            };
         }
 
         void Start(TalkJob j)
@@ -175,7 +200,7 @@ namespace SmuckoDome.App.Lobby
             var req = new TalkRequest
             {
                 Player = C.Mode.PNameOf(j.Pid), Text = j.Text, Wav = j.Voice ? LineAudio.ToWav(j.Frames!) : null, Voice = true,
-                State = new BarState { Chips = C.ChipsOf(j.Pid), LastOrder = LastOrder.Get(j.Pid, ""), Tab = _bar.O.Tab.Get(j.Pid, 0) },
+                State = StateOf(j.Pid),
             };
             var ct = _cts.Token;
             Task.Run(async () =>

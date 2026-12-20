@@ -100,7 +100,7 @@ namespace SmuckoDome.Game.Entities
             "ask_menu" => "shake",
             "cant_hear" => "shake",
             "none" or "" => "talk",
-            _ => action,
+            _ => Actions.ContainsKey(action) ? action : "talk",
         };
 
         /// <summary>Says a line: clip (16 kHz mono, or null: no audio here), its mouth cues, mood and action, dur seconds

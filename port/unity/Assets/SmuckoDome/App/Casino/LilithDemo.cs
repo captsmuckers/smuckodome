@@ -107,6 +107,7 @@ namespace SmuckoDome.App.Lobby
             int _next;
             public string Tier => "demo";
             public DemoBrain(List<Exchange> set) { _set = set; }
+            public TalkReply Refused(string reason, string heard) => new TalkReply { Say = "Not tonight, darling.", Mood = "smirk", Action = "refuse", Refusal = reason, Heard = heard };
 
             public async Task<TalkReply> TalkAsync(TalkRequest req, CancellationToken ct)
             {
@@ -217,7 +218,6 @@ namespace SmuckoDome.App.Lobby
                         }
                         c.Mode.Respawn(p, L.At(Start));
                         p.Facing = Vec3.UnitX;
-                        Lilith.Current?.Play("wipe");
                         Cut("establish");
                         Go(Ph.Enter);
                     }
@@ -305,7 +305,6 @@ namespace SmuckoDome.App.Lobby
                     {
                         _press = Buttons.Jump;   // (stand up)
                         Cut("end");
-                        Lilith.Current?.Play("wipe");
                     }
                     else if (since > 0.8 && since < 4.0)
                     {
@@ -386,6 +385,75 @@ namespace SmuckoDome.App.Lobby
             return U(10.35f, 1.45f, 1.9f);
         }
 
+        /// <summary>His hair, as a ball over his head bone (the demo avatar's hair is huge): the two-shot's line to her clears it.</summary>
+        public const float HairUp = 0.08f, HairR = 0.32f, HairClear = 0.1f;
+
+        /// <summary>
+        /// The over-the-shoulder shot: behind his head, out to the side, the side growing (and the camera rising a little)
+        /// until the line from the lens to her head passes his hair (a ball of <see cref="HairR"/> over his head) by
+        /// <see cref="HairClear"/>; it looks at her, his head pushed to the edge of the frame. st: seconds into the shot (a slow
+        /// push in).
+        /// </summary>
+        public static (Vector3 pos, Vector3 look) TwoShot(Vector3 hisHead, Vector3 herHead, float st)
+        {
+            var toHer = herHead - hisHead;
+            toHer.y = 0f;
+            toHer = toHer.sqrMagnitude > 1e-4f ? toHer.normalized : Vector3.right;
+            var side = Vector3.Cross(Vector3.up, toHer);
+            var hair = hisHead + Vector3.up * HairUp;
+            float back = 0.95f - 0.015f * Mathf.Min(st, 10f);
+            Vector3 pos = hisHead;
+            for (int i = 0; i <= 30; i++)
+            {
+                float sv = 0.55f + 0.04f * i, uh = 0.1f + 0.01f * i;
+                pos = hisHead - toHer * back + side * sv + Vector3.up * uh;
+                if (SegmentDistance(hair, pos, herHead) >= HairR + HairClear)
+                    break;
+            }
+            var look = Vector3.Lerp(herHead - Vector3.up * 0.1f, hisHead, 0.1f);
+            return (pos, look);
+        }
+
+        /// <summary>The distance from point p to the segment a-b.</summary>
+        public static float SegmentDistance(Vector3 p, Vector3 a, Vector3 b)
+        {
+            var ab = b - a;
+            float t = ab.sqrMagnitude > 1e-8f ? Mathf.Clamp01(Vector3.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+            return Vector3.Distance(p, a + ab * t);
+        }
+
+        /// <summary>Where a point lands in a camera's view (0..1 each way; z the depth, negative behind).</summary>
+        public static Vector3 Viewport(Vector3 pos, Vector3 look, float fovV, float aspect, Vector3 p)
+        {
+            var rot = Quaternion.LookRotation(look - pos, Vector3.up);
+            var l = Quaternion.Inverse(rot) * (p - pos);
+            if (l.z <= 1e-4f)
+                return new Vector3(0.5f, 0.5f, l.z);
+            float ty = Mathf.Tan(fovV * 0.5f * Mathf.Deg2Rad), tx = ty * aspect;
+            return new Vector3(0.5f + 0.5f * l.x / (l.z * tx), 0.5f + 0.5f * l.y / (l.z * ty), l.z);
+        }
+
+        /// <summary>
+        /// What the "her" close-up shows (2026-12-20 PC take 2: during line 1 it showed her back while she was at the glass
+        /// rack on a chore): making a drink, the serve shot; walking, the tracking shot; facing away from him (more than
+        /// <see cref="FaceAway"/> degrees from the way to him), the side shot down the counter; only facing him, her face.
+        /// </summary>
+        public static string HerShot(bool serving, bool walking, Vector3 herFwd, Vector3 herHead, Vector3 customer)
+        {
+            if (serving)
+                return "serve";
+            if (walking)
+                return "track";
+            var to = customer - herHead;
+            to.y = 0f;
+            herFwd.y = 0f;
+            if (to.sqrMagnitude > 1e-4f && herFwd.sqrMagnitude > 1e-4f && Vector3.Angle(herFwd, to) > FaceAway)
+                return "side";
+            return "her";
+        }
+
+        public const float FaceAway = 70f;
+
         void Pin(ScriptableRenderContext ctx, UnityEngine.Camera cam)
         {
             if (cam != _cam || LilithDemo.Shot == "")
@@ -397,10 +465,8 @@ namespace SmuckoDome.App.Lobby
             float fov;
             var head = Head();
             string shot = _shot;
-            if (shot == "her" && Lilith.Current != null && Lilith.Current.Serving)
-                shot = "serve";   // (she's off making a drink while she talks: follow the work, not her back)
-            else if (shot == "her" && Lilith.Current != null && Lilith.Current.Walking)
-                shot = "track";   // (walking home or to a chore: a wider shot from his side that keeps her in frame)
+            if (shot == "her" && Lilith.Current is Lilith her)
+                shot = HerShot(her.Serving, her.Walking, her.transform.forward, head, Customer());
             switch (shot)
             {
                 case "establish":
@@ -420,14 +486,10 @@ namespace SmuckoDome.App.Lobby
                 {
                     // over his shoulder (2026-12-20: the first take's camera sat a metre over his head and never showed
                     // him): just behind and beside his own head, his shoulder and the side of his head in the near frame
-                    var ch = CustomerHead();
-                    var toHer = head - ch;
-                    toHer.y = 0f;
-                    toHer = toHer.sqrMagnitude > 1e-4f ? toHer.normalized : Vector3.right;
-                    var side = Vector3.Cross(Vector3.up, toHer);
-                    pos = ch - toHer * (0.95f - 0.015f * st) + side * 0.4f + Vector3.up * 0.1f;
-                    look = Vector3.Lerp(head - Vector3.up * 0.1f, ch, 0.18f);
+                    // 2026-12-20 PC take 2: his big red hair filled the frame for 4-5 s and hid her: the camera now steps out
+                    // to the side until the line to her head clears his hair (TwoShot), his head at the frame's edge
                     fov = 44f;
+                    (pos, look) = TwoShot(CustomerHead(), head, st);
                     break;
                 }
                 case "her":
@@ -448,6 +510,7 @@ namespace SmuckoDome.App.Lobby
                     fov = 50f;
                     break;
                 case "sit":
+                case "side":
                 {
                     // from the side, along the counter: him on his stool, her behind the bar
                     var ch = CustomerHead();

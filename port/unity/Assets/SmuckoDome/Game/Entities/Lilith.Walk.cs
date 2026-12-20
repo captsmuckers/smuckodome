@@ -671,8 +671,15 @@ namespace SmuckoDome.Game.Entities
         // ------------------------------------------------------------------ props in her hands
 
         GameObject? _propR, _propL;
+        /// <summary>Each held thing's grip rotation relative to the hand when it was picked up (the hand-led pose).</summary>
+        Quaternion _gripR, _gripL;
+        string _modelR = "", _modelL = "";
 
-        /// <summary>A model in her right (or left) hand, fitted to its real size and carried by the hand bone, or none.</summary>
+        /// <summary>
+        /// A model in her right (or left) hand, fitted to its real size, or none. It hangs from a grip (its "held_" object,
+        /// at the palm, 40% up the model) carried by the hand bone; <see cref="Grips"/> keeps the grip upright after the
+        /// animation each frame (2026-12-20 PC take 2: the flute came out bowl-down on the carry, where the wrist rolls).
+        /// </summary>
         void Prop(string? model, bool left)
         {
             ref GameObject? slot = ref (left ? ref _propL : ref _propR);
@@ -685,19 +692,83 @@ namespace SmuckoDome.Game.Entities
                 return;
             float h = PropHeight(model!);
             var tmp = new GameObject("prop_tmp").transform;
-            var m = model == "card" ? Card(tmp) : Models.Place(tmp, model!, Vector3.zero, Quaternion.identity, new Vector3(0f, h, 0f), false);
+            var m = model == "lab" ? new GameObject("lab_marker") : model == "card" ? Card(tmp) : Models.Place(tmp, model!, Vector3.zero, Quaternion.identity, new Vector3(0f, h, 0f), false);
             if (m == null)
             {
                 Destroy(tmp.gameObject);
                 return;
             }
             var at = palm != null ? Vector3.Lerp(hand.position, palm.position, 0.7f) : hand.position;
-            m.transform.SetParent(null, true);
+            var grip = new GameObject("held_" + model!.Replace('/', '_')).transform;
+            grip.SetPositionAndRotation(at, transform.rotation);
+            grip.SetParent(hand, true);
+            m.transform.SetParent(grip, false);
+            m.transform.localPosition = new Vector3(0f, -h * 0.4f, 0f);
+            m.transform.localRotation = Quaternion.identity;
             Destroy(tmp.gameObject);
-            m.transform.SetPositionAndRotation(at - transform.up * (h * 0.4f), transform.rotation);
-            m.transform.SetParent(hand, true);
-            m.name = "held_" + model!.Replace('/', '_');
-            slot = m;
+            slot = grip.gameObject;
+            if (left)
+            {
+                _gripL = grip.localRotation;
+                _modelL = model!;
+            }
+            else
+            {
+                _gripR = grip.localRotation;
+                _modelR = model!;
+            }
+        }
+
+        /// <summary>A bottle tips with her hand while she pours (the work clip); every other held thing (glasses, cups, cans,
+        /// beers, a bottle carried) stays upright.</summary>
+        public static bool FollowsHand(string model, string clip) =>
+            (model == "bar/bottle" || model == "bar/beer_bottle" || model == "lab_bottle") && clip == "Bartending";
+
+        /// <summary>How much each grip follows her hand (0: upright exactly; 1: the hand-led pour), eased.</summary>
+        float _followR, _followL;
+
+        /// <summary>After the animation: each grip upright (facing her way), or blended toward the hand-led pose while a bottle
+        /// pours; the blend eases in and out so the switch doesn't pop.</summary>
+        void Grips(float dt)
+        {
+            float k = dt <= 0f ? 1f : 1f - Mathf.Exp(-8f * dt);
+            Grip(_propR, _modelR, _gripR, ref _followR, k);
+            Grip(_propL, _modelL, _gripL, ref _followL, k);
+        }
+
+        void Grip(GameObject? g, string model, Quaternion handLocal, ref float follow, float k)
+        {
+            if (g == null || g.transform.parent == null)
+            {
+                follow = 0f;
+                return;
+            }
+            follow = Mathf.Lerp(follow, FollowsHand(model, _oneShot) ? 1f : 0f, k);
+            if (follow < 0.01f)
+                follow = 0f;
+            var fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            var up = fwd.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(fwd.normalized, Vector3.up) : Quaternion.identity;
+            g.transform.rotation = follow <= 0f ? up : Quaternion.Slerp(up, g.transform.parent.rotation * handLocal, follow);
+        }
+
+        /// <summary>How far a held thing leans from upright (degrees; -1 nothing held): the carry check.</summary>
+        public float HeldTilt(bool left)
+        {
+            var g = left ? _propL : _propR;
+            return g == null ? -1f : Vector3.Angle(g.transform.up, Vector3.up);
+        }
+
+        /// <summary>Labs: an empty grip in a hand ("lab" a glass, "lab_bottle" a bottle; null clears), for the carry check
+        /// where no model loads (batch mode).</summary>
+        public void LabHold(string? kind, bool left) => Prop(kind == "lab_bottle" ? "lab" : kind, left, kind);
+
+        void Prop(string? model, bool left, string? asKind)
+        {
+            Prop(model, left);
+            if (asKind != null && (left ? _propL : _propR) != null)
+            {
+                if (left) _modelL = asKind; else _modelR = asKind;
+            }
         }
 
         /// <summary>The scratcher in her hand: the same simple card the bar slides out (it is a code-made prop in the world too).</summary>

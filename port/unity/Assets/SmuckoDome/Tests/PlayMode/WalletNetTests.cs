@@ -24,6 +24,7 @@ namespace SmuckoDome.Tests.PlayMode
         public void Make()
         {
             Root = Path.Combine(Path.GetTempPath(), "sd_wallets_" + System.Guid.NewGuid().ToString("N").Substring(0, 8));
+            SmuckoDome.Game.Entities.Lilith.Strict = true;   // (an unknown action throws in every test: Lilith.CheckAction)
             WalletNet.PlatformFactory = name => new UnityPlatform(Path.Combine(Root, name), new string[0]);
         }
 

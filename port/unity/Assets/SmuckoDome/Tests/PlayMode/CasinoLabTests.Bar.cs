@@ -242,6 +242,7 @@ namespace SmuckoDome.Tests.PlayMode
         {
             public string Tier => "full";
             public string Heard = "A PACIFICO. Now.";
+            public SmuckoDome.Core.Bartender.TalkReply Refused(string reason, string heard) => new SmuckoDome.Core.Bartender.TalkReply { Say = "Refused: " + reason + ".", Mood = "smirk", Action = "refuse", Refusal = reason, Heard = heard };
             public System.Threading.Tasks.Task<SmuckoDome.Core.Bartender.TalkReply> TalkAsync(SmuckoDome.Core.Bartender.TalkRequest req, System.Threading.CancellationToken ct)
                 => System.Threading.Tasks.Task.FromResult(new SmuckoDome.Core.Bartender.TalkReply { Say = "Fine.", Mood = "annoyed", Action = "pour", Heard = req.Text != "" ? req.Text : Heard });
         }
@@ -516,6 +517,61 @@ namespace SmuckoDome.Tests.PlayMode
                 lab.Done = true;
             }
         }, "port: suds [0,10,true,pour], sour [-1,0,true,ask_menu], again [5,30,true,slide_drink], poor [-1,0,true,refuse], far: nothing heard, ok", prebuilt: true);
+
+        /// <summary>A brain that always says it pours (a stale plan: the server's order check is the last word); its refusals
+        /// are the real scripted ones (HostBrain, AI off).</summary>
+        sealed class PourBrain : IBarBrain
+        {
+            public string Tier => "full";
+            public System.Threading.Tasks.Task<SmuckoDome.Core.Bartender.TalkReply> TalkAsync(SmuckoDome.Core.Bartender.TalkRequest req, System.Threading.CancellationToken ct)
+                => System.Threading.Tasks.Task.FromResult(new SmuckoDome.Core.Bartender.TalkReply { Say = "The Grandma, coming up.", Mood = "sultry", Action = "pour", Drink = "grandma", Heard = req.Text });
+            public SmuckoDome.Core.Bartender.TalkReply Refused(string reason, string heard) => HostBrain.For(false).Refused(reason, heard);
+        }
+
+        /// <summary>No silent refusals (2026-12-20 PC take 2: two orders were refused for chips with no line from her): when an
+        /// order she said she'd pour fails on the server (too few chips), her line is replaced by the scripted refusal for that
+        /// reason, and nothing is charged.</summary>
+        [UnityTest]
+        public IEnumerator BarTalkFailedOrderIsSpoken() => Run("bar_talk_refused", 20, (lab, gs, y, me) =>
+        {
+            var c = y.Casino;
+            if (c == null)
+                return;
+            var bar = c.Bar;
+            var m = lab.M;
+            if (lab.At(0.3))
+            {
+                c.WalletOf(1)!.Chips = 20;
+                bar.O.Cut.Remove(1);
+                bar.O.Cheats.Remove(1);
+                bar.LabClearOrders();
+                bar.Talk.Brain = new PourBrain();
+                y.Respawn(me, BarTable.DrinkSpot(3) + new Vec3(0, 1.0f, 0));
+            }
+            else if (lab.At(0.8))
+            {
+                m["_said0"] = bar.Talk.Said;
+                m["_ref0"] = bar.Talk.Refusals;
+                gs.Chat.Say(1, "The Grandma, please.", false);
+            }
+            else if (lab.At(3.5))
+            {
+                var r = bar.Talk.LastReply;
+                m["said"] = bar.Talk.Said - (int)m["_said0"]!;
+                m["refusals"] = bar.Talk.Refusals - (int)m["_ref0"]!;
+                m["result"] = bar.Talk.LastOrderResult;
+                m["action"] = r?.Action ?? "";
+                m["reason"] = r?.Refusal ?? "";
+                m["line_ok"] = r != null && LoadPersona().Scripted["refuse_chips"].Lines.Contains(r.Say);
+                m["chips"] = c.ChipsOf(1);
+                lab.Ok = (int)m["said"]! == 1 && (int)m["refusals"]! == 1 && (string)m["result"]! == "chips" && (string)m["action"]! == "refuse"
+                    && (string)m["reason"]! == "chips" && (bool)m["line_ok"]! && (long)m["chips"]! == 20;
+                lab.Done = true;
+            }
+        }, "port: said 1, refusals 1, result chips, action refuse, reason chips, a scripted refuse_chips line, chips 20 (nothing charged), ok", prebuilt: true);
+
+        static SmuckoDome.Core.Bartender.Persona LoadPersona() =>
+            SmuckoDome.Core.Bartender.Persona.FromJson(System.IO.File.ReadAllText(System.IO.Path.Combine(HostBrain.ShippedDir(), "persona.json")));
 
         /// <summary>The casino's music (2026-12-20: the Unity build kept the yard's set downstairs): the client asks for the
         /// "casino" set (Kevin MacLeod's "Arroz Con Pollo", audio/music.txt) while the viewer is inside, the yard's set out of

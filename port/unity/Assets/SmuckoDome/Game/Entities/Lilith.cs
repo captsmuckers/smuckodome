@@ -168,6 +168,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary><see cref="Play(string)"/>, cut to dur seconds (0 = the whole clip).</summary>
         public bool Play(string action, float dur)
         {
+            if (!CheckAction(action, _len.ContainsKey(action)))
+                return false;
             if (_ctl == null || _anim == null)
                 return false;
             string? clip = null;
@@ -192,6 +194,23 @@ namespace SmuckoDome.Game.Entities
                 _playProp = true;
             }
             return true;
+        }
+
+        /// <summary>Tests set this: <see cref="Play(string)"/> of an action that isn't in <see cref="Actions"/> (and isn't an
+        /// installed clip's name) throws instead of quietly doing nothing (2026-12-20 PC take 2: the demo kept calling
+        /// "wipe", removed a take earlier, five times in 60 ms).</summary>
+        public static bool Strict;
+
+        /// <summary>False (and a warning, or an exception when <see cref="Strict"/>) for an unknown action.</summary>
+        public static bool CheckAction(string action, bool isClip)
+        {
+            if (Actions.ContainsKey(action ?? "") || isClip)
+                return true;
+            string msg = "Lilith: unknown action \"" + action + "\" (Lilith.Actions: " + string.Join(", ", Actions.Keys) + ")";
+            if (Strict)
+                throw new ArgumentException(msg);
+            Debug.LogWarning(msg);
+            return false;
         }
 
         /// <summary>Sets the idle set (a <see cref="Moods"/> key); unknown moods are neutral.</summary>
@@ -384,6 +403,7 @@ namespace SmuckoDome.Game.Entities
             }
             Blink(dt);
             VoiceMix();
+            Grips(dt);
         }
 
         /// <summary>Back to idling when a one-shot ends; a different idle of the mood now and then.</summary>

@@ -23,6 +23,7 @@ namespace SmuckoDome.Tests.PlayMode
             public string Tier => "full";
             public readonly List<TalkRequest> Asked = new List<TalkRequest>();
             public string Wav = "";
+            public SmuckoDome.Core.Bartender.TalkReply Refused(string reason, string heard) => new SmuckoDome.Core.Bartender.TalkReply { Say = "Refused: " + reason + ".", Mood = "smirk", Action = "refuse", Refusal = reason, Heard = heard };
             public Task<TalkReply> TalkAsync(TalkRequest req, CancellationToken ct)
             {
                 lock (Asked)

@@ -16,6 +16,9 @@ namespace SmuckoDome.App.Lobby
         /// <summary>"full", "compact", "prerender", "off" (scripted text), "demo".</summary>
         string Tier { get; }
         Task<TalkReply> TalkAsync(TalkRequest req, CancellationToken ct);
+        /// <summary>Her line when an order she took fails after all ("chips", "cut", "cheat", "queued"; BarTable.Order): a
+        /// scripted refusal, so no refusal is silent (2026-12-20 PC take 2).</summary>
+        TalkReply Refused(string reason, string heard);
     }
 
     /// <summary>
@@ -120,6 +123,8 @@ namespace SmuckoDome.App.Lobby
                 _ = _host.MaybeStepDownAsync(ct);
             return r;
         }
+
+        public TalkReply Refused(string reason, string heard) => (_host?.Service ?? _scripted).Refused(reason, heard);
 
         /// <summary>Ends the sidecar processes this game started (never others).</summary>
         public static void Stop()
