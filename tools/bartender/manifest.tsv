@@ -1,0 +1,41 @@
+# Lilith bartender sidecar: pinned downloads and tier limits. Read by install.sh, install.ps1 and
+# port/core/Bartender/Manifest.cs (one source of truth). Tab-separated; '#' lines are comments.
+# Nothing listed here is ever committed: install.* fetches it into the per-user cache and checks the sha256.
+#
+# kind   id        os      backend tiers                 file  sha256  bytes  url / value
+#  bin   = prebuilt archive, extracted under <cache>/bin/<id>-<backend>/
+#  src   = built from source at a pinned commit (sha256 column = git commit)
+#  model = file under <cache>/models/ ; tiers lists which tiers need it ("opt" = only on request)
+#  limit = numbers the tier planner uses (MiB); the installer's auto pick uses the same rows
+bin	llama	linux	cpu	all	llama-b13002-bin-ubuntu-x64.tar.gz	8d88cbbc5b1b9aa4071163146145c8099e3fb920c9b95dcb8c2efabc1f3a0bbf	23788288	https://github.com/ggml-org/llama.cpp/releases/download/b13002/llama-b13002-bin-ubuntu-x64.tar.gz
+bin	llama	linux	vulkan	all	llama-b13002-bin-ubuntu-vulkan-x64.tar.gz	a29daa218a0d97d88371fbac51d4ec51be214bd6a807f77a3d18e497b825b3d1	36525023	https://github.com/ggml-org/llama.cpp/releases/download/b13002/llama-b13002-bin-ubuntu-vulkan-x64.tar.gz
+bin	llama	linux	cuda	all	llama-b13002-bin-ubuntu-cuda-12.8-x64.tar.gz	12aa55a7011aa37c88c930a0b990caa56f3a9e1748c90a7e6a7df8a15fef2914	229791621	https://github.com/ggml-org/llama.cpp/releases/download/b13002/llama-b13002-bin-ubuntu-cuda-12.8-x64.tar.gz
+bin	llama-cudart	linux	cuda	all	cudart-llama-b13002-bin-ubuntu-cuda-12.8-x64.tar.gz	7de28d03b83699b938857a14202398a1de6ad3ff879ba603896ee85b4a337fe9	594379498	https://github.com/ggml-org/llama.cpp/releases/download/b13002/cudart-llama-b13002-bin-ubuntu-cuda-12.8-x64.tar.gz
+bin	llama	windows	cpu	all	llama-b13002-bin-win-cpu-x64.zip	1828900b9eb96130717f720291b344f5936c8c233ed94523dd680af0d8140f23	25611608	https://github.com/ggml-org/llama.cpp/releases/download/b13002/llama-b13002-bin-win-cpu-x64.zip
+bin	llama	windows	vulkan	all	llama-b13002-bin-win-vulkan-x64.zip	3729ce9cdafa2d819e2c9cdbbcec3332666170201ce9d6924d84e99046dc124d	38612643	https://github.com/ggml-org/llama.cpp/releases/download/b13002/llama-b13002-bin-win-vulkan-x64.zip
+bin	llama	windows	cuda	all	llama-b13002-bin-win-cuda-12.4-x64.zip	edbc0052f5fdb4e4c79d65a47a4eccdd0556128d88b4675f16b69e687364eb40	375603440	https://github.com/ggml-org/llama.cpp/releases/download/b13002/llama-b13002-bin-win-cuda-12.4-x64.zip
+bin	llama-cudart	windows	cuda	all	cudart-llama-bin-win-cuda-12.4-x64.zip	8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6	391443627	https://github.com/ggml-org/llama.cpp/releases/download/b13002/cudart-llama-bin-win-cuda-12.4-x64.zip
+bin	whisper	linux	any	full,compact	whisper-bin-ubuntu-x64.tar.gz	a6199027fe5b4239c84171d2bca4c0ff44ec86a515494d5a39b237b212d429bd	10413708	https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-ubuntu-x64.tar.gz
+bin	whisper	windows	any	full,compact	whisper-bin-x64.zip	ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b	9168428	https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip
+bin	rhubarb	linux	any	all	Rhubarb-Lip-Sync-1.14.0-Linux.zip	a9a9074862cff47b2d59b8bf399a678a3b0b74f9452ad6ad94cb292913dd8667	87225003	https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Linux.zip
+bin	rhubarb	windows	any	all	Rhubarb-Lip-Sync-1.14.0-Windows.zip	62fa416a8d5e382a3828ee4bef358ce520d0b4cabdeaea75a7ac266d098d1fe3	87374842	https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Windows.zip
+src	qwentts	any	any	all	qwentts.cpp	f7e9ad57e01b2fb6a3f55785d683e09a19cc0153	0	https://github.com/ServeurpersoCom/qwentts.cpp.git
+model	llm	any	any	full,compact	Qwen3-4B-Instruct-2507-Q4_K_M.gguf	3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597	2497281120	https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+model	tts-1.7b-q8	any	any	full	qwen-talker-1.7b-base-Q8_0.gguf	4b9a33a236908dd9435a42f7a396e38038329d053b704342a6413c08544c4fda	2079448256	https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-1.7b-base-Q8_0.gguf
+model	tts-1.7b-q4	any	any	opt	qwen-talker-1.7b-base-Q4_K_M.gguf	ea393ebaf2167ea23ce9fc18b093822851358a950d7075cd47ab4f6ce23e887d	1219245248	https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-1.7b-base-Q4_K_M.gguf
+model	tts-0.6b-q8	any	any	compact,prerender	qwen-talker-0.6b-base-Q8_0.gguf	d54dbaf10591421fa764ed630d764efa717ae40cd959bd48c66d4eb1af226426	992615488	https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-base-Q8_0.gguf
+model	tts-0.6b-q4	any	any	opt	qwen-talker-0.6b-base-Q4_K_M.gguf	4b468ec7b1f62b90ef4ca316c0aa57deadfd54b2cf9651703ea753cedaf04226	628905056	https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-base-Q4_K_M.gguf
+model	codec	any	any	full,compact,prerender	qwen-tokenizer-12hz-Q8_0.gguf	1883beeed99348fc35e23dd225e9082f93f6f8c109330a33d935baa8acdbfd94	291150624	https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-tokenizer-12hz-Q8_0.gguf
+model	stt-base	any	any	full,compact	ggml-base.en.bin	a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002	147964211	https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en.bin
+model	stt-small	any	any	opt	ggml-small.en.bin	c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d	487614201	https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en.bin
+# limit  name  value (MiB unless noted). VRAM figures are estimates (weights + KV cache at -c 2048 + compute buffers +
+# ~250 MiB driver context per process); measure them on a real GPU and correct them here (README "What to measure").
+limit	headroom_playing	1536
+limit	headroom_dedicated	512
+limit	vram_llm	3220
+limit	vram_llm_min	2000
+limit	llm_layers	36
+limit	vram_tts_full	2900
+limit	vram_tts_compact	1780
+limit	ram_min	6144
+limit	cpu_tts_min_cores	6

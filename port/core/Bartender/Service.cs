@@ -1,0 +1,239 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace SmuckoDome.Core.Bartender
+{
+    public interface ITts { Task<TtsResult> SynthAsync(string text, CancellationToken ct); }
+    public interface IStt { Task<string> TranscribeAsync(byte[] wav, CancellationToken ct); }
+    public interface ILipsync { List<MouthCue> Cues(string wavPath, string? dialogText); }
+
+    /// <summary>The clone voice on a tts-server ("" = the model's default voice).</summary>
+    public sealed class QwenVoice : ITts
+    {
+        readonly QwenTtsHttp _tts;
+        readonly string _voice;
+        public QwenVoice(QwenTtsHttp tts, string voice) { _tts = tts; _voice = voice; }
+        public Task<TtsResult> SynthAsync(string text, CancellationToken ct) => _tts.SynthAsync(text, _voice, ct);
+    }
+
+    public sealed class WhisperStt : IStt
+    {
+        readonly WhisperHttp _w;
+        public WhisperStt(WhisperHttp w) { _w = w; }
+        public Task<string> TranscribeAsync(byte[] wav, CancellationToken ct) => _w.TranscribeAsync(wav, ct);
+    }
+
+    public sealed class RhubarbLipsync : ILipsync
+    {
+        readonly Rhubarb _r;
+        readonly int _timeoutMs;
+        public RhubarbLipsync(Rhubarb r, int timeoutMs = 20000) { _r = r; _timeoutMs = timeoutMs; }
+        public List<MouthCue> Cues(string wavPath, string? dialogText) => _r.Cues(wavPath, dialogText, _timeoutMs);
+    }
+
+    /// <summary>A player talking to her: typed text, or push-to-talk audio (16-bit WAV, any rate).</summary>
+    public sealed record TalkRequest
+    {
+        public string Player { get; init; } = "stranger";
+        public string Text { get; init; } = "";
+        public byte[]? Wav { get; init; }
+        public BarState State { get; init; } = new BarState();
+        public bool Voice { get; init; } = true;
+    }
+
+    /// <summary>What the game plays: the line (always), the wav + mouth cues when there is audio, the mood overlay and
+    /// the bar action. Timings per stage in seconds.</summary>
+    public sealed record TalkReply
+    {
+        public string Say { get; init; } = "";
+        public string Mood { get; init; } = "bored";
+        public string Action { get; init; } = "none";
+        public string Heard { get; init; } = "";
+        /// <summary>"" = an LLM line; else why a scripted line was used.</summary>
+        public string Fallback { get; init; } = "";
+        public string WavPath { get; init; } = "";
+        public List<MouthCue> Cues { get; init; } = new List<MouthCue>();
+        public Dictionary<string, double> Timings { get; init; } = new Dictionary<string, double>();
+    }
+
+    /// <summary>
+    /// The bartender pipeline (app.py talk()): STT (CPU) -> brain (two LLM calls) -> TTS -> Rhubarb. Every stage has a
+    /// time limit; a stage that fails or times out falls back (scripted reply with its pre-rendered voice, or text only)
+    /// and is reported to the StageGovernor, which asks for a step-down when a stage keeps failing. Requests are served
+    /// one at a time (every stage already uses the cores or the GPU it has).
+    /// </summary>
+    public sealed class BartenderService
+    {
+        readonly BartenderBrain? _brain;
+        readonly ScriptedBartender _scripted;
+        readonly ITts? _tts;
+        readonly IStt? _stt;
+        readonly ILipsync? _lips;
+        readonly PrerenderCache? _cache;
+        readonly string _outDir;
+        readonly SemaphoreSlim _one = new SemaphoreSlim(1, 1);
+        public readonly StageGovernor Governor;
+        public readonly BartenderPlan Plan;
+        public const int KeepReplies = 40;
+
+        public BartenderService(BartenderPlan plan, BartenderBrain? brain, ScriptedBartender scripted, ITts? tts, IStt? stt,
+            ILipsync? lipsync, PrerenderCache? cache, string outDir, StageGovernor? governor = null)
+        {
+            Plan = plan;
+            _brain = plan.LiveChat ? brain : null;
+            _scripted = scripted;
+            _tts = tts;
+            _stt = stt;
+            _lips = lipsync;
+            _cache = cache;
+            _outDir = outDir;
+            Governor = governor ?? new StageGovernor();
+        }
+
+        static CancellationTokenSource Limit(double seconds, CancellationToken outer)
+        {
+            var cts = CancellationTokenSource.CreateLinkedTokenSource(outer);
+            cts.CancelAfter(TimeSpan.FromSeconds(seconds));
+            return cts;
+        }
+
+        public async Task<TalkReply> TalkAsync(TalkRequest req, CancellationToken ct = default)
+        {
+            await _one.WaitAsync(ct).ConfigureAwait(false);
+            try { return await TalkLocked(req, ct).ConfigureAwait(false); }
+            finally { _one.Release(); }
+        }
+
+        async Task<TalkReply> TalkLocked(TalkRequest req, CancellationToken ct)
+        {
+            var total = Stopwatch.StartNew();
+            var timings = new Dictionary<string, double>();
+            string text = req.Text;
+            if (text == "" && req.Wav != null && _stt != null)
+            {
+                var sw = Stopwatch.StartNew();
+                try
+                {
+                    using var cts = Limit(Governor.Limits.Stt, ct);
+                    text = await _stt.TranscribeAsync(req.Wav, cts.Token).ConfigureAwait(false);
+                    Governor.ReportTime("stt", sw.Elapsed.TotalSeconds, Governor.Limits.Stt);
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    Governor.Report("stt", false);
+                }
+                timings["stt_s"] = Math.Round(sw.Elapsed.TotalSeconds, 3);
+            }
+
+            BrainReply reply;
+            if (text.Trim() == "")
+                reply = _scripted.ForAction("wipe_glass", "heard nothing");
+            else if (_brain == null)
+                reply = _scripted.Reply(text, req.State, Plan.Tier == Tier.Prerender ? "prerender tier" : "no llm");
+            else
+            {
+                var sw = Stopwatch.StartNew();
+                try
+                {
+                    using var cts = Limit(Governor.Limits.Llm, ct);
+                    reply = await _brain.RespondAsync(req.Player, text, req.State, cts.Token).ConfigureAwait(false);
+                    Governor.ReportTime("llm", sw.Elapsed.TotalSeconds, Governor.Limits.Llm);
+                }
+                catch (Exception e) when (!ct.IsCancellationRequested)
+                {
+                    Governor.Report("llm", false);
+                    reply = _scripted.Reply(text, req.State, e is OperationCanceledException ? "llm timeout" : "llm error: " + e.Message);
+                    _brain.Remember(req.Player, text, reply.Action, reply.Say);
+                }
+                timings["llm_s"] = Math.Round(sw.Elapsed.TotalSeconds, 3);
+            }
+            foreach (var kv in reply.Timings)
+                timings[kv.Key] = kv.Value;
+
+            string wavPath = "";
+            var cues = new List<MouthCue>();
+            if (req.Voice)
+            {
+                var cached = _cache?.Load(reply.Say);
+                if (cached != null)
+                {
+                    wavPath = cached.Value.wav;
+                    cues = cached.Value.cues;
+                    timings["tts_cached"] = 1;
+                }
+                else if (_tts != null && Plan.LiveChat)
+                    (wavPath, cues) = await LiveVoice(reply.Say, timings, ct).ConfigureAwait(false);
+            }
+            timings["total_s"] = Math.Round(total.Elapsed.TotalSeconds, 3);
+            return new TalkReply
+            {
+                Say = reply.Say, Mood = reply.Mood, Action = reply.Action, Heard = text, Fallback = reply.Fallback,
+                WavPath = wavPath, Cues = cues, Timings = timings,
+            };
+        }
+
+        /// <summary>Expected seconds of speech for a line (~0.4 s a word), for the TTS time limit.</summary>
+        public static double ExpectedAudioS(string say) => 1 + 0.4 * say.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Length;
+
+        async Task<(string, List<MouthCue>)> LiveVoice(string say, Dictionary<string, double> timings, CancellationToken ct)
+        {
+            var lim = Governor.Limits;
+            try
+            {
+                using var cts = Limit(ExpectedAudioS(say) * lim.TtsRealTime + lim.TtsAllowance + lim.TtsFirstAudio, ct);
+                var r = await _tts!.SynthAsync(say, cts.Token).ConfigureAwait(false);
+                timings["tts_first_audio_s"] = Math.Round(r.FirstAudioS, 3);
+                timings["tts_total_s"] = Math.Round(r.TotalS, 3);
+                timings["audio_s"] = Math.Round(r.AudioS, 3);
+                Governor.Report("tts", Governor.TtsOk(r.FirstAudioS, r.TotalS, r.AudioS));
+                Directory.CreateDirectory(_outDir);
+                string path = Path.Combine(_outDir, DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".wav");
+                File.WriteAllBytes(path, Wav.Write(r.Pcm16, r.SampleRate));
+                Prune();
+                var cues = new List<MouthCue>();
+                if (_lips != null)
+                {
+                    var sw = Stopwatch.StartNew();
+                    try { cues = _lips.Cues(path, null); }
+                    catch (Exception) { Governor.Report("lipsync", false); }
+                    timings["lipsync_s"] = Math.Round(sw.Elapsed.TotalSeconds, 3);
+                }
+                return (path, cues);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                Governor.Report("tts", false);
+                timings["tts_failed"] = 1;
+                return ("", new List<MouthCue>());
+            }
+        }
+
+        void Prune()
+        {
+            var files = new List<string>(Directory.GetFiles(_outDir, "*.wav"));
+            files.Sort(StringComparer.Ordinal);
+            for (int i = 0; i < files.Count - KeepReplies; i++)
+            {
+                try { File.Delete(files[i]); } catch (IOException) { }
+            }
+        }
+
+        /// <summary>A game-event bark: the text, plus the cached voice line when it has been rendered.</summary>
+        public TalkReply? Bark(string eventId)
+        {
+            var b = _scripted.Bark(eventId);
+            if (b == null)
+                return null;
+            var cached = _cache?.Load(b.Say);
+            return new TalkReply
+            {
+                Say = b.Say, Mood = b.Mood, Action = b.Action, Fallback = "event",
+                WavPath = cached?.wav ?? "", Cues = cached?.cues ?? new List<MouthCue>(),
+            };
+        }
+    }
+}

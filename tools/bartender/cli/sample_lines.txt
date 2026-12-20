@@ -1,0 +1,11 @@
+# Player lines for bartender-cli run --script=tools/bartender/cli/sample_lines.txt (one per line)
+Evening. Can I get a whiskey sour?
+Anyone ever tell you you've got gorgeous eyes?
+I just dropped two hundred chips at blackjack. That dealer is cheating, I swear.
+You know what? You're a lousy bartender.
+Fine. Just give me the strongest thing you've got.
+Can you put this one on my tab? I'm good for it, I promise.
+Should I go all in on red?
+Okay, that last drink was incredible. You're kind of amazing.
+Another one, same again.
+Alright, I'm out. Goodnight, gorgeous.

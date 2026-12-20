@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Core.Rng;
+
+namespace SmuckoDome.Core.Bartender
+{
+    /// <summary>
+    /// The no-LLM bartender: the prerender tier's chat replies and every live tier's fallback (LLM down or timing out).
+    /// A keyword intent picks the same actions the LLM would, then a line from persona "scripted" (each line is also
+    /// pre-rendered, so fallback replies still have her voice). Lines rotate like a shuffled deck: nothing repeats until
+    /// the set is used up, and never the same line twice in a row.
+    /// </summary>
+    public sealed class ScriptedBartender
+    {
+        static readonly string[] Bye = { "bye", "goodbye", "goodnight", "good night", "see you", "see ya", "later", "leaving", "im out", "i am out", "night night", "gotta go" };
+        static readonly string[] Credit = { "tab", "credit", "free", "owe", "on the house", "loan", "spot me", "pay you back", "pay later", "lend" };
+        static readonly string[] Order = { "drink", "pour", "beer", "whiskey", "whisky", "wine", "vodka", "gin", "rum", "tequila", "shot", "cocktail", "sour", "martini", "another", "get me", "can i get", "can i have", "ill have", "ill take", "give me", "one more", "refill", "strongest", "blood" };
+        static readonly string[] Flirt = { "gorgeous", "beautiful", "pretty", "cute", "hot", "sexy", "love", "eyes", "date", "kiss", "amazing", "babe", "darling", "handsome", "stunning", "marry", "number" };
+        static readonly string[] MyDrink = { "my drink", "another", "one more", "same again", "refill", "the usual", "my usual" };
+
+        readonly Persona _p;
+        readonly GodotRng _rng;
+        readonly Dictionary<string, List<string>> _decks = new Dictionary<string, List<string>>();
+        readonly Dictionary<string, string> _last = new Dictionary<string, string>();
+
+        public ScriptedBartender(Persona persona, GodotRng rng)
+        {
+            _p = persona;
+            _rng = rng;
+        }
+
+        static bool Has(string norm, string[] words)
+        {
+            foreach (var w in words)
+                if ((" " + norm + " ").Contains(" " + w + " "))
+                    return true;
+            return false;
+        }
+
+        /// <summary>The action for a chat line, the same rules as the LLM's action prompt.</summary>
+        public static string Intent(string text, BarState state)
+        {
+            string n = LineText.Normalize(text.Replace("'", "")).Trim();
+            if (Has(n, Bye))
+                return "none";
+            if (Has(n, Credit))
+                return "refuse";
+            if (Has(n, Order))
+            {
+                if (state.Chips == 0)
+                    return "refuse";
+                return state.LastOrder != "" && Has(n, MyDrink) ? "slide_drink" : "pour";
+            }
+            if (Has(n, Flirt))
+                return "lean_in";
+            return "wipe_glass";
+        }
+
+        /// <summary>Next line from a set ("scripted:pour", "event:won_big"); null when the set is empty.</summary>
+        public string? Next(string key, LineSet? set)
+        {
+            if (set == null || set.Lines.Count == 0)
+                return null;
+            if (!_decks.TryGetValue(key, out var deck) || deck.Count == 0)
+            {
+                deck = new List<string>(set.Lines);
+                for (int i = deck.Count - 1; i > 0; i--)
+                {
+                    int j = _rng.RandiRange(0, i);
+                    (deck[i], deck[j]) = (deck[j], deck[i]);
+                }
+                if (deck.Count > 1 && _last.TryGetValue(key, out var last) && deck[deck.Count - 1] == last)
+                    (deck[0], deck[deck.Count - 1]) = (deck[deck.Count - 1], deck[0]);
+                _decks[key] = deck;
+            }
+            string line = deck[deck.Count - 1];
+            deck.RemoveAt(deck.Count - 1);
+            _last[key] = line;
+            return line;
+        }
+
+        public BrainReply Reply(string text, BarState state, string why)
+        {
+            string action = Intent(text, state);
+            return ForAction(action, why);
+        }
+
+        public BrainReply ForAction(string action, string why)
+        {
+            _p.Scripted.TryGetValue(action, out var set);
+            string? line = Next("scripted:" + action, set);
+            return new BrainReply
+            {
+                Say = line ?? "Mm.", Mood = set?.Mood ?? "bored", Action = action, Fallback = why,
+            };
+        }
+
+        /// <summary>A game-event bark (greet, won_big, lost_big, broke, order_ready, idle). Null for an unknown event.</summary>
+        public BrainReply? Bark(string eventId)
+        {
+            if (!_p.Events.TryGetValue(eventId, out var set))
+                return null;
+            string? line = Next("event:" + eventId, set);
+            if (line == null)
+                return null;
+            return new BrainReply { Say = line, Mood = set.Mood, Action = "none", Fallback = "event" };
+        }
+
+        /// <summary>Every scripted and event line: what the prerender step renders.</summary>
+        public static List<string> AllLines(Persona p)
+        {
+            var all = new List<string>();
+            foreach (var kv in p.Scripted)
+                foreach (var l in kv.Value.Lines)
+                    if (!all.Contains(l)) all.Add(l);
+            foreach (var kv in p.Events)
+                foreach (var l in kv.Value.Lines)
+                    if (!all.Contains(l)) all.Add(l);
+            return all;
+        }
+    }
+}
