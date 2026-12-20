@@ -58,11 +58,11 @@ namespace SmuckoDome.Core.Bartender
     /// The Core-side launcher the game server calls: probe, plan, start the native sidecar (llama-server,
     /// whisper-server, qwentts tts-server; Rhubarb per line), register the clone voice, fill the pre-render cache, and
     /// step down a rung when the governor asks. Stop() ends only the processes it started.
-    /// TODO(unity): call BartenderHost.StartAsync from the server boot (dedicated or HOST HERE) when the casino loads,
-    /// with Request = TierPlanner.ParseFlag(user args), Dedicated = Net dedicated, ManifestText/persona from the files
-    /// shipped next to the server (StreamingAssets/bartender/), and Stop() on shutdown; route casino chat and
-    /// push-to-talk to Service.TalkAsync and table events to Service.Bark, then send say/mood/action/cues + the audio
-    /// (VoiceCodec) to clients. Call MaybeStepDownAsync after each reply.
+    /// Unity call site (branch unity-first-open): App/Casino/BarBrain.cs HostBrain starts it when the casino first opens on
+    /// a server (--bartender=..., default auto; off in tests and headless runs unless asked), with the files shipped in
+    /// StreamingAssets/bartender; App/Casino/BarTalk.cs routes casino chat at the counter and push-to-talk near it
+    /// (Core TalkRouter) to Service.TalkAsync and sends say/mood/action/cues (MouthMap.Pack) + the audio (LineAudio) to
+    /// clients in range. MaybeStepDownAsync runs after each reply; Stop() on quit.
     /// </summary>
     public sealed class BartenderHost : IDisposable
     {
