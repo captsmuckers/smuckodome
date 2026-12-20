@@ -104,5 +104,55 @@ namespace SmuckoDome.Core.Tests.Casino
                 sp.Add(new object[] { pid, spent });
             return new { r, queue, tab = o.Tab.Get(pid, 0), spent = sp, night_drinks = night ?? 2L };
         });
+        [Test]
+        public void ServeStations()
+        {
+            var want = new Dictionary<string, string>
+            {
+                ["suds"] = "taps", ["pacifico"] = "shelf", ["bubbly"] = "shelf", ["swamp"] = "taps", ["hot"] = "shelf", ["moon"] = "shelf",
+                ["grandma"] = "shelf", ["water"] = "glasses", ["coffee"] = "glasses", ["pickle"] = "shelf", ["scratch"] = "register",
+            };
+            for (int i = 0; i < BarRules.Drinks.Length; i++)
+                Assert.AreEqual(want[BarRules.Drinks[i].Id], BarRules.ServeStation(i), BarRules.Drinks[i].Id);
+            Assert.AreEqual("", BarRules.ServeStation(-1));
+            Assert.AreEqual("", BarRules.ServeStation(BarRules.Drinks.Length));
+        }
+
+        [Test]
+        public void ServePlanTiming()
+        {
+            // every drink, every walk: 4..6 s in all, legs in order, the drink leaves her hand inside the slide
+            for (int i = 0; i < BarRules.Drinks.Length; i++)
+                foreach (double go in new[] { 0.0, 0.3, 1.0, 2.5, 6.0, 12.0 })
+                    foreach (double carry in new[] { 0.0, 0.5, 2.0, 5.5, 9.0, 20.0 })
+                    {
+                        var p = BarRules.ServePlan(i, go, carry);
+                        string at = i + " " + go + " " + carry;
+                        Assert.GreaterOrEqual(p.Total, BarRules.ServeMin - 1e-9, at);
+                        Assert.LessOrEqual(p.Total, BarRules.ServeMax + 1e-9, at);
+                        Assert.GreaterOrEqual(p.Go, BarRules.ServeTurn - 1e-9, at);
+                        Assert.GreaterOrEqual(p.Carry, BarRules.ServeTurn - 1e-9, at);
+                        Assert.GreaterOrEqual(p.Work, BarRules.ServeWork(BarRules.ServeStation(i)) - 1e-9, at);
+                        Assert.Greater(p.Release, p.Go + p.Work + p.Carry, at);
+                        Assert.Less(p.Release, p.Total, at);
+                        Assert.AreEqual(0, p.LegAt(0.0), at);
+                        Assert.AreEqual(1, p.LegAt(p.Go + 1e-6), at);
+                        Assert.AreEqual(3, p.LegAt(p.Release), at);
+                        Assert.AreEqual(4, p.LegAt(p.Total), at);
+                    }
+            // a short walk is padded at the station (exactly the minimum); a long one hurries (exactly the maximum)
+            var shortP = BarRules.ServePlan(0, 0.5, 0.5);
+            Assert.AreEqual(BarRules.ServeMin, shortP.Total, 1e-9);
+            Assert.Greater(shortP.Work, BarRules.ServeWork("taps"));
+            var longP = BarRules.ServePlan(4, 6.0, 8.0);
+            Assert.AreEqual(BarRules.ServeMax, longP.Total, 1e-9);
+            Assert.AreEqual(BarRules.ServeWork("shelf"), longP.Work, 1e-9);
+            Assert.Less(longP.Carry * BarRules.ServeWalk, 8.0);
+            // in between: walking speed, as planned
+            var mid = BarRules.ServePlan(0, 1.6, 3.2);
+            Assert.AreEqual(1.0, mid.Go, 1e-9);
+            Assert.AreEqual(2.0, mid.Carry, 1e-9);
+            Assert.AreEqual(1.0 + 1.6 + 2.0 + BarRules.ServeSlide, mid.Total, 1e-9);
+        }
     }
 }

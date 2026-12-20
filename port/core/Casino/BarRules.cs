@@ -167,6 +167,101 @@ namespace SmuckoDome.Core.Casino
             return "";
         }
 
+        // ------------------------------------------------------------------ serving (the Unity port, the owner 2026-12-19)
+        // Every order gets the whole routine, one at a time in queue order: Lilith goes to the drink's station, makes it,
+        // carries it to the buyer's spot behind the counter and slides it the last bit along the counter. The server
+        // times it; every client animates the same legs from one serve-start message. (Godot served 0.9 s apart.)
+
+        /// <summary>Walking speed behind the bar (m/s).</summary>
+        public const double ServeWalk = 1.6;
+        /// <summary>The shortest a walk leg takes (a turn on the spot when she's already there).</summary>
+        public const double ServeTurn = 0.4;
+        /// <summary>Setting the drink down and pushing it off along the counter.</summary>
+        public const double ServeSlide = 0.8;
+        /// <summary>When, into the slide, the drink leaves her hand (the server spawns it then).</summary>
+        public const double ServeRelease = 0.35;
+        /// <summary>A whole serve takes this long, whatever the walks: padded at the station, or she hurries.</summary>
+        public const double ServeMin = 4.0, ServeMax = 6.0;
+
+        /// <summary>Where a drink is made: "taps" (draught), "shelf" (bottles and spirits), "glasses" (a glass from the
+        /// rack: water, coffee), "register" (a scratcher). "" for no such drink.</summary>
+        public static string ServeStation(int drink)
+        {
+            if (drink < 0 || drink >= Drinks.Length)
+                return "";
+            switch (Drinks[drink].Id)
+            {
+                case "suds":
+                case "swamp":
+                    return "taps";
+                case "water":
+                case "coffee":
+                    return "glasses";
+                case "scratch":
+                    return "register";
+                default:
+                    return "shelf";
+            }
+        }
+
+        /// <summary>How long she works at a station (picking up, pouring).</summary>
+        public static double ServeWork(string station)
+        {
+            switch (station)
+            {
+                case "taps": return 1.6;
+                case "glasses": return 1.2;
+                case "register": return 0.9;
+                default: return 2.0;
+            }
+        }
+
+        /// <summary>One serve's legs (seconds from its start): Go (to the station), Work (make it), Carry (to the buyer's
+        /// spot), Slide (set it down and push it off).</summary>
+        public readonly struct ServeLegs
+        {
+            public readonly double Go, Work, Carry, Slide;
+            public ServeLegs(double go, double work, double carry, double slide)
+            {
+                Go = go;
+                Work = work;
+                Carry = carry;
+                Slide = slide;
+            }
+            public double Total => Go + Work + Carry + Slide;
+            /// <summary>When the drink leaves her hand (the server spawns it).</summary>
+            public double Release => Go + Work + Carry + ServeRelease;
+            /// <summary>The leg at time t (0 go, 1 work, 2 carry, 3 slide, 4 done).</summary>
+            public int LegAt(double t) => t < Go ? 0 : t < Go + Work ? 1 : t < Go + Work + Carry ? 2 : t < Total ? 3 : 4;
+        }
+
+        /// <summary>The serve plan for a drink, from her walking distances (metres) to the station and from there to the
+        /// buyer's spot: walks at <see cref="ServeWalk"/> (each at least <see cref="ServeTurn"/>); a serve shorter than
+        /// <see cref="ServeMin"/> works longer at the station, one longer than <see cref="ServeMax"/> hurries the walks.</summary>
+        public static ServeLegs ServePlan(int drink, double goDist, double carryDist)
+        {
+            double go = Math.Max(ServeTurn, Math.Max(0.0, goDist) / ServeWalk);
+            double carry = Math.Max(ServeTurn, Math.Max(0.0, carryDist) / ServeWalk);
+            double work = ServeWork(ServeStation(drink));
+            double total = go + work + carry + ServeSlide;
+            if (total < ServeMin)
+                work += ServeMin - total;
+            else if (total > ServeMax)
+            {
+                double room = Math.Max(2.0 * ServeTurn, ServeMax - work - ServeSlide);
+                double k = room / (go + carry);
+                go = Math.Max(ServeTurn, go * k);
+                carry = Math.Max(ServeTurn, carry * k);
+                double over = go + carry - room;
+                if (over > 1e-9)
+                {
+                    // (one leg hit the floor: the other gives up the difference)
+                    if (go > carry) go -= over; else carry -= over;
+                }
+            }
+            return new ServeLegs(go, work, carry, ServeSlide);
+        }
+
         /// <summary>bar.gd:424-436 buy_round: the bell's price, 10 chips a head at the counter.</summary>
         public static long RoundPrice(int atCounter)
         {
