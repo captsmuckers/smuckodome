@@ -5,6 +5,7 @@ using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Rng;
 using SmuckoDome.Game.Space;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.Game.Audio
@@ -316,8 +317,17 @@ namespace SmuckoDome.Game.Audio
 
         // ------------------------------------------------------------------ the player
 
+        /// <summary>The one AudioListener (Godot: the current camera hears). Unity mixes nothing without one, and no camera
+        /// carries one (CameraRig makes a bare Camera), so it lives here and takes Camera.main's place every frame.</summary>
+        public Transform Ear { get; private set; } = null!;
+
         void Awake()
         {
+            var ear = new GameObject("listener");
+            ear.transform.SetParent(transform, false);
+            ear.AddComponent<AudioListener>();
+            Ear = ear.transform;
+            RenderPipelineManager.endCameraRendering += EarAfter;
             for (int k = 0; k < Pool3; k++)
             {
                 var g = new GameObject("sfx3_" + k);
@@ -345,8 +355,25 @@ namespace SmuckoDome.Game.Audio
 
         void OnDestroy()
         {
+            RenderPipelineManager.endCameraRendering -= EarAfter;
             if (I == this)
                 I = null;
+        }
+
+        void LateUpdate() => Follow(UnityEngine.Camera.main);
+
+        /// <summary>Again after the main camera drew: a shot pinned just before rendering (the --lilith-demo director,
+        /// ShotCam) is where the frame was seen from, so the ear sits there too.</summary>
+        void EarAfter(ScriptableRenderContext ctx, UnityEngine.Camera cam)
+        {
+            if (cam == UnityEngine.Camera.main)
+                Follow(cam);
+        }
+
+        void Follow(UnityEngine.Camera? cam)
+        {
+            if (cam != null)
+                Ear.SetPositionAndRotation(cam.transform.position, cam.transform.rotation);
         }
 
         /// <summary>Godot AudioStreamPlayer3D, ATTENUATION_INVERSE_DISTANCE, unit_size 6: Unity's logarithmic rolloff with

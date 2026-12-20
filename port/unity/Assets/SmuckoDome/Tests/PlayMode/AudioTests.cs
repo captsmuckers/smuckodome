@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
@@ -6,6 +7,7 @@ using SmuckoDome.Core.Audio;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Game.Audio;
 using UnityEngine;
+using UnityEngine.TestTools;
 using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.Tests.PlayMode
@@ -134,6 +136,35 @@ namespace SmuckoDome.Tests.PlayMode
             }
             finally
             {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        /// <summary>Something hears: Unity mixes silence without an AudioListener and CameraRig's camera has none, so the
+        /// player carries exactly one and it sits where Camera.main is (moved, it follows next frame).</summary>
+        [UnityTest]
+        public IEnumerator OneEarAtTheCamera()
+        {
+            var go = new GameObject("audio_ear_test");
+            var camGo = new GameObject("ear_test_cam") { tag = "MainCamera" };
+            try
+            {
+                camGo.AddComponent<Camera>();
+                camGo.transform.SetPositionAndRotation(new Vector3(3f, 2f, -7f), Quaternion.Euler(10f, 40f, 0f));
+                var a = AudioSystem.Ensure(go.transform);
+                yield return null;
+                var ears = UnityEngine.Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None);
+                Assert.AreEqual(1, ears.Length, "one listener in the scene");
+                Assert.AreSame(a.Ear, ears[0].transform);
+                Assert.Less(Vector3.Distance(a.Ear.position, camGo.transform.position), 1e-4f, "at the camera");
+                Assert.Less(Quaternion.Angle(a.Ear.rotation, camGo.transform.rotation), 0.01f, "facing its way");
+                camGo.transform.position = new Vector3(-5f, 1f, 4f);
+                yield return null;
+                Assert.Less(Vector3.Distance(a.Ear.position, camGo.transform.position), 1e-4f, "follows it");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(camGo);
                 UnityEngine.Object.DestroyImmediate(go);
             }
         }
