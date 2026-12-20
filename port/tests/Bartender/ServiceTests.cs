@@ -93,6 +93,19 @@ namespace SmuckoDome.Core.Tests.Bartender
         }
 
         [Test]
+        public void PushToTalkWithoutSpeechToTextAsksToType()
+        {
+            // (2026-12-20: with no drink buttons, a voice-only player with the AI off gets told to type)
+            var p = Repo.Persona();
+            var rng = new GodotRng(4);
+            var s = new BartenderService(new BartenderPlan { Tier = Tier.Off, Rung = Rung.Off }, null, new ScriptedBartender(p, rng), null, null, null, null, System.IO.Path.GetTempPath());
+            var r = s.TalkAsync(new TalkRequest { Player = "V", Wav = Wav.Write(new byte[3200], 16000), State = new BarState { Chips = 19 } }).Result;
+            Assert.AreEqual("cant_hear", r.Action);
+            CollectionAssert.Contains(p.Scripted["cant_hear"].Lines, r.Say);
+            Assert.AreEqual("", r.Drink);
+        }
+
+        [Test]
         public void PrerenderTierUsesScriptedLinesAndTheCache()
         {
             using var d = new TempDir();
@@ -186,7 +199,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             StringAssert.Contains("--model /m/t06.gguf", Args(cpuTts[2]));
             StringAssert.EndsWith("--device CPU", Args(cpuTts[2]));
             var partial = SidecarCommands.Build(Plan(Rung.CompactPartial, "RTX 2060:6144:4200"), Inst(), 12);
-            StringAssert.Contains("-ngl 28 -dev Vulkan0", Args(partial[0]));
+            StringAssert.Contains("-ngl 25 -dev Vulkan0", Args(partial[0]));   // (vram_llm 3550 measured 2026-12-20: fewer layers fit)
             var cpu = SidecarCommands.Build(Plan(Rung.CpuLive), Inst(), 12);
             StringAssert.Contains("-ngl 0 -dev none -t 6", Args(cpu[0]));
             StringAssert.EndsWith("--device CPU", Args(cpu[2]));
@@ -227,7 +240,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             var p = Repo.Persona();
             Assert.AreEqual("Lilith", p.Name);
             Assert.GreaterOrEqual(p.LikedLines.Count, 10);
-            CollectionAssert.AreEquivalent(new[] { "none", "pour", "slide_drink", "wipe_glass", "lean_in", "refuse" }, p.Actions);
+            CollectionAssert.AreEquivalent(new[] { "none", "pour", "slide_drink", "wipe_glass", "lean_in", "refuse", "ask_menu" }, p.Actions);
             foreach (var a in p.Actions)
                 Assert.IsTrue(p.Scripted.Has(a), "scripted lines for " + a);
             foreach (var l in p.LikedLines)

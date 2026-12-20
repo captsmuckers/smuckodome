@@ -96,6 +96,29 @@ namespace SmuckoDome.Core.Bartender
             return false;
         }
 
+        /// <summary>A tired opener (2026-12-20 PC live test: "Vinny." opened 13% of her lines, growing over a session, and
+        /// "Another..." 13%): the customer's name first, or "Another".</summary>
+        public static bool BadOpener(string say, string player)
+        {
+            string s = say.TrimStart();
+            if (s.StartsWith("Another", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return player != "" && s.Length > player.Length && s.StartsWith(player, StringComparison.OrdinalIgnoreCase)
+                && !char.IsLetterOrDigit(s[player.Length]);
+        }
+
+        /// <summary>Drops a leading "Name." / "Name," (the last try's line keeps the rest; capital first letter).</summary>
+        public static string StripName(string say, string player)
+        {
+            string s = say.TrimStart();
+            if (player == "" || !s.StartsWith(player, StringComparison.OrdinalIgnoreCase) || s.Length <= player.Length || char.IsLetterOrDigit(s[player.Length]))
+                return say;
+            string rest = s.Substring(player.Length).TrimStart('.', ',', '?', ';', ':', ' ');
+            if (rest == "")
+                return say;
+            return char.ToUpperInvariant(rest[0]) + rest.Substring(1);
+        }
+
         static readonly Regex StageDirections = new Regex(@"\*[^*]*\*");
         static readonly Regex Opener = new Regex(@"^(Ah|Oh),? ");
         static readonly Regex SentenceSplit = new Regex(@"(?<=[.?])\s+");

@@ -37,6 +37,28 @@ namespace SmuckoDome.Core.Tests.Bartender
         }
 
         [Test]
+        public void ApuNamedAfterTheCpuIsNeverPickedOverTheCard()
+        {
+            // a Ryzen 9950X3D + RTX 5080 (llama.cpp b13002 Vulkan): the iGPU reports more "free" memory (system RAM)
+            var g = ProbeParse.LlamaDevices("Available devices:\n  Vulkan0: NVIDIA GeForce RTX 5080 (16303 MiB, 14362 MiB free)\n  Vulkan1: AMD Ryzen 9 9950X3D 16-Core Processor (RADV RAPHAEL_MENDOCINO) (24113 MiB, 24079 MiB free)\n");
+            Assert.AreEqual(2, g.Count);
+            Assert.IsFalse(g[0].Integrated);
+            Assert.IsTrue(g[1].Integrated);
+            var host = new HostFacts { Gpus = g };
+            Assert.AreEqual("Vulkan0", host.BestGpu()!.Device);
+            Assert.AreEqual("Vulkan0", host.BestGpu(allowIntegrated: true)!.Device, "a forced tier still prefers the discrete card");
+            Assert.AreEqual("Vulkan1", new HostFacts { Gpus = new List<GpuInfo> { g[1] } }.BestGpu(allowIntegrated: true)!.Device);
+            Assert.IsNull(new HostFacts { Gpus = new List<GpuInfo> { g[1] } }.BestGpu());
+            Assert.IsTrue(ProbeParse.LooksIntegrated("AMD Radeon 780M (RADV PHOENIX)"));
+            Assert.IsTrue(ProbeParse.LooksIntegrated("AMD Radeon 890M Graphics (RADV STRIX_POINT)"));
+            Assert.IsFalse(ProbeParse.LooksIntegrated("AMD Radeon RX 7900M (RADV NAVI31)"));
+            Assert.IsFalse(ProbeParse.LooksIntegrated("AMD Radeon RX 7600 (RADV NAVI33)"));
+            Assert.IsFalse(ProbeParse.LooksIntegrated("NVIDIA GeForce RTX 4060 Laptop GPU"));
+            var plan = new TierPlanner(Repo.Manifest()).Plan(host, TierRequest.Full, false);
+            Assert.AreEqual("Vulkan0", plan.Device);
+        }
+
+        [Test]
         public void VulkanSummary()
         {
             string vm = "Devices:\n========\nGPU0:\n\tapiVersion = 1.4.363\n\tvendorID = 0x10005\n\tdeviceType = PHYSICAL_DEVICE_TYPE_CPU\n\tdeviceName = llvmpipe (LLVM 23.1.5, 256 bits)\n";

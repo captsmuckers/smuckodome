@@ -24,15 +24,18 @@ namespace SmuckoDome.Core.Bartender
         public static readonly string ActionSystem =
             "You control the body of a bartender NPC in a casino game. Pick exactly one action for her " +
             "in response to the customer.\n" +
-            "pour: the customer orders or asks for a drink and has chips to pay.\n" +
+            "pour: the customer orders a drink from the menu (or leaves the choice to her) and has chips to pay.\n" +
             "slide_drink: a drink was already poured for them (last order is set) and they want it, or they ask for 'another'.\n" +
-            "refuse: they want credit, a tab, a free drink, or cannot pay (0 chips).\n" +
+            "refuse: ONLY when they want credit, a tab or a free drink, or cannot pay for what they ordered. " +
+            "Complaints about the dealers, the tables, cheating or their luck are NOT a refusal: that is wipe_glass.\n" +
+            "ask_menu: they ask for a drink that is not on the menu: she tells them to pick from the board.\n" +
             "lean_in: they flirt or compliment her.\n" +
             "wipe_glass: small talk, complaints, insults, or anything else.\n" +
             "none: they say goodbye or leave.\n" +
-            "Also name the drink they ask for, if it is on the menu (its id; \"\" if none or not on the menu). The menu: " +
-            SmuckoDome.Core.Casino.BarMenu.Text() + "\n" +
-            "Answer with JSON: {\"action\": \"...\", \"drink\": \"...\"}";
+            "drink: the menu drink she pours (its id), or null when she pours nothing. Only menu drinks exist. " +
+            "If they leave the choice to her, she picks one: 'the strongest' is grandma, 'surprise me' is swamp, " +
+            "'something sad' or 'something sweet' is moon. The menu: " + SmuckoDome.Core.Casino.BarMenu.Text() + "\n" +
+            "Answer with JSON: {\"action\": \"...\", \"drink\": \"...\" or null}";
 
         /// <summary>brain.py _state_text: "customer: Vinny, chips: 420, last order: whiskey sour, recently: ..., unpaid tab: 50".</summary>
         public static string StateText(string player, BarState s)
@@ -53,11 +56,18 @@ namespace SmuckoDome.Core.Bartender
             return "'" + s.Replace("\\", "\\\\").Replace("'", "\\'") + "'";
         }
 
-        public static string HistoryText(IReadOnlyList<HistoryEntry> history, int turns)
+        /// <summary>The last turns. The action call gets actions only (prose there makes the model narrate instead of
+        /// pick); the line call (<paramref name="said"/>) also gets what she said, so she doesn't echo the customer's last
+        /// line back (2026-12-20 PC live test: her goodbye repeated the player's previous line in 2/2 runs).</summary>
+        public static string HistoryText(IReadOnlyList<HistoryEntry> history, int turns, bool said = false)
         {
             string t = "";
             for (int i = System.Math.Max(0, history.Count - turns); i < history.Count; i++)
+            {
                 t += "\n[earlier] customer said: " + Repr(history[i].Heard) + " -> you did: " + history[i].Action;
+                if (said && history[i].Said != "")
+                    t += ", you said: " + Repr(history[i].Said);
+            }
             return t;
         }
 
@@ -65,22 +75,24 @@ namespace SmuckoDome.Core.Bartender
             => StateText(player, s) + HistoryText(h, turns) + "\ncustomer says: " + Repr(text);
 
         public static string LineUser(string player, BarState s, IReadOnlyList<HistoryEntry> h, int turns, string text, string bodyDoes)
-            => ActionUser(player, s, h, turns, text) + "\nWhat you do: " + bodyDoes;
+            => StateText(player, s) + HistoryText(h, turns, true) + "\ncustomer says: " + Repr(text) + "\nWhat you do: " + bodyDoes;
 
         /// <summary>brain.py _persona_system: brief + style rules + the rotated example lines + the JSON instruction.</summary>
         public static string PersonaSystem(Persona p, IReadOnlyList<string> examples)
         {
             string sys = p.Brief.Replace("{name}", p.Name).Replace("{venue}", p.Venue) + " " + p.StyleRules;
+            if (p.MoodRules != "")
+                sys += " " + p.MoodRules;
             if (examples.Count > 0)
                 sys += "\nThe kind of thing you say (never repeat these):\n- " + string.Join("\n- ", examples);
             sys += "\nAnswer with JSON: {\"say\": \"...\", \"mood\": one of " + string.Join("|", p.Moods) + "}";
             return sys;
         }
 
-        /// <summary>The drink ids the action call may name, and "" (none).</summary>
-        static List<string> DrinkIds()
+        /// <summary>The drink ids the action call may name, or null (none).</summary>
+        static List<object?> DrinkEnum()
         {
-            var l = new List<string> { "" };
+            var l = new List<object?> { null };
             foreach (var d in SmuckoDome.Core.Casino.BarRules.Drinks)
                 l.Add(d.Id);
             return l;
@@ -99,7 +111,7 @@ namespace SmuckoDome.Core.Bartender
             ["properties"] = new GdDict<string, object?>
             {
                 ["action"] = new GdDict<string, object?> { ["enum"] = Enum(p.Actions) },
-                ["drink"] = new GdDict<string, object?> { ["enum"] = Enum(DrinkIds()) },
+                ["drink"] = new GdDict<string, object?> { ["enum"] = DrinkEnum() },
             },
             ["required"] = new List<object?> { "action" },
         };

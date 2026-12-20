@@ -36,16 +36,19 @@ namespace SmuckoDome.Core.Bartender
 
         /// <summary>The one GPU the bartender may use: the discrete one with the most free VRAM (never split across
         /// GPUs). Null when there is none, or only integrated ones and <paramref name="allowIntegrated"/> is false.</summary>
+        /// An integrated GPU is only ever picked when there is no discrete one: its "free VRAM" is system RAM, so it
+        /// usually reports more than the real card (a 9950X3D's iGPU: 24 GB "free" next to an RTX 5080's 14 GB).
         public GpuInfo? BestGpu(bool allowIntegrated = false)
         {
             GpuInfo? best = null;
             foreach (var g in Gpus)
-            {
-                if (g.Integrated && !allowIntegrated)
-                    continue;
+                if (!g.Integrated && (best == null || g.FreeMb > best.FreeMb))
+                    best = g;
+            if (best != null || !allowIntegrated)
+                return best;
+            foreach (var g in Gpus)
                 if (best == null || g.FreeMb > best.FreeMb)
                     best = g;
-            }
             return best;
         }
     }
@@ -102,17 +105,27 @@ namespace SmuckoDome.Core.Bartender
                 string dev = m.Groups[1].Value, name = m.Groups[2].Value;
                 if (dev.StartsWith("CPU", StringComparison.Ordinal) || dev.StartsWith("BLAS", StringComparison.Ordinal) || dev.StartsWith("RPC", StringComparison.Ordinal))
                     continue;
-                string low = name.ToLowerInvariant();
                 list.Add(new GpuInfo
                 {
                     Vendor = VendorFromName(name), Name = name, Device = dev, Source = "llama",
                     TotalMb = long.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture),
                     FreeMb = long.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture),
-                    Integrated = low.Contains("integrated") || low.Contains("uhd graphics") || low.Contains("iris")
-                        || low.Contains("llvmpipe") || (low.Contains("radeon") && low.Contains("graphics") && !low.Contains("rx")),
+                    Integrated = LooksIntegrated(name),
                 });
             }
             return list;
+        }
+
+        static readonly Regex AmdApu = new Regex(@"\(radv (raven|raven2|picasso|renoir|cezanne|lucienne|barcelo|rembrandt|vangogh|mendocino|raphael|raphael_mendocino|phoenix|hawk_point|strix|strix_point|strix_halo|krackan|gfx11\d\d)\b|\bradeon \d{3}m\b");
+
+        /// <summary>An integrated GPU by its device name (llama.cpp lists no device type). Mesa RADV names an APU after
+        /// the CPU ("AMD Ryzen 9 9950X3D 16-Core Processor (RADV RAPHAEL_MENDOCINO)") or "AMD Radeon 780M (RADV PHOENIX)".</summary>
+        public static bool LooksIntegrated(string name)
+        {
+            string low = name.ToLowerInvariant();
+            return low.Contains("integrated") || low.Contains("uhd graphics") || low.Contains("iris") || low.Contains("llvmpipe")
+                || (low.Contains("radeon") && low.Contains("graphics") && !low.Contains("rx"))
+                || low.Contains("processor") || low.Contains("ryzen") || AmdApu.IsMatch(low);
         }
 
         /// <summary><c>vulkaninfo --summary</c>: one block per GPU with deviceType / deviceName / vendorID. No VRAM

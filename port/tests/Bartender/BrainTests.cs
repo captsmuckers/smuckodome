@@ -85,6 +85,10 @@ namespace SmuckoDome.Core.Tests.Bartender
             string t = Prompts.HistoryText(h, 3);
             Assert.AreEqual("\n[earlier] customer said: 'two' -> you did: refuse\n[earlier] customer said: 'three' -> you did: lean_in\n[earlier] customer said: 'four' -> you did: none", t);
             StringAssert.DoesNotContain("PROSE", t);
+            // the line call also sees what she said (no echoing the customer)
+            string ts = Prompts.HistoryText(h, 3, said: true);
+            StringAssert.Contains("'two' -> you did: refuse, you said: 'PROSE2'", ts);
+            StringAssert.DoesNotContain("PROSE1", ts);
         }
 
         [Test]
@@ -161,13 +165,98 @@ namespace SmuckoDome.Core.Tests.Bartender
             var d = (GdDict<string, object?>)GdJson.Parse(llm.Bodies[0])!;
             var en = (List<object?>)Json.Path(d, "response_format", "json_schema", "schema", "properties", "drink", "enum")!;
             CollectionAssert.Contains(en, "suds");
-            CollectionAssert.Contains(en, "");
+            CollectionAssert.Contains(en, null);
             // a drink that isn't on the menu (or none) is ""
             var (b2, llm2) = Make();
             llm2.Action = "pour\", \"drink\": \"mojito";
             Assert.AreEqual("", b2.RespondAsync("V", "a mojito", new BarState { Chips = 9 }, CancellationToken.None).Result.Drink);
             var (b3, _) = Make();
             Assert.AreEqual("", b3.RespondAsync("V", "hi", new BarState(), CancellationToken.None).Result.Drink);
+        }
+
+        [Test]
+        public void LineCallSeesHerOwnLinesAndNeverEchoes()
+        {
+            // (2026-12-20 PC live test: her goodbye repeated the player's previous line in 2/2 runs)
+            var (b, llm) = Make();
+            llm.Action = "slide_drink";
+            llm.Lines.Enqueue(Line("Here. Try not to cry into it."));
+            b.RespondAsync("Vinny", "Another one, same again.", new BarState { Chips = 90, LastOrder = "suds" }, CancellationToken.None).Wait();
+            llm.Action = "none";
+            llm.Lines.Enqueue(Line("Another one, same again. You're welcome."));   // (the echo: retried)
+            llm.Lines.Enqueue(Line("Go home. The stool needs a rest from you.", "bored"));
+            var r = b.RespondAsync("Vinny", "Alright, I'm out. Goodnight, gorgeous.", new BarState { Chips = 90 }, CancellationToken.None).Result;
+            Assert.AreEqual("Go home. The stool needs a rest from you.", r.Say);
+            Assert.AreEqual(1, r.Retries);
+            StringAssert.Contains("you said: 'Here. Try not to cry into it.'", llm.Bodies[llm.Bodies.Count - 1]);
+            StringAssert.DoesNotContain("you said:", llm.Bodies[llm.Bodies.Count - 3], "the action call stays actions only");
+            Assert.AreEqual("eyeroll", r.Mood, "a goodbye gets the eye roll");
+        }
+
+        [Test]
+        public void NameAndAnotherOpenersAreRetriedThenCut()
+        {
+            var (b, llm) = Make();
+            llm.Action = "wipe_glass";
+            llm.Lines.Enqueue(Line("Vinny. Your luck is a rumour."));
+            llm.Lines.Enqueue(Line("Another night, another sob story."));
+            llm.Lines.Enqueue(Line("Your luck is a rumour, darling."));
+            var r = b.RespondAsync("Vinny", "rough night", new BarState { Chips = 50 }, CancellationToken.None).Result;
+            Assert.AreEqual("Your luck is a rumour, darling.", r.Say);
+            Assert.AreEqual(2, r.Retries);
+            var (b2, llm2) = Make();
+            llm2.Action = "wipe_glass";
+            llm2.Lines.Enqueue(Line("Vinny, the dealer is fine. You are the problem."));
+            var r2 = b2.RespondAsync("Vinny", "rough night", new BarState { Chips = 50 }, CancellationToken.None).Result;
+            Assert.AreEqual("The dealer is fine. You are the problem.", r2.Say, "the last try's name opener is cut");
+            Assert.IsTrue(LineText.BadOpener("Vinny? Really.", "Vinny"));
+            Assert.IsFalse(LineText.BadOpener("Vinnyland is closed.", "Vinny"));
+        }
+
+        [Test]
+        public void ComplaintIsNotARefusalAndInsultsSnap()
+        {
+            // (2026-12-20 PC live test: the blackjack complaint was refused 4/4; her mood never left sultry / amused / bored)
+            var (b, llm) = Make();
+            llm.Action = "refuse";
+            llm.Lines.Enqueue(Line("Mm. The dealer cheats for me, darling.", "sultry"));
+            var r = b.RespondAsync("V", "That dealer is cheating, I swear.", new BarState { Chips = 100 }, CancellationToken.None).Result;
+            Assert.AreEqual("wipe_glass", r.Action);
+            StringAssert.Contains("Complaints about the dealers", llm.Bodies[0]);
+            llm.Action = "wipe_glass";
+            llm.Lines.Enqueue(Line("Lousy? Says the man losing to a slot machine.", "sultry"));
+            var r2 = b.RespondAsync("V", "You're a lousy bartender", new BarState { Chips = 100 }, CancellationToken.None).Result;
+            Assert.AreEqual("annoyed", r2.Mood);
+            StringAssert.Contains("Mood: annoyed when they insult you", llm.Bodies[llm.Bodies.Count - 1]);
+            Assert.AreEqual("refuse", BartenderBrain.GuardAction("refuse", "put it on my tab", new BarState { Chips = 100 }, ""));
+            Assert.AreEqual("refuse", BartenderBrain.GuardAction("refuse", "a suds", new BarState { Chips = 3 }, "suds"));
+            Assert.AreEqual("refuse", BartenderBrain.GuardAction("refuse", "hello", new BarState { Chips = 0 }, ""));
+        }
+
+        [Test]
+        public void ChoiceLeftToHerIsAMenuDrinkAndOffMenuOrdersNothing()
+        {
+            var (b, llm) = Make();
+            llm.Action = "pour\", \"drink\": \"grandma";
+            llm.Lines.Enqueue(Line("The strongest I pour. Try not to die on my stool."));
+            var r = b.RespondAsync("V", "what's the strongest thing you pour?", new BarState { Chips = 400 }, CancellationToken.None).Result;
+            Assert.AreEqual("grandma", r.Drink);
+            StringAssert.Contains("'the strongest' is grandma", llm.Bodies[0]);
+            StringAssert.Contains("The drink: THE GRANDMA.", llm.Bodies[1], "the line call knows what she pours");
+            // off the menu: she points at the board and nothing is poured
+            llm.Action = "ask_menu\", \"drink\": \"suds";
+            llm.Lines.Enqueue(Line("We don't do sours. Read the board."));
+            var r2 = b.RespondAsync("V", "A whiskey sour", new BarState { Chips = 400 }, CancellationToken.None).Result;
+            Assert.AreEqual("ask_menu", r2.Action);
+            Assert.AreEqual("", r2.Drink);
+            Assert.AreEqual(-1, SmuckoDome.Core.Casino.BarMenu.Resolve("A whiskey sour", r2.Action, r2.Drink, ""));
+            // the matcher maps the same asks when the AI is off
+            Assert.AreEqual(SmuckoDome.Core.Casino.BarMenu.ById("grandma"), SmuckoDome.Core.Casino.BarMenu.Match("the strongest thing you pour"));
+            Assert.AreEqual(SmuckoDome.Core.Casino.BarMenu.ById("swamp"), SmuckoDome.Core.Casino.BarMenu.Match("surprise me"));
+            // null drink is none
+            llm.Action = "pour\", \"drink\": null, \"x\": \"";
+            llm.Lines.Enqueue(Line("Fine."));
+            Assert.AreEqual("", b.RespondAsync("V", "pour me something", new BarState { Chips = 400 }, CancellationToken.None).Result.Drink);
         }
 
         [Test]

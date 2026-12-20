@@ -32,10 +32,10 @@ model	stt-small	any	any	opt	ggml-small.en.bin	c6138d6d58ecc8322097e0f987c32f1be8
 # ~250 MiB driver context per process); measure them on a real GPU and correct them here (README "What to measure").
 limit	headroom_playing	1536
 limit	headroom_dedicated	512
-limit	vram_llm	3220
+limit	vram_llm	3550
 limit	vram_llm_min	2000
 limit	llm_layers	36
-limit	vram_tts_full	2900
-limit	vram_tts_compact	1780
+limit	vram_tts_full	3000
+limit	vram_tts_compact	1950
 limit	ram_min	6144
 limit	cpu_tts_min_cores	6
