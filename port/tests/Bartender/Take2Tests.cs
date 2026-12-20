@@ -107,14 +107,14 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Action = "lean_in";
             llm.Lines.Enqueue(Line("Mm, flattery. Sweet of you to try."));
             Say(b, "You look stunning tonight.", new BarState { Chips = 100, Tab = 90 });
-            StringAssert.DoesNotContain("spent at the bar", User(llm.Bodies[1]), "a compliment: no tab");
+            StringAssert.DoesNotContain("paid for drinks", User(llm.Bodies[1]), "a compliment: no tab");
             // asking for credit: now it's relevant
             llm.Action = "refuse";
             llm.Lines.Enqueue(Line("Ninety chips spent and you want credit? No."));
             var r = Say(b, "Put the next one on my tab?", new BarState { Chips = 100, Tab = 90 });
             Assert.AreEqual("refuse", r.Action);
             Assert.AreEqual("credit", r.Refusal);
-            StringAssert.Contains("spent at the bar tonight: 90", User(llm.Bodies[3]));
+            StringAssert.Contains("paid for drinks tonight: 90 chips (all paid, nothing owed)", User(llm.Bodies[3]));
         }
 
         [Test]
@@ -219,7 +219,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.AreEqual("moon", r.Drink);
             Assert.AreEqual("Moon Milk, for the sad ones. Sip it.", r.Say);
             Assert.AreEqual(1, r.Retries);
-            StringAssert.Contains("What you do: you pour them Moon Milk (30 chips). Say its name, Moon Milk, and no other drink.", User(llm.Bodies[1]));
+            StringAssert.Contains("What you do: you pour them Moon Milk. Say its name, Moon Milk, and no other drink, with a remark of your own (not its price).", User(llm.Bodies[1]));
             StringAssert.Contains("Not that (you pour Moon Milk, not Swamp Juice)", User(llm.Bodies[2]));
         }
 
@@ -254,7 +254,7 @@ namespace SmuckoDome.Core.Tests.Bartender
 
         // ------------------------------------------------------------------ 11. refusals are decided up front and spoken
 
-        [TestCase(12, false, false, false, "Make me something sad.", "chips", "Moon Milk is 30 chips and they have 12")]
+        [TestCase(12, false, false, false, "Make me something sad.", "chips", "can't afford Moon Milk (30 chips; they have 12)")]
         [TestCase(400, true, false, false, "A Suds please", "cut", "cut them off the booze")]
         [TestCase(400, false, true, false, "The Grandma", "cheat", "no Grandma for cheats")]
         [TestCase(400, false, false, true, "A Suds please", "queued", "their last order is still coming")]
@@ -268,7 +268,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.AreEqual(why, r.Refusal);
             Assert.AreEqual("", r.Drink, "nothing is ordered");
             StringAssert.Contains(does, User(llm.Bodies[1]));
-            Assert.AreEqual(why == "chips", User(llm.Bodies[1]).Contains("spent at the bar tonight: 60"), "the tab only when they can't pay");
+            Assert.AreEqual(why == "chips", User(llm.Bodies[1]).Contains("paid for drinks tonight: 60 chips"), "the tab only when they can't pay");
             Assert.AreEqual(-1, BarMenu.Resolve(text, r.Action, r.Drink, ""));
         }
 
@@ -395,7 +395,7 @@ namespace SmuckoDome.Core.Tests.Bartender
                     Assert.Less(len, third + 60, "history is bounded: 3 turns, her last line only");
             }
             string last = User(llm.Bodies[llm.Bodies.Count - 1]);
-            StringAssert.DoesNotContain("spent at the bar", last, "small talk: no tab");
+            StringAssert.DoesNotContain("paid for drinks", last, "small talk: no tab");
             StringAssert.DoesNotContain("Busy enough", last, "older lines of hers are not in the prompt");
         }
     }

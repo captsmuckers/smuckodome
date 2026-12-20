@@ -232,4 +232,4 @@ EOF
 mv "$CACHE/install.json.tmp" "$CACHE/install.json"
 say "installed tiers: $TIERS -> $CACHE/install.json"
 say "the game server starts and stops the sidecar itself (--bartender=auto|full|compact|prerender|off)"
-case " $TIERS " in *" full "*) say "note: the first start pre-renders her scripted lines; while it runs the full TTS peaks at about 4.7 GB of VRAM (3.0 GB after; measured on an RTX 5080, 2026-12-20)" ;; esac
+case " $TIERS " in *" full "*) say "note: the first start pre-renders her scripted lines; that peaked at about 2.8 GB (LLM) + 2.9 GB (TTS) of VRAM, under the ~4.0 + 3.5 GB she uses in play (measured on an RTX 5080, 2026-12-20)" ;; esac

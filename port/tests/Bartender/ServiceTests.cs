@@ -30,10 +30,10 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             using var d = new TempDir();
             var llm = new FakeLlm();
-            llm.Lines.Enqueue("{\"say\":\"Fine. Your sour, darling.\",\"mood\":\"smirk\"}");
+            llm.Lines.Enqueue("{\"say\":\"Fine. No sours here, darling, read the board.\",\"mood\":\"smirk\"}");
             var s = Make(Rung.Full, llm, new FakeTts(), d.Path);
             var r = s.TalkAsync(new TalkRequest { Player = "V", Text = "sour please", State = new BarState { Chips = 5 } }).Result;
-            Assert.AreEqual("Fine. Your sour, darling.", r.Say);
+            Assert.AreEqual("Fine. No sours here, darling, read the board.", r.Say);
             Assert.AreEqual("", r.Fallback);
             Assert.IsTrue(File.Exists(r.WavPath));
             Assert.AreEqual(1, r.Cues.Count);

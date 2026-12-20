@@ -38,11 +38,11 @@ Models and binaries are never committed and never go in the game zips: the insta
 **1.5 GB of VRAM free for the game** when the host also plays (`headroom_playing`); a dedicated headless server keeps
 512 MB (`headroom_dedicated`, `--dedicated` for the installer). Budget = free VRAM − headroom. It always uses ONE GPU
 (the one with the most free VRAM): llama-server gets `-dev <that device>`, tts-server `--device <that device>`.
-Integrated GPUs are skipped unless a tier is forced, and even then a discrete card always wins (an APU's "free VRAM" is system RAM). Limits measured on an RTX 5080, 2026-12-20: llama 3514 MiB, full TTS 2965 (4716 during the first start's pre-render), compact TTS 1934; re-measured in a 15-line live session (take 2): llama 3738 median / 3992 max (its KV cache grows over a session), full TTS 3498, so the limits are now 4300 and 3800. Speech-to-text always runs on the CPU.
+Integrated GPUs are skipped unless a tier is forced, and even then a discrete card always wins (an APU's "free VRAM" is system RAM). Limits measured on an RTX 5080, 2026-12-20: llama 3514 MiB, full TTS 2965, compact TTS 1934; re-measured in a 15-line live session (take 2): llama 3738 median / 3992 max (its KV cache grows over a session), full TTS 3498, so the limits are now 4300 and 3800. Take 3 (18 lines): llama 3959 median / 3991 max, full TTS 3498 flat; the first start's pre-render (10 lines) peaked lower than that, at llama 2771 / TTS 2916 MiB, so it needs no extra room (an earlier one-off reading of 4716 MiB for the TTS during a pre-render wasn't seen again). Speech-to-text always runs on the CPU.
 
 | Tier / rung | Needs (budget) | LLM (Qwen3-4B-Instruct Q4_K_M) | Voice (Qwen3-TTS Base clone) | STT | Live chat | Planned VRAM |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | ≥ 8100 MiB (≈ 9.6 GB free while playing) | GPU, all layers | 1.7B Q8_0 on the GPU | CPU base.en | yes | ~8.1 GB (first start's pre-render peaks the TTS at ~4.7 GB: ~9 GB) |
+| full | ≥ 8100 MiB (≈ 9.6 GB free while playing) | GPU, all layers | 1.7B Q8_0 on the GPU | CPU base.en | yes | ~7.5 GB in play (llama ~3990 + TTS ~3500 MiB); the first start's pre-render peaks lower (2771 + 2916 MiB) |
 | compact (GPU) | ≥ 6250 MiB | GPU, all layers | 0.6B Q8_0 on the GPU | CPU | yes | ~6.3 GB |
 | compact (CPU voice) | ≥ 4300 MiB, ≥ 6 cores | GPU, all layers | 0.6B Q8_0 on the CPU | CPU | yes | ~4.3 GB |
 | compact (partial) | ≥ 2000 MiB, ≥ 6 cores | GPU, as many layers as fit (rest CPU) | 0.6B Q8_0 on the CPU | CPU | yes | 2.0-4.3 GB |
