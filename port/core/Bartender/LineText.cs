@@ -107,6 +107,105 @@ namespace SmuckoDome.Core.Bartender
                 && !char.IsLetterOrDigit(s[player.Length]);
         }
 
+        static List<string> WordsOf(string s) => new List<string>(Normalize(s).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+
+        /// <summary>One of her own recent lines said again (2026-12-20 PC take 2: line 13 was line 11 word for word, "A Swamp
+        /// Juice, then." opened three lines, and a tail came back): the same words, the same first three words, or any five
+        /// words in a row the same. Returns the line it copies, or null.</summary>
+        public static string? CopiesOwn(string say, IEnumerable<string> own)
+        {
+            var a = WordsOf(say);
+            if (a.Count == 0)
+                return null;
+            foreach (var line in own)
+            {
+                var b = WordsOf(line);
+                if (b.Count == 0)
+                    continue;
+                if (string.Join(" ", a) == string.Join(" ", b))
+                    return line;
+                if (a.Count >= 3 && b.Count >= 3 && a[0] == b[0] && a[1] == b[1] && a[2] == b[2])
+                    return line;
+                var grams = new HashSet<string>();
+                for (int i = 0; i + 5 <= b.Count; i++)
+                    grams.Add(string.Join(" ", b.GetRange(i, 5)));
+                for (int i = 0; i + 5 <= a.Count; i++)
+                    if (grams.Contains(string.Join(" ", a.GetRange(i, 5))))
+                        return line;
+            }
+            return null;
+        }
+
+        static readonly Regex TabWords = new Regex(@"\b(tabs?|owes?|owed|owing|debts?|iou)\b", RegexOptions.IgnoreCase);
+
+        /// <summary>Talks about what they owe or have run up (her tab fixation, 2026-12-20 PC take 2: 10 of 15 lines).</summary>
+        public static bool MentionsTab(string say) => TabWords.IsMatch(say);
+
+        static Regex MoodWords(IEnumerable<string> moods)
+        {
+            var alts = new List<string>();
+            foreach (var m in moods)
+                alts.Add(Regex.Escape(m));
+            alts.Add("eye[ -]?roll");
+            return new Regex(@"\b(" + string.Join("|", alts) + @")\b", RegexOptions.IgnoreCase);
+        }
+
+        /// <summary>A mood label leaked into the line (2026-12-20 PC take 2: "Amused? You're still owing me..."): a mood
+        /// word anywhere in it.</summary>
+        public static bool NamesMood(string say, IEnumerable<string> moods) => MoodWords(moods).IsMatch(say);
+
+        /// <summary>Drops a mood label at the start ("Amused? ...", "Sultry: ...", "(smirk) ...", "Mood: bored. ...") or in
+        /// brackets anywhere; capital first letter.</summary>
+        public static string StripMoodLabel(string say, IEnumerable<string> moods)
+        {
+            var w = MoodWords(moods).ToString();
+            string s = Regex.Replace(say, @"[\(\[]\s*(mood\s*:\s*)?" + w + @"\s*[\)\]]", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"^\s*(mood\s*:\s*)?" + w + @"\s*[.?,:;\-]+\s*", "", RegexOptions.IgnoreCase).Trim();
+            s = Spaces.Replace(s, " ");
+            if (s == "")
+                return say;
+            return char.ToUpperInvariant(s[0]) + s.Substring(1);
+        }
+
+        /// <summary>A regex for a normalised alias in raw text: its words in order, any non-letters between, "grandmas" also
+        /// "grandma's".</summary>
+        static Regex AliasRegex(string alias)
+        {
+            var parts = new List<string>();
+            foreach (var word in alias.Split(' '))
+                parts.Add(word.Length > 2 && word.EndsWith("s", StringComparison.Ordinal)
+                    ? Regex.Escape(word.Substring(0, word.Length - 1)) + "['’]?s" : Regex.Escape(word));
+            return new Regex(@"\b" + string.Join(@"[^A-Za-z0-9]+", parts) + @"\b", RegexOptions.IgnoreCase);
+        }
+
+        /// <summary>
+        /// Her line made to name the drink she really pours (index into BarRules.Drinks; the last try's fix when every try
+        /// named another one): other menu drinks and off-menu drinks become its spoken name, and when it's still not named,
+        /// "Swamp Juice." goes in front.
+        /// </summary>
+        public static string FixDrink(string say, int drink)
+        {
+            string name = SmuckoDome.Core.Casino.BarMenu.Spoken(drink);
+            if (name == "")
+                return say;
+            var wrong = new List<string>();
+            foreach (int d in SmuckoDome.Core.Casino.BarMenu.NamedIn(say))
+                if (d != drink)
+                    foreach (var a in SmuckoDome.Core.Casino.BarMenu.Aliases[d])
+                        if (Array.IndexOf(SmuckoDome.Core.Casino.BarMenu.Choice, a) < 0)
+                            wrong.Add(a);
+            foreach (var a in SmuckoDome.Core.Casino.BarMenu.OffMenu)
+                if (Array.IndexOf(SmuckoDome.Core.Casino.BarMenu.NotDrinkInHerMouth, a) < 0)
+                    wrong.Add(a);
+            wrong.Sort((x, y) => y.Length.CompareTo(x.Length));
+            string s = say;
+            foreach (var a in wrong)
+                s = AliasRegex(a).Replace(s, name);
+            if (!SmuckoDome.Core.Casino.BarMenu.NamedIn(s).Contains(drink))
+                s = char.ToUpperInvariant(name[0]) + name.Substring(1) + ". " + s;
+            return s;
+        }
+
         /// <summary>Drops a leading "Name." / "Name," (the last try's line keeps the rest; capital first letter).</summary>
         public static string StripName(string say, string player)
         {

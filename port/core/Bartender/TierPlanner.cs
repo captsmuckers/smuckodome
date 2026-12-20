@@ -144,7 +144,7 @@ namespace SmuckoDome.Core.Bartender
                 {
                     int layers = PartialLayers(budget);
                     long per = PerLayerMb();
-                    return p with { LlmGpuLayers = layers, LlmModel = LlmId, TtsModel = TtsCompactId, SttModel = SttDefaultId, LiveChat = true, PlannedVramMb = llm - (_m.Limit("llm_layers") - layers) * per };
+                    return p with { LlmGpuLayers = layers, LlmModel = LlmId, TtsModel = TtsCompactId, SttModel = SttDefaultId, LiveChat = true, PlannedVramMb = layers >= _m.Limit("llm_layers") ? llm : 600 + layers * per };   // (as PartialLayers counts: within the budget)
                 }
                 case Rung.CpuLive:
                     return p with { Backend = "cpu", Device = "", GpuName = "", LlmGpuLayers = 0, LlmModel = LlmId, TtsModel = TtsCompactId, SttModel = SttDefaultId, LiveChat = true, PlannedVramMb = 0 };

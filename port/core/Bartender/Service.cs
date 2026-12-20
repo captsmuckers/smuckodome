@@ -55,6 +55,8 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>The menu drink her brain named (a BarRules drink id; "" none). The server orders from it and the words
         /// (Core Casino.BarMenu.Resolve).</summary>
         public string Drink { get; init; } = "";
+        /// <summary>Why she refused ("chips", "cut", "cheat", "queued", "credit"; "" none).</summary>
+        public string Refusal { get; init; } = "";
         public string Heard { get; init; } = "";
         /// <summary>"" = an LLM line; else why a scripted line was used.</summary>
         public string Fallback { get; init; } = "";
@@ -176,7 +178,7 @@ namespace SmuckoDome.Core.Bartender
             timings["total_s"] = Math.Round(total.Elapsed.TotalSeconds, 3);
             return new TalkReply
             {
-                Say = reply.Say, Mood = reply.Mood, Action = reply.Action, Drink = reply.Drink, Heard = text, Fallback = reply.Fallback,
+                Say = reply.Say, Mood = reply.Mood, Action = reply.Action, Drink = reply.Drink, Refusal = reply.Refusal, Heard = text, Fallback = reply.Fallback,
                 WavPath = wavPath, Cues = cues, Timings = timings,
             };
         }
@@ -225,6 +227,20 @@ namespace SmuckoDome.Core.Bartender
             {
                 try { File.Delete(files[i]); } catch (IOException) { }
             }
+        }
+
+        /// <summary>A scripted refusal (persona "refuse_&lt;reason&gt;", else "refuse") with its cached voice: what the server
+        /// says when an order she took fails after all ("chips", "cut", "cheat", "queued"), so no refusal is silent
+        /// (2026-12-20 PC take 2: two orders were refused with no line from her).</summary>
+        public TalkReply Refused(string reason, string heard = "")
+        {
+            var b = _scripted.ForRefusal(reason, "order failed: " + reason);
+            var cached = _cache?.Load(b.Say);
+            return new TalkReply
+            {
+                Say = b.Say, Mood = b.Mood, Action = "refuse", Refusal = reason, Heard = heard, Fallback = b.Fallback,
+                WavPath = cached?.wav ?? "", Cues = cached?.cues ?? new List<MouthCue>(),
+            };
         }
 
         /// <summary>A game-event bark: the text, plus the cached voice line when it has been rendered.</summary>

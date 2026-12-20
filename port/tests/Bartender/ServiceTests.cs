@@ -64,7 +64,8 @@ namespace SmuckoDome.Core.Tests.Bartender
                 var r = s.TalkAsync(new TalkRequest { Player = "V", Text = "put it on my tab", Voice = false }).Result;
                 Assert.AreEqual("refuse", r.Action);
                 StringAssert.StartsWith("llm error", r.Fallback);
-                CollectionAssert.Contains(Repo.Persona().Scripted["refuse"].Lines, r.Say);
+                CollectionAssert.Contains(Repo.Persona().Scripted["refuse_credit"].Lines, r.Say);   // (the reason's own lines)
+                Assert.AreEqual("credit", r.Refusal);
             }
             Assert.IsTrue(s.Governor.ShouldStepDown);
             Assert.AreEqual("llm", s.Governor.Tripped);
@@ -199,7 +200,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             StringAssert.Contains("--model /m/t06.gguf", Args(cpuTts[2]));
             StringAssert.EndsWith("--device CPU", Args(cpuTts[2]));
             var partial = SidecarCommands.Build(Plan(Rung.CompactPartial, "RTX 2060:6144:4200"), Inst(), 12);
-            StringAssert.Contains("-ngl 25 -dev Vulkan0", Args(partial[0]));   // (vram_llm 3550 measured 2026-12-20: fewer layers fit)
+            StringAssert.Contains("-ngl 20 -dev Vulkan0", Args(partial[0]));   // (vram_llm 4300 re-measured 2026-12-20 PC take 2: fewer layers fit)
             var cpu = SidecarCommands.Build(Plan(Rung.CpuLive), Inst(), 12);
             StringAssert.Contains("-ngl 0 -dev none -t 6", Args(cpu[0]));
             StringAssert.EndsWith("--device CPU", Args(cpu[2]));

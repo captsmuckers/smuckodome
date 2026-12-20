@@ -41,12 +41,14 @@ namespace SmuckoDome.Core.Tests.Bartender
         }
 
         [Test]
-        public void EightGbFreeIsFullWhenPlaying()
+        public void TenGbFreeIsFullWhenPlaying()
         {
-            // (limits measured 2026-12-20: full plans 6550 MiB, so an 8 GB card needs nearly all of it free beside the game)
-            Assert.AreEqual(Rung.Full, P().Plan(Gpu("Radeon RX 7600:8176:8100"), TierRequest.Auto, false).Rung);
-            // a little less and the 1.7B voice no longer fits beside the game
-            Assert.AreEqual(Rung.CompactGpu, P().Plan(Gpu("Radeon RX 7600:8176:7100"), TierRequest.Auto, false).Rung);
+            // (limits re-measured 2026-12-20 PC take 2: full plans 4300 + 3800 MiB, so it needs ~9.6 GB free beside the game)
+            Assert.AreEqual(Rung.Full, P().Plan(Gpu("RTX 3080:12288:9700"), TierRequest.Auto, false).Rung);
+            // an 8 GB card beside the game: the small voice
+            Assert.AreEqual(Rung.CompactGpu, P().Plan(Gpu("Radeon RX 7600:8176:8100"), TierRequest.Auto, false).Rung);
+            // a little less and only the LLM fits on the GPU
+            Assert.AreEqual(Rung.CompactCpuTts, P().Plan(Gpu("Radeon RX 7600:8176:7100"), TierRequest.Auto, false).Rung);
         }
 
         [Test]
@@ -64,19 +66,20 @@ namespace SmuckoDome.Core.Tests.Bartender
         }
 
         [Test]
-        public void Rtx2060DedicatedFitsBothOnTheGpu()
+        public void Rtx2060DedicatedRunsTheLlmOnTheGpu()
         {
             var plan = P().Plan(Gpu("NVIDIA GeForce RTX 2060:6144:6050"), TierRequest.Auto, true);
-            Assert.AreEqual(Rung.CompactGpu, plan.Rung);
+            Assert.AreEqual(Rung.CompactCpuTts, plan.Rung);
             Assert.AreEqual(6050 - 512, plan.BudgetMb);
+            Assert.AreEqual(Rung.CompactGpu, P().Plan(Gpu("Radeon RX 7600:8176:8100"), TierRequest.Auto, true).Rung);
         }
 
         [Test]
         public void FewCoresSkipTheCpuTtsRungs()
         {
             // budget for the LLM alone, but too few cores to run TTS on the CPU beside it
-            Assert.AreEqual(Rung.CompactCpuTts, P().Plan(Gpu("RTX 3060:12288:5200", 8), TierRequest.Auto, false).Rung);
-            Assert.AreEqual(Rung.Prerender, P().Plan(Gpu("RTX 3060:12288:5200", 4), TierRequest.Auto, false).Rung);
+            Assert.AreEqual(Rung.CompactCpuTts, P().Plan(Gpu("RTX 3060:12288:6000", 8), TierRequest.Auto, false).Rung);
+            Assert.AreEqual(Rung.Prerender, P().Plan(Gpu("RTX 3060:12288:6000", 4), TierRequest.Auto, false).Rung);
         }
 
         [Test]
