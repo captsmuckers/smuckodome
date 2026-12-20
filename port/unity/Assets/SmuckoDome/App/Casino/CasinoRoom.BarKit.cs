@@ -27,7 +27,7 @@ namespace SmuckoDome.App.Lobby
         public const float KitFaceCustomers = -90f, KitFaceStaff = 90f;
 
         /// <summary>Empty transforms "lilith_&lt;name&gt;" behind the counter (her feet, her facing as forward): home (where
-        /// drinks go out), taps, shelf (the back bar), glasses, wipe / wipe2 (along the counter), spot_k (behind each drink
+        /// drinks go out), taps, shelf (the back bar), glasses, register, wipe / wipe2 (along the counter), spot_k (behind each drink
         /// button, facing its customer).</summary>
         public static void LilithPoints(Transform m)
         {
@@ -39,11 +39,8 @@ namespace SmuckoDome.App.Lobby
                 g.rotation = Quaternion.LookRotation(face.ToUnity(), Vector3.up);
             }
             var cust = new Vec3(-1, 0, 0);
-            var back = new Vec3(1, 0, 0);
-            P("home", LilithX, 2.0f, cust);
-            P("taps", 12.4f, 2.95f, cust);
-            P("shelf", 14.0f, 1.2f, back);
-            P("glasses", 14.0f, 4.9f, back);
+            foreach (var st in BarTable.Stations)   // (home, taps, shelf, glasses, register: the server plans her walks between them)
+                P(st.Name, st.X, st.Z, st.Face);
             P("wipe", 12.4f, 0.4f, cust);
             P("wipe2", 12.4f, 4.4f, cust);
             for (int k = 0; k < BarTable.RailCount; k++)

@@ -22,8 +22,9 @@ namespace SmuckoDome.App.Lobby
     /// - The DRINK RAIL: a slanted ledge along the counter front with a button per drink (price on it), two LEDs (your own
     ///   buzz and tab) and the BELL (a round of SUDS for everyone at the counter, paid by the ringer); a short corner rail on
     ///   the counter's north return (its stools). Refusals (cut off, no chips, Grandma's punch) flash on the LEDs.
-    /// - Earl slides the mug down the slick counter (CasinoRoom's bar top: friction 0.05) to you; now and then it flies off
-    ///   the end (paid for: he pours another, free, and slides it gently). Pick it up ({grab}), {use} = a sip (3 a mug).
+    /// - Lilith makes each order in turn (BarTable.Serve.cs: station, pour, carry, 4-6 s) and slides it the last bit along
+    ///   the slick counter (CasinoRoom's bar top: friction 0.05) to you; now and then it flies off the end (paid for: she
+    ///   makes another, free, and slides it gently). Pick it up ({grab}), {use} = a sip (3 a mug).
     ///   Scratchers: only the buyer picks one up and scratches it ({use} x3); a win pays like a table (the win effect).
     /// - Buzz (0..100): TIPSY 20 / BUZZED 45 / WASTED 70 / LEGLESS 90 (you pass out 8 s, wake at 60, cut off 60 s). It wears
     ///   off 1 per 4 s; water and coffee speed that up. Movement through PlayerBody.Mods (sway, lag, grip, upright, turn,
@@ -37,16 +38,18 @@ namespace SmuckoDome.App.Lobby
     /// The rail's labels, the mugs' and cards' floating text, the drunk marks over heads and the LED drawing are the client
     /// view (PC); the state is here.
     /// </summary>
-    public sealed class BarTable : CasinoTable
+    public sealed partial class BarTable : CasinoTable
     {
         public const string Tid = "bar";
         public override string Id => Tid;
         static readonly object[] Rail = { "led", 0, 1, 2, 3, 4, 5, "led", 6, 7, 8, 9, 10, "bell" };
         static readonly object[] Rail2 = { "led", 0, 1, 7, 8 };
         public const float RailZ0 = -0.95f, RailGap = 0.46f, RailTilt = 35f, RailD = 0.3f, Rail2X0 = 11.75f, EarlZ = 2.0f;
-        public const double Shout = 0.15, ServeGap = 0.9, SlideSpeed = 3.4, TripRate = 0.15, GrabMiss = 0.2, Whiff = 0.35, Haymaker = 0.5,
+        public const double Shout = 0.15, SlideSpeed = 3.4, TripRate = 0.15, GrabMiss = 0.2, Whiff = 0.35, Haymaker = 0.5,
             ToastR = 3.0, ToastWindow = 2.0;
         public const int MaxMugs = 4;
+        /// <summary>How often a slide goes wild (labs that time serves set 0).</summary>
+        public float WildChance = 0.08f;
         static readonly Rgba[] DrinkCol =
         {
             new Rgba(1.0f, 0.78f, 0.25f), new Rgba(1.0f, 0.86f, 0.42f), new Rgba(1.0f, 0.95f, 0.6f), new Rgba(0.35f, 1.0f, 0.3f), new Rgba(1.0f, 0.25f, 0.1f),
@@ -90,7 +93,7 @@ namespace SmuckoDome.App.Lobby
         public readonly GdDict<int, int> Hiccups = new GdDict<int, int>();
         /// <summary>The orders: cut off, cheats, the queue, the tab (Core).</summary>
         public readonly BarOrders O = new BarOrders();
-        double _serveT, _now, _syncT;
+        double _now, _syncT;
         public readonly GdDict<int, Mug> Mugs = new GdDict<int, Mug>();
         public readonly GdDict<int, ScratchCard> Cards = new GdDict<int, ScratchCard>();
         readonly List<(int Pid, double T, Vec3 Pos, Mug M)> _sips = new List<(int, double, Vec3, Mug)>();
@@ -307,7 +310,7 @@ namespace SmuckoDome.App.Lobby
             {
                 int i = B.DrinkOf(bid);
                 if (Order(pid, i) == "")
-                    Flash(pid, "POURING\n" + B.Drinks[i].Name, new Rgba(0.5f, 1, 0.45f), 2.0);
+                    Flash(pid, "ORDERED\n" + B.Drinks[i].Name, new Rgba(0.5f, 1, 0.45f), 1.5);
             }
         }
 
@@ -340,45 +343,22 @@ namespace SmuckoDome.App.Lobby
         public static Action<string, int>? Voice;
         void VoiceLine(string id, int pid) => Voice?.Invoke(id, pid);
 
-        /// <summary>bar.gd:443-479 _serve: Earl slides the next order down the counter to its buyer.</summary>
-        void Serve()
+        /// <summary>bar.gd:443-479 _serve, at the end of Lilith's routine (BarTable.Serve.cs): the drink leaves her hand at
+        /// the buyer's spot and slides the last bit along the counter to them (a scratcher too). Now and then it flies off the
+        /// end instead (paid for: she makes another, free, and slides it gently).</summary>
+        void Release(Making mk)
         {
-            bool calm = false;
-            int pid, di;
-            if (_calm.Count > 0)
-            {
-                (pid, di, calm) = _calm[0];
-                _calm.RemoveAt(0);
-            }
-            else if (O.Queue.Count > 0)
-            {
-                (pid, di) = O.Queue[0];
-                O.Queue.RemoveAt(0);
-            }
-            else
-                return;
+            int pid = mk.Pid, di = mk.Drink;
             var p = Casino.PlayerOf(pid);
             if (p == null)
-                return;
+                return;   // (gone: the drink goes back under the counter)
             var d = B.Drinks[di];
-            float tz = Math.Clamp(p.Position.Z - L.C.Z, CasinoRoom.BarZ0 + 0.3f, CasinoRoom.BarZ1 - 0.3f);
-            bool wild = _rng.Randf() < 0.08f && !calm;   // Earl is having a day (never twice for one order)
-            var from = L.At(new Vec3(CasinoRoom.BarX - 0.1f, CasinoRoom.BarH + 0.16f, EarlZ));
-            float dir = Math.Sign(tz - EarlZ);
-            if (dir == 0f)
-                dir = 1f;
-            if (Math.Abs(tz - EarlZ) < 0.6f)
-                from.Z = L.C.Z + tz - dir * 0.6f;
-            var pd = p.Position - L.C;
-            if (pd.Z < CasinoRoom.BarZ0 && pd.X > CasinoRoom.BarX - 0.2f)
-            {
-                // (at the counter's north return: set on the return's far edge, slid across to you)
-                tz = CasinoRoom.BarZ0 + 0.2f;
-                dir = -1f;
-                from = L.At(new Vec3(Math.Clamp(pd.X, CasinoRoom.BarX + CasinoRoom.BarD * 0.5f + 0.25f, CasinoRoom.RetX1 - 0.25f), CasinoRoom.BarH + 0.16f, CasinoRoom.BarZ0 + 0.62f));
-            }
+            float tz = mk.Tz, dir = mk.Dir;
+            bool wild = _rng.Randf() < WildChance && !mk.Calm;   // Lilith is having a night (never twice for one order)
+            var from = mk.Ret
+                ? L.At(new Vec3(mk.SpotX, CasinoRoom.BarH + 0.16f, CasinoRoom.BarZ0 + 0.62f))
+                : L.At(new Vec3(CasinoRoom.BarX - 0.1f, CasinoRoom.BarH + 0.16f, mk.SpotZ));
             Served++;
-            Bcast("_c_serve", (double)(from.Z - L.C.Z), (double)tz, (long)di);   // (the bartender's show: she pushes it off)
             if (d.Card)
             {
                 SpawnCard(pid, from + new Vec3(0, 0.02f, 0), dir, tz);
@@ -387,7 +367,7 @@ namespace SmuckoDome.App.Lobby
             var e = Casino.SpawnProp(from, MugData(di));
             double b = d.Buzz;
             if (b < 0.0)
-                b = _rng.RandfRange(5.0f, 30.0f);   // swamp juice: Earl's mystery recipe
+                b = _rng.RandfRange(5.0f, 30.0f);   // swamp juice: her mystery recipe
             Mugs[e.Eid] = new Mug { D = di, Sips = B.Sips, B = b / B.Sips, By = pid, Slide = tz, Wild = wild, Dir = dir };
             e.Meta["state"] = 0L;
             e.Meta["last_toucher"] = (long)pid;
@@ -567,12 +547,7 @@ namespace SmuckoDome.App.Lobby
         public override void Tick(double dt)
         {
             _now += dt;
-            _serveT -= dt;
-            if (_serveT <= 0.0 && (O.Queue.Count > 0 || _calm.Count > 0))
-            {
-                _serveT = B.Drinks.Length > 0 ? ServeGap : 0.0;
-                Serve();
-            }
+            TickServe();
             foreach (var p in Casino.Mode.Players())
                 TickPlayer(p, dt);
             TickMugs(dt);
@@ -1000,6 +975,12 @@ namespace SmuckoDome.App.Lobby
                 d["cut"] = (long)Math.Ceiling(O.Cut[pid]);
             if (p is PlayerBody pb && pb.GrabTarget is IEntity h && h.Valid && Mugs.TryGetValue(h.Eid, out var mg))
                 d["mug"] = Cards.ContainsKey(h.Eid) ? 2L : (mg.Sips > 0 ? 1L : 3L);
+            var (od, ahead) = OrderOf(pid);
+            if (od >= 0)
+            {
+                d["ord"] = (long)od;      // my drink, waiting or being made (the rail's order light)
+                d["ahead"] = (long)ahead; // 0 = she's making it now
+            }
             return d;
         }
 
@@ -1045,6 +1026,8 @@ namespace SmuckoDome.App.Lobby
             ToPeerMsg(pid, "_c_buzz", _sentAll);
             foreach (var kv in Cards)
                 ToPeerMsg(pid, "_c_card", (long)kv.Key, B.CardText(kv.Value.Syms, kv.Value.Shown));
+            if (_making != null)
+                ToPeerMsg(pid, "_c_make", MakeArgs(_making, _now - _making.T0));   // (a joiner sees her mid-routine)
         }
 
         /// <summary>Client: everyone's [buzz, flags] (pid -&gt; ...), my own bar state, the scratchers' text (eid -&gt; text).</summary>
@@ -1079,9 +1062,8 @@ namespace SmuckoDome.App.Lobby
                         Casino.MyMug = (int)I(me.Get("mug", 0L));
                     }
                     break;
-                case "_c_serve":
-                    // Lilith (Game/Entities/Lilith.cs, the licensed bartender; null without her) slides it down to its buyer
-                    Lilith.Current?.Serve((float)GdVar.Float(a[0]), (float)GdVar.Float(a[1]), B.Drinks[(int)I(a[2])].Id);
+                case "_c_make":
+                    OnMake(a);   // (BarTable.Serve.cs: Lilith's routine for one order, the same legs on every client)
                     break;
                 case "_c_card":
                 {
@@ -1109,6 +1091,7 @@ namespace SmuckoDome.App.Lobby
         public override void ClientTick(double dt)
         {
             DrawTags();
+            OrderLight();
             if (Leds.Count == 0)
                 return;
             double b = Casino.MyBuzz;
@@ -1121,6 +1104,15 @@ namespace SmuckoDome.App.Lobby
             {
                 txt = "CUT OFF " + cut + "\nTAB " + ChipsRules.Fmt(tab);
                 col = new Rgba(1, 0.4f, 0.35f);
+            }
+            else if (MyBar.ContainsKey("ord"))
+            {
+                // (my order on the rail's LEDs while it's in the works: diegetic, no screen text)
+                int od = (int)I(MyBar.Get("ord", 0L));
+                long ahead = I(MyBar.Get("ahead", 0L));
+                string nm = od >= 0 && od < B.Drinks.Length ? B.Drinks[od].Name : "DRINK";
+                txt = (ahead == 0 ? "LILITH IS MAKING\n" : ahead + " AHEAD OF\n") + nm;
+                col = new Rgba(1f, 0.72f, 0.45f);
             }
             foreach (var lk in Leds)
             {

@@ -184,7 +184,7 @@ namespace SmuckoDome.Tests.PlayMode
                         m["stool_order"] = Bpt(c, 1, "bar", "d0");
                         s.Next(lab);
                     }
-                    else if (s.Ph == 2 && s.Since(lab) > 3.5)
+                    else if (s.Ph == 2 && s.Since(lab) > 5.5)   // (Lilith makes it: 4-6 s, BarRules.ServePlan)
                     {
                         IEntity? best = null;
                         foreach (var kv in bar.Mugs)

@@ -181,10 +181,21 @@ namespace SmuckoDome.Game.Entities
         // ---- working the bar: named points (empty transforms "lilith_<name>" the bar builds: home, taps, shelf, glasses,
         // wipe, spot_<k>), a short queue of steps, chores while nobody orders, and Serve when a drink goes out
         readonly Dictionary<string, Transform> _pts = new Dictionary<string, Transform>(StringComparer.Ordinal);
-        readonly List<(string kind, string arg, float dur, Transform? at)> _steps = new List<(string, string, float, Transform?)>();
-        float _stepEnd, _nextChore = 8f, _speed = 1.1f;
+        /// <summary>One step of her work: walk to / face a point (pos, forward), an action, a wait, a prop in hand. Until
+        /// (her clock, -1 = none) is a deadline: a walk speeds up to make it, a step whose deadline has passed is skipped
+        /// (a walk snaps there) so a late-joining client catches up with the server's timing.</summary>
+        sealed class WorkStep
+        {
+            public string Kind = "", Arg = "";
+            public float Dur, Until = -1f;
+            public Vector3 Pos, Fwd;
+        }
+        readonly List<WorkStep> _steps = new List<WorkStep>();
+        /// <summary>Things at a time on her clock (the drink leaving her hand).</summary>
+        readonly List<(float at, Action act)> _at = new List<(float, Action)>();
+        float _stepEnd, _nextChore = 8f;
         bool _stepStarted;
-        public const float WalkSpeed = 1.1f, HurrySpeed = 1.8f;
+        public const float WalkSpeed = 1.1f;
 
         /// <summary>The points she works between (children of root named "lilith_*"); chores start when there are some.</summary>
         public void UsePoints(Transform root)
@@ -195,21 +206,82 @@ namespace SmuckoDome.Game.Entities
                     _pts[t.name.Substring(7)] = t;
         }
 
-        /// <summary>A drink went out from the counter (BarTable's serve): back at the taps if she's away, then she pushes
-        /// it off toward customer (its buyer's spot, world).</summary>
-        public void Serve(float fromZ, float toZ, string drink)
+        /// <summary>One order's routine as the server timed it (BarTable.Serve.cs, Core BarRules.ServePlan): seconds per
+        /// leg from its start; Elapsed = how much of it had already happened when this client heard of it.</summary>
+        public struct ServeSpec
+        {
+            /// <summary>The station point (taps, shelf, glasses, register).</summary>
+            public string Station;
+            /// <summary>Her spot behind the counter at the buyer (world) and the way she faces there.</summary>
+            public Vector3 Spot, SpotFace;
+            public float Go, Work, Carry, Slide, Release, Elapsed;
+            /// <summary>The glass she carries over ("" none).</summary>
+            public string Hold;
+        }
+
+        /// <summary>The serve on this client: her clock when it started, and its end (labs).</summary>
+        public float ServeStart = -1f, ServeEnd = -1f;
+        public bool Serving => ServeEnd > 0f && _t < ServeEnd;
+        /// <summary>Saying a line now (LilithVoice).</summary>
+        public bool Speaking { get; private set; }
+        /// <summary>Her own clock (seconds since she appeared).</summary>
+        public float Clock => _t;
+
+        /// <summary>One order: to the station, make it, carry it to the buyer's spot, slide it along the counter. Every leg
+        /// ends on the server's schedule (walks speed up or slow down to make it); then back home after a moment.</summary>
+        public void ServeRoutine(ServeSpec s)
         {
             _steps.Clear();
+            _at.Clear();
             _stepStarted = false;
             Prop(null);
-            if (_pts.TryGetValue("home", out var home) && (home.position - transform.position).sqrMagnitude > 0.36f)
-                _steps.Add(("walk", "hurry", 0f, home));
-            if (_pts.TryGetValue("home", out home))
-                _steps.Add(("face", "", 0.25f, home));
-            _steps.Add(("act", "slide_drink", 1.3f, null));
-            _steps.Add(("wait", "", 0.6f, null));
-            _nextChore = _t + R(6f, 12f);
+            float t0 = _t - Mathf.Max(0f, s.Elapsed);
+            float tGo = t0 + s.Go, tWork = tGo + s.Work, tCarry = tWork + s.Carry, tEnd = tCarry + s.Slide;
+            ServeStart = t0;
+            ServeEnd = tEnd;
+            float turn = Mathf.Min(0.3f, s.Go * 0.4f);
+            if (_pts.TryGetValue(s.Station, out var st))
+            {
+                Add("walk", "", 0f, st.position, st.forward, tGo - turn);
+                Add("face", "", 0f, st.position, st.forward, tGo);
+            }
+            else
+                Add("wait", "", 0f, default, default, tGo);
+            switch (s.Station)
+            {
+                case "taps":
+                    Add("act", "pull_beer", s.Work, default, default, tWork);
+                    break;
+                case "shelf":
+                    Add("act", "pick_bottle", s.Work * 0.4f, default, default, tGo + s.Work * 0.4f);
+                    Add("act", "pour", s.Work * 0.6f, default, default, tWork);
+                    break;
+                case "glasses":
+                    Add("act", "pick_glass", s.Work, default, default, tWork);
+                    break;
+                default:
+                    Add("act", "pick_up", s.Work, default, default, tWork);
+                    break;
+            }
+            Add("hold", s.Hold ?? "", 0f, default, default, tWork + 0.05f);
+            float cturn = Mathf.Min(0.3f, s.Carry * 0.4f);
+            Add("walk", "", 0f, s.Spot, s.SpotFace, tCarry - cturn);
+            Add("face", "", 0f, s.Spot, s.SpotFace, tCarry);
+            Add("act", "slide_drink", s.Slide + 0.6f, default, default, tEnd);
+            _at.Add((t0 + s.Release, () => Prop(null)));   // (the server spawns the real drink now)
+            Add("wait", "", 1.0f, default, default, -1f);
+            if (_pts.TryGetValue("home", out var home))
+            {
+                Add("walk", "", 0f, home.position, home.forward, -1f);
+                Add("face", "", 0.3f, home.position, home.forward, -1f);
+            }
+            _nextChore = tEnd + R(6f, 12f);
         }
+
+        void Add(string kind, string arg, float dur, Vector3 pos, Vector3 fwd, float until)
+            => _steps.Add(new WorkStep { Kind = kind, Arg = arg, Dur = dur, Pos = pos, Fwd = fwd, Until = until });
+
+        void Go(Transform at, string kind, float dur = 0f, string arg = "") => Add(kind, arg, dur, at.position, at.forward, -1f);
 
         /// <summary>A chore while nobody's ordering: fetch a bottle and pour, grab a glass, wipe the counter, pull a beer.</summary>
         void Chore()
@@ -217,61 +289,82 @@ namespace SmuckoDome.Game.Entities
             if (!_pts.TryGetValue("home", out var home))
                 return;
             int k = _rng.Next(4);
-            void Go(string pt, params (string act, float dur)[] acts)
+            void To(string pt, params (string act, float dur)[] acts)
             {
                 if (!_pts.TryGetValue(pt, out var at))
                     return;
-                _steps.Add(("walk", "", 0f, at));
-                _steps.Add(("face", "", 0.3f, at));
+                Go(at, "walk");
+                Go(at, "face", 0.3f);
                 foreach (var (act, dur) in acts)
-                    _steps.Add(("act", act, dur, null));
+                    Add("act", act, dur, default, default, -1f);
             }
             switch (k)
             {
                 case 0:
-                    Go("shelf", ("pick_bottle", 1.6f));
-                    Go("taps", ("pour", 3.5f));
+                    To("shelf", ("pick_bottle", 1.6f));
+                    To("taps", ("pour", 3.5f));
                     break;
                 case 1:
-                    Go("glasses", ("pick_glass", 1.6f));
+                    To("glasses", ("pick_glass", 1.6f));
                     break;
                 case 2:
-                    Go(_rng.Next(2) == 0 ? "wipe" : "wipe2", ("wipe", 4.0f));
+                    To(_rng.Next(2) == 0 ? "wipe" : "wipe2", ("wipe", 4.0f));
                     break;
                 default:
-                    Go("taps", ("pull_beer", 3.0f));
+                    To("taps", ("pull_beer", 3.0f));
                     break;
             }
-            _steps.Add(("prop", "", 0f, null));
-            _steps.Add(("walk", "", 0f, home));
-            _steps.Add(("face", "", 0.3f, home));
+            Add("prop", "", 0f, default, default, -1f);
+            Go(home, "walk");
+            Go(home, "face", 0.3f);
         }
 
         /// <summary>Runs the steps: walk (the walk clip, root motion off: the holder moves), face (turn to the point's
-        /// forward), act (a one-shot), wait, prop (put down what she holds).</summary>
+        /// forward), act (a one-shot), wait, hold (a glass in hand), prop (put down what she holds). Deadlines
+        /// (<see cref="WorkStep.Until"/>) pace walks and skip what's already past.</summary>
         void Work(float dt)
         {
+            for (int i = _at.Count - 1; i >= 0; i--)
+                if (_t >= _at[i].at)
+                {
+                    var a = _at[i].act;
+                    _at.RemoveAt(i);
+                    a();
+                }
             if (_steps.Count == 0)
             {
-                if (_pts.Count > 0 && _t >= _nextChore && _oneShot == "")
+                if (_pts.Count > 0 && _t >= _nextChore && _oneShot == "" && !Speaking)
                 {
                     _nextChore = _t + R(10f, 20f);
                     Chore();
                 }
                 return;
             }
-            var (kind, arg, dur, at) = _steps[0];
+            var st = _steps[0];
+            bool late = st.Until >= 0f && _t >= st.Until;
             if (!_stepStarted)
             {
                 _stepStarted = true;
-                _stepEnd = _t + dur;
-                if (kind == "act")
-                    Play(arg, dur);
-                else if (kind == "prop")
-                    Prop(null);
-                else if (kind == "walk")
+                _stepEnd = st.Until >= 0f ? st.Until : _t + st.Dur;
+                if (late)
                 {
-                    _speed = arg == "hurry" ? HurrySpeed : WalkSpeed;
+                    // (already past on the server's clock: a walk lands there, the rest is skipped)
+                    if (st.Kind == "walk" || st.Kind == "face")
+                        Snap(st);
+                    else if (st.Kind == "hold")
+                        Prop(st.Arg == "" ? null : st.Arg);
+                    _steps.RemoveAt(0);
+                    _stepStarted = false;
+                    return;
+                }
+                if (st.Kind == "act")
+                    Play(st.Arg, st.Until >= 0f ? st.Until - _t : st.Dur);
+                else if (st.Kind == "prop")
+                    Prop(null);
+                else if (st.Kind == "hold")
+                    Prop(st.Arg == "" ? null : st.Arg);
+                else if (st.Kind == "walk")
+                {
                     if (_len.ContainsKey("Female Walk"))
                         _anim!.CrossFadeInFixedTime("Female Walk", 0.25f);
                     _oneShot = "Female Walk";
@@ -279,15 +372,18 @@ namespace SmuckoDome.Game.Entities
                 }
             }
             bool done;
-            switch (kind)
+            switch (st.Kind)
             {
                 case "walk":
                 {
-                    var to = at!.position;
+                    var to = st.Pos;
                     to.y = transform.position.y;
                     var d = to - transform.position;
-                    float step = _speed * transform.lossyScale.y * dt;
-                    if (d.magnitude <= step)
+                    float speed = WalkSpeed * transform.lossyScale.y;
+                    if (st.Until >= 0f)
+                        speed = Mathf.Clamp(d.magnitude / Mathf.Max(0.05f, st.Until - _t), 0.3f, 4.5f);   // (make the server's deadline)
+                    float step = speed * dt;
+                    if (d.magnitude <= step || late)
                     {
                         transform.position = to;
                         done = true;
@@ -309,15 +405,22 @@ namespace SmuckoDome.Game.Entities
                 }
                 case "face":
                 {
-                    var f = at!.forward;
+                    var f = st.Fwd;
                     f.y = 0f;
                     var want = Quaternion.LookRotation(f.normalized, Vector3.up);
-                    transform.rotation = Quaternion.RotateTowards(transform.rotation, want, 360f * dt);
-                    done = Quaternion.Angle(transform.rotation, want) < 2f || _t >= _stepEnd + 0.6f;
+                    float rate = st.Until >= 0f ? Mathf.Max(360f, Quaternion.Angle(transform.rotation, want) / Mathf.Max(0.05f, st.Until - _t)) : 360f;
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, want, rate * dt);
+                    done = Quaternion.Angle(transform.rotation, want) < 2f || _t >= _stepEnd + (st.Until >= 0f ? 0f : 0.6f);
+                    if (done && st.Until >= 0f)
+                        transform.rotation = want;
                     break;
                 }
                 case "act":
-                    done = _oneShot == "" || _t >= _stepEnd;
+                    done = st.Until >= 0f ? _t >= st.Until : (_oneShot == "" || _t >= _stepEnd);
+                    break;
+                case "hold":
+                case "prop":
+                    done = true;
                     break;
                 default:
                     done = _t >= _stepEnd;
@@ -327,6 +430,23 @@ namespace SmuckoDome.Game.Entities
             {
                 _steps.RemoveAt(0);
                 _stepStarted = false;
+            }
+        }
+
+        void Snap(WorkStep st)
+        {
+            var to = st.Pos;
+            to.y = transform.position.y;
+            transform.position = to;
+            var f = st.Fwd;
+            f.y = 0f;
+            if (f.sqrMagnitude > 1e-4f)
+                transform.rotation = Quaternion.LookRotation(f.normalized, Vector3.up);
+            if (_oneShot == "Female Walk")
+            {
+                _oneShot = "";
+                _oneShotEnd = 0f;
+                _nextIdle = _t;
             }
         }
 

@@ -41,7 +41,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// over 15 s with the jitters' voice; LEGLESS passes you out 8 s, you wake at 60, cut off: a beer refused, water fine.
         /// (Godot's screen-effects and hangover parts are the vision card's and the next match's: not here.)</summary>
         [UnityTest]
-        public IEnumerator Drunk() => Run("drunk", 50, (lab, gs, y, me) =>
+        public IEnumerator Drunk() => Run("drunk", 53, (lab, gs, y, me) =>
         {
             var c = y.Casino;
             if (c == null)
@@ -54,12 +54,15 @@ namespace SmuckoDome.Tests.PlayMode
                 bar.LabSeed(5);
                 y.Respawn(me, BarTable.DrinkSpot(0) + new Vec3(0, 1.0f, 0));
                 me.Facing = Vec3.UnitX;
+                bar.WildChance = 0f;
             }
             else if (lab.At(0.6))
                 m["order_press"] = Bpt(c, 1, "bar", "d0");
             else if (lab.At(0.7))
                 m["chips_after_order"] = c.ChipsOf(1);
             else if (lab.At(3.0))
+                m["making_not_yet"] = bar.MakingNow != null && bar.MakingNow.Pid == 1 && bar.Served == 0;   // (Lilith is still making it)
+            else if (lab.At(6.0))
             {
                 IEntity? best = null;
                 foreach (var id in bar.Mugs.Keys())
@@ -73,9 +76,9 @@ namespace SmuckoDome.Tests.PlayMode
                     m["_mug"] = best;
                 }
             }
-            else if (lab.At(3.2) || lab.At(3.4) || lab.At(3.6))
+            else if (lab.At(6.2) || lab.At(6.4) || lab.At(6.6))
                 gs.Inputs[1] = new SmuckoDome.Core.Net.InputFrame { Held = SmuckoDome.Core.Net.Buttons.Use, Aim = me.Aim, CamOrigin = GdVec.Inf };   // a sip ({use})
-            else if (lab.At(3.8))
+            else if (lab.At(6.8))
             {
                 m["buzz_one_mug"] = Math.Round(bar.BuzzOf(1), 2);
                 m["mug_empty"] = m.TryGetValue("_mug", out var mo) && mo is IEntity me0 && bar.Mugs.TryGetValue(me0.Eid, out var mg) && mg.Sips == 0;
@@ -96,13 +99,13 @@ namespace SmuckoDome.Tests.PlayMode
                 m["mods_ok"] = modsOk;
                 bar.Buzz[1] = 50.0;
             }
-            else if (lab.At(9.8))
+            else if (lab.At(12.8))
             {
                 m["decay_6s"] = Math.Round(50.0 - bar.BuzzOf(1), 2);   // expect 1.5
                 bar.Buzz[1] = 50.0;
                 DrinkAll(bar, me, 7);   // water: -20 over 10 s
             }
-            else if (lab.At(19.9))
+            else if (lab.At(22.9))
             {
                 m["water_10s"] = Math.Round(50.0 - bar.BuzzOf(1), 2);   // expect 20 + 2.5
                 m["water_cures"] = bar.NoHic.ContainsKey(1);
@@ -110,7 +113,7 @@ namespace SmuckoDome.Tests.PlayMode
                 DrinkAll(bar, me, 8);   // coffee: -40 over 15 s, jitters
                 m["coffee_voice"] = c.VoiceFx(1);
             }
-            else if (lab.At(35.0))
+            else if (lab.At(38.0))
             {
                 m["coffee_15s"] = Math.Round(70.0 - bar.BuzzOf(1), 2);   // expect 40 + 3.75
                 bar.Buzz[1] = 88.0;
@@ -118,12 +121,12 @@ namespace SmuckoDome.Tests.PlayMode
                 bar.LabTickPlayer(me, 0.0);
                 m["asleep"] = bar.Asleep.ContainsKey(1);
             }
-            else if (lab.At(35.5))
+            else if (lab.At(38.5))
             {
                 m["knocked"] = Math.Round(me.Knocked, 2);
                 m["asleep_voice"] = c.VoiceFx(1);
             }
-            else if (lab.At(44.0))
+            else if (lab.At(47.0))
             {
                 m["awake"] = !bar.Asleep.ContainsKey(1);
                 m["wake_buzz"] = Math.Round(bar.BuzzOf(1), 2);
@@ -132,7 +135,7 @@ namespace SmuckoDome.Tests.PlayMode
                 m["water_ok"] = bar.Order(1, 7);
                 var lvs = (List<object?>)m["levels"]!;
                 var vfs = (List<object?>)m["voices"]!;
-                lab.Ok = (long)m["chips_after_order"]! == 4990 && (long)m["served"]! >= 1 && (bool)m["mug_near"]! && Math.Abs((double)m["buzz_one_mug"]! - 18.0) < 0.4
+                lab.Ok = (long)m["chips_after_order"]! == 4990 && (bool)m["making_not_yet"]! && (long)m["served"]! >= 1 && (bool)m["mug_near"]! && Math.Abs((double)m["buzz_one_mug"]! - 18.0) < 0.4
                     && (bool)m["mug_empty"]! && GdJson.Stringify(lvs) == "[0,0,1,1,2,3,3]" && GdJson.Stringify(vfs) == "[\"\",\"\",\"tipsy\",\"tipsy\",\"drunk\",\"wasted\",\"wasted\"]"
                     && (bool)m["mods_ok"]! && Math.Abs((double)m["decay_6s"]! - 1.5) < 0.3 && Math.Abs((double)m["water_10s"]! - 22.5) < 0.8 && (bool)m["water_cures"]!
                     && (string)m["coffee_voice"]! == "panic" && Math.Abs((double)m["coffee_15s"]! - 43.75) < 1.0 && (bool)m["asleep"]! && (double)m["knocked"]! > 7.0
@@ -140,13 +143,13 @@ namespace SmuckoDome.Tests.PlayMode
                     && (string)m["refused"]! == "cut" && (string)m["water_ok"]! == "";
                 lab.Done = true;
             }
-        }, "chips_after_order 4990, served 1, mug_near, buzz_one_mug 18, mug_empty, levels [0,0,1,1,2,3,3], voices [\"\",\"\",tipsy,tipsy,drunk,wasted,wasted], mods_ok, decay_6s 1.5, water_10s 22.5, water_cures, coffee_voice panic, coffee_15s 43.75, asleep, knocked > 7, awake, wake_buzz 60, cut, refused cut, water_ok \"\", ok", prebuilt: true);
+        }, "chips_after_order 4990, making_not_yet (port: Lilith's 4-6 s routine), served 1, mug_near, buzz_one_mug 18, mug_empty, levels [0,0,1,1,2,3,3], voices [\"\",\"\",tipsy,tipsy,drunk,wasted,wasted], mods_ok, decay_6s 1.5, water_10s 22.5, water_cures, coffee_voice panic, coffee_15s 43.75, asleep, knocked > 7, awake, wake_buzz 60, cut, refused cut, water_ok \"\", ok", prebuilt: true);
 
         /// <summary>casino_bar, the rail half (the stools are the lounge's, CAS-40): the counter's shape, every drink on the rail
         /// orders from in front of its button and Earl serves it, the bell rings a round; Earl stands in the aisle in nothing
         /// solid.</summary>
         [UnityTest]
-        public IEnumerator BarRail() => Run("casino_bar", 40, (lab, gs, y, me) =>
+        public IEnumerator BarRail() => Run("casino_bar", 120, (lab, gs, y, me) =>
         {
             var c = y.Casino;
             if (c == null)
@@ -169,6 +172,7 @@ namespace SmuckoDome.Tests.PlayMode
                 m["earl"] = new List<object?> { aisle, Solid(earl.ToUnity(), true) ? 1L : 0L };
                 m["_k"] = 0;
                 m["_t0"] = lab.T;
+                bar.WildChance = 0f;
             }
             else if (lab.T > 0.3 && !m.ContainsKey("drinks_done"))
             {
@@ -191,7 +195,7 @@ namespace SmuckoDome.Tests.PlayMode
                     m["_ph"] = 2;
                     m["_t0"] = lab.T;
                 }
-                else if ((int)m["_ph"]! == 2 && since > 1.3)
+                else if ((int)m["_ph"]! == 2 && (since > 7.0 || (bar.Served > (int)m["_served0"]! && bar.MakingNow == null)))   // (Lilith's 4-6 s routine)
                 {
                     if (bar.Served <= (int)m["_served0"]!)
                         m["fail_served" + i] = bar.Served;
@@ -210,6 +214,7 @@ namespace SmuckoDome.Tests.PlayMode
             }
             else if (m.ContainsKey("drinks_done") && !m.ContainsKey("bell") && lab.T - (double)m["_t0"]! > 0.3)
             {
+                bar.WildChance = 0.08f;
                 m["bell"] = Bpt(c, 1, "bar", "bell");
                 bool fails = false;
                 foreach (var k in m.Keys)
@@ -240,9 +245,9 @@ namespace SmuckoDome.Tests.PlayMode
                 m["_t0"] = lab.T;
                 m["_served0"] = bar.Served;
                 m["near"] = (long)BarTable.DrinkNear(BarTable.DrinkSpot(2), BarRules.Drinks.Length);
-                bar.VoiceLevel = pid => pid == 1 && lab.T - (double)m["_t0"]! > 0.5 ? BarTable.Shout * 2.0 : 0.0;
+                bar.VoiceLevel = pid => pid == 1 && lab.T - (double)m["_t0"]! > 0.5 && lab.T - (double)m["_t0"]! < 2.5 ? BarTable.Shout * 2.0 : 0.0;   // (one shout's worth: the 4 s cooldown holds)
             }
-            else if (m.ContainsKey("_t0") && lab.T - (double)m["_t0"]! > 3.0 && !lab.Done)
+            else if (m.ContainsKey("_t0") && lab.T - (double)m["_t0"]! > 7.0 && !lab.Done)   // (shouted at 0.5 s; Lilith's routine takes 4-6 s)
             {
                 m["at_counter"] = BarTable.AtCounter(me.Position);
                 m["shouts"] = bar.Shouts;
@@ -251,5 +256,99 @@ namespace SmuckoDome.Tests.PlayMode
                 lab.Done = true;
             }
         }, "near 2, at_counter, shouts 1 (the 4 s cooldown), served, ok", prebuilt: true);
+
+        /// <summary>Lilith's realistic serving (port, the owner 2026-12-19): one order at a time in queue order, a shout
+        /// jumps the queue, each takes 4-6 s (Core BarRules.ServePlan), the drink comes out at the release and slides to its
+        /// buyer; the host's own client hears one _c_make per order with the server's legs; the buyer's rail state says
+        /// how many are ahead.</summary>
+        [UnityTest]
+        public IEnumerator BarServeRoutine() => Run("bar_serve_routine", 40, (lab, gs, y, me) =>
+        {
+            var c = y.Casino;
+            if (c == null)
+                return;
+            var bar = c.Bar;
+            var m = lab.M;
+            if (lab.At(0.3))
+            {
+                c.WalletOf(1)!.Chips = 5000;
+                y.Respawn(me, BarTable.DrinkSpot(0) + new Vec3(0, 1.0f, 0));
+                Dummy(gs, 950, BarTable.DrinkSpot(5) + new Vec3(0, 1.0f, 0));
+                Dummy(gs, 951, BarTable.DrinkSpot(2) + new Vec3(0, 1.0f, 0));
+                c.WalletOf(950)!.Chips = 1000;
+                c.WalletOf(951)!.Chips = 1000;
+                bar.LabSeed(11);
+                bar.WildChance = 0f;   // (no wild slide: its free re-pour would add a fourth serve)
+                m["_order"] = new List<object?>();
+                m["_starts"] = new List<object?>();
+                m["_seen0"] = bar.MakesSeen;
+            }
+            else if (lab.At(0.6))
+            {
+                m["order_me"] = bar.Order(1, 0);          // SUDS (the taps): she starts on it at the next tick
+            }
+            else if (lab.At(0.7))
+            {
+                m["order_950"] = bar.Order(950, 4);       // HOT SAUCE SHOT (the shelf)
+                m["order_951"] = bar.Order(951, 7, true); // WATER, shouted: ahead of 950
+                m["me_making"] = bar.MakingNow != null && bar.MakingNow.Pid == 1;
+                var (d950, a950) = bar.OrderOf(950);
+                var (d951, a951) = bar.OrderOf(951);
+                m["ahead"] = new List<object?> { (long)a951, (long)a950 };
+                m["drinks"] = new List<object?> { (long)d951, (long)d950 };
+                m["again_ok"] = bar.Order(1, 1);          // she's making mine: a second one may queue (not "queued")
+                bar.O.Queue.RemoveAll(q => q.Pid == 1);   // (just the three for the timing below)
+            }
+            else if (lab.T > 0.7 && !lab.Done)
+            {
+                var mk = bar.MakingNow;
+                var starts = (List<object?>)m["_starts"]!;
+                if (mk != null && (starts.Count == 0 || !ReferenceEquals(m["_mk"], mk)))
+                {
+                    m["_mk"] = mk;
+                    starts.Add(lab.T);
+                    ((List<object?>)m["_order"]!).Add((long)mk.Pid);
+                    m["_total" + starts.Count] = mk.Legs.Total;
+                    var cm = bar.ClientMaking;   // (the host's own client got the same order and worked out the same legs)
+                    if (cm == null || cm.Pid != mk.Pid || Math.Abs(cm.Legs.Total - mk.Legs.Total) > 1e-9 || Math.Abs(cm.Legs.Release - mk.Legs.Release) > 1e-9)
+                        m["fail_client_legs" + starts.Count] = true;
+                }
+                if (lab.T > 1.2 && lab.T < 1.3 && !m.ContainsKey("my_ord"))
+                    m["my_ord"] = bar.MyBar.ContainsKey("ord") ? (long)SmuckoDome.Core.Gd.GdVar.Int(bar.MyBar["ord"]) : -1L;   // (the rail's order light)
+                if (bar.Served >= 1 && !m.ContainsKey("first_served_at"))
+                {
+                    m["first_served_at"] = Math.Round(lab.T - 0.6, 2);
+                    m["_first_served_t"] = lab.T;
+                }
+                if (m.ContainsKey("_first_served_t") && !m.ContainsKey("mug_near") && lab.T - (double)m["_first_served_t"]! > 0.8)
+                {
+                    IEntity? best = null;
+                    foreach (var kv in bar.Mugs)
+                        if (kv.Value.By == 1 && gs.Entities.TryGetValue(kv.Key, out var e) && e != null && e.Valid)
+                            best = e;
+                    m["mug_near"] = best != null && Math.Abs(best.Position.Z - me.Position.Z) < 1.5f && best.Position.Y > L.C.Y + CasinoRoom.BarH - 0.2f;
+                }
+                if (bar.Served >= 3 && bar.MakingNow == null)
+                {
+                    m["served_all_at"] = Math.Round(lab.T - 0.6, 2);
+                    m["order"] = m["_order"];
+                    m["client_makes"] = (long)(bar.MakesSeen - (int)m["_seen0"]!);
+                    bool totals = true;
+                    for (int k = 1; k <= 3; k++)
+                        totals &= m.TryGetValue("_total" + k, out var tt) && (double)tt! >= BarRules.ServeMin - 1e-6 && (double)tt! <= BarRules.ServeMax + 1e-6;
+                    m["totals_4_6"] = totals;
+                    bool fails = false;
+                    foreach (var k in m.Keys)
+                        fails |= k.StartsWith("fail", StringComparison.Ordinal);
+                    double first = (double)m["first_served_at"]!, all = (double)m["served_all_at"]!;
+                    lab.Ok = !fails && (string)m["order_me"]! == "" && (string)m["order_950"]! == "" && (string)m["order_951"]! == "" && (bool)m["me_making"]!
+                        && GdJson.Stringify(m["ahead"]) == "[1,2]" && GdJson.Stringify(m["drinks"]) == "[7,4]" && (string)m["again_ok"]! == ""
+                        && GdJson.Stringify(m["order"]) == "[1,951,950]" && (long)m["client_makes"]! == 3 && totals
+                        && (long)m["my_ord"]! == 0 && first >= BarRules.ServeMin - BarRules.ServeSlide && first <= BarRules.ServeMax
+                        && all >= 3 * BarRules.ServeMin - 0.1 && all <= 3 * BarRules.ServeMax + 0.2 && m.TryGetValue("mug_near", out var mn) && (bool)mn!;
+                    lab.Done = true;
+                }
+            }
+        }, "port only: order [1,951,950] (a shout jumps the queue), ahead [1,2], each serve 4-6 s, the first drink out after 3.2-6 s, 3 _c_make on the host's client with the server's legs, my_ord 0, mug_near, ok", prebuilt: true);
     }
 }
