@@ -33,7 +33,7 @@ namespace SmuckoDome.App.Lobby
     ///   CHEERS (3 sipping within 3 m and 2 s: the house pays 10 each, once a minute, never more than the drink cost);
     ///   Uncle Rick throws out anyone who knocks 3 different people over in 20 s, and anyone napping on the craps table.
     /// Shouting at Earl (bar.gd:634-637): at the counter, a voice louder than SHOUT orders the drink whose button is
-    /// nearest, to the front of the queue ("WHAT? OH, A ..."), once per 4 s. Left out: the next match's hangover hiccups.
+    /// nearest, to the front of the queue ("MM. FINE. A ...", once Earl's "WHAT? OH, A ..."), once per 4 s. Left out: the next match's hangover hiccups.
     /// The rail's labels, the mugs' and cards' floating text, the drunk marks over heads and the LED drawing are the client
     /// view (PC); the state is here.
     /// </summary>
@@ -248,7 +248,7 @@ namespace SmuckoDome.App.Lobby
         // ------------------------------------------------------------------ ordering (server)
 
         public override bool SharedPlace(string place) => place == "k0" || place == "";
-        public override string PlayName() => "EARL'S";
+        public override string PlayName() => B.BarName;
 
         /// <summary>bar.gd:413-416 play_label: no prompt over the rail (the owner, 2026-12-05); a click still orders.</summary>
         public override string? PlayLabel(string place) => "";
@@ -272,10 +272,10 @@ namespace SmuckoDome.App.Lobby
                 row.Drinks = nd.Value;
             if (r == "" && shout)
             {
-                // bar.gd:365-369: Earl hears you over the noise
+                // bar.gd:365-369: the bartender hears you over the noise (Lilith: her line instead of Earl's "WHAT? OH")
                 Shouts++;
-                Casino.Game.Sfx("announce", L.At(new Vec3(CasinoRoom.EarlX, 1.6f, EarlZ)), 0.8, 0.8);
-                Flash(pid, GdFormat.F("WHAT? OH,\nA %s", B.Drinks[i].Name), new Rgba(1, 0.85f, 0.4f));
+                VoiceLine("shout_heard", pid);
+                Flash(pid, GdFormat.F("MM. FINE.\nA %s", B.Drinks[i].Name), new Rgba(1, 0.85f, 0.4f));
             }
             switch (r)
             {
@@ -335,6 +335,11 @@ namespace SmuckoDome.App.Lobby
             return "";
         }
 
+        /// <summary>A line in Lilith's voice (id: "shout_heard", ...) for the bar's events. A placeholder hook: silent until
+        /// her voiced lines exist (the voice pipeline plugs in here; Earl's "announce" sound is gone).</summary>
+        public static Action<string, int>? Voice;
+        void VoiceLine(string id, int pid) => Voice?.Invoke(id, pid);
+
         /// <summary>bar.gd:443-479 _serve: Earl slides the next order down the counter to its buyer.</summary>
         void Serve()
         {
@@ -373,6 +378,7 @@ namespace SmuckoDome.App.Lobby
                 from = L.At(new Vec3(Math.Clamp(pd.X, CasinoRoom.BarX + CasinoRoom.BarD * 0.5f + 0.25f, CasinoRoom.RetX1 - 0.25f), CasinoRoom.BarH + 0.16f, CasinoRoom.BarZ0 + 0.62f));
             }
             Served++;
+            Bcast("_c_serve", (double)(from.Z - L.C.Z), (double)tz, (long)di);   // (the bartender's show: she pushes it off)
             if (d.Card)
             {
                 SpawnCard(pid, from + new Vec3(0, 0.02f, 0), dir, tz);
@@ -433,12 +439,23 @@ namespace SmuckoDome.App.Lobby
                     parts.Add(new GdDict<string, object?> { ["size"] = V(0.04f, 0.12f, 0.03f), ["offset"] = V(0.11f, 0, 0), ["color"] = Col(new Rgba(0.85f, 0.85f, 0.9f)), ["nocol"] = true });
                     break;
             }
-            return new GdDict<string, object?>
+            var dd = new GdDict<string, object?>
             {
                 ["toy"] = "drink", ["name"] = d.Name, ["parts"] = parts, ["mass"] = 0.6, ["friction"] = 0.12, ["bounce"] = 0.1, ["fragility"] = 0.0, ["damp"] = 0.05,
                 ["adamp"] = 1.0, ["status"] = new List<object?> { "FULL", "2 SIPS LEFT", "1 SIP LEFT", "empty" }, ["status_near"] = 6.0, ["label_h"] = 0.3,
             };
+            // the bar kit's glass for it, where it's installed (PropBody "model"; the shapes above otherwise)
+            if (KitGlass.TryGetValue(d.Id, out var kg))
+                dd["model"] = kg;
+            return dd;
         }
+
+        /// <summary>Drink -> its glass from the Bar Pub Tavern Kit (Resources/Models/bar, git-ignored; ThirdPartySetup.BarKit).</summary>
+        static readonly Dictionary<string, string> KitGlass = new Dictionary<string, string>
+        {
+            ["suds"] = "bar/mug", ["pacifico"] = "bar/beer_bottle", ["bubbly"] = "bar/flute", ["swamp"] = "bar/beer_dark", ["hot"] = "bar/shot",
+            ["moon"] = "bar/glass", ["water"] = "bar/glass", ["pickle"] = "bar/whisky",
+        };
 
         /// <summary>bar.gd:509-527 _spawn_card: a scratcher slid to its buyer; only they pick it up and scratch it.</summary>
         public IEntity SpawnCard(int pid, Vec3 from, float dir, float tz)
@@ -619,7 +636,7 @@ namespace SmuckoDome.App.Lobby
                     Asleep.Remove(pid);
                     Buzz[pid] = B.WakeAt;
                     O.Cut[pid] = B.CutOff;
-                    Casino.PopHead(pid, "CUT OFF", Casino.PopRed);   // (Earl: "You're done, pal.")
+                    Casino.PopHead(pid, "CUT OFF", Casino.PopRed);   // (Lilith: "You're done, darling.")
                 }
             }
             else if (BuzzOf(pid) >= B.LevelFrom[4])
@@ -1061,6 +1078,10 @@ namespace SmuckoDome.App.Lobby
                         MyBar = me;
                         Casino.MyMug = (int)I(me.Get("mug", 0L));
                     }
+                    break;
+                case "_c_serve":
+                    // Lilith (Game/Entities/Lilith.cs, the licensed bartender; null without her) slides it down to its buyer
+                    Lilith.Current?.Serve((float)GdVar.Float(a[0]), (float)GdVar.Float(a[1]), B.Drinks[(int)I(a[2])].Id);
                     break;
                 case "_c_card":
                 {

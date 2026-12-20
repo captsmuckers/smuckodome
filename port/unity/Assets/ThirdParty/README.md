@@ -70,3 +70,14 @@ Copy the Mixamo FBX clips she uses into `Assets/ThirdParty/Mixamo/` as `X Bot@<C
 name after the @; the list is `Lilith.Actions` / `Lilith.Moods` in Game/Entities/Lilith.cs), then run
 `ThirdPartySetup.Run`: it imports them as Humanoids (root motion baked, idles looped) and writes
 `Resources/Models/lilith/anim.controller`. Without them she has a procedural idle.
+
+## LILITH'S bar (Bar Pub Tavern Kit, Brick Project Studio)
+
+Import the kit headless (it lands in `Assets/Brick Project Studio`, git-ignored too; it also rewrites
+`Packages/manifest.json` and `ProjectSettings/ProjectSettings.asset` for its old Built-in project: revert both), then
+run `ThirdPartySetup.Run`. It moves the kit here, drops its demo scenes and first-person scripts, converts its
+Standard / legacy materials to URP Lit in place (flames to URP particles; emission and the drinks' metallic liquids
+toned down for the casino's bloom) and writes `Resources/Models/bar/*.prefab` (ThirdPartySetup.BarKit.cs `BarPieces`;
+no colliders, no scripts; the back cabinets carry `slot_k` markers on their shelves). The casino then dresses the bar
+from them (App/Casino/CasinoRoom.BarKit.cs) over its own colliding boxes, and the served drinks use the kit's glasses
+(PropBody "model"). Without the kit the code-made bar is drawn.

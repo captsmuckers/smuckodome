@@ -91,6 +91,7 @@ namespace SmuckoDome.Game.Entities
             if (d.TryGetValue("parts", out var pv) && pv is System.Collections.IList parts && parts.Count > 0)
             {
                 Radius = BuildParts(transform, parts, mat);
+                Dress(d);
                 return;
             }
             var box = gameObject.AddComponent<BoxCollider>();
@@ -100,6 +101,30 @@ namespace SmuckoDome.Game.Entities
             Looks.Part(transform, PrimitiveType.Cube, Vector3.zero, size, pc);
             Radius = System.Math.Max(0.2, size.magnitude * 0.5);
             box.sharedMaterial = mat;
+        }
+
+        /// <summary>Port-only data "model": an art model (World/Models: Assets/ThirdParty, git-ignored) drawn in place of the
+        /// parts' shapes, fitted into their bounds (bottom-centre on their bottom). Physics stays the parts'; without the
+        /// model, or where nothing draws, the parts draw as before.</summary>
+        void Dress(GdDict<string, object?> d)
+        {
+            if (!(d.TryGetValue("model", out var mv) && mv is string mn) || !SmuckoDome.Game.World.Build.Draws)
+                return;
+            var rs = GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0)
+                return;
+            var pos = transform.position;
+            var rot = transform.rotation;
+            transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            var b = rs[0].bounds;
+            foreach (var r in rs)
+                b.Encapsulate(r.bounds);
+            var m = SmuckoDome.Game.World.Models.Place(transform, mn, new Vector3(b.center.x, b.min.y, b.center.z), Quaternion.identity, new Vector3(0f, b.size.y, 0f), false);
+            transform.SetPositionAndRotation(pos, rot);
+            if (m == null)
+                return;
+            foreach (var r in rs)
+                r.enabled = false;
         }
 
         static Mesh? _cylMesh;

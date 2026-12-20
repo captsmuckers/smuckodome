@@ -118,7 +118,7 @@ namespace SmuckoDome.App.Lobby
                         CasinoRoom.ClubChair(Root, L.At(s.At), s.Yaw);
                 }
                 else if (s.Kind == "stool" && Bld.Draws)
-                    CasinoRoom.Stool(Root, L.At(s.At));
+                    CasinoRoom.Stool(Root, L.At(s.At), s.Yaw);
             }
             float blen = L.Half.X - 12.3f;
             foreach (var (bz, yaw) in new[] { (SnugN, 180f), (SnugS, 0f) })

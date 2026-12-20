@@ -11,3 +11,4 @@ port/unity/Assets/ThirdParty/*
 # (packs that import to their own root before ThirdPartySetup moves them)
 port/unity/Assets/BoZo_*
 port/unity/Assets/triangle_*
+port/unity/Assets/Brick Project Studio*

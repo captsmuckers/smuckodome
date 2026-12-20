@@ -16,6 +16,49 @@ namespace SmuckoDome.Editor
     /// </summary>
     public static class LilithStudio
     {
+        /// <summary>A contact sheet of the bar kit's pieces (Resources/Models/bar), each seen from its front (-Z) at three
+        /// quarters, to check the conversion and which way each piece faces: DIR/bar_&lt;name&gt;.png.</summary>
+        public static void BarSheet()
+        {
+            string outDir = ".";
+            foreach (var a in Environment.GetCommandLineArgs())
+                if (a.StartsWith("--out=", StringComparison.Ordinal)) outDir = a.Substring(6);
+            Directory.CreateDirectory(outDir);
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.45f, 0.45f, 0.45f);
+            var lg = new GameObject("sun").AddComponent<Light>();
+            lg.type = LightType.Directional;
+            lg.transform.rotation = Quaternion.Euler(40, 30, 0);
+            var cam = new GameObject("cam").AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.2f, 0.22f, 0.25f);
+            foreach (var p in Resources.LoadAll<GameObject>("Models/bar"))
+            {
+                var g = UnityEngine.Object.Instantiate(p);
+                var rs = g.GetComponentsInChildren<Renderer>();
+                if (rs.Length == 0) { UnityEngine.Object.DestroyImmediate(g); continue; }
+                var b = rs[0].bounds;
+                foreach (var r in rs) b.Encapsulate(r.bounds);
+                float d = b.extents.magnitude * 2.6f + 0.2f;
+                cam.transform.position = b.center + new Vector3(0.45f, 0.35f, -1f).normalized * d;
+                cam.transform.LookAt(b.center);
+                cam.fieldOfView = 40f;
+                var rt = new RenderTexture(512, 512, 24) { antiAliasing = 4 };
+                cam.targetTexture = rt;
+                cam.Render();
+                cam.Render();
+                RenderTexture.active = rt;
+                var tex = new Texture2D(512, 512, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, 512, 512), 0, 0);
+                File.WriteAllBytes(Path.Combine(outDir, "bar_" + p.name + ".png"), tex.EncodeToPNG());
+                RenderTexture.active = null;
+                cam.targetTexture = null;
+                UnityEngine.Object.DestroyImmediate(rt);
+                UnityEngine.Object.DestroyImmediate(g);
+            }
+        }
+
         public static void Shots()
         {
             string outDir = ".";

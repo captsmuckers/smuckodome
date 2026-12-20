@@ -98,7 +98,10 @@ namespace SmuckoDome.Game.Entities
         {
             ["pour"] = new[] { "Bartending" },
             ["wipe"] = new[] { "Bartending" },   // (no wiping clip yet: the bartending one is the closest)
-            ["slide_drink"] = new[] { "Picking Up Object" },
+            ["slide_drink"] = new[] { "Dismissing Gesture (1)", "Dismissing Gesture" },
+            ["pick_bottle"] = new[] { "Picking Up Object" },
+            ["pick_glass"] = new[] { "Picking Up Object" },
+            ["pull_beer"] = new[] { "Bartending" },
             ["pick_up"] = new[] { "Picking Up", "Picking Up Object" },
             ["talk"] = new[] { "Talking", "Talking (1)", "happy hand gesture", "acknowledging" },
             ["dismiss"] = new[] { "Dismissing Gesture", "Dismissing Gesture (1)" },
@@ -113,6 +116,14 @@ namespace SmuckoDome.Game.Entities
             ["sigh"] = new[] { "relieved sigh" },
             ["look_away"] = new[] { "look away gesture" },
             ["angry"] = new[] { "angry gesture" },
+        };
+
+        /// <summary>What she holds during an action: a model from the bar kit (Resources/Models/bar, git-ignored). Nothing
+        /// when the kit isn't installed (no home-made stand-ins). Her rag for wiping isn't in any installed pack yet.</summary>
+        public static readonly Dictionary<string, string> Props = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["pour"] = "bar/bottle", ["pick_bottle"] = "bar/bottle", ["pick_glass"] = "bar/glass", ["pull_beer"] = "bar/beer",
+            ["wipe"] = "bar/rag",
         };
 
         /// <summary>Moods for <see cref="SetMood"/>: the idles she drifts between.</summary>
@@ -130,7 +141,10 @@ namespace SmuckoDome.Game.Entities
 
         /// <summary>Plays an action (an <see cref="Actions"/> key or a clip name) once, then back to idling. False when it
         /// isn't installed (no Mixamo clips, or no such clip).</summary>
-        public bool Play(string action)
+        public bool Play(string action) => Play(action, 0f);
+
+        /// <summary><see cref="Play(string)"/>, cut to dur seconds (0 = the whole clip).</summary>
+        public bool Play(string action, float dur)
         {
             if (_ctl == null || _anim == null)
                 return false;
@@ -147,8 +161,10 @@ namespace SmuckoDome.Game.Entities
                 return false;
             _anim.CrossFadeInFixedTime(clip, 0.25f);
             _oneShot = clip;
-            _oneShotEnd = _t + Mathf.Max(0.5f, _len[clip] - 0.3f);
-            Prop(action.Equals("pour", StringComparison.OrdinalIgnoreCase) ? "bottle" : action.Equals("slide_drink", StringComparison.OrdinalIgnoreCase) ? "glass" : null);
+            float full = Mathf.Max(0.5f, _len[clip] - 0.3f);
+            _oneShotEnd = _t + (dur > 0f ? Mathf.Min(dur, full) : full);
+            if (Props.TryGetValue(action, out var pk))
+                Prop(pk);
             return true;
         }
 
@@ -157,6 +173,161 @@ namespace SmuckoDome.Game.Entities
         {
             Mood = Moods.ContainsKey(mood) ? mood : "neutral";
             _nextIdle = _t;   // (a new idle soon)
+        }
+
+        /// <summary>The bartender on this client (the casino's bar asks her to serve), or null.</summary>
+        public static Lilith? Current;
+
+        // ---- working the bar: named points (empty transforms "lilith_<name>" the bar builds: home, taps, shelf, glasses,
+        // wipe, spot_<k>), a short queue of steps, chores while nobody orders, and Serve when a drink goes out
+        readonly Dictionary<string, Transform> _pts = new Dictionary<string, Transform>(StringComparer.Ordinal);
+        readonly List<(string kind, string arg, float dur, Transform? at)> _steps = new List<(string, string, float, Transform?)>();
+        float _stepEnd, _nextChore = 8f, _speed = 1.1f;
+        bool _stepStarted;
+        public const float WalkSpeed = 1.1f, HurrySpeed = 1.8f;
+
+        /// <summary>The points she works between (children of root named "lilith_*"); chores start when there are some.</summary>
+        public void UsePoints(Transform root)
+        {
+            _pts.Clear();
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name.StartsWith("lilith_", StringComparison.Ordinal))
+                    _pts[t.name.Substring(7)] = t;
+        }
+
+        /// <summary>A drink went out from the counter (BarTable's serve): back at the taps if she's away, then she pushes
+        /// it off toward customer (its buyer's spot, world).</summary>
+        public void Serve(float fromZ, float toZ, string drink)
+        {
+            _steps.Clear();
+            _stepStarted = false;
+            Prop(null);
+            if (_pts.TryGetValue("home", out var home) && (home.position - transform.position).sqrMagnitude > 0.36f)
+                _steps.Add(("walk", "hurry", 0f, home));
+            if (_pts.TryGetValue("home", out home))
+                _steps.Add(("face", "", 0.25f, home));
+            _steps.Add(("act", "slide_drink", 1.3f, null));
+            _steps.Add(("wait", "", 0.6f, null));
+            _nextChore = _t + R(6f, 12f);
+        }
+
+        /// <summary>A chore while nobody's ordering: fetch a bottle and pour, grab a glass, wipe the counter, pull a beer.</summary>
+        void Chore()
+        {
+            if (!_pts.TryGetValue("home", out var home))
+                return;
+            int k = _rng.Next(4);
+            void Go(string pt, params (string act, float dur)[] acts)
+            {
+                if (!_pts.TryGetValue(pt, out var at))
+                    return;
+                _steps.Add(("walk", "", 0f, at));
+                _steps.Add(("face", "", 0.3f, at));
+                foreach (var (act, dur) in acts)
+                    _steps.Add(("act", act, dur, null));
+            }
+            switch (k)
+            {
+                case 0:
+                    Go("shelf", ("pick_bottle", 1.6f));
+                    Go("taps", ("pour", 3.5f));
+                    break;
+                case 1:
+                    Go("glasses", ("pick_glass", 1.6f));
+                    break;
+                case 2:
+                    Go(_rng.Next(2) == 0 ? "wipe" : "wipe2", ("wipe", 4.0f));
+                    break;
+                default:
+                    Go("taps", ("pull_beer", 3.0f));
+                    break;
+            }
+            _steps.Add(("prop", "", 0f, null));
+            _steps.Add(("walk", "", 0f, home));
+            _steps.Add(("face", "", 0.3f, home));
+        }
+
+        /// <summary>Runs the steps: walk (the walk clip, root motion off: the holder moves), face (turn to the point's
+        /// forward), act (a one-shot), wait, prop (put down what she holds).</summary>
+        void Work(float dt)
+        {
+            if (_steps.Count == 0)
+            {
+                if (_pts.Count > 0 && _t >= _nextChore && _oneShot == "")
+                {
+                    _nextChore = _t + R(10f, 20f);
+                    Chore();
+                }
+                return;
+            }
+            var (kind, arg, dur, at) = _steps[0];
+            if (!_stepStarted)
+            {
+                _stepStarted = true;
+                _stepEnd = _t + dur;
+                if (kind == "act")
+                    Play(arg, dur);
+                else if (kind == "prop")
+                    Prop(null);
+                else if (kind == "walk")
+                {
+                    _speed = arg == "hurry" ? HurrySpeed : WalkSpeed;
+                    if (_len.ContainsKey("Female Walk"))
+                        _anim!.CrossFadeInFixedTime("Female Walk", 0.25f);
+                    _oneShot = "Female Walk";
+                    _oneShotEnd = float.MaxValue;
+                }
+            }
+            bool done;
+            switch (kind)
+            {
+                case "walk":
+                {
+                    var to = at!.position;
+                    to.y = transform.position.y;
+                    var d = to - transform.position;
+                    float step = _speed * transform.lossyScale.y * dt;
+                    if (d.magnitude <= step)
+                    {
+                        transform.position = to;
+                        done = true;
+                    }
+                    else
+                    {
+                        transform.position += d.normalized * step;
+                        var want = Quaternion.LookRotation(d.normalized, Vector3.up);
+                        transform.rotation = Quaternion.RotateTowards(transform.rotation, want, 400f * dt);
+                        done = false;
+                    }
+                    if (done)
+                    {
+                        _oneShot = "";
+                        _oneShotEnd = 0f;
+                        _nextIdle = _t;   // (back to an idle)
+                    }
+                    break;
+                }
+                case "face":
+                {
+                    var f = at!.forward;
+                    f.y = 0f;
+                    var want = Quaternion.LookRotation(f.normalized, Vector3.up);
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, want, 360f * dt);
+                    done = Quaternion.Angle(transform.rotation, want) < 2f || _t >= _stepEnd + 0.6f;
+                    break;
+                }
+                case "act":
+                    done = _oneShot == "" || _t >= _stepEnd;
+                    break;
+                default:
+                    done = _t >= _stepEnd;
+                    break;
+            }
+            if (done)
+            {
+                _steps.RemoveAt(0);
+                _stepStarted = false;
+            }
         }
 
         RuntimeAnimatorController? _ctl;
@@ -277,6 +448,8 @@ namespace SmuckoDome.Game.Entities
                 if (Face.Count > 0)
                     Debug.Log("Lilith: face " + string.Join(",", _faceSet.ConvertAll(f => mesh.GetBlendShapeName(f.i) + "=" + f.w)));
             }
+            if (Current == null)
+                Current = this;
             var hp = _head != null ? _head.position : transform.position;
             Debug.Log("Lilith: placed at " + transform.position + " head " + hp + " facing " + transform.forward + " scale " + (transform.childCount > 0 ? transform.GetChild(0).localScale.x : 1f));
             LateUpdate();
@@ -292,6 +465,7 @@ namespace SmuckoDome.Game.Entities
             {
                 if (_stepDt >= 0f)
                     _anim.Update(dt);   // (the editor's studio shots: nothing updates the Animator there)
+                Work(dt);
                 Idle();
                 if (_jaw != null)
                     _jaw.localRotation = _jawRot;
@@ -348,40 +522,28 @@ namespace SmuckoDome.Game.Entities
         }
 
         /// <summary>A bottle or a glass in her right hand (simple shapes: props, not her look), or none.</summary>
-        void Prop(string? kind)
+        void Prop(string? model)
         {
             if (_prop != null)
                 Destroy(_prop);
             _prop = null;
-            if (kind == null || _hand == null)
+            if (model == null || _hand == null)
                 return;
-            _prop = new GameObject(kind);
-            var glassy = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            glassy.SetFloat("_Smoothness", 0.9f);
-            glassy.SetColor("_BaseColor", kind == "bottle" ? new Color(0.08f, 0.22f, 0.1f) : new Color(0.75f, 0.55f, 0.2f));
-            void Part(PrimitiveType t, Vector3 size, Vector3 at, Material m)
+            // fitted to a real size at the world's scale, then carried by the hand (world scale kept)
+            float h = model == "bar/bottle" ? 0.3f : model == "bar/rag" ? 0.12f : 0.16f;
+            var tmp = new GameObject("prop_tmp").transform;
+            var m = Models.Place(tmp, model, Vector3.zero, Quaternion.identity, new Vector3(0f, h, 0f), false);
+            if (m == null)
             {
-                var g = GameObject.CreatePrimitive(t);
-                var col = g.GetComponent<Collider>();
-                if (col != null)
-                    Destroy(col);
-                g.transform.SetParent(_prop!.transform, false);
-                g.transform.localScale = size;
-                g.transform.localPosition = at;
-                g.GetComponent<Renderer>().sharedMaterial = m;
+                Destroy(tmp.gameObject);
+                return;
             }
-            if (kind == "bottle")
-            {
-                Part(PrimitiveType.Cylinder, new Vector3(0.075f, 0.09f, 0.075f), new Vector3(0, 0, 0), glassy);
-                Part(PrimitiveType.Cylinder, new Vector3(0.028f, 0.05f, 0.028f), new Vector3(0, 0.13f, 0), glassy);
-            }
-            else
-                Part(PrimitiveType.Cylinder, new Vector3(0.06f, 0.045f, 0.06f), Vector3.zero, glassy);   // (a short glass of something amber)
-            // held in the palm (between the wrist and the knuckles), upright as she picks it up, then it follows the hand
             var at = _palm != null ? Vector3.Lerp(_hand.position, _palm.position, 0.7f) : _hand.position;
-            _prop.transform.SetPositionAndRotation(at - transform.right * 0.02f, transform.rotation);
-            _prop.transform.SetParent(_hand, true);
-            _prop.transform.localScale = new Vector3(1f / _hand.lossyScale.x, 1f / _hand.lossyScale.y, 1f / _hand.lossyScale.z) * transform.lossyScale.y;   // (metres, at her scale)
+            m.transform.SetParent(null, true);
+            Destroy(tmp.gameObject);
+            m.transform.SetPositionAndRotation(at - transform.up * (h * 0.4f), transform.rotation);
+            m.transform.SetParent(_hand, true);
+            _prop = m;
         }
 
         void Add(string m, float v)
@@ -485,6 +647,8 @@ namespace SmuckoDome.Game.Entities
 
         void OnDestroy()
         {
+            if (Current == this)
+                Current = null;
             _poser?.Dispose();
             if (_prop != null)
                 Destroy(_prop);

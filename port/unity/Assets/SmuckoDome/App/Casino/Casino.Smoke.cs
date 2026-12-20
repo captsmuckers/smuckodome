@@ -21,7 +21,8 @@ namespace SmuckoDome.App.Lobby
     {
         /// <summary>--casino-smoke on the command line (labs set it).</summary>
         public static bool Smoke = Array.IndexOf(Environment.GetCommandLineArgs(), "--casino-smoke") >= 0;
-        /// <summary>--smoke-bar (with --casino-smoke; screenshots): the first bot stays at the bar, in front of the bartender.</summary>
+        /// <summary>--smoke-bar (with --casino-smoke; screenshots): the first bot stays at the bar, in front of the bartender, and
+        /// orders a SUDS every 8 s.</summary>
         public static bool SmokeBar = Array.IndexOf(Environment.GetCommandLineArgs(), "--smoke-bar") >= 0;
         static readonly Vec3 BarSpot = new Vec3(10.9f, 1, 2.0f);
         public int SmokeMoves, SmokePresses, SmokeUses;
@@ -77,6 +78,11 @@ namespace SmuckoDome.App.Lobby
                 {
                     Mode.Respawn(p, L.At(k == 1 && SmokeBar ? BarSpot : SmokeSpots[(int)((k * 3 + slot) % SmokeSpots.Length)]));
                     SmokeMoves++;
+                }
+                if (move && k == 1 && SmokeBar && slot % 2 == 1)
+                {
+                    Btn.LabResetRate(pid);
+                    Btn.Use(pid, BarTable.Tid, "d0");   // (--smoke-bar: the bar's customer orders a SUDS every 8 s)
                 }
                 if (_smokeRng.NextDouble() < 0.04)
                 {

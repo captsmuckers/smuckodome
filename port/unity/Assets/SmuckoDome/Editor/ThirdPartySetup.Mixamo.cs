@@ -20,7 +20,7 @@ namespace SmuckoDome.Editor
         const string ControllerOut = Root + "/Resources/Models/lilith/anim.controller";
 
         /// <summary>The idle set (looped); every other clip is a one-shot.</summary>
-        public static readonly string[] MixamoLoops = { "Breathing Idle", "Idle", "Female Idle", "Bored", "Leaning", "Leaning (1)", "Look Around", "Look Around (1)", "weight shift" };
+        public static readonly string[] MixamoLoops = { "Breathing Idle", "Idle", "Female Idle", "Bored", "Leaning", "Leaning (1)", "Look Around", "Look Around (1)", "weight shift", "Female Walk" };
 
         static void Mixamo()
         {

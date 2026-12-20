@@ -40,9 +40,12 @@ namespace SmuckoDome.App.Lobby
         // ------------------------------------------------------------------ furniture (drawn only)
 
         /// <summary>decor.gd:166-181 stool: a cast-iron foot, a brass pole and foot ring, a buttoned leather seat (top at 0.8).</summary>
-        public static void Stool(Transform p, Vec3 pos)
+        public static void Stool(Transform p, Vec3 pos, float yaw = 0f)
         {
             if (!Bld.Draws)
+                return;
+            // the Bar Pub Tavern Kit's bar stool where it's installed (seat at about 0.8; its back away from yaw's front)
+            if (Bld.Model(p, "bar/stool", pos, new Vec3(0, 1.3f, 0), yaw) != null)
                 return;
             var r = Root(p, pos, 0f);
             IronCyl(r, 0.2f, 0.24f, 0.04f, new Vec3(0, 0.02f, 0));
@@ -181,8 +184,11 @@ namespace SmuckoDome.App.Lobby
         {
             float bh = BarH, front = BarX - BarD * 0.5f, back = BarX + BarD * 0.5f, ln = BarZ1 - BarZ0, zc = (BarZ0 + BarZ1) * 0.5f;
             float rl = RetX1 - back, rx = (back + RetX1) * 0.5f, rz = BarZ0 + BarD * 0.5f;
-            Bld.Box(m, new Vec3(BarD, bh - 0.06f, ln), C + new Vec3(BarX, (bh - 0.06f) * 0.5f, zc), Wood);
-            Bld.Box(m, new Vec3(rl, bh - 0.06f, BarD), C + new Vec3(rx, (bh - 0.06f) * 0.5f, rz), Wood);
+            var solid = new System.Collections.Generic.List<GameObject>
+            {
+                Bld.Box(m, new Vec3(BarD, bh - 0.06f, ln), C + new Vec3(BarX, (bh - 0.06f) * 0.5f, zc), Wood),
+                Bld.Box(m, new Vec3(rl, bh - 0.06f, BarD), C + new Vec3(rx, (bh - 0.06f) * 0.5f, rz), Wood),
+            };
             // (the two tops meet without overlapping: coplanar faces would z-fight)
             float rx0 = back + 0.1f, rx1 = RetX1 + 0.05f;
             var slick = new PhysicsMaterial("bar_top") { dynamicFriction = 0.05f, staticFriction = 0.05f, frictionCombine = PhysicsMaterialCombine.Minimum };
@@ -192,18 +198,24 @@ namespace SmuckoDome.App.Lobby
             {
                 var top = Bld.Box(m, size, C + at, WoodTop);
                 top.name = name;
+                solid.Add(top);
                 var col = top.GetComponent<Collider>();
                 if (col != null)
                     col.sharedMaterial = slick;   // (decor.gd: friction 0.05, meta "slippery": the bar's mugs slide, CAS-38)
             }
             float bz0 = BackZ0, bz1 = BackZ1, bzc = (bz0 + bz1) * 0.5f, bl = bz1 - bz0;
-            Bld.Box(m, new Vec3(0.7f, 0.95f, bl), C + new Vec3(ShelfX, 0.475f, bzc), Wood);
+            solid.Add(Bld.Box(m, new Vec3(0.7f, 0.95f, bl), C + new Vec3(ShelfX, 0.475f, bzc), Wood));
             // the bartender (Game/Entities/Lilith.cs; a licensed model, git-ignored) stands behind the counter in
             // Earl's place; without the pack, Earl (the one NPC the owner kept) is the stand-in
-            if (SmuckoDome.Game.Entities.Lilith.Place(m, C + new Vec3(LilithX, 0, 2.0f), -90f) == null)
+            var lilith = SmuckoDome.Game.Entities.Lilith.Place(m, C + new Vec3(LilithX, 0, 2.0f), -90f);
+            if (lilith == null)
                 Npc(m, "character-male-c", C + new Vec3(EarlX, 0, 2.0f), -90f);
             if (!Bld.Draws)
                 return;
+            LilithPoints(m);
+            lilith?.GetComponent<SmuckoDome.Game.Entities.Lilith>()?.UsePoints(m);
+            if (KitBar(m, solid))
+                return;   // (the Bar Pub Tavern Kit's bar instead of the code-made look below)
             var dark = Wood.Darkened(0.35);
             // the counter's faces: raised panels between pilasters, a dark kick plate, brass foot rails
             foreach (var (a, b, outv) in new[] {
@@ -268,7 +280,7 @@ namespace SmuckoDome.App.Lobby
             VBox(m, new Vec3(0.42f, 0.16f, bl + 0.2f), C + new Vec3(hx - 0.21f, 3.02f, bzc), Wood);
             Shade(VBox(m, new Vec3(0.46f, 0.04f, bl + 0.26f), C + new Vec3(hx - 0.23f, 3.12f, bzc), WoodTop), 0.22f);
             Glow(m, new Vec3(0.02f, 0.02f, bl), C + new Vec3(hx - 0.42f, 2.92f, bzc), new Rgba(1.0f, 0.7f, 0.4f), 2.0f);
-            Neon(m, "EARL'S", C + new Vec3(hx - 0.05f, 4.1f, bzc), 130, new Rgba(1.0f, 0.72f, 0.25f), -90f).Named("EarlsSign");
+            Neon(m, SmuckoDome.Core.Casino.BarRules.BarName, C + new Vec3(hx - 0.05f, 4.1f, bzc), 130, BarNeon, -90f).Named("EarlsSign");
             Glow(m, new Vec3(0.04f, 0.05f, 3.4f), C + new Vec3(hx - 0.06f, 3.42f, bzc), new Rgba(1.0f, 0.35f, 0.6f), 2.5f);
             // on the counter: the beer taps, the till, the tip jar, pendants
             var tap = C + new Vec3(BarX + 0.18f, bh, 2.8f);

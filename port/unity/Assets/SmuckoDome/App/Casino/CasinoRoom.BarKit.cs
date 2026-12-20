@@ -1,0 +1,138 @@
+using System.Collections.Generic;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Game.Space;
+using SmuckoDome.Game.World;
+using UnityEngine;
+using Bld = SmuckoDome.Game.World.Build;
+using L = SmuckoDome.Core.Casino.CasinoLayout;
+using Vec3 = System.Numerics.Vector3;
+
+namespace SmuckoDome.App.Lobby
+{
+    /// <summary>
+    /// LILITH'S (once EARL'S) from the Bar Pub Tavern Kit (Brick Project Studio; Resources/Models/bar, git-ignored; Editor/ThirdPartySetup.BarKit):
+    /// a moody basement bar. The counter, its return, the slick tops and the back cabinet stay the code-made boxes (they
+    /// collide, the mugs slide on them: gameplay never depends on a pack); with the kit they stop drawing and the kit's
+    /// pieces are fitted over them: the counter in segments, stools (CasinoRoom.Stool), the tall back shelves with rows of
+    /// bottles on their own shelves, beer taps, a hanging glass rack, glassware, the register, standing menus, a chalk
+    /// board, pendant lamps over the counter with warm light. Without the kit, BuildBar's code-made look is drawn.
+    /// Lilith's work points (<see cref="LilithPoints"/>) are made either way.
+    /// </summary>
+    public static partial class CasinoRoom
+    {
+        /// <summary>The bar's neon: a deep blood red with a magenta lean.</summary>
+        public static readonly Rgba BarNeon = new Rgba(0.95f, 0.08f, 0.28f);
+
+        /// <summary>The kit's pieces face local -Z (as the Kenney models): Godot yaw -90 turns that to the customers (-X).</summary>
+        public const float KitFaceCustomers = -90f, KitFaceStaff = 90f;
+
+        /// <summary>Empty transforms "lilith_&lt;name&gt;" behind the counter (her feet, her facing as forward): home (where
+        /// drinks go out), taps, shelf (the back bar), glasses, wipe / wipe2 (along the counter), spot_k (behind each drink
+        /// button, facing its customer).</summary>
+        public static void LilithPoints(Transform m)
+        {
+            void P(string name, float x, float z, Vec3 face)
+            {
+                var g = new GameObject("lilith_" + name).transform;
+                g.SetParent(m, false);
+                g.position = (C + new Vec3(x, 0, z)).ToUnity();
+                g.rotation = Quaternion.LookRotation(face.ToUnity(), Vector3.up);
+            }
+            var cust = new Vec3(-1, 0, 0);
+            var back = new Vec3(1, 0, 0);
+            P("home", LilithX, 2.0f, cust);
+            P("taps", 12.4f, 2.95f, cust);
+            P("shelf", 14.0f, 1.2f, back);
+            P("glasses", 14.0f, 4.9f, back);
+            P("wipe", 12.4f, 0.4f, cust);
+            P("wipe2", 12.4f, 4.4f, cust);
+            for (int k = 0; k < BarTable.RailCount; k++)
+                P("spot_" + k, 12.4f, BarTable.RailZ(k), cust);
+        }
+
+        static GameObject? Kit(Transform m, string name, Vec3 pos, Vec3 fit, float yaw, bool stretch = false)
+            => Bld.Model(m, "bar/" + name, C + pos, fit, yaw, stretch);
+
+        /// <summary>The kit bar over the code-made boxes (solid: they stop drawing). False when the kit isn't installed.</summary>
+        static bool KitBar(Transform m, List<GameObject> solid)
+        {
+            if (Models.Load("bar/counter") == null)
+                return false;
+            foreach (var g in solid)
+                foreach (var r in g.GetComponentsInChildren<Renderer>())
+                    r.enabled = false;
+            float bh = BarH, depth = BarD + 0.2f;
+            // the counter: segments along its length, and its return
+            const int segs = 4;
+            float seg = (BarZ1 - BarZ0) / segs;
+            for (int i = 0; i < segs; i++)
+                Kit(m, "counter", new Vec3(BarX - 0.05f, 0, BarZ0 + seg * (i + 0.5f)), new Vec3(seg, bh, depth), KitFaceCustomers, true);
+            float rl = RetX1 - (BarX + BarD * 0.5f);
+            Kit(m, "counter", new Vec3(BarX + BarD * 0.5f + rl * 0.5f, 0, BarZ0 + BarD * 0.5f - 0.05f), new Vec3(rl, bh, depth), 180f, true);
+            // the back bar: three shelf cabinets against the wall, rows of bottles on their upper shelves and on top
+            float bz0 = BackZ0, bz1 = BackZ1, wallX = L.Half.X - 0.05f;
+            const int units = 3;
+            float unit = (bz1 - bz0) / units;
+            string[] rows = { "liquor_shelf", "liquor_shelf2", "wine_shelf" };
+            int row = 0;
+            for (int i = 0; i < units; i++)
+            {
+                var sh = Kit(m, "back_cabinet", new Vec3(wallX - 0.32f, 0, bz0 + unit * (i + 0.5f)), new Vec3(unit - 0.04f, 0, 0), KitFaceCustomers);
+                if (sh == null)
+                    continue;
+                var rot = Quaternion.Inverse(m.rotation) * sh.transform.rotation;
+                var tops = new List<Vector3>();
+                foreach (var t in sh.GetComponentsInChildren<Transform>())
+                    if (t.name.StartsWith("slot_", System.StringComparison.Ordinal) && t.position.y - m.position.y > 1.3f)
+                        tops.Add(t.position);
+                var rb = Bounds(sh);
+                tops.Add(new Vector3(rb.center.x, rb.max.y, rb.center.z));
+                foreach (var at in tops)
+                    Models.Place(m, "bar/" + rows[row++ % rows.Length], m.InverseTransformPoint(at), rot, new Vector3((unit - 0.04f) * 0.85f, 0f, 0f), false);
+            }
+            // on the counter: taps by the pouring spot, menus; over it: the hanging glass rack, pendants; behind: glassware,
+            // the register on the return, a chalk board on the back wall above the shelves
+            Kit(m, "taps", new Vec3(BarX + 0.27f, bh, 2.95f), new Vec3(0, 0.62f, 0), KitFaceStaff);
+            // (the counter's front half is the mugs' lane: dressing stays on its back half)
+            foreach (float mz in new[] { 0.6f, 4.3f, 6.3f })
+                Kit(m, "menu", new Vec3(BarX + 0.25f, bh, mz), new Vec3(0, 0.26f, 0), KitFaceCustomers);
+            // gothic touches for a vampire's bar: candles along the counter, a decanter of something very red by the taps
+            foreach (float cz in new[] { -0.6f, 1.2f, 3.7f, 5.4f })
+                Kit(m, "candle", new Vec3(BarX + 0.28f, bh, cz), new Vec3(0, 0.22f, 0), KitFaceCustomers);
+            Kit(m, "decanter", new Vec3(BarX + 0.3f, bh, 3.45f), new Vec3(0, 0.28f, 0), KitFaceCustomers);
+            Kit(m, "glass_rack", new Vec3(BarX + 0.1f, 2.05f, 5.0f), new Vec3(0, 1.45f, 0), KitFaceCustomers);
+            Kit(m, "glassware", new Vec3(wallX - 0.4f, ShelfSlotY(m), 4.9f), new Vec3(0, 0.22f, 0), KitFaceCustomers);
+            Kit(m, "register", new Vec3(RetX1 - 0.6f, bh, BarZ0 + 0.35f), new Vec3(0, 0.42f, 0), 0f);
+            Kit(m, "chalkboard", new Vec3(wallX - 0.02f, 2.95f, (bz0 + bz1) * 0.5f), new Vec3(0, 0.9f, 0), KitFaceCustomers);
+            Kit(m, "fridge", new Vec3(13.75f, 0, 6.15f), new Vec3(0, 0.95f, 0), KitFaceCustomers);
+            foreach (float pz in new[] { -0.4f, 1.6f, 3.6f, 5.6f })
+            {
+                Kit(m, "pendant_long", new Vec3(BarX, 2.35f, pz), new Vec3(0, 3.4f, 0), 0f);
+                PointLight(m, C + new Vec3(BarX, 1.85f, pz), new Rgba(1.0f, 0.74f, 0.46f), 0.9f, 2.6f);   // (below the shade: it lights the counter, not the shade)
+            }
+            Kit(m, "pendant_long", new Vec3(BarX + 1.4f, 2.35f, BarZ0 + 0.4f), new Vec3(0, 3.4f, 0), 0f);
+            // the bar's name: LILITH'S in deep red neon (the casino's own neon; the kit has no fitting sign)
+            float hx = L.Half.X;
+            Neon(m, SmuckoDome.Core.Casino.BarRules.BarName, C + new Vec3(hx - 0.05f, 4.1f, (bz0 + bz1) * 0.5f), 130, BarNeon, -90f).Named("EarlsSign");
+            return true;
+        }
+
+        /// <summary>The back shelves' lowest shelf (their counter) height, from the first unit's slots; 1.0 without.</summary>
+        static Bounds Bounds(GameObject g)
+        {
+            var rs = g.GetComponentsInChildren<Renderer>();
+            var b = rs.Length > 0 ? rs[0].bounds : new Bounds(g.transform.position, Vector3.zero);
+            foreach (var r in rs)
+                b.Encapsulate(r.bounds);
+            return b;
+        }
+
+        static float ShelfSlotY(Transform m)
+        {
+            foreach (var t in m.GetComponentsInChildren<Transform>())
+                if (t.name == "slot_0")
+                    return t.position.y - m.position.y;
+            return 1.0f;
+        }
+    }
+}

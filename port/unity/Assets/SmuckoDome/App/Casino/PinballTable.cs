@@ -529,7 +529,7 @@ namespace SmuckoDome.App.Lobby
             Hs.Add(("DAD", 400000));
             Hs.Add(("GRANDMA", 250000));
             Hs.Add(("UNCLE RICK", 150000));
-            Hs.Add(("EARL", 100000));
+            Hs.Add(("LILITH", 100000));
             Hs.Add(("DALE", 50000));
         }
 
