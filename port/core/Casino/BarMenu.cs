@@ -19,10 +19,10 @@ namespace SmuckoDome.Core.Casino
             new[] { "suds", "beer", "draft", "draught", "lager", "pint", "a cold one", "brewski", "tap beer" },
             new[] { "pacifico", "bottle of beer", "bottled beer", "beer bottle", "cerveza" },
             new[] { "bubbly", "champagne", "prosecco", "sparkling", "bubbles", "fizz", "cava" },
-            new[] { "swamp juice", "swamp", "mystery drink", "mystery" },
+            new[] { "swamp juice", "swamp", "mystery drink", "mystery", "surprise me", "dealers choice", "bartenders choice", "your choice" },
             new[] { "hot sauce shot", "hot sauce", "hot shot", "fire shot", "spicy shot", "shot" },
-            new[] { "moon milk", "moon", "milk" },
-            new[] { "the grandma", "grandma", "grandmas punch", "grandma punch", "granny" },
+            new[] { "moon milk", "moon", "milk", "something sad", "something sweet" },
+            new[] { "the grandma", "grandma", "grandmas punch", "grandma punch", "granny", "strongest", "the strongest", "something strong" },
             new[] { "water", "h2o", "agua", "glass of water" },
             new[] { "coffee", "espresso", "latte", "cup of joe", "cappuccino" },
             new[] { "pickle juice", "pickle", "pickles", "brine" },
@@ -106,7 +106,7 @@ namespace SmuckoDome.Core.Casino
         /// <summary>
         /// The order in one exchange (the server, when her reply is ready), or -1 for none:
         /// <list type="bullet">
-        /// <item>she refuses, or they're leaving (action "refuse" / "none"): nothing;</item>
+        /// <item>she refuses, points them at the board, or they're leaving (action "refuse" / "ask_menu" / "none"): nothing;</item>
         /// <item>the drink her brain named (live AI: the action call's "drink"), when it is on the menu;</item>
         /// <item>else the drink their words name (<see cref="Match"/>);</item>
         /// <item>else, asking for another (or her action "slide_drink") with a last order: that drink again.</item>
@@ -114,7 +114,7 @@ namespace SmuckoDome.Core.Casino
         /// </summary>
         public static int Resolve(string heard, string action, string brainDrink, string lastOrder)
         {
-            if (action == "refuse" || action == "none")
+            if (action == "refuse" || action == "none" || action == "ask_menu")
                 return -1;
             int d = ById(brainDrink ?? "");
             if (d >= 0)

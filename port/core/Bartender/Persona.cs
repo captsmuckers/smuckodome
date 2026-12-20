@@ -21,6 +21,8 @@ namespace SmuckoDome.Core.Bartender
         public string Venue = "SMUCKO'S casino bar";
         public string Brief = "";
         public string StyleRules = "";
+        /// <summary>Which mood fits what (persona "mood_rules"): told to the line call so the snap to bitchy happens.</summary>
+        public string MoodRules = "";
         public List<string> LikedLines = new List<string>();
         public int ExamplesPerPrompt = 2;
         public int HistoryTurns = 3;
@@ -46,6 +48,7 @@ namespace SmuckoDome.Core.Bartender
             p.Venue = Str(d, "venue", p.Venue);
             p.Brief = Str(d, "brief", "");
             p.StyleRules = Str(d, "style_rules", "");
+            p.MoodRules = Str(d, "mood_rules", "");
             p.LikedLines = Strs(d.Get("liked_lines", null));
             p.ExamplesPerPrompt = (int)GdVar.Int(d.Get("examples_per_prompt", 2.0));
             p.HistoryTurns = (int)GdVar.Int(d.Get("history_turns", 3.0));

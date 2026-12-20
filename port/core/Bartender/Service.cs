@@ -133,7 +133,9 @@ namespace SmuckoDome.Core.Bartender
             }
 
             BrainReply reply;
-            if (text.Trim() == "")
+            if (text.Trim() == "" && req.Wav != null && _stt == null)
+                reply = _scripted.ForAction("cant_hear", "no speech-to-text");   // (push-to-talk with the AI off: ask them to type)
+            else if (text.Trim() == "")
                 reply = _scripted.ForAction("wipe_glass", "heard nothing");
             else if (_brain == null)
                 reply = _scripted.Reply(text, req.State, Plan.Tier == Tier.Prerender ? "prerender tier" : "no llm");

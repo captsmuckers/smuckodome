@@ -43,9 +43,10 @@ namespace SmuckoDome.Core.Tests.Bartender
         [Test]
         public void EightGbFreeIsFullWhenPlaying()
         {
-            Assert.AreEqual(Rung.Full, P().Plan(Gpu("Radeon RX 7600:8176:8000"), TierRequest.Auto, false).Rung);
+            // (limits measured 2026-12-20: full plans 6550 MiB, so an 8 GB card needs nearly all of it free beside the game)
+            Assert.AreEqual(Rung.Full, P().Plan(Gpu("Radeon RX 7600:8176:8100"), TierRequest.Auto, false).Rung);
             // a little less and the 1.7B voice no longer fits beside the game
-            Assert.AreEqual(Rung.CompactGpu, P().Plan(Gpu("Radeon RX 7600:8176:7000"), TierRequest.Auto, false).Rung);
+            Assert.AreEqual(Rung.CompactGpu, P().Plan(Gpu("Radeon RX 7600:8176:7100"), TierRequest.Auto, false).Rung);
         }
 
         [Test]
@@ -65,17 +66,17 @@ namespace SmuckoDome.Core.Tests.Bartender
         [Test]
         public void Rtx2060DedicatedFitsBothOnTheGpu()
         {
-            var plan = P().Plan(Gpu("NVIDIA GeForce RTX 2060:6144:5900"), TierRequest.Auto, true);
+            var plan = P().Plan(Gpu("NVIDIA GeForce RTX 2060:6144:6050"), TierRequest.Auto, true);
             Assert.AreEqual(Rung.CompactGpu, plan.Rung);
-            Assert.AreEqual(5900 - 512, plan.BudgetMb);
+            Assert.AreEqual(6050 - 512, plan.BudgetMb);
         }
 
         [Test]
         public void FewCoresSkipTheCpuTtsRungs()
         {
             // budget for the LLM alone, but too few cores to run TTS on the CPU beside it
-            Assert.AreEqual(Rung.CompactCpuTts, P().Plan(Gpu("RTX 3060:12288:5000", 8), TierRequest.Auto, false).Rung);
-            Assert.AreEqual(Rung.Prerender, P().Plan(Gpu("RTX 3060:12288:5000", 4), TierRequest.Auto, false).Rung);
+            Assert.AreEqual(Rung.CompactCpuTts, P().Plan(Gpu("RTX 3060:12288:5200", 8), TierRequest.Auto, false).Rung);
+            Assert.AreEqual(Rung.Prerender, P().Plan(Gpu("RTX 3060:12288:5200", 4), TierRequest.Auto, false).Rung);
         }
 
         [Test]

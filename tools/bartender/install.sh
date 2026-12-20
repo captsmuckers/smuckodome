@@ -121,7 +121,11 @@ LLAMA_SERVER="$(find_exe "$LLAMA_DIR" llama-server)"; [ -n "$LLAMA_SERVER" ] || 
 
 # llama.cpp's own device list gives free VRAM for every vendor (and the device name the runtime passes to -dev)
 if [ "$BACKEND" != cpu ]; then
-	dev="$("$LLAMA_SERVER" --list-devices 2>&1 | sed -n 's/^ *\(\(CUDA\|Vulkan\|ROCm\)[0-9]*\): \(.*\) (\([0-9]*\) MiB, \([0-9]*\) MiB free)$/\5\t\1\t\3/p' | sort -n -r | head -1 || true)"
+	devs="$("$LLAMA_SERVER" --list-devices 2>&1 | sed -n 's/^ *\(\(CUDA\|Vulkan\|ROCm\)[0-9]*\): \(.*\) (\([0-9]*\) MiB, \([0-9]*\) MiB free)$/\5\t\1\t\3/p' || true)"
+	# integrated GPUs report system RAM as free VRAM: a discrete card always wins (same test as ProbeParse.LooksIntegrated)
+	igpu='integrated|uhd graphics|iris|llvmpipe|processor|ryzen|radeon[^\t]*graphics|radeon [0-9][0-9][0-9]m|\(radv (raven|raven2|picasso|renoir|cezanne|lucienne|barcelo|rembrandt|vangogh|mendocino|raphael|raphael_mendocino|phoenix|hawk_point|strix|strix_point|strix_halo|krackan|gfx11[0-9][0-9])'
+	dev="$(printf '%s\n' "$devs" | grep -v -i -E "$igpu" | grep -v -i -E '^$' | sort -n -r | head -1 || true)"
+	[ -n "$dev" ] || dev="$(printf '%s\n' "$devs" | sort -n -r | head -1 || true)"
 	if [ -n "$dev" ]; then IFS=$'\t' read -r GPU_FREE GPU_DEV GPU_NAME <<<"$dev"; say "llama.cpp sees $GPU_DEV: $GPU_NAME, $GPU_FREE MiB free"
 	else say "llama.cpp ($BACKEND) sees no GPU"; GPU_FREE=-1; fi
 fi
@@ -175,7 +179,7 @@ if [ -z "$QWENTTS_DIR" ]; then
 		gen=(); command -v ninja >/dev/null 2>&1 && gen=(-G Ninja)
 		( cd "$QWENTTS_DIR" && cmake -B build "${gen[@]}" "${flags[@]}" >"$CACHE/logs/qwentts-build.log" 2>&1 \
 			&& cmake --build build -j "$JOBS" --target tts-server qwen-codec >>"$CACHE/logs/qwentts-build.log" 2>&1 ) \
-			|| die "qwentts.cpp build failed (log: $CACHE/logs/qwentts-build.log). Try --backend=cpu"
+			|| die "qwentts.cpp build failed (log: $CACHE/logs/qwentts-build.log). The $BACKEND build needs cmake and a C++ compiler$([ "$BACKEND" = vulkan ] && echo ", plus the Vulkan-Headers and SPIRV-Headers dev packages (e.g. vulkan-headers spirv-headers / libvulkan-dev spirv-headers; or put a private install on CMAKE_PREFIX_PATH)"). Or try --backend=cpu"
 	fi
 fi
 TTS_SERVER="$QWENTTS_DIR/build/tts-server"; QWEN_CODEC="$QWENTTS_DIR/build/qwen-codec"
@@ -228,3 +232,4 @@ EOF
 mv "$CACHE/install.json.tmp" "$CACHE/install.json"
 say "installed tiers: $TIERS -> $CACHE/install.json"
 say "the game server starts and stops the sidecar itself (--bartender=auto|full|compact|prerender|off)"
+case " $TIERS " in *" full "*) say "note: the first start pre-renders her scripted lines; while it runs the full TTS peaks at about 4.7 GB of VRAM (3.0 GB after; measured on an RTX 5080, 2026-12-20)" ;; esac

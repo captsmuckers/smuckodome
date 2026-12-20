@@ -37,6 +37,20 @@ namespace SmuckoDome.Core.Bartender
             return false;
         }
 
+        /// <summary>Saying goodbye?</summary>
+        public static bool SaysBye(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Bye);
+
+        /// <summary>Asks for credit, a tab or something free?</summary>
+        public static bool AsksCredit(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Credit);
+
+        /// <summary>Asks for a drink (any drink, on the menu or not)?</summary>
+        public static bool AsksForDrink(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Order);
+
+        /// <summary>Insults or threatens her (the snap to annoyed).</summary>
+        public static bool Insults(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Insult);
+
+        static readonly string[] Insult = { "lousy", "stupid", "ugly", "idiot", "hate you", "you suck", "worst", "terrible", "useless", "shut up", "old hag", "hag", "witch", "bitch", "boring", "slow", "dumb", "loser", "pathetic", "rude", "creepy", "gross" };
+
         /// <summary>The action for a chat line, the same rules as the LLM's action prompt. Ordering is by talking
         /// (2026-12-20): a drink on the menu (Core Casino.BarMenu) is poured when they can pay for it (a free one always);
         /// asking for a drink that isn't on the menu gets "ask_menu" (her scripted "read the board" lines).</summary>

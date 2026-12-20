@@ -126,8 +126,20 @@ namespace SmuckoDome.Core.Bartender
             var timings = new Dictionary<string, double>();
             var (action, drink, aS) = await PickActionAndDrinkAsync(player, text, state, ct).ConfigureAwait(false);
             timings["llm_action_s"] = Math.Round(aS, 3);
-            string user = Prompts.LineUser(player, state, History(player), _p.HistoryTurns, text, _p.Describe(action));
+            action = GuardAction(action, text, state, drink);
+            if (action != "pour" && action != "slide_drink")
+                drink = "";
+            string does = _p.Describe(action);
+            int di = SmuckoDome.Core.Casino.BarMenu.ById(drink);
+            if (di >= 0)
+                does += " The drink: " + SmuckoDome.Core.Casino.BarRules.Drinks[di].Name + ".";
+            string user = Prompts.LineUser(player, state, History(player), _p.HistoryTurns, text, does);
             var pool = RepeatPool(player);
+            // (an echo of the customer is a repeat too: their line now and their last few)
+            pool.Add(text);
+            foreach (var h in History(player))
+                if (h.Heard != "")
+                    pool.Add(h.Heard);
             GdDict<string, object?> outJson = new GdDict<string, object?>();
             double ttft = 0, lineS = 0;
             int retries = 0;
@@ -141,24 +153,52 @@ namespace SmuckoDome.Core.Bartender
                 lineS += r.TotalS;
                 outJson = LineText.SafeJson(r.Text);
                 string candidate = outJson.Get("say", null) as string ?? "";
-                if (candidate != "" && !LineText.Repeats(candidate, pool, _p.RepeatSimilarity))
+                if (candidate != "" && !LineText.Repeats(candidate, pool, _p.RepeatSimilarity) && !LineText.BadOpener(candidate, player))
                     break;
                 if (attempt == MaxTries - 1)
                     break; // all tries repeated: keep the last one (a liked line said again is still in character)
                 retries = attempt + 1;
                 _examples.Remove(player); // fresh examples, new prompt
             }
-            string say = LineText.Clean(outJson.Get("say", null) as string ?? "", _p.MaxWords);
+            string say = LineText.Clean(LineText.StripName(outJson.Get("say", null) as string ?? "", player), _p.MaxWords);
             if (say == "")
                 say = "Mm.";
             string mood = outJson.Get("mood", null) as string ?? "";
             if (!_p.Moods.Contains(mood))
                 mood = _p.Moods.Contains("bored") ? "bored" : _p.Moods[0];
+            mood = MoodFor(mood, action, text, _p.Moods);
             timings["llm_say_ttft_s"] = Math.Round(ttft, 3);
             timings["llm_say_total_s"] = Math.Round(lineS, 3);
             timings["llm_total_s"] = Math.Round(lineS + aS, 3);
             Remember(player, text, action, say);
             return new BrainReply { Say = say, Mood = mood, Action = action, Drink = drink, Retries = retries, Timings = timings };
+        }
+
+        /// <summary>The action call's refuse needs a reason (2026-12-20 PC live test: "That dealer is cheating, I swear." was
+        /// refused 4/4): with chips, no credit asked, no drink asked for, it is small talk (wipe_glass).</summary>
+        public static string GuardAction(string action, string text, BarState state, string drink)
+        {
+            if (action == "refuse" && state.Chips != 0 && drink == "" && !ScriptedBartender.AsksCredit(text)
+                && !ScriptedBartender.AsksForDrink(text) && SmuckoDome.Core.Casino.BarMenu.Match(text) < 0)
+                return "wipe_glass";
+            return action;
+        }
+
+        /// <summary>The mood, snapped where the line model stays sweet (2026-12-20 PC live test: 75 replies were only
+        /// sultry, amused or bored): insulted -> annoyed, a refusal -> annoyed, a goodbye (their words) -> eyeroll (when she has those moods).</summary>
+        public static string MoodFor(string mood, string action, string text, IReadOnlyList<string> moods)
+        {
+            string want = mood;
+            if (ScriptedBartender.Insults(text) || action == "refuse")
+                want = mood == "annoyed" || mood == "eyeroll" ? mood : "annoyed";
+            else if (ScriptedBartender.SaysBye(text) && (mood == "sultry" || mood == "bored" || mood == "amused"))
+                want = "eyeroll";
+            else if (action == "ask_menu" && mood == "sultry")
+                want = "eyeroll";
+            foreach (var m in moods)
+                if (m == want)
+                    return want;
+            return mood;
         }
 
         /// <summary>Adds an exchange to the player's history (also used for scripted replies, so the LLM sees them later).</summary>
