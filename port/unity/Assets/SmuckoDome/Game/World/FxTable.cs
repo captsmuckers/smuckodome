@@ -37,11 +37,11 @@ namespace SmuckoDome.Game.World
             ["kart:splat"] = ("splat_burst", 0.9f),
             ["kart:steam"] = ("cartoon_smoke", 0.9f),
             // the fantasy modes: Neighbor Siege, Lunch Wars, Tower Wars (magic)
-            ["siege:boom"] = ("magic_explosion", 0.6f),
+            ["siege:boom"] = ("magic_explosion", 0.35f),   // (Hovl's red energy blast is an area spell: ~8 m across at scale 1)
             ["siege:poof"] = ("magic_dust", 0.7f),
             ["siege:splash"] = ("magic_splash", 0.6f),
             ["lunch:poof"] = ("magic_dust", 0.7f),
-            ["lunch:boom"] = ("magic_explosion", 0.6f),
+            ["lunch:boom"] = ("magic_explosion", 0.35f),
             ["ltw:poof"] = ("magic_dust", 0.7f),
             ["tltw:poof"] = ("magic_dust", 0.7f),
             // Lunch Wars shots landing (LunchWorldFx), by what was thrown; zones (ground spells) by kind, sized by their radius
