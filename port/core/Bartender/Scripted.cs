@@ -56,7 +56,12 @@ namespace SmuckoDome.Core.Bartender
         public static bool Haggles(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Haggle);
 
         /// <summary>Pushes her around (hurry up, do your job) or refuses to pay / tip.</summary>
-        public static bool Pushy(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Push);
+        public static bool Pushy(string text) => Has(AsksToMake.Replace(" " + LineText.Normalize(text.Replace("'", "")).Trim() + " ", " ").Trim(), Push);
+
+        /// <summary>"make me something sad" / "make me a Suds" is an order, not pushing her (2026-12-20 PC take 5: it counted as
+        /// pushy, and she answered with an eye roll). "Don't make me ask twice" still is.</summary>
+        static readonly System.Text.RegularExpressions.Regex AsksToMake = new System.Text.RegularExpressions.Regex(
+            @" make me (something|a|an|one|another|the|my|some|whatever|anything|your|us|me|drink) ");
 
         static readonly string[] Insult = { "lousy", "stupid", "ugly", "idiot", "hate you", "you suck", "worst", "terrible", "useless", "shut up", "old hag", "hag", "witch", "bitch", "boring", "slow", "dumb", "loser", "pathetic", "rude", "creepy", "gross" };
 
@@ -109,11 +114,38 @@ namespace SmuckoDome.Core.Bartender
             return "wipe_glass";
         }
 
-        /// <summary>Next line from a set ("scripted:pour", "event:won_big"); null when the set is empty.</summary>
-        public string? Next(string key, LineSet? set)
+        /// <summary>Next line from a set ("scripted:pour", "event:won_big"); null when the set is empty. With
+        /// <paramref name="ok"/>, the next line it allows (2026-12-20 take 6: no invented past unless she snaps); when it allows
+        /// none, the next line anyway (she never goes silent).</summary>
+        public string? Next(string key, LineSet? set, Func<string, bool>? ok = null)
         {
             if (set == null || set.Lines.Count == 0)
                 return null;
+            if (ok != null && set.Lines.Exists(l => ok(l)))
+            {
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    var d = Deck(key, set);
+                    for (int i = d.Count - 1; i >= 0; i--)
+                        if (ok(d[i]))
+                        {
+                            string pick = d[i];
+                            d.RemoveAt(i);
+                            _last[key] = pick;
+                            return pick;
+                        }
+                    d.Clear();   // (only lines it doesn't allow are left: a fresh deck)
+                }
+            }
+            var deck = Deck(key, set);
+            string line = deck[deck.Count - 1];
+            deck.RemoveAt(deck.Count - 1);
+            _last[key] = line;
+            return line;
+        }
+
+        List<string> Deck(string key, LineSet set)
+        {
             if (!_decks.TryGetValue(key, out var deck) || deck.Count == 0)
             {
                 deck = new List<string>(set.Lines);
@@ -126,37 +158,52 @@ namespace SmuckoDome.Core.Bartender
                     (deck[0], deck[deck.Count - 1]) = (deck[deck.Count - 1], deck[0]);
                 _decks[key] = deck;
             }
-            string line = deck[deck.Count - 1];
-            deck.RemoveAt(deck.Count - 1);
-            _last[key] = line;
-            return line;
+            return deck;
+        }
+
+        /// <summary>The scripted lines allowed on a turn: no claim about their past that <paramref name="facts"/> doesn't show,
+        /// unless she snaps (<see cref="TonightFacts.Snapping"/>: an annoyed set on an insult, credit ask or pushing; owner
+        /// 2026-12-20). persona.json:101 "That's not what you said last night..." is an insult line only.</summary>
+        public static Func<string, bool> Allowed(TonightFacts facts) => l => LineText.HistoryClaim(l, facts) == null;
+
+        /// <summary>The facts for a scripted line from set <paramref name="setKey"/>: snapping only when the turn is a snap turn
+        /// and the set's mood is annoyed.</summary>
+        TonightFacts FactsFor(TonightFacts facts, string setKey, string heard)
+        {
+            _p.Scripted.TryGetValue(setKey, out var set);
+            return facts with { Snapping = BartenderBrain.SnapTurn(heard) && set?.Mood == "annoyed" };
         }
 
         /// <summary>The reply with the AI off or failing: the keyword intent, then the same order plan as the live brain
         /// (BartenderBrain.Plan: the words' drink, off-menu asks order nothing, a drink that can't be served is refused up
         /// front with its reason's lines); an insult gets her "insult" comebacks (the body still wipes a glass).</summary>
-        public BrainReply Reply(string text, BarState state, string why)
+        /// <param name="history">The brain's history with them (the LLM failed), for tonight's facts; none: nothing is known.</param>
+        public BrainReply Reply(string text, BarState state, string why, IReadOnlyList<HistoryEntry>? history = null)
         {
             var plan = BartenderBrain.Plan(text, Intent(text, state), "", state);
-            var r = plan.Action == "refuse" ? ForRefusal(plan.Refusal, why)
-                : plan.Action == "wipe_glass" && Insults(text) && _p.Scripted.ContainsKey("insult") ? ForAction("insult", why) with { Action = "wipe_glass" }
-                : ForAction(plan.Action, why);
+            var facts = BartenderBrain.FactsOf(history ?? Array.Empty<HistoryEntry>(), text, plan);
+            var r = plan.Action == "refuse" ? ForRefusal(plan.Refusal, why, text, facts)
+                : plan.Action == "wipe_glass" && Insults(text) && _p.Scripted.ContainsKey("insult")
+                    ? ForAction("insult", why, Allowed(FactsFor(facts, "insult", text))) with { Action = "wipe_glass" }
+                : ForAction(plan.Action, why, Allowed(FactsFor(facts, plan.Action, text)));
             bool pours = plan.Action == "pour" || plan.Action == "slide_drink";
             return r with { Drink = pours && plan.Drink >= 0 ? SmuckoDome.Core.Casino.BarRules.Drinks[plan.Drink].Id : "", Refusal = plan.Refusal };
         }
 
         /// <summary>A refusal line for its reason ("chips", "cut", "cheat", "queued", "credit"): persona "refuse_&lt;reason&gt;",
         /// else "refuse". Also what the server says when an order she took fails after all (BarTalk).</summary>
-        public BrainReply ForRefusal(string reason, string why)
+        /// <param name="heard">Their words (a credit ask snaps; take 6), <paramref name="facts"/> tonight's facts (none: nothing
+        /// is known, so no line that claims a past unless she snaps).</param>
+        public BrainReply ForRefusal(string reason, string why, string heard = "", TonightFacts? facts = null)
         {
             string key = reason != "" && _p.Scripted.ContainsKey("refuse_" + reason) ? "refuse_" + reason : "refuse";
-            return ForAction(key, why) with { Action = "refuse", Refusal = reason };
+            return ForAction(key, why, Allowed(FactsFor(facts ?? new TonightFacts { Now = heard }, key, heard))) with { Action = "refuse", Refusal = reason };
         }
 
-        public BrainReply ForAction(string action, string why)
+        public BrainReply ForAction(string action, string why, Func<string, bool>? ok = null)
         {
             _p.Scripted.TryGetValue(action, out var set);
-            string? line = Next("scripted:" + action, set);
+            string? line = Next("scripted:" + action, set, ok);
             return new BrainReply
             {
                 Say = line ?? "Mm.", Mood = set?.Mood ?? "sultry", Action = action, Fallback = why,
@@ -164,11 +211,13 @@ namespace SmuckoDome.Core.Bartender
         }
 
         /// <summary>A game-event bark (greet, won_big, lost_big, broke, order_ready, idle). Null for an unknown event.</summary>
-        public BrainReply? Bark(string eventId)
+        /// <param name="facts">Tonight's facts about the player it's for (none: nothing known). A bark never snaps, so a line that
+        /// claims a past ("Back again.", "Your usual mistake") is said only when the facts show it (take 6).</param>
+        public BrainReply? Bark(string eventId, TonightFacts? facts = null)
         {
             if (!_p.Events.TryGetValue(eventId, out var set))
                 return null;
-            string? line = Next("event:" + eventId, set);
+            string? line = Next("event:" + eventId, set, Allowed((facts ?? new TonightFacts()) with { Snapping = false }));
             if (line == null)
                 return null;
             return new BrainReply { Say = line, Mood = set.Mood, Action = "none", Fallback = "event" };

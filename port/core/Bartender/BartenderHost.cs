@@ -278,7 +278,19 @@ namespace SmuckoDome.Core.Bartender
                         token.ThrowIfCancellationRequested();
                         string wav = Cache.StoreWav(line, Wav.Write(r.Pcm16, r.SampleRate));
                         var sw = Stopwatch.StartNew();
-                        Cache.StoreCues(line, lips.Cues(wav, line, 60000));
+                        bool stored = false;
+                        try
+                        {
+                            // (2026-12-20 PC take 5: the token reaches rhubarb, which is killed on a quit)
+                            Cache.StoreCues(line, lips.Cues(wav, line, 60000, token));
+                            stored = true;
+                        }
+                        finally
+                        {
+                            // (a wav without its cues is half a line: removed, it renders whole on the next start)
+                            if (!stored)
+                                try { File.Delete(wav); } catch (IOException) { }
+                        }
                         done.Add((line, r.TotalS, r.AudioS, sw.Elapsed.TotalSeconds));
                     }
                 }

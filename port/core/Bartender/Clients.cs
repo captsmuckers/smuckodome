@@ -198,25 +198,34 @@ namespace SmuckoDome.Core.Bartender
             return a;
         }
 
-        public List<MouthCue> Cues(string wavPath, string? text, int timeoutMs)
+        /// <summary>The cues for a wav (<paramref name="text"/>: dialog-text mode). <paramref name="ct"/> kills rhubarb and throws
+        /// OperationCanceledException; the dialog file (&lt;wav&gt;.txt) is always deleted (2026-12-20 PC take 5: a quit during
+        /// the pre-render's lip sync hung the client and left a .wav.txt behind).</summary>
+        public List<MouthCue> Cues(string wavPath, string? text, int timeoutMs, CancellationToken ct = default)
         {
             string? dlg = null;
-            if (text != null)
-            {
-                dlg = wavPath + ".txt";
-                File.WriteAllText(dlg, text);
-            }
             try
             {
-                var r = _run.Run(_exe, Args(wavPath, dlg), timeoutMs);
+                ct.ThrowIfCancellationRequested();
+                if (text != null)
+                {
+                    dlg = wavPath + ".txt";
+                    File.WriteAllText(dlg, text);
+                }
+                var r = _run.Run(_exe, Args(wavPath, dlg), timeoutMs, ct);
+                ct.ThrowIfCancellationRequested();
                 if (r.ExitCode != 0)
                     throw new InvalidOperationException("rhubarb failed (" + r.ExitCode + "): " + r.Stderr);
                 return ParseCues(r.Stdout);
             }
             finally
             {
-                if (dlg != null && File.Exists(dlg))
-                    File.Delete(dlg);
+                try
+                {
+                    if (dlg != null && File.Exists(dlg))
+                        File.Delete(dlg);
+                }
+                catch (IOException) { }
             }
         }
 

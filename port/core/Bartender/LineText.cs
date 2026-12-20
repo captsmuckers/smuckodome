@@ -7,7 +7,7 @@ using SmuckoDome.Core.Gd;
 namespace SmuckoDome.Core.Bartender
 {
     /// <summary>Text helpers for her lines: the repeat check, the clean-up pass and forgiving JSON reads (brain.py).</summary>
-    public static class LineText
+    public static partial class LineText
     {
         /// <summary>brain.py _parroted's normaliser: lower case, curly apostrophe to straight, only a-z and spaces kept.</summary>
         public static string Normalize(string s)
@@ -346,9 +346,10 @@ namespace SmuckoDome.Core.Bartender
             return l;
         }
 
-        /// <summary>Her lines checked for a pet name: one is used at most once in this many lines (the line itself and the 4
-        /// before it), and at most <see cref="PetLinesMax"/> of them carry any pet name.</summary>
-        public const int PetWindow = 5, PetLinesMax = 2;
+        /// <summary>Her lines checked for a pet name: the same one at most once in <see cref="PetWindow"/> lines (the line itself
+        /// and the 7 before it; 2026-12-20 PC take 5: "darling" 4 times in 20 lines), and at most <see cref="PetLinesMax"/> of
+        /// the last <see cref="AnyPetWindow"/> carry any pet name.</summary>
+        public const int PetWindow = 8, AnyPetWindow = 5, PetLinesMax = 2;
 
         /// <summary>The pet name she's used too lately to use again in <paramref name="say"/> (see <see cref="PetWindow"/>), or null.</summary>
         public static string? StalePet(string say, IReadOnlyList<string> own)
@@ -360,7 +361,7 @@ namespace SmuckoDome.Core.Bartender
             for (int i = Math.Max(0, own.Count - (PetWindow - 1)); i < own.Count; i++)
             {
                 var theirs = PetsIn(own[i]);
-                if (theirs.Count > 0)
+                if (theirs.Count > 0 && i >= own.Count - (AnyPetWindow - 1))
                     any++;
                 foreach (var p in mine)
                     if (theirs.Contains(p))

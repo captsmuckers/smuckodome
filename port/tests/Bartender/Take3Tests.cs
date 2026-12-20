@@ -81,9 +81,10 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.AreEqual("annoyed", r.Mood);
             Assert.AreEqual("", r.Drink);
             StringAssert.Contains("answer the insult itself", User(llm.Bodies[1]));
-            StringAssert.Contains("cutting comeback, or gaslight them", User(llm.Bodies[1]));
+            StringAssert.Contains("cutting comeback built on what they", User(llm.Bodies[1]));
             StringAssert.Contains("Don't offer them a drink.", User(llm.Bodies[1]));
-            StringAssert.Contains("Not that (a tired opener)", User(llm.Bodies[2]));
+            // (take 5: the Grandma he isn't ordering is caught before the tired opener)
+            StringAssert.Contains("Not that (" + BartenderBrain.OtherDrinkWhy + ")", User(llm.Bodies[2]));
             StringAssert.Contains("Not that (" + BartenderBrain.InsultWhy + ")", User(llm.Bodies[3]));
         }
 
@@ -162,7 +163,9 @@ namespace SmuckoDome.Core.Tests.Bartender
             own = new List<string> { "Suds, sweetheart.", "Fine, darling.", "Mm.", "Sit." };
             Assert.AreEqual("honey", LineText.StalePet("Sit, honey.", own), "two lines of five with a pet name already");
             own = new List<string> { "Suds, sweetheart.", "Fine.", "Mm.", "Sit.", "Stay." };
-            Assert.IsNull(LineText.StalePet("Moon Milk, sweetheart.", own), "five lines on: fine again");
+            Assert.AreEqual("sweetheart", LineText.StalePet("Moon Milk, sweetheart.", own), "five lines on: still too soon (take 5: once in 8)");
+            own.AddRange(new[] { "Go.", "Well.", "Next." });
+            Assert.IsNull(LineText.StalePet("Moon Milk, sweetheart.", own), "eight lines on: fine again");
             Assert.AreEqual("Moon Milk? You've got 15 chips.", LineText.StripPet("Moon Milk? You've got 15 chips, sweetheart.", "sweetheart"));
             Assert.AreEqual("No sours here. Read the board.", LineText.StripPet("Darling, no sours here. Read the board.", "darling"));
             Assert.AreEqual("No sours here. Read the board.", LineText.StripPet("No sours here. Darling, read the board.", "darling"));
@@ -256,7 +259,7 @@ namespace SmuckoDome.Core.Tests.Bartender
         [TestCase("Mm. No, not tonight.", false)]
         public void ShortLines(string say, bool shortLine) => Assert.AreEqual(shortLine, LineText.TooShort(say), say);
 
-        [TestCase("Are we? A compliment from the man who still loses at roulette?", "Okay, that last drink was incredible. You're kind of amazing.", true)]
+        [TestCase("Are we? A compliment from the man who loses at roulette?", "Okay, that last drink was incredible. You're kind of amazing.", true)]
         [TestCase("Am I? Say it again when you can afford me.", "Okay, that last drink was incredible. You're kind of amazing.", false)]
         [TestCase("Are you? Prove it with chips.", "I'm good for it, I promise.", false)]
         [TestCase("Are you? Prove it.", "You're kind of amazing.", true)]
@@ -281,7 +284,7 @@ namespace SmuckoDome.Core.Tests.Bartender
 
             var (b2, llm2) = Make();
             llm2.Action = "lean_in";
-            llm2.Lines.Enqueue(Line("Are we? A compliment from the man who still loses at roulette?", "amused"));
+            llm2.Lines.Enqueue(Line("Are we? A compliment from the man who loses at roulette?", "amused"));
             llm2.Lines.Enqueue(Line("Amazing is a big word for a man with fifteen chips. Say it again slower.", "amused"));
             var r2 = Say(b2, "Okay, that last drink was incredible. You're kind of amazing.", new BarState { Chips = 15 });
             Assert.AreEqual(1, r2.Retries);
