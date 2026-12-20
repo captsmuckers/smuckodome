@@ -46,6 +46,9 @@ namespace SmuckoDome.Core.Casino
     /// </summary>
     public static class BarRules
     {
+        /// <summary>The bar's name (Lilith's, the owner's working name 2026-12-19): the neon, the help card, the play name.</summary>
+        public const string BarName = "LILITH'S";
+
         /// <summary>bar.gd:18-30 DRINKS.</summary>
         public static readonly BarDrink[] Drinks =
         {

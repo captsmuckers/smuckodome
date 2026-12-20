@@ -39,8 +39,8 @@ namespace SmuckoDome.Core.Casino
             How = new List<string>
             {
                 "Aim at a game and press {grab} to PLAY: the camera moves in and its buttons wake up. {jump} (or walking away) leaves.",
-                "Earl hands out free chips once a day. The CASHIER trades Smuckbucks for chips (10 a buck) and back (20 chips a buck, above the free 1,000).",
-                "Wins light up the table and your wallet (top right). EARL'S bar (and its cigars) is on the east wall; THE REC ROOM is through the archway; craps and the SNAIL DERBY are in THE BACK ROOM, by the stairs.",
+                "Lilith hands out free chips once a day. The CASHIER trades Smuckbucks for chips (10 a buck) and back (20 chips a buck, above the free 1,000).",
+                "Wins light up the table and your wallet (top right). LILITH'S bar (and its cigars) is on the east wall; THE REC ROOM is through the archway; craps and the SNAIL DERBY are in THE BACK ROOM, by the stairs.",
                 "Hold {scores} at a game for its rules. Stuck? {menu} > UNSTUCK.",
             },
             Tip = "Drunk karaoke on the stage carries to the whole room.",
@@ -170,7 +170,7 @@ namespace SmuckoDome.Core.Casino
                     "Buying: $1 = 10 chips. Cashing out: 20 chips = $1, and only chips above the free daily 1,000 (free chips won at poker don't cash either).",
                     "There's a daily limit both ways.",
                 },
-                Tip = "A round trip loses half. Earl was very firm about that.",
+                Tip = "A round trip loses half. Lilith was very firm about that.",
             },
             ["cage"] = new HelpTable
             {
@@ -185,16 +185,16 @@ namespace SmuckoDome.Core.Casino
             },
             ["bar"] = new HelpTable
             {
-                Name = "EARL'S",
-                Goal = "Grandpa Earl's bar. Drinks cost chips; the BUZZ mugs on your wallet show how drunk you are.",
+                Name = BarRules.BarName,
+                Goal = "Lilith's bar. Drinks cost chips; the BUZZ mugs on your wallet show how drunk you are.",
                 How = new List<string>
                 {
-                    "Press a drink on the rail (or just SHOUT at Earl): he slides the mug down the counter.",
+                    "Press a drink on the rail (or just SHOUT at Lilith): she slides the mug down the counter.",
                     "{grab} picks it up, {use} takes a sip (3 sips a mug).",
                     "Water and coffee sober you up. The BELL buys a round of SUDS for everyone at the counter.",
                     "The HUMIDOR at the south end sells cigars (20 chips or $2): {use} with empty hands takes a puff.",
                 },
-                Tip = "Earl cuts you off eventually. Shouting at him jumps the queue.",
+                Tip = "Lilith cuts you off eventually. Shouting at her jumps the queue.",
             },
             ["cigar"] = new HelpTable
             {
@@ -211,7 +211,7 @@ namespace SmuckoDome.Core.Casino
             ["lounge"] = new HelpTable
             {
                 Name = "THE LOUNGE",
-                Goal = "Take a load off: Earl's bar stools, the leather booth in THE SNUG, the club chairs by the jukebox and in THE BACK ROOM.",
+                Goal = "Take a load off: Lilith's bar stools, the leather booth in THE SNUG, the club chairs by the jukebox and in THE BACK ROOM.",
                 How = new List<string>
                 {
                     "Aim at a seat and {grab}: you sit down. {jump} stands you up.",
