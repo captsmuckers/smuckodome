@@ -25,7 +25,7 @@ namespace SmuckoDome.Editor
         /// <summary>Clips whose root motion stays a root-motion curve (not baked into the pose): her walk and its start / stop /
         /// turn-around (2026-12-20). Lilith.cs moves her by it (the start, stop and turn) or at its stride (the loop), so her
         /// feet never slide; without root motion applied they play on the spot like the rest.</summary>
-        public static readonly string[] MixamoRootMotion = { "Catwalk Walk Forward", "Catwalk Walk Stop", "Catwalk Walk Start Backwards 180L", "Catwalk Walk Start Backwards 180R", "Female Start Walking" };
+        public static readonly string[] MixamoRootMotion = { "Catwalk Walk Forward", "Catwalk Walk Stop", "Catwalk Walk Start Backwards 180L", "Catwalk Walk Start Backwards 180R", "Female Start Walking", "Catwalk Sequence 01", "Catwalk Sequence 03" };
 
         static void Mixamo()
         {

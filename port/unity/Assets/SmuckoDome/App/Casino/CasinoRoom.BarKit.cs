@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Game.Space;
@@ -39,12 +40,10 @@ namespace SmuckoDome.App.Lobby
                 g.rotation = Quaternion.LookRotation(face.ToUnity(), Vector3.up);
             }
             var cust = new Vec3(-1, 0, 0);
-            foreach (var st in BarTable.Stations)   // (home, taps, shelf, glasses, register: the server plans her walks between them)
+            foreach (var st in BarTable.Stations)   // (home, taps, shelf, glasses, register, wipe, wipe2: the server plans her walks between them)
                 P(st.Name, st.X, st.Z, st.Face);
-            P("wipe", 12.4f, 0.4f, cust);
-            P("wipe2", 12.4f, 4.4f, cust);
             for (int k = 0; k < BarTable.RailCount; k++)
-                P("spot_" + k, 12.4f, BarTable.RailZ(k), cust);
+                P("spot_" + k, BarTable.SpotX, Math.Clamp(BarTable.RailZ(k), BarTable.SpotZ0, BarTable.SpotZ1), cust);
         }
 
         static GameObject? Kit(Transform m, string name, Vec3 pos, Vec3 fit, float yaw, bool stretch = false)
@@ -101,7 +100,9 @@ namespace SmuckoDome.App.Lobby
             Kit(m, "glass_rack", new Vec3(BarX + 0.1f, 2.05f, 5.0f), new Vec3(0, 1.45f, 0), KitFaceCustomers);
             Kit(m, "glassware", new Vec3(wallX - 0.4f, ShelfSlotY(m), 4.9f), new Vec3(0, 0.22f, 0), KitFaceCustomers);
             Kit(m, "register", new Vec3(RetX1 - 0.6f, bh, BarZ0 + 0.35f), new Vec3(0, 0.42f, 0), 0f);
-            Kit(m, "chalkboard", new Vec3(wallX - 0.02f, 2.95f, (bz0 + bz1) * 0.5f), new Vec3(0, 0.9f, 0), KitFaceCustomers);
+            // the menu: the kit's chalk board on the back wall, bigger, with the drinks and prices chalked on (MenuBoard)
+            Kit(m, "chalkboard", new Vec3(wallX - 0.02f, MenuY - MenuH * 0.5f, MenuZ), new Vec3(0, MenuH, 0), KitFaceCustomers);
+            MenuBoard(m, wallX - 0.07f, false);
             Kit(m, "fridge", new Vec3(13.75f, 0, 6.15f), new Vec3(0, 0.95f, 0), KitFaceCustomers);
             foreach (float pz in new[] { -0.4f, 1.6f, 3.6f, 5.6f })
             {
@@ -117,7 +118,104 @@ namespace SmuckoDome.App.Lobby
                 if (l.type == LightType.Point && (l.transform.localPosition - roomLight).sqrMagnitude < 0.01f)
                     l.intensity = BarRoomLight;
             Neon(m, SmuckoDome.Core.Casino.BarRules.BarName, C + new Vec3(hx - 0.05f, 4.1f, (bz0 + bz1) * 0.5f), 130, BarNeon, -90f).Named("EarlsSign");
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--lilith-clearance") >= 0)
+                KitClearance(m);
             return true;
+        }
+
+        /// <summary><c>--lilith-clearance</c> (a lab check with the kit drawn: its meshes only load where something draws): how
+        /// close her walk paths (every pair of stations and spots, sampled every 5 cm) come to the kit's meshes that stand in
+        /// her body's height (0.1-1.7 m), in plan: logs the worst clearance from her centre and the piece, "Lilith clearance:
+        /// ... OK" when every sample keeps 0.25 m (her half-width).</summary>
+        static void KitClearance(Transform m)
+        {
+            var boxes = new List<(string name, Bounds b)>();
+            foreach (var r in m.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled || r is ParticleSystemRenderer || r.GetComponentInParent<SmuckoDome.Game.Entities.Lilith>() != null)
+                    continue;
+                var b = r.bounds;
+                float y0 = b.min.y - m.position.y, y1 = b.max.y - m.position.y;
+                if (y1 < 0.1f || y0 > 1.7f)
+                    continue;
+                var c = (b.center.ToGd() - C);
+                if (c.X < 11.9f || c.X > 15.2f || c.Z < -1.8f || c.Z > 7.0f)
+                    continue;   // (only the bar's own corner)
+                boxes.Add((r.name, b));
+            }
+            var pts = new List<System.Numerics.Vector2>();
+            foreach (var st in BarTable.Stations)
+                pts.Add(new System.Numerics.Vector2(st.X, st.Z));
+            for (float z = BarTable.SpotZ0; z <= BarTable.SpotZ1 + 1e-3f; z += 0.4f)
+                pts.Add(new System.Numerics.Vector2(BarTable.SpotX, z));
+            for (float x = 12.65f; x <= BarTable.AisleX1 + 1e-3f; x += 0.35f)
+                pts.Add(new System.Numerics.Vector2(x, BarTable.SpotZ0));
+            float worst = 9f;
+            string at = "";
+            int n = 0;
+            foreach (var a in pts)
+                foreach (var bb in pts)
+                {
+                    var path = BarTable.PathBetween(a, bb);
+                    for (int k = 1; k < path.Count; k++)
+                    {
+                        int steps = System.Math.Max(1, (int)(System.Numerics.Vector2.Distance(path[k - 1], path[k]) / 0.05f));
+                        for (int j = 0; j <= steps; j++)
+                        {
+                            var p = System.Numerics.Vector2.Lerp(path[k - 1], path[k], j / (float)steps);
+                            var w = (C + new Vec3(p.X, 0, p.Y)).ToUnity();
+                            n++;
+                            foreach (var (name, b) in boxes)
+                            {
+                                float dx = Mathf.Max(0f, Mathf.Max(b.min.x - w.x, w.x - b.max.x));
+                                float dz = Mathf.Max(0f, Mathf.Max(b.min.z - w.z, w.z - b.max.z));
+                                float d = Mathf.Sqrt(dx * dx + dz * dz);
+                                if (d < worst)
+                                {
+                                    worst = d;
+                                    at = name + " at (" + p.X.ToString("0.00") + ", " + p.Y.ToString("0.00") + ")";
+                                }
+                            }
+                        }
+                    }
+                }
+            Debug.Log("Lilith clearance: " + n + " samples against " + boxes.Count + " kit meshes, worst " + worst.ToString("0.000") + " m (" + at + ") " + (worst >= 0.25f ? "OK" : "TOO CLOSE"));
+        }
+
+        /// <summary>The menu board on the back wall over the back bar (room space: its centre's height and z, its height).</summary>
+        public const float MenuY = 3.05f, MenuZ = 3.05f, MenuH = 1.25f;
+
+        /// <summary>The drinks and their prices on the back wall (2026-12-20: no drink buttons; players order by asking Lilith,
+        /// and the board says what there is). Chalk on the kit's board, or on a code-made one (board: draw the board too).
+        /// Visual only. The lines come from Core BarMenu.BoardLines.</summary>
+        public static void MenuBoard(Transform m, float x, bool board)
+        {
+            if (!Bld.Draws)
+                return;
+            if (board)
+            {
+                Bld.Box(m, new Vec3(0.04f, MenuH, 1.15f), C + new Vec3(x + 0.04f, MenuY, MenuZ), new Rgba(0.08f, 0.09f, 0.08f), default, false);
+                Bld.Box(m, new Vec3(0.05f, MenuH + 0.08f, 1.23f), C + new Vec3(x + 0.07f, MenuY, MenuZ), Wood.Darkened(0.3), default, false);
+            }
+            var n = new Vec3(-1, 0, 0);
+            var chalk = new Rgba(0.93f, 0.9f, 0.82f);
+            void Line(string text, float y, float z, double h, Rgba col)
+            {
+                var l = Bld.LabelText(m, text, C + new Vec3(x, y, z), 40, col, false, h / 40.0, 6, new Rgba(0.05f, 0.05f, 0.05f), 0.0, false);
+                if (l != null)
+                    l.transform.localRotation = WorldText.Facing(GdSpace.ToUnity(n), Vector3.up);
+            }
+            float top = MenuY + MenuH * 0.5f - 0.12f;
+            Line(SmuckoDome.Core.Casino.BarRules.BarName + "  -  ASK LILITH", top, MenuZ, 0.075, new Rgba(1f, 0.45f, 0.5f));
+            var rows = SmuckoDome.Core.Casino.BarRules.Drinks;
+            float gap = (MenuH - 0.3f) / rows.Length;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                float y = top - 0.14f - i * gap;
+                var d = rows[i];
+                Line(d.Name, y, MenuZ - 0.18f, 0.058, chalk);
+                Line(d.Price == 0 ? "FREE" : d.Price.ToString(), y, MenuZ + 0.42f, 0.058, new Rgba(1f, 0.82f, 0.4f));
+            }
         }
 
         /// <summary>The back shelves' lowest shelf (their counter) height, from the first unit's slots; 1.0 without.</summary>

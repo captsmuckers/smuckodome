@@ -19,10 +19,13 @@ namespace SmuckoDome.App.Lobby
     /// <summary>
     /// scripts/lobby/casino/bar.gd (P4-CAS-38 / 39, over Core <see cref="BarRules"/>): EARL'S, the bar, and the Buzz meter. The
     /// one place for hijinks (fair.gd OPEN_TABLES: nobody at the bar is guarded).
-    /// - The DRINK RAIL: a slanted ledge along the counter front with a button per drink (price on it), two LEDs (your own
-    ///   buzz and tab) and the BELL (a round of SUDS for everyone at the counter, paid by the ringer); a short corner rail on
-    ///   the counter's north return (its stools). Refusals (cut off, no chips, Grandma's punch) flash on the LEDs.
-    /// - Lilith makes each order in turn (BarTable.Serve.cs: station, pour, carry, 4-6 s) and slides it the last bit along
+    /// - ORDERING by talking to Lilith (2026-12-20, the owner: no drink buttons): chat at the counter or push-to-talk near it
+    ///   (BarTalk; the server takes the drink from her brain or the player's words, Core BarMenu), paid from the wallet. The
+    ///   menu is chalked on the board on the back wall. The RAIL keeps its LEDs (your buzz and tab, and "LILITH IS MAKING /
+    ///   X" while yours is in the works) and the BELL (a round of SUDS for everyone at the counter, paid by the ringer); a
+    ///   short corner rail on the counter's north return (its stools). Refusals (cut off, no chips, Grandma's punch) flash on
+    ///   the LEDs.
+    /// - Lilith makes each order in turn (BarTable.Serve.cs: station, pour, carry, at her own slow pace) and slides it the last bit along
     ///   the slick counter (CasinoRoom's bar top: friction 0.05) to you; now and then it flies off the end (paid for: she
     ///   makes another, free, and slides it gently). Pick it up ({grab}), {use} = a sip (3 a mug).
     ///   Scratchers: only the buyer picks one up and scratches it ({use} x3); a win pays like a table (the win effect).
@@ -33,8 +36,8 @@ namespace SmuckoDome.App.Lobby
     ///   and drops you; wasted and sprinting, you may trip; hiccups; hot sauce comes back up as fire; moon milk floats you;
     ///   CHEERS (3 sipping within 3 m and 2 s: the house pays 10 each, once a minute, never more than the drink cost);
     ///   Uncle Rick throws out anyone who knocks 3 different people over in 20 s, and anyone napping on the craps table.
-    /// Shouting at Earl (bar.gd:634-637): at the counter, a voice louder than SHOUT orders the drink whose button is
-    /// nearest, to the front of the queue ("MM. FINE. A ...", once Earl's "WHAT? OH, A ..."), once per 4 s. Left out: the next match's hangover hiccups.
+    /// Shouting at her (bar.gd:634-637): a push-to-talk order at the counter louder than SHOUT goes to the front of the
+    /// queue ("MM. FINE. A ...", once Earl's "WHAT? OH, A ..."), once per 4 s. Left out: the next match's hangover hiccups.
     /// The rail's labels, the mugs' and cards' floating text, the drunk marks over heads and the LED drawing are the client
     /// view (PC); the state is here.
     /// </summary>
@@ -160,9 +163,6 @@ namespace SmuckoDome.App.Lobby
 
         // ------------------------------------------------------------------ build (every peer)
 
-        static string PriceGlyph(BarDrink d) => d.Price == 0 ? "FREE" : d.Price.ToString();
-        static string PriceLabel(BarDrink d) => d.Name + " (" + (d.Price == 0 ? "FREE" : d.Price + " CHIPS") + ")";
-
         /// <summary>bar.gd:183-231 build + 234-274 _corner_rail: the buttons, LEDs and bell, the ledges' colliders.</summary>
         public override void Build()
         {
@@ -192,13 +192,8 @@ namespace SmuckoDome.App.Lobby
                     }
                     continue;
                 }
-                int i = (int)Rail[k];
-                var dr = B.Drinks[i];
-                Btn.Add(this, "d" + i, Root, WorldButtonPose.Face(c + d * 0.045f, n, -d), new ButtonOptions
-                {
-                    Glyph = PriceGlyph(dr), Label = PriceLabel(dr), Color = DrinkCol[i], Size = new Vec3(0.28f, 0.05f, 0.12f), GlyphH = 0.06,
-                });
-                RailLabel(dr.Name, c - d * 0.095f + n * 0.003f, 0.04, DrinkCol[i].Lightened(0.35), n, -d);   // (bar.gd:210-211)
+                // (2026-12-20, the owner: no drink buttons. Ordering is by talking to Lilith; the menu board on the back wall
+                // says what to ask for. The rail keeps its LEDs and the bell)
             }
             Bld.Collider(Root, new Vec3(0.36f, 0.86f, ln), L.At(new Vec3(CasinoRoom.BarX - CasinoRoom.BarD * 0.5f - 0.18f, 0.43f, zc)));
             var n2 = Rail2N();
@@ -214,13 +209,6 @@ namespace SmuckoDome.App.Lobby
                     Leds.Add(lk);
                     continue;
                 }
-                int i = (int)Rail2[k];
-                var dr = B.Drinks[i];
-                Btn.Add(this, "k0.r" + i, Root, WorldButtonPose.Face(c + d2 * 0.045f, n2, -d2), new ButtonOptions
-                {
-                    Glyph = PriceGlyph(dr), Label = PriceLabel(dr), Color = DrinkCol[i], Size = new Vec3(0.28f, 0.05f, 0.12f), GlyphH = 0.06,
-                });
-                RailLabel(dr.Name, c - d2 * 0.095f + n2 * 0.003f, 0.04, DrinkCol[i].Lightened(0.35), n2, -d2);   // (bar.gd:253-255)
             }
             float xc = Rail2X0 + (Rail2.Length - 1) * 0.25f;
             Bld.Collider(Root, new Vec3(Rail2.Length * 0.5f, 0.86f, 0.36f), L.At(new Vec3(xc, 0.43f, CasinoRoom.BarZ0 - 0.18f)));
@@ -318,16 +306,27 @@ namespace SmuckoDome.App.Lobby
                 lk.Flash(pid, text, col ?? new Rgba(1, 0.4f, 0.35f), secs);
         }
 
+        /// <summary>The rail's one button now is the bell (drinks are ordered by talking to Lilith: BarTalk).</summary>
         public override void OnButton(int pid, string bid)
         {
             if (bid == "bell")
                 BuyRound(pid);
-            else if (B.DrinkOf(bid) >= 0)
-            {
-                int i = B.DrinkOf(bid);
-                if (Order(pid, i) == "")
-                    Flash(pid, "ORDERED\n" + B.Drinks[i].Name, new Rgba(0.5f, 1, 0.45f), 1.5);
-            }
+        }
+
+        /// <summary>An order she heard (BarTalk, server: the drink their words or her brain named; Core BarMenu.Resolve). The
+        /// rail's LEDs say what happened, as the buttons' presses did.</summary>
+        public string OrderByTalk(int pid, int i, bool shout)
+        {
+            if (shout && _shoutCd.ContainsKey(pid))
+                shout = false;   // (one queue jump per 4 s, as bar.gd's shout)
+            if (shout)
+                _shoutCd[pid] = 4.0;
+            string r = Order(pid, i, shout);
+            if (r == "")
+                Flash(pid, "ORDERED\n" + B.Drinks[i].Name, new Rgba(0.5f, 1, 0.45f), 1.5);
+            else if (r == "queued")
+                Flash(pid, "ONE AT A TIME,\nDARLING", new Rgba(1, 0.6f, 0.45f), 2.0);
+            return r;
         }
 
         /// <summary>bar.gd:424-440 buy_round: a SUDS for everyone at the counter, 10 a head, paid by the ringer.</summary>
@@ -450,7 +449,7 @@ namespace SmuckoDome.App.Lobby
         static readonly Dictionary<string, string> KitGlass = new Dictionary<string, string>
         {
             ["suds"] = "bar/mug", ["pacifico"] = "bar/beer_bottle", ["bubbly"] = "bar/flute", ["swamp"] = "bar/beer_dark", ["hot"] = "bar/shot",
-            ["moon"] = "bar/glass", ["water"] = "bar/glass", ["pickle"] = "bar/whisky",
+            ["moon"] = "bar/glass", ["water"] = "bar/glass", ["pickle"] = "bar/whisky", ["grandma"] = "bar/cocktail", ["coffee"] = "bar/cup",
         };
 
         /// <summary>bar.gd:509-527 _spawn_card: a scratcher slid to its buyer; only they pick it up and scratch it.</summary>
@@ -595,12 +594,10 @@ namespace SmuckoDome.App.Lobby
                 else
                     Sip(p, h);
             }
-            // bar.gd:634-637: just shout
-            if (inside && AtCounter(p.Position) && !_shoutCd.ContainsKey(pid) && (VoiceLevel ?? Casino.Mode.VoiceLevel)(pid) > Shout)
-            {
-                _shoutCd[pid] = 4.0;
-                Order(pid, DrinkNear(p.Position, B.Drinks.Length), true);
-            }
+            // bar.gd:634-637 shouting at the bartender: no buttons to pick a drink by any more (2026-12-20), so a shout marks
+            // the player's push-to-talk as loud: if it names a drink, that order jumps the queue (BarTalk.OnReply)
+            if (inside && AtCounter(p.Position) && (VoiceLevel ?? Casino.Mode.VoiceLevel)(pid) > Shout)
+                Talk.LoudAt[pid] = Talk.Now;
             double b = BuzzOf(pid);
             if (b > 0.0 || _sober.ContainsKey(pid))
             {
@@ -1119,7 +1116,6 @@ namespace SmuckoDome.App.Lobby
         {
             Talk.ClientTick(dt);
             DrawTags();
-            OrderLight();
             if (Leds.Count == 0)
                 return;
             double b = Casino.MyBuzz;

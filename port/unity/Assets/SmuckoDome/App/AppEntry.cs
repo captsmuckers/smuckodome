@@ -302,6 +302,8 @@ namespace SmuckoDome.App
         public void QuitNow() => Quit(0);
 
         /// <summary>The window as a PNG, UI included (ImageConversion.EncodeToPNG).</summary>
+        double _demoShotAt;
+
         System.Collections.IEnumerator Shot(string path)
         {
             yield return new WaitForEndOfFrame();
@@ -440,6 +442,21 @@ namespace SmuckoDome.App
                     Roster?.LogLine("screenshot " + _shots[i].Item2 + " (" + (Session != null ? Session.ModeId + "/" + Session.State : "") + ")");
                     _shots.RemoveAt(i);
                 }
+            // --lilith-demo-shots=DIR [--lilith-demo-every=S]: frames on the demo's own clock (a slow machine renders the scene far
+            // slower than real time; these land at the same moments of the scene anyway): DIR/d_<tenths of a second>.png
+            if (SmuckoDome.App.Lobby.LilithDemo.On && Args.Has("lilith-demo-shots"))
+            {
+                double dc = SmuckoDome.App.Lobby.LilithDemo.Clock;
+                double every = double.Parse(Args.Str("lilith-demo-every", "1.5"), CultureInfo.InvariantCulture);
+                if (dc >= 0.0 && dc >= _demoShotAt)
+                {
+                    string p = System.IO.Path.Combine(Args.Str("lilith-demo-shots"), "d_" + ((int)Math.Round(dc * 10.0)).ToString("D4", CultureInfo.InvariantCulture) + ".png");
+                    StartCoroutine(Shot(p));
+                    Roster?.LogLine("demo shot " + p + " (" + SmuckoDome.App.Lobby.LilithDemo.Phase + ", shot " + SmuckoDome.App.Lobby.LilithDemo.Shot
+                        + (SmuckoDome.Game.Entities.Lilith.Current is SmuckoDome.Game.Entities.Lilith her ? ", her: " + (her.Walking ? "walking " : "") + (her.Acting != "" ? her.Acting + " " : "") + "R=" + her.HeldRight + " L=" + her.HeldLeft : "") + ")");
+                    _demoShotAt = dc + every;
+                }
+            }
             if (_quitAt > 0 && Time.realtimeSinceStartupAsDouble >= _quitAt)
             {
                 _quitAt = -1;

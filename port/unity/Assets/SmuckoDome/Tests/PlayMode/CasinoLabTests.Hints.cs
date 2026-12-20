@@ -24,8 +24,9 @@ namespace SmuckoDome.Tests.PlayMode
     /// text yet (Build.Label is TODO-L2), so the same scan runs over every string the casino can put in front of you:
     /// any TextMesh under the casino, every machine button's name, every keypad LED's small line, every PLAY zone's chip
     /// and every table's prompt line; none may carry a how-to phrase.
-    /// Then at Earl's rail (the bar's PLAY zone outside a game; its click shows no chip): a SUDS mug on the counter right
-    /// behind drink button d0. Aiming at the button picks "@bar|", shows no prompt at all, and {grab} goes to the button
+    /// Then at Lilith's rail (the bar's PLAY zone outside a game; its click shows no chip): a SUDS mug on the counter right
+    /// behind the rail's button (the port, 2026-12-20: the BELL, its one button now; drinks are ordered by talking to her).
+    /// Aiming at the button picks "@bar|", shows no prompt at all, and {grab} goes to the button
     /// (the body's grab is masked, ~2) though the mug is still the body's grab pick; aiming at the mug picks nothing and
     /// {grab} goes back to the body (mask -1) with the mug its pick. Godot's prompt row there reads "[LMB] grab SUDS";
     /// Unity's prompt line has no grab chip (no how-to line on the screen), so the Unity check is the mask and the pick,
@@ -69,7 +70,7 @@ namespace SmuckoDome.Tests.PlayMode
             var m = lab.M;
             var B = c.Btn;
             B.LabDrive = true;
-            var spot = BarTable.DrinkSpot(0);
+            var spot = BarTable.BellSpot();   // (the rail's one button: the bell)
             if (lab.At(0.3))
             {
                 B.BuildZones();
@@ -135,7 +136,7 @@ namespace SmuckoDome.Tests.PlayMode
             m["_t"] = (double)m["_t"]! + 1.0 / 60.0;
             double st = (double)m["_t"]!;
             int i = (int)m["_i"]!;
-            // the drink button in front of the spot (Godot: the bar's button nearest spot + (1, 1, 0))
+            // the rail button in front of the spot (Godot: the bar's button nearest spot + (1, 1, 0); the port's rail has only the bell)
             string key = "";
             double kd = 1e9;
             foreach (var k in B.All.Keys())
@@ -208,10 +209,10 @@ namespace SmuckoDome.Tests.PlayMode
                     && (bool)m["mask_on_button"]! && (bool)m["cand_on_button"]!
                     && (string)m["hover_mug"]! == "" && (bool)m["mask_on_mug"]! && (bool)m["cand_on_mug"]! && !HnIsHowto((string)m["prompt_on_mug"]!);
                 m["chip_ok"] = chipOk;
-                lab.Ok = (string)m["drink_key"]! == "bar|d0" && textOk && chipOk;
+                lab.Ok = (string)m["drink_key"]! == "bar|bell" && textOk && chipOk;
                 lab.Done = true;
             }
-        }, "drink_key bar|d0, table_hints 0, howto [], npc_tags [], floating {}, text_ok, hover_button @bar|, prompt_on_button \"\", cand_on_button, "
+        }, "port: drink_key bar|bell (the rail's one button), table_hints 0, howto [], npc_tags [], floating {}, text_ok, hover_button @bar|, prompt_on_button \"\", cand_on_button, "
             + "hover_mug \"\", prompt_on_mug \"[LMB] grab SUDS\" (Unity: no grab chip on the screen; mask_on_mug -1 + cand_on_mug instead), chip_ok, ok", prebuilt: true);
     }
 }

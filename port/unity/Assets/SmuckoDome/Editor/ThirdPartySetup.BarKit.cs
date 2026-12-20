@@ -64,6 +64,8 @@ namespace SmuckoDome.Editor
             ("cocktail", "Bar Pub Tavern Kit/_Prefabs/Props/Glassware/Fancy Mixed Drink Glasses/Cocktail Glass_RedDrink.prefab"),
             ("flute", "Bar Pub Tavern Kit/_Prefabs/Props/Glassware/Wine Champ Glasses/Flute Glass_01_WhiteWine.prefab"),
             ("wine", "Bar Pub Tavern Kit/_Prefabs/Props/Glassware/Wine Champ Glasses/Wine Glass_RedWine.prefab"),
+            // (2026-12-20: coffee's cup; the kit has no mug for it. No rag, towel or shaker anywhere in the kit)
+            ("cup", "Bar Pub Tavern Kit/_Prefabs/Props/Glassware/Fancy Mixed Drink Glasses/cup curved glass.prefab"),
         };
 
         static void BarKit()

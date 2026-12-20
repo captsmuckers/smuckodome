@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using NUnit.Framework;
 using SmuckoDome.Game.Entities;
 using UnityEngine;
@@ -71,6 +72,48 @@ namespace SmuckoDome.Tests.PlayMode
             }
             for (int i = 0; i < 5; i++)
                 yield return null;   // (the pack's leftovers settle inside this test)
+        }
+
+        /// <summary>Seated, the body sits IN the seat, not over it (2026-12-20: the BoZo body floated ~0.37 m over every seat):
+        /// a body held where the casino seats a player (LoungeRules: the body's centre SitUp over the seat top) has its hips at
+        /// the seat top, for the Kenney rig (--no-avatar) and the BoZo avatar; standing up again the avatar's feet are back on
+        /// the floor.</summary>
+        [UnityTest]
+        public IEnumerator SeatedHipsAreOnTheSeat()
+        {
+            foreach (bool skin in new[] { false, true })
+            {
+                if (skin && AvatarSkin.BasePrefab() == null)
+                    continue;   // (no avatar pack: the Kenney half is the whole check)
+                AvatarSkin.Force = skin;
+                LogAssert.ignoreFailingMessages = true;
+                foreach (float seat in new[] { 0.8f, 0.45f })   // (a bar stool, a club chair)
+                {
+                    var root = new GameObject("sit_test");
+                    root.transform.position = new Vector3(0f, seat + (float)SmuckoDome.Core.Casino.LoungeRules.SitUp, 0f);
+                    var rig = CharacterRig.Build(root.transform, CoreLooks.List[0].Id, BodyH);
+                    Assert.IsNotNull(rig);
+                    rig!.Play("sit", 0.0);
+                    for (int i = 0; i < 20; i++)
+                        yield return null;
+                    yield return new WaitForSeconds(0.4f);
+                    var hips = skin ? rig.Skin!.Bone(HumanBodyBones.Hips)! : rig.Bone("Hips")!;
+                    float over = hips.position.y - seat;
+                    Assert.That(over, Is.InRange(-0.08f, 0.15f), (skin ? "BoZo" : "Kenney") + " hips over a " + seat + " m seat");
+                    if (skin)
+                    {
+                        rig.Play("idle", 0.0);
+                        yield return new WaitForSeconds(0.6f);
+                        var foot = rig.Skin!.Bone(HumanBodyBones.LeftFoot)!;
+                        float floor = root.transform.position.y - (float)(BodyH * 0.5);
+                        Assert.That(foot.position.y - floor, Is.InRange(-0.05f, 0.2f), "standing, the avatar's feet are on the floor again");
+                        Assert.Less(rig.Skin.SitDrop, 0.01f);
+                    }
+                    Object.Destroy(root);
+                }
+            }
+            for (int i = 0; i < 5; i++)
+                yield return null;
         }
     }
 }

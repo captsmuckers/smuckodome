@@ -81,8 +81,7 @@ namespace SmuckoDome.App.Lobby
                 }
                 if (move && k == 1 && SmokeBar && slot % 2 == 1)
                 {
-                    Btn.LabResetRate(pid);
-                    Btn.Use(pid, BarTable.Tid, "d0");   // (--smoke-bar: the bar's customer orders a SUDS every 8 s)
+                    Bar.Talk.OnChat(pid, "A SUDS, please.", false);   // (--smoke-bar: the bar's customer asks her for a SUDS every 8 s; no drink buttons)
                 }
                 if (_smokeRng.NextDouble() < 0.04)
                 {

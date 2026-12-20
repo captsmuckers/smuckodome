@@ -65,14 +65,24 @@ namespace SmuckoDome.App.Lobby
         readonly ConcurrentQueue<(TalkJob Job, TalkReply? Reply, string Err)> _done = new ConcurrentQueue<(TalkJob, TalkReply?, string)>();
         readonly CancellationTokenSource _cts = new CancellationTokenSource();
         double _now;
+        /// <summary>Server: the talk clock (seconds).</summary>
+        public double Now => _now;
         int _seq;
         /// <summary>Server stats (labs): lines said, audio bytes sent, chat lines heard, voice utterances heard, failures.</summary>
         public int Said, AudioBytes, HeardText, Failed;
         /// <summary>Server: the last line sent (labs).</summary>
         public TalkReply? LastReply;
         public int LastTo = -1;
-        /// <summary>Server: what drink each player ordered last (her small talk).</summary>
+        /// <summary>Server: what drink each player ordered last (her small talk, "another one").</summary>
         public readonly GdDict<int, string> LastOrder = new GdDict<int, string>();
+        /// <summary>Server: when each player last shouted at the counter (BarTable: a loud push-to-talk order jumps the queue).</summary>
+        public readonly GdDict<int, double> LoudAt = new GdDict<int, double>();
+        /// <summary>Server: when each player was last told to type (push-to-talk with no speech-to-text: once in 30 s).</summary>
+        readonly GdDict<int, double> _toldType = new GdDict<int, double>();
+        /// <summary>Server (labs): orders taken by talking, and the last one's drink index (-1 none) and result.</summary>
+        public int Orders;
+        public int LastOrderDrink = -1;
+        public string LastOrderResult = "";
 
         public BarTalk(BarTable bar) { _bar = bar; }
 
@@ -102,8 +112,8 @@ namespace SmuckoDome.App.Lobby
 
         public void OnVoice(int pid, byte[] frame)
         {
-            if (Brain == null || Brain.Tier == "off" || Brain.Tier == "prerender")
-                return;   // (nothing to hear it with: speech-to-text runs only in the live tiers)
+            if (Brain == null)
+                return;   // (no speech-to-text in the off / prerender tiers: she asks them to type, BarTalk.Start)
             Router.OfferFrame(pid, frame, NearCounter(pid), _now);
         }
 
@@ -123,16 +133,45 @@ namespace SmuckoDome.App.Lobby
                     continue;
                 }
                 if (C.PlayerOf(d.Job.Pid) != null)
+                {
+                    TakeOrder(d.Job, d.Reply);
                     Say(d.Job.Pid, d.Reply);
+                }
             }
             var job = Router.Next();
             if (job != null)
                 Start(job);
         }
 
+        /// <summary>The order in an exchange, if any (2026-12-20: ordering is only by talking): the drink her brain named or
+        /// the player's words name (Core BarMenu.Resolve; never anything the client claims), paid from their wallet like
+        /// the old buttons; a loud push-to-talk order jumps the queue.</summary>
+        void TakeOrder(TalkJob job, TalkReply r)
+        {
+            if (LilithDemo.On)
+                return;   // (the recorded demo places its own orders, on the house: LilithDemo)
+            int d = SmuckoDome.Core.Casino.BarMenu.Resolve(r.Heard, r.Action, r.Drink, LastOrder.Get(job.Pid, ""));
+            LastOrderDrink = d;
+            if (d < 0)
+                return;
+            bool shout = job.Voice && LoudAt.TryGetValue(job.Pid, out var la) && la >= job.At - 0.2;
+            LastOrderResult = _bar.OrderByTalk(job.Pid, d, shout);
+            Orders++;
+        }
+
         void Start(TalkJob j)
         {
             var brain = Brain!;
+            if (j.Voice && (brain.Tier == "off" || brain.Tier == "prerender"))
+            {
+                // (no speech-to-text: she tells them to type, once in a while; the rest is ignored)
+                if (_now - _toldType.Get(j.Pid, -100.0) < 30.0)
+                {
+                    Router.Done();
+                    return;
+                }
+                _toldType[j.Pid] = _now;
+            }
             var req = new TalkRequest
             {
                 Player = C.Mode.PNameOf(j.Pid), Text = j.Text, Wav = j.Voice ? LineAudio.ToWav(j.Frames!) : null, Voice = true,
@@ -266,6 +305,21 @@ namespace SmuckoDome.App.Lobby
             }
         }
 
+        /// <summary>Her line up to a steady level (peak 0.89, at most x4): the rendered voices come in quiet, and she has to
+        /// sit over the casino's bed up close (2026-12-20: 11-15 dB under it in the first video).</summary>
+        public static float Normalize(float[] pcm)
+        {
+            float peak = 0f;
+            foreach (var x in pcm)
+                peak = Math.Max(peak, Math.Abs(x));
+            if (peak < 1e-4f)
+                return 1f;
+            float k = Math.Min(4f, 0.89f / peak);
+            for (int i = 0; i < pcm.Length; i++)
+                pcm[i] *= k;
+            return k;
+        }
+
         void Play(Line l)
         {
             SaidHere++;
@@ -289,6 +343,7 @@ namespace SmuckoDome.App.Lobby
                 foreach (var f in l.Audio)
                     frames.Add(f ?? new byte[VoiceCodec.Bytes]);   // (a lost chunk is silence)
                 var pcm = LineAudio.Decode(frames);
+                Normalize(pcm);
                 clip = UnityEngine.AudioClip.Create("lilith_line_" + l.Seq, pcm.Length, 1, VoiceCodec.Rate, false);
                 clip.SetData(pcm, 0);
                 _clip = clip;

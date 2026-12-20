@@ -71,6 +71,14 @@ name after the @; the list is `Lilith.Actions` / `Lilith.Moods` in Game/Entities
 `ThirdPartySetup.Run`: it imports them as Humanoids (root motion baked, idles looped) and writes
 `Resources/Models/lilith/anim.controller`. Without them she has a procedural idle.
 
+`ThirdPartySetup.Run` copies her catwalk set in by itself from the downloads folder's `mixamo/` (`SMUCKO_PC_RUN`;
+`ThirdPartySetup.MixamoFetch`): Catwalk Walk Forward, Catwalk Walk Stop, Catwalk Walk Start Backwards 180L / 180R, Catwalk
+Idle, Female Start Walking (and any of the older clips found loose there). Her walk clips keep their root motion as a
+curve (`MixamoRootMotion`): she moves by it on the start and stop clips and at the loop's measured stride while cruising
+(Game/Entities/Lilith.Walk.cs), so her feet don't slide. `LilithStudio.MeasureWalk` prints each walk clip's root motion at
+her size (the numbers in Core `BarRules`: loop 1.016 m/s, start 1.79 m in 1.867 s, stop 0.892 m in 1.933 s, played at
+`WalkPace` 0.85). The 180 turn-around starts are imported but unused (her walks always start from a ~90 degree stance).
+
 ## LILITH'S bar (Bar Pub Tavern Kit, Brick Project Studio)
 
 Import the kit headless (it lands in `Assets/Brick Project Studio`, git-ignored too; it also rewrites
@@ -84,16 +92,22 @@ from them (App/Casino/CasinoRoom.BarKit.cs) over its own colliding boxes, and th
 
 ## Lilith serving, talking, and the demo (2026-12-19)
 
-- **Serving** (no pack needed for the rules): every order is a 4-6 s routine (Core `BarRules.ServePlan`; Unity
-  `BarTable.Serve.cs`): station, make it, carry it over, slide it. With the Mixamo clips she animates it; without, the
-  drink still comes out on time.
+- **Serving** (no pack needed for the rules; 2026-12-20 no time target): every order is the whole routine at her slow
+  pace (Core `BarRules.WalkTime` / `ServePlan`; Unity `BarTable.Serve.cs`): station, make it, carry it over, slide it,
+  linger, walk home, all on the server's clock. Her walks follow paths inside the aisle behind the counter
+  (`BarTable.PathBetween`; the lab `BarAisleClearance` checks them against the bar's colliders, and a run with
+  `--lilith-clearance` logs the worst clearance to the kit's meshes). With the Mixamo clips she animates it and holds the
+  real thing (the drink's kit glass, the bottle she pours from); without, the drink still comes out on time.
+- **Ordering** (2026-12-20): no drink buttons. Players order by talking to her (chat at the counter, push-to-talk near it);
+  the server takes the drink from her brain's action call or the player's words (Core `BarMenu`). The drinks and prices are
+  chalked on the board on the back wall.
 - **Talking**: chat at the counter and push-to-talk near it reach her (`BarTalk.cs`). The server runs Core
   `BartenderHost` (`BarBrain.cs` HostBrain) at `--bartender=auto|full|compact|prerender|off` (default auto; off in
   tests and headless runs unless the flag is given). The sidecar is a per-user install (`tools/bartender/install.sh`);
   without it she answers with scripted text. Builds ship `tools/bartender/{manifest.tsv,persona.json,rhubarb_to_arkit.json}`
   in `StreamingAssets/bartender`.
 - **Demo** (`--lilith-demo=DIR`, a `--host --mode=lobby` run): plays the pre-rendered set in DIR (`demo.json` + wavs +
-  cues). DIR is copied at start into `Assets/ThirdParty/LilithDemo/` (editor) or the build's
+  cues). The HUD is hidden in it (`--lilith-demo-hud` keeps it); it runs as long as her serving needs (~2 minutes). DIR is copied at start into `Assets/ThirdParty/LilithDemo/` (editor) or the build's
   `StreamingAssets/lilith_demo/`; both are git-ignored. Never commit the demo audio.
 
 ## Import pass 1 (2026-12-19): props for LILITH'S, the casino tables, the kart

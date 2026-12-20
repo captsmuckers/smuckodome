@@ -1,0 +1,748 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Game.World;
+using UnityEngine;
+using B = SmuckoDome.Core.Casino.BarRules;
+
+namespace SmuckoDome.Game.Entities
+{
+    /// <summary>
+    /// Lilith working the bar (2026-12-20, after the first demo video: "slower and deliberate, to match her sultry,
+    /// seductive personality"; no foot sliding, no clipping, real things in her hands).
+    /// <list type="bullet">
+    /// <item><b>Walks</b> follow the aisle paths the bar plans (App BarTable.PathBetween: inside the lane between the counter
+    /// and the back bar), timed by Core BarRules.WalkTime exactly as the server times them: an eased turn on the spot,
+    /// then the Mixamo catwalk, then an eased turn to face the work. A long walk starts with Female Start Walking and ends
+    /// with Catwalk Walk Stop, both moved by their own root motion; between them (and on a short walk, which eases in and
+    /// out) she cruises on the Catwalk Walk Forward loop with the animation's speed set from how fast she really moves
+    /// (its measured root speed), so the stride always matches the ground: her feet never slide. Her heading eases round
+    /// the corners (no snapping).</item>
+    /// <item><b>Work</b> plays slower (Core ActPace) and puts the kit's real things in her hands: the drink's glass from the
+    /// grab to the slide, the bottle she pours from, the glass in her other hand while she pours or pulls a beer.</item>
+    /// <item>Without the Mixamo clips she glides the same paths on the same clock (the procedural idle); without the bar
+    /// kit her hands stay empty.</item>
+    /// </list>
+    /// </summary>
+    public sealed partial class Lilith
+    {
+        /// <summary>One planned walk in world space: the path on the floor (first point = where it starts), the way she faces
+        /// at the end, its length and the times of its three parts (turn, move, turn; Core BarRules).</summary>
+        public sealed class WalkSpec
+        {
+            public List<Vector3> Path = new List<Vector3>();
+            public Vector3 EndFwd = Vector3.forward;
+            public float Len, TurnIn, Move, TurnOut;
+            public float Total => TurnIn + Move + TurnOut;
+        }
+
+        /// <summary>Plans her own (untimed) walks the bar's way: from (pos, facing) to (pos, facing). Null: a straight line
+        /// with Core's timing.</summary>
+        public Func<Vector3, Vector3, Vector3, Vector3, WalkSpec>? Planner;
+
+        /// <summary>One order's routine as the server timed it (BarTable.Serve.cs, Core BarRules.ServePlan): seconds per
+        /// leg from its start; Elapsed = how much of it had already happened when this client heard of it.</summary>
+        public struct ServeSpec
+        {
+            /// <summary>The station point (taps, shelf, glasses, register).</summary>
+            public string Station;
+            public WalkSpec GoWalk, CarryWalk, HomeWalk;
+            public float Go, Work, Carry, Slide, Release, Elapsed, HomeWait;
+            /// <summary>The glass she carries over ("" none), the bottle she pours from ("" none).</summary>
+            public string Hold, Pour;
+        }
+
+        /// <summary>The serve on this client: her clock when it started, and its end (labs).</summary>
+        public float ServeStart = -1f, ServeEnd = -1f;
+        public bool Serving => ServeEnd > 0f && _t < ServeEnd;
+        /// <summary>Saying a line now (Lilith.Speech.cs).</summary>
+        public bool Speaking { get; private set; }
+        /// <summary>Her own clock (seconds since she appeared).</summary>
+        public float Clock => _t;
+        /// <summary>Walking now (labs, the demo's camera).</summary>
+        public bool Walking => _walk != null;
+        /// <summary>Labs: walks done; the worst foot slip seen while cruising (|ground speed - stride speed| / ground speed,
+        /// 0..1, over whole gait cycles); the last walk's ground distance and stride (root-motion) distance over those cycles (m); how far from the path's end she
+        /// was when its time ran out (m: catch-up error).</summary>
+        public int Walks;
+        public float SlipMax, CruiseV, StrideV, ArriveErr;
+
+        /// <summary>One step of her work: walk (a WalkSpec, or to a point), face a point's way, an action, a wait. Until
+        /// (her clock, -1 = none) is its deadline; a step whose deadline had already passed when the routine was planned
+        /// (a late-joining client) is skipped, a walk landing where it ends.</summary>
+        sealed class WorkStep
+        {
+            public string Kind = "", Arg = "";
+            public float Dur, Until = -1f;
+            public Vector3 Pos, Fwd;
+            public WalkSpec? Walk;
+            public bool Skip;
+            /// <summary>Something that happens part-way through an action (MidAt: its fraction): a glass in her hand, a
+            /// bottle back on the shelf.</summary>
+            public Action? Mid;
+            public float MidAt;
+        }
+        readonly List<WorkStep> _steps = new List<WorkStep>();
+        /// <summary>Things at a time on her clock, in time order (props into and out of her hands).</summary>
+        readonly List<(float at, Action act)> _at = new List<(float, Action)>();
+        float _stepEnd, _nextChore = 8f;
+        bool _stepStarted;
+
+        void At(float t, Action a)
+        {
+            int i = _at.Count;
+            while (i > 0 && _at[i - 1].at > t)
+                i--;
+            _at.Insert(i, (t, a));
+        }
+
+        /// <summary>The points she works between (children of root named "lilith_*"); chores start when there are some.</summary>
+        public void UsePoints(Transform root)
+        {
+            _pts.Clear();
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name.StartsWith("lilith_", StringComparison.Ordinal))
+                    _pts[t.name.Substring(7)] = t;
+        }
+
+        /// <summary>One order: to the station, make it, carry it to the buyer's spot, slide it along the counter, linger,
+        /// walk home. Every leg ends on the server's schedule.</summary>
+        public void ServeRoutine(ServeSpec s)
+        {
+            _steps.Clear();
+            _at.Clear();
+            _stepStarted = false;
+            EndWalk(false);
+            Prop(null, false);
+            Prop(null, true);
+            float t0 = _t - Mathf.Max(0f, s.Elapsed);
+            float tGo = t0 + s.Go, tWork = tGo + s.Work, tCarry = tWork + s.Carry, tEnd = tCarry + s.Slide;
+            ServeStart = t0;
+            ServeEnd = tEnd;
+            AddWalk(s.GoWalk, tGo);
+            float w = s.Work;
+            string hold = s.Hold ?? "", pour = s.Pour ?? "";
+            switch (s.Station)
+            {
+                case "taps":
+                    At(tGo + w * 0.08f, () => Prop(hold, true));          // (a glass from under the taps, in her left hand)
+                    Add("act", "pull_beer", w, default, default, tWork);
+                    At(tWork - 0.05f, () => { Prop(null, true); Prop(hold, false); });
+                    break;
+                case "shelf":
+                    if (pour == "")
+                    {
+                        // (the bottle is the drink: PACIFICO)
+                        Add("act", "pick_bottle", w, default, default, tWork);
+                        At(tGo + w * 0.45f, () => Prop(hold, false));
+                        break;
+                    }
+                    Add("act", "pick_bottle", w * 0.4f, default, default, tGo + w * 0.4f);
+                    At(tGo + w * 0.4f * 0.45f, () => Prop(pour, false));   // (the bottle, from the back bar)
+                    At(tGo + w * 0.4f, () => Prop(hold, true));            // (the glass to pour into)
+                    Add("act", "pour", w * 0.6f, default, default, tWork);
+                    At(tWork - 0.05f, () => { Prop(null, false); Prop(null, true); Prop(hold, false); });
+                    break;
+                case "glasses":
+                    Add("act", "pick_glass", w, default, default, tWork);
+                    At(tGo + w * 0.45f, () => Prop(hold, false));          // (the grab under the bar: the glass is in her hand from here)
+                    break;
+                default:
+                    Add("act", "pick_up", w, default, default, tWork);
+                    if (hold != "")
+                        At(tGo + w * 0.45f, () => Prop(hold, false));
+                    break;
+            }
+            AddWalk(s.CarryWalk, tCarry);
+            Add("act", "slide_drink", s.Slide, default, default, tEnd);
+            At(t0 + s.Release, () => Prop(null, false));   // (the server spawns the real drink now)
+            float tHome = tEnd + s.HomeWait;
+            Add("wait", "", 0f, default, default, tHome);
+            if (s.HomeWalk != null)
+                AddWalk(s.HomeWalk, tHome + s.HomeWalk.Total);
+            _nextChore = tHome + (s.HomeWalk?.Total ?? 0f) + R(8f, 14f);
+            // (what had already happened before this client heard of it: skipped)
+            foreach (var st in _steps)
+                st.Skip = st.Until >= 0f && st.Until <= _t;
+        }
+
+        /// <summary>Labs and studio checks: walk this way now (deadline: her clock; -1 = its own time).</summary>
+        public void LabWalk(WalkSpec w, float until = -1f)
+        {
+            _steps.Clear();
+            _stepStarted = false;
+            EndWalk(false);
+            AddWalk(w, until);
+            if (until < 0f)
+                _steps[_steps.Count - 1].Until = -1f;
+        }
+
+        void Add(string kind, string arg, float dur, Vector3 pos, Vector3 fwd, float until)
+            => _steps.Add(new WorkStep { Kind = kind, Arg = arg, Dur = dur, Pos = pos, Fwd = fwd, Until = until });
+
+        void AddWalk(WalkSpec? w, float until)
+        {
+            if (w == null || w.Path.Count == 0)
+                return;
+            _steps.Add(new WorkStep { Kind = "walk", Walk = w, Pos = w.Path[w.Path.Count - 1], Fwd = w.EndFwd, Until = until });
+        }
+
+        /// <summary>A walk she plans herself (chores): the bar's planner, or straight there.</summary>
+        WalkSpec PlanTo(Vector3 to, Vector3 fwd)
+        {
+            var from = transform.position;
+            if (Planner != null)
+                return Planner(from, transform.forward, to, fwd);
+            to.y = from.y;
+            float len = Vector3.Distance(from, to);
+            var dir = len > 0.02f ? (to - from) / len : fwd;
+            return new WalkSpec
+            {
+                Path = new List<Vector3> { from, to }, EndFwd = fwd, Len = len,
+                TurnIn = (float)B.TurnTime(Vector3.Angle(transform.forward, dir)), Move = (float)B.MoveTime(len), TurnOut = (float)B.TurnTime(Vector3.Angle(dir, fwd)),
+            };
+        }
+
+        void GoTo(Transform at) => _steps.Add(new WorkStep { Kind = "walk", Pos = at.position, Fwd = at.forward });
+
+        /// <summary>A chore while nobody's ordering (2026-12-20, the owner: every action visibly does something): each with the
+        /// real thing in her hand and the world showing it: fetch a bottle from the back bar, pour a glass at the taps (it
+        /// stays on the counter) and put the bottle back; take a glass from the rack and set it out by the taps; pull a beer
+        /// (it stays on the counter). No wiping: there's no rag in any installed pack.</summary>
+        void Chore()
+        {
+            if (!_pts.TryGetValue("home", out var home))
+                return;
+            int k = _rng.Next(3);
+            bool To(string pt)
+            {
+                if (!_pts.TryGetValue(pt, out var at))
+                    return false;
+                GoTo(at);
+                return true;
+            }
+            switch (k)
+            {
+                case 0:
+                    if (!To("shelf"))
+                        break;
+                    Act("pick_bottle", 2.6f, 0.45f, () => Prop("bar/bottle", false));
+                    if (To("taps"))
+                    {
+                        Add("prop", "L:bar/glass", 0f, default, default, -1f);
+                        Act("pour", 4.6f, 0.92f, () => Place(true, "bar/whisky"));   // (the glass she poured stays on the counter)
+                    }
+                    if (To("shelf"))
+                        Act("pick_bottle", 2.2f, 0.55f, () => Prop(null, false));   // (the bottle goes back)
+                    break;
+                case 1:
+                    if (!To("glasses"))
+                        break;
+                    Act("pick_glass", 2.8f, 0.45f, () => Prop("bar/glass", false));
+                    if (To("taps"))
+                        Act("pick_glass", 2.4f, 0.55f, () => Place(false, "bar/glass"));   // (set out on the counter)
+                    break;
+                default:
+                    if (!To("taps"))
+                        break;
+                    Add("prop", "L:bar/glass", 0f, default, default, -1f);
+                    Act("pull_beer", 4.2f, 0.92f, () => Place(true, "bar/beer"));   // (the beer she pulled, on the counter)
+                    break;
+            }
+            Add("prop", "", 0f, default, default, -1f);
+            GoTo(home);
+        }
+
+        /// <summary>An untimed action with something happening part-way (at frac of it).</summary>
+        void Act(string act, float dur, float frac, Action mid)
+            => _steps.Add(new WorkStep { Kind = "act", Arg = act, Dur = dur, Mid = mid, MidAt = frac });
+
+        /// <summary>What she set down on the counter (visual, this client): it stays a while, the oldest go first.</summary>
+        readonly List<(GameObject g, float until)> _left = new List<(GameObject, float)>();
+
+        /// <summary>Puts down what's in a hand: the model appears on the counter in front of her (the bar top, 1.1 m), and her
+        /// hand is empty.</summary>
+        void Place(bool left, string model)
+        {
+            Prop(null, left);
+            var at = transform.position + Flat(transform.forward).normalized * 0.42f + Vector3.up * 1.1f + transform.right * (left ? -0.12f : 0.12f);
+            var par = transform.parent;
+            var rot = Quaternion.LookRotation(Flat(transform.forward));
+            var g = Models.Place(par!, model, par != null ? par.InverseTransformPoint(at) : at, par != null ? Quaternion.Inverse(par.rotation) * rot : rot,
+                new Vector3(0f, PropHeight(model), 0f), false);
+            if (g == null)
+                return;
+            g.name = "left_" + model.Replace('/', '_');
+            _left.Add((g, _t + 40f));
+            while (_left.Count > 3)
+            {
+                if (_left[0].g != null)
+                    Destroy(_left[0].g);
+                _left.RemoveAt(0);
+            }
+        }
+
+        void TidyCounter()
+        {
+            for (int i = _left.Count - 1; i >= 0; i--)
+                if (_t >= _left[i].until)
+                {
+                    if (_left[i].g != null)
+                        Destroy(_left[i].g);
+                    _left.RemoveAt(i);
+                }
+        }
+
+        /// <summary>Runs the steps: walk (<see cref="Stroll"/>), act (a one-shot at the slow pace), wait, prop (R:/L:model
+        /// into a hand, "" both empty). Deadlines (<see cref="WorkStep.Until"/>) pace walks and end actions.</summary>
+        void Work(float dt)
+        {
+            TidyCounter();
+            while (_at.Count > 0 && _t >= _at[0].at)
+            {
+                var a = _at[0].act;
+                _at.RemoveAt(0);
+                a();
+            }
+            if (_steps.Count == 0)
+            {
+                _actPace = false;
+                if (_pts.Count > 0 && _t >= _nextChore && _oneShot == "" && !Speaking)
+                {
+                    _nextChore = _t + R(10f, 20f);
+                    Chore();
+                }
+                return;
+            }
+            var st = _steps[0];
+            if (!_stepStarted)
+            {
+                _stepStarted = true;
+                _stepEnd = st.Until >= 0f ? st.Until : _t + st.Dur;
+                if (st.Skip)
+                {
+                    if (st.Kind == "walk")
+                        Land(st.Pos, st.Fwd);
+                    _steps.RemoveAt(0);
+                    _stepStarted = false;
+                    return;
+                }
+                _actPace = st.Kind == "act";
+                if (st.Kind == "act")
+                {
+                    float len = st.Until >= 0f ? st.Until - _t : st.Dur;
+                    Play(st.Arg, len);
+                    if (st.Mid != null)
+                        At(_t + len * st.MidAt, st.Mid);
+                }
+                else if (st.Kind == "prop")
+                {
+                    if (st.Arg == "")
+                    {
+                        Prop(null, false);
+                        Prop(null, true);
+                    }
+                    else
+                        Prop(st.Arg.Substring(2), st.Arg.StartsWith("L:", StringComparison.Ordinal));
+                }
+                else if (st.Kind == "walk")
+                    BeginWalk(st);
+            }
+            bool done;
+            switch (st.Kind)
+            {
+                case "walk":
+                    done = Stroll(dt);
+                    break;
+                case "act":
+                    done = st.Until >= 0f ? _t >= st.Until : (_oneShot == "" || _t >= _stepEnd);
+                    break;
+                case "prop":
+                    done = true;
+                    break;
+                default:
+                    done = _t >= _stepEnd;
+                    break;
+            }
+            if (done)
+            {
+                _actPace = false;
+                _steps.RemoveAt(0);
+                _stepStarted = false;
+            }
+        }
+
+        void Land(Vector3 pos, Vector3 fwd)
+        {
+            pos.y = transform.position.y;
+            transform.position = pos;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude > 1e-4f)
+                transform.rotation = Quaternion.LookRotation(fwd.normalized, Vector3.up);
+        }
+
+        // ------------------------------------------------------------------ one walk
+
+        const string ClipLoop = "Catwalk Walk Forward", ClipStart = "Female Start Walking", ClipStop = "Catwalk Walk Stop";
+        /// <summary>The catwalk loop's stride speed at her size (m/s at animation speed 1; Core's measured number until her
+        /// own root motion has been seen).</summary>
+        float _strideV = (float)(B.ServeWalk / B.WalkPace);
+        bool _actPace;
+
+        sealed class WalkRun
+        {
+            public WalkSpec W = null!;
+            public float T0, T1, K, TA, TB, S, Yaw0, Yaw1, Cruise0, Stop0, TC0, V;
+            /// <summary>The slip check over whole gait cycles of the loop: ground and stride distance, and the loop's cycle count,
+            /// at the last completed cycle and running.</summary>
+            public float Ground, Root, GroundAt, RootAt;
+            public int Cycle = -1;
+            public bool Long, Cruising, Stopping;
+            public string Clip = "";
+            public float[] Cum = Array.Empty<float>();
+        }
+        WalkRun? _walk;
+        Vector3 _rootDelta;
+
+        /// <summary>Root motion from the Animator (OnAnimatorMove on its GameObject; Lilith moves herself).</summary>
+        internal void OnRoot(Vector3 d) => _rootDelta += d;
+
+        void BeginWalk(WorkStep st)
+        {
+            var w = st.Walk;
+            var pos = transform.position;
+            if (w == null || w.Path.Count == 0 || Flat(w.Path[0] - pos).magnitude > 0.15f)
+            {
+                // (an untimed walk, or she isn't where the plan starts: from here, keeping its deadline)
+                var to = w != null && w.Path.Count > 0 ? w.Path[w.Path.Count - 1] : st.Pos;
+                var fwd = w?.EndFwd ?? st.Fwd;
+                w = PlanTo(to, fwd);
+            }
+            float total = Mathf.Max(0.05f, w.Total);
+            float t1 = st.Until >= 0f ? Mathf.Max(_t + 0.2f, st.Until) : _t + total;
+            var r = new WalkRun { W = w, T0 = _t, T1 = t1, K = (t1 - _t) / total };
+            r.TA = r.T0 + w.TurnIn * r.K;
+            r.TB = r.TA + w.Move * r.K;
+            r.Yaw0 = transform.eulerAngles.y;
+            r.Cum = new float[w.Path.Count];
+            for (int i = 1; i < w.Path.Count; i++)
+                r.Cum[i] = r.Cum[i - 1] + Flat(w.Path[i] - w.Path[i - 1]).magnitude;
+            var d0 = w.Path.Count > 1 ? Flat(w.Path[1] - w.Path[0]) : Flat(w.EndFwd);
+            r.Yaw1 = d0.sqrMagnitude > 1e-6f ? Mathf.Atan2(d0.x, d0.z) * Mathf.Rad2Deg : r.Yaw0;
+            r.Long = B.LongWalk(w.Len) && Mathf.Abs(r.K - 1f) < 0.25f && Has(ClipLoop) && Has(ClipStart) && Has(ClipStop);
+            _walk = r;
+            _oneShot = "walk";
+            _oneShotEnd = float.MaxValue;
+            _rootDelta = Vector3.zero;
+            SlipNow = 0f;
+        }
+
+        bool Has(string clip) => _anim != null && _len.ContainsKey(clip);
+
+        static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+
+        Vector3 PointAt(WalkRun r, float s, out Vector3 dir)
+        {
+            var p = r.W.Path;
+            dir = Vector3.forward;
+            if (p.Count == 1)
+                return p[0];
+            for (int i = 1; i < p.Count; i++)
+                if (s <= r.Cum[i] || i == p.Count - 1)
+                {
+                    float seg = Mathf.Max(1e-5f, r.Cum[i] - r.Cum[i - 1]);
+                    dir = Flat(p[i] - p[i - 1]).normalized;
+                    return Vector3.Lerp(p[i - 1], p[i], Mathf.Clamp01((s - r.Cum[i - 1]) / seg));
+                }
+            return p[p.Count - 1];
+        }
+
+        void Clip(WalkRun r, string clip, float fade)
+        {
+            if (r.Clip == clip || _anim == null)
+                return;
+            r.Clip = clip;
+            if (_len.ContainsKey(clip))
+                _anim.CrossFadeInFixedTime(clip, fade);
+        }
+
+        /// <summary>The speed profile of a short (eased) move of length l over d seconds, at time tau: (distance, speed).</summary>
+        static (float s, float v) Ease(float l, float d, float tau)
+        {
+            float rmp = Mathf.Min((float)B.WalkEase, d * 0.5f);
+            float vmax = l / Mathf.Max(1e-4f, d - rmp);
+            tau = Mathf.Clamp(tau, 0f, d);
+            if (tau < rmp)
+                return (vmax * tau * tau / (2f * rmp), vmax * tau / rmp);
+            if (tau < d - rmp)
+                return (vmax * (rmp * 0.5f + tau - rmp), vmax);
+            float u = d - tau;
+            return (l - vmax * u * u / (2f * rmp), vmax * u / rmp);
+        }
+
+        float SlipNow;
+        public static bool DebugStride;
+
+        /// <summary>One frame of the walk; true when it's over.</summary>
+        bool Stroll(float dt)
+        {
+            var r = _walk;
+            if (r == null)
+                return true;
+            var w = r.W;
+            float baseY = transform.position.y;
+            var root = _rootDelta;
+            _rootDelta = Vector3.zero;
+            if (_t >= r.T1)
+            {
+                var end = w.Path[w.Path.Count - 1];
+                ArriveErr = Flat(end - transform.position).magnitude;
+                Land(end, w.EndFwd);
+                EndWalk(true);
+                return true;
+            }
+            float yaw = transform.eulerAngles.y;
+            float speedNow = 0f;
+            if (_t < r.TA)
+            {
+                // the turn on the spot, eased (smoothstep)
+                float u = Mathf.SmoothStep(0f, 1f, (_t - r.T0) / Mathf.Max(1e-4f, r.TA - r.T0));
+                yaw = Mathf.LerpAngle(r.Yaw0, r.Yaw1, u);
+            }
+            else if (_t < r.TB)
+            {
+                float tau = _t - r.TA, d = r.TB - r.TA;
+                float stopAt = (float)(B.StopT * r.K), startFor = (float)(B.StartT * r.K);
+                if (r.Long && tau < startFor)
+                {
+                    // the start clip: moved by its own root motion along the path
+                    Clip(r, ClipStart, 0.25f);
+                    _anim!.speed = (float)B.WalkPace / r.K;
+                    var p0 = PointAt(r, r.S, out var dir0);
+                    r.S = Mathf.Min(w.Len, r.S + Mathf.Max(0f, Vector3.Dot(Flat(root), dir0)));
+                }
+                else if (r.Long && tau >= d - stopAt)
+                {
+                    Clip(r, ClipStop, 0.3f);
+                    _anim!.speed = (float)B.WalkPace / r.K;
+                    var p0 = PointAt(r, r.S, out var dir0);
+                    if (!r.Stopping)
+                    {
+                        r.Stopping = true;
+                        r.Stop0 = r.S;
+                    }
+                    // (its root motion, scaled so it ends exactly at the path's end)
+                    float left = Mathf.Max(0f, w.Len - r.Stop0);
+                    float k = left / (float)B.StopD;
+                    r.S = Mathf.Min(w.Len, r.S + Mathf.Max(0f, Vector3.Dot(Flat(root), dir0)) * Mathf.Clamp(k, 0.5f, 1.5f));
+                }
+                else if (r.Long)
+                {
+                    // cruising: what's left to the stop clip in the time left, at that stride
+                    Clip(r, ClipLoop, 0.3f);
+                    float tStop = r.TA + d - stopAt;
+                    if (!r.Cruising)
+                    {
+                        // (one speed for the whole cruise: what's left to the stop clip in the time left)
+                        r.Cruising = true;
+                        r.Cruise0 = r.S;
+                        r.TC0 = _t;
+                        r.V = Mathf.Clamp(Mathf.Max(0f, w.Len - (float)B.StopD - r.S) / Mathf.Max(0.05f, tStop - _t), 0.3f * (float)B.ServeWalk, 2.0f * (float)B.ServeWalk);
+                    }
+                    float v = r.V;
+                    r.S = Mathf.Min(w.Len - (float)B.StopD, r.Cruise0 + v * (_t - r.TC0));
+                    speedNow = v;
+                    Stride(r, v, root, dt);
+                }
+                else
+                {
+                    // a short walk: eased in and out on the loop, the stride matched to the speed all the way
+                    var (s, v) = Ease(w.Len, d, tau);
+                    r.S = s;
+                    speedNow = v;
+                    if (_anim != null && Has(ClipLoop))
+                    {
+                        Clip(r, ClipLoop, 0.35f);
+                        Stride(r, v, root, dt);
+                    }
+                }
+                // heading: toward a point a little ahead on the path, eased (no snapping at the corners)
+                var at = PointAt(r, r.S, out var dir);
+                var ahead = PointAt(r, Mathf.Min(w.Len, r.S + 0.35f), out _);
+                var look = Flat(ahead - at);
+                if (look.sqrMagnitude < 1e-5f)
+                    look = dir;
+                float want = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
+                yaw = Mathf.LerpAngle(yaw, want, 1f - Mathf.Exp(-dt * 6f));
+                at.y = baseY;
+                transform.position = at;
+                _ = speedNow;
+            }
+            else
+            {
+                // at the end: the last bit of the path, then the turn to face the work, eased
+                var end = w.Path[w.Path.Count - 1];
+                end.y = baseY;
+                transform.position = end;
+                if (r.Clip != "" && _anim != null)
+                {
+                    r.Clip = "";
+                    _anim.speed = 1f;
+                    _anim.CrossFadeInFixedTime(IdleClip(), 0.5f);
+                }
+                var f = Flat(w.EndFwd);
+                float y1 = f.sqrMagnitude > 1e-6f ? Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg : yaw;
+                if (r.Yaw0 != -999f)
+                {
+                    r.Yaw0 = -999f;
+                    r.Yaw1 = yaw;
+                }
+                float u = Mathf.SmoothStep(0f, 1f, (_t - r.TB) / Mathf.Max(1e-4f, r.T1 - r.TB));
+                yaw = Mathf.LerpAngle(r.Yaw1, y1, u);
+                _yawEnd = y1;
+            }
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            return false;
+        }
+        float _yawEnd;
+
+        /// <summary>The loop's animation speed from her ground speed and its stride speed (Core's measured clip average at her
+        /// size; refined from whole cycles of her own root motion), so the feet stay put; and the slip check: over whole gait
+        /// cycles (the root's speed swings +-15% within a step), the distance she moved against the distance her stride
+        /// covered.</summary>
+        void Stride(WalkRun r, float v, Vector3 root, float dt)
+        {
+            if (_anim == null)
+                return;
+            float sp = _anim.speed;
+            float rv = dt > 1e-4f ? Flat(root).magnitude / dt : 0f;
+            var info = _anim.GetCurrentAnimatorStateInfo(0);
+            bool settled = r.Clip == ClipLoop && info.IsName(ClipLoop) && !_anim.IsInTransition(0);
+            if (settled)
+            {
+                int cyc = Mathf.FloorToInt(info.normalizedTime);
+                if (r.Cycle < 0)
+                    r.Cycle = cyc;
+                else if (cyc != r.Cycle)
+                {
+                    r.Cycle = cyc;
+                    r.GroundAt = r.Ground;
+                    r.RootAt = r.Root;
+                    if (r.GroundAt > 0.3f)
+                    {
+                        SlipNow = Mathf.Abs(r.GroundAt - r.RootAt) / r.GroundAt;
+                        CruiseV = r.GroundAt;
+                        StrideV = r.RootAt;
+                    }
+                }
+                r.Ground += v * dt;
+                r.Root += rv * dt;
+            }
+            if (DebugStride)
+                Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture, "STRIDE t {0:0.000} settled {1} v {2:0.000} rv {3:0.000} sp {4:0.000} cyc {5} ground {6:0.000} root {7:0.000}", _t, settled, v, rv, sp, r.Cycle, r.Ground, r.Root));
+            _anim.speed = Mathf.Clamp(v / Mathf.Max(0.1f, _strideV), 0.02f, 2.5f);
+        }
+
+        string IdleClip() => _idle != "" && _len.ContainsKey(_idle) ? _idle : (_len.ContainsKey("Catwalk Idle") ? "Catwalk Idle" : "Breathing Idle");
+
+        void EndWalk(bool counted)
+        {
+            if (_walk == null)
+                return;
+            if (counted)
+            {
+                Walks++;
+                SlipMax = Mathf.Max(SlipMax, SlipNow);
+                if (Walks <= 40)
+                    Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        "Lilith: walk {0:0.00} m in {1:0.00} s ({2}), over whole steps: ground {3:0.000} m, stride {4:0.000} m, slip {5:0.0}%, arrived {6:0.000} m off",
+                        _walk.W.Len, _walk.T1 - _walk.T0, _walk.Long ? "start+loop+stop" : "eased loop", CruiseV, StrideV, SlipNow * 100f, ArriveErr));
+            }
+            if (_anim != null)
+                _anim.speed = 1f;
+            _walk = null;
+            if (_oneShot == "walk")
+            {
+                _oneShot = "";
+                _oneShotEnd = 0f;
+                _nextIdle = _t;
+            }
+        }
+
+        // ------------------------------------------------------------------ props in her hands
+
+        GameObject? _propR, _propL;
+
+        /// <summary>A model in her right (or left) hand, fitted to its real size and carried by the hand bone, or none.</summary>
+        void Prop(string? model, bool left)
+        {
+            ref GameObject? slot = ref (left ? ref _propL : ref _propR);
+            if (slot != null)
+                Destroy(slot);
+            slot = null;
+            var hand = left ? _handL : _hand;
+            var palm = left ? _palmL : _palm;
+            if (string.IsNullOrEmpty(model) || hand == null)
+                return;
+            float h = PropHeight(model!);
+            var tmp = new GameObject("prop_tmp").transform;
+            var m = model == "card" ? Card(tmp) : Models.Place(tmp, model!, Vector3.zero, Quaternion.identity, new Vector3(0f, h, 0f), false);
+            if (m == null)
+            {
+                Destroy(tmp.gameObject);
+                return;
+            }
+            var at = palm != null ? Vector3.Lerp(hand.position, palm.position, 0.7f) : hand.position;
+            m.transform.SetParent(null, true);
+            Destroy(tmp.gameObject);
+            m.transform.SetPositionAndRotation(at - transform.up * (h * 0.4f), transform.rotation);
+            m.transform.SetParent(hand, true);
+            m.name = "held_" + model!.Replace('/', '_');
+            slot = m;
+        }
+
+        /// <summary>The scratcher in her hand: the same simple card the bar slides out (it is a code-made prop in the world too).</summary>
+        static GameObject? Card(Transform parent)
+        {
+            if (!SmuckoDome.Game.World.Build.Draws)
+                return null;
+            var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Destroy(g.GetComponent<Collider>());
+            g.transform.SetParent(parent, false);
+            g.transform.localScale = new Vector3(0.09f, 0.003f, 0.06f);
+            var r = g.GetComponent<Renderer>();
+            r.material.color = new Color(0.95f, 0.85f, 0.3f);
+            return g;
+        }
+
+        /// <summary>What's in her hands (labs, shots): the right hand's model name ("" none) and the left's.</summary>
+        public string HeldRight => _propR != null ? _propR.name : "";
+        public string HeldLeft => _propL != null ? _propL.name : "";
+
+        /// <summary>A held thing's real height (m).</summary>
+        public static float PropHeight(string model) => model switch
+        {
+            "bar/bottle" => 0.3f,
+            "bar/beer_bottle" => 0.24f,
+            "bar/flute" or "bar/wine" => 0.22f,
+            "bar/shot" => 0.07f,
+            "bar/whisky" => 0.09f,
+            "bar/cocktail" => 0.17f,
+            "bar/cup" => 0.11f,
+            "bar/mug" => 0.16f,
+            _ => 0.15f,
+        };
+    }
+
+    /// <summary>On her Animator's GameObject: hands the root motion to Lilith (she moves herself along her paths).</summary>
+    public sealed class LilithRoot : MonoBehaviour
+    {
+        public Lilith? Owner;
+        Animator? _a;
+        void Awake() => _a = GetComponent<Animator>();
+        void OnAnimatorMove()
+        {
+            if (Owner != null && _a != null)
+                Owner.OnRoot(_a.deltaPosition);
+        }
+    }
+}

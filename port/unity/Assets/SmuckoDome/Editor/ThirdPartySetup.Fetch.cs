@@ -121,7 +121,7 @@ namespace SmuckoDome.Editor
         public static readonly string[] MixamoFetch =
         {
             "Catwalk Walk Forward", "Catwalk Walk Stop", "Catwalk Walk Start Backwards 180L", "Catwalk Walk Start Backwards 180R",
-            "Catwalk Idle", "Female Start Walking",
+            "Catwalk Idle", "Female Start Walking", "Catwalk Sequence 01", "Catwalk Sequence 03",
             "Bartending", "Blow A Kiss", "Bored", "Breathing Idle", "Dismissing Gesture", "Dismissing Gesture (1)", "Idle",
             "Laughing", "Leaning", "Leaning (1)", "Look Around", "Look Around (1)", "Picking Up", "Picking Up Object",
             "Sarcastic Head Nod", "Shaking Head No", "Shaking Head No (1)", "Standing Yell", "Talking", "Talking (1)", "Thankful",

@@ -216,6 +216,7 @@ namespace SmuckoDome.App.Lobby
             lilith?.GetComponent<SmuckoDome.Game.Entities.Lilith>()?.UsePoints(m);
             if (KitBar(m, solid))
                 return;   // (the Bar Pub Tavern Kit's bar instead of the code-made look below)
+            MenuBoard(m, L.Half.X - 0.16f, true);   // (the drinks and prices: players order by asking her)
             var dark = Wood.Darkened(0.35);
             // the counter's faces: raised panels between pilasters, a dark kick plate, brass foot rails
             foreach (var (a, b, outv) in new[] {

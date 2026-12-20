@@ -295,7 +295,15 @@ namespace SmuckoDome.App
             VoiceUiTick();
             VoteTick();
             MirrorTick();
+            if (HudHidden)
+                foreach (var el in Ui.Doc.rootVisualElement.Children())
+                    if (el != Ui.Fade && el != Ui.Drunk)
+                        el.style.display = UnityEngine.UIElements.DisplayStyle.None;
         }
+
+        /// <summary>A recorded demo's clean picture (--lilith-demo; <c>--lilith-demo-hud</c> keeps the HUD): no prompts, wallet,
+        /// chat or voice HUD on screen, only the screen fade and the drunk vision.</summary>
+        public static readonly bool HudHidden = SmuckoDome.App.Lobby.LilithDemo.On && Array.IndexOf(Environment.GetCommandLineArgs(), "--lilith-demo-hud") < 0;
 
         bool _free;
         string _musicFor = "";

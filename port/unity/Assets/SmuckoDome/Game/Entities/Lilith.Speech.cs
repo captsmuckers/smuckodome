@@ -35,14 +35,44 @@ namespace SmuckoDome.Game.Entities
             g.transform.localPosition = _head != null ? Vector3.zero : new Vector3(0f, 1.6f, 0f);
             var s = g.AddComponent<AudioSource>();
             s.playOnAwake = false;
+            // fully positional for direction (the AudioListener at the camera); her loudness by the player's own distance
+            // (HearGain, set every frame in VoiceMix), so Unity's own rolloff is flat
             s.spatialBlend = 1f;
-            s.rolloffMode = AudioRolloffMode.Logarithmic;
-            s.minDistance = 1.5f;
-            s.maxDistance = 18f;
+            s.rolloffMode = AudioRolloffMode.Custom;
+            s.SetCustomCurve(AudioSourceCurveType.CustomRolloff, AnimationCurve.Constant(0f, 1f, 1f));
+            s.minDistance = 1f;
+            s.maxDistance = 60f;
             s.dopplerLevel = 0f;
-            s.spread = 40f;
+            s.spread = 30f;
+            s.priority = 16;
             _voice = s;
             return s;
+        }
+
+        /// <summary>How loud she is to a player d metres from her mouth (0..1): full at the counter and its stools (up to
+        /// <see cref="HearFull"/>), fading out smoothly to nothing at <see cref="HearZero"/>: well inside the 14 m the
+        /// server sends her audio to, and silent at the gaming tables.</summary>
+        public const float HearFull = 3.0f, HearZero = 9.0f;
+        public static float HearGain(float d) => 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(HearFull, HearZero, d));
+        /// <summary>The music and the world's sounds duck to this (about -10 dB) while she talks right by the player.</summary>
+        public const float DuckLevel = 0.32f;
+
+        float _lineVol;
+        /// <summary>Labs: her voice's last gain by distance (0..1) and where the player heard from.</summary>
+        public float VoiceGain;
+
+        /// <summary>Every frame while she talks: her loudness by the local player's distance, and the duck on the casino's
+        /// bed when they're close (this client only).</summary>
+        void VoiceMix()
+        {
+            if (_voice == null || !_voice.isPlaying)
+                return;
+            var ears = SmuckoDome.Game.Camera.CameraRig.Ears ?? (UnityEngine.Camera.main != null ? UnityEngine.Camera.main.transform.position : MouthPos);
+            float g = HearGain(Vector3.Distance(ears, MouthPos));
+            VoiceGain = g;
+            _voice.volume = _lineVol * g;
+            if (g > 0.05f)
+                SmuckoDome.Game.Audio.AudioSystem.DuckFor(Mathf.Lerp(1f, DuckLevel, g), 0.35f);
         }
 
         /// <summary>Her mouth's world position (where the voice comes from).</summary>
@@ -60,9 +90,15 @@ namespace SmuckoDome.Game.Entities
         /// <summary>The voice pipeline's action names (Core Brain / persona) as her actions or clips.</summary>
         public static string ActionFor(string action) => action switch
         {
-            "lean_in" => "Leaning",
-            "wipe_glass" => "wipe",
+            // (what she says isn't what she does with her hands unless she's really doing it: a drink is made by the serving
+            // routine, so a line's pour / slide is a nod; no mimed wiping or leaning on nothing)
+            "lean_in" => "kiss",
+            "wipe_glass" => "look_away",
+            "pour" => "nod",
+            "slide_drink" => "sarcastic_nod",
             "refuse" => "shake",
+            "ask_menu" => "shake",
+            "cant_hear" => "shake",
             "none" or "" => "talk",
             _ => action,
         };
@@ -83,14 +119,17 @@ namespace SmuckoDome.Game.Entities
             if (clip != null && volume > 0f)
             {
                 v.clip = clip;
-                v.volume = volume;
+                _lineVol = volume;
+                v.volume = 0f;
                 v.Play();
+                VoiceMix();
                 LastAudio = true;
             }
             SetMood(IdleFor(_lineMood));
             LastAction = "";
-            if (!Serving)
+            if (!Serving && _steps.Count == 0)
             {
+                // (at work she keeps working and talks over it: face and mouth only)
                 string a = ActionFor(action ?? "");
                 if (Play(a) || (a != "talk" && Play("talk")))
                     LastAction = a;

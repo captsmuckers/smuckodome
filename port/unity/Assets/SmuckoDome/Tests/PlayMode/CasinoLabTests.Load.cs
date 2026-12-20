@@ -110,7 +110,7 @@ namespace SmuckoDome.Tests.PlayMode
                             if (Flat(b.Position, BarTable.DrinkSpot(0)) > 2.0f)
                                 y.Respawn(b, BarTable.DrinkSpot(0) + new Vec3(0, 1.0f, 0));
                             if (phase < 0.02)
-                                Bpt(c, pid, "bar", "d0");
+                                c.Session.Chat.Say(pid, "A SUDS, please.", false);   // (ordered by talking: no drink buttons)
                             break;
                     }
                     gs.Inputs[pid] = InputFrame.Of(Vec2.Zero, Buttons.None);

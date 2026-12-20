@@ -130,6 +130,7 @@ namespace SmuckoDome.Game.Entities
             float fit = b.size.y > 0.0001f ? (float)(bodyH / b.size.y) : 1f;
             go.transform.localScale = Vector3.one * fit;
             go.transform.localPosition = -new Vector3(b.center.x * fit, b.min.y * fit, b.center.z * fit);
+            skin._basePos = go.transform.localPosition;
             foreach (var t in System.Enum.GetValues(typeof(HumanBodyBones)))
             {
                 var hb = (HumanBodyBones)t;
@@ -295,12 +296,52 @@ namespace SmuckoDome.Game.Entities
                 Call(_system, "SetShape", ids[i], vs[i]);
         }
 
+        Vector3 _basePos;
+        Transform? _kHips;
+        /// <summary>How far the body is lowered now for sitting (m; labs).</summary>
+        public float SitDrop { get; private set; }
+
         void Copy()
         {
             if (_src == null || _dst == null)
                 return;
+            Model.localPosition = _basePos;
             _src.GetHumanPose(ref _pose);
             _dst.SetHumanPose(ref _pose);
+            Seat();
+        }
+
+        /// <summary>Sitting (2026-12-20: the BoZo body floated ~0.37 m over every seat): the Kenney sit / drive clips bend the
+        /// legs but leave the hips at standing height, which on the Kenney body is right at the seat (Godot's SIT_UP was
+        /// tuned for it); copied as a HumanPose the BoZo hips stay at the BoZo's own standing height, much higher. So when
+        /// the thighs are near level (seated), the body is lowered until its hips are where the Kenney hips are; eased in
+        /// and out with the pose.</summary>
+        void Seat()
+        {
+            var hip = Bone(HumanBodyBones.Hips);
+            var knee = Bone(HumanBodyBones.LeftLowerLeg);
+            var kneeR = Bone(HumanBodyBones.RightLowerLeg);
+            if (_kHips == null && Rig != null && Rig.Model != null)
+                foreach (var (h, k) in KenneyMap)
+                    if (h == HumanBodyBones.Hips)
+                        foreach (var t in Rig.Model.GetComponentsInChildren<Transform>(true))
+                            if (t.name == k)
+                            {
+                                _kHips = t;
+                                break;
+                            }
+            float want = 0f;
+            if (hip != null && knee != null && _kHips != null)
+            {
+                var th = hip.position - (kneeR != null ? (knee.position + kneeR.position) * 0.5f : knee.position);
+                float up = th.magnitude > 1e-4f ? th.y / th.magnitude : 1f;   // (1 standing: the thigh straight down; ~0 seated)
+                float w = 1f - Mathf.InverseLerp(0.35f, 0.8f, up);
+                want = Mathf.Max(0f, hip.position.y - _kHips.position.y) * w;
+            }
+            float dt = Time.deltaTime > 0f ? Time.deltaTime : 1f / 60f;
+            SitDrop = Mathf.MoveTowards(SitDrop, want, dt * 3f);
+            if (SitDrop > 1e-4f)
+                Model.position -= Vector3.up * SitDrop;
         }
 
         void LateUpdate()

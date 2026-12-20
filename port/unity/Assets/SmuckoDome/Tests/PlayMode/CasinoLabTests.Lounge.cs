@@ -40,7 +40,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// from a stool you order, the mug stops by you and three sips leave you seated; a slap knocks you off (not guarded);
         /// the jukebox moves the music on once per 6 s.</summary>
         [UnityTest]
-        public IEnumerator Lounge() => Run("casino_lounge", 90, (lab, gs, y, me) =>
+        public IEnumerator Lounge() => Run("casino_lounge", 120, (lab, gs, y, me) =>
         {
             var c = y.Casino;
             if (c == null)
@@ -181,10 +181,12 @@ namespace SmuckoDome.Tests.PlayMode
                     }
                     else if (s.Ph == 1 && s.Since(lab) > 0.3)
                     {
-                        m["stool_order"] = Bpt(c, 1, "bar", "d0");
+                        gs.Chat.Say(1, "A SUDS, please.", false);   // (from the stool, by talking to her: no drink buttons)
+                        m["stool_order"] = "";
+                        m["_served0"] = bar.Served;
                         s.Next(lab);
                     }
-                    else if (s.Ph == 2 && s.Since(lab) > 5.5)   // (Lilith makes it: 4-6 s, BarRules.ServePlan)
+                    else if (s.Ph == 2 && (bar.MakingNow == null && bar.Served > (int)m["_served0"]! && s.Since(lab) > 1.5 || s.Since(lab) > 40.0))   // (Lilith makes it at her own pace, then it slides over)
                     {
                         IEntity? best = null;
                         foreach (var kv in bar.Mugs)

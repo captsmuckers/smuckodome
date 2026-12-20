@@ -39,6 +39,10 @@ namespace SmuckoDome.Game.Camera
         /// <summary>camera_rig.gd focus_offset: the pivot moved off your body (world metres; a cursor mode's pan, Sentai's
         /// shake). ResetFor clears it.</summary>
         public Vec3 FocusOffset;
+        /// <summary>Where the local player hears from for distance (the orbit's pivot: the player's head, not the camera
+        /// behind it; Lilith's voice fades by it while the AudioListener at the camera gives the direction). Null before the
+        /// first frame.</summary>
+        public static UnityEngine.Vector3? Ears;
         public Vec2 Shoulder;
         public double Zoom;
         public double ZoomFov = 0.68;
@@ -272,6 +276,7 @@ namespace SmuckoDome.Game.Camera
             }
             else
                 _pivot = Vec3.Lerp(_pivot, focus, (float)(1.0 - Math.Exp(-pc.Follow * dt)));
+            Ears = _pivot.ToUnity();
             if (Session.Physics is SessionPhysics sp)
             {
                 // The eased pivot trails a fast body (a kart at 20 m/s is ~1.5 m behind) and cuts corners: it never goes

@@ -307,9 +307,24 @@ namespace SmuckoDome.Game.Audio
             return s;
         }
 
+        /// <summary>The duck on the music and the world's sound effects (0..1, eased), for this client only: Lilith asks for it
+        /// while she talks near the local player, so her voice sits over the casino's bed.</summary>
+        public static float DuckNow { get; private set; } = 1f;
+        static float _duckWant = 1f, _duckUntil;
+        readonly float[] _base3 = new float[Pool3];
+
+        /// <summary>Duck to level (0..1) for the next secs seconds (call it again every frame to hold it).</summary>
+        public static void DuckFor(float level, float secs)
+        {
+            _duckWant = Mathf.Clamp01(level);
+            _duckUntil = Time.realtimeSinceStartup + secs;
+        }
+
         /// <summary>audio.gd:175-178 music (the set; "" stops it at once).</summary>
         public static void Music(string name)
         {
+            if (MusicPlan.Canon(name) != Requested)
+                Debug.Log("music: set " + MusicPlan.Canon(name));   // (playtest logs: which set plays where; the casino's is "casino")
             Requested = MusicPlan.Canon(name);
             if (I != null && !Silent)
                 I.PlayMusic(Requested);
@@ -432,6 +447,8 @@ namespace SmuckoDome.Game.Audio
             p.transform.position = pos.ToUnity();
             p.clip = clip;
             p.volume = (float)(GdMath.Clamp(size, 0.05, 2.0) * Math.Pow(10.0, -2.0 / 20.0) * Volumes.Gain("SFX"));
+            _base3[at] = p.volume;
+            p.volume *= DuckNow;
             double wob = SfxRules.Wobble(ev);
             p.pitch = (float)(pitch * (1.0 - wob + _rng.NextDouble() * 2.0 * wob));
             p.Play();
@@ -546,8 +563,14 @@ namespace SmuckoDome.Game.Audio
                     if (_mvol[k] <= 0.0 && _mto[k] <= 0.0)
                         _mp[k].Stop();
                 }
-                _mp[k].volume = (float)(_mvol[k] * Volumes.Gain("Music"));
+                _mp[k].volume = (float)(_mvol[k] * Volumes.Gain("Music") * DuckNow);
             }
+            // the duck: down fast (0.25 s), back up slowly (1 s) when nobody asks for it any more
+            float want = Time.realtimeSinceStartup < _duckUntil ? _duckWant : 1f;
+            DuckNow = Mathf.MoveTowards(DuckNow, want, (float)dt * (want < DuckNow ? 3f : 0.7f));
+            for (int k = 0; k < Pool3; k++)
+                if (_p3[k].isPlaying)
+                    _p3[k].volume = _base3[k] * DuckNow;
             MusicStep(dt);
         }
 

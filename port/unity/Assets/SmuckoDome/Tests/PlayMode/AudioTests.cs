@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using SmuckoDome.Core.Audio;
+using SmuckoDome.Core.Bartender;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Game.Audio;
 using UnityEngine;
@@ -167,6 +168,60 @@ namespace SmuckoDome.Tests.PlayMode
                 UnityEngine.Object.DestroyImmediate(camGo);
                 UnityEngine.Object.DestroyImmediate(go);
             }
+        }
+
+        static double Rms(float[] x, int from = 0, int n = -1)
+        {
+            if (n < 0) n = x.Length - from;
+            double sum = 0;
+            for (int i = from; i < from + n; i++)
+                sum += x[i] * (double)x[i];
+            return Math.Sqrt(sum / Math.Max(1, n));
+        }
+
+        /// <summary>Her voice over the casino's bed, measured (2026-12-20: in the first video she sat 11-15 dB under it): a
+        /// quiet line (her rendered voices come in near -30 dBFS) through the game's own path (LineAudio frames, BarTalk's
+        /// level), played at a player 2 m from her (Lilith.HearGain, the default SFX bus), against the casino's song ("Arroz
+        /// Con Pollo", the casino set, at the default Music bus) ducked as it is while she talks close by: at least 10 dB
+        /// over it (and still over it without the duck); at a gaming table (12 m) she's silent.</summary>
+        [Test]
+        public void HerVoiceClearsTheBed()
+        {
+            var tracks = SmuckoDome.Core.Audio.MusicPlan.Tracks("casino", AudioSystem.MusicTracks());
+            Assert.IsTrue(tracks.Exists(t => t.EndsWith("Arroz_Con_Pollo.ogg", StringComparison.Ordinal)), "the casino plays Arroz Con Pollo: " + string.Join(",", tracks));
+            var song = Resources.Load<AudioClip>("Audio/music/" + System.IO.Path.GetFileNameWithoutExtension("Arroz_Con_Pollo.ogg"));
+            Assert.IsNotNull(song);
+            song.LoadAudioData();
+            var mus = new float[song.samples * song.channels];
+            Assert.IsTrue(song.GetData(mus, 0), "the song decodes");
+            double bed = Rms(mus);
+            // a speech-like line: 200 Hz voiced bursts with pauses, peak ~0.06 (about -30 dBFS RMS), 16 kHz
+            int rate = SmuckoDome.Core.Net.VoiceCodec.Rate, n = rate * 2;
+            var pcm16 = new byte[n * 2];
+            for (int i = 0; i < n; i++)
+            {
+                double t = i / (double)rate;
+                double env = Math.Max(0, Math.Sin(2 * Math.PI * 2.2 * t));
+                short v = (short)(Math.Sin(2 * Math.PI * 200 * t) * env * 0.06 * 32767);
+                pcm16[i * 2] = (byte)(v & 0xff);
+                pcm16[i * 2 + 1] = (byte)((v >> 8) & 0xff);
+            }
+            var frames = LineAudio.Encode(Wav.Write(pcm16, rate));
+            var line = LineAudio.Decode(frames);
+            double raw = Rms(line);
+            SmuckoDome.App.Lobby.BarTalk.Normalize(line);
+            double voice = Rms(line) * Volumes.Gain("SFX") * SmuckoDome.Game.Entities.Lilith.HearGain(2f);
+            double music = bed * Volumes.Gain("Music");
+            double ducked = music * SmuckoDome.Game.Entities.Lilith.DuckLevel;
+            double over = SfxRules.Db(voice) - SfxRules.Db(ducked), overDry = SfxRules.Db(voice) - SfxRules.Db(music);
+            Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "voice vs bed at 2 m: line {0:0.0} dBFS raw, {1:0.0} dB played; song {2:0.0} dBFS, {3:0.0} dB played, {4:0.0} dB ducked: +{5:0.0} dB (+{6:0.0} dB without the duck)",
+                SfxRules.Db(raw), SfxRules.Db(voice), SfxRules.Db(bed), SfxRules.Db(music), SfxRules.Db(ducked), over, overDry));
+            Assert.GreaterOrEqual(over, 10.0, "her voice at 2 m over the ducked bed");
+            Assert.Greater(overDry, 0.0, "over the bed even without the duck");
+            Assert.AreEqual(1f, SmuckoDome.Game.Entities.Lilith.HearGain(2.6f), 1e-4f, "full at the counter and its stools");
+            Assert.AreEqual(0f, SmuckoDome.Game.Entities.Lilith.HearGain(12f), 1e-4f, "silent at the gaming tables");
+            Assert.Less(SmuckoDome.Game.Entities.Lilith.HearZero, (float)SmuckoDome.Core.Bartender.TalkRouter.HearRange, "gone well before the send radius");
         }
     }
 }

@@ -155,7 +155,11 @@ namespace SmuckoDome.App.Lobby
             Debug.Log("lilith demo: " + p.ToString().ToLowerInvariant() + (p == Ph.Talk ? " " + _k : "") + " at " + Math.Round(_t - _t0, 2) + " s");
         }
 
-        static double _t0;
+        static double _t0 = -1.0;
+        /// <summary>Seconds into the scene (from his entrance; -1 before it). Demo-clock shots (AppEntry: --lilith-demo-shots) go by it.</summary>
+        public static double Clock => _t0 >= 0.0 ? _t - _t0 : -1.0;
+        /// <summary>The scene's phase now ("wait", "walk", "talk" ...).</summary>
+        public static string Phase => _ph.ToString().ToLowerInvariant();
 
         /// <summary>--lilith-demo-from=K: start seated at exchange K (retakes; K = 0 still walks up).</summary>
         static int From()
@@ -175,6 +179,9 @@ namespace SmuckoDome.App.Lobby
             _press = 0;
             return f;
         }
+
+        /// <summary>She has a drink in the works or waiting.</summary>
+        static bool Busy(BarTable bar) => bar.MakingNow != null || bar.O.Queue.Count > 0;
 
         /// <summary>The server's half, every casino tick (Casino.Tick).</summary>
         public static void Tick(Casino c, double dt)
@@ -238,12 +245,17 @@ namespace SmuckoDome.App.Lobby
                     break;
                 }
                 case Ph.Sit:
-                    if (since > 2.0)
+                    if (since > 1.2)
+                        Cut("sit");   // (a side look at him settling on the stool)
+                    if (since > 4.0)
                         Go(Ph.Talk);
                     break;
                 case Ph.Talk:
                     if (_k >= set.Count)
                     {
+                        // (he doesn't walk out on a drink she's still making: 2026-12-20, her serving takes its time)
+                        if (Busy(bar) && since < 40.0)
+                            break;
                         Go(Ph.Leave);
                         break;
                     }
@@ -271,7 +283,11 @@ namespace SmuckoDome.App.Lobby
                     double dur = bar.Talk.LastReply != null && _k < set.Count ? Math.Max(set[_k].Duration, 1.5) : 2.0;
                     if (since > dur * 0.8 && bar.MakingNow != null && Shot == "her")
                         Cut("serve");
-                    if (since > dur + 1.3)
+                    if (Shot == "serve" && bar.MakingNow == null && since > dur * 0.8)
+                        Cut("her");   // (the drink's out: back on her face)
+                    // (after "the strongest thing" he waits for it before asking to put it on his tab: "this one")
+                    bool wait = set[_k].Id.EndsWith("_strong", StringComparison.Ordinal) && Busy(bar) && since < 45.0;
+                    if (since > dur + 1.3 && !wait)
                     {
                         if (_k == 0 && !_ordered1)
                         {
@@ -326,7 +342,7 @@ namespace SmuckoDome.App.Lobby
     {
         UnityEngine.Camera _cam = null!;
         Vector3 _look;
-        string _shot = "";
+        string _shot = "", _lastShot = "";
         float _fov0;
 
         public static void Attach(UnityEngine.Camera cam)
@@ -353,6 +369,23 @@ namespace SmuckoDome.App.Lobby
 
         Vector3 Head() => Lilith.Current != null ? Lilith.Current.MouthPos : U(CasinoRoom.LilithX, 1.62f, BarTable.HomeZ);
 
+        /// <summary>His head (the drawn avatar's head bone; the Kenney rig's; else over his body).</summary>
+        Vector3 CustomerHead()
+        {
+            if (FindFirstObjectByType<SmuckoDome.App.AppEntry>() is SmuckoDome.App.AppEntry e && e.Session != null
+                && e.Session.PlayersByPeer.TryGetValue(e.Session.Net.MyId, out var p) && p is Component pc)
+            {
+                var skin = pc.GetComponentInChildren<AvatarSkin>();
+                var hb = skin != null ? skin.Bone(HumanBodyBones.Head) : null;
+                if (hb == null && pc.GetComponentInChildren<CharacterRig>() is CharacterRig rig)
+                    hb = rig.Bone("Head");
+                if (hb != null)
+                    return hb.position;
+                return pc.transform.position + Vector3.up * 0.75f;
+            }
+            return U(10.35f, 1.45f, 1.9f);
+        }
+
         void Pin(ScriptableRenderContext ctx, UnityEngine.Camera cam)
         {
             if (cam != _cam || LilithDemo.Shot == "")
@@ -366,6 +399,8 @@ namespace SmuckoDome.App.Lobby
             string shot = _shot;
             if (shot == "her" && Lilith.Current != null && Lilith.Current.Serving)
                 shot = "serve";   // (she's off making a drink while she talks: follow the work, not her back)
+            else if (shot == "her" && Lilith.Current != null && Lilith.Current.Walking)
+                shot = "track";   // (walking home or to a chore: a wider shot from his side that keeps her in frame)
             switch (shot)
             {
                 case "establish":
@@ -383,14 +418,16 @@ namespace SmuckoDome.App.Lobby
                     break;
                 case "two":
                 {
-                    var c = Customer();
-                    var toHer = head - (c + Vector3.up * 1.4f);
+                    // over his shoulder (2026-12-20: the first take's camera sat a metre over his head and never showed
+                    // him): just behind and beside his own head, his shoulder and the side of his head in the near frame
+                    var ch = CustomerHead();
+                    var toHer = head - ch;
                     toHer.y = 0f;
                     toHer = toHer.sqrMagnitude > 1e-4f ? toHer.normalized : Vector3.right;
                     var side = Vector3.Cross(Vector3.up, toHer);
-                    pos = c + Vector3.up * 1.62f - toHer * 0.85f + side * 0.42f + toHer * 0.02f * st;
-                    look = head - Vector3.up * 0.12f;
-                    fov = 42f;
+                    pos = ch - toHer * (0.95f - 0.015f * st) + side * 0.4f + Vector3.up * 0.1f;
+                    look = Vector3.Lerp(head - Vector3.up * 0.1f, ch, 0.18f);
+                    fov = 44f;
                     break;
                 }
                 case "her":
@@ -407,9 +444,26 @@ namespace SmuckoDome.App.Lobby
                 }
                 case "serve":
                     pos = U(10.1f, 2.05f, -0.9f) + Vector3.right * 0.02f * st;
-                    look = Vector3.Lerp(U(12.6f, 1.15f, 2.6f), head, 0.5f);
+                    look = Vector3.Lerp(U(12.9f, 1.15f, 2.6f), head, 0.7f);
                     fov = 50f;
                     break;
+                case "sit":
+                {
+                    // from the side, along the counter: him on his stool, her behind the bar
+                    var ch = CustomerHead();
+                    pos = ch + (U(0f, 0f, -1.5f) - U(0f, 0f, 0f)) + (U(-1.7f, 0f, 0f) - U(0f, 0f, 0f)) - Vector3.up * 0.15f;   // (out on the floor: no stool in front)
+                    look = Vector3.Lerp(ch - Vector3.up * 0.55f, head, 0.25f);
+                    fov = 46f;
+                    break;
+                }
+                case "track":
+                {
+                    var ch = CustomerHead();
+                    pos = ch + Vector3.up * 0.15f + (ch - head).normalized * 0.6f;
+                    look = head - Vector3.up * 0.15f;
+                    fov = 40f;
+                    break;
+                }
                 default:   // "end"
                 {
                     float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(st / 7f));
@@ -419,10 +473,12 @@ namespace SmuckoDome.App.Lobby
                     break;
                 }
             }
-            if (cut)
+            if (cut || shot != _lastShot)
                 _look = look;
             else
-                _look = Vector3.Lerp(_look, look, 1f - Mathf.Exp(-Time.deltaTime * 3f));
+                // (close on her: track her head tightly, so a step to the side never leaves the frame; wide shots drift)
+                _look = Vector3.Lerp(_look, look, 1f - Mathf.Exp(-Time.deltaTime * (shot == "her" || shot == "track" ? 14f : 3f)));
+            _lastShot = shot;
             cam.transform.position = pos;
             cam.transform.rotation = Quaternion.LookRotation(_look - pos, Vector3.up);
             cam.fieldOfView = fov;
