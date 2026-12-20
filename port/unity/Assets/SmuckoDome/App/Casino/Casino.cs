@@ -403,6 +403,8 @@ namespace SmuckoDome.App.Lobby
             Btn.Tick(dt);
             if (Smoke)
                 SmokeTick(dt);
+            if (LilithDemo.On)
+                LilithDemo.Tick(this, dt);   // (--lilith-demo: the scripted scene at the bar)
             TickCallouts(dt);
             foreach (var p in Mode.Players())
             {

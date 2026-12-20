@@ -56,9 +56,26 @@ namespace SmuckoDome.Editor
                 AssetDatabase.Refresh();
             var report = BuildPipeline.BuildPlayer(opts);
             var sum = report.summary;
+            if (sum.result == BuildResult.Succeeded)
+                ShipBartender(dir, exe);
             Debug.Log(string.Format(CultureInfo.InvariantCulture, "BUILD {0}: {1}, {2} errors, {3:0.0} MB, {4:0.0} s -> {5}",
                 dir, sum.result, sum.totalErrors, sum.totalSize / 1048576.0, sum.totalTime.TotalSeconds, sum.outputPath));
             return sum.result == BuildResult.Succeeded;
+        }
+
+        /// <summary>Lilith's shipped files (tools/bartender: the sidecar manifest, her public persona, the lip-sync map) into
+        /// the build's StreamingAssets/bartender, where the server's HostBrain looks first. No models, no audio: those are
+        /// per-user installs (tools/bartender/install.sh / install.ps1).</summary>
+        static void ShipBartender(string dir, string exe)
+        {
+            string src = Path.GetFullPath(Path.Combine("..", "..", "tools", "bartender"));
+            string dst = Path.Combine("Builds", dir, Path.GetFileNameWithoutExtension(exe) + "_Data", "StreamingAssets", "bartender");
+            if (!Directory.Exists(src))
+                return;
+            Directory.CreateDirectory(dst);
+            foreach (var f in new[] { "manifest.tsv", "persona.json", "rhubarb_to_arkit.json" })
+                if (File.Exists(Path.Combine(src, f)))
+                    File.Copy(Path.Combine(src, f), Path.Combine(dst, f), true);
         }
 
         // ------------------------------------------------------------------ release zips (P4-S-RM-05)

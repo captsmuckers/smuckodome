@@ -194,7 +194,12 @@ namespace SmuckoDome.Game.Voice
             if (!_inRate.Allow(pid, Ms()))
                 return;
             Relay(pid, Math.Clamp(mode, 0, 2), data);
+            FrameIn?.Invoke(pid, data);
         }
+
+        /// <summary>Server: a whole voice frame came in from a player (pid, the encoded frame): the casino's bartender
+        /// listens to push-to-talk near her counter.</summary>
+        public event Action<int, byte[]>? FrameIn;
 
         /// <summary>chat.gd:98-104 team_of_peer: the body's team, else the mode's teams, else -1.</summary>
         public int TeamOf(int pid)

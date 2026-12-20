@@ -156,6 +156,15 @@ namespace SmuckoDome.App.Lobby
             (long)mk.Pid, (long)mk.Drink, elapsed, (double)mk.FromX, (double)mk.FromZ, (double)mk.SpotX, (double)mk.SpotZ, mk.Ret ? 1L : 0L, (double)mk.Dir,
         };
 
+        /// <summary>--lilith-demo: an order on the house (the demo's customer orders without touching any wallet).</summary>
+        public void DemoOrder(int pid, int di)
+        {
+            if (di < 0 || di >= B.Drinks.Length)
+                return;
+            O.Queue.Add((pid, di));
+            Talk.LastOrder[pid] = B.Drinks[di].Name.ToLowerInvariant();
+        }
+
         /// <summary>A player's order: (drink, how many orders before it) for the one in the works or waiting; (-1, 0) none.</summary>
         public (int Drink, int Ahead) OrderOf(int pid)
         {

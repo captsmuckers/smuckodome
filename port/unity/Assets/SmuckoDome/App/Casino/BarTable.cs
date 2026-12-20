@@ -106,9 +106,13 @@ namespace SmuckoDome.App.Lobby
         public int Served, SipsN, PassedOut, Toasts, Trips, Whiffs, AirGrabs, Haymakers, Bounced, Flew;
         public readonly List<CasinoKeypad> Leds = new List<CasinoKeypad>();
 
+        /// <summary>Talking to Lilith (BarTalk.cs).</summary>
+        public readonly BarTalk Talk;
+
         public BarTable()
         {
             Steps = new long[] { 0 };
+            Talk = new BarTalk(this);
         }
 
         // ------------------------------------------------------------------ the rails (world, Godot space)
@@ -237,7 +241,17 @@ namespace SmuckoDome.App.Lobby
                 l.transform.localRotation = WText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(up));
         }
 
-        public override void ServerStart() => _rng = new GodotRng(BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0));
+        public override void ServerStart()
+        {
+            _rng = new GodotRng(BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0));
+            // Lilith listens: chat at the counter, push-to-talk near it (BarTalk; HostBrain = her sidecar or scripted lines)
+            Talk.Brain = LilithDemo.On ? LilithDemo.Brain() : HostBrain.For(Casino.Game.Roster.Dedicated);
+            Casino.Session.Chat.Said += Talk.OnChat;
+            Casino.Session.Voice.FrameIn += Talk.OnVoice;
+            _listening = true;
+        }
+
+        bool _listening;
 
         public void LabSeed(long seed) => _rng = new GodotRng(seed);
 
@@ -273,6 +287,8 @@ namespace SmuckoDome.App.Lobby
             }
             if (r == "" && row != null && nd.HasValue)
                 row.Drinks = nd.Value;
+            if (r == "")
+                Talk.LastOrder[pid] = B.Drinks[i].Name.ToLowerInvariant();
             if (r == "" && shout)
             {
                 // bar.gd:365-369: the bartender hears you over the noise (Lilith: her line instead of Earl's "WHAT? OH")
@@ -561,6 +577,7 @@ namespace SmuckoDome.App.Lobby
             Down(_shoutCd, dt);
             Down(Fire, dt, BreatheFire);
             Sync(dt);
+            Talk.ServerTick(dt);
         }
 
         /// <summary>bar.gd:622-697 _tick_player.</summary>
@@ -962,6 +979,13 @@ namespace SmuckoDome.App.Lobby
             Buzz.Clear();
             _lvl.Clear();
             Floaty.Clear();
+            Talk.Teardown();
+            if (_listening)
+            {
+                _listening = false;
+                Casino.Session.Chat.Said -= Talk.OnChat;
+                Casino.Session.Voice.FrameIn -= Talk.OnVoice;
+            }
         }
 
         // ------------------------------------------------------------------ client state
@@ -1062,6 +1086,9 @@ namespace SmuckoDome.App.Lobby
                         Casino.MyMug = (int)I(me.Get("mug", 0L));
                     }
                     break;
+                case "_c_say":
+                    Talk.OnSay(a);   // (BarTalk: her line, its audio follows to those in range)
+                    break;
                 case "_c_make":
                     OnMake(a);   // (BarTable.Serve.cs: Lilith's routine for one order, the same legs on every client)
                     break;
@@ -1090,6 +1117,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>bar.gd:1091-1107 _draw_leds: BUZZED 52 / TAB 45, or CUT OFF.</summary>
         public override void ClientTick(double dt)
         {
+            Talk.ClientTick(dt);
             DrawTags();
             OrderLight();
             if (Leds.Count == 0)

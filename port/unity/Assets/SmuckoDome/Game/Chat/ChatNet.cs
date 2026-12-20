@@ -206,6 +206,25 @@ namespace SmuckoDome.Game.Chat
                     continue;
                 Deliver(to, line);
             }
+            Said?.Invoke(pid, text, kind == Team);
+        }
+
+        /// <summary>Server: a player's chat line went out (pid, cleaned text, team only?): the casino's bartender listens.</summary>
+        public event Action<int, string, bool>? Said;
+
+        /// <summary>Server: a line from a character that isn't a player (the bartender) to these peers only.</summary>
+        public void NpcLine(string name, Rgba color, string text, IEnumerable<int> to)
+        {
+            if (!_net.IsServer)
+                return;
+            text = Clean(text);
+            if (text == "")
+                return;
+            var line = new ChatLineMsg { Kind = All, Pid = -1, Name = name, Color = color, Text = text };
+            var aud = new HashSet<int>(_net.Audience);
+            foreach (int pid in to)
+                if (aud.Contains(pid))
+                    Deliver(pid, line);
         }
 
         /// <summary>chat.gd:135-140 system (server): a grey line for everyone ("X joined").</summary>

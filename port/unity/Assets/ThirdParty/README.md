@@ -81,3 +81,17 @@ toned down for the casino's bloom) and writes `Resources/Models/bar/*.prefab` (T
 no colliders, no scripts; the back cabinets carry `slot_k` markers on their shelves). The casino then dresses the bar
 from them (App/Casino/CasinoRoom.BarKit.cs) over its own colliding boxes, and the served drinks use the kit's glasses
 (PropBody "model"). Without the kit the code-made bar is drawn.
+
+## Lilith serving, talking, and the demo (2026-12-19)
+
+- **Serving** (no pack needed for the rules): every order is a 4-6 s routine (Core `BarRules.ServePlan`; Unity
+  `BarTable.Serve.cs`): station, make it, carry it over, slide it. With the Mixamo clips she animates it; without, the
+  drink still comes out on time.
+- **Talking**: chat at the counter and push-to-talk near it reach her (`BarTalk.cs`). The server runs Core
+  `BartenderHost` (`BarBrain.cs` HostBrain) at `--bartender=auto|full|compact|prerender|off` (default auto; off in
+  tests and headless runs unless the flag is given). The sidecar is a per-user install (`tools/bartender/install.sh`);
+  without it she answers with scripted text. Builds ship `tools/bartender/{manifest.tsv,persona.json,rhubarb_to_arkit.json}`
+  in `StreamingAssets/bartender`.
+- **Demo** (`--lilith-demo=DIR`, a `--host --mode=lobby` run): plays the pre-rendered set in DIR (`demo.json` + wavs +
+  cues). DIR is copied at start into `Assets/ThirdParty/LilithDemo/` (editor) or the build's
+  `StreamingAssets/lilith_demo/`; both are git-ignored. Never commit the demo audio.

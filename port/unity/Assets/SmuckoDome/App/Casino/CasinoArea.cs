@@ -86,6 +86,7 @@ namespace SmuckoDome.App.Lobby
             _subs.Add(n.OnClient<PkHoleMsg>(m => Casino?.Poker?.OnHole(m.H, m.I, m.C)));
             _subs.Add(n.OnClient<CasinoLetGoMsg>(_ => Casino?.OnLetGo()));
             _subs.Add(n.OnClient<CasinoTableMsg>(m => Casino?.OnTableMsg(m)));
+            _subs.Add(n.OnClient<LilithAudioMsg>(m => Casino?.Bar?.Talk.OnAudio(m)));
             _subs.Add(n.OnServer<CasinoReadyMsg>(OnReady));
             _subs.Add(n.OnServer<CbtnPressReq>((pid, m) => Casino?.Btn.OnPressReq(pid, m)));
             _subs.Add(n.OnServer<CbtnEnterReq>((pid, m) => Casino?.Btn.OnEnterReq(pid, m)));
@@ -210,8 +211,8 @@ namespace SmuckoDome.App.Lobby
                 (G as GameSession)?.Snaps.Refresh();
                 TellAll();
             }
-            if (SmuckoDome.App.Lobby.Casino.Smoke)
-                SmokeIn();
+            if (SmuckoDome.App.Lobby.Casino.Smoke || LilithDemo.On)
+                SmokeIn();   // (--lilith-demo: the host's own player, the demo's customer, goes down too)
             var aud = G.Net.Audience;
             foreach (var pid in aud)
                 if (!_told.ContainsKey(pid) && pid != G.Net.MyId)

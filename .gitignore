@@ -12,3 +12,6 @@ port/unity/Assets/ThirdParty/*
 port/unity/Assets/BoZo_*
 port/unity/Assets/triangle_*
 port/unity/Assets/Brick Project Studio*
+# --lilith-demo copies the pre-rendered demo set here at run time (audio without a clear licence: never commit)
+port/unity/Assets/StreamingAssets/lilith_demo/
+port/unity/Assets/StreamingAssets/lilith_demo.meta

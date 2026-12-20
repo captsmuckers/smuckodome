@@ -25,7 +25,7 @@ namespace SmuckoDome.Game.Entities
     /// sets isn't touched by the blinks.</para>
     /// </summary>
     [DefaultExecutionOrder(950)]
-    public sealed class Lilith : MonoBehaviour
+    public sealed partial class Lilith : MonoBehaviour
     {
         public const string Model = "lilith/base";
         /// <summary>Her height with heels and the bun (m): players are 1.7 (PlayerBody.BodyH).</summary>
@@ -222,7 +222,7 @@ namespace SmuckoDome.Game.Entities
         /// <summary>The serve on this client: her clock when it started, and its end (labs).</summary>
         public float ServeStart = -1f, ServeEnd = -1f;
         public bool Serving => ServeEnd > 0f && _t < ServeEnd;
-        /// <summary>Saying a line now (LilithVoice).</summary>
+        /// <summary>Saying a line now (Lilith.Speech.cs).</summary>
         public bool Speaking { get; private set; }
         /// <summary>Her own clock (seconds since she appeared).</summary>
         public float Clock => _t;
@@ -742,6 +742,8 @@ namespace SmuckoDome.Game.Entities
                 return;
             foreach (var (i, w) in _faceSet)
                 _face.SetBlendShapeWeight(i, w * _blinkMax);
+            float moodBlinkL = 0f, moodBlinkR = 0f;
+            SpeechFace(ref moodBlinkL, ref moodBlinkR);   // (Lilith.Speech.cs: her mouth on the line's cues, the mood held)
             if (_blinkL < 0 && _blinkR < 0)
                 return;
             float bw = 0f;
@@ -761,8 +763,8 @@ namespace SmuckoDome.Game.Entities
                 _blinkT = 0f;
                 _nextBlink = _t + (_rng.NextDouble() < 0.15 ? 0.35f : R(2.0f, 6.0f));   // (now and then a double blink)
             }
-            if (_blinkL >= 0) _face.SetBlendShapeWeight(_blinkL, Mathf.Clamp01(bw) * _blinkMax);
-            if (_blinkR >= 0) _face.SetBlendShapeWeight(_blinkR, Mathf.Clamp01(bw) * _blinkMax);
+            if (_blinkL >= 0) _face.SetBlendShapeWeight(_blinkL, Mathf.Clamp01(Mathf.Max(bw, moodBlinkL)) * _blinkMax);
+            if (_blinkR >= 0) _face.SetBlendShapeWeight(_blinkR, Mathf.Clamp01(Mathf.Max(bw, moodBlinkR)) * _blinkMax);
         }
 
         void OnDestroy()

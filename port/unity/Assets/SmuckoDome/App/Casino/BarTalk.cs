@@ -1,0 +1,300 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using SmuckoDome.Core.Bartender;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Net;
+using SmuckoDome.Game.Entities;
+using SmuckoDome.Net;
+using L = SmuckoDome.Core.Casino.CasinoLayout;
+using Vec3 = System.Numerics.Vector3;
+
+namespace SmuckoDome.App.Lobby
+{
+    /// <summary>Her voice for one line, to one client in range (reliable, in order): a run of Core VoiceCodec frames
+    /// (LineAudio: 16 kHz IMA ADPCM, 40 ms each) starting at frame First.</summary>
+    public sealed class LilithAudioMsg : INetMessage
+    {
+        public int Seq, First, N;
+        public byte[] Data = Array.Empty<byte>();
+        public void Write(NetWriter w)
+        {
+            w.VarInt(Seq);
+            w.VarInt(First);
+            w.VarInt(N);
+            w.VarInt(Data.Length);
+            foreach (var b in Data) w.Byte(b);
+        }
+        public void Read(NetReader r)
+        {
+            Seq = (int)r.VarInt();
+            First = (int)r.VarInt();
+            N = (int)Math.Min(r.VarInt(), BarTalk.ChunkFrames);
+            int n = (int)Math.Min(r.VarInt(), BarTalk.ChunkFrames * VoiceCodec.Bytes);
+            Data = new byte[n];
+            for (int i = 0; i < n; i++) Data[i] = r.Byte();
+        }
+    }
+
+    /// <summary>
+    /// Talking to Lilith (the owner, 2026-12-19). Server: a player's chat line while at the counter (standing or on a
+    /// stool) and push-to-talk voice near it go through Core <see cref="TalkRouter"/> (one reply at a time, one waiting line
+    /// each) to the brain (<see cref="HostBrain"/>: her sidecar or scripted lines; the demo's set under --lilith-demo). Her
+    /// reply goes out once: <c>_c_say</c> (line, mood, action, the Rhubarb cues packed, how many audio frames this client
+    /// gets) to every player in the casino, the audio (her WAV as LineAudio frames, ~8 KB a second, in 25-frame chunks)
+    /// only to those within <see cref="TalkRouter.HearRange"/> of her, and the line as a chat line from "Lilith" to them.
+    /// Client: the chunks are put together and played as positional audio from her mouth (Lilith.Speak), her mouth on the
+    /// cues, the mood held, the action played; out of range, the mouth moves on the cues without sound.
+    /// </summary>
+    public sealed class BarTalk
+    {
+        public const int ChunkFrames = 25;
+        public const string Name = "Lilith";
+        public static readonly Rgba ChatColor = new Rgba(0.95f, 0.3f, 0.45f);
+        /// <summary>A client waits this long for a line's audio before saying it silently.</summary>
+        public const float AudioWait = 2.0f;
+
+        readonly BarTable _bar;
+        Casino C => _bar.Casino;
+        public readonly TalkRouter Router = new TalkRouter();
+        /// <summary>Server: what answers (null: nobody's listening; labs set one).</summary>
+        public IBarBrain? Brain;
+        readonly ConcurrentQueue<(TalkJob Job, TalkReply? Reply, string Err)> _done = new ConcurrentQueue<(TalkJob, TalkReply?, string)>();
+        readonly CancellationTokenSource _cts = new CancellationTokenSource();
+        double _now;
+        int _seq;
+        /// <summary>Server stats (labs): lines said, audio bytes sent, chat lines heard, voice utterances heard, failures.</summary>
+        public int Said, AudioBytes, HeardText, Failed;
+        /// <summary>Server: the last line sent (labs).</summary>
+        public TalkReply? LastReply;
+        public int LastTo = -1;
+        /// <summary>Server: what drink each player ordered last (her small talk).</summary>
+        public readonly GdDict<int, string> LastOrder = new GdDict<int, string>();
+
+        public BarTalk(BarTable bar) { _bar = bar; }
+
+        // ------------------------------------------------------------------ server
+
+        /// <summary>At the counter: in front of it or at its north return (stools included: they're there).</summary>
+        bool AtCounter(int pid) => C.PlayerOf(pid) is IPlayer p && L.Inside(p.Position) && BarTable.AtCounter(p.Position);
+
+        /// <summary>Near it for push-to-talk: at the counter or within 3.5 m of her.</summary>
+        bool NearCounter(int pid)
+        {
+            if (!(C.PlayerOf(pid) is IPlayer p) || !L.Inside(p.Position))
+                return false;
+            return BarTable.AtCounter(p.Position) || Vec3.Distance(p.Position, Mouth()) < 3.5f;
+        }
+
+        /// <summary>Her mouth (server: where she stands at home; the clients play it from her real head).</summary>
+        static Vec3 Mouth() => L.At(new Vec3(CasinoRoom.LilithX, 1.6f, BarTable.HomeZ));
+
+        public void OnChat(int pid, string text, bool team)
+        {
+            if (Brain == null || team)
+                return;
+            if (Router.OfferText(pid, text, AtCounter(pid), _now))
+                HeardText++;
+        }
+
+        public void OnVoice(int pid, byte[] frame)
+        {
+            if (Brain == null || Brain.Tier == "off" || Brain.Tier == "prerender")
+                return;   // (nothing to hear it with: speech-to-text runs only in the live tiers)
+            Router.OfferFrame(pid, frame, NearCounter(pid), _now);
+        }
+
+        public void ServerTick(double dt)
+        {
+            _now += dt;
+            if (Brain == null)
+                return;
+            Router.Tick(_now);
+            while (_done.TryDequeue(out var d))
+            {
+                Router.Done();
+                if (d.Reply == null)
+                {
+                    Failed++;
+                    UnityEngine.Debug.LogWarning("bartender: reply failed: " + d.Err);
+                    continue;
+                }
+                if (C.PlayerOf(d.Job.Pid) != null)
+                    Say(d.Job.Pid, d.Reply);
+            }
+            var job = Router.Next();
+            if (job != null)
+                Start(job);
+        }
+
+        void Start(TalkJob j)
+        {
+            var brain = Brain!;
+            var req = new TalkRequest
+            {
+                Player = C.Mode.PNameOf(j.Pid), Text = j.Text, Wav = j.Voice ? LineAudio.ToWav(j.Frames!) : null, Voice = true,
+                State = new BarState { Chips = C.ChipsOf(j.Pid), LastOrder = LastOrder.Get(j.Pid, ""), Tab = _bar.O.Tab.Get(j.Pid, 0) },
+            };
+            var ct = _cts.Token;
+            Task.Run(async () =>
+            {
+                try
+                {
+                    var r = await brain.TalkAsync(req, ct).ConfigureAwait(false);
+                    _done.Enqueue((j, r, ""));
+                }
+                catch (Exception e)
+                {
+                    _done.Enqueue((j, null, e.Message));
+                }
+            });
+        }
+
+        /// <summary>Server: her line to a player (toPid; -1 = to the room) to everyone in the casino, audio to those in range.</summary>
+        public void Say(int toPid, TalkReply r)
+        {
+            var frames = new List<byte[]>();
+            if (r.WavPath != "" && File.Exists(r.WavPath))
+            {
+                try { frames = LineAudio.Encode(File.ReadAllBytes(r.WavPath)); }
+                catch (Exception e) { UnityEngine.Debug.LogWarning("bartender: " + r.WavPath + ": " + e.Message); }
+            }
+            double dur = frames.Count > 0 ? frames.Count * LineAudio.FrameS : r.Cues.Count > 0 ? r.Cues[r.Cues.Count - 1].End : BartenderService.ExpectedAudioS(r.Say);
+            _seq++;
+            Said++;
+            LastReply = r;
+            LastTo = toPid;
+            string cues = MouthMap.Pack(r.Cues);
+            var inside = new List<(int, Vec3)>();
+            foreach (var p in C.InsidePlayers())
+                inside.Add((p.PeerId, p.Position));
+            var hear = new HashSet<int>(TalkRouter.Hearers(inside, Mouth()));
+            foreach (var (pid, _) in inside)
+            {
+                bool h = hear.Contains(pid);
+                _bar.ToPeerMsg(pid, "_c_say", (long)_seq, (long)toPid, r.Say, r.Mood, r.Action, cues, h ? (long)frames.Count : 0L, dur);
+                if (!h || frames.Count == 0)
+                    continue;
+                for (int i = 0; i < frames.Count; i += ChunkFrames)
+                {
+                    int n = Math.Min(ChunkFrames, frames.Count - i);
+                    var data = new byte[n * VoiceCodec.Bytes];
+                    for (int k = 0; k < n; k++)
+                        Buffer.BlockCopy(frames[i + k], 0, data, k * VoiceCodec.Bytes, VoiceCodec.Bytes);
+                    C.ToPeer(pid, new LilithAudioMsg { Seq = _seq, First = i, N = n, Data = data }, Delivery.Reliable);
+                    AudioBytes += data.Length;
+                }
+            }
+            C.Session.Chat.NpcLine(Name, ChatColor, r.Say, hear);
+        }
+
+        public void Teardown() => _cts.Cancel();
+
+        // ------------------------------------------------------------------ client
+
+        sealed class Line
+        {
+            public int Seq, To, Frames;
+            public string Say = "", Mood = "", Action = "";
+            public List<MouthCue> Cues = new List<MouthCue>();
+            public double Dur;
+            public byte[][] Audio = Array.Empty<byte[]>();
+            public int Got;
+            public float Since;
+        }
+
+        Line? _pending;
+        UnityEngine.AudioClip? _clip;
+        /// <summary>Client (labs): lines said here, and the last one's (say, mood, action, audio frames got, cues).</summary>
+        public int SaidHere;
+        public string LastSay = "", LastMood = "", LastAction = "";
+        public int LastFrames, LastCues;
+        public bool LastPlayedAudio;
+
+        public void OnSay(List<object?> a)
+        {
+            if (a.Count < 8)
+                return;
+            if (_pending != null)
+                Play(_pending);   // (the one before never got all its audio: say it now)
+            var l = new Line
+            {
+                Seq = (int)GdVar.Int(a[0]), To = (int)GdVar.Int(a[1]), Say = a[2] as string ?? "", Mood = a[3] as string ?? "", Action = a[4] as string ?? "",
+                Cues = MouthMap.Unpack(a[5] as string ?? ""), Frames = (int)Math.Min(GdVar.Int(a[6]), 2000), Dur = GdVar.Float(a[7]),
+            };
+            l.Audio = new byte[l.Frames][];
+            if (l.Frames == 0)
+                Play(l);
+            else
+                _pending = l;
+        }
+
+        public void OnAudio(LilithAudioMsg m)
+        {
+            var l = _pending;
+            if (l == null || m.Seq != l.Seq || m.First < 0)
+                return;
+            for (int k = 0; k < m.N && m.First + k < l.Frames && (k + 1) * VoiceCodec.Bytes <= m.Data.Length; k++)
+            {
+                if (l.Audio[m.First + k] != null)
+                    continue;
+                var f = new byte[VoiceCodec.Bytes];
+                Buffer.BlockCopy(m.Data, k * VoiceCodec.Bytes, f, 0, VoiceCodec.Bytes);
+                l.Audio[m.First + k] = f;
+                l.Got++;
+            }
+            if (l.Got >= l.Frames)
+            {
+                _pending = null;
+                Play(l);
+            }
+        }
+
+        public void ClientTick(double dt)
+        {
+            if (_pending == null)
+                return;
+            _pending.Since += (float)dt;
+            if (_pending.Since >= AudioWait)
+            {
+                var l = _pending;
+                _pending = null;
+                Play(l);
+            }
+        }
+
+        void Play(Line l)
+        {
+            SaidHere++;
+            LastSay = l.Say;
+            LastMood = l.Mood;
+            LastAction = l.Action;
+            LastFrames = l.Got;
+            LastCues = l.Cues.Count;
+            LastPlayedAudio = false;
+            var her = Lilith.Current;
+            if (her == null)
+                return;   // (no model here: the chat line is all)
+            if (_clip != null)
+                UnityEngine.Object.Destroy(_clip);
+            _clip = null;
+            UnityEngine.AudioClip? clip = null;
+            float vol = SmuckoDome.Game.Audio.AudioSystem.Silent ? 0f : (float)SmuckoDome.Game.Audio.Volumes.Gain("SFX");
+            if (l.Got > 0 && vol > 0f)
+            {
+                var frames = new List<byte[]>();
+                foreach (var f in l.Audio)
+                    frames.Add(f ?? new byte[VoiceCodec.Bytes]);   // (a lost chunk is silence)
+                var pcm = LineAudio.Decode(frames);
+                clip = UnityEngine.AudioClip.Create("lilith_line_" + l.Seq, pcm.Length, 1, VoiceCodec.Rate, false);
+                clip.SetData(pcm, 0);
+                _clip = clip;
+                LastPlayedAudio = true;
+            }
+            her.Speak(clip, l.Cues, l.Mood, l.Action, (float)l.Dur, vol);
+        }
+    }
+}
