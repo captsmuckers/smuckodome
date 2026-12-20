@@ -63,6 +63,54 @@ namespace SmuckoDome.Editor
             }
         }
 
+        /// <summary>Measures her walk clips' root motion at her game size (1.86 m; prints "LilithStudio: walk ..." per clip: length,
+        /// distance, average speed, turn), the numbers Core BarRules' walk timing is set from. No graphics needed.</summary>
+        public static void MeasureWalk()
+        {
+            var prefab = Resources.Load<GameObject>("Models/" + Lilith.Model);
+            var ctl = Resources.Load<RuntimeAnimatorController>("Models/lilith/anim");
+            if (prefab == null || ctl == null)
+            {
+                Debug.Log("LilithStudio: no bartender / clips installed");
+                return;
+            }
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var her = UnityEngine.Object.Instantiate(prefab);
+            var bounds = new Bounds(her.transform.position, Vector3.zero);
+            foreach (var r in her.GetComponentsInChildren<Renderer>())
+                bounds.Encapsulate(r.bounds);
+            float k = Lilith.Height / Mathf.Max(0.01f, bounds.size.y);
+            her.transform.localScale *= k;
+            var anim = her.GetComponentInChildren<Animator>();
+            anim.runtimeAnimatorController = ctl;
+            anim.applyRootMotion = true;
+            anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            Debug.Log("LilithStudio: scale " + k + " humanScale " + anim.humanScale);
+            foreach (var c in ctl.animationClips)
+            {
+                if (!c.name.Contains("Walk") && !c.name.Contains("Catwalk"))
+                    continue;
+                anim.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                anim.Rebind();
+                anim.Play(c.name, 0, 0f);
+                anim.Update(0f);
+                var p0 = anim.transform.position;
+                float path = 0f, dt = 1f / 60f;
+                var prev = p0;
+                for (float t = 0; t < c.length; t += dt)
+                {
+                    anim.Update(dt);
+                    path += Vector3.Distance(prev, anim.transform.position);
+                    prev = anim.transform.position;
+                }
+                var d = anim.transform.position - p0;
+                Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "LilithStudio: walk {0}: len {1:0.000} s, moved ({2:0.000},{3:0.000}) = {4:0.000} m, path {5:0.000} m, avg {6:0.000} m/s, turn {7:0.0} deg, clip.averageSpeed {8}",
+                    c.name, c.length, d.x, d.z, new Vector2(d.x, d.z).magnitude, path, path / Mathf.Max(0.01f, c.length), anim.transform.eulerAngles.y, c.averageSpeed));
+            }
+            UnityEngine.Object.DestroyImmediate(her);
+        }
+
         public static void Shots()
         {
             string outDir = ".";

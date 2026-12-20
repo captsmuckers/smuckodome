@@ -20,7 +20,12 @@ namespace SmuckoDome.Editor
         const string ControllerOut = Root + "/Resources/Models/lilith/anim.controller";
 
         /// <summary>The idle set (looped); every other clip is a one-shot.</summary>
-        public static readonly string[] MixamoLoops = { "Breathing Idle", "Idle", "Female Idle", "Bored", "Leaning", "Leaning (1)", "Look Around", "Look Around (1)", "weight shift", "Female Walk" };
+        public static readonly string[] MixamoLoops = { "Breathing Idle", "Idle", "Female Idle", "Bored", "Leaning", "Leaning (1)", "Look Around", "Look Around (1)", "weight shift", "Female Walk", "Catwalk Walk Forward", "Catwalk Idle" };
+
+        /// <summary>Clips whose root motion stays a root-motion curve (not baked into the pose): her walk and its start / stop /
+        /// turn-around (2026-12-20). Lilith.cs moves her by it (the start, stop and turn) or at its stride (the loop), so her
+        /// feet never slide; without root motion applied they play on the spot like the rest.</summary>
+        public static readonly string[] MixamoRootMotion = { "Catwalk Walk Forward", "Catwalk Walk Stop", "Catwalk Walk Start Backwards 180L", "Catwalk Walk Start Backwards 180R", "Female Start Walking" };
 
         static void Mixamo()
         {
@@ -50,9 +55,10 @@ namespace SmuckoDome.Editor
                 var c = src[0];
                 c.name = name;
                 c.loopTime = MixamoLoops.Contains(name);
-                c.lockRootRotation = true;
+                bool rm = MixamoRootMotion.Contains(name);
+                c.lockRootRotation = !rm;
                 c.lockRootHeightY = true;
-                c.lockRootPositionXZ = true;
+                c.lockRootPositionXZ = !rm;
                 c.keepOriginalOrientation = true;
                 c.keepOriginalPositionXZ = false;
                 c.keepOriginalPositionY = false;

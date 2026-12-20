@@ -109,8 +109,43 @@ namespace SmuckoDome.Editor
                 Debug.Log("ThirdPartySetup: " + src + " -> " + to + " (" + k + " files)");
                 n++;
             }
+            n += FetchMixamo(root);
             if (n > 0)
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        /// <summary>Lilith's Mixamo clips that sit loose in the downloads folder's <c>mixamo/</c> as <c>X Bot@&lt;Clip&gt;.fbx</c>
+        /// (the catwalk set, 2026-12-20: her walk, its start / stop / turn-around and the catwalk idle). Each is copied into
+        /// Assets/ThirdParty/Mixamo when it isn't there yet (the older 35 were copied in by hand; any of them found loose here
+        /// is copied too).</summary>
+        public static readonly string[] MixamoFetch =
+        {
+            "Catwalk Walk Forward", "Catwalk Walk Stop", "Catwalk Walk Start Backwards 180L", "Catwalk Walk Start Backwards 180R",
+            "Catwalk Idle", "Female Start Walking",
+            "Bartending", "Blow A Kiss", "Bored", "Breathing Idle", "Dismissing Gesture", "Dismissing Gesture (1)", "Idle",
+            "Laughing", "Leaning", "Leaning (1)", "Look Around", "Look Around (1)", "Picking Up", "Picking Up Object",
+            "Sarcastic Head Nod", "Shaking Head No", "Shaking Head No (1)", "Standing Yell", "Talking", "Talking (1)", "Thankful",
+        };
+
+        static int FetchMixamo(string root)
+        {
+            var src = Path.Combine(PcRun, "mixamo");
+            if (!Directory.Exists(src))
+                return 0;
+            var to = Path.Combine(root, "Mixamo");
+            int n = 0;
+            foreach (var clip in MixamoFetch)
+            {
+                var f = Path.Combine(src, "X Bot@" + clip + ".fbx");
+                var dst = Path.Combine(to, "X Bot@" + clip + ".fbx");
+                if (!File.Exists(f) || File.Exists(dst))
+                    continue;
+                Directory.CreateDirectory(to);
+                File.Copy(f, dst);
+                Debug.Log("ThirdPartySetup: " + f + " -> " + dst);
+                n++;
+            }
+            return n;
         }
 
         /// <summary>Copies the files of a .unitypackage (a gzipped tar of &lt;guid&gt;/{asset, asset.meta, pathname}) whose path

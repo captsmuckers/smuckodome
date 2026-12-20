@@ -502,10 +502,12 @@ namespace SmuckoDome.App
             Ui!.Results.Tick(Time.deltaTime, tab && Application.isFocused);
         }
 
-        /// <summary>scripts/music.gd: the yard's set, a game's own set (or its type's), the results sting.</summary>
+        /// <summary>scripts/music.gd: the yard's set (the casino's own, "Arroz Con Pollo", while I'm downstairs: casino.gd
+        /// _process's <c>Audio.music("casino" if inside else "lobby")</c>), a game's own set (or its type's), the results sting.</summary>
         void MusicTick()
         {
-            string key = Session.ModeId + "|" + (Session.State == "results" ? "results" : "");
+            bool inCasino = MusicInCasino(Session);
+            string key = Session.ModeId + "|" + (Session.State == "results" ? "results" : "") + (inCasino ? "|casino" : "");
             if (key == _musicFor || Session.ModeId == "")
                 return;
             _musicFor = key;
@@ -513,7 +515,7 @@ namespace SmuckoDome.App
             if (Session.State == "results")
                 set = "results";
             else if (Session.ModeId == "lobby")
-                set = SmuckoDome.Core.Audio.MusicPlan.Place(false);
+                set = SmuckoDome.Core.Audio.MusicPlan.Place(inCasino);
             else
             {
                 var meta = Session.Modes.MetaOf(Session.ModeId);
@@ -522,6 +524,9 @@ namespace SmuckoDome.App
             }
             SmuckoDome.Game.Audio.AudioSystem.Music(set);
         }
+
+        /// <summary>Is the viewer (me, or whom I'm spectating) inside the casino? (CasinoArea's zones: the same test as its fade.)</summary>
+        public static bool MusicInCasino(GameSession s) => s.ModeId == "lobby" && s.Mode is LobbyMode lm && lm.Area != null && lm.Area.ViewerIn();
 
         void Styles()
         {
