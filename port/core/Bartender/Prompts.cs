@@ -21,7 +21,7 @@ namespace SmuckoDome.Core.Bartender
     /// line (high temperature), which is told what her body is doing. Ported from brain.py.</summary>
     public static class Prompts
     {
-        public const string ActionSystem =
+        public static readonly string ActionSystem =
             "You control the body of a bartender NPC in a casino game. Pick exactly one action for her " +
             "in response to the customer.\n" +
             "pour: the customer orders or asks for a drink and has chips to pay.\n" +
@@ -30,7 +30,9 @@ namespace SmuckoDome.Core.Bartender
             "lean_in: they flirt or compliment her.\n" +
             "wipe_glass: small talk, complaints, insults, or anything else.\n" +
             "none: they say goodbye or leave.\n" +
-            "Answer with JSON: {\"action\": \"...\"}";
+            "Also name the drink they ask for, if it is on the menu (its id; \"\" if none or not on the menu). The menu: " +
+            SmuckoDome.Core.Casino.BarMenu.Text() + "\n" +
+            "Answer with JSON: {\"action\": \"...\", \"drink\": \"...\"}";
 
         /// <summary>brain.py _state_text: "customer: Vinny, chips: 420, last order: whiskey sour, recently: ..., unpaid tab: 50".</summary>
         public static string StateText(string player, BarState s)
@@ -75,6 +77,15 @@ namespace SmuckoDome.Core.Bartender
             return sys;
         }
 
+        /// <summary>The drink ids the action call may name, and "" (none).</summary>
+        static List<string> DrinkIds()
+        {
+            var l = new List<string> { "" };
+            foreach (var d in SmuckoDome.Core.Casino.BarRules.Drinks)
+                l.Add(d.Id);
+            return l;
+        }
+
         static List<object?> Enum(IEnumerable<string> values)
         {
             var l = new List<object?>();
@@ -85,7 +96,11 @@ namespace SmuckoDome.Core.Bartender
         public static GdDict<string, object?> ActionSchema(Persona p) => new GdDict<string, object?>
         {
             ["type"] = "object",
-            ["properties"] = new GdDict<string, object?> { ["action"] = new GdDict<string, object?> { ["enum"] = Enum(p.Actions) } },
+            ["properties"] = new GdDict<string, object?>
+            {
+                ["action"] = new GdDict<string, object?> { ["enum"] = Enum(p.Actions) },
+                ["drink"] = new GdDict<string, object?> { ["enum"] = Enum(DrinkIds()) },
+            },
             ["required"] = new List<object?> { "action" },
         };
 

@@ -189,12 +189,12 @@ namespace SmuckoDome.Core.Casino
                 Goal = "Lilith's bar. Drinks cost chips; the BUZZ mugs on your wallet show how drunk you are.",
                 How = new List<string>
                 {
-                    "Press a drink on the rail (or just SHOUT at Lilith): she slides the mug down the counter.",
+                    "Order by talking to Lilith (push-to-talk or chat at the counter): name a drink from the board on the wall. She makes it and slides it down the counter to you.",
                     "{grab} picks it up, {use} takes a sip (3 sips a mug).",
                     "Water and coffee sober you up. The BELL buys a round of SUDS for everyone at the counter.",
                     "The HUMIDOR at the south end sells cigars (20 chips or $2): {use} with empty hands takes a puff.",
                 },
-                Tip = "Lilith cuts you off eventually. Shouting at her jumps the queue.",
+                Tip = "Lilith cuts you off eventually. Shouting your order at her jumps the queue.",
             },
             ["cigar"] = new HelpTable
             {
@@ -215,7 +215,7 @@ namespace SmuckoDome.Core.Casino
                 How = new List<string>
                 {
                     "Aim at a seat and {grab}: you sit down. {jump} stands you up.",
-                    "Seated you can still order at the rail, pick up your drink and sip it, and smoke a cigar.",
+                    "Seated at the bar you can still order from Lilith, pick up your drink and sip it, and smoke a cigar.",
                     "The JUKEBOX by the club chairs: {grab} it and the music moves on to another song.",
                 },
                 Tip = "Nobody's guarded in a lounge seat: a slap knocks you off your stool.",

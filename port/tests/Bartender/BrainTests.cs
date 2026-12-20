@@ -148,6 +148,29 @@ namespace SmuckoDome.Core.Tests.Bartender
         }
 
         [Test]
+        public void ActionCallNamesTheDrink()
+        {
+            // (2026-12-20 ordering by talking: the action call also names the menu drink; the menu is in its prompt)
+            var (b, llm) = Make();
+            llm.Action = "pour\", \"drink\": \"grandma";
+            llm.Lines.Enqueue(Line("One Grandma. She'd be ashamed of you."));
+            var r = b.RespondAsync("Vinny", "Give me the strongest thing you've got", new BarState { Chips = 420 }, CancellationToken.None).Result;
+            Assert.AreEqual("pour", r.Action);
+            Assert.AreEqual("grandma", r.Drink);
+            StringAssert.Contains("grandma (THE GRANDMA, 50 chips)", llm.Bodies[0]);
+            var d = (GdDict<string, object?>)GdJson.Parse(llm.Bodies[0])!;
+            var en = (List<object?>)Json.Path(d, "response_format", "json_schema", "schema", "properties", "drink", "enum")!;
+            CollectionAssert.Contains(en, "suds");
+            CollectionAssert.Contains(en, "");
+            // a drink that isn't on the menu (or none) is ""
+            var (b2, llm2) = Make();
+            llm2.Action = "pour\", \"drink\": \"mojito";
+            Assert.AreEqual("", b2.RespondAsync("V", "a mojito", new BarState { Chips = 9 }, CancellationToken.None).Result.Drink);
+            var (b3, _) = Make();
+            Assert.AreEqual("", b3.RespondAsync("V", "hi", new BarState(), CancellationToken.None).Result.Drink);
+        }
+
+        [Test]
         public void BadActionAndMoodFallBack()
         {
             var (b, llm) = Make();
@@ -215,7 +238,12 @@ namespace SmuckoDome.Core.Tests.Bartender
 
     public class ScriptedTests
     {
-        [TestCase("Can I get a whiskey sour?", 100, "", "pour")]
+        [TestCase("Can I get a whiskey sour?", 100, "", "ask_menu")]
+        [TestCase("A SUDS please", 100, "", "pour")]
+        [TestCase("one grandma's punch", 20, "", "refuse")]
+        [TestCase("just a water", 0, "", "pour")]
+        [TestCase("put a coffee on my tab", 100, "", "refuse")]
+        [TestCase("Can I get a drink?", 0, "", "refuse")]
         [TestCase("Another one, same again", 100, "gin", "slide_drink")]
         [TestCase("Another one", 0, "gin", "refuse")]
         [TestCase("Put it on my tab", 100, "", "refuse")]
@@ -225,6 +253,19 @@ namespace SmuckoDome.Core.Tests.Bartender
         public void Intent(string text, long chips, string last, string action)
         {
             Assert.AreEqual(action, ScriptedBartender.Intent(text, new BarState { Chips = chips, LastOrder = last }));
+        }
+
+        [Test]
+        public void ScriptedPourNamesTheDrink()
+        {
+            var s = new ScriptedBartender(Repo.Persona(), new GodotRng(2));
+            var r = s.Reply("Hot sauce shot, darling", new BarState { Chips = 100 }, "t");
+            Assert.AreEqual("pour", r.Action);
+            Assert.AreEqual("hot", r.Drink);
+            Assert.AreEqual("", s.Reply("hello", new BarState { Chips = 100 }, "t").Drink);
+            var m = s.Reply("can i get a mojito", new BarState { Chips = 100 }, "t");
+            Assert.AreEqual("ask_menu", m.Action);
+            CollectionAssert.Contains(Repo.Persona().Scripted["ask_menu"].Lines, m.Say);
         }
 
         [Test]
