@@ -131,7 +131,7 @@ namespace SmuckoDome.Tests.PlayMode
 
             // Ann's vote on Cat: Bob and the host say no -> it can't pass any more
             ann.S.Session.Kick.RequestVotekick(c);
-            yield return NetHandshakeTests.Until(() => cat.S.Session.Kick.Running && bob.S.Session.Kick.Running, 10, "everyone sees the vote");
+            yield return NetHandshakeTests.Until(() => cat.S.Session.Kick.Running && bob.S.Session.Kick.Running && ann.S.Session.Kick.MyVote() == 1, 10, "everyone sees the vote");   // (Ann's own copy too: it raced the others, 2026-12-19)
             Assert.IsFalse(cat.S.Session.Kick.CanVote(), "the target doesn't vote");
             Assert.IsTrue(bob.S.Session.Kick.CanVote());
             Assert.AreEqual(1, ann.S.Session.Kick.MyVote(), "the starter voted yes");
