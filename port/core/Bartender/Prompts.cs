@@ -10,12 +10,21 @@ namespace SmuckoDome.Core.Bartender
         public string LastOrder { get; init; } = "";
         /// <summary>A short note on what just happened ("lost 300 at blackjack").</summary>
         public string Recent { get; init; } = "";
+        /// <summary>Chips they've spent at the bar tonight (BarOrders.Tab: already paid). Told to her line only when it's
+        /// relevant (they ask for credit or can't pay): 2026-12-20 PC take 2, "unpaid tab: N" in every prompt made her bring
+        /// up what he "owes" in 10 of 15 lines.</summary>
         public long Tab { get; init; }
+        /// <summary>Cut off the booze for now (BarOrders.Cut).</summary>
+        public bool CutOff { get; init; }
+        /// <summary>Caught cheating today: no Grandma (BarOrders.Cheats).</summary>
+        public bool Cheat { get; init; }
+        /// <summary>Has an order waiting already (one at a time; BarOrders.Queue).</summary>
+        public bool Waiting { get; init; }
     }
 
     /// <summary>One remembered exchange. History is kept as actions, never her prose (halo: prose history makes the
     /// model narrate actions instead of picking them). Said is kept only for the repeat check.</summary>
-    public sealed record HistoryEntry(string Heard, string Action, string Said);
+    public sealed record HistoryEntry(string Heard, string Action, string Said, string Mood = "");
 
     /// <summary>The two prompts of the split: a persona-free action picker (low temperature, JSON enum) and the persona
     /// line (high temperature), which is told what her body is doing. Ported from brain.py.</summary>
@@ -28,7 +37,7 @@ namespace SmuckoDome.Core.Bartender
             "slide_drink: a drink was already poured for them (last order is set) and they want it, or they ask for 'another'.\n" +
             "refuse: ONLY when they want credit, a tab or a free drink, or cannot pay for what they ordered. " +
             "Complaints about the dealers, the tables, cheating or their luck are NOT a refusal: that is wipe_glass.\n" +
-            "ask_menu: they ask for a drink that is not on the menu: she tells them to pick from the board.\n" +
+            "ask_menu: they ask for a drink that is not on the menu (a whiskey sour, wine...): drink is null.\n" +
             "lean_in: they flirt or compliment her.\n" +
             "wipe_glass: small talk, complaints, insults, or anything else.\n" +
             "none: they say goodbye or leave.\n" +
@@ -37,14 +46,15 @@ namespace SmuckoDome.Core.Bartender
             "'something sad' or 'something sweet' is moon. The menu: " + SmuckoDome.Core.Casino.BarMenu.Text() + "\n" +
             "Answer with JSON: {\"action\": \"...\", \"drink\": \"...\" or null}";
 
-        /// <summary>brain.py _state_text: "customer: Vinny, chips: 420, last order: whiskey sour, recently: ..., unpaid tab: 50".</summary>
-        public static string StateText(string player, BarState s)
+        /// <summary>brain.py _state_text: "customer: Vinny, chips: 420, last order: suds, recently: ...", plus ", spent at the
+        /// bar tonight: 50" only when <paramref name="tab"/> (it's relevant: credit asked, can't pay).</summary>
+        public static string StateText(string player, BarState s, bool tab = false)
         {
             var bits = new List<string> { "customer: " + player };
             if (s.Chips >= 0) bits.Add("chips: " + GdFormat.Str(s.Chips));
             if (s.LastOrder != "") bits.Add("last order: " + s.LastOrder);
             if (s.Recent != "") bits.Add("recently: " + s.Recent);
-            if (s.Tab != 0) bits.Add("unpaid tab: " + GdFormat.Str(s.Tab));
+            if (tab && s.Tab != 0) bits.Add("spent at the bar tonight: " + GdFormat.Str(s.Tab));
             return string.Join(", ", bits);
         }
 
@@ -57,15 +67,16 @@ namespace SmuckoDome.Core.Bartender
         }
 
         /// <summary>The last turns. The action call gets actions only (prose there makes the model narrate instead of
-        /// pick); the line call (<paramref name="said"/>) also gets what she said, so she doesn't echo the customer's last
-        /// line back (2026-12-20 PC live test: her goodbye repeated the player's previous line in 2/2 runs).</summary>
+        /// pick); the line call (<paramref name="said"/>) also gets what she said last, so she doesn't echo the customer's last
+        /// line back (2026-12-20 PC live test: her goodbye repeated the player's previous line in 2/2 runs). Only her last
+        /// line: older ones made the prompt longer and she copied them (PC take 2); the brain checks her recent lines itself.</summary>
         public static string HistoryText(IReadOnlyList<HistoryEntry> history, int turns, bool said = false)
         {
             string t = "";
             for (int i = System.Math.Max(0, history.Count - turns); i < history.Count; i++)
             {
                 t += "\n[earlier] customer said: " + Repr(history[i].Heard) + " -> you did: " + history[i].Action;
-                if (said && history[i].Said != "")
+                if (said && i == history.Count - 1 && history[i].Said != "")
                     t += ", you said: " + Repr(history[i].Said);
             }
             return t;
@@ -74,8 +85,8 @@ namespace SmuckoDome.Core.Bartender
         public static string ActionUser(string player, BarState s, IReadOnlyList<HistoryEntry> h, int turns, string text)
             => StateText(player, s) + HistoryText(h, turns) + "\ncustomer says: " + Repr(text);
 
-        public static string LineUser(string player, BarState s, IReadOnlyList<HistoryEntry> h, int turns, string text, string bodyDoes)
-            => StateText(player, s) + HistoryText(h, turns, true) + "\ncustomer says: " + Repr(text) + "\nWhat you do: " + bodyDoes;
+        public static string LineUser(string player, BarState s, IReadOnlyList<HistoryEntry> h, int turns, string text, string bodyDoes, bool tab = false)
+            => StateText(player, s, tab) + HistoryText(h, turns, true) + "\ncustomer says: " + Repr(text) + "\nWhat you do: " + bodyDoes;
 
         /// <summary>brain.py _persona_system: brief + style rules + the rotated example lines + the JSON instruction.</summary>
         public static string PersonaSystem(Persona p, IReadOnlyList<string> examples)

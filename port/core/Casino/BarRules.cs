@@ -137,6 +137,26 @@ namespace SmuckoDome.Core.Casino
         /// cheat), "queued" (already waiting), "chips" (can't pay), or "" = paid and queued (a shout jumps the queue).
         /// <paramref name="chips"/> = what the player has; <paramref name="spent"/> = what casino.spend took;
         /// <paramref name="nightDrinks"/> = the night row's drink count (null = no row), +1 for a boozy order.</summary>
+        /// <summary>Why drink <paramref name="i"/> can't be ordered now, in <see cref="Order"/>'s order ("cut", "cheat",
+        /// "queued", "chips"), or "" when it can. Chips -1 = unknown (not checked). Her brain asks this before she answers,
+        /// so her line says what really happens (2026-12-20 PC take 2: two orders were refused for chips after she'd
+        /// already said she was pouring).</summary>
+        public static string Refusal(int i, long chips, bool cut, bool cheat, bool queued)
+        {
+            if (i < 0 || i >= Drinks.Length)
+                return "?";
+            BarDrink d = Drinks[i];
+            if (d.Buzz != 0.0 && cut)
+                return "cut";
+            if (d.Id == "grandma" && cheat)
+                return "cheat";
+            if (queued)
+                return "queued";
+            if (d.Price > 0 && chips >= 0 && chips < d.Price)
+                return "chips";
+            return "";
+        }
+
         public static string Order(BarOrders o, int pid, int i, bool shout, long chips, out long spent, ref long? nightDrinks)
         {
             spent = 0;
@@ -144,19 +164,15 @@ namespace SmuckoDome.Core.Casino
                 return "?";
             BarDrink d = Drinks[i];
             bool boozy = d.Buzz != 0.0;
-            if (boozy && o.Cut.Has(pid))
-                return "cut";
-            if (d.Id == "grandma" && o.Cheats.Has(pid))
-                return "cheat";
+            bool queued = false;
             foreach (var q in o.Queue)
                 if (q.Pid == pid)
-                    return "queued";
+                    queued = true;
+            string why = Refusal(i, chips, o.Cut.Has(pid), o.Cheats.Has(pid), queued);
+            if (why != "")
+                return why;
             if (d.Price > 0)
-            {
-                if (chips < d.Price)
-                    return "chips";
                 spent = d.Price;
-            }
             o.Tab[pid] = o.Tab.Get(pid, 0) + d.Price;
             if (nightDrinks.HasValue && boozy)
                 nightDrinks = nightDrinks.Value + 1;

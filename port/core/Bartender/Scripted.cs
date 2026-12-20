@@ -49,6 +49,15 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>Insults or threatens her (the snap to annoyed).</summary>
         public static bool Insults(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Insult);
 
+        static readonly string[] Haggle = { "discount", "cheaper", "too expensive", "too much", "half price", "knock off", "rip off", "ripoff", "overpriced", "deal", "haggle", "for less", "special price", "how much" };
+        static readonly string[] Push = { "hurry", "hurry up", "faster", "chop chop", "move it", "right now", "taking forever", "whats taking", "still waiting", "pay attention", "wake up", "come on", "not paying", "wont pay", "im not paying", "no tip", "not tipping", "make me", "do your job" };
+
+        /// <summary>Haggles over a price.</summary>
+        public static bool Haggles(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Haggle);
+
+        /// <summary>Pushes her around (hurry up, do your job) or refuses to pay / tip.</summary>
+        public static bool Pushy(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Push);
+
         static readonly string[] Insult = { "lousy", "stupid", "ugly", "idiot", "hate you", "you suck", "worst", "terrible", "useless", "shut up", "old hag", "hag", "witch", "bitch", "boring", "slow", "dumb", "loser", "pathetic", "rude", "creepy", "gross" };
 
         /// <summary>The action for a chat line, the same rules as the LLM's action prompt. Ordering is by talking
@@ -107,12 +116,23 @@ namespace SmuckoDome.Core.Bartender
             return line;
         }
 
+        /// <summary>The reply with the AI off or failing: the keyword intent, then the same order plan as the live brain
+        /// (BartenderBrain.Plan: the words' drink, off-menu asks order nothing, a drink that can't be served is refused up
+        /// front with its reason's lines).</summary>
         public BrainReply Reply(string text, BarState state, string why)
         {
-            string action = Intent(text, state);
-            var r = ForAction(action, why);
-            int d = action == "pour" ? SmuckoDome.Core.Casino.BarMenu.Match(text) : -1;
-            return d >= 0 ? r with { Drink = SmuckoDome.Core.Casino.BarRules.Drinks[d].Id } : r;
+            var plan = BartenderBrain.Plan(text, Intent(text, state), "", state);
+            var r = plan.Action == "refuse" ? ForRefusal(plan.Refusal, why) : ForAction(plan.Action, why);
+            bool pours = plan.Action == "pour" || plan.Action == "slide_drink";
+            return r with { Drink = pours && plan.Drink >= 0 ? SmuckoDome.Core.Casino.BarRules.Drinks[plan.Drink].Id : "", Refusal = plan.Refusal };
+        }
+
+        /// <summary>A refusal line for its reason ("chips", "cut", "cheat", "queued", "credit"): persona "refuse_&lt;reason&gt;",
+        /// else "refuse". Also what the server says when an order she took fails after all (BarTalk).</summary>
+        public BrainReply ForRefusal(string reason, string why)
+        {
+            string key = reason != "" && _p.Scripted.ContainsKey("refuse_" + reason) ? "refuse_" + reason : "refuse";
+            return ForAction(key, why) with { Action = "refuse", Refusal = reason };
         }
 
         public BrainReply ForAction(string action, string why)
@@ -121,7 +141,7 @@ namespace SmuckoDome.Core.Bartender
             string? line = Next("scripted:" + action, set);
             return new BrainReply
             {
-                Say = line ?? "Mm.", Mood = set?.Mood ?? "bored", Action = action, Fallback = why,
+                Say = line ?? "Mm.", Mood = set?.Mood ?? "sultry", Action = action, Fallback = why,
             };
         }
 

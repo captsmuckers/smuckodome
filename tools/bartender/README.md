@@ -38,14 +38,14 @@ Models and binaries are never committed and never go in the game zips: the insta
 **1.5 GB of VRAM free for the game** when the host also plays (`headroom_playing`); a dedicated headless server keeps
 512 MB (`headroom_dedicated`, `--dedicated` for the installer). Budget = free VRAM − headroom. It always uses ONE GPU
 (the one with the most free VRAM): llama-server gets `-dev <that device>`, tts-server `--device <that device>`.
-Integrated GPUs are skipped unless a tier is forced, and even then a discrete card always wins (an APU's "free VRAM" is system RAM). Limits measured on an RTX 5080, 2026-12-20: llama 3514 MiB, full TTS 2965 (4716 during the first start's pre-render), compact TTS 1934. Speech-to-text always runs on the CPU.
+Integrated GPUs are skipped unless a tier is forced, and even then a discrete card always wins (an APU's "free VRAM" is system RAM). Limits measured on an RTX 5080, 2026-12-20: llama 3514 MiB, full TTS 2965 (4716 during the first start's pre-render), compact TTS 1934; re-measured in a 15-line live session (take 2): llama 3738 median / 3992 max (its KV cache grows over a session), full TTS 3498, so the limits are now 4300 and 3800. Speech-to-text always runs on the CPU.
 
 | Tier / rung | Needs (budget) | LLM (Qwen3-4B-Instruct Q4_K_M) | Voice (Qwen3-TTS Base clone) | STT | Live chat | Planned VRAM |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | ≥ 6550 MiB (≈ 8 GB free while playing) | GPU, all layers | 1.7B Q8_0 on the GPU | CPU base.en | yes | ~6.6 GB (first start's pre-render peaks the TTS at ~4.7 GB: ~8.3 GB) |
-| compact (GPU) | ≥ 5500 MiB | GPU, all layers | 0.6B Q8_0 on the GPU | CPU | yes | ~5.5 GB |
-| compact (CPU voice) | ≥ 3550 MiB, ≥ 6 cores | GPU, all layers | 0.6B Q8_0 on the CPU | CPU | yes | ~3.6 GB |
-| compact (partial) | ≥ 2000 MiB, ≥ 6 cores | GPU, as many layers as fit (rest CPU) | 0.6B Q8_0 on the CPU | CPU | yes | 2.0-3.6 GB |
+| full | ≥ 8100 MiB (≈ 9.6 GB free while playing) | GPU, all layers | 1.7B Q8_0 on the GPU | CPU base.en | yes | ~8.1 GB (first start's pre-render peaks the TTS at ~4.7 GB: ~9 GB) |
+| compact (GPU) | ≥ 6250 MiB | GPU, all layers | 0.6B Q8_0 on the GPU | CPU | yes | ~6.3 GB |
+| compact (CPU voice) | ≥ 4300 MiB, ≥ 6 cores | GPU, all layers | 0.6B Q8_0 on the CPU | CPU | yes | ~4.3 GB |
+| compact (partial) | ≥ 2000 MiB, ≥ 6 cores | GPU, as many layers as fit (rest CPU) | 0.6B Q8_0 on the CPU | CPU | yes | 2.0-4.3 GB |
 | prerender | no usable GPU, ≥ 6 GB RAM | none | 0.6B Q8_0 on the CPU, **once**: every scripted line and event bark is rendered at first run and cached | none | no: scripted text replies (keyword intent → action → a pre-rendered line) | 0 |
 | off | < 6 GB RAM, or `--bartender=off` | none | none | none | scripted text only | 0 |
 | (cpu-live) | only when `full`/`compact` is forced with no GPU | CPU | 0.6B on the CPU | CPU | yes, slowly | 0 |

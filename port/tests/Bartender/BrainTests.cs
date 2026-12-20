@@ -63,8 +63,11 @@ namespace SmuckoDome.Core.Tests.Bartender
         [Test]
         public void StateText()
         {
-            Assert.AreEqual("customer: Vinny, chips: 420, last order: whiskey sour, recently: lost 300 at blackjack, unpaid tab: 50",
-                Prompts.StateText("Vinny", new BarState { Chips = 420, LastOrder = "whiskey sour", Recent = "lost 300 at blackjack", Tab = 50 }));
+            var st = new BarState { Chips = 420, LastOrder = "suds", Recent = "lost 300 at blackjack", Tab = 50 };
+            // (what they've spent goes in only when it's relevant: 2026-12-20 PC take 2, the tab came up in 10 of 15 lines)
+            Assert.AreEqual("customer: Vinny, chips: 420, last order: suds, recently: lost 300 at blackjack", Prompts.StateText("Vinny", st));
+            Assert.AreEqual("customer: Vinny, chips: 420, last order: suds, recently: lost 300 at blackjack, spent at the bar tonight: 50",
+                Prompts.StateText("Vinny", st, tab: true));
             Assert.AreEqual("customer: Ann, chips: 0", Prompts.StateText("Ann", new BarState { Chips = 0 }));
             Assert.AreEqual("customer: Ann", Prompts.StateText("Ann", new BarState()));
         }
@@ -87,8 +90,8 @@ namespace SmuckoDome.Core.Tests.Bartender
             StringAssert.DoesNotContain("PROSE", t);
             // the line call also sees what she said (no echoing the customer)
             string ts = Prompts.HistoryText(h, 3, said: true);
-            StringAssert.Contains("'two' -> you did: refuse, you said: 'PROSE2'", ts);
-            StringAssert.DoesNotContain("PROSE1", ts);
+            StringAssert.Contains("'four' -> you did: none, you said: 'y'", ts);
+            StringAssert.DoesNotContain("PROSE", ts, "only her last line (a shorter prompt; the brain checks the rest itself)");
         }
 
         [Test]
@@ -98,7 +101,11 @@ namespace SmuckoDome.Core.Tests.Bartender
             string sys = Prompts.PersonaSystem(p, new List<string> { "L1", "L2" });
             StringAssert.StartsWith("You are Lilith, the vampire bartender at SMUCKO'S casino bar", sys);
             StringAssert.Contains("\n- L1\n- L2\n", sys);
-            StringAssert.EndsWith("one of smirk|bored|sultry|annoyed|amused|eyeroll}", sys);
+            StringAssert.EndsWith("one of sultry|smirk|amused|bored|eyeroll|annoyed}", sys);
+            StringAssert.Contains("Mood: sultry is your default", sys);
+            StringAssert.Contains("Never say your mood.", sys);
+            StringAssert.DoesNotContain("tab", sys.Substring(0, sys.IndexOf("\nThe kind of thing")), "no tab in the brief");
+            Assert.Less(sys.Length, 1500, "the persona prompt stays short (latency, 2026-12-20 PC take 2)");
             StringAssert.DoesNotContain("{name}", sys);
         }
 
@@ -135,8 +142,8 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             var (b, llm) = Make();
             llm.Action = "pour";
-            llm.Lines.Enqueue(Line("Fine. One sour, poured by someone far too good for this room."));
-            var r = b.RespondAsync("Vinny", "Whiskey sour, please.", new BarState { Chips = 420 }, CancellationToken.None).Result;
+            llm.Lines.Enqueue(Line("Fine. One Swamp Juice, poured by someone far too good for this room."));
+            var r = b.RespondAsync("Vinny", "Swamp juice, please.", new BarState { Chips = 420 }, CancellationToken.None).Result;
             Assert.AreEqual("pour", r.Action);
             Assert.AreEqual("sultry", r.Mood);
             Assert.AreEqual(0, r.Retries);
@@ -145,7 +152,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             StringAssert.Contains("You control the body", llm.Bodies[0]);
             StringAssert.DoesNotContain("Lilith", llm.Bodies[0]);
             StringAssert.Contains("Lilith", llm.Bodies[1]);
-            StringAssert.Contains("What you do: you pour the drink they asked for", llm.Bodies[1]);
+            StringAssert.Contains("What you do: you pour them Swamp Juice (20 chips). Say its name, Swamp Juice, and no other drink.", llm.Bodies[1]);
             Assert.AreEqual(1, b.History("Vinny").Count);
             Assert.AreEqual("pour", b.History("Vinny")[0].Action);
             Assert.IsTrue(r.Timings.ContainsKey("llm_total_s"));
@@ -157,7 +164,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             // (2026-12-20 ordering by talking: the action call also names the menu drink; the menu is in its prompt)
             var (b, llm) = Make();
             llm.Action = "pour\", \"drink\": \"grandma";
-            llm.Lines.Enqueue(Line("One Grandma. She'd be ashamed of you."));
+            llm.Lines.Enqueue(Line("One Grandma. She'd be ashamed of you."));   // (her line names it: no retry)
             var r = b.RespondAsync("Vinny", "Give me the strongest thing you've got", new BarState { Chips = 420 }, CancellationToken.None).Result;
             Assert.AreEqual("pour", r.Action);
             Assert.AreEqual("grandma", r.Drink);
@@ -180,7 +187,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             // (2026-12-20 PC live test: her goodbye repeated the player's previous line in 2/2 runs)
             var (b, llm) = Make();
             llm.Action = "slide_drink";
-            llm.Lines.Enqueue(Line("Here. Try not to cry into it."));
+            llm.Lines.Enqueue(Line("Here's your Suds. Try not to cry into it."));
             b.RespondAsync("Vinny", "Another one, same again.", new BarState { Chips = 90, LastOrder = "suds" }, CancellationToken.None).Wait();
             llm.Action = "none";
             llm.Lines.Enqueue(Line("Another one, same again. You're welcome."));   // (the echo: retried)
@@ -188,9 +195,9 @@ namespace SmuckoDome.Core.Tests.Bartender
             var r = b.RespondAsync("Vinny", "Alright, I'm out. Goodnight, gorgeous.", new BarState { Chips = 90 }, CancellationToken.None).Result;
             Assert.AreEqual("Go home. The stool needs a rest from you.", r.Say);
             Assert.AreEqual(1, r.Retries);
-            StringAssert.Contains("you said: 'Here. Try not to cry into it.'", llm.Bodies[llm.Bodies.Count - 1]);
+            StringAssert.Contains("you said: \"Here's your Suds. Try not to cry into it.\"", llm.Bodies[llm.Bodies.Count - 1].Replace("\\\"", "\""));
             StringAssert.DoesNotContain("you said:", llm.Bodies[llm.Bodies.Count - 3], "the action call stays actions only");
-            Assert.AreEqual("eyeroll", r.Mood, "a goodbye gets the eye roll");
+            Assert.AreEqual("sultry", r.Mood, "a bored goodbye is sultry (no snap without provocation)");
         }
 
         [Test]
@@ -227,7 +234,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Lines.Enqueue(Line("Lousy? Says the man losing to a slot machine.", "sultry"));
             var r2 = b.RespondAsync("V", "You're a lousy bartender", new BarState { Chips = 100 }, CancellationToken.None).Result;
             Assert.AreEqual("annoyed", r2.Mood);
-            StringAssert.Contains("Mood: annoyed when they insult you", llm.Bodies[llm.Bodies.Count - 1]);
+            StringAssert.Contains("Annoyed only when they insult you", llm.Bodies[llm.Bodies.Count - 1]);
             Assert.AreEqual("refuse", BartenderBrain.GuardAction("refuse", "put it on my tab", new BarState { Chips = 100 }, ""));
             Assert.AreEqual("refuse", BartenderBrain.GuardAction("refuse", "a suds", new BarState { Chips = 3 }, "suds"));
             Assert.AreEqual("refuse", BartenderBrain.GuardAction("refuse", "hello", new BarState { Chips = 0 }, ""));
@@ -238,11 +245,11 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             var (b, llm) = Make();
             llm.Action = "pour\", \"drink\": \"grandma";
-            llm.Lines.Enqueue(Line("The strongest I pour. Try not to die on my stool."));
+            llm.Lines.Enqueue(Line("The Grandma, the strongest I pour. Try not to die on my stool."));
             var r = b.RespondAsync("V", "what's the strongest thing you pour?", new BarState { Chips = 400 }, CancellationToken.None).Result;
             Assert.AreEqual("grandma", r.Drink);
             StringAssert.Contains("'the strongest' is grandma", llm.Bodies[0]);
-            StringAssert.Contains("The drink: THE GRANDMA.", llm.Bodies[1], "the line call knows what she pours");
+            StringAssert.Contains("you pour them the Grandma (50 chips)", llm.Bodies[1], "the line call knows what she pours");
             // off the menu: she points at the board and nothing is poured
             llm.Action = "ask_menu\", \"drink\": \"suds";
             llm.Lines.Enqueue(Line("We don't do sours. Read the board."));
@@ -267,7 +274,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Lines.Enqueue(Line("Mm. No.", "ecstatic"));
             var r = b.RespondAsync("A", "hi", new BarState(), CancellationToken.None).Result;
             Assert.AreEqual("none", r.Action);
-            Assert.AreEqual("bored", r.Mood);
+            Assert.AreEqual("sultry", r.Mood, "her default");
         }
 
         [Test]
