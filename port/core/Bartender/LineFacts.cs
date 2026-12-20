@@ -27,6 +27,14 @@ namespace SmuckoDome.Core.Bartender
         public string Refusal { get; init; } = "";
         /// <summary>They said goodbye earlier tonight (so "back again" can be true).</summary>
         public bool LeftBefore { get; init; }
+        /// <summary>The drinks really served to them tonight (poured or slid, not refused), oldest first, counting this
+        /// exchange's pour: what she may say they bought, drank or spent chips on (2026-12-20 PC take 6: "spent seventy chips on
+        /// a whiskey sour", a drink he never got).</summary>
+        public List<int> Served { get; init; } = new List<int>();
+        /// <summary>She snaps this exchange: an annoyed line on an insult, a credit ask or pushing her around (owner, 2026-12-20).
+        /// Then, and only then, she may invent a past and gaslight them ("That's not what you said last night..."): the history
+        /// check lets everything through. On orders, flirting, compliments and goodbyes she sticks to tonight's facts.</summary>
+        public bool Snapping { get; init; }
 
         /// <summary>This exchange's drink was ordered earlier tonight.</summary>
         public bool DrinkBefore => Drink >= 0 && Asked.Contains(Drink);
@@ -60,12 +68,17 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>"last time": true only when this drink was ordered earlier tonight.</summary>
         static readonly Regex LastTime = new Regex(@"\b(last time|the last one|the time before|like before|as before|same as before)\b", I);
         /// <summary>A quote of theirs: true only when what follows is in their words tonight.</summary>
-        static readonly Regex Quote = new Regex(@"\byou (said|told me|promised|swore|claimed|called me|begged( me)?|bragged|boasted)\b", I);
+        static readonly Regex Quote = new Regex(
+            @"\b(you (said|told me|promised|swore|claimed|called me|begged( me)?|bragged|boasted)|remember you (saying|telling me|swearing|promising|bragging|begging))\b", I);
         /// <summary>A habit of theirs: true only when a drink has been ordered twice tonight.</summary>
         static readonly Regex Habit = new Regex(
             @"\b(you(?:'ve|'re| are| have)? (?:always|never|usually)|always the same|as always|like always|same as always|every (?:single )?time|each time|as usual|your usual|the usual|same old)\b", I);
         static readonly Regex Twice = new Regex(@"\b(twice|second time|third time|(?:two|three|four) times)\b", I);
         static readonly Regex AgainWord = new Regex(@"\b(back again|once again|again)\b", I);
+        /// <summary>"again" that claims no past: an order to do it again now ("Say it again, slower.", "Count your chips again")
+        /// or the future ("it won't happen again"). Scripted lines say both (persona insult / lean_in / refuse_chips / won_big).</summary>
+        static readonly Regex AgainNoPast = new Regex(
+            @"(^|[.?,;]\s*)(?:(?:so|now|go on|well)\s*,?\s+)?(say|count|try|read|ask|check|tell|do|show|run)\b[^.?;]*$|\b(won'?t|will not|never|don'?t let (it|that))\s+(\w+\s+){0,2}$", I);
         /// <summary>"you're still ...": a state that has lasted (the words after it are checked).</summary>
         static readonly Regex StillClaim = new Regex(@"\b(?:you|you're|you are|you've|you have|who|he|he's|he is)\s+still\b((?:[^\w.?]+[\w']+){0,4})", I);
 
@@ -149,9 +162,17 @@ namespace SmuckoDome.Core.Bartender
         /// words ask again, or the same refusal again), "back again" (they left earlier), "you're still ..." (an earlier exchange,
         /// and what follows is in their words, a state like "here", or "broke" after a refusal for chips).
         /// </summary>
+        /// <remarks>2026-12-20 owner: when she snaps (<see cref="TonightFacts.Snapping"/>) she may gaslight, so nothing is a
+        /// claim then. Take 6 adds two bent facts: a drink named as their purchase that wasn't served (<see cref="BentPurchase"/>)
+        /// and their compliment to her turned into one about them (<see cref="FlippedWords"/>).</remarks>
         public static (int At, string Text)? HistoryClaim(string say, TonightFacts f)
         {
+            if (f.Snapping)
+                return null;
             string s = say.Replace('’', '\'');
+            var bent = BentPurchase(s, f) ?? FlippedWords(s, f);
+            if (bent != null)
+                return bent;
             var m = Invented.Match(s);
             if (m.Success)
                 return (m.Index, m.Value);
@@ -168,10 +189,13 @@ namespace SmuckoDome.Core.Bartender
             if (m.Success && !(f.AnyRepeat && f.Turns >= 2))
                 return (m.Index, m.Value);
             m = Twice.Match(s);
-            if (m.Success && !f.AnyRepeat)
+            // (take 6: "I'm not wiping that twice" is about her: a "twice" claim is one in a sentence about them)
+            if (m.Success && !f.AnyRepeat && AboutThem(s, m.Index))
                 return (m.Index, m.Value);
             foreach (Match a in AgainWord.Matches(s))
             {
+                if (!a.Value.StartsWith("back", StringComparison.OrdinalIgnoreCase) && AgainNoPast.IsMatch(s.Substring(0, a.Index)))
+                    continue;
                 bool ok = a.Value.StartsWith("back", StringComparison.OrdinalIgnoreCase)
                     ? f.LeftBefore
                     : f.DrinkBefore || SmuckoDome.Core.Casino.BarMenu.AsksAgain(f.Now) || Regex.IsMatch(f.Now, @"\b(again|back)\b", I)
@@ -191,7 +215,131 @@ namespace SmuckoDome.Core.Bartender
             return null;
         }
 
+        // ------------------------------------------------------------------ bent facts (take 6)
+
+        /// <summary>Every drink name she might say, menu (not the "surprise me" kind) and off-menu, longest first, as one regex
+        /// alternative (words with any non-letters between).</summary>
+        static readonly string DrinkAlt = BuildDrinkAlt();
+
+        static string BuildDrinkAlt()
+        {
+            var names = new List<string>();
+            foreach (var row in SmuckoDome.Core.Casino.BarMenu.Aliases)
+                foreach (var a in row)
+                    if (Array.IndexOf(SmuckoDome.Core.Casino.BarMenu.Choice, a) < 0 && !names.Contains(a))
+                        names.Add(a);
+            foreach (var a in SmuckoDome.Core.Casino.BarMenu.OffMenu)
+                if (Array.IndexOf(SmuckoDome.Core.Casino.BarMenu.NotDrinkInHerMouth, a) < 0 && !names.Contains(a))
+                    names.Add(a);
+            names.Sort((x, y) => y.Length.CompareTo(x.Length));
+            var alts = new List<string>();
+            foreach (var a in names)
+                alts.Add(AliasRegex(a).ToString().Replace(@"\b", ""));
+            return "(?:" + string.Join("|", alts) + ")";
+        }
+
+        static readonly string Det = @"(?:(?:a|an|the|that|this|your|his|their|another|those|these|two|three|four|five)\s+)?";
+        /// <summary>"spent seventy chips on a whiskey sour", "paid for the Grandma", "wasted ... on Suds": a purchase.</summary>
+        static readonly Regex SpentOn = new Regex(
+            @"\b(spent|spends|spending|paid|pays|paying|blew|blown|wasted|wastes|wasting|threw away|dropped|dumped)\b[^.?;]{0,40}?\b(?:on|for)\s+" + Det + "(" + DrinkAlt + @")(?:['’]?s)?\b", I);
+        /// <summary>"you bought / drank / had / ordered a Suds", "the man who downed two Grandmas".</summary>
+        static readonly Regex HadDrink = new Regex(
+            @"\b(?:you|you've|you have|you'd|who|he|he's|he has)\s+(?:just\s+|already\s+|finally\s+)?(bought|buys|drank|drink|downed|had|finished|got|ordered|orders|asked for|wanted|begged for)\s+" + Det + "(" + DrinkAlt + @")(?:['’]?s)?\b", I);
+
+        /// <summary>
+        /// A drink named as theirs that tonight doesn't back (2026-12-20 PC take 6: "Says the man who spent seventy chips on a
+        /// whiskey sour", he was sent to the board for it): bought, drank, spent chips on a drink that wasn't served to them
+        /// (<see cref="TonightFacts.Served"/>; an off-menu drink never is), or ordered / asked for one they never asked for
+        /// (not in their words or orders tonight). As (where it starts, the words), or null.
+        /// </summary>
+        public static (int At, string Text)? BentPurchase(string say, TonightFacts f)
+        {
+            string s = say.Replace('’', '\'');
+            foreach (Match m in SpentOn.Matches(s))
+                if (!Served(m.Groups[2].Value, f))
+                    return (m.Index, m.Value);
+            foreach (Match m in HadDrink.Matches(s))
+            {
+                string verb = m.Groups[1].Value.ToLowerInvariant();
+                bool asked = verb == "ordered" || verb == "orders" || verb == "asked for" || verb == "wanted" || verb == "begged for";
+                if (asked ? !AskedFor(m.Groups[2].Value, f) : !Served(m.Groups[2].Value, f))
+                    return (m.Index, m.Value);
+            }
+            return null;
+        }
+
+        static int MenuDrink(string name)
+        {
+            var named = SmuckoDome.Core.Casino.BarMenu.NamedIn(name);
+            return named.Count > 0 ? named[0] : -1;
+        }
+
+        static bool Served(string name, TonightFacts f)
+        {
+            int d = MenuDrink(name);
+            return d >= 0 && f.Served.Contains(d);
+        }
+
+        static bool AskedFor(string name, TonightFacts f)
+        {
+            int d = MenuDrink(name);
+            if (d >= 0 && (f.Asked.Contains(d) || f.Drink == d))
+                return true;
+            string n = " " + Normalize(name) + " ";
+            foreach (var line in f.Heard)
+                if ((" " + Normalize(line) + " ").Contains(n))
+                    return true;
+            return (" " + Normalize(f.Now) + " ").Contains(n);
+        }
+
+        /// <summary>Their words about her: "you've got gorgeous eyes", "your eyes are gorgeous", "your gorgeous eyes" (adjective,
+        /// noun).</summary>
+        static readonly Regex TheyPraised = new Regex(
+            @"\b(?:you'?ve got|you have|you got|you've|your)\s+(?:such\s+|really\s+|very\s+|so\s+)?([a-z]+)\s+([a-z]+)\b|\byour\s+([a-z]+)\s+(?:is|are|look|looks)\s+(?:so\s+|really\s+|very\s+)?([a-z]+)\b", I);
+
+        /// <summary>
+        /// Their words about her turned into words about them (2026-12-20 PC take 6: "Anyone ever tell you you've got gorgeous
+        /// eyes?" came back as "someone who thinks their eyes are gorgeous"): her line gives "your / their / his" the noun and
+        /// adjective they gave her ("your eyes are gorgeous", "their gorgeous eyes"). A cheap check, only that pair. As (where it
+        /// starts, the words), or null.
+        /// </summary>
+        public static (int At, string Text)? FlippedWords(string say, TonightFacts f)
+        {
+            var pairs = new List<(string Adj, string Noun)>();
+            var lines = new List<string>(f.Heard) { f.Now };
+            foreach (var line in lines)
+                foreach (Match m in TheyPraised.Matches(line.Replace('’', '\'')))
+                {
+                    if (m.Groups[1].Success)
+                        pairs.Add((m.Groups[1].Value.ToLowerInvariant(), m.Groups[2].Value.ToLowerInvariant()));
+                    else
+                        pairs.Add((m.Groups[4].Value.ToLowerInvariant(), m.Groups[3].Value.ToLowerInvariant()));
+                }
+            foreach (var (adj, noun) in pairs)
+            {
+                if (adj.Length < 3 || noun.Length < 3 || SmallWords.Contains(adj) || SmallWords.Contains(noun) || Verbs.Contains(adj))
+                    continue;
+                string a = Regex.Escape(Stem(adj)) + @"\w*", n = Regex.Escape(Stem(noun)) + @"\w*";
+                var flip = new Regex(@"\b(your|their|his)\s+(?:" + a + @"\s+" + n + "|" + n + @"\s+(?:is|are|look|looks|were|was)\s+(?:so\s+|really\s+|very\s+)?" + a + @")\b", I);
+                var m = flip.Match(say.Replace('’', '\''));
+                if (m.Success)
+                    return (m.Index, m.Value);
+            }
+            return null;
+        }
+
         static readonly Regex SentenceSpan = new Regex(@"[^.?]*[.?]+|[^.?]+$");
+
+        static readonly Regex YouWords = new Regex(@"\b(you|your|you're|you've|you'd|you'll|yours|he|his|he's)\b", I);
+
+        /// <summary>The sentence around <paramref name="at"/> is about them (you / your / he).</summary>
+        static bool AboutThem(string s, int at)
+        {
+            foreach (Match m in SentenceSpan.Matches(s))
+                if (at >= m.Index && at < m.Index + m.Length)
+                    return YouWords.IsMatch(m.Value);
+            return true;
+        }
 
         /// <summary>
         /// Her line without the part at <paramref name="at"/> (the in-place fix, no LLM call): a later comma clause of its
@@ -371,13 +519,165 @@ namespace SmuckoDome.Core.Bartender
 
         // ------------------------------------------------------------------ goodbye (take 5)
 
+        /// <summary>A real farewell (2026-12-20 PC take 6: "The door's always open..." passed on "door"): goodnight / night,
+        /// go / leave / off you go, see you, sleep, dream, bye, until... No "door", "home", "tomorrow", "out" any more.</summary>
         static readonly Regex FarewellWords = new Regex(
-            @"\b(good ?night|nights?|goodbye|bye|farewell|go|goes|going|gone|leave|leaving|off|see you|sleep|dream|dreams|door|home|tomorrow"
-            + @"|next time|run along|away|later|bed|rest|take care|until|walk|out|come back|return)\b", I);
+            @"\b(good ?night|nights?|nighty|goodbye|bye|farewell|go|goes|going|get going|leave|leaving|off you go|off with you|off to bed|run along"
+            + @"|see you|see ya|sleep|sleeps|dream|dreams|sweet dreams|until|till|take care|bed)\b", I);
 
-        /// <summary>Says goodbye (2026-12-20 PC take 5: "Stay awhile. The moon's just rising." to "Goodnight, gorgeous."): a
-        /// farewell word somewhere (night, go, leave, see you, sleep, dream, door...).</summary>
+        /// <summary>Says goodbye (2026-12-20 PC take 5: "Stay awhile. The moon's just rising."; take 6: "The door's always open,
+        /// but only for those who remember how to look at me properly."): a real farewell word somewhere (night, go, leave, off
+        /// you go, see you, sleep, dream, bye, until...).</summary>
         public static bool Farewell(string say) => FarewellWords.IsMatch(say.Replace('’', '\''));
+
+        /// <summary>A goodbye may not open with "Mm." (take 6). The in-place fix is <see cref="StripInterjection"/>.</summary>
+        public static bool MmOpener(string say) => OpenerOf(say) == "mm";
+
+        // ------------------------------------------------------------------ a fresh opener in place (take 6)
+
+        static readonly Regex SaysTheMan = new Regex(@"^\s*says the (man|guy|one|boy|fellow|gentleman|customer) (who|that)\b", I);
+        static readonly Regex YouSaid = new Regex(@"^\s*you said\b", I);
+
+        /// <summary>
+        /// The line made to open differently, no LLM call (2026-12-20 PC take 6: both insult replies fell back to scripted
+        /// lines after 2 retries for "you opened a recent line the same way", throwing away the comebacks). <paramref name="taken"/>
+        /// says an opener was used lately. Tries, in order: the leading interjection cut ("Mm. ..."), "Says the man who" as
+        /// "This from the man who", "You said" as "Funny, you said", the two sentences swapped, the first sentence dropped
+        /// (4+ words left). Each must open freshly and read whole (not garbled, 3+ words). Returns the line (unchanged when its
+        /// opener is fresh), or null when nothing works.
+        /// </summary>
+        public static string? FreshOpener(string say, Func<string, bool> taken)
+        {
+            if (!taken(OpenerOf(say)))
+                return say;
+            var tries = new List<string> { StripInterjection(say) };
+            string t = say.Replace('’', '\'').Trim();
+            if (SaysTheMan.IsMatch(t))
+                tries.Add(SaysTheMan.Replace(t, m => "This from the " + m.Groups[1].Value.ToLowerInvariant() + " " + m.Groups[2].Value.ToLowerInvariant(), 1));
+            if (YouSaid.IsMatch(t))
+                tries.Add(YouSaid.Replace(t, "Funny, you said", 1));
+            var parts = new List<string>();
+            foreach (Match m in SentenceSpan.Matches(t))
+                if (m.Value.Trim() != "")
+                    parts.Add(m.Value.Trim());
+            if (parts.Count == 2 && WordCount(parts[0]) >= 3 && WordCount(parts[1]) >= 3)
+                tries.Add(Tidy(Ends(parts[1]) + " " + Ends(parts[0])));
+            if (parts.Count >= 2)
+            {
+                string rest = Tidy(string.Join(" ", parts.GetRange(1, parts.Count - 1)));
+                if (WordCount(rest) >= 4)
+                    tries.Add(rest);
+            }
+            foreach (var c in tries)
+                if (c != say && !TooShort(c) && Garbled(c) == null && !taken(OpenerOf(c)))
+                    return c;
+            return null;
+        }
+
+        static string Ends(string sentence) =>
+            sentence.EndsWith(".", StringComparison.Ordinal) || sentence.EndsWith("?", StringComparison.Ordinal) ? sentence : sentence + ".";
+
+        // ------------------------------------------------------------------ content words said again (take 6)
+
+        /// <summary>Lines an uncommon noun or adjective may come once in (the line itself and the 5 before it; 2026-12-20 PC take 6:
+        /// "fool" in #8 and #12, "persistent" in #8 and #18).</summary>
+        public const int ContentWindow = 6;
+
+        /// <summary>Words too common to count as a repeat: everyday nouns and adjectives, the bar's own words.</summary>
+        static readonly HashSet<string> CommonWords = new HashSet<string>(
+            ("time times night nights tonight evening today chip chips money drink drinks glass glasses board menu stool stools table tables "
+            + "house bar place thing things people person man men woman women girl guy guys boy someone somebody anyone anybody nobody "
+            + "everyone everybody life world hand hands face eyes eye heart mouth head luck game games bet bets card cards dealer dealers "
+            + "wheel roulette blackjack poker slot slots good great better best bad worse worst little big small long short old new first "
+            + "last next few many more most less least other others same such own sure real right wrong nice fine free full whole kind "
+            + "sort lot lots bit way ways day days week year hour hours minute minutes moment second seconds home door name word words "
+            + "choice order orders pour shot shots customer customers bartender price prices tip tips tab ice water bottle while "
+            + "enough even ever never always still again already just only also very really quite rather maybe perhaps probably "
+            + "almost course least yourself myself himself themselves something nothing anything everything though although because "
+            + "before after since until unless whether which whose while where there here them they their those these this that "
+            + "with without from into onto upon over under about above below between through around again against yours mine ours "
+            + "theirs what when then than once twice please thank thanks okay yes yeah well sweet dear love lovely pretty")
+            .Split(' '));
+
+        /// <summary>The content words of a line that count for <see cref="RepeatedWord"/>: 4+ letters, not a common or small word,
+        /// a verb (from the short list, -ed / -ing), an adverb (-ly), a drink, a pet name, a leaned-on word or the customer's name.</summary>
+        static HashSet<string> RareWords(string say, string player = "")
+        {
+            var set = new HashSet<string>();
+            string me = Normalize(player);
+            foreach (var w in WordsOf(say))
+            {
+                if (w.Length < 4 || SmallWords.Contains(w) || ClaimSmall.Contains(w) || CommonWords.Contains(w) || Verbs.Contains(w)
+                    || DrinkWordSet.Contains(w) || w == me || w.EndsWith("ly", StringComparison.Ordinal)
+                    || (w.Length >= 5 && (w.EndsWith("ed", StringComparison.Ordinal) || w.EndsWith("ing", StringComparison.Ordinal)))
+                    || Array.IndexOf(Overused, w) >= 0 || PetsIn(w).Count > 0 || char.IsDigit(w[0]) || Array.IndexOf(NumberWords, w) >= 0)
+                    continue;
+                set.Add(Stem(w));
+            }
+            return set;
+        }
+
+        /// <summary>An uncommon noun or adjective of <paramref name="say"/> that one of her last <see cref="ContentWindow"/> - 1
+        /// lines has too ("fool" twice in 5 lines), not counting their words now (she may answer them in their words), or null.
+        /// Returns the word as it's written in <paramref name="say"/>.</summary>
+        public static string? RepeatedWord(string say, IReadOnlyList<string> own, string heard = "", string player = "")
+        {
+            var mine = RareWords(say, player);
+            if (mine.Count == 0)
+                return null;
+            var his = new HashSet<string>();
+            foreach (var w in WordsOf(heard))
+                his.Add(Stem(w));
+            var recent = new HashSet<string>();
+            for (int i = Math.Max(0, own.Count - (ContentWindow - 1)); i < own.Count; i++)
+                foreach (var w in RareWords(own[i], player))
+                    recent.Add(w);
+            foreach (var w in WordsOf(say))
+                if (mine.Contains(Stem(w)) && recent.Contains(Stem(w)) && !his.Contains(Stem(w)))
+                    return w;
+            return null;
+        }
+
+        /// <summary>Stand-ins for the words she leans on (take 6), tried when the word can't just be dropped.</summary>
+        static readonly Dictionary<string, string[]> Synonyms = new Dictionary<string, string[]>
+        {
+            ["fool"] = new[] { "clown", "dreamer" }, ["fools"] = new[] { "clowns", "dreamers" }, ["clown"] = new[] { "fool", "dreamer" },
+            ["idiot"] = new[] { "clown", "fool" }, ["persistent"] = new[] { "stubborn", "relentless" }, ["stubborn"] = new[] { "persistent", "relentless" },
+            ["predictable"] = new[] { "transparent", "easy to read" }, ["attentive"] = new[] { "devoted", "eager" }, ["adorable"] = new[] { "precious", "cute" },
+            ["pathetic"] = new[] { "tragic", "sad" }, ["tragic"] = new[] { "pathetic", "sad" }, ["desperate"] = new[] { "hungry", "needy" },
+            ["charming"] = new[] { "disarming", "cute" }, ["broke"] = new[] { "skint", "penniless" }, ["entitled"] = new[] { "spoiled", "presumptuous" },
+            ["bold"] = new[] { "brave", "daring" }, ["brave"] = new[] { "bold", "daring" }, ["cute"] = new[] { "adorable", "precious" },
+            ["gorgeous"] = new[] { "stunning", "lovely" }, ["darkness"] = new[] { "shadows", "dark" }, ["pride"] = new[] { "vanity", "ego" },
+        };
+
+        /// <summary>
+        /// The line without the repeated word, no LLM call: an adjective right before another word is dropped ("persistent fool"
+        /// -> "fool"); else a stand-in from a short list that she hasn't used lately either ("fool" -> "clown"). Null when neither
+        /// gives a whole line (then a retry).
+        /// </summary>
+        public static string? SwapWord(string say, string word, IReadOnlyList<string> own, string heard = "", string player = "")
+        {
+            string s = say.Replace('’', '\'');
+            var at = new Regex(@"\b" + Regex.Escape(word) + @"\b", I);
+            var m = at.Match(s);
+            if (!m.Success)
+                return null;
+            var tries = new List<string>();
+            // an adjective before a noun: the next thing is a word (not a stop, a comma or the end)
+            var after = Regex.Match(s.Substring(m.Index + m.Length), @"^\s+([A-Za-z']+)");
+            if (after.Success && !SmallWords.Contains(after.Groups[1].Value.ToLowerInvariant()) && !Verbs.Contains(after.Groups[1].Value.ToLowerInvariant()))
+                tries.Add(Tidy(s.Substring(0, m.Index) + s.Substring(m.Index + m.Length)));
+            if (Synonyms.TryGetValue(word.ToLowerInvariant(), out var subs))
+                foreach (var sub in subs)
+                {
+                    string w = char.IsUpper(word[0]) ? char.ToUpperInvariant(sub[0]) + sub.Substring(1) : sub;
+                    tries.Add(s.Substring(0, m.Index) + w + s.Substring(m.Index + m.Length));
+                }
+            foreach (var c in tries)
+                if (!TooShort(c) && Garbled(c) == null && RepeatedWord(c, own, heard, player) == null)
+                    return Regex.Replace(c, @"\b(a)\s+(?=[aeiou])", "an ", I);
+            return null;
+        }
 
         // ------------------------------------------------------------------ overused words (take 5)
 

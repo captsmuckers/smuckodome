@@ -326,7 +326,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.AreEqual(0.0, r.Timings["llm_retries"]);
             Assert.AreEqual(2, log.Count);
             StringAssert.StartsWith("bartender: line retries 1 (" + BartenderBrain.ConcedeWhy + ")", log[0]);
-            StringAssert.Contains("session turns 2, retries 1 (0.50 a turn, max 1, 1 turns retried); top: " + BartenderBrain.ConcedeWhy + " 1", log[1]);
+            StringAssert.Contains("session turns 2, retries 1 (0.50 a turn, max 1, 1 turns retried), fixed in place 1; top: " + BartenderBrain.ConcedeWhy + " 1", log[1]);
             Assert.AreEqual(2, svc.Retries.Turns);
         }
 

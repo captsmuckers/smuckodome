@@ -182,7 +182,15 @@ namespace SmuckoDome.Core.Bartender
             var masked = new List<HistoryEntry>();
             foreach (var h in hist)
                 masked.Add(h with { Heard = LineText.MaskDrinks(h.Heard, checks.Allowed) });
-            string user = Prompts.LineUser(player, state, masked, LineHistoryTurns, text, Does(plan, state, text), tab, AnswerHint(intent),
+            var recentOpeners = new List<string>();
+            foreach (var l in OwnLines(player, LineText.OpenerWindow))
+                recentOpeners.Add(LineText.OpenerOf(l));
+            foreach (var l in checks.Comebacks)
+                recentOpeners.Add(LineText.OpenerOf(l));
+            string hint = AnswerHint(intent, recentOpeners);
+            if (checks.Facts.Snapping)
+                hint = (hint == "" ? "" : hint + " ") + SnapHint;
+            string user = Prompts.LineUser(player, state, masked, LineHistoryTurns, text, Does(plan, state, text), tab, hint,
                 FactsText(checks.Facts, state, tab, intent, masked, checks.Allowed), showLast);
             var pool = RepeatPool(player);
             if (intent == "insult")
@@ -215,16 +223,19 @@ namespace SmuckoDome.Core.Bartender
                 ttftMax = Math.Max(ttftMax, r.TtftS);
                 lineS += r.TotalS;
                 var j = LineText.SafeJson(r.Text);
+                string m = j.Get("mood", null) as string ?? "";
+                // (take 6: she may gaslight only when this line snaps: annoyed, on an insult, a credit ask or pushing)
+                var c = checks.ForMood(m, action, text, _p.Moods);
                 // (slips fixed in place, no retry: a pet name used lately, an interjection opener said lately; take 4)
                 string raw = LineText.StripMoodLabel(j.Get("say", null) as string ?? "", _p.Moods);
                 string candidate = Polish(raw, own, older);
                 var fixes = new List<string>();
                 if (candidate != raw)
                     fixes.Add("pet name / opener");
-                // (take 5: a history claim, another drink, a leaned-on word or "Poor," fixed in place, no retry)
-                candidate = Mend(candidate, checks, own, fixes);
-                string m = j.Get("mood", null) as string ?? "";
-                string? why = Reject(candidate, player, pool, own, drink, tab || !tabLately, text, action, older, checks);
+                // (take 5: a history claim, another drink, a leaned-on word or "Poor," fixed in place, no retry; take 6: a
+                // comeback's repeated opener, a goodbye's "Mm.", an uncommon word said lately)
+                candidate = Mend(candidate, c, own, fixes);
+                string? why = Reject(candidate, player, pool, own, drink, tab || !tabLately, text, action, older, c);
                 if (why == null)
                 {
                     say = candidate;
@@ -233,7 +244,7 @@ namespace SmuckoDome.Core.Bartender
                     ok = true;
                     break;
                 }
-                if (candidate != "" && Keepable(why) && KeepableLine(candidate, own, text, drink, checks))
+                if (candidate != "" && Keepable(why) && KeepableLine(candidate, own, text, drink, c))
                 {
                     keep = candidate;   // (the best fallback: fixable, not a copy of herself)
                     keepMood = m;
@@ -262,8 +273,9 @@ namespace SmuckoDome.Core.Bartender
                 {
                     // every try copied her own recent lines: a scripted line for the action instead
                     var set = ScriptedSet(plan.Action, plan.Refusal, insult, checks.Leaving);
-                    say = PickScripted(set, own);
                     mood = _p.Scripted.TryGetValue(set, out var ls) ? ls.Mood : "";
+                    // (take 6: a scripted line that claims a past only on a snapping turn, like the LLM's)
+                    say = PickScripted(set, own, checks.ForMood(mood, action, text, _p.Moods).Facts);
                     fallback = "repeats";
                 }
             }
@@ -325,6 +337,8 @@ namespace SmuckoDome.Core.Bartender
                     return OtherDrinkWhy;
                 if (checks.Leaving && !LineText.Farewell(say))
                     return FarewellWhy;
+                if (checks.Leaving && LineText.MmOpener(say))
+                    return FarewellMmWhy;
                 if (checks.Intent == "insult" && checks.Comebacks.Exists(c => LineText.OpenerOf(c) == LineText.OpenerOf(say)))
                     return SameOpenerWhy;
             }
@@ -368,6 +382,8 @@ namespace SmuckoDome.Core.Bartender
             {
                 if (LineText.OverusedIn(say, own) != null)
                     return OverusedWhy;
+                if (LineText.RepeatedWord(say, own, heard, player) != null)
+                    return RepeatedWordWhy;
                 if (checks.Pours && OpensWithDrink(say) && checks.PourLines.Count >= 2 && checks.PourLines.TrueForAll(OpensWithDrink))
                     return PourOpenerWhy;
             }
@@ -388,6 +404,8 @@ namespace SmuckoDome.Core.Bartender
         public const string FarewellWhy = "they're leaving: say goodnight";
         public const string OverusedWhy = "you lean on that word: say it another way";
         public const string PourOpenerWhy = "don't open with the drink's name this time: name it later in the line";
+        public const string FarewellMmWhy = "don't open a goodbye with Mm: say goodnight";
+        public const string RepeatedWordWhy = "you used that word lately: pick another";
 
         /// <summary>What the take-5 checks need about one exchange (BartenderBrain.Reject / Mend).</summary>
         public sealed class LineChecks
@@ -405,6 +423,23 @@ namespace SmuckoDome.Core.Bartender
             public List<string> Comebacks { get; init; } = new List<string>();
             /// <summary>Her last two pour lines (three pours in a row opening with the drink's name is a template).</summary>
             public List<string> PourLines { get; init; } = new List<string>();
+            /// <summary>Their words now and the customer's name (the uncommon-word repeat check, take 6).</summary>
+            public string Heard { get; init; } = "";
+            public string Player { get; init; } = "";
+
+            /// <summary>These checks for a line in <paramref name="mood"/>: <see cref="TonightFacts.Snapping"/> stays only when the
+            /// server's mood rule makes the line annoyed (2026-12-20 owner: gaslighting only when she snaps).</summary>
+            public LineChecks ForMood(string mood, string action, string text, IReadOnlyList<string> moods)
+            {
+                bool snap = Facts.Snapping && MoodFor(mood, action, text, moods) == "annoyed";
+                if (snap == Facts.Snapping)
+                    return this;
+                return new LineChecks
+                {
+                    Facts = Facts with { Snapping = snap }, Allowed = Allowed, Intent = Intent, Leaving = Leaving, Pours = Pours,
+                    Comebacks = Comebacks, PourLines = PourLines, Heard = Heard, Player = Player,
+                };
+            }
         }
 
         /// <summary>The take-5 checks for one exchange (before it is remembered): tonight's facts, the drinks her line may name
@@ -421,6 +456,7 @@ namespace SmuckoDome.Core.Bartender
                 Leaving = ScriptedBartender.SaysBye(text),
                 Comebacks = SaidWhere(hist, e => ScriptedBartender.Insults(e.Heard) && e.Action != "pour" && e.Action != "slide_drink", 3),
                 PourLines = SaidWhere(hist, e => (e.Action == "pour" || e.Action == "slide_drink") && e.Refusal == "", 2),
+                Heard = text, Player = player,
             };
         }
 
@@ -476,6 +512,40 @@ namespace SmuckoDome.Core.Bartender
                 s = bare;
                 fixes?.Add("word: " + w);
             }
+            // (take 6: a goodbye never opens "Mm.")
+            if (c.Leaving && LineText.MmOpener(s))
+            {
+                string cut = LineText.StripInterjection(s);
+                if (cut != s)
+                {
+                    s = cut;
+                    fixes?.Add("goodbye: mm");
+                }
+            }
+            // (take 6: an insult's comeback that opens like a recent line or comeback gets a fresh opener, not a retry: both
+            // take-6 insult fallbacks came after 2 retries for it)
+            if (c.Intent == "insult")
+            {
+                var taken = new HashSet<string>();
+                for (int i = Math.Max(0, own.Count - LineText.OpenerWindow); i < own.Count; i++)
+                    taken.Add(LineText.OpenerOf(own[i]));
+                foreach (var cb in c.Comebacks)
+                    taken.Add(LineText.OpenerOf(cb));
+                taken.Remove("");
+                if (LineText.FreshOpener(s, o => taken.Contains(o)) is string fresh && fresh != s)
+                {
+                    s = fresh;
+                    fixes?.Add("opener");
+                }
+            }
+            // (take 6: an uncommon noun or adjective said in her last 5 lines: dropped or swapped)
+            for (int k = 0; k < 2; k++)
+            {
+                if (!(LineText.RepeatedWord(s, own, c.Heard, c.Player) is string rw) || !(LineText.SwapWord(s, rw, own, c.Heard, c.Player) is string swapped))
+                    break;
+                s = swapped;
+                fixes?.Add("word: " + rw);
+            }
             return s;
         }
 
@@ -528,10 +598,13 @@ namespace SmuckoDome.Core.Bartender
             var heard = new List<string>();
             var asked = new List<int>();
             var refusals = new List<string>();
+            var served = new List<int>();
             bool left = false;
             foreach (var e in h)
             {
                 heard.Add(e.Heard);
+                if (e.Drink >= 0 && (e.Action == "pour" || e.Action == "slide_drink") && e.Refusal == "")
+                    served.Add(e.Drink);
                 if (e.Drink >= 0 && (e.Action == "pour" || e.Action == "slide_drink" || e.Action == "refuse"))
                     asked.Add(e.Drink);
                 if (e.Refusal != "")
@@ -539,10 +612,12 @@ namespace SmuckoDome.Core.Bartender
                 left |= ScriptedBartender.SaysBye(e.Heard);
             }
             bool order = plan.Action == "pour" || plan.Action == "slide_drink" || plan.Action == "refuse";
+            if (plan.Drink >= 0 && (plan.Action == "pour" || plan.Action == "slide_drink") && plan.Refusal == "")
+                served.Add(plan.Drink);
             return new TonightFacts
             {
-                Turns = h.Count, Heard = heard, Now = text, Asked = asked, Refusals = refusals, LeftBefore = left,
-                Drink = order ? plan.Drink : -1, Refusal = plan.Refusal,
+                Turns = h.Count, Heard = heard, Now = text, Asked = asked, Refusals = refusals, LeftBefore = left, Served = served,
+                Drink = order ? plan.Drink : -1, Refusal = plan.Refusal, Snapping = SnapTurn(text),
             };
         }
 
@@ -594,7 +669,7 @@ namespace SmuckoDome.Core.Bartender
         /// offered for an insult.</summary>
         public static bool KeepableLine(string say, List<string> own, string heard, int drink, LineChecks? c = null) =>
             (c == null || (LineText.HistoryClaim(say, c.Facts) == null && (c.Pours || LineText.OtherDrink(say, c.Allowed) == null)
-                && (!c.Leaving || LineText.Farewell(say))))
+                && (!c.Leaving || (LineText.Farewell(say) && !LineText.MmOpener(say)))))
             && LineText.Garbled(say) == null
             && LineText.CopiesOwn(say, own) == null && LineText.EchoesShape(say, own) == null && !LineText.TooShort(say)
             && LineText.SameOpener(say, own) == null
@@ -603,7 +678,8 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>(The first reason found; <see cref="KeepableLine"/> checks the line for every unkeepable one.)</summary>
         public static bool Keepable(string why) =>
             why != CopyWhy && why != SamePatternWhy && why != TooShortWhy && why != NotAReplyWhy && why != InsultWhy && why != ConcedeWhy
-            && why != SameOpenerWhy && why != "empty" && why != GarbledWhy && why != HistoryWhy && why != OtherDrinkWhy && why != FarewellWhy;
+            && why != SameOpenerWhy && why != "empty" && why != GarbledWhy && why != HistoryWhy && why != OtherDrinkWhy && why != FarewellWhy
+            && why != FarewellMmWhy;
 
         /// <summary>The slips fixed in place instead of retried (2026-12-20 PC take 4: retries cost ~0.2 s each): a pet name
         /// she's used too lately is cut, and a leading interjection ("Mm.", "Oh.") she opened a recent line with too.</summary>
@@ -619,6 +695,39 @@ namespace SmuckoDome.Core.Bartender
             }
             return say;
         }
+
+        /// <summary>A turn she may snap on (2026-12-20 owner): an insult, begging for credit, or pushing her around. Her line
+        /// snaps when it is also annoyed (<see cref="LineChecks.ForMood"/>); only then may she gaslight.</summary>
+        public static bool SnapTurn(string text) =>
+            ScriptedBartender.Insults(text) || ScriptedBartender.AsksCredit(text) || ScriptedBartender.Pushy(text);
+
+        /// <summary>The gaslighting shape the snap hint shows (owner, 2026-12-20).</summary>
+        public const string GaslightShape = "That's not what you said last night...";
+
+        /// <summary>Told to the line call on a snapping turn: the one place she may invent a past (owner, 2026-12-20).</summary>
+        public static readonly string SnapHint =
+            "They provoked you, so here you may gaslight them: claim a past with them that plainly never happened, the obvious kind"
+            + " (shape, not a line to copy: \"" + GaslightShape + "\").";
+
+        /// <summary><see cref="AnswerHint(string)"/> without the comeback shapes that open like one of <paramref name="openers"/>
+        /// (2026-12-20 PC take 6: "Says the man who..." in the hint after her "Says the man who..." comeback).</summary>
+        public static string AnswerHint(string intent, ICollection<string> openers)
+        {
+            if (intent != "insult")
+                return AnswerHint(intent);
+            var shapes = new List<string>();
+            foreach (var sh in ComebackShapes)
+                if (!openers.Contains(LineText.OpenerOf(sh)))
+                    shapes.Add(sh);
+            if (shapes.Count == 0)
+                shapes.Add(ComebackShapes[ComebackShapes.Length - 1]);
+            return InsultHint(shapes);
+        }
+
+        static string InsultHint(IList<string> shapes) =>
+            "They just insulted you: answer the insult itself, in character, with a cutting comeback built on what they"
+            + " really said or did tonight, or turn it back on them (they're the problem). Never agree with it or apologise."
+            + " Shapes, not lines to copy: \"" + string.Join("\" / \"", shapes) + "\". Don't offer them a drink.";
 
         /// <summary>The comeback shapes the insult hint shows (also in the repeat pool, so she says her own, not these).</summary>
         public static readonly string[] ComebackShapes =
@@ -653,9 +762,7 @@ namespace SmuckoDome.Core.Bartender
             switch (intent)
             {
                 case "insult":
-                    return "They just insulted you: answer the insult itself, in character, with a cutting comeback built on what they"
-                        + " really said or did tonight, or turn it back on them (they're the problem). Never agree with it or apologise."
-                        + " Shapes, not lines to copy: \"" + string.Join("\" / \"", ComebackShapes) + "\". Don't offer them a drink.";
+                    return InsultHint(ComebackShapes);
                 case "goodbye":
                     return "They're leaving: say goodnight, a sultry send-off that lets them go (don't ask them to stay) and nothing else.";
                 case "compliment":
@@ -682,12 +789,17 @@ namespace SmuckoDome.Core.Bartender
             return _p.Scripted.ContainsKey(action) ? action : "wipe_glass";
         }
 
-        string PickScripted(string set, List<string> own)
+        string PickScripted(string set, List<string> own, TonightFacts? facts = null)
         {
             if (!_p.Scripted.TryGetValue(set, out var ls) || ls.Lines.Count == 0)
                 return "Mm.";
-            var fresh = ls.Lines.FindAll(l => !own.Contains(l));
-            var from = fresh.Count > 0 ? fresh : ls.Lines;
+            // (take 6: a scripted line that claims a past tonight doesn't show, only when she snaps; persona.json lines keep their
+            // wording, their voice is pre-rendered)
+            var lines = facts == null ? ls.Lines : ls.Lines.FindAll(l => LineText.HistoryClaim(l, facts) == null);
+            if (lines.Count == 0)
+                lines = ls.Lines;
+            var fresh = lines.FindAll(l => !own.Contains(l));
+            var from = fresh.Count > 0 ? fresh : lines;
             return from[_rng.RandiRange(0, from.Count - 1)];
         }
 

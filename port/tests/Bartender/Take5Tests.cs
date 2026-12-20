@@ -351,8 +351,10 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Lines.Enqueue(Line("Says the man who smells of the floor.", "annoyed"));
             llm.Lines.Enqueue(Line("Useless? I've kept you upright for an hour.", "annoyed"));
             var r = Say(b, "Just pour, you useless witch.", new BarState { Chips = 50 });
-            Assert.AreEqual("Useless? I've kept you upright for an hour.", r.Say);
-            CollectionAssert.AreEqual(new[] { BartenderBrain.SameOpenerWhy }, r.RetryWhy, "five lines apart, but both comebacks");
+            // (take 6: the repeated comeback opener is freshened in place instead of retried)
+            Assert.AreEqual("This from the man who smells of the floor.", r.Say);
+            Assert.IsEmpty(r.RetryWhy, "five lines apart, both comebacks: fixed in place, no retry");
+            CollectionAssert.Contains(r.Fixed, "opener");
         }
 
         [Test]
@@ -517,11 +519,14 @@ namespace SmuckoDome.Core.Tests.Bartender
                 "0 retry: " + BartenderBrain.HistoryWhy,                       // "You always ask for the same thing" (first order)
                 "3 retry: " + BartenderBrain.HistoryWhy,                       // "You still can't remember your own name"
                 "4 retry: " + BartenderBrain.HistoryWhy,                       // "three hours overdue"
-                "5 retry: " + BartenderBrain.HistoryWhy,                       // "You said that last week too"
+                // (#5 "You said that last week too, ..." is an insult: since take 6 (owner, 2026-12-20) she may gaslight when she
+                // snaps, so it passes)
                 "7 fixed: Chips on the bar. No tabs.",                         // darling 5 lines after "Darling, ..."
                 "8 retry: " + BartenderBrain.PourOpenerWhy,                    // third pour in a row opening with its drink
                                                                                // (", just like last time" was cut in place first)
-                "10 fixed: So why are you still here?",                        // "You said you'd never tip again ..." cut
+                "10 fixed: Funny, you said you'd never tip again after that last shot. So why are you still here?",
+                                                                               // an insult: the gaslight stays (take 6), and the
+                                                                               // "You said" opener of #5 is freshened in place
                 "11 fixed: You're broke, Vinny.",                              // Moon Milk cut (he didn't name it), "still" dropped
                 "13 retry: " + BartenderBrain.GarbledWhy,                      // "So you that shot."
                 "16 fixed: Poor thing, you can't taste the bitterness of your own pride.", // hot sauce cut, "Poor," mended, "still" dropped

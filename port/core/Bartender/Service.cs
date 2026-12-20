@@ -75,10 +75,15 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>Turns that needed any retry.</summary>
         public int Retried { get; private set; }
         public readonly Dictionary<string, int> ByReason = new Dictionary<string, int>();
+        /// <summary>Turns whose line had a slip fixed in place, no LLM call (2026-12-20 PC take 6: only each turn's own line
+        /// said it, so the session total had to be added up by hand).</summary>
+        public int FixedTurns { get; private set; }
 
-        public void Add(int retries, IEnumerable<string> why)
+        public void Add(int retries, IEnumerable<string> why, int fixedInPlace = 0)
         {
             Turns++;
+            if (fixedInPlace > 0)
+                FixedTurns++;
             Retries += retries;
             Max = Math.Max(Max, retries);
             if (retries > 0)
@@ -89,7 +94,7 @@ namespace SmuckoDome.Core.Bartender
 
         public double Mean => Turns == 0 ? 0 : (double)Retries / Turns;
 
-        /// <summary>"turns 20, retries 9 (0.45 a turn, max 2, 7 turns retried); top: a repeat 4, ...".</summary>
+        /// <summary>"turns 20, retries 9 (0.45 a turn, max 2, 7 turns retried), fixed in place 5; top: a repeat 4, ...".</summary>
         public string Summary()
         {
             var top = new List<KeyValuePair<string, int>>(ByReason);
@@ -98,7 +103,7 @@ namespace SmuckoDome.Core.Bartender
             for (int i = 0; i < top.Count && i < 3; i++)
                 bits.Add(top[i].Key + " " + top[i].Value);
             return "turns " + Turns + ", retries " + Retries + " (" + Mean.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
-                + " a turn, max " + Max + ", " + Retried + " turns retried)" + (bits.Count > 0 ? "; top: " + string.Join(", ", bits) : "");
+                + " a turn, max " + Max + ", " + Retried + " turns retried), fixed in place " + FixedTurns + (bits.Count > 0 ? "; top: " + string.Join(", ", bits) : "");
         }
     }
 
@@ -189,7 +194,7 @@ namespace SmuckoDome.Core.Bartender
                     using var cts = Limit(Governor.Limits.Llm, ct);
                     reply = await _brain.RespondAsync(req.Player, text, req.State, cts.Token).ConfigureAwait(false);
                     Governor.ReportTime("llm", sw.Elapsed.TotalSeconds, Governor.Limits.Llm);
-                    Retries.Add(reply.Retries, reply.RetryWhy);
+                    Retries.Add(reply.Retries, reply.RetryWhy, reply.Fixed.Count);
                     _log?.Invoke("bartender: line retries " + reply.Retries + (reply.RetryWhy.Count > 0 ? " (" + string.Join("; ", reply.RetryWhy) + ")" : "")
                         + ", llm " + Math.Round(sw.Elapsed.TotalSeconds, 2).ToString(System.Globalization.CultureInfo.InvariantCulture) + " s"
                         + (reply.Fixed.Count > 0 ? ", fixed in place (" + string.Join("; ", reply.Fixed) + ")" : "")
@@ -198,7 +203,7 @@ namespace SmuckoDome.Core.Bartender
                 catch (Exception e) when (!ct.IsCancellationRequested)
                 {
                     Governor.Report("llm", false);
-                    reply = _scripted.Reply(text, req.State, e is OperationCanceledException ? "llm timeout" : "llm error: " + e.Message);
+                    reply = _scripted.Reply(text, req.State, e is OperationCanceledException ? "llm timeout" : "llm error: " + e.Message, _brain.History(req.Player));
                     _brain.Remember(req.Player, text, reply.Action, reply.Say, reply.Mood,
                         reply.Drink != "" ? SmuckoDome.Core.Casino.BarMenu.ById(reply.Drink) : -1, reply.Refusal);
                 }
@@ -280,7 +285,7 @@ namespace SmuckoDome.Core.Bartender
         /// (2026-12-20 PC take 2: two orders were refused with no line from her).</summary>
         public TalkReply Refused(string reason, string heard = "")
         {
-            var b = _scripted.ForRefusal(reason, "order failed: " + reason);
+            var b = _scripted.ForRefusal(reason, "order failed: " + reason, heard);
             var cached = _cache?.Load(b.Say);
             return new TalkReply
             {
@@ -290,9 +295,13 @@ namespace SmuckoDome.Core.Bartender
         }
 
         /// <summary>A game-event bark: the text, plus the cached voice line when it has been rendered.</summary>
-        public TalkReply? Bark(string eventId)
+        /// <param name="player">Who it's for, when known: tonight's facts about them (take 6: "Back again." only after a goodbye).</param>
+        public TalkReply? Bark(string eventId, string player = "")
         {
-            var b = _scripted.Bark(eventId);
+            TonightFacts? facts = null;
+            if (_brain != null && player != "")
+                facts = BartenderBrain.FactsOf(_brain.History(player), "", new BartenderBrain.OrderPlan("none", -1, ""));
+            var b = _scripted.Bark(eventId, facts);
             if (b == null)
                 return null;
             var cached = _cache?.Load(b.Say);

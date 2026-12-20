@@ -59,6 +59,21 @@ namespace SmuckoDome.Core.Bartender
             throw new FormatException("WAV has no data chunk");
         }
 
+        /// <summary>Downmix interleaved 16-bit PCM to mono at the same rate (her line audio: no resampling).</summary>
+        public static byte[] ToMono(byte[] pcm, int channels)
+        {
+            int frames = pcm.Length / 2 / Math.Max(1, channels);
+            var mono = new float[frames];
+            for (int f = 0; f < frames; f++)
+            {
+                float s = 0;
+                for (int c = 0; c < channels; c++)
+                    s += BitConverter.ToInt16(pcm, (f * channels + c) * 2);
+                mono[f] = s / channels;
+            }
+            return Pack(mono);
+        }
+
         /// <summary>Downmix to mono and resample to 16 kHz (linear interpolation; fine for speech recognition).</summary>
         public static byte[] ToMono16k(byte[] pcm, int rate, int channels)
         {

@@ -147,16 +147,71 @@ namespace SmuckoDome.Core.Bartender
     }
 
     /// <summary>
-    /// Her voice on the wire: a reply's WAV (any rate, 16-bit) as the voice chat's 40 ms IMA ADPCM frames at 16 kHz (Core
-    /// VoiceCodec: 323 bytes a frame, 8 KB a second, each frame decodes on its own), and push-to-talk frames back into a
-    /// 16 kHz WAV for speech-to-text.
+    /// Voice on the wire. Her lines (<see cref="EncodePcm"/>): the reply's WAV as 16-bit mono PCM at its own rate (24 kHz from
+    /// Qwen3-TTS, ~48 KB a second), in 40 ms frames, bit-exact (2026-12-20 owner: her voice sounded staticky, like an old
+    /// radio: it went through the voice chat's 4-bit ADPCM at 16 kHz, which cut everything over 8 kHz and added hiss).
+    /// Push-to-talk (<see cref="Encode"/> / <see cref="ToWav"/>) stays on the voice chat's 40 ms IMA ADPCM frames at 16 kHz
+    /// (Core VoiceCodec: 323 bytes a frame, 8 KB a second, each frame decodes on its own) and back into a 16 kHz WAV for
+    /// speech-to-text.
     /// </summary>
     public static class LineAudio
     {
+        /// <summary>Her line's frames are this long (at any rate: 960 samples at 24 kHz).</summary>
+        public const int PcmFrameMs = 40;
+        /// <summary>Rates a line may be sent at (a header outside this is refused).</summary>
+        public const int MinRate = 8000, MaxRate = 48000;
+
+        /// <summary>Samples in one of her line's frames at <paramref name="rate"/>.</summary>
+        public static int PcmFrameSamples(int rate) => Math.Max(1, rate * PcmFrameMs / 1000);
+
+        /// <summary>Bytes in one of her line's frames at <paramref name="rate"/> (16-bit mono).</summary>
+        public static int PcmFrameBytes(int rate) => PcmFrameSamples(rate) * 2;
+
+        /// <summary>Seconds in one of her line's frames at <paramref name="rate"/> (0.04 at 24 kHz).</summary>
+        public static double PcmFrameS(int rate) => (double)PcmFrameSamples(rate) / rate;
+
+        /// <summary>
+        /// Her line for the wire: the WAV's rate and its samples as 16-bit mono PCM at that rate (a stereo file is mixed down,
+        /// nothing is resampled or re-encoded), cut into <see cref="PcmFrameMs"/> frames, the last one zero-padded. The mouth
+        /// cues (Rhubarb, seconds from the start of the same WAV) line up unchanged.
+        /// </summary>
+        public static (int Rate, List<byte[]> Frames) EncodePcm(byte[] wav)
+        {
+            var (pcm, rate, ch) = Wav.Read(wav);
+            if (rate < MinRate || rate > MaxRate)
+                throw new FormatException("line audio rate " + rate + " outside " + MinRate + "-" + MaxRate);
+            byte[] mono = ch <= 1 ? pcm : Wav.ToMono(pcm, ch);
+            int fb = PcmFrameBytes(rate);
+            var frames = new List<byte[]>();
+            for (int i = 0; i < mono.Length; i += fb)
+            {
+                var f = new byte[fb];
+                Buffer.BlockCopy(mono, i, f, 0, Math.Min(fb, mono.Length - i));
+                frames.Add(f);
+            }
+            return (rate, frames);
+        }
+
+        /// <summary>Her line's frames back to samples (-1..1, at the rate they were sent); a missing frame (null) is silence.</summary>
+        public static float[] DecodePcm(IReadOnlyList<byte[]?> frames, int rate)
+        {
+            int fs = PcmFrameSamples(rate);
+            var o = new float[frames.Count * fs];
+            for (int f = 0; f < frames.Count; f++)
+            {
+                var b = frames[f];
+                if (b == null)
+                    continue;
+                for (int k = 0; k < fs && k * 2 + 1 < b.Length; k++)
+                    o[f * fs + k] = (short)(b[k * 2] | (b[k * 2 + 1] << 8)) / 32768f;
+            }
+            return o;
+        }
+
         public const double FrameS = (double)VoiceCodecFrame / 16000.0;
         const int VoiceCodecFrame = SmuckoDome.Core.Net.VoiceCodec.Frame;
 
-        /// <summary>A WAV's frames (the last one zero-padded).</summary>
+        /// <summary>A WAV's voice-chat frames (16 kHz ADPCM, the last one zero-padded): push-to-talk, not her lines.</summary>
         public static List<byte[]> Encode(byte[] wav)
         {
             var (pcm, rate, ch) = Wav.Read(wav);

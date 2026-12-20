@@ -122,9 +122,12 @@ namespace SmuckoDome.Core.Bartender
 
         /// <summary>What she knows about a customer (2026-12-20 PC take 5: 6 of 20 lines invented a past: "You said that last week
         /// too", "just like last time" on a first order). In the system prompt, so it stays in llama-server's cached prefix.</summary>
+        /// <remarks>2026-12-20 owner: the one exception is when she snaps (an insult, a credit ask, pushing her around): then
+        /// she may gaslight, obviously ("That's not what you said last night..."). Take 6: she also mustn't bend tonight's facts
+        /// ("spent seventy chips on a whiskey sour" he never got; "thinks their eyes are gorgeous" when he said hers).</remarks>
         public const string FactsRule =
-            "You know only tonight's facts below. Never quote them or claim a past (last time, again, always, you said) the facts don't show; "
-            + "tease them with what they really said, ordered and spent.";
+            "Only tonight's facts below are true: claim no past they don't show (last time, again, always, you said), bend none; "
+            + "tease with those. When you snap, you may gaslight: \"That's not what you said last night...\"";
 
         /// <summary>brain.py _persona_system: brief + style rules + the rotated example lines + the JSON instruction.</summary>
         public static string PersonaSystem(Persona p, IReadOnlyList<string> examples)
