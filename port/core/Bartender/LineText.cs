@@ -97,11 +97,12 @@ namespace SmuckoDome.Core.Bartender
         }
 
         /// <summary>A tired opener (2026-12-20 PC live test: "Vinny." opened 13% of her lines, growing over a session, and
-        /// "Another..." 13%): the customer's name first, or "Another".</summary>
+        /// "Another..." 13%; PC take 3: both insult replies opened "One more"): the customer's name first, "Another" or
+        /// "One more".</summary>
         public static bool BadOpener(string say, string player)
         {
             string s = say.TrimStart();
-            if (s.StartsWith("Another", StringComparison.OrdinalIgnoreCase))
+            if (s.StartsWith("Another", StringComparison.OrdinalIgnoreCase) || Regex.IsMatch(s, @"^one\s+more\b", RegexOptions.IgnoreCase))
                 return true;
             return player != "" && s.Length > player.Length && s.StartsWith(player, StringComparison.OrdinalIgnoreCase)
                 && !char.IsLetterOrDigit(s[player.Length]);
@@ -134,6 +135,197 @@ namespace SmuckoDome.Core.Bartender
                         return line;
             }
             return null;
+        }
+
+        static readonly string[] NumberWords =
+        {
+            "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+            "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty",
+            "seventy", "eighty", "ninety", "hundred", "thousand",
+        };
+
+        /// <summary>A line's pattern: its words with every menu drink as "drink" and every number as "n" (2026-12-20 PC take 3:
+        /// "Pacifico. Ten chips." then "Suds. Ten chips.": no words copied, the same template).</summary>
+        public static string Shape(string say)
+        {
+            string n = SmuckoDome.Core.Casino.BarMenu.Normalize(say);
+            var aliases = new List<string>();
+            foreach (var row in SmuckoDome.Core.Casino.BarMenu.Aliases)
+                foreach (var a in row)
+                    aliases.Add(a);
+            aliases.Sort((x, y) => y.Length.CompareTo(x.Length));
+            foreach (var a in aliases)
+                n = n.Replace(" " + a + " ", " \u0001 ");
+            var words = new List<string>();
+            foreach (var w in n.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (w == "\u0001")
+                    words.Add("drink");
+                else if (char.IsDigit(w[0]) || Array.IndexOf(NumberWords, w) >= 0)
+                {
+                    if (words.Count == 0 || words[words.Count - 1] != "n")
+                        words.Add("n");
+                }
+                else if (!(w == "the" && words.Count == 0))
+                    words.Add(w);
+            }
+            return string.Join(" ", words);
+        }
+
+        /// <summary>One of her recent lines said again as a template: the same <see cref="Shape"/> with a drink or a number in it,
+        /// or the same first three pattern words when a drink or number is among them. Returns the line it echoes, or null.</summary>
+        public static string? EchoesShape(string say, IEnumerable<string> own)
+        {
+            string a = Shape(say);
+            var aw = a.Split(' ');
+            bool slots = Array.IndexOf(aw, "drink") >= 0 || Array.IndexOf(aw, "n") >= 0;
+            if (!slots)
+                return null;
+            bool early = false;
+            for (int i = 0; i < Math.Min(3, aw.Length); i++)
+                early |= aw[i] == "drink" || aw[i] == "n";
+            foreach (var line in own)
+            {
+                string b = Shape(line);
+                if (a == b)
+                    return line;
+                var bw = b.Split(' ');
+                if (early && aw.Length >= 3 && bw.Length >= 3 && aw[0] == bw[0] && aw[1] == bw[1] && aw[2] == bw[2])
+                    return line;
+            }
+            return null;
+        }
+
+        /// <summary>The pet names she calls customers (2026-12-20 PC take 3: "sweetheart" in 3 of 18 lines, "darling" in 2).</summary>
+        public static readonly string[] PetNames =
+        {
+            "darling", "sweetheart", "sweetie", "sweet thing", "honey", "hun", "handsome", "babe", "baby", "sugar", "doll",
+            "dearie", "my dear", "lover boy", "lover",
+        };
+
+        static Regex PetRegex(string pet) => new Regex(@"\b" + Regex.Escape(pet).Replace(@"\ ", @"\s+") + @"\b", RegexOptions.IgnoreCase);
+
+        /// <summary>The pet names in a line (longest match first: "sweet thing", not "sweet").</summary>
+        public static List<string> PetsIn(string say)
+        {
+            var l = new List<string>();
+            string s = say;
+            foreach (var p in PetNames)
+            {
+                var re = PetRegex(p);
+                if (re.IsMatch(s))
+                {
+                    l.Add(p);
+                    s = re.Replace(s, " ");
+                }
+            }
+            return l;
+        }
+
+        /// <summary>Her lines checked for a pet name: one is used at most once in this many lines (the line itself and the 4
+        /// before it), and at most <see cref="PetLinesMax"/> of them carry any pet name.</summary>
+        public const int PetWindow = 5, PetLinesMax = 2;
+
+        /// <summary>The pet name she's used too lately to use again in <paramref name="say"/> (see <see cref="PetWindow"/>), or null.</summary>
+        public static string? StalePet(string say, IReadOnlyList<string> own)
+        {
+            var mine = PetsIn(say);
+            if (mine.Count == 0)
+                return null;
+            int any = 0;
+            for (int i = Math.Max(0, own.Count - (PetWindow - 1)); i < own.Count; i++)
+            {
+                var theirs = PetsIn(own[i]);
+                if (theirs.Count > 0)
+                    any++;
+                foreach (var p in mine)
+                    if (theirs.Contains(p))
+                        return p;
+            }
+            return any >= PetLinesMax ? mine[0] : null;
+        }
+
+        /// <summary>The line without that pet name (", darling." / "darling, " / " darling"), cleaned up.</summary>
+        public static string StripPet(string say, string pet)
+        {
+            string w = Regex.Escape(pet).Replace(@"\ ", @"\s+");
+            string s = Regex.Replace(say, @"\s*,\s*" + w + @"\b(?=\s*[.?,;:]|\s*$)", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"^\s*" + w + @"\s*[,.]\s*", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"([.?]\s+)" + w + @"\s*,\s*", "$1", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @",\s*" + w + @"\s*,", ",", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\b" + w + @"\b", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\s+([.?,;:])", "$1");
+            s = Regex.Replace(s, @",\s*([.?])", "$1");
+            s = Spaces.Replace(s, " ").Trim().TrimStart(',', ' ');
+            if (s == "")
+                return say;
+            s = char.ToUpperInvariant(s[0]) + s.Substring(1);
+            s = Regex.Replace(s, @"([.?]\s+)([a-z])", m => m.Groups[1].Value + char.ToUpperInvariant(m.Groups[2].Value[0]));
+            return s;
+        }
+
+        /// <summary>The words in a line.</summary>
+        public static int WordCount(string say) => WordsOf(say).Count;
+
+        /// <summary>Too short to be a line of hers (2026-12-20 PC take 3: a bare "Water"): fewer than 3 words.</summary>
+        public static bool TooShort(string say) => WordCount(say) < 3;
+
+        static readonly Regex EchoQuestion = new Regex(@"^\s*(are|were|is|was|do|does|did|have|has|can|will|would|am|should|could)\s+(we|they|he|she|it|you|i)\s*\?", RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// A line that doesn't answer what they said (2026-12-20 PC take 3: to "You're kind of amazing." she opened "Are we?"):
+        /// it opens with a bare echo question ("Are we?", "Is it?") whose pronoun doesn't match theirs (you -> I, I -> you,
+        /// we -> we, it -> it/that/this, they -> they).
+        /// </summary>
+        public static bool NotAReply(string say, string heard)
+        {
+            var m = EchoQuestion.Match(say);
+            if (!m.Success)
+                return false;
+            var h = " " + string.Join(" ", WordsOf(heard.Replace("'", " "))) + " ";
+            bool Has(params string[] ws)
+            {
+                foreach (var w in ws)
+                    if (h.Contains(" " + w + " "))
+                        return true;
+                return false;
+            }
+            switch (m.Groups[2].Value.ToLowerInvariant())
+            {
+                case "we": return !Has("we", "us", "our", "let");
+                case "they": return !Has("they", "them", "their", "people", "everyone");
+                case "i": return !Has("you", "your", "yours", "youre");
+                case "you": return !Has("i", "im", "me", "my", "ive", "mine");
+                case "he": return !Has("he", "him", "his", "guy", "man", "dealer");
+                case "she": return !Has("she", "her", "girl", "woman", "lady", "dealer");
+                default: return !Has("it", "its", "that", "thats", "this");
+            }
+        }
+
+        static readonly Regex DrinkOffer = new Regex(@"\b(one more|another (one|round|drink)|pour you|get you|a drink|drink\?|top you up|refill)\b", RegexOptions.IgnoreCase);
+
+        /// <summary>Offers them a drink ("One more?", "I'll pour you...", a menu drink named): no answer to an insult (2026-12-20
+        /// PC take 3: both insult replies offered another round).</summary>
+        public static bool OffersDrink(string say) =>
+            DrinkOffer.IsMatch(say) || SmuckoDome.Core.Casino.BarMenu.NamedIn(say).Count > 0;
+
+        static readonly Regex BoardWords = new Regex(@"\b(board|chalkboard|chalk)\b", RegexOptions.IgnoreCase);
+
+        /// <summary>Points them at the chalk board behind her, where the menu is.</summary>
+        public static bool PointsAtBoard(string say) => BoardWords.IsMatch(say);
+
+        /// <summary>Her line made to point at the board (the last try's fix): its first sentence, then "It's on the board behind
+        /// me." when it doesn't already.</summary>
+        public static string FixBoard(string say)
+        {
+            if (PointsAtBoard(say))
+                return say;
+            var first = SentenceSplit.Split(say.Trim())[0].Trim();
+            if (first == "")
+                return "It's on the board behind me, darling. Pick from that.";
+            if (!first.EndsWith(".", StringComparison.Ordinal) && !first.EndsWith("?", StringComparison.Ordinal))
+                first += ".";
+            return first + " If it isn't on the board behind me, I don't pour it.";
         }
 
         static readonly Regex TabWords = new Regex(@"\b(tabs?|owes?|owed|owing|debts?|iou)\b", RegexOptions.IgnoreCase);

@@ -118,11 +118,13 @@ namespace SmuckoDome.Core.Bartender
 
         /// <summary>The reply with the AI off or failing: the keyword intent, then the same order plan as the live brain
         /// (BartenderBrain.Plan: the words' drink, off-menu asks order nothing, a drink that can't be served is refused up
-        /// front with its reason's lines).</summary>
+        /// front with its reason's lines); an insult gets her "insult" comebacks (the body still wipes a glass).</summary>
         public BrainReply Reply(string text, BarState state, string why)
         {
             var plan = BartenderBrain.Plan(text, Intent(text, state), "", state);
-            var r = plan.Action == "refuse" ? ForRefusal(plan.Refusal, why) : ForAction(plan.Action, why);
+            var r = plan.Action == "refuse" ? ForRefusal(plan.Refusal, why)
+                : plan.Action == "wipe_glass" && Insults(text) && _p.Scripted.ContainsKey("insult") ? ForAction("insult", why) with { Action = "wipe_glass" }
+                : ForAction(plan.Action, why);
             bool pours = plan.Action == "pour" || plan.Action == "slide_drink";
             return r with { Drink = pours && plan.Drink >= 0 ? SmuckoDome.Core.Casino.BarRules.Drinks[plan.Drink].Id : "", Refusal = plan.Refusal };
         }

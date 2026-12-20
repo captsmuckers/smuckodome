@@ -46,15 +46,17 @@ namespace SmuckoDome.Core.Bartender
             "'something sad' or 'something sweet' is moon. The menu: " + SmuckoDome.Core.Casino.BarMenu.Text() + "\n" +
             "Answer with JSON: {\"action\": \"...\", \"drink\": \"...\" or null}";
 
-        /// <summary>brain.py _state_text: "customer: Vinny, chips: 420, last order: suds, recently: ...", plus ", spent at the
-        /// bar tonight: 50" only when <paramref name="tab"/> (it's relevant: credit asked, can't pay).</summary>
+        /// <summary>brain.py _state_text: "customer: Vinny, chips: 420, last order: suds, recently: ...", plus ", paid for drinks
+        /// tonight: 50 chips (all paid, nothing owed)" only when <paramref name="tab"/> (it's relevant: credit asked, can't pay).
+        /// 2026-12-20 PC take 3: "spent at the bar tonight: 60" next to a credit ask came out as "Chips don't owe debts. The
+        /// Grandma's already on your tab": it says plainly that nothing is owed.</summary>
         public static string StateText(string player, BarState s, bool tab = false)
         {
             var bits = new List<string> { "customer: " + player };
             if (s.Chips >= 0) bits.Add("chips: " + GdFormat.Str(s.Chips));
             if (s.LastOrder != "") bits.Add("last order: " + s.LastOrder);
             if (s.Recent != "") bits.Add("recently: " + s.Recent);
-            if (tab && s.Tab != 0) bits.Add("spent at the bar tonight: " + GdFormat.Str(s.Tab));
+            if (tab && s.Tab != 0) bits.Add("paid for drinks tonight: " + GdFormat.Str(s.Tab) + " chips (all paid, nothing owed)");
             return string.Join(", ", bits);
         }
 
