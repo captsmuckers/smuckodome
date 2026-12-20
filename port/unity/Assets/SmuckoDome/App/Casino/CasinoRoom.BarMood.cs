@@ -47,6 +47,8 @@ namespace SmuckoDome.App.Lobby
                 return "pendant";
             if (piece == "candle")
                 return "candle";
+            if (piece == "decanter")
+                return "decanter";
             foreach (var g in Glassy)
                 if (piece.Contains(g))
                     return "glass";
@@ -112,7 +114,8 @@ namespace SmuckoDome.App.Lobby
             bool lit = m.HasProperty("_Smoothness");
             bool glass = kind == "glass" && lit;
             bool shade = kind == "pendant" && lit && !transparent;
-            if (!emissive && !glass && !shade && !(transparent && lit))
+            bool blood = kind == "decanter" && lit;
+            if (!emissive && !glass && !shade && !blood && !(transparent && lit))
                 return m;
             var t = new Material(m) { name = m.name + " (bar mood)" };
             if (emissive)
@@ -131,6 +134,18 @@ namespace SmuckoDome.App.Lobby
                     var b = m.GetColor("_BaseColor");
                     t.SetColor("_BaseColor", kind == "pendant" ? new Color(0.9f, 0.62f, 0.36f, Mathf.Max(b.a, 0.24f)) : new Color(b.r * 0.85f, b.g * 0.88f, b.b * 0.9f, Mathf.Max(b.a, 0.08f)));
                 }
+            }
+            if (blood)
+            {
+                // (the decanter of "something very red" read as a white lamp: it's blood-red now, glass and all)
+                t.SetFloat("_Smoothness", Mathf.Min(m.GetFloat("_Smoothness"), 0.45f));
+                if (t.HasProperty("_BaseColor"))
+                {
+                    var b = m.GetColor("_BaseColor");
+                    t.SetColor("_BaseColor", new Color(0.42f, 0.02f, 0.05f, Mathf.Max(b.a, 0.75f)));
+                }
+                if (t.HasProperty("_SpecularHighlights"))
+                    t.SetFloat("_SpecularHighlights", 0f);
             }
             if (shade)
             {
