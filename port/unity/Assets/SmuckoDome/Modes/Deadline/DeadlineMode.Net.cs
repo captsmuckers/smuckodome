@@ -64,12 +64,12 @@ namespace SmuckoDome.Modes.Deadline
             _subs.Add(n.OnClient<DlLaserMsg>(m => Count("laser")));
             _subs.Add(n.OnClient<DlFaxMsg>(m => Count("fax")));
             _subs.Add(n.OnClient<DlNadeMsg>(m => Count("nade")));
-            _subs.Add(n.OnClient<DlBoomMsg>(m => Count("boom")));
+            _subs.Add(n.OnClient<DlBoomMsg>(m => { Count("boom"); SmuckoDome.Game.World.FxTable.Play("boom", m.Pos, 1.0, "deadline"); }));
             _subs.Add(n.OnClient<DlBoardMsg>(m => { Count("board"); ClBoard(m.W, m.K); }));
             _subs.Add(n.OnClient<DlRefuseMsg>(m => { Count("refuse"); GfRefuse(m.Why, m.Mag, m.Fired); }));
             _subs.Add(n.OnClient<DlFiredMsg>(m => { Count("fired"); GfFired(m.N, m.To, m.Vis); }));
             _subs.Add(n.OnClient<DlHurtMsg>(m => { Count("hurt"); GfHurt(m.From); }));
-            _subs.Add(n.OnClient<DlFxMsg>(m => Count("fx:" + m.Kind)));
+            _subs.Add(n.OnClient<DlFxMsg>(m => { Count("fx:" + m.Kind); SmuckoDome.Game.World.FxTable.Play(m.Kind, m.Pos, m.Size, "deadline"); }));
             _subs.Add(n.OnClient<DlLabGoMsg>(m => LabGo(m)));
             _subs.Add(n.OnServer<DlLabRepMsg>((pid, m) => LabRep(pid, m)));
         }

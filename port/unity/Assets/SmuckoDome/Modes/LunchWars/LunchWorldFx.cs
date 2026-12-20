@@ -207,6 +207,10 @@ namespace SmuckoDome.Modes.LunchWars
             float d = (float)(r * 2.0);
             go.transform.localScale = ball ? Vector3.one * d : new Vector3(d, 0.02f, d);
             _zones.Add((go, Now + dur));
+            // import pass 2: the spell's magic circle (or shield) over its disc for its time (Hovl)
+            var spell = SmuckoDome.Game.World.FxTable.Hold("zone_" + kind, new Vec3(pos.X, ball ? pos.Y : 0.05f, pos.Z), r, dur, "lunch");
+            if (spell != null)
+                spell.transform.SetParent(_root, true);
         }
 
         /// <summary>lunch_ui.gd 2233-2251 coin: +$N rising off where it came from (a last hit: bigger, with coins).</summary>
@@ -253,6 +257,9 @@ namespace SmuckoDome.Modes.LunchWars
                 {
                     if (s.Go != null)
                         Destroy(s.Go);
+                    // import pass 2: a magic hit where it lands (Hovl), by what was thrown; nothing drew here before
+                    var fx = SmuckoDome.Game.World.FxTable.Row("hit_" + s.Kind, "lunch") != null ? "hit_" + s.Kind : "hit";
+                    SmuckoDome.Game.World.FxTable.Play(fx, s.To, Array.IndexOf(Big, s.Kind) >= 0 ? 1.5 : 1.0, "lunch");
                     _shots.RemoveAt(i);
                 }
             }

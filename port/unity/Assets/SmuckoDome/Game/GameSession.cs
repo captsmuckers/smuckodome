@@ -126,6 +126,7 @@ namespace SmuckoDome.Game
                 _subs.Add(net.OnClient<BoardMsg>(m => ShowBoard(m.Text)));
                 _subs.Add(net.OnClient<ModeHudMsg>(m => { LastHud = m.H; HudGot++; }));
                 _subs.Add(net.OnClient<HandMsg>(m => OnHand(m.Copy())));   // (player.gd _c_hand: my own body's hands; the facade reuses m)
+                _subs.Add(net.OnClient<FxMsg>(m => World.FxTable.Play(m.Kind, m.Pos, m.Size, ModeId)));
                 _subs.Add(net.OnClient<SfxMsg>(m => { if (m.Ui) Audio.AudioSystem.Ui(m.Ev, m.Size); else Audio.AudioSystem.At(m.Ev, m.Pos, m.Size, m.Pitch); }));
                 _subs.Add(net.OnClient<TeamsMsg>(m => { foreach (var (p, t) in m.T) ClTeams[p] = t; ApplyClTeams(); }));
                 _subs.Add(net.OnClient<CardMsg>(m => { LastCard = m; State = "results"; CardShown?.Invoke(m); }));
@@ -173,6 +174,7 @@ namespace SmuckoDome.Game
             SmuckoDome.Game.Chat.ChatNet.RegisterMessages(net);
             SmuckoDome.Game.Kick.KickNet.RegisterMessages(net);
             SmuckoDome.Game.Voice.VoiceNet.RegisterMessages(net);
+            net.Register<FxMsg>(MessageIds.Fx);
             net.Register<SfxMsg>(MessageIds.Sfx);
             net.Register<HandMsg>(MessageIds.Hand);
         }
@@ -1184,7 +1186,19 @@ namespace SmuckoDome.Game
             else if (_roster.Players.ContainsKey(pid))
                 _net.ToPeer(pid, new AnnounceMsg { Text = text, Big = big }, Delivery.Reliable);
         }
-        public void Fx(string kind, Vec3 pos, double size = 1.0) { }
+        /// <summary>game.gd:1073-1077 fx: a one-shot effect on every peer that draws (FxTable: the effect packs' particles
+        /// when installed; without them nothing draws, as before). Visual only.</summary>
+        public void Fx(string kind, Vec3 pos, double size = 1.0)
+        {
+            if (!_net.IsServer)
+            {
+                World.FxTable.Play(kind, pos, size, ModeId);   // (a client's own view effect: here only)
+                return;
+            }
+            if (!_roster.Dedicated)
+                World.FxTable.Play(kind, pos, size, ModeId);
+            Bcast(new FxMsg { Kind = kind, Pos = pos, Size = (float)size }, Delivery.Unreliable);
+        }
         /// <summary>game.gd:1087-1101 sfx: a sound only, on every peer (Audio.at); toPid &gt; 0: only that player, 2D.</summary>
         public void Sfx(string evt, Vec3 pos, double size = 1.0, double pitch = 1.0, int toPid = 0)
         {

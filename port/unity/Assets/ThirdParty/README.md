@@ -141,3 +141,30 @@ shapes (the pool table: a plain code-made table, no dartboard by it). The CC BY 
 (`SmuckoDome/Resources/Credits/models_thirdparty.txt`, on the Credits page under MODELS (CC BY)).
 
 Contact sheet of the props (needs a display, e.g. Xvfb): `LilithStudio.BarSheet -- --out=DIR --group=bar|casino|car`.
+
+## Import pass 2 (2026-12-20): Deadline's zombies, Sentai's mech, the effects, paint splats
+
+`ThirdPartySetup.Run` copies these in too (`ThirdPartySetup.Fetch.cs`; same rules: only the listed files, no runtime
+scripts, nothing outside this folder), then `ThirdPartySetup.Pass2.cs` makes the prefabs. On a fresh machine run it
+**twice**: Cartoon FX's shaders (`.cfxrshader`) are made by its own editor-only importer, which compiles on the first run
+and imports them on the next editor start.
+
+| Source | Folder | Made | Used by |
+|---|---|---|---|
+| FREE Shirtless Zombie (Studio New Punch, Asset Store) | `ShirtlessZombie/` (its URP materials) | `Models/deadline/zombie_0..2` (Humanoid; as it comes, pale, dark: `Generated/zombie_*`) | every Deadline coworker (Modes/Deadline/ZedLook.cs; the CEO is always zombie_0) |
+| Mixamo zombie clips + Scary Zombie Pack (`pc_run/zombie-mixamo/`), Zombie Monster Animations FREE (Kevin Iglesias, Asset Store) | `ZombieMixamo/`, `KevinIglesiasZombie/` | `Models/deadline/zombie.controller`: states idle0.., walk0.., run0.., attack0.., tear0.., bite0.., hit0, death0.., crawl0.., rise0.., scream0 (`ThirdPartySetup.ZedClips`) | ZedLook picks by the crowd state; deaths play where they fall |
+| Giant Mech Pilot (SKULLVERTEX, Asset Store): Mech.fbx, its material and textures | `GiantMech/` | `Models/sentai/mech` (Generic rig, its idle pose baked, 11.5 m, URP Lit) | DAI-YARDOH (Modes/Sentai/Look/MechSkin.cs: its bones follow the code robot's limbs) |
+| Cartoon FX Remaster Free (Jean Moreno): its shaders, graphics, meshes, editor importer, prefabs | `CartoonFX/` | `Models/fx/*` (`ThirdPartySetup.FxSources`) | Game/World/FxTable.cs (the one event -> effect table) |
+| Magic Effects FREE (Hovl Studio): materials (converted to URP Particles/Unlit in place), models, prefabs, textures | `HovlMagic/` | `Models/fx/magic_*`, `smoke_puff`, `sparks`, `dust_ground` | FxTable: Lunch Wars, Tower Wars, Siege |
+| Free Surface Decals (`pc_run/assets2/freesurfacedecals5pack.unitypackage`, Fab): the paint splatter | `SurfaceDecals/` | `Models/decal/paint_splat` (a face-up quad; the albedo whitened in `Generated/paint_splat_white.png`, the game tints it) | Paintball's splats on walls and floors |
+
+Left out on purpose: the Stylized Zombie Low Poly (ArtStore3D) reads as a cartoon kid (cap, shorts, big head) and Kevin
+Iglesias' model is a grey mannequin (their clips are used); Cartoon FX's runtime scripts, its upgrade check and its text
+effects (no screen text); the decal pack's editor script (it rebinds materials on every import).
+
+**FxTable** (Game/World/FxTable.cs): rows "mode:event" then "event" -> an effect prefab and its scale. The events: every
+`Game.Fx(kind)` (GameSession.Fx: poof, boom, splash, splat, steam, fire, impacts..., now networked as game.gd did); Deadline's
+blood on a zombie hit, its explosions and smoke; Sentai's booms, sparks, dust and hits; Paintball's landing burst (team
+colour); Lunch Wars' shot hits and spell zones; Tower Wars' shot landings and pest pops; Kart's poofs (cartoon). `Play`
+returns false when the row's pack isn't installed and the caller draws its old look (or nothing, as before). At most 48 run
+at once.

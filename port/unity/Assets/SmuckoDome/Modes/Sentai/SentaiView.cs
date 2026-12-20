@@ -224,6 +224,7 @@ namespace SmuckoDome.Modes.Sentai
             public readonly Dictionary<string, double> Bl = new Dictionary<string, double> { ["arm_r"] = 0, ["arm_l"] = 0 };
             public int Fl, Lk, Stp = -1, Fs;
             public bool Fan, Sfl, Slk, Mine;
+            public MechSkin? Skin;
         }
         readonly Dictionary<int, KModel> _k = new Dictionary<int, KModel>();
         readonly Dictionary<int, RModel> _r = new Dictionary<int, RModel>();
@@ -254,12 +255,12 @@ namespace SmuckoDome.Modes.Sentai
         {
             switch (kind)
             {
-                case "boom": SentaiFx.Boom(_root, a, c, size); break;
+                case "boom": if (!SmuckoDome.Game.World.FxTable.Play("boom", a, size, "sentai")) SentaiFx.Boom(_root, a, c, size); break;
                 case "poof": _m.Game.Fx("poof", a, size); break;
                 case "beam": SentaiFx.Beam(_root, a, b, c, size); break;
                 case "pop": Pop(a, word, c, size); break;
-                case "spark": SentaiFx.Sparks(_root, a, b, c, size); break;
-                case "dust": SentaiFx.DustRing(_root, a, c, size); break;
+                case "spark": if (!SmuckoDome.Game.World.FxTable.Play("spark", a, size, "sentai", b)) SentaiFx.Sparks(_root, a, b, c, size); break;
+                case "dust": if (!SmuckoDome.Game.World.FxTable.Play("dust", a, size, "sentai")) SentaiFx.DustRing(_root, a, c, size); break;
                 case "launch": SentaiFx.LaunchStreak(_root, a, c); break;
                 case "hit": Hit(a, (int)b.X, (int)b.Y, c, size, word); break;
                 case "card":
@@ -319,6 +320,7 @@ namespace SmuckoDome.Modes.Sentai
             bool mine = by == me || victim == me;
             if (!mine && d > (big ? 60.0 : 22.0))
                 return;
+            SmuckoDome.Game.World.FxTable.Play("hit", at, big ? 1.4 * s : s, "sentai");   // (import pass 2: an impact where it landed; nothing drew here before)
             double near = mine ? 1.0 : GdMath.Clamp(1.4 - d / (big ? 60.0 : 22.0), 0.3, 1.0);
             double hs = big ? 0.07 + 0.1 * s : 0.03 + 0.055 * s;
             Hitstop = Math.Max(Hitstop, Math.Min(hs * near, 0.42));
@@ -637,7 +639,9 @@ namespace SmuckoDome.Modes.Sentai
                 r = new RModel { Node = node, Pos = s.Pos, Yaw = s.Face, Pc = new List<int>(s.Pcs), As = st == 1 ? 0.0 : SR.AssembleT,
                     Fl = st == 1 ? 0 : 6, Lk = st == 1 ? 0 : 6, Fan = st != 1 };
                 _r[i] = r;
-                SentaiFx.Boom(_root, s.Pos + new Vec3(0, 6, 0), new Rgba(0.3f, 0.8f, 1.0f), 4.0);
+                r.Skin = MechSkin.Attach(node, cols.TryGetValue("head", out var hc) ? hc : new Rgba(1, 1, 1));   // (import pass 2: the Giant Mech)
+                if (!SmuckoDome.Game.World.FxTable.Play("boom", s.Pos + new Vec3(0, 6, 0), 4.0, "sentai"))
+                    SentaiFx.Boom(_root, s.Pos + new Vec3(0, 6, 0), new Rgba(0.3f, 0.8f, 1.0f), 4.0);
             }
             if (Hitstop > 0.0)
                 return;
@@ -674,6 +678,7 @@ namespace SmuckoDome.Modes.Sentai
             foreach (var kv in r.Pt) d.Pt[kv.Key] = kv.Value;
             foreach (var kv in r.Bl) d.Block[kv.Key] = kv.Value;
             RobotRig.Pose(r.Node, d);
+            r.Skin?.Apply(assemble);
             Buster(i, r.Node, s.BustT);
         }
 

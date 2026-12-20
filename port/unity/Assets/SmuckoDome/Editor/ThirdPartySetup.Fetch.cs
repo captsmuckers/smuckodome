@@ -40,6 +40,15 @@ namespace SmuckoDome.Editor
         {
             ("Karting Microgame 3D Sample Project.unitypackage", @"^Assets/Karting/Art/(Models|Materials)/Kart_Classic/", "Assets/Karting/", "KartingMicrogame"),
             ("f14_dinerinterior_v110.unitypackage", @"^Assets/AtlasKits/DinerInterior/(Models|Materials|Textures|Prefabs)/[^/]*(Jukebox|Glass_Clear)", "Assets/AtlasKits/DinerInterior/", "DinerInterior"),
+            // import pass 2 (2026-12-20): Deadline's zombies (models + Kevin Iglesias clips), Sentai's Giant Mech, the effects
+            // (Cartoon FX Remaster: its shader importer comes along, it is editor-only and makes the .cfxrshader shaders; no
+            // runtime scripts, no upgrade check), Hovl's magic and the paint-splatter decal
+            ("FREE Shirtless Zombie.unitypackage", @"^Assets/NewPunch/ShirtlessZombieFree/(Models/ShirtlessZombie_FREE\.fbx|Materials/URP/ZombieBB_(Body|Clothes)_URP\.mat|Textures/ZombieBB_(Body|Clothes)_(AlbedoTransparency|Normal|MetallicSmoothness|AO)\.png)", "Assets/NewPunch/ShirtlessZombieFree/", "ShirtlessZombie"),
+            ("Zombie Monster Animations FREE.unitypackage", @"^Assets/Kevin Iglesias/Zombie Animations/(Animations|Model|Materials)/", "Assets/Kevin Iglesias/Zombie Animations/", "KevinIglesiasZombie"),
+            ("Giant Mech Pilot.unitypackage", @"^Assets/Robot&Pilot/Assets/(Meshes/(Mech|Cannon)\.fbx|Materials/(ArtilleryMech|CannoRifle)\.mat|Textures/(Robot|Cannon)/|Controllers/Mech\.controller|ReadMe/)", "Assets/Robot&Pilot/Assets/", "GiantMech"),
+            ("Cartoon FX Remaster Free.unitypackage", @"^Assets/JMO Assets/Cartoon FX Remaster/CFXR (Assets/(Editor/(?!CFXR_UpgradeCheck)[^/]+$|Shaders/|Graphics/|Meshes/)|Prefabs/)", "Assets/JMO Assets/Cartoon FX Remaster/", "CartoonFX"),
+            ("Magic Effects FREE.unitypackage", @"^Assets/Hovl Studio/Magic effects pack/(Materials|Models|Prefabs|Textures)/", "Assets/Hovl Studio/Magic effects pack/", "HovlMagic"),
+            ("freesurfacedecals5pack.unitypackage", @"^Assets/FreeSurfaceDecals5Pack/(Textures/T_Decal_PaintSplatter_|README)", "Assets/FreeSurfaceDecals5Pack/", "SurfaceDecals"),
         };
 
         static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -110,6 +119,7 @@ namespace SmuckoDome.Editor
                 n++;
             }
             n += FetchMixamo(root);
+            n += FetchZombieClips(root);
             if (n > 0)
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         }
@@ -145,6 +155,39 @@ namespace SmuckoDome.Editor
                 Debug.Log("ThirdPartySetup: " + f + " -> " + dst);
                 n++;
             }
+            return n;
+        }
+
+        /// <summary>Deadline's Mixamo zombie clips (import pass 2), from the downloads folder's <c>zombie-mixamo/</c>: the loose
+        /// FBX clips ("Zombie Attack.fbx", ...) and the "Scary Zombie Pack.zip" set (its X Bot skin left out), into
+        /// Assets/ThirdParty/ZombieMixamo (Scary/ for the zip's). Animations only, no skins: they play on the zombie models.</summary>
+        static int FetchZombieClips(string root)
+        {
+            var src = Path.Combine(PcRun, "zombie-mixamo");
+            var to = Path.Combine(root, "ZombieMixamo");
+            if (!Directory.Exists(src) || Directory.Exists(to))
+                return 0;
+            Directory.CreateDirectory(to);
+            int n = 0;
+            foreach (var f in Directory.GetFiles(src, "*.fbx"))
+            {
+                File.Copy(f, Path.Combine(to, Path.GetFileName(f)));
+                n++;
+            }
+            var zip = Path.Combine(src, "Scary Zombie Pack.zip");
+            if (File.Exists(zip))
+            {
+                var scary = Path.Combine(to, "Scary");
+                Directory.CreateDirectory(scary);
+                using var z = ZipFile.OpenRead(zip);
+                foreach (var e in z.Entries)
+                    if (e.Name.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) && e.Name != "X Bot.fbx")
+                    {
+                        e.ExtractToFile(Path.Combine(scary, e.Name));
+                        n++;
+                    }
+            }
+            Debug.Log("ThirdPartySetup: " + src + " -> " + to + " (" + n + " clips)");
             return n;
         }
 

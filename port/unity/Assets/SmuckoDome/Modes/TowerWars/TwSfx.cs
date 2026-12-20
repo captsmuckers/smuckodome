@@ -57,6 +57,7 @@ namespace SmuckoDome.Modes.TowerWars
             if (!Near(to, NEAR))
                 return;
             Audio.At(HitOf(S), to, 0.5, 1.0);
+            SmuckoDome.Game.World.FxTable.Play(HitOf(S), to, 1.0, "tw");   // (import pass 2: the magic hit it lands with)
         }
 
         /// <summary>The landing event (pure): stun, chain, back, splash (water: "splash"), chill, else a soft hit.</summary>
@@ -74,7 +75,10 @@ namespace SmuckoDome.Modes.TowerWars
         public static void PestDied(Vec3 at, bool mine)
         {
             if (Near(at, NEAR + 10.0))
+            {
                 Audio.At("ltw_pop", at, 0.55, 0.9 + Rnd.NextDouble() * 0.35);
+                SmuckoDome.Game.World.FxTable.Play("pop", at, 1.0, "tw");
+            }
             if (mine)
                 Audio.Ui("ltw_gold", 0.45);
         }

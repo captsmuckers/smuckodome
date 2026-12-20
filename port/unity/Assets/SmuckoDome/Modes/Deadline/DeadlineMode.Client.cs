@@ -26,8 +26,10 @@ namespace SmuckoDome.Modes.Deadline
             public int Id, K, St;
             public Vec3 P0, P1;
             public double T0, Yaw, Hp = 1.0, Spd;
-            public bool Chair, Legless;
+            public bool Chair, Legless, LookChecked;
             public GameObject? Go;
+            public ZedLook? Look;
+            public double HpSeen = 1.0;
         }
 
         /// <summary>The coworkers as this client draws them.</summary>
@@ -107,10 +109,16 @@ namespace SmuckoDome.Modes.Deadline
                 if (o + 4 > buf.Length)
                     break;
                 int id = buf[o] | (buf[o + 1] << 8);
+                double pushYaw = buf[o + 2] / 255.0 * GdMath.TAU;
+                int pushLen = buf[o + 3];
                 o += 4;
                 seen.Remove(id);
                 if (ClZeds.TryGetValue(id, out var v))
                 {
+                    // a killed zombie (not a quiet removal: push length 255) plays its death where it fell
+                    var zl = v.Go != null ? v.Go.GetComponent<ZedLook>() : null;
+                    if (zl != null && pushLen != 255 && zl.Die(pushYaw, pushLen > 0))
+                        v.Go = null;
                     if (v.Go != null)
                         Destroy(v.Go);
                     ClZeds.Remove(id);
@@ -160,6 +168,8 @@ namespace SmuckoDome.Modes.Deadline
             }
             var row = CrowdTables.Kinds[Math.Clamp(k, 0, 5)];
             float sc = (float)row.Scale;
+            if (ZedLook.Make(_clRoot.transform, id, k, sc) is GameObject real)
+                return real;   // (import pass 2: the zombie model and its clips)
             var go = new GameObject("Zed" + id);
             go.transform.SetParent(_clRoot.transform, false);
             var col = k == (int)ZKind.Ceo ? new Rgba(0.55f, 0.1f, 0.12f) : new Rgba(0.42f, 0.5f, 0.38f);
@@ -179,6 +189,18 @@ namespace SmuckoDome.Modes.Deadline
                 var p = ClDrawn(v, now);
                 v.Go.transform.localPosition = p.ToUnity();
                 v.Go.transform.localRotation = GdSpace.YawToUnity(v.Yaw + Math.PI);
+                if (v.Look == null && !v.LookChecked)
+                {
+                    v.Look = v.Go.GetComponent<ZedLook>();
+                    v.LookChecked = true;
+                }
+                if (v.Look != null)
+                {
+                    if (v.Hp < v.HpSeen - 0.02)   // (hit: blood where it was struck, about chest high)
+                        SmuckoDome.Game.World.FxTable.Play("blood", p + new Vec3(0, (float)(1.2 * CrowdTables.Kinds[Math.Clamp(v.K, 0, 5)].Scale), 0), 1.0, "deadline");
+                    v.Look.Drive(v.St, v.Legless, v.Chair, v.Spd, v.Hp);
+                }
+                v.HpSeen = v.Hp;
             }
             var kb = UnityEngine.InputSystem.Keyboard.current;
             Map?.Frame(dt, kb != null && kb.mKey.wasPressedThisFrame && Application.isFocused);

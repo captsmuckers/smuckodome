@@ -212,6 +212,16 @@ namespace SmuckoDome.Game
         }
     }
 
+    /// <summary>game.gd:1081-1084 _c_fx: a one-shot effect (FxTable) at pos on every peer that draws.</summary>
+    public sealed class FxMsg : INetMessage
+    {
+        public string Kind = "";
+        public Vec3 Pos;
+        public float Size = 1f;
+        public void Write(NetWriter w) { w.String(Kind); w.Float(Pos.X); w.Float(Pos.Y); w.Float(Pos.Z); w.Float(Size); }
+        public void Read(NetReader r) { Kind = r.String(); Pos = new Vec3(r.Float(), r.Float(), r.Float()); Size = r.Float(); }
+    }
+
     /// <summary>game.gd:1104-1109 _c_sfx: a sound only (no visual): 3D at pos, or 2D (ui) for one player.</summary>
     public sealed class SfxMsg : INetMessage
     {

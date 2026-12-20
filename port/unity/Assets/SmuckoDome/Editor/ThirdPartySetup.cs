@@ -18,6 +18,8 @@ namespace SmuckoDome.Editor
     /// <item>Import pass 1 (2026-12-19): first the free / owned sources are copied in from the downloads folder and the Asset
     /// Store cache (ThirdPartySetup.Fetch.cs), then the jukebox, pool table, dartboard, blackjack and roulette tables and
     /// the kart are made (ThirdPartySetup.Props.cs).</item>
+    /// <item>Import pass 2 (2026-12-20): Deadline's zombies and their clips, Sentai's Giant Mech, the effect packs (Cartoon FX,
+    /// Hovl magic) and Paintball's paint decal (ThirdPartySetup.Pass2.cs).</item>
     /// </list>
     /// </summary>
     public static partial class ThirdPartySetup
@@ -35,6 +37,7 @@ namespace SmuckoDome.Editor
             Mixamo();
             BarKit();
             Props();
+            Pass2();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }

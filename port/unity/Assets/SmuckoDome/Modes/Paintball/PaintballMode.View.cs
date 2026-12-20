@@ -160,10 +160,13 @@ namespace SmuckoDome.Modes.Paintball
         void SplatAt(Vec3 pos, Vec3 normal, Rgba col, double r)
         {
             SplatsMade++;
-            var mi = Prim(PrimitiveType.Cylinder, new Vector3((float)r * 2f, 0.01f, (float)r * 2f), col);
+            var n = normal.Length() > 0.1f ? Vec3.Normalize(normal) : Vec3.UnitY;
+            // import pass 2: a burst of the team's paint where it lands, and a real paint-splatter decal (Free Surface
+            // Decals) in place of the flat disc when the pack is installed
+            SmuckoDome.Game.World.FxTable.Play("splat", pos, 1.0 + r, "paintball", n, new Color(col.R, col.G, col.B));
+            var mi = SplatDecal(col, r) ?? Prim(PrimitiveType.Cylinder, new Vector3((float)r * 2f, 0.01f, (float)r * 2f), col);
             if (mi == null)
                 return;
-            var n = normal.Length() > 0.1f ? Vec3.Normalize(normal) : Vec3.UnitY;
             mi.transform.position = (pos + n * 0.015f).ToUnity();
             mi.transform.rotation = Quaternion.FromToRotation(Vector3.up, n.ToUnity()) * Quaternion.AngleAxis(UnityEngine.Random.value * 360f, Vector3.up);
             _splatGos.Add(mi);
@@ -172,6 +175,31 @@ namespace SmuckoDome.Modes.Paintball
                 UnityEngine.Object.Destroy(_splatGos[0]);
                 _splatGos.RemoveAt(0);
             }
+        }
+
+        readonly Dictionary<Rgba, Material> _splatMats = new Dictionary<Rgba, Material>();
+
+        /// <summary>The paint-splatter decal (Models/decal/paint_splat: a quad lying face-up, whitened) in the team's colour,
+        /// a little bigger than the disc it replaces (its paint fades out before the texture's edge); null without the pack.</summary>
+        GameObject? SplatDecal(Rgba col, double r)
+        {
+            var prefab = SmuckoDome.Game.World.Models.Load("decal/paint_splat");
+            if (prefab == null)
+                return null;
+            var go = UnityEngine.Object.Instantiate(prefab, FxRoot());
+            go.transform.localScale = Vector3.one * (float)(r * 2.0 * 1.8);
+            var rend = go.GetComponentInChildren<Renderer>();
+            if (rend != null)
+            {
+                if (!_splatMats.TryGetValue(col, out var m) || m == null)
+                {
+                    m = new Material(rend.sharedMaterial);
+                    m.SetColor("_BaseColor", new Color(col.R, col.G, col.B, 1f));
+                    _splatMats[col] = m;
+                }
+                rend.sharedMaterial = m;
+            }
+            return go;
         }
 
         /// <summary>paintball.gd:2156-2163 _c_wash: the paint on that body comes off.</summary>
