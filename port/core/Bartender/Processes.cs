@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace SmuckoDome.Core.Bartender
 {
@@ -11,8 +12,10 @@ namespace SmuckoDome.Core.Bartender
     /// <summary>Runs a short command to completion (probes, Rhubarb, qwen-codec). Tests pass a fake.</summary>
     public interface IProcessRunner
     {
-        /// <summary>Exit code -1 with Stderr set when the program is missing; -2 on timeout (the process is killed).</summary>
-        ProcResult Run(string exe, IReadOnlyList<string> args, int timeoutMs);
+        /// <summary>Exit code -1 with Stderr set when the program is missing; -2 on timeout (the process is killed). When
+        /// <paramref name="ct"/> fires the process is killed and OperationCanceledException is thrown (2026-12-20 PC take 5: a
+        /// quit during the pre-render's lip sync hung the client until it was killed).</summary>
+        ProcResult Run(string exe, IReadOnlyList<string> args, int timeoutMs, CancellationToken ct = default);
     }
 
     /// <summary>A long-running sidecar process this game started.</summary>
@@ -32,8 +35,9 @@ namespace SmuckoDome.Core.Bartender
     /// <summary>The real runner (System.Diagnostics.Process; works in Unity Mono players on Windows and Linux).</summary>
     public sealed class SystemProcessRunner : IProcessRunner
     {
-        public ProcResult Run(string exe, IReadOnlyList<string> args, int timeoutMs)
+        public ProcResult Run(string exe, IReadOnlyList<string> args, int timeoutMs, CancellationToken ct = default)
         {
+            ct.ThrowIfCancellationRequested();
             var psi = new ProcessStartInfo(exe, SystemProcessHost.JoinArgs(args))
             {
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
@@ -51,14 +55,29 @@ namespace SmuckoDome.Core.Bartender
             {
                 var so = p.StandardOutput.ReadToEndAsync();
                 var se = p.StandardError.ReadToEndAsync();
-                if (!p.WaitForExit(timeoutMs))
+                var sw = Stopwatch.StartNew();
+                // (waits in short slices so a cancel is seen within 50 ms; the process is killed on a cancel or a timeout)
+                while (!p.WaitForExit(50))
                 {
-                    try { p.Kill(); } catch (Exception) { }
-                    return new ProcResult(-2, "", "timeout after " + timeoutMs + " ms");
+                    if (ct.IsCancellationRequested)
+                    {
+                        Kill(p);
+                        ct.ThrowIfCancellationRequested();
+                    }
+                    if (sw.ElapsedMilliseconds >= timeoutMs)
+                    {
+                        Kill(p);
+                        return new ProcResult(-2, "", "timeout after " + timeoutMs + " ms");
+                    }
                 }
                 p.WaitForExit();
                 return new ProcResult(p.ExitCode, so.Result, se.Result);
             }
+        }
+
+        static void Kill(Process p)
+        {
+            try { if (!p.HasExited) { p.Kill(); p.WaitForExit(2000); } } catch (Exception) { }
         }
     }
 

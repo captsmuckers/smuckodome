@@ -131,14 +131,14 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Action = "wipe_glass";
             llm.Lines.Enqueue(Line("Mm. Roulette always takes the ones who believe in it."));
             llm.Lines.Enqueue(Line("Mm. Thank you, darling, and still the answer is no."));
-            llm.Lines.Enqueue(Line("Mm. Flattery tastes better than my hot sauce, almost."));
+            llm.Lines.Enqueue(Line("Mm. Flattery tastes better than my cooking, almost."));
             var s = new BarState { Chips = 100 };
             var r1 = Say(b, "I lost everything at roulette.", s);
             var r2 = Say(b, "Thanks for listening, really.", s);
             var r3 = Say(b, "You're a good listener, you know.", s);
             Assert.AreEqual("Mm. Roulette always takes the ones who believe in it.", r1.Say);
             Assert.AreEqual("Thank you, darling, and still the answer is no.", r2.Say);
-            Assert.AreEqual("Flattery tastes better than my hot sauce, almost.", r3.Say);
+            Assert.AreEqual("Flattery tastes better than my cooking, almost.", r3.Say);
             Assert.AreEqual(0, r1.Retries + r2.Retries + r3.Retries, "fixed in place: no LLM call spent");
             Assert.AreEqual(6, llm.Bodies.Count);
         }
@@ -154,7 +154,9 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Lines.Enqueue(Line("Suds, while you wait. Patience looks good on nobody."));
             var r = Say(b, "And a Suds while I wait.", new BarState { Chips = 40 });
             Assert.AreEqual("Suds, while you wait. Patience looks good on nobody.", r.Say);
-            CollectionAssert.AreEqual(new[] { BartenderBrain.SameOpenerWhy }, r.RetryWhy);
+            // (take 5: "You're still chasing what you lost" is also a past he never had; that check comes first)
+            CollectionAssert.AreEqual(new[] { BartenderBrain.HistoryWhy }, r.RetryWhy);
+            Assert.AreEqual(LineText.OpenerOf("So you're still drinking"), LineText.OpenerOf("You're still chasing"), "and the opener repeats too");
         }
 
         [Test]
@@ -216,8 +218,9 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.AreEqual("refuse", r.Action);
             Assert.AreEqual("chips", r.Refusal);
             string user = User(llm.Bodies[llm.Bodies.Count - 1]);
-            StringAssert.Contains("can't afford Moon Milk (30 chips; they have 5)", user);
-            StringAssert.Contains("They didn't name a drink: they asked for \"something sad\", and Moon Milk is your pick for that.", user);
+            // (take 5: a refusal of the drink she'd have picked doesn't name it, and the old Moon Milk turn is masked)
+            StringAssert.Contains("they asked for \"something sad\", and they can't afford anything like that (they have 5 chips)", user);
+            StringAssert.DoesNotContain("Moon Milk", user);
             StringAssert.EndsWith("They say now (answer this): 'I just lost everything at Roulette. Make me something sad.'", user,
                 "an order: their words are the last thing in the prompt");
             StringAssert.DoesNotContain("You still don't have enough chips", user, "her old Moon Milk line isn't in the prompt");
@@ -251,7 +254,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             var r = Say(b, "Alright, I'm out. Goodnight, gorgeous.", new BarState { Chips = 5 });
             Assert.AreEqual("none", r.Action);
             string user = User(llm.Bodies[llm.Bodies.Count - 1]);
-            StringAssert.Contains("They're leaving: say goodbye, a sultry send-off", user);
+            StringAssert.Contains("They're leaving: say goodnight, a sultry send-off", user);
             StringAssert.DoesNotContain("pointless", user, "her last line (about the water) isn't in the prompt");
             Assert.AreEqual("goodbye", BartenderBrain.IntentOf("Alright, I'm out. Goodnight, gorgeous.", new BartenderBrain.OrderPlan("lean_in", -1, "")),
                 "a goodbye with a compliment in it is a goodbye");
@@ -337,7 +340,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             string[] lines =
             {
                 "Suds. Foam and regret, your favourite pairing.", "Pacifico. Cold, like my welcome.",
-                "Bubbly. Celebrating losing, are we, darling?", "Swamp Juice. Don't ask what's in it, I won't tell.",
+                "Bubbly. Celebrating losing, are we, darling?", "Don't ask what's in the Swamp Juice, I won't tell.",
             };
             for (int i = 0; i < orders.Length; i++)
             {
@@ -351,7 +354,7 @@ namespace SmuckoDome.Core.Tests.Bartender
 
         // ------------------------------------------------------------------ 5. quitting during the pre-render is a clean cancel
 
-        sealed class TtsHttp : HttpMessageHandler
+        internal sealed class TtsHttp : HttpMessageHandler
         {
             public readonly HashSet<int> Up = new HashSet<int>();
             public int Speech;
@@ -390,7 +393,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             }
         }
 
-        static BartenderHost Host(TempDir d, TtsHttp http, List<string> log)
+        internal static BartenderHost Host(TempDir d, TtsHttp http, List<string> log, IProcessRunner? rhubarb = null)
         {
             var bins = new GdDict<string, object?>();
             foreach (var b in new[] { "llama_server", "whisper_server", "tts_server", "rhubarb" })
@@ -419,7 +422,7 @@ namespace SmuckoDome.Core.Tests.Bartender
                 PersonaPaths = new List<string> { Path.Combine(Repo.Root, "tools/bartender/persona.json") },
                 FakeHost = HardwareProbe.Fake("RTX 4080:16376:12000", 12), CpuCores = 12,
             };
-            return new BartenderHost(o, runner, new Procs(http), new HttpClient(http), log.Add);
+            return new BartenderHost(o, rhubarb ?? runner, new Procs(http), new HttpClient(http), log.Add);
         }
 
         [Test]
@@ -548,6 +551,7 @@ namespace SmuckoDome.Core.Tests.Bartender
                 "12 fixed: The Grandma's not on the house.",
                 "13 fixed: The hot sauce shot was never a drink.",
                 "14 retry: " + BartenderBrain.ConcedeWhy,
+                "16 retry: you called them darling lately: no pet name this time",   // (take 5: each pet name once in 8 lines)
             }, caught, string.Join("\n", caught));
         }
     }

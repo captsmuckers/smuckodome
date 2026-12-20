@@ -22,11 +22,16 @@ namespace SmuckoDome.Core.Bartender
         /// order per player is allowed on top of the one she's making ("And a Suds while I wait" is taken, 2026-12-20 PC
         /// take 4, a decision); with one already waiting, the next is refused as "queued".</summary>
         public bool Waiting { get; init; }
+        /// <summary>How drunk they are (BarRules.LevelNames: "SOBER" ... "LEGLESS"; "" unknown). Told to her line as material
+        /// (2026-12-20 PC take 5: real facts instead of an invented past). The server fills it (Unity BarTalk.StateOf).</summary>
+        public string Buzz { get; init; } = "";
     }
 
     /// <summary>One remembered exchange. History is kept as actions, never her prose (halo: prose history makes the
     /// model narrate actions instead of picking them). Said is kept only for the repeat check.</summary>
-    public sealed record HistoryEntry(string Heard, string Action, string Said, string Mood = "");
+    /// <remarks>Drink (BarRules.Drinks index, -1 none) and Refusal ("" none) are what that exchange ordered: the facts her
+    /// history claims are checked against (2026-12-20 PC take 5).</remarks>
+    public sealed record HistoryEntry(string Heard, string Action, string Said, string Mood = "", int Drink = -1, string Refusal = "");
 
     /// <summary>The two prompts of the split: a persona-free action picker (low temperature, JSON enum) and the persona
     /// line (high temperature), which is told what her body is doing. Ported from brain.py.</summary>
@@ -52,11 +57,14 @@ namespace SmuckoDome.Core.Bartender
         /// tonight: 50 chips (all paid, nothing owed)" only when <paramref name="tab"/> (it's relevant: credit asked, can't pay).
         /// 2026-12-20 PC take 3: "spent at the bar tonight: 60" next to a credit ask came out as "Chips don't owe debts. The
         /// Grandma's already on your tab": it says plainly that nothing is owed.</summary>
-        public static string StateText(string player, BarState s, bool tab = false)
+        public static string StateText(string player, BarState s, bool tab = false, bool lastOrder = true)
         {
             var bits = new List<string> { "customer: " + player };
             if (s.Chips >= 0) bits.Add("chips: " + GdFormat.Str(s.Chips));
-            if (s.LastOrder != "") bits.Add("last order: " + s.LastOrder);
+            // (2026-12-20 PC take 5: "last order: hot" in the line prompt made "Just a Suds, then." come out as "The hot sauce
+            // shot again.": the line call gets it only when it's this exchange's drink or they ask what they ordered)
+            if (s.LastOrder != "" && lastOrder) bits.Add("last order: " + s.LastOrder);
+            if (s.Buzz != "") bits.Add("how drunk: " + s.Buzz.ToLowerInvariant());
             if (s.Recent != "") bits.Add("recently: " + s.Recent);
             if (tab && s.Tab != 0) bits.Add("paid for drinks tonight: " + GdFormat.Str(s.Tab) + " chips (all paid, nothing owed)");
             return string.Join(", ", bits);
@@ -79,12 +87,24 @@ namespace SmuckoDome.Core.Bartender
             string t = "";
             for (int i = System.Math.Max(0, history.Count - turns); i < history.Count; i++)
             {
-                t += "\n[earlier] customer said: " + Repr(history[i].Heard) + " -> you did: " + history[i].Action;
+                t += "\n[earlier] customer said: " + Repr(history[i].Heard) + " -> you did: " + history[i].Action
+                    + (history[i].Refusal != "" ? " (" + RefusalText(history[i].Refusal) + ")" : "");
                 if (said && i == history.Count - 1 && history[i].Said != "")
                     t += ", you said: " + Repr(history[i].Said);
             }
             return t;
         }
+
+        /// <summary>A refusal reason as the prompt says it.</summary>
+        public static string RefusalText(string reason) => reason switch
+        {
+            "chips" => "they couldn't pay",
+            "cut" => "cut off",
+            "cheat" => "no Grandma for cheats",
+            "queued" => "one already waiting",
+            "credit" => "they asked for credit",
+            _ => reason,
+        };
 
         public static string ActionUser(string player, BarState s, IReadOnlyList<HistoryEntry> h, int turns, string text)
             => StateText(player, s) + HistoryText(h, turns) + "\ncustomer says: " + Repr(text);
@@ -93,9 +113,18 @@ namespace SmuckoDome.Core.Bartender
         /// body does, then their words now, last and marked as the thing to answer, with the per-intent instruction
         /// (<paramref name="answer"/>, BartenderBrain.AnswerHint). 2026-12-20 PC take 4: with their words in the middle and her
         /// last line in the history, old context leaked into the answer.</summary>
-        public static string LineUser(string player, BarState s, IReadOnlyList<HistoryEntry> h, int turns, string text, string bodyDoes, bool tab = false, string answer = "")
-            => StateText(player, s, tab) + HistoryText(h, turns) + "\nWhat you do: " + bodyDoes
+        /// <param name="facts">Tonight's facts about them (BartenderBrain.FactsText): all she may claim about their past.</param>
+        /// <param name="lastOrder">Show their last order (only when it's this exchange's drink or they ask what they ordered).</param>
+        public static string LineUser(string player, BarState s, IReadOnlyList<HistoryEntry> h, int turns, string text, string bodyDoes, bool tab = false, string answer = "",
+            string facts = "", bool lastOrder = true)
+            => StateText(player, s, tab, lastOrder) + (facts != "" ? "\n" + facts : "") + HistoryText(h, turns) + "\nWhat you do: " + bodyDoes
                 + "\nThey say now (answer this): " + Repr(text) + (answer != "" ? "\n" + answer : "");
+
+        /// <summary>What she knows about a customer (2026-12-20 PC take 5: 6 of 20 lines invented a past: "You said that last week
+        /// too", "just like last time" on a first order). In the system prompt, so it stays in llama-server's cached prefix.</summary>
+        public const string FactsRule =
+            "You know only tonight's facts below. Never quote them or claim a past (last time, again, always, you said) the facts don't show; "
+            + "tease them with what they really said, ordered and spent.";
 
         /// <summary>brain.py _persona_system: brief + style rules + the rotated example lines + the JSON instruction.</summary>
         public static string PersonaSystem(Persona p, IReadOnlyList<string> examples)
@@ -103,6 +132,7 @@ namespace SmuckoDome.Core.Bartender
             string sys = p.Brief.Replace("{name}", p.Name).Replace("{venue}", p.Venue) + " " + p.StyleRules;
             if (p.MoodRules != "")
                 sys += " " + p.MoodRules;
+            sys += " " + FactsRule;
             if (examples.Count > 0)
                 sys += "\nThe kind of thing you say (never repeat these):\n- " + string.Join("\n- ", examples);
             sys += "\nAnswer with JSON: {\"say\": \"...\", \"mood\": one of " + string.Join("|", p.Moods) + "}";

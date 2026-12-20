@@ -192,13 +192,15 @@ namespace SmuckoDome.Core.Bartender
                     Retries.Add(reply.Retries, reply.RetryWhy);
                     _log?.Invoke("bartender: line retries " + reply.Retries + (reply.RetryWhy.Count > 0 ? " (" + string.Join("; ", reply.RetryWhy) + ")" : "")
                         + ", llm " + Math.Round(sw.Elapsed.TotalSeconds, 2).ToString(System.Globalization.CultureInfo.InvariantCulture) + " s"
+                        + (reply.Fixed.Count > 0 ? ", fixed in place (" + string.Join("; ", reply.Fixed) + ")" : "")
                         + (reply.Fallback != "" ? ", fallback " + reply.Fallback : "") + "; session " + Retries.Summary());
                 }
                 catch (Exception e) when (!ct.IsCancellationRequested)
                 {
                     Governor.Report("llm", false);
                     reply = _scripted.Reply(text, req.State, e is OperationCanceledException ? "llm timeout" : "llm error: " + e.Message);
-                    _brain.Remember(req.Player, text, reply.Action, reply.Say);
+                    _brain.Remember(req.Player, text, reply.Action, reply.Say, reply.Mood,
+                        reply.Drink != "" ? SmuckoDome.Core.Casino.BarMenu.ById(reply.Drink) : -1, reply.Refusal);
                 }
                 timings["llm_s"] = Math.Round(sw.Elapsed.TotalSeconds, 3);
             }

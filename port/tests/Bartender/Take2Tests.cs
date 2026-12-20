@@ -153,10 +153,10 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             var (b, llm) = Make();
             llm.Action = "pour";
-            llm.Lines.Enqueue(Line("A Swamp Juice, then. You never learn."));
+            llm.Lines.Enqueue(Line("A Swamp Juice, then. You'll never learn."));
             Assert.AreEqual(0, Say(b, "Give me a Swamp Juice.", new BarState { Chips = 400 }).Retries);
             llm.Lines.Enqueue(Line("A Swamp Juice, then. Try not to drown in it."));    // (her opener again)
-            llm.Lines.Enqueue(Line("A Swamp Juice, then. You never learn."));           // (word for word)
+            llm.Lines.Enqueue(Line("A Swamp Juice, then. You'll never learn."));           // (word for word)
             llm.Lines.Enqueue(Line("Swamp Juice twice. Bold, or just lonely?"));
             var r = Say(b, "Surprise me.", new BarState { Chips = 400 });
             Assert.AreEqual("Swamp Juice twice. Bold, or just lonely?", r.Say);
@@ -169,9 +169,9 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             var (b, llm) = Make();
             llm.Action = "wipe_glass";
-            llm.Lines.Enqueue(Line("Counting your losses like they're poetry again."));
+            llm.Lines.Enqueue(Line("Counting your losses like they're poetry."));
             Say(b, "Rough night.", new BarState { Chips = 100 });
-            llm.LastLine = Line("Counting your losses like they're poetry again.");
+            llm.LastLine = Line("Counting your losses like they're poetry.");
             var r = Say(b, "Rough night, again.", new BarState { Chips = 100 });
             Assert.AreEqual("repeats", r.Fallback);
             CollectionAssert.Contains(Repo.Persona().Scripted["wipe_glass"].Lines, r.Say);
@@ -193,9 +193,9 @@ namespace SmuckoDome.Core.Tests.Bartender
 
             var (b, llm) = Make();
             llm.Action = "wipe_glass";
-            llm.Lines.Enqueue(Line("Amused? You're still losing, darling.", "amused"));
+            llm.Lines.Enqueue(Line("Amused? You're losing, darling.", "amused"));
             var r = Say(b, "I lost again.", new BarState { Chips = 100 });
-            Assert.AreEqual("You're still losing, darling.", r.Say, "a leading label is stripped, no retry");
+            Assert.AreEqual("You're losing, darling.", r.Say, "a leading label is stripped, no retry");
             Assert.AreEqual(0, r.Retries);
             llm.Lines.Enqueue(Line("I'm terribly amused by your luck."));
             llm.Lines.Enqueue(Line("Your luck is a rumour, sweetheart."));
@@ -219,7 +219,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.AreEqual("moon", r.Drink);
             Assert.AreEqual("Moon Milk, for the sad ones. Sip it.", r.Say);
             Assert.AreEqual(1, r.Retries);
-            StringAssert.Contains("What you do: you pour them Moon Milk. Say its name, Moon Milk, and no other drink, with a remark of your own (not its price).", User(llm.Bodies[1]));
+            StringAssert.Contains("What you do: you pour them Moon Milk. Say its name, Moon Milk, anywhere in the line, and no other drink, with a remark of your own (not its price).", User(llm.Bodies[1]));
             StringAssert.Contains("Not that (you pour Moon Milk, not Swamp Juice)", User(llm.Bodies[2]));
         }
 
@@ -254,7 +254,7 @@ namespace SmuckoDome.Core.Tests.Bartender
 
         // ------------------------------------------------------------------ 11. refusals are decided up front and spoken
 
-        [TestCase(12, false, false, false, "Make me something sad.", "chips", "can't afford Moon Milk (30 chips; they have 12)")]
+        [TestCase(12, false, false, false, "Make me something sad.", "chips", "they asked for \"something sad\", and they can't afford anything like that (they have 12 chips)")]
         [TestCase(400, true, false, false, "A Suds please", "cut", "cut them off the booze")]
         [TestCase(400, false, true, false, "The Grandma", "cheat", "no Grandma for cheats")]
         [TestCase(400, false, false, true, "A Suds please", "queued", "their last order is still coming")]

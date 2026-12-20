@@ -70,7 +70,7 @@ namespace SmuckoDome.Core.Tests.Bartender
     sealed class FakeRunner : IProcessRunner
     {
         public readonly Dictionary<string, ProcResult> Results = new Dictionary<string, ProcResult>();
-        public ProcResult Run(string exe, IReadOnlyList<string> args, int timeoutMs) =>
+        public ProcResult Run(string exe, IReadOnlyList<string> args, int timeoutMs, CancellationToken ct = default) =>
             Results.TryGetValue(Path.GetFileName(exe), out var r) ? r : new ProcResult(-1, "", "not found");
     }
 

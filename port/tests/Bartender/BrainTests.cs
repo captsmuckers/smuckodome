@@ -152,7 +152,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             StringAssert.Contains("You control the body", llm.Bodies[0]);
             StringAssert.DoesNotContain("Lilith", llm.Bodies[0]);
             StringAssert.Contains("Lilith", llm.Bodies[1]);
-            StringAssert.Contains("What you do: you pour them Swamp Juice. Say its name, Swamp Juice, and no other drink, with a remark of your own (not its price).", llm.Bodies[1]);
+            StringAssert.Contains("What you do: you pour them Swamp Juice. Say its name, Swamp Juice, anywhere in the line, and no other drink, with a remark of your own (not its price).", llm.Bodies[1]);
             Assert.AreEqual(1, b.History("Vinny").Count);
             Assert.AreEqual("pour", b.History("Vinny")[0].Action);
             Assert.IsTrue(r.Timings.ContainsKey("llm_total_s"));

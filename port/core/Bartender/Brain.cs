@@ -27,6 +27,9 @@ namespace SmuckoDome.Core.Bartender
         public int Retries { get; init; }
         /// <summary>Why each rejected try was retried, in order (the host logs it: 2026-12-20 PC take 4, latency).</summary>
         public List<string> RetryWhy { get; init; } = new List<string>();
+        /// <summary>Slips fixed in place in the kept line, no LLM call (a history claim or another drink cut out, a leaned-on word
+        /// dropped, "Poor," mended; 2026-12-20 PC take 5).</summary>
+        public List<string> Fixed { get; init; } = new List<string>();
         /// <summary>Why she refuses ("chips", "cut", "cheat", "queued", "credit"; "" none): the server's scripted refusal set.</summary>
         public string Refusal { get; init; } = "";
         /// <summary>"" for an LLM line; otherwise why a scripted line was used ("llm timeout", "prerender tier"...).</summary>
@@ -56,6 +59,9 @@ namespace SmuckoDome.Core.Bartender
         /// only. Fewer, and without her own last line, so old context doesn't leak into the answer (take 4: a goodbye about
         /// the water she'd poured, "Moon Milk" in an answer to "make me something sad") and the prompt is shorter.</summary>
         public const int LineHistoryTurns = 2;
+        /// <summary>The line call's temperature at most (persona say_temperature is 1.0): 2026-12-20 PC take 5, garbled lines
+        /// ("So you that shot.").</summary>
+        public const double LineTemperatureMax = 0.9;
 
         readonly ILlm _llm;
         readonly Persona _p;
@@ -79,8 +85,17 @@ namespace SmuckoDome.Core.Bartender
         public List<string> Examples(string player)
         {
             if (!_examples.TryGetValue(player, out var ex))
-                _examples[player] = ex = Sample(_p.LikedLines, _p.ExamplesPerPrompt);
+                _examples[player] = ex = Sample(ExamplePool(), _p.ExamplesPerPrompt);
             return ex;
+        }
+
+        /// <summary>The liked lines shown as examples: not the ones that claim a past with the customer ("I also remember you
+        /// tipping like a coward last time", "Back again?"): shown, they teach her to invent one (2026-12-20 PC take 5). They
+        /// stay in the repeat pool.</summary>
+        public List<string> ExamplePool()
+        {
+            var l = _p.LikedLines.FindAll(x => LineText.HistoryClaim(x, new TonightFacts()) == null);
+            return l.Count >= _p.ExamplesPerPrompt ? l : new List<string>(_p.LikedLines);
         }
 
         /// <summary>Forget a player (they left the bar) so the next visit gets fresh examples.</summary>
@@ -161,7 +176,14 @@ namespace SmuckoDome.Core.Bartender
             bool tab = TabRelevant(text, plan);
             bool insult = ScriptedBartender.Insults(text);
             string intent = IntentOf(text, plan);
-            string user = Prompts.LineUser(player, state, History(player), LineHistoryTurns, text, Does(plan, state, text), tab, AnswerHint(intent));
+            var hist = History(player);
+            var checks = ChecksFor(player, text, plan, intent, state);
+            bool showLast = AsksAboutOrder(text) || (plan.Drink >= 0 && SmuckoDome.Core.Casino.BarMenu.ById(state.LastOrder) == plan.Drink);
+            var masked = new List<HistoryEntry>();
+            foreach (var h in hist)
+                masked.Add(h with { Heard = LineText.MaskDrinks(h.Heard, checks.Allowed) });
+            string user = Prompts.LineUser(player, state, masked, LineHistoryTurns, text, Does(plan, state, text), tab, AnswerHint(intent),
+                FactsText(checks.Facts, state, tab, intent, masked, checks.Allowed), showLast);
             var pool = RepeatPool(player);
             if (intent == "insult")
                 pool.AddRange(ComebackShapes);   // (the hint's examples are shapes, not lines to say)
@@ -179,11 +201,13 @@ namespace SmuckoDome.Core.Bartender
             int retries = 0, calls = 0;
             var retryWhy = new List<string>();
             string say = "", mood = "", note = "", keep = "", keepMood = "";
+            var fixedNow = new List<string>();
+            var keepFixed = new List<string>();
             bool ok = false;
             for (int attempt = 0; attempt < MaxTries; attempt++)
             {
                 string body = Prompts.ChatBody(Prompts.PersonaSystem(_p, Examples(player)), user + note, Prompts.LineSchema(_p),
-                    _p.SayTemperature, _p.MaxSayTokens, true, 1);
+                    Math.Min(_p.SayTemperature, LineTemperatureMax), _p.MaxSayTokens, true, 1);
                 var r = await _llm.ChatAsync(body, true, ct).ConfigureAwait(false);
                 calls++;
                 if (attempt == 0)
@@ -192,20 +216,28 @@ namespace SmuckoDome.Core.Bartender
                 lineS += r.TotalS;
                 var j = LineText.SafeJson(r.Text);
                 // (slips fixed in place, no retry: a pet name used lately, an interjection opener said lately; take 4)
-                string candidate = Polish(LineText.StripMoodLabel(j.Get("say", null) as string ?? "", _p.Moods), own);
+                string raw = LineText.StripMoodLabel(j.Get("say", null) as string ?? "", _p.Moods);
+                string candidate = Polish(raw, own, older);
+                var fixes = new List<string>();
+                if (candidate != raw)
+                    fixes.Add("pet name / opener");
+                // (take 5: a history claim, another drink, a leaned-on word or "Poor," fixed in place, no retry)
+                candidate = Mend(candidate, checks, own, fixes);
                 string m = j.Get("mood", null) as string ?? "";
-                string? why = Reject(candidate, player, pool, own, drink, tab || !tabLately, text, action, older);
+                string? why = Reject(candidate, player, pool, own, drink, tab || !tabLately, text, action, older, checks);
                 if (why == null)
                 {
                     say = candidate;
                     mood = m;
+                    fixedNow = fixes;
                     ok = true;
                     break;
                 }
-                if (candidate != "" && Keepable(why) && KeepableLine(candidate, own, text, drink))
+                if (candidate != "" && Keepable(why) && KeepableLine(candidate, own, text, drink, checks))
                 {
                     keep = candidate;   // (the best fallback: fixable, not a copy of herself)
                     keepMood = m;
+                    keepFixed = fixes;
                 }
                 if (attempt == MaxTries - 1 || lineS >= RetryBudgetS)
                     break;
@@ -224,11 +256,12 @@ namespace SmuckoDome.Core.Bartender
                 {
                     say = keep;   // (a liked line said again or a fixable slip is still in character)
                     mood = keepMood;
+                    fixedNow = keepFixed;
                 }
                 else
                 {
                     // every try copied her own recent lines: a scripted line for the action instead
-                    var set = ScriptedSet(plan.Action, plan.Refusal, insult);
+                    var set = ScriptedSet(plan.Action, plan.Refusal, insult, checks.Leaving);
                     say = PickScripted(set, own);
                     mood = _p.Scripted.TryGetValue(set, out var ls) ? ls.Mood : "";
                     fallback = "repeats";
@@ -242,7 +275,7 @@ namespace SmuckoDome.Core.Bartender
                 // (the last try's fixable slips: a scripted line stays as written, its voice is pre-rendered)
                 if (action == "ask_menu")
                     say = LineText.FixBoard(say);
-                if (LineText.StalePet(say, own) is string pet)
+                if (LineText.StalePet(say, older) is string pet)
                     say = LineText.StripPet(say, pet);
             }
             if (say == "")
@@ -259,11 +292,11 @@ namespace SmuckoDome.Core.Bartender
             timings["llm_say_calls"] = calls;
             timings["llm_retries"] = retries;
             timings["llm_total_s"] = Math.Round(lineS + aS, 3);
-            Remember(player, text, action, say, mood);
+            Remember(player, text, action, say, mood, plan.Drink, plan.Refusal);
             return new BrainReply
             {
                 Say = say, Mood = mood, Action = action, Drink = drink >= 0 ? SmuckoDome.Core.Casino.BarRules.Drinks[drink].Id : "",
-                Refusal = plan.Refusal, Retries = retries, RetryWhy = retryWhy, Fallback = fallback, Timings = timings,
+                Refusal = plan.Refusal, Retries = retries, RetryWhy = retryWhy, Fixed = fixedNow, Fallback = fallback, Timings = timings,
             };
         }
 
@@ -276,12 +309,25 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>Why a candidate line is no good (the reason is told to the retry), or null when it is. <paramref name="heard"/>
         /// (what they said) and <paramref name="action"/> (what her body does) add the reply checks (2026-12-20 PC take 3).</summary>
         public string? Reject(string say, string player, List<string> pool, List<string> own, int drink, bool tabAllowed, string heard = "", string action = "",
-            List<string>? older = null)
+            List<string>? older = null, LineChecks? checks = null)
         {
             if (say.Trim() == "")
                 return "empty";
             if (LineText.TooShort(say))
                 return TooShortWhy;
+            if (LineText.Garbled(say) != null)
+                return GarbledWhy;
+            if (checks != null)
+            {
+                if (LineText.HistoryClaim(say, checks.Facts) != null)
+                    return HistoryWhy;
+                if (!checks.Pours && LineText.OtherDrink(say, checks.Allowed) != null)
+                    return OtherDrinkWhy;
+                if (checks.Leaving && !LineText.Farewell(say))
+                    return FarewellWhy;
+                if (checks.Intent == "insult" && checks.Comebacks.Exists(c => LineText.OpenerOf(c) == LineText.OpenerOf(say)))
+                    return SameOpenerWhy;
+            }
             if (LineText.CopiesOwn(say, own) != null || (older != null && LineText.SharesPhrase(say, older, LineText.LongPhraseWords) != null))
                 return CopyWhy;
             if (LineText.EchoesShape(say, own) != null)
@@ -316,8 +362,15 @@ namespace SmuckoDome.Core.Bartender
                 return "point them at the board behind you";
             if (!tabAllowed && LineText.MentionsTab(say))
                 return "leave the tab out of it";
-            if (LineText.StalePet(say, own) is string pet)
+            if (LineText.StalePet(say, older ?? own) is string pet)
                 return "you called them " + pet + " lately: no pet name this time";
+            if (checks != null)
+            {
+                if (LineText.OverusedIn(say, own) != null)
+                    return OverusedWhy;
+                if (checks.Pours && OpensWithDrink(say) && checks.PourLines.Count >= 2 && checks.PourLines.TrueForAll(OpensWithDrink))
+                    return PourOpenerWhy;
+            }
             return null;
         }
 
@@ -329,25 +382,234 @@ namespace SmuckoDome.Core.Bartender
         public const string SamePatternWhy = "the same pattern as your last lines";
         public const string NotAReplyWhy = "that doesn't answer what they said";
         public const string InsultWhy = "answer the insult itself, don't offer a drink";
+        public const string GarbledWhy = "a broken sentence: say it properly";
+        public const string HistoryWhy = "you don't know that about them: only tonight's facts";
+        public const string OtherDrinkWhy = "don't name a drink they aren't ordering now";
+        public const string FarewellWhy = "they're leaving: say goodnight";
+        public const string OverusedWhy = "you lean on that word: say it another way";
+        public const string PourOpenerWhy = "don't open with the drink's name this time: name it later in the line";
+
+        /// <summary>What the take-5 checks need about one exchange (BartenderBrain.Reject / Mend).</summary>
+        public sealed class LineChecks
+        {
+            public TonightFacts Facts { get; init; } = new TonightFacts();
+            /// <summary>The drinks her line may name: the one in the prompt, the ones in their words, their last order when they
+            /// ask what they ordered.</summary>
+            public ICollection<int> Allowed { get; init; } = new List<int>();
+            public string Intent { get; init; } = "";
+            /// <summary>They say goodbye (their words): her line must say farewell.</summary>
+            public bool Leaving { get; init; }
+            /// <summary>She pours or slides a drink this exchange (its own drink checks apply).</summary>
+            public bool Pours { get; init; }
+            /// <summary>Her last few insult replies (a comeback may not open like one of them: take 5, "You said..." twice).</summary>
+            public List<string> Comebacks { get; init; } = new List<string>();
+            /// <summary>Her last two pour lines (three pours in a row opening with the drink's name is a template).</summary>
+            public List<string> PourLines { get; init; } = new List<string>();
+        }
+
+        /// <summary>The take-5 checks for one exchange (before it is remembered): tonight's facts, the drinks her line may name
+        /// (only this exchange's: 2026-12-20 PC take 5), her last comebacks and pours.</summary>
+        public LineChecks ChecksFor(string player, string text, OrderPlan plan, string intent, BarState? state = null)
+        {
+            var hist = History(player);
+            return new LineChecks
+            {
+                Facts = FactsOf(hist, text, plan),
+                Allowed = AllowedDrinks(plan, text, state ?? new BarState(), AsksAboutOrder(text)),
+                Intent = intent,
+                Pours = plan.Action == "pour" || plan.Action == "slide_drink",
+                Leaving = ScriptedBartender.SaysBye(text),
+                Comebacks = SaidWhere(hist, e => ScriptedBartender.Insults(e.Heard) && e.Action != "pour" && e.Action != "slide_drink", 3),
+                PourLines = SaidWhere(hist, e => (e.Action == "pour" || e.Action == "slide_drink") && e.Refusal == "", 2),
+            };
+        }
+
+        /// <summary>The line opens with a drink's name ("Pacifico. ...", "The Grandma. ...").</summary>
+        public static bool OpensWithDrink(string say)
+        {
+            var w = LineText.Shape(say).Split(' ');
+            return w.Length > 0 && w[0] == "drink";
+        }
+
+        /// <summary>
+        /// The take-5 slips fixed in place, no LLM call (latency is the budget): "Poor," -> "Poor thing,"; a history claim the
+        /// facts don't support cut out with its clause or sentence ("..., just like last time."); another drink's clause cut
+        /// out (a pour keeps its own drink named); a word she leaned on lately dropped ("still"). Each only when the rest still
+        /// stands (3+ words, not broken); otherwise the line is left for <see cref="Reject"/> (a retry).
+        /// </summary>
+        public static string Mend(string say, LineChecks c, IReadOnlyList<string> own, List<string>? fixes = null)
+        {
+            string s = say;
+            string m = LineText.MendAdjective(s);
+            if (m != s.Replace('’', '\''))
+            {
+                s = m;
+                fixes?.Add("adjective");
+            }
+            for (int k = 0; k < 3; k++)
+            {
+                var claim = LineText.HistoryClaim(s, c.Facts);
+                if (claim == null)
+                    break;
+                var cut = LineText.StripAt(s, claim.Value.At);
+                if (cut == null)
+                    break;
+                s = cut;
+                fixes?.Add("history: " + claim.Value.Text);
+            }
+            // (a claim that can't be cut is retried: dropping its "still" would hide it, not fix it)
+            if (LineText.HistoryClaim(s, c.Facts) != null)
+                return s;
+            for (int k = 0; k < 3; k++)
+            {
+                var other = LineText.OtherDrink(s, c.Allowed);
+                if (other == null)
+                    break;
+                var cut = LineText.StripAt(s, other.Value.At);
+                if (cut == null || (c.Pours && c.Allowed.Count > 0 && !SmuckoDome.Core.Casino.BarMenu.NamedIn(cut).Exists(d => c.Allowed.Contains(d))))
+                    break;
+                s = cut;
+                fixes?.Add("drink: " + SmuckoDome.Core.Casino.BarMenu.Spoken(other.Value.Drink));
+            }
+            if (LineText.OverusedIn(s, own) is string w && LineText.StripWord(s, w) is string bare)
+            {
+                s = bare;
+                fixes?.Add("word: " + w);
+            }
+            return s;
+        }
+
+        static List<string> SaidWhere(IReadOnlyList<HistoryEntry> h, Predicate<HistoryEntry> which, int n)
+        {
+            var l = new List<string>();
+            for (int i = h.Count - 1; i >= 0 && l.Count < n; i--)
+                if (h[i].Said != "" && which(h[i]))
+                    l.Insert(0, h[i].Said);
+            return l;
+        }
+
+        static readonly System.Text.RegularExpressions.Regex OrderQuestion = new System.Text.RegularExpressions.Regex(
+            @"\b(what (did )?i (ordered|order|had|have|was drinking|drink|drank|got)|my (last )?(order|usual|drink)|the usual|remember what|what was i)\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>They ask what they ordered ("Do you even remember what I ordered?"): their last order may be named.</summary>
+        public static bool AsksAboutOrder(string text) => OrderQuestion.IsMatch(text.Replace('’', '\''));
+
+        static bool IsQuestion(string text) =>
+            text.Contains("?") || System.Text.RegularExpressions.Regex.IsMatch(text, @"^\W*(what|which|whats|what's)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>The plan's drink is named in the line prompt: when she pours it, when they named it, or when they asked a
+        /// question it answers ("What's the strongest thing you pour?"). A refusal of a drink she'd have picked for them
+        /// ("make me something sad" while broke) doesn't name it (2026-12-20 PC take 5: "Moon Milk, then." two turns after a
+        /// Moon Milk refusal).</summary>
+        public static bool ShowsDrink(OrderPlan plan, string text) =>
+            plan.Drink >= 0 && (plan.Action == "pour" || plan.Action == "slide_drink" || plan.Asked == "" || IsQuestion(text));
+
+        /// <summary>The drinks her line may name this exchange (<see cref="LineChecks.Allowed"/>).</summary>
+        public static List<int> AllowedDrinks(OrderPlan plan, string text, BarState s, bool asksOrder)
+        {
+            var l = new List<int>();
+            if (ShowsDrink(plan, text))
+                l.Add(plan.Drink);
+            if (plan.Refusal == "cheat")
+                l.Add(SmuckoDome.Core.Casino.BarMenu.ById("grandma"));
+            foreach (int d in SmuckoDome.Core.Casino.BarMenu.NamedIn(text))
+                if (!l.Contains(d))
+                    l.Add(d);
+            int last = SmuckoDome.Core.Casino.BarMenu.ById(s.LastOrder);
+            if (asksOrder && last >= 0 && !l.Contains(last))
+                l.Add(last);
+            return l;
+        }
+
+        /// <summary>Tonight's facts from the history (before this exchange) and this exchange's plan.</summary>
+        public static TonightFacts FactsOf(IReadOnlyList<HistoryEntry> h, string text, OrderPlan plan)
+        {
+            var heard = new List<string>();
+            var asked = new List<int>();
+            var refusals = new List<string>();
+            bool left = false;
+            foreach (var e in h)
+            {
+                heard.Add(e.Heard);
+                if (e.Drink >= 0 && (e.Action == "pour" || e.Action == "slide_drink" || e.Action == "refuse"))
+                    asked.Add(e.Drink);
+                if (e.Refusal != "")
+                    refusals.Add(e.Refusal);
+                left |= ScriptedBartender.SaysBye(e.Heard);
+            }
+            bool order = plan.Action == "pour" || plan.Action == "slide_drink" || plan.Action == "refuse";
+            return new TonightFacts
+            {
+                Turns = h.Count, Heard = heard, Now = text, Asked = asked, Refusals = refusals, LeftBefore = left,
+                Drink = order ? plan.Drink : -1, Refusal = plan.Refusal,
+            };
+        }
+
+        /// <summary>
+        /// Tonight's facts as the line call is told them (2026-12-20 PC take 5: real material instead of an invented past): how
+        /// many exchanges, drinks served and orders refused, what they've spent (when the tab isn't already in the state), this
+        /// drink ordered before; on an insult or a compliment also their other words tonight (drinks masked), the only things she
+        /// may quote.
+        /// </summary>
+        public static string FactsText(TonightFacts f, BarState s, bool tab, string intent, IReadOnlyList<HistoryEntry> masked, ICollection<int>? allowed = null)
+        {
+            var bits = new List<string>();
+            if (f.Turns == 0)
+                bits.Add("this is the first thing they've said to you");
+            else
+            {
+                int served = 0, refused = 0;
+                foreach (var e in masked)
+                {
+                    if ((e.Action == "pour" || e.Action == "slide_drink") && e.Refusal == "" && e.Drink >= 0)
+                        served++;
+                    if (e.Refusal != "")
+                        refused++;
+                }
+                bits.Add(f.Turns + (f.Turns == 1 ? " exchange" : " exchanges") + ", " + served + " served" + (refused > 0 ? ", " + refused + " refused" : ""));
+            }
+            if (s.Tab > 0 && !tab)
+                bits.Add("spent " + s.Tab + " chips here, all paid");
+            if (f.DrinkBefore && (allowed == null || allowed.Contains(f.Drink)))
+                bits.Add("ordered " + SmuckoDome.Core.Casino.BarMenu.Spoken(f.Drink) + " earlier tonight too");
+            string t = "Tonight: " + string.Join("; ", bits) + ".";
+            if (intent == "insult" || intent == "compliment")
+            {
+                var words = new List<string>();
+                for (int i = masked.Count - 1 - LineHistoryTurns; i >= 0 && words.Count < 3; i--)
+                {
+                    var w = masked[i].Heard.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (w.Length > 0)
+                        words.Insert(0, Prompts.Repr(string.Join(" ", w, 0, Math.Min(12, w.Length))));
+                }
+                if (words.Count > 0)
+                    t += " Other things they said tonight: " + string.Join(" / ", words) + ".";
+            }
+            return t;
+        }
 
         /// <summary>A rejected try still worth keeping as the last resort (its slip is fixed after: a liked line said again, a
         /// drink, the board, the tab, a pet name): not a copy of herself, a template echo, a fragment, a non-answer, or a drink
         /// offered for an insult.</summary>
-        public static bool KeepableLine(string say, List<string> own, string heard, int drink) =>
-            LineText.CopiesOwn(say, own) == null && LineText.EchoesShape(say, own) == null && !LineText.TooShort(say)
+        public static bool KeepableLine(string say, List<string> own, string heard, int drink, LineChecks? c = null) =>
+            (c == null || (LineText.HistoryClaim(say, c.Facts) == null && (c.Pours || LineText.OtherDrink(say, c.Allowed) == null)
+                && (!c.Leaving || LineText.Farewell(say))))
+            && LineText.Garbled(say) == null
+            && LineText.CopiesOwn(say, own) == null && LineText.EchoesShape(say, own) == null && !LineText.TooShort(say)
             && LineText.SameOpener(say, own) == null
             && !LineText.NotAReply(say, heard) && !(drink < 0 && ScriptedBartender.Insults(heard) && (LineText.OffersDrink(say) || LineText.Concedes(say, heard)));
 
         /// <summary>(The first reason found; <see cref="KeepableLine"/> checks the line for every unkeepable one.)</summary>
         public static bool Keepable(string why) =>
             why != CopyWhy && why != SamePatternWhy && why != TooShortWhy && why != NotAReplyWhy && why != InsultWhy && why != ConcedeWhy
-            && why != SameOpenerWhy && why != "empty";
+            && why != SameOpenerWhy && why != "empty" && why != GarbledWhy && why != HistoryWhy && why != OtherDrinkWhy && why != FarewellWhy;
 
         /// <summary>The slips fixed in place instead of retried (2026-12-20 PC take 4: retries cost ~0.2 s each): a pet name
         /// she's used too lately is cut, and a leading interjection ("Mm.", "Oh.") she opened a recent line with too.</summary>
-        public static string Polish(string say, IReadOnlyList<string> own)
+        public static string Polish(string say, IReadOnlyList<string> own, IReadOnlyList<string>? older = null)
         {
-            if (LineText.StalePet(say, own) is string pet)
+            if (LineText.StalePet(say, older ?? own) is string pet)
                 say = LineText.StripPet(say, pet);
             if (LineText.SameOpener(say, own) != null)
             {
@@ -362,7 +624,7 @@ namespace SmuckoDome.Core.Bartender
         public static readonly string[] ComebackShapes =
         {
             "Says the man who tips in loose change.",
-            "You said that last week too, right before you begged me for a smile.",
+            "Careful. I've outlived better critics than you.",
             "Keep talking. I collect men like you, and I never dust them.",
         };
 
@@ -391,11 +653,11 @@ namespace SmuckoDome.Core.Bartender
             switch (intent)
             {
                 case "insult":
-                    return "They just insulted you: answer the insult itself, in character, with a cutting comeback, or gaslight them"
-                        + " (they misremember, they're the problem), or turn it back on them. Never agree with it or apologise."
+                    return "They just insulted you: answer the insult itself, in character, with a cutting comeback built on what they"
+                        + " really said or did tonight, or turn it back on them (they're the problem). Never agree with it or apologise."
                         + " Shapes, not lines to copy: \"" + string.Join("\" / \"", ComebackShapes) + "\". Don't offer them a drink.";
                 case "goodbye":
-                    return "They're leaving: say goodbye, a sultry send-off (see them out, call them back) and nothing else.";
+                    return "They're leaving: say goodnight, a sultry send-off that lets them go (don't ask them to stay) and nothing else.";
                 case "compliment":
                     return "They paid you a compliment: take it, sultry and a little smug, as if you knew; tease them back if you like."
                         + " Don't argue with it, correct it or change the subject.";
@@ -409,8 +671,10 @@ namespace SmuckoDome.Core.Bartender
 
         /// <summary>The scripted set for an action: "refuse_chips" etc. when the persona has one, "insult" for an insult that
         /// pours nothing, else the action's.</summary>
-        public string ScriptedSet(string action, string refusal, bool insult = false)
+        public string ScriptedSet(string action, string refusal, bool insult = false, bool goodbye = false)
         {
+            if (goodbye && _p.Scripted.ContainsKey("none"))
+                return "none";   // (take 5: the scripted goodbye is the last resort for a goodbye)
             if (action == "refuse" && refusal != "" && _p.Scripted.ContainsKey("refuse_" + refusal))
                 return "refuse_" + refusal;
             if (insult && action != "pour" && action != "slide_drink" && action != "refuse" && _p.Scripted.ContainsKey("insult"))
@@ -500,7 +764,7 @@ namespace SmuckoDome.Core.Bartender
             // (2026-12-20 PC take 3: told the price, she said "Pacifico. Ten chips." and "Suds. Ten chips.", and turned "(50
             // chips)" into "the one that's already lost you 50 chips": a pour names the drink, not its price)
             string does = Body(plan, s, text, name, price);
-            if (plan.Asked != "" && name != "" && (plan.Action == "pour" || plan.Action == "slide_drink" || plan.Action == "refuse"))
+            if (plan.Asked != "" && name != "" && ShowsDrink(plan, text) && (plan.Action == "pour" || plan.Action == "slide_drink" || plan.Action == "refuse"))
                 does += " They didn't name a drink: they asked for \"" + plan.Asked + "\", and " + name + " is your pick for that.";
             return does;
         }
@@ -512,14 +776,17 @@ namespace SmuckoDome.Core.Bartender
             {
                 case "pour":
                     return "you pour them " + name + (price == 0 ? " (it's free)" : "") + ". Say its name, " + name
-                        + ", and no other drink, with a remark of your own (not its price).";
+                        + ", anywhere in the line, and no other drink, with a remark of your own (not its price).";
                 case "slide_drink":
-                    return "you slide them another " + name + ". Say its name, " + name + ", and no other drink.";
+                    return "you slide them another " + name + ". Say its name, " + name + ", anywhere in the line, and no other drink.";
                 case "refuse":
                     string tone = polite ? " They asked nicely: turn them down teasing and sultry, never cross." : "";
                     switch (plan.Refusal)
                     {
                         case "chips":
+                            if (!ShowsDrink(plan, text) && plan.Asked != "")
+                                return "you refuse: they asked for \"" + plan.Asked + "\", and they can't afford anything like that"
+                                    + (s.Chips >= 0 ? " (they have " + s.Chips + " chips)." : ".") + tone;
                             return (name != "" && s.Chips >= 0
                                 ? "you refuse: they can't afford " + name + " (" + price + " chips; they have " + s.Chips + ")."
                                 : "you refuse: they have no chips.") + tone;
@@ -584,11 +851,11 @@ namespace SmuckoDome.Core.Bartender
         }
 
         /// <summary>Adds an exchange to the player's history (also used for scripted replies, so the LLM sees them later).</summary>
-        public void Remember(string player, string heard, string action, string said, string mood = "")
+        public void Remember(string player, string heard, string action, string said, string mood = "", int drink = -1, string refusal = "")
         {
             if (!_history.TryGetValue(player, out var h))
                 _history[player] = h = new List<HistoryEntry>();
-            h.Add(new HistoryEntry(heard, action, said, mood));
+            h.Add(new HistoryEntry(heard, action, said, mood, drink, refusal));
             if (h.Count > 20)
                 h.RemoveAt(0);
         }

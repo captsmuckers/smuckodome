@@ -56,7 +56,12 @@ namespace SmuckoDome.Core.Bartender
         public static bool Haggles(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Haggle);
 
         /// <summary>Pushes her around (hurry up, do your job) or refuses to pay / tip.</summary>
-        public static bool Pushy(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Push);
+        public static bool Pushy(string text) => Has(AsksToMake.Replace(" " + LineText.Normalize(text.Replace("'", "")).Trim() + " ", " ").Trim(), Push);
+
+        /// <summary>"make me something sad" / "make me a Suds" is an order, not pushing her (2026-12-20 PC take 5: it counted as
+        /// pushy, and she answered with an eye roll). "Don't make me ask twice" still is.</summary>
+        static readonly System.Text.RegularExpressions.Regex AsksToMake = new System.Text.RegularExpressions.Regex(
+            @" make me (something|a|an|one|another|the|my|some|whatever|anything|your|us|me|drink) ");
 
         static readonly string[] Insult = { "lousy", "stupid", "ugly", "idiot", "hate you", "you suck", "worst", "terrible", "useless", "shut up", "old hag", "hag", "witch", "bitch", "boring", "slow", "dumb", "loser", "pathetic", "rude", "creepy", "gross" };
 
