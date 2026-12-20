@@ -33,7 +33,7 @@ namespace SmuckoDome.Game.Entities
         /// that's hers alone on each client: how fast her gestures, work clips and idles play (x this), how long her blends
         /// and the hold at the end of a gesture are (/ this), how fast her head and eyes turn to a customer (x this). Her
         /// walks and turns on the spot are timed by the server (Core BarRules: WalkPace, TurnTime) and stay as they are.
-        /// <c>--lilith-tempo=0.7</c> sets it for a take.</summary>
+        /// <c>--lilith-tempo=0.6</c> sets it for a take (default 0.6: the PC take-2 pick, 2026-12-20).</summary>
         public static float Tempo = ParseTempo(Environment.GetCommandLineArgs());
 
         public static float ParseTempo(string[] args)
@@ -42,7 +42,7 @@ namespace SmuckoDome.Game.Entities
                 if (a.StartsWith("--lilith-tempo=", StringComparison.Ordinal)
                     && float.TryParse(a.Substring(15), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var t))
                     return Mathf.Clamp(t, 0.3f, 1.5f);
-            return 0.7f;
+            return 0.6f;
         }
 
         /// <summary>A gesture's blend in and out, and the hold on its last pose before she eases back into an idle (s).</summary>
