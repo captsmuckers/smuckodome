@@ -146,6 +146,13 @@ sidecar on the same machine), that rung does not start and it steps down: one ba
 The Unity call site is a TODO in `BartenderHost.cs` (boot, chat/push-to-talk routing, event barks, sending
 audio + cues to clients).
 
+`Stop()` also cancels a start or first-start pre-render in progress: the log says `bartender: start cancelled
+(quitting)` or `bartender: pre-render cancelled (N of M lines done; the other K render on the next start)`, and the
+next start renders only the missing lines. Each LLM reply logs `bartender: line retries N (reasons), llm X s; session
+turns T, retries R (mean a turn, max, turns retried); top: reasons` (a retry costs about one LLM call; at most 2 a
+turn, none started after 1.2 s of line calls). Orders: one waiting order per player on top of the one she's making;
+a further order is refused as "queued".
+
 Dev driver (needs the .NET 8 SDK; `DOTNET_ROOT` must point at it if it is not installed system-wide):
 ```
 dotnet build tools/bartender/cli

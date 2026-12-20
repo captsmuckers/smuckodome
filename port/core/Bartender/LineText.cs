@@ -111,8 +111,8 @@ namespace SmuckoDome.Core.Bartender
         static List<string> WordsOf(string s) => new List<string>(Normalize(s).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
 
         /// <summary>One of her own recent lines said again (2026-12-20 PC take 2: line 13 was line 11 word for word, "A Swamp
-        /// Juice, then." opened three lines, and a tail came back): the same words, the same first three words, or any five
-        /// words in a row the same. Returns the line it copies, or null.</summary>
+        /// Juice, then." opened three lines, and a tail came back): the same words, the same first three words, or any four
+        /// words in a row the same (<see cref="SharesPhrase"/>). Returns the line it copies, or null.</summary>
         public static string? CopiesOwn(string say, IEnumerable<string> own)
         {
             var a = WordsOf(say);
@@ -127,14 +127,138 @@ namespace SmuckoDome.Core.Bartender
                     return line;
                 if (a.Count >= 3 && b.Count >= 3 && a[0] == b[0] && a[1] == b[1] && a[2] == b[2])
                     return line;
-                var grams = new HashSet<string>();
-                for (int i = 0; i + 5 <= b.Count; i++)
-                    grams.Add(string.Join(" ", b.GetRange(i, 5)));
-                for (int i = 0; i + 5 <= a.Count; i++)
-                    if (grams.Contains(string.Join(" ", a.GetRange(i, 5))))
+            }
+            // (2026-12-20 PC take 4: "You're welcome for the memory of your last ..." twice: any 4 words in a row with a real
+            // word among them, anywhere in the line, not only at the start)
+            return SharesPhrase(say, own, PhraseWords);
+        }
+
+        /// <summary>The phrase length <see cref="CopiesOwn"/> checks (her last 6 lines); the brain also checks
+        /// <see cref="LongPhraseWords"/> over a longer stretch (<see cref="BartenderBrain.PhraseLinesChecked"/>).</summary>
+        public const int PhraseWords = 4, LongPhraseWords = 5;
+
+        static readonly HashSet<string> SmallWords = new HashSet<string>
+        {
+            "the", "a", "an", "and", "or", "but", "so", "of", "to", "in", "on", "at", "for", "with", "it", "its", "is", "was",
+            "be", "are", "you", "your", "youre", "youll", "youd", "youve", "i", "im", "id", "ill", "ive", "me", "my", "we", "us",
+            "he", "she", "they", "them", "that", "thats", "this", "what", "if", "do", "dont", "not", "no", "n", "drink", "have",
+            "has", "had", "just", "then", "than", "too", "can", "cant", "will", "would", "could", "up", "out", "one", "all",
+            "there", "here", "like", "get", "got", "as", "by", "from", "about", "into", "more", "some", "any", "now", "darling",
+        };
+
+        static List<string> ShapeWords(string s) =>
+            new List<string>(Shape(s).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+
+        /// <summary>One of <paramref name="lines"/> sharing <paramref name="n"/> words in a row with <paramref name="say"/>
+        /// (anywhere; drinks and numbers count as one slot each, so "Hot Sauce Shot" vs "Suds" doesn't hide a copy), at least
+        /// one of them a real word (not "you", "the", "drink"...), or null.</summary>
+        public static string? SharesPhrase(string say, IEnumerable<string> lines, int n)
+        {
+            var a = ShapeWords(say);
+            if (a.Count < n)
+                return null;
+            var mine = new HashSet<string>();
+            for (int i = 0; i + n <= a.Count; i++)
+            {
+                bool real = false;
+                for (int k = i; k < i + n; k++)
+                    real |= !SmallWords.Contains(a[k]);
+                if (real)
+                    mine.Add(string.Join(" ", a.GetRange(i, n)));
+            }
+            if (mine.Count == 0)
+                return null;
+            foreach (var line in lines)
+            {
+                var b = ShapeWords(line);
+                for (int i = 0; i + n <= b.Count; i++)
+                    if (mine.Contains(string.Join(" ", b.GetRange(i, n))))
                         return line;
             }
             return null;
+        }
+
+        static readonly HashSet<string> Interjections = new HashSet<string>
+        {
+            "mm", "mmm", "mmmm", "hm", "hmm", "hmmm", "oh", "ooh", "ah", "ahh", "aah", "well", "ugh", "tsk", "huh", "ha", "hah", "heh", "oho", "aw", "aww",
+        };
+
+        static readonly HashSet<string> Connectives = new HashSet<string> { "so", "and", "but", "now", "then", "yes", "yeah", "no", "oh" };
+
+        static string CanonInterjection(string w) =>
+            w.StartsWith("mm", StringComparison.Ordinal) ? "mm" : w.StartsWith("hm", StringComparison.Ordinal) ? "hm"
+            : w.StartsWith("ah", StringComparison.Ordinal) || w == "aah" ? "ah" : w.StartsWith("aw", StringComparison.Ordinal) ? "aw"
+            : w == "ooh" ? "oh" : w;
+
+        /// <summary>
+        /// How a line opens (2026-12-20 PC take 4: "Mm." opened three replies in a row, "You're still ..." twice, "You're
+        /// right. I'm ..." twice). A drink named first is skipped (every pour names it); a leading interjection ("Mm.", "Oh.",
+        /// "Hm.") is the opener by itself; otherwise the first two words after a connective ("So you're still" = "you're
+        /// still"). "" for an empty line.
+        /// </summary>
+        public static string OpenerOf(string say)
+        {
+            var w = ShapeWords(say);
+            int i = 0;
+            while (i < w.Count && (w[i] == "drink" || w[i] == "n"))
+                i++;
+            if (i < w.Count && Interjections.Contains(w[i]))
+                return CanonInterjection(w[i]);
+            while (i < w.Count && Connectives.Contains(w[i]))
+                i++;
+            if (i >= w.Count)
+                return "";
+            return i + 1 < w.Count ? w[i] + " " + w[i + 1] : w[i];
+        }
+
+        /// <summary>Lines back an opener may not come again (<see cref="SameOpener"/>).</summary>
+        public const int OpenerWindow = 4;
+
+        /// <summary>The recent line (of the last <see cref="OpenerWindow"/>) that opens the same way as <paramref name="say"/>, or null.</summary>
+        public static string? SameOpener(string say, IReadOnlyList<string> own)
+        {
+            string o = OpenerOf(say);
+            if (o == "")
+                return null;
+            for (int i = own.Count - 1; i >= 0 && i >= own.Count - OpenerWindow; i--)
+                if (OpenerOf(own[i]) == o)
+                    return own[i];
+            return null;
+        }
+
+        static readonly Regex LeadingInterjection = new Regex(@"^\s*(m{1,2}h?m*|h+m+|oh+|o+h|ah+|aah|well|ugh|tsk|huh|ha+h?|heh|oho|aw+)\b[.,!?…\s-]*", RegexOptions.IgnoreCase);
+
+        /// <summary>The line without its leading interjection ("Mm. You can't afford it." -> "You can't afford it."), or the
+        /// line unchanged when there's none or too little would be left (under 3 words).</summary>
+        public static string StripInterjection(string say)
+        {
+            var m = LeadingInterjection.Match(say);
+            if (!m.Success || m.Length == 0)
+                return say;
+            string rest = say.Substring(m.Length).Trim();
+            if (TooShort(rest))
+                return say;
+            return char.ToUpperInvariant(rest[0]) + rest.Substring(1);
+        }
+
+        static readonly Regex ConcessionStart = new Regex(
+            @"^\W*(you'?re (absolutely |so |quite )?right|you are (absolutely |so |quite )?right|you'?re not wrong|you are not wrong|fair (enough|point)|guilty( as charged)?|true\b|that'?s (true|fair)|i know\b|i'?m sorry|i am sorry|sorry\b|my bad|you got me|point taken|noted\b|i admit|i'?ll (do|try) better|maybe you'?re right|perhaps you'?re right)",
+            RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// A line that gives in to an insult instead of coming back at it (2026-12-20 PC take 4: "You're right. I'm lousy." /
+        /// "You're right. I'm slow."): it opens agreeing or apologising ("You're right", "Fair enough", "Sorry"), or she calls
+        /// herself what they called her ("I'm slow", "I am lousy").
+        /// </summary>
+        public static bool Concedes(string say, string heard)
+        {
+            string s = say.Replace('’', '\'');
+            if (ConcessionStart.IsMatch(s))
+                return true;
+            foreach (var w in ScriptedBartender.InsultWords(heard))
+                if (Regex.IsMatch(s, @"\b(i'?m|i am|i was|i've been|i have been)\s+(so\s+|really\s+|a\s+|an\s+|such\s+an?\s+|kind of\s+)?" + Regex.Escape(w) + @"\b(?=\s*([.,;:!?]|$|and\b|but\b|tonight\b|today\b))", RegexOptions.IgnoreCase))
+                    return true;
+            return false;
         }
 
         static readonly string[] NumberWords =
