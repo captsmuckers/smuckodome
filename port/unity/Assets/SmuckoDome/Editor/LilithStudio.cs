@@ -16,13 +16,17 @@ namespace SmuckoDome.Editor
     /// </summary>
     public static class LilithStudio
     {
-        /// <summary>A contact sheet of the bar kit's pieces (Resources/Models/bar), each seen from its front (-Z) at three
-        /// quarters, to check the conversion and which way each piece faces: DIR/bar_&lt;name&gt;.png.</summary>
+        /// <summary>A contact sheet of the bar kit's pieces (Resources/Models/bar; <c>--group=G</c> for another group, e.g. casino
+        /// or kart), each seen from its front (-Z) at three quarters, to check the conversion and which way each piece faces:
+        /// DIR/&lt;group&gt;_&lt;name&gt;.png.</summary>
         public static void BarSheet()
         {
-            string outDir = ".";
+            string outDir = ".", group = "bar";
             foreach (var a in Environment.GetCommandLineArgs())
+            {
                 if (a.StartsWith("--out=", StringComparison.Ordinal)) outDir = a.Substring(6);
+                if (a.StartsWith("--group=", StringComparison.Ordinal)) group = a.Substring(8);
+            }
             Directory.CreateDirectory(outDir);
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
@@ -33,7 +37,7 @@ namespace SmuckoDome.Editor
             var cam = new GameObject("cam").AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.2f, 0.22f, 0.25f);
-            foreach (var p in Resources.LoadAll<GameObject>("Models/bar"))
+            foreach (var p in Resources.LoadAll<GameObject>("Models/" + group))
             {
                 var g = UnityEngine.Object.Instantiate(p);
                 var rs = g.GetComponentsInChildren<Renderer>();
@@ -51,7 +55,7 @@ namespace SmuckoDome.Editor
                 RenderTexture.active = rt;
                 var tex = new Texture2D(512, 512, TextureFormat.RGB24, false);
                 tex.ReadPixels(new Rect(0, 0, 512, 512), 0, 0);
-                File.WriteAllBytes(Path.Combine(outDir, "bar_" + p.name + ".png"), tex.EncodeToPNG());
+                File.WriteAllBytes(Path.Combine(outDir, group + "_" + p.name + ".png"), tex.EncodeToPNG());
                 RenderTexture.active = null;
                 cam.targetTexture = null;
                 UnityEngine.Object.DestroyImmediate(rt);

@@ -150,14 +150,24 @@ namespace SmuckoDome.App.Lobby
         // ------------------------------------------------------------------ build (every peer)
 
         /// <summary>roulette.gd:267-302 build: the table (solid), its brass edge and felt squares, the four consoles.</summary>
+        /// <summary>The betting table's body model (ThirdPartySetup.Props: "Roulette Table" by Notto, CC BY 4.0).</summary>
+        public const string TableModel = "casino/roulette_table";
+
         public override void Build()
         {
             var tc = L.At(new Vec3(CasinoRoom.RouTable.X, 0, CasinoRoom.RouTable.Z));
             var rs = CasinoRoom.RouSize;
-            Bld.Box(Root, new Vec3(rs.X, Top - 0.04f, rs.Y), tc + new Vec3(0, (Top - 0.04f) * 0.5f, 0), CasinoRoom.Panel);
+            var body = Bld.Box(Root, new Vec3(rs.X, Top - 0.04f, rs.Y), tc + new Vec3(0, (Top - 0.04f) * 0.5f, 0), CasinoRoom.Panel);
             if (Bld.Draws)
             {
-                Bld.Box(Root, new Vec3(rs.X + 0.12f, 0.04f, rs.Y + 0.12f), tc + new Vec3(0, Top - 0.02f, 0), CasinoRoom.Brass, default, false);
+                // the table's body: the model (Assets/ThirdParty, casino/roulette_table: its rail, top and legs; its own
+                // 37-number layout and wheel are left out, the game's felt and squares below are the table's info) stretched
+                // over the box, the felt's squares on top as before; else the box and a brass rim
+                var model = Bld.Model(Root, TableModel, tc, new Vec3(rs.X + 0.3f, Top - 0.01f, rs.Y + 0.3f), 0.0, true);
+                if (model != null)
+                    body.GetComponent<UnityEngine.Renderer>().enabled = false;
+                else
+                    Bld.Box(Root, new Vec3(rs.X + 0.12f, 0.04f, rs.Y + 0.12f), tc + new Vec3(0, Top - 0.02f, 0), CasinoRoom.Brass, default, false);
                 Bld.Box(Root, new Vec3(rs.X - 0.1f, 0.02f, rs.Y - 0.1f), tc + new Vec3(0, Top + 0.005f, 0), CasinoRoom.Felt, default, false);
                 var sqs = new List<string>();
                 for (int k = 0; k < R.N; k++)

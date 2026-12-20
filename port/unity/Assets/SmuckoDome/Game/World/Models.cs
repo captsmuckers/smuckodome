@@ -75,6 +75,22 @@ namespace SmuckoDome.Game.World
             return holder;
         }
 
+        /// <summary>models.gd size_of: the model's own size (its renderers' bounds, unscaled), or zero when not installed.</summary>
+        public static Vector3 SizeOf(string name)
+        {
+            var prefab = Load(name);
+            if (prefab == null)
+                return Vector3.zero;
+            if (!_bounds.TryGetValue(name, out var b))
+            {
+                var n = Object.Instantiate(prefab);
+                _bounds[name] = b = LocalBounds(n);
+                n.SetActive(false);
+                Object.Destroy(n);
+            }
+            return b.size;
+        }
+
         /// <summary>The renderers' bounds of a fresh instance (at the origin, unrotated, its own scale).</summary>
         static Bounds LocalBounds(GameObject n)
         {

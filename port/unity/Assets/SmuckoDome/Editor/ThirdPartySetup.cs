@@ -15,6 +15,9 @@ namespace SmuckoDome.Editor
     /// materials converted to URP Lit in place (ThirdPartySetup.Lilith.cs). Game/Entities/Lilith.cs loads it.</item>
     /// <item>Bar Pub Tavern Kit by Brick Project Studio (Asset Store): its materials converted to URP Lit in place and
     /// <c>Resources/Models/bar/*.prefab</c> (ThirdPartySetup.BarKit.cs), EARL'S rebuilt from them.</item>
+    /// <item>Import pass 1 (2026-12-19): first the free / owned sources are copied in from the downloads folder and the Asset
+    /// Store cache (ThirdPartySetup.Fetch.cs), then the jukebox, pool table, dartboard, blackjack and roulette tables and
+    /// the kart are made (ThirdPartySetup.Props.cs).</item>
     /// </list>
     /// </summary>
     public static partial class ThirdPartySetup
@@ -25,11 +28,13 @@ namespace SmuckoDome.Editor
         [MenuItem("SmuckoDome/Wire third-party packs")]
         public static void Run()
         {
+            Fetch();
             Adopt();
             Avatar();
             Lilith();
             Mixamo();
             BarKit();
+            Props();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }

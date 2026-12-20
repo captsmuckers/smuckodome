@@ -18,7 +18,9 @@ namespace SmuckoDome.Game.Entities
     /// steering toward the stick (bots) or car-style with the raw stick (people), throttle to top speed, side grip, the
     /// boost on {jump}, crash ejections. A mode can drive a vehicle itself (ModeBase.VehicleStep: Bumper's yoga balls);
     /// "true" skips the preset drive. Clients get a puppet that follows snapshots (net_flags 1 = has a driver).
-    /// Not yet (P4-S-VEH-05): the model looks and tyres, crash sounds and the engine loop.
+    /// Data "model" (vehicle.gd:190-217 _use_model): an art model over the shapes when it is installed (World/Models,
+    /// Assets/ThirdParty; the kart's go-kart), its wheels turning and its riders on its seat (<see cref="VehicleLook"/>). Not yet (P4-S-VEH-05): the
+    /// Kenney default looks and tyres, crash sounds and the engine loop.
     /// </summary>
     public sealed class VehicleBody : EntityBase, IVehicle
     {
@@ -89,10 +91,66 @@ namespace SmuckoDome.Game.Entities
             if (d.TryGetValue("color", out var col) && col != null && parts.Count > 0)
                 ((GdDict<string, object?>)parts[0]!)["color"] = col;
             Radius = PropBody.BuildParts(transform, parts, mat);
+            if (!(d.TryGetValue("plain", out var pl) && pl is bool plb && plb))
+                UseModel(d);
             // vehicle.gd:266-267: "deco" parts (drawing peers only, no collision; mower flags and decks)
             if (d.TryGetValue("deco", out var deco) && deco is System.Collections.IList dl && !Application.isBatchMode)
                 PropBody.BuildParts(transform, dl, null);
             Meta["is_vehicle"] = true;
+        }
+
+        /// <summary>vehicle.gd:190-217 _use_model, for data "model" (the kart mode's "car/gokart"): the model fitted over the
+        /// parts' shapes (bottom-centre on their bottom); "model_len" keeps its proportions at that length, "model_yaw" turns
+        /// it. The shapes stop drawing (they still collide). Prefab conventions (Assets/ThirdParty/README.md): renderers named
+        /// "tint*" take the vehicle's colour; children "wheel_fl / fr / rl / rr" (pivots at the wheel centres) spin, the
+        /// front ones steer; a child "seat" is where a seated rider's centre is drawn (VehicleLook). Nothing happens without the model, or where nothing draws.</summary>
+        void UseModel(GdDict<string, object?> d)
+        {
+            if (!(d.TryGetValue("model", out var mv) && mv is string mn) || !SmuckoDome.Game.World.Build.Draws || SmuckoDome.Game.World.Models.Load(mn) == null)
+                return;
+            var rs = GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0)
+                return;
+            var pos = transform.position;
+            var rot = transform.rotation;
+            transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            var b = rs[0].bounds;
+            foreach (var r in rs)
+                b.Encapsulate(r.bounds);
+            transform.SetPositionAndRotation(pos, rot);
+            double yaw = 0.0;
+            var fit = b.size;
+            bool uniform = GdVar.Float(d.TryGetValue("model_len", out var ml) ? ml : 0.0) > 0.0;
+            if (d.TryGetValue("model_yaw", out var my) && my != null)
+                yaw = GdVar.Float(my);
+            if (uniform)
+            {
+                var sz = SmuckoDome.Game.World.Models.SizeOf(mn);
+                float len = (float)GdVar.Float(ml);
+                fit = sz.x >= sz.z ? new Vector3(len, 0, 0) : new Vector3(0, 0, len);
+            }
+            else if (System.Math.Abs(yaw % 180.0) > 45.0)
+                fit = new Vector3(fit.z, fit.y, fit.x);
+            var m = SmuckoDome.Game.World.Models.Place(transform, mn, new Vector3(b.center.x, b.min.y, b.center.z),
+                SmuckoDome.Game.World.Build.EulerDeg(new Vec3(0, (float)yaw, 0)), fit, !uniform);
+            if (m == null)
+                return;
+            foreach (var r in rs)
+                r.enabled = false;
+            if (d.TryGetValue("color", out var cv) && cv is System.Collections.IList cl && cl.Count >= 3)
+            {
+                var col = new Color((float)GdVar.Float(cl[0]), (float)GdVar.Float(cl[1]), (float)GdVar.Float(cl[2]));
+                var mpb = new MaterialPropertyBlock();
+                foreach (var r in m.GetComponentsInChildren<Renderer>(true))
+                    if (r.name.StartsWith("tint", System.StringComparison.Ordinal))
+                    {
+                        r.GetPropertyBlock(mpb);
+                        mpb.SetColor("_BaseColor", col);
+                        mpb.SetColor("_Color", col);
+                        r.SetPropertyBlock(mpb);
+                    }
+            }
+            VehicleLook.Attach(m, this);
         }
 
         // ------------------------------------------------------------------ riders (vehicle.gd:292-368)

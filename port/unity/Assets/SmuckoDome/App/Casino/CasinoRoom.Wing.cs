@@ -123,8 +123,9 @@ namespace SmuckoDome.App.Lobby
                 }
             var db = new Vec3(L.WingLo.X + 0.05f, 1.75f, (Hilo.Z + Keno.Z) * 0.5f);
             var dcol = new[] { new Rgba(0.1f, 0.1f, 0.1f), new Rgba(0.85f, 0.15f, 0.15f), new Rgba(0.95f, 0.9f, 0.8f), new Rgba(0.15f, 0.6f, 0.25f) };
-            for (int k = 0; k < 4; k++)
-                VCyl(m, 0.32f - k * 0.075f, 0.03f + k * 0.004f, C + db + new Vec3(0.02f + k * 0.004f, 0, 0), dcol[k], new Vec3(0, 0, 90));
+            if (!WingDartboard(m, db))   // (CasinoRoom.Billiards.cs: the real board when installed)
+                for (int k = 0; k < 4; k++)
+                    VCyl(m, 0.32f - k * 0.075f, 0.03f + k * 0.004f, C + db + new Vec3(0.02f + k * 0.004f, 0, 0), dcol[k], new Vec3(0, 0, 90));
             foreach (var pl in new[] { new Vec3(L.WingLo.X + 0.5f, 0, L.WingHi.Y - 0.5f), new Vec3(L.WingHi.X - 0.5f, 0, L.WingHi.Y - 0.5f),
                          new Vec3(L.WingLo.X + 0.5f, 0, L.WingLo.Y + 0.6f), new Vec3(L.WingHi.X - 0.5f, 0, L.WingLo.Y + 0.6f) })
                 Bld.Model(m, "furniture/pottedPlant", C + pl, new Vec3(0, 1.3f, 0));

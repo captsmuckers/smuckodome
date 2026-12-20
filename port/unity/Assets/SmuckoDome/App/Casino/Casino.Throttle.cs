@@ -208,7 +208,7 @@ namespace SmuckoDome.App.Lobby
         {
             new Casino.BuildStep("room", () => Room(m)),
             new Casino.BuildStep("stairs", () => Stairs(m)),
-            new Casino.BuildStep("bar", () => { BuildBar(m); BarLights(m); }),
+            new Casino.BuildStep("bar", () => { BuildBar(m); PoolCorner(m); BarLights(m); }),
             new Casino.BuildStep("slots", () => Slots(m)),
             new Casino.BuildStep("roulette", () => Roulette(m)),
             new Casino.BuildStep("corners", () => Corners(m)),

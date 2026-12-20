@@ -95,3 +95,35 @@ from them (App/Casino/CasinoRoom.BarKit.cs) over its own colliding boxes, and th
 - **Demo** (`--lilith-demo=DIR`, a `--host --mode=lobby` run): plays the pre-rendered set in DIR (`demo.json` + wavs +
   cues). DIR is copied at start into `Assets/ThirdParty/LilithDemo/` (editor) or the build's
   `StreamingAssets/lilith_demo/`; both are git-ignored. Never commit the demo audio.
+
+## Import pass 1 (2026-12-19): props for LILITH'S, the casino tables, the kart
+
+`ThirdPartySetup.Run` now starts by copying the sources in itself (`ThirdPartySetup.Fetch.cs`), so a fresh machine needs
+no editor import dialogs and nothing outside this folder changes:
+
+- from the downloads folder (`SMUCKO_PC_RUN`, default `~/Projects/smuckodome-shots/pc_run`, its `assets/` and `assets2/`):
+  the Sketchfab / Poly Haven zips unpacked as they are into `Sketchfab/<name>/` and `PolyHaven/dartboard/` (glTF,
+  imported by glTFast);
+- from the Asset Store cache (`SMUCKO_ASSET_STORE`, default the editor's own, e.g. `~/.local/share/unity3d/Asset Store-5.x`)
+  and the downloads folder's `.unitypackage` files: only the listed files are read straight out of the package (models,
+  materials, textures, prefabs, with their .meta), into `KartingMicrogame/` and `DinerInterior/`. No scripts, scenes or
+  project settings, so Packages/ and ProjectSettings/ stay as they are (still check `git status`).
+
+A source already copied (its folder exists) or not on the machine is skipped. Then `ThirdPartySetup.Props.cs` writes:
+
+| Model | From | Used by |
+|---|---|---|
+| `bar/jukebox` | 1950s Diner Interior (Atlas Kits, Fab): the "Starlane" jukebox, converted to URP Lit | THE LOUNGE's jukebox (its NEXT SONG button and play zone as before) |
+| `bar/pool_table`, `bar/pool_lamp` | "Pool Table Traditional" by fizyman (Sketchfab, CC BY 4.0): the table with its balls and cues; its lamp on its own. Opaque URP Lit (the source is alpha-blended with transmission) | LILITH'S pool corner, south of the bar (CasinoRoom.Billiards.cs; set dressing; its collider is made on every peer) |
+| `bar/dartboard` | Poly Haven "Dartboard" (CC0) | the east wall by the pool table; the Rec Room's west wall (in place of the code-made rings) |
+| `casino/blackjack_table` | "Blackjack Table" by Ravi Jangid (Sketchfab, CC BY 4.0) | Grandma's table, stretched to the consoles' arc (BlackjackTable.TableFit) |
+| `casino/roulette_table` | "Roulette Table" by Notto (Sketchfab, CC BY 4.0): the body only (its 37-number layout and wheel don't match the game's 19-pocket roulette), brass and dark wood in URP Lit | the betting table's body under the game's own felt and squares |
+| `car/gokart` | Unity's Karting Microgame (Asset Store): the classic kart's body and wheels | every kart in Kart (the kart data's `"model"`; VehicleBody.UseModel) |
+
+Vehicle model conventions (Game/Entities/VehicleLook.cs): renderers named `tint*` take the vehicle's colour, children
+`wheel_fl / fr / rl / rr` (pivots at the wheel centres) roll and the front ones steer, a child `seat` marks where a
+seated rider's centre is drawn. Generated materials go to `Generated/`. Without any of these the game draws its old
+shapes (the pool table: a plain code-made table, no dartboard by it). The CC BY credits ship with the code
+(`SmuckoDome/Resources/Credits/models_thirdparty.txt`, on the Credits page under MODELS (CC BY)).
+
+Contact sheet of the props (needs a display, e.g. Xvfb): `LilithStudio.BarSheet -- --out=DIR --group=bar|casino|car`.

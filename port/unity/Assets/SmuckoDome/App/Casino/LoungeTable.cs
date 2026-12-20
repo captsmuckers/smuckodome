@@ -28,6 +28,9 @@ namespace SmuckoDome.App.Lobby
         public const string Tid = "lounge";
         public override string Id => Tid;
         public static readonly Vec3 Juke = new Vec3(14.62f, 0, 9.85f);
+        /// <summary>The jukebox model (ThirdPartySetup.Props) and its height.</summary>
+        public const string JukeModel = "bar/jukebox";
+        const float JukeH = 1.6f;
         public const float SnugN = -6.25f, SnugS = -3.75f, SnugX = 13.65f;
 
         /// <summary>A seat's floor point (room space) and where standing up puts you (from it).</summary>
@@ -149,8 +152,12 @@ namespace SmuckoDome.App.Lobby
             });
             if (Bld.Draws)
             {
-                Bld.Box(Root, new Vec3(0.6f, 1.25f, 0.98f), o + new Vec3(0, 0.625f, 0), CasinoRoom.Wood, default, false);
-                var jt = CasinoRoom.Neon(Root, "JUKEBOX", o + new Vec3(-0.32f - 0.03f, 1.6f, 0), 40, new Rgba(1.0f, 0.85f, 0.4f), -90f);   // (lounge.gd:185-186)
+                // the jukebox: the model (Assets/ThirdParty, bar/jukebox: the diner kit's Wurlitzer-style Starlane) facing the
+                // room, its front just behind the NEXT button; else the code-made cabinet
+                bool real = Bld.Model(Root, JukeModel, o + new Vec3(0.04f, 0, 0), new Vec3(0, JukeH, 0), CasinoRoom.KitFaceCustomers) != null;
+                if (!real)
+                    Bld.Box(Root, new Vec3(0.6f, 1.25f, 0.98f), o + new Vec3(0, 0.625f, 0), CasinoRoom.Wood, default, false);
+                var jt = CasinoRoom.Neon(Root, "JUKEBOX", o + new Vec3(-0.32f - 0.03f, real ? JukeH + 0.12f : 1.6f, 0), 40, new Rgba(1.0f, 0.85f, 0.4f), -90f);   // (lounge.gd:185-186)
                 if (SmuckoDome.Game.World.WorldText.Of(jt) is SmuckoDome.Game.World.WorldText jw)
                     jw.PixelSize = 0.0045;
             }

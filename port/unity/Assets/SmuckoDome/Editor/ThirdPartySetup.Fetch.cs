@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Text;
+using System.Text.RegularExpressions;
+using UnityEditor;
+using UnityEngine;
+
+namespace SmuckoDome.Editor
+{
+    /// <summary>
+    /// Import pass 1 (2026-12-19), the copy-in step: the free / owned packs the props below need, copied straight from where
+    /// they sit on a machine into Assets/ThirdParty (git-ignored), so a fresh checkout reproduces the setup with one
+    /// <c>ThirdPartySetup.Run</c> and no editor import dialogs:
+    /// <list type="bullet">
+    /// <item>the downloads folder (<c>SMUCKO_PC_RUN</c>, default ~/Projects/smuckodome-shots/pc_run; its assets/ and assets2/):
+    /// the Sketchfab / Poly Haven zips are unpacked as they are (glTF + textures + licence; glTFast imports them);</item>
+    /// <item>the Asset Store cache (<c>SMUCKO_ASSET_STORE</c>, default the editor's own: ~/.local/share/unity3d/Asset Store-5.x,
+    /// %APPDATA%/Unity/Asset Store-5.x, ~/Library/Unity/Asset Store-5.x) and the downloads folder's .unitypackage files: only
+    /// the listed model / material / texture / prefab files are taken out of the package (with their .meta, so GUIDs and the
+    /// pack's own prefabs hold). No scripts, scenes or project settings come in, so nothing outside Assets/ThirdParty changes.</item>
+    /// </list>
+    /// A source already copied (its folder exists) or missing on this machine is skipped.
+    /// </summary>
+    public static partial class ThirdPartySetup
+    {
+        /// <summary>Zips from the downloads folder: (file name, folder under Assets/ThirdParty).</summary>
+        static readonly (string zip, string dest)[] Zips =
+        {
+            ("blackjack_table.zip", "Sketchfab/blackjack_table"),
+            ("roulette_table.zip", "Sketchfab/roulette_table"),
+            ("pool_table_traditional.zip", "Sketchfab/pool_table_traditional"),
+            ("dartboard_4k.gltf.zip", "PolyHaven/dartboard"),
+        };
+
+        /// <summary>Unity packages: (file name, the paths to take (regex on the package path), the package folder, its folder
+        /// under Assets/ThirdParty).</summary>
+        static readonly (string pkg, string take, string from, string dest)[] Packages =
+        {
+            ("Karting Microgame 3D Sample Project.unitypackage", @"^Assets/Karting/Art/(Models|Materials)/Kart_Classic/", "Assets/Karting/", "KartingMicrogame"),
+            ("f14_dinerinterior_v110.unitypackage", @"^Assets/AtlasKits/DinerInterior/(Models|Materials|Textures|Prefabs)/[^/]*(Jukebox|Glass_Clear)", "Assets/AtlasKits/DinerInterior/", "DinerInterior"),
+        };
+
+        static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+        static string PcRun => Environment.GetEnvironmentVariable("SMUCKO_PC_RUN") is string s && s != ""
+            ? s : Path.Combine(Home, "Projects", "smuckodome-shots", "pc_run");
+
+        static string StoreCache
+        {
+            get
+            {
+                if (Environment.GetEnvironmentVariable("SMUCKO_ASSET_STORE") is string s && s != "")
+                    return s;
+                if (Application.platform == RuntimePlatform.WindowsEditor)
+                    return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Unity", "Asset Store-5.x");
+                if (Application.platform == RuntimePlatform.OSXEditor)
+                    return Path.Combine(Home, "Library", "Unity", "Asset Store-5.x");
+                return Path.Combine(Home, ".local", "share", "unity3d", "Asset Store-5.x");
+            }
+        }
+
+        /// <summary>The first file called name under the downloads folder or the store cache (any depth), or null.</summary>
+        static string? FindSource(string name)
+        {
+            foreach (var dir in new[] { PcRun, StoreCache })
+            {
+                if (!Directory.Exists(dir))
+                    continue;
+                foreach (var f in Directory.EnumerateFiles(dir, name, SearchOption.AllDirectories))
+                    return f;
+            }
+            return null;
+        }
+
+        [MenuItem("SmuckoDome/Copy in third-party sources")]
+        public static void Fetch()
+        {
+            string root = Path.GetFullPath(Root);
+            int n = 0;
+            foreach (var (zip, dest) in Zips)
+            {
+                var to = Path.Combine(root, dest);
+                if (Directory.Exists(to))
+                    continue;
+                var src = FindSource(zip);
+                if (src == null)
+                {
+                    Debug.Log("ThirdPartySetup: no " + zip + " on this machine (" + PcRun + ")");
+                    continue;
+                }
+                ZipFile.ExtractToDirectory(src, to);
+                Debug.Log("ThirdPartySetup: " + src + " -> " + to);
+                n++;
+            }
+            foreach (var (pkg, take, from, dest) in Packages)
+            {
+                var to = Path.Combine(root, dest);
+                if (Directory.Exists(to))
+                    continue;
+                var src = FindSource(pkg);
+                if (src == null)
+                {
+                    Debug.Log("ThirdPartySetup: no " + pkg + " on this machine (" + PcRun + ", " + StoreCache + ")");
+                    continue;
+                }
+                int k = UnpackPackage(src, new Regex(take), from, to);
+                Debug.Log("ThirdPartySetup: " + src + " -> " + to + " (" + k + " files)");
+                n++;
+            }
+            if (n > 0)
+                AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        /// <summary>Copies the files of a .unitypackage (a gzipped tar of &lt;guid&gt;/{asset, asset.meta, pathname}) whose path
+        /// matches take, from the package folder from to the folder to (their .meta files too). Two passes over the stream:
+        /// the paths first, then the wanted files, so big packs never sit in memory.</summary>
+        static int UnpackPackage(string pkg, Regex take, string from, string to)
+        {
+            var want = new Dictionary<string, string>();
+            foreach (var (name, data) in TarEntries(pkg, n => n.EndsWith("/pathname", StringComparison.Ordinal)))
+            {
+                var path = Encoding.UTF8.GetString(data).Split('\n')[0].Trim();
+                if (take.IsMatch(path) && path.StartsWith(from, StringComparison.Ordinal))
+                    want[name.Substring(0, name.IndexOf('/'))] = path.Substring(from.Length);
+            }
+            int k = 0;
+            foreach (var (name, data) in TarEntries(pkg, n => want.ContainsKey(n.Split('/')[0]) && (n.EndsWith("/asset", StringComparison.Ordinal) || n.EndsWith("/asset.meta", StringComparison.Ordinal))))
+            {
+                var rel = want[name.Split('/')[0]];
+                var dst = Path.Combine(to, rel) + (name.EndsWith(".meta", StringComparison.Ordinal) ? ".meta" : "");
+                Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                File.WriteAllBytes(dst, data);
+                if (!name.EndsWith(".meta", StringComparison.Ordinal))
+                    k++;
+            }
+            // (folders come as guid entries with a .meta and no asset; their metas are optional, Unity makes new ones)
+            return k;
+        }
+
+        /// <summary>The regular files of a .tar.gz whose name (without a leading "./") passes keep, with their bytes.</summary>
+        static IEnumerable<(string name, byte[] data)> TarEntries(string path, Func<string, bool> keep)
+        {
+            using var fs = File.OpenRead(path);
+            using var gz = new GZipStream(fs, CompressionMode.Decompress);
+            var head = new byte[512];
+            string? longName = null;
+            while (true)
+            {
+                if (!ReadFull(gz, head, 512))
+                    yield break;
+                bool empty = true;
+                for (int i = 0; i < 512 && empty; i++)
+                    empty = head[i] == 0;
+                if (empty)
+                    yield break;
+                string name = longName ?? Field(head, 0, 100);
+                longName = null;
+                string prefix = Field(head, 345, 155);
+                if (prefix != "" && Encoding.ASCII.GetString(head, 257, 5) == "ustar")
+                    name = prefix + "/" + name;
+                long size = Convert.ToInt64(Field(head, 124, 12).Trim() is string sz && sz != "" ? sz : "0", 8);
+                char type = (char)head[156];
+                long padded = (size + 511) / 512 * 512;
+                if (name.StartsWith("./", StringComparison.Ordinal))
+                    name = name.Substring(2);
+                if (type == 'L')   // (GNU long name: the next entry's name)
+                {
+                    var ln = new byte[padded];
+                    ReadFull(gz, ln, (int)padded);
+                    longName = Encoding.UTF8.GetString(ln, 0, (int)size).TrimEnd('\0');
+                    continue;
+                }
+                if ((type == '0' || type == '\0') && keep(name))
+                {
+                    var data = new byte[size];
+                    ReadFull(gz, data, (int)size);
+                    Skip(gz, padded - size);
+                    yield return (name, data);
+                }
+                else
+                    Skip(gz, padded);
+            }
+        }
+
+        static string Field(byte[] b, int at, int len)
+        {
+            int end = at;
+            while (end < at + len && b[end] != 0)
+                end++;
+            return Encoding.UTF8.GetString(b, at, end - at);
+        }
+
+        static bool ReadFull(Stream s, byte[] buf, int n)
+        {
+            int got = 0;
+            while (got < n)
+            {
+                int r = s.Read(buf, got, n - got);
+                if (r <= 0)
+                    return false;
+                got += r;
+            }
+            return true;
+        }
+
+        static void Skip(Stream s, long n)
+        {
+            var buf = new byte[81920];
+            while (n > 0)
+            {
+                int r = s.Read(buf, 0, (int)Math.Min(buf.Length, n));
+                if (r <= 0)
+                    return;
+                n -= r;
+            }
+        }
+    }
+}

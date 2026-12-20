@@ -35,6 +35,11 @@ namespace SmuckoDome.Tests.PlayMode
             var other = Texts(page, "other");
             Assert.AreEqual(CreditsText.OtherLines(files), other);
             Assert.AreEqual("Sounds and music: Kenney (www.kenney.nl), Creative Commons Zero (CC0).", other[0]);
+            // the Unity build's own CC BY models (Resources/Credits/models_thirdparty.txt), after Godot's
+            var models = Texts(page, "model");
+            CollectionAssert.IsSubsetOf(new[] { "\"Blackjack Table\" Ravi Jangid", "\"Roulette Table\" Notto", "\"Pool Table Traditional\" fizyman" }, models);
+            StringAssert.StartsWith("\"Pool Table Traditional\" fizyman", models[models.Count - 1]);
+            CollectionAssert.Contains(other, "Dartboard (LILITH'S and the Rec Room): \"Dartboard\" by Poly Haven (polyhaven.com), Creative Commons Zero (CC0).");
         }
 
         [Test]

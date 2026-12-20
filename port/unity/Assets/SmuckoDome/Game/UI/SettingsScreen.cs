@@ -778,6 +778,10 @@ namespace SmuckoDome.Game.UI
             return l;
         }
 
+        /// <summary>The Unity build's own credits file, after credits.gd FILES (a "res://models/..." path, so its CC BY block
+        /// lists under MODELS (CC BY)): Resources/Credits/models_thirdparty.txt.</summary>
+        public const string UnityModelCredits = "res://models/thirdparty/CREDITS.txt";
+
         /// <summary>credits.gd FILES as the build carries them (Resources/Credits/&lt;name&gt;, Editor/AssetSync); a missing
         /// one reads as empty. Tests can swap it.</summary>
         public static Func<List<(string Path, string? Text)>> CreditFiles = () =>
@@ -785,6 +789,8 @@ namespace SmuckoDome.Game.UI
             var o = new List<(string, string?)>();
             foreach (var f in SmuckoDome.Core.Credits.CreditsText.Files)
                 o.Add((f, Resources.Load<TextAsset>("Credits/" + SmuckoDome.Core.Credits.CreditsText.ResourceName(f))?.text));
+            // the Unity build's own models (Assets/ThirdParty; the list is SmuckoDome/Resources/Credits/models_thirdparty.txt)
+            o.Add((UnityModelCredits, Resources.Load<TextAsset>("Credits/" + SmuckoDome.Core.Credits.CreditsText.ResourceName(UnityModelCredits))?.text));
             return o;
         };
 
