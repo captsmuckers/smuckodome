@@ -91,6 +91,7 @@ namespace SmuckoDome.Game.Entities
             if (d.TryGetValue("parts", out var pv) && pv is System.Collections.IList parts && parts.Count > 0)
             {
                 Radius = BuildParts(transform, parts, mat);
+                LowerCentre(d);
                 Dress(d);
                 return;
             }
@@ -101,6 +102,27 @@ namespace SmuckoDome.Game.Entities
             Looks.Part(transform, PrimitiveType.Cube, Vector3.zero, size, pc);
             Radius = System.Math.Max(0.2, size.magnitude * 0.5);
             box.sharedMaterial = mat;
+        }
+
+        /// <summary>Port-only data "com_y": the centre of mass this far up the body's own axis (m; negative: below its
+        /// origin), set after the colliders so Unity doesn't recompute it. A low one keeps a tall glass standing when it's
+        /// bumped (2026-12-20 PC take 3: a served cocktail hit the flute still on the counter and ended upside down).</summary>
+        void LowerCentre(GdDict<string, object?> d)
+        {
+            if (d.TryGetValue("com_y", out var cy))
+                Rb.centerOfMass = new Vector3(0f, (float)GdVar.Float(cy), 0f);
+        }
+
+        /// <summary>Tilt locked (prop.gd lock_tilt, at runtime): it can slide and spin about the vertical but never tip. The
+        /// bar's served drinks stand locked until a player first picks one up (BarTable).</summary>
+        public bool TiltLocked
+        {
+            get => (Rb.constraints & (RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ)) != 0;
+            set
+            {
+                var c = Rb.constraints & ~(RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ);
+                Rb.constraints = value ? c | RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ : c;
+            }
         }
 
         /// <summary>Port-only data "model": an art model (World/Models: Assets/ThirdParty, git-ignored) drawn in place of the

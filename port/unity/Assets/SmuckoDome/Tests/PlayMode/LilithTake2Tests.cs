@@ -48,30 +48,36 @@ namespace SmuckoDome.Tests.PlayMode
 
         // ------------------------------------------------------------------ 2. the over-the-shoulder shot sees her
 
+        /// <summary>Every over-the-shoulder shot (LilithDemoCam.OverShoulder: "two"; "side" and "track" since the PC's take 3,
+        /// where "track" sat straight behind his head, his hair filling the frame, and "side" lost her at the glass rack) keeps
+        /// her head in frame at the shot's own fov and the line to it clear of his hair. Her spots include the glass rack and
+        /// the shelf, as far from his stool as she gets (3.6 m across, 2.7 m along).</summary>
         [Test]
         public void TwoShotKeepsHerInFrameAndClearOfHisHair()
         {
             int cases = 0;
-            foreach (float hy in new[] { 1.25f, 1.45f, 1.6f })
-                foreach (float hz in new[] { -0.8f, 0f, 0.8f })
-                    foreach (float sx in new[] { 1.4f, 2.1f, 2.8f })
-                        foreach (float sz in new[] { -2.0f, -0.6f, 0f, 0.7f, 2.0f })
-                            foreach (float st in new[] { 0f, 4f, 12f })
-                            {
-                                var his = new Vector3(0f, hy, hz);
-                                var her = new Vector3(sx, 1.62f, sz);
-                                var (pos, look) = LilithDemoCam.TwoShot(his, her, st);
-                                var vp = LilithDemoCam.Viewport(pos, look, 44f, 16f / 9f, her);
-                                string at = "his head " + his + ", hers " + her + ", t " + st;
-                                Assert.Greater(vp.z, 0.3f, at + ": she's in front of the lens");
-                                Assert.That(vp.x, Is.InRange(0.15f, 0.85f), at + ": her head inside the frame (x)");
-                                Assert.That(vp.y, Is.InRange(0.15f, 0.85f), at + ": her head inside the frame (y)");
-                                var hair = his + Vector3.up * LilithDemoCam.HairUp;
-                                Assert.GreaterOrEqual(LilithDemoCam.SegmentDistance(hair, pos, her), LilithDemoCam.HairR, at + ": his hair doesn't cover her");
-                                Assert.Greater(Vector3.Distance(pos, hair), LilithDemoCam.HairR, at + ": the lens isn't inside his hair");
-                                cases++;
-                            }
-            Assert.AreEqual(405, cases);
+            foreach (string shot in new[] { "two", "side", "track" })
+                foreach (float hy in new[] { 1.25f, 1.45f, 1.6f })
+                    foreach (float hz in new[] { -0.8f, 0f, 0.8f })
+                        foreach (float sx in new[] { 1.4f, 2.1f, 2.8f, 3.6f })
+                            foreach (float sz in new[] { -2.7f, -2.0f, -0.6f, 0f, 0.7f, 2.0f, 2.7f })
+                                foreach (float st in new[] { 0f, 4f, 12f })
+                                {
+                                    var his = new Vector3(0f, hy, hz);
+                                    var her = new Vector3(sx, 1.62f, sz);
+                                    var (pos, look, fov) = LilithDemoCam.OverShoulder(shot, his, her, st);
+                                    var vp = LilithDemoCam.Viewport(pos, look, fov, 16f / 9f, her);
+                                    string at = shot + ": his head " + his + ", hers " + her + ", t " + st;
+                                    Assert.AreEqual(shot == "two" ? 44f : 50f, fov, at + ": fov");
+                                    Assert.Greater(vp.z, 0.3f, at + ": she's in front of the lens");
+                                    Assert.That(vp.x, Is.InRange(0.15f, 0.85f), at + ": her head inside the frame (x)");
+                                    Assert.That(vp.y, Is.InRange(0.15f, 0.85f), at + ": her head inside the frame (y)");
+                                    var hair = his + Vector3.up * LilithDemoCam.HairUp;
+                                    Assert.GreaterOrEqual(LilithDemoCam.SegmentDistance(hair, pos, her), LilithDemoCam.HairR, at + ": his hair doesn't cover her");
+                                    Assert.Greater(Vector3.Distance(pos, hair), LilithDemoCam.HairR, at + ": the lens isn't inside his hair");
+                                    cases++;
+                                }
+            Assert.AreEqual(3 * 3 * 3 * 4 * 7 * 3, cases);
         }
 
         // ------------------------------------------------------------------ 3. her close-up only when she faces him

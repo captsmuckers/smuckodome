@@ -404,6 +404,109 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }, "port only: order [1,951,950] (a shout jumps the queue), ahead [1,2], each serve exactly its walks + work + slide, paths in the aisle, served at the release and back to back on the server's clock, 3 _c_make on the host's client with the same walks and legs, my_ord 0, mug_near, ok", prebuilt: true);
 
+        /// <summary>Two drinks served in a row to one stool both end upright (2026-12-20 PC take 3: the second, THE GRANDMA, slid
+        /// into the first, a BUBBLY flute still standing there, and ended upside down): the second slides to its own free mark
+        /// (<see cref="BarTable.FreeSlide"/>), never through the first, brakes to a stop there, and both stand tilt-locked
+        /// until picked up; picking one up frees it.</summary>
+        [UnityTest]
+        public IEnumerator BarTwoDrinksOneStoolStayUpright() => Run("bar_two_drinks", 90, (lab, gs, y, me) =>
+        {
+            var c = y.Casino;
+            if (c == null)
+                return;
+            var bar = c.Bar;
+            var m = lab.M;
+            int bubbly = BarMenu.ById("bubbly"), grandma = BarMenu.ById("grandma");
+            IEntity? MugOf(int d)
+            {
+                foreach (var kv in bar.Mugs)
+                    if (kv.Value.By == 1 && kv.Value.D == d && gs.Entities.TryGetValue(kv.Key, out var e) && e != null && e.Valid)
+                        return e;
+                return null;
+            }
+            float Tilt(IEntity e) => Vector3.Angle(((Component)e).transform.up, Vector3.up);
+            if (lab.At(0.3))
+            {
+                c.WalletOf(1)!.Chips = 5000;
+                bar.O.Cut.Remove(1);
+                bar.O.Cheats.Remove(1);
+                bar.LabClearOrders();
+                bar.WildChance = 0f;
+                y.Respawn(me, BarTable.DrinkSpot(3) + new Vec3(0, 1.0f, 0));
+            }
+            else if (lab.At(0.6))
+                m["order1"] = bar.Order(1, bubbly);
+            else if (lab.T > 0.6 && !m.ContainsKey("order2") && bar.Served >= 1 && bar.MakingNow == null && MugOf(bubbly) is IEntity f
+                && f.Velocity.Length() < 0.05f && lab.T > 1.5)
+            {
+                m["flute_z"] = Math.Round((double)(f.Position.Z - L.C.Z), 3);
+                m["order2"] = bar.Order(1, grandma);
+            }
+            else if (m.ContainsKey("order2") && !m.ContainsKey("_settled") && bar.Served >= 2 && bar.MakingNow == null && MugOf(grandma) is IEntity g
+                && g.Velocity.Length() < 0.02f)
+            {
+                m["_settled"] = lab.T;
+            }
+            else if (m.TryGetValue("_settled", out var st) && st is double t0 && lab.T - t0 > 1.5 && !m.ContainsKey("tilt_cocktail"))
+            {
+                var f2 = MugOf(bubbly);
+                var g2 = MugOf(grandma);
+                m["both_alive"] = f2 != null && g2 != null;
+                if (f2 == null || g2 == null)
+                {
+                    lab.Done = true;
+                    return;
+                }
+                m["tilt_flute"] = Math.Round((double)Tilt(f2), 1);
+                m["tilt_cocktail"] = Math.Round((double)Tilt(g2), 1);
+                m["apart"] = Math.Round((double)Vec3.Distance(f2.Position, g2.Position), 3);
+                m["flute_moved"] = Math.Round(Math.Abs((double)(f2.Position.Z - L.C.Z) - (double)m["flute_z"]!), 3);
+                m["on_top"] = f2.Position.Y > L.C.Y + CasinoRoom.BarH - 0.1f && g2.Position.Y > L.C.Y + CasinoRoom.BarH - 0.1f;
+                m["locked"] = g2 is PropBody gp && gp.TiltLocked && f2 is PropBody fp && fp.TiltLocked;
+                me.Grab(g2);   // (picked up: free to tip from now on)
+                m["_grab_t"] = lab.T;
+            }
+            else if (m.TryGetValue("_grab_t", out var gt) && gt is double t1 && lab.T - t1 > 0.3 && !lab.Done)
+            {
+                var g3 = MugOf(grandma);
+                m["unlocked_in_hand"] = g3 is PropBody gp3 && !gp3.TiltLocked;
+                me.Release();
+                lab.Ok = (string)m["order1"]! == "" && (string)m["order2"]! == "" && (bool)m["both_alive"]! && (double)m["tilt_flute"]! < 10.0
+                    && (double)m["tilt_cocktail"]! < 10.0 && (double)m["apart"]! >= BarTable.GlassClear && (double)m["apart"]! <= 2 * BarTable.GlassGap + 0.05 && (double)m["flute_moved"]! < 0.05
+                    && (bool)m["on_top"]! && (bool)m["locked"]! && (bool)m["unlocked_in_hand"]!;
+                lab.Done = true;
+            }
+        }, "port only: BUBBLY then THE GRANDMA to one stool: both upright (< 10 degrees), 0.22-0.57 m apart, the flute not pushed (< 5 cm), both on the counter, tilt-locked until picked up, ok", prebuilt: true);
+
+        /// <summary>The free mark (pure): nothing there, the buyer's own mark; a glass on it, the next mark beside it, slid from
+        /// the side that doesn't cross it; every slide keeps GlassClear from every glass, within 4 marks of the buyer.</summary>
+        [Test]
+        public void FreeSlideNeverCrossesAGlass()
+        {
+            const float lo = 0.3f, hi = 6.0f;
+            var (tz, dir, spot) = BarTable.FreeSlide(3.0f, 1.2f, new List<float>(), lo, hi);
+            Assert.AreEqual(3.0f, tz, 1e-4f, "nothing there: the buyer's mark");
+            Assert.AreEqual(1f, dir);
+            Assert.AreEqual(3.0f - BarTable.SlideRun, spot, 1e-4f);
+            (tz, dir, spot) = BarTable.FreeSlide(3.0f, 1.2f, new List<float> { 3.0f }, lo, hi);
+            Assert.AreEqual(BarTable.GlassGap, Math.Abs(tz - 3.0f), 1e-4f, "a glass on the mark: the next mark beside it");
+            Assert.IsFalse(3.0f > Math.Min(spot, tz) - BarTable.GlassClear && 3.0f < Math.Max(spot, tz) + BarTable.GlassClear, "not slid through it");
+            for (float want = lo; want <= hi; want += 0.17f)
+                foreach (float station in new[] { 0f, 1.2f, 2.95f, 4.6f })
+                    foreach (var taken in new[] { new List<float> { want }, new List<float> { want, want - 0.26f }, new List<float> { want - 0.3f, want + 0.3f, want + 0.6f } })
+                    {
+                        (tz, dir, spot) = BarTable.FreeSlide(want, station, taken, lo, hi);
+                        Assert.That(tz, Is.InRange(lo - 1e-4f, hi + 1e-4f));
+                        float a = Math.Min(spot, tz), b = Math.Max(spot, tz);
+                        foreach (var g in taken)
+                            Assert.IsFalse(g > a - BarTable.GlassClear + 1e-3f && g < b + BarTable.GlassClear - 1e-3f,
+                                "want " + want + " from " + station + ": the slide " + spot + " -> " + tz + " passes the glass at " + g);
+                        Assert.LessOrEqual(Math.Abs(tz - want), 4 * BarTable.GlassGap + 1e-3f, "near the buyer");
+                    }
+            Assert.AreEqual(13.5f, BarTable.FreeMark(13.5f, new List<float>(), 12.9f, 14.0f), 1e-4f);
+            Assert.GreaterOrEqual(Math.Abs(BarTable.FreeMark(13.5f, new List<float> { 13.5f }, 12.9f, 14.0f) - 13.5f), BarTable.GlassGap - 1e-4f);
+        }
+
         /// <summary>Her paths keep clear of the bar (2026-12-20: she clipped into the counter and the back wall): every walk
         /// between her stations and spots (sampled every 5 cm) keeps a 0.25 m body (feet to 1.7 m) out of the counter, its
         /// return, the tops and the back cabinet, and at least <see cref="Clear"/> m from their boxes.</summary>
@@ -528,47 +631,184 @@ namespace SmuckoDome.Tests.PlayMode
             public SmuckoDome.Core.Bartender.TalkReply Refused(string reason, string heard) => HostBrain.For(false).Refused(reason, heard);
         }
 
-        /// <summary>No silent refusals (2026-12-20 PC take 2: two orders were refused for chips with no line from her): when an
-        /// order she said she'd pour fails on the server (too few chips), her line is replaced by the scripted refusal for that
-        /// reason, and nothing is charged.</summary>
+        /// <summary>The refusal cases, in order: why, what they say, and the state that refuses it (wallet, cut off, a cheat,
+        /// an order of theirs already waiting behind 950's).</summary>
+        static readonly (string Why, string Text)[] RefusalCases =
+        {
+            ("chips", "The Grandma, please."), ("cut", "The Grandma, please."), ("cheat", "The Grandma, please."),
+            ("queued", "The Grandma, please."), ("credit", "Put a Grandma on my tab, I'm good for it."),
+        };
+
+        /// <summary>Sets up one refusal case for player 1 (and clears the last one's state).</summary>
+        static void SetUpRefusal(Casino c, SmuckoDome.Game.GameSession gs, string why)
+        {
+            var bar = c.Bar;
+            bar.LabClearOrders();
+            bar.O.Cut.Remove(1);
+            bar.O.Cheats.Remove(1);
+            c.WalletOf(1)!.Chips = why == "chips" ? 20 : 500;
+            if (why == "cut")
+                bar.O.Cut[1] = 120.0;
+            if (why == "cheat")
+                bar.O.Cheats[1] = true;
+            if (why == "queued")
+            {
+                Dummy(gs, 950, BarTable.DrinkSpot(6) + new Vec3(0, 1.0f, 0));
+                c.WalletOf(950)!.Chips = 1000;
+                bar.Order(950, BarMenu.ById("water"));   // (she's making 950's: mine waits in the queue)
+                bar.Order(1, BarMenu.ById("suds"));
+            }
+        }
+
+        /// <summary>No silent refusals, the server's path (2026-12-20 PC take 2: two orders were refused for chips with no line
+        /// from her; take 3: the path never ran live): for every reason the server's order can fail on (chips, cut off, a
+        /// cheat, one already queued), an order her brain said it would pour fails, her line is replaced by the scripted
+        /// refusal for that reason, and nothing is charged.</summary>
         [UnityTest]
-        public IEnumerator BarTalkFailedOrderIsSpoken() => Run("bar_talk_refused", 20, (lab, gs, y, me) =>
+        public IEnumerator BarTalkFailedOrderIsSpoken() => Run("bar_talk_refused", 30, (lab, gs, y, me) =>
         {
             var c = y.Casino;
             if (c == null)
                 return;
             var bar = c.Bar;
             var m = lab.M;
+            const double Step = 3.0;
+            string[] whys = { "chips", "cut", "cheat", "queued" };
             if (lab.At(0.3))
             {
-                c.WalletOf(1)!.Chips = 20;
-                bar.O.Cut.Remove(1);
-                bar.O.Cheats.Remove(1);
-                bar.LabClearOrders();
                 bar.Talk.Brain = new PourBrain();
                 y.Respawn(me, BarTable.DrinkSpot(3) + new Vec3(0, 1.0f, 0));
+                m["results"] = new List<object?>();
             }
-            else if (lab.At(0.8))
+            for (int k = 0; k < whys.Length; k++)
             {
-                m["_said0"] = bar.Talk.Said;
-                m["_ref0"] = bar.Talk.Refusals;
-                gs.Chat.Say(1, "The Grandma, please.", false);
+                double t0 = 0.6 + k * Step;
+                if (lab.At(t0))
+                {
+                    SetUpRefusal(c, gs, whys[k]);
+                    m["_said0"] = bar.Talk.Said;
+                    m["_ref0"] = bar.Talk.Refusals;
+                    m["_chips0"] = c.ChipsOf(1);
+                    bar.Talk.OnChat(1, "The Grandma, please.", false);   // (the chat's hook straight: no spam limit)
+                }
+                else if (lab.At(t0 + 2.5))
+                {
+                    var r = bar.Talk.LastReply;
+                    bool lineOk = r != null && LoadPersona().Scripted["refuse_" + whys[k]].Lines.Contains(r.Say);
+                    var got = new List<object?> { whys[k], (long)(bar.Talk.Said - (int)m["_said0"]!), (long)(bar.Talk.Refusals - (int)m["_ref0"]!),
+                        bar.Talk.LastOrderResult, r?.Action ?? "", r?.Refusal ?? "", lineOk, (long)m["_chips0"]! - c.ChipsOf(1) };
+                    ((List<object?>)m["results"]!).Add(GdJson.Stringify(got));
+                    m["ok_" + whys[k]] = GdJson.Stringify(got) == GdJson.Stringify(new List<object?> { whys[k], 1L, 1L, whys[k], "refuse", whys[k], true, 0L });
+                }
             }
-            else if (lab.At(3.5))
+            if (lab.At(0.6 + whys.Length * Step))
             {
-                var r = bar.Talk.LastReply;
-                m["said"] = bar.Talk.Said - (int)m["_said0"]!;
-                m["refusals"] = bar.Talk.Refusals - (int)m["_ref0"]!;
-                m["result"] = bar.Talk.LastOrderResult;
-                m["action"] = r?.Action ?? "";
-                m["reason"] = r?.Refusal ?? "";
-                m["line_ok"] = r != null && LoadPersona().Scripted["refuse_chips"].Lines.Contains(r.Say);
-                m["chips"] = c.ChipsOf(1);
-                lab.Ok = (int)m["said"]! == 1 && (int)m["refusals"]! == 1 && (string)m["result"]! == "chips" && (string)m["action"]! == "refuse"
-                    && (string)m["reason"]! == "chips" && (bool)m["line_ok"]! && (long)m["chips"]! == 20;
+                bar.LabClearOrders();
+                bool ok = true;
+                foreach (var w in whys)
+                    ok &= m.TryGetValue("ok_" + w, out var v) && v is bool b && b;
+                lab.Ok = ok;
                 lab.Done = true;
             }
-        }, "port: said 1, refusals 1, result chips, action refuse, reason chips, a scripted refuse_chips line, chips 20 (nothing charged), ok", prebuilt: true);
+        }, "port: chips / cut / cheat / queued each: said 1, refusals 1, the server's result = the reason, action refuse, its scripted refuse_<reason> line, nothing charged, ok", prebuilt: true);
+
+        /// <summary>A fake LLM (deterministic, no sidecar): the action call always wants to pour THE GRANDMA (or refuses a credit
+        /// ask), the line call says the next of <see cref="Lines"/>.</summary>
+        sealed class GrandmaLlm : SmuckoDome.Core.Bartender.ILlm
+        {
+            /// <summary>Her lines, one per call (a line said again would be retried, as it should).</summary>
+            public static readonly string[] Lines =
+            {
+                "Not tonight. Ask me again when the stars agree.", "No, and that's my final answer for the evening.",
+                "The answer is still no. Sit and look pretty.", "Mm, not that, not now, not for you.",
+                "Nice try. My bar has rules older than your family.",
+            };
+            int _n;
+            public System.Threading.Tasks.Task<SmuckoDome.Core.Bartender.LlmResult> ChatAsync(string bodyJson, bool stream, System.Threading.CancellationToken ct)
+            {
+                if (!stream)
+                {
+                    string a = bodyJson.Contains("on my tab") ? "{\"action\":\"refuse\",\"drink\":\"grandma\"}" : "{\"action\":\"pour\",\"drink\":\"grandma\"}";
+                    return System.Threading.Tasks.Task.FromResult(new SmuckoDome.Core.Bartender.LlmResult(a, 0.01, 0.01));
+                }
+                string say = Lines[_n++ % Lines.Length];
+                return System.Threading.Tasks.Task.FromResult(new SmuckoDome.Core.Bartender.LlmResult("{\"say\":\"" + say + "\",\"mood\":\"annoyed\"}", 0.01, 0.02));
+            }
+        }
+
+        /// <summary>The live brain, deterministic: Core's BartenderService + BartenderBrain over <see cref="GrandmaLlm"/> (the full
+        /// tier's code path, no sidecar, no voice).</summary>
+        sealed class FakeLlmBrain : IBarBrain
+        {
+            readonly SmuckoDome.Core.Bartender.BartenderService _svc;
+            public FakeLlmBrain()
+            {
+                var p = LoadPersona();
+                var rng = new SmuckoDome.Core.Rng.GodotRng(7);
+                var plan = new SmuckoDome.Core.Bartender.BartenderPlan
+                {
+                    Tier = SmuckoDome.Core.Bartender.Tier.Full, Rung = SmuckoDome.Core.Bartender.Rung.Full, LiveChat = true,
+                };
+                _svc = new SmuckoDome.Core.Bartender.BartenderService(plan, new SmuckoDome.Core.Bartender.BartenderBrain(new GrandmaLlm(), p, rng),
+                    new SmuckoDome.Core.Bartender.ScriptedBartender(p, rng), null, null, null, null, Application.temporaryCachePath);
+            }
+            public string Tier => "full";
+            public System.Threading.Tasks.Task<SmuckoDome.Core.Bartender.TalkReply> TalkAsync(SmuckoDome.Core.Bartender.TalkRequest req, System.Threading.CancellationToken ct)
+                => _svc.TalkAsync(req with { Voice = false }, ct);
+            public SmuckoDome.Core.Bartender.TalkReply Refused(string reason, string heard) => _svc.Refused(reason, heard);
+        }
+
+        /// <summary>No silent refusals, the brain's path (2026-12-20 PC take 3: her brain refused every broke order itself): with
+        /// the live brain's code over a fake LLM that wants to pour THE GRANDMA every time, every reason (chips, cut off, a
+        /// cheat, one already queued, a credit ask) is refused in her own line before any order is placed: the reply is a
+        /// refusal for that reason, no order goes in (the server's refusal path doesn't fire), nothing is charged.</summary>
+        [UnityTest]
+        public IEnumerator BarTalkBrainRefusesEveryReason() => Run("bar_talk_brain_refusals", 30, (lab, gs, y, me) =>
+        {
+            var c = y.Casino;
+            if (c == null)
+                return;
+            var bar = c.Bar;
+            var m = lab.M;
+            const double Step = 3.0;
+            if (lab.At(0.3))
+            {
+                bar.Talk.Brain = new FakeLlmBrain();
+                y.Respawn(me, BarTable.DrinkSpot(3) + new Vec3(0, 1.0f, 0));
+            }
+            for (int k = 0; k < RefusalCases.Length; k++)
+            {
+                var (why, text) = RefusalCases[k];
+                double t0 = 0.6 + k * Step;
+                if (lab.At(t0))
+                {
+                    SetUpRefusal(c, gs, why);
+                    m["_said0"] = bar.Talk.Said;
+                    m["_ref0"] = bar.Talk.Refusals;
+                    m["_orders0"] = bar.Talk.Orders;
+                    m["_chips0"] = c.ChipsOf(1);
+                    bar.Talk.OnChat(1, text, false);   // (the chat's hook straight: no spam limit)
+                }
+                else if (lab.At(t0 + 2.5))
+                {
+                    var r = bar.Talk.LastReply;
+                    var got = new List<object?> { why, (long)(bar.Talk.Said - (int)m["_said0"]!), (long)(bar.Talk.Refusals - (int)m["_ref0"]!),
+                        (long)(bar.Talk.Orders - (int)m["_orders0"]!), r?.Action ?? "", r?.Refusal ?? "", r != null && Array.IndexOf(GrandmaLlm.Lines, r.Say) >= 0,
+                        r?.Fallback ?? "-", (long)m["_chips0"]! - c.ChipsOf(1) };
+                    m["got_" + why] = GdJson.Stringify(got);
+                    m["ok_" + why] = GdJson.Stringify(got) == GdJson.Stringify(new List<object?> { why, 1L, 0L, 0L, "refuse", why, true, "", 0L });
+                }
+            }
+            if (lab.At(0.6 + RefusalCases.Length * Step))
+            {
+                bar.LabClearOrders();
+                bool ok = true;
+                foreach (var (why, _) in RefusalCases)
+                    ok &= m.TryGetValue("ok_" + why, out var v) && v is bool b && b;
+                lab.Ok = ok;
+                lab.Done = true;
+            }
+        }, "port: chips / cut / cheat / queued / credit each: said 1 (her LLM line), refusals 0, orders 0, action refuse, the reason, nothing charged, ok", prebuilt: true);
 
         static SmuckoDome.Core.Bartender.Persona LoadPersona() =>
             SmuckoDome.Core.Bartender.Persona.FromJson(System.IO.File.ReadAllText(System.IO.Path.Combine(HostBrain.ShippedDir(), "persona.json")));

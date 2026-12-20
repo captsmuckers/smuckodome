@@ -51,6 +51,10 @@ namespace SmuckoDome.App.Lobby
         public const double Shout = 0.15, SlideSpeed = 3.4, TripRate = 0.15, GrabMiss = 0.2, Whiff = 0.35, Haymaker = 0.5,
             ToastR = 3.0, ToastWindow = 2.0;
         public const int MaxMugs = 4;
+        /// <summary>A served drink brakes over its last 0.25 m at this rate (1/s: its speed = the distance left x this) and
+        /// stops within <see cref="StopNear"/> m of its mark.</summary>
+        public const double StopGain = 6.0;
+        public const float StopNear = 0.02f;
         /// <summary>How often a slide goes wild (labs that time serves set 0).</summary>
         public float WildChance = 0.08f;
         static readonly Rgba[] DrinkCol =
@@ -409,9 +413,11 @@ namespace SmuckoDome.App.Lobby
             var d = B.Drinks[di];
             var col = DrinkCol[di];
             var parts = new List<object?>();
+            double com = -0.07;   // (the centre of mass near the glass's foot: see the dict below)
             switch (d.Id)
             {
                 case "grandma":
+                    com = -0.09;
                     parts.Add(new GdDict<string, object?> { ["shape"] = "sphere", ["radius"] = 0.13, ["color"] = Col(new Rgba(0.95f, 0.95f, 0.98f)) });
                     parts.Add(new GdDict<string, object?> { ["shape"] = "sphere", ["radius"] = 0.04, ["offset"] = V(0, 0.13f, 0), ["color"] = Col(col), ["nocol"] = true });
                     break;
@@ -421,10 +427,12 @@ namespace SmuckoDome.App.Lobby
                     parts.Add(Cyl(0.018f, 0.09f, new Rgba(0.98f, 0.9f, 0.55f, 0.85f), new Vec3(0, 0.145f, 0), true));
                     break;
                 case "hot":
+                    com = -0.035;
                     parts.Add(Cyl(0.05f, 0.1f, new Rgba(0.9f, 0.9f, 0.95f, 0.7f)));
                     parts.Add(Cyl(0.042f, 0.07f, col, new Vec3(0, -0.005f, 0), true));
                     break;
                 case "bubbly":
+                    com = -0.1;
                     parts.Add(Cyl(0.045f, 0.26f, col));
                     parts.Add(Cyl(0.06f, 0.02f, new Rgba(0.9f, 0.9f, 0.95f), new Vec3(0, -0.13f, 0), true));
                     break;
@@ -438,6 +446,10 @@ namespace SmuckoDome.App.Lobby
             {
                 ["toy"] = "drink", ["name"] = d.Name, ["parts"] = parts, ["mass"] = 0.6, ["friction"] = 0.12, ["bounce"] = 0.1, ["fragility"] = 0.0, ["damp"] = 0.05,
                 ["adamp"] = 1.0, ["status"] = new List<object?> { "FULL", "2 SIPS LEFT", "1 SIP LEFT", "empty" }, ["status_near"] = 6.0, ["label_h"] = 0.3,
+                // 2026-12-20 PC take 3: the second drink (a cocktail) slid into the first (a flute still standing there) and ended
+                // upside down. A served glass stands tilt-locked until a player first picks it up (TickMugs unlocks it), and
+                // its centre of mass sits low, so a bump after that rights it instead of tipping it (port only)
+                ["lock_tilt"] = true, ["com_y"] = com,
             };
             // the bar kit's glass for it, where it's installed (PropBody "model"; the shapes above otherwise)
             if (KitGlass.TryGetValue(d.Id, out var kg))
@@ -889,6 +901,8 @@ namespace SmuckoDome.App.Lobby
                 {
                     mg.Slide = null;
                     mg.Idle = 0.0;
+                    if (e is PropBody held && held.TiltLocked)
+                        held.TiltLocked = false;   // (picked up: an ordinary prop from now on, spills and all)
                     continue;
                 }
                 mg.Idle += dt;
@@ -908,8 +922,19 @@ namespace SmuckoDome.App.Lobby
                     }
                     else if (past)
                     {
-                        e.Velocity *= 0.25f;
-                        mg.Slide = null;
+                        // the last bit: braked to a stop at its mark (2026-12-20 PC take 3: a quarter of its speed coasted
+                        // ~0.3 m on past the mark on the slick top, into the glass already standing there)
+                        float rem = (float)((mg.Slide.Value - z) * mg.Dir);
+                        var v = e.Velocity;
+                        if (rem <= StopNear)
+                        {
+                            v.X = 0f;
+                            v.Z = 0f;
+                            mg.Slide = null;
+                        }
+                        else
+                            v.Z = (float)(mg.Dir * Math.Min(SlideSpeed, rem * StopGain));
+                        e.Velocity = v;
                     }
                     else
                     {

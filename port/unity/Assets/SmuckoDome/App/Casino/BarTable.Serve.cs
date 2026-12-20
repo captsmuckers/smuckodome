@@ -223,22 +223,17 @@ namespace SmuckoDome.App.Lobby
                 mk.Ret = true;
                 mk.Tz = CasinoRoom.BarZ0 + 0.2f;
                 mk.Dir = -1f;
-                mk.SpotX = Math.Clamp(pd.X, CasinoRoom.BarX + CasinoRoom.BarD * 0.5f + 0.25f + 0.4f, AisleX1);
+                float x0 = CasinoRoom.BarX + CasinoRoom.BarD * 0.5f + 0.25f + 0.4f;
+                // (across the return each glass slides along its own line: beside one already standing there, not into it)
+                mk.SpotX = FreeMark(Math.Clamp(pd.X, x0, AisleX1), LaneGlasses(true), x0, AisleX1);
                 mk.SpotZ = SpotZ0;
             }
             else
             {
                 float lo = CasinoRoom.BarZ0 + 0.3f, hi = CasinoRoom.BarZ1 - 0.3f;
-                mk.Tz = Math.Clamp(pd.Z, lo, hi);
-                // she comes from her station's side and slides it the last 0.6 m on toward the buyer
-                mk.Dir = mk.Tz >= sz ? 1f : -1f;
-                mk.SpotZ = mk.Tz - mk.Dir * SlideRun;
-                if (mk.SpotZ < SpotZ0 || mk.SpotZ > SpotZ1)
-                {
-                    mk.Dir = -mk.Dir;
-                    mk.SpotZ = mk.Tz - mk.Dir * SlideRun;
-                }
-                mk.SpotZ = Math.Clamp(mk.SpotZ, SpotZ0, SpotZ1);   // (the counter's far ends: it slides further)
+                // she comes from her station's side and slides it the last 0.6 m on toward the buyer, to a free mark: not onto,
+                // nor through, a glass already standing there (2026-12-20 PC take 3: the second drink hit the first and tipped)
+                (mk.Tz, mk.Dir, mk.SpotZ) = FreeSlide(Math.Clamp(pd.Z, lo, hi), sz, LaneGlasses(false), lo, hi);
                 mk.SpotX = SpotX;
             }
             bool home = _now >= _homeAt;
@@ -251,6 +246,99 @@ namespace SmuckoDome.App.Lobby
             _making = mk;
             Started++;
             Bcast("_c_make", MakeArgs(mk, 0.0));
+        }
+
+        /// <summary>Glasses stand at least this far apart along a slide lane (m): the widest glass's radius plus the next one's.</summary>
+        public const float GlassGap = 0.26f;
+        /// <summary>A slide keeps this far from every glass standing on its lane (m): the widest two glasses' radii (0.13 +
+        /// 0.09), a little under <see cref="GlassGap"/>, so a glass that stopped a centimetre or two off its mark doesn't push
+        /// the next one a metre away.</summary>
+        public const float GlassClear = 0.22f;
+
+        /// <summary>Where the served drinks on a lane stand or are headed (room space): the front counter's lane (z of each,
+        /// within 0.3 m of the slide line) or, <paramref name="ret"/>, the return's (x of each, near its edge). Sliding ones
+        /// count at their mark; ones in a hand don't count.</summary>
+        List<float> LaneGlasses(bool ret)
+        {
+            var l = new List<float>();
+            foreach (var kv in Mugs)
+            {
+                var e = Alive(kv.Key);
+                if (e == null || Held(e) || kv.Value.Wild)
+                    continue;
+                var r = e.Position - L.C;
+                if (r.Y < CasinoRoom.BarH - 0.2f || r.Y > CasinoRoom.BarH + 0.6f)
+                    continue;   // (not on the counter's top)
+                if (ret)
+                {
+                    if (Math.Abs(r.Z - (CasinoRoom.BarZ0 + 0.2f)) < 0.5f && r.X > CasinoRoom.BarX)
+                        l.Add(r.X);
+                }
+                else if (Math.Abs(r.X - (CasinoRoom.BarX - 0.1f)) < 0.3f)
+                    l.Add(kv.Value.Slide is double m ? (float)m : r.Z);
+            }
+            return l;
+        }
+
+        /// <summary>The slide for a drink wanted at <paramref name="want"/> (z) along the front counter, from the side of her
+        /// station (<paramref name="stationZ"/>): its mark, the way it slides and her release spot. The nearest mark (steps of
+        /// <see cref="GlassGap"/>, within lo..hi) whose whole slide, release to mark, keeps <see cref="GlassGap"/> from every
+        /// glass in <paramref name="taken"/>; with none free, the wanted mark.</summary>
+        public static (float tz, float dir, float spotZ) FreeSlide(float want, float stationZ, IReadOnlyList<float> taken, float lo, float hi)
+        {
+            (float, float, float) Slide(float tz, bool flip)
+            {
+                float dir = tz >= stationZ ? 1f : -1f;
+                if (flip)
+                    dir = -dir;
+                float spot = tz - dir * SlideRun;
+                if (spot < SpotZ0 || spot > SpotZ1)
+                {
+                    dir = -dir;
+                    spot = tz - dir * SlideRun;
+                }
+                return (tz, dir, Math.Clamp(spot, SpotZ0, SpotZ1));   // (the counter's far ends: it slides further)
+            }
+            bool Clear(float t, float spot)
+            {
+                float a = Math.Min(spot, t) - GlassClear, b = Math.Max(spot, t) + GlassClear;
+                foreach (var g in taken)
+                    if (g > a && g < b)
+                        return false;
+                return true;
+            }
+            for (int k = 0; k <= 24; k++)
+            {
+                float tz = want + (k % 2 == 1 ? 1 : -1) * ((k + 1) / 2) * GlassGap;
+                if (tz < lo - 1e-4f || tz > hi + 1e-4f)
+                    continue;
+                // from her station's side first; else from the other side (she walks round to it)
+                foreach (bool flip in new[] { false, true })
+                {
+                    var (t, dir, spot) = Slide(tz, flip);
+                    if (Clear(t, spot))
+                        return (t, dir, spot);
+                }
+            }
+            return Slide(want, false);
+        }
+
+        /// <summary>The nearest free mark to <paramref name="want"/> on a lane (steps of <see cref="GlassGap"/>, within lo..hi):
+        /// at least <see cref="GlassGap"/> from every glass in <paramref name="taken"/>; with none free, the wanted one.</summary>
+        public static float FreeMark(float want, IReadOnlyList<float> taken, float lo, float hi)
+        {
+            for (int k = 0; k <= 24; k++)
+            {
+                float x = want + (k % 2 == 1 ? 1 : -1) * ((k + 1) / 2) * GlassGap;
+                if (x < lo - 1e-4f || x > hi + 1e-4f)
+                    continue;
+                bool clear = true;
+                foreach (var g in taken)
+                    clear &= Math.Abs(g - x) >= GlassGap - 1e-4f;
+                if (clear)
+                    return x;
+            }
+            return want;
         }
 
         /// <summary>The walks and legs for an order (server and every client: the same floats in, the same legs out).</summary>

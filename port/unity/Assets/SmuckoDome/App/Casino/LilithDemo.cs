@@ -414,6 +414,15 @@ namespace SmuckoDome.App.Lobby
             return (pos, look);
         }
 
+        /// <summary>The over-the-shoulder shots (<see cref="TwoShot"/>): "two" at fov 44; "side" (she faces away) and "track"
+        /// (she walks) at fov 50, wider so she stays in frame at the glass rack (the PC's take-3 fix, 2026-12-20: "track" sat
+        /// straight behind his head and his hair filled the frame, "side" lost her at the rack).</summary>
+        public static (Vector3 pos, Vector3 look, float fov) OverShoulder(string shot, Vector3 hisHead, Vector3 herHead, float st)
+        {
+            var (pos, look) = TwoShot(hisHead, herHead, st);
+            return (pos, look, shot == "two" ? 44f : 50f);
+        }
+
         /// <summary>The distance from point p to the segment a-b.</summary>
         public static float SegmentDistance(Vector3 p, Vector3 a, Vector3 b)
         {
@@ -488,8 +497,7 @@ namespace SmuckoDome.App.Lobby
                     // him): just behind and beside his own head, his shoulder and the side of his head in the near frame
                     // 2026-12-20 PC take 2: his big red hair filled the frame for 4-5 s and hid her: the camera now steps out
                     // to the side until the line to her head clears his hair (TwoShot), his head at the frame's edge
-                    fov = 44f;
-                    (pos, look) = TwoShot(CustomerHead(), head, st);
+                    (pos, look, fov) = OverShoulder("two", CustomerHead(), head, st);
                     break;
                 }
                 case "her":
@@ -517,14 +525,17 @@ namespace SmuckoDome.App.Lobby
                     pos = ch + (U(0f, 0f, -1.5f) - U(0f, 0f, 0f)) + (U(-1.7f, 0f, 0f) - U(0f, 0f, 0f)) - Vector3.up * 0.15f;   // (out on the floor: no stool in front)
                     look = Vector3.Lerp(ch - Vector3.up * 0.55f, head, 0.25f);
                     fov = 46f;
+                    if (shot == "side")
+                        // 2026-12-20 PC take 3: aimed along the counter at him, she was out of frame at the glass rack (22-25 s):
+                        // the wide over-the-shoulder framing that clears his hair keeps her in the picture
+                        (pos, look, fov) = OverShoulder("side", ch, head, st);
                     break;
                 }
                 case "track":
                 {
-                    var ch = CustomerHead();
-                    pos = ch + Vector3.up * 0.15f + (ch - head).normalized * 0.6f;
-                    look = head - Vector3.up * 0.15f;
-                    fov = 40f;
+                    // 2026-12-20 PC take 3: this sat 0.6 m straight behind his head, on the line to her, so his hair filled
+                    // the frame (25-30 s and 47-50 s of the demo): the over-the-shoulder framing that clears his hair instead
+                    (pos, look, fov) = OverShoulder("track", CustomerHead(), head, st);
                     break;
                 }
                 default:   // "end"
