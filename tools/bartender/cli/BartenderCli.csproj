@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Dev/test driver for port/core/Bartender (probe, plan, run the real sidecar, pre-render, measure).
+       Not shipped: the Unity server calls the same Core API (BartenderHost). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <AssemblyName>bartender-cli</AssemblyName>
+    <RootNamespace>SmuckoDome.BartenderCli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../port/dotnet/SmuckoDome.Core.csproj" />
+  </ItemGroup>
+</Project>
