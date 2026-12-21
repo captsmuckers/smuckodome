@@ -65,7 +65,7 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.AreEqual(1, h.Cycle(9.1));
         }
 
-        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
+        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.HazardIds))]
         public void ActiveDuringAgreesWithTheClock(string id)
         {
             foreach (var h in KartTracks.Make(id)!.Hazards)
@@ -121,7 +121,7 @@ namespace SmuckoDome.Core.Tests.Kart
 
         /// <summary>A course with a building: the rooms are big, every doorway is in a wall, and no wall is within 3 m of the road's
         /// edge or 1 m of a shortcut's.</summary>
-        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
+        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.HazardIds))]
         public void WallsStandOffTheRoad(string id)
         {
             var t = KartTracks.Make(id)!;
@@ -212,6 +212,49 @@ namespace SmuckoDome.Core.Tests.Kart
             }
         }
 
+        /// <summary>The speedway is only a race circuit (so the hazard, event, shortcut and wall checks skip it): a long straight, a
+        /// hairpin, bends both ways, and the scenery's spots clear of the road.</summary>
+        [Test]
+        public void TheSpeedwayIsOnlyARoad()
+        {
+            var t = (CourtTrack)KartTracks.Make("court")!;
+            Assert.IsEmpty(t.Hazards);
+            Assert.IsNull(t.Erupt);
+            Assert.IsEmpty(t.Shortcuts);
+            Assert.IsEmpty(t.Rooms);
+            Assert.IsEmpty(t.Water);
+            Assert.IsEmpty(t.Crossers);
+            int n = t.Wp.Count;
+            double Turn(int i)
+            {
+                Vector2 d = t.Wp[i % n] - t.Wp[(i - 1 + n) % n], e = t.Wp[(i + 1) % n] - t.Wp[i % n];
+                return Math.Atan2(d.X * e.Y - d.Y * e.X, Vector2.Dot(d, e)) * 180.0 / Math.PI;
+            }
+            double left = 0.0, right = 0.0, hairpin = 0.0;
+            for (int i = 0; i < n; i++)
+            {
+                left += Math.Max(0.0, -Turn(i));
+                right += Math.Max(0.0, Turn(i));
+                double u = 0.0;
+                for (int k = i; t.Cum[k % n] >= t.Cum[i] && t.Cum[k % n] - t.Cum[i] < 45.0; k++)
+                    u += Turn(k);
+                hairpin = Math.Max(hairpin, u);
+            }
+            Assert.AreEqual(360.0, right - left, 0.1, "once round, clockwise");
+            Assert.Greater(left, 200.0, "it turns left too: not an oval");
+            Assert.Greater(hairpin, 150.0, "a hairpin");
+            Assert.Greater(t.Cum[2] + t.LapLen - t.Cum[n - 1], 120.0, "the grandstand straight");
+            foreach (var (what, at) in CourtTrack.ScenerySpots)
+                for (double u = 0.0; u <= 1.0; u += 0.02)
+                    for (double w = 0.0; w <= 1.0; w += 0.1)
+                    {
+                        var p = at.Position + V(at.Size.X * u, at.Size.Y * w);
+                        Assert.GreaterOrEqual(t.RoadDist(p).D - t.W * 0.5, what == "gravel" ? 0.0 : 3.0, what + " at " + p);
+                    }
+            foreach (var p in CourtTrack.MarshalPosts)
+                Assert.GreaterOrEqual(t.RoadDist(p).D - t.W * 0.5, 3.0, "marshals at " + p);
+        }
+
         /// <summary>The course's own shape: its length, its bends, and the room between stretches that aren't neighbours (over 40 m
         /// apart along the lap).</summary>
         [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
@@ -251,7 +294,7 @@ namespace SmuckoDome.Core.Tests.Kart
         [Test]
         public void AHitSpinsOnceThenLeavesYouAlone()
         {
-            var t = KartTracks.Make("court")!;
+            var t = KartTracks.Make("factory")!;   // (no hazards of its own)
             t.Hazards.Add(new KartHazard { Id = "vent", R = 3.0, Period = 100.0, Warn = 0.0, On = 90.0 });
             var (race, r) = Fresh(t);
             int hits = 0;
@@ -287,7 +330,7 @@ namespace SmuckoDome.Core.Tests.Kart
 
         /// <summary>At every moment of five minutes there's a way past everywhere on the main road: a gap of at least 2.4 m (a
         /// kart is about 1.4 wide), counting what's active together.</summary>
-        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
+        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.HazardIds))]
         public void NeverShutsTheRoad(string id)
         {
             var t = KartTracks.Make(id)!;
@@ -376,7 +419,7 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.LessOrEqual(falls, 2, "seeds with no layout of their own: " + why);
         }
 
-        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
+        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.HazardIds))]
         public void TheShortcutIsQuickerAndShutInTheBigEvent(string id)
         {
             var t = KartTracks.Make(id)!;
