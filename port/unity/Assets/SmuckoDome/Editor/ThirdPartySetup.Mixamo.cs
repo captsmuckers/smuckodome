@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -18,6 +19,8 @@ namespace SmuckoDome.Editor
     {
         const string MixamoDir = Root + "/Mixamo";
         const string ControllerOut = Root + "/Resources/Models/lilith/anim.controller";
+        /// <summary>The player avatar's seated idles (AvatarSkin.SitClips).</summary>
+        const string SitOut = Root + "/Resources/Models/avatar/sit.controller";
 
         /// <summary>The idle set (looped); every other clip is a one-shot.</summary>
         public static readonly string[] MixamoLoops = { "Breathing Idle", "Idle", "Female Idle", "Bored", "Leaning", "Leaning (1)", "Look Around", "Look Around (1)", "weight shift", "Female Walk", "Catwalk Walk Forward", "Catwalk Idle" };
@@ -27,15 +30,37 @@ namespace SmuckoDome.Editor
         /// feet never slide; without root motion applied they play on the spot like the rest.</summary>
         public static readonly string[] MixamoRootMotion = { "Catwalk Walk Forward", "Catwalk Walk Stop", "Catwalk Walk Start Backwards 180L", "Catwalk Walk Start Backwards 180R", "Female Start Walking", "Catwalk Sequence 01", "Catwalk Sequence 03" };
 
+        /// <summary>Rokoko Studio's free mocap (pc_run/Rokoko_Free_Mocap_FBX_263.zip, git-ignored like Mixamo): the clips
+        /// she uses, as <c>Rokoko@&lt;Clip&gt;.fbx</c> (ThirdPartySetup.Fetch copies only the listed ones out of the zip).</summary>
+        const string RokokoDir = Root + "/Rokoko";
+
+        /// <summary>The Rokoko takes trimmed to a loop (seconds into the take; 0, 0 = the whole take): their root's walk and
+        /// turn baked into the pose (she stays on her spot facing her way; the hips keep their sway). Chosen with
+        /// LilithKnee.Loops (the window whose end pose meets its start, calm hands).</summary>
+        public static readonly (string Name, float Start, float End)[] RokokoClips =
+        {
+            ("GentleSwayingDancing", 1.2f, 9.2f),
+            ("Flirty", 4.6f, 13.4f),
+            ("HeadTilts", 11.6f, 19.8f),
+            ("LookingTouchingMirrorReflection", 7.8f, 16.4f),
+            ("Leaning_Idle01", 5.6f, 17.6f),
+            ("Sitting_Idle01", 8.6f, 16.6f),
+            ("Sitting_Idle02", 6.0f, 14.0f),
+        };
+
+        [MenuItem("SmuckoDome/Lilith animations")]
+        public static void Animations() => Mixamo();
+
         static void Mixamo()
         {
+            var dirs = new[] { MixamoDir, RokokoDir }.Where(AssetDatabase.IsValidFolder).ToArray();
             if (!AssetDatabase.IsValidFolder(MixamoDir))
             {
                 Debug.Log("ThirdPartySetup: no Mixamo clips; the bartender keeps the procedural idle");
                 return;
             }
             var clips = new List<AnimationClip>();
-            foreach (var g in AssetDatabase.FindAssets("t:Model", new[] { MixamoDir }))
+            foreach (var g in AssetDatabase.FindAssets("t:Model", dirs))
             {
                 var p = AssetDatabase.GUIDToAssetPath(g);
                 var file = Path.GetFileNameWithoutExtension(p);
@@ -63,6 +88,26 @@ namespace SmuckoDome.Editor
                 c.keepOriginalPositionXZ = false;
                 c.keepOriginalPositionY = false;
                 c.heightFromFeet = true;   // (the feet stay on the floor)
+                int rk = Array.FindIndex(RokokoClips, r => r.Name == name);
+                if (rk >= 0)
+                {
+                    var (_, start, end) = RokokoClips[rk];
+                    if (end > start)
+                    {
+                        float fps = mi.importedTakeInfos.Length > 0 && mi.importedTakeInfos[0].sampleRate > 0f ? mi.importedTakeInfos[0].sampleRate : 30f;
+                        c.firstFrame = start * fps;
+                        c.lastFrame = end * fps;
+                    }
+                    c.loopTime = true;
+                    c.loopPose = true;   // (the loop's seam blended)
+                    c.lockRootRotation = true;
+                    c.lockRootPositionXZ = true;
+                    c.lockRootHeightY = true;
+                    c.keepOriginalOrientation = false;
+                    c.keepOriginalPositionXZ = false;
+                    c.keepOriginalPositionY = false;
+                    c.heightFromFeet = true;
+                }
                 mi.clipAnimations = new[] { c };
                 mi.SaveAndReimport();
                 var clip = AssetDatabase.LoadAllAssetsAtPath(p).OfType<AnimationClip>().FirstOrDefault(a => !a.name.StartsWith("__preview__"));
@@ -71,6 +116,20 @@ namespace SmuckoDome.Editor
             }
             if (clips.Count == 0)
                 return;
+            // the seated idles are the player's (AvatarSkin: a seated player breathes and shifts), not hers: their own
+            // controller, Resources/Models/avatar/sit.controller
+            var sit = clips.Where(c => c.name.StartsWith("Sitting_", StringComparison.Ordinal)).ToList();
+            clips = clips.Where(c => !c.name.StartsWith("Sitting_", StringComparison.Ordinal)).ToList();
+            AssetDatabase.DeleteAsset(SitOut);
+            if (sit.Count > 0)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(SitOut)!);
+                var sc = AnimatorController.CreateAnimatorControllerAtPath(SitOut);
+                foreach (var c in sit.OrderBy(x => x.name))
+                    sc.layers[0].stateMachine.AddState(c.name).motion = c;
+                EditorUtility.SetDirty(sc);
+                Debug.Log("ThirdPartySetup: avatar sit idles (" + sit.Count + "): " + string.Join(", ", sit.Select(x => x.name + " " + x.length.ToString("0.0") + "s")));
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(ControllerOut)!);
             AssetDatabase.DeleteAsset(ControllerOut);
             var ctl = AnimatorController.CreateAnimatorControllerAtPath(ControllerOut);

@@ -121,8 +121,52 @@ namespace SmuckoDome.Editor
             n += FetchMixamo(root);
             n += FetchZombieClips(root);
             n += FetchMapPacks(root);   // (both map passes: ThirdPartySetup.MapsPb.cs, ThirdPartySetup.MapsKart.cs)
+            n += FetchRokoko(root);
             if (n > 0)
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        /// <summary>Rokoko Studio's free mocap (2026-12-20; the downloads folder's Rokoko_Free_Mocap_FBX_263.zip, git-ignored
+        /// like Mixamo): only these entries come out of the 2 GB zip, as Assets/ThirdParty/Rokoko/Rokoko@&lt;name&gt;.fbx (Mixamo
+        /// rigged; the legacy takes on the HumanIK rig import as Humanoids too). Trims and loops: ThirdPartySetup.Mixamo.cs
+        /// <see cref="RokokoClips"/>.</summary>
+        public static readonly (string Entry, string Name)[] RokokoFetch =
+        {
+            ("Rokoko Studio (Mocap)/Dancing/GentleSwayingDancing_mixamo.fbx", "GentleSwayingDancing"),
+            ("Rokoko Studio (Mocap)/RokokoTVContest_MocapAssets/ClassicTV_Shots/Mixamo/Flirty_mixamo.fbx", "Flirty"),
+            ("Rokoko Studio (Mocap)/RokokoTVContest_MocapAssets/ClassicTV_Shots/Mixamo/HeadTilts_mixamo.fbx", "HeadTilts"),
+            ("Rokoko Studio Legacy Mocap (older)/Movement/LookingTouchingMirrorReflection_HUMANIK_769.fbx", "LookingTouchingMirrorReflection"),
+            ("Rokoko Studio Legacy Mocap (older)/Movement/Leaning_Idle01_HUMANIK_769.fbx", "Leaning_Idle01"),
+            ("Rokoko Studio Legacy Mocap (older)/Movement/Sitting_Idle01_HUMANIK_769.fbx", "Sitting_Idle01"),
+            ("Rokoko Studio Legacy Mocap (older)/Movement/Sitting_Idle02_HUMANIK_769.fbx", "Sitting_Idle02"),
+        };
+
+        static int FetchRokoko(string root)
+        {
+            var dir = Path.Combine(root, "Rokoko");
+            var zip = FindSource("Rokoko_Free_Mocap_FBX_263.zip");
+            if (zip == null)
+                return 0;
+            int n = 0;
+            using var z = ZipFile.OpenRead(zip);
+            foreach (var (entry, name) in RokokoFetch)
+            {
+                var to = Path.Combine(dir, "Rokoko@" + name + ".fbx");
+                if (File.Exists(to))
+                    continue;
+                var e = z.GetEntry(entry);
+                if (e == null)
+                {
+                    Debug.LogWarning("ThirdPartySetup: no " + entry + " in " + zip);
+                    continue;
+                }
+                Directory.CreateDirectory(dir);
+                e.ExtractToFile(to);
+                n++;
+            }
+            if (n > 0)
+                Debug.Log("ThirdPartySetup: " + n + " Rokoko clips from " + zip);
+            return n;
         }
 
         /// <summary>Lilith's Mixamo clips that sit loose in the downloads folder's <c>mixamo/</c> as <c>X Bot@&lt;Clip&gt;.fbx</c>

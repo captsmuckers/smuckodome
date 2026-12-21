@@ -248,6 +248,11 @@ namespace SmuckoDome.App.Lobby
             Bcast("_c_make", MakeArgs(mk, 0.0));
         }
 
+        /// <summary>The front counter's slide lane (room x): where she puts a drink down and it slides along. 0.4 m in from the
+        /// customers' side of the old line (BarX - 0.1), so her hand reaches it leaning over the counter (2026-12-20: she sets
+        /// every drink down by hand; the old line was 0.95 m from her feet, out of reach).</summary>
+        public const float LaneX = CasinoRoom.BarX + 0.3f;
+
         /// <summary>Glasses stand at least this far apart along a slide lane (m): the widest glass's radius plus the next one's.</summary>
         public const float GlassGap = 0.26f;
         /// <summary>A slide keeps this far from every glass standing on its lane (m): the widest two glasses' radii (0.13 +
@@ -274,7 +279,7 @@ namespace SmuckoDome.App.Lobby
                     if (Math.Abs(r.Z - (CasinoRoom.BarZ0 + 0.2f)) < 0.5f && r.X > CasinoRoom.BarX)
                         l.Add(r.X);
                 }
-                else if (Math.Abs(r.X - (CasinoRoom.BarX - 0.1f)) < 0.3f)
+                else if (Math.Abs(r.X - LaneX) < 0.3f)
                     l.Add(kv.Value.Slide is double m ? (float)m : r.Z);
             }
             return l;
@@ -447,6 +452,12 @@ namespace SmuckoDome.App.Lobby
             return ToSpec(PlanWalk(new Vec2(a.X, a.Z), new Vec2(fa.X, fa.Z), new Vec2(b.X, b.Z), new Vec2(fb.X, fb.Z)));
         }
 
+        /// <summary>Where the drink stands at the release (world, its bottom on the counter top): the same spot
+        /// <see cref="Release"/> spawns it at, for her hand to put it down there.</summary>
+        static UnityEngine.Vector3 ReleaseBottom(Making mk) => (mk.Ret
+            ? L.At(new Vec3(mk.SpotX, CasinoRoom.BarH, CasinoRoom.BarZ0 + 0.62f))
+            : L.At(new Vec3(LaneX, CasinoRoom.BarH, mk.SpotZ))).ToUnity();
+
         void OnMake(List<object?> a)
         {
             if (a.Count < 11)
@@ -472,7 +483,7 @@ namespace SmuckoDome.App.Lobby
                 Station = B.ServeStation(mk.Drink), GoWalk = ToSpec(mk.Go!), CarryWalk = ToSpec(mk.Carry!), HomeWalk = ToSpec(mk.Home!),
                 Go = (float)mk.Legs.Go, Work = (float)mk.Legs.Work, Carry = (float)mk.Legs.Carry, Slide = (float)mk.Legs.Slide,
                 Release = (float)mk.Legs.Release, Elapsed = (float)elapsed, HomeWait = (float)HomeWait,
-                Hold = HoldModel(mk.Drink), Pour = PourModel(mk.Drink),
+                Hold = HoldModel(mk.Drink), Pour = PourModel(mk.Drink), ReleaseAt = ReleaseBottom(mk), ReleaseVel = new Vec3(0, 0, mk.Dir * (float)SlideSpeed).ToUnity(),
             });
         }
 

@@ -46,8 +46,9 @@ namespace SmuckoDome.Game.Entities
         }
 
         /// <summary>A gesture's blend in and out, and the hold on its last pose before she eases back into an idle (s).</summary>
-        static float GestureFade => 0.42f / Tempo;
-        static float IdleFade => 0.9f / Tempo;
+        // (longer than before, 2026-12-20 "no pose pops": a gesture eases in over ~1 s, idles drift into each other over ~2 s)
+        static float GestureFade => 0.6f / Tempo;
+        static float IdleFade => 1.4f / Tempo;
         static float GestureHold => 0.4f / Tempo;
         /// <summary>Her height with heels and the bun (m): players are 1.7 (PlayerBody.BodyH).</summary>
         public const float Height = 1.86f;
@@ -125,7 +126,7 @@ namespace SmuckoDome.Game.Entities
             ["pick_glass"] = new[] { "Picking Up Object" },
             ["pull_beer"] = new[] { "Bartending" },
             ["pick_up"] = new[] { "Picking Up Object" },
-            ["talk"] = new[] { "Talking", "Talking (1)", "happy hand gesture", "acknowledging" },
+            ["talk"] = new[] { "Talking", "Talking (1)", "acknowledging", "Flirty" },   // (not "happy hand gesture": perky)
             ["dismiss"] = new[] { "Dismissing Gesture", "Dismissing Gesture (1)" },
             ["shake"] = new[] { "Shaking Head No", "Shaking Head No (1)", "annoyed head shake", "thoughtful head shake" },
             ["nod"] = new[] { "head nod yes", "lengthy head nod", "hard head nod" },
@@ -133,7 +134,7 @@ namespace SmuckoDome.Game.Entities
             ["laugh"] = new[] { "Laughing" },
             ["kiss"] = new[] { "Blow A Kiss" },
             ["thanks"] = new[] { "Thankful" },
-            ["yell"] = new[] { "Standing Yell" },
+            ["yell"] = new[] { "angry gesture" },   // (not "Standing Yell": a 42 cm crouch and arms flung out)
             ["cocky"] = new[] { "being cocky" },
             ["sigh"] = new[] { "relieved sigh" },
             ["look_away"] = new[] { "look away gesture" },
@@ -151,10 +152,14 @@ namespace SmuckoDome.Game.Entities
         public static readonly Dictionary<string, string[]> Moods = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
             // (the catwalk idle first and most: hip-led weight shifts; nothing that leans on or reaches for what isn't there)
-            ["neutral"] = new[] { "Catwalk Idle", "Catwalk Idle", "Breathing Idle", "Female Idle", "weight shift" },
-            ["happy"] = new[] { "Catwalk Idle", "Catwalk Idle", "Female Idle", "weight shift" },
-            ["bored"] = new[] { "Catwalk Idle", "Bored", "Look Around (1)", "weight shift" },
-            ["annoyed"] = new[] { "Catwalk Idle", "Bored", "weight shift" },
+            ["neutral"] = new[] { "Catwalk Idle", "Catwalk Idle", "GentleSwayingDancing", "HeadTilts", "Breathing Idle", "Female Idle", "weight shift" },
+            ["happy"] = new[] { "Catwalk Idle", "Flirty", "GentleSwayingDancing", "Female Idle", "weight shift" },
+            // (no "Bored": arms swinging, up on her toes, 8 cm of bob: not her; 2026-12-20 the owner's feedback, the studio's
+            // motion audit LilithKnee.Motion)
+            ["bored"] = new[] { "Catwalk Idle", "weight shift", "HeadTilts", "LookingTouchingMirrorReflection", "Look Around (1)", "Female Idle" },
+            ["annoyed"] = new[] { "Catwalk Idle", "weight shift", "LookingTouchingMirrorReflection", "Female Idle" },
+            // (Rokoko Studio's free mocap, trimmed to loops with her root locked, ThirdPartySetup.Mixamo.cs RokokoClips: a slow
+            // hip-led sway, a flirty stance, head tilts, a look at herself and a touch of her hair; missing ones are skipped)
         };
 
         public string Mood { get; private set; } = "neutral";
@@ -246,7 +251,7 @@ namespace SmuckoDome.Game.Entities
         readonly List<(int i, float w)> _faceSet = new List<(int, float)>();
         float _t, _nextBlink = 2f, _blinkT = -1f, _nextSacc = 1f, _nextFind;
         Vector2 _sacc, _saccNow;
-        float _lookYaw, _lookPitch;
+        float _lookYaw, _lookPitch, _chestYaw;
         Transform? _target;
         readonly System.Random _rng = new System.Random(7);
 
@@ -359,6 +364,75 @@ namespace SmuckoDome.Game.Entities
 
         float R(float a, float b) => a + (float)_rng.NextDouble() * (b - a);
 
+        Transform? _thighR, _shinR, _footR, _thighL, _shinL, _footL;
+        /// <summary>Frames where a knee was turned back towards her front (the studio's leg audit reads it).</summary>
+        public static int KneeFixes;
+        /// <summary>How far a bent knee may point away from her front (degrees) before it is turned back.</summary>
+        public const float KneeCone = 45f;
+
+        /// <summary>Knees bend forwards (2026-12-20, the owner: "her right knee shifts as if broken when she bends down").
+        /// Some Mixamo clips put her knees where her proportions can't follow: Bartending's bend under the bar caves the right
+        /// knee 23 degrees straight inwards, and later (its knee-stretch muscle at 1.28) bends it ~19 degrees backwards; the
+        /// walk starts and catwalk sequences kink the trailing knee backwards. Every frame, right after the Animator: where a
+        /// bent knee points more than <see cref="KneeCone"/> degrees away from her front (round the hip-to-foot line; her
+        /// front from her thighs), it is turned towards it until it is inside the cone, at the same distance: the thigh turns
+        /// to the new knee, the shin turns back to the foot, and the foot keeps the clip's position and rotation. Inside the
+        /// cone nothing changes, and the change is continuous at its edge (no pops). (Not her toes: with the foot pointed
+        /// back, as in a leg raised against the wall, they point away from a perfectly good knee.)</summary>
+        void Knees()
+        {
+            if (_anim == null || !_anim.isHuman)
+                return;
+            if (_thighR == null)
+            {
+                _thighR = _anim.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+                _shinR = _anim.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+                _footR = _anim.GetBoneTransform(HumanBodyBones.RightFoot);
+                _thighL = _anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+                _shinL = _anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
+                _footL = _anim.GetBoneTransform(HumanBodyBones.LeftFoot);
+            }
+            if (_thighR == null || _thighL == null || _shinR == null || _shinL == null || _footR == null || _footL == null)
+                return;
+            var right = Vector3.ProjectOnPlane(_thighR.position - _thighL.position, Vector3.up);
+            if (right.sqrMagnitude < 1e-6f)
+                return;
+            var fwd = Vector3.Cross(right.normalized, Vector3.up);
+            KneeForward(_thighR, _shinR, _footR, fwd);
+            KneeForward(_thighL, _shinL, _footL, fwd);
+        }
+
+        static void KneeForward(Transform thigh, Transform shin, Transform foot, Vector3 fwd)
+        {
+            Vector3 a = thigh.position, k = shin.position, f = foot.position;
+            var line = f - a;
+            float len = line.magnitude;
+            if (len < 1e-4f)
+                return;
+            var dir = line / len;
+            var along = Vector3.Dot(k - a, dir) * dir;
+            var off = (k - a) - along;
+            float d = off.magnitude;
+            if (d < 0.004f)
+                return;   // (a straight leg points nowhere)
+            var pole = Vector3.ProjectOnPlane(fwd, dir);
+            if (pole.sqrMagnitude < 1e-6f)
+                return;
+            pole.Normalize();
+            var cur = off / d;
+            float ang = Vector3.Angle(cur, pole);
+            if (ang <= KneeCone)
+                return;
+            var to = Vector3.RotateTowards(cur, pole, (ang - KneeCone) * Mathf.Deg2Rad, 0f);
+            var kNew = a + along + to * d;
+            var footRot = foot.rotation;
+            thigh.rotation = Quaternion.FromToRotation(k - a, kNew - a) * thigh.rotation;
+            var k2 = shin.position;
+            shin.rotation = Quaternion.FromToRotation(foot.position - k2, f - k2) * shin.rotation;
+            foot.rotation = footRot;
+            KneeFixes++;
+        }
+
         void LateUpdate()
         {
             // (the Animator's own step: her moves and her clips advance together at any frame rate, so the stride holds)
@@ -368,7 +442,10 @@ namespace SmuckoDome.Game.Entities
             {
                 if (_stepDt >= 0f)
                     _anim.Update(dt);   // (the editor's studio shots: nothing updates the Animator there)
+                Knees();
+                Breathe();   // (Lilith.Flow.cs: never dead still)
                 Work(dt);
+                ArmSwing(dt);
                 if (_walk == null)
                     _anim.speed = Tempo;   // (every clip of hers but the walk at her tempo: gestures, work, idles)
                 Idle();
@@ -403,6 +480,7 @@ namespace SmuckoDome.Game.Entities
             }
             Blink(dt);
             VoiceMix();
+            Hands();   // (set-downs: her hand puts things on the counter; Lilith.Hands.cs)
             Grips(dt);
         }
 
@@ -471,14 +549,15 @@ namespace SmuckoDome.Game.Entities
                 _target = Customer();
             }
             float yaw = 0f, pitch = 4f;   // (idle: a little down, at the counter)
-            if (_target != null)
+            var lead = LookPoint();   // (her eyes lead: the spot she sets a glass on, where her walk goes; Lilith.Flow.cs)
+            if (lead != null || _target != null)
             {
-                var eye = _target.position + Vector3.up * 1.5f;   // (a player's eye height, roughly)
+                var eye = lead ?? _target!.position + Vector3.up * 1.5f;   // (a player's eye height, roughly)
                 var d = transform.InverseTransformDirection(eye - _head.position);
                 yaw = Mathf.Clamp(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -70f, 70f);
                 pitch = Mathf.Clamp(-Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg, -25f, 30f);
             }
-            if (_oneShot != "")
+            if (_oneShot != "" && lead == null)
             {
                 yaw *= 0.5f;   // (the clip's own head moves come first)
                 pitch *= 0.5f;
@@ -486,12 +565,18 @@ namespace SmuckoDome.Game.Entities
             float k = 1f - Mathf.Exp(-dt * 2.2f * Tempo);   // (a slow, knowing turn of the head)
             _lookYaw = Mathf.Lerp(_lookYaw, yaw, k);
             _lookPitch = Mathf.Lerp(_lookPitch, pitch, k);
-            // neck 40%, head 60%, about her own up and right axes (after the muscle pose)
+            // the chest follows the head a beat later (a third of the turn, at half the speed): head, then chest, then hips
+            _chestYaw = Mathf.Lerp(_chestYaw, _lookYaw, k * 0.5f);
+            float chest = _chestYaw * 0.3f;
+            // neck 40%, head 60% of the rest, about her own up and right axes (after the muscle pose)
             var up = transform.up;
             var right = transform.right;
+            if (_chestF != null)
+                _chestF.rotation = Quaternion.AngleAxis(chest, up) * _chestF.rotation;
+            float rest = _lookYaw - chest;
             if (_neck != null)
-                _neck.rotation = Quaternion.AngleAxis(_lookYaw * 0.4f, up) * Quaternion.AngleAxis(_lookPitch * 0.4f, right) * _neck.rotation;
-            _head.rotation = Quaternion.AngleAxis(_lookYaw * 0.6f, up) * Quaternion.AngleAxis(_lookPitch * 0.6f, right) * _head.rotation;
+                _neck.rotation = Quaternion.AngleAxis(rest * 0.4f, up) * Quaternion.AngleAxis(_lookPitch * 0.4f, right) * _neck.rotation;
+            _head.rotation = Quaternion.AngleAxis(rest * 0.6f, up) * Quaternion.AngleAxis(_lookPitch * 0.6f, right) * _head.rotation;
             // eyes: a saccade now and then (a small jump, held), on top of the look
             if (_t >= _nextSacc)
             {

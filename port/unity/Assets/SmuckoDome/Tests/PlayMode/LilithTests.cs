@@ -59,7 +59,9 @@ namespace SmuckoDome.Tests.PlayMode
                     most = Mathf.Max(most, face.GetBlendShapeWeight(blink));
                 }
                 Assert.Greater(most, 50f, "she blinks within 10 s");
-                Assert.Less(Quaternion.Angle(hips.rotation, hipsRot), 1f, "the pose doesn't turn her round");
+                // (5 degrees, not 1: her idles now include hip-led sways (2026-12-20 Rokoko loops), which turn the hips a
+                // couple of degrees; turned round would be ~180)
+                Assert.Less(Quaternion.Angle(hips.rotation, hipsRot), 5f, "the pose doesn't turn her round");
             }
             finally
             {

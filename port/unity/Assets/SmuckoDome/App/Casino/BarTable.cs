@@ -377,7 +377,7 @@ namespace SmuckoDome.App.Lobby
             bool wild = _rng.Randf() < WildChance && !mk.Calm;   // Lilith is having a night (never twice for one order)
             var from = mk.Ret
                 ? L.At(new Vec3(mk.SpotX, CasinoRoom.BarH + 0.16f, CasinoRoom.BarZ0 + 0.62f))
-                : L.At(new Vec3(CasinoRoom.BarX - 0.1f, CasinoRoom.BarH + 0.16f, mk.SpotZ));
+                : L.At(new Vec3(LaneX, CasinoRoom.BarH + 0.16f, mk.SpotZ));
             Served++;
             if (d.Card)
             {

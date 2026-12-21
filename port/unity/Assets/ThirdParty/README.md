@@ -227,3 +227,23 @@ name itself, so other modes asking for the same names (Paintball, Lunch Wars) ar
 closest to the box (`Models.BestFit`, chosen by place so every peer agrees) and stretch it in
 (`Build.BoxOrModel(..., stretch: true)`). Every collider is the game's own box or cylinder, as before; every random draw
 is kept. Without the kits everything draws as before.
+
+## Rokoko mocap: her sultry idles, the player's seated idles (2026-12-20)
+
+`ThirdPartySetup.Run` (Fetch) takes only the listed takes out of the downloads folder's `Rokoko_Free_Mocap_FBX_263.zip`
+(Rokoko Studio's free mocap, git-ignored like Mixamo; `ThirdPartySetup.RokokoFetch`) into `Rokoko/Rokoko@<name>.fbx`.
+The clip setup (`ThirdPartySetup.Mixamo.cs`, `RokokoClips`) trims each long take to a loop chosen with
+`LilithKnee.Loops` (the window whose end pose meets its start, calm hands), its root's walk and turn locked (she stays on
+her spot facing her way; the hips keep their sway):
+
+| Take | Loop (s) | Used by |
+|---|---|---|
+| GentleSwayingDancing | 1.2-9.2 | her neutral / happy idles (a slow hip-led sway) |
+| Flirty | 4.6-13.4 | her happy idles and talk gestures |
+| HeadTilts | 11.6-19.8 | her neutral / bored idles |
+| LookingTouchingMirrorReflection | 7.8-16.4 | her bored / annoyed idles (a look at herself, a touch of her hair) |
+| Leaning_Idle01 | 5.6-17.6 | fetched, not used: a wall lean (one foot up the wall), nothing to lean on at her post |
+| Sitting_Idle01 / 02 | 8.6-16.6 / 6.0-14.0 | `Resources/Models/avatar/sit.controller`: the player's seated idle (AvatarSkin) |
+
+Her controller (`lilith/anim.controller`) gets every Mixamo and Rokoko clip but the Sitting ones. Without the zip nothing
+changes: her idle sets skip clips that aren't installed, and a seated player keeps the copied Kenney pose.

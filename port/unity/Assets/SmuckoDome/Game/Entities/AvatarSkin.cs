@@ -306,9 +306,89 @@ namespace SmuckoDome.Game.Entities
             if (_src == null || _dst == null)
                 return;
             Model.localPosition = _basePos;
+            float sitW = SitIdleWeight();
+            if (sitW > 0.001f)
+                SampleSit();   // (before the copy: the seated idle's muscles, read back off this body)
             _src.GetHumanPose(ref _pose);
+            if (sitW > 0.001f)
+                BlendSit(sitW);
             _dst.SetHumanPose(ref _pose);
             Seat();
+        }
+
+        // ------------------------------------------------------------------ seated idles (2026-12-20, separate small patch)
+
+        /// <summary>The seated idles (Rokoko Studio's free mocap, Sitting_Idle01 / 02, trimmed to loops by
+        /// ThirdPartySetup into Resources/Models/avatar/sit.controller; git-ignored). Null without them.</summary>
+        static AnimationClip[]? _sitClips;
+        static bool _sitLooked;
+        HumanPose _sitPose;
+        float _sitT, _sitBlend;
+        int _sitPick = -1;
+        /// <summary>How much of the seated idle a sitter's upper body takes (legs half: the seat's own pose keeps them on it).</summary>
+        public const float SitUpper = 0.85f, SitLegs = 0.35f;
+
+        static AnimationClip[]? SitClips()
+        {
+            if (!_sitLooked)
+            {
+                _sitLooked = true;
+                var c = Resources.Load<RuntimeAnimatorController>("Models/avatar/sit");
+                if (c != null && c.animationClips.Length > 0)
+                    _sitClips = c.animationClips;
+            }
+            return _sitClips;
+        }
+
+        /// <summary>Seated on a chair or stool (thighs near level), not in a vehicle (a kart's driver keeps the drive pose):
+        /// the seated idle's weight, eased in and out.</summary>
+        float SitIdleWeight()
+        {
+            float want = 0f;
+            if (SitClips() != null && SitDrop > 0.02f)
+            {
+                var pb = Rig != null ? Rig.GetComponentInParent<PlayerBody>() : null;
+                if (pb == null || pb.SeatedIn == null)
+                    want = 1f;
+            }
+            float dt = Time.deltaTime > 0f ? Time.deltaTime : 1f / 60f;
+            _sitBlend = Mathf.MoveTowards(_sitBlend, want, dt * 1.2f);
+            return _sitBlend;
+        }
+
+        void SampleSit()
+        {
+            var clips = _sitClips!;
+            if (_sitPick < 0)
+                _sitPick = Mathf.Abs(LookId.GetHashCode()) % clips.Length;   // (each sitter their own idle)
+            var clip = clips[_sitPick];
+            _sitT = (_sitT + (Time.deltaTime > 0f ? Time.deltaTime : 1f / 60f)) % Mathf.Max(clip.length, 0.1f);
+            clip.SampleAnimation(_dst != null ? Model.GetComponentInChildren<Animator>().gameObject : Model.gameObject, _sitT);
+            _dst!.GetHumanPose(ref _sitPose);
+        }
+
+        static int[]? _sitWeights;   // per muscle: 0 none, 1 upper body, 2 legs
+
+        void BlendSit(float w)
+        {
+            if (_sitPose.muscles == null || _pose.muscles == null || _sitPose.muscles.Length != _pose.muscles.Length)
+                return;
+            if (_sitWeights == null)
+            {
+                _sitWeights = new int[HumanTrait.MuscleCount];
+                for (int i = 0; i < HumanTrait.MuscleCount; i++)
+                {
+                    string n = HumanTrait.MuscleName[i];
+                    _sitWeights[i] = n.Contains("Leg") || n.Contains("Foot") || n.Contains("Toes") ? 2 : n.Contains("Eye") || n.Contains("Jaw") ? 0 : 1;
+                }
+            }
+            for (int i = 0; i < _pose.muscles.Length; i++)
+            {
+                int k = _sitWeights[i];
+                if (k == 0)
+                    continue;
+                _pose.muscles[i] = Mathf.Lerp(_pose.muscles[i], _sitPose.muscles[i], w * (k == 1 ? SitUpper : SitLegs));
+            }
         }
 
         /// <summary>Sitting (2026-12-20: the BoZo body floated ~0.37 m over every seat): the Kenney sit / drive clips bend the

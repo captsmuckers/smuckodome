@@ -49,6 +49,10 @@ namespace SmuckoDome.Game.Entities
             public float Go, Work, Carry, Slide, Release, Elapsed, HomeWait;
             /// <summary>The glass she carries over ("" none), the bottle she pours from ("" none).</summary>
             public string Hold, Pour;
+            /// <summary>Where the server puts the drink down at the release (world, its bottom on the counter); null: unknown.</summary>
+            public Vector3? ReleaseAt;
+            /// <summary>The drink's slide at the release (world m/s).</summary>
+            public Vector3 ReleaseVel;
         }
 
         /// <summary>The serve on this client: her clock when it started, and its end (labs).</summary>
@@ -110,6 +114,7 @@ namespace SmuckoDome.Game.Entities
         {
             _steps.Clear();
             _at.Clear();
+            _goals.Clear();
             _stepStarted = false;
             EndWalk(false);
             Prop(null, false);
@@ -153,8 +158,20 @@ namespace SmuckoDome.Game.Entities
                     break;
             }
             AddWalk(s.CarryWalk, tCarry);
-            Add("act", "slide_drink", s.Slide, default, default, tEnd);
-            At(t0 + s.Release, () => Prop(null, false));   // (the server spawns the real drink now)
+            // the set-down (2026-12-20): she reaches over the counter and lowers the drink onto the exact spot the server
+            // puts it at the release, lets go there (the real drink, sliding on, takes over from the one in her hand), and
+            // her hand lifts off; without the spot (an old server) the slide gesture as before
+            float tRel = t0 + s.Release;
+            if (s.ReleaseAt is Vector3 rel && hold != "")
+            {
+                Add("wait", "", 0f, default, default, tEnd);
+                SetDown(false, rel, Mathf.Max(tCarry, tRel - 0.9f), tRel, Mathf.Min(tEnd + s.HomeWait, tRel + 0.85f), () => Prop(null, false), s.ReleaseVel);
+            }
+            else
+            {
+                Add("act", "slide_drink", s.Slide, default, default, tEnd);
+                At(tRel, () => Prop(null, false));   // (the server spawns the real drink now)
+            }
             float tHome = tEnd + s.HomeWait;
             Add("wait", "", 0f, default, default, tHome);
             if (s.HomeWalk != null)
@@ -229,7 +246,7 @@ namespace SmuckoDome.Game.Entities
                     if (To("taps"))
                     {
                         Add("prop", "L:bar/glass", 0f, default, default, -1f);
-                        Act("pour", 4.6f, 0.92f, () => Place(true, "bar/whisky"));   // (the glass she poured stays on the counter)
+                        ActPlace("pour", 4.6f, 0.92f, true, "bar/whisky");   // (the glass she poured: she sets it down on the counter)
                     }
                     if (To("shelf"))
                         Act("pick_bottle", 2.2f, 0.55f, () => Prop(null, false));   // (the bottle goes back)
@@ -239,18 +256,34 @@ namespace SmuckoDome.Game.Entities
                         break;
                     Act("pick_glass", 2.8f, 0.45f, () => Prop("bar/glass", false));
                     if (To("taps"))
-                        Act("pick_glass", 2.4f, 0.55f, () => Place(false, "bar/glass"));   // (set out on the counter)
+                        ActPlace("pick_glass", 2.4f, 0.55f, false, "bar/glass");   // (set out on the counter by her hand)
                     break;
                 default:
                     if (!To("taps"))
                         break;
                     Add("prop", "L:bar/glass", 0f, default, default, -1f);
-                    Act("pull_beer", 4.2f, 0.92f, () => Place(true, "bar/beer"));   // (the beer she pulled, on the counter)
+                    ActPlace("pull_beer", 4.2f, 0.92f, true, "bar/beer");   // (the beer she pulled: set down on the counter)
                     break;
             }
             Add("prop", "", 0f, default, default, -1f);
             GoTo(home);
         }
+
+        /// <summary>An untimed action whose end sets what's in a hand down on the counter in front of her: the hand reaches
+        /// from 0.9 s before frac of it, puts it on the spot at frac (it stays there, a model on the counter, exactly where her
+        /// hand put it) and lifts off (Lilith.Hands.cs).</summary>
+        void ActPlace(string act, float dur, float frac, bool left, string model)
+        {
+            float lead = Mathf.Min(0.9f, dur * frac * 0.8f);
+            Act(act, dur, Mathf.Max(0f, frac - lead / Mathf.Max(dur, 0.01f)), () =>
+            {
+                var spot = CounterSpot(left);
+                SetDown(left, spot, _t, _t + lead, _t + lead + 0.7f, () => Place(left, model, spot));
+            });
+        }
+
+        /// <summary>Where she sets a thing down on the counter in front of her (world, its bottom on the bar top, 1.1 m).</summary>
+        Vector3 CounterSpot(bool left) => transform.position + Flat(transform.forward).normalized * 0.42f + Vector3.up * 1.1f + transform.right * (left ? -0.12f : 0.12f);
 
         /// <summary>An untimed action with something happening part-way (at frac of it).</summary>
         void Act(string act, float dur, float frac, Action mid)
@@ -259,12 +292,12 @@ namespace SmuckoDome.Game.Entities
         /// <summary>What she set down on the counter (visual, this client): it stays a while, the oldest go first.</summary>
         readonly List<(GameObject g, float until)> _left = new List<(GameObject, float)>();
 
-        /// <summary>Puts down what's in a hand: the model appears on the counter in front of her (the bar top, 1.1 m), and her
-        /// hand is empty.</summary>
-        void Place(bool left, string model)
+        /// <summary>What's in a hand goes onto the counter (at spot, where her hand put it; else in front of her, the bar top
+        /// 1.1 m): the held one goes, the counter's model stands there, and her hand is empty.</summary>
+        void Place(bool left, string model, Vector3? spot = null)
         {
             Prop(null, left);
-            var at = transform.position + Flat(transform.forward).normalized * 0.42f + Vector3.up * 1.1f + transform.right * (left ? -0.12f : 0.12f);
+            var at = spot ?? CounterSpot(left);
             var par = transform.parent;
             var rot = Quaternion.LookRotation(Flat(transform.forward));
             var g = Models.Place(par!, model, par != null ? par.InverseTransformPoint(at) : at, par != null ? Quaternion.Inverse(par.rotation) * rot : rot,
