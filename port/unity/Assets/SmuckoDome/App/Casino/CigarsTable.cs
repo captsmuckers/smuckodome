@@ -15,7 +15,7 @@ namespace SmuckoDome.App.Lobby
 {
     /// <summary>
     /// scripts/lobby/casino/cigars.gd (P4-CAS-40, over Core <see cref="CigarsRules"/>): THE HUMIDOR, a glass-topped humidor on a
-    /// stand at the south end of Earl's bar front. Machine buttons: CIGAR 20 (chips, on your bar tab) or CIGAR $2 (Smuckbucks),
+    /// stand in LILITH'S lounge (by its east wall). Machine buttons: CIGAR 20 (chips, on your bar tab) or CIGAR $2 (Smuckbucks),
     /// PUT IT OUT, and an LED with my own cigar (time left) or the prices. One cigar at a time; it burns BURN seconds. The cigar
     /// costs no entity: the server keeps who has one, how long it has left and a puff count, and tells everyone when it's lit,
     /// each puff and when it's out ("_c_cigars" {pid: [left, seq]}). A puff comes on {use} with empty hands away from any game
@@ -27,8 +27,9 @@ namespace SmuckoDome.App.Lobby
     {
         public const string Tid = "cigar";
         public override string Id => Tid;
-        /// <summary>cigars.gd:20-23 casino coordinates of the humidor's middle, at the bar front; the lid's tilt.</summary>
-        public const float StandX = 10.88f, StandZ = 6.0f;
+        /// <summary>cigars.gd:20-23 casino coordinates of the humidor's middle (2026-12-20: in THE LOUNGE, against its east wall
+        /// south of the bar; it stood at EARL'S old counter's south end); the lid's tilt.</summary>
+        public const float StandX = CasinoRoom.LoungeX1 - 0.37f, StandZ = 7.0f;
         public const double TiltDeg = 30.0;
         /// <summary>cigars.gd:19 SMOKE_LAYER: render layer 19 (the PC's: no machine camera draws it).</summary>
         public const int SmokeLayer = 1 << 18;
@@ -89,7 +90,7 @@ namespace SmuckoDome.App.Lobby
             var dk = new Rgba(CasinoRoom.Panel.R * 0.8f, CasinoRoom.Panel.G * 0.8f, CasinoRoom.Panel.B * 0.8f);
             Bld.Box(Root, new Vec3(0.3f, 0.8f, 1.16f), new Vec3(c.X + 0.04f, L.C.Y + 0.4f, c.Z), dk, default, false);
             Bld.Box(Root, new Vec3(0.5f, 0.05f, 1.2f), c - n * 0.025f, new Rgba(0.35f, 0.18f, 0.1f), new Vec3(0, 0, (float)TiltDeg), false);
-            var box = L.At(new Vec3(CasinoRoom.BarX - 0.05f, CasinoRoom.BarH, StandZ));   // the open box of cigars on the counter behind
+            var box = L.At(new Vec3(StandX + 0.2f, 0.82f, StandZ + 0.3f));   // the open box of cigars on the stand's back
             Bld.Box(Root, new Vec3(0.36f, 0.08f, 0.5f), box + new Vec3(0, 0.04f, 0), new Rgba(0.4f, 0.2f, 0.1f), default, false);
             var sn = CasinoRoom.Neon(Root, "CIGARS", new Vec3(c.X - 0.05f, L.C.Y + 0.6f, c.Z), 40, new Rgba(1.0f, 0.6f, 0.25f), -90f);   // (cigars.gd:98-99)
             if (SmuckoDome.Game.World.WorldText.Of(sn) is SmuckoDome.Game.World.WorldText sw)

@@ -516,7 +516,8 @@ namespace SmuckoDome.App
         void MusicTick()
         {
             bool inCasino = MusicInCasino(Session);
-            string key = Session.ModeId + "|" + (Session.State == "results" ? "results" : "") + (inCasino ? "|casino" : "");
+            bool inLounge = inCasino && MusicInLounge(Session);
+            string key = Session.ModeId + "|" + (Session.State == "results" ? "results" : "") + (inCasino ? "|casino" : "") + (inLounge ? "|lounge" : "");
             if (key == _musicFor || Session.ModeId == "")
                 return;
             _musicFor = key;
@@ -524,7 +525,7 @@ namespace SmuckoDome.App
             if (Session.State == "results")
                 set = "results";
             else if (Session.ModeId == "lobby")
-                set = SmuckoDome.Core.Audio.MusicPlan.Place(inCasino);
+                set = inLounge ? SmuckoDome.App.Lobby.LoungeTable.LoungeMusic : SmuckoDome.Core.Audio.MusicPlan.Place(inCasino);   // (LILITH'S lounge: its own set, crossfaded at the doorway)
             else
             {
                 var meta = Session.Modes.MetaOf(Session.ModeId);
@@ -536,6 +537,12 @@ namespace SmuckoDome.App
 
         /// <summary>Is the viewer (me, or whom I'm spectating) inside the casino? (CasinoArea's zones: the same test as its fade.)</summary>
         public static bool MusicInCasino(GameSession s) => s.ModeId == "lobby" && s.Mode is LobbyMode lm && lm.Area != null && lm.Area.ViewerIn();
+
+        /// <summary>Is the viewer in THE LOUNGE (LILITH'S room: its own music set)? Its walls are the zone: the set changes, with
+        /// the music system's crossfade, as you pass the doorway.</summary>
+        public static bool MusicInLounge(GameSession s)
+            => s.Mode is LobbyMode lm && lm.Area != null && s.PlayersByPeer.TryGetValue(lm.Area.Viewer(), out var p) && p != null && p.Valid
+               && SmuckoDome.App.Lobby.CasinoRoom.InLounge(p.Position);
 
         void Styles()
         {

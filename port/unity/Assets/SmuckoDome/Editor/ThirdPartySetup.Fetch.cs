@@ -131,6 +131,7 @@ namespace SmuckoDome.Editor
             n += FetchMapPacks(root);   // (both map passes: ThirdPartySetup.MapsPb.cs, ThirdPartySetup.MapsKart.cs)
             n += FetchRokoko(root);
             n += FetchActorCore(root);
+            n += FetchLounge(root);   // (LILITH'S lounge: ThirdPartySetup.Lounge.cs)
             if (n > 0)
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         }

@@ -865,7 +865,7 @@ namespace SmuckoDome.Tests.PlayMode
                 int moves0 = c.SmokeMoves;
                 yield return srv.WaitTicks(5.0);
                 m["smoke"] = (c.SmokeMoves > moves0) + " " + (c.SmokeUses > 0) + " " + (lw.Chips >= 200 ? "topped" : lw.Chips.ToString()) + " " + (lw != gs.Wallets.Wallets[bid].W) + " " + (gs.Wallets.Wallets[bid].W.Chips == realChips)
-                    + " " + L.Inside(bb.Position);
+                    + " " + CasinoRoom.InCasino(bb.Position);   // (in the casino: its spots include LILITH'S lounge, the port's own room)
                 Casino.Smoke = false;
 
                 // drunk vision: wasted, the clamps; reduced; off; the nap; and fed through the casino on the client

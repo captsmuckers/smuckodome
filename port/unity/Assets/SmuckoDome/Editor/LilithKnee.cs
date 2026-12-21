@@ -254,6 +254,105 @@ namespace SmuckoDome.Editor
         }
 
         /// <summary>--fbx=a.fbx,b.fbx: each model's takes, its avatar, its clips (import checks).</summary>
+        /// <summary>The bar kit's held things' profiles at her game size (Lilith.PropHeight): radius from the axis (bounds centre)
+        /// per tenth of the height, for Lilith.Grip.cs's Profiles. Logs "grip profile NAME: (y, r) ...".</summary>
+        public static void GripProfiles()
+        {
+            foreach (var name in new[] { "flute", "wine", "cocktail", "glass", "beer", "beer_dark", "whisky", "shot", "cup", "mug", "bottle", "beer_bottle", "shaker" })
+            {
+                var p = Resources.Load<GameObject>("Models/bar/" + name);
+                if (p == null)
+                    continue;
+                var g = UnityEngine.Object.Instantiate(p);
+                var verts = new System.Collections.Generic.List<Vector3>();
+                foreach (var mf in g.GetComponentsInChildren<MeshFilter>())
+                    if (mf.sharedMesh != null)
+                        foreach (var v in mf.sharedMesh.vertices)
+                            verts.Add(mf.transform.TransformPoint(v));
+                UnityEngine.Object.DestroyImmediate(g);
+                if (verts.Count == 0)
+                    continue;
+                var b = new Bounds(verts[0], Vector3.zero);
+                foreach (var v in verts)
+                    b.Encapsulate(v);
+                float scale = SmuckoDome.Game.Entities.Lilith.PropHeight("bar/" + name) / b.size.y;
+                var r = new float[11];
+                foreach (var v in verts)
+                {
+                    int k = Mathf.Clamp(Mathf.RoundToInt((v.y - b.min.y) / b.size.y * 10f), 0, 10);
+                    r[k] = Mathf.Max(r[k], new Vector2(v.x - b.center.x, v.z - b.center.z).magnitude * scale);
+                }
+                var sb = new System.Text.StringBuilder("grip profile bar/" + name + ":");
+                for (int k = 0; k <= 10; k++)
+                    sb.Append(" (" + (k / 10f).ToString("0.0") + "f, " + r[k].ToString("0.000") + "f),");
+                Debug.Log(sb.ToString());
+            }
+        }
+
+        /// <summary>The grip lab (batch mode, no window): her right hand holds each kit item in turn (an empty grip with the item's
+        /// profile) through the walk, every talking gesture and the work clips; logs "grip lab ITEM: frames, over, worst, parts".</summary>
+        public static void GripLab()
+        {
+            var prefab = Resources.Load<GameObject>("Models/" + Lilith.Model);
+            if (prefab == null)
+                return;
+            var her = UnityEngine.Object.Instantiate(prefab);
+            var bounds = new Bounds(her.transform.position, Vector3.zero);
+            foreach (var r in her.GetComponentsInChildren<Renderer>())
+                bounds.Encapsulate(r.bounds);
+            her.transform.localScale *= Lilith.Height / bounds.size.y;
+            her.transform.SetPositionAndRotation(Vector3.zero, Quaternion.LookRotation(Vector3.right));
+            var b = Lilith.Attach(her);
+            b.Step(1f / 30f);
+            string only = "";
+            foreach (var a in Environment.GetCommandLineArgs())
+                if (a.StartsWith("--item=", StringComparison.Ordinal))
+                    only = a.Substring(7);
+            foreach (var item in new[] { "bar/glass", "bar/flute", "bar/wine", "bar/cocktail", "bar/whisky", "bar/shot", "bar/mug", "bar/cup", "bar/bottle", "bar/beer_bottle", "bar/shaker" })
+            {
+                if (only != "" && item != only)
+                    continue;
+                b.LabHold("lab:" + item, false);
+                b.GripReset(false);
+                var acts = new List<string> { "talk", "nod", "shake", "pick_up" };
+                if (item == "bar/shaker")
+                    acts.Add("shake_drink");
+                if (item == "bar/bottle")
+                    acts.Add("pour");
+                foreach (var action in acts)
+                {
+                    if (!b.Play(action))
+                        continue;
+                    b.LabHold("lab:" + item, false);
+                    for (int i = 0; i < 30 * 6 && b.Acting != ""; i++)
+                        b.Step(1f / 30f);
+                }
+                if (item == "bar/shaker")
+                {
+                    // as at the bar: picked up during the reach under the back bar, held on into the shake (one hold)
+                    b.LabHold("lab:" + item, false);
+                    foreach (var action in new[] { "pick_bottle", "shake_drink" })
+                        if (b.Play(action))
+                            for (int i = 0; i < 30 * 9 && b.Acting != ""; i++)
+                                b.Step(1f / 30f);
+                }
+                her.transform.SetPositionAndRotation(Vector3.zero, Quaternion.LookRotation(Vector3.right));
+                var w = new Lilith.WalkSpec
+                {
+                    Path = new List<Vector3> { Vector3.zero, new Vector3(0, 0, 3f) }, EndFwd = Vector3.left, Len = 3f,
+                    TurnIn = (float)SmuckoDome.Core.Casino.BarRules.TurnTime(90), Move = (float)SmuckoDome.Core.Casino.BarRules.MoveTime(3f),
+                    TurnOut = (float)SmuckoDome.Core.Casino.BarRules.TurnTime(90),
+                };
+                int walks = b.Walks;
+                b.LabWalk(w, b.Clock + w.Total);
+                for (int i = 0; i < (int)((w.Total + 1f) * 30f) && b.Walks == walks; i++)
+                    b.Step(1f / 30f);
+                var (frames, bad, worst) = b.GripCheck(false);
+                Debug.Log("grip lab " + item + ": frames " + frames + " over " + bad + " worst " + (worst * 100f).ToString("0.0") + " cm parts " + b.GripParts(false));
+            }
+            UnityEngine.Object.DestroyImmediate(her);
+        }
+
         public static void FbxInfo()
         {
             foreach (var a in Environment.GetCommandLineArgs())

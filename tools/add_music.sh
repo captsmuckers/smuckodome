@@ -8,7 +8,7 @@
 #   e.g. tools/add_music.sh ~/Downloads/song.mp3 lobby,casino \
 #          "Song Title | Some Artist | https://opengameart.org/content/... | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/"
 #
-# Sets: places (menu lobby casino results), shared sets (party racing tense sporty sneaky) or a game's own id
+# Sets: places (menu lobby casino lounge results), shared sets (party racing tense sporty sneaky) or a game's own id
 # (e.g. siege, prop_hunt: that game then plays this track). Only CC0 / CC BY tracks (no NC, ND, SA).
 # Afterwards: godot --headless --path . --import   then   LAB_PORT=78xx ./lab.sh music_pick
 set -e
@@ -26,7 +26,7 @@ for a in "$@"; do
 done
 for s in $(echo "$SETS" | tr ',' ' '); do
   case "$s" in
-    menu|lobby|casino|party|racing|tense|sporty|sneaky|results) ;;
+    menu|lobby|casino|lounge|party|racing|tense|sporty|sneaky|results) ;;
     *) [ -d "games/$s" ] || grep -q "^	\"$s\": preload" scripts/game.gd || { echo "unknown set or game id: $s"; exit 1; } ;;
   esac
 done

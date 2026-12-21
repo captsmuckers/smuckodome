@@ -43,38 +43,30 @@ namespace SmuckoDome.App.Lobby
             foreach (var st in BarTable.Stations)   // (home, taps, shelf, glasses, register, wipe, wipe2: the server plans her walks between them)
                 P(st.Name, st.X, st.Z, st.Face);
             for (int k = 0; k < BarTable.RailCount; k++)
-                P("spot_" + k, BarTable.SpotX, Math.Clamp(BarTable.RailZ(k), BarTable.SpotZ0, BarTable.SpotZ1), cust);
+                P("spot_" + k, BarTable.SpotX, Math.Clamp(BarTable.RailZ(k), BarTable.SpotZ0, BarTable.SpotZ1), cust);   // (behind each counter place)
         }
 
         static GameObject? Kit(Transform m, string name, Vec3 pos, Vec3 fit, float yaw, bool stretch = false)
             => Bld.Model(m, "bar/" + name, C + pos, fit, yaw, stretch);
 
-        /// <summary>The kit bar over the code-made boxes (solid: they stop drawing). False when the kit isn't installed.</summary>
-        static bool KitBar(Transform m, List<GameObject> solid)
+        /// <summary>The kit's back bar, taps, glassware and register over the code-made cabinet (it stops drawing); the counter
+        /// is LILITH'S own (BuildBar). False when the kit isn't installed.</summary>
+        static bool KitBar(Transform m, GameObject cabinet)
         {
-            if (Models.Load("bar/counter") == null)
+            if (Models.Load("bar/back_cabinet") == null)
                 return false;
-            HookBarMood();   // (CasinoRoom.BarMood.cs: the kit's glow and glassware tuned for the casino's bloom)
-            foreach (var g in solid)
-                foreach (var r in g.GetComponentsInChildren<Renderer>())
-                    r.enabled = false;
-            float bh = BarH, depth = BarD + 0.2f;
-            // the counter: segments along its length, and its return
-            const int segs = 4;
-            float seg = (BarZ1 - BarZ0) / segs;
-            for (int i = 0; i < segs; i++)
-                Kit(m, "counter", new Vec3(BarX - 0.05f, 0, BarZ0 + seg * (i + 0.5f)), new Vec3(seg, bh, depth), KitFaceCustomers, true);
-            float rl = RetX1 - (BarX + BarD * 0.5f);
-            Kit(m, "counter", new Vec3(BarX + BarD * 0.5f + rl * 0.5f, 0, BarZ0 + BarD * 0.5f - 0.05f), new Vec3(rl, bh, depth), 180f, true);
-            // the back bar: three shelf cabinets against the wall, rows of bottles on their upper shelves and on top
-            float bz0 = BackZ0, bz1 = BackZ1, wallX = L.Half.X - 0.05f;
-            const int units = 3;
-            float unit = (bz1 - bz0) / units;
+            HookBarMood();   // (CasinoRoom.BarMood.cs: the kit's glow and glassware tuned for the room's bloom)
+            foreach (var r in cabinet.GetComponentsInChildren<Renderer>())
+                r.enabled = false;
+            float bh = BarH, wallX = BackWallX - 0.05f;
+            // the back bar: a shelf cabinet in each side bay (the bottle walls), rows of liquor and wine on their upper shelves
+            // and on top; the middle bay is a low black console under the mirror
             string[] rows = { "liquor_shelf", "liquor_shelf2", "wine_shelf" };
             int row = 0;
-            for (int i = 0; i < units; i++)
+            foreach (int i in new[] { 0, BackBays - 1 })
             {
-                var sh = Kit(m, "back_cabinet", new Vec3(wallX - 0.32f, 0, bz0 + unit * (i + 0.5f)), new Vec3(unit - 0.04f, 0, 0), KitFaceCustomers);
+                float zc = BayZ0(i) + BayW * 0.5f;
+                var sh = Kit(m, "back_cabinet", new Vec3(wallX - 0.32f, 0, zc), new Vec3(BayW - 0.06f, 2.03f, 0.63f), KitFaceCustomers, true);
                 if (sh == null)
                     continue;
                 var rot = Quaternion.Inverse(m.rotation) * sh.transform.rotation;
@@ -85,39 +77,21 @@ namespace SmuckoDome.App.Lobby
                 var rb = Bounds(sh);
                 tops.Add(new Vector3(rb.center.x, rb.max.y, rb.center.z));
                 foreach (var at in tops)
-                    Models.Place(m, "bar/" + rows[row++ % rows.Length], m.InverseTransformPoint(at), rot, new Vector3((unit - 0.04f) * 0.85f, 0f, 0f), false);
+                    Models.Place(m, "bar/" + rows[row++ % rows.Length], m.InverseTransformPoint(at), rot, new Vector3((BayW - 0.06f) * 0.85f, 0f, 0f), false);
             }
-            // on the counter: taps by the pouring spot, menus; over it: the hanging glass rack, pendants; behind: glassware,
-            // the register on the return, a chalk board on the back wall above the shelves
-            Kit(m, "taps", new Vec3(BarX + 0.27f, bh, 2.95f), new Vec3(0, 0.62f, 0), KitFaceStaff);
-            // (the counter's front half is the mugs' lane: dressing stays on its back half)
-            foreach (float mz in new[] { 0.6f, 4.3f, 6.3f })
-                Kit(m, "menu", new Vec3(BarX + 0.25f, bh, mz), new Vec3(0, 0.26f, 0), KitFaceCustomers);
-            // gothic touches for a vampire's bar: candles along the counter, a decanter of something very red by the taps
-            foreach (float cz in new[] { -0.6f, 1.2f, 4.0f, 5.4f })   // (4.0: clear of the decanter, which its flame lit up white)
-                Kit(m, "candle", new Vec3(BarX + 0.28f, bh, cz), new Vec3(0, 0.22f, 0), KitFaceCustomers);
-            Kit(m, "decanter", new Vec3(BarX + 0.3f, bh, 3.45f), new Vec3(0, 0.28f, 0), KitFaceCustomers);
-            Kit(m, "glass_rack", new Vec3(BarX + 0.1f, 2.05f, 5.0f), new Vec3(0, 1.45f, 0), KitFaceCustomers);
-            Kit(m, "glassware", new Vec3(wallX - 0.4f, ShelfSlotY(m), 4.9f), new Vec3(0, 0.22f, 0), KitFaceCustomers);
-            Kit(m, "register", new Vec3(RetX1 - 0.6f, bh, BarZ0 + 0.35f), new Vec3(0, 0.42f, 0), 0f);
-            // the menu: the kit's chalk board on the back wall, bigger, with the drinks and prices chalked on (MenuBoard)
+            float mz = BayZ0(MirrorBay) + BayW * 0.5f;
+            Shade(VBox(m, new Vec3(0.62f, 0.98f, BayW - 0.04f), C + new Vec3(wallX - 0.31f, 0.49f, mz), Wood.Darkened(0.55)), 0.3f);
+            Shade(VBox(m, new Vec3(0.66f, 0.04f, BayW), C + new Vec3(wallX - 0.31f, 1.0f, mz), CounterTop), 0.15f, 0.2f);
+            // on the counter's back edge: the taps by her pouring spot; over the counter's south end, the hanging glass rack;
+            // the glassware on the south bottle wall's lowest shelf, the register on the console beside the mirror
+            Kit(m, "taps", new Vec3(BarX + BarD * 0.5f + 0.02f, bh, 2.95f), new Vec3(0, 0.62f, 0), KitFaceStaff);
+            Kit(m, "glass_rack", new Vec3(BarX + 0.1f, 2.15f, 3.55f), new Vec3(0, 1.35f, 0), KitFaceCustomers);
+            Kit(m, "glassware", new Vec3(wallX - 0.4f, ShelfSlotY(m), BarTable.StationAt("glasses").Z), new Vec3(0, 0.22f, 0), KitFaceCustomers);
+            Kit(m, "register", new Vec3(wallX - 0.35f, 1.02f, BarTable.StationAt("register").Z), new Vec3(0, 0.42f, 0), KitFaceCustomers);
+            Kit(m, "decanter", new Vec3(wallX - 0.3f, 1.02f, mz + 0.5f), new Vec3(0, 0.3f, 0), KitFaceCustomers);
+            // the menu: the kit's chalk board over the mirror, with the drinks and prices chalked on (MenuBoard)
             Kit(m, "chalkboard", new Vec3(wallX - 0.02f, MenuY - MenuH * 0.5f, MenuZ), new Vec3(0, MenuH, 0), KitFaceCustomers);
             MenuBoard(m, wallX - 0.07f, false);
-            Kit(m, "fridge", new Vec3(13.75f, 0, 6.15f), new Vec3(0, 0.95f, 0), KitFaceCustomers);
-            foreach (float pz in new[] { -0.4f, 1.6f, 3.6f, 5.6f })
-            {
-                Kit(m, "pendant_long", new Vec3(BarX, 2.35f, pz), new Vec3(0, 3.4f, 0), 0f);
-                PointLight(m, C + new Vec3(BarX, 1.75f, pz), new Rgba(1.0f, 0.7f, 0.42f), PendantLight, PendantRange);   // (below the shade: it lights the counter, not the shade; dim and warm, 2026-12-19)
-            }
-            Kit(m, "pendant_long", new Vec3(BarX + 1.4f, 2.35f, BarZ0 + 0.4f), new Vec3(0, 3.4f, 0), 0f);
-            // the bar's name: LILITH'S in deep red neon (the casino's own neon; the kit has no fitting sign)
-            float hx = L.Half.X;
-            // the room's pool of light over the bar (CasinoRoom's _lights) gives way to the pendants: dim, warm, intimate
-            var roomLight = (C + new Vec3(10.8f, 2.6f, 4.0f)).ToUnity();
-            foreach (var l in m.GetComponentsInChildren<Light>(true))
-                if (l.type == LightType.Point && (l.transform.localPosition - roomLight).sqrMagnitude < 0.01f)
-                    l.intensity = BarRoomLight;
-            Neon(m, SmuckoDome.Core.Casino.BarRules.BarName, C + new Vec3(hx - 0.05f, 4.1f, (bz0 + bz1) * 0.5f), 130, BarNeon, -90f).Named("EarlsSign");
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "--lilith-clearance") >= 0)
                 KitClearance(m);
             return true;
@@ -139,7 +113,7 @@ namespace SmuckoDome.App.Lobby
                 if (y1 < 0.1f || y0 > 1.7f)
                     continue;
                 var c = (b.center.ToGd() - C);
-                if (c.X < 11.9f || c.X > 15.2f || c.Z < -1.8f || c.Z > 7.0f)
+                if (c.X < BarX + BarD * 0.5f - 0.1f || c.X > BackWallX + 0.2f || c.Z < AlcoveZ0 - 0.4f || c.Z > AlcoveZ1 + 0.4f)
                     continue;   // (only the bar's own corner)
                 boxes.Add((r.name, b));
             }
@@ -148,7 +122,7 @@ namespace SmuckoDome.App.Lobby
                 pts.Add(new System.Numerics.Vector2(st.X, st.Z));
             for (float z = BarTable.SpotZ0; z <= BarTable.SpotZ1 + 1e-3f; z += 0.4f)
                 pts.Add(new System.Numerics.Vector2(BarTable.SpotX, z));
-            for (float x = 12.65f; x <= BarTable.AisleX1 + 1e-3f; x += 0.35f)
+            for (float x = BarTable.AisleX0 + 0.25f; x <= BarTable.AisleX1 + 1e-3f; x += 0.35f)
                 pts.Add(new System.Numerics.Vector2(x, BarTable.SpotZ0));
             float worst = 9f;
             string at = "";
@@ -183,7 +157,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>The menu board on the back wall over the back bar (room space: its centre's height and z, its height).</summary>
-        public const float MenuY = 3.05f, MenuZ = 3.05f, MenuH = 1.25f;
+        public const float MenuY = 3.95f, MenuZ = 2.0f, MenuH = 1.1f;
 
         /// <summary>The drinks and their prices on the back wall (2026-12-20: no drink buttons; players order by asking Lilith,
         /// and the board says what there is). Chalk on the kit's board, or on a code-made one (board: draw the board too).

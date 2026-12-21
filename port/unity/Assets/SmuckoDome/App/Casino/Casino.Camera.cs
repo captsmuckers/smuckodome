@@ -61,7 +61,7 @@ namespace SmuckoDome.App.Lobby
         {
             tid = "";
             var p = PlayerOf(Game.Net.MyId);
-            if (p == null || (!L.Inside(p.Position) && Me.SeatTid == ""))
+            if (p == null || (!CasinoRoom.InCasino(p.Position) && Me.SeatTid == ""))
                 return null;
             foreach (var t in Tables.Values())
             {

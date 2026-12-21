@@ -163,11 +163,10 @@ namespace SmuckoDome.Tests.PlayMode
             {
                 c.WalletOf(1)!.Chips = 5000;
                 m["counter_len"] = Math.Round((double)(CasinoRoom.BarZ1 - CasinoRoom.BarZ0), 2);
-                m["return_len"] = Math.Round((double)(CasinoRoom.RetX1 - CasinoRoom.BarX), 2);
                 bool on = true;
                 for (int k = 0; k < BarTable.RailCount; k++)
                     on = on && BarTable.RailZ(k) > CasinoRoom.BarZ0 + 0.2f && BarTable.RailZ(k) < CasinoRoom.BarZ1 - 0.2f;
-                m["rail_on_counter"] = on && BarTable.RailGap >= 0.42f;
+                m["rail_on_counter"] = on && BarTable.RailGap >= 0.36f;   // (LILITH'S smaller counter: its 11 drink places and the bell, 0.38 m apart)
                 var earl = L.At(new Vec3(CasinoRoom.LilithX, 0.85f, BarTable.HomeZ));
                 bool aisle = BarTable.InAisle(CasinoRoom.LilithX, BarTable.HomeZ);
                 _scene = me.gameObject.scene.GetPhysicsScene();
@@ -232,12 +231,12 @@ namespace SmuckoDome.Tests.PlayMode
                 foreach (var k in m.Keys)
                     fails |= k.StartsWith("fail", StringComparison.Ordinal);
                 var earl = (List<object?>)m["earl"]!;
-                lab.Ok = !fails && (double)m["counter_len"]! <= 9.0 && (double)m["return_len"]! <= 3.5 && (bool)m["rail_on_counter"]!
+                lab.Ok = !fails && (double)m["counter_len"]! <= 5.0 && (bool)m["rail_on_counter"]!
                     && (long)m["drinks_done"]! == BarRules.Drinks.Length && (string)m["bell"]! == "" && (bool)earl[0]! && (long)earl[1]! == 0
                     && (long)m["drink_buttons"]! == 0;
                 lab.Done = true;
             }
-        }, "port: counter_len 8.2, return_len 2.8, rail_on_counter, no drink buttons, all 11 drinks ordered by name (paid, in her routine), bell \"\", Lilith in the aisle in nothing solid, ok", prebuilt: true);
+        }, "port: counter_len 5.0 (LILITH'S in the lounge, smaller: no return), rail_on_counter, no drink buttons, all 11 drinks ordered by name (paid, in her routine), bell \"\", Lilith in the aisle in nothing solid, ok", prebuilt: true);
 
         /// <summary>A brain for the shout lab: push-to-talk "heard" as a PACIFICO order (the live tier's speech-to-text).</summary>
         sealed class HeardBrain : IBarBrain
@@ -525,7 +524,7 @@ namespace SmuckoDome.Tests.PlayMode
                 pts.Add(new System.Numerics.Vector2(st.X, st.Z));
             for (float z = BarTable.SpotZ0; z <= BarTable.SpotZ1 + 1e-3f; z += 0.4f)
                 pts.Add(new System.Numerics.Vector2(BarTable.SpotX, z));
-            for (float x = 12.65f; x <= BarTable.AisleX1 + 1e-3f; x += 0.35f)
+            for (float x = BarTable.AisleX0 + 0.25f; x <= BarTable.AisleX1 + 1e-3f; x += 0.35f)
                 pts.Add(new System.Numerics.Vector2(x, BarTable.SpotZ0));
             var cols = new Collider[16];
             int samples = 0, hits = 0;
@@ -552,9 +551,10 @@ namespace SmuckoDome.Tests.PlayMode
                                     hits++;
                                     names.Add(cols[q].name + "@" + p.X.ToString("0.00") + "," + p.Y.ToString("0.00"));
                                 }
-                            // the distance to the bar's boxes (room space): the counter's back, the return's top, the cabinets
+                            // the distance to the bar's boxes (room space): the counter's back (its top's edge), the alcove's end
+                            // walls (LILITH'S in the lounge: no return), the cabinets
                             float dc = p.X - (CasinoRoom.BarX + CasinoRoom.BarD * 0.5f + 0.1f);
-                            float dr = p.Y - (CasinoRoom.BarZ0 + CasinoRoom.BarD + 0.1f);
+                            float dr = Math.Min(p.Y - CasinoRoom.AlcoveZ0, CasinoRoom.AlcoveZ1 - p.Y);
                             float db = CasinoRoom.ShelfX - 0.35f - p.X;
                             worst = Math.Min(worst, Math.Min(dc, Math.Min(dr, db)));
                         }
@@ -567,7 +567,7 @@ namespace SmuckoDome.Tests.PlayMode
                 m["hit_at"] = string.Join(" ", new List<string>(names).GetRange(0, Math.Min(12, names.Count)));
             lab.Ok = samples > 1000 && hits == 0 && worst >= Clear;
             lab.Done = true;
-        }, "port: every path between her stations and spots (samples > 1000) hits none of the bar's colliders with a 0.25 m body, and keeps >= 0.25 m from the counter's back, the return's top and the cabinets, ok", prebuilt: true);
+        }, "port: every path between her stations and spots (samples > 1000) hits none of the bar's colliders with a 0.25 m body, and keeps >= 0.25 m from the counter's back, the alcove's end walls and the cabinets, ok", prebuilt: true);
 
         /// <summary>The clearance her feet keep from the bar's boxes (m): her body's half-width.</summary>
         const float Clear = 0.25f;

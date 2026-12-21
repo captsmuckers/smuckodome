@@ -24,21 +24,25 @@ namespace SmuckoDome.App.Lobby
         /// <summary>--smoke-bar (with --casino-smoke; screenshots): the first bot stays at the bar, in front of the bartender, and
         /// orders a SUDS every 8 s.</summary>
         public static bool SmokeBar = Array.IndexOf(Environment.GetCommandLineArgs(), "--smoke-bar") >= 0;
-        static readonly Vec3 BarSpot = new Vec3(10.9f, 1, 2.0f);
+        static readonly Vec3 BarSpot = new Vec3(CasinoRoom.PatronX + 0.1f, 1, 2.0f);
+        /// <summary>--smoke-lounge (with --casino-smoke; screenshots of LILITH'S): every bot stays in THE LOUNGE, at her counter's
+        /// places (the first in front of her, as --smoke-bar).</summary>
+        public static bool SmokeLounge = Array.IndexOf(Environment.GetCommandLineArgs(), "--smoke-lounge") >= 0;
+        static readonly Vec3[] LoungeSpots = { new Vec3(CasinoRoom.PatronX + 0.1f, 1, 1.1f), new Vec3(CasinoRoom.PatronX + 0.1f, 1, 2.9f), new Vec3(CasinoRoom.PatronX, 1, 0.2f), new Vec3(CasinoRoom.PatronX, 1, 3.8f) };
         public int SmokeMoves, SmokePresses, SmokeUses;
         double _smokeT;
         readonly System.Random _smokeRng = new System.Random(1234);
 
         static readonly Vec3[] SmokeSpots =
         {
-            new Vec3(-12.6f, 1, -3.0f), new Vec3(-12.6f, 1, -0.75f), new Vec3(-0.75f, 1, 2.4f), new Vec3(2.25f, 1, 2.4f), new Vec3(10.5f, 1, -2.4f),
-            new Vec3(10.5f, 1, 0.4f), new Vec3(10.5f, 1, 7.2f), new Vec3(10.13f, 1, 9.0f), CasinoRoom.Pit + new Vec3(-1.4f, 1, -2.72f), CasinoRoom.Pit + new Vec3(1.4f, 1, -2.72f),
+            new Vec3(-12.6f, 1, -3.0f), new Vec3(-12.6f, 1, -0.75f), new Vec3(-0.75f, 1, 2.4f), new Vec3(2.25f, 1, 2.4f), new Vec3(CasinoRoom.PatronX, 1, 0.65f),
+            new Vec3(CasinoRoom.PatronX, 1, 3.35f), new Vec3(19.6f, 1, -3.0f), new Vec3(10.13f, 1, 9.0f), CasinoRoom.Pit + new Vec3(-1.4f, 1, -2.72f), CasinoRoom.Pit + new Vec3(1.4f, 1, -2.72f),
             CasinoRoom.Pit + new Vec3(-3.9f, 1, 0), new Vec3(-11.0f, 1, 8.9f), new Vec3(-11.0f, 1, 8.2f), new Vec3(CasinoRoom.Peg.X, 1, -8.8f), new Vec3(-10.3f, 1, -8.85f),
             new Vec3(-12.8f, 1, -8.6f), new Vec3(-8.0f, 1, 4.6f), new Vec3(-5.1f, 1, -10.35f),
             new Vec3(-10.46f, 1, 4.2f), new Vec3(-12.0f, 1, 0.9f),   // (poker places 0 and 4)
             new Vec3(4.55f, 1, 15.8f), new Vec3(4.55f, 1, 21.2f), new Vec3(13.05f, 1, 15.8f), new Vec3(13.05f, 1, 21.2f), new Vec3(6.27f, 1, 24.82f), new Vec3(7.86f, 1, 23.83f),
             new Vec3(9.74f, 1, 23.83f), new Vec3(11.33f, 1, 24.82f),   // (these 8: the Rec Room's machines and Balloon Pop stations)
-            new Vec3(-5.4f, 1, 23.6f), new Vec3(-9.8f, 1, 23.6f), new Vec3(10.13f, 1, 6.0f),   // (the Back Room's derby consoles 1 and 3; the humidor)
+            new Vec3(-5.4f, 1, 23.6f), new Vec3(-9.8f, 1, 23.6f), new Vec3(CigarsTable.StandX - 0.75f, 1, CigarsTable.StandZ),   // (the Back Room's derby consoles 1 and 3; the humidor)
         };
 
         /// <summary>A keypad key or preset id (keypad.gd _IDS): the smoke bots mostly press the action buttons instead.</summary>
@@ -71,12 +75,17 @@ namespace SmuckoDome.App.Lobby
             foreach (var p in Mode.Players())
             {
                 int pid = p.PeerId;
+                if (SmokeLounge && move && pid == Game.Net.MyId && !Game.Roster.Dedicated && !Seats.ContainsKey(pid) && Vec3.Distance(p.Position, L.At(BarSpot)) > 0.6f)
+                {
+                    Mode.Respawn(p, L.At(BarSpot));   // (--smoke-lounge: a --host run's own player, the shots' customer, at her counter)
+                    continue;
+                }
                 if (!roster.Players.TryGetValue(pid, out var re) || !re.Bot)
                     continue;
                 k++;
                 if (move && !Seats.ContainsKey(pid))
                 {
-                    Mode.Respawn(p, L.At(k == 1 && SmokeBar ? BarSpot : SmokeSpots[(int)((k * 3 + slot) % SmokeSpots.Length)]));
+                    Mode.Respawn(p, L.At(SmokeLounge ? LoungeSpots[(k - 1) % LoungeSpots.Length] : k == 1 && SmokeBar ? BarSpot : SmokeSpots[(int)((k * 3 + slot) % SmokeSpots.Length)]));
                     SmokeMoves++;
                 }
                 if (move && k == 1 && SmokeBar && slot % 2 == 1)
