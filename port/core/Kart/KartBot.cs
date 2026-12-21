@@ -94,6 +94,8 @@ namespace SmuckoDome.Core.Kart
         {
             var v = r.Kart!;
             var pos = new Vector2(v.Position.X, v.Position.Z);
+            if (T.Hazards.Count > 0)
+                BotRethink(r, pos, v.Velocity.LengthGd(), g);   // (port: a taken shortcut that will be shut: the main road instead)
             var route = r.Route;
             int n = route.Count;
             int i = r.RouteI;
@@ -154,6 +156,8 @@ namespace SmuckoDome.Core.Kart
                 if (along > 0.0 && along < 16.0 && Math.Abs(lat) < orad + 1.6)
                     aim += rt * (float)(Math.Abs(lat) > 0.2 ? -Math.Sign(lat) : 1.0) * (float)(orad + 2.2);
             }
+            if (T.Hazards.Count > 0)
+                aim = BotHazardAim(pos, fw, spd, aim);   // (port: round the timed hazards)
             var to = aim - pos;
             int b = 0;
             var c = r.C;
