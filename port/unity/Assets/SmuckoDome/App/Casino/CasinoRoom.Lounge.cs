@@ -62,7 +62,7 @@ namespace SmuckoDome.App.Lobby
                     float tw = MathF.Min(2.0f, x1 - fx), td = MathF.Min(2.0f, z1 - fz);
                     var tile = VBox(m, new Vec3(tw, 0.01f, td), C + new Vec3(fx + tw * 0.5f, 0f, fz + td * 0.5f), LoungeFloor);
                     Shade(tile, 0.55f);
-                    Dress.Skin(tile, "lounge_floor", 1.0f, new Color(0.62f, 0.42f, 0.34f));
+                    Dress.Skin(tile, "lounge_floor", 1.0f, new Color(0.9f, 0.62f, 0.5f));
                 }
             LoungeWalls(m);
             LoungeDoorway(m);
@@ -338,6 +338,7 @@ namespace SmuckoDome.App.Lobby
             // two soft fills high in the room's ends (the armchairs' and the pool table's), so its shape reads from the doorway
             PointLight(m, C + new Vec3(17.8f, 3.8f, -2.8f), new Rgba(1.0f, 0.62f, 0.45f), FillLight, 8f);
             PointLight(m, C + new Vec3(19.2f, 3.8f, 6.4f), new Rgba(1.0f, 0.62f, 0.45f), FillLight, 8f);
+            PointLight(m, C + new Vec3(LoungeX0 + 1.3f, 3.2f, (LdoorZ0 + LdoorZ1) * 0.5f), new Rgba(1.0f, 0.6f, 0.42f), FillLight * 0.8f, 6.5f);   // (the floor inside the doorway)
             foreach (var (at, yaw) in Sconces)
             {
                 // half a metre out from the wall, just over the sconce: a warm pool on the wallpaper round it and a reach into the room

@@ -159,7 +159,7 @@ namespace SmuckoDome.App.Lobby
                 return m;
             var t = new Material(m) { name = m.name + " (bar mood)" };
             if (emissive)
-                t.SetColor("_EmissionColor", m.GetColor("_EmissionColor") * (kind == "pendant" ? 0.2f : kind == "candle" ? 0.45f : 0.6f));
+                t.SetColor("_EmissionColor", m.GetColor("_EmissionColor") * (kind == "pendant" ? 0.12f : kind == "candle" ? 0.45f : 0.6f));
             if (glass || (transparent && lit))
             {
                 // the kit's glass is clear (alpha 0) and mirror-smooth (0.94): all it shows is the casino's bright
