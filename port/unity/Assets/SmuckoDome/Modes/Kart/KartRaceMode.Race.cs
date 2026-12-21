@@ -199,6 +199,12 @@ namespace SmuckoDome.Modes.Kart
                     HumanDrive(r, dt, false);
                 return;
             }
+            // Off the course (across the infield, round the scenery): rescued back onto the road behind (Core's rule)
+            if (OffTrackOn(r) && R.OffTrack(r.R, pos, dt))
+            {
+                Rescue(r);
+                return;
+            }
             // Speed: rubber band (back of the pack is a bit quicker), surface, HOA fines, spin-outs, the jetpack
             int n = Racers.Count;
             double f = n > 1 ? (double)r.R.Rank / Math.Max(1, n - 1) : 0.5;
@@ -268,6 +274,39 @@ namespace SmuckoDome.Modes.Kart
             }
         }
 
+        /// <summary>The off-track rescue applies (not in the labs that place karts by hand off the course, or on the feel
+        /// lab's test field).</summary>
+        bool OffTrackOn(Racer r)
+            => !r.LabRoad && Lab != "kart_jump" && Lab != "kart_items" && Lab != "kart_feel" && Lab != "kart_drift" && Lab != "kart_rules";
+
+        /// <summary>The off-track rescue (port, Core KartOffTrack.cs): a cartoon poof where it left, back to the last road
+        /// waypoint behind where it crossed the margin, a poof and a whoosh there; the driver's dash says OFF TRACK and
+        /// their screen dips (KartMe.Off, sent now rather than with the next status).</summary>
+        void Rescue(Racer r)
+        {
+            var R = Race!;
+            var from = r.Kart.Position;
+            if (Lab != "")
+            {
+                var rt = r.R.Route;
+                string aim = rt.Count > 0 && r.R.RouteI >= 0 ? GdFormat.Str(rt[(r.R.RouteI + 1) % rt.Count]) : "-";
+                Debug.Log(GdFormat.F("OFFTRACK %s off=%.1f at %s s=%.1f back_to=%.1f", r.R.Name, r.R.Off,
+                    GdFormat.Str(new Vec2((float)Math.Round(from.X), (float)Math.Round(from.Z))), r.R.S, R.RescueS(r.R))
+                    + GdFormat.F(" track=%s cp=%d v=%.1f spin=%.1f slick=%.1f jet=%.1f y=%.1f route_aim=%s", TrackId, (long)r.R.LastCp,
+                        (double)r.Kart.Velocity.LengthGd(), r.R.SpinT, r.R.SlickT, r.R.JetT, (double)from.Y, aim));
+            }
+            Game.Fx("poof", from + GdVec.Up * 0.5f, 1.2);
+            Respawn(r, false, R.RescueS(r.R));
+            R.Rescued(r.R);
+            if (R.Ai(r.R))
+                Count("offtrack_ai");
+            var at = r.Kart.Position;
+            Game.Fx("poof", at + GdVec.Up * 0.5f, 0.9);
+            Snd("whoosh", at, 0.8, 1.25);
+            if (!r.R.Cpu)
+                SendMe(r);
+        }
+
         /// <summary>kart_race.gd:1115-1117 kart_grounded.</summary>
         public bool KartGrounded(VehicleBody v)
         {
@@ -296,7 +335,7 @@ namespace SmuckoDome.Modes.Kart
 
         /// <summary>kart_race.gd:1229-1281 _respawn: back to the shortcut's respawn point, or the last waypoint behind us on
         /// the main road (out of the water), staggered by rank; everything reset; bots find their place on the route again.</summary>
-        void Respawn(Racer r, bool fell)
+        void Respawn(Racer r, bool fell, double? s = null)
         {
             var R = Race!;
             var v = r.Kart;
@@ -313,18 +352,9 @@ namespace SmuckoDome.Modes.Kart
             }
             else
             {
-                // the last waypoint behind us on the main road
-                int i = T.Cps[r.R.LastCp];
+                // the last waypoint behind us on the main road (an off-track rescue: behind where it left the course)
+                int i = R.BehindWp(r.R, s ?? r.R.S);
                 int n = wp.Count;
-                int guard = 0;
-                while (guard < n)
-                {
-                    int j = (i + 1) % n;
-                    if (j == T.Cps[r.R.NextCp] || T.Cum[j] > r.R.S || j == 0)
-                        break;
-                    i = j;
-                    guard += 1;
-                }
                 at = wp[i];
                 face = (wp[(i + 1) % n] - at).Normalized();
                 if (T.IsWater(at))

@@ -14,7 +14,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
     /// waterfront and back. A delivery van backs out of a loading bay on Arcade Street. Data: Core <see cref="NeonTrack"/>
     /// (RING_C / RING_R are <see cref="NeonTrack.RingC"/> / <see cref="NeonTrack.RingR"/>).
     /// </summary>
-    public sealed class NeonView : KitView
+    public sealed partial class NeonView : KitView
     {
         /// <summary>neon.gd:9-10 NEONS.</summary>
         static readonly Rgba[] Neons = { new Rgba(1.0f, 0.2f, 0.6f), new Rgba(0.2f, 0.9f, 1.0f), new Rgba(0.7f, 0.3f, 1.0f),
@@ -56,8 +56,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             var ringC = NeonTrack.RingC;
             double ringR = NeonTrack.RingR;
+            NeonMaterials();   // (ground pass: wet asphalt, the light grid: NeonView.Floor.cs)
             BuildGround();
-            BuildFlatRoad(Col(0.13, 0.13, 0.15), true, IsRing);
+            BuildFlatRoad(Col(0.13, 0.13, 0.15), false, IsRing);   // (ground pass: glowing lines instead of the paint: NeonLines)
+            NeonLines();
             Plaza();
             var rng = new GodotRng(7201);
             int k = 0;
@@ -108,6 +110,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int x = -40; x < 120; x += 8)
                 Glow(V3(0.2, 0.2, 0.2),V3(x, 1.2, 92), Col(1.0, 0.85, 0.5), 0.0, 3.0);
             Box(V3(400, 0.05, 120), V3(60, 0.03, 156), Col(0.04, 0.06, 0.12, 0.9), Vec3.Zero, false);
+            NeonDress();
         }
 
         /// <summary>neon.gd:92-107 _plaza: the plaza disc, the island (solid), the hologram fountain, the billboard.</summary>
@@ -116,7 +119,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var ringC = NeonTrack.RingC;
             double ringR = NeonTrack.RingR;
             var c = W3(ringC);
-            Cyl(ringR + W * 0.5, 0.04, c + V3(0, 0.026, 0), Col(0.13, 0.13, 0.15), Vec3.Zero, false);
+            var disc = Cyl(ringR + W * 0.5, 0.04, c + V3(0, 0.026, 0), Col(0.13, 0.13, 0.15), Vec3.Zero, false);
+            if (RoadMaterial != null)
+                Lay(disc, RoadMaterial, RoadTile);   // (ground pass: the plaza's wet asphalt)
             Cyl(ringR - W * 0.5 - 0.6, 0.5, c + V3(0, 0.25, 0), Col(0.3, 0.3, 0.34));
             // the hologram fountain: a ring of light and a spinning-looking stack of glowing rings
             Cyl(3.2, 0.9, c + V3(0, 0.95, 0), Col(0.25, 0.25, 0.3));

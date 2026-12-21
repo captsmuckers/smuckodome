@@ -26,6 +26,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
         protected override void Define()
         {
             GroundC = Col(0.22, 0.42, 0.18);
+            GroundSurface = "kart_grass_worn";   // (ground pass: the jungle floor, darker)
+            GroundTint = new UnityEngine.Color(0.62f, 0.8f, 0.55f);
             Look["top"] = Col(0.35, 0.55, 0.6);
             Look["horizon"] = Col(0.7, 0.8, 0.62);
             Look["haze"] = Col(0.95, 0.9, 0.6);
@@ -64,6 +66,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             // the stone block's slot in the wall
             Block(V(-16.5, -34), V3(12, 5, 3), Ruin, 0.0, true);
             Block(V(-16.5, -22), V3(12, 5, 3), Ruin, 0.0, true);
+            GreenDress(7101, 6.0, 0.5, DressOk);   // (ground pass: verges, worn bends, tufts and flowers; visual only, last)
         }
 
         /// <summary>jungle.gd:63-76 _pyramid: the great stepped pyramid inside the loop: solid steps, a shrine on top.</summary>

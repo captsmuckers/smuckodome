@@ -19,7 +19,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
     /// <see cref="OnKart"/>) and its sky (<see cref="Look"/>). Everything is built under the mode's transform, Godot space.
     /// Visual-only pieces are skipped where nothing draws (they never collide); every collider is built everywhere.
     /// </summary>
-    public abstract class TrackView
+    public abstract partial class TrackView
     {
         public static readonly Rgba Grass = new Rgba(0.36f, 0.62f, 0.28f);
         public static readonly Rgba Asphalt = new Rgba(0.24f, 0.24f, 0.26f);
@@ -212,8 +212,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var d = b - a;
                 var mid = (a + b) * 0.5f;
                 double yaw = YawDeg(d);
-                Box(new Vec3((float)W, 0.04f, d.LengthGd()), W3(mid, 0.03), col, Yaw(yaw), false);
-                Cyl(W * 0.5, 0.04, W3(a, 0.028), col, Vec3.Zero, false);
+                var slab = Box(new Vec3((float)W, 0.04f, d.LengthGd()), W3(mid, 0.03), col, Yaw(yaw), false);
+                var disc = Cyl(W * 0.5, 0.04, W3(a, 0.028), col, Vec3.Zero, false);
+                if (RoadMaterial != null)
+                {
+                    Lay(slab, RoadMaterial, RoadTile);   // (ground pass: a road surface made in code)
+                    Lay(disc, RoadMaterial, RoadTile);
+                }
                 if (!lines || (skipLines != null && skipLines(i)))
                     continue;
                 if (!Draws)

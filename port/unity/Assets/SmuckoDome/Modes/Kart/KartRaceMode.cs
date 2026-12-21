@@ -53,7 +53,7 @@ namespace SmuckoDome.Modes.Kart
             Settings = SettingRows(),
             Labs = new[] { "kart", "kart_solo", "kart_drift", "kart_court", "kart_park", "kart_alley", "kart_jump", "kart_items", "kart_grid16",
                 "kart_rules", "kart_feel", "kart_net", "kart_procgen", "kart_cup", "kart_track_beach", "kart_track_jungle", "kart_track_factory",
-                "kart_track_harbour", "kart_track_snow", "kart_track_neon", "kart_track_haunted", "kart_track_volcano", "kart_track_space",
+                "kart_track_harbour", "kart_track_snow", "kart_track_neon", "kart_track_haunted", "kart_track_volcano", "kart_track_space", "kart_offtrack",
                 "bots_kart", "bots_off_kart", "unstuck_kart", "kart_settings" },
         };
 
@@ -182,6 +182,7 @@ namespace SmuckoDome.Modes.Kart
             switch (Lab)
             {
                 case "kart": case "kart_solo": case "kart_drift": case "kart_items": case "kart_court": case "kart_grid16": case "kart_rules":
+                case "kart_offtrack":
                     return "court";
                 case "kart_park": case "kart_jump":
                     return "park";
@@ -285,6 +286,7 @@ namespace SmuckoDome.Modes.Kart
                 case "kart_feel": return 2;
                 case "kart_net": return 0;
                 case "kart_cup": return 6;
+                case "kart_offtrack": return 3;
             }
             if (TrackLab())
                 return 6;

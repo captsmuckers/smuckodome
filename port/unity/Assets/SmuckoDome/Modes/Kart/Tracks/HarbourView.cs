@@ -25,6 +25,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         protected override void Define()
         {
             GroundC = Col(0.42, 0.55, 0.32);
+            GroundSurface = "kart_grass";   // (ground pass)
             Look["top"] = Col(0.3, 0.5, 0.8);
             Look["horizon"] = Col(0.8, 0.82, 0.8);
             Look["haze"] = Col(1.0, 0.86, 0.62);
@@ -70,6 +71,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             });
             Scatter(rng, 30, 30);
             BoardSign(V(-14, -20), V(1, 0), "PIRATE COVE\nNO PARKING\nYOUR SHIP");
+            GreenDress(7601, 6.0, 0.6, DressOk);   // (ground pass: visual only, last)
         }
 
         /// <summary>harbour.gd:65-77 _wharf: timber wharf edging round the bay: planks along the water's edge and mooring

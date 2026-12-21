@@ -19,7 +19,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
     /// pool bed under them; bridge() spans the road over one. Crossers: a frozen prop sliding part-way across the road and
     /// back (data in Core <see cref="KitTrack.Crossers"/>; the props and their motion are the server's, here).
     /// </summary>
-    public abstract class KitView : TrackView
+    public abstract partial class KitView : TrackView
     {
         public const double Clear = 3.0;          // m from the road edge to anything solid
         public static readonly Rgba Stone = new Rgba(0.62f, 0.6f, 0.57f);
@@ -61,14 +61,18 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float x0 = xs[i], x1 = xs[i + 1], z0 = zs[j], z1 = zs[j + 1];
                     if (x1 - x0 < 0.01f || z1 - z0 < 0.01f || K.IsWater(new Vec2((x0 + x1) * 0.5f, (z0 + z1) * 0.5f)))
                         continue;
-                    Box(new Vec3(x1 - x0, 1, z1 - z0), new Vec3((x0 + x1) * 0.5f, -0.5f, (z0 + z1) * 0.5f), GroundC);
+                    var g = Box(new Vec3(x1 - x0, 1, z1 - z0), new Vec3((x0 + x1) * 0.5f, -0.5f, (z0 + z1) * 0.5f), GroundC);
+                    if (GroundSurface != "")
+                        SkinBox(g, GroundSurface, GroundTile, GroundTint);   // (ground pass: the box stays, its look changes)
+                    else if (GroundMaterial != null)
+                        Lay(g, GroundMaterial, GroundTile);
                 }
             foreach (var r in Water)
             {
                 var c = r.GetCenter();
                 Box(new Vec3(r.Size.X, 1, r.Size.Y), new Vec3(c.X, -4.5f, c.Y), Col(0.35, 0.3, 0.22));
                 if (K.Lava)
-                    Glow(new Vec3(r.Size.X, 0.05f, r.Size.Y), new Vec3(c.X, -1.2f, c.Y), Col(1.0, 0.35, 0.05), 0.0, 3.0);
+                    SkinBox(Glow(new Vec3(r.Size.X, 0.05f, r.Size.Y), new Vec3(c.X, -1.2f, c.Y), Col(1.0, 0.35, 0.05), 0.0, 3.0), "kart_lava", 4f);
                 else
                     Box(new Vec3(r.Size.X, 0.05f, r.Size.Y), new Vec3(c.X, -2.4f, c.Y), Col(0.3, 0.55, 0.85, 0.8), Vec3.Zero, false);
             }
@@ -171,15 +175,23 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (!SpotOk(p, 0.3))
                 return false;
             Claim(p, 0.3);
-            Cyl(0.12, 5.0, W3(p, 2.5), Col(0.25, 0.27, 0.3));
-            Box(V3(0.3, 0.12, 1.4), W3(p + toward.Normalized() * 0.6f, 5.0), Col(0.25, 0.27, 0.3), Yaw(YawDeg(toward)), false);
+            var pole = Cyl(0.12, 5.0, W3(p, 2.5), Col(0.25, 0.27, 0.3));
+            var arm = Box(V3(0.3, 0.12, 1.4), W3(p + toward.Normalized() * 0.6f, 5.0), Col(0.25, 0.27, 0.3), Yaw(YawDeg(toward)), false);
             var head = W3(p + toward.Normalized() * 1.1f, 4.92);
+            // ground pass: a themed lamp post over the pole where the kit has one (the pole stays solid)
+            bool kit = LampKit != "" && Model(LampKit, W3(p), V3(0, 5.2, 0), YawDeg(toward) + 180.0) != null;
+            if (kit)
+            {
+                Hide(pole);
+                Hide(arm);
+            }
             if (Night)
             {
-                Glow(V3(0.4, 0.1, 0.6), head, LampColor, YawDeg(toward));
+                if (!kit)
+                    Glow(V3(0.4, 0.1, 0.6), head, LampColor, YawDeg(toward));
                 Light(head - V3(0, 0.6, 0), LampColor);
             }
-            else
+            else if (!kit)
                 Box(V3(0.4, 0.1, 0.6), head, Col(1.0, 0.95, 0.7), Yaw(YawDeg(toward)), false);
             return true;
         }
@@ -194,7 +206,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         /// <summary>kit.gd:196-213 glow: a glowing box (neon, lamp heads, lava), no collider.</summary>
-        protected void Glow(Vec3 size, Vec3 pos, Rgba c, double yaw = 0.0, double energy = 2.5) => Lights.Glow(Root, size, pos, c, yaw, energy);
+        protected GameObject? Glow(Vec3 size, Vec3 pos, Rgba c, double yaw = 0.0, double energy = 2.5) => Lights.Glow(Root, size, pos, c, yaw, energy);
 
         /// <summary>kit.gd:216-229 cone: mountains, volcanoes (visual only; pair it with a collider if karts can reach it).</summary>
         protected void Cone(double rBottom, double rTop, double h, Vec3 pos, Rgba c) => MeshBuild.Cone(Root, rBottom, rTop, h, pos, c);
