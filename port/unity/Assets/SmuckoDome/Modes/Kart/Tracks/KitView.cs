@@ -250,6 +250,35 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }, 0.45);
         }
 
+        /// <summary>Map pass: ANIMA's grandstand facing the grid on each side, past the start area SpotOk keeps clear
+        /// (visual only, no collider, never claimed: the solid scenery is as before). Nothing without the kit.</summary>
+        protected override void Stands()
+        {
+            if (!Draws)
+                return;
+            foreach (double side in new[] { -1.0, 1.0 })
+            {
+                var p = V(side * (W * 0.5 + 9.0 + 6.0), 24.0);
+                if (SpotOk(p, 5.0))
+                    Model("bld/grandstand", W3(p), V3(22.0, 0, 0), side < 0 ? 90.0 : -90.0);
+            }
+        }
+
+        /// <summary>The kit's low buildings for <see cref="Shop"/> (map pass).</summary>
+        public static readonly string[] ShopBuildings = { "kart/bld/shop_mint", "kart/bld/hotel_pink", "kart/bld/hotel_cream", "kart/bld/eco_terrace" };
+
+        /// <summary>kit.gd:116-123 block, drawn as a kit building (<see cref="TrackView.BuildingLook"/>): same spot rules,
+        /// same collider.</summary>
+        protected bool BuildingBlock(string[] pool, Vec2 p, Vec3 size, Rgba color, double yaw = 0.0, bool force = false)
+        {
+            double rad = new Vec2(size.X, size.Z).LengthGd() * 0.5;
+            if (!force && !SpotOk(p, rad))
+                return false;
+            Claim(p, rad);
+            BuildingLook(pool, size, W3(p, size.Y * 0.5), color, yaw);
+            return true;
+        }
+
         /// <summary>kit.gd:287-310 shop: a low building block with a flat roof and a front sign board: solid.</summary>
         protected bool Shop(Vec2 p, Vec2 face, Vec3 size, Rgba wall, Rgba roof, string signTxt = "", Rgba? signC = null)
         {
@@ -258,13 +287,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (!SpotOk(p, rad))
                 return false;
             Claim(p, rad);
-            Box(size, W3(p, size.Y * 0.5), wall, Yaw(yaw));
+            bool kit = BuildingLook(ShopBuildings, size, W3(p, size.Y * 0.5), wall, yaw);   // (the kit's low building, else the box)
             if (!Draws)
                 return true;
-            Box(new Vec3(size.X + 0.4f, 0.3f, size.Z + 0.4f), W3(p, size.Y + 0.15), roof, Yaw(yaw), false);
+            if (!kit)
+                Box(new Vec3(size.X + 0.4f, 0.3f, size.Z + 0.4f), W3(p, size.Y + 0.15), roof, Yaw(yaw), false);
             var front = p + face * (size.Z * 0.5f + 0.06f);
             var rt = new Vec2(face.Y, -face.X);
-            int nw = (int)(size.X / 3.5);
+            int nw = kit ? 0 : (int)(size.X / 3.5);
             for (int k = 0; k < nw; k++)
             {
                 double wx = (k - (nw - 1) * 0.5) * 3.2;

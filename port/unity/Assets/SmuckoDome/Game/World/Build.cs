@@ -88,13 +88,13 @@ namespace SmuckoDome.Game.World
         /// <summary>Box, drawn as the art model <paramref name="model"/> when it is installed (Assets/ThirdParty; fitted
         /// uniformly into the box, bottom-centre on the box's floor). The box GameObject (collider, name) is always made
         /// and returned, so gameplay is the same with or without the packs; with a model it just doesn't draw.</summary>
-        public static GameObject BoxOrModel(string model, Transform parent, Vec3 size, Vec3 pos, Rgba color, Vec3 rotDeg = default, bool collide = true)
+        public static GameObject BoxOrModel(string model, Transform parent, Vec3 size, Vec3 pos, Rgba color, Vec3 rotDeg = default, bool collide = true, bool stretch = false)
         {
             var g = Box(parent, size, pos, color, rotDeg, collide);
             if (!Draws)
                 return g;
             var t = g.transform;
-            var m = Models.Place(parent, model, t.localPosition - t.localRotation * new Vector3(0, size.Y * 0.5f, 0), t.localRotation, new Vector3(size.X, size.Y, size.Z), false);
+            var m = Models.Place(parent, model, t.localPosition - t.localRotation * new Vector3(0, size.Y * 0.5f, 0), t.localRotation, new Vector3(size.X, size.Y, size.Z), stretch);
             if (m != null)
             {
                 g.GetComponent<Renderer>().enabled = false;

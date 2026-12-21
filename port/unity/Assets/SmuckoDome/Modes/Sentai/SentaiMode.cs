@@ -195,11 +195,17 @@ namespace SmuckoDome.Modes.Sentai
                 var node = new GameObject("bld" + City.Count);
                 node.transform.SetParent(transform, false);
                 node.transform.localPosition = at.ToUnityP();
-                var mi = Part(s, new Vec3(0, s.Y * 0.5f, 0), tint, default, node.transform);
-                WindowLook(mi, tint, s);
-                Part(new Vec3(s.X + 0.2f, 0.18f, s.Z + 0.2f), new Vec3(0, s.Y + 0.09f, 0), Darkened(tint, 0.25f), default, node.transform);
-                if (s.Y > 5.0f)
-                    Build.Cyl(node.transform, 0.35, 0.7, new Vec3(s.X * 0.2f, s.Y + 0.5f, 0), new Rgba(0.55f, 0.4f, 0.3f), Vec3.Zero, false);
+                // map pass (2026-12-20): the kit building closest to the box's shape, stretched into it (ThirdPartySetup.MapsKart.cs);
+                // without the kit the tinted box with windows, its roof cap and the water tank as before
+                string? kit = Models.BestFit(CityKit, s, at.X * 0.37 + at.Z * 0.61);
+                if (kit == null || Models.Place(node.transform, kit, Vec3.Zero, s, ((int)Math.Abs(at.X * 3 + at.Z) % 2) * 180.0, true) == null)
+                {
+                    var mi = Part(s, new Vec3(0, s.Y * 0.5f, 0), tint, default, node.transform);
+                    WindowLook(mi, tint, s);
+                    Part(new Vec3(s.X + 0.2f, 0.18f, s.Z + 0.2f), new Vec3(0, s.Y + 0.09f, 0), Darkened(tint, 0.25f), default, node.transform);
+                    if (s.Y > 5.0f)
+                        Build.Cyl(node.transform, 0.35, 0.7, new Vec3(s.X * 0.2f, s.Y + 0.5f, 0), new Rgba(0.55f, 0.4f, 0.3f), Vec3.Zero, false);
+                }
                 var rub = new GameObject("rubble" + City.Count);
                 rub.transform.SetParent(transform, false);
                 rub.transform.localPosition = at.ToUnityP();
@@ -213,6 +219,10 @@ namespace SmuckoDome.Modes.Sentai
             City.Add(b);
             CityTotal += b.V;
         }
+
+        /// <summary>The city's kit buildings (map pass; Cartoon City FREE and ANIMA PROXIMA, under Resources/Models/sentai/bld).</summary>
+        static readonly string[] CityKit = { "sentai/bld/eco_grid", "sentai/bld/eco_slope", "sentai/bld/eco_terrace", "sentai/bld/twisted_tower",
+            "sentai/bld/hotel_cream", "sentai/bld/hotel_pink", "sentai/bld/shop_mint", "sentai/bld/tower_deco", "sentai/bld/tower_glass", "sentai/bld/tower_round" };
 
         static Texture2D? _winTex;
 
@@ -277,11 +287,18 @@ namespace SmuckoDome.Modes.Sentai
             for (int k = 0; k < 5; k++)
             {
                 var at = c + new Vec3((float)Math.Sin(k * 2.4) * 3.0f, 0, (float)Math.Cos(k * 1.7) * 3.0f);
+                if (Build.Model(transform, k % 2 == 0 ? "sentai/tree" : "sentai/tree_b", at + new Vec3(0, 0.2f, 0), new Vec3(0, 2.6f, 0), k * 70.0) is GameObject t)
+                {
+                    t.name = "tree";   // (map pass: the kit's tree)
+                    continue;
+                }
                 Build.Cyl(transform, 0.135, 1.0, at + new Vec3(0, 0.6f, 0), new Rgba(0.45f, 0.3f, 0.2f), Vec3.Zero, false);
                 var crown = Build.Box(transform, new Vec3(1.6f, 1.6f, 1.6f), at + new Vec3(0, 1.5f, 0), new Rgba(0.25f, 0.55f, 0.25f), default, false);
                 crown.name = "tree";
             }
         }
+
+        static readonly string[] CarKit = { "sentai/car_a", "sentai/car_b", "sentai/car_c" };
 
         /// <summary>game.gd:539-549 _lot_block: tarmac and painted bays.</summary>
         void LotBlock(Vec3 c, bool alongX)
@@ -296,6 +313,12 @@ namespace SmuckoDome.Modes.Sentai
                     var line = alongX ? new Vec3(0.08f, 0.02f, 2.4f) : new Vec3(2.4f, 0.02f, 0.08f);
                     var at = alongX ? new Vec3(u, 0.21f, row * 2.2f) : new Vec3(row * 2.2f, 0.21f, u);
                     Part(line, c + at, new Rgba(0.92f, 0.92f, 0.88f));
+                    // map pass: a parked kit car in most bays (visual only)
+                    if (k < 5 && (k * 3 + row + 7) % 4 != 0)
+                    {
+                        var bay = alongX ? new Vec3(u + 0.68f, 0.2f, row * 2.2f) : new Vec3(row * 2.2f, 0.2f, u + 0.68f);
+                        Build.Model(transform, CarKit[(k + row + 2) % CarKit.Length], c + bay, new Vec3(0, 0, 1.9f), (alongX ? 0.0 : 90.0) + (row < 0 ? 180.0 : 0.0));
+                    }
                 }
         }
 

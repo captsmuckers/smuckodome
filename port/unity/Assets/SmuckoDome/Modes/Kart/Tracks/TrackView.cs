@@ -133,8 +133,43 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         protected GameObject Collider(Vec3 size, Vec3 pos, double yawDeg = 0.0) => Build.Collider(Root, size, pos, yawDeg);
         protected GameObject Ramp(double width, double length, double rise, Vec3 center, double yawDeg, Rgba c) => Build.Ramp(Root, width, length, rise, center, yawDeg, c);
-        /// <summary>Build.model: the model library is a later step (Build.Model returns null), so the GDScript's fallback runs.</summary>
-        protected GameObject? Model(string name, Vec3 pos, Vec3 fit = default, double yawDeg = 0.0, bool stretch = false) => Build.Model(Root, name, pos, fit, yawDeg, stretch);
+        /// <summary>Build.model, the Kart kit first (map pass 2026-12-20; ThirdPartySetup.MapsKart.cs): the track's own
+        /// <c>kart/&lt;Theme&gt;/&lt;name&gt;</c>, then <c>kart/&lt;name&gt;</c>, then the name itself (null when none is installed: the
+        /// GDScript's fallback runs).</summary>
+        protected GameObject? Model(string name, Vec3 pos, Vec3 fit = default, double yawDeg = 0.0, bool stretch = false)
+        {
+            if (Theme != "" && Build.Model(Root, "kart/" + Theme + "/" + name, pos, fit, yawDeg, stretch) is GameObject t)
+                return t;
+            return Build.Model(Root, "kart/" + name, pos, fit, yawDeg, stretch) ?? Build.Model(Root, name, pos, fit, yawDeg, stretch);
+        }
+
+        /// <summary>The track's own kit models (<c>Resources/Models/kart/&lt;Theme&gt;/</c>; "" = the shared kit only).</summary>
+        protected virtual string Theme => "";
+
+        /// <summary>Kart's buildings (ThirdPartySetup.MapsKart.cs): day, and the neon city's with lit windows.</summary>
+        public static readonly string[] DayBuildings = { "kart/bld/shop_mint", "kart/bld/hotel_cream", "kart/bld/hotel_pink", "kart/bld/eco_grid",
+            "kart/bld/eco_slope", "kart/bld/eco_terrace", "kart/bld/twisted_tower", "kart/bld/tower_deco", "kart/bld/tower_glass", "kart/bld/tower_round" };
+        public static readonly string[] NightBuildings = { "kart/bld/night_grid", "kart/bld/night_terrace", "kart/bld/night_twisted" };
+
+        /// <summary>A box building drawn as the kit building closest to its shape, stretched into the box (the box keeps its
+        /// collider; without the kit it draws as before). Whether a model was placed.</summary>
+        protected bool BuildingLook(string[] pool, Vec3 size, Vec3 pos, Rgba c, double yawDeg, bool collide = true)
+        {
+            if (!Draws)
+            {
+                if (collide)
+                    Build.Box(Root, size, pos, c, Yaw(yawDeg), true);
+                return false;
+            }
+            string? name = Models.BestFit(pool, size, pos.X * 0.37 + pos.Z * 0.61);
+            if (name == null)
+            {
+                Box(size, pos, c, Yaw(yawDeg), collide);
+                return false;
+            }
+            var g = Build.BoxOrModel(name, Root, size, pos, c, Yaw(yawDeg), collide, true);
+            return g.GetComponentInChildren<Renderer>() is Renderer r && !r.enabled;
+        }
         /// <summary>Build.hint / Build.label: 3D text (visual only; Build's text is a later step).</summary>
         protected void Hint(string text, Vec3 pos, int size = 30, Rgba? c = null, double near = 12.0) => Build.Hint(Root, text, pos, size, c, near);
         protected GameObject? Label(string text, Vec3 pos, int size = 64, Rgba? c = null, bool billboard = true) => Build.Label(Root, text, pos, size, c, billboard);
@@ -236,6 +271,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (double side in new[] { -1.0, 1.0 })
                 Collider(V3(0.5, 5, 0.5), V3(side * (W * 0.5 + 0.8), y + 2.5, 0));
             Hint(T.Title, V3(0, y + 6.2, 0), 110, Col(1, 0.85, 0.3), 45.0);
+            Stands();
             if (Draws)
                 for (int i = 0; i < T.GridSlots(); i++)
                 {
@@ -243,6 +279,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     Box(V3(1.8, 0.02, 0.12), new Vec3(g.X, g.Y - 0.685f, g.Z - 1.2f), White, Vec3.Zero, false);
                 }
         }
+
+        /// <summary>Map pass: set dressing by the start (visual only; nothing by default).</summary>
+        protected virtual void Stands() { }
 
         /// <summary>track.gd:343-359 build_signs: a YARD SALE sign next to each item row (the words on the board itself).</summary>
         void BuildSigns()
@@ -314,7 +353,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             double treeH = rng.RandfRange(5.0f, 7.5f);
             double treeY = rng.Randf() * 360.0;
             double y = GroundH(pos);
-            if (Model(hn, W3(pos, y), V3(width, 0, 0), yaw) == null)
+            if (Model(hn, W3(pos, y), V3(width, 0, 9.0), yaw) == null)   // (depth capped: the kit's buildings are deeper than a house; within the 8.5 m collider)
                 Box(V3(8, 4.5, 8), W3(pos, y + 2.25), wallC, Yaw(yaw), false);
             SolidFallback(V3(8.5, 6, 8.5), W3(pos, y + 3.0), yaw);
             if (drive)

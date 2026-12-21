@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.Rendering.Universal.ShaderGUI;
@@ -9,10 +10,10 @@ using UnityEngine;
 namespace SmuckoDome.Editor
 {
     /// <summary>
-    /// Map pass 1 (2026-12-20): real kit pieces and surfaces for Paintball's five maps and Deadline's floor and its street,
+    /// Map pass 1 (2026-12-20, ThirdPartySetup.MapsPb.cs): real kit pieces and surfaces for Paintball's five maps and Deadline's floor and its street,
     /// over the boxes the levels build in code (Game/World/Dress.cs fits them into the boxes: the colliders don't change).
     /// <see cref="Fetch"/> copies the listed parts of these Asset Store packs in (<see cref="MapPackages"/>; no scenes, demo
-    /// scripts or project settings), then <see cref="Maps"/> converts their Built-in materials to URP Lit in place, makes the
+    /// scripts or project settings), then <see cref="MapsPb"/> converts their Built-in materials to URP Lit in place, makes the
     /// tiling surfaces (<c>Resources/Models/surface/*.mat</c>) and the pieces (<c>Resources/Models/kit/*</c>, <c>lab/*</c>).
     /// A missing pack makes nothing and the game keeps its boxes.
     /// </summary>
@@ -29,11 +30,12 @@ namespace SmuckoDome.Editor
             ("Military FREE - Low Poly 3D Models Pack.unitypackage", @"^Assets/ithappy/Military_Free/(Materials|Meshes|Prefabs|Textures)/", "Assets/ithappy/Military_Free/", "MilitaryFree"),
         };
 
-        /// <summary>Fetch's copy of the map packs (same rules as <see cref="Packages"/>).</summary>
+        /// <summary>Fetch's copy of the map packs, both passes (this file's and ThirdPartySetup.MapsKart.cs's
+        /// <see cref="KartMapPackages"/>; same rules as <see cref="Packages"/>).</summary>
         static int FetchMapPacks(string root)
         {
             int n = 0;
-            foreach (var (pkg, take, from, dest) in MapPackages)
+            foreach (var (pkg, take, from, dest) in MapPackages.Concat(KartMapPackages))
             {
                 var to = Path.Combine(root, dest);
                 if (Directory.Exists(to))
@@ -176,7 +178,7 @@ namespace SmuckoDome.Editor
         /// Bumped Specular: they get the metallic workflow, smoothness from the albedo's alpha, a gloss that suits grime).</summary>
         static readonly string[] MapBuiltInPacks = { "IndustrialSet", "SciFiWarehouse", "PoliceVehicles" };
 
-        static void Maps()
+        static void MapsPb()
         {
             var lit = Shader.Find("Universal Render Pipeline/Lit");
             foreach (var dir in MapBuiltInPacks)

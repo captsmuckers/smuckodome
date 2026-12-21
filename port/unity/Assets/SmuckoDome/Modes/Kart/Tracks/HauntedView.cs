@@ -22,6 +22,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static readonly Rgba Ghost = new Rgba(0.6f, 1.0f, 0.75f);
 
         /// <summary>haunted.gd:29-30, :32-35 (define's visual half: ground and lamp colours, the night sky).</summary>
+        /// <summary>Map pass: purple and red willows for its trees (<c>kart/haunted/</c>).</summary>
+        protected override string Theme => "haunted";
+
         protected override void Define()
         {
             GroundC = Col(0.16, 0.22, 0.14);
@@ -134,6 +137,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             NoScenery.Add(new Rect2(p + V(0, -4), V(14, 10)));
         }
 
+        static readonly string[] WillowNames = { "nature/tree_oak", "nature/tree_default", "nature/tree_detailed", "nature/tree_fat", "nature/tree_simple" };
+
         /// <summary>haunted.gd:108-118 _dead_tree: a solid trunk and four bare branches (the draws come after the spot
         /// check, as in the GDScript).</summary>
         void DeadTree(Vec2 p, GodotRng rng)
@@ -142,13 +147,24 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 return;
             Claim(p, 0.6);
             double h = rng.RandfRange(4.0f, 8.0f);
-            Cyl(0.3, h, W3(p, h * 0.5), Dead);
+            var trunk = Cyl(0.3, h, W3(p, h * 0.5), Dead);
+            // map pass: every other one (by place, not a draw) a purple / red willow over the solid trunk
+            bool kit = false;
+            if (trunk != null && ((int)Math.Abs(p.X * 1.3 + p.Y * 2.9) % 2) == 0
+                && Model(WillowNames[(int)Math.Abs(p.X + p.Y) % WillowNames.Length], W3(p), V3(0, h + 1.5, 0), p.X * 41.0) != null)
+            {
+                kit = true;
+                if (trunk.GetComponentInChildren<UnityEngine.Renderer>() is UnityEngine.Renderer tr)
+                    tr.enabled = false;
+            }
             for (int k = 0; k < 4; k++)
             {
                 double a = rng.Randf() * GdMath.TAU;
                 double y = h * rng.RandfRange(0.5f, 0.95f);
-                Box(V3(0.15, 0.15, rng.RandfRange(1.5f, 3.0f)), W3(p, y) + V3(Math.Cos(a), 0.4, Math.Sin(a)) * 0.9f, Dead,
-                    V3(rng.RandfRange(-35f, -15f), GdMath.RadToDeg(a), 0), false);
+                var size = V3(0.15, 0.15, rng.RandfRange(1.5f, 3.0f));
+                var rot = V3(rng.RandfRange(-35f, -15f), GdMath.RadToDeg(a), 0);   // (drawn either way: every peer keeps the same draws)
+                if (!kit)
+                    Box(size, W3(p, y) + V3(Math.Cos(a), 0.4, Math.Sin(a)) * 0.9f, Dead, rot, false);
             }
         }
     }

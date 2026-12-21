@@ -33,7 +33,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
         static double Deg(double rad) => rad * 180.0 / Math.PI;
 
         /// <summary>Map pass 1 (2026-12-20): the Godot (Kenney) model names the maps ask for, drawn with our kit pieces
-        /// (Assets/ThirdParty, Dress / ThirdPartySetup.Maps.cs) and fitted to the same colliders. Names with no row (trees, bushes,
+        /// (Assets/ThirdParty, Dress / ThirdPartySetup.MapsPb.cs) and fitted to the same colliders. Names with no row (trees, bushes,
         /// lilies, the neighbours) have no piece yet: they draw what they drew before.</summary>
         public static readonly Dictionary<string, string> KitOf = new Dictionary<string, string>
         {

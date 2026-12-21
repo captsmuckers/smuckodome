@@ -186,7 +186,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int k = 0; k < 10; k++)
             {
                 double a = k * GdMath.TAU / 10.0;
-                Box(V3(30, 12, 30), c + V3(Math.Cos(a), 0, Math.Sin(a)) * 260.0f + V3(0, -8, 0), Col(0.35, 0.37, 0.42), V3(0, GdMath.RadToDeg(a), 0), false);
+                var at = c + V3(Math.Cos(a), 0, Math.Sin(a)) * 260.0f + V3(0, -8, 0);
+                // map pass: the kit's boulders as the asteroid ring (no space kit yet), else the old blocks
+                if (Model(k % 2 == 0 ? "rock/big_a" : "rock/big_b", at - V3(0, 6, 0), V3(30, 12, 30), GdMath.RadToDeg(a), true) == null)
+                    Box(V3(30, 12, 30), at, Col(0.35, 0.37, 0.42), V3(0, GdMath.RadToDeg(a), 0), false);
             }
         }
     }

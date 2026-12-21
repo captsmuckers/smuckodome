@@ -73,7 +73,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     return;
                 Claim(p, V(w, d).LengthGd() * 0.5);
                 double yaw = GdMath.RadToDeg(Math.Atan2(face.X, face.Y));
-                Box(V3(w, h, d), W3(p, h * 0.5), Tower.Lightened(rng.Randf() * 0.08), Yaw(yaw));
+                bool kit = BuildingLook(NightBuildings, V3(w, h, d), W3(p, h * 0.5), Tower.Lightened(rng.Randf() * 0.08), yaw);
                 var c = Neons[k % Neons.Length];
                 var front = p + face * (float)(d * 0.5 + 0.08);
                 var rt = new Vec2(face.Y, -face.X);
@@ -81,7 +81,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 while (fl < h - 2.0)
                 {
                     if (rng.Randf() < 0.7f)
-                        Glow(V3(w - 2.0, 0.5, 0.06), W3(front, fl), rng.Randf() < 0.7f ? Col(1.0, 0.9, 0.6) : Col(0.6, 0.8, 1.0), yaw, 0.8);
+                    {
+                        var wc = rng.Randf() < 0.7f ? Col(1.0, 0.9, 0.6) : Col(0.6, 0.8, 1.0);   // (drawn either way: peers keep the same draws)
+                        if (!kit)   // (the kit building has its own lit windows)
+                            Glow(V3(w - 2.0, 0.5, 0.06), W3(front, fl), wc, yaw, 0.8);
+                    }
                     fl += 3.2;
                 }
                 Neon(Signs[k % Signs.Length], W3(front + face * 0.1f, 5.0), yaw, c, 96, 0.022);
@@ -97,7 +101,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             });
             // the loading bay on Arcade Street (the van backs out of it)
             Box(V3(12, 0.03, 4.0), V3(118, 0.02, -62), Col(0.25, 0.25, 0.27), Vec3.Zero, false);
-            Block(V(130, -62), V3(8, 7, 14), Tower, 0.0, true);
+            BuildingBlock(NightBuildings, V(130, -62), V3(8, 7, 14), Tower, 0.0, true);
             Glow(V3(0.1, 0.4, 6.0), V3(125.9, 5.5, -62), Col(1.0, 0.6, 0.1), 0.0, 2.0);
             NoScenery.Add(new Rect2(V(112, -68), V(20, 12)));
             // the waterfront: dark water past the south blocks, a railing of lights

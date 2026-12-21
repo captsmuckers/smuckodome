@@ -266,6 +266,8 @@ namespace SmuckoDome.Editor
                     inst.transform.SetParent(turn, false);
                 }
                 p.Prep?.Invoke(root);
+                foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                    GameObjectUtility.RemoveMonoBehavioursWithMissingScript(t.gameObject);   // (a pack's scripts that weren't copied in)
                 foreach (var mb in root.GetComponentsInChildren<MonoBehaviour>(true))
                     UnityEngine.Object.DestroyImmediate(mb);
                 foreach (var c in root.GetComponentsInChildren<Collider>(true))

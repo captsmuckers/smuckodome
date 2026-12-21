@@ -58,8 +58,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (rng.Randf() < 0.55f && SpotOk(p, r))
                 {
                     Claim(p, r);
-                    Cyl(r, h, W3(p, h * 0.5), Rock.Lightened(rng.Randf() * 0.1));
-                    Cyl(r * 0.6, h * 0.5, W3(p, h + h * 0.25), Rock, Vec3.Zero, false);
+                    var spire = Cyl(r, h, W3(p, h * 0.5), Rock.Lightened(rng.Randf() * 0.1));
+                    // the kit's rock over the solid cylinder (map pass; chosen by place, not by a draw)
+                    if (spire != null && Model(SpireRocks[(int)Math.Abs(p.X * 3.1 + p.Y * 1.7) % SpireRocks.Length], W3(p), V3(r * 2.4, h * 1.25, r * 2.4), p.X * 37.0, true) != null)
+                    {
+                        if (spire.GetComponentInChildren<UnityEngine.Renderer>() is UnityEngine.Renderer sr)
+                            sr.enabled = false;
+                    }
+                    else
+                        Cyl(r * 0.6, h * 0.5, W3(p, h + h * 0.25), Rock, Vec3.Zero, false);
                 }
             });
             for (int k = 0; k < 40; k++)
@@ -72,6 +79,30 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int i = 1; i < Water.Count; i++)
                 Light(W3(Water[i].GetCenter(), 1.5), Col(1.0, 0.45, 0.15), 16.0, 2.5);
             BoardSign(V(30, -20), V(-1, 0), "DANGER\nACTIVE VOLCANO\nNO SWIMMING", Col(1.0, 0.8, 0.2));
+            Outcrops();
+        }
+
+        /// <summary>The kit's boulders for the spires (Idyllic's bare rocks: Tiny Forest's carry moss).</summary>
+        static readonly string[] SpireRocks = { "rock/big_a", "rock/big_b", "nature/rock_largeA", "rock/small" };
+
+        /// <summary>Map pass: boulder outcrops over the empty ground round the loop (visual only, no colliders, off the road
+        /// by CLEAR; drawn last and never claimed, so the solid scenery and every random draw are as before). Nothing
+        /// without the kit.</summary>
+        void Outcrops()
+        {
+            if (!Draws)
+                return;
+            var e = K.Extent().Grow((float)(K.Margin * 0.6));
+            for (int i = 0; i < 18; i++)
+                for (int j = 0; j < 18; j++)
+                {
+                    var p = new Vec2(e.Position.X + (i + 0.5f) * e.Size.X / 18f + (float)Math.Sin(i * 7.7 + j) * 4f,
+                        e.Position.Y + (j + 0.5f) * e.Size.Y / 18f + (float)Math.Cos(j * 5.3 + i) * 4f);
+                    if (((i * 7 + j * 11) % 5) != 0 || !SpotOk(p, 7.0))
+                        continue;
+                    double s = 6.0 + ((i * 13 + j * 5) % 7);
+                    Model(SpireRocks[(i + j) % SpireRocks.Length], W3(p, -0.4), V3(s * 1.6, s * 0.8, s * 1.4), (i * 53 + j * 31) % 360, true);
+                }
         }
 
         /// <summary>volcano.gd:77-88 _ramp: the rock ramp across the whole west road (heading south), 1.3 m up; the lava

@@ -99,7 +99,17 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>Tests: the lab this load runs (Godot --lab=).</summary>
         public static string LabOverride = "";
         /// <summary>Tests / the command line: --track=&lt;id&gt; and --cup=&lt;id&gt;.</summary>
-        public static string TrackArg = "", CupArg = "";
+        public static string TrackArg = CmdArg("track"), CupArg = CmdArg("cup");
+
+        /// <summary>--name=value from the process's command line ("" when absent): --track / --cup pick the kart race (shots).</summary>
+        static string CmdArg(string name)
+        {
+            string pre = "--" + name + "=";
+            foreach (var a in Environment.GetCommandLineArgs())
+                if (a.StartsWith(pre, StringComparison.Ordinal))
+                    return a.Substring(pre.Length);
+            return "";
+        }
         /// <summary>--kart-bot-skill: skill shows in labs too.</summary>
         public static bool BotSkillArg;
         public static string LastTrack = "";

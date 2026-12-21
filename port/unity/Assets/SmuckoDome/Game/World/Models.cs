@@ -91,6 +91,31 @@ namespace SmuckoDome.Game.World
             return b.size;
         }
 
+        /// <summary>Of the installed models in names, the one whose shape is closest to a box of size (Godot axes: width X,
+        /// height Y, depth Z; turning a model a quarter turn is not tried), so stretching it in distorts it least. key picks
+        /// among near-equal fits (the same on every peer: a position, never a random draw). Null when none is installed.</summary>
+        public static string? BestFit(IReadOnlyList<string> names, Vec3 size, double key = 0.0)
+        {
+            var fits = new List<(double Cost, string Name)>();
+            foreach (var n in names)
+            {
+                var b = SizeOf(n);
+                if (b == Vector3.zero)
+                    continue;
+                double c = System.Math.Abs(System.Math.Log((size.Y / System.Math.Max(size.X, 0.01)) / (b.y / System.Math.Max(b.x, 0.01))))
+                    + 0.5 * System.Math.Abs(System.Math.Log((size.Z / System.Math.Max(size.X, 0.01)) / (b.z / System.Math.Max(b.x, 0.01))));
+                fits.Add((c, n));
+            }
+            if (fits.Count == 0)
+                return null;
+            fits.Sort((a, b) => a.Cost.CompareTo(b.Cost));
+            int near = 1;
+            while (near < fits.Count && fits[near].Cost < fits[0].Cost + 0.25)
+                near++;
+            int k = (int)(System.Math.Abs(System.Math.Floor(key * 7.31)) % near);
+            return fits[k].Name;
+        }
+
         /// <summary>The renderers' bounds of a fresh instance (at the origin, unrotated, its own scale).</summary>
         static Bounds LocalBounds(GameObject n)
         {

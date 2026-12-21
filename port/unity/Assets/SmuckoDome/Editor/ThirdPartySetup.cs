@@ -20,6 +20,10 @@ namespace SmuckoDome.Editor
     /// the kart are made (ThirdPartySetup.Props.cs).</item>
     /// <item>Import pass 2 (2026-12-20): Deadline's zombies and their clips, Sentai's Giant Mech, the effect packs (Cartoon FX,
     /// Hovl magic) and Paintball's paint decal (ThirdPartySetup.Pass2.cs).</item>
+    /// <item>Map pass 1 (2026-12-20): Paintball's five maps and Deadline from the Industrial Set, Sci-Fi Construction Kit, Police
+    /// vehicles, Weapon Crate and Military FREE (ThirdPartySetup.MapsPb.cs; Game/World/Dress.cs places them).</item>
+    /// <item>Map pass, Kart and Sentai (2026-12-20, made on the gaming PC): Kart's tracks and Sentai's city from Cartoon City, ANIMA PROXIMA, Tiny Forest and Idyllic
+    /// Fantasy Nature (ThirdPartySetup.MapsKart.cs).</item>
     /// </list>
     /// </summary>
     public static partial class ThirdPartySetup
@@ -38,7 +42,8 @@ namespace SmuckoDome.Editor
             BarKit();
             Props();
             Pass2();
-            Maps();
+            MapsPb();     // map pass 1: Paintball and Deadline (ThirdPartySetup.MapsPb.cs)
+            MapsKart();   // map pass (PC): Kart's tracks and Sentai's city (ThirdPartySetup.MapsKart.cs)
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }

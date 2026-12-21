@@ -171,7 +171,7 @@ at once.
 
 ## Map pass 1 (2026-12-20): Paintball's five maps and Deadline
 
-`ThirdPartySetup.Run` copies these in too (`ThirdPartySetup.Maps.cs` `MapPackages`, fetched by `Fetch`; only the listed
+`ThirdPartySetup.Run` copies these in too (`ThirdPartySetup.MapsPb.cs` `MapPackages`, fetched by `Fetch`; only the listed
 folders: no scenes, lighting data, demo scripts or project settings), converts their Built-in materials to URP Lit in place
 (the Industrial Set's Legacy Bumped Specular ones get the metallic workflow, smoothness from the albedo's alpha, at most 0.3:
 grimy, not shiny) and makes the tiling surfaces and the pieces:
@@ -204,3 +204,26 @@ How the levels use them (`Game/World/Dress.cs`; every call is a no-op without th
 Not covered by any installed pack (they keep their old look): trees, bushes and lilies, the neighbours (Paintball); office
 furniture (desks, chairs, monitors: Deadline's loose props), wood planks (decks, treehouse, framed walls), port-a-potties,
 playground pieces, civilian cars (the police set stands in), inflatable paintball bunkers.
+
+## Map pass 2 (2026-12-20, made on the gaming PC): Kart's tracks and Sentai's city
+
+`ThirdPartySetup.Run` copies four free kits in (`ThirdPartySetup.MapsKart.cs` `KartMapPackages`, fetched with map pass 1's
+`MapPackages` by `Fetch`; models, materials, textures, prefabs and the
+packs' own shader graphs only), then `ThirdPartySetup.MapsKart.cs` makes the prefabs (look C, cartoony; no Kenney, no
+Quaternius). It also marks two keywords in Idyllic's Vegetation graph Predefined (it re-declares URP's
+`_MAIN_LIGHT_SHADOWS` / `_CASCADE`, which otherwise fails every build with two shader errors).
+
+| Source | Folder | Made | Used by |
+|---|---|---|---|
+| Cartoon City FREE (ithappy, Asset Store) | `CartoonCity/` | `kart/bld/*` (eco blocks, twisted tower, their night-light versions), `kart/car/*` (cars with their wheels), bushes, bins; `sentai/bld/*`, `sentai/car_*`, `sentai/fountain` | Kart's shops, the neon city's towers (lit windows), parked and crossing cars; DAI-YARDOH's city |
+| ANIMA PROXIMA Low Poly Racing Track Starter Pack (Asset Store) | `AnimaRacing/` | `kart/toycar/gate-finish`, `kart/bld/grandstand`, the beach-town shop, hotels and towers, `kart/suburban/building-type-*` (the houses), street lamp, skyline clusters | the start gate and grandstands, the houses along the streets, shops |
+| RPG Tiny Fantasy Forest PBR (Dungeon Mason, Asset Store) | `TinyForest/` | `kart/rock/*` (mountains, cliffs), `kart/suburban/tree-large`, `kart/haunted/stump` | rocks |
+| Idyllic Fantasy Nature (Edenity, Asset Store) | `IdyllicNature/` | `kart/nature/*` (broadleaf trees, firs, bushes, flowers, lilies, boulders), `kart/haunted/nature/*` (purple and red willows), `sentai/tree*` | every track's trees and shrubs; Ghoul Manor's willows; Mount Kaboom's boulders; Star Station's asteroid ring; Sentai's parks |
+
+How the game finds them: a Kart track asks for its old model names (`nature/tree_oak`, `suburban/building-type-a`,
+`car/sedan`, `toycar/gate-finish`...); `TrackView.Model` looks for `kart/<theme>/<name>`, then `kart/<name>`, then the
+name itself, so other modes asking for the same names (Paintball, Lunch Wars) are unchanged. Box buildings
+(`KitView.Shop` / `BuildingBlock`, the neon towers, Sentai's city) take the installed kit building whose shape is
+closest to the box (`Models.BestFit`, chosen by place so every peer agrees) and stretch it in
+(`Build.BoxOrModel(..., stretch: true)`). Every collider is the game's own box or cylinder, as before; every random draw
+is kept. Without the kits everything draws as before.
