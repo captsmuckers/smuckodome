@@ -59,7 +59,7 @@ namespace SmuckoDome.Modes.Kart
         public void Write(NetWriter w)
         {
             w.Long(Me.Pos); w.Long(Me.N); w.Long(Me.Lap); w.Long(Me.Laps); w.String(Me.Item); w.Bool(Me.Roll); w.Bool(Me.Fin);
-            w.Long(Me.Drift); w.String(Me.State); w.Int(K); w.Bool(Me.Jet); w.Bool(Me.Spin); w.Bool(Me.Shield); w.Bool(Me.Fined); w.Bool(Me.Slick);
+            w.Long(Me.Drift); w.String(Me.State); w.Int(K); w.Bool(Me.Jet); w.Bool(Me.Spin); w.Bool(Me.Shield); w.Bool(Me.Fined); w.Bool(Me.Slick); w.Bool(Me.Off);
         }
         public void Read(NetReader r)
         {
@@ -69,7 +69,7 @@ namespace SmuckoDome.Modes.Kart
                 State = r.String(),
             };
             K = r.Int();
-            Me.Jet = r.Bool(); Me.Spin = r.Bool(); Me.Shield = r.Bool(); Me.Fined = r.Bool(); Me.Slick = r.Bool();
+            Me.Jet = r.Bool(); Me.Spin = r.Bool(); Me.Shield = r.Bool(); Me.Fined = r.Bool(); Me.Slick = r.Bool(); Me.Off = r.Bool();
         }
     }
 

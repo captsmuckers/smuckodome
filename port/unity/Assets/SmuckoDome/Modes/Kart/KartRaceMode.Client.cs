@@ -46,6 +46,7 @@ namespace SmuckoDome.Modes.Kart
         {
             NetLabFrame(dt);
             DashTick();   // (P4-KART-26: the dash on my kart)
+            RescueFade(dt);   // (the off-track rescue's screen dip)
             if (AudioSystem.I == null || AudioSystem.Silent)
                 return;
             bool revving = false;

@@ -101,26 +101,29 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>kart_race.gd:2437-2448 _send_me: each person's own kart status, five times a second.</summary>
         void SendMe()
         {
-            var R = Race!;
             foreach (var r in Racers)
+                if (!r.R.Cpu)
+                    SendMe(r);
+        }
+
+        /// <summary>One person's status (the five-a-second send, or now: just rescued).</summary>
+        void SendMe(Racer r)
+        {
+            var R = Race!;
+            var m = new KartMeMsg
             {
-                if (r.R.Cpu)
-                    continue;
-                var m = new KartMeMsg
+                Me = new KartMe
                 {
-                    Me = new KartMe
-                    {
-                        Pos = r.R.Rank + 1, N = Racers.Count, Lap = Math.Min(r.R.Laps + 1, RaceLaps), Laps = RaceLaps, Item = r.R.Item,
-                        Roll = r.R.RollT > 0.0, Fin = r.R.Fin, Drift = r.R.C.Drift ? r.R.C.Lvl : -1, State = R.State, Jet = r.R.JetT > 0.0,
-                        Spin = r.R.SpinT > 0.0, Shield = r.R.ShieldT > 0.0, Fined = r.R.FinedT > 0.0, Slick = r.R.SlickT > 0.0,
-                    },
-                    K = r.Kart.Valid ? r.Kart.Eid : -1,
-                };
-                if (r.R.Pid == 1 || r.R.Pid == Game.Net.MyId)
-                    OnMe(m);
-                else if (Game.Roster.Players.Has(r.R.Pid))
-                    Game.Net.ToPeer(r.R.Pid, m, Delivery.UnreliableOrdered);
-            }
+                    Pos = r.R.Rank + 1, N = Racers.Count, Lap = Math.Min(r.R.Laps + 1, RaceLaps), Laps = RaceLaps, Item = r.R.Item,
+                    Roll = r.R.RollT > 0.0, Fin = r.R.Fin, Drift = r.R.C.Drift ? r.R.C.Lvl : -1, State = R.State, Jet = r.R.JetT > 0.0,
+                    Spin = r.R.SpinT > 0.0, Shield = r.R.ShieldT > 0.0, Fined = r.R.FinedT > 0.0, Slick = r.R.SlickT > 0.0, Off = r.R.RescueT > 0.0,
+                },
+                K = r.Kart.Valid ? r.Kart.Eid : -1,
+            };
+            if (r.R.Pid == 1 || r.R.Pid == Game.Net.MyId)
+                OnMe(m);
+            else if (Game.Roster.Players.Has(r.R.Pid))
+                Game.Net.ToPeer(r.R.Pid, m, Delivery.UnreliableOrdered);
         }
 
         /// <summary>kart_race.gd:2451-2462 _c_me: my status; a client starts predicting its own kart (k) when it sees it.</summary>

@@ -82,6 +82,9 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest] public IEnumerator KartCourt() => Run("kart_court", 200);
         [UnityTest] public IEnumerator KartPark() => Run("kart_park", 200);
         [UnityTest] public IEnumerator KartAlley() => Run("kart_alley", 200);
+        /// <summary>(port) the off-track rescue: a kart cutting across Maple Court's infield is put back on the road behind
+        /// where it left it, within 3 s; the CPUs racing round never are.</summary>
+        [UnityTest] public IEnumerator KartOffTrack() => Run("kart_offtrack", 60);
 
         [UnityTest, Category("Slow")]
         public IEnumerator KartTrack([Values("beach", "jungle", "factory", "harbour", "snow", "neon", "haunted", "volcano", "space")] string id)

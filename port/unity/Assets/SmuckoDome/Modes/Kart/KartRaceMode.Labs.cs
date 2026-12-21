@@ -65,6 +65,7 @@ namespace SmuckoDome.Modes.Kart
                 case "kart_items": LabItems(dt); return;
                 case "kart_grid16": LabGrid(); return;
                 case "kart_rules": LabRules(); return;
+                case "kart_offtrack": LabOffTrack(dt); return;
                 case "kart_net":
                     me.LabHoldH = true;
                     if (_klabT > 90.0)
@@ -470,6 +471,67 @@ namespace SmuckoDome.Modes.Kart
             _iMaxV = Math.Max(_iMaxV, me.Kart.Velocity.LengthGd());
         }
 
+        double _oT = -1.0, _oWait;
+
+        /// <summary>(port) kart_offtrack: the host races up Maple Court's start straight on autopilot, then (40 m up, in the
+        /// first checkpoint's stretch) turns hard right and drives straight across the infield. It must be rescued within
+        /// a few seconds, back on the road at or behind where it left it; the CPUs racing round are never rescued.</summary>
+        void LabOffTrack(double dt)
+        {
+            var R = Race!;
+            if (R.State != "race" || LabM.Has("ok"))
+                return;
+            var me = ByPid[1];
+            BotDrive(me, dt);
+            var pos = Xz(me.Kart.Position);
+            if (_oT < 0.0)
+            {
+                if (me.R.Laps == 0 && me.R.LastCp == 0 && me.R.S > 40.0)
+                {
+                    _oT = 0.0;
+                    me.R.LabMv = new Vec2(1, 0);   // due east, across the infield
+                    LabM["left_s"] = GdMath.Snapped(me.R.S, 0.1);
+                    LabM["left_at"] = GdFormat.Str(new Vec2((float)Math.Round(pos.X), (float)Math.Round(pos.Y)));
+                }
+                return;
+            }
+            _oT += dt;
+            if (me.R.Rescues == 0)
+            {
+                LabM["max_x"] = Math.Max(Dbl("max_x", -99.0), Math.Round((double)pos.X, 1));
+                if (_oT > 8.0)
+                {
+                    LabM["ok"] = false;
+                    LabM["why"] = "never rescued";
+                    LabReport();
+                }
+                return;
+            }
+            if (!LabM.Has("rescue_t"))
+            {
+                LabM["rescue_t"] = GdMath.Snapped(_oT, 0.01);
+                me.R.LabMv = null;   // back to racing
+            }
+            _oWait += dt;
+            if (_oWait < 0.1)
+                return;   // (the next ticks' progress: where round the lap it is now)
+            if (!LabM.Has("rescued_s"))
+            {
+                LabM["rescued_s"] = GdMath.Snapped(me.R.S, 0.1);
+                LabM["rescued_road"] = GdMath.Snapped(T!.RoadDist(pos).D, 0.1);
+                LabM["rescued_at"] = GdFormat.Str(new Vec2((float)Math.Round(pos.X), (float)Math.Round(pos.Y)));
+                LabM["cue_sent"] = Me != null && Me.Off;
+            }
+            if (_oWait < 4.0)
+                return;   // (race on a while: back on the road, no second rescue)
+            LabM["rescues"] = (long)me.R.Rescues;
+            LabM["offtrack"] = L("offtrack");
+            LabM["offtrack_ai"] = L("offtrack_ai");
+            LabM["ok"] = Dbl("rescue_t") < 3.0 && Dbl("rescued_s") <= Dbl("left_s") + 0.5 && Dbl("rescued_road") < T!.W * 0.5
+                && me.R.Rescues == 1 && L("offtrack") == 1 && L("offtrack_ai") == 0 && LabM["cue_sent"] is bool cs && cs;
+            LabReport();
+        }
+
         /// <summary>kart_race.gd:3100-3123 _lab_finish: the race report (track labs: every kart finished, unstuck &lt;= 4).</summary>
         void LabFinish()
         {
@@ -496,6 +558,14 @@ namespace SmuckoDome.Modes.Kart
             LabM["best_lap"] = best;
             LabM["lap_len"] = T!.LapLen;
             LabM["race_t"] = R.RaceT;
+            // the off-track rescues (KartOffTrack.cs): how many, whose
+            LabM["offtrack"] = L("offtrack");
+            LabM["offtrack_ai"] = L("offtrack_ai");
+            var offBy = new List<object?>();
+            foreach (var r in order)
+                if (r.R.Rescues > 0)
+                    offBy.Add(GdFormat.F("%s x%d", r.R.Name, (long)r.R.Rescues));
+            LabM["offtrack_by"] = offBy;
             if (TrackLab())
             {
                 var scT = new List<object?>();

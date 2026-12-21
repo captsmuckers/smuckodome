@@ -26,6 +26,24 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>The dash LED's two lines (my kart): place / lap, then the item or state.</summary>
         public string[] DashLines = { "", "" };
         public GameObject? Dash;
+        static readonly Color DashGreen = new Color(0.45f, 1f, 0.55f);
+        /// <summary>The rescue's screen dip (0 = none): black over the screen as my kart is put back, clearing in
+        /// <see cref="RescueFadeT"/> s (ClientUi shows it on the shared fade).</summary>
+        public double FadeAlpha;
+        public const double RescueFadeT = 0.6;
+        double _rescueT = 99.0;
+        bool _offWas;
+
+        /// <summary>My status says I was just rescued: start the dip on its first frame.</summary>
+        void RescueFade(double dt)
+        {
+            bool off = Me != null && Me.Off && !Me.Fin;
+            if (off && !_offWas)
+                _rescueT = 0.0;
+            _offWas = off;
+            _rescueT += dt;
+            FadeAlpha = _rescueT < RescueFadeT ? 0.85 * (1.0 - _rescueT / RescueFadeT) : 0.0;
+        }
         WorldText? _dashText;
         VehicleBody? _dashOn;
 
@@ -41,7 +59,9 @@ namespace SmuckoDome.Modes.Kart
                 return new[] { ord + "/" + me.N, "GET READY" };
             string head = me.Lap == me.Laps && me.Laps > 1 && me.State == "race" ? ord + "/" + me.N + "  FINAL LAP" : ord + "/" + me.N + "  LAP " + me.Lap + "/" + me.Laps;
             string sub;
-            if (me.Roll)
+            if (me.Off)
+                sub = "OFF TRACK";
+            else if (me.Roll)
                 sub = "? ? ?";
             else if (me.Item != "")
                 sub = KartRace.ItemNames.Get(me.Item, me.Item);
@@ -66,7 +86,12 @@ namespace SmuckoDome.Modes.Kart
             DashLines = DashOf(Me);
             var mine = MyKart();
             if (_dashText != null)
+            {
                 _dashText.Text = DashLines[1] == "" ? DashLines[0] : DashLines[0] + "\n" + DashLines[1];
+                // just rescued: the LED blinks red (else its green)
+                bool blink = Me != null && Me.Off && !Me.Fin && Math.Sin(Time.realtimeSinceStartup * 18.0) > -0.2;
+                _dashText.Color = blink ? new Color(1f, 0.25f, 0.2f) : DashGreen;
+            }
             if (mine == _dashOn)
                 return;
             _dashOn = mine;
@@ -89,7 +114,7 @@ namespace SmuckoDome.Modes.Kart
             Part(Dash.transform, "mast", new Vector3(0, -0.85f, 0.02f), new Vector3(0.05f, 1.5f, 0.05f), new Color(0.15f, 0.15f, 0.17f));
             Part(Dash.transform, "screen", Vector3.zero, new Vector3(0.95f, 0.3f, 0.03f), new Color(0.03f, 0.05f, 0.04f));
             // the LED's letters just in front of the screen (toward the chase camera)
-            _dashText = WorldText.Make(Dash.transform, "", new Vector3(0, 0, -0.018f), 48, new Color(0.45f, 1f, 0.55f), false, 0.0022, 0, null, "KartDash text");
+            _dashText = WorldText.Make(Dash.transform, "", new Vector3(0, 0, -0.018f), 48, DashGreen, false, 0.0022, 0, null, "KartDash text");
             _dashText.Text = DashLines[1] == "" ? DashLines[0] : DashLines[0] + "\n" + DashLines[1];
         }
 

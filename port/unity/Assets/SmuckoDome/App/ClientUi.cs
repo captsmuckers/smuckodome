@@ -236,7 +236,8 @@ namespace SmuckoDome.App
             if (Ui == null)
                 return;
             var mode = Session.Mode;
-            Ui.SetFade(mode is LobbyMode fl && fl.Area != null ? (float)fl.Area.FadeAlpha : 0f);   // (casino_area.gd _fade)
+            Ui.SetFade(mode is LobbyMode fl && fl.Area != null ? (float)fl.Area.FadeAlpha   // (casino_area.gd _fade)
+                : mode is SmuckoDome.Modes.Kart.KartRaceMode kf ? (float)kf.FadeAlpha : 0f);   // (a kart rescued off track)
             if ((mode as LobbyMode)?.Casino is SmuckoDome.App.Lobby.Casino vs)
                 vs.Vision.Setting = SmuckoDome.Game.UI.UserSettings.ScreenFx;   // (Settings > Video > Screen effects, video.gd screen_fx)
             var vis = (mode as LobbyMode)?.Casino is SmuckoDome.App.Lobby.Casino vc && vc.Vision.Drawn ? vc.Vision : null;
