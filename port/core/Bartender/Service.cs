@@ -297,7 +297,9 @@ namespace SmuckoDome.Core.Bartender
         }
 
         /// <summary>A game-event bark: the text, plus the cached voice line when it has been rendered.</summary>
-        /// <param name="player">Who it's for, when known: tonight's facts about them (take 6: "Back again." only after a goodbye).</param>
+        /// <param name="player">Who it's for, when known: tonight's facts about them (take 6: "Back again." only after a goodbye).
+        /// Leave it "" to bark from another thread while a <see cref="TalkAsync"/> may be running (the scripted decks are locked,
+        /// the brain's history is not).</param>
         public TalkReply? Bark(string eventId, string player = "")
         {
             TonightFacts? facts = null;
