@@ -11,13 +11,18 @@ namespace SmuckoDome.Game.World
     /// drawing client's camera is pinned there, so screenshots are taken from the same spot. Pins the camera just before
     /// it renders, after every rig update. <c>T:near,dist,height,angle</c> instead frames the character nearest the game's
     /// camera (your own, in follow view): dist metres away at angle degrees round from its front, height above its middle
-    /// (close-ups that follow it).
+    /// (close-ups that follow it). <c>T:lilith,dist,height,angle,R|L|B</c> frames the bartender's right hand, left hand or
+    /// both (their midpoint) the same way, from her front turned by angle (grip close-ups, 2026-12-20).
     /// </summary>
     public sealed class ShotCam : MonoBehaviour
     {
         readonly List<(float t, Vector3? pos, Vector3 target)> _poses = new List<(float, Vector3?, Vector3)>();
         /// <summary>The "near" poses: (dist, height, angle) by start time (pos null = not a near pose).</summary>
         readonly Dictionary<float, Vector3> _near = new Dictionary<float, Vector3>();
+        /// <summary>The "lilith" poses: (dist, height, angle) and which hand ('R', 'L', 'B') by start time.</summary>
+        readonly Dictionary<float, (Vector3 V, char Hand)> _lil = new Dictionary<float, (Vector3, char)>();
+        Vector3 _lilPos, _lilTgt;
+        bool _lilSet;
         UnityEngine.Camera _cam = null!;
 
         public static void Attach(UnityEngine.Camera cam)
@@ -40,6 +45,16 @@ namespace SmuckoDome.Game.World
                 if (rest == "-")
                 {
                     sc._poses.Add((t, null, default));
+                    continue;
+                }
+                if (rest.StartsWith("lilith,", StringComparison.Ordinal))
+                {
+                    var parts = rest.Substring(7).Split(',');
+                    var n = new float[3];
+                    for (int i = 0; i < 3 && i < parts.Length; i++)
+                        n[i] = float.Parse(parts[i], CultureInfo.InvariantCulture);
+                    sc._lil[t] = (new Vector3(n[0], n[1], n[2]), parts.Length > 3 && parts[3].Length > 0 ? parts[3][0] : 'R');
+                    sc._poses.Add((t, Vector3.zero, default));
                     continue;
                 }
                 if (rest.StartsWith("near,", StringComparison.Ordinal))
@@ -84,6 +99,26 @@ namespace SmuckoDome.Game.World
                 }
             if (pos == null)
                 return;
+            if (_lil.TryGetValue(at, out var lv))
+            {
+                var lil = FindFirstObjectByType<SmuckoDome.Game.Entities.Lilith>();
+                if (lil == null)
+                    return;
+                var hand = lv.Hand == 'L' ? lil.HandPos(true) : lv.Hand == 'B' ? (lil.HandPos(true) + lil.HandPos(false)) * 0.5f : lil.HandPos(false);
+                var lf = lil.transform.forward;
+                lf.y = 0f;
+                lf = lf.sqrMagnitude > 1e-4f ? lf.normalized : Vector3.forward;
+                var want = hand + Quaternion.Euler(0f, lv.V.z, 0f) * lf * lv.V.x + Vector3.up * lv.V.y;
+                // eased (a hand moves fast: the shot follows it smoothly)
+                float k = _lilSet ? 1f - Mathf.Exp(-10f * Time.unscaledDeltaTime) : 1f;
+                _lilPos = Vector3.Lerp(_lilPos, want, k);
+                _lilTgt = Vector3.Lerp(_lilTgt, hand, k);
+                _lilSet = true;
+                cam.transform.position = _lilPos;
+                cam.transform.rotation = Quaternion.LookRotation(_lilTgt - _lilPos, Vector3.up);
+                cam.nearClipPlane = 0.02f;
+                return;
+            }
             if (_near.TryGetValue(at, out var nv))
             {
                 SmuckoDome.Game.Entities.PlayerBody? best = null;

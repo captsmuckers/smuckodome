@@ -222,6 +222,21 @@ namespace SmuckoDome.Game.Entities
             _steps.Add(new WorkStep { Kind = "walk", Walk = w, Pos = w.Path[w.Path.Count - 1], Fwd = w.EndFwd, Until = until });
         }
 
+        /// <summary><c>--lilith-chores=3,4,0</c> (test shots): her next chores, in order (0 pour, 1 set out a glass, 2 pull a beer,
+        /// 3 wipe the counter, 4 dry or polish a glass), then her own picks again.</summary>
+        static readonly Queue<int> ForcedChores = ParseChores();
+
+        static Queue<int> ParseChores()
+        {
+            var q = new Queue<int>();
+            foreach (var a in Environment.GetCommandLineArgs())
+                if (a.StartsWith("--lilith-chores=", StringComparison.Ordinal))
+                    foreach (var p in a.Substring(16).Split(','))
+                        if (int.TryParse(p, out int k) && k >= 0 && k <= 4)
+                            q.Enqueue(k);
+            return q;
+        }
+
         /// <summary>A walk she plans herself (chores): the bar's planner, or straight there.</summary>
         WalkSpec PlanTo(Vector3 to, Vector3 fwd)
         {
@@ -250,6 +265,8 @@ namespace SmuckoDome.Game.Entities
                 return;
             _goals.RemoveAll(g => g.Hold);
             int k = _rng.Next(RagReady() ? 5 : 3);   // (with the rag installed, two more: wipe the counter, dry or polish a glass)
+            if (ForcedChores.Count > 0 && (ForcedChores.Peek() < 3 || RagReady()))
+                k = ForcedChores.Dequeue();   // (--lilith-chores: test shots)
             bool To(string pt)
             {
                 if (!_pts.TryGetValue(pt, out var at))
@@ -801,7 +818,10 @@ namespace SmuckoDome.Game.Entities
         {
             ref GameObject? slot = ref (left ? ref _propL : ref _propR);
             if (slot != null)
+            {
+                GripDone(left, left ? _modelL : _modelR);   // (the grip check for what it held: Lilith.Grip.cs)
                 Destroy(slot);
+            }
             slot = null;
             var hand = left ? _handL : _hand;
             var palm = left ? _palmL : _palm;
@@ -820,7 +840,7 @@ namespace SmuckoDome.Game.Entities
             grip.SetPositionAndRotation(at, transform.rotation);
             grip.SetParent(hand, true);
             m.transform.SetParent(grip, false);
-            m.transform.localPosition = new Vector3(0f, -h * 0.4f, 0f);
+            m.transform.localPosition = new Vector3(0f, -h * GripAt(model!), 0f);   // (held at its grip height: Lilith.Grip.cs)
             m.transform.localRotation = Quaternion.identity;
             Destroy(tmp.gameObject);
             slot = grip.gameObject;
@@ -845,28 +865,12 @@ namespace SmuckoDome.Game.Entities
         /// <summary>How much each grip follows her hand (0: upright exactly; 1: the hand-led pour), eased.</summary>
         float _followR, _followL;
 
-        /// <summary>After the animation: each grip upright (facing her way), or blended toward the hand-led pose while a bottle
-        /// pours; the blend eases in and out so the switch doesn't pop.</summary>
-        void Grips(float dt)
+        /// <summary>Where her hand is (world: between the wrist and the knuckles; her position without the rig): shots.</summary>
+        public Vector3 HandPos(bool left)
         {
-            float k = dt <= 0f ? 1f : 1f - Mathf.Exp(-8f * dt);
-            Grip(_propR, _modelR, _gripR, ref _followR, k);
-            Grip(_propL, _modelL, _gripL, ref _followL, k);
-        }
-
-        void Grip(GameObject? g, string model, Quaternion handLocal, ref float follow, float k)
-        {
-            if (g == null || g.transform.parent == null)
-            {
-                follow = 0f;
-                return;
-            }
-            follow = Mathf.Lerp(follow, FollowsHand(model, _oneShot) ? 1f : 0f, k);
-            if (follow < 0.01f)
-                follow = 0f;
-            var fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
-            var up = fwd.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(fwd.normalized, Vector3.up) : Quaternion.identity;
-            g.transform.rotation = follow <= 0f ? up : Quaternion.Slerp(up, g.transform.parent.rotation * handLocal, follow);
+            var hand = left ? _handL : _hand;
+            var palm = left ? _palmL : _palm;
+            return hand == null ? transform.position + Vector3.up : palm != null ? Vector3.Lerp(hand.position, palm.position, 0.5f) : hand.position;
         }
 
         /// <summary>How far a held thing leans from upright (degrees; -1 nothing held): the carry check.</summary>
@@ -878,7 +882,13 @@ namespace SmuckoDome.Game.Entities
 
         /// <summary>Labs: an empty grip in a hand ("lab" a glass, "lab_bottle" a bottle; null clears), for the carry check
         /// where no model loads (batch mode).</summary>
-        public void LabHold(string? kind, bool left) => Prop(kind == "lab_bottle" ? "lab" : kind, left, kind);
+        public void LabHold(string? kind, bool left)
+        {
+            if (kind != null && kind.StartsWith("lab:", StringComparison.Ordinal))
+                Prop("lab", left, kind.Substring(4));   // (an empty grip held as that model: its profile, its height)
+            else
+                Prop(kind == "lab_bottle" ? "lab" : kind, left, kind);
+        }
 
         void Prop(string? model, bool left, string? asKind)
         {

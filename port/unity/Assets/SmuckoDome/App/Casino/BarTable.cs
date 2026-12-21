@@ -329,7 +329,7 @@ namespace SmuckoDome.App.Lobby
                 return "chips";
             }
             O.Tab[pid] = O.Tab.Get(pid, 0) + price;
-            Casino.Game.Sfx("bell", L.At(new Vec3(CasinoRoom.BarX, CasinoRoom.BarH + 0.2f, BellZ)), 1.0, 1.0);
+            // (owner, 2026-12-20: no arcade sounds at the bar: the round bell rings silent for now; a real bell sound could come back)
             Casino.Pop(-1, L.At(new Vec3(CasinoRoom.BarX, CasinoRoom.BarH + 1.4f, BellZ)), "ROUND ON " + Casino.Mode.PNameOf(pid).ToUpperInvariant() + "!", Casino.PopGold, 1.2);
             foreach (var q in at)
                 O.Queue.Add((q, 0));
@@ -370,7 +370,8 @@ namespace SmuckoDome.App.Lobby
             e.Meta["state"] = 0L;
             e.Meta["last_toucher"] = (long)pid;
             e.Velocity = new Vec3(0, 0, dir * (float)(SlideSpeed * (wild ? 2.2 : 1.0)));
-            Casino.Game.Sfx("tick", from, 0.8, 0.7);
+            // (owner, 2026-12-20: no tick as she sets it down; only real, quiet sounds at the bar, and the port has none for a
+            // set-down, a pour or a shake yet)
             TrimMugs();
         }
 
@@ -501,15 +502,19 @@ namespace SmuckoDome.App.Lobby
                 else
                     live++;
             }
+            // over the handful: the idlest (the empties first) are hers to clear (2026-12-20: nothing vanishes in view); only far
+            // over it does the idlest go regardless, quietly
+            var done = new HashSet<int>();
             while (live > MaxMugs)
             {
+                bool hard = live > HardMugs;
                 int worst = -1;
                 double wi = -1.0;
                 foreach (var kv in Mugs)
                 {
                     double s = kv.Value.Idle + (kv.Value.Sips == 0 ? 100.0 : 0.0);
                     var e = Alive(kv.Key);
-                    if (s > wi && e != null && !Held(e))
+                    if (s > wi && e != null && !Held(e) && (hard || !done.Contains(kv.Key)))
                     {
                         wi = s;
                         worst = kv.Key;
@@ -517,8 +522,16 @@ namespace SmuckoDome.App.Lobby
                 }
                 if (worst < 0)
                     break;
-                DropMug(worst);
-                live--;
+                if (hard)
+                    DropMug(worst);
+                else
+                {
+                    done.Add(worst);
+                    if (Alive(worst) is IEntity we)
+                        Stale(worst, we);   // (on the counter: hers to clear; off it and unseen: it goes quietly)
+                }
+                if (Alive(worst) == null)
+                    live--;
             }
         }
 
@@ -526,10 +539,7 @@ namespace SmuckoDome.App.Lobby
         {
             var e = Alive(id);
             if (e != null)
-            {
-                Casino.Game.Fx("poof", e.Position, 0.3);
-                Casino.Game.Despawn(id);
-            }
+                Casino.Game.Despawn(id);   // (owner, 2026-12-20: no smoke puff at LILITH'S; a glass only goes here out of sight or out of the world: BarTable.Clear.cs)
             Mugs.Remove(id);
             Cards.Remove(id);
         }
@@ -554,6 +564,7 @@ namespace SmuckoDome.App.Lobby
         {
             _now += dt;
             TickServe();
+            TickClear();   // (her clearing a stale glass: BarTable.Clear.cs)
             foreach (var p in Casino.Mode.Players())
                 TickPlayer(p, dt);
             TickMugs(dt);
@@ -655,7 +666,7 @@ namespace SmuckoDome.App.Lobby
             {
                 pb.GrabLock = true;   // this press grabs the air
                 AirGrabs++;
-                Casino.Game.Fx("poof", p.Position + pb.Facing * 0.7f + Vec3.UnitY * 0.4f, 0.25);
+                // (owner, 2026-12-20: no smoke puff at LILITH'S on the fumbled grab)
             }
             if (lv >= 3 && empty && (pr & 4) != 0 && pb.SlapCooldown <= 0.0 && _rng.Randf() < Whiff)
             {
@@ -838,7 +849,7 @@ namespace SmuckoDome.App.Lobby
                 return;
             Toasts++;
             Casino.Game.Sfx("clink", p.Position + Vec3.UnitY * 1.5f, 1.2, 1.0);
-            Casino.Game.Fx("poof", p.Position + Vec3.UnitY * 2.0f, 0.8);
+            // (owner, 2026-12-20: the toast keeps its clink; no smoke puff at LILITH'S)
             var paid = new HashSet<int>();
             foreach (var s in _sips)
             {
@@ -921,8 +932,10 @@ namespace SmuckoDome.App.Lobby
                 double limit = mg.Sips == 0 && !mg.Card || (Cards.TryGetValue(id, out var cd) && cd.Shown >= 3) ? 8.0 : 40.0;
                 if (mg.Card && !(Cards.TryGetValue(id, out var cd2) && cd2.Shown >= 3))
                     limit = 40.0;
-                if (mg.Idle > limit || e.Position.Y < L.C.Y - 5.0f)
-                    DropMug(id);
+                if (e.Position.Y < L.C.Y - 5.0f)
+                    DropMug(id);   // (out of the world)
+                else if (mg.Idle > limit)
+                    Stale(id, e);  // (2026-12-20: hers to clear by hand, never a puff: BarTable.Clear.cs)
             }
         }
 
@@ -1047,6 +1060,8 @@ namespace SmuckoDome.App.Lobby
                 ToPeerMsg(pid, "_c_card", (long)kv.Key, B.CardText(kv.Value.Syms, kv.Value.Shown));
             if (_making != null)
                 ToPeerMsg(pid, "_c_make", MakeArgs(_making, _now - _making.T0));   // (a joiner sees her mid-routine)
+            if (_clearing != null)
+                ToPeerMsg(pid, "_c_clear", ClearArgs(_clearing, _now - _clearing.T0));
         }
 
         /// <summary>Client: everyone's [buzz, flags] (pid -&gt; ...), my own bar state, the scratchers' text (eid -&gt; text).</summary>
@@ -1086,6 +1101,12 @@ namespace SmuckoDome.App.Lobby
                     break;
                 case "_c_make":
                     OnMake(a);   // (BarTable.Serve.cs: Lilith's routine for one order, the same legs on every client)
+                    break;
+                case "_c_clear":
+                    OnClear(a);   // (BarTable.Clear.cs: she clears a stale glass)
+                    break;
+                case "_c_clear_stop":
+                    Lilith.Current?.StopClear();
                     break;
                 case "_c_card":
                 {

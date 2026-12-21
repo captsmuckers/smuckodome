@@ -34,6 +34,8 @@ namespace SmuckoDome.App.Lobby
     {
         public static readonly bool On = Array.Exists(Environment.GetCommandLineArgs(), a => a == "--lilith-demo" || a.StartsWith("--lilith-demo=", StringComparison.Ordinal));
         static bool Stay => Array.IndexOf(Environment.GetCommandLineArgs(), "--lilith-demo-stay") >= 0;
+        /// <summary><c>--lilith-demo-noorder</c> (test shots of her chores): he talks but never orders.</summary>
+        static bool NoOrder => Array.IndexOf(Environment.GetCommandLineArgs(), "--lilith-demo-noorder") >= 0;
 
         static string SourceArg()
         {
@@ -271,7 +273,7 @@ namespace SmuckoDome.App.Lobby
                         if (set[_k].Id.EndsWith("_strong", StringComparison.Ordinal) && !_ordered2)
                         {
                             _ordered2 = true;
-                            bar.DemoOrder(me, 6);   // THE GRANDMA ("the strongest thing you've got")
+                            if (!NoOrder) bar.DemoOrder(me, 6);   // THE GRANDMA ("the strongest thing you've got")
                         }
                         Go(Ph.Gap);
                     }
@@ -292,7 +294,7 @@ namespace SmuckoDome.App.Lobby
                         if (_k == 0 && !_ordered1)
                         {
                             _ordered1 = true;
-                            bar.DemoOrder(me, 2);   // BUBBLY, after "can I get a whiskey sour?" (the closest on the rail)
+                            if (!NoOrder) bar.DemoOrder(me, 2);   // BUBBLY, after "can I get a whiskey sour?" (the closest on the rail)
                             Cut("serve");
                         }
                         _k++;
@@ -467,8 +469,8 @@ namespace SmuckoDome.App.Lobby
 
         void Pin(ScriptableRenderContext ctx, UnityEngine.Camera cam)
         {
-            if (cam != _cam || LilithDemo.Shot == "")
-                return;
+            if (cam != _cam || LilithDemo.Shot == "" || cam.GetComponent<SmuckoDome.Game.World.ShotCam>() != null)
+                return;   // (--shot-cam given: its fixed or hand-following poses own the camera)
             float st = Time.time - LilithDemo.ShotAt;
             bool cut = _shot != LilithDemo.Shot;
             _shot = LilithDemo.Shot;

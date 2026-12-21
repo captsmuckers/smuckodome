@@ -48,7 +48,8 @@ namespace SmuckoDome.Game.Entities
         {
             var held = left ? _propL : _propR;
             float h = held != null ? PropHeight(left ? _modelL : _modelR) : 0f;
-            _goals.Add(new HandGoal { Left = left, Spot = bottom + Vector3.up * (h * 0.4f), T0 = t0, T1 = Mathf.Max(t1, t0 + 0.05f), T2 = Mathf.Max(t2, t1 + 0.05f), OnContact = onContact, Push = push });
+            float at = held != null ? GripAt(left ? _modelL : _modelR) : 0f;
+            _goals.Add(new HandGoal { Left = left, Spot = bottom + Vector3.up * (h * at), T0 = t0, T1 = Mathf.Max(t1, t0 + 0.05f), T2 = Mathf.Max(t2, t1 + 0.05f), OnContact = onContact, Push = push });
         }
 
         /// <summary>Both hands resting on the counter's top in front of her (a lean), from t0 to t1 (her clock), eased.</summary>

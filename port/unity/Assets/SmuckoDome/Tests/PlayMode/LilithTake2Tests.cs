@@ -160,6 +160,18 @@ namespace SmuckoDome.Tests.PlayMode
                 Debug.Log("Lilith carry test: worst tilt " + worst + " deg (" + worstAt + ")");
                 Assert.Less(worst, 30f, "a held glass leans " + worst + " degrees at " + worstAt);
 
+                // 2026-12-20 (the owner: "the glass is clipping through her hand when walking"): over all of the above, no part of
+                // her hand more than a centimetre inside the glass, and over the tolerance on at most one frame in twenty
+                foreach (bool left in new[] { false, true })
+                {
+                    var (frames, bad, worstPen) = b.GripCheck(left);
+                    Debug.Log("Lilith grip test " + (left ? "L" : "R") + ": " + frames + " frames, " + bad + " over " + Lilith.GripTol + " m, worst " + worstPen + " m");
+                    if (frames == 0)
+                        continue;   // (a rig without finger bones: nothing to check)
+                    Assert.Less(worstPen, 0.01f, (left ? "left" : "right") + " hand: worst " + worstPen + " m inside the glass");
+                    Assert.LessOrEqual(bad * 20, frames, (left ? "left" : "right") + " hand: " + bad + " of " + frames + " frames over the tolerance");
+                }
+
                 // a bottle tips with her hand while she pours, and is upright again after
                 b.LabHold("lab_bottle", false);
                 if (b.Play("pour"))

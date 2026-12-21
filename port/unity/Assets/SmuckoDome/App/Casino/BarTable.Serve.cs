@@ -195,8 +195,12 @@ namespace SmuckoDome.App.Lobby
             bool lingering = _now - _freeAt < HomeWait;
             if (!lingering && _now < _homeAt)
                 return;   // (walking home: the next order waits until she's there)
+            if (_clearing != null)
+                return;   // (clearing a stale glass: the next order waits for her, BarTable.Clear.cs)
             while (_making == null && (_calm.Count > 0 || O.Queue.Count > 0))
                 StartServe();
+            if (_making == null && _calm.Count == 0 && O.Queue.Count == 0 && _stale.Count > 0)
+                StartClear();   // (free, nobody waiting: a stale glass)
         }
 
         /// <summary>Takes the next order (a free re-pour after a wild slide first, then the queue) and plans her routine.</summary>
