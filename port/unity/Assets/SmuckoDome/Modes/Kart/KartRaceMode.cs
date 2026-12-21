@@ -159,6 +159,7 @@ namespace SmuckoDome.Modes.Kart
         {
             NetCleanup();
             ClientCleanup();
+            View?.Gone();
             _look.Restore();   // (kart_race.gd:324-345 _exit_tree)
         }
 
@@ -524,6 +525,7 @@ namespace SmuckoDome.Modes.Kart
                 if (R.StandT <= 0.0)
                     NextRace();
             }
+            ClockTick(dt);
             _meT -= dt;
             if (_meT <= 0.0)
             {

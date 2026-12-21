@@ -39,12 +39,16 @@ namespace SmuckoDome.Modes.Kart
         void ClientCleanup()
         {
             _eng.Clear();
+            if (_shaken != null)
+                _shaken.ShakeOffset = Vector2.zero;   // (the rig outlives the mode)
+            _shaken = null;
         }
 
         /// <summary>kart_race.gd:441-517 _process (the sound half) and the net lab's client frame.</summary>
         public override void ClientFrame(double dt)
         {
             NetLabFrame(dt);
+            ClockFrame(dt);   // (the track's timed hazards, drawn at the race clock)
             DashTick();   // (P4-KART-26: the dash on my kart)
             RescueFade(dt);   // (the off-track rescue's screen dip)
             if (AudioSystem.I == null || AudioSystem.Silent)
@@ -116,7 +120,23 @@ namespace SmuckoDome.Modes.Kart
         {
             if (!(v is EntityBase e))
                 return false;
+            Shake(rig as SmuckoDome.Game.Camera.CameraRig, e.DrawnPosition);
             return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0, BaseSpeed, dt);
+        }
+
+        SmuckoDome.Game.Camera.CameraRig? _shaken;
+
+        /// <summary>The track's rumble (TrackView.ShakeAt) on the chase camera; Settings > Video > Screen effects scales it.</summary>
+        void Shake(SmuckoDome.Game.Camera.CameraRig? rig, Vec3 at)
+        {
+            if (rig == null)
+                return;
+            double k = (View?.ShakeAt(at) ?? 0.0) * SmuckoDome.Game.UI.UserSettings.FxScale;
+            if (k < 0.001 && _shaken == null)
+                return;
+            _shaken = k < 0.001 ? null : rig;
+            float t = Time.time * 23f;
+            rig.ShakeOffset = k < 0.001 ? Vector2.zero : new Vector2(Mathf.PerlinNoise(t, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, t) - 0.5f) * (float)(2.0 * k);
         }
 
         /// <summary>kart_race.gd:520-526 _my_kart (on a client: the predicted kart, else the kart my status names).</summary>

@@ -88,6 +88,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
         public virtual void ServerProps() { }
         /// <summary>Server, every race tick (kart_race.gd server_tick: T.tick(dt) every tick, any state).</summary>
         public virtual void Tick(double dt) { }
+        /// <summary>Every drawn frame on a peer that draws: the track's timed hazards at race time t (0 before GO).</summary>
+        public virtual void Frame(double t, double dt) { }
+        /// <summary>How hard the ground shakes the chase camera at p now (metres; 0 = not at all).</summary>
+        public virtual double ShakeAt(Vec3 p) => 0.0;
+        /// <summary>The mode is going: put back anything of the scene's this track changed (its Look is put back anyway).</summary>
+        public virtual void Gone() { }
         /// <summary>Server: track features that act on one kart (trampolines...). pos is the kart's XZ.</summary>
         public virtual void OnKart(KartRaceMode.Racer r, Vec2 pos) { }
         /// <summary>Server: what the CPU karts steer round now (null: Core's own <see cref="KartTrack.Obstacles"/>).</summary>

@@ -10,7 +10,7 @@ namespace SmuckoDome.Modes.Kart
     /// <summary>
     /// kart_race.gd's rpcs, block <see cref="SmuckoDome.Net.MessageIds.Kart"/> (340): 341 _c_track, 342 _c_snd, 343 _c_snd2,
     /// 344 _c_sparks, 345 _c_me, 346 _c_standings, 347 _s_kin (client -&gt; server, unreliable ordered), 348 _c_ack
-    /// (unreliable ordered), 349 _s_lab_net (net_lab.gd: the client's report).
+    /// (unreliable ordered), 349 _s_lab_net (net_lab.gd: the client's report), 350 the hazard clock (port).
     /// </summary>
     public sealed class KartTrackMsg : INetMessage
     {
@@ -71,6 +71,16 @@ namespace SmuckoDome.Modes.Kart
             K = r.Int();
             Me.Jet = r.Bool(); Me.Spin = r.Bool(); Me.Shield = r.Bool(); Me.Fined = r.Bool(); Me.Slick = r.Bool(); Me.Off = r.Bool();
         }
+    }
+
+    /// <summary>(port) the race clock, to everyone watching, for a track's timed hazards (KartRaceMode.Clock.cs).</summary>
+    public sealed class KartClockMsg : INetMessage
+    {
+        public float T;
+        /// <summary>False before GO (the clock stands at 0).</summary>
+        public bool Run;
+        public void Write(NetWriter w) { w.Float(T); w.Bool(Run); }
+        public void Read(NetReader r) { T = r.Float(); Run = r.Bool(); }
     }
 
     /// <summary>kart_race.gd:913-928 standings (the board between cup races).</summary>

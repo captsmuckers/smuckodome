@@ -39,6 +39,8 @@ namespace SmuckoDome.Modes.Kart
             n.Register<KartKinMsg>((ushort)(b + 7));
             n.Register<KartAckMsg>((ushort)(b + 8));
             n.Register<KartLabNetMsg>((ushort)(b + 9));
+            n.Register<KartClockMsg>((ushort)(b + 10));
+            _subs.Add(n.OnClient<KartClockMsg>(OnClock));
             _subs.Add(n.OnClient<KartTrackMsg>(m =>
             {
                 Bump("track");

@@ -4,18 +4,23 @@ using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Kart;
 using SmuckoDome.Core.Rng;
 using SmuckoDome.Game.World;
+using UnityEngine;
 using Vec2 = System.Numerics.Vector2;
 using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.Modes.Kart.Tracks
 {
     /// <summary>
-    /// P4-KART-12: scripts/modes/kart/volcano.gd, MOUNT KABOOM: a basalt road round the foot of a live volcano at dusk.
-    /// Through the lava-pool chicane, a jump off the rock ramp over the lava channel on the west road, past the boulder
-    /// that rolls out of the cliff on the bottom road. Lava = back to the last checkpoint. Data (S, RAMP_Z, CHANNEL, the
-    /// lava rects, keep_away): Core <see cref="VolcanoTrack"/>.
+    /// P4-KART-12, reworked 2026-12-21 ("the volcano should explode and it should be something we drive through"): MOUNT
+    /// KABOOM. Up the ash straight, past the fumaroles, in through the mountain's mouth, round (or straight over) the lava
+    /// lake inside it, out under the lava fall, over the channel jump, through the boulder gully and home; and every half
+    /// minute it blows. The course and the timed hazards are Core's <see cref="VolcanoTrack"/>; this file is the ground
+    /// outside the mountain, .Mountain the mountain and its cavern, .Hazards what moves (<see cref="KaboomMotion"/>). Kept
+    /// from the earlier passes: the lava and basalt ground, the ruins, the embers, the dusk sky. Everything solid is a plain box or
+    /// cylinder built the same on every peer; all the looks are made only where something draws, and the packs' pieces have a
+    /// plain stand-in.
     /// </summary>
-    public sealed class VolcanoView : KitView
+    public sealed partial class VolcanoView : KitView
     {
         /// <summary>volcano.gd:9 ROCK (Core's copy is private).</summary>
         static readonly Rgba Rock = new Rgba(0.2f, 0.18f, 0.18f);
@@ -35,25 +40,29 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Look["clouds"] = 0.7;
             Look["cloud_lit"] = Col(0.9, 0.4, 0.2);
             Look["cloud_shade"] = Col(0.2, 0.1, 0.12);
-            Look["ambient"] = 0.45;
-            Look["sun"] = 1.0;
+            Look["ambient"] = 0.85;
+            Look["sun"] = 1.7;
             Look["sun_color"] = Col(1.0, 0.5, 0.3);
-            Look["sun_rot"] = new List<object?> { -14.0, 60.0, 0.0 };
+            Look["sun_rot"] = new List<object?> { -22.0, 60.0, 0.0 };
             Look["fog"] = Col(0.45, 0.2, 0.15);
             Look["fog_begin"] = 35.0;
             Look["fog_end"] = 200.0;
             Look["exposure"] = 1.1;
         }
 
-        /// <summary>volcano.gd:51-74 build_scene.</summary>
         protected override void BuildScene()
         {
+            RockMaterials();
             BuildGround();
-            BuildFlatRoad(Col(0.16, 0.15, 0.15), false);
+            Road();
+            MountainWalls();   // (claims the mountain: nothing below is put in it)
             RockRamp();
+            Gully();
+            AshStraight();
+            Fumaroles();
             var rng = new GodotRng(7401);
-            Volcano();
-            // rock spires and boulders along the road, glowing cracks
+            var spires = Draws ? new RockMesh() : null;
+            // rock spires and boulders along the road
             AlongRoad(W * 0.5 + 5.0, 12.0, (p, face, f) =>
             {
                 double h = rng.RandfRange(1.0f, 7.0f);
@@ -62,30 +71,244 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 {
                     Claim(p, r);
                     var spire = Cyl(r, h, W3(p, h * 0.5), Rock.Lightened(rng.Randf() * 0.1));
-                    // the kit's rock over the solid cylinder (map pass; chosen by place, not by a draw)
-                    // ground pass: the basalt cliff or boulder closest in shape to the spire (stretched least), else the old rock
-                    string? rock = Draws ? Models.BestFit(VolcanoRocks, V3(r * 2.4, h * 1.25, r * 2.4), p.X * 0.37 + p.Y * 0.11) : null;
-                    if (spire != null && Model(rock ?? SpireRocks[(int)Math.Abs(p.X * 3.1 + p.Y * 1.7) % SpireRocks.Length], W3(p), V3(r * 2.4, h * 1.25, r * 2.4), p.X * 37.0, true) != null)
+                    if (spires != null && spire != null && spire.GetComponentInChildren<Renderer>() is Renderer sr)
                     {
-                        if (spire.GetComponentInChildren<UnityEngine.Renderer>() is UnityEngine.Renderer sr)
-                            sr.enabled = false;
+                        // (what shows is a butte of the mountain's own rock, about the cylinder)
+                        sr.enabled = false;
+                        spires.Butte(U(p), (float)r * 1.05f, (float)r * 1.05f, (float)h * 1.15f, p.X * 37f, 1700 + (int)(p.X * 3 + p.Y), 8, 0.55f);
                     }
-                    else
-                        Cyl(r * 0.6, h * 0.5, W3(p, h + h * 0.25), Rock, Vec3.Zero, false);
                 }
             });
-            for (int k = 0; k < 40; k++)
-            {
-                var p = new Vec2(rng.RandfRange(-160f, 70f), rng.RandfRange(-170f, 130f));
-                if (RoadDist(p) > W * 0.5 + 1.5 && !K.IsWater(p))
-                    Glow(V3(rng.RandfRange(2f, 6f), 0.03, 0.3), W3(p, 0.02), Col(1.0, 0.4, 0.05), rng.Randf() * 180.0, 2.0);
-            }
-            // lava pool rims
-            for (int i = 1; i < Water.Count; i++)
-                Light(W3(Water[i].GetCenter(), 1.5), Col(1.0, 0.45, 0.15), 16.0, 2.5);
+            spires?.Commit(Root, "spires", _rock);
             BoardSign(V(30, -20), V(-1, 0), "DANGER\nACTIVE VOLCANO\nNO SWIMMING", Col(1.0, 0.8, 0.2));
+            MountainLooks();
+            FallDressing();
+            HazardLooks();
             Outcrops();
             Dress();
+        }
+
+        /// <summary>The road (visual, as every flat road): worn basalt, one texture laid over the whole course, in short pieces
+        /// (each lit by the lava near it), and open over the channel the ramp jumps.</summary>
+        void Road()
+        {
+            if (!Draws)
+                return;
+            var mat = Rocky(new Color(0.5f, 0.45f, 0.45f), "kaboom_road");
+            float hw = (float)W * 0.5f;
+            for (int i = 0; i < Wp.Count; i++)
+            {
+                Vec2 a = Wp[i], b = Wp[(i + 1) % Wp.Count];
+                var d = Vec2.Normalize(b - a);
+                var r = new Vec2(-d.Y, d.X);
+                float len = Vec2.Distance(a, b);
+                int n = Math.Max(1, (int)Math.Round(len / 8f));
+                for (int k = 0; k < n; k++)
+                {
+                    float s0 = len * k / n, s1 = len * (k + 1) / n;
+                    var m = new RockMesh();
+                    for (float s = s0; s < s1 - 0.01f; s += 0.5f)
+                    {
+                        float e = Mathf.Min(s + 0.5f, s1);
+                        if (K.IsWater(a + d * (s + e) * 0.5f))
+                            continue;
+                        for (int q = -2; q < 2; q++)
+                            m.Quad(U(a + d * s + r * (hw * q * 0.5f), 0.05), U(a + d * s + r * (hw * (q + 1) * 0.5f), 0.05),
+                                U(a + d * e + r * (hw * (q + 1) * 0.5f), 0.05), U(a + d * e + r * (hw * q * 0.5f), 0.05), Vector3.up, 8f);
+                    }
+                    if (k == 0)
+                        for (int q = 0; q < 28; q++)
+                        {
+                            float a0 = q * Mathf.PI * 2f / 28f, a1 = (q + 1) * Mathf.PI * 2f / 28f;
+                            m.Tri(U(a, 0.049), U(a + V(Math.Cos(a0), Math.Sin(a0)) * hw, 0.049), U(a + V(Math.Cos(a1), Math.Sin(a1)) * hw, 0.049), Vector3.up, 8f);
+                        }
+                    m.Commit(Root, "road", mat, false);
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ the gully (solid: its cliffs)
+
+        /// <summary>The boulder gully: cliffs both sides of the road heading east, with a cleft each side where the boulders
+        /// roll across (their hazards' lines).</summary>
+        void Gully()
+        {
+            var near = new RockMesh();
+            var far = new RockMesh();
+            var clefts = new List<Vec2>();
+            foreach (var h in T.Hazards)
+                if (h.Id == "boulder")
+                    clefts.Add((h.A + h.B) * 0.5f);
+            int n = 0;
+            foreach (var (seg, from, to) in new[] { (21, 7.0, 38.0), (22, 0.0, 27.0) })
+            {
+                var a = Wp[seg];
+                var d = Vec2.Normalize(Wp[seg + 1] - a);
+                var r = new Vec2(-d.Y, d.X);
+                double yaw = YawDeg(d);
+                foreach (int side in new[] { -1, 1 })
+                    for (double s = from; s < to; s += 5.2)
+                    {
+                        n++;
+                        var on = a + d * (float)s;
+                        var p = on + r * (side * 12.6f);
+                        bool cleft = clefts.Exists(c => Math.Abs(Vec2.Dot(c - on, d)) < 4.9);
+                        // (the mountain's side is lower: the eruption shows over it)
+                        float hgt = side < 0 ? 4.2f + 2f * RockMesh.Hash(n, 1, 1201) : 8.5f + 5f * RockMesh.Hash(n, 1, 1201);
+                        Claim(p, 4.0);
+                        if (!cleft)
+                        {
+                            Collider(V3(5.4, 9.0, 5.4), W3(p, 4.5), yaw);
+                            if (Draws)
+                                near.Butte(U(p), 3.0f, 2.7f, hgt, YawF(d) + 90f * (n % 4), 1210 + n, 9, 0.72f);
+                        }
+                        var q = on + r * (side * 18.6f);
+                        Claim(q, 4.5);
+                        Collider(V3(5.0, 9.0, 5.6), W3(q, 4.5), yaw);   // (the back of a cleft; behind the front row elsewhere)
+                        if (Draws)
+                            far.Butte(U(q), 3.9f, 3.4f, hgt + (side < 0 ? 1.5f : 3f) + 3f * RockMesh.Hash(n, 2, 1201), YawF(d) + 40f * n, 1310 + n, 9, 0.6f);
+                    }
+            }
+            if (!Draws)
+                return;
+            near.Commit(Root, "gully", _rock);
+            far.Commit(Root, "gully back", _rock);
+            foreach (var h in T.Hazards)
+            {
+                if (h.Id != "boulder")
+                    continue;
+                var d = Vec2.Normalize(h.B - h.A);
+                var r = new Vec2(-d.Y, d.X);
+                // the rut its boulders have worn across the road: always there, as wide as they are
+                var rut = new RockMesh();
+                for (int k = 0; k < 14; k++)
+                {
+                    float s0 = -3f + 26f * k / 14f, s1 = -3f + 26f * (k + 1) / 14f;
+                    Vector3 C(float s, float l) => U(h.A + d * s + r * (l * ((float)h.R + 0.25f * RockMesh.Hash(k, (int)(l + 2), 1401))), 0.06);
+                    rut.Quad(C(s0, -1f), C(s1 + 0.1f, -1f), C(s1 + 0.1f, 1f), C(s0, 1f), Vector3.up, 3f);
+                }
+                rut.Commit(Root, "boulder rut", Rocky(new Color(0.42f, 0.33f, 0.29f), "kaboom_rut"), false);
+                // the clefts: dark mouths, broken rock at their feet
+                foreach (var (at, o) in new[] { (h.A, -d), (h.B, d) })
+                {
+                    var c = new RockMesh();
+                    foreach (int side in new[] { -1, 1 })
+                        c.Butte(U(at + o * 4.2f + r * (side * 4.3f)), 1.7f, 2.4f, 5.6f + side, 25f * side, (int)(1410 + at.X + side), 8, 0.55f);
+                    c.Commit(Root, "cleft", _rock);
+                    var stones = new RockMesh();
+                    for (int k = 0; k < 7; k++)
+                        stones.Butte(U(at + o * (0.4f + 2f * RockMesh.Hash(k, 1, 1420)) + r * ((RockMesh.Hash(k, 2, 1420) - 0.5f) * 6f)), 0.35f, 0.3f, 0.35f + 0.3f * RockMesh.Hash(k, 3, 1420), 50f * k, 1430 + k, 5, 0.6f);
+                    stones.Commit(Root, "cleft stones", _stone, false);
+                }
+                Light(W3(h.A + d * 4f, 6.0), Col(1.0, 0.5, 0.24), 28.0, 80.0);
+            }
+        }
+
+        // ------------------------------------------------------------------ the ash straight, the fumaroles
+
+        /// <summary>The start straight runs over grey ash: a deep drift both sides over the hot rock, burnt trees.</summary>
+        void AshStraight()
+        {
+            // (burnt trunks: solid, off the road by CLEAR like the rest)
+            int k = 0;
+            for (double z = 30.0; z > -100.0; z -= 13.0)
+                foreach (int side in new[] { -1, 1 })
+                {
+                    k++;
+                    var p = V(side * (11.5 + 5.0 * RockMesh.Hash(k, 1, 1501)), z + 6.0 * RockMesh.Hash(k, 2, 1501));
+                    if (!SpotOk(p, 0.8))
+                        continue;
+                    Claim(p, 0.8);
+                    Trunk(W3(p), 0.6, 3.0);
+                    if (!Draws)
+                        continue;
+                    var t = new RockMesh();
+                    float h = 4.2f + 3.2f * RockMesh.Hash(k, 3, 1501);
+                    t.Spike(U(p, -0.1), 0.42f, h, 1510 + k, 6);
+                    for (int b = 0; b < 4; b++)
+                    {
+                        // a branch: a thin wedge up and out
+                        float a = b * 1.9f + k, y = h * (0.38f + 0.13f * b);
+                        var o = new Vector3(Mathf.Cos(a), 0.75f, Mathf.Sin(a)) * (1.7f - 0.28f * b);
+                        var root = U(p, y);
+                        var sd = Vector3.Cross(o, Vector3.up).normalized * 0.11f;
+                        t.Tri(root - sd, root + sd, root + o, Vector3.up);
+                        t.Tri(root + Vector3.up * 0.2f, root - sd, root + o, -sd);
+                        t.Tri(root + Vector3.up * 0.2f, root + sd, root + o, sd);
+                    }
+                    t.Commit(Root, "burnt tree", _burnt ??= Mats.Lit(new Color(0.07f, 0.055f, 0.055f), "kaboom_burnt"));
+                }
+            if (!Draws)
+                return;
+            // the ash itself, in 12 m pieces: from the road's edge out, drifted, its far edge broken
+            foreach (int side in new[] { -1, 1 })
+                for (int c = 0; c < 13; c++)
+                {
+                    var m = new RockMesh();
+                    float z0 = 48f - c * 12f;
+                    const int Nx = 9, Nz = 6;
+                    Vector3 P(int i, int j)
+                    {
+                        int gz = c * Nz + j;
+                        float x = 5.7f + 2.1f * i + (i > 0 ? 1.3f * (RockMesh.Hash(i, gz, 1551 + side) - 0.5f) : 0f), z = z0 - 2f * j;
+                        float drift = i < 2 ? 0f : 0.34f * RockMesh.Hash(i, gz, 1561 + side) * Mathf.Min(1f, (Nx - i) * 0.5f);
+                        return U(V(side * x, z), 0.012f + (i == 0 ? 0f : 0.03f) + drift);
+                    }
+                    for (int i = 0; i < Nx; i++)
+                        for (int j = 0; j < Nz; j++)
+                        {
+                            if (i > 5 && RockMesh.Hash(i, c * Nz + j, 1571 + side) < (i - 5) * 0.28f)
+                                continue;
+                            var q = Flat2((P(i, j) + P(i + 1, j + 1)) * 0.5f);
+                            if (K.IsWater(q) || (RoadDist(q) < W * 0.5 - 0.6))
+                                continue;
+                            m.Quad(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), Vector3.up, 5f);
+                        }
+                    m.Commit(Root, "ash", _ash, false);
+                }
+        }
+
+        Material? _burnt;
+
+        /// <summary>The fumarole field: little sulphur cones smoking away off the road, yellow crust round them.</summary>
+        void Fumaroles()
+        {
+            int k = 0, steam = 0;
+            var cones = Draws ? new RockMesh() : null;
+            var crust = Draws ? new RockMesh() : null;
+            for (int seg = 2; seg <= 6; seg++)
+            {
+                var a = Wp[seg];
+                var b = Wp[seg + 1];
+                var d = Vec2.Normalize(b - a);
+                var r = new Vec2(-d.Y, d.X);
+                for (float s = 3f; s < Vec2.Distance(a, b); s += 4.6f)
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        k++;
+                        var p = a + d * s + r * (side * (11.0f + 9f * RockMesh.Hash(k, 1, 1601)));
+                        double rad = 0.8 + 1.0 * RockMesh.Hash(k, 2, 1601);
+                        if (RockMesh.Hash(k, 3, 1601) < 0.25f || !SpotOk(p, rad))
+                            continue;
+                        Claim(p, rad);
+                        double h = rad * 1.35;
+                        Collider(V3(rad * 1.5, h, rad * 1.5), W3(p, h * 0.5), k * 31.0);
+                        if (cones == null || crust == null)
+                            continue;
+                        cones.Butte(U(p), (float)rad, (float)rad, (float)h, k * 31f, 1610 + k, 8, 0.42f);
+                        for (int i = 0; i < 10; i++)
+                        {
+                            float a0 = i * Mathf.PI * 0.2f, a1 = (i + 1) * Mathf.PI * 0.2f;
+                            Vec2 C(float an, int q) => p + V(Math.Cos(an), Math.Sin(an)) * (float)(rad * (1.7 + 0.9 * RockMesh.Hash(q % 10, k, 1620)));
+                            crust.Tri(U(p, 0.03), U(C(a0, i), 0.02), U(C(a1, i + 1), 0.02), Vector3.up, 3f);
+                        }
+                        Glow(V3(rad * 0.5, 0.05, rad * 0.5), W3(p, h * 1.03), Col(1.0, 0.45, 0.1), k * 20.0, 1.8);
+                        if (steam++ % 2 == 0 && steam < 24)
+                            Fx("steam", W3(p, h), 0.2f + 0.14f * RockMesh.Hash(k, 4, 1601));
+                    }
+            }
+            cones?.Commit(Root, "sulphur cones", Rocky(new Color(0.82f, 0.68f, 0.26f), "kaboom_sulphur_rock"));
+            crust?.Commit(Root, "sulphur crust", Rocky(new Color(0.75f, 0.64f, 0.2f), "kaboom_sulphur_crust"), false);
         }
 
         /// <summary>Ground pass: Mount Kaboom's basalt (Idyllic cliffs and boulders, PolyOne's rocks, darkened).</summary>
@@ -110,27 +333,31 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Patches(7451, "kart_crust", 3.0, 8.0, DressOk);
             Patches(7452, "kart_crust", 2.0, 5.0, DressOk);
             EdgeScatter(7453, Rubble, 1.6, 6.0, 1.6, DressOk, 0.5f, 1.4f, 0.45f);
-            var c = V(-40, -30) * (float)VolcanoTrack.S;
-            // the volcano's foot: a ring of cliffs leaning on the cone (inside its claimed 34 m)
-            for (int k = 0; k < 14; k++)
+            // the mountain's foot: cliffs leaning on the cone, clear of its mouths and the road
+            for (int k = 0; k < 22; k++)
             {
-                double a = k * GdMath.TAU / 14.0 + 0.2;
+                double a = k * GdMath.TAU / 22.0 + 0.2;
                 var d = V(Math.Cos(a), Math.Sin(a));
+                var p = Mid + d * 51.5f;
+                if (RoadDist(p) < W * 0.5 + Clear + 6.0 || _north.InWay(p, 0.0) || _west.InWay(p, 0.0))
+                    continue;
                 string n = VolcanoRocks[k % 5];
-                Model(n, W3(c + d * 27.5f, -0.5), V3(14.0 + (k % 3) * 3.0, 9.0 + (k % 4) * 2.5, 9.0), YawDeg(d) + 90.0 + k * 13.0, true);
+                Model(n, W3(p, -0.5), V3(11.0 + (k % 3) * 3.0, 6.0 + (k % 4) * 2.5, 7.0), YawDeg(d) + (k % 3 - 1) * 14.0, true);
             }
             Ruins();
-            // the crater: smoke rolling up, embers, and the lava glow from below the rim
-            Fx("crater_smoke", W3(c, 41.0), 9f);
-            Fx("embers", W3(c, 42.0), 4f);
-            Light(W3(c + V(0, 31), 4.0), Col(1.0, 0.4, 0.1), 26.0, 2.0);
-            Light(W3(c + V(0, -31), 4.0), Col(1.0, 0.4, 0.1), 26.0, 2.0);
+            // the crater: smoke rolling up, embers
+            Fx("crater_smoke", W3(Mid, 45.0), 9f);
+            Fx("embers", W3(Mid, 45.0), 4f);
+            Fx("embers", W3(JetAt, -0.6), 3f);
+            Fx("embers", W3(V(-91, -34), -0.6), 2.4f);
             // the lava: embers rising off each pool and the channel, a low warm light from below
             foreach (var r in Water)
             {
                 var pc = r.GetCenter();
+                if (Vec2.Distance(pc, Mid) < 24f)
+                    continue;   // (the lake has its own)
                 Fx("embers", W3(pc, -0.8), Math.Max(r.Size.X, r.Size.Y) > 20f ? 2.2f : 1.4f);
-                Light(W3(pc, 0.3), Col(1.0, 0.38, 0.08), 18.0, 2.0);
+                Light(W3(pc, 3.0), Col(1.0, 0.38, 0.08), 26.0, 34.0);
             }
         }
 
@@ -205,12 +432,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             int n2 = 0;
             AlongRoad(W * 0.5 + Clear + 1.4, 26.0, (p, face, f) =>
             {
-                if ((n2++ % 2) != 0 || !DressOk(p, 1.2))
+                if ((n2++ % 2) != 0 || Vec2.Distance(p, Mid) < 52f || !DressOk(p, 1.2))
                     return;
                 if (Model(n2 % 4 == 1 ? "kart/volcano/brazier_a" : "kart/volcano/brazier_b", W3(p), V3(0, 1.5, 0), YawDeg(face)) != null)
                 {
                     Fx("embers", W3(p, 1.5), 0.35f);
-                    Light(W3(p, 2.0), Col(1.0, 0.5, 0.15), 9.0, 1.6);
+                    Light(W3(p, 2.0), Col(1.0, 0.5, 0.15), 12.0, 7.0);
                 }
             }, 0.4);
             // the mountains round the valley
@@ -228,39 +455,27 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// channel right after it.</summary>
         void RockRamp()
         {
-            double s = VolcanoTrack.S;
-            double x = -82.0 * s;
-            double z0 = VolcanoTrack.RampZ.X * s;
-            double z1 = VolcanoTrack.RampZ.Y * s;
-            double len = z1 - z0;
+            const double x = VolcanoTrack.RampX, z0 = VolcanoTrack.RampZ0, z1 = VolcanoTrack.RampZ1, len = z1 - z0;
             Ramp(W, len, 1.3, V3(x, 0.6, (z0 + z1) * 0.5), 180.0, Col(0.32, 0.28, 0.26));
             Box(V3(W, 1.3, 0.3), V3(x, 0.65, z1), Col(0.25, 0.22, 0.2));
+            if (Draws)
+            {
+                // the road runs up it, amber arrows on the way
+                var top = new RockMesh();
+                var arrows = new RockMesh();
+                Vector3 P(double lat, double s, double lift) => U(V(x + lat, z0 + s), 0.062 + 1.3 * s / len + lift);
+                for (int k = 0; k < 5; k++)
+                    top.Quad(P(-W * 0.5, k * 2.0, 0), P(W * 0.5, k * 2.0, 0), P(W * 0.5, k * 2.0 + 2.0, 0), P(-W * 0.5, k * 2.0 + 2.0, 0), Vector3.up, 8f);
+                for (int k = 0; k < 3; k++)
+                    foreach (int side in new[] { -1, 1 })
+                        arrows.Quad(P(0, 3.4 + k * 2.4, 0.015), P(side * 2.6, 1.6 + k * 2.4, 0.015), P(side * 2.6, 0.9 + k * 2.4, 0.015), P(0, 2.7 + k * 2.4, 0.015), Vector3.up);
+                top.Commit(Root, "ramp road", Rocky(new Color(0.5f, 0.45f, 0.45f), "kaboom_ramp"), false);
+                arrows.Commit(Root, "ramp arrows", Mats.Glowing(new Color(0.5f, 0.25f, 0.03f), new Color(0.9f, 0.4f, 0.04f), "kaboom_arrows"), false);
+            }
             foreach (double side in new[] { -1.0, 1.0 })
                 Cyl(0.25, 2.0, V3(x + side * (W * 0.5 + 0.8), 1.0, z0 - 1.0), Col(0.95, 0.75, 0.2));
             NoScenery.Add(new Rect2(V(x - W, z0 - 6.0), V(W * 2.0, len + 22.0)));
-            Light(V3(x, 1.0, z1 + 1.0 + VolcanoTrack.Channel * 0.5), Col(1.0, 0.45, 0.15), 14.0, 3.0);
-        }
-
-        /// <summary>volcano.gd:91-104 _volcano: the volcano itself, off in the middle of the loop: stacked cones, a glowing
-        /// crater, lava streaks.</summary>
-        void Volcano()
-        {
-            var c = V(-40, -30) * (float)VolcanoTrack.S;
-            Claim(c, 34.0);
-            Cyl(29.0, 4.0, W3(c, 2.0), Rock);   // (the solid foot; the cone above is out of reach)
-            Cone(30.0, 5.0, 42.0, W3(c), Rock.Lightened(0.04));
-            Glow(V3(5.0, 0.4, 5.0), W3(c, 42.5), Col(1.0, 0.5, 0.1), 45.0, 4.0);
-            Light(W3(c, 46.0), Col(1.0, 0.45, 0.15), 40.0, 4.0);
-            for (int k = 0; k < 6; k++)
-            {
-                double a = k * GdMath.TAU / 6.0 + 0.4;
-                var d = V(Math.Cos(a), Math.Sin(a));
-                for (int j = 0; j < 6; j++)
-                {
-                    double rr = 30.0 - 25.0 * (41.0 - j * 6.0) / 42.0 + 0.4;   // (on the cone's surface)
-                    Glow(V3(1.2, 0.5, 4.5), W3(c + d * (float)rr, 41.0 - j * 6.0), Col(1.0, 0.35, 0.05), YawDeg(d), 2.5);
-                }
-            }
+            Light(V3(x, 2.0, z1 + 1.0 + VolcanoTrack.Channel * 0.5), Col(1.0, 0.45, 0.15), 18.0, 14.0);
         }
     }
 }
