@@ -235,7 +235,13 @@ namespace SmuckoDome.Editor
                 }
             }
             AssetDatabase.SaveAssets();
-            foreach (var p in Props1)
+            MakeProps(Props1);
+        }
+
+        /// <summary>One prefab per prop (its sources put together, turned to face +Z, no scripts / colliders / bodies).</summary>
+        static void MakeProps(Prop[] list)
+        {
+            foreach (var p in list)
             {
                 var parts = new List<GameObject>();
                 foreach (var s in p.Src)

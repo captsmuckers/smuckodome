@@ -38,6 +38,7 @@ namespace SmuckoDome.Editor
             BarKit();
             Props();
             Pass2();
+            Maps();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }

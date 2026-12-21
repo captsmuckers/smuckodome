@@ -1,5 +1,6 @@
 using System;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Game.World;
 using UnityEngine;
 using B = SmuckoDome.Game.World.Build;
 using K = SmuckoDome.Modes.Paintball.Maps.PbKit;
@@ -47,13 +48,14 @@ namespace SmuckoDome.Modes.Paintball.Maps
             Cage(m, 22.4, 13.5);   // the back fences (x) and the side fences / street ends (z): no bounce clears them
             Ground = B.Box(r, V(52, 1, 40), V(0, -0.5, 0), GRASS);
             K.FreshFriction(Ground);
+            K.Skin(Ground, "grass", 3f);   // (map pass 1: real surfaces: turf, asphalt, concrete)
             var mm = new K.Batch();
             // The street: a strip in from the +z edge, a turning circle in the middle, curbs and sidewalks.
-            B.Box(r, V(9, 0.04, 16), V(0, 0.02, 5.5), ASPHALT, default, false);
-            B.Cyl(r, 7.6, 0.04, V(0, 0.021, -3.5), ASPHALT, default, false);
-            B.Cyl(r, 8.4, 0.03, V(0, 0.012, -3.5), CONCRETE, default, false);
+            K.Skin(B.Box(r, V(9, 0.04, 16), V(0, 0.02, 5.5), ASPHALT, default, false), "asphalt", 4f);
+            K.Skin(B.Cyl(r, 7.6, 0.04, V(0, 0.021, -3.5), ASPHALT, default, false), "asphalt", 4f);
+            K.Skin(B.Cyl(r, 8.4, 0.03, V(0, 0.012, -3.5), CONCRETE, default, false), "concrete", 3f);
             foreach (double s in new[] { -1.0, 1.0 })
-                B.Box(r, V(1.0, 0.03, 9.5), V(s * 5.0, 0.016, 8.6), CONCRETE, default, false);
+                K.Skin(B.Box(r, V(1.0, 0.03, 9.5), V(s * 5.0, 0.016, 8.6), CONCRETE, default, false), "concrete", 2f);
             for (int i = 0; i < 4; i++)
                 B.Box(r, V(0.12, 0.012, 1.4), V(0, 0.045, 1.5 + i * 3.0), K.Col(0.95, 0.85, 0.3), default, false);   // centre line
             B.Paint(r, "DEAD END", V(0, 0.05, -9.5), 90, K.Col(1, 1, 1, 0.75), 0.0);
@@ -72,7 +74,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
                     B.Box(r, V(0.14, 1.6, 0.14), V(s * HX1, 0.8, zs * 8.8), WHITE);
                 }
             }
-            B.Box(r, V(10.0, 1.4, 0.3), V(0, 0.7, -13.2), K.Col(0.85, 0.82, 0.75));
+            Dress.Tile(B.Box(r, V(10.0, 1.4, 0.3), V(0, 0.7, -13.2), K.Col(0.85, 0.82, 0.75)), "kit/concrete_fence", 2.6f, 90f);
             // the road-closed barricade: its boards stop paint, a player-only wall keeps people in (it used to be one
             // invisible 10 x 1.4 m box: paint stopped in the gaps)
             foreach (double x in new[] { -3.0, 0.0, 3.0 })
@@ -104,7 +106,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
             {
                 K.Car(r, V(s * 3.3, 0, 8.0), 0.0, s < 0 ? "car/sedan" : "car/suv", mm);
                 K.Car(r, V(s * 11.5, 0, -10.0), 90.0, "car/hatchback-sports", mm);
-                B.Box(r, V(5.2, 0.03, 3.0), V(s * 11.5, 0.015, -10.0), CONCRETE, default, false);   // driveway
+                K.Skin(B.Box(r, V(5.2, 0.03, 3.0), V(s * 11.5, 0.015, -10.0), CONCRETE, default, false), "concrete", 2f);   // driveway
                 foreach (double z in new[] { -8.2, -7.1 })
                     K.Solid(r, "furniture/trashcan", V(s * 5.2, 0, z), V(0, 1.05, 0), 0.0, false, null, (V(0.7, 1.05, 0.7), V(s * 5.2, 0.52, z)));
                 // Treehouse in the +z side yard: a tree through a platform, a ramp up from the gate side
@@ -143,21 +145,21 @@ namespace SmuckoDome.Modes.Paintball.Maps
             double dep = HX1 - HX0;
             const double W = K.SILL, Hd = K.HEAD, D = K.DOOR;
             // Floors
-            B.Box(r, V(dep, 0.1, HZ * 2), V(xm, 0.05, 0), FLOOR);
+            K.Skin(B.Box(r, V(dep, 0.1, HZ * 2), V(xm, 0.05, 0), FLOOR), "concrete_c", 2.5f);
             // upstairs: everything but the stairwell (|x| ST_X0 .. ST_X1 along the -z wall)
-            B.Box(r, V(dep, 0.2, HZ * 2 - 1.6), V(xm, UP - 0.1, 0.8), FLOOR);
-            B.Box(r, V(ST_X0 - HX0, 0.2, 1.6), V(s * (HX0 + ST_X0) * 0.5, UP - 0.1, -HZ + 0.8), FLOOR);
-            B.Box(r, V(HX1 - ST_X1, 0.2, 1.6), V(s * (ST_X1 + HX1) * 0.5, UP - 0.1, -HZ + 0.8), FLOOR);
+            K.Skin(B.Box(r, V(dep, 0.2, HZ * 2 - 1.6), V(xm, UP - 0.1, 0.8), FLOOR), "concrete_c", 2.5f);
+            K.Skin(B.Box(r, V(ST_X0 - HX0, 0.2, 1.6), V(s * (HX0 + ST_X0) * 0.5, UP - 0.1, -HZ + 0.8), FLOOR), "concrete_c", 2.5f);
+            K.Skin(B.Box(r, V(HX1 - ST_X1, 0.2, 1.6), V(s * (ST_X1 + HX1) * 0.5, UP - 0.1, -HZ + 0.8), FLOOR), "concrete_c", 2.5f);
             // Ground floor walls: front (door + 2 windows), back (door + window), sides (+z: side door + window)
-            K.WallZ(r, x0, -HZ, HZ, 0.1, WALL_H, c, new[] { H(-0.7, 0.7, 0, D), H(-4.6, -2.4, W, Hd), H(2.4, 4.6, W, Hd) });
-            K.WallZ(r, x1, -HZ, HZ, 0.1, WALL_H, c, new[] { H(1.5, 3.0, 0, D), H(-4.0, -2.0, W, Hd) });
-            K.WallX(r, HZ, x0, x1, 0.1, WALL_H, c, new[] { H(s * 12.8, s * 14.2, 0, D), H(s * 9.6, s * 11.6, W, Hd) });
-            K.WallX(r, -HZ, x0, x1, 0.1, WALL_H, c, null);
+            K.WallZ(r, x0, -HZ, HZ, 0.1, WALL_H, c, new[] { H(-0.7, 0.7, 0, D), H(-4.6, -2.4, W, Hd), H(2.4, 4.6, W, Hd) }, 0.25, "concrete_b");
+            K.WallZ(r, x1, -HZ, HZ, 0.1, WALL_H, c, new[] { H(1.5, 3.0, 0, D), H(-4.0, -2.0, W, Hd) }, 0.25, "concrete_b");
+            K.WallX(r, HZ, x0, x1, 0.1, WALL_H, c, new[] { H(s * 12.8, s * 14.2, 0, D), H(s * 9.6, s * 11.6, W, Hd) }, 0.25, "concrete_b");
+            K.WallX(r, -HZ, x0, x1, 0.1, WALL_H, c, null, 0.25, "concrete_b");
             // Upstairs walls (a balcony door at the front)
-            K.WallZ(r, x0, -HZ, HZ, UP, WALL_H, c, new[] { H(-0.8, 0.8, 0, D), H(-4.4, -1.8, 0.9, Hd), H(1.8, 4.4, 0.9, Hd) });
-            K.WallZ(r, x1, -HZ, HZ, UP, WALL_H, c, new[] { H(-1.2, 1.2, W, Hd) });
-            K.WallX(r, HZ, x0, x1, UP, WALL_H, c, new[] { H(s * 10.0, s * 12.5, W, Hd) });
-            K.WallX(r, -HZ, x0, x1, UP, WALL_H, c, new[] { H(s * 11.0, s * 13.0, W, Hd) });
+            K.WallZ(r, x0, -HZ, HZ, UP, WALL_H, c, new[] { H(-0.8, 0.8, 0, D), H(-4.4, -1.8, 0.9, Hd), H(1.8, 4.4, 0.9, Hd) }, 0.25, "concrete_b");
+            K.WallZ(r, x1, -HZ, HZ, UP, WALL_H, c, new[] { H(-1.2, 1.2, W, Hd) }, 0.25, "concrete_b");
+            K.WallX(r, HZ, x0, x1, UP, WALL_H, c, new[] { H(s * 10.0, s * 12.5, W, Hd) }, 0.25, "concrete_b");
+            K.WallX(r, -HZ, x0, x1, UP, WALL_H, c, new[] { H(s * 11.0, s * 13.0, W, Hd) }, 0.25, "concrete_b");
             // Team trim: a stripe between the floors, door frames
             B.Box(r, V(0.3, 0.25, HZ * 2 + 0.3), V(x0 - s * 0.05, UP - 0.1, 0), TRIM[t]);
             B.Box(r, V(0.3, 0.25, HZ * 2 + 0.3), V(x1 + s * 0.05, UP - 0.1, 0), TRIM[t]);
@@ -184,11 +186,11 @@ namespace SmuckoDome.Modes.Paintball.Maps
                 for (int i = 0; i < 4; i++)
                 {
                     double f = (i + 0.5) / 4.0;
-                    B.Box(r, V(dep * (1.0 - f) + 0.1, rise / 4.0, 0.2), V(xm, top + rise * f - rise / 8.0, zz), c);
+                    K.Skin(B.Box(r, V(dep * (1.0 - f) + 0.1, rise / 4.0, 0.2), V(xm, top + rise * f - rise / 8.0, zz), c), "concrete_b", 2.5f, c.Lightened(0.35));
                 }
             B.Box(r, V(0.6, 1.4, 0.6), V(xm + s * 1.5, top + 1.8, 2.5), K.Col(0.55, 0.3, 0.25));   // chimney
             // Inside: a kitchen island, a sofa, a bed and a bookcase upstairs (static: cover you can count on)
-            B.Box(r, V(0.9, 0.95, 2.4), V(s * 11.5, 0.575, 2.6), K.Col(0.85, 0.82, 0.75));
+            K.Skin(B.Box(r, V(0.9, 0.95, 2.4), V(s * 11.5, 0.575, 2.6), K.Col(0.85, 0.82, 0.75)), "concrete", 1.5f);
             B.Box(r, V(1.0, 0.06, 2.5), V(s * 11.5, 1.07, 2.6), K.Col(0.3, 0.3, 0.32), default, false);
             // (Godot: colliders from the models; here the fallback boxes)
             K.Solid(r, "furniture/loungeSofa", V(s * 14.6, 0.1, -1.5), V(2.1, 0, 0.95), -90.0 * s, true, null, (V(0.95, 0.8, 2.1), V(s * 14.6, 0.5, -1.5)));

@@ -45,26 +45,27 @@ namespace SmuckoDome.Modes.Paintball.Maps
             m.WallIn(V(-36, -3, -28), V(36, 0, 28));
             Ground = B.Box(r, V(74, 1, 58), V(0, -0.5, 0), GRASS);
             K.FreshFriction(Ground);
+            bool field = Dress.Skin(Ground, "grass", 3f);   // (map pass 1: turf, concrete paths, no painted stripes)
             var mm = new K.Batch();
             // Mowed stripes and gravel paths: a long one east-west, a loop round the pond, spurs to the shelters
-            for (int i = 0; i < 11; i++)
+            for (int i = 0; i < 11 && !field; i++)
                 B.Box(r, V(64, 0.01, 2.0), V(0, 0.006, -20 + i * 4.0), GRASS.Lightened(0.07), default, false);
-            B.Box(r, V(60, 0.03, 2.4), V(0, 0.016, 0), PATH, default, false);
-            B.Box(r, V(2.4, 0.03, 16), V(0, 0.017, -12), PATH, default, false);
-            B.Cyl(r, POND_R + 2.2, 0.025, POND + V(0, 0.013, 0), PATH, default, false);
+            K.Skin(B.Box(r, V(60, 0.03, 2.4), V(0, 0.016, 0), PATH, default, false), "concrete_c", 2.5f);
+            K.Skin(B.Box(r, V(2.4, 0.03, 16), V(0, 0.017, -12), PATH, default, false), "concrete_c", 2.5f);
+            K.Skin(B.Cyl(r, POND_R + 2.2, 0.025, POND + V(0, 0.013, 0), PATH, default, false), "concrete_c", 2.5f);
             // Edges: a hedge wall with a fence behind the bases; low walls under the decks
             foreach (double s in new[] { -1.0, 1.0 })
             {
                 K.FenceWall(r, V(0.2, 1.4, 44), V(s * 33.2, 0.7, 0));
-                B.Box(r, V(66.6, 1.2, 0.2), V(0, 0.6, s * 22.6), WHITE);
+                Dress.Tile(B.Box(r, V(66.6, 1.2, 0.2), V(0, 0.6, s * 22.6), WHITE), "kit/concrete_low", 2.4f, 90f);
                 K.Deck(r, s, Data.DeckZ, 20.0, 2.2, WOOD, DARK_WOOD);
                 for (int x = -30; x < 31; x += 4)
                     mm.Add("nature/plant_bushLarge", V(x + 1.0, 0, s * 21.9), V(0, 1.1, 0), x * 25.0);
                 // Park gate behind each base: two brick pillars and an arch sign
                 foreach (double z in new[] { -4.6, 4.6 })
                 {
-                    B.Box(r, V(1.0, 3.2, 1.0), V(s * 32.4, 1.6, z), K.Col(0.6, 0.33, 0.25));
-                    B.Box(r, V(1.2, 0.3, 1.2), V(s * 32.4, 3.35, z), K.Col(0.85, 0.82, 0.75));
+                    K.Skin(B.Box(r, V(1.0, 3.2, 1.0), V(s * 32.4, 1.6, z), K.Col(0.6, 0.33, 0.25)), "concrete_b", 1.5f);
+                    K.Skin(B.Box(r, V(1.2, 0.3, 1.2), V(s * 32.4, 3.35, z), K.Col(0.85, 0.82, 0.75)), "concrete", 1.5f);
                 }
                 B.Box(r, V(0.3, 0.9, 9.4), V(s * 32.4, 3.9, 0), DARK_WOOD);
                 B.LabelText(r, "PINECONE PARK", V(s * 32.2, 3.9, 0), 64, K.Col(1, 0.92, 0.6), false, outline: 12, yawDeg: -90.0 * s, doubleSided: false);
@@ -217,7 +218,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
             B.Box(r, V(6.6, 0.2, 4.6), c + V(0, 3.1, 0), K.Col(0.6, 0.26, 0.2));
             foreach (double k in new[] { -1.0, 1.0 })
                 B.Box(r, V(6.8, 0.2, 2.6), c + V(0, 3.55, k * 1.15), K.Col(0.6, 0.26, 0.2), V(k * 20.0, 0, 0));
-            B.Box(r, V(6.6, 0.03, 4.6), c + V(0, 0.016, 0), K.Col(0.72, 0.71, 0.68), default, false);
+            K.Skin(B.Box(r, V(6.6, 0.03, 4.6), c + V(0, 0.016, 0), K.Col(0.72, 0.71, 0.68), default, false), "concrete", 2f);
             foreach (double tx in new[] { -1.6, 1.6 })
             {
                 var t = c + V(tx, 0, 0);

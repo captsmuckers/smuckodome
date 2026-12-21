@@ -1,5 +1,6 @@
 using System;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Game.World;
 using UnityEngine;
 using B = SmuckoDome.Game.World.Build;
 using K = SmuckoDome.Modes.Paintball.Maps.PbKit;
@@ -46,6 +47,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
             m.WallIn(V(-25, -3, -24), V(25, 0, 24));
             Ground = B.Box(r, V(52, 1, 50), V(0, -0.5, 0), DIRT);
             K.FreshFriction(Ground);
+            K.Skin(Ground, "asphalt", 5f, K.Col(0.9, 0.72, 0.5));   // (map pass 1: packed dirt; kit pieces over the colliders)
             var mm = new K.Batch();
             // tyre tracks and gravel patches (visual)
             foreach (double z in new[] { -3.0, 3.0 })
@@ -63,7 +65,9 @@ namespace SmuckoDome.Modes.Paintball.Maps
                 {
                     var c = V(s * l.Pos.X, 0, l.Pos.Z);
                     var sz = l.Size;
-                    B.Collider(r, sz, c + V(0, sz.Y * 0.5, 0));
+                    var stack = B.Collider(r, sz, c + V(0, sz.Y * 0.5, 0));
+                    if (Dress.Tile(stack, "kit/pallets", 2.1f) != null)   // (map pass 1: stacked pallets in the lumber's box)
+                        continue;
                     bool alongX = sz.X > sz.Z;
                     int rows = (int)(sz.Y / 0.18);
                     double across = alongX ? sz.Z : sz.X;
@@ -82,7 +86,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
                     var c = V(s * pp.X, 0, pp.Z);
                     foreach (var k in new[] { (-0.6, 0.6), (0.6, 0.6), (0.0, 1.6) })
                     {
-                        B.Cyl(r, 0.62, 3.0, c + V(0, k.Item2, k.Item1), SLAB, V(0, 0, 90));
+                        K.Skin(B.Cyl(r, 0.62, 3.0, c + V(0, k.Item2, k.Item1), SLAB, V(0, 0, 90)), "concrete", 1.5f);
                         B.Cyl(r, 0.45, 3.05, c + V(0, k.Item2, k.Item1), K.Col(0.3, 0.3, 0.3), V(0, 0, 90), false);
                     }
                 }
@@ -97,8 +101,8 @@ namespace SmuckoDome.Modes.Paintball.Maps
                 }
                 // pallets, cones, barrels, a wheelbarrow-ish cart, tyres
                 var pal = V(s * 3.5, 0, -8.2);
-                B.Box(r, V(1.2, 1.0, 1.2), pal + V(0, 0.5, 0), K.Col(0.75, 0.62, 0.42));
-                B.Box(r, V(1.0, 0.5, 1.0), pal + V(0, 1.25, 0), K.Col(0.85, 0.85, 0.8));   // cement bags
+                Dress.Fit(B.Box(r, V(1.2, 1.0, 1.2), pal + V(0, 0.5, 0), K.Col(0.75, 0.62, 0.42)), "kit/pallets");
+                Dress.FitAligned(B.Box(r, V(1.0, 0.5, 1.0), pal + V(0, 1.25, 0), K.Col(0.85, 0.85, 0.8)), "kit/bags_pallet");   // cement bags
                 foreach (var cp in new[] { V(9.5, 0, 6.5), V(10.2, 0, 7.4), V(18.0, 0, -9.0), V(6.5, 0, -14.5) })
                     K.Solid(r, "car/cone", V(s * cp.X, 0, cp.Z), V(0, 0.7, 0), 0.0, false, mm);
                 foreach (var bp in new[] { V(17.5, 0, 6.5), V(18.3, 0, 7.2) })
@@ -107,8 +111,10 @@ namespace SmuckoDome.Modes.Paintball.Maps
                     K.Solid(r, "car/debris-tire", V(s * tp.X, tp.Y, tp.Z), V(0, 0, 1.0), 0.0, false, mm, (V(1.0, 0.55, 1.0), V(s * tp.X, tp.Y + 0.275, tp.Z)));
                 // a dumpster behind each base corner
                 var dp = V(s * 19.5, 0, -12.5);
-                B.Box(r, V(3.2, 1.6, 1.8), dp + V(0, 0.8, 0), K.Col(0.25, 0.45, 0.3));
-                B.Box(r, V(3.3, 0.1, 1.9), dp + V(0, 1.65, 0), K.Col(0.15, 0.3, 0.2), V(-6, 0, 0));
+                var bin = B.Box(r, V(3.2, 1.6, 1.8), dp + V(0, 0.8, 0), K.Col(0.25, 0.45, 0.3));
+                var binLid = B.Box(r, V(3.3, 0.1, 1.9), dp + V(0, 1.65, 0), K.Col(0.15, 0.3, 0.2), V(-6, 0, 0));
+                if (Dress.Fit(bin, "kit/dumpster", 0f, true, new Vector3(0, -0.1f, 0)) != null)   // (its own rim: the lid's 0.1 m too)
+                    binLid.GetComponent<Renderer>().forceRenderingOff = true;
             }
             for (int t = 0; t < 2; t++)
                 K.Base(r, Data, t, new Vec2(3.6f, 7.0f));
@@ -131,7 +137,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
         /// half at y = 3 with stairs up from inside, joists over the front half, a few roof trusses.</summary>
         static void House(Transform r)
         {
-            B.Box(r, V(HX * 2 + 0.6, 0.06, HZ * 2 + 0.6), V(0, 0.03, 0), SLAB);
+            K.Skin(B.Box(r, V(HX * 2 + 0.6, 0.06, HZ * 2 + 0.6), V(0, 0.03, 0), SLAB), "concrete", 3f);
             double h = UP - 0.12;
             // ground floor walls
             K.FrameWall(r, true, HZ, -HX, HX, 0.06, h, STUD, new[] { new[] { 1.0, 2.6 }, new[] { -2.6, -1.0 }, new[] { 4.3, 5.7 }, new[] { -5.7, -4.3 } });
@@ -175,7 +181,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
         {
             double xc = s * (SC_X0 + SC_X1) * 0.5;
             double w = SC_X1 - SC_X0;
-            B.Box(r, V(w, 0.14, HZ * 2 + 0.6), V(xc, UP - 0.07, 0), PLY.Darkened(0.15));
+            K.Skin(B.Box(r, V(w, 0.14, HZ * 2 + 0.6), V(xc, UP - 0.07, 0), PLY.Darkened(0.15)), "grating", 1.2f);
             // guard rails: the rails and poles stop paint, a players-only wall keeps people on the planks (it used to be a
             // solid invisible 1.1 m wall: paint stopped between the rails)
             B.Box(r, V(0.08, 0.08, HZ * 2 + 0.6), V(s * SC_X1, UP + 1.05, 0), YELLOW);
@@ -224,7 +230,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
         {
             double ln = hi - lo;
             double mid = (lo + hi) * 0.5;
-            B.Box(r, alongX ? V(ln, 1.9, 0.04) : V(0.04, 1.9, ln), alongX ? V(mid, 1.0, at) : V(at, 1.0, mid), K.Col(0.7, 0.72, 0.75, 0.35));
+            K.Skin(B.Box(r, alongX ? V(ln, 1.9, 0.04) : V(0.04, 1.9, ln), alongX ? V(mid, 1.0, at) : V(at, 1.0, mid), K.Col(0.7, 0.72, 0.75, 0.35)), "chainlink", 1.9f);
             int n = (int)(ln / 3.0);
             for (int i = 0; i < n + 1; i++)
             {

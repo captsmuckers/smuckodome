@@ -16,7 +16,7 @@ namespace SmuckoDome.Modes.Deadline
     /// shaft, the furniture colliders (cubicle islands, tall rows, the copier, racks, desks, counters, perk machines),
     /// the balcony and the security office. Colliders are the Godot ones; looks are plain coloured boxes (art is tabled).
     /// </summary>
-    public sealed class FloorBuild
+    public sealed partial class FloorBuild
     {
         static readonly Rgba Carpet = new Rgba(0.32f, 0.34f, 0.38f);
         static readonly Rgba OfficeWall = new Rgba(0.82f, 0.82f, 0.78f);
@@ -61,19 +61,24 @@ namespace SmuckoDome.Modes.Deadline
                 if (r == (int)Room.Cab)
                     continue;
                 var R = Floor.Rooms[r];
-                o.Floors.Add(Box(m, new Vec3(R.X1 - R.X0, 0.4f, R.Z1 - R.Z0), new Vec3((R.X0 + R.X1) * 0.5f, -0.2f, (R.Z0 + R.Z1) * 0.5f), Carpet));
+                var slab = Box(m, new Vec3(R.X1 - R.X0, 0.4f, R.Z1 - R.Z0), new Vec3((R.X0 + R.X1) * 0.5f, -0.2f, (R.Z0 + R.Z1) * 0.5f), Carpet);
+                o.Floors.Add(slab);
+                if (LabRoom(r))   // (map pass 1: lab tiles in the lab rooms, worn concrete in the offices)
+                    Dress.Skin(slab, "floor_tile", 2f);
+                else
+                    Dress.Skin(slab, "concrete_c", 3f, new Color(0.62f, 0.62f, 0.64f));
             }
-            Box(m, new Vec3(4, 0.4f, 4), new Vec3(0, -0.2f, 19), Steel);          // elevator cab floor
-            Box(m, new Vec3(14, 0.4f, 8), new Vec3(0, -0.2f, 26), Carpet);        // security office floor
+            Dress.Skin(Box(m, new Vec3(4, 0.4f, 4), new Vec3(0, -0.2f, 19), Steel), "grating", 1f);          // elevator cab floor
+            Dress.Skin(Box(m, new Vec3(14, 0.4f, 8), new Vec3(0, -0.2f, 26), Carpet), "concrete_c", 3f, new Color(0.62f, 0.62f, 0.64f));        // security office floor
             var sc = Floor.Security;
             SmuckoDome.Game.World.Build.Barrier(m, new Vec3(14, 3, 0.3f), sc + new Vec3(0, 1.5f, 4));
             SmuckoDome.Game.World.Build.Barrier(m, new Vec3(0.3f, 3, 8), sc + new Vec3(-7, 1.5f, 0));
             SmuckoDome.Game.World.Build.Barrier(m, new Vec3(0.3f, 3, 8), sc + new Vec3(7, 1.5f, 0));
             SmuckoDome.Game.World.Build.Barrier(m, new Vec3(14, 3, 0.3f), sc + new Vec3(0, 1.5f, -4));
             foreach (var wl in Floor.Walls)
-                WallLine(m, wl, OfficeWall, Floor.WallH);
+                WallLine(m, wl, OfficeWall, Floor.WallH, "concrete_b");
             foreach (var wl in Floor.Outer)
-                WallLine(m, wl, new Rgba(0.7f, 0.74f, 0.8f), Floor.WallH + 0.6);
+                WallLine(m, wl, new Rgba(0.7f, 0.74f, 0.8f), Floor.WallH + 0.6, "concrete");
             // the invisible player-only lid over every inside wall up to 4.9 m (floor.gd:463-475)
             foreach (var wl in Floor.Walls)
             {
@@ -96,14 +101,24 @@ namespace SmuckoDome.Modes.Deadline
             o.Shaft = Box(m, new Vec3(2.6f, (float)Floor.WallH, 0.1f), new Vec3(-7.0f, (float)Floor.WallH * 0.5f, 16.88f), Steel, false);
             o.Furniture(m);
             Balcony(m);
+            if (SmuckoDome.Game.World.Build.Draws)
+            {
+                WallProps(m);
+                Street(m);
+            }
             return o;
         }
+
+        /// <summary>The rooms that are labs (lab floor tiles): the prototype lab, pharmacy, quarantine, specimen vault, server
+        /// room and IT closet.</summary>
+        static bool LabRoom(int r) => r == (int)Room.Copy || r == (int)Room.Accounting || r == (int)Room.Hr || r == (int)Room.Archives
+            || r == (int)Room.Server || r == (int)Room.It;
 
         static GameObject Box(Transform m, Vec3 size, Vec3 pos, Rgba col, bool collide = true, Vec3 rot = default) =>
             SmuckoDome.Game.World.Build.Box(m, size, pos, col, rot, collide);
 
         /// <summary>floor.gd:582-618 _wall_line: pieces between the gaps, a header over each gap.</summary>
-        static void WallLine(Transform m, WallLine wl, Rgba col, double h)
+        static void WallLine(Transform m, WallLine wl, Rgba col, double h, string surface)
         {
             double a = wl.From, b = wl.To;
             var gaps = Floor.GapsFor(wl);
@@ -135,7 +150,7 @@ namespace SmuckoDome.Modes.Deadline
                 double mid = (lo + hi) * 0.5;
                 var size = wl.Axis == "z" ? new Vec3((float)(hi - lo), (float)hh, 0.3f) : new Vec3(0.3f, (float)hh, (float)(hi - lo));
                 var pos = wl.Axis == "z" ? new Vec3((float)mid, (float)(y0 + hh * 0.5), (float)c) : new Vec3((float)c, (float)(y0 + hh * 0.5), (float)mid);
-                Box(m, size, pos, col);
+                Dress.Skin(Box(m, size, pos, col), surface, 2.5f, new Color(col.R, col.G, col.B) * 1.25f);
             }
         }
 
@@ -157,7 +172,7 @@ namespace SmuckoDome.Modes.Deadline
             Vec2 p = g[0], nrm = g[1], al = g[2];
             var bas = new Vec3(p.X, 0, p.Y);
             Vec3 Along(float len, float hh, float th) => al.X != 0f ? new Vec3(len, hh, th) : new Vec3(th, hh, len);
-            Box(m, Along(2.0f, 0.35f, 0.34f), bas + new Vec3(0, 0.175f, 0), new Rgba(0.55f, 0.57f, 0.6f));
+            Dress.Skin(Box(m, Along(2.0f, 0.35f, 0.34f), bas + new Vec3(0, 0.175f, 0), new Rgba(0.55f, 0.57f, 0.6f)), "concrete", 1f);
             SmuckoDome.Game.World.Build.Barrier(m, Along(2.0f, 3.4f, 0.5f), bas + new Vec3(0, 1.7f, 0));
             var planks = new List<GameObject>();
             if (!SmuckoDome.Game.World.Build.Draws)
@@ -183,16 +198,25 @@ namespace SmuckoDome.Modes.Deadline
             }
             foreach (var b in Floor.Cubes)
                 AddCube(m, b);
+            // (map pass 1: the Sickhead lab / Industrial Set pieces stretched into each collider; the boxes without them)
             foreach (var t in Floor.TallRows)
-                Box(m, new Vec3(t.X1 - t.X0 - 0.1f, (float)t.Height, t.Z1 - t.Z0 - 0.1f), new Vec3((t.X0 + t.X1) * 0.5f, (float)t.Height * 0.5f, (t.Z0 + t.Z1) * 0.5f), t.Color);
-            Box(m, new Vec3(5.8f, 0.8f, 1.8f), new Vec3(-6, 0.4f, -12), new Rgba(0.45f, 0.3f, 0.2f));            // conference table
-            Box(m, new Vec3(2.8f, 1.5f, 1.8f), new Vec3(8.5f, 0.75f, -16.0f), new Rgba(0.24f, 0.26f, 0.28f));     // THE AUGMENTOR
+            {
+                var row = Box(m, new Vec3(t.X1 - t.X0 - 0.1f, (float)t.Height, t.Z1 - t.Z0 - 0.1f), new Vec3((t.X0 + t.X1) * 0.5f, (float)t.Height * 0.5f, (t.Z0 + t.Z1) * 0.5f), t.Color);
+                if (t.Height >= 2.0 && t.Color.R > 0.3f)
+                    Dress.Tile(row, "lab/shelves", 2.7f);                // the vault's racks
+                else if (t.Height >= 2.0)
+                    Dress.Tile(row, "kit/electric_box_b", 1.0f);         // the server room's cabinets
+                else
+                    Dress.Tile(row, "lab/crate_long", 1.3f, 90f);        // low benches and counters
+            }
+            Dress.Tile(Box(m, new Vec3(5.8f, 0.8f, 1.8f), new Vec3(-6, 0.4f, -12), new Rgba(0.45f, 0.3f, 0.2f)), "lab/crate_long", 1.3f, 90f);            // conference table
+            Dress.Fit(Box(m, new Vec3(2.8f, 1.5f, 1.8f), new Vec3(8.5f, 0.75f, -16.0f), new Rgba(0.24f, 0.26f, 0.28f)), "kit/generator");     // THE AUGMENTOR
             foreach (float zc in new[] { -10.5f, -14.5f })
-                Box(m, new Vec3(3.8f, 2.1f, 0.9f), new Vec3(21, 1.05f, zc), new Rgba(0.15f, 0.16f, 0.2f));        // server racks
-            Box(m, new Vec3(3.8f, 0.85f, 1.8f), new Vec3(-18, 0.425f, -12), new Rgba(0.35f, 0.22f, 0.14f));       // boss's desk
-            Box(m, new Vec3(1.8f, 0.95f, 2.8f), new Vec3(-23.1f, 0.475f, 14.5f), new Rgba(0.75f, 0.72f, 0.66f));  // counter
-            Box(m, new Vec3(5.8f, 1.05f, 0.9f), new Vec3(0, 0.525f, 9.5f), new Rgba(0.5f, 0.35f, 0.25f));         // reception desk
-            Box(m, new Vec3(1.8f, 2.0f, 3.8f), new Vec3(23.1f, 1.0f, 11), new Rgba(0.75f, 0.8f, 0.85f));          // stalls
+                Dress.Tile(Box(m, new Vec3(3.8f, 2.1f, 0.9f), new Vec3(21, 1.05f, zc), new Rgba(0.15f, 0.16f, 0.2f)), "kit/electric_box_b", 1.0f);        // server racks
+            Dress.Tile(Box(m, new Vec3(3.8f, 0.85f, 1.8f), new Vec3(-18, 0.425f, -12), new Rgba(0.35f, 0.22f, 0.14f)), "lab/crate_long", 1.3f, 90f);       // boss's desk
+            Dress.Tile(Box(m, new Vec3(1.8f, 0.95f, 2.8f), new Vec3(-23.1f, 0.475f, 14.5f), new Rgba(0.75f, 0.72f, 0.66f)), "lab/crate_short", 0.95f);  // counter
+            Dress.Tile(Box(m, new Vec3(5.8f, 1.05f, 0.9f), new Vec3(0, 0.525f, 9.5f), new Rgba(0.5f, 0.35f, 0.25f)), "kit/jersey_barrier", 2.0f);         // reception desk: a checkpoint
+            Dress.Skin(Box(m, new Vec3(1.8f, 2.0f, 3.8f), new Vec3(23.1f, 1.0f, 11), new Rgba(0.75f, 0.8f, 0.85f)), "concrete", 1.5f);          // stalls
             foreach (var pk in Floor.Perks)
             {
                 var pos = new Vec3((float)pk.X, 0, (float)pk.Z);
@@ -207,7 +231,7 @@ namespace SmuckoDome.Modes.Deadline
         static void AddCube(Transform m, int[] b)
         {
             float cx = (b[0] + b[1]) * 0.5f, cz = (b[2] + b[3]) * 0.5f;
-            Box(m, new Vec3(b[1] - b[0] - 0.2f, 1.25f, b[3] - b[2] - 0.2f), new Vec3(cx, 0.625f, cz), new Rgba(0.55f, 0.6f, 0.66f));
+            Dress.Tile(Box(m, new Vec3(b[1] - b[0] - 0.2f, 1.25f, b[3] - b[2] - 0.2f), new Vec3(cx, 0.625f, cz), new Rgba(0.55f, 0.6f, 0.66f)), "lab/pallet_load", 1.6f);   // (map pass 1: loaded pallets)
         }
 
         /// <summary>floor.gd:809-830 _balcony: the glass deck over the Farm and its rails (player-only).</summary>

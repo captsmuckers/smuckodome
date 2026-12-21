@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Game.World;
 using UnityEngine;
 using B = SmuckoDome.Game.World.Build;
 using K = SmuckoDome.Modes.Paintball.Maps.PbKit;
@@ -72,6 +73,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
             m.WallIn(V(-37, -3, -30), V(37, 0, 29));
             Ground = B.Box(r, V(78, 1, 64), V(0, -0.5, 0), ASPHALT);
             K.FreshFriction(Ground);
+            K.Skin(Ground, "asphalt", 4f);   // (map pass 1: real asphalt and concrete; the cars are the kit's police cars)
             var mm = new K.Batch();
             var lines = new List<Vec3>();
             foreach (double s in new[] { -1.0, 1.0 })
@@ -126,20 +128,20 @@ namespace SmuckoDome.Modes.Paintball.Maps
                 // the ramp up to the deck and its parapet
                 DeckRamp(r, s);
                 // staff parking at each end: kerb, painted bay
-                B.Box(r, V(0.3, 0.15, 44), V(s * 28.0, 0.075, 0), CONCRETE, default, false);
+                K.Skin(B.Box(r, V(0.3, 0.15, 44), V(s * 28.0, 0.075, 0), CONCRETE, default, false), "concrete", 2f);
                 B.Paint(r, "STAFF ONLY", V(s * 33.0, 0.02, 8.0), 70, K.Col(1, 1, 0.7, 0.8), s < 0 ? 90.0 : -90.0);
                 // planter islands at the aisle ends (low: shoot over, can't walk through)
                 foreach (double z in new[] { -5.0 })
                 {
                     var pc = V(s * 13.0, 0, z);
-                    B.Box(r, V(3.4, 0.6, 1.4), pc + V(0, 0.3, 0), CONCRETE);
+                    K.Skin(B.Box(r, V(3.4, 0.6, 1.4), pc + V(0, 0.3, 0), CONCRETE), "concrete", 2f);
                     mm.Add("nature/plant_bushLarge", pc + V(-0.8, 0.6, 0), V(0, 0.9, 0), 20.0);
                     mm.Add("nature/plant_bushLarge", pc + V(0.8, 0.6, 0), V(0, 0.9, 0), 80.0);
                 }
                 // edge walls: kerbs + low walls behind the bases, the decks (mall walkway north, sidewalk south)
-                B.Box(r, V(0.4, 1.2, 46), V(s * 35.2, 0.6, 0), CONCRETE);
-                B.Box(r, V(70.8, 1.2, 0.3), V(0, 0.6, s * 22.6), CONCRETE);
-                K.Deck(r, s, Data.DeckZ, 22.0, 2.2, CONCRETE.Darkened(0.1), CONCRETE.Lightened(0.1), "");
+                Dress.Tile(B.Box(r, V(0.4, 1.2, 46), V(s * 35.2, 0.6, 0), CONCRETE), "kit/concrete_low", 2.4f, 90f);
+                Dress.Tile(B.Box(r, V(70.8, 1.2, 0.3), V(0, 0.6, s * 22.6), CONCRETE), "kit/concrete_low", 2.4f, 90f);
+                K.Deck(r, s, Data.DeckZ, 22.0, 2.2, CONCRETE.Darkened(0.1), CONCRETE.Lightened(0.1), "", "concrete");
             }
             K.Many(r, V(1.4, 0.012, 0.1), lines, LINE);
             // aisle arrows down the middle
@@ -161,18 +163,18 @@ namespace SmuckoDome.Modes.Paintball.Maps
         static void ParkingDeck(Transform r)
         {
             var c = V(DECK_X + DECK_W * 0.5, 0, DECK_Z + DECK_D * 0.5);
-            B.Box(r, V(DECK_W, 0.3, DECK_D), c + V(0, DY - 0.15, 0), CONCRETE);
-            B.Box(r, V(DECK_W - 0.4, 0.01, DECK_D - 0.4), c + V(0, DY + 0.005, 0), ASPHALT, default, false);
+            K.Skin(B.Box(r, V(DECK_W, 0.3, DECK_D), c + V(0, DY - 0.15, 0), CONCRETE), "concrete", 2.5f);
+            K.Skin(B.Box(r, V(DECK_W - 0.4, 0.01, DECK_D - 0.4), c + V(0, DY + 0.005, 0), ASPHALT, default, false), "asphalt", 4f);
             foreach (double x in new[] { -6.5, -2.5, 2.5, 6.5 })
                 foreach (double z in new[] { -16.0, -11.0 })
-                    B.Box(r, V(0.6, DY - 0.3, 0.6), V(x, (DY - 0.3) * 0.5, z), CONCRETE.Darkened(0.05));
+                    K.Skin(B.Box(r, V(0.6, DY - 0.3, 0.6), V(x, (DY - 0.3) * 0.5, z), CONCRETE.Darkened(0.05)), "concrete", 1.5f);
             // parapet: south (toward the lot) has two shooting gaps, north solid, the ends open at the ramps
-            K.WallX(r, DECK_Z + DECK_D, DECK_X, DECK_X + DECK_W, DY, 1.05, CONCRETE, new[] { new[] { -1.2, 1.2, 0.5, 1.05 } }, 0.3);
-            K.WallX(r, DECK_Z, DECK_X, DECK_X + DECK_W, DY, 1.05, CONCRETE, null, 0.3);
+            K.WallX(r, DECK_Z + DECK_D, DECK_X, DECK_X + DECK_W, DY, 1.05, CONCRETE, new[] { new[] { -1.2, 1.2, 0.5, 1.05 } }, 0.3, "concrete");
+            K.WallX(r, DECK_Z, DECK_X, DECK_X + DECK_W, DY, 1.05, CONCRETE, null, 0.3, "concrete");
             foreach (double s in new[] { -1.0, 1.0 })
             {
-                K.WallZ(r, s * 9.0, DECK_Z, RAMP_Z0, DY, 1.05, CONCRETE, null, 0.3);
-                K.WallZ(r, s * 9.0, RAMP_Z1, DECK_Z + DECK_D, DY, 1.05, CONCRETE, null, 0.3);
+                K.WallZ(r, s * 9.0, DECK_Z, RAMP_Z0, DY, 1.05, CONCRETE, null, 0.3, "concrete");
+                K.WallZ(r, s * 9.0, RAMP_Z1, DECK_Z + DECK_D, DY, 1.05, CONCRETE, null, 0.3, "concrete");
             }
             B.Box(r, V(DECK_W, 0.12, 0.32), V(0, DY + 0.5, DECK_Z + DECK_D), K.Col(0.95, 0.75, 0.2), default, false);
             B.Paint(r, "LEVEL 2", V(0, DY + 0.02, -16.0), 90, K.Col(1, 1, 1, 0.75), 0.0);
@@ -195,14 +197,14 @@ namespace SmuckoDome.Modes.Paintball.Maps
                 double x1 = RAMP_X - ln * i / n;
                 double h = DY * i / n;
                 if (h > 0.05)
-                    B.Box(r, V(x1 - x0, h, w), V(s * (x0 + x1) * 0.5, h * 0.5, zc), CONCRETE.Darkened(0.15));
+                    K.Skin(B.Box(r, V(x1 - x0, h, w), V(s * (x0 + x1) * 0.5, h * 0.5, zc), CONCRETE.Darkened(0.15)), "concrete", 2f);
             }
             double ang = Math.Atan2(DY, ln) * 180.0 / Math.PI;
             double sl = Math.Sqrt(ln * ln + DY * DY);
             foreach (double z in new[] { RAMP_Z0 - 0.15, RAMP_Z1 + 0.15 })
             {
-                B.Box(r, V(sl, 0.9, 0.3), V(s * (RAMP_X + 9.0) * 0.5, DY * 0.5 + 0.45, z), CONCRETE, V(0, 0, -s * ang));
-                B.Box(r, V(ln, DY * 0.5, 0.3), V(s * (RAMP_X + 9.0) * 0.5, DY * 0.25, z), CONCRETE.Darkened(0.1));
+                K.Skin(B.Box(r, V(sl, 0.9, 0.3), V(s * (RAMP_X + 9.0) * 0.5, DY * 0.5 + 0.45, z), CONCRETE, V(0, 0, -s * ang)), "concrete", 2f);
+                K.Skin(B.Box(r, V(ln, DY * 0.5, 0.3), V(s * (RAMP_X + 9.0) * 0.5, DY * 0.25, z), CONCRETE.Darkened(0.1)), "concrete", 2f);
             }
             B.Paint(r, "UP", V(s * (RAMP_X - 1.0), 0.45, zc), 90, K.Col(1, 1, 1, 0.7), -90.0 * s);
         }
@@ -212,7 +214,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
         static void Storefront(Transform r, double deckZ)
         {
             double z = -(deckZ + 2.7);
-            B.Box(r, V(76, 9.0, 1.0), V(0, 4.5, z - 0.5), STUCCO);
+            K.Skin(B.Box(r, V(76, 9.0, 1.0), V(0, 4.5, z - 0.5), STUCCO), "concrete_b", 3f, STUCCO.Lightened(0.3));
             B.Box(r, V(76, 0.6, 1.4), V(0, 9.2, z - 0.4), K.Col(0.75, 0.35, 0.3), default, false);
             var shops = new (string Name, Rgba Col)[]
             {
@@ -228,7 +230,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
                 B.Box(r, V(1.8, 2.4, 0.12), V(x, 3.4, z + 0.05), K.Col(0.2, 0.3, 0.38), default, false);
                 B.Box(r, V(w - 0.6, 1.4, 0.3), V(x, 7.0, z + 0.15), shops[i].Col);
                 B.LabelText(r, shops[i].Name, V(x, 7.0, z + 0.32), shops[i].Name.Contains("\n") ? 72 : 110, K.Col(1, 1, 0.95), false, outline: 16, doubleSided: false);
-                B.Box(r, V(0.4, 6.0, 0.4), V(x + w * 0.5, 3.0, z + 0.1), STUCCO.Darkened(0.1));
+                K.Skin(B.Box(r, V(0.4, 6.0, 0.4), V(x + w * 0.5, 3.0, z + 0.1), STUCCO.Darkened(0.1)), "concrete", 2f);
             }
             // awning over the walkway
             B.Box(r, V(76, 0.2, 3.2), V(0, 5.6, z + 1.4), K.Col(0.75, 0.35, 0.3), V(-8, 0, 0));

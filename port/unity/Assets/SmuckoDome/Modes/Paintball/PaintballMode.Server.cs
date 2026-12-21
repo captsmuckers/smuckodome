@@ -486,6 +486,9 @@ namespace SmuckoDome.Modes.Paintball
                         PartBox(new Vec3(sz.X * 0.6f, 0.2f, sz.Z + 0.12f), new Rgba(0.2f, 0.47f, 0.2f), new Vec3(sz.X * 0.1f, -0.1f, 0), nocol: true),
                     },
                     ["frozen"] = true, ["nograb"] = true, ["fragility"] = 0.0, ["mass"] = 200.0,
+                    // map pass 1: the cover is a kit piece fitted to the hedge's box (a sandbag wall on the grass maps, a concrete
+                    // barrier on the hard ones); clients without the pack draw the hedge
+                    ["model"] = MapId == "backyard" || MapId == "park" ? "kit/barrier_c" : "kit/jersey_barrier", ["model_stretch"] = true,
                 };
                 Hedges[i] = (EntityBase)Gs.SpawnAt("prop", c + new Vec3(0, sz.Y * 0.5f, 0), Quat.Identity, d);
             }

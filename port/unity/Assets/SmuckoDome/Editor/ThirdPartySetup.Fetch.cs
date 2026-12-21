@@ -120,6 +120,7 @@ namespace SmuckoDome.Editor
             }
             n += FetchMixamo(root);
             n += FetchZombieClips(root);
+            n += FetchMapPacks(root);   // (map pass 1: ThirdPartySetup.Maps.cs)
             if (n > 0)
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         }

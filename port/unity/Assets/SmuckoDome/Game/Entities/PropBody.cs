@@ -141,7 +141,19 @@ namespace SmuckoDome.Game.Entities
             var b = rs[0].bounds;
             foreach (var r in rs)
                 b.Encapsulate(r.bounds);
-            var m = SmuckoDome.Game.World.Models.Place(transform, mn, new Vector3(b.center.x, b.min.y, b.center.z), Quaternion.identity, new Vector3(0f, b.size.y, 0f), false);
+            // "model_stretch": the model fills the parts' bounds exactly (cover whose silhouette must stay the colliders': Paintball's
+            // hedges), turned 90 degrees when that lines its long side up with theirs; else fitted by height
+            bool stretch = d.TryGetValue("model_stretch", out var sv) && sv is bool sb && sb;
+            var turn = Quaternion.identity;
+            var fit = new Vector3(0f, b.size.y, 0f);
+            if (stretch)
+            {
+                var ms = SmuckoDome.Game.World.Models.SizeOf(mn);
+                bool t90 = ms != Vector3.zero && (ms.x >= ms.z) != (b.size.x >= b.size.z);
+                turn = t90 ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
+                fit = t90 ? new Vector3(b.size.z, b.size.y, b.size.x) : b.size;
+            }
+            var m = SmuckoDome.Game.World.Models.Place(transform, mn, new Vector3(b.center.x, b.min.y, b.center.z), turn, fit, stretch);
             transform.SetPositionAndRotation(pos, rot);
             if (m == null)
                 return;

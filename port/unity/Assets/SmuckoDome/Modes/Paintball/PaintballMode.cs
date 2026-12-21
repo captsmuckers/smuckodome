@@ -115,12 +115,13 @@ namespace SmuckoDome.Modes.Paintball
 
         // ------------------------------------------------------------------ the map (server picks, every peer builds)
 
-        /// <summary>paintball.gd:270-283 build_static: the server picks the map (clients build when told: PbMapMsg).</summary>
+        /// <summary>paintball.gd:270-283 build_static: the server picks the map (clients build when told: PbMapMsg). --pb-map=&lt;id&gt; on
+        /// the command line wins, as in Godot (maps.gd pick reads the user args; the port passed none).</summary>
         public override void BuildStatic()
         {
             if (!Game.IsServer)
                 return;
-            string id = MapOverride != "" ? MapOverride : Core.Paintball.Maps.Has(Gs.ReplayLevel) ? Gs.ReplayLevel : Core.Paintball.Maps.Pick(Game.Roster.Players.Count, Array.Empty<string>(), Lab);
+            string id = MapOverride != "" ? MapOverride : Core.Paintball.Maps.Has(Gs.ReplayLevel) ? Gs.ReplayLevel : Core.Paintball.Maps.Pick(Game.Roster.Players.Count, Environment.GetCommandLineArgs(), Lab);
             LastMap = id;
             SetMap(id);
             SendMapToAll();

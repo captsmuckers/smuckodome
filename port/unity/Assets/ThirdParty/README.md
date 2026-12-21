@@ -168,3 +168,39 @@ blood on a zombie hit, its explosions and smoke; Sentai's booms, sparks, dust an
 colour); Lunch Wars' shot hits and spell zones; Tower Wars' shot landings and pest pops; Kart's poofs (cartoon). `Play`
 returns false when the row's pack isn't installed and the caller draws its old look (or nothing, as before). At most 48 run
 at once.
+
+## Map pass 1 (2026-12-20): Paintball's five maps and Deadline
+
+`ThirdPartySetup.Run` copies these in too (`ThirdPartySetup.Maps.cs` `MapPackages`, fetched by `Fetch`; only the listed
+folders: no scenes, lighting data, demo scripts or project settings), converts their Built-in materials to URP Lit in place
+(the Industrial Set's Legacy Bumped Specular ones get the metallic workflow, smoothness from the albedo's alpha, at most 0.3:
+grimy, not shiny) and makes the tiling surfaces and the pieces:
+
+| Source (Asset Store cache) | Folder | Made |
+|---|---|---|
+| RPG/FPS Game Assets Industrial Set v2.0 (Dmitrii Kutsenko) | `IndustrialSet/` | `Models/kit/*`: container (+ open), concrete fence / panel / low fence, jersey barrier, dumpster, barrels and drums, pallets, bags on a pallet, wooden crates, generator, electric boxes, AC unit, oil tank, pipe, hangars, shed. `Models/surface/`: grass, asphalt, road, concrete (3), chainlink |
+| Sci-Fi Construction Kit Modular (Sickhead Games) | `SciFiWarehouse/` | `Models/lab/*`: shelving racks, crates, barrel, loaded pallets, cart, extinguisher, bin, security cam, wall / hanging lights, exit sign, fuse boxes, duct, pipes, pillar, walls, floor tile, catwalk. `Models/surface/`: floor_tile, grating, ceiling_tiles |
+| Low Poly Vehicle Series 1 Police (CASTLE BRAVO) | `PoliceVehicles/` | `Models/kit/police_*` (patrol car, interceptor, command car, motorcycle, barricade, crowd fences), `kit/cone` |
+| Free Pack - Weapon Crate (PolyOne Studio) | `WeaponCrate/` | `Models/kit/weapon_crate*` (made, not placed yet) |
+| Military FREE (ithappy) | `MilitaryFree/` | `Models/kit/*`: sandbag walls and bags (barrier_*, sandbags*), tyres, crates, watchtower, tent, target, hedgehog, hummer |
+
+How the levels use them (`Game/World/Dress.cs`; every call is a no-op without the pack, so the old boxes draw):
+
+- `Dress.Skin(box, "surface")`: the box keeps its shape and draws a pack surface laid in metres (its own UV-in-metres cube mesh;
+  cylinders get their texture scaled).
+- `Dress.Fit(box, "kit/x")` / `FitAligned`: the box stops drawing (`forceRenderingOff`, so a Deadline door's `SetClosed` can't
+  bring it back) and the piece is stretched into it, so the collider's silhouette (sightlines, cover height) is the piece's.
+- `Dress.Tile(box, "kit/x", seg)`: a row of pieces along the box's long side (fences, container decks, racks).
+- Paintball (`Modes/Paintball/Maps/PbKit.cs` `KitOf`): the Godot (Kenney) names the maps ask for map to kit pieces, fitted to
+  the same colliders (cars -> the police cars over the car boxes, the van -> a container, trash cans -> bins, benches -> jersey
+  barriers, barrels / cones / tyres, the paint bucket -> a drum under the team lid). Heckler decks are container rows, fences
+  concrete panels, hedges a sandbag wall (grass maps) or a jersey barrier (the others) through PropBody's `model_stretch`.
+- Deadline (`Modes/Deadline/FloorBuild.cs`, `FloorBuild.Dress.cs`): lab tiles / worn concrete floors, concrete walls, the
+  cubicle islands as loaded pallets, the vault's racks, server cabinets, the AUGMENTOR as a generator, the reception desk as a
+  checkpoint of jersey barriers, the BLACK BUDGET box as a lab crate; wall fittings along the inside walls (kept 2.2 m from every
+  button, wall-buy, perk, trap panel and window); outside, visual only: the lot and roads, a police cordon on the east road,
+  containers, dumpsters, a hangar, an oil tank and a concrete fence round it all.
+
+Not covered by any installed pack (they keep their old look): trees, bushes and lilies, the neighbours (Paintball); office
+furniture (desks, chairs, monitors: Deadline's loose props), wood planks (decks, treehouse, framed walls), port-a-potties,
+playground pieces, civilian cars (the police set stands in), inflatable paintball bunkers.

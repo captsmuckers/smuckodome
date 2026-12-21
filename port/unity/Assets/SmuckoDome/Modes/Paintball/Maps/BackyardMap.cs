@@ -39,8 +39,9 @@ namespace SmuckoDome.Modes.Paintball.Maps
             Cage(m, HALF_X + 1.3, HALF_Z + 1.4);   // the fences (x) and the low wall under the deck rail (z): no bounce clears them
             Ground = B.Box(r, V(HALF_X * 2 + 6, 1, HALF_Z * 2 + 10), V(0, -0.5, 0), GRASS);
             K.FreshFriction(Ground);
+            bool field = Dress.Skin(Ground, "grass", 3f);   // (map pass 1: a real turf field, no painted stripes)
             // Mowed stripes (visual)
-            for (int i = 0; i < 9; i++)
+            for (int i = 0; i < 9 && !field; i++)
                 B.Box(r, V(HALF_X * 2, 0.01, 1.6), V(0, 0.006, -HALF_Z + 1.5 + i * 3.0), GRASS.Lightened(0.08), default, false);
             // Fences (left/right behind the bases), decks north and south for the eliminated
             K.FenceWall(r, V(0.2, 1.4, HALF_Z * 2), V(-HALF_X - 1.2, 0.7, 0));
@@ -48,9 +49,9 @@ namespace SmuckoDome.Modes.Paintball.Maps
             foreach (double s in new[] { -1.0, 1.0 })
             {
                 double dz = s * deckZ;
-                B.Box(r, V(28, 2.2, 3.2), V(0, 1.1, dz + s * 0.6), WOOD);
-                B.Box(r, V(28.4, 0.12, 3.4), V(0, 2.26, dz + s * 0.6), DARK_WOOD, default, false);
-                B.Box(r, V(HALF_X * 2 + 2.6, 1.2, 0.2), V(0, 0.6, s * (HALF_Z + 1.2)), WHITE);   // low wall under the deck rail
+                K.Containers(B.Box(r, V(28, 2.2, 3.2), V(0, 1.1, dz + s * 0.6), WOOD));   // (map pass 1: the deck is a row of containers)
+                B.Box(r, V(28.4, 0.12, 3.4), V(0, 2.26, dz + s * 0.6), DARK_WOOD, default, false).SetActive(!Dress.Has("kit/container"));
+                Dress.Tile(B.Box(r, V(HALF_X * 2 + 2.6, 1.2, 0.2), V(0, 0.6, s * (HALF_Z + 1.2)), WHITE), "kit/concrete_low", 2.4f, 90f);   // low wall under the deck rail
                 var rail = new GameObject("deck_rail");   // (the hecklers' rail: out of play; the hitbox audit skips it)
                 rail.transform.SetParent(r, false);
                 K.FenceLine(rail.transform, V(-14, 2.3, dz - s * 0.9), V(14, 2.3, dz - s * 0.9), "suburban/fence", 1.75, 0.9);
@@ -66,7 +67,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
                 B.Box(r, V(4.0, 0.02, 7.0), b + V(0, 0.012, 0), K.WithAlpha(TEAM_COLORS[t], 0.8), default, false);
                 var bucket = Data.Buckets[t];
                 K.BucketBody(r, bucket);
-                if (B.Model(r, "survival/bucket", bucket, V(0, 0.7, 0)) == null)
+                if (K.PaintDrum(r, bucket) == null && B.Model(r, "survival/bucket", bucket, V(0, 0.7, 0)) == null)
                     B.Cyl(r, 0.35, 0.6, bucket + V(0, 0.3, 0), TEAM_COLORS[t], default, false);
                 B.Cyl(r, 0.3, 0.05, bucket + V(0, 0.62, 0), TEAM_COLORS[t], default, false);
                 B.Paint(r, TEAM_NAMES[t] + "\nBASE", b + V(0, 0.012, 0), 110, TEAM_COLORS[t].Lightened(0.55), t == 0 ? 90.0 : -90.0);
@@ -84,9 +85,11 @@ namespace SmuckoDome.Modes.Paintball.Maps
                     V(0, (-a + Math.PI * 0.5) * 180.0 / Math.PI, 0));
             }
             // Garden shed, north middle
-            B.Box(r, SHED_SIZE, SHED_POS + V(0, 1.2, 0), K.Col(0.62, 0.45, 0.3));
-            B.Box(r, V(4.6, 0.25, 3.2), V(0, 2.5, -8.8), K.Col(0.35, 0.22, 0.15), V(0, 0, 0), true);
-            B.Box(r, V(1.0, 1.8, 0.05), V(0, 0.9, -7.47), DARK_WOOD, default, false);
+            var shed = B.Box(r, SHED_SIZE, SHED_POS + V(0, 1.2, 0), K.Col(0.62, 0.45, 0.3));
+            K.Skin(B.Box(r, V(4.6, 0.25, 3.2), V(0, 2.5, -8.8), K.Col(0.35, 0.22, 0.15), V(0, 0, 0), true), "concrete_c", 1.5f);
+            var door = B.Box(r, V(1.0, 1.8, 0.05), V(0, 0.9, -7.47), DARK_WOOD, default, false);
+            if (Dress.Fit(shed, "kit/container", 0f) != null)   // (map pass 1: the shed is a cut-down container, its doors to the field)
+                door.SetActive(false);
             // Trampolines
             double trampR = Data.TrampR, trampTop = Data.TrampTop;
             foreach (var tp in Data.Tramps)
@@ -126,7 +129,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
                 }, V(s * 4.5, 0.5, -0.8));
                 m.Furniture("", new GdDict<string, object?>
                 {
-                    ["shape"] = "cyl", ["radius"] = 0.35, ["height"] = 0.9, ["color"] = C(K.Col(0.35, 0.4, 0.38)), ["model"] = "furniture/trashcan",
+                    ["shape"] = "cyl", ["radius"] = 0.35, ["height"] = 0.9, ["color"] = C(K.Col(0.35, 0.4, 0.38)), ["model"] = "lab/garbage_bin",   // (map pass 1: kit pieces; Godot: furniture/trashcan)
                     ["mass"] = 12.0, ["fragility"] = 0.0,
                 }, V(s * 12.5, 0.5, 9.5));
                 m.Furniture("", new GdDict<string, object?>
@@ -141,7 +144,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
                 }, V(s * 12.0, 0.6, -10.0));
                 m.Furniture("", new GdDict<string, object?>
                 {
-                    ["size"] = L(1.0, 1.0, 1.0), ["color"] = C(K.Col(0.7, 0.55, 0.35)), ["model"] = "survival/box-large", ["mass"] = 15.0, ["fragility"] = 0.0,
+                    ["size"] = L(1.0, 1.0, 1.0), ["color"] = C(K.Col(0.7, 0.55, 0.35)), ["model"] = "kit/wood_crate_sq", ["mass"] = 15.0, ["fragility"] = 0.0,
                 }, V(s * 6.0, 0.6, 10.5));
             }
             double tw = TABLE_SIZE.X, td = TABLE_SIZE.Z;

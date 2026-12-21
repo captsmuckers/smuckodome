@@ -13,8 +13,9 @@ namespace SmuckoDome.Modes.Paintball.Maps
     /// <summary>
     /// scripts/modes/paintball/maps/pb_kit.gd (1-414): building blocks the paintball maps share: walls with door / window
     /// holes, stairs, heckler decks, trees, simple colliders. Plus pb_map.gd:97-106 cage and build.gd:305 fence_line /
-    /// :521 ramp (the shared Build ones are not ported yet). Physics stays on boxes; models are the look. Models are not in
-    /// the Unity port: every model call takes the path Godot takes when the model file is missing (Models.exists false,
+    /// :521 ramp (the shared Build ones are not ported yet). Physics stays on boxes; models are the look. The Kenney models are not in
+    /// the Unity port: a name with a kit piece (<see cref="KitOf"/>, map pass 1) draws that piece fitted to the same collider;
+    /// any other model call takes the path Godot takes when the model file is missing (Models.exists false,
     /// Build.model null, ModelHull.body null, ModelHull.shapes empty, ModelHull.trunk_top 0).
     /// </summary>
     public static class PbKit
@@ -30,6 +31,47 @@ namespace SmuckoDome.Modes.Paintball.Maps
         /// <summary>Godot Color(c, a).</summary>
         public static Rgba WithAlpha(Rgba c, double a) => new Rgba(c.R, c.G, c.B, (float)a);
         static double Deg(double rad) => rad * 180.0 / Math.PI;
+
+        /// <summary>Map pass 1 (2026-12-20): the Godot (Kenney) model names the maps ask for, drawn with our kit pieces
+        /// (Assets/ThirdParty, Dress / ThirdPartySetup.Maps.cs) and fitted to the same colliders. Names with no row (trees, bushes,
+        /// lilies, the neighbours) have no piece yet: they draw what they drew before.</summary>
+        public static readonly Dictionary<string, string> KitOf = new Dictionary<string, string>
+        {
+            ["survival/bucket"] = "kit/drum",
+            ["survival/barrel"] = "kit/barrel",
+            ["survival/box-large"] = "kit/wood_crate_sq",
+            ["furniture/trashcan"] = "lab/garbage_bin",
+            ["car/cone"] = "kit/cone",
+            ["car/debris-tire"] = "kit/tires",
+            ["car/delivery"] = "kit/container",
+            ["car/sedan"] = "kit/police_car",
+            ["car/taxi"] = "kit/police_car",
+            ["car/police"] = "kit/police_car",
+            ["car/suv"] = "kit/police_interceptor",
+            ["car/hatchback-sports"] = "kit/police_interceptor",
+            ["car/van"] = "kit/police_command",
+            ["car/truck"] = "kit/police_command",
+            ["nature/rock_largeA"] = "kit/barrier_d",
+            ["holiday/bench"] = "kit/jersey_barrier",
+            ["furniture/loungeSofa"] = "kit/mil_crate",
+            ["furniture/kitchenFridge"] = "kit/electric_box_b",
+            ["furniture/bedDouble"] = "kit/pallets",
+            ["furniture/bookcaseOpen"] = "lab/shelves_b",
+            ["suburban/fence"] = "kit/police_fence_b",
+        };
+
+        /// <summary>The kit piece for a Godot model name, when it is installed (else null: the old look).</summary>
+        public static string? Kit(string model) => KitOf.TryGetValue(model, out var k) && Dress.Has(k) ? k : null;
+
+        /// <summary>Dress.Skin, and the box (for chaining).</summary>
+        public static GameObject Skin(GameObject g, string surface, float tile = 2f, Rgba? tint = null)
+        {
+            Dress.Skin(g, surface, tile, tint is Rgba c ? new Color(c.R, c.G, c.B) : (Color?)null);
+            return g;
+        }
+
+        /// <summary>Containers stacked along a box (heckler decks, sheds): about 6 m each, doors to +Z.</summary>
+        public static void Containers(GameObject box, float seg = 6.5f) => Dress.Tile(box, "kit/container", seg);
 
         /// <summary>pb_map.gd ground.physics_material_override = PhysicsMaterial.new() (friction 1; Godot takes the lower
         /// friction of two surfaces). The storm changes it.</summary>
@@ -88,20 +130,23 @@ namespace SmuckoDome.Modes.Paintball.Maps
             for (int i = 0; i < n; i++)
             {
                 var p = a + d * (float)((i + 0.5) / n);
-                Build.Model(parent, kind, p, V(len / n, h, 0), yaw, true);
+                if (Kit(kind) is string k)
+                    Build.Model(parent, k, p, V(len / n, h, 0.43), yaw, true);
+                else
+                    Build.Model(parent, kind, p, V(len / n, h, 0), yaw, true);
             }
         }
 
         /// <summary>A wall along x at z = z, from x0 to x1, standing on y0, h tall. holes: [[a, b, bottom, top], ...] in
         /// world x (a, b any order), bottom / top over y0. Built as solid spans plus the bits above / below holes.</summary>
-        public static void WallX(Transform m, double z, double x0, double x1, double y0, double h, Rgba color, double[][]? holes = null, double thick = 0.25)
-            => Wall(m, true, z, Math.Min(x0, x1), Math.Max(x0, x1), y0, h, color, holes, thick);
+        public static void WallX(Transform m, double z, double x0, double x1, double y0, double h, Rgba color, double[][]? holes = null, double thick = 0.25, string? surface = null)
+            => Wall(m, true, z, Math.Min(x0, x1), Math.Max(x0, x1), y0, h, color, holes, thick, surface);
 
         /// <summary>The same along z at x = x.</summary>
-        public static void WallZ(Transform m, double x, double z0, double z1, double y0, double h, Rgba color, double[][]? holes = null, double thick = 0.25)
-            => Wall(m, false, x, Math.Min(z0, z1), Math.Max(z0, z1), y0, h, color, holes, thick);
+        public static void WallZ(Transform m, double x, double z0, double z1, double y0, double h, Rgba color, double[][]? holes = null, double thick = 0.25, string? surface = null)
+            => Wall(m, false, x, Math.Min(z0, z1), Math.Max(z0, z1), y0, h, color, holes, thick, surface);
 
-        static void Wall(Transform m, bool alongX, double at, double lo, double hi, double y0, double h, Rgba color, double[][]? holes, double thick)
+        static void Wall(Transform m, bool alongX, double at, double lo, double hi, double y0, double h, Rgba color, double[][]? holes, double thick, string? surface)
         {
             var hs = new List<double[]>();
             if (holes != null)
@@ -114,27 +159,26 @@ namespace SmuckoDome.Modes.Paintball.Maps
                 double a = Math.Clamp(hh[0], lo, hi);
                 double b = Math.Clamp(hh[1], lo, hi);
                 if (a > cur + 0.01)
-                    Seg(m, alongX, at, cur, a, y0, 0.0, h, color, thick);
+                    Seg(m, alongX, at, cur, a, y0, 0.0, h, color, thick, surface);
                 if (hh[2] > 0.01)
-                    Seg(m, alongX, at, a, b, y0, 0.0, hh[2], color, thick);
+                    Seg(m, alongX, at, a, b, y0, 0.0, hh[2], color, thick, surface);
                 if (hh[3] < h - 0.01)
-                    Seg(m, alongX, at, a, b, y0, hh[3], h, color, thick);
+                    Seg(m, alongX, at, a, b, y0, hh[3], h, color, thick, surface);
                 cur = Math.Max(cur, b);
             }
             if (hi > cur + 0.01)
-                Seg(m, alongX, at, cur, hi, y0, 0.0, h, color, thick);
+                Seg(m, alongX, at, cur, hi, y0, 0.0, h, color, thick, surface);
         }
 
-        static void Seg(Transform m, bool alongX, double at, double a, double b, double y0, double bot, double top, Rgba color, double thick)
+        static void Seg(Transform m, bool alongX, double at, double a, double b, double y0, double bot, double top, Rgba color, double thick, string? surface)
         {
             double ln = b - a;
             double hh = top - bot;
             double mid = (a + b) * 0.5;
             double y = y0 + (bot + top) * 0.5;
-            if (alongX)
-                Build.Box(m, V(ln, hh, thick), V(mid, y, at), color);
-            else
-                Build.Box(m, V(thick, hh, ln), V(at, y, mid), color);
+            var g = alongX ? Build.Box(m, V(ln, hh, thick), V(mid, y, at), color) : Build.Box(m, V(thick, hh, ln), V(at, y, mid), color);
+            if (surface != null)
+                Skin(g, surface, 2.5f, color.Lightened(0.35));
         }
 
         /// <summary>A straight flight of stairs: a ramp collider (smooth to walk) with step treads drawn on it.
@@ -162,11 +206,22 @@ namespace SmuckoDome.Modes.Paintball.Maps
 
         /// <summary>A heckler deck along z = side * deckZ: a raised walkway the eliminated stand on, a rail, invisible walls
         /// so they stay up there. xHalf wide, floor at y.</summary>
-        public static void Deck(Transform m, double side, double deckZ, double xHalf, double y, Rgba color, Rgba top, string rail = "suburban/fence")
+        public static void Deck(Transform m, double side, double deckZ, double xHalf, double y, Rgba color, Rgba top, string rail = "suburban/fence", string deckSurface = "")
         {
             double dz = side * deckZ;
-            Build.Box(m, V(xHalf * 2, y, 3.2), V(0, y * 0.5, dz + side * 0.6), color);
-            Build.Box(m, V(xHalf * 2 + 0.4, 0.12, 3.4), V(0, y + 0.06, dz + side * 0.6), top, default, false);
+            var deck = Build.Box(m, V(xHalf * 2, y, 3.2), V(0, y * 0.5, dz + side * 0.6), color);
+            var lid = Build.Box(m, V(xHalf * 2 + 0.4, 0.12, 3.4), V(0, y + 0.06, dz + side * 0.6), top, default, false);
+            if (deckSurface == "")
+            {
+                Containers(deck);   // (the heckler deck: a row of shipping containers: their roofs are the deck)
+                if (Dress.Has("kit/container"))
+                    lid.SetActive(false);
+            }
+            else
+            {
+                Skin(deck, deckSurface, 2.5f);
+                Skin(lid, deckSurface, 2.5f, top);
+            }
             if (rail != "")
             {
                 var rh = new GameObject("deck_rail");   // (the hecklers' rail: out of play, players only; hitbox audit skips it)
@@ -189,7 +244,7 @@ namespace SmuckoDome.Modes.Paintball.Maps
             Build.Box(m, V(tp.X, 0.02, tp.Y), b + V(0, 0.012, 0), WithAlpha(cols[t], 0.8), default, false);
             var bucket = map.Buckets[t];
             BucketBody(m, bucket);
-            if (Build.Model(m, "survival/bucket", bucket, V(0, 0.7, 0)) == null)
+            if (PaintDrum(m, bucket) == null && Build.Model(m, "survival/bucket", bucket, V(0, 0.7, 0)) == null)
                 Build.Cyl(m, 0.35, 0.6, bucket + V(0, 0.3, 0), cols[t], default, false);
             Build.Cyl(m, 0.3, 0.05, bucket + V(0, 0.62, 0), cols[t], default, false);
             Build.Paint(m, names[t] + "\nBASE", b + V(0, 0.014, 0), 110, cols[t].Lightened(0.55), t == 0 ? 90.0 : -90.0);
@@ -199,6 +254,10 @@ namespace SmuckoDome.Modes.Paintball.Maps
         /// hit the bucket first). No model: the fallback box.</summary>
         public static void BucketBody(Transform m, Vec3 at)
             => Build.Collider(m, V(0.48, 0.6, 0.48), at + V(0, 0.3, 0));
+
+        /// <summary>The base's paint drum (kit): the bucket's collider size, its team-coloured lid stays the game's. Null without it.</summary>
+        public static GameObject? PaintDrum(Transform m, Vec3 at)
+            => Kit("survival/bucket") is string k ? Build.Model(m, k, at, V(0.56, 0.6, 0.56), 0.0, true) : null;
 
         /// <summary>A tree: a trunk collider (shots and people stop on it; the canopy is foliage, paint goes through it), a
         /// players-only block over it, and the model, batched by mm if given. No model: trunk_top 0, so the box trunk.</summary>
@@ -215,9 +274,12 @@ namespace SmuckoDome.Modes.Paintball.Maps
 
         static double TreeYaw(Vec3 pos) => Math.Abs(pos.X * 37.0 + pos.Z * 91.0) % 360.0;
 
-        /// <summary>A picket fence. The suburban/fence model is missing (Models.exists false): a plain box.</summary>
+        /// <summary>A fence: concrete panels fitted to its box (map pass 1), or the plain box without the kit.</summary>
         public static void FenceWall(Transform m, Vec3 size, Vec3 pos, Rgba? color = null)
-            => Build.Box(m, size, pos, color ?? Col(0.95, 0.95, 0.9));
+        {
+            var g = Build.Box(m, size, pos, color ?? Col(0.95, 0.95, 0.9));
+            Dress.Tile(g, "kit/concrete_fence", 2.6f, 90f);   // (map pass 1: concrete fence panels in the box; the box without them)
+        }
 
         /// <summary>A model that is solid where it looks solid. No model: ModelHull.body is null, so the fallback box
         /// (size, centre) collides (turned by yaw) and, when not batched, a grey box is drawn. Always returns null (the
@@ -226,7 +288,16 @@ namespace SmuckoDome.Modes.Paintball.Maps
             (Vec3 Size, Vec3 Centre)? fallback = null)
         {
             if (fallback is { } fb)
-                Build.Collider(m, fb.Size, fb.Centre, yaw);
+            {
+                var col = Build.Collider(m, fb.Size, fb.Centre, yaw);
+                if (Kit(model) is string k && Dress.FitAligned(col, k) != null)   // (map pass 1: the kit piece fills the collider)
+                    return null;
+            }
+            else if (Kit(model) is string k2)
+            {
+                Build.Model(m, k2, pos, fit, yaw, stretch);
+                return null;
+            }
             if (mm != null && !stretch)
                 mm.Add(model, pos, fit, yaw);
             else if (Build.Model(m, model, pos, fit, yaw, stretch) == null && fallback is { } fb2 && Build.Draws)
@@ -254,7 +325,9 @@ namespace SmuckoDome.Modes.Paintball.Maps
                 Build.Collider(m, sz, pos + V(0, 0.55, 0));
                 Build.Collider(m, cab, pos + V(0, 1.35, 0));
             }
-            if (mm != null)
+            if (Kit(model) is string k)   // (map pass 1: the kit car over the two boxes: their width, the cab's top, their length)
+                Build.Model(m, k, pos, V(width, 1.65, length), yaw, true);
+            else if (mm != null)
                 mm.Add(model, pos, fit, yaw);
             else
                 Build.Model(m, model, pos, fit, yaw);
@@ -265,10 +338,23 @@ namespace SmuckoDome.Modes.Paintball.Maps
         public sealed class Batch
         {
             public int Count;
+            readonly List<(string Model, Vec3 Pos, Vec3 Fit, double Yaw)> _kit = new List<(string, Vec3, Vec3, double)>();
 
-            public void Add(string model, Vec3 pos, Vec3 fit, double yaw = 0.0, bool isFoliage = false) => Count++;
+            /// <summary>Kenney models are missing (nothing drawn); one with a kit piece (<see cref="KitOf"/>) is placed at Flush.</summary>
+            public void Add(string model, Vec3 pos, Vec3 fit, double yaw = 0.0, bool isFoliage = false)
+            {
+                Count++;
+                if (Kit(model) is string k)
+                    _kit.Add((k, pos, fit, yaw));
+            }
 
-            public void Flush(Transform m) => Count = 0;
+            public void Flush(Transform m)
+            {
+                foreach (var e in _kit)
+                    Build.Model(m, e.Model, e.Pos, e.Fit, e.Yaw);
+                _kit.Clear();
+                Count = 0;
+            }
         }
 
         /// <summary>A framed (unfinished) wall: studs every `gap` m with top and bottom plates, from lo to hi along x (at

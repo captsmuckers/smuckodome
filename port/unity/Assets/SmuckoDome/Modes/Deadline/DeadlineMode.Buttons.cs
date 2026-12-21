@@ -153,7 +153,8 @@ namespace SmuckoDome.Modes.Deadline
                 var h = Holder("BoxBtns" + i, new Vec3((float)bs.X, 0, (float)bs.Z));
                 _boxHolders.Add(h);
                 if (SmuckoDome.Game.World.Build.Draws)
-                    SmuckoDome.Game.World.Build.Box(h.transform, new Vec3(0.9f, 0.84f, 0.9f), new Vec3(0, 0.42f, 0), new Rgba(0.35f, 0.3f, 0.2f), default, false);
+                    SmuckoDome.Game.World.Dress.Fit(SmuckoDome.Game.World.Build.Box(h.transform, new Vec3(0.9f, 0.84f, 0.9f), new Vec3(0, 0.42f, 0), new Rgba(0.35f, 0.3f, 0.2f), default, false),
+                        "lab/crate_short");   // (map pass 1: the BLACK BUDGET box is the lab kit's sealed crate)
                 Btn("box." + i, h.transform, new Vec3(0, 0.42f, 0.465f), new Vec3(0, 0, 1), "BLACK BUDGET", "OPEN", new Rgba(0.85f, 0.65f, 0.15f), new Vec3(0.3f, 0.08f, 0.3f), true);
                 Led("box." + i, h.transform, new Vec3(0, 0.76f, 0.465f), new Vec3(0, 0, 1), new Vec2(0.84f, 0.16f), "$" + DeadlineTables.BoxPrice);
                 Taker(h.transform, "box." + i, new Vec3(0, 1.0f, 0), new Vec3((float)bs.X, 1.0f, (float)bs.Z), new Vec3(1.05f, 2.0f, 1.05f));
