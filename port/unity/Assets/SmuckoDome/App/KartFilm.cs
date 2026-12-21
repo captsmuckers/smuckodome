@@ -142,7 +142,7 @@ namespace SmuckoDome.App
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllBytes(path, clip ? ImageConversion.EncodeToJPG(tex, 93) : ImageConversion.EncodeToPNG(tex));
             Destroy(tex);
-            _frame++;
+            _frame = clip ? _frame + 1 : 0;
             _pinned = null;
             Time.captureDeltaTime = 1f / 30f;
             var m = _s.Mode as KartRaceMode;

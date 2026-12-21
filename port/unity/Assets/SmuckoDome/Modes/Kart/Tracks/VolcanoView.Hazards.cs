@@ -564,9 +564,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (over != null)
                 _lake.Add(over);
             if (Game.World.Dress.Surface("kart_lava") == null)
-                foreach (var g in _lake)
-                    if (g.GetComponent<Renderer>() is Renderer r)
-                        r.sharedMaterial = _poolM ??= PoolMaterial();
+            {
+                _poolM = PoolMaterial();
+                foreach (var g in new List<GameObject?>(LavaTops) { over })   // (the pools outside too)
+                    if (g != null && g.GetComponent<Renderer>() is Renderer r)
+                        r.sharedMaterial = _poolM;
+            }
             // the skirt it spills out over its banks when it's high
             var b = new RockMesh();
             foreach (var r in LakeRects())
