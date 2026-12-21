@@ -32,8 +32,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             var cz = CourtTrack.CreekZ;
             // Lawns, with the creek cut between them
-            Box(V3(300, 1, 200), V3(70, -0.5, cz.X - 100.0), Grass);
-            Box(V3(300, 1, 80), V3(70, -0.5, cz.Y + 40.0), Grass);
+            SkinBox(Box(V3(300, 1, 200), V3(70, -0.5, cz.X - 100.0), Grass), "kart_grass", 5f);   // (ground pass: the lawn's look)
+            SkinBox(Box(V3(300, 1, 80), V3(70, -0.5, cz.Y + 40.0), Grass), "kart_grass", 5f);
             Box(V3(300, 1, 10), V3(70, -4.5, (cz.X + cz.Y) * 0.5), Col(0.35, 0.3, 0.22));
             Box(V3(300, 0.05, cz.Y - cz.X), V3(70, -2.4, (cz.X + cz.Y) * 0.5), Col(0.3, 0.55, 0.85, 0.8), Vec3.Zero, false);
             BuildFlatRoad(Asphalt, true, IsRing);
@@ -47,6 +47,23 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (double side in new[] { -1.0, 1.0 })
                 for (int k = 0; k < 3; k++)
                     Box(V3(1.2, 0.5 + k * 0.5, 12), V3(side * (W * 0.5 + 3.5 + k * 1.2), 0.25 + k * 0.25, 10), Col(0.7, 0.72, 0.78));
+            GreenDress(7001, 4.5, 0.6, DressOk);   // (ground pass: visual only, last)
+        }
+
+        /// <summary>Ground pass: where the lawn's dressing may go: off the bleachers, the gate, the ring's island, the hedge jump
+        /// and the trampoline.</summary>
+        bool DressOk(Vec2 p)
+        {
+            double ax = Math.Abs(p.X);
+            if (ax > W * 0.5 + 2.5 && ax < W * 0.5 + 7.5 && p.Y > 2.0f && p.Y < 18.0f)
+                return false;
+            if (ax < W * 0.5 + 4.0 && Math.Abs(p.Y) < 3.0f)
+                return false;
+            if (Vec2.Distance(p, CourtTrack.RingC) < CourtTrack.RingR - W * 0.5 + 0.5)
+                return false;
+            if (Math.Abs(p.Y + 100.0f) < W * 0.5 + 4.0 && p.X > CourtTrack.RampX.X - 5.0f && p.X < CourtTrack.HedgeX + 4.0)
+                return false;
+            return Vec2.Distance(p, CourtTrack.Trampoline) > 3.5f;
         }
 
         /// <summary>court.gd:81-94 _build_bridges: two road bridges over the creek and the footbridge on the shortcut.</summary>

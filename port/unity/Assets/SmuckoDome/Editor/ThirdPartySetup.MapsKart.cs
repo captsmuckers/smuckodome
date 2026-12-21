@@ -32,6 +32,22 @@ namespace SmuckoDome.Editor
             ("ANIMA PROXIMA - Low Poly Racing Track Starter Pack.unitypackage", @"^Assets/ANIMA_PROXIMA/Racing_Pack/EnvironmentDemo/(Prefabs/(Environment|Props|Roads)/|Materials/|Meshes/|Textures/)", "Assets/ANIMA_PROXIMA/Racing_Pack/EnvironmentDemo/", "AnimaRacing"),
             ("RPG Tiny Fantasy Forest PBR.unitypackage", @"^Assets/RPG Tiny Fantasy Forest PBR/(Prefab|Mesh|Material|Texture|Shader)/", "Assets/RPG Tiny Fantasy Forest PBR/", "TinyForest"),
             ("Idyllic Fantasy Nature.unitypackage", @"^Assets/Idyllic Fantasy Nature/(Prefabs/[^/]+$|Models/|Materials/|Textures/|Shader/)", "Assets/Idyllic Fantasy Nature/", "IdyllicNature"),
+            // ground pass (2026-12-20): Mount Kaboom's lava and rock (only the files used: no demo scenes, terrain samples,
+            // scripts or lightmaps; RekindledFX's LavaFlow is a hand-written URP shader, its ember script is left out)
+            ("RekindledFX Lava - LavaParticles and Procedural Lava.unitypackage", @"^Assets/RekindledFX/Elemental/(Shaders/LavaFlow\.shader|Materials/Lava\.mat)$", "Assets/RekindledFX/Elemental/", "RekindledLava"),
+            ("Stylized Lava materials.unitypackage", @"^Assets/Stylized Lava Materials/Lava0[145]/T_Lava0?[145]?_(basecolor|normal|emissive)\.png$", "Assets/Stylized Lava Materials/", "StylizedLava"),
+            ("Free Lava Shader.unitypackage", @"^Assets/Shaders/Magma/(Magma\.(shadergraph|mat|png)|MagmaEmision\.png|MagmaNormal\.png)$", "Assets/Shaders/", "FreeLavaShader"),
+            ("Free Pack - Rocks Stylized.unitypackage", @"^Assets/PolyOne/Rocks Stylized/(Model/|Prefabs/|Texture/|Materials/Rocks Stylized_M\.mat)", "Assets/PolyOne/Rocks Stylized/", "PolyOneRocks"),
+            ("Inferno World Free - Low Poly 3D Models.unitypackage", @"^Assets/ithappy/Inferno_World_Free/(Prefabs/(Buildings|Decorations|Mountains|Props|Rocks|Statues)/|Meshes/|Materials/|Textures/|Shaders/)", "Assets/ithappy/Inferno_World_Free/", "InfernoWorld"),
+            // Ghoul Manor (the cemetery kit; WillowBox's figures as trackside spectators)
+            ("Halloween Pack Cemetery Snap.unitypackage", @"^Assets/Halloween Pack-Cemetery Snap/(FBX/|Materials/|Prefabs/|Texture/)", "Assets/Halloween Pack-Cemetery Snap/", "HalloweenCemetery"),
+            // (the manor: Pxltiger's hand-painted tavern and its wall tower, darkened; GameDev 2026-12-20, from the VM's cache)
+            ("Fantasy landscape.unitypackage", @"^Assets/FantasyEnvironments/Environments/Town/(Prefabs/(Tavern|House[123]|Wall_tower[12])\.prefab|FBXs/|Materials/|Textures/)", "Assets/FantasyEnvironments/Environments/Town/", "FantasyTown"),
+            ("Stylized Halloween Asset Pack.unitypackage", @"^Assets/WillowBoxArt/Free_Halloween_Pack/(Meshes/|Models/|Prefabs/|Textures/|Materials/WBA_MAT_Halloween_Atlas)", "Assets/WillowBoxArt/Free_Halloween_Pack/", "WillowHalloween"),
+            // Star Station (alien rocks and crystals; station structures; ships, URP materials only)
+            ("Free Demo Of Low Poly Space Alien Worlds 3D Asset Pack.unitypackage", @"^Assets/Free Demo of Low Poly Space Alien Worlds 3D Asset Pack/(Prefabs/Space Forest/|Models/|Meshes/|Texture/|FBX/)", "Assets/Free Demo of Low Poly Space Alien Worlds 3D Asset Pack/", "SpaceAlienWorlds"),
+            ("RTS Sci-Fi Game Assets v1.unitypackage", @"^Assets/RTS_Scifi_game_assets/Models/(Structures|Turrets)/.*\.(prefab|FBX|fbx|mat|tga|png)$", "Assets/RTS_Scifi_game_assets/Models/", "RtsScifi"),
+            ("Star Sparrow Modular Spaceship.unitypackage", @"^Assets/StarSparrow/(Materials/|Meshes/|Prefabs/(Examples|Modules)/|Shaders/|Textures/)", "Assets/StarSparrow/", "StarSparrow"),
         };
 
         const string City = "CartoonCity/Prefabs/";
@@ -149,6 +165,7 @@ namespace SmuckoDome.Editor
         {
             IdyllicKeywords();
             MakeProps(MapPieces);
+            KartGround();   // ground pass: surfaces, edge scatter, volcano rock (ThirdPartySetup.MapsKart.Ground.cs)
         }
 
         /// <summary>Idyllic's Vegetation graph declares URP's own _MAIN_LIGHT_SHADOWS / _CASCADE keywords again (as shader

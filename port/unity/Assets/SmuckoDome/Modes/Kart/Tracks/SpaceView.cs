@@ -14,7 +14,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
     /// along the observation deck. Walls everywhere: no grass to fall back on, so brake for the corners. Data: Core
     /// <see cref="SpaceTrack"/>.
     /// </summary>
-    public sealed class SpaceView : KitView
+    public sealed partial class SpaceView : KitView
     {
         /// <summary>space.gd:6 DECK.</summary>
         static readonly Rgba Deck = new Rgba(0.26f, 0.28f, 0.32f);
@@ -33,6 +33,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
         protected override void Define()
         {
             GroundC = Col(0.18, 0.19, 0.22);
+            GroundSurface = "kart_moon";   // (ground pass: alien rock off the deck)
+            GroundTile = 9f;
             LampColor = Cyan;
             Look["top"] = Col(0.0, 0.0, 0.02);
             Look["horizon"] = Col(0.05, 0.03, 0.12);
@@ -75,6 +77,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     Glow(V3(0.2, 0.2, 0.2), W3(p, h + 0.1), tipC[k % 2], 0.0, 3.0);
                 }
             }
+            Dress();
         }
 
         /// <summary>space.gd:60-76 _deck_grid: glowing guide lines along the lanes and a deck-plate grid (visual).</summary>
@@ -187,8 +190,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 double a = k * GdMath.TAU / 10.0;
                 var at = c + V3(Math.Cos(a), 0, Math.Sin(a)) * 260.0f + V3(0, -8, 0);
-                // map pass: the kit's boulders as the asteroid ring (no space kit yet), else the old blocks
-                if (Model(k % 2 == 0 ? "rock/big_a" : "rock/big_b", at - V3(0, 6, 0), V3(30, 12, 30), GdMath.RadToDeg(a), true) == null)
+                // map pass: the alien rocks (ground pass), else the kit's boulders, as the asteroid ring; else the old blocks
+                if (Model(k % 2 == 0 ? "kart/space/rock_d" : "kart/space/rock_c", at - V3(0, 6, 0), V3(30, 12, 30), GdMath.RadToDeg(a), true) == null
+                    && Model(k % 2 == 0 ? "rock/big_a" : "rock/big_b", at - V3(0, 6, 0), V3(30, 12, 30), GdMath.RadToDeg(a), true) == null)
                     Box(V3(30, 12, 30), at, Col(0.35, 0.37, 0.42), V3(0, GdMath.RadToDeg(a), 0), false);
             }
         }

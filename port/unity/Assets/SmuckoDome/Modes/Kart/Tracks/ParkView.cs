@@ -33,6 +33,25 @@ namespace SmuckoDome.Modes.Kart.Tracks
             BuildTrail();
             BuildJump();
             BuildScenery();
+            if (Draws)
+                EdgeScatter(7301, GreenScatter, 1.9, 4.5, 0.6);   // (ground pass: tufts and flowers along the road; visual only)
+        }
+
+        /// <summary>Ground pass: the lawn mesh takes the grass surface, laid every 5 m (its vertex colours drop: the texture
+        /// carries the variation). Nothing without the surface.</summary>
+        void GrassLawn(UnityEngine.GameObject? g)
+        {
+            var mat = Dress.Surface("kart_grass");
+            if (g == null || mat == null || g.GetComponent<UnityEngine.MeshFilter>() is not UnityEngine.MeshFilter mf || mf.sharedMesh == null)
+                return;
+            var m = mf.sharedMesh;
+            var v = m.vertices;
+            var uv = new UnityEngine.Vector2[v.Length];
+            for (int i = 0; i < v.Length; i++)
+                uv[i] = new UnityEngine.Vector2(v[i].x / 5f, v[i].z / 5f);
+            m.uv = uv;
+            m.RecalculateTangents();
+            g.GetComponent<UnityEngine.MeshRenderer>().sharedMaterial = mat;
         }
 
         /// <summary>park.gd:221-276 _build_ground: the heightmap collider, a skirt far below, the lawn mesh, the pond.</summary>
@@ -74,7 +93,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     mb.Tri(q[0], q[2], q[1]);
                     mb.Tri(q[0], q[3], q[2]);
                 }
-            mb.Commit(Root, "park_ground");
+            GrassLawn(mb.Commit(Root, "park_ground"));   // (ground pass: the lawn takes the grass surface)
             // the pond's water
             Cyl(ParkTrack.PondR + 1.5, 0.05, V3(ParkTrack.Pond.X, ParkTrack.WaterY, ParkTrack.Pond.Y), Col(0.3, 0.55, 0.85, 0.8), Vec3.Zero, false);
         }

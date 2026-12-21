@@ -266,3 +266,35 @@ any package's `Packages/manifest.json`):
 Clips are named without the pack's prefix (`Serve_Pour_Drink_01`...); their root's walk and turn are locked (in place),
 idles and leans loop (`ThirdPartySetup.BarLoops`). Picked by the studio audits (LilithKnee: knees, motion): see the
 bartender_clips delivery notes. Without these packs she plays the Mixamo set as before.
+
+## Kart ground pass (2026-12-20, made on the gaming PC): the tracks' floors and atmosphere
+
+Asset Store packs: they may ship inside the built game, never as raw files, so they live only here (git-ignored),
+copied in by `ThirdPartySetup.Fetch` (`KartMapPackages`: models, materials, textures, prefabs, the packs' own shaders;
+no scenes, demo scripts, terrain samples, lightmaps, HDRP or render-pipeline sub-packages, nor any `Packages/manifest.json`)
+and made into pieces by `ThirdPartySetup.KartGround` (ThirdPartySetup.MapsKart.Ground.cs):
+
+| Source | Folder | Taken | Used by |
+|---|---|---|---|
+| Idyllic Fantasy Nature (already in) | `IdyllicNature/` | its ground textures, grass, flowers, meadows, stones, plants, cliffs, boulders | `surface/kart_grass`, `kart_grass_worn`, `kart_dirt`, `kart_moon`; the made `kart_verge`, `kart_worn`; `kart/scatter/*`; the basalt `kart/volcano/cliff_*`, `boulder_*` |
+| RekindledFX Lava (RekindledFX) | `RekindledLava/` | `Shaders/LavaFlow.shader` (hand-written URP), `Materials/Lava.mat` (no ember script) | `surface/kart_lava`: Mount Kaboom's pools and channel, flowing in world space |
+| Stylized Lava materials (Rob luo) | `StylizedLava/` | Lava01, 04, 05: base colour, normal, emission | `surface/kart_lava_rock` (black rock, glowing cracks); the made `kart_crust` (cooled crust) |
+| Free Lava Shader (AYproduct) | `FreeLavaShader/` | its Magma graph and textures | fetched, not used yet |
+| Free Pack - Rocks Stylized (PolyOne Studio) | `PolyOneRocks/` | Model, Prefabs, Texture, its material | `kart/volcano/rock_*` (darkened) |
+| Inferno World Free (ithappy) | `InfernoWorld/` | Prefabs (buildings, decorations, mountains, props, rocks, statues), Meshes, Materials, Textures, its Lava graph | Mount Kaboom's ruins: columns, the tower, the knight, braziers, the mountains round the valley |
+| Halloween Pack Cemetery Snap (Mumifier Studio) | `HalloweenCemetery/` | FBX, Materials, Prefabs, Texture | Ghoul Manor: gravestones, crosses, the crypt, fence and gate, street lamps, spooky trees, pumpkins, candles, toadstools |
+| Stylized Halloween Asset Pack (WillowBoxArt) | `WillowHalloween/` | Meshes, Models, Prefabs, Textures, its atlas material (Standard -> URP Lit) | Ghoul Manor's spectators (skeleton, mummy, witch, zombie, ghosts, cat) and the cauldron |
+| Fantasy landscape (Pxltiger) | `FantasyTown/` | the Town's Tavern, House1-3, Wall_tower1-2 prefabs, FBXs, Materials, Textures (Standard -> URP Lit) | `kart/haunted/manor`: the tavern darkened toward violet, stretched into the manor's box; its wall tower |
+| Free Demo of Low Poly Space Alien Worlds (Draftpunk Studios) | `SpaceAlienWorlds/` | Space Forest prefabs, models, texture | Star Station: rocks, crystals, plants, trees, mountains, the planet, the antenna |
+| RTS Sci-Fi Game Assets v1 (Dmitrii Kutsenko) | `RtsScifi/` | Structures and Turrets (prefabs, FBX, textures; Standard -> URP Lit; no sounds) | Star Station's structures and turret |
+| Star Sparrow Modular Spaceship (Ebal Studios) | `StarSparrow/` | Materials, Meshes, the example and module prefabs, its URP colorize shader graph, Textures (no Legacy folder) | ships parked by the hangar and flying circuits overhead |
+| Hovl Magic, Cartoon FX (already in) | `HovlMagic/` | the smoke and sparks loops (recoloured, looping) | `kart/fx/crater_smoke`, `steam`, `mist`, `embers` |
+
+Fetched for this pass but not used (available for later): Terrain Asset Pack Terrain Sample (realistic, not look C),
+Stylize Free Props Trees (Erbeilo3D), Pro Nature Biome Starter Pack, Cracked stone filled with lava, Stylized Lava PBR
+Texture (318 MB), 3D Scifi Kit Starter Kit (834 MB), Stylized City Asset Pack (Marpa), Free Halloween Pumpkin Props, Dark
+Fantasy Kit Lite, Modular House Pack 1: they stay in the store cache, nothing of them is copied here.
+
+Without these, every track draws exactly as before (Neon City's wet road, glowing lines, grid and chevrons are made in
+code and draw either way). Every collider and every game random draw is unchanged: the dressing is visual only, with its
+own seeded System.Random.
