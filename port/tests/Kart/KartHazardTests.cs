@@ -38,9 +38,10 @@ namespace SmuckoDome.Core.Tests.Kart
         const double Dt = 1.0 / 60.0;
         static Vector2 V(double x, double y) => new Vector2((float)x, (float)y);
         static KartTrack Volcano() => KartTracks.Make("volcano")!;
-        /// <summary>A jump over lava / water on the road itself (Mount Kaboom's channel).</summary>
-        static bool Jump(KartTrack t, Vector2 p) => t is VolcanoTrack && Math.Abs(p.X - VolcanoTrack.RampX) < 10.0
-            && p.Y > VolcanoTrack.RampZ1 && p.Y < VolcanoTrack.RampZ1 + 1.0 + VolcanoTrack.Channel;
+        /// <summary>A jump over lava / water on the road itself (Mount Kaboom's channel) or on a shortcut (the park's lake).</summary>
+        static bool Jump(KartTrack t, Vector2 p) => (t is VolcanoTrack && Math.Abs(p.X - VolcanoTrack.RampX) < 10.0
+            && p.Y > VolcanoTrack.RampZ1 && p.Y < VolcanoTrack.RampZ1 + 1.0 + VolcanoTrack.Channel)
+            || (t is ParkTrack && Math.Abs(p.X - ParkTrack.RampTop.X) < 3.1 && p.Y > ParkTrack.RampTop.Y && t.RoadDist(p).D > 15.0);
 
         static (KartRace Race, KartRacer R) Fresh(KartTrack t)
         {

@@ -10,6 +10,17 @@ namespace SmuckoDome.Core.Tests.Kart
 {
     public class KartDipTests
     {
+        /// <summary>Every dip of every track: (track, which one).</summary>
+        static IEnumerable<TestCaseData> AllDips()
+        {
+            foreach (var id in KartTracks.Ids)
+            {
+                var t = KartTracks.Make(id)!;
+                for (int k = 0; k < t.Dips.Count; k++)
+                    yield return new TestCaseData(id, k).SetArgDisplayNames(id, t.Dips[k].Id);
+            }
+        }
+
         static HauntedTrack Manor() => (HauntedTrack)KartTracks.Make("haunted")!;
 
         /// <summary>Every spot of the main road out to lat metres either side: its place, lap distance, direction, side.</summary>
@@ -27,12 +38,18 @@ namespace SmuckoDome.Core.Tests.Kart
         }
 
         [Test]
-        public void TheRampsAreEased()
+        public void TheCatacombsRampsStartAtTheirWaypoints()
         {
             var t = Manor();
-            var dip = t.Dips[0];
-            Assert.AreEqual(t.Cum[HauntedTrack.GraveTop], dip.S0, 0.01);
-            Assert.AreEqual(t.Cum[HauntedTrack.ClimbTop] + 1.0, dip.S1, 0.01);
+            Assert.AreEqual(t.Cum[HauntedTrack.GraveTop], t.Dips[0].S0, 0.01);
+            Assert.AreEqual(t.Cum[HauntedTrack.ClimbTop] + 1.0, t.Dips[0].S1, 0.01);
+        }
+
+        [TestCaseSource(nameof(AllDips))]
+        public void TheRampsAreEased(string id, int which)
+        {
+            var t = KartTracks.Make(id)!;
+            var dip = t.Dips[which];
             double steep = 0.0, bend = 0.0, level = 0.0, roofed = 0.0;
             const double H = 0.05;
             for (double s = dip.S0 - 5.0; s < dip.S1 + 5.0; s += H)
@@ -55,13 +72,13 @@ namespace SmuckoDome.Core.Tests.Kart
 
         /// <summary>No steps or cliffs anywhere a kart can drive between the walls: half a metre any way changes the height by no more
         /// than a steep ramp would.</summary>
-        [Test]
-        public void NoStepsAcrossTheFloor()
+        [TestCaseSource(nameof(AllDips))]
+        public void NoStepsAcrossTheFloor(string id, int which)
         {
-            var t = Manor();
+            var t = KartTracks.Make(id)!;
             double worst = 0.0;
             string where = "";
-            double wall = t.Dips[0].HalfW - 0.1;
+            double wall = t.Dips[which].HalfW - 0.1;
             foreach (var (p, _, _, _) in Road(t, wall))
                 foreach (var q in new[] { new Vector2(0.5f, 0f), new Vector2(0f, 0.5f) })
                 {
@@ -102,11 +119,11 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.IsTrue(m.Fallen(deep, -9.7), "through the catacombs' floor");
         }
 
-        [Test]
-        public void TheTunnelsWallsStandOffTheRoad()
+        [TestCaseSource(nameof(AllDips))]
+        public void TheTunnelsWallsStandOffTheRoad(string id, int which)
         {
-            var t = Manor();
-            var dip = t.Dips[0];
+            var t = KartTracks.Make(id)!;
+            var dip = t.Dips[which];
             double least = 99.0, bank = 99.0;
             string where = "";
             // (they start where the ramp is a step down, not at the bend at its top)
@@ -131,7 +148,7 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.GreaterOrEqual(least, 2.95, where);
             Assert.GreaterOrEqual(bank, 2.0 * dip.HalfW - 0.1);
             foreach (var h in t.Hazards)
-                if (Array.IndexOf(new[] { "skulls", "arms", "cart", "censer" }, h.Id) >= 0)
+                if (Array.IndexOf(new[] { "skulls", "arms", "cart", "censer", "sparks", "express", "pipe", "gator" }, h.Id) >= 0)
                     Assert.AreEqual(-dip.Depth, t.GroundH((h.A + h.B) * 0.5f), 0.01, h.Id + " is on the level floor");
         }
 
