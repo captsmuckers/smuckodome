@@ -13,7 +13,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
     /// P4-KART-12: scripts/modes/kart/haunted.gd, GHOUL MANOR: a moonlit drive round a haunted estate. Up the avenue of
     /// dead trees, round the mansion's turning circle, down through the graveyard bends, past the crypt (a coffin slides
     /// out of it across the road) and back by the pumpkin patch. Lanterns light the way. Data: Core
-    /// <see cref="HauntedTrack"/> (MANSION / GRAVES are <see cref="HauntedTrack.Mansion"/> / <see cref="HauntedTrack.Graves"/>).
+    /// <see cref="HauntedTrack"/> (GRAVES is <see cref="HauntedTrack.Graves"/>).
     /// </summary>
     public sealed class HauntedView : KitView
     {
@@ -140,7 +140,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             if (Models.Load("kart/haunted/fence") == null)
                 return;
-            var m = HauntedTrack.Mansion;
+            var m = OldMansion;
             // the manor's front fence, a gate in the middle, lamps either side
             for (int i = -6; i <= 6; i++)
             {
@@ -170,11 +170,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
         }
 
+        /// <summary>STOPGAP: the old house, out of the new course's way (Core has rooms now; the real view is being rewritten).</summary>
+        static readonly Vec2 OldMansion = V(-160, -30);
+
         /// <summary>haunted.gd:64-78 _mansion: the house and its tower (solid), roofs, lit windows, the ghost in the tower
         /// window.</summary>
         void Mansion()
         {
-            var p = HauntedTrack.Mansion;
+            var p = OldMansion;
             // (Block(..., force: true) for both, spelt out to keep the boxes: the manor kit may draw over them)
             Claim(p, V(30, 18).LengthGd() * 0.5);
             var body = Box(V3(30, 14, 18), W3(p, 7.0), Col(0.28, 0.24, 0.3));
