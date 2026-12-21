@@ -163,7 +163,10 @@ namespace SmuckoDome.Core.Tests.Kart
             }
             Assert.GreaterOrEqual(cut, 1.0, where);
             foreach (var room in t.Rooms)
-                Assert.GreaterOrEqual(Math.Min(room.Floor.Size.X, room.Floor.Size.Y), 26f, room.Id);
+            {
+                Assert.GreaterOrEqual(Math.Min(room.Floor.Size.X, room.Floor.Size.Y), 55f, room.Id + ": rooms on a giant's scale");
+                Assert.GreaterOrEqual(room.High, 20.0, room.Id + "'s ceiling");
+            }
             foreach (var g in t.Openings)
             {
                 var mid = (g.A + g.B) * 0.5f;

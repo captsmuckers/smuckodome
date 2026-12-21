@@ -11,6 +11,8 @@ namespace SmuckoDome.Core.Kart
     {
         public string Id = "";
         public Rect2 Floor;
+        /// <summary>Its ceiling's height (m).</summary>
+        public double High = 12.0;
     }
 
     /// <summary>A doorway: the stretch A..B of a wall (along X or Z) that isn't there. Shortcut: the shortcut that uses it, -1 =

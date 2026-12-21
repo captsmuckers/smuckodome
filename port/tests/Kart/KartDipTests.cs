@@ -164,12 +164,12 @@ namespace SmuckoDome.Core.Tests.Kart
         public void TheGrassOverTheCatacombsIsOffTheCourse()
         {
             var t = Manor();
-            var p = t.AtLap(t.Cum[21] + 1.0);
+            var p = t.AtLap(t.Cum[23] + 1.0);
             foreach (var (y, roof) in new[] { (0.42, true), (t.GroundH(p) + 0.42, false) })
             {
                 var race = new KartRace(new Host(), t, "haunted");
                 var r = race.Add(new KartRacer { Pid = 2, Cpu = true, Kart = new Body() });
-                for (double s = 0.0; s < t.Cum[21]; s += 0.5)   // (round to there: through the gates)
+                for (double s = 0.0; s < t.Cum[23]; s += 0.5)   // (round to there: through the gates)
                     race.Progress(r, t.AtLap(s));
                 double time = 0.0;
                 bool hit = false;
