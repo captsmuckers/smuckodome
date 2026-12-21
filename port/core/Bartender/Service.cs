@@ -55,7 +55,7 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>The menu drink her brain named (a BarRules drink id; "" none). The server orders from it and the words
         /// (Core Casino.BarMenu.Resolve).</summary>
         public string Drink { get; init; } = "";
-        /// <summary>Why she refused ("chips", "cut", "cheat", "queued", "credit"; "" none).</summary>
+        /// <summary>Why she refused ("chips", "cheat", "queued", "credit"; "" none).</summary>
         public string Refusal { get; init; } = "";
         public string Heard { get; init; } = "";
         /// <summary>"" = an LLM line; else why a scripted line was used.</summary>
@@ -199,6 +199,8 @@ namespace SmuckoDome.Core.Bartender
                         + ", llm " + Math.Round(sw.Elapsed.TotalSeconds, 2).ToString(System.Globalization.CultureInfo.InvariantCulture) + " s"
                         + (reply.Fixed.Count > 0 ? ", fixed in place (" + string.Join("; ", reply.Fixed) + ")" : "")
                         + (reply.Fallback != "" ? ", fallback " + reply.Fallback : "") + "; session " + Retries.Summary());
+                    for (int i = 0; i < reply.Rejected.Count && i < reply.RetryWhy.Count; i++)
+                        _log?.Invoke("bartender: rejected (" + reply.RetryWhy[i] + "): " + Prompts.Repr(reply.Rejected[i]));
                 }
                 catch (Exception e) when (!ct.IsCancellationRequested)
                 {
@@ -281,7 +283,7 @@ namespace SmuckoDome.Core.Bartender
         }
 
         /// <summary>A scripted refusal (persona "refuse_&lt;reason&gt;", else "refuse") with its cached voice: what the server
-        /// says when an order she took fails after all ("chips", "cut", "cheat", "queued"), so no refusal is silent
+        /// says when an order she took fails after all ("chips", "cheat", "queued"), so no refusal is silent
         /// (2026-12-20 PC take 2: two orders were refused with no line from her).</summary>
         public TalkReply Refused(string reason, string heard = "")
         {

@@ -23,11 +23,10 @@ namespace SmuckoDome.Core.Casino
         public bool Cure { get; init; }
     }
 
-    /// <summary>The bar's ordering state (bar.gd:57-91): who is cut off, who cheated, Earl's queue, the tabs.</summary>
+    /// <summary>The bar's ordering state (bar.gd:57-91): who cheated, Earl's queue, the tabs. (bar.gd:61 cut, the cut-off
+    /// timers, is gone: the owner 2026-12-20, Lilith never cuts anyone off.)</summary>
     public sealed class BarOrders
     {
-        /// <summary>bar.gd:61 cut: pid -&gt; seconds cut off.</summary>
-        public GdDict<int, double> Cut = new GdDict<int, double>();
         /// <summary>bar.gd:70 cheats: caught cheating today (no Grandma's punch).</summary>
         public GdDict<int, bool> Cheats = new GdDict<int, bool>();
         /// <summary>bar.gd:71 _queue: [pid, drink index].</summary>
@@ -38,7 +37,7 @@ namespace SmuckoDome.Core.Casino
 
     /// <summary>
     /// scripts/lobby/casino/bar.gd: EARL'S, the rules only (card L1-39 bar): the drink menu and prices, buzz levels,
-    /// ordering (cut-offs, cheats, one waiting order each, paying), the bell's round, and the scratcher odds and payouts.
+    /// ordering (cheats, one waiting order each, paying), the bell's round, and the scratcher odds and payouts.
     /// Left out: the rails, stools and counter geometry (rail_*, drink_spot, bell_spot, drink_near, at_counter), the
     /// drunk physics and per-tick effects (_tick_player, trips, whiffs, hiccups, naps, toasts: they need players and
     /// bodies), serving and sliding mugs (_serve, _tick_mugs, the wild-slide and swamp-juice draws inside _serve),
@@ -74,12 +73,15 @@ namespace SmuckoDome.Core.Casino
         public const int Scratch = 10;
         /// <summary>bar.gd:37</summary>
         public const int Sips = 3;
-        /// <summary>bar.gd:38</summary>
+        /// <summary>bar.gd:38 seconds asleep after passing out (buzz reaches LEGLESS, <see cref="LevelFrom"/>[4] = 90).</summary>
         public const double Nap = 8.0;
-        /// <summary>bar.gd:39</summary>
+        /// <summary>bar.gd:39 the buzz they wake up with (BUZZED).</summary>
         public const double WakeAt = 60.0;
-        /// <summary>bar.gd:40</summary>
-        public const double CutOff = 60.0;
+        /// <summary>After waking from a nap they count as "just woke up" for this many seconds: Lilith's line may mock the nap
+        /// and a boozy order in that time gets an insult (BarState.JustWokeUp). The owner 2026-12-20: there is NO cut-off. She
+        /// keeps serving however drunk they get (bar.gd:40 CUT_OFF and its refusal are gone); buzz &gt;= 90 (LEGLESS) still passes
+        /// them out for <see cref="Nap"/> s and they wake at <see cref="WakeAt"/>, then can order on.</summary>
+        public const double JustWoke = 60.0;
         /// <summary>bar.gd:52</summary>
         public const int ToastChips = 10;
         /// <summary>bar.gd:54</summary>
@@ -133,23 +135,22 @@ namespace SmuckoDome.Core.Casino
             return -1;
         }
 
-        /// <summary>bar.gd:344-373 order: "?" (no such drink), "cut" (boozy and cut off), "cheat" (THE GRANDMA for a
+        /// <summary>bar.gd:344-373 order: "?" (no such drink), "cheat" (THE GRANDMA for a
         /// cheat), "queued" (already waiting), "chips" (can't pay), or "" = paid and queued (a shout jumps the queue).
         /// "Queued" counts only orders still in <see cref="BarOrders.Queue"/>: the drink she's making has left it (Unity
         /// BarTable.Serve), so each player may have one order waiting while she makes another; a third is refused.
         /// <paramref name="chips"/> = what the player has; <paramref name="spent"/> = what casino.spend took;
         /// <paramref name="nightDrinks"/> = the night row's drink count (null = no row), +1 for a boozy order.</summary>
-        /// <summary>Why drink <paramref name="i"/> can't be ordered now, in <see cref="Order"/>'s order ("cut", "cheat",
-        /// "queued", "chips"), or "" when it can. Chips -1 = unknown (not checked). Her brain asks this before she answers,
+        /// <summary>Why drink <paramref name="i"/> can't be ordered now, in <see cref="Order"/>'s order ("cheat", "queued",
+        /// "chips"), or "" when it can. Never "cut": no cut-off, however drunk (the owner 2026-12-20; bar.gd refused "cut" for
+        /// 60 s after a nap). Chips -1 = unknown (not checked). Her brain asks this before she answers,
         /// so her line says what really happens (2026-12-20 PC take 2: two orders were refused for chips after she'd
         /// already said she was pouring).</summary>
-        public static string Refusal(int i, long chips, bool cut, bool cheat, bool queued)
+        public static string Refusal(int i, long chips, bool cheat, bool queued)
         {
             if (i < 0 || i >= Drinks.Length)
                 return "?";
             BarDrink d = Drinks[i];
-            if (d.Buzz != 0.0 && cut)
-                return "cut";
             if (d.Id == "grandma" && cheat)
                 return "cheat";
             if (queued)
@@ -170,7 +171,7 @@ namespace SmuckoDome.Core.Casino
             foreach (var q in o.Queue)
                 if (q.Pid == pid)
                     queued = true;
-            string why = Refusal(i, chips, o.Cut.Has(pid), o.Cheats.Has(pid), queued);
+            string why = Refusal(i, chips, o.Cheats.Has(pid), queued);
             if (why != "")
                 return why;
             if (d.Price > 0)

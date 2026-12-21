@@ -254,16 +254,15 @@ namespace SmuckoDome.Core.Tests.Bartender
 
         // ------------------------------------------------------------------ 11. refusals are decided up front and spoken
 
-        [TestCase(12, false, false, false, "Make me something sad.", "chips", "they asked for \"something sad\", and they can't afford anything like that (they have 12 chips)")]
-        [TestCase(400, true, false, false, "A Suds please", "cut", "cut them off the booze")]
-        [TestCase(400, false, true, false, "The Grandma", "cheat", "no Grandma for cheats")]
-        [TestCase(400, false, false, true, "A Suds please", "queued", "their last order is still coming")]
-        public void OrdersThatCantBeServedAreRefusedBeforeHerLine(long chips, bool cut, bool cheat, bool waiting, string text, string why, string does)
+        [TestCase(12, false, false, "Make me something sad.", "chips", "they asked for \"something sad\", and they can't afford anything like that (they have 12 chips)")]
+        [TestCase(400, true, false, "The Grandma", "cheat", "no Grandma for cheats")]
+        [TestCase(400, false, true, "A Suds please", "queued", "their last order is still coming")]
+        public void OrdersThatCantBeServedAreRefusedBeforeHerLine(long chips, bool cheat, bool waiting, string text, string why, string does)
         {
             var (b, llm) = Make();
             llm.Action = "pour";
             llm.Lines.Enqueue(Line("Not tonight, darling."));
-            var r = Say(b, text, new BarState { Chips = chips, CutOff = cut, Cheat = cheat, Waiting = waiting, Tab = 60 });
+            var r = Say(b, text, new BarState { Chips = chips, Cheat = cheat, Waiting = waiting, Tab = 60 });
             Assert.AreEqual("refuse", r.Action);
             Assert.AreEqual(why, r.Refusal);
             Assert.AreEqual("", r.Drink, "nothing is ordered");
@@ -276,13 +275,12 @@ namespace SmuckoDome.Core.Tests.Bartender
         public void RefusalReasonsMatchTheServersOrder()
         {
             int suds = BarMenu.ById("suds"), grandma = BarMenu.ById("grandma"), water = BarMenu.ById("water");
-            Assert.AreEqual("", BarRules.Refusal(suds, 10, false, false, false));
-            Assert.AreEqual("chips", BarRules.Refusal(suds, 9, false, false, false));
-            Assert.AreEqual("", BarRules.Refusal(suds, -1, false, false, false), "unknown chips are not checked");
-            Assert.AreEqual("cut", BarRules.Refusal(suds, 100, true, false, false));
-            Assert.AreEqual("", BarRules.Refusal(water, 0, true, false, false), "water while cut off");
-            Assert.AreEqual("cheat", BarRules.Refusal(grandma, 100, false, true, false));
-            Assert.AreEqual("queued", BarRules.Refusal(suds, 100, false, false, true));
+            Assert.AreEqual("", BarRules.Refusal(suds, 10, false, false));
+            Assert.AreEqual("chips", BarRules.Refusal(suds, 9, false, false));
+            Assert.AreEqual("", BarRules.Refusal(suds, -1, false, false), "unknown chips are not checked");
+            Assert.AreEqual("", BarRules.Refusal(water, 0, false, false), "water is free");
+            Assert.AreEqual("cheat", BarRules.Refusal(grandma, 100, true, false));
+            Assert.AreEqual("queued", BarRules.Refusal(suds, 100, false, true));
             // the server's Order says the same
             var o = new BarOrders();
             long? night = null;
@@ -297,7 +295,7 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             var p = Repo.Persona();
             var s = new ScriptedBartender(p, new GodotRng(5));
-            foreach (var why in new[] { "chips", "cut", "cheat", "queued", "credit" })
+            foreach (var why in new[] { "chips", "cheat", "queued", "credit" })
             {
                 var r = s.ForRefusal(why, "t");
                 Assert.AreEqual("refuse", r.Action);

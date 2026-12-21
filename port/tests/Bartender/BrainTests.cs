@@ -208,7 +208,8 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             var (b, llm) = Make();
             llm.Action = "wipe_glass";
-            llm.Lines.Enqueue(Line("Vinny. Your luck is a rumour."));
+            // (take 7: a tired opener with a sentence after it is fixed in place, so these two can't be)
+            llm.Lines.Enqueue(Line("One more sob story and I'll scream."));
             llm.Lines.Enqueue(Line("Another night, another sob story."));
             llm.Lines.Enqueue(Line("Your luck is a rumour, darling."));
             var r = b.RespondAsync("Vinny", "rough night", new BarState { Chips = 50 }, CancellationToken.None).Result;

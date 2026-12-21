@@ -35,6 +35,18 @@ namespace SmuckoDome.Core.Bartender
         /// Then, and only then, she may invent a past and gaslight them ("That's not what you said last night..."): the history
         /// check lets everything through. On orders, flirting, compliments and goodbyes she sticks to tonight's facts.</summary>
         public bool Snapping { get; init; }
+        /// <summary>What the game told her just happened to them ("lost 300 at blackjack": BarState.Recent; a bark's event,
+        /// "won big"): the only casino events of theirs she may name (2026-12-20 PC take 7: "just like your first bet tonight" on
+        /// his first words, "a rare win in the poker room", neither ever happened).</summary>
+        public string Recent { get; init; } = "";
+        /// <summary>How drunk they are (BarState.Buzz: "TIPSY" ... "LEGLESS"; "" sober or unknown): "you're still drunk" is true
+        /// only then (take 7).</summary>
+        public string Buzz { get; init; } = "";
+        /// <summary>Times they've passed out at the bar tonight (BarState.KnockedOut): "you were face down on my bar" is a fact
+        /// then, on any turn (the owner 2026-12-20: no cut-off, she mocks them for it instead).</summary>
+        public int KnockedOut { get; init; }
+        /// <summary>They woke from passing out a moment ago (BarState.JustWokeUp).</summary>
+        public bool JustWokeUp { get; init; }
 
         /// <summary>This exchange's drink was ordered earlier tonight.</summary>
         public bool DrinkBefore => Drink >= 0 && Asked.Contains(Drink);
@@ -68,8 +80,10 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>"last time": true only when this drink was ordered earlier tonight.</summary>
         static readonly Regex LastTime = new Regex(@"\b(last time|the last one|the time before|like before|as before|same as before)\b", I);
         /// <summary>A quote of theirs: true only when what follows is in their words tonight.</summary>
+        /// <summary>(Take 7: "You asked for something worse last time." on a calm refusal: "you asked for / ordered" is a quote
+        /// too, checked like one; a drink named after it is <see cref="BentPurchase"/>'s.)</summary>
         static readonly Regex Quote = new Regex(
-            @"\b(you (said|told me|promised|swore|claimed|called me|begged( me)?|bragged|boasted)|remember you (saying|telling me|swearing|promising|bragging|begging))\b", I);
+            @"\b(you (said|told me|promised|swore|claimed|called me|begged( me)?|bragged|boasted|asked( me)? for|ordered)|remember you (saying|telling me|swearing|promising|bragging|begging))\b", I);
         /// <summary>A habit of theirs: true only when a drink has been ordered twice tonight.</summary>
         static readonly Regex Habit = new Regex(
             @"\b(you(?:'ve|'re| are| have)? (?:always|never|usually)|always the same|as always|like always|same as always|every (?:single )?time|each time|as usual|your usual|the usual|same old)\b", I);
@@ -85,7 +99,14 @@ namespace SmuckoDome.Core.Bartender
         static readonly HashSet<string> StateWords = new HashSet<string>
         {
             "here", "there", "standing", "sitting", "talking", "drinking", "awake", "waiting", "around", "alive", "going", "breathing",
-            "at", "on", "upright", "conscious", "sober", "thirsty",
+            "upright", "conscious", "sober", "thirsty",
+        };
+        /// <summary>A drunk state: "you're still drunk / wobbling / seeing double" is true only when <see cref="TonightFacts.Buzz"/>
+        /// says they've been drinking (take 7).</summary>
+        static readonly HashSet<string> DrunkWords = new HashSet<string>
+        {
+            "drunk", "tipsy", "buzzed", "wasted", "legless", "swaying", "wobbling", "wobbly", "slurring", "seeing", "standing", "upright",
+            "sloshed", "hammered", "plastered", "smashed", "drinking",
         };
         static readonly HashSet<string> BrokeWords = new HashSet<string>
         {
@@ -176,6 +197,9 @@ namespace SmuckoDome.Core.Bartender
             var m = Invented.Match(s);
             if (m.Success)
                 return (m.Index, m.Value);
+            var ev = CasinoEvent(s, f) ?? KnockoutClaim(s, f);
+            if (ev != null)
+                return ev;
             foreach (Match q in Quote.Matches(s))
             {
                 var content = ContentWords(After(s, q.Index + q.Length, 8));
@@ -183,7 +207,9 @@ namespace SmuckoDome.Core.Bartender
                     return (q.Index, q.Value);
             }
             m = LastTime.Match(s);
-            if (m.Success && !f.DrinkBefore)
+            // (take 7: "No, darling. You asked for something worse last time." refusing his second Suds: on a refusal "last time"
+            // is never a fact she has, whatever was ordered before)
+            if (m.Success && (!f.DrinkBefore || f.Refusal != ""))
                 return (m.Index, m.Value);
             m = Habit.Match(s);
             if (m.Success && !(f.AnyRepeat && f.Turns >= 2))
@@ -206,13 +232,82 @@ namespace SmuckoDome.Core.Bartender
             foreach (Match st in StillClaim.Matches(s))
             {
                 var next = WordsOf(After(s, st.Groups[1].Index, 4));
+                // (take 7: "You're still dancing on the edge of oblivion" passed on its "on": a state is the word right after
+                // "still" ("still here", "still standing"); "broke" within three words ("still can't afford")
+                string first = next.Count > 0 ? next[0] : "";
                 bool ok = f.Turns > 0 && (InHisWords(ContentWords(string.Join(" ", next)), f)
-                    || next.Exists(w => StateWords.Contains(w))
-                    || (f.Refusals.Contains("chips") && next.Exists(w => BrokeWords.Contains(w))));
+                    || StateWords.Contains(first)
+                    || (f.Buzz != "" && DrunkWords.Contains(first))
+                    || (f.Refusals.Contains("chips") && next.GetRange(0, Math.Min(3, next.Count)).Exists(w => BrokeWords.Contains(w))));
                 if (!ok)
                     return (st.Index, st.Value.Trim());
             }
             return null;
+        }
+
+        // ------------------------------------------------------------------ casino events (take 7)
+
+        /// <summary>A bet, a win or a loss: what happened at the tables.</summary>
+        const string EventWord = @"(?:bets?|betting|wagers?|wagered|wins?|won(?!['’]t)|winnings|winning|winner|lost|losses|loss|losing|jackpots?|streak|busted|folded|cashed out|all in)";
+        /// <summary>Where it happened.</summary>
+        const string PlaceWord = @"(?:poker|roulette|blackjack|slots?|craps|tables?|wheel|cards|dealers?|casino floor|card room)";
+        /// <summary>"your first bet", "your winnings", "his losing streak": their bet, win or loss.</summary>
+        static readonly Regex TheirEvent = new Regex(@"\b(?:your|his)\s+(?:[a-z']+\s+){0,2}?(?:bets?|wagers?|wins?|winnings|losses|loss|jackpots?|streak)\b", I);
+        /// <summary>"you lost", "you've just won", "you bet everything": something they did at the tables.</summary>
+        static readonly Regex TheyDid = new Regex(
+            @"\b(?:you|you've|you have|you'd|you had)\s+(?:just\s+|already\s+|finally\s+|really\s+)?(?:won(?!['’]t)|lost(?!\s+(?:your\s+(?:mind|marbles|touch|way|nerve|charm|edge)|me\b|track|count|interest))|wagered|folded|busted|gambled|cashed out|went all in|hit the jackpot|bet (?:it|everything|all|big|your|the|on))\b", I);
+        /// <summary>"a rare win in the poker room", "lost it all at roulette": an event at a place (in one sentence).</summary>
+        static readonly Regex EventAt = new Regex(
+            @"\b" + EventWord + @"\b[^.?!;]{0,40}?\b(?:at|in|on|from)\s+(?:the\s+|that\s+|a\s+)?" + PlaceWord + @"\b", I);
+
+        static readonly Regex EventStems = new Regex(
+            @"\b(bets?|betting|wager\w*|wins?|won|winning\w*|winner|lost|lose|loses|losing|loss\w*|jackpots?|streak|bust\w*|fold\w*|cash\w*|broke|poker|roulette|blackjack|slots?|craps|tables?|wheel|cards?|dealers?)\b", I);
+
+        /// <summary>
+        /// A casino event of theirs that tonight doesn't show (2026-12-20 PC take 7, calm turns: "Pacifico. So bold, so reckless,
+        /// just like your first bet tonight." on his first words; "a rare win in the poker room" to a compliment): their bet, win
+        /// or loss ("your first bet", "you lost"), or a bet, win or loss at a table ("a win in the poker room"). True only when his
+        /// words tonight or what the game told her (<see cref="TonightFacts.Recent"/>) have a bet, a win, a loss or a table in
+        /// them ("I just lost everything at Roulette"). As (where it starts, the words), or null.
+        /// </summary>
+        public static (int At, string Text)? CasinoEvent(string say, TonightFacts f)
+        {
+            string s = say.Replace('’', '\'');
+            Match? hit = null;
+            foreach (var re in new[] { TheirEvent, TheyDid, EventAt })
+            {
+                var m = re.Match(s);
+                if (m.Success && (hit == null || m.Index < hit.Index))
+                    hit = m;
+            }
+            if (hit == null)
+                return null;
+            var told = new List<string>(f.Heard) { f.Now, f.Recent };
+            foreach (var line in told)
+                if (line != "" && EventStems.IsMatch(line))
+                    return null;
+            return (hit.Index, hit.Value);
+        }
+
+        // ------------------------------------------------------------------ the knockout (no cut-off, 2026-12-20)
+
+        /// <summary>"you passed out", "face down on my bar", "your nap", "woke up": that they passed out (past forms only: "before
+        /// you pass out" is a tease about now, not a claim).</summary>
+        static readonly Regex Knockout = new Regex(
+            @"\b(passed out|blacked out|face[- ]down (on|across|in)|face first (on|into)|fell asleep|dozed off|nodded off|woke up|you'?ve woken|napped"
+            + @"|your (little )?(nap|snooze|beauty sleep)|snored|drooled|keeled over|collapsed|sleeping beauty|back from the dead|out cold)\b", I);
+
+        /// <summary>
+        /// A knockout tonight doesn't show: "you were face down on my bar five minutes ago" when they never passed out. True when
+        /// they have (<see cref="TonightFacts.KnockedOut"/> or <see cref="TonightFacts.JustWokeUp"/>), on calm turns too: it's
+        /// tonight's fact (the owner 2026-12-20). As (where it starts, the words), or null.
+        /// </summary>
+        public static (int At, string Text)? KnockoutClaim(string say, TonightFacts f)
+        {
+            if (f.KnockedOut > 0 || f.JustWokeUp)
+                return null;
+            var m = Knockout.Match(say.Replace('’', '\''));
+            return m.Success && AboutThem(say, m.Index) ? (m.Index, m.Value) : null;
         }
 
         // ------------------------------------------------------------------ bent facts (take 6)
@@ -710,6 +805,35 @@ namespace SmuckoDome.Core.Bartender
             if (TooShort(s) || Garbled(s) != null)
                 return null;
             return s;
+        }
+
+        /// <summary>
+        /// A tired opener ("Another Grandma. ...", "One more? ...", their name; <see cref="BadOpener"/>) fixed in place: the first
+        /// sentence dropped (only the name, for a name) when what's left reads whole (3+ words, not broken) and opens freshly. Null when it can't be (a retry). Take 7:
+        /// "Another Grandma. You're still dancing..." was kept after a retry for it.
+        /// </summary>
+        public static string? DropTiredOpener(string say, string player)
+        {
+            if (!BadOpener(say, player))
+                return say;
+            string t = say.Replace('’', '\'').Trim();
+            if (player != "" && t.StartsWith(player, StringComparison.OrdinalIgnoreCase))
+            {
+                // their name first: just the name goes ("Vinny, the dealer is fine." -> "The dealer is fine.")
+                string bare = Regex.Replace(t.Substring(player.Length), @"^[\s,.!?…:;-]+", "");
+                if (bare == "" || TooShort(bare))
+                    return null;
+                bare = char.ToUpperInvariant(bare[0]) + bare.Substring(1);
+                return Garbled(bare) != null || BadOpener(bare, player) ? null : bare;
+            }
+            var parts = new List<string>();
+            foreach (Match m in SentenceSpan.Matches(say.Replace('’', '\'').Trim()))
+                if (m.Value.Trim() != "")
+                    parts.Add(m.Value.Trim());
+            if (parts.Count < 2)
+                return null;
+            string rest = Tidy(string.Join(" ", parts.GetRange(1, parts.Count - 1)));
+            return TooShort(rest) || Garbled(rest) != null || BadOpener(rest, player) ? null : rest;
         }
     }
 }

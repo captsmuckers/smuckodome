@@ -27,10 +27,13 @@ namespace SmuckoDome.Core.Bartender
         public int Retries { get; init; }
         /// <summary>Why each rejected try was retried, in order (the host logs it: 2026-12-20 PC take 4, latency).</summary>
         public List<string> RetryWhy { get; init; } = new List<string>();
+        /// <summary>Each rejected try's text, in the order of <see cref="RetryWhy"/> (2026-12-20 PC take 7: 5 retries for "a
+        /// repeat" and no way to see what repeated; the host logs them).</summary>
+        public List<string> Rejected { get; init; } = new List<string>();
         /// <summary>Slips fixed in place in the kept line, no LLM call (a history claim or another drink cut out, a leaned-on word
         /// dropped, "Poor," mended; 2026-12-20 PC take 5).</summary>
         public List<string> Fixed { get; init; } = new List<string>();
-        /// <summary>Why she refuses ("chips", "cut", "cheat", "queued", "credit"; "" none): the server's scripted refusal set.</summary>
+        /// <summary>Why she refuses ("chips", "cheat", "queued", "credit"; "" none): the server's scripted refusal set.</summary>
         public string Refusal { get; init; } = "";
         /// <summary>"" for an LLM line; otherwise why a scripted line was used ("llm timeout", "prerender tier"...).</summary>
         public string Fallback { get; init; } = "";
@@ -68,6 +71,8 @@ namespace SmuckoDome.Core.Bartender
         readonly GodotRng _rng;
         readonly Dictionary<string, List<HistoryEntry>> _history = new Dictionary<string, List<HistoryEntry>>();
         readonly Dictionary<string, List<string>> _examples = new Dictionary<string, List<string>>();
+        /// <summary>The highest bar level each player's buzz was teased at (<see cref="TeaseBuzz"/>).</summary>
+        readonly Dictionary<string, int> _buzzTeased = new Dictionary<string, int>();
 
         public BartenderBrain(ILlm llm, Persona persona, GodotRng rng)
         {
@@ -103,6 +108,7 @@ namespace SmuckoDome.Core.Bartender
         {
             _history.Remove(player);
             _examples.Remove(player);
+            _buzzTeased.Remove(player);
         }
 
         List<string> Sample(List<string> from, int n)
@@ -190,6 +196,15 @@ namespace SmuckoDome.Core.Bartender
             string hint = AnswerHint(intent, recentOpeners);
             if (checks.Facts.Snapping)
                 hint = (hint == "" ? "" : hint + " ") + SnapHint;
+            // (take 7: at buzz 59, just woken from passing out, "How do I look?" got a line with no hint he'd had a few)
+            // (2026-12-20 owner: no cut-off; wasted, legless or just woken she mocks them, and insults a boozy order after a nap)
+            bool tease = TeaseBuzz(player, state, plan);
+            if (checks.WakeOrder)
+                hint = (hint == "" ? "" : hint + " ") + WakeHint;
+            else if (MockTurn(state))
+                hint = (hint == "" ? "" : hint + " ") + MockHint(state);
+            else if (tease)
+                hint = (hint == "" ? "" : hint + " ") + BuzzHint(state.Buzz);
             string user = Prompts.LineUser(player, state, masked, LineHistoryTurns, text, Does(plan, state, text), tab, hint,
                 FactsText(checks.Facts, state, tab, intent, masked, checks.Allowed), showLast);
             var pool = RepeatPool(player);
@@ -208,6 +223,7 @@ namespace SmuckoDome.Core.Bartender
             double ttft = 0, ttftMax = 0, lineS = 0;
             int retries = 0, calls = 0;
             var retryWhy = new List<string>();
+            var rejected = new List<string>();
             string say = "", mood = "", note = "", keep = "", keepMood = "";
             var fixedNow = new List<string>();
             var keepFixed = new List<string>();
@@ -254,6 +270,7 @@ namespace SmuckoDome.Core.Bartender
                     break;
                 retries = attempt + 1;
                 retryWhy.Add(why);
+                rejected.Add(candidate);
                 // fresh examples only when she copied a liked line: any other change to the system prompt throws away
                 // llama-server's cached prefix and the retry pays for the whole prompt again (take 4 latency)
                 if (why == RepeatWhy)
@@ -272,7 +289,7 @@ namespace SmuckoDome.Core.Bartender
                 else
                 {
                     // every try copied her own recent lines: a scripted line for the action instead
-                    var set = ScriptedSet(plan.Action, plan.Refusal, insult, checks.Leaving);
+                    var set = ScriptedSet(plan.Action, plan.Refusal, insult, checks.Leaving, DrunkSet(plan, state));
                     mood = _p.Scripted.TryGetValue(set, out var ls) ? ls.Mood : "";
                     // (take 6: a scripted line that claims a past only on a snapping turn, like the LLM's)
                     say = PickScripted(set, own, checks.ForMood(mood, action, text, _p.Moods).Facts);
@@ -297,7 +314,7 @@ namespace SmuckoDome.Core.Bartender
             bool comic = false;
             if ((mood == "annoyed" || mood == "eyeroll") && !Provoked(text) && action != "refuse" && History(player).Count >= 2 && !SnappedLately(player))
                 comic = _rng.Randf() < ComicTurn;
-            mood = MoodFor(mood, action, text, _p.Moods, comic);
+            mood = MoodFor(mood, action, text, _p.Moods, comic, checks.WakeOrder);
             timings["llm_say_ttft_s"] = Math.Round(ttft, 3);
             timings["llm_say_ttft_max_s"] = Math.Round(ttftMax, 3);
             timings["llm_say_total_s"] = Math.Round(lineS, 3);
@@ -308,7 +325,7 @@ namespace SmuckoDome.Core.Bartender
             return new BrainReply
             {
                 Say = say, Mood = mood, Action = action, Drink = drink >= 0 ? SmuckoDome.Core.Casino.BarRules.Drinks[drink].Id : "",
-                Refusal = plan.Refusal, Retries = retries, RetryWhy = retryWhy, Fixed = fixedNow, Fallback = fallback, Timings = timings,
+                Refusal = plan.Refusal, Retries = retries, RetryWhy = retryWhy, Rejected = rejected, Fixed = fixedNow, Fallback = fallback, Timings = timings,
             };
         }
 
@@ -426,18 +443,21 @@ namespace SmuckoDome.Core.Bartender
             /// <summary>Their words now and the customer's name (the uncommon-word repeat check, take 6).</summary>
             public string Heard { get; init; } = "";
             public string Player { get; init; } = "";
+            /// <summary>A boozy order just after passing out (<see cref="WakeOrder"/>): she insults them, annoyed or eye-rolling,
+            /// and it counts as a snap (she may gaslight).</summary>
+            public bool WakeOrder { get; init; }
 
             /// <summary>These checks for a line in <paramref name="mood"/>: <see cref="TonightFacts.Snapping"/> stays only when the
             /// server's mood rule makes the line annoyed (2026-12-20 owner: gaslighting only when she snaps).</summary>
             public LineChecks ForMood(string mood, string action, string text, IReadOnlyList<string> moods)
             {
-                bool snap = Facts.Snapping && MoodFor(mood, action, text, moods) == "annoyed";
+                bool snap = Facts.Snapping && (WakeOrder || MoodFor(mood, action, text, moods) == "annoyed");
                 if (snap == Facts.Snapping)
                     return this;
                 return new LineChecks
                 {
                     Facts = Facts with { Snapping = snap }, Allowed = Allowed, Intent = Intent, Leaving = Leaving, Pours = Pours,
-                    Comebacks = Comebacks, PourLines = PourLines, Heard = Heard, Player = Player,
+                    Comebacks = Comebacks, PourLines = PourLines, Heard = Heard, Player = Player, WakeOrder = WakeOrder,
                 };
             }
         }
@@ -449,14 +469,14 @@ namespace SmuckoDome.Core.Bartender
             var hist = History(player);
             return new LineChecks
             {
-                Facts = FactsOf(hist, text, plan),
+                Facts = FactsOf(hist, text, plan, state),
                 Allowed = AllowedDrinks(plan, text, state ?? new BarState(), AsksAboutOrder(text)),
                 Intent = intent,
                 Pours = plan.Action == "pour" || plan.Action == "slide_drink",
                 Leaving = ScriptedBartender.SaysBye(text),
                 Comebacks = SaidWhere(hist, e => ScriptedBartender.Insults(e.Heard) && e.Action != "pour" && e.Action != "slide_drink", 3),
                 PourLines = SaidWhere(hist, e => (e.Action == "pour" || e.Action == "slide_drink") && e.Refusal == "", 2),
-                Heard = text, Player = player,
+                Heard = text, Player = player, WakeOrder = WakeOrder(plan, state),
             };
         }
 
@@ -496,6 +516,14 @@ namespace SmuckoDome.Core.Bartender
             // (a claim that can't be cut is retried: dropping its "still" would hide it, not fix it)
             if (LineText.HistoryClaim(s, c.Facts) != null)
                 return s;
+            // (take 7: "Another Grandma. You're ..." on a refusal: the tired opener's sentence dropped, not retried; a pour only
+            // when the drink is still named after it)
+            if (LineText.DropTiredOpener(s, c.Player) is string fresh0 && fresh0 != s
+                && (!c.Pours || SmuckoDome.Core.Casino.BarMenu.NamedIn(fresh0).Exists(d => c.Allowed.Contains(d))))
+            {
+                s = fresh0;
+                fixes?.Add("opener: tired");
+            }
             for (int k = 0; k < 3; k++)
             {
                 var other = LineText.OtherDrink(s, c.Allowed);
@@ -593,7 +621,9 @@ namespace SmuckoDome.Core.Bartender
         }
 
         /// <summary>Tonight's facts from the history (before this exchange) and this exchange's plan.</summary>
-        public static TonightFacts FactsOf(IReadOnlyList<HistoryEntry> h, string text, OrderPlan plan)
+        /// <param name="state">The bar state, when known: what the game told her just happened (<see cref="BarState.Recent"/>) and
+        /// how drunk they are (take 7).</param>
+        public static TonightFacts FactsOf(IReadOnlyList<HistoryEntry> h, string text, OrderPlan plan, BarState? state = null)
         {
             var heard = new List<string>();
             var asked = new List<int>();
@@ -617,7 +647,9 @@ namespace SmuckoDome.Core.Bartender
             return new TonightFacts
             {
                 Turns = h.Count, Heard = heard, Now = text, Asked = asked, Refusals = refusals, LeftBefore = left, Served = served,
-                Drink = order ? plan.Drink : -1, Refusal = plan.Refusal, Snapping = SnapTurn(text),
+                Drink = order ? plan.Drink : -1, Refusal = plan.Refusal, Snapping = SnapTurn(text) || WakeOrder(plan, state),
+                Recent = state?.Recent ?? "", Buzz = BuzzLevel(state?.Buzz ?? "") >= 1 ? state!.Buzz : "",
+                KnockedOut = state?.KnockedOut ?? 0, JustWokeUp = state?.JustWokeUp ?? false,
             };
         }
 
@@ -646,6 +678,8 @@ namespace SmuckoDome.Core.Bartender
             }
             if (s.Tab > 0 && !tab)
                 bits.Add("spent " + s.Tab + " chips here, all paid");
+            if (s.JustWokeUp || s.KnockedOut > 0)
+                bits.Add(KnockoutFact(s));
             if (f.DrinkBefore && (allowed == null || allowed.Contains(f.Drink)))
                 bits.Add("ordered " + SmuckoDome.Core.Casino.BarMenu.Spoken(f.Drink) + " earlier tonight too");
             string t = "Tonight: " + string.Join("; ", bits) + ".";
@@ -700,6 +734,97 @@ namespace SmuckoDome.Core.Bartender
         /// snaps when it is also annoyed (<see cref="LineChecks.ForMood"/>); only then may she gaslight.</summary>
         public static bool SnapTurn(string text) =>
             ScriptedBartender.Insults(text) || ScriptedBartender.AsksCredit(text) || ScriptedBartender.Pushy(text);
+
+        /// <summary>The chance her line is told to tease their buzz when they've been drinking and the level hasn't gone up since
+        /// she last did (take 7: "sometimes, not every line"). A level higher than the last one teased always gets it.</summary>
+        public const double BuzzTease = 0.4;
+
+        /// <summary>A bar level by name (BarRules.LevelNames: 0 "SOBER" ... 4 "LEGLESS"; 0 for "" or unknown).</summary>
+        public static int BuzzLevel(string buzz) =>
+            Math.Max(0, Array.IndexOf(SmuckoDome.Core.Casino.BarRules.LevelNames, (buzz ?? "").Trim().ToUpperInvariant()));
+
+        /// <summary>
+        /// Her line teases their state this time (2026-12-20 PC take 7: at buzz 59, "How do I look right now? Be honest." got "You
+        /// look like a man who's just won a bet he didn't know he was in."): only when BarState.Buzz is TIPSY or worse; always when
+        /// the level is higher than the last one teased (just got tipsy, just woke from passing out), else now and then
+        /// (<see cref="BuzzTease"/>). Never when sober (sobering up resets it). Wasted, legless or just woken, <see cref="MockHint"/>
+        /// takes its place.
+        /// </summary>
+        public bool TeaseBuzz(string player, BarState s, OrderPlan plan)
+        {
+            int lv = BuzzLevel(s.Buzz);
+            if (lv < 1)
+            {
+                _buzzTeased.Remove(player);
+                return false;
+            }
+            _buzzTeased.TryGetValue(player, out int last);
+            if (lv > last)
+            {
+                _buzzTeased[player] = lv;
+                return true;
+            }
+            if (lv < last)
+                _buzzTeased[player] = lv;   // (sobering: the next level up is news again)
+            return _rng.Randf() < BuzzTease;
+        }
+
+        /// <summary>The buzz hint for the line call (take 7).</summary>
+        public static string BuzzHint(string buzz) =>
+            "They've been drinking (" + buzz.Trim().ToLowerInvariant() + "): let your line tease them about the state they're in, lightly"
+            + " and in passing, as part of your answer.";
+
+        // ------------------------------------------------------------------ no cut-off: mockery (the owner 2026-12-20)
+        // She keeps serving however drunk they get. Wasted or legless (or just woken from passing out) her line mocks them for
+        // it; a boozy order after the nap gets an insult (a snap: annoyed or an eye roll, gaslighting allowed). The knockout is
+        // tonight's fact (BarState.KnockedOut / JustWokeUp), so she may bring it up on any turn.
+
+        /// <summary>Wasted or legless (BarRules level 3+), or just woken from passing out: her line mocks how drunk they got.</summary>
+        public static bool MockTurn(BarState? s) => s != null && (BuzzLevel(s.Buzz) >= 3 || s.JustWokeUp);
+
+        /// <summary>A boozy drink served to them after they passed out tonight, while they're still drinking (just woken, or
+        /// tipsy or worse): she pours it and insults them for it. Water, coffee and pickle juice don't count.</summary>
+        public static bool WakeOrder(OrderPlan plan, BarState? s)
+        {
+            if (s == null || (s.KnockedOut <= 0 && !s.JustWokeUp))
+                return false;
+            if (!(s.JustWokeUp || BuzzLevel(s.Buzz) >= 1))
+                return false;
+            bool pours = (plan.Action == "pour" || plan.Action == "slide_drink") && plan.Refusal == "";
+            return pours && plan.Drink >= 0 && SmuckoDome.Core.Casino.BarRules.Drinks[plan.Drink].Buzz != 0.0;
+        }
+
+        /// <summary>The scripted set for a mocked pour, or "": "pour_woke" (a <see cref="WakeOrder"/>), "pour_drunk" (a
+        /// <see cref="MockTurn"/>). <see cref="ScriptedSet"/> uses it only when the persona has the set.</summary>
+        public static string DrunkSet(OrderPlan plan, BarState? s)
+        {
+            if (WakeOrder(plan, s))
+                return "pour_woke";
+            bool pours = (plan.Action == "pour" || plan.Action == "slide_drink") && plan.Refusal == "";
+            return pours && MockTurn(s) ? "pour_drunk" : "";
+        }
+
+        /// <summary>The knockout as the line call's facts say it.</summary>
+        public static string KnockoutFact(BarState s)
+        {
+            int n = Math.Max(1, s.KnockedOut);
+            string times = n == 1 ? "once" : n == 2 ? "twice" : n + " times";
+            return "passed out face down on your bar " + times + " tonight" + (s.JustWokeUp ? ", and just woke up" : "");
+        }
+
+        /// <summary>The mockery hint (wasted, legless or just woken), in place of the buzz hint.</summary>
+        public static string MockHint(BarState s)
+        {
+            string state = s.JustWokeUp ? "just woke up after passing out on your bar"
+                : BuzzLevel(s.Buzz) >= 4 ? "legless, about to pass out" : "wasted";
+            return "They're " + state + ": tease or insult them for how drunk they got, as part of your answer."
+                + " You still serve them: you never cut anyone off.";
+        }
+
+        /// <summary>A boozy order right after passing out (<see cref="WakeOrder"/>): pour it, with an insult.</summary>
+        public const string WakeHint =
+            "They passed out on your bar and now want more booze: pour it, but insult them for it, cold and cutting."
+            + " Their nap is a real fact tonight: use it.";
 
         /// <summary>The gaslighting shape the snap hint shows (owner, 2026-12-20).</summary>
         public const string GaslightShape = "That's not what you said last night...";
@@ -778,10 +903,12 @@ namespace SmuckoDome.Core.Bartender
 
         /// <summary>The scripted set for an action: "refuse_chips" etc. when the persona has one, "insult" for an insult that
         /// pours nothing, else the action's.</summary>
-        public string ScriptedSet(string action, string refusal, bool insult = false, bool goodbye = false)
+        public string ScriptedSet(string action, string refusal, bool insult = false, bool goodbye = false, string drunk = "")
         {
             if (goodbye && _p.Scripted.ContainsKey("none"))
                 return "none";   // (take 5: the scripted goodbye is the last resort for a goodbye)
+            if (drunk != "" && _p.Scripted.ContainsKey(drunk))
+                return drunk;   // (no cut-off: a pour while wasted, legless or just woken gets mocked)
             if (action == "refuse" && refusal != "" && _p.Scripted.ContainsKey("refuse_" + refusal))
                 return "refuse_" + refusal;
             if (insult && action != "pour" && action != "slide_drink" && action != "refuse" && _p.Scripted.ContainsKey("insult"))
@@ -813,7 +940,7 @@ namespace SmuckoDome.Core.Bartender
         }
 
         /// <summary>What one exchange does, decided before her line: the action, the drink (named in her line; ordered only
-        /// when the action pours) and why she refuses ("chips", "cut", "cheat", "queued", "credit"; "" none).</summary>
+        /// when the action pours) and why she refuses ("chips", "cheat", "queued", "credit"; "" none).</summary>
         /// <param name="Asked">How they asked for a drink they didn't name ("something sad"; "" when they named it or no
         /// drink), so her line answers their words, not the menu (2026-12-20 PC take 4: "make me something sad" got "You
         /// can't afford Moon Milk.", as if he'd ordered Moon Milk again).</param>
@@ -848,7 +975,7 @@ namespace SmuckoDome.Core.Bartender
             string asked = AskedFor(text, d);
             if (a == "pour" || a == "slide_drink")
             {
-                string why = SmuckoDome.Core.Casino.BarRules.Refusal(d, s.Chips, s.CutOff, s.Cheat, s.Waiting);
+                string why = SmuckoDome.Core.Casino.BarRules.Refusal(d, s.Chips, s.Cheat, s.Waiting);
                 return why == "" ? new OrderPlan(a, d, "", asked) : new OrderPlan("refuse", d, why, asked);
             }
             if (a == "refuse")
@@ -856,7 +983,7 @@ namespace SmuckoDome.Core.Bartender
                 // (begging for credit is refused as that, whatever they can pay: 2026-12-20 PC take 3, "put this one on my tab"
                 // was refused for chips, and her line mixed the price, the tab and debts: "Chips don't owe debts")
                 string why = ScriptedBartender.AsksCredit(text) ? "credit"
-                    : d >= 0 ? SmuckoDome.Core.Casino.BarRules.Refusal(d, s.Chips, s.CutOff, s.Cheat, s.Waiting) : "";
+                    : d >= 0 ? SmuckoDome.Core.Casino.BarRules.Refusal(d, s.Chips, s.Cheat, s.Waiting) : "";
                 if (why == "" && s.Chips == 0)
                     why = "chips";
                 return new OrderPlan(a, d, why, asked);
@@ -902,7 +1029,6 @@ namespace SmuckoDome.Core.Bartender
                             return (name != "" && s.Chips >= 0
                                 ? "you refuse: they can't afford " + name + " (" + price + " chips; they have " + s.Chips + ")."
                                 : "you refuse: they have no chips.") + tone;
-                        case "cut": return "you refuse: you've cut them off the booze for now. Water is free." + tone;
                         case "cheat": return "you refuse: no Grandma for cheats.";
                         case "queued": return "you tell them to wait: their last order is still coming, and you take one waiting order"
                             + " each on top of the one you're making." + tone;
@@ -936,13 +1062,17 @@ namespace SmuckoDome.Core.Bartender
         /// at a polite first order). Sultry is her default. She snaps (annoyed) only when provoked: insults or begging for
         /// credit -> annoyed; haggling or pushing -> eyeroll at least. Unprovoked, an annoyed / eyeroll line becomes sultry,
         /// unless <paramref name="comicTurn"/> keeps it (the brain rolls that now and then); an off-menu ask or a goodbye
-        /// gets at most an eye roll; a bored order or flirt is sultry.
+        /// gets at most an eye roll; a bored order or flirt is sultry. A <paramref name="wakeOrder"/> (more booze right after
+        /// passing out) is annoyed or an eye roll, whatever the line said.
         /// </summary>
-        public static string MoodFor(string mood, string action, string text, IReadOnlyList<string> moods, bool comicTurn = false)
+        public static string MoodFor(string mood, string action, string text, IReadOnlyList<string> moods, bool comicTurn = false, bool wakeOrder = false)
         {
             bool snap = mood == "annoyed" || mood == "eyeroll";
             string want = mood;
-            if (ScriptedBartender.Insults(text) || ScriptedBartender.AsksCredit(text))
+            if (wakeOrder)
+                // (the owner 2026-12-20: more booze straight after passing out gets an insult, annoyed or an eye roll)
+                want = snap ? mood : "eyeroll";
+            else if (ScriptedBartender.Insults(text) || ScriptedBartender.AsksCredit(text))
                 want = snap ? mood : "annoyed";
             else if (ScriptedBartender.Haggles(text) || ScriptedBartender.Pushy(text))
                 want = snap ? mood : "eyeroll";

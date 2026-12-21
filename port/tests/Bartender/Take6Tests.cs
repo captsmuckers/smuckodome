@@ -112,7 +112,7 @@ namespace SmuckoDome.Core.Tests.Bartender
         // ------------------------------------------------------------------ 1b. scripted lines: history only when she snaps
 
         /// <summary>The scripted sets used when she snaps (annoyed: insult, credit ask). Every other set is said on calm turns.</summary>
-        static readonly string[] SnapSets = { "insult", "refuse_credit" };
+        static readonly string[] SnapSets = { "insult", "refuse_credit", "pour_woke" };   // (pour_woke: more booze after a nap, 2026-12-20)
 
         [Test]
         public void ScriptedHistoryLinesLiveOnlyInSnapSets()
