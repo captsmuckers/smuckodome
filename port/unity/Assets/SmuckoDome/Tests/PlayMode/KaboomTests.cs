@@ -111,6 +111,11 @@ namespace SmuckoDome.Tests.PlayMode
                 var m = (KartRaceMode)srv.Session.Mode!;
                 long jumps = 0;
                 var over = new HashSet<int>();
+                var sc = m.T!.Shortcuts[0];
+                var fork = m.T.Wp[sc.From];
+                var seen = new HashSet<(int, int)>();
+                var open = new int[m.RaceLaps + 1];   // (karts, by lap, that reach the causeway while it's dry long enough to cross)
+                var when = new List<string>();
                 for (int tick = 0; !m.LabDone && tick < 330 * 60; tick++)
                 {
                     srv.Session.Tick();
@@ -120,6 +125,12 @@ namespace SmuckoDome.Tests.PlayMode
                         bool ch = Math.Abs(p.X - VolcanoTrack.RampX) < 8.0 && p.Z > VolcanoTrack.RampZ1 + 1.0 && p.Z < VolcanoTrack.RampZ1 + 1.0 + VolcanoTrack.Channel && p.Y > -0.2;
                         if (ch && over.Add(r.R.Pid)) jumps++;
                         else if (!ch) over.Remove(r.R.Pid);
+                        if (r.R.Laps < m.RaceLaps && Vec2.Distance(new Vec2(p.X, p.Z), fork) < 9f && seen.Add((r.R.Pid, r.R.Laps)))
+                        {
+                            bool dry = !m.Race!.ShortcutShut(0, m.Race.RaceT, m.Race.RaceT + 5.5);
+                            if (dry) open[r.R.Laps]++;
+                            when.Add(GdFormat.F("lap %d t=%.0f %s", (long)(r.R.Laps + 1), m.Race.RaceT, dry ? "dry" : "shut"));
+                        }
                     }
                     if (srv.Session.State == "results" && !m.LabDone)
                         break;
@@ -141,6 +152,8 @@ namespace SmuckoDome.Tests.PlayMode
                 foreach (double x in all) avg += x / Math.Max(1, all.Count);
                 Debug.Log(GdFormat.F("PCLAB kaboom: %d laps, avg %.1f s, %d hits (%.2f a lap), %d fell, %d off-track, %d unstuck, %d jumps: ", laps, avg, hits, (double)hits / Math.Max(1, laps),
                     L(lm, "fell"), L(lm, "offtrack"), L(lm, "unstuck"), jumps) + GdJson.Stringify(lm));
+                when.Sort(StringComparer.Ordinal);
+                Debug.Log("PCLAB kaboom causeway: taken " + L(lm, "sc_causeway") + ", " + string.Join(", ", when));
                 Assert.IsTrue(m.LabDone, "the race ended");
                 Assert.AreEqual(L(lm, "racers"), L(lm, "finished"), "everyone home: " + GdJson.Stringify(lm));
                 Assert.Greater(laps, 20L);
@@ -148,6 +161,8 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.LessOrEqual(hits, laps / 2, "under a hit in two laps");
                 Assert.LessOrEqual(L(lm, "fell"), laps / 8, "falls");
                 Assert.LessOrEqual(L(lm, "unstuck"), 2L, "stuck");
+                Assert.GreaterOrEqual(Math.Max(open[0], Math.Max(open[1], open[2])), 6, "a lap with the causeway dry for the pack: " + string.Join(", ", when));
+                Assert.Greater(L(lm, "sc_causeway"), 0L, "and some take it");
             }
             finally { Done(); }
         }

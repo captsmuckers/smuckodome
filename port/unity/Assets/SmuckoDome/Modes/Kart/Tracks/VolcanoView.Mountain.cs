@@ -106,6 +106,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _ash = Rocky(new Color(0.62f, 0.57f, 0.56f), "kaboom_ash");
             _stone = Rocky(new Color(0.8f, 0.68f, 0.56f), "kaboom_causeway");
             _lava = Flowing("kaboom_lava_run", 2.2f, 0.45f, 1.5f, 1.1f, 2.4f);
+            _lava.SetFloat("_Near", 2.2f);
         }
 
         /// <summary>The solid half (every peer): the cavern's wall, the tunnels' sides, the mountain's foot; nothing else

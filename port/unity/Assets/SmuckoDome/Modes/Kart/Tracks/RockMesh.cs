@@ -152,6 +152,20 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
         }
 
+        /// <summary>A small round thing (a head), added to this mesh.</summary>
+        public void Blob(Vector3 c, float r)
+        {
+            const int Nu = 7, Nv = 5;
+            Vector3 N(int i, int j)
+            {
+                float th = Mathf.PI * j / Nv, ph = Mathf.PI * 2f * (i % Nu) / Nu;
+                return new Vector3(Mathf.Sin(th) * Mathf.Cos(ph), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(ph));
+            }
+            for (int j = 0; j < Nv; j++)
+                for (int i = 0; i < Nu; i++)
+                    Quad(c + N(i, j) * r, c + N(i + 1, j) * r, c + N(i + 1, j + 1) * r, c + N(i, j + 1) * r, N(i, j) + N(i + 1, j + 1), 1f);
+        }
+
         /// <summary>A lumpy ball, radius 1 at the origin (a boulder, a bomb, a puff of smoke): lump 0 = round.</summary>
         public static Mesh Ball(int seed, float lump, bool smooth, int nu = 9, int nv = 6)
         {
