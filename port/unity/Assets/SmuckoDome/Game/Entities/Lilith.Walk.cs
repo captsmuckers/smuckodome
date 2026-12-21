@@ -53,6 +53,8 @@ namespace SmuckoDome.Game.Entities
             public Vector3? ReleaseAt;
             /// <summary>The drink's slide at the release (world m/s).</summary>
             public Vector3 ReleaseVel;
+            /// <summary>A shaken drink (Core BarRules.Shaken): the Boston shaker instead of the bottle at the back bar.</summary>
+            public bool Shake;
         }
 
         /// <summary>The serve on this client: her clock when it started, and its end (labs).</summary>
@@ -117,6 +119,9 @@ namespace SmuckoDome.Game.Entities
             _goals.Clear();
             _stepStarted = false;
             EndWalk(false);
+            // (an order cuts a chore short: a rag in her hand goes back on its spot; the serve's own clock can't wait for it)
+            if (_ragRest != null && !_ragRest.activeSelf)
+                _ragRest.SetActive(true);
             Prop(null, false);
             Prop(null, true);
             float t0 = _t - Mathf.Max(0f, s.Elapsed);
@@ -133,6 +138,20 @@ namespace SmuckoDome.Game.Entities
                     Add("act", "pull_beer", w, default, default, tWork);
                     At(tWork - 0.05f, () => { Prop(null, true); Prop(hold, false); });
                     break;
+                case "shelf" when s.Shake && Has("Flair_Shaker_02"):
+                {
+                    // a shaken drink (2026-12-20): the shaker from the back bar into her right hand, a slow shake (most of the
+                    // window: Core gives shaken drinks ShakeWork, else it's a brief one), poured into the glass in her left
+                    // hand, the shaker back under the bar, the glass on to the buyer
+                    float pick = Mathf.Min(1.6f, w * 0.2f), shake = w * 0.62f;
+                    Add("act", "pick_bottle", pick, default, default, tGo + pick);
+                    At(tGo + pick * 0.45f, () => Prop("bar/shaker", false));
+                    Add("act", "shake_drink", shake, default, default, tGo + pick + shake);
+                    At(tGo + pick + shake * 0.5f, () => Prop(hold, true));   // (the glass to pour into)
+                    Add("act", "pour", w - pick - shake, default, default, tWork);
+                    At(tWork - 0.05f, () => { Prop(null, false); Prop(null, true); Prop(hold, false); });
+                    break;
+                }
                 case "shelf":
                     if (pour == "")
                     {
@@ -229,7 +248,8 @@ namespace SmuckoDome.Game.Entities
         {
             if (!_pts.TryGetValue("home", out var home))
                 return;
-            int k = _rng.Next(3);
+            _goals.RemoveAll(g => g.Hold);
+            int k = _rng.Next(RagReady() ? 5 : 3);   // (with the rag installed, two more: wipe the counter, dry or polish a glass)
             bool To(string pt)
             {
                 if (!_pts.TryGetValue(pt, out var at))
@@ -258,6 +278,26 @@ namespace SmuckoDome.Game.Entities
                     if (To("taps"))
                         ActPlace("pick_glass", 2.4f, 0.55f, false, "bar/glass");   // (set out on the counter by her hand)
                     break;
+                case 3:
+                    // wipe the counter: the rag off the counter into her right hand, the wipe, the rag back where it was
+                    if (!To("wipe"))
+                        break;
+                    TakeRag();
+                    Act("wipe_counter", 9f, 1f, null);
+                    PutRag();
+                    break;
+                case 4:
+                    // a glass from the rack, dried or polished with the rag at the counter, then set out
+                    if (!To("glasses"))
+                        break;
+                    Act("pick_glass", 2.8f, 0.45f, () => Prop("bar/glass", true));
+                    if (!To("wipe"))
+                        break;
+                    TakeRag();
+                    Act(_rng.Next(2) == 0 ? "dry_glass" : "polish_glass", 9f, 1f, null);
+                    PutRag();
+                    ActPlace("pick_glass", 2.4f, 0.55f, true, "bar/glass");
+                    break;
                 default:
                     if (!To("taps"))
                         break;
@@ -282,11 +322,55 @@ namespace SmuckoDome.Game.Entities
             });
         }
 
+        // ------------------------------------------------------------------ her rag (2026-12-20; ThirdPartySetup.Bartender.cs)
+
+        /// <summary>The rag where it rests on the counter (a model, this client), and that spot (world, its bottom).</summary>
+        GameObject? _ragRest;
+        Vector3 _ragSpot;
+
+        /// <summary>The rag lying on the counter by the wipe point (made the first time; false without the rag pack).</summary>
+        bool RagReady()
+        {
+            if (_ragRest != null)
+                return true;
+            if (!_pts.TryGetValue("wipe", out var w) || transform.parent == null)
+                return false;
+            _ragSpot = w.position + Flat(w.forward).normalized * 0.42f + Vector3.up * 1.1f + w.right * 0.3f;
+            var par = transform.parent;
+            var rot = Quaternion.LookRotation(Flat(w.forward), Vector3.up);
+            _ragRest = Models.Place(par, "bar/rag", par.InverseTransformPoint(_ragSpot), Quaternion.Inverse(par.rotation) * rot, new Vector3(0f, PropHeight("bar/rag"), 0f), false);
+            if (_ragRest != null)
+                _ragRest.name = "lilith_rag";
+            return _ragRest != null;
+        }
+
+        /// <summary>She picks the rag up off the counter: her hand reaches it, at contact it leaves the counter for her hand.</summary>
+        void TakeRag()
+        {
+            Act("pick_up", 1.8f, 0.2f, () => SetDown(false, _ragSpot, _t, _t + 0.7f, _t + 1.3f, () =>
+            {
+                if (_ragRest != null)
+                    _ragRest.SetActive(false);
+                Prop("bar/rag", false);
+            }));
+        }
+
+        /// <summary>She puts the rag back where it lies: her hand lowers it there, at contact it's on the counter again.</summary>
+        void PutRag()
+        {
+            Act("pick_up", 1.8f, 0.2f, () => SetDown(false, _ragSpot, _t, _t + 0.7f, _t + 1.3f, () =>
+            {
+                Prop(null, false);
+                if (_ragRest != null)
+                    _ragRest.SetActive(true);
+            }));
+        }
+
         /// <summary>Where she sets a thing down on the counter in front of her (world, its bottom on the bar top, 1.1 m).</summary>
         Vector3 CounterSpot(bool left) => transform.position + Flat(transform.forward).normalized * 0.42f + Vector3.up * 1.1f + transform.right * (left ? -0.12f : 0.12f);
 
         /// <summary>An untimed action with something happening part-way (at frac of it).</summary>
-        void Act(string act, float dur, float frac, Action mid)
+        void Act(string act, float dur, float frac, Action? mid)
             => _steps.Add(new WorkStep { Kind = "act", Arg = act, Dur = dur, Mid = mid, MidAt = frac });
 
         /// <summary>What she set down on the counter (visual, this client): it stays a while, the oldest go first.</summary>
@@ -755,7 +839,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary>A bottle tips with her hand while she pours (the work clip); every other held thing (glasses, cups, cans,
         /// beers, a bottle carried) stays upright.</summary>
         public static bool FollowsHand(string model, string clip) =>
-            (model == "bar/bottle" || model == "bar/beer_bottle" || model == "lab_bottle") && clip == "Bartending";
+            model == "bar/rag" || model == "bar/shaker"   // (a rag or the shaker goes wherever her hand takes it)
+            || ((model == "bar/bottle" || model == "bar/beer_bottle" || model == "lab_bottle") && (clip == "Bartending" || clip.StartsWith("Serve_Pour", StringComparison.Ordinal)));
 
         /// <summary>How much each grip follows her hand (0: upright exactly; 1: the hand-led pour), eased.</summary>
         float _followR, _followL;
@@ -831,6 +916,8 @@ namespace SmuckoDome.Game.Entities
             "bar/shot" => 0.07f,
             "bar/whisky" => 0.09f,
             "bar/cocktail" => 0.17f,
+            "bar/rag" => 0.03f,
+            "bar/shaker" => 0.27f,
             "bar/cup" => 0.11f,
             "bar/mug" => 0.16f,
             _ => 0.15f,

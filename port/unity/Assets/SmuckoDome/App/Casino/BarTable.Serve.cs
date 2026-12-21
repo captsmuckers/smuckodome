@@ -484,6 +484,7 @@ namespace SmuckoDome.App.Lobby
                 Go = (float)mk.Legs.Go, Work = (float)mk.Legs.Work, Carry = (float)mk.Legs.Carry, Slide = (float)mk.Legs.Slide,
                 Release = (float)mk.Legs.Release, Elapsed = (float)elapsed, HomeWait = (float)HomeWait,
                 Hold = HoldModel(mk.Drink), Pour = PourModel(mk.Drink), ReleaseAt = ReleaseBottom(mk), ReleaseVel = new Vec3(0, 0, mk.Dir * (float)SlideSpeed).ToUnity(),
+                Shake = B.Shaken(mk.Drink),
             });
         }
 

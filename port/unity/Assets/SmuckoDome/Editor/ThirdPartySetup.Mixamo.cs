@@ -48,12 +48,19 @@ namespace SmuckoDome.Editor
             ("Sitting_Idle02", 6.0f, 14.0f),
         };
 
+        /// <summary>The bartender packs (ThirdPartySetup.Fetch): The Mighty Cat's bartender, ActorCore's motions, Kevin
+        /// Iglesias' female idle.</summary>
+        const string MightyCatDir = Root + "/MightyCat", ActorCoreDir = Root + "/ActorCore", KevinHumanDir = Root + "/KevinIglesiasHuman";
+
+        /// <summary>Their looping takes (idles, the counter lean, listening); every other take is a one-shot.</summary>
+        public static readonly string[] BarLoops = { "Counter_Idle", "Idle", "Interact_Lean_Listen_01", "Interact_Lean_Listen_02", "Lean_On_Counter", "BarChatLean", "HumanF_Idle01" };
+
         [MenuItem("SmuckoDome/Lilith animations")]
         public static void Animations() => Mixamo();
 
         static void Mixamo()
         {
-            var dirs = new[] { MixamoDir, RokokoDir }.Where(AssetDatabase.IsValidFolder).ToArray();
+            var dirs = new[] { MixamoDir, RokokoDir, MightyCatDir, ActorCoreDir, KevinHumanDir }.Where(AssetDatabase.IsValidFolder).ToArray();
             if (!AssetDatabase.IsValidFolder(MixamoDir))
             {
                 Debug.Log("ThirdPartySetup: no Mixamo clips; the bartender keeps the procedural idle");
@@ -65,6 +72,12 @@ namespace SmuckoDome.Editor
                 var p = AssetDatabase.GUIDToAssetPath(g);
                 var file = Path.GetFileNameWithoutExtension(p);
                 string name = file.Contains("@") ? file.Substring(file.IndexOf('@') + 1) : file;
+                if (file.StartsWith("HumanF@", StringComparison.Ordinal))
+                    name = "HumanF_" + name;   // (Kevin Iglesias' female idle)
+                if (name.StartsWith("AS_Bartender_", StringComparison.Ordinal))
+                    name = name.Substring("AS_Bartender_".Length);   // (The Mighty Cat's: Pour_Drink_01, Clean_Wipe_Counter_01...)
+                // (the bartender packs' and ActorCore's takes: in place, facing her way, the hips' own motion kept)
+                bool inPlace = !p.StartsWith(MixamoDir + "/", StringComparison.Ordinal) && !p.StartsWith(RokokoDir + "/", StringComparison.Ordinal);
                 var mi = (ModelImporter)AssetImporter.GetAtPath(p);
                 mi.animationType = ModelImporterAnimationType.Human;
                 mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
@@ -78,6 +91,15 @@ namespace SmuckoDome.Editor
                     continue;
                 }
                 var c = src[0];
+                // (the longest take: ActorCore files carry a one-frame "0_T-Pose" take first, the motion second)
+                var takes = mi.importedTakeInfos;
+                if (takes.Length > 1)
+                {
+                    var t = takes.OrderByDescending(x => x.stopTime - x.startTime).First();
+                    c.takeName = t.name;
+                    c.firstFrame = t.startTime * t.sampleRate;
+                    c.lastFrame = t.stopTime * t.sampleRate;
+                }
                 c.name = name;
                 c.loopTime = MixamoLoops.Contains(name);
                 bool rm = MixamoRootMotion.Contains(name);
@@ -88,6 +110,18 @@ namespace SmuckoDome.Editor
                 c.keepOriginalPositionXZ = false;
                 c.keepOriginalPositionY = false;
                 c.heightFromFeet = true;   // (the feet stay on the floor)
+                if (inPlace)
+                {
+                    c.loopTime = BarLoops.Contains(name);
+                    c.loopPose = c.loopTime;
+                    c.lockRootRotation = true;
+                    c.lockRootPositionXZ = true;
+                    c.lockRootHeightY = true;
+                    c.keepOriginalOrientation = false;
+                    c.keepOriginalPositionXZ = false;
+                    c.keepOriginalPositionY = false;
+                    c.heightFromFeet = true;
+                }
                 int rk = Array.FindIndex(RokokoClips, r => r.Name == name);
                 if (rk >= 0)
                 {

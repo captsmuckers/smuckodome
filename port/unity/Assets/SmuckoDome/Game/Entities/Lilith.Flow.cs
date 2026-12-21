@@ -68,7 +68,7 @@ namespace SmuckoDome.Game.Entities
         Vector3? LookPoint()
         {
             foreach (var g in _goals)
-                if (_t >= g.T0 - 0.4f && _t < g.T1 + 0.2f)
+                if (!g.Hold && _t >= g.T0 - 0.4f && _t < g.T1 + 0.2f)
                     return g.Spot;
             if (_walk != null && _walk.W.Path.Count > 0)
             {

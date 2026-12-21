@@ -49,6 +49,14 @@ namespace SmuckoDome.Editor
             ("Cartoon FX Remaster Free.unitypackage", @"^Assets/JMO Assets/Cartoon FX Remaster/CFXR (Assets/(Editor/(?!CFXR_UpgradeCheck)[^/]+$|Shaders/|Graphics/|Meshes/)|Prefabs/)", "Assets/JMO Assets/Cartoon FX Remaster/", "CartoonFX"),
             ("Magic Effects FREE.unitypackage", @"^Assets/Hovl Studio/Magic effects pack/(Materials|Models|Prefabs|Textures)/", "Assets/Hovl Studio/Magic effects pack/", "HovlMagic"),
             ("freesurfacedecals5pack.unitypackage", @"^Assets/FreeSurfaceDecals5Pack/(Textures/T_Decal_PaintSplatter_|README)", "Assets/FreeSurfaceDecals5Pack/", "SurfaceDecals"),
+            // bartender clips (2026-12-20, bought / free, git-ignored): The Mighty Cat's Bartender Animation Pack (only its
+            // bartender FBXs: no MightyCat_Queen, scripts, prefabs, nor the Special_Pistol take), GVOZDY's Rag (no scene),
+            // BethlehemAssets' Boston Shaker (meshes, prefabs, its three finishes: no studio materials, exr, scene or
+            // Packages/manifest.json), Kevin Iglesias' Human Dance Animations FREE (only HumanF@Idle01)
+            ("Bartender Animation Pack.unitypackage", @"^Assets/TheMightyCat/BartenderAnimationPack/Animations/AS_Bartender_(?!Special_Pistol)[^/]*\.FBX$", "Assets/TheMightyCat/BartenderAnimationPack/Animations/", "MightyCat"),
+            ("Rag.unitypackage", @"^Assets/GVOZDY/Rag/(Geometry|Materials|Prefabs|Textures)/", "Assets/GVOZDY/Rag/", "Rag"),
+            ("Boston Shaker - Polished Steel Satin Steel Brass.unitypackage", @"^Assets/BethlehemAssets/BostonShaker/(Meshes/|Prefabs/|Materials/M_BostonShaker_)", "Assets/BethlehemAssets/BostonShaker/", "BostonShaker"),
+            ("Human Dance Animations FREE.unitypackage", @"^Assets/Kevin Iglesias/Human Animations/Animations/Female/Idles/HumanF@Idle01\.fbx$", "Assets/Kevin Iglesias/Human Animations/Animations/Female/Idles/", "KevinIglesiasHuman"),
         };
 
         static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -122,6 +130,7 @@ namespace SmuckoDome.Editor
             n += FetchZombieClips(root);
             n += FetchMapPacks(root);   // (both map passes: ThirdPartySetup.MapsPb.cs, ThirdPartySetup.MapsKart.cs)
             n += FetchRokoko(root);
+            n += FetchActorCore(root);
             if (n > 0)
                 AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         }
@@ -140,6 +149,42 @@ namespace SmuckoDome.Editor
             ("Rokoko Studio Legacy Mocap (older)/Movement/Sitting_Idle01_HUMANIK_769.fbx", "Sitting_Idle01"),
             ("Rokoko Studio Legacy Mocap (older)/Movement/Sitting_Idle02_HUMANIK_769.fbx", "Sitting_Idle02"),
         };
+
+        /// <summary>ActorCore motions (2026-12-20, the owner's; the downloads folder's Transfer-Animations/*.zip, each a
+        /// Motion/&lt;name&gt;.fbx for Unity): licensed to ship inside the built game, never as raw files, so only in the git-ignored
+        /// Assets/ThirdParty/ActorCore/ as ActorCore@&lt;clip&gt;.fbx.</summary>
+        public static readonly (string Zip, string Clip)[] ActorCoreFetch =
+        {
+            ("Actorcore-Unity-front-bar-chat-lean.zip", "BarChatLean"),
+            ("Actorcore-Unity-ego-talk-fem.zip", "TalkFem"),
+        };
+
+        static int FetchActorCore(string root)
+        {
+            var dir = Path.Combine(root, "ActorCore");
+            int n = 0;
+            foreach (var (zipName, clip) in ActorCoreFetch)
+            {
+                var to = Path.Combine(dir, "ActorCore@" + clip + ".fbx");
+                if (File.Exists(to))
+                    continue;
+                var zip = FindSource(zipName);
+                if (zip == null)
+                    continue;
+                using var z = ZipFile.OpenRead(zip);
+                foreach (var e in z.Entries)
+                    if (e.FullName.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Directory.CreateDirectory(dir);
+                        e.ExtractToFile(to);
+                        n++;
+                        break;
+                    }
+            }
+            if (n > 0)
+                Debug.Log("ThirdPartySetup: " + n + " ActorCore motions");
+            return n;
+        }
 
         static int FetchRokoko(string root)
         {

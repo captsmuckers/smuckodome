@@ -118,18 +118,26 @@ namespace SmuckoDome.Game.Entities
         /// random of those installed). A clip's own name also works.</summary>
         public static readonly Dictionary<string, string[]> Actions = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
-            ["pour"] = new[] { "Bartending" },
+            // (The Mighty Cat's pours, 2026-12-20, played from their middle: the work window is short. Mixamo "Bartending"
+            // only without them: ActionFallback)
+            ["pour"] = new[] { "Serve_Pour_Drink_01", "Serve_Pour_Drink_02", "Serve_Pour_Drink_06", "Serve_Pour_Drink_07", "Serve_Pour_Drink_08" },
             // (no "wipe": there's no rag in any installed pack, and she mustn't mime one; 2026-12-20 the owner: every action
             // visibly does something)
             ["slide_drink"] = new[] { "Dismissing Gesture (1)", "Dismissing Gesture" },
             ["pick_bottle"] = new[] { "Picking Up Object" },
             ["pick_glass"] = new[] { "Picking Up Object" },
-            ["pull_beer"] = new[] { "Bartending" },
+            ["pull_beer"] = new[] { "Serve_Pour_Drink_06", "Serve_Pour_Drink_07" },
+            // her rag chores (the rag in her right hand; ThirdPartySetup.Bartender.cs bar/rag)
+            ["wipe_counter"] = new[] { "Clean_Wipe_Counter_02" },
+            // the Boston shaker (2026-12-20): the calmest of The Mighty Cat's three flairs, from its middle, at her pace
+            ["shake_drink"] = new[] { "Flair_Shaker_02" },
+            ["dry_glass"] = new[] { "Clean_Dry_Glass_01", "Clean_Dry_Glass_02", "Clean_Dry_Glass_03" },
+            ["polish_glass"] = new[] { "Idle_Polish_Glasss_01", "Idle_Polish_Glasss_02", "Idle_Polish_Glasss_03" },
             ["pick_up"] = new[] { "Picking Up Object" },
-            ["talk"] = new[] { "Talking", "Talking (1)", "acknowledging", "Flirty" },   // (not "happy hand gesture": perky)
+            ["talk"] = new[] { "Talking", "Talking (1)", "acknowledging", "Flirty", "TalkFem" },   // (not "happy hand gesture": perky; TalkFem: ActorCore)
             ["dismiss"] = new[] { "Dismissing Gesture", "Dismissing Gesture (1)" },
-            ["shake"] = new[] { "Shaking Head No", "Shaking Head No (1)", "annoyed head shake", "thoughtful head shake" },
-            ["nod"] = new[] { "head nod yes", "lengthy head nod", "hard head nod" },
+            ["shake"] = new[] { "Shaking Head No", "Shaking Head No (1)", "annoyed head shake", "thoughtful head shake", "Interact_No_01" },
+            ["nod"] = new[] { "head nod yes", "lengthy head nod", "hard head nod", "Interact_Approve_02" },
             ["sarcastic_nod"] = new[] { "Sarcastic Head Nod" },
             ["laugh"] = new[] { "Laughing" },
             ["kiss"] = new[] { "Blow A Kiss" },
@@ -141,18 +149,38 @@ namespace SmuckoDome.Game.Entities
             ["angry"] = new[] { "angry gesture" },
         };
 
+        /// <summary>An action's clips when none of its own are installed (the older Mixamo set).</summary>
+        public static readonly Dictionary<string, string[]> ActionFallback = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["pour"] = new[] { "Bartending" },
+            ["pull_beer"] = new[] { "Bartending" },
+        };
+
+        /// <summary>Where a long work take starts (share of its length): the bartender pack's pours are 12-17 s takes and
+        /// her work window a few seconds, so the window shows the pour itself, not the reach for the bottle.</summary>
+        public static readonly Dictionary<string, float> WorkFrom = new Dictionary<string, float>(StringComparer.Ordinal)
+        {
+            ["Serve_Pour_Drink_01"] = 0.35f, ["Serve_Pour_Drink_02"] = 0.35f, ["Serve_Pour_Drink_06"] = 0.35f,
+            ["Serve_Pour_Drink_07"] = 0.35f, ["Serve_Pour_Drink_08"] = 0.35f, ["Flair_Shaker_02"] = 0.3f,
+        };
+
+        /// <summary>Her idles while she chats with someone at the counter (Lilith.Chat.cs): leaning on it, both hands on its
+        /// top (IK), listening. Missing ones are skipped; none installed: her mood's idles.</summary>
+        public static readonly string[] ChatIdles = { "BarChatLean", "Lean_On_Counter", "Interact_Lean_Listen_02" };
+
         /// <summary>What she holds during an action: a model from the bar kit (Resources/Models/bar, git-ignored). Nothing
         /// when the kit isn't installed (no home-made stand-ins). Her rag for wiping isn't in any installed pack yet.</summary>
         public static readonly Dictionary<string, string> Props = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["pour"] = "bar/bottle", ["pick_bottle"] = "bar/bottle", ["pick_glass"] = "bar/glass", ["pull_beer"] = "bar/beer",
+            ["wipe_counter"] = "bar/rag", ["dry_glass"] = "bar/rag", ["polish_glass"] = "bar/rag", ["shake_drink"] = "bar/shaker",
         };
 
         /// <summary>Moods for <see cref="SetMood"/>: the idles she drifts between.</summary>
         public static readonly Dictionary<string, string[]> Moods = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
             // (the catwalk idle first and most: hip-led weight shifts; nothing that leans on or reaches for what isn't there)
-            ["neutral"] = new[] { "Catwalk Idle", "Catwalk Idle", "GentleSwayingDancing", "HeadTilts", "Breathing Idle", "Female Idle", "weight shift" },
+            ["neutral"] = new[] { "Catwalk Idle", "Catwalk Idle", "GentleSwayingDancing", "HeadTilts", "HumanF_Idle01", "Counter_Idle", "Breathing Idle", "Female Idle", "weight shift" },
             ["happy"] = new[] { "Catwalk Idle", "Flirty", "GentleSwayingDancing", "Female Idle", "weight shift" },
             // (no "Bored": arms swinging, up on her toes, 8 cm of bob: not her; 2026-12-20 the owner's feedback, the studio's
             // motion audit LilithKnee.Motion)
@@ -181,6 +209,8 @@ namespace SmuckoDome.Game.Entities
             if (Actions.TryGetValue(action, out var opts))
             {
                 var have = Array.FindAll(opts, _len.ContainsKey);
+                if (have.Length == 0 && ActionFallback.TryGetValue(action, out var fb))
+                    have = Array.FindAll(fb, _len.ContainsKey);
                 if (have.Length > 0)
                     clip = have[_rng.Next(have.Length)];
             }
@@ -188,9 +218,10 @@ namespace SmuckoDome.Game.Entities
                 clip = action;
             if (clip == null)
                 return false;
-            _anim.CrossFadeInFixedTime(clip, GestureFade);
+            float from = WorkFrom.TryGetValue(clip, out var cs) ? cs * _len[clip] : 0f;
+            _anim.CrossFadeInFixedTime(clip, GestureFade, 0, from);
             _oneShot = clip;
-            float full = Mathf.Max(0.5f, (_len[clip] - 0.3f) / Tempo);   // (at her tempo, then held a moment on its last pose)
+            float full = Mathf.Max(0.5f, (_len[clip] - from - 0.3f) / Tempo);   // (at her tempo, then held a moment on its last pose)
             _oneShotEnd = _t + (dur > 0f ? Mathf.Min(dur, full + GestureHold) : full + GestureHold);
             if (_steps.Count == 0 && Props.TryGetValue(action, out var pk))
             {
@@ -484,6 +515,15 @@ namespace SmuckoDome.Game.Entities
             Grips(dt);
         }
 
+        /// <summary>Chatting: she's at rest (no work, no walk) and a customer stands at the counter within 2.6 m in front of her.</summary>
+        bool Chatting()
+        {
+            if (_steps.Count > 0 || _walk != null || _target == null)
+                return false;
+            var d = Flat(_target.position - transform.position);
+            return d.magnitude < 2.6f && Vector3.Dot(d.normalized, Flat(transform.forward).normalized) > 0.3f;
+        }
+
         /// <summary>Back to idling when a one-shot ends; a different idle of the mood now and then.</summary>
         void Idle()
         {
@@ -502,6 +542,9 @@ namespace SmuckoDome.Game.Entities
             if (_t < _nextIdle)
                 return;
             var set = Array.FindAll(Moods[Mood], _len.ContainsKey);
+            var chat = Chatting() ? Array.FindAll(ChatIdles, _len.ContainsKey) : Array.Empty<string>();
+            if (chat.Length > 0)
+                set = chat;   // (someone at the counter in front of her: she leans in, hands on the counter)
             if (set.Length == 0)
                 return;
             string next = set[_rng.Next(set.Length)];
@@ -510,6 +553,9 @@ namespace SmuckoDome.Game.Entities
             _anim!.CrossFadeInFixedTime(next, IdleFade);
             _idle = next;
             _nextIdle = _t + Mathf.Max(R(7f, 14f), _len[next]);
+            _goals.RemoveAll(g => g.Hold);
+            if (Array.IndexOf(ChatIdles, next) >= 0)
+                HoldCounter(_t + IdleFade * 0.5f, _nextIdle);
         }
 
         void Add(string m, float v)
@@ -557,12 +603,24 @@ namespace SmuckoDome.Game.Entities
                 yaw = Mathf.Clamp(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -70f, 70f);
                 pitch = Mathf.Clamp(-Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg, -25f, 30f);
             }
+            // leaning in to chat (the counter leans look down at the counter): measure from where her face points now, so
+            // her eyes come up to the customer whatever the clip does with her head
+            if (_oneShot == "" && lead == null && _target != null && Array.IndexOf(ChatIdles, _idle) >= 0 && _eyeL != null && _eyeR != null)
+            {
+                var face = (_eyeL.position + _eyeR.position) * 0.5f - _head.position;
+                var to = _target.position + Vector3.up * 1.5f - _head.position;
+                var r = transform.right;
+                float now = Vector3.SignedAngle(Vector3.ProjectOnPlane(transform.forward, r), Vector3.ProjectOnPlane(face, r), r);
+                float want = Vector3.SignedAngle(Vector3.ProjectOnPlane(transform.forward, r), Vector3.ProjectOnPlane(to, r), r);
+                pitch = Mathf.Clamp(want - now, -25f, 40f);
+            }
             if (_oneShot != "" && lead == null)
             {
                 yaw *= 0.5f;   // (the clip's own head moves come first)
                 pitch *= 0.5f;
             }
-            float k = 1f - Mathf.Exp(-dt * 2.2f * Tempo);   // (a slow, knowing turn of the head)
+            // (a slow, knowing turn of the head; twice as quick to find a customer's face while she leans in to chat)
+            float k = 1f - Mathf.Exp(-dt * 2.2f * Tempo * (Array.IndexOf(ChatIdles, _idle) >= 0 ? 2f : 1f));
             _lookYaw = Mathf.Lerp(_lookYaw, yaw, k);
             _lookPitch = Mathf.Lerp(_lookPitch, pitch, k);
             // the chest follows the head a beat later (a third of the turn, at half the speed): head, then chest, then hips
@@ -629,6 +687,8 @@ namespace SmuckoDome.Game.Entities
                 Destroy(_propR);
             if (_propL != null)
                 Destroy(_propL);
+            if (_ragRest != null)
+                Destroy(_ragRest);
         }
 
         /// <summary>--lilith-act=T:action,T2:action (seconds after she appears; test shots) and --lilith-mood=.</summary>

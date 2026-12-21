@@ -352,7 +352,7 @@ namespace SmuckoDome.Tests.PlayMode
                     m["_sum"] = (double)m["_sum"]! + mk.Legs.Total;
                     int n = starts.Count;
                     // the legs are exactly her walks and work (no padding, no hurrying)
-                    double want = mk.Go!.Time + BarRules.ServeWork(BarRules.ServeStation(mk.Drink)) + mk.Carry!.Time + BarRules.ServeSlide;
+                    double want = mk.Go!.Time + BarRules.ServeWorkFor(mk.Drink) + mk.Carry!.Time + BarRules.ServeSlide;
                     if (Math.Abs(mk.Legs.Total - want) > 1e-9 || Math.Abs(mk.Go.Time - BarRules.WalkTime(mk.Go.Len, mk.Go.TurnIn, mk.Go.TurnOut)) > 1e-9)
                         m["fail_legs" + n] = mk.Legs.Total;
                     // her paths stay in the aisle

@@ -247,3 +247,22 @@ her spot facing her way; the hips keep their sway):
 
 Her controller (`lilith/anim.controller`) gets every Mixamo and Rokoko clip but the Sitting ones. Without the zip nothing
 changes: her idle sets skip clips that aren't installed, and a seated player keeps the copied Kenney pose.
+
+## Bartender clips and props (2026-12-20): ActorCore, The Mighty Cat, GVOZDY's rag, the Boston shaker
+
+**Licences:** ActorCore motions, The Mighty Cat's Bartender Animation Pack (bought), GVOZDY's Rag and BethlehemAssets'
+Boston Shaker are like the Asset Store and Mixamo content: they may ship inside the built game, never as raw files. So
+they live only here (git-ignored), copied in by `ThirdPartySetup.Fetch` (no scripts, scenes, prefabs we don't use, nor
+any package's `Packages/manifest.json`):
+
+| Source | Folder | Taken | Used by |
+|---|---|---|---|
+| ActorCore (the downloads folder's `Transfer-Animations/*.zip`) | `ActorCore/` | `ActorCore@BarChatLean.fbx`, `ActorCore@TalkFem.fbx` (their longest take: each file starts with a one-frame T-pose take) | her chat lean (hands IK'd on the counter) and her talk mix |
+| Bartender Animation Pack (The Mighty Cat) | `MightyCat/` | the `AS_Bartender_*.FBX` takes (no MightyCat_Queen, scripts, prefabs, Special_Pistol) | pours, the rag chores, the counter idle and leans, approve / no, the shaker flair |
+| Rag (GVOZDY) | `Rag/` | Geometry, Materials, Prefabs, Textures | `bar/rag` (the red one darkened toward the bar's blood red, URP Lit): in her hand for wiping, drying and polishing; it lies on the counter by the wipe point between chores |
+| Boston Shaker (BethlehemAssets) | `BostonShaker/` | Meshes, Prefabs, its three finish materials | `bar/shaker` (assembled, polished steel: it catches the amber lights; brass disappears into them), `bar/shaker_nested` |
+| Human Dance Animations FREE (Kevin Iglesias) | `KevinIglesiasHuman/` | `HumanF@Idle01.fbx` only | her neutral idles (as `HumanF_Idle01`) |
+
+Clips are named without the pack's prefix (`Serve_Pour_Drink_01`...); their root's walk and turn are locked (in place),
+idles and leans loop (`ThirdPartySetup.BarLoops`). Picked by the studio audits (LilithKnee: knees, motion): see the
+bartender_clips delivery notes. Without these packs she plays the Mixamo set as before.

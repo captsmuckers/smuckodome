@@ -44,6 +44,7 @@ namespace SmuckoDome.Editor
             Pass2();
             MapsPb();     // map pass 1: Paintball and Deadline (ThirdPartySetup.MapsPb.cs)
             MapsKart();   // map pass (PC): Kart's tracks and Sentai's city (ThirdPartySetup.MapsKart.cs)
+            BartenderProps();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }

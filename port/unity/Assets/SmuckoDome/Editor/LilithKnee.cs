@@ -253,6 +253,33 @@ namespace SmuckoDome.Editor
             }
         }
 
+        /// <summary>--fbx=a.fbx,b.fbx: each model's takes, its avatar, its clips (import checks).</summary>
+        public static void FbxInfo()
+        {
+            foreach (var a in Environment.GetCommandLineArgs())
+                if (a.StartsWith("--fbx=", StringComparison.Ordinal))
+                    foreach (var path in a.Substring(6).Split(','))
+                    {
+                        var mi = AssetImporter.GetAtPath(path) as ModelImporter;
+                        if (mi == null)
+                        {
+                            Debug.Log("FBXINFO " + path + ": no model importer");
+                            continue;
+                        }
+                        foreach (var t in mi.importedTakeInfos)
+                            Debug.Log("FBXINFO " + path + " take '" + t.name + "' " + t.startTime + "-" + t.stopTime + " s @" + t.sampleRate);
+                        foreach (var c in mi.clipAnimations)
+                            Debug.Log("FBXINFO " + path + " clip '" + c.name + "' take '" + c.takeName + "' frames " + c.firstFrame + "-" + c.lastFrame);
+                        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(path))
+                        {
+                            if (o is Avatar av)
+                                Debug.Log("FBXINFO " + path + " avatar human " + av.isHuman + " valid " + av.isValid);
+                            if (o is AnimationClip ac)
+                                Debug.Log("FBXINFO " + path + " anim '" + ac.name + "' " + ac.length + " s human " + ac.humanMotion);
+                        }
+                    }
+        }
+
         /// <summary>--rig=Assets/...fbx: the clip on that model with its own avatar (the X Bot the clip was made on), to tell a
         /// bad clip from a bad retarget. Prints "KNEE-RIG" lines.</summary>
         public static void Rig()

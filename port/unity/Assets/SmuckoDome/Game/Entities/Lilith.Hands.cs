@@ -25,6 +25,8 @@ namespace SmuckoDome.Game.Entities
             /// <summary>After the contact the hand goes with the thing this fast for a moment (a drink sent sliding), world m/s.</summary>
             public Vector3 Push;
             public bool Contacted;
+            /// <summary>A hold, not a set-down: the hand rests on the spot from T0 to T2 (eased in and out), nothing handed over.</summary>
+            public bool Hold;
             /// <summary>The grip's offset from the hand when the goal started (world, held thing) and the lift after contact.</summary>
             public Vector3 Grip;
         }
@@ -49,6 +51,17 @@ namespace SmuckoDome.Game.Entities
             _goals.Add(new HandGoal { Left = left, Spot = bottom + Vector3.up * (h * 0.4f), T0 = t0, T1 = Mathf.Max(t1, t0 + 0.05f), T2 = Mathf.Max(t2, t1 + 0.05f), OnContact = onContact, Push = push });
         }
 
+        /// <summary>Both hands resting on the counter's top in front of her (a lean), from t0 to t1 (her clock), eased.</summary>
+        public void HoldCounter(float t0, float t1)
+        {
+            _goals.RemoveAll(g => g.Hold);
+            foreach (bool left in new[] { false, true })
+            {
+                var spot = transform.position + Flat(transform.forward).normalized * 0.4f + Vector3.up * 1.12f + transform.right * (left ? -0.24f : 0.24f);
+                _goals.Add(new HandGoal { Left = left, Spot = spot, T0 = t0, T1 = t0, T2 = Mathf.Max(t1, t0 + 1.3f), Hold = true });
+            }
+        }
+
         /// <summary>After the clip (and the knees), before the grips: every active hand goal.</summary>
         void Hands()
         {
@@ -68,7 +81,7 @@ namespace SmuckoDome.Game.Entities
                 var g = _goals[i];
                 if (_t >= g.T2)
                 {
-                    if (!g.Contacted)
+                    if (!g.Contacted && !g.Hold)
                         Contact(g);
                     _goals.RemoveAt(i);
                     continue;
@@ -87,7 +100,12 @@ namespace SmuckoDome.Game.Entities
                     g.Grip = grip;
                 float w;
                 Vector3 target;
-                if (_t < g.T1)
+                if (g.Hold)
+                {
+                    w = Smooth(Mathf.Clamp01((_t - g.T0) / 0.6f)) * Smooth(Mathf.Clamp01((g.T2 - _t) / 0.6f));
+                    target = g.Spot;
+                }
+                else if (_t < g.T1)
                 {
                     float s = Mathf.InverseLerp(g.T0, g.T1, _t);
                     w = Smooth(Mathf.Clamp01(s / 0.55f));                 // (the reach: weight in over the first half)
@@ -121,7 +139,7 @@ namespace SmuckoDome.Game.Entities
                 var side = transform.right * (g.Left ? -1f : 1f);
                 var hint = arm.position + side * 0.35f - transform.up * 0.35f - transform.forward * 0.15f;
                 ArmIK(arm, fore, hand, handTarget, hint, w);
-                if (!g.Contacted && _t >= g.T1)
+                if (!g.Hold && !g.Contacted && _t >= g.T1)
                     Contact(g);   // (after the solve: the thing leaves her hand where the hand put it)
             }
         }
