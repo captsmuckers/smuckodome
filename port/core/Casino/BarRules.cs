@@ -74,11 +74,16 @@ namespace SmuckoDome.Core.Casino
         public const int Scratch = 10;
         /// <summary>bar.gd:37</summary>
         public const int Sips = 3;
-        /// <summary>bar.gd:38</summary>
+        /// <summary>bar.gd:38 seconds asleep after passing out (buzz reaches LEGLESS, <see cref="LevelFrom"/>[4] = 90).</summary>
         public const double Nap = 8.0;
-        /// <summary>bar.gd:39</summary>
+        /// <summary>bar.gd:39 the buzz they wake up with (BUZZED).</summary>
         public const double WakeAt = 60.0;
-        /// <summary>bar.gd:40</summary>
+        /// <summary>bar.gd:40 SECONDS cut off after waking, not a buzz threshold (2026-12-20 PC take 7 asked). The cut-off rule
+        /// (bar.gd _tick_player, Unity BarTable.TickPlayer): buzz &gt;= 90 passes them out for <see cref="Nap"/> s; on waking the
+        /// buzz is set to <see cref="WakeAt"/> and <see cref="BarOrders.Cut"/>[pid] = 60 s, counting down. While it runs every boozy
+        /// order is refused "cut" (<see cref="Refusal"/>) and boozy sips do nothing; water, coffee and pickle juice are fine. So
+        /// a cut-off refusal always comes in the minute after a nap, at a buzz of 60 or less (decay 0.25/s: about 45 by its end),
+        /// never at 90. Nothing cuts anyone off before they pass out.</summary>
         public const double CutOff = 60.0;
         /// <summary>bar.gd:52</summary>
         public const int ToastChips = 10;

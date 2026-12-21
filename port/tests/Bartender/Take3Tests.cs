@@ -356,7 +356,8 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             using var d = new TempDir();
             var llm = new FakeLlm { Action = why == "credit" ? "refuse" : "pour\", \"drink\": \"grandma" };
-            llm.Lines.Enqueue(Line("Not tonight, handsome. Ask me again when the stars agree.", "annoyed"));
+            // (take 7: a cut-off refusal must say so, so the line has "No more")
+            llm.Lines.Enqueue(Line("No more tonight, handsome. Ask me again when the stars agree.", "annoyed"));
             var svc = Service(llm, d.Path);
             var r = svc.TalkAsync(new TalkRequest { Player = "Vinny", Text = text, Voice = false,
                 State = new BarState { Chips = chips, CutOff = cut, Cheat = cheat, Waiting = waiting, Tab = 60 } }).Result;

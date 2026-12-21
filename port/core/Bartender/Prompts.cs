@@ -126,7 +126,7 @@ namespace SmuckoDome.Core.Bartender
         /// she may gaslight, obviously ("That's not what you said last night..."). Take 6: she also mustn't bend tonight's facts
         /// ("spent seventy chips on a whiskey sour" he never got; "thinks their eyes are gorgeous" when he said hers).</remarks>
         public const string FactsRule =
-            "Only tonight's facts below are true: claim no past they don't show (last time, again, always, you said), bend none; "
+            "Only tonight's facts are true: claim no past or bets they don't show (last time, again, always, you said), bend none; "
             + "tease with those. When you snap, you may gaslight: \"That's not what you said last night...\"";
 
         /// <summary>brain.py _persona_system: brief + style rules + the rotated example lines + the JSON instruction.</summary>

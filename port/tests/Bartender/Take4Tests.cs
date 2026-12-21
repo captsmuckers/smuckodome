@@ -178,7 +178,8 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             var (b, llm) = Make();
             llm.Action = "pour";
-            llm.Lines.Enqueue(Line("Pacifico. You're welcome for the memory of your last three losses."));
+            // (take 7: "your last three losses" would now be an invented casino event: excuses instead)
+            llm.Lines.Enqueue(Line("Pacifico. You're welcome for the memory of your last three excuses."));
             Say(b, "Good evening. Could I please have a Pacifico?", new BarState { Chips = 100 });
             llm.Action = "wipe_glass";
             string[] filler =
@@ -275,7 +276,8 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             var (b, llm) = Make();
             llm.Action = "wipe_glass";
-            llm.Lines.Enqueue(Line("Vinny. Your luck is a rumour."));                  // a tired opener: same system prompt
+            // (a mood word: retried with the same system prompt; take 7 fixes a tired "Vinny." opener in place)
+            llm.Lines.Enqueue(Line("Your luck is a rumour. How annoyed should I be?"));
             llm.Lines.Enqueue(Line("Your luck is a rumour, and I started it."));
             var r = Say(b, "Rough night at the tables.", new BarState { Chips = 50 });
             Assert.AreEqual(1, r.Retries);
@@ -324,9 +326,11 @@ namespace SmuckoDome.Core.Tests.Bartender
             var r = svc.TalkAsync(new TalkRequest { Player = "Vinny", Text = "Rough night at the tables.", State = new BarState { Chips = 50 }, Voice = false }).Result;
             Assert.AreEqual("", r.Fallback, string.Join("\n", log));
             Assert.AreEqual(0.0, r.Timings["llm_retries"]);
-            Assert.AreEqual(2, log.Count);
+            // (take 7: each rejected try gets its own line after the turn's)
+            Assert.AreEqual(3, log.Count);
             StringAssert.StartsWith("bartender: line retries 1 (" + BartenderBrain.ConcedeWhy + ")", log[0]);
-            StringAssert.Contains("session turns 2, retries 1 (0.50 a turn, max 1, 1 turns retried), fixed in place 1; top: " + BartenderBrain.ConcedeWhy + " 1", log[1]);
+            Assert.AreEqual("bartender: rejected (" + BartenderBrain.ConcedeWhy + "): \"You're right. I'm lousy.\"", log[1]);
+            StringAssert.Contains("session turns 2, retries 1 (0.50 a turn, max 1, 1 turns retried), fixed in place 1; top: " + BartenderBrain.ConcedeWhy + " 1", log[2]);
             Assert.AreEqual(2, svc.Retries.Turns);
         }
 

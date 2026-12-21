@@ -199,6 +199,8 @@ namespace SmuckoDome.Core.Bartender
                         + ", llm " + Math.Round(sw.Elapsed.TotalSeconds, 2).ToString(System.Globalization.CultureInfo.InvariantCulture) + " s"
                         + (reply.Fixed.Count > 0 ? ", fixed in place (" + string.Join("; ", reply.Fixed) + ")" : "")
                         + (reply.Fallback != "" ? ", fallback " + reply.Fallback : "") + "; session " + Retries.Summary());
+                    for (int i = 0; i < reply.Rejected.Count && i < reply.RetryWhy.Count; i++)
+                        _log?.Invoke("bartender: rejected (" + reply.RetryWhy[i] + "): " + Prompts.Repr(reply.Rejected[i]));
                 }
                 catch (Exception e) when (!ct.IsCancellationRequested)
                 {

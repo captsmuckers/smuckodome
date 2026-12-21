@@ -27,6 +27,9 @@ namespace SmuckoDome.Core.Bartender
         public int Retries { get; init; }
         /// <summary>Why each rejected try was retried, in order (the host logs it: 2026-12-20 PC take 4, latency).</summary>
         public List<string> RetryWhy { get; init; } = new List<string>();
+        /// <summary>Each rejected try's text, in the order of <see cref="RetryWhy"/> (2026-12-20 PC take 7: 5 retries for "a
+        /// repeat" and no way to see what repeated; the host logs them).</summary>
+        public List<string> Rejected { get; init; } = new List<string>();
         /// <summary>Slips fixed in place in the kept line, no LLM call (a history claim or another drink cut out, a leaned-on word
         /// dropped, "Poor," mended; 2026-12-20 PC take 5).</summary>
         public List<string> Fixed { get; init; } = new List<string>();
@@ -68,6 +71,8 @@ namespace SmuckoDome.Core.Bartender
         readonly GodotRng _rng;
         readonly Dictionary<string, List<HistoryEntry>> _history = new Dictionary<string, List<HistoryEntry>>();
         readonly Dictionary<string, List<string>> _examples = new Dictionary<string, List<string>>();
+        /// <summary>The highest bar level each player's buzz was teased at (<see cref="TeaseBuzz"/>).</summary>
+        readonly Dictionary<string, int> _buzzTeased = new Dictionary<string, int>();
 
         public BartenderBrain(ILlm llm, Persona persona, GodotRng rng)
         {
@@ -103,6 +108,7 @@ namespace SmuckoDome.Core.Bartender
         {
             _history.Remove(player);
             _examples.Remove(player);
+            _buzzTeased.Remove(player);
         }
 
         List<string> Sample(List<string> from, int n)
@@ -190,6 +196,9 @@ namespace SmuckoDome.Core.Bartender
             string hint = AnswerHint(intent, recentOpeners);
             if (checks.Facts.Snapping)
                 hint = (hint == "" ? "" : hint + " ") + SnapHint;
+            // (take 7: at buzz 59, just woken from passing out, "How do I look?" got a line with no hint he'd had a few)
+            if (TeaseBuzz(player, state, plan))
+                hint = (hint == "" ? "" : hint + " ") + BuzzHint(state.Buzz);
             string user = Prompts.LineUser(player, state, masked, LineHistoryTurns, text, Does(plan, state, text), tab, hint,
                 FactsText(checks.Facts, state, tab, intent, masked, checks.Allowed), showLast);
             var pool = RepeatPool(player);
@@ -208,6 +217,7 @@ namespace SmuckoDome.Core.Bartender
             double ttft = 0, ttftMax = 0, lineS = 0;
             int retries = 0, calls = 0;
             var retryWhy = new List<string>();
+            var rejected = new List<string>();
             string say = "", mood = "", note = "", keep = "", keepMood = "";
             var fixedNow = new List<string>();
             var keepFixed = new List<string>();
@@ -254,6 +264,7 @@ namespace SmuckoDome.Core.Bartender
                     break;
                 retries = attempt + 1;
                 retryWhy.Add(why);
+                rejected.Add(candidate);
                 // fresh examples only when she copied a liked line: any other change to the system prompt throws away
                 // llama-server's cached prefix and the retry pays for the whole prompt again (take 4 latency)
                 if (why == RepeatWhy)
@@ -308,7 +319,7 @@ namespace SmuckoDome.Core.Bartender
             return new BrainReply
             {
                 Say = say, Mood = mood, Action = action, Drink = drink >= 0 ? SmuckoDome.Core.Casino.BarRules.Drinks[drink].Id : "",
-                Refusal = plan.Refusal, Retries = retries, RetryWhy = retryWhy, Fixed = fixedNow, Fallback = fallback, Timings = timings,
+                Refusal = plan.Refusal, Retries = retries, RetryWhy = retryWhy, Rejected = rejected, Fixed = fixedNow, Fallback = fallback, Timings = timings,
             };
         }
 
@@ -339,6 +350,8 @@ namespace SmuckoDome.Core.Bartender
                     return FarewellWhy;
                 if (checks.Leaving && LineText.MmOpener(say))
                     return FarewellMmWhy;
+                if (checks.Facts.Refusal == "cut" && !LineText.SaysCutOff(say))
+                    return CutWhy;
                 if (checks.Intent == "insult" && checks.Comebacks.Exists(c => LineText.OpenerOf(c) == LineText.OpenerOf(say)))
                     return SameOpenerWhy;
             }
@@ -406,6 +419,7 @@ namespace SmuckoDome.Core.Bartender
         public const string PourOpenerWhy = "don't open with the drink's name this time: name it later in the line";
         public const string FarewellMmWhy = "don't open a goodbye with Mm: say goodnight";
         public const string RepeatedWordWhy = "you used that word lately: pick another";
+        public const string CutWhy = "you're cutting them off: say so plainly (cut off, no more tonight, water's free)";
 
         /// <summary>What the take-5 checks need about one exchange (BartenderBrain.Reject / Mend).</summary>
         public sealed class LineChecks
@@ -449,7 +463,7 @@ namespace SmuckoDome.Core.Bartender
             var hist = History(player);
             return new LineChecks
             {
-                Facts = FactsOf(hist, text, plan),
+                Facts = FactsOf(hist, text, plan, state),
                 Allowed = AllowedDrinks(plan, text, state ?? new BarState(), AsksAboutOrder(text)),
                 Intent = intent,
                 Pours = plan.Action == "pour" || plan.Action == "slide_drink",
@@ -496,6 +510,14 @@ namespace SmuckoDome.Core.Bartender
             // (a claim that can't be cut is retried: dropping its "still" would hide it, not fix it)
             if (LineText.HistoryClaim(s, c.Facts) != null)
                 return s;
+            // (take 7: "Another Grandma. You're ..." on a refusal: the tired opener's sentence dropped, not retried; a pour only
+            // when the drink is still named after it)
+            if (LineText.DropTiredOpener(s, c.Player) is string fresh0 && fresh0 != s
+                && (!c.Pours || SmuckoDome.Core.Casino.BarMenu.NamedIn(fresh0).Exists(d => c.Allowed.Contains(d))))
+            {
+                s = fresh0;
+                fixes?.Add("opener: tired");
+            }
             for (int k = 0; k < 3; k++)
             {
                 var other = LineText.OtherDrink(s, c.Allowed);
@@ -593,7 +615,9 @@ namespace SmuckoDome.Core.Bartender
         }
 
         /// <summary>Tonight's facts from the history (before this exchange) and this exchange's plan.</summary>
-        public static TonightFacts FactsOf(IReadOnlyList<HistoryEntry> h, string text, OrderPlan plan)
+        /// <param name="state">The bar state, when known: what the game told her just happened (<see cref="BarState.Recent"/>) and
+        /// how drunk they are (take 7).</param>
+        public static TonightFacts FactsOf(IReadOnlyList<HistoryEntry> h, string text, OrderPlan plan, BarState? state = null)
         {
             var heard = new List<string>();
             var asked = new List<int>();
@@ -618,6 +642,7 @@ namespace SmuckoDome.Core.Bartender
             {
                 Turns = h.Count, Heard = heard, Now = text, Asked = asked, Refusals = refusals, LeftBefore = left, Served = served,
                 Drink = order ? plan.Drink : -1, Refusal = plan.Refusal, Snapping = SnapTurn(text),
+                Recent = state?.Recent ?? "", Buzz = BuzzLevel(state?.Buzz ?? "") >= 1 ? state!.Buzz : "",
             };
         }
 
@@ -669,7 +694,8 @@ namespace SmuckoDome.Core.Bartender
         /// offered for an insult.</summary>
         public static bool KeepableLine(string say, List<string> own, string heard, int drink, LineChecks? c = null) =>
             (c == null || (LineText.HistoryClaim(say, c.Facts) == null && (c.Pours || LineText.OtherDrink(say, c.Allowed) == null)
-                && (!c.Leaving || (LineText.Farewell(say) && !LineText.MmOpener(say)))))
+                && (!c.Leaving || (LineText.Farewell(say) && !LineText.MmOpener(say)))
+                && (c.Facts.Refusal != "cut" || LineText.SaysCutOff(say))))
             && LineText.Garbled(say) == null
             && LineText.CopiesOwn(say, own) == null && LineText.EchoesShape(say, own) == null && !LineText.TooShort(say)
             && LineText.SameOpener(say, own) == null
@@ -679,7 +705,7 @@ namespace SmuckoDome.Core.Bartender
         public static bool Keepable(string why) =>
             why != CopyWhy && why != SamePatternWhy && why != TooShortWhy && why != NotAReplyWhy && why != InsultWhy && why != ConcedeWhy
             && why != SameOpenerWhy && why != "empty" && why != GarbledWhy && why != HistoryWhy && why != OtherDrinkWhy && why != FarewellWhy
-            && why != FarewellMmWhy;
+            && why != FarewellMmWhy && why != CutWhy;
 
         /// <summary>The slips fixed in place instead of retried (2026-12-20 PC take 4: retries cost ~0.2 s each): a pet name
         /// she's used too lately is cut, and a leading interjection ("Mm.", "Oh.") she opened a recent line with too.</summary>
@@ -700,6 +726,46 @@ namespace SmuckoDome.Core.Bartender
         /// snaps when it is also annoyed (<see cref="LineChecks.ForMood"/>); only then may she gaslight.</summary>
         public static bool SnapTurn(string text) =>
             ScriptedBartender.Insults(text) || ScriptedBartender.AsksCredit(text) || ScriptedBartender.Pushy(text);
+
+        /// <summary>The chance her line is told to tease their buzz when they've been drinking and the level hasn't gone up since
+        /// she last did (take 7: "sometimes, not every line"). A level higher than the last one teased always gets it.</summary>
+        public const double BuzzTease = 0.4;
+
+        /// <summary>A bar level by name (BarRules.LevelNames: 0 "SOBER" ... 4 "LEGLESS"; 0 for "" or unknown).</summary>
+        public static int BuzzLevel(string buzz) =>
+            Math.Max(0, Array.IndexOf(SmuckoDome.Core.Casino.BarRules.LevelNames, (buzz ?? "").Trim().ToUpperInvariant()));
+
+        /// <summary>
+        /// Her line teases their state this time (2026-12-20 PC take 7: at buzz 59, "How do I look right now? Be honest." got "You
+        /// look like a man who's just won a bet he didn't know he was in."): only when BarState.Buzz is TIPSY or worse; always when
+        /// the level is higher than the last one teased (just got tipsy, just woke from passing out), else now and then
+        /// (<see cref="BuzzTease"/>). Never on a cut-off refusal (its own instruction says it) or when sober (sobering up resets it).
+        /// </summary>
+        public bool TeaseBuzz(string player, BarState s, OrderPlan plan)
+        {
+            int lv = BuzzLevel(s.Buzz);
+            if (lv < 1)
+            {
+                _buzzTeased.Remove(player);
+                return false;
+            }
+            if (plan.Refusal == "cut")
+                return false;
+            _buzzTeased.TryGetValue(player, out int last);
+            if (lv > last)
+            {
+                _buzzTeased[player] = lv;
+                return true;
+            }
+            if (lv < last)
+                _buzzTeased[player] = lv;   // (sobering: the next level up is news again)
+            return _rng.Randf() < BuzzTease;
+        }
+
+        /// <summary>The buzz hint for the line call (take 7).</summary>
+        public static string BuzzHint(string buzz) =>
+            "They've been drinking (" + buzz.Trim().ToLowerInvariant() + "): let your line tease them about the state they're in, lightly"
+            + " and in passing, as part of your answer.";
 
         /// <summary>The gaslighting shape the snap hint shows (owner, 2026-12-20).</summary>
         public const string GaslightShape = "That's not what you said last night...";
@@ -902,7 +968,9 @@ namespace SmuckoDome.Core.Bartender
                             return (name != "" && s.Chips >= 0
                                 ? "you refuse: they can't afford " + name + " (" + price + " chips; they have " + s.Chips + ")."
                                 : "you refuse: they have no chips.") + tone;
-                        case "cut": return "you refuse: you've cut them off the booze for now. Water is free." + tone;
+                        // (take 7: "Another Grandma. You're still dancing on the edge of oblivion, aren't you?" never said no)
+                        case "cut": return "you refuse: you cut them off the booze, no more tonight. Say it plainly (you're cut off,"
+                            + " you're done, no more), then tease if you like. Water is free." + tone;
                         case "cheat": return "you refuse: no Grandma for cheats.";
                         case "queued": return "you tell them to wait: their last order is still coming, and you take one waiting order"
                             + " each on top of the one you're making." + tone;

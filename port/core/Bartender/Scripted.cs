@@ -217,7 +217,9 @@ namespace SmuckoDome.Core.Bartender
         {
             if (!_p.Events.TryGetValue(eventId, out var set))
                 return null;
-            string? line = Next("event:" + eventId, set, Allowed((facts ?? new TonightFacts()) with { Snapping = false }));
+            // (take 7: the event itself is a fact, so "won big" / "lost big" lines may name the win or loss)
+            var f = facts ?? new TonightFacts();
+            string? line = Next("event:" + eventId, set, Allowed(f with { Snapping = false, Recent = (f.Recent + " " + eventId.Replace('_', ' ')).Trim() }));
             if (line == null)
                 return null;
             return new BrainReply { Say = line, Mood = set.Mood, Action = "none", Fallback = "event" };

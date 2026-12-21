@@ -87,14 +87,56 @@ namespace SmuckoDome.Core.Bartender
 
         /// <summary>The repeat check: true when <paramref name="say"/> is too close (ratio above
         /// <paramref name="threshold"/>) to any of <paramref name="seen"/> (her example lines and her recent lines).</summary>
+        /// <remarks>2026-12-20 PC take 7: "a repeat" was 5 of the 11 retries, 4 of them on refusals for chips (every one says
+        /// "five chips"), and a short pour line ("Hot Sauce Shot. Try not to cry.") scores 0.60 against his own "Hot Sauce Shot,
+        /// please." on the drink's name alone. Both sides are compared as <see cref="RepeatForm"/>: the facts a line has to carry
+        /// (drink names, "five chips", pet names) are one short slot each, so only her own words count.</remarks>
         public static bool Repeats(string say, IEnumerable<string> seen, double threshold)
         {
-            string a = Normalize(say);
+            string a = RepeatForm(say);
+            if (a == "")
+                return false;
             foreach (var l in seen)
-                if (Similarity(a, Normalize(l)) > threshold)
+            {
+                string b = RepeatForm(l);
+                if (b != "" && Similarity(a, b) > threshold)
                     return true;
+            }
             return false;
         }
+
+        /// <summary>A line as the repeat check compares it (take 7): <see cref="Shape"/> with every drink and every number (with its
+        /// "chips") as "#", and no pet names.</summary>
+        public static string RepeatForm(string say)
+        {
+            var w = ShapeWords(say);
+            var o = new List<string>();
+            for (int i = 0; i < w.Count; i++)
+            {
+                string x = w[i];
+                if (x == "n" || x == "drink")
+                {
+                    o.Add("#");
+                    if (x == "n" && i + 1 < w.Count && (w[i + 1] == "chips" || w[i + 1] == "chip"))
+                        i++;
+                }
+                else if (!PetWords.Contains(x))
+                    o.Add(x);
+            }
+            return string.Join(" ", o);
+        }
+
+        static readonly HashSet<string> PetWords = new HashSet<string>
+        {
+            "darling", "sweetheart", "sweetie", "honey", "hun", "handsome", "babe", "baby", "sugar", "doll", "dearie", "lover",
+        };
+
+        /// <summary>Words a line needs for the facts (take 7: "five chips", "can't afford" on every refusal for chips): a phrase
+        /// of only these and small words isn't a copy of herself.</summary>
+        static readonly HashSet<string> FactWords = new HashSet<string>
+        {
+            "n", "chips", "chip", "afford", "pay", "paying", "credit", "tab", "water", "free", "board", "menu", "cut", "off", "price",
+        };
 
         /// <summary>A tired opener (2026-12-20 PC live test: "Vinny." opened 13% of her lines, growing over a session, and
         /// "Another..." 13%; PC take 3: both insult replies opened "One more"): the customer's name first, "Another" or
@@ -162,7 +204,7 @@ namespace SmuckoDome.Core.Bartender
             {
                 bool real = false;
                 for (int k = i; k < i + n; k++)
-                    real |= !SmallWords.Contains(a[k]);
+                    real |= !SmallWords.Contains(a[k]) && !FactWords.Contains(a[k]);
                 if (real)
                     mine.Add(string.Join(" ", a.GetRange(i, n)));
             }
