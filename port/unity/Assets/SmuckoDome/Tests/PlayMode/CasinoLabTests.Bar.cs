@@ -38,7 +38,8 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>drunk: a SUDS ordered on the rail (10 chips), Earl slides it down to you, three sips = 18 buzz; the levels,
         /// voices and PlayerBody.Mods at each buzz; 1 per 4 s wears off; water -20 over 10 s (and cures hiccups); coffee -40
-        /// over 15 s with the jitters' voice; LEGLESS passes you out 8 s, you wake at 60, cut off: a beer refused, water fine.
+        /// over 15 s with the jitters' voice; LEGLESS passes you out 8 s, you wake at 60, and a beer is served (no cut-off, the owner 2026-12-20): her brain is told
+        /// you just woke up and passed out once tonight.
         /// (Godot's screen-effects and hangover parts are the vision card's and the next match's: not here.)</summary>
         [UnityTest]
         public IEnumerator Drunk() => Run("drunk", 66, (lab, gs, y, me) =>
@@ -130,20 +131,21 @@ namespace SmuckoDome.Tests.PlayMode
             {
                 m["awake"] = !bar.Asleep.ContainsKey(1);
                 m["wake_buzz"] = Math.Round(bar.BuzzOf(1), 2);
-                m["cut"] = bar.O.Cut.Has(1);
-                m["refused"] = bar.Order(1, 0);
-                m["water_ok"] = bar.Order(1, 7);
+                var st = bar.Talk.StateFor(1);
+                m["woke"] = st.JustWokeUp;
+                m["knocked_out"] = (long)st.KnockedOut;
+                m["beer_ok"] = bar.Order(1, 0);
                 var lvs = (List<object?>)m["levels"]!;
                 var vfs = (List<object?>)m["voices"]!;
                 lab.Ok = (long)m["chips_after_order"]! == 4990 && (bool)m["making_not_yet"]! && (long)m["served"]! >= 1 && (bool)m["mug_near"]! && Math.Abs((double)m["buzz_one_mug"]! - 18.0) < 0.4
                     && (bool)m["mug_empty"]! && GdJson.Stringify(lvs) == "[0,0,1,1,2,3,3]" && GdJson.Stringify(vfs) == "[\"\",\"\",\"tipsy\",\"tipsy\",\"drunk\",\"wasted\",\"wasted\"]"
                     && (bool)m["mods_ok"]! && Math.Abs((double)m["decay_6s"]! - 1.5) < 0.3 && Math.Abs((double)m["water_10s"]! - 22.5) < 0.8 && (bool)m["water_cures"]!
                     && (string)m["coffee_voice"]! == "panic" && Math.Abs((double)m["coffee_15s"]! - 43.75) < 1.0 && (bool)m["asleep"]! && (double)m["knocked"]! > 7.0
-                    && (string)m["asleep_voice"]! == "" && (bool)m["awake"]! && Math.Abs((double)m["wake_buzz"]! - 60.0) < 1.0 && (bool)m["cut"]!
-                    && (string)m["refused"]! == "cut" && (string)m["water_ok"]! == "";
+                    && (string)m["asleep_voice"]! == "" && (bool)m["awake"]! && Math.Abs((double)m["wake_buzz"]! - 60.0) < 1.0 && (bool)m["woke"]!
+                    && (long)m["knocked_out"]! == 1 && (string)m["beer_ok"]! == "";
                 lab.Done = true;
             }
-        }, "chips_after_order 4990, making_not_yet (port: Lilith's slow routine, ordered by talking), served 1, mug_near, buzz_one_mug 18, mug_empty, levels [0,0,1,1,2,3,3], voices [\"\",\"\",tipsy,tipsy,drunk,wasted,wasted], mods_ok, decay_6s 1.5, water_10s 22.5, water_cures, coffee_voice panic, coffee_15s 43.75, asleep, knocked > 7, awake, wake_buzz 60, cut, refused cut, water_ok \"\", ok", prebuilt: true);
+        }, "chips_after_order 4990, making_not_yet (port: Lilith's slow routine, ordered by talking), served 1, mug_near, buzz_one_mug 18, mug_empty, levels [0,0,1,1,2,3,3], voices [\"\",\"\",tipsy,tipsy,drunk,wasted,wasted], mods_ok, decay_6s 1.5, water_10s 22.5, water_cures, coffee_voice panic, coffee_15s 43.75, asleep, knocked > 7, awake, wake_buzz 60, woke, knocked_out 1, beer_ok \"\" (no cut-off), ok", prebuilt: true);
 
         /// <summary>casino_bar, the rail half (the stools are the lounge's, CAS-40), the port's way (2026-12-20: no drink buttons):
         /// the counter's shape; the rail has only its LEDs and the bell; every drink on the menu is ordered by saying its name
@@ -187,7 +189,7 @@ namespace SmuckoDome.Tests.PlayMode
                 {
                     y.Respawn(me, BarTable.DrinkSpot(i) + new Vec3(0, 1.0f, 0));
                     bar.LabClearOrders();
-                    bar.O.Cut.Remove(1);
+                    bar.Woke.Remove(1);
                     bar.O.Cheats.Remove(1);
                     bar.Buzz[1] = 0.0;
                     m["_chips0"] = c.ChipsOf(1);
@@ -260,7 +262,7 @@ namespace SmuckoDome.Tests.PlayMode
             if (lab.At(0.3))
             {
                 c.WalletOf(1)!.Chips = 5000;
-                bar.O.Cut.Remove(1);
+                bar.Woke.Remove(1);
                 bar.Buzz[1] = 0.0;
                 bar.LabClearOrders();
                 y.Respawn(me, BarTable.DrinkSpot(2) + new Vec3(0, 1.0f, 0));
@@ -428,7 +430,7 @@ namespace SmuckoDome.Tests.PlayMode
             if (lab.At(0.3))
             {
                 c.WalletOf(1)!.Chips = 5000;
-                bar.O.Cut.Remove(1);
+                bar.Woke.Remove(1);
                 bar.O.Cheats.Remove(1);
                 bar.LabClearOrders();
                 bar.WildChance = 0f;
@@ -597,7 +599,7 @@ namespace SmuckoDome.Tests.PlayMode
             if (lab.At(0.3))
             {
                 c.WalletOf(1)!.Chips = 500;
-                bar.O.Cut.Remove(1);
+                bar.Woke.Remove(1);
                 bar.Talk.Brain = HostBrain.For(false);
                 y.Respawn(me, BarTable.DrinkSpot(3) + new Vec3(0, 1.0f, 0));
             }
@@ -631,11 +633,11 @@ namespace SmuckoDome.Tests.PlayMode
             public SmuckoDome.Core.Bartender.TalkReply Refused(string reason, string heard) => HostBrain.For(false).Refused(reason, heard);
         }
 
-        /// <summary>The refusal cases, in order: why, what they say, and the state that refuses it (wallet, cut off, a cheat,
+        /// <summary>The refusal cases, in order: why, what they say, and the state that refuses it (wallet, a cheat,
         /// an order of theirs already waiting behind 950's).</summary>
         static readonly (string Why, string Text)[] RefusalCases =
         {
-            ("chips", "The Grandma, please."), ("cut", "The Grandma, please."), ("cheat", "The Grandma, please."),
+            ("chips", "The Grandma, please."), ("cheat", "The Grandma, please."),
             ("queued", "The Grandma, please."), ("credit", "Put a Grandma on my tab, I'm good for it."),
         };
 
@@ -644,11 +646,9 @@ namespace SmuckoDome.Tests.PlayMode
         {
             var bar = c.Bar;
             bar.LabClearOrders();
-            bar.O.Cut.Remove(1);
+            bar.Woke.Remove(1);
             bar.O.Cheats.Remove(1);
             c.WalletOf(1)!.Chips = why == "chips" ? 20 : 500;
-            if (why == "cut")
-                bar.O.Cut[1] = 120.0;
             if (why == "cheat")
                 bar.O.Cheats[1] = true;
             if (why == "queued")
@@ -661,8 +661,8 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         /// <summary>No silent refusals, the server's path (2026-12-20 PC take 2: two orders were refused for chips with no line
-        /// from her; take 3: the path never ran live): for every reason the server's order can fail on (chips, cut off, a
-        /// cheat, one already queued), an order her brain said it would pour fails, her line is replaced by the scripted
+        /// from her; take 3: the path never ran live): for every reason the server's order can fail on (chips, a
+        /// cheat, one already queued; no cut-off since 2026-12-20), an order her brain said it would pour fails, her line is replaced by the scripted
         /// refusal for that reason, and nothing is charged.</summary>
         [UnityTest]
         public IEnumerator BarTalkFailedOrderIsSpoken() => Run("bar_talk_refused", 30, (lab, gs, y, me) =>
@@ -673,7 +673,7 @@ namespace SmuckoDome.Tests.PlayMode
             var bar = c.Bar;
             var m = lab.M;
             const double Step = 3.0;
-            string[] whys = { "chips", "cut", "cheat", "queued" };
+            string[] whys = { "chips", "cheat", "queued" };
             if (lab.At(0.3))
             {
                 bar.Talk.Brain = new PourBrain();
@@ -710,7 +710,7 @@ namespace SmuckoDome.Tests.PlayMode
                 lab.Ok = ok;
                 lab.Done = true;
             }
-        }, "port: chips / cut / cheat / queued each: said 1, refusals 1, the server's result = the reason, action refuse, its scripted refuse_<reason> line, nothing charged, ok", prebuilt: true);
+        }, "port: chips / cheat / queued each: said 1, refusals 1, the server's result = the reason, action refuse, its scripted refuse_<reason> line, nothing charged, ok", prebuilt: true);
 
         /// <summary>A fake LLM (deterministic, no sidecar): the action call always wants to pour THE GRANDMA (or refuses a credit
         /// ask), the line call says the next of <see cref="Lines"/>.</summary>
@@ -759,8 +759,8 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         /// <summary>No silent refusals, the brain's path (2026-12-20 PC take 3: her brain refused every broke order itself): with
-        /// the live brain's code over a fake LLM that wants to pour THE GRANDMA every time, every reason (chips, cut off, a
-        /// cheat, one already queued, a credit ask) is refused in her own line before any order is placed: the reply is a
+        /// the live brain's code over a fake LLM that wants to pour THE GRANDMA every time, every reason (chips, a
+        /// cheat, one already queued, a credit ask; no cut-off) is refused in her own line before any order is placed: the reply is a
         /// refusal for that reason, no order goes in (the server's refusal path doesn't fire), nothing is charged.</summary>
         [UnityTest]
         public IEnumerator BarTalkBrainRefusesEveryReason() => Run("bar_talk_brain_refusals", 30, (lab, gs, y, me) =>
@@ -808,7 +808,7 @@ namespace SmuckoDome.Tests.PlayMode
                 lab.Ok = ok;
                 lab.Done = true;
             }
-        }, "port: chips / cut / cheat / queued / credit each: said 1 (her LLM line), refusals 0, orders 0, action refuse, the reason, nothing charged, ok", prebuilt: true);
+        }, "port: chips / cheat / queued / credit each: said 1 (her LLM line), refusals 0, orders 0, action refuse, the reason, nothing charged, ok", prebuilt: true);
 
         static SmuckoDome.Core.Bartender.Persona LoadPersona() =>
             SmuckoDome.Core.Bartender.Persona.FromJson(System.IO.File.ReadAllText(System.IO.Path.Combine(HostBrain.ShippedDir(), "persona.json")));

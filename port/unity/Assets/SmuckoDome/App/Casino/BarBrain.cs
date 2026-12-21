@@ -16,7 +16,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>"full", "compact", "prerender", "off" (scripted text), "demo".</summary>
         string Tier { get; }
         Task<TalkReply> TalkAsync(TalkRequest req, CancellationToken ct);
-        /// <summary>Her line when an order she took fails after all ("chips", "cut", "cheat", "queued"; BarTable.Order): a
+        /// <summary>Her line when an order she took fails after all ("chips", "cheat", "queued"; BarTable.Order): a
         /// scripted refusal, so no refusal is silent (2026-12-20 PC take 2).</summary>
         TalkReply Refused(string reason, string heard);
     }

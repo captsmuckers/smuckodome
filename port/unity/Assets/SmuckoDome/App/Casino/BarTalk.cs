@@ -161,7 +161,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>The order in an exchange, if any (2026-12-20: ordering is only by talking): the drink her brain named or
         /// the player's words name (Core BarMenu.Resolve; never anything the client claims), paid from their wallet like
         /// the old buttons; a loud push-to-talk order jumps the queue. Returns "" (no order, or it went in) or why the order
-        /// failed ("chips", "cut", "cheat", "queued").</summary>
+        /// failed ("chips", "cheat", "queued").</summary>
         string TakeOrder(TalkJob job, TalkReply r)
         {
             if (LilithDemo.On)
@@ -177,7 +177,8 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>The customer's state for her brain: chips, last order, what they've spent here, and whether an order would
-        /// be refused (cut off, caught cheating, one already waiting), so her line says what really happens.</summary>
+        /// be refused (caught cheating, one already waiting), so her line says what really happens; how drunk, and whether they
+        /// passed out tonight or just woke up (no cut-off, the owner 2026-12-20: she mocks it, and insults more booze after a nap).</summary>
         BarState StateOf(int pid)
         {
             bool waiting = false;
@@ -186,7 +187,8 @@ namespace SmuckoDome.App.Lobby
             return new BarState
             {
                 Chips = C.ChipsOf(pid), LastOrder = LastOrder.Get(pid, ""), Tab = _bar.O.Tab.Get(pid, 0),
-                CutOff = _bar.O.Cut.Has(pid), Cheat = _bar.O.Cheats.Has(pid), Waiting = waiting,
+                Cheat = _bar.O.Cheats.Has(pid), Waiting = waiting,
+                JustWokeUp = _bar.Woke.Has(pid), KnockedOut = _bar.KnockedOut.Get(pid, 0),
                 // (2026-12-20 PC take 5/6: how drunk they really are, material for her instead of an invented past)
                 Buzz = BuzzName(_bar.LevelOf(pid)),
             };

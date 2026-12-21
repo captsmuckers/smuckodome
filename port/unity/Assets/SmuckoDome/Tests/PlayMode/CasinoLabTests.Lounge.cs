@@ -175,7 +175,7 @@ namespace SmuckoDome.Tests.PlayMode
                 case 4:   // a drink from a stool
                     if (s.Ph == 0)
                     {
-                        bar.O.Cut.Remove(1);
+                        bar.Woke.Remove(1);
                         bar.Buzz[1] = 0.0;
                         s.Next(lab);
                     }

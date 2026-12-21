@@ -23,13 +23,14 @@ namespace SmuckoDome.App.Lobby
     ///   (BarTalk; the server takes the drink from her brain or the player's words, Core BarMenu), paid from the wallet. The
     ///   menu is chalked on the board on the back wall. The RAIL keeps its LEDs (your buzz and tab, and "LILITH IS MAKING /
     ///   X" while yours is in the works) and the BELL (a round of SUDS for everyone at the counter, paid by the ringer); a
-    ///   short corner rail on the counter's north return (its stools). Refusals (cut off, no chips, Grandma's punch) flash on
-    ///   the LEDs.
+    ///   short corner rail on the counter's north return (its stools). Refusals (no chips, Grandma's punch) flash on
+    ///   the LEDs. There is no cut-off (the owner 2026-12-20): she serves however drunk you get, and mocks you for it.
     /// - Lilith makes each order in turn (BarTable.Serve.cs: station, pour, carry, at her own slow pace) and slides it the last bit along
     ///   the slick counter (CasinoRoom's bar top: friction 0.05) to you; now and then it flies off the end (paid for: she
     ///   makes another, free, and slides it gently). Pick it up ({grab}), {use} = a sip (3 a mug).
     ///   Scratchers: only the buyer picks one up and scratches it ({use} x3); a win pays like a table (the win effect).
-    /// - Buzz (0..100): TIPSY 20 / BUZZED 45 / WASTED 70 / LEGLESS 90 (you pass out 8 s, wake at 60, cut off 60 s). It wears
+    /// - Buzz (0..100): TIPSY 20 / BUZZED 45 / WASTED 70 / LEGLESS 90 (you pass out 8 s, wake at 60 and can order on;
+    ///   for a minute you've "just woken up", and she insults you for ordering more: BarTalk.StateOf). It wears
     ///   off 1 per 4 s; water and coffee speed that up. Movement through PlayerBody.Mods (sway, lag, grip, upright, turn,
     ///   jitter); the client's drunk vision through Casino.MyBuzz / MyAsleep; drunk voices through Casino.VoiceFx.
     /// - Hijinks: buzzed and up, 20% of grabs grab the air; wasted, the slap is a haymaker (1.5x) that whiffs 35% of the time
@@ -98,7 +99,11 @@ namespace SmuckoDome.App.Lobby
         /// <summary>A speaker's loudness now (the mode's voice_level; tests set it).</summary>
         public Func<int, double>? VoiceLevel;
         public readonly GdDict<int, int> Hiccups = new GdDict<int, int>();
-        /// <summary>The orders: cut off, cheats, the queue, the tab (Core).</summary>
+        /// <summary>Seconds left of "just woke up" after a nap (BarRules.JustWoke; BarState.JustWokeUp: Lilith mocks it).</summary>
+        public readonly GdDict<int, double> Woke = new GdDict<int, double>();
+        /// <summary>Times each player has passed out at the bar tonight (BarState.KnockedOut: her fact to mock).</summary>
+        public readonly GdDict<int, int> KnockedOut = new GdDict<int, int>();
+        /// <summary>The orders: cheats, the queue, the tab (Core).</summary>
         public readonly BarOrders O = new BarOrders();
         double _now, _syncT;
         public readonly GdDict<int, Mug> Mugs = new GdDict<int, Mug>();
@@ -290,9 +295,6 @@ namespace SmuckoDome.App.Lobby
             }
             switch (r)
             {
-                case "cut":
-                    Flash(pid, GdFormat.F("CUT OFF %d s\nWATER'S FREE", (long)Math.Ceiling(O.Cut.Get(pid, 0.0))));
-                    break;
                 case "cheat":
                     Flash(pid, "NO PUNCH\nFOR CHEATS");
                     break;
@@ -352,8 +354,7 @@ namespace SmuckoDome.App.Lobby
             Casino.Game.Sfx("bell", L.At(new Vec3(CasinoRoom.BarX, CasinoRoom.BarH + 0.2f, CasinoRoom.BellZ)), 1.0, 1.0);
             Casino.Pop(-1, L.At(new Vec3(CasinoRoom.BarX, CasinoRoom.BarH + 1.4f, CasinoRoom.BellZ)), "ROUND ON " + Casino.Mode.PNameOf(pid).ToUpperInvariant() + "!", Casino.PopGold, 1.2);
             foreach (var q in at)
-                if (!O.Cut.Has(q))
-                    O.Queue.Add((q, 0));
+                O.Queue.Add((q, 0));
             return "";
         }
 
@@ -578,7 +579,7 @@ namespace SmuckoDome.App.Lobby
             foreach (var p in Casino.Mode.Players())
                 TickPlayer(p, dt);
             TickMugs(dt);
-            Down(O.Cut, dt);
+            Down(Woke, dt);
             Down(Jitters, dt);
             Down(Floaty, dt, k => { if (Casino.PlayerOf(k) is PlayerBody pb) pb.GravityScale = 1.0; });
             Down(Foam, dt);
@@ -636,8 +637,7 @@ namespace SmuckoDome.App.Lobby
                 {
                     Asleep.Remove(pid);
                     Buzz[pid] = B.WakeAt;
-                    O.Cut[pid] = B.CutOff;
-                    Casino.PopHead(pid, "CUT OFF", Casino.PopRed);   // (Lilith: "You're done, darling.")
+                    Woke[pid] = B.JustWoke;   // (no cut-off, 2026-12-20: they may order on, and she mocks the nap)
                 }
             }
             else if (BuzzOf(pid) >= B.LevelFrom[4])
@@ -715,6 +715,7 @@ namespace SmuckoDome.App.Lobby
             Asleep[pid] = B.Nap;
             Buzz[pid] = 100.0;
             PassedOut++;
+            KnockedOut[pid] = KnockedOut.Get(pid, 0) + 1;
             _sober.Remove(pid);
             if (p is PlayerBody pb)
             {
@@ -741,11 +742,6 @@ namespace SmuckoDome.App.Lobby
                 return;
             }
             var d = B.Drinks[mg.D];
-            if (d.Buzz != 0.0 && O.Cut.Has(pid))
-            {
-                Casino.Pop(pid, e.Position + Vec3.UnitY * 0.5f, "CUT OFF", Casino.PopRed, 0.8);
-                return;
-            }
             mg.Sips--;
             e.Meta["state"] = (long)(B.Sips - mg.Sips);
             SipsN++;
@@ -1012,13 +1008,11 @@ namespace SmuckoDome.App.Lobby
 
         // ------------------------------------------------------------------ client state
 
-        /// <summary>bar.gd:979-987 my_state: my buzz, level, tab, cut off, what I hold (1 a drink, 2 a scratcher, 3 empty).</summary>
+        /// <summary>bar.gd:979-987 my_state: my buzz, level, tab, what I hold (1 a drink, 2 a scratcher, 3 empty).</summary>
         GdDict<string, object?> MyState(IPlayer p)
         {
             int pid = p.PeerId;
             var d = new GdDict<string, object?> { ["buzz"] = (long)Math.Round(BuzzOf(pid)), ["lv"] = (long)LevelOf(pid), ["tab"] = O.Tab.Get(pid, 0) };
-            if (O.Cut.Has(pid))
-                d["cut"] = (long)Math.Ceiling(O.Cut[pid]);
             if (p is PlayerBody pb && pb.GrabTarget is IEntity h && h.Valid && Mugs.TryGetValue(h.Eid, out var mg))
                 d["mug"] = Cards.ContainsKey(h.Eid) ? 2L : (mg.Sips > 0 ? 1L : 3L);
             var (od, ahead) = OrderOf(pid);
@@ -1136,7 +1130,7 @@ namespace SmuckoDome.App.Lobby
             }
         }
 
-        /// <summary>bar.gd:1091-1107 _draw_leds: BUZZED 52 / TAB 45, or CUT OFF.</summary>
+        /// <summary>bar.gd:1091-1107 _draw_leds: BUZZED 52 / TAB 45 (no CUT OFF: the owner 2026-12-20).</summary>
         public override void ClientTick(double dt)
         {
             Talk.ClientTick(dt);
@@ -1145,16 +1139,11 @@ namespace SmuckoDome.App.Lobby
                 return;
             double b = Casino.MyBuzz;
             int lv = B.LevelFor(b);
-            long tab = I(MyBar.Get("tab", 0L)), cut = I(MyBar.Get("cut", 0L));
+            long tab = I(MyBar.Get("tab", 0L));
             string txt = B.LevelNames[lv] + " " + (long)Math.Round(b) + "\nTAB " + ChipsRules.Fmt(tab);
             var cols = new[] { new Rgba(0.45f, 1, 0.5f), new Rgba(1, 0.85f, 0.3f), new Rgba(1, 0.6f, 0.3f), new Rgba(1, 0.4f, 0.5f), new Rgba(0.6f, 0.7f, 1) };
             var col = cols[lv];
-            if (cut > 0)
-            {
-                txt = "CUT OFF " + cut + "\nTAB " + ChipsRules.Fmt(tab);
-                col = new Rgba(1, 0.4f, 0.35f);
-            }
-            else if (MyBar.ContainsKey("ord"))
+            if (MyBar.ContainsKey("ord"))
             {
                 // (my order on the rail's LEDs while it's in the works: diegetic, no screen text)
                 int od = (int)I(MyBar.Get("ord", 0L));
@@ -1213,14 +1202,8 @@ namespace SmuckoDome.App.Lobby
             }
         }
 
-        /// <summary>bar.gd:392-396 button_lit: a boozy drink isn't lit while Earl has cut me off.</summary>
-        public override bool ButtonLit(string bid)
-        {
-            int i = B.DrinkOf(bid);
-            if (i >= 0 && I(MyBar.Get("cut", 0L)) > 0)
-                return B.Drinks[i].Buzz == 0.0;
-            return true;
-        }
+        /// <summary>bar.gd:392-396 button_lit: every drink is lit (bar.gd unlit the boozy ones while cut off; no cut-off now).</summary>
+        public override bool ButtonLit(string bid) => true;
 
         /// <summary>bar.gd:1110-1121 focus_xf: at your eyes over the button you pressed (the corner rail: from the north).</summary>
         public override CasinoFocus? FocusXf(IPlayer me)
