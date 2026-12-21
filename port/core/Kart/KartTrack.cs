@@ -32,6 +32,10 @@ namespace SmuckoDome.Core.Kart
         public int GridCols = 2;
         public List<KartPad> Pads = new List<KartPad>();
         public bool Night;
+        /// <summary>The timed hazards (KartHazards.cs), all off the race clock; and the track's big event, if it has one (Mount
+        /// Kaboom's eruption: a clock only, for the looks and sounds; it hits nothing itself).</summary>
+        public List<KartHazard> Hazards = new List<KartHazard>();
+        public KartHazard? Erupt;
         /// <summary>track.gd:410 row_cands (BoxRows.cs).</summary>
         public List<RowCand> RowCands = new List<RowCand>();
         /// <summary>track.gd:412 curb_flip: per curb prop, on the other curb (seeded; empty = as listed).</summary>

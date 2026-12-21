@@ -1,0 +1,72 @@
+using System;
+using SmuckoDome.Core.Net;
+using SmuckoDome.Net;
+
+namespace SmuckoDome.Modes.Kart
+{
+    /// <summary>
+    /// The hazard clock on every screen (port-only, Mount Kaboom's rework). A track's timed hazards (Core KartHazards.cs)
+    /// are pure functions of the race clock, so all a screen needs is that clock: the server tells its whole audience
+    /// (drivers, spectators, late joiners) five times a second (<see cref="KartClockMsg"/>; only on a track with hazards)
+    /// and every peer runs it on smoothly in between. 0 before GO; after the race it runs on for the looks alone (nothing
+    /// is hit then), so a results screen doesn't show an eruption frozen in the air.
+    /// </summary>
+    public sealed partial class KartRaceMode
+    {
+        /// <summary>The race time this peer draws the hazards at (the server: its own race clock).</summary>
+        public double HazClock { get; private set; }
+        /// <summary>(tests) the clock is running on this peer.</summary>
+        public bool HazClockRuns { get; private set; }
+        double _clockT;
+        /// <summary>Off by more than this the estimate jumps; under it, it eases in (a share per message).</summary>
+        const double ClockSnap = 0.25, ClockEase = 0.2;
+
+        bool TimedTrack => T != null && (T.Hazards.Count > 0 || T.Erupt != null);
+
+        /// <summary>Server, once a tick after the race's own step.</summary>
+        void ClockTick(double dt)
+        {
+            var R = Race!;
+            bool was = HazClockRuns;
+            HazClockRuns = R.State != "intro" && R.State != "grid";
+            if (!HazClockRuns)
+                HazClock = 0.0;
+            else if (R.State == "race")
+                HazClock = R.RaceT;
+            else
+                HazClock += dt;
+            if (!TimedTrack)
+                return;
+            _clockT -= dt;
+            if (_clockT > 0.0 && was == HazClockRuns)
+                return;
+            _clockT = 0.2;
+            Game.Net.ToSome(pid => pid != 1, new KartClockMsg { T = (float)HazClock, Run = HazClockRuns }, Delivery.UnreliableOrdered, ClockStream);
+        }
+
+        /// <summary>Its own ordering stream: a late clock never drops another message.</summary>
+        const int ClockStream = 1;
+
+        /// <summary>A client: the server's clock when this was sent, plus the way here (half the round trip).</summary>
+        void OnClock(KartClockMsg m)
+        {
+            Bump("clock");
+            if (Game.IsServer)
+                return;
+            double want = m.Run ? m.T + Math.Min(0.15, (Game.Net is FishNetFacade f ? f.RoundTrip : 0.0) * 0.5) : 0.0;
+            if (!m.Run || !HazClockRuns || Math.Abs(want - HazClock) > ClockSnap)
+                HazClock = want;
+            else
+                HazClock += (want - HazClock) * ClockEase;
+            HazClockRuns = m.Run;
+        }
+
+        /// <summary>Every drawn frame: a client's clock runs on, and the track draws its hazards at it.</summary>
+        void ClockFrame(double dt)
+        {
+            if (!Game.IsServer && HazClockRuns)
+                HazClock += dt;
+            View?.Frame(HazClock, dt);
+        }
+    }
+}

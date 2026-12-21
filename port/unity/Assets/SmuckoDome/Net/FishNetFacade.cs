@@ -118,6 +118,9 @@ namespace SmuckoDome.Net
 
         public uint Tick => _nm.TimeManager.LocalTick;
 
+        /// <summary>A client's round trip to the server in seconds, as FishNet measures it (0 on a server).</summary>
+        public double RoundTrip => _role == Role.Client ? _nm.TimeManager.RoundTripTime / 1000.0 : 0.0;
+
         public event Action<int>? PeerConnected;
         public event Action<int>? PeerDisconnected;
         /// <summary>Client: FishNet gave us our ClientId (MyId is valid now; send Register).</summary>

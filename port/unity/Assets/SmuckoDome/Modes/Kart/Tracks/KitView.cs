@@ -37,6 +37,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>The crossers' props (kit.gd crossers[i].prop), in Core's Crossers order.</summary>
         readonly List<IEntity?> _crossProps = new List<IEntity?>();
 
+        /// <summary>The lava's surface in each of K.Water's holes, in order (null where nothing draws).</summary>
+        protected readonly List<GameObject?> LavaTops = new List<GameObject?>();
+
         protected List<Rect2> Water => K.Water;
         protected List<Rect2> NoScenery => K.NoScenery;
         protected bool Night => T.Night;
@@ -72,7 +75,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var c = r.GetCenter();
                 Box(new Vec3(r.Size.X, 1, r.Size.Y), new Vec3(c.X, -4.5f, c.Y), Col(0.35, 0.3, 0.22));
                 if (K.Lava)
-                    SkinBox(Glow(new Vec3(r.Size.X, 0.05f, r.Size.Y), new Vec3(c.X, -1.2f, c.Y), Col(1.0, 0.35, 0.05), 0.0, 3.0), "kart_lava", 4f);
+                {
+                    var top = Glow(new Vec3(r.Size.X, 0.05f, r.Size.Y), new Vec3(c.X, -1.2f, c.Y), Col(1.0, 0.35, 0.05), 0.0, 3.0);
+                    SkinBox(top, "kart_lava", 4f);
+                    LavaTops.Add(top);
+                }
                 else
                     Box(new Vec3(r.Size.X, 0.05f, r.Size.Y), new Vec3(c.X, -2.4f, c.Y), Col(0.3, 0.55, 0.85, 0.8), Vec3.Zero, false);
             }

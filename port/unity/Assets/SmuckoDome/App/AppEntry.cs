@@ -324,7 +324,10 @@ namespace SmuckoDome.App
             r.LocalBot = Args.Has("bot");
             if (Args.Has("bot"))
                 s.LocalBot = (pid, t) => s.Mode?.BotInput(pid, t) ?? BotRules.Wander(pid, t);
-            node.OnTick += s.Tick;
+            if (KartFilm.On)
+                KartFilm.Attach(gameObject, s);   // (--kart-film: it steps the game itself, a picture at a time)
+            else
+                node.OnTick += s.Tick;
             if (SmuckoDome.App.Lobby.LilithDemo.On)
                 s.LocalBot = SmuckoDome.App.Lobby.LilithDemo.Input;   // (--lilith-demo: the host's own player is the scene's customer; wins over the sampler)
             MakeHumanClient(s);

@@ -94,6 +94,8 @@ namespace SmuckoDome.Core.Kart
         {
             var v = r.Kart!;
             var pos = new Vector2(v.Position.X, v.Position.Z);
+            if (T.Hazards.Count > 0)
+                BotRethink(r, pos, v.Velocity.LengthGd(), g);   // (port: a taken shortcut that will be shut: the main road instead)
             var route = r.Route;
             int n = route.Count;
             int i = r.RouteI;
@@ -154,6 +156,13 @@ namespace SmuckoDome.Core.Kart
                 if (along > 0.0 && along < 16.0 && Math.Abs(lat) < orad + 1.6)
                     aim += rt * (float)(Math.Abs(lat) > 0.2 ? -Math.Sign(lat) : 1.0) * (float)(orad + 2.2);
             }
+            bool dodge = false;
+            if (T.Hazards.Count > 0)
+            {
+                var round = BotHazardAim(pos, fw, spd, aim);   // (port: round the timed hazards; no drifting while it does)
+                dodge = round != aim;
+                aim = round;
+            }
             var to = aim - pos;
             int b = 0;
             var c = r.C;
@@ -177,12 +186,12 @@ namespace SmuckoDome.Core.Kart
             double near = RouteTurn(route, i, pos, 0.0, 12.0);                                 // still turning here?
             bool narrow = r.Narrow[i] || r.Narrow[(i + 1) % n];
             bool driftBtn = false, hop = false;
-            bool canHop = !narrow && spd > 9.5 && c.Gnd && r.SpinT <= 0.0 && r.LabMv == null;
+            bool canHop = !narrow && spd > 9.5 && c.Gnd && r.SpinT <= 0.0 && r.LabMv == null && !dodge;
             if (c.Drift)
             {
                 double dir = c.Dir;
                 double into = err * dir;   // (+ = the line is further into the turn than we are)
-                bool keep = (near * dir > 0.1 || ahead * dir > 0.4 || into > 0.12 || c.Lvl == 0) && into > -0.6 && c.Charge < 3.2;
+                bool keep = (near * dir > 0.1 || ahead * dir > 0.4 || into > 0.12 || c.Lvl == 0) && into > -0.6 && c.Charge < 3.2 && !dodge;
                 if (c.Lvl >= 1 && near * dir < 0.1 && into < 0.1)
                     keep = false;   // corner's done: cash it in
                 if (c.Lvl >= 2 && into < -0.25)

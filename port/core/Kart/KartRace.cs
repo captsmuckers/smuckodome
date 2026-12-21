@@ -61,6 +61,8 @@ namespace SmuckoDome.Core.Kart
         /// not yet); the cue's clock after a rescue; rescues so far.</summary>
         public double Off, OffT, HardT, OnS = -1.0, RescueT;
         public int OnCp = -1, Rescues;
+        /// <summary>Seconds a timed hazard can't hit it again (KartHazards.cs).</summary>
+        public double HazT;
         /// <summary>kart_race.gd r["lab_mv"] (kart_items): null = not set; the direction to drive (zero = stop, no hops).</summary>
         public Vector2? LabMv;
     }

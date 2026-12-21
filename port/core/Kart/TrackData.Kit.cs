@@ -260,47 +260,107 @@ namespace SmuckoDome.Core.Kart
         }
     }
 
-    /// <summary>volcano.gd: MOUNT KABOOM (laid out small, scaled up by S).</summary>
+    /// <summary>MOUNT KABOOM, the 2026-12-21 rework (no longer volcano.gd's loop round the mountain: the road goes through
+    /// it). North up the ash straight, west past the fumaroles, in at the mountain's north mouth, round the lava lake in the
+    /// crater chamber (or straight over it on the causeway, which floods in an eruption), out of the west mouth under the
+    /// lava fall, the channel jump, the boulder gully, home. +Z is south. Metres; every hazard runs off the race clock.</summary>
     public sealed class VolcanoTrack : KitTrack
     {
-        public const double S = 1.15, Channel = 3.4;
-        public static readonly Vector2 RampZ = V(-8.0, 1.0);
-        static readonly Rgba Rock = Col(0.2, 0.18, 0.18);
+        /// <summary>The lava channel's length, the ramp before it (z from, to) and the west road it's on (x).</summary>
+        public const double Channel = 3.4, RampZ0 = 46.0, RampZ1 = 56.0, RampX = -134.0;
+        /// <summary>The mountain (its middle and foot radius) and the hollow chamber inside it.</summary>
+        public static readonly Vector2 Mountain = V(-76, -34);
+        public const double MountainR = 48.0, ChamberR = 40.0;
+        /// <summary>The eruption: every EruptPeriod s, first rumbling at EruptPhase, EruptWarn s of warning, EruptOn s of it.
+        /// Against real laps (47-57 s; the pack is at the causeway at about 20-25, 70-83 and 118-138 s): it blows with everyone
+        /// inside on lap 1 (17-25) and again round lap 3 (125-133), and lap 2 (61-89) finds the causeway dry.</summary>
+        public const double EruptPeriod = 36.0, EruptPhase = 14.0, EruptWarn = 3.0, EruptOn = 8.0;
 
         protected override void Define()
         {
             Id = "volcano";
             Title = "MOUNT KABOOM";
-            Blurb = "Mount Kaboom: jump the lava channel, dodge the boulder.";
-            W = 11.0;
-            var raw = new[] { V(0, 0), V(0, -40), V(0, -74), V(-8, -92), V(-26, -102), V(-56, -102),
-                V(-76, -94), V(-84, -74), V(-74, -56), V(-86, -38), V(-82, -14), V(-82, 20),
-                V(-74, 44), V(-54, 58), V(-24, 60), V(-8, 56), V(0, 42) };
-            Wp = new List<Vector2>();
-            foreach (var p in raw)
-                Wp.Add(p * (float)S);
-            Cps = new List<int> { 0, 3, 6, 9, 11, 13, 15 };
-            Pads = new List<KartPad> { PadAt(1, 0.4), PadAt(4, 0.5), PadAt(13, 0.2) };
-            BoxRows = new List<BoxRow> { R(2, 3, 0.4), R(5, 6, 0.4), R(11, 12, 0.6), R(14, 15, 0.4) };
-            RowCands = new List<RowCand> { C(2, 3, 0.4, 0), C(5, 6, 0.4, 0), C(11, 12, 0.6, 0), C(14, 15, 0.4, 0), C(11, 12, 0.5, 0), C(12, 13, 0.5, 0),
-                C(0, 1, 0.8, 0), C(7, 8, 0.5, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(4, 0.6, -1.0), P(8, 0.5, 1.0), P(11, 0.25, -1.0), P(13, 0.3, 1.0) };
+            Blurb = "Mount Kaboom: straight through a live volcano. When it rumbles, stay off the causeway.";
+            W = 12.0;
+            Wp = new List<Vector2> { V(0, 0), V(0, -48), V(0, -92), V(-10, -112), V(-32, -122), V(-64, -124),
+                V(-92, -118), V(-104, -100), V(-100, -80), V(-88, -60), V(-72, -61), V(-55, -52),
+                V(-48, -34), V(-55, -16), V(-72, -8), V(-96, -6), V(-118, 0), V(-130, 14),
+                V(-134, 34), V(-134, 76), V(-122, 92), V(-98, 100), V(-60, 100), V(-26, 96),
+                V(-6, 82), V(0, 60) };
+            Cps = new List<int> { 0, 2, 5, 8, 15, 18, 21, 24 };
+            Shortcuts = new List<KartShortcut>
+            {
+                Sc("causeway", 4.8, 9, 15, 0.85, 0.6, -1, V(-84, -53), V(-82, -46), V(-82, -22), V(-85, -13)),
+            };
+            Pads = new List<KartPad> { PadAt(1, 0.3), PadAt(14, 0.3), PadAt(25, 0.2) };
+            BoxRows = new List<BoxRow> { R(0, 1, 0.75), R(5, 6, 0.5), R(16, 17, 0.6), R(22, 23, 0.65) };
+            RowCands = new List<RowCand> { C(0, 1, 0.75, 0), C(5, 6, 0.5, 0), C(16, 17, 0.6, 0), C(22, 23, 0.65, 0), C(6, 7, 0.5, 0),
+                C(19, 20, 0.5, 0), C(20, 21, 0.4, 0), C(10, 11, 0.5, 0) };
+            CurbProps = new List<CurbProp> { P(1, 0.7, 1.0), P(6, 0.3, -1.0), P(16, 0.2, 1.0), P(20, 0.7, -1.0), P(23, 0.4, 1.0) };
             Offroad = 0.6;
             Lava = true;
-            double x = -82.0 * S;
-            double z1 = RampZ.Y * S;
-            Water = new List<Rect2> { Rc(V(x - W * 0.5 - 4.0, z1 + 1.0), V(W + 8.0, Channel)),
-                Rc(V(-125, -80), V(16, 22)), Rc(V(-36, 28), V(14, 16)), Rc(V(-60, 0), V(20, 22)) };
-            AddCrosser("", V3(4.0, 4.0, 4.0), V(-40, 58) * (float)S + V(0, 12.0), V(-40, 58) * (float)S + V(0, 4.5),
-                0.0, 4.0, 2.4, "", 3.0, Rock);
+            Water = new List<Rect2>
+            {
+                Rc(V(RampX - W * 0.5 - 4.0, RampZ1 + 1.0), V(W + 8.0, Channel)),   // the channel (the ramp jumps it)
+                Rc(V(-79.6, -46), V(19.6, 24)), Rc(V(-78, -49.5), V(11, 3.5)), Rc(V(-78, -22), V(11, 3.5)),   // the lake, east of the causeway
+                Rc(V(-98, -46), V(13.6, 24)),   // the lake, west of it
+                Rc(V(-60, -110), V(24, 14)), Rc(V(-92, 40), V(30, 24)), Rc(V(-42, 44), V(18, 18)),   // pools in the open
+            };
+            DefineHazards();
         }
 
-        /// <summary>volcano.gd:46-48: the boulder's path, and the ramp, the channel and its landing.</summary>
+        /// <summary>A spot t along segment i, lat metres right of the centre line.</summary>
+        Vector2 On(int i, double t, double lat)
+        {
+            Vector2 a = Wp[i], b = Wp[(i + 1) % Wp.Count];
+            var d = (b - a).Normalized();
+            return a.Lerp(b, t) + new Vector2(-d.Y, d.X) * (float)lat;
+        }
+
+        Vector2 Along(int i) => (Wp[(i + 1) % Wp.Count] - Wp[i]).Normalized();
+
+        void DefineHazards()
+        {
+            Erupt = new KartHazard { Id = "erupt", Period = EruptPeriod, Phase = EruptPhase, Warn = EruptWarn, On = EruptOn };
+            // the fumaroles: vents left and right of the line; the left ones and the right ones blow in turn (never two in a
+            // row at once: 11 m apart, that was a slalom no kart could make)
+            var vents = new[] { On(3, 0.6, 3.0), On(4, 0.15, -3.0), On(4, 0.5, 3.0), On(4, 0.85, -3.0) };
+            for (int k = 0; k < vents.Length; k++)
+                Hazards.Add(new KartHazard { Id = "geyser", A = vents[k], B = vents[k], R = 2.4, Period = 6.0, Phase = 3.0 * (k % 2), Warn = 1.4, On = 1.8 });
+            // the lava fall over the west mouth: one half of the road, then the other
+            for (int k = 0; k < 2; k++)
+            {
+                var c = On(15, 0.75, k == 0 ? -3.2 : 3.2);
+                Hazards.Add(new KartHazard { Id = "fall", A = c, B = c, Dir = Along(15), HalfL = 1.2, HalfW = 2.8, Period = 8.0, Phase = 4.0 * k, Warn = 0.8, On = 3.2 });
+            }
+            // the gully: boulders rolling out of the north cliff, over the road
+            for (int k = 0; k < 2; k++)
+                Hazards.Add(new KartHazard { Id = "boulder", A = On(21 + k, 0.55 - 0.3 * k, 10.0 * (k == 0 ? -1.0 : 1.0)), B = On(21 + k, 0.55 - 0.3 * k, 10.0 * (k == 0 ? 1.0 : -1.0)),
+                    R = 1.8, Period = 7.0, Phase = 3.5 * k, Warn = 1.2, On = 2.4 });
+            // the eruption: the lake over the causeway, a surge over the inside of the bend, lava bombs on the open road
+            Hazards.Add(new KartHazard { Id = "flood", A = V(-82, -34), B = V(-82, -34), Dir = V(0, 1), HalfL = 12.0, HalfW = 2.4, Shortcut = 0,
+                Period = EruptPeriod, Phase = EruptPhase, Warn = EruptWarn, On = EruptOn });
+            Hazards.Add(new KartHazard { Id = "surge", A = V(-52.4, -34), B = V(-52.4, -34), Dir = V(0, 1), HalfL = 4.5, HalfW = 2.2,
+                Period = EruptPeriod, Phase = EruptPhase + 1.0, Warn = EruptWarn, On = EruptOn - 2.0 });
+            var bombs = new[]
+            {
+                new[] { On(0, 0.5, -3.2), On(0, 0.6, 3.2), On(0, 0.4, 3.0) }, new[] { On(1, 0.75, 3.2), On(1, 0.8, -3.2), On(1, 0.7, 0.0) },
+                new[] { On(5, 0.8, -3.2), On(6, 0.3, 3.0), On(5, 0.7, 3.2) }, new[] { On(17, 0.6, 3.0), On(17, 0.4, -3.0), On(17, 0.5, 0.0) },
+                new[] { On(20, 0.4, -3.0), On(20, 0.6, 3.0), On(20, 0.5, 0.0) }, new[] { On(25, 0.5, 3.2), On(25, 0.6, -3.2), On(25, 0.55, 0.0) },
+            };
+            for (int k = 0; k < bombs.Length; k++)
+                Hazards.Add(new KartHazard { Id = "bomb", A = bombs[k][0], B = bombs[k][0], Spots = bombs[k], R = 2.4,
+                    Period = EruptPeriod, Phase = EruptPhase + 2.0 + 1.1 * k, Warn = 1.6, On = 2.2 });
+        }
+
+        /// <summary>The ramp, the channel and its landing; the hazards that are always in one place (the bombs move about).</summary>
         public override List<(Vector2 A, Vector2 B)> KeepAway()
         {
-            double x = -82.0 * S;
             var o = CrosserKeep();
-            o.Add((V(x, RampZ.X * S - 2.0), V(x, RampZ.Y * S + 10.0)));
+            o.Add((V(RampX, RampZ0 - 2.0), V(RampX, RampZ1 + 9.0)));
+            foreach (var h in Hazards)
+                if (h.Spots == null)
+                    o.Add((h.A, h.B));
             return o;
         }
     }
