@@ -321,7 +321,10 @@ namespace SmuckoDome.App.Lobby
             Seats.Remove(p.PeerId);
             p.Freeze = false;
             if (p is PlayerBody pb)
+            {
                 pb.GrabLock = false;
+                pb.SwallowJump();
+            }
             Tables.TryGetValue(s.Tid, out var t);
             if (!knocked)
                 Mode.Respawn(p, t?.StandSpot(s.Idx) ?? s.Pos + Vec3.Transform(new Vec3(0, 0, 0.7f), s.Rot) + Vec3.UnitY * 0.1f);   // (a chair: up in front of it)

@@ -100,9 +100,10 @@ namespace SmuckoDome.Tests.PlayMode
                         c.ClientTick(0.0);
                         var sp = Lo.StandSpot(i)!.Value;
                         float flat = new System.Numerics.Vector2(me.Position.X - sp.X, me.Position.Z - sp.Z).Length();
-                        bool ok = SeatOf(c, 1) == "" && !me.Meta.ContainsKey("anim_override") && flat < 0.6f && !me.Freeze;
+                        bool ok = SeatOf(c, 1) == "" && !me.Meta.ContainsKey("anim_override") && flat < 0.6f && !me.Freeze
+                            && me.Position.Y - sp.Y < 0.2f;   // (on your feet: the {jump} that stood you up isn't a hop too)
                         if (!ok)
-                            m["fail_stand" + i] = SeatOf(c, 1) + " " + Math.Round(flat, 2);
+                            m["fail_stand" + i] = SeatOf(c, 1) + " " + Math.Round(flat, 2) + " up " + Math.Round(me.Position.Y - sp.Y, 2);
                         m["seats_done"] = (long)(i + 1);
                         s.Ph = 0;
                     }
