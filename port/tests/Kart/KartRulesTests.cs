@@ -48,7 +48,7 @@ namespace SmuckoDome.Core.Tests.Kart
         static (KartRace Race, Host Host) Fresh(string track, KartCupState? cup = null)
         {
             var h = new Host();
-            var race = new KartRace(h, KartTracks.Make(track)!, track) { Cup = cup };
+            var race = new KartRace(h, GoldenTracks.Make(track), track) { Cup = cup };
             return (race, h);
         }
 
@@ -519,7 +519,7 @@ namespace SmuckoDome.Core.Tests.Kart
                     rr.BestLap = 22.0 + i;
                 }
                 o.Awarded.Clear();
-                string res = o.ResultsText();
+                string res = o.ResultsText().Replace(KartRace.TitleOf("court"), GoldenTracks.Make("court").Title);   // (recorded when it was Maple Court)
                 return new Dictionary<string, object?> { ["results"] = res, ["awarded"] = Awards(o.Awarded), ["winner"] = o.WinnerPid, ["cup"] = CupD(cup) };
             }
             if (item.Id == "prompts")

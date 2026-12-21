@@ -45,7 +45,7 @@ namespace SmuckoDome.Core.Tests.Kart
         static (KartRace Race, Host Host) Fresh(string track, string lab)
         {
             var h = new Host { LabName = lab };
-            return (new KartRace(h, KartTracks.Make(track)!, track), h);
+            return (new KartRace(h, GoldenTracks.Make(track), track), h);
         }
 
         static KartRacer Racer(KartRace o, Host h, int pid, double skill, double lane)
