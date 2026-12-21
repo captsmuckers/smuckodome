@@ -94,7 +94,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             if (!Draws)
                 return;
-            var mat = Rocky(new Color(0.5f, 0.45f, 0.45f), "kaboom_road");
+            var mat = Rocky(new Color(0.72f, 0.64f, 0.64f), "kaboom_road");
             float hw = (float)W * 0.5f;
             for (int i = 0; i < Wp.Count; i++)
             {
@@ -339,7 +339,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 double a = k * GdMath.TAU / 22.0 + 0.2;
                 var d = V(Math.Cos(a), Math.Sin(a));
                 var p = Mid + d * 51.5f;
-                if (RoadDist(p) < W * 0.5 + Clear + 6.0 || _north.InWay(p, 0.0) || _west.InWay(p, 0.0))
+                if (RoadDist(p) < W * 0.5 + Clear + 6.0 || (Math.Abs(_north.To(p).Lat) < 26.0 && p.Y < Mid.Y) || (Math.Abs(_west.To(p).Lat) < 26.0 && p.X < Mid.X))
                     continue;
                 string n = VolcanoRocks[k % 5];
                 Model(n, W3(p, -0.5), V3(11.0 + (k % 3) * 3.0, 6.0 + (k % 4) * 2.5, 7.0), YawDeg(d) + (k % 3 - 1) * 14.0, true);
@@ -469,7 +469,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 for (int k = 0; k < 3; k++)
                     foreach (int side in new[] { -1, 1 })
                         arrows.Quad(P(0, 3.4 + k * 2.4, 0.015), P(side * 2.6, 1.6 + k * 2.4, 0.015), P(side * 2.6, 0.9 + k * 2.4, 0.015), P(0, 2.7 + k * 2.4, 0.015), Vector3.up);
-                top.Commit(Root, "ramp road", Rocky(new Color(0.5f, 0.45f, 0.45f), "kaboom_ramp"), false);
+                top.Commit(Root, "ramp road", Rocky(new Color(0.72f, 0.64f, 0.64f), "kaboom_ramp"), false);
                 arrows.Commit(Root, "ramp arrows", Mats.Glowing(new Color(0.5f, 0.25f, 0.03f), new Color(0.9f, 0.4f, 0.04f), "kaboom_arrows"), false);
             }
             foreach (double side in new[] { -1.0, 1.0 })

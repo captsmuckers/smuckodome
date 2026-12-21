@@ -21,7 +21,9 @@ namespace SmuckoDome.App
     /// <code>
     /// shot PATH.png T x,y,z,tx,ty,tz [fov]    the picture from there at race time T (several may share a T)
     /// shot PATH.png T chase                   the game's own chase camera
-    /// clip DIR T0 T1                          a chase-camera picture for every 1/30 s: DIR/00000.jpg ...
+    /// clip DIR T0 T1                          a chase-camera picture for every 1/30 s: DIR/00000.jpg ..., and the game's sound
+    ///                                         in step with them, DIR/sound.wav (run without --mute; no sound device needed)
+    /// clip DIR T0 T1 x,y,z,tx,ty,tz [x,y,z,tx,ty,tz] [fov]    the same from there, or moving from the first to the second
     /// hud on|off                              the screen's text from here on (off at first)
     /// </code>
     /// </summary>
@@ -29,7 +31,7 @@ namespace SmuckoDome.App
     {
         public static bool On => Array.Exists(Environment.GetCommandLineArgs(), a => a.StartsWith("--kart-film=", StringComparison.Ordinal));
 
-        sealed class Item { public string Path = ""; public double T, T1 = -1.0; public (Vec3 At, Vec3 To, float Fov)? Pin; public bool? Hud; }
+        sealed class Item { public string Path = ""; public double T, T1 = -1.0; public (Vec3 At, Vec3 To, float Fov)? Pin, End; public bool? Hud; public double From; }
 
         GameSession _s = null!;
         CameraRig _rig = null!;
@@ -53,7 +55,20 @@ namespace SmuckoDome.App
                 if (p[0] == "hud")
                     f._items.Add(new Item { Hud = p[1] == "on" });
                 else if (p[0] == "clip")
-                    f._items.Add(new Item { Path = p[1], T = D(p[2]), T1 = D(p[3]) });
+                {
+                    var it = new Item { Path = p[1], T = D(p[2]), T1 = D(p[3]), From = D(p[2]) };
+                    float fov = 62f;
+                    var pins = new List<float[]>();
+                    for (int i = 4; i < p.Length; i++)
+                        if (p[i].Contains(","))
+                            pins.Add(Array.ConvertAll(p[i].Split(','), x => (float)D(x)));
+                        else
+                            fov = (float)D(p[i]);
+                    (Vec3, Vec3, float) At(float[] c) => (new Vec3(c[0], c[1], c[2]), new Vec3(c[3], c[4], c[5]), fov);
+                    if (pins.Count > 0) it.Pin = At(pins[0]);
+                    if (pins.Count > 1) it.End = At(pins[1]);
+                    f._items.Add(it);
+                }
                 else if (p[3] == "chase")
                     f._items.Add(new Item { Path = p[1], T = D(p[2]) });
                 else
@@ -72,6 +87,11 @@ namespace SmuckoDome.App
         {
             if (_pinned?.Pin is not { } p || _rig == null || cam != _rig.Cam)
                 return;
+            if (_pinned.End is { } e)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, (float)((_pinned.T - _pinned.From) / (_pinned.T1 - _pinned.From)));
+                p = (Vec3.Lerp(p.At, e.At, k), Vec3.Lerp(p.To, e.To, k), p.Fov);
+            }
             cam.transform.SetPositionAndRotation(p.At.ToUnity(), Quaternion.LookRotation((p.To - p.At).ToUnity(), Vector3.up));
             cam.fieldOfView = p.Fov;
         }
@@ -121,6 +141,37 @@ namespace SmuckoDome.App
             StartCoroutine(Take(it));
         }
 
+        // the clip's sound: Unity's mix for exactly each picture's 1/30 s
+        List<float>? _wav;
+        int _ch;
+
+        void Sound(string? save)
+        {
+            if (_wav == null)
+            {
+                _ch = AudioSettings.speakerMode == AudioSpeakerMode.Mono ? 1 : 2;
+                if (!AudioRenderer.Start())
+                    Debug.Log("KartFilm: no sound");
+                _wav = new List<float>();
+            }
+            int n = AudioRenderer.GetSampleCountForCaptureFrame() * _ch;
+            using (var b = new Unity.Collections.NativeArray<float>(Math.Max(n, 1), Unity.Collections.Allocator.Temp))
+                if (n > 0 && AudioRenderer.Render(b))
+                    for (int i = 0; i < n; i++)
+                        _wav.Add(b[i]);
+            if (save == null)
+                return;
+            AudioRenderer.Stop();
+            using var w = new BinaryWriter(File.Create(save));
+            int rate = AudioSettings.outputSampleRate, bytes = _wav.Count * 2;
+            w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + bytes); w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+            w.Write(16); w.Write((short)1); w.Write((short)_ch); w.Write(rate); w.Write(rate * _ch * 2); w.Write((short)(_ch * 2)); w.Write((short)16);
+            w.Write(System.Text.Encoding.ASCII.GetBytes("data")); w.Write(bytes);
+            foreach (float x in _wav)
+                w.Write((short)(Mathf.Clamp(x, -1f, 1f) * 32767f));
+            _wav = null;
+        }
+
         IEnumerator Take(Item it)
         {
             _pinned = it;
@@ -142,7 +193,9 @@ namespace SmuckoDome.App
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllBytes(path, clip ? ImageConversion.EncodeToJPG(tex, 93) : ImageConversion.EncodeToPNG(tex));
             Destroy(tex);
-            _frame++;
+            if (clip)
+                Sound(_s.Mode is KartRaceMode q && q.HazClock < it.T1 ? null : Path.Combine(it.Path, "sound.wav"));
+            _frame = clip ? _frame + 1 : 0;
             _pinned = null;
             Time.captureDeltaTime = 1f / 30f;
             var m = _s.Mode as KartRaceMode;

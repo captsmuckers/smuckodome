@@ -16,7 +16,8 @@ namespace SmuckoDome.Tests.PlayMode
     /// LAB_PORT 7870-7886), every one ok:
     ///   kart_court: 6/6 finished, best lap 42.0, times 42.0-43.6, unstuck 0. kart_park: 6/6, best 43.05, 43.0-45.7.
     ///   kart_alley: 6/6, best 40.53, 40.5-50.2, unstuck 1. kart_track_beach 39.95, jungle 37.58, factory 44.92,
-    ///   harbour 39.77, snow 42.1, neon 39.13, haunted 40.23, volcano 38.88, space 50.08 (6/6 each).
+    ///   harbour 39.77, snow 42.1, neon 39.13, haunted 40.23, volcano 38.88, space 50.08 (6/6 each);
+    ///   Mount Kaboom is a new, longer course since 2026-12-21 (710 m, about 55 s here: KaboomTests).
     ///   kart (8 karts, 3 laps; report-only: here every kart home): 8/8, 123.9-131.4 s. kart_solo: 4/4, 134.1-138.9 s. kart_drift: drift_level 2, speed
     ///   12.99 -> 18.1. kart_jump: boosted landed 22.1 m out, plain fell. kart_items: all 12. kart_grid16: 16 slots, gap
     ///   2.77, max back 17.0, 16 got away. kart_rules ok. kart_cup: 4 races, 244 points. kart_procgen: 200 seeds, ok.
