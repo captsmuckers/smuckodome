@@ -47,6 +47,14 @@ namespace SmuckoDome.Core.Kart
             return new KartPad(a.Lerp(b, t), (b - a).Normalized());
         }
 
+        /// <summary>A spot t along segment i, lat metres right of the centre line.</summary>
+        protected Vector2 On(int i, double t, double lat)
+        {
+            Vector2 a = Wp[i], b = Wp[(i + 1) % Wp.Count];
+            var d = (b - a).Normalized();
+            return a.Lerp(b, t) + new Vector2(-d.Y, d.X) * (float)lat;
+        }
+
         static readonly Rgba Grey = new Rgba(0.6f, 0.6f, 0.6f);
 
         /// <summary>kit.gd:368-370 add_crosser.</summary>
@@ -233,30 +241,119 @@ namespace SmuckoDome.Core.Kart
         }
     }
 
-    /// <summary>haunted.gd: GHOUL MANOR.</summary>
+    /// <summary>GHOUL MANOR, the 2026-12-21 rework (no longer haunted.gd's loop round the mansion: the road goes through it).
+    /// North up the avenue and in at the front doors, left across the hall, round the ballroom under the chandelier, through
+    /// the conservatory, out of the back into the graveyard, home down the east lane past the pond. Or straight on out of the
+    /// hall through the library, which the witching hour shuts. +Z is south. Metres; every hazard runs off the race clock.</summary>
     public sealed class HauntedTrack : KitTrack
     {
-        public static readonly Vector2 Mansion = V(-48, -88);
-        public static readonly Rect2 Graves = new Rect2(V(-30, -40), V(26, 30));
+        /// <summary>The witching hour: every WitchPeriod s, the clock first strikes at WitchPhase, WitchWarn s of chimes,
+        /// WitchOn s of it.</summary>
+        public const double WitchPeriod = 32.0, WitchPhase = 15.0, WitchWarn = 3.0, WitchOn = 8.0;
+        /// <summary>The graveyard (for the view), either side of the road behind the house.</summary>
+        public static readonly Rect2 Graves = new Rect2(V(-50, -204), V(122, 50));
 
         protected override void Define()
         {
             Id = "haunted";
             Title = "GHOUL MANOR";
-            Blurb = "Ghoul Manor: round the haunted house at midnight. Mind the coffin.";
+            Blurb = "Ghoul Manor: in at the front doors, out through the graveyard. When the clock strikes, stay out of the library.";
             W = 12.0;
             Night = true;
-            Wp = new List<Vector2> { V(0, 0), V(0, -50), V(0, -90), V(-6, -112), V(-24, -128), V(-50, -134),
-                V(-76, -126), V(-92, -108), V(-96, -84), V(-88, -62), V(-70, -52), V(-50, -50),
-                V(-34, -40), V(-30, -20), V(-40, 0), V(-56, 12), V(-68, 30), V(-62, 52),
-                V(-44, 62), V(-20, 62), V(-6, 54), V(0, 40) };
-            Cps = new List<int> { 0, 3, 6, 9, 12, 15, 18 };
-            Pads = new List<KartPad> { PadAt(1, 0.5), PadAt(5, 0.5), PadAt(18, 0.5) };
-            BoxRows = new List<BoxRow> { R(2, 3, 0.3), R(7, 8, 0.5), R(13, 14, 0.5), R(19, 20, 0.4) };
-            RowCands = new List<RowCand> { C(2, 3, 0.3, 0), C(7, 8, 0.5, 0), C(13, 14, 0.5, 0), C(19, 20, 0.4, 0), C(4, 5, 0.5, 0), C(10, 11, 0.5, 0),
-                C(16, 17, 0.5, 0), C(0, 1, 0.75, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(4, 0.5, -1.0), P(8, 0.5, 1.0), P(11, 0.5, -1.0), P(16, 0.5, 1.0), P(19, 0.6, -1.0) };
-            AddCrosser("", V3(2.4, 1.0, 5.0), V(-84, 22), V(-67, 24), 84.0, 3.5, 2.0, "", 0.5, Col(0.25, 0.15, 0.1));
+            Wp = new List<Vector2> { V(0, 0), V(0, -40), V(0, -66), V(-6, -77), V(-18, -83), V(-36, -84),
+                V(-52, -80), V(-66, -84), V(-76, -96), V(-76, -112), V(-66, -124), V(-50, -130),
+                V(-38, -140), V(-34, -156), V(-26, -172), V(-10, -182), V(14, -184), V(38, -176),
+                V(54, -158), V(56, -134), V(48, -112), V(48, -88), V(60, -66), V(66, -42),
+                V(62, -14), V(48, 8), V(44, 30), V(36, 52), V(22, 64), V(8, 64), V(0, 52) };
+            Cps = new List<int> { 0, 1, 13, 16, 19, 22, 25, 28 };
+            Shortcuts = new List<KartShortcut>
+            {
+                Sc("library", 5.0, 2, 12, 0.85, 0.35, -1, V(1, -84), V(-2, -104), V(-10, -120), V(-24, -132)),
+            };
+            Rooms = new List<KartRoom>
+            {
+                Room("hall", -20, -104, 20, -52), Room("ballroom", -92, -104, -20, -62),
+                Room("conservatory", -92, -150, -22, -104), Room("library", -22, -150, 20, -104),
+            };
+            Openings = new List<KartOpening>
+            {
+                Gap("front", V(-10, -52), V(10, -52)), Gap("hall_ballroom", V(-20, -94), V(-20, -72)),
+                Gap("ballroom_conservatory", V(-86, -104), V(-66, -104)), Gap("back", V(-46, -150), V(-25, -150)),
+                Gap("hall_library", V(-7, -104), V(3, -104), 0), Gap("library_conservatory", V(-22, -137), V(-22, -124), 0),
+            };
+            Pads = new List<KartPad> { PadAt(16, 0.4), PadAt(23, 0.5), PadAt(30, 0.15) };
+            BoxRows = new List<BoxRow> { R(0, 1, 0.6), R(4, 5, 0.6), R(20, 21, 0.5), R(26, 27, 0.5) };
+            RowCands = new List<RowCand> { C(0, 1, 0.6, 0), C(4, 5, 0.6, 0), C(20, 21, 0.5, 0), C(26, 27, 0.5, 0), C(14, 15, 0.4, 0),
+                C(17, 18, 0.7, 0), C(24, 25, 0.4, 0), C(21, 22, 0.4, 0) };
+            CurbProps = new List<CurbProp> { P(0, 0.3, 1.0), P(16, 0.8, -1.0), P(20, 0.1, 1.0), P(23, 0.2, -1.0), P(27, 0.6, 1.0) };
+            Water = new List<Rect2> { Rc(V(16, -34), V(26, 32)) };   // the pond, inside the last bends
+            DefineHazards();
+        }
+
+        static KartRoom Room(string id, double x0, double z0, double x1, double z1)
+            => new KartRoom { Id = id, Floor = Rc(V(x0, z0), V(x1 - x0, z1 - z0)) };
+
+        static KartOpening Gap(string id, Vector2 a, Vector2 b, int shortcut = -1)
+            => new KartOpening { Id = id, A = a, B = b, Shortcut = shortcut };
+
+        /// <summary>A door leaf at an opening the road goes north through: hinged at its side (-1 = west, 1 = east), open along the
+        /// road, swinging in to just short of the middle.</summary>
+        void Door(Vector2 hinge, double side, double phase)
+            => Hazards.Add(new KartHazard { Id = "door", A = hinge, B = hinge, Dir = V(0, -1), HalfL = 4.75, HalfW = 0.3, Swing = -90.0 * side,
+                Period = 7.0, Phase = phase, Warn = 1.0, On = 2.1 });
+
+        void Drift(string id, int seg, double t, double from, double r, double period, double phase, double on)
+            => Hazards.Add(new KartHazard { Id = id, A = On(seg, t, from), B = On(seg, t, -from), R = r, Period = period, Phase = phase, Warn = 1.2, On = on });
+
+        void Snap(string id, int seg, double t, double lat, double r, double period, double phase, double on)
+            => Hazards.Add(new KartHazard { Id = id, A = On(seg, t, lat), B = On(seg, t, lat), R = r, Period = period, Phase = phase, Warn = 1.4, On = on });
+
+        void DefineHazards()
+        {
+            Erupt = new KartHazard { Id = "witching", Period = WitchPeriod, Phase = WitchPhase, Warn = WitchWarn, On = WitchOn };
+            // the front doors and the conservatory's: one leaf, then the other
+            Door(V(-10, -52), -1.0, 0.0);
+            Door(V(10, -52), 1.0, 3.5);
+            Door(V(-86, -104), -1.0, 1.5);
+            Door(V(-66, -104), 1.0, 5.0);
+            // ghosts drifting over the road: the hall, the graveyard's end, the lane
+            Drift("ghost", 3, 0.6, 9.0, 1.6, 8.0, 1.0, 3.4);
+            Drift("ghost", 18, 0.5, -9.0, 1.6, 8.0, 3.0, 3.4);
+            Drift("ghost", 25, 0.5, 9.0, 1.6, 8.0, 5.0, 3.4);
+            // the ballroom's chandelier, down on the inside of the line and winched up again
+            Snap("chandelier", 6, 0.4, 2.2, 2.6, 9.0, 2.0, 2.4);
+            // the conservatory's plants snapping from either side
+            Snap("vine", 9, 0.8, -3.4, 2.2, 6.0, 0.0, 1.8);
+            Snap("vine", 10, 0.7, 3.4, 2.2, 6.0, 3.0, 1.8);
+            // the graveyard: hands out of the ground, a coffin sliding over the road; another in the lane
+            Snap("hand", 13, 0.6, 3.2, 2.0, 6.0, 1.0, 1.7);
+            Snap("hand", 15, 0.4, -3.2, 2.0, 6.0, 3.0, 1.7);
+            Drift("coffin", 17, 0.15, 10.0, 1.8, 7.0, 2.0, 2.4);
+            Drift("coffin", 22, 0.5, -10.0, 1.8, 7.0, 5.0, 2.4);
+            // the witching hour: the library's books take to the air, wraiths all along the course
+            Vector2 l0 = V(-2, -104), l1 = V(-10, -120), l2 = V(-24, -132);
+            foreach (var (a, b) in new[] { (l0, l1), (l1, l2) })
+                Hazards.Add(new KartHazard { Id = "books", A = a.Lerp(b, 0.5), B = a.Lerp(b, 0.5), Dir = (b - a).Normalized(), HalfL = a.DistanceTo(b) * 0.5,
+                    HalfW = 2.5, Shortcut = 0, Period = WitchPeriod, Phase = WitchPhase, Warn = WitchWarn, On = WitchOn });
+            var wraiths = new[]
+            {
+                new[] { On(0, 0.4, -3.2), On(0, 0.5, 3.2), On(0, 0.3, 0.0) }, new[] { On(4, 0.5, 3.2), On(4, 0.4, -3.2), On(4, 0.6, 3.0) },
+                new[] { On(11, 0.6, -3.2), On(11, 0.4, 3.2), On(11, 0.5, -3.0) }, new[] { On(14, 0.6, 3.2), On(14, 0.4, -3.2), On(14, 0.5, 3.0) },
+                new[] { On(20, 0.4, -3.2), On(20, 0.6, 3.2), On(20, 0.5, 0.0) }, new[] { On(30, 0.4, 3.2), On(30, 0.5, -3.2), On(30, 0.45, 0.0) },
+            };
+            for (int k = 0; k < wraiths.Length; k++)
+                Hazards.Add(new KartHazard { Id = "wraith", A = wraiths[k][0], B = wraiths[k][0], Spots = wraiths[k], R = 2.2,
+                    Period = WitchPeriod, Phase = WitchPhase + 1.6 + 0.8 * k, Warn = 1.6, On = 2.4 });
+        }
+
+        /// <summary>The hazards that are always in one place (the wraiths move about); a door: where it swings to.</summary>
+        public override List<(Vector2 A, Vector2 B)> KeepAway()
+        {
+            var o = CrosserKeep();
+            foreach (var h in Hazards)
+                if (h.Spots == null)
+                    o.Add((h.A, h.Swing != 0.0 ? h.A + h.Turned(1.0) * (float)(h.HalfL * 2.0) : h.B));
+            return o;
         }
     }
 
@@ -305,14 +402,6 @@ namespace SmuckoDome.Core.Kart
                 Rc(V(-60, -110), V(24, 14)), Rc(V(-92, 40), V(30, 24)), Rc(V(-42, 44), V(18, 18)),   // pools in the open
             };
             DefineHazards();
-        }
-
-        /// <summary>A spot t along segment i, lat metres right of the centre line.</summary>
-        Vector2 On(int i, double t, double lat)
-        {
-            Vector2 a = Wp[i], b = Wp[(i + 1) % Wp.Count];
-            var d = (b - a).Normalized();
-            return a.Lerp(b, t) + new Vector2(-d.Y, d.X) * (float)lat;
         }
 
         Vector2 Along(int i) => (Wp[(i + 1) % Wp.Count] - Wp[i]).Normalized();

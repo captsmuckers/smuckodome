@@ -25,6 +25,9 @@ namespace SmuckoDome.Core.Kart
         /// <summary>A disc of radius R; or, with R = 0, a box: HalfL along Dir, HalfW across it.</summary>
         public double R, HalfL, HalfW;
         public Vector2 Dir = new Vector2(0f, -1f);
+        /// <summary>Not 0: a door leaf (a box) hinged at A. It stands along Dir from the hinge, and over its active time swings
+        /// Swing degrees round (+ = clockwise from above) and back again.</summary>
+        public double Swing;
         public double Period = 10.0, Phase, Warn = 1.0, On = 1.0;
         /// <summary>"spin" (spun out for EffT), "slick" (no grip) or "slow" (x0.7).</summary>
         public string Effect = "spin";
@@ -53,7 +56,23 @@ namespace SmuckoDome.Core.Kart
             if (Spots != null)
                 return Spots[Cycle(t) % Spots.Length];
             var (st, u) = At(t);
+            if (Swing != 0.0)
+                return A + DirAt(t) * (float)HalfL;
             return st == KartHazardState.Active ? A.Lerp(B, u) : A;
+        }
+
+        /// <summary>Which way its long side points at race time t: Dir, unless it swings.</summary>
+        public Vector2 DirAt(double t)
+        {
+            var (st, u) = At(t);
+            return Swing != 0.0 && st == KartHazardState.Active ? Turned(Math.Sin(Math.PI * u)) : Dir;
+        }
+
+        /// <summary>A swinging one's direction k of the way round (1 = right across).</summary>
+        public Vector2 Turned(double k)
+        {
+            double a = Swing * k * Math.PI / 180.0, c = Math.Cos(a), s = Math.Sin(a);
+            return new Vector2((float)(Dir.X * c - Dir.Y * s), (float)(Dir.X * s + Dir.Y * c));
         }
 
         /// <summary>Does it reach p, grown by grow metres, wherever it is at t? (whatever its state)</summary>
@@ -62,7 +81,8 @@ namespace SmuckoDome.Core.Kart
             var rel = p - Pos(t);
             if (R > 0.0)
                 return rel.LengthGd() <= R + grow;
-            return Math.Abs(rel.Dot(Dir)) <= HalfL + grow && Math.Abs(rel.Dot(new Vector2(-Dir.Y, Dir.X))) <= HalfW + grow;
+            var d = DirAt(t);
+            return Math.Abs(rel.Dot(d)) <= HalfL + grow && Math.Abs(rel.Dot(new Vector2(-d.Y, d.X))) <= HalfW + grow;
         }
 
         /// <summary>Would it hit a kart at p at race time t? Active, and reaches p grown by <see cref="KartRace.HazGrow"/>.</summary>

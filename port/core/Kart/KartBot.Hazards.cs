@@ -25,10 +25,12 @@ namespace SmuckoDome.Core.Kart
                 if (h.Shortcut >= 0)
                     continue;
                 // where it will be when the kart gets there (a rolling one: reckoned from where it is now)
-                double d = (h.Pos(RaceT) - pos).Dot(fw);
+                // (a door: as if right across, whatever moment of its swing the kart meets)
+                var door = h.A + h.Turned(1.0) * (float)h.HalfL;
+                double d = ((h.Swing != 0.0 ? door : h.Pos(RaceT)) - pos).Dot(fw);
                 double t = RaceT + Math.Max(d, 0.0) / sp;
                 double reach = (Math.Max(h.R, h.HalfL) + 1.0) / sp;
-                var c = h.Pos(t);
+                var c = h.Swing != 0.0 ? door : h.Pos(t);
                 d = (c - pos).Dot(fw);
                 if (d < -Math.Max(h.R, h.HalfL) || d >= nearD || pos.DistanceTo(c) > BotHazLook + 6.0 || !h.ActiveDuring(t - reach - 0.2, t + reach + 0.3))
                     continue;
@@ -45,7 +47,7 @@ namespace SmuckoDome.Core.Kart
             var right = new Vector2(-dir.Y, dir.X);
             double hl = (at - a).Dot(right);
             double al = (aim - a).Dot(right);
-            double half = near.R > 0.0 ? near.R : near.HalfW;
+            double half = near.R > 0.0 ? near.R : near.Swing != 0.0 ? near.HalfL : near.HalfW;
             double need = half + HazGrow + BotHazRoom;
             if (Math.Abs(al - hl) >= need && Math.Abs((pos - a).Dot(right) - hl) >= need)
                 return aim;   // (already clear of it)

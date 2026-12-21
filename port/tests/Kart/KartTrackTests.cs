@@ -26,7 +26,8 @@ namespace SmuckoDome.Core.Tests.Kart
         }
 
         /// <summary>Tracks redesigned in the port: Godot's data no longer describes them (their own tests do).</summary>
-        internal static bool Reworked(GoldenItem item) => item.In.Str("track") == "volcano";
+        internal static readonly string[] ReworkedIds = { "haunted", "volcano" };
+        internal static bool Reworked(GoldenItem item) => System.Array.IndexOf(ReworkedIds, item.In.Str("track")) >= 0;
 
         internal static double[] J(Vector2 v) => new double[] { v.X, v.Y };
         internal static double[] J(Vector3 v) => new double[] { v.X, v.Y, v.Z };
