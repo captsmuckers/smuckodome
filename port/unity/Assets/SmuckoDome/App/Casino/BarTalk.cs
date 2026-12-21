@@ -275,6 +275,29 @@ namespace SmuckoDome.App.Lobby
             C.Session.Chat.NpcLine(Name, ChatColor, r.Say, hear);
         }
 
+        /// <summary>Server (labs): event lines said (Bark).</summary>
+        public int Barks;
+
+        /// <summary>Server: her line on a game event for a player ("passed_out": BarTable.PassOut), said like her other lines
+        /// (positional voice, the casino's chat). Nothing without a brain, in the recorded demo, or when the brain has no line.</summary>
+        public bool Bark(int pid, string eventId)
+        {
+            if (Brain == null || LilithDemo.On)
+                return false;
+            TalkReply? r;
+            try { r = Brain.Bark(eventId); }
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogWarning("bartender: bark " + eventId + " failed: " + e.Message);
+                return false;
+            }
+            if (r == null || r.Say == "")
+                return false;
+            Barks++;
+            Say(pid, r);
+            return true;
+        }
+
         public void Teardown() => _cts.Cancel();
 
         // ------------------------------------------------------------------ client

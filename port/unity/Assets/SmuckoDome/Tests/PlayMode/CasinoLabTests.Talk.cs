@@ -133,5 +133,59 @@ namespace SmuckoDome.Tests.PlayMode
                 lab.Done = true;
             }
         }, "port only: asked 1, said 1 to 1, client line (sultry, pour, 25 frames, 3 cues), 48000 audio bytes (16-bit PCM at 24 kHz), chat line from Lilith, far chat ignored, one push-to-talk utterance as a 16 kHz WAV, host brain off -> scripted text, ok", prebuilt: true);
+
+        /// <summary>Port (2026-12-20): passing out at LILITH'S gets her "passed_out" bark (persona events, gender-neutral), said
+        /// like her other lines (to the player, positional, the casino's chat; with the AI off: the scripted text); with no brain
+        /// she says nothing and the nap still happens.</summary>
+        [UnityTest]
+        public IEnumerator BarPassOutBark() => Run("bar_pass_out_bark", 20, (lab, gs, y, me) =>
+        {
+            var c = y.Casino;
+            if (c == null)
+                return;
+            var bar = c.Bar;
+            var m = lab.M;
+            if (lab.At(0.3))
+            {
+                bar.Talk.Brain = HostBrain.For(false);   // (tests: --bartender off = scripted text)
+                y.Respawn(me, BarTable.DrinkSpot(3) + new Vec3(0, 1.0f, 0));
+            }
+            else if (lab.At(0.6))
+            {
+                int barks = bar.Talk.Barks, said = bar.Talk.Said, chat0 = gs.Chat.Log.Count;
+                bar.Buzz[1] = 99.0;
+                bar.LabTickPlayer(me, 0.0);
+                var r = bar.Talk.LastReply;
+                string say = r?.Say ?? "";
+                string persona = File.ReadAllText(Path.Combine(HostBrain.ShippedDir(), "persona.json"));
+                m["asleep"] = bar.Asleep.ContainsKey(1);
+                m["barked"] = (long)(bar.Talk.Barks - barks);
+                m["said"] = (long)(bar.Talk.Said - said);
+                m["to"] = (long)bar.Talk.LastTo;
+                m["say"] = say;
+                m["mood"] = r?.Mood ?? "";
+                m["from_persona"] = say != "" && persona.Contains("\"" + say + "\"");
+                m["neutral"] = !System.Text.RegularExpressions.Regex.IsMatch(say, @"\b(he|him|his|she|her)\b");
+                bool chat = false;
+                for (int i = chat0; i < gs.Chat.Log.Count; i++)
+                    chat |= gs.Chat.Log[i].Name == "Lilith" && gs.Chat.Log[i].Text == say;
+                m["chat_line"] = chat;
+            }
+            else if (lab.At(1.0))
+            {
+                m["client_say"] = bar.Talk.LastSay == (string)m["say"]!;
+                // no brain (nobody listening): no line, the nap as before
+                bar.Talk.Brain = null;
+                bar.Asleep.Remove(1);
+                int barks = bar.Talk.Barks;
+                bar.Buzz[1] = 99.0;
+                bar.LabTickPlayer(me, 0.0);
+                m["asleep2"] = bar.Asleep.ContainsKey(1);
+                m["barked2"] = (long)(bar.Talk.Barks - barks);
+                lab.Ok = (bool)m["asleep"]! && (long)m["barked"]! == 1 && (long)m["said"]! == 1 && (long)m["to"]! == 1 && (string)m["mood"]! == "amused"
+                    && (bool)m["from_persona"]! && (bool)m["neutral"]! && (bool)m["chat_line"]! && (bool)m["client_say"]! && (bool)m["asleep2"]! && (long)m["barked2"]! == 0;
+                lab.Done = true;
+            }
+        }, "port only: asleep, barked 1, said 1 to 1, mood amused, a persona passed_out line, gender-neutral, chat line, the client got it; no brain: asleep, no bark, ok", prebuilt: true);
     }
 }

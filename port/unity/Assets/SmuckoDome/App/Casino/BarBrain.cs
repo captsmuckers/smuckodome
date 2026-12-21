@@ -19,6 +19,10 @@ namespace SmuckoDome.App.Lobby
         /// <summary>Her line when an order she took fails after all ("chips", "cheat", "queued"; BarTable.Order): a
         /// scripted refusal, so no refusal is silent (2026-12-20 PC take 2).</summary>
         TalkReply Refused(string reason, string heard);
+        /// <summary>Her line on a game event (persona "events": "passed_out", ...): one of its lines with its pre-rendered
+        /// voice when the live service has it, else the scripted text; null = she says nothing (the default: labs, the demo).
+        /// Called on the server's main thread while a TalkAsync may be running (Core locks the scripted decks).</summary>
+        TalkReply? Bark(string eventId) => null;
     }
 
     /// <summary>
@@ -132,6 +136,9 @@ namespace SmuckoDome.App.Lobby
         }
 
         public TalkReply Refused(string reason, string heard) => (_host?.Service ?? _scripted).Refused(reason, heard);
+
+        /// <summary>(No player: the brain's history isn't locked against a reply running on a worker; Core BartenderService.Bark.)</summary>
+        public TalkReply? Bark(string eventId) => (_host?.Service ?? _scripted).Bark(eventId);
 
         /// <summary>Ends the sidecar processes this game started (never others).</summary>
         public static void Stop()

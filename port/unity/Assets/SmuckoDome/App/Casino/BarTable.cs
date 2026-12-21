@@ -724,6 +724,7 @@ namespace SmuckoDome.App.Lobby
                 pb.Knock(B.Nap);
             }
             Casino.PopHead(pid, "Z z z", new Rgba(0.7f, 0.8f, 1.0f), 1.4, true);
+            Talk.Bark(pid, "passed_out");   // (Lilith: "And down they go.", persona events.passed_out)
             if (CrapsTable.InPit(p.Position))
             {
                 Casino.ThrowOut(p, "napping on the craps table");
