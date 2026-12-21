@@ -137,6 +137,21 @@ namespace SmuckoDome.Core.Tests.Casino
         }
 
         [Test]
+        public void ShakenDrinksGetTheLongWork()
+        {
+            int grandma = System.Array.FindIndex(BarRules.Drinks, d => d.Id == "grandma");
+            int moon = System.Array.FindIndex(BarRules.Drinks, d => d.Id == "moon");
+            int suds = System.Array.FindIndex(BarRules.Drinks, d => d.Id == "suds");
+            Assert.IsTrue(BarRules.Shaken(grandma));
+            Assert.IsTrue(BarRules.Shaken(moon));
+            Assert.IsFalse(BarRules.Shaken(suds));
+            Assert.IsFalse(BarRules.Shaken(-1));
+            Assert.AreEqual(BarRules.ShakeWork, BarRules.ServePlan(grandma, 1.0, 2.0).Work, 0.0);
+            Assert.AreEqual(BarRules.ServeWork("taps"), BarRules.ServePlan(suds, 1.0, 2.0).Work, 0.0);
+            Assert.Greater(BarRules.ShakeWork, BarRules.ServeWork("shelf"));
+        }
+
+        [Test]
         public void ServePlanTiming()
         {
             // (2026-12-20: no 4-6 s target; a serve takes as long as her walks and work. Checked for consistency, not a cap)
@@ -148,7 +163,7 @@ namespace SmuckoDome.Core.Tests.Casino
                         string at = i + " " + go + " " + carry;
                         Assert.AreEqual(go, p.Go, 1e-12, at);
                         Assert.AreEqual(carry, p.Carry, 1e-12, at);
-                        Assert.AreEqual(BarRules.ServeWork(BarRules.ServeStation(i)), p.Work, 1e-12, at);
+                        Assert.AreEqual(BarRules.Shaken(i) ? BarRules.ShakeWork : BarRules.ServeWork(BarRules.ServeStation(i)), p.Work, 1e-12, at);
                         Assert.AreEqual(go + p.Work + carry + BarRules.ServeSlide, p.Total, 1e-9, at);
                         Assert.Greater(p.Release, p.Go + p.Work + p.Carry, at);
                         Assert.Less(p.Release, p.Total, at);

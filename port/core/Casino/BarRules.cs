@@ -296,7 +296,17 @@ namespace SmuckoDome.Core.Casino
         /// <summary>The serve plan for a drink from her two walks' times (seconds, <see cref="WalkTime"/>: to the station,
         /// and from there to the buyer's spot): exactly as long as they and the work take. No padding, no hurrying.</summary>
         public static ServeLegs ServePlan(int drink, double goTime, double carryTime)
-            => new ServeLegs(Math.Max(0.0, goTime), ServeWork(ServeStation(drink)), Math.Max(0.0, carryTime), ServeSlide);
+            => new ServeLegs(Math.Max(0.0, goTime), ServeWorkFor(drink), Math.Max(0.0, carryTime), ServeSlide);
+
+        /// <summary>A shaken drink's work at the back bar (2026-12-20, the owner: "interacting with Lilith is the
+        /// experience", drink speed doesn't matter): long enough for a slow shake at her pace, not a cut flair.</summary>
+        public const double ShakeWork = 9.0;
+
+        /// <summary>The drinks she shakes (in the Boston shaker) rather than pours: THE GRANDMA and MOON MILK.</summary>
+        public static bool Shaken(int drink) => drink >= 0 && drink < Drinks.Length && (Drinks[drink].Id == "grandma" || Drinks[drink].Id == "moon");
+
+        /// <summary>The work leg for a drink: <see cref="ShakeWork"/> when it's shaken, else its station's.</summary>
+        public static double ServeWorkFor(int drink) => Shaken(drink) ? ShakeWork : ServeWork(ServeStation(drink));
 
         /// <summary>bar.gd:424-436 buy_round: the bell's price, 10 chips a head at the counter.</summary>
         public static long RoundPrice(int atCounter)
