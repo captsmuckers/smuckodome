@@ -56,6 +56,11 @@ namespace SmuckoDome.Core.Kart
         public KartBotInput Inp;
         /// <summary>kart_race.gd r["lab_sc"] (the track labs): null = not set; true = take every shortcut, false = none.</summary>
         public bool? LabSc;
+        /// <summary>The off-track rescue (KartOffTrack.cs): the last off-track distance; seconds past the soft margin and
+        /// past the hard limit; where round the lap it was last inside the margin (OnS, in checkpoint window OnCp; -1 =
+        /// not yet); the cue's clock after a rescue; rescues so far.</summary>
+        public double Off, OffT, HardT, OnS = -1.0, RescueT;
+        public int OnCp = -1, Rescues;
         /// <summary>kart_race.gd r["lab_mv"] (kart_items): null = not set; the direction to drive (zero = stop, no hops).</summary>
         public Vector2? LabMv;
     }
