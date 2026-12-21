@@ -295,7 +295,13 @@ namespace SmuckoDome.Core.Tests.Bartender
             }
             Assert.AreEqual("annoyed", p.Scripted["pour_woke"].Mood);
             foreach (var l in p.Scripted["pour_drunk"].Lines.Concat(p.Scripted["pour_woke"].Lines).Concat(p.Events["passed_out"].Lines))
+            {
                 CollectionAssert.Contains(ScriptedBartender.AllLines(p), l, "pre-rendered on the next start");
+                // players can be any gender (2026-12-20): no he / she / man / beauty in these
+                Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(l,
+                    @"\b(he|him|his|himself|she|her|hers|herself|man|men|guy|boy|girl|lady|sir|madam|beauty|handsome|king|queen)\b",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase), "gender-neutral: " + l);
+            }
         }
 
         [Test]
