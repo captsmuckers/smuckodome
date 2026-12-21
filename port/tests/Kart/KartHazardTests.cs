@@ -75,8 +75,8 @@ namespace SmuckoDome.Core.Tests.Kart
                         bool any = false;
                         for (double t = t0; t <= t0 + len; t += 0.01)
                             any |= h.At(t).S == KartHazardState.Active;
-                        if (any)
-                            Assert.IsTrue(h.ActiveDuring(t0, t0 + len), h.Id + " " + t0 + " + " + len);
+                        if (any)   // (a hair wider: a stretch ending exactly on a sample is a rounding tie)
+                            Assert.IsTrue(h.ActiveDuring(t0 - 1e-6, t0 + len + 1e-6), h.Id + " " + t0 + " + " + len);
                         else   // (the samples can miss under a hundredth at an end)
                             Assert.IsFalse(h.ActiveDuring(t0 + 0.011, t0 + len - 0.011), h.Id + " " + t0 + " + " + len);
                     }
