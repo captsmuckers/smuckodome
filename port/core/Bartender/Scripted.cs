@@ -121,6 +121,14 @@ namespace SmuckoDome.Core.Bartender
         {
             if (set == null || set.Lines.Count == 0)
                 return null;
+            // (one at a time: the game server barks from its main thread while a reply may be running on a worker,
+            // BartenderService.Bark vs TalkAsync, 2026-12-20)
+            lock (_decks)
+                return NextLocked(key, set, ok);
+        }
+
+        string? NextLocked(string key, LineSet set, Func<string, bool>? ok)
+        {
             if (ok != null && set.Lines.Exists(l => ok(l)))
             {
                 for (int pass = 0; pass < 2; pass++)
