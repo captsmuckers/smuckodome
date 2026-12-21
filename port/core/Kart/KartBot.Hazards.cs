@@ -45,7 +45,9 @@ namespace SmuckoDome.Core.Kart
             var right = new Vector2(-dir.Y, dir.X);
             double hl = (at - a).Dot(right);
             double al = (aim - a).Dot(right);
-            double half = near.R > 0.0 ? near.R : near.HalfW;
+            // (a box may lie askew to the road: how far it reaches across it)
+            double half = near.R > 0.0 ? near.R
+                : Math.Abs(near.Dir.Dot(right)) * near.HalfL + Math.Abs(new Vector2(-near.Dir.Y, near.Dir.X).Dot(right)) * near.HalfW;
             double need = half + HazGrow + BotHazRoom;
             if (Math.Abs(al - hl) >= need && Math.Abs((pos - a).Dot(right) - hl) >= need)
                 return aim;   // (already clear of it)
