@@ -97,12 +97,12 @@ namespace SmuckoDome.App.Lobby
         // ------------------------------------------------------------------ server
 
         /// <summary>At the counter: in front of it or at its north return (stools included: they're there).</summary>
-        bool AtCounter(int pid) => C.PlayerOf(pid) is IPlayer p && L.Inside(p.Position) && BarTable.AtCounter(p.Position);
+        bool AtCounter(int pid) => C.PlayerOf(pid) is IPlayer p && CasinoRoom.InCasino(p.Position) && BarTable.AtCounter(p.Position);
 
         /// <summary>Near it for push-to-talk: at the counter or within 3.5 m of her.</summary>
         bool NearCounter(int pid)
         {
-            if (!(C.PlayerOf(pid) is IPlayer p) || !L.Inside(p.Position))
+            if (!(C.PlayerOf(pid) is IPlayer p) || !CasinoRoom.InCasino(p.Position))
                 return false;
             return BarTable.AtCounter(p.Position) || Vec3.Distance(p.Position, Mouth()) < 3.5f;
         }

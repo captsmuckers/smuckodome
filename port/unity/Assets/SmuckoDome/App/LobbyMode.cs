@@ -85,7 +85,7 @@ namespace SmuckoDome.App
         public SmuckoDome.App.Lobby.CasinoArea Area = null!;
         public SmuckoDome.App.Lobby.Casino? Casino => Area?.Casino;
         /// <summary>SMUCKO'S is indoors: the camera keeps off its walls (CameraRig.SideClear).</summary>
-        public override bool CamIndoors(System.Numerics.Vector3 focus) => Casino != null && SmuckoDome.Core.Casino.CasinoLayout.Inside(focus);
+        public override bool CamIndoors(System.Numerics.Vector3 focus) => Casino != null && SmuckoDome.App.Lobby.CasinoRoom.InCasino(focus);
         YardPart[] _parts = Array.Empty<YardPart>();
         /// <summary>Seconds since the yard started (the balloons' wobble clock).</summary>
         public double Clock;
@@ -310,7 +310,7 @@ namespace SmuckoDome.App
             if (Game is GameSession gs && gs.LastHud != null && gs.LastHud.Extra.TryGetValue("me", out var mv) && mv is GdDict<string, object?> all
                 && all.TryGetValue(p.PeerId.ToString(System.Globalization.CultureInfo.InvariantCulture), out var mine))
                 me = mine as GdDict<string, object?>;
-            if (Casino != null && SmuckoDome.Core.Casino.CasinoLayout.Inside(p.Position))
+            if (Casino != null && SmuckoDome.App.Lobby.CasinoRoom.InCasino(p.Position))
                 return Casino.Prompt(p);   // (lobby.gd prompt_for: down in SMUCKO'S, the casino's line: CAS-24)
             if (Toys == null)
                 return "";
@@ -349,7 +349,7 @@ namespace SmuckoDome.App
         /// either side; no free exit for the 86'd). In the yard: the nearest yard spot that has floor and room.</summary>
         public override Vec3 UnstuckPoint(IPlayer p)
         {
-            if (SmuckoDome.Core.Casino.CasinoLayout.Inside(p.Position))
+            if (SmuckoDome.App.Lobby.CasinoRoom.InCasino(p.Position))
             {
                 var ar = SmuckoDome.App.Lobby.Casino.ArriveRoom;
                 return SafeSpot(p, new List<Vec3> { SmuckoDome.Core.Casino.CasinoLayout.At(ar), SmuckoDome.Core.Casino.CasinoLayout.At(ar + new Vec3(1.5f, 0, 0)),

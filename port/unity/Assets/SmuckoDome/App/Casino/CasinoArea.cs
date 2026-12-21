@@ -260,7 +260,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>casino_area.gd:376-379 _in: inside its walls, or in one of its seats.</summary>
-        bool InCasino(IPlayer p, Casino? c) => L.Inside(p.Position) || (c != null && c.Seats.ContainsKey(p.PeerId));
+        bool InCasino(IPlayer p, Casino? c) => CasinoRoom.InCasino(p.Position) || (c != null && c.Seats.ContainsKey(p.PeerId));
 
         /// <summary>casino_area.gd:383-395 _free: every bet paid back or settled first (casino teardown).</summary>
         void FreeCasino()

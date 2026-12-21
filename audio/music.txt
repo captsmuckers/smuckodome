@@ -3,13 +3,13 @@
 #
 #   file (in audio/music/) | sets, comma-separated | title | author | source URL | licence | licence URL
 #
-# A set is a place or a game. Places: menu, lobby (the backyard), casino (SMUCKO'S), results (a short sting,
+# A set is a place or a game. Places: menu, lobby (the backyard), casino (SMUCKO'S), lounge (LILITH'S, in the casino), results (a short sting,
 # played once). A game's own id (scripts/game.gd MODES or games/<id>/) gives that game its music; a game with
 # no line of its own falls back to a shared set: racing, party (the default), tense, sporty, sneaky.
 # Which set plays where: scripts/music.gd. Licences we take: CC0, CC BY 3.0/4.0. No NC / ND / SA.
 
 # The owner's picks (2026-11-29, SmuckoDome-Audio/"Audio info"):
-Blue_Ska.ogg | menu,lobby | Blue Ska | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Blue_Ska.ogg | menu,lobby,lounge | Blue Ska | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 Arroz_Con_Pollo.ogg | casino | Arroz Con Pollo | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 Surf_Shimmy.ogg | racing | Surf Shimmy | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 Marty_Gots_a_Plan.ogg | prop_hunt,grandmas_nap,fuse_box | Marty Gots a Plan | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
@@ -31,6 +31,17 @@ Galway.ogg | fire | Galway | Kevin MacLeod (incompetech.com) | https://incompete
 Still_Pickin.ogg | hose_down | Still Pickin | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 Funin_and_Sunin.ogg | bucket_brigade | Funin and Sunin | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 Derp_Nugget.ogg | big_rick | Derp Nugget | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+# THE LOUNGE (LILITH'S own room, 2026-12-20): the owner's pick of the lounge shortlist, "Just As Soon" first, then the
+# other four, then slow / noir ska (Sunday Dub, Slow Ska Game Loop, and Blue Ska above). Its own jukebox plays them in this
+# order (the Unity port's AudioSystem.Playlist). Trimmed of lead-in silence and the ring-out at the end (gapless playlist),
+# loudness-normalised like the rest; full length (no 150 s cap). Downloaded from incompetech.com.
+Just_As_Soon.ogg | lounge | Just As Soon | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100185 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Night_on_the_Docks_Sax.ogg | lounge | Night on the Docks - Sax | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100137 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Mystery_Sax.ogg | lounge | Mystery Sax | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700082 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+I_Knew_a_Guy.ogg | lounge | I Knew a Guy | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100199 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Covert_Affair.ogg | lounge | Covert Affair | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100795 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Sunday_Dub.ogg | lounge | Sunday Dub | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700031 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Slow_Ska_Game_Loop.ogg | lounge | Slow Ska Game Loop | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100838 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 # Shared sets for games with no track of their own (party = the default for new games) and the results sting:
 Drumming_Sticks.ogg | party | Drumming Sticks | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
 Italian_Mom.ogg | party | Italian Mom | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/

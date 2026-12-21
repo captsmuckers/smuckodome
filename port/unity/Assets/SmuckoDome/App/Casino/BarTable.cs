@@ -46,9 +46,14 @@ namespace SmuckoDome.App.Lobby
     {
         public const string Tid = "bar";
         public override string Id => Tid;
-        static readonly object[] Rail = { "led", 0, 1, 2, 3, 4, 5, "led", 6, 7, 8, 9, 10, "bell" };
-        static readonly object[] Rail2 = { "led", 0, 1, 7, 8 };
-        public const float RailZ0 = -0.95f, RailGap = 0.46f, RailTilt = 35f, RailD = 0.3f, Rail2X0 = 11.75f, EarlZ = 2.0f;
+        /// <summary>The counter's places along its front (2026-12-20, LILITH'S in the lounge: no control rail): a drink's spot each
+        /// (DrinkSpot: where its old button was; ordering is by talking), then the brass bell on the counter.</summary>
+        static readonly object[] Rail = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, "bell" };
+        public const float RailZ0 = -0.15f, RailGap = 0.38f, EarlZ = 2.0f;
+        /// <summary>The two brass plaques on the counter's front edge (room z): each customer's buzz, tab and order in lit
+        /// letters (the old rail's LEDs, the only text at the bar).</summary>
+        public static readonly float[] PlaqueZ = { 0.65f, 3.55f };
+        public const float PlaqueTilt = 20f;
         public const double Shout = 0.15, SlideSpeed = 3.4, TripRate = 0.15, GrabMiss = 0.2, Whiff = 0.35, Haymaker = 0.5,
             ToastR = 3.0, ToastWindow = 2.0;
         public const int MaxMugs = 4;
@@ -130,17 +135,20 @@ namespace SmuckoDome.App.Lobby
         // ------------------------------------------------------------------ the rails (world, Godot space)
 
         public static float RailZ(int k) => RailZ0 + k * RailGap;
-        public static Vec3 RailC(int k) => L.At(new Vec3(CasinoRoom.BarX - CasinoRoom.BarD * 0.5f - 0.24f, CasinoRoom.BarH - 0.16f, RailZ(k)));
+        /// <summary>The bell on the counter's front edge (room z): at its south end, past the last stool and the last drink's mark
+        /// (a click on a drink standing by it must reach the drink, not the bell).</summary>
+        public const float BellZ = CasinoRoom.BarZ1 - 0.14f;
+        /// <summary>A place on the counter's top, its front edge (world; the bell's at BellZ).</summary>
+        public static Vec3 RailC(int k) => L.At(new Vec3(CasinoRoom.BarX - CasinoRoom.BarD * 0.5f - 0.02f, CasinoRoom.BarH + 0.005f, Rail[k] is string ? BellZ : RailZ(k)));
         static float Rad(float d) => d * MathF.PI / 180f;
-        public static Vec3 RailN() => new Vec3(-MathF.Sin(Rad(RailTilt)), MathF.Cos(Rad(RailTilt)), 0);
-        public static Vec3 RailD_() => new Vec3(-MathF.Cos(Rad(RailTilt)), -MathF.Sin(Rad(RailTilt)), 0);
-        public static Vec3 Rail2C(int k) => L.At(new Vec3(Rail2X0 + k * 0.5f, CasinoRoom.BarH - 0.16f, CasinoRoom.BarZ0 - 0.24f));
-        public static Vec3 Rail2N() => new Vec3(0, MathF.Cos(Rad(RailTilt)), -MathF.Sin(Rad(RailTilt)));
-        public static Vec3 Rail2D() => new Vec3(0, -MathF.Sin(Rad(RailTilt)), -MathF.Cos(Rad(RailTilt)));
+        /// <summary>A plaque's face (it leans back, facing the customers) and its up.</summary>
+        public static Vec3 PlaqueN() => new Vec3(-MathF.Cos(Rad(PlaqueTilt)), MathF.Sin(Rad(PlaqueTilt)), 0);
+        public static Vec3 PlaqueUp() => new Vec3(MathF.Sin(Rad(PlaqueTilt)), MathF.Cos(Rad(PlaqueTilt)), 0);
+        public static Vec3 PlaqueC(int k) => L.At(new Vec3(CasinoRoom.BarX - CasinoRoom.BarD * 0.5f - 0.02f, CasinoRoom.BarH + 0.085f, PlaqueZ[k]));
         public static int RailOf(int i) => Array.IndexOf(Rail, i);
         public static int RailCount => Rail.Length;
         public static Vec3 DrinkSpot(int i) => L.At(new Vec3(CasinoRoom.PatronX, 0, RailZ(RailOf(i))));
-        public static Vec3 BellSpot() => L.At(new Vec3(CasinoRoom.PatronX, 0, RailZ(Array.IndexOf(Rail, "bell"))));
+        public static Vec3 BellSpot() => L.At(new Vec3(CasinoRoom.PatronX, 0, BellZ));
 
         /// <summary>bar.gd:332-341 at_counter: along its front (the drink rail, the west stools) or at its north return.</summary>
         /// <summary>bar.gd:171-180 drink_near: the drink whose rail button is nearest along the counter.</summary>
@@ -165,68 +173,38 @@ namespace SmuckoDome.App.Lobby
             var d = pos - L.C;
             if (d.Y >= 2.5f)
                 return false;
-            bool front = d.X > CasinoRoom.BarX - 2.3f && d.X < CasinoRoom.BarX && d.Z > CasinoRoom.BarZ0 - 0.5f && d.Z < CasinoRoom.BarZ1 + 0.5f;
-            bool ret = d.X > CasinoRoom.BarX - 1.0f && d.X < CasinoRoom.RetX1 && d.Z > CasinoRoom.BarZ0 - 1.6f && d.Z < CasinoRoom.BarZ0;
-            return front || ret;
+            return d.X > CasinoRoom.BarX - 2.3f && d.X < CasinoRoom.BarX && d.Z > CasinoRoom.BarZ0 - 0.5f && d.Z < CasinoRoom.BarZ1 + 0.5f;   // (along its front: the stools)
         }
 
         // ------------------------------------------------------------------ build (every peer)
 
-        /// <summary>bar.gd:183-231 build + 234-274 _corner_rail: the buttons, LEDs and bell, the ledges' colliders.</summary>
+        /// <summary>bar.gd:183-231 build (2026-12-20, LILITH'S in the lounge: the control rail is gone): the brass bell on the
+        /// counter's front edge (a round for the bar) and the two brass plaques with each customer's buzz, tab and order.</summary>
         public override void Build()
         {
-            var n = RailN();
-            var d = RailD_();
-            float zc = (RailZ(0) + RailZ(Rail.Length - 1)) * 0.5f;
-            float ln = RailZ(Rail.Length - 1) - RailZ(0) + RailGap;
-            for (int k = 0; k < Rail.Length; k++)
+            var c = RailC(Array.IndexOf(Rail, "bell"));
+            Btn.Add(this, "bell", Root, WorldButtonPose.Face(c + new Vec3(0, 0.03f, 0), Vec3.UnitY, new Vec3(1, 0, 0)), new ButtonOptions
             {
-                var c = RailC(k);
-                if (Rail[k] is string s)
-                {
-                    if (s == "led")
-                    {
-                        var lk = new CasinoKeypad(Btn, this, "led" + k + ".", 0, 0, 0);
-                        lk.BuildLed(Root, c + n * 0.004f, -d, n, 0.42f, 0.2f);
-                        lk.LimText = "YOUR BUZZ AND TAB";
-                        Leds.Add(lk);
-                    }
-                    else
-                    {
-                        Btn.Add(this, "bell", Root, WorldButtonPose.Face(c, n, -d), new ButtonOptions
-                        {
-                            Glyph = "BELL", Label = "RING THE BELL: A ROUND FOR THE BAR", Color = CasinoRoom.Brass, Size = new Vec3(0.17f, 0.05f, 0.17f), GlyphH = 0.045, Round = true,
-                        });
-                        RailLabel("A ROUND\nFOR THE BAR", c + new Vec3(0, 0, 0.27f) + n * 0.003f, 0.028, new Rgba(1, 0.85f, 0.4f), n, -d);   // (bar.gd:201-203)
-                    }
-                    continue;
-                }
-                // (2026-12-20, the owner: no drink buttons. Ordering is by talking to Lilith; the menu board on the back wall
-                // says what to ask for. The rail keeps its LEDs and the bell)
-            }
-            Bld.Collider(Root, new Vec3(0.36f, 0.86f, ln), L.At(new Vec3(CasinoRoom.BarX - CasinoRoom.BarD * 0.5f - 0.18f, 0.43f, zc)));
-            var n2 = Rail2N();
-            var d2 = Rail2D();
-            for (int k = 0; k < Rail2.Length; k++)
+                Glyph = "BELL", Label = "RING THE BELL: A ROUND FOR THE BAR", Color = CasinoRoom.Brass, Size = new Vec3(0.15f, 0.06f, 0.15f), GlyphH = 0.04, Round = true,
+            });
+            var n = PlaqueN();
+            var up = PlaqueUp();
+            for (int k = 0; k < PlaqueZ.Length; k++)
             {
-                var c = Rail2C(k);
-                if (Rail2[k] is string)
-                {
-                    var lk = new CasinoKeypad(Btn, this, "led2.", 0, 0, 0);
-                    lk.BuildLed(Root, c + n2 * 0.004f, -d2, n2, 0.42f, 0.2f);
-                    lk.LimText = "YOUR BUZZ AND TAB";
-                    Leds.Add(lk);
+                var pc = PlaqueC(k);
+                var lk = new CasinoKeypad(Btn, this, "led" + k + ".", 0, 0, 0);
+                lk.BuildLed(Root, pc + n * 0.012f, up, n, 0.24f, 0.11f);
+                lk.LimText = "YOUR BUZZ AND TAB";
+                Leds.Add(lk);
+                if (!Bld.Draws)
                     continue;
-                }
+                // the plaque: a brass frame leaning back on a little stand
+                var rot = new Vec3(0, 0, -PlaqueTilt);
+                Bld.Box(Root, new Vec3(0.02f, 0.15f, 0.3f), pc, CasinoRoom.BarBrass, rot, false);
+                Bld.Box(Root, new Vec3(0.1f, 0.012f, 0.22f), L.At(new Vec3(CasinoRoom.BarX - CasinoRoom.BarD * 0.5f + 0.02f, CasinoRoom.BarH + 0.006f, PlaqueZ[k])), CasinoRoom.BarBrass, default, false);
             }
-            float xc = Rail2X0 + (Rail2.Length - 1) * 0.25f;
-            Bld.Collider(Root, new Vec3(Rail2.Length * 0.5f, 0.86f, 0.36f), L.At(new Vec3(xc, 0.43f, CasinoRoom.BarZ0 - 0.18f)));
             if (Bld.Draws)
-            {
-                var panel = new Rgba(CasinoRoom.Panel.R * 0.8f, CasinoRoom.Panel.G * 0.8f, CasinoRoom.Panel.B * 0.8f);
-                Bld.Box(Root, new Vec3(RailD, 0.04f, ln), L.At(new Vec3(CasinoRoom.BarX - CasinoRoom.BarD * 0.5f - 0.24f, CasinoRoom.BarH - 0.18f, zc)), panel, new Vec3(0, 0, RailTilt), false);
-                Bld.Box(Root, new Vec3(Rail2.Length * 0.5f, 0.04f, RailD), L.At(new Vec3(xc, CasinoRoom.BarH - 0.18f, CasinoRoom.BarZ0 - 0.24f)), panel, new Vec3(-RailTilt, 0, 0), false);
-            }
+                RailLabel("A ROUND\nFOR THE BAR", c + new Vec3(-0.06f, 0.004f, 0), 0.022, new Rgba(1, 0.85f, 0.4f), Vec3.UnitY, new Vec3(1, 0, 0));
         }
 
         /// <summary>bar.gd:277-289 _rail_label: printed on the rail's face (readable from normal n, letters' up along up), h
@@ -351,8 +329,8 @@ namespace SmuckoDome.App.Lobby
                 return "chips";
             }
             O.Tab[pid] = O.Tab.Get(pid, 0) + price;
-            Casino.Game.Sfx("bell", L.At(new Vec3(CasinoRoom.BarX, CasinoRoom.BarH + 0.2f, CasinoRoom.BellZ)), 1.0, 1.0);
-            Casino.Pop(-1, L.At(new Vec3(CasinoRoom.BarX, CasinoRoom.BarH + 1.4f, CasinoRoom.BellZ)), "ROUND ON " + Casino.Mode.PNameOf(pid).ToUpperInvariant() + "!", Casino.PopGold, 1.2);
+            Casino.Game.Sfx("bell", L.At(new Vec3(CasinoRoom.BarX, CasinoRoom.BarH + 0.2f, BellZ)), 1.0, 1.0);
+            Casino.Pop(-1, L.At(new Vec3(CasinoRoom.BarX, CasinoRoom.BarH + 1.4f, BellZ)), "ROUND ON " + Casino.Mode.PNameOf(pid).ToUpperInvariant() + "!", Casino.PopGold, 1.2);
             foreach (var q in at)
                 O.Queue.Add((q, 0));
             return "";
@@ -597,7 +575,7 @@ namespace SmuckoDome.App.Lobby
         {
             int pid = p.PeerId;
             int pr = Casino.PressedOf(pid);
-            bool inside = L.Inside(p.Position);
+            bool inside = CasinoRoom.InCasino(p.Position);
             var pb = p as PlayerBody;
             double knocked = pb?.Knocked ?? 0.0;
             if (inside && (pr & 8) != 0 && p.Vehicle == null && knocked <= 0.0 && pb?.GrabTarget is IEntity h && h.Valid && Mugs.ContainsKey(h.Eid))
@@ -953,7 +931,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>bar.gd:877-898 on_slap.</summary>
         public override void OnSlap(IPlayer a, IEntity b)
         {
-            if (!(b is IPlayer bp) || !L.Inside(a.Position))
+            if (!(b is IPlayer bp) || !CasinoRoom.InCasino(a.Position))
                 return;
             int pid = a.PeerId;
             if (LevelOf(pid) >= 3)

@@ -24,6 +24,8 @@ namespace SmuckoDome.Editor
     /// vehicles, Weapon Crate and Military FREE (ThirdPartySetup.MapsPb.cs; Game/World/Dress.cs places them).</item>
     /// <item>Map pass, Kart and Sentai (2026-12-20, made on the gaming PC): Kart's tracks and Sentai's city from Cartoon City, ANIMA PROXIMA, Tiny Forest and Idyllic
     /// Fantasy Nature (ThirdPartySetup.MapsKart.cs).</item>
+    /// <item>LILITH'S lounge (2026-12-20): the gothic room's chandelier, sconces, candles, paintings, drapes, armchairs and stools,
+    /// mirror, vanity and its wallpaper and floor (ThirdPartySetup.Lounge.cs).</item>
     /// </list>
     /// </summary>
     public static partial class ThirdPartySetup
@@ -45,6 +47,7 @@ namespace SmuckoDome.Editor
             MapsPb();     // map pass 1: Paintball and Deadline (ThirdPartySetup.MapsPb.cs)
             MapsKart();   // map pass (PC): Kart's tracks and Sentai's city (ThirdPartySetup.MapsKart.cs)
             BartenderProps();
+            Lounge();     // LILITH'S lounge: the gothic room's pieces and surfaces (ThirdPartySetup.Lounge.cs)
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }

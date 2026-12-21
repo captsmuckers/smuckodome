@@ -424,7 +424,7 @@ namespace SmuckoDome.Tests.PlayMode
             if (SmuckoDome.App.Lobby.BalloonTable.AtStation(pos))
                 o.Add("balloon");
             var dd = pos - L.C;
-            if (Math.Abs(dd.X - CasinoRoom.PatronX) < 0.5f && dd.Z > BarTable.RailZ(0) - 0.4f && dd.Z < BarTable.RailZ(BarTable.RailCount - 1) + 0.4f && dd.Y < 2.0f)
+            if (Math.Abs(dd.X - CasinoRoom.PatronX) < 0.5f && dd.Z > BarTable.RailZ(0) - 0.4f && dd.Z < Math.Max(BarTable.RailZ(BarTable.RailCount - 1), BarTable.BellZ) + 0.4f && dd.Y < 2.0f)
                 o.Add(Math.Abs(pos.Z - BarTable.BellSpot().Z) < 0.39f ? "bar_bell" : "bar_drink");
             for (int i = 0; i < BjSeats.Seats; i++)
             {
@@ -448,7 +448,10 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         /// <summary>casino_layout's areas in Godot (headless, the same grid), for the zones ported.</summary>
-        static readonly Dictionary<string, long> GodotAreas = new Dictionary<string, long> { ["slots"] = 960, ["blackjack"] = 660, ["poker"] = 676, ["roulette"] = 416, ["craps"] = 192, ["bar_bell"] = 80, ["bar_drink"] = 590, ["spin"] = 276, ["cashier"] = 180, ["derby"] = 448, ["pachinko"] = 360, ["pegdrop"] = 144, ["hilo"] = 196, ["keno"] = 196, ["climb"] = 196, ["cross"] = 196, ["balloon"] = 520 };
+        static readonly Dictionary<string, long> GodotAreas = new Dictionary<string, long> { ["slots"] = 960, ["blackjack"] = 660, ["poker"] = 676, ["roulette"] = 416, ["craps"] = 192, ["spin"] = 276, ["cashier"] = 180, ["derby"] = 448, ["pachinko"] = 360, ["pegdrop"] = 144, ["hilo"] = 196, ["keno"] = 196, ["climb"] = 196, ["cross"] = 196, ["balloon"] = 520 };
+        /// <summary>LILITH'S bar's zones in the port (2026-12-20: her own room, THE LOUNGE, a smaller counter; Godot's were bell 80,
+        /// drink 590): the 11 drink places and the bell along its 5 m front.</summary>
+        static readonly Dictionary<string, long> PortAreas = new Dictionary<string, long> { ["bar_bell"] = 80, ["bar_drink"] = 450 };
 
         /// <summary>casino_layout (casino_lab.gd:1547-1660): the room's walkways, 2 m wide lanes with nothing solid from the
         /// knees to over your head (the Rec Room archway, the Back Room doorway and its run past the craps pit, the north-east
@@ -466,7 +469,7 @@ namespace SmuckoDome.Tests.PlayMode
             var area = new GdDict<string, object?>();
             var blocked = new GdDict<string, object?>();
             var overlaps = new GdDict<string, object?>();
-            for (int ix = 0; ix < 300; ix++)
+            for (int ix = 0; ix < 400; ix++)   // (x -15..25: the main room and THE LOUNGE east of it)
                 for (int iz = 0; iz < 424; iz++)
                 {
                     var pos = L.At(new Vec3(-15.0f + ix * 0.1f + 0.05f, 1.0f, -12.0f + iz * 0.1f + 0.05f));
@@ -489,13 +492,17 @@ namespace SmuckoDome.Tests.PlayMode
             bool zonesOk = overlaps.Count == 0;
             foreach (var kv in GodotAreas)
                 zonesOk = zonesOk && Math.Abs((long)area.Get(kv.Key, 0L)! - kv.Value) <= Math.Max(kv.Value * 0.02, 14) && (long)blocked.Get(kv.Key, 0L)! < kv.Value * 0.2;   // (2% or one 14-cell row: cells centred on a zone's edge fall either way between float32 and GDScript: derby 456 vs 448, the turned climb / cross 210 vs 196)
+            foreach (var kv in PortAreas)
+                zonesOk = zonesOk && Math.Abs((long)area.Get(kv.Key, 0L)! - kv.Value) <= Math.Max(kv.Value * 0.02, 14) && (long)blocked.Get(kv.Key, 0L)! < kv.Value * 0.2;
             m["zones_ok"] = zonesOk;
             var routes = new Dictionary<string, Vec3[]>
             {
                 ["rec_room"] = new[] { new Vec3(0, 0, 4.2f), new Vec3(3.4f, 0, 4.2f), new Vec3((CasinoRoom.ArchX0 + CasinoRoom.ArchX1) * 0.5f, 0, L.Half.Y - 1.0f) },
                 ["back_room"] = new[] { new Vec3(0, 0, 4.2f), new Vec3(-3.4f, 0, 4.4f), new Vec3(-4.8f, 0, 11.0f), new Vec3(-4.6f, 0, 20.9f), new Vec3(-13.0f, 0, 20.9f) },
                 ["ne_floor"] = new[] { new Vec3(3.6f, 0, -1.6f), new Vec3(8.0f, 0, -6.6f), new Vec3(9.0f, 0, -8.2f) },
-                ["bar"] = new[] { new Vec3(0, 0, 4.2f), new Vec3(CasinoRoom.PatronX - 0.4f, 0, 4.2f) },
+                ["bar"] = new[] { new Vec3(0, 0, 4.2f), new Vec3(13.0f, 0, 2.0f), new Vec3(CasinoRoom.PatronX - 0.4f, 0, 2.0f) },   // (through THE LOUNGE's doorway to LILITH'S stools)
+                ["old_bar_floor"] = new[] { new Vec3(9.0f, 0, -1.2f), new Vec3(13.4f, 0, -1.2f), new Vec3(13.4f, 0, 6.6f) },   // (EARL'S old spot: open casino floor)
+                ["lounge"] = new[] { new Vec3(CasinoRoom.LoungeX0 + 1.0f, 0, 2.0f), new Vec3(17.4f, 0, 0.0f), new Vec3(19.9f, 0, -0.2f) },   // (the doorway to the armchairs' side)
                 ["cashier"] = new[] { new Vec3(0, 0, 4.2f), new Vec3(-4.6f, 0, 3.0f), new Vec3(CasinoRoom.Cashier.X, 0, CasinoRoom.Cashier.Z + 1.9f) },
                 ["exit"] = new[] { new Vec3(0, 0, 4.2f), new Vec3(0, 0, CasinoRoom.RampZ0 - 0.1f) },
             };
@@ -537,6 +544,12 @@ namespace SmuckoDome.Tests.PlayMode
                 ["landing"] = Solid(L.At(new Vec3(0, 1.0f, 11.0f)).ToUnity(), true),
                 ["arch_open"] = !Solid(L.At(new Vec3((CasinoRoom.ArchX0 + CasinoRoom.ArchX1) * 0.5f, 1.5f, L.Half.Y + 0.2f)).ToUnity(), true),
                 ["door_open"] = !Solid(L.At(new Vec3((CasinoRoom.BdoorX0 + CasinoRoom.BdoorX1) * 0.5f, 1.5f, L.Half.Y + 0.2f)).ToUnity(), true),
+                ["lounge_door_open"] = !Solid(L.At(new Vec3(L.Half.X + 0.2f, 1.5f, (CasinoRoom.LdoorZ0 + CasinoRoom.LdoorZ1) * 0.5f)).ToUnity(), true),
+                ["lounge_north"] = Solid(L.At(new Vec3(18.0f, 1.5f, CasinoRoom.LoungeZ0 - 0.2f)).ToUnity(), true),
+                ["lounge_south"] = Solid(L.At(new Vec3(18.0f, 1.5f, CasinoRoom.LoungeZ1 + 0.2f)).ToUnity(), true),
+                ["lounge_east"] = Solid(L.At(new Vec3(CasinoRoom.LoungeX1 + 0.2f, 1.5f, 6.0f)).ToUnity(), true),
+                ["lounge_ceiling"] = Solid(L.At(new Vec3(19.0f, CasinoRoom.LoungeCeil + 0.2f, 2.0f)).ToUnity(), true),
+                ["lounge_floor"] = Solid(L.At(new Vec3(19.0f, -0.3f, 2.0f)).ToUnity(), true),
             };
             bool wallsOk = true;
             foreach (var kv in walls)
@@ -552,7 +565,7 @@ namespace SmuckoDome.Tests.PlayMode
             wallsOk = wallsOk && (double)m["spin_to_pachinko"]! > 12.0 && (double)m["spin_to_pegdrop"]! > 12.0;
             lab.Ok = zonesOk && lanesOk && wallsOk;
             lab.Done = true;
-        }, "area {balloon 520, bar_bell 80, bar_drink 590, blackjack 660, cashier 180, climb 196, craps 192, cross 196, derby 448, hilo 196, keno 196, pachinko 360, pegdrop 144, poker 676, roulette 416, slots 960, spin 276}, blocked {}, walkways {back_room [], bar [], cashier [], exit [], ne_floor [], rec_room []}, overlaps {}, spin_to_pachinko 15.9, spin_to_pegdrop 31.66, ok", prebuilt: true);
+        }, "area {balloon 520, bar_bell 80, bar_drink 450 (port: LILITH'S in THE LOUNGE), blackjack 660, cashier 180, climb 196, craps 192, cross 196, derby 448, hilo 196, keno 196, pachinko 360, pegdrop 144, poker 676, roulette 416, slots 960, spin 276}, blocked {}, walkways {back_room [], bar [], cashier [], exit [], lounge [], ne_floor [], old_bar_floor [], rec_room []}, walls closed (and the lounge's: its doorway open), overlaps {}, spin_to_pachinko 15.9, spin_to_pegdrop 31.66, ok", prebuilt: true);
 
         // ------------------------------------------------------------------ unstuck (CAS-11)
 

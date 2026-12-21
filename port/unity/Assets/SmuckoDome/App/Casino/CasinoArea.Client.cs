@@ -263,7 +263,7 @@ namespace SmuckoDome.App.Lobby
             if (_holdT > 0.0)
             {
                 _holdT -= dt;
-                bool there = G.PlayersByPeer.TryGetValue(Viewer(), out var me) && me != null && me.Valid && L.Inside(me.Position) == want;
+                bool there = G.PlayersByPeer.TryGetValue(Viewer(), out var me) && me != null && me.Valid && CasinoRoom.InCasino(me.Position) == want;
                 bool built = (Casino != null) == want || G.Net.IsServer;
                 if (there && built && _loadIn < 0)
                     _holdT = 0.0;

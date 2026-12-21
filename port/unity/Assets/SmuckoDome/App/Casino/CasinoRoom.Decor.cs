@@ -4,6 +4,7 @@ using SmuckoDome.Game.Space;
 using UnityEngine;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using Bld = SmuckoDome.Game.World.Build;
+using Dress = SmuckoDome.Game.World.Dress;
 using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.App.Lobby
@@ -175,149 +176,148 @@ namespace SmuckoDome.App.Lobby
             }
         }
 
-        // ------------------------------------------------------------------ EARL'S (the static bar)
+        // ------------------------------------------------------------------ LILITH'S (the static bar, in THE LOUNGE)
 
-        /// <summary>decor.gd:291-410 bar: the counter and its return (solid, with slick tops: mugs slide), the back bar's
-        /// cabinet (solid), Earl; then the look: panelled faces and brass foot rails, the mirrored back bar with lit
-        /// shelves of bottles, the EARL'S neon, the taps, the till, the tip jar, pendants over the bar; and its lights.</summary>
+        /// <summary>The back bar's three bays along the lounge's east wall (z), the middle one the mirror's.</summary>
+        public const int BackBays = 3, MirrorBay = 1;
+        public static float BayZ0(int i) => BackZ0 + (BackZ1 - BackZ0) / BackBays * i;
+        public static float BayW => (BackZ1 - BackZ0) / BackBays;
+        /// <summary>The alcove's end walls (room z of their inner faces): the aisle behind the counter is closed at both ends.</summary>
+        public const float AlcoveZ0 = BarZ0, AlcoveZ1 = BarZ1, AlcoveT = 0.3f;
+
+        /// <summary>LILITH'S (2026-12-20, decor.gd:291-410's bar made smaller, in its own room): a straight counter (solid, with a
+        /// slick top: drinks slide), the alcove it closes (two end walls from the counter's front to the back wall), the back
+        /// cabinet (solid), Lilith (or Earl); then the look: the Bar Pub Tavern Kit's (CasinoRoom.BarKit.cs) or the code-made
+        /// one: a black counter with a blood-red runner, three gothic bays over the back cabinet (backlit bottle shelves glowing
+        /// red and amber either side, the mirror in the middle: CasinoRoom.Lounge.cs), taps, the till. Its lights: BarLights.</summary>
         public static void BuildBar(Transform m)
         {
-            float bh = BarH, front = BarX - BarD * 0.5f, back = BarX + BarD * 0.5f, ln = BarZ1 - BarZ0, zc = (BarZ0 + BarZ1) * 0.5f;
-            float rl = RetX1 - back, rx = (back + RetX1) * 0.5f, rz = BarZ0 + BarD * 0.5f;
+            float bh = BarH, front = BarX - BarD * 0.5f, ln = BarZ1 - BarZ0, zc = (BarZ0 + BarZ1) * 0.5f;
             var solid = new System.Collections.Generic.List<GameObject>
             {
-                Bld.Box(m, new Vec3(BarD, bh - 0.06f, ln), C + new Vec3(BarX, (bh - 0.06f) * 0.5f, zc), Wood),
-                Bld.Box(m, new Vec3(rl, bh - 0.06f, BarD), C + new Vec3(rx, (bh - 0.06f) * 0.5f, rz), Wood),
+                Bld.Box(m, new Vec3(BarD, bh - 0.06f, ln), C + new Vec3(BarX, (bh - 0.06f) * 0.5f, zc), Wood.Darkened(0.4)),
             };
-            // (the two tops meet without overlapping: coplanar faces would z-fight)
-            float rx0 = back + 0.1f, rx1 = RetX1 + 0.05f;
             var slick = new PhysicsMaterial("bar_top") { dynamicFriction = 0.05f, staticFriction = 0.05f, frictionCombine = PhysicsMaterialCombine.Minimum };
-            foreach (var (size, at, name) in new[] {
-                         (new Vec3(BarD + 0.2f, 0.06f, ln + 0.2f), new Vec3(BarX, bh - 0.03f, zc - 0.05f), "BarTop"),
-                         (new Vec3(rx1 - rx0, 0.06f, BarD + 0.25f), new Vec3((rx0 + rx1) * 0.5f, bh - 0.03f, BarZ0 + (BarD + 0.25f) * 0.5f - 0.15f), "BarTopReturn") })
+            var top = Bld.Box(m, new Vec3(BarD + 0.2f, 0.06f, ln), C + new Vec3(BarX, bh - 0.03f, zc), WoodTop);
+            top.name = "BarTop";
+            solid.Add(top);
+            var tc = top.GetComponent<Collider>();
+            if (tc != null)
+                tc.sharedMaterial = slick;   // (decor.gd: friction 0.05, meta "slippery": the bar's mugs slide, CAS-38)
+            // the alcove's end walls (stone): from the counter's front to the back wall, floor to ceiling
+            foreach (float ez in new[] { AlcoveZ0 - AlcoveT * 0.5f, AlcoveZ1 + AlcoveT * 0.5f })
             {
-                var top = Bld.Box(m, size, C + at, WoodTop);
-                top.name = name;
-                solid.Add(top);
-                var col = top.GetComponent<Collider>();
-                if (col != null)
-                    col.sharedMaterial = slick;   // (decor.gd: friction 0.05, meta "slippery": the bar's mugs slide, CAS-38)
+                float x0 = front - 0.15f;
+                var w = Bld.Box(m, new Vec3(BackWallX - x0, LoungeCeil, AlcoveT), C + new Vec3((x0 + BackWallX) * 0.5f, LoungeCeil * 0.5f, ez), Stone);
+                w.name = "AlcoveWall";
+                Dress.Skin(w, "lounge_wallpaper_dark", 2f, new Color(0.55f, 0.45f, 0.45f));
             }
             float bz0 = BackZ0, bz1 = BackZ1, bzc = (bz0 + bz1) * 0.5f, bl = bz1 - bz0;
-            solid.Add(Bld.Box(m, new Vec3(0.7f, 0.95f, bl), C + new Vec3(ShelfX, 0.475f, bzc), Wood));
-            // the bartender (Game/Entities/Lilith.cs; a licensed model, git-ignored) stands behind the counter in
-            // Earl's place; without the pack, Earl (the one NPC the owner kept) is the stand-in
+            var cabinet = Bld.Box(m, new Vec3(0.7f, 0.95f, bl), C + new Vec3(ShelfX, 0.475f, bzc), Wood);
+            // the bartender (Game/Entities/Lilith.cs; a licensed model, git-ignored) stands behind the counter; without the
+            // pack, Earl (the one NPC the owner kept) is the stand-in. Either way the mirror doesn't show them (a vampire)
             var lilith = SmuckoDome.Game.Entities.Lilith.Place(m, C + new Vec3(LilithX, 0, 2.0f), -90f);
-            if (lilith == null)
-                Npc(m, "character-male-c", C + new Vec3(EarlX, 0, 2.0f), -90f);
+            var earl = lilith == null ? Npc(m, "character-male-c", C + new Vec3(EarlX, 0, 2.0f), -90f) : null;
+            UnseenInMirrors(lilith ?? earl);
             if (!Bld.Draws)
                 return;
             LilithPoints(m);
             lilith?.GetComponent<SmuckoDome.Game.Entities.Lilith>()?.UsePoints(m);
-            if (KitBar(m, solid))
-                return;   // (the Bar Pub Tavern Kit's bar instead of the code-made look below)
-            MenuBoard(m, L.Half.X - 0.16f, true);   // (the drinks and prices: players order by asking her)
-            var dark = Wood.Darkened(0.35);
-            // the counter's faces: raised panels between pilasters, a dark kick plate, brass foot rails
-            foreach (var (a, b, outv) in new[] {
-                         (new Vec3(front - 0.01f, 0, BarZ0), new Vec3(front - 0.01f, 0, BarZ1), new Vec3(-1, 0, 0)),
-                         (new Vec3(front, 0, BarZ0 - 0.01f), new Vec3(RetX1, 0, BarZ0 - 0.01f), new Vec3(0, 0, -1)) })
+            BackBarBays(m);   // (the gothic bays, the bottle walls' glow and the mirror: CasinoRoom.Lounge.cs; with the kit or without)
+            // the counter: black stone top, a blood-red runner on its front edge, dark panelled front with red velvet panels,
+            // a brass foot rail (code-made either way: the kit's counter was the old pale-topped tavern one)
+            foreach (var r in top.GetComponentsInChildren<Renderer>())
+                r.enabled = false;
+            Shade(VBox(m, new Vec3(BarD + 0.2f, 0.061f, ln + 0.01f), C + new Vec3(BarX, bh - 0.03f, zc), CounterTop), 0.65f);   // (honed black stone: not mirror-polished, it took the room's reflections and read pale)
+            Shade(VBox(m, new Vec3(0.12f, 0.004f, ln - 0.3f), C + new Vec3(front - 0.02f, bh + 0.002f, zc), BloodRed), 0.5f);   // (on the front edge: the lane stays clear)
+            var dark = Wood.Darkened(0.5);
+            foreach (var r in solid[0].GetComponentsInChildren<Renderer>())
+                Shade(r.gameObject, 0.3f);
+            VBox(m, new Vec3(0.04f, 0.12f, ln), C + new Vec3(front - 0.02f, 0.06f, zc), dark);
+            int n = Math.Max(2, (int)(ln / 0.95f));
+            for (int i = 0; i <= n; i++)
             {
-                var along = Vec3.Normalize(b - a);
-                float flen = Vec3.Distance(a, b);
-                bool alongZ = MathF.Abs(along.Z) > 0.5f;
-                var mid = (a + b) * 0.5f;
-                VBox(m, alongZ ? new Vec3(0.04f, 0.12f, flen) : new Vec3(flen, 0.12f, 0.04f), C + mid + outv * 0.02f + new Vec3(0, 0.06f, 0), dark);
-                int n = Math.Max(2, (int)(flen / 0.95f));
-                for (int i = 0; i <= n; i++)
-                {
-                    var pp = a + along * (flen * i / n);
-                    VBox(m, alongZ ? new Vec3(0.06f, bh - 0.2f, 0.09f) : new Vec3(0.09f, bh - 0.2f, 0.06f), C + pp + outv * 0.03f + new Vec3(0, 0.12f + (bh - 0.2f) * 0.5f, 0), Wood);
-                    if (i < n)
-                    {
-                        var pm = a + along * (flen * (i + 0.5f) / n);
-                        float pw = flen / n - 0.2f;
-                        VBox(m, alongZ ? new Vec3(0.03f, 0.5f, pw) : new Vec3(pw, 0.5f, 0.03f), C + pm + outv * 0.015f + new Vec3(0, 0.5f, 0), Wood);
-                    }
-                }
-                var railAt = mid + outv * 0.27f + new Vec3(0, 0.22f, 0);
-                BrassCyl(m, 0.028f, 0.028f, flen - 0.2f, C + railAt, alongZ ? new Vec3(90, 0, 0) : new Vec3(0, 0, 90));
-                for (int i = 0; i < 4; i++)
-                {
-                    var pp = a + along * (0.3f + (flen - 0.6f) * i / 3.0f);
-                    BrassBox(m, alongZ ? new Vec3(0.24f, 0.03f, 0.03f) : new Vec3(0.03f, 0.03f, 0.24f), C + pp + outv * 0.14f + new Vec3(0, 0.22f, 0));
-                }
+                float z = BarZ0 + ln * i / n;
+                VBox(m, new Vec3(0.09f, bh - 0.2f, 0.06f), C + new Vec3(front - 0.03f, 0.12f + (bh - 0.2f) * 0.5f, z), dark);
+                if (i < n)
+                    Shade(VBox(m, new Vec3(0.03f, 0.6f, ln / n - 0.2f), C + new Vec3(front - 0.015f, 0.55f, z + ln / n * 0.5f), BloodRed.Darkened(0.3)), 0.6f);
             }
-            LeatherCyl(m, 0.055f, RetX1 - front, C + new Vec3((front + RetX1) * 0.5f, bh - 0.01f, BarZ0 - 0.12f), new Vec3(0, 0, 90));
-            // the back bar: cabinet doors, a varnished top, three mirrored bays between columns, lit glass shelves
-            float faceX = ShelfX - 0.35f, hx = L.Half.X;
-            const int bays = 3;
-            float bw = bl / bays;
-            Shade(VBox(m, new Vec3(0.74f, 0.05f, bl + 0.04f), C + new Vec3(ShelfX - 0.02f, 0.975f, bzc), WoodTop), 0.22f);
-            for (int i = 0; i < bays; i++)
+            BrassCyl(m, 0.028f, 0.028f, ln - 0.2f, C + new Vec3(front - 0.27f, 0.22f, zc), new Vec3(90, 0, 0));
+            for (int i = 0; i < 4; i++)
+                BrassBox(m, new Vec3(0.24f, 0.03f, 0.03f), C + new Vec3(front - 0.14f, 0.22f, BarZ0 + 0.3f + (ln - 0.6f) * i / 3f));
+            // candles along the counter's front edge (the lane stays clear), the skull candle by her spot
+            foreach (float cz in new[] { BarZ0 + 0.22f, 1.55f, 3.1f })
+                if (Bld.Model(m, "lounge/candle_red", C + new Vec3(front + 0.07f, bh, cz), new Vec3(0, 0.26f, 0), 0.0) == null)
+                    CodeCandle(m, C + new Vec3(front + 0.07f, bh, cz), 0.18f, BloodRed);
+            if (Bld.Model(m, "lounge/skull_candle", C + new Vec3(front + 0.09f, bh, 2.45f), new Vec3(0, 0.26f, 0), 90.0) == null)
+                CodeCandle(m, C + new Vec3(front + 0.08f, bh, 2.45f), 0.1f, new Rgba(0.85f, 0.8f, 0.7f), true);
+            if (KitBar(m, cabinet))
+                return;   // (the Bar Pub Tavern Kit's back bar, taps and glassware instead of the code-made ones below)
+            MenuBoard(m, BackWallX - 0.16f, true);   // (the drinks and prices: players order by asking her)
+            Shade(VBox(m, new Vec3(0.74f, 0.05f, bl + 0.04f), C + new Vec3(ShelfX - 0.02f, 0.975f, bzc), CounterTop), 0.2f);
+            // the taps on the counter's back edge by her pouring spot, the till on the back cabinet by the register
+            var tap = C + new Vec3(BarX + BarD * 0.5f + 0.02f, bh, 2.95f);
+            Shade(VBox(m, new Vec3(0.12f, 0.02f, 0.5f), tap + new Vec3(0, 0.01f, 0), Iron), 0.35f, 0.6f);
+            BrassCyl(m, 0.035f, 0.04f, 0.38f, tap + new Vec3(0, 0.19f, 0));
+            BrassCyl(m, 0.03f, 0.03f, 0.46f, tap + new Vec3(0, 0.36f, 0), new Vec3(90, 0, 0));
+            var handles = new[] { new Rgba(0.1f, 0.08f, 0.07f), new Rgba(0.5f, 0.06f, 0.08f), new Rgba(0.1f, 0.08f, 0.07f) };
+            for (int k = 0; k < 3; k++)
             {
-                float z0 = bz0 + bw * i, zb = z0 + bw * 0.5f;
-                for (int k = 0; k < 2; k++)
-                {
-                    float dz = z0 + bw * (0.25f + 0.5f * k);
-                    VBox(m, new Vec3(0.03f, 0.66f, bw * 0.5f - 0.1f), C + new Vec3(faceX - 0.015f, 0.5f, dz), Wood);
-                    BrassCyl(m, 0.012f, 0.012f, 0.12f, C + new Vec3(faceX - 0.045f, 0.62f, dz + (k == 0 ? 0.18f : -0.18f) * (bw / 2.4f)));
-                }
-                BrassBox(m, new Vec3(0.03f, 1.7f, bw - 0.24f), C + new Vec3(hx - 0.05f, 1.92f, zb));
-                Shade(VBox(m, new Vec3(0.02f, 1.62f, bw - 0.32f), C + new Vec3(hx - 0.07f, 1.92f, zb), new Rgba(0.07f, 0.075f, 0.085f)), 0.06f, 0.4f);   // (a smoky old mirror)
-                foreach (float sy in new[] { 1.4f, 1.95f, 2.5f })
-                {
-                    Shade(VBox(m, new Vec3(0.32f, 0.025f, bw - 0.3f), C + new Vec3(hx - 0.2f, sy, zb), new Rgba(0.8f, 0.95f, 0.95f)), 0.05f);
-                    Glow(m, new Vec3(0.015f, 0.012f, bw - 0.36f), C + new Vec3(hx - 0.36f, sy - 0.02f, zb), new Rgba(1.0f, 0.72f, 0.4f), 2.2f);
-                    Bottles(m, hx - 0.2f, sy + 0.0125f, z0 + 0.18f, z0 + bw - 0.18f, (int)(sy * 10) + i * 7);
-                }
-                Bottles(m, ShelfX + 0.05f, 1.0f, z0 + 0.15f, z0 + bw - 0.15f, 91 + i);
+                float hz = -0.16f + k * 0.16f;
+                Shade(Taper(m, 0.02f, 0.014f, 0.18f, tap + new Vec3(-0.04f, 0.47f, hz), handles[k]), 0.35f);
+                BrassCyl(m, 0.008f, 0.01f, 0.06f, tap + new Vec3(-0.06f, 0.31f, hz));
             }
-            for (int i = 0; i <= bays; i++)
-            {
-                VBox(m, new Vec3(0.16f, 1.95f, 0.14f), C + new Vec3(hx - 0.1f, 1.0f + 0.975f, bz0 + bw * i), Wood);
-                Shade(Ball(m, 0.05f, C + new Vec3(hx - 0.19f, 2.0f, bz0 + bw * i), BarBrass), 0.28f, 0.85f);
-            }
-            VBox(m, new Vec3(0.42f, 0.16f, bl + 0.2f), C + new Vec3(hx - 0.21f, 3.02f, bzc), Wood);
-            Shade(VBox(m, new Vec3(0.46f, 0.04f, bl + 0.26f), C + new Vec3(hx - 0.23f, 3.12f, bzc), WoodTop), 0.22f);
-            Glow(m, new Vec3(0.02f, 0.02f, bl), C + new Vec3(hx - 0.42f, 2.92f, bzc), new Rgba(1.0f, 0.7f, 0.4f), 2.0f);
-            Neon(m, SmuckoDome.Core.Casino.BarRules.BarName, C + new Vec3(hx - 0.05f, 4.1f, bzc), 130, BarNeon, -90f).Named("EarlsSign");
-            Glow(m, new Vec3(0.04f, 0.05f, 3.4f), C + new Vec3(hx - 0.06f, 3.42f, bzc), new Rgba(1.0f, 0.35f, 0.6f), 2.5f);
-            // on the counter: the beer taps, the till, the tip jar, pendants
-            var tap = C + new Vec3(BarX + 0.18f, bh, 2.8f);
-            Shade(VBox(m, new Vec3(0.2f, 0.02f, 0.7f), tap + new Vec3(0, 0.01f, 0), Iron), 0.35f, 0.6f);
-            foreach (float sz in new[] { -0.3f, 0.3f })
-                BrassCyl(m, 0.035f, 0.045f, 0.34f, tap + new Vec3(0, 0.18f, sz));
-            BrassCyl(m, 0.04f, 0.04f, 0.68f, tap + new Vec3(0, 0.36f, 0), new Vec3(90, 0, 0));
-            var handles = new[] { new Rgba(0.92f, 0.88f, 0.78f), new Rgba(0.1f, 0.08f, 0.07f), new Rgba(0.6f, 0.12f, 0.1f), new Rgba(0.15f, 0.32f, 0.18f) };
-            for (int k = 0; k < 4; k++)
-            {
-                float hz = -0.24f + k * 0.16f;
-                BrassCyl(m, 0.012f, 0.012f, 0.06f, tap + new Vec3(0.05f, 0.36f, hz), new Vec3(0, 0, 90));
-                Shade(Taper(m, 0.02f, 0.014f, 0.18f, tap + new Vec3(0.09f, 0.47f, hz), handles[k]), 0.35f);
-                BrassCyl(m, 0.008f, 0.01f, 0.06f, tap + new Vec3(-0.03f, 0.31f, hz));
-            }
-            var till = C + new Vec3(ShelfX - 0.05f, 1.0f, bz1 - 0.55f);
+            var till = C + new Vec3(ShelfX - 0.05f, 1.0f, BarTable.StationAt("register").Z);
             BrassBox(m, new Vec3(0.38f, 0.16f, 0.4f), till + new Vec3(0, 0.08f, 0));
-            BrassBox(m, new Vec3(0.3f, 0.14f, 0.34f), till + new Vec3(0.04f, 0.23f, 0), new Vec3(0, 0, 25));
-            Glow(m, new Vec3(0.02f, 0.08f, 0.2f), till + new Vec3(-0.08f, 0.34f, 0), new Rgba(0.5f, 1.0f, 0.6f), 1.2f);
-            Shade(Taper(m, 0.08f, 0.075f, 0.18f, C + new Vec3(BarX + 0.22f, bh + 0.09f, BellZ + 0.42f), new Rgba(0.8f, 0.92f, 1.0f)), 0.05f);   // the tip jar
-            foreach (float pz in new[] { 0.2f, 2.6f, 5.0f })
-                Pendant(m, C + new Vec3(BarX, 0, pz), 2.45f);
-            Pendant(m, C + new Vec3(BarX + 1.3f, 0, BarZ0 + 0.4f), 2.45f);   // (over the return)
+            BrassBox(m, new Vec3(0.3f, 0.14f, 0.34f), till + new Vec3(-0.04f, 0.23f, 0), new Vec3(0, 0, -25));
+            Shade(Taper(m, 0.08f, 0.075f, 0.18f, C + new Vec3(front + 0.1f, bh + 0.09f, BarZ0 + 0.2f), new Rgba(0.8f, 0.92f, 1.0f)), 0.05f);   // the tip jar
         }
 
-        /// <summary>decor.gd:386-397 lights: the bar's warm light (the back bar's glow, the counter, the snug, the jukebox
-        /// corner). lounge.gd:139 calls it in Godot; until the lounge is ported (CAS-40) the room build does.</summary>
+        /// <summary>The colours of LILITH'S: a black stone counter top, blood red (the runner, the velvet), old stone.</summary>
+        public static readonly Rgba CounterTop = new Rgba(0.035f, 0.03f, 0.035f), BloodRed = new Rgba(0.38f, 0.02f, 0.04f), Stone = new Rgba(0.17f, 0.15f, 0.15f);
+
+        /// <summary>The bartender's body on the layer no mirror shows (Game/World/PlanarMirror: a vampire has no reflection). What
+        /// she picks up later hangs under her hand on its own layer: it floats in the glass.</summary>
+        static void UnseenInMirrors(GameObject? g)
+        {
+            if (g == null)
+                return;
+            foreach (var t in g.GetComponentsInChildren<Transform>(true))
+                t.gameObject.layer = SmuckoDome.Game.World.PlanarMirror.HiddenLayer;
+        }
+
+        /// <summary>A code-made candle (a wax stick, a tiny flame that glows; skull: a bone-white skull under it), visual only.</summary>
+        public static void CodeCandle(Transform m, Vec3 at, float h, Rgba wax, bool skull = false)
+        {
+            if (!Bld.Draws)
+                return;
+            float y = 0f;
+            if (skull)
+            {
+                Shade(Ball(m, 0.07f, at + new Vec3(0, 0.065f, 0), new Rgba(0.82f, 0.78f, 0.68f), 0.9f), 0.5f);
+                y = 0.12f;
+            }
+            Shade(VCyl(m, 0.022f, h, at + new Vec3(0, y + h * 0.5f, 0), wax), 0.6f);
+            Glow(m, new Vec3(0.014f, 0.035f, 0.014f), at + new Vec3(0, y + h + 0.025f, 0), new Rgba(1.0f, 0.62f, 0.25f), 1.6f);
+        }
+
+        /// <summary>LILITH'S lights (2026-12-20: much darker than the casino): the bottle walls' red and amber glow, a little
+        /// candlelight on the counter; her own key light is Lilith's. The lounge's chandelier and sconces: CasinoRoom.Lounge.</summary>
         public static void BarLights(Transform m)
         {
             if (!Bld.Draws)
                 return;
-            float k = SmuckoDome.Game.World.Models.Load("bar/counter") != null ? 0.6f : 1f;   // (LILITH'S kit bar: dimmer, its pendants carry it, 2026-12-19)
-            foreach (var (lp, col, e, r) in new[] {
-                         (new Vec3(13.6f, 2.2f, 3.0f), new Rgba(1.0f, 0.72f, 0.42f), 2.5f * k, 5.0f), (new Vec3(11.0f, 2.3f, 2.6f), new Rgba(1.0f, 0.8f, 0.55f), 2.5f * k, 6.0f),
-                         (new Vec3(13.4f, 2.0f, -5.0f), new Rgba(1.0f, 0.78f, 0.5f), 2.5f, 4.5f), (new Vec3(12.9f, 2.2f, 9.8f), new Rgba(1.0f, 0.75f, 0.5f), 2.5f, 5.0f) })
-                PointLight(m, C + lp, col, e, r);
+            foreach (int i in new[] { 0, BackBays - 1 })
+            {
+                float zc = BayZ0(i) + BayW * 0.5f;
+                PointLight(m, C + new Vec3(BackWallX - 0.6f, 1.9f, zc), i == 0 ? BottleRed : BottleAmber, BottleLight, 2.6f);
+            }
+            foreach (float cz in new[] { 0.3f, 2.45f, 3.9f })
+                PointLight(m, C + new Vec3(BarX - 0.1f, BarH + 0.35f, cz), new Rgba(1.0f, 0.6f, 0.3f), CandleLight, 1.3f);
         }
+
+        /// <summary>The bottle walls' glow: blood red to the north, amber to the south.</summary>
+        public static readonly Rgba BottleRed = new Rgba(1.0f, 0.12f, 0.1f), BottleAmber = new Rgba(1.0f, 0.5f, 0.15f);
+        public const float BottleLight = 1.3f, CandleLight = 0.35f;
     }
 }

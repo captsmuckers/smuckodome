@@ -57,6 +57,11 @@ namespace SmuckoDome.Game.World
         }
 
         Vector3 _gameCamPos;
+        /// <summary>Where a --shot-cam pose pins the camera now (null: not pinned): a room's own look (LILITH'S lounge: its light
+        /// and mirror) follows the picture's camera, not the bot's body, in a screenshot run.</summary>
+        public static Vector3? PinnedPos { get; private set; }
+        /// <summary>The pinned camera's rotation (with <see cref="PinnedPos"/>).</summary>
+        public static Quaternion PinnedRot { get; private set; } = Quaternion.identity;
 
         void OnEnable() => RenderPipelineManager.beginCameraRendering += Pin;
         void OnDisable() => RenderPipelineManager.beginCameraRendering -= Pin;
@@ -98,6 +103,8 @@ namespace SmuckoDome.Game.World
             }
             cam.transform.position = pos.Value;
             cam.transform.rotation = Quaternion.LookRotation(tgt - pos.Value, Vector3.up);
+            PinnedPos = pos.Value;
+            PinnedRot = cam.transform.rotation;
         }
     }
 }

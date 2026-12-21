@@ -208,6 +208,7 @@ namespace SmuckoDome.App.Lobby
         {
             new Casino.BuildStep("room", () => Room(m)),
             new Casino.BuildStep("stairs", () => Stairs(m)),
+            new Casino.BuildStep("lounge", () => BuildLounge(m)),   // (THE LOUNGE: LILITH'S own room, CasinoRoom.Lounge.cs)
             new Casino.BuildStep("bar", () => { BuildBar(m); PoolCorner(m); BarLights(m); }),
             new Casino.BuildStep("slots", () => Slots(m)),
             new Casino.BuildStep("roulette", () => Roulette(m)),

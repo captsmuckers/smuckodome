@@ -34,12 +34,27 @@ namespace SmuckoDome.App.Lobby
             {
                 if (name.StartsWith("bar/", StringComparison.Ordinal))
                     BarMood(name.Substring(4), g);
+                else if (name.StartsWith("lounge/", StringComparison.Ordinal))
+                    BarMood(LoungeKind(name.Substring(7)), g);   // (THE LOUNGE's gothic pieces: the same tuning)
             };
         }
 
         static readonly Dictionary<(Material, string), Material> _moodMats = new Dictionary<(Material, string), Material>();
 
         static readonly string[] Glassy = { "glass", "mug", "beer", "whisky", "shot", "flute", "wine", "cocktail", "glassware", "glass_rack", "beer_bottle", "decanter", "bottle", "liquor", "shelf" };
+
+        /// <summary>A lounge piece as the bar mood sees it: its candles as the kit's candle, its chandelier, sconces and lamps as
+        /// the pendants (their glass and bulbs toned down), the wine glass and bottle as glass.</summary>
+        static string LoungeKind(string piece)
+        {
+            if (piece.StartsWith("cand", StringComparison.Ordinal) || piece.StartsWith("skull", StringComparison.Ordinal) || piece == "tealight" || piece == "lantern")
+                return "candle";
+            if (piece == "chandelier" || piece == "sconce" || piece == "pillar_lamp")
+                return "pendant_" + piece;
+            if (piece.StartsWith("wine", StringComparison.Ordinal))
+                return "glass";
+            return "lounge_" + piece;
+        }
 
         static string KindOf(string piece)
         {

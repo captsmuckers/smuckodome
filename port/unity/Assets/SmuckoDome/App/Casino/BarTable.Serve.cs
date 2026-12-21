@@ -26,29 +26,32 @@ namespace SmuckoDome.App.Lobby
     public sealed partial class BarTable
     {
         /// <summary>Where she starts and rests (room space, her feet), facing the customers; she slides a drink this far.</summary>
-        public const float HomeZ = 2.0f, SpotX = 12.45f, SlideRun = 0.6f;
+        public const float HomeZ = 2.0f, SpotX = CasinoRoom.LilithX, SlideRun = 0.6f;
         /// <summary>After a serve she lingers this long at the buyer's spot, then walks home (every client, on this clock).</summary>
         public const double HomeWait = 1.0;
 
-        /// <summary>The aisle behind the bar her feet keep inside (room space): clear of the counter's back (x 12.05, the
-        /// kit's), the return's top (z -0.5), the back cabinets (x 14.33) and, past z 5.45, the fridge (x 13.3 up).</summary>
-        public const float AisleX0 = 12.4f, AisleX1 = 14.0f, AisleZ0 = -0.1f, AisleZ1 = 5.45f, EndX1 = 12.95f, EndZ1 = 6.45f;
+        /// <summary>The aisle behind the bar her feet keep inside (room space): clear of the counter's back (x 22.1, its top's
+        /// edge), the back bar (its cabinets' fronts at x 24.33) and the alcove's end walls (z -0.5 and 4.5). A plain box: every
+        /// walk in it is straight (LILITH'S in the lounge, 2026-12-20: no return, no fridge corner).</summary>
+        public const float AisleX0 = CasinoRoom.LilithX - 0.05f, AisleX1 = CasinoRoom.ShelfX - 0.65f, AisleZ0 = CasinoRoom.AlcoveZ0 + 0.35f, AisleZ1 = CasinoRoom.AlcoveZ1 - 0.35f,
+            EndX1 = AisleX1, EndZ1 = AisleZ1;
         /// <summary>Her spots at the front counter run between these (z); outside them the drink slides further.</summary>
-        public const float SpotZ0 = -0.05f, SpotZ1 = 6.35f;
+        public const float SpotZ0 = AisleZ0 + 0.1f, SpotZ1 = AisleZ1 - 0.1f;
 
         static readonly Vec3 Cust = new Vec3(-1, 0, 0), Back = new Vec3(1, 0, 0), North = new Vec3(0, 0, -1);
 
         /// <summary>Her work points (room space, her feet, the way she faces; Godot axes): CasinoRoom.LilithPoints makes
-        /// them for her; the server plans her walks between the same ones.</summary>
+        /// them for her; the server plans her walks between the same ones. The back bar's bays (CasinoRoom.BackBarBays): the
+        /// shelf is the north bottle wall, the glasses the south one, the register on the console under the mirror.</summary>
         public static readonly (string Name, float X, float Z, Vec3 Face)[] Stations =
         {
             ("home", CasinoRoom.LilithX, HomeZ, Cust),
-            ("taps", 12.45f, 2.95f, Cust),
-            ("shelf", 13.95f, 1.2f, Back),
-            ("glasses", 13.95f, 4.6f, Back),
-            ("register", 13.8f, 0.0f, North),
-            ("wipe", 12.45f, 0.4f, Cust),
-            ("wipe2", 12.45f, 4.4f, Cust),
+            ("taps", CasinoRoom.LilithX, 2.95f, Cust),
+            ("shelf", AisleX1 - 0.05f, 0.45f, Back),
+            ("glasses", AisleX1 - 0.05f, 3.55f, Back),
+            ("register", AisleX1 - 0.05f, 1.45f, Back),
+            ("wipe", CasinoRoom.LilithX, 0.55f, Cust),
+            ("wipe2", CasinoRoom.LilithX, 3.45f, Cust),
         };
 
         public static (float X, float Z) StationAt(string name)
@@ -92,7 +95,7 @@ namespace SmuckoDome.App.Lobby
             b = new Vec2(Math.Clamp(b.X, AisleX0, AisleX1), Math.Clamp(b.Y, AisleZ0, EndZ1));
             if (SegmentIn(a, b))
                 return new List<Vec2> { a, b };
-            var w = new Vec2(12.65f, AisleZ1 - 0.1f);
+            var w = new Vec2(AisleX0 + 0.25f, (AisleZ0 + AisleZ1) * 0.5f);
             return new List<Vec2> { a, w, b };
         }
 
@@ -217,22 +220,11 @@ namespace SmuckoDome.App.Lobby
             var mk = new Making { Pid = pid, Drink = di, Calm = calm, T0 = _now };
             var (_, sz) = StationAt(B.ServeStation(di));
             var pd = p.Position - L.C;
-            if (pd.Z < CasinoRoom.BarZ0 && pd.X > CasinoRoom.BarX - 0.2f)
-            {
-                // (at the counter's north return: she stands behind it, sets it on its far edge and slides it across)
-                mk.Ret = true;
-                mk.Tz = CasinoRoom.BarZ0 + 0.2f;
-                mk.Dir = -1f;
-                float x0 = CasinoRoom.BarX + CasinoRoom.BarD * 0.5f + 0.25f + 0.4f;
-                // (across the return each glass slides along its own line: beside one already standing there, not into it)
-                mk.SpotX = FreeMark(Math.Clamp(pd.X, x0, AisleX1), LaneGlasses(true), x0, AisleX1);
-                mk.SpotZ = SpotZ0;
-            }
-            else
             {
                 float lo = CasinoRoom.BarZ0 + 0.3f, hi = CasinoRoom.BarZ1 - 0.3f;
                 // she comes from her station's side and slides it the last 0.6 m on toward the buyer, to a free mark: not onto,
-                // nor through, a glass already standing there (2026-12-20 PC take 3: the second drink hit the first and tipped)
+                // nor through, a glass already standing there (2026-12-20 PC take 3: the second drink hit the first and tipped).
+                // (LILITH'S in the lounge has no return: whoever orders, from wherever in reach, gets it along the front)
                 (mk.Tz, mk.Dir, mk.SpotZ) = FreeSlide(Math.Clamp(pd.Z, lo, hi), sz, LaneGlasses(false), lo, hi);
                 mk.SpotX = SpotX;
             }
@@ -248,10 +240,11 @@ namespace SmuckoDome.App.Lobby
             Bcast("_c_make", MakeArgs(mk, 0.0));
         }
 
-        /// <summary>The front counter's slide lane (room x): where she puts a drink down and it slides along. 0.4 m in from the
-        /// customers' side of the old line (BarX - 0.1), so her hand reaches it leaning over the counter (2026-12-20: she sets
-        /// every drink down by hand; the old line was 0.95 m from her feet, out of reach).</summary>
-        public const float LaneX = CasinoRoom.BarX + 0.3f;
+        /// <summary>The front counter's slide lane (room x): where she puts a drink down and it slides along. LILITH'S counter
+        /// in the lounge is narrower (its top 0.7 m deep, 2026-12-20): the lane runs 0.6 m in front of her feet, just behind the
+        /// top's middle, in her natural reach (a slight lean over the counter) and 0.45 m from its front edge for the stools
+        /// (the old 1 m top put it 0.55 m from her and 0.75 m from the customers; before that 0.95 m from her, out of reach).</summary>
+        public const float LaneX = CasinoRoom.LilithX - 0.6f;
 
         /// <summary>Glasses stand at least this far apart along a slide lane (m): the widest glass's radius plus the next one's.</summary>
         public const float GlassGap = 0.26f;

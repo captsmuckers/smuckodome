@@ -245,7 +245,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>casino.gd:768-778: in the casino's walls.</summary>
-        public bool IsInside(IPlayer p) => L.Inside(p.Position);
+        public bool IsInside(IPlayer p) => CasinoRoom.InCasino(p.Position);
 
         public List<IPlayer> InsidePlayers()
         {
@@ -448,7 +448,7 @@ namespace SmuckoDome.App.Lobby
         {
             foreach (var p in Mode.Players())
             {
-                string z = L.Inside(p.Position) ? "casino" : "yard";
+                string z = CasinoRoom.InCasino(p.Position) ? "casino" : "yard";
                 if (!(p.Meta.TryGetValue("zone", out var cur) && cur as string == z))
                     p.Meta["zone"] = z;
             }

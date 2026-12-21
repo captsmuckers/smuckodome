@@ -7,6 +7,7 @@ using SmuckoDome.Core.Net;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Entities;
 using SmuckoDome.Game.Modes;
+using SmuckoDome.Game.Space;
 using UnityEngine;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using Bld = SmuckoDome.Game.World.Build;
@@ -109,7 +110,7 @@ namespace SmuckoDome.App.Lobby
         public TabCardData? TabCard()
         {
             var at = ViewerPos();
-            if (at == null || !L.Inside(at.Value))
+            if (at == null || !CasinoRoom.InCasino(at.Value))
                 return null;
             var hc = Help.Card(TableHere());
             return new TabCardData { Id = hc.Id, Title = hc.Title, Goal = hc.Goal, How = hc.How, Tip = hc.Tip, Team = hc.Team };
@@ -167,7 +168,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>casino.gd:1207-1228 prompt (client): "=" + text = only this.</summary>
         public string Prompt(IPlayer p)
         {
-            if (!L.Inside(p.Position))
+            if (!CasinoRoom.InCasino(p.Position))
                 return "";
             string sp = SeatPrompt(p);
             if (sp != "")
@@ -210,8 +211,48 @@ namespace SmuckoDome.App.Lobby
             HudInside = inside;
             HudChips = Me.Chips;
             SetEnv(inside);
+            LoungeEnv(inside, dt);
             VisionTick(inside, dt);
         }
+
+        /// <summary>The viewer (me, or whom my camera watches) is in THE LOUNGE (this client; set every frame by HudTick).</summary>
+        public bool InLounge { get; private set; }
+        /// <summary>The lounge's mood on the casino's (0 out, 1 in: eased over <see cref="LoungeFade"/> s by the doorway).</summary>
+        public float LoungeMix { get; private set; }
+        public const float LoungeFade = 1.2f;
+        /// <summary>THE LOUNGE's ambient: a low blood red (2026-12-20: "darker lighting"; candles and the bottle walls do the rest).</summary>
+        public static readonly Color LoungeAmbient = new Color(0.34f, 0.13f, 0.13f);
+        public const float LoungeReflect = 0.12f;
+        float _reflect = 1f;
+
+        /// <summary>LILITH'S room, this client only: in the lounge the ambient eases to a low red and the exposure to the lounge's
+        /// (ArtLook.Place "lounge"); its mirror reflects while I'm in there (PlanarMirror.Active).</summary>
+        void LoungeEnv(bool inside, double dt)
+        {
+            var at = ViewerPos();
+            InLounge = inside && at != null && CasinoRoom.InLounge(at.Value);
+            if (SmuckoDome.Game.World.ShotCam.PinnedPos is Vector3 pin)
+                InLounge = inside && CasinoRoom.InLounge(pin.ToGd());   // (a screenshot's pinned camera: the room it looks from)
+            SmuckoDome.Game.World.PlanarMirror.Active = InLounge;
+            if (!EnvOn)
+            {
+                LoungeMix = 0f;
+                return;
+            }
+            float was = LoungeMix;
+            LoungeMix = Mathf.MoveTowards(LoungeMix, InLounge ? 1f : 0f, (float)dt / LoungeFade);
+            if (LoungeMix == was && was == 0f)
+                return;
+            if (was == 0f)
+                _reflect = RenderSettings.reflectionIntensity;
+            RenderSettings.ambientLight = Color.Lerp(CasinoAmbient, LoungeAmbient * (SmuckoDome.Game.World.ArtLook.On ? 1f : 0.7f), LoungeMix);
+            // (and almost no sky in its reflections: the polished floor and the counter top took a cold blue sheen from it)
+            RenderSettings.reflectionIntensity = Mathf.Lerp(_reflect, LoungeReflect, LoungeMix);
+            SmuckoDome.Game.World.ArtLook.Place = LoungeMix > 0.5f ? "lounge" : "casino";
+        }
+
+        /// <summary>The casino floor's ambient (SetEnv's).</summary>
+        static Color CasinoAmbient => new Color(0.55f, 0.42f, 0.4f) * (SmuckoDome.Game.World.ArtLook.On ? 0.8f : 0.55f);
 
         /// <summary>vision.gd _process: roll and FOV breathing on my camera while I'm down here; off (0) when I'm not.</summary>
         void VisionTick(bool inside, double dt)
@@ -249,7 +290,7 @@ namespace SmuckoDome.App.Lobby
                 _ambientMode = RenderSettings.ambientMode;
                 RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
                 // (look C's ACES + contrast crush a dim flat ambient: a brighter one there, plus its casino exposure)
-                RenderSettings.ambientLight = new Color(0.55f, 0.42f, 0.4f) * (SmuckoDome.Game.World.ArtLook.On ? 0.8f : 0.55f);
+                RenderSettings.ambientLight = CasinoAmbient;
                 SmuckoDome.Game.World.ArtLook.Place = "casino";
                 _suns.Clear();
                 foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
@@ -263,6 +304,8 @@ namespace SmuckoDome.App.Lobby
             {
                 RenderSettings.ambientMode = _ambientMode;
                 RenderSettings.ambientLight = _ambient;
+                LoungeMix = 0f;
+                SmuckoDome.Game.World.PlanarMirror.Active = false;
                 SmuckoDome.Game.World.ArtLook.Place = "";
                 foreach (var l in _suns)
                     if (l != null)

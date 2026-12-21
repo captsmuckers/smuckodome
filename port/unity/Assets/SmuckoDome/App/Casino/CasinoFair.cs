@@ -124,7 +124,7 @@ namespace SmuckoDome.App.Lobby
         {
             var o = new List<EntityBase>();
             foreach (var p in _c.Mode.Players())
-                if (L.Inside(p.Position) && p is EntityBase e)
+                if (CasinoRoom.InCasino(p.Position) && p is EntityBase e)
                     o.Add(e);
             foreach (var kv in _c.Game.Entities)
                 if (kv.Value is EntityBase e && e.Valid && !(e is PlayerBody) && e.Meta.TryGetValue("zone", out var z) && z as string == "casino")

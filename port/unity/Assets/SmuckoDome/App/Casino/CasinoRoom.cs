@@ -45,11 +45,23 @@ namespace SmuckoDome.App.Lobby
         public static readonly Vec2 RouSize = new Vec2(6.2f, 1.5f);
         public static readonly Vec3 Spin = new Vec3(-14.55f, 2.0f, 8.9f);  // :80
         public const float SpinR = 1.75f;
-        // EARL'S (:88-100)
-        public const float BarX = 11.6f, BarZ0 = -1.4f, BarZ1 = 6.8f, BarH = 1.1f, BarD = 0.8f, RetX1 = 14.4f, EarlX = 12.9f,
-            ShelfX = 14.65f, BackZ0 = -0.5f, BackZ1 = 6.6f, BellZ = 5.03f, PatronX = 10.5f;
-        /// <summary>The bartender's feet: just behind the counter (its back is BarX + BarD / 2 = 12.0), facing the customers.</summary>
-        public const float LilithX = 12.45f;
+        // LILITH'S (2026-12-20, the owner: "her bar is a gothic vampire lounge... move it into its own room"): EARL'S old bar
+        // (layout.gd:88-100, against the main room's east wall) moved LoungeDx east into THE LOUNGE (CasinoRoom.Lounge.cs), its
+        // back bar on the lounge's east wall, smaller (5 stools, no return) and narrower, Lilith in the same place behind it
+        /// <summary>How far east (+x) the bar moved from EARL'S spot by the main room's east wall.</summary>
+        public const float LoungeDx = 10f;
+        /// <summary>THE LOUNGE (room space): its floor x LoungeX0..LoungeX1 (east of the main room's east wall), z LoungeZ0..LoungeZ1,
+        /// its ceiling; the doorway from the casino floor in the main room's east wall (z LdoorZ0..LdoorZ1, LdoorH high).</summary>
+        public const float LoungeX0 = 15.4f, LoungeX1 = 25.0f, LoungeZ0 = -5.0f, LoungeZ1 = 9.0f, LoungeCeil = 5.0f, LdoorZ0 = 0.8f, LdoorZ1 = 3.2f, LdoorH = 3.0f;
+        /// <summary>The counter (its middle x BarX, BarD deep, from BarZ0 to BarZ1, BarH high), the back cabinets' middle (ShelfX)
+        /// and their run (BackZ0..BackZ1), where a customer stands at the counter (PatronX), Earl's stand-in (EarlX). The
+        /// counter's back face is BarX + BarD / 2 = 22.0, 0.45 m in front of Lilith's feet, as before.</summary>
+        public const float BarX = 21.75f, BarZ0 = -0.5f, BarZ1 = 4.5f, BarH = 1.1f, BarD = 0.5f, EarlX = 12.9f + LoungeDx,
+            ShelfX = 14.65f + LoungeDx, BackZ0 = -0.35f, BackZ1 = 4.35f, PatronX = 20.8f;
+        /// <summary>The bartender's feet: just behind the counter (its back is BarX + BarD / 2 = 22.0), facing the customers.</summary>
+        public const float LilithX = 12.45f + LoungeDx;
+        /// <summary>The back bar's wall (the lounge's east wall, room x).</summary>
+        public const float BackWallX = LoungeX1;
         public static readonly Vec3 Pit = new Vec3(-9.4f, 0, 16.9f);       // :103 (the Back Room's craps pit)
         public static readonly Vec2 PitSize = new Vec2(6.0f, 3.0f);
         public static readonly Vec3 Bj = new Vec3(-7.4f, 0, 7.0f);         // :106
@@ -102,16 +114,16 @@ namespace SmuckoDome.App.Lobby
             {
                 XWall(m, new Vec3(hx * 2 + t * 2, 1.1f, t), C + new Vec3(0, 0.55f, s * (hz + t * 0.5f)), Panel);
                 XWall(m, new Vec3(hx * 2 + t * 2, WallH - 1.1f, t), C + new Vec3(0, 1.1f + (WallH - 1.1f) * 0.5f, s * (hz + t * 0.5f)), Wallpaper);
-                Bld.Box(m, new Vec3(t, 1.1f, hz * 2), C + new Vec3(s * (hx + t * 0.5f), 0.55f, 0), Panel);
-                Bld.Box(m, new Vec3(t, WallH - 1.1f, hz * 2), C + new Vec3(s * (hx + t * 0.5f), 1.1f + (WallH - 1.1f) * 0.5f, 0), Wallpaper);
+                ZWall(m, s, new Vec3(t, 1.1f, hz * 2), C + new Vec3(s * (hx + t * 0.5f), 0.55f, 0), Panel);
+                ZWall(m, s, new Vec3(t, WallH - 1.1f, hz * 2), C + new Vec3(s * (hx + t * 0.5f), 1.1f + (WallH - 1.1f) * 0.5f, 0), Wallpaper);
                 XWall(m, new Vec3(hx * 2, 0.06f, 0.08f), C + new Vec3(0, 1.12f, s * (hz - 0.02f)), Brass, false);   // the brass rail on the panelling
-                VBox(m, new Vec3(0.08f, 0.06f, hz * 2), C + new Vec3(s * (hx - 0.02f), 1.12f, 0), Brass);
+                ZWall(m, s, new Vec3(0.08f, 0.06f, hz * 2), C + new Vec3(s * (hx - 0.02f), 1.12f, 0), Brass, false);
             }
             float up = CeilH - WallH;
             foreach (float s in new[] { -1f, 1f })
             {
                 Bld.Box(m, new Vec3(hx * 2 + t * 2, up + 0.2f, t), C + new Vec3(0, WallH + up * 0.5f, s * (hz + t * 0.5f)), Plaster);
-                Bld.Box(m, new Vec3(t, up + 0.2f, hz * 2 + t * 2), C + new Vec3(s * (hx + t * 0.5f), WallH + up * 0.5f, 0), Plaster);
+                ZWall(m, s, new Vec3(t, up + 0.2f, hz * 2 + t * 2), C + new Vec3(s * (hx + t * 0.5f), WallH + up * 0.5f, 0), Plaster);
                 VBox(m, new Vec3(hx * 2, 0.1f, 0.1f), C + new Vec3(0, WallH, s * (hz - 0.03f)), Brass);   // the crown rail
                 VBox(m, new Vec3(0.1f, 0.1f, hz * 2), C + new Vec3(s * (hx - 0.03f), WallH, 0), Brass);
             }
@@ -151,6 +163,45 @@ namespace SmuckoDome.App.Lobby
             VBox(m, new Vec3(0.02f, CeilH - 4.4f, 0.02f), C + lp + new Vec3(0, (CeilH + 4.4f) * 0.5f, 0), Cable);
             VCyl(m, 0.28f, 0.22f, C + lp + new Vec3(0, 4.3f, 0), shade);
             Glow(m, new Vec3(0.32f, 0.05f, 0.32f), C + lp + new Vec3(0, 4.17f, 0), new Rgba(1, 0.85f, 0.55f), 2.5f);
+        }
+
+        /// <summary>A wall piece along z on the west (s -1) or east (s 1) side: on the east wall it leaves THE LOUNGE's doorway
+        /// open (z LdoorZ0..LdoorZ1, LdoorH high; CasinoRoom.Lounge.cs).</summary>
+        static void ZWall(Transform m, float s, Vec3 size, Vec3 pos, Rgba col, bool collide = true)
+        {
+            void Piece(Vec3 sz, Vec3 at)
+            {
+                if (collide)
+                    Bld.Box(m, sz, at, col);
+                else
+                    VBox(m, sz, at, col);
+            }
+            var d = pos - C;
+            float bot = pos.Y - size.Y * 0.5f, top = pos.Y + size.Y * 0.5f;
+            if (s < 0 || bot >= LdoorH)
+            {
+                Piece(size, pos);
+                return;
+            }
+            float z0 = d.Z - size.Z * 0.5f, z1 = d.Z + size.Z * 0.5f;
+            if (LdoorZ0 - z0 > 0.01f)
+                Piece(new Vec3(size.X, size.Y, LdoorZ0 - z0), C + new Vec3(d.X, pos.Y - C.Y, (z0 + LdoorZ0) * 0.5f));
+            if (top > LdoorH)   // (over the opening)
+                Piece(new Vec3(size.X, top - LdoorH, LdoorZ1 - LdoorZ0), C + new Vec3(d.X, (LdoorH + top) * 0.5f, (LdoorZ0 + LdoorZ1) * 0.5f));
+            if (z1 - LdoorZ1 > 0.01f)
+                Piece(new Vec3(size.X, size.Y, z1 - LdoorZ1), C + new Vec3(d.X, pos.Y - C.Y, (LdoorZ1 + z1) * 0.5f));
+        }
+
+        /// <summary>In the casino: CasinoLayout.Inside (the main room, the Rec Room, the Back Room) or THE LOUNGE. Core's zones are
+        /// the Godot layout's (golden-tested); the lounge is the port's own room, so every Unity check of "inside" asks here.</summary>
+        public static bool InCasino(Vec3 pos) => L.Inside(pos) || InLounge(pos);
+
+        /// <summary>In THE LOUNGE (world position): its floor plus half a metre into the walls (as Core's rooms), from its
+        /// doorway in the main room's east wall in.</summary>
+        public static bool InLounge(Vec3 pos)
+        {
+            var d = pos - C;
+            return d.X > L.Half.X + 0.3f && d.X < LoungeX1 + 0.5f && d.Z > LoungeZ0 - 0.5f && d.Z < LoungeZ1 + 0.5f && d.Y > -3.0f && d.Y < 14.0f;
         }
 
         /// <summary>layout.gd:367-389 _xwall: a wall piece along x; on the south wall it leaves the Back Room's doorway and the

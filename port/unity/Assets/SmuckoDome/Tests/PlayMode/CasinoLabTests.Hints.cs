@@ -163,12 +163,14 @@ namespace SmuckoDome.Tests.PlayMode
                 if (st < 0.02)
                 {
                     y.Respawn(me, spot + new Vec3(0, 1.0f, 0));
-                    var mp = L.At(new Vec3(CasinoRoom.BarX - 0.25f, CasinoRoom.BarH + 0.12f, 0));
+                    var mp = L.At(new Vec3(BarTable.LaneX, CasinoRoom.BarH + 0.12f, 0));   // (on her lane, behind the bell: LILITH'S counter in the lounge)
                     var parts = new List<object?>
                     {
                         new GdDict<string, object?> { ["shape"] = "cyl", ["radius"] = 0.085, ["height"] = 0.2, ["color"] = new List<object?> { 1.0, 0.78, 0.25, 1.0 } },
                     };
-                    m["_mug"] = c.SpawnProp(new Vec3(mp.X, mp.Y, spot.Z), new GdDict<string, object?>
+                    // (LILITH'S counter: the bell stands at its south end, past the last drink's mark, so a drink is never right
+                    // behind it; a drink stands beside it, its buyer on the last stool)
+                    m["_mug"] = c.SpawnProp(new Vec3(mp.X, mp.Y, L.C.Z + CasinoRoom.BarZ1 - 0.5f), new GdDict<string, object?>
                     {
                         ["toy"] = "drink", ["name"] = "SUDS", ["parts"] = parts, ["mass"] = 0.6, ["friction"] = 0.12, ["bounce"] = 0.1, ["damp"] = 0.05, ["adamp"] = 1.0,
                     });   // (right behind its button: bar.gd _mug_data, the first drink)

@@ -170,6 +170,17 @@ namespace SmuckoDome.Game.Audio
         double _mleft, _mgap = -1.0;
         readonly GodotRng _mrng = new GodotRng(DateTime.Now.Ticks);
         static List<MusicTrack>? _musicManifest;
+        /// <summary>Sets that play their playlist in order (a jukebox's: THE LOUNGE's), not shuffled; the song now per set (a
+        /// jukebox press anywhere sets it for the room: <see cref="SetSong"/>).</summary>
+        public static readonly HashSet<string> Ordered = new HashSet<string> { "lounge" };
+        static readonly Dictionary<string, int> _song = new Dictionary<string, int>();
+        /// <summary>Where a set was when another took over (its track, the time in it, when): back in its room within
+        /// <see cref="ResumeFor"/> seconds it carries on from there, as if it had played on (the casino and the lounge either side of
+        /// the doorway).</summary>
+        readonly Dictionary<string, (AudioClip Clip, float Time, float At)> _resume = new Dictionary<string, (AudioClip, float, float)>();
+        public const float ResumeFor = 600f;
+        /// <summary>The playlist index of each loaded track (ordered sets; a missing clip is skipped).</summary>
+        List<int> _mindex = new List<int>();
 
         // ------------------------------------------------------------------ the bank (event -> clips)
 
@@ -484,51 +495,146 @@ namespace SmuckoDome.Game.Audio
             return _musicManifest;
         }
 
+        /// <summary>A set's playlist (track file names without extension), in order: the lines where it is the first set listed
+        /// (its own tracks), in the manifest's order, then the tracks it shares with other sets (THE LOUNGE: "Just As Soon" and
+        /// its shortlist, the ska, then Blue Ska).</summary>
+        public static List<string> Playlist(string set)
+        {
+            set = MusicPlan.Canon(set);
+            var own = new List<string>();
+            var shared = new List<string>();
+            foreach (var r in MusicManifest())
+            {
+                if (!r.Sets.Contains(set))
+                    continue;
+                (r.Sets[0] == set ? own : shared).Add(System.IO.Path.GetFileNameWithoutExtension(r.File));
+            }
+            own.AddRange(shared);
+            return own;
+        }
+
+        public static int PlaylistLength(string set) => Playlist(set).Count;
+
+        /// <summary>An ordered set's song now (a playlist index; 0 = its first, the default).</summary>
+        public static int SongOf(string set) => _song.TryGetValue(MusicPlan.Canon(set), out var i) ? i : 0;
+
+        /// <summary>The room's jukebox picked this song: it plays now if that set is playing (a short crossfade), else when it
+        /// next does.</summary>
+        public static void SetSong(string set, int idx)
+        {
+            set = MusicPlan.Canon(set);
+            int n = PlaylistLength(set);
+            _song[set] = n > 0 ? ((idx % n) + n) % n : 0;
+            if (I != null && !Silent && I._music == set && I._mtracks.Count > 0)
+            {
+                I._resume.Remove(set);
+                I.NextTrack(1.2, false);
+            }
+        }
+
         void PlayMusic(string name)
         {
             if (name == _music)
                 return;
             if (_music != "")
+            {
                 _mlastBy[_music] = _mlast;
+                var cur = _mp[_mcur];
+                if (cur.clip != null && cur.isPlaying && _music != "results")
+                    _resume[_music] = (cur.clip, cur.time, Time.realtimeSinceStartup);
+            }
             _music = name;
             _mgap = -1.0;
             _mlast = _mlastBy.TryGetValue(name, out var l) ? l : -1;
             _morder.Clear();
             _mtracks = new List<AudioClip>();
+            _mindex = new List<int>();
             if (name != "")
-                foreach (var path in MusicPlan.Tracks(name, MusicManifest()))
+            {
+                if (Ordered.Contains(name))
                 {
-                    var file = System.IO.Path.GetFileNameWithoutExtension(path);
-                    var c = Resources.Load<AudioClip>("Audio/music/" + file);
-                    if (c != null) _mtracks.Add(c);
+                    var pl = Playlist(name);
+                    for (int i = 0; i < pl.Count; i++)
+                    {
+                        var c = Resources.Load<AudioClip>("Audio/music/" + pl[i]);
+                        if (c != null)
+                        {
+                            _mtracks.Add(c);
+                            _mindex.Add(i);
+                        }
+                    }
                 }
+                else
+                    foreach (var path in MusicPlan.Tracks(name, MusicManifest()))
+                    {
+                        var file = System.IO.Path.GetFileNameWithoutExtension(path);
+                        var c = Resources.Load<AudioClip>("Audio/music/" + file);
+                        if (c != null) _mtracks.Add(c);
+                    }
+            }
             if (_mtracks.Count == 0)
             {
                 Fade(0, 0.0, 0.0);
                 Fade(1, 0.0, 0.0);
                 return;
             }
-            NextTrack(name == "results" ? 0.6 : MusicPlan.Fade);
+            // back in a room within ResumeFor seconds: its set carries on where it would be now (the same song, played on)
+            if (_resume.TryGetValue(name, out var rs) && rs.Clip != null && Time.realtimeSinceStartup - rs.At < ResumeFor)
+            {
+                int k = _mtracks.IndexOf(rs.Clip);
+                bool sameSong = !Ordered.Contains(name) || (k >= 0 && k < _mindex.Count && _mindex[k] == SongOf(name));
+                float t = rs.Time + (Time.realtimeSinceStartup - rs.At);
+                if (k >= 0 && sameSong && t < rs.Clip.length - MusicPlan.Fade - 1f)
+                {
+                    StartClip(k, MusicPlan.Fade, t);
+                    return;
+                }
+            }
+            NextTrack(name == "results" ? 0.6 : MusicPlan.Fade, false);
         }
 
-        void NextTrack(double fade)
+        /// <summary>The next track: an ordered set's song now (advance: the one after it), else the shuffle's next.</summary>
+        void NextTrack(double fade, bool advance = true)
         {
-            if (_morder.Count == 0)
-                _morder = MusicPlan.Shuffle(_mtracks.Count, _mlast, _mrng);
-            int idx = _morder[0];
-            _morder.RemoveAt(0);
+            int idx;
+            if (Ordered.Contains(_music) && _mindex.Count > 0)
+            {
+                int n = PlaylistLength(_music);
+                int want = SongOf(_music);
+                if (advance)
+                    _song[_music] = want = (want + 1) % Math.Max(1, n);
+                idx = _mindex.IndexOf(want);
+                for (int k = 1; idx < 0 && k <= n; k++)
+                    idx = _mindex.IndexOf((want + k) % n);   // (a missing clip: the next one there is)
+                if (idx < 0)
+                    idx = 0;
+            }
+            else
+            {
+                if (_morder.Count == 0)
+                    _morder = MusicPlan.Shuffle(_mtracks.Count, _mlast, _mrng);
+                idx = _morder[0];
+                _morder.RemoveAt(0);
+            }
+            StartClip(idx, fade, -1f);
+        }
+
+        /// <summary>Crossfades to track idx (at time t; below 0: the set's usual start).</summary>
+        void StartClip(int idx, double fade, float t)
+        {
             _mlast = idx;
             var clip = _mtracks[idx];
             bool oneShot = _music == "results";
             double len = clip.length;
-            _mleft = oneShot || _mtracks.Count == 1 ? double.PositiveInfinity : MusicPlan.PlayTime(len);
+            _mleft = oneShot || _mtracks.Count == 1 ? double.PositiveInfinity : MusicPlan.PlayTime(len) - Math.Max(0f, t);
             Fade(_mcur, 0.0, fade);
             _mcur = 1 - _mcur;
             var p = _mp[_mcur];
             p.clip = clip;
             p.loop = !oneShot && (_mtracks.Count == 1 || len < MusicPlan.LoopLen);
             _mvol[_mcur] = fade > 0.0 ? Math.Pow(10.0, -30.0 / 20.0) : 1.0;
-            p.time = Array.IndexOf(MusicPlan.RandomStart, _music) >= 0 && len > 30.0 ? (float)(_rng.NextDouble() * (len - 15.0)) : 0f;
+            p.time = t >= 0f ? Mathf.Clamp(t, 0f, (float)len - 0.1f)
+                : (Array.IndexOf(MusicPlan.RandomStart, _music) >= 0 && len > 30.0 ? (float)(_rng.NextDouble() * (len - 15.0)) : 0f);
             p.Play();
             Fade(_mcur, 1.0, fade);
         }

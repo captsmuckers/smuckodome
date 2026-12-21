@@ -357,13 +357,15 @@ namespace SmuckoDome.App.Lobby
         void OnDisable() => RenderPipelineManager.beginCameraRendering -= Pin;
 
         static Vector3 U(float x, float y, float z) => L.At(new Vec3(x, y, z)).ToUnity();
+        /// <summary>A point by the bar, given where it was by EARL'S old spot (the bar moved into THE LOUNGE, CasinoRoom.LoungeDx east).</summary>
+        static Vector3 B(float x, float y, float z) => U(x + CasinoRoom.LoungeDx, y, z);
 
         Vector3 Customer()
         {
             if (FindFirstObjectByType<SmuckoDome.App.AppEntry>() is SmuckoDome.App.AppEntry e && e.Session != null
                 && e.Session.PlayersByPeer.TryGetValue(e.Session.Net.MyId, out var p) && p is Component pc)
                 return pc.transform.position;
-            return U(10.35f, 0f, 1.9f);
+            return B(10.35f, 0f, 1.9f);
         }
 
         Vector3 Head() => Lilith.Current != null ? Lilith.Current.MouthPos : U(CasinoRoom.LilithX, 1.62f, BarTable.HomeZ);
@@ -382,7 +384,7 @@ namespace SmuckoDome.App.Lobby
                     return hb.position;
                 return pc.transform.position + Vector3.up * 0.75f;
             }
-            return U(10.35f, 1.45f, 1.9f);
+            return B(10.35f, 1.45f, 1.9f);
         }
 
         /// <summary>His hair, as a ball over his head bone (the demo avatar's hair is huge): the two-shot's line to her clears it.</summary>
@@ -481,13 +483,13 @@ namespace SmuckoDome.App.Lobby
                 case "establish":
                 {
                     float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(st / 7f));
-                    pos = Vector3.Lerp(U(3.6f, 2.9f, -2.6f), U(5.6f, 2.3f, -0.9f), k);
-                    look = U(11.8f, 1.2f, 2.2f);
+                    pos = Vector3.Lerp(B(6.0f, 2.9f, 0.2f), B(7.6f, 2.3f, 1.0f), k);
+                    look = B(11.8f, 1.2f, 2.2f);
                     fov = 50f;
                     break;
                 }
                 case "walk":
-                    pos = U(8.2f, 1.75f, 4.9f) + Vector3.up * 0.02f * st;
+                    pos = B(8.2f, 1.75f, 4.4f) + Vector3.up * 0.02f * st;
                     look = Vector3.Lerp(Customer() + Vector3.up * 1.1f, head, 0.35f);
                     fov = 48f;
                     break;
@@ -513,8 +515,8 @@ namespace SmuckoDome.App.Lobby
                     break;
                 }
                 case "serve":
-                    pos = U(10.1f, 2.05f, -0.9f) + Vector3.right * 0.02f * st;
-                    look = Vector3.Lerp(U(12.9f, 1.15f, 2.6f), head, 0.7f);
+                    pos = B(10.1f, 2.05f, -0.4f) + Vector3.right * 0.02f * st;
+                    look = Vector3.Lerp(B(12.9f, 1.15f, 2.6f), head, 0.7f);
                     fov = 50f;
                     break;
                 case "sit":
@@ -541,7 +543,7 @@ namespace SmuckoDome.App.Lobby
                 default:   // "end"
                 {
                     float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(st / 7f));
-                    pos = Vector3.Lerp(U(9.6f, 1.75f, 1.1f), U(7.6f, 2.4f, 0.0f), k);
+                    pos = Vector3.Lerp(B(9.6f, 1.75f, 1.1f), B(7.6f, 2.4f, 0.4f), k);
                     look = head - Vector3.up * 0.2f;
                     fov = 40f;
                     break;

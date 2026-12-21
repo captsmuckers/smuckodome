@@ -266,3 +266,37 @@ any package's `Packages/manifest.json`):
 Clips are named without the pack's prefix (`Serve_Pour_Drink_01`...); their root's walk and turn are locked (in place),
 idles and leans loop (`ThirdPartySetup.BarLoops`). Picked by the studio audits (LilithKnee: knees, motion): see the
 bartender_clips delivery notes. Without these packs she plays the Mixamo set as before.
+
+## LILITH'S lounge (2026-12-20): her own gothic room off the casino
+
+`ThirdPartySetup.Run` copies the seventh haul's gothic packs in (`ThirdPartySetup.Lounge.cs` `LoungePackages`, fetched by
+`Fetch`: only models, materials, textures, prefabs and the flame shaders; no scenes, demo scripts, the packs' nested pipeline
+`.unitypackage`s, nor any `Packages/manifest.json`), converts their Built-in materials to URP Lit in place, and makes
+`Resources/Models/lounge/*` and the lounge's surfaces `Resources/Models/surface/lounge_*.mat`:
+
+| Source (Asset Store cache) | Folder | Made |
+|---|---|---|
+| Elegant Interior Decor (Pegasus Studios; URP) | `ElegantDecor/` (its own `Resources/` folder lands here, outside any Resources path) | `lounge/chandelier`, `sconce`, `candle_stand`, `pillar_lamp`, `royal_table`, `wine_bottle`, `wine_glass`, `vase`, `door`, `painting` (+ `painting_women`, `_old_man`, `_rose`, `_family`, `_young_man`: the pack's canvases swapped in) |
+| Free Vintage Victorian Wallpaper Pack (Nowe; URP) | `VictorianWallpaper/` | surfaces `lounge_wallpaper` (red-gold), `lounge_wallpaper_dark` (dark green), `lounge_floor` (dark wood), `lounge_baseboard` |
+| Animated Candles & Lanterns (PolyKebap; URP, its flame shader; no FaceCamera script) | `PolyKebapCandles/` | `lounge/candle_red`, `candle_black`, `candle_short`, `tealight`, `candelabra` (silver set), `candelabra_b`, `candle_set`, `lantern` |
+| Candle Flame Shader (Neko Legends; its URP flame shader; the wax / skull / holders' own shaders aren't in the pack: URP Lit from their textures) | `NekoCandle/` | `lounge/skull_candle` (her counter), `lounge/candelabra3` (gold three-arm) |
+| Old Classical Chair (SimViz; Unity 5 Standard -> URP Lit) | `OldClassicalChair/` | `lounge/armchair` (the red velvet armchairs), `lounge/stool` (made, not used: it's a low footstool) |
+| Bedroom Set - Interior (Geniuscrate): the curtains only | `BedroomCurtains/` | `lounge/drape` (curtain A, dyed blood-red velvet: `Generated/lounge_velvet_*.mat`) |
+| Cheval Mirror (AK Studio Art; Standard -> URP Lit; not its nested URP/HDRP packages) | `ChevalMirror/` | `lounge/cheval` (old glass in a corner) |
+| Antique Vanity Desk Set (Pixelwhat; Standard -> URP Lit) | `VanityDesk/` | `lounge/vanity` |
+
+Checked and left out: **Magic Mirror Lite** (Digital Ruby) is Built-in only (`OnWillRenderObject` + `Camera.Render`, CG surface
+shaders), so the mirror is our own (`Game/World/PlanarMirror.cs` + `Shaders/Mirror.shader`, in the repo: no pack needed);
+**Flooded Grounds**' church pieces are exterior building modules (the arches and columns are code-made stone instead).
+
+How the game uses them (`App/Casino/CasinoRoom.Lounge.cs`, `CasinoRoom.Decor.cs` BuildBar, `LoungeTable.cs`; every call falls
+back to shapes): THE LOUNGE east of the main room (room x 15.4-25, z -5..9, a 5 m ceiling) through a doorway in the main room's
+east wall (EARL'S old spot is open casino floor now): stone pilasters and a pointed arch, the drapes, the LILITH'S neon over it.
+Wallpaper over dark wainscot, the dark floor with a blood-red runner, the chandelier and eight sconces, paintings, candles on the
+counter (the skull candle by her spot), the snug's booth, three velvet armchairs round the royal table, the Cheval mirror and the
+vanity in the corners, the pool table and dartboard, the humidor, a drink ledge, the lounge's own jukebox (the Starlane, facing in).
+The bar (Bar Pub Tavern Kit as before for the back bar, taps, glass rack, glassware, register, chalk board) sits in an alcove on
+the east wall: a smaller black-topped counter (5 stools), three gothic bays behind her, the side bays backlit bottle walls (red
+and amber), the middle one the mirror: `PlanarMirror` renders the room from the reflected eye at 512 px wide, only while the
+local viewer is in the lounge (or a pinned `--shot-cam` is), with a culling mask without layer 21, where her body (or Earl's)
+is put: the vampire has no reflection, but what she holds floats in the glass.
