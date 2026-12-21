@@ -32,10 +32,10 @@ namespace SmuckoDome.App.Lobby
 
         /// <summary>The lounge's chandelier (room space; it hangs from the ceiling over the middle of the floor).</summary>
         public static readonly Vec3 Chandelier = new Vec3(18.9f, 0, 2.0f);
-        /// <summary>The lounge's light (2026-12-21, the owner: the sources glowed but didn't light the room): the chandelier and
-        /// two fills that light the room's shape, the sconces' warm pools on the wallpaper, the low red ambient (Casino.Hud's
+        /// <summary>The lounge's light (2026-12-21, the owner: the sources glowed but didn't light the room): the chandelier,
+        /// the floor's fills (<see cref="FloorFill"/>), the sconces' warm pools on the wallpaper, the low red ambient (Casino.Hud's
         /// LoungeEnv); the sources themselves are toned down (CasinoRoom.BarMood: no blown-out dots).</summary>
-        public const float ChandelierLight = 5.0f, SconceLight = 2.4f, FillLight = 2.2f;
+        public const float ChandelierLight = 5.0f, SconceLight = 2.4f;
 
         /// <summary>The room: the floor slab, the walls (the west one is the main room's east wall, with the doorway), the
         /// ceiling, then its look and its lights.</summary>
@@ -62,7 +62,7 @@ namespace SmuckoDome.App.Lobby
                     float tw = MathF.Min(2.0f, x1 - fx), td = MathF.Min(2.0f, z1 - fz);
                     var tile = VBox(m, new Vec3(tw, 0.01f, td), C + new Vec3(fx + tw * 0.5f, 0f, fz + td * 0.5f), LoungeFloor);
                     Shade(tile, 0.55f);
-                    Dress.Skin(tile, "lounge_floor", 1.0f, new Color(0.9f, 0.62f, 0.5f));
+                    Dress.Skin(tile, "lounge_floor", 1.0f, new Color(0.9f, 0.62f, 0.5f) * 2.2f);   // (2.2: the pack's dark brown is near black under ACES)
                 }
             LoungeWalls(m);
             LoungeDoorway(m);
@@ -331,14 +331,40 @@ namespace SmuckoDome.App.Lobby
             ("painting_young_man", new Vec3(LoungeX1 - 0.03f, 1.6f, -3.0f), 90f, 0.85f),
         };
 
+        /// <summary>The floor's fills (2026-12-21, second pass on a real GPU: the walls glowed round the sconces, the floor, the
+        /// furniture and the bar's flanks stayed black): wide spots from the ceiling, straight down, so nothing visible gets
+        /// brighter: no source, no hot spot on the ceiling or the wallpaper. (room x, z; its share of <see cref="FloorFill"/>)</summary>
+        public const float FloorFill = 26f;
+        static readonly (Vec3 At, float K, float Range)[] FloorFills =
+        {
+            (new Vec3(17.4f, LoungeCeil - 0.3f, -2.8f), 1f, 6f), (new Vec3(17.4f, LoungeCeil - 0.3f, 2.0f), 0.8f, 6f), (new Vec3(17.8f, LoungeCeil - 0.3f, 6.4f), 1f, 6f),
+            // (the snug and the drink ledge, lower and shorter: out of reach of Lilith and the beer taps. An object takes 8 lights
+            // only, and a fill that reaches them pushes out the bar's own candles and bottle glow: they went dark)
+            (new Vec3(22.9f, 3.6f, -4.0f), 0.55f, 4.6f), (new Vec3(22.9f, 3.6f, 8.0f), 0.55f, 4.6f),
+        };
+
+        static void DownFill(Transform m, Vec3 at, float energy, float range)
+        {
+            var g = new GameObject("floor_fill");
+            g.transform.SetParent(m, false);
+            g.transform.localPosition = (C + at).ToUnity();
+            g.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var l = g.AddComponent<Light>();
+            l.type = LightType.Spot;
+            l.color = new Color(1.0f, 0.55f, 0.42f);
+            l.intensity = energy;
+            l.range = range;
+            l.spotAngle = 125f;
+            l.innerSpotAngle = 30f;
+            l.shadows = LightShadows.None;
+        }
+
         /// <summary>The lounge's lights (dim; no shadows): the chandelier's warm pool, each sconce's, the drink ledge's candles.</summary>
         static void LoungeLights(Transform m)
         {
+            foreach (var (at, k, range) in FloorFills)
+                DownFill(m, at, FloorFill * k, range);
             PointLight(m, C + Chandelier + new Vec3(0, LoungeCeil - 1.9f, 0), new Rgba(1.0f, 0.7f, 0.45f), ChandelierLight, 10f);
-            // two soft fills high in the room's ends (the armchairs' and the pool table's), so its shape reads from the doorway
-            PointLight(m, C + new Vec3(17.8f, 3.8f, -2.8f), new Rgba(1.0f, 0.62f, 0.45f), FillLight, 8f);
-            PointLight(m, C + new Vec3(19.2f, 3.8f, 6.4f), new Rgba(1.0f, 0.62f, 0.45f), FillLight, 8f);
-            PointLight(m, C + new Vec3(LoungeX0 + 1.3f, 3.2f, (LdoorZ0 + LdoorZ1) * 0.5f), new Rgba(1.0f, 0.6f, 0.42f), FillLight * 0.8f, 6.5f);   // (the floor inside the doorway)
             foreach (var (at, yaw) in Sconces)
             {
                 // half a metre out from the wall, just over the sconce: a warm pool on the wallpaper round it and a reach into the room

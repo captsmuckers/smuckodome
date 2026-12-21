@@ -210,7 +210,7 @@ namespace SmuckoDome.App.Lobby
                 float x0 = front - 0.15f;
                 var w = Bld.Box(m, new Vec3(BackWallX - x0, LoungeCeil, AlcoveT), C + new Vec3((x0 + BackWallX) * 0.5f, LoungeCeil * 0.5f, ez), Stone);
                 w.name = "AlcoveWall";
-                Dress.Skin(w, "lounge_wallpaper_dark", 2f, new Color(0.55f, 0.45f, 0.45f));
+                Dress.Skin(w, "lounge_wallpaper_dark", 2f, new Color(0.55f, 0.45f, 0.45f) * 3.0f);
             }
             float bz0 = BackZ0, bz1 = BackZ1, bzc = (bz0 + bz1) * 0.5f, bl = bz1 - bz0;
             var cabinet = Bld.Box(m, new Vec3(0.7f, 0.95f, bl), C + new Vec3(ShelfX, 0.475f, bzc), Wood);
