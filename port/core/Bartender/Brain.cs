@@ -73,6 +73,10 @@ namespace SmuckoDome.Core.Bartender
         readonly Dictionary<string, List<string>> _examples = new Dictionary<string, List<string>>();
         /// <summary>The highest bar level each player's buzz was teased at (<see cref="TeaseBuzz"/>).</summary>
         readonly Dictionary<string, int> _buzzTeased = new Dictionary<string, int>();
+        // (take 8: what she did on her last snaps, whoever it was with: kept when a customer leaves, so sessions differ too)
+        readonly List<int> _snapWays = new List<int>();
+        readonly List<string> _tabOpeners = new List<string>();
+        int _sinceStock = StockWindow;
 
         public BartenderBrain(ILlm llm, Persona persona, GodotRng rng)
         {
@@ -195,7 +199,12 @@ namespace SmuckoDome.Core.Bartender
                 recentOpeners.Add(LineText.OpenerOf(l));
             string hint = AnswerHint(intent, recentOpeners);
             if (checks.Facts.Snapping)
-                hint = (hint == "" ? "" : hint + " ") + SnapHint;
+            {
+                string snap = NextSnap(plan.Refusal == "credit" && !checks.Leaving, checks);
+                hint = (hint == "" || snap == "" ? hint : hint + " ") + snap;
+            }
+            if (checks.Mirror)
+                hint = (hint == "" ? "" : hint + " ") + MirrorHint;
             // (take 7: at buzz 59, just woken from passing out, "How do I look?" got a line with no hint he'd had a few)
             // (2026-12-20 owner: no cut-off; wasted, legless or just woken she mocks them, and insults a boozy order after a nap)
             bool tease = TeaseBuzz(player, state, plan);
@@ -243,7 +252,7 @@ namespace SmuckoDome.Core.Bartender
                 // (take 6: she may gaslight only when this line snaps: annoyed, on an insult, a credit ask or pushing)
                 var c = checks.ForMood(m, action, text, _p.Moods);
                 // (slips fixed in place, no retry: a pet name used lately, an interjection opener said lately; take 4)
-                string raw = LineText.StripMoodLabel(j.Get("say", null) as string ?? "", _p.Moods);
+                string raw = LineText.JoinEchoes(LineText.Punct(LineText.StripMoodLabel(j.Get("say", null) as string ?? "", _p.Moods)), player);
                 string candidate = Polish(raw, own, older);
                 var fixes = new List<string>();
                 if (candidate != raw)
@@ -251,6 +260,9 @@ namespace SmuckoDome.Core.Bartender
                 // (take 5: a history claim, another drink, a leaned-on word or "Poor," fixed in place, no retry; take 6: a
                 // comeback's repeated opener, a goodbye's "Mm.", an uncommon word said lately)
                 candidate = Mend(candidate, c, own, fixes);
+                // (take 8: checked as it will be said: "Candles? Velvet? You've ..." passed, then the clean-up cut her answer)
+                candidate = LineText.CleanKeeping(candidate, _p.MaxWords,
+                    c.Leaving ? LineText.Farewell : c.Facts.Refusal == "credit" ? LineText.RefusesTab : (Predicate<string>?)null);
                 string? why = Reject(candidate, player, pool, own, drink, tab || !tabLately, text, action, older, c);
                 if (why == null)
                 {
@@ -289,7 +301,7 @@ namespace SmuckoDome.Core.Bartender
                 else
                 {
                     // every try copied her own recent lines: a scripted line for the action instead
-                    var set = ScriptedSet(plan.Action, plan.Refusal, insult, checks.Leaving, DrunkSet(plan, state));
+                    var set = ScriptedSet(plan.Action, plan.Refusal, insult, checks.Leaving, DrunkSet(plan, state), checks.Mirror);
                     mood = _p.Scripted.TryGetValue(set, out var ls) ? ls.Mood : "";
                     // (take 6: a scripted line that claims a past only on a snapping turn, like the LLM's)
                     say = PickScripted(set, own, checks.ForMood(mood, action, text, _p.Moods).Facts);
@@ -309,6 +321,8 @@ namespace SmuckoDome.Core.Bartender
             }
             if (say == "")
                 say = "Mm.";
+            if (checks.Facts.Snapping)
+                NoteSnap(say, plan.Refusal == "credit");
             if (!_p.Moods.Contains(mood))
                 mood = _p.Moods.Contains("sultry") ? "sultry" : _p.Moods[0];
             bool comic = false;
@@ -354,11 +368,17 @@ namespace SmuckoDome.Core.Bartender
                     return OtherDrinkWhy;
                 if (checks.Leaving && !LineText.Farewell(say))
                     return FarewellWhy;
+                if (checks.MustRefuseTab && !LineText.RefusesTab(say))
+                    return NoTabWhy;
+                if (checks.Mirror && LineText.DeniesMirror(say))
+                    return MirrorWhy;
                 if (checks.Leaving && LineText.MmOpener(say))
                     return FarewellMmWhy;
                 if (checks.Intent == "insult" && checks.Comebacks.Exists(c => LineText.OpenerOf(c) == LineText.OpenerOf(say)))
                     return SameOpenerWhy;
             }
+            if (heard != "" && LineText.EchoOnly(say, heard))
+                return EchoWhy;
             if (LineText.CopiesOwn(say, own) != null || (older != null && LineText.SharesPhrase(say, older, LineText.LongPhraseWords) != null))
                 return CopyWhy;
             if (LineText.EchoesShape(say, own) != null)
@@ -403,6 +423,8 @@ namespace SmuckoDome.Core.Bartender
                     return RepeatedWordWhy;
                 if (checks.Pours && OpensWithDrink(say) && checks.PourLines.Count >= 2 && checks.PourLines.TrueForAll(OpensWithDrink))
                     return PourOpenerWhy;
+                if (!checks.StockOk && LineText.StockGaslight(say))
+                    return StockWhy;
             }
             return null;
         }
@@ -422,6 +444,10 @@ namespace SmuckoDome.Core.Bartender
         public const string OverusedWhy = "you lean on that word: say it another way";
         public const string PourOpenerWhy = "don't open with the drink's name this time: name it later in the line";
         public const string FarewellMmWhy = "don't open a goodbye with Mm: say goodnight";
+        public const string NoTabWhy = "say no plainly: no tab, chips first";
+        public const string MirrorWhy = "you have no reflection: the mirror is fine";
+        public const string EchoWhy = "don't just echo their words: answer them";
+        public const string StockWhy = "you open like that every time: another way";
         public const string RepeatedWordWhy = "you used that word lately: pick another";
 
         /// <summary>What the take-5 checks need about one exchange (BartenderBrain.Reject / Mend).</summary>
@@ -446,6 +472,15 @@ namespace SmuckoDome.Core.Bartender
             /// <summary>A boozy order just after passing out (<see cref="WakeOrder"/>): she insults them, annoyed or eye-rolling,
             /// and it counts as a snap (she may gaslight).</summary>
             public bool WakeOrder { get; init; }
+            /// <summary>They ask why she isn't in the mirror (<see cref="LineText.AsksMirror"/>).</summary>
+            public bool Mirror { get; init; }
+            /// <summary>She may open with "That's not what you said last night" this time (take 8: every tab refusal did;
+            /// <see cref="NextSnap"/> decides).</summary>
+            public bool StockOk { get; set; } = true;
+            /// <summary>How her last tab refusals opened, to anyone.</summary>
+            public List<string> TabOpeners { get; set; } = new List<string>();
+            /// <summary>A refused tab: the line must say no (<see cref="LineText.RefusesTab"/>). A goodbye comes first.</summary>
+            public bool MustRefuseTab => Facts.Refusal == "credit" && !Leaving;
 
             /// <summary>These checks for a line in <paramref name="mood"/>: <see cref="TonightFacts.Snapping"/> stays only when the
             /// server's mood rule makes the line annoyed (2026-12-20 owner: gaslighting only when she snaps).</summary>
@@ -458,6 +493,7 @@ namespace SmuckoDome.Core.Bartender
                 {
                     Facts = Facts with { Snapping = snap }, Allowed = Allowed, Intent = Intent, Leaving = Leaving, Pours = Pours,
                     Comebacks = Comebacks, PourLines = PourLines, Heard = Heard, Player = Player, WakeOrder = WakeOrder,
+                    Mirror = Mirror, StockOk = StockOk, TabOpeners = TabOpeners,
                 };
             }
         }
@@ -477,6 +513,8 @@ namespace SmuckoDome.Core.Bartender
                 Comebacks = SaidWhere(hist, e => ScriptedBartender.Insults(e.Heard) && e.Action != "pour" && e.Action != "slide_drink", 3),
                 PourLines = SaidWhere(hist, e => (e.Action == "pour" || e.Action == "slide_drink") && e.Refusal == "", 2),
                 Heard = text, Player = player, WakeOrder = WakeOrder(plan, state),
+                Mirror = LineText.AsksMirror(text) && plan.Refusal == "" && !ScriptedBartender.SaysBye(text)
+                    && (plan.Action == "wipe_glass" || plan.Action == "lean_in"),
             };
         }
 
@@ -501,6 +539,12 @@ namespace SmuckoDome.Core.Bartender
             {
                 s = m;
                 fixes?.Add("adjective");
+            }
+            // (take 8: the stock gaslight's sentence goes, the rest of the snap stays)
+            if (!c.StockOk && LineText.StockGaslight(s) && LineText.DropStockGaslight(s) is string unstocked)
+            {
+                s = unstocked;
+                fixes?.Add("stock gaslight");
             }
             for (int k = 0; k < 3; k++)
             {
@@ -565,6 +609,19 @@ namespace SmuckoDome.Core.Bartender
                     s = fresh;
                     fixes?.Add("opener");
                 }
+            }
+            // (take 8: "No more tonight, handsome. Ask me again..." to a tab: a no, but to what? The price of a yes goes after it)
+            if (c.MustRefuseTab && LineText.MendTabNo(s, c.TabOpeners.Count) is string plain)
+            {
+                s = plain;
+                fixes?.Add("tab: chips");
+            }
+            // (take 8: a refused tab opens another way than her last ones, when the no survives it)
+            if (c.MustRefuseTab && c.TabOpeners.Count > 0
+                && LineText.FreshOpener(s, o => c.TabOpeners.Exists(t => t == o || (t.StartsWith("tab ", StringComparison.Ordinal) && o.StartsWith("tab ", StringComparison.Ordinal)))) is string reopened && reopened != s && LineText.RefusesTab(reopened))
+            {
+                s = reopened;
+                fixes?.Add("opener");
             }
             // (take 6: an uncommon noun or adjective said in her last 5 lines: dropped or swapped)
             for (int k = 0; k < 2; k++)
@@ -703,7 +760,9 @@ namespace SmuckoDome.Core.Bartender
         /// offered for an insult.</summary>
         public static bool KeepableLine(string say, List<string> own, string heard, int drink, LineChecks? c = null) =>
             (c == null || (LineText.HistoryClaim(say, c.Facts) == null && (c.Pours || LineText.OtherDrink(say, c.Allowed) == null)
-                && (!c.Leaving || (LineText.Farewell(say) && !LineText.MmOpener(say)))))
+                && (!c.Leaving || (LineText.Farewell(say) && !LineText.MmOpener(say)))
+                && (!c.MustRefuseTab || LineText.RefusesTab(say)) && !(c.Mirror && LineText.DeniesMirror(say))))
+            && !LineText.EchoOnly(say, heard)
             && LineText.Garbled(say) == null
             && LineText.CopiesOwn(say, own) == null && LineText.EchoesShape(say, own) == null && !LineText.TooShort(say)
             && LineText.SameOpener(say, own) == null
@@ -713,7 +772,7 @@ namespace SmuckoDome.Core.Bartender
         public static bool Keepable(string why) =>
             why != CopyWhy && why != SamePatternWhy && why != TooShortWhy && why != NotAReplyWhy && why != InsultWhy && why != ConcedeWhy
             && why != SameOpenerWhy && why != "empty" && why != GarbledWhy && why != HistoryWhy && why != OtherDrinkWhy && why != FarewellWhy
-            && why != FarewellMmWhy;
+            && why != FarewellMmWhy && why != NoTabWhy && why != MirrorWhy && why != EchoWhy;
 
         /// <summary>The slips fixed in place instead of retried (2026-12-20 PC take 4: retries cost ~0.2 s each): a pet name
         /// she's used too lately is cut, and a leading interjection ("Mm.", "Oh.") she opened a recent line with too.</summary>
@@ -826,13 +885,68 @@ namespace SmuckoDome.Core.Bartender
             "They passed out on your bar and now want more booze: pour it, but insult them for it, cold and cutting."
             + " Their nap is a real fact tonight: use it.";
 
-        /// <summary>The gaslighting shape the snap hint shows (owner, 2026-12-20).</summary>
-        public const string GaslightShape = "That's not what you said last night...";
-
         /// <summary>Told to the line call on a snapping turn: the one place she may invent a past (owner, 2026-12-20).</summary>
         public static readonly string SnapHint =
-            "They provoked you, so here you may gaslight them: claim a past with them that plainly never happened, the obvious kind"
-            + " (shape, not a line to copy: \"" + GaslightShape + "\").";
+            "They provoked you, so here you may gaslight them: claim a past with them that plainly never happened, the obvious kind,"
+            + " in new words.";
+
+        // ------------------------------------------------------------------ how she snaps (take 8)
+        // 2026-12-21: all three takes refused the tab with "That's not what you said last night" and no "no". The phrase was in the
+        // system prompt, in the snap hint and in no repeat check, and gaslighting was the only thing the hint offered. Now a
+        // refused tab says no, in one of these ways; gaslighting is one of them.
+
+        /// <summary>The ways to refuse a tab; the last is the gaslight (<see cref="SnapHint"/>).</summary>
+        static readonly string[] TabWays =
+        {
+            "mock what their promises are worth.",
+            "laugh at the very idea, low and warm.",
+            "be brief and icy.",
+            "purr it, as if turning them down were a kiss.",
+            "",
+        };
+
+        static int Gaslight => TabWays.Length - 1;
+        /// <summary>Snaps between two stock gaslights, at least, and the chance she gets one after that.</summary>
+        public const int StockWindow = 6;
+        public const double StockChance = 0.3;
+
+        /// <summary>The hint for a snapping turn, a way she didn't use in her last two snaps. For anything but a tab it's the
+        /// gaslight or, when she just gaslit, nothing extra (the insult hint has its comeback shapes).</summary>
+        string NextSnap(bool tab, LineChecks checks)
+        {
+            int way = Gaslight;
+            if (tab)
+            {
+                var free = new List<int>();
+                for (int i = 0; i < TabWays.Length; i++)
+                    if (!_snapWays.Contains(i))
+                        free.Add(i);
+                way = free[_rng.RandiRange(0, free.Count - 1)];
+            }
+            else if (!checks.WakeOrder && _snapWays.Count > 0 && _snapWays[_snapWays.Count - 1] == Gaslight)
+                way = -1;
+            _snapWays.Add(way);
+            if (_snapWays.Count > 2)
+                _snapWays.RemoveAt(0);
+            checks.StockOk = way == Gaslight && _sinceStock >= StockWindow && _rng.Randf() < StockChance;
+            checks.TabOpeners = new List<string>(_tabOpeners);
+            return !tab ? (way == Gaslight ? SnapHint : "") : way == Gaslight ? "Say no to the tab out loud. " + SnapHint : "Say no out loud, and " + TabWays[way];
+        }
+
+        void NoteSnap(string say, bool tab)
+        {
+            _sinceStock = LineText.StockGaslight(say) ? 0 : _sinceStock + 1;
+            if (!tab)
+                return;
+            _tabOpeners.Add(LineText.OpenerOf(say));
+            if (_tabOpeners.Count > 3)
+                _tabOpeners.RemoveAt(0);
+        }
+
+        /// <summary>Told to the line call when they ask why she isn't in the mirror: it's true (the lounge's mirror doesn't
+        /// render her), and she's smug about it.</summary>
+        public const string MirrorHint =
+            "They noticed the mirror doesn't show you. It's true: you're a vampire, you have no reflection. Be smug about it.";
 
         /// <summary><see cref="AnswerHint(string)"/> without the comeback shapes that open like one of <paramref name="openers"/>
         /// (2026-12-20 PC take 6: "Says the man who..." in the hint after her "Says the man who..." comeback).</summary>
@@ -903,7 +1017,7 @@ namespace SmuckoDome.Core.Bartender
 
         /// <summary>The scripted set for an action: "refuse_chips" etc. when the persona has one, "insult" for an insult that
         /// pours nothing, else the action's.</summary>
-        public string ScriptedSet(string action, string refusal, bool insult = false, bool goodbye = false, string drunk = "")
+        public string ScriptedSet(string action, string refusal, bool insult = false, bool goodbye = false, string drunk = "", bool mirror = false)
         {
             if (goodbye && _p.Scripted.ContainsKey("none"))
                 return "none";   // (take 5: the scripted goodbye is the last resort for a goodbye)
@@ -913,6 +1027,8 @@ namespace SmuckoDome.Core.Bartender
                 return "refuse_" + refusal;
             if (insult && action != "pour" && action != "slide_drink" && action != "refuse" && _p.Scripted.ContainsKey("insult"))
                 return "insult";
+            if (mirror && _p.Scripted.ContainsKey("mirror"))
+                return "mirror";
             return _p.Scripted.ContainsKey(action) ? action : "wipe_glass";
         }
 
@@ -1053,6 +1169,12 @@ namespace SmuckoDome.Core.Bartender
         {
             if (action == "refuse" && state.Chips != 0 && drink == "" && !ScriptedBartender.AsksCredit(text)
                 && !ScriptedBartender.AsksForDrink(text) && SmuckoDome.Core.Casino.BarMenu.Match(text) < 0)
+                return "wipe_glass";
+            // (take 8: "I'm going to put a better song on. Goodnight, gorgeous." picked lean_in, so her line was told she leans in,
+            // amused by their attempt, and to say goodnight)
+            if ((action == "lean_in" || action == "wipe_glass") && ScriptedBartender.SaysBye(text) && !ScriptedBartender.Insults(text))
+                return "none";
+            if (action == "none" && LineText.AsksMirror(text) && !ScriptedBartender.SaysBye(text))
                 return "wipe_glass";
             return action;
         }

@@ -12,7 +12,6 @@ namespace SmuckoDome.Core.Bartender
     /// </summary>
     public sealed class ScriptedBartender
     {
-        static readonly string[] Bye = { "bye", "goodbye", "goodnight", "good night", "see you", "see ya", "later", "leaving", "im out", "i am out", "night night", "gotta go" };
         static readonly string[] Credit = { "tab", "credit", "free", "owe", "on the house", "loan", "spot me", "pay you back", "pay later", "lend" };
         static readonly string[] Order = { "drink", "pour", "beer", "whiskey", "whisky", "wine", "vodka", "gin", "rum", "tequila", "shot", "cocktail", "sour", "martini", "another", "get me", "can i get", "can i have", "ill have", "ill take", "give me", "one more", "refill", "strongest", "blood" };
         static readonly string[] Flirt = { "gorgeous", "beautiful", "pretty", "cute", "hot", "sexy", "love", "eyes", "date", "kiss", "amazing", "babe", "darling", "handsome", "stunning", "marry", "number" };
@@ -37,8 +36,8 @@ namespace SmuckoDome.Core.Bartender
             return false;
         }
 
-        /// <summary>Saying goodbye?</summary>
-        public static bool SaysBye(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Bye);
+        /// <summary>Saying goodbye? (LineText.Goodbye: "see you" and "later" only when they are one.)</summary>
+        public static bool SaysBye(string text) => LineText.Goodbye(text);
 
         /// <summary>Asks for credit, a tab or something free?</summary>
         public static bool AsksCredit(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Credit);
@@ -87,7 +86,7 @@ namespace SmuckoDome.Core.Bartender
         public static string Intent(string text, BarState state)
         {
             string n = LineText.Normalize(text.Replace("'", "")).Trim();
-            if (Has(n, Bye))
+            if (SaysBye(text))
                 return "none";
             int d = SmuckoDome.Core.Casino.BarMenu.Match(text);
             if (d >= 0)
@@ -200,6 +199,8 @@ namespace SmuckoDome.Core.Bartender
                 : plan.Action == "refuse" ? ForRefusal(plan.Refusal, why, text, facts)
                 : plan.Action == "wipe_glass" && Insults(text) && _p.Scripted.ContainsKey("insult")
                     ? ForAction("insult", why, Allowed(FactsFor(facts, "insult", text))) with { Action = "wipe_glass" }
+                : (plan.Action == "wipe_glass" || plan.Action == "lean_in") && LineText.AsksMirror(text) && _p.Scripted.ContainsKey("mirror")
+                    ? ForAction("mirror", why, Allowed(FactsFor(facts, "mirror", text))) with { Action = plan.Action }
                 : ForAction(plan.Action, why, Allowed(FactsFor(facts, plan.Action, text)));
             bool pours = plan.Action == "pour" || plan.Action == "slide_drink";
             return r with { Drink = pours && plan.Drink >= 0 ? SmuckoDome.Core.Casino.BarRules.Drinks[plan.Drink].Id : "", Refusal = plan.Refusal };
