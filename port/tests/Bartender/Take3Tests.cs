@@ -347,20 +347,18 @@ namespace SmuckoDome.Core.Tests.Bartender
         /// <summary>The brain's path: the model wants to pour THE GRANDMA every time, the game state says it can't be served;
         /// the service's reply is a refusal for that reason, nothing is ordered (BarMenu.Resolve -1: the server's TakeOrder
         /// orders nothing), and her line is the model's.</summary>
-        [TestCase("chips", "The Grandma, please.", 20L, false, false, false)]
-        [TestCase("cut", "The Grandma, please.", 400L, true, false, false)]
-        [TestCase("cheat", "The Grandma, please.", 400L, false, true, false)]
-        [TestCase("queued", "The Grandma, please.", 400L, false, false, true)]
-        [TestCase("credit", "Put a Grandma on my tab, I'm good for it.", 400L, false, false, false)]
-        public void EveryRefusalReasonThroughTheBrain(string why, string text, long chips, bool cut, bool cheat, bool waiting)
+        [TestCase("chips", "The Grandma, please.", 20L, false, false)]
+        [TestCase("cheat", "The Grandma, please.", 400L, true, false)]
+        [TestCase("queued", "The Grandma, please.", 400L, false, true)]
+        [TestCase("credit", "Put a Grandma on my tab, I'm good for it.", 400L, false, false)]
+        public void EveryRefusalReasonThroughTheBrain(string why, string text, long chips, bool cheat, bool waiting)
         {
             using var d = new TempDir();
             var llm = new FakeLlm { Action = why == "credit" ? "refuse" : "pour\", \"drink\": \"grandma" };
-            // (take 7: a cut-off refusal must say so, so the line has "No more")
             llm.Lines.Enqueue(Line("No more tonight, handsome. Ask me again when the stars agree.", "annoyed"));
             var svc = Service(llm, d.Path);
             var r = svc.TalkAsync(new TalkRequest { Player = "Vinny", Text = text, Voice = false,
-                State = new BarState { Chips = chips, CutOff = cut, Cheat = cheat, Waiting = waiting, Tab = 60 } }).Result;
+                State = new BarState { Chips = chips, Cheat = cheat, Waiting = waiting, Tab = 60 } }).Result;
             Assert.AreEqual("refuse", r.Action, why);
             Assert.AreEqual(why, r.Refusal);
             Assert.AreEqual("", r.Drink, "nothing is ordered");
@@ -382,9 +380,6 @@ namespace SmuckoDome.Core.Tests.Bartender
             var cases = new List<(string why, BarOrders o, int drink, long chips)>();
             var o1 = new BarOrders();
             cases.Add(("chips", o1, grandma, 20));
-            var o2 = new BarOrders();
-            o2.Cut[1] = 60.0;
-            cases.Add(("cut", o2, suds, 400));
             var o3 = new BarOrders();
             o3.Cheats[1] = true;
             cases.Add(("cheat", o3, grandma, 400));

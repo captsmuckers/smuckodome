@@ -42,6 +42,11 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>How drunk they are (BarState.Buzz: "TIPSY" ... "LEGLESS"; "" sober or unknown): "you're still drunk" is true
         /// only then (take 7).</summary>
         public string Buzz { get; init; } = "";
+        /// <summary>Times they've passed out at the bar tonight (BarState.KnockedOut): "you were face down on my bar" is a fact
+        /// then, on any turn (the owner 2026-12-20: no cut-off, she mocks them for it instead).</summary>
+        public int KnockedOut { get; init; }
+        /// <summary>They woke from passing out a moment ago (BarState.JustWokeUp).</summary>
+        public bool JustWokeUp { get; init; }
 
         /// <summary>This exchange's drink was ordered earlier tonight.</summary>
         public bool DrinkBefore => Drink >= 0 && Asked.Contains(Drink);
@@ -192,7 +197,7 @@ namespace SmuckoDome.Core.Bartender
             var m = Invented.Match(s);
             if (m.Success)
                 return (m.Index, m.Value);
-            var ev = CasinoEvent(s, f);
+            var ev = CasinoEvent(s, f) ?? KnockoutClaim(s, f);
             if (ev != null)
                 return ev;
             foreach (Match q in Quote.Matches(s))
@@ -282,6 +287,27 @@ namespace SmuckoDome.Core.Bartender
                 if (line != "" && EventStems.IsMatch(line))
                     return null;
             return (hit.Index, hit.Value);
+        }
+
+        // ------------------------------------------------------------------ the knockout (no cut-off, 2026-12-20)
+
+        /// <summary>"you passed out", "face down on my bar", "your nap", "woke up": that they passed out (past forms only: "before
+        /// you pass out" is a tease about now, not a claim).</summary>
+        static readonly Regex Knockout = new Regex(
+            @"\b(passed out|blacked out|face[- ]down (on|across|in)|face first (on|into)|fell asleep|dozed off|nodded off|woke up|you'?ve woken|napped"
+            + @"|your (little )?(nap|snooze|beauty sleep)|snored|drooled|keeled over|collapsed|sleeping beauty|back from the dead|out cold)\b", I);
+
+        /// <summary>
+        /// A knockout tonight doesn't show: "you were face down on my bar five minutes ago" when they never passed out. True when
+        /// they have (<see cref="TonightFacts.KnockedOut"/> or <see cref="TonightFacts.JustWokeUp"/>), on calm turns too: it's
+        /// tonight's fact (the owner 2026-12-20). As (where it starts, the words), or null.
+        /// </summary>
+        public static (int At, string Text)? KnockoutClaim(string say, TonightFacts f)
+        {
+            if (f.KnockedOut > 0 || f.JustWokeUp)
+                return null;
+            var m = Knockout.Match(say.Replace('’', '\''));
+            return m.Success && AboutThem(say, m.Index) ? (m.Index, m.Value) : null;
         }
 
         // ------------------------------------------------------------------ bent facts (take 6)
@@ -781,24 +807,10 @@ namespace SmuckoDome.Core.Bartender
             return s;
         }
 
-        // ------------------------------------------------------------------ the cut-off (take 7)
-
-        /// <summary>Words that say she's cutting them off: cut off, done, no more, enough, water, a cab, sleep it off, bed...</summary>
-        static readonly Regex CutWords = new Regex(
-            @"\b(cut(ting|s)?\s+(you\s+|him\s+|them\s+)?off|cut off|you'?re done|you are done|done for (the night|tonight)|no more|nothing more|not another"
-            + @"|that'?s enough|enough for (you|tonight|one night)|had enough|your limit|last call|water|cab|taxi|sleep it off|bed|go home|switch(ing)? to|cold turkey)\b", I);
-
-        /// <summary>
-        /// Her refusal says she's cutting them off (2026-12-20 PC take 7: the cut-off line was "Another Grandma. You're still dancing
-        /// on the edge of oblivion, aren't you?", teasing that never says no): cut off, you're done, no more, that's enough, water,
-        /// a cab, sleep it off... The persona's refuse_cut lines all do.
-        /// </summary>
-        public static bool SaysCutOff(string say) => CutWords.IsMatch(say.Replace('’', '\''));
-
         /// <summary>
         /// A tired opener ("Another Grandma. ...", "One more? ...", their name; <see cref="BadOpener"/>) fixed in place: the first
         /// sentence dropped (only the name, for a name) when what's left reads whole (3+ words, not broken) and opens freshly. Null when it can't be (a retry). Take 7:
-        /// the cut-off refusal "Another Grandma. You're still dancing..." was kept after a retry for it.
+        /// "Another Grandma. You're still dancing..." was kept after a retry for it.
         /// </summary>
         public static string? DropTiredOpener(string say, string player)
         {

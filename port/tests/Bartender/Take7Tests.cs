@@ -170,7 +170,7 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             var (b, llm) = Make();
             llm.Action = "lean_in";
-            var buzzed = new BarState { Chips = 200, LastOrder = "grandma", Buzz = "BUZZED", CutOff = true };
+            var buzzed = new BarState { Chips = 200, LastOrder = "grandma", Buzz = "BUZZED" };
             llm.Lines.Enqueue(Line("Honest? You're swaying like a lantern in a storm, and it suits you."));
             Say(b, "Whoa. How do I look right now? Be honest.", buzzed);
             string user = User(llm.Bodies[1]);
@@ -191,11 +191,15 @@ namespace SmuckoDome.Core.Tests.Bartender
             }
             Assert.That(hinted, Is.GreaterThan(0).And.LessThan(turns), "sometimes: " + hinted + " of " + turns);
 
-            // a level up is news again
+            // a level up is news again (WASTED and up gets the mockery hint instead: no cut-off, 2026-12-20; DrunkTests)
             llm.Lines.Enqueue(Line("Now you're a puddle with a pulse."));
             int n = llm.Bodies.Count;
-            Say(b, "What about now?", buzzed with { Buzz = "WASTED" });
-            StringAssert.Contains(BartenderBrain.BuzzHint("WASTED"), User(llm.Bodies[n + 1]));
+            var tipsy = buzzed with { Buzz = "TIPSY" };
+            Say(b, "What about now?", tipsy);   // (sobering resets it)
+            llm.Lines.Enqueue(Line("Now you're a lantern with a wobble."));
+            n = llm.Bodies.Count;
+            Say(b, "And now?", buzzed);
+            StringAssert.Contains(BartenderBrain.BuzzHint("BUZZED"), User(llm.Bodies[n + 1]));
         }
 
         [Test]
@@ -209,49 +213,9 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.AreEqual(0, BartenderBrain.BuzzLevel("nonsense"));
         }
 
-        // ------------------------------------------------------------------ 2b. the cut-off says so
+        // ------------------------------------------------------------------ 2b. (the cut-off is gone: the owner 2026-12-20, DrunkTests)
 
         const string Take7Cut = "Another Grandma. You're still dancing on the edge of oblivion, aren't you?";
-
-        static BarState Cut => new BarState { Chips = 200, LastOrder = "grandma", Buzz = "BUZZED", CutOff = true, Tab = 195 };
-
-        [Test]
-        public void ACutOffRefusalMustSayItsACutOff()
-        {
-            Assert.IsFalse(LineText.SaysCutOff(Take7Cut));
-            foreach (var l in Repo.Persona().Scripted["refuse_cut"].Lines)
-                Assert.IsTrue(LineText.SaysCutOff(l), "scripted: " + l);
-            Assert.IsTrue(LineText.SaysCutOff("Not another drop, sweetheart. Water's on the counter."));
-            Assert.IsTrue(LineText.SaysCutOff("You're done for tonight, darling. Sleep it off."));
-            Assert.IsTrue(LineText.SaysCutOff("I'm cutting you off. Be a good boy and sit."));
-
-            var (b, llm) = Make();
-            llm.Action = "pour\", \"drink\": \"grandma";
-            llm.Lines.Enqueue(Line(Take7Cut, "smirk"));
-            llm.Lines.Enqueue(Line("No more for you tonight, sweetheart. The water's free, and you need it more than me.", "smirk"));
-            var r = Say(b, "One more Grandma, sweetheart. Just one.", Cut);
-            Assert.AreEqual("refuse", r.Action);
-            Assert.AreEqual("cut", r.Refusal);
-            Assert.AreEqual(1, r.Retries);
-            CollectionAssert.AreEqual(new[] { Take7Cut }, r.Rejected, "the rejected try is kept for the host's log");
-            StringAssert.StartsWith("No more for you tonight", r.Say);
-            StringAssert.Contains("Say it plainly (you're cut off, you're done, no more)", User(llm.Bodies[1]), "the stronger instruction");
-            StringAssert.DoesNotContain("They've been drinking", User(llm.Bodies[1]), "the cut-off's own instruction covers his state");
-        }
-
-        [Test]
-        public void TheScriptedCutOffIsTheLastResort()
-        {
-            var (b, llm) = Make();
-            llm.Action = "pour\", \"drink\": \"grandma";
-            llm.Lines.Enqueue(Line(Take7Cut, "smirk"));
-            llm.Lines.Enqueue(Line("Darling, you're glowing like a lantern at midnight.", "smirk"));
-            llm.Lines.Enqueue(Line("Sweet thing, the night is young and so are your mistakes.", "smirk"));
-            var r = Say(b, "One more Grandma, sweetheart. Just one.", Cut);
-            Assert.AreEqual("repeats", r.Fallback, "no try was keepable");
-            CollectionAssert.Contains(Repo.Persona().Scripted["refuse_cut"].Lines, r.Say);
-            Assert.IsTrue(LineText.SaysCutOff(r.Say));
-        }
 
         [Test]
         public void TheTiredOpenerIsDroppedInPlaceOnARefusal()
@@ -261,33 +225,12 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.AreEqual("The dealer is fine. You are the problem.", LineText.DropTiredOpener("Vinny, the dealer is fine. You are the problem.", "Vinny"));
             var (b, llm) = Make();
             llm.Action = "pour\", \"drink\": \"grandma";
-            llm.Lines.Enqueue(Line("Another Grandma? No more tonight, darling. Water's free.", "smirk"));
-            var r = Say(b, "One more Grandma, sweetheart. Just one.", Cut);
-            Assert.AreEqual("No more tonight, darling. Water's free.", r.Say);
+            llm.Lines.Enqueue(Line("Another Grandma? Not on twenty chips, darling. Win something first.", "smirk"));
+            var r = Say(b, "One more Grandma, sweetheart. Just one.", new BarState { Chips = 20, LastOrder = "grandma" });
+            Assert.AreEqual("chips", r.Refusal);
+            Assert.AreEqual("Not on twenty chips, darling. Win something first.", r.Say);
             Assert.AreEqual(0, r.Retries);
             CollectionAssert.Contains(r.Fixed, "opener: tired");
-        }
-
-        // ------------------------------------------------------------------ 2c. the real cut-off rule (BarRules)
-
-        [Test]
-        public void TheCutOffIsAMinuteAfterANapNotABuzzThreshold()
-        {
-            // BarRules: LEGLESS from 90 (pass out), asleep 8 s, wake at 60, then cut off for 60 SECONDS
-            Assert.AreEqual(90, BarRules.LevelFrom[4]);
-            Assert.AreEqual(8.0, BarRules.Nap);
-            Assert.AreEqual(60.0, BarRules.WakeAt);
-            Assert.AreEqual(60.0, BarRules.CutOff, "seconds (BarOrders.Cut counts it down), not a buzz level");
-            // the refusal depends on the cut flag only, never on the buzz
-            int grandma = D("grandma"), water = D("water");
-            Assert.AreEqual("cut", BarRules.Refusal(grandma, 400, true, false, false));
-            Assert.AreEqual("", BarRules.Refusal(grandma, 400, false, false, false));
-            Assert.AreEqual("", BarRules.Refusal(water, 400, true, false, false), "water is fine while cut off");
-            // take 7: waking at 60 and decaying 0.25/s, the refusal 12.4 s later is at 56.9, inside the minute
-            double buzz = BarRules.WakeAt - BarRules.Decay * 12.4;
-            Assert.AreEqual(56.9, buzz, 0.01);
-            Assert.AreEqual(2, BarRules.LevelFor(buzz), "BUZZED: the level her line is told");
-            Assert.AreEqual(45.0, BarRules.WakeAt - BarRules.Decay * BarRules.CutOff, 1e-9, "the lowest buzz a cut-off refusal can come at (no water)");
         }
 
         // ------------------------------------------------------------------ 3. repeats: the facts don't count
@@ -364,7 +307,8 @@ namespace SmuckoDome.Core.Tests.Bartender
             var caught = new List<string>();
             foreach (var t in Take7)
             {
-                var state = new BarState { Chips = t.chips, LastOrder = t.last, Tab = t.tab, Buzz = t.buzz, CutOff = t.cut };
+                // (t.cut: take 7's cut-off minute after his nap; now he's just woken and gets served: no cut-off, 2026-12-20)
+                var state = new BarState { Chips = t.chips, LastOrder = t.last, Tab = t.tab, Buzz = t.buzz, JustWokeUp = t.cut, KnockedOut = t.cut ? 1 : 0 };
                 var plan = BartenderBrain.Plan(t.heard, BartenderBrain.GuardAction(t.action, t.heard, state, t.brainDrink), t.brainDrink, state);
                 int drink = plan.Action == "pour" || plan.Action == "slide_drink" ? plan.Drink : -1;
                 string intent = BartenderBrain.IntentOf(t.heard, plan);
@@ -414,8 +358,9 @@ namespace SmuckoDome.Core.Tests.Bartender
             "22 retry: " + BartenderBrain.RepeatWhy,                                     // "Drink up" after #3's "Drink up, Vinny." (it was
                                                                                          // already the kept try: "Another" opener)
             // #25 "a man who's just won a bet" is a simile: kept (with the buzz hint the next line should tease his state)
-            "26 retry: " + BartenderBrain.HistoryWhy,                                    // "You're still dancing on the edge" (no cut words
-                                                                                         // either; "Another Grandma." alone too short)
+            // #26 was take 7's cut-off minute; no cut-off now (2026-12-20): a Grandma poured to a man who just woke, an insult turn
+            // (a snap: the history check lets "still dancing" through), the tired "Another" opener fixed in place
+            "26 fixed: Grandma. You're still dancing on the edge of oblivion, aren't you?",
         };
     }
 

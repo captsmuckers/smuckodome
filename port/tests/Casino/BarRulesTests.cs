@@ -31,7 +31,7 @@ namespace SmuckoDome.Core.Tests.Casino
                 sips = BarRules.Sips,
                 nap = BarRules.Nap,
                 wake_at = BarRules.WakeAt,
-                cut_off = BarRules.CutOff,
+                cut_off = 60.0,   // (bar.gd:40 CUT_OFF: the port has no cut-off, the owner 2026-12-20; kept for the golden)
                 toast_chips = BarRules.ToastChips,
                 syms = BarRules.ScratchSyms,
                 weights,
@@ -78,15 +78,33 @@ namespace SmuckoDome.Core.Tests.Casino
             return new { syms, price, win = BarRules.CardPay(syms, price), texts, state = rng.State };
         }, Tol.Exact);
 
+        /// <summary>bar.gd's order golden. The port drops bar.gd's cut-off (the owner 2026-12-20: Lilith serves however drunk
+        /// you get), so Godot's "cut" items are checked apart: never "cut" now, and the order goes on as if not cut off.</summary>
         [Test]
-        public void Order() => Golden.Run("casino_bar", "order", item =>
+        public void Order()
+        {
+            int cut = 0;
+            foreach (var item in Golden.Items("casino_bar", "order"))
+            {
+                var got = OrderItem(item);
+                if (item.Out.TryGetProperty("r", out var want) && want.GetString() == "cut")
+                {
+                    cut++;
+                    string r = (string)got.GetType().GetProperty("r")!.GetValue(got)!;
+                    Assert.That(r, Is.AnyOf("", "cheat", "queued", "chips"), item.Where);
+                }
+                else
+                    Golden.Check(item, got);
+            }
+            Assert.That(cut, Is.GreaterThan(0), "Godot's cut items");
+        }
+
+        static object OrderItem(GoldenItem item)
         {
             if (item.In.Has("at"))
                 return (object)new { price = BarRules.RoundPrice(item.In.Int("at")) };
             int pid = item.In.Int("pid");
             var o = new BarOrders();
-            if (item.In.Bool("cut"))
-                o.Cut[pid] = 30.0;
             if (item.In.Bool("cheat"))
                 o.Cheats[pid] = true;
             foreach (var q in item.In.List("queue"))
@@ -103,7 +121,7 @@ namespace SmuckoDome.Core.Tests.Casino
             if (spent > 0)
                 sp.Add(new object[] { pid, spent });
             return new { r, queue, tab = o.Tab.Get(pid, 0), spent = sp, night_drinks = night ?? 2L };
-        });
+        }
         [Test]
         public void ServeStations()
         {

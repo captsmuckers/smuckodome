@@ -14,8 +14,12 @@ namespace SmuckoDome.Core.Bartender
         /// relevant (they ask for credit or can't pay): 2026-12-20 PC take 2, "unpaid tab: N" in every prompt made her bring
         /// up what he "owes" in 10 of 15 lines.</summary>
         public long Tab { get; init; }
-        /// <summary>Cut off the booze for now (BarOrders.Cut).</summary>
-        public bool CutOff { get; init; }
+        /// <summary>Woke from passing out less than BarRules.JustWoke seconds ago (the server fills it: Unity BarTalk.StateOf).
+        /// Her line mocks the nap, and a boozy order now gets an insult (the owner 2026-12-20: no cut-off, she mocks instead).</summary>
+        public bool JustWokeUp { get; init; }
+        /// <summary>How many times they've passed out at the bar tonight (buzz reached LEGLESS): tonight's fact, so "you were face
+        /// down on my bar five minutes ago" is true even on a calm turn.</summary>
+        public int KnockedOut { get; init; }
         /// <summary>Caught cheating today: no Grandma (BarOrders.Cheats).</summary>
         public bool Cheat { get; init; }
         /// <summary>Has an order waiting already (in BarOrders.Queue: the drink she's making has left the queue). One waiting
@@ -99,7 +103,6 @@ namespace SmuckoDome.Core.Bartender
         public static string RefusalText(string reason) => reason switch
         {
             "chips" => "they couldn't pay",
-            "cut" => "cut off",
             "cheat" => "no Grandma for cheats",
             "queued" => "one already waiting",
             "credit" => "they asked for credit",

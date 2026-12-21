@@ -51,6 +51,18 @@
       "Here. It's been waiting for you longer than anyone else would.",
       "Catch. Or don't, I'm not wiping that twice."
     ] },
+    "pour_drunk": { "mood": "smirk", "lines": [
+      "Here. Drink it before you forget which one of me handed it to you.",
+      "Poured. Aim for your mouth this time, darling, my bar has suffered enough.",
+      "Of course I'll serve you. Watching you sway is the best show in the house.",
+      "There you go. You're one sip from sleeping on my counter, and I can't wait."
+    ] },
+    "pour_woke": { "mood": "annoyed", "lines": [
+      "You're back from the dead already? Fine, try not to drown in this one.",
+      "You were face down on my bar a minute ago, and you want more. Here, go for an encore.",
+      "Look who woke up thirsty. Here, sleeping beauty, try to stay vertical this time.",
+      "I peeled your face off my counter, and this is your thanks? Fine, drink it."
+    ] },
     "refuse": { "mood": "annoyed", "lines": [
       "Credit, from me? You must have hit your head on the roulette wheel.",
       "Chips first, charm second. You're short on both.",
@@ -134,6 +146,11 @@
     "order_ready": { "mood": "bored", "lines": [
       "Order up. Come and get it before I drink it myself.",
       "It's ready. Don't make me carry it, I'm not that kind of help."
+    ] },
+    "passed_out": { "mood": "amused", "lines": [
+      "And down he goes. Sweet dreams, lightweight.",
+      "Face first, how graceful. Someone fetch a mop.",
+      "Lights out. Wake him when he's ready to be embarrassed."
     ] },
     "idle": { "mood": "bored", "lines": [
       "Another quiet night. My favourite kind of customer is the one who leaves.",

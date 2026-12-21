@@ -167,11 +167,13 @@ namespace SmuckoDome.Core.Bartender
         public static Func<string, bool> Allowed(TonightFacts facts) => l => LineText.HistoryClaim(l, facts) == null;
 
         /// <summary>The facts for a scripted line from set <paramref name="setKey"/>: snapping only when the turn is a snap turn
-        /// and the set's mood is annoyed.</summary>
-        TonightFacts FactsFor(TonightFacts facts, string setKey, string heard)
+        /// and the set's mood is annoyed, or (<paramref name="wake"/>) a boozy order right after passing out from a set that
+        /// snaps (annoyed or eyeroll: the owner 2026-12-20).</summary>
+        TonightFacts FactsFor(TonightFacts facts, string setKey, string heard, bool wake = false)
         {
             _p.Scripted.TryGetValue(setKey, out var set);
-            return facts with { Snapping = BartenderBrain.SnapTurn(heard) && set?.Mood == "annoyed" };
+            return facts with { Snapping = (BartenderBrain.SnapTurn(heard) && set?.Mood == "annoyed")
+                || (wake && (set?.Mood == "annoyed" || set?.Mood == "eyeroll")) };
         }
 
         /// <summary>The reply with the AI off or failing: the keyword intent, then the same order plan as the live brain
@@ -181,8 +183,13 @@ namespace SmuckoDome.Core.Bartender
         public BrainReply Reply(string text, BarState state, string why, IReadOnlyList<HistoryEntry>? history = null)
         {
             var plan = BartenderBrain.Plan(text, Intent(text, state), "", state);
-            var facts = BartenderBrain.FactsOf(history ?? Array.Empty<HistoryEntry>(), text, plan);
-            var r = plan.Action == "refuse" ? ForRefusal(plan.Refusal, why, text, facts)
+            var facts = BartenderBrain.FactsOf(history ?? Array.Empty<HistoryEntry>(), text, plan, state);
+            // (no cut-off, the owner 2026-12-20: a pour while wasted, legless or just woken is mocked, "pour_drunk"; more booze
+            // right after passing out is insulted, "pour_woke")
+            string drunk = BartenderBrain.DrunkSet(plan, state);
+            var r = drunk != "" && _p.Scripted.ContainsKey(drunk)
+                ? ForAction(drunk, why, Allowed(FactsFor(facts, drunk, text, drunk == "pour_woke"))) with { Action = plan.Action }
+                : plan.Action == "refuse" ? ForRefusal(plan.Refusal, why, text, facts)
                 : plan.Action == "wipe_glass" && Insults(text) && _p.Scripted.ContainsKey("insult")
                     ? ForAction("insult", why, Allowed(FactsFor(facts, "insult", text))) with { Action = "wipe_glass" }
                 : ForAction(plan.Action, why, Allowed(FactsFor(facts, plan.Action, text)));
@@ -190,7 +197,7 @@ namespace SmuckoDome.Core.Bartender
             return r with { Drink = pours && plan.Drink >= 0 ? SmuckoDome.Core.Casino.BarRules.Drinks[plan.Drink].Id : "", Refusal = plan.Refusal };
         }
 
-        /// <summary>A refusal line for its reason ("chips", "cut", "cheat", "queued", "credit"): persona "refuse_&lt;reason&gt;",
+        /// <summary>A refusal line for its reason ("chips", "cheat", "queued", "credit"): persona "refuse_&lt;reason&gt;",
         /// else "refuse". Also what the server says when an order she took fails after all (BarTalk).</summary>
         /// <param name="heard">Their words (a credit ask snaps; take 6), <paramref name="facts"/> tonight's facts (none: nothing
         /// is known, so no line that claims a past unless she snaps).</param>
@@ -210,7 +217,7 @@ namespace SmuckoDome.Core.Bartender
             };
         }
 
-        /// <summary>A game-event bark (greet, won_big, lost_big, broke, order_ready, idle). Null for an unknown event.</summary>
+        /// <summary>A game-event bark (greet, won_big, lost_big, broke, order_ready, idle, passed_out). Null for an unknown event.</summary>
         /// <param name="facts">Tonight's facts about the player it's for (none: nothing known). A bark never snaps, so a line that
         /// claims a past ("Back again.", "Your usual mistake") is said only when the facts show it (take 6).</param>
         public BrainReply? Bark(string eventId, TonightFacts? facts = null)
@@ -219,6 +226,8 @@ namespace SmuckoDome.Core.Bartender
                 return null;
             // (take 7: the event itself is a fact, so "won big" / "lost big" lines may name the win or loss)
             var f = facts ?? new TonightFacts();
+            if (eventId == "passed_out")
+                f = f with { KnockedOut = Math.Max(1, f.KnockedOut) };   // (the event is the knockout)
             string? line = Next("event:" + eventId, set, Allowed(f with { Snapping = false, Recent = (f.Recent + " " + eventId.Replace('_', ' ')).Trim() }));
             if (line == null)
                 return null;
