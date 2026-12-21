@@ -21,6 +21,9 @@ namespace SmuckoDome.App.Lobby
     {
         /// <summary>The bar's lights against the casino's (1 = as before 2026-12-19).</summary>
         public const float PendantLight = 0.5f, PendantRange = 2.4f, BarRoomLight = 2.4f;
+        /// <summary>Candle flames (the gothic packs' flame shaders) at this much of their own brightness (2026-12-21, the owner:
+        /// bright dots that lit nothing).</summary>
+        public const float FlameDim = 0.45f;
 
         static bool _moodHooked;
 
@@ -35,7 +38,7 @@ namespace SmuckoDome.App.Lobby
                 if (name.StartsWith("bar/", StringComparison.Ordinal))
                     BarMood(name.Substring(4), g);
                 else if (name.StartsWith("lounge/", StringComparison.Ordinal))
-                    BarMood(LoungeKind(name.Substring(7)), g);   // (THE LOUNGE's gothic pieces: the same tuning)
+                    BarMood(LoungeKind(name.Substring(7)), g, true);   // (THE LOUNGE's gothic pieces: the same tuning)
             };
         }
 
@@ -71,7 +74,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>A placed kit piece's renderers, particles and lights, tuned for the bar's mood.</summary>
-        public static void BarMood(string piece, GameObject g)
+        public static void BarMood(string piece, GameObject g, bool lounge = false)
         {
             string kind = KindOf(piece);
             foreach (var r in g.GetComponentsInChildren<Renderer>(true))
@@ -107,6 +110,13 @@ namespace SmuckoDome.App.Lobby
             }
             foreach (var l in g.GetComponentsInChildren<Light>(true))
             {
+                if (lounge)
+                {
+                    // (THE LOUNGE places its own fewer, stronger lights: a light in every candle took the walls' few
+                    // per-object light slots and lit nothing but its own wick)
+                    l.enabled = false;
+                    continue;
+                }
                 if (kind == "candle")
                 {
                     // (the kit's candle light is 8 at 0.7 m: a hot white spot on the slick counter top)
@@ -124,6 +134,21 @@ namespace SmuckoDome.App.Lobby
         /// <summary>A tuned copy of m for this kind of piece, or m itself when nothing needs changing.</summary>
         static Material Tune(Material m, string kind)
         {
+            if (m.HasProperty("_Intensity") && m.HasProperty("_ColorB"))
+            {
+                // (Neko Legends' flame: its glow down to a candle's, not a bloom flare)
+                var f = new Material(m) { name = m.name + " (bar mood)" };
+                f.SetFloat("_Intensity", m.GetFloat("_Intensity") * FlameDim);
+                return f;
+            }
+            if (m.HasProperty("_ColorInner") && m.HasProperty("_ColorOuter"))
+            {
+                // (PolyKebap's flame card)
+                var f = new Material(m) { name = m.name + " (bar mood)" };
+                f.SetColor("_ColorInner", m.GetColor("_ColorInner") * FlameDim);
+                f.SetColor("_ColorOuter", m.GetColor("_ColorOuter") * FlameDim);
+                return f;
+            }
             bool emissive = m.IsKeywordEnabled("_EMISSION") && m.HasProperty("_EmissionColor");
             bool transparent = (m.HasProperty("_Surface") && m.GetFloat("_Surface") > 0.5f) || m.renderQueue >= 2450;
             bool lit = m.HasProperty("_Smoothness");
@@ -134,7 +159,7 @@ namespace SmuckoDome.App.Lobby
                 return m;
             var t = new Material(m) { name = m.name + " (bar mood)" };
             if (emissive)
-                t.SetColor("_EmissionColor", m.GetColor("_EmissionColor") * (kind == "pendant" ? 0.3f : kind == "candle" ? 0.45f : 0.6f));
+                t.SetColor("_EmissionColor", m.GetColor("_EmissionColor") * (kind == "pendant" ? 0.2f : kind == "candle" ? 0.45f : 0.6f));
             if (glass || (transparent && lit))
             {
                 // the kit's glass is clear (alpha 0) and mirror-smooth (0.94): all it shows is the casino's bright

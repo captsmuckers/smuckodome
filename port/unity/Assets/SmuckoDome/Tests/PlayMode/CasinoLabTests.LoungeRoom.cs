@@ -108,7 +108,8 @@ namespace SmuckoDome.Tests.PlayMode
             else if (lab.At(2.6))
             {
                 m["juke2"] = new List<object?> { (long)Lo.LoungeSongs, (long)Lo.LoungeSong, (long)AudioSystem.SongOf(LoungeTable.LoungeMusic), (long)Lo.Songs };
-                Bpt(c, 1, "lounge", "j1.next");   // (too soon: nothing)
+                c.Btn.LabResetRate(1);
+                c.Btn.Enter(1, "lounge", "j1", true);   // (too soon: nothing)
                 m["_stool"] = 0;
                 m["_ph"] = 0;
                 m["_t0"] = lab.T;

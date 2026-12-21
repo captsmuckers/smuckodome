@@ -177,6 +177,12 @@ namespace SmuckoDome.Tests.PlayMode
                     {
                         bar.Woke.Remove(1);
                         bar.Buzz[1] = 0.0;
+                        // (deterministic, 2026-12-21: the default 8% wild slide sent the drink flying off the counter's end now
+                        // and then, 2.6 m away: the Kart gate's one failure. No wild slide here, and an empty lane)
+                        bar.WildChance = 0f;
+                        bar.LabClearOrders();
+                        foreach (var id in new List<int>(bar.Mugs.Keys()))
+                            bar.LabDrop(id);
                         s.Next(lab);
                     }
                     else if (s.Ph == 1 && s.Since(lab) > 0.3)
@@ -248,7 +254,8 @@ namespace SmuckoDome.Tests.PlayMode
                     else if (s.Ph == 2 && s.Since(lab) > 0.3)
                     {
                         m["juke_songs"] = new List<object?> { (long)Lo.Songs, (long)Lo.SongsHeard };
-                        m["juke_again"] = Bpt(c, 1, "lounge", "j0.next");   // (too soon: nothing)
+                        c.Btn.LabResetRate(1);
+                        m["juke_again"] = c.Btn.Enter(1, "lounge", "j0", true);   // (too soon: nothing; the jukebox itself is the control, no NEXT button)
                         s.Next(lab);
                     }
                     else if (s.Ph == 3 && s.Since(lab) > 0.3)

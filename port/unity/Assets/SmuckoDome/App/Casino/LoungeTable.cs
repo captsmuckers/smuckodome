@@ -166,20 +166,18 @@ namespace SmuckoDome.App.Lobby
             }
             var o = L.At(Juke);
             Bld.Collider(Root, new Vec3(0.62f, 1.75f, 1.0f), o + new Vec3(0, 0.875f, 0));
-            Btn.Add(this, "j0.next", Root, WorldButtonPose.Face(o + new Vec3(-0.33f, 0.9f, 0), new Vec3(-1, 0, 0), Vec3.UnitY), new ButtonOptions
-            {
-                Glyph = "NEXT", Label = "NEXT SONG", Color = new Rgba(1.0f, 0.35f, 0.5f), Size = new Vec3(0.17f, 0.05f, 0.17f), Round = true, GlyphH = 0.045,
-            });
+            // (2026-12-21, the owner: no NEXT button: aim at the jukebox itself and interact, LEFT-CLICK or {use}, as every
+            // machine. An invisible button makes its PLAY zone, PlayZone's whole cabinet)
+            Btn.Add(this, "j0.play", Root, WorldButtonPose.Face(o + new Vec3(-0.33f, 0.9f, 0), new Vec3(-1, 0, 0), Vec3.UnitY),
+                new ButtonOptions { Visual = false, Size = new Vec3(0.6f, 0.05f, 0.9f), Label = "" });
             var o2 = L.At(Juke2);
             Bld.Collider(Root, new Vec3(0.62f, 1.75f, 1.0f), o2 + new Vec3(0, 0.875f, 0));
-            Btn.Add(this, "j1.next", Root, WorldButtonPose.Face(o2 + new Vec3(0.33f, 0.9f, 0), new Vec3(1, 0, 0), Vec3.UnitY), new ButtonOptions
-            {
-                Glyph = "NEXT", Label = "NEXT SONG (THE LOUNGE)", Color = new Rgba(0.75f, 0.08f, 0.14f), Size = new Vec3(0.17f, 0.05f, 0.17f), Round = true, GlyphH = 0.045,
-            });
+            Btn.Add(this, "j1.play", Root, WorldButtonPose.Face(o2 + new Vec3(0.33f, 0.9f, 0), new Vec3(1, 0, 0), Vec3.UnitY),
+                new ButtonOptions { Visual = false, Size = new Vec3(0.6f, 0.05f, 0.9f), Label = "" });
             if (Bld.Draws)
             {
                 // the jukeboxes: the model (Assets/ThirdParty, bar/jukebox: the diner kit's Wurlitzer-style Starlane), the casino's
-                // facing the casino floor, the lounge's facing into the lounge, their fronts just behind the NEXT buttons; else
+                // facing the casino floor, the lounge's facing into the lounge, clicked anywhere on the cabinet; else
                 // code-made cabinets
                 bool real = Bld.Model(Root, JukeModel, o + new Vec3(0.04f, 0, 0), new Vec3(0, JukeH, 0), CasinoRoom.KitFaceCustomers) != null;
                 if (!real)
@@ -200,7 +198,7 @@ namespace SmuckoDome.App.Lobby
         public override string PlayName() => "THE LOUNGE";
 
         /// <summary>lounge.gd:205-207 play_label: what the crosshair says over a seat / the jukebox ("[LMB] Sit").</summary>
-        public override string? PlayLabel(string place) => place == "j0" || place == "j1" ? "{grab} Next song  JUKEBOX" : "{grab} Sit";
+        public override string? PlayLabel(string place) => place == "j0" || place == "j1" ? "" : "{grab} Sit";   // (the jukeboxes: no prompt, the aim highlight is the cue)
 
         /// <summary>lounge.gd:190-202 play_zone: a seat's whole chair or stool; the jukebox's whole cabinet.</summary>
         public override IEnumerable<(Vec3 Center, Vec3 Size, float Yaw)> PlayZone(string place)
@@ -297,9 +295,9 @@ namespace SmuckoDome.App.Lobby
 
         public override void OnButton(int pid, string bid)
         {
-            if (bid == "j0.next")
+            if (bid == "j0.play")
                 NextSong(pid);
-            else if (bid == "j1.next")
+            else if (bid == "j1.play")
                 NextLoungeSong(pid);
         }
 

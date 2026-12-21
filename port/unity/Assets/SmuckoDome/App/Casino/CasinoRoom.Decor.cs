@@ -298,7 +298,7 @@ namespace SmuckoDome.App.Lobby
                 y = 0.12f;
             }
             Shade(VCyl(m, 0.022f, h, at + new Vec3(0, y + h * 0.5f, 0), wax), 0.6f);
-            Glow(m, new Vec3(0.014f, 0.035f, 0.014f), at + new Vec3(0, y + h + 0.025f, 0), new Rgba(1.0f, 0.62f, 0.25f), 1.6f);
+            Glow(m, new Vec3(0.014f, 0.035f, 0.014f), at + new Vec3(0, y + h + 0.025f, 0), new Rgba(1.0f, 0.62f, 0.25f), 0.9f);
         }
 
         /// <summary>LILITH'S lights (2026-12-20: much darker than the casino): the bottle walls' red and amber glow, a little
@@ -310,14 +310,28 @@ namespace SmuckoDome.App.Lobby
             foreach (int i in new[] { 0, BackBays - 1 })
             {
                 float zc = BayZ0(i) + BayW * 0.5f;
-                PointLight(m, C + new Vec3(BackWallX - 0.6f, 1.9f, zc), i == 0 ? BottleRed : BottleAmber, BottleLight, 2.6f);
+                PointLight(m, C + new Vec3(BackWallX - 0.8f, 1.9f, zc), i == 0 ? BottleRed : BottleAmber, BottleLight, 3.6f);
             }
             foreach (float cz in new[] { 0.3f, 2.45f, 3.9f })
-                PointLight(m, C + new Vec3(BarX - 0.1f, BarH + 0.35f, cz), new Rgba(1.0f, 0.6f, 0.3f), CandleLight, 1.3f);
+                PointLight(m, C + new Vec3(BarX - 0.1f, BarH + 0.45f, cz), new Rgba(1.0f, 0.6f, 0.3f), CandleLight, 2.6f);
+            // a warm spot down from the alcove's arch onto the counter, its stools and her (2026-12-21: the bar read black
+            // round its glowing bottles)
+            var g = new GameObject("bar_spot");
+            g.transform.SetParent(m, false);
+            g.transform.localPosition = (C + new Vec3(BarX - 1.4f, 3.4f, 2.0f)).ToUnity();
+            g.transform.LookAt(m.TransformPoint((C + new Vec3(BarX + 0.3f, 0.9f, 2.0f)).ToUnity()));
+            var l = g.AddComponent<Light>();
+            l.type = LightType.Spot;
+            l.color = new Color(1.0f, 0.66f, 0.45f);
+            l.intensity = BarSpotLight;
+            l.range = 7f;
+            l.spotAngle = 95f;
+            l.innerSpotAngle = 40f;
+            l.shadows = LightShadows.None;
         }
 
         /// <summary>The bottle walls' glow: blood red to the north, amber to the south.</summary>
         public static readonly Rgba BottleRed = new Rgba(1.0f, 0.12f, 0.1f), BottleAmber = new Rgba(1.0f, 0.5f, 0.15f);
-        public const float BottleLight = 1.3f, CandleLight = 0.35f;
+        public const float BottleLight = 2.0f, CandleLight = 0.8f, BarSpotLight = 3.0f;
     }
 }

@@ -21,10 +21,10 @@ namespace SmuckoDome.App.Lobby
     /// one place for hijinks (fair.gd OPEN_TABLES: nobody at the bar is guarded).
     /// - ORDERING by talking to Lilith (2026-12-20, the owner: no drink buttons): chat at the counter or push-to-talk near it
     ///   (BarTalk; the server takes the drink from her brain or the player's words, Core BarMenu), paid from the wallet. The
-    ///   menu is chalked on the board on the back wall. The RAIL keeps its LEDs (your buzz and tab, and "LILITH IS MAKING /
-    ///   X" while yours is in the works) and the BELL (a round of SUDS for everyone at the counter, paid by the ringer); a
-    ///   short corner rail on the counter's north return (its stools). Refusals (no chips, Grandma's punch) flash on
-    ///   the LEDs. There is no cut-off (the owner 2026-12-20): she serves however drunk you get, and mocks you for it.
+    ///   menu is chalked on the board on the back wall. No screens at the bar (2026-12-20, the owner): no rail, no LEDs, no
+    ///   plaques; your order's state and refusals (no chips, Grandma's punch) are hers to say (BarTalk). The BELL on the
+    ///   counter's end buys a round of SUDS for everyone at the counter, paid by the ringer. There is no cut-off (the owner
+    ///   2026-12-20): she serves however drunk you get, and mocks you for it.
     /// - Lilith makes each order in turn (BarTable.Serve.cs: station, pour, carry, at her own slow pace) and slides it the last bit along
     ///   the slick counter (CasinoRoom's bar top: friction 0.05) to you; now and then it flies off the end (paid for: she
     ///   makes another, free, and slides it gently). Pick it up ({grab}), {use} = a sip (3 a mug).
@@ -50,10 +50,6 @@ namespace SmuckoDome.App.Lobby
         /// (DrinkSpot: where its old button was; ordering is by talking), then the brass bell on the counter.</summary>
         static readonly object[] Rail = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, "bell" };
         public const float RailZ0 = -0.15f, RailGap = 0.38f, EarlZ = 2.0f;
-        /// <summary>The two brass plaques on the counter's front edge (room z): each customer's buzz, tab and order in lit
-        /// letters (the old rail's LEDs, the only text at the bar).</summary>
-        public static readonly float[] PlaqueZ = { 0.65f, 3.55f };
-        public const float PlaqueTilt = 20f;
         public const double Shout = 0.15, SlideSpeed = 3.4, TripRate = 0.15, GrabMiss = 0.2, Whiff = 0.35, Haymaker = 0.5,
             ToastR = 3.0, ToastWindow = 2.0;
         public const int MaxMugs = 4;
@@ -140,11 +136,6 @@ namespace SmuckoDome.App.Lobby
         public const float BellZ = CasinoRoom.BarZ1 - 0.14f;
         /// <summary>A place on the counter's top, its front edge (world; the bell's at BellZ).</summary>
         public static Vec3 RailC(int k) => L.At(new Vec3(CasinoRoom.BarX - CasinoRoom.BarD * 0.5f - 0.02f, CasinoRoom.BarH + 0.005f, Rail[k] is string ? BellZ : RailZ(k)));
-        static float Rad(float d) => d * MathF.PI / 180f;
-        /// <summary>A plaque's face (it leans back, facing the customers) and its up.</summary>
-        public static Vec3 PlaqueN() => new Vec3(-MathF.Cos(Rad(PlaqueTilt)), MathF.Sin(Rad(PlaqueTilt)), 0);
-        public static Vec3 PlaqueUp() => new Vec3(MathF.Sin(Rad(PlaqueTilt)), MathF.Cos(Rad(PlaqueTilt)), 0);
-        public static Vec3 PlaqueC(int k) => L.At(new Vec3(CasinoRoom.BarX - CasinoRoom.BarD * 0.5f - 0.02f, CasinoRoom.BarH + 0.085f, PlaqueZ[k]));
         public static int RailOf(int i) => Array.IndexOf(Rail, i);
         public static int RailCount => Rail.Length;
         public static Vec3 DrinkSpot(int i) => L.At(new Vec3(CasinoRoom.PatronX, 0, RailZ(RailOf(i))));
@@ -178,8 +169,9 @@ namespace SmuckoDome.App.Lobby
 
         // ------------------------------------------------------------------ build (every peer)
 
-        /// <summary>bar.gd:183-231 build (2026-12-20, LILITH'S in the lounge: the control rail is gone): the brass bell on the
-        /// counter's front edge (a round for the bar) and the two brass plaques with each customer's buzz, tab and order.</summary>
+        /// <summary>bar.gd:183-231 build (2026-12-20, LILITH'S in the lounge: the control rail is gone; and, the owner, no screens at
+        /// the bar: the buzz / tab / order plaques are gone too, she tells you by voice): the brass bell at the counter's south end
+        /// (a round for the bar). <see cref="Leds"/> stays empty, so <see cref="Flash"/> shows nothing.</summary>
         public override void Build()
         {
             var c = RailC(Array.IndexOf(Rail, "bell"));
@@ -187,33 +179,6 @@ namespace SmuckoDome.App.Lobby
             {
                 Glyph = "BELL", Label = "RING THE BELL: A ROUND FOR THE BAR", Color = CasinoRoom.Brass, Size = new Vec3(0.15f, 0.06f, 0.15f), GlyphH = 0.04, Round = true,
             });
-            var n = PlaqueN();
-            var up = PlaqueUp();
-            for (int k = 0; k < PlaqueZ.Length; k++)
-            {
-                var pc = PlaqueC(k);
-                var lk = new CasinoKeypad(Btn, this, "led" + k + ".", 0, 0, 0);
-                lk.BuildLed(Root, pc + n * 0.012f, up, n, 0.24f, 0.11f);
-                lk.LimText = "YOUR BUZZ AND TAB";
-                Leds.Add(lk);
-                if (!Bld.Draws)
-                    continue;
-                // the plaque: a brass frame leaning back on a little stand
-                var rot = new Vec3(0, 0, -PlaqueTilt);
-                Bld.Box(Root, new Vec3(0.02f, 0.15f, 0.3f), pc, CasinoRoom.BarBrass, rot, false);
-                Bld.Box(Root, new Vec3(0.1f, 0.012f, 0.22f), L.At(new Vec3(CasinoRoom.BarX - CasinoRoom.BarD * 0.5f + 0.02f, CasinoRoom.BarH + 0.006f, PlaqueZ[k])), CasinoRoom.BarBrass, default, false);
-            }
-            if (Bld.Draws)
-                RailLabel("A ROUND\nFOR THE BAR", c + new Vec3(-0.06f, 0.004f, 0), 0.022, new Rgba(1, 0.85f, 0.4f), Vec3.UnitY, new Vec3(1, 0, 0));
-        }
-
-        /// <summary>bar.gd:277-289 _rail_label: printed on the rail's face (readable from normal n, letters' up along up), h
-        /// metres an em. Visual only.</summary>
-        void RailLabel(string text, Vec3 at, double h, Rgba col, Vec3 n, Vec3 up)
-        {
-            var l = Bld.LabelText(Root, text, at, 40, col, false, h / 40.0, 8, new Rgba(0.08f, 0.04f, 0.02f), 0.0, false);
-            if (l != null)
-                l.transform.localRotation = WText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(up));
         }
 
         public override void ServerStart()

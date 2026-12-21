@@ -27,10 +27,15 @@ namespace SmuckoDome.App.Lobby
         static readonly Rgba Wainscot = new Rgba(0.09f, 0.045f, 0.035f), LoungePaper = new Rgba(0.26f, 0.04f, 0.06f), LoungeFloor = new Rgba(0.08f, 0.05f, 0.045f),
             LoungeCeilCol = new Rgba(0.045f, 0.03f, 0.035f), Gilt = new Rgba(0.62f, 0.45f, 0.2f);
 
+        /// <summary>The longest wall panel (m) and floor tile: each lit by its own nearest lights.</summary>
+        const float WallPanel = 2.4f;
+
         /// <summary>The lounge's chandelier (room space; it hangs from the ceiling over the middle of the floor).</summary>
         public static readonly Vec3 Chandelier = new Vec3(18.9f, 0, 2.0f);
-        /// <summary>The lounge's light: the chandelier dim, the sconces' pools, the low red ambient (Casino.Hud's LoungeEnv).</summary>
-        public const float ChandelierLight = 2.2f, SconceLight = 1.0f;
+        /// <summary>The lounge's light (2026-12-21, the owner: the sources glowed but didn't light the room): the chandelier and
+        /// two fills that light the room's shape, the sconces' warm pools on the wallpaper, the low red ambient (Casino.Hud's
+        /// LoungeEnv); the sources themselves are toned down (CasinoRoom.BarMood: no blown-out dots).</summary>
+        public const float ChandelierLight = 5.0f, SconceLight = 2.4f, FillLight = 2.2f;
 
         /// <summary>The room: the floor slab, the walls (the west one is the main room's east wall, with the doorway), the
         /// ceiling, then its look and its lights.</summary>
@@ -48,7 +53,17 @@ namespace SmuckoDome.App.Lobby
             if (!Bld.Draws)
                 return;
             HookBarMood();   // (CasinoRoom.BarMood.cs: the gothic packs' candles, chandelier and sconces tuned for the room's bloom)
-            Dress.Skin(floor, "lounge_floor", 1.6f, new Color(0.62f, 0.42f, 0.34f));   // (warmer, darker: under the casino's ambient it read cold)
+            // the floor drawn in 2 m tiles over the slab (lit per tile: see WallPanel), dark wood, warm
+            foreach (var r in floor.GetComponentsInChildren<Renderer>())
+                r.enabled = false;
+            for (float fx = x0; fx < x1 - 0.01f; fx += 2.0f)
+                for (float fz = z0; fz < z1 - 0.01f; fz += 2.0f)
+                {
+                    float tw = MathF.Min(2.0f, x1 - fx), td = MathF.Min(2.0f, z1 - fz);
+                    var tile = VBox(m, new Vec3(tw, 0.01f, td), C + new Vec3(fx + tw * 0.5f, 0f, fz + td * 0.5f), LoungeFloor);
+                    Shade(tile, 0.55f);
+                    Dress.Skin(tile, "lounge_floor", 1.0f, new Color(0.62f, 0.42f, 0.34f));
+                }
             LoungeWalls(m);
             LoungeDoorway(m);
             LoungeDecor(m);
@@ -70,12 +85,21 @@ namespace SmuckoDome.App.Lobby
                 {
                     if (u1 - u0 < 0.02f)
                         return;
+                    // (in panels of at most WallPanel m: URP's forward path lights each renderer with its few nearest lights only,
+                    // so one long wall box took 4 of the room's 20 lights and stayed black under the rest; two wallpaper tiles a
+                    // panel, so the pattern runs on across the joins)
+                    if (u1 - u0 > WallPanel + 0.05f)
+                    {
+                        Span(u0, u0 + WallPanel);
+                        Span(u0 + WallPanel, u1);
+                        return;
+                    }
                     var mid = a + along * ((u0 + u1) * 0.5f);
                     float l = u1 - u0;
                     Vec3 Sz(float th, float hy) => alongZ ? new Vec3(th, hy, l) : new Vec3(l, hy, th);
                     var wain = VBox(m, Sz(0.05f, 1.1f), C + mid + inward * 0.025f + new Vec3(0, 0.55f, 0), Wainscot);
                     Shade(wain, 0.45f);
-                    Dress.Skin(wain, "lounge_baseboard", 1.0f);
+                    Dress.Skin(wain, "lounge_baseboard", 1.2f);
                     Shade(VBox(m, Sz(0.08f, 0.06f), C + mid + inward * 0.04f + new Vec3(0, 1.12f, 0), Gilt), 0.3f, 0.8f);
                     var paper = VBox(m, Sz(0.02f, h - 1.15f - 0.25f), C + mid + inward * 0.01f + new Vec3(0, 1.15f + (h - 1.4f) * 0.5f, 0), LoungePaper);
                     Dress.Skin(paper, "lounge_wallpaper", 1.2f);
@@ -310,14 +334,18 @@ namespace SmuckoDome.App.Lobby
         /// <summary>The lounge's lights (dim; no shadows): the chandelier's warm pool, each sconce's, the drink ledge's candles.</summary>
         static void LoungeLights(Transform m)
         {
-            PointLight(m, C + Chandelier + new Vec3(0, LoungeCeil - 1.6f, 0), new Rgba(1.0f, 0.68f, 0.42f), ChandelierLight, 7.5f);
+            PointLight(m, C + Chandelier + new Vec3(0, LoungeCeil - 1.9f, 0), new Rgba(1.0f, 0.7f, 0.45f), ChandelierLight, 10f);
+            // two soft fills high in the room's ends (the armchairs' and the pool table's), so its shape reads from the doorway
+            PointLight(m, C + new Vec3(17.8f, 3.8f, -2.8f), new Rgba(1.0f, 0.62f, 0.45f), FillLight, 8f);
+            PointLight(m, C + new Vec3(19.2f, 3.8f, 6.4f), new Rgba(1.0f, 0.62f, 0.45f), FillLight, 8f);
             foreach (var (at, yaw) in Sconces)
             {
+                // half a metre out from the wall, just over the sconce: a warm pool on the wallpaper round it and a reach into the room
                 var face = new Vec3(-MathF.Sin(yaw * MathF.PI / 180f), 0, -MathF.Cos(yaw * MathF.PI / 180f));
-                PointLight(m, C + at + new Vec3(0, 0.35f, 0) + face * 0.35f, new Rgba(1.0f, 0.6f, 0.32f), SconceLight, 3.4f);
+                PointLight(m, C + at + new Vec3(0, 0.25f, 0) + face * 0.5f, new Rgba(1.0f, 0.62f, 0.34f), SconceLight, 5f);
             }
-            PointLight(m, C + new Vec3((LoungeTable.LedgeX0 + LoungeTable.LedgeX1) * 0.5f, LoungeTable.LedgeH + 0.4f, LoungeZ1 - 0.5f), new Rgba(1.0f, 0.55f, 0.3f), 0.45f, 2.2f);
-            PointLight(m, C + new Vec3(LoungeTable.SnugX, 1.3f, (LoungeTable.SnugN + LoungeTable.SnugS) * 0.5f), new Rgba(1.0f, 0.55f, 0.3f), 0.5f, 2.4f);
+            PointLight(m, C + new Vec3((LoungeTable.LedgeX0 + LoungeTable.LedgeX1) * 0.5f, LoungeTable.LedgeH + 0.6f, LoungeZ1 - 0.6f), new Rgba(1.0f, 0.55f, 0.3f), 1.0f, 3.0f);
+            PointLight(m, C + new Vec3(LoungeTable.SnugX, 1.5f, (LoungeTable.SnugN + LoungeTable.SnugS) * 0.5f), new Rgba(1.0f, 0.55f, 0.3f), 1.2f, 3.2f);
         }
     }
 }
