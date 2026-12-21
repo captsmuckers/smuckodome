@@ -11,7 +11,7 @@ namespace SmuckoDome.Core.Kart
     {
         public long Pos, N, Lap, Laps = KartRace.LapsDefault;
         public string Item = "", State = "";
-        public bool Roll, Fin, Jet, Spin, Shield, Fined, Slick;
+        public bool Roll, Fin, Jet, Spin, Shield, Slowed, Slick;
         /// <summary>Just rescued off track (the dash shows OFF TRACK; the screen dips).</summary>
         public bool Off;
         /// <summary>The drift tier, -1 = not drifting.</summary>
@@ -66,7 +66,7 @@ namespace SmuckoDome.Core.Kart
             return new KartHud { Title = tt, Timer = State != "standings" ? TimeLeft : -1.0, Center = center };
         }
 
-        /// <summary>:2466-2494 drive_prompt_for: place, lap (FINAL LAP), the item, the floatie, the drift tier or what's
+        /// <summary>:2466-2494 drive_prompt_for: place, lap (FINAL LAP), the item's button, the drift tier or what's
         /// wrong; on the grid the keys. null = nothing from the server yet.</summary>
         public static string DrivePromptFor(KartMe? me)
         {
@@ -80,20 +80,14 @@ namespace SmuckoDome.Core.Kart
             if (me.State == "grid")
                 return "{drive}    {sprint} drift";
             var parts = new List<string> { head };
-            if (me.Roll)
-                parts.Add("? ? ?");
-            else if (me.Item != "")
-                parts.Add(GdFormat.F("{slap} %s", ItemNames.Get(me.Item, me.Item)));
-            if (me.Shield)
-                parts.Add("FLOATIE ON");
+            if (me.Item != "")
+                parts.Add("{slap}");   // (just the button: the weapon itself is on the kart, its picture on the dash)
             if (me.Drift >= 0)
                 parts.Add(new[] { "DRIFT", "DRIFT: BLUE", "DRIFT: ORANGE", "DRIFT: PURPLE!" }[me.Drift]);
             else if (me.Spin)
                 parts.Add("WHOA");
             else if (me.Slick)
                 parts.Add("NO GRIP");
-            else if (me.Fined)
-                parts.Add("FINED");
             else
                 parts.Add("{sprint} drift");
             return string.Join("    ", parts);
@@ -171,11 +165,11 @@ namespace SmuckoDome.Core.Kart
         }
 
         /// <summary>:2572-2643 _race_results_text: the order with times, who won, then the awards (fastest lap, drift
-        /// royalty, menace, shortcuts, gnome magnet, scenic route). full = false: the last race of a cup (no winner here).</summary>
+        /// royalty, menace, shortcuts, crash test dummy, scenic route). full = false: the last race of a cup (no winner here).</summary>
         public string RaceResultsText(bool full = true)
         {
             Rank();
-            var lines = new List<string> { GdFormat.F("CUL-DE-SAC CUP: %s", T != null ? T.Title : ""), LevelSeed.Label(BoxSeed, "Yard sales", "Classic yard sales"), "" };
+            var lines = new List<string> { GdFormat.F("CUL-DE-SAC CUP: %s", T != null ? T.Title : ""), LevelSeed.Label(BoxSeed, "Hooks", "Classic hooks"), "" };
             if (!full)
                 lines = new List<string> { GdFormat.F("LAST RACE: %s", T != null ? T.Title : "") };
             var order = new List<KartRacer>(Racers);
@@ -227,7 +221,7 @@ namespace SmuckoDome.Core.Kart
             {
                 if (r.BestLap > 0.0) fastest[r.Pid] = 1000.0 - r.BestLap;
                 if (r.Drifts > 0) drifts[r.Pid] = r.Drifts;
-                if (r.PiesHit > 0) hits[r.Pid] = r.PiesHit;
+                if (r.Hits > 0) hits[r.Pid] = r.Hits;
                 if (r.Spun > 0) spun[r.Pid] = r.Spun;
                 if (r.Respawns > 0) swims[r.Pid] = r.Respawns;
                 if (r.Shortcuts > 1) cuts[r.Pid] = r.Shortcuts;
@@ -241,7 +235,7 @@ namespace SmuckoDome.Core.Kart
             AwardNamed(lines, drifts, "Drift royalty: %s (%d drift boosts)", "fame");
             AwardNamed(lines, hits, "Menace to the neighbourhood: %s (%d karts hit)", "fame");
             AwardNamed(lines, cuts, "Knows a shortcut: %s (%d shortcuts taken)", "fame");
-            AwardNamed(lines, spun, "Gnome magnet: %s (spun out %d times)", "shame");
+            AwardNamed(lines, spun, "Crash test dummy: %s (spun out %d times)", "shame");
             AwardNamed(lines, swims, "Took the scenic route: %s (%d trips back to a checkpoint)", "shame");
             return string.Join("\n", lines);
         }

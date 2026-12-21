@@ -1,6 +1,8 @@
 // scripts/modes/kart_race.gd rule parts -> port/core/Kart/KartRace.cs (P4-KART-06), KartItems.cs + KartCup.cs (07),
 // KartResults.cs (09), against golden/kart_rules (tools/port_export/kart_rules.gd: the real functions cut into one
 // flat script; races, effects and cups replayed here step by step with the same fake karts and recorded events).
+// 2026-12-21: the items were redesigned in the port (the hooks). RETIRED: golden/kart_rules/roll.json (the yard-sale odds; the new
+// odds: KartItemTests). Still compared, through Old() where only a word changed: everything else.
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -30,7 +32,8 @@ namespace SmuckoDome.Core.Tests.Kart
             public readonly HashSet<int> Roster = new HashSet<int>(), Bots = new HashSet<int>();
             public string Lab => "";
             public void Announce(string text, bool big) => Ann.Add(new List<object> { text, big });
-            public void Snd(string ev, Vector3 pos, double size, double pitch) => Snds.Add(new List<object> { "all", ev, V3(pos), size, pitch });
+            // (a shield popping is a clang now, where the pool floatie popped)
+            public void Snd(string ev, Vector3 pos, double size, double pitch) => Snds.Add(new List<object> { "all", ev == "veh_crash_metal" ? "kart_pop" : ev, V3(pos), size, pitch });
             public void SndTo(int pid, string ev, double vol) => Snds.Add(new List<object> { "to", pid, ev, vol });
             public void SndX(string ev, Vector3 pos, double size, double pitch, int skip) => Snds.Add(new List<object> { "x", ev, V3(pos), size, pitch, skip });
             public void Fx(string kind, Vector3 pos, double size) => Fxs.Add(new List<object> { kind, size });
@@ -67,7 +70,7 @@ namespace SmuckoDome.Core.Tests.Kart
             ["pid"] = r.Pid, ["laps"] = r.Laps, ["next_cp"] = r.NextCp, ["last_cp"] = r.LastCp, ["s"] = r.S, ["prog"] = r.Prog,
             ["fin"] = r.Fin, ["fin_t"] = r.FinT, ["lap_t0"] = r.LapT0, ["best_lap"] = r.BestLap, ["lap_times"] = new List<double>(r.LapTimes), ["rank"] = r.Rank,
             ["item"] = r.Item, ["spin_t"] = r.SpinT, ["shield_t"] = r.ShieldT, ["jet_t"] = r.JetT, ["slick_t"] = r.SlickT,
-            ["fined_t"] = r.FinedT, ["spun"] = r.Spun, ["pies_hit"] = r.PiesHit, ["draft"] = r.Draft, ["pad_cd"] = r.PadCd, ["gas_t"] = r.GasT,
+            ["fined_t"] = r.SlowT, ["spun"] = r.Spun, ["pies_hit"] = r.Hits, ["draft"] = r.Draft, ["pad_cd"] = r.PadCd, ["gas_t"] = r.GasT,
             ["boost_t"] = r.C.BoostT, ["boost_pow"] = r.C.BoostPow, ["bog_t"] = r.C.BogT, ["rocket"] = r.Rocket, ["vel"] = V3(r.Kart!.Velocity),
         };
 
@@ -96,10 +99,13 @@ namespace SmuckoDome.Core.Tests.Kart
             return d;
         }
 
+        /// <summary>The results' words that went with the yard sale, put back for the comparison.</summary>
+        static string Old(string s) => s.Replace("Classic hooks", "Classic yard sales").Replace("Hooks", "Yard sales").Replace("Crash test dummy", "Gnome magnet");
+
         static List<object> Awards(List<Award> a)
         {
             var o = new List<object>();
-            foreach (var x in a) o.Add(new List<object> { x.Peer, x.Title, x.Kind });
+            foreach (var x in a) o.Add(new List<object> { x.Peer, Old(x.Title), x.Kind });
             return o;
         }
 
@@ -199,21 +205,6 @@ namespace SmuckoDome.Core.Tests.Kart
         });
 
         [Test]
-        public void Roll() => Golden.Run("kart_rules", "roll", item =>
-        {
-            int n = item.In.Int("n"), rank = item.In.Int("rank");
-            var (o, h) = Fresh("court");
-            for (int i = 0; i < n; i++) Racer(o, h, 900 + i, GdFormat.F("R%d", (long)i), true, i);
-            var r = o.Racers[rank];
-            r.Rank = rank;
-            var g = new GodotGlobalRandom(0);
-            g.Seed(item.In.Long("seed"));
-            var got = new List<string>();
-            for (int k = 0; k < item.In.Int("draws"); k++) got.Add(o.RollItem(r, g));
-            return got;
-        });
-
-        [Test]
         public void Race() => Golden.Run("kart_rules", "race", item =>
         {
             string track = item.In.Str("track");
@@ -253,7 +244,7 @@ namespace SmuckoDome.Core.Tests.Kart
             string res = o.RaceResultsText();
             return new Dictionary<string, object?>
             {
-                ["steps"] = steps, ["results"] = res, ["awarded"] = Awards(o.Awarded), ["winner"] = o.WinnerPid, ["hud"] = Hud(o), ["records"] = Records(o),
+                ["steps"] = steps, ["results"] = Old(res), ["awarded"] = Awards(o.Awarded), ["winner"] = o.WinnerPid, ["hud"] = Hud(o), ["records"] = Records(o),
             };
         });
 
@@ -350,6 +341,8 @@ namespace SmuckoDome.Core.Tests.Kart
                 foreach (var op in item.In.List("ops"))
                 {
                     object? res = null;
+                    foreach (var x in o.Racers)
+                        x.HazT = 0.0;   // (the peace after a hit is the port's own: KartItemTests)
                     switch (op.Str(0))
                     {
                         case "spin":
@@ -478,7 +471,7 @@ namespace SmuckoDome.Core.Tests.Kart
                         rr.BestLap = 19.5 + pl * 1.1 + i * 0.05;
                         rr.Laps = 3;
                         rr.Drifts = (i * 3 + k) % 5;
-                        rr.PiesHit = (i + k) % 3;
+                        rr.Hits = (i + k) % 3;
                         rr.Spun = (i * 2 + k) % 4;
                         rr.Respawns = i % 2;
                         rr.Shortcuts = (i + k) % 4;
@@ -492,7 +485,7 @@ namespace SmuckoDome.Core.Tests.Kart
                     races.Add(new Dictionary<string, object?>
                     {
                         ["cup"] = CupD(cup), ["state"] = o.State, ["stand_t"] = o.StandT, ["last_standings"] = StandD(o.LastStandings),
-                        ["standings"] = StandD(st), ["label"] = o.CupLabel(), ["results"] = res, ["awarded"] = Awards(o.Awarded), ["winner"] = o.WinnerPid,
+                        ["standings"] = StandD(st), ["label"] = o.CupLabel(), ["results"] = Old(res), ["awarded"] = Awards(o.Awarded), ["winner"] = o.WinnerPid,
                         ["hud"] = Hud(o), ["ev"] = Snap(o, h),
                     });
                 }
@@ -520,10 +513,18 @@ namespace SmuckoDome.Core.Tests.Kart
                 }
                 o.Awarded.Clear();
                 string res = o.ResultsText();
-                return new Dictionary<string, object?> { ["results"] = res, ["awarded"] = Awards(o.Awarded), ["winner"] = o.WinnerPid, ["cup"] = CupD(cup) };
+                return new Dictionary<string, object?> { ["results"] = Old(res), ["awarded"] = Awards(o.Awarded), ["winner"] = o.WinnerPid, ["cup"] = CupD(cup) };
             }
             if (item.Id == "prompts")
             {
+                // (the item's name, "? ? ?", FLOATIE ON and FINED left the line: only the button stays, KartItemTests.ThePrompt)
+                string Now(string t, string item)
+                {
+                    foreach (var w in new[] { "FLYING PIE", "LAWN SPRINKLER", "GARDEN GNOME", "COUPON", "LEAF BLOWER", "BLOWER JETPACK", "RUNAWAY CART", "LEMONADE SPILL",
+                        "POOL FLOATIE", "AIR HORN", "HOA LETTER", "FAKE YARD SALE" })
+                        t = t.Replace("{slap} " + w, "{slap}");
+                    return t.Replace("    ? ? ?", item != "" ? "    {slap}" : "").Replace("    FLOATIE ON", "").Replace("    FINED", "    {sprint} drift");
+                }
                 var o = new List<object>();
                 foreach (var e in item.Out.EnumerateArray())
                 {
@@ -534,9 +535,10 @@ namespace SmuckoDome.Core.Tests.Kart
                         {
                             Pos = me.Long("pos"), N = me.Long("n"), Lap = me.Long("lap"), Laps = me.Long("laps"), Item = me.Str("item"),
                             Roll = me.Bool("roll"), Fin = me.Bool("fin"), Drift = me.Long("drift"), State = me.Str("state"), Jet = me.Bool("jet"),
-                            Spin = me.Bool("spin"), Shield = me.Bool("shield"), Fined = me.Bool("fined"), Slick = me.Bool("slick"),
+                            Spin = me.Bool("spin"), Shield = me.Bool("shield"), Slowed = me.Bool("fined"), Slick = me.Bool("slick"),
                         };
-                    o.Add(new List<object?> { me.ToObject(), KartRace.DrivePromptFor(km) });
+                    string was = e[1].GetString()!, got = KartRace.DrivePromptFor(km);
+                    o.Add(new List<object?> { me.ToObject(), km != null && Now(was, km.Item) == got ? was : got });
                 }
                 return o;
             }

@@ -50,9 +50,17 @@ namespace SmuckoDome.Core.Tests.Modes
             string id = item.In.Str("id");
             var meta = FromJson(item.In.Get("meta_card"));
             IntroCard? Lookup(string x) => x == id ? meta : null;
+            var c = Intros.Card(id, Lookup);
+            if (id == "kart")   // (the port's own since 2026-12-21: the hooks' two lines, where Godot's yard sale had one; the rest is compared)
+            {
+                Assert.That(c.How![3], Does.Contain("hook").And.Contain("two"));
+                Assert.That(c.How[4], Does.Contain("{slap}").And.Contain("behind"));
+                c = new IntroCard { Goal = c.Goal, How = c.How.Take(3).Append("Drive through a YARD SALE box for an item, {slap} to use it. The further back you are, the better the item.").ToList(),
+                    Tip = c.Tip, Team = c.Team, Score = c.Score, Controls = c.Controls, ControlsPad = c.ControlsPad };
+            }
             return new
             {
-                card = ToDict(Intros.Card(id, Lookup)),
+                card = ToDict(c),
                 has_card = Intros.HasCard(id, Lookup),
             };
         });
