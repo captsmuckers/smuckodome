@@ -131,33 +131,12 @@ namespace SmuckoDome.Core.RoomManager
             return true;
         }
 
-        /// <summary>directory.gd:341-352 _ver_key: "1.2.3" &gt; "1.2.3-dev.abc" &gt; "1.2.2"; anything else ("dev", the old
-        /// date-style versions) is [0, 0, 0, 0].</summary>
-        public static long[] VerKey(string v)
-        {
-            string core = GdStrings.GetSlice(GdStrings.TrimPrefix(GdStrings.StripEdges(v), "v"), "+", 0);
-            string pre = "";
-            if (core.Contains("-"))
-            {
-                pre = core.Substring(core.IndexOf('-') + 1);
-                core = GdStrings.GetSlice(core, "-", 0);
-            }
-            var p = core.Split('.');
-            if (p.Length != 3 || !(IsValidInt(p[0]) && IsValidInt(p[1]) && IsValidInt(p[2])) || GdVar.Int(p[0]) >= 1000)
-                return new long[] { 0, 0, 0, 0 };
-            return new long[] { GdVar.Int(p[0]), GdVar.Int(p[1]), GdVar.Int(p[2]), pre == "" ? 1 : 0 };
-        }
+        /// <summary>directory.gd:341-352 _ver_key (now <see cref="SmuckoDome.Core.Platform.Versions.Key"/>, shared with
+        /// the game's own update check).</summary>
+        public static long[] VerKey(string v) => SmuckoDome.Core.Platform.Versions.Key(v);
 
         /// <summary>directory.gd:355-361 is_newer(a, b): a is a later version than b.</summary>
-        public static bool IsNewer(string a, string b)
-        {
-            var ka = VerKey(a);
-            var kb = VerKey(b);
-            for (int i = 0; i < 4; i++)
-                if (ka[i] != kb[i])
-                    return ka[i] > kb[i];
-            return false;
-        }
+        public static bool IsNewer(string a, string b) => SmuckoDome.Core.Platform.Versions.IsNewer(a, b);
 
         /// <summary>panel.gd:728-735 _dur: "45s", "12m", "3h 4m", "2d 5h".</summary>
         public static string Dur(long secs)

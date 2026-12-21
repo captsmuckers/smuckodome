@@ -1,0 +1,18 @@
+{
+    "name": "SmuckoDome.Modes.SprinklerJump",
+    "rootNamespace": "SmuckoDome.Modes.SprinklerJump",
+    "references": [
+        "SmuckoDome.Core",
+        "SmuckoDome.Game",
+        "SmuckoDome.Net"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

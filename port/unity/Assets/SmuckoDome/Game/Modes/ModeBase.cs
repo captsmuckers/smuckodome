@@ -45,7 +45,11 @@ namespace SmuckoDome.Game.Modes
         public double KillY = -12.0;
         public Vec3 CamOffset = new Vec3(0, 11, 10);
         public bool CamFixed;
+        /// <summary>mode.gd cursor_mode: the mouse stays free while playing (you aim with it; artillery).</summary>
+        public bool CursorMode;
         public double CamDist = 7.5;
+        /// <summary>mode.gd cam_dist_max (camera_rig.gd:110): how far the wheel may zoom out.</summary>
+        public double CamDistMax = 16.0;
         public double CamPitch = -22.0;
         public double CamYaw;
         /// <summary>"party" | "shooter" | "platformer" (scripts/feel/profiles.gd).</summary>
@@ -72,6 +76,13 @@ namespace SmuckoDome.Game.Modes
         public List<Aabb> PlayAreas = new List<Aabb>();
         /// <summary>mode.gd:498 results_format ("" = META type).</summary>
         public string ResultsFormat = "";
+        /// <summary>NEW, transitional: the mode runs game.gd _check_falls itself, so GameSession's check skips it (no
+        /// double OnPlayerFell / OnPropFell). False everywhere once the mode-local copies are gone.</summary>
+        public bool HandlesOwnFalls;
+        /// <summary>NEW, transitional: props pass player-only barriers (Build.Barrier, WallIn), as Godot's props do (their
+        /// collision_mask 1 leaves out the barriers' layer 2). Off by default until every mode's labs are checked with it
+        /// (Bumper's bumper_stages changes); Fire Wars sets it (molotovs fly over the street's fence).</summary>
+        public bool PropsPassBarriers;
         /// <summary>NEW: own-player movement prediction for this mode (feel guide tier 2; off until a mode is tuned for it).</summary>
         public bool PredictMovement;
 
@@ -91,13 +102,27 @@ namespace SmuckoDome.Game.Modes
         public virtual void ServerTick(double dt) { if (TimeLeft > 0.0) TimeLeft = Math.Max(0.0, TimeLeft - dt); }
         /// <summary>Every client frame (Godot _process on the mode, client side): draw from received state.</summary>
         public virtual void ClientFrame(double dt) { }
+        /// <summary>game.gd:1138-1144 _c_board: the server's board text for a "Board" label (the yard's Hall of Fame).</summary>
+        public virtual void ShowBoard(string text) { }
         public virtual bool IsOver() => TimeLeft == 0.0;
         public virtual string ResultsText() => "";
 
         // ------------------------------------------------------------------ pre-match (mode.gd:96-129)
         public virtual double PracticeTime() => 300.0;
         /// <summary>mode.gd:107-111 setting(id): the settled value on the server, the schema default elsewhere.</summary>
-        public object? Setting(string id) => throw new NotImplementedException();
+        /// <summary>mode.gd:107-111 setting(id): the pre-match value on the server, else the schema default.
+        /// TODO-L2 (step 10): the pre-match store; until then null = the caller's default.</summary>
+        public object? Setting(string id)
+        {
+            if (SettingOverride != null && SettingOverride.TryGetValue(id, out var v))
+                return v;
+            // mode.gd:107-111: the server reads what the group settled on when the store is open for this mode
+            if (Game != null && Game.IsServer && Game.Prematch != null && Game is GameSession gsm && Game.Prematch.StoreModeId == gsm.ModeId)
+                return Game.Prematch.Value(id);
+            return null;
+        }
+        /// <summary>Labs / the pre-match (step 10): setting values for this mode load.</summary>
+        public GdDict<string, object?>? SettingOverride;
         /// <summary>mode.gd:116-117.</summary>
         public bool IsAway(int pid) => Game.Prematch != null && Game.Prematch.IsAway(pid);
         public virtual string LevelKey() => "";
@@ -105,6 +130,15 @@ namespace SmuckoDome.Game.Modes
 
         // ------------------------------------------------------------------ HUD, spawning, events (mode.gd:132-202)
         public virtual HudData Hud() => new HudData { Title = Title, Timer = TimeLeft };
+        /// <summary>The mode draws its own top bar (pb_ui.gd _hide_defaults): the shared HUD (Game.UI.ModeHudView) leaves out
+        /// the title, clock, lines and bars.</summary>
+        public virtual bool OwnTopBar => false;
+        static readonly SmuckoDome.Game.UI.ModeHudPanel[] NoPanels = new SmuckoDome.Game.UI.ModeHudPanel[0];
+        /// <summary>The mode's own HUD panels (client side; Game.UI.ModePanels in UiRoot mounts them while this mode is
+        /// active and unmounts them on a mode change). Called once per mount.</summary>
+        public virtual IReadOnlyList<SmuckoDome.Game.UI.ModeHudPanel> HudPanels() => NoPanels;
+        /// <summary>How far (reference px) the bottom prompt sits up, over the mode's own bottom panels.</summary>
+        public virtual float PromptLift => 0f;
         public virtual Vec3 SpawnPoint(int pid, int idx) => SpawnCenter + new Vec3((idx % 4) * 1.3f - 1.95f, 0, (idx / 4) * 1.3f);
         public virtual void OnPlayerSpawned(IPlayer p) { }
         public virtual void OnPlayerLeft(int pid) { }
@@ -122,10 +156,25 @@ namespace SmuckoDome.Game.Modes
         public virtual void OnTool(IPlayer p, IEntity tool, double dt) { }
         public virtual void OnShove(IPlayer a, IPlayer b) { }
         public virtual void OnPaddle(IPlayer p, IVehicle v, int synced) { }
+        /// <summary>vehicle.gd:430: a mode drives a vehicle itself (games/bumper's yoga balls); true = handled, the preset
+        /// drive is skipped.</summary>
+        public virtual bool VehicleStep(VehicleBody v, double dt) => false;
+        /// <summary>camera_rig.gd:166-169 chase_cam: run the camera for my body seated in v this frame (true: done; false: the
+        /// rig's default drift behind the vehicle). S-CAM-VEH, P4-KART-28.</summary>
+        public virtual bool ChaseCam(SmuckoDome.Game.Camera.IChaseRig rig, IVehicle v, double dt) => false;
         public virtual void OnSplat(IProp prop, IEntity body) { }
         public virtual SpawnData SpawnData(int pid) => new SpawnData();
         /// <summary>CLAUDE.md "prompt_for(player)": the key-chip prompt shown at the crosshair ("" = none).</summary>
         public virtual string PromptFor(IPlayer p) => "";
+        /// <summary>camera_rig.gd:177-187 (opt-in) cam_bounds(focus): the room the orbit view belongs in (size zero = none):
+        /// the pivot stays inside it and the arm never leaves it (Floor Is Lava's closed rooms).</summary>
+        public virtual SmuckoDome.Core.Gd.Aabb CamRoom(Vec3 focus) => default;
+        /// <summary>The camera is indoors here (a cam room, or a mode's own rooms such as the casino): it keeps
+        /// CameraRig.SideClear off the walls beside it.</summary>
+        public virtual bool CamIndoors(Vec3 focus) => CamRoom(focus).Size != Vec3.Zero;
+        /// <summary>mode.gd tab_card(): this mode's own how-to-play card for Tab (null: the META card, TabCardData.For).
+        /// Client side; built from what the client knows (a seeded level's name, the table you're at).</summary>
+        public virtual TabCardData? TabCard() => null;
 
         // Carry hooks (mode.gd:39-46). PlacePlan: null = use the ghost; empty = no placing; else the mode's own spot.
         public virtual PlacePlan? PlacePlanFor(IPlayer p, IEntity t) => null;
@@ -145,28 +194,106 @@ namespace SmuckoDome.Game.Modes
         public virtual string PeerZone(int pid) => "";
 
         // ------------------------------------------------------------------ helpers (mode.gd:207-299)
+        /// <summary>Respawn into the ground is lifted out under the soft depenetration cap (EntityBase.SoftSettleIfBuried):
+        /// Jolt corrects that overlap by position, PhysX's default 10 m/s lift flings the body (port/PHASE2.md, Neighbor
+        /// Siege depenetration). Per mode, where Godot respawns into the ground on purpose: as a default it moves the
+        /// chaotic labs (critter_balance: big critters respawned at y 1.0 are lifted differently).</summary>
+        protected bool SoftRespawns;
         /// <summary>mode.gd:207-215 respawn: leave the vehicle, teleport to `where` (default a random spawn point + 0.5 up),
         /// zero velocities. The random index uses the global generator (randi() % 4).</summary>
-        public void Respawn(IPlayer p, Vec3? where = null) => throw new NotImplementedException();
+        /// <summary>mode.gd:207-215 respawn (vehicles: phase 3).</summary>
+        public void Respawn(IPlayer p, Vec3? where = null)
+        {
+            if (p is PlayerBody seated && seated.SeatedIn is VehicleBody sv && sv.Valid)
+                sv.Remove(seated, false);   // mode.gd:208-209: out of the vehicle first
+            var pos = where ?? SpawnPoint(p.PeerId, (int)(Game.Rng.Randi() % 4)) + new Vec3(0, 0.5f, 0);
+            p.Position = pos;
+            p.Rotation = System.Numerics.Quaternion.Identity;
+            p.Velocity = Vec3.Zero;
+            p.AngularVelocity = Vec3.Zero;
+            if (p is PlayerBody pb)
+            {
+                pb.ResetMotion(pos);
+                if (SoftRespawns)
+                    pb.SoftSettleIfBuried();   // (a spot in the ground: lifted out, not flung)
+            }
+        }
         /// <summary>mode.gd:227-244 wall_in: invisible player walls round lo..hi (call from BuildStatic).</summary>
-        public void WallIn(Vec3 lo, Vec3 hi, double height = 45.0, bool floor = false, bool solid = false) => throw new NotImplementedException();
+        public void WallIn(Vec3 lo, Vec3 hi, double height = 45.0, bool floor = false, bool solid = false)
+        {
+            float th = 1f;
+            var c = (lo + hi) * 0.5f;
+            float sx = hi.X - lo.X, sz = hi.Z - lo.Z;
+            float y = lo.Y + (float)height * 0.5f;
+            for (int k = 0; k < 4; k++)
+            {
+                bool alongX = k < 2;
+                float s = k % 2 == 0 ? -1f : 1f;
+                var size = alongX ? new Vec3(sx + 2f * th, (float)height, th) : new Vec3(th, (float)height, sz + 2f * th);
+                var pos = alongX ? new Vec3(c.X, y, c.Z + s * (sz * 0.5f + th * 0.5f)) : new Vec3(c.X + s * (sx * 0.5f + th * 0.5f), y, c.Z);
+                if (solid) World.Build.Collider(transform, size, pos);
+                else World.Build.Barrier(transform, size, pos);
+            }
+            if (floor)
+                World.Build.Collider(transform, new Vec3(sx, 1f, sz), new Vec3(c.X, lo.Y - 0.5f, c.Z));
+            PlayAreas.Add(new Aabb(lo, new Vec3(sx, (float)height, sz)));
+        }
         /// <summary>mode.gd:248-250.</summary>
         public void WallInLevel(double margin = 1.0, bool floor = false) => throw new NotImplementedException();
         /// <summary>mode.gd:255-273 level_box: the box round every static collider built so far.</summary>
         public Aabb LevelBox() => throw new NotImplementedException();
-        public void ResetProp(IProp prop, Vec3 pos) => throw new NotImplementedException();
+        /// <summary>mode.gd:276-280 reset_prop: teleport upright, zero velocities.</summary>
+        public void ResetProp(IProp prop, Vec3 pos)
+        {
+            prop.Position = pos;
+            prop.Rotation = System.Numerics.Quaternion.Identity;
+            prop.Velocity = Vec3.Zero;
+            prop.AngularVelocity = Vec3.Zero;
+        }
         /// <summary>mode.gd:283-287 pname_of.</summary>
-        public string PNameOf(int pid) => throw new NotImplementedException();
+        /// <summary>mode.gd:283-288 pname_of: the roster name, else the body's (a filler bot), else "someone".</summary>
+        public string PNameOf(int pid)
+        {
+            if (Game.Roster.Players.TryGetValue(pid, out var e))
+                return e.Name;
+            if (Game.PlayersByPeer.TryGetValue(pid, out var b) && b != null && b.PName != "")
+                return b.PName;
+            return "someone";
+        }
         /// <summary>mode.gd:290-295 players(): live bodies.</summary>
-        public List<IPlayer> Players() => throw new NotImplementedException();
+        /// <summary>mode.gd:290-295 players(): every body, in players_by_peer order.</summary>
+        public List<IPlayer> Players()
+        {
+            var o = new List<IPlayer>();
+            foreach (var kv in Game.PlayersByPeer)
+                if (kv.Value != null)
+                    o.Add(kv.Value);
+            return o;
+        }
         public static bool InBox(Vec3 p, Vec3 lo, Vec3 hi)
             => p.X >= lo.X && p.X <= hi.X && p.Y >= lo.Y && p.Y <= hi.Y && p.Z >= lo.Z && p.Z <= hi.Z;
         /// <summary>mode.gd:347-349 furniture: spawn a valuable prop.</summary>
         public IProp Furniture(string pname, SpawnData d, Vec3 pos, double yawDeg = 0.0) => throw new NotImplementedException();
         /// <summary>mode.gd:513-517 everyone (peer ids with a body). RoundModeBase narrows it to the round.</summary>
         public virtual List<int> Everyone() => throw new NotImplementedException();
-        public List<int> TeamIds(int t) => throw new NotImplementedException();
-        public List<IPlayer> TeamPlayers(int t) => throw new NotImplementedException();
+        /// <summary>mode.gd:520-525 team_ids.</summary>
+        public List<int> TeamIds(int t)
+        {
+            var o = new List<int>();
+            foreach (var kv in Teams)
+                if (kv.Value == t && Game.PlayersByPeer.ContainsKey(kv.Key))
+                    o.Add(kv.Key);
+            return o;
+        }
+        /// <summary>mode.gd:651-656 team_players.</summary>
+        public List<IPlayer> TeamPlayers(int t)
+        {
+            var o = new List<IPlayer>();
+            foreach (var kv in Game.PlayersByPeer)
+                if (kv.Value != null && Teams.Get(kv.Key, -1) == t)
+                    o.Add(kv.Value);
+            return o;
+        }
         public void AddScore(int pid, double n) => ModeScoring.Bump(Scoring.Scores, pid, n);
         /// <summary>mode.gd:561-564 give_vehicle.</summary>
         public IVehicle GiveVehicle(IPlayer p, string kind, Vec3 pos, double yaw = 0.0) => throw new NotImplementedException();
@@ -189,27 +316,91 @@ namespace SmuckoDome.Game.Modes
         /// <summary>Client: the YOU ARE &lt;TEAM&gt; camera turn (Vector3.Zero = don't turn).</summary>
         public virtual Vec3 HomeDir(int team, Vec3 from) => Vec3.Zero;
         public virtual string TeamName(int t) => TeamRules.DefaultTeamName(t);
-        public SpawnData TeamSpawnData(int pid) => throw new NotImplementedException();
+        /// <summary>mode.gd:646-648 team_spawn_data: {"team": t, "hat": TEAM_COLORS[t]}.</summary>
+        public SpawnData TeamSpawnData(int pid)
+        {
+            int t = TeamOf(pid);
+            var c = Core.Teams.TeamPlanner.TeamColors[Math.Clamp(t, 0, 1)];
+            var d = new SpawnData();
+            d.Values["team"] = (long)t;
+            d.Values["hat"] = new List<object?> { (double)c.R, (double)c.G, (double)c.B, (double)c.A };
+            return d;
+        }
 
         // ------------------------------------------------------------------ voice (mode.gd:567-612)
         /// <summary>Polled 5x a second: the speaker's effect ("" = normal; default ghost when eliminated / out of lives).</summary>
-        public virtual string VoiceFx(int pid) => throw new NotImplementedException();
-        public void VoiceEffect(int pid, string fxName) => throw new NotImplementedException();
-        public void ClearVoiceEffect(int pid) => throw new NotImplementedException();
-        public double VoiceLevel(int pid) => throw new NotImplementedException();
+        /// <summary>mode.gd:570-574 voice_fx: eliminated = ghost (the modes add their own; round modes: out of the round).</summary>
+        public virtual string VoiceFx(int pid) =>
+            Game.PlayersByPeer.TryGetValue(pid, out var p) && p != null && p.Valid && p.Eliminated ? "ghost" : "";
+
+        /// <summary>mode.gd:578-581 voice_effect: this speaker sounds like fxName until cleared or the mode ends.</summary>
+        public void VoiceEffect(int pid, string fxName) => Game.Voice.SetEffect(pid, fxName);
+
+        public void ClearVoiceEffect(int pid) => Game.Voice.SetEffect(pid, "");
+
+        /// <summary>mode.gd:590-592 voice_level: RMS 0..1 (0 silent; the test tone ~0.3, speech ~0.03-0.2). Bots: 0.</summary>
+        public double VoiceLevel(int pid) => Game.Voice.Level(pid);
+
+        /// <summary>mode.gd:596-599 voice_range_boost: megaphones (0 = normal again).</summary>
+        public void VoiceRangeBoost(int pid, double metres) => Game.Voice.SetRangeBoost(pid, metres);
+
+        /// <summary>mode.gd:603-604 echo_zone: a box (Godot space) where positional voices get a room echo.</summary>
+        public void EchoZone(Vec3 center, Vec3 size, double amount = 0.6) =>
+            Game.Voice.EchoZones.Add((this, SmuckoDome.Game.Space.GdSpace.ToUnity(center), SmuckoDome.Game.Space.GdSpace.ToUnitySize(size), amount));
 
         // ------------------------------------------------------------------ unstuck (mode.gd:732-798)
-        public virtual Vec3 UnstuckPoint(IPlayer p) => throw new NotImplementedException();
+        /// <summary>mode.gd:739-744 unstuck_point: the first of 8 spawn points (from your place in the player list)
+        /// with floor under it and room for you.</summary>
+        public virtual Vec3 UnstuckPoint(IPlayer p) => SafeSpot(p, UnstuckCands(p, SpawnPoint));
+
+        /// <summary>The 8 candidates from your index in the roster ((idx + i) % 12).</summary>
+        protected List<Vec3> UnstuckCands(IPlayer p, Func<int, int, Vec3> at)
+        {
+            int idx = Math.Max(0, Game.Roster.Players.Keys().IndexOf(p.PeerId));
+            var c = new List<Vec3>();
+            for (int i = 0; i < 8; i++)
+                c.Add(at(p.PeerId, (idx + i) % 12));
+            return c;
+        }
         /// <summary>"" = allowed, else the reason shown.</summary>
         public virtual string UnstuckAllowed(IPlayer p) => "";
         public virtual void Unstuck(IPlayer p, Vec3 at) => Respawn(p, at);
         public virtual string DebugSummary(IPlayer p) => "";
-        public Vec3 SafeSpot(IPlayer p, List<Vec3> cands) => throw new NotImplementedException();
-        public Vec3? StandingSpot(IPlayer p, Vec3 c) => throw new NotImplementedException();
+        /// <summary>mode.gd:762-768 safe_spot: the first candidate with solid floor under it (above kill_y) and room for a
+        /// body, lifted to stand on that floor. None fits: the first one, unchanged.</summary>
+        public Vec3 SafeSpot(IPlayer p, List<Vec3> cands)
+        {
+            foreach (var c in cands)
+            {
+                var at = StandingSpot(p, c);
+                if (at != null)
+                    return at.Value;
+            }
+            return cands.Count > 0 ? cands[0] : SpawnCenter;
+        }
+
+        /// <summary>mode.gd:773-797 standing_spot: c moved onto the floor below it (from 1.5 m above down to 8 m below),
+        /// or null if there is no floor or a body (capsule r 0.36, h 1.6) wouldn't fit there. Loose props don't count.</summary>
+        public Vec3? StandingSpot(IPlayer p, Vec3 c)
+        {
+            var ex = new List<int>();
+            foreach (var o in Players())
+                ex.Add(o.Eid);
+            var hit = Game.Physics.Ray(c + Vec3.UnitY * 1.5f, c - Vec3.UnitY * 8.0f, 1, ex);
+            if (hit == null || hit.Value.Position.Y < KillY + 1.0 || hit.Value.Normal.Y < 0.6f)
+                return null;
+            var at = hit.Value.Position + Vec3.UnitY * 1.0f;
+            foreach (var h in Game.Physics.Capsule(at + Vec3.UnitY * 0.05f, 0.36f, 1.6f, 1, ex, 8))
+                if (!h.IsRigid)
+                    return null;   // inside a wall / static thing (loose props get pushed aside, that's fine)
+            return at;
+        }
 
         // ------------------------------------------------------------------ world buttons (mode.gd:801-844)
         /// <summary>The mode's world buttons (made on first use; create them in BuildStatic so every peer has them).</summary>
-        public IWorldButtons WorldBtns => throw new NotImplementedException();
+        /// <summary>This mode load's world buttons (GameSession makes one before BuildStatic, every peer).</summary>
+        public IWorldButtons WorldBtns => Btns ?? throw new InvalidOperationException("no world buttons before the mode loads");
+        public IWorldButtons? Btns;
         public bool ButtonHover(int pid) => throw new NotImplementedException();
         string IButtonHandler.HandlerId => "m";
         public virtual void OnButton(int pid, string bid) { }
@@ -222,6 +413,9 @@ namespace SmuckoDome.Game.Modes
         public virtual LedText? LedTextFor(string lid) => null;
         /// <summary>The actions that press a button now (default grab and use).</summary>
         public virtual Buttons ButtonActions() => Buttons.Grab | Buttons.Use;
+        /// <summary>The local camera a world-button pick uses (world_buttons.gd _pick_now: the viewport camera); a mode's
+        /// lab can put its own here.</summary>
+        public virtual (Vec3 O, Vec3 Dir)? LocalCam() => Game?.Rig is ICameraRig r ? (r.CamPosition, r.Aim()) : ((Vec3, Vec3)?)null;
     }
 
     /// <summary>mode.gd:40-41 place_plan result {"xf", "box", "ok", "why"}; Empty = no placing.</summary>

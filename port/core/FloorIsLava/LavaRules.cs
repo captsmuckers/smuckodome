@@ -159,11 +159,12 @@ namespace SmuckoDome.Core.FloorIsLava
 
         public readonly IRosterView Roster;
 
-        public LavaRules(LavaBuild tower, IRosterView roster, GodotGlobalRandom g)
+        /// <param name="scoring">the mode's own (the awards go on its results card); null = a new one (tests).</param>
+        public LavaRules(LavaBuild tower, IRosterView roster, GodotGlobalRandom g, ModeScoring? scoring = null)
         {
             Tower = tower;
             Roster = roster;
-            Scoring = new ModeScoring(roster);
+            Scoring = scoring ?? new ModeScoring(roster);
             G = g;
         }
 

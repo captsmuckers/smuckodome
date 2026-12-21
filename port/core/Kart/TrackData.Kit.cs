@@ -409,10 +409,11 @@ namespace SmuckoDome.Core.Kart
         void DefineHazards()
         {
             Erupt = new KartHazard { Id = "erupt", Period = EruptPeriod, Phase = EruptPhase, Warn = EruptWarn, On = EruptOn };
-            // the fumaroles: vents left and right of the line, one after the other
+            // the fumaroles: vents left and right of the line; the left ones and the right ones blow in turn (never two in a
+            // row at once: 11 m apart, that was a slalom no kart could make)
             var vents = new[] { On(3, 0.6, 3.0), On(4, 0.15, -3.0), On(4, 0.5, 3.0), On(4, 0.85, -3.0) };
             for (int k = 0; k < vents.Length; k++)
-                Hazards.Add(new KartHazard { Id = "geyser", A = vents[k], B = vents[k], R = 2.4, Period = 6.0, Phase = 1.5 * k, Warn = 1.4, On = 1.8 });
+                Hazards.Add(new KartHazard { Id = "geyser", A = vents[k], B = vents[k], R = 2.4, Period = 6.0, Phase = 3.0 * (k % 2), Warn = 1.4, On = 1.8 });
             // the lava fall over the west mouth: one half of the road, then the other
             for (int k = 0; k < 2; k++)
             {

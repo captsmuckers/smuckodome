@@ -69,7 +69,7 @@ cards). 5 Risks and unknowns. 6 Open questions for the owner. 7 What is already 
 method for a length-prefixed segment, e.g. `WriteArraySegmentAndSize`). Body = `INetMessage.Write(NetWriter)`
 (port/core/Net/NetTypes.cs; card L1-00c fills it). On receive the facade decodes the body **inside the callback**
 (FishNet reuses its read buffer), drops it if `SeqFilter.Accept(stream, seq)` says stale (UnreliableOrdered only),
-and calls the handler registered for Id. Envelope overhead: 2 + 1 + 2 + 2 (length) = 7 bytes.
+and calls the handler registered for Id. Envelope overhead: 2 + 1 + 2 (unpacked) + a packed body length of 1-5 = 6-10 bytes, and FishNet adds up to 10 more per broadcast (see "Verified in the editor").
 
 Sending: `ToAll / ToPeer / ToSome / ToServer` (INetFacade.cs) look up the id from the type (Register<T>), write the
 body once into a reused NetWriter, and call `ServerManager.Broadcast(conn, packet, requireAuthenticated: false,
@@ -414,8 +414,8 @@ Engine assemblies (Claude writes the skeletons; L = a local-model leaf card, 4.4
 
 ### 4.3 Build order and the assertion that proves each step
 
-Each step ends with tests that pass headless on the VM (`Unity -batchmode -runTests`, PlayMode) using `LAB_PORT`
-7800-7999. "Two-process" tests start a real dedicated server build and real client builds as processes.
+Each step ends with tests that pass headless on the VM (`Unity -batchmode -runTests`, PlayMode) on
+LAB_PORT .. LAB_PORT+19 (VM 7850-7869, PC 7800-7819; Tests/PlayMode/LabPort.cs). "Two-process" tests start a real dedicated server build and real client builds as processes.
 
 | # | Step | Proven by |
 | --- | --- | --- |
@@ -529,6 +529,151 @@ Interface changes made for phase 2: `IPredictedMover` moved to Core.Net as `IPre
 `IPrediction.ServerState` takes an `OwnStateMsg`; `SnapshotRow` / `SnapshotRules` moved to Core.Net
 (`SnapRow`, `SnapshotRules`); MessageIds 17-19 added.
 
+## Verified in the editor (PC, Unity 6000.3.30f1 + FishNet 4.7.4, 2026-12-09)
+
+These answer every **verify** above; file:line refer to the FishNet package root.
+
+- **MTU.** `TransportManager.GetMTU(byte channel)` (Runtime/Managing/Transporting/TransportManager.cs:435); Multipass
+  overload `GetMTU(int transportIndex, byte channel)` (:452). It already subtracts reserves (1 + SetMTUReserve, default 1).
+  Measured 1280 on Tugboat for both channels. Size chunks from GetMTU minus our envelope.
+- **Segment writer.** `Writer.WriteArraySegmentAndSize` (Writer.cs:551) / `Reader.ReadArraySegmentAndSize` (Reader.cs:619).
+  The length is a packed varint (WriteInt32 packs), so the envelope is not a fixed 7 bytes; WriteUInt16 also packs:
+  use the `*Unpacked` methods where a fixed width matters. ReadArraySegment returns a slice of the reader's buffer:
+  decode inside the callback. Hand-written WriteX/ReadX extensions for an IBroadcast struct are picked up by codegen.
+- **Broadcasts** (`T : struct, IBroadcast`). Server: `RegisterBroadcast<T>(Action<NetworkConnection,T,Channel>, bool
+  requireAuthentication = true)`, `Broadcast<T>(NetworkConnection, T, bool requireAuthenticated = true, Channel = Reliable)`
+  plus HashSet / NetworkObject / all-clients overloads (ServerManager.Broadcast.cs). Client: `RegisterBroadcast<T>(Action<T,Channel>)`,
+  `Broadcast<T>(T, Channel = Reliable)` (ClientManager.Broadcast.cs). With no Authenticator every connection is
+  authenticated on connect, so our Register step is the only gate.
+- **Several clients in one process: yes.** NetworkManager's private `_persistence` (NetworkManager.cs:227) defaults
+  to DestroyNewest; set it to AllowMultiple in a prefab or via SerializedObject/reflection before Awake. InstanceFinder
+  returns the first manager (warns), so tests use each manager's own references; each manager needs a
+  SpawnablePrefabs object or FishNet logs an error that fails the test. Tested: server + 2 clients on UDP 7801.
+- **Oversized unreliable packets** are split and sent on the reliable channel (TransportManager.cs:598-650);
+  client-to-server packets are capped at 20480 bytes (:75). Keep our own chunking below the MTU.
+- **R3 answered: Rigidbody interpolation works with SimulationMode.Script** in 6000.3.30f1 (probe stepping
+  physics every 4th frame: Interpolate moved the transform on 40/40 frames, one step behind). TickInterp stays for
+  network-driven bodies; local script-stepped bodies may use native interpolation. Re-check once at a real frame rate.
+- **Step 2/3 corrections (PC).** FishNet's TimeManager defaults to 30 Hz and PhysicsMode.Unity: NetNode is the one
+  place that builds FishNet and sets 60 Hz + Disabled; Boot.unity holds only AppEntry. Adding a NetworkManager from
+  code in the editor logs "SpawnablePrefabs is null" from Reset/OnValidate, which fails PlayMode tests; NetNode mutes
+  the logger for that one AddComponent. `FishNetFacade.UnreliableMtu` = GetMTU (1280) - 20 - 10 = 1250. Each
+  GameSession owns a scene with a local PhysicsScene and steps it itself (server and clients in one process must not
+  share a PhysX world); IPhysicsQuery must raycast through that PhysicsScene. Whether native interpolation runs for
+  bodies in a manually stepped local PhysicsScene is untested: TickInterp stays for network bodies.
+- **Unity tests.** The golden tests stay on .NET (`port/run_checks.sh`, System.Text.Json is not in Unity's profile).
+  Unity EditMode/PlayMode tests call port/core directly as smoke tests and run the ported labs of 4.3.
+- **Build.** Windows Mono player of Boot: 0 errors, 99 MB; exclude BurstDebugInformation_DoNotShip from zips.
+  Build Profile assets (FIRST_OPEN step 6) have no headless API: the scene list is used instead.
+- **Friction model (VM, 2026-12-10): keep PhysX patch friction + ImprovedPatchFriction, PGS, 6/1 iterations**
+  (DynamicsManager.asset unchanged). What Jolt does (JoltPhysics master, Constraints/ContactConstraintManager.cpp):
+  friction is per manifold, not per point: two tangent constraints plus one angular (twist) constraint at a friction
+  centre (the average of the manifold's points), a single budget mu x the sum of the points' normal lambdas from the
+  previous iteration, clamped as a circle; solved before non-penetration in each velocity step; warm-started; no
+  position-level friction, no anchors, no static/dynamic split. Godot overrides the combine to
+  `abs(min(f1, f2))` (modules/jolt_physics/spaces/jolt_space_3d.cpp; Jolt's default is sqrt(f1 f2)) and runs 10
+  velocity / 2 position steps, speculative distance 0.02, slop 0.02, Baumgarte 0.2. So patch friction is the
+  closer PhysX model in kind; per-point TwoDirectional is not.
+  Evidence: full suite per option, every lab vs Godot 4.7.2 in this worktree. Godot's bot sims are not repeatable
+  (lc_overtime 5.5 / 5.9 / 11.5 / 17.9 s, lc_small 23-40 s, da_hit fridge 8-14 m, elev_events lean 18-33 deg over
+  runs), so only the scripted labs separate options:
+
+  | lab (Godot) | patch+improved (kept) | TwoDirectional (+/- improved) | OneDirectional | patch, no improved | TGS | 10/2 iterations |
+  |---|---|---|---|---|---|---|
+  | bridge_cantilever min_z (3.44) | -1.63 climbs | **3.45** | -1.55 | -1.63 | 3.10 | -1.63 |
+  | carry_class over: speed / held (1.361 / held) | **1.360 / held** | 3.50 / lost grip | 1.42 / held | 3.93 / lost grip | 1.360 | 1.360 |
+  | tape box2_followed_m (7.1) | 6.5 | 5.7 | 6.5, Use rips it | 1.4, falls off | 6.2 | 6.6 |
+  | tug_tape flag_x / moved while taped (0.3 / 0.42) | -0.79 / 0.57 | -1.01 / 1.20 FAIL | -0.57 / 0.59 | -0.89 / 0.55 | not taped | -0.79 / 0.57 |
+  | bridge_1v1 / 3v3 (bots build, a team wins) | ok / ok | never build (240 s) | ok / one team never builds | ok / ok | ok / one never builds | ok / ok |
+  | other | - | lc_three FAIL | Bridge tilt 3.2, ElevBots | LcSit, MowRam, Drive | 6 Tug labs, DaHit | BumperStages * |
+  | suite | 193/194 ** | 187/194 | 189/194 | 188/194 | 187/198 | 197/198 |
+
+  Profile / Prediction / SprinklerJump / Hands numbers: no change under any option except the carry and tape rows
+  above (profile_lobby walk 4.9, sprint 7.36, t95, t_stop, t_rev identical in every run). TwoDirectional fixes only
+  the cantilever and breaks carry (the over-heavy box slips out of the hands), tape and both bridge sims: rejected.
+  10/2 iterations (Jolt's step counts) moved no scripted lab beyond 0.1 and is not adopted. (* games/bumper/game.gd:1293
+  ends bumper_stages at the post of a decided match, the Unity lab at Done, so a tie round can reach it: a lab-port
+  gap, not physics. ** the one failure was a port clash with a Godot lab.)
+  A Coulomb edge rule in PlayerBody (scratchpad experiments, not committed): dropping the push into an edge the
+  walk force can't climb, plus taking the up-slope velocity off at mu Jn / m after each step, holds the cantilever
+  (min_z 3.48) but freezes the bots in bridge_1v1/3v3 at lips Godot's bots climb (an 18 cm edge, n.y 0.52, which
+  Coulomb with mu 0.7 says no push can climb). So Jolt doesn't hold plain Coulomb at a capsule-edge contact either
+  (the capsule can roll over it; the budget uses last iteration's lambda). Matching both needs a fitted share of mu,
+  which fits two runs and nothing else. The velocity-only part alone doesn't hold: PhysX makes the ~0.2 m/s
+  up-slope slip again inside every step. The cantilever stays a known difference (BridgeLabTests notes it).
+
+- **Physics parity batch (PC, 2026-12-10): documented gaps, the tests assert what holds.** Found when Build.Prim stopped
+  giving visual-only parts a collider for the rest of their first frame (`Object.Destroy` waits for the frame's end; a
+  flattened Unity cylinder primitive's default CapsuleCollider is a 0.6-1.1 m sphere: Tug's mud patches were invisible
+  hills for a hand-ticked test's first 120 ticks). Godot gives none of these parts collision (Build.model / nocol).
+  First lead for the batch: **rope pin-joint stiffness vs Godot's PinJoint3D**.
+  - **TugTape** (tug_tape; Godot and Unity each deterministic, 4 identical Godot runs): same tape at 1.53 s, same slack
+    (haul 3.2 m), hold point, facing and leash. Unity's rope chain lies 0.1-0.2 m further -z (grip point z -1.15 vs -1.03 at
+    1.0 s, -0.78 vs -0.61 at 1.52 s; Godot's straightens back to about -0.5 under BLUE's pull), so its free tail curls under
+    BLUE's walking dummy: rolling on the round segments flings it 2.6 -> 19 m/s in 3 ticks (1.67-1.72 s), dv > 9 knocks
+    it, a knocked player drops the rope (grip gap only 1.31 m). Godot's dummy walks beside the tail (peak 11 m/s at
+    2.02 s), keeps hold (349 held frames) and the beat heaves tear the tape at 5.85 s.
+  - **Bridge3v3** (bridge_3v3, bots): without the phantom zone table (Unity's stand-in box for Godot's collision-less
+    Build.model table), BLUE places 3 of 4 pieces (RED built at 10.67 s, RED wins); Godot builds both (9.42 / 12.92 s).
+  - Also in the batch: the sofa tilt, the plank-edge climb, Siege's fort snap drift / hut recliners / toilet bucket query.
+  - **Paintball map_culdesac: CLOSED (VM, 2026-12-10), not a physics gap.** Godot traced with the same per-tick log: its
+    bots loop at a door the same way and slide along the wall at the same speed (the crisp controller's equilibrium:
+    0.35 m/s for a 0.1 stick component into the wall, 1.1 m/s for 0.3, the same in a hand model of CrispMove; Godot's
+    body is slick while walking, so no wall friction there either). The real cause: pb_bots caches the waypoint links
+    on the first bot think, and on that first tick Unity's PhysicsScene still had the new level colliders at a stale
+    pose (auto sync off; Godot places a body before it enters the tree). Unity's link table let the inside front-door
+    point (-9,0,0) link straight through the wall to the street (65, 69), so bots popped the door point and pushed
+    into the wall next to the door at a 20-25 deg angle, over and over (stuck 8.5 s). Fix: GameSession syncs
+    transforms after BuildStatic and after the load's spawns. Links then match Godot's (bar a few long ones); stuck
+    3.1 s (Godot 2.6-5.5). The test asserts Godot's < 8 again.
+  - **Neighbor Siege fort snap + toilet bucket: closed (2026-12-10, per-body cap).** EntityBase.SoftSettle caps a body's
+    Rigidbody.maxDepenetrationVelocity at 3 m/s for 1 s (a contact takes the lower cap of its two bodies): Siege's bought
+    ammo spawned into the bucket. SoftSettleIfBuried (ModeBase.Respawn, modes with SoftRespawns: Siege) caps a respawned
+    player only while it overlaps static level geometry (at most 1 s). Fort 4 pieces / hp 43.1 / hut_left 1 / 3 wrecks,
+    toilet 3.47 s / 8 -> 0 / 32.8 / land_err 2.22; the global-cap-sensitive labs below unchanged. (A respawn cap in every
+    mode moved critter_balance: big critters respawned at y 1.0 are buried too.) History:
+    Traced per tick: the toilet is bought into the bucket on top of the junk already there (Godot and Unity the same spot,
+    y 1.37); 0.45 s later PhysX shoves it out at 5.5 m/s up (a junk piece shifting under it), it lands 1.5 m off and the
+    shot leaves it. Jolt resolves overlap in its position steps (Baumgarte 0.2, 2 steps) and leaves no velocity, so
+    Godot's toilet stays. The fort is the same: the lab respawns the host 0.3 m into the ground and PhysX's lift out (up
+    to the default 10 m/s, kept as velocity) nudges it out of the 2.8 m snap radius. DynamicsManager
+    m_DefaultMaxDepenetrationVelocity 10 -> 3 gives Godot's numbers: siege_fort 4 pieces, hp 43.1, hut_left 1, 3 wrecks
+    (Godot 4 / 39.7 / 1 / 3), siege_toilet flies 3.53 s, hut 8 -> 0, tower 39.0, land_err 1.81 (Godot 3.47 / 8 -> 0 /
+    40.5 / 1.72). Not committed: as a global setting it moves the chaotic labs both ways. At 1 m/s: Big Rick Spawns (66%
+    notch never reached in 64 s; Godot's own boss_run misses it in one of two runs too), critter_match (a 14.4 s round),
+    lava_float (sofa 11.6 deg). At 3 m/s: critter_balance (skunk 82%), paintball_map_culdesac (cover_reached 0),
+    siege_load (the melon left in the bucket) and siege_ride (a tire hits the tower). Next step: cap it per body only
+    where Godot creates overlap on purpose (a respawn, a bought / spawned prop into a full bucket), or re-baseline those
+    labs once against Godot with the global cap. **Hut recliners: not a gap.** Godot's siege_hut is not repeatable: hp
+    94.4 (the PC, once), 9.0, 0.0, 0.0 (VM), hut_left 6 / 0 / 0; Unity hp 15.4, hut_left 6 is inside that spread.
+  - **TugTape: closed (VM, 2026-12-10): the rope's solver iterations.** Traced the hauler per tick in both engines
+    (Godot headless --fixed-fps 60 on LAB_PORT 7871; position, velocity, walk push, grip spring, leash, the _unwall rays
+    and, in Unity, the contact impulses). Identical to 1 mm and 0.01 m/s for 36 ticks. First divergence, tick 37
+    (0.617 s): the host walks into rope segment E5 (the neighbour of the one he holds, which has the grab's collision
+    exception): Godot loses 0.36 m/s of vz that tick, Unity 0.98 m/s (impulse 46 N s from a 4 kg segment). PhysX
+    solves an island at its bodies' highest solver count and Rope.cs gave the segments 40 / 12 (for the old tug_8v8
+    gap guard), so the chain answered like a far heavier body; the walk stalled at z -0.59, BLUE's dummy later rolled
+    onto the tail and was knocked off, and the tape never tore. With PhysX's defaults (6 / 1) ticks 37-39 match Godot
+    (vz -2.84 / -2.32 / -1.95 vs -2.79 / -2.32 / -1.96) and tug_tape passes: taped 1.53, torn 5.85, held 350 frames, gap
+    0.91, on_beat 3 (Godot 1.53 / 5.85 / 349 / 0.91 / 3). The other Tug labs move to or toward Godot (tug_even max
+    |flag| 0.06, was 0.23, Godot 0.02; tug_1v1 drift 0.02, was 0.06, Godot 0.01; tug_bots RED 2-0, rope_share 0.76, was
+    2-1 / 0.66, Godot 2-0 / 0.77; balloon thrown 7.91 m at 2.93 s, Godot 7.95 / 2.92; tug_8v8 gap 0.97, holding 16).
+    Left over (not chased): from tick 38 Godot's contact with E5 also shoves the host +x (vx 0.31 by 0.67 s, Unity 0.03:
+    the segment is Jolt's CylinderShape3D, Unity's a convex hull of the cylinder mesh), so Godot's _unwall middle ray
+    grazes RED's stump at 0.70 s and he slides round it (x drift 0.45 m, haul 2.15 m in the first second); Unity's ray
+    misses, he stays against the rope (drift 0.12 m, 1.74 m). Hence flag_x -0.77 vs 0.3 and flag_move_while_taped 0.08
+    vs 0.42 (both under the lab's 1.0).
+  - **Bridge3v3: open (a bot jam, contact dynamics).** Traced both. BLUE's third piece: bot 900 carries it to the slot's
+    stand spot (7.2, CANAL+1.3) while 904 (nothing left to fetch at first, walking to the pile) is pinned on that spot
+    between 900's plank and 902. Godot has the same jam and it clears at 8.3 s when 904 is shoved behind 900 (third
+    piece at ~8.6 s, built 12.92); in Unity 904 is pushed along x onto the spot instead and the jam holds to 20.8 s, so
+    the fourth piece never goes on in 245 s. No single physics setting found; the depenetration cap doesn't change it.
+  - **FIL sofa tilt: open (kinematic players).** Godot's 38 deg is not three people standing on one end: they fall off
+    the sides within 0.5 s and the sofa rolls onto the one standing in the lava beside it (local y -0.4, z -1.15: his
+    capsule props the side). Unity's KinematicMover players press down only while standing on it (PlayerBody.Kin, 60 kg
+    at the ground ray) and push nothing sideways, so the sofa stops at ~16 deg. Closing it needs the mover to push dynamic
+    bodies it touches (R5), not a tuning change.
+  - **Plank-edge climb (cantilever): open**, as recorded under "Friction model" above (not reworked in this batch).
 ## Owner answers (2026-12-09)
 1. **Slice game:** Sprinkler Jump is fine.
 2. **Distribution:** Steam is the target, but approval may take a month or two, so Claude decided the interim:

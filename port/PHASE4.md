@@ -7,7 +7,7 @@ sessions for the M/L cards and reviews. Every card names its GDScript source as 
 that proves it, what it needs first, a size and a machine.
 
 Contents: 0 How to use this file. 1 Shared Unity pieces still missing. 2 Mode order. 3 The modes, one section each.
-4 Not ported in phase 4. 5 Totals.
+4 Not ported in phase 4. 5 Totals. 6 The unported areas: the Yard, the casino, Tower Wars, kart, Lunch Wars (2026-12-11).
 
 ---
 
@@ -60,7 +60,7 @@ Each mode's labs are listed in its META `"labs"` and implemented inline in game.
 2. **Report-only labs** (they print numbers; lab.sh or a person judged them): record the Godot numbers once with
    P4-S-RUN-03 into `port/golden/labs/<lab>.json`, then the Unity test asserts each number within the tolerance the
    card states (default: the PHASE2 2.5 rule, physics values within 10 % until retuned, counts exact).
-Every test runs headless (`-batchmode -nographics`) on `LAB_PORT` 7800-7999. The `<id>_settings` lab of every round
+Every test runs headless (`-batchmode -nographics`) on `LAB_PORT` .. +19 (Tests/PlayMode/LabPort.cs: VM 7850-7869 by default, the PC sets LAB_PORT=7800). The `<id>_settings` lab of every round
 game is one shared parameterised test (P4-S-LAB-02).
 
 ---
@@ -169,8 +169,8 @@ Karts are phase 6.
 | --- | --- | --- | --- | --- | --- | --- |
 | P4-S-AIM-01 | scripts/aim.gd:18-31 `add_target`, :32-63 `cam_point` (camera ray through the crosshair, excludes), :145-154 `gravity_of`/`drag_of` | `Game/Camera/AimPoint.cs` (over IPhysicsQuery.Ray) | lab_hands `aim_origin` (scripts/modes/lab_hands.gd:113, :236-239) and `aim_reach` (:132, :240-...) as `HandsLabTests` cases | phase 2 | S | PC |
 | P4-S-AIM-02 | player.gd:1677-1700 `throw_velocity` (the camera branch :1690-1694 with `Aim.launch_dir`), :1701-1717 `crosshair`, :1718-1749 `throw_landing`, :1780-1805 `throw_at` | PlayerBody.Hands.cs (replaces the TODO at Hands.cs:719) | lab_hands `bug_lob` (:128, :634-...) and `shot_aim` (:132) as HandsLabTests cases | P4-S-AIM-01 | S | PC |
-| P4-S-AIM-03 | player.gd:2041-2093 `_send_hand`, `_c_hand` (gm, mash, ho, arc = [p0, v0, landing, c], ghost = [xf, box, ok, why]; every 3rd tick, unreliable ordered ch 1) | `Game/Entities/HandStateMsg.cs` + send/receive in PlayerBody | PlayMode: holding and charging sends `arc`; tapping to keep sends `ghost`; a released hold sends one "off" | P4-S-AIM-02 | S | PC |
-| P4-S-AIM-04 | scripts/entities/hand_fx.gd:24-156 (`_ready`, `flash`, `show_hand`, `_process`: arc dots, landing ring, ghost box green/red + the why word, MASH) | `Game/Entities/HandFx.cs` (client only) | PlayMode: the dots lie on the curve `Aim.HeightAt` within 1 cm; the ghost box takes the plan's size; screenshot for the owner | P4-S-AIM-03 | S | PC |
+| P4-S-AIM-03 **DONE** (PC rig c2: HandMsg (MessageIds.Hand 19) + PlayerBody.HandFx.cs SendHand (every 3rd tick while holding / held, one off; humans only; the plan's Box for the ghost); HandNetTests) | player.gd:2041-2093 `_send_hand`, `_c_hand` (gm, mash, ho, arc = [p0, v0, landing, c], ghost = [xf, box, ok, why]; every 3rd tick, unreliable ordered ch 1) | `Game/Entities/HandStateMsg.cs` + send/receive in PlayerBody | PlayMode: holding and charging sends `arc`; tapping to keep sends `ghost`; a released hold sends one "off" | P4-S-AIM-02 | S | PC |
+| P4-S-AIM-04 **DONE** (PC rig c2: Game/Entities/HandFx.cs: ghost green / striped red + footprint, 18 arc dots on the flight curve, the landing ring; the bonk flash for the host's own body (a remote client's needs _c_feedback); the why word / MASH wait for 3D text) | scripts/entities/hand_fx.gd:24-156 (`_ready`, `flash`, `show_hand`, `_process`: arc dots, landing ring, ghost box green/red + the why word, MASH) | `Game/Entities/HandFx.cs` (client only) | PlayMode: the dots lie on the curve `Aim.HeightAt` within 1 cm; the ghost box takes the plan's size; screenshot for the owner | P4-S-AIM-03 | S | PC |
 | P4-S-AIM-05 | scripts/ui/crosshair.gd:20-110 | `Game/UI/Crosshair.cs` (UI Toolkit) | screenshot + PlayMode: the crosshair follows `PlayerBody.Crosshair` (the `_xh` point) | P4-S-AIM-01, P4-S-UI-00 | S | PC |
 
 ### 1.8 HUD, results and pre-match panels (UI Toolkit, S-UI)
@@ -185,10 +185,17 @@ Phase 2 builds the slice's subset (HUD lines/timer, the FFA results card, ready-
 | P4-S-UI-03 | hud.gd:188-326 prompt + key chips (`set_prompt`, `fill_chips`, `_chip_text`, `_key_cap`, `cap_of`, `drive_chips`, `fill_prompt`, `refresh_hint`), :534-579 `key_of`, `_pair_tokens`, `drive_text`, `_fill`; scripts/controls.gd:198-238 `describe`/`text_for` | pure: `Core/Players/PromptText.cs` (token fill `{grab}` -> key name per device); UI: `Game/UI/PromptChips.cs` | VM: golden area `prompt_text` (exporter in the card: prompt strings x keyboard/pad); PC: screenshot | P4-S-UI-01 | S + S | VM, PC |
 | P4-S-UI-04 | hud.gd:899-981 `_refresh_players`, `_process` (player list, voice/host tags, timers) | Hud.cs | PlayMode: joins/leaves update the list within 1 s | P4-S-UI-01 | S | PC |
 | P4-S-UI-05 | hud.gd:580-717 `_build_intro`, `_show_intro`, `_show_mode_card`, `show_how_to_play` (cards from Core/Modes/Intros.cs) | `Game/UI/IntroCard.cs` | PlayMode: the card text equals `Intros` for 3 mode ids | P4-S-UI-01 | S | PC |
-| P4-S-UI-06 | hud.gd:327-533 pause menu + look picker (`_build_pause`, `_set_paused`, `practice_vote_on`, `blocking`, `close_vote`, `_build_picker`...`_picker_tick`) | `Game/UI/PauseMenu.cs`, `Game/UI/LookPicker.cs` | PlayMode: Esc opens and blocks input (`blocking()`), unstuck button sends the request | P4-S-UI-00, P4-S-FW-04 | M | PC |
+| P4-S-UI-06 | hud.gd:327-533 pause menu + look picker (`_build_pause`, `_set_paused`, `practice_vote_on`, `blocking`, `close_vote`, `_build_picker`...`_picker_tick`) | `Game/UI/PauseMenu.cs`, `Game/UI/LookPicker.cs` | PlayMode: Esc opens and blocks input (`blocking()`), unstuck button sends the request | P4-S-UI-00, P4-S-FW-04 | M | PC | **DONE (PC, pause half)**: Game/UI/PauseMenu.cs = _build_pause / _set_paused (PauseModel: Resume, How to play, Settings, Start match / vote / agree and Back to settings in practice, Back to the yard / vote / agree outside the yard, Leave server = AppEntry.Leave: the session and node closed, the boot scene again at the server list); Esc / Start = the bound "menu"; the IMGUI Menu() only without a UI root. Not yet: Unstuck, Report a bug, the voice mutes, the look picker, pad focus navigation. SettingsTests.PauseEntries.
+| P4-S-UI-06b | scripts/ui/settings.gd (Video / Audio / Controls / Profile / Credits pages), scripts/controls.gd (the rebindable map, scheme, describe, text_for), scripts/video.gd (DEFAULTS, apply), scripts/ui/credits.gd (music part) | `Game/Input/Bindings.cs` (controls.gd: defaults with Input System paths, "controls.<action>.kb/.pad" + "controls.scheme" in PlayerPrefs; GameControls rebuilds on Changed; PromptText / key_of / the LW key chips read it), `Game/UI/UserSettings.cs` (video.gd + [controls] camera prefs; ScreenFx feeds LunchFeel.FxScale and drunk vision), `Game/UI/SettingsScreen.cs` (drawn controls: no theme stylesheet) | SettingsTests (bindings, a rebound key really fires on a virtual keyboard, listening rules, option / check / volume rows, profile code, credits places, pause entries); PC graphics renders of every page | P4-S-UI-00, P4-S-AUD-04 | M | PC **DONE (PC)**. Not ported: the Voice page (no voice yet). (The sound / model CREDITS files: P4-S-UI-06g; pad focus: 06c.) FOV is not a Godot setting. |
+| P4-S-UI-06c | controls.gd:83-105 _menu_pad (A = ui_accept, B = ui_cancel, D-pad / stick = focus), Control focus neighbours; the grab_focus starts: hud.gd:371 / :428 (Resume), settings.gd:93 / :388-393 (the tab, the rebound button), prematch_hud.gd:604 / :1296-1308 (READY, LB / RB tabs), vote_menu.gd:126 / :536-555 / :586-589 (FOCUS_NONE chips, LB / RB filters, my vote), shop.gd:66 / :217 + hud.gd:1011-1013 (FOCUS_NONE tabs, the lit item, LB / RB, B closes), hud.gd:984 / :1024 (B closes the vote menu / pause menu) | `Game/UI/PadNav.cs` (Pick = Control::_window_find_focus_neighbor, the focus ring = theme.gd focus box, Submit = a NavigationSubmitEvent), ClientUi NavScope / NavTick | PadNavTests (neighbour rule, candidates, pause on a pad, Settings keeps the place, menus start and step, pad read); PC renders | P4-S-UI-06, 06b | M | PC **DONE (PC)**. The results card has no buttons (Godot neither: Tab / Back shows the details). ClientUi's NavTick glue is not unit-tested (UiRoot can't be built in a test): VM live check wanted. |
+| P4-S-UI-06d | hud.gd:445-530 the mirror booth look picker (_build_picker ... _picker_tick), :1013 (use / menu / cancel close it), menu.gd:228 + hud.gd:492-495 ([net] look kept), main.gd:67 (--look=) / :331 (set_look after register), net.gd:294 (the host starts with its own) | the mirror = `App/Yard/Mirror.cs` + ShopPanel (YARD-17); now `Mirror.FaceCamera` (your character turns to face the close-up, your screen only; back on close), `UserSettings.Look`, `Roster.LocalLook` (sent after register; the host's own entry), AppEntry `MyLook()`; "use" closes the mirror | LookPickerTests (kept / unknown, faces the camera, a client's look reaches the server and everyone); PC render mirror_face.png | YARD-17 | S | PC **DONE (PC)**. Opening stays the owner's world-button click (no floor pad / "press Use" hint). menu.gd's main-menu look card (the 3D preview with ‹ ›, "Surprise me") is not ported: the server screen has no look row yet. |
+| P4-S-UI-06e | scripts/bugs.gd (536: categories, client_context, send_report, request_unstuck, the server's checks, server_view, to_line, deliver / forward, _unstuck, free_player), scripts/ui/bug_report.gd (238), scripts/bug_log.gd (117), hud.gd:1046-1093 (_add_bug_buttons, open_bug_report, bug_toast), mode.gd:739-744 + round_mode.gd:718-723 (the default unstuck points) | Core `Bugs/BugRules.cs` (pure), `Game/Bugs/BugsNet.cs` (messages 70-73, GameSession.Bugs), `Game/Bugs/BugLog.cs`, `Game/UI/BugReportWindow.cs`, PauseModel Unstuck + Report a bug, UiRoot.Toast, ClientUi (F8 = the bound bug_report, Esc / B close), ModeBase / RoundModeBase.UnstuckPoint | BugsTests (rules, a client's report over the net and its refusals, unstuck on the host and from a client + the auto report + cooldown + note, forwarding to a manager on loopback + the 4 s fallback, the window, the default unstuck points); PC renders | P4-S-UI-06 | M | PC **DONE (PC)**. Local files only: the server's data folder (Unity persistent data; tests a temp folder) or the room manager on 127.0.0.1; no webhook or web request (Godot's has none either). Not yet: the 7 modes' own unstuck overrides (Bumper, Deadline, Sprinkler Jump, Fuse Box, Lawn Chairs, Patio Panic point, Yard Sale: next patch); the casino's "Casino: <table>" where-line (YardWhere hook, App to fill); ping_ms is 0 (no RTT on the client yet). |
+| P4-S-UI-06f | games/{bumper 1886-1897, deadline 9241-9256, sprinkler_jump 789-802, fuse_box 1626-1635, lawn_chairs 1831-1848, patio_panic 1084-1095, yard_sale 1322-1324}/game.gd unstuck_point / unstuck_allowed | the modes' UnstuckPoint / UnstuckAllowed (Deadline, Sprinkler Jump, Fuse Box call their Core UnstuckAllowed; Patio Panic's UnstuckAllowed was already there) | UnstuckModesTests (each game on a host body: the spot and the refusals) | P4-S-UI-06e | S | PC **DONE (PC)**. Every ported mode with a Godot unstuck override now has it (the rest use the mode / round default, as Godot). |
+| P4-S-UI-06g | scripts/ui/credits.gd:7-8 FILES, :19-21 LICENCE_TEXT, :39-53 other_lines, :59-81 cc_by_models, :85-94 _lines, :129-142 (MODELS (CC BY), SOUNDS AND MODELS) | Core `Credits/CreditsText.cs`; Editor/AssetSync copies the 5 CREDITS.txt to Resources/Credits/<name>.txt (git-ignored External/); SettingsScreen credits page | golden port/golden/credits (tools/port_export/credits.gd: other_lines, cc_by_models, licence_text over the real files) + CreditsTextTests.Branches (the branches the real files don't reach); PlayMode CreditsPageTests | P4-S-UI-06b | S | PC **DONE (PC)**. The Credits page now has every part credits.gd has. |
+| P4-S-UI-06h | scripts/ui/theme.gd:69-77 (VScrollBar: grabber ink 35 % / 55 % hover / 70 % pressed, radius 6; track ink 8 %, 4 px margins; no arrows) | Resources/UI/Theme.uss: the ScrollView / Scroller / slider classes only (UiRoot keeps no Unity theme: the default one would add its margins to every button and label); SettingsScreen, BugReportWindow: vertical bars Auto; ShopPanel, VoteMenu: no sideways bar | ScrollBarTests (a list that overflows: 14 px bar, no arrows, grabber shorter than the track at ink 35 %, follows the view; one that fits: no bar); PC renders | P4-S-UI-00 | S | PC **DONE (PC)**. |
 | P4-S-UI-07 | scripts/ui/team_banner.gd:27-117 (YOU ARE <TEAM> + camera turn via `home_dir`) | `Game/UI/TeamBanner.cs` | PlayMode: a team mode shows the banner once per match | P4-S-UI-00 | S | PC |
 | P4-S-UI-08 | scripts/feel/hitmarker.gd:32-248 (`window_for`, `predict`, `confirm`, `cancel_pending`, `hurt`, `pulse`, `_draw`) | `Game/UI/HitMarker.cs` (pure timing `window_for` -> Core/Feel if needed) | PlayMode: predict then confirm shows one marker; a cancel shows none | P4-S-UI-00 | S | PC |
-| P4-S-UI-09 | scripts/ui/results_card.gd:154-209 `_build_teams`, :657-681 `TeamBanner`, :400-424 `ordinal`/`tip_for`/`tip_award`, the coop / rounds / early variants in :54-108 `show_data` | `Game/UI/ResultsCard.Teams.cs` (partial of the step-11 class) | scripts/results_lab.gd `_stage` :74-143 + `_verify` :162-280 for `results_card_teams`, `results_card_16`, `results_card_coop`, `results_card_rounds`, `results_card_early` | phase 2 step 11 | M | PC |
+| P4-S-UI-09 **DONE** (PC, with the whole of results_card.gd: Game/UI/ResultsCardView.cs; portraits: Game/UI/Portrait.cs) | scripts/ui/results_card.gd:154-209 `_build_teams`, :657-681 `TeamBanner`, :400-424 `ordinal`/`tip_for`/`tip_award`, the coop / rounds / early variants in :54-108 `show_data` | `Game/UI/ResultsCard.Teams.cs` (partial of the step-11 class) | scripts/results_lab.gd `_stage` :74-143 + `_verify` :162-280 for `results_card_teams`, `results_card_16`, `results_card_coop`, `results_card_rounds`, `results_card_early` | phase 2 step 11 | M | PC |
 | P4-S-UI-10 | scripts/ui/prematch_hud.gd:1015-1168 settings tab (`_show_settings`, `_make_row`, `_row_input`, `step_row`, `_show_set_tags`) | `Game/UI/PrematchSettings.cs` | prematch_settings_lab.gd (`prematch_settings_sync`, `_reject`, `_remember`, `_fit`) | phase 2 step 10, P4-S-FW-07 | M (split at :1087) | PC |
 | P4-S-UI-11 | prematch_hud.gd:950-1014 `controls_rows` (static, pure) + `_show_controls` | `Core/Players/ControlsRows.cs` + PrematchHud controls tab | VM: golden area `controls_rows`; PC: screenshot | P4-S-UI-03 | S + S | VM, PC |
 | P4-S-UI-12 | prematch_hud.gd:733-736 `map_tab`, the map pick UI; scripts/map_vote.gd is in Core (L1-30) | PrematchHud map tab | map_vote_lab.gd scenarios `prematch_map_keys/_host/_random/_default/_6v6/_net/_kart/_nopreview` | P4-S-UI-10 | S | PC |
@@ -205,12 +212,12 @@ Core already has `Core/Net/VoiceCodec.cs`. Messages travel on channel 2, unrelia
 
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-S-VOICE-01 | scripts/voice.gd:458-518 `_body`, `_team`, `relay_targets`, `relay` (PHASE2 card L2-11) | `Core/Net/VoiceRelay.cs` | VM: golden area `voice_relay` (exporter in the card: relay_targets over fixed positions, teams, eliminated, mode echo zones) | - | S | VM |
-| P4-S-VOICE-02 | scripts/mic.gd:16-81; voice.gd:306-438 (`can_capture`, `apply_prefs`, `voice_mode`, `is_muted`, `is_talking`, `_typing`, `_process` capture, `_wobble`, `_gate`, `_frame`) | `Game/Voice/VoiceCapture.cs` (UnityEngine.Microphone, 20 ms frames into VoiceCodec) | PlayMode with a fake mic clip: a 1 kHz tone gives frames, silence below the gate gives none | P4-S-VOICE-01 | M | PC |
-| P4-S-VOICE-03 | voice.gd:439-457 `_s_frame`, :519-561 `_c_frame`, `_place`, :708-762 class `Out` (jitter buffer) | `Game/Voice/VoicePlayback.cs` (one positional AudioSource per speaker, streaming clip) + `VoiceFrameMsg` | scripts/chat_lab.gd `_voice_relay` :240-309 and `_voice_judge` :321-369 as a two-client test | P4-S-VOICE-02 | M | PC |
-| P4-S-VOICE-04 | voice.gd:95-279 prefs and buses (`pref`, `set_pref`, `voice_bus`, `fx_bus_name`, `fx_bus`, `_pitch`, `_chorus`, `echo_bus`, `echo_zone`), :562-675 effects (`set_effect`, `clear_effect`, `set_range_boost`, `level`, `_check_mode`, `_fx_poll`, `_send_fx`, `_c_fx`, `fx_enabled`, `bus_of`, `_route`); mode.gd:573-622 | `Assets/SmuckoDome/Audio/Voice.mixer` (groups per effect, made in the editor) + `Game/Voice/VoiceFx.cs`; ModeBase voice bodies | chat_lab.gd `_voice_fx` :384-506, `_voice_level` :507-588, `_voice_ron` :589-647 | P4-S-VOICE-03 | M | PC |
-| P4-S-VOICE-05 | voice.gd:676-707 `_bob_tick` (talking head bob) | PlayerBody visual | PlayMode: a talking peer's head bobs, a silent one does not | P4-S-VOICE-03 | S | PC |
-| P4-S-VOICE-06 | scripts/ui/voice_hud.gd (127), voice_players.gd (177), voice_settings.gd (118) | `Game/UI/VoiceHud.cs`, `VoicePlayers.cs`, `VoiceSettings.cs` (one card each) | screenshot; VoiceSettings: the prefs round-trip | P4-S-VOICE-04, P4-S-UI-00 | S x3 | PC |
+| P4-S-VOICE-01 | scripts/voice.gd:458-518 `_body`, `_team`, `relay_targets`, `relay` (PHASE2 card L2-11) | `Core/Net/VoiceRelay.cs` | VM: golden area `voice_relay` (exporter in the card: relay_targets over fixed positions, teams, eliminated, mode echo zones) | - | S | VM | **DONE (PC)**: Core/Net/VoiceRules.cs (RelayTargets, Smooth / LevelNow, Gain, FxTable, OpenMic, VoiceInRate, WobblePitch, Bob*, VoicePlayout); golden voice_relay (tools/port_export/voice_relay.gd: relay_targets on Godot's voice node with a stub game, + codec level / rms); _fx_poll needs a running tree, so VoiceRulesTests check it from the code.
+| P4-S-VOICE-02 | scripts/mic.gd:16-81; voice.gd:306-438 (`can_capture`, `apply_prefs`, `voice_mode`, `is_muted`, `is_talking`, `_typing`, `_process` capture, `_wobble`, `_gate`, `_frame`) | `Game/Voice/VoiceCapture.cs` (UnityEngine.Microphone, 20 ms frames into VoiceCodec) | PlayMode with a fake mic clip: a 1 kHz tone gives frames, silence below the gate gives none | P4-S-VOICE-01 | M | PC | **DONE (PC)**: Game/Voice/VoiceCapture.cs (IVoiceCapture: MicCapture on UnityEngine.Microphone + VoiceCodec.Resampler, ToneCapture for --voice-test-tone, QueueCapture = the fake mic for tests), VoiceNet.ClientTick (40 ms frames, the gate: ptt / open / off, typing, focus), --voice-mode=, never --bot / --mute / --lab / --screenshot.
+| P4-S-VOICE-03 | voice.gd:439-457 `_s_frame`, :519-561 `_c_frame`, `_place`, :708-762 class `Out` (jitter buffer) | `Game/Voice/VoicePlayback.cs` (one positional AudioSource per speaker, streaming clip) + `VoiceFrameMsg` | scripts/chat_lab.gd `_voice_relay` :240-309 and `_voice_judge` :321-369 as a two-client test | P4-S-VOICE-02 | M | PC | **DONE (PC)**: Game/Voice/VoiceNet.cs (VoiceFrameMsg 55 unreliable ordered, VoiceRelayMsg 56, the 40 fps cap, relay, OnRelay, Place) + VoiceSpeaker.cs (a streaming 16 kHz clip per speaker reading VoicePlayout; flat -1.5 dB or 3D faded by hand).
+| P4-S-VOICE-04 | voice.gd:95-279 prefs and buses (`pref`, `set_pref`, `voice_bus`, `fx_bus_name`, `fx_bus`, `_pitch`, `_chorus`, `echo_bus`, `echo_zone`), :562-675 effects (`set_effect`, `clear_effect`, `set_range_boost`, `level`, `_check_mode`, `_fx_poll`, `_send_fx`, `_c_fx`, `fx_enabled`, `bus_of`, `_route`); mode.gd:573-622 | `Assets/SmuckoDome/Audio/Voice.mixer` (groups per effect, made in the editor) + `Game/Voice/VoiceFx.cs`; ModeBase voice bodies | chat_lab.gd `_voice_fx` :384-506, `_voice_level` :507-588, `_voice_ron` :589-647 | P4-S-VOICE-03 | M | PC | **DONE (PC)**: prefs ("voice.*" in UserSettings), effects as filter components on the speaker (no runtime mixer groups in Unity; zapped's phaser -> chorus; pitch via AudioSource.pitch), VoiceFxMsg 57, SetEffect / SetRangeBoost / Level / the mode check, echo zones (a reverb on positional voices inside the box; owned by their mode); ModeBase.VoiceFx (eliminated = ghost) / VoiceEffect / ClearVoiceEffect / VoiceLevel / VoiceRangeBoost / EchoZone. Fixed while there: LobbyMode / FloorIsLava now fall back to the base VoiceFx (Godot super), Critter Court no longer does (Godot returns ""). Wired: Big Rick and the casino stage boosts, Deadline _voice_tick (DlEngineSeams.VoiceTick), Nap and Prop Hunt read VoiceLevel, Fuse Box's garage and the stage echo. Not: the bar's shout at Earl (BarTable left it out).
+| P4-S-VOICE-05 | voice.gd:676-707 `_bob_tick` (talking head bob) | PlayerBody visual | PlayMode: a talking peer's head bobs, a silent one does not | P4-S-VOICE-03 | S | PC | **DONE (PC)**: VoiceNet.BobTick (the rig holder's height; VoiceRules.BobEnvelope / BobOffset).
+| P4-S-VOICE-06 | scripts/ui/voice_hud.gd (127), voice_players.gd (177), voice_settings.gd (118) | `Game/UI/VoiceHud.cs`, `VoicePlayers.cs`, `VoiceSettings.cs` (one card each) | screenshot; VoiceSettings: the prefs round-trip | P4-S-VOICE-04, P4-S-UI-00 | S x3 | PC | **DONE (PC)**: Game/UI/VoiceHud.cs (ON AIR (+TEAM), talkers), PauseMenu PLAYERS beside the card (join order, HOST, (you), [bot], Mute / Muted; no Kick: the kick system isn't ported), Settings > Voice (rebuilt on show). VoiceUiTests; PC renders.
 
 ### 1.10 Audio and music (S-AUD)
 
@@ -253,12 +260,34 @@ the owner playing): docs/designs/game_feel_guide.md rules apply.
 
 | Id | Source | Target | Test | Deps | Size | Machine |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4-S-CLIMB-01 | player.gd:1056-1131 `_parkour_step`, `_air_ledge`, `_parkour_off`; :1132-1144 `_set_slick` | `Game/Entities/KinematicMover.Parkour.cs` (on the predicted mover) | games/floor_is_lava/pk_lab.gd checks; `profile_floor_is_lava` (profile_lab.gd) | phase 2 step 7 | M | PC |
-| P4-S-CLIMB-02 | player.gd:1145-1256 `_ledge`, `_fits`, `_start_mantle`, `_mantle_tick` | KinematicMover.Mantle.cs | pk_lab.gd mantle cases | P4-S-CLIMB-01 | M | PC |
-| P4-S-CLIMB-03 | player.gd:1257-1389 `_climb_find`, `_climb_n`, `_climb_tick`, `_top_out` (Core/Feel/ClimbTable.cs has the table) | KinematicMover.Climb.cs | FIL `lava_climb`, `lava_climb_16` | P4-S-CLIMB-02 | M | PC |
-| P4-S-CLIMB-04 | scripts/entities/climb_pose.gd (409), hand_fx.gd climb parts | `Game/Entities/ClimbPose.cs` (visual IK) | screenshot | P4-S-CLIMB-03 | M | PC |
-| P4-S-SHOOT-01 | scripts/feel/local_shot.gd (159), scripts/feel/recoil.gd (87); Core/Feel/WeaponFeel.cs exists | `Game/Feel/LocalShot.cs`, `Game/Feel/Recoil.cs` | `paintball_gunfeel` lab baseline; feel guide tier-1 checks | phase 2 | M | PC |
-| P4-S-SHOOT-02 | scripts/modes/paintball/guns.gd:97-123 `capsule_hit` (engine geometry), the shooter row of player.gd movement (`profile_paintball`) | `Game/Feel/HitTest.cs` | `hitbox_paintball_*` labs (scripts/hitbox_audit.gd) | P4-S-SHOOT-01 | M | PC |
+| P4-S-CLIMB-01 **DONE** (Unity, VM 2026-12-10: KinematicMover.cs + KinematicMover.Parkour.cs: the whole platformer step and _parkour_step / _air_ledge / _parkour_off on the predicted mover, state in PlayerMoveState; lava_moves / lava_jump_feel within 0.02 of Godot) | player.gd:1056-1131 `_parkour_step`, `_air_ledge`, `_parkour_off`; :1132-1144 `_set_slick` | `Game/Entities/KinematicMover.Parkour.cs` (on the predicted mover) | games/floor_is_lava/pk_lab.gd checks; `profile_floor_is_lava` (profile_lab.gd) | phase 2 step 7 | M | PC |
+| P4-S-CLIMB-02 **DONE** (in KinematicMover.Parkour.cs: _ledge / _fits / _start_mantle / _mantle_tick; lava_pk_feel mantle numbers) | player.gd:1145-1256 `_ledge`, `_fits`, `_start_mantle`, `_mantle_tick` | KinematicMover.Mantle.cs | pk_lab.gd mantle cases | P4-S-CLIMB-01 | M | PC |
+| P4-S-CLIMB-03 **DONE** (in KinematicMover.Parkour.cs + Game/Entities/ClimbVolume.cs, Unity layer 8 Climb; lava_climb passes) | player.gd:1257-1389 `_climb_find`, `_climb_n`, `_climb_tick`, `_top_out` (Core/Feel/ClimbTable.cs has the table) | KinematicMover.Climb.cs | FIL `lava_climb`, `lava_climb_16` | P4-S-CLIMB-02 | M | PC |
+| P4-S-CLIMB-04 **DONE on the rig** (PC rig c1: Game/Entities/RigIk.cs puts ClimbPoseSolver's targets on the Kenney rig's bones after the animation, influence-blended; ClimbPose uses the rig's own skeleton space, placeholder limbs only with no rig; CharacterRigTests.ClimbIkOnRealBones + the wall_0.00 reach check) | scripts/entities/climb_pose.gd (409), hand_fx.gd climb parts | `Game/Entities/ClimbPose.cs` (visual IK) | screenshot | P4-S-CLIMB-03 | M | PC |
+| P4-S-SHOOT-01 **DONE** (Unity, VM 2026-12-10: Game/Feel/LocalShot.cs, Recoil.cs, Hitmarker.cs, GunPredict.cs, RttTracker.cs; ShootKitTests 7/7; Deadline's gunfeel lab uses them. API: section 1.14b) | scripts/feel/local_shot.gd (159), scripts/feel/recoil.gd (87); Core/Feel/WeaponFeel.cs exists | `Game/Feel/LocalShot.cs`, `Game/Feel/Recoil.cs` | `paintball_gunfeel` lab baseline; feel guide tier-1 checks | phase 2 | M | PC |
+| P4-S-SHOOT-02 **DONE** (geometry + rewind: Game/Feel/ShotGeom.cs (capsule_hit, ray vs sphere / cylinder, seeded wobble), LagRewind.cs (body history + rewind_for, crowd view lag); ShootKitTests. The shooter movement row was already in KinematicMover (crisp rows). The hitbox_paintball_* labs stay with the Paintball cards) | scripts/modes/paintball/guns.gd:97-123 `capsule_hit` (engine geometry), the shooter row of player.gd movement (`profile_paintball`) | `Game/Feel/ShotGeom.cs`, `Game/Feel/LagRewind.cs` | `hitbox_paintball_*` labs (scripts/hitbox_audit.gd) | P4-S-SHOOT-01 | M | PC |
+
+### 1.14b The S-SHOOT API (SmuckoDome.Game.Feel; for Paintball, Neighbor Siege, Deadline)
+
+Everything is Godot space (System.Numerics, metres, pitch in degrees, yaw in radians), headless-safe, and has no mode
+knowledge. The server decides every hit; the client only predicts what it shows. Pattern: Deadline
+(`Modes/Deadline/DeadlineMode.Shoot.cs` server, `DeadlineMode.GunLocal.cs` client).
+
+| Piece | Side | What it gives | Calls |
+| --- | --- | --- | --- |
+| `RttTracker` | both | each peer's round trip (s), measured by the game (FishNet has none per connection; Godot read ENet's). Messages `ShotPingMsg` / `ShotPongMsg` (MessageIds.ShotPing 41 / ShotPong 42) | `Attach(net)` in Configure on every peer; `ServerTick()` every server tick; `Of(pid)` (server: 0 for the host and bots); `Mine` (client); `LabRtt[pid] = s` pins a lab's value; `Dispose()` in OnDestroy |
+| `LagRewind` | server | bodies' position history (guns.gd hist_push / hist_at, 30 samples) and how far back a shooter saw | `Record(id, now, pos, up, crouch)` every tick; `At(id, now - LagRewind.RewindFor(rttMs))` -> `HistPose` (Pos, Up, Crouch); `Forget(id)`; `ViewLag(rttS, sendHz, histT, hostLocal)` for a data crowd sent at sendHz (Deadline: with Core `ZHistory.Seen`) |
+| `ShotGeom` | both | the hit maths | `CapsuleHit(a, b, pos, up, crouch, bigHead, shape)` -> `BodyHit?` (T 0..1, P, Head); `CapsuleShape` (paintball's numbers by default); `RaySphere`, `RayCyl`, `SegmentSphere`, `ClosestPointsSegments`; `Wobble(aim, spreadRad, WeaponFeel.ShotRng(pid, shotN, ray))`: the same seeded deviation on the shooter's client and the server |
+| `GunPredict` | client | the gun's timers run locally (cooldown, magazine, staged reload, ADS blend, sprint / raise, input buffer, rounds in flight) | per physics tick: `Edges(bits, dt, [(bit, "fire"), ...])`, `AdsStep`, `SprintStep`, `BloomStep`, `ReloadStep` (true when the magazine goes in: `MagIn(full)`), `Want/Take(action)`, `Ready(blocked)`, `TakeShot(cd, rounds, bloomAdd, bloomMax)`, `StartReload / StopReload`; on a state packet `Reconcile(srvMag, srvRes, rtt)` (rounds still in flight kept) |
+| `LocalShot` | client | my own shot's sounds and tracer objects on the frame of the press, cut when the server refuses | `Begin()` per shot, `Sound(ev, vol, pitch)`, `Track(go, what, life)`, `End()`; `Refuse(serverN, inFlightS)` cuts shots past the server's count; `Tick()` each frame; `Tally`, `Stats` for labs; `SoundSink` (S-AUD hooks real audio here) |
+| `Recoil` | client | the camera kick from `WeaponFeel` patterns, its recovery, the hit nudge, pad aim slowdown | `Shot(rig, table, wname, now, scale)` (scale `Lerp(1, WeaponFeel.AdsRecoil, ads)`), `Tick(rig, dt, now)` every frame, `Nudge(rig, mePos, from)`, `AimSlowdown(...)` |
+| `Hitmarker` | client | predicted / confirmed / given-up markers, kill / head sounds, hurt arcs | `Predict(Hitmarker.WindowFor(rtt))` when my own ray hits, `Confirm(kind)` on the server's mark (1 hit, 2 kill, 3 head kill, 4 head), `CancelPending()` on a refusal, `Tick()`, `Hurt(from)`, `Pulse()`, `Draw()` from OnGUI (placeholder look), `Stats` |
+
+Server rule of thumb (Deadline 2209-2340, Paintball 869-940): a person's shot is the camera ray (`InputFrame.CamOrigin` +
+`Aim`, trusted only near the body: `PlayerBody.HasCam`), wobbled by the shot's seeded roll, tested against targets rewound
+by that shooter's round trip, then the gun's own line from the muzzle stops it at a wall right at the muzzle. The shooter's
+own client never gets its echo (skip that peer); tell it the real count when the trigger comes up (Deadline `_c_refuse` /
+`_c_fired`), so `LocalShot.Refuse` can cut what never fired.
 
 ---
 
@@ -723,6 +752,17 @@ Risks: Jolt-tuned leash/yank numbers (LEASH_K 5000, GRIP 4000, LEG_DAMP 840) wil
 is the guard. Heave/use are server-side edges of b&4 / b&8 (485-494) and must use the press counters, or taps
 get lost.
 
+**TUG-03..05, 07..11 + S-ROPE-01/02 done (VM, 2026-12-10; Unity TugLabTests 10/10, ModeSettingsLabTests.TugSettings).**
+Judgement calls: the leash/yank numbers stay the Jolt ones; instead PhysX needed `Rope.Project` (velocity-level,
+momentum-conserving projection of each pin to SEG_LEN + `TugOfWarMode.RopeStretch` 0.05 m, taped segments held at
+their tape pose), without which PGS let the 3v3 rope stretch to 6 m gaps (PhysX's own joint projection dragged the
+chain sideways; position-level projection pushed segments into holders and the depenetration knocked them). The
+tape is mode-local (`Rope.Tape`: a FixedJoint to the frozen stump); GameSession.Tape (S-TAPE-01) is still not
+ported. Splat props (P4-S-PROP-02, splat half) went into PropBody; the mud's "slippery" meta is a
+`World.SlipperyGround` component read through `RayHit.Slippery`. Tug has no filler of its own, so the generic
+bots.gd filler (FILL_TO 4, peers 800+) lives in TugOfWarMode.Bots.cs. Not done: TUG-06 (the client beat bar,
+_track_beat; PromptFor is ported, from the synced grip flags), banners, models, fx/sounds/music, S-SMOKE.
+
 ---
 
 ### Duct Tape Bridge (`scripts/modes/tape_bridge.gd`, 1506 lines, base mode.gd) - code TB
@@ -785,6 +825,17 @@ plus UI impact_heavy/boom/jingle/click (563-566) and music `The_Builder.ogg`. No
 Risks: the "nobody can jump the drain" guarantee depends on the player jump arc vs OPEN_MAX_V 3.5 (26-27, 774-779).
 bridge_rules guards it. The cantilever snap model lives in game.gd `_check_tape` (1025-1065, S-TAPE), not here.
 
+**TB-02..12 + S-TAPE-01/02 done (VM, 2026-12-10; Unity BridgeLabTests 12/12 incl. BridgeNet, TapeLabTests 2/2,
+ModeSettingsLabTests.BridgeSettings).** S-TAPE is `Game/World/TapeSystem.cs` (GameSession.TapeSys; Tape/Untape/
+TapedTogether forward to it, `CheckTape` runs after the mode's tick) with use-held tape in PlayerBody.Hands; Tug's
+`Rope.Tape` can move onto it later. PhysX needed no projection for planks (both ends on frozen anchors; solver
+iterations raised on taped bodies). Judgement calls: results_text and the slot helpers live in the mode (TB-01's Core
+half not done); GameSession has no `_check_falls`, so the mode checks kill_y itself; prop spawn data is kept as
+`PropBody.Data` (span/sock reach clients). Differences from Godot: 5 tapes instead of 4 in bridge/bridge_idle (Jolt's
+same-frame query misses the adjoining plank), Unity's host steps onto the planks (Godot's stops at the bank edge).
+Not done: S-TAPE-03 (Godot draws no strip: only the "tape" fx, and fx are stubs), the client wall sounds, models,
+Build.Paint, music, safe_spot in unstuck, S-SMOKE; the ghost (ClientFrame) waits for a client mode-frame hook.
+
 ---
 
 ### Fire Wars (`scripts/modes/firefighters.gd`, 1695 lines, base mode.gd) - code FF
@@ -845,6 +896,21 @@ and the water stream shader become S-FX placeholders (particles + a line). Sound
 Risks: the hose is switched to kinematic with collision layer/mask 0 while held (655-662). The spray push forces
 (2600/1600 N, 775/787), tether (900/1800 N, 700/707) and kickback (120 N, 722) are Jolt-tuned. Crate hover input
 masking (`world_buttons.gd:398-404`) belongs to S-BTN.
+
+**FF-02..11 done (VM, 2026-12-10; Unity FireLabTests 11/11 incl. FireNet, ModeSettingsLabTests.FireSettings).** Files:
+`Modes/Firefighters/FirefightersMode{,.Hoses,.Client,.Bots,.Labs}.cs` on Core FireRules (unchanged). The hose is not a
+held S-TOOL (firefighters.gd never grabs it: Use takes it, the mode poses it kinematic with its colliders off), so
+PlayerBody/OnTool were not needed. spray_points (S-PROP-06) is `FirefightersMode.SprayPoints` (mode-local); the cat's
+ai "hop" runs in the mode (prop AI is not ported). Shared change: `ModeBase.PropsPassBarriers` (new, off by default,
+FF on): props ignore player-only barriers (`PropBody`: Rigidbody.excludeLayers = Barrier), as Godot's do (mask 1);
+global it moves Bumper's bumper_stages, so it is opt-in until each mode is checked. The labs yield one frame after the
+load (Build's look-only colliders go at the frame's end; the first molotov hit the fence's paint).
+Judgement calls: results_text and _team_size_at_start live in the mode (FF-01's Core half not done);
+the molotov lab's sound tally is the mode's own (the sound system is a stub). Unity vs Godot: hose/hose_up 3.68 s
+(both), molotov lit 1.2 s / out 1.86 s (both), fire_wall and fire_cat identical; the round labs differ in detail
+(bots, real-time-free but physics-dependent). Not done: S-FX-02 (placeholders: an orange sphere per fire prop, a line
+for the stream), models (cat lady, firetruck hull, crate, bushes), Build.Paint / FenceLine, sounds and music, the
+hose hiss, status labels, the shared labs team_id_fire / bots_fire / bots_off_fire / hitbox_fit_fire.
 
 ---
 
@@ -1830,21 +1896,21 @@ the lava shader (`_lava_mat` 1456) becomes an emissive scrolling material. `game
 | P4-FIL-12 **DONE** | game.gd 164-219 KINDS/RAFT/FURN tables, 1598-1680 (which piece where), 1612-1636, 1957-2069 force maths (returns forces), 2659-2668 `lava_amb_db` | port/core/FloorIsLava/LavaFurniture.cs | `FloorIsLava.LavaFurnitureTests` (lava_rules: furniture) | FIL-09 | S | VM |
 | P4-FIL-13 **DONE** | game.gd 2811-2863, 3117-3202 (plan, waits, gaps, nav grid/dir) | port/core/FloorIsLava/LavaBots.cs | `FloorIsLava.LavaBotsATests` (lava_bots: nav, plan) | FIL-03, FIL-07 | S | VM |
 | P4-FIL-14 **DONE** | game.gd 2864-3116 `bot_input` | port/core/FloorIsLava/LavaBots.Input.cs | `FloorIsLava.LavaBotsBTests` (lava_bots: sessions; global rand via GodotGlobalRandom seeded) | FIL-13, FIL-10 | S | VM |
-| P4-FIL-15 | META 62-92, `_init` 319, cam 344-371, `build_static` 372-441, seed 442-457, `_build_layout` engine half 458-526; plays LavaBuild ops into colliders (climb layer + metas) and primitive meshes | Modes/FloorIsLava/FloorIsLavaMode.cs, LavaBuilder.cs | PlayMode `FloorIsLavaLabTests.BuiltHash` (built_hash of seed 0 / 3 seeds == golden) | FIL-07, S-FW, S-BLD, S-CLIMB | M | PC |
-| P4-FIL-16 | server wiring: 1509-1514, 1579-1611, 1637-1680, 1681-1699, 1788-1793, 1957-2069 (apply forces), 2289-2351 (drag, splash prop, on_splat) | Modes/FloorIsLava/FloorIsLavaMode.Server.cs | PlayMode lava_float, lava_touch (FIL-20) | FIL-09..12, FIL-15, S-PROP, S-FX, S-AUD | M | PC |
-| P4-FIL-17 | client: 1456-1466, 2574-2658, 2669-2810 (state message, lava plane, lids swing, vis/light/pants/eyes/bubbles, ambience) | Modes/FloorIsLava/FloorIsLavaMode.Client.cs, Net/LavaStateMsg.cs | PlayMode lava_sfx (FIL-23) | FIL-16, S-NET, S-AUD, S-FX | M | PC |
-| P4-FIL-18 | decor.gd 1-1529 -> one coloured box per procgen record (+ `_dress` 630-689 for classic floors); real decor waits for the art pass | Modes/FloorIsLava/LavaDecor.cs | PlayMode `FloorIsLavaLabTests.DecorNoColliders` (decor adds no colliders: built_hash unchanged) | FIL-15 | S | PC |
+| P4-FIL-15 **DONE** (FloorIsLavaMode.cs, LavaBuilder.cs; FloorIsLavaLabTests.BuiltHash) | META 62-92, `_init` 319, cam 344-371, `build_static` 372-441, seed 442-457, `_build_layout` engine half 458-526; plays LavaBuild ops into colliders (climb layer + metas) and primitive meshes | Modes/FloorIsLava/FloorIsLavaMode.cs, LavaBuilder.cs | PlayMode `FloorIsLavaLabTests.BuiltHash` (built_hash of seed 0 / 3 seeds == golden) | FIL-07, S-FW, S-BLD, S-CLIMB | M | PC |
+| P4-FIL-16 **DONE** (FloorIsLavaMode.Server.cs: mirrors + call drain) | server wiring: 1509-1514, 1579-1611, 1637-1680, 1681-1699, 1788-1793, 1957-2069 (apply forces), 2289-2351 (drag, splash prop, on_splat) | Modes/FloorIsLava/FloorIsLavaMode.Server.cs | PlayMode lava_float, lava_touch (FIL-20) | FIL-09..12, FIL-15, S-PROP, S-FX, S-AUD | M | PC |
+| P4-FIL-17 **DONE, looks partial** (FloorIsLavaMode.Client.cs: LavaStateMsg 701, lids, lava plane; sounds tallied (LavaSfxMsg 703, Heard / SfxSent, fil_hatch per lid) and the ambience level in FloorIsLavaMode.Sfx.cs, VM 2026-12-10; spill / pants / eyes / bubbles TODO-L2, audio itself S-AUD) | client: 1456-1466, 2574-2658, 2669-2810 (state message, lava plane, lids swing, vis/light/pants/eyes/bubbles, ambience) | Modes/FloorIsLava/FloorIsLavaMode.Client.cs, Net/LavaStateMsg.cs | PlayMode lava_sfx (FIL-23) | FIL-16, S-NET, S-AUD, S-FX | M | PC |
+| P4-FIL-18 **DONE** (LavaDecor.cs: boxes per record, no colliders) | decor.gd 1-1529 -> one coloured box per procgen record (+ `_dress` 630-689 for classic floors); real decor waits for the art pass | Modes/FloorIsLava/LavaDecor.cs | PlayMode `FloorIsLavaLabTests.DecorNoColliders` (decor adds no colliders: built_hash unchanged) | FIL-15 | S | PC |
 | P4-FIL-19 **DONE** (exporter `tools/port_export/lava_critters.gd`, golden `port/golden/lava_critters`: plan 81 incl. the en_lab digest, sized 48, scale 5, near 5, cells 60 with a fake physics world; `LavaCritters.cs` ported: Plan + digest + Sized pass; Scale / Near / Cells wait on FIL-04..07 (their towers come from LavaBuild)) | enemies.gd 122-164, 559-652 (plan, room scale, sizes, near route, floor cells) | port/core/FloorIsLava/LavaCritters.cs (+ exporter area `lava_critters`, Claude, same card) | `FloorIsLava.LavaCrittersTests` (plan for 60 seeds x OFF/SOME/LOTS = en_lab digest 204) | FIL-07 | M | VM |
-| P4-FIL-19b | enemies.gd 165-558, 653-1086 (state machine, ground/fly moves with rays, send/_c_en, models/anim) | Modes/FloorIsLava/LavaCritters.cs, Net/LavaCritterMsg.cs | PlayMode lava_en_* (FIL-27/28) | FIL-19, FIL-16, S-NET | L: split at 653 (sim 165-558 / moves+net+look 653-1086), 2 x M | PC |
-| P4-FIL-20 | labs lava_float, lava_touch, lava_unstuck (3223-3384, 3842-3861) | Tests/PlayMode/FloorIsLavaLabTests.cs | ports those 3 asserts | FIL-16 | S | PC |
-| P4-FIL-21 | labs lava_routes, lava_procgen (3442-3567, 4553-4736) | FloorIsLavaLabTests.cs | ports them | FIL-14, FIL-16, S-CLIMB | M | PC |
-| P4-FIL-22 | labs lava_climb, lava_climb_16 (1522-1525, 4876-4906, `_climb_stats` 4737) | FloorIsLavaLabTests.cs | the climb gates | FIL-21 | S | PC |
-| P4-FIL-23 | labs lava_sfx, lava_sfx_net, lava_cam (4410-4552, 3755-3841) | FloorIsLavaLabTests.cs | ports them | FIL-17, S-SMOKE | S | PC |
-| P4-FIL-24 | lab lava_seed_net (4812-4875) + floor_is_lava_settings | FloorIsLavaLabTests.cs | peers + late joiner agree; S-LAB-SETTINGS | FIL-15, S-SMOKE, S-LAB-SETTINGS | S | PC |
-| P4-FIL-25 | labs lava_moves, lava_jump_feel, lava_jump_net (3873-3898, 3945-4410) | FloorIsLavaLabTests.cs | move numbers / hop heights / net release | S-CLIMB, FIL-15 | M | PC |
-| P4-FIL-26 | labs lava_pk_feel, lava_pk_net, lava_pk_reach (pk_lab.gd 1-643, reach_lab.gd 1-421) | FloorIsLavaLabTests.cs | climb feel, client = server, reach >= reach.gd best() | S-CLIMB, FIL-15 | L: split pk_lab (M) / reach_lab (M) | PC |
-| P4-FIL-27 | labs lava_en_plan, lava_en_spots, lava_en_off (en_lab.gd 215-358, 461-498) | FloorIsLavaLabTests.cs | ports them | FIL-19b | S | PC |
-| P4-FIL-28 | labs lava_en_net, lava_en_clean, lava_climb_en (en_lab.gd 364-460, 499-569) | FloorIsLavaLabTests.cs | ports them | FIL-19b, FIL-22, S-SMOKE | S | PC |
+| P4-FIL-19b **DONE** (VM 2026-12-10: Modes/FloorIsLava/LavaEnemies.cs: the state machine, ground / fly moves on the session's rays, the 11-byte packet (LavaCritterMsg 704), the clients' table + placeholder bodies; wiring FloorIsLavaMode.Enemies.cs; models / clips are art) | enemies.gd 165-558, 653-1086 (state machine, ground/fly moves with rays, send/_c_en, models/anim) | Modes/FloorIsLava/LavaCritters.cs, Net/LavaCritterMsg.cs | PlayMode lava_en_* (FIL-27/28) | FIL-19, FIL-16, S-NET | L: split at 653 (sim 165-558 / moves+net+look 653-1086), 2 x M | PC |
+| P4-FIL-20 **DONE** (LavaFloat, LavaTouch, LavaUnstuck) | labs lava_float, lava_touch, lava_unstuck (3223-3384, 3842-3861) | Tests/PlayMode/FloorIsLavaLabTests.cs | ports those 3 asserts | FIL-16 | S | PC |
+| P4-FIL-21 **DONE** (lava_routes 22/22; lava_procgen: FloorIsLavaMode.Sweep.cs, tower 323777 22/22 = Godot. Found: Core LavaProcgen.Generate differs from procgen.gd on 11 of the 40 sweep seeds' floor attempts: Core L1-23b follow-up) | labs lava_routes, lava_procgen (3442-3567, 4553-4736) | FloorIsLavaLabTests.cs | ports them | FIL-14, FIL-16, S-CLIMB | M | PC |
+| P4-FIL-22 **DONE** (LavaClimb, LavaClimb16: median 7 = Godot) | labs lava_climb, lava_climb_16 (1522-1525, 4876-4906, `_climb_stats` 4737) | FloorIsLavaLabTests.cs | the climb gates | FIL-21 | S | PC |
+| P4-FIL-23 **DONE** (LavaSfx, LavaSfxNet, LavaCam (+ shared ModeBase.CamRoom / CameraRig room clamp): = Godot) | labs lava_sfx, lava_sfx_net, lava_cam (4410-4552, 3755-3841) | FloorIsLavaLabTests.cs | ports them | FIL-17, S-SMOKE | S | PC |
+| P4-FIL-24 **DONE** (FloorIsLavaNetTests.LavaSeedNet, FloorIsLavaLabTests.FloorIsLavaSettings) | lab lava_seed_net (4812-4875) + floor_is_lava_settings | FloorIsLavaLabTests.cs | peers + late joiner agree; S-LAB-SETTINGS | FIL-15, S-SMOKE, S-LAB-SETTINGS | S | PC |
+| P4-FIL-25 **DONE** (LavaMoves, LavaJumpFeel, FloorIsLavaNetTests.LavaJumpNet) | labs lava_moves, lava_jump_feel, lava_jump_net (3873-3898, 3945-4410) | FloorIsLavaLabTests.cs | move numbers / hop heights / net release | S-CLIMB, FIL-15 | M | PC |
+| P4-FIL-26 **DONE** (LavaPkFeel, LavaPkReach, FloorIsLavaNetTests.LavaPkNet) | labs lava_pk_feel, lava_pk_net, lava_pk_reach (pk_lab.gd 1-643, reach_lab.gd 1-421) | FloorIsLavaLabTests.cs | climb feel, client = server, reach >= reach.gd best() | S-CLIMB, FIL-15 | L: split pk_lab (M) / reach_lab (M) | PC |
+| P4-FIL-27 **DONE** (FloorIsLavaMode.EnLab.cs; LavaEnOff, LavaEnSpots, FloorIsLavaNetTests.LavaEnPlan: = Godot) | labs lava_en_plan, lava_en_spots, lava_en_off (en_lab.gd 215-358, 461-498) | FloorIsLavaLabTests.cs | ports them | FIL-19b | S | PC |
+| P4-FIL-28 **DONE** (LavaEnClean, LavaClimbEn, FloorIsLavaNetTests.LavaEnNet: knock 2.59 m vs Godot 4.42 m (kinematic body, friction slide)) | labs lava_en_net, lava_en_clean, lava_climb_en (en_lab.gd 364-460, 499-569) | FloorIsLavaLabTests.cs | ports them | FIL-19b, FIL-22, S-SMOKE | S | PC |
 | P4-FIL-29 | two-process smoke `--mode=floor_is_lava` (2 clients, generated tower) | S-SMOKE runner | smoke passes | all above | S | PC |
 Notes: FIL-04/05/06 sit at about 250 lines each and are pure transcription; if the local model stalls, split them at a
 floor boundary. Risk: the builders mix looks and colliders (`show` flags, `Net.dedicated` returns). The op list must keep
@@ -1893,7 +1959,7 @@ data (spawn/deck points, nav nodes) has to be dumped by the exporter from each m
 | pb_bots.gd 17-235, 347-373, 411-445 | `think`, `_go`, `_los` (ray 351), `_toward`, `_hover`, `_heckle` | PC PB-18 |
 | pb_ui.gd 1-497 | HUD canvas: crosshair, hitmarker, hurt, numbers, health, ammo, top, feed, board | PC PB-19 (S-UI-MODE) |
 | pb_map.gd, maps/pb_kit.gd, maps/{backyard,culdesac,park,site,mall}.gd | code-built levels | PC PB-10, PB-11 |
-| pb_grip.gd 1-95 | marker grip IK | S-SHOOT / phase-3 IK (INVENTORY C) |
+| pb_grip.gd 1-95 **DONE** (PC rig c3: Modes/Paintball/PbGrip.cs on the rig's bones via RigIk.IkWorld; BIG HEAD scales the Head bone; PaintballMode.TickGuns drives both; CharacterRigTests.PbGripOnRealBones) | marker grip IK | S-SHOOT / phase-3 IK (INVENTORY C) |
 
 **Shared pieces used:** S-SHOOT (marker shots, lag comp, local shot, recoil), S-FW (teams, players, unstuck), S-BTN (bucket
 hold, LED), S-BLD (maps), S-PROP (balloons, crates, hedges), S-FX (poof/splash/boom), S-AUD (pnt_* events), S-UI-MODE
@@ -2186,40 +2252,40 @@ it hooks the S-FW input order.
 | P4-DL-29 **done** (Claude; new area `deadline_botinput` (tools/port_export/deadline_botinput.gd), DeadlineBots.Input.cs, DeadlineBotInputTests 80/80 with halo's helpers; BotInput returns DlBotInput {M, A, B} or null) | 6948-7198 | DeadlineBots.Wants.cs (BotInput stub) | engine labs (shift 57, buttons 58); no golden (button presses and rays) | 21, Bots/Bots.cs | S | VM |
 | P4-DL-30 **done** (Claude; DeadlineBotTests.Helpers PASS with 31 + halo's helpers) | 7202-7341, 7382-7416 | DeadlineBots.Wants.cs | DeadlineBotTests.Helpers (`deadline_bots`, with 31) | 29 | S | VM |
 | P4-DL-31 **done** (Claude; with 30; + ClearLine; TrainDir / BotGoals field types fixed) | 7420-7607 (minus _bot_press / _bot_press_ok: engine), 7690-7704 | DeadlineBots.Goals.cs | DeadlineBotTests.Helpers (`deadline_bots`, with 30) | 30 | S | VM |
-| P4-DL-32 | game.gd ranges of card 32 + IDeadlineHost impl | Modes/Deadline/DeadlineMode.cs | DeadlineLabTests.Boots (S-SMOKE --mode=deadline) | 01-31, S-FW, S-PROP, S-UI-PRE | M | PC |
-| P4-DL-33 | floor.gd:416-500, 504-563, 582-694 | Modes/Deadline/FloorBuild.cs | DeadlineLabTests.Path (card 55) | 32, S-BLD | S | PC |
-| P4-DL-34 | floor.gd:695-860 | FloorBuild.Dressing.cs | visual check + 55 | 33 | S | PC |
+| P4-DL-32 **DONE** (Unity, VM 2026-12-10: DeadlineMode.cs + .Host.cs (IDeadlineHost over PlayerBody views, write-back of Knocked / ButtonMask / FaceAim / SpeedMod) + .Seams.cs (DlEngineSeams + DlCrowdHooks: CrowdBoss) + .Results.cs; DeadlineLabTests.Boots: dedicated server + a real client) | game.gd ranges of card 32 + IDeadlineHost impl | Modes/Deadline/DeadlineMode.cs | DeadlineLabTests.Boots (S-SMOKE --mode=deadline) | 01-31, S-FW, S-PROP, S-UI-PRE | M | PC |
+| P4-DL-33 **DONE** (placeholder: FloorBuild.cs, the Godot colliders as boxes) | floor.gd:416-500, 504-563, 582-694 | Modes/Deadline/FloorBuild.cs | DeadlineLabTests.Path (card 55) | 32, S-BLD | S | PC |
+| P4-DL-34 partial (FloorBuild.cs: furniture colliders only; the dressing is art, tabled) | floor.gd:695-860 | FloorBuild.Dressing.cs | visual check + 55 | 33 | S | PC |
 | P4-DL-35 | gunlook.gd:1-135, game.gd:6170-6236 | GunLook.cs, DeadlineMode.Hands.cs | gunfeel (65) | Paintball pb_grip | S | PC |
-| P4-DL-36 | game.gd ranges of card 36 | DeadlineMode.Buttons.cs | Buttons lab (58) | 26, S-BTN | S | PC |
-| P4-DL-37 | crowd.gd:528-752 (visual half, lab_track, ambience, anim) | Modes/Deadline/Crowd.cs | Scale lab (54) | 14, S-AUD | S | PC |
-| P4-DL-38 | crowd.gd:753-968 | Crowd.Visual.cs | Scale lab (54) | 37, S-FX | S | PC |
-| P4-DL-39 | game.gd:1554-1576, 1683-1722, 1834-1994 | DeadlineMode.Shoot.cs | cod (59) headshot part | 23, S-SHOOT | M | PC |
-| P4-DL-40 | 2137-2159, 2209-2335, 2368-2440 | DeadlineMode.CamShot.cs | human_lag (64) | 39 | M | PC |
-| P4-DL-41 | 6256-6470 | DeadlineMode.GunLocal.cs | gunfeel (65) | 39, S-SHOOT | M | PC |
-| P4-DL-42 | 6473-6775 (+ DlRefuse/Fired/Hurt msgs) | DeadlineMode.GunPredict.cs | gunfeel (65) | 41, S-NET | M | PC |
-| P4-DL-43 | 4254-4259, 4367-4450, 4632-4664, 4807-4829 (+ other Dl* message classes) | DeadlineMode.Net.cs, DeadlineMessages.cs | Seed net (62) | 07, S-NET | S | PC |
-| P4-DL-44 | 4671-4804, 4834-4907 | DeadlineMode.Client.cs | spectate (61) | 43 | S | PC |
+| P4-DL-36 **DONE** (DeadlineMode.Buttons.cs + the take volumes (_taker / take_box on the shared IWorldButtons ITakeVolumes), VM 2026-12-10; DeadlineFlowLabTests.Buttons, DeadlineRulesLabTests.TakeVolumes) | game.gd ranges of card 36 | DeadlineMode.Buttons.cs | Buttons lab (58) | 26, S-BTN | S | PC |
+| P4-DL-37 **DONE** (placeholder: DeadlineMode.Client.cs ClCrowd: decode + lerp + capsule bodies) | crowd.gd:528-752 (visual half, lab_track, ambience, anim) | Modes/Deadline/Crowd.cs | Scale lab (54) | 14, S-AUD | S | PC |
+| P4-DL-38 partial (capsule + head sphere; the clip table / anims are art) | crowd.gd:753-968 | Crowd.Visual.cs | Scale lab (54) | 37, S-FX | S | PC |
+| P4-DL-39 **DONE** (DeadlineMode.Shoot.cs on S-SHOOT) | game.gd:1554-1576, 1683-1722, 1834-1994 | DeadlineMode.Shoot.cs | cod (59) headshot part | 23, S-SHOOT | M | PC |
+| P4-DL-40 **DONE** (DeadlineMode.Shoot.cs: cam_state, cam_shot, shot_blast, laser, shred, fax; DeadlineNetLabTests.HumanLag) | 2137-2159, 2209-2335, 2368-2440 | DeadlineMode.CamShot.cs | human_lag (64) | 39 | M | PC |
+| P4-DL-41 **DONE** (DeadlineMode.GunLocal.cs on GunPredict / LocalShot / Recoil / Hitmarker) | 6256-6470 | DeadlineMode.GunLocal.cs | gunfeel (65) | 39, S-SHOOT | M | PC |
+| P4-DL-42 **DONE** (GunLocal.cs: reconcile, refuse / fired / hurt; DeadlineNetLabTests.GunFeel) | 6473-6775 (+ DlRefuse/Fired/Hurt msgs) | DeadlineMode.GunPredict.cs | gunfeel (65) | 41, S-NET | M | PC |
+| P4-DL-43 **DONE** (DeadlineMessages.cs ids 621-641 + DeadlineMode.Net.cs) | 4254-4259, 4367-4450, 4632-4664, 4807-4829 (+ other Dl* message classes) | DeadlineMode.Net.cs, DeadlineMessages.cs | Seed net (62) | 07, S-NET | S | PC |
+| P4-DL-44 partial (Client.cs: state mirror, doors, boards, tracers; lights / perk wear / down marks are art) | 4671-4804, 4834-4907 | DeadlineMode.Client.cs | spectate (61) | 43 | S | PC |
 | P4-DL-45 | 4915-5061 | DeadlineMode.BoxVis.cs | box (56) | 43 | S | PC |
 | P4-DL-46 | 5067-5300 | DeadlineMode.FxVis.cs | egg/trap (56) | 43, S-FX | S | PC |
 | P4-DL-47 | 5315-5554 | DeadlineMode.Windows.cs | elevator (57), buttons hold FIX (58) | 43 | S | PC |
-| P4-DL-48 | 5559-5775 | DeadlineMode.Hud.cs | pad (60) | 28, S-UI-HUD | S | PC |
+| P4-DL-48 partial (Client.cs IMGUI corners; prompt_for **done**: DeadlineMode.Prompt.cs, DeadlineRulesLabTests.Prompts) | 5559-5775 | DeadlineMode.Hud.cs | pad (60) | 28, S-UI-HUD | S | PC |
 | P4-DL-49 | 5792-6016 | DeadlineMode.Overlay.cs | pad (60) | S-UI-MODE, S-AIM | S | PC |
-| P4-DL-50 | 6019-6166, 6241-6253, 6779-6831 | DeadlineMode.Frame.cs | spectate (61) | 49 | S | PC |
-| P4-DL-51 | 7344-7379, 7592-7594, 7621-7687, 7735-7738 | DeadlineMode.Bots.cs | shift (57) | 31 | S | PC |
-| P4-DL-52 | minimap.gd:1-118, 166-319 | Modes/Deadline/Minimap.cs | minimap (61) | 09 | S | PC |
-| P4-DL-53 | minimap.gd:358-476 | Minimap.Draw.cs | minimap (61) | 52 | S | PC |
-| P4-DL-54 | labs down + scale (+ dispatch 7741-7848) | Tests/PlayMode/DeadlineLabTests.cs | ports 8485-8601, 8606-8689 | 32-38 | S | PC |
-| P4-DL-55 | lab path | same | 7898-7985 | 33, 37 | S | PC |
-| P4-DL-56 | labs box + trap + egg | same | 7990-8187 | 45, 46 | S | PC |
-| P4-DL-57 | labs shift + elevator | same | 8241-8319, 10113-10175 | 47, 51 | S | PC |
-| P4-DL-58 | lab buttons | same | 8338-8469 | 36 | S | PC |
-| P4-DL-59 | lab cod | same | 8860-9235 | 39-42 | M | PC |
+| P4-DL-50 partial (_watch_tick: DeadlineMode.Watch.cs + shared CameraRig.WatchPeer; the rest of _process is looks) | 6019-6166, 6241-6253, 6779-6831 | DeadlineMode.Frame.cs | spectate (61) | 49 | S | PC |
+| P4-DL-51 **DONE** (fill squad, unwedge, bot press / spot / aim in .Seams.cs + DeadlineMode.cs; the heckle pie pile not yet) | 7344-7379, 7592-7594, 7621-7687, 7735-7738 | DeadlineMode.Bots.cs | shift (57) | 31 | S | PC |
+| P4-DL-52 **DONE** (VM 2026-12-10: Modes/Deadline/Minimap.cs data half on Core MinimapPlan) | minimap.gd:1-118, 166-319 | Modes/Deadline/Minimap.cs | minimap (61) | 09 | S | PC |
+| P4-DL-53 **DONE** (Minimap.cs Draw: IMGUI placeholder radar; M cycles) | minimap.gd:358-476 | Minimap.Draw.cs | minimap (61) | 52 | S | PC |
+| P4-DL-54 **DONE** (scale: DeadlineFlowLabTests.Scale; down: DeadlineRulesLabTests.Down, crawl distance diverges: Unity 0.39 m vs Godot 0.84 m, gated at 0.3) | labs down + scale (+ dispatch 7741-7848) | Tests/PlayMode/DeadlineLabTests.cs | ports 8485-8601, 8606-8689 | 32-38 | S | PC |
+| P4-DL-55 **DONE** (DeadlineRulesLabTests.Path: 22 tests, = Godot) | lab path | same | 7898-7985 | 33, 37 | S | PC |
+| P4-DL-56 **DONE** for the rules (DeadlineRulesLabTests.Box / .Trap / .Egg, = Godot; the visuals of 45/46 are art) | labs box + trap + egg | same | 7990-8187 | 45, 46 | S | PC |
+| P4-DL-57 **DONE** (DeadlineFlowLabTests.Shift, .Elevator) | labs shift + elevator | same | 8241-8319, 10113-10175 | 47, 51 | S | PC |
+| P4-DL-58 **DONE** (DeadlineFlowLabTests.Buttons, buys + placement over IWorldButtons.Keys: 93 buttons = Godot) | lab buttons | same | 8338-8469 | 36 | S | PC |
+| P4-DL-59 **DONE** (DeadlineRulesLabTests.Cod, = Godot; the audio-variant check waits for S-AUD) | lab cod | same | 8860-9235 | 39-42 | M | PC |
 | P4-DL-60 | lab pad | same | 9269-9562 | 48, 49 | M | PC |
-| P4-DL-61 | labs spectate + minimap | same | 10053-10106; minimap.gd 477-594 | 44, 50, 53 | S | PC |
+| P4-DL-61 **DONE** (DeadlineRulesLabTests.Spectate, .Minimap: = Godot) | labs spectate + minimap | same | 10053-10106; minimap.gd 477-594 | 44, 50, 53 | S | PC |
 | P4-DL-62 | labs box_start + perk_shuffle + perk_fixed (net halves) | same | 9667-9812 | 43, 10, S-SMOKE | M | PC |
-| P4-DL-63 | lab human | same | 9815-9988, 10205-10304, 10374-10550 | 40, S-SMOKE | M | PC |
-| P4-DL-64 | lab human_lag | same | 10159-10202, 10311-10371 | 63 | M | PC |
-| P4-DL-65 | lab gunfeel | same (+ test-only messages) | gunfeel_lab.gd:1-449 | 41, 42 | M | PC |
+| P4-DL-63 partial (aim0 / aim2 in DeadlineNetLabTests.HumanLag; the machine-clicking steps of deadline_human not ported) | lab human | same | 9815-9988, 10205-10304, 10374-10550 | 40, S-SMOKE | M | PC |
+| P4-DL-64 **DONE** (DeadlineNetLabTests.HumanLag) | lab human_lag | same | 10159-10202, 10311-10371 | 63 | M | PC |
+| P4-DL-65 **DONE** (DeadlineNetLabTests.GunFeel: 11/11 steps, matches Godot) | lab gunfeel | same (+ test-only messages) | gunfeel_lab.gd:1-449 | 41, 42 | M | PC |
 
 Notes / risks: (1) Card 01 is the real design step: one `IDeadlineHost` and plain-state records so every exporter can record host calls in order; do it before any golden. (2) Global `randf` order matters in box rolls, kinds, drops and the crowd: exporters must seed the global generator per session and C# must draw in the same order (GodotGlobalRandom). (3) Shooting (39-42) depends on S-SHOOT's lag rewind and local-shot contract being stable; gunfeel and human_lag are the acceptance gates. (4) Five card rows bundle several ranges for one area (05, 16, 18, 26, 36); each stays at or under ~280 source lines. (5) The seven dl_* sounds referenced with no file are bugs in the source; alias them at import.
 
@@ -2232,9 +2298,9 @@ Notes / risks: (1) Card 01 is the real design step: one `IDeadlineHost` and plai
 | games/duck_duck_goose, games/hose_down, games/ready_or_not, scripts/modes/hot_tub_rally.gd, scripts/modes/moving_day.gd | parked (scripts/modes/lobby.gd:703 PARKED; INVENTORY excludes them) | only if the owner un-parks one; then it gets a section here in the same shape |
 | games/blackjack/game.gd, games/poker/game.gd (standalone modes) | out of the vote list since the tables moved to the casino (lobby.gd:699-703). Their rules are in Core (Blackjack/BlackjackRules.cs, Poker/Cards.cs + CardsPots.cs) and the casino tables use them | phase 5 (casino) |
 | scripts/modes/bomb_squad.gd, scripts/modes/cart_derby.gd | not in the vote list (`--mode` only; INVENTORY "owner question") | ask the owner; drop if nobody misses them |
-| scripts/modes/lunch_wars.gd (+ lunch_feel, lunch_heroes, lunch_items, lunch_ui), line_tower_wars.gd, team_line_tower_wars.gd (+ ltw_hud, ltw_race_card, ltw_sfx), kart_race.gd (+ scripts/modes/kart/*) | phase 6 large modes; each needs a split map like Deadline's (INVENTORY "Files over 2,500 lines") | after wave 5; a Claude session writes their split maps in this file's format (Deadline's section is the model) |
-| The casino (scripts/lobby/casino*, 30 tables) | phase 5: table rules are in Core (L1-39), the area and fairness are Claude's | after wave 2 (it needs props, world buttons, chairs as vehicles, the HUD) |
-| Yard pieces beyond the slice (scripts/lobby/toys.gd, courts.gd, throws.gd, titles.gd, yard.gd, the shop and the mirror) | the hub, not a game mode | with phase 5, or as soon as S-PROP and S-AIM land (toys and throws reuse them) |
+| scripts/modes/lunch_wars.gd (+ lunch_feel, lunch_heroes, lunch_items, lunch_ui), line_tower_wars.gd, team_line_tower_wars.gd (+ ltw_hud, ltw_race_card, ltw_sfx), kart_race.gd (+ scripts/modes/kart/*) | phase 6 large modes; each needs a split map like Deadline's (INVENTORY "Files over 2,500 lines") | split maps and cards: section 6.3-6.5 (2026-12-11) |
+| The casino (scripts/lobby/casino*, 30 tables) | phase 5: table rules are in Core (L1-39), the area and fairness are Claude's | cards: section 6.2 (2026-12-11) |
+| Yard pieces beyond the slice (scripts/lobby/toys.gd, courts.gd, throws.gd, titles.gd, yard.gd, the shop and the mirror) | the hub, not a game mode | cards: section 6.1 (2026-12-11); the vote is done (YARD-01/02) |
 | Spectators, chat, kick / votekick, bug reports (scripts/spectator.gd, watch.gd, chat.gd, kick.gd, bugs.gd) | phase 3 network features, not modes | any time after phase 2; the `spectate_*` labs need S-UI-04 |
 
 ---
@@ -2276,3 +2342,987 @@ by its first size; `VM, PC` rows count as VM+PC).
 | **all** | **507** | **130** | **32** | **195** | **135** | **8** | **2** | **3** |
 
 By size: S 333, M 169, L 3. By machine: VM 162, PC 335, both 10. Unparsed: 0.
+
+---
+
+## 6. The unported areas: the Yard, the casino, Lunch Wars, Tower Wars, kart (written 2026-12-11)
+
+Written on the VM, Godot master 5b996229 / Unity `unity-first-open` 68b4f395, after a survey of the Godot code. These
+areas used to be "phase 5 / phase 6" in section 4. The card format is the one in sections 0.2 and 3.0. Two machine
+columns change meaning here:
+- **PC-ok** marks a card the PC can take later. These cards stay clear of `KinematicMover`, `Rope` and the build
+  helpers (`Build.*` / S-BLD). They are pure Core, UI, camera, data or rule-only tests.
+- **VM** marks everything else, including the exporters, which are Claude's.
+
+Owner rules that apply to every card below (memory notes, 2026-11-29 .. 12-05):
+- **No floor pads.** Every interaction is an aim-and-LEFT-CLICK world button, and Space leaves a machine.
+- **No on-screen instruction lines.** Info goes on the object (LED, sign) and rules go on the Tab card. Hover tooltips
+  are the one exception, and only in Tower Wars.
+- **The casino is fair.** No player can affect another player's game, bet, camera or outcome. Hijinks happen only at
+  side spots such as the bar rail and the lounge.
+- **Card tables seat 6**, with a button console per seat.
+- **Adult theme**: no artificial suburban or kids limit. Only user-facing text changes; mode ids and files stay.
+- **Names**: the first screen is the **SERVER**, the hub is **THE YARD**, and the pause menu's End match is **"Back to the
+  yard"** (the host ends it for everyone; other players start a vote that needs more than half).
+- **No simulation speed-up** in tests. Whole-match labs are `[Category("Slow")]`.
+
+Order: **the Yard first** (it's where every session starts, and the casino hangs off it). Then the casino, Tower Wars,
+kart and Lunch Wars. Each of the three big modes needs its exporter card done before any of its Core cards.
+
+### 6.1 THE YARD (`scripts/modes/lobby.gd` 1,063 + `scripts/lobby/{yard 230, toys 730, courts 323, throws 235, titles 235, bots_board 84, part 153, yard_lab 445}` + `scripts/ui/vote_menu.gd` 916 + `scripts/ui/shop.gd` 295; base mode.gd) - code YARD
+
+**Unity class:** `App/LobbyMode.cs` (mode id "lobby", title THE YARD). Partials and parts go in `App/Yard/`:
+`Toys.cs`, `Courts.cs`, `Throws.cs`, `Titles.cs`, `BotsBoard.cs`, the YardPart base from part.gd, and
+`YardLabs.cs`.
+
+**Already done:**
+- **The SERVER first screen and the room browser.** `App/ServerScreen` + Core `BrowserClient` / `ServerList`;
+  ServerScreenTests 3/3, BrowserClientTests 7/7.
+- **"Back to the yard".** GameSession's end vote, `EndVoteTime` 30 s, the "wants to go BACK TO THE YARD" announce;
+  UiScreenTests, ResultsLabTests.
+- **The pre-match screen** (PrematchLabTests). The results card ends on the yard.
+- **The vote (YARD-01/02, this session).** It is now Core `port/core/Yard/YardVote.cs`, bit-exact against golden
+  `yard_vote` (tools/port_export/yard_vote.gd; Yard.YardVoteTests 4/4).
+  - Covers: cast, the names, LENGTH, player ranges with NEEDS / MAX notes, TOWER WARS types, filters, Random votes,
+    PARKED, Start now, the tally (20 s window, 5 s countdown), the winner, the host's pick, `last_played`.
+  - `LobbyMode` forwards to it. `YardVote.Installed` (port-only) keeps games the build doesn't have out of the list.
+- **Used by the yard and already in Core:** the party ledger and Hall of Fame `board_text`
+  (Economy.cs `PartyLedger`), the wallet, cosmetics catalogue and shop rules (`WalletRules`, `Players/Cosmetics.cs`),
+  `TeamPlanner` (team_mix), and `BotRules.VoteOk` / `Wander`.
+
+**Done 2026-12-11 (second session):** YARD-03, 05, 06 (Core, golden yard_games), YARD-10, 11, 12, 14, 15, 18 (Unity), and
+most of 13 and 19. A Unity client starts in THE YARD after the SERVER screen, walks the real yard, votes, and comes back
+to it after a match. PropBody now combines bounce as Maximum (Godot adds the two bounces; against the level that is the
+prop's own: Average halved it). The hoop's real throws pass (PC; a lab difference, not the hold pose). Open: the PC-ok UI
+cards 08, 16, 20 (07, 09, 17 and 17b came from the PC: VoteMenuTests 5/5, YardBotsBoxTests 1/1,
+ShopPanelTests 4/4, WalletNetTests 2/2).
+
+**Core still missing (pure):** (all done now: see above)
+- `titles.gd:28-57` `pick` (champion crown and dunce cap from the ledger).
+- The yard games' scoring:
+  - `courts.gd` hoop streak and swish: 107-176.
+  - `courts.gd` bowling `_pin_down` / `_count`: 177-275.
+  - `throws.gd` cornhole: `_on_board` / `_landed` 125-160, 21 to win.
+  - `throws.gd` cans: `_can_down` / `_cans_down` 161-173.
+- `toys.gd` rule numbers and checks:
+  - Balloon rise by count: RISE / MAX_H / FALL_V :19-22.
+  - Paint ammo and refill: :23-25.
+  - RPG cooldown and blast falloff: :26-29.
+  - Blower cone: :30-31.
+  - Idle / abandon / flip timers: :13-18.
+- `lobby.gd:993-1016` `hud()` rows. `lobby.gd:948-966` `prompt_for` minus the casino.
+
+**Must be Unity:**
+- The yard scene (lobby.gd:75-165, yard.gd), the fence colliders, and the 45 m hard walls (:160-165).
+- Tree trunk hulls (`model_hull.gd` trunk; lab hitbox_trees_lobby).
+- The props, garage vehicles, rack toys, trampoline and kiddie pool.
+- The hats on bodies, the boards and labels, and the vote menu, shop and mirror UI.
+- Unstuck, using physics queries.
+
+**The wardrobe:** lobby.gd:186 WARDROBE is a floor pad with "press Use to change your look" (:134-136). Owner rule:
+it becomes a MIRROR world button (aim + LMB) that opens the look editor. The floating hint goes.
+
+**Shared pieces used:**
+- S-FW: unstuck, bots wander, lab timeline FW-12.
+- S-BLD: ground, fence, house, garage, track, court, lane; models become primitives through BLD-05.
+- S-PROP: balls, pins, boxes, beanbags, cans, balloons, paint marker, RPG rockets.
+- S-VEH: garage karts and carts.
+- S-BTN: BOTS box, MIRROR.
+- S-AIM: hoop / bowl / cornhole throws.
+- S-KIN: balloon lift and trampoline launch on the player body.
+- S-FX, S-AUD (yard playlist), S-UI-HUD, S-UI-05 (Tab card), S-NET (vote / shop messages; VoteMsg exists),
+  S-VOICE (casino drunk voices, through the casino).
+
+**Labs:**
+
+| Lab | Set-up (file:line) | Checks | Asserts |
+| --- | --- | --- | --- |
+| vote, vote_hoststart | lobby.gd:203-205, 214-226 | 870-877 | DONE: LobbyLabTests.Vote / VoteHostStart |
+| vote_window, vote_start, vote_override, vote_random | lobby.gd:206-212, 227-239 | 870-877 | closes after 20 s with an AFK voter; Start with no votes loads a random game; the host's Start-now pick overrides a running countdown; random:Teams never repeats the last game. The rules are in golden yard_vote. The PlayMode tests prove the wiring. |
+| vote_towers, vote_order (vote_show) | lobby.gd:334-387, 390-471 | in-function | one TOWER WARS entry, voter-picked type, ranges, LONG excluded from Random, Poker/Blackjack out; the VOTED row ordering on the menu (UI) |
+| crown (crown_show) | lobby.gd:494-552 (481-492) | in-function | crown and dunce follow the party ledger |
+| team_mix | lobby.gd:266-328 | in-function | 10 team games for 8 players: no identical back-to-back teams, few repeated pairs |
+| shop | lobby.gd:557-624 | in-function | buy, refusal, take off, re-wear, earn, the wallet survives a reload |
+| fitting | lobby.gd:627-657 | screenshot | wearables on dummies (manual) |
+| yard_kart / balloon / rpg / paint / hoop / bowl / cornhole / cans / cleanup | yard_lab.gd:79-427 (timeline :23-62) | `_report` :53 | each toy and game works; cleanup sends toys home |
+| shared | walls_lobby, unstuck_lobby, hitbox_trees_lobby, perf_yard, feel_lobby, profile_lobby, mirror_looks, endmatch, endvote, kick, votekick, prematch_practice_yard(vote) | - | section-1 cards; endmatch / endvote are done (UiScreenTests) |
+
+**Cards:**
+
+| Id | Source | Target | Test | Deps | Size | Machine |
+| --- | --- | --- | --- | --- | --- | --- |
+| P4-YARD-01 **DONE** | lobby.gd:6-42, 660-938, bots.gd:85, mode.gd:283-295 | tools/port_export/yard_vote.gd, golden yard_vote, YardVote stubs + tests | Yard.YardVoteTests (failing on stubs) | - | M | VM |
+| P4-YARD-02 **DONE** | same | port/core/Yard/YardVote.cs + LobbyMode wiring | YardVoteTests 4/4; LobbyLabTests 3/3 | 01 | M | VM |
+| P4-YARD-03 **DONE** | (titles: done in YARD-04) courts.gd:107-275 rules; throws.gd:125-173; toys.gd:13-31 consts + idle rules; lobby.gd:948-1016 hud/prompt | exporter area yard_games + stubs | goldens written (tools/port_export/yard_games.gd: 9 cases, 15 MB, two runs give the same bytes) | 01 | M | VM |
+| P4-YARD-04 **DONE** | titles.gd:28-57 | Core/Yard/Titles.cs (exporter tools/port_export/yard_titles.gd, done with it) | Yard.TitlesTests 1/1 | - | S | PC-ok |
+| P4-YARD-05 **DONE** | the courts/throws/toys rule parts above | Core/Yard/YardGames.cs (consts), CourtRules.cs, ThrowRules.cs, ToyRules.cs, YardBody.cs (YardBody + IYardWorld), YardOps.cs | golden yard_games: Yard.YardGamesTests 7/7 | 03 | S | PC-ok |
+| P4-YARD-06 **DONE** | lobby.gd:993-1016 hud, :948-966 prompt_for (no casino), :941-945 | Core/Yard/YardHud.cs + LobbyMode.Hud / PromptFor | golden yard_games (hud rows): Yard.YardHudTests 2/2 | 03 | S | PC-ok |
+| P4-YARD-07 **DONE (PC)** | vote_menu.gd 1-916 | Game/UI/VoteMenu.cs + .uxml (grid, filter chips, LENGTH / range tags from YardVote, VOTED row, TOWER WARS type pick, Start now) | PlayMode vote_order / vote_towers (UI half) | 02, S-UI-00 | M | PC-ok |
+| P4-YARD-08 | lobby.gd:203-239 lab gates, :334-471 | Tests/PlayMode/LobbyLabTests (+ vote_window, vote_start, vote_override, vote_random, vote_towers) | itself | 02 | S | PC-ok |
+| P4-YARD-09 **DONE (PC)** | bots_board.gd:1-84, bots.gd:48-60 on() | App/Yard/BotsBoard.cs (BOTS ON/OFF world button, stored per server; feeds YardVote.BotsOn and the filler) | bots_box lab | S-BTN | S | PC-ok |
+| P4-YARD-10 **DONE** | lobby.gd:75-165, yard.gd 1-230 | LobbyMode.BuildStatic + App/Yard/YardLayout.cs (ground, fence colliders, hard walls, house, trees with trunk hulls, garage, track, court, lane) | walls_lobby, hitbox_trees_lobby (YardLabTests.Walls / HitboxTrees) | S-BLD | M | VM |
+| P4-YARD-11 **DONE** | lobby.gd:167-183, part.gd 1-153 | LobbyMode.ServerStart props + App/Yard/YardPart.cs, YardWorld.cs (IYardWorld over the session), YardProps.cs (spawn data) | yard_cleanup (YardLabTests.Cleanup) | 10, S-PROP | S | VM |
+| P4-YARD-12 **DONE** | toys.gd:1-365 | App/Yard/Toys.cs (garage karts, rack, respawn timers) | yard_kart (YardLabTests.Kart) | 05, 11, S-VEH | M | VM |
+| P4-YARD-13 **DONE** | toys.gd:366-730 | Toys.cs (balloons lift, RPG, blower, trampoline, refill, pool wash) + Toys.Paint.cs (the paint marker on OnTool: shots, the nudge, splats and blobs drawn on every peer, the dry warning, the pool wash message; YardShotMsg / YardHitMsg / YardWashMsg = Lobby+1..3) | yard_balloon, yard_rpg, yard_paint (YardLabTests.Paint: shots 10, hits 10, nudge 1.37, blobs 10, ammo 15 / 25, dry warned; Godot nudge 1.39) | 12, S-KIN, S-AIM | M | VM |
+| P4-YARD-14 **DONE** | courts.gd:1-323 | App/Yard/Courts.cs (hoop, bowling lane; board text kept server-side until 3D text) | yard_hoop (drop half), yard_bowl; the hoop's real throws pass (YardLabTests.HoopThrows, PC: throw_make 2, the searched errors 1.0 / 1.48 / 0.38 = Godot's; the gap was the lab, not S-HANDS: Godot's same-frame put + grab grips the centre (its ray sees the old physics state) and its lab sends no input, so the Unity lab now grips the centre and sends no aim frame) | 05, 11 | M | VM |
+| P4-YARD-15 **DONE** | throws.gd:1-235 | App/Yard/Throws.cs (cornhole, cans) | yard_cornhole, yard_cans | 05, 11 | S | VM |
+| P4-YARD-16 | titles.gd:60-235, lobby.gd:192-200 board | App/Yard/Titles.cs (hats on bodies), Hall of Fame board label | crown | 04 | S | PC-ok |
+| P4-YARD-17 **DONE (PC)** | lobby.gd:134-140 wardrobe (pad becomes a MIRROR button), shop.gd 1-295, hud.gd mirror bits | App/Yard/Mirror.cs + Game/UI/ShopPanel.cs | shop, mirror_looks | S-BTN, S-UI-00 | M | PC-ok |
+| P4-YARD-17b **DONE (PC)** (+ PC rig c4: the roster's outfit to every peer (PlayerRow.Outfit, Roster.Resync from _dress), the yard respawns a re-dressed body (GameSession.OnLookChanged), outfit / hat in the player's spawn data; Game/Entities/Wear.cs dresses the rig (Head / Chest anchors, models/wear via AssetSync) and lays the team tint; OutfitSyncTests, CharacterRigTests.WearOnRealBones) | net.gd:602-730 (wallet_hello, _wallet_open, shop_do, _dress, _pay_round, _send_wallet), wallet.gd:41-55 / 258-287 (token, keep_copy, my_copies) | Game/Economy/WalletNet.cs (WalletHello / ShopBuy / ShopWear / Wallet, ids 30-33), Game/Platform/UnityPlatform.cs (IFiles / ICrypto / IRunInfo / IClock), pay in ResultsFlow.Finish | shop (WalletNetTests.ShopLab = lobby.gd _shop_lab), reconnect + restore | 17, L1-26 | M | PC-ok (added 2026-12-11 by GameDev-v3: no card had the wallet layer) |
+| P4-YARD-18 **DONE** | lobby.gd:1037-1063 unstuck_point (yard half), :968-988 hooks | LobbyMode (UnstuckPoint, Unstuck, OnSlap, OnTool, OnSplat) + ModeBase.SafeSpot / StandingSpot (mode.gd:762-797) | unstuck_lobby (YardLabTests.Unstuck) | 10 | S | VM |
+| P4-YARD-19 **DONE** (PC: the hoop's real throws un-ignored, 13/13) | yard_lab.gd 1-445 | Tests/PlayMode/YardLabTests.cs (harness + 13 labs: trees, walls, unstuck, hoop drop + throws, bowl, cornhole, cans, kart, balloon, rpg, paint, cleanup) | itself | 12-15 | M | VM |
+| P4-YARD-20 | lobby.gd:266-328, 494-552, 557-624 | LobbyLabTests (+ team_mix, crown, shop) | itself | 04, 16, 17 | S | PC-ok |
+
+**Size:** 21 cards with 17b (16 done, 2 in part: 13, 19): 9 S and 11 M, 9 PC-ok. About 4,700 Godot lines become roughly 3,500 C# lines
+(Core about 700, Unity about 2,000, tests about 800).
+
+**Risks:**
+- Balloon lift and the trampoline act on the player body, so they wait for S-KIN on the dynamic body.
+- The karts in the garage need S-VEH.
+- The yard used to hold 16.5k of 18.5k nodes because of the casino. The casino is now an on-demand sub-level (6.2),
+  so YARD-10 must not build any casino geometry.
+
+### 6.2 SMUCKO'S casino (`scripts/lobby/casino.gd` 1,857 + `casino_area.gd` 803 + `scripts/lobby/casino/*` 27,140 incl. 8,521 lab lines; a yard sub-level, not a mode) - code CAS
+
+**Unity classes** (asmdef `SmuckoDome.Lobby.Casino`):
+- `Lobby/Casino/CasinoArea.cs` is always present in the yard.
+- `Lobby/Casino/Casino.cs` is built on demand.
+- Each table is `Lobby/Casino/Tables/<Table>Table.cs`.
+
+**Hook-in:**
+- lobby.gd:
+  - :48 (CasinoArea / CasinoLab nodes), :54-56, :72 `net_zones = true`.
+  - :160-165 hard walls; :239-240 ticks `casino` only while it exists.
+  - :972-980 slap and drunk voice, :1017-1020 Tab card, :1024-1063 zones / unstuck / seat release.
+- The cellar doors are world buttons (casino_area.gd:180-200).
+- The server builds the casino on the first `go_in` (:451-471).
+- It frees the casino `IDLE_FREE` 45 s after the last player leaves, if no chips ride (cap `IDLE_MAX` 180 s; :36-37,
+  :332-410).
+- A client builds its own copy behind a fade, and only while it watches the casino zone (:495-526, :612-760).
+  Snapshot zones exist already (SnapshotSystem.cs:17).
+
+**Core already done:** 0 `NotImplementedException`, all with goldens.
+- port/core/Casino `*Rules.cs` for 19 tables: roulette, craps, keno, wheel, hilo, slots, derby, pachinko, pegdrop,
+  balloon, climb, cross, wing_machine, bar, cashier, cigars, lounge, cage, and pinball (PinballSim.A-E).
+- Store.cs, Help.cs, Economy.cs `ChipsRules`, Blackjack/BlackjackRules.cs, Poker/Cards.cs + CardsPots.cs,
+  Net/InterestZones.cs.
+
+**Core still missing (pure):**
+- blackjack.gd table flow: :69-130 seats, :229-290 bet / legal / split, :352-497 claim / deal / pay / gone.
+- poker.gd hand engine: :456-690 seats / options / start, :754-1020 post / advance / act / timeout / streets /
+  showdown / pay, :1074-1191 state / pack / unpack.
+- casino.gd bank: :296-660 wallet / credit / spend / `try_bet` / held / settle / refund / leavers, :704-736 night save,
+  :989-1002 pity.
+- keypad.gd: :18-121, :160.
+- layout.gd: :143-200 (at / inside / in_wing / in_back / on_door / slot_pos / stool_pos), plus casino_area.gd:171-178
+  and :332-410 (idle timing).
+- buttons.gd: :41-49, :311, :392-510 (reach / sight / rate / disabled / enter / refuse).
+- fair.gd: :157-166, :188-258 (veil cone).
+
+**Must be Unity:**
+- Door buttons and fade; the room build (layout, wing, back room, decor).
+- Button hulls, pick and highlight; keypad LEDs.
+- Seats that pin bodies (casino.gd:1043-1112).
+- The machine camera with self-hide (:1470-1700).
+- The fair guard (collision exceptions, `touch_only`, fair.gd:44-166) and the client veil (:178-273).
+- Every table's props and fx, the video wall, the Tab card, HUD pops, the High Rollers board.
+
+**Done 2026-12-11 (VM):** CAS-09, 16, 17, 20, 35 and the server halves of 14 / 15, in `App/Casino/` (namespace
+`SmuckoDome.App.Lobby`, in the App assembly: LobbyMode owns the area, so a separate asmdef would be circular). Labs
+CasinoLabTests 4/4 against Godot headless (casino_door ramp_y 3.25 both; casino_area chips 500 back, closed after 5.0 s
+vs 4.5 s; casino_buttons' blackjack half and refusals equal). A remote client gets no casino messages until it builds
+its copy and sends s_ready (CasinoReadyMsg): that is CAS-10. Space leaving a machine is CbtnLeaveReq; the client sends it
+with CAS-23, which also puts the leave hint on the machine's LED.
+
+**Done 2026-12-11, second pass (VM):** CAS-12 / 13 (`CasinoRoom`: the main room, stairs, slot bank colliders, roulette
+platform, corners, EARL'S, the Rec Room and the Back Room; colliders on every peer, the look only when `Build.Draws`),
+CAS-11 (unstuck inside: the foot of the stairs, seat stood up, `Casino.LetGo`) and CAS-21 (`CasinoFair`, the server
+guard). Labs against Godot headless: casino_layout (walkways all clear, blackjack zone 660 = 660, blocked none),
+unstuck_casino (to [0, 1, -155.6], floor gap 0.85, equal), casino_fair_touch at the blackjack table (every value equal,
+control slap 1.82 m vs 1.81). CAS-06 waits for its Core (no CasinoBank.cs on master yet; the bank lives in Casino.cs
+until then) and CAS-37 for PokerTable's Core (still stubs on master).
+
+**PC handoff (the client cards: CAS-10, the CAS-14 / 15 client half, CAS-19, CAS-22, CAS-23, CAS-24, CAS-25, CAS-36).**
+Everything is in namespace `SmuckoDome.App.Lobby` (App assembly). Keep `CasinoButtons` and `CasinoKeypad` free of the
+Build helpers; client looks go in new `*.Client.cs` files.
+- The area (CAS-10): `CasinoArea.Make()` builds the casino (`Casino.Build` -> `CasinoRoom.BuildAll(Root)` + tables);
+  `Shutdown()` frees it. Send `CasinoReadyMsg { Up = false }` once built (`Up = true`: unready); the server answers
+  `CasinoReadyOkMsg` (`ReadyOk`) and only then sends casino messages (`PeerOk(pid)`). `CasinoZonesMsg` fills `Zones`
+  (pids down there); `CasinoFadeMsg` counts in `Fades` (hook the fade there). `ZoneOfPeer` / `ZoneOfEntity` for the
+  snapshot zones. The marquee chasers are built by `CasinoArea.BuildDoor`.
+- Buttons, client half (CAS-14 / 15): picking is `CasinoButtons.Pick(o, dir, body)` (+ `Near`, `PosOf`, `Sight`,
+  `SolidHit`); a button's GameObject carries `CasinoBtnTag.Key` ("tid|bid"). Send `CbtnPressReq {Tid, Bid}`,
+  `CbtnEnterReq {Tid, Place}`, `CbtnLeaveReq` (Space), `CbtnHoverReq`. Subscribe on the client (in `CasinoArea.Build`'s
+  `_subs` or your own): `CbtnPressedMsg` (dip), `CbtnEnteredMsg {Tid, Place, Bid}`, `CbtnOutMsg`, `CbtnPendMsg {Key, V}`
+  (keypad LED), `CbtnFlashMsg`. `CbtnNopeMsg` already lands in `Casino.Nopes`.
+- My state and results (CAS-19, CAS-24): `Casino.Me` (`CasinoMeMsg`: Chips, In, SeatTid / SeatIdx, Ban, Held per table),
+  `Casino.LastResult` / `ResultsSeen` (`CasinoResultMsg {Tid, Pid, Stake, Pay}`, sent to everyone with the casino).
+  The High Rollers board is the GameObject "HighRollers" under the casino root; `Help` (Core) has the table texts.
+- The machine camera (CAS-23): enter = `CbtnEnteredMsg`, out = `CbtnOutMsg`, UNSTUCK = `CasinoLetGoMsg` ->
+  `Casino.OnLetGo()` (a counter now: call `leave_machine` there). Space sends `CbtnLeaveReq`. Room constants for the
+  framings are public on `CasinoRoom` (SlotMid, PachZ, Wheel, RouTable, Spin, Peg, BarX ..., Hilo ... Balloon).
+- The veil (CAS-22): `Casino.Fair.IsGuarded(pid)`; `CasinoFair.Apart(a, b)` for labs.
+- Fx and looks (CAS-25, CAS-36): `CasinoRoom.Glow / Shade / Neon / PointLight / VBox / VCyl / Ball / Ring` and the decor
+  furniture (`Stool`, `ClubChair`, `Booth`, `LowTable`, `Pendant`, `Bottles`). Named nodes to animate: "Fan",
+  "DiscoBall", "RecChaser0..15", "BackChaser0..29" (the neon labels are null until TODO-L2 3D text). Blackjack's felt:
+  `BlackjackTable.Shown` (the last `BjStateMsg`, set by `OnState`) and `BjSeats.Spot / ConFrame / OnCon / TotalPos`.
+
+**Done 2026-12-11, third pass (VM):** CAS-06 (the bank) and CAS-37's server and client state.
+- The bank: `Casino.Bank` is the Core `CasinoBank`. `Casino.Bank.cs` prepares it before every call (online wallets as
+  the same Wallet objects, lab-only accounts `lab<pid>` under LabChips / --casino-smoke, players, names, keys, the
+  tables as `IBankTable`, the wallet files of gone players who still hold chips) and drains it after (files saved,
+  wallets sent, GRANDMA pops, result rows started). `Casino.Escrow` / `Bets` / `Refunded` / `Saves` / `Rejected` read the
+  bank. Free chips now follow the stacks (FreeHeld) like casino.gd.
+- The poker table is `HoldemTable` (the Core class is `PokerTable`): its Core `Escrow` / `FreeHeld` ARE the bank's
+  `"poker"` entries; Core logs (settles, credits, hole cards, LED flashes) are done after every call; the actor's keypad
+  is mirrored when the turn moves (poker.gd:818, left out of the Core). `RigHoles` / `RigBoard` stack the next hand
+  (labs, screenshots); `Audit` records every message. The client state (`Cs`, `MyHole`, the LED lines, `ButtonLit`,
+  `FocusXf`, `Plaque`) is in HoldemTable.Client.cs.
+- casino_poker: every Godot assert holds (buy-ins, WAITING, hand 1 THREE OF A KIND [[0,120]] stacks [620,940,140],
+  hand 2 side pot [740,540,420], time outs [true,1,1,false,2], walk-away 520 back, sitting out, cash out, no leak, 13
+  hole messages to their owners, 6000 = 6000). Differences: the wire is compact (57 broadcasts / 6.2 kB over 25.9 s vs
+  Godot's 98 / 23.2 kB), and hands 3-5 are unrigged, so their stacks follow the seed.
+
+**PC handoff (CAS-37 view, PC-ok) DONE (PC, 2026-12-17):** App/Casino/HoldemTable.View.cs: the cards (hole_xf / board_xf turned to MyPlace, dealt from the button in the deal's order, flipped, swept to the middle, laid out at once for a joiner; face_of), the turn rings pulsing gold / red under 6 s, the rail torus, the brass betting line, the lamp, button_label (BET BUTTON). The chips, pot, button, plaque and neon were already in HoldemTable.Chips.cs. CasinoNetTests.PokerFelt (3 real clients) + PokerFaceOf. The original brief: in a new `HoldemTable.View.cs` (keep HoldemTable.cs free of the Build helpers'
+looks): poker.gd:1256-1426 + 1428-1446 + 296-344. The felt from `Cs` (`Pk.Unpack` shape: "h", "ph", "d", "a", "pot",
+"b", "s" rows [pid, name, stack, bet, flags, last, cards, claim], "o", "t", "r") and `CardsOf(i)` (mine face up): hole
+cards at `hole_xf` (port it: rim(i, -0.3), HOLE_SC 0.9), the board turned to `MyPlace()` (board_xf), cards slide out
+from the dealer button and flip at the showdown (reuse `Card`), the pot pile + number at pot_pos, each place's bet pile
+at bet_pos, the dealer disc at button_pos, the turn ring pulsing (red under 6 s, `TurnLeft()`), chips sliding to the
+winners at "show", `Plaque` over the pot (the hand's name; 3D text TODO-L2), the rail torus and the betting line, the
+POKER / NO-LIMIT HOLD'EM 10 / 20 neon, the lamp; `button_label` (RAISE reads BET before anyone bet). Test: a
+CasinoNetTests.PokerFelt with a real client, like Felt.
+
+**Done 2026-12-11, fourth pass (VM):** CAS-26 / 27 (slots), 28 (roulette), 29 (craps), 38 / 39 (EARL'S bar and the Buzz
+meter), 40's lounge half (every seat, the jukebox; the humidor is CAS-40's cigar half), the night board's rows kept,
+saved and paid (casino.gd:283-285, 702-757, 933-936), all server + client state in `App/Casino/` (namespace
+`SmuckoDome.App.Lobby`). A table's own client RPCs are one message, `CasinoTableMsg` (Casino+25: table id, the Godot
+method name, the args as Godot variants), routed to `CasinoTable.OnMsg`; tables send with `Bcast` / `ToPeerMsg`.
+Labs against Godot headless (`--fixed-fps 60`, LAB_PORT 7871): casino_fair_touch now at slot machine 2 like Godot,
+every value equal (reels kept, pays what it rolled, crate on the console "", the scratcher card_touch_only 1 /
+thief 0 / 0, the spray 16 / 0 / 160), casino_tables' slots + roulette halves equal (1975, 2000, 16 / 500, 7500, 500,
+net 50), casino_buttons' roulette part equal (held 10, taken, timer 3.0, disabled, 170), casino_dice (60 seeded
+throws: 53 rolls / 5 no-roll / 0 unresolved, max 2.52 s; Godot 300: 281 / 9 / off 8, 3.53 s), casino_fair_dice equal,
+drunk equal within tolerance (the vision and hangover parts are not here), casino_bar's rail half equal, casino_lounge
+equal without the cigar step, casino_layout's zones equal for slots 960, blackjack 660, poker 676, roulette 416,
+craps 192, bar_bell 80, bar_drink 590. Left out: shouting at Earl (S-VOICE's voice level), the next match's hangover
+hiccups.
+
+**PC handoff (the fourth pass's views, PC-ok; new `*.View.cs` / `.Client.cs` files, keep the server files free of
+looks):**
+- Slots (`SlotsTable.Client.cs`): per machine `Mc[i]` (`Pos[3]` reel positions in stops: draw the strips at
+  `slots.gd` DRUM / R / STEP / REEL_Z, symbols = Kenney food models + the golden toilet on TILE colours, `_draw_reel`;
+  `Anim` running = motion blur strips, `Last` = the landed result: `Lvl` 0..3 for the win effects (coins particles,
+  bulbs flashing, the beacon spinning a SpotLight round the room on 2+, the warm glow), `Win` = the bouncing symbols,
+  `NearMiss` = SO CLOSE! + trombone; the WIN read-out on the frame), the bulb ring chase (idle / spinning / win), the
+  payline, the lever's tween on `_c_spin`, the paytable in chips at `Mc[i].Bet` with `JpShown` for the toilets, the
+  JACKPOT neon over the bank (`JpShown`), the spray's chips (`SprayShown`, a MultiMesh bobbing), `_cabinet`'s real
+  model (layout.gd MODELS slot_machine). Sounds slot_stop per reel, tick on the tease crawl.
+- Roulette (`RouletteTable`): the wheel turning (`SpinT`, `SpinPocket`, roulette.gd:607-640: ease, the ball spiralling
+  in, the idle drift), the stacks on the felt (`BetRows`, `_draw_stacks`: one spot per player per square, a chip per
+  10, the bettor's colour, white edges), the felt's square labels, the console decks and brass trim, the payout
+  plaque text.
+- Craps (`CrapsTable`): the POINT puck (`Puck`), the felt's BACKYARD CRAPS paint, the console decks and their PAYS
+  lines, the dice pips are already prop parts.
+- EARL'S (`BarTable`): the rail's drink names and the bell's A ROUND FOR THE BAR, the ledges' tops and trims, the
+  scratchers' floating text (`CardTexts`), the mugs' status (FULL / 2 SIPS LEFT ...: prop meta "state" / "status"), the
+  drunk marks over heads (`Shown`: ~ / ~ ~ / @ @ / Z z z, foam), the snoring sound.
+- THE LOUNGE (`LoungeTable`): the sit pose for `anim_override` "sit" (the rig), the jukebox's dressing (dome, records,
+  neon tubes, grille, JUKEBOX neon), THE SNUG's dressing (lamp, picture, candle, neon), the Back Room's ashtrays.
+
+**Done 2026-12-11, fifth pass (VM, written by four sub-agents from the Godot files and gated here one card at a time):**
+CAS-30 (THE BIG SPIN), 31 (the Snail Derby), 32 / 33 (pachinko, the Peg Drop), 34 (the cashier window and the prize
+counter), 40's cigar half (the humidor), 41 / 42 (COSMIC COOKOUT pinball), 43..46 (the Rec Room: WingMachine base, HI-LO,
+KENO, BALLOON POP, TREEHOUSE CLIMB, CROSS THE STREET). Every casino table now runs on the Unity server with its client
+state; CasinoLabTests 36/36 + CasinoNetTests 7/7. Labs vs Godot (LAB_PORTs 7872-7878): casino_games' spin and derby
+halves, casino_buttons' spin stage, casino_fair_shared, casino_net's wheel, casino_cashier, the prize counter, casino_cigar
+(+ casino_lounge's cigar step), casino_pachinko (per_bin = Godot's seed-31 counts), casino_pegdrop (natural = Godot's
+seed-77 counts, 3000 drops), casino_derby_net's server half (Godot's own run fails: its client lags 1.3 s), the five
+wing labs' button-only rounds (every chip count equal), casino_pinball (the bot's 20-game feature counts and weak RTP
+equal) and casino_pinball_net (two real clients: server = prediction = view). casino_layout: every zone, each within
+2% or one row of edge cells (derby 456 vs 448, the turned climb / cross 210 vs 196), spin_to_pachinko 15.9 and
+spin_to_pegdrop 31.66 equal. Not wired yet (small CasinoTable / CasinoButtons.Client hooks): the Big Spin's whole-wheel
+PLAY zone (`SpinTable.PlayZone`) and the cage's BUY / WEAR / OFF hover name (`CageTable.ButtonLabel`); the pinball's
+control hint is `PinballTable.HintText(pad)` for the machine (the owner: on the DMD or the apron card, not the screen).
+
+**Done 2026-12-11, sixth pass (VM; labs written by sub-agents from the Godot files, gated here one card at a time):**
+- Hooks: `CasinoTable.PlayZone` (the Big Spin's whole wheel, the lounge's chairs and jukebox), `ZoneUseful` now picks
+  through (buttons.gd:801-821), `PlayLabel` (lounge "[LMB] Sit", bar none), `ButtonLabel` (the cage's BUY / WEAR / OFF,
+  the Rec Room's odds; upper-cased like Godot) in CasinoButtons.Client; CasinoLabTests.Hooks. The slots, roulette and
+  craps console vantages now `Look = true` (Godot's `{"xf"}` focus_xf), like blackjack / derby / pachinko.
+- CAS-18 (`Casino.Throttle.cs`): the client builds its copy in named steps under a 6 ms frame budget behind the fade
+  (CasinoArea.MakeAsync / BuildSome; the server, host and prebuilt labs still build at once), the far-table throttle
+  (casino.gd:1273-1345), and batch.gd's fold as `CasinoBatch` (StaticBatchingUtility.Combine; colliders untouched;
+  nothing combined under -nographics, so the visual result still wants a graphics run).
+- Labs (all vs Godot headless --fixed-fps 60, LAB_PORTs 7881-7884): casino_load (Slow; entities max 6 = 6, slot spins
+  569 vs 570, pachinko 1638 = 1638, peg drops 450 = 450, 0 stuck, ~4.1 kB/player-s vs 4.9; `Casino.CountBytes` tally),
+  casino_pay (every game's win = server = Me = wallet copy = file; derby by the real race, craps by CrapsRules +
+  Settle), casino_hints / leave / enter (host labs driving the host's own client half; Unity has no 3D text yet, so
+  hints scans every string the casino can show), casino_gone / quiet / fair / ride / net (fix_lab, pass_lab; the gone
+  lab found a real bug: a result after a leaver's refund saved a fresh wallet over their file, now loaded first in
+  Casino.Bank Prep), casino_area_batch (CasinoNetTests.AreaBatch: two real clients, batched vs direct builds have the
+  same colliders). `Casino.Saves` no longer counts flushes of lab-only accounts (Godot's stats.saves never did).
+
+**PC handoff (the fifth pass's views, PC-ok):**
+- Big Spin (`SpinTable`): the upright 25-wedge disc (Layout / SegCol, brass dividers and pegs, labels, hub) turned by
+  -ShownAngle about the room's X axis (a placeholder Disc now), the flapper, THE BIG SPIN marquee, the stand's segment
+  names over the buttons and `Mine` per segment under them.
+- Cashier (`CashierTable`): the booth (lit window, brass bars, CASHIER neon, the rates sign), BUY / CASH OUT labels.
+- Prize counter (`CageTable`): the tinted prize models on the pegboard (`ModelNames()`, item Tint, at Spot(i) + (0, 1.45,
+  -0.9)), name and price labels, the BUY / WEAR / OFF glyph per button (`CapOf(i)`), the YOUR CHIPS LED.
+- Humidor (`CigarsTable`): the cabinet, glass lid, open box, CIGARS neon; per smoker (`Views`): a cigar on the head bone
+  (Length, gold band, ash, ember emission Glow), a curling trail (T), a puff when PuffN goes up; all smoke on render
+  layer 19, off my screen while `SmokeHidden`.
+- Snail Derby (`DerbyTable`): the track (felt lanes per snail colour, rails, gate, checkered finish, FINISH neon,
+  quarter posts), six snails at SnailPos(i, SnailD[i]) (shell Cols[i], tipped when SnailRest, wobble SnailWobble), the
+  tote board (ToteHead / ToteRows / ToteCall), the photo flash (FlashPos / FlashE), the consoles' odds LEDs (OddsText)
+  and MineText.
+- Pachinko (`PachinkoTable`): three cabinets, brass pins (PachinkoRules.Pins), tulips (TulipWide / TulipLit), START
+  glow, FEVER, steel balls from `Drawn` via BoardPoint, the top sign CabSign, ShakeZ, the POWER label.
+- Peg Drop (`PegdropTable`): back panel, glass, slots by pay ("Nx"), dividers, pegs (PegdropRules.Pegs), PEG DROP neon,
+  bowling balls from `Drawn` in the buyer's colour, the ghost marker (MarkerPos / MarkerOn).
+- Rec Room (`WingMachine` + each): cabinets, the LED screen (LedText / LedCol), caps from GlyphText(bid), coin bursts
+  (CoinBursts / CoinN), the marquee (Title); HI-LO's big card and history (BigCard / Deals / HistShown); KENO's board
+  colours (NumCol), tray balls (BallsOut / Tray), the bubble, PayLines; CLIMB's tree, planks (PlankPos / PlankShown /
+  PlankCol / PlankSnapped), RowText, the climber (KidAt / FallFrom / FallT); CROSS's street, LaneText, cosmetic traffic
+  (never in WalkerLane), the walker and the BonkT show (the art direction's adult setting applies); BALLOON's tank, the
+  balloon sized by Radius(ShownMult), scraps on Popped, the BoardText scoreboard with 22 bulbs, StationText per
+  pedestal, the arch chasers RecChaser0..15.
+- Pinball (`PinballTable(.Client)`): the cabinet (tilted body, rails, coin door, lockdown bar, side buttons pressing at
+  FlipA, plunger by PullShown, backbox, GI and FlashLight), the playfield from PinballSim.Segs / Circs (bumpers b0-b2,
+  B-U-N drops per DropsDown, GRILL saucer, flippers, SKY RAMP wire at RampAt, 43 inserts per LampLit with
+  PinballSim.Lamps / LampCols), balls at BallAt[i] when BallOn[i], the backglass art, the orange DMD (`Dmd`), 26 chaser
+  bulbs (Bulbs[k]), the GRILLMASTERS card (HsText); remove the placeholder BuildLooks / ShowLooks.
+
+**Owner-rule conflict to settle:** casino.gd:1591-1632 draws a `{grab} press {jump} leave` chip row on screen. CAS-23
+moves that hint onto the machine's LED. Confirm this with the owner when the card is taken.
+
+**New shared pieces (add to section 1 when built; they are built here first):**
+- **S-CBTN:** the casino place / button system. buttons.gd uses physics layer 23, places with enter / leave, PLAY zones
+  on layer 22, and hover. It also includes keypad.gd. The owner wants it separate from the general S-BTN.
+- **S-MCAM:** the machine camera: per-table `focus_xf`, self-hide render layer 20, Space releases.
+- **S-SEAT:** seats that pin a body every tick, with stand-up clearance. These are not vehicles.
+- **S-GUARD:** `touch_only` plus per-pair collision exceptions on PlayerBody (PhysX: `Physics.IgnoreCollision`).
+- **S-SUBLVL:** an on-demand sub-level with a per-frame build budget (casino_area.gd:244-311 `BUILD_BUDGET_MS` 6,
+  batch.gd).
+
+**Shared pieces used:** S-FW-04, S-BLD-01..05, S-PROP, S-FX, S-AUD (casino music set), S-UI-HUD, S-UI-05, S-BTN
+(doors), S-NET (MessageIds.Casino 140-219), S-VOICE-04 (drunk voices), S-SMOKE.
+
+**Labs** (lab.sh:18 maps `casino_*` / `drunk` to the yard; dispatch casino_lab.gd:66-99, `LabTable` :32-48):
+
+| Lab group | Set-up | Asserts |
+| --- | --- | --- |
+| casino_wallet / cashier / door | casino_lab.gd:230 / 388 / 531 | daily, pity, escrow, refused bets, teardown refund, signed backup, night payout; buy / cash-out caps; 86'd refused |
+| drunk, casino_cigar | :594, :3298 | tipsy → wasted voice fx; cigar puffs |
+| casino_odds / slots / tables / dice / games / spectacle | :699-1240 | RTP bands, slots over 400k spins, tables settle exactly, craps dice physics |
+| casino_camera / ui / pacifico / layout | :1262-1650 | machine camera per table, layout zones |
+| casino_pachinko / pegdrop / cards | :1663-2012 | ball games pay, blackjack card placement |
+| casino_buttons | :2072-2548 | hover pick; refusals by range / sight / disabled / rate; keypad; Big Spin and a blackjack hand by buttons only |
+| casino_poker | poker_lab.gd:80-368 | full hands, stacks conserved |
+| casino_load / pay / hints / leave / enter | casino_lab.gd:2561-3289 | entity cap; every game pays through the server; **no floating how-to text**; LEAVE / UNSTUCK release the camera; enter-to-play; full places |
+| casino_fair_touch / dice / places / shared / poker / view | fair_lab.gd:121-631 | **the fairness rule**: a guarded player can't be moved by slaps, grabs or throws; dice ignore players; nobody takes your place; shared tables wait for every rider; dumped free chips can't be cashed; another body in front of my camera is hidden on my screen only |
+| casino_fair / gone / quiet | fix_lab.gd:106-404 | derby <= 95%, leavers never lose or double-paid, no note / announce |
+| casino_ride / net | pass_lab.gd:80-277 | quitting can't beat the house; a 60-stack felt fits the state packet |
+| casino_hilo / balloon / keno / climb / cross | wing_lab.gd:156-588 | RTP 92-96% over 200k rounds, button-only rounds pay exactly |
+| casino_pinball / _net | pinball_lab.gd:80-584 | flipper, tunnel, plunger, multiball, tilt, RTP, fair |
+| casino_lounge / bar / sign / selftag | lounge_lab.gd:98-658 | seats sit and stand clear, stool drinks, a slap knocks you off a lounge seat (the hijinks spot), jukebox |
+| casino_drinks / cigar_net / derby_net | client_lab.gd:165-618 | a real client sees the same |
+| casino_area / _net / _batch | casino_area_lab.gd:171-485, casino_batch_lab.gd:35-212 | built on enter, freed when idle with chips paid back; a client builds or unloads with its zone; a batched build equals a direct one |
+
+**Cards:**
+
+| Id | Source | Target | Test | Deps | Size | Machine |
+| --- | --- | --- | --- | --- | --- | --- |
+| P4-CAS-01 | the "Core still missing" ranges | tools/port_export/casino_tables.gd + CasinoTypes.cs + stubs + loaders | goldens written | - | M | VM |
+| P4-CAS-02 **DONE** (halo, local model: BjSeats.cs + BjTable.cs + BjTable.Deal.cs; BjSeatsTests, BjTableTests, BjDealTests) | blackjack.gd:69-130, 229-497 | Core/Casino/BlackjackTable.cs | golden casino_blackjack | 01 | S | PC-ok |
+| P4-CAS-03 / 04 / 05 | poker.gd:456-753 / 754-1058 / 1074-1198 | Core/Casino/PokerTable.A / .B / .Pack.cs | golden casino_poker (+ round-trip) | 01 | S, M, S | PC-ok |
+| P4-CAS-06 **DONE** (Core: CasinoBank.Wallets / Chips / Bets / Settle / Leave, cards 153-157, Claude; App: Casino.Bank.cs bridges the live server to it, the bank's own fields replaced) | casino.gd:296-660, 704-736, 989-1002 | Core/Casino/CasinoBank.cs | golden casino_bank | 01 | M | PC-ok |
+| P4-CAS-07 **DONE** (halo: CasinoLayout.cs, CasinoLayoutTests; AreaRules (casino_area.gd idle timing) is in CasinoArea.cs, CAS-09) | layout.gd:1-200; casino_area.gd:171-178, 332-410 | Core/Casino/CasinoLayout.cs, AreaRules.cs | golden | 01 | S | PC-ok |
+| P4-CAS-08 **PART** (halo: Keypad.cs + Keypad.Rules.cs + ButtonRules.PlaceOf; KeypadTests, KeypadRulesTests. Open: buttons.gd reach / sight / rate checks, FairRules) | keypad.gd:18-121, 160; buttons.gd:41-49, 311, 392-510; fair.gd:157-166, 188-258 | Core/Casino/ButtonRules.cs, FairRules.cs | golden | 01 | S | PC-ok |
+| P4-CAS-09 **DONE** (App/Casino/CasinoArea.cs; CasinoLabTests.Door / Area; LobbyMode NetZones on) | casino_area.gd:89-330, 383-595 | CasinoArea.cs (doors, go_in / out, build / free, zones) | casino_area | 07, S-BTN, S-SUBLVL | M | VM |
+| P4-CAS-10 **DONE** (PC: App/Casino/CasinoArea.Client.cs: build behind the fade, s_ready resend, leave + unload grace, host hide, yard hidden, zone bodies hidden, marquee, the doors' 86'd LED (CasinoBanMsg, Casino+19; SendBan for Uncle Rick); UiRoot.Fade; CasinoNetTests.AreaNet. Not yet: the build budget (CAS-18), spectators, casino music) | casino_area.gd:597-800 | CasinoArea.Client.cs (fade, hide the yard, marquee LED) | casino_area_net | 09 | S | PC-ok |
+| P4-CAS-11 **DONE** (LobbyMode.UnstuckPoint / Unstuck + Casino.LetGo; CasinoLabTests.Unstuck) | lobby.gd casino hooks (above) | LobbyMode.Casino.cs | unstuck_casino | 09, YARD-18 | S | VM |
+| P4-CAS-12 / 13 **DONE** (App/Casino/CasinoRoom.cs + .Wing / .BackRoom / .Decor; CasinoLabTests.Layout) | layout.gd:201-487 / wing, back_room, decor | Casino/Layout.cs / Wing, BackRoom, Decor.cs | casino_layout / screenshot | 07, S-BLD | M, M | VM |
+| P4-CAS-14 / 15 **DONE** (server halves: App/Casino/CasinoButtons.cs, CasinoKeypad.cs, CasinoMsgs.cs (VM); client halves (PC): CasinoButtons.Client.cs (PLAY zones, pick, hover sends, outline, dims, dips, predicted presses, enter / leave / walk-away, the server's messages, the prompt card) + CasinoKeypad.Client.cs (the LED's text and colour, BuildLed; letters wait for TODO-L2 3D text); CasinoNetTests.ButtonsClient. Not yet: tables' play_zone / zone_useful, blackjack's per-seat LED status (CAS-36)) | buttons.gd:87-600 / 600-938 + keypad.gd:122-253 | CasinoButtons.cs / .Client.cs + Keypad.cs (S-CBTN) | casino_buttons | 08 | M, M | PC-ok |
+| P4-CAS-16 **DONE** (App/Casino/CasinoTable.cs) | table.gd:1-165 | CasinoTable.cs base | LabTable test | 14 | S | PC-ok |
+| P4-CAS-17 **DONE** (App/Casino/Casino.cs: the bank, in / out, own state, results, room shell; night board and callouts open) / 18 | casino.gd:109-295, 893-1042, 1133-1206 / 185-228, 1273-1345 + batch.gd | Casino.cs / Casino.Throttle.cs (S-SUBLVL) | casino_door / casino_area_batch | 06, 12, 16 | M, M | VM |
+| P4-CAS-19 **DONE** (PC: App/Casino/Casino.Results.cs: results with FxBatch / OwnFx / QuietPush, FxPos, my win in front of my camera, pops (CasinoPopMsg, Casino+20) + pop_head + the welcome / pity / LAST CALL! pops, callouts with the gap (BoardDirty for CAS-24); WinFx.cs entry points (the looks are CAS-25); CasinoNetTests.Results. Not yet: the wallet card's count-up (CAS-24), throw_out's 86'd! pop (no throw_out yet)) | casino.gd:557-600, 781-842 | Casino.Results.cs (pops on the machine, callouts) | casino_quiet | 17 | S | PC-ok |
+| P4-CAS-20 **DONE** (Casino.cs seats; CasinoLabTests.Seats) | casino.gd:1043-1112 | Casino.Seats.cs (S-SEAT) | casino_lounge | 17 | S | VM |
+| P4-CAS-21 **DONE** (App/Casino/CasinoFair.cs; CasinoLabTests.FairTouch) / 22 | fair.gd:44-176 / 178-273 | Fair.cs guard (S-GUARD) / Fair.Veil.cs | fair_touch / fair_view | 17 / 21 | M, S | VM / PC-ok |
+| P4-CAS-23 **DONE** (PC: App/Casino/Casino.Camera.cs (focus per table: CasinoTable.FocusXf / CasinoFocus, blackjack's console vantage; {jump} / teleport / UNSTUCK / server out / walk-away leave; tables left keep their camera until entered again; my body on render layer 20 off my own camera; the leave hint on my place's keypad LED, no chip row) + Game/Camera/CameraRig.OverrideLook (S-MCAM: a vantage you look round from; CamPosition / Aim follow every override); CasinoNetTests.Camera. Not yet: other tables' focus_xf (their cards), my floating labels (TODO-L2 3D text), the fair veil unveil (CAS-22)) | casino.gd:1470-1700 | Casino.Camera.cs (S-MCAM; Space leaves; the leave hint goes on the LED) | casino_camera, casino_leave | 17 | M | PC-ok |
+| P4-CAS-24 **DONE** (PC: App/Casino/Casino.Hud.cs: the High Rollers board (CasinoBoardMsg, Casino+21; every 3 s / at once on a callout, only when changed; joiners get it), Casino.Night (rows: CAS-06), the Tab card (Help per table here: LobbyMode.TabCard), the prompt line (LobbyMode.PromptFor inside; CasinoTable.Prompt / SeatPrompt), the indoor look (flat warm ambient, directional lights off, restored); Game/UI/WalletCard.cs (wallet_hud.gd model + UI Toolkit view, ClientUi: coins in the yard, chips down here, win flash); CasinoNetTests.Hud. Not yet: table game cards (panel), the buzz row (CAS-38), the board's letters (TODO-L2)) | casino.gd:1113-1132, 1207-1243, 1345-1470, 1716-1830; help.gd | Casino.Hud.cs (Tab card, High Rollers board) | casino_ui, casino_hints | S-UI-05 | M | PC-ok |
+| P4-CAS-25 **DONE** (PC: WinFx.cs WinFxPlayer (3 cycling lamps, confetti 60 / 160 + 120, sounds; a loss's red pulse; self-freeing), StageTable.cs (karaoke: SING!, Boost for S-VOICE, the spotlight via CasinoStageMsg Casino+22, 3 tomato pies), Vision.cs (drunk vision model with vision.gd's clamps: rig roll / FOV, UiRoot.Drunk tint / vignette / black; fed Casino.MyBuzz / MyAsleep by CAS-38), Casino.Smoke.cs (--casino-smoke: --bot clients on lab chips, moved round, pressing); CasinoNetTests.Fx. Not yet: the rising numbers / words (TODO-L2 3D text), the screen shader's hue / double vision / blur (post-process), the voice boost itself (S-VOICE)) | win_fx.gd, vision.gd, stage.gd; casino.gd:843-892 | WinFx.cs, Vision.cs, Stage.cs | screenshot | 17 | M | PC-ok |
+| P4-CAS-26..34 **DONE** (VM: SlotsTable(.Client), RouletteTable, CrapsTable, SpinTable, DerbyTable, PachinkoTable, PegdropTable, CageTable + CashierTable; CasinoLabTests.FairTouch / Tables / RouletteButtons / Dice / FairDice / Spin* / Derby* / Pachinko / Pegdrop / Cashier / Cage / Layout) | slots (x2), roulette, craps, wheel, derby, pachinko, pegdrop, cage + cashier | one table class each, view and props | that table's lab | 16 | M x 9 | VM |
+| P4-CAS-35 **DONE** (App/Casino/BlackjackTable.cs, server + state; CasinoLabTests.Blackjack) / 36 **DONE** (PC: App/Casino/Card.cs (cards.gd: deal / slide / flip / sweep / dim, faces cut from the atlas, AssetSync copies games/blackjack/cards.png to External/Resources/Cards; ranks wait for TODO-L2) + BlackjackTable.Client.cs (card_xf / shoe / discard, the felt sync, totals, per-place LEDs, button_lit); CasinoNetTests.Felt) / 37 **DONE, server + client state** (VM: App/Casino/HoldemTable.cs + .Client.cs, PkStateWire / PkHoleMsg (Casino+23 / +24); CasinoLabTests.Poker vs Godot casino_poker; the felt's looks are the PC card below) | blackjack.gd:131-228, 498-735; poker.gd:114-455, 1199-1595 | BlackjackTable / PokerTable views (6 seats, a console each) | casino_cards, casino_poker | 02, 05, 16 | M x 3 | VM |
+| P4-CAS-38..40 **DONE** (VM: BarTable, LoungeTable, CigarsTable; CasinoLabTests.Drunk / BarRail / Lounge / Cigar) | bar.gd (x2), cigars + lounge | BarTable.cs (the open hijinks rail), Cigars.cs, Lounge.cs | casino_bar, casino_drinks, casino_cigar, casino_lounge | 16, 20 | M x 3 | VM |
+| P4-CAS-41..42 **DONE** (VM: PinballTable(.Client); CasinoLabTests.Pinball*) | pinball.gd 1-750 / 751-1497 | PinballTable.cs (over Core PinballSim) | casino_pinball | 16 | M x 2 | VM |
+| P4-CAS-43..46 **DONE** (VM: WingMachine + Hilo / Keno / Balloon / Climb / CrossTable; CasinoLabTests.Wing*) | wing_machine; hilo + keno; balloon; climb + cross | Rec Room machines | wing_lab | 16 | S + M x 3 | VM |
+| P4-CAS-47 | casino_lab.gd:1-229 | Tests/PlayMode/CasinoLabTests.cs harness | itself | S-RUN-04 | S | PC-ok |
+| P4-CAS-48..56 | the lab rows above, one group per card | CasinoLabTests (+ fair / fix / pass) | itself | tables | M x 9 | VM |
+| P4-CAS-57..60 | wing_lab, pinball_lab, lounge_lab, client_lab | WingLab, PinLab, LoungeLab, ClientLab tests | itself | 43-46, 41, 40 | M x 4 | VM |
+| P4-CAS-61 | casino_area_lab.gd, casino_batch_lab.gd + smoke | CasinoAreaLabTests | itself | 09, 18 | M | VM |
+
+**Size:** 61 cards, 18 of them PC-ok. They split into 8 Core (about 1,500 C# lines), 38 Unity (about 14,000 lines) and 15
+lab cards (about 5,500 lines). That is roughly 21,000 lines.
+
+**Risks:**
+- Craps dice, pachinko, peg drop and the derby were tuned on Jolt.
+- Fairness depends on per-pair exceptions (PhysX `IgnoreCollision` for every collider pair).
+- The veil needs a per-camera layer cull.
+- The sub-level must not stall the yard while it builds.
+
+### 6.3 TOWER WARS: Line Tower Wars + Team Line Tower Wars (`line_tower_wars.gd` 5,064 + `team_line_tower_wars.gd` 5,192 + ltw_races.gd 431, ltw_sfx.gd 82, ui/ltw_hud.gd 1,686, ui/ltw_race_card.gd 354; base mode.gd) - code TW
+
+**Unity classes:** `Modes/TowerWars/TowerWarsModeBase.cs` (the shared client: requests, cursor, HUD, race card,
+sfx), plus `LtwMode.cs` and `TltwMode.cs` with partials per area. One vote entry: TOWER WARS, typed by its voters
+(YardVote, done).
+
+**The two files are sibling rewrites, not copies.** Only about 20% of lines match, and only 6 functions (44 lines) are
+identical. What they really share is ltw_races.gd, ltw_hud.gd (one view-dict contract, :24-41), ltw_race_card.gd and
+ltw_sfx.gd. They differ in three places:
+- **Pathing:** LTW uses a float distance field to one EXIT cell (`compute_dist` 254-300). TLTW uses an integer BFS to
+  the back row (`_flow` 863-885).
+- **Towers:** LTW keeps towers in a byte grid that clients draw. TLTW makes them frozen props.
+- **Units:** LTW uses `cd`. TLTW uses `rate` + `splash`.
+
+The plan is a shared Core `TwGrid` (BFS / distance field over a set of exit cells) and `TwHits` (dot, amp, stun, chill,
+chain, back, aura, haste, MULT), then per-mode rules.
+
+**Owner decisions applied:**
+- Builder races, every one unique: race 0 stays per mode (solo 5 gadgets, teams 4).
+- No clock: both files already set `time_left = -1`.
+- Sends are UI: drop the TLTW send pads (:80-81, :314, :1625, :1972) and LTW's driveway send board (:32-33).
+- WC3 controls: a command card plus hotkeys, a ghost on the mouse, click to place, and hover tooltips (wanted).
+- TLTW `_pace` speeds up the rules, which clashes with the no-speed-up rule. It stays a Core test parameter only;
+  PlayMode match labs run at pace 1 and are Slow.
+
+**Core already done:** `port/core/TowerWars/Races.cs` (430) + `RaceParts.cs` (494). These hold RACES, MULT, TOWERS,
+BRANCH and RESEARCH for races 1-4, TeamTower / TeamBranch, SpecialLines, Shoots and Parts. Golden `tower_wars`
+(9 files), 3 test classes.
+
+**Core still missing:**
+- Grid and maze: LTW 218-349, 2146; TLTW 276-331, 863-893, 1213-1261.
+- Race-0 tables and pests: LTW 22-155, 674-760; TLTW 38-235, 346-422.
+- Tower stats and targeting: LTW 1317-1531; TLTW 1363-1590.
+- Waves, sends, income and stock: LTW 1101-1193, 1534-1596; TLTW 1593-1802 (HOA).
+- Build, upgrade, branches, research, sell and work: LTW 873-1098; TLTW 894-913, 1013-1172.
+- Match, elimination and race pick: LTW 460-672, 761-870, 1905-2016; TLTW 530-859, 2127-2208, 3945-4005.
+- Bots: LTW 1607-1902; TLTW 1845-2124.
+- Packing: LTW 2019-2106, 2225-2255; TLTW 2209-2253, 2263-2335, 3769-3912.
+- HUD view dicts and tooltip text: LTW 2109-2195, 3086-3790; TLTW 3006-3768.
+
+**Must be Unity:**
+- build_static, the tower meshes and TLTW tower props.
+- Pest drawing, interpolation and shot streams.
+- The cursor camera, the HUD panels and the icon renders.
+
+**New shared pieces:**
+- **S-RTS-01:** the cursor-mode camera: free mouse, edge pan, wheel zoom, middle-drag, ground ray. Sources:
+  camera_rig.gd:45-148, ltw_hud.gd:730-822, 950-1058.
+- **S-RTS-02:** the ghost on the mouse, click to place, Shift to repeat, box select, double-click selects a kind, a pad
+  virtual cursor. Source: ltw_hud.gd:823-949, 1334-1436, 1678.
+- **S-TIP-01:** hover tooltips. Source: ltw_hud.gd:1265-1333.
+
+S-AIM, S-KIN and S-ROPE are not used.
+
+**Shared pieces used:** S-FW, S-BLD, S-PROP (TLTW towers), S-NET, S-AUD + S-FX (18 `audio/ltw_*` banks), S-UI-HUD (the
+base HUD hides in cursor mode), S-UI-RES, S-UI-PRE, S-LAB-SETTINGS, S-SMOKE, FW-08.
+
+**Messages:**
+
+| Mode | Godot RPC (line) | Unity message |
+| --- | --- | --- |
+| LTW | `_c_setup` 361 | LtwSetupMsg |
+| LTW | `_c_grid` 2225 | LtwGridMsg (reliable, on change) |
+| LTW | `_c_state` 2256 | LtwStateMsg |
+| LTW | `_c_creeps` 2597 | LtwCreepsMsg (unreliable, 10 Hz) |
+| LTW | `_c_tell` 2313 | TwTellMsg |
+| TLTW | `_c_creeps` 2263 | TltwCreepsMsg (8 Hz) |
+| TLTW | `_c_dead` 2312 | TltwDeadMsg |
+| TLTW | `_c_state` 3887 | TltwStateMsg |
+| TLTW | `_c_text` 3913 | TltwTextMsg |
+| shared | `_s_pick` | TwPickMsg |
+| shared | `_s_req` | TwReqMsg |
+| shared | `_s_req_many` | TwReqManyMsg |
+
+**Labs** (dispatch LTW `_lab_setup` 3837 / `_lab_tick` 3864, TLTW 4030 / 4054). "Core" marks a lab that becomes a Core
+scenario test:
+
+| Lab | Set-up | Asserts |
+| --- | --- | --- |
+| ltw_path / kill / send / econ / branch | 3979 / 4025 / 4058 / 4091 / 4308 | full-row wall refused, maze > 2.5x straight; 29 killed; send ok, locked tier refused, income +4, retarget; out of stock then refill, lives -2 / +2; research gate, levels [5,4,5] (all Core) |
+| ltw_build, ltw_tiers | 4140, 4565 | site busy, cancel refund, no fire while building; tier tabs, locked refused, tier-2 income |
+| ltw_keys / ghost / tips | 4429 / 4666 / 4730 | card keys, place, select, sell, Shift, RMB; ghost reasons (gate / taken / block / neighbour / poor; the strings are asserted); tower / pest / map / card tips |
+| ltw_races / sfx / race_pick | 4833 / 4938 / 4998 | each race's specials land; zap / pop / gold played; key and pad focus, RANDOM hidden |
+| ltw_bots, bots8, walk (Slow) | 3841-3845 | a winner in 8-35 min, no clock, last yard standing |
+| ltw_net / load | 3851 / 3847 | > 30 pests at < 16 kB/s; < 40 entities, < 12 kB peak |
+| tltw_path / build / towers / econ | 4218 / 4273 / 4305 / 4364 | wall refused, maze > 40 steps; a mate's yard ok, an enemy's refused; >= 80% killed; 15 sends, MULT (Core) |
+| tltw_work / branch / send | 4425 / 4582 / 4653 | as ltw_build + the client sees busy; zapped, bounced, chilled; across-street sends, HOA chip |
+| tltw_keys / ghost / tips / races / sfx / race_pick | 4753-5186 | as LTW + send income, the clock waits, bots picked |
+| tltw_3v3, match(6), net, 6v6 (Slow) | 4034 / 4039 / 4043 | a winner, > 10 towers each, > 50 kills; < 11 kB/s; 12 yards, > 50 pests, < 8 ms |
+| shared | ltw/tltw_settings, bots(_off)_ltw/tltw, unstuck_tltw, hitbox_fit_ltw, feel_tltw, vote_towers | section-1 cards; vote_towers in 6.1 |
+
+**Cards:**
+
+| Id | Source | Target | Test | Deps | Size | Machine |
+| --- | --- | --- | --- | --- | --- | --- |
+| P4-TW-01 | the "Core still missing" ranges (tools/port_export/tower_wars.gd pattern) | exporter areas tw_grid, ltw_rules, tltw_rules + TwTypes.cs, stubs, loaders | goldens written | - | M | VM |
+| P4-TW-02 **DONE** (halo + Claude 02a: LtwGrid.cs / .Path.cs, TltwGrid.cs / .Flow.cs; LtwGridPathTests, TltwGridGeoTests, TltwGridFlowTests) | LTW 216-349, 2146-2151; TLTW 276-331, 863-893, 1213-1261 | Core/TowerWars/TwGrid.cs | golden tw_grid | 01 | S | PC-ok |
+| P4-TW-03 **DONE** (halo: LtwTables.cs + LtwRules.Tables.cs, LtwTablesTests) / 04 | LTW 1-215, 674-776 / TLTW 1-272, 346-422 | LtwTables.cs / TltwTables.cs | golden tables | 01 | S + S | PC-ok |
+| P4-TW-05 **PART** (halo: the LTW half, LtwRules.Hits.cs + .Auras.cs, LtwHitsTests, LtwAurasTests; TLTW open) | LTW 1317-1396, 1503-1531; TLTW 1363-1441, 1560-1590 | TwHits.cs (both unit systems) | golden hits | 03, 04 | M | PC-ok |
+| P4-TW-06 / 07 / 08 **PART** (halo: 08's economy 1534-1596, LtwRules.Econ.cs, LtwEconTests) | LTW 873-1098 / 1101-1316 / 1397-1502, 1534-1596 | LtwRules.Build / .Creeps / .Towers.cs | golden ltw_rules | 02, 05 | S x 3 | PC-ok |
+| P4-TW-09 / 10 | LTW 460-672 / 1905-2016 | LtwRules.Pick.cs / .Match.cs | golden | 06-08 | S + S | PC-ok |
+| P4-TW-11 / 12 | LTW 1607-1902 / 2019-2106, 2225-2255 | LtwBots.cs / LtwNet.cs | golden; round-trip | 10 / 01 | M + S | PC-ok |
+| P4-TW-13 / 14 | LTW 2109-2195, 3107-3421 / 3422-3650, 3750-3790 | LtwView.cs / .Card.cs | golden view dicts | 10 | M + S | PC-ok |
+| P4-TW-15..18 | TLTW 894-1172 / 1175-1362 / 1442-1559 / 1593-1802 | TltwRules.Build / .Creeps / .Towers / .Econ.cs | golden tltw_rules | 02, 05 | S x 4 | PC-ok |
+| P4-TW-19 / 20 | TLTW 530-859 / 2127-2208, 3945-4005 | TltwRules.Slots.cs / .Match.cs | golden | 15-18 | M + S | PC-ok |
+| P4-TW-21 / 22 | TLTW 1845-2124 / 2209-2335, 3769-3912 | TltwBots.cs / TltwNet.cs | golden; round-trip | 20 | M + M | PC-ok |
+| P4-TW-23 / 24 | TLTW 3006-3386 / 3387-3768 | TltwView.cs / .Card.cs | golden view dicts | 20 | M + M | PC-ok |
+| P4-S-RTS-01 / 02 **PART**, P4-S-TIP-01 **PART** (PC: Game/Camera/CursorRig.cs (reads CameraRig only: ground ray, wheel zoom, edge pan kept as Pan, handed to PanSink: the view moves once CameraRig gets camera_rig.gd's focus_offset hook) and TwHud's cursor half (OverUi from the mounted panels, LMB on the lawn, Shift keeps placing, double-click / Ctrl picks every one like it, RMB / Esc cancels; ClickWorld for labs); the ghost box + Godot's why in both modes. then the WC3 drag box (TwHud BoxDown / Move / Up, 8 px, drawn as the tw.box panel; Core LtwRules / TltwRules.Box.cs = _ui_pick_box on goldens ltw_box / tltw_box; the modes project with the real camera), middle-drag orbit and F1 in CursorRig; then the controller (TwHud PadMove / PadClick / StepCursor / PadTick: right stick cursor, RT click, RB cancel, D-pad card ring, X press, LB tier, L3 board, R3 recenter, the arrow panel tw.vcur, the pad edge pan at 15 px). Then the tooltip (S-TIP-01: TwHud.TipNow = _tip_tick's choice, the tw.tip panel by the cursor or above the card; Ltw / TltwMode.UiHover = _ui_hover on Core's PestTip / TowerTip; CursorRig.RayOf / RayDist). Then the minimap (Core TwMap + LtwRules / TltwRules.Map.cs = _map_data / _ui_map_hover / lane_of_pos on goldens ltw_map / tltw_map; TwHud's tw.map panel draws MiniMap._draw with Painter2D, a click looks there, its hover is the yard's tip; LtwMode.LaneOfPos now rounds half away from zero like GDScript). The pan reaches the view through CameraRig.FocusOffset (VM, 5261062d). Then the ghost's model + range ring (Modes/TowerWars/TwGhost.cs: the cell outline, the see-through level-1 placeholder model (none on a built TLTW cell), the range ring at the gadget's range; Game/World/Shapes.Torus) and the flash line next to the cursor (TwHud.FlashSpot). Open: the ghost's real gadget model waits for the gadget art (section 7 #1)) | ltw_hud.gd (ranges above), camera_rig.gd:45-148 | Game/Camera/CursorRig.cs, Game/UI/RtsCursor.cs, HoverTip.cs | PlayMode with a synthetic mouse | S-UI-00 | M, S, S | PC-ok |
+| P4-TW-25 / 26 **PART** (PC, both modes now: + TLTW: Core TltwRules.View / SendFromClient (golden tltw_hudview: Godot's own _view), TltwMode.Hud.cs (_occ / _busy_seen from the tower props, UnpackState -> TltwClient -> View, _cmd_local with the HOA and research pages); TltwMode.AHoa / AResearch now Godot's 64 / 96 (they were 56 / 64: the card's HOA presses read as research); TwHudTests.TltwHud. Earlier, the LTW half: Core LtwRules.View = line_tower_wars.gd _view (golden ltw_hudview: Godot's own _view with the real card functions), Modes/TowerWars/TwHud.cs = ltw_hud.gd's panels (top strip, next income, YARDS board, portrait, command card with tiers, flash) on ModeBase.HudPanels + press / arm / confirm / placing / keys 1-= B `; LtwMode.Hud.cs = the client model into LtwClient, _cmd_local, the work bars' _busy_at; LtwHudViewTests, TwHudTests. Open: TLTW's view, minimap, tooltip box, pad cursor, grid hotkeys, icons (TW-27)) | ltw_hud.gd 1-648 / 649-729, 1059-1264 | LtwHud.cs / .View.cs | screenshot + view-dict test | S-RTS, S-TIP | M + M | PC-ok |
+| P4-TW-27 | ltw_hud.gd 1437-1686 | LtwHud.Icons.cs (renders RaceParts) | screenshot | 25, S-BLD-04 | S | VM |
+| P4-TW-28 / 29 **DONE** (PC, 28: Modes/TowerWars/TwRaceCard.cs = ltw_race_card.gd (cards + RANDOM, chips, the strip, keys / pad / mouse) as a ModeHudPanel, fed by LtwMode / TltwMode.Hud RaceTick; TwHudTests.RaceCards. 29: Modes/TowerWars/TwSfx.cs = ltw_sfx.gd; LtwMode.Sfx.cs (_state_sounds, _projectile + its flight, boss / leak / pop hooks), TltwMode.Sfx.cs (whistle, shot sounds, pops, payout / wave / flamingo / research); Core TltwMatch.SfxTo for the server's leak alarm and the gift's till; labs ltw_sfx / tltw_sfx (LtwMode.LabsSfx.cs, TltwMode.LabsSfx.cs); TwSfxTests) | ltw_race_card.gd / ltw_sfx.gd | RaceCard.cs / TwSfx.cs | ltw_race_pick (UI) / sfx counts | S-UI-00 / S-AUD-02 | M + S | PC-ok |
+| P4-TW-30 **PART** (PC: the client half's ghost / place / pick: Core LtwRules.Ghost.cs (ghost_problem, _would_block) + TltwRules.Ghost.cs (ghost_problem, _client_can_build, _key_at) on goldens ltw_ghost / tltw_ghost; LtwMode / TltwMode.Cursor.cs; both modes now CursorMode = true as Godot; TwHudTests.LtwCursor / TltwCursor / CursorRigMath; the drag box too) | requests, ghost, pick (both files) | TowerWarsModeBase.cs + TwReq / ReqMany / Pick / Tell msgs | PlayMode request round-trip | 25, S-RTS-02 | M | PC-ok |
+| P4-TW-31 / 32 | LTW 352-452, 778-835 / server wiring | LtwMode.cs / .Server.cs | Builds; ltw_send | 10, S-BLD, S-FW | S + M | VM |
+| P4-TW-33 / 34 | LTW 2318-2536 / 2537-2786, 3651-3749 | LtwMode.Visuals.cs / .Pests.cs | screenshot; ltw_net | 32 | M + M | VM |
+| P4-TW-35 | LTW client UI glue | LtwMode.Client.cs | ltw_tips | 26, 30 | S | PC-ok |
+| P4-TW-36 / 37 | TLTW 423-524 / 914-1012, server | TltwMode.cs / .Server.cs (tower props, slap pests) | Builds; tltw_build | 20, S-PROP | S + M | VM |
+| P4-TW-38 / 39 | TLTW 2254-2590 / 2616-2733, 3148-3205 | TltwMode.Pests.cs / .Client.cs | tltw_net / tltw_tips | 37 / 26, 30 | M / S | VM / PC-ok |
+| P4-TW-40 | LTW rule labs | Core scenario tests (path, kill, send, econ, branch) | itself | 10 | M | PC-ok |
+| P4-TW-41..44 | LTW build + tiers / keys + ghost + tips / races + sfx + pick / bots, net, load + smoke | Tests/PlayMode/LtwLabTests.cs | itself | 35, FW-12 | M x 4 | VM |
+| P4-TW-45 | TLTW rule labs | Core scenario tests | itself | 20 | M | PC-ok |
+| P4-TW-46..49 | TLTW work / keys + ghost + tips / races + sfx + pick / 3v3, match, net, 6v6 + smoke | TltwLabTests.cs | itself | 39 | M x 4 | VM |
+
+**Done 2026-12-11 (VM; Core by a Claude sub-agent, Unity by Claude):**
+- Core: `LtwSetup` (NewLane / NewMatch / LaneX / W), `LtwBots` (TW-11) over `ITwBotBody`; `TltwSetup` (team size,
+  NewBotSlot, Plan, NewMatch), `TltwRules.Pick` / `.Match` (`Step` = _server_tick minus the engine, IsOver,
+  FinalWinner, Tiebreak; TW-19 / 20), `TltwBots` (TW-21) over `ITltwBotBody`; Core tests LtwSetupTests, LtwBotsTests
+  (4 / 8 bot yards end last yard standing at 17.1 / 16.9 min), TltwSetupTests, TltwBotsTests (3v3 at pace 1: RED at
+  20.7 min, 126 towers a side). TW-17b (TLTW towers tick) from cards 150 too.
+- Unity, `Modes/TowerWars/` (asmdef SmuckoDome.Modes.TowerWars; modes "ltw" and "tltw" in the registry):
+  `TowerWarsModeBase` (TW-30 server half: TwReqMsg / TwReqManyMsg / TwPickMsg up with the rate limit, TwTellMsg down,
+  BotsOn), `TwMsgs.cs` (LtwSetup / Grid / State / Creeps at Ltw+1..4, the shared four at Ltw+10..13, TltwCreeps / Dead
+  / State / Text at Tltw+1..4). `LtwMode` (.cs, .Server, .Client, .Bots, .Labs: TW-31 / 32 / 33 / 34 world half) and
+  `TltwMode` (same split: TW-36 / 37 / 38 world half, tower props from the Core's Props log, closed lots' fence +
+  sign, {slap} on pests through `m.InteractTick`, the per-peer state + text). Placeholder looks: gadgets / towers as
+  posts in their race colour (a gold cap on a branch, a brown pad while building), pests as boxes by armour / team.
+- Labs vs Godot headless --fixed-fps 60 (port 7872): ltw_send / econ / kill equal; ltw_path ok (maze 76.4 vs 96.4: the
+  bot plan's random flip against the lab's row-6 wall); ltw_load ok (peak 886 B vs 780); ltw_net 12.7 vs 13.3 kB/s;
+  ltw_bots (Slow, 1x, Godot 6x) "last yard standing" at 16.1 min, the same as Godot. tltw_path / build / towers / econ
+  equal (walk 51.7 s vs 53.1); tltw_net at pace 1 (5:00 in, 1,500 gold a lot; peak pests asserted: 4.2 kB/s, state
+  171 B, snap 1003 B < 1100); tltw_3v3 (Slow, pace 1, Godot pace 2) BLUE by flamingos at 20.2 min, 126 / 126 towers.
+  TwSmokeTests: a real client picks its race, builds through TwReqMsg and sees it, and pests reach its screen (LTW and
+  TLTW, bots on).
+- Not ported yet (VM): ltw_build's server half (construction / cancel refunds: the Core has it, only the lab is
+  missing), ltw_branch / tltw_branch / tltw_send / tltw_work rule labs, ltw_races / tltw_races, tltw_6v6, the LTW house
+  model / ModelHull and bushes / trees (Build.Model), TLTW houses as models, TW-27 icon renders.
+
+**Done 2026-12-11, second pass (VM, sub-agents + gated here):** ltw_build (server half), ltw_branch, ltw_races
+(`LtwMode.Labs2.cs`), tltw_work, tltw_branch, tltw_send, tltw_races, tltw_6v6 (`TltwMode.LabsMore.cs`), all equal to
+Godot's asserts (ltw_branch levels [5,4,5], zapped 3, bounced 2; tltw_send income +2, across 2 / 3, party chip 40).
+Races labs count on-hit specials from each tower's forced first shot (Core OnHit has no lab hook; wave hits aren't
+counted). tltw_6v6 (Slow) runs pace 1 from 5:00 for 90 s: 16 yards, peak 384 pests, avg 0.39 ms / max 39 ms, state
+261 B, snap 1003 B (Godot pace 4: 318, 2.31 / 72.8 ms, 880 / 1024). Still open: the HUD halves (ltw_build phases 3-9,
+tltw_work's box select) and the races labs' sound tally (PC handoff).
+
+**PC handoff (Tower Wars client cards: S-RTS-01 / 02, S-TIP-01, TW-25 / 26 / 28 / 29 / 30 client half / 35 / 39).**
+All in namespace `SmuckoDome.Modes.TowerWars`. Keep the client UI in new files (`LtwMode.Hud.cs`, `TltwMode.Hud.cs`,
+`TwHud*.cs`); the server files stay as they are.
+- Orders: `mode.Req(a, arg)`, `mode.ReqMany(a, cells)`, `mode.Pick(r)` (r = Races.Random for RANDOM). Action ids are
+  the GDScript's: `ABuild + slot` (1-5 LTW / 0-4 TLTW), `AUpgrade` (arg = cell (+ cells * branch)), `ASell`,
+  `ASend + k` (arg = the tier tab), `AResearch + slot`, TLTW `AHoa + k`. Refusals come back as `LastTell` / `TellsSeen`
+  (TwTellMsg): the HUD's flash line (the one place on-screen words are allowed).
+- LTW client model: `Cl` (an `LtwRow` per yard: pid, name, lives, alive, gold, income, target, path length x10, `Pk` =
+  stock per kind, refill %, research per slot, research s left per slot, gadget count, race + 1, `Coming` per kind),
+  `CIt` / `CEl` / `CPick` / `CRush`, `VisKinds` / `VisLvls` / `VisBusy` per yard, `RaceOf(li)`, `LaneOfPos`,
+  `LocalOf`, `W`, `LaneOfPidAny`. The ghost's reasons (gate / taken / block / neighbour / poor, verbatim) are
+  line_tower_wars.gd:2963-2985 `ghost_problem` on top of `LtwRules.BuildProblem` / `LtwGrid.ComputeDist`.
+- TLTW client model: `Cs` (`TltwStateMsg`: my record MeGold / MeInc / MeKit / MeL / MeRace / MeStock / MeRefill /
+  MeRes / MeResLeft; `Ln` 5 ints a yard: L, pid, pests, queued | (race + 1) << 20, income; `Team` 9 ints a team:
+  flamingos, max, pressure, flamingos bought, HOA fund x3, income, pests; Unl, Ts, IncT, PartyUnl, WaveT, WaveN, El,
+  Pick, Party), `CText` (names, send logs, the feed), `TltwMode.CellPos`, `TltwGrid.LaneAt / CiAt`.
+- Cards to build: the cursor rig (camera_rig.gd:45-148: free mouse, edge pan, wheel zoom, middle-drag, ground ray),
+  the ghost on the mouse + click to place + Shift + box select + double-click a kind + pad cursor (ltw_hud.gd:823-949,
+  1334-1436), hover tooltips (:1265-1333; tower_tip / pest_tip / map hover in both modes), the HUD and command card
+  (ltw_hud.gd 1-1264 over the models above), the race card (ltw_race_card.gd: key and pad focus, RANDOM hidden while
+  picking), the sfx (ltw_sfx.gd: fire / hit / pop / leak / income / research / boss; the counters `ShotsSeen`,
+  `PopsSeen`, `LeaksSeen`, `DeadSeen` are where to hook them), projectiles / water streams from the shots, the yard
+  signs' and flamingo lawn's 3D text (TODO-L2). Labs to port with them: ltw / tltw keys, ghost, tips, tiers, race_pick,
+  sfx, work's HUD half.
+
+**Size:** 52 cards (49 TW + 3 shared): 31 S and 21 M, 39 of them PC-ok. That is roughly 13,000 C# lines: Core about
+5,500, Unity about 4,500, tests about 3,000.
+
+**Risks:**
+- TwHits has to reconcile `cd` and `rate`.
+- Pests are not entities, so the network-budget labs guard the packing.
+- The ghost and HUD "why" strings are asserted, so they must be kept verbatim.
+
+### 6.4 Kart: CUL-DE-SAC CUP (`scripts/modes/kart_race.gd` 3,240 + `scripts/modes/kart/*` 4,577; base mode.gd) - code KART
+
+**Unity class:** `Modes/Kart/KartRaceMode.cs`, with partials `.Race / .Drive / .Predict / .Items / .Bots / .Client /
+.Cup`. Tracks go in `Modes/Kart/Tracks/*.cs`.
+
+**Owner rules:**
+- The handling "felt good" and stays. `kart_drive.gd` is ported 1:1, and `kart_feel` must match Godot, not be retuned.
+- Every track keeps its own theme.
+- Cups stay.
+
+**Files:**
+- kart_race.gd 3240.
+- kart/track.gd 608: data, road and grid queries, box-row procgen.
+- kart/kit.gd 436: flat-track builders.
+- kart/kart_drive.gd 340: the handling.
+- feel_lab.gd 333, net_lab.gd 160, standings_ui.gd 63.
+- Tracks court 241, park 516 (heightmap), alley 308, and beach / jungle / factory / harbour / snow / neon / haunted /
+  volcano / space (104-153 each).
+- scripts/entities/vehicle.gd: the kart preset :24, `vehicle_step` hook :433.
+
+**Split map, kart_race.gd:**
+
+| Lines | What | Target |
+| --- | --- | --- |
+| 1-134, 135-278 | consts, CUPS, CUP_POINTS, TRACK_IDS, items, settings, track pick, grid cols, cpu fill | Core KartTypes / KartCup + KartRaceMode.cs |
+| 279-371, 372-713 | track look, flyover; client sparks, engine and skid audio, speed lines, chase cam 661-697 | KartRaceMode.Track / .Client.cs + VehicleChaseCam |
+| 714-994 | spawn, start, tick, cup race over, standings, next race | KartRaceMode.cs / .Cup.cs + Core KartCup |
+| 995-1281, 1446-1572 | racer tick, progress, laps, rank, respawn; pads, draft, bumps, rocket start | Core KartRace + KartRaceMode.Race.cs |
+| 1282-1445 | controls, `_ctl_from`, `vehicle_step`, flags, boost | Core + KartRaceMode.Drive.cs |
+| 1573-1770 | own-kart prediction and reconcile | KartRaceMode.Predict.cs |
+| 1771-2010 | CPU brain | Core KartBot (IKartWorld) + .Bots.cs |
+| 2011-2413 | boxes, `_roll_item` (odds by rank third), use, jet, shield, spin | Core KartItems + .Items.cs |
+| 2414-2663 | hud, prompt, records, results | Core KartResults + wiring |
+| 2714-3240 | labs, unstuck 3126-3164, kart_procgen 3165-3240 | KartLabTests, dotnet |
+
+**Core already done:**
+- MapVote.cs:38-64 KartCups / KartTracks.
+- Settings.cs:73-80.
+- Records.cs:302.
+- Bots.cs:215 (kart is a Native bot mode).
+- Intros.
+- LevelSeed / LayoutHash.
+- `MessageIds.Kart = 340`.
+
+**Core still missing:**
+- track.gd:49-280 queries.
+- Every track's `define()` (waypoints, checkpoints, box rows, shortcuts, pads, fall_y, offroad).
+- Ground and water tests (park heightmap :60-206, court, alley, kit).
+- Box-row procgen: track.gd:421-608.
+- Lap / rank / finish window: :820-865, :1118-1225.
+- Item odds and spin / shield rules: :2047-2066, :2354-2386.
+- Cup points: :868-944.
+- The bot line: :1796-2010.
+- HUD and results text: :2427-2663.
+
+**Must be Unity:**
+- The kart physics: kart_drive.gd:43-340 (ray suspension, yaw-rate steering, drift tiers, wall slide).
+- Own-kart prediction.
+- The track geometry, the chase camera, fx, audio and the standings UI.
+- `VehicleBody.Kart` is null today (VehicleBody.cs:40), and VehicleLabTests covers only the cart.
+
+**New shared pieces:**
+- **S-BLD-MESH:** **DONE** (Game/World/MeshBuild.cs: MeshBuilder, HeightField, Cone). Procedural meshes and ribbons, for park's draped road (park.gd:279-376).
+- **S-BLD-LIGHT:** **DONE** (Game/World/Lights.cs: Omni, Glow, SceneLook). Omni lights, glow, and the sky / fog look (kit.gd:181-240).
+- **S-CAM-VEH:** a vehicle chase cam in CameraRig ("not yet" at CameraRig.cs:22; camera_rig.gd:169-170).
+- **S-VEH-PRED:** **DONE** (Game/Entities/VehiclePredictor.cs, EntityBase.MakeLocal, GameSession.LastLocal). Client prediction of a vehicle you drive (kart_race.gd:1573-1770). It needs a design card from Claude.
+
+**Shared pieces used:** S-FW (FW-02 give_vehicle, still throwing at ModeBase.cs:283), S-BLD-01..05, S-VEH-01..05,
+S-PROP-01/02/04, S-FX, S-AUD, S-UI-HUD, S-UI-RES, S-UI-PRE (UI-12 map tab: prematch_map_kart), S-LAB-SETTINGS,
+S-SMOKE, S-NET.
+
+**Labs:**
+
+| Lab | Set-up | Asserts |
+| --- | --- | --- |
+| kart, kart_solo | 718-735, 2741-2785 | report: finished, times, best lap, place, max v |
+| kart_court / park / alley + kart_track_{beach..space} (9) | 147-150, 259-261, 2743-2746 | every kart finishes, unstuck <= 4, lap times |
+| kart_drift / jump / items | 2893-2915 / 2920-2968 / 2976-3083 | drift level >= 2 and the boost; a boosted kart clears 22 m, a plain one falls in; each of 12 items works |
+| kart_grid16 / rules / cup | 2790-2823 / 2829-2889 / 189-190, 2553-2568 | 16 slots in 4 columns, none off road; finish-window and spin rules, sounds once; 4 races, points add up |
+| kart_feel | feel_lab.gd:41-333 | accel t90 0.9-2.0 s, turn radius 7-13 m, response <= 0.15 s, drift tiers, walls keep speed, no flips, rocket start (owner rule: matched to Godot) |
+| kart_net / procgen | net_lab.gd:28-160 / 3169-3240 | prediction latency < 100 ms, 0 snaps; 200 seeds deterministic, validator, fallbacks <= 10% |
+| shared | kart_settings, prematch_map_kart, bots(_off)_kart, unstuck_kart, hitbox_fit_kart_court/park/alley | section-1 cards |
+
+**Cards:**
+
+| Id | Source | Target | Test | Deps | Size | Machine |
+| --- | --- | --- | --- | --- | --- | --- |
+| P4-KART-01 **DONE** (Core, golden kart_*) | track.gd, the 12 define(), rules / cup / items / bot | tools/port_export/kart.gd + KartTypes.cs + stubs; areas kart_track, kart_rows, kart_rules, kart_bot | goldens written | - | M | VM |
+| P4-KART-02 **DONE** (Core, golden kart_*) | track.gd:49-280 | Core/Kart/KartTrack.cs | golden kart_track | 01 | M | PC-ok |
+| P4-KART-03 / 04 **DONE** (Core, golden kart_*) | the 9 kit tracks' define() + kit.gd:25-47 / court, alley, park:30-206 | TrackData.Kit.cs / TrackData.Classic.cs | golden kart_track | 02 | S / M | PC-ok |
+| P4-KART-05 **DONE** (Core, golden kart_*) | track.gd:421-608 | Core/Kart/BoxRows.cs | golden kart_rows + kart_procgen | 02 | S | PC-ok |
+| P4-KART-06 **DONE** (Core, golden kart_*) | 225-256, 820-865, 1118-1225, 1326-1395, 1434-1572 (rule parts) | Core/Kart/KartRace.cs | golden kart_rules | 02 | M | PC-ok |
+| P4-KART-07 **DONE** (Core, golden kart_*) | 43-59, 174-216, 868-983, 2047-2066, 2354-2386 | KartCup.cs + KartItems.cs | golden kart_rules | 06 | M | PC-ok |
+| P4-KART-08 **DONE** (Core, golden kart_*) | 1789-2010 | Core/Kart/KartBot.cs (IKartWorld) | golden kart_bot | 02 | M | PC-ok |
+| P4-KART-09 **DONE** (Core, golden kart_*) | 2427-2663 | Core/Kart/KartResults.cs | golden kart_rules | 07 | M | PC-ok |
+| P4-KART-10 **DONE** (Unity: KartDrive.cs, VehicleBody.KartState / ModeOwnsStep; kart_feel = Godot's numbers) | kart_drive.gd:1-340; vehicle.gd:24, 204, 433 | Modes/Kart/KartDrive.cs + VehicleBody kart hookup | KartFeelLabTests (1:1 with Godot) | S-VEH-03 | M | VM |
+| P4-KART-11 **DONE** (KartRaceMode.cs, .Net, KartMessages; the cup flow's server half .Cup.cs) | 1-134, 135-371, 714-865, 3126-3164 | KartRaceMode.cs + asmdef | builds; kart_settings | 06, S-FW | M | VM |
+| P4-KART-12 **DONE** (Tracks/TrackView.cs + KitView.cs; Build.Ramp / Wall) | track.gd:281-420, kit.gd:48-436 | Modes/Kart/TrackBuilder.cs | EditMode: road and grid from KartTrack | 02, S-BLD, S-BLD-LIGHT | M | VM |
+| P4-KART-13..18 **DONE** (Tracks/<Id>View.cs x 12; park over S-BLD-MESH) | build_scene of beach / jungle / factory; harbour / snow / neon; haunted / volcano / space; court; alley; park | Tracks/*.cs | each track's lab (park: kart_jump) | 12 (park: S-BLD-MESH) | S x 4, M x 2 | VM |
+| P4-KART-19 / 20 **DONE** (KartRaceMode.Race.cs) | 995-1281, 1446-1525 / 1282-1445 | KartRaceMode.Race.cs / .Drive.cs | KartLabTests.Kart / kart_drift | 10, 11 | M / S | VM |
+| P4-KART-21 **DONE** (KartRaceMode.Predict.cs over S-VEH-PRED; KartNetLabTests) | 1573-1770 | KartRaceMode.Predict.cs + KartInput / KartAck msgs | kart_net | 20, S-VEH-PRED | M | VM |
+| P4-KART-22 / 23 **DONE** (KartRaceMode.Items.cs) | 2011-2204 / 2205-2413 | KartRaceMode.Items.cs / .Items.Tick.cs | kart_items | 07, 19, S-PROP | M x 2 | VM |
+| P4-KART-24 **DONE** (Core KartBot + Race.cs BotDrive; Core hooks LabSc / LabMv / LiveObstacles / TrackLabOn on master ac633763; bots_kart / bots_off_kart tests still open: no shared BotsLabTests yet) | 1771-1795 + KartBot wiring | KartRaceMode.Bots.cs | bots_kart, bots_off_kart | 08, 19 | S | VM |
+| P4-KART-25 / 26 **DONE** (PC: Game/UI/StandingsBoard.cs (model + UI Toolkit board; KartRaceMode.Board from OnStandings; ClientUi shows it; KartLabTests.KartCup checks races 1-3 and my row) / KartRaceMode.Dash.cs (the prompt stays Core's drive_prompt_for chips; the dash LED on my kart's nose: DashLines (place / lap, item / state), letters wait for TODO-L2); ChaseCamTests.KartDash) | 866-994 + standings_ui.gd / 2414-2496 | KartRaceMode.Cup.cs + StandingsBoard.cs / KartRaceMode.Hud.cs | kart_cup / kart_rules (HUD) | 07 / 09, S-UI | S / S | PC-ok |
+| P4-KART-27 **PART** (KartRaceMode.Client.cs: engine + skid loops; sparks, smoke, flames, dust and speed lines wait for S-FX, the flags carry them) | 372-660, 698-713 | KartRaceMode.Client.cs (fx, engine, skid, speed lines) | screenshot + engine loop plays | 19, S-FX, S-AUD | M | VM |
+| P4-KART-28 **DONE** (PC: Game/Camera/VehicleChaseCam.cs (S-CAM-VEH: IChaseRig, Default + Kart), CameraRig: seated → ModeBase.ChaseCam or the default drift, LookIdle, ExtraFov a property; KartRaceMode.ChaseCam; ChaseCamTests (KartChase, RigChasesTheKart, DefaultChase)) | 661-697, camera_rig.gd:169-170 | Game/Camera/VehicleChaseCam.cs (S-CAM-VEH) | PlayMode: the camera trails | 20 | S | PC-ok |
+| P4-KART-29..33 **DONE** (KartLabTests, KartFeelLab + KartFeel, KartNetLabTests; Godot baselines in the class docs; kart_settings / unstuck_kart / hitbox_fit_kart_* open: shared S-LAB cards) | the lab rows above | KartLabTests.cs (+ track [TestCase]s), KartFeelLabTests.cs | itself | 19-26 | M x 4, S | VM |
+
+**Size:** 33 cards plus 4 new shared pieces: about 13 S and 20 M, 11 of them PC-ok. That is roughly 7,000 C# lines
+(Core 2,000, Unity 3,800, tests 1,200), plus about 800 for the shared pieces.
+
+**PC handoff (2026-12-11, VM session): the kart's PC-ok cards.** Everything else of section 6.4 runs on the VM:
+`tools/unity_gate.sh "KartLabTests|KartNetLabTests"` and `LAB_PORT=... tools/unity_smoke.sh --mode=kart --bots=3`.
+- **P4-KART-25 (StandingsBoard.cs, standings_ui.gd:1-63).** The server half is done (KartRaceMode.Cup.cs: points,
+  `KartStandingsMsg` to every peer, the next race loads through the pre-match `Switching`). Every peer keeps
+  `KartRaceMode.LastStandings` (Core `KartStandings`: cup, race n/4, the track just run, the next track's title, rows
+  with pid / name / cpu / pts / got / places). The board is UI Toolkit, shown while `Race.State == "standings"` (10 s;
+  3 s in labs), your own row highlighted (`Game.Net.MyId`). Owner rule: no new screen text lines; it's a full board,
+  like the results card. Test: KartLabTests.KartCup already runs the four races; add a client-side check that the board
+  saw races 1-3.
+- **P4-KART-26 (KartRaceMode.Hud.cs, 2414-2496).** `Hud()` and `PromptFor()` already return Core's text
+  (`KartRace.Hud()` title / timer / GET READY, `KartRace.DrivePromptFor(Me)` place, lap, item, drift tier). What is left
+  is the look: the chip row under the crosshair (S-UI-03 prompt bar) and, owner's diegetic rule, a candidate for the
+  kart's own dash (an LED on the kart's nose for the item / place) instead of screen text. `Me` (KartMeMsg) is the data.
+- **P4-KART-28 (Game/Camera/VehicleChaseCam.cs, kart_race.gd:661-697 chase_cam, camera_rig.gd:169-170).** The mode
+  has no chase cam yet: the orbit rig follows the seated body. Inputs it needs: the drawn kart (`KartRaceMode.Own` on a
+  client, `ByPid[me].Kart` on the host), its flags (`NetFlags & 32` boosting) and `BaseSpeed`. Port the yaw lead (velocity
+  heading x 0.4, turn rate x 0.14, clamped 0.3), the FOV push (speed / 13.5 x 5, +12 on a boost) and the "mouse look
+  wins for 0.9 s" rule. Test: PlayMode, the rig's yaw trails the kart through a turn.
+- Also open (shared, not PC-only): drift sparks / boost flames / grass dust / speed lines (S-FX), the go-kart model and
+  3D text (models / labels are placeholders), `--kart-shot` screenshots, the records store hookup (`RecordStats` is a
+  no-op until S-UI-RES wires records).
+
+**Risks:**
+- kart_drive is Jolt-tuned and sets velocities directly; kart_feel and kart_jump are the guards.
+- RigidBody prediction has no Unity precedent yet.
+- `_roll_item` and the CPU picks draw the global random, so their order is fixed.
+- Karts don't collide in physics (the mode pushes them apart, :1489-1525), so the kart layer ignores other karts.
+
+### 6.5 LUNCH WARS (`scripts/modes/lunch_wars.gd` 6,955 + lunch_heroes 1,239, lunch_ui 2,363, lunch_feel 690, lunch_items 337; base mode.gd) - code LW
+
+**Unity class:** `Modes/LunchWars/LunchWarsMode.cs` (partials `.Entities / .Server / .Net / .Client`), `LunchFeel.cs`,
+`LunchHud.cs` (UI Toolkit).
+
+**The Godot code is already the MOBA the owner asked for**, so the port copies it and designs nothing:
+- 8 heroes (lunch_heroes.gd:55-125), each with a basic attack, Q / E / R and an F ultimate, ranks, levels 1-15, energy
+  and statuses.
+- 19 shop items (lunch_items.gd:16-46).
+- 2 lanes, each with outer and inner towers, plus a roof sprinkler (:73-79). Waves every 30 s (:115-131).
+- Sends that raise income (:136-145, 1709-1793), allowance and buyback (:2535-2638).
+- Jungle camps and the ICE CREAM TRUCK (:6568-6800), pings (:2697-2829), the WALKIE-TALKIE teleport.
+- Full bots (:2836-3916).
+- The win: break a lane, open the clubhouse walls, carry the LUNCH home (:832-1088).
+
+**No floor pads:** everything is already world buttons. The "pad" hits in lunch_ui.gd are gamepad code.
+
+**Instruction text to cut:**
+- `prompt_for` "carry to a GAP" / "=RUN HOME!" (:4643-4645).
+- The hero card and tip body text (lunch_ui.gd:1940-2037). Keep the icon, name and numbers.
+- The intro goal lines (intros.gd:143-160).
+
+**Core already done:** `port/core/LunchWars/LunchItems.cs` (330: tables, shop rows, Price, BotPlan / BotNext /
+BotStep), 5 tests, golden lunch_wars (exporter tools/port_export/lunch_wars.gd). **Done 2026-12-11 (PC):** LW-01..11
+(golden lunch_heroes + lunch_rules; LunchHeroData, LunchHeroes.Stats / .Tick / .Cast / .Attack / .Bots, LunchItems.Shop,
+LunchRules.Consts / .Pick / .Buttons; LunchHeroesTests, LunchItemsTests, LunchRulesTests).
+
+ILunchHost (LunchTypes.cs) is the mode as the heroes and items see it: every m.* they call. LunchRules implements it from LW-26. ILunchEngine (LunchRulesTypes.cs) is the game and net side the rules call: game.spawn / despawn / fx / inputs / players_by_peer / entities, Net.players / is_bot / lab / my_id, buttons.flash, the shop RPC, mode.gd pname_of. LunchLabTests' fake and the Unity mode (LW-30) implement it. _send_why / _send / pay landed with LW-11 (LW-15 skips them).
+
+**Core still missing** (all pure; engine calls go through one `ILunchHost` that the exporter records; global
+randf/randi go through GodotGlobalRandom):
+- Items: buy / sell / use / tick, lunch_items.gd:130-248.
+- Heroes:
+  - Data and ranks :15-221.
+  - Stats, mitigation, XP and catch-up :229-433.
+  - Status tick :437-505.
+  - Attack :566-690.
+  - Cast and channel :694-1046.
+  - bot_cast / bot_items :1051-1226.
+- Mode:
+  - Consts and geometry :1-160, 243-316.
+  - Pick :609-701.
+  - Buttons and LED text :704-824.
+  - Clubhouse and lunch :855-1088.
+  - Bounty, XP share, combat :1252-1333, 1546-1708.
+  - Toy targeting :1334-1545.
+  - Waves, sends and economy :1709-1793, 2535-2638.
+  - Towers :1825-1971.
+  - Zones :1972-2097.
+  - Kids :2098-2268.
+  - Aim helpers :2269-2400.
+  - Pings :2697-2829.
+  - Pets :6188-6567.
+  - Jungle :6568-6800.
+  - Bots :2836-3916.
+  - Server tick, HUD and results :3917-4352, 4649-4734.
+  - Wire packing :4124-4205, 4353-4635.
+
+**Must be Unity:**
+- Players and toys (velocity-steered `prop`s with `net_sync=false`, :1176-1251, 1424-1545).
+- The scene, projectiles, fx and messages.
+- All of lunch_feel.gd and lunch_ui.gd.
+
+**New shared pieces:**
+- **S-NET-STREAM:** a per-mode compact entity stream that bypasses snapshots. Toys go at 11 B each, 10 Hz (:4124-4199).
+- Creep steering stays mode-local: lane points and desired velocity, no navmesh; bots route over a waypoint graph
+  (:2989-3098).
+- Team pings stay mode-local; promote them to S-PING if Tower Wars wants them.
+
+**Shared pieces used:** S-FW, S-BLD, S-PROP (PROP-04 velocity props), S-BTN (chests SEND x7, locker PICK, SHOP), S-AIM
+(ground spot), S-KIN (haste, slow, lunge), S-NET (18 messages), S-AUD (31 `audio/lw_*` banks), S-FX, S-UI-HUD,
+S-UI-MODE, S-UI-RES, S-UI-PRE, S-LAB-SETTINGS, S-SMOKE.
+
+**Messages:** each Godot RPC becomes one Unity message.
+
+| Godot RPC (line) | Unity message |
+| --- | --- |
+| `_c_shop` 827 | LwShopMsg |
+| `_c_cast` 2437 | LwCastMsg |
+| `_c_sfx` 2443, `_c_sfx_t` 2462 | LwSfxMsg |
+| `_c_cue` 2510 | LwCueMsg |
+| `_s_act` 2570 | LwActMsg (client to server) |
+| `_c_shot_u` 2680, `_c_zone_u` 2686 | unreliable messages |
+| `_c_feed` 2692 | LwFeedMsg |
+| `_s_ping` 2713, `_c_ping` 2771 | LwPingMsg |
+| `_c_coin` 2831 | LwCoinMsg |
+| `_c_toys` 4168 | LwToysMsg (unreliable) |
+| `_c_slow` 4504, `_c_fast` 4553 | LwSlowMsg / LwFastMsg |
+| `_c_hit` 6894, `_c_line` 6907, `_c_callout` 6946 | LwHitMsg / LwLineMsg / LwCalloutMsg |
+
+**Labs** (set-up :4744-4766, dispatch :4768-4816; `Tests/PlayMode/LunchLabTests.cs`):
+
+| Lab | Set-up | Asserts |
+| --- | --- | --- |
+| lunch, lunch_bots, lunch_6v6 (Slow) | 4748-4757, 5142 | every slot picked, casts > 0, attacks > 0, toys broken; LW_FULL: a winner |
+| lunch_lane / siege / endgame | 5212 / 5333 / 5299 | lane balance hi 4-7, lo >= 2, avg gold 250-700; wave make-up 5/5, >= 2 broken by 40 s; a steal ends the match |
+| lunch_pick / heist / repair / steal | 5362 / 5427 / 5473 / 6039 | teammate's hero refused, enemy's ok, RANDOM bonus 50; the host thief steals and wins; a wall snaps back at 50% HP |
+| lunch_tower | 5532 | shoots a toy first, switches to a kid; 50 / 100 / 25 damage gates; lock order |
+| lunch_sends / pot / combat | 5605 / 5654 / 5828 | refusals, queued 4, income +1, wallet 165; item stats, 6 slots, sell-back 80, cooldown; every hero ranks, 4 casts each |
+| lunch_feel / sound | 4840 / 5036 | wind-up, lunge, crit, taunt; no missing sfx, 1 alert after 2 hits |
+| lunch_ping / walkie / jungle | 6085 / 6147 / 6801 | 2 mates answer, 0 enemies, rate limit; channel >= 2.9 s; 3 gnomes, gold 56.3, respawn 60 s, truck x1.15 |
+| lunch_net (two-process) | 5964 | < 40,000 B/s per player |
+| shared | lunch_settings, bots(_off)_lunch, walls_lunch, unstuck_lunch | section-1 cards |
+
+**Cards:**
+
+| Id | Source | Target | Test | Deps | Size | Machine |
+| --- | --- | --- | --- | --- | --- | --- |
+| P4-LW-01 **DONE** (PC: areas lunch_heroes, lunch_rules; lunch_bots with LW-23) | extend tools/port_export/lunch_wars.gd: heroes, rules, bots | areas lunch_heroes, lunch_rules, lunch_bots + LunchTypes.cs, ILunchHost, stubs | goldens | - | M | VM |
+| P4-LW-02..06 **DONE** (PC: LunchHeroesTests) | heroes.gd 15-221 / 229-433 / 437-505 + 694-748 + 1020-1046 / 749-1019 / 566-690 | Core/LunchWars/LunchHeroData.cs, LunchHeroes.Stats / .Tick / .Cast / .Attack.cs | LunchHeroesTests.* | 01 | S x 4, M | PC-ok |
+| P4-LW-07 / 08 **DONE** (PC: LunchItemsTests.Shop, LunchHeroesTests bots) | items.gd 130-248 / heroes.gd 1051-1226 | LunchItems.Shop.cs / LunchHeroes.Bots.cs | LunchItemsTests.Buy / .BotCast | 03 / 05, 07 | S / S | PC-ok |
+| P4-LW-09..11 **DONE** (PC: LunchRulesTests; ILunchEngine) | wars 1-160 + 243-316 / 470-701 / 704-824 | LunchRules.Consts / .Pick / .Buttons.cs | LunchRulesTests.* | 01 | S x 3 | PC-ok |
+| P4-LW-12..14 **DONE** (PC: LunchWorldTests) | 855-1088 / 1252-1333 + 1546-1708 / 1334-1545 | LunchRules.Club / .Combat / .Toys.cs | .Club / .Combat / .Toys | 09, 13 | M x 3 | PC-ok |
+| P4-LW-15..20 **DONE** (PC: LunchWorldTests, LunchBotsTests) | economy / towers / zones / kids / aim / pings (ranges above) | LunchRules.Economy / .Towers / .Zones / .Kids / .Aim / .Pings.cs | one test each | 13 | S x 6 | PC-ok |
+| P4-LW-21 / 22 **DONE** (PC: LunchPetsTests, LunchWorldTests) | 6188-6567 / 6568-6800 | LunchRules.Pets.cs / .Jungle.cs | .Pets / .Jungle | 14 | M x 2 | PC-ok |
+| P4-LW-23..25 **DONE** (PC: LunchBotsTests; LW-14b ToysTick: LunchSteerTests) | 2836-3102 / 3103-3448 / 3449-3916 | LunchBots.Route / .Plan / .Push.cs | LunchBotsTests.* | 09, 08 | M x 3 | PC-ok |
+| P4-LW-26 **DONE** (VM, master 45798bdb: LunchRules.Host.cs + .Session.cs, LunchSessionTests 2/2) / 27 **DONE** (PC: LunchCs = all of _client_state + LunchRules.MeRecord / TruckBack; Core/LunchWars/LunchNet.cs packers, LunchNetServer (_net_send's per-peer memory), LunchNetClient (_c_slow / _c_fast / _cl_rebuild); LunchWarsMode.Net.cs LwSlowMsg 360 / LwFastMsg 361 (stream 3); LunchNetTests vs golden lunch_net (Godot's own packers / decoders), LunchNetPlayTests (a real client's R.Cs and LEDs)) | 161-242 + 3917-4352 + 4649-4734 / 4124-4205 + 4353-4635 | LunchRules.cs (state, tick, hud, results) / LunchNet.cs | .Sessions / .Wire | 12-22 | M / S | PC-ok |
+| P4-LW-28 / 29 **DONE** (VM: LunchWarsMode.cs + .Entities.cs) | 1-57, 317-469 + lobby / intros META / 832-854, 973-1000, 1089-1251, 1796-1824 | LunchWarsMode.cs + asmdef / .Entities.cs | LunchLabTests.Builds | S-FW, S-BLD, S-BTN, S-PROP | M x 2 | VM |
+| P4-LW-30 **DONE** (VM: LunchWarsMode.Engine.cs; lunch_siege) | ILunchHost impl, toy steering, 581-608, 2262-2268, 4212-4230 | LunchWarsMode.Server.cs | lunch_siege | 26, 29, S-KIN | M | VM |
+| P4-LW-31 **DONE** (PC: LunchWarsMode.Net.cs, 17 messages at 360-376 (slow / fast, shop, cast, sfx (team loudness), cue, act, shot, zone, feed, ping ask / ping, coin, toys, hit (HIT_FX_R), line, callout); Relays counts kept; the client side counts ClRelays and raises ClientFx (the hook LW-32..38 draw from; the host's own window gets the same calls locally); RequestAct / RequestPing; the toy stream: toys NetSync=false, LunchNet.PackToys / ReadToys, 10 Hz on its own stream, the client's lead + ToyHp; LunchNetTests.ToyStream, LunchNetPlayTests.RelaysAndToysReachTheClient) | the 18 RPCs + the toy stream | LunchWarsMode.Net.cs, LwMsgs.cs (S-NET-STREAM) | 2-client smoke | 27, S-NET | M | PC-ok |
+| P4-LW-32 / 33 **PART** (PC: Modes/LunchWars/LunchFeel.cs = lunch_feel.gd 1-545 from the LW-31 ClientFx hook: who sees a hit, flash, hit stop, squash, sparks + pop, impact sounds, punch-in numbers, hurt, shake via CameraRig.ShakeOffset (h / v_offset), cast rings, telegraph lines, the KO callout (Banner* data + sounds), the per-frame decay; placeholder looks; LunchFeelTests. + the target ring (615-677: LunchFeel.PickTarget / Score, LunchFeelTests.TargetPick). + the local swing on the press (VM 2026-12-11: LunchFeel.Swing from LunchWarsMode.LocalBits, the attack-melee-right pose for 0.22 s, cooldown 0.9 x acd; LunchFeelTests.LocalSwing) + the hurt edge and KO banner (drawn by LunchHud, LW-38 row). Open: the toy models' walk / idle (546-611, models not imported), Settings > Screen effects (FxScale)) | lunch_feel.gd 1-433 / 434-690 | LunchFeel.cs / .Tick.cs | lunch_feel (fx) / manual | 31, S-FX | M / S | PC-ok |
+| P4-LW-34..38 **PART** (PC, LW-38's world effects: Modes/LunchWars/LunchWorldFx.cs = lunch_ui.gd 2112-2286 from the LW-31 ClientFx hook: shots (fly, lob arc, trail via LunchFeel.Trail, shot_sfx), ground zones, coin pops; LunchWorldFxTests. + LW-36's model: Modes/LunchWars/LunchShopModel.cs (lunch_ui.gd 747-812 / 1164-1176 / 2038-2066: cells, prices for your items, affordable at home, owned ticks, wallet / key lines, the pad's rows and columns), opened by the shop relay, LunchWarsMode.ShopBuy / ShopSell = _s_act 4 / 5; LunchShopTests + a real client's open / buy in LunchNetPlayTests. + LW-37's kill feed model: Modes/LunchWars/LunchFeedModel.cs (lunch_ui.gd 2068-2109: rows from the feed relay, five at most, 8 s fade; LunchWarsMode.FeedRows; LunchFeedTests + a real client's row). + the pings: LunchWorldFx.PingSpot (_ping's ground spot, 60 m), PingAtCrosshair (-> RequestPing), ShowPing (beam + ring 4 s, clink / tick; the icon and minimap flash wait for the HUD); LunchWorldFxTests.PingSpot + a real client's ping marker. **+ DONE (VM 2026-12-11): the mode panel API** (Game/UI/ModePanels.cs: ModeHudPanel = id, Godot anchors + offsets, Shown, Model, Close (Esc), TakesTab (Tab) + the VisualElement factory / painter; ModeBase.HudPanels() / PromptLift; UiRoot.Modes mounts the active mode's panels, ClientUi ticks them; ModePanelsTests) **and LW-34..38's panels** (Modes/LunchWars/LunchHudModel.cs = the data, LunchHud.cs = the panels and keys: bottom group, teammates, top strip, kill feed, minimap with fog and pings, channel bar, nap card, pick countdown + HERO LOCKER card, SNACK SHACK, Tab board, floating bars with the clutter rule, hurt edge, KO banner; keys F / Ctrl+F / 1-6 / B / G / middle click / P / Alt; icons ui/lunch via AssetSync; LunchHudTests: a real client's panels as models). Cut (owner rules): the hero card's and tooltips' body text, the shop's key line. Then (PC 2026-12-17) the rest: the hover tooltips (LunchHudModel.TipFor / ItemTip / Ranks = _tip_tick / _item_tip / _ranks, head + numbers only; the lw.tip card by the mouse while it's free), the pad's shop / slot navigation (LunchHud.PadButton = _pad_button: D-pad, R3 buy / sell / use, LB+R3 ping, L3 shop / recall; the tip follows the highlight), the aim indicators and hero looks (LunchLooks.cs: Indicator / HeldSlot / IndicatorTick = _indicator_tick, Dress / LooksTick = _dress / _looks_tick), the ability chips from the actions' keys (LunchHudModel.KbKey = _cap(hud.key_of(AB_KEYS[k])); they follow Settings > Controls once rebinding lands). LunchHudTests.AimAndKeys + ClientSeesTheHud.) | lunch_ui.gd 1-841 (no tip body text) / 842-1177 / 1178-1785 / 1786-2111 / 2112-2363 | LunchHud.cs (+ .Input / .Tick / .Map / .World) | EditMode builds; lunch_ping (client) | S-UI-MODE | M x 4, S | PC-ok |
+| P4-LW-39 **DONE** (PC: LunchWarsMode.Client.cs: CAST_SFX (33 icons, every hero's 4 abilities covered) + on_cast's sounds (lw_ult under ultimates) as kid sounds through LW-31's sfx; local_input_bits (pad: B is R, LB + a point is learn; Unity.InputSystem added to the asmdef); prompt_for stays "" (owner rule); the 31 lw_* banks come with AssetSync; the relays' sfx / cues play via LW-31's messages; LunchSoundTests) | 1295-1313, 2401-2534, 4636-4648 (cut the instruction text) | LunchWarsMode.Client.cs + lw_* banks | lunch_sound | 31, S-AUD | S | PC-ok |
+| P4-LW-40 **DONE** (VM: the bots' SetInputs / BotsOn in .Engine.cs, unstuck in LunchWarsMode.cs; Core drives) | the bot driver (plan into inputs), unstuck 4722-4734 | LunchWarsMode.Bots.cs | lunch_bots | 25, 30, FW-08 | S | VM |
+| P4-LW-41..46 **DONE** (VM: LunchLabTests 14/14, 4 Slow; lunch_combat / jungle / feel / sound / net and the shared rows open) | harness 4735-4839 + the lab rows above, in 6 groups | Tests/PlayMode/LunchLabTests.cs | itself | 30-40 | M x 3, S x 3 | VM |
+
+**PC handoff (2026-12-11, VM session): Lunch Wars' PC-ok cards.** The server side runs on the VM:
+`tools/unity_gate.sh LunchLabTests` (14 labs; Godot baselines in the class doc) and
+`LAB_PORT=... tools/unity_smoke.sh --mode=lunch --bots=3` (SMOKE OK: 3 --bot clients + 3 slot bots pick, push both lanes and fight; `LW_DEBUG=1` prints the bots every 10 s). What a client has today: the map, every button and LED (the
+host's LEDs read `R.Cs`; remote LEDs show their static text until LW-27), player bodies, and every toy / tower / wall as
+an ordinary snapshotted prop. Open, all PC-ok:
+- **P4-LW-27 DONE (PC; row above).** Was: `LunchRules.ClientState(me)` (Core, LW-26) fills only the LunchCs
+  subset the LEDs read (pick, clk, kids' heroes, me.w, boss, broken, q, wave). Extend LunchCs with the rest of
+  _client_state (tl, kos, wn, recess, ls, walls, tw, kids' K/D/A / items / net worth, hp / nap / fl maps, truck and the me
+  record: `KidFlags` and `NetWorth` are in Core already) and port _pack_slow / _pack_fast / _c_slow / _c_fast as pure
+  byte packers (golden: extend tools/port_export/lunch_wars.gd). `ServerTick` sets `R.CsDue` every 0.25 s: the mode
+  clears it in `LunchWarsMode.ServerTick`, which is where the sends go.
+- **P4-LW-31 DONE (PC; row above; the messages live in LunchWarsMode.Net.cs, not a separate LwMsgs.cs).** Was: Every relay the rules make already lands in
+  `LunchWarsMode.Engine.cs` (`ShotFx`, `ZoneFx`, `LineFx`, `HitFx`, `Feed`, `Callout`, `CoinFx`, `OnCast`, `ShopRpc`,
+  `PingRpc`, `TeamCue` / `CueTo`); today they are counted in `Relays` (the labs read it) and the cues go out as
+  `Game.Sfx`. Replace the counters with the messages in the table above (keep the counts: the labs assert on them).
+  The toy stream: mark toy props as not snapshotted (`_spawn_toy`'s net_sync=false) and stream 11 B per toy at 10 Hz;
+  `_s_act` (LwActMsg, client to server) goes to `R.Act(pid, kind, arg)`. Copy out of each received message at once
+  (FishNet reuses one instance per type). Test: lunch_net (two processes, under 40 kB/s a player).
+- **P4-LW-32 / 33 (LunchFeel.cs).** Client fx from those messages (wind-ups, lunges, crits, KO callouts, coin pops).
+- **P4-LW-34..38 (LunchHud.cs, UI Toolkit).** The minimap, the teammates column, the ability bar (Q / E / R / F; the
+  heroes read F's cast through `_s_act`, Ctrl+key learns: bit 256 is already the learn modifier), the SNACK SHACK panel
+  (opened by `ShopRpc` / `ShopLocal`), the Tab scoreboard, the hero card (icon, name, numbers; no tip body text, owner
+  rule) and `LocalInputBits` (pad remap, lunch_wars.gd 1301-1312). lunch_pot's pad checks (`pad_sell`, `pad_y`) report
+  "no ui" until the shop panel exists. Diegetic first: the chest / locker / shack LEDs already carry their numbers.
+- **P4-LW-39 (LunchWarsMode.Client.cs + the 31 audio/lw_* banks).** The sounds are named in the relays (`sfx:<ev>`
+  and `cue:<ev>` in `Relays`); lunch_sound needs the banks.
+- Also open (not PC-only): the TOY_MODELS models and the camp / pet looks (boxes for now), Build.Paint / Banner text,
+  lunch_combat and lunch_jungle as PlayMode labs (their rules are golden-checked in Core), lunch_settings, bots_lunch /
+  bots_off_lunch / walls_lunch / unstuck_lunch (shared S-LAB rows). Bot casts in the 130 s lunch lab are 8 against
+  Godot's 23 (attacks 126 vs 151): worth a look when tuning (the bots cast through `BotCast`, not inputs).
+
+**Size:** 46 cards: 19 S, 26 M and 1 M exporter. 35 are PC-ok. That is roughly 11,000 C# lines: Core about 5,000 (27
+cards), Unity mode, UI and feel about 4,500, tests about 1,500.
+
+**Risks:**
+- The toys are velocity-steered physics props, so PhysX damping will move lane timing. lunch_lane and lunch_siege are
+  the guards.
+- With 130 toys per team, the stream must stay under 40 kB/s per player.
+
+### 6.6 Totals for section 6
+
+| Area | Cards | Done | PC-ok | Rough C# lines |
+| --- | --- | --- | --- | --- |
+| YARD | 20 | 3 | 9 | 3,500 |
+| CAS | 61 | 0 | 18 | 21,000 |
+| TW | 52 | 0 | 39 | 13,000 |
+| KART | 33 (+4 shared) | 0 | 11 | 7,800 |
+| LW | 46 | 0 | 35 | 11,000 |
+| **all** | **216** | **3** | **112** | **~56,000** |
+
+New shared pieces this section adds to section 1: S-CBTN, S-MCAM, S-SEAT, S-GUARD and S-SUBLVL (casino); S-RTS-01/02
+and S-TIP-01 (Tower Wars); S-BLD-MESH, S-BLD-LIGHT, S-CAM-VEH and S-VEH-PRED (kart); S-NET-STREAM (Lunch Wars).
+
+## 7. Visual audit (VM, 2026-12-11)
+
+How it was run: the Linux player build (`unity-first-open` after 7854f339) under Xvfb. For each registered mode there
+was a dedicated server, one windowed `--bot` client joined over the network (the realistic client path, 1280x720),
+and two headless `--bot` clients. Each run took 2-3 `--shot` pictures mid-match. The casino used `--casino-smoke`
+and Lunch Wars' Tab board used `--lunch-board`. The pictures and logs are in
+`~/Projects/smuckodome-shots/vm_shots/audit/` (`<mode>_N.png`, `logs/<mode>_{server,client,bot1,bot2}.log`). There
+were no exceptions in any mode's log after the fixes below. The first pass, against a stale server build, logged
+`dropped a bad message 2` on every client: rebuild both players together.
+
+**Fixed in this pass** (one commit each): the kart dash mast on a joined client (a778b3b9); slot-bot names on the
+Lunch Wars Tab board (704966b3); `-1` on results-card rows (da60a0b5); announcements drawn over the title and clock in
+every mode, because the UI root was 0 px tall (5ce80171); raw `{move}` / `{drive}` / `READY [{vote}]` tokens on the
+pre-match screen (26ffedb2); Big Rick's course label clipped by its bar (963b4a66); TLTW yards reading SOMEONE'S
+YARD (6f293da2); magenta casino confetti (61489ba4); a casino client NRE when aiming at a machine (657b6e84).
+
+**Open items** (one line each: mode | what is wrong | owner). PC-ok = UI / data that stays clear of S-BLD and movers.
+
+| # | Mode | What is wrong | Owner |
+| --- | --- | --- | --- |
+| 1 | all | Every `Build.model` prop is a tinted box: only `characters` and `wear` are imported (48 of Godot's ~470 .glb). It is the biggest visual gap (trees, furniture, the toy rack, karts, the casino décor). It is placeholder by design (BLD-05) until the art redesign. | VM |
+| 2 | all IMGUI HUDs | **FIXED (PC)**: Game/UI/HudText.cs (a rimmed UI Toolkit label panel: bold, ink outline, shadow); each mode's HudPanels(): Paintball (round, clock, team points, problems, feed, GUST, PAINT, ammo, board), Siege (chips + money), Deadline (ROUND / clock, money / gun), Sentai (phase row, CITY DOWN, kaiju, call-out card, caption), Artillery (the WIND line). Drawings (crosshairs, tints, hit markers, the weapons case, world nameplates) stay IMGUI. HudTextTests. The default-skin IMGUI text is small and grey with no rim, so it can't be read against the sky. This covers the Paintball top line and the PAINT / MARKER corners, Sentai's CITY DOWN / GROW board, Deadline's corners, Artillery's WIND line, and the Siege lines. Move them onto the UiStyle text (HudScreen's rimmed labels). | PC-ok |
+| 3 | all round modes | Top-left status lines (ROUND x of 3, Rounds:, Points:, IT:) are lines on the screen. Godot has them too, but the owner's rule says info goes on objects or the Tab card. This is a design call. | PC-ok |
+| 4 | Siege | **FIXED (PC)**: the phase and role lines are no longer drawn (UiPhase / UiRole stay as data); SiegeLabTests.Upgrade checks. Instruction lines under the bars ("BUILD YOUR HUT · 6 s", "SIEGE · knock their tower down") and a role line at the bottom ("RED · BUILDER"): the owner's no-instruction-lines rule. | PC-ok |
+| 5 | Driveway Hockey | **FIXED (PC)**: DrivewayHockeyMode.Hud() applies HockeyRules.HudLines (game.gd:736-742: the goals right under ROUND, then "Rounds: RED n  BLUE n"); DrivewayHockeyLabTests.HockeyGoal checks. The top-left lines show two contradicting scores ("RED 0 BLUE 0" and "RED 1 - 0 BLUE"). | PC-ok |
+| 6 | Kart | The chase camera has no collision: it sits behind or inside the alley walls and fences, and the kart is hidden (kart_2). **FIXED f93acd41 (+ b32e7102, the room clamp last)**: the arm skips a client's puppets (Godot puppets are layer 0), a ray back from the arm's end finds a wall the sweep starts inside, and the eased pivot never crosses a wall from the body (retake: Back Alley, 6 shots). | VM |
+| 7 | Yard / casino | The third-person camera sometimes pulls in to the back of the head, which fills the screen (lobby_3, casino_v2_1/2/4). **FIXED f93acd41**: in the yard it was other players' puppet colliders behind you (Godot's arm never hits puppets). Indoors the arm still stops at real walls, as Godot's spring arm does. | VM |
+| 8 | Sentai | The camera ends up inside the giant kaiju / robot spheres, so the whole screen is one colour (sentai_2/3). The call-out words ("ORANGE THUNDER!!", "ORANGE!", "WHITE SPLASH!!") draw on top of each other. **FIXED 46647e93** (the rig pulls out to 24 / 30 m inside a giant or the robot, view.gd:233-237; shake / FOV on the rig; pop words that would start on one still floating start a line above it) and 0f8ff22c (the pilots' character models are hidden inside the giants). | VM |
+| 9 | Prop Hunt | `--bot` clients stand still and never disguise, so hiders stay people all round (status: 0-1 moving). Core PhBots exists, but the net-bot path doesn't seem to reach it. **FIXED 0f8ff22c**: the bots did disguise and lock (server log), but only the placeholder "look_" parts were hidden, not the character model; Looks.IsBodyLook covers both (Prop Hunt, Sentai, Big Rick, Critter Court). | VM |
+| 10 | LTW | (PC: HUD up, TwHud on HudPanels; see P4-TW-25 / 26) There is no HUD at all: gold, lives, the build bar and the send cards (TW UI cards, 6.3). The `--bot` client lanes stay empty (no towers in 50 s). **Bots FIXED ffa3ac70**: Roster.IsBot means "not a peer"; Godot's Net.is_bot (a --bot client) is now TowerWarsModeBase.BotClient. Every yard builds in the first 30 s. | PC-ok (HUD) / VM (bots) |
+| 11 | TLTW | (PC: HUD up, see P4-TW-25 / 26; the lane labels and bots stay VM) There is no HUD either. The two-line SOLD lane labels overlap the neighbour's label. The `--bot` client yards don't build. **Bots FIXED ffa3ac70; labels FIXED 98453cdb** (the yard signs face their yard instead of billboarding, so across the road they narrow with their lanes). | PC-ok (HUD) / VM (bots) |
+| 12 | results card | **FIXED (PC)**: Game/UI/ResultsCardView.cs = results_card.gd in UI Toolkit on the UI root (opaque cards over a dim, the podium / grid / team columns / NO PAYOUT stamp, chips with tips, MVP, YOU / BOT, pay counting up, the footer, Tab details, the fit); CardMsg now carries the whole card. Portraits: Game/UI/Portrait.cs = portrait.gd (the real character, look, outfit, team tint, on its own layer and camera; live on the podium, a still head on the cards); the initial where nothing draws. ResultsCardTests, ResultsLabTests.CardReachesAClient. The IMGUI placeholder card is see-through, so the yard's world signs (SMUCKODOME, CHAMPION, LOSER) read through it. It needs the real results_card.gd (S-UI-RES). | PC-ok |
+| 13 | Floor Is Lava | The lava is a flat yellow plane, not Godot's lava look. One shot has the camera inside a floor block. The bots topped out at floor 2 and the match ended in ~35 s. **FIXED d9d1bd36** (Game/World/Shaders/Lava.shader = LAVA_SHADER, minus the depth rim) and **4a7ff3b6** (the bots: a predicted kinematic body steps with FreshInputs, so DriveNetBots' frame was ignored and the --bot clients wandered and all toasted ~25 s in; Godot's labs climb the routes; with the fix they climb and last past a minute). The camera-in-a-block shot: covered by f93acd41's ray back from the arm's end; the short arms left in the retake are real room walls. | VM |
+| 14 | Fire Wars | The fire is plain orange spheres. The "BLUE SIDE" floor lettering reads mirrored from the red side: check it against Godot's orientation. **FIXED 29b18226** (FireFx = fx.gd Fire: flames, halo, smoke, embers, light, the pane's glow). BLUE SIDE is Godot's own: yaw 0 / 180 so each side reads from its own pavement (firefighters.gd:176); from the red side it reads upside down, as in Godot. | VM |
+| 15 | Deadline | The HUD says ROUND 0 through the buy phase. The level is all grey boxes. **ROUND 0 FIXED 8687ba06** (no tally or clock before round 1, the break's NEXT 0:SS). The grey level is art (parked). | VM |
+| 16 | Artillery | The top line says ROUND 0. A pale see-through band crosses the island's base below the sea line. **FIXED b1ba18e9** (ROUND rot + 1 / the sudden-death round) and **27eb8d82**: the band is the terrain's rock layer (ROCK_C), not see-through; the terrain's noise texture is back so it reads as rock. | VM |
+| 17 | Elevator | The camera is far off and static, so the players are tiny (elevator_1-3). Compare it with Godot's shaft camera. **No camera bug**: the rig matches Godot's (it follows you at 10 + (grid - 4) x 1.4 m, pitch -42; Godot's screenshot looks the same). In the audit the windowed --bot client had wandered off the platform before GO (Godot's --bot wander does that too), so the shots are the heckler's view from the balcony. | VM |
+| 18 | pre-match | **FIXED (PC)**: the middle splits 1.25 : 1 as prematch_hud.gd (zero bases, 14 px apart; a long HOW IT PLAYS squeezed the right card), the tabs are natural-size and never shrink (size 14, 6 px), the backdrop is opaque (prematch_hud.gd:169-170 base). UiScreenTests.PrematchTabsAndBackdrop (its geometry half needs an editor with graphics: -nographics measures no text). The SETTINGS tab label wraps ("SETTING / S"). A world sign shows through the top bar (BACK ALLEY 500). | PC-ok |
+| 19 | casino | A bot body floats near the ceiling over the Rec Room (casino_v2_3). It could be the smoke's teleport or a balloon, so it needs a check. **FIXED 1762fc4d**: a smoke bot knocked off a lounge club chair was pushed out of the chair at PhysX's 10 m/s (0.8 m to 6.8 m in a second); knocked sitters are put on the seat top first. | VM |
+| 20 | server build | Every mode logs "Trying to access a shader but no shaders were included" once: the dedicated server still builds visuals (Mats). **FIXED 772d882a + 4b0799f6** (the primitives' own built-in meshes): Mats.Prim builds the primitive by hand with no graphics device (CreatePrimitive's default material was the shader access); Deadline's perk recolour is skipped there. All 31 modes load clean. | VM |
+| 21 | all | The adult theme isn't applied yet (TOY RACK, kids' yard text). This follows Godot and is the owner's 12-05 rule. | VM |
+
+VM pass 2 (2026-12-17, `unity-first-open` up to 5261062d; the TW cursor's pan drives CameraRig.FocusOffset since 5261062d): the VM items above were retaken through the yard vote (every
+client votes the mode, so nobody joins late) and looked at; shots in `~/Projects/smuckodome-shots/vm_shots/audit/retake/`.
+Left for later: #1 and #21 (art, parked), Fire Wars' flame-shaped sprite and wall soot, the lava's depth rim.
+
+Modes with nothing beyond the shared items above: Sprinkler Jump, Patio Panic, Bucket Brigade, Driveway Avalanche,
+Yard Sale, Fuse Box, Lawn Chairs, Tug of War, Duct Tape Bridge, Yoga Ball Sumo, Mow Your Stripes, Grandma's Nap,
+Cookout Line, Big Rick, Critter Court, Lunch Wars.

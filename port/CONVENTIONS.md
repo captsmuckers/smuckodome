@@ -126,5 +126,5 @@ quaternion `(x, y, z, w)` -> `(-x, -y, z, w)`, euler degrees `(x, y, z)` -> `(-x
 6. Random draws: the same generator, the same order, the same count as the GDScript.
 7. Ordered dictionaries are `GdDict`; ported sorts are `GdSort.Custom`.
 8. Never edit `port/golden/` or `port/tests/Harness/`; never loosen a tolerance to pass.
-9. Never touch ports 9960-9980 or a process you did not start; Unity test servers use `LAB_PORT` 7800-7999.
+9. Never touch ports 9960-9980 or a process you did not start; Unity test servers take every port from `LAB_PORT` .. +19 (Tests/PlayMode/LabPort.cs; VM default 7850-7869, the PC sets 7800).
 10. End every task with the UNSURE list.

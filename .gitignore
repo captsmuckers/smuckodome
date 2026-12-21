@@ -3,3 +3,15 @@ build/
 *.tmp
 version.txt
 clips/
+
+# Unity: licensed / paid art packs. Never commit them: the repo is public (port/unity/Assets/ThirdParty/README.md).
+port/unity/Assets/ThirdParty/*
+!port/unity/Assets/ThirdParty/README.md
+!port/unity/Assets/ThirdParty/README.md.meta
+# (packs that import to their own root before ThirdPartySetup moves them)
+port/unity/Assets/BoZo_*
+port/unity/Assets/triangle_*
+port/unity/Assets/Brick Project Studio*
+# --lilith-demo copies the pre-rendered demo set here at run time (audio without a clear licence: never commit)
+port/unity/Assets/StreamingAssets/lilith_demo/
+port/unity/Assets/StreamingAssets/lilith_demo.meta

@@ -73,6 +73,8 @@ namespace SmuckoDome.Net
         /// <summary>Server tick and client tick come from FishNet's TimeManager at 60 Hz (Godot physics_ticks_per_second=60,
         /// project.godot:30). Game code ticks from SmuckoDome.Game, never from Update for simulation.</summary>
         uint Tick { get; }
+        /// <summary>Server: drop a connected peer (net.gd:255-258 <c>disconnect_peer</c>, after a refusal). Phase 2 addition.</summary>
+        void Disconnect(int pid);
         event Action<int>? PeerConnected;
         event Action<int>? PeerDisconnected;
     }

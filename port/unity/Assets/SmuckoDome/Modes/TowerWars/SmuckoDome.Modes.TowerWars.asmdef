@@ -1,0 +1,19 @@
+{
+    "name": "SmuckoDome.Modes.TowerWars",
+    "rootNamespace": "SmuckoDome.Modes.TowerWars",
+    "references": [
+        "SmuckoDome.Core",
+        "SmuckoDome.Game",
+        "SmuckoDome.Net",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

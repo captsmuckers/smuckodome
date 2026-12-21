@@ -35,6 +35,7 @@ namespace SmuckoDome.Net
         public const ushort ButtonLed = 25;      // world_buttons.gd:657 _c_led
         public const ushort ButtonLeds = 26;     // world_buttons.gd:662 _c_leds
         public const ushort ButtonFlash = 27;    // world_buttons.gd:668 _c_flash
+        public const ushort SetLook = 28;        // net.gd:350 set_look (P4-YARD-17: the mirror's Body tab)
         public const ushort Wallet = 30;         // net.gd:700 _c_wallet
         public const ushort WalletHello = 31;    // net.gd:612 wallet_hello
         public const ushort ShopBuy = 32;        // net.gd:635
@@ -43,7 +44,23 @@ namespace SmuckoDome.Net
         public const ushort Records = 35;        // net.gd:784
         public const ushort BotsMode = 36;       // net.gd:444 / 472
         public const ushort LevelSeed = 40;      // procgen/level_seed.gd rpc
-        // 41-99 free for core (chat 50-54, voice 55-59, kick 60-69, bugs 70-74 when those are ported)
+        public const ushort ShotPing = 41;       // NEW (S-SHOOT): Game.Feel.RttTracker, the server's ping (Godot read ENet's round trip)
+        public const ushort ShotPong = 42;       // NEW (S-SHOOT): the client's echo
+        public const ushort ModeHud = 43;        // game.gd:1178 _c_hud (the mode's hud() at 5 Hz; MessageIds.Hud carries the pre-match screen's)
+        public const ushort Teams = 44;          // NEW: player teams as they change (Godot synced player.team as a property; snapshots carry no team)
+        public const ushort ChatSay = 50;        // chat.gd:73 _s_say
+        public const ushort ChatLine = 51;       // chat.gd:158 _c_line
+        public const ushort KickAsk = 60;        // kick.gd ask_kick / ask_votekick / ask_vote
+        public const ushort KickState = 61;      // kick.gd _c_state
+        public const ushort VoiceFrame = 55;     // voice.gd:438 _s_frame
+        public const ushort VoiceRelay = 56;     // voice.gd:518 _c_frame
+        public const ushort VoiceFx = 57;        // voice.gd:634 _c_fx
+        public const ushort BugReport = 70;      // bugs.gd:272 _s_report
+        public const ushort BugAnswer = 71;      // bugs.gd:231 _c_report
+        public const ushort UnstuckAsk = 72;     // bugs.gd:278 _s_unstuck
+        public const ushort UnstuckAnswer = 73;  // bugs.gd:244 _c_unstuck
+        // 45-98 free for core (chat 50-54, voice 55-59, kick 60-69, bugs 70-74)
+        public const ushort TestPing = 99;       // TEST ONLY: Tests/PlayMode PingMsg (never sent by a build)
 
         // ---- mode blocks (base ids; a mode uses base .. base+19)
         public const ushort Template = 100;

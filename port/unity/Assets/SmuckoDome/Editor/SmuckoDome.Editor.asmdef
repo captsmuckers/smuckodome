@@ -4,7 +4,11 @@
     "references": [
         "SmuckoDome.Core",
         "SmuckoDome.Game",
-        "SmuckoDome.App"
+        "SmuckoDome.App",
+        "Unity.TextMeshPro",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Editor"
     ],
     "includePlatforms": [
         "Editor"

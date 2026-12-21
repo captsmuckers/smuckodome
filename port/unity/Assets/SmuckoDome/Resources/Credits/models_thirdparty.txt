@@ -1,0 +1,9 @@
+# The Unity build's own model credits (import pass 1, 2026-12-19): read after the Godot CREDITS files by the Credits page
+# (Game/UI/SettingsScreen.cs CreditFiles). The models themselves sit in the git-ignored Assets/ThirdParty
+# (Editor/ThirdPartySetup.Fetch / .Props); this list is kept with the code so the attribution ships with every build.
+Casino and bar models in the Unity build (Creative Commons Attribution 4.0, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; downloaded from Sketchfab 2026-12-19, licence checked in each download's license.txt; scaled and trimmed in game: the roulette table without its wheel and printed layout, the pool table's lamp hung on its own):
+- blackjack_table: "Blackjack Table" by Ravi Jangid (https://sketchfab.com/3d-models/blackjack-table-baf7e3cbd14140ca81ea1a79d28fb635)
+- roulette_table: "Roulette Table" by Notto (https://sketchfab.com/3d-models/roulette-table-8526f020e3434edfa0bd374d437c7014)
+- pool_table: "Pool Table Traditional" by fizyman (https://sketchfab.com/3d-models/pool-table-traditional-e0b938c0c2e74eb794a49ebde2543977)
+
+Dartboard (LILITH'S and the Rec Room): "Dartboard" by Poly Haven (polyhaven.com), Creative Commons Zero (CC0).

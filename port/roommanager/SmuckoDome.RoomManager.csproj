@@ -30,6 +30,7 @@
     <Compile Include="../core/RoomManager/**/*.cs" />
     <Compile Include="../core/Gd/**/*.cs" />
     <Compile Include="../core/Net/LaunchArgs.cs" />
+    <Compile Include="../core/Platform/Versions.cs" />
     <Compile Include="src/**/*.cs" />
   </ItemGroup>
 </Project>

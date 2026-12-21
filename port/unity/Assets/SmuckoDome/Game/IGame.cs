@@ -20,6 +20,8 @@ namespace SmuckoDome.Game
         INetFacade Net { get; }
         /// <summary>The Net autoload's roster and flags (scripts/net.gd): players, lab, dedicated...</summary>
         IRoster Roster { get; }
+        /// <summary>scripts/voice.gd (mode.gd voice_effect / voice_level / voice_range_boost / echo_zone reach it).</summary>
+        SmuckoDome.Game.Voice.VoiceNet Voice { get; }
 
         /// <summary><c>players_by_peer</c>: peer -&gt; body, in spawn order (GdDict: iteration order matters).</summary>
         GdDict<int, IPlayer> PlayersByPeer { get; }
@@ -93,6 +95,11 @@ namespace SmuckoDome.Game
         public string Name = "";
         public Rgba Color;
         public string Look = "";
+        /// <summary>net.gd:300 "outfit" (slot -&gt; item id): the server's copy of the wallet's (WalletNet _dress). Not
+        /// synced to clients yet: other players' hats need the character rig.</summary>
+        public GdDict<string, string> Outfit = new GdDict<string, string>();
+        /// <summary>net.gd:419 is_bot: a --bot test client (always READY on the pre-match screen).</summary>
+        public bool Bot;
         /// <summary>Optional "skill" a lab sets for a bot (bot_brain.gd:25-27).</summary>
         public double? Skill;
     }
@@ -139,6 +146,8 @@ namespace SmuckoDome.Game
         public Vec3 Normal;
         /// <summary>The entity hit, or null for level geometry.</summary>
         public IEntity? Entity;
+        /// <summary>Level geometry with meta "slippery" (World.SlipperyGround on the collider): players lose footing.</summary>
+        public bool Slippery;
     }
 
     public struct ShapeHit

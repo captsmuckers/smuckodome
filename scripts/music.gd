@@ -16,7 +16,7 @@ extends RefCounted
 const Registry = preload("res://scripts/registry.gd")
 
 ## The shared sets (a mode id is a set too, see valid_set()).
-const SETS := ["menu", "lobby", "casino", "party", "racing", "tense", "sporty", "sneaky", "results"]
+const SETS := ["menu", "lobby", "casino", "lounge", "party", "racing", "tense", "sporty", "sneaky", "results"]
 const DIR := "res://audio/music"
 const MANIFEST := "res://audio/music.txt"
 const ALIAS := {"round": "party"}    # old names callers may still use
