@@ -12,6 +12,8 @@ namespace SmuckoDome.Core.Kart
         public long Pos, N, Lap, Laps = KartRace.LapsDefault;
         public string Item = "", State = "";
         public bool Roll, Fin, Jet, Spin, Shield, Fined, Slick;
+        /// <summary>Just rescued off track (the dash shows OFF TRACK; the screen dips).</summary>
+        public bool Off;
         /// <summary>The drift tier, -1 = not drifting.</summary>
         public long Drift = -1;
     }
