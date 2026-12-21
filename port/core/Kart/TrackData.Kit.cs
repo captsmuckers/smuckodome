@@ -271,8 +271,10 @@ namespace SmuckoDome.Core.Kart
         /// <summary>The mountain (its middle and foot radius) and the hollow chamber inside it.</summary>
         public static readonly Vector2 Mountain = V(-76, -34);
         public const double MountainR = 48.0, ChamberR = 40.0;
-        /// <summary>The eruption: every EruptPeriod s, first rumbling at EruptPhase, EruptWarn s of warning, EruptOn s of it.</summary>
-        public const double EruptPeriod = 30.0, EruptPhase = 14.0, EruptWarn = 3.0, EruptOn = 8.0;
+        /// <summary>The eruption: every EruptPeriod s, first rumbling at EruptPhase, EruptWarn s of warning, EruptOn s of it.
+        /// Against real laps (47-57 s; the pack is at the causeway at about 20-25, 70-83 and 118-138 s): it blows with everyone
+        /// inside on lap 1 (17-25) and again round lap 3 (125-133), and lap 2 (61-89) finds the causeway dry.</summary>
+        public const double EruptPeriod = 36.0, EruptPhase = 14.0, EruptWarn = 3.0, EruptOn = 8.0;
 
         protected override void Define()
         {
@@ -288,7 +290,7 @@ namespace SmuckoDome.Core.Kart
             Cps = new List<int> { 0, 2, 5, 8, 15, 18, 21, 24 };
             Shortcuts = new List<KartShortcut>
             {
-                Sc("causeway", 4.8, 9, 15, 0.85, 0.35, -1, V(-84, -53), V(-82, -46), V(-82, -22), V(-85, -13)),
+                Sc("causeway", 4.8, 9, 15, 0.85, 0.6, -1, V(-84, -53), V(-82, -46), V(-82, -22), V(-85, -13)),
             };
             Pads = new List<KartPad> { PadAt(1, 0.3), PadAt(14, 0.3), PadAt(25, 0.2) };
             BoxRows = new List<BoxRow> { R(0, 1, 0.75), R(5, 6, 0.5), R(16, 17, 0.6), R(22, 23, 0.65) };
