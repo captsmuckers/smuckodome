@@ -28,6 +28,8 @@ namespace SmuckoDome.Core.Kart
         /// <summary>Not 0: a door leaf (a box) hinged at A. It stands along Dir from the hinge, and over its active time swings
         /// Swing degrees round (+ = clockwise from above) and back again.</summary>
         public double Swing;
+        /// <summary>It hangs and swings: over its active time from A to B and back to A, slow at the ends.</summary>
+        public bool Sway;
         public double Period = 10.0, Phase, Warn = 1.0, On = 1.0;
         /// <summary>"spin" (spun out for EffT), "slick" (no grip) or "slow" (x0.7).</summary>
         public string Effect = "spin";
@@ -58,6 +60,8 @@ namespace SmuckoDome.Core.Kart
             var (st, u) = At(t);
             if (Swing != 0.0)
                 return A + DirAt(t) * (float)HalfL;
+            if (Sway)
+                u = 0.5 - 0.5 * Math.Cos(2.0 * Math.PI * u);
             return st == KartHazardState.Active ? A.Lerp(B, u) : A;
         }
 

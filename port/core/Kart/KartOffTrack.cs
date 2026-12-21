@@ -80,7 +80,9 @@ namespace SmuckoDome.Core.Kart
         /// <summary>One tick of the rule, after <see cref="Progress"/>: the timers, where the kart was last on the course.
         /// True = rescue it now (the timers are cleared; the engine moves it to <see cref="BehindWp"/>(r, <see
         /// cref="RescueS"/>(r)) and calls <see cref="Rescued"/>).</summary>
-        public bool OffTrack(KartRacer r, Vector2 pos, double dt)
+        /// <para>roof: it's on top of an underground road's roof (<see cref="KartTrack.OnRoof"/>): over the road but not on it,
+        /// so past the hard limit.</para>
+        public bool OffTrack(KartRacer r, Vector2 pos, double dt, bool roof = false)
         {
             r.RescueT = Math.Max(0.0, r.RescueT - dt);
             if (r.OnCp != r.LastCp || r.OnS < 0.0)
@@ -89,6 +91,8 @@ namespace SmuckoDome.Core.Kart
                 r.OnS = T.Cum[T.Cps[r.LastCp]];
             }
             double off = OffDist(r, pos);
+            if (roof)
+                off = Math.Max(off, OffHard + 1.0);
             r.Off = off;
             if (off < OffSoft)
             {

@@ -6,7 +6,7 @@ namespace SmuckoDome.Core.Kart
 {
     /// <summary>
     /// P4-KART-03: kit.gd's data side (:16-47, :280-283, :368-370, :411-436) and the nine kit tracks' define()
-    /// (beach, jungle, factory, harbour, snow, neon, haunted, volcano, space). Every kit track is flat (ground 0);
+    /// (beach, jungle, factory, harbour, snow, neon, haunted, volcano, space). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
     /// water / lava is Rect2 holes in the ground; crossers are frozen props sliding across the road and back (their
     /// motion is the server's: Unity), and the box rows keep clear of their paths.
     /// </summary>
@@ -253,19 +253,30 @@ namespace SmuckoDome.Core.Kart
         /// <summary>The graveyard (for the view), either side of the road behind the house.</summary>
         public static readonly Rect2 Graves = new Rect2(V(-50, -204), V(122, 50));
 
+        /// <summary>The waypoints where the road starts down into the open grave, reaches the catacombs' level floor, leaves it, and
+        /// is back at the top (the lane above the pond).</summary>
+        public const int GraveTop = 18, GraveFoot = 19, ClimbFoot = 26, ClimbTop = 27;
+
+        public override double GroundH(Vector2 p)
+        {
+            var (dip, s) = DipAt(p);
+            return dip == null ? 0.0 : -dip.DepthAt(s);
+        }
+
         protected override void Define()
         {
             Id = "haunted";
             Title = "GHOUL MANOR";
-            Blurb = "Ghoul Manor: in at the front doors, out through the graveyard. When the clock strikes, stay out of the library.";
+            Blurb = "Ghoul Manor: in at the front doors, out through an open grave and the catacombs. When the clock strikes, stay out of the library.";
             W = 12.0;
             Night = true;
             Wp = new List<Vector2> { V(0, 0), V(0, -40), V(0, -66), V(-6, -77), V(-18, -83), V(-36, -84),
                 V(-52, -80), V(-66, -84), V(-76, -96), V(-76, -112), V(-66, -124), V(-50, -130),
                 V(-38, -140), V(-34, -156), V(-26, -172), V(-10, -182), V(14, -184), V(38, -176),
-                V(54, -158), V(56, -134), V(48, -112), V(48, -88), V(60, -66), V(66, -42),
+                V(54, -158), V(66, -124), V(65, -114), V(56, -109), V(48, -102.5), V(46.5, -93), V(52, -85),
+                V(60, -84.5), V(68, -79.5), V(66, -42),
                 V(62, -14), V(48, 8), V(44, 30), V(36, 52), V(22, 64), V(8, 64), V(0, 52) };
-            Cps = new List<int> { 0, 1, 13, 16, 19, 22, 25, 28 };
+            Cps = new List<int> { 0, 1, 13, 16, 19, 24, 29, 32 };
             Shortcuts = new List<KartShortcut>
             {
                 Sc("library", 5.0, 2, 12, 0.85, 0.35, -1, V(1, -84), V(-2, -104), V(-10, -120), V(-24, -132)),
@@ -281,12 +292,19 @@ namespace SmuckoDome.Core.Kart
                 Gap("ballroom_conservatory", V(-86, -104), V(-66, -104)), Gap("back", V(-46, -150), V(-25, -150)),
                 Gap("hall_library", V(-7, -104), V(3, -104), 0), Gap("library_conservatory", V(-22, -137), V(-22, -124), 0),
             };
-            Pads = new List<KartPad> { PadAt(16, 0.4), PadAt(23, 0.5), PadAt(30, 0.15) };
-            BoxRows = new List<BoxRow> { R(0, 1, 0.6), R(4, 5, 0.6), R(20, 21, 0.5), R(26, 27, 0.5) };
-            RowCands = new List<RowCand> { C(0, 1, 0.6, 0), C(4, 5, 0.6, 0), C(20, 21, 0.5, 0), C(26, 27, 0.5, 0), C(14, 15, 0.4, 0),
-                C(17, 18, 0.7, 0), C(24, 25, 0.4, 0), C(21, 22, 0.4, 0) };
-            CurbProps = new List<CurbProp> { P(0, 0.3, 1.0), P(16, 0.8, -1.0), P(20, 0.1, 1.0), P(23, 0.2, -1.0), P(27, 0.6, 1.0) };
+            Pads = new List<KartPad> { PadAt(16, 0.4), PadAt(27, 0.5), PadAt(34, 0.15) };
+            BoxRows = new List<BoxRow> { R(0, 1, 0.6), R(4, 5, 0.6), R(20, 21, 0.5), R(30, 31, 0.5) };
+            RowCands = new List<RowCand> { C(0, 1, 0.6, 0), C(4, 5, 0.6, 0), C(20, 21, 0.5, 0), C(30, 31, 0.5, 0), C(14, 15, 0.4, 0),
+                C(17, 18, 0.7, 0), C(28, 29, 0.4, 0), C(29, 30, 0.4, 0) };
+            CurbProps = new List<CurbProp> { P(0, 0.3, 1.0), P(16, 0.8, -1.0), P(27, 0.2, -1.0), P(29, 0.5, 1.0), P(31, 0.6, 1.0) };
             Water = new List<Rect2> { Rc(V(16, -34), V(26, 32)) };   // the pond, inside the last bends
+            double s0 = 0.0, s1 = 0.0;   // (Cum isn't made yet)
+            for (int i = 0; i < ClimbTop; i++)
+            {
+                s0 += i < GraveTop ? Wp[i].DistanceTo(Wp[i + 1]) : 0.0;
+                s1 += Wp[i].DistanceTo(Wp[i + 1]);
+            }
+            Dips = new List<KartDip> { new KartDip { Id = "catacombs", S0 = s0, S1 = s1 + 1.0 } };
             DefineHazards();
         }
 
@@ -316,20 +334,26 @@ namespace SmuckoDome.Core.Kart
             Door(V(10, -52), 1.0, 3.5);
             Door(V(-86, -104), -1.0, 1.5);
             Door(V(-66, -104), 1.0, 5.0);
-            // ghosts drifting over the road: the hall, the graveyard's end, the lane
+            // ghosts drifting over the road: the hall, the lane past the pond
             Drift("ghost", 3, 0.6, 9.0, 1.6, 8.0, 1.0, 3.4);
-            Drift("ghost", 18, 0.5, -9.0, 1.6, 8.0, 3.0, 3.4);
-            Drift("ghost", 25, 0.5, 9.0, 1.6, 8.0, 5.0, 3.4);
+            Drift("ghost", 29, 0.5, 9.0, 1.6, 8.0, 5.0, 3.4);
             // the ballroom's chandelier, down on the inside of the line and winched up again
             Snap("chandelier", 6, 0.4, 2.2, 2.6, 9.0, 2.0, 2.4);
             // the conservatory's plants snapping from either side
             Snap("vine", 9, 0.8, -3.4, 2.2, 6.0, 0.0, 1.8);
             Snap("vine", 10, 0.7, 3.4, 2.2, 6.0, 3.0, 1.8);
-            // the graveyard: hands out of the ground, a coffin sliding over the road; another in the lane
+            // the graveyard: hands out of the ground, a coffin sliding over the road
             Snap("hand", 13, 0.6, 3.2, 2.0, 6.0, 1.0, 1.7);
             Snap("hand", 15, 0.4, -3.2, 2.0, 6.0, 3.0, 1.7);
             Drift("coffin", 17, 0.15, 10.0, 1.8, 7.0, 2.0, 2.4);
-            Drift("coffin", 22, 0.5, -10.0, 1.8, 7.0, 5.0, 2.4);
+            // the catacombs: arms out of the bone wall, a bone cart rolling from one side tunnel to the other, a stack of skulls
+            // spilling over the outside half of a bend, a censer swinging from the vault before the climb
+            Hazards.Add(new KartHazard { Id = "arms", A = On(19, 0.4, -4.6), B = On(19, 0.4, -4.6), Dir = (Wp[20] - Wp[19]).Normalized(), HalfL = 3.4, HalfW = 1.7,
+                Period = 6.0, Warn = 1.3, On = 1.6 });
+            Hazards.Add(new KartHazard { Id = "cart", A = On(21, 0.7, -10.5), B = On(21, 0.7, 10.5), R = 1.8, Period = 8.0, Phase = 4.0, Warn = 1.2, On = 2.8 });
+            Hazards.Add(new KartHazard { Id = "skulls", A = On(23, 0.7, 3.2), B = On(23, 0.7, 3.2), Dir = (Wp[24] - Wp[23]).Normalized(), HalfL = 2.2, HalfW = 2.6,
+                Period = 8.0, Phase = 1.0, Warn = 1.4, On = 2.8 });
+            Hazards.Add(new KartHazard { Id = "censer", A = On(25, 0.7, 5.5), B = On(25, 0.7, -5.5), R = 1.3, Sway = true, Period = 7.0, Phase = 2.0, Warn = 1.2, On = 3.6 });
             // the witching hour: the library's books take to the air, wraiths all along the course
             Vector2 l0 = V(-2, -104), l1 = V(-10, -120), l2 = V(-24, -132);
             foreach (var (a, b) in new[] { (l0, l1), (l1, l2) })
@@ -339,7 +363,7 @@ namespace SmuckoDome.Core.Kart
             {
                 new[] { On(0, 0.4, -3.2), On(0, 0.5, 3.2), On(0, 0.3, 0.0) }, new[] { On(4, 0.5, 3.2), On(4, 0.4, -3.2), On(4, 0.6, 3.0) },
                 new[] { On(11, 0.6, -3.2), On(11, 0.4, 3.2), On(11, 0.5, -3.0) }, new[] { On(14, 0.6, 3.2), On(14, 0.4, -3.2), On(14, 0.5, 3.0) },
-                new[] { On(20, 0.4, -3.2), On(20, 0.6, 3.2), On(20, 0.5, 0.0) }, new[] { On(30, 0.4, 3.2), On(30, 0.5, -3.2), On(30, 0.45, 0.0) },
+                new[] { On(34, 0.4, 3.2), On(34, 0.5, -3.2), On(34, 0.45, 0.0) },
             };
             for (int k = 0; k < wraiths.Length; k++)
                 Hazards.Add(new KartHazard { Id = "wraith", A = wraiths[k][0], B = wraiths[k][0], Spots = wraiths[k], R = 2.2,

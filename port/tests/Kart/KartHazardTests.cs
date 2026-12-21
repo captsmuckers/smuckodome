@@ -119,6 +119,14 @@ namespace SmuckoDome.Core.Tests.Kart
                     Assert.IsFalse(d.Hits(V(-0.5, z), t), "never past the middle: z " + z + " t " + t);
         }
 
+        [Test]
+        public void ACenserSwingsAcrossAndBack()
+        {
+            var h = new KartHazard { A = V(-5, 0), B = V(5, 0), R = 1.0, Sway = true, Period = 6.0, Warn = 1.0, On = 4.0 };
+            foreach (var (t, x) in new[] { (0.5, -5.0), (1.0, -5.0), (2.0, 0.0), (3.0, 5.0), (4.0, 0.0), (5.5, -5.0) })
+                Assert.AreEqual(x, h.Pos(t).X, 1e-4, "at " + t);
+        }
+
         /// <summary>A course with a building: the rooms are big, every doorway is in a wall, and no wall is within 3 m of the road's
         /// edge or 1 m of a shortcut's.</summary>
         [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
@@ -419,11 +427,11 @@ namespace SmuckoDome.Core.Tests.Kart
                     race.RaceT += Dt;
                     race.Clock += Dt;
                     var fw = V(Math.Sin(yaw), -Math.Cos(yaw));
-                    body.Position = new Vector3(p.X, 0.4f, p.Y);
+                    body.Position = race.T.G3(p, 0.4);
                     body.BasisZ = new Vector3(-fw.X, 0f, -fw.Y);
                     body.Velocity = new Vector3(fw.X, 0f, fw.Y) * (float)spd;
                     race.Progress(r, p);
-                    if (race.OffTrack(r, p, Dt))
+                    if (race.OffTrack(r, p, Dt, race.T.OnRoof(p, body.Position.Y)))
                         worst.Add("run " + run + " rescued at " + p);
                     if (race.HazardTick(r, p, Dt))
                     {
