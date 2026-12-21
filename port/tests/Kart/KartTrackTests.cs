@@ -25,6 +25,9 @@ namespace SmuckoDome.Core.Tests.Kart
             return t;
         }
 
+        /// <summary>Tracks redesigned in the port: Godot's data no longer describes them (their own tests do).</summary>
+        internal static bool Reworked(GoldenItem item) => item.In.Str("track") == "volcano";
+
         internal static double[] J(Vector2 v) => new double[] { v.X, v.Y };
         internal static double[] J(Vector3 v) => new double[] { v.X, v.Y, v.Z };
         internal static double[] J(Rect2 r) => new double[] { r.Position.X, r.Position.Y, r.Size.X, r.Size.Y };
@@ -110,7 +113,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 o["prof_tab"] = p.ProfTab;
             }
             return o;
-        });
+        }, skip: Reworked);
 
         [Test]
         public void Queries() => Golden.Run("kart_track", "queries", item =>
@@ -132,7 +135,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 });
             }
             return o;
-        });
+        }, skip: Reworked);
 
         [Test]
         public void Geometry() => Golden.Run("kart_track", "geometry", item =>
@@ -175,6 +178,6 @@ namespace SmuckoDome.Core.Tests.Kart
             if (t is KitTrack kt)
                 o["extent"] = J(kt.Extent());
             return o;
-        });
+        }, skip: Reworked);
     }
 }
