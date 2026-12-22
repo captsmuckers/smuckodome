@@ -63,7 +63,7 @@ namespace SmuckoDome.Core.Kart
             };
             Dips = new List<KartDip> { new KartDip { Id = "data_tunnel", HalfW = 9.5, S0 = LapAt(TunnelTop, 0.0) + 2.0, S1 = LapAt(ClubIn, 0.0) - 3.0 } };
             Shells = new List<KartShell> { new KartShell { Id = "arcade", S0 = LapAt(ArcadeIn, 0.04), S1 = LapAt(ArcadeIn, 0.92), HalfW = 10.0, High = 14.0 } };
-            Pads = new List<KartPad> { PadAt(0, 0.3), PadAt(9, 0.55), PadAt(37, 0.4) };
+            Pads = new List<KartPad> { PadAt(0, 0.3), PadS(31), PadAt(9, 0.55), PadS(712), PadAt(37, 0.4), JumpS(282) }   /* (over the second row of bats) */;
             BoxRows = new List<BoxRow> { R(12, 13, 0.5), R(20, 21, 0.5), R(25, 26, 0.5), R(36, 37, 0.2) };
             RowCands = new List<RowCand> { C(12, 13, 0.5, 0), C(20, 21, 0.5, 0), C(25, 26, 0.5, 0), C(36, 37, 0.2, 0), C(16, 17, 0.5, 0), C(1, 2, 0.4, 0),
                 C(28, 29, 0.5, 0), C(8, 9, 0.6, 0), C(0, 1, 0.85, 0) };
@@ -88,7 +88,7 @@ namespace SmuckoDome.Core.Kart
             var spots = new Vector2[lats.Length];
             for (int k = 0; k < lats.Length; k++)
                 spots[k] = On(ArcadeIn, t, lats[(k + start) % lats.Length]);
-            Hop("pixel_bug", 1.2, 0.9, 0.0, 0.25, 0.65, "spin", spots);
+            Hop("pixel_bug", 1.2, 0.9, 0.0, 0.4, 0.5, "spin", spots);
         }
 
         void DefineHazards()
@@ -98,7 +98,7 @@ namespace SmuckoDome.Core.Kart
             Hop("hologram", 2.3, 4.0, 1.0, 1.2, 2.2, "slick", On(0, 0.45, 3.0), On(0, 0.55, -3.0), On(0, 0.5, 3.0), On(0, 0.6, -3.0));
             // the casino: the ball goes round the wheel against the karts, on the outside, from the way out to the way in, and drops; coins all over
             // the way out
-            var from = Wheel + V(Math.Sin(105.0 * Math.PI / 180.0), -Math.Cos(105.0 * Math.PI / 180.0)) * (float)(RingR + 2.8);
+            var from = Wheel + V(Math.Sin(105.0 * Math.PI / 180.0), -Math.Cos(105.0 * Math.PI / 180.0)) * (float)(RingR + 3.5);
             Hazards.Add(new KartHazard { Id = "roulette_ball", A = from, B = from, Hub = Wheel, Turn = -210.0, R = 1.5, Period = 13.0, Phase = 0.0, Warn = 1.5, On = 10.0 });
             Slab("jackpot", 9, 0.75, 3.0, 6.0, 4.8, 8.0, 2.0, 1.4, 3.6, "slick");
             // the arcade machine: two rows of bugs

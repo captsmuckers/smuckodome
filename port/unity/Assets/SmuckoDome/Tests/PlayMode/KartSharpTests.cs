@@ -250,7 +250,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>The PC saw a kart at 26 m/s move 0.24 m in one tick and 0.43 in the next. Eight CPUs race: every tick a kart moves as far as its speed
         /// says, unless a wall, another kart or a rescue had a hand in it.</summary>
         [UnityTest]
-        public IEnumerator NoKartHitches([Values("court", "park", "volcano", "snow", "factory", "harbour", "alley", "haunted", "jungle")] string track)
+        public IEnumerator NoKartHitches([Values("court", "park", "volcano", "snow", "factory", "harbour", "alley", "haunted", "jungle", "space", "neon", "beach")] string track)
         {
             KartRaceMode.LabOverride = "kart";
             KartRaceMode.TrackArg = track;

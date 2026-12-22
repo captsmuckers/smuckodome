@@ -49,6 +49,7 @@ namespace SmuckoDome.Modes.Kart.Items
             },
             ["court"] = Pit, ["alley"] = Hoist, ["haunted"] = Cages, ["park"] = Logging, ["jungle"] = Ruins,   // (KartRailThemes.cs)
             ["harbour"] = Spar, ["factory"] = Works, ["snow"] = Lift,   // (KartRailThemes.Three.cs)
+            ["beach"] = PierArch,
         };
 
         public static KartRailTheme Of(string track) => Tracks.TryGetValue(track, out var t) ? t : Default;

@@ -594,6 +594,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             PeopleFrame(t, now);
             foreach (var o in _acts)
                 ActFrame(o, t, now);
+            ArrowsFrame(t, now);
             Sounds(_t0, t);
             _t0 = t;
         }

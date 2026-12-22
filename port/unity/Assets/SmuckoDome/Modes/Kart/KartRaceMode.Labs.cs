@@ -95,7 +95,7 @@ namespace SmuckoDome.Modes.Kart
                     return;
             }
             // The host races on CPU autopilot like everyone else.
-            if (R.State == "race" && !me.R.Fin)
+            if (R.State == "race")   // (home too: with nobody at the wheel it kept its last controls and went off into the sea)
                 BotDrive(me, dt);
             if (_klabT > 300.0)
             {
@@ -134,7 +134,7 @@ namespace SmuckoDome.Modes.Kart
             }
             if (R.State == "race")
             {
-                if (ByPid.TryGetValue(1, out var me) && !me.R.Fin)
+                if (ByPid.TryGetValue(1, out var me))
                     BotDrive(me, 1.0 / 60.0);
                 if (R.RaceT > 6.0)
                 {

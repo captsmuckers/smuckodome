@@ -27,7 +27,7 @@ namespace SmuckoDome.App
     /// shot PATH.png T kart K x,y,z,tx,ty,tz [fov]   from there seen from kart K (0 = mine; its own right, up, behind)
     /// shot PATH.png T lilith x,y,z,tx,ty,tz [fov]   from there seen from Lilith's kart; so may a clip: clip DIR T0 T1 lilith x,y,z,tx,ty,tz
     /// shot PATH.png T row N BACK,LAT,UP [fov]       hook row N of this race (0 = the first), from BACK m before it, LAT right, UP high
-    /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / hooks off / cost / watch PLACE / arm ID,ID,... / truck S
+    /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / hooks off / cost / weight / watch PLACE / arm ID,ID,... / truck S
     ///                                         a scene set by hand: S metres round the lap, LAT right of the middle; bots off =
     ///                                         the CPUs use nothing by themselves (KartItems)
     /// hud on|off                              the screen's text from here on (off at first)
@@ -175,6 +175,35 @@ namespace SmuckoDome.App
             if (p[2] == "cost")
             {
                 Debug.Log("KartFilm: cost: " + m.ItemsView?.Cost() + "; things: " + string.Join(", ", R.Things.ConvertAll(t => t.Kind + " " + t.Pos.ToString("0.0") + " age " + t.Age.ToString("0.0"))));
+                return;
+            }
+            if (p[2] == "weight")   // (what the track itself is made of: to compare tracks)
+            {
+                int n = 0, on = 0, casts = 0, lamps = 0, most = 0;
+                long tris = 0, seen = 0;
+                var lit = new List<Light>();
+                foreach (var l in m.View!.Root.GetComponentsInChildren<Light>(true))
+                {
+                    lamps++;
+                    if (l.isActiveAndEnabled) lit.Add(l);
+                }
+                foreach (var q in m.View.Root.GetComponentsInChildren<Renderer>(true))
+                {
+                    n++;
+                    var mesh = q is SkinnedMeshRenderer sk ? sk.sharedMesh : q.TryGetComponent<MeshFilter>(out var mf) ? mf.sharedMesh : null;
+                    long t = 0;
+                    for (int i = 0; mesh != null && i < mesh.subMeshCount; i++)
+                        t += mesh.GetIndexCount(i) / 3;
+                    tris += t;
+                    if (!q.enabled || !q.gameObject.activeInHierarchy)
+                        continue;
+                    on++;
+                    seen += t;
+                    if (q.shadowCastingMode != ShadowCastingMode.Off) casts++;
+                    int near = lit.FindAll(l => (q.bounds.ClosestPoint(l.transform.position) - l.transform.position).sqrMagnitude < l.range * l.range).Count;
+                    most = Math.Max(most, near);
+                }
+                Debug.Log("KartFilm: weight: " + n + " renderers (" + on + " on, " + casts + " casting), " + tris / 1000 + "k triangles (" + seen / 1000 + "k on), " + lamps + " lamps (" + lit.Count + " on), at most " + most + " reach one object");
                 return;
             }
             if (p[2] == "arm")   // (every kart with a free hand gets the next of these)

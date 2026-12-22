@@ -30,7 +30,7 @@ namespace SmuckoDome.Tests.PlayMode
         public IEnumerator EveryScreensLightsTurnAsTheServerLetsGo()
         {
             KartRaceMode.LabOverride = "kart_net";
-            KartRaceMode.TrackArg = "beach";   // (a track without timed hazards: only the lights need the clock)
+            KartRaceMode.TrackArg = "beach";   // (nothing of its timed hazards has begun by GO + 1 s)
             KartRaceMode.CupState = null;
             var kids = new List<SessionPeer>();
             try

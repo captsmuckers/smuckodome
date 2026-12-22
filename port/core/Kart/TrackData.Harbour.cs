@@ -52,7 +52,7 @@ namespace SmuckoDome.Core.Kart
                 new KartShell { Id = "cave", S0 = LapAt(CaveIn, 0.05), S1 = LapAt(CaveOut, 0.0), HalfW = 15.0, High = 22.0 },
                 new KartShell { Id = "galleon", S0 = LapAt(HullIn, 0.08), S1 = LapAt(HullIn, 0.97), HalfW = GalleonHalfW, High = 15.0 },
             };
-            Pads = new List<KartPad> { PadAt(0, 0.6), PadAt(12, 0.6), PadAt(20, 0.1) };
+            Pads = new List<KartPad> { PadAt(0, 0.6), PadS(23), PadAt(12, 0.6), PadAt(20, 0.1), PadS(664), JumpS(388) }   /* (over the loose cannon) */;
             BoxRows = new List<BoxRow> { R(2, 3, 0.6), R(11, 12, 0.4), R(15, 16, 0.35), R(22, 23, 0.5) };
             RowCands = new List<RowCand> { C(2, 3, 0.6, 0), C(11, 12, 0.4, 0), C(15, 16, 0.35, 0), C(22, 23, 0.5, 0), C(3, 4, 0.5, 0), C(8, 9, 0.5, 0),
                 C(14, 15, 0.15, 0), C(16, 17, 0.88, 0), C(18, 19, 0.7, 0) };

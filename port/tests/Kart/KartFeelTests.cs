@@ -276,7 +276,7 @@ namespace SmuckoDome.Core.Tests.Kart
                                 k.Put(t.G3(at, 0.42), KartTrack.YawOf(pd.D) + GdMath.DegToRad(skew), tune.Top * v);
                                 k.R.C.Gnd = true;
                                 double up = 0.0;
-                                bool flew = false, down = false;
+                                bool flew = false, air = false, down = false;
                                 var off = at;
                                 for (int i = 0; i < 200 && !down; i++)
                                 {
@@ -284,7 +284,8 @@ namespace SmuckoDome.Core.Tests.Kart
                                     if (hit == KartRace.PadHit.Jump) { flew = true; off = k.At; }
                                     k.Step(new KartInput { Thr = 1.0 }, Dt, w);
                                     up = Math.Max(up, k.Pose.P.Y - w.H(k.At) - 0.42);
-                                    down = flew && up > 0.3 && k.R.C.Gnd;
+                                    air |= flew && !k.R.C.Gnd;   // (it still counts as on the ground in the tick it takes off, and on a slope that's 0.3 m up already)
+                                    down = air && k.R.C.Gnd;
                                     Assert.IsFalse(k.D.Events.Exists(e => e.Name == "wall"), id + ": a wall at " + k.At);
                                 }
                                 Assert.IsTrue(flew && down, id + " pad at " + pd.C);

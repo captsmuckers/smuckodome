@@ -147,6 +147,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     }
                 }
                 _acts.Add(o);
+                Arrow(h, warn);
             }
         }
 
