@@ -170,7 +170,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Parapet()
         {
             var m = new WildMesh();
-            for (double s = Sm(8, 0.35); s < Sm(12, 0.62) - 0.5; s += 1.5)
+            for (double s = Sm(7, 0.88); s < Sm(12, 0.62) - 0.5; s += 1.5)
             {
                 Vec2 a = Q(s, -9.2, 2.0), b = Q(s + 1.5, -9.2, 2.0), c = (a + b) * 0.5f;
                 if (RoadDist(c) < 8.9)
@@ -228,7 +228,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         m.Crag(L(p, -3.0), 2.6f, 2.3f, 6.5f + 4.5f * Hs(k, (int)o, 9123), 90f * hs + o, 9322 + k + (int)o, k % 3 == 0 ? S.Rock : S.Tan, 7, 0.68f, 0.2f, 0.8f);
                     }
                     if (s > Sm(12, 0.62))
-                        m.Crag(U(Q(s, -10.7 - 0.4 * hs, 2.0), GroundH(T.AtLap(s)) - 1.5), 1.6f, 1.6f, 6.0f + 2.5f * hs, 80f * hs, 9222 + k, S.Tan, 7, 0.65f, 0.1f, 0.75f);
+                        m.Crag(U(Q(s, -10.7 - 0.4 * hs, 2.0), GroundH(T.AtLap(s)) - 1.5), 1.6f, 1.6f, 4.6f + 1.2f * hs, 80f * hs, 9222 + k, S.Tan, 7, 0.65f, 0.1f, 0.75f);
                     if (k % 4 == 0)
                         m.Blob(U(Q(s, 13.6, 2.0), GroundH(T.AtLap(s)) + 5.2 + 1.5 * hs), new Vector3(1.9f, 1.7f, 1.8f), S.Olive, k, 0.35f, 0f, 0.9f, null, 7, 4);
                 }
@@ -244,11 +244,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {   // (the bay's north shore)
                 var p = V(-110 + 76.0 * k / 39.0, -65.6 + 1.2 * Hs(k, 1, 9131));
                 double top = Lie(p + V(0, -4));
-                m.Crag(U(p, -3.2), 1.9f, 1.8f, (float)top + 2.6f + 1.2f * Hs(k, 2, 9131), k * 37f, 9132 + k, k % 4 == 0 ? S.Rock : S.Tan, 7, 0.75f, 0.05f, 0.75f);
+                m.Crag(U(p, -3.2), 1.9f, 1.8f, (float)top + (p.X > -113 && p.X < -76 ? 2.9f : 2.6f + 1.2f * Hs(k, 2, 9131)), k * 37f, 9132 + k, k % 4 == 0 ? S.Rock : S.Tan, 7, 0.75f, 0.05f, 0.75f);
                 if (k % 3 == 0)
                     m.Crag(U(p + V(1.5 * Hs(k, 3, 9131), 3.5 + 3.0 * Hs(k, 4, 9131)), -3.0), 1.1f, 1f, 2.6f + 1.4f * Hs(k, 5, 9131), k * 60f, 9172 + k, S.Rock, 6, 0.6f, 0.05f, 0.55f);
             }
-            for (double s = Sm(8, 0.35); s < Sm(12, 0.55); s += 2.3)
+            for (double s = Sm(7, 0.88); s < Sm(12, 0.55); s += 2.3)
             {   // (the cliff below the clifftop's wall)
                 int k = (int)(s * 3);
                 var p = Q(s, -11.6, 2.0);
@@ -360,7 +360,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var r = new Vec2(-d.Y, d.X);
                 foreach (float side in new[] { -1f, 1f })
                     for (int k = 0; k < 5; k++)
-                    {   // (crags leaning round the mouths)
+                    {   // (crags leaning round the mouths; none in the way of the bay, seen from the fort)
+                        if (i == 0 && side > 0f && k > 0)
+                            continue;
                         var p = c + r * (side * (17.2f + 3.6f * k)) + d * (1.0f - 0.9f * k);
                         hill.Crag(U(p, Math.Min(High(p), GroundH(c)) - 2), 3.0f, 2.7f, 19f - 3f * k + 5f * Hs(k, i, 9308), 30f * k, k + i + (int)side + 9310, S.Tan, 8, 0.55f, 0.1f, 0.8f);
                     }

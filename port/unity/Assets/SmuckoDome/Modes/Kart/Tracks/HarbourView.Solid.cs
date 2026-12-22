@@ -154,7 +154,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Collider(V3(7.0, 9.0, 3.6), W3(_gunP - _gunD * 0.4f, GroundH(_gunP) - 3.2 + 1.0), YawDeg(_gunD));
             Claim(_gunP, 4.5);
             // the low wall round the clifftop, and on down the gallows road
-            Along_(Sm(8, 0.35), Sm(12, 0.62), -9.2, 0.9, 1.25);
+            Along_(Sm(7, 0.88), Sm(12, 0.62), -9.2, 0.9, 1.25);
             // the cutting: rock on the right all the way down to the cave
             Along_(Sm(11, 0.55), Shell("cave").S0 + 0.5, 10.6, 3.0, 9.0);
             Along_(Sm(10, 0.5), Sm(11, 0.55), 15.2, 2.0, 5.0, 3.0, p => !HarbourTrack.FortYard.Grow(5f).HasPoint(p));   // (the bluff's foot)
@@ -175,7 +175,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _bucketP = T.AtLap(Sm(7, 0.5)) - sr * 8.3f;
             // the street, both sides
             Row("house", Sm(4, 0.05), Sm(8, 0.6), 1.0, 8.9, 7.0, 10.5, 8.0, 0.5, 1);
-            Row("house", Sm(5, 0.7), Sm(8, 0.32), -1.0, 8.9, 6.5, 9.0, 7.0, 0.4, 2);
+            Row("house", Sm(5, 0.7), Sm(7, 0.7), -1.0, 8.9, 6.5, 9.0, 7.0, 0.4, 2);
             Row("house", Sm(3, 0.35), Sm(4, 0.4), -1.0, 8.9, 6.0, 8.0, 6.0, 0.6, 3);
             // the warehouses down the quay, and the fish market by the harbour wall
             Row("warehouse", T.LapLen - 48.0, T.LapLen + 24.0, 1.0, 13.5, 12.0, 15.0, 13.0, 1.6, 4);

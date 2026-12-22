@@ -166,7 +166,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     {
                         double k = i >= 5 && i < 9 ? Soft(20.0, 25.0, d) : i == 4 ? 0.0 : Soft(11.0, 15.5, d);
                         k *= Soft(6.0, 11.0, Vec2.Distance(p, HarbourTrack.Gallows)) * Soft(-72, -78, p.X);
-                        double foot = GdMath.Lerp(4.6, 0.2, Soft(-122, -86, p.Y)) + 1.2 * (n - 0.5);
+                        double foot = GdMath.Lerp(2.6, 0.2, Soft(-122, -92, p.Y)) + 1.2 * (n - 0.5);
                         y = GdMath.Lerp(y, Math.Min(y, foot), k);
                     }
                     // west of the gallows road, and behind the cave: a cliff over it
@@ -474,7 +474,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 var p = Org + V(Hs(k, 1, 9656) * (NX - 1) * Cell, -130 + Hs(k, 2, 9656) * 250.0);
                 double y = Lie(p), d = RoadDist(p);
-                if (d < 13.0 || y < 0.3 || y > 7.0 || T.IsWater(p) || Taken(p, 3.0) || Paved(p) || InShell(p) || ShortcutDist(p) < 12.0 || p.X > -64 && p.Y > -100)
+                if (d < 13.0 || y < 0.3 || y > 7.0 || T.IsWater(p) || Taken(p, 3.0) || Paved(p) || InShell(p) || ShortcutDist(p) < 12.0 || p.X > -113 && p.X < -76 && p.Y < -62 || p.X > -64 && p.Y > -100)
                     continue;
                 Claim(p, 2.5);
                 near.Add(Palm(k, 7f + 5f * Hs(k, 3, 9656), 7), Matrix4x4.TRS(L(p, -0.2), Quaternion.Euler(0, k * 77f, 0), Vector3.one));

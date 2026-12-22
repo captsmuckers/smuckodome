@@ -244,7 +244,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     if (e < 0.2f && Mathf.Abs(da) < 0.8f)
                     {
                         float slant = Hs(Mathf.FloorToInt((az + e * 0.35f) * 90f), 1, 9814) * 0.5f + Hs(Mathf.FloorToInt((az + e * 0.35f) * 34f), 2, 9814) * 0.5f;
-                        c = Color.Lerp(c, new Color(0.3f, 0.33f, 0.42f), Mathf.Clamp01(1.2f - Mathf.Abs(da) * 1.5f) * (0.45f + 0.5f * slant) * Mathf.Clamp01((e + 0.01f) / 0.05f));
+                        c = Color.Lerp(c, new Color(0.3f, 0.33f, 0.42f), Mathf.Clamp01(1.2f - Mathf.Abs(da) * 1.5f) * (0.45f + 0.5f * slant) * Mathf.Clamp01((e + 0.01f) / 0.05f) * Mathf.SmoothStep(0f, 1f, (0.2f - e) / 0.12f));
                     }
                     c = Color.Lerp(haze * (1f - 0.24f * Mathf.Exp(-da * da * 2f)), c, Mathf.SmoothStep(0f, 1f, (up + 0.004f) / 0.06f));
                     c.a = 1f;
