@@ -29,6 +29,25 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Less(RaceLetters.Width("16", 92f) + RaceLetters.Width("th", 42f) + 42f, KartBadge.W, "the widest place fits the badge");
         }
 
+        /// <summary>The look round the track before the green (KartRaceMode.Warm.cs): all of the lap, over the road, and done in the wait even at 60 Hz.</summary>
+        [Test]
+        public void EveryTrackIsLookedAtOnceBeforeTheGreen()
+        {
+            foreach (var id in KartRace.TrackIds)
+            {
+                var t = KartTracks.Make(id)!;
+                var way = KartRaceMode.WarmWay(t);
+                Assert.LessOrEqual(way.Count, 180, id + ": three seconds at 60 Hz");
+                foreach (var p in t.Wp.Concat(t.Shortcuts.SelectMany(s => s.Pts)))
+                    Assert.LessOrEqual(way.Min(w => System.Numerics.Vector2.Distance(p, new System.Numerics.Vector2(w.At.X, w.At.Z))), KartRaceMode.WarmStep + 0.1f, id);
+                foreach (var w in way)
+                {
+                    Assert.AreEqual(t.SurfaceH(new System.Numerics.Vector2(w.At.X, w.At.Z)) + KartRaceMode.WarmEye, w.At.Y, 0.01, id);
+                    Assert.Greater(System.Numerics.Vector3.Distance(w.At, w.To), 1f, id);
+                }
+            }
+        }
+
         [UnityTest]
         public IEnumerator FromTheGridToTheFlag()
         {

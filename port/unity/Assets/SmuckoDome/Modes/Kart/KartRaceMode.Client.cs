@@ -45,6 +45,7 @@ namespace SmuckoDome.Modes.Kart
         {
             _eng.Clear();
             VoiceCleanup();
+            WarmCleanup();
             ItemsView?.Dispose();
             ItemsView = null;
             if (_shaken != null)
@@ -81,6 +82,7 @@ namespace SmuckoDome.Modes.Kart
         public override void ClientFrame(double dt)
         {
             NetLabFrame(dt);
+            WarmFrame();   // (the whole track drawn once before the green: KartRaceMode.Warm.cs)
             ClockFrame(dt);   // (the track's timed hazards, drawn at the race clock)
             VoiceFrame((float)dt);   // (Lilith: KartRaceMode.Lilith.cs)
             ItemsFrame(dt);   // (hooks, weapons, what lies about: KartRaceMode.Items.cs)
