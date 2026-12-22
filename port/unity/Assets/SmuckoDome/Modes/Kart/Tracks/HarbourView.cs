@@ -41,7 +41,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         protected override void BuildScene()
         {
-            var tmpW = System.Diagnostics.Stopwatch.StartNew();
             Shape();
             MeshBuild.HeightField(Root, _h, H.Land.NX, H.Land.NZ, H.Land.Cell, H.Land.Origin);
             Collider(V3(900, 1, 900), V3(-60, -12.0, 0));   // (nothing falls for ever)
@@ -66,8 +65,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Kraken();
             Crew();
             HazardLooks();
-            int tmpR = 0; long tmpV = 0; foreach (var r in Root.GetComponentsInChildren<MeshRenderer>(false)) { tmpR++; tmpV += r.GetComponent<MeshFilter>().sharedMesh.vertexCount; }
-            Debug.Log("COVECOST " + tmpR + " renderers " + tmpV + " verts " + tmpW.ElapsedMilliseconds + " ms");
         }
 
         // ------------------------------------------------------------------ small things
@@ -149,18 +146,18 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Shape()
         {
             _h = (float[])H.Land.H.Clone();
+            var cave_ = Shell("cave");
             for (int iz = 0; iz < NZ; iz++)
                 for (int ix = 0; ix < NX; ix++)
                 {
                     var p = Org + V(ix * Cell, iz * Cell);
-                    var (_, i, _) = Near(p);
-                    double d = RoadDist(p), sc = ShortcutDist(p);
-                    if (d < 10.5 || sc < 8.0)
+                    var (d, i, _) = Near(p);
+                    if (d < 10.5)
                         continue;
                     double y = _h[Idx(ix, iz)];
                     if (p.X > -112 && p.X < -110 && p.Y > -5 && p.Y < 77)
                         _h[Idx(ix, iz)] = _h[Idx(ix - 1, iz)];   // (the sand she lies in goes right across under the galleon)
-                    if (T.IsWater(p) || y < -0.5)
+                    if (y < -0.5 || p.X > -122 && p.Y > 40 && ShortcutDist(p) < 8.0)   // (the sea's bed; the gangplanks')
                         continue;
                     double free = Soft(10.5, 14.0, d);
                     float n = Noise(p, 11f, 9601), n2 = Noise(p, 27f, 9602);
@@ -173,8 +170,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         y = GdMath.Lerp(y, Math.Min(y, foot), k);
                     }
                     // west of the gallows road, and behind the cave: a cliff over it
-                    var cave_ = Shell("cave");
-                    double over = LapNear(p);   // (not into the cave itself)
+                    double over = Sm(i, Seg(p, Wp[i], Wp[(i + 1) % Wp.Count]).T);   // (not into the cave itself)
                     double west = (over > cave_.S0 - 4.0 && over < cave_.S1 + 4.0 ? Soft(18.0, 21.0, d) : 1.0) * Soft(-134.5, -141.0, p.X) * (1.0 - Soft(-52, -24, p.Y)) * Soft(-186, -158, p.Y);
                     y += west * free * (11.0 + 9.0 * n2 + 4.0 * (n - 0.5));
                     // behind the fort, and up the hill behind the town
@@ -199,6 +195,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 for (int ix = 0; ix < NX; ix++)
                 {
                     var p = Org + V(ix * Cell, iz * Cell);
+                    if (p.X < -122 || p.X > -100 || p.Y < -90 || p.Y > -10)
+                        continue;
                     var (d, i, right) = Near(p);
                     double s = Sm(i, Seg(p, Wp[i], Wp[(i + 1) % Wp.Count]).T);
                     if (!right && d > 11.4 && d < 24.0 && s > cave.S0 + 16.0 && s < cave.S1 + 8.0 && p.X > -122)
@@ -209,16 +207,21 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>The nearest stretch of road: how far, which, and whether p is to its right.</summary>
         (double D, int I, bool Right) Near(Vec2 p)
         {
-            double best = 1e9;
-            int at = 0;
-            for (int i = 0; i < Wp.Count; i++)
+            float best = 1e18f;
+            int at = 0, n = Wp.Count;
+            for (int i = 0; i < n; i++)
             {
-                double d = Seg(p, Wp[i], Wp[(i + 1) % Wp.Count]).D;
+                Vec2 u = Wp[i], v = Wp[i + 1 < n ? i + 1 : 0];
+                float ux = v.X - u.X, uy = v.Y - u.Y, px = p.X - u.X, py = p.Y - u.Y, k = (px * ux + py * uy) / (ux * ux + uy * uy);
+                k = k < 0f ? 0f : k > 1f ? 1f : k;
+                px -= ux * k;
+                py -= uy * k;
+                float d = px * px + py * py;
                 if (d < best)
                     (best, at) = (d, i);
             }
             Vec2 a = Wp[at], b = Wp[(at + 1) % Wp.Count] - a, q = p - a;
-            return (best, at, b.X * q.Y - b.Y * q.X > 0f);
+            return (Math.Sqrt(best), at, b.X * q.Y - b.Y * q.X > 0f);
         }
 
         /// <summary>The land's height as the collider has it: its own two triangles a cell.</summary>
@@ -432,7 +435,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 new WildMesh().Blob(new Vector3(0, 4.5f, 0), new Vector3(5f, 5f, 5f), S.Fir, 1, 0.32f, 0.18f, 0.95f, null, 7, 4),
                 new WildMesh().Blob(new Vector3(0, 4f, 0), new Vector3(5.4f, 4.2f, 5.4f), S.Olive, 2, 0.32f, 0.16f, 0.8f, null, 7, 4),
                 new WildMesh().Blob(new Vector3(0, 5f, 0), new Vector3(4.2f, 5.6f, 4.2f), S.Pine, 3, 0.32f, 0.25f, 1f, null, 7, 4),
-                Palm(4, 13f, 5),
+                Palm(4, 13f, 2, 6, 2),
             };
             var far = new Dictionary<(int, int), WildMesh>();
             void Tree(Vec2 p, double y, int k, float size)
@@ -480,7 +483,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         /// <summary>A coconut palm, its foot at 0: a leaning ringed trunk, a burst of drooping fronds.</summary>
-        static WildMesh Palm(int seed, float tall, int parts)
+        static WildMesh Palm(int seed, float tall, int parts, int fronds = 9, int segs = 3)
         {
             var m = new WildMesh();
             float lean = 1.2f + 2.2f * Hs(seed, 1, 9661);
@@ -488,22 +491,22 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int k = 0; k < parts; k++)
                 m.Limb(P((float)k / parts), P((k + 1f) / parts), 0.3f - 0.16f * k / parts, 0.24f - 0.16f * k / parts, S.Bark, 6, seed + k, 0.1f, false, 0.4f, 0.75f);
             var top = P(1f);
-            for (int k = 0; k < 9; k++)
+            for (int k = 0; k < fronds; k++)
             {
-                float a = k * 0.7f + seed, l = tall * 0.2f + 1.8f, droop = 0.45f + 0.4f * Hs(k, 2, seed);
+                float a = k * (6.3f / fronds) + seed, l = tall * 0.2f + 1.8f, droop = 0.45f + 0.4f * Hs(k, 2, seed);
                 var o = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
                 var side = new Vector3(-o.z, 0, o.x);
                 Vector3 last = top;
-                for (int q = 1; q <= 3; q++)
+                for (int q = 1; q <= segs; q++)
                 {
-                    float f = q / 3f, w0 = 0.55f * Mathf.Sin(Mathf.PI * (0.15f + 0.8f * (f - 0.33f))), w1 = q == 3 ? 0.05f : 0.62f * Mathf.Sin(Mathf.PI * (0.15f + 0.8f * f));
+                    float f = (float)q / segs, w0 = 0.55f * Mathf.Sin(Mathf.PI * (0.15f + 0.8f * (f - 1f / segs))), w1 = q == segs ? 0.05f : 0.62f * Mathf.Sin(Mathf.PI * (0.15f + 0.8f * f));
                     var next = top + o * (l * f * (1f - 0.12f * f)) + Vector3.up * (l * (0.55f * f - droop * 1.6f * f * f));
                     foreach (float s in new[] { -1f, 1f })   // (a keel: two leaves of it, hanging)
                         m.Quad(last, last + side * (s * w0) + Vector3.down * w0 * 0.5f, next + side * (s * w1) + Vector3.down * w1 * 0.5f, next, Vector3.up + side * s * 0.4f, k % 3 == 0 ? S.Olive : S.Fir, 0.45f + 0.15f * q, 0.6f + 0.13f * q);
                     last = next;
                 }
             }
-            for (int k = 0; k < 3; k++)
+            for (int k = 0; k < 3 && segs > 2; k++)
                 m.Blob(top + new Vector3(Mathf.Cos(k * 2f) * 0.25f, -0.25f, Mathf.Sin(k * 2f) * 0.25f), Vector3.one * 0.2f, S.Bark, k, 0f, 0.3f, 0.7f, null, 6, 4);
             return m;
         }

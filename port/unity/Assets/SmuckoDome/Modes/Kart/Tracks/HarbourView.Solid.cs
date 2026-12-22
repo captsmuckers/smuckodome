@@ -42,7 +42,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 for (int j = 0; j <= 4; j++)
                 {
                     var p = l.C + l.Right * (float)((i / 8.0 - 0.5) * l.Wide) + l.Face * (float)((j / 4.0 - 0.5) * l.Deep);
-                    if (RoadDist(p) < off || ShortcutDist(p) < 6.5 || !wet && (T.IsWater(p) || Lie(p) < -0.1))
+                    if (Near(p).D < off || p.Y > 40 && ShortcutDist(p) < 6.5 || !wet && (T.IsWater(p) || Lie(p) < -0.1))
                         return false;
                 }
             foreach (var q in _lots)

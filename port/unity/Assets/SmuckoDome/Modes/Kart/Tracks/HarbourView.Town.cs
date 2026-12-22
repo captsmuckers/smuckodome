@@ -234,6 +234,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     else if (f > 0)
                         Beam_(new Vector3(k % 2 == 0 ? x0 : x1, f * fh + 0.2f, z1 + 0.05f), new Vector3(k % 2 == 0 ? x1 : x0, y1 - 0.2f, z1 + 0.05f), 0.11f);
                 }
+                if (f > 0)
+                {   // (the back: some of it looks over the bay)
+                    m.At = at * Matrix4x4.Rotate(Quaternion.Euler(0, 180, 0));
+                    for (int k = 0; k <= 3; k++)
+                        Beam_(new Vector3(Mathf.Lerp(-ww + 0.1f, ww - 0.1f, k / 3f), f * fh, dp + 0.03f), new Vector3(Mathf.Lerp(-ww + 0.1f, ww - 0.1f, k / 3f), y1, dp + 0.03f), 0.12f);
+                    foreach (float y in new[] { f * fh + 0.1f, y1 - 0.1f })
+                        Beam_(new Vector3(-ww, y, dp + 0.03f), new Vector3(ww, y, dp + 0.03f), 0.13f);
+                    Pane(m, ch.Pane, m.At, new Vector3(0, f * fh + fh * 0.55f, dp + 0.06f), 1.0f, fh * 0.45f, beam);
+                    m.At = at;
+                }
                 foreach (float x in new[] { -1f, 1f })   // (the sides: posts, a brace, a window now and then)
                     for (int k = 0; k <= 3 && (f > 0 || !stone); k++)
                     {
