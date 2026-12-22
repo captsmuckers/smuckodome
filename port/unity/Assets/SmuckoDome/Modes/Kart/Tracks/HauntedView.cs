@@ -98,6 +98,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (var m in new[] { V(-44, -222), V(16, -188), V(52, -214), V(26, -44), V(86, -8), V(-26, -24) })
                 Fx("mist", W3(m, 0.2), 1.1f);
             Horizon();
+            Pond();
             OpenGraves();
             foreach (var (m, y, s) in new[] { (V(2, -226), 0.1, 1.2f), (V(36, -196), 0.1, 1.0f), (V(100, -60), 0.1, 1.7f), (V(74, 30), 0.1, 1.6f), (V(-34, 10), 0.1, 1.6f) })
                 if (Outdoors(m, 2.0))

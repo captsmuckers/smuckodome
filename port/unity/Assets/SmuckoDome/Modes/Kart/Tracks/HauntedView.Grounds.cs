@@ -328,6 +328,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     if (Model(Pumpkins[(side + 1 + (a > 0 ? 1 : 0)) % Pumpkins.Length], W3(At(0.1, a), 1.7), V3(0, 1.1, 0), side * -90.0) != null)
                         Lights.Omni(Root, W3(At(-0.9, a), 2.4), Col(1.0, 0.55, 0.2), 11.0, 9.0);
                 }
+                StandBack((o, a, y) => U(At(Rows * 1.7 + 1.2 + o, a), y), U(V(side, 0)) - U(Vec2.Zero), steps, frame);
                 steps.Commit(Root, "stand", stone);
                 frame.Commit(Root, "stand iron", iron);
                 int n = 0;
