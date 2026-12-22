@@ -12,7 +12,7 @@ namespace SmuckoDome.Modes.Kart
     /// 344 _c_sparks, 345 _c_me, 346 _c_standings, 347 _s_kin (client -&gt; server, unreliable ordered), 348 _c_ack
     /// (unreliable ordered), 349 _s_lab_net (net_lab.gd: the client's report), 350 the hazard clock (port),
     /// 351-358 the items (port): the hooks, a snatch, a kart's weapons, a thing made / gone, an item used, where a steered thing is,
-    /// a theft.
+    /// a theft, 359 the handling set (KartRaceMode.Feel.cs).
     /// </summary>
     public sealed class KartTrackMsg : INetMessage
     {
@@ -221,11 +221,11 @@ namespace SmuckoDome.Modes.Kart
         public void Read(NetReader r) { Seq = r.Int(); Raw = r.Vec2(); B = r.Int(); }
     }
 
-    /// <summary>kart_race.gd:1704-1715 _c_ack: 21 floats (the acked seq, position, rotation, velocity, boost_t, boost_pow,
-    /// spin_t, top, base_top, accel_k, grip_k, steer_k, locked, drafting).</summary>
+    /// <summary>kart_race.gd:1704-1715 _c_ack: 24 floats (the acked seq, position, rotation, velocity, boost_t, boost_pow,
+    /// spin_t, top, base_top, accel_k, grip_k, steer_k, locked, drafting; and since the new handling: which way it drifts, its charge, boosts stacked).</summary>
     public sealed class KartAckMsg : INetMessage
     {
-        public const int Len = 21;
+        public const int Len = 24;
         public readonly float[] A = new float[Len];
         public void Write(NetWriter w) { for (int i = 0; i < Len; i++) w.Float(A[i]); }
         public void Read(NetReader r) { for (int i = 0; i < Len; i++) A[i] = r.Float(); }

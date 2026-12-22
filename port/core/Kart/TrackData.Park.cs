@@ -24,7 +24,7 @@ namespace SmuckoDome.Core.Kart
         public static readonly Vector2 Pond = V(78, 4);
         /// <summary>The jump: its ramp runs RampLen m up to RampTop, along JumpDir, its lip RampRise over the shore.</summary>
         public static readonly Vector2 RampTop = V(78, -2.95), JumpDir = V(0, 1);
-        public const double RampLen = 6.0, RampRise = 1.6, RampW = 6.0;
+        public const double RampLen = 6.0, RampRise = 1.33, RampW = 6.0;
         /// <summary>The river, out of the lake, under the bridge and away south: its middle, in XZ.</summary>
         public static readonly Vector2[] River = { V(70, 10), V(62, 25), V(60, 39.5), V(57, 58), V(60, 96) };
         /// <summary>For the view: the campground beside the road, the lookout's platform, the park gate's booths.</summary>

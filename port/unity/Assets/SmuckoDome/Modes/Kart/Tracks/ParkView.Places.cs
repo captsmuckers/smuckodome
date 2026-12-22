@@ -264,7 +264,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     dk.Quad(L(V(x - 0.18, z0), 0.14), L(V(x + 0.18, z0), 0.14), L(V(x + 0.18, z1), 0.14), L(V(x - 0.18, z1), 0.14), Vector3.up, S.Plank, tone, tone + 0.08f, 0f, 3f);
                 }
             }
-            b.Commit(Root, "places", true);
+            b.Commit(Root, "places", true, true);
         }
 
         void RailFence(WildMesh m, Vec2 a, Vec2 b, float high, int rails, bool rough)

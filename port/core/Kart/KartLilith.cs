@@ -22,8 +22,8 @@ namespace SmuckoDome.Core.Kart
         public const double PhoneFrom = 25.0, PhoneLeft = 1.1;
         public const double PhoneRings = 1.3;
         /// <summary>Her speed, x the karts' own: at least, at most; how long she means to take (s).</summary>
-        public const double LilithMin = 1.9, LilithBend = 1.5, LilithMax = 3.0, LilithTakes = 12.0;
-        public const double LilithReach = 7.5, LilithAim = 0.18, LilithGap = 0.45, LilithSpin = 1.0, LilithOut = 1.5;
+        public const double LilithMin = 1.7, LilithBend = 1.65, LilithMax = 2.7, LilithTakes = 10.0;
+        public const double LilithReach = 8.5, LilithAim = 0.18, LilithGap = 0.45, LilithSpin = 1.0, LilithOut = 1.5;
 
         /// <summary>What she's up to (the server's own).</summary>
         sealed class LilithRun
@@ -33,7 +33,6 @@ namespace SmuckoDome.Core.Kart
             public KartThing? Car;
             public List<Vector2> In = new List<Vector2>();
             public int InI;
-            public bool Said;
             public readonly HashSet<int> Shot = new HashSet<int>();
             public readonly Dictionary<int, double> Aim = new Dictionary<int, double>();
         }
@@ -245,7 +244,7 @@ namespace SmuckoDome.Core.Kart
 
         void LilithEnter(LilithRun l, KartThing c, double dt)
         {
-            l.V = Math.Min(l.V + 20.0 * dt, BaseSpeed * LilithMin);
+            l.V = Math.Min(l.V + 28.0 * dt, BaseSpeed * LilithMin);
             var to = l.In[l.InI] - c.Xz;
             double step = l.V * dt;
             if (to.LengthGd() <= step + 0.3)
@@ -292,7 +291,7 @@ namespace SmuckoDome.Core.Kart
             Vector2 Way(double from) { var d = RoadAt(c.S + from + 3.0, 0.0) - RoadAt(c.S + from, 0.0); return new Vector2(d.X, d.Z).Normalized(); }
             for (double x = 0.0; x < 45.0; x += 7.5)
             {
-                double bend = Math.Abs(Way(x).AngleTo(Way(x + 12.0))), most = Math.Max(BaseSpeed * LilithBend, Math.Sqrt(45.0 * 12.0 / Math.Max(bend, 0.05)));
+                double bend = Math.Abs(Way(x).AngleTo(Way(x + 12.0))), most = Math.Max(BaseSpeed * LilithBend, Math.Sqrt(70.0 * 12.0 / Math.Max(bend, 0.05)));
                 want = Math.Min(want, Math.Sqrt(most * most + 2.0 * 32.0 * x));   // (what she can still brake from)
             }
             l.V = GdMath.MoveToward(l.V, want, (want < l.V ? 45.0 : 26.0) * dt);

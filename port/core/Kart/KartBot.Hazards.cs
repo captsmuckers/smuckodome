@@ -11,56 +11,85 @@ namespace SmuckoDome.Core.Kart
     public partial class KartRace
     {
         /// <summary>How far ahead a CPU looks for hazards (m), the least speed it reckons with, the room it leaves (m).</summary>
-        public const double BotHazLook = 26.0, BotHazMinSpd = 6.0, BotHazRoom = 1.8;
+        public const double BotHazLook = 38.0, BotHazMinSpd = 6.0, BotHazRoom = 2.1;
 
-        /// <summary>The aim point moved to the open side of any main-road hazard that will be on when the kart gets to it.</summary>
-        public Vector2 BotHazardAim(Vector2 pos, Vector2 fw, double spd, Vector2 aim)
+        /// <summary>Where p is by the main road: metres round the lap, metres right of its centre line, which way right is.</summary>
+        (double S, double Lat, Vector2 Right) OnRoad(Vector2 p)
+        {
+            int i = T.RoadDist(p).I;
+            Vector2 a = T.Wp[i], b = T.Wp[(i + 1) % T.Wp.Count];
+            var d = (b - a).Normalized();
+            var right = new Vector2(-d.Y, d.X);
+            return (GdMath.Lerp(T.Cum[i], T.Cum[i + 1], KartTrack.Seg(p, a, b).T), (p - a).Dot(right), right);
+        }
+
+        /// <summary>The aim point moved to the open side of any main-road hazard that will be on when the kart gets to it (by the
+        /// road, not as the crow flies: most of them are in a bend).</summary>
+        public Vector2 BotHazardAim(KartRacer r, Vector2 pos, double spd, Vector2 aim)
         {
             double sp = Math.Max(spd, BotHazMinSpd);
             KartHazard? near = null;
-            double nearD = BotHazLook;
+            double nearD = BotHazLook, nearT = 0.0;
             var at = Vector2.Zero;
+            var me = OnRoad(pos);
             foreach (var h in T.Hazards)
             {
-                if (h.Shortcut >= 0)
-                    continue;
-                // where it will be when the kart gets there (a rolling one: reckoned from where it is now)
                 // (a door: as if right across, whatever moment of its swing the kart meets)
                 var door = h.A + h.Turned(1.0) * (float)h.HalfL;
-                double d = ((h.Swing != 0.0 ? door : h.Pos(RaceT)) - pos).Dot(fw);
+                var c = h.Swing != 0.0 ? door : h.Pos(RaceT);
+                if (h.Shortcut >= 0 || pos.DistanceTo(c) > BotHazLook + 14.0)
+                    continue;
+                // where it will be when the kart gets there (a rolling one: reckoned from where it is now)
+                double long_ = Math.Max(h.R, h.HalfL), d = Ahead(OnRoad(c).S);
                 double t = RaceT + Math.Max(d, 0.0) / sp;
-                double reach = (Math.Max(h.R, h.HalfL) + 1.0) / sp;
-                var c = h.Swing != 0.0 ? door : h.Pos(t);
-                d = (c - pos).Dot(fw);
-                if (d < -Math.Max(h.R, h.HalfL) || d >= nearD || pos.DistanceTo(c) > BotHazLook + 6.0 || !h.ActiveDuring(t - reach - 0.2, t + reach + 0.3))
+                if (h.Swing == 0.0 && h.A != h.B)
+                {
+                    c = h.Pos(t);
+                    d = Ahead(OnRoad(c).S);
+                    t = RaceT + Math.Max(d, 0.0) / sp;
+                }
+                double reach = (long_ + 1.0) / sp;
+                if (d < -long_ || d >= nearD || !h.ActiveDuring(t - reach - 0.25, t + reach + 0.35))
                     continue;
                 near = h;
                 nearD = d;
-                at = c;
+                nearT = t;
+                at = h.Swing != 0.0 ? door : h.Pos(t);
             }
             if (near == null)
                 return aim;
-            // across the road there: how far right of the centre line the hazard and the aim are
-            int i = T.RoadDist(at).I;
-            Vector2 a = T.Wp[i], b = T.Wp[(i + 1) % T.Wp.Count];
-            var dir = (b - a).Normalized();
-            var right = new Vector2(-dir.Y, dir.X);
-            double hl = (at - a).Dot(right);
-            double al = (aim - a).Dot(right);
+            double Ahead(double s)
+            {
+                double d = GdMath.FPosMod(s - me.S, T.LapLen);
+                return d > T.LapLen * 0.5 ? d - T.LapLen : d;
+            }
+            // across the road: how far right of the centre line the hazard and the aim are
+            var hz = OnRoad(at);
+            var to = OnRoad(aim);
             // (a door: its whole leaf, right across; a box may lie askew to the road: how far it reaches across it)
             double half = near.R > 0.0 ? near.R : near.Swing != 0.0 ? near.HalfL
-                : Math.Abs(near.Dir.Dot(right)) * near.HalfL + Math.Abs(new Vector2(-near.Dir.Y, near.Dir.X).Dot(right)) * near.HalfW;
+                : Math.Abs(near.Dir.Dot(hz.Right)) * near.HalfL + Math.Abs(new Vector2(-near.Dir.Y, near.Dir.X).Dot(hz.Right)) * near.HalfW;
             double need = half + HazGrow + BotHazRoom;
-            if (Math.Abs(al - hl) >= need && Math.Abs((pos - a).Dot(right) - hl) >= need)
+            double lim = T.W * 0.5 - 0.8;
+            // whichever side is wider as the kart goes by (a crossing one moves on meanwhile), the nearer one if there's little in it
+            double want = 0.0, best = -1e9;
+            foreach (double side in new[] { -1.0, 1.0 })
+            {
+                double w = GdMath.Clamp(hz.Lat + side * need, -lim, lim), room = 99.0;
+                foreach (double dt in new[] { -0.3, 0.0, 0.3 })
+                {
+                    double lat = near.Swing != 0.0 ? hz.Lat : (near.Pos(nearT + dt) - at).Dot(hz.Right) + hz.Lat;
+                    room = Math.Min(room, (w - lat) * side - half);
+                }
+                double score = Math.Min(room, HazGrow + BotHazRoom) - Math.Abs(w - me.Lat) * 0.12;
+                if (score <= best)
+                    continue;
+                best = score;
+                want = w;
+            }
+            if (Math.Abs(to.Lat - hz.Lat) >= need && Math.Abs(me.Lat - hz.Lat) >= need - 0.5 && (to.Lat - hz.Lat) * (want - hz.Lat) > 0.0 && (me.Lat - hz.Lat) * (want - hz.Lat) > 0.0)
                 return aim;   // (already clear of it)
-            // the side it leaves open; a rolling one: behind it, where it has been
-            double side = hl > 0.0 ? -1.0 : 1.0;
-            var roll = near.B - near.A;
-            if (roll.LengthGd() > 1.0 && !near.Sway && !near.Strike)   // (a swinging one, a snake: whichever side is wider when it gets there)
-                side = roll.Dot(right) > 0.0 ? -1.0 : 1.0;
-            double lim = T.W * 0.5 - 1.0;
-            double want = GdMath.Clamp(hl + side * need, -lim, lim);
-            return aim + right * (float)(want - al);
+            return aim + to.Right * (float)(want - to.Lat);
         }
 
         /// <summary>About to turn into a shortcut it chose, and that will be shut while it's on it: the main road for the

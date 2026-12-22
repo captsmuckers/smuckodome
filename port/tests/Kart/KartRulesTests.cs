@@ -52,6 +52,7 @@ namespace SmuckoDome.Core.Tests.Kart
         {
             var h = new Host();
             var race = new KartRace(h, GoldenTracks.Make(track), track) { Cup = cup };
+            race.SetTune(KartTune.Old);   // (the golden data is the Godot game's: its boosts, pads, slipstream, bumps)
             return (race, h);
         }
 
@@ -70,7 +71,7 @@ namespace SmuckoDome.Core.Tests.Kart
             ["pid"] = r.Pid, ["laps"] = r.Laps, ["next_cp"] = r.NextCp, ["last_cp"] = r.LastCp, ["s"] = r.S, ["prog"] = r.Prog,
             ["fin"] = r.Fin, ["fin_t"] = r.FinT, ["lap_t0"] = r.LapT0, ["best_lap"] = r.BestLap, ["lap_times"] = new List<double>(r.LapTimes), ["rank"] = r.Rank,
             ["item"] = r.Item, ["spin_t"] = r.SpinT, ["shield_t"] = r.ShieldT, ["jet_t"] = r.JetT, ["slick_t"] = r.SlickT,
-            ["fined_t"] = r.SlowT, ["spun"] = r.Spun, ["pies_hit"] = r.Hits, ["draft"] = r.Draft, ["pad_cd"] = r.PadCd, ["gas_t"] = r.GasT,
+            ["fined_t"] = r.SlowT, ["spun"] = r.Spun, ["pies_hit"] = r.Hits, ["draft"] = r.Draft, ["pad_cd"] = r.C.PadT, ["gas_t"] = r.GasT,
             ["boost_t"] = r.C.BoostT, ["boost_pow"] = r.C.BoostPow, ["bog_t"] = r.C.BogT, ["rocket"] = r.Rocket, ["vel"] = V3(r.Kart!.Velocity),
         };
 
@@ -159,7 +160,7 @@ namespace SmuckoDome.Core.Tests.Kart
                                 foreach (int pr in new[] { 0, 1, 16 })
                                 {
                                     var raw = new Vector2((float)x, (float)y);
-                                    var c = KartRace.CtlFrom(raw, b, pr);
+                                    var c = KartRace.CtlFrom(raw, b, pr, KartTune.Old);
                                     o.Add(new Dictionary<string, object?>
                                     {
                                         ["raw"] = V2(raw), ["b"] = b, ["pressed"] = pr,

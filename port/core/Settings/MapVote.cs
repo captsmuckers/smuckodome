@@ -39,7 +39,7 @@ namespace SmuckoDome.Core.Settings
         public static readonly IReadOnlyList<MapCard> KartCups = new[]
         {
             Cup("cup_picnic", "ROOKIE CUP", new[] { "court", "beach", "jungle", "factory" },
-                new[] { "SMUCKODOME SPEEDWAY", "SUNNY BOARDWALK", "JUNGLE RUINS", "GIZMO WORKS" }),
+                new[] { "SMUCKODOME SPEEDWAY", "SUNNY BOARDWALK", "JUNGLE RUINS", "BOOM & SONS" }),
             Cup("cup_thunder", "THUNDER CUP", new[] { "park", "harbour", "snow", "neon" },
                 new[] { "STAMPEDE VALLEY", "PIRATE COVE", "FROSTBITE PASS", "NEON CITY" }),
             Cup("cup_inferno", "INFERNO CUP", new[] { "alley", "haunted", "volcano", "space" },
@@ -49,7 +49,7 @@ namespace SmuckoDome.Core.Settings
         /// <summary>kart_race.gd TRACK_IDS with KartRace._title_of(id), in order (map_vote.gd:71-73).</summary>
         public static readonly IReadOnlyList<(string Id, string Title)> KartTracks = new[]
         {
-            ("court", "SMUCKODOME SPEEDWAY"), ("beach", "SUNNY BOARDWALK"), ("jungle", "JUNGLE RUINS"), ("factory", "GIZMO WORKS"),
+            ("court", "SMUCKODOME SPEEDWAY"), ("beach", "SUNNY BOARDWALK"), ("jungle", "JUNGLE RUINS"), ("factory", "BOOM & SONS"),
             ("park", "STAMPEDE VALLEY"), ("harbour", "PIRATE COVE"), ("snow", "FROSTBITE PASS"), ("neon", "NEON CITY"),
             ("alley", "GRIDLOCK"), ("haunted", "GHOUL MANOR"), ("volcano", "MOUNT KABOOM"), ("space", "STAR STATION"),
         };

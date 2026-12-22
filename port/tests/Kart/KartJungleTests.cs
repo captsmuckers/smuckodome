@@ -52,14 +52,14 @@ namespace SmuckoDome.Core.Tests.Kart
             for (int i = 0; i < cut.Count - 1; i++)
                 for (double u = 0.0; u < 1.0; u += 0.5 / cut[i].DistanceTo(cut[i + 1]))
                     cutWet += t.GroundH(cut[i].Lerp(cut[i + 1], u)) < JungleTrack.WaterY ? 0.5 : 0.0;
-            double v = KartRace.BaseSpeed * KartBoostState.BoostPowDefault;
             TestContext.WriteLine("ford: " + wet.ToString("0") + " m of water on the road, at most " + (JungleTrack.WaterY - deepest).ToString("0.00") + " m deep, banks "
                 + (Math.Atan(steep) * 180.0 / Math.PI).ToString("0.0") + " degrees; " + cutWet.ToString("0") + " m of the shortcut in it");
             Assert.GreaterOrEqual(wet, 25.0);
             Assert.GreaterOrEqual(cutWet, 30.0);
             Assert.AreEqual(JungleTrack.BedY, deepest, 0.01);
             Assert.Greater(deepest, t.FallY + 0.5, "shallow");
-            Assert.Less(v * v * bend, 9.8 * 1.7, "the bank's top holds a kart at full boost");
+            foreach (var tune in KartTune.Sets)
+                Assert.Less(tune.PadTop * tune.PadTop * bend, 9.8 * tune.Gravity, tune.Name + ": the bank's top holds a kart at full boost");
             foreach (var r in new[] { JungleTrack.Pool, JungleTrack.Deep })
                 Assert.IsTrue(t.IsWater(r.GetCenter()), "deep water at " + r.GetCenter());
         }

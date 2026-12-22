@@ -16,9 +16,9 @@ namespace SmuckoDome.Core.Kart
         public const double TankTime = 6.0, TankTop = 1.2, TankSteer = 0.8, TankReach = 2.6;
         public const int TankMax = 2, ZombieMax = 8;
         public const double ZombieWalk = 1.0, ZombieLife = 15.0, ClingT = 3.0, ClingK = 0.75;
-        public const double PoliceV = 24.0, PoliceFrom = 45.0, PoliceLife = 9.0, PoliceArm = 1.5, PoliceR = 1.7;
+        public const double PoliceV = 33.0, PoliceFrom = 62.0, PoliceLife = 9.0, PoliceArm = 1.5, PoliceR = 1.7;
         public const double BallT = 5.0, BallAt = 2.8, BallTurn = 0.9, BallR = 1.6;
-        public const double TruckV = 11.0, TruckWaits = 6.5, TruckLife = 30.0, TruckLead = 26.0, TruckGap = 0.5, TruckR = 2.4;
+        public const double TruckV = 15.0, TruckWaits = 9.0, TruckLife = 30.0, TruckLead = 36.0, TruckGap = 0.5, TruckR = 2.4;
         public const int TruckLoad = 8;
 
         bool _truckCame;
@@ -348,7 +348,7 @@ namespace SmuckoDome.Core.Kart
             {
                 Kind = "truck", R = TruckR, Life = TruckLife, Junk = false, Danger = false, Shootable = true, Stops = true, Steers = true, High = 2.2,
                 // (it slows for whoever's after it: with the leader wrecked behind it, it was gone before anyone came)
-                Tick = (g, t, dt) => g.DriveThing(t, g.Racers.Exists(o => o.Kart != null && !o.Fin && Flat(KartPos(o) - t.Pos).LengthGd() < 18.0) ? TruckV : TruckWaits, 0.0, dt),
+                Tick = (g, t, dt) => g.DriveThing(t, g.Racers.Exists(o => o.Kart != null && !o.Fin && Flat(KartPos(o) - t.Pos).LengthGd() < 25.0) ? TruckV : TruckWaits, 0.0, dt),
                 Touch = (g, t, o) =>
                 {
                     if (t.Age - t.Since >= TruckGap)

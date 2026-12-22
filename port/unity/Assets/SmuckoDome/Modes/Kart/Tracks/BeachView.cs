@@ -116,8 +116,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>beach.gd:100-106 _shore: the sea along the east, a band of wet sand and foam (visual).</summary>
         void Shore(GodotRng rng)
         {
-            double seaX = BeachTrack.SeaX;
-            var lg = BeachTrack.Lagoon;
+            const double seaX = 196.0;   // (stopgap: the old scenery on the new course, until beach-view lands)
+            var lg = new Rect2(V(96, -70), V(22, 18));
             Box(V3(8, 0.03, 420), V3(seaX - 4.0, 0.02, -50), Sand.Darkened(0.15), Vec3.Zero, false);
             Box(V3(1.0, 0.04, 420), V3(seaX - 0.5, 0.03, -50), White, Vec3.Zero, false);
             Box(V3(200, 0.05, 420), V3(seaX + 100.0, -0.6, -50), Col(0.2, 0.55, 0.85, 0.85), Vec3.Zero, false);
@@ -129,7 +129,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// deck and legs, out of the road's way).</summary>
         void Pier()
         {
-            double seaX = BeachTrack.SeaX;
+            const double seaX = 196.0;   // (stopgap: the old scenery on the new course, until beach-view lands)
             double y = 0.0;
             Box(V3(60, 0.5, 10), V3(seaX + 28, y - 0.25, -40), Boards);
             for (int k = 0; k < 7; k++)

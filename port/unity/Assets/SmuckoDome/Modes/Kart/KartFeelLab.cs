@@ -14,7 +14,8 @@ namespace SmuckoDome.Modes.Kart
     /// P4-KART-33: scripts/modes/kart/feel_lab.gd (kart_feel): the host's kart on a flat test field off to the side of the
     /// track, driven by scripted stick / button input through the normal human path, measuring how the driving feels in
     /// numbers (accel_t90, top, turn radii and response, drift tiers and boosts, walls, curbs, a ramp landing, a side bump,
-    /// flips, the rocket start). Owner rule: these numbers match Godot (port/PHASE4.md 6.4), not a retune.
+    /// flips, the rocket start). The numbers were Godot's until 2026-12-21, when the owner drove it and found it
+    /// slow and stiff: the targets below are the new handling's (Core KartTune.Fast; its own tests: port/tests/Kart/KartFeelTests.cs).
     /// </summary>
     public sealed class KartFeelLab
     {
@@ -227,7 +228,7 @@ namespace SmuckoDome.Modes.Kart
                         if (k == 1)
                             _tiers.Clear();
                     }
-                    double hold = new[] { 0.0, 0.9, 1.7, 2.8 }[k];
+                    double hold = new[] { 0.0, 0.7, 1.25, 2.2 }[k];
                     if (Out.TryGetValue("tier_t", out var tto) && tto is List<object?> ttl && ttl.Count >= 3)
                         hold = Convert.ToDouble(ttl[k - 1]) + 0.25;
                     if (_t < 1.0)
@@ -421,10 +422,10 @@ namespace SmuckoDome.Modes.Kart
             bool tiersOk = tiers.Count == 3 && Convert.ToInt64(tiers[0]) == 1 && Convert.ToInt64(tiers[1]) == 2 && Convert.ToInt64(tiers[2]) == 3;
             var checks = new GdDict<string, bool>
             {
-                ["accel"] = D(o, "accel_t90", 0) > 0.9 && D(o, "accel_t90", 9) < 2.0,
+                ["accel"] = D(o, "accel_t90", 0) > 0.8 && D(o, "accel_t90", 9) < 1.4 && D(o, "top", 0) > 18.0,
                 ["turn"] = D(o, "turn_r_top", 0) > 7.0 && D(o, "turn_r_top", 99) < 13.0 && D(o, "turn_resp", 9) <= 0.15,
-                ["tiers"] = tiersOk && At(o, "boost_gain", 0) > 2.5 && At(o, "boost_len", 2) > At(o, "boost_len", 0),
-                ["walls"] = D(o, "wall30_min", 0) > 0.8 && D(o, "wall60_min", 0) > 0.4 && !(o.TryGetValue("wall60_stopped", out var ws) && ws is bool wb ? wb : true),
+                ["tiers"] = tiersOk && At(o, "boost_gain", 0) > 4.0 && At(o, "boost_len", 2) > At(o, "boost_len", 0),
+                ["walls"] = D(o, "wall30_min", 0) > 0.8 && D(o, "wall60_min", 0) > 0.6 && !(o.TryGetValue("wall60_stopped", out var ws) && ws is bool wb ? wb : true),
                 ["curbs"] = D(o, "curb_kept", 0) > 0.9 && D(o, "curb_vy", 9) < 1.5,
                 ["landing"] = D(o, "land_bounce", 9) == 0 && D(o, "land_kept", 0) > 0.9,
                 ["upright"] = D(o, "flips", 9) == 0 && D(o, "bump_tilt", 99) < 20.0,

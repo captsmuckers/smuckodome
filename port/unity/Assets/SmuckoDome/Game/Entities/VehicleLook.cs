@@ -32,6 +32,8 @@ namespace SmuckoDome.Game.Entities
 
         /// <summary>The steering angle shown now (degrees about the vehicle's up, Unity sense: + = right).</summary>
         public float Steer => _steer;
+        /// <summary>The front wheels' angle a mode sets instead (null: read from how the vehicle turns): a drifting kart counter-steers.</summary>
+        public float? SteerNow;
 
         /// <summary>Adds the look to a model placed under a vehicle (no-op without wheels or a seat marker).</summary>
         public static void Attach(GameObject model, VehicleBody vehicle)
@@ -96,7 +98,7 @@ namespace SmuckoDome.Game.Entities
             _lastPos = pos;
             _lastFwd = fwd;
             float want = Mathf.Abs(v) > 0.5f ? Mathf.Atan(_base * yawRate / Mathf.Abs(v)) * Mathf.Rad2Deg * Mathf.Sign(v) : 0f;
-            _steer = Mathf.Lerp(_steer, Mathf.Clamp(want, -MaxSteer, MaxSteer), 1f - Mathf.Exp(-12f * dt));
+            _steer = Mathf.Lerp(_steer, SteerNow ?? Mathf.Clamp(want, -MaxSteer, MaxSteer), 1f - Mathf.Exp(-12f * dt));
             _dist += v * dt;
             var up = _body.up;
             var side = _body.right;

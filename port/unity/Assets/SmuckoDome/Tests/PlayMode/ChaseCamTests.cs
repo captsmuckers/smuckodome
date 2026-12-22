@@ -26,71 +26,67 @@ namespace SmuckoDome.Tests.PlayMode
             public float Yaw { get; set; }
             public double LookIdle { get; set; } = 10.0;
             public double ExtraFov { get; set; }
+            public double Pull { get; set; }
         }
 
         const double Dt = 1.0 / 60.0;
         static Vec3 Fwd(double head) => new Vec3((float)-Math.Sin(head), 0, (float)-Math.Cos(head));
 
+        static readonly SmuckoDome.Core.Kart.KartTune Tune = SmuckoDome.Core.Kart.KartTune.Fast;
+        static VehicleChaseCam.Feel Feel => new VehicleChaseCam.Feel { Top = Tune.Top, FovTop = Tune.FovTop, FovBoost = Tune.FovBoost, Back = Tune.CamBoostBack };
+
         [Test]
         public void KartChase()
         {
-            double baseSpeed = SmuckoDome.Core.Kart.KartRace.BaseSpeed;
             var rig = new Rig();
             var c = new VehicleChaseCam.Kart();
             var pos = Vec3.Zero;
-            double head = 0.0, spd = 12.0;
-            // a straight: behind it, the FOV pushed by the speed
-            for (int i = 0; i < 120; i++)
-            {
-                pos += Fwd(head) * (float)(spd * Dt);
-                c.Step(rig, pos, Fwd(head), false, baseSpeed, Dt);
-            }
+            double head = 0.0, spd = Tune.Top;
+            // a straight: behind it, the view wide with the speed
+            for (int i = 0; i < 180; i++)
+                c.Step(rig, pos += Fwd(head) * (float)(spd * 0.5 * Dt), Fwd(head), false, Feel, Dt);
+            double half = rig.ExtraFov;
+            for (int i = 0; i < 180; i++)
+                c.Step(rig, pos += Fwd(head) * (float)(spd * Dt), Fwd(head), false, Feel, Dt);
             double fovStraight = rig.ExtraFov;
             Assert.AreEqual(0.0, rig.Yaw, 1e-3, "behind the kart on a straight");
-            Assert.AreEqual(Math.Clamp(spd / baseSpeed, 0, 1.4) * 5.0, fovStraight, 0.05, "the FOV push: speed / base x 5");
-            // a constant left turn (heading up 1.2 rad/s): the camera leads into it. The 7 / s follow alone would trail the
-            // nose by ~1.2 / 7 = 0.17 rad; the turn lead (1.2 x 0.14) cancels that, so it stays on the kart's heading
-            double maxLead = 0.0, maxGap = 0.0;
-            for (int i = 0; i < 120; i++)
+            Assert.AreEqual(Tune.FovTop, fovStraight, 0.1, "all of it at the top speed");
+            Assert.AreEqual(Tune.FovTop * 0.25, half, 0.1, "a quarter at half of it: the rush comes at the end");
+            // a hard left turn, then a drift (the nose 45 degrees inside the way it's going): it looks into the turn, never lags out
+            // of it, and the drift doesn't swing it
+            foreach (double slip in new[] { 0.0, 0.8 })
             {
-                head += 1.2 * Dt;
-                pos += Fwd(head) * (float)(spd * Dt);
-                c.Step(rig, pos, Fwd(head), false, baseSpeed, Dt);
-                if (i > 60)
+                double lag = 0.0, rate = 0.0, last = rig.Yaw;
+                for (int i = 0; i < 150; i++)
                 {
-                    maxLead = Math.Max(maxLead, VehicleChaseCam.AngleDiff(head, rig.Yaw));
-                    maxGap = Math.Max(maxGap, Math.Abs(VehicleChaseCam.AngleDiff(head, rig.Yaw)));
+                    head += 1.6 * Dt;
+                    c.Step(rig, pos += Fwd(head) * (float)(spd * Dt), Fwd(head + slip * Math.Min(1.0, i / 8.0)), false, Feel, Dt);
+                    rate = Math.Max(rate, Math.Abs(rig.Yaw - last) / Dt);
+                    last = rig.Yaw;
+                    if (i > 60)
+                        lag = Math.Max(lag, Math.Abs(VehicleChaseCam.AngleDiff(head, rig.Yaw)));
                 }
+                Debug.Log("PCLAB chase_cam: turn, nose " + slip + " inside: within " + lag.ToString("F3") + " rad of the way it's going, at most " + rate.ToString("F2") + " rad/s");
+                Assert.Less(lag, 0.3);
+                Assert.Less(rate, 3.0, "no swing as the kart breaks loose");
             }
-            Debug.Log("PCLAB chase_cam: straight fov " + fovStraight.ToString("F2") + ", turn gap " + maxGap.ToString("F3") + " rad (a plain 7 / s follow: ~0.17 behind; "
-                + "Godot's lead yr 1.2 x 0.14 = 0.168 cancels it)");
-            Assert.Less(maxGap, 0.06, "the turn lead keeps the camera on the kart's heading through a turn (a plain follow trails ~0.17 rad)");
             // looking round wins for 0.9 s
             rig.LookIdle = 0.5;
             float held = rig.Yaw;
             for (int i = 0; i < 30; i++)
-            {
-                head += 1.2 * Dt;
-                pos += Fwd(head) * (float)(spd * Dt);
-                c.Step(rig, pos, Fwd(head), false, baseSpeed, Dt);
-            }
+                c.Step(rig, pos += Fwd(head += 1.2 * Dt) * (float)(spd * Dt), Fwd(head), false, Feel, Dt);
             Assert.AreEqual(held, rig.Yaw, 1e-6, "mouse look wins for 0.9 s");
             rig.LookIdle = 10.0;
-            // a boost: +12 deg, easing back after
+            // a boost: wider and further back, easing home after
             for (int i = 0; i < 60; i++)
-            {
-                pos += Fwd(head) * (float)(spd * Dt);
-                c.Step(rig, pos, Fwd(head), true, baseSpeed, Dt);
-            }
-            Assert.Greater(rig.ExtraFov, fovStraight + 11.0, "the boost kicks the FOV out");
+                c.Step(rig, pos += Fwd(head) * (float)(spd * Dt), Fwd(head), true, Feel, Dt);
+            Assert.Greater(rig.ExtraFov, fovStraight + Tune.FovBoost - 1.0, "the boost kicks the view out");
+            Assert.Greater(rig.Pull, Tune.CamBoostBack * 0.9, "and back");
             double boosted = rig.ExtraFov;
             for (int i = 0; i < 30; i++)
-            {
-                pos += Fwd(head) * (float)(spd * Dt);
-                c.Step(rig, pos, Fwd(head), false, baseSpeed, Dt);
-            }
+                c.Step(rig, pos += Fwd(head) * (float)(spd * Dt), Fwd(head), false, Feel, Dt);
             Assert.Less(rig.ExtraFov, boosted - 3.0, "and eases back");
-            Assert.Greater(rig.ExtraFov, fovStraight + 1.0, "slowly (2.5 / s out, 7 / s in)");
+            Assert.Greater(rig.ExtraFov, fovStraight + 1.0, "slowly");
         }
 
         /// <summary>However a spin leaves the kart (here facing back the way it came), the view holds through it, then comes round the
@@ -98,23 +94,22 @@ namespace SmuckoDome.Tests.PlayMode
         [Test]
         public void KartChaseHoldsThroughASpin()
         {
-            double baseSpeed = SmuckoDome.Core.Kart.KartRace.BaseSpeed;
             var rig = new Rig();
             var c = new VehicleChaseCam.Kart();
             var pos = Vec3.Zero;
             for (int i = 0; i < 120; i++)
-                c.Step(rig, pos += Fwd(0.0) * (float)(12.0 * Dt), Fwd(0.0), false, baseSpeed, Dt);
+                c.Step(rig, pos += Fwd(0.0) * (float)(12.0 * Dt), Fwd(0.0), false, Feel, Dt);
             double head = 0.0, last = rig.Yaw, rate = 0.0;
             for (int i = 0; i < 72; i++)
             {
                 head += 9.0 * Dt;
-                c.Step(rig, pos += Fwd(head * 0.3) * (float)(6.0 * Dt), Fwd(head), true, baseSpeed, Dt, true);
+                c.Step(rig, pos += Fwd(head * 0.3) * (float)(6.0 * Dt), Fwd(head), true, Feel, Dt, true);
                 Assert.Less(Math.Abs(rig.Yaw), 0.05, "it looks on where the kart was going");
             }
             double gap = Math.Abs(VehicleChaseCam.AngleDiff(rig.Yaw, head)), turned = 0.0;
             for (int i = 0; i < 120; i++)
             {
-                c.Step(rig, pos, Fwd(head), false, baseSpeed, Dt);
+                c.Step(rig, pos, Fwd(head), false, Feel, Dt);
                 rate = Math.Max(rate, Math.Abs(rig.Yaw - last) / Dt);
                 turned += Math.Abs(rig.Yaw - last);
                 last = rig.Yaw;
@@ -122,7 +117,7 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Less(rate, VehicleChaseCam.Kart.MaxBack + 0.01, "never whipping");
             Assert.AreEqual(gap, turned, 0.1, "the short way, once");
             Assert.AreEqual(0.0, VehicleChaseCam.AngleDiff(rig.Yaw, head), 0.05, "behind it again");
-            c.Step(rig, pos + new Vec3(40, 0, 0), Fwd(1.0), false, baseSpeed, Dt);
+            c.Step(rig, pos + new Vec3(40, 0, 0), Fwd(1.0), false, Feel, Dt);
             Assert.AreEqual(1.0, rig.Yaw, 1e-4, "a rescue: cut");
         }
 
@@ -165,7 +160,9 @@ namespace SmuckoDome.Tests.PlayMode
                         back.Y = 0;
                         if (Vec3.Dot(back, kf) < 0f)
                             behind++;
-                        if (Math.Abs(VehicleChaseCam.AngleDiff(VehicleChaseCam.Heading(kf), rig.Yaw)) < 0.5)
+                        var go = kart.Velocity;   // (the way it's going: in a drift the nose hangs well inside it)
+                        go.Y = 0;
+                        if (Math.Abs(VehicleChaseCam.AngleDiff(VehicleChaseCam.Heading(Vec3.Normalize(go)), rig.Yaw)) < 0.5)
                             near++;
                     }
                     if (t % 120 == 0)
@@ -175,7 +172,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.Greater(seated, 60, "the host sat in the kart");
                 Assert.Greater(maxFov, 2.0, "the kart's chase ran (its FOV push)");
                 Assert.Greater(behind, 60, "the camera behind the kart while it drives");
-                Assert.GreaterOrEqual(near, behind * 9 / 10, "and turned with it (within 0.5 rad of its heading, 90% of the time)");
+                Assert.GreaterOrEqual(near, behind * 9 / 10, "and turned with it (within 0.5 rad of where it's going, 90% of the time)");
             }
             finally
             {

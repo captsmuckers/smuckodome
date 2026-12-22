@@ -609,7 +609,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         float _sunI, _inside, _lobbyLit;
         Color _fog;
 
-        /// <summary>The light where the camera is (dusk, lamplight indoors, tunnels), and the rush hour: windows and lamps flare, horns.</summary>
+        /// <summary>The light where the camera is (dusk, lamplight indoors, tunnels), and the rush hour: windows and lamps flare, the traffic roars.</summary>
         void CityFrame(double t, float now)
         {
             float w = (float)CityMotion.Rush(T.Erupt, t);
@@ -697,13 +697,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 return b >= c && b - (t - t0) < c;
             }
             if (T.Erupt is KartHazard e)
-                for (int k = 0; k < 16; k++)
-                    if (At(e, 0.05 + k * 0.62 + 0.3 * RockMesh.Hash(k, 1, 8420)))
-                    {   // horns from all round, near and far
+                foreach (var (ev, at, far, loud) in Rush)
+                    if (At(e, at))
+                    {   // from all round, over whoever's looking (no horns: the owner)
                         var c = Camera.main;
-                        float a = RockMesh.Hash(k, 2, 8420) * 6.28f;
-                        var from = c != null ? Root.InverseTransformPoint(c.transform.position) + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (9f + 14f * RockMesh.Hash(k, 3, 8420)) : Vector3.zero;
-                        AudioSystem.At(k % 4 == 3 ? "truck_horn" : "kart_horn", new Vec3(from.x, 2f, from.z * Mathf.Sign(U(V(0, 1)).z)), 0.8, 0.8 + 0.4 * RockMesh.Hash(k, 4, 8420));
+                        float a = RockMesh.Hash((int)(at * 10.0), 2, 8420) * 6.28f;
+                        var from = c != null ? Root.InverseTransformPoint(c.transform.position) + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * far : Vector3.zero;
+                        AudioSystem.At(ev, new Vec3(from.x, 3f, from.z * Mathf.Sign(U(V(0, 1)).z)), loud, 0.94 + 0.12 * RockMesh.Hash((int)(at * 10.0), 4, 8420));
                     }
             foreach (var h in T.Hazards)
                 foreach (var (id, warn, hit) in Cues)
@@ -711,17 +711,24 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     if (id != h.Id)
                         continue;
                     var p = W3(h.Pos(t), 1.0 + GroundH(OnRoad(h.Pos(t))));
-                    if (warn != "" && At(h, 0.0)) AudioSystem.At(warn, p, 0.8, 1.0);
+                    if (warn != "" && At(h, 0.0)) AudioSystem.At(warn, p, warn == "kart_beepback" ? 0.4 : 0.8, 1.0);
                     if (hit != "" && At(h, h.Warn)) AudioSystem.At(hit, p, 1.0, 1.0);
                 }
         }
 
+        /// <summary>The rush hour: the avenue's roar swelling, a siren blocks away, everybody complaining. What, when, how far off, how loud.</summary>
+        static readonly (string Event, double At, float Far, double Loud)[] Rush =
+        {
+            ("city_traffic", 0.05, 9f, 0.8), ("city_voices", 0.9, 8f, 0.6), ("city_siren", 1.6, 20f, 0.5), ("city_traffic", 2.9, 11f, 0.9), ("city_voices", 4.2, 10f, 0.65),
+            ("city_traffic", 5.8, 9f, 0.9), ("city_siren", 6.6, 24f, 0.45), ("city_voices", 7.3, 9f, 0.6), ("city_traffic", 8.6, 12f, 0.7),
+        };
+
         /// <summary>Hazard, its warning's sound, its hit's ("" = none).</summary>
         static readonly (string Id, string Warn, string Hit)[] Cues =
         {
-            ("cab", "kart_horn", "kart_skid"), ("garbage_truck", "truck_horn", "clunk"), ("steam", "clunk", "steam"), ("hydrant", "clink", "hose_spray"),
-            ("sparks", "ltw_zap", "ltw_zap"), ("express", "truck_horn", "st_robot_step"), ("wrecking_ball", "creak", "whoosh"), ("wet_cement", "clunk", "splat"),
-            ("pipe", "glug", "ltw_splash"), ("gator", "fil_en_hiss", "st_claw"), ("water_main", "lw_wall_crack", "splash"), ("cab_rank", "kart_horn", "kart_skid"),
+            ("cab", "city_rev", "kart_skid"), ("garbage_truck", "kart_beepback", "clunk"), ("steam", "clunk", "steam"), ("hydrant", "clink", "hose_spray"),
+            ("sparks", "ltw_zap", "ltw_zap"), ("express", "city_rails", "st_robot_step"), ("wrecking_ball", "creak", "whoosh"), ("wet_cement", "clunk", "splat"),
+            ("pipe", "glug", "ltw_splash"), ("gator", "fil_en_hiss", "st_claw"), ("water_main", "lw_wall_crack", "splash"), ("cab_rank", "city_rev", "kart_skid"),
             ("hot_dog_cart", "jingle", "veh_crash_cart"),
         };
     }

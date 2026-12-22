@@ -42,8 +42,8 @@ namespace SmuckoDome.Modes.Kart
                 How = new[]
                 {
                     "{drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",
-                    "Hop into a turn with {sprint} or {jump} and hold it to DRIFT: blue, orange, purple sparks. Let go for a boost.",
-                    "Floor it on YELLOW for a rocket start (before the red light it floods). Tuck in behind a kart to slipstream.",
+                    "Hold {sprint} or {jump} and steer to DRIFT: blue, orange, purple sparks. Let go for a boost. Hold hard the other way to flick it over.",
+                    "Hop as you leave a ramp or a crest for a trick, and a boost when you land. Tuck in behind a kart to slipstream. Floor it on YELLOW for a rocket start.",
                     "Drive through a hook to snatch its weapon: red guns, orange bombs, green dirty tricks, blue speed. You carry two; the further back you are, the nastier.",
                     "{slap} fires. Pull back as you press to fire behind you. Get wrecked and your weapon falls on the road for anyone.",
                 },
@@ -149,8 +149,7 @@ namespace SmuckoDome.Modes.Kart
             Blurb = "3 laps, no insurance. Drift for boosts, snatch weapons off the hooks.";
             KillY = -12.0;
             TimeLeft = 330.0;
-            CamDist = 7.0;
-            CamPitch = -14.0;
+            UseTune(TuneNow, false);   // (the camera's place too)
             CamOffset = new Vec3(0, 6, 9);
             CamFocus = new Vec3(0, 0, 8);
             Scoring = new ModeScoring(this);
@@ -328,6 +327,7 @@ namespace SmuckoDome.Modes.Kart
                 _look.Apply(View.Look);
             WallInCourse();
             Race = new KartRace(this, T, t) { BoxSeed = bs, Title = Title, TimeLeft = TimeLeft, TrackLabOn = TrackLab(), BotSkillArg = BotSkillArg };
+            Race.SetTune(Tune);
             Race.State = "intro";   // intro -> grid -> race -> done (Core starts at "race": the mode's first tick moves it on)
             Race.Cup = CupState;
             ItemsBuild();

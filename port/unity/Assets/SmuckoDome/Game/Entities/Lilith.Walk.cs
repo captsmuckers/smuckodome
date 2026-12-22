@@ -53,8 +53,8 @@ namespace SmuckoDome.Game.Entities
             public string Fill;
             /// <summary>Where the server puts the drink down at the release (world, its bottom on the counter); null: unknown.</summary>
             public Vector3? ReleaseAt;
-            /// <summary>The drink's slide at the release (world m/s).</summary>
-            public Vector3 ReleaseVel;
+            /// <summary>Her captured take at the counter ("pour", "set"; Lilith.Takes).</summary>
+            public string Take;
             /// <summary>A shaken drink (Core BarRules.Shaken): the Boston shaker instead of the bottle at the back bar.</summary>
             public bool Shake;
         }
@@ -79,7 +79,11 @@ namespace SmuckoDome.Game.Entities
         /// (a late-joining client) is skipped, a walk landing where it ends.</summary>
         sealed class WorkStep
         {
-            public string Kind = "", Arg = "";
+            public string Kind = "", Arg = "", Fill = "";
+            /// <summary>A take's own start (her clock; negative: when its turn comes).</summary>
+            public float From = -1f;
+            /// <summary>What it needs laid out first.</summary>
+            public Action? Before;
             public float Dur, Until = -1f;
             public Vector3 Pos, Fwd;
             public WalkSpec? Walk;
@@ -119,11 +123,14 @@ namespace SmuckoDome.Game.Entities
             _steps.Clear();
             _at.Clear();
             _goals.Clear();
+            EndTake();
+            HandedOver();
             _stepStarted = false;
             EndWalk(false);
             // (an order cuts a chore short: a rag in her hand goes back on its spot; the serve's own clock can't wait for it)
             if (_ragRest != null && !_ragRest.activeSelf)
                 _ragRest.SetActive(true);
+            PutBack();
             Prop(null, false);
             Prop(null, true);
             float t0 = _t - Mathf.Max(0f, s.Elapsed);
@@ -135,6 +142,26 @@ namespace SmuckoDome.Game.Entities
             string hold = s.Hold ?? "", pour = s.Pour ?? "";
             switch (s.Station)
             {
+                case "taps" when s.Take == "setleft" && CanTake("pull") && CanTake("setleft"):
+                    // (a glass from over the taps, filled under the handle she pulls; it stays in that hand all the way to him)
+                    Add("take", "pull", w, default, default, tWork);
+                    At(tGo + 1.35f / 0.9f, () => { Prop(hold, true); EmptyGlass(hold, s.Fill); });
+                    break;
+                case "glasses" when s.Take == "set" && CanTake("reach"):
+                case "shelf" when s.Take == "set" && CanTake("reach"):
+                    Add("take", "reach", w, default, default, tWork);
+                    At(tGo + 0.93f / 0.9f, () => Full(hold, s.Fill));
+                    break;
+                case "register" when s.Take == "set" && CanTake("low"):
+                    Add("take", "low", w, default, default, tWork);
+                    At(tGo + 1.55f / 0.9f, () => Full(hold, s.Fill));
+                    break;
+                case "shelf" when s.Take is "pour" or "shake" && CanTake("fetch") && CanTake(s.Take):
+                    // (a glass, then the bottle, off the back bar; she pours it in front of him)
+                    Add("take", "fetch", w, default, default, tWork);
+                    At(tGo + 0.5f / 0.9f, () => { Prop(hold, true); EmptyGlass(hold, s.Fill); });
+                    At(tGo + 1.62f / 0.9f, () => Prop(s.Shake ? "bar/shaker" : pour, false));
+                    break;
                 case "taps":
                     At(tGo + w * 0.08f, () => Prop(hold, true));          // (a glass from under the taps, in her left hand)
                     Add("act", "pull_beer", w, default, default, tWork);
@@ -183,10 +210,18 @@ namespace SmuckoDome.Game.Entities
             // puts it at the release, lets go there (the real drink, sliding on, takes over from the one in her hand), and
             // her hand lifts off; without the spot (an old server) the slide gesture as before
             float tRel = t0 + s.Release;
+            if (s.ReleaseAt is Vector3 mark && hold != "" && NewBody && CanTake(s.Take))
+            {
+                float take = TakeOf(s.Take)!.Length;
+                _steps.Add(new WorkStep { Kind = "take", Arg = s.Take, Pos = mark, Fill = s.Fill, From = tCarry, Until = tCarry + take });
+                if (s.Take is "pour" or "shake" && CanTake("stow"))
+                    _steps.Add(new WorkStep { Kind = "take", Arg = "stow", Pos = mark, From = tCarry + take, Until = tEnd });
+            }
+            else
             if (s.ReleaseAt is Vector3 rel && hold != "")
             {
                 Add("wait", "", 0f, default, default, tEnd);
-                SetDown(false, rel, NewBody ? tRel - 1.25f : Mathf.Max(tCarry, tRel - 0.9f), tRel, Mathf.Min(tEnd + s.HomeWait, tRel + (NewBody ? 1.6f : 0.85f)), () => Prop(null, false), s.ReleaseVel);
+                SetDown(false, rel, NewBody ? tRel - 1.25f : Mathf.Max(tCarry, tRel - 0.9f), tRel, Mathf.Min(tEnd + s.HomeWait, tRel + (NewBody ? 1.6f : 0.85f)), () => { Prop(null, false); Prop(null, true); });
             }
             else
             {
@@ -202,6 +237,9 @@ namespace SmuckoDome.Game.Entities
             foreach (var st in _steps)
                 st.Skip = st.Until >= 0f && st.Until <= _t;
         }
+
+        /// <summary>The take's clip is installed (and sampled).</summary>
+        bool CanTake(string? name) => name != null && _ctl != null && Captured && _sampled.ContainsKey(name);
 
         /// <summary>Labs and studio checks: walk this way now (deadline: her clock; -1 = its own time).</summary>
         public void LabWalk(WalkSpec w, float until = -1f)
@@ -266,6 +304,11 @@ namespace SmuckoDome.Game.Entities
             if (!_pts.TryGetValue("home", out var home))
                 return;
             _goals.RemoveAll(g => g.Hold);
+            if (Captured)
+            {
+                Polish();   // (Lilith.Chores.cs)
+                return;
+            }
             bool him = NewBody && _target != null;   // (somebody at the counter: work she can do facing him, less of it)
             int k = him && RagReady() ? 3 + _rng.Next(2) : _rng.Next(RagReady() ? 5 : 3);   // (with the rag installed, two more: wipe the counter, dry or polish a glass)
             if (ForcedChores.Count > 0 && (ForcedChores.Peek() < 3 || RagReady()))
@@ -445,7 +488,7 @@ namespace SmuckoDome.Game.Entities
                 _actPace = false;
                 if (_pts.Count > 0 && _t >= _nextChore && _oneShot == "" && !Speaking)
                 {
-                    _nextChore = _t + (NewBody && _target != null ? R(28f, 50f) : R(10f, 20f));
+                    _nextChore = _t + (NewBody && _target != null ? (Captured ? R(45f, 80f) : R(28f, 50f)) : R(10f, 20f));
                     if (PinPose == "")
                         Chore();
                 }
@@ -465,7 +508,14 @@ namespace SmuckoDome.Game.Entities
                     return;
                 }
                 _actPace = st.Kind == "act";
-                if (st.Kind == "act")
+                if (st.Kind == "take")
+                {
+                    st.Before?.Invoke();
+                    BeginTake(st.Arg, st.From >= 0f ? st.From : _t, st.Pos, st.Fill);
+                    if (st.Until < 0f)
+                        _stepEnd = _t + (TakeOf(st.Arg)?.Length ?? 0f);
+                }
+                else if (st.Kind == "act")
                 {
                     float len = st.Until >= 0f ? st.Until - _t : st.Dur;
                     Play(st.Arg, len);
@@ -930,9 +980,9 @@ namespace SmuckoDome.Game.Entities
             var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
             Destroy(g.GetComponent<Collider>());
             g.transform.SetParent(parent, false);
-            g.transform.localScale = new Vector3(0.09f, 0.003f, 0.06f);
+            g.transform.localScale = new Vector3(0.13f, 0.01f, 0.19f);
             var r = g.GetComponent<Renderer>();
-            r.material.color = new Color(0.95f, 0.85f, 0.3f);
+            r.sharedMaterial = SmuckoDome.Game.World.Mats.Lit(new Color(0.95f, 0.85f, 0.3f), "scratcher");
             return g;
         }
 
@@ -943,6 +993,7 @@ namespace SmuckoDome.Game.Entities
         /// <summary>A held thing's real height (m).</summary>
         public static float PropHeight(string model) => model switch
         {
+            "card" => 0.01f,
             "bar/bottle" => 0.3f,
             "bar/beer_bottle" => 0.24f,
             "bar/flute" or "bar/wine" => 0.22f,

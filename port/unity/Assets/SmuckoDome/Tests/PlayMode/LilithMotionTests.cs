@@ -114,6 +114,67 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>The owner, 2026-12-21: "the drink still spawned off her hand and then flew off to the side." Every serving take: when she
+        /// lets go, the glass already stands exactly where it then stays, the clip is on her clock (one ran 1.8 s behind it), and her
+        /// hands don't jump.</summary>
+        [Test]
+        public void TheGlassNeverJumpsOutOfHerHand()
+        {
+            foreach (var (take, left) in new[] { ("pour", true), ("shake", true), ("setleft", true), ("set", false) })
+            {
+                var her = Her();
+                try
+                {
+                    var b = Lilith.Attach(her);
+                    for (int i = 0; i < 90; i++)
+                        b.Step(1f / 60f);
+                    var spec = Lilith.TakeOf(take)!;
+                    var mark = her.transform.position + her.transform.forward * 0.55f + her.transform.right * spec.MarkRight + Vector3.up * 1.1f;
+                    b.LabTake(take, left ? "lab" : "", take == "setleft" ? "" : "lab", "", mark);
+                    if (!b.TakeOn)
+                        Assert.Ignore("the bartender's clips aren't installed");
+                    var (r0, l0) = b.LabHands;
+                    float fast = 0f, drift = 0f, jump = -1f;
+                    for (int i = 0; i < 60 * (spec.Length + 1f); i++)
+                    {
+                        b.Step(1f / 60f);
+                        var (r1, l1) = b.LabHands;
+                        if (i > 30)
+                            fast = Mathf.Max(fast, Mathf.Max((r1 - r0).magnitude, (l1 - l0).magnitude) * 60f);
+                        (r0, l0) = (r1, l1);
+                        if (b.TakeOn && i > 30 && Mathf.Abs(b.TakeDrift) < 90f)
+                            drift = Mathf.Max(drift, Mathf.Abs(b.TakeDrift));
+                        if (jump < 0f && b.Handing is Lilith.Handed h && h.Open)
+                            jump = b.LetGoMiss;
+                    }
+                    Debug.Log("Lilith take " + take + ": jump " + (jump * 1000f).ToString("0.0") + " mm, drift " + drift.ToString("0.000") + " s, fastest hand " + fast.ToString("0.0") + " m/s");
+                    Assert.That(jump, Is.InRange(0f, 0.002f), take + ": the glass as she lets go");
+                    Assert.Less(drift, 0.05f, take + ": the clip against her clock");
+                    Assert.Less(fast, 3.5f, take + ": her hands");
+                }
+                finally
+                {
+                    Object.DestroyImmediate(her);
+                }
+            }
+        }
+
+        /// <summary>Unseen (no camera at all here) she is still animated: her layers never pile up on a frozen pose.</summary>
+        [Test]
+        public void SheKeepsAnimatingUnseen()
+        {
+            var her = Her();
+            try
+            {
+                Lilith.Attach(her);
+                Assert.AreEqual(AnimatorCullingMode.AlwaysAnimate, her.GetComponentInChildren<Animator>().cullingMode);
+            }
+            finally
+            {
+                Object.DestroyImmediate(her);
+            }
+        }
+
         /// <summary>Take 9: her raised hands weren't drawn in close-ups (culled by where they hang at rest).</summary>
         [Test]
         public void EveryPartOfHerIsCulledByWhereItIsNow()

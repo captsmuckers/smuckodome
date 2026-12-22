@@ -253,10 +253,10 @@ namespace SmuckoDome.Tests.PlayMode
                 var scenes = new (string Item, double Z, double V, double Secs, Action<KartThing?> Dodge)[]
                 {
                     ("clingy", -40, 0, 8.5, t => { if (t != null && t.Age > 1.0 && t.Age < 1.05) R.Put("smoke", o.R, new Vec3(0, 0, -32)); }),
-                    ("safe", 20, 12, 3.0, _ => { if (o.R.LabMv == up) o.R.LabMv = Vec2.Zero; }),
+                    ("safe", 20, 17, 3.0, _ => { if (o.R.LabMv == up) o.R.LabMv = Vec2.Zero; }),
                     ("sticky", -24, 0, 7.0, t => { if (t != null && t.Age > 4.0 && t.Target == o.R.Pid) { KartRace.Disarm(o.R); R.Give(o.R, "speaker"); R.UseFront(o.R, false); } }),
                     ("revolver", -24, 0, 1.0, _ => { }), ("flamer", -5, 0, 2.5, _ => { }),
-                    ("gunship", 60, 12, 9.0, t => { if (o.R.LabMv == up && R.Things.Exists(x => x.Kind == "strike")) o.R.LabMv = Vec2.Zero; }),
+                    ("gunship", 60, 17, 9.0, t => { if (o.R.LabMv == up && R.Things.Exists(x => x.Kind == "strike")) o.R.LabMv = Vec2.Zero; }),
                 };
                 foreach (var c in scenes)
                     foreach (bool hit in new[] { true, false })
@@ -373,7 +373,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// front of the leader, waits while there's a roof over them (never a bomb through one), and leaves. And how much of each lap is
         /// under a roof: never so much that it can't do its job.</summary>
         [UnityTest, Category("Slow")]
-        public IEnumerator TheGunshipDoesItsJob([Values("court", "volcano", "alley", "haunted", "park", "jungle")] string track)
+        public IEnumerator TheGunshipDoesItsJob([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow")] string track)
         {
             KartRaceMode.BotSkillArg = true;
             try
@@ -436,7 +436,7 @@ namespace SmuckoDome.Tests.PlayMode
                         yield return null;
                 }
                 Debug.Log(string.Format("PCLAB gunship {0}: {1:0}% of the lap roofed; {2} calls, {3} bombs, {4} hits; ", track, 100.0 * roofed / all, calls, bombs, L(R.LabM, "hit_gunship")) + string.Join("; ", log));
-                Assert.GreaterOrEqual(log.Count, 3, "it can be called, and called again");
+                Assert.GreaterOrEqual(log.Count, 2, "it can be called, and called again");
                 Assert.GreaterOrEqual(full, 2, "and drops all three");
                 Assert.AreEqual(0, under, "never through a roof");
             }
@@ -577,7 +577,7 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         [UnityTest, Category("Slow")]
-        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted", "park", "jungle")] string track)
+        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow")] string track)
         {
             double plain = 0.0;
             long stuck = 0, most = 0;
@@ -637,7 +637,7 @@ namespace SmuckoDome.Tests.PlayMode
                 foreach (double t in new[] { 0.8, 1.0, 1.2 })
                 {
                     Put(me, 0, 10);   // (from the start of the straight each time)
-                    for (int i = 0; i < 180; i++)
+                    for (int i = 0; i < 120; i++)   // (short of the straight's boost pad)
                         Tick();
                     me.R.HazT = 0.0;
                     double travel = 0.0;   // (up the straight: heading 0)

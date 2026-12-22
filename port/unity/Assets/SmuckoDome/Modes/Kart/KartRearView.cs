@@ -8,7 +8,7 @@ namespace SmuckoDome.Modes.Kart
     /// Look behind you (held): whatever the chase camera did this frame, seen from the other side of the kart. A turn of half a circle around
     /// it, there and gone in one frame; the chase camera never knows (<see cref="Off"/> before its step, <see cref="Set"/> after it).
     /// </summary>
-    public sealed class KartLookBack
+    public sealed class KartRearView
     {
         /// <summary>The view is turned round now.</summary>
         public bool On { get; private set; }

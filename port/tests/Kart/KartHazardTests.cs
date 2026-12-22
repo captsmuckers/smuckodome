@@ -142,6 +142,19 @@ namespace SmuckoDome.Core.Tests.Kart
                 Assert.AreEqual(h.Pos(t), h.Pos(t + 8.0 * 3), "the clock alone says where it is");
         }
 
+        [Test]
+        public void ASweeperGoesRoundItsHub()
+        {
+            var h = new KartHazard { Hub = V(5, 5), A = V(5, -5), B = V(5, -5), Dir = V(0, -1), HalfL = 3.0, HalfW = 0.5, Turn = 360.0, Period = 10.0, Warn = 2.0, On = 8.0 };
+            foreach (var (t, x, z) in new[] { (1.0, 5.0, -5.0), (2.0, 5.0, -5.0), (4.0, 15.0, 5.0), (6.0, 5.0, 15.0), (8.0, -5.0, 5.0), (11.0, 5.0, -5.0) })
+            {
+                Assert.AreEqual(x, h.Pos(t).X, 1e-4, "at " + t);
+                Assert.AreEqual(z, h.Pos(t).Y, 1e-4, "at " + t);
+            }
+            Assert.IsTrue(h.Hits(V(18, 5), 4.0), "its arm still points out from the hub");
+            Assert.IsFalse(h.Hits(V(15, 8), 4.0));
+        }
+
         /// <summary>A course with a building: the rooms are big, every doorway is in a wall, and no wall is within 3 m of the road's
         /// edge or 1 m of a shortcut's.</summary>
         [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.HazardIds))]
@@ -320,7 +333,7 @@ namespace SmuckoDome.Core.Tests.Kart
         [Test]
         public void AHitSpinsOnceThenLeavesYouAlone()
         {
-            var t = KartTracks.Make("factory")!;   // (no hazards of its own)
+            var t = GoldenTracks.Make("factory");   // (the old one: no hazards of its own)
             t.Hazards.Add(new KartHazard { Id = "vent", R = 3.0, Period = 100.0, Warn = 0.0, On = 90.0 });
             var (race, r) = Fresh(t);
             int hits = 0;
@@ -463,8 +476,8 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.IsFalse(race.ShortcutShut(0, on + ev.On + 0.1, on + ev.Period - 0.1));
         }
 
-        /// <summary>The CPU driver itself round the course, on a simple kart (turns and accelerates like one, no physics): five
-        /// laps from each of several starting moments. Every lap counts, nobody is rescued, few hits.</summary>
+        /// <summary>The CPU driver itself round the course in the real handling (KartSim: the game's own step, ground, walls and rules,
+        /// only no engine): five laps from each of several starting moments. Every lap counts, nobody falls in or is rescued, few hits.</summary>
         [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
         public void CpusGetRound(string id)
         {
@@ -473,46 +486,18 @@ namespace SmuckoDome.Core.Tests.Kart
             var worst = new List<string>();
             for (int run = 0; run < 12; run++)
             {
-                var (race, r) = Fresh(KartTracks.Make(id)!);
-                var g = new GodotGlobalRandom((uint)(run + 1));
-                var body = (Body)r.Kart!;
-                var p = V(0, 8);
-                double yaw = 0.0, spd = 0.0;   // (yaw: right of north)
-                r.Lane = new[] { -4.0, 0.0, 4.0 }[run % 3];
-                race.Laps = 9;
-                race.Reroll(r, g);
-                race.RaceT = run * 2.7;
-                double end = race.RaceT + 330.0;
-                while (race.RaceT < end && r.Laps < 5)
-                {
-                    race.RaceT += Dt;
-                    race.Clock += Dt;
-                    var fw = V(Math.Sin(yaw), -Math.Cos(yaw));
-                    body.Position = race.T.G3(p, 0.4);
-                    body.BasisZ = new Vector3(-fw.X, 0f, -fw.Y);
-                    body.Velocity = new Vector3(fw.X, 0f, fw.Y) * (float)spd;
-                    race.Progress(r, p);
-                    if (race.OffTrack(r, p, Dt, race.T.OnRoof(p, body.Position.Y)))
-                        worst.Add("run " + run + " rescued at " + p);
-                    if (race.HazardTick(r, p, Dt))
-                    {
-                        hits++;
-                        spd *= 0.5;
-                    }
-                    r.SpinT = Math.Max(0.0, r.SpinT - Dt);
-                    if (race.T.IsWater(p) && !Jump(race.T, p))
-                        worst.Add("run " + run + " in the water at " + p + " t " + race.RaceT.ToString("0.0"));
-                    r.C.Gnd = true;
-                    race.BotDrive(r, Dt, g);
-                    spd = Math.Max(0.0, Math.Min(KartRace.BaseSpeed, spd + (r.Inp.Thr > 0.0 ? 9.0 * r.Inp.Thr : -14.0) * Dt));
-                    double w = r.Inp.Steer * Math.Min(1.0, spd / 5.0) * 1.9;
-                    yaw += w * Dt;
-                    r.C.YawW = -w;
-                    p += V(Math.Sin(yaw), -Math.Cos(yaw)) * (float)(spd * Dt);
-                }
-                laps += r.Laps;
-                Assert.AreEqual(5, r.Laps, "run " + run + ": five laps (at " + p + ")");
-                foreach (var kv in race.LabM)
+                var sim = new KartSim(id, (uint)(run + 1)) { };
+                var k = sim.Karts[0];
+                k.R.Lane = new[] { -4.0, 0.0, 4.0 }[run % 3];
+                sim.Race.RaceT = run * 2.7;
+                for (int tick = 0; tick < 330 * 60 && k.R.Laps < 5; tick++)
+                    sim.Tick();
+                hits += sim.Hits;
+                laps += k.R.Laps;
+                Assert.AreEqual(5, k.R.Laps, "run " + run + ": five laps (at " + k.At + ")");
+                foreach (var l in sim.Log)
+                    worst.Add("run " + run + " " + l);
+                foreach (var kv in sim.Race.LabM)
                     if (kv.Key.StartsWith("haz_") || kv.Key == "sc_shut")
                         by[kv.Key] = (by.TryGetValue(kv.Key, out var o) ? o : 0) + Convert.ToInt64(kv.Value);
             }

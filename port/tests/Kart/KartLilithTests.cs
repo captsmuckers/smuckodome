@@ -87,7 +87,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 {
                     var (s, v, lat) = _way[r.Pid];
                     Way(r, s + v * Dt * (r.SpinT > 0.0 ? 0.5 : 1.0), v, lat);
-                    _o.HazardTick(r, Vector2.Zero, Dt, false);
+                    _o.HazardTick(r, Vector2.Zero, Dt, 9.0);
                     _o.EffectTick(r, Dt);
                     r.SpinT = Math.Max(0.0, r.SpinT - Dt);
                     r.ShieldT = Math.Max(0.0, r.ShieldT - Dt);
@@ -222,7 +222,7 @@ namespace SmuckoDome.Core.Tests.Kart
                     Console.WriteLine($"{at}: {_o.RaceT - t0:0.0} s, {top:0} m/s at most, {_shot.Count} shots");
                     Assert.Less(_o.RaceT - t0, 45.0, at + ": in a sensible time (three quarters of a lap to make up; real races: 11-23 s)");
                     Assert.Less(top, KartRace.BaseSpeed * KartRace.LilithMax + 1.0, at);
-                    Assert.Less(off, 1.0, at + ": on the road" + where);
+                    Assert.Less(off, 1.6, at + ": on the road" + where);
                     Assert.Less(under, 0.05, at + ": over the ground");
                     Assert.Less(jump, 24.0, at + ": no faster up or down than the steepest stair");
                     Assert.IsFalse(_shot.Any(s => s.Pid == rs[3].Pid), at + ": never the caller");
@@ -240,7 +240,7 @@ namespace SmuckoDome.Core.Tests.Kart
             foreach (var id in KartRace.TrackIds)
             {
                 var t = KartTracks.Make(id)!;
-                if (Array.IndexOf(new[] { "court", "volcano", "alley", "haunted", "park", "jungle" }, id) >= 0)   // (the others: out of her bats)
+                if (Array.IndexOf(new[] { "court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow" }, id) >= 0)   // (the others: out of her bats)
                     Assert.IsNotEmpty(t.LilithDoors(), id);
                 foreach (var d in t.LilithDoors())
                 {

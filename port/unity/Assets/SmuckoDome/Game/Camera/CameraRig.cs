@@ -47,6 +47,7 @@ namespace SmuckoDome.Game.Camera
         public double Zoom;
         public double ZoomFov = 0.68;
         public double ExtraFov { get; set; }
+        public double Pull { get; set; }
         public float ExtraRoll;
         Vec2 _sh;
         double _zm;
@@ -86,6 +87,7 @@ namespace SmuckoDome.Game.Camera
             _zm = 0.0;
             ExtraRoll = 0f;
             ExtraFov = 0.0;
+            Pull = 0.0;
             _follow.Reset();
             DistMaxNow = mode.CamDistMax;
             FocusOffset = Vec3.Zero;
@@ -310,7 +312,7 @@ namespace SmuckoDome.Game.Camera
                 armOrigin = _pivot + sd * Math.Min(room, _sh.Length());
             }
             Cam.fieldOfView = (float)((pc.Fov + ExtraFov + _follow.SpeedFov) * GdMath.Lerp(1.0, ZoomFov, _zm));
-            double want = Distance * GdMath.Lerp(1.0, CameraMath.UpShorten, up) * GdMath.Lerp(1.0, 0.72, _zm);
+            double want = (Distance + Pull) * GdMath.Lerp(1.0, CameraMath.UpShorten, up) * GdMath.Lerp(1.0, 0.72, _zm);
             var bz = Vec3.Transform(Vec3.UnitZ, basis);
             float len = (float)want;
             if (phys != null)

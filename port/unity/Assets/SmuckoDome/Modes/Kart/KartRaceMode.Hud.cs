@@ -112,7 +112,17 @@ namespace SmuckoDome.Modes.Kart
         string Hints() => Me != null && Me.State == "grid" && RacesRun < HintRaces ? "{drive}    {sprint} drift    {slap} fire    {look_back} look back" : "";
 
         IReadOnlyList<ModeHudPanel>? _panels;
-        public override IReadOnlyList<ModeHudPanel> HudPanels() => _panels ??= new[]
+        public override IReadOnlyList<ModeHudPanel> HudPanels()
+        {
+            if (_panels != null)
+                return _panels;
+            var o = new List<ModeHudPanel>(Panels());
+            if (TuneKeys)
+                o.Add(TunePanel(this));   // (the playtest's keys: KartRaceMode.Feel.cs)
+            return _panels = o;
+        }
+
+        ModeHudPanel[] Panels() => new[]
         {
             new ModeHudPanel
             {
