@@ -131,10 +131,12 @@ namespace SmuckoDome.Game.Entities
             {
                 // (at work she keeps working and talks over it: face and mouth only)
                 string a = ActionFor(action ?? "");
-                if (Play(a) || (a != "talk" && Play("talk")))
+                if (Poised(a))
+                    LastAction = a;   // (with herself: Lilith.Poise.cs)
+                else if (Play(a) || (a != "talk" && Play("talk")))
                     LastAction = a;
             }
-            _nextChore = Mathf.Max(_nextChore, _t + _lineDur + R(4f, 8f));
+            _nextChore = Mathf.Max(_nextChore, _t + _lineDur + R(4f, 8f) + Stay);
         }
 
         /// <summary>Seconds into the line now (the audio's own clock while it plays).</summary>

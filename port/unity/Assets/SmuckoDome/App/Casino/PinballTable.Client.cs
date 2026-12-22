@@ -734,13 +734,7 @@ namespace SmuckoDome.App.Lobby
             bb.localRotation = GdSpace.EulerDegToUnity(new Vec3(-8f, (float)Yaw, 0));   // (leans back a little, toward the wall)
             CasinoRoom.VBox(bb, new Vec3(0.76f, 0.8f, 0.24f), new Vec3(0, 0.4f, -0.1f), new Rgba(0.13f, 0.08f, 0.22f));
             Bld.Box(bb, new Vec3(0.68f, 0.72f, 0.01f), new Vec3(0, 0.42f, 0.025f), new Rgba(0.06f, 0.03f, 0.18f), default, false);
-            var t = Bld.LabelText(bb, "COSMIC\nCOOKOUT", new Vec3(-0.06f, 0.63f, 0.045f), 96, new Rgba(1.6f, 1.2f, 0.32f), false, 0.0011, 18,
-                new Rgba(0.7f, 0.1f, 0.05f), 0.0, false);
-            if (t != null)
-            {
-                t.transform.localRotation = Quaternion.Euler(0, 0, 0.06f * Mathf.Rad2Deg);
-                t.LineSpacing = -18f / 96f * 100f;
-            }
+            CasinoSigns.Pic(bb, "rocket", new Vec3(0, 0.49f, -0.03f), 0.48f, 0f, false);
             Bld.Box(bb, new Vec3(0.6f, 0.14f, 0.01f), new Vec3(0, 0.1f, 0.03f), new Rgba(0.02f, 0.01f, 0.0f), default, false);
             _dmdText = Bld.LabelText(bb, Dmd, new Vec3(0, 0.1f, 0.037f), 64, new Rgba(1.5f, 0.75f, 0.12f), false, 0.0008, 0, null, 0.0, false);
             if (_dmdText != null)

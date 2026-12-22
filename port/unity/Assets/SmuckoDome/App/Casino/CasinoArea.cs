@@ -122,7 +122,7 @@ namespace SmuckoDome.App.Lobby
             foreach (float sx in new[] { -1.6f, 1.6f })
                 Bld.Box(root, new Vec3(0.12f, 3.4f, 0.12f), mq + new Vec3(sx, 1.7f, 0), new Rgba(0.15f, 0.15f, 0.17f), default, false);
             Bld.Box(root, new Vec3(3.6f, 1.0f, 0.2f), mq + new Vec3(0, 3.0f, 0), new Rgba(0.12f, 0.08f, 0.1f), default, false);
-            Bld.Label(root, "SMUCKO'S", mq + new Vec3(0, 3.02f, 0.12f), 72, new Rgba(1.0f, 0.35f, 0.7f), false);
+            CasinoSigns.Pic(root, "smuckos", mq + new Vec3(0, 3.03f, 0.1f), 0.74f, 0f, false);
             for (int i = 0; i < 14; i++)   // chaser bulbs round the frame (the marquee animates them: CasinoArea.Client)
             {
                 float u = i / 14f;
@@ -134,9 +134,8 @@ namespace SmuckoDome.App.Lobby
                     Chasers.Add(b);
                 }
             }
-            Arrow = CasinoRoom.Neon(root, "v  DOWN HERE  v", mq + new Vec3(0, 2.25f, 0.12f), 44, new Rgba(0.5f, 1.0f, 0.9f));
-            if (Arrow != null)
-                Arrow.name = "MarqueeArrow";
+            Bld.Box(root, new Vec3(0.78f, 0.8f, 0.08f), mq + new Vec3(0, 2.1f, 0), new Rgba(0.12f, 0.08f, 0.1f), default, false);
+            CasinoSigns.Pic(root, "down", mq + new Vec3(0, 2.1f, 0.0f), 0.64f, 0f, false);   // (down here: three chevrons that chase)
             // the handle on the slanted doors (yard side) and its LED on the frame: OPEN, or 86'D and how long
             float a = -14f * MathF.PI / 180f;
             var n = new Vec3(0, MathF.Cos(a), MathF.Sin(a));    // Basis(RIGHT, -14 deg) * UP

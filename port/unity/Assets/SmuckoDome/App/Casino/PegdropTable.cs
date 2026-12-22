@@ -136,7 +136,7 @@ namespace SmuckoDome.App.Lobby
                 }
                 for (int k = 1; k < 7; k++)
                     Bld.Box(Root, new Vec3((float)P.DivR * 2f, (float)P.SlotH, Depth), c + new Vec3(-w * 0.5f + k * w / 7.0f, (float)P.SlotH * 0.5f, 0), new Rgba(0.9f, 0.9f, 0.95f), default, false);
-                CasinoRoom.Neon(Root, "PEG DROP", c + new Vec3(0, h + 0.2f, Depth * 0.5f + 0.1f), 70, new Rgba(1, 0.4f, 0.7f));
+                CasinoSigns.Plate(Root, "pegs", "PEG DROP", 'c', c + new Vec3(0, h + 0.5f, Depth * 0.5f), 0.95f, 0f);
                 foreach (var pg in P.Pegs())
                 {
                     var peg = Bld.Cyl(Root, P.PegR, Depth, c + new Vec3(-w * 0.5f + pg.X, pg.Y, 0), new Rgba(0.95f, 0.4f, 0.5f), new Vec3(90, 0, 0), false);

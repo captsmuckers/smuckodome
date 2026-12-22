@@ -18,6 +18,10 @@ namespace SmuckoDome.Modes.Kart
     /// </summary>
     public sealed partial class KartRaceMode
     {
+        /// <summary>Every kart's engine and tyres, in dB under what Godot had (the owner, 2026-12-21: "the kart sounds volume is too loud,
+        /// the rest of the sounds seemed fine"; -9 is a bit over half as loud).</summary>
+        public const double KartDb = -9.0;
+
         sealed class EngineLoop
         {
             public AudioSource? E, S;
@@ -95,7 +99,7 @@ namespace SmuckoDome.Modes.Kart
                 if (s.E != null)
                 {
                     s.E.pitch = (float)(0.72 + fr * 1.0 + rev + s.Rev * 0.7 + ((fl & 32) != 0 ? 0.18 : 0.0));
-                    s.E.volume = (float)(Math.Pow(10.0, (-13.0 + 8.0 * GdMath.Clamp(fr + s.Rev * 0.6, 0.0, 1.0)) / 20.0) * Volumes.Gain("SFX"));
+                    s.E.volume = (float)(Math.Pow(10.0, (-13.0 + KartDb + 8.0 * GdMath.Clamp(fr + s.Rev * 0.6, 0.0, 1.0)) / 20.0) * Volumes.Gain("SFX"));
                 }
                 if (s.S != null)
                 {
@@ -103,7 +107,7 @@ namespace SmuckoDome.Modes.Kart
                     double sq = GdMath.Clamp((s.Slip - 2.2) / 3.5, 0.0, 1.0) * GdMath.Clamp(s.V / 6.0, 0.0, 1.0);
                     if (drifting)
                         sq = Math.Max(sq, 0.75);
-                    s.S.volume = (float)(Math.Max(sq * 0.9, 0.001) * Volumes.Gain("SFX"));
+                    s.S.volume = (float)(Math.Max(sq * 0.9 * Math.Pow(10.0, KartDb / 20.0), 0.001) * Volumes.Gain("SFX"));
                     s.S.pitch = (float)(0.9 + sq * 0.25 + (drifting ? 0.1 * ((fl >> 1) & 7) : 0.0));
                 }
             }

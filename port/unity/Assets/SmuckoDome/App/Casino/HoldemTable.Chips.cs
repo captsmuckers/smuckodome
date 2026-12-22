@@ -82,8 +82,8 @@ namespace SmuckoDome.App.Lobby
             _potPile = Node("pot", PotPos(-1));
             _potT = Bld.LabelText(Root, "", PotPos(-1) + new Vec3(0, 0.22f, 0), 30, new Rgba(1, 0.92f, 0.55f), true, 0.0036, 10);
             // the name and the stakes in neon on the wall
-            CasinoRoom.Neon(Root, "POKER", L.At(new Vec3(-14.82f, 2.45f, PkAt.Z)), 80, new Rgba(0.35f, 1.0f, 0.5f), 90f);
-            CasinoRoom.Neon(Root, GdFormat.F("NO-LIMIT HOLD'EM  ·  %d / %d", Pk.Sb, Pk.Bb), L.At(new Vec3(-14.82f, 1.95f, PkAt.Z)), 34, new Rgba(1.0f, 0.85f, 0.4f), 90f);
+            CasinoSigns.Pic(Root, "aces", L.At(new Vec3(-14.93f, 2.85f, PkAt.Z)), 1.15f, 90f);
+            CasinoRoom.Neon(Root, GdFormat.F("NO-LIMIT HOLD'EM  ·  %d / %d", Pk.Sb, Pk.Bb), L.At(new Vec3(-14.82f, 2.02f, PkAt.Z)), 18, new Rgba(1.0f, 0.85f, 0.4f), 90f);
         }
 
         /// <summary>poker.gd:1314-1345 _pile: amount as stacks of chips by colour (up to 14 a stack, 3 stacks a row).</summary>

@@ -449,6 +449,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         float _sunI, _dark;
         Color _fog;
 
+        /// <summary>The game's own sky, put back when the track goes.</summary>
+        Material? _box;
+
         /// <summary>Under the redwood's, the cave's and the bridge's roofs it's darker.</summary>
         void LightFrame()
         {
@@ -457,6 +460,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _hasAmbient = true;
                 _ambientMode = RenderSettings.ambientMode;
                 RenderSettings.ambientMode = AmbientMode.Trilight;
+                // (the game's own gradient sky is drawn after every solid thing, so over ours: out of the way while we're here)
+                _box = RenderSettings.skybox;
+                RenderSettings.skybox = null;
             }
             var cam = Camera.main;
             float dark = 0f;
@@ -491,7 +497,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
         public override void Gone()
         {
             if (_hasAmbient)
+            {
                 RenderSettings.ambientMode = _ambientMode;
+                RenderSettings.skybox = _box;
+            }
             _hasAmbient = false;
             if (_sun != null)
                 RenderSettings.fogColor = _fog;

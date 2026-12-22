@@ -140,9 +140,7 @@ namespace SmuckoDome.App.Lobby
                 }
                 ToteBoard();
                 // derby.gd:269-270: FINISH over the line (on the far rail's post)
-                var fin = CasinoRoom.Neon(Root, "FINISH", L.At(new Vec3(CasinoRoom.TrackX1, CasinoRoom.TrackH + 1.1f, CasinoRoom.TrackZ + w * 0.5f + 0.1f)), 40, new Rgba(1, 0.95f, 0.6f), 180f);
-                if (WText.Of(fin) is WText fw)
-                    fw.PixelSize = 0.0045;
+                CasinoSigns.Pic(Root, "flag", L.At(new Vec3(CasinoRoom.TrackX1, CasinoRoom.TrackH + 1.1f, CasinoRoom.TrackZ + w * 0.5f + 0.1f)), 0.6f, 180f, false);
                 Snails();
             }
             for (int ci = 0; ci < ConXs.Length; ci++)
@@ -199,9 +197,7 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.3f), new Vec3(c.X, L.C.Y + 0.4f, c.Z + 0.04f), CasinoRoom.Panel, default, false);
             // derby.gd:177-189: per snail, the odds on a little screen over its button, its name and my chips under it
             var face = WText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(-d));
-            var plate = CasinoRoom.Neon(Root, "DERBY " + (ci + 1), new Vec3(c.X, L.C.Y + 0.35f, c.Z - 0.12f), 34, new Rgba(0.6f, 1.0f, 0.5f), 180f);   // (derby.gd:192-193)
-            if (WText.Of(plate) is WText pw)
-                pw.PixelSize = 0.0032;
+            CasinoSigns.Plate(Root, "snail", "", 'g', new Vec3(c.X, L.C.Y + 0.35f, c.Z - 0.12f), 0.24f, 180f);   // (derby.gd:192-193)
             var ol = new WText?[D.N];
             var ml = new WText?[D.N];
             for (int i = 0; i < D.N; i++)
@@ -237,7 +233,7 @@ namespace SmuckoDome.App.Lobby
             tb.localRotation = GdSpace.EulerDegToUnity(new Vec3(0, 180, 0));   // (its face looks north, into the room)
             Bld.Box(tb, new Vec3(7.4f, 3.1f, 0.06f), new Vec3(0, 0, -0.02f), CasinoRoom.Brass, default, false);
             Bld.Box(tb, new Vec3(7.2f, 2.9f, 0.08f), new Vec3(0, 0, 0.03f), new Rgba(0.05f, 0.07f, 0.05f), default, false);
-            CasinoRoom.Neon(tb, "SNAIL DERBY", new Vec3(0, 1.72f, 0.09f), 72, new Rgba(0.6f, 1.0f, 0.5f));   // (derby.gd:315)
+            CasinoSigns.Plate(tb, "snail", "SNAIL DERBY", 'g', new Vec3(0, 1.9f, 0.06f), 0.75f, 0f);   // (derby.gd:315)
             _toteHeadT = ToteLabel(tb, new Vec3(0, 1.1f, 0.08f), 0.0085, new Rgba(1, 0.85f, 0.3f));
             for (int i = 0; i < D.N; i++)
             {

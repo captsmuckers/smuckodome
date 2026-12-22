@@ -195,6 +195,8 @@ namespace SmuckoDome.Game.Entities
             var grip = g.transform;
             var fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
             var upright = fwd.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(fwd.normalized, Vector3.up) : Quaternion.identity;
+            // (a carried drink leans with the hand's swing; it isn't gyro-locked level)
+            upright = Quaternion.FromToRotation(Vector3.up, Vector3.up + (left ? _leanL : _leanR)) * upright;
             if (model == "card")
             {
                 grip.rotation = upright;

@@ -96,15 +96,25 @@ namespace SmuckoDome.App.Lobby
                 return;
             float z = L.Half.Y, ax = (ArchX0 + ArchX1) * 0.5f;
             VBox(m, new Vec3(5.2f, 1.0f, 0.1f), C + new Vec3(ax, 3.85f, z - 0.06f), new Rgba(0.1f, 0.06f, 0.1f));
-            Neon(m, WingName, C + new Vec3(ax, 3.9f, z - 0.13f), 96, new Rgba(0.45f, 1.0f, 0.55f), 180f).Named("RecRoomSign");
-            Neon(m, "v  MORE GAMES  v", C + new Vec3(ax, 3.46f, z - 0.13f), 40, new Rgba(1.0f, 0.8f, 0.35f), 180f).Named("RecRoomArrow");
+            // (what's in there: the way in is under the arrows)
+            int gi = 0;
+            foreach (var g in new[] { "joystick", "balloon", "down", "keno", "chicken" })
+                CasinoSigns.Pic(m, g, C + new Vec3(ax + 1.98f - 0.99f * gi++, 3.85f, z - 0.11f), g == "down" ? 0.66f : 0.68f, 180f, false);
             for (int i = 0; i < 16; i++)
             {
                 float u = i / 15f;
                 var p = new Vec3(ax - 2.5f + u * 5.0f, i % 2 == 0 ? 4.32f : 3.38f, z - 0.13f);
                 Glow(m, new Vec3(0.09f, 0.09f, 0.05f), C + p, new Rgba(1, 0.85f, 0.4f), 3.0f).Named("RecChaser" + i);
             }
-            Neon(m, "<  BACK TO THE FLOOR", C + new Vec3(ax, 3.55f, z + 0.47f), 40, new Rgba(1.0f, 0.55f, 0.75f)).Named("RecRoomBack");
+            BackToTheFloor(m, C + new Vec3(ax, 3.75f, z + 0.42f));
+        }
+
+        /// <summary>Over a side room's doorway, from inside it: the wheel, and the way to it.</summary>
+        static void BackToTheFloor(Transform m, Vec3 at)
+        {
+            CasinoSigns.Pic(m, "roulette", at, 0.95f, 0f);
+            CasinoSigns.Pic(m, "down", at + new Vec3(-0.95f, 0, 0), 0.5f, 0f);
+            CasinoSigns.Pic(m, "down", at + new Vec3(0.95f, 0, 0), 0.5f, 0f);
         }
 
         /// <summary>wing.gd:98-120 _decor: pennants along the side walls, a dartboard between the west machines, plants in

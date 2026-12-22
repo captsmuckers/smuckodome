@@ -383,6 +383,7 @@ namespace SmuckoDome.App.Lobby
             l.spotAngle = 125f;
             l.innerSpotAngle = 30f;
             l.shadows = LightShadows.None;
+            l.cullingMask = ~(1 << SmuckoDome.Game.World.PlanarMirror.HiddenLayer);   // (PointLight: her eight lights)
         }
 
         /// <summary>The lounge's lights (dim; no shadows): the chandelier's warm pool, each sconce's, the drink ledge's candles.</summary>
@@ -395,10 +396,10 @@ namespace SmuckoDome.App.Lobby
             {
                 // half a metre out from the wall, just over the sconce: a warm pool on the wallpaper round it and a reach into the room
                 var face = new Vec3(-MathF.Sin(yaw * MathF.PI / 180f), 0, -MathF.Cos(yaw * MathF.PI / 180f));
-                PointLight(m, C + at + new Vec3(0, 0.25f, 0) + face * 0.5f, new Rgba(1.0f, 0.62f, 0.34f), SconceLight, 5f);
+                PointLight(m, C + at + new Vec3(0, 0.25f, 0) + face * 0.5f, new Rgba(1.0f, 0.62f, 0.34f), SconceLight, 5f, true);
             }
-            PointLight(m, C + new Vec3((LoungeTable.LedgeX0 + LoungeTable.LedgeX1) * 0.5f, LoungeTable.LedgeH + 0.6f, LoungeZ1 - 0.6f), new Rgba(1.0f, 0.55f, 0.3f), 1.0f, 3.0f);
-            PointLight(m, C + new Vec3(LoungeTable.SnugX, 1.5f, (LoungeTable.SnugN + LoungeTable.SnugS) * 0.5f), new Rgba(1.0f, 0.55f, 0.3f), 1.2f, 3.2f);
+            PointLight(m, C + new Vec3((LoungeTable.LedgeX0 + LoungeTable.LedgeX1) * 0.5f, LoungeTable.LedgeH + 0.6f, LoungeZ1 - 0.6f), new Rgba(1.0f, 0.55f, 0.3f), 1.0f, 3.0f, true);
+            PointLight(m, C + new Vec3(LoungeTable.SnugX, 1.5f, (LoungeTable.SnugN + LoungeTable.SnugS) * 0.5f), new Rgba(1.0f, 0.55f, 0.3f), 1.2f, 3.2f, true);
         }
     }
 }
