@@ -168,18 +168,22 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     continue;
                 m.Blob(p, Vector3.one * (0.16f + 0.34f * Hs(k, 3, 9811)), k % 3 == 0 ? S.Sucker : S.Kraken, k, 0.1f, 0.4f, 0.9f, null, 7, 5);
             }
-            // round its foot: arms going down into the water
-            for (int k = 0; k < 9; k++)
+            // round its foot: its own arms, spread over the water, their ends curling up out of it
+            for (int k = 0; k < 8; k++)
             {
-                float a = (k + 0.5f) * Mathf.PI * 2f / 9f;
-                var o = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a));
-                Vector3 last = o * 3.4f + Vector3.up * 1.2f;
-                for (int q = 1; q <= 5; q++)
+                float a = (k + 0.5f) * Mathf.PI * 2f / 8f;
+                var u = new Tube(_kraken, "kraken's own arm", 34, Hide_);
+                var last = Vector3.zero;
+                float turn = k % 2 == 0 ? 1f : -1f, len = 11f + 3f * Hs(k, 6, 9811);
+                for (int j = 0; j < u.P.Length; j++)
                 {
-                    var p = o * (3.4f + 1.5f * q) + Vector3.up * (1.2f + 1.5f * Mathf.Sin(q * 0.75f) - 0.5f * q) + Vector3.Cross(o, Vector3.up) * (0.6f * Mathf.Sin(q + k));
-                    m.Limb(last, p, 1.35f - 0.12f * (q - 1), 1.35f - 0.12f * q, S.Kraken, 9, k * 7 + q, 0.06f, false, 0.4f, 0.6f);
-                    last = p;
+                    float f = (float)j / (u.P.Length - 1), b = a + turn * 0.95f * f * f, curl = Mathf.Max(0f, f - 0.7f) / 0.3f;
+                    float w = 2.6f + len * (f < 0.7f ? f : 0.7f + 0.12f * Mathf.Sin(curl * 3.4f)), y = 2.4f + 1.5f * Mathf.Sin(Mathf.Min(1f, f * 2.6f) * Mathf.PI * 0.8f) - 4.2f * Mathf.Clamp01(f * 1.7f) + (0.9f + 1.6f * Hs(k, 7, 9811)) * Mathf.Sin(curl * 2.7f) * 1.6f + 0.35f * Mathf.Sin(f * 11f + k);
+                    u.P[j] = new Vector3(Mathf.Sin(b) * w, y, Mathf.Cos(b) * w);
+                    u.R[j] = Mathf.Lerp(1.75f, 0.28f, Mathf.Pow(f, 0.8f)) * Taper(f);
+                    u.Belly[j] = Vector3.Lerp(Vector3.down, new Vector3(-Mathf.Sin(b), 0.3f, -Mathf.Cos(b)), curl);
                 }
+                u.Make();
             }
             RockMesh.Put(_kraken, "kraken", m.ToMesh("kraken"), Hide_, true);
             // the eye: gold, a slit in it, two lids
@@ -277,7 +281,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return m;
         }
 
-        static float Taper(float s) => s > 0.94f ? Mathf.Sqrt(Mathf.Max(0.02f, 1f - (s - 0.94f) * (s - 0.94f) / 0.0036f)) : 1f;
+        static float Taper(float s) => s > 0.94f ? Mathf.Sqrt(Mathf.Max(0.0004f, 1f - (s - 0.94f) * (s - 0.94f) / 0.0036f)) : 1f;
 
         /// <summary>A hazard's arm: out of the sea, over the chains, standing or flat along its box.</summary>
         void ArmFrame(Tube u, KartHazard h, double t, float now)
@@ -294,6 +298,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Vector3 pivot = U(h.A + o * (float)(ArmReach - h.HalfW), ground + ArmR), root = U(ArmRoot(h), -5.0);
             float lift = 97f * k, sway = k * (6f * Mathf.Sin(now * 3.1f) + 3f * Mathf.Sin(now * 7.3f));
             const int Low = 9;
+            var spine = pivot;
             Vector3 dir0 = w * Mathf.Cos(lift * Mathf.Deg2Rad) + y * Mathf.Sin(lift * Mathf.Deg2Rad);
             for (int j = 0; j < ArmRings; j++)
             {
@@ -311,10 +316,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     // (its upper half leans in over the road as it stands: a hook about to fall)
                     float a = (lift - k * 88f * f * f + sway * f + (1f - k) * 0f) * Mathf.Deg2Rad;
                     var d = w * Mathf.Cos(a) + y * Mathf.Sin(a);
-                    u.P[j] = j == Low ? pivot : u.P[j - 1] + d * (step * (1f + 0.45f * k));
+                    spine = j == Low ? pivot : spine + d * (step * (1f + 0.45f * k));
+                    u.P[j] = spine;
                     u.Belly[j] = w * Mathf.Sin(a) - y * Mathf.Cos(a);
                 }
-                u.R[j] = ArmR * Mathf.Lerp(1.12f, 0.86f, s) * Taper(s);
+                u.R[j] = ArmR * Mathf.Lerp(1.12f, 0.9f, s) * Mathf.Sqrt(Mathf.Max(0.0004f, 1f - Mathf.Pow(Mathf.Max(0f, s - 0.76f) / 0.24f, 2f)));
+                if (j > Low)
+                {   // (never still: it kneads the road, its very tip curls up off it)
+                    float f = (j - Low) / (float)(ArmRings - 1 - Low);
+                    u.P[j] += Way(h.Dir) * (0.16f * Mathf.Sin(f * 7f - now * 5f) * f) + y * ((1f - k) * (0.10f * Mathf.Sin(f * 9f - now * 6f) + 0.75f * Mathf.Pow(Mathf.Max(0f, f - 0.78f) / 0.22f, 2f)));
+                }
                 if (sink > 0f)
                     u.P[j] += Vector3.down * sink;
             }

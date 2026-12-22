@@ -26,7 +26,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         /// <summary>A stretch of battered wall in courses of stone from a to b (its outside to the left going a to b if side &lt; 0), its
         /// foot at y0, merlons on top.</summary>
-        void StoneWall(WildMesh m, Vec2 a, Vec2 b, float side, double y0, double y1, float batter, int seed, bool merlons = true, S stone = S.Tan)
+        void StoneWall(WildMesh m, Vec2 a, Vec2 b, float side, double y0, double y1, float batter, int seed, bool merlons = true, S stone = S.Plaster)
         {
             Vec2 d = Vec2.Normalize(b - a), o = new Vec2(-d.Y, d.X) * side;
             float len = Vec2.Distance(a, b);
@@ -40,7 +40,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float s0 = Mathf.Clamp((i + (j % 2) * 0.5f) * len / cols, 0f, len), s1 = Mathf.Clamp((i + 1f + (j % 2) * 0.5f) * len / cols - 0.07f, 0f, len);
                     if (s1 - s0 < 0.2f)
                         continue;
-                    float jut = 0.07f * Hs(i, j, seed), t = 0.42f + 0.34f * Hs(i, j, seed + 1);
+                    float jut = 0.07f * Hs(i, j, seed), t = 0.2f + 0.3f * Hs(i, j, seed + 1);
                     m.Quad(U(a + d * s0 + o * (oa + jut), ya), U(a + d * s1 + o * (oa + jut), ya), U(a + d * s1 + o * (ob + jut), yb), U(a + d * s0 + o * (ob + jut), yb), Way(o), Hs(i, j, seed + 2) < 0.08f ? S.Olive : stone, t - 0.08f, t + 0.08f, Hs(i, j, seed), Hs(i, j, seed) + 0.8f);
                 }
             }
@@ -51,7 +51,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int k = 0; k < n; k++)
             {
                 m.At = Matrix4x4.TRS(U(a + d * (len * (k + 0.5f) / n) - o * 0.35f, y1), Along(d), Vector3.one);
-                m.Box(new Vector3(0, 0.62f, 0), new Vector3(1.0f, 1.3f, len / n * 0.58f), stone, null, 0.55f + 0.15f * Hs(k, 3, seed)).Box(new Vector3(0, 1.32f, 0), new Vector3(1.2f, 0.18f, len / n * 0.66f), stone, null, 0.7f).Box(new Vector3(0, -0.05f, 0), new Vector3(1.3f, 0.3f, len / n), stone, null, 0.6f);
+                m.Box(new Vector3(0, 0.62f, 0), new Vector3(1.0f, 1.3f, len / n * 0.58f), stone, null, 0.32f + 0.15f * Hs(k, 3, seed)).Box(new Vector3(0, 1.32f, 0), new Vector3(1.2f, 0.18f, len / n * 0.66f), stone, null, 0.42f).Box(new Vector3(0, -0.05f, 0), new Vector3(1.3f, 0.3f, len / n), stone, null, 0.36f);
             }
             m.At = Matrix4x4.identity;
         }
@@ -66,20 +66,20 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 for (int i = 0; i < N; i++)
                 {
                     double ya = GdMath.Lerp(y0, y1, (double)j / rows), yb = GdMath.Lerp(y0, y1, (j + 0.96) / rows);
-                    float ra = r * (1f + 0.1f * (1f - (float)j / rows)) + 0.08f * Hs(i, j, seed), t = 0.4f + 0.34f * Hs((i + j % 2) / 2, j, seed + 1);
-                    m.Quad(P(i, ra, ya), P(i + 1, ra, ya), P(i + 1, ra, yb), P(i, ra, yb), P(i, 1f, 0) - U(c, 0), Hs(i, j, seed + 2) < 0.06f ? S.Olive : S.Tan, t - 0.06f, t + 0.08f);
+                    float ra = r * (1f + 0.1f * (1f - (float)j / rows)) + 0.08f * Hs(i, j, seed), t = 0.2f + 0.3f * Hs((i + j % 2) / 2, j, seed + 1);
+                    m.Quad(P(i, ra, ya), P(i + 1, ra, ya), P(i + 1, ra, yb), P(i, ra, yb), P(i, 1f, 0) - U(c, 0), Hs(i, j, seed + 2) < 0.06f ? S.Olive : S.Plaster, t - 0.06f, t + 0.08f);
                 }
             for (int i = 0; i < N; i++)
             {
-                m.Quad(P(i, r, y1 - 0.9), P(i + 1, r, y1 - 0.9), P(i + 1, r + 0.7f, y1), P(i, r + 0.7f, y1), P(i, 1f, 0) - U(c, 0) + Vector3.down, S.Tan, 0.25f, 0.5f);
-                m.Quad(P(i, r + 0.7f, y1), P(i + 1, r + 0.7f, y1), P(i + 1, r + 0.7f, y1 + 0.7), P(i, r + 0.7f, y1 + 0.7), P(i, 1f, 0) - U(c, 0), S.Tan, 0.5f, 0.65f);
+                m.Quad(P(i, r, y1 - 0.9), P(i + 1, r, y1 - 0.9), P(i + 1, r + 0.7f, y1), P(i, r + 0.7f, y1), P(i, 1f, 0) - U(c, 0) + Vector3.down, S.Plaster, 0.25f, 0.5f);
+                m.Quad(P(i, r + 0.7f, y1), P(i + 1, r + 0.7f, y1), P(i + 1, r + 0.7f, y1 + 0.7), P(i, r + 0.7f, y1 + 0.7), P(i, 1f, 0) - U(c, 0), S.Plaster, 0.3f, 0.42f);
                 if (i % 2 == 0)
-                    m.Quad(P(i, r + 0.7f, y1 + 0.7), P(i + 1, r + 0.7f, y1 + 0.7), P(i + 1, r + 0.7f, y1 + 1.6), P(i, r + 0.7f, y1 + 1.6), P(i, 1f, 0) - U(c, 0), S.Tan, 0.6f, 0.75f).Quad(P(i, r + 0.1f, y1 + 0.7), P(i + 1, r + 0.1f, y1 + 0.7), P(i + 1, r + 0.1f, y1 + 1.6), P(i, r + 0.1f, y1 + 1.6), U(c, 0) - P(i, 1f, 0), S.Tan, 0.3f, 0.45f).Quad(P(i, r + 0.7f, y1 + 1.6), P(i + 1, r + 0.7f, y1 + 1.6), P(i + 1, r + 0.1f, y1 + 1.6), P(i, r + 0.1f, y1 + 1.6), Vector3.up, S.Tan, 0.8f, 0.8f);
+                    m.Quad(P(i, r + 0.7f, y1 + 0.7), P(i + 1, r + 0.7f, y1 + 0.7), P(i + 1, r + 0.7f, y1 + 1.6), P(i, r + 0.7f, y1 + 1.6), P(i, 1f, 0) - U(c, 0), S.Plaster, 0.34f, 0.46f).Quad(P(i, r + 0.1f, y1 + 0.7), P(i + 1, r + 0.1f, y1 + 0.7), P(i + 1, r + 0.1f, y1 + 1.6), P(i, r + 0.1f, y1 + 1.6), U(c, 0) - P(i, 1f, 0), S.Plaster, 0.3f, 0.45f).Quad(P(i, r + 0.7f, y1 + 1.6), P(i + 1, r + 0.7f, y1 + 1.6), P(i + 1, r + 0.1f, y1 + 1.6), P(i, r + 0.1f, y1 + 1.6), Vector3.up, S.Plaster, 0.5f, 0.5f);
                 m.Tri(P(i, r + 0.7f, y1 + 0.4), P(i + 1, r + 0.7f, y1 + 0.4), U(c, y1 + 0.4), Vector3.up, S.Rock, 0.5f, 0.6f);
             }
             if (roof)
             {
-                m.Limb(U(c, y1 + 0.4), U(c, y1 + 3.4), r * 0.62f, r * 0.62f, S.Tan, 12, seed, 0f, false, 0.4f, 0.6f);
+                m.Limb(U(c, y1 + 0.4), U(c, y1 + 3.4), r * 0.62f, r * 0.62f, S.Plaster, 12, seed, 0f, false, 0.4f, 0.6f);
                 for (int q = 0; q < 6; q++)
                     m.Limb(U(c, y1 + 3.0 + 0.85 * q), U(c, y1 + 4.0 + 0.85 * q), r * (1.0f - 0.155f * q), r * (0.86f - 0.155f * q), q % 2 == 0 ? S.Slate : S.Slate, 12, seed + q, 0.04f, false, 0.35f + 0.05f * q, 0.75f);
                 m.Limb(U(c, y1 + 7.8), U(c, y1 + 10.5), 0.08f, 0.05f, S.Tar, 5);
@@ -114,10 +114,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 double a0 = Math.PI * k / 9, a1 = Math.PI * (k + 1) / 9;
                 Vector3 P(double a) => U(mid + V(-Math.Cos(a) * 3.2, 0.95), 14.6 + 3.2 * Math.Sin(a));
-                m.Limb(P(a0), P(a1), 0.55f, 0.55f, S.Tan, 6, k, 0.1f, false, 0.6f, 0.8f);
+                m.Limb(P(a0), P(a1), 0.55f, 0.55f, S.Plaster, 6, k, 0.1f, false, 0.35f, 0.5f);
             }
             foreach (float x in new[] { -3.2f, 3.2f })
-                m.Limb(U(mid + V(x, 0.95), 9), U(mid + V(x, 0.95), 14.6), 0.6f, 0.55f, S.Tan, 6, 1, 0.1f, false, 0.5f, 0.75f);
+                m.Limb(U(mid + V(x, 0.95), 9), U(mid + V(x, 0.95), 14.6), 0.6f, 0.55f, S.Plaster, 6, 1, 0.1f, false, 0.28f, 0.45f);
             m.Quad(U(mid + V(-3.2, -0.6), 9), U(mid + V(3.2, -0.6), 9), U(mid + V(3.2, -0.6), 18), U(mid + V(-3.2, -0.6), 18), Way(V(0, 1)), S.Dark, 0.2f, 0.4f);
             for (int k = -3; k <= 3; k++)
                 m.Limb(U(mid + V(k * 0.85, 0.3), 10.5), U(mid + V(k * 0.85, 0.3), 18), 0.1f, 0.1f, S.Tar, 4, 0, 0, false, 0.8f, 0.9f);
@@ -150,13 +150,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int j = 0; j < 4; j++)
                 for (int k = 0; k < 7; k++)
                 {
-                    float a0 = Mathf.PI * k / 7f, a1 = Mathf.PI * (k + 0.96f) / 7f, r0 = 3.9f - 0.1f * j, r1 = 3.8f - 0.1f * j, ya = -2.2f + 0.85f * j, yb = ya + 0.81f, t = 0.45f + 0.3f * Hs(k, j, 9101);
+                    float a0 = Mathf.PI * k / 7f, a1 = Mathf.PI * (k + 0.96f) / 7f, r0 = 3.9f - 0.1f * j, r1 = 3.8f - 0.1f * j, ya = -2.2f + 0.85f * j, yb = ya + 0.81f, t = 0.22f + 0.26f * Hs(k, j, 9101);
                     Vector3 P(float a, float r, float yy) => new Vector3(-Mathf.Cos(a) * r, yy, Mathf.Sin(a) * r * 0.42f + 0.15f);
-                    gm.Quad(P(a0, r0, ya), P(a1, r0, ya), P(a1, r1, yb), P(a0, r1, yb), new Vector3(-Mathf.Cos(a0), 0, 1), S.Tan, t, t + 0.1f);
+                    gm.Quad(P(a0, r0, ya), P(a1, r0, ya), P(a1, r1, yb), P(a0, r1, yb), new Vector3(-Mathf.Cos(a0), 0, 1), S.Plaster, t, t + 0.1f);
                 }
-            gm.Box(new Vector3(0, 0.55f, -0.8f), new Vector3(7.4f, 1.3f, 3.4f), S.Tan, null, 0.5f);
+            gm.Box(new Vector3(0, 0.55f, -0.8f), new Vector3(7.4f, 1.3f, 3.4f), S.Plaster, null, 0.26f);
             foreach (float x in new[] { -1f, 1f })
-                gm.Box(new Vector3(x * 2.5f, 1.75f, 0.9f), new Vector3(2.4f, 1.2f, 1.1f), S.Tan, null, 0.6f).Box(new Vector3(x * 2.5f, 2.42f, 0.9f), new Vector3(2.6f, 0.2f, 1.3f), S.Tan, null, 0.75f);
+                gm.Box(new Vector3(x * 2.5f, 1.75f, 0.9f), new Vector3(2.4f, 1.2f, 1.1f), S.Plaster, null, 0.32f).Box(new Vector3(x * 2.5f, 2.42f, 0.9f), new Vector3(2.6f, 0.2f, 1.3f), S.Plaster, null, 0.42f);
             gm.Commit(Root, "bastion");
             _roadGun = Cannon(Root, Frame(_gunP - _gunD * 0.6f, GroundH(_gunP) + 1.2, _gunD).MultiplyPoint3x4(Vector3.zero), Along(_gunD), 1.05f);
             m.Commit(Root, "fort front");
@@ -173,14 +173,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (double s = Sm(8, 0.35); s < Sm(12, 0.62) - 0.5; s += 1.5)
             {
                 Vec2 a = Q(s, -9.2, 2.0), b = Q(s + 1.5, -9.2, 2.0), c = (a + b) * 0.5f;
+                if (RoadDist(c) < 8.9)
+                    continue;
                 double g = Lie(Q(s + 0.75, -7.0, 2.0));
                 int k = (int)(s * 2);
                 m.At = Matrix4x4.TRS(U(c, g), Along(b - a), Vector3.one);
                 float len = Vec2.Distance(a, b);
-                m.Box(new Vector3(0, -1.6f, 0), new Vector3(1.0f, 4.0f, len + 0.02f), S.Tan, null, 0.45f + 0.2f * Hs(k, 1, 9111));
-                m.Box(new Vector3(0, 0.5f, 0), new Vector3(0.86f, 0.5f, len * 0.96f), S.Tan, null, 0.5f + 0.25f * Hs(k, 2, 9111));
+                m.Box(new Vector3(0, -1.6f, 0), new Vector3(1.0f, 4.0f, len + 0.02f), S.Plaster, null, 0.22f + 0.2f * Hs(k, 1, 9111));
+                m.Box(new Vector3(0, 0.5f, 0), new Vector3(0.86f, 0.5f, len * 0.96f), S.Plaster, null, 0.26f + 0.2f * Hs(k, 2, 9111));
                 if (k / 3 % 2 == 0)
-                    m.Box(new Vector3(0, 1.0f, 0), new Vector3(0.86f, 0.6f, len + 0.02f), S.Tan, null, 0.6f + 0.2f * Hs(k, 3, 9111)).Box(new Vector3(0, 1.34f, 0), new Vector3(1.04f, 0.14f, len + 0.04f), S.Tan, null, 0.8f);
+                    m.Box(new Vector3(0, 1.0f, 0), new Vector3(0.86f, 0.6f, len + 0.02f), S.Plaster, null, 0.32f + 0.18f * Hs(k, 3, 9111)).Box(new Vector3(0, 1.34f, 0), new Vector3(1.04f, 0.14f, len + 0.04f), S.Plaster, null, 0.45f);
                 if (k % 24 == 0 && RoadDist(c) > 8.4)
                 {   // (an old gun between two teeth, looking out over the bay)
                     m.Limb(new Vector3(-1.1f, 1.35f, 0), new Vector3(0.6f, 1.2f, 0), 0.18f, 0.27f, S.Tar, 9, 0, 0, true, 0.75f, 0.9f);
@@ -207,10 +209,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         var p = Q(s, 10.9 + 3.0 * q + 0.5 * hs, 2.0);
                         m.Crag(U(p, GroundH(T.AtLap(s)) - 1.5), 1.75f + 0.3f * q, 1.6f, 6.0f + 4.8f * q + 3.0f * Hs(k, q + 2, 9121), 90f * hs, 9122 + k + q, q == 2 && k % 3 == 0 ? S.Rock : S.Tan, 7, 0.72f, 0.1f, 0.75f);
                     }
+                    foreach (float o in new[] { 20.5f, 25.5f, 31f })
+                    {   // (and on up the slope over it)
+                        var p = Q(s + 1.2 * hs, o, 4.0);
+                        m.Crag(L(p, -3.0), 2.6f, 2.3f, 6.5f + 4.5f * Hs(k, (int)o, 9123), 90f * hs + o, 9322 + k + (int)o, k % 3 == 0 ? S.Rock : S.Tan, 7, 0.68f, 0.2f, 0.8f);
+                    }
                     if (s > Sm(12, 0.62))
                         m.Crag(U(Q(s, -10.7 - 0.4 * hs, 2.0), GroundH(T.AtLap(s)) - 1.5), 1.6f, 1.6f, 6.0f + 2.5f * hs, 80f * hs, 9222 + k, S.Tan, 7, 0.65f, 0.1f, 0.75f);
                     if (k % 4 == 0)
-                        m.Blob(U(Q(s, 11.6, 2.0), GroundH(T.AtLap(s)) + 6.5 + 2.5 * hs), new Vector3(1.5f, 0.8f, 1.4f), S.Olive, k, 0.35f, 0f, 0.9f, null, 7, 4);
+                        m.Blob(U(Q(s, 13.6, 2.0), GroundH(T.AtLap(s)) + 5.2 + 1.5 * hs), new Vector3(1.9f, 1.7f, 1.8f), S.Olive, k, 0.35f, 0f, 0.9f, null, 7, 4);
                 }
                 m.Commit(Root, "cutting");
             }
@@ -294,7 +301,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 double s = sh.S0 + (sh.S1 - sh.S0) * i / n;
                 var d = Dir_(s);
                 float a = Mathf.PI * q / Nq, rough = Hs(i, q, 9301);
-                float lat = -Sq(Mathf.Cos(a), 0.55f) * (float)(sh.HalfW + 0.6 + 1.9 * rough), y = Mathf.Pow(Mathf.Sin(a), 0.62f) * (float)(sh.High + 0.8 + 3.0 * rough);
+                float lat = -Sq(Mathf.Cos(a), 0.55f) * (float)(sh.HalfW + 0.6 + 1.9 * rough), y = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(a)), 0.62f) * (float)(sh.High + 0.8 + 3.0 * rough);
                 var c = T.AtLap(s);
                 var p = c + new Vec2(-d.Y, d.X) * lat;
                 return U(p, (q == 0 || q == Nq ? -4.0 : GroundH(c)) + y);
@@ -304,7 +311,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 double s = sh.S0 + (sh.S1 - sh.S0) * i / n;
                 var d = Dir_(s);
                 float a = Mathf.PI * q / Nq, rough = Hs(i / 2, q, 9302), ends = Mathf.Min(1f, Mathf.Min(i, n - i) * 0.34f);
-                float lat = -Sq(Mathf.Cos(a), 0.75f) * (19.5f + 5.5f * ends + 4f * rough), y = Mathf.Pow(Mathf.Sin(a), 0.8f) * (28f + 5f * ends + 6f * rough);
+                float lat = -Sq(Mathf.Cos(a), 0.75f) * (19.5f + 5.5f * ends + 4f * rough), y = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(a)), 0.8f) * (28f + 5f * ends + 6f * rough);
                 var c = T.AtLap(s) + d * ((Hs(i, q, 9303) - 0.5f) * 1.6f);
                 return U(c + new Vec2(-d.Y, d.X) * lat, (q == 0 || q == Nq ? -4.5 : GroundH(T.AtLap(s))) + y);
             }
@@ -457,7 +464,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 a.Limb(U(p, y + 4.3), U(p, y + 4.5) + to * 1.0f, 0.07f, 0.06f, S.Bark, 5);
                 var at = U(p, y + 4.0) + to * 1.0f;
                 Lantern(a, lamp, at, 0.32f);
-                Light(W3(p + Vec2.Normalize(Q(s, 0.0) - p) * 1.3f, y + 3.9), Col(1.0, 0.66, 0.32), 26.0, 120.0);
+                Light(W3(p + Vec2.Normalize(Q(s, 0.0) - p) * 1.3f, y + 3.9), Col(1.0, 0.66, 0.32), 26.0, 85.0);
                 if (left)
                     _seaLamps.Add(new Vector4(at.x, at.y, at.z, 1f));
             }

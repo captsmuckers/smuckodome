@@ -439,6 +439,25 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 m.Box(new Vector3(x, 12.5f, -1.5f), new Vector3(1.3f, 5f, 1.3f), S.Rock, Quaternion.Euler(0, 0, x * 0.5f), 0.5f);
                 m.Limb(new Vector3(x, 15f, -1.5f), new Vector3(x, 15.9f, -1.5f), 0.25f, 0.2f, S.Russet, 8);
             }
+            // its back, over the bay: timbers and lit windows, a long balcony on brackets, a sail-loft crane
+            m.At = at * Matrix4x4.Rotate(Quaternion.Euler(0, 180, 0));
+            var back = m.At;
+            for (int k = 0; k <= 12; k++)
+            {
+                float x = Mathf.Lerp(-w + 0.15f, w - 0.15f, k / 12f);
+                m.Box(new Vector3(x, (F1 + F2) * 0.5f, dp + 0.03f), new Vector3(0.28f, F2 - F1, 0.2f), S.Tar, null, 0.55f);
+                if (k < 12 && k % 2 == 1)
+                    Pane(m, ch.Pane, back, new Vector3(x + w / 12f, 5.7f, dp + 0.08f), 1.35f, 1.8f, S.Tar);
+                if (k < 12 && k % 3 == 0)
+                    Pane(m, ch.Pane, back, new Vector3(x + w / 12f, 1.9f, dp - 0.42f), 1.1f, 1.5f, S.Tar);
+                m.Limb(new Vector3(x, F1 - 1.6f, dp - 0.4f), new Vector3(x, F1 - 0.1f, dp + 1.7f), 0.12f, 0.12f, S.Tar, 4);
+            }
+            m.Box(new Vector3(0, F1 + 0.1f, dp + 0.95f), new Vector3(w * 2f, 0.18f, 1.9f), S.Plank, null, 0.5f);
+            Rail(m, new Vector3(-w, F1 + 0.2f, dp + 1.8f), new Vector3(w, F1 + 0.2f, dp + 1.8f), 1.0f, S.Paint, 0.9f);
+            for (int k = 0; k < 7; k++)
+                foreach (int q in new[] { 0, 1, 2 })
+                    m.Box(new Vector3(-w + 2.2f + k * 3.7f + (q % 2) * 1.8f, 0.2f + 1.05f * q, dp - 0.36f), new Vector3(1.6f, 0.9f, 0.14f), S.Rock, null, 0.5f + 0.25f * Hs(k, q, 9973));
+            m.At = at;
             HangingSign(m, new Vector3(door - 2.6f, 6.3f, dp + 0.1f), Vector3.forward, Sign.Mug);
             foreach (float x in new[] { -11.5f, -4.5f, 4.5f, 11.5f })
                 m.Limb(new Vector3(x, 3.65f, zf + 0.2f), new Vector3(x, 3.65f, zf + 0.9f), 0.05f, 0.05f, S.Tar, 5);
@@ -477,7 +496,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 {
                     House(l);
                     if (l == _bucketHouse)
+                    {   // (its window stands open: dark inside, wide enough to lean out of)
+                        var bm = ChunkAt(l.C).M;
+                        bm.At = Frame(l.C, l.Y, l.Face);
+                        float z = (float)l.Deep * 0.5f - 0.24f;
+                        bm.Box(new Vector3(0, 3.75f, z), new Vector3(1.7f, 1.5f, 0.12f), S.Dark, null, 0.35f).Box(new Vector3(0, 2.95f, z + 0.15f), new Vector3(2.1f, 0.14f, 0.45f), S.Tar, null, 0.7f).Box(new Vector3(0, 4.55f, z + 0.1f), new Vector3(2.0f, 0.18f, 0.3f), S.Tar, null, 0.7f);
+                        foreach (float x in new[] { -1f, 1f })
+                            bm.Box(new Vector3(x * 0.92f, 3.75f, z + 0.1f), new Vector3(0.16f, 1.6f, 0.3f), S.Tar, null, 0.65f).Box(new Vector3(x * 1.32f, 3.75f, z + 0.3f), new Vector3(0.8f, 1.5f, 0.08f), S.Paint, Quaternion.Euler(0, x * -34f, 0), 0.6f);
+                        bm.At = Matrix4x4.identity;
                         continue;
+                    }
                     float side = Hs(l.Seed, 21, 9971) < 0.5f ? -1f : 1f;
                     var ch = ChunkAt(l.C);
                     var o = Way(l.Face);
@@ -517,6 +545,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 c.Lamp.Commit(Root, "town lamps", LampM, false);
             }
         }
+
+        /// <summary>No grandstand here: the warehouses stand where it would.</summary>
+        protected override void Stands() { }
 
         /// <summary>Where the parrots sit.</summary>
         readonly List<Vector3> _signs = new List<Vector3>();

@@ -58,6 +58,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (var h in T.Hazards)
                 if (h.Id == "tentacle")
                     d = Math.Min(d, Vec2.Distance(p, ArmRoot(h)) - 1.0);
+            // (the other arms' roots)
+            var (sa, sd, sl) = Hull(false);
+            foreach (var q in new[] { sa + sd * (sl + 1f) + new Vec2(-sd.Y, sd.X) * 13f, HarbourTrack.Kraken + V(-17, 3), HarbourTrack.Kraken + V(15, 5) })
+                d = Math.Min(d, Vec2.Distance(p, q) - 1.3);
             return Math.Max(0.0, d);
         }
 
@@ -202,7 +206,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             const int NU = 1024, NV = 320;
             var px = new Color[NU * NV];
             float sunA = Mathf.Atan2(SunTo.Y, SunTo.X), stormA = Mathf.Atan2(StormTo.Y, StormTo.X), sunE = Mathf.Atan(SunUp);
-            var haze = new Color(0.86f, 0.64f, 0.48f);
+            var haze = new Color(0.8f, 0.7f, 0.62f);
             for (int j = 0; j < NV; j++)
             {
                 float up = Mathf.Lerp(-0.1f, 1f, Mathf.Pow((float)j / (NV - 1), 1.7f)), e = Mathf.Asin(up);
@@ -215,7 +219,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float hi = Mathf.Clamp01(up);
                     var c = Color.Lerp(new Color(0.92f, 0.7f, 0.5f), new Color(0.42f, 0.66f, 0.78f), Mathf.SmoothStep(0f, 1f, hi / 0.3f));
                     c = Color.Lerp(c, new Color(0.13f, 0.36f, 0.66f), Mathf.SmoothStep(0f, 1f, (hi - 0.18f) / 0.65f));
-                    c = Color.Lerp(c, new Color(1f, 0.8f, 0.48f), sun * 0.85f);
+                    c = Color.Lerp(c, new Color(1f, 0.77f, 0.56f), sun * 0.92f);
                     // fair clouds, in long flat flocks
                     if (up > 0.01f)
                     {
@@ -224,7 +228,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         float cover = Mathf.SmoothStep(0f, 1f, (f - 0.5f) / 0.1f) * Mathf.Clamp01(up / 0.05f), lit = Mathf.Clamp01(0.5f + (f - g) * 5.5f);
                         lit = lit < 0.38f ? 0.12f : lit < 0.62f ? 0.55f : 1f;   // (three flat tones, like paint)
                         var cl = Color.Lerp(new Color(0.56f, 0.48f, 0.56f), new Color(1f, 0.88f, 0.7f), lit);
-                        c = Color.Lerp(c, Color.Lerp(cl, new Color(1f, 0.84f, 0.56f), sun * 0.7f), cover * 0.92f);
+                        c = Color.Lerp(c, Color.Lerp(cl, new Color(1f, 0.86f, 0.66f), sun * 0.7f), cover * 0.92f);
                     }
                     // the storm: a wall of heaped cloud, gilt where the sun gets at its edge, rain hanging under it
                     float da = Mathf.DeltaAngle(az * 57.3f, stormA * 57.3f) / 57.3f, lump = Fbm(az * 5f + 40f, e * 7f + 3f, 9811, 5);
@@ -233,7 +237,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     {
                         float bulge = Fbm(az * 9f + 20f, e * 14f, 9813, 4), side = Fbm((az + 0.05f * Mathf.Sign(ds)) * 9f + 20f, (e + 0.03f) * 14f, 9813, 4), li = 0.5f + (bulge - side) * 4f;
                         li = li < 0.35f ? 0f : li < 0.6f ? 0.45f : 1f;
-                        var st = Color.Lerp(new Color(0.15f, 0.17f, 0.25f), new Color(0.36f, 0.37f, 0.47f), li);
+                        var st = Color.Lerp(new Color(0.23f, 0.26f, 0.36f), new Color(0.46f, 0.48f, 0.58f), li);
                         st = Color.Lerp(st, new Color(0.96f, 0.7f, 0.46f), Mathf.Clamp01(1.15f - into * 0.42f) * (0.35f + 0.65f * li) * Mathf.Clamp01(1f - Mathf.Abs(da) * 0.18f));
                         c = Color.Lerp(c, st, Mathf.Clamp01(into * 2.4f) * Mathf.Clamp01(top * 6f));
                     }
@@ -247,10 +251,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     px[j * NU + i] = c;
                 }
             }
-            var m = new Material(Mats.Unlit(new Color(1.12f, 1.1f, 1.08f))) { name = "cove_sky", renderQueue = 1000 };
+            var m = Painted("cove_sky", new Color(1.06f, 1.06f, 1.06f));
             m.SetTexture("_BaseMap", Picture_("cove_sky", NU, NV, px, true));
-            m.SetFloat("_ZWrite", 0f);
-            m.SetFloat("_Cull", 0f);
+            m.SetVector("_SunDir", Way(SunTo) + Vector3.up * SunUp);
             var v = new List<Vector3>();
             var uv = new List<Vector2>();
             var t = new List<int>();
@@ -273,15 +276,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             mesh.SetTriangles(t, 0);
             mesh.RecalculateNormals();
             _sky = RockMesh.Put(Root, "sky", mesh, m, false)!.transform;
-            // the sun itself, and the storm's lightning
-            var at = (Way(SunTo) + Vector3.up * SunUp).normalized;
-            var disc = Mats.Unlit(new Color(3.2f, 2.4f, 1.3f), "cove_sun", true);
-            disc.renderQueue = 1001;
-            disc.SetFloat("_ZWrite", 0f);
-            var sd = RockMesh.Put(_sky, "sun", RockMesh.Ring(0f), disc, false)!.transform;
-            sd.localPosition = at * 58f;
-            sd.localRotation = Quaternion.FromToRotation(Vector3.up, -at);
-            sd.localScale = Vector3.one * 2.3f;
+            // the storm's lightning
             var bolt = new RockMesh();
             Vector3 P(float a, float e) => U(V(Math.Cos(a), Math.Sin(a)) * (Mathf.Cos(e) * 57f), Mathf.Sin(e) * 57f);
             void Zig(float a, float e, float to, float w, int seed)
@@ -296,11 +291,20 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
             }
             Zig(stormA - 0.12f, 0.27f, 0.0f, 0.004f, 9821);
-            var flash = Mats.Unlit(new Color(3f, 3.2f, 4.2f), "cove_bolt", true);
-            flash.renderQueue = 1002;
-            flash.SetFloat("_ZWrite", 0f);
+            var flash = Painted("cove_bolt", new Color(3f, 3.2f, 4.2f));
+            flash.renderQueue += 1;
             _bolt = bolt.Commit(_sky, "lightning", flash, false)?.GetComponent<Renderer>();
             Shown(_bolt, false);
+        }
+
+        /// <summary>Drawn on the sky (PaintedSky.shader); without it, nothing over the game's own.</summary>
+        static Material Painted(string name, Color c)
+        {
+            var src = Resources.Load<Material>(Mats.Dir + "PaintedSky");
+            var m = src != null ? new Material(src) : Mats.Unlit(c, null, true);
+            m.name = name;
+            m.SetColor("_Color", c);
+            return m;
         }
 
         // ------------------------------------------------------------------ the light

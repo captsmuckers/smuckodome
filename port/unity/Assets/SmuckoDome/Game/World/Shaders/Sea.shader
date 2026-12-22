@@ -9,7 +9,8 @@ Shader "SmuckoDome/Sea"
         _Deep ("Deep", Color) = (0.02, 0.13, 0.2, 1)
         _Mid ("Body", Color) = (0.03, 0.3, 0.34, 1)
         _Shoal ("Shallows", Color) = (0.16, 0.6, 0.52, 1)
-        _Sky ("The sky in it", Color) = (0.95, 0.62, 0.36, 1)
+        _Sky ("The sky in it", Color) = (0.42, 0.6, 0.68, 1)
+        _SkySun ("The sky in it, toward the sun", Color) = (1.0, 0.74, 0.44, 1)
         _Foam ("Foam", Color) = (1, 0.95, 0.86, 1)
         _Sun ("The sun's glitter", Color) = (2.4, 1.5, 0.7, 1)
         _SunDir ("Toward the sun", Vector) = (0, 0.4, 1, 0)
@@ -36,7 +37,7 @@ Shader "SmuckoDome/Sea"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _Deep, _Mid, _Shoal, _Sky, _Foam, _Sun, _SunDir, _Flash, _FlashAt, _LampC;
+                float4 _Deep, _Mid, _Shoal, _Sky, _SkySun, _Foam, _Sun, _SunDir, _Flash, _FlashAt, _LampC;
                 float _High;
             CBUFFER_END
             float4 _SeaLamps[8];   // (xyz: a lamp; w: how bright)
@@ -119,7 +120,8 @@ Shader "SmuckoDome/Sea"
                 col *= 0.86 + 0.28 * smoothstep(0.62, 0.68, r0);
                 // the sky on it, more the flatter you look
                 float fres = pow(1.0 - saturate(dot(n, v)), 4.0);
-                col = lerp(col, _Sky.rgb, saturate(fres * 0.85));
+                float sunward = pow(saturate(dot(normalize(-v.xz + 0.0001), normalize(_SunDir.xz))), 3.0);
+                col = lerp(col, lerp(_Sky.rgb, _SkySun.rgb, sunward), saturate(fres * 0.62));
                 // the sun: a road of hard-edged sparks
                 float3 L = normalize(_SunDir.xyz);
                 float s = saturate(dot(reflect(-v, n), L));
@@ -129,7 +131,7 @@ Shader "SmuckoDome/Sea"
                 #else
                     float shade = 1.0;
                 #endif
-                float glit = smoothstep(0.955, 0.975, s + 0.03 * (r0 - 0.75)) + 0.35 * smoothstep(0.86, 0.95, s);
+                float glit = smoothstep(0.984, 0.991, s + 0.014 * (r0 - 0.75)) * 0.75 + 0.13 * smoothstep(0.9, 0.98, s);
                 col = col * lerp(0.62, 1.0, shade) + _Sun.rgb * glit * shade * (1.0 - i.c.b) * 0.8;
                 // foam: laps in lines round whatever stands in it, lace behind them, caps on the open sea
                 float edge = i.c.r + 0.1 * (ns(p * 0.8 + t * 0.3) - 0.5);

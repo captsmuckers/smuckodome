@@ -25,15 +25,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
         protected override void Define()
         {
             Look["top"] = Col(0.2, 0.42, 0.66);
-            Look["horizon"] = Col(0.86, 0.64, 0.46);
-            Look["haze"] = Col(0.86, 0.64, 0.46);
+            Look["horizon"] = Col(0.8, 0.7, 0.62);
+            Look["haze"] = Col(0.8, 0.7, 0.62);
             Look["ground"] = Col(0.4, 0.34, 0.26);
             Look["clouds"] = 0.3;
             Look["ambient"] = 1.5;
             Look["sun"] = 2.1;
-            Look["sun_color"] = Col(1.0, 0.8, 0.54);
+            Look["sun_color"] = Col(1.0, 0.86, 0.66);
             Look["sun_rot"] = new List<object?> { -31.0, -64.0, 0.0 };
-            Look["fog"] = Col(0.8, 0.62, 0.5);
+            Look["fog"] = Col(0.76, 0.69, 0.64);
             Look["fog_begin"] = 90.0;
             Look["fog_end"] = 1150.0;
             Look["exposure"] = 1.05;
@@ -53,6 +53,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Country();
             Road();
             Paving();
+            Verges_();
             Sea();
             Town();
             Cliffs();
@@ -169,7 +170,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         y = GdMath.Lerp(y, Math.Min(y, foot), k);
                     }
                     // west of the gallows road, and behind the cave: a cliff over it
-                    double west = Soft(-134.5, -141.0, p.X) * (1.0 - Soft(-52, -24, p.Y)) * Soft(-186, -158, p.Y);
+                    var cave_ = Shell("cave");
+                    double over = LapNear(p);   // (not into the cave itself)
+                    double west = (over > cave_.S0 - 4.0 && over < cave_.S1 + 4.0 ? Soft(18.0, 21.0, d) : 1.0) * Soft(-134.5, -141.0, p.X) * (1.0 - Soft(-52, -24, p.Y)) * Soft(-186, -158, p.Y);
                     y += west * free * (11.0 + 9.0 * n2 + 4.0 * (n - 0.5));
                     // behind the fort, and up the hill behind the town
                     y += Soft(-190, -201, p.Y) * (7.0 + 9.0 * n2);
@@ -259,9 +262,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 double road = RoadDist(p) - W * 0.5;
                 c = Color.Lerp(new Color(0.55f, 0.43f, 0.3f) * (0.85f + 0.25f * n3), c, beach ? 1f : Soft(0.5, 5.0, road + 2.4 * (n3 - 0.5)));
             }
-            c = Color.Lerp(c, new Color(0.56f, 0.47f, 0.4f) * (0.75f + 0.45f * n3), Soft(0.5, 0.95, steep));
+            c = Color.Lerp(c, new Color(0.56f, 0.47f, 0.4f) * (0.75f + 0.45f * n3), Soft(0.7, 1.25, steep));
             c = Color.Lerp(c, new Color(0.55f, 0.43f, 0.28f), Soft(0.15, -0.6, y + 0.3 * (n3 - 0.5)));   // (wet sand)
             c = Color.Lerp(c, new Color(0.1f, 0.24f, 0.22f), Soft(-0.7, -2.2, y));
+            if (p.X < -108 && p.Y > -84 && p.Y < -28)
+            {   // (the cave's floor: wet, dark, trodden)
+                var sh = Shell("cave");
+                double s = LapNear(p);
+                if (s > sh.S0 - 3.0 && s < sh.S1 + 3.0)
+                    c = Color.Lerp(c, new Color(0.24f, 0.19f, 0.16f) * (0.8f + 0.5f * n3), Soft(-3.0, 3.0, Math.Min(s - sh.S0, sh.S1 - s)) * (1f - Soft(17, 20, RoadDist(p))));
+            }
             c.a = 1f;
             return c;
         }
@@ -269,7 +279,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         Color FarTint(Vec2 p, double y, float steep)
         {
             float n = Noise(p, 34f, 9624), n2 = Noise(p, 13f, 9625);
-            var c = Color.Lerp(new Color(0.2f, 0.33f, 0.13f), new Color(0.46f, 0.5f, 0.2f), n) * (0.8f + 0.4f * n2);
+            var c = Color.Lerp(new Color(0.11f, 0.22f, 0.09f), new Color(0.27f, 0.36f, 0.13f), n) * (0.8f + 0.4f * n2);
             c = Color.Lerp(c, new Color(0.5f, 0.42f, 0.36f) * (0.8f + 0.4f * n2), Soft(0.75, 1.2, steep));
             c = Color.Lerp(new Color(0.9f, 0.76f, 0.5f), c, Soft(1.0, 4.0, y + 2.0 * (n2 - 0.5)));
             c.a = 1f;
@@ -416,9 +426,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             // the jungle: round crowns by the thousand, palms standing out of them
             var tpl = new[]
             {
-                new WildMesh().Blob(new Vector3(0, 4.5f, 0), new Vector3(5f, 5f, 5f), S.Fir, 1, 0.32f, 0f, 0.95f, null, 7, 4),
-                new WildMesh().Blob(new Vector3(0, 4f, 0), new Vector3(5.4f, 4.2f, 5.4f), S.Olive, 2, 0.32f, 0f, 0.8f, null, 7, 4),
-                new WildMesh().Blob(new Vector3(0, 5f, 0), new Vector3(4.2f, 5.6f, 4.2f), S.Pine, 3, 0.32f, 0.1f, 1f, null, 7, 4),
+                new WildMesh().Blob(new Vector3(0, 4.5f, 0), new Vector3(5f, 5f, 5f), S.Fir, 1, 0.32f, 0.18f, 0.95f, null, 7, 4),
+                new WildMesh().Blob(new Vector3(0, 4f, 0), new Vector3(5.4f, 4.2f, 5.4f), S.Olive, 2, 0.32f, 0.16f, 0.8f, null, 7, 4),
+                new WildMesh().Blob(new Vector3(0, 5f, 0), new Vector3(4.2f, 5.6f, 4.2f), S.Pine, 3, 0.32f, 0.25f, 1f, null, 7, 4),
                 Palm(4, 13f, 5),
             };
             var far = new Dictionary<(int, int), WildMesh>();
@@ -430,9 +440,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float a = Noise(p, 38f, 9651);
                 m.Add(tpl[Hs(k, 6, 9652) < 0.13f ? 3 : a < 0.4f ? 0 : a < 0.62f ? 1 : 2], Matrix4x4.TRS(U(p, y - 0.8), Quaternion.Euler(0, k * 47f, 0), Vector3.one * size));
             }
-            for (int k = 0; k < 9000; k++)
+            for (int k = 0; k < 15000; k++)
             {
-                double ang = k * 2.39996, rr = 110.0 + 420.0 * Math.Sqrt((k + 0.5) / 9000.0);
+                double ang = k * 2.39996, rr = 105.0 + 390.0 * Math.Sqrt((k + 0.5) / 15000.0);
                 var p = V(-66 + Math.Cos(ang) * rr + 9.0 * (Hs(k, 1, 9653) - 0.5), -50 + Math.Sin(ang) * rr + 9.0 * (Hs(k, 2, 9653) - 0.5));
                 if (Inside(p, 2.0))
                     continue;
@@ -445,7 +455,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {   // and inside the map, up its slopes
                 var p = Org + V(Hs(k, 1, 9655) * (NX - 1) * Cell, Hs(k, 2, 9655) * 300.0);
                 double y = Lie(p), d = RoadDist(p);
-                bool hill = p.X < -142 && p.Y < -44 || p.Y < -176 || p.X > -36 && p.Y < -122 || p.X < -168 && p.Y < 80;
+                bool hill = p.X < -139 && p.Y < -44 || p.Y < -176 || p.X > -36 && p.Y < -122 || p.X < -168 && p.Y < 80;
                 if (!hill || d < 17.0 || y < 2.5 || Taken(p, 4.0) || HarbourTrack.FortYard.Grow(6f).HasPoint(p))
                     continue;
                 Tree(p, y, k + 20000, 0.55f + 0.4f * Hs(k, 5, 9655));
@@ -615,7 +625,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 for (float s = 0.5f; s < len - 0.4f; s += 1.05f)
                 {
                     var bed = BedAt(T.Cum[i] + s);
-                    if (bed != Bed.Cobble && bed != Bed.Flag && bed != Bed.Slab)
+                    if (bed != Bed.Cobble && bed != Bed.Slab)
                         continue;
                     foreach (float side in new[] { -1f, 1f })
                     {
@@ -623,7 +633,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         if (RoadDist(p) < W * 0.5 + 0.12 || ShortcutDist(p) < 3.0)
                             continue;
                         kerb.At = Matrix4x4.TRS(L(p, 0.05), Along(d), Vector3.one);
-                        kerb.Box(Vector3.zero, new Vector3(0.36f, 0.12f, 0.98f), S.Rock, null, 0.5f + 0.35f * Hs((int)(s * 3), i, 9683));
+                        kerb.Box(Vector3.zero, new Vector3(0.36f, 0.09f, 1.04f), S.Rock, null, 0.62f + 0.3f * Hs((int)(s * 3), i, 9683));
                     }
                 }
             }
@@ -652,7 +662,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         m.Quad(L(Q(s, x0, 4.0), 0.07), L(Q(s, x1, 4.0), 0.07), L(Q(s + Wide - 0.05, x1, 4.0), 0.07), L(Q(s + Wide - 0.05, x0, 4.0), 0.07), Vector3.up, strip, t, t + 0.1f, x0, x1);
                     }
                 }
-                m.Quad(L(Q(s + Wide - 0.05, a, 4.0), 0.055), L(Q(s + Wide - 0.05, b, 4.0), 0.055), L(Q(s + Wide, b, 4.0), 0.055), L(Q(s + Wide, a, 4.0), 0.055), Vector3.up, S.Tar, 0.1f, 0.1f);
+                for (int j = 0; j < 10; j++)
+                {
+                    double x0 = GdMath.Lerp(a, b, j / 10.0), x1 = GdMath.Lerp(a, b, (j + 1) / 10.0);
+                    m.Quad(L(Q(s - 0.02, x0, 4.0), 0.06), L(Q(s - 0.02, x1, 4.0), 0.06), L(Q(s + Wide, x1, 4.0), 0.06), L(Q(s + Wide, x0, 4.0), 0.06), Vector3.up, S.Tar, 0.05f, 0.05f);
+                }
                 if (++parts == 40)   // (pieces: eight lamps each)
                 {
                     m.Commit(Root, "boards", false);
@@ -674,6 +688,32 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         /// <summary>Is p on the harbour's paving: the quay, the market, the foot of the street?</summary>
         bool Paved(Vec2 p) => p.X > -10.2 && p.X < 27 && p.Y > -78 && p.Y < 108 && p.Y < 100 + 0.4 * p.X || p.X > -20 && p.X <= -10.2 && p.Y > -78 && p.Y < -64;
+
+        /// <summary>The stone either side of the road where it's a street, the fort's or the causeway: out to the walls.</summary>
+        void Verges_()
+        {
+            var sheets = new Dictionary<(Bed, int), RockMesh>();
+            for (double s = Sm(1, 0.6); s < Sm(23, 0.9); s += 1.5)
+            {
+                var bed = BedAt(s);
+                if (bed != Bed.Cobble && bed != Bed.Flag && bed != Bed.Slab)
+                    continue;
+                var key = (bed, (int)(s / 45.0));
+                if (!sheets.TryGetValue(key, out var m))
+                    sheets[key] = m = new RockMesh();
+                foreach (double side in new[] { -1.0, 1.0 })
+                    for (int q = 0; q < 4; q++)
+                    {
+                        double l0 = 5.3 + 1.2 * q, l1 = l0 + 1.2;
+                        Vec2 a = Q(s, side * l0, 2.5), b = Q(s + 1.5, side * l0, 2.5), c = Q(s + 1.5, side * l1, 2.5), d = Q(s, side * l1, 2.5), mid = (a + c) * 0.5f;
+                        if (Paved(mid) || RoadDist(mid) < 5.1 || ShortcutDist(mid) < 3.0 || Lie(mid) < -0.3 || Vec2.Distance(a, b) < 0.15f || Vec2.Dot(b - a, Going(s, 2.5)) < 0f)
+                            continue;
+                        m.Quad(L(a, 0.036), L(b, 0.036), L(c, 0.036), L(d, 0.036), Vector3.up, 6f);
+                    }
+            }
+            foreach (var kv in sheets)
+                kv.Value.Commit(Root, "verge", kv.Key.Item1 == Bed.Slab ? _slab : _flag, false);
+        }
 
         void Paving()
         {

@@ -292,6 +292,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 for (int q = 0; q < 16; q++)
                 {
                     float x0 = -SideIn - 0.1f + q * (2f * SideIn + 0.2f) / 16f, x1 = x0 + (2f * SideIn + 0.2f) / 16f - 0.035f, z0 = k * 3.6f + (q % 3) * 1.2f, t = 0.45f + 0.35f * Hs(k, q, 9912);
+                    if (q % 4 == 0)   // (coarser boards under the guns, out to her sides)
+                        foreach (float s in new[] { -1f, 1f })
+                        {
+                            float a0 = SideIn + 0.1f + q * 0.21f, a1 = a0 + 0.8f, hh = Beam(z0 / sh.Len, sh.Full, sh.Gate) * 0.96f;
+                            if (a0 < hh)
+                                deck.Quad(new Vector3(s * a0, 0.03f, z0), new Vector3(s * Mathf.Min(a1, hh), 0.03f, z0), new Vector3(s * Mathf.Min(a1, hh), 0.03f, z0 + 3.56f), new Vector3(s * a0, 0.03f, z0 + 3.56f), Vector3.up, S.Plank, t - 0.15f, t - 0.05f);
+                        }
                     deck.Quad(On(x0, z0, 0.07f), On(x1, z0, 0.07f), On(x1, z0 + 3.56f, 0.07f), On(x0, z0 + 3.56f, 0.07f), Vector3.up, S.Plank, t, t + 0.1f);
                 }
             for (int k = 0; k < 20; k++)
@@ -322,7 +329,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 {
                     float f0 = k / 6f, f1 = (k + 1f) / 6f;
                     Vector3 B(float f) => Vector3.right * (1.6f * Mathf.Sin(f * Mathf.PI));
-                    cloth.Quad(Vector3.Lerp(p0, p1, f0), Vector3.Lerp(p2, p1, f0) + B(f0), Vector3.Lerp(p2, p1, f1) + B(f1), Vector3.Lerp(p0, p1, f1), new Vector3(1, 0.2f, 0), S.Sail, 0.35f + 0.08f * k, 0.43f + 0.08f * k);
+                    cloth.Quad(Vector3.Lerp(p0, p1, f0), Vector3.Lerp(p2, p1, f0) + B(f0), Vector3.Lerp(p2, p1, f1) + B(f1), Vector3.Lerp(p0, p1, f1), new Vector3(1, 0.2f, 0), S.Sail, 0.55f + 0.03f * k, 0.58f + 0.03f * k);
                 }
             }
             var head = new ToyMesh { At = Matrix4x4.TRS(new Vector3(0, 8.4f, L + 4.3f), Quaternion.Euler(28f, 0, 0), Vector3.one * 2.3f) };

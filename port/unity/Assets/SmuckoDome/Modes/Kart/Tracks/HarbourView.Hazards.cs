@@ -50,8 +50,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _smokeM = SoftPuff.Mat(new Color(0.93f, 0.88f, 0.82f, 0.82f), "cove_smoke");
             _dustM = SoftPuff.Mat(new Color(0.86f, 0.7f, 0.5f, 0.8f), "cove_dust");
             _dropM = SoftPuff.Mat(new Color(0.9f, 0.97f, 0.98f, 0.9f), "cove_drop", true);
-            _fireM = SoftPuff.Mat(new Color(3.4f, 1.35f, 0.25f, 0.95f), "cove_fire", true);
-            Material slime = Plain("cove_slops", new Color(0.34f, 0.36f, 0.1f), 0.85f), wet = Plain("cove_wet", new Color(0.2f, 0.46f, 0.46f), 0.9f), scorch = Plain("cove_scorch", new Color(0.05f, 0.04f, 0.04f), 0.1f), ember = Mats.Glowing(new Color(0.3f, 0.08f, 0.02f), new Color(2.6f, 0.75f, 0.1f), "cove_ember");
+            _fireM = SoftPuff.Mat(new Color(2.0f, 0.78f, 0.13f, 0.9f), "cove_fire", true);
+            Material slime = Plain("cove_slops", new Color(0.4f, 0.46f, 0.08f), 0.5f), wet = Plain("cove_wet", new Color(0.2f, 0.46f, 0.46f), 0.9f), scorch = Plain("cove_scorch", new Color(0.05f, 0.04f, 0.04f), 0.1f), ember = Mats.Glowing(new Color(0.3f, 0.08f, 0.02f), new Color(2.6f, 0.75f, 0.1f), "cove_ember");
             Mesh ring = RockMesh.Ring(0.88f);
             _loose = T.Hazards.Find(h => h.Id == "loose_cannon");
             foreach (var h in T.Hazards)
@@ -110,14 +110,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         m.Commit(o.Body, "keg");
                         o.Pool = Blot(Root, scorch, 13);
                         Pool(o, 22, _smokeM);
-                        Flames(o, 24);
+                        Flames(o, 40);
                         break;
                     }
                     case "dock_wave":
                         o.Part = Node("wave");
                         Wave(o.Part, h);
                         o.Pool = Sheet(o, wet);
-                        Drops(o, 20, _dropM);
+                        Drops(o, 34, _dropM);
                         break;
                     case "loose_cannon":
                         CannonMesh(C.Wine, 1.3f).Put(o.Body, "loose cannon");
@@ -131,7 +131,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         m.Commit(o.Body, "lamp");
                         l.Commit(o.Body, "flame", LampM, false);
                         o.Pool = Blot(Root, ember, 17);
-                        Flames(o, 26);
+                        Flames(o, 38);
                         break;
                     }
                     case "tentacle":
@@ -157,7 +157,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         o.Part = RockMesh.Put(o.Body, "shot", RockMesh.Ball(3, 0.06f, true, 12, 8), Plain("cove_iron", new Color(0.07f, 0.07f, 0.09f), 0.6f, 0.4f), true)!.transform;
                         o.Pool = Blot(Root, ember, 23 + o.N);
                         Pool(o, 14, _smokeM);
-                        Flames(o, 18);
+                        Flames(o, 30);
                         break;
                 }
                 _acts.Add(o);
@@ -378,15 +378,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
             const int N = 14, Q_ = 9;
             Vector3 P(int i, int q)
             {
-                float f = (float)i / N, u = f * 2f - 1f, a = Mathf.Lerp(-0.15f, 3.9f, (float)q / Q_), end = Mathf.Sqrt(Mathf.Max(0f, 1f - u * u * u * u)), wob = 0.86f + 0.2f * Hs(i, 1, 9921);
-                // (up its back, over, and down again in front)
-                return new Vector3(u * (float)h.HalfL * 1.04f, Mathf.Sin(Mathf.Min(a, 2.5f) * 0.9f) * 1.35f * end * wob - (a > 2.5f ? (a - 2.5f) * 0.45f * end : 0f), (-1.7f * Mathf.Cos(Mathf.Min(a, 2.6f) * 0.95f) - (a > 2.6f ? (a - 2.6f) * 0.5f : 0f)) * (0.5f + 0.5f * end));
+                float f = (float)i / N, u = f * 2f - 1f, end = Mathf.Sqrt(Mathf.Max(0f, 1f - Mathf.Pow(u, 6f))), wob = 0.86f + 0.2f * Hs(i, 1, 9921);
+                // (a long back rising out of the water behind it, a lip thrown forward over a hollow face)
+                float[] zs = { -4.6f, -3.2f, -2.0f, -1.0f, -0.2f, 0.6f, 1.15f, 1.35f, 1.0f, 0.35f }, ys = { -0.6f, 0.15f, 0.8f, 1.35f, 1.7f, 1.8f, 1.6f, 1.2f, 1.1f, 0.0f };
+                return new Vector3(u * (float)h.HalfL * 1.06f, ys[q] * end * wob, zs[q] * (0.7f + 0.3f * end));
             }
             for (int i = 0; i < N; i++)
                 for (int q = 0; q < Q_; q++)
                     (q >= 5 ? foam : body).Quad(P(i, q), P(i + 1, q), P(i + 1, q + 1), P(i, q + 1), P(i, q) + Vector3.up - new Vector3(P(i, q).x, 0, 0));
-            for (int k = 0; k < 26; k++)
-                foam.Blob(P((int)(Hs(k, 2, 9921) * N), 6) + new Vector3(0.4f * (Hs(k, 3, 9921) - 0.5f), 0.12f * Hs(k, 4, 9921), 0.25f * Hs(k, 5, 9921)), 0.12f + 0.16f * Hs(k, 6, 9921));
+            for (int k = 0; k < 44; k++)
+                foam.Blob(P((int)(Hs(k, 2, 9921) * N), 5 + k % 3) + new Vector3(0.4f * (Hs(k, 3, 9921) - 0.5f), 0.12f * Hs(k, 4, 9921), 0.25f * Hs(k, 5, 9921)), 0.12f + 0.16f * Hs(k, 6, 9921));
             var teal = Plain("cove_wave", new Color(0.12f, 0.5f, 0.5f), 0.85f);
             teal.SetFloat("_Cull", 0f);
             var white = Plain("cove_foam", new Color(0.93f, 0.95f, 0.92f), 0.2f);
@@ -537,7 +538,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (_blast2 != null)
             {
                 _blast2.transform.localPosition = where;
-                _blast2.intensity = 320f * bright;
+                _blast2.intensity = 260f * bright;
             }
         }
 
@@ -562,7 +563,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (_blast != null)
             {
                 _blast.transform.localPosition = _boomAt;
-                _blast.intensity = 420f * _boom;
+                _blast.intensity = 130f * _boom;
             }
             LightFrame(now, t);
             Sounds(_t0, t);
@@ -591,7 +592,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float u = Hs(k, 1, 9941) + now * (1.5f + 0.8f * Hs(k, 2, 9941)), a = Mathf.Repeat(u, 1f), w = k * 2.4f, d = r * 0.9f * Mathf.Sqrt((k + 0.5f) / o.Fire.Count);
                 float hh = high * (1.15f - 0.5f * d / Mathf.Max(0.1f, r)) * f;
                 q.transform.localPosition = p + new Vector3(Mathf.Cos(w) * d, 0.1f + hh * (0.25f + 0.75f * a), Mathf.Sin(w) * d);
-                SoftPuff.Lay(q.transform, Vector3.up + Root.right * (0.3f * Mathf.Sin(now * 9f + k)), 0.42f * (1.1f - a) * Mathf.Max(0.4f, f) * Mathf.Min(1.3f, r * 0.6f), hh * 0.55f);
+                SoftPuff.Lay(q.transform, Vector3.up + Root.right * (0.3f * Mathf.Sin(now * 9f + k)), 0.33f * (1.1f - a) * Mathf.Max(0.4f, f) * Mathf.Min(1.3f, r * 0.6f), hh * 0.55f);
                 SoftPuff.Fade(q, _mpb, 1.4f * (1f - a));
             }
         }
@@ -808,9 +809,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     Shown(o.Pool, any);
                     var face = Along(-outw);
                     float reach = warn ? f : 1f;
-                    o.Part!.localPosition = U(Vec2.Lerp(edge + outw * 4.4f, far + outw * 1.0f, reach * reach), warn ? Mathf.Lerp((float)SeaY, ground, Mathf.Clamp01(f * 1.6f)) : ground);
+                    o.Part!.localPosition = U(Vec2.Lerp(edge + outw * 7.5f, edge + outw * 2.2f, reach) - outw * (3.4f * dn), Mathf.Lerp((float)SeaY - 0.3f, ground - 0.1f, reach));
                     o.Part.localRotation = face;
-                    o.Part.localScale = new Vector3(1f, (warn ? Mathf.Sin(Mathf.Clamp01(f * 1.3f) * Mathf.PI * 0.5f) * 1.25f : 1.25f * (1f - dn)), 1f);
+                    o.Part.localScale = new Vector3(1f, (warn ? 0.25f + 1.2f * f : 1.45f * (1f - dn * dn)), 1f);
                     b.localPosition = U(edge, ground + 0.12);
                     b.localRotation = face;
                     o.Pool!.transform.localScale = new Vector3((float)h.HalfL * 2f, 1f, (float)h.HalfW * 2f * (warn ? Mathf.Clamp01(f * f * 1.4f - 0.4f) : f));
@@ -824,7 +825,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             continue;
                         var v = Way(-outw) * (1f + 3f * Hs(k, 1, 9964)) + Vector3.up * (4.5f + 3f * Hs(k, 2, 9964)) + Way(o.Along) * (4f * (Hs(k, 3, 9964) - 0.5f));
                         r.transform.localPosition = U(edge, ground + 0.4) + Way(o.Along) * ((Hs(k, 4, 9964) - 0.5f) * 5.6f) + v * a + Vector3.down * (6f * a * a);
-                        SoftPuff.Lay(r.transform, Root.TransformDirection(v + Vector3.down * (12f * a)), 0.16f, 0.42f);
+                        SoftPuff.Lay(r.transform, Root.TransformDirection(v + Vector3.down * (12f * a)), 0.24f, 0.6f);
                         SoftPuff.Fade(r, _mpb, 1.2f - a);
                     }
                     break;
@@ -991,16 +992,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
             // upstairs: leans out, looks both ways, tips it
             var l = _bucketHouse!;
             var f = l.Face;
-            var win = U(l.C + f * (float)(l.Deep * 0.5 - 0.15), l.Y + 4.3);
+            var win = U(l.C + f * (float)(l.Deep * 0.5 - 0.42), l.Y + 3.75);
             float lean = warn ? Mathf.SmoothStep(0f, 1f, u * 1.6f) : into >= 0f ? Mathf.Clamp01(1.4f - (into - (float)h.Warn)) : 0f, tip = warn ? Mathf.SmoothStep(0f, 1f, (u - 0.62f) / 0.2f) : lean;
             var g = o.Hands[0];
-            g.Body.localPosition = win + Way(f) * (0.05f + 0.35f * lean) + Vector3.down * 0.9f;
+            g.Body.localPosition = win + Way(f) * (-0.35f + 0.4f * lean) + Vector3.down * 1.3f;
             g.Body.localRotation = Along(f) * Quaternion.Euler(4f + 26f * lean, warn && u < 0.5f ? 32f * Mathf.Sin(u * 12f) : 0f, 0);
             Swing(g.ArmL, -70f - 26f * lean, 0, 8f);
             Swing(g.ArmR, -70f - 26f * lean, 0, -8f);
-            Swing(g.LegL, 0);
-            Swing(g.LegR, 0);
-            var hold = win + Way(f) * (0.75f + 0.75f * lean) + Vector3.up * (0.12f - 0.2f * lean);
+            Shown(g.LegL, false);
+            Shown(g.LegR, false);
+            var hold = win + Way(f) * (0.35f + 0.8f * lean) + Vector3.up * (0.05f - 0.25f * lean);
             o.Part!.localPosition = hold;
             o.Part.localRotation = Along(f) * Quaternion.Euler(125f * tip, 0, 0);
             float ground = (float)GroundH(h.A);

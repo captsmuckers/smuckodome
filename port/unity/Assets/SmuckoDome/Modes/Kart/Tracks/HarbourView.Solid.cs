@@ -110,7 +110,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 double e = Math.Min(s1, s + step);
                 Vec2 a = Q(s, lat, 2.0), b = Q(e, lat, 2.0), m = (a + b) * 0.5f;
-                if (Vec2.Distance(a, b) < 0.2f || ok != null && !ok(m))
+                if (Vec2.Distance(a, b) < 0.2f || RoadDist(m) < Math.Abs(lat) - 0.3 || ok != null && !ok(m))   // (on the inside of a bend they'd fold over each other)
                     continue;
                 double g = Math.Max(Lie(Q((s + e) * 0.5, Math.Sign(lat) * 7.0, 2.0)), Lie(m));
                 Collider(V3(thick, high + 2.5, Vec2.Distance(a, b) + 0.3), W3(m, g + high * 0.5 - 1.25), YawDeg(b - a));
