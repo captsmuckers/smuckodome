@@ -115,7 +115,7 @@ namespace SmuckoDome.Game.Entities
             }
             Place(mv.S);
             gs.SendOwnState(PeerId, mv.S, susp);
-            NetFlags = (Eliminated ? 8 : 0) | (Feel("shadow") ? 64 : 0) | (Feel("jump") ? 128 : 0)
+            NetFlags = (Eliminated ? 8 : 0) | (Feel("shadow") ? 64 : 0) | (Feel("jump") ? 128 : 0) | (_placedT > 0.0 ? PlacedFlag : 0)
                 | (mv.Climbing ? 1 << 30 : 0) | (mv.Mantling ? 1 << 29 : 0);
         }
 

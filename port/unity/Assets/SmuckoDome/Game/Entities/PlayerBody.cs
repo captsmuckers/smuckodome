@@ -310,6 +310,18 @@ namespace SmuckoDome.Game.Entities
         /// server: Godot's _visual is null there): the clip choice and the state sounds.</summary>
         public readonly PlayerAnim Anim = new PlayerAnim();
         int _sndFlags;
+        /// <summary>Server: seconds more this body is being put somewhere (into a seat, out of one), not moving there itself.</summary>
+        double _placedT;
+        /// <summary>NetFlags bit: put somewhere (<see cref="PlacedQuietly"/>).</summary>
+        const int PlacedFlag = 32;
+        /// <summary>Every peer: seconds more the body's own movement sounds are off (a little past the flag: a puppet's drawn position
+        /// trails its flags).</summary>
+        double _hush;
+
+        /// <summary>The mode put you in a seat or stood you up from one: no sound for it on any peer (2026-12-21, the owner: "old
+        /// Godot-era sound effects sitting and getting up"). A step under 3 m isn't taken for a teleport (PlayerAnim.SoundTick), so
+        /// the hop onto a bar stool sounded as a crash at 50 m/s and a jump.</summary>
+        public void PlacedQuietly() => _placedT = 0.5;
 
         /// <summary>The flags the choice reads. Climb / mantle are bits 30 / 29 here (PlayerBody.Kin), Godot's 32.</summary>
         public PlayerAnim.Flags AnimFlags => new PlayerAnim.Flags
@@ -324,7 +336,8 @@ namespace SmuckoDome.Game.Entities
                 return;
             var pos = Position;
             var dvel = Anim.Tick(dt, pos, AnimFlags, AirGround, Meta.TryGetValue("anim_override", out var ov) ? ov as string : null, out double impact);
-            if (impact > 0.0)
+            _hush = (NetFlags & PlacedFlag) != 0 ? 0.3 : Math.Max(0.0, _hush - dt);
+            if (impact > 0.0 && _hush <= 0.0)
                 Audio.AudioSystem.Impact(pos, impact, 60.0);
             // player.gd:2296-2309: sounds from state changes (net_flags is what gets synced, so the same on every peer)
             int rise = NetFlags & ~_sndFlags & 0xFF;
@@ -336,7 +349,7 @@ namespace SmuckoDome.Game.Entities
                 Audio.AudioSystem.At("grab", at, 0.6);
             if ((rise & 2) != 0)
                 Audio.AudioSystem.At("oof", at, 1.0);
-            if (dvel.Y > 3.5f && Anim.SndV.Y > 3.0f && (NetFlags & 16) == 0)
+            if (dvel.Y > 3.5f && Anim.SndV.Y > 3.0f && (NetFlags & 16) == 0 && _hush <= 0.0)
                 Audio.AudioSystem.At("jump", pos, 0.55);
         }
 
@@ -350,6 +363,7 @@ namespace SmuckoDome.Game.Entities
         void StepBody(double dt)
         {
             _frame++;
+            _placedT = Math.Max(0.0, _placedT - dt);
             if (Puppet)
             {
                 if (!PredictedLocally)
@@ -363,7 +377,7 @@ namespace SmuckoDome.Game.Entities
             }
             ServerStep(dt);
             int nf = (GrabTarget != null ? 1 : 0) | (Knocked > 0 ? 2 : 0) | (SlapAnim > 0 ? 4 : 0) | (Eliminated ? 8 : 0) | (SeatedIn != null ? 16 : 0)
-                | (Feel("shadow") ? 64 : 0) | (Feel("jump") ? 128 : 0);
+                | (Feel("shadow") ? 64 : 0) | (Feel("jump") ? 128 : 0) | (_placedT > 0.0 ? PlacedFlag : 0);
             var shown = GrabTarget ?? GrabCand;
             if (shown != null)
                 nf |= shown.Eid << 8;

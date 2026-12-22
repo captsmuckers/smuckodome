@@ -28,7 +28,7 @@ Sound pass 2026-12-05 (tools/gen_pb_lava_sfx.py), all CC0:
 Floor Is Lava critters 2026-12-08 (tools/gen_fil_enemy_sfx.py), all CC0, synthesized for SmuckoDome (plain Python):
   fil_en_squeak, fil_en_hiss, fil_en_buzz, fil_en_whir, fil_en_boo, fil_en_screech, fil_en_skitter, fil_en_bark, fil_en_tell.
 Kart items that hunt you 2026-12-21 (tools/gen_kart_hunter_sfx.py), all CC0, synthesized for SmuckoDome (plain Python):
-  kart_rotor, kart_lock, kart_whistle, kart_radio, kart_pilot.
+  kart_rotor, kart_lock, kart_whistle, kart_radio, kart_pilot, kart_siren, bat_phone, kart_lilith, kart_bats, kart_thump.
 Gridlock's street and Stampede Valley's geese 2026-12-21 (tools/gen_city_sfx.py), all CC0, synthesized for SmuckoDome (plain Python):
   city_rev, city_rails, city_traffic, city_siren, city_voices, goose_honk.
 # music begin (the game shows the music from audio/music.txt, so Settings > Credits skips this block)

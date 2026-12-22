@@ -326,6 +326,8 @@ namespace SmuckoDome.App
                 s.LocalBot = (pid, t) => s.Mode?.BotInput(pid, t) ?? BotRules.Wander(pid, t);
             if (KartFilm.On)
                 KartFilm.Attach(gameObject, s);   // (--kart-film: it steps the game itself, a picture at a time)
+            else if (SmuckoDome.App.Lobby.LoungeFilm.On)
+                SmuckoDome.App.Lobby.LoungeFilm.Attach(gameObject, s);   // (--lounge-film: the same, the host's own player by a script)
             else
             {
                 node.OnTick += s.Tick;

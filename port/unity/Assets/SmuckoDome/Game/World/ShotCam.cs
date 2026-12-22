@@ -78,6 +78,17 @@ namespace SmuckoDome.Game.World
         /// <summary>The pinned camera's rotation (with <see cref="PinnedPos"/>).</summary>
         public static Quaternion PinnedRot { get; private set; } = Quaternion.identity;
 
+        /// <summary>The pinned camera's vertical field of view (0: the game camera's own).</summary>
+        public static float PinnedFov { get; private set; }
+
+        /// <summary>Another picture-taker pins the game camera there (App/Casino/LoungeFilm); null lets go.</summary>
+        public static void PinAt(Vector3? pos, Quaternion rot, float fov)
+        {
+            PinnedPos = pos;
+            PinnedRot = rot;
+            PinnedFov = pos != null ? fov : 0f;
+        }
+
         void OnEnable() => RenderPipelineManager.beginCameraRendering += Pin;
         void OnDisable() => RenderPipelineManager.beginCameraRendering -= Pin;
 

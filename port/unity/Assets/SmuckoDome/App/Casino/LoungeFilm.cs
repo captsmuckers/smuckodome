@@ -1,0 +1,314 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using SmuckoDome.Game;
+using SmuckoDome.Game.Audio;
+using SmuckoDome.Game.Camera;
+using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.Space;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.Rendering;
+using L = SmuckoDome.Core.Casino.CasinoLayout;
+using Vec3 = System.Numerics.Vector3;
+
+namespace SmuckoDome.App.Lobby
+{
+    /// <summary>
+    /// <c>--lounge-film=SCRIPT</c> (a <c>--host --mode=lobby</c> run under its own Xvfb: tools/lounge_film.sh): the host's own player
+    /// goes down to the casino and plays by a script, a picture at a time, with a mouse and a keyboard of its own whose moves,
+    /// clicks and keys go through the Input System, the sampler, the camera and the casino's own aim-and-click, as a player's do
+    /// (2026-12-21: the labs called the server's Enter / Press and never noticed that a player couldn't tell the jukebox worked, or
+    /// that nobody drew the cigar). Script lines (casino room space, metres; # = a comment):
+    /// <code>
+    /// tp x,z [yaw]            stand there (yaw: where the view looks, degrees, 0 = north / -Z, 90 = west)
+    /// wait S                  let S seconds go by
+    /// hold KEY S              hold a key (w a s d space e ...)
+    /// aim x,y,z               turn the view with the mouse until the crosshair is on that point (3 s at most)
+    /// look DYAW DPITCH        turn the view by so many degrees
+    /// click / rclick / key K  press and let go
+    /// state NAME              log what I aim at, the prompt, chips, songs, cigar, sounds since the last state
+    /// shot PATH.png           the window; shot PATH.png x,y,z,tx,ty,tz [fov] from there
+    /// cam x,y,z,tx,ty,tz [fov] / cam off    pin the picture's camera (the aim stays mine)
+    /// rec DIR / rec off       pictures at 30 a second (DIR/00000.jpg ...) and DIR/sound.wav (run without --mute)
+    /// chips N / coins N       set my wallet
+    /// hud on|off
+    /// </code>
+    /// </summary>
+    public sealed class LoungeFilm : MonoBehaviour
+    {
+        static string Arg => Array.Find(Environment.GetCommandLineArgs(), a => a.StartsWith("--lounge-film=", StringComparison.Ordinal)) ?? "";
+        public static bool On => Arg != "";
+
+        GameSession _s = null!;
+        Mouse _mouse = null!;
+        Keyboard _kb = null!;
+        (Vec3 At, Vec3 To, float Fov)? _pin;
+        string? _rec;
+        int _frame, _ch;
+        List<float>? _wav;
+        bool _hud = true, _draw;
+        readonly Dictionary<string, int> _tally = new Dictionary<string, int>();
+
+        public static void Attach(GameObject go, GameSession s)
+        {
+            var f = go.AddComponent<LoungeFilm>();
+            f._s = s;
+            Time.captureDeltaTime = 1f / 30f;
+        }
+
+        void OnEnable() => RenderPipelineManager.beginCameraRendering += Pin;
+        void OnDisable() => RenderPipelineManager.beginCameraRendering -= Pin;
+
+        CameraRig Rig => (CameraRig)_s.RigImpl!;
+        Casino? C => (_s.Mode as LobbyMode)?.Casino;
+        PlayerBody? Me => _s.PlayersByPeer.TryGetValue(_s.Net.MyId, out var p) ? p as PlayerBody : null;
+
+        void Pin(ScriptableRenderContext ctx, UnityEngine.Camera cam)
+        {
+            if (_pin is not { } p || _s.RigImpl == null || cam != Rig.Cam)
+                return;
+            var at = L.At(p.At).ToUnity();
+            cam.transform.SetPositionAndRotation(at, Quaternion.LookRotation(L.At(p.To).ToUnity() - at, Vector3.up));
+            cam.fieldOfView = p.Fov;
+        }
+
+        static double D(string x) => double.Parse(x, CultureInfo.InvariantCulture);
+        static float[] F(string x) => Array.ConvertAll(x.Split(','), y => (float)D(y));
+
+        IEnumerator Start()
+        {
+            _mouse = InputSystem.AddDevice<Mouse>("film mouse");
+            _kb = InputSystem.AddDevice<Keyboard>("film keys");
+            while (_s.Mode == null || Me == null || !Me.Valid)
+                yield return Step();
+            for (int i = 0; i < 30; i++)
+                yield return Step();
+            (_s.Mode as LobbyMode)!.Area!.GoIn(Me!);
+            for (int i = 0; i < 60; i++)
+                yield return Step();
+            yield return Click(false);   // (the first click takes the mouse)
+            Debug.Log("LoungeFilm: focus " + Application.isFocused + ", cursor " + Cursor.lockState + ", music clips " + Resources.LoadAll<AudioClip>("Audio/music").Length);
+            foreach (var raw in File.ReadAllLines(Arg.Substring("--lounge-film=".Length)))
+            {
+                var p = raw.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (p.Length == 0 || p[0].StartsWith("#", StringComparison.Ordinal))
+                    continue;
+                yield return Do(p);
+            }
+            Debug.Log("LoungeFilm: done");
+            Application.Quit(0);
+        }
+
+        IEnumerator Do(string[] p)
+        {
+            switch (p[0])
+            {
+                case "tp":
+                {
+                    var a = F(p[1]);
+                    (_s.Mode as LobbyMode)!.Respawn(Me!, L.At(new Vec3(a[0], 1.0f, a[1])));
+                    if (p.Length > 2)
+                        Rig.Yaw = (float)(D(p[2]) * Math.PI / 180.0);
+                    yield return Wait(0.6);
+                    break;
+                }
+                case "wait": yield return Wait(D(p[1])); break;
+                case "hold":
+                    InputSystem.QueueStateEvent(_kb, new KeyboardState(KeyOf(p[1])));
+                    yield return Wait(D(p[2]));
+                    InputSystem.QueueStateEvent(_kb, new KeyboardState());
+                    yield return Step();
+                    break;
+                case "key":
+                    InputSystem.QueueStateEvent(_kb, new KeyboardState(KeyOf(p[1])));
+                    yield return Wait(0.1);
+                    InputSystem.QueueStateEvent(_kb, new KeyboardState());
+                    yield return Step();
+                    break;
+                case "click": yield return Click(false); break;
+                case "rclick": yield return Click(true); break;
+                case "aim": { var a = F(p[1]); yield return Aim(L.At(new Vec3(a[0], a[1], a[2]))); break; }
+                case "look": yield return Look((float)D(p[1]), (float)D(p[2])); break;
+                case "state": State(p[1]); break;
+                case "cam":
+                {
+                    if (p[1] == "off") { _pin = null; break; }
+                    var a = F(p[1]);
+                    _pin = (new Vec3(a[0], a[1], a[2]), new Vec3(a[3], a[4], a[5]), p.Length > 2 ? (float)D(p[2]) : 60f);
+                    break;
+                }
+                case "shot":
+                {
+                    var keep = _pin;
+                    if (p.Length > 2) { var a = F(p[2]); _pin = (new Vec3(a[0], a[1], a[2]), new Vec3(a[3], a[4], a[5]), p.Length > 3 ? (float)D(p[3]) : 60f); }
+                    _draw = true;
+                    for (int i = 0; i < 4; i++)
+                        yield return Step();
+                    yield return new WaitForEndOfFrame();
+                    Save(p[1], false);
+                    _draw = false;
+                    _pin = keep;
+                    Debug.Log("LoungeFilm: " + p[1]);
+                    break;
+                }
+                case "rec":
+                    if (p[1] != "off") { _rec = p[1]; Directory.CreateDirectory(_rec); _frame = 0; yield return Wait(0.1); _frame = 0; Sound(false); }
+                    else { Sound(true); Debug.Log("LoungeFilm: " + _rec + ", " + _frame + " frames"); _rec = null; }
+                    break;
+                case "chips": C!.WalletOf(_s.Net.MyId)!.Chips = (long)D(p[1]); break;
+                case "coins": C!.WalletOf(_s.Net.MyId)!.Coins = (long)D(p[1]); break;
+                case "hud": _hud = p[1] == "on"; break;
+                default: Debug.Log("LoungeFilm: what is \"" + p[0] + "\"?"); break;
+            }
+        }
+
+        static Key KeyOf(string n) => (Key)Enum.Parse(typeof(Key), n, true);
+
+        IEnumerator Wait(double s)
+        {
+            for (int i = 0; i < Math.Max(1, (int)Math.Round(s * 30.0)); i++)
+                yield return Step();
+        }
+
+        IEnumerator Click(bool right)
+        {
+            InputSystem.QueueStateEvent(_mouse, new MouseState().WithButton(right ? MouseButton.Right : MouseButton.Left));
+            for (int i = 0; i < 3; i++)
+                yield return Step();
+            InputSystem.QueueStateEvent(_mouse, new MouseState());
+            yield return Step();
+        }
+
+        void MouseBy(float dyawDeg, float dpitchDeg) =>
+            InputSystem.QueueStateEvent(_mouse, new MouseState { delta = new Vector2(-dyawDeg / (float)Rig.Sens, dpitchDeg * (Rig.InvertY ? -1f : 1f) / (float)Rig.Sens) });
+
+        IEnumerator Look(float dyaw, float dpitch)
+        {
+            int n = Math.Max(1, (int)(Math.Max(Math.Abs(dyaw), Math.Abs(dpitch)) / 3f));
+            for (int i = 0; i < n; i++)
+            {
+                MouseBy(dyaw / n, dpitch / n);
+                yield return Step();
+            }
+        }
+
+        IEnumerator Aim(Vec3 at)
+        {
+            float err = 0f;
+            for (int i = 0; i < 90; i++)
+            {
+                var d = Vec3.Normalize(at - Rig.CamPosition);
+                float yaw = Mathf.Atan2(-d.X, -d.Z) * Mathf.Rad2Deg, pitch = Mathf.Asin(d.Y) * Mathf.Rad2Deg;
+                float dy = Mathf.DeltaAngle(Rig.Yaw * Mathf.Rad2Deg, yaw), dp = pitch - Rig.PitchDeg;
+                err = Mathf.Abs(dy) + Mathf.Abs(dp);
+                if (err < 0.4f)
+                    break;
+                float k = Mathf.Min(0.3f, 5f / Mathf.Max(0.01f, Mathf.Max(Mathf.Abs(dy), Mathf.Abs(dp))));
+                if (err < 2f) k = 0.8f;
+                MouseBy(dy * k, dp * k);
+                yield return Step();
+                yield return Step();   // (the view follows a frame later)
+            }
+            Debug.Log("LoungeFilm: aim " + (at - L.C) + " off by " + err.ToString("0.0") + " deg, pitch " + Rig.PitchDeg.ToString("0"));
+        }
+
+        void State(string name)
+        {
+            var c = C;
+            if (c == null || Me == null)
+            {
+                Debug.Log("LoungeFilm: state " + name + ": no casino");
+                return;
+            }
+            var snd = new List<string>();
+            foreach (var kv in AudioSystem.Tally)
+            {
+                int n = kv.Value - (_tally.TryGetValue(kv.Key, out var was) ? was : 0);
+                if (n > 0)
+                    snd.Add(kv.Key + "x" + n);
+                _tally[kv.Key] = kv.Value;
+            }
+            var w = c.WalletOf(_s.Net.MyId);
+            var card = c.Btn.HoverCard(false);
+            var cig = (CigarsTable)c.Tables[CigarsTable.Tid];
+            Debug.Log("LoungeFilm: state " + name + ": at " + (Me.Position - L.C).ToString("0.00") + " hover [" + c.Btn.Hover + "] prompt [" + (card?.Name ?? "-") + " / " + (card?.Chip ?? "-") + "] in " + (c.Btn.At?.ToString() ?? "-")
+                + " nope [" + (c.Btn.LastNope?.Why ?? "") + "] seat [" + c.Me.SeatTid + "] chips " + w?.Chips + " coins " + w?.Coins + " songs " + c.Lounge.Songs + "/" + c.Lounge.LoungeSongs + " playing [" + AudioSystem.NowPlaying
+                + "] cigar " + (cig.MyLeft() > 0.0 ? "lit, puffs " + cig.Puffs : "none") + " sounds " + string.Join(" ", snd));
+        }
+
+        /// <summary>One picture's time: two ticks of the game, then the next frame.</summary>
+        object? Step()
+        {
+            if (_pin is { } pn)
+            {
+                var at = L.At(pn.At).ToUnity();
+                SmuckoDome.Game.World.ShotCam.PinAt(at, Quaternion.LookRotation(L.At(pn.To).ToUnity() - at, Vector3.up), pn.Fov);   // (the mirrors look from there too)
+            }
+            else
+                SmuckoDome.Game.World.ShotCam.PinAt(null, Quaternion.identity, 0f);
+            _s.Tick();
+            _s.Tick();
+            if (_s.RigImpl != null)
+            {
+                Rig.Cam.cullingMask = _draw || _rec != null ? ~0 : 0;
+                foreach (var d in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
+                    if (d.rootVisualElement != null)
+                        d.rootVisualElement.style.display = _hud ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
+            }
+            return _rec != null ? Picture() : null;
+        }
+
+        IEnumerator Picture()
+        {
+            yield return new WaitForEndOfFrame();
+            if (_rec != null)
+            {
+                Save(Path.Combine(_rec, _frame++.ToString("D5", CultureInfo.InvariantCulture) + ".jpg"), true);
+                Sound(false);
+            }
+            yield return null;
+        }
+
+        void Save(string path, bool jpg)
+        {
+            var tex = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
+            tex.Apply();
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, jpg ? ImageConversion.EncodeToJPG(tex, 93) : ImageConversion.EncodeToPNG(tex));
+            Destroy(tex);
+        }
+
+        /// <summary>The clip's sound: Unity's mix for exactly each picture's 1/30 s (as KartFilm's).</summary>
+        void Sound(bool end)
+        {
+            if (_wav == null)
+            {
+                _ch = AudioSettings.speakerMode == AudioSpeakerMode.Mono ? 1 : 2;
+                if (!AudioRenderer.Start())
+                    Debug.Log("LoungeFilm: no sound");
+                _wav = new List<float>();
+            }
+            int n = AudioRenderer.GetSampleCountForCaptureFrame() * _ch;
+            using (var b = new Unity.Collections.NativeArray<float>(Math.Max(n, 1), Unity.Collections.Allocator.Temp))
+                if (n > 0 && AudioRenderer.Render(b))
+                    for (int i = 0; i < n; i++)
+                        _wav.Add(b[i]);
+            if (!end)
+                return;
+            AudioRenderer.Stop();
+            using var w = new BinaryWriter(File.Create(Path.Combine(_rec!, "sound.wav")));
+            int rate = AudioSettings.outputSampleRate, bytes = _wav.Count * 2;
+            w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + bytes); w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+            w.Write(16); w.Write((short)1); w.Write((short)_ch); w.Write(rate); w.Write(rate * _ch * 2); w.Write((short)(_ch * 2)); w.Write((short)16);
+            w.Write(System.Text.Encoding.ASCII.GetBytes("data")); w.Write(bytes);
+            foreach (float x in _wav)
+                w.Write((short)(Mathf.Clamp(x, -1f, 1f) * 32767f));
+            _wav = null;
+        }
+    }
+}

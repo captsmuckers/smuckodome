@@ -301,6 +301,7 @@ namespace SmuckoDome.App.Lobby
                 return false;
             if (p is PlayerBody pb && pb.GrabTarget != null)
                 pb.Release();
+            (p as PlayerBody)?.PlacedQuietly();
             Seats[p.PeerId] = new Seat { Tid = tid, Idx = idx, Pos = pos, Rot = rot };
             p.Freeze = true;
             Hold(p, Seats[p.PeerId], true);
@@ -324,6 +325,7 @@ namespace SmuckoDome.App.Lobby
             {
                 pb.GrabLock = false;
                 pb.SwallowJump();
+                pb.PlacedQuietly();
             }
             Tables.TryGetValue(s.Tid, out var t);
             if (!knocked)

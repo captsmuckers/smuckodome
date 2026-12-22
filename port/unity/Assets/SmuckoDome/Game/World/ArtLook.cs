@@ -143,6 +143,24 @@ namespace SmuckoDome.Game.World
             cam.gameObject.AddComponent<Driver>();
         }
 
+        /// <summary>The contact shading at full size (clean), or at half size on the Low and Medium graphics settings: a quarter of the work
+        /// for a weak card. (URP keeps the switch to itself.)</summary>
+        public static void ShadeSize()
+        {
+            var rd = Resources.Load<ScriptableRendererData>(RendererResource);
+            if (rd == null || Application.isEditor)   // (it would change the asset)
+                return;
+            string q = QualitySettings.names[QualitySettings.GetQualityLevel()];
+            foreach (var f in rd.rendererFeatures)
+            {
+                if (f == null || f.name != AoFeature)
+                    continue;
+                const System.Reflection.BindingFlags Mine = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var set = f.GetType().GetField("m_Settings", Mine)?.GetValue(f);
+                set?.GetType().GetField("Downsample", Mine)?.SetValue(set, q == "Low" || q == "Medium");
+            }
+        }
+
         /// <summary>The camera side of a look: renderer, features, post Volume, sky, sun shadows, shader globals.</summary>
         public sealed class Driver : MonoBehaviour
         {
@@ -171,6 +189,7 @@ namespace SmuckoDome.Game.World
                     foreach (var f in rd.rendererFeatures)
                         if (f != null)
                             f.SetActive(f.name == InkFeature ? Id == "A" : f.name == AoFeature ? Id == "C" : f.isActive);
+                    ShadeSize();
                 }
                 else
                     Debug.LogWarning("ArtLook: no " + RendererResource + " (run Editor LookAssets.Make)");

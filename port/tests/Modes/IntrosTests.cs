@@ -54,9 +54,17 @@ namespace SmuckoDome.Core.Tests.Modes
             if (id == "kart")   // (the port's own since 2026-12-21: the hooks' two lines, where Godot's yard sale had one; the rest is compared)
             {
                 Assert.That(c.How![3], Does.Contain("hook").And.Contain("two"));
-                Assert.That(c.How[4], Does.Contain("{slap}").And.Contain("behind"));
-                c = new IntroCard { Goal = c.Goal, How = c.How.Take(3).Append("Drive through a YARD SALE box for an item, {slap} to use it. The further back you are, the better the item.").ToList(),
-                    Tip = c.Tip, Team = c.Team, Score = c.Score, Controls = c.Controls, ControlsPad = c.ControlsPad };
+                Assert.That(c.How[4], Does.Contain("{kart_item}").And.Contain("behind"));
+                foreach (var rows in new[] { c.Controls!, c.ControlsPad! })   // (Kart's own controls; no key of the game's in it)
+                    Assert.That(rows.Select(r => r.Item1), Is.EqualTo(new[] { "{kart_drive}", "{kart_drift}", "{kart_item}", "{kart_rear}" }));
+                foreach (var line in c.How)
+                    foreach (var key in new[] { "{slap}", "{grab}", "{sprint}", "{jump}", "{drive}" })
+                        Assert.That(line, Does.Not.Contain(key));
+                c = new IntroCard { Goal = c.Goal, How = new List<string> { c.How[0].Replace("{kart_drive}", "{drive}"), c.How[1].Replace("{kart_drift}", "{sprint} or {jump}"), c.How[2],
+                        "Drive through a YARD SALE box for an item, {slap} to use it. The further back you are, the better the item." },
+                    Tip = c.Tip, Team = c.Team, Score = c.Score,
+                    Controls = new[] { ("{drive}", "Gas / brake / steer"), ("{grab}", "Full gas (rev on the grid)"), ("{sprint}", "Drift (hold), let go: boost"), ("{jump}", "Drift too"), ("{slap}", "Use your item") },
+                    ControlsPad = new[] { ("{drive}", "Gas / brake / steer"), ("{sprint}", "Drift (hold), let go: boost"), ("{jump}", "Drift too"), ("{slap}", "Use your item") } };
             }
             return new
             {

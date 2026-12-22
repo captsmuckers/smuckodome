@@ -150,7 +150,7 @@ namespace SmuckoDome.App.Lobby
                     var cam = _m.LocalCam();
                     var ctl = Gs?.Sampler?.Controls;
                     G.PlayersByPeer.TryGetValue(G.Net.MyId, out var me);
-                    bool focus = Application.isFocused;
+                    bool focus = Application.isFocused || (Gs?.Sampler?.IgnoreFocus ?? false);   // (labs with devices of their own)
                     cb.Btn.LocalTick(me != null && me.Valid ? me : null, cam?.O, cam?.Dir, focus && ctl != null && ctl.Grab.IsPressed(),
                         focus && ctl != null && ctl.Use.IsPressed(), me != null && (me.NetFlags & 1) != 0);
                     if (want && Viewer() == G.Net.MyId)

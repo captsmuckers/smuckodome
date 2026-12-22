@@ -287,10 +287,10 @@ namespace SmuckoDome.Core.Tests.Kart
             rs = Karts(120, 20);
             _h.Roof = true;
             Fire(rs[1], "gunship");
-            Run(6.0);
+            Run(KartRace.ShipFlyIn + KartRace.ShipWaits - 0.5);
             Assert.AreEqual(0L, N("strikes"));
             Assert.IsNotNull(The("gunship"));
-            Run(7.0);
+            Run(4.0);
             Assert.AreEqual(0L, N("strikes"));
             Assert.IsNull(The("gunship"));
         }

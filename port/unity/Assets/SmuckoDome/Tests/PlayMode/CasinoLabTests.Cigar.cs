@@ -10,12 +10,11 @@ using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.Tests.PlayMode
 {
-    /// <summary>THE HUMIDOR (P4-CAS-40): casino_cigar (casino_lab.gd:3298-3363), the engine-free half: a cigar for 20 chips (on
-    /// the bar tab, no entity spawned), one at a time; {use} with empty hands on the Back Room floor puffs; at a machine {use} is
-    /// the machine's, never a puff; the idle puff; OUT; a cigar for $2; it burns out; broke = refused. The drawing asserts
-    /// (on the head bone, the smoke layer, the close camera's cull mask) are the PC's view card; here the host's own client copy
-    /// must have it (Shown). Then casino_lounge's cigar step (lounge_lab.gd:317-345): {use} in a club chair puffs and keeps you
-    /// seated.</summary>
+    /// <summary>THE HUMIDOR (P4-CAS-40; since 2026-12-21 one click on the chest and on the house, the owner's lounge notes): a cigar for a
+    /// player with nothing, lit at once, no entity spawned, no chips or money taken; {use} with empty hands on the Back Room floor
+    /// puffs; at a machine {use} is the machine's, never a puff; the idle puff; the same click puts it out; it burns out. Then
+    /// casino_lounge's cigar step (lounge_lab.gd:317-345): {use} in a club chair puffs and keeps you seated. How it looks, and the
+    /// click by aiming, are CasinoLabTests.LoungeClick's.</summary>
     public partial class CasinoLabTests
     {
         [UnityTest]
@@ -28,19 +27,22 @@ namespace SmuckoDome.Tests.PlayMode
             var CG = (CigarsTable)c.Tables[CigarsTable.Tid];
             if (lab.At(0.3))
             {
-                c.WalletOf(1)!.Chips = 500;
-                c.WalletOf(1)!.Coins = 10;
+                c.WalletOf(1)!.Chips = 0;
+                c.WalletOf(1)!.Coins = 0;
                 y.Respawn(me, CigarsTable.Spot() + new Vec3(0, 1.0f, 0));
                 me.Facing = new Vec3(1, 0, 0);
                 m["_ents0"] = (long)gs.Entities.Count;
             }
             else if (lab.At(0.6))
             {
-                m["buy"] = Bpt(c, 1, "cigar", "buy");
-                m["chips_after"] = c.ChipsOf(1);
+                c.Btn.LabResetRate(1);
+                m["click"] = c.Btn.Enter(1, "cigar", CigarsTable.Place, true);
+            }
+            else if (lab.At(0.8))
+            {
                 m["lit"] = CG.H.Lit.Has(1);
+                m["let_go"] = c.Btn.InOf(1) == null;
                 m["tab"] = c.Bar.O.Tab.Get(1, 0);
-                m["second"] = CG.Buy(1);
                 m["ents"] = gs.Entities.Count - (long)m["_ents0"]!;
             }
             else if (lab.At(1.2))
@@ -77,27 +79,23 @@ namespace SmuckoDome.Tests.PlayMode
             }
             else if (lab.At(3.2))
             {
-                m["out"] = Bpt(c, 1, "cigar", "out");
+                c.Btn.LabResetRate(1);
+                m["out"] = c.Btn.Enter(1, "cigar", CigarsTable.Place, true);
+            }
+            else if (lab.At(3.5))
+            {
                 m["out_gone"] = !CG.H.Lit.Has(1);
-                m["bucks"] = Bpt(c, 1, "cigar", "bucks");
-                m["coins_after"] = c.WalletOf(1)!.Coins;
+                m["another"] = CG.Use(1);
+                m["money"] = c.ChipsOf(1) + c.WalletOf(1)!.Coins;
                 CG.H.Lit[1].Left = 0.3;
             }
-            else if (lab.At(3.8))
-            {
+            else if (lab.At(4.1))
                 m["burnt_out"] = !CG.H.Lit.Has(1);
-                c.WalletOf(1)!.Chips = 5;
-                c.WalletOf(1)!.Coins = 1;
-                m["broke_chips"] = CG.Buy(1, false);
-                m["broke_bucks"] = CG.Buy(1, true);
-            }
             else if (lab.At(4.3))
             {
                 m["shown_gone"] = !CG.Shown.ContainsKey(1);
                 // casino_lounge's cigar: bought at the humidor, then {use} in a club chair puffs it
-                c.WalletOf(1)!.Chips = 500;
-                m["cigar_buy"] = Bpt(c, 1, "cigar", "buy");
-                c.Btn.Drop(1);
+                m["cigar_buy"] = CG.Use(1);
                 y.Respawn(me, c.Lounge.StandSpot(12)!.Value);
             }
             else if (lab.At(4.6))
@@ -113,15 +111,13 @@ namespace SmuckoDome.Tests.PlayMode
                 m["chair_puffed"] = CG.Puffs > (long)m["_puffs0"]! && SeatOf(c, 1) == "lounge,12";
                 CG.PutOut(1);
                 c.Stand(me);
-                lab.Ok = (string)m["buy"]! == "" && (long)m["chips_after"]! == 480 && (bool)m["lit"]! && (long)m["tab"]! == 20 && (string)m["second"]! == "one"
+                lab.Ok = (string)m["click"]! == "" && (bool)m["lit"]! && (bool)m["let_go"]! && (long)m["tab"]! == 0
                     && (long)m["ents"]! == 0 && (bool)m["shown"]! && (bool)m["puffed"]! && (string)m["enter_slot"]! == "" && (bool)m["no_puff_at_machine"]!
-                    && (bool)m["idle_puff"]! && (string)m["out"]! == "" && (bool)m["out_gone"]! && (string)m["bucks"]! == "" && (long)m["coins_after"]! == 8
-                    && (bool)m["burnt_out"]! && (string)m["broke_chips"]! == "chips" && (string)m["broke_bucks"]! == "bucks" && (bool)m["shown_gone"]!
-                    && (string)m["cigar_buy"]! == "" && (string)m["chair_sit"]! == "" && (bool)m["chair_puffed"]!;
+                    && (bool)m["idle_puff"]! && (string)m["out"]! == "" && (bool)m["out_gone"]! && (string)m["another"]! == "lit" && (long)m["money"]! == 0
+                    && (bool)m["burnt_out"]! && (bool)m["shown_gone"]! && (string)m["cigar_buy"]! == "lit" && (string)m["chair_sit"]! == "" && (bool)m["chair_puffed"]!;
                 lab.Done = true;
             }
-        }, "buy \"\", chips_after 480, lit, tab 20, second one, ents 0, drawn/on_head/smoke_layer (PC), puffed, seq0 0, seq1 1, enter_slot \"\", no_puff_at_machine, "
-            + "idle_puff, out \"\", out_gone, bucks \"\", coins_after 8, burnt_out, broke_chips chips, broke_bucks bucks, vis_gone; casino_lounge: cigar_buy \"\", "
-            + "chair_sit \"\", chair_puffed", prebuilt: true);
+        }, "port only (Godot sold it for 20 chips or $2): click \"\", lit, let_go, tab 0, ents 0, shown, puffed, no_puff_at_machine, idle_puff, out \"\", out_gone, "
+            + "another lit, money 0, burnt_out, shown_gone; casino_lounge: chair_sit \"\", chair_puffed", prebuilt: true);
     }
 }

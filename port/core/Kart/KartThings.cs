@@ -14,6 +14,8 @@ namespace SmuckoDome.Core.Kart
         public int Target;
         /// <summary>The server's own: how far round the lap it's making for, when it last changed hands or state, how long it's waited.</summary>
         public double S, Since, Wait;
+        /// <summary>The gunship: how long first place has been under a roof.</summary>
+        public double Hid;
         public bool Lost;
         public string Kind = "";
         public Vector3 Pos, Vel;
@@ -86,6 +88,8 @@ namespace SmuckoDome.Core.Kart
                 d[t.Kind] = t;
             foreach (var t in HunterRows())   // (KartHunters.cs)
                 d[t.Kind] = t;
+            foreach (var t in RiotRows())   // (KartRiot.cs)
+                d[t.Kind] = t;
             return d;
         }
 
@@ -125,7 +129,7 @@ namespace SmuckoDome.Core.Kart
         Vector3 GroundBy(KartRacer r, double along)
         {
             var p = new Vector2(KartPos(r).X, KartPos(r).Z) + Fwd(r) * (float)along;
-            return T.G3(p, 0.02);
+            return T.S3(p, 0.02);
         }
 
         static Vector2 Fwd(KartRacer r) => new Vector2(-r.Kart!.BasisZ.X, -r.Kart.BasisZ.Z).Normalized();
@@ -155,7 +159,7 @@ namespace SmuckoDome.Core.Kart
                 i++;
             Vector2 a = T.Wp[i], b = T.Wp[(i + 1) % n];
             var d = (b - a).Normalized();
-            return T.G3(a.Lerp(b, (s - T.Cum[i]) / Math.Max(T.Cum[i + 1] - T.Cum[i], 0.001)) + new Vector2(-d.Y, d.X) * (float)lat, 0.02);
+            return T.S3(a.Lerp(b, (s - T.Cum[i]) / Math.Max(T.Cum[i + 1] - T.Cum[i], 0.001)) + new Vector2(-d.Y, d.X) * (float)lat, 0.02);
         }
 
         /// <summary>Where a moving thing goes in dt (every peer runs this).</summary>
@@ -164,7 +168,7 @@ namespace SmuckoDome.Core.Kart
             if (t.Kind == "rocket")
             {
                 var p = t.Pos + t.Vel * (float)dt;
-                double y = track.GroundH(new Vector2(p.X, p.Z)) + RocketY;
+                double y = track.SurfaceH(new Vector2(p.X, p.Z)) + RocketY;
                 p.Y = (float)GdMath.MoveToward(t.Pos.Y, y, 8.0 * dt);
                 t.Pos = p;
             }
@@ -257,13 +261,13 @@ namespace SmuckoDome.Core.Kart
         void DropFront(KartRacer o)
         {
             var s = o.Slots[0];
-            if (!s.Ready || o.Kart == null || o.Fin)
+            if (!s.Ready || o.Kart == null || o.Fin || s.Id == Phone)   // (nobody else gets to pick her number up off the road)
                 return;
             var (id, ammo, c) = (s.Id, s.Ammo, s.Class);
             Shift(o);
             if (ammo <= 0)
                 return;
-            Put("loose", o, T.G3(new Vector2(o.Kart.Position.X, o.Kart.Position.Z), 0.02), t => { t.Item = id; t.Ammo = ammo; t.Class = c; });
+            Put("loose", o, T.S3(new Vector2(o.Kart.Position.X, o.Kart.Position.Z), 0.02), t => { t.Item = id; t.Ammo = ammo; t.Class = c; });
             Count("dropped");
             H.Snd("clunk", o.Kart.Position, 1.0, 0.9);
         }
@@ -277,6 +281,8 @@ namespace SmuckoDome.Core.Kart
             foreach (var t in Things.ToArray())
                 if (t.Kind == "oil" && t.Fuse <= 0.0 && Flat(t.Pos - r.Kart!.Position).LengthGd() < t.R)
                     ThingTable[t.Kind].Blasted?.Invoke(this, t);
+                else if ((t.Kind == "zombie" || t.Kind == "safe" || t.Kind == "truck") && Flat(t.Pos - r.Kart!.Position).LengthGd() < 2.2)
+                    Struck(t, r);
         }
 
         // ------------------------------------------------------------------ the kinds
@@ -328,6 +334,9 @@ namespace SmuckoDome.Core.Kart
                 Kind = "fire", R = 2.4, Life = 4.0, OwnerSafe = 2.0,
                 Tick = (g, t, dt) =>
                 {
+                    foreach (var o in g.Things)
+                        if (!o.Gone && o.Kind == "zombie" && o.Target == 0 && o.Fuse <= 0.0 && Flat(o.Pos - t.Pos).LengthGd() < t.R)
+                            o.Fuse = 0.4;   // (it burns a moment first)
                     foreach (var o in g.Things)
                         if (!o.Gone && o.Kind == "oil" && o.Fuse <= 0.0 && Flat(o.Pos - t.Pos).LengthGd() < o.R + t.R)
                             o.Fuse = ChainT;
@@ -410,7 +419,7 @@ namespace SmuckoDome.Core.Kart
         void RocketBang(KartThing t)
         {
             Remove(t, "blast");
-            Blast(t.Pos, BlastR, 1.1, t.Owner, "rpg", t.Owner);
+            Blast(t.Pos, BlastR, 1.1, t.Owner, t.Item == "tank" ? "shell" : "rpg", t.Owner);
         }
     }
 }

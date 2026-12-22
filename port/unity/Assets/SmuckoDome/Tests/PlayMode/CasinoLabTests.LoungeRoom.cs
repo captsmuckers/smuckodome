@@ -49,6 +49,52 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual(0, PlanarMirror.MaskFor(1 << PlanarMirror.HiddenLayer) & (1 << PlanarMirror.HiddenLayer));
         }
 
+        /// <summary>The lounge has three mirrors: no more than two reflect in one frame (the biggest in view), a small one only from near,
+        /// none from behind.</summary>
+        [UnityTest]
+        public IEnumerator LoungeMirrorsTwoAtMost()
+        {
+            var made = new List<UnityEngine.GameObject>();
+            bool was = PlanarMirror.Active;
+            try
+            {
+                var cg = new UnityEngine.GameObject("eye") { tag = "MainCamera" };
+                made.Add(cg);
+                cg.AddComponent<UnityEngine.Camera>();
+                cg.transform.position = new UnityEngine.Vector3(500f, 0f, 0f);
+                var ms = new List<PlanarMirror>();
+                foreach (var (x, z) in new[] { (-2f, 6f), (0f, 5f), (2f, 7f) })
+                {
+                    var q = UnityEngine.GameObject.CreatePrimitive(UnityEngine.PrimitiveType.Quad);   // (its glass faces -Z: the eye)
+                    q.transform.position = new UnityEngine.Vector3(500f + x, 0f, z);
+                    made.Add(q);
+                    var pm = q.AddComponent<PlanarMirror>();
+                    pm.Range = 8f;
+                    ms.Add(pm);
+                }
+                PlanarMirror.Active = true;
+                yield return null;
+                yield return null;
+                PlanarMirror.Active = true;
+                yield return null;
+                Assert.AreEqual(new[] { true, true, false }, ms.ConvertAll(m => m.Reflecting).ToArray(), "the two nearest");
+                cg.transform.position += new UnityEngine.Vector3(0, 0, -3f);
+                yield return null;
+                yield return null;
+                Assert.AreEqual(new[] { false, true, false }, ms.ConvertAll(m => m.Reflecting).ToArray(), "8 m at most");
+                cg.transform.SetPositionAndRotation(new UnityEngine.Vector3(500f, 0f, 12f), UnityEngine.Quaternion.Euler(0, 180f, 0));
+                yield return null;
+                yield return null;
+                Assert.IsFalse(ms.Exists(m => m.Reflecting), "none from behind");
+            }
+            finally
+            {
+                PlanarMirror.Active = was;
+                foreach (var g in made)
+                    UnityEngine.Object.Destroy(g);
+            }
+        }
+
         /// <summary>Her lane (2026-12-20: a narrower counter, drinks in her natural reach): 0.5-0.6 m in front of her feet, on the
         /// counter's top with a glass's room either side, and from every stool the mark is in a seated player's reach.</summary>
         [Test]

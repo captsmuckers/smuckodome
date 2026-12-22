@@ -48,6 +48,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 Chain = new Color(0.1f, 0.08f, 0.08f), ChainGlow = new Color(1.5f, 0.24f, 0.02f), Post = Basalt, Beam = Iron,
             },
             ["court"] = Pit, ["alley"] = Hoist, ["haunted"] = Cages, ["park"] = Logging, ["jungle"] = Ruins,   // (KartRailThemes.cs)
+            ["harbour"] = Spar, ["factory"] = Works, ["snow"] = Lift,   // (KartRailThemes.Three.cs)
             ["beach"] = PierArch,
         };
 

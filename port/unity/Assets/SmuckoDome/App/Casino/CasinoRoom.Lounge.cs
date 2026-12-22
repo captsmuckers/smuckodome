@@ -18,7 +18,7 @@ namespace SmuckoDome.App.Lobby
     /// its back bar of three gothic bays, the bottle walls glowing red and amber, the mirror in the middle that shows everyone
     /// but her: Game/World/PlanarMirror), THE SNUG's red velvet booth and three velvet armchairs round a royal table (north),
     /// the pool table and a dartboard, a drink ledge under paintings, the lounge's own jukebox (south: LoungeTable), a Cheval
-    /// mirror and a vanity in the corners. Every wall, the floor and the ceiling collide on every peer; the dressing is drawn only
+    /// mirror and a vanity by the north wall (both reflect). Every wall, the floor and the ceiling collide on every peer; the dressing is drawn only
     /// where something draws, from the gothic packs (Resources/Models/lounge, Editor/ThirdPartySetup.Lounge.cs) or, without
     /// them, from shapes.
     /// </summary>
@@ -317,26 +317,71 @@ namespace SmuckoDome.App.Lobby
             foreach (float lx in new[] { LoungeTable.LedgeX0 + 0.25f, LoungeTable.LedgeX1 - 0.25f })
                 if (Bld.Model(m, "lounge/candle_short", C + new Vec3(lx, LoungeTable.LedgeH, z1 - 0.22f), new Vec3(0, 0.18f, 0), 0.0) == null)
                     CodeCandle(m, C + new Vec3(lx, LoungeTable.LedgeH, z1 - 0.22f), 0.12f, BloodRed);
-            // the corners: a Cheval mirror (north-west, old glass: only the bar's mirror is enchanted), a tall candelabra, the
-            // vanity (north wall), a pillar lamp by the jukebox
-            // (its glass into the room, 2026-12-21: at 135 it faced the wall; old dark glass, not a grey plate)
+            // the corners: a Cheval mirror (north-west, its glass into the room), a tall candelabra, the vanity (north wall), a
+            // pillar lamp by the jukebox
+            // (2026-12-21, the owner: "the mirror in the corner has no reflections": it was old dark glass; both the small mirrors
+            // reflect now, PlanarMirror, everyone but the vampire)
+            var lampAt = m.TransformPoint((C + Chandelier + new Vec3(0, LoungeCeil - 1.2f, 0)).ToUnity());
             if (Bld.Model(m, "lounge/cheval", C + new Vec3(x0 + 0.55f, 0, z0 + 0.6f), new Vec3(0, 1.75f, 0), ChevalYaw) is GameObject cheval)
                 foreach (var r in cheval.GetComponentsInChildren<MeshRenderer>())
-                    if (r.name == "Mirror")   // (the tilting part: frame and glass in one mesh, one material: the pane goes in front of its glass)
-                        PlanarMirror.AntiquePane(r, m.TransformPoint((C + Chandelier + new Vec3(0, LoungeCeil - 1.2f, 0)).ToUnity()));
+                    if (r.name == "Mirror")   // (the tilting part: frame and glass in one mesh)
+                    {
+                        r.transform.localRotation = Quaternion.Euler(ChevalTilt, 0f, 0f);
+                        PlanarMirror.Standing(r, lampAt);
+                        break;
+                    }
             Bld.Collider(m, new Vec3(0.6f, 1.75f, 0.5f), C + new Vec3(x0 + 0.55f, 0.875f, z0 + 0.6f), 45.0);
             if (Bld.Model(m, "lounge/candelabra", C + new Vec3(x0 + 0.5f, 0, z1 - 0.5f), new Vec3(0, 1.6f, 0), -135.0) == null)
             {
                 Shade(VCyl(m, 0.03f, 1.4f, C + new Vec3(x0 + 0.5f, 0.7f, z1 - 0.5f), Iron), 0.35f, 0.6f);
                 CodeCandle(m, C + new Vec3(x0 + 0.5f, 1.4f, z1 - 0.5f), 0.2f, BloodRed);
             }
-            if (Bld.Model(m, "lounge/vanity", C + new Vec3(20.5f, 0, z0 + 0.45f), new Vec3(0, 1.85f, 0), 0.0) != null)
-                Bld.Collider(m, new Vec3(1.2f, 1.0f, 0.85f), C + new Vec3(20.5f, 0.5f, z0 + 0.45f));
+            // the vanity: its back to the wall (clear of the wainscot's rail), its mirror and stool to the room (2026-12-21, the owner:
+            // "this piece of furniture is backwards"); its colliders on every peer: the desk, the stool tucked under it
+            var vt = new Vec3(20.6f, 0, z0 + 0.53f);
+            Bld.Collider(m, new Vec3(1.2f, 0.96f, 0.52f), C + vt + new Vec3(0, 0.48f, -0.17f));
+            Bld.Collider(m, new Vec3(0.42f, 0.56f, 0.42f), C + vt + new Vec3(0, 0.28f, 0.22f));
+            if (Bld.Model(m, "lounge/vanity", C + vt, new Vec3(0, 1.85f, 0), 180.0) is GameObject vanity)
+            {
+                foreach (var r in vanity.GetComponentsInChildren<MeshRenderer>())
+                    if (r.name == "frontmirror")
+                    {
+                        PlanarMirror.Shaped(r, lampAt);
+                        break;
+                    }
+            }
+            else
+                CodeVanity(m, C + vt);
             Bld.Model(m, "lounge/pillar_lamp", C + LoungeTable.Juke2 + new Vec3(0, 0, -0.85f), new Vec3(0, 1.6f, 0), -90.0);
         }
 
         /// <summary>The standing mirror's yaw (Build.Model's convention): its glass looks out of the north-west corner.</summary>
         const double ChevalYaw = 225.0;
+        /// <summary>Its glass leans back this much (degrees; the pack's 15 showed you the ceiling).</summary>
+        const float ChevalTilt = -2f;
+
+        /// <summary>The vanity without the pack: a plain dark desk on four legs, a stool, a gilt-framed mirror (its glass reflects).</summary>
+        static void CodeVanity(Transform m, Vec3 at)
+        {
+            Shade(VBox(m, new Vec3(1.2f, 0.24f, 0.5f), at + new Vec3(0, 0.84f, -0.17f), Wainscot), 0.4f);
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                foreach (float z in new[] { -0.38f, 0.04f })
+                    Shade(VBox(m, new Vec3(0.05f, 0.72f, 0.05f), at + new Vec3(sx * 0.56f, 0.36f, z), Wainscot), 0.4f);
+                Shade(VBox(m, new Vec3(0.04f, 0.5f, 0.04f), at + new Vec3(sx * 0.15f, 0.25f, 0.22f), Wainscot), 0.4f);
+            }
+            Shade(VBox(m, new Vec3(0.42f, 0.08f, 0.42f), at + new Vec3(0, 0.52f, 0.22f), BloodRed), 0.8f);
+            Shade(VBox(m, new Vec3(0.7f, 0.84f, 0.04f), at + new Vec3(0, 1.4f, -0.36f), Gilt), 0.35f, 0.8f);
+            var q = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Quad);
+            q.name = "VanityMirror";
+            UnityEngine.Object.DestroyImmediate(q.GetComponent<Collider>());
+            q.transform.SetParent(m, false);
+            q.transform.localPosition = (at + new Vec3(0, 1.4f, -0.335f)).ToUnity();
+            q.transform.localRotation = Quaternion.LookRotation(new Vec3(0, 0, -1).ToUnity(), Vector3.up);
+            q.transform.localScale = new Vector3(0.6f, 0.74f, 1f);
+            if (PlanarMirror.Make(q, PlanarMirror.SmallRes) is PlanarMirror pm)
+                pm.Range = PlanarMirror.SmallRange;
+        }
 
         /// <summary>The sconces (room space, the yaw that faces them into the room: Build.Model's convention, -Z forward).</summary>
         static readonly (Vec3 At, float Yaw)[] Sconces =

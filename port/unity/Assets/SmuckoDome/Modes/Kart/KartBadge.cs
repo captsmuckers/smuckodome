@@ -152,8 +152,7 @@ namespace SmuckoDome.Modes.Kart
         }
     }
 
-    /// <summary>The badge in the corner: my place, big, with a punch when it changes; a lamp for every lap (lit: done; blinking: the one I'm
-    /// on); over them the seconds left, once that matters. No panel, no words.</summary>
+    /// <summary>The badge in the corner: my place, big, with a punch when it changes; over it the seconds left (the laps: KartRaceScreen.cs), once that matters. No panel, no words.</summary>
     public sealed class KartBadge : VisualElement
     {
         public const float W = 250f, H = 190f;
@@ -200,35 +199,15 @@ namespace SmuckoDome.Modes.Kart
             var p = ctx.painter2D;
             string ord = KartRace.Ord(_m.Place), n = ord.Substring(0, ord.Length - 2), suf = ord.Substring(ord.Length - 2);
             const float Big = 92f, Small = 42f;
-            float sw = RaceLetters.Width(suf, Small), nw = RaceLetters.Width(n, Big), right = W - 26f, top = H - 142f;
+            float sw = RaceLetters.Width(suf, Small), nw = RaceLetters.Width(n, Big), right = W - 26f, top = H - 116f;
             var c = Of(_m.Place);
             RaceLetters.Draw(p, suf, new Vector2(right - sw, top + 2f), Small, c, null, 19f, 13f);
             RaceLetters.Draw(p, n, new Vector2(right - sw - 16f - nw, top), Big, c, null, 24f);
-            // the laps
-            for (int i = 0; i < _m.Laps; i++)
-            {
-                var at = new Vector2(right - 6f - (_m.Laps - 1 - i) * 33f, H - 24f);
-                bool done = i < _m.Done, now = i == _m.Done && !_m.Home, last = i == _m.Laps - 1;
-                Dot(p, at + new Vector2(2f, 3f), 15f, new Color(0.02f, 0.01f, 0.05f, 0.5f));
-                Dot(p, at, 14.5f, new Color(0.07f, 0.05f, 0.12f));
-                var lit = now && last ? new Color(1f, 0.25f, 0.16f) : now ? new Color(1f, 0.78f, 0.12f) : new Color(0.25f, 0.95f, 0.4f);
-                Dot(p, at, 10.5f, done || (now && _blink) ? lit : now ? lit * new Color(0.45f, 0.45f, 0.45f) : new Color(0.25f, 0.23f, 0.32f));
-                if (done || (now && _blink))
-                    Dot(p, at + new Vector2(-2.5f, -3f), 3f, Color.Lerp(lit, Color.white, 0.7f));
-            }
             if (_m.Left >= 0)
             {
                 string s = _m.Left.ToString(CultureInfo.InvariantCulture);
                 RaceLetters.Draw(p, s, new Vector2(right - RaceLetters.Width(s, 36f) - 6f, 8f), 36f, _m.Left <= 10 ? new Color(1f, 0.3f, 0.2f) : new Color(1f, 0.97f, 0.9f), null, 24f);
             }
-        }
-
-        static void Dot(Painter2D p, Vector2 at, float r, Color c)
-        {
-            p.fillColor = c;
-            p.BeginPath();
-            p.Arc(at, r, 0f, 360f);
-            p.Fill();
         }
     }
 

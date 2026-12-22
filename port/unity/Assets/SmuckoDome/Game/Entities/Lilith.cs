@@ -643,6 +643,20 @@ namespace SmuckoDome.Game.Entities
             return best;
         }
 
+        Transform? _listenTo;
+        float _listenTill = -1f;
+        /// <summary>She hears this one talking now (BarTalk, a few times a second while they do): her face goes to them, whatever she was
+        /// looking at, with a small slow nod.</summary>
+        public void Listen(Transform who)
+        {
+            var rig = who.GetComponentInChildren<CharacterRig>();
+            _listenTo = rig != null ? rig.transform : who;   // (the figure stands at its feet; a body's own middle is a head too high)
+            _listenTill = _t + 1.1f;
+            _awayUntil = Mathf.Min(_awayUntil, _t);
+        }
+        /// <summary>(labs)</summary>
+        public bool Listening => _listenTo != null && _t < _listenTill;
+
         /// <summary>Where she looks (the new body): the turn under way, the work or the spot in hand, else him; the face itself is
         /// aimed by <see cref="Gaze"/>.</summary>
         void LookNew(float dt)
@@ -664,6 +678,8 @@ namespace SmuckoDome.Game.Entities
                 at = null;
             if (Glance() is Vector3 him)
                 at = him;
+            if (Listening)
+                at = _listenTo!.position + Vector3.up * 1.52f;
             if (at is Vector3 eye)
             {
                 var d = transform.InverseTransformDirection(eye - _head!.position);
@@ -689,6 +705,8 @@ namespace SmuckoDome.Game.Entities
             }
             if (With && at != null)
                 pitch += 5f;   // (her chin a little down, her eyes up at him from under her lashes)
+            if (Listening)
+                pitch += 2.2f + 2.2f * Mathf.Sin(_t * 4.2f);
             Gaze(yaw, pitch, w, speed, dt);
             EyeLead(at, dt);
             Eyes(dt);

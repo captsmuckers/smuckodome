@@ -355,7 +355,8 @@ gets one material from a lifted, stronger-colored copy of its palette (`Generate
 | Low Poly Weapon Series V 1 (CASTLE BRAVO) | `WeaponSeriesV/` | `kart/item/mines` (Land Mine A: WATCH YOUR STEP) |
 | Low Poly Character Series 1 SWAT (CASTLE BRAVO) | `SwatSeries1/` | `kart/item/shield` (Ballistic Shield A: NOT TODAY) |
 | Karting Microgame (Unity) | `KartingRocket/` | `kart/item/strapon` (its rocket: STRAP-ON ROCKET) |
-| Military FREE (ithappy; already in) | `MilitaryFree/` | `kart/item/minigun` (Machine_gun_004: MEAT GRINDER), `gunship` (Helicopter_001: TOP DOG TAX) |
+| Military FREE (ithappy; already in) | `MilitaryFree/` | `kart/item/minigun` (Machine_gun_004: MEAT GRINDER), `gunship` (Helicopter_001: TOP DOG TAX), `tank` (Tank_006: BIGGER PROBLEM), `truck` (Hummer_003: the arms truck) |
+| Police Vehicle Series 1 (CASTLE BRAVO; already in) | `PoliceVehicles/` | `kart/item/police` (Patrol Car A: SNITCH) |
 | Low Poly Weapons VOL1, once more | `LowPolyWeaponsVol1b/` | `kart/item/smoke` (the smoke grenade: SMOKE SHOW) |
 | Weapons FREE (ithappy) | `WeaponsFree/` | `kart/item/revolver` (pistol_001: STICK-UP) |
 

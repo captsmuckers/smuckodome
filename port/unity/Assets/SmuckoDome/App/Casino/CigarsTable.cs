@@ -5,6 +5,7 @@ using SmuckoDome.Core.Economy;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Rng;
 using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.Space;
 using SmuckoDome.Game.WorldButtons;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using CG = SmuckoDome.Core.Casino.CigarsRules;
@@ -14,33 +15,27 @@ using Vec3 = System.Numerics.Vector3;
 namespace SmuckoDome.App.Lobby
 {
     /// <summary>
-    /// scripts/lobby/casino/cigars.gd (P4-CAS-40, over Core <see cref="CigarsRules"/>): THE HUMIDOR, a glass-topped humidor on a
-    /// stand in LILITH'S lounge (by its east wall). Machine buttons: CIGAR 20 (chips, on your bar tab) or CIGAR $2 (Smuckbucks),
-    /// PUT IT OUT, and an LED with my own cigar (time left) or the prices. One cigar at a time; it burns BURN seconds. The cigar
-    /// costs no entity: the server keeps who has one, how long it has left and a puff count, and tells everyone when it's lit,
-    /// each puff and when it's out ("_c_cigars" {pid: [left, seq]}). A puff comes on {use} with empty hands away from any game
-    /// (a lounge chair is fine: it's a cigar lounge), or by itself every 8-14 s. Fair play: it never touches anyone's game; the
-    /// smoke stays out of every machine camera. The cigar on the head bone, the ember, the trail and the puffs are the PC's
-    /// view: it reads <see cref="Views"/> (per smoker: length, glow, puff events) and <see cref="SmokeHidden"/>.
+    /// scripts/lobby/casino/cigars.gd (P4-CAS-40, over Core <see cref="CigarsRules"/>): THE HUMIDOR, a dark-wood chest of cigars on
+    /// a cabinet in LILITH'S lounge (by its east wall; its look: HumidorLook). Aim at it and LEFT-CLICK (or {use}): a cigar, cut,
+    /// lit and in your mouth; the same click with one lit stubs it out in the ashtray. On the house (2026-12-21, the owner: "the
+    /// cigars tool doesn't work"; a new player has no chips, and this is a cigar lounge: a cigar should simply work. It was a row
+    /// of small buttons, 20 chips or $2, with the prices on an LED). One at a time; it burns BURN seconds. The cigar costs no
+    /// entity: the server keeps who has one, how long it has left and a puff count, and tells everyone when it's lit, each puff
+    /// and when it's out ("_c_cigars" {pid: [left, seq]}). A puff comes on {use} with empty hands away from any game (a lounge
+    /// chair is fine: it's a cigar lounge), or by itself every 8-14 s. Fair play: it never touches anyone's game; the smoke stays
+    /// out of every machine camera. Every screen draws every smoker's cigar (<see cref="CigarLook"/>, from <see cref="Views"/>).
     /// </summary>
     public sealed class CigarsTable : CasinoTable
     {
         public const string Tid = "cigar";
         public override string Id => Tid;
-        /// <summary>cigars.gd:20-23 casino coordinates of the humidor's middle (2026-12-20: in THE LOUNGE, against its east wall
-        /// south of the bar; it stood at EARL'S old counter's south end); the lid's tilt.</summary>
+        /// <summary>Room coordinates of the humidor's middle (in THE LOUNGE, against its east wall south of the bar).</summary>
         public const float StandX = CasinoRoom.LoungeX1 - 0.37f, StandZ = 7.0f;
-        public const double TiltDeg = 30.0;
-        /// <summary>cigars.gd:19 SMOKE_LAYER: render layer 19 (the PC's: no machine camera draws it).</summary>
-        public const int SmokeLayer = 1 << 18;
 
         public readonly CigarsHumidor H = new CigarsHumidor();
         GodotRng _rng = new GodotRng(1);
         GdDict<int, (long Left, long Seq)> _bcastSent;
-        public int Sold, Bucks, Puffs, OutN;
-        public readonly GdDict<string, int> Refused = new GdDict<string, int>();
-        /// <summary>The humidor's LED (a display-only keypad: each viewer sees their own cigar).</summary>
-        public CasinoKeypad Led = null!;
+        public int Sold, Puffs, OutN;
 
         public CigarsTable()
         {
@@ -48,52 +43,53 @@ namespace SmuckoDome.App.Lobby
             _bcastSent = H.Sent;
         }
 
+        public override List<string>? HowTo => new List<string>
+        {
+            "{grab} the humidor: a cigar, lit and in your mouth, on the house. {grab} it again and yours goes out in the ashtray.",
+            "It puffs by itself; {use} with empty hands (away from a game) takes a puff. It burns down in about 3 minutes.",
+        };
+
         public override string PlayName() => Help.Tables.TryGetValue(Id, out var h) ? h.Name : base.PlayName();
 
         // ------------------------------------------------------------------ geometry (world, Godot space)
 
-        public static Vec3 StandC() => L.At(new Vec3(StandX, 0.98f, StandZ));
-        static float Rad(double deg) => (float)(deg * Math.PI / 180.0);
-        /// <summary>The lid tilts toward the customer (west).</summary>
-        public static Vec3 DeskN() => new Vec3(-MathF.Sin(Rad(TiltDeg)), MathF.Cos(Rad(TiltDeg)), 0);
-        public static Vec3 DeskD() => new Vec3(-MathF.Cos(Rad(TiltDeg)), -MathF.Sin(Rad(TiltDeg)), 0);
-        public static Vec3 OnLid(float u, float a) => StandC() + DeskD() * u + new Vec3(0, 0, a);
-        /// <summary>cigars.gd:58-59 spot: where you stand to buy one.</summary>
-        public static Vec3 Spot() => new Vec3(StandC().X - 0.75f, L.C.Y, StandC().Z);
+        /// <summary>The cabinet's size (x out from the wall, y, z along it), its middle on the floor (room space).</summary>
+        public static readonly Vec3 Cabinet = new Vec3(0.5f, 0.86f, 1.16f);
+        static Vec3 Foot => L.At(new Vec3(CasinoRoom.LoungeX1 - 0.06f - Cabinet.X * 0.5f, 0, StandZ));
+        /// <summary>cigars.gd:58-59 spot: where you stand to take one.</summary>
+        public static Vec3 Spot() => new Vec3(Foot.X - 0.85f, L.C.Y, Foot.Z);
+        /// <summary>The whole humidor's PLAY place, its one (undrawn) button's id.</summary>
+        public const string Place = "h0", Bid = "h0.take";
+        HumidorLook? _look;
 
         // ------------------------------------------------------------------ build (every peer)
 
-        /// <summary>cigars.gd:64-94 build: the stand's collider, the three buttons and the LED; a placeholder cabinet and box.</summary>
+        /// <summary>The cabinet's and the chest's colliders, the whole humidor as one thing to click; its look and its glow.</summary>
         public override void Build()
         {
-            var n = DeskN();
-            var d = DeskD();
-            var c = StandC();
-            Bld.Collider(Root, new Vec3(0.34f, 0.8f, 1.2f), new Vec3(c.X + 0.04f, L.C.Y + 0.42f, c.Z));
-            Btn.Add(this, "buy", Root, WorldButtonPose.Face(OnLid(0.02f, -0.3f), n, -d), new ButtonOptions
-            {
-                Glyph = CG.Price.ToString(), Label = "A CIGAR (" + CG.Price + " CHIPS)", Color = new Rgba(0.85f, 0.55f, 0.25f), Size = new Vec3(0.2f, 0.05f, 0.12f), GlyphH = 0.06,
-            });
-            Btn.Add(this, "bucks", Root, WorldButtonPose.Face(OnLid(0.02f, -0.04f), n, -d), new ButtonOptions
-            {
-                Glyph = "$" + CG.PriceBucks, Label = "A CIGAR (" + CG.PriceBucks + " SMUCKBUCKS)", Color = new Rgba(0.45f, 0.85f, 0.45f), Size = new Vec3(0.2f, 0.05f, 0.12f), GlyphH = 0.06,
-            });
-            Btn.Add(this, "out", Root, WorldButtonPose.Face(OnLid(0.02f, 0.24f), n, -d), new ButtonOptions
-            {
-                Glyph = "OUT", Label = "PUT YOUR CIGAR OUT", Color = new Rgba(0.55f, 0.55f, 0.6f), Size = new Vec3(0.14f, 0.05f, 0.12f), GlyphH = 0.045,
-            });
-            Led = new CasinoKeypad(Btn, this, "led.", 0, 0, 0);
-            Led.BuildLed(Root, OnLid(-0.14f, -0.1f) + n * 0.001f, -d, n, 0.3f, 0.13f);
-            Led.LimText = "THE HUMIDOR";
+            var c = Foot;
+            Bld.Collider(Root, Cabinet, c + new Vec3(0, Cabinet.Y * 0.5f, 0));
+            Bld.Collider(Root, new Vec3(0.3f, 0.3f, 0.7f), c + new Vec3(0.08f, Cabinet.Y + 0.15f, 0));
+            Btn.Add(this, Bid, Root, WorldButtonPose.Face(c + new Vec3(-Cabinet.X * 0.5f, 0.95f, 0), new Vec3(-1, 0, 0), Vec3.UnitY),
+                new ButtonOptions { Visual = false, Size = new Vec3(0.6f, 0.05f, 0.9f), Label = "" });
             if (!Bld.Draws)
                 return;
-            var dk = new Rgba(CasinoRoom.Panel.R * 0.8f, CasinoRoom.Panel.G * 0.8f, CasinoRoom.Panel.B * 0.8f);
-            Bld.Box(Root, new Vec3(0.3f, 0.8f, 1.16f), new Vec3(c.X + 0.04f, L.C.Y + 0.4f, c.Z), dk, default, false);
-            Bld.Box(Root, new Vec3(0.5f, 0.05f, 1.2f), c - n * 0.025f, new Rgba(0.35f, 0.18f, 0.1f), new Vec3(0, 0, (float)TiltDeg), false);
-            var box = L.At(new Vec3(StandX + 0.2f, 0.82f, StandZ + 0.3f));   // the open box of cigars on the stand's back
-            Bld.Box(Root, new Vec3(0.36f, 0.08f, 0.5f), box + new Vec3(0, 0.04f, 0), new Rgba(0.4f, 0.2f, 0.1f), default, false);
-            CasinoSigns.Plate(Root, "cigar", "CIGARS", 'o', new Vec3(c.X - 0.05f, L.C.Y + 0.68f, c.Z), 0.36f, -90f);   // (cigars.gd:98-99)
+            _look = HumidorLook.Make(Root, c, Cabinet);
+            Btn.Glows[Id + "|" + Place] = AimGlow.Make(Root, (c + new Vec3(-0.55f, 1.5f, 0)).ToUnity(), 0.8f, _look.Outline.ToArray());
         }
+
+        /// <summary>The whole cabinet and the air over the chest: from an ordinary standing place the crosshair goes over your own
+        /// head, so close up it points above the chest.</summary>
+        public override IEnumerable<(Vec3 Center, Vec3 Size, float Yaw)> PlayZone(string place)
+        {
+            yield return (Foot + new Vec3(-0.02f, 0.86f, 0), new Vec3(Cabinet.X + 0.04f, 1.72f, Cabinet.Z + 0.1f), 0f);
+        }
+
+        /// <summary>No words: the glow is the cue. Anyone may reach in at any time; the chest makes its own sound.</summary>
+        public override string? PlayLabel(string place) => "";
+        public override bool SharedPlace(string place) => true;
+        public override bool QuietEnter(string place) => true;
+        public override bool ZoneUseful(string place) => true;
 
         public override void ServerStart() => _rng = new GodotRng(BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0));
 
@@ -110,57 +106,23 @@ namespace SmuckoDome.App.Lobby
             return (tid == "" || tid == "lounge") && (inside == "" || inside == "lounge" || inside == Id);
         }
 
-        public override void OnButton(int pid, string bid)
-        {
-            switch (bid)
-            {
-                case "buy":
-                case "bucks":
-                    Buy(pid, bid == "bucks");
-                    break;
-                case "out":
-                    if (H.Lit.Has(pid))
-                        PutOut(pid);
-                    break;
-            }
-        }
+        public override void OnButton(int pid, string bid) => Use(pid);
 
-        public override bool ButtonEnabled(int pid, string bid) => CG.ButtonEnabled(H, pid, bid);
-
-        /// <summary>cigars.gd:125-146 buy: buy and light one. "" = lit; else one / bucks / chips. Smuckbucks come off the wallet
-        /// (saved, re-signed, sent); chips go on the bar tab like a drink.</summary>
-        public string Buy(int pid, bool bucks = false)
+        /// <summary>A click on the humidor: one lit = stub it out, else a fresh cigar, lit. "out" / "lit" / "gone".</summary>
+        public string Use(int pid)
         {
+            if (Casino.PlayerOf(pid) == null)
+                return "gone";
             if (H.Lit.Has(pid))
-                return No(pid, "one", "ONE AT\nA TIME");
-            long coins = 0;
-            if (bucks)
             {
-                var w = Casino.WalletOf(pid);
-                if (w == null || w.Coins < CG.PriceBucks)
-                    return No(pid, "bucks", "NOT ENOUGH $");
-                coins = w.Coins;
-                w.Coins -= CG.PriceBucks;
-                CashierTable.TouchWallet(Casino, pid);   // (saves and re-signs the wallet, and sends it to the player)
-                Bucks++;
+                PutOut(pid);
+                return "out";
             }
-            else if (!Casino.Spend(pid, CG.Price))
-                return No(pid, "chips", "NOT ENOUGH CHIPS");
-            else if (Casino.Bar != null)
-                Casino.Bar.O.Tab[pid] = Casino.Bar.O.Tab.Get(pid, 0) + CG.Price;   // (on your bar tab, like a drink)
-            CG.Buy(H, _rng, pid, bucks, true, bucks ? coins : CG.PriceBucks, true);   // (lights it: the money is already taken)
+            CG.Buy(H, _rng, pid, true, true, CG.PriceBucks, true);   // (on the house: Core's sale with the money taken as there)
             Sold++;
-            Led.Flash(pid, "LIGHT 'ER\nUP", new Rgba(1, 0.7f, 0.3f), 2.0);
-            Casino.Game.Sfx("fire", StandC() + new Vec3(-0.4f, 0.6f, 0), 0.4, 1.4);
+            Casino.Game.Sfx("fire", Foot + new Vec3(-0.3f, 1.1f, 0), 0.35, 1.6);   // (the lighter)
             SendIfChanged();
-            return "";
-        }
-
-        string No(int pid, string why, string txt)
-        {
-            Refused[why] = Refused.Get(why, 0) + 1;
-            Led.Flash(pid, txt);
-            return why;
+            return "lit";
         }
 
         public void PutOut(int pid)
@@ -183,6 +145,13 @@ namespace SmuckoDome.App.Lobby
         /// not holding, knocked or riding) off cooldown, else when its idle timer runs out.</summary>
         public override void Tick(double dt)
         {
+            // (a click enters the humidor's place: that's the whole visit, as at the jukebox)
+            foreach (var pid in Btn.Inside.Keys())
+                if (Btn.Inside[pid].Tid == Id)
+                {
+                    Btn.Drop(pid);
+                    Use(pid);
+                }
             var before = new GdDict<int, int>();
             foreach (var kv in H.Lit)
                 before[kv.Key] = kv.Value.Seq;
@@ -230,7 +199,13 @@ namespace SmuckoDome.App.Lobby
             return true;
         }
 
-        public override void Teardown() => H.Lit.Clear();
+        public override void Teardown()
+        {
+            H.Lit.Clear();
+            foreach (var pid in Views.Keys())
+                Views[pid].Look?.Drop();
+            Views.Clear();
+        }
 
         // ------------------------------------------------------------------ client
 
@@ -242,6 +217,8 @@ namespace SmuckoDome.App.Lobby
             public long Seq;
             public double T, Flare, PuffIn = -1.0, Length, Glow;
             public int PuffN;
+            /// <summary>The cigar on their face (null: nothing draws here, or not yet).</summary>
+            public CigarLook? Look;
         }
 
         /// <summary>Client: pid -&gt; [seconds left as sent, puff seq], and when it came in (ClientClock).</summary>
@@ -283,16 +260,17 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>cigars.gd:229-253 + 412-441 _process / _animate: per smoker the burn-down, the ember's pulse, a draw on it
-        /// (flare) then the puff 0.55 s later; the LED.</summary>
+        /// (flare) then the puff 0.55 s later.</summary>
         public override void ClientTick(double dt)
         {
             bool sound = !Casino.Game.Roster.Dedicated;
             foreach (var pid in Views.Keys())
                 if (!Shown.ContainsKey(pid) || Casino.PlayerOf(pid) == null)
                 {
+                    Views[pid].Look?.Drop();
                     Views.Remove(pid);
-                    if (sound && Casino.PlayerOf(pid) is IPlayer gp)
-                        SmuckoDome.Game.Audio.AudioSystem.At("poof", gp.Position + new Vec3(0, 0.6f, 0), 0.2, 1.4);
+                    if (Casino.PlayerOf(pid) is IPlayer gp && _look != null && Vec3.Distance(gp.Position, Spot()) < 2.5f)
+                        _look.Stubbed();
                 }
             foreach (var kv in Shown)
             {
@@ -300,7 +278,11 @@ namespace SmuckoDome.App.Lobby
                 if (p == null)
                     continue;
                 if (!Views.TryGetValue(kv.Key, out var v))
-                    Views[kv.Key] = v = new CigarView { Seq = kv.Value.Seq, T = _crng.Randf() * 10.0 };
+                {
+                    Views[kv.Key] = v = new CigarView { Seq = kv.Value.Seq, T = _crng.Randf() * 10.0, Flare = 1.2, PuffIn = 0.7 };   // (lit: the first draw on it, and its smoke)
+                    if (_look != null && Vec3.Distance(p.Position, Spot()) < 2.5f)
+                        _look.Taken();
+                }
                 v.T += dt;
                 double u = Math.Clamp(LeftOf(kv.Key) / CG.Burn, 0.0, 1.0);
                 v.Length = 0.045 + (0.13 - 0.045) * u;   // burns down
@@ -322,40 +304,14 @@ namespace SmuckoDome.App.Lobby
                 }
                 v.Flare = Math.Max(0.0, v.Flare - dt);
                 v.Glow = 1.6 + 0.6 * Math.Sin(v.T * 2.2) + v.Flare * 6.0;
+                if (v.Look == null && p is PlayerBody pb)
+                    v.Look = CigarLook.Make(pb);   // (again after a change of clothes: that clears the head's anchors)
+                if (v.Look != null)
+                    v.Look.Show(v, SmokeHidden);
             }
-            DrawLed();
-        }
-
-        /// <summary>cigars.gd:256-265 _draw_led: YOUR CIGAR 3:12, or the prices.</summary>
-        void DrawLed()
-        {
-            if (Led == null)
-                return;
-            double left = MyLeft();
-            string txt;
-            Rgba col;
-            if (left > 0.0)
-            {
-                long s = (long)left;
-                txt = GdFormat.F("YOUR CIGAR\n%d:%02d", s / 60, s % 60);
-                col = new Rgba(1, 0.7f, 0.3f);
-            }
-            else
-            {
-                txt = "CIGAR " + CG.Price + "\nOR $" + CG.PriceBucks;
-                col = new Rgba(0.5f, 1.0f, 0.5f);
-            }
-            if (Led.Status == txt && Led.StatusCol.Equals(col))
-                return;
-            Led.Status = txt;
-            Led.StatusCol = col;
-            Led.Redraw(0);
         }
 
         /// <summary>cigars.gd:460-461 prompt: holding nothing with a cigar lit, one key chip.</summary>
         public override string Prompt(IPlayer me) => MyLeft() > 0.0 && Btn.At == null && Btn.Hover == "" ? "{use} puff" : "";
-
-        /// <summary>cigars.gd:464-467 button_lit: OUT only with my cigar lit, the others only without one.</summary>
-        public override bool ButtonLit(string bid) => bid == "out" ? MyLeft() > 0.0 : MyLeft() <= 0.0;
     }
 }

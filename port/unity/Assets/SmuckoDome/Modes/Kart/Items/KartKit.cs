@@ -18,7 +18,7 @@ namespace SmuckoDome.Modes.Kart.Items
 
         // ------------------------------------------------------------------ the palette
 
-        const int Side = 16;
+        const int Side = 32;
         static readonly Dictionary<Color32, int> _cells = new Dictionary<Color32, int>();
         static Texture2D? _tex;
         static Material? _mat;
@@ -87,6 +87,33 @@ namespace SmuckoDome.Modes.Kart.Items
 
         public KartKit Box(Vector3 at, Vector3 size, Color c, Quaternion? rot = null, float bevel = 0.03f)
             => Add(ArtMesh.Box(size, bevel), Matrix4x4.TRS(at, rot ?? Quaternion.identity, size), c);
+
+        /// <summary>A flat piece with these corners in order, both its sides.</summary>
+        public KartKit Plate(Color c, params Vector3[] ps)
+        {
+            var uv = Uv(c);
+            var nn = Vector3.zero;
+            for (int i = 1; i + 1 < ps.Length; i++)
+                nn += Vector3.Cross(ps[i] - ps[0], ps[i + 1] - ps[0]);
+            nn = nn.normalized;
+            foreach (float s in new[] { 1f, -1f })
+            {
+                int b = _v.Count;
+                foreach (var p in ps)
+                {
+                    _v.Add(p);
+                    _n.Add(nn * s);
+                    _uv.Add(uv);
+                }
+                for (int i = 1; i + 1 < ps.Length; i++)
+                {
+                    _t.Add(b);
+                    _t.Add(b + (s > 0f ? i : i + 1));
+                    _t.Add(b + (s > 0f ? i + 1 : i));
+                }
+            }
+            return this;
+        }
 
         /// <summary>A round bar from a to b, r thick at a and r2 at b (less than 0: the same).</summary>
         public KartKit Rod(Vector3 a, Vector3 b, float r, Color c, float r2 = -1f, int seg = 10)
@@ -187,6 +214,9 @@ namespace SmuckoDome.Modes.Kart.Items
                 Link(at + Vector3.down * (step * (i + 0.5f)), Quaternion.Euler(0f, i % 2 * 90f + 20f, 0f), w, h, w * 0.17f, c, 8, 4);
             return this;
         }
+
+        /// <summary>The color of a palette cell (a mesh made here: any of its uvs).</summary>
+        public static Color ColorAt(Vector2 uv) => Tex.GetPixel((int)(uv.x * Side), (int)(uv.y * Side));
 
         public Mesh ToMesh(string name)
         {
@@ -294,8 +324,10 @@ namespace SmuckoDome.Modes.Kart.Items
         /// <summary>See-through color.</summary>
         public static Material Clear => _clear != null ? _clear : _clear = Mats.Unlit(new Color(1f, 1f, 1f, 0.5f), "kart clear", true);
         static Material? _smoke;
-        /// <summary>Smoke: see-through and shaded, so a puff has a form.</summary>
-        public static Material Smoke => _smoke != null ? _smoke : _smoke = Mats.Lit(new Color(1f, 1f, 1f, 0.5f), "kart smoke");
+        /// <summary>Smoke: drawn curls with a soft edge (Tracks/SoftPuff.cs), on a quad that faces the camera; tinted per piece.</summary>
+        public static Material Smoke => _smoke != null ? _smoke : _smoke = Tracks.SoftPuff.Mat(Color.white, "kart smoke");
+        /// <summary>How bright unlit smoke may be here (0.5 in the dark to 1), by the track's own light.</summary>
+        public static float Daylight => Mathf.Lerp(0.5f, 1f, Mathf.Clamp01(RenderSettings.ambientSkyColor.grayscale * 1.6f));
         /// <summary>Flat bright color (lamps, blinkers), no shading.</summary>
         public static Material Solid => _solid != null ? _solid : _solid = Mats.Unlit(Color.white, "kart solid");
     }
