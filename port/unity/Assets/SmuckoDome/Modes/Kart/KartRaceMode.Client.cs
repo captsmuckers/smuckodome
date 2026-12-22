@@ -123,13 +123,17 @@ namespace SmuckoDome.Modes.Kart
         /// boost (S-CAM-VEH: Game/Camera/VehicleChaseCam.Kart).</summary>
         public readonly SmuckoDome.Game.Camera.VehicleChaseCam.Kart Chase = new SmuckoDome.Game.Camera.VehicleChaseCam.Kart();
 
+        public readonly KartLookBack LookBack = new KartLookBack();
+
         public override bool ChaseCam(SmuckoDome.Game.Camera.IChaseRig rig, IVehicle v, double dt)
         {
             if (!(v is EntityBase e))
                 return false;
             Shake(rig as SmuckoDome.Game.Camera.CameraRig, e.DrawnPosition);
-            return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0, BaseSpeed, dt, OutOfControl(e),
-                e == MyKart() && Gs.LastLocal is SmuckoDome.Core.Net.InputFrame f && f.Has(SmuckoDome.Core.Net.Buttons.LookBack));
+            LookBack.Off(rig);
+            bool on = Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0, BaseSpeed, dt, OutOfControl(e));
+            LookBack.Set(rig, on && e == MyKart() && Gs.LastLocal is SmuckoDome.Core.Net.InputFrame f && f.Has(SmuckoDome.Core.Net.Buttons.LookBack));
+            return on;
         }
 
         /// <summary>Is this kart spinning or sliding, as far as this screen knows? (my own predicted kart at once; anyone's, watched or

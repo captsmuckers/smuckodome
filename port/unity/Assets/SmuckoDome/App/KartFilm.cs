@@ -25,6 +25,7 @@ namespace SmuckoDome.App
     ///                                         in step with them, DIR/sound.wav (run without --mute; no sound device needed)
     /// clip DIR T0 T1 x,y,z,tx,ty,tz [x,y,z,tx,ty,tz] [fov]    the same from there, or moving from the first to the second
     /// shot PATH.png T kart K x,y,z,tx,ty,tz [fov]   from there seen from kart K (0 = mine; its own right, up, behind)
+    /// shot PATH.png T lilith x,y,z,tx,ty,tz [fov]   from there seen from Lilith's kart; so may a clip: clip DIR T0 T1 lilith x,y,z,tx,ty,tz
     /// shot PATH.png T row N BACK,LAT,UP [fov]       hook row N of this race (0 = the first), from BACK m before it, LAT right, UP high
     /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / cost / watch PLACE / arm ID,ID,... / truck S
     ///                                         a scene set by hand: S metres round the lap, LAT right of the middle; bots off =
@@ -69,7 +70,9 @@ namespace SmuckoDome.App
                     float fov = 62f;
                     var pins = new List<float[]>();
                     for (int i = 4; i < p.Length; i++)
-                        if (p[i].Contains(","))
+                        if (p[i] == "lilith")
+                            it.Kart = Hers;
+                        else if (p[i].Contains(","))
                             pins.Add(Array.ConvertAll(p[i].Split(','), x => (float)D(x)));
                         else
                             fov = (float)D(p[i]);
@@ -88,9 +91,9 @@ namespace SmuckoDome.App
                         f._items.Add(new Item { Path = p[1], T = D(p[2]), Row = int.Parse(p[4]), Pin = (new Vec3(q[0], q[1], q[2]), default, p.Length > 6 ? (float)D(p[6]) : 62f) });
                         continue;
                     }
-                    int k = p[3] == "kart" ? 5 : 3;
+                    int k = p[3] == "kart" ? 5 : p[3] == "lilith" ? 4 : 3;
                     var c = Array.ConvertAll(p[k].Split(','), x => (float)D(x));
-                    f._items.Add(new Item { Path = p[1], T = D(p[2]), Pin = (new Vec3(c[0], c[1], c[2]), new Vec3(c[3], c[4], c[5]), p.Length > k + 1 ? (float)D(p[k + 1]) : 62f), Kart = k == 5 ? int.Parse(p[4]) : -1 });
+                    f._items.Add(new Item { Path = p[1], T = D(p[2]), Pin = (new Vec3(c[0], c[1], c[2]), new Vec3(c[3], c[4], c[5]), p.Length > k + 1 ? (float)D(p[k + 1]) : 62f), Kart = k == 5 ? int.Parse(p[4]) : k == 4 ? Hers : -1 });
                 }
             }
             Time.captureDeltaTime = 1f / 30f;
@@ -120,9 +123,20 @@ namespace SmuckoDome.App
                 var kt = m.Racers[_pinned.Kart].Kart.transform;
                 (at, to) = (kt.TransformPoint(at), kt.TransformPoint(to));
             }
+            if (_pinned.Kart == Hers)
+            {
+                if ((_s.Mode as KartRaceMode)?.ItemsView?.Things.LilithAt is { } her)
+                    (_herAt, _herRot) = (her.position, Quaternion.Euler(0f, her.eulerAngles.y, 0f));   // (she's gone: from where she was)
+                (at, to) = (_herAt + _herRot * at, _herAt + _herRot * to);
+            }
             cam.transform.SetPositionAndRotation(at, Quaternion.LookRotation(to - at, Vector3.up));
             cam.fieldOfView = p.Fov;
         }
+
+        int _said;
+        const int Hers = -2;
+        Vector3 _herAt;
+        Quaternion _herRot = Quaternion.identity;
 
         void Hud()
         {
@@ -220,6 +234,11 @@ namespace SmuckoDome.App
             }
             var it = _items[_i];
             double now = Clock(m);
+            if (m != null && m.Got.TryGetValue("lilith", out int said) && said != _said)   // (so a script can be timed by it)
+            {
+                _said = said;
+                Debug.Log($"KartFilm: lilith {said} at {now:0.00}: {m.LilithSaid.Line} to {m.LilithSaid.Pid}");
+            }
             bool racing = m?.Start.ToGreen != null;
             // up to 1.2 s before the next picture: run on undrawn, a second of game a frame; then at the pace of a film
             double left = it.T - now;

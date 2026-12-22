@@ -88,6 +88,33 @@ namespace SmuckoDome.Modes.Kart.Items
         public KartKit Box(Vector3 at, Vector3 size, Color c, Quaternion? rot = null, float bevel = 0.03f)
             => Add(ArtMesh.Box(size, bevel), Matrix4x4.TRS(at, rot ?? Quaternion.identity, size), c);
 
+        /// <summary>A flat piece with these corners in order, both its sides.</summary>
+        public KartKit Plate(Color c, params Vector3[] ps)
+        {
+            var uv = Uv(c);
+            var nn = Vector3.zero;
+            for (int i = 1; i + 1 < ps.Length; i++)
+                nn += Vector3.Cross(ps[i] - ps[0], ps[i + 1] - ps[0]);
+            nn = nn.normalized;
+            foreach (float s in new[] { 1f, -1f })
+            {
+                int b = _v.Count;
+                foreach (var p in ps)
+                {
+                    _v.Add(p);
+                    _n.Add(nn * s);
+                    _uv.Add(uv);
+                }
+                for (int i = 1; i + 1 < ps.Length; i++)
+                {
+                    _t.Add(b);
+                    _t.Add(b + (s > 0f ? i : i + 1));
+                    _t.Add(b + (s > 0f ? i + 1 : i));
+                }
+            }
+            return this;
+        }
+
         /// <summary>A round bar from a to b, r thick at a and r2 at b (less than 0: the same).</summary>
         public KartKit Rod(Vector3 a, Vector3 b, float r, Color c, float r2 = -1f, int seg = 10)
         {

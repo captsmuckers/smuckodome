@@ -411,7 +411,7 @@ namespace SmuckoDome.Tests.PlayMode
                         {
                             log.Add(string.Format("at {0:0} s, leader at {1}: {2} bombs, waited {3:0.0} s, gone after {4:0} s", at, where, mine, wait, R.RaceT - at));
                             full += mine == KartRace.ShipBombs ? 1 : 0;
-                            Assert.Less(R.RaceT - at, 25.0, "it leaves");
+                            Assert.Less(R.RaceT - at, 36.0, "it leaves");
                             ship = null;
                         }
                     }

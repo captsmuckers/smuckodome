@@ -28,6 +28,7 @@ namespace SmuckoDome.Modes.Kart.Items
             public Transform? Rotor;
             public AudioSource? Loop;
             public GameObject? Extra;
+            public readonly List<Transform> Wheels = new List<Transform>();
             /// <summary>A zombie's own moves (Deadline's model and clips), and the one it's on.</summary>
             public Animator? Zed;
             public string Move = "";
@@ -60,6 +61,7 @@ namespace SmuckoDome.Modes.Kart.Items
             ["police"] = ((v, t, l) => v.MakePolice(t, l), (v, t, l, dt) => v.FramePolice(t, l, dt)),
             ["ball"] = ((v, t, l) => v.MakeBall(t, l), (v, t, l, dt) => v.FrameBall(t, l, dt)),
             ["truck"] = ((v, t, l) => v.MakeTruck(t, l), (v, t, l, dt) => v.FrameTruck(t, l, dt)),
+            ["lilith"] = ((v, t, l) => v.MakeLilith(t, l), (v, t, l, dt) => v.FrameLilith(t, l, dt)),   // (KartLilithView.cs)
             ["smoke"] = ((v, t, l) => v.MakeSmoke(t, l), (v, t, l, dt) => v.FrameSmoke(t, l, dt)),
             ["loose"] = ((v, t, l) => v.MakeLoose(t, l), (v, t, l, dt) => v.FrameLoose(t, l, dt)),
         };

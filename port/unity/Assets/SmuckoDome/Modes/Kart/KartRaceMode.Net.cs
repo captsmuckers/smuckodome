@@ -47,6 +47,8 @@ namespace SmuckoDome.Modes.Kart
             n.Register<KartUseMsg>((ushort)(b + 16));
             n.Register<KartThingMoveMsg>((ushort)(b + 17));
             n.Register<KartStoleMsg>((ushort)(b + 18));
+            n.Register<KartLilithMsg>((ushort)(b + 19));
+            _subs.Add(n.OnClient<KartLilithMsg>(OnLilith));
             _subs.Add(n.OnClient<KartThingMoveMsg>(OnThingMove));
             _subs.Add(n.OnClient<KartStoleMsg>(OnStole));
             _subs.Add(n.OnClient<KartHooksMsg>(OnHooks));

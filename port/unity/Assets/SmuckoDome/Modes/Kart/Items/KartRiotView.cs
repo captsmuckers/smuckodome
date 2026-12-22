@@ -209,8 +209,8 @@ namespace SmuckoDome.Modes.Kart.Items
             l.Next -= dt;
             if (l.Next <= 0f)
             {
-                l.Next = 5f;
-                KartMix.At("truck_horn", t.Pos, 1.0, 1.0);
+                l.Next = 1.6f;   // (iron rolling about in the back; no horn: the owner can't stand them)
+                KartMix.At("veh_rattle", t.Pos, 1.1, _v.R(0.75f, 0.95f));
             }
         }
 
@@ -219,6 +219,11 @@ namespace SmuckoDome.Modes.Kart.Items
         /// <summary>A zombie flies off in a heap, a wrecked police car rolls over, the ball breaks loose.</summary>
         void Leave(KartThing t, string how, Look l)
         {
+            if (t.Kind == "lilith")
+            {
+                LilithLeaves(l);
+                return;
+            }
             if (l.Turn == null || how == "fade" || (t.Kind != "zombie" && t.Kind != "police" && t.Kind != "ball"))
             {
                 if (t.Kind == "truck" || t.Kind == "police")

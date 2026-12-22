@@ -65,6 +65,7 @@ namespace SmuckoDome.Modes.Kart.Items
             ["zombies"] = new KartArtRow { Size = 1.25f, Kit = Crate },
             ["truck"] = new KartArtRow { Size = 5f, Kit = Truck },   // (no item: the arms truck)
             ["ball"] = new KartArtRow { Size = 1.1f, Kit = k => { IronBall(k); k.Chain(V(0, 0.95f, 0), 0.5f, Steel, 0.16f); } },
+            ["phone"] = new KartArtRow { Size = 1.35f, Kit = Phone },   // (KartLilithView.cs)
             ["shield"] = new KartArtRow { Size = 1.25f, Kit = Shield },
             ["speaker"] = new KartArtRow { Size = 1.2f, Kit = Speaker },
             ["decoy"] = new KartArtRow { Size = 1.15f, Kit = k => { Gas(k, new Color(0.95f, 0.2f, 0.55f)); k.Chain(V(0, 0.95f, 0), 0.42f, Dark, 0.12f); } },

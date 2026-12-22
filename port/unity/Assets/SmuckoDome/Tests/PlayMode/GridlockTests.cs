@@ -274,28 +274,11 @@ namespace SmuckoDome.Tests.PlayMode
                 srv.PumpEachTick(proxy);
                 yield return NetHandshakeTests.Until(() => m.Race != null && m.HazClock > 1.5, 40, "the race is on before anyone joins");
                 var cl = DeadlineLabTests.Join(LabPort.At(7), "Late", kids, relay);
-                srv.Node.MaxFrameTicks = 60;   // (a real server runs on while the joiner builds its track in one long frame)
                 cl.Node.MaxFrameTicks = 1;
                 yield return NetHandshakeTests.Until(() => cl.Session.Mode is KartRaceMode cm && cm.T != null && cm.HazClockRuns, 30, "the late joiner has the track and the clock");
-                var c = (KartRaceMode)cl.Session.Mode!;
-                double worst = 0.0, back = 0.0, last = c.HazClock;
-                int n = 0;
-                double until = m.HazClock + 6.0;
-                float wall = Time.realtimeSinceStartup;
-                while (m.HazClock < until && Time.realtimeSinceStartup - wall < 60f)
-                {
-                    yield return null;
-                    n++;
-                    // (what it should show: the server's time less the way here, but for as much of it as it has measured)
-                    double way = 0.06 - Math.Min(0.15, (cl.Net is SmuckoDome.Net.FishNetFacade fn ? fn.RoundTrip : 0.0) * 0.5);
-                    worst = Math.Max(worst, Math.Abs(c.HazClock - (m.HazClock - way)));
-                    back = Math.Max(back, last - c.HazClock);
-                    last = c.HazClock;
-                }
-                Debug.Log(GdFormat.F("PCLAB city clock: %d frames, worst %.3f s off, %.3f s back, %d messages", (long)n, worst, back, (long)c.Got["clock"]));
-                Assert.Greater(n, 20);
-                Assert.Less(worst, 0.15, "the client's hazard clock");
-                Assert.Less(back, 0.08, "it runs forward");
+                var clock = new KartClockCheck();
+                yield return clock.Follow(srv, cl, "city");
+                clock.Judge();
             }
             finally
             {

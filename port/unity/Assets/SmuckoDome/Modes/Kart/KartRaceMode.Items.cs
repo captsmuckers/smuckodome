@@ -63,6 +63,7 @@ namespace SmuckoDome.Modes.Kart
             R.ThingNew = t => SendAll(KartThingMsg.Of(t), Delivery.Reliable, OnThing);
             R.ThingTurned = t => SendAll(KartThingMsg.Of(t), Delivery.Reliable, OnThing);
             R.Stole = (a, b, id) => SendAll(new KartStoleMsg { Thief = a.Pid, Victim = b.Pid, Item = KartRace.ItemIndex(id) }, Delivery.Unreliable, OnStole);
+            LilithSetup(R);
             R.ThingGone = (t, how) => SendAll(new KartThingGoneMsg { Id = t.Id, How = how }, Delivery.Reliable, OnThingGone);
             if (Build.Draws && !Game.Roster.Dedicated)
                 ItemsView = new KartItemsView(this);
