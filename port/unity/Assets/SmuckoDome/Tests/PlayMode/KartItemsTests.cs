@@ -97,6 +97,8 @@ namespace SmuckoDome.Tests.PlayMode
             readonly Dictionary<int, (bool Out, double T, double EndedAt)> _s = new Dictionary<int, (bool, double, double)>();
             public double Longest, SoonestAgain = 99.0;
             public int Outs;
+            /// <summary>The most often one kart was put back on the road (fell, stuck, off the track).</summary>
+            public int Put;
             public double OutT, AllT;
             /// <summary>Kart-seconds once the field is on its way (20 s), those with nothing in hand (not even in the cylinder), and
             /// the weapons carried then.</summary>
@@ -392,6 +394,7 @@ namespace SmuckoDome.Tests.PlayMode
                             continue;
                         w.Tick();
                         most = Math.Max(most, m.Race.Things.Count);
+                        w.Put = Math.Max(w.Put, m.Racers.Max(r => r.R.Respawns));
                     }
                     yield return null;
                 }
@@ -401,9 +404,9 @@ namespace SmuckoDome.Tests.PlayMode
                     laps.AddRange(r.R.LapTimes);
                 var lm = m.LabM;
                 long n = Math.Max(1, laps.Count);
-                Debug.Log(GdFormat.F("PCLAB kart16 %s items=%s: %d karts, %d laps, avg lap %.1f s, %.2f wrecks a lap, %.1f%% of the time out of control, longest %.2f s, soonest again %.2f s, most things %d, tick %.2f ms, empty-handed %.0f%%, %.1f weapons on the field: ",
+                Debug.Log(GdFormat.F("PCLAB kart16 %s items=%s: %d karts, %d laps, avg lap %.1f s, %.2f wrecks a lap, %.1f%% of the time out of control, longest %.2f s, soonest again %.2f s, most things %d, tick %.2f ms, empty-handed %.0f%%, %.1f weapons on the field, one put back %d times: ",
                     track, items ? "on" : "off", (long)m.Racers.Count, n, laps.Count > 0 ? laps.Average() : 0.0, (double)w.Outs / n, 100.0 * w.OutT / Math.Max(1.0, w.AllT), w.Longest, w.SoonestAgain,
-                    (long)most, wall * 1000.0 / Math.Max(1, ticks), 100.0 * w.EmptyT / Math.Max(1.0, w.WayT), 16.0 * w.HeldT / Math.Max(1.0, w.WayT)) + GdJson.Stringify(lm));
+                    (long)most, wall * 1000.0 / Math.Max(1, ticks), 100.0 * w.EmptyT / Math.Max(1.0, w.WayT), 16.0 * w.HeldT / Math.Max(1.0, w.WayT), (long)w.Put) + GdJson.Stringify(lm));
                 then(track, lm, w, laps);
             }
             finally
@@ -414,15 +417,16 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         [UnityTest, Category("Slow")]
-        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted")] string track)
+        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted", "park")] string track)
         {
             double plain = 0.0;
-            long stuck = 0;   // (Back Alley's doors hold up a field of sixteen without any items too)
+            long stuck = 0, most = 0;
             yield return Race(track, false, (_, lm, __, laps) => { plain = laps.Average(); stuck = L(lm, "unstuck"); });
             yield return Race(track, true, (_, lm, w, laps) =>
             {
+                most = w.Put;
                 Assert.AreEqual(16L, L(lm, "racers"));
-                Assert.GreaterOrEqual(L(lm, "finished"), 15L, "they get home");
+                Assert.GreaterOrEqual(L(lm, "finished"), 16L, "everyone gets home");
                 w.Check();
                 Assert.Less(w.OutT / w.AllT, 0.15, "most of a race is driving");
                 Assert.Greater((double)w.Outs / laps.Count, 0.3, "and there is chaos");
@@ -433,7 +437,10 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.Greater(L(lm, "loose_taken"), 0L, "someone picks up what's dropped");
                 foreach (var k in new[] { "hit_clingy", "strikes", "hit_safe", "hit_sticky", "passed", "stolen", "hit_flamer", "doubles" })
                     Assert.Greater(L(lm, k), 0L, k);
-                Assert.LessOrEqual(L(lm, "unstuck"), stuck + 10L);
+                Assert.LessOrEqual(L(lm, "unstuck"), stuck + 3L, "nobody gets stuck");
+                Assert.LessOrEqual(L(lm, "fell"), 6L, "hardly a fall");
+                Assert.LessOrEqual(L(lm, "offtrack"), 12L, "or a rescue");
+                Assert.LessOrEqual(most, 4L, "and never the same kart over and over");
             });
         }
 

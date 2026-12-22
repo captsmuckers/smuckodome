@@ -61,7 +61,7 @@ namespace SmuckoDome.Modes.Kart.Items
             if (l.Beep >= 1f)
             {
                 l.Beep = 0f;
-                AudioSystem.At("kart_lock", to.ToGd(), t.Target == _v.M.MyPid ? 1.5 : 0.7, 0.9 + 0.45 * near);
+                AudioSystem.At("kart_lock", to.ToGd(), t.Target == _v.M.MyPid ? 1.0 : 0.45, 0.9 + 0.45 * near);
             }
             float on = l.Beep < 0.45f ? 1f : 0.25f;
             var nose = l.T.position + l.T.forward * 0.8f;
@@ -136,7 +136,7 @@ namespace SmuckoDome.Modes.Kart.Items
             l.Rotor!.Rotate(l.Turn.up, 1500f * dt, Space.World);
             if (l.Loop != null)
             {
-                l.Loop.volume = (float)(0.95 * Volumes.Gain("SFX"));
+                l.Loop.volume = (float)(0.5 * Volumes.Gain("SFX"))   /* (the engines are quiet: it needn't shout) */;
                 l.Loop.pitch = 0.95f + 0.1f * Mathf.Sin(_v.Clock * 0.8f);
             }
             bool blink = Mathf.Repeat(_v.Clock, 0.7f) < 0.35f;
@@ -195,7 +195,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 var b = KartWeaponArt.Shape(l.Turn, "bomb", KartWeaponArt.Bomb);
                 b.transform.localScale = Vector3.one * 1.7f;
                 b.transform.localRotation = Quaternion.LookRotation(Vector3.down);
-                AudioSystem.At("kart_whistle", t.Pos, 1.1, 1.15);
+                AudioSystem.At("kart_whistle", t.Pos, 0.8, 1.15);
             }
             l.Turn.position = l.T.position + Vector3.up * 40f;
         }
@@ -283,7 +283,7 @@ namespace SmuckoDome.Modes.Kart.Items
             if (l.Beep >= 1f)
             {
                 l.Beep = 0f;
-                AudioSystem.At("dl_tick", l.T.position.ToGd(), t.Target == _v.M.MyPid ? 1.6 : 1.0, 0.9 + 0.7 * u);
+                AudioSystem.At("dl_tick", l.T.position.ToGd(), t.Target == _v.M.MyPid ? 1.1 : 0.55, 0.9 + 0.7 * u);
             }
             float f = l.Beep < 0.4f ? 1f : 0f;
             l.Turn!.localScale = Vector3.one * (1f + 0.28f * f * (0.4f + u) + 0.35f * u);

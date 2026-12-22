@@ -402,8 +402,8 @@ namespace SmuckoDome.Modes.Kart.Items
                 _v.Glow(KartKit.Ball, m, Quaternion.identity, Vector3.one * 0.7f, Vector3.one * 0.3f, new Color(0.3f, 0.8f, 2.6f), new Color(0.05f, 0.1f, 0.6f), 0.08f, _vel);
                 return;
             }
-            if (++_shots % 9 == 0)
-                AudioSystem.At("dl_flame", Tr.position.ToGd(), 1.1, 1.0);
+            if (++_shots % 12 == 0)
+                AudioSystem.At("dl_flame", Tr.position.ToGd(), 0.7, 1.0);
             for (int i = 0; i < 2; i++)
             {
                 var d = Quaternion.AngleAxis(_v.R(-13f, 13f), Vector3.up) * Quaternion.AngleAxis(_v.R(-4f, 8f), Tr.right) * back;
