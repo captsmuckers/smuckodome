@@ -61,7 +61,8 @@ namespace SmuckoDome.Core.Kart
                 new KartShell { Id = "ring", S0 = LapAt(RingIn, 0.0), S1 = LapAt(RingOut - 1, 0.9), HalfW = 11.0, High = 14.0 },
                 new KartShell { Id = "airlock", S0 = LapAt(23, 0.1), S1 = LapAt(23, 0.95), HalfW = 8.5, High = 9.0 },
             };
-            Pads = new List<KartPad> { PadAt(1, 0.2), PadAt(22, 0.35), PadAt(32, 0.7) };
+            Pads = new List<KartPad> { PadAt(1, 0.2), PadS(45), PadAt(22, 0.35), PadAt(32, 0.7), PadS(640),
+                JumpS(406), JumpS(598) }   /* (over the vents the specimen comes out of; over the greenhouse's spores) */;
             BoxRows = new List<BoxRow> { R(1, 2, 0.75), R(16, 17, 0.35), R(28, 29, 0.5), R(33, 34, 0.6) };
             RowCands = new List<RowCand> { C(1, 2, 0.75, 0), C(16, 17, 0.35, 0), C(28, 29, 0.5, 0), C(33, 34, 0.6, 0), C(14, 15, 0.5, 0), C(19, 20, 0.5, 0),
                 C(23, 24, 0.35, 0), C(31, 32, 0.8, 0), C(27, 28, 0.6, 0) };
@@ -112,15 +113,15 @@ namespace SmuckoDome.Core.Kart
             // and the lasers over its inner half: each is off when the tram goes by it (its 7 s three times in the tram's 21)
             foreach (var (seg, t, phase) in new[] { (5, 0.5, 4.55), (8, 0.5, 5.65), (11, 0.3, 0.2) })
                 Slab("laser_grid", seg, t, 2.7, 4.0, 4.2, 7.0, phase, 1.3, 1.7);
-            // the spoke: a bulkhead whose two halves can't agree
+            // the spoke: a bulkhead whose two halves can't agree; the middle of the road stays clear
             for (int k = 0; k < 2; k++)
-                Slab("bulkhead", 15, 0.6, k == 0 ? -2.7 : 2.7, 1.2, 4.4, 6.0, 3.0 * k, 1.1, 1.7);
+                Slab("bulkhead", 15, 0.6, k == 0 ? -3.4 : 3.4, 1.2, 3.4, 6.0, 3.0 * k, 1.3, 1.0);
             // the core: it vents over one side of the road and then the other, chasing round
-            foreach (var (seg, t, lat, k) in new[] { (17, 0.4, -2.7, 0), (18, 0.9, 2.7, 1), (20, 0.4, -2.7, 2) })
-                Slab("core_vent", seg, t, lat, 4.0, 4.2, 6.0, 2.0 * k, 1.3, 1.5);
+            foreach (var (seg, t, lat, k) in new[] { (17, 0.4, -3.4, 0), (18, 0.9, 3.4, 1), (20, 0.4, -3.4, 2) })
+                Slab("core_vent", seg, t, lat, 4.0, 3.2, 6.0, 2.0 * k, 1.4, 0.9);
             // the specimen: from vent to vent, in through one and out of the next
-            var vents = new[] { On(21, 0.4, 2.6), On(22, 0.75, -2.6), On(21, 0.6, -2.6), On(22, 0.8, 2.6) };
-            Hazards.Add(new KartHazard { Id = "specimen", A = vents[0], B = vents[0], Spots = vents, R = 2.0, Period = 3.6, Phase = 0.5, Warn = 1.5, On = 1.3 });
+            var vents = new[] { On(22, 0.15, 3.3), On(22, 0.75, -3.3), On(22, 0.4, -3.3), On(22, 0.95, 3.3) };   // (past the bend out of the hall)
+            Hazards.Add(new KartHazard { Id = "specimen", A = vents[0], B = vents[0], Spots = vents, R = 1.6, Period = 4.5, Phase = 0.5, Warn = 1.5, On = 1.1 });
             // the hull: small meteors all the time, a dead satellite sliding along it at you
             var hits = new[] { On(24, 0.7, 2.5), On(25, 0.5, -2.5), On(25, 0.7, 2.5), On(24, 0.8, -2.5), On(25, 0.4, 2.5) };
             Hazards.Add(new KartHazard { Id = "micrometeor", A = hits[0], B = hits[0], Spots = hits, R = 1.8, Period = 3.2, Phase = 0.0, Warn = 1.4, On = 1.0 });
@@ -138,8 +139,8 @@ namespace SmuckoDome.Core.Kart
             for (int k = 0; k < l.Count - 1; k++)
                 Hazards.Add(new KartHazard { Id = "vacuum", A = l[k].Lerp(l[k + 1], 0.5), B = l[k].Lerp(l[k + 1], 0.5), Dir = (l[k + 1] - l[k]).Normalized(),
                     HalfL = l[k].DistanceTo(l[k + 1]) * 0.5, HalfW = 2.5, Shortcut = 0, Period = BreachPeriod, Phase = BreachPhase, Warn = BreachWarn, On = BreachOn });
-            foreach (var (seg, t, lat, k) in new[] { (2, 0.75, 2.7, 0.0), (30, 0.6, -2.7, 1.0), (35, 0.4, 2.7, 2.0) })
-                Slab("rupture", seg, t, lat, 7.0, 4.2, BreachPeriod, BreachPhase + k, BreachWarn, BreachOn - k, "slick");
+            foreach (var (seg, t, lat, k) in new[] { (2, 0.75, 3.3, 0.0), (30, 0.6, -3.3, 1.0), (35, 0.4, 3.3, 2.0) })
+                Slab("rupture", seg, t, lat, 7.0, 3.4, BreachPeriod, BreachPhase + k, BreachWarn, BreachOn - k, "slick");
             var big = new[]
             {
                 new[] { On(27, 0.5, 2.5), On(27, 0.5, -2.5), On(27, 0.6, 2.5) }, new[] { On(36, 0.4, -2.5), On(36, 0.5, 2.5), On(36, 0.4, 2.5) },

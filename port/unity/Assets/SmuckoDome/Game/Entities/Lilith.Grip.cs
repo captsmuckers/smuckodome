@@ -56,7 +56,7 @@ namespace SmuckoDome.Game.Entities
             ["bar/beer_dark"] = new Profile(0.42f, (0f, 0.034f), (1f, 0.045f)),
             ["bar/whisky"] = new Profile(0.45f, (0f, 0.045f), (1f, 0.052f)),
             ["bar/shot"] = new Profile(0.5f, (0f, 0.016f), (1f, 0.021f)),
-            ["bar/cup"] = new Profile(0.5f, (0f, 0.045f), (1f, 0.055f)),   // (the body: the handle stands out on one side)
+            ["bar/cup"] = new Profile(0.5f, (0f, 0.035f), (1f, 0.0425f)),   // (the body: the handle stands out on one side)
             ["bar/mug"] = new Profile(0.5f, (0f, 0.05f), (1f, 0.052f)),
             ["bar/bottle"] = new Profile(0.32f, (0f, 0.028f), (0.7f, 0.028f), (0.8f, 0.009f), (1f, 0.008f)),
             ["bar/beer_bottle"] = new Profile(0.3f, (0f, 0.035f), (0.5f, 0.035f), (0.6f, 0.03f), (0.7f, 0.018f), (0.8f, 0.015f), (1f, 0.018f)),
@@ -181,6 +181,7 @@ namespace SmuckoDome.Game.Entities
             if (g == null || g.transform.parent == null || r == null || r.Hand == null)
             {
                 follow = 0f;
+                (left ? _stL : _stR).Set = false;
                 if (r != null)
                     r.Weight = 0f;
                 return;
@@ -205,6 +206,11 @@ namespace SmuckoDome.Game.Entities
             if (model == "bar/rag")
             {
                 Rag(left, r, grip, w, dt);
+                return;
+            }
+            if (Captured)
+            {
+                HoldSteady(left, r, g, model, w, dt);   // (Lilith.Hold.cs)
                 return;
             }
             var prof = ProfileOf(model);
