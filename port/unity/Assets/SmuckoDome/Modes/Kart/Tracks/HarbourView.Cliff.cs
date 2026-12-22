@@ -196,6 +196,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Cutting()
         {
             var end = Shell("cave").S0 - 3.0;
+            // (the bluff between the fort's corner and the cutting)
+            var bluff = new WildMesh();
+            for (int k = 0; k < 90; k++)
+            {
+                var p = V(-122 - 34 * Hs(k, 1, 9119), -172 + 46 * Hs(k, 2, 9119));
+                if (RoadDist(p) < 14.5 || HarbourTrack.FortYard.Grow(6.5f).HasPoint(p))
+                    continue;
+                if (k % 3 == 2)
+                    bluff.Blob(L(p, 0.6), new Vector3(2.4f, 1.9f, 2.3f) * (0.7f + 0.6f * Hs(k, 3, 9119)), k % 2 == 0 ? S.Olive : S.Fir, k, 0.32f, 0.2f, 0.95f, null, 8, 5);
+                else
+                    bluff.Crag(L(p, -2.5), 2.4f, 2.1f, 5.0f + 4.5f * Hs(k, 4, 9119), 80f * k, 9120 + k, k % 4 == 0 ? S.Rock : S.Tan, 7, 0.65f, 0.2f, 0.8f);
+            }
+            bluff.Commit(Root, "bluff");
             for (int part = 0; part < 3; part++)
             {
                 var m = new WildMesh();

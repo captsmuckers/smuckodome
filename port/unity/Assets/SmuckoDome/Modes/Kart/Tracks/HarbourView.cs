@@ -41,6 +41,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         protected override void BuildScene()
         {
+            var tmpW = System.Diagnostics.Stopwatch.StartNew();
             Shape();
             MeshBuild.HeightField(Root, _h, H.Land.NX, H.Land.NZ, H.Land.Cell, H.Land.Origin);
             Collider(V3(900, 1, 900), V3(-60, -12.0, 0));   // (nothing falls for ever)
@@ -65,6 +66,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Kraken();
             Crew();
             HazardLooks();
+            int tmpR = 0; long tmpV = 0; foreach (var r in Root.GetComponentsInChildren<MeshRenderer>(false)) { tmpR++; tmpV += r.GetComponent<MeshFilter>().sharedMesh.vertexCount; }
+            Debug.Log("COVECOST " + tmpR + " renderers " + tmpV + " verts " + tmpW.ElapsedMilliseconds + " ms");
         }
 
         // ------------------------------------------------------------------ small things
@@ -262,7 +265,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 double road = RoadDist(p) - W * 0.5;
                 c = Color.Lerp(new Color(0.55f, 0.43f, 0.3f) * (0.85f + 0.25f * n3), c, beach ? 1f : Soft(0.5, 5.0, road + 2.4 * (n3 - 0.5)));
             }
-            c = Color.Lerp(c, new Color(0.56f, 0.47f, 0.4f) * (0.75f + 0.45f * n3), Soft(0.7, 1.25, steep));
+            c = Color.Lerp(c, new Color(0.47f, 0.33f, 0.22f) * (0.75f + 0.5f * n3), Soft(0.7, 1.25, steep));
             c = Color.Lerp(c, new Color(0.55f, 0.43f, 0.28f), Soft(0.15, -0.6, y + 0.3 * (n3 - 0.5)));   // (wet sand)
             c = Color.Lerp(c, new Color(0.1f, 0.24f, 0.22f), Soft(-0.7, -2.2, y));
             if (p.X < -108 && p.Y > -84 && p.Y < -28)

@@ -157,6 +157,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Along_(Sm(8, 0.35), Sm(12, 0.62), -9.2, 0.9, 1.25);
             // the cutting: rock on the right all the way down to the cave
             Along_(Sm(11, 0.55), Shell("cave").S0 + 0.5, 10.6, 3.0, 9.0);
+            Along_(Sm(10, 0.5), Sm(11, 0.55), 15.2, 2.0, 5.0, 3.0, p => !HarbourTrack.FortYard.Grow(5f).HasPoint(p));   // (the bluff's foot)
             Along_(Sm(12, 0.62), Shell("cave").S0 + 0.5, -10.4, 2.4, 6.0);
             Post(HarbourTrack.Gallows, 1.0, 12.0, 5.0);
             // the quay: the crane, the tavern on its rock over the bay

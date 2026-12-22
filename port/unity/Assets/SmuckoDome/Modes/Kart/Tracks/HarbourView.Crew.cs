@@ -373,7 +373,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                                 break;
                             var h = Rig(slot.Id, k);
                             Set(h, _signs[(k * 3 + 1) % _signs.Count] + Vector3.up * 0.12f, Quaternion.Euler(0, 90f * k, 0));
-                            h.Body.localScale = Vector3.one * 1.3f;
+                            h.Body.localScale = Vector3.one * 1.05f;
                             break;
                         }
                         case "shark": Rig(slot.Id, k); break;
@@ -405,10 +405,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _karts.Add(new Vec2(v.DrawnPosition.X, v.DrawnPosition.Z));
             var e = T.Erupt!;
             float fire = (float)CoveMotion.Fire(e, t), drums = (float)ManorMotion.Warned(e, t);
-            var ca = _ships[0].Body;
+            var eye = Camera.main;
             foreach (var h in _hands)
             {
                 float ph = h.K * 1.7f;
+                if (eye != null && (h.Slot == "drunk" || h.Slot == "smuggler" || h.Slot == "ghost_crew" || h.Slot == "rat" || h.Slot == "redcoat" || h.Slot == "ship_crew" || h.Slot == "captain"))
+                {   // (nobody that's a dot is drawn)
+                    bool seen = (Root.TransformPoint(h.Body.parent == Root ? h.Body.localPosition : Root.InverseTransformPoint(h.Body.position)) - eye.transform.position).sqrMagnitude < (h.Slot == "captain" ? 120f * 120f : 85f * 85f);
+                    Shown(h.Body, seen);
+                    if (!seen && h.Slot != "smuggler" && h.Slot != "redcoat" && h.Slot != "rat")
+                        continue;
+                }
                 switch (h.Slot)
                 {
                     case "drunk":
@@ -556,7 +563,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     (best, d) = (k, Vec2.Distance(k, home));
             h.Busy = Mathf.MoveTowards(h.Busy, d < 17f ? 1f : 0f, Time.deltaTime * 1.6f);
             float f = Mathf.SmoothStep(0f, 1f, h.Busy);
-            var by = d < 40f ? U(best, GroundH(best) + 2.6 + 0.35 * Math.Sin(now * 5 + h.K)) + new Vector3(1.3f * Mathf.Sin(now * 2f + h.K), 0, 1.3f * Mathf.Cos(now * 2f + h.K)) : h.Home;
+            var by = d < 40f ? U(best, GroundH(best) + 2.9 + 0.35 * Math.Sin(now * 5 + h.K)) + Way(Going(LapNear(best))) * (2.5f + 0.7f * Mathf.Sin(now * 2f + h.K)) + Way(new Vec2(-Going(LapNear(best)).Y, Going(LapNear(best)).X)) * ((h.K % 2 == 0 ? 1f : -1f) * (2.7f + 0.5f * Mathf.Sin(now * 1.7f))) : h.Home;
             var at = Vector3.Lerp(h.Home, by, f);
             var was = h.Body.localPosition;
             h.Body.localPosition = Vector3.Lerp(was, at, 1f - Mathf.Exp(-9f * Time.deltaTime));
