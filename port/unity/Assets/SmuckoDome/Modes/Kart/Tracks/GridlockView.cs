@@ -56,7 +56,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
             PlacesSolid();
             SidePlan();
             Towers();
-            WaitingSolid();
             if (!Draws)
                 return;
             CityMaterials();

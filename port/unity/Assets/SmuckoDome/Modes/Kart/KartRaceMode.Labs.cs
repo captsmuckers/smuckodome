@@ -261,7 +261,7 @@ namespace SmuckoDome.Modes.Kart
             }
         }
 
-        static readonly Vec2 JumpDirLab = new Vec2(-0.22f, 0.975f);
+        static readonly Vec2 JumpDirLab = ParkTrack.JumpDir;
         bool _jumpGo;
 
         /// <summary>kart_race.gd:2920-2965 _lab_jump: the host goes over the duck pond ramp with a boost, a CPU without one;

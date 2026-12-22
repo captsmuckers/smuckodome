@@ -134,6 +134,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         protected void Claim(Vec2 p, double rad) => _solid.Add((p, rad));
+        /// <summary>Everything claimed so far (centre, radius).</summary>
+        protected IReadOnlyList<(Vec2 P, double R)> Solids => _solid;
 
         /// <summary>kit.gd:116-123 block: a solid box standing on the ground if spot_ok; whether it was built.</summary>
         protected bool Block(Vec2 p, Vec3 size, Rgba color, double yaw = 0.0, bool force = false)
