@@ -434,6 +434,9 @@ namespace SmuckoDome.Core.Kart
             DefineHazards();
         }
 
+        /// <summary>Inside the mountain.</summary>
+        public override bool RoofOver(Vector2 p) => p.DistanceTo(Mountain) < MountainR;
+
         Vector2 Along(int i) => (Wp[(i + 1) % Wp.Count] - Wp[i]).Normalized();
 
         void DefineHazards()

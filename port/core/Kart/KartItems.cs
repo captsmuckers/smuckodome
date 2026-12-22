@@ -42,6 +42,12 @@ namespace SmuckoDome.Core.Kart
         public double Drag = 1.0;
         /// <summary>Useless without a kart ahead: the leader rolls again once.</summary>
         public bool NeedsAhead;
+        /// <summary>It only ever works behind.</summary>
+        public bool Behind;
+        /// <summary>May r use it now? (null: always) If not, a press brings the other weapon to the front instead, and nobody rolls it
+        /// while <see cref="Rolls"/> says no.</summary>
+        public Func<KartRace, KartRacer, bool>? Can;
+        public Func<KartRace, bool>? Rolls;
         /// <summary>A press (r, fired behind?).</summary>
         public Action<KartRace, KartRacer, bool>? Use;
         /// <summary>Every tick while it fires (<see cref="Rate"/> &gt; 0).</summary>
@@ -66,8 +72,9 @@ namespace SmuckoDome.Core.Kart
     {
         public const int SlotN = 2;
         public const double RollTime = 0.9, SpinCap = 1.2, Mercy = 2.0, PopGrace = 0.5;
-        /// <summary>A wreck comes out of it with a kick: more weapons about should not mean slow laps.</summary>
-        public const double KickT = 1.0, KickPow = 1.3;
+        /// <summary>Out of a wreck a kart gets going fast (KickAccel x the engine's pull, KickTop x its top speed, for KickTime s): more
+        /// weapons about shouldn't mean slow laps. No boost: no flames, no push for one who isn't on the gas.</summary>
+        public const double KickTime = 1.6, KickAccel = 2.2, KickTop = 1.18;
 
         public static readonly GdDict<string, KartItemDef> Items = MakeItems();
         /// <summary>The rows in table order (their index is the item's number on the wire).</summary>
@@ -114,17 +121,17 @@ namespace SmuckoDome.Core.Kart
             return id;
         }
 
-        static string Draw(KartClass c, int third, GodotGlobalRandom g)
+        string Draw(KartClass c, int third, GodotGlobalRandom g)
         {
             long total = 0;
             foreach (var d in ItemTable)
-                if (d.Class == c)
+                if (d.Class == c && (d.Rolls == null || d.Rolls(this)))
                     total += d.Weight[third];
             long roll = g.Randi() % Math.Max(total, 1);
             KartItemDef? last = null;
             foreach (var d in ItemTable)
             {
-                if (d.Class != c || d.Weight[third] <= 0)
+                if (d.Class != c || d.Weight[third] <= 0 || (d.Rolls != null && !d.Rolls(this)))
                     continue;
                 last = d;
                 roll -= d.Weight[third];
@@ -188,6 +195,21 @@ namespace SmuckoDome.Core.Kart
             r.Slots[0].Take(r.Slots[1]);
         }
 
+        /// <summary>The front weapon can't be used now: the other one comes to the front (a click if there's none).</summary>
+        void Swap(KartRacer r)
+        {
+            r.GapT = 0.3;
+            r.BotT = 0.0;
+            if (!r.Cpu)
+                H.SndTo(r.Pid, "dl_dryfire", 0.8);
+            var (a, b) = (r.Slots[0], r.Slots[1]);
+            if (!b.Ready)
+                return;
+            (a.Id, b.Id) = (b.Id, a.Id);
+            (a.Ammo, b.Ammo) = (b.Ammo, a.Ammo);
+            (a.Class, b.Class) = (b.Class, a.Class);
+        }
+
         /// <summary>The button: r uses its front item, ahead or behind. False: nothing ready.</summary>
         public bool UseFront(KartRacer r, bool back)
         {
@@ -195,6 +217,12 @@ namespace SmuckoDome.Core.Kart
             if (State != "race" || r.Fin || r.Kart == null || r.SpinT > 0.0 || r.GapT > 0.0 || r.Firing || !s.Ready)
                 return false;
             var d = Items[s.Id];
+            if (d.Can != null && !d.Can(this, r))
+            {
+                Swap(r);
+                return false;
+            }
+            back |= d.Behind;
             r.FireBack = back;
             r.Items += 1;
             Count("items_used");
@@ -204,6 +232,7 @@ namespace SmuckoDome.Core.Kart
             {
                 r.Firing = true;
                 r.FireT = 0.0;
+                r.FlameT = 0.0;
                 Used?.Invoke(r, d, back);
                 return true;
             }
@@ -347,13 +376,12 @@ namespace SmuckoDome.Core.Kart
             r.ShredT = Math.Max(0.0, r.ShredT - dt);
             r.HeatT = Math.Max(0.0, r.HeatT - dt * MinigunFull);   // (it cools in a second)
             bool lost = r.SpinT > 0.0 || r.SlickT > 0.0;
-            if (!lost && r.OutRun > 0.0 && !r.Fin)
-                GiveBoost(r, KickT, KickPow);
+            r.KickT = !lost && r.OutRun > 0.0 ? KickTime : Math.Max(0.0, r.KickT - dt);
             r.OutRun = lost ? r.OutRun + dt : 0.0;
             r.OutMax = Math.Max(r.OutMax, r.OutRun);
             if (lost)
                 r.OutT += dt;
-            double v = r.SlowT > 0.0 ? r.SlowK : 1.0;
+            double v = r.SlowT > 0.0 ? r.SlowK : r.KickT > 0.0 ? KickTop : 1.0;
             if (r.Firing)
                 v *= Items[r.Slots[0].Id].Drag;
             double grip = r.ShredT > 0.0 ? ShredGrip : 1.0, steer = 1.0;
@@ -369,6 +397,7 @@ namespace SmuckoDome.Core.Kart
         public void ItemsTick(double dt, GodotGlobalRandom g)
         {
             HooksTick(dt);
+            _sinceShip += dt;
             foreach (var r in Racers.ToArray())
                 SlotTick(r, dt, g);
             foreach (var r in Racers)

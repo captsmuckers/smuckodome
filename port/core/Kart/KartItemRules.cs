@@ -6,7 +6,7 @@ using SmuckoDome.Core.Gd;
 namespace SmuckoDome.Core.Kart
 {
     /// <summary>
-    /// The items themselves (wave 1: twelve): the table's rows, then what each does and when a CPU uses it. A later item is one
+    /// The items themselves (wave 1: twelve; wave 2, the hunters: seven, their rules in KartHunters.cs): the table's rows, then what each does and when a CPU uses it. A later item is one
     /// more row here with its rule, and a kind of thing (KartThings.cs) if it leaves one in the world.
     /// </summary>
     public partial class KartRace
@@ -37,10 +37,22 @@ namespace SmuckoDome.Core.Kart
                 Id = "uzis", Name = "DRIVE-BY", Class = KartClass.Guns, Weight = new[] { 4, 2, 1 }, Ammo = new[] { 30, 30, 30 }, Rate = 10.0,
                 Sound = "dl_smg", Firing = (g, r, dt) => g.UzisTick(r, dt), Bot = (g, r) => g.Beside(r, 5.0) ? 1 : 0,
             },
+            new KartItemDef
+            {
+                Id = "revolver", Name = "STICK-UP", Class = KartClass.Guns, Weight = new[] { 0, 3, 2 }, Ammo = new[] { 3, 3, 3 }, Gap = 0.5, NeedsAhead = true,
+                Sound = "dl_magnum", Use = (g, r, back) => g.RevolverUse(r, back),
+                Bot = (g, r) => g.InSights(r, 1, 20.0, RevolverCone) is { } o && !Safe(o) && o.Slots[0].Ready ? 1 : 0,
+            },
+            new KartItemDef
+            {
+                Id = "flamer", Name = "HEARTBURN", Class = KartClass.Guns, Weight = new[] { 4, 1, 1 }, Ammo = new[] { 20, 20, 20 }, Rate = 10.0, Behind = true, BotDefault = -1,
+                Sound = "kart_pilot", Firing = (g, r, dt) => g.FlameTick(r, dt),
+                Bot = (g, r) => g.InSights(r, -1, FlameRange, 20.0) is { } o && !Safe(o) ? -1 : 0,
+            },
             // ---- orange: boom
             new KartItemDef
             {
-                Id = "rpg", Name = "BLUNT MESSAGE", Class = KartClass.Boom, Weight = new[] { 2, 3, 3 }, Sound = "dl_rocket",
+                Id = "rpg", Name = "BLUNT MESSAGE", Class = KartClass.Boom, Weight = new[] { 2, 3, 2 }, Sound = "dl_rocket",
                 Use = (g, r, back) =>
                 {
                     var f = Fwd(r) * (back ? -1f : 1f);
@@ -53,6 +65,27 @@ namespace SmuckoDome.Core.Kart
                 Id = "molotov", Name = "LAST CALL", Class = KartClass.Boom, Weight = new[] { 5, 2, 1 }, Ammo = new[] { 2, 2, 2 }, Gap = 0.7, BotDefault = -1,
                 Sound = "lw_toss", Use = (g, r, back) => g.BottleUse(r, back),
                 Bot = (g, r) => g.InSights(r, -1, 9.0, 40.0) != null ? -1 : g.Ahead(r, 14.0, 24.0) ? 1 : 0,
+            },
+            new KartItemDef
+            {
+                Id = "clingy", Name = "CLINGY", Class = KartClass.Boom, Weight = new[] { 0, 3, 4 }, NeedsAhead = true, Sound = "dl_launcher", Pitch = 0.8,
+                Use = (g, r, back) => g.ClingyUse(r),
+                Bot = (g, r) => g.NextAhead(r) is { } o && o.Prog - r.Prog < 60.0 && o.JetT <= 0.0 && g.MissileOn(o).M == null ? 1 : 0,
+            },
+            new KartItemDef
+            {
+                Id = "gunship", Name = "TOP DOG TAX", Class = KartClass.Boom, Weight = new[] { 0, 1, 3 }, Sound = "kart_radio",
+                Rolls = g => g.ShipOk(), Can = (g, r) => g.ShipOk(r.Pid), Use = (g, r, back) => g.ShipUse(r), Bot = (g, r) => r.Rank > 0 && g.ShipOk(r.Pid) ? 1 : 0,
+            },
+            new KartItemDef
+            {
+                Id = "safe", Name = "HEAVY SAVINGS", Class = KartClass.Boom, Weight = new[] { 0, 2, 3 }, Sound = "kart_whistle", Can = (g, r) => g.SafeCan(r),
+                Use = (g, r, back) => g.SafeUse(r), Bot = (g, r) => g.SafeTarget(r) is { } o && o.Prog - r.Prog < 40.0 && !Safe(o) && g.SafeCan(r) ? 1 : 0,
+            },
+            new KartItemDef
+            {
+                Id = "sticky", Name = "PASS IT ON", Class = KartClass.Boom, Weight = new[] { 1, 3, 2 }, NeedsAhead = true, Sound = "lw_toss",
+                Use = (g, r, back) => g.StickyUse(r, back), Bot = (g, r) => g.StickyTarget(r) != null ? 1 : 0,
             },
             // ---- green: dirty
             new KartItemDef
@@ -69,12 +102,12 @@ namespace SmuckoDome.Core.Kart
             {
                 Id = "shield", Name = "NOT TODAY", Class = KartClass.Dirty, Weight = new[] { 3, 2, 1 }, Sound = "veh_crash_metal",
                 Use = (g, r, back) => r.ShieldT = ShieldTime,
-                Bot = (g, r) => r.ShieldT <= 0.0 && (r.Rank == 0 || r.HeatT > 0.2 || g.RocketAt(r) != null) ? 1 : 0,
+                Bot = (g, r) => r.ShieldT <= 0.0 && (r.Rank == 0 || r.HeatT > 0.2 || g.RocketAt(r) != null || g.MissileOn(r).M != null || g.BombOn(r) is { } b && b.Life - b.Age < 1.5) ? 1 : 0,
             },
             new KartItemDef
             {
                 Id = "speaker", Name = "PERSONAL SPACE", Class = KartClass.Dirty, Weight = new[] { 0, 3, 3 }, Sound = "kart_horn", Pitch = 0.5,
-                Use = (g, r, back) => g.SpeakerUse(r), Bot = (g, r) => g.Near(r, 6.0) || g.RocketAt(r) != null ? 1 : 0,
+                Use = (g, r, back) => g.SpeakerUse(r), Bot = (g, r) => g.Near(r, 6.0) || g.RocketAt(r) != null || g.MissileOn(r).T < 0.6 || g.BombOn(r) != null ? 1 : 0,
             },
             new KartItemDef
             {
@@ -85,6 +118,11 @@ namespace SmuckoDome.Core.Kart
                     g.Put("decoy", r, g.GroundBy(r, -3.0), t => t.Class = new[] { KartClass.Go, KartClass.Boom, KartClass.Guns }[t.Id % 3]);
                 },
                 Bot = (g, r) => g.TrapNow(r),
+            },
+            new KartItemDef
+            {
+                Id = "smoke", Name = "SMOKE SHOW", Class = KartClass.Dirty, Weight = new[] { 2, 2, 0 }, Ammo = new[] { 2, 2, 2 }, Gap = 0.5, BotDefault = -1, Sound = "poof", Pitch = 0.7,
+                Use = (g, r, back) => g.SmokeUse(r), Bot = (g, r) => g.MissileOn(r).T < 1.6 || g.Robbed(r) || g.InSights(r, -1, 12.0, 25.0) != null ? -1 : 0,
             },
             // ---- blue: go
             new KartItemDef
@@ -118,7 +156,8 @@ namespace SmuckoDome.Core.Kart
             return along > 0.3 && along < range && Math.Abs(lat) < Math.Max(along * Math.Tan(GdMath.DegToRad(halfDeg)), 1.0) && Math.Abs(p.Y - r.Kart!.Position.Y) < 3.0f;
         }
 
-        bool Clear(KartRacer r, Vector3 p) => H.Ray(r.Kart!.Position + Vector3.UnitY * 0.5f, p + Vector3.UnitY * 0.5f) >= 1.0;
+        /// <summary>Nothing between: no wall, no smoke.</summary>
+        bool Clear(KartRacer r, Vector3 p) => !Smoked(r.Kart!.Position, p) && H.Ray(r.Kart!.Position + Vector3.UnitY * 0.5f, p + Vector3.UnitY * 0.5f) >= 1.0;
 
         /// <summary>The nearest kart in the cone that can be hit and isn't behind a wall.</summary>
         public KartRacer? InSights(KartRacer r, int dir, double range, double halfDeg)
@@ -171,7 +210,7 @@ namespace SmuckoDome.Core.Kart
             => r.Route.Count > 1 && r.RouteI >= 0 && Math.Abs(RouteTurn(r.Route, r.RouteI, new Vector2(KartPos(r).X, KartPos(r).Z), 0.0, dist)) < rad;
 
         /// <summary>Traps: someone's on your tail, on the road.</summary>
-        int TrapNow(KartRacer r) => InSights(r, -1, 14.0, 35.0) != null ? -1 : 0;
+        int TrapNow(KartRacer r) => InSights(r, -1, 14.0, 35.0) != null || MissileOn(r).T < 1.5 ? -1 : 0;
 
         /// <summary>The rocket about to hit r (within 0.9 s), or null.</summary>
         public KartThing? RocketAt(KartRacer r)

@@ -42,11 +42,13 @@ namespace SmuckoDome.Core.Kart
         /// <summary>Effects, seconds left: spinning, strapped to a rocket, behind a riot shield, on oil, slowed (to SlowK of its top
         /// speed), tires shot out.</summary>
         public double SpinT, JetT, ShieldT, SlickT, SlowT, SlowK = 1.0, ShredT;
+        /// <summary>Just out of a wreck: it gets going faster (KartRace.KickTime).</summary>
+        public double KickT;
         /// <summary>How far a gun has got with it (KartItemRules.cs).</summary>
         public double HeatT;
         /// <summary>Its own gun: seconds until the next press counts, firing until it's empty (behind?), the time toward the next
         /// round; the last item it got.</summary>
-        public double GapT, FireT;
+        public double GapT, FireT, FlameT;
         public bool Firing, FireBack;
         public string LastItem = "";
         /// <summary>Out of control (spinning or on oil): in all, now, and the longest without a break (the labs').</summary>
@@ -286,6 +288,8 @@ namespace SmuckoDome.Core.Kart
             r.SlowT = 0.0;
             r.ShredT = 0.0;
             r.HeatT = 0.0;
+            r.KickT = 0.0;
+            r.OutRun = 0.0;
             r.JetT = 0.0;
         }
 
@@ -427,6 +431,7 @@ namespace SmuckoDome.Core.Kart
                     double dist = d.LengthGd();
                     if (dist > 1.75 || dist < 0.01)
                         continue;
+                    PassBomb(a, b);   // (KartHunters.cs: PASS IT ON)
                     var nrm = d / (float)dist;
                     var va = a.Kart.Velocity;
                     var vb = b.Kart.Velocity;

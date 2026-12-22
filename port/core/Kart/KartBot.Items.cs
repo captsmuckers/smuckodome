@@ -34,6 +34,10 @@ namespace SmuckoDome.Core.Kart
             if (r.BotT > r.BotSee)
                 return (false, false);   // (a moment to take it in)
             int dir = d.Bot?.Invoke(this, r) ?? 0;
+            if (dir == 0 && d.Id != "smoke" && Robbed(r) && Luck(r.Pid, r.Items) < BotSk(r) * 0.8)
+                dir = d.BotDefault;   // (a revolver at its back: better fired off than taken)
+            if (d.Can != null && !d.Can(this, r))
+                return (r.Slots[1].Ready && r.BotT < 0.1, false);   // (not now: a press brings the other one up)
             if (dir == 0 && r.BotT < 0.1)
                 dir = d.BotDefault;
             if (dir == 0)
@@ -196,7 +200,59 @@ namespace SmuckoDome.Core.Kart
                     side = -Math.Sign(lat);
                 aim += rt * (float)(side * 3.0);
             }
+            // a missile about to land: hard over at the last beep; flames from the kart ahead; someone with a bomb who'd like to share it
+            var (ms, mt) = MissileOn(r);
+            if (ms != null && mt < 0.5 && Luck(r.Pid, ms.Id) < 0.1 + 0.55 * sk)
+                Side(ms.Id, 4.5);
+            if (FlamesAhead(r) is { } hot && Luck(r.Pid, hot.Items) < 0.3 + 0.6 * sk)
+                Side(hot.Pid, 3.5);
+            if (BombOn(r) != null)
+            {
+                // it's on me: at the nearest kart I can still catch
+                KartRacer? near1 = null;
+                double nd = 16.0;
+                foreach (var o in Racers)
+                {
+                    if (o == r || o.Fin || o.Kart == null || BombOn(o) != null)
+                        continue;
+                    var d = new Vector2(KartPos(o).X, KartPos(o).Z) - pos;
+                    if (d.Dot(fw) > -1.0 && d.LengthGd() < nd && Math.Abs(KartPos(o).Y - KartPos(r).Y) < 2f)
+                    {
+                        nd = d.LengthGd();
+                        near1 = o;
+                    }
+                }
+                if (near1 != null && !narrow)
+                    return new Vector2(KartPos(near1).X, KartPos(near1).Z) + Fwd(near1) * (float)(nd * 0.35);
+            }
+            else
+                foreach (var t in Things)
+                    if (t.Kind == "sticky" && RacerOf(t.Target) is { } b && b.Kart != null && Luck(r.Pid, t.Id) < 0.3 + 0.6 * sk)
+                    {
+                        var d = new Vector2(KartPos(b).X, KartPos(b).Z) - pos;
+                        if (d.LengthGd() < 6.0)
+                            aim -= rt * (float)((d.Dot(rt) >= 0.0 ? 1.0 : -1.0) * 2.5);
+                    }
             return aim;
+
+            void Side(int key, double m)
+            {
+                double side = Luck(r.Pid, key + 7) < 0.5 ? -1.0 : 1.0, lat = LatAt(pos);
+                if (Math.Abs(lat) > T.W * 0.22)
+                    side = -Math.Sign(lat);
+                aim += rt * (float)(side * m);
+            }
+        }
+
+        /// <summary>First place under the searchlight: one driver in five lifts and lets second have it.</summary>
+        bool BotYields(KartRacer r)
+        {
+            foreach (var t in Things)
+                if (t.Kind == "gunship" && t.Target == r.Pid && t.Age > 2.0 && t.Uses > 0 && Luck(r.Pid, t.Id) < 0.2)
+                    foreach (var o in Racers)
+                        if (o.Rank == r.Rank + 1 && r.Prog - o.Prog < 15.0)
+                            return true;
+            return false;
         }
     }
 }

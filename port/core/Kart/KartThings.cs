@@ -10,6 +10,11 @@ namespace SmuckoDome.Core.Kart
     public sealed class KartThing
     {
         public int Id, Owner, Uses;
+        /// <summary>Whom it hunts, or who carries it (a pid; 0 = nobody).</summary>
+        public int Target;
+        /// <summary>The server's own: how far round the lap it's making for, when it last changed hands or state, how long it's waited.</summary>
+        public double S, Since, Wait;
+        public bool Lost;
         public string Kind = "";
         public Vector3 Pos, Vel;
         /// <summary>A thrown one: where from and where to.</summary>
@@ -38,6 +43,14 @@ namespace SmuckoDome.Core.Kart
         public bool Danger = true;
         /// <summary>Guns set it off from afar.</summary>
         public bool Shootable;
+        /// <summary>A rocket or a missile bursts on it.</summary>
+        public bool Stops;
+        /// <summary>Makes room when there are too many.</summary>
+        public bool Capped = true;
+        /// <summary>It steers itself: the server sends where it is as it goes (the mode's KartThingMoveMsg).</summary>
+        public bool Steers;
+        /// <summary>Its touch reaches this far up and down.</summary>
+        public double High = 1.6;
         public Action<KartRace, KartThing, KartRacer>? Touch;
         public Action<KartRace, KartThing, double>? Tick;
         /// <summary>A blast reached it.</summary>
@@ -60,6 +73,8 @@ namespace SmuckoDome.Core.Kart
         int _thingId;
         /// <summary>One was made / is gone (how: "fade", "taken", "blast", "burn", "blown").</summary>
         public Action<KartThing>? ThingNew;
+        /// <summary>It has someone else now, or lost them: tell everyone (as if it were new).</summary>
+        public Action<KartThing>? ThingTurned;
         public Action<KartThing, string>? ThingGone;
 
         public static readonly GdDict<string, KartThingDef> ThingTable = MakeThings();
@@ -68,6 +83,8 @@ namespace SmuckoDome.Core.Kart
         {
             var d = new GdDict<string, KartThingDef>();
             foreach (var t in ThingRows())
+                d[t.Kind] = t;
+            foreach (var t in HunterRows())   // (KartHunters.cs)
                 d[t.Kind] = t;
             return d;
         }
@@ -81,11 +98,11 @@ namespace SmuckoDome.Core.Kart
             bool loose = kind == "loose";
             int n = 0;
             foreach (var o in Things)
-                if (!o.Gone && (loose ? o.Kind == "loose" : ThingTable[o.Kind].Junk))
+                if (!o.Gone && (loose ? o.Kind == "loose" : ThingTable[o.Kind].Junk && ThingTable[o.Kind].Capped))
                     n++;
             if (n >= (loose ? LooseMax : TrapMax))   // (the oldest makes room)
                 foreach (var o in Things)
-                    if (!o.Gone && (loose ? o.Kind == "loose" : ThingTable[o.Kind].Junk))
+                    if (!o.Gone && (loose ? o.Kind == "loose" : ThingTable[o.Kind].Junk && ThingTable[o.Kind].Capped))
                     {
                         Remove(o, "fade");
                         break;
@@ -151,6 +168,8 @@ namespace SmuckoDome.Core.Kart
                 p.Y = (float)GdMath.MoveToward(t.Pos.Y, y, 8.0 * dt);
                 t.Pos = p;
             }
+            else if (ThingTable[t.Kind].Steers)
+                t.Pos += t.Vel * (float)dt;   // (a client: until the server says again)
             else if (t.Kind == "bottle")
             {
                 double u = Math.Min(t.Age / BottleT, 1.0);
@@ -191,7 +210,7 @@ namespace SmuckoDome.Core.Kart
                     if (o.Fin || o.Kart == null || (o.Pid == t.Owner && t.Age < def.OwnerSafe))
                         continue;
                     var d = o.Kart.Position - t.Pos;
-                    if (new Vector2(d.X, d.Z).LengthGd() >= t.R || Math.Abs(d.Y) > 1.6f)
+                    if (new Vector2(d.X, d.Z).LengthGd() >= t.R || Math.Abs(d.Y) > def.High)
                         continue;
                     def.Touch(this, t, o);
                     if (t.Gone)
@@ -280,7 +299,7 @@ namespace SmuckoDome.Core.Kart
                         return;
                     }
                     foreach (var o in g.Things)
-                        if (!o.Gone && ThingTable[o.Kind].Shootable && Flat(o.Pos - t.Pos).LengthGd() < 1.3)
+                        if (!o.Gone && ThingTable[o.Kind].Stops && Flat(o.Pos - t.Pos).LengthGd() < 1.3)
                         {
                             g.RocketBang(t);
                             return;
@@ -346,7 +365,7 @@ namespace SmuckoDome.Core.Kart
             // WATCH YOUR STEP's mine
             yield return new KartThingDef
             {
-                Kind = "mine", R = 1.7, Life = 25.0, OwnerSafe = 1.5, Arm = 0.8, Shootable = true,
+                Kind = "mine", R = 1.7, Life = 25.0, OwnerSafe = 1.5, Arm = 0.8, Shootable = true, Stops = true,
                 Touch = (g, t, o) => g.Bang(t, 2.5, 1.1, "mines"),
                 Blasted = (g, t) =>
                 {
@@ -358,7 +377,7 @@ namespace SmuckoDome.Core.Kart
             // TOO GOOD TO BE TRUE: a hook that isn't one
             yield return new KartThingDef
             {
-                Kind = "decoy", R = 1.7, Life = 30.0, OwnerSafe = 1.5, Arm = 0.5, Shootable = true,
+                Kind = "decoy", R = 1.7, Life = 30.0, OwnerSafe = 1.5, Arm = 0.5, Shootable = true, Stops = true,
                 Touch = (g, t, o) => g.Bang(t, 2.2, 1.1, "decoy"),
                 Blasted = (g, t) =>
                 {

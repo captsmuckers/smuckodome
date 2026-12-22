@@ -72,6 +72,32 @@ namespace SmuckoDome.Core.Kart
             return rows;
         }
 
+        /// <summary>How far round the lap p is (the nearest spot of the main road).</summary>
+        public double LapOf(Vector2 p)
+        {
+            int i = RoadDist(p).I;
+            return Cum[i] + (Cum[i + 1] - Cum[i]) * Seg(p, Wp[i], Wp[(i + 1) % Wp.Count]).T;
+        }
+
+        /// <summary>Is there a roof over p that the track's data knows of: an underground road, something hollow the road goes through,
+        /// a room? (Nothing falls on you there: KartHunters.cs.)</summary>
+        public virtual bool RoofOver(Vector2 p)
+        {
+            var (dip, at) = DipAt(p);
+            if (dip != null && dip.RoofedAt(at))
+                return true;
+            foreach (var r in Rooms)
+                if (r.Floor.HasPoint(p))
+                    return true;
+            if (Shells.Count == 0)
+                return false;
+            double s = LapOf(p);
+            foreach (var sh in Shells)
+                if (s > sh.S0 && s < sh.S1 && RoadDist(p).D < sh.HalfW)
+                    return true;
+            return false;
+        }
+
         /// <summary>How far round the lap to the nearest of rows.</summary>
         double RowGap(BoxRow row, List<BoxRow> rows)
         {

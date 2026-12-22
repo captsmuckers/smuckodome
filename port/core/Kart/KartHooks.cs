@@ -36,6 +36,10 @@ namespace SmuckoDome.Core.Kart
         public readonly List<KartHook> Hooks = new List<KartHook>();
         /// <summary>Goes up whenever a hook changes (the mode sends them).</summary>
         public int HooksRev;
+        /// <summary>The leader is on the last lap: every hook holds two (the owner: more chaos).</summary>
+        public bool DoubleHooks;
+        /// <summary>It just became so (the alarm, the lamps).</summary>
+        public Action? LastLapOn;
         /// <summary>A kart drove through a hook and took its weapon.</summary>
         public Action<KartRacer, KartHook>? Snatched;
 
@@ -64,6 +68,7 @@ namespace SmuckoDome.Core.Kart
                     h.Shut = true;
                     h.T = OpenAt;
                 }
+            DoubleHooks = false;
             HooksRev++;
         }
 
@@ -87,6 +92,12 @@ namespace SmuckoDome.Core.Kart
 
         void HooksTick(double dt)
         {
+            if (!DoubleHooks && Laps > 1 && Hooks.Count > 0 && Racers.Exists(r => r.Laps >= Laps - 1))
+            {
+                DoubleHooks = true;
+                HooksRev++;
+                LastLapOn?.Invoke();
+            }
             foreach (var h in Hooks)
             {
                 if (h.Shut)
@@ -126,6 +137,8 @@ namespace SmuckoDome.Core.Kart
                 h.T = Refill;
                 HooksRev++;
                 Load(near, h.Class);
+                if (DoubleHooks && Load(near, h.Class))
+                    Count("doubles");
                 Count("items_got");
                 Count("hook_" + h.Class);
                 H.Snd("veh_crash_cart", h.Pos, 0.8, 1.3);

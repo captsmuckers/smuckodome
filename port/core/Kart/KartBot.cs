@@ -156,7 +156,7 @@ namespace SmuckoDome.Core.Kart
             bool narrowHere = r.Narrow[i] || r.Narrow[(i + 1) % n];
             if (Hooks.Count > 0 && !narrowHere && !r.Fin)
                 aim = BotHookAim(r, pos, fw, aim);   // (port: for a weapon, if it has room)
-            if (Things.Count > 0)
+            if (!r.Fin)
                 aim = BotThingAim(r, pos, fw, aim, narrowHere);
             bool dodge = false;
             if (T.Hazards.Count > 0)
@@ -182,6 +182,8 @@ namespace SmuckoDome.Core.Kart
             double thr = 1.0;
             if (Math.Abs(err) > 1.1 && spd > 7.0)
                 thr = 0.3;   // way off line (knocked sideways): lift and turn
+            if (Things.Count > 0 && BotYields(r))
+                thr = 0.0;   // (KartBot.Items.cs)
             double ahead = RouteTurn(route, i, pos, 0.0, GdMath.Clamp(8.0 + spd, 14.0, 26.0));   // the corner coming up
             double near = RouteTurn(route, i, pos, 0.0, 12.0);                                 // still turning here?
             bool narrow = r.Narrow[i] || r.Narrow[(i + 1) % n];

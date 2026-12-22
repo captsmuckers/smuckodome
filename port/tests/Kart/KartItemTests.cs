@@ -99,7 +99,7 @@ namespace SmuckoDome.Core.Tests.Kart
         [Test]
         public void TheTableIsSound()
         {
-            Assert.AreEqual(12, KartRace.ItemTable.Count, "wave 1");
+            Assert.AreEqual(19, KartRace.ItemTable.Count, "waves 1 and 2");
             foreach (KartClass c in Enum.GetValues(typeof(KartClass)))
                 for (int third = 0; third < 3; third++)
                     Assert.Greater(KartRace.ItemTable.Where(d => d.Class == c).Sum(d => d.Weight[third]), 0, c + " has something for third " + third);
@@ -115,6 +115,7 @@ namespace SmuckoDome.Core.Tests.Kart
         public void ThePlaceDecidesTheOdds()
         {
             var rs = Karts(Enumerable.Range(0, 9).Select(i => (0.0, -10.0 - i * 6)).ToArray());
+            _o.RaceT = 60.0;   // (a gunship may come)
             foreach (KartClass c in Enum.GetValues(typeof(KartClass)))
                 foreach (var (rank, third) in new[] { (1, 0), (4, 1), (8, 2) })
                 {
