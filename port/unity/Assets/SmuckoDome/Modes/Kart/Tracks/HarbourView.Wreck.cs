@@ -86,7 +86,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var bow = new WildMesh();
             for (int k = 0; k < 34; k++)
             {
-                float f = k / 33f * Mathf.PI, x = -Mathf.Cos(f) * 9.9f, y = 1.2f + 11.0f * Mathf.Pow(Mathf.Sin(f), 0.55f);
+                float f = k / 33f * Mathf.PI, x = -Mathf.Cos(f) * 9.9f, y = 1.2f + 11.0f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(f)), 0.55f);
                 float z = 1f;
                 for (float q = 1f; q > -Stem; q -= 0.4f)
                     if (Out(q, y) >= Mathf.Abs(x))

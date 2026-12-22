@@ -234,7 +234,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 double s = sh.S0 + (sh.S1 - sh.S0) * i / n;
                 var d = Dir_(s);
                 float a = Mathf.PI * q / Nq, rough = RockMesh.Hash(i, q, 9211);
-                float lat = -Sq(Mathf.Cos(a), 0.55f) * (float)(sh.HalfW + 0.5 + 1.5 * rough), y = Mathf.Pow(Mathf.Sin(a), 0.62f) * (float)(sh.High + 0.6 + 2.2 * rough);
+                float lat = -Sq(Mathf.Cos(a), 0.55f) * (float)(sh.HalfW + 0.5 + 1.5 * rough), y = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(a)), 0.62f) * (float)(sh.High + 0.6 + 2.2 * rough);
                 var c = T.AtLap(s);
                 var p = c + new Vec2(-d.Y, d.X) * lat;
                 return U(p, (q == 0 || q == Nq ? Lie(p) - 1.0 : Lie(c)) + y);
@@ -244,7 +244,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 double s = sh.S0 + (sh.S1 - sh.S0) * i / n;
                 var d = Dir_(s);
                 float a = Mathf.PI * q / Nq, rough = RockMesh.Hash(i / 2, q, 9212), ends = Mathf.Min(1f, Mathf.Min(i, n - i) * 0.34f);
-                float lat = -Sq(Mathf.Cos(a), 0.75f) * (15.5f + 4.5f * ends + 3.5f * rough), y = Mathf.Pow(Mathf.Sin(a), 0.8f) * (20.5f + 4f * ends + 4.5f * rough);
+                float lat = -Sq(Mathf.Cos(a), 0.75f) * (15.5f + 4.5f * ends + 3.5f * rough), y = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(a)), 0.8f) * (20.5f + 4f * ends + 4.5f * rough);
                 var c = T.AtLap(s) + d * ((RockMesh.Hash(i, q, 9213) - 0.5f) * 1.6f);
                 var p = c + new Vec2(-d.Y, d.X) * lat;
                 return U(p, (q == 0 || q == Nq ? High(p) - 2.0 : Lie(T.AtLap(s))) + y);

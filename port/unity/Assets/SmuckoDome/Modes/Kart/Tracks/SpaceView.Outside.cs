@@ -264,7 +264,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 for (int k = 0; k <= 16; k++)
                 {
                     float a = Mathf.PI * k / 16f;
-                    arch.Add(f.MultiplyPoint3x4(new Vector3(Mathf.Cos(a) * 9.6f, Mathf.Pow(Mathf.Sin(a), 0.6f) * 9.8f, 0)));
+                    arch.Add(f.MultiplyPoint3x4(new Vector3(Mathf.Cos(a) * 9.6f, Mathf.Pow(Mathf.Max(0f, Mathf.Sin(a)), 0.6f) * 9.8f, 0)));   // (sin(pi) is a hair under 0 in floats: its power is NaN, and the whole mesh with it)
                 }
                 s.Pipe(arch, 0.55f, Color.white, 8);
                 for (int k = 1; k < 16; k++)
