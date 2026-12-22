@@ -56,7 +56,10 @@ namespace SmuckoDome.Game.Input
                 if (Controls.Reload.IsPressed()) b |= 128;
                 if (Controls.Crouch.IsPressed()) b |= 256;
                 if (mode != null)
+                {
                     b = (int)mode.LocalInputBits((Buttons)b);
+                    mode.LocalDrive(Controls.Drive(), ref r, ref b);
+                }
                 if (prematch)
                 {
                     m = Vec2.Zero;
