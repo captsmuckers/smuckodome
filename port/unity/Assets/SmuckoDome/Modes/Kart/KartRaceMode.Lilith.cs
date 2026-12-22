@@ -17,6 +17,7 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>0 = fires; 1.. = says (1 answer, 2 hit, 3 first).</summary>
         public int What;
         public int Line, Pid;
+        /// <summary>A shot: it got them. A line: for everyone to hear (else for Pid alone: she's saying something else to the others).</summary>
         public bool Hit;
         public void Write(NetWriter w) { w.Byte((byte)What); w.Byte((byte)Line); w.VarInt(Pid); w.Bool(Hit); }
         public void Read(NetReader r) { What = r.Byte(); Line = r.Byte(); Pid = (int)r.VarInt(); Hit = r.Bool(); }
@@ -32,7 +33,7 @@ namespace SmuckoDome.Modes.Kart
 
         void LilithSetup(KartRace r)
         {
-            r.LilithSays = (group, line, to) => SendAll(new KartLilithMsg { What = Array.IndexOf(KartLilithVoice.Groups, group) + 1, Line = line, Pid = to.Pid }, Delivery.Reliable, OnLilith);
+            r.LilithSays = (group, line, to, open) => SendAll(new KartLilithMsg { What = Array.IndexOf(KartLilithVoice.Groups, group) + 1, Line = line, Pid = to.Pid, Hit = open }, Delivery.Reliable, OnLilith);
             r.LilithFires = (at, hit) => SendAll(new KartLilithMsg { Pid = at.Pid, Hit = hit }, Delivery.Unreliable, OnLilith);
         }
 
@@ -60,8 +61,11 @@ namespace SmuckoDome.Modes.Kart
             if (m.What > KartLilithVoice.Groups.Length)
                 return;
             string name = KartLilithVoice.Name(m.What - 1, m.Line);
+            bool me = MyKart() is { } mine && KartOf(m.Pid) == mine;
+            if (!m.Hit && !me)
+                return;   // (in someone else's ear)
             LilithSaid = (name, m.Pid);
-            Say(name, m.What == 1, MyKart() is { } mine && KartOf(m.Pid) == mine);
+            Say(name, m.What == 1, me);
         }
 
         /// <summary>
@@ -79,23 +83,25 @@ namespace SmuckoDome.Modes.Kart
             var clip = KartLilithVoice.Clip(name);
             if (clip == null)
                 return;
-            // (the server never starts one over another; a late message may: the last word of the one before is still let out)
-            if (_herVoice != null && _herFor > 0.12f && _herFor < 1.5f && !_ringing)
+            if (!me && !call && _herVoice != null && _herFor > 0.12f)
             {
-                _next = (clip, call, me);
+                // one line at a time. (The server never starts one for all over another, but its word may come early or late: the end of the one before is still
+                // let out. A line to me goes on whatever she says to the others.)
+                if (!_toMe && _herFor < 1.5f)
+                    _next = (clip, call, me);
                 return;
             }
             Line(clip, call, me);
         }
 
         (AudioClip Clip, bool Call, bool Me)? _next;
-        bool _ringing;
+        bool _toMe;
 
         void Line(AudioClip clip, bool call, bool me)
         {
             _next = null;
             Speak(clip, !call && !me, 1f);
-            _ringing = false;
+            _toMe = me;
             if (!call)
                 ItemsView?.Things.LilithTalks(clip);
         }
@@ -109,15 +115,15 @@ namespace SmuckoDome.Modes.Kart
             if (c.Length > 0 && c[0] != null)
             {
                 Speak(c[0]!, false, 0.8f);
-                _ringing = true;
+                _toMe = false;
             }
         }
 
         /// <summary>Her voice is her own, not her kart's: it goes where she goes, and when she's gone it ends where she was.</summary>
         void Speak(AudioClip clip, bool there, float level)
         {
-            if (_herVoice != null)
-                Destroy(_herVoice.gameObject);
+            if (_herVoice != null && _herVoice.isPlaying)
+                _going.Add(_herVoice);   // (it fades out under the new one)
             var g = new GameObject("lilith's voice");
             g.transform.SetParent(transform, false);
             var s = _herVoice = g.AddComponent<AudioSource>();
@@ -137,6 +143,7 @@ namespace SmuckoDome.Modes.Kart
             Destroy(g, clip.length + 0.5f);
         }
         float _herLevel, _duck = 1f;
+        readonly List<AudioSource> _going = new List<AudioSource>();
 
         /// <summary>--kart-voice=solo (only she is heard) or off (everything but her): to measure one against the other (App/KartFilm).</summary>
         static readonly string VoiceLab = Array.Find(Environment.GetCommandLineArgs(), a => a.StartsWith("--kart-voice=", StringComparison.Ordinal))?.Substring(13) ?? "";
@@ -145,6 +152,14 @@ namespace SmuckoDome.Modes.Kart
         void VoiceFrame(float dt)
         {
             _herFor = Mathf.Max(0f, _herFor - dt);
+            for (int i = _going.Count - 1; i >= 0; i--)
+                if (_going[i] == null)
+                    _going.RemoveAt(i);
+                else if ((_going[i].volume -= dt / 0.2f * (float)Volumes.Get("Master")) <= 0f)
+                {
+                    Destroy(_going[i].gameObject);
+                    _going.RemoveAt(i);
+                }
             if (_next is { } n && _herFor <= 0.1f)
                 Line(n.Clip, n.Call, n.Me);
             float want = 1f;

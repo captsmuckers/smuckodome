@@ -66,19 +66,32 @@ namespace SmuckoDome.Tests.PlayMode
                 var said = new List<(string Group, double At, double Till)>();
                 double ran = 0.0;
                 int over = 0;
-                long firstHits = 0;
-                bool gotThem = false;
+                // (every other kart counts as a person's while she talks to it; the CPU goes on driving it)
+                int people = 0, owed = 0;
+                KartRacer? person = null;
                 var fires = R.LilithFires!;
-                R.LilithFires = (r, hit) => { gotThem = hit; fires(r, hit); };
+                R.LilithFires = (r, hit) =>
+                {
+                    fires(r, hit);
+                    if (!hit || r.Pid % 2 != 0 || !r.Cpu)
+                        return;
+                    people++;
+                    owed++;
+                    r.Cpu = false;
+                    person = r;
+                };
                 var says = R.LilithSays!;
-                R.LilithSays = (g, n, r) =>
+                R.LilithSays = (g, n, r, open) =>
                 {
                     double secs = (g == "answer" ? KartLilithLines.AnswerS : g == "hit" ? KartLilithLines.HitS : KartLilithLines.FirstS)[n];
-                    over += said.Count > 0 && ran < said[said.Count - 1].Till ? 1 : 0;
-                    firstHits += g == "first" && gotThem ? 1 : 0;
-                    gotThem = false;
-                    said.Add((g, ran, ran + secs));
-                    says(g, n, r);
+                    if (open)
+                    {
+                        over += said.Count > 0 && ran < said[said.Count - 1].Till ? 1 : 0;
+                        said.Add((g, ran, ran + secs));
+                    }
+                    if (person == r)
+                        owed--;   // (in the same moment)
+                    says(g, n, r, open);
                 };
                 Physics.SyncTransforms();
                 var bad = new List<string>();
@@ -97,6 +110,9 @@ namespace SmuckoDome.Tests.PlayMode
                 {
                     ran += 1.0 / 60.0;
                     srv.Session.Tick();
+                    if (person != null)
+                        person.Cpu = true;
+                    person = null;
                     if (tick % 240 == 0)
                         yield return null;
                     if (R.LilithCar is { } car)
@@ -139,12 +155,14 @@ namespace SmuckoDome.Tests.PlayMode
                     at = R.RaceT;
                     calls++;
                 }
-                Debug.Log(string.Format("PCLAB lilith {0}: {1} calls, {2} times first, {3} hits of {4} shots, {5} walls, {6} lines, {7} over another, {8} last words cut; ", track, calls, L(R, "lilith_first"), L(R, "hit_lilith"), L(R, "lilith_shots"), walls, said.Count, over, cut) + string.Join("; ", log));
+                Debug.Log(string.Format("PCLAB lilith {0}: {1} calls, {2} times first, {3} hits of {4} shots, {5} walls, {6} lines for all, {7} over another, {8} last words cut, {9} hits on people; ", track, calls, L(R, "lilith_first"), L(R, "hit_lilith"), L(R, "lilith_shots"), walls, said.Count, over, cut, people) + string.Join("; ", log));
                 Assert.GreaterOrEqual(calls, 2);
                 Assert.GreaterOrEqual(L(R, "lilith_first"), calls - 1, "she gets there");
                 Assert.AreEqual(0, walls, "through a wall");
                 Assert.AreEqual((0, 0), (over, cut), "over herself, cut short");
-                Assert.AreEqual(L(R, "hit_lilith"), said.Count(s => s.Group == "hit") + firstHits, "a line for everyone she hit");
+                Assert.Greater(people, 0);
+                Assert.AreEqual(0, owed, "a line of their own for every person she hit, at once");
+                Assert.GreaterOrEqual(L(R, "hit_lilith"), 5L * calls, "she shoots whoever is near");
                 Assert.Greater(L(R, "hit_lilith"), 0L);
                 StringAssert.IsMatch("^(answer|hit|first)_[0-9][0-9]$", m.LilithSaid.Line);
             }
@@ -272,7 +290,7 @@ namespace SmuckoDome.Tests.PlayMode
             {
                 var x = new float[24000];
                 for (int i = 0; i < x.Length; i++)
-                    x[i] = amp * Mathf.Sin(i * 0.05f) * (0.4f + 0.6f * Mathf.Abs(Mathf.Sin(i * 0.0006f))) * (i / 6000 % 2 == 0 ? 1f : 0.35f);
+                    x[i] = amp * Mathf.Sin(i * 0.05f) * (0.4f + 0.6f * Mathf.Abs(Mathf.Sin(i * 0.0006f))) * (0.65f + 0.35f * Mathf.Sin(i * 0.0011f));
                 KartVoiceLevels.Raise(x, 24000);
                 Assert.LessOrEqual(x.Max(Mathf.Abs), 0.8901f);
                 Assert.Greater(Db(x.Max(Mathf.Abs)), -9.0);

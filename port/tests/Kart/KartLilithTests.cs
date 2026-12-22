@@ -41,7 +41,7 @@ namespace SmuckoDome.Core.Tests.Kart
         readonly GodotGlobalRandom _g = new GodotGlobalRandom(11);
         KartRace _o = null!;
         readonly Dictionary<int, (double S, double V, double Lat)> _way = new Dictionary<int, (double, double, double)>();
-        readonly List<(string Group, int Line, int Pid, double T)> _said = new List<(string, int, int, double)>();
+        readonly List<(string Group, int Line, int Pid, double T, bool Open)> _said = new List<(string, int, int, double, bool)>();
         readonly List<(int Pid, bool Hit, double T)> _shot = new List<(int, bool, double)>();
 
         /// <summary>Karts from first place back, on lap 1 (0 = the first), s metres round it.</summary>
@@ -51,7 +51,7 @@ namespace SmuckoDome.Core.Tests.Kart
             _way.Clear();
             _said.Clear();
             _shot.Clear();
-            _o.LilithSays = (g, n, r) => _said.Add((g, n, r.Pid, _o.RaceT));
+            _o.LilithSays = (g, n, r, open) => _said.Add((g, n, r.Pid, _o.RaceT, open));
             _o.LilithFires = (r, hit) => _shot.Add((r.Pid, hit, _o.RaceT));
             for (int i = 0; i < s.Length; i++)
             {
@@ -231,25 +231,45 @@ double far = 0.0, off = 0.0, top = 0.0, jump = 0.0, under = 0.0, t0 = _o.RaceT, 
                     Assert.AreEqual((1, rs[0].Pid, true), (_shot.Count(s => s.Pid == rs[0].Pid), _shot.Last().Pid, _shot.Last().Hit), at + ": the leader last of all, once");
                     Assert.AreEqual(("answer", rs[3].Pid), (_said[0].Group, _said[0].Pid), at);
                     Assert.AreEqual(("first", rs[0].Pid), (_said.Last().Group, _said.Last().Pid), at);
-                    Assert.AreEqual(_shot.Count(s => s.Hit) - 1, _said.Count(s => s.Group == "hit"), at + ": a word for each");
+                    Assert.GreaterOrEqual(_said.Count(s => s.Group == "hit"), Math.Min(1, _shot.Count(s => s.Hit) - 1), at + ": something to hear");
                     Heard(at);
                     Assert.Less(far, 22.0, at + ": beside first place till she's done");
                     Assert.IsFalse(_o.Things.Any(t => t.Kind == "lilith"), at + ": gone");
                 }
         }
 
-        static double Secs((string Group, int Line, int Pid, double T) s)
+        static double Secs((string Group, int Line, int Pid, double T, bool Open) s)
             => (s.Group == "answer" ? KartLilithLines.AnswerS : s.Group == "hit" ? KartLilithLines.HitS : KartLilithLines.FirstS)[s.Line];
 
-        /// <summary>She never talks over herself, no two hits come closer than she can speak, and she's there until her last word is out.</summary>
+        /// <summary>What everyone hears never runs into itself; whoever of the hit is a person got a line of their own; and she's there until her last word is out.</summary>
         void Heard(string at)
         {
-            for (int i = 1; i < _said.Count; i++)
-                Assert.GreaterOrEqual(_said[i].T, _said[i - 1].T + Secs(_said[i - 1]), at + ": " + _said[i].Group + " starts when the one before is over");
-            var hits = _shot.Where(s => s.Hit).ToList();
-            for (int i = 1; i < hits.Count; i++)
-                Assert.GreaterOrEqual(hits[i].T - hits[i - 1].T, KartRace.LilithGap - 0.02, at);
+            var open = _said.Where(s => s.Open).ToList();
+            for (int i = 1; i < open.Count; i++)
+                Assert.GreaterOrEqual(open[i].T, open[i - 1].T + Secs(open[i - 1]), at + ": " + open[i].Group + " starts when the one before is over");
+            foreach (var shot in _shot.Where(s => s.Hit && !_o.ByPid[s.Pid].Cpu))
+                Assert.IsTrue(_said.Any(s => s.Pid == shot.Pid && Math.Abs(s.T - shot.T) < 0.02), at + ": at once");
+            Assert.IsTrue(_said.Last().Open, at + ": the last word is for all");
             Assert.GreaterOrEqual(_o.RaceT, _said.Last().T + Secs(_said.Last()), at + ": the last word all the way");
+        }
+
+        /// <summary>A bunch of eight, two of them people: she shoots them all as she goes by. Each of the two gets their own line the moment they're hit; the others hear one line
+        /// after another.</summary>
+        [Test]
+        public void EveryoneInReachAndAWordForEachPerson()
+        {
+            var rs = On("court", 520, 230, 226, 222, 218, 214, 210, 206, 90);
+            foreach (var r in rs)
+                Way(r, _way[r.Pid].S, 15.0, r.Pid % 2 == 0 ? 2.0 : -2.0);
+            rs[3].Cpu = rs[4].Cpu = false;
+            Call(rs[8]);
+            Run(60.0, null, () => N("lilith_first") > 0 && !_o.LilithOnTrack);
+            Assert.GreaterOrEqual(_shot.Count(s => s.Hit), 7, "nearly all of them");
+            foreach (var who in new[] { rs[3], rs[4] })
+                Assert.AreEqual(1, _said.Count(s => s.Pid == who.Pid && s.Group == "hit"));
+            Assert.IsTrue(_said.Any(s => !s.Open), "one of them only in their own ear");
+            Assert.AreEqual(_said.Count, _said.Select(s => (s.Group, s.Line)).Distinct().Count(), "no line twice");
+            Heard("the bunch");
         }
 
         /// <summary>First place crosses the line while she's beside them, still talking to someone else: they get her last word all the same.</summary>
@@ -323,6 +343,8 @@ double far = 0.0, off = 0.0, top = 0.0, jump = 0.0, under = 0.0, t0 = _o.RaceT, 
         {
             // 1 leads, 2 has a shield, 3 has only just been wrecked, 4 is on the far side, 5 calls
             var rs = On("court", 520, 330, 230, 150, 60);
+            foreach (var r in rs)
+                r.Cpu = false;
             foreach (var r in rs)
                 Way(r, _way[r.Pid].S, 13.0, r.Pid == 4 ? 5.0 : 0.0);
             rs[1].ShieldT = 60.0;
