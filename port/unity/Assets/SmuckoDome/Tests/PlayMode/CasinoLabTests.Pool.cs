@@ -373,6 +373,9 @@ namespace SmuckoDome.Tests.PlayMode
             yield return ClickOn(h, new Vec3(23.6f, 1, z - 0.3f), new Vec3(CasinoRoom.LoungeX1 - 0.15f, 1.7f, z - 0.1f), "@darts|a1");
             yield return Secs(1.2);
             yield return PressCap(h, "darts", "a1.go");
+            yield return Until(h, () => d.V.Stage == DuelStage.Practice && d.Seen, 1, "practicing");
+            yield return Secs(0.1);
+            h.Check("walking up to the line I'm not in my own way", d.MyThrow || h.C.SelfHidden);
             yield return Until(h, () => d.MyThrow, 4, "at the line, a dart up");
             h.Check("301", d.C.Left[0] == 301);
             h.Check("tab card", h.C.TabCard()?.Id == "casino:darts", h.C.TabCard()?.Id);
