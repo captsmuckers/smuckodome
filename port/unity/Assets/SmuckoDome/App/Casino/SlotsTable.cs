@@ -98,7 +98,7 @@ namespace SmuckoDome.App.Lobby
             if (Bld.Draws)
             {
                 BuildLooks();
-                _jpT = WorldText.Of(CasinoRoom.Neon(Root, "JACKPOT " + ChipsRules.Fmt(JpShown), L.At(new Vec3(-L.Half.X + 0.2f, 2.5f, CasinoRoom.SlotMid)), 44,
+                _jpT = WorldText.Of(CasinoRoom.Neon(Root, "JACKPOT " + ChipsRules.Fmt(JpShown), L.At(new Vec3(-L.Half.X + 0.2f, 2.86f, CasinoRoom.SlotMid)), 40,
                     new Rgba(1, 0.85f, 0.2f), 90f));   // (slots.gd:153 _jp_l, its number from _c_jp)
             }
         }

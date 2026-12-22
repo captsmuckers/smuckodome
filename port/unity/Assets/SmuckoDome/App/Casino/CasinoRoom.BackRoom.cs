@@ -75,15 +75,14 @@ namespace SmuckoDome.App.Lobby
             var sc = C + new Vec3(ax, SignY, z);
             VBox(m, new Vec3(SignW + 0.12f, SignH + 0.12f, 0.06f), sc + new Vec3(0, 0, -0.04f), Brass);
             VBox(m, new Vec3(SignW, SignH, 0.1f), sc + new Vec3(0, 0, -0.08f), new Rgba(0.1f, 0.06f, 0.08f));
-            var inner = new Vec2(SignW - 0.5f, SignH - 0.3f);
-            int fs = Bld.FitFont(BackName, new Vec2(inner.X, inner.Y * 0.62f), 0.01, 32, 84);   // (both lines sized to fit the board)
-            Neon(m, BackName, sc + new Vec3(0, inner.Y * 0.18f, -0.15f), fs, new Rgba(1.0f, 0.45f, 0.3f), 180f).Named("BackRoomSign");
-            int fs2 = Bld.FitFont(BackSub, new Vec2(inner.X, inner.Y * 0.3f), 0.01, 16, 40);
-            Neon(m, BackSub, sc + new Vec3(0, -inner.Y * 0.33f, -0.15f), fs2, new Rgba(0.6f, 1.0f, 0.5f), 180f).Named("BackRoomArrow");
+            // (snails race and dice roll in there, and the way in is under it)
+            CasinoSigns.Pic(m, "dice", sc + new Vec3(1.45f, 0, -0.13f), 0.95f, 180f, false);
+            CasinoSigns.Pic(m, "down", sc + new Vec3(0, 0, -0.13f), 0.72f, 180f, false);
+            CasinoSigns.Pic(m, "snail", sc + new Vec3(-1.45f, 0, -0.13f), 0.95f, 180f, false);
             var bulbs = SignBulbs();
             for (int i = 0; i < bulbs.Count; i++)
                 Glow(m, new Vec3(0.08f, 0.08f, 0.05f), C + bulbs[i], new Rgba(1, 0.85f, 0.4f), 3.0f).Named("BackChaser" + i);
-            Neon(m, "<  BACK TO THE FLOOR", C + new Vec3(ax, 3.55f, z + 0.47f), 36, new Rgba(1.0f, 0.55f, 0.75f)).Named("BackRoomBack");
+            BackToTheFloor(m, C + new Vec3(ax, 3.75f, z + 0.42f));
         }
 
         /// <summary>back_room.gd:132-157 _decor: framed past champions along the west wall, plants, lamps on cables.</summary>

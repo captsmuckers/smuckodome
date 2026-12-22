@@ -209,7 +209,7 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Mroot, new Vec3(0.45f, 1.75f, 1.6f), new Vec3(-0.18f, 1.9f, 0), Dark(Tint, 0.25f), default, false);
             Bld.Box(Mroot, new Vec3(0.62f, 0.4f, 0.95f), Board - n * 0.2f, new Rgba(0.06f, 0.05f, 0.12f), new Vec3(0, 0, -(float)BoardTilt), false);
             Bld.Box(Mroot, new Vec3(0.6f, 0.45f, 1.7f), new Vec3(-0.1f, 3.0f, 0), new Rgba(0.08f, 0.06f, 0.14f), default, false);
-            CasinoRoom.Neon(Mroot, "KENO", new Vec3(0.21f, 3.0f, 0), 120, new Rgba(0.45f, 0.85f, 1.0f), 90f);   // (keno.gd:263)
+            CasinoSigns.Plate(Mroot, "keno", "KENO", 'c', new Vec3(0.2f, 3.02f, 0), 0.56f, 90f);   // (keno.gd:263)
             BuildLed(new Vec3(0.08f, 2.3f, 0), 1.2f, 0.26f);   // (keno.gd:264)
             // keno.gd:313-323: the pay table, a sign on the cabinet's right (Draw fills it from PayLines)
             Bld.Box(Mroot, new Vec3(0.04f, 0.9f, 0.36f), new Vec3(0.06f, 1.0f + 0.45f + 0.05f, -0.62f), new Rgba(0.05f, 0.04f, 0.08f), default, false);

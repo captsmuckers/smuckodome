@@ -285,8 +285,6 @@ namespace SmuckoDome.App.Lobby
             for (int i = 0; i < Chasers.Count; i++)
                 if (Chasers[i] != null)
                     Chasers[i].SetActive((i + k) % 3 != 0);
-            if (Arrow != null)
-                Arrow.SetActive((int)(_chaseT * 2.0) % 2 == 0);
         }
 
         /// <summary>casino_area.gd:759-766 led_text: the doors' LED for me: OPEN, or 86'D and how long (the server's

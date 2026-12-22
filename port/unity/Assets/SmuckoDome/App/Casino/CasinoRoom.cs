@@ -146,7 +146,7 @@ namespace SmuckoDome.App.Lobby
                 VBox(fan, new Vec3(1.6f, 0.03f, 0.25f), new Vec3(MathF.Cos(k * MathF.PI / 2) * 0.8f, 0, MathF.Sin(k * MathF.PI / 2) * 0.8f), Panel, new Vec3(0, -k * 90, 0));
             foreach (var pl in new[] { new Vec3(-11.2f, 0, 11.3f), new Vec3(-14.2f, 0, -11.2f), new Vec3(3.0f, 0, -11.2f) })
                 Bld.Model(m, "furniture/pottedPlant", C + pl, new Vec3(0, 1.3f, 0));
-            Neon(m, "SMUCKO'S", C + new Vec3(-1.0f, 2.75f, -hz + 0.02f), 120, new Rgba(1.0f, 0.35f, 0.7f));
+            CasinoSigns.Pic(m, "smuckos", C + new Vec3(-1.0f, 3.2f, -hz + 0.02f), 1.25f, 0f);
             // the room's warm light (casino.gd:266-280 _lights: pools over the tables, no shadows)
             foreach (var (lp, col, e, r) in new[] {
                          (new Vec3(-12.5f, 2.6f, 0), new Rgba(1, 0.8f, 0.6f), 4.0f, 9.0f), (new Vec3(0, 3.2f, -1.0f), new Rgba(1, 0.85f, 0.6f), 5.0f, 11.0f),
@@ -261,8 +261,7 @@ namespace SmuckoDome.App.Lobby
                 Bld.Collider(m, new Vec3(0.15f, 1.2f, ln), C + new Vec3(sx * (RampX + 0.1f), rise * 0.5f + 0.4f, (RampZ0 + RampZ1) * 0.5f));
             }
             VBox(m, new Vec3(1.6f, 2.4f, 0.12f), C + new Vec3(0, rise + 1.2f, L.Half.Y - 0.05f), new Rgba(0.35f, 0.16f, 0.1f));
-            Glow(m, new Vec3(1.2f, 0.25f, 0.05f), C + new Vec3(0, rise + 2.65f, L.Half.Y - 0.1f), new Rgba(0.2f, 1.0f, 0.4f), 2.5f);
-            Neon(m, "EXIT", C + new Vec3(0, rise + 2.65f, L.Half.Y - 0.14f), 40, new Rgba(0.05f, 0.2f, 0.05f), 180f);
+            CasinoSigns.Exit(m, C + new Vec3(0, rise + 2.75f, L.Half.Y - 0.08f), 0.95f, 180f);
         }
 
         /// <summary>layout.gd:423-430 _slots: the four machines' colliders (slots.gd draws them), the jackpot board and its
@@ -272,7 +271,7 @@ namespace SmuckoDome.App.Lobby
             for (int i = 0; i < SlotN; i++)
                 Bld.Collider(m, new Vec3(0.8f, 2.1f, 1.05f), L.SlotPos(i) + new Vec3(0, 1.05f, 0));
             VBox(m, new Vec3(0.15f, 0.7f, (float)L.SlotGap * SlotN - 0.3f), C + new Vec3(-L.Half.X + 0.08f, 2.75f, SlotMid), new Rgba(0.08f, 0.05f, 0.1f));
-            Neon(m, "ONE-ARMED BANDITS", C + new Vec3(-L.Half.X + 0.2f, 2.95f, SlotMid), 48, new Rgba(1, 0.4f, 0.3f), 90f);
+            CasinoSigns.Pic(m, "bandit", C + new Vec3(-L.Half.X + 0.06f, 3.95f, SlotMid), 1.25f, 90f);
         }
 
         /// <summary>layout.gd:447-452 _roulette: the wheel's raised platform (solid) and its brass edge (roulette.gd: the
@@ -297,14 +296,14 @@ namespace SmuckoDome.App.Lobby
                 ball.name = "DiscoBall";
                 Shade(ball, 0.1f, 0.9f, 0.8f);
             }
-            Neon(m, "KARAOKE", C + Stage + new Vec3(0, 1.55f, -StageSize.Z * 0.5f + 0.05f), 56, new Rgba(0.4f, 0.8f, 1.0f));
+            CasinoSigns.Pic(m, "karaoke", C + Stage + new Vec3(0, 1.7f, -StageSize.Z * 0.5f + 0.05f), 0.85f, 0f);
             // the prize cage: a wire front (bars, solid as one sheet) and a pegboard behind
             VBox(m, new Vec3(4.6f, 0.05f, 2.4f), C + Cage + new Vec3(0, 0.03f, 0), new Rgba(0.3f, 0.3f, 0.32f));
             for (int i = 0; i < 12; i++)
                 VBox(m, new Vec3(0.03f, 2.6f, 0.03f), C + Cage + new Vec3(-2.3f + i * 0.42f, 1.3f, 1.2f), new Rgba(0.7f, 0.7f, 0.72f));
             Bld.Collider(m, new Vec3(4.6f, 2.6f, 0.1f), C + Cage + new Vec3(0, 1.3f, 1.2f));
             VBox(m, new Vec3(4.4f, 1.8f, 0.06f), C + Cage + new Vec3(0, 1.5f, -1.0f), new Rgba(0.78f, 0.62f, 0.42f));
-            Neon(m, "PRIZES", C + Cage + new Vec3(0, 2.85f, 1.25f), 60, new Rgba(1.0f, 0.9f, 0.3f));
+            CasinoSigns.Pic(m, "gift", C + Cage + new Vec3(0, 3.2f, 1.2f), 1.05f, 0f);
             // the High Rollers board (casino.gd fills its text: CAS-24)
             VBox(m, new Vec3(5.0f, 2.4f, 0.12f), C + HighRollers + new Vec3(0, 1.9f, 0), new Rgba(0.08f, 0.1f, 0.08f)).Named("HighRollers");
             VBox(m, new Vec3(5.2f, 2.6f, 0.08f), C + HighRollers + new Vec3(0, 1.9f, -0.04f), Brass);

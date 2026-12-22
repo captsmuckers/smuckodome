@@ -190,8 +190,7 @@ namespace SmuckoDome.App.Lobby
             // the marquee board over the wheel and its name on it (wheel.gd:195-200)
             Bld.Box(Root, new Vec3(0.05f, 0.62f, 2.7f), L.At(CasinoRoom.Spin + new Vec3(Out * 0.25f, 2.1f, 0)), new Rgba(0.14f, 0.06f, 0.1f), default, false);
             Bld.Box(Root, new Vec3(0.04f, 0.7f, 2.8f), L.At(CasinoRoom.Spin + new Vec3(Out * 0.22f, 2.1f, 0)), CasinoRoom.Brass, default, false);
-            Bld.LabelText(Root, "THE BIG SPIN", L.At(CasinoRoom.Spin + new Vec3(Out * 0.3f, 2.1f, 0)), 64, new Rgba(1, 0.9f, 0.55f), false, 0.0075, 10,
-                new Rgba(0.3f, 0.1f, 0.02f), Out > 0f ? 90.0 : -90.0, false);
+            CasinoSigns.Plate(Root, "bigwheel", "THE BIG SPIN", 'y', L.At(CasinoRoom.Spin + new Vec3(Out * 0.3f, 2.1f, 0)), 0.7f, Out > 0f ? 90f : -90f);
         }
 
         /// <summary>wheel.gd:270-277 _face_label: text lying on the face, upright (reading left to right) when its slot is under

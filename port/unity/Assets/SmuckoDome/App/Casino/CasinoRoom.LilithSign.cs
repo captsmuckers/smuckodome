@@ -75,46 +75,52 @@ namespace SmuckoDome.App.Lobby
             PointLight(m, at + new Vec3(-0.9f, 0.6f, 0), new Rgba(1.0f, 0.1f, 0.08f), 5.0f, 5.0f);
         }
 
+        /// <summary>One line swept into a round tube (radius r, z off the wall), added to a mesh's lists; map: the drawing's point to
+        /// the mesh's plane.</summary>
+        internal static void Sweep(List<Vector3> v, List<Vector3> n, List<int> t, List<Vector2> line, System.Func<Vector2, Vector2> map, float r, float z, int sides)
+        {
+            var q = new List<Vector2>();
+            foreach (var a in line)
+            {
+                var u = map(a);
+                if (q.Count == 0 || (u - q[q.Count - 1]).sqrMagnitude > 1e-6f)
+                    q.Add(u);
+            }
+            for (int i = 0; i < q.Count && q.Count > 1; i++)
+            {
+                var d0 = i > 0 ? (q[i] - q[i - 1]).normalized : (q[1] - q[0]).normalized;
+                var d1 = i < q.Count - 1 ? (q[i + 1] - q[i]).normalized : d0;
+                var dir = (d0 + d1).sqrMagnitude > 1e-3f ? (d0 + d1).normalized : d1;
+                var side = new Vector2(-dir.y, dir.x);
+                for (int k = 0; k < sides; k++)
+                {
+                    float an = 2f * Mathf.PI * k / sides;
+                    var nn = new Vector3(side.x * Mathf.Cos(an), side.y * Mathf.Cos(an), Mathf.Sin(an));
+                    v.Add(new Vector3(q[i].x, q[i].y, z) + nn * r);
+                    n.Add(nn);
+                }
+                if (i == 0)
+                    continue;
+                int c = v.Count - sides, l = c - sides;
+                for (int k = 0; k < sides; k++)
+                {
+                    int w = (k + 1) % sides;
+                    t.Add(l + k); t.Add(l + w); t.Add(c + k);
+                    t.Add(l + w); t.Add(c + w); t.Add(c + k);
+                }
+            }
+        }
+
         /// <summary>A path of the drawing swept into a round rod (radius r m, z m off the wall).</summary>
         static MeshRenderer Bent(Transform p, string path, Material mat, float r, float z, Vector2 move, float scale)
         {
-            const int Sides = 8;
             var v = new List<Vector3>();
             var n = new List<Vector3>();
             var t = new List<int>();
             foreach (var line in NeonTubes.Flatten(path))
             {
-                var q = new List<Vector2>();
-                foreach (var a in line)
-                {
-                    // (x runs to the viewer's right: -X for a sign facing +Z)
-                    var u = new Vector2(-(a.x * scale + move.x - SignMidX), SignFoot - (a.y * scale + move.y)) * (SignUnit / 100f);
-                    if (q.Count == 0 || (u - q[q.Count - 1]).sqrMagnitude > 1e-6f)
-                        q.Add(u);
-                }
-                for (int i = 0; i < q.Count && q.Count > 1; i++)
-                {
-                    var d0 = i > 0 ? (q[i] - q[i - 1]).normalized : (q[1] - q[0]).normalized;
-                    var d1 = i < q.Count - 1 ? (q[i + 1] - q[i]).normalized : d0;
-                    var dir = (d0 + d1).sqrMagnitude > 1e-3f ? (d0 + d1).normalized : d1;
-                    var side = new Vector2(-dir.y, dir.x);
-                    for (int k = 0; k < Sides; k++)
-                    {
-                        float an = 2f * Mathf.PI * k / Sides;
-                        var nn = new Vector3(side.x * Mathf.Cos(an), side.y * Mathf.Cos(an), Mathf.Sin(an));
-                        v.Add(new Vector3(q[i].x, q[i].y, z) + nn * r);
-                        n.Add(nn);
-                    }
-                    if (i == 0)
-                        continue;
-                    int c = v.Count - Sides, l = c - Sides;
-                    for (int k = 0; k < Sides; k++)
-                    {
-                        int w = (k + 1) % Sides;
-                        t.Add(l + k); t.Add(l + w); t.Add(c + k);
-                        t.Add(l + w); t.Add(c + w); t.Add(c + k);
-                    }
-                }
+                // (x runs to the viewer's right: -X for a sign facing +Z)
+                Sweep(v, n, t, line, a => new Vector2(-(a.x * scale + move.x - SignMidX), SignFoot - (a.y * scale + move.y)) * (SignUnit / 100f), r, z, 8);
             }
             var mesh = new Mesh { name = "bent" };
             mesh.SetVertices(v);
