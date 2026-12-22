@@ -1102,14 +1102,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 for (int k = 0; k < 9; k++)   // the drums: a slow beat, then a roll
                     if (At(e, k < 6 ? 0.02 + k * 0.36 : 2.16 + (k - 6) * 0.2))
-                        AudioSystem.At("st_kaiju_step", Near_(_ships[0].Body.localPosition, 9f), 0.75, k % 3 == 0 ? 1.45 : 1.9);
+                        AudioSystem.At("st_kaiju_step", Near_(_ships[0].Body.localPosition, 8f), 0.9, k % 3 == 0 ? 1.45 : 1.9);
                 foreach (var g in _guns)
                 {
                     double a = CoveMotion.Fired(e, g.Enemy, g.K, t), b = CoveMotion.Fired(e, g.Enemy, g.K, t0);
                     if (!g.Away && a < b && a < 0.5 && g.K % 2 == 0)
                     {
                         var at = U(CoveMotion.Muzzle(g.Enemy, g.K, false, out double y), y);
-                        AudioSystem.At("st_cannon", Near_(at, g.Enemy ? 24f : 17f), Mathf.Clamp(1.2f - (at - ear).magnitude / 190f, 0.25f, 0.8f), 0.8 + 0.25 * Hs(g.K, 2, 9994));
+                        AudioSystem.At("st_cannon", Near_(at, g.Enemy ? 10f : 8f), Mathf.Clamp(1.45f - (at - ear).magnitude / 170f, 0.4f, 1.15f) * (e.At(t).S == KartHazardState.Active ? 1f : 0.6f), 0.8 + 0.25 * Hs(g.K, 2, 9994));
                     }
                 }
             }
