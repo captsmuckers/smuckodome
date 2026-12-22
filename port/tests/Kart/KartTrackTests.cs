@@ -26,7 +26,9 @@ namespace SmuckoDome.Core.Tests.Kart
         }
 
         /// <summary>Tracks redesigned in the port: Godot's data no longer describes them (their own tests do).</summary>
-        internal static readonly string[] ReworkedIds = { "haunted", "volcano" };
+        internal static readonly string[] ReworkedIds = { "court", "haunted", "volcano" };
+        /// <summary>The reworked tracks with timed hazards, a big event and a shortcut it shuts (the speedway is only a road).</summary>
+        internal static readonly string[] HazardIds = { "haunted", "volcano" };
         internal static bool Reworked(GoldenItem item) => System.Array.IndexOf(ReworkedIds, item.In.Str("track")) >= 0;
 
         internal static double[] J(Vector2 v) => new double[] { v.X, v.Y };
@@ -114,7 +116,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 o["prof_tab"] = p.ProfTab;
             }
             return o;
-        }, skip: Reworked);
+        }, skip: Reworked, names: Renamed.Kart);
 
         [Test]
         public void Queries() => Golden.Run("kart_track", "queries", item =>
@@ -136,7 +138,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 });
             }
             return o;
-        }, skip: Reworked);
+        }, skip: Reworked, names: Renamed.Kart);
 
         [Test]
         public void Geometry() => Golden.Run("kart_track", "geometry", item =>
@@ -179,6 +181,6 @@ namespace SmuckoDome.Core.Tests.Kart
             if (t is KitTrack kt)
                 o["extent"] = J(kt.Extent());
             return o;
-        }, skip: Reworked);
+        }, skip: Reworked, names: Renamed.Kart);
     }
 }

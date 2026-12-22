@@ -32,7 +32,6 @@ namespace SmuckoDome.Modes.Kart
             ushort b = MessageIds.Kart;
             n.Register<KartTrackMsg>((ushort)(b + 1));
             n.Register<KartSndMsg>((ushort)(b + 2));
-            n.Register<KartSnd2Msg>((ushort)(b + 3));
             n.Register<KartSparksMsg>((ushort)(b + 4));
             n.Register<KartMeMsg>((ushort)(b + 5));
             n.Register<KartStandingsMsg>((ushort)(b + 6));
@@ -57,11 +56,6 @@ namespace SmuckoDome.Modes.Kart
             {
                 Bump("snd");
                 SmuckoDome.Game.Audio.AudioSystem.At(m.Ev, m.Pos, m.Size, m.Pitch);
-            }));
-            _subs.Add(n.OnClient<KartSnd2Msg>(m =>
-            {
-                Bump("snd2");
-                SmuckoDome.Game.Audio.AudioSystem.Ui(m.Ev, m.Vol);
             }));
             _subs.Add(n.OnClient<KartSparksMsg>(OnSparks));
             _subs.Add(n.OnClient<KartMeMsg>(OnMe));
@@ -98,7 +92,11 @@ namespace SmuckoDome.Modes.Kart
         }
 
         /// <summary>kart_race.gd:740-753: late joiners and spectators.</summary>
-        void SendTrackTo(int pid) => Game.Net.ToPeer(pid, TrackMsg(), Delivery.Reliable);
+        void SendTrackTo(int pid)
+        {
+            Game.Net.ToPeer(pid, TrackMsg(), Delivery.Reliable);
+            SendClockTo(pid);
+        }
 
         /// <summary>kart_race.gd:2437-2448 _send_me: each person's own kart status, five times a second.</summary>
         void SendMe()

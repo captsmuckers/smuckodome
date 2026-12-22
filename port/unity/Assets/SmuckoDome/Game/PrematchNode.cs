@@ -476,7 +476,7 @@ namespace SmuckoDome.Game
                 return;
             }
             Clock.Practicing = false;
-            if (!(_s.Mode is Modes.RoundModeBase rm && rm.QuietGo))
+            if (!(_s.Mode is Modes.RoundModeBase rm && rm.QuietGo) && !(_s.Mode?.StartsItself ?? false))
                 _s.Announce("GO!", true);
             R.LogLine(GdFormat.F("Round starts (%s)", Clock.How));
             Events.Add("go");

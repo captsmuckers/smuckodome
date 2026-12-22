@@ -11,7 +11,7 @@ using UnityEngine.TestTools;
 namespace SmuckoDome.Tests.PlayMode
 {
     /// <summary>
-    /// P4-KART-29..32: the Cul-de-sac Cup labs (scripts/modes/kart_race.gd:2663-3240, lab.sh) on the ported mode, as a host
+    /// P4-KART-29..32: the Smuckodome Grand Prix's labs (scripts/modes/kart_race.gd:2663-3240, lab.sh) on the ported mode, as a host
     /// (pid 1, on CPU autopilot like Godot's host) ticked by hand. Godot baselines (master 0a3c9aea, headless, --fixed-fps 60,
     /// LAB_PORT 7870-7886), every one ok:
     ///   kart_court: 6/6 finished, best lap 42.0, times 42.0-43.6, unstuck 0. kart_park: 6/6, best 43.05, 43.0-45.7.
@@ -83,7 +83,7 @@ namespace SmuckoDome.Tests.PlayMode
         [UnityTest] public IEnumerator KartCourt() => Run("kart_court", 200);
         [UnityTest] public IEnumerator KartPark() => Run("kart_park", 200);
         [UnityTest] public IEnumerator KartAlley() => Run("kart_alley", 200);
-        /// <summary>(port) the off-track rescue: a kart cutting across Maple Court's infield is put back on the road behind
+        /// <summary>(port) the off-track rescue: a kart cutting across the speedway's infield is put back on the road behind
         /// where it left it, within 3 s; the CPUs racing round never are.</summary>
         [UnityTest] public IEnumerator KartOffTrack() => Run("kart_offtrack", 60);
 

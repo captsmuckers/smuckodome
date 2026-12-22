@@ -48,7 +48,7 @@ namespace SmuckoDome.Core.Tests.Kart
         static (KartRace Race, Host Host) Fresh(string track, KartCupState? cup = null)
         {
             var h = new Host();
-            var race = new KartRace(h, KartTracks.Make(track)!, track) { Cup = cup };
+            var race = new KartRace(h, GoldenTracks.Make(track), track) { Cup = cup };
             return (race, h);
         }
 
@@ -255,7 +255,7 @@ namespace SmuckoDome.Core.Tests.Kart
             {
                 ["steps"] = steps, ["results"] = res, ["awarded"] = Awards(o.Awarded), ["winner"] = o.WinnerPid, ["hud"] = Hud(o), ["records"] = Records(o),
             };
-        });
+        }, names: Renamed.Kart);
 
         [Test]
         public void Effects() => Golden.Run("kart_rules", "effects", item =>
@@ -557,6 +557,6 @@ namespace SmuckoDome.Core.Tests.Kart
                 }
                 return huds;
             }
-        });
+        }, names: Renamed.Kart);
     }
 }

@@ -606,14 +606,6 @@ namespace SmuckoDome.Modes.Kart
             Game.Net.ToSome(pid => pid != 1 && pid != skip, m, Delivery.Unreliable);
         }
 
-        /// <summary>kart_race.gd:412-418 snd2: a 2D one-shot for everyone (countdown beeps).</summary>
-        public void Snd2(string ev, double vol = 1.0)
-        {
-            if (!Game.Roster.Dedicated)
-                SmuckoDome.Game.Audio.AudioSystem.Ui(ev, vol);
-            Game.Net.ToSome(pid => pid != 1, new KartSnd2Msg { Ev = ev, Vol = (float)vol }, Delivery.Unreliable);
-        }
-
         /// <summary>kart_race.gd:428-434 sparks: drift sparks / boost flames (visual only), to everyone.</summary>
         public void Sparks(Vec3 pos, int lvl, double size = 1.0, Vec3 right = default)
         {

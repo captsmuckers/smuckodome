@@ -50,7 +50,7 @@ namespace SmuckoDome.Core.Yard
             new[] { "moving", "MOVING DAY", "Teams" }, new[] { "elevator", "ELEVATOR OF DOOM", "Free-for-all" },
             new[] { "fire", "FIRE WARS", "Teams" }, new[] { "bridge", "DUCT TAPE BRIDGE", "Teams" }, new[] { "hottub", "HOT TUB RALLY", "Teams" },
             new[] { "tug", "TUG OF WAR", "Teams" }, new[] { "siege", "NEIGHBOR SIEGE", "Teams" },
-            new[] { "kart", "CUL-DE-SAC CUP", "Free-for-all" }, new[] { "paintball", "BACKYARD PAINTBALL", "Teams" },
+            new[] { "kart", "SMUCKODOME GRAND PRIX", "Free-for-all" }, new[] { "paintball", "BACKYARD PAINTBALL", "Teams" },
             new[] { "lunch", "LUNCH WARS", "Teams" },
             new[] { "towers", "TOWER WARS", "Free-for-all / Teams" },
         };

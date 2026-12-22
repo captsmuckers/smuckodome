@@ -17,7 +17,7 @@ using Quat = System.Numerics.Quaternion;
 namespace SmuckoDome.Modes.Kart
 {
     /// <summary>
-    /// P4-KART-11: CUL-DE-SAC CUP (scripts/modes/kart_race.gd, base mode.gd): a 3-lap kart race round the neighbourhood on
+    /// P4-KART-11: the SMUCKODOME GRAND PRIX (Godot's Cul-de-sac Cup; scripts/modes/kart_race.gd, base mode.gd): a 3-lap kart race round the neighbourhood on
     /// one of twelve tracks, or a cup of four. The rules are Core's <see cref="KartRace"/> (progress, laps, ranks, boosts,
     /// pads, slipstream, bumps, items, the CPU driver, the cup, the results); this class is the engine around them: the
     /// track build (Tracks/*), the karts (VehicleBody + <see cref="KartDrive"/>), the item props, the CPU fill, the cup flow
@@ -29,7 +29,7 @@ namespace SmuckoDome.Modes.Kart
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
             Id = "kart",
-            Name = "CUL-DE-SAC CUP",
+            Name = "SMUCKODOME GRAND PRIX",
             Type = MatchFormat.FreeForAll,
             Length = "MEDIUM",
             Music = "racing",
@@ -43,7 +43,7 @@ namespace SmuckoDome.Modes.Kart
                 {
                     "{drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",
                     "Hop into a turn with {sprint} or {jump} and hold it to DRIFT: blue, orange, purple sparks. Let go for a boost.",
-                    "Floor it just as the 1 shows for a rocket start (too early floods it). Tuck in behind a kart to slipstream.",
+                    "Floor it on YELLOW for a rocket start (before the red light it floods). Tuck in behind a kart to slipstream.",
                     "Drive through a YARD SALE box for an item, {slap} to use it. The further back you are, the better the item.",
                 },
                 Tip = "Ends 30 s after the first human finishes, or when the clock runs out: then the furthest along wins.",
@@ -142,7 +142,7 @@ namespace SmuckoDome.Modes.Kart
         public override void Configure()
         {
             base.Configure();
-            Title = "CUL-DE-SAC CUP";
+            Title = "SMUCKODOME GRAND PRIX";
             Blurb = "3 laps round the neighbourhood. Drift for boosts, grab yard-sale items.";
             KillY = -12.0;
             TimeLeft = 330.0;
@@ -455,7 +455,7 @@ namespace SmuckoDome.Modes.Kart
             if (R.State == "intro")
             {
                 R.State = "grid";
-                R.GridT = 3.5;
+                R.GridT = GridSecs;
                 AddCpus(CpuFillWanted());
                 CupGrid();
             }
@@ -465,13 +465,7 @@ namespace SmuckoDome.Modes.Kart
             BoxTick(dt);
             if (R.State == "grid")
             {
-                int before = (int)GdMath.CeilI(R.GridT);
-                R.GridT -= dt;
-                if ((int)GdMath.CeilI(R.GridT) != before && R.GridT > 0.0 && before <= 3)
-                {
-                    Game.Announce(GdFormat.F("%d", GdMath.CeilI(R.GridT)), true);
-                    Snd2("kart_beep", 0.8);
-                }
+                R.GridT -= dt;   // (the start lights count it down: KartRaceMode.Lights.cs)
                 foreach (var r in Racers)
                 {
                     HoldControls(r);
@@ -487,8 +481,6 @@ namespace SmuckoDome.Modes.Kart
                         r.R.LapT0 = 0.0;
                     }
                     R.StartBoosts();
-                    Game.Announce("GO!", true);
-                    Snd2("kart_go", 0.9);
                 }
             }
             else if (R.State == "race")
@@ -571,7 +563,7 @@ namespace SmuckoDome.Modes.Kart
                 return new HudData { Title = Title, Timer = TimeLeft };
             Race.TimeLeft = TimeLeft;
             var h = Race.Hud();
-            return new HudData { Title = h.Title, Timer = h.Timer, Center = h.Center };
+            return new HudData { Title = h.Title, Timer = h.Timer };   // (its GET READY: the start lights say it)
         }
 
         /// <summary>kart_race.gd:2466-2494 drive_prompt_for (your own chip row: place, lap, item, drift).</summary>

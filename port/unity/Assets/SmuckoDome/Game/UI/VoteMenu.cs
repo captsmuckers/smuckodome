@@ -134,6 +134,13 @@ namespace SmuckoDome.Game.UI
             var hint = S.Text("Click a game to look, VOTE (or double-click) to vote. Change your mind any time.", 12, S.Muted, false, "vote_hint");
             hint.style.whiteSpace = WhiteSpace.Normal;
             det.Add(hint);
+            // what doesn't fit comes off the picture, then the how-to's end: never a name over the text under it
+            foreach (var e in det.Children())
+                e.style.flexShrink = 0;
+            dpic.style.flexShrink = 100;
+            dpic.style.minHeight = 40;
+            _dHow.style.flexShrink = 1;
+            _dHow.style.overflow = Overflow.Hidden;
         }
 
         static VisualElement Row(float gap)

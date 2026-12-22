@@ -5,8 +5,9 @@ using SmuckoDome.Core.Gd;
 
 namespace SmuckoDome.Core.Kart
 {
-    /// <summary>P4-KART-04: the three original tracks' data and ground (court.gd, alley.gd, park.gd define() and
-    /// queries). Their moving hazards (Dad's van, the garage doors, the mower) are the server's: Unity.</summary>
+    /// <summary>P4-KART-04: the list of tracks, and the original tracks' data and ground (alley.gd, park.gd define() and
+    /// queries; court.gd's was replaced by TrackData.Speedway.cs). Their moving hazards (the garage doors, the mower) are the
+    /// server's: Unity.</summary>
     public static partial class KartTracks
     {
         public static readonly string[] Ids = { "court", "park", "alley", "beach", "jungle", "factory", "harbour", "snow", "neon", "haunted", "volcano", "space" };
@@ -27,42 +28,7 @@ namespace SmuckoDome.Core.Kart
         }
     }
 
-    /// <summary>court.gd: MAPLE COURT.</summary>
-    public sealed class CourtTrack : KartTrack
-    {
-        public static readonly Vector2 CreekZ = V(30.0, 38.0), RingC = V(8, -108), Trampoline = V(113, 8), RampX = V(84, 92);
-        public const double RingR = 16.0, HedgeX = 95.5;
-
-        protected override void Define()
-        {
-            Id = "court";
-            Title = "MAPLE COURT";
-            Blurb = "Maple Court: round the cul-de-sac, over the Hendersons' hedge. Shortcut through the backyard.";
-            W = 11.0;
-            Wp = new List<Vector2> { V(0, 0), V(0, -30), V(0, -62) };
-            Ring(Wp, RingC, RingR, 250.0, 220.0, 190.0, 160.0, 130.0, 100.0, 70.0, 40.0, 10.0);
-            Wp.AddRange(new[] { V(44, -100), V(70, -100), V(110, -100), V(128, -88), V(132, -60),
-                V(132, -30), V(132, 0), V(132, 26), V(132, 46), V(120, 60), V(82, 62),
-                V(40, 62), V(10, 58), V(0, 42), V(0, 20) });
-            Cps = new List<int> { 0, 2, 7, 13, 16, 23, 25 };
-            BoxRows = new List<BoxRow> { R(0, 1, 0.75), R(12, 13, 0.6), R(16, 17, 0.5), R(22, 23, 0.55) };
-            Shortcuts = new List<KartShortcut> { Sc("backyard", 6.0, 17, 23, 1.0, 0.35, 3,
-                V(132, -6), V(122, 2), V(104, 14), V(96, 22), V(96, 46), V(88, 56), V(80, 62)) };
-            RowCands = new List<RowCand> { C(0, 1, 0.75, 0), C(12, 13, 0.6, 0), C(16, 17, 0.5, 0), C(22, 23, 0.55, 0), C(17, 18, 0.55, 1), C(19, 20, 0.5, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(1, 0.55, -1.0), P(13, 0.2, 1.0), P(17, 0.4, -1.0), P(18, 0.6, 1.0), P(22, 0.3, -1.0), P(23, 0.7, 1.0) };
-            FallY = -1.6;
-        }
-
-        /// <summary>court.gd:42-44: the hedge jump (ramp, lip, hedge) and Dad's van's path across Elm St.</summary>
-        public override List<(Vector2 A, Vector2 B)> KeepAway()
-            => new List<(Vector2, Vector2)> { (V(RampX.X, -100), V(HedgeX + 1.0, -100)), (V(2, -44), V(15, -44)) };
-
-        static bool InCreek(Vector2 p) => p.Y > CreekZ.X && p.Y < CreekZ.Y;
-        public override bool IsWater(Vector2 p) => InCreek(p);
-        public override bool NoGrass(Vector2 p) => InCreek(p);
-    }
-
-    /// <summary>alley.gd: BACK ALLEY 500.</summary>
+    /// <summary>alley.gd: GRIDLOCK (Godot: Back Alley 500).</summary>
     public sealed class AlleyTrack : KartTrack
     {
         public static readonly Vector2 PoolLo = V(95.2, -40.0), PoolHi = V(102.0, -12.0), GarageC = V(34, -94),
@@ -73,8 +39,8 @@ namespace SmuckoDome.Core.Kart
         protected override void Define()
         {
             Id = "alley";
-            Title = "BACK ALLEY 500";
-            Blurb = "Back Alley 500: tight corners behind the houses. Time the garage doors; mind the pool.";
+            Title = "GRIDLOCK";
+            Blurb = "Gridlock: tight corners behind the houses. Time the garage doors; mind the pool.";
             W = 8.0;
             Wp = new List<Vector2> { V(0, 0), V(0, -40), V(0, -76), V(46, -76), V(46, -112), V(96, -112),
                 V(96, -52), V(82, -40), V(82, -14), V(96, -2), V(96, 34), V(64, 34),

@@ -91,7 +91,7 @@ namespace SmuckoDome.Core.Tests.Yard
                 name = v.NameOf(id), filter = YardVote.FilterOf(id), random_name = YardVote.RandomName(id), quick = v.IsQuick(id),
                 length = v.LengthOf(id), players = v.PlayersOf(id), fits, note, entry = YardVote.EntryOf(id), type = v.TypeOf(id),
             };
-        });
+        }, names: Renamed.Kart);
 
         [Test]
         public void Pools() => Golden.Run("yard_vote", "pools", item =>
@@ -150,7 +150,7 @@ namespace SmuckoDome.Core.Tests.Yard
                 });
             }
             return new { steps, next_randi = rng.Randi() };
-        });
+        }, names: Renamed.Kart);
 
         /// <summary>Port-only Installed filter: a build without TOWER WARS and LUNCH WARS never lists, pools or picks them.</summary>
         [Test]

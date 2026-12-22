@@ -12,7 +12,7 @@ using Vec3 = System.Numerics.Vector3;
 namespace SmuckoDome.Modes.Kart.Tracks
 {
     /// <summary>
-    /// P4-KART-12: the engine half of one Cul-de-sac Cup track (scripts/modes/kart/track.gd:281-430: build, the flat road and
+    /// P4-KART-12: the engine half of one Smuckodome Grand Prix track (scripts/modes/kart/track.gd:281-430: build, the flat road and
     /// paths, the start gate and grid, the YARD SALE signs, the boost pads, the trash cans, a suburban house). The data and
     /// queries are Core's <see cref="KartTrack"/> (<see cref="T"/>); a subclass per track id builds its scenery
     /// (<see cref="BuildScene"/>), its server props and hazards (<see cref="ServerProps"/>, <see cref="Tick"/>,
@@ -52,7 +52,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             switch (id)
             {
-                case "court": return new CourtView();
+                case "court": return new SpeedwayView();
                 case "park": return new ParkView();
                 case "alley": return new AlleyView();
                 case "beach": return new BeachView();
@@ -260,35 +260,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Box(new Vec3((float)(sc.W * 0.7), 0.03f, d.LengthGd()), W3((a + b) * 0.5f, 0.02), color, Yaw(YawDeg(d)), false);
                 Cyl(sc.W * 0.35, 0.03, W3(a, 0.018), color, Vec3.Zero, false);
             }
-        }
-
-        /// <summary>track.gd:324-340 build_start: the chequered line, the gate (posts are solid), the title, the grid marks.</summary>
-        void BuildStart()
-        {
-            double y = GroundH(Vec2.Zero);
-            if (Draws)
-            {
-                int cells = (int)(W / 0.5);
-                for (int k = 0; k < cells; k++)
-                    for (int row = 0; row < 2; row++)
-                        Box(new Vec3(0.5f, 0.02f, 0.5f), V3(-W * 0.5 + 0.25 + k * 0.5, y + 0.065, -0.25 + row * 0.5), (k + row) % 2 == 0 ? White : Black, Vec3.Zero, false);
-            }
-            if (Model("toycar/gate-finish", V3(0, y, 0), V3(W + 2.0, 0, 0), 0.0) == null)
-            {
-                foreach (double side in new[] { -1.0, 1.0 })
-                    Box(V3(0.3, 4.5, 0.3), V3(side * (W * 0.5 + 0.8), y + 2.25, 0), White, Vec3.Zero, false);
-                Box(V3(W + 2.0, 0.8, 0.3), V3(0, y + 4.5, 0), Col(0.9, 0.2, 0.3), Vec3.Zero, false);
-            }
-            foreach (double side in new[] { -1.0, 1.0 })
-                Collider(V3(0.5, 5, 0.5), V3(side * (W * 0.5 + 0.8), y + 2.5, 0));
-            Hint(T.Title, V3(0, y + 6.2, 0), 110, Col(1, 0.85, 0.3), 45.0);
-            Stands();
-            if (Draws)
-                for (int i = 0; i < T.GridSlots(); i++)
-                {
-                    var g = T.GridPos(i);
-                    Box(V3(1.8, 0.02, 0.12), new Vec3(g.X, g.Y - 0.685f, g.Z - 1.2f), White, Vec3.Zero, false);
-                }
         }
 
         /// <summary>Map pass: set dressing by the start (visual only; nothing by default).</summary>

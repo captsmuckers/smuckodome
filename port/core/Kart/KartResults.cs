@@ -175,7 +175,7 @@ namespace SmuckoDome.Core.Kart
         public string RaceResultsText(bool full = true)
         {
             Rank();
-            var lines = new List<string> { GdFormat.F("CUL-DE-SAC CUP: %s", T != null ? T.Title : ""), LevelSeed.Label(BoxSeed, "Yard sales", "Classic yard sales"), "" };
+            var lines = new List<string> { GdFormat.F("SMUCKODOME GRAND PRIX: %s", T != null ? T.Title : ""), LevelSeed.Label(BoxSeed, "Yard sales", "Classic yard sales"), "" };
             if (!full)
                 lines = new List<string> { GdFormat.F("LAST RACE: %s", T != null ? T.Title : "") };
             var order = new List<KartRacer>(Racers);
@@ -200,7 +200,7 @@ namespace SmuckoDome.Core.Kart
             {
                 lines.Add(TimedOut && !w.Fin ? GdFormat.F("%s WINS THE CUP (furthest along at the bell)", w.Name) : GdFormat.F("%s WINS THE CUP", w.Name));
                 WinnerPid = w.Pid;
-                Note(w.Pid, "Won the Cul-de-sac Cup", "win");
+                Note(w.Pid, "Won the Smuckodome Grand Prix", "win");
                 for (int k = 1; k < Math.Min(3, humans.Count); k++)
                     if (humans[k].Fin)
                         Note(humans[k].Pid, "Podium", "fame");

@@ -38,20 +38,20 @@ namespace SmuckoDome.Core.Settings
         /// <summary>map_vote.gd:59-62 (KartRace.CUPS).</summary>
         public static readonly IReadOnlyList<MapCard> KartCups = new[]
         {
-            Cup("cup_picnic", "PICNIC CUP", new[] { "court", "beach", "jungle", "factory" },
-                new[] { "MAPLE COURT", "SUNNY BOARDWALK", "JUNGLE RUINS", "GIZMO WORKS" }),
+            Cup("cup_picnic", "ROOKIE CUP", new[] { "court", "beach", "jungle", "factory" },
+                new[] { "SMUCKODOME SPEEDWAY", "SUNNY BOARDWALK", "JUNGLE RUINS", "GIZMO WORKS" }),
             Cup("cup_thunder", "THUNDER CUP", new[] { "park", "harbour", "snow", "neon" },
                 new[] { "PINECONE PARK", "PIRATE COVE", "FROSTBITE PASS", "NEON CITY" }),
             Cup("cup_inferno", "INFERNO CUP", new[] { "alley", "haunted", "volcano", "space" },
-                new[] { "BACK ALLEY 500", "GHOUL MANOR", "MOUNT KABOOM", "STAR STATION" }),
+                new[] { "GRIDLOCK", "GHOUL MANOR", "MOUNT KABOOM", "STAR STATION" }),
         };
 
         /// <summary>kart_race.gd TRACK_IDS with KartRace._title_of(id), in order (map_vote.gd:71-73).</summary>
         public static readonly IReadOnlyList<(string Id, string Title)> KartTracks = new[]
         {
-            ("court", "MAPLE COURT"), ("beach", "SUNNY BOARDWALK"), ("jungle", "JUNGLE RUINS"), ("factory", "GIZMO WORKS"),
+            ("court", "SMUCKODOME SPEEDWAY"), ("beach", "SUNNY BOARDWALK"), ("jungle", "JUNGLE RUINS"), ("factory", "GIZMO WORKS"),
             ("park", "PINECONE PARK"), ("harbour", "PIRATE COVE"), ("snow", "FROSTBITE PASS"), ("neon", "NEON CITY"),
-            ("alley", "BACK ALLEY 500"), ("haunted", "GHOUL MANOR"), ("volcano", "MOUNT KABOOM"), ("space", "STAR STATION"),
+            ("alley", "GRIDLOCK"), ("haunted", "GHOUL MANOR"), ("volcano", "MOUNT KABOOM"), ("space", "STAR STATION"),
         };
 
         /// <summary>map_vote.gd:49-64 _base(mode_id): the cards without the head-count check (Ok = false); empty for

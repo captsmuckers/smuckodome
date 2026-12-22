@@ -13,7 +13,7 @@ Lunch Wars toys and critters in models/lunch (Creative Commons Zero, CC0 1.0; do
 - paper-dragon.glb: "Dragon" by Quaternius (https://poly.pizza/m/VBvzjFIYws)
 - bee.glb: "Armabee" by Quaternius (https://poly.pizza/m/42djT5zJnx)
 
-Cul-de-sac Cup go-kart in models/car (Creative Commons Zero, CC0 1.0; downloaded from poly.pizza, licence checked on the model's page 2026-12-05):
+Kart race go-kart in models/car (Creative Commons Zero, CC0 1.0; downloaded from poly.pizza, licence checked on the model's page 2026-12-05):
 - gokart.glb: "Kart" by scaranto (https://poly.pizza/m/fLovOv3TAH), 5992 triangles
 
 Deadline weapons in models/weapons (Creative Commons Zero, CC0 1.0; downloaded from poly.pizza 2026-12-05, licence checked on each model's page):

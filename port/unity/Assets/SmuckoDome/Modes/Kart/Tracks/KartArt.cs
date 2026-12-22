@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Game.World;
+using UnityEngine;
+
+namespace SmuckoDome.Modes.Kart.Tracks
+{
+    /// <summary>
+    /// Flat artwork painted in code (port-only): the start gate's banner and the speedway's sponsor boards, flags and screens.
+    /// Shapes and stripes, no words, no real brands (the owner's word: designed boards, not big text). A picture is a function
+    /// from a point (x 0..aspect, y 0..1 up) to a colour, drawn from soft-edged shapes; each is painted once per run.
+    /// </summary>
+    public static class KartArt
+    {
+        /// <summary>One picture being painted at one point: shapes go over what's there.</summary>
+        public struct Pen
+        {
+            public float X, Y, Aspect, Soft;
+            public Color C;
+
+            /// <summary>Colour c where d (a distance to the shape's edge, inside negative) is below 0.</summary>
+            public void Fill(float d, Color c) => C = Color.Lerp(C, c, Mathf.Clamp01(0.5f - d / Soft));
+            public float Disc(float x, float y, float r) => Mathf.Sqrt((X - x) * (X - x) + (Y - y) * (Y - y)) - r;
+            public float Box(float x, float y, float hw, float hh, float round = 0f)
+            {
+                float dx = Mathf.Abs(X - x) - hw + round, dy = Mathf.Abs(Y - y) - hh + round;
+                return Mathf.Sqrt(Mathf.Max(dx, 0f) * Mathf.Max(dx, 0f) + Mathf.Max(dy, 0f) * Mathf.Max(dy, 0f)) + Mathf.Min(Mathf.Max(dx, dy), 0f) - round;
+            }
+            /// <summary>A line from a to b, w thick.</summary>
+            public float Line(float ax, float ay, float bx, float by, float w)
+            {
+                float vx = bx - ax, vy = by - ay, t = Mathf.Clamp01(((X - ax) * vx + (Y - ay) * vy) / (vx * vx + vy * vy));
+                float dx = X - ax - vx * t, dy = Y - ay - vy * t;
+                return Mathf.Sqrt(dx * dx + dy * dy) - w * 0.5f;
+            }
+            /// <summary>A polygon (x, y, x, y...).</summary>
+            public float Poly(params float[] p)
+            {
+                float d = float.MaxValue;
+                bool inside = false;
+                int n = p.Length / 2;
+                for (int i = 0, j = n - 1; i < n; j = i++)
+                {
+                    float ax = p[j * 2], ay = p[j * 2 + 1], bx = p[i * 2], by = p[i * 2 + 1];
+                    d = Mathf.Min(d, Line(ax, ay, bx, by, 0f));
+                    if ((ay > Y) != (by > Y) && X < (bx - ax) * (Y - ay) / (by - ay) + ax)
+                        inside = !inside;
+                }
+                return inside ? -d : d;
+            }
+            public float Star(float x, float y, float r, int points = 5, float inner = 0.45f, float turn = 0f)
+            {
+                var p = new float[points * 4];
+                for (int i = 0; i < points * 2; i++)
+                {
+                    float a = Mathf.PI * i / points + turn + Mathf.PI * 0.5f, q = i % 2 == 0 ? r : r * inner;
+                    p[i * 2] = x + Mathf.Cos(a) * q;
+                    p[i * 2 + 1] = y + Mathf.Sin(a) * q;
+                }
+                return Poly(p);
+            }
+            /// <summary>The chequered flag, cells of size s from (x0, y0).</summary>
+            public Color Chequer(float s, float x0, float y0, Color a, Color b)
+                => ((Mathf.FloorToInt((X - x0) / s) + Mathf.FloorToInt((Y - y0) / s)) & 1) == 0 ? a : b;
+        }
+
+        public delegate void Painter(ref Pen p);
+
+        static readonly Dictionary<string, Texture2D> _done = new Dictionary<string, Texture2D>();
+        static readonly Dictionary<string, Material> _mats = new Dictionary<string, Material>();
+
+        /// <summary>The picture called key, painted if it hasn't been (w x h pixels).</summary>
+        public static Texture2D Picture(string key, int w, int h, Painter paint)
+        {
+            if (_done.TryGetValue(key, out var t) && t != null)
+                return t;
+            t = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = "art " + key, anisoLevel = 6, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    var p = new Pen { X = (x + 0.5f) / h, Y = (y + 0.5f) / h, Aspect = (float)w / h, Soft = 1.4f / h, C = Color.white };
+                    paint(ref p);
+                    px[y * w + x] = p.C;
+                }
+            t.SetPixels32(px);
+            t.Apply(true, true);
+            return _done[key] = t;
+        }
+
+        /// <summary>A board's material: the picture, lit like the rest of the scene.</summary>
+        public static Material Board(string key, Texture2D pic)
+        {
+            if (_mats.TryGetValue(key, out var m) && m != null)
+                return m;
+            m = Mats.Lit(Color.white, "art " + key);
+            m.SetTexture("_BaseMap", pic);
+            return _mats[key] = m;
+        }
+
+        public static readonly Color Ink = new Color(0.07f, 0.07f, 0.1f), Paper = new Color(0.95f, 0.95f, 0.92f), Racing = new Color(0.85f, 0.1f, 0.12f), Gold = new Color(1f, 0.75f, 0.12f);
+
+        /// <summary>The start gate's banner (5.75 : 1): chequers running out from a crest in the track's two colours, the track's
+        /// emblem on it.</summary>
+        public static Texture2D Banner(string track, Color a, Color b) => Picture("banner " + track, 920, 160, (ref Pen p) =>
+        {
+            float mid = p.Aspect * 0.5f, dx = Mathf.Abs(p.X - mid), lean = (p.Y - 0.5f) * 0.6f;
+            p.C = new Color(a.r * 0.6f, a.g * 0.6f, a.b * 0.6f, 1f);
+            p.Fill(1.15f + lean - dx, p.Chequer(0.25f, mid, 0f, Ink, Paper));
+            p.Fill(Mathf.Abs(dx - 1.1f - lean) - 0.07f, b);
+            p.Fill(0.45f - Mathf.Abs(p.Y - 0.5f), Ink);
+            Crest(ref p, track, mid, 0.5f, 0.47f, a, b);
+        });
+
+        /// <summary>The track's emblem on a cogged badge, r across the badge's teeth.</summary>
+        public static void Crest(ref Pen p, string track, float x, float y, float r, Color a, Color b)
+        {
+            p.Fill(p.Star(x, y, r, 14, 0.88f), Ink);
+            p.Fill(p.Disc(x, y, r * 0.82f), b);
+            p.Fill(p.Disc(x, y, r * 0.73f), a);
+            Emblem(ref p, track, x, y, r * 0.56f, b);
+        }
+
+        /// <summary>What the track is about, in a drawing r in size (light on the badge, b its accent).</summary>
+        static void Emblem(ref Pen p, string track, float x, float y, float r, Color b)
+        {
+            switch (track)
+            {
+                case "beach":   // the sun over a wave
+                    p.Fill(p.Star(x, y + r * 0.15f, r, 12, 0.72f), b);
+                    p.Fill(p.Disc(x, y + r * 0.15f, r * 0.6f), Paper);
+                    p.Fill(Mathf.Max(p.Disc(x, y, r * 1.2f), p.Y - (y - r * 0.3f + Mathf.Sin((p.X - x) / r * 5f) * r * 0.14f)), new Color(0.1f, 0.45f, 0.85f));
+                    break;
+                case "jungle":  // a leaf
+                    p.Fill(Mathf.Max(p.Disc(x - r * 0.75f, y, r * 1.2f), p.Disc(x + r * 0.75f, y, r * 1.2f)), Paper);
+                    p.Fill(p.Line(x, y - r * 1.05f, x, y + r * 0.75f, r * 0.1f), Ink);
+                    for (int k = -2; k <= 1; k++)
+                        foreach (float s in new[] { -1f, 1f })
+                            p.Fill(p.Line(x, y + k * r * 0.3f, x + s * r * 0.32f, y + k * r * 0.3f + r * 0.28f, r * 0.07f), Ink);
+                    break;
+                case "factory": // a cog
+                    p.Fill(p.Star(x, y, r * 1.02f, 8, 0.74f), Paper);
+                    p.Fill(p.Disc(x, y, r * 0.72f), Paper);
+                    p.Fill(p.Disc(x, y, r * 0.32f), Ink);
+                    break;
+                case "park":    // a pine
+                    for (int k = 0; k < 3; k++)
+                        p.Fill(p.Poly(x - r * (0.85f - k * 0.2f), y - r * 0.55f + k * r * 0.45f, x + r * (0.85f - k * 0.2f), y - r * 0.55f + k * r * 0.45f, x, y + r * 0.2f + k * r * 0.42f), Paper);
+                    p.Fill(p.Box(x, y - r * 0.75f, r * 0.13f, r * 0.25f), Paper);
+                    break;
+                case "harbour": // an anchor
+                    p.Fill(Mathf.Abs(p.Disc(x, y + r * 0.75f, r * 0.2f)) - r * 0.07f, Paper);
+                    p.Fill(p.Line(x, y + r * 0.55f, x, y - r * 0.85f, r * 0.17f), Paper);
+                    p.Fill(p.Line(x - r * 0.45f, y + r * 0.3f, x + r * 0.45f, y + r * 0.3f, r * 0.15f), Paper);
+                    p.Fill(Mathf.Max(Mathf.Abs(p.Disc(x, y - r * 0.1f, r * 0.75f)) - r * 0.09f, p.Y - (y - r * 0.25f)), Paper);
+                    break;
+                case "snow":    // a snowflake
+                    for (int k = 0; k < 6; k++)
+                    {
+                        float t = k * Mathf.PI / 3f + Mathf.PI / 6f, c = Mathf.Cos(t), s = Mathf.Sin(t);
+                        p.Fill(p.Line(x, y, x + c * r, y + s * r, r * 0.13f), Paper);
+                        foreach (float g in new[] { -0.6f, 0.6f })
+                            p.Fill(p.Line(x + c * r * 0.55f, y + s * r * 0.55f, x + c * r * 0.55f + Mathf.Cos(t + g) * r * 0.35f, y + s * r * 0.55f + Mathf.Sin(t + g) * r * 0.35f, r * 0.1f), Paper);
+                    }
+                    break;
+                case "neon":    // a bolt
+                    p.Fill(p.Poly(x + r * 0.3f, y + r, x - r * 0.6f, y - r * 0.15f, x - r * 0.05f, y - r * 0.1f, x - r * 0.3f, y - r, x + r * 0.6f, y + r * 0.2f, x + r * 0.05f, y + r * 0.15f), b);
+                    break;
+                case "alley":   // a cone
+                    p.Fill(p.Poly(x - r * 0.55f, y - r * 0.6f, x + r * 0.55f, y - r * 0.6f, x + r * 0.1f, y + r * 0.95f, x - r * 0.1f, y + r * 0.95f), new Color(1f, 0.42f, 0.08f));
+                    p.Fill(Mathf.Max(p.Poly(x - r * 0.55f, y - r * 0.6f, x + r * 0.55f, y - r * 0.6f, x + r * 0.1f, y + r * 0.95f, x - r * 0.1f, y + r * 0.95f), Mathf.Abs(p.Y - y - r * 0.12f) - r * 0.17f), Paper);
+                    p.Fill(p.Box(x, y - r * 0.7f, r * 0.85f, r * 0.13f, r * 0.05f), new Color(1f, 0.42f, 0.08f));
+                    break;
+                case "haunted": // a ghost
+                    p.Fill(Mathf.Min(p.Disc(x, y + r * 0.25f, r * 0.7f), p.Box(x, y - r * 0.3f, r * 0.7f, r * 0.55f)), Paper);
+                    for (int k = -1; k <= 1; k++)
+                        p.Fill(p.Disc(x + k * r * 0.47f, y - r * 0.9f, r * 0.17f), Ink);
+                    foreach (float s in new[] { -1f, 1f })
+                        p.Fill(p.Disc(x + s * r * 0.26f, y + r * 0.3f, r * 0.14f), Ink);
+                    break;
+                case "volcano": // it blows
+                    p.Fill(p.Poly(x - r, y - r * 0.75f, x + r, y - r * 0.75f, x + r * 0.32f, y + r * 0.25f, x - r * 0.32f, y + r * 0.25f), Paper);
+                    p.Fill(p.Star(x, y + r * 0.55f, r * 0.5f, 7, 0.5f), b);
+                    p.Fill(p.Poly(x - r * 0.3f, y + r * 0.25f, x + r * 0.3f, y + r * 0.25f, x + r * 0.12f, y - r * 0.1f, x, y - r * 0.4f, x - r * 0.14f, y), b);
+                    break;
+                case "space":   // a ringed planet
+                    p.Fill(p.Disc(x, y, r * 0.62f), Paper);
+                    {
+                        float u = (p.X - x) * 0.92f + (p.Y - y) * 0.39f, w = (p.Y - y) * 0.92f - (p.X - x) * 0.39f;
+                        float ring = (Mathf.Sqrt(u * u + w * w * 11f) - r) * 0.5f;
+                        if (w < 0f || p.Disc(x, y, r * 0.62f) > 0f)
+                            p.Fill(Mathf.Abs(ring) - r * 0.07f, b);
+                    }
+                    break;
+                default:        // the speedway: a racing helmet
+                    Helmet(ref p, x, y - r * 0.05f, r, Paper, b);
+                    break;
+            }
+        }
+
+        /// <summary>A racing helmet, side on.</summary>
+        public static void Helmet(ref Pen p, float x, float y, float r, Color shell, Color stripe)
+        {
+            float shellD = Mathf.Max(p.Disc(x, y, r), y - r * 0.72f - p.Y);
+            p.Fill(shellD, shell);
+            p.Fill(Mathf.Max(shellD, Mathf.Abs(p.Disc(x - r * 0.1f, y - r * 0.55f, r * 1.2f)) - r * 0.12f), stripe);
+            p.Fill(p.Box(x + r * 0.5f, y + r * 0.02f, r * 0.55f, r * 0.27f, r * 0.1f), Ink);
+            p.Fill(p.Line(x + r * 0.35f, y + r * 0.12f, x + r * 0.85f, y + r * 0.12f, r * 0.08f), new Color(0.45f, 0.75f, 1f));
+        }
+    }
+}
