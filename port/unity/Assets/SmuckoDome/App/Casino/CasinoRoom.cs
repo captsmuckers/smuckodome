@@ -204,6 +204,22 @@ namespace SmuckoDome.App.Lobby
             return d.X > L.Half.X + 0.3f && d.X < LoungeX1 + 0.5f && d.Z > LoungeZ0 - 0.5f && d.Z < LoungeZ1 + 0.5f && d.Y > -3.0f && d.Y < 14.0f;
         }
 
+        /// <summary>What gets through between THE LOUNGE and the rest of the casino, from the floor (its doorway hangs in heavy drapes) and from the
+        /// Back Room (two walls away: its derby bell rings every minute).</summary>
+        public const float FloorThrough = 0.10f, BackThrough = 0.02f;
+
+        /// <summary>How much of a sound made at pos reaches somebody who is this far into the lounge (0 outside it, 1 inside), by the
+        /// rooms' own boxes.</summary>
+        public static float SoundThrough(Vec3 pos, float inLounge)
+        {
+            if (InLounge(pos))
+                return FloorThrough + (1f - FloorThrough) * inLounge;
+            if (!L.Inside(pos))
+                return 1f;
+            float w = L.InBack(pos) ? BackThrough : FloorThrough;
+            return 1f - (1f - w) * inLounge;
+        }
+
         /// <summary>layout.gd:367-389 _xwall: a wall piece along x; on the south wall it leaves the Back Room's doorway and the
         /// Rec Room's archway open.</summary>
         static void XWall(Transform m, Vec3 size, Vec3 pos, Rgba col, bool collide = true)
