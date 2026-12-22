@@ -5,8 +5,8 @@ using SmuckoDome.Core.Gd;
 namespace SmuckoDome.Core.Kart
 {
     /// <summary>
-    /// P4-KART-03: kit.gd's data side (:16-47, :280-283, :368-370, :411-436) and the nine kit tracks' define()
-    /// (beach, jungle, factory, harbour, snow, neon, haunted, volcano, space). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
+    /// P4-KART-03: kit.gd's data side (:16-47, :280-283, :368-370, :411-436) and the kit tracks' define()
+    /// (beach, neon, haunted, volcano, space; jungle, factory, harbour and snow have their own files now). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
     /// water / lava is Rect2 holes in the ground; crossers are frozen props sliding across the road and back (their
     /// motion is the server's: Unity), and the box rows keep clear of their paths.
     /// </summary>
@@ -106,111 +106,6 @@ namespace SmuckoDome.Core.Kart
             FallY = -1.6;
             Margin = 60.0;
             AddCrosser("", V3(3.2, 1.4, 2.2), V(89, -12), V(89, -25.5), 0.0, 3.0, 2.6, "", 0.5, Col(0.9, 0.25, 0.15));
-        }
-    }
-
-    /// <summary>jungle.gd: JUNGLE RUINS.</summary>
-    public sealed class JungleTrack : KitTrack
-    {
-        public static readonly Vector2 Pyramid = V(74, -60);
-        public static readonly Rect2 Court = new Rect2(V(38, -16), V(26, 30));
-        static readonly Rgba Ruin = Col(0.58, 0.56, 0.5);
-
-        protected override void Define()
-        {
-            Id = "jungle";
-            Title = "JUNGLE RUINS";
-            Blurb = "Jungle Ruins: round the pyramid, mind the sliding stone.";
-            W = 11.0;
-            Wp = new List<Vector2> { V(0, 0), V(0, -40), V(0, -72), V(8, -92), V(26, -104), V(60, -106),
-                V(92, -104), V(110, -92), V(118, -70), V(118, -40), V(112, -16), V(96, -4),
-                V(76, -8), V(60, -22), V(44, -28), V(32, -20), V(28, -2), V(32, 18),
-                V(40, 36), V(32, 56), V(14, 64), V(0, 50), V(0, 26) };
-            Cps = new List<int> { 0, 3, 6, 9, 12, 17, 19 };
-            Shortcuts = new List<KartShortcut> { Sc("courtyard", 6.0, 13, 17, 0.92, 0.35, 0, V(57, -19), V(48, -6), V(38, 8), V(33, 16)) };
-            Pads = new List<KartPad> { PadAt(1, 0.5), PadAt(5, 0.4), PadAt(8, 0.5) };
-            BoxRows = new List<BoxRow> { R(4, 5, 0.45), R(9, 10, 0.5), R(12, 13, 0.4), R(17, 18, 0.55) };
-            RowCands = new List<RowCand> { C(4, 5, 0.45, 0), C(9, 10, 0.5, 0), C(12, 13, 0.4, -1), C(17, 18, 0.55, 0), C(2, 3, 0.4, 0), C(6, 7, 0.5, 0),
-                C(19, 20, 0.5, 0), C(10, 11, 0.5, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(5, 0.7, -1.0), P(9, 0.25, 1.0), P(11, 0.5, -1.0), P(18, 0.3, 1.0), P(20, 0.5, -1.0) };
-            AddCrosser("", V3(9.0, 3.0, 3.0), V(-16.5, -28), V(-5.5, -28), 0.0, 3.5, 2.2, "", 1.0, Ruin.Darkened(0.1));
-            NoScenery = new List<Rect2> { Court, Rc(V(-23, -33), V(17, 10)) };
-        }
-    }
-
-    /// <summary>factory.gd: GIZMO WORKS.</summary>
-    public sealed class FactoryTrack : KitTrack
-    {
-        static readonly Rgba Hazard = Col(0.95, 0.75, 0.1);
-
-        protected override void Define()
-        {
-            Id = "factory";
-            Title = "GIZMO WORKS";
-            Blurb = "Gizmo Works: hairpins round the factory floor. Watch for the forklift.";
-            W = 13.0;
-            Wp = new List<Vector2> { V(0, 0), V(0, -45), V(0, -84), V(6, -98), V(22, -104), V(38, -98),
-                V(44, -84), V(44, -40), V(50, -26), V(66, -20), V(82, -26), V(88, -40),
-                V(88, -84), V(94, -98), V(110, -104), V(126, -98), V(132, -84), V(132, 36),
-                V(126, 52), V(110, 58), V(22, 58), V(6, 54), V(0, 40) };
-            Cps = new List<int> { 0, 4, 7, 9, 12, 14, 17, 20 };
-            Pads = new List<KartPad> { PadAt(1, 0.5), PadAt(7, 0.3), PadAt(17, 0.35) };
-            BoxRows = new List<BoxRow> { R(2, 3, 0.1), R(6, 7, 0.6), R(11, 12, 0.25), R(19, 20, 0.5) };
-            RowCands = new List<RowCand> { C(2, 3, 0.1, 0), C(6, 7, 0.6, 0), C(11, 12, 0.25, 0), C(19, 20, 0.5, 0), C(16, 17, 0.7, 0), C(16, 17, 0.15, 0),
-                C(19, 20, 0.2, 0), C(0, 1, 0.75, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(6, 0.2, -1.0), P(11, 0.5, 1.0), P(16, 0.5, -1.0), P(16, 0.85, 1.0), P(19, 0.7, -1.0) };
-            Offroad = 0.72;
-            AddCrosser("", V3(1.6, 2.2, 3.2), V(100, -62), V(92.0, -62), 90.0, 3.0, 2.5, "kart_beepback", 0.0, Hazard);
-        }
-    }
-
-    /// <summary>harbour.gd: PIRATE COVE.</summary>
-    public sealed class HarbourTrack : KitTrack
-    {
-        public static readonly Rect2 Bay = new Rect2(V(22, -112), V(78, 92)), Channel = new Rect2(V(62, -20), V(12, 90));
-
-        protected override void Define()
-        {
-            Id = "harbour";
-            Title = "PIRATE COVE";
-            Blurb = "Pirate Cove: round the bay, over the drawbridge. The water's deep.";
-            W = 11.0;
-            Wp = new List<Vector2> { V(0, 0), V(0, -40), V(0, -90), V(6, -114), V(24, -128), V(60, -132),
-                V(96, -128), V(116, -114), V(124, -90), V(124, -56), V(118, -30), V(124, -6),
-                V(116, 30), V(96, 50), V(60, 50), V(24, 52), V(8, 48), V(0, 34) };
-            Cps = new List<int> { 0, 3, 5, 8, 11, 13, 15 };
-            Water = new List<Rect2> { Bay, Channel };
-            Pads = new List<KartPad> { PadAt(1, 0.55), PadAt(4, 0.5), PadAt(8, 0.5) };
-            BoxRows = new List<BoxRow> { R(2, 3, 0.3), R(6, 7, 0.4), R(9, 10, 0.5), R(14, 15, 0.3) };
-            RowCands = new List<RowCand> { C(2, 3, 0.3, 0), C(6, 7, 0.4, 0), C(9, 10, 0.5, 0), C(14, 15, 0.3, 0), C(5, 6, 0.4, 0), C(11, 12, 0.5, 0),
-                C(12, 13, 0.5, 0), C(0, 1, 0.8, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, -1.0), P(4, 0.5, 1.0), P(8, 0.4, -1.0), P(10, 0.5, 1.0), P(14, 0.8, -1.0), P(15, 0.6, 1.0) };
-            AddCrosser("", V3(3.2, 1.6, 2.0), V(136, -20), V(123.0, -20), 90.0, 3.5, 2.4, "", 1.5, Col(0.25, 0.22, 0.2));
-        }
-    }
-
-    /// <summary>snow.gd: FROSTBITE PASS.</summary>
-    public sealed class SnowTrack : KitTrack
-    {
-        protected override void Define()
-        {
-            Id = "snow";
-            Title = "FROSTBITE PASS";
-            Blurb = "Frostbite Pass: through the pines, down the ski run if you dare.";
-            W = 10.0;
-            Wp = new List<Vector2> { V(0, 0), V(0, -50), V(0, -96), V(10, -114), V(30, -120), V(70, -120),
-                V(92, -110), V(100, -90), V(96, -66), V(84, -50), V(84, -26), V(96, -6),
-                V(116, 4), V(130, 22), V(128, 46), V(110, 60), V(80, 62), V(50, 56),
-                V(30, 62), V(12, 60), V(0, 46), V(0, 26) };
-            Cps = new List<int> { 0, 3, 5, 7, 12, 14, 16, 19 };
-            Shortcuts = new List<KartShortcut> { Sc("ski run", 5.0, 7, 12, 0.85, 0.35, 0, V(99, -84), V(106, -62), V(110, -32), V(114, 0)) };
-            Pads = new List<KartPad> { PadAt(1, 0.45), PadAt(4, 0.6), PadAt(15, 0.4) };
-            BoxRows = new List<BoxRow> { R(2, 3, 0.2), R(5, 6, 0.5), R(9, 10, 0.5), R(17, 18, 0.5) };
-            RowCands = new List<RowCand> { C(2, 3, 0.2, 0), C(5, 6, 0.5, 0), C(9, 10, 0.5, 0), C(17, 18, 0.5, 0), C(6, 7, 0.6, 1), C(13, 14, 0.5, 0),
-                C(16, 17, 0.5, 0), C(0, 1, 0.75, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(4, 0.4, -1.0), P(9, 0.15, 1.0), P(12, 0.5, -1.0), P(16, 0.5, 1.0), P(18, 0.5, -1.0) };
-            Offroad = 0.55;
-            AddCrosser("", V3(2.6, 2.8, 5.0), V(-14, -30), V(-3.5, -30), 90.0, 4.0, 2.4, "kart_beepback", 1.0, Col(0.95, 0.5, 0.1));
         }
     }
 

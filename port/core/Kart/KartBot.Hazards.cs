@@ -56,7 +56,7 @@ namespace SmuckoDome.Core.Kart
             // the side it leaves open; a rolling one: behind it, where it has been
             double side = hl > 0.0 ? -1.0 : 1.0;
             var roll = near.B - near.A;
-            if (roll.LengthGd() > 1.0 && !near.Sway)   // (a swinging one: whichever side is wider when it gets there)
+            if (roll.LengthGd() > 1.0 && !near.Sway && !near.Strike)   // (a swinging one, a snake: whichever side is wider when it gets there)
                 side = roll.Dot(right) > 0.0 ? -1.0 : 1.0;
             double lim = T.W * 0.5 - 1.0;
             double want = GdMath.Clamp(hl + side * need, -lim, lim);

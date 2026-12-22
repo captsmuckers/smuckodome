@@ -7,7 +7,7 @@ using SmuckoDome.Core.Kart;
 namespace SmuckoDome.Core.Tests.Kart
 {
     // The original tracks as Godot had them, for the golden data recorded on them (and the old pond jump, which the lake jump's
-    // sums are checked against). The game's own are the reworks: TrackData.Speedway.cs, Gridlock.cs, Park.cs.
+    // sums are checked against). The game's own are the reworks: TrackData.Speedway.cs, Gridlock.cs, Park.cs, Snow.cs, Factory.cs.
 
     /// <summary>alley.gd: BACK ALLEY 500.</summary>
     sealed class BackAlleyTrack : KartTrack
@@ -272,5 +272,56 @@ namespace SmuckoDome.Core.Tests.Kart
         /// <summary>park.gd:498-499: the duck pond jump ramp and the mower's run.</summary>
         public override List<(Vector2 A, Vector2 B)> KeepAway()
             => new List<(Vector2, Vector2)> { (RampTop - JumpDir * 6.0f, RampTop), (MowerA, MowerB) };
+    }
+
+    /// <summary>snow.gd: FROSTBITE PASS, the flat one.</summary>
+    sealed class OldFrostbiteTrack : KitTrack
+    {
+        protected override void Define()
+        {
+            Id = "snow";
+            Title = "FROSTBITE PASS";
+            Blurb = "Frostbite Pass: through the pines, down the ski run if you dare.";
+            W = 10.0;
+            Wp = new List<Vector2> { V(0, 0), V(0, -50), V(0, -96), V(10, -114), V(30, -120), V(70, -120),
+                V(92, -110), V(100, -90), V(96, -66), V(84, -50), V(84, -26), V(96, -6),
+                V(116, 4), V(130, 22), V(128, 46), V(110, 60), V(80, 62), V(50, 56),
+                V(30, 62), V(12, 60), V(0, 46), V(0, 26) };
+            Cps = new List<int> { 0, 3, 5, 7, 12, 14, 16, 19 };
+            Shortcuts = new List<KartShortcut> { Sc("ski run", 5.0, 7, 12, 0.85, 0.35, 0, V(99, -84), V(106, -62), V(110, -32), V(114, 0)) };
+            Pads = new List<KartPad> { PadAt(1, 0.45), PadAt(4, 0.6), PadAt(15, 0.4) };
+            BoxRows = new List<BoxRow> { R(2, 3, 0.2), R(5, 6, 0.5), R(9, 10, 0.5), R(17, 18, 0.5) };
+            RowCands = new List<RowCand> { C(2, 3, 0.2, 0), C(5, 6, 0.5, 0), C(9, 10, 0.5, 0), C(17, 18, 0.5, 0), C(6, 7, 0.6, 1), C(13, 14, 0.5, 0),
+                C(16, 17, 0.5, 0), C(0, 1, 0.75, 0) };
+            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(4, 0.4, -1.0), P(9, 0.15, 1.0), P(12, 0.5, -1.0), P(16, 0.5, 1.0), P(18, 0.5, -1.0) };
+            Offroad = 0.55;
+            AddCrosser("", V3(2.6, 2.8, 5.0), V(-14, -30), V(-3.5, -30), 90.0, 4.0, 2.4, "kart_beepback", 1.0, Col(0.95, 0.5, 0.1));
+        }
+    }
+
+    /// <summary>factory.gd: GIZMO WORKS.</summary>
+    sealed class OldGizmoTrack : KitTrack
+    {
+        static readonly Rgba Hazard = Col(0.95, 0.75, 0.1);
+
+        protected override void Define()
+        {
+            Id = "factory";
+            Title = "GIZMO WORKS";
+            Blurb = "Gizmo Works: hairpins round the factory floor. Watch for the forklift.";
+            W = 13.0;
+            Wp = new List<Vector2> { V(0, 0), V(0, -45), V(0, -84), V(6, -98), V(22, -104), V(38, -98),
+                V(44, -84), V(44, -40), V(50, -26), V(66, -20), V(82, -26), V(88, -40),
+                V(88, -84), V(94, -98), V(110, -104), V(126, -98), V(132, -84), V(132, 36),
+                V(126, 52), V(110, 58), V(22, 58), V(6, 54), V(0, 40) };
+            Cps = new List<int> { 0, 4, 7, 9, 12, 14, 17, 20 };
+            Pads = new List<KartPad> { PadAt(1, 0.5), PadAt(7, 0.3), PadAt(17, 0.35) };
+            BoxRows = new List<BoxRow> { R(2, 3, 0.1), R(6, 7, 0.6), R(11, 12, 0.25), R(19, 20, 0.5) };
+            RowCands = new List<RowCand> { C(2, 3, 0.1, 0), C(6, 7, 0.6, 0), C(11, 12, 0.25, 0), C(19, 20, 0.5, 0), C(16, 17, 0.7, 0), C(16, 17, 0.15, 0),
+                C(19, 20, 0.2, 0), C(0, 1, 0.75, 0) };
+            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(6, 0.2, -1.0), P(11, 0.5, 1.0), P(16, 0.5, -1.0), P(16, 0.85, 1.0), P(19, 0.7, -1.0) };
+            Offroad = 0.72;
+            AddCrosser("", V3(1.6, 2.2, 3.2), V(100, -62), V(92.0, -62), 90.0, 3.0, 2.5, "kart_beepback", 0.0, Hazard);
+        }
     }
 }

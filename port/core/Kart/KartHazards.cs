@@ -30,6 +30,14 @@ namespace SmuckoDome.Core.Kart
         public double Swing;
         /// <summary>It hangs and swings: over its active time from A to B and back to A, slow at the ends.</summary>
         public bool Sway;
+        /// <summary>A snake's strike: over its active time it shoots from A to B (the first <see cref="StrikeOut"/> of it), stays there until
+        /// <see cref="StrikeHold"/>, and draws back to A. Any of its shapes.</summary>
+        public bool Strike;
+        /// <summary>Not 0: it goes round <see cref="Hub"/> (a sweeper's arm): over its active time from A right round by Turn degrees (+ = clockwise
+        /// from above), its long side turning with it. 360 with nothing idle but the warning = it hardly ever stops.</summary>
+        public double Turn;
+        public Vector2 Hub;
+        public const double StrikeOut = 0.15, StrikeHold = 0.45;
         public double Period = 10.0, Phase, Warn = 1.0, On = 1.0;
         /// <summary>"spin" (spun out for EffT), "slick" (no grip) or "slow" (x0.7).</summary>
         public string Effect = "spin";
@@ -58,10 +66,14 @@ namespace SmuckoDome.Core.Kart
             if (Spots != null)
                 return Spots[Cycle(t) % Spots.Length];
             var (st, u) = At(t);
+            if (Turn != 0.0)
+                return Hub + Rot(A - Hub, st == KartHazardState.Active ? Turn * u : 0.0);
             if (Swing != 0.0)
                 return A + DirAt(t) * (float)HalfL;
             if (Sway)
                 u = 0.5 - 0.5 * Math.Cos(2.0 * Math.PI * u);
+            if (Strike)
+                u = u < StrikeOut ? u / StrikeOut : u < StrikeHold ? 1.0 : (1.0 - u) / (1.0 - StrikeHold);
             return st == KartHazardState.Active ? A.Lerp(B, u) : A;
         }
 
@@ -69,14 +81,19 @@ namespace SmuckoDome.Core.Kart
         public Vector2 DirAt(double t)
         {
             var (st, u) = At(t);
+            if (Turn != 0.0)
+                return Rot(Dir, st == KartHazardState.Active ? Turn * u : 0.0);
             return Swing != 0.0 && st == KartHazardState.Active ? Turned(Math.Sin(Math.PI * u)) : Dir;
         }
 
         /// <summary>A swinging one's direction k of the way round (1 = right across).</summary>
-        public Vector2 Turned(double k)
+        public Vector2 Turned(double k) => Rot(Dir, Swing * k);
+
+        /// <summary>v turned deg degrees, clockwise from above.</summary>
+        static Vector2 Rot(Vector2 v, double deg)
         {
-            double a = Swing * k * Math.PI / 180.0, c = Math.Cos(a), s = Math.Sin(a);
-            return new Vector2((float)(Dir.X * c - Dir.Y * s), (float)(Dir.X * s + Dir.Y * c));
+            double a = deg * Math.PI / 180.0, c = Math.Cos(a), s = Math.Sin(a);
+            return new Vector2((float)(v.X * c - v.Y * s), (float)(v.X * s + v.Y * c));
         }
 
         /// <summary>Does it reach p, grown by grow metres, wherever it is at t? (whatever its state)</summary>
