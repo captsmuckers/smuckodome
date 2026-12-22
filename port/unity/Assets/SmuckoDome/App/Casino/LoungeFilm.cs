@@ -42,6 +42,13 @@ namespace SmuckoDome.App.Lobby
     {
         static string Arg => Array.Find(Environment.GetCommandLineArgs(), a => a.StartsWith("--lounge-film=", StringComparison.Ordinal)) ?? "";
         public static bool On => Arg != "";
+        /// <summary><c>--lounge-live</c>: in real time, with the game's own ticks (also on a --join client: what a player's machine really
+        /// plays), instead of a picture at a time.</summary>
+        public static readonly bool Live = Array.IndexOf(Environment.GetCommandLineArgs(), "--lounge-live") >= 0;
+        /// <summary><c>--lounge-desk=DIR</c>: a client's script has no hand on the server: its tp / in / drink lines go through files in DIR,
+        /// which the host's film does for it.</summary>
+        static readonly string Desk = (Array.Find(Environment.GetCommandLineArgs(), a => a.StartsWith("--lounge-desk=", StringComparison.Ordinal)) ?? "").Replace("--lounge-desk=", "");
+        int _asks;
 
         GameSession _s = null!;
         Mouse _mouse = null!;
@@ -57,7 +64,8 @@ namespace SmuckoDome.App.Lobby
         {
             var f = go.AddComponent<LoungeFilm>();
             f._s = s;
-            Time.captureDeltaTime = 1f / 30f;
+            if (!Live)
+                Time.captureDeltaTime = 1f / 30f;
         }
 
         void OnEnable() => RenderPipelineManager.beginCameraRendering += Pin;
@@ -87,9 +95,13 @@ namespace SmuckoDome.App.Lobby
                 yield return Step();
             for (int i = 0; i < 30; i++)
                 yield return Step();
-            (_s.Mode as LobbyMode)!.Area!.GoIn(Me!);
-            for (int i = 0; i < 60; i++)
+            if (_s.IsServer)
+                (_s.Mode as LobbyMode)!.Area!.GoIn(Me!);
+            else
+                yield return Ask("in");
+            while (C == null)
                 yield return Step();
+            yield return Wait(2.0);
             yield return Click(false);   // (the first click takes the mouse)
             Debug.Log("LoungeFilm: focus " + Application.isFocused + ", cursor " + Cursor.lockState + ", music clips " + Resources.LoadAll<AudioClip>("Audio/music").Length);
             foreach (var raw in File.ReadAllLines(Arg.Substring("--lounge-film=".Length)))
@@ -109,6 +121,14 @@ namespace SmuckoDome.App.Lobby
             {
                 case "tp":
                 {
+                    if (!_s.IsServer)
+                    {
+                        yield return Ask("tp " + p[1]);
+                        if (p.Length > 2)
+                            Rig.Yaw = (float)(D(p[2]) * Math.PI / 180.0);
+                        yield return Wait(0.8);
+                        break;
+                    }
                     var a = F(p[1]);
                     (_s.Mode as LobbyMode)!.Respawn(Me!, L.At(new Vec3(a[0], 1.0f, a[1])));
                     if (p.Length > 2)
@@ -116,6 +136,45 @@ namespace SmuckoDome.App.Lobby
                     yield return Wait(0.6);
                     break;
                 }
+                case "seat": yield return Seat(int.Parse(p[1]), p.Length > 2 ? D(p[2]) : 0.1); break;
+                case "table":   // table TID x,z: from there, into the nearest place of that table with a click, out with {jump}
+                {
+                    var sp = PinballTable.StandPos() - L.C;
+                    yield return Do(new[] { "tp", p[1] == "pinball" ? sp.X.ToString("0.00", CultureInfo.InvariantCulture) + "," + sp.Z.ToString("0.00", CultureInfo.InvariantCulture) : p[2] });
+                    yield return Wait(1.2);
+                    string near = "";
+                    float nd = float.MaxValue;
+                    foreach (var kv in C!.Btn.PlayZones)
+                        if (kv.Key.StartsWith(p[1] + "|", StringComparison.Ordinal) && Vec3.Distance(kv.Value, Me!.Position) < nd)
+                            (near, nd) = (kv.Key, Vec3.Distance(kv.Value, Me.Position));
+                    if (near == "") { Debug.Log("LoungeFilm: no place at " + p[1]); break; }
+                    yield return Aim(C.Btn.PlayZones[near]);
+                    Mark(near + ": sit (hover " + C.Btn.Hover + ")");
+                    yield return Click(false);
+                    yield return Wait(1.6);
+                    Debug.Log("LoungeFilm: in " + C.Btn.At);
+                    if (p.Length > 3)
+                    {
+                        // (a machine that seats you when a game starts: this button does it)
+                        yield return Aim(C.Btn.PosOf(p[1] + "|" + p[3]));
+                        Mark(near + ": press " + p[3] + " (hover " + C.Btn.Hover + ")");
+                        yield return Click(false);
+                        yield return Wait(2.0);
+                        Debug.Log("LoungeFilm: seated in [" + C.Me.SeatTid + "]");
+                    }
+                    Mark(near + ": stand");
+                    yield return Do(new[] { "key", "Space" });
+                    yield return Wait(1.6);
+                    Mark(near + ": over");
+                    break;
+                }
+                case "ride": yield return Ride(p[1]); break;
+                case "drink":   // drink I [EID kept]: a full DRINKS[I] in my hands
+                    if (_s.IsServer) Serve(Me!, "drink " + p[1]);
+                    else yield return Ask("drink " + p[1]);
+                    yield return Wait(0.6);
+                    break;
+                case "mark": Debug.Log("LoungeFilm: mark " + string.Join(" ", p, 1, p.Length - 1) + " t " + Time.realtimeSinceStartupAsDouble.ToString("0.00", CultureInfo.InvariantCulture)); break;
                 case "wait": yield return Wait(D(p[1])); break;
                 case "hold":
                     InputSystem.QueueStateEvent(_kb, new KeyboardState(KeyOf(p[1])));
@@ -166,10 +225,116 @@ namespace SmuckoDome.App.Lobby
             }
         }
 
+        void Mark(string what) => Debug.Log("LoungeFilm: mark " + what + " t " + Time.realtimeSinceStartupAsDouble.ToString("0.00", CultureInfo.InvariantCulture));
+
+        /// <summary>Walk up to a lounge seat, sit with a click held for `press` s, stand up with {jump}.</summary>
+        IEnumerator Seat(int i, double press)
+        {
+            var s = LoungeTable.Seats()[i];
+            var stand = s.At + s.Out;
+            yield return Do(new[] { "tp", stand.X.ToString("0.00", CultureInfo.InvariantCulture) + "," + stand.Z.ToString("0.00", CultureInfo.InvariantCulture) });
+            yield return Wait(1.2);
+            yield return Aim(L.At(s.At) + Vec3.UnitY * 0.45f);
+            string kind = s.Kind + " " + i;
+            Mark(kind + ": sit");
+            InputSystem.QueueStateEvent(_mouse, new MouseState().WithButton(MouseButton.Left));
+            yield return Wait(press);
+            InputSystem.QueueStateEvent(_mouse, new MouseState());
+            yield return Wait(1.6);
+            Debug.Log("LoungeFilm: seated in [" + C!.Me.SeatTid + " " + C.Me.SeatIdx + "]");
+            Mark(kind + ": stand");
+            yield return Do(new[] { "key", "Space" });
+            yield return Wait(1.6);
+            Mark(kind + ": over");
+        }
+
+        /// <summary>The yard's vehicle of this kind: in with {use}, out with {use}.</summary>
+        IEnumerator Ride(string kind)
+        {
+            if (_s.IsServer) Serve(Me!, "beside " + kind);
+            else yield return Ask("beside " + kind);
+            yield return Wait(1.5);
+            foreach (var e in new List<IEntity>(Ents()))
+                if (e is VehicleBody v && v.Valid && v.VehicleKind == kind)
+                {
+                    yield return Aim(v.Position + Vec3.UnitY * 0.2f);
+                    break;
+                }
+            Mark(kind + ": sit");
+            yield return Do(new[] { "key", "E" });
+            yield return Wait(1.6);
+            Debug.Log("LoungeFilm: riding [" + (Me!.NetFlags & 16) + "]");
+            Mark(kind + ": stand");
+            yield return Do(new[] { "key", "E" });
+            yield return Wait(1.6);
+            Mark(kind + ": over");
+        }
+
+        /// <summary>A client's line for the host's film: written, then gone once it's done.</summary>
+        IEnumerator Ask(string what)
+        {
+            string f = Path.Combine(Desk, _s.Net.MyId + "_" + ++_asks);
+            File.WriteAllText(f + ".tmp", _s.Net.MyId + " " + what);
+            File.Move(f + ".tmp", f + ".ask");
+            while (File.Exists(f + ".ask"))
+                yield return Step();
+        }
+
+        void Update()
+        {
+            if (Desk == "" || !_s.IsServer || !(_s.Mode is LobbyMode))
+                return;
+            foreach (var f in Directory.GetFiles(Desk, "*.ask"))
+            {
+                var t = File.ReadAllText(f).Split(new[] { ' ' }, 2);
+                if (!_s.PlayersByPeer.TryGetValue(int.Parse(t[0]), out var p) || !(p is PlayerBody pb))
+                    continue;
+                Serve(pb, t[1]);
+                File.Delete(f);
+            }
+        }
+
+        IEnumerable<IEntity> Ents()
+        {
+            foreach (var kv in _s.Entities)
+                if (kv.Value != null)
+                    yield return kv.Value;
+        }
+
+        /// <summary>The server's hand for a script line.</summary>
+        void Serve(PlayerBody p, string line)
+        {
+            var y = (_s.Mode as LobbyMode)!;
+            var a = line.Split(' ');
+            if (a[0] == "in")
+                y.Area!.GoIn(p);
+            else if (a[0] == "tp")
+                y.Respawn(p, L.At(new Vec3(F(a[1])[0], 1.0f, F(a[1])[1])));
+            else if (a[0] == "drink")
+                y.Casino!.Bar.LabMug(p, int.Parse(a[1]));
+            else if (a[0] == "beside")
+            {
+                if (y.Area!.Zones.ContainsKey(p.PeerId))
+                    y.Area.GoOut(p);
+                foreach (var e in new List<IEntity>(Ents()))
+                    if (e is VehicleBody v && v.Valid && v.VehicleKind == a[1])
+                    {
+                        y.Respawn(p, v.Position + new Vec3(0, 0.6f, 1.6f));
+                        break;
+                    }
+            }
+        }
+
         static Key KeyOf(string n) => (Key)Enum.Parse(typeof(Key), n, true);
 
         IEnumerator Wait(double s)
         {
+            if (Live)
+            {
+                for (double t1 = Time.realtimeSinceStartupAsDouble + s; Time.realtimeSinceStartupAsDouble < t1;)
+                    yield return Step();
+                yield break;
+            }
             for (int i = 0; i < Math.Max(1, (int)Math.Round(s * 30.0)); i++)
                 yield return Step();
         }
@@ -250,8 +415,11 @@ namespace SmuckoDome.App.Lobby
             }
             else
                 SmuckoDome.Game.World.ShotCam.PinAt(null, Quaternion.identity, 0f);
-            _s.Tick();
-            _s.Tick();
+            if (!Live)
+            {
+                _s.Tick();
+                _s.Tick();
+            }
             if (_s.RigImpl != null)
             {
                 Rig.Cam.cullingMask = _draw || _rec != null ? ~0 : 0;

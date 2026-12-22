@@ -3,6 +3,7 @@
 # --host client of port/unity/Builds/LinuxClient under its own Xvfb, no GPU needed (slow without one).
 # Usage: LAB_PORT=7930 tools/lounge_film.sh SCRIPT [extra client args]
 #   SOUND=1: not muted, so a clip's sound.wav has the game in it (nothing is played: no sound device needed)
+#   JOIN=127.0.0.1:7930: a client of the host already running there (with --lounge-live and the same --lounge-desk=DIR on both)
 #   CLI=client  SIZE=1280x720  DISPLAY_N=93  TIMEOUT=3600  LOG=/path
 set -u
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,7 +47,7 @@ PY
 F=$!
 trap 'kill $X $F 2>/dev/null; rm -rf "$TMP/cfg"' EXIT
 DISPLAY=:$DN PULSE_SERVER=unix:/nonexistent XDG_CONFIG_HOME="$TMP/cfg" timeout "${TIMEOUT:-3600}" "$CLI" -screen-width "${SIZE%x*}" -screen-height "${SIZE#*x}" -screen-fullscreen 0 \
-	-logFile "$LOG" -- --host --port="$PORT" --name=Smucko --mode=lobby --no-intro --bartender=off $([ "${SOUND:-0}" = 1 ] || echo --mute) --no-update --lounge-film="$SCRIPT" "$@" >/dev/null 2>&1
+	-logFile "$LOG" -- $([ -n "${JOIN:-}" ] && echo "--join=$JOIN" || echo "--host --port=$PORT --mode=lobby") --name="${NAME:-Smucko}" --no-intro --bartender=off $([ "${SOUND:-0}" = 1 ] || echo --mute) --no-update --lounge-film="$SCRIPT" "$@" >/dev/null 2>&1
 echo "exit $?  log $LOG"
 grep -h "LoungeFilm:" "$LOG"
 grep -hE "Exception|error" "$LOG" | sort | uniq -c | sort -rn | head -5

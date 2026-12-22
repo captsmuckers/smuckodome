@@ -16,15 +16,16 @@ namespace SmuckoDome.App.Lobby
     /// for her; when she's free (no order waiting, between orders as the serve allows) she walks over, picks it up by hand,
     /// carries it to the glass rack at the back bar and puts it away there, and that's when it's gone. Orders that come in
     /// meanwhile wait for her (a clear is short). A player who grabs it first keeps it (the job stops, she walks home). A glass
-    /// she can't reach (knocked off the counter onto the floor) stays where it lies, and only goes quietly once nobody is near
-    /// enough to see (<see cref="UnseenR"/>); one that fell out of the world goes at once.
+    /// she can't reach (on the floor, a table, the ledge) stays where it is, and only goes quietly once nobody can see it
+    /// (<see cref="Seen"/>); one that fell out of the world goes at once.
     /// </summary>
     public sealed partial class BarTable
     {
-        /// <summary>A glass off the counter goes (quietly) only when no player is this close (m).</summary>
-        public const float UnseenR = 12f;
-        /// <summary>Over this many glasses about, the idlest goes quietly whatever (the casino stays a handful of entities).</summary>
-        public const int HardMugs = MaxMugs + 6;
+        /// <summary>On the casino floor a glass can be seen from this far with nothing solid between (m).</summary>
+        public const float SeenR = 30f;
+        /// <summary>Over this many glasses about, the idlest nobody can see goes at once; over <see cref="FullMugs"/>, the idlest whatever
+        /// (the casino stays a handful of entities).</summary>
+        public const int HardMugs = MaxMugs + 6, FullMugs = 40;
 
         /// <summary>Stale glasses waiting for her, oldest first.</summary>
         readonly List<int> _stale = new List<int>();
@@ -55,11 +56,27 @@ namespace SmuckoDome.App.Lobby
             return Math.Abs(r.X - CasinoRoom.BarX) <= CasinoRoom.BarD * 0.5f + 0.15f && r.Z >= CasinoRoom.BarZ0 - 0.1f && r.Z <= CasinoRoom.BarZ1 + 0.1f;
         }
 
-        bool Seen(Vec3 world)
+        /// <summary>Could a player see a glass here go? Anyone in the lounge sees all of the lounge; elsewhere within <see cref="SeenR"/>
+        /// and nothing solid between (2026-12-22: it was 12 m, and the lounge is 14 m long).</summary>
+        public bool Seen(Vec3 world)
         {
+            bool lounge = CasinoRoom.InLounge(world);
             foreach (var p in Casino.Mode.Players())
-                if (Vec3.Distance(p.Position, world) < UnseenR)
+            {
+                if (lounge && CasinoRoom.InLounge(p.Position))
                     return true;
+                if (!CasinoRoom.InCasino(p.Position) || Vec3.Distance(p.Position, world) > SeenR)
+                    continue;
+                if (Vec3.Distance(p.Position, world) < 4f)
+                    return true;
+                // (from the head, and from the camera's height behind it: it looks over things)
+                foreach (float up in new[] { 0.7f, 1.9f })
+                {
+                    var hit = Btn.SolidHit(p.Position + new Vec3(0, up, 0), world + new Vec3(0, 0.15f, 0));
+                    if (hit == null || Vec3.Distance(hit.Value, world) < 0.4f)
+                        return true;
+                }
+            }
             return false;
         }
 

@@ -292,7 +292,7 @@ namespace SmuckoDome.App.Lobby
             if (!was || MyId == 0)
                 return;
             if (G.Net.IsServer)
-                Drop(MyId, false);
+                OnLeaveReq(MyId);
             else
                 G.Net.ToServer(new CbtnLeaveReq(), Delivery.Reliable);
         }
@@ -331,6 +331,8 @@ namespace SmuckoDome.App.Lobby
         {
             LastNope = new CbtnNopeMsg { Tid = m.Tid, Bid = m.Bid, Why = m.Why };   // (the facade reuses m)
             var w = PosOf(Key(m.Tid, m.Bid));
+            if (m.Tid == LoungeTable.Tid)
+                return;   // (somebody's in that chair: nothing happens, and no noise about it)
             if (!float.IsFinite(w.X) && G.PlayersByPeer.TryGetValue(MyId, out var me) && me != null)
                 w = me.Position;
             if (float.IsFinite(w.X))
@@ -344,10 +346,8 @@ namespace SmuckoDome.App.Lobby
             AtT = _cl;
             LastPress = (m.Tid, m.Bid);
             ShowHl(Hover);   // (now only my place's buttons pick)
-            var w = PosOf(Key(m.Tid, m.Bid));
-            bool quiet = Handlers.TryGetValue(m.Tid, out var h) && h is CasinoTable t && t.QuietEnter(m.Place);
-            if (float.IsFinite(w.X) && !quiet)
-                AudioSystem.At("click", w, 0.4, 0.8);
+            // (no sound, 2026-12-22, the owner: "the old godot sounds for sitting down in a chair": Godot's click as you took a place at a
+            // table. The camera and the lit buttons say you're in)
         }
 
         /// <summary>buttons.gd:638-643 _c_out: the server took me out (walked away, UNSTUCK).</summary>

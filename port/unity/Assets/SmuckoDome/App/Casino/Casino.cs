@@ -425,6 +425,8 @@ namespace SmuckoDome.App.Lobby
                     if (pb.ButtonMask != want && (pb.ButtonMask == -1 || pb.ButtonMask == ~2))
                         pb.ButtonMask = want;
                 }
+                if ((_pressed[pid] & 1) != 0 && p is PlayerBody pj && Btn.JumpLeaves(pid))
+                    pj.SwallowJump();
                 _held[pid] = b;
                 _prevB[pid] = b;
             }

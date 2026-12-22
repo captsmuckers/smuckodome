@@ -623,7 +623,8 @@ namespace SmuckoDome.Game.Entities
                 best.Velocity = Velocity;
                 best.AngularVelocity *= 0.2f;
                 best.LastV = best.Velocity;
-                Game.Fx("poof", gp, 0.5);
+                if (!NoPuff(best))
+                    Game.Fx("poof", gp, 0.5);
                 if (Game is GameSession gs1 && gs1.Mode != null)
                     gs1.Mode.OnCatch(this, best);
             }
@@ -1107,6 +1108,11 @@ namespace SmuckoDome.Game.Entities
             GrabLock = true;
         }
 
+        /// <summary>No puff of smoke as you set it down or catch it: anything of the casino's (glasses, bottles, scratchers. 2026-12-22, the
+        /// owner: "there was a smoke effect when a drink disappeared": an empty glass set down went into this puff, and Lilith took it
+        /// a moment later. No smoke at LILITH'S, their rule since 12-20).</summary>
+        static bool NoPuff(EntityBase t) => t.Meta.TryGetValue("zone", out var z) && z as string == "casino";
+
         /// <summary>player.gd:1952-1966 set_down: exactly there, still; everyone holding it lets go.</summary>
         public void SetDown(EntityBase t, Vec3 pos, Quat rot)
         {
@@ -1122,7 +1128,8 @@ namespace SmuckoDome.Game.Entities
             t.AngularVelocity = Vec3.Zero;
             t.LastV = Vec3.Zero;
             t.Meta["last_toucher"] = (long)PeerId;
-            Game.Fx("poof", pos, 0.35);
+            if (!NoPuff(t))
+                Game.Fx("poof", pos, 0.35);
             if (Game is GameSession gs && gs.Mode != null)
                 gs.Mode.OnPlaced(this, t);
         }

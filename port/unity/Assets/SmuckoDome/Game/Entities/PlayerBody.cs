@@ -189,6 +189,7 @@ namespace SmuckoDome.Game.Entities
         public void SeatIn(IVehicle v)
         {
             Release();
+            PlacedQuietly();   // (2026-12-22: the yard's office chair, karts and tubs crashed as you sat down, and again as you got out)
             SeatedIn = (VehicleBody)v;
             Rb.isKinematic = true;
             Rb.detectCollisions = false;
@@ -219,6 +220,8 @@ namespace SmuckoDome.Game.Entities
             Rb.detectCollisions = true;
             if (v != null && v.Valid)
             {
+                if (!fling)
+                    PlacedQuietly();
                 Teleport(v.ExitPoint(this));
                 Velocity = v.Velocity * 0.8f;
                 if (fling)
