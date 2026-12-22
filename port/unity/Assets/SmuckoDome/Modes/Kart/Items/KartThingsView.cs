@@ -132,7 +132,7 @@ namespace SmuckoDome.Modes.Kart.Items
             double H(float dx, float dz)
             {
                 var g = (p + new Vector3(dx, 0f, dz)).ToGd();
-                return t.GroundH(new System.Numerics.Vector2(g.X, g.Z));
+                return t.SurfaceH(new System.Numerics.Vector2(g.X, g.Z));
             }
             const float D = 1.2f;
             return Quaternion.FromToRotation(Vector3.up, new Vector3((float)(H(-D, 0f) - H(D, 0f)), 2f * D, (float)(H(0f, -D) - H(0f, D))));

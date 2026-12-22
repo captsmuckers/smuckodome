@@ -473,7 +473,7 @@ namespace SmuckoDome.Modes.Kart.Items
     public static partial class KartWeaponArt
     {
         static readonly Color Coffin = new Color(0.075f, 0.06f, 0.075f), Lid = new Color(0.12f, 0.09f, 0.11f), Velvet = new Color(0.5f, 0.02f, 0.05f), Blood = new Color(0.72f, 0.02f, 0.05f),
-            Silver = new Color(0.72f, 0.72f, 0.78f), Wax = new Color(0.95f, 0.9f, 0.78f), BatSkin = new Color(0.1f, 0.05f, 0.08f), Membrane = new Color(0.3f, 0.02f, 0.06f);
+            Silver = new Color(0.4f, 0.4f, 0.45f), Wax = new Color(0.95f, 0.9f, 0.78f), BatSkin = new Color(0.1f, 0.05f, 0.08f), Membrane = new Color(0.3f, 0.02f, 0.06f);
 
         /// <summary>The middle of the roadster's steering wheel (its own space).</summary>
         public static readonly Vector3 WheelAt = new Vector3(0f, 1.02f, -0.16f);

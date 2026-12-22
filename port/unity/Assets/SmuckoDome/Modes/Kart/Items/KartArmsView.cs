@@ -313,7 +313,7 @@ namespace SmuckoDome.Modes.Kart.Items
             _callT += dt;
             float u = Mathf.Clamp01(_callT / 0.22f), ring = _callT < (float)KartRace.PhoneRings ? 1f : 0f;
             u = u * u * (3f - 2f * u);
-            _call.transform.localPosition = Vector3.Lerp(ReadyAt, new Vector3(0.24f, 0.8f, -0.1f), u) + Vector3.up * (0.02f * ring * Mathf.Sin(_callT * 95f));
+            _call.transform.localPosition = Vector3.Lerp(ReadyAt, new Vector3(0.24f, 0.78f, -0.42f), u) + Vector3.up * (0.02f * ring * Mathf.Sin(_callT * 95f));
             _call.transform.localRotation = Quaternion.Euler(0f, 0f, ring * Mathf.Sin(_callT * 80f) * 7f);
             if (_callT < 3.4f)   // (she answers; then it goes over the shoulder)
                 return;
