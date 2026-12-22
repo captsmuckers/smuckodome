@@ -158,9 +158,8 @@ namespace SmuckoDome.App.Lobby
                     float bz = zc + s * (half - 0.08f - k * 0.13f), bh = 0.42f - k * 0.13f;
                     Shade(VBox(m, new Vec3(t + 0.1f, bh, 0.16f), C + new Vec3(wx + t * 0.5f, LdoorH - bh * 0.5f, bz), Stone), 0.85f);
                 }
-            // the casino side: LILITH'S in deep red neon over the arch (the bar's name, Core BarRules.BarName)
-            Neon(m, SmuckoDome.Core.Casino.BarRules.BarName, C + new Vec3(wx - 0.08f, 4.25f, zc), 110, BarNeon, -90f).Named("LilithsSign");
-            Glow(m, new Vec3(0.04f, 0.04f, 2.6f), C + new Vec3(wx - 0.07f, 3.95f, zc), BarNeon, 1.8f);
+            // the casino side: her signature in red neon over the arch (CasinoRoom.LilithSign.cs)
+            LilithSign(m, C + new Vec3(wx - 0.02f, 4.2f, zc));
             // the lounge side: heavy red velvet drapes either side of the opening, tied back, and a pelmet across
             float lx = wx + t + 0.12f;
             foreach (float s in new[] { -1f, 1f })
@@ -287,9 +286,9 @@ namespace SmuckoDome.App.Lobby
                     Shade(VBox(m, new Vec3(0.12f, 0.22f, 0.12f), C + at + new Vec3(0, 0.1f, 0) - face * 0.04f, Gilt), 0.3f, 0.85f);
                     CodeCandle(m, C + at + new Vec3(0, 0.2f, 0) + face * 0.1f, 0.12f, new Rgba(0.85f, 0.8f, 0.7f));
                 }
-            // paintings in gilt frames: portraits of the family (she's outlived them all)
+            // paintings in gilt frames: portraits of the family (she's outlived them all), painted by us; the pack's rose
             foreach (var (name, at, yaw, size) in Paintings)
-                if (Bld.Model(m, "lounge/" + name, C + at, new Vec3(0, size, 0), yaw + 180f) == null)   // (the pack's painting faces the other way: they hung with their backs to the room, black slabs)
+                if (!(name.StartsWith("portrait_", StringComparison.Ordinal) ? Portrait(m, name, C + at, size, yaw + 180f) : Bld.Model(m, "lounge/" + name, C + at, new Vec3(0, size, 0), yaw + 180f) != null))   // (the pack's painting faces the other way: they hung with their backs to the room, black slabs)
                 {
                     var face = new Vec3(-MathF.Sin(yaw * MathF.PI / 180f), 0, -MathF.Cos(yaw * MathF.PI / 180f));
                     bool alongZ = MathF.Abs(face.X) > 0.5f;
@@ -297,6 +296,17 @@ namespace SmuckoDome.App.Lobby
                     Shade(VBox(m, fr, C + at + new Vec3(0, size * 0.5f, 0) + face * 0.025f, Gilt), 0.35f, 0.8f);
                     var cv = alongZ ? new Vec3(0.06f, size - 0.14f, size * 0.8f - 0.14f) : new Vec3(size * 0.8f - 0.14f, size - 0.14f, 0.06f);
                     Shade(VBox(m, cv, C + at + new Vec3(0, size * 0.5f, 0) + face * 0.03f, new Rgba(0.12f, 0.07f, 0.06f)), 0.8f);
+                    if (name.StartsWith("portrait_", StringComparison.Ordinal))
+                    {
+                        var q = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Quad);
+                        q.name = name;
+                        UnityEngine.Object.DestroyImmediate(q.GetComponent<Collider>());
+                        q.transform.SetParent(m, false);
+                        q.transform.localPosition = (C + at + new Vec3(0, size * 0.5f, 0) + face * 0.065f).ToUnity();
+                        q.transform.localRotation = Quaternion.LookRotation(-face.ToUnity(), Vector3.up);
+                        q.transform.localScale = new Vector3(size * 0.8f - 0.14f, size * 0.8f - 0.14f, 1f);
+                        q.GetComponent<Renderer>().sharedMaterial = Canvas(name);
+                    }
                 }
             // a candelabra on the snug's table, candles on the royal table and the ledge
             float tz = (LoungeTable.SnugN + LoungeTable.SnugS) * 0.5f;
@@ -340,11 +350,11 @@ namespace SmuckoDome.App.Lobby
         /// <summary>The paintings (model, room point of its bottom centre on the wall, yaw facing into the room, height).</summary>
         static readonly (string Name, Vec3 At, float Yaw, float Size)[] Paintings =
         {
-            ("painting_women", new Vec3(18.3f, 1.65f, LoungeZ0 + 0.03f), 180f, 1.05f),
-            ("painting_old_man", new Vec3(LoungeX0 + 0.03f, 1.55f, -2.6f), -90f, 0.9f),
+            ("portrait_lady", new Vec3(18.3f, 1.65f, LoungeZ0 + 0.03f), 180f, 1.05f),
+            ("portrait_count", new Vec3(LoungeX0 + 0.03f, 1.55f, -2.6f), -90f, 0.9f),
             ("painting_rose", new Vec3(LoungeX0 + 0.03f, 1.55f, 6.4f), -90f, 0.8f),
-            ("painting_family", new Vec3(23.6f, 1.55f, LoungeZ1 - 0.03f), 0f, 0.95f),
-            ("painting_young_man", new Vec3(LoungeX1 - 0.03f, 1.6f, -3.0f), 90f, 0.85f),
+            ("portrait_wedding", new Vec3(23.6f, 1.55f, LoungeZ1 - 0.03f), 0f, 0.95f),
+            ("portrait_cat", new Vec3(LoungeX1 - 0.03f, 1.6f, -3.0f), 90f, 0.85f),
         };
 
         /// <summary>The floor's fills (2026-12-21, second pass on a real GPU: the walls glowed round the sconces, the floor, the

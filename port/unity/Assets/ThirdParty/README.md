@@ -308,7 +308,7 @@ own seeded System.Random.
 
 | Source (Asset Store cache) | Folder | Made |
 |---|---|---|
-| Elegant Interior Decor (Pegasus Studios; URP) | `ElegantDecor/` (its own `Resources/` folder lands here, outside any Resources path) | `lounge/chandelier`, `sconce`, `candle_stand`, `pillar_lamp`, `royal_table`, `wine_bottle`, `wine_glass`, `vase`, `door`, `painting` (+ `painting_women`, `_old_man`, `_rose`, `_family`, `_young_man`: the pack's canvases swapped in) |
+| Elegant Interior Decor (Pegasus Studios; URP) | `ElegantDecor/` (its own `Resources/` folder lands here, outside any Resources path) | `lounge/chandelier`, `sconce`, `candle_stand`, `pillar_lamp`, `royal_table`, `wine_bottle`, `wine_glass`, `vase`, `door`, `painting` (the frame; our own portraits go in it: `SmuckoDome/Resources/Lounge`, `tools/lounge_art/make_paintings.py`), `painting_rose`. The pack's five portraits are not fetched, and the setup deletes them where they are: they look like photographs of people |
 | Free Vintage Victorian Wallpaper Pack (Nowe; URP) | `VictorianWallpaper/` | surfaces `lounge_wallpaper` (red-gold), `lounge_wallpaper_dark` (dark green), `lounge_floor` (dark wood), `lounge_baseboard` |
 | Animated Candles & Lanterns (PolyKebap; URP, its flame shader; no FaceCamera script) | `PolyKebapCandles/` | `lounge/candle_red`, `candle_black`, `candle_short`, `tealight`, `candelabra` (silver set), `candelabra_b`, `candle_set`, `lantern` |
 | Candle Flame Shader (Neko Legends; its URP flame shader; the wax / skull / holders' own shaders aren't in the pack: URP Lit from their textures) | `NekoCandle/` | `lounge/skull_candle` (her counter), `lounge/candelabra3` (gold three-arm) |

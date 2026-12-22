@@ -4,6 +4,7 @@ using SmuckoDome.Core.Casino;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Game.Audio;
 using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.Space;
 using SmuckoDome.Game.WorldButtons;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
 using LR = SmuckoDome.Core.Casino.LoungeRules;
@@ -182,9 +183,8 @@ namespace SmuckoDome.App.Lobby
                 bool real = Bld.Model(Root, JukeModel, o + new Vec3(0.04f, 0, 0), new Vec3(0, JukeH, 0), CasinoRoom.KitFaceCustomers) != null;
                 if (!real)
                     Bld.Box(Root, new Vec3(0.6f, 1.25f, 0.98f), o + new Vec3(0, 0.625f, 0), CasinoRoom.Wood, default, false);
-                var jt = CasinoRoom.Neon(Root, "JUKEBOX", o + new Vec3(-0.32f - 0.03f, real ? JukeH + 0.12f : 1.6f, 0), 40, new Rgba(1.0f, 0.85f, 0.4f), -90f);   // (lounge.gd:185-186)
-                if (SmuckoDome.Game.World.WorldText.Of(jt) is SmuckoDome.Game.World.WorldText jw)
-                    jw.PixelSize = 0.0045;
+                // (2026-12-21: no word over it: a neon note on the wall says it)
+                new SmuckoDome.Game.World.Signs.SignKit(Root, 7301).Neon("note", (L.At(new Vec3(L.Half.X - 0.03f, JukeH + 0.35f, Juke.Z))).ToUnity(), UnityEngine.Vector3.left, 0.85f);
                 if (Bld.Model(Root, JukeModel, o2 + new Vec3(-0.04f, 0, 0), new Vec3(0, JukeH, 0), CasinoRoom.KitFaceStaff) == null)
                 {
                     // (the lounge's without the pack: a black lacquered cabinet with a blood-red glowing face)

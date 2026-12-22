@@ -20,9 +20,10 @@ namespace SmuckoDome.Editor
         /// <summary>The lounge's packs: (file name, the paths to take, the package folder, its folder under Assets/ThirdParty).</summary>
         static readonly (string pkg, string take, string from, string dest)[] LoungePackages =
         {
-            // Elegant Interior Decor (Pegasus Studios): the chandelier, the sconce, candle stand, the paintings, the ornate door,
+            // Elegant Interior Decor (Pegasus Studios): the chandelier, the sconce, candle stand, the painting's frame and its rose
+            // (not its portraits, 2026-12-21: they look like photographs of people; ours: Resources/Lounge), the ornate door,
             // the royal table, wine. (Its own folder is called Resources: it lands as ElegantDecor/, out of any Resources path)
-            ("Elegant Interior Decor 3D Models Pack.unitypackage", @"^Assets/Pegasus Studios/Elegant Interior Decor 3D Models Pack/Resources/(Materials|Models|Prefabs|Textures)/",
+            ("Elegant Interior Decor 3D Models Pack.unitypackage", @"^Assets/Pegasus Studios/Elegant Interior Decor 3D Models Pack/Resources/(Materials/|Models/|Prefabs/|Textures/(?!Paintings/(Old Man|Young Man|Young Bride|Family Potrait|Handsome man)))",
                 "Assets/Pegasus Studios/Elegant Interior Decor 3D Models Pack/Resources/", "ElegantDecor"),
             // Free Vintage Victorian Wallpaper Pack (Nowe): the wallpapers, the dark floor and baseboard (URP already)
             ("Free Vintage Victorian Wallpaper Pack.unitypackage", @"^Assets/VintageVictorianWallpapersFree/(Materials|Textures)/", "Assets/VintageVictorianWallpapersFree/", "VictorianWallpaper"),
@@ -83,11 +84,7 @@ namespace SmuckoDome.Editor
             new Prop { Name = "lounge/vase", Src = new[] { Eld + "Vase.prefab" } },
             new Prop { Name = "lounge/door", Src = new[] { Eld + "Door.prefab" } },
             new Prop { Name = "lounge/painting", Src = new[] { Eld + "Painting.prefab" }, Yaw = 90f },
-            new Prop { Name = "lounge/painting_women", Src = new[] { Eld + "Painting.prefab" }, Yaw = 90f, Prep = g => Painting(g, "Painting (Women)") },
-            new Prop { Name = "lounge/painting_old_man", Src = new[] { Eld + "Painting.prefab" }, Yaw = 90f, Prep = g => Painting(g, "Painting (Old Man)") },
             new Prop { Name = "lounge/painting_rose", Src = new[] { Eld + "Painting.prefab" }, Yaw = 90f, Prep = g => Painting(g, "Painting (Rose)") },
-            new Prop { Name = "lounge/painting_family", Src = new[] { Eld + "Painting.prefab" }, Yaw = 90f, Prep = g => Painting(g, "Painting (Familly)") },
-            new Prop { Name = "lounge/painting_young_man", Src = new[] { Eld + "Painting.prefab" }, Yaw = 90f, Prep = g => Painting(g, "Painting (Young Man)") },
             // PolyKebap: lit candles (their flame is a camera-facing card; its script isn't copied in, so it stands still),
             // candelabras, a candle chandelier
             new Prop { Name = "lounge/candle_red", Src = new[] { Pkc + "Candles_Lit/Candle_Tall_Red.prefab" } },
@@ -124,6 +121,11 @@ namespace SmuckoDome.Editor
 
         static void Lounge()
         {
+            // the decor pack's portraits, where an earlier setup put them: they look like photographs of people, so they don't ship
+            foreach (var old in new[] { "Old Man", "Young Man", "Young Bride", "Family Potrait", "Handsome man" })
+                AssetDatabase.DeleteAsset(Root + "/ElegantDecor/Textures/Paintings/" + old + ".png");
+            foreach (var old in new[] { "women", "old_man", "family", "young_man" })
+                AssetDatabase.DeleteAsset(Root + "/Resources/Models/lounge/painting_" + old + ".prefab");
             var lit = Shader.Find("Universal Render Pipeline/Lit");
             foreach (var dir in LoungeBuiltInPacks)
             {
