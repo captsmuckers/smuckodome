@@ -28,6 +28,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             BigScreen();
             Balloons();
+            Voices();
         }
 
         public override void Frame(double t, double dt)
@@ -42,6 +43,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Shader.SetGlobalVectorArray(KartAtId, _kartAt);
             Shader.SetGlobalFloat(KartAtsId, t > 0.0 ? n : 0);   // (hushed until the lights go green)
             Television(dt);
+            Cheer(t, dt);
             float s = Time.time;
             foreach (var (b, at, ph) in _balloons)
                 if (b != null)
