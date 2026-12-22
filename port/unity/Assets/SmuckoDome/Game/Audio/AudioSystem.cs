@@ -39,7 +39,7 @@ namespace SmuckoDome.Game.Audio
             ["fil_land"] = 3, ["fil_climb"] = 3, ["fil_mantle"] = 2, ["fil_sizzle"] = 2, ["fil_hatch"] = 3, ["fil_surge"] = 1, ["fil_roof"] = 2,
         };
         public static readonly GdDict<string, int> GroupCap = new GdDict<string, int> { ["ltw_"] = 9, ["veh_"] = 6, ["st_vo_"] = 3, ["pnt_"] = 8, ["fil_"] = 7 };
-        public static readonly string[] Steady = { "st_vo_", "kart_beep", "kart_go", "kart_lock", "kart_rotor" };   // (the start lights' two beeps match)
+        public static readonly string[] Steady = { "st_vo_", "kart_beep", "kart_go", "kart_lock", "kart_rotor", "kart_siren", "bat_phone" };   // (the start lights' two beeps match)
         public const double MaxDist = 72.0;
 
         /// <summary>audio.gd:251-256 _ok_rate: false inside the event's gap since it last played (and notes the time).</summary>

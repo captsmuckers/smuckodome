@@ -19,7 +19,7 @@ namespace SmuckoDome.Modes.Kart
     /// <summary>What a kart carries and shows, as every screen knows it (<see cref="KartArmsMsg"/>).</summary>
     public sealed class KartArmsState
     {
-        public const int Firing = 1, Back = 2, Shield = 4, Strapped = 8, Mercy = 16, Shredded = 32, Lost = 64;
+        public const int Firing = 1, Back = 2, Shield = 4, Strapped = 8, Mercy = 16, Shredded = 32, Lost = 64, Tank = 128;
         public int Pid, Eid = -1, Flags;
         /// <summary>Per slot: the item ("" = none), its rounds, or the kind still turning in the cylinder (-1 = not turning).</summary>
         public readonly string[] Id = { "", "" };
@@ -57,12 +57,14 @@ namespace SmuckoDome.Modes.Kart
         void ItemsBuild()
         {
             var R = Race!;
+            R.Riot |= Riot;
             R.Used = OnUsed;
             R.Slipped = r => { if (ByPid.TryGetValue(r.Pid, out var x)) x.D.Wob = Game.Rng.Randf() < 0.5 ? 4.0 : -4.0; };   // a fishtail (kart_drive.gd)
             R.Snatched = (r, h) => SendAll(new KartSnatchMsg { Pid = r.Pid, Hook = R.Hooks.IndexOf(h) }, Delivery.Unreliable, OnSnatch);
             R.ThingNew = t => SendAll(KartThingMsg.Of(t), Delivery.Reliable, OnThing);
             R.ThingTurned = t => SendAll(KartThingMsg.Of(t), Delivery.Reliable, OnThing);
             R.Stole = (a, b, id) => SendAll(new KartStoleMsg { Thief = a.Pid, Victim = b.Pid, Item = KartRace.ItemIndex(id) }, Delivery.Unreliable, OnStole);
+            LilithSetup(R);
             R.ThingGone = (t, how) => SendAll(new KartThingGoneMsg { Id = t.Id, How = how }, Delivery.Reliable, OnThingGone);
             if (Build.Draws && !Game.Roster.Dedicated)
                 ItemsView = new KartItemsView(this);
@@ -75,7 +77,11 @@ namespace SmuckoDome.Modes.Kart
                 Race!.SetHooks();
         }
 
-        void SendAll<TM>(TM m, Delivery how, Action<TM> here) where TM : class, INetMessage, new()
+        /// <summary>--kart-wave3: the tank, the zombies, the police car, the ball and chain and the arms truck are in the race (off without it:
+        /// KartRace.Riot). The server's word.</summary>
+        public static bool Riot = Array.IndexOf(Environment.GetCommandLineArgs(), "--kart-wave3") >= 0;
+
+                void SendAll<TM>(TM m, Delivery how, Action<TM> here) where TM : class, INetMessage, new()
         {
             if (!Game.Roster.Dedicated)
                 here(m);
@@ -133,7 +139,7 @@ namespace SmuckoDome.Modes.Kart
             }
             s.Flags = (r.R.Firing ? KartArmsState.Firing : 0) | (r.R.Firing && r.R.FireBack ? KartArmsState.Back : 0) | (r.R.ShieldT > 0.0 ? KartArmsState.Shield : 0)
                 | (r.R.JetT > 0.0 ? KartArmsState.Strapped : 0) | (!r.R.Fin && r.R.HazT > 0.0 && r.R.SpinT <= 0.0 && r.R.SlickT <= 0.0 ? KartArmsState.Mercy : 0)
-                | (r.R.ShredT > 0.0 ? KartArmsState.Shredded : 0) | (r.R.SpinT > 0.0 || r.R.SlickT > 0.0 ? KartArmsState.Lost : 0);
+                | (r.R.TankT > 0.0 ? KartArmsState.Tank : 0) | (r.R.ShredT > 0.0 ? KartArmsState.Shredded : 0) | (r.R.SpinT > 0.0 || r.R.SlickT > 0.0 ? KartArmsState.Lost : 0);
             return s;
         }
 
@@ -173,7 +179,7 @@ namespace SmuckoDome.Modes.Kart
                 return;
             var d = KartRace.ItemTable[item];
             if (KartOf(pid) is { } k)
-                AudioSystem.At(d.Sound, k.DrawnPosition, 1.2, d.Pitch);
+                KartMix.At(d.Sound, k.DrawnPosition, 1.2, d.Pitch);
             ItemsView?.Use(pid, d, back);
         }
 

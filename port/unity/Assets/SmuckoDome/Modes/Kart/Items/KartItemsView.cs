@@ -26,6 +26,9 @@ namespace SmuckoDome.Modes.Kart.Items
             public Color C0, C1;
             public float Age, Life, Fall;
             public Transform? On;
+            /// <summary>A drawn puff: it faces the camera, rolled this far, rolling on.</summary>
+            public bool Puff;
+            public float Roll;
         }
 
         public readonly KartRaceMode M;
@@ -164,6 +167,8 @@ namespace SmuckoDome.Modes.Kart.Items
                 b.V += Vector3.down * (b.Fall * dt);
                 if (b.On == null)
                     b.T.position += b.V * dt;
+                if (b.Puff)
+                    Tracks.SoftPuff.Face(b.T, b.Roll += dt * 40f * (b.Roll > 180f ? 1f : -1f));
                 if (b.Spin != Vector3.zero)
                     b.T.Rotate(b.Spin * dt, Space.World);
                 b.T.localScale = Vector3.Lerp(b.S0, b.S1, u);
@@ -188,7 +193,7 @@ namespace SmuckoDome.Modes.Kart.Items
             g.transform.SetPositionAndRotation(pos, rot);
             g.transform.localScale = s0;
             KartKit.Tint(r, c0);
-            _bits.Add(new Bit { T = g.transform, R = r, V = v, S0 = s0, S1 = s1, C0 = c0, C1 = c1, Life = life, On = on });
+            _bits.Add(new Bit { T = g.transform, R = r, V = v, S0 = s0, S1 = s1, C0 = c0, C1 = c1, Life = life, On = on, Puff = smoke, Roll = smoke ? R(1f, 359f) : 0f });
         }
 
         /// <summary>A part that flies off, tumbles and falls (it is this list's now).</summary>
@@ -252,6 +257,10 @@ namespace SmuckoDome.Modes.Kart.Items
 
         /// <summary>Puffs of smoke or dust.</summary>
         public void Smoke(Vector3 p, Vector3 v, float k, Color c, float life = 0.7f)
-            => Glow(KartKit.Puff, p, Quaternion.Euler(R(0, 360), R(0, 360), 0), Vector3.one * k * 0.4f, Vector3.one * k, c, new Color(c.r, c.g, c.b, 0f), life, v, null, true);
+        {
+            float g = KartKit.Daylight;
+            c = new Color(c.r * g, c.g * g, c.b * g, c.a);
+            Glow(Tracks.SoftPuff.Quad, p, Quaternion.identity, Vector3.one * k * 0.32f, Vector3.one * k * 0.72f, c, new Color(c.r, c.g, c.b, 0f), life, v, null, true);
+        }
     }
 }

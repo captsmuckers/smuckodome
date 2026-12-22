@@ -61,7 +61,7 @@ namespace SmuckoDome.Modes.Kart.Items
             if (l.Beep >= 1f)
             {
                 l.Beep = 0f;
-                AudioSystem.At("kart_lock", to.ToGd(), t.Target == _v.M.MyPid ? 1.0 : 0.45, 0.9 + 0.45 * near);
+                KartMix.At("kart_lock", to.ToGd(), t.Target == _v.M.MyPid ? 1.0 : 0.45, 0.9 + 0.45 * near);
             }
             float on = l.Beep < 0.45f ? 1f : 0.25f;
             var nose = l.T.position + l.T.forward * 0.8f;
@@ -195,7 +195,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 var b = KartWeaponArt.Shape(l.Turn, "bomb", KartWeaponArt.Bomb);
                 b.transform.localScale = Vector3.one * 1.7f;
                 b.transform.localRotation = Quaternion.LookRotation(Vector3.down);
-                AudioSystem.At("kart_whistle", t.Pos, 0.8, 1.15);
+                KartMix.At("kart_whistle", t.Pos, 0.8, 1.15);
             }
             l.Turn.position = l.T.position + Vector3.up * 40f;
         }
@@ -283,7 +283,7 @@ namespace SmuckoDome.Modes.Kart.Items
             if (l.Beep >= 1f)
             {
                 l.Beep = 0f;
-                AudioSystem.At("dl_tick", l.T.position.ToGd(), t.Target == _v.M.MyPid ? 1.1 : 0.55, 0.9 + 0.7 * u);
+                KartMix.At("dl_tick", l.T.position.ToGd(), t.Target == _v.M.MyPid ? 1.1 : 0.55, 0.9 + 0.7 * u);
             }
             float f = l.Beep < 0.4f ? 1f : 0f;
             l.Turn!.localScale = Vector3.one * (1f + 0.28f * f * (0.4f + u) + 0.35f * u);
@@ -302,34 +302,41 @@ namespace SmuckoDome.Modes.Kart.Items
 
         // ------------------------------------------------------------------ SMOKE SHOW
 
-        const int Puffs = 15;
+        const int Puffs = 22;
 
         void MakeSmoke(KartThing t, Look l)
         {
             for (int i = 0; i < Puffs; i++)
-            {
-                var p = Piece(l, KartKit.Puff, KartKit.Smoke, Vector3.zero, Vector3.zero);
-                p.transform.localRotation = Quaternion.Euler(i * 40f, i * 77f, 0f);
-            }
+                Piece(l, Tracks.SoftPuff.Quad, KartKit.Smoke, Vector3.zero, Vector3.zero);
             var can = KartWeaponArt.Make(l.T, "smoke", 0.6f);
             can.transform.localPosition = Vector3.up * 0.2f;
             can.transform.localRotation = Quaternion.Euler(0f, l.Seed * 60f, 90f);
         }
 
+        /// <summary>Drawn puffs in layers: a low bank of big ones, smaller ones boiling up out of it, all drifting a little; thinner right in front
+        /// of the camera (you lose the road, not the picture).</summary>
         void FrameSmoke(KartThing t, Look l, float dt)
         {
-            float a = (float)t.Age, left = (float)(t.Life - t.Age), grow = 1f - Mathf.Exp(-a * 4.5f), fade = Mathf.Clamp01(left / 1.4f), r = (float)t.R;
+            float a = (float)t.Age, left = (float)(t.Life - t.Age), grow = 1f - Mathf.Exp(-a * 4.5f), fade = Mathf.Clamp01(left / 1.6f), r = (float)t.R;
+            var eye = UnityEngine.Camera.main;
+            float day = KartKit.Daylight;
             for (int i = 0; i < Puffs; i++)
             {
-                float q = i * 2.4f + l.Seed, d = r * 0.88f * Mathf.Sqrt((i % 10 + 0.3f) / 10f), up = i < 10 ? 0.75f : 2.0f + 0.25f * (i % 3);
-                if (i >= 10)
-                    d *= 0.6f;
+                float q = i * 2.4f + l.Seed, life = Mathf.Repeat(a * (0.16f + 0.02f * (i % 5)) + i * 0.37f, 1f);
+                bool low = i < 12;
+                float d = r * 0.86f * Mathf.Sqrt((i % 12 + 0.4f) / 12f) * (low ? 1f : 0.62f);
+                float up = low ? 0.85f + 0.15f * Mathf.Sin(_v.Clock * 0.9f + q) : 1.2f + 2.1f * life;
                 var tr = l.Parts[i].transform;
-                tr.localPosition = new Vector3(Mathf.Cos(q) * d, up + 0.18f * Mathf.Sin(_v.Clock * 1.3f + q), Mathf.Sin(q) * d) * grow;
-                tr.Rotate(0f, (i % 2 == 0 ? 16f : -13f) * dt, 0f, Space.Self);
-                tr.localScale = Vector3.one * (grow * (2.7f + 0.5f * Mathf.Sin(q * 3f)) * (0.7f + 0.3f * fade));
-                float g = 0.92f + 0.16f * Mathf.Sin(q * 5f);
-                KartKit.Tint(l.Parts[i], new Color(g, g * 0.98f, g * 1.06f, 0.94f * fade));
+                float drift = 0.35f * Mathf.Sin(_v.Clock * 0.6f + q * 1.7f);
+                tr.localPosition = new Vector3(Mathf.Cos(q) * d + drift, up, Mathf.Sin(q) * d - drift * 0.6f) * grow;
+                Tracks.SoftPuff.Face(tr, i * 47f + _v.Clock * (i % 2 == 0 ? 9f : -7f));
+                float size = (low ? 1.55f + 0.25f * Mathf.Sin(q * 3f) : Mathf.Lerp(0.9f, 1.6f, life)) * grow * (0.75f + 0.25f * fade);
+                tr.localScale = new Vector3(size, size, 1f);
+                float see = low ? 0.93f : 0.9f * Mathf.Min(1f, Mathf.Min(life * 5f, 3f * (1f - life)));
+                if (eye != null)
+                    see *= Mathf.Lerp(0.25f, 1f, Mathf.Clamp01((Vector3.Distance(eye.transform.position, tr.position) - 2f) / 4f));
+                float g = (0.78f + 0.2f * (up / 3f) + 0.05f * Mathf.Sin(q * 5f)) * day;
+                KartKit.Tint(l.Parts[i], new Color(g, g * 0.98f, Mathf.Min(1f, g * 1.05f), see * fade));
             }
         }
     }

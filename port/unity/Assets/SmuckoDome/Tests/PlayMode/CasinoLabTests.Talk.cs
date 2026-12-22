@@ -104,7 +104,13 @@ namespace SmuckoDome.Tests.PlayMode
             else if (lab.T > 2.8 && lab.T < 3.6)
             {
                 // push-to-talk: 0.8 s of frames (any content), then a pause
-                bar.Talk.OnVoice(1, new byte[SmuckoDome.Core.Net.VoiceCodec.Bytes]);
+                // (through the host's own talk key, as the owner has it: the fake microphone, voice chat's codec, the server's ear)
+                var mic = m.TryGetValue("_mic", out var mo) ? (SmuckoDome.Game.Voice.QueueCapture)mo! : new SmuckoDome.Game.Voice.QueueCapture();
+                m["_mic"] = mic;
+                gs.Voice.Capture = mic;
+                mic.Push(SmuckoDome.Core.Net.VoiceCodec.Tone(0, SmuckoDome.Core.Net.VoiceCodec.Frame, 0.3));
+                gs.Voice.ClientTick(0.0, true, false);
+                m["listening"] = (m.TryGetValue("listening", out var li) && (bool)li!) || SmuckoDome.Game.Entities.Lilith.Current == null || SmuckoDome.Game.Entities.Lilith.Current.Listening;
                 m["_frames_sent"] = (m.TryGetValue("_frames_sent", out var n) ? (long)n! : 0L) + 1;
             }
             else if (lab.At(5.5))
@@ -115,6 +121,7 @@ namespace SmuckoDome.Tests.PlayMode
                 m["voice_wav_rate"] = v?.Wav != null ? (long)Wav.Read(v.Wav).rate : 0L;
                 m["utterances"] = (long)bar.Talk.Router.Utterances;
                 m["said_after_voice"] = (long)bar.Talk.Said;
+                m["heard_signs"] = (long)bar.Talk.Heard;
                 bar.Talk.Brain = HostBrain.For(false);   // (the real one: tests and headless are --bartender off = scripted text)
                 m["host_tier"] = bar.Talk.Brain.Tier;
                 m["_said_s"] = bar.Talk.Said;
@@ -128,11 +135,51 @@ namespace SmuckoDome.Tests.PlayMode
                 lab.Ok = (long)m["asked"]! == 1 && (string)m["asked_text"]! == "Evening. Can I get a whiskey sour?" && (long)m["said"]! == 1 && (long)m["to"]! == 1
                     && ((string)m["client_say"]!).StartsWith("Evening, ", StringComparison.Ordinal) && (string)m["client_mood"]! == "sultry" && (string)m["client_action"]! == "pour"
                     && (long)m["client_frames"]! == 25 && (long)m["client_cues"]! == 3 && (long)m["audio_bytes"]! == 48000 && (long)m["client_rate"]! == 24000
-                    && (bool)m["chat_line"]! && (long)m["far_said"]! == 1 && (bool)m["voice_asked"]! && (long)m["voice_wav_rate"]! == 16000 && (long)m["utterances"]! == 1
+                    && (bool)m["chat_line"]! && (long)m["far_said"]! == 1 && (bool)m["voice_asked"]! && (bool)m["listening"]! && (long)m["heard_signs"]! >= 2 && (long)m["voice_wav_rate"]! == 16000 && (long)m["utterances"]! == 1
                     && (long)m["said_after_voice"]! == 2 && (string)m["host_tier"]! == "off" && (bool)m["scripted_say"]! && (long)m["scripted_frames"]! == 0;
                 lab.Done = true;
             }
         }, "port only: asked 1, said 1 to 1, client line (sultry, pour, 25 frames, 3 cues), 48000 audio bytes (16-bit PCM at 24 kHz), chat line from Lilith, far chat ignored, one push-to-talk utterance as a 16 kHz WAV, host brain off -> scripted text, ok", prebuilt: true);
+
+        /// <summary>2026-12-22 (the owner's default microphone was a capture card): a press of the talk key with only silence in it gets her
+        /// "can't hear you" line, not the brain; another one right after gets nothing.</summary>
+        [UnityTest]
+        public IEnumerator BarSilentMicrophone() => Run("bar_silent_mic", 20, (lab, gs, y, me) =>
+        {
+            var c = y.Casino;
+            if (c == null)
+                return;
+            var bar = c.Bar;
+            var m = lab.M;
+            void Press()
+            {
+                var mic = new SmuckoDome.Game.Voice.QueueCapture();
+                mic.Push(new float[SmuckoDome.Core.Net.VoiceCodec.Frame]);
+                gs.Voice.Capture = mic;
+                gs.Voice.ClientTick(0.0, true, false);
+            }
+            if (lab.At(0.3))
+            {
+                bar.Talk.Brain = HostBrain.For(false);
+                y.Respawn(me, BarTable.DrinkSpot(3) + new Vec3(0, 1.0f, 0));
+            }
+            else if (lab.T > 0.6 && lab.T < 1.4 || lab.T > 2.8 && lab.T < 3.6)
+                Press();
+            else if (lab.At(2.6))
+            {
+                string say = bar.Talk.LastReply?.Say ?? "";
+                m["first"] = (long)bar.Talk.Said;
+                m["hers"] = say != "" && File.ReadAllText(Path.Combine(HostBrain.ShippedDir(), "persona.json")).Contains("\"" + say + "\"");
+            }
+            else if (lab.At(5.0))
+            {
+                m["said"] = (long)bar.Talk.Said;
+                m["presses"] = (long)bar.Talk.SilentPresses;
+                m["signs"] = (long)bar.Talk.Heard;
+                lab.Ok = (long)m["first"]! == 1 && (bool)m["hers"]! && (long)m["said"]! == 1 && (long)m["presses"]! == 2 && (long)m["signs"]! == 0;
+                lab.Done = true;
+            }
+        }, "port only: one can't-hear line for two silent presses, no listening sign", prebuilt: true);
 
         /// <summary>Port (2026-12-20): passing out at LILITH'S gets her "passed_out" bark (persona events, gender-neutral), said
         /// like her other lines (to the player, positional, the casino's chat; with the AI off: the scripted text); with no brain

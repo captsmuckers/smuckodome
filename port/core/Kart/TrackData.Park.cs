@@ -298,6 +298,14 @@ namespace SmuckoDome.Core.Kart
             return GdMath.Lerp(GdMath.Lerp(H[k], H[k + 1], tx), GdMath.Lerp(H[k + NX], H[k + NX + 1], tx), tz);
         }
 
+        /// <summary>Up the jump's ramp.</summary>
+        public override double SurfaceH(Vector2 p)
+        {
+            var d = p - (RampTop - JumpDir * (float)RampLen);
+            double u = d.Dot(JumpDir) / RampLen;
+            return u > 0.0 && u < 1.0 && Math.Abs(d.Dot(new Vector2(-JumpDir.Y, JumpDir.X))) < RampW * 0.5 ? Math.Max(GroundH(p), RampFootY + (RampLipY - RampFootY) * u) : GroundH(p);
+        }
+
         /// <summary>How high the jump's ramp is over 0 at its foot and at its lip.</summary>
         public double RampFootY => GroundH(RampTop - JumpDir * (float)RampLen) - 0.08;
         public double RampLipY => Math.Max(GroundH(RampTop - JumpDir * 2.0f), WaterY + 0.4) + RampRise;

@@ -184,6 +184,10 @@ namespace SmuckoDome.Core.Kart
         /// <summary>A point on the ground, dy above it.</summary>
         public Vector3 G3(Vector2 p, double dy = 0.0) => new Vector3(p.X, (float)(GroundH(p) + dy), p.Y);
 
+        /// <summary>What lies or drives on the road at p: the ground, or a ramp built on it (the view's own; GroundH doesn't know it).</summary>
+        public virtual double SurfaceH(Vector2 p) => GroundH(p);
+        public Vector3 S3(Vector2 p, double dy = 0.0) => new Vector3(p.X, (float)(SurfaceH(p) + dy), p.Y);
+
         /// <summary>track.gd:213-216 seg: (distance from p to segment ab, t along it).</summary>
         public static (double D, double T) Seg(Vector2 p, Vector2 a, Vector2 b)
         {

@@ -6,7 +6,8 @@ using SmuckoDome.Core.Gd;
 namespace SmuckoDome.Core.Kart
 {
     /// <summary>
-    /// The items themselves (wave 1: twelve; wave 2, the hunters: seven, their rules in KartHunters.cs): the table's rows, then what each does and when a CPU uses it. A later item is one
+    /// The items themselves (wave 1: twelve; wave 2, the hunters: seven, in KartHunters.cs; wave 3: four, in
+    /// KartRiot.cs): the table's rows, then what each does and when a CPU uses it. A later item is one
     /// more row here with its rule, and a kind of thing (KartThings.cs) if it leaves one in the world.
     /// </summary>
     public partial class KartRace
@@ -49,6 +50,12 @@ namespace SmuckoDome.Core.Kart
                 Sound = "kart_pilot", Firing = (g, r, dt) => g.FlameTick(r, dt),
                 Bot = (g, r) => g.InSights(r, -1, FlameRange, 20.0) is { } o && !Safe(o) ? -1 : 0,
             },
+            new KartItemDef
+            {
+                Riot = true, Id = "tank", Name = "BIGGER PROBLEM", Class = KartClass.Guns, Weight = new[] { 0, 0, 3 }, Ammo = new[] { 4, 4, 4 }, Gap = 0.6, Sound = "st_cannon", Pitch = 1.25,
+                Rolls = g => g.TankOk(), Can = (g, r) => r.TankT > 0.0 || g.TankOk(), Use = (g, r, back) => g.TankUse(r, back),
+                Bot = (g, r) => r.TankT <= 0.0 ? g.StraightAhead(r, 0.6) && g.Near(r, 25.0) ? 1 : 0 : g.InSights(r, 1, 30.0, 4.0) != null ? 1 : g.InSights(r, -1, 15.0, 4.0) != null ? -1 : 0,
+            },
             // ---- orange: boom
             new KartItemDef
             {
@@ -70,7 +77,7 @@ namespace SmuckoDome.Core.Kart
             {
                 Id = "clingy", Name = "CLINGY", Class = KartClass.Boom, Weight = new[] { 0, 3, 4 }, NeedsAhead = true, Sound = "dl_launcher", Pitch = 0.8,
                 Use = (g, r, back) => g.ClingyUse(r),
-                Bot = (g, r) => g.NextAhead(r) is { } o && o.Prog - r.Prog < 60.0 && o.JetT <= 0.0 && g.MissileOn(o).M == null ? 1 : 0,
+                Bot = (g, r) => g.NextAhead(r) is { } o && o.Prog - r.Prog < 60.0 && !o.Tough && g.MissileOn(o).M == null ? 1 : 0,
             },
             new KartItemDef
             {
@@ -86,6 +93,11 @@ namespace SmuckoDome.Core.Kart
             {
                 Id = "sticky", Name = "PASS IT ON", Class = KartClass.Boom, Weight = new[] { 1, 3, 2 }, NeedsAhead = true, Sound = "lw_toss",
                 Use = (g, r, back) => g.StickyUse(r, back), Bot = (g, r) => g.StickyTarget(r) != null ? 1 : 0,
+            },
+            new KartItemDef
+            {
+                Riot = true, Id = "police", Name = "SNITCH", Class = KartClass.Boom, Weight = new[] { 0, 1, 3 }, Sound = "kart_radio", Pitch = 0.85, NeedsAhead = true,
+                Use = (g, r, back) => g.PoliceUse(r), Bot = (g, r) => g.Ahead(r, 3.0, 45.0) ? 1 : 0,
             },
             // ---- green: dirty
             new KartItemDef
@@ -106,7 +118,7 @@ namespace SmuckoDome.Core.Kart
             },
             new KartItemDef
             {
-                Id = "speaker", Name = "PERSONAL SPACE", Class = KartClass.Dirty, Weight = new[] { 0, 3, 3 }, Sound = "kart_horn", Pitch = 0.5,
+                Id = "speaker", Name = "PERSONAL SPACE", Class = KartClass.Dirty, Weight = new[] { 0, 3, 3 }, Sound = "kart_thump",
                 Use = (g, r, back) => g.SpeakerUse(r), Bot = (g, r) => g.Near(r, 6.0) || g.RocketAt(r) != null || g.MissileOn(r).T < 0.6 || g.BombOn(r) != null ? 1 : 0,
             },
             new KartItemDef
@@ -124,6 +136,16 @@ namespace SmuckoDome.Core.Kart
                 Id = "smoke", Name = "SMOKE SHOW", Class = KartClass.Dirty, Weight = new[] { 2, 2, 0 }, Ammo = new[] { 2, 2, 2 }, Gap = 0.5, BotDefault = -1, Sound = "poof", Pitch = 0.7,
                 Use = (g, r, back) => g.SmokeUse(r), Bot = (g, r) => g.MissileOn(r).T < 1.6 || g.Robbed(r) || g.InSights(r, -1, 12.0, 25.0) != null ? -1 : 0,
             },
+            new KartItemDef
+            {
+                Riot = true, Id = "zombies", Name = "DEAD WEIGHT", Class = KartClass.Dirty, Weight = new[] { 0, 2, 4 }, BotDefault = -1, Sound = "dl_groan",
+                Use = (g, r, back) => g.ZombiesUse(r), Bot = (g, r) => g.InSights(r, -1, 20.0, 30.0) != null ? -1 : 0,
+            },
+            new KartItemDef
+            {
+                Riot = true, Id = "ball", Name = "BALL AND CHAIN", Class = KartClass.Dirty, Weight = new[] { 0, 2, 3 }, Sound = "ltw_chain", Pitch = 0.7,
+                Use = (g, r, back) => g.Put("ball", r, KartPos(r), t => t.Target = r.Pid), Bot = (g, r) => g.Near(r, 5.0) ? 1 : 0,
+            },
             // ---- blue: go
             new KartItemDef
             {
@@ -134,6 +156,12 @@ namespace SmuckoDome.Core.Kart
             {
                 Id = "strapon", Name = "STRAP-ON ROCKET", Class = KartClass.Go, Weight = new[] { 0, 1, 4 }, Sound = "dl_launcher",
                 Use = (g, r, back) => r.JetT = StrapOnT, Bot = (g, r) => r.C.BoostT <= 0.0 && g.StraightAhead(r, 0.3, 34.0) ? 1 : 0,
+            },
+            // (no hook rolls it by weight, nothing spills it: last place gets it, KartRace.RollItem)
+            new KartItemDef
+            {
+                Id = Phone, Name = "THE BAT PHONE", Class = KartClass.Go, Gap = 1.0, Sound = "bat_phone", Rolls = g => false, Can = (g, r) => g.PhoneCan(r),
+                Use = (g, r, back) => g.PhoneUse(r), Bot = (g, r) => g.PhoneCan(r) ? 1 : 0,
             },
         };
 
@@ -244,7 +272,7 @@ namespace SmuckoDome.Core.Kart
             int dir = r.FireBack ? -1 : 1;
             ShootThings(r, p => InCone(r, p, dir, 20.0, 3.0));
             var o = InSights(r, dir, MinigunRange, MinigunCone);
-            if (o == null || Safe(o) || o.JetT > 0.0)
+            if (o == null || Safe(o) || o.Tough)
                 return;
             o.HeatT += dt * (1.0 + MinigunFull);   // (EffectTick cools it by MinigunFull a second)
             if (o.HeatT >= MinigunFull)
@@ -279,7 +307,7 @@ namespace SmuckoDome.Core.Kart
             ShootThings(r, Side);
             foreach (var o in Racers)
             {
-                if (o == r || o.Kart == null || Safe(o) || o.ShredT > 0.0 || o.JetT > 0.0 || !Side(o.Kart.Position) || !Clear(r, o.Kart.Position))
+                if (o == r || o.Kart == null || Safe(o) || o.ShredT > 0.0 || o.Tough || !Side(o.Kart.Position) || !Clear(r, o.Kart.Position))
                     continue;
                 o.HeatT += dt * (1.0 + MinigunFull);
                 if (o.HeatT < UzisFull)
@@ -303,7 +331,7 @@ namespace SmuckoDome.Core.Kart
             var from = KartPos(r) + Vector3.UnitY * 0.8f;
             double hit = H.Ray(from, to + Vector3.UnitY * 0.8f);
             if (hit < 1.0)
-                to = T.G3(new Vector2(from.X, from.Z).Lerp(new Vector2(to.X, to.Z), Math.Max(hit - 0.05, 0.0)), 0.02);   // (it breaks on the wall)
+                to = T.S3(new Vector2(from.X, from.Z).Lerp(new Vector2(to.X, to.Z), Math.Max(hit - 0.05, 0.0)), 0.02);   // (it breaks on the wall)
             Put("bottle", r, from, t => t.To = to);
         }
 

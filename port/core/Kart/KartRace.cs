@@ -33,6 +33,10 @@ namespace SmuckoDome.Core.Kart
         public double SpinT, JetT, ShieldT, SlickT, SlowT, SlowK = 1.0, ShredT;
         /// <summary>Just out of a wreck: it gets going faster (KartRace.KickTime).</summary>
         public double KickT;
+        /// <summary>Seconds left as a tank; a zombie hangs on to it (KartRiot.cs).</summary>
+        public double TankT, ClungT;
+        /// <summary>Nothing an item does stops it: strapped to a rocket, or a tank.</summary>
+        public bool Tough => JetT > 0.0 || TankT > 0.0;
         /// <summary>How far a gun has got with it (KartItemRules.cs).</summary>
         public double HeatT;
         /// <summary>Its own gun: seconds until the next press counts, firing until it's empty (behind?), the time toward the next
@@ -308,6 +312,8 @@ namespace SmuckoDome.Core.Kart
             r.KickT = 0.0;
             r.OutRun = 0.0;
             r.JetT = 0.0;
+            r.TankT = 0.0;
+            r.ClungT = 0.0;
         }
 
         /// <summary>:1216-1224 _rank: finished first (by time), then by progress.</summary>
@@ -475,6 +481,8 @@ namespace SmuckoDome.Core.Kart
                     if (dist > 1.75 || dist < 0.01)
                         continue;
                     PassBomb(a, b);   // (KartHunters.cs: PASS IT ON)
+                    ShakeOff(a);   // (KartRiot.cs: DEAD WEIGHT)
+                    ShakeOff(b);
                     var nrm = d / (float)dist;
                     var va = a.Kart.Velocity;
                     var vb = b.Kart.Velocity;
@@ -483,8 +491,8 @@ namespace SmuckoDome.Core.Kart
                     if (closing > 0.8)
                         imp = Math.Max(imp, 2.0);
                     imp = Math.Min(imp, Tune.BumpMax);   // (a knock, never a shove a predicting driver's screen has to fight)
-                    double ha = a.C.BoostT > 0.0 || a.JetT > 0.0 ? 0.35 : 1.0;
-                    double hb = b.C.BoostT > 0.0 || b.JetT > 0.0 ? 0.35 : 1.0;
+                    double ha = a.TankT > 0.0 ? 0.15 : a.C.BoostT > 0.0 || a.JetT > 0.0 ? 0.35 : 1.0;
+                    double hb = b.TankT > 0.0 ? 0.15 : b.C.BoostT > 0.0 || b.JetT > 0.0 ? 0.35 : 1.0;
                     double wa = hb / (ha + hb) * 2.0 * 0.5;
                     double wb = ha / (ha + hb) * 2.0 * 0.5;
                     a.Kart.Velocity = va - nrm * (float)imp * (float)wa;

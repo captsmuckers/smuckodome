@@ -69,6 +69,7 @@ namespace SmuckoDome.Core.Kart
                     h.T = OpenAt;
                 }
             DoubleHooks = false;
+            _truckCame = false;
             HooksRev++;
         }
 

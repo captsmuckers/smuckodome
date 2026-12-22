@@ -30,7 +30,7 @@ Floor Is Lava critters 2026-12-08 (tools/gen_fil_enemy_sfx.py), all CC0, synthes
 The lounge's pool table and dartboard 2026-12-22 (tools/gen_lounge_game_sfx.py), all CC0, synthesized for SmuckoDome (plain Python):
   pl_ball, pl_cue, pl_cushion, pl_pocket, pl_roll, pl_rack, pl_chalk, dt_board, dt_wire, dt_wall, dt_floor, dt_throw, dt_pull, dt_chalk.
 Kart items that hunt you 2026-12-21 (tools/gen_kart_hunter_sfx.py), all CC0, synthesized for SmuckoDome (plain Python):
-  kart_rotor, kart_lock, kart_whistle, kart_radio, kart_pilot.
+  kart_rotor, kart_lock, kart_whistle, kart_radio, kart_pilot, kart_siren, bat_phone, kart_lilith, kart_bats, kart_thump.
 Gridlock's street and Stampede Valley's geese 2026-12-21 (tools/gen_city_sfx.py), all CC0, synthesized for SmuckoDome (plain Python):
   city_rev, city_rails, city_traffic, city_siren, city_voices, goose_honk.
 # music begin (the game shows the music from audio/music.txt, so Settings > Credits skips this block)
