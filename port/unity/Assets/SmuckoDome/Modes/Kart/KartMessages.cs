@@ -77,8 +77,10 @@ namespace SmuckoDome.Modes.Kart
         public float Green;
         /// <summary>How many karts are home.</summary>
         public byte Home;
-        public void Write(NetWriter w) { w.Float(T); w.Bool(Run); w.Float(Green); w.Byte(Home); }
-        public void Read(NetReader r) { T = r.Float(); Run = r.Bool(); Green = r.Float(); Home = r.Byte(); }
+        /// <summary>Seconds the rest have left, -1 = no hurry yet.</summary>
+        public float Left = -1f;
+        public void Write(NetWriter w) { w.Float(T); w.Bool(Run); w.Float(Green); w.Byte(Home); w.Float(Left); }
+        public void Read(NetReader r) { T = r.Float(); Run = r.Bool(); Green = r.Float(); Home = r.Byte(); Left = r.Float(); }
     }
 
     /// <summary>(port) every hook, on any change: the kind on it (bits 0-1), 8 = it's there, 16 = the last lap: two on each. Empty: items are off.</summary>
