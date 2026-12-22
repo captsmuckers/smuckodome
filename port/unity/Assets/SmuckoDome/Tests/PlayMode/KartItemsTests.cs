@@ -100,6 +100,8 @@ namespace SmuckoDome.Tests.PlayMode
             public int Outs;
             /// <summary>How many weapons have been handed out (HandOut).</summary>
             public int Given;
+            /// <summary>Not before this for a second try at one nobody used.</summary>
+            public double Again;
             /// <summary>The most often one kart was put back on the road (fell, stuck, off the track).</summary>
             public int Put;
             public double OutT, AllT;
@@ -563,9 +565,12 @@ namespace SmuckoDome.Tests.PlayMode
         static void HandOut(KartRaceMode m, Watch w)
         {
             var R = m.Race!;
-            if (w.Given >= KartRace.ItemTable.Count || R.RaceT < 25.0 + 3.0 * w.Given)
+            if (R.RaceT < 25.0 + 3.0 * w.Given || R.RaceT < w.Again)
                 return;
-            var d = KartRace.ItemTable[w.Given];
+            // (all of them handed out: once more whatever nobody got to use, a gunship that Lilith's run held up, say, or a weapon lost in a wreck)
+            var d = w.Given < KartRace.ItemTable.Count ? KartRace.ItemTable[w.Given] : KartRace.ItemTable.Find(x => (R.Riot || !x.Riot) && L(R.LabM, "used_" + x.Id) == 0L);
+            if (d == null)
+                return;
             if (d.Riot && !R.Riot)
             {
                 w.Given++;   // (wave 3 is off)
@@ -582,7 +587,10 @@ namespace SmuckoDome.Tests.PlayMode
             KartRace.Disarm(to);
             to.HazT = Math.Max(to.HazT, 3.0);   // (and it gets the time to use it)
             Assert.IsTrue(R.Give(to, d.Id));
-            w.Given++;
+            if (w.Given < KartRace.ItemTable.Count)
+                w.Given++;
+            else
+                w.Again = R.RaceT + 6.0;
         }
 
         [UnityTest, Category("Slow")]

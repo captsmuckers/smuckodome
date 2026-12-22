@@ -102,7 +102,8 @@ namespace SmuckoDome.Tests.PlayMode
                 CollectionAssert.IsEmpty(bad, "her ways in");
                 var log = new List<string>();
                 int calls = 0, won = 0, walls = 0, cut = 0;
-                double at = 0.0;
+                double at = 0.0, left = 0.0;
+                int fair = 0, made = 0;
                 Vec3? was = null;
                 KartRacer? caller = null;
                 string from = "";
@@ -138,7 +139,8 @@ namespace SmuckoDome.Tests.PlayMode
                     {
                         long n = L(R, "lilith_first");
                         cut += n > won && ran < said[said.Count - 1].Till ? 1 : 0;
-                        log.Add(string.Format("from {0}, {1:0} s, {2}", from, R.RaceT - at, n > won ? "first place" : "home before her"));
+                        log.Add(string.Format("from {0}, {3:0.0} laps to go, {1:0} s, {2}", from, R.RaceT - at, n > won ? "first place" : "home before her", left));
+                        made += n > won && left >= KartRace.PhoneLeft ? 1 : 0;
                         won = (int)n;
                         caller = null;
                         was = null;
@@ -153,11 +155,16 @@ namespace SmuckoDome.Tests.PlayMode
                         continue;
                     caller = last;
                     at = R.RaceT;
+                    // (a hook gives the phone out only while the leader has this far to go: the later ones here are the test's own)
+                    left = (R.Laps * R.T.LapLen - m.Racers.Where(r => !r.R.Fin && r.R != last).Max(r => r.R.Prog)) / R.T.LapLen;
+                    fair += left >= KartRace.PhoneLeft ? 1 : 0;
                     calls++;
                 }
                 Debug.Log(string.Format("PCLAB lilith {0}: {1} calls, {2} times first, {3} hits of {4} shots, {5} walls, {6} lines for all, {7} over another, {8} last words cut, {9} hits on people; ", track, calls, L(R, "lilith_first"), L(R, "hit_lilith"), L(R, "lilith_shots"), walls, said.Count, over, cut, people) + string.Join("; ", log));
                 Assert.GreaterOrEqual(calls, 2);
                 Assert.GreaterOrEqual(L(R, "lilith_first"), calls - 1, "she gets there");
+                Assert.Greater(fair, 0);
+                Assert.AreEqual(fair, made, "every time a hook could have given the phone out: " + string.Join("; ", log));
                 Assert.AreEqual(0, walls, "through a wall");
                 Assert.AreEqual((0, 0), (over, cut), "over herself, cut short");
                 Assert.Greater(people, 0);
@@ -204,6 +211,10 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.IsTrue(R.Give(other.R, KartRace.Phone) && R.UseFront(other.R, false), "it rings");
                 yield return NetHandshakeTests.Until(() => c.SeenThings.Values.Any(t => t.Kind == "lilith"), 6, "she's on my screen");
                 var her = c.SeenThings.Values.First(t => t.Kind == "lilith");
+                // my gunship has to wait while she's out: it's still mine, and I'm told so
+                KartRace.Disarm(me.R);
+                R.Give(me.R, "gunship");
+                yield return NetHandshakeTests.Until(() => c.Arms.TryGetValue(cl.Net.MyId, out var w) && w.Id[0] == "gunship" && w.Has(KartArmsState.Waits0), 5, "it waits");
                 // where she should be on my screen: where the server had her when the newest word I've heard left, run on since by the same rule (as KartClockCheck:
                 // in one process a long frame costs the server time no client can know of yet)
                 double worst = 0.0, worstNow = 0.0, now = 0.0;

@@ -119,6 +119,9 @@ namespace SmuckoDome.Core.Kart
             return true;
         }
 
+        /// <summary>A weapon that waits for Lilith to be done (it's kept: a press only brings the other one forward meanwhile).</summary>
+        public bool Waits(string id) => LilithOnTrack && (id == "gunship" || id == "tank");
+
         /// <summary>The phone works while there's someone ahead for her to go after, and she's free.</summary>
         public bool PhoneCan(KartRacer r) => _lilith == null && Leading(r.Pid) is { } f && f.Prog > r.Prog;
 

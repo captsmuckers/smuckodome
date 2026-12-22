@@ -105,7 +105,7 @@ namespace SmuckoDome.Modes.Kart
         public KartArmsState S = new KartArmsState();
         public void Write(NetWriter w)
         {
-            w.VarInt(S.Pid); w.VarInt(S.Eid); w.Byte((byte)S.Flags);
+            w.VarInt(S.Pid); w.VarInt(S.Eid); w.VarInt(S.Flags);
             for (int i = 0; i < 2; i++)
             {
                 w.Byte((byte)(S.Roll[i] >= 0 ? 200 + S.Roll[i] : KartRace.ItemIndex(S.Id[i]) + 1));   // (0 = empty)
@@ -114,7 +114,7 @@ namespace SmuckoDome.Modes.Kart
         }
         public void Read(NetReader r)
         {
-            S = new KartArmsState { Pid = (int)r.VarInt(), Eid = (int)r.VarInt(), Flags = r.Byte() };
+            S = new KartArmsState { Pid = (int)r.VarInt(), Eid = (int)r.VarInt(), Flags = (int)r.VarInt() };
             for (int i = 0; i < 2; i++)
             {
                 int k = r.Byte();
