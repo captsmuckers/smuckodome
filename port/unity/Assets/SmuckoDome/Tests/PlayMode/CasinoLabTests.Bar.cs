@@ -716,12 +716,14 @@ namespace SmuckoDome.Tests.PlayMode
         /// ask), the line call says the next of <see cref="Lines"/>.</summary>
         sealed class GrandmaLlm : SmuckoDome.Core.Bartender.ILlm
         {
-            /// <summary>Her lines, one per call (a line said again would be retried, as it should).</summary>
+            /// <summary>Her lines, one per call (a line said again would be retried, as it should); the last one is for a tab, which
+            /// needs a no that says to what (take 8).</summary>
             public static readonly string[] Lines =
             {
                 "Not tonight. Ask me again when the stars agree.", "No, and that's my final answer for the evening.",
                 "The answer is still no. Sit and look pretty.", "Mm, not that, not now, not for you.",
                 "Nice try. My bar has rules older than your family.",
+                "No tab tonight. Chips on the bar, then you may look at me like that.",
             };
             int _n;
             public System.Threading.Tasks.Task<SmuckoDome.Core.Bartender.LlmResult> ChatAsync(string bodyJson, bool stream, System.Threading.CancellationToken ct)
@@ -731,7 +733,7 @@ namespace SmuckoDome.Tests.PlayMode
                     string a = bodyJson.Contains("on my tab") ? "{\"action\":\"refuse\",\"drink\":\"grandma\"}" : "{\"action\":\"pour\",\"drink\":\"grandma\"}";
                     return System.Threading.Tasks.Task.FromResult(new SmuckoDome.Core.Bartender.LlmResult(a, 0.01, 0.01));
                 }
-                string say = Lines[_n++ % Lines.Length];
+                string say = bodyJson.Contains("on my tab") ? Lines[Lines.Length - 1] : Lines[_n++ % (Lines.Length - 1)];
                 return System.Threading.Tasks.Task.FromResult(new SmuckoDome.Core.Bartender.LlmResult("{\"say\":\"" + say + "\",\"mood\":\"annoyed\"}", 0.01, 0.02));
             }
         }
