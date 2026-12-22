@@ -18,6 +18,8 @@ namespace SmuckoDome.Modes.Kart
         public double HazClock { get; private set; }
         /// <summary>(tests) the clock is running on this peer.</summary>
         public bool HazClockRuns { get; private set; }
+        /// <summary>How many karts have finished, on every peer (the speedway's crowd cheers each one home).</summary>
+        public int Home { get; private set; }
         double _clockT;
         /// <summary>Off by more than this the estimate jumps; under it, it eases in (a share per message).</summary>
         const double ClockSnap = 0.25, ClockEase = 0.2;
@@ -37,8 +39,10 @@ namespace SmuckoDome.Modes.Kart
             else
                 HazClock += dt;
             Start.Set(ToGreen());
+            int home = Home;
+            Home = R.FinOrder.Count;
             _clockT -= dt;
-            if (_clockT > 0.0 && was == HazClockRuns)
+            if (_clockT > 0.0 && was == HazClockRuns && home == Home)
                 return;
             _clockT = TimedTrack || !HazClockRuns ? 0.2 : 1.0;
             Game.Net.ToSome(pid => pid != 1, ClockMsg(), Delivery.UnreliableOrdered, ClockStream);
@@ -55,6 +59,7 @@ namespace SmuckoDome.Modes.Kart
                 return;
             double way = Math.Min(0.15, (Game.Net is FishNetFacade f ? f.RoundTrip : 0.0) * 0.5);
             Start.Hear(m.Green - way);
+            Home = m.Home;
             double want = m.Run ? m.T + way : 0.0;
             if (!m.Run || !HazClockRuns || Math.Abs(want - HazClock) > ClockSnap)
                 HazClock = want;

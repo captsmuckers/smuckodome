@@ -17,7 +17,7 @@ using Quat = System.Numerics.Quaternion;
 namespace SmuckoDome.Modes.Kart
 {
     /// <summary>
-    /// P4-KART-11: the SMUCKODOME GRAND PRIX (Godot's Cul-de-sac Cup; scripts/modes/kart_race.gd, base mode.gd): a 3-lap kart race round the neighbourhood on
+    /// P4-KART-11: the SMUCKODOME GRAND PRIX (Godot's Cul-de-sac Cup; scripts/modes/kart_race.gd, base mode.gd): a 3-lap kart race on
     /// one of twelve tracks, or a cup of four. The rules are Core's <see cref="KartRace"/> (progress, laps, ranks, boosts,
     /// pads, slipstream, bumps, items, the CPU driver, the cup, the results); this class is the engine around them: the
     /// track build (Tracks/*), the karts (VehicleBody + <see cref="KartDrive"/>), the item props, the CPU fill, the cup flow
@@ -38,7 +38,7 @@ namespace SmuckoDome.Modes.Kart
             Author = "Claude",
             Card = new ModeCard
             {
-                Goal = "Race round the neighbourhood in a go-kart: the best-placed human across the line wins (alone with the CPU neighbours, only 1st place counts).",
+                Goal = "A grand prix for people who shouldn't be driving: the best-placed human across the line wins (alone with the CPU drivers, only 1st place counts).",
                 How = new[]
                 {
                     "{drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",
@@ -60,13 +60,13 @@ namespace SmuckoDome.Modes.Kart
 
         public const int Laps = KartRace.LapsDefault;
         public const double BaseSpeed = KartRace.BaseSpeed;
-        public const int CpuFill = 4;          // CPU neighbours fill the grid up to this many karts
+        public const int CpuFill = 4;          // CPU drivers fill the grid up to this many karts
         public const double FinishWindow = KartRace.FinishWindow;
         /// <summary>kart_race.gd:23-26: the go-kart model (placeholder parts until the model library), its length and yaw.</summary>
         public const string KartModel = "car/gokart";
         public const double KartLen = 1.95, KartYaw = 90.0;
-        public static readonly string[] CpuNames = { "Gary Next Door", "Mrs. Henderson", "Coach Dave", "Little Timmy", "Grandpa Lou", "The Paperboy",
-            "Barb (HOA)", "Pool Guy Steve", "Dentist Ron", "Twins (both)", "Mail Carrier Jo" };
+        public static readonly string[] CpuNames = { "Uninsured Gary", "Nitro Nancy", "Fired Coach Dave", "Tax Write-Off", "Big Lou (Bail)", "The Understudy",
+            "Barb from Legal", "Revoked Steve", "Two-Drink Ron", "Expense Report", "Late Fee Jo" };
 
         /// <summary>kart_race.gd:85-101 settings (pre-match: CUP / TRACK is the map vote, YARD SALES the LEVEL row, CPU
         /// KARTS the BOTS row).</summary>
@@ -79,13 +79,13 @@ namespace SmuckoDome.Modes.Kart
                 ["choices"] = new List<object?> { new List<object?> { 2L, "2 LAPS" }, new List<object?> { 3L, "3 LAPS" }, new List<object?> { 5L, "5 LAPS" } },
                 ["help"] = "Laps per race. The race clock grows with them.",
             },
-            new GdDict<string, object?> { ["use"] = "bots", ["label"] = "CPU KARTS", ["help"] = "CPU neighbours fill the grid." },
+            new GdDict<string, object?> { ["use"] = "bots", ["label"] = "CPU KARTS", ["help"] = "CPU drivers fill the grid." },
             new GdDict<string, object?> { ["use"] = "level", ["label"] = "YARD SALES", ["help"] = "GENERATED: new item box rows every race. CLASSIC: the hand-placed ones." },
             new GdDict<string, object?>
             {
                 ["id"] = "cpu_fill", ["label"] = "CPU GRID", ["default"] = (long)CpuFill, ["applies"] = "level",
                 ["choices"] = new List<object?> { new List<object?> { 4L, "FILL TO 4" }, new List<object?> { 8L, "FILL TO 8" } },
-                ["advanced"] = true, ["help"] = "How many karts the CPU neighbours fill the grid up to.",
+                ["advanced"] = true, ["help"] = "How many karts the CPU drivers fill the grid up to.",
             },
             new GdDict<string, object?>
             {
@@ -143,7 +143,7 @@ namespace SmuckoDome.Modes.Kart
         {
             base.Configure();
             Title = "SMUCKODOME GRAND PRIX";
-            Blurb = "3 laps round the neighbourhood. Drift for boosts, grab yard-sale items.";
+            Blurb = "3 laps, no insurance. Drift for boosts, grab yard-sale items.";
             KillY = -12.0;
             TimeLeft = 330.0;
             CamDist = 7.0;
@@ -427,7 +427,7 @@ namespace SmuckoDome.Modes.Kart
             NewRacer((PlayerBody)p, false);
         }
 
-        /// <summary>kart_race.gd:757-766 _add_cpus: CPU neighbours (pid 900+) fill the grid.</summary>
+        /// <summary>kart_race.gd:757-766 _add_cpus: CPU drivers (pid 900+) fill the grid.</summary>
         void AddCpus(int total)
         {
             int humans = Racers.Count;

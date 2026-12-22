@@ -161,7 +161,7 @@ namespace SmuckoDome.Core.Kart
             }
             else if (humans.Count > 0)
             {
-                lines.Add(GdFormat.F("%s: %s on points. The neighbours took the cup.", humans[0].Name, Ord(rows.IndexOf(humans[0]) + 1)));
+                lines.Add(GdFormat.F("%s: %s on points. The computers took the cup. They felt nothing.", humans[0].Name, Ord(rows.IndexOf(humans[0]) + 1)));
                 if (rows.IndexOf(humans[0]) < 3)
                     Note(humans[0].Pid, "Cup podium", "fame");
             }
@@ -210,12 +210,12 @@ namespace SmuckoDome.Core.Kart
             }
             else if (humans.Count > 0 && humans[0].Fin)
             {
-                lines.Add(GdFormat.F("%s: %s. The neighbours took the cup.", humans[0].Name, Ord(humans[0].Rank + 1)));
+                lines.Add(GdFormat.F("%s: %s. The computers took the cup. They felt nothing.", humans[0].Name, Ord(humans[0].Rank + 1)));
                 if (humans[0].Rank < 3)
                     Note(humans[0].Pid, "Podium", "fame");
             }
             else if (humans.Count > 0)
-                lines.Add("No human finished. The neighbours are insufferable now.");
+                lines.Add("No human finished. The computers are being gracious about it, which is worse.");
             lines.Add("");
             var fastest = new GdDict<int, double>();
             var drifts = new GdDict<int, double>();
@@ -239,7 +239,7 @@ namespace SmuckoDome.Core.Kart
                 Note(fp, "Fastest lap");
             }
             AwardNamed(lines, drifts, "Drift royalty: %s (%d drift boosts)", "fame");
-            AwardNamed(lines, hits, "Menace to the neighbourhood: %s (%d karts hit)", "fame");
+            AwardNamed(lines, hits, "Uninsurable: %s (%d karts hit)", "fame");
             AwardNamed(lines, cuts, "Knows a shortcut: %s (%d shortcuts taken)", "fame");
             AwardNamed(lines, spun, "Gnome magnet: %s (spun out %d times)", "shame");
             AwardNamed(lines, swims, "Took the scenic route: %s (%d trips back to a checkpoint)", "shame");
