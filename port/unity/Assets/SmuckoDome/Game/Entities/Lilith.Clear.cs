@@ -58,7 +58,7 @@ namespace SmuckoDome.Game.Entities
             Add("act", "pick_up", Mathf.Max(0.3f, tEnd - (tPick + 0.5f + s.CarryWalk.Total)), default, default, tEnd);
             SetDown(false, s.PutAt, Mathf.Max(tPick + 0.5f + s.CarryWalk.Total, tPut - 0.9f), tPut, Mathf.Min(tEnd + 0.3f, tPut + 0.7f), () => Prop(null, false));
             AddWalk(s.HomeWalk, tEnd + s.HomeWalk.Total);
-            _nextChore = tEnd + s.HomeWalk.Total + R(8f, 14f);
+            _nextChore = tEnd + s.HomeWalk.Total + R(8f, 14f) + Stay;
             foreach (var st in _steps)
                 st.Skip = st.Until >= 0f && st.Until <= _t;
         }

@@ -38,7 +38,10 @@ namespace SmuckoDome.Game.Entities
         /// <summary>How high above the spot the hand comes in before it lowers (m), and how far it lifts off after.</summary>
         public const float ApproachH = 0.12f, LiftH = 0.1f;
         /// <summary>How long her hand goes with a drink she sends sliding (s).</summary>
-        public const float PushFor = 0.12f, PushMax = 0.22f;
+        public const float PushMax = 0.22f;
+        public static float PushFor => NewBody ? 0.3f : 0.12f;
+        /// <summary>How long her fingers stay on it before the hand comes away (s).</summary>
+        public const float Linger = 0.3f;
         /// <summary>Set-downs done (labs, shots).</summary>
         public int SetDowns { get; private set; }
 
@@ -109,16 +112,25 @@ namespace SmuckoDome.Game.Entities
                 else if (_t < g.T1)
                 {
                     float s = Mathf.InverseLerp(g.T0, g.T1, _t);
-                    w = Smooth(Mathf.Clamp01(s / 0.55f));                 // (the reach: weight in over the first half)
-                    float lower = Smooth(Mathf.InverseLerp(0.45f, 1f, s));  // (then down onto the spot)
-                    target = g.Spot + Vector3.up * (ApproachH * (1f - lower));
+                    if (!NewBody)
+                    {
+                        w = Smooth(Mathf.Clamp01(s / 0.55f));                 // (the reach: weight in over the first half)
+                        target = g.Spot + Vector3.up * (ApproachH * (1f - Smooth(Mathf.InverseLerp(0.45f, 1f, s))));   // (then down onto the spot)
+                    }
+                    else
+                    {
+                    w = Smooth(Mathf.Clamp01(s / 0.8f));                  // (the reach: weight in most of the way)
+                    float lower = Smooth(Mathf.InverseLerp(0.3f, 1f, s));  // (over and down onto the spot in one arc, from her side)
+                    target = g.Spot + Vector3.up * (ApproachH * Mathf.Sin(Mathf.PI * 0.5f * (1f - lower)))
+                        + (transform.right * (g.Left ? -0.07f : 0.07f) - transform.forward * 0.06f) * (1f - lower);
+                    }
                 }
                 else
                 {
                     float s = Mathf.InverseLerp(g.T1, g.T2, _t);
                     // (a drink sent sliding: the hand goes with it for PushFor seconds, then lifts off and lets it run)
                     float pushT = Mathf.Min(_t - g.T1, PushFor);
-                    float lift = Mathf.InverseLerp(g.T1 + (g.Push == Vector3.zero ? 0f : PushFor), g.T2, _t);
+                    float lift = Mathf.InverseLerp(g.T1 + (g.Push == Vector3.zero ? (NewBody ? Linger : 0f) : PushFor), g.T2, _t);
                     w = 1f - Smooth(lift);
                     target = g.Spot + Vector3.ClampMagnitude(g.Push * pushT, PushMax) + Vector3.up * (LiftH * Smooth(Mathf.Clamp01(lift * 1.6f)));
                 }
@@ -136,6 +148,11 @@ namespace SmuckoDome.Game.Entities
                         _spineBone.rotation = Quaternion.AngleAxis(lean * 0.55f, transform.right) * _spineBone.rotation;
                     if (_chestBone != null)
                         _chestBone.rotation = Quaternion.AngleAxis(lean * 0.45f, transform.right) * _chestBone.rotation;
+                    // (her face doesn't go down with it: she leans to him, not over the glass)
+                    if (NewBody && _neck != null)
+                        _neck.rotation = Quaternion.AngleAxis(-lean * 0.5f, transform.right) * _neck.rotation;
+                    if (NewBody && _head != null)
+                        _head.rotation = Quaternion.AngleAxis(-lean * 0.45f, transform.right) * _head.rotation;
                 }
                 var side = transform.right * (g.Left ? -1f : 1f);
                 var hint = arm.position + side * 0.35f - transform.up * 0.35f - transform.forward * 0.15f;

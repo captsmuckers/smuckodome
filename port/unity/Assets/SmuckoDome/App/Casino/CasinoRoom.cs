@@ -391,7 +391,9 @@ namespace SmuckoDome.App.Lobby
             => Bld.Draws ? Bld.Model(p, "characters/" + look, pos, new Vec3(0, h, 0), yaw) : null;
 
         /// <summary>A warm pool of light, no shadows (the rooms' OmniLight3Ds; none on a headless peer).</summary>
-        public static void PointLight(Transform p, Vec3 pos, Rgba col, float energy, float range)
+        /// <param name="notHer">Leaves Lilith out: an object takes eight lights at most, and with more in reach they swap from one
+        /// frame to the next as she walks (her face went dark for good parts of the bar).</param>
+        public static void PointLight(Transform p, Vec3 pos, Rgba col, float energy, float range, bool notHer = false)
         {
             if (!Bld.Draws)
                 return;
@@ -404,6 +406,8 @@ namespace SmuckoDome.App.Lobby
             l.intensity = energy;
             l.range = range;
             l.shadows = LightShadows.None;
+            if (notHer)
+                l.cullingMask = ~(1 << SmuckoDome.Game.World.PlanarMirror.HiddenLayer);
         }
 
         static GameObject? Named(this GameObject? g, string name)

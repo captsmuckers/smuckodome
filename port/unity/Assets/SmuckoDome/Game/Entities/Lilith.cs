@@ -283,6 +283,7 @@ namespace SmuckoDome.Game.Entities
         float _t, _nextBlink = 2f, _blinkT = -1f, _nextSacc = 1f, _nextFind;
         Vector2 _sacc, _saccNow;
         float _lookYaw, _lookPitch, _chestYaw;
+        Spring _lookYawS, _lookPitchS;
         Transform? _target;
         readonly System.Random _rng = new System.Random(7);
 
@@ -362,6 +363,10 @@ namespace SmuckoDome.Game.Entities
                 _eyeL = _anim.GetBoneTransform(HumanBodyBones.LeftEye);
                 _eyeR = _anim.GetBoneTransform(HumanBodyBones.RightEye);
             }
+            // (her hands are a mesh of their own, culled by where they hang at rest: a hand up at her face vanished from every
+            // shot that ended at her waist)
+            foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                r.updateWhenOffscreen = true;
             foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 if (r.sharedMesh != null && r.sharedMesh.GetBlendShapeIndex("eyeBlinkLeft") >= 0)
                     _face = r;
@@ -473,9 +478,19 @@ namespace SmuckoDome.Game.Entities
             {
                 if (_stepDt >= 0f)
                     _anim.Update(dt);   // (the editor's studio shots: nothing updates the Animator there)
-                Knees();
-                Breathe();   // (Lilith.Flow.cs: never dead still)
-                Work(dt);
+                if (NewBody)
+                {
+                    Work(dt);     // (first: it moves and turns her; the feet are planted in the world after it)
+                    Knees();
+                    PoseTick();   // (Lilith.Poise.cs)
+                    Body(dt);     // (Lilith.Body.cs: weight, a turn that runs down her body, feet that step)
+                }
+                else
+                {
+                    Knees();
+                    Breathe();   // (Lilith.Flow.cs: never dead still)
+                    Work(dt);
+                }
                 ArmSwing(dt);
                 if (_walk == null)
                     _anim.speed = Tempo;   // (every clip of hers but the walk at her tempo: gestures, work, idles)
@@ -511,8 +526,12 @@ namespace SmuckoDome.Game.Entities
             }
             Blink(dt);
             VoiceMix();
+            if (_ctl != null && NewBody)
+                Arms(dt);   // (carrying, the free hand; Lilith.Body.cs)
             Hands();   // (set-downs: her hand puts things on the counter; Lilith.Hands.cs)
             Grips(dt);
+            if (_ctl != null && NewBody)
+                Unsnap(dt);   // (last of all; Lilith.Poise.cs)
         }
 
         /// <summary>Chatting: she's at rest (no work, no walk) and a customer stands at the counter within 2.6 m in front of her.</summary>
@@ -541,6 +560,16 @@ namespace SmuckoDome.Game.Entities
             }
             if (_t < _nextIdle)
                 return;
+            if (NewBody && Chatting() && _len.ContainsKey("Catwalk Idle"))
+            {
+                // (with him she poses, Lilith.Poise.cs, over one calm stance)
+                if (_idle != "Catwalk Idle" || !_anim!.GetCurrentAnimatorStateInfo(0).IsName("Catwalk Idle") && !_anim.IsInTransition(0))
+                    _anim!.CrossFadeInFixedTime("Catwalk Idle", 0.9f);
+                _idle = "Catwalk Idle";
+                _nextIdle = _t + 2f;
+                _goals.RemoveAll(g => g.Hold);
+                return;
+            }
             var set = Array.FindAll(Moods[Mood], _len.ContainsKey);
             var chat = Chatting() ? Array.FindAll(ChatIdles, _len.ContainsKey) : Array.Empty<string>();
             if (chat.Length > 0)
@@ -568,6 +597,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary>The nearest player in front of the counter (in reach of a chat), or null.</summary>
         Transform? Customer()
         {
+            if (_labHim != null)
+                return _labHim;
             Transform? best = null;
             float bd = float.MaxValue;
             foreach (var rig in FindObjectsByType<CharacterRig>(FindObjectsSortMode.None))
@@ -585,10 +616,66 @@ namespace SmuckoDome.Game.Entities
             return best;
         }
 
+        /// <summary>Where she looks (the new body): the turn under way, the work or the spot in hand, else him; the face itself is
+        /// aimed by <see cref="Gaze"/>.</summary>
+        void LookNew(float dt)
+        {
+            if (_t >= _nextFind)
+            {
+                _nextFind = _t + 0.5f;
+                _target = Customer();
+            }
+            var lead = LookPoint();
+            bool turning = _back != 0f || _walk != null && (_t < _walk.TA || _t >= _walk.TB);
+            bool work = _oneShot != "" && _oneShot != "walk";
+            float yaw = 0f, pitch = -1f, w = 0.55f, speed = 3f;
+            Vector3? at = lead;
+            if (at == null && _target != null && _t >= _awayUntil)
+                at = _target.position + Vector3.up * 1.52f;
+            // (at work her hands have her eyes, but he keeps getting them back)
+            if (work && lead == null && _target != null && Mathf.PerlinNoise(_t * 0.4f, 21.3f) < 0.42f)
+                at = null;
+            if (Glance() is Vector3 him)
+                at = him;
+            if (at is Vector3 eye)
+            {
+                var d = transform.InverseTransformDirection(eye - _head!.position);
+                yaw = Mathf.Clamp(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -75f, 75f);
+                pitch = Mathf.Clamp(-Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg, -30f, 38f);
+                w = 0.95f;
+                speed = 3.8f;
+            }
+            else if (_t < _awayUntil)
+            {
+                yaw = -34f;   // (a slow look aside, unimpressed)
+                pitch = 6f;
+                w = 0.9f;
+            }
+            else if (work)
+                w = 0.15f;
+            if (turning && Mathf.Abs(_headLead) > 2f)
+            {
+                yaw = Mathf.Clamp(_headLead, -78f, 78f);   // (a turn: the head goes first, ahead of the pelvis; Stroll)
+                pitch = -2f;
+                w = 0.95f;
+                speed = 6.5f;
+            }
+            if (With && at != null)
+                pitch += 5f;   // (her chin a little down, her eyes up at him from under her lashes)
+            Gaze(yaw, pitch, w, speed, dt);
+            EyeLead(at, dt);
+            Eyes(dt);
+        }
+
         void Look(float dt)
         {
             if (_head == null)
                 return;
+            if (NewBody && _ctl != null)
+            {
+                LookNew(dt);
+                return;
+            }
             if (_t >= _nextFind)
             {
                 _nextFind = _t + 0.5f;
@@ -635,6 +722,13 @@ namespace SmuckoDome.Game.Entities
             if (_neck != null)
                 _neck.rotation = Quaternion.AngleAxis(rest * 0.4f, up) * Quaternion.AngleAxis(_lookPitch * 0.4f, right) * _neck.rotation;
             _head.rotation = Quaternion.AngleAxis(rest * 0.6f, up) * Quaternion.AngleAxis(_lookPitch * 0.6f, right) * _head.rotation;
+            Eyes(dt);
+        }
+
+        void Eyes(float dt)
+        {
+            var up = transform.up;
+            var right = transform.right;
             // eyes: a saccade now and then (a small jump, held), on top of the look
             if (_t >= _nextSacc)
             {
@@ -644,7 +738,7 @@ namespace SmuckoDome.Game.Entities
             _saccNow = Vector2.Lerp(_saccNow, _sacc, 1f - Mathf.Exp(-dt * 26f * Tempo));
             foreach (var e in new[] { _eyeL, _eyeR })
                 if (e != null)
-                    e.rotation = Quaternion.AngleAxis(_saccNow.x, up) * Quaternion.AngleAxis(_saccNow.y, right) * e.rotation;
+                    e.rotation = Quaternion.AngleAxis(_saccNow.x * (NewBody ? 0.45f : 1f) + _eyeLead.x, up) * Quaternion.AngleAxis(_saccNow.y * (NewBody ? 0.45f : 1f) + _eyeLead.y, right) * e.rotation;
         }
 
         void Blink(float dt)
@@ -655,6 +749,7 @@ namespace SmuckoDome.Game.Entities
                 _face.SetBlendShapeWeight(i, w * _blinkMax);
             float moodBlinkL = 0f, moodBlinkR = 0f;
             SpeechFace(ref moodBlinkL, ref moodBlinkR);   // (Lilith.Speech.cs: her mouth on the line's cues, the mood held)
+            RestSmile(dt, ref moodBlinkL, ref moodBlinkR);   // (Lilith.Poise.cs)
             if (_blinkL < 0 && _blinkR < 0)
                 return;
             float bw = 0f;

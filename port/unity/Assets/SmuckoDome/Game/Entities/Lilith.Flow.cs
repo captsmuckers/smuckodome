@@ -68,8 +68,8 @@ namespace SmuckoDome.Game.Entities
         Vector3? LookPoint()
         {
             foreach (var g in _goals)
-                if (!g.Hold && _t >= g.T0 - 0.4f && _t < g.T1 + 0.2f)
-                    return g.Spot;
+                if (!g.Hold && _t >= g.T0 - 0.4f && _t < (!NewBody ? g.T1 + 0.2f : Mathf.Lerp(g.T0, g.T1, _target != null ? 0.45f : 1f)))
+                    return NewBody && _target != null ? Vector3.Lerp(g.Spot, _target.position + Vector3.up * 1.5f, 0.45f) : g.Spot;   // (a glance at the spot, then back up to him before the glass is down)
             if (_walk != null && _walk.W.Path.Count > 0)
             {
                 var path = _walk.W.Path;
@@ -87,7 +87,7 @@ namespace SmuckoDome.Game.Entities
                 }
                 var to = path[Mathf.Min(near + 1, path.Count - 1)];
                 if (Flat(to - pos).magnitude < 0.4f)
-                    return pos + _walk.W.EndFwd * 2f + Vector3.up * 1.2f;   // (arriving: where she'll face)
+                    return pos + _walk.W.EndFwd * 2f + Vector3.up * (NewBody ? 1.5f : 1.2f);   // (arriving: where she'll face)
                 return to + Vector3.up * 1.2f;
             }
             return null;

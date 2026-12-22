@@ -186,7 +186,7 @@ namespace SmuckoDome.Game.Entities
             if (s.ReleaseAt is Vector3 rel && hold != "")
             {
                 Add("wait", "", 0f, default, default, tEnd);
-                SetDown(false, rel, Mathf.Max(tCarry, tRel - 0.9f), tRel, Mathf.Min(tEnd + s.HomeWait, tRel + 0.85f), () => Prop(null, false), s.ReleaseVel);
+                SetDown(false, rel, NewBody ? tRel - 1.25f : Mathf.Max(tCarry, tRel - 0.9f), tRel, Mathf.Min(tEnd + s.HomeWait, tRel + (NewBody ? 1.6f : 0.85f)), () => Prop(null, false), s.ReleaseVel);
             }
             else
             {
@@ -197,7 +197,7 @@ namespace SmuckoDome.Game.Entities
             Add("wait", "", 0f, default, default, tHome);
             if (s.HomeWalk != null)
                 AddWalk(s.HomeWalk, tHome + s.HomeWalk.Total);
-            _nextChore = tHome + (s.HomeWalk?.Total ?? 0f) + R(8f, 14f);
+            _nextChore = tHome + (s.HomeWalk?.Total ?? 0f) + R(8f, 14f) + Stay;
             // (what had already happened before this client heard of it: skipped)
             foreach (var st in _steps)
                 st.Skip = st.Until >= 0f && st.Until <= _t;
@@ -266,7 +266,8 @@ namespace SmuckoDome.Game.Entities
             if (!_pts.TryGetValue("home", out var home))
                 return;
             _goals.RemoveAll(g => g.Hold);
-            int k = _rng.Next(RagReady() ? 5 : 3);   // (with the rag installed, two more: wipe the counter, dry or polish a glass)
+            bool him = NewBody && _target != null;   // (somebody at the counter: work she can do facing him, less of it)
+            int k = him && RagReady() ? 3 + _rng.Next(2) : _rng.Next(RagReady() ? 5 : 3);   // (with the rag installed, two more: wipe the counter, dry or polish a glass)
             if (ForcedChores.Count > 0 && (ForcedChores.Peek() < 3 || RagReady()))
                 k = ForcedChores.Dequeue();   // (--lilith-chores: test shots)
             bool To(string pt)
@@ -444,8 +445,9 @@ namespace SmuckoDome.Game.Entities
                 _actPace = false;
                 if (_pts.Count > 0 && _t >= _nextChore && _oneShot == "" && !Speaking)
                 {
-                    _nextChore = _t + R(10f, 20f);
-                    Chore();
+                    _nextChore = _t + (NewBody && _target != null ? R(28f, 50f) : R(10f, 20f));
+                    if (PinPose == "")
+                        Chore();
                 }
                 return;
             }
@@ -480,12 +482,17 @@ namespace SmuckoDome.Game.Entities
                     else
                         Prop(st.Arg.Substring(2), st.Arg.StartsWith("L:", StringComparison.Ordinal));
                 }
+                else if (st.Kind == "walk" && Sidles(st))
+                    BeginSidle(st);
                 else if (st.Kind == "walk")
                     BeginWalk(st);
             }
             bool done;
             switch (st.Kind)
             {
+                case "sidle":
+                    done = Sidle();
+                    break;
                 case "walk":
                     done = Stroll(dt);
                     break;
@@ -640,12 +647,15 @@ namespace SmuckoDome.Game.Entities
             float speedNow = 0f;
             if (_t < r.TA)
             {
-                // the turn on the spot, eased (smoothstep)
-                float u = Mathf.SmoothStep(0f, 1f, (_t - r.T0) / Mathf.Max(1e-4f, r.TA - r.T0));
-                yaw = Mathf.LerpAngle(r.Yaw0, r.Yaw1, u);
+                // the turn: her pelvis (this yaw) goes after her head and ribs; her feet step last (Lilith.Body.cs)
+                float u = (_t - r.T0) / Mathf.Max(1e-4f, r.TA - r.T0), all = Mathf.DeltaAngle(r.Yaw0, r.Yaw1);
+                yaw = r.Yaw0 + all * (NewBody ? HipsU(u) : Mathf.SmoothStep(0f, 1f, u));
+                _headLead = all * (HeadU(u) - HipsU(u));
+                _chestLead = Mathf.Clamp(all * (ChestU(u) - HipsU(u)), -38f, 38f);
             }
             else if (_t < r.TB)
             {
+                _headLead = _chestLead = 0f;
                 float tau = _t - r.TA, d = r.TB - r.TA;
                 float stopAt = (float)(B.StopT * r.K), startFor = (float)(B.StartT * r.K);
                 if (r.Long && tau < startFor)
@@ -732,8 +742,10 @@ namespace SmuckoDome.Game.Entities
                     r.Yaw0 = -999f;
                     r.Yaw1 = yaw;
                 }
-                float u = Mathf.SmoothStep(0f, 1f, (_t - r.TB) / Mathf.Max(1e-4f, r.T1 - r.TB));
-                yaw = Mathf.LerpAngle(r.Yaw1, y1, u);
+                float u = (_t - r.TB) / Mathf.Max(1e-4f, r.T1 - r.TB), all = Mathf.DeltaAngle(r.Yaw1, y1);
+                yaw = r.Yaw1 + all * (NewBody ? HipsU(u) : Mathf.SmoothStep(0f, 1f, u));
+                _headLead = all * (HeadU(u) - HipsU(u));
+                _chestLead = Mathf.Clamp(all * (ChestU(u) - HipsU(u)), -38f, 38f);
                 _yawEnd = y1;
             }
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
@@ -795,6 +807,7 @@ namespace SmuckoDome.Game.Entities
             }
             if (_anim != null)
                 _anim.speed = 1f;
+            _headLead = _chestLead = 0f;
             _walk = null;
             if (_oneShot == "walk")
             {
@@ -810,14 +823,6 @@ namespace SmuckoDome.Game.Entities
         /// <summary>Each held thing's grip rotation relative to the hand when it was picked up (the hand-led pose).</summary>
         Quaternion _gripR, _gripL;
         string _modelR = "", _modelL = "";
-
-        /// <summary>The drink itself into her right hand: its glass, filled.</summary>
-        void Full(string model, string? fill)
-        {
-            Prop(model, false);
-            if (_propR != null && _propR.transform.childCount > 0)
-                DrinkFill.Into(_propR.transform.GetChild(0).gameObject, model, fill);
-        }
 
         /// <summary>
         /// A model in her right (or left) hand, fitted to its real size, or none. It hangs from a grip (its "held_" object,
@@ -898,6 +903,14 @@ namespace SmuckoDome.Game.Entities
                 Prop("lab", left, kind.Substring(4));   // (an empty grip held as that model: its profile, its height)
             else
                 Prop(kind == "lab_bottle" ? "lab" : kind, left, kind);
+        }
+
+        /// <summary>The drink itself into her right hand: its glass, filled.</summary>
+        void Full(string model, string? fill)
+        {
+            Prop(model, false);
+            if (_propR != null && _propR.transform.childCount > 0)
+                DrinkFill.Into(_propR.transform.GetChild(0).gameObject, model, fill);
         }
 
         void Prop(string? model, bool left, string? asKind)

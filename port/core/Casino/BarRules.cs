@@ -206,7 +206,7 @@ namespace SmuckoDome.Core.Casino
         /// <summary>A short walk (too short for the start and stop clips) eases in and out over this long at each end.</summary>
         public const double WalkEase = 0.7;
         /// <summary>Turning on the spot, eased: a fixed settle plus this many seconds per 180 degrees.</summary>
-        public const double TurnSettle = 0.45, TurnPer180 = 1.1;
+        public const double TurnSettle = 0.45, TurnPer180 = 1.7;
         /// <summary>Setting the drink down and pushing it off along the counter (slow and deliberate).</summary>
         public const double ServeSlide = 1.8;
         /// <summary>When, into the slide, the drink leaves her hand (the server spawns it then).</summary>
