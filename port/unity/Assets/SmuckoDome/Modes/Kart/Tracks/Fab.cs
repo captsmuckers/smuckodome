@@ -11,7 +11,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
     /// </summary>
     public sealed class Fab
     {
-        const float Cell = 12f;
+        /// <summary>How big a square of floor one mesh covers: 12 m where there are lamps; out in the sun it can be much more.</summary>
+        readonly float Cell;
+
+        public Fab(float cell = 12f) => Cell = cell;
+
         readonly Dictionary<(Material M, int X, int Y, int Z), RockMesh> _m = new Dictionary<(Material, int, int, int), RockMesh>();
 
         public RockMesh In(Material m, Vector3 p)

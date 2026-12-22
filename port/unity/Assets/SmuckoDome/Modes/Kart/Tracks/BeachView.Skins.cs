@@ -13,7 +13,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _pierDeck = null!, _black = null!, _uvGreen = null!, _uvOrange = null!, _sandDeck = null!, _lino = null!, _wire = null!, _timber = null!, _oldWood = null!, _steel = null!, _brass = null!, _copper = null!,
             _windows = null!, _thatch = null!, _glass = null!, _slate = null!;
         /// <summary>Everything standing that's made of boxes and bars; committed by whoever filled it.</summary>
-        readonly Fab _fab = new Fab();
+        Fab _fab = new Fab(Wide);
+        /// <summary>Out of doors there's hardly a lamp: bigger pieces, fewer of them.</summary>
+        const float Wide = 40f;
 
         static readonly int EmitId = Shader.PropertyToID("_EmissionColor"), BaseId = Shader.PropertyToID("_BaseColor"), StId = Shader.PropertyToID("_BaseMap_ST");
 

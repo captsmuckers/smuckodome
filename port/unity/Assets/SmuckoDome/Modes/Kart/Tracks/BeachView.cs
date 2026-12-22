@@ -57,10 +57,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Sea();
             Front();
             Coaster();
+            _fab = new Fab();   // (lamps in there)
             Funhouse();
+            _fab = new Fab(Wide);
             Pier();
             BigWheel();
+            _fab = new Fab();
             GhostTrain();
+            _fab = new Fab(Wide);
             Sands();
             Crew();
             HazardLooks();
@@ -324,7 +328,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         Vec2 LineWay(double s, double lat) => Vec2.Normalize(LineAt(s + 0.8, lat) - LineAt(s - 0.8, lat));
 
         /// <summary>A ribbon laid along the road from s0 to s1 metres, lat0 to lat1 to its right: u across and v along in repeats of the texture
-        /// (tu, tv metres). In pieces of 12 m, for the lamps.</summary>
+        /// (tu, tv metres). In pieces of 12 m where there are lamps, 40 m where not.</summary>
         void Ribbon(string name, Material m, double s0, double s1, double lat0, double lat1, double lift, float tu, float tv, Func<Vec2, bool>? skip = null, double step = 1.5, Func<Vec2, double>? high = null, int across = 0, bool shadow = false)
         {
             int nu = across > 0 ? across : Math.Max(1, (int)Math.Ceiling((lat1 - lat0) / 3.1));
@@ -344,7 +348,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             double from = s0;
             for (int k = 0; k < cuts.Count - 1; k++)
             {
-                if (r == null || cuts[k] - from > 11.9)
+                if (r == null || cuts[k] - from > (InFun(LineAt(s0 + 3, 0)) || s0 >= Ghosts.S0 - 0.1 && s0 < Ghosts.S1 - 1 ? 11.9 : Wide))
                 {
                     r?.Commit(Root, name, m, shadow);
                     r = new RockMesh();

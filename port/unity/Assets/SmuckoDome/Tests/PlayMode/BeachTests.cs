@@ -109,7 +109,9 @@ namespace SmuckoDome.Tests.PlayMode
         {
             try
             {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
                 using var srv = Host("kart_track_beach");
+                Debug.Log(GdFormat.F("PCLAB beach build: %.0f ms to load the mode and build the track's solids", clock.Elapsed.TotalMilliseconds));   // (a slow one makes a late joiner's clock late)
                 yield return null;
                 var m = (KartRaceMode)srv.Session.Mode!;
                 var t = (BeachTrack)m.T!;
