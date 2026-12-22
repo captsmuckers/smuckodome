@@ -186,15 +186,33 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.IsTrue(R.Give(other.R, KartRace.Phone) && R.UseFront(other.R, false), "it rings");
                 yield return NetHandshakeTests.Until(() => c.SeenThings.Values.Any(t => t.Kind == "lilith"), 6, "she's on my screen");
                 var her = c.SeenThings.Values.First(t => t.Kind == "lilith");
-                double worst = 0.0;
+                // where she should be on my screen: where the server had her when the newest word I've heard left, run on since by the same rule (as KartClockCheck:
+                // in one process a long frame costs the server time no client can know of yet)
+                double worst = 0.0, worstNow = 0.0, now = 0.0;
+                var had = new List<(double At, KartThing Car)>();
+                KartThing? should = null;
+                int heard = c.Got.TryGetValue("move", out int h0) ? h0 : 0;
                 float t0 = Time.realtimeSinceStartup;
                 while (R.LilithCar != null && c.SeenThings.ContainsKey(her.Id) && Time.realtimeSinceStartup - t0 < 60f)
                 {
-                    worst = Math.Max(worst, Vec3.Distance(R.LilithCar.Pos, her.Pos));
+                    worstNow = Math.Max(worstNow, Vec3.Distance(R.LilithCar.Pos, her.Pos));
+                    had.Add((now, R.LilithCar.Copy()));
                     yield return null;
+                    now += Time.deltaTime;
+                    if (should != null)
+                        KartRace.MoveThing(c.T!, should, Time.deltaTime);
+                    if (c.Got.TryGetValue("move", out int h) && h != heard)
+                    {
+                        heard = h;
+                        should = had[Math.Max(0, had.FindLastIndex(x => x.At <= now - 0.06))].Car.Copy();
+                        should.Unheard = 0.0;
+                        KartRace.MoveThing(c.T!, should, 0.06);
+                    }
+                    if (should != null && c.SeenThings.ContainsKey(her.Id))
+                        worst = Math.Max(worst, Vec3.Distance(should.Pos, her.Pos));
                 }
                 yield return NetHandshakeTests.Until(() => !c.SeenThings.Values.Any(t => t.Kind == "lilith"), 5, "gone in her bats");
-                Debug.Log(string.Format("PCLAB lilith_net: {0:0.0} m apart at most, {1} messages, last said {2}", worst, c.Got["lilith"], c.LilithSaid));
+                Debug.Log(string.Format("PCLAB lilith_net: {0:0.0} m from where she should be at most ({3:0.0} m from the server's own now), {1} messages, last said {2}", worst, c.Got["lilith"], c.LilithSaid, worstNow));
                 Assert.Less(worst, 7.0, "the same place on both screens (120 ms at her speed: 5 m)");
                 Assert.AreEqual((true, cl.Net.MyId), (c.LilithSaid.Line.StartsWith("first_"), c.LilithSaid.Pid), "her last word was for me");
             }

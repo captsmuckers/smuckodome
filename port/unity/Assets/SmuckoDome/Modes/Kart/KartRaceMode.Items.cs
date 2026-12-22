@@ -268,7 +268,11 @@ namespace SmuckoDome.Modes.Kart
                 return;
             double late = Game.Net is FishNetFacade f ? Math.Min(0.15, f.RoundTrip * 0.5) : 0.0;
             t.Vel = m.Vel;
-            t.Pos = m.Pos + m.Vel * (float)late;
+            t.Pos = m.Pos;
+            t.Unheard = 0.0;
+            if (T != null)
+                KartRace.MoveThing(T, t, late);
+            t.Unheard = 0.0;
         }
 
         void OnStole(KartStoleMsg m)
