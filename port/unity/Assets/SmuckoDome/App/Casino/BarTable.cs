@@ -45,6 +45,9 @@ namespace SmuckoDome.App.Lobby
     public sealed partial class BarTable : CasinoTable
     {
         public const string Tid = "bar";
+        /// <summary>(the cigars are on the house in Unity)</summary>
+        public override List<string>? HowTo => Help.Tables.TryGetValue(Id, out var h)
+            ? h.How.ConvertAll(l => l.Contains("HUMIDOR") ? "The HUMIDOR at the south end: a cigar on the house. {use} with empty hands takes a puff." : l) : null;
         public override string Id => Tid;
         /// <summary>The counter's places along its front (2026-12-20, LILITH'S in the lounge: no control rail): a drink's spot each
         /// (DrinkSpot: where its old button was; ordering is by talking), then the brass bell on the counter.</summary>
@@ -179,6 +182,8 @@ namespace SmuckoDome.App.Lobby
             {
                 Glyph = "BELL", Label = "RING THE BELL: A ROUND FOR THE BAR", Color = CasinoRoom.Brass, Size = new Vec3(0.15f, 0.06f, 0.15f), GlyphH = 0.04, Round = true,
             });
+            if (Btn.All[CasinoButtons.Key(Id, "bell")].Cap is UnityEngine.GameObject cap)
+                Btn.Glows[Id + "|"] = AimGlow.Make(Root, GdSpace.ToUnity(c + new Vec3(-0.25f, 0.35f, 0)), 0.6f, cap);   // (no words over it from outside either: a glow says you can)
         }
 
         public override void ServerStart()
@@ -1173,26 +1178,8 @@ namespace SmuckoDome.App.Lobby
         /// <summary>bar.gd:392-396 button_lit: every drink is lit (bar.gd unlit the boozy ones while cut off; no cut-off now).</summary>
         public override bool ButtonLit(string bid) => true;
 
-        /// <summary>bar.gd:1110-1121 focus_xf: at your eyes over the button you pressed (the corner rail: from the north).</summary>
-        public override CasinoFocus? FocusXf(IPlayer me)
-        {
-            var lp = Btn.LastPress;
-            if (!Btn.Engaged(Id) || lp == null)
-                return null;
-            var at = Btn.PosOf(Id + "|" + lp.Value.Bid);
-            if (!float.IsFinite(at.X))
-                return null;
-            if (lp.Value.Bid.StartsWith("k0.", StringComparison.Ordinal))
-            {
-                var c2 = new Vec3(at.X, L.C.Y + CasinoRoom.BarH - 0.16f, at.Z);
-                var p2 = c2 + new Vec3(0, 0.95f, -1.3f);
-                return new CasinoFocus { Pos = p2, Fw = Vec3.Normalize(c2 + new Vec3(0, 0.25f, 0.8f) - p2), Key = "r" };
-            }
-            int k = Math.Clamp((int)Math.Round((at.Z - L.C.Z - RailZ0) / RailGap), 0, Rail.Length - 1);
-            var c = RailC(k);
-            var pos = c + new Vec3(-1.3f, 0.95f, 0);
-            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(c + new Vec3(0.8f, 0.25f, 0) - pos), Key = k.ToString() };
-        }
+        // (no machine camera at the bar, 2026-12-21: bar.gd's was for reading the rail's LEDs, which are gone. The first click on the bell
+        // put a fixed camera there with the bell off its crosshair, so the second never rang it)
 
         /// <summary>bar.gd:1130-1136 prompt: holding a drink, one key chip.</summary>
         public override string Prompt(IPlayer me) => Casino.MyMug == 1 ? "{use} sip" : (Casino.MyMug == 2 ? "{use} scratch" : "");

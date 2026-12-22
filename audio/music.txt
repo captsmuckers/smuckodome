@@ -6,6 +6,7 @@
 # A set is a place or a game. Places: menu, lobby (the backyard), casino (SMUCKO'S), lounge (LILITH'S, in the casino), results (a short sting,
 # played once). A game's own id (scripts/game.gd MODES or games/<id>/) gives that game its music; a game with
 # no line of its own falls back to a shared set: racing, party (the default), tense, sporty, sneaky.
+# In the casino and the lounge the first track plays (the casino's round and round) and the room's jukebox steps through the rest.
 # Which set plays where: scripts/music.gd. Licences we take: CC0, CC BY 3.0/4.0. No NC / ND / SA.
 
 # The owner's picks (2026-11-29, SmuckoDome-Audio/"Audio info"):
@@ -20,9 +21,9 @@ Trouble_with_Tribals.ogg | siege,tug | Trouble with Tribals | Kevin MacLeod (inc
 Call_to_Adventure.ogg | cookout_line | Call to Adventure | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 Five_Armies.ogg | lunch | Five Armies | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 Crusade.ogg | ltw,tltw | Crusade | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
-The_Entertainer.ogg | duck_duck_goose | The Entertainer | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+The_Entertainer.ogg | duck_duck_goose,casino | The Entertainer | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 Circus_of_Freaks.ogg | floor_is_lava | Circus of Freaks | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
-Hillbilly_Swing.ogg | lawn_chairs | Hillbilly Swing | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
+Hillbilly_Swing.ogg | lawn_chairs,casino | Hillbilly Swing | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 Hot_Pursuit.ogg | elevator | Hot Pursuit | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 Rhinoceros.ogg | paintball | Rhinoceros | Kevin MacLeod (incompetech.com) | https://incompetech.com | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 # The owner's "Random, Claude decides" tracks, given to games the owner had no pick for:
@@ -44,10 +45,10 @@ Sunday_Dub.ogg | lounge | Sunday Dub | Kevin MacLeod (incompetech.com) | https:/
 Slow_Ska_Game_Loop.ogg | lounge | Slow Ska Game Loop | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100838 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 # Shared sets for games with no track of their own (party = the default for new games) and the results sting:
 Drumming_Sticks.ogg | party | Drumming Sticks | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
-Italian_Mom.ogg | party | Italian Mom | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+Italian_Mom.ogg | party,casino | Italian Mom | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
 Mishief_Stroll.ogg | party | Mishief Stroll | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
 Polka_Train.ogg | party | Polka Train | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
-Swinging_Pants.ogg | party | Swinging Pants | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
+Swinging_Pants.ogg | party,casino | Swinging Pants | Kenney (www.kenney.nl) | https://kenney.nl/assets | CC0 1.0 | https://creativecommons.org/publicdomain/zero/1.0/
 Fluffing_a_Duck.ogg | party | Fluffing a Duck | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100768 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 Monkeys_Spinning_Monkeys.ogg | party | Monkeys Spinning Monkeys | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400011 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/
 Volatile_Reaction.ogg | tense | Volatile Reaction | Kevin MacLeod (incompetech.com) | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400039 | CC BY 4.0 | http://creativecommons.org/licenses/by/4.0/

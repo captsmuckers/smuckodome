@@ -113,7 +113,7 @@ namespace SmuckoDome.App.Lobby
             if (at == null || !CasinoRoom.InCasino(at.Value))
                 return null;
             var hc = Help.Card(TableHere());
-            return new TabCardData { Id = hc.Id, Title = hc.Title, Goal = hc.Goal, How = hc.How, Tip = hc.Tip, Team = hc.Team };
+            return new TabCardData { Id = hc.Id, Title = hc.Title, Goal = hc.Goal, How = (Tables.TryGetValue(hc.Id, out var ht) ? ht.HowTo : null) ?? hc.How, Tip = hc.Tip, Team = hc.Team };
         }
 
         /// <summary>casino.gd:1722-1740 table_here.</summary>

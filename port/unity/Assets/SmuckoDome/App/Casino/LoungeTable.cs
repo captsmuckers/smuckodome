@@ -22,9 +22,12 @@ namespace SmuckoDome.App.Lobby
     /// Room. Aim at a seat and LEFT-CLICK (the seat is a machine-button PLAY zone): you sit (the casino's own seat, S-SEAT);
     /// {jump} stands you up in front of it. Seated you can still order (talk to her), hold a drink and sip it. It isn't a
     /// gambling seat, so it isn't guarded (CasinoFair.OpenTables): a slap knocks you off your stool, the hijinks spot. Two
-    /// jukeboxes: the casino's (LEFT-CLICK: the casino's music moves on for everyone on the casino floor) and the lounge's
-    /// (LEFT-CLICK: the next song of the lounge's playlist, "Just As Soon" first, for everyone in the lounge: the server keeps
-    /// the song, so the room hears the same one). The chairs' and booth's colliders are here; their looks are CasinoRoom's decor.
+    /// jukeboxes: the casino's and the lounge's: LEFT-CLICK (or {use}) anywhere on the cabinet = the next song of that room's
+    /// playlist ("Arroz Con Pollo" first, "Just As Soon" first) for everyone in the room: the server keeps the song, so the room
+    /// hears the same one. (2026-12-21, the owner: "i couldn't interact with the jukebox". The click did work, but aiming at it
+    /// showed nothing, a press moved nothing, the song crossfaded in slowly, a second press within 6 s was ignored, and the
+    /// casino's had one song, which it started again. Now AimGlow lights it up, JukeLook changes the record, the song cuts in at
+    /// once, and each has a playlist.) The chairs' and booth's colliders are here; their looks are CasinoRoom's decor.
     /// </summary>
     public sealed class LoungeTable : CasinoTable
     {
@@ -34,6 +37,11 @@ namespace SmuckoDome.App.Lobby
         public static readonly Vec3 Juke = new Vec3(14.62f, 0, 9.85f);
         /// <summary>THE LOUNGE's jukebox (room space; its west wall, south of the doorway, facing in).</summary>
         public static readonly Vec3 Juke2 = new Vec3(CasinoRoom.LoungeX0 + 0.38f, 0, 5.0f);
+        /// <summary>Seconds between songs at a jukebox (Core's JukeGap, Godot's, was 6: a second press did nothing).</summary>
+        public const double JukeWait = 0.9;
+        /// <summary>The press's crossfade (s).</summary>
+        const double JukeFade = 0.2;
+        JukeLook? _look, _look2;
         /// <summary>The jukebox model (ThirdPartySetup.Props) and its height.</summary>
         public const string JukeModel = "bar/jukebox";
         const float JukeH = 1.6f;
@@ -60,6 +68,8 @@ namespace SmuckoDome.App.Lobby
         /// <summary>The lounge's song now (an index into its playlist, AudioSystem.Playlist("lounge"): the server's, every client in
         /// the lounge plays it).</summary>
         public int LoungeSong;
+        /// <summary>The casino floor's song now (the "casino" playlist's).</summary>
+        public int CasinoSong;
         string _sent = "";
         public int Sat, Stood, Songs, LoungeSongs, RefusedN;
         /// <summary>Client: who sits where (pid -&gt; seat), as the server sent it; jukebox skips heard here.</summary>
@@ -180,25 +190,38 @@ namespace SmuckoDome.App.Lobby
                 // the jukeboxes: the model (Assets/ThirdParty, bar/jukebox: the diner kit's Wurlitzer-style Starlane), the casino's
                 // facing the casino floor, the lounge's facing into the lounge, clicked anywhere on the cabinet; else
                 // code-made cabinets
-                bool real = Bld.Model(Root, JukeModel, o + new Vec3(0.04f, 0, 0), new Vec3(0, JukeH, 0), CasinoRoom.KitFaceCustomers) != null;
-                if (!real)
-                    Bld.Box(Root, new Vec3(0.6f, 1.25f, 0.98f), o + new Vec3(0, 0.625f, 0), CasinoRoom.Wood, default, false);
+                UnityEngine.GameObject? cab = Bld.Model(Root, JukeModel, o + new Vec3(0.04f, 0, 0), new Vec3(0, JukeH, 0), CasinoRoom.KitFaceCustomers);
+                float win = cab != null ? 0.2f : 0.31f;   // (the window's glass, out from the cabinet's middle)
+                if (cab == null)
+                    cab = Bld.Box(Root, new Vec3(0.6f, 1.25f, 0.98f), o + new Vec3(0, 0.625f, 0), CasinoRoom.Wood, default, false);
+                _look = JukeLook.Make(Root, o + new Vec3(-win + 0.04f, 1.2f, 0), new Vec3(-1, 0, 0), 0.2f);
+                Btn.Glows[Id + "|j0"] = AimGlow.Make(Root, (o + new Vec3(-0.9f, 1.3f, 0)).ToUnity(), 0.6f, cab);
                 // (2026-12-21: no word over it: a neon note on the wall says it)
                 new SmuckoDome.Game.World.Signs.SignKit(Root, 7301).Neon("note", (L.At(new Vec3(L.Half.X - 0.03f, JukeH + 0.35f, Juke.Z))).ToUnity(), UnityEngine.Vector3.left, 0.85f);
-                if (Bld.Model(Root, JukeModel, o2 + new Vec3(-0.04f, 0, 0), new Vec3(0, JukeH, 0), CasinoRoom.KitFaceStaff) == null)
+                UnityEngine.GameObject? cab2 = Bld.Model(Root, JukeModel, o2 + new Vec3(-0.04f, 0, 0), new Vec3(0, JukeH, 0), CasinoRoom.KitFaceStaff);
+                bool real2 = cab2 != null;
+                if (cab2 == null)
                 {
                     // (the lounge's without the pack: a black lacquered cabinet with a blood-red glowing face)
-                    Bld.Box(Root, new Vec3(0.6f, 1.3f, 0.98f), o2 + new Vec3(0, 0.65f, 0), CasinoRoom.CounterTop, default, false);
+                    cab2 = Bld.Box(Root, new Vec3(0.6f, 1.3f, 0.98f), o2 + new Vec3(0, 0.65f, 0), CasinoRoom.CounterTop, default, false);
                     CasinoRoom.Glow(Root, new Vec3(0.02f, 0.5f, 0.7f), o2 + new Vec3(0.31f, 1.0f, 0), CasinoRoom.BloodRed, 1.4f);
                 }
-                CasinoRoom.PointLight(Root, o2 + new Vec3(0.6f, 1.2f, 0), new Rgba(1.0f, 0.25f, 0.2f), 0.35f, 1.8f);
+                _look2 = JukeLook.Make(Root, o2 + new Vec3(real2 ? 0.16f : 0.33f, 1.2f, 0), new Vec3(1, 0, 0), 0.2f);
+                Btn.Glows[Id + "|j1"] = AimGlow.Make(Root, (o2 + new Vec3(0.9f, 1.3f, 0)).ToUnity(), 0.6f, cab2);
             }
         }
+
+        public override List<string>? HowTo => Help.Tables.TryGetValue(Id, out var h)
+            ? h.How.ConvertAll(l => l.Contains("JUKEBOX") ? "The JUKEBOX, here and out on the casino floor: {grab} it and the next record plays for everyone in the room." : l) : null;
 
         public override string PlayName() => "THE LOUNGE";
 
         /// <summary>lounge.gd:205-207 play_label: what the crosshair says over a seat / the jukebox ("[LMB] Sit").</summary>
         public override string? PlayLabel(string place) => place == "j0" || place == "j1" ? "" : "{grab} Sit";   // (the jukeboxes: no prompt, the aim highlight is the cue)
+
+        /// <summary>Sitting down, and the jukebox (its own sound): no click. Several may press a jukebox at once.</summary>
+        public override bool QuietEnter(string place) => true;
+        public override bool SharedPlace(string place) => place == "j0" || place == "j1";
 
         /// <summary>lounge.gd:190-202 play_zone: a seat's whole chair or stool; the jukebox's whole cabinet.</summary>
         public override IEnumerable<(Vec3 Center, Vec3 Size, float Yaw)> PlayZone(string place)
@@ -310,9 +333,11 @@ namespace SmuckoDome.App.Lobby
                 RefusedN++;
                 return r;
             }
+            _jukeCd = JukeWait;
             Songs++;
+            CasinoSong = (CasinoSong + 1) % Math.Max(1, AudioSystem.PlaylistLength(FloorMusic));
             Casino.Game.Sfx("click", L.At(Juke) + new Vec3(-0.3f, 1.0f, 0), 0.6, 0.7);
-            Bcast("_c_juke", (long)pid);
+            Bcast("_c_juke", (long)pid, (long)CasinoSong);
             return "";
         }
 
@@ -326,6 +351,7 @@ namespace SmuckoDome.App.Lobby
                 RefusedN++;
                 return r;
             }
+            _jukeCd2 = JukeWait;
             LoungeSongs++;
             int n = Math.Max(1, SmuckoDome.Game.Audio.AudioSystem.PlaylistLength(LoungeMusic));
             LoungeSong = (LoungeSong + 1) % n;
@@ -336,6 +362,8 @@ namespace SmuckoDome.App.Lobby
 
         /// <summary>THE LOUNGE's music set (audio/music.txt "lounge": "Just As Soon" first).</summary>
         public const string LoungeMusic = "lounge";
+        /// <summary>The casino floor's (audio/music.txt "casino": "Arroz Con Pollo" first; it plays until somebody presses).</summary>
+        public const string FloorMusic = "casino";
 
         public override void OnStand(int pid, int idx)
         {
@@ -369,6 +397,7 @@ namespace SmuckoDome.App.Lobby
         public override void OnJoin(int pid)
         {
             ToPeerMsg(pid, "_c_sit", Now());
+            ToPeerMsg(pid, "_c_juke", 0L, (long)CasinoSong);
             ToPeerMsg(pid, "_c_juke2", 0L, (long)LoungeSong);
         }
 
@@ -383,25 +412,30 @@ namespace SmuckoDome.App.Lobby
                     if (int.TryParse(kv.Key, out int pid))
                         Sitters[pid] = (int)I(kv.Value);
             }
-            else if (op == "_c_juke")
+            else if (op == "_c_juke" && a.Count >= 2)
             {
-                // the casino's jukebox: the casino's music moves on for everyone on the casino floor (not in the lounge: its own)
-                var me = Casino.PlayerOf(Casino.Game.Net.MyId);
-                if (me == null || !CasinoRoom.InCasino(me.Position) || CasinoRoom.InLounge(me.Position))
-                    return;
-                SongsHeard++;
-                if (!Casino.Game.Roster.Dedicated)
-                    AudioSystem.SkipTrack();
+                CasinoSong = (int)I(a[1]);
+                Heard(FloorMusic, CasinoSong, I(a[0]) != 0, _look);
             }
             else if (op == "_c_juke2" && a.Count >= 2)
             {
-                // the lounge's jukebox: the room's song (every client keeps it; the lounge set plays it when you're in there)
                 LoungeSong = (int)I(a[1]);
-                if (I(a[0]) != 0)
-                    SongsHeard++;
-                if (!Casino.Game.Roster.Dedicated)
-                    AudioSystem.SetSong(LoungeMusic, LoungeSong);
+                Heard(LoungeMusic, LoungeSong, I(a[0]) != 0, _look2);
             }
+        }
+
+        /// <summary>Client: a room's song (every client keeps it; its music set plays it while you're in there), pressed now or as it
+        /// was when I came; its jukebox shows it.</summary>
+        void Heard(string set, int song, bool pressed, JukeLook? look)
+        {
+            if (pressed)
+                SongsHeard++;
+            if (look != null && pressed)
+                look.Flip(song);
+            else if (look != null)
+                look.Song(song);
+            if (!Casino.Game.Roster.Dedicated)
+                AudioSystem.SetSong(set, song, JukeFade);
         }
 
         /// <summary>lounge.gd:334-349: everyone seated in a lounge seat plays the sit pose (anim_override "sit").</summary>

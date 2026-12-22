@@ -345,7 +345,8 @@ namespace SmuckoDome.App.Lobby
             LastPress = (m.Tid, m.Bid);
             ShowHl(Hover);   // (now only my place's buttons pick)
             var w = PosOf(Key(m.Tid, m.Bid));
-            if (float.IsFinite(w.X))
+            bool quiet = Handlers.TryGetValue(m.Tid, out var h) && h is CasinoTable t && t.QuietEnter(m.Place);
+            if (float.IsFinite(w.X) && !quiet)
                 AudioSystem.At("click", w, 0.4, 0.8);
         }
 
@@ -433,6 +434,15 @@ namespace SmuckoDome.App.Lobby
         void ShowHl(string key)
         {
             HlKey = All.ContainsKey(key) ? key : "";
+            var glow = key.StartsWith("@", StringComparison.Ordinal) && Glows.TryGetValue(key.Substring(1), out var ag) ? ag : null;
+            if (glow != _glow)
+            {
+                if (_glow != null)
+                    _glow.Set(false);
+                _glow = glow;
+                if (glow != null)
+                    glow.Set(true);
+            }
             if (!Build.Draws)
                 return;
             if (HlKey == "")
@@ -467,6 +477,10 @@ namespace SmuckoDome.App.Lobby
         }
 
         static Material? _hullOn, _hullOff;
+
+        /// <summary>"tid|place" -&gt; the whole machine's own glow while I aim at its PLAY zone (the jukeboxes, the humidor).</summary>
+        public readonly Dictionary<string, AimGlow> Glows = new Dictionary<string, AimGlow>();
+        AimGlow? _glow;
 
         /// <summary>buttons.gd:839-853 _refresh: lit or not (each table says, for this client; unlit caps dim), and the
         /// keypad LEDs.</summary>
