@@ -193,10 +193,10 @@ namespace SmuckoDome.Tests.PlayMode
             foreach (var d in KartRace.ItemTable)
             {
                 var w = System.Diagnostics.Stopwatch.StartNew();
-                var t = Modes.Kart.Items.KartWeaponIcons.Of(d.Id);
+                Assert.IsTrue(Resources.Load<Texture2D>("KartIcons/" + d.Id) != null, d.Id + ": Resources/KartIcons");
+                Assert.IsNotNull(Modes.Kart.Items.KartWeaponIcons.Of(d.Id), d.Id);
+                var t = Modes.Kart.Items.KartWeaponIcons.Draw(d.Id);
                 ms = Math.Max(ms, w.Elapsed.TotalMilliseconds);
-                Assert.IsNotNull(t, d.Id);
-                Assert.AreSame(t, Modes.Kart.Items.KartWeaponIcons.Of(d.Id));
                 var px = t!.GetPixels32();
                 int n = t.width;
                 Assert.Greater(px.Count(c => c.a > 200), n * n / 20, d.Id + " is there");
@@ -204,7 +204,7 @@ namespace SmuckoDome.Tests.PlayMode
                 if (dir != "")
                     System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, d.Id + ".png"), t.EncodeToPNG());
             }
-            Debug.Log("PCLAB kart_icons: at most " + ms.ToString("0") + " ms each, once");
+            Debug.Log("PCLAB kart_icons: at most " + ms.ToString("0") + " ms to draw one");
             Assert.IsNull(Modes.Kart.Items.KartWeaponIcons.Of("nothing"));
         }
 

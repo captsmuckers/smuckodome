@@ -6,9 +6,9 @@ using UnityEngine;
 namespace SmuckoDome.Modes.Kart.Items
 {
     /// <summary>
-    /// A clean picture of every weapon for the screen, by its item id: <see cref="Of"/> (256 x 256, see-through round it, a dark edge). Drawn
-    /// here in plain C# from the weapon's own chunky shape (KartWeaponArt.Rows' Kit), the first time it's asked for: no camera, no packs, the same
-    /// on every machine and on one that draws nothing. For the thing itself in 3D: <see cref="KartWeaponArt.Make"/>(parent, id, size).
+    /// A clean picture of every weapon for the screen, by its item id: <see cref="Of"/> (256 x 256, see-through round it, a dark edge). They lie in
+    /// Resources/KartIcons, drawn by <see cref="Draw(string)"/> in plain C# from the weapon's own chunky shape (KartWeaponArt.Rows' Kit; nothing of a pack in
+    /// them). After a change to a shape: KART_ICONS=that folder, and run KartLilithTests.EveryWeaponHasAnIcon. One that isn't there yet is drawn on the spot. For the thing itself in 3D: <see cref="KartWeaponArt.Make"/>(parent, id, size).
     /// </summary>
     public static class KartWeaponIcons
     {
@@ -21,8 +21,11 @@ namespace SmuckoDome.Modes.Kart.Items
         {
             if (_made.TryGetValue(id, out var t) && (t != null || !KartWeaponArt.Rows.ContainsKey(id)))
                 return t;
-            return _made[id] = KartWeaponArt.Rows.TryGetValue(id, out var row) ? Draw(id, row) : null;
+            return _made[id] = KartWeaponArt.Rows.ContainsKey(id) ? (Resources.Load<Texture2D>("KartIcons/" + id) is { } baked && baked != null ? baked : Draw(id)) : null;
         }
+
+        /// <summary>Drawn anew (it takes a moment: not in a race).</summary>
+        public static Texture2D Draw(string id) => Draw(id, KartWeaponArt.Rows[id]);
 
         /// <summary>The color of its kind (its lamp on the rail).</summary>
         public static Color ColorOf(string id) => KartRace.ItemOf(id) is { } d ? KartWeaponArt.Of(d.Class) : Color.white;
