@@ -102,7 +102,7 @@ namespace SmuckoDome.Core.Tests.Kart
                     var (s, v, lat) = _way[r.Pid];
                     _way[r.Pid] = (s + v * Dt * (r.SpinT > 0.0 ? 0.5 : 1.0), v, lat);
                     Place(r);
-                    _o.HazardTick(r, Vector2.Zero, Dt, false);
+                    _o.HazardTick(r, Vector2.Zero, Dt, 9.0);
                     _o.EffectTick(r, Dt);
                     r.SpinT = Math.Max(0.0, r.SpinT - Dt);
                     r.SlickT = Math.Max(0.0, r.SlickT - Dt);

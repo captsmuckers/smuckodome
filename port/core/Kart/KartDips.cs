@@ -15,7 +15,7 @@ namespace SmuckoDome.Core.Kart
         public double Depth = 8.0;
         /// <summary>The ramps' steepest slope (rise over run), and the metres over which it comes on at the top and goes off at the
         /// bottom.</summary>
-        public double Grade = 0.3, Crest = 10.0, Sag = 8.0;
+        public double Grade = 0.3, Crest = 11.5, Sag = 8.0;
         /// <summary>The floor is flat across to HalfW from the centre line (the walls stand there), at ground level beyond.</summary>
         public double HalfW = 9.0;
         /// <summary>Where the floor is at least this far down there's a roof over the road, with the ground on top of it.</summary>

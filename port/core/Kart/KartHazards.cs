@@ -40,6 +40,10 @@ namespace SmuckoDome.Core.Kart
         public double EffT = 1.0;
         /// <summary>The shortcut it shuts while it's on, -1 = none (it's on the main road).</summary>
         public int Shortcut = -1;
+        /// <summary>How high off the ground it still catches a kart (metres its middle is up; it sits at 0.42): a puddle is hopped over, a
+        /// jet of steam isn't.</summary>
+        public double High { get => _high > 0.0 ? _high : Effect == "slick" || Effect == "slow" ? 0.55 : 1.5; set => _high = value; }
+        double _high;
 
         /// <summary>Its state at race time t and how far through that state it is (0..1; 0 when idle).</summary>
         public (KartHazardState S, double U) At(double t)
@@ -115,16 +119,16 @@ namespace SmuckoDome.Core.Kart
         public const double HazGrow = 0.6, HazAfter = Mercy, HazRespawn = 2.0;
 
         /// <summary>One tick for one kart (server, racing karts, after <see cref="Progress"/>): the first active hazard over it does its
-        /// effect. True = it was hit now. low = false: the kart is in the air over them. (It runs down everyone's mercy, items'
-        /// too: call it every tick.)</summary>
-        public bool HazardTick(KartRacer r, Vector2 pos, double dt, bool low = true)
+        /// effect. True = it was hit now. up: how high its middle is over the ground (in the air over them, they miss). (It runs down
+        /// everyone's mercy, items' too: call it every tick.)</summary>
+        public bool HazardTick(KartRacer r, Vector2 pos, double dt, double up = 0.42)
         {
             r.HazT = Math.Max(0.0, r.HazT - dt);
-            if (!low || r.Fin || r.HazT > 0.0)
+            if (r.Fin || r.HazT > 0.0)
                 return false;
             foreach (var h in T.Hazards)
             {
-                if (!h.Hits(pos, RaceT))
+                if (up >= h.High || !h.Hits(pos, RaceT))
                     continue;
                 bool shield = r.ShieldT > 0.0;
                 bool hit = !shield;

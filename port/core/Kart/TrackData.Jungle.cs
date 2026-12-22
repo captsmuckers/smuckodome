@@ -20,7 +20,7 @@ namespace SmuckoDome.Core.Kart
         /// <summary>The river's middle, from the fall away to the south; how far its bed is level each side, how far its banks slope, how far down
         /// the bed is and the water's top. The road goes through it: about 0.3 m of water over the ford and the shortcut.</summary>
         public static readonly Vector2[] River = { V(82, -126), V(80, -84), V(78, -50), V(84, 0), V(78, 90) };
-        public const double RiverHalfW = 13.0, BankW = 11.0, BedY = -0.7, WaterY = -0.4;
+        public const double RiverHalfW = 13.0, BankW = 12.2, BedY = -0.7, WaterY = -0.4;
         /// <summary>The deep water: the pool under the fall, and the river below the ford.</summary>
         public static readonly Rect2 Pool = new Rect2(V(86, -141), V(16, 28)), Deep = new Rect2(V(70, -70), V(19, 36));
         /// <summary>For the view: the curtain of the fall (it comes down along this line, FallsHigh m), the pyramid's outside (a thick shell round the chamber,

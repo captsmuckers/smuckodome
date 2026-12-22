@@ -15,11 +15,10 @@ namespace SmuckoDome.Core.Kart
 
     /// <summary>
     /// P4-KART-08, the CPU driver (kart_race.gd:1773-2032): which shortcuts to take this lap and the route (_reroll),
-    /// following it with a look-ahead point, the lane, steering round obstacles, the drift line (hop into a
-    /// corner that turns hard, hold it round, cash the mini-turbo on the exit), lifting when knocked sideways, stopping
+    /// following it with a look-ahead point, the lane, steering round obstacles, the drift (into any corner that
+    /// turns hard, the stick bending it along the line, let go on the way out), a trick off every ramp, lifting when knocked sideways, stopping
     /// while spinning or held (closed garage doors); the items are KartBot.Items.cs's. Skill (bot_brain.gd) shows
-    /// in live races: sharp drivers know the shortcuts, and drift more. It draws the GLOBAL random
-    /// (randf / randf_range) in Godot's order. Physics, the kart and the item itself are Unity's.
+    /// in live races: sharp drivers know the shortcuts, and drift more. 2026-12-21: made for the new handling (KartHandling), no longer Godot's. Physics, the kart and the item itself are Unity's.
     /// </summary>
     public partial class KartRace
     {
@@ -142,26 +141,29 @@ namespace SmuckoDome.Core.Kart
             if (!r.Narrow[i] && !r.Narrow[(i + 1) % n])
                 aim += new Vector2(-sdir.Y, sdir.X) * (float)r.Lane * (float)GdMath.Clamp((T.W - 6.0) / 10.0, 0.0, 0.4);
             var fw = new Vector2(-v.BasisZ.X, -v.BasisZ.Z).Normalized();
-            var rt = new Vector2(-fw.Y, fw.X);
+            // (the way it's going: in a drift the nose points well inside it)
+            var go = new Vector2(v.Velocity.X, v.Velocity.Z);
+            var way = go.LengthGd() > 3.0f && go.Dot(fw) > 0f ? go.Normalized() : fw;
+            var rt = new Vector2(-way.Y, way.X);
             var obs = T.LiveObstacles != null ? T.LiveObstacles() : T.Obstacles();
             obs.AddRange(Avoid);
             foreach (var (oc, orad) in obs)
             {
                 var rel = oc - pos;
-                double along = rel.Dot(fw);
+                double along = rel.Dot(way);
                 double lat = rel.Dot(rt);
-                if (along > 0.0 && along < 16.0 && Math.Abs(lat) < orad + 1.6)
+                if (along > 0.0 && along < 22.0 && Math.Abs(lat) < orad + 1.6)
                     aim += rt * (float)(Math.Abs(lat) > 0.2 ? -Math.Sign(lat) : 1.0) * (float)(orad + 2.2);
             }
             bool narrowHere = r.Narrow[i] || r.Narrow[(i + 1) % n];
             if (Hooks.Count > 0 && !narrowHere && !r.Fin)
-                aim = BotHookAim(r, pos, fw, aim);   // (port: for a weapon, if it has room)
+                aim = BotHookAim(r, pos, way, aim);   // (port: for a weapon, if it has room)
             if (!r.Fin)
-                aim = BotThingAim(r, pos, fw, aim, narrowHere);
+                aim = BotThingAim(r, pos, way, aim, narrowHere);
             bool dodge = false;
-            if (T.Hazards.Count > 0)
+            if (T.Hazards.Count > 0 && !narrowHere)
             {
-                var round = BotHazardAim(pos, fw, spd, aim);   // (port: round the timed hazards; no drifting while it does)
+                var round = BotHazardAim(r, pos, spd, aim);   // (port: round the timed hazards; no drifting while it does)
                 dodge = round != aim;
                 aim = round;
             }
@@ -174,45 +176,57 @@ namespace SmuckoDome.Core.Kart
                 b = 4;
             if (r.LabMv != null)
                 to = r.LabMv.Value;
-            double err = to.LengthGd() > 0.1 ? fw.AngleTo(to.Normalized()) : 0.0;
+            var c0 = r.C.Tune;
+            bool sure = to.LengthGd() > 0.1;
+            double err = sure ? fw.AngleTo(to.Normalized()) : 0.0;
+            double errGo = sure ? way.AngleTo(to.Normalized()) : err;
             double turning = -c.YawW;   // (+ = turning right)
             double steer = GdMath.Clamp(err * 2.6 - turning * 0.18, -1.0, 1.0);
             if (BotVary())
                 steer = GdMath.Clamp(steer + Math.Sin(Clock * 1.7 + r.Pid) * (1.0 - BotSk(r)) * 0.14, -1.0, 1.0);   // a less tidy line
             double thr = 1.0;
-            if (Math.Abs(err) > 1.1 && spd > 7.0)
+            if (Math.Abs(err) > 1.1 && spd > 7.0 && !c.Drift)
                 thr = 0.3;   // way off line (knocked sideways): lift and turn
             if (Things.Count > 0 && BotYields(r))
                 thr = 0.0;   // (KartBot.Items.cs)
-            double ahead = RouteTurn(route, i, pos, 0.0, GdMath.Clamp(8.0 + spd, 14.0, 26.0));   // the corner coming up
-            double near = RouteTurn(route, i, pos, 0.0, 12.0);                                 // still turning here?
             bool narrow = r.Narrow[i] || r.Narrow[(i + 1) % n];
+            double ahead = RouteTurn(route, i, pos, 0.0, GdMath.Clamp(8.0 + spd, 14.0, 28.0));   // the corner coming up
+            double soon = RouteTurn(route, i, pos, 0.0, GdMath.Clamp(spd * 0.6, 8.0, 14.0));     // still turning here?
+            // (a corner tighter than it can grip round at this speed: off the gas, before it)
+            double need = Math.Abs(RouteTurn(route, i, pos, 0.0, 14.0)) / 14.0 * spd;
+            if (!c.Drift && need > KartHandling.GripRate(c0, spd, c.BaseTop) * (narrow ? 0.95 : 1.35) && spd > c.BaseTop * 0.6)
+                thr = Math.Min(thr, spd > c.BaseTop ? -0.4 : 0.0);
             bool driftBtn = false, hop = false;
-            bool canHop = !narrow && spd > 9.5 && c.Gnd && r.SpinT <= 0.0 && r.LabMv == null && !dodge;
+            bool canHop = !narrow && spd > c0.DriftMin + 3.0 && c.Gnd && r.SpinT <= 0.0 && r.LabMv == null && (!dodge || Math.Abs(soon) > 0.7);
             if (c.Drift)
             {
                 double dir = c.Dir;
-                double into = err * dir;   // (+ = the line is further into the turn than we are)
-                bool keep = (near * dir > 0.1 || ahead * dir > 0.4 || into > 0.12 || c.Lvl == 0) && into > -0.6 && c.Charge < 3.2 && !dodge;
-                if (c.Lvl >= 1 && near * dir < 0.1 && into < 0.1)
-                    keep = false;   // corner's done: cash it in
-                if (c.Lvl >= 2 && into < -0.25)
-                    keep = false;   // (running wide of the line with an orange charge: take it now)
+                double into = errGo * dir;   // (+ = the line is further into the turn than it's going)
+                bool corner = soon * dir > 0.12 || into > 0.1;
+                bool almost = c.Lvl < 3 && c.Charge > c0.Tier[c.Lvl] - 0.18 && into > -0.3;   // (a moment more for the next color)
+                bool keep = (corner || almost) && into > -0.45 && r.SpinT <= 0.0;
                 if (keep)
                 {
                     driftBtn = true;
-                    steer = dir * GdMath.Clamp(into * 4.0 + 0.15, -1.0, 1.0);
+                    // the stick that bends its way round to the line
+                    steer = dir * KartHandling.DriftStickFor(c0, into * 4.2 + soon * dir * 0.5);
+                    if (steer * dir < -0.75)
+                        steer = -0.75 * dir;   // (never held over: that would flick it round)
                 }
+                else
+                    steer = GdMath.Clamp(errGo * 2.0, -1.0, 1.0);
             }
-            else if (canHop && Math.Abs(ahead) > 0.8 && err * Math.Sign(ahead) > 0.08 && r.BotHopCd <= 0.0 && BotVary() && g.Randf() > 0.25 + 0.75 * BotSk(r))
+            else if (canHop && Math.Abs(ahead) > 0.6 && soon * Math.Sign(ahead) > 0.3 && errGo * Math.Sign(ahead) > 0.1 && r.BotHopCd <= 0.0 && BotVary() && g.Randf() > 0.25 + 0.75 * BotSk(r))
                 r.BotHopCd = 1.5;   // (a sloppy driver just takes the corner, no drift)
-            else if (canHop && Math.Abs(ahead) > 0.8 && err * Math.Sign(ahead) > 0.08 && r.BotHopCd <= 0.0)
+            else if (canHop && Math.Abs(ahead) > 0.6 && soon * Math.Sign(ahead) > 0.3 && errGo * Math.Sign(ahead) > 0.1 && r.BotHopCd <= 0.0)
             {
                 hop = true;
                 driftBtn = true;
                 steer = Math.Sign(ahead);
-                r.BotHopCd = 1.0;
+                r.BotHopCd = 0.4;
             }
+            else if (!c.Gnd && !c.Hop && c.Trick == 0 && c.AirT > 0.1 && r.SpinT <= 0.0 && r.LabMv == null && (!BotVary() || (r.Pid * 7 + (int)(Clock * 2.0)) % 10 < 3 + 7 * BotSk(r)))
+                hop = driftBtn = true;   // off a ramp or a crest: a trick
             r.BotHopCd = Math.Max(0.0, r.BotHopCd - dt);
             if (r.SpinT > 0.0 || T.BotHold(pos) || (r.LabMv != null && r.LabMv.Value == Vector2.Zero))
             {

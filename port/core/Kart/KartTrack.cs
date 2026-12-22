@@ -80,16 +80,20 @@ namespace SmuckoDome.Core.Kart
         }
 
         /// <summary>track.gd:79-87 on_pad: this spot (XZ, and the kart's height) is on a boost pad.</summary>
-        public bool OnPad(Vector2 p, double y)
+        public bool OnPad(Vector2 p, double y) => PadAt(p, y) >= 0;
+
+        /// <summary>Which pad (-1 = none).</summary>
+        public int PadAt(Vector2 p, double y)
         {
-            foreach (var pd in Pads)
+            for (int i = 0; i < Pads.Count; i++)
             {
+                var pd = Pads[i];
                 var rel = p - pd.C;
                 if (Math.Abs(rel.Dot(pd.D)) < PadLen * 0.5 + 0.4 && Math.Abs(rel.Dot(new Vector2(-pd.D.Y, pd.D.X))) < PadW * 0.5 + 0.3
                         && Math.Abs(y - GroundH(pd.C) - 0.42) < 1.2)
-                    return true;
+                    return i;
             }
-            return false;
+            return -1;
         }
 
         static double RadToDeg(double r) => r * (180.0 / Math.PI);

@@ -15,17 +15,6 @@ namespace SmuckoDome.Core.Kart
         Vector3 BasisZ { get; }
     }
 
-    /// <summary>The part of kart_drive.gd's handling state the race rules touch (new_state: boost_t, boost_pow,
-    /// bog_t, drift / lvl / dir, gnd, top / base_top).</summary>
-    public sealed class KartBoostState
-    {
-        public const double BoostPowDefault = 1.3;   // kart_drive.gd:39 BOOST_POW
-        public double BoostT, BoostPow = BoostPowDefault, BogT, Dir, Top, BaseTop, YawW, Charge;
-        public bool Drift, Gnd;
-        public int Lvl;
-        public KartBoostState(double top) { Top = top; BaseTop = top; }
-    }
-
     /// <summary>One racer (kart_race.gd:752-761 _new_racer, the fields the rules read and write).</summary>
     public sealed class KartRacer
     {
@@ -53,7 +42,7 @@ namespace SmuckoDome.Core.Kart
         public string LastItem = "";
         /// <summary>Out of control (spinning or on oil): in all, now, and the longest without a break (the labs').</summary>
         public double OutT, OutRun, OutMax;
-        public double Draft, PadCd, GasT = -1.0, BotGas;
+        public double Draft, GasT = -1.0, BotGas;
         public int Spun, Hits, Drifts, Items, Respawns, Shortcuts;
         public List<double> LapTimes = new List<double>();
         public KartBoostState C = new KartBoostState(KartRace.BaseSpeed);
@@ -123,9 +112,11 @@ namespace SmuckoDome.Core.Kart
     public partial class KartRace
     {
         public const int LapsDefault = 3;
-        public const double BaseSpeed = 13.5, FinishWindow = 30.0;
+        /// <summary>The speed the courses are made for: the top speed of the set everyone gets (KartTune.Fast; Godot's was 13.5).</summary>
+        public const double BaseSpeed = 18.5;
+        public const double FinishWindow = 30.0;
         public const int DriftBtn = 1 | 16;
-        public const double PadBoost = 1.0, PadPow = 1.38, DraftT = 1.6, Flood = 2.2;
+        public const double Flood = 2.2;
         public static readonly double[] Rocket = { 0.15, 1.15 };
 
         public readonly IKartRaceHost H;
@@ -157,8 +148,25 @@ namespace SmuckoDome.Core.Kart
             BotWants = BotItemNow;
         }
 
+        /// <summary>How the karts drive, for everyone in the race (<see cref="KartTune"/>).</summary>
+        public KartTune Tune { get; private set; } = KartTune.Fast;
+
+        public void SetTune(KartTune t)
+        {
+            Tune = t;
+            foreach (var r in Racers)
+                Fit(r);
+        }
+
+        void Fit(KartRacer r)
+        {
+            r.C.Tune = Tune;
+            r.C.Top = r.C.BaseTop = Tune.Top;
+        }
+
         public KartRacer Add(KartRacer r)
         {
+            Fit(r);
             Racers.Add(r);
             ByPid[r.Pid] = r;
             return r;
@@ -311,12 +319,12 @@ namespace SmuckoDome.Core.Kart
 
         /// <summary>:1326-1339 _ctl_from: stick + buttons -&gt; kart controls. The circle-clamped stick is stretched back
         /// to the square (gas + full lock is both), a touch of stick curve; RT / LMB gas, LT brake.</summary>
-        public static (double Steer, double Thr, bool Drift, bool DriftP) CtlFrom(Vector2 raw, int b, int pressed)
+        public static (double Steer, double Thr, bool Drift, bool DriftP) CtlFrom(Vector2 raw, int b, int pressed, KartTune? tune = null)
         {
             double mx = Math.Max(Math.Abs(raw.X), Math.Abs(raw.Y));
             if (mx > 0.01)
                 raw = Vector2.Clamp(raw * (float)(raw.LengthGd() / mx), -Vector2.One, Vector2.One);
-            double sx = Math.Sign(raw.X) * Math.Pow(Math.Abs(raw.X), 1.2);
+            double sx = Math.Sign(raw.X) * Math.Pow(Math.Abs(raw.X), (tune ?? KartTune.Fast).StickCurve);
             double thr = -(double)raw.Y;
             if ((b & 2) != 0)
                 thr = Math.Max(thr, 1.0);
@@ -326,7 +334,7 @@ namespace SmuckoDome.Core.Kart
         }
 
         /// <summary>:1371-1385 _flags: bits 1-3 drift (1 + tier), 16 drifting right, 32 boosting, 64 airborne, 128
-        /// drafting, 256 grass (bit 0: a driver).</summary>
+        /// drafting, 256 grass, 512-2048 the trick it's doing (1-5), 4096-8192 boosts stacked (0-3) (bit 0: a driver).</summary>
         public static int Flags(KartBoostState c, bool driven, bool drafting)
         {
             int f = driven ? 1 : 0;
@@ -344,16 +352,13 @@ namespace SmuckoDome.Core.Kart
                 f |= 128;
             if (c.Top < c.BaseTop * 0.9)
                 f |= 256;
+            f |= c.Trick << 9;
+            f |= Math.Min(c.Stack, 3) << 12;
             return f;
         }
 
-        /// <summary>:1433-1436 _give_boost: longest wins, strongest wins.</summary>
-        public static void GiveBoost(KartRacer r, double t, double pw)
-        {
-            var c = r.C;
-            c.BoostPow = c.BoostT > 0.0 ? Math.Max(pw, c.BoostPow) : pw;
-            c.BoostT = Math.Max(c.BoostT, t);
-        }
+        /// <summary>A boost, on top of any that still runs (<see cref="KartBoostState.Give"/>).</summary>
+        public static void GiveBoost(KartRacer r, double t, double pw) => r.C.Give(t, pw);
 
         /// <summary>:1439-1442 _boost: a boost with its sound.</summary>
         public void Boost(KartRacer r, double t, double size = 1.0, double pw = KartBoostState.BoostPowDefault)
@@ -362,17 +367,39 @@ namespace SmuckoDome.Core.Kart
             H.Snd("kart_boost", KartPos(r), size, 1.0);
         }
 
-        /// <summary>:1446-1456 _pads: drive over a boost pad for a shove (0.6 s between two).</summary>
-        public void Pads(KartRacer r, Vector2 pos, double dt)
+        /// <summary>What a kart drove over this tick.</summary>
+        public enum PadHit { None, Boost, Jump }
+
+        /// <summary>The boost and jump pads, for one kart and one tick (the server, and a driver's own client for its own kart): each pushes
+        /// once as it's driven over; the next one in a chain at once, the same one again after 0.6 s.</summary>
+        public static PadHit TouchPads(KartTrack t, KartBoostState c, Vector2 pos, double y, double dt)
         {
-            r.PadCd = Math.Max(0.0, r.PadCd - dt);
-            if (r.PadCd > 0.0 || !T.OnPad(pos, KartPos(r).Y))
-                return;
-            r.PadCd = 0.6;
-            GiveBoost(r, PadBoost, PadPow);
-            Count("pads");
+            c.PadT = Math.Max(0.0, c.PadT - dt);
+            int i = t.PadAt(pos, y);
+            if (i < 0 || (c.PadT > 0.0 && i == c.Pad))
+                return PadHit.None;
+            c.Pad = i;
+            c.PadT = 0.6;
+            if (t.Pads[i].Jump)
+            {
+                c.JumpV = c.Tune.JumpV;
+                c.Give(c.Tune.JumpT, c.Tune.JumpPow);
+                return PadHit.Jump;
+            }
+            c.Give(c.Tune.PadT, c.Tune.PadPow);
+            return PadHit.Boost;
+        }
+
+        /// <summary>The server's: the pads, counted and heard by everyone but whoever drove over it (their own client played it).</summary>
+        public PadHit Pads(KartRacer r, Vector2 pos, double dt)
+        {
+            var hit = TouchPads(T, r.C, pos, KartPos(r).Y, dt);
+            if (hit == PadHit.None)
+                return hit;
+            Count(hit == PadHit.Jump ? "jumps" : "pads");
             int own = !r.Cpu && Clock - r.KinT < 0.5 ? r.Pid : 0;
-            H.SndX("kart_boost", KartPos(r), 1.1, 1.15, own);
+            H.SndX("kart_boost", KartPos(r), 1.1, hit == PadHit.Jump ? 1.35 : 1.15, own);
+            return hit;
         }
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.X, 0f, v.Z);
@@ -393,17 +420,17 @@ namespace SmuckoDome.Core.Kart
                         continue;
                     var d = Flat(o.Kart.Position - v.Position);
                     double along = d.Dot(fw);
-                    if (along > 3.0 && along < 12.0 && Math.Abs(d.Dot(rt)) < 1.3 + along * 0.05 && (-o.Kart.BasisZ).Dot(fw) > 0.8)
+                    if (along > 2.5 && along < c.Tune.DraftFar && Math.Abs(d.Dot(rt)) < 1.3 + along * 0.05 && (-o.Kart.BasisZ).Dot(fw) > 0.8)
                     {
                         behind = true;
                         break;
                     }
                 }
             r.Draft = behind ? r.Draft + dt : Math.Max(0.0, r.Draft - dt * 2.0);
-            if (r.Draft >= DraftT)
+            if (r.Draft >= c.Tune.DraftT)
             {
                 r.Draft = 0.0;
-                GiveBoost(r, 0.9, 1.25);
+                GiveBoost(r, c.Tune.DraftBoostT, c.Tune.DraftPow);
                 Count("drafts");
                 H.Snd("kart_boost", v.Position, 0.7, 1.3);
             }
@@ -436,9 +463,10 @@ namespace SmuckoDome.Core.Kart
                     var va = a.Kart.Velocity;
                     var vb = b.Kart.Velocity;
                     double closing = (va - vb).Dot(nrm);
-                    double imp = Math.Max(closing, 0.0) * 0.68 + (1.75 - dist) * 5.0;
+                    double imp = Math.Max(closing, 0.0) * Tune.BumpK + (1.75 - dist) * 5.0;
                     if (closing > 0.8)
                         imp = Math.Max(imp, 2.0);
+                    imp = Math.Min(imp, Tune.BumpMax);   // (a knock, never a shove a predicting driver's screen has to fight)
                     double ha = a.C.BoostT > 0.0 || a.JetT > 0.0 ? 0.35 : 1.0;
                     double hb = b.C.BoostT > 0.0 || b.JetT > 0.0 ? 0.35 : 1.0;
                     double wa = hb / (ha + hb) * 2.0 * 0.5;
@@ -487,7 +515,7 @@ namespace SmuckoDome.Core.Kart
                 double t0 = r.GasT;
                 if (t0 > Rocket[0] && t0 <= Rocket[1])
                 {
-                    Boost(r, 1.1, 1.0, 1.35);
+                    Boost(r, Tune.StartT, 1.0, Tune.StartPow);
                     r.Rocket = true;
                     Count("rockets");
                 }

@@ -62,9 +62,9 @@ namespace SmuckoDome.Core.Tests.Kart
             }
             Assert.AreEqual(8.0, dip.DepthAt((dip.S0 + dip.S1) * 0.5), 1e-6);
             Assert.LessOrEqual(Math.Atan(steep) * 180.0 / Math.PI, 17.0);
-            // over the crest at full boost the kart's own gravity (9.8 x 1.7) holds it down
-            double v = KartRace.BaseSpeed * KartBoostState.BoostPowDefault;
-            Assert.Less(v * v * bend, 9.8 * 1.7, "crest curve " + bend + " at " + v + " m/s");
+            // over the crest at full boost the kart's own gravity (KartTune.Gravity) holds it down
+            foreach (var tune in KartTune.Sets)
+                Assert.Less(tune.PadTop * tune.PadTop * bend, 9.8 * tune.Gravity, tune.Name + ": crest curve " + bend + " at " + tune.PadTop + " m/s");
             Assert.GreaterOrEqual(level, 50.0, "level floor");
             TestContext.WriteLine("steepest " + (Math.Atan(steep) * 180.0 / Math.PI).ToString("0.0") + " degrees, ramps " + dip.RampLen.ToString("0.0")
                 + " m, level " + level.ToString("0") + " m, roofed " + roofed.ToString("0") + " m, underground in all " + (dip.S1 - dip.S0).ToString("0") + " m, lap " + t.LapLen.ToString("0"));
