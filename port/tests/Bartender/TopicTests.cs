@@ -238,6 +238,74 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.AreEqual("hot", r.Drink, "the drink is still poured");
         }
 
+        // ------------------------------------------------------------------ no guess at who's playing
+
+        [TestCase("Mm, look at you, still ordering like a man who's never lost.", "Mm, look at you, still ordering like someone who's never lost.")]
+        [TestCase("You look like a man who's just won a bet he didn't know he was in.", "You look like someone who's just won a bet they didn't know they were in.")]
+        [TestCase("Still looking like a man who thinks he's charming.", "Still looking like someone who thinks they're charming.")]
+        [TestCase("Says the man who tips in lint.", "Says the one who tips in lint.")]
+        [TestCase("You're not the kind of man who drinks water.", "You're not the kind of person who drinks water.")]
+        [TestCase("It costs a lot to keep a man like you alive.", "It costs a lot to keep someone like you alive.")]
+        [TestCase("Careful with that one, big boy.", "Careful with that one.")]
+        [TestCase("I've buried better men than you.", "I've buried better people than you.")]
+        [TestCase("That's a portrait of a man who lost everything.", "That's a portrait of a man who lost everything.")]
+        [TestCase("From a dead man's wardrobe, darling.", "From a dead man's wardrobe, darling.")]
+        [TestCase("The Grandma. She's stronger than you think.", "The Grandma. She's stronger than you think.")]
+        [TestCase("So you're meeting a date? I hope she knows the odds.", "So you're meeting a date? I hope she knows the odds.")]
+        [TestCase("Careful, gorgeous. I'm watching.", "Careful, gorgeous. I'm watching.")]
+        public void SheDoesntGuessWhoTheyAre(string say, string neutral) => Assert.AreEqual(neutral, LineText.Ungender(say));
+
+        [Test]
+        public void TheWomanInThePaintingStaysOne() =>
+            Assert.AreEqual("The woman? She's been dead for ages.", LineText.Ungender("The woman? She's been dead for ages.", "Who's the woman in that painting?"));
+
+        [TestCase("I'm a married man, Lilith.", true)]
+        [TestCase("As a woman, I resent that.", true)]
+        [TestCase("Who's the man in the corner?", false)]
+        [TestCase("I'm looking for a man.", false)]
+        public void UnlessTheySay(string text, bool says) => Assert.AreEqual(says, LineText.SaysGender(text), text);
+
+        [Test]
+        public void NoScriptedLineGuesses()
+        {
+            foreach (var l in ScriptedBartender.AllLines(Repo.Persona()).Concat(Repo.Persona().LikedLines).Concat(BartenderBrain.ComebackShapes))
+                Assert.AreEqual(l, LineText.Ungender(l), l);
+        }
+
+        [Test]
+        public void TheLineIsMendedNotRetried()
+        {
+            var (b, llm) = Make(action: "pour");
+            llm.Lines.Enqueue(Line("Suds and Hot Sauce Shot. Look at you, ordering like a man who's never lost."));
+            var r = Say(b, "Give me a beer and a shot.");
+            Assert.AreEqual("Suds and Hot Sauce Shot. Look at you, ordering like someone who's never lost.", r.Say);
+            Assert.AreEqual(0, r.Retries);
+        }
+
+        [Test]
+        public void TwoDrinksNamesAreNotARepeat()
+        {
+            var (b, llm) = Make(action: "pour");
+            llm.Lines.Enqueue(Line("Suds and Hot Sauce Shot."));
+            llm.Lines.Enqueue(Line("Suds and Hot Sauce Shot. One to drown in, one to regret."));
+            CollectionAssert.AreEqual(new[] { BartenderBrain.BareOrderWhy }, Say(b, "Give me a beer and a shot.").RetryWhy);
+        }
+
+        [Test]
+        public void AnotherIsJustDropped()
+        {
+            var (b, llm) = Make(action: "pour");
+            llm.Lines.Enqueue(Line("Another Hot Sauce Shot. Try not to cry."));
+            var r = Say(b, "And a shot.");
+            Assert.AreEqual("Hot Sauce Shot. Try not to cry.", r.Say);
+            Assert.AreEqual(0, r.Retries);
+        }
+
+        [TestCase("whats with the painting on the wall its kinda creepy", false)]
+        [TestCase("That painting is ugly and so are you.", true)]
+        [TestCase("This place is a dump, worst bar ever.", true)]
+        public void AnUglyPaintingIsntHer(string text, bool insult) => Assert.AreEqual(insult, ScriptedBartender.Insults(text), text);
+
         // ------------------------------------------------------------------ two drinks in one order
 
         [TestCase("Give me a beer and a shot.", "suds", "hot")]

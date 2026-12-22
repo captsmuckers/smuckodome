@@ -845,6 +845,16 @@ namespace SmuckoDome.Core.Bartender
             return s;
         }
 
+        /// <summary>"Another Hot Sauce Shot. Bold." -> "Hot Sauce Shot. Bold." (a menu drink right after it), else unchanged.</summary>
+        public static string DropAnother(string say)
+        {
+            var m = Regex.Match(say, @"^\s*another\s+(?=\S)", I);
+            if (!m.Success)
+                return say;
+            string rest = say.Substring(m.Length);
+            return Shape(rest).StartsWith("drink", StringComparison.Ordinal) ? char.ToUpperInvariant(rest[0]) + rest.Substring(1) : say;
+        }
+
         /// <summary>
         /// A tired opener ("Another Grandma. ...", "One more? ...", their name; <see cref="BadOpener"/>) fixed in place: the first
         /// sentence dropped (only the name, for a name) when what's left reads whole (3+ words, not broken) and opens freshly. Null when it can't be (a retry). Take 7:

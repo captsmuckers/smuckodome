@@ -49,7 +49,11 @@ namespace SmuckoDome.Core.Bartender
         public static bool Insults(string text)
         {
             string n = LineText.Normalize(text.Replace("'", "")).Trim();
-            return Has(n, Insult) && (!AboutThemselves.IsMatch(n) || AtHer.IsMatch(n));
+            if (!Has(n, Insult))
+                return false;
+            if (AboutThemselves.IsMatch(n) && !AtHer.IsMatch(n))
+                return false;
+            return !LineText.AboutAThing(n) || AtHer.IsMatch(n.Replace(" this ", " ").Replace(" here ", " "));   // ("that painting's kinda creepy")
         }
 
         /// <summary>"I had a terrible day at work", "I'm terrible at poker", "my boss is an idiot": not her (2026-12-22: she snapped, and

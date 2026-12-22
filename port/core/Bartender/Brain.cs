@@ -404,6 +404,9 @@ namespace SmuckoDome.Core.Bartender
                 if (checks.Intent == "insult" && checks.Comebacks.Exists(c => LineText.OpenerOf(c) == LineText.OpenerOf(say)))
                     return SameOpenerWhy;
             }
+            // (before the repeat checks: two drinks' names alone came back as "a repeat" of the order, and the retry said them again)
+            if (drink >= 0 && LineText.BareOrder(say, heard) && SmuckoDome.Core.Casino.BarMenu.NamedIn(say).Contains(drink))
+                return BareOrderWhy;
             if (heard != "" && LineText.EchoOnly(say, heard))
                 return EchoWhy;
             if (LineText.CopiesOwn(say, own) != null || (older != null && LineText.SharesPhrase(say, older, LineText.LongPhraseWords) != null))
@@ -439,8 +442,6 @@ namespace SmuckoDome.Core.Bartender
                 if (!named.Contains(drink))
                     return "name the " + SmuckoDome.Core.Casino.BarMenu.Spoken(drink);
             }
-            if (drink >= 0 && LineText.BareOrder(say, heard))
-                return BareOrderWhy;
             if (action == "ask_menu" && !LineText.PointsAtBoard(say))
                 return "point them at the board behind you";
             if (!tabAllowed && LineText.MentionsTab(say))
@@ -508,6 +509,10 @@ namespace SmuckoDome.Core.Bartender
             public Ties Ties { get; init; } = Ties.None;
             /// <summary>The words of the subjects they've left (<see cref="LineText.LeftBehind"/>): her line doesn't go back there.</summary>
             public ICollection<string> Stale { get; init; } = new List<string>();
+            /// <summary>They've said what they are (<see cref="LineText.SaysGender"/>): else her line doesn't guess.</summary>
+            public bool GenderKnown { get; init; }
+            /// <summary>Their words now, alone (<see cref="Heard"/> may have the last exchange with them).</summary>
+            public string Now { get; init; } = "";
             /// <summary>The second drink she pours in this order (-1 none), named too.</summary>
             public int Also { get; init; } = -1;
             /// <summary>The second drink they can't have now (-1 none): she may name it.</summary>
@@ -540,7 +545,7 @@ namespace SmuckoDome.Core.Bartender
                 {
                     Facts = Facts with { Snapping = snap }, Allowed = Allowed, Intent = Intent, Leaving = Leaving, Pours = Pours,
                     Comebacks = Comebacks, PourLines = PourLines, Heard = Heard, Player = Player, WakeOrder = WakeOrder,
-                    Ties = Ties, Stale = Stale, Also = Also, Waits = Waits,
+                    GenderKnown = GenderKnown, Now = Now, Ties = Ties, Stale = Stale, Also = Also, Waits = Waits,
                     Mirror = Mirror, StockOk = StockOk, TabOpeners = TabOpeners,
                 };
             }
@@ -569,6 +574,7 @@ namespace SmuckoDome.Core.Bartender
             bool mirror = LineText.AsksMirror(text) || (ties == Ties.Back && LineText.AsksMirror(last.Heard));
             return new LineChecks
             {
+                Now = text, GenderKnown = LineText.SaysGender(text) || new List<HistoryEntry>(hist).Exists(h => LineText.SaysGender(h.Heard)),
                 Ties = ties, Stale = stale, Also = plan.AlsoRefused == "" ? plan.Also : -1, Waits = plan.AlsoRefused != "" ? plan.Also : -1,
                 Facts = FactsOf(hist, text, plan, state),
                 Allowed = AllowedDrinks(plan, text, state ?? new BarState(), AsksAboutOrder(text)),
@@ -620,6 +626,11 @@ namespace SmuckoDome.Core.Bartender
         public static string Mend(string say, LineChecks c, IReadOnlyList<string> own, List<string>? fixes = null)
         {
             string s = say;
+            if (!c.GenderKnown && LineText.Ungender(s, c.Now) is string anyone && anyone != s)
+            {
+                s = anyone;
+                fixes?.Add("gender");
+            }
             string m = LineText.MendAdjective(s);
             if (m != s.Replace('’', '\''))
             {
@@ -670,6 +681,12 @@ namespace SmuckoDome.Core.Bartender
                     break;
                 s = cut;
                 fixes?.Add("left behind: " + old.Item2);
+            }
+            // (2026-12-22: "Another Hot Sauce Shot." was the most common retry on the PC: just the word goes)
+            if (c.Pours && LineText.DropAnother(s) is string plainer && plainer != s && !LineText.BadOpener(plainer, c.Player))
+            {
+                s = plainer;
+                fixes?.Add("opener: another");
             }
             for (int k = 0; k < 3; k++)
             {
@@ -1084,9 +1101,9 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>The comeback shapes the insult hint shows (also in the repeat pool, so she says her own, not these).</summary>
         public static readonly string[] ComebackShapes =
         {
-            "Says the man who tips in loose change.",
+            "Says the one who tips in loose change.",
             "Careful. I've outlived better critics than you.",
-            "Keep talking. I collect men like you, and I never dust them.",
+            "Keep talking. I collect people like you, and I never dust them.",
         };
 
         /// <summary>What they just said, as the line call is told to answer it: "insult", "goodbye", "compliment", "order"

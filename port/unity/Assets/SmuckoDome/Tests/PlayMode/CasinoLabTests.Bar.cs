@@ -675,6 +675,7 @@ namespace SmuckoDome.Tests.PlayMode
             if (c == null)
                 return;
             var bar = c.Bar;
+            bar.Talk.LabAwaitReply();   // (60 ticks a frame: under load the worker was later than 2.5 s of them)
             var m = lab.M;
             void Ask(string key, string text)
             {
@@ -724,6 +725,7 @@ namespace SmuckoDome.Tests.PlayMode
             if (c == null)
                 return;
             var bar = c.Bar;
+            bar.Talk.LabAwaitReply();   // (60 ticks a frame: under load the worker was later than 2.5 s of them)
             var m = lab.M;
             int beer = BarMenu.ById("suds"), shot = BarMenu.ById("hot");
             int Standing(int d)
@@ -822,6 +824,7 @@ namespace SmuckoDome.Tests.PlayMode
             if (c == null)
                 return;
             var bar = c.Bar;
+            bar.Talk.LabAwaitReply();   // (60 ticks a frame: under load the worker was later than 2.5 s of them)
             var m = lab.M;
             const double Step = 3.0;
             string[] whys = { "chips", "cheat", "queued" };
@@ -922,6 +925,7 @@ namespace SmuckoDome.Tests.PlayMode
             if (c == null)
                 return;
             var bar = c.Bar;
+            bar.Talk.LabAwaitReply();   // (60 ticks a frame: under load the worker was later than 2.5 s of them)
             var m = lab.M;
             const double Step = 3.0;
             if (lab.At(0.3))

@@ -356,12 +356,14 @@ namespace SmuckoDome.Core.Tests.Bartender
             // #11/#12 "you've lost" stand: he said "I just lost everything at Roulette" (#11's PTT)
             "16 retry: " + BartenderBrain.HistoryWhy,                                    // "You asked for something worse last time."
             "21 retry: " + BartenderBrain.PourOpenerWhy,                                 // (the live run passed it: see LILITH.md)
-            "22 retry: " + BartenderBrain.RepeatWhy,                                     // "Drink up" after #3's "Drink up, Vinny." (it was
+            "22 retry: " + BartenderBrain.BareOrderWhy,                                  // "Drink up" after #3's "Drink up, Vinny." (it was
                                                                                          // already the kept try: "Another" opener)
             // #25 "a man who's just won a bet" is a simile: kept (with the buzz hint the next line should tease his state)
+            "25 fixed: You look like someone who's just won a bet they didn't know they were in.",
             // #26 was take 7's cut-off minute; no cut-off now (2026-12-20): a Grandma poured to a man who just woke, an insult turn
-            // (a snap: the history check lets "still dancing" through), the tired "Another" opener fixed in place
-            "26 fixed: Grandma. You're still dancing on the edge of oblivion, aren't you?",
+            // (a snap: the history check lets "still dancing" through), the tired "Another" dropped, then the third pour in a row to open
+            // with the drink's name
+            "26 retry: " + BartenderBrain.PourOpenerWhy,
         };
     }
 

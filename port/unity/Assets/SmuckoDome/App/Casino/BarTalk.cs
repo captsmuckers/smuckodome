@@ -155,6 +155,13 @@ namespace SmuckoDome.App.Lobby
                 Lilith.Current?.Listen(e.transform);
         }
 
+        /// <summary>(labs, which tick faster than real time) Waits for the worker's reply to the line she's answering, if any.</summary>
+        public void LabAwaitReply()
+        {
+            if (Router.Busy >= 0)
+                SpinWait.SpinUntil(() => !_done.IsEmpty, 10000);
+        }
+
         public void ServerTick(double dt)
         {
             _now += dt;

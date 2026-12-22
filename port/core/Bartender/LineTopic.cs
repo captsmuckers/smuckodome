@@ -135,6 +135,9 @@ namespace SmuckoDome.Core.Bartender
             return set;
         }
 
+        /// <summary>Their words name a thing of their own ("that painting", "the jukebox"), not just her.</summary>
+        public static bool AboutAThing(string text) => Regex.IsMatch(Flat(text), @"\b(?:the|that|this|those|these|my)\b") && Subjects(text, "").Count > 0;
+
         /// <summary>
         /// The subjects they've left: the uncommon words of what they said in <paramref name="earlier"/>, not the ones in
         /// <paramref name="now"/> (their words now, and the last exchange when they're still on it).
