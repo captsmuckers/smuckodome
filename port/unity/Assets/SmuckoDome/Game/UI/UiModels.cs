@@ -36,7 +36,7 @@ namespace SmuckoDome.Game.UI
         static readonly Dictionary<string, string> Names = new Dictionary<string, string>
         {
             ["{grab}"] = "Grab", ["{slap}"] = "Slap / throw", ["{use}"] = "Use", ["{jump}"] = "Jump", ["{sprint}"] = "Sprint",
-            ["{drive}"] = "Drive", ["{reload}"] = "Reload", ["{crouch}"] = "Crouch", ["{rotate}"] = "Rotate", ["{brake}"] = "Brake",
+            ["{drive}"] = "Drive", ["{reload}"] = "Reload", ["{crouch}"] = "Crouch", ["{rotate}"] = "Rotate", ["{brake}"] = "Brake", ["{look_back}"] = "Look back",
         };
         static readonly HashSet<string> Skip = new HashSet<string> { "{vote}", "{scores}", "{menu}", "{camera}", "{zoom}", "{choose}", "{aim}", "{talk}", "{chat}" };
         static readonly HashSet<string> Lead = new HashSet<string> { "to", "and", "or", "then", "=", "-" };

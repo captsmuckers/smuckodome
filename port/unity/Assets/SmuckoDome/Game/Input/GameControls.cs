@@ -12,7 +12,7 @@ namespace SmuckoDome.Game.Input
     public sealed class GameControls
     {
         public readonly InputActionMap Map = new InputActionMap("gameplay");
-        public readonly InputAction Move, Look, Jump, Grab, Slap, Use, Rotate, Sprint, Reload, Crouch, Brake, ZoomIn, ZoomOut;
+        public readonly InputAction Move, Look, Jump, Grab, Slap, Use, Rotate, Sprint, Reload, Crouch, Brake, LookBack, ZoomIn, ZoomOut;
         /// <summary>controls.gd DEFAULTS vote / scores / menu / chat / voice_ptt (the HUD and menus read these).</summary>
         public readonly InputAction Vote, Scores, Menu, Chat, ChatTeam, VoicePtt, BugReport;
         /// <summary>A mode's own extra actions (Deadline's G / F / stick click, game.gd _ensure_actions), any device.</summary>
@@ -31,6 +31,7 @@ namespace SmuckoDome.Game.Input
             Reload = Map.AddAction("reload", InputActionType.Button);
             Crouch = Map.AddAction("crouch", InputActionType.Button);
             Brake = Map.AddAction("brake", InputActionType.Button);
+            LookBack = Map.AddAction("look_back", InputActionType.Button);
             ZoomIn = Map.AddAction("zoom_in", InputActionType.Button);
             ZoomOut = Map.AddAction("zoom_out", InputActionType.Button);
             Vote = Map.AddAction("vote", InputActionType.Button);
@@ -119,6 +120,7 @@ namespace SmuckoDome.Game.Input
             ButtonBindings(Reload, "reload");
             ButtonBindings(Crouch, "crouch");
             ButtonBindings(Brake, "brake");
+            ButtonBindings(LookBack, "look_back");
             ButtonBindings(ZoomIn, "zoom_in");
             ButtonBindings(ZoomOut, "zoom_out");
             ButtonBindings(Vote, "vote");

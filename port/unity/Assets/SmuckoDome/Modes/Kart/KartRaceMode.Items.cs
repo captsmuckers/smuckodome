@@ -19,7 +19,7 @@ namespace SmuckoDome.Modes.Kart
     /// <summary>What a kart carries and shows, as every screen knows it (<see cref="KartArmsMsg"/>).</summary>
     public sealed class KartArmsState
     {
-        public const int Firing = 1, Back = 2, Shield = 4, Strapped = 8, Mercy = 16, Shredded = 32, Lost = 64;
+        public const int Firing = 1, Back = 2, Shield = 4, Strapped = 8, Mercy = 16, Shredded = 32, Lost = 64, Tank = 128;
         public int Pid, Eid = -1, Flags;
         /// <summary>Per slot: the item ("" = none), its rounds, or the kind still turning in the cylinder (-1 = not turning).</summary>
         public readonly string[] Id = { "", "" };
@@ -133,7 +133,7 @@ namespace SmuckoDome.Modes.Kart
             }
             s.Flags = (r.R.Firing ? KartArmsState.Firing : 0) | (r.R.Firing && r.R.FireBack ? KartArmsState.Back : 0) | (r.R.ShieldT > 0.0 ? KartArmsState.Shield : 0)
                 | (r.R.JetT > 0.0 ? KartArmsState.Strapped : 0) | (!r.R.Fin && r.R.HazT > 0.0 && r.R.SpinT <= 0.0 && r.R.SlickT <= 0.0 ? KartArmsState.Mercy : 0)
-                | (r.R.ShredT > 0.0 ? KartArmsState.Shredded : 0) | (r.R.SpinT > 0.0 || r.R.SlickT > 0.0 ? KartArmsState.Lost : 0);
+                | (r.R.TankT > 0.0 ? KartArmsState.Tank : 0) | (r.R.ShredT > 0.0 ? KartArmsState.Shredded : 0) | (r.R.SpinT > 0.0 || r.R.SlickT > 0.0 ? KartArmsState.Lost : 0);
             return s;
         }
 
@@ -149,8 +149,8 @@ namespace SmuckoDome.Modes.Kart
 
         // ------------------------------------------------------------------ using it
 
-        /// <summary>The stick pulled back, or the brake held: fire behind.</summary>
-        public static bool WantsBack(Vec2 raw, int b) => raw.Y > 0.5f || (b & 32) != 0;
+        /// <summary>The stick pulled back, the brake held, or looking back: fire behind.</summary>
+        public static bool WantsBack(Vec2 raw, int b) => raw.Y > 0.5f || (b & (32 | (int)SmuckoDome.Core.Net.Buttons.LookBack)) != 0;
 
         void OnUsed(KartRacer r, KartItemDef d, bool back)
         {
@@ -173,7 +173,7 @@ namespace SmuckoDome.Modes.Kart
                 return;
             var d = KartRace.ItemTable[item];
             if (KartOf(pid) is { } k)
-                AudioSystem.At(d.Sound, k.DrawnPosition, 1.2, d.Pitch);
+                KartMix.At(d.Sound, k.DrawnPosition, 1.2, d.Pitch);
             ItemsView?.Use(pid, d, back);
         }
 

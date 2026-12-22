@@ -14,7 +14,7 @@ namespace SmuckoDome.Game.UI
     /// </summary>
     public static class PromptText
     {
-        static readonly string[] Fillable = { "grab", "slap", "use", "jump", "sprint", "vote", "rotate", "brake", "chat", "menu", "scores", "reload", "crouch" };
+        static readonly string[] Fillable = { "grab", "slap", "use", "jump", "sprint", "vote", "rotate", "brake", "chat", "menu", "scores", "reload", "crouch", "look_back" };
         static readonly Regex PairRe = new Regex("\\[?\\{(\\w+)\\|(\\w+)\\}\\]?");
 
         /// <summary>controls.gd:231-238 text_for: "E / Shift" style, keyboard or pad; "-" when unbound.</summary>

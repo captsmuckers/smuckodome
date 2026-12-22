@@ -55,6 +55,7 @@ namespace SmuckoDome.Game.Input
                 if (Controls.Rotate.IsPressed()) b |= 64;
                 if (Controls.Reload.IsPressed()) b |= 128;
                 if (Controls.Crouch.IsPressed()) b |= 256;
+                if (Controls.LookBack.IsPressed()) b |= 512;
                 if (mode != null)
                     b = (int)mode.LocalInputBits((Buttons)b);
                 if (prematch)

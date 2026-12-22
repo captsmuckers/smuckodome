@@ -565,7 +565,8 @@ namespace SmuckoDome.Modes.Kart
         // ------------------------------------------------------------------ sounds (server -> everyone)
 
         /// <summary>kart_race.gd:384-390 snd: a 3D one-shot heard by everyone (the host's own window too).</summary>
-        public void Snd(string ev, Vec3 pos, double size = 1.0, double pitch = 1.0) => Game.Sfx(ev, pos, size, pitch);
+        public void Snd(string ev, Vec3 pos, double size = 1.0, double pitch = 1.0) 
+            => Game.Sfx(ev, pos, size * (ev.StartsWith("kart_fin", StringComparison.Ordinal) ? 1.0 : Items.KartMix.Level), pitch);   // (hits, bangs, crashes: under the same ceiling as the guns)
 
         /// <summary>kart_race.gd:400-408 snd_to: a 2D one-shot for one racer (lap chime, FINAL LAP); labs count them.</summary>
         public void SndTo(int pid, string ev, double vol = 1.0)

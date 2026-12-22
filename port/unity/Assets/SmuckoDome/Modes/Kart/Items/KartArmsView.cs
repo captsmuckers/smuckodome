@@ -16,7 +16,7 @@ namespace SmuckoDome.Modes.Kart.Items
     /// stands at the left. The big revolver cylinder on the back deck spins while a new one is rolling and pops it out. A riot shield up covers the back, a
     /// strapped-on rocket burns along the left side. My own kart's dash has their pictures (<see cref="Picture"/>).
     /// </summary>
-    public sealed class KartArmsView
+    public sealed partial class KartArmsView
     {
         public readonly VehicleBody Body;
         readonly KartItemsView _v;
@@ -263,6 +263,12 @@ namespace SmuckoDome.Modes.Kart.Items
                 case "smoke":
                     _v.Smoke(Tr.position - Tr.forward * 1.2f, -Tr.forward * 2f + Vector3.up, 1.4f, new Color(0.75f, 0.72f, 0.8f, 0.7f));
                     break;
+                case "tank":
+                    Shell(back);
+                    break;
+                case "zombies":
+                    _v.Smoke(Tr.position - Tr.forward * 1.6f, -Tr.forward * 2f + Vector3.up, 1.6f, new Color(0.45f, 0.6f, 0.3f, 0.6f));
+                    break;
                 case "speaker":
                 {
                     var p = Tr.position + Vector3.down * 0.25f;
@@ -354,8 +360,11 @@ namespace SmuckoDome.Modes.Kart.Items
                     _v.Glow(KartKit.Star, w, Quaternion.LookRotation(Vector3.up - Tr.forward), Vector3.one * 0.35f, Vector3.one * 0.1f, new Color(3f, 1.8f, 0.5f), new Color(1f, 0.3f, 0f), 0.09f);
                 }
             }
+            Tank(s.Has(KartArmsState.Tank), dt);   // (KartRiotView.cs)
             // can't be touched: the kart flickers
-            if (s.Has(KartArmsState.Mercy))
+            if (_tank != null)
+                _blink = 0f;
+            else if (s.Has(KartArmsState.Mercy))
             {
                 _blink += dt;
                 Flicker(_blink % 0.16f < 0.11f);
@@ -372,6 +381,11 @@ namespace SmuckoDome.Modes.Kart.Items
             if (on == _flicker)
                 return;
             _flicker = on;
+            KartShown(on);
+        }
+
+        void KartShown(bool on)
+        {
             if (_kartR == null)
             {
                 var l = new List<Renderer>();
@@ -403,7 +417,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 return;
             }
             if (++_shots % 12 == 0)
-                AudioSystem.At("dl_flame", Tr.position.ToGd(), 0.7, 1.0);
+                KartMix.At("dl_flame", Tr.position.ToGd(), 0.7, 1.0);
             for (int i = 0; i < 2; i++)
             {
                 var d = Quaternion.AngleAxis(_v.R(-13f, 13f), Vector3.up) * Quaternion.AngleAxis(_v.R(-4f, 8f), Tr.right) * back;
@@ -424,7 +438,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 return;
             _shotT = side ? 0.05f : 0.045f;
             if (++_shots % 2 == 0)
-                AudioSystem.At(KartRace.ItemOf(_frontId)!.Sound, Tr.position.ToGd(), 0.9, 1.0);
+                KartMix.At(KartRace.ItemOf(_frontId)!.Sound, Tr.position.ToGd(), 0.9, 1.0);
             foreach (bool left in side ? new[] { false, true } : new[] { false })
             {
                 Vector3 m, d;

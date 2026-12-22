@@ -26,7 +26,7 @@ namespace SmuckoDome.App
     /// clip DIR T0 T1 x,y,z,tx,ty,tz [x,y,z,tx,ty,tz] [fov]    the same from there, or moving from the first to the second
     /// shot PATH.png T kart K x,y,z,tx,ty,tz [fov]   from there seen from kart K (0 = mine; its own right, up, behind)
     /// shot PATH.png T row N BACK,LAT,UP [fov]       hook row N of this race (0 = the first), from BACK m before it, LAT right, UP high
-    /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / cost / watch PLACE / arm ID,ID,...
+    /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / cost / watch PLACE / arm ID,ID,... / truck S
     ///                                         a scene set by hand: S metres round the lap, LAT right of the middle; bots off =
     ///                                         the CPUs use nothing by themselves (KartItems)
     /// hud on|off                              the screen's text from here on (off at first)
@@ -154,6 +154,12 @@ namespace SmuckoDome.App
                 for (int i = 0; i < m.Racers.Count; i++)
                     if (!m.Racers[i].R.Fin)
                         R.Give(m.Racers[i].R, ids[i % ids.Length]);
+                return;
+            }
+            if (p[2] == "truck")   // (the arms truck, S metres round the lap)
+            {
+                double s0 = D(p[3]);
+                R.Put("truck", null, R.RoadAt(s0, 0.0), t => { t.S = s0; t.Uses = Core.Kart.KartRace.TruckLoad; t.Since = -9.0; });
                 return;
             }
             if (p[2] == "bots")

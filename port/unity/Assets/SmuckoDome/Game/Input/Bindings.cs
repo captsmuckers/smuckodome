@@ -40,6 +40,7 @@ namespace SmuckoDome.Game.Input
             ["reload"] = D("Reload (shooters; pad: shares X with Interact)", K("<Keyboard>/r"), K("<Gamepad>/buttonWest")),
             ["crouch"] = D("Crouch / slide (paintball)", K("<Keyboard>/c", "<Keyboard>/ctrl"), K("<Gamepad>/buttonEast")),
             ["brake"] = D("Brake / reverse (driving)", K(), K("<Gamepad>/leftTrigger")),
+            ["look_back"] = D("Look behind you (karts, hold)", K("<Keyboard>/x", "<Mouse>/middleButton"), K("<Gamepad>/buttonEast")),
             ["vote"] = D("Vote for the next game (the yard)", K("<Keyboard>/v"), K("<Gamepad>/buttonNorth")),
             ["scores"] = D("How to play / scores (hold)", K("<Keyboard>/tab"), K("<Gamepad>/select")),
             ["zoom_in"] = D("Camera zoom in", K("<Mouse>/scroll/up"), K("<Gamepad>/dpad/up")),
@@ -60,7 +61,7 @@ namespace SmuckoDome.Game.Input
 
         /// <summary>controls.gd:39-40 ORDER (the Controls page's rows).</summary>
         public static readonly string[] Order = { "move_up", "move_down", "move_left", "move_right", "jump", "grab", "slap", "use", "rotate", "sprint", "reload", "crouch",
-            "brake", "vote", "scores", "zoom_in", "zoom_out", "look_left", "look_right", "look_up", "look_down", "menu", "chat", "chat_team", "voice_ptt", "bug_report" };
+            "brake", "look_back", "vote", "scores", "zoom_in", "zoom_out", "look_left", "look_right", "look_up", "look_down", "menu", "chat", "chat_team", "voice_ptt", "bug_report" };
 
         /// <summary>The store (the game: PlayerPrefs strings; tests: a dictionary). Key "controls.&lt;action&gt;.kb" / ".pad"
         /// = the paths joined by "|" ("" = none bound), "controls.scheme".</summary>

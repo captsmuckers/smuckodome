@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Sounds for the kart items that hunt you (2026-12-21, wave 2). CC0: all synthesized here in plain Python, no samples.
+"""Sounds for the kart items that hunt you (2026-12-21, waves 2 and 3). CC0: all synthesized here in plain Python, no samples.
 
     python3 tools/gen_kart_hunter_sfx.py
 
 Writes audio/<event>/<event>.ogg (mono Ogg Vorbis; needs ffmpeg): kart_rotor (a loop of helicopter blades), kart_lock (the
 missile's beep; the game plays it faster and faster), kart_whistle (something heavy coming down), kart_radio (a call for the
-gunship), kart_pilot (the flamethrower's gas lighting)."""
+gunship), kart_pilot (the flamethrower's gas lighting), kart_siren (a loop: the police car)."""
 import math
 import os
 import random
@@ -99,6 +99,19 @@ def pilot():
     return o
 
 
+def siren():
+    """2.4 s of wail, up and down once; the phase comes out whole, so the ends meet."""
+    n = int(SR * 2.4)
+    f = [780.0 + 420.0 * math.sin(2 * math.pi * i / n - math.pi / 2) for i in range(n)]
+    k = round(sum(f) / SR) / (sum(f) / SR)
+    ph, o = 0.0, []
+    for i in range(n):
+        ph += 2 * math.pi * f[i] * k / SR
+        o.append(math.tanh(1.6 * math.sin(ph) + 0.5 * math.sin(2 * ph) + 0.25 * math.sin(3 * ph)))
+    return low(o, 3800.0)
+
+
+write("kart_siren", siren(), -7.0, 0.0)
 write("kart_rotor", rotor(), -4.0, 0.0)
 write("kart_lock", lock(), -6.0)
 write("kart_whistle", whistle(), -8.0)

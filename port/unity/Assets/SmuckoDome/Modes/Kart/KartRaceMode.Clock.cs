@@ -23,6 +23,9 @@ namespace SmuckoDome.Modes.Kart
         double _clockT;
         /// <summary>Off by more than this the estimate jumps; under it, it eases in (a share per message).</summary>
         const double ClockSnap = 0.25, ClockEase = 0.2;
+        /// <summary>A joiner's first ones: a message can only come late, never early, so one that says it's later than I think is right at once.</summary>
+        const int ClockFirst = 10;
+        int _clockHeard;
 
         bool TimedTrack => T != null && (T.Hazards.Count > 0 || T.Erupt != null);
 
@@ -61,7 +64,9 @@ namespace SmuckoDome.Modes.Kart
             Start.Hear(m.Green - way);
             Home = m.Home;
             double want = m.Run ? m.T + way : 0.0;
-            if (!m.Run || !HazClockRuns || Math.Abs(want - HazClock) > ClockSnap)
+            bool first = _clockHeard < ClockFirst && want > HazClock;
+            _clockHeard = m.Run && HazClockRuns ? _clockHeard + 1 : 0;
+            if (!m.Run || !HazClockRuns || first || Math.Abs(want - HazClock) > ClockSnap)
                 HazClock = want;
             else
                 HazClock += (want - HazClock) * ClockEase;

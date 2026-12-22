@@ -302,7 +302,7 @@ namespace SmuckoDome.Tests.PlayMode
                 srv.PumpEachTick(proxy);
                 yield return NetHandshakeTests.Until(() => m.Race != null && m.HazClock > 1.5, 40, "the race is on before anyone joins");
                 var cl = DeadlineLabTests.Join(LabPort.At(7), "Late", kids, relay);
-                srv.Node.MaxFrameTicks = 1;
+                srv.Node.MaxFrameTicks = 60;   // (a real server runs on while the joiner builds its track in one long frame: held to a tick a frame it lost that time)
                 cl.Node.MaxFrameTicks = 1;
                 yield return NetHandshakeTests.Until(() => cl.Session.Mode is KartRaceMode cm && cm.T != null && cm.HazClockRuns, 30, "the late joiner has the track and the clock");
                 var c = (KartRaceMode)cl.Session.Mode!;
@@ -314,7 +314,9 @@ namespace SmuckoDome.Tests.PlayMode
                 {
                     yield return null;
                     n++;
-                    worst = Math.Max(worst, Math.Abs(c.HazClock - m.HazClock));
+                    // (what it should show: the server's time less the way here, but for as much of it as it has measured)
+                    double way = 0.06 - Math.Min(0.15, (cl.Net is SmuckoDome.Net.FishNetFacade fn ? fn.RoundTrip : 0.0) * 0.5);
+                    worst = Math.Max(worst, Math.Abs(c.HazClock - (m.HazClock - way)));
                     back = Math.Max(back, last - c.HazClock);
                     last = c.HazClock;
                 }

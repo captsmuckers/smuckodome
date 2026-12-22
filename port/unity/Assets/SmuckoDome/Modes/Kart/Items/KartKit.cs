@@ -18,7 +18,7 @@ namespace SmuckoDome.Modes.Kart.Items
 
         // ------------------------------------------------------------------ the palette
 
-        const int Side = 16;
+        const int Side = 32;
         static readonly Dictionary<Color32, int> _cells = new Dictionary<Color32, int>();
         static Texture2D? _tex;
         static Material? _mat;
@@ -294,8 +294,10 @@ namespace SmuckoDome.Modes.Kart.Items
         /// <summary>See-through color.</summary>
         public static Material Clear => _clear != null ? _clear : _clear = Mats.Unlit(new Color(1f, 1f, 1f, 0.5f), "kart clear", true);
         static Material? _smoke;
-        /// <summary>Smoke: see-through and shaded, so a puff has a form.</summary>
-        public static Material Smoke => _smoke != null ? _smoke : _smoke = Mats.Lit(new Color(1f, 1f, 1f, 0.5f), "kart smoke");
+        /// <summary>Smoke: drawn curls with a soft edge (Tracks/SoftPuff.cs), on a quad that faces the camera; tinted per piece.</summary>
+        public static Material Smoke => _smoke != null ? _smoke : _smoke = Tracks.SoftPuff.Mat(Color.white, "kart smoke");
+        /// <summary>How bright unlit smoke may be here (0.5 in the dark to 1), by the track's own light.</summary>
+        public static float Daylight => Mathf.Lerp(0.5f, 1f, Mathf.Clamp01(RenderSettings.ambientSkyColor.grayscale * 1.6f));
         /// <summary>Flat bright color (lamps, blinkers), no shading.</summary>
         public static Material Solid => _solid != null ? _solid : _solid = Mats.Unlit(Color.white, "kart solid");
     }

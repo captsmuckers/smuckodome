@@ -59,7 +59,22 @@ namespace SmuckoDome.Game.Camera
             /// people sick): the view keeps looking where the kart was going, no lead into the turn, no FOV kick, and eases back
             /// behind it afterwards. A kart put somewhere else (a rescue): the view is cut there with it. Returns true (the
             /// mode runs the camera).</summary>
-            public bool Step(IChaseRig rig, Vec3 pos, Vec3 fwd, bool boosting, double baseSpeed, double dt, bool lost = false)
+            public bool Step(IChaseRig rig, Vec3 pos, Vec3 fwd, bool boosting, double baseSpeed, double dt, bool lost = false, bool back = false)
+            {
+                // looking back (held): the same view from the other side, cut there and cut back; it goes on following underneath
+                if (Back)
+                    rig.Yaw = (float)(rig.Yaw - Math.PI);
+                Follow(rig, pos, fwd, boosting, baseSpeed, dt, lost);
+                Back = back;
+                if (back)
+                    rig.Yaw = (float)(rig.Yaw + Math.PI);
+                return true;
+            }
+
+            /// <summary>The view is turned round now.</summary>
+            public bool Back { get; private set; }
+
+            void Follow(IChaseRig rig, Vec3 pos, Vec3 fwd, bool boosting, double baseSpeed, double dt, bool lost)
             {
                 if (!_started)
                 {
@@ -116,7 +131,6 @@ namespace SmuckoDome.Game.Camera
                     tgt = Math.Min(tgt, Fov);
                 Fov = Fov + (tgt - Fov) * (1.0 - Math.Exp(-(tgt > Fov ? 7.0 : 2.5) * dt));
                 rig.ExtraFov = Fov;
-                return true;
             }
         }
     }

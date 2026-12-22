@@ -128,7 +128,8 @@ namespace SmuckoDome.Modes.Kart
             if (!(v is EntityBase e))
                 return false;
             Shake(rig as SmuckoDome.Game.Camera.CameraRig, e.DrawnPosition);
-            return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0, BaseSpeed, dt, OutOfControl(e));
+            return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0, BaseSpeed, dt, OutOfControl(e),
+                e == MyKart() && Gs.LastLocal is SmuckoDome.Core.Net.InputFrame f && f.Has(SmuckoDome.Core.Net.Buttons.LookBack));
         }
 
         /// <summary>Is this kart spinning or sliding, as far as this screen knows? (my own predicted kart at once; anyone's, watched or
