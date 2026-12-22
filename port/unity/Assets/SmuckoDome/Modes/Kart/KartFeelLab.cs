@@ -414,7 +414,7 @@ namespace SmuckoDome.Modes.Kart
         static double At(GdDict<string, object?> o, string k, int i)
             => o.TryGetValue(k, out var v) && v is List<object?> l && l.Count > i ? Convert.ToDouble(l[i]) : 0.0;
 
-        /// <summary>feel_lab.gd:309-333 passed: the arcade targets (DESIGN.md, Cul-de-sac Cup, Handling); "failed" lists the misses.</summary>
+        /// <summary>feel_lab.gd:309-333 passed: the arcade targets (DESIGN.md, the kart race, Handling); "failed" lists the misses.</summary>
         public static bool Passed(GdDict<string, object?> o)
         {
             var tiers = o.TryGetValue("tier_hit", out var tv) && tv is List<object?> tl ? tl : new List<object?>();

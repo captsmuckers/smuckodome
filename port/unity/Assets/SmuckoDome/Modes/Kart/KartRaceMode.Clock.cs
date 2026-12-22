@@ -7,7 +7,8 @@ namespace SmuckoDome.Modes.Kart
     /// <summary>
     /// The hazard clock on every screen (port-only, Mount Kaboom's rework). A track's timed hazards (Core KartHazards.cs)
     /// are pure functions of the race clock, so all a screen needs is that clock: the server tells its whole audience
-    /// (drivers, spectators, late joiners) five times a second (<see cref="KartClockMsg"/>; only on a track with hazards)
+    /// (drivers, spectators, late joiners) five times a second (<see cref="KartClockMsg"/>; once a second on a track without
+    /// hazards, once the start lights are green)
     /// and every peer runs it on smoothly in between. 0 before GO; after the race it runs on for the looks alone (nothing
     /// is hit then), so a results screen doesn't show an eruption frozen in the air.
     /// </summary>
@@ -35,13 +36,12 @@ namespace SmuckoDome.Modes.Kart
                 HazClock = R.RaceT;
             else
                 HazClock += dt;
-            if (!TimedTrack)
-                return;
+            Start.Set(ToGreen());
             _clockT -= dt;
             if (_clockT > 0.0 && was == HazClockRuns)
                 return;
-            _clockT = 0.2;
-            Game.Net.ToSome(pid => pid != 1, new KartClockMsg { T = (float)HazClock, Run = HazClockRuns }, Delivery.UnreliableOrdered, ClockStream);
+            _clockT = TimedTrack || !HazClockRuns ? 0.2 : 1.0;
+            Game.Net.ToSome(pid => pid != 1, ClockMsg(), Delivery.UnreliableOrdered, ClockStream);
         }
 
         /// <summary>Its own ordering stream: a late clock never drops another message.</summary>
@@ -53,7 +53,9 @@ namespace SmuckoDome.Modes.Kart
             Bump("clock");
             if (Game.IsServer)
                 return;
-            double want = m.Run ? m.T + Math.Min(0.15, (Game.Net is FishNetFacade f ? f.RoundTrip : 0.0) * 0.5) : 0.0;
+            double way = Math.Min(0.15, (Game.Net is FishNetFacade f ? f.RoundTrip : 0.0) * 0.5);
+            Start.Hear(m.Green - way);
+            double want = m.Run ? m.T + way : 0.0;
             if (!m.Run || !HazClockRuns || Math.Abs(want - HazClock) > ClockSnap)
                 HazClock = want;
             else
@@ -66,6 +68,9 @@ namespace SmuckoDome.Modes.Kart
         {
             if (!Game.IsServer && HazClockRuns)
                 HazClock += dt;
+            if (!Game.IsServer)
+                Start.Run(dt);
+            LightsFrame();
             View?.Frame(HazClock, dt);
         }
     }

@@ -33,14 +33,6 @@ namespace SmuckoDome.Modes.Kart
         public void Read(NetReader r) { Ev = r.String(); Pos = r.Vec3(); Size = r.Float(); Pitch = r.Float(); }
     }
 
-    public sealed class KartSnd2Msg : INetMessage
-    {
-        public string Ev = "";
-        public float Vol = 1f;
-        public void Write(NetWriter w) { w.String(Ev); w.Float(Vol); }
-        public void Read(NetReader r) { Ev = r.String(); Vol = r.Float(); }
-    }
-
     public sealed class KartSparksMsg : INetMessage
     {
         public Vec3 Pos;
@@ -73,14 +65,16 @@ namespace SmuckoDome.Modes.Kart
         }
     }
 
-    /// <summary>(port) the race clock, to everyone watching, for a track's timed hazards (KartRaceMode.Clock.cs).</summary>
+    /// <summary>(port) the race clock, to everyone watching: for a track's timed hazards (KartRaceMode.Clock.cs) and the start lights (.Lights.cs).</summary>
     public sealed class KartClockMsg : INetMessage
     {
         public float T;
         /// <summary>False before GO (the clock stands at 0).</summary>
         public bool Run;
-        public void Write(NetWriter w) { w.Float(T); w.Bool(Run); }
-        public void Read(NetReader r) { T = r.Float(); Run = r.Bool(); }
+        /// <summary>Seconds until the lights go green (0: they are).</summary>
+        public float Green;
+        public void Write(NetWriter w) { w.Float(T); w.Bool(Run); w.Float(Green); }
+        public void Read(NetReader r) { T = r.Float(); Run = r.Bool(); Green = r.Float(); }
     }
 
     /// <summary>kart_race.gd:913-928 standings (the board between cup races).</summary>

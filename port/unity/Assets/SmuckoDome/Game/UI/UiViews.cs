@@ -184,7 +184,7 @@ namespace SmuckoDome.Game.UI
             Root.style.position = Position.Absolute;
             Root.style.left = Root.style.right = Root.style.top = Root.style.bottom = 0;
             // prematch_hud.gd:169-170: an opaque base (the blurred vote picture and the shade go over it in Godot), so no
-            // world sign reads through the title bar (section 7 item #18: BACK ALLEY 500 behind the kart cup's title)
+            // world sign reads through the title bar (section 7 item #18: a kart track's name behind the cup's title)
             Root.style.backgroundColor = new Color(0.1f, 0.08f, 0.18f, 1f);
             S.Pad(Root, 24, 18);
             // title bar

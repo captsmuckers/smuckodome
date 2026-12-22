@@ -11,7 +11,7 @@ using Quat = System.Numerics.Quaternion;
 namespace SmuckoDome.Modes.Kart.Tracks
 {
     /// <summary>
-    /// P4-KART-12: scripts/modes/kart/alley.gd, BACK ALLEY 500 (the fenced alleys, the Kowalskis' garage and its doors,
+    /// P4-KART-12: scripts/modes/kart/alley.gd, GRIDLOCK (Godot's Back Alley 500) (the fenced alleys, the Kowalskis' garage and its doors,
     /// the Nguyens' pool, the garbage truck). The data and queries (pool, bot_hold, keep_away, the static truck obstacle)
     /// are Core's <see cref="AlleyTrack"/>; this view writes the door clock into it every tick.
     /// </summary>

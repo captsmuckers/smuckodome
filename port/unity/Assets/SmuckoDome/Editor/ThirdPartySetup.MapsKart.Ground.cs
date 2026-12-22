@@ -261,7 +261,7 @@ namespace SmuckoDome.Editor
         static void KartToUrp()
         {
             var lit = Shader.Find("Universal Render Pipeline/Lit");
-            foreach (var dir in new[] { "RtsScifi", "WillowHalloween", "FantasyTown" })
+            foreach (var dir in new[] { "RtsScifi", "WillowHalloween", "FantasyTown", "TarboTrafficLights" })
             {
                 if (!AssetDatabase.IsValidFolder(Root + "/" + dir))
                     continue;
@@ -308,6 +308,12 @@ namespace SmuckoDome.Editor
             }
         }
 
+        /// <summary>The start lights (TrackView.Start.cs draws its lamps over its lenses): Tarbo's three-lamp signal head, facing +Z.</summary>
+        static readonly Prop[] KartStart =
+        {
+            new Prop { Name = "kart/start/signal", Src = new[] { "TarboTrafficLights/Prefabs/Props/Road/TB_CITY_Prop_TrafficLight_B_Black.prefab" }, Yaw = 180f },
+        };
+
         [MenuItem("SmuckoDome/Make the Kart ground surfaces and scatter")]
         public static void KartGround()
         {
@@ -321,6 +327,7 @@ namespace SmuckoDome.Editor
             MakeProps(KartVolcano);
             MakeProps(KartFx);
             KartToUrp();
+            MakeProps(KartStart);
             MakeProps(KartInferno);
             MakeProps(KartHaunted);
             MakeProps(KartManor);

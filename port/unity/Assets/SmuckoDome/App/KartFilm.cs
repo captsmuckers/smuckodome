@@ -25,6 +25,7 @@ namespace SmuckoDome.App
     ///                                         in step with them, DIR/sound.wav (run without --mute; no sound device needed)
     /// clip DIR T0 T1 x,y,z,tx,ty,tz [x,y,z,tx,ty,tz] [fov]    the same from there, or moving from the first to the second
     /// hud on|off                              the screen's text from here on (off at first)
+    /// (a T below 0 is on the grid, before the lights go green: -2 the red comes on, -1 the yellow; it starts at -3.5)
     /// </code>
     /// </summary>
     public sealed class KartFilm : MonoBehaviour
@@ -123,8 +124,8 @@ namespace SmuckoDome.App
                 return;
             }
             var it = _items[_i];
-            double now = m != null ? m.HazClock : 0.0;
-            bool racing = m != null && m.HazClockRuns;
+            double now = Clock(m);
+            bool racing = m?.Start.ToGreen != null;
             // up to 1.2 s before the next picture: run on undrawn, a second of game a frame; then at the pace of a film
             double left = it.T - now;
             bool rush = !racing || left > 1.7;
@@ -140,6 +141,9 @@ namespace SmuckoDome.App
             _busy = true;
             StartCoroutine(Take(it));
         }
+
+        /// <summary>The race time, from -3.5 on the grid.</summary>
+        static double Clock(KartRaceMode? m) => m == null ? 0.0 : m.HazClockRuns ? m.HazClock : -(m.Start.ToGreen ?? KartRaceMode.GridSecs);
 
         // the clip's sound: Unity's mix for exactly each picture's 1/30 s
         List<float>? _wav;
@@ -194,17 +198,17 @@ namespace SmuckoDome.App
             File.WriteAllBytes(path, clip ? ImageConversion.EncodeToJPG(tex, 93) : ImageConversion.EncodeToPNG(tex));
             Destroy(tex);
             if (clip)
-                Sound(_s.Mode is KartRaceMode q && q.HazClock < it.T1 ? null : Path.Combine(it.Path, "sound.wav"));
+                Sound(_s.Mode is KartRaceMode q && Clock(q) < it.T1 ? null : Path.Combine(it.Path, "sound.wav"));
             _frame = clip ? _frame + 1 : 0;
             _pinned = null;
             Time.captureDeltaTime = 1f / 30f;
             var m = _s.Mode as KartRaceMode;
             if (!clip)
             {
-                Debug.Log("KartFilm: " + it.Path + " at " + (m != null ? m.HazClock.ToString("0.00", CultureInfo.InvariantCulture) : "-"));
+                Debug.Log("KartFilm: " + it.Path + " at " + (m != null ? Clock(m).ToString("0.00", CultureInfo.InvariantCulture) : "-"));
                 _i++;
             }
-            else if (m == null || m.HazClock >= it.T1)
+            else if (m == null || Clock(m) >= it.T1)
             {
                 Debug.Log("KartFilm: " + it.Path + ", " + _frame + " frames");
                 _frame = 0;
@@ -212,7 +216,7 @@ namespace SmuckoDome.App
             }
             else
             {
-                it.T = m.HazClock + 1.0 / 30.0 - 0.002;
+                it.T = Clock(m) + 1.0 / 30.0 - 0.002;
                 _s.Tick();
                 _s.Tick();
             }

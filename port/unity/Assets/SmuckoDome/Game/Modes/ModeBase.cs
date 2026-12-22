@@ -133,6 +133,8 @@ namespace SmuckoDome.Game.Modes
         /// <summary>The mode draws its own top bar (pb_ui.gd _hide_defaults): the shared HUD (Game.UI.ModeHudView) leaves out
         /// the title, clock, lines and bars.</summary>
         public virtual bool OwnTopBar => false;
+        /// <summary>The mode shows its own start (Kart's start lights): no GO! text when the pre-match lets go.</summary>
+        public virtual bool StartsItself => false;
         static readonly SmuckoDome.Game.UI.ModeHudPanel[] NoPanels = new SmuckoDome.Game.UI.ModeHudPanel[0];
         /// <summary>The mode's own HUD panels (client side; Game.UI.ModePanels in UiRoot mounts them while this mode is
         /// active and unmounts them on a mode change). Called once per mount.</summary>

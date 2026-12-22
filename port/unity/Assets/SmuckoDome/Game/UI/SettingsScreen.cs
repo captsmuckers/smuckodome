@@ -810,7 +810,7 @@ namespace SmuckoDome.Game.UI
             ["menu"] = "Main menu", ["lobby"] = "The yard", ["casino"] = "SMUCKO'S (the casino)", ["party"] = "Party games", ["racing"] = "Racing games",
             ["tense"] = "Big battles", ["sporty"] = "Sports", ["sneaky"] = "Sneaky games", ["results"] = "Results", ["moving"] = "Moving Day",
             ["elevator"] = "Elevator of Doom", ["fire"] = "Fire Wars", ["bridge"] = "Duct Tape Bridge", ["hottub"] = "Hot Tub Rally", ["tug"] = "Tug of War",
-            ["siege"] = "Neighbor Siege", ["kart"] = "Cul-de-sac Cup", ["paintball"] = "Backyard Paintball", ["lunch"] = "Lunch Wars", ["ltw"] = "Tower Wars",
+            ["siege"] = "Neighbor Siege", ["kart"] = "Smuckodome Grand Prix", ["paintball"] = "Backyard Paintball", ["lunch"] = "Lunch Wars", ["ltw"] = "Tower Wars",
             ["tltw"] = "Tower Wars (teams)", ["derby"] = "Cart Derby", ["bombs"] = "Bomb Squad", ["lab"] = "The lab",
         };
 

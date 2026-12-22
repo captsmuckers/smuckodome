@@ -167,13 +167,13 @@ namespace SmuckoDome.Tests.PlayMode
         public void TallyAndNiceNames()
         {
             var (_, m, _) = Make();
-            Assert.AreEqual("Cul-de-sac Cup", m.NiceName("kart"), "GODOT-BUG? as the code does (its comment says Cul-de-Sac)");
+            Assert.AreEqual("Smuckodome Grand Prix", m.NiceName("kart"));
             Assert.AreEqual("Elevator of Doom", m.NiceName("elevator"));
             Assert.AreEqual("Duct Tape Bridge", m.NiceName("bridge"));
             Assert.AreEqual("Random", m.NiceName("random"));
             Assert.AreEqual("Random Teams", m.NiceName("random:Teams"));
             var by = By(("kart", new[] { "A", "B" }), ("elevator", new[] { "C", "D", "E" }), ("tug", new[] { "F" }), ("bridge", new[] { "G" }));
-            Assert.AreEqual("Elevator of Doom 3 · Cul-de-sac Cup 2 · Duct Tape Bridge 1 · +1 more", m.TallyText(by));
+            Assert.AreEqual("Elevator of Doom 3 · Smuckodome Grand Prix 2 · Duct Tape Bridge 1 · +1 more", m.TallyText(by));
             var (names, more) = VoteMenuModel.ChipNames(new List<string> { "Alexandrina", "B", "C", "D", "E", "F" });
             CollectionAssert.AreEqual(new[] { "Alexandri", "B", "C", "D" }, names);
             Assert.AreEqual("+2", more);

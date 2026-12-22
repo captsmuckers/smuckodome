@@ -30,6 +30,8 @@ namespace SmuckoDome.Editor
         {
             ("Cartoon City FREE - Low Poly City 3D Models Pack.unitypackage", @"^Assets/ithappy/Cartoon_City_Free/(Prefabs|Meshes|Materials|Textures)/", "Assets/ithappy/Cartoon_City_Free/", "CartoonCity"),
             ("ANIMA PROXIMA - Low Poly Racing Track Starter Pack.unitypackage", @"^Assets/ANIMA_PROXIMA/Racing_Pack/EnvironmentDemo/(Prefabs/(Environment|Props|Roads)/|Materials/|Meshes/|Textures/)", "Assets/ANIMA_PROXIMA/Racing_Pack/EnvironmentDemo/", "AnimaRacing"),
+            // the start lights (2026-12-21): Tarbo's black signal heads
+            ("City Traffic Lights Pack FREE - Low Poly 3D Art.unitypackage", @"^Assets/Tarbo-CITY-TrafficLights/(Materials/Tarbo|Textures/|Meshes/[^/]*_(4|A|B|C|HSet|VSet)_Black|Prefabs/.*_(4|A|B|C|HSet|VSet)_Black)", "Assets/Tarbo-CITY-TrafficLights/", "TarboTrafficLights"),
             ("RPG Tiny Fantasy Forest PBR.unitypackage", @"^Assets/RPG Tiny Fantasy Forest PBR/(Prefab|Mesh|Material|Texture|Shader)/", "Assets/RPG Tiny Fantasy Forest PBR/", "TinyForest"),
             ("Idyllic Fantasy Nature.unitypackage", @"^Assets/Idyllic Fantasy Nature/(Prefabs/[^/]+$|Models/|Materials/|Textures/|Shader/)", "Assets/Idyllic Fantasy Nature/", "IdyllicNature"),
             // ground pass (2026-12-20): Mount Kaboom's lava and rock (only the files used: no demo scenes, terrain samples,

@@ -473,7 +473,7 @@ namespace SmuckoDome.Modes.Kart
 
         double _oT = -1.0, _oWait;
 
-        /// <summary>(port) kart_offtrack: the host races up Maple Court's start straight on autopilot, then (40 m up, in the
+        /// <summary>(port) kart_offtrack: the host races up the speedway's start straight on autopilot, then (40 m up, in the
         /// first checkpoint's stretch) turns hard right and drives straight across the infield. It must be rescued within
         /// a few seconds, back on the road at or behind where it left it; the CPUs racing round are never rescued.</summary>
         void LabOffTrack(double dt)

@@ -226,7 +226,7 @@ namespace SmuckoDome.Game.UI
                     var parts = new List<string>();
                     foreach (var p in lw.Split('-'))
                         // (Godot: `a if p.length() > 0 and parts.is_empty() or p.length() > 3 else p`: and binds first)
-                        // GODOT-BUG? "CUL-DE-SAC CUP" -> "Cul-de-sac Cup" ("sac" is 3 letters); hud.gd's comment says "Cul-de-Sac".
+                        // GODOT-BUG? Godot's "CUL-DE-SAC CUP" -> "Cul-de-sac Cup" ("sac" is 3 letters); hud.gd's comment says "Cul-de-Sac".
                         parts.Add((p.Length > 0 && parts.Count == 0) || p.Length > 3 ? p.Substring(0, 1).ToUpperInvariant() + p.Substring(1) : p);
                     words.Add(string.Join("-", parts));
                 }

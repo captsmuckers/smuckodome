@@ -288,6 +288,7 @@ and made into pieces by `ThirdPartySetup.KartGround` (ThirdPartySetup.MapsKart.G
 | Free Demo of Low Poly Space Alien Worlds (Draftpunk Studios) | `SpaceAlienWorlds/` | Space Forest prefabs, models, texture | Star Station: rocks, crystals, plants, trees, mountains, the planet, the antenna |
 | RTS Sci-Fi Game Assets v1 (Dmitrii Kutsenko) | `RtsScifi/` | Structures and Turrets (prefabs, FBX, textures; Standard -> URP Lit; no sounds) | Star Station's structures and turret |
 | Star Sparrow Modular Spaceship (Ebal Studios) | `StarSparrow/` | Materials, Meshes, the example and module prefabs, its URP colorize shader graph, Textures (no Legacy folder) | ships parked by the hangar and flying circuits overhead |
+| City Traffic Lights Pack FREE (Tarbo Studios) | `TarboTrafficLights/` | the black signal heads (meshes, prefabs, texture, its material: Standard -> URP Lit) | `kart/start/signal`: the start lights on every track's gate (TrackView.Start.cs lays its own glowing lenses over them; without it, plain black heads) |
 | Hovl Magic, Cartoon FX (already in) | `HovlMagic/` | the smoke and sparks loops (recoloured, looping) | `kart/fx/crater_smoke`, `steam`, `mist`, `embers` |
 
 Fetched for this pass but not used (available for later): Terrain Asset Pack Terrain Sample (realistic, not look C),
