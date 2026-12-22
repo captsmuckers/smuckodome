@@ -14,7 +14,7 @@ namespace SmuckoDome.Modes.Kart.Items
     /// The weapons on one kart, as everyone sees them. The front one stands ready at the driver's right (a gun muzzle up, so its whole
     /// shape shows from behind; it drops level to fire), as many as it has rounds; the second lies across the back (a gun) or
     /// stands at the left. The big revolver cylinder on the back deck spins while a new one is rolling and pops it out. A riot shield up covers the back, a
-    /// strapped-on rocket burns along the left side. My own kart's dash has their pictures (<see cref="Picture"/>).
+    /// strapped-on rocket burns along the left side.
     /// </summary>
     public sealed partial class KartArmsView
     {
@@ -529,22 +529,6 @@ namespace SmuckoDome.Modes.Kart.Items
                 t.localScale = new Vector3(w, k, w);
                 KartKit.Tint(_flame[i], i < 2 ? (inner ? new Color(0.8f, 1.1f, 1.5f) : new Color(0.06f, 0.3f, 1.5f)) : (inner ? new Color(1.1f, 0.75f, 0.18f) : new Color(1.35f, 0.3f, 0.03f)));
             }
-        }
-
-        // ------------------------------------------------------------------ the dash
-
-        /// <summary>A flat, bright picture of item id (or a kind still rolling) under parent, h high: the dash's.</summary>
-        public static GameObject Picture(Transform parent, string id, float h)
-        {
-            var g = new GameObject("picture " + id);
-            g.transform.SetParent(parent, false);
-            var row = KartWeaponArt.Rows[id];
-            var w = KartWeaponArt.Make(g.transform, id, h * (row.Gun ? 1.75f : 0.95f));
-            w.transform.localRotation = row.Gun ? Quaternion.LookRotation(new Vector3(-1f, 0.22f, 0f), Vector3.up) : Quaternion.identity;
-            g.transform.localScale = new Vector3(1f, 1f, 0.06f);   // (pressed flat onto the screen)
-            foreach (var r in g.GetComponentsInChildren<Renderer>())
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            return g;
         }
     }
 }

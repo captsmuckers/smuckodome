@@ -550,20 +550,12 @@ namespace SmuckoDome.Modes.Kart
 
         // ------------------------------------------------------------------ HUD, prompt, results (Core KartResults)
 
-        /// <summary>kart_race.gd:2427-2434 hud.</summary>
-        public override HudData Hud()
-        {
-            if (Race == null)
-                return new HudData { Title = Title, Timer = TimeLeft };
-            Race.TimeLeft = TimeLeft;
-            if (Race.State == "intro" || Race.State == "grid")
-                return new HudData { Title = "", Timer = -1.0 };   // (nothing over the start lights; the title and the clock come with the green)
-            var h = Race.Hud();
-            return new HudData { Title = h.Title, Timer = h.Timer };   // (its GET READY: the start lights say it)
-        }
+        /// <summary>kart_race.gd:2427-2434 hud: nothing at the top, no title and no clock (the owner); what there is to know is in the corner
+        /// (KartRaceMode.Hud.cs).</summary>
+        public override HudData Hud() => new HudData { Title = "", Timer = -1.0 };
 
-        /// <summary>kart_race.gd:2466-2494 drive_prompt_for (your own chip row: place, lap, item, drift).</summary>
-        public override string PromptFor(IPlayer p) => KartRace.DrivePromptFor(Me);
+        /// <summary>The line at the bottom: the buttons, on the grid of a player's first races.</summary>
+        public override string PromptFor(IPlayer p) => Hints();
 
         /// <summary>kart_race.gd:2500-2513 records_stats.</summary>
         public override GdDict<string, RecordStat> RecordsStats()
