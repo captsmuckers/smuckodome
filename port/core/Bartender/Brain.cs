@@ -342,6 +342,9 @@ namespace SmuckoDome.Core.Bartender
                 say = PickScripted(set, own, checks.ForMood(mood, action, text, _p.Moods).Facts);
                 fallback = "broken repair";
             }
+            // (a scripted line names no drink: with two in the order, she still says both)
+            if (fallback != "" && drink >= 0 && checks.Also >= 0)
+                say = LineText.FixDrink(say, drink, checks.Also);
             if (say == "")
                 say = "Mm.";
             if (checks.Facts.Snapping)

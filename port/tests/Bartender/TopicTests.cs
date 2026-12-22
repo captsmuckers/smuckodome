@@ -278,6 +278,16 @@ namespace SmuckoDome.Core.Tests.Bartender
         }
 
         [Test]
+        public void AScriptedLineForTwoStillNamesBoth()
+        {
+            var (b, llm) = Make(action: "pour");
+            llm.LastLine = Line("Suds and Hot Sauce Shot.");
+            var r = Say(b, "Give me a beer and a shot.");
+            Assert.AreNotEqual("", r.Fallback);
+            StringAssert.StartsWith("Suds and Hot Sauce Shot. ", r.Say);
+        }
+
+        [Test]
         public void TheLastTryGetsTheMissingOneAdded()
         {
             var (b, llm) = Make(action: "pour");
