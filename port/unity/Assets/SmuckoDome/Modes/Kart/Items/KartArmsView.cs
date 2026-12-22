@@ -320,7 +320,7 @@ namespace SmuckoDome.Modes.Kart.Items
                     l = g.GetComponent<Renderer>();
                 }
                 l.enabled = lit && Mathf.Repeat(_v.Clock, 0.7f) < 0.4f;
-                KartKit.Tint(l, new Color(2.6f, 0.12f, 0.06f));
+                KartKit.Tint(l, new Color(1.7f, 0.05f, 0.03f));
             }
             Lamp(ref _wait0, _ready, s.Has(KartArmsState.Waits0));
             Lamp(ref _wait1, _stow, s.Has(KartArmsState.Waits1));
