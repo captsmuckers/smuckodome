@@ -297,7 +297,7 @@ namespace SmuckoDome.App.Lobby
             {
                 // (three thrown: up to the board to pull them, and back)
                 if (_pause > 0 && Gm.Over && _pause < Pull - 0.45)
-                    return (FloorAt(wall - 0.72f, z - 0.05f), east);
+                    return (FloorAt(wall - 0.70f, z - 0.44f), Vec3.Normalize(new Vec3(0.7f, 0, 0.44f)));   // (from the side: the board and the scores stay in sight)
                 return (FloorAt(wall - 0.09f - Oche - 0.22f, z - 0.13f), east);
             }
             return (FloorAt(wall - 3.05f, z + 1.15f), Vec3.Normalize(new Vec3(2.2f, 0, -1.1f)));

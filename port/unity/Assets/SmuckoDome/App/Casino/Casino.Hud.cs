@@ -216,8 +216,16 @@ namespace SmuckoDome.App.Lobby
             HudChips = Me.Chips;
             SetEnv(inside);
             LoungeEnv(inside, dt);
+            // (through the doorway in half a second, not at a step)
+            InLoungeEar = Mathf.MoveTowards(InLoungeEar, InLounge ? 1f : 0f, (float)dt / 0.5f);
+            if (inside)
+                SmuckoDome.Game.Audio.AudioSystem.KeepWalls(_through ??= p => CasinoRoom.SoundThrough(p, InLoungeEar));
             VisionTick(inside, dt);
         }
+
+        Func<Vec3, float>? _through;
+        /// <summary>How far into THE LOUNGE my ears are (0 outside, 1 in).</summary>
+        public float InLoungeEar { get; private set; }
 
         /// <summary>The viewer (me, or whom my camera watches) is in THE LOUNGE (this client; set every frame by HudTick).</summary>
         public bool InLounge { get; private set; }
