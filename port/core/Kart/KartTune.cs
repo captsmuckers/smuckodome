@@ -85,7 +85,9 @@ namespace SmuckoDome.Core.Kart
         public double BumpMax = 4.5, BumpK = 0.68;
 
         // ---- the camera (metres, degrees)
-        public double CamDist = 5.4, CamPitch = -11.0, CamBoostBack = 1.0, FovTop = 13.0, FovBoost = 11.0, Shake = 0.012;
+        /// <summary>How far behind (it trails another metre at the top speed by itself), how far it looks down, how much lower than usual;
+        /// further back in a boost; how much wider the view gets at the top speed and in a boost; the tremble.</summary>
+        public double CamDist = 4.6, CamPitch = -9.5, CamDown = 0.35, CamBoostBack = 0.9, FovTop = 11.0, FovBoost = 10.0, Shake = 0.012;
 
         /// <summary>The hop's time off the ground.</summary>
         public double HopT => 2.0 * HopV / (Gravity * KartHandling.G);
@@ -98,7 +100,7 @@ namespace SmuckoDome.Core.Kart
         public static readonly KartTune Quick = new KartTune
         {
             Name = "QUICK", Top = 16.9, Accel = 1.45, TurnTop = 1.8, Grip = 11.0, DriftMid = 1.15, DriftTight = 2.4, SlipWide = 30.0, SlipMid = 36.0, SlipTight = 42.0,
-            Gravity = 1.75, HopV = 3.0, JumpV = 5.9, StackPow = 0.04, StackMax = 1.5, FovTop = 11.0, FovBoost = 10.0, CamDist = 5.7,
+            Gravity = 1.75, HopV = 3.0, JumpV = 5.9, StackPow = 0.04, StackMax = 1.5, FovTop = 9.0, FovBoost = 9.0, CamDist = 5.0,
         };
 
         /// <summary>The one everyone gets.</summary>
@@ -109,7 +111,7 @@ namespace SmuckoDome.Core.Kart
         {
             Name = "WILD", Top = 20.5, Accel = 1.6, BoostAccel = 55.0, BoostKick = 2.6, TurnTop = 1.95, Grip = 7.5, DriftMid = 1.3, DriftTight = 2.95, SlipWide = 38.0, SlipMid = 46.0,
             SlipTight = 55.0, Tier = new[] { 0.5, 1.05, 1.75 }, Gravity = 2.4, HopV = 4.2, AirTurn = 2.6, AirSteer = 0.9, JumpV = 8.0, StackPow = 0.07, StackMax = 1.65, StackCap = 3.0,
-            FovTop = 15.0, FovBoost = 13.0, CamDist = 5.2, Shake = 0.016,
+            FovTop = 13.0, FovBoost = 12.0, CamDist = 4.5, Shake = 0.016,
         };
 
         public static readonly KartTune[] Sets = { Quick, Fast, Wild };

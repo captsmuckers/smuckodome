@@ -64,7 +64,7 @@ namespace SmuckoDome.Core.Kart
     public partial class KartRace
     {
         public const int TrapMax = 40, LooseMax = 12;
-        public const double RocketV = 34.0, RocketY = 0.6, BottleT = 0.6, BottleH = 2.6;
+        public const double RocketV = 46.5, RocketY = 0.6, BottleT = 0.6, BottleH = 2.6;
         public const double BlastR = 3.0, LooseLife = 6.0, LooseLock = 1.5;
         /// <summary>A blast's fire runs on after this long: a row of puddles or mines goes up one after the other.</summary>
         public const double ChainT = 0.14;
@@ -341,7 +341,7 @@ namespace SmuckoDome.Core.Kart
             // CRUDE BEHAVIOR's puddle: three karts' worth, or a fire
             yield return new KartThingDef
             {
-                Kind = "oil", R = 2.1, Life = 20.0, OwnerSafe = 1.0,
+                Kind = "oil", High = 0.6, R = 2.1, Life = 20.0, OwnerSafe = 1.0,
                 Touch = (g, t, o) =>
                 {
                     if (!g.Slip(o, 1.2))
@@ -365,7 +365,7 @@ namespace SmuckoDome.Core.Kart
             // WATCH YOUR STEP's mine
             yield return new KartThingDef
             {
-                Kind = "mine", R = 1.7, Life = 25.0, OwnerSafe = 1.5, Arm = 0.8, Shootable = true, Stops = true,
+                Kind = "mine", High = 0.66, R = 1.7, Life = 25.0, OwnerSafe = 1.5, Arm = 0.8, Shootable = true, Stops = true,
                 Touch = (g, t, o) => g.Bang(t, 2.5, 1.1, "mines"),
                 Blasted = (g, t) =>
                 {

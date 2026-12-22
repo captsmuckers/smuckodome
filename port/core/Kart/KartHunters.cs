@@ -14,10 +14,10 @@ namespace SmuckoDome.Core.Kart
     /// </summary>
     public partial class KartRace
     {
-        public const double MissileV = 23.0, MissileTurn = 110.0, MissileHome = 12.0, MissileCommit = 5.5, MissileLast = 65.0, MissileArm = 1.5, MissileLife = 8.0, MissileY = 1.25;
+        public const double MissileV = 30.0, MissileTurn = 150.0, MissileHome = 12.0, MissileCommit = 7.0, MissileLast = 80.0, MissileArm = 1.5, MissileLife = 8.0, MissileY = 1.25;
         public const double ShipFlyIn = 3.0, ShipGap = 1.6, ShipWarn = 1.2, ShipR = 2.2, ShipWaits = 6.0, ShipCooldown = 25.0, ShipFrom = 20.0, ShipLastM = 60.0, ShipUp = 10.0;
         public const int ShipBombs = 3, SmokeMax = 6;
-        public const double SafeWarn = 1.3, SafeR = 1.8, SafeLife = 8.0, SafeReach = 60.0, SafeOpenR = 5.0;
+        public const double SafeWarn = 1.3, SafeR = 1.8, SafeLife = 8.0, SafeReach = 80.0, SafeOpenR = 5.0;
         public const double StickyFuse = 6.0, StickyReach = 25.0, StickyLock = 0.7;
         public const double RevolverRange = 22.0, RevolverCone = 5.0;
         public const double FlameRange = 7.0, FlameCone = 16.0, FlameWarm = 0.25, FlameDrop = 0.4;
@@ -289,7 +289,7 @@ namespace SmuckoDome.Core.Kart
             double d = to.LengthGd();
             bool see = o != null && Math.Abs(KartPos(o).Y - t.Pos.Y) < 4f && H.Ray(t.Pos, KartPos(o) + Vector3.UnitY * 0.5f) >= 1.0;
             // (off the main road, on a shortcut: straight at it as soon as it's in the open)
-            bool home = see && (d < MissileHome || (d < 30.0 && T.RoadDist(new Vector2(KartPos(o!).X, KartPos(o!).Z)).D > T.W * 0.5 + 1.0));
+            bool home = see && (d < MissileHome || (d < 40.0 && T.RoadDist(new Vector2(KartPos(o!).X, KartPos(o!).Z)).D > T.W * 0.5 + 1.0));
             if (home)
             {
                 aim = to;
@@ -298,7 +298,7 @@ namespace SmuckoDome.Core.Kart
                     t.Wait = t.Age;   // (when it started)
                 y = KartPos(o!).Y + 0.35;
                 if (t.Age < MissileArm)
-                    speed = Math.Min(speed, d < 6.0 ? Flat(o!.Kart!.Velocity).LengthGd() : MissileV);   // (it hangs there: time to do something)
+                    speed = Math.Min(speed, d < 8.0 ? Flat(o!.Kart!.Velocity).LengthGd() : MissileV);   // (it hangs there: time to do something)
                 else if (dir.Dot(to) < 0.0 && d > 2.0)
                 {
                     Lose(t);   // (it swerved: past it, and gone)
@@ -372,7 +372,7 @@ namespace SmuckoDome.Core.Kart
             var v = (want - t.Pos) * 2.2f;
             if (o != null && !leaving)
                 v += Flat(o.Kart!.Velocity);
-            double most = t.Age < ShipFlyIn ? 46.0 : 34.0;
+            double most = t.Age < ShipFlyIn ? 63.0 : 47.0;
             if (v.Length() > most)
                 v = Vector3.Normalize(v) * (float)most;
             t.Vel = Vector3.Lerp(t.Vel, v, (float)Math.Min(1.0, dt * 5.0));

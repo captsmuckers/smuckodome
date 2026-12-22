@@ -123,7 +123,7 @@ namespace SmuckoDome.Game.Camera
                 }
                 if (rig.LookIdle > 0.9)
                     rig.Yaw = (float)(rig.Yaw + Math.Clamp(AngleDiff(rig.Yaw, want) * (1.0 - Math.Exp(-pull * dt)), -most * dt, most * dt));
-                double k = Math.Clamp(spd / feel.Top, 0.0, 1.25);
+                double k = Math.Clamp(spd / feel.Top, 0.0, 1.0);   // (past the top speed only a boost widens it: not the kick out of a wreck)
                 double tgt = k * k * feel.FovTop + (boosting && !lost ? feel.FovBoost : 0.0);
                 if (lost)
                     tgt = Math.Min(tgt, Fov);
