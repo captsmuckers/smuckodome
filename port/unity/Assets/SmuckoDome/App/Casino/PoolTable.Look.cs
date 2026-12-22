@@ -767,7 +767,7 @@ namespace SmuckoDome.App.Lobby
             _rolling.volume = Mathf.Lerp(_rolling.volume, want, 0.2f);
         }
 
-        readonly PlayPose?[] _pose = new PlayPose?[2];
+        bool _down;
 
         /// <summary>The shooter's body over the cue: the bridge on the cloth, the other hand at the butt.</summary>
         void Pose()
@@ -775,7 +775,11 @@ namespace SmuckoDome.App.Lobby
             var p = Casino.PlayerOf((int)V.Pid[CShooter]) as PlayerBody;
             if (p == null || p.Rig == null)
                 return;
-            PlayPose.On(p).Cue(CueTip, CueButt, Bridge, _sinceStrike < 0.75f);
+            // (on the way round the table I walk: the hands take the cue once I'm there)
+            if (!_playing && _sinceStrike >= 0.75f)
+                _down = Vec3.Distance(Flat0(p.Position), Flat0(Stance(C.Sim.X[0], C.Sim.Y[0], _ax, _ay).Foot)) < (_down ? 0.6f : 0.35f);
+            if (_down)
+                PlayPose.On(p).Cue(CueTip, CueButt, Bridge, _sinceStrike < 0.75f);
         }
 
         public override void Teardown()

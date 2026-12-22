@@ -569,7 +569,10 @@ namespace SmuckoDome.App.Lobby
                 float up = _playing ? MathF.Max(e, 0.42f) : e;   // (the head comes up to watch it run)
                 at = cue - d * (0.68f - 0.14f * up) + Vec3.UnitY * (0.32f + 1.2f * up);
                 to = cue + d * (0.10f + 0.36f * up) - Vec3.UnitY * 0.02f;
-                arms = !_playing && e < 0.35f && _arrived && Vec3.Dot(Stance(C.Sim.X[0], C.Sim.Y[0], _ax, _ay).Facing, d) > 0.97f;   // (down on the shot: my own arms are in the picture; not leaning in from the side, my sleeve would hang across it)
+                // down on the shot my own arms are in the picture; not when I lean in from the side or the ball is so near the rail that my eyes
+                // are over my own back: then my sleeves would hang across it
+                var st = Stance(C.Sim.X[0], C.Sim.Y[0], _ax, _ay);
+                arms = !_playing && e < 0.35f && _arrived && Vec3.Dot(st.Facing, d) > 0.97f && Vec3.Dot(Flat0(cue) - Flat0(st.Foot), d) > 0.85f;
             }
             float dt = Time.deltaTime, k = _camOn ? 1f - MathF.Exp(-(MyShot && !_placing && _settle > 0.7f ? 28f : 5.5f) * dt) : 1f;
             _settle = Vec3.Distance(_camAt, at) < 0.05f ? _settle + dt : MyShot && !_placing ? _settle : 0f;
