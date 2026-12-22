@@ -30,6 +30,10 @@ namespace SmuckoDome.Game.Entities
             Stow,
             /// <summary>The bottle's mouth is over the glass (from this moment, to the next of the same kind).</summary>
             Pour,
+            /// <summary>The shelf under the bar, in front of her.</summary>
+            Under,
+            /// <summary>Held up before her, over the bar.</summary>
+            Front,
         }
 
         /// <summary>One moment: clip seconds, the hand, what it does there; Open: it lets go here.</summary>
@@ -85,8 +89,8 @@ namespace SmuckoDome.Game.Entities
                     new TakeKey(3.5f, Lh, Touch.Free), new TakeKey(4.8f, Lh, Touch.Free),
                     new TakeKey(9.45f, Lh, Touch.Take), new TakeKey(9.7f, Lh, Touch.Stand),
                     new TakeKey(10.05f, Lh, Touch.Mark), new TakeKey(10.35f, Lh, Touch.Mark, true),
-                    new TakeKey(3.4f, Rh, Touch.Free), new TakeKey(4.7f, Rh, Touch.Free), new TakeKey(5.7f, Rh, Touch.Pour), new TakeKey(8.0f, Rh, Touch.Pour),
-                    new TakeKey(9.55f, Rh, Touch.Stand), new TakeKey(9.85f, Rh, Touch.Stand), new TakeKey(10.7f, Rh, Touch.Free),   // (she keeps hold of it: it goes under the counter after)
+                    new TakeKey(3.4f, Rh, Touch.Front), new TakeKey(4.65f, Rh, Touch.Front), new TakeKey(5.7f, Rh, Touch.Pour), new TakeKey(8.0f, Rh, Touch.Pour),
+                    new TakeKey(9.55f, Rh, Touch.Stand), new TakeKey(9.85f, Rh, Touch.Stand), new TakeKey(10.6f, Rh, Touch.Front), new TakeKey(11.75f, Rh, Touch.Front),   // (she keeps hold of it: it goes under the counter after)
                 },
             },
             // the same with a shaker: the glass down, a shake over her shoulder with both hands, opened, poured
@@ -99,19 +103,19 @@ namespace SmuckoDome.Game.Entities
                     new TakeKey(3.25f, Lh, Touch.Free), new TakeKey(4.8f, Lh, Touch.Free),
                     new TakeKey(9.45f, Lh, Touch.Take), new TakeKey(9.7f, Lh, Touch.Stand),
                     new TakeKey(10.05f, Lh, Touch.Mark), new TakeKey(10.35f, Lh, Touch.Mark, true),
-                    new TakeKey(3.4f, Rh, Touch.Free), new TakeKey(4.7f, Rh, Touch.Free), new TakeKey(5.7f, Rh, Touch.Pour), new TakeKey(8.0f, Rh, Touch.Pour),
-                    new TakeKey(9.55f, Rh, Touch.Stand), new TakeKey(9.85f, Rh, Touch.Stand), new TakeKey(10.7f, Rh, Touch.Free),
+                    new TakeKey(3.4f, Rh, Touch.Front), new TakeKey(4.65f, Rh, Touch.Front), new TakeKey(5.7f, Rh, Touch.Pour), new TakeKey(8.0f, Rh, Touch.Pour),
+                    new TakeKey(9.55f, Rh, Touch.Stand), new TakeKey(9.85f, Rh, Touch.Stand), new TakeKey(10.6f, Rh, Touch.Front), new TakeKey(11.75f, Rh, Touch.Front),
                 },
             },
             // a beer: a glass from over the taps in her left hand, the handle pulled with her right, the glass filling under it
             ["pull"] = new TakeSpec
             {
-                Clip = "Serve_Pour_Beer_02", From = 1.0f, To = 7.4f,
+                Clip = "Serve_Pour_Beer_02", From = 1.75f, To = 7.4f,
                 Keys = new[]
                 {
-                    new TakeKey(1.6f, Lh, Touch.Free), new TakeKey(2.3f, Lh, Touch.Free, false, 0.16f), new TakeKey(3.3f, Lh, Touch.Free, false, 0.05f),
+                    new TakeKey(2.3f, Lh, Touch.Under), new TakeKey(2.45f, Lh, Touch.Under), new TakeKey(3.3f, Lh, Touch.Free, false, 0.05f),
                     new TakeKey(6.6f, Lh, Touch.Free, false, 0.05f), new TakeKey(7.3f, Lh, Touch.Free),
-                    new TakeKey(2.6f, Rh, Touch.Free), new TakeKey(3.3f, Rh, Touch.Free, false, 0.14f), new TakeKey(6.5f, Rh, Touch.Free, false, 0.14f), new TakeKey(7.2f, Rh, Touch.Free),
+                    new TakeKey(2.6f, Rh, Touch.Free), new TakeKey(7.2f, Rh, Touch.Free),
                 },
             },
             // a drink she brings in her left hand, put down in front of him
@@ -305,6 +309,7 @@ namespace SmuckoDome.Game.Entities
                 }
             }
             SampleHeld();
+            SampleTurns();   // (Lilith.Walk.cs)
             _anim.applyRootMotion = root;
             _anim.cullingMode = cull;
             _anim.Rebind();
@@ -350,6 +355,10 @@ namespace SmuckoDome.Game.Entities
             if (k == null)
                 return;
             _take = null;
+            _tilt = 0f;
+            StopFlow();
+            LetTapGo();
+            DropCork();
             (_tailR, _tailL, _tailAge) = (_nowR, _nowL, 0f);
         }
 
@@ -389,7 +398,7 @@ namespace SmuckoDome.Game.Entities
                     for (int j = i - 1; j >= 0; j--)   // (it stands where it was first put, till it's moved)
                         if (h.Keys[j].Do == Touch.Stand || h.Keys[j].Do == Touch.Take)
                             return PlaceOf(k, h, j);
-                    return new Vector3(clip.x, up, clip.z);
+                    return InFront(new Vector3(clip.x, up, clip.z), !key.Left);
                 case Touch.Take:
                     if ((key.Left ? k.Glass : k.Bottle) is GameObject there && there.transform.parent == transform.parent)
                         return h.TakeAt ??= there.transform.position;   // (where it stands)
@@ -403,12 +412,24 @@ namespace SmuckoDome.Game.Entities
                     return new Vector3(k.Mark.x, up, k.Mark.z);
                 case Touch.Stow:
                     return transform.position + Vector3.up * (k.Top - transform.position.y - 0.24f) + transform.forward * 0.16f + transform.right * 0.12f;
+                case Touch.Front:   // (before her, a hand over the bar, a little to the side that holds it)
+                    return transform.position + Vector3.up * (k.Top - transform.position.y + 0.13f) + transform.forward * 0.4f + transform.right * (key.Left ? -0.07f : 0.07f);
+                case Touch.Under:   // (the shelf under the bar, in front of her)
+                    return transform.position + Vector3.up * (k.Top - transform.position.y - 0.13f) + transform.forward * 0.27f - transform.right * 0.1f;
                 default:
                     return clip + Vector3.up * (TopLift + key.Up) + transform.forward * k.S.Out;
             }
         }
 
-        static bool Pin(TakeKey a, TakeKey b) => (a.Do == Touch.Stand || a.Do == Touch.Take || a.Do == Touch.Mark) && !a.Open
+        /// <summary>Not further out to her side than a bent arm.</summary>
+        Vector3 InFront(Vector3 p, bool right)
+        {
+            var l = transform.InverseTransformPoint(p);
+            l.x = right ? Mathf.Min(l.x, 0.25f) : Mathf.Max(l.x, -0.25f);
+            return transform.TransformPoint(l);
+        }
+
+        static bool Pin(TakeKey a, TakeKey b) => (a.Do == Touch.Stand || a.Do == Touch.Take || a.Do == Touch.Mark || a.Do == Touch.Front) && !a.Open
             && (a.Do == b.Do || a.Do == Touch.Take && b.Do == Touch.Stand);
 
         /// <summary>The offset of one hand now (world), and how firmly its thing is held to a place (Fix 0..1, At).</summary>
@@ -424,7 +445,7 @@ namespace SmuckoDome.Game.Entities
             const float Near = 0.32f;
             float sum = 0f;
             for (int i = 0; i < n; i++)
-                if (h.Keys[i].Do is Touch.Stand or Touch.Take or Touch.Mark)
+                if (h.Keys[i].Do is Touch.Stand or Touch.Take or Touch.Mark or Touch.Front)
                 {
                     // (approaching: the last bit is exact; let go: the hand is free at once)
                     float f = t <= h.Keys[i].T ? 1f - (h.Keys[i].T - t) / Near : h.Keys[i].Open ? 0f : i + 1 < n && Pin(h.Keys[i], h.Keys[i + 1]) && t <= h.Keys[i + 1].T ? 1f : 1f - (t - h.Keys[i].T) / Near;
@@ -460,6 +481,7 @@ namespace SmuckoDome.Game.Entities
             if (_take != null)
             {
                 MidClip(_take);
+                Straighter();
                 Moments(_take, TakeT(_take));   // (it may end here)
             }
             if (_take == null)
@@ -481,6 +503,13 @@ namespace SmuckoDome.Game.Entities
                 return;
             }
             float t = TakeT(_take);
+            float tilt = TiltAt(_take, t);
+            if (tilt <= 0.01f && _propR != null && _take.Glass != null)
+            {
+                var to = Flat(_take.Glass.transform.position - _propR.transform.position);
+                _tiltTo = to.sqrMagnitude > 1e-4f && Vector3.Dot(to.normalized, -transform.right) > 0.5f ? to.normalized : -transform.right;
+            }
+            _tilt = tilt;
             foreach (bool left in new[] { false, true })
             {
                 var o = OffsetNow(_take, left ? _take.L : _take.R, t, out _, out _);
@@ -488,6 +517,13 @@ namespace SmuckoDome.Game.Entities
                 if (_take.S.MidOut > 0f)
                     o += transform.forward * (_take.S.MidOut * Smooth(Mathf.Clamp01(mid / 0.6f)) * Smooth(Mathf.Clamp01((midLen - mid) / 0.6f)));
                 o *= Smooth(_take.S.Counter ? _counterW : _takeW);
+                if (_take.S.Counter && (left ? _propL : _propR) != null)
+                {   // (the performer swings the bottle right out to his side: she keeps it by her)
+                    var hp = transform.InverseTransformPoint((left ? _handL! : _hand!).position + o);
+                    float outside = Mathf.Abs(hp.x) - 0.23f;
+                    if (outside > 0f)
+                        o -= transform.right * (Mathf.Sign(hp.x) * outside * 0.88f * Smooth(_takeW));
+                }
                 // (one take after another: from the last one's offset)
                 float since = _t - _takeBegan;
                 if (since < 0.5f)
@@ -583,6 +619,8 @@ namespace SmuckoDome.Game.Entities
                     else if (key.Do == Touch.Take && slot == null && thing != null)
                     {
                         slot = thing;
+                        if (RigOf(key.Left) is HandRig hr)
+                            hr.Weight = 1f;
                         thing.transform.SetParent(key.Left ? _handL : _hand, true);
                         if (key.Left) _modelL = k.GlassModel; else _modelR = k.BottleModel;
                         if (thing == _myRag)
@@ -631,6 +669,7 @@ namespace SmuckoDome.Game.Entities
         /// glass is.</summary>
         void FillTo(float f)
         {
+            _level = f;
             foreach (var l in _liquid)
             {
                 if (l.T == null)
@@ -641,6 +680,7 @@ namespace SmuckoDome.Game.Entities
                 l.T.localScale = new Vector3(l.Scale.x * wide, l.Scale.y * Mathf.Max(0.01f, f), l.Scale.z * wide);
                 l.T.localPosition = l.Pos + l.T.localRotation * Vector3.up * (l.Bottom * l.Scale.y * (1f - f));
             }
+            Head(f);
         }
 
         /// <summary>After the grips: what stands on the counter in her hand stands exactly there, and the bottle's mouth is over the
@@ -734,10 +774,15 @@ namespace SmuckoDome.Game.Entities
                     {
                         float near = Smooth(Mathf.Clamp01(1f - (h.Keys[h.Done].T - t) / 0.5f));
                         string model = left ? _take.GlassModel : _take.BottleModel;
-                        var fn = Vector3.ProjectOnPlane(n, Vector3.up);
-                        var side = fn.sqrMagnitude > 1e-4f ? fn.normalized : n;
-                        var mine = c + side * PalmOffset(rig, c, side, ProfileOf(model), PropHeight(model));
-                        Shift(left, (PlaceOf(_take, h, h.Done) - mine) * near);
+                        if (Captured && model != "bar/rag" && model != "card")
+                            LayOn(left, model, PlaceOf(_take, h, h.Done), Standing, near, Ease5(1f - (h.Keys[h.Done].T - t) / 0.2f));
+                        else
+                        {
+                            var fn = Vector3.ProjectOnPlane(n, Vector3.up);
+                            var side = fn.sqrMagnitude > 1e-4f ? fn.normalized : n;
+                            var mine = c + side * PalmOffset(rig, c, side, ProfileOf(model), PropHeight(model));
+                            Shift(left, (PlaceOf(_take, h, h.Done) - mine) * near);
+                        }
                     }
                     continue;
                 }
@@ -751,7 +796,13 @@ namespace SmuckoDome.Game.Entities
                 }
             }
             if (_take!.S.Clip == "Serve_Pour_Beer_02")
-                FillTo(Mathf.Clamp01((t - 3.5f) / 2.9f));   // (the beer rises under the tap)
+                PullTap(_take, t);   // (Lilith.Tap.cs)
+            SecondHand(_take, t);   // (Lilith.Hold.cs)
+            if (_take.S.Counter && _propL == null)
+            {
+                (_barY, _overAt) = (_take.Top, _t);
+                OverBar(true, _barY, 1f);
+            }
             // the pour: the mouth over the rim
             if (_propR != null && _take!.Glass != null)
             {
@@ -763,19 +814,23 @@ namespace SmuckoDome.Game.Entities
                         b = k.T;
                     }
                 if (a >= 0f)
-                    FillTo(Mathf.Clamp01((t - a - 0.15f) / (b - a - 0.25f)));
-                float w = a < 0f ? 0f : Smooth(Mathf.Clamp01((t - (a - 0.55f)) / 0.55f)) * Smooth(Mathf.Clamp01((b + 0.45f - t) / 0.45f));
+                    FillTo(Mathf.Clamp01((t - a - 0.12f) / (b - a - 0.12f)));
+                float w = a < 0f ? 0f : Ease5((t - (a - 0.95f)) / 0.9f) * (1f - Ease5((t - b - 0.05f) / 0.8f));
                 if (w > 0f)
                 {
                     var g = _propR.transform;
                     var mouth = g.position + g.up * (PropHeight(_take.BottleModel) * (1f - GripAt(_take.BottleModel)));
+                    bool tin = _take.BottleModel == "bar/shaker";
                     var gl = _take.Glass.transform.position;
-                    var rim = gl + Vector3.up * (PropHeight(_take.GlassModel) * (1f - GripAt(_take.GlassModel)) + 0.012f);
+                    var rim = gl + Vector3.up * (PropHeight(_take.GlassModel) * (1f - GripAt(_take.GlassModel)) + (tin ? 0.05f : 0.036f)) - _tiltTo * (tin ? 0.045f : 0.02f);
                     var rot = g.rotation;
                     Shift(false, (rim - mouth) * w);
                     g.rotation = rot;
                     PourMiss = Vector3.Distance(rim, g.position + g.up * (PropHeight(_take.BottleModel) * (1f - GripAt(_take.BottleModel))));
                     PourTilt = Vector3.Angle(g.up, Vector3.up);
+                    // (out of its lower lip)
+                    var lip = mouth + (rim - mouth) * w - Vector3.ProjectOnPlane(Vector3.up, g.up).normalized * (tin ? 0.03f : 0.004f);
+                    Flow(lip, _tiltTo * 0.16f, tin ? 0.006f : 0.0042f, _take.Glass, (t - a) / _take.S.Pace, (t - b) / _take.S.Pace);
                 }
             }
         }
@@ -790,7 +845,7 @@ namespace SmuckoDome.Game.Entities
             EmptyGlass(glass, fill);
             Prop(bottle == "" ? null : bottle, false);
             if (name == "pull")
-                At(_t + 1f, () => { Prop(glass, true); EmptyGlass(glass, fill); });
+                At(_t + (TapMug - TakeOf("pull")!.From) / 0.9f, () => { Prop(glass, true); EmptyGlass(glass, fill); });
             BeginTake(name, _t, mark, fill);
         }
 
@@ -896,6 +951,16 @@ namespace SmuckoDome.Game.Entities
                 float w = Smooth(i < 4 ? _heldR : _heldL) * (i % 4 == 1 ? 0.86f : 0.94f);
                 if (w > 0f && _heldB[i] is Transform b)
                     b.localRotation = Quaternion.Slerp(b.localRotation, _heldQ[i], w);
+            }
+            // one thing alone (a cup, a glass, a ticket): before her, elbow bent and by her side, going with her ribs as she walks; the performer
+            // had a bottle in this hand and held it well away from him (2026-12-21: "the arm is straight out to the side like a rail")
+            float near = Smooth(_heldR) * (1f - Smooth(_heldL));
+            if (near > 0f && _armR != null && _foreR != null && _hand != null)
+            {
+                var f = Flat(transform.forward).normalized;
+                var mid = _chestF != null ? _chestF.position : transform.position + Vector3.up * 1.25f;
+                var to = new Vector3(mid.x, transform.position.y + 1.17f + (mid.y - transform.position.y - 1.25f) * 0.7f, mid.z) + f * 0.29f + transform.right * 0.07f;
+                ArmIK(_armR, _foreR, _hand, Vector3.Lerp(_hand.position, to, near), Vector3.Lerp(_foreR.position, _armR.position + transform.right * 0.1f - Vector3.up * 0.28f - f * 0.06f, near), 1f);
             }
         }
 

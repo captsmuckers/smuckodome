@@ -27,9 +27,46 @@ namespace SmuckoDome.Game.World
             ["bar/glass"] = (0.2f, 0.262f, 0.07f, 0.84f), ["bar/whisky"] = (0.44f, 0.5f, 0.12f, 0.62f), ["bar/cup"] = (0.36f, 0.44f, 0.1f, 0.84f),
         };
 
+        /// <summary>A beer's head: a pale disc on the liquid, its own piece ("foam", beside it).</summary>
+        public static Transform FoamOn(Transform liquid)
+        {
+            var g = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            if (g.TryGetComponent<Collider>(out var c))
+            {
+                if (Application.isPlaying) Object.Destroy(c); else Object.DestroyImmediate(c);
+            }
+            g.name = "foam";
+            var m = Mats.Lit(new Color(0.93f, 0.88f, 0.76f), "beer_foam");
+            m.SetFloat("_Smoothness", 0.15f);
+            var r = g.GetComponent<Renderer>();
+            r.sharedMaterial = m;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            g.transform.SetParent(liquid.parent, false);
+            return g.transform;
+        }
+
+        /// <summary>The head where the liquid's top is, thicker as the glass fills (level 0..1); full: the liquid's own height scale when full.</summary>
+        public static void Foam(Transform liquid, Transform foam, float full, float level)
+        {
+            var b = liquid.GetComponent<MeshFilter>().sharedMesh.bounds;
+            var top = liquid.localPosition + liquid.localRotation * Vector3.Scale(new Vector3(b.center.x, b.max.y, b.center.z), liquid.localScale);
+            float thick = b.size.y * full * 0.11f * Mathf.Clamp01(level * 1.6f), wide = b.size.x * liquid.localScale.x * 0.97f;
+            foam.localRotation = liquid.localRotation;
+            foam.localPosition = top - liquid.localRotation * Vector3.up * (thick * 0.35f);
+            foam.localScale = new Vector3(wide, Mathf.Max(1e-4f, thick * 0.5f), wide);
+            foam.gameObject.SetActive(level > 0.03f);
+        }
+
         /// <summary>Pours `drink` into a glass just placed upright (Models.Place's holder). Nothing for a glass that comes full.</summary>
         public static void Into(GameObject? glass, string model, string? drink)
         {
+            if (glass != null && model == "bar/mug" && Build.Draws)
+                foreach (var f in glass.GetComponentsInChildren<MeshFilter>())
+                    if (f.name.StartsWith("Liquid", System.StringComparison.Ordinal))
+                    {
+                        Foam(f.transform, FoamOn(f.transform), f.transform.localScale.y, 1f);
+                        break;
+                    }
             if (glass == null || drink == null || !Build.Draws || !Colours.TryGetValue(drink, out var c) || !Insides.TryGetValue(model, out var g))
                 return;
             float h = 0f;

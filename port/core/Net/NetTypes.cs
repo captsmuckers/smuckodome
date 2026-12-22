@@ -21,6 +21,8 @@ namespace SmuckoDome.Core.Net
         Rotate = 64,    // Q / LT
         Reload = 128,
         Crouch = 256,
+        /// <summary>Not a button: this player drives karts with the steering help on (their setting; KartHelp).</summary>
+        SteerHelp = 1024,
     }
 
     /// <summary>

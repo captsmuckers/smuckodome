@@ -1,0 +1,67 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace SmuckoDome.Game.Entities
+{
+    /// <summary>
+    /// People drawn between ticks (2026-12-22; the karts had it first, EntityBase.Between): at 120 frames a second somebody walking was drawn twice in
+    /// one place and then jumped. What hangs on the body (the character, what it wears) is put where it's drawn this frame, right after
+    /// the frame's ticks and before anybody poses it or looks where it is, and put back before the next. The body itself never moves: hits,
+    /// hands and prediction don't know of it. Not somebody seated (their seat says where) nor holding something (the thing would shake in
+    /// their hands): <see cref="EntityBase.DrawnStill"/>.
+    /// </summary>
+    [DefaultExecutionOrder(-4900)]
+    public sealed class WalkDraw : MonoBehaviour
+    {
+        /// <summary>(tests) off: drawn at the last tick's pose, as it was.</summary>
+        public static bool On = true;
+        PlayerBody _b = null!;
+        readonly List<(Transform T, Vector3 P, Quaternion Q, Vector3 P1, Quaternion Q1)> _moved = new List<(Transform, Vector3, Quaternion, Vector3, Quaternion)>();
+
+        public static void For(PlayerBody b)
+        {
+            if (!On || !Application.isPlaying)
+                return;
+            b.Between = true;
+            b.gameObject.AddComponent<WalkDraw>()._b = b;
+        }
+
+        void Update() => Draw();
+
+        void Undo()
+        {
+            foreach (var (t, p, q, p1, q1) in _moved)
+            {
+                if (t == null || t.parent != transform)
+                    continue;
+                // (only what nobody has set since: the mirror turns the character, a seat lowers it)
+                if (t.localPosition == p1) t.localPosition = p;
+                if (t.localRotation == q1) t.localRotation = q;
+            }
+            _moved.Clear();
+        }
+
+        /// <summary>One drawn frame (public for the tests).</summary>
+        public void Draw()
+        {
+            Undo();
+            if (_b == null || !_b.Valid || _b.DrawnStill || _b.DrawnOn != null)
+                return;
+            var at = _b.DrawnPose;
+            var back = Quaternion.Inverse(transform.rotation);
+            var dp = back * (at.position - transform.position);
+            var dq = back * at.rotation;
+            if (dp.sqrMagnitude < 1e-10f && Quaternion.Angle(dq, Quaternion.identity) < 0.01f)
+                return;
+            for (int i = 0; i < transform.childCount; i++)
+            {
+                var t = transform.GetChild(i);
+                if (t.GetComponentInChildren<Collider>(true) != null)
+                    continue;   // (part of the body, not of the picture)
+                var (p, q) = (t.localPosition, t.localRotation);
+                t.SetLocalPositionAndRotation(dp + dq * p, dq * q);
+                _moved.Add((t, p, q, t.localPosition, t.localRotation));
+            }
+        }
+    }
+}

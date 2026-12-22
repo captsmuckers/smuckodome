@@ -28,10 +28,13 @@ namespace SmuckoDome.Modes.Kart
 
         static readonly World _world = new World();
 
+        /// <summary>Where it is and how it moves now.</summary>
+        public static KartPose At(VehicleBody v) => new KartPose { P = v.Position, Q = v.Rotation, V = v.Velocity, W = v.AngularVelocity };
+
         /// <summary>One physics tick: writes the body's velocity and spin; events go in c.Events.</summary>
         public static void Step(VehicleBody v, KartDriveState c, KartInput inp, double dt)
         {
-            var at = new KartPose { P = v.Position, Q = v.Rotation, V = v.Velocity, W = v.AngularVelocity };
+            var at = At(v);
             _world.V = v;
             KartHandling.Step(ref at, c, inp, dt, _world);
             v.Velocity = at.V;
