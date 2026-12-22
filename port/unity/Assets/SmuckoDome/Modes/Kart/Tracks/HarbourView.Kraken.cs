@@ -44,7 +44,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         int q = Math.Min(i, Sides - i);
                         bool pale = q <= 2;
                         float spot = Hs(j / 2, i % Sides / 2, 9801);
-                        uv[j * per + i] = WildMesh.Paint(pale ? S.Sucker : S.Kraken, i * 0.5f, pale ? 0.35f + 0.1f * q : Mathf.Lerp(0.42f, 0.8f, (q - 2) / 5f) - (spot < 0.25f ? 0.3f : 0f));
+                        uv[j * per + i] = WildMesh.Paint(pale ? S.Sucker : S.Kraken, i * 0.5f, pale ? 0.35f + 0.1f * q : Mathf.Lerp(0.42f, 0.8f, (q - 2) / 5f) - (spot < 0.25f ? 0.13f : 0f));
                         if (j == rings - 1 || i == Sides)
                             continue;
                         int a = j * per + i, b = a + 1, c = a + per, d = c + 1;

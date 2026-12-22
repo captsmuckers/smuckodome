@@ -158,7 +158,7 @@ Shader "SmuckoDome/Sea"
                 // guns
                 float3 f = _FlashAt.xyz - i.w;
                 float fl = max(length(f), 1.0);
-                col += _Flash.rgb * (6.0 / (20.0 + fl) + 0.9 * smoothstep(0.86, 0.97, saturate(dot(reflect(-v, n), f / fl))));
+                col += _Flash.rgb * (40.0 / (90.0 + fl * fl)) * (0.5 + smoothstep(0.86, 0.97, saturate(dot(reflect(-v, n), f / fl))));   // (near the gun only)
                 col = lerp(col, white, saturate(foam));
                 return half4(MixFog(col, i.k.x), 1.0);
             }
