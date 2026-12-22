@@ -13,6 +13,33 @@ using Quat = System.Numerics.Quaternion;
 namespace SmuckoDome.Game.Camera
 {
     /// <summary>
+    /// What of the mouse's movement is the player looking round. Catching the cursor (the click into the window, back from another one, out of a
+    /// menu) puts the pointer in the middle, and that comes as movement too: as much as half a screen, in one frame or several, some frames after the
+    /// cursor was asked for (2026-12-22, the PC: twice 30 degrees in two frames). So nothing counts for the first moment, nor, for a
+    /// while after, a leap no hand makes.
+    /// </summary>
+    public sealed class MouseCatch
+    {
+        /// <summary>Seconds after the catch: nothing counts; a leap doesn't. A leap: this many pixels in a frame.</summary>
+        public const double Still = 0.2, Wary = 1.5;
+        public const float Leap = 100f, Most = 120f;
+        double _since;
+
+        public Vector2 Step(bool caught, Vector2 moved, double dt)
+        {
+            if (!caught)
+            {
+                _since = 0.0;
+                return Vector2.zero;
+            }
+            _since += dt;
+            if (_since <= Still || _since < Wary && moved.magnitude > Leap)
+                return Vector2.zero;
+            return Vector2.ClampMagnitude(moved, Most);
+        }
+    }
+
+    /// <summary>
     /// The engine part of scripts/camera_rig.gd: the third-person orbit camera following your own body. Mouse (while the
     /// cursor is locked) and the right stick orbit, the wheel / D-pad zoom; the pivot follows the drawn body with the
     /// profile's follow rate; a sphere cast (SpringArm3D: radius 0.25, margin 0.15, world layer) keeps it out of walls;
@@ -55,9 +82,7 @@ namespace SmuckoDome.Game.Camera
         double _zm;
         double _t;
         double _lastLook = -10.0;
-        int _caught;
-        /// <summary>So many frames after the cursor is caught the mouse doesn't turn the view yet.</summary>
-        const int CaughtFrames = 4;
+        readonly MouseCatch _catch = new MouseCatch();
         /// <summary>Seconds since the mouse / stick last turned the view (the chase cameras wait for it).</summary>
         public double LookIdle => _t - _lastLook;
         Vec3 _pivot, _focusWas;
@@ -213,6 +238,8 @@ namespace SmuckoDome.Game.Camera
             var mode = Session.Mode!;
             if (focused && _controls != null)
                 LookInput(dt);
+            else
+                _catch.Step(false, Vector2.zero, dt);   // (away from the window: caught anew when it's back)
             BuildArm(mode, dt);
         }
 
@@ -223,12 +250,11 @@ namespace SmuckoDome.Game.Camera
                 return;
             {
                 // (catching the cursor moves it to the middle of the window: that isn't the player looking round, and it would turn the view in one frame)
-                _caught = Cursor.lockState == CursorLockMode.Locked ? _caught + 1 : 0;
-                if (_caught > CaughtFrames && Mouse.current != null)
+                bool locked = Cursor.lockState == CursorLockMode.Locked;
+                var moved = _catch.Step(locked, Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero, dt);
+                if (locked && Mouse.current != null)
                 {
-                    var rel = Mouse.current.delta.ReadValue();
-                    if (rel.magnitude > 120f)
-                        rel = rel.normalized * 120f;
+                    var rel = moved;
                     rel *= (float)GdMath.Lerp(1.0, ZoomFov, _zm);
                     if (rel.sqrMagnitude > 0f)
                     {

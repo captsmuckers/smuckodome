@@ -182,6 +182,31 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>The pointer thrown to the middle as the cursor is caught, on that frame or any of the next few, never turns the view; nor after Alt-Tab, nor
+        /// out of a menu. A hand moving the mouse does, a moment later.</summary>
+        [Test]
+        public void CatchingTheCursorDoesntTurnTheView()
+        {
+            foreach (double fps in new[] { 30.0, 60.0, 120.0, 240.0 })
+                foreach (int when in new[] { 0, 1, 2, 3, 5, 8, 12 })
+                {
+                    var c = new MouseCatch();
+                    for (int again = 0; again < 3; again++)   // (the first click; back from another window; out of a menu)
+                    {
+                        for (int i = 0; i < 5; i++)
+                            Assert.AreEqual(Vector2.zero, c.Step(false, new Vector2(300, 80), 1.0 / fps));
+                        for (int i = 0; i < 20; i++)   // (two leaps, one frame after the other)
+                            Assert.AreEqual(Vector2.zero, c.Step(true, i == when || i == when + 1 ? new Vector2(760, -180) : Vector2.zero, 1.0 / fps), "frame " + i);
+                        for (double t = 0.0; t < 0.3; t += 1.0 / fps)
+                            c.Step(true, Vector2.zero, 1.0 / fps);
+                        Assert.AreEqual(new Vector2(12, -3), c.Step(true, new Vector2(12, -3), 1.0 / fps), "a hand");
+                        for (double t = 0.0; t < 2.0; t += 1.0 / fps)
+                            c.Step(true, Vector2.zero, 1.0 / fps);
+                        Assert.AreEqual(120f, c.Step(true, new Vector2(400, 0), 1.0 / fps).x, 0.01f, "a quick flick, later on: as much as ever");
+                    }
+                }
+        }
+
         [Test]
         public void DefaultChase()
         {

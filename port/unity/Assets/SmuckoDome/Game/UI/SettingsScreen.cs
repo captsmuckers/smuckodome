@@ -464,6 +464,7 @@ namespace SmuckoDome.Game.UI
         {
             var v = new VisualElement();
             Check(v, "Tower Wars: grid hotkeys (QWER / ASDF / ZXCV)", UserSettings.LtwGrid, on => UserSettings.LtwGrid = on, "chk_ltw_grid");
+            Check(v, "Kart steering help (calmer steering, helps you stay on the road)", UserSettings.SteerHelp, on => UserSettings.SteerHelp = on, "chk_steer_help");
             Option(v, "Mouse sensitivity", UserSettings.MouseSens, UserSettings.MouseSensNow, x =>
             {
                 UserSettings.SetCamera("mouse_sens", UserSettings.Str(x));

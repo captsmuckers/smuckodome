@@ -127,7 +127,7 @@ namespace SmuckoDome.Modes.Kart
             {
                 if (!(kv.Value is VehicleBody e) || !e.Valid || e.VehicleKind != "kart" || _live.ContainsKey(e.Eid))
                     continue;
-                _live[e.Eid] = (KartLook.On(e, this), new KartFx(transform, e));
+                _live[e.Eid] = (KartLook.On(e, this), new KartFx(transform, e) { Dust = KartFx.DustOf(T?.Id ?? "") });
             }
             _dead.Clear();
             foreach (var kv in _live)

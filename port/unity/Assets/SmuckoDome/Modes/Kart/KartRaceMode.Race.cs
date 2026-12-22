@@ -48,6 +48,10 @@ namespace SmuckoDome.Modes.Kart
             /// <summary>kart_race.gd kin_q / kin_seq / kin_rx / kin_done: a predicting client's numbered inputs.</summary>
             public readonly List<(int Seq, Vec2 Raw, int B)> KinQ = new List<(int, Vec2, int)>();
             public int KinSeq, KinRx, KinDone;
+            public double KinRaceT;
+            /// <summary>(tests) ticks played with the last input again, for want of the next; inputs left out to catch up. Each is a tick's travel between
+            /// the client and here.</summary>
+            public int KinLate, KinSkip;
             // lab flags (kart_race.gd r["lab_*"])
             public bool LabAuto, LabRoad, LabHoldH, LabHold, LabDone, LabBoosted, ShotTp;
             public double? LabGas;
@@ -406,11 +410,14 @@ namespace SmuckoDome.Modes.Kart
                         var nx = q[0];
                         q.RemoveAt(0);
                         e = (nx.Seq, nx.Raw, nx.B | e.B);
+                        r.KinSkip++;
                     }
                     r.R.KinRaw = e.Raw;
                     r.R.KinB = e.B;
                     r.KinSeq = e.Seq;
                 }
+                else
+                    r.KinLate++;
                 raw = r.R.KinRaw;
                 b = r.R.KinB;
             }
@@ -431,7 +438,7 @@ namespace SmuckoDome.Modes.Kart
             r.R.PrevB = b;
             if (items && (pressed & KartRace.ItemBtn) != 0)
                 R.UseFront(r.R, WantsBack(raw, b));
-            r.Inp = KartInput.From(KartRace.CtlFrom(raw, b, pressed, Tune));
+            r.Inp = KartHelp.Drive(T, KartDrive.At(r.Kart), r.D, raw, b, pressed, Tune, dt);
             if (r.LabHoldH)
                 r.Inp = default;
         }
@@ -470,7 +477,7 @@ namespace SmuckoDome.Modes.Kart
             if (!r.R.Cpu && r.R.Pid != 1 && Game.Roster.Players.Has(r.R.Pid) && Race.Clock - r.R.KinT < 0.5)
                 SendAck(r, v);   // (where the input we played last tick left the kart)
             KartDrive.Step(v, c, r.Inp, dt);
-            r.KinDone = r.KinSeq;
+            (r.KinDone, r.KinRaceT) = (r.KinSeq, Race.RaceT);
             r.Inp.DriftP = false;   // (a press counts once)
             KartEvents(r, v, c);
             v.PoseRiders();

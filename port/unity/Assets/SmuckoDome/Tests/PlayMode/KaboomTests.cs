@@ -159,7 +159,8 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.IsTrue(m.LabDone, "the race ended");
                 Assert.AreEqual(L(lm, "racers"), L(lm, "finished"), "everyone home: " + GdJson.Stringify(lm));
                 Assert.Greater(laps, 20L);
-                Assert.Greater(hits, 0L, "the hazards hit on the server");
+                // (these CPUs may well dodge the lot. That each hazard here still catches a kart passing at this speed: Core's
+                // KartHazardTests.NotLookingOutHurts("volcano"); that the server then spins it: AHazardHitsOnTheServer, below)
                 Assert.LessOrEqual(hits, laps / 2, "under a hit in two laps");
                 Assert.LessOrEqual(L(lm, "fell"), laps / 8, "falls");
                 Assert.LessOrEqual(L(lm, "unstuck"), 2L, "stuck");
