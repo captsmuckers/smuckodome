@@ -15,3 +15,6 @@ port/unity/Assets/Brick Project Studio*
 # --lilith-demo copies the pre-rendered demo set here at run time (audio without a clear licence: never commit)
 port/unity/Assets/StreamingAssets/lilith_demo/
 port/unity/Assets/StreamingAssets/lilith_demo.meta
+# (her kart lines: tools/bartender/kart_lines.py; not in the repo while the voice sample's licence is open)
+port/unity/Assets/StreamingAssets/lilith_kart/
+port/unity/Assets/StreamingAssets/lilith_kart.meta

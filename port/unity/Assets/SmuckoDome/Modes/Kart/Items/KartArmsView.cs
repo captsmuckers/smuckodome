@@ -16,7 +16,7 @@ namespace SmuckoDome.Modes.Kart.Items
     /// stands at the left. The big revolver cylinder on the back deck spins while a new one is rolling and pops it out. A riot shield up covers the back, a
     /// strapped-on rocket burns along the left side.
     /// </summary>
-    public sealed class KartArmsView
+    public sealed partial class KartArmsView
     {
         public readonly VehicleBody Body;
         readonly KartItemsView _v;
@@ -263,6 +263,19 @@ namespace SmuckoDome.Modes.Kart.Items
                 case "smoke":
                     _v.Smoke(Tr.position - Tr.forward * 1.2f, -Tr.forward * 2f + Vector3.up, 1.4f, new Color(0.75f, 0.72f, 0.8f, 0.7f));
                     break;
+                case "tank":
+                    Shell(back);
+                    break;
+                case "zombies":
+                    _v.Smoke(Tr.position - Tr.forward * 1.6f, -Tr.forward * 2f + Vector3.up, 1.6f, new Color(0.45f, 0.6f, 0.3f, 0.6f));
+                    break;
+                case "phone":   // off the hook and up to their ear: it rings, once
+                    _call = new GameObject("handset");
+                    _call.transform.SetParent(_root, false);
+                    KartWeaponArt.Shape(_call.transform, "handset", KartWeaponArt.Handset).transform.SetLocalPositionAndRotation(new Vector3(0.2f, 0f, 0f), Quaternion.Euler(0f, 0f, 90f));
+                    _call.transform.localScale = Vector3.one * 0.85f;
+                    _callT = 0f;
+                    break;
                 case "speaker":
                 {
                     var p = Tr.position + Vector3.down * 0.25f;
@@ -290,6 +303,24 @@ namespace SmuckoDome.Modes.Kart.Items
             }
         }
 
+        GameObject? _call;
+        float _callT;
+
+        void Call(float dt)
+        {
+            if (_call == null)
+                return;
+            _callT += dt;
+            float u = Mathf.Clamp01(_callT / 0.22f), ring = _callT < (float)KartRace.PhoneRings ? 1f : 0f;
+            u = u * u * (3f - 2f * u);
+            _call.transform.localPosition = Vector3.Lerp(ReadyAt, new Vector3(0.24f, 0.78f, -0.42f), u) + Vector3.up * (0.02f * ring * Mathf.Sin(_callT * 95f));
+            _call.transform.localRotation = Quaternion.Euler(0f, 0f, ring * Mathf.Sin(_callT * 80f) * 7f);
+            if (_callT < 3.4f)   // (she answers; then it goes over the shoulder)
+                return;
+            _v.Fling(_call, _vel * 0.7f + Vector3.up * 6f + Tr.right * 3f, 1.3f);
+            _call = null;
+        }
+
         // ------------------------------------------------------------------ every frame
 
         public void Frame(KartArmsState s, float dt)
@@ -300,6 +331,7 @@ namespace SmuckoDome.Modes.Kart.Items
             _lastPos = pos;
             SetFront(s.Id[0], s.Ammo[0]);
             SetBack(s.Id[1]);
+            Call(dt);
             bool firing = s.Has(KartArmsState.Firing);
             // the cylinder: spins up when something drops in, slows, stops with a flash of the kind's color
             int roll = s.Roll[0] >= 0 ? s.Roll[0] : s.Roll[1];
@@ -354,8 +386,11 @@ namespace SmuckoDome.Modes.Kart.Items
                     _v.Glow(KartKit.Star, w, Quaternion.LookRotation(Vector3.up - Tr.forward), Vector3.one * 0.35f, Vector3.one * 0.1f, new Color(3f, 1.8f, 0.5f), new Color(1f, 0.3f, 0f), 0.09f);
                 }
             }
+            Tank(s.Has(KartArmsState.Tank), dt);   // (KartRiotView.cs)
             // can't be touched: the kart flickers
-            if (s.Has(KartArmsState.Mercy))
+            if (_tank != null)
+                _blink = 0f;
+            else if (s.Has(KartArmsState.Mercy))
             {
                 _blink += dt;
                 Flicker(_blink % 0.16f < 0.11f);
@@ -372,6 +407,11 @@ namespace SmuckoDome.Modes.Kart.Items
             if (on == _flicker)
                 return;
             _flicker = on;
+            KartShown(on);
+        }
+
+        void KartShown(bool on)
+        {
             if (_kartR == null)
             {
                 var l = new List<Renderer>();
@@ -403,7 +443,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 return;
             }
             if (++_shots % 12 == 0)
-                AudioSystem.At("dl_flame", Tr.position.ToGd(), 0.7, 1.0);
+                KartMix.At("dl_flame", Tr.position.ToGd(), 0.7, 1.0);
             for (int i = 0; i < 2; i++)
             {
                 var d = Quaternion.AngleAxis(_v.R(-13f, 13f), Vector3.up) * Quaternion.AngleAxis(_v.R(-4f, 8f), Tr.right) * back;
@@ -424,7 +464,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 return;
             _shotT = side ? 0.05f : 0.045f;
             if (++_shots % 2 == 0)
-                AudioSystem.At(KartRace.ItemOf(_frontId)!.Sound, Tr.position.ToGd(), 0.9, 1.0);
+                KartMix.At(KartRace.ItemOf(_frontId)!.Sound, Tr.position.ToGd(), 0.9, 1.0);
             foreach (bool left in side ? new[] { false, true } : new[] { false })
             {
                 Vector3 m, d;

@@ -92,6 +92,9 @@ namespace SmuckoDome.Core.Kart
             }
             if (loose != null)
                 return loose.Xz;
+            foreach (var t in Things)   // the arms truck: ram it
+                if (t.Kind == "truck" && t.Uses > 0 && (t.Xz - pos) is var td && td.Dot(fw) > 0.5 && td.LengthGd() < 26.0 && Math.Abs(td.Dot(rt)) < 6.0)
+                    return t.Xz;
             int row = -1;
             double near = BotHookLook;
             foreach (var h in Hooks)
@@ -206,6 +209,8 @@ namespace SmuckoDome.Core.Kart
                 Side(ms.Id, 4.5);
             if (FlamesAhead(r) is { } hot && Luck(r.Pid, hot.Items) < 0.3 + 0.6 * sk)
                 Side(hot.Pid, 3.5);
+            if (!r.Tough && PoliceBehind(r, 26.0) is { } cop && Luck(r.Pid, cop.Id) < 0.35 + 0.55 * sk)
+                aim = ShiftAim(aim, pos, _ => GdMath.Clamp(cop.Wait + (cop.Wait > 0.0 ? -4.4 : 4.4), -T.W * 0.5 + 0.9, T.W * 0.5 - 0.9));   // (out of its lane)
             if (BombOn(r) != null)
             {
                 // it's on me: at the nearest kart I can still catch

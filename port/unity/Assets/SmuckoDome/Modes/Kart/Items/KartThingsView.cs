@@ -28,6 +28,10 @@ namespace SmuckoDome.Modes.Kart.Items
             public Transform? Rotor;
             public AudioSource? Loop;
             public GameObject? Extra;
+            public readonly List<Transform> Wheels = new List<Transform>();
+            /// <summary>A zombie's own moves (Deadline's model and clips), and the one it's on.</summary>
+            public Animator? Zed;
+            public string Move = "";
         }
 
         readonly KartItemsView _v;
@@ -53,6 +57,11 @@ namespace SmuckoDome.Modes.Kart.Items
             ["safedrop"] = ((v, t, l) => v.MakeStrike(t, l), (v, t, l, dt) => v.FrameStrike(t, l, dt)),
             ["safe"] = ((v, t, l) => v.MakeSafe(t, l), (v, t, l, dt) => v.FrameSafe(t, l, dt)),
             ["sticky"] = ((v, t, l) => v.MakeSticky(t, l), (v, t, l, dt) => v.FrameSticky(t, l, dt)),
+            ["zombie"] = ((v, t, l) => v.MakeZombie(t, l), (v, t, l, dt) => v.FrameZombie(t, l, dt)),
+            ["police"] = ((v, t, l) => v.MakePolice(t, l), (v, t, l, dt) => v.FramePolice(t, l, dt)),
+            ["ball"] = ((v, t, l) => v.MakeBall(t, l), (v, t, l, dt) => v.FrameBall(t, l, dt)),
+            ["truck"] = ((v, t, l) => v.MakeTruck(t, l), (v, t, l, dt) => v.FrameTruck(t, l, dt)),
+            ["lilith"] = ((v, t, l) => v.MakeLilith(t, l), (v, t, l, dt) => v.FrameLilith(t, l, dt)),   // (KartLilithView.cs)
             ["smoke"] = ((v, t, l) => v.MakeSmoke(t, l), (v, t, l, dt) => v.FrameSmoke(t, l, dt)),
             ["loose"] = ((v, t, l) => v.MakeLoose(t, l), (v, t, l, dt) => v.FrameLoose(t, l, dt)),
         };
@@ -108,6 +117,8 @@ namespace SmuckoDome.Modes.Kart.Items
             }
             else if (how == "open")
                 Payout(at);
+            if (_looks.TryGetValue(t.Id, out var was))
+                Leave(t, how, was);   // (KartRiotView.cs)
             if (_looks.ContainsKey(t.Id))
                 Drop(t.Id);
         }
@@ -121,7 +132,7 @@ namespace SmuckoDome.Modes.Kart.Items
             double H(float dx, float dz)
             {
                 var g = (p + new Vector3(dx, 0f, dz)).ToGd();
-                return t.GroundH(new System.Numerics.Vector2(g.X, g.Z));
+                return t.SurfaceH(new System.Numerics.Vector2(g.X, g.Z));
             }
             const float D = 1.2f;
             return Quaternion.FromToRotation(Vector3.up, new Vector3((float)(H(-D, 0f) - H(D, 0f)), 2f * D, (float)(H(0f, -D) - H(0f, D))));
