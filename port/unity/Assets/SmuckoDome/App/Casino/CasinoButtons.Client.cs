@@ -68,6 +68,7 @@ namespace SmuckoDome.App.Lobby
         double _cl, _askedT = -9.0, _litT;
         bool _grabWas, _useWas;
         GameObject? _hl;
+        bool _hlRound;
         /// <summary>The client clock (seconds of ClientStep): flashes and predictions.</summary>
         public double ClientClock => _cl;
 
@@ -464,6 +465,15 @@ namespace SmuckoDome.App.Lobby
             _hl.transform.localPosition = new Vector3(0, e.Size.Y * 0.5f, 0);
             _hl.transform.localRotation = Quaternion.identity;
             _hl.transform.localScale = new Vector3(e.Size.X + 0.025f, e.Size.Y + 0.02f, e.Size.Z + 0.025f);
+            if (e.Round != _hlRound)
+            {
+                _hlRound = e.Round;
+                var shape = SmuckoDome.Game.World.Mats.Prim(e.Round ? PrimitiveType.Cylinder : PrimitiveType.Cube);
+                _hl.GetComponent<MeshFilter>().sharedMesh = shape.GetComponent<MeshFilter>().sharedMesh;
+                UnityEngine.Object.Destroy(shape);
+            }
+            if (e.Round)
+                _hl.transform.localScale = new Vector3(e.Size.X + 0.007f, (e.Size.Y + 0.002f) * 0.5f, e.Size.Z + 0.007f);
             // (buttons.gd _hull_mat: an unshaded hull, front faces culled, so only a rim shows round the cap)
             bool on = Lit.Get(HlKey, true);
             var col = on ? HlOn : HlOff;
@@ -525,6 +535,8 @@ namespace SmuckoDome.App.Lobby
                 return txt == "" ? null : ("", txt);   // ("" = no prompt: the bar rail; a click still works)
             }
             if (!All.TryGetValue(Hover, out var e))
+                return null;
+            if (Handlers.TryGetValue(e.Tid, out var hw) && hw is CasinoTable tw && tw.Wordless)
                 return null;
             bool lit = Lit.Get(Hover, true);
             string dyn = Handlers.TryGetValue(e.Tid, out var hh) && hh is CasinoTable th ? th.ButtonLabel(e.Bid) : "";   // (the Rec Room's live odds: HIGHER x1.34 · 71%; the cage's BUY / WEAR / OFF)
