@@ -654,6 +654,18 @@ namespace SmuckoDome.Game.Entities
             _listenTill = _t + 1.1f;
             _awayUntil = Mathf.Min(_awayUntil, _t);
         }
+        Vector3 _aside;
+        float _asideTill = -1f;
+        /// <summary>A look at something in the room (a shot at the pool table, the dartboard) for so long, then back, unhurried. Not while she
+        /// serves, walks, has a customer in front of her or listens to someone.</summary>
+        public void Glance(Vector3 worldPoint, float seconds)
+        {
+            if (_oneShot != "" || _take != null || _walk != null || _back != 0f || _target != null || Listening || Speaking && _target != null)
+                return;
+            _aside = worldPoint;
+            _asideTill = _t + Mathf.Clamp(seconds, 0.5f, 8f);
+        }
+
         /// <summary>(labs)</summary>
         public bool Listening => _listenTo != null && _t < _listenTill;
 
@@ -678,6 +690,8 @@ namespace SmuckoDome.Game.Entities
                 at = null;
             if (Glance() is Vector3 him)
                 at = him;
+            if (_t < _asideTill && !work && !turning && _walk == null && _take == null && !Listening)
+                at = _aside;
             if (Listening)
                 at = _listenTo!.position + Vector3.up * 1.52f;
             if (at is Vector3 eye)
