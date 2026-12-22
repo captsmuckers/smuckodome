@@ -148,6 +148,26 @@ namespace SmuckoDome.Core.Kart
             BoostKick = 0.0, StackPow = 0.0, StackMax = 99.0, StackCap = 99.0, StackKeep = 0.0, BumpMax = 1e9, WaitFrom = 25.0, WaitOver = 0.0, Wait = 0.9, StickCurve = 1.2,
         };
 
+        KartTune? _helped;
+        /// <summary>This set for somebody with the steering help on (<see cref="KartHelp"/>): the same speed and boosts, calmer hands, Calm's drift.</summary>
+        public KartTune Helped
+        {
+            get
+            {
+                if (_helped != null)
+                    return _helped;
+                var h = (KartTune)MemberwiseClone();
+                (h.StickCurve, h.SteerIn, h.SteerOut, h.TurnLow, h.TurnTop, h.Grip) = (1.8, 3.6, 12.0, TurnLow * 0.85, TurnTop * 0.85, Math.Max(Grip, 10.5));
+                (h.DriftWide, h.DriftMid, h.DriftTight, h.DriftEase) = (Calm.DriftWide, Calm.DriftMid * 0.95, 1.7, Calm.DriftEase);
+                (h.SlipWide, h.SlipMid, h.SlipTight, h.SlipRate) = (Calm.SlipWide, Calm.SlipMid, Calm.SlipTight, Calm.SlipRate);
+                (h.RecT, h.RecNose, h.RecGrip, h.RecOn) = (Calm.RecT, Calm.RecNose, Calm.RecGrip, Calm.RecOn);
+                // (it holds a drift for you: the sparks take longer and give less, or it'd be quicker than driving well)
+                h.Tier = Array.ConvertAll(Tier, x => x * 1.4);
+                h.TierT = Array.ConvertAll(TierT, x => x * 0.7);
+                return _helped = h;
+            }
+        }
+
         public static KartTune Of(int i) => Sets[Math.Clamp(i, 0, Sets.Length - 1)];
         public int Index => Math.Max(0, Array.IndexOf(Sets, this));
     }

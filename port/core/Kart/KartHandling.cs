@@ -78,6 +78,8 @@ namespace SmuckoDome.Core.Kart
         /// <summary>Since the last drift ended (s), and how young (seconds of sparks) this one may still go over: pressed again right after another, the
         /// thumb is on its way across.</summary>
         public double Since = 9.0, Mind;
+        /// <summary>How firmly the steering help holds the wheel now (0..1; KartHelp).</summary>
+        public double Hand;
         /// <summary>Boosted drifts one after another without touching a wall, and how long the next may take to begin.</summary>
         public int Chain;
         public double ChainT;
@@ -99,6 +101,7 @@ namespace SmuckoDome.Core.Kart
             Steer = HopT = SpinT = SpinW = Slip = Wob = WallT = WrongT = RecT = DriftCd = ChainT = 0.0;
             Chain = 0;
             Since = 9.0;
+            Hand = 0.0;
         }
     }
 
@@ -452,7 +455,7 @@ namespace SmuckoDome.Core.Kart
                 // --- gripping: the nose turns, the way it's going follows
                 double sgn = vf >= -0.5 ? 1.0 : -1.0;
                 if (!spinning)
-                    w = -steer * GripRate(t, spd, bs.BaseTop) * sgn;
+                    w = -steer * GripRate(t, spd, bs.BaseTop) * (1.0 + 0.45 * c.Hand) * sgn;
                 double lose = boosting ? 0.0 : t.Scrub * Math.Abs(steer) * GdMath.Clamp((spd - 6.0) / Math.Max(bs.BaseTop - 6.0, 1.0), 0.0, 1.0);
                 vf = Pull(c, t, vf, top * (1.0 - lose), thr, boosting, spinning, dt);
                 double k = t.Grip;
