@@ -51,7 +51,7 @@ namespace SmuckoDome.Core.Kart
                 new KartOpening { Id = "staff", A = V(63, -28), B = V(63, -18), Shortcut = 0 },
             };
             Shells = new List<KartShell> { new KartShell { Id = "ghost_train", S0 = LapAt(GhostIn, 0.05), S1 = LapAt(GhostIn, 0.95), HalfW = 10.0, High = 9.0 } };
-            Pads = new List<KartPad> { PadAt(0, 0.6), PadAt(20, 0.2), PadAt(27, 0.4) };
+            Pads = new List<KartPad> { PadAt(0, 0.6), PadS(31), PadAt(20, 0.2), PadAt(27, 0.4), PadS(640), JumpS(502) }   /* (over the coffin) */;
             BoxRows = new List<BoxRow> { R(2, 3, 0.7), R(10, 11, 0.5), R(15, 16, 0.5), R(25, 26, 0.3) };
             RowCands = new List<RowCand> { C(2, 3, 0.7, 0), C(10, 11, 0.5, 0), C(15, 16, 0.5, 0), C(25, 26, 0.3, 0), C(6, 7, 0.5, 0), C(12, 13, 0.5, 0),
                 C(22, 23, 0.6, 0), C(4, 5, 0.5, 0) };

@@ -63,7 +63,7 @@ namespace SmuckoDome.Core.Kart
             };
             Dips = new List<KartDip> { new KartDip { Id = "data_tunnel", HalfW = 9.5, S0 = LapAt(TunnelTop, 0.0) + 2.0, S1 = LapAt(ClubIn, 0.0) - 3.0 } };
             Shells = new List<KartShell> { new KartShell { Id = "arcade", S0 = LapAt(ArcadeIn, 0.04), S1 = LapAt(ArcadeIn, 0.92), HalfW = 10.0, High = 14.0 } };
-            Pads = new List<KartPad> { PadAt(0, 0.3), PadAt(9, 0.55), PadAt(37, 0.4) };
+            Pads = new List<KartPad> { PadAt(0, 0.3), PadS(31), PadAt(9, 0.55), PadS(712), PadAt(37, 0.4), JumpS(282) }   /* (over the second row of bats) */;
             BoxRows = new List<BoxRow> { R(12, 13, 0.5), R(20, 21, 0.5), R(25, 26, 0.5), R(36, 37, 0.2) };
             RowCands = new List<RowCand> { C(12, 13, 0.5, 0), C(20, 21, 0.5, 0), C(25, 26, 0.5, 0), C(36, 37, 0.2, 0), C(16, 17, 0.5, 0), C(1, 2, 0.4, 0),
                 C(28, 29, 0.5, 0), C(8, 9, 0.6, 0), C(0, 1, 0.85, 0) };

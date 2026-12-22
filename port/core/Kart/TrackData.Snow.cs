@@ -51,7 +51,7 @@ namespace SmuckoDome.Core.Kart
                 new KartShell { Id = "ice_hall", S0 = LapAt(IceHall, 0.0), S1 = LapAt(OnTop, -0.1), HalfW = 17.0, High = 30.0 },
                 new KartShell { Id = "cable_station", S0 = LapAt(OnTop, 0.15), S1 = LapAt(OnTop, 0.95), HalfW = 13.0, High = 14.0 },
             };
-            Pads = new List<KartPad> { PadAt(2, 0.7), PadAt(14, 0.35), PadAt(24, 0.45) };
+            Pads = new List<KartPad> { PadAt(2, 0.7), PadAt(14, 0.35), PadS(343), PadAt(24, 0.45), PadS(695), JumpS(274) }   /* (over the yeti's arm) */;
             BoxRows = new List<BoxRow> { R(5, 6, 0.5), R(10, 11, 0.4), R(20, 21, 0.2), R(25, 26, 0.3) };
             RowCands = new List<RowCand> { C(5, 6, 0.5, 0), C(10, 11, 0.4, 0), C(20, 21, 0.2, 0), C(25, 26, 0.3, 0), C(0, 1, 0.3, 0), C(8, 9, 0.5, 0),
                 C(13, 14, 0.35, 0), C(14, 15, 0.85, 0), C(16, 17, 0.1, 0), C(18, 19, 0.1, 0), C(17, 18, 0.15, 0) };
