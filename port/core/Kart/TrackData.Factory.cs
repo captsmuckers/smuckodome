@@ -78,7 +78,8 @@ namespace SmuckoDome.Core.Kart
             });
             var sc = Shortcuts[0];
             Land.Lane(sc.W, 0.0, 0.0, Wp[FurnaceIn], sc.Pts[0], sc.Pts[1], sc.Pts[2], sc.Pts[3], Wp[FurnaceOut]);
-            Land.Make(V(-120, -198), 88, 102);
+            // (the hall's floor is level from the runoff's end right into the corners: the hills outside don't come up through it)
+            Land.Make(V(-120, -198), 88, 102, (p, y, edge) => p.X < 48f && Rooms[0].Floor.Grow(3f).HasPoint(p) ? GdMath.Lerp(y, 0.0, GdMath.SmoothStep(3.2, 5.0, edge)) : y);
         }
 
         public override double GroundH(Vector2 p) => Land.At(p);
