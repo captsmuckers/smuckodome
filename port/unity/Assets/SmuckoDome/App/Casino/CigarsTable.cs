@@ -88,7 +88,6 @@ namespace SmuckoDome.App.Lobby
         /// <summary>No words: the glow is the cue. Anyone may reach in at any time; the chest makes its own sound.</summary>
         public override string? PlayLabel(string place) => "";
         public override bool SharedPlace(string place) => true;
-        public override bool QuietEnter(string place) => true;
         public override bool ZoneUseful(string place) => true;
 
         public override void ServerStart() => _rng = new GodotRng(BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0));

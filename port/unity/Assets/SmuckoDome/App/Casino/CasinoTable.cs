@@ -110,9 +110,6 @@ namespace SmuckoDome.App.Lobby
         /// <summary>This table's lines on the Tab card where Unity's differ from Godot's (Core Help, checked against Godot's text).</summary>
         public virtual System.Collections.Generic.List<string>? HowTo => null;
 
-        /// <summary>Going into this place makes no click (a seat; a machine with a sound of its own).</summary>
-        public virtual bool QuietEnter(string place) => false;
-
         /// <summary>table.gd riding (client): chips of mine riding on this table.</summary>
         public long Riding() => Casino.Me.Held.Get(Id, 0);
 
