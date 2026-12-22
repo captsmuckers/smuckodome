@@ -210,7 +210,19 @@ namespace SmuckoDome.App.Lobby
                 float x0 = front - 0.15f;
                 var w = Bld.Box(m, new Vec3(BackWallX - x0, LoungeCeil, AlcoveT), C + new Vec3((x0 + BackWallX) * 0.5f, LoungeCeil * 0.5f, ez), Stone);
                 w.name = "AlcoveWall";
-                Dress.Skin(w, "lounge_wallpaper_dark", 2f, new Color(0.55f, 0.45f, 0.45f) * 3.0f);
+                if (!Bld.Draws)
+                    continue;
+                // (drawn in panels: one wall this size takes only 8 of the lights round it, and which 8 changed as she and her key
+                // light walked past: it popped. One wallpaper tile a panel, so the pattern runs on)
+                foreach (var r in w.GetComponentsInChildren<Renderer>())
+                    r.enabled = false;
+                float pw = (BackWallX - x0) / 3f;
+                for (int i = 0; i < 3; i++)
+                    for (float y = 0f; y < LoungeCeil - 0.01f; y += pw)
+                    {
+                        float ph = MathF.Min(pw, LoungeCeil - y);
+                        Dress.Skin(VBox(m, new Vec3(pw, ph, AlcoveT), C + new Vec3(x0 + pw * (i + 0.5f), y + ph * 0.5f, ez), Stone), "lounge_wallpaper_dark", pw, new Color(0.55f, 0.45f, 0.45f) * 3.0f);
+                    }
             }
             float bz0 = BackZ0, bz1 = BackZ1, bzc = (bz0 + bz1) * 0.5f, bl = bz1 - bz0;
             var cabinet = Bld.Box(m, new Vec3(0.7f, 0.95f, bl), C + new Vec3(ShelfX, 0.475f, bzc), Wood);
@@ -284,6 +296,10 @@ namespace SmuckoDome.App.Lobby
                 return;
             foreach (var t in g.GetComponentsInChildren<Transform>(true))
                 t.gameObject.layer = SmuckoDome.Game.World.PlanarMirror.HiddenLayer;
+            // (her own key light shines on her alone: it goes where she goes, and every wall and shelf it passed gave up one of its 8
+            // lights for it: they popped dark behind her)
+            foreach (var l in g.GetComponentsInChildren<Light>(true))
+                l.cullingMask = 1 << SmuckoDome.Game.World.PlanarMirror.HiddenLayer;
         }
 
         /// <summary>A code-made candle (a wax stick, a tiny flame that glows; skull: a bone-white skull under it), visual only.</summary>

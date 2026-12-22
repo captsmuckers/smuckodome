@@ -171,6 +171,13 @@ namespace SmuckoDome.App.Lobby
                 Shade(VBox(m, new Vec3(0.06f, 0.05f, 0.5f), C + new Vec3(lx + 0.02f, 1.1f, pz - s * 0.05f), Gilt), 0.3f, 0.8f);   // (the tie-back)
             }
             Shade(VBox(m, new Vec3(0.12f, 0.42f, LdoorZ1 - LdoorZ0 + 1.9f), C + new Vec3(lx, LdoorH + 0.42f, zc), BloodRed), 0.7f);
+            // (only the bar's mirror sees this: the curtain drawn across, so the glass shows her room and not the casino's screens)
+            var drawn = new GameObject("mirror_curtain");
+            drawn.transform.SetParent(m, false);
+            const int Folds = 16;
+            for (int i = 0; i < Folds; i++)
+                Shade(VCyl(drawn.transform, 0.11f, LdoorH + 0.1f, C + new Vec3(wx + t + (i % 2 == 0 ? 0.1f : 0.02f), (LdoorH + 0.1f) * 0.5f, LdoorZ0 - 0.1f + (LdoorZ1 - LdoorZ0 + 0.2f) * (i + 0.5f) / Folds), i % 2 == 0 ? BloodRed.Darkened(0.35) : BloodRed.Darkened(0.6)), 0.8f);
+            PlanarMirror.OnlyInMirrors(drawn);
             Shade(VBox(m, new Vec3(0.13f, 0.05f, LdoorZ1 - LdoorZ0 + 1.92f), C + new Vec3(lx, LdoorH + 0.2f, zc), Gilt), 0.3f, 0.8f);
         }
 
@@ -225,7 +232,9 @@ namespace SmuckoDome.App.Lobby
                     q.transform.localPosition = (C + new Vec3(wallX - 0.075f, my, zb)).ToUnity();
                     q.transform.localRotation = Quaternion.LookRotation(Vector3.right, Vector3.up);   // (its glass faces -x: the room; Unity's +x is Godot's +x)
                     q.transform.localScale = new Vector3(mw, mh, 1f);
-                    if (PlanarMirror.Make(q, MirrorRes) == null)
+                    if (PlanarMirror.Make(q, MirrorRes) is PlanarMirror pm)
+                        pm.Lamp = m.TransformPoint((C + Chandelier + new Vec3(0, LoungeCeil - 1.2f, 0)).ToUnity());
+                    else
                         SmuckoDome.Game.World.Mats.SetColor(q.GetComponent<Renderer>(), new Color(0.04f, 0.035f, 0.04f));
                     continue;
                 }
@@ -249,8 +258,8 @@ namespace SmuckoDome.App.Lobby
             Shade(VBox(m, new Vec3(0.3f, LoungeCeil - 3.2f, ah * 2 + 0.3f), C + new Vec3(ax - 0.05f, 3.2f + (LoungeCeil - 3.2f) * 0.5f, az), Stone.Darkened(0.35)), 0.9f);
         }
 
-        /// <summary>The mirror's reflection width (px).</summary>
-        public const int MirrorRes = 512;
+        /// <summary>The mirror's reflection size (a share of the screen's).</summary>
+        public const float MirrorRes = 0.75f;
 
         /// <summary>The lounge's furniture and dressing (the seats' colliders and the jukebox are LoungeTable's; the pool table
         /// is PoolCorner's).</summary>
@@ -280,7 +289,7 @@ namespace SmuckoDome.App.Lobby
                 }
             // paintings in gilt frames: portraits of the family (she's outlived them all)
             foreach (var (name, at, yaw, size) in Paintings)
-                if (Bld.Model(m, "lounge/" + name, C + at, new Vec3(0, size, 0), yaw) == null)
+                if (Bld.Model(m, "lounge/" + name, C + at, new Vec3(0, size, 0), yaw + 180f) == null)   // (the pack's painting faces the other way: they hung with their backs to the room, black slabs)
                 {
                     var face = new Vec3(-MathF.Sin(yaw * MathF.PI / 180f), 0, -MathF.Cos(yaw * MathF.PI / 180f));
                     bool alongZ = MathF.Abs(face.X) > 0.5f;
@@ -300,7 +309,11 @@ namespace SmuckoDome.App.Lobby
                     CodeCandle(m, C + new Vec3(lx, LoungeTable.LedgeH, z1 - 0.22f), 0.12f, BloodRed);
             // the corners: a Cheval mirror (north-west, old glass: only the bar's mirror is enchanted), a tall candelabra, the
             // vanity (north wall), a pillar lamp by the jukebox
-            Bld.Model(m, "lounge/cheval", C + new Vec3(x0 + 0.55f, 0, z0 + 0.6f), new Vec3(0, 1.75f, 0), 135.0);
+            // (its glass into the room, 2026-12-21: at 135 it faced the wall; old dark glass, not a grey plate)
+            if (Bld.Model(m, "lounge/cheval", C + new Vec3(x0 + 0.55f, 0, z0 + 0.6f), new Vec3(0, 1.75f, 0), ChevalYaw) is GameObject cheval)
+                foreach (var r in cheval.GetComponentsInChildren<MeshRenderer>())
+                    if (r.name == "Mirror")   // (the tilting part: frame and glass in one mesh, one material: the pane goes in front of its glass)
+                        PlanarMirror.AntiquePane(r, m.TransformPoint((C + Chandelier + new Vec3(0, LoungeCeil - 1.2f, 0)).ToUnity()));
             Bld.Collider(m, new Vec3(0.6f, 1.75f, 0.5f), C + new Vec3(x0 + 0.55f, 0.875f, z0 + 0.6f), 45.0);
             if (Bld.Model(m, "lounge/candelabra", C + new Vec3(x0 + 0.5f, 0, z1 - 0.5f), new Vec3(0, 1.6f, 0), -135.0) == null)
             {
@@ -311,6 +324,9 @@ namespace SmuckoDome.App.Lobby
                 Bld.Collider(m, new Vec3(1.2f, 1.0f, 0.85f), C + new Vec3(20.5f, 0.5f, z0 + 0.45f));
             Bld.Model(m, "lounge/pillar_lamp", C + LoungeTable.Juke2 + new Vec3(0, 0, -0.85f), new Vec3(0, 1.6f, 0), -90.0);
         }
+
+        /// <summary>The standing mirror's yaw (Build.Model's convention): its glass looks out of the north-west corner.</summary>
+        const double ChevalYaw = 225.0;
 
         /// <summary>The sconces (room space, the yaw that faces them into the room: Build.Model's convention, -Z forward).</summary>
         static readonly (Vec3 At, float Yaw)[] Sconces =

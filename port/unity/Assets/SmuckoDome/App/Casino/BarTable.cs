@@ -398,7 +398,10 @@ namespace SmuckoDome.App.Lobby
             };
             // the bar kit's glass for it, where it's installed (PropBody "model"; the shapes above otherwise)
             if (KitGlass.TryGetValue(d.Id, out var kg))
+            {
                 dd["model"] = kg;
+                dd["fill"] = d.Id;
+            }
             return dd;
         }
 

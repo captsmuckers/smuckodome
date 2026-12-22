@@ -157,6 +157,17 @@ namespace SmuckoDome.App.Lobby
             bool blood = kind == "decanter" && lit;
             if (!emissive && !glass && !shade && !blood && !(transparent && lit))
                 return m;
+            if (glass && transparent)
+            {
+                // see-through glass (2026-12-21, the owner's "solid glowing white" drinks): the kit's glass is a premultiplied
+                // see-through Lit whose shader variant isn't in the build, so its white went on top at full strength. The game's
+                // own see-through template instead: a cool, thin film with a soft sheen, whatever is in it shows
+                var g = SmuckoDome.Game.World.Mats.Lit(new Color(0.34f, 0.41f, 0.45f, 0.2f), m.name + " (bar mood)");
+                g.SetFloat("_Smoothness", 0.55f);
+                g.SetFloat("_SpecularHighlights", 0f);
+                g.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+                return g;
+            }
             var t = new Material(m) { name = m.name + " (bar mood)" };
             if (emissive)
                 t.SetColor("_EmissionColor", m.GetColor("_EmissionColor") * (kind == "pendant" ? 0.12f : kind == "candle" ? 0.45f : 0.6f));
