@@ -21,11 +21,14 @@ namespace SmuckoDome.Core.Kart
     /// <summary>
     /// The hooks (2026-12-21; they replace the yard-sale boxes): the same rows and lanes as before (KartTrack.RowSpots,
     /// BoxRows.cs and its validator), but each hangs a kind of weapon you can see from afar. The first ones come from the
-    /// box seed, so every peer knows them; a snatched one is refilled in <see cref="HookRefill"/> s, with another kind.
+    /// box seed, so every peer knows them; a snatched one is refilled in <see cref="Refill"/> s, with another kind.
     /// </summary>
     public partial class KartRace
     {
-        public const double HookR = 1.9, HookRefill = 2.5;
+        public const double HookR = 1.9, HookRefill = 2.5, HookRefillFull = 1.2;
+        /// <summary>How fast a rail feeds the next weapon along: a pack of sixteen goes under a row in two or three seconds, and with
+        /// 2.5 s a hook most of it stayed unarmed.</summary>
+        public double Refill => GdMath.Lerp(HookRefill, HookRefillFull, GdMath.Clamp((Racers.Count - 6) / 10.0, 0.0, 1.0));
         /// <summary>The opening run (the owner: nobody armed or wrecked within seconds of GO). A row less than OpenRow m past the
         /// line hangs empty until the race clock passes OpenAt s; and no kart takes a weapon off any hook before it has
         /// driven OpenDrive m.</summary>
@@ -120,7 +123,7 @@ namespace SmuckoDome.Core.Kart
                 }
                 if (near == null)
                     continue;
-                h.T = HookRefill;
+                h.T = Refill;
                 HooksRev++;
                 Load(near, h.Class);
                 Count("items_got");

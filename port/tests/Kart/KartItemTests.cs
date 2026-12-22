@@ -242,6 +242,16 @@ namespace SmuckoDome.Core.Tests.Kart
         }
 
         [Test]
+        public void ABigFieldIsFedFaster()
+        {
+            foreach (var (n, want) in new[] { (2, 2.5), (6, 2.5), (11, 1.85), (16, 1.2) })
+            {
+                Karts(Enumerable.Range(0, n).Select(i => (0.0, -10.0 - i)).ToArray());
+                Assert.AreEqual(want, _o.Refill, 1e-9, n + " karts");
+            }
+        }
+
+        [Test]
         public void TwoSlotsInOrder()
         {
             var rs = Karts((0, 0));
