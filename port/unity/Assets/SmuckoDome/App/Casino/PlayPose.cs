@@ -15,7 +15,7 @@ namespace SmuckoDome.App.Lobby
         PlayerBody _body = null!;
         float _w, _asked;
         int _kind;   // 1 the cue, 2 a dart
-        Vector3 _tip, _butt, _bridge, _hand, _aim;
+        Vector3 _tip, _butt, _bridge, _aim;
         float _draw;
         /// <summary>(labs) how far each hand ended up from where it should hold.</summary>
         public float MissLeft, MissRight;
@@ -41,15 +41,24 @@ namespace SmuckoDome.App.Lobby
             _asked = 0.12f;
         }
 
-        /// <summary>A dart held up at the eye: where the hand is, where it's going.</summary>
-        public void Dart(Vector3 hand, Vector3 aim, float draw)
+        /// <summary>A dart, up to throw: along `aim`; draw 0..1 the forearm back, let 0..1 forward after it's gone. hand: null as everyone else
+        /// sees it (a level upper arm, the forearm swinging); else where my own hand is in my own picture. held: the dart, put between
+        /// thumb and fingers wherever they end up.</summary>
+        public void Dart(Vector3 aim, float draw, float let, Vector3? hand, Transform? held)
         {
             _kind = 2;
-            _hand = hand;
             _aim = aim;
             _draw = draw;
+            _let = let;
+            _own = hand;
+            _held = held;
             _asked = 0.12f;
         }
+        float _let;
+        Vector3? _own;
+        Transform? _held;
+        /// <summary>Where the dart is held now (world).</summary>
+        public Vector3 Grip;
 
         static readonly Dictionary<HumanBodyBones, string> Plain = new Dictionary<HumanBodyBones, string>
         {
@@ -192,7 +201,11 @@ namespace SmuckoDome.App.Lobby
             Arm(ra, rf, rh, hold + Vector3.up * 0.03f, (Vector3.up * 0.9f - flat * 0.5f + right * 0.35f).normalized, w);
             MissLeft = Off(lh.position);
             MissRight = Off(rh.position);
-            Point(lh, lf, d, w * 0.8f);
+            // the bridge hand flat on the cloth, fingers toward the ball; the other round the butt, hanging from it
+            Hand(lh, true, (d - right * 0.25f - Vector3.up * 0.12f).normalized, -Vector3.up, w);
+            Flex(true, w, 10f, 24f, 14f);
+            Hand(rh, false, (-Vector3.up + d * 0.15f).normalized, -right, w);
+            Flex(false, w, 62f, 78f, 45f);
         }
 
         float Off(Vector3 p)
@@ -231,44 +244,131 @@ namespace SmuckoDome.App.Lobby
             }
         }
 
-        /// <summary>The hand turned so its fingers run along d.</summary>
-        static void Point(Transform hand, Transform fore, Vector3 d, float w)
-        {
-            var now = (hand.position - fore.position).normalized;
-            hand.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(now, d), w) * hand.rotation;
-        }
-
         void AtOche(float w, Transform ra, Transform rf, Transform rh, Transform la)
         {
-            var to = (_aim - _hand).normalized;
-            var flat = Vector3.ProjectOnPlane(to, Vector3.up).normalized;
+            var flat = Vector3.ProjectOnPlane(_aim - ra.position, Vector3.up).normalized;
             var right = Vector3.Cross(Vector3.up, flat);
-            Bend(7f, flat, flat, to, w);
-            Arm(ra, rf, rh, _hand, (-Vector3.up + right * 0.45f + flat * 0.25f).normalized, w);
-            // the hand laid back, its fingers up and forward round the barrel
-            var tips = Fingers(to);
-            Point(rh, rf, tips, w);
-            Curl(rh, tips, to, w);
-            MissRight = Vector3.Distance(rh.position, _hand);
+            Bend(5f, flat, flat, (_aim - ra.position).normalized, w);
+            Vector3 to;
+            if (_own is Vector3 at)
+            {
+                to = (_aim - at).normalized;
+                Arm(ra, rf, rh, at - Fingers(to) * 0.09f, (-Vector3.up + right * 0.5f).normalized, w);
+                MissRight = 0f;
+            }
+            else
+            {
+                // the upper arm level at the board and still; the forearm up from it: back beside the ear, then through
+                Quaternion qa = ra.localRotation, qb = rf.localRotation;
+                RigIk.Turn(ra, rf.position - ra.position, flat + right * 0.30f - Vector3.up * 0.05f);
+                float a = Mathf.Lerp(Mathf.Lerp(14f, -38f, _draw), 82f, _let);
+                RigIk.Turn(rf, rh.position - rf.position, Quaternion.AngleAxis(a, right) * Vector3.up);
+                ra.localRotation = Quaternion.Slerp(qa, ra.localRotation, w);
+                rf.localRotation = Quaternion.Slerp(qb, rf.localRotation, w);
+                to = (_aim - rh.position).normalized;
+                MissRight = Mathf.Abs(Vector3.Dot((rf.position - ra.position).normalized, Vector3.up));   // (how far from level)
+            }
+            var f = _own == null && _let > 0.4f ? (to + Vector3.up * 0.25f).normalized : Fingers(to);
+            Hand(rh, false, f, (-right * 0.85f + to * 0.35f).normalized, w);
+            // thumb and two fingers on the barrel, the others folded away
+            foreach (var n in new[] { 0, 1 })
+                Finger(false, n, w, 34f - 22f * _let, 58f - 40f * _let, 30f - 22f * _let);
+            foreach (var n in new[] { 2, 3 })
+                Finger(false, n, w, 78f, 88f, 50f);
+            var pinch = Pinched(rh, f, -right);
+            Thumb(false, pinch, w);
+            Grip = pinch;
+            if (_held != null && _held.gameObject.activeSelf)
+                _held.SetPositionAndRotation(pinch + to * 0.058f, Quaternion.LookRotation(to));
         }
 
         /// <summary>The way the fingers point in a dart hand going there.</summary>
-        public static Vector3 Fingers(Vector3 to) => (to * 0.62f + Vector3.up * 0.78f).normalized;
-        /// <summary>From the wrist to the pinch of thumb and fingers (m).</summary>
-        public const float Pinch = 0.105f;
+        static Vector3 Fingers(Vector3 to) => (to * 0.5f + Vector3.up * 0.86f).normalized;
 
-        /// <summary>The fingertips brought together at the pinch: each finger's end bones turned toward it.</summary>
-        void Curl(Transform hand, Vector3 tips, Vector3 to, float w)
+        /// <summary>Between the tips of the first two fingers and the thumb.</summary>
+        Vector3 Pinched(Transform hand, Vector3 f, Vector3 palm)
         {
-            var at = hand.position + tips * Pinch;
-            foreach (var (a, b) in new[] { (HumanBodyBones.RightThumbProximal, HumanBodyBones.RightThumbIntermediate), (HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate),
-                (HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate), (HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate) })
-                if (B(a) is Transform p && B(b) is Transform q)
+            Vector3 sum = Vector3.zero;
+            int n = 0;
+            foreach (var b in new[] { HumanBodyBones.RightIndexDistal, HumanBodyBones.RightMiddleDistal })
+                if (B(b) is Transform t)
                 {
-                    var now = (q.position - p.position).normalized;
-                    var want = (at - p.position).normalized;
-                    p.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(now, want), w * 0.75f) * p.rotation;
+                    var up = t.parent != null ? (t.position - t.parent.position) : Vector3.zero;
+                    sum += t.position + up * 0.6f;
+                    n++;
                 }
+            return n > 0 ? sum / n + palm * 0.006f : hand.position + f * 0.1f + palm * 0.03f;
+        }
+
+        // ------------------------------------------------------------------ hands
+
+        static readonly HumanBodyBones[,] FingersOf =
+        {
+            { HumanBodyBones.LeftIndexProximal, HumanBodyBones.LeftIndexIntermediate, HumanBodyBones.LeftIndexDistal },
+            { HumanBodyBones.LeftMiddleProximal, HumanBodyBones.LeftMiddleIntermediate, HumanBodyBones.LeftMiddleDistal },
+            { HumanBodyBones.LeftRingProximal, HumanBodyBones.LeftRingIntermediate, HumanBodyBones.LeftRingDistal },
+            { HumanBodyBones.LeftLittleProximal, HumanBodyBones.LeftLittleIntermediate, HumanBodyBones.LeftLittleDistal },
+            { HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate, HumanBodyBones.RightIndexDistal },
+            { HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate, HumanBodyBones.RightMiddleDistal },
+            { HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate, HumanBodyBones.RightRingDistal },
+            { HumanBodyBones.RightLittleProximal, HumanBodyBones.RightLittleIntermediate, HumanBodyBones.RightLittleDistal },
+        };
+
+        /// <summary>The way the palm faces (null: this body has no such fingers).</summary>
+        Vector3? Palm(bool left, Transform hand)
+        {
+            var a = B(left ? HumanBodyBones.LeftIndexProximal : HumanBodyBones.RightIndexProximal);
+            var b = B(left ? HumanBodyBones.LeftLittleProximal : HumanBodyBones.RightLittleProximal) ?? B(left ? HumanBodyBones.LeftRingProximal : HumanBodyBones.RightRingProximal);
+            if (a == null || b == null)
+                return null;
+            var n = Vector3.Cross(a.position - hand.position, b.position - hand.position).normalized;
+            return left ? n : -n;
+        }
+
+        /// <summary>The hand turned: its fingers along f, its palm toward p.</summary>
+        void Hand(Transform hand, bool left, Vector3 f, Vector3 p, float w)
+        {
+            var m = B(left ? HumanBodyBones.LeftMiddleProximal : HumanBodyBones.RightMiddleProximal);
+            if (m == null || !(Palm(left, hand) is Vector3 now))
+                return;
+            var r = Quaternion.LookRotation(f, Vector3.ProjectOnPlane(p, f)) * Quaternion.Inverse(Quaternion.LookRotation((m.position - hand.position).normalized, now));
+            hand.rotation = Quaternion.Slerp(Quaternion.identity, r, w) * hand.rotation;
+        }
+
+        /// <summary>One finger's three joints (0 the first finger .. 3 the little one) straightened, then bent toward the palm by so many degrees.</summary>
+        void Finger(bool left, int n, float w, float a, float b, float c)
+        {
+            int k = (left ? 0 : 4) + n;
+            var hand = B(left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+            Transform? p = B(FingersOf[k, 0]), q = B(FingersOf[k, 1]), r = B(FingersOf[k, 2]);
+            if (hand == null || p == null || q == null || r == null || !(Palm(left, hand) is Vector3 palm))
+                return;
+            var m = B(left ? HumanBodyBones.LeftMiddleProximal : HumanBodyBones.RightMiddleProximal);
+            var f = m != null ? (m.position - hand.position).normalized : (p.position - hand.position).normalized;
+            var axis = Vector3.Cross(f, palm).normalized;
+            void Set(Transform j, Transform next, float deg)
+            {
+                var want = Quaternion.AngleAxis(deg, axis) * f;
+                j.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(next.position - j.position, want), w) * j.rotation;
+            }
+            Set(p, q, a);
+            Set(q, r, a + b);
+            r.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.AngleAxis(c, axis), w) * r.rotation;
+        }
+
+        void Flex(bool left, float w, float a, float b, float c)
+        {
+            for (int n = 0; n < 4; n++)
+                Finger(left, n, w, a, b, c);
+        }
+
+        /// <summary>The thumb laid to a point.</summary>
+        void Thumb(bool left, Vector3 at, float w)
+        {
+            foreach (var (a, b) in left ? new[] { (HumanBodyBones.LeftThumbProximal, HumanBodyBones.LeftThumbIntermediate), (HumanBodyBones.LeftThumbIntermediate, HumanBodyBones.LeftThumbDistal) }
+                : new[] { (HumanBodyBones.RightThumbProximal, HumanBodyBones.RightThumbIntermediate), (HumanBodyBones.RightThumbIntermediate, HumanBodyBones.RightThumbDistal) })
+                if (B(a) is Transform j && B(b) is Transform k)
+                    j.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(k.position - j.position, at - j.position), w * 0.9f) * j.rotation;
         }
     }
 }
