@@ -25,19 +25,19 @@ namespace SmuckoDome.Modes.Kart
     }
 
     /// <summary>
-    /// What driving feels like (2026-12-21): which set of handling numbers holds (<see cref="KartTune"/>; --kart-tune: F6 / F7 / F8 pick
+    /// What driving feels like (2026-12-21): which set of handling numbers holds (<see cref="KartTune"/>; --kart-tune: F5 to F8 pick
     /// one in the race, for everyone), every kart's own life (<see cref="KartLook"/>: leaning, bouncing, tricks; <see cref="KartFx"/>:
     /// smoke, sparks, dust, wind), the wind in my ears.
     /// </summary>
     public sealed partial class KartRaceMode
     {
-        /// <summary>--kart-tune (or --kart-tune=quick / fast / wild to start with that one): the playtest's keys work.</summary>
+        /// <summary>--kart-tune (or --kart-tune=calm / quick / fast / wild to start with that one): the playtest's keys work.</summary>
         public static bool TuneKeys = Array.Exists(Environment.GetCommandLineArgs(), a => a == "--kart-tune" || a.StartsWith("--kart-tune=", StringComparison.Ordinal));
         /// <summary>The set races start with, kept from one to the next.</summary>
-        public static KartTune TuneNow = Array.Find(KartTune.Sets, t => t.Name.Equals(CmdArg("kart-tune"), StringComparison.OrdinalIgnoreCase)) ?? KartTune.Fast;
+        public static KartTune TuneNow = Array.Find(KartTune.Sets, t => t.Name.Equals(CmdArg("kart-tune"), StringComparison.OrdinalIgnoreCase)) ?? KartTune.Default;
 
         /// <summary>The set that holds on this peer.</summary>
-        public KartTune Tune { get; private set; } = KartTune.Fast;
+        public KartTune Tune { get; private set; } = KartTune.Default;
         /// <summary>Its name on the screen, seconds left (0 = not shown).</summary>
         public double TuneShown { get; private set; }
 
@@ -90,7 +90,7 @@ namespace SmuckoDome.Modes.Kart
             TuneShown = Math.Max(0.0, TuneShown - dt);
             if (!TuneKeys || Game.Roster.Dedicated || !Application.isFocused)
                 return;
-            int i = SmuckoDome.Game.Input.InputDevices.TuneKey() - 6;
+            int i = SmuckoDome.Game.Input.InputDevices.TuneKey() - 5;
             if (i < 0)
                 return;
             if (Game.IsServer)

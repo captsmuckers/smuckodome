@@ -3,10 +3,10 @@ using System;
 namespace SmuckoDome.Core.Kart
 {
     /// <summary>
-    /// How the karts drive: every number of the handling, the boosts and the camera, in one table. Three complete sets (Quick, Fast,
+    /// How the karts drive: every number of the handling, the boosts and the camera, in one table. Four complete sets (Calm, Quick, Fast,
     /// Wild); the server's choice holds for everyone (<see cref="KartRace.SetTune"/>), and the game started with --kart-tune
-    /// changes it in a race with F6 / F7 / F8. To tune: change <see cref="Fast"/>'s numbers (the defaults below); Quick and Wild
-    /// say only where they differ.
+    /// changes it in a race with F5 to F8. To tune: the defaults below are <see cref="Fast"/>'s; the others say only where they
+    /// differ. <see cref="Default"/> is what everyone gets.
     /// <para>Units: metres, seconds, radians a second; a "x" is a share of the top speed.</para>
     /// </summary>
     public sealed class KartTune
@@ -43,20 +43,28 @@ namespace SmuckoDome.Core.Kart
         public double DriftStick = 0.15;
         /// <summary>How fast the drift goes round: steering out of it, not steering, steering into it.</summary>
         public double DriftWide = 0.0, DriftMid = 1.2, DriftTight = 2.6;
+        /// <summary>How fast the arc follows the stick (share a second; more = at once), and the stick's own curve in a drift on top of
+        /// StickCurve (1 = straight, more = calmer in the middle).</summary>
+        public double DriftEase = 1e9, DriftCurve = 1.0;
         /// <summary>How far the kart's body turns across the way it's going (degrees): steering out, not steering, in.</summary>
         public double SlipWide = 35.0, SlipMid = 41.0, SlipTight = 48.0;
         /// <summary>How fast the body swings out (share a second).</summary>
         public double SlipRate = 10.0;
         /// <summary>The speed a drift holds (share of the top speed).</summary>
         public double DriftSpeed = 0.97;
-        /// <summary>Stick held hard over the other way: the kart runs straight on, and after this long it flicks over to that side, sparks and all.</summary>
-        public double FlickT = 0.7;
+        /// <summary>A drift only changes sides by letting go and pressing again (2026-12-22: held over the other way it used to swap, and in any gentle bend it
+        /// did so by accident); but one this young (seconds of sparks) began the wrong way, and goes over at once.</summary>
+        public double Mind = 0.1;
+        /// <summary>The same for one pressed within half a second of the last (an S: the thumb is still on its way over).</summary>
+        public double MindAgain = 0.45;
         /// <summary>Seconds of drift for the blue, orange and purple sparks (steering in: a quarter faster; out: a quarter slower).</summary>
-        public double[] Tier = { 0.55, 1.1, 1.9 };
+        public double[] Tier = { 0.55, 1.2, 2.0 };
         /// <summary>The boost each gives: seconds, x top speed (none, blue, orange, purple).</summary>
         public double[] TierT = { 0.0, 0.7, 1.15, 1.8 }, TierPow = { 1.0, 1.28, 1.33, 1.4 };
         /// <summary>Letting go: for RecT the nose swings back toward the way it's going (RecNose) and that toward the nose (RecGrip).</summary>
         public double RecT = 0.35, RecNose = 8.0, RecGrip = 4.5;
+        /// <summary>Meanwhile the engine and the boost push it on the way it's going (true), or where its nose points.</summary>
+        public bool RecOn;
 
         // ---- hops, jumps, tricks
         /// <summary>Arcade gravity (x 9.8), the hop (m/s up).</summary>
@@ -110,18 +118,28 @@ namespace SmuckoDome.Core.Kart
             Gravity = 1.75, HopV = 3.0, JumpV = 5.9, StackPow = 0.04, StackMax = 1.5, FovTop = 9.0, FovBoost = 9.0, CamDist = 5.0,
         };
 
-        /// <summary>The one everyone gets.</summary>
+        /// <summary>The one everyone gets: the defaults above (the owner, 2026-12-22: "it felt pretty good to me").</summary>
         public static readonly KartTune Fast = new KartTune();
 
         /// <summary>Faster, looser, bigger drifts and jumps.</summary>
         public static readonly KartTune Wild = new KartTune
         {
             Name = "WILD", Top = 20.5, Accel = 1.6, BoostAccel = 55.0, BoostKick = 2.6, TurnTop = 1.95, Grip = 7.5, DriftMid = 1.3, DriftTight = 2.95, SlipWide = 38.0, SlipMid = 46.0,
-            SlipTight = 55.0, Tier = new[] { 0.5, 1.0, 1.7 }, Gravity = 2.4, HopV = 4.2, AirTurn = 2.6, AirSteer = 0.9, JumpV = 8.0, StackPow = 0.07, StackMax = 1.65, StackCap = 3.0,
+            SlipTight = 55.0, Tier = new[] { 0.5, 1.05, 1.75 }, Gravity = 2.4, HopV = 4.2, AirTurn = 2.6, AirSteer = 0.9, JumpV = 8.0, StackPow = 0.07, StackMax = 1.65, StackCap = 3.0,
             FovTop = 13.0, FovBoost = 12.0, CamDist = 4.5,
         };
 
-        public static readonly KartTune[] Sets = { Quick, Fast, Wild };
+        /// <summary>Fast with calmer hands (2026-12-22, for the owner to compare): full stick isn't a hairpin, held out it can open up any bend, less
+        /// angle, sparks a little sooner, and letting go carries on the way it was going.</summary>
+        public static readonly KartTune Calm = new KartTune
+        {
+            Name = "CALM", DriftWide = -0.35, DriftMid = 1.0, DriftTight = 2.0, DriftEase = 20.0, SlipWide = 30.0, SlipMid = 34.0, SlipTight = 40.0, SlipRate = 8.0,
+            RecT = 0.5, RecNose = 10.0, RecGrip = 1.2, RecOn = true, Tier = new[] { 0.55, 1.1, 1.9 },
+        };
+
+        /// <summary>F5, F6, F7 and F8 in the playtest's order; and the one a race starts with.</summary>
+        public static readonly KartTune[] Sets = { Calm, Quick, Fast, Wild };
+        public static KartTune Default => Fast;
 
         /// <summary>The Godot game's race rules (only the golden tests use it: boosts, pads, slipstream and bumps as they were).</summary>
         public static readonly KartTune Old = new KartTune

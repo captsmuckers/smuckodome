@@ -27,7 +27,7 @@ namespace SmuckoDome.Core.Tests.Kart
         /// bumped, straight out of the last drift), with keys or a stick, the button or the stick first: once both are held, the kart is
         /// drifting within 0.1 s in at least 95 %, and it shows (20 degrees across) within 0.25 s.</summary>
         [Test]
-        public void ADriftWhenYouAskForOne([Values("QUICK", "FAST", "WILD")] string set)
+        public void ADriftWhenYouAskForOne([Values("CALM", "QUICK", "FAST", "WILD")] string set)
         {
             var t = Set(set);
             var rnd = new Random(1234);
@@ -45,6 +45,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 bool keys = rnd.NextDouble() < 0.5;
                 double side = rnd.NextDouble() < 0.5 ? -1.0 : 1.0, stick = keys ? 1.0 : R(0.45, 1.0), before = rnd.NextDouble() < 0.4 ? R(-1, 1) : 0.0;
                 double tBtn = 0.3 + R(0.0, 0.35), tStick = 0.3 + R(0.0, 0.35), ask = Math.Max(tBtn, tStick), start = -1.0, wide = -1.0;
+                if (tBtn < tStick) before = 0.0;   // (the button with the stick over the other way asks for a drift that way: only a new press changes sides)
                 if (rnd.NextDouble() < 0.15)   // (one drift straight after another)
                     for (int j = 0; j < 40; j++)
                         k.Step(new KartInput { Thr = 1.0, Steer = -side, Drift = true, DriftP = j == 0 }, Dt, w);
@@ -71,10 +72,9 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.GreaterOrEqual(seen, Tries * 95 / 100);
         }
 
-        /// <summary>The slide itself: the body 30 to 58 degrees across, a hop off the ground first, tighter and wider with the stick, over to the other
-        /// side when the stick is held there, never slower than nine tenths of the top speed, and as quick to leave as to start.</summary>
+        /// <summary>The slide itself: the body 30 to 58 degrees across, a hop off the ground first, tighter and wider with the stick, never slower than nine tenths of the top speed, and as quick to leave as to start.</summary>
         [Test]
-        public void TheSlideIsBigAndYoursToSteer([Values("QUICK", "FAST", "WILD")] string set)
+        public void TheSlideIsBigAndYoursToSteer([Values("CALM", "QUICK", "FAST", "WILD")] string set)
         {
             var t = Set(set);
             var w = new SimWorld(null);
@@ -103,22 +103,55 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.Greater(mid, wide * 1.5);
             Assert.GreaterOrEqual(Math.Min(v1, Math.Min(v0, vw)), t.Top * 0.9);
             Assert.That(hop, Is.InRange(0.2, 0.5));
-            // over to the other side
+            // held over the other way, however long, it stays the drift it is, and opens right up
             var f = OnField(t, t.Top);
-            double at = -1.0;
-            for (int i = 0; i < 120 && at < 0.0; i++)
-            {
+            for (int i = 0; i < 240; i++)
                 f.Step(new KartInput { Thr = 1.0, Steer = i < 50 ? 1.0 : -1.0, Drift = true, DriftP = i == 0 }, Dt, w);
-                if (f.R.C.Dir < 0.0 && f.SlipDeg > 25.0 && f.Nose.AngleTo(new Vector2(f.Pose.V.X, f.Pose.V.Z).Normalized()) > 0f) at = i * Dt - 50 * Dt;
-            }
-            Assert.That(at, Is.InRange(0.2, 1.0), "flicked over");
-            Assert.Greater(f.R.C.Charge, 0.8, "sparks and all");
+            Assert.AreEqual(1.0, f.R.C.Dir, "it never swaps sides by itself");
+            Assert.Less(-f.R.C.YawW, 0.1, "held right out it runs straight on, or wider");
             // out of it: straight again in a third of a second, faster than it went in
             var o = OnField(t, t.Top);
             for (int i = 0; i < 80; i++)
                 o.Step(new KartInput { Thr = 1.0, Steer = 0.5, Drift = i < 60, DriftP = i == 0 }, Dt, w);
             Assert.Less(o.SlipDeg, 14.0);
             Assert.Greater(o.Speed, t.Top * 1.2, "the boost");
+        }
+
+        /// <summary>An S: let go, press again as the stick goes over. The first half's boost fires and carries through; the kart slides the other way within
+        /// half a second of letting go, however quick or slow the press, with keys or a stick; no speed lost on the way.</summary>
+        [Test]
+        public void AnSFlows([Values("CALM", "QUICK", "FAST", "WILD")] string set)
+        {
+            var t = Set(set);
+            double slowest = 0.0, least = 99.0;
+            foreach (double gap in new[] { 0.04, 0.1, 0.2 })          // (between letting go and pressing)
+                foreach (double stick in new[] { -0.1, 0.0, 0.1 })   // (the stick goes over before, as, after it's pressed)
+                    foreach (double over in new[] { 6.0, 60.0 })     // (a thumb; a key)
+                    {
+                        var w = new SimWorld(null);
+                        var k = OnField(t, t.Top);
+                        double s = 1.0, slid = -1.0;
+                        bool was = false, boost = false;
+                        for (int i = 0; i < 150; i++)
+                        {
+                            double time = i * Dt - 0.9;   // (let go at 0)
+                            bool held = time < 0.0 || time >= gap;
+                            s = GdMath.MoveToward(s, time >= Math.Max(0.0, gap + stick) ? -1.0 : 0.7, over * Dt);
+                            k.Step(new KartInput { Thr = 1.0, Steer = s, Drift = held, DriftP = held && !was }, Dt, w);
+                            was = held;
+                            boost |= k.D.Events.Exists(e => e.Name == "boost");
+                            k.D.Events.Clear();
+                            if (time > 0.0) least = Math.Min(least, k.Speed);
+                            if (slid < 0.0 && k.R.C.Drift && k.R.C.Dir < 0.0 && k.SlipDeg > 20.0 && k.Nose.AngleTo(new Vector2(k.Pose.V.X, k.Pose.V.Z).Normalized()) > 0f)
+                                slid = time - Math.Max(gap, gap + stick);
+                        }
+                        Assert.IsTrue(boost, "the sparks of the first half pay");
+                        Assert.GreaterOrEqual(slid, -0.2, "it goes over");
+                        slowest = Math.Max(slowest, slid);
+                    }
+            TestContext.WriteLine(set + ": sliding the other way within " + slowest.ToString("0.00") + " s of asking; never under " + least.ToString("0.0") + " m/s");
+            Assert.Less(slowest, 0.45);
+            Assert.Greater(least, t.Top * 0.93);
         }
 
         /// <summary>A loop of straights and 90-degree bends (15 m) with one long one (a half circle, 24 m).</summary>
@@ -263,10 +296,10 @@ namespace SmuckoDome.Core.Tests.Kart
             TestContext.WriteLine(id + ": the longest " + longest.ToString("0.0") + " m; comes down at least " + edge.ToString("0.0") + " m inside the edge");
         }
 
-        /// <summary>The other two sets the playtest switches between: six CPUs race round every track in them too, hazards and all; nobody gets
+        /// <summary>The other three sets the playtest switches between: six CPUs race round every track in them too, hazards and all; nobody gets
         /// stuck, and hardly anyone has to be put back.</summary>
         [Test]
-        public void EverySetGetsRoundEveryTrack([Values("QUICK", "WILD")] string set, [ValueSource(typeof(KartTracks), nameof(KartTracks.Ids))] string id)
+        public void EverySetGetsRoundEveryTrack([Values("QUICK", "FAST", "WILD")] string set, [ValueSource(typeof(KartTracks), nameof(KartTracks.Ids))] string id)
         {
             var sim = new KartSim(id, 9, Set(set), 6);
             sim.Run(100);
@@ -283,7 +316,7 @@ namespace SmuckoDome.Core.Tests.Kart
 
         /// <summary>Off a ramp: the button does a trick and the landing pays; without it, it doesn't. On the flat a hop is only a hop.</summary>
         [Test]
-        public void ATrickPaysOnLanding([Values("QUICK", "FAST", "WILD")] string set)
+        public void ATrickPaysOnLanding([Values("CALM", "QUICK", "FAST", "WILD")] string set)
         {
             var t = Set(set);
             var w = new SimWorld(null) { Extra = p => p.Y > -30f && p.Y < -20f ? (-20.0 - p.Y) * 0.2 : double.NaN };
@@ -410,7 +443,7 @@ namespace SmuckoDome.Core.Tests.Kart
 
         /// <summary>Boosts on top of one another: each stronger than the last, never past the cap.</summary>
         [Test]
-        public void StackedBoostsGetWilder([Values("QUICK", "FAST", "WILD")] string set)
+        public void StackedBoostsGetWilder([Values("CALM", "QUICK", "FAST", "WILD")] string set)
         {
             var t = Set(set);
             var c = new KartBoostState(t.Top, t);
@@ -430,7 +463,166 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.GreaterOrEqual(c.BoostPow, KartRace.HufferPow);
         }
 
+        /// <summary>One drift with a thumb on a stick: along an arc of radius r (m), then another, then let go. The thumb sees where it is a sixth of a second
+        /// late, corrects seven times a second, trembles, and moves no faster than a thumb does; it knows nothing of the handling's
+        /// numbers, only "more" and "less".</summary>
+        struct Thumb
+        {
+            /// <summary>How far off the arc it wanted, root mean square and at worst (m); how much of it within 2.5 m; times it went over to the other side.</summary>
+            public double Rms, Worst, Within;
+            public int Flicks;
+            /// <summary>Letting go: degrees the way it's going still turns; until the nose is within 8 degrees of it (s); how far it swings past.</summary>
+            public double Kink, Settle, Past;
+            /// <summary>How restless the body's angle is while it holds (degrees, standard deviation).</summary>
+            public double Wag;
+        }
+
+        static Thumb Hold(KartTune t, double r1, double r2, double tremble, double late, int seed, bool keys = false)
+        {
+            var rnd = new Random(seed);
+            double R(double a, double b) => a + rnd.NextDouble() * (b - a);
+            var w = new SimWorld(null);
+            var k = OnField(t, t.Top);
+            var o = new Thumb();
+            // the arc it wants, by its own lap distance: r1 for 1.6 s, r2 for 1.6 s, bending right
+            double s = 0.0, L1 = t.Top * 1.6;
+            Vector2 At(double u, out Vector2 dir)
+            {
+                double a = Math.Min(u, L1) / r1 + Math.Max(0.0, u - L1) / r2;
+                dir = new Vector2((float)Math.Sin(a), (float)-Math.Cos(a));
+                double x = 0.0, z = 0.0, h = 0.25;
+                for (double q = 0.0; q < u; q += h) { double b = Math.Min(q, L1) / r1 + Math.Max(0.0, q - L1) / r2; x += Math.Sin(b) * h; z -= Math.Cos(b) * h; }
+                return new Vector2((float)x, (float)z);
+            }
+            var seen = new Queue<(double Off, double Turn)>();
+            double thumb = 0.0, want = 0.0, bias = 0.0, next = 0.0, sq = 0.0, shake = 0.0, inn = 0.0;
+            int n = 0;
+            var slips = new List<double>();
+            double way0 = 0.0;
+            for (int i = 0; i < 260; i++)
+            {
+                double time = i * Dt;
+                bool held = time < 3.2;
+                s += k.Speed * Dt;
+                var on = At(s, out var dir);
+                double off = (k.At - on).Dot(new Vector2(-dir.Y, dir.X));   // (right of it = inside)
+                var v = new Vector2(k.Pose.V.X, k.Pose.V.Z).Normalized();
+                seen.Enqueue((off, v.AngleTo(dir)));   // (+ = it should turn further right)
+                var eye = seen.Count > (int)(late / Dt) ? seen.Dequeue() : (Off: 0.0, Turn: 0.0);
+                if (time >= next)
+                {
+                    next = time + R(0.11, 0.17);
+                    double err = eye.Turn * 1.7 - eye.Off * 0.13;
+                    bias = GdMath.Clamp(bias + err * 0.22, -1.0, 1.0);
+                    want = GdMath.Clamp(err + bias, -1.0, 1.0);
+                    shake = R(-tremble, tremble);
+                    if (keys)
+                        want = want > 0.35 ? 1.0 : want < -0.35 ? -1.0 : 0.0;
+                    if (time < 0.15) want = keys ? 1.0 : 0.8;   // (over to start it)
+                }
+                thumb = keys ? want : GdMath.MoveToward(thumb, GdMath.Clamp(want + shake, -1.0, 1.0), 6.0 * Dt);
+                double stick = Math.Sign(thumb) * GdMath.Clamp((Math.Abs(thumb) - 0.125) / 0.8, 0.0, 1.0);
+                var c = KartRace.CtlFrom(new Vector2((float)(held ? stick : 0.0), 0f), held ? 2 | 1 : 2, i == 0 ? 1 : 0, t);
+                double wasWay = Math.Atan2(k.Pose.V.X, -k.Pose.V.Z);
+                if (!held && way0 == 0.0) way0 = wasWay;
+                k.Step(KartInput.From(c), Dt, w);
+                foreach (var e in k.D.Events) if (e.Name == "flick") o.Flicks++;
+                k.D.Events.Clear();
+                if (held && time > 0.4)
+                {
+                    n++;
+                    sq += off * off;
+                    o.Worst = Math.Max(o.Worst, Math.Abs(off));
+                    inn += Math.Abs(off) < 2.5 ? 1 : 0;
+                    slips.Add(k.SlipDeg);
+                }
+                if (!held)
+                {
+                    double way = Math.Atan2(k.Pose.V.X, -k.Pose.V.Z), nose = Math.Atan2(k.Nose.X, -k.Nose.Y);
+                    double turned = KartHandling.AngleDifference(way0, way) * 57.3;
+                    o.Kink = Math.Max(o.Kink, Math.Abs(turned));
+                    if (Math.Abs(KartHandling.AngleDifference(way, nose)) * 57.3 > 8.0) o.Settle = time - 3.2;
+                    o.Past = Math.Max(o.Past, -KartHandling.AngleDifference(way, nose) * 57.3);
+                }
+            }
+            o.Rms = Math.Sqrt(sq / n);
+            o.Within = inn / n;
+            double mean = 0.0;
+            foreach (double x in slips) mean += x / slips.Count;
+            foreach (double x in slips) o.Wag += (x - mean) * (x - mean) / slips.Count;
+            o.Wag = Math.Sqrt(o.Wag);
+            return o;
+        }
+
+        static Thumb Hands(KartTune t, double r1, double r2, double tremble, double late, bool keys = false)
+        {
+            var sum = new Thumb();
+            const int N = 40;
+            for (int i = 0; i < N; i++)
+            {
+                var o = Hold(t, r1, r2, tremble, late, i + 1, keys);
+                sum.Rms += o.Rms / N; sum.Worst = Math.Max(sum.Worst, o.Worst); sum.Within += o.Within / N; sum.Flicks += o.Flicks; sum.Kink += o.Kink / N;
+                sum.Settle += o.Settle / N; sum.Past = Math.Max(sum.Past, o.Past); sum.Wag += o.Wag / N;
+            }
+            return sum;
+        }
+
+        /// <summary>Forty drifts each, thumb and keys, along a tight bend, a gentle one and a sweeper: never over to the other side by itself, and it stays
+        /// roughly where it's meant to go.</summary>
+        [Test]
+        public void AThumbCanHoldADrift([Values("CALM", "QUICK", "FAST", "WILD")] string set, [Values(false, true)] bool keys)
+        {
+            var t = Set(set);
+            foreach (var (r, most) in new[] { (16.0, 4.5), (24.0, 5.5), (40.0, 11.0) })
+            {
+                var o = Hands(t, r, r, 0.2, 0.17, keys);
+                TestContext.WriteLine(set + (keys ? " keys " : " stick ") + r + " m: off by " + o.Rms.ToString("0.0") + " m (worst " + o.Worst.ToString("0.0") + "), swaps " + o.Flicks + ", letting go turns it on " + o.Kink.ToString("0") + " degrees");
+                Assert.AreEqual(0, o.Flicks);
+                Assert.Less(o.Rms, most);
+            }
+        }
+
 #if KART_LAB
+        [Test]
+        public void Search()
+        {
+            var res = new List<(double Score, string Say)>();
+            foreach (double wide in new[] { -0.35, -0.1 })
+            foreach (double mid in new[] { 0.75, 0.95, 1.15 })
+            foreach (double tight in new[] { 1.8, 2.2 })
+            foreach (double ease in new[] { 5.0, 9.0, 20.0 })
+            foreach (double curve in new[] { 1.0, 1.35 })
+            {
+                var t = new KartTune { DriftWide = wide, DriftMid = mid, DriftTight = tight, DriftEase = ease, DriftCurve = curve, SlipWide = 30, SlipMid = 34, SlipTight = 40, RecT = 0.5, RecNose = 9, RecGrip = 2 };
+                double score = 0.0;
+                string say = "";
+                foreach (var (tremble, late) in new[] { (0.1, 0.15), (0.2, 0.22) })
+                    foreach (var (a, b) in new[] { (16.0, 16.0), (24.0, 24.0), (40.0, 40.0), (24.0, 13.0), (15.0, 30.0) })
+                    {
+                        var o = Hands(t, a, b, tremble, late);
+                        score += o.Rms;
+                        say += " " + o.Rms.ToString("0.0");
+                    }
+                res.Add((score, wide + " " + mid + " " + tight + " ease " + ease + " curve " + curve + ":" + say));
+            }
+            res.Sort((x, y) => x.Score.CompareTo(y.Score));
+            for (int i = 0; i < 14; i++) TestContext.WriteLine(res[i].Score.ToString("0.0") + "  " + res[i].Say);
+            TestContext.WriteLine("worst " + res[^1].Score.ToString("0.0") + "  " + res[^1].Say);
+        }
+
+        [Test]
+        public void Thumbs()
+        {
+            foreach (var t in KartTune.Sets)
+                foreach (var (what, tremble, late) in new[] { ("steady", 0.03, 0.12), ("shaky", 0.2, 0.17), ("shaky, late", 0.2, 0.25) })
+                    foreach (var (a, b) in new[] { (16.0, 16.0), (24.0, 24.0), (40.0, 40.0), (24.0, 13.0), (15.0, 30.0) })
+                    {
+                        var o = Hands(t, a, b, tremble, late);
+                        TestContext.WriteLine(t.Name.PadRight(6) + what.PadRight(12) + a + " then " + b + " m: off by " + o.Rms.ToString("0.0") + " m (worst " + o.Worst.ToString("0.0") + "), " + o.Within.ToString("0%") + " within 2.5 m, over to the other side "
+                            + o.Flicks + "; angle wags " + o.Wag.ToString("0.0") + "; let go: turns on " + o.Kink.ToString("0") + " deg, straight in " + o.Settle.ToString("0.00") + " s, past " + o.Past.ToString("0") + " deg");
+                    }
+        }
+
         /// <summary>Where a jump pad would fit: straight on for its longest flight and a bit, level or falling, clear of boxes and what's always there.</summary>
         [Test]
         public void JumpSpots([ValueSource(typeof(KartTracks), nameof(KartTracks.Ids))] string id)
@@ -462,7 +654,7 @@ namespace SmuckoDome.Core.Tests.Kart
         }
 
         [Test]
-        public void Trace([Values("QUICK", "FAST", "WILD")] string set)
+        public void Trace([Values("CALM", "QUICK", "FAST", "WILD")] string set)
         {
             var t = Array.Find(KartTune.Sets, x => x.Name == set)!;
             var w = new SimWorld(null);

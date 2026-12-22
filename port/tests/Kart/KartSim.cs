@@ -133,7 +133,7 @@ namespace SmuckoDome.Core.Tests.Kart
         public SimKart(int pid = 2, bool cpu = true, KartTune? tune = null)
         {
             R = new KartRacer { Pid = pid, Cpu = cpu, Kart = this };
-            R.C.Tune = tune ?? KartTune.Fast;
+            R.C.Tune = tune ?? KartTune.Default;
             R.C.Top = R.C.BaseTop = R.C.Tune.Top;
             D = new KartDriveState(R.C);
         }
@@ -227,7 +227,7 @@ namespace SmuckoDome.Core.Tests.Kart
             T = track;
             World = new SimWorld(T, walls);
             Race = new KartRace(new Host(), T, track.Id) { Laps = 99, BotWants = (_, __) => (false, false) };
-            Race.SetTune(tune ?? KartTune.Fast);
+            Race.SetTune(tune ?? KartTune.Default);
             G = new GodotGlobalRandom(seed);
             for (int i = 0; i < karts; i++)
             {

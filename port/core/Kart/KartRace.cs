@@ -155,7 +155,7 @@ namespace SmuckoDome.Core.Kart
         }
 
         /// <summary>How the karts drive, for everyone in the race (<see cref="KartTune"/>).</summary>
-        public KartTune Tune { get; private set; } = KartTune.Fast;
+        public KartTune Tune { get; private set; } = KartTune.Default;
 
         public void SetTune(KartTune t)
         {
@@ -333,7 +333,7 @@ namespace SmuckoDome.Core.Kart
             double mx = Math.Max(Math.Abs(raw.X), Math.Abs(raw.Y));
             if (mx > 0.01)
                 raw = Vector2.Clamp(raw * (float)(raw.LengthGd() / mx), -Vector2.One, Vector2.One);
-            double sx = Math.Sign(raw.X) * Math.Pow(Math.Abs(raw.X), (tune ?? KartTune.Fast).StickCurve);
+            double sx = Math.Sign(raw.X) * Math.Pow(Math.Abs(raw.X), (tune ?? KartTune.Default).StickCurve);
             double thr = -(double)raw.Y;
             if ((b & 2) != 0)
                 thr = Math.Max(thr, 1.0);

@@ -32,7 +32,7 @@ namespace SmuckoDome.Core.Kart
         public int Pad = -1;
         public double PadT, JumpV;
 
-        public KartBoostState(double top, KartTune? tune = null) { Top = top; BaseTop = top; Tune = tune ?? KartTune.Fast; }
+        public KartBoostState(double top, KartTune? tune = null) { Top = top; BaseTop = top; Tune = tune ?? KartTune.Default; }
 
         /// <summary>A boost of t seconds at pow x top speed. On top of one that still runs it's wilder: stronger each time, and part of
         /// the old one's time is added, both up to a cap (KartTune: Stack...).</summary>
@@ -71,8 +71,13 @@ namespace SmuckoDome.Core.Kart
         /// <summary>The spin-out's turn rate: whole turns in its time (0 = not spinning).</summary>
         public double SpinW;
         public double Steer, HopT, SpinT, AccelK = 1.0, GripK = 1.0, SteerK = 1.0, WallCd, Slip, Wob, WallT;
-        /// <summary>The stick held against the drift this long; after a drift, how long the kart still straightens; no drift until.</summary>
-        public double FlickT, RecT, DriftCd;
+        /// <summary>The stick held against a new drift this long; after a drift, how long the kart still straightens; no drift until.</summary>
+        public double WrongT, RecT, DriftCd;
+        /// <summary>How the drift goes round now (rad/s into it), easing after the stick (KartTune.DriftEase).</summary>
+        public double Arc;
+        /// <summary>Since the last drift ended (s), and how young (seconds of sparks) this one may still go over: pressed again right after another, the
+        /// thumb is on its way across.</summary>
+        public double Since = 9.0, Mind;
         /// <summary>Boosted drifts one after another without touching a wall, and how long the next may take to begin.</summary>
         public int Chain;
         public double ChainT;
@@ -91,8 +96,9 @@ namespace SmuckoDome.Core.Kart
         public void Clear()
         {
             B.Clear();
-            Steer = HopT = SpinT = SpinW = Slip = Wob = WallT = FlickT = RecT = DriftCd = ChainT = 0.0;
+            Steer = HopT = SpinT = SpinW = Slip = Wob = WallT = WrongT = RecT = DriftCd = ChainT = 0.0;
             Chain = 0;
+            Since = 9.0;
         }
     }
 
@@ -129,8 +135,8 @@ namespace SmuckoDome.Core.Kart
     /// <para>Every tick it sets the kart's velocity and spin outright: ray suspension, always upright on the ground under it. Gripping,
     /// the kart turns its nose and the way it's going follows (a little slide at speed). Drifting is the other way round: the
     /// stick bends the way it's going, tighter or wider, and the body hangs across it at an angle, so a drift can't stall, stick or run
-    /// away. It starts the moment the button is held and the stick is over, in either order, on the ground or in the air; held
-    /// hard the other way it flicks over; letting go fires what its sparks have earned.</para>
+    /// away. It starts the moment the button is held and the stick is over, in either order, on the ground or in the air;
+    /// letting go fires what its sparks have earned, and pressing again the other way goes over to that side.</para>
     /// </summary>
     public static class KartHandling
     {
@@ -168,7 +174,10 @@ namespace SmuckoDome.Core.Kart
         /// <summary>How fast a drift goes round (rad/s) with the stick `into` it (-1 .. 1), and the stick that gives a rate (the CPUs').</summary>
         public static double DriftRate(KartTune t, double into) => Three(into, t.DriftWide, t.DriftMid, t.DriftTight);
         public static double DriftStickFor(KartTune t, double rate)
-            => GdMath.Clamp(rate < t.DriftMid ? -(t.DriftMid - rate) / (t.DriftMid - t.DriftWide) : (rate - t.DriftMid) / (t.DriftTight - t.DriftMid), -1.0, 1.0);
+        {
+            double k = GdMath.Clamp(rate < t.DriftMid ? -(t.DriftMid - rate) / (t.DriftMid - t.DriftWide) : (rate - t.DriftMid) / (t.DriftTight - t.DriftMid), -1.0, 1.0);
+            return GdMath.Sign(k) * Math.Pow(Math.Abs(k), 1.0 / t.DriftCurve);
+        }
 
         /// <summary>The turn rate gripping at full lock (rad/s) at speed v.</summary>
         public static double GripRate(KartTune t, double v, double top)
@@ -230,7 +239,7 @@ namespace SmuckoDome.Core.Kart
             => steer < -0.4 ? RollLeft : steer > 0.4 ? RollRight : thr < -0.3 ? Flip : c.Tricks % 3 == 0 ? Whirl : c.Tricks % 3 == 1 ? Surf : Flip;
 
         /// <summary>One physics tick: the kart's new velocity and spin (whoever owns the body moves it). Events go in c.Events: hop, drift,
-        /// flick, tier (level), boost (level), drift_end, trick (which), trick_land (seconds of air), jump, wall, land.</summary>
+        /// flick (it began the wrong way and went over), tier (level), boost (level), drift_end, trick (which), trick_land (seconds of air), jump, wall, land.</summary>
         public static void Step(ref KartPose v, KartDriveState c, KartInput inp, double dt, IKartWorld world)
         {
             var bs = c.B;
@@ -244,6 +253,7 @@ namespace SmuckoDome.Core.Kart
             c.WallCd = Math.Max(0.0, c.WallCd - dt);
             c.DriftCd = Math.Max(0.0, c.DriftCd - dt);
             c.RecT = Math.Max(0.0, c.RecT - dt);
+            c.Since = bs.Drift ? 0.0 : c.Since + dt;
             if (!bs.Drift && (c.ChainT -= dt) <= 0.0)
                 c.Chain = 0;
             bs.BogT = Math.Max(0.0, bs.BogT - dt);
@@ -342,7 +352,10 @@ namespace SmuckoDome.Core.Kart
                     bs.Dir = GdMath.Sign(steerIn);
                     bs.Charge = 0.0;
                     bs.Lvl = 0;
-                    c.FlickT = 0.0;
+                    c.WrongT = 0.0;
+                    c.Mind = c.Since < 0.5 ? t.MindAgain : t.Mind;
+                    // (from how it goes round already, gripping)
+                    c.Arc = GripRate(t, sp, bs.BaseTop) * Math.Abs(steer);
                     Ev(c, "drift");
                 }
             }
@@ -377,17 +390,18 @@ namespace SmuckoDome.Core.Kart
             if (bs.Drift)
             {
                 // --- drifting: the stick bends the way it's going, the body hangs across it
-                // (held right over the other way it runs straight on, wide of any bend, and then goes over to that side: in a long bend there's
-                // time to ease off, in an S it swings through)
-                c.FlickT = steerIn * bs.Dir < -0.8 ? c.FlickT + dt : Math.Max(0.0, c.FlickT - 4.0 * dt);
-                if (c.FlickT >= (bs.Charge < 0.3 ? 0.03 : t.FlickT))   // (hardly begun: a change of mind, at once)
+                c.WrongT = bs.Charge < c.Mind && steerIn * bs.Dir < (c.Mind > t.Mind ? -0.5 : -0.8) ? c.WrongT + dt : 0.0;
+                if (c.WrongT >= 0.03)   // (hardly begun, and the stick is hard over the other way: it began the wrong way)
                 {
                     bs.Dir = -bs.Dir;
-                    c.FlickT = 0.0;
+                    c.WrongT = 0.0;
+                    c.Arc = 0.0;
                     Ev(c, "flick");
                 }
                 double into = GdMath.Clamp(steer * bs.Dir, -1.0, 1.0);
-                double path = -bs.Dir * DriftRate(t, into) * GdMath.Clamp(sp / 8.0, 0.5, 1.0) * (gnd || bs.Hop ? 1.0 : 0.6) * (c.GripK < 0.2 ? 0.3 : 1.0);   // (on oil it hardly answers)
+                double ask = DriftRate(t, GdMath.Sign(into) * Math.Pow(Math.Abs(into), t.DriftCurve));
+                c.Arc += (ask - c.Arc) * (1.0 - Math.Exp(-t.DriftEase * dt));
+                double path = -bs.Dir * c.Arc * GdMath.Clamp(sp / 8.0, 0.5, 1.0) * (gnd || bs.Hop ? 1.0 : 0.6) * (c.GripK < 0.2 ? 0.3 : 1.0);   // (on oil it hardly answers)
                 double way = Math.Atan2(vr, vf);   // (the way it's going, right of the nose)
                 double slip = -way, want = bs.Dir * GdMath.DegToRad(Three(into, t.SlipWide, t.SlipMid, t.SlipTight));
                 double swing = GdMath.Clamp((want - slip) * (1.0 - Math.Exp(-t.SlipRate * dt)) / dt, -7.5, 7.5);
@@ -412,6 +426,17 @@ namespace SmuckoDome.Core.Kart
                         Ev(c, "tier", lvl);
                     }
                 }
+            }
+            else if (gnd && t.RecOn && c.RecT > 0.0 && !spinning && vf > 1.0 && c.GripK > 0.2)
+            {
+                // --- out of a drift: the engine and the boost push it on the way it's going, the nose comes back to that, and only the grip
+                // (RecGrip, growing to its own) brings the way it's going round to the nose
+                double way = Math.Atan2(vr, vf), k = GdMath.Lerp(t.Grip, t.RecGrip, c.RecT / t.RecT), turn = way * (1.0 - Math.Exp(-k * dt));
+                w = -way * t.RecNose - steer * GripRate(t, sp, bs.BaseTop);
+                sp = Pull(c, t, sp, top, thr, boosting, false, dt);
+                way -= turn;
+                vf = sp * Math.Cos(way);
+                vr = sp * Math.Sin(way);
             }
             else if (gnd && c.WallT > 0.0 && !spinning && sp > 2.0 && Math.Abs(Math.Atan2(vr, vf)) > 0.6)
             {

@@ -48,11 +48,16 @@ namespace SmuckoDome.Game.Camera
         public double ZoomFov = 0.68;
         public double ExtraFov { get; set; }
         public double Pull { get; set; }
+        /// <summary>A chase camera's own tilt (degrees): PitchDeg eases back to it once nobody has looked round for a moment (null: stays as it was left).</summary>
+        public double? ChasePitch;
         public float ExtraRoll;
         Vec2 _sh;
         double _zm;
         double _t;
         double _lastLook = -10.0;
+        int _caught;
+        /// <summary>So many frames after the cursor is caught the mouse doesn't turn the view yet.</summary>
+        const int CaughtFrames = 4;
         /// <summary>Seconds since the mouse / stick last turned the view (the chase cameras wait for it).</summary>
         public double LookIdle => _t - _lastLook;
         Vec3 _pivot, _focusWas;
@@ -217,7 +222,9 @@ namespace SmuckoDome.Game.Camera
             if (_controls == null)
                 return;
             {
-                if (Cursor.lockState == CursorLockMode.Locked && Mouse.current != null)
+                // (catching the cursor moves it to the middle of the window: that isn't the player looking round, and it would turn the view in one frame)
+                _caught = Cursor.lockState == CursorLockMode.Locked ? _caught + 1 : 0;
+                if (_caught > CaughtFrames && Mouse.current != null)
                 {
                     var rel = Mouse.current.delta.ReadValue();
                     if (rel.magnitude > 120f)
@@ -266,7 +273,11 @@ namespace SmuckoDome.Game.Camera
                     ride = true;
                     // camera_rig.gd:166-175 (S-CAM-VEH): a mode's own chase camera (the kart race), else drift behind
                     _excl.Add(veh.Eid);
-                    if (!mode.ChaseCam(this, veh, dt) && veh is EntityBase vb)
+                    ChasePitch = null;
+                    bool chased = mode.ChaseCam(this, veh, dt);
+                    if (ChasePitch is double cp && LookIdle > 0.9)
+                        PitchDeg += (float)((cp - PitchDeg) * (1.0 - Math.Exp(-4.0 * dt)));
+                    if (!chased && veh is EntityBase vb)
                         VehicleChaseCam.Default(this, vb.transform.forward.ToGd(), dt);
                 }
             }

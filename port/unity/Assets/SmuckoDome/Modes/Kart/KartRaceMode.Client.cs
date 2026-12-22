@@ -131,7 +131,7 @@ namespace SmuckoDome.Modes.Kart
                 return false;
             Shake(rig as SmuckoDome.Game.Camera.CameraRig, e);
             if (rig is SmuckoDome.Game.Camera.CameraRig cr)
-                cr.FocusOffset = new Vec3(0f, (float)-Tune.CamDown, 0f);
+                (cr.FocusOffset, cr.ChasePitch) = (new Vec3(0f, (float)-Tune.CamDown, 0f), Tune.CamPitch);
             return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.DrawnPose.rotation * Vector3.forward), (v.NetFlags & 32) != 0,
                 new SmuckoDome.Game.Camera.VehicleChaseCam.Feel { Top = Tune.Top, FovTop = Tune.FovTop, FovBoost = Tune.FovBoost, Back = Tune.CamBoostBack }, dt, OutOfControl(e));
         }
