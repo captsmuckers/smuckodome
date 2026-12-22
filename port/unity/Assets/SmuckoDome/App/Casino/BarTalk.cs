@@ -122,7 +122,37 @@ namespace SmuckoDome.App.Lobby
         {
             if (Brain == null)
                 return;   // (no speech-to-text in the off / prerender tiers: she asks them to type, BarTalk.Start)
-            Router.OfferFrame(pid, frame, NearCounter(pid), _now);
+            bool near = NearCounter(pid);
+            Router.OfferFrame(pid, frame, near, _now);
+            // she shows that she hears them: by what's in the frames, not by the key (Lilith.Listen, on every screen in there)
+            if (near && SmuckoDome.Core.Net.VoiceCodec.Level(frame) > Hears && _now - _heardAt.Get(pid, -100.0) >= 0.4)
+            {
+                _heardAt[pid] = _now;
+                Heard++;
+                foreach (var p in C.InsidePlayers())
+                    _bar.ToPeerMsg(p.PeerId, "_c_hear", (long)pid);
+            }
+        }
+
+        /// <summary>A voice frame this loud is somebody talking; a whole press under <see cref="Silence"/> is a dead microphone.</summary>
+        public const double Hears = 0.006, Silence = 0.002, CantHearEvery = 30.0;
+        readonly GdDict<int, double> _heardAt = new GdDict<int, double>(), _toldDeaf = new GdDict<int, double>();
+        /// <summary>(labs) signs given, silent presses, her lines about them.</summary>
+        public int Heard, SilentPresses, ToldDeaf;
+
+        static bool Silent(List<byte[]> frames)
+        {
+            foreach (var f in frames)
+                if (SmuckoDome.Core.Net.VoiceCodec.Level(f) > Silence)
+                    return false;
+            return true;
+        }
+
+        /// <summary>Client: she turns to whoever she hears.</summary>
+        public void OnHear(int pid)
+        {
+            if (C.PlayerOf(pid) is SmuckoDome.Game.Entities.EntityBase e && e != null)
+                Lilith.Current?.Listen(e.transform);
         }
 
         public void ServerTick(double dt)
@@ -204,6 +234,19 @@ namespace SmuckoDome.App.Lobby
         void Start(TalkJob j)
         {
             var brain = Brain!;
+            if (j.Voice && !LilithDemo.On && Silent(j.Frames!))
+            {
+                // (2026-12-22: the owner's default microphone was a capture card; to them she just ignored every word)
+                SilentPresses++;
+                if (_now - _toldDeaf.Get(j.Pid, -100.0) >= CantHearEvery && brain.CantHear() is { } deaf && deaf.Say != "")
+                {
+                    _toldDeaf[j.Pid] = _now;
+                    ToldDeaf++;
+                    Say(j.Pid, deaf);
+                }
+                Router.Done();
+                return;
+            }
             if (j.Voice && (brain.Tier == "off" || brain.Tier == "prerender"))
             {
                 // (no speech-to-text: she tells them to type, once in a while; the rest is ignored)

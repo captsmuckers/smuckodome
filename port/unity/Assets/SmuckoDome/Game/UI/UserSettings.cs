@@ -135,6 +135,7 @@ namespace SmuckoDome.Game.UI
                 if (want >= 0)
                     QualitySettings.SetQualityLevel(want, true);
             }
+            SmuckoDome.Game.World.ArtLook.ShadeSize();
             if (!Application.isEditor && GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
             {
                 urp.renderScale = F(Video("scale"));

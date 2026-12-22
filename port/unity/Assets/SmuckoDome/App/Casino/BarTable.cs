@@ -1034,6 +1034,10 @@ namespace SmuckoDome.App.Lobby
                 case "_c_say":
                     Talk.OnSay(a);   // (BarTalk: her line, its audio follows to those in range)
                     break;
+                case "_c_hear":
+                    if (a.Count > 0)
+                        Talk.OnHear((int)I(a[0]));
+                    break;
                 case "_c_make":
                     OnMake(a);   // (BarTable.Serve.cs: Lilith's routine for one order, the same legs on every client)
                     break;

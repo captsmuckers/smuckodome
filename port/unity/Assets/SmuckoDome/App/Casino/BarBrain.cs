@@ -23,6 +23,8 @@ namespace SmuckoDome.App.Lobby
         /// voice when the live service has it, else the scripted text; null = she says nothing (the default: labs, the demo).
         /// Called on the server's main thread while a TalkAsync may be running (Core locks the scripted decks).</summary>
         TalkReply? Bark(string eventId) => null;
+        /// <summary>Her line to a press of the talk key with only silence in it (persona "cant_hear"); null = nothing.</summary>
+        TalkReply? CantHear() => null;
     }
 
     /// <summary>
@@ -136,6 +138,8 @@ namespace SmuckoDome.App.Lobby
         }
 
         public TalkReply Refused(string reason, string heard) => (_host?.Service ?? _scripted).Refused(reason, heard);
+
+        public TalkReply? CantHear() => (_host?.Service ?? _scripted).CantHear();
 
         /// <summary>(No player: the brain's history isn't locked against a reply running on a worker; Core BartenderService.Bark.)</summary>
         public TalkReply? Bark(string eventId) => (_host?.Service ?? _scripted).Bark(eventId);

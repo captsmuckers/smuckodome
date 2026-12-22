@@ -29,6 +29,27 @@ namespace SmuckoDome.Tests.PlayMode
 
         static void Feed(QueueCapture c, int frames, int start = 0) => c.Push(VoiceCodec.Tone(start, VoiceCodec.Frame * frames, 0.5));
 
+        /// <summary>Who hosts and plays is heard by whoever listens on the server (Lilith), only while the talk key is held. (2026-12-22: the
+        /// owner talked to her in every playtest and she never heard a word.)</summary>
+        [UnityTest]
+        public IEnumerator TheHostsOwnVoiceIsHeardOnTheServer()
+        {
+            using var srv = SessionPeer.Server(LabPort.At(0), dedicated: false, modes: new ModeRegistry());
+            srv.Session.ServerLoadMode("lobby");
+            yield return null;
+            var v = srv.Session.Voice;
+            var mic = new QueueCapture();
+            v.Capture = mic;
+            int heard = 0, who = 0;
+            v.FrameIn += (pid, data) => { heard++; who = pid; Assert.AreEqual(VoiceCodec.Bytes, data.Length); };
+            Feed(mic, 3);
+            v.ClientTick(0.12, false, false);
+            Assert.AreEqual(0, heard, "the key isn't held");
+            Feed(mic, 3, 3 * 640);
+            v.ClientTick(0.12, true, false);
+            Assert.AreEqual((3, srv.Net.MyId), (heard, who));
+        }
+
         [UnityTest]
         public IEnumerator HostHearsTheClient()
         {

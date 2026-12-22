@@ -418,7 +418,10 @@ namespace SmuckoDome.Game.Voice
             Sent++;
             SentBytes += data.Length;
             if (_net.IsServer)
+            {
                 Relay(Me, VoiceMode(), data);
+                FrameIn?.Invoke(Me, data);   // (who hosts and plays talks to her too: 2026-12-22, she never heard the owner)
+            }
             else
                 _net.ToServer(new VoiceFrameMsg { Mode = VoiceMode(), Data = data }, Delivery.UnreliableOrdered);
         }
