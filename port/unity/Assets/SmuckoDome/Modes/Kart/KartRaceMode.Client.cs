@@ -48,6 +48,7 @@ namespace SmuckoDome.Modes.Kart
             if (_shaken != null)
                 _shaken.ShakeOffset = Vector2.zero;   // (the rig outlives the mode)
             _shaken = null;
+            FeelCleanup();
         }
 
         /// <summary>kart_race.gd:441-517 _process (the sound half) and the net lab's client frame.</summary>
@@ -57,6 +58,7 @@ namespace SmuckoDome.Modes.Kart
             ClockFrame(dt);   // (the track's timed hazards, drawn at the race clock)
             ItemsFrame(dt);   // (hooks, weapons, what lies about: KartRaceMode.Items.cs)
             DashTick();   // (P4-KART-26: the dash on my kart)
+            FeelFrame(dt);   // (what each kart looks like driving: KartRaceMode.Feel.cs)
             RescueFade(dt);   // (the off-track rescue's screen dip)
             if (AudioSystem.I == null || AudioSystem.Silent)
                 return;
@@ -93,12 +95,12 @@ namespace SmuckoDome.Modes.Kart
                 s.V = GdMath.Lerp(s.V, hv.LengthGd(), a);
                 s.Slip = GdMath.Lerp(s.Slip, Math.Abs(vel.Y) < 3.0f ? Math.Abs(hv.Dot(right)) : 0.0, a);
                 int fl = e.NetFlags;
-                double fr = GdMath.Clamp(s.V / BaseSpeed, 0.0, 1.8);
+                double fr = GdMath.Clamp(s.V / Tune.Top, 0.0, 1.8);
                 double rev = GdMath.Clamp((s.V - prevV) / Math.Max(dt, 0.001) * 0.04, 0.0, 0.25);   // a little extra when accelerating
                 s.Rev = GdMath.Lerp(s.Rev, revving && e == mine ? 1.0 : 0.0, 1.0 - Math.Exp(-6.0 * dt));
                 if (s.E != null)
                 {
-                    s.E.pitch = (float)(0.72 + fr * 1.0 + rev + s.Rev * 0.7 + ((fl & 32) != 0 ? 0.18 : 0.0));
+                    s.E.pitch = (float)(0.72 + fr * 0.95 + Gears(fr) + rev + s.Rev * 0.7 + ((fl & 32) != 0 ? 0.28 : 0.0));
                     s.E.volume = (float)(Math.Pow(10.0, (-13.0 + KartDb + 8.0 * GdMath.Clamp(fr + s.Rev * 0.6, 0.0, 1.0)) / 20.0) * Volumes.Gain("SFX"));
                 }
                 if (s.S != null)
@@ -127,8 +129,9 @@ namespace SmuckoDome.Modes.Kart
         {
             if (!(v is EntityBase e))
                 return false;
-            Shake(rig as SmuckoDome.Game.Camera.CameraRig, e.DrawnPosition);
-            return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0, BaseSpeed, dt, OutOfControl(e));
+            Shake(rig as SmuckoDome.Game.Camera.CameraRig, e);
+            return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0,
+                new SmuckoDome.Game.Camera.VehicleChaseCam.Feel { Top = Tune.Top, FovTop = Tune.FovTop, FovBoost = Tune.FovBoost, Back = Tune.CamBoostBack }, dt, OutOfControl(e));
         }
 
         /// <summary>Is this kart spinning or sliding, as far as this screen knows? (my own predicted kart at once; anyone's, watched or
@@ -143,18 +146,25 @@ namespace SmuckoDome.Modes.Kart
             return false;
         }
 
+        /// <summary>The note climbing through three gears (it drops back as it changes up).</summary>
+        static double Gears(double fr)
+        {
+            double g = fr < 0.35 ? fr / 0.35 : fr < 0.68 ? (fr - 0.35) / 0.33 : fr < 1.04 ? (fr - 0.68) / 0.36 : 1.0;
+            return 0.3 * g * g - 0.08;
+        }
+
         SmuckoDome.Game.Camera.CameraRig? _shaken;
 
         /// <summary>The track's rumble (TrackView.ShakeAt) on the chase camera; Settings > Video > Screen effects scales it.</summary>
-        void Shake(SmuckoDome.Game.Camera.CameraRig? rig, Vec3 at)
+        void Shake(SmuckoDome.Game.Camera.CameraRig? rig, EntityBase kart)
         {
             if (rig == null)
                 return;
-            double k = (View?.ShakeAt(at) ?? 0.0) * SmuckoDome.Game.UI.UserSettings.FxScale;
+            double rumble = View?.ShakeAt(kart.DrawnPosition) ?? 0.0, speed = SpeedShake(kart), k = (rumble + speed) * SmuckoDome.Game.UI.UserSettings.FxScale;
             if (k < 0.001 && _shaken == null)
                 return;
             _shaken = k < 0.001 ? null : rig;
-            float t = Time.time * 23f;
+            float t = Time.time * (speed > rumble ? 37f : 23f);
             rig.ShakeOffset = k < 0.001 ? Vector2.zero : new Vector2(Mathf.PerlinNoise(t, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, t) - 0.5f) * (float)(2.0 * k);
         }
 

@@ -179,7 +179,8 @@ namespace SmuckoDome.App
                     return;
                 }
             }
-            if (Ui != null && !Ui.Settings.IsOpen && ctl != null && ctl.BugReport.WasPressedThisFrame())
+            if (Ui != null && !Ui.Settings.IsOpen && ctl != null && ctl.BugReport.WasPressedThisFrame()
+                && !(SmuckoDome.Modes.Kart.KartRaceMode.TuneKeys && Session.Mode is SmuckoDome.Modes.Kart.KartRaceMode))
             {
                 OpenReport();   // (hud.gd:1032-1035 F8)
                 return;

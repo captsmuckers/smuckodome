@@ -42,7 +42,9 @@ namespace SmuckoDome.Modes.Kart
             KartDrive.FitBody(v);
             v.Velocity = Vec3.Zero;
             v.AngularVelocity = Vec3.Zero;
-            Pc = KartDrive.NewState(BaseSpeed);
+            Pc = new KartDriveState(Tune.Top, Tune);
+            System.Array.Clear(_was, 0, _was.Length);
+            _boostOff = _driftOff = 0;
             Pc.Locked = true;
             v.KartState = Pc;
             Pred.Reset();
@@ -75,17 +77,16 @@ namespace SmuckoDome.Modes.Kart
             int pressed = b & ~_pprevB;
             _pprevB = b;
             UseLocal(pressed, k.Raw, b);
-            var inp = KartInput.From(KartRace.CtlFrom(k.Raw, b, pressed));
-            // boost pads: the server gives the boost too; doing it here as well means no wait for it
+            var inp = KartInput.From(KartRace.CtlFrom(k.Raw, b, pressed, Tune));
+            // the pads: the server gives their boost and jump too; doing it here as well means no wait for it
             var vp = v.Position;
-            if (T != null && pc.PadCd <= 0.0 && !pc.Locked && T.OnPad(new Vec2(vp.X, vp.Z), vp.Y))
+            if (T != null && !pc.Locked)
             {
-                pc.B.BoostPow = KartRace.PadPow;
-                pc.B.BoostT = Math.Max(pc.B.BoostT, KartRace.PadBoost);
-                pc.PadCd = 0.6;
-                SmuckoDome.Game.Audio.AudioSystem.At("kart_boost", vp, 1.1, 1.15);
+                var hit = KartRace.TouchPads(T, pc.B, new Vec2(vp.X, vp.Z), vp.Y, dt);
+                if (hit != KartRace.PadHit.None)
+                    SmuckoDome.Game.Audio.AudioSystem.At("kart_boost", vp, 1.1, hit == KartRace.PadHit.Jump ? 1.35 : 1.15);
             }
-            pc.PadCd = Math.Max(0.0, pc.PadCd - dt);
+            _was[(seq - 1) % Was] = new Feat { Seq = seq - 1, T = pc.B.BoostT, Dir = pc.B.Drift ? pc.B.Dir : 0.0, Charge = pc.B.Charge };   // (as the server's ack has it)
             KartDrive.Step(v, pc, inp, dt);
             foreach (var e in pc.Events)
             {
@@ -93,6 +94,9 @@ namespace SmuckoDome.Modes.Kart
                 {
                     case "tier": SmuckoDome.Game.Audio.AudioSystem.At("kart_charge", v.Position, 0.6, 0.9 + (int)e.K * 0.2); break;
                     case "boost": SmuckoDome.Game.Audio.AudioSystem.At("kart_boost", v.Position, 0.8 + (int)e.K * 0.2, 1.0); break;
+                    case "hop": SmuckoDome.Game.Audio.AudioSystem.At("jump", v.Position, 0.45, 0.8); break;
+                    case "trick": SmuckoDome.Game.Audio.AudioSystem.At("whoosh", v.Position, 0.8, 1.3); break;
+                    case "trick_land": SmuckoDome.Game.Audio.AudioSystem.At("kart_boost", v.Position, 1.0, 1.25); break;
                     case "wall": SmuckoDome.Game.Audio.AudioSystem.At("impact_light", v.Position, 0.5 + e.K * 0.6, 1.1); break;
                     case "land":
                         if (e.K > 0.35)
@@ -133,14 +137,65 @@ namespace SmuckoDome.Modes.Kart
             pc.SteerK = a[18];
             pc.Locked = a[19] > 0.5f;
             _drafting = a[20] > 0.5f;
-            if (a[11] > pc.B.BoostT + 0.15)   // a boost we didn't see coming (item, slipstream, rocket start)
-            {
-                pc.B.BoostT = a[11];
-                pc.B.BoostPow = a[12];
-            }
+            Agree((int)a[0], a);
             if (a[13] > 0.0f && pc.SpinT <= 0.0)
                 pc.SpinT = a[13];
             Pred.Ack((int)a[0], new Vec3(a[1], a[2], a[3]), new Quat(a[4], a[5], a[6], a[7]), new Vec3(a[8], a[9], a[10]));
+        }
+
+        /// <summary>What my kart's boost and drift were after each input, to compare with what the server says they were.</summary>
+        struct Feat { public int Seq; public double T, Dir, Charge; }
+        const int Was = 128;
+        readonly Feat[] _was = new Feat[Was];
+        int _boostOff, _driftOff;
+        /// <summary>(tests) boosts and drifts the server had to correct.</summary>
+        public int BoostFixes, DriftFixes;
+
+        /// <summary>The boost and the drift both sides worked out by themselves from the same input: where they still differ after a few
+        /// answers (a slipstream, an item, a near miss, a lost message), mine becomes the server's, by the difference there was
+        /// back then, so nothing jumps.</summary>
+        void Agree(int seq, float[] a)
+        {
+            var b = Pc!.B;
+            var h = _was[((seq % Was) + Was) % Was];
+            if (h.Seq != seq || seq <= 0)
+                return;
+            double dt = a[11] - h.T;
+            _boostOff = Math.Abs(dt) > 0.08 ? _boostOff + 1 : 0;
+            if (_boostOff >= 3)
+            {
+                bool had = b.BoostT > 0.0;
+                b.BoostT = Math.Max(0.0, b.BoostT + dt);
+                if (dt > 0.0)
+                    (b.BoostPow, b.Stack) = (had ? Math.Max(b.BoostPow, a[12]) : a[12], (int)a[23]);
+                for (int i = 0; i < Was; i++)
+                    if (_was[i].Seq >= seq)
+                        _was[i].T += dt;
+                _boostOff = 0;
+                BoostFixes++;
+            }
+            _driftOff = a[21] != (float)h.Dir ? _driftOff + 1 : 0;
+            if (_driftOff >= 4)
+            {
+                b.Drift = a[21] != 0f;
+                if (b.Drift)
+                    b.Dir = a[21];
+                b.Charge = a[22];
+                b.Lvl = b.Drift ? KartHandling.DriftLevel(b.Charge, b.Tune) : 0;
+                for (int i = 0; i < Was; i++)
+                    if (_was[i].Seq >= seq)
+                        (_was[i].Dir, _was[i].Charge) = (a[21], a[22]);
+                _driftOff = 0;
+                DriftFixes++;
+            }
+            else if (b.Drift && h.Dir != 0.0 && a[21] == (float)h.Dir && Math.Abs(a[22] - h.Charge) > 0.05)
+            {
+                double dc = a[22] - h.Charge;
+                b.Charge = Math.Max(0.0, b.Charge + dc);
+                for (int i = 0; i < Was; i++)
+                    if (_was[i].Seq >= seq)
+                        _was[i].Charge += dc;
+            }
         }
 
         /// <summary>kart_race.gd:1758-1760 lab_pred_stats.</summary>

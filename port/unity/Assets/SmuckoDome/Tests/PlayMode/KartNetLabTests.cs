@@ -83,7 +83,7 @@ namespace SmuckoDome.Tests.PlayMode
                 press = cl.Ticks;
                 yield return NetHandshakeTests.Until(() =>
                 {
-                    double d = Math.Abs(KartDrive.AngleDifference(yaw0, Yaw(c.Own!.Rotation)));
+                    double d = Math.Abs(SmuckoDome.Core.Kart.KartHandling.AngleDifference(yaw0, Yaw(c.Own!.Rotation)));
                     if (d > GdMath.DegToRad(0.5) && !res.Has("lat_ms"))
                         res["lat_ms"] = (cl.Ticks - press) * 1000 / 60;
                     return d > GdMath.DegToRad(5.0) || cl.Ticks - press > 120;

@@ -26,7 +26,7 @@ namespace SmuckoDome.Core.Kart
         public const double OffSoft = 4.0, OffSoftT = 1.5, OffHard = 15.0, OffHardT = 0.3;
         /// <summary>The road behind the last checkpoint that still counts (the grid is at most ~23 m behind the line).</summary>
         public const double OffBack = 30.0;
-        /// <summary>How long a rescued kart shows it (<see cref="KartMe.Off"/>).</summary>
+        /// <summary>How long a rescued kart shows it (the dash's OFF TRACK, <see cref="KartMe.Off"/>).</summary>
         public const double RescueCueT = 1.6;
 
         /// <summary>The kart's off-track distance here: metres past the edge of the road it should be on (negative = on
