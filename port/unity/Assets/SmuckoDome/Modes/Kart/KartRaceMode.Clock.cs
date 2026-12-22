@@ -41,8 +41,10 @@ namespace SmuckoDome.Modes.Kart
             Start.Set(ToGreen());
             int home = Home;
             Home = R.FinOrder.Count;
+            double left = LeftHome;
+            LeftHome = LeftNow();
             _clockT -= dt;
-            if (_clockT > 0.0 && was == HazClockRuns && home == Home)
+            if (_clockT > 0.0 && was == HazClockRuns && home == Home && left < 0.0 == LeftHome < 0.0)
                 return;
             _clockT = TimedTrack || !HazClockRuns ? 0.2 : 1.0;
             Game.Net.ToSome(pid => pid != 1, ClockMsg(), Delivery.UnreliableOrdered, ClockStream);
@@ -60,6 +62,7 @@ namespace SmuckoDome.Modes.Kart
             double way = Math.Min(0.15, (Game.Net is FishNetFacade f ? f.RoundTrip : 0.0) * 0.5);
             Start.Hear(m.Green - way);
             Home = m.Home;
+            LeftHome = m.Left < 0f ? -1.0 : Math.Max(0.0, m.Left - way);
             double want = m.Run ? m.T + way : 0.0;
             if (!m.Run || !HazClockRuns || Math.Abs(want - HazClock) > ClockSnap)
                 HazClock = want;

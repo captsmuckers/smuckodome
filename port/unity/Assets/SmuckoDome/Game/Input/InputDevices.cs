@@ -10,6 +10,13 @@ namespace SmuckoDome.Game.Input
     /// </summary>
     public static class InputDevices
     {
+        /// <summary>F6, F7 or F8 pressed this frame (6, 7, 8; 0 = none): the kart playtest's keys (--kart-tune).</summary>
+        public static int TuneKey()
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            return kb == null ? 0 : kb.f6Key.wasPressedThisFrame ? 6 : kb.f7Key.wasPressedThisFrame ? 7 : kb.f8Key.wasPressedThisFrame ? 8 : 0;
+        }
+
         public static bool UsingPad;
 
         /// <summary>Look at every device this frame (InputSampler calls it each sample; menus can too).</summary>

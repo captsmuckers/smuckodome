@@ -270,7 +270,7 @@ namespace SmuckoDome.Modes.Kart
             => !r.LabRoad && Lab != "kart_jump" && Lab != "kart_items" && Lab != "kart_feel" && Lab != "kart_drift" && Lab != "kart_rules";
 
         /// <summary>The off-track rescue (port, Core KartOffTrack.cs): a cartoon poof where it left, back to the last road
-        /// waypoint behind where it crossed the margin, a poof and a whoosh there; the driver's dash says OFF TRACK and
+        /// waypoint behind where it crossed the margin, a poof and a whoosh there; their screen dips
         /// their screen dips (KartMe.Off, sent now rather than with the next status).</summary>
         void Rescue(Racer r)
         {

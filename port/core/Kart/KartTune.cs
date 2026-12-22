@@ -40,7 +40,7 @@ namespace SmuckoDome.Core.Kart
         /// <summary>The least speed for one (m/s); under DriftEnd it's over.</summary>
         public double DriftMin = 5.0, DriftEnd = 3.5;
         /// <summary>The stick this far over starts it (0..1).</summary>
-        public double DriftStick = 0.2;
+        public double DriftStick = 0.15;
         /// <summary>How fast the drift goes round: steering out of it, not steering, steering into it.</summary>
         public double DriftWide = 0.0, DriftMid = 1.2, DriftTight = 2.6;
         /// <summary>How far the kart's body turns across the way it's going (degrees): steering out, not steering, in.</summary>

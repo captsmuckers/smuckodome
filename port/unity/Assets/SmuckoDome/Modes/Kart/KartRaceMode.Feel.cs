@@ -88,10 +88,9 @@ namespace SmuckoDome.Modes.Kart
         void TuneFrame(double dt)
         {
             TuneShown = Math.Max(0.0, TuneShown - dt);
-            var kb = UnityEngine.InputSystem.Keyboard.current;
-            if (!TuneKeys || kb == null || Game.Roster.Dedicated || !Application.isFocused)
+            if (!TuneKeys || Game.Roster.Dedicated || !Application.isFocused)
                 return;
-            int i = kb.f6Key.wasPressedThisFrame ? 0 : kb.f7Key.wasPressedThisFrame ? 1 : kb.f8Key.wasPressedThisFrame ? 2 : -1;
+            int i = SmuckoDome.Game.Input.InputDevices.TuneKey() - 6;
             if (i < 0)
                 return;
             if (Game.IsServer)

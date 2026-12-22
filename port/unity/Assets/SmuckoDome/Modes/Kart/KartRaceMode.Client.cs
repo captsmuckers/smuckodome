@@ -57,8 +57,8 @@ namespace SmuckoDome.Modes.Kart
             NetLabFrame(dt);
             ClockFrame(dt);   // (the track's timed hazards, drawn at the race clock)
             ItemsFrame(dt);   // (hooks, weapons, what lies about: KartRaceMode.Items.cs)
-            DashTick();   // (P4-KART-26: the dash on my kart)
             FeelFrame(dt);   // (what each kart looks like driving: KartRaceMode.Feel.cs)
+            HudFrame(dt);   // (the badge, the title on the grid: KartRaceMode.Hud.cs)
             RescueFade(dt);   // (the off-track rescue's screen dip)
             if (AudioSystem.I == null || AudioSystem.Silent)
                 return;
