@@ -55,7 +55,8 @@ namespace SmuckoDome.Tests.PlayMode
                     var low = v.GetComponent<AudioLowPassFilter>();
                     h.Check(what + " is quiet", v.volume <= size * most, v.volume);
                     h.Check(what + " is dull", low != null && low.enabled && low.cutoffFrequency < 800f);
-                    yield return Secs(0.15);
+                    v.Stop();   // (only so many of one sound play at once)
+                    yield return Secs(0.3);
                 }
             }
             finally
