@@ -29,7 +29,7 @@ namespace SmuckoDome.Game.Entities
         /// <summary>seq -&gt; (position, rotation, velocity) after that input (kart_race.gd _hist; kept 90 ticks).</summary>
         readonly Dictionary<int, (Vec3 P, Quat Q, Vec3 V)> _hist = new Dictionary<int, (Vec3, Quat, Vec3)>();
         readonly List<int> _keys = new List<int>();
-        bool _ackNew;
+        bool _ackNew, _put;
         int _ackSeq;
         Vec3 _ackP, _ackV;
         Quat _ackQ;
@@ -44,6 +44,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary>The mode's: how far one gets from a place the server had the vehicle toward where a correction would put it, without going through anything (from,
         /// to; null: no matter). Asked for corrections of more than half a metre.</summary>
         public Func<Vec3, Vec3, Vec3>? Clear;
+        /// <summary>The server put it somewhere else (respawned, rescued) and now it's there: the mode forgets what it was doing.</summary>
+        public Action? Put;
         /// <summary>(tests) the last answer's error (m).</summary>
         public double Last { get; private set; }
         /// <summary>A snap to something slower than this (m/s): it was put there.</summary>
@@ -56,12 +58,14 @@ namespace SmuckoDome.Game.Entities
         {
             _hist.Clear();
             Seq = 0;
-            _ackNew = false;
+            _ackNew = _put = false;
         }
 
-        /// <summary>The ack from the server: where the vehicle was after input `seq` (kart_race.gd:1705-1709 _c_ack).</summary>
-        public void Ack(int seq, Vec3 p, Quat q, Vec3 v)
+        /// <summary>The ack from the server: where the vehicle was after input `seq` (kart_race.gd:1705-1709 _c_ack).
+        /// `put`: it's been put there since the last answer (respawned, rescued), however near.</summary>
+        public void Ack(int seq, Vec3 p, Quat q, Vec3 v, bool put = false)
         {
+            _put |= put;
             _ackSeq = seq;
             _ackP = p;
             _ackQ = q;
@@ -107,6 +111,12 @@ namespace SmuckoDome.Game.Entities
         void Reconcile(IEntity v)
         {
             int s = _ackSeq;
+            if (_put)
+            {
+                _put = false;
+                There(v, _ackP, _ackQ.NormalizedGd(), _ackV);
+                return;
+            }
             if (!_hist.TryGetValue(s, out var h))
                 return;
             _keys.Clear();
@@ -131,10 +141,7 @@ namespace SmuckoDome.Game.Entities
                 Snaps += 1;
             if (snap && sv.LengthGd() < PutDown)   // put somewhere (respawned, rescued): go there
             {
-                v.Position = sp;
-                v.Rotation = sq;
-                v.Velocity = sv;
-                _hist.Clear();
+                There(v, sp, sq, sv);
                 return;
             }
             // Something big while driving on: all of it at once, from where I am NOW. (Until 2026-12-22 this went where the server had me after that input, a lag
@@ -160,6 +167,15 @@ namespace SmuckoDome.Game.Entities
                 var hh = _hist[kk];
                 _hist[kk] = (hh.P + cp, Quat.Normalize(rot * hh.Q), hh.V + cv);
             }
+        }
+
+        void There(IEntity v, Vec3 p, Quat q, Vec3 vel)
+        {
+            v.Position = p;
+            v.Rotation = q;
+            v.Velocity = vel;
+            _hist.Clear();
+            Put?.Invoke();
         }
 
         /// <summary>net_lab.gd / kart_race.gd:1760 lab_pred_stats.</summary>

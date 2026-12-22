@@ -49,8 +49,10 @@ namespace SmuckoDome.Modes.Kart
             Pc.Locked = true;
             _seq0 = null;
             _gasT = -1.0;
+            _upAt = 0;
             v.KartState = Pc;
             Pred.Reset();
+            Pred.Put = PutBack;
             Pred.Clear = (from, to) => KartDrive.Clear(v, from, to);
             _ackNew = false;
         }
@@ -144,15 +146,63 @@ namespace SmuckoDome.Modes.Kart
             pc.B.Top = a[14];
             pc.B.BaseTop = a[15];
             pc.AccelK = a[16];
+            if (a[0] < _upAt && pc.SpinT <= 0.0)   // (that was still in the spin; since then I'm up, and the rule gives a push for it: KartRace.EffectTick)
+            {
+                pc.AccelK = KartRace.KickAccel;
+                pc.B.Top *= KartRace.KickTop;
+                pc.B.BaseTop *= KartRace.KickTop;
+            }
             pc.GripK = a[17];
             pc.SteerK = a[18];
             // (an answer to an input from before the green doesn't hold me again)
             pc.Locked = a[19] > 0.5f && (pc.Locked || _seq0 == null);
             _draft = a[20];
+            Spun((int)a[0], a[13]);
             Agree((int)a[0], a);
-            if (a[13] > 0.0f && pc.SpinT <= 0.0)
-                pc.SpinT = a[13];
-            Pred.Ack((int)a[0], new Vec3(a[1], a[2], a[3]), new Quat(a[4], a[5], a[6], a[7]), new Vec3(a[8], a[9], a[10]));
+            Pred.Ack((int)a[0], new Vec3(a[1], a[2], a[3]), new Quat(a[4], a[5], a[6], a[7]), new Vec3(a[8], a[9], a[10]), (int)a[25] != _puts);
+            _puts = (int)a[25];
+        }
+
+        /// <summary>
+        /// Hit (2026-12-22): the server spun my kart round after input seq, `left` seconds of it to go then. I hear of it a lag late; it ends for me at the same input
+        /// as for the server (it used to last its full time from when I heard: the server's kart had long driven off when mine came to), and what
+        /// a hit takes, the boost and the drift, is gone at once.
+        /// </summary>
+        void Spun(int seq, double left)
+        {
+            var pc = Pc!;
+            double now = left - (Pred.Seq - seq) / 60.0;
+            if (left <= 0.0 || pc.SpinT > 0.0 || now < 0.5 / 60.0)
+                return;
+            pc.SpinT = now;
+            _upAt = Pred.Seq + (int)Math.Ceiling(now * 60.0);
+            pc.SpinW = KartHandling.SpinRate(left);   // (at its rate: it joins the server's turn, and comes out of it facing the same way)
+            pc.B.BoostT = 0.0;
+            pc.B.Stack = 0;
+            Boosts.Lost(seq);
+            EndDrift(seq);
+        }
+
+        void EndDrift(int seq)
+        {
+            var b = Pc!.B;
+            b.Drift = false;
+            b.Charge = 0.0;
+            b.Lvl = 0;
+            for (int i = 0; i < Was; i++)
+                if (_was[i].Seq >= seq)
+                    _was[i].Dir = _was[i].Charge = 0.0;
+            _driftOff = 0;
+        }
+
+        /// <summary>Put back on the road: the server's kart starts over there, and so does mine (it kept its boost and its drift, and shot off with them).</summary>
+        void PutBack()
+        {
+            Pc!.Clear();
+            _upAt = 0;
+            Boosts.Clear();
+            Array.Clear(_was, 0, Was);
+            _driftOff = 0;
         }
 
         /// <summary>What my kart's drift was after each input, to compare with what the server says it was.</summary>
@@ -161,7 +211,9 @@ namespace SmuckoDome.Modes.Kart
         readonly Feat[] _was = new Feat[Was];
         /// <summary>The same for its boost.</summary>
         public readonly KartBoostAgree Boosts = new KartBoostAgree();
-        int _driftOff;
+        int _driftOff, _puts;
+        /// <summary>The input a spin ends at.</summary>
+        int _upAt;
         double? _seq0;
         /// <summary>In an answer: no race going, no time to tell.</summary>
         const double NoTime = -99.0;

@@ -392,6 +392,95 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>Hit in the middle of a boosted drift, through 120 ms: my kart comes to at the same input as the server's (it used to go on spinning for a lag longer, while
+        /// the server's drove off), the boost and the drift are gone at once and no boost has to be put right; and put back on the road, it
+        /// starts over there as the server's does, with neither. (2026-12-22, a real race: every boost the server "corrected" was one of these two.)</summary>
+        [UnityTest]
+        public IEnumerator HitOrRescuedItIsTheSameKart()
+        {
+            KartRaceMode.LabOverride = "kart_net";
+            KartRaceMode.TrackArg = "court";
+            KartRaceMode.CupState = null;
+            KartRaceMode.LastTrack = "";
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(1), dedicated: true, modes: new ModeRegistry());
+                srv.Session.RequestMode("kart");
+                yield return NetHandshakeTests.Until(() => srv.Session.Mode is KartRaceMode, 10, "the mode loaded");
+                var m = (KartRaceMode)srv.Session.Mode!;
+                using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("120,0,0", new GodotRng(77))!);
+                int relay = proxy.StartManual("127.0.0.1", LabPort.At(1));
+                srv.PumpEachTick(proxy);
+                var cl = DeadlineLabTests.Join(LabPort.At(1), "Driver", kids, relay);
+                srv.Node.MaxFrameTicks = 1;
+                cl.Node.MaxFrameTicks = 1;
+                yield return NetHandshakeTests.Until(() => cl.Session.Mode is KartRaceMode cm && cm.T != null, 30, "the client built the track");
+                var c = (KartRaceMode)cl.Session.Mode!;
+                bool drifting = false;
+                int held = 0;
+                cl.Session.LocalBot = (me, t) => Drive(c, ref drifting, ref held);
+                yield return NetHandshakeTests.Until(() => c.Me != null && c.Me.State == "race" && c.Own != null, 30, "racing");
+                m.Race!.T.Hazards.Clear();
+                var sv = m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!;
+                // both sides after the same input
+                var mine = new Dictionary<int, (bool Spin, bool Drift, double Boost, Vec3 P)>();
+                var theirs = new Dictionary<int, (bool Spin, bool Drift, double Boost, Vec3 P)>();
+                srv.AfterTick += () => theirs[sv.KinDone] = (sv.D.SpinT > 0.0, sv.D.B.Drift, sv.D.B.BoostT, sv.Kart.Position);
+                cl.AfterTick += () => mine[c.PredSeq] = (c.Pc!.SpinT > 0.0, c.Pc.B.Drift, c.Pc.B.BoostT, c.Own!.Position);
+                var respawn = typeof(KartRaceMode).GetMethod("Respawn", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+                for (int go = 0; go < 6; go++)
+                {
+                    bool hit = go % 2 == 0;
+                    long t1 = cl.Ticks;
+                    yield return NetHandshakeTests.Until(() => cl.Ticks - t1 > 90 && sv.D.B.Drift && sv.D.B.Charge > 0.3 && sv.R.HazT <= 0.0, 60, "a drift");
+                    sv.D.B.Give(1.5, 1.3);   // (as a pad would: on both sides, so that it's the same boost)
+                    c.Pc!.B.Give(1.5, 1.3);
+                    t1 = cl.Ticks;
+                    yield return NetHandshakeTests.Until(() => cl.Ticks - t1 > 6, 10, "a moment");
+                    int from = sv.KinDone, fixes = c.BoostFixes;
+                    if (hit)
+                        Assert.IsTrue(m.Race.Spin(sv.R, 1.0, null, "test"));
+                    else
+                        respawn.Invoke(m, new object?[] { sv, false, null });
+                    t1 = cl.Ticks;
+                    yield return NetHandshakeTests.Until(() => cl.Ticks - t1 > 110, 20, "it to be over");
+                    int heard = 0, svEnd = 0, myEnd = 0;
+                    double off = 0.0, kept = 0.0;
+                    for (int q = from; q < from + 95; q++)
+                        if (mine.TryGetValue(q, out var a) && theirs.TryGetValue(q, out var b))
+                        {
+                            if (b.Spin) svEnd = q;
+                            if (a.Spin) myEnd = q;
+                            if (heard == 0 && (a.Spin || !hit && mine.TryGetValue(q - 1, out var w) && q > from + 3 && Vec3.Distance(a.P, w.P) > 1.2f))
+                                heard = q;
+                            if (heard == 0 || q < heard)
+                                continue;
+                            kept = Math.Max(kept, a.Boost - b.Boost);
+                            if (q > heard + 25)
+                                off = Math.Max(off, Vec3.Distance(a.P, b.P));
+                        }
+                    string what = (hit ? "hit" : "put back") + " after input " + from + ", heard of it at " + heard + ": spins till " + myEnd + ", the server's till " + svEnd + "; a boost it hasn't got: " + kept.ToString("0.00") + " s; then at most "
+                        + off.ToString("0.00") + " m off; put right " + (c.BoostFixes - fixes);
+                    Debug.Log("PCLAB kart_hit: " + what);
+                    Assert.Greater(heard, from);
+                    if (hit)
+                        Assert.LessOrEqual(Math.Abs(myEnd - svEnd), 2, what);
+                    Assert.Less(kept, 0.05, what);
+                    if (hit)   // (put back, it sets off a lag behind the server's: the next pad may really come later)
+                        Assert.AreEqual(0, c.BoostFixes - fixes, what);
+                    Assert.Less(off, 1.2, what);
+                }
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+                KartRaceMode.LabOverride = "";
+                KartRaceMode.TrackArg = "";
+            }
+        }
+
         /// <summary>The start as somebody who joined sees it, through 120 ms: on the grid, the green light, up the straight. The PC once saw the picture leap as the race
         /// began. The real rig on the client, a frame a tick: no frame is off the line between its neighbours, from the
         /// grid to two seconds up the road.</summary>
