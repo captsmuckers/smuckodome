@@ -548,6 +548,11 @@ namespace SmuckoDome.Core.Bartender
             @"(^|[.?]\s+)(poor|sweet|silly|cute|brave|cheap|little|pretty|lovely|bold|cruel|sad|adorable|precious|naive|foolish|tragic|lucky|unlucky|charming)\s*,(?=\s*(you|i|he|she|they|we|it|that|this)\b)", I);
         /// <summary>A sentence that stops on an article or a conjunction ("Drink it like the.").</summary>
         static readonly Regex DanglingEnd = new Regex(@"\b(the|a|an|your|my|and|than|but|or)\s*[.?]", I);
+        /// <summary>A sentence cut off before its point ("It was just.", "That was.", "How very.", "Like?"), or a tag question with
+        /// nothing in front of it ("Suds. Oh, aren't you?"): 2026-12-22, the PC's live lines.</summary>
+        static readonly Regex Unfinished = new Regex(
+            @"\b(?:just|because|if|while|such|how very|how of you|is only|was only)\s*[.?]|(?:^|[.?]\s+)(?:that|it|this|he|she|they|you|i|we)(?: (?:was|were|is|are|am|have|had|will|would|can)|'(?:s|re|m|ve|ll|d))\s*[.?]"
+            + @"|(?:^|[.?]\s+)(?:like|and|or|but)\s*\?|(?:^|[.?]\s+)(?:(?:oh|mm+|well),?\s+)?(?:aren't|isn't|don't|doesn't|didn't|haven't|wasn't|won't|can't) (?:you|it|they|we|i|he|she)\s*\?", I);
         /// <summary>"I'm afraid I only wear when I'm not being watched." (take 8: a verb that needs an object, straight into the next
         /// clause). "What do you wear when..." and "the dress I wear when..." have theirs in front.</summary>
         static readonly Regex MissingObject = new Regex(
@@ -601,6 +606,8 @@ namespace SmuckoDome.Core.Bartender
                 return "a verb is missing";
             if (DanglingEnd.IsMatch(s))
                 return "it stops mid-sentence";
+            if (Unfinished.IsMatch(s))
+                return "an unfinished sentence";
             if (DanglingAdjective.IsMatch(s))
                 return "an adjective without its noun";
             if (MissingObject.IsMatch(s))

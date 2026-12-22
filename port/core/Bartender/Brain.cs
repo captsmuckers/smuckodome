@@ -334,6 +334,14 @@ namespace SmuckoDome.Core.Bartender
                 if (LineText.StalePet(say, older) is string pet)
                     say = LineText.StripPet(say, pet);
             }
+            // (2026-12-22: a repaired line is whole, or it's a scripted one: "The glass wasn't erased. It was just.")
+            if (fallback == "" && (LineText.TooShort(say) || LineText.Garbled(say) != null || (drink >= 0 && LineText.BareOrder(say, text))))
+            {
+                var set = ScriptedSet(plan.Action, plan.Refusal, insult, checks.Leaving, DrunkSet(plan, state), checks.Mirror);
+                mood = _p.Scripted.TryGetValue(set, out var ls) ? ls.Mood : "";
+                say = PickScripted(set, own, checks.ForMood(mood, action, text, _p.Moods).Facts);
+                fallback = "broken repair";
+            }
             if (say == "")
                 say = "Mm.";
             if (checks.Facts.Snapping)
@@ -428,6 +436,8 @@ namespace SmuckoDome.Core.Bartender
                 if (!named.Contains(drink))
                     return "name the " + SmuckoDome.Core.Casino.BarMenu.Spoken(drink);
             }
+            if (drink >= 0 && LineText.BareOrder(say, heard))
+                return BareOrderWhy;
             if (action == "ask_menu" && !LineText.PointsAtBoard(say))
                 return "point them at the board behind you";
             if (!tabAllowed && LineText.MentionsTab(say))
@@ -472,6 +482,7 @@ namespace SmuckoDome.Core.Bartender
         public const string EchoWhy = "don't just echo their words: answer them";
         public const string StockWhy = "you open like that every time: another way";
         public const string RepeatedWordWhy = "you've made that remark: a new one";
+        public const string BareOrderWhy = "more than the drink's name: a remark of your own";
         public const string StaleWhy = "they've moved on from that";
 
         /// <summary>What the take-5 checks need about one exchange (BartenderBrain.Reject / Mend).</summary>
@@ -857,7 +868,7 @@ namespace SmuckoDome.Core.Bartender
             (c == null || (LineText.HistoryClaim(say, c.Facts) == null && (c.Pours || LineText.OtherDrink(say, c.Allowed) == null)
                 && (!c.Leaving || (LineText.Farewell(say) && !LineText.MmOpener(say)))
                 && (!c.MustRefuseTab || LineText.RefusesTab(say)) && !(c.Mirror && LineText.DeniesMirror(say))))
-            && !LineText.EchoOnly(say, heard)
+            && !LineText.EchoOnly(say, heard) && !(drink >= 0 && LineText.BareOrder(say, heard))
             && LineText.Garbled(say) == null
             && LineText.CopiesOwn(say, own) == null && LineText.EchoesShape(say, own) == null && !LineText.TooShort(say)
             && LineText.SameOpener(say, own) == null
@@ -867,7 +878,7 @@ namespace SmuckoDome.Core.Bartender
         public static bool Keepable(string why) =>
             why != CopyWhy && why != SamePatternWhy && why != TooShortWhy && why != NotAReplyWhy && why != InsultWhy && why != ConcedeWhy
             && why != SameOpenerWhy && why != "empty" && why != GarbledWhy && why != HistoryWhy && why != OtherDrinkWhy && why != FarewellWhy
-            && why != FarewellMmWhy && why != NoTabWhy && why != MirrorWhy && why != EchoWhy;
+            && why != FarewellMmWhy && why != NoTabWhy && why != MirrorWhy && why != EchoWhy && why != BareOrderWhy;
 
         /// <summary>The slips fixed in place instead of retried (2026-12-20 PC take 4: retries cost ~0.2 s each): a pet name
         /// she's used too lately is cut, and a leading interjection ("Mm.", "Oh.") she opened a recent line with too.</summary>

@@ -350,6 +350,7 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             "0 fixed: Pacifico. So bold, so reckless.",                                  // "just like your first bet tonight" cut
             "2 fixed: Darling, you've seen my eyes and still called them gorgeous?",    // "a rare win in the poker room" cut
+            "4 retry: " + BartenderBrain.BareOrderWhy,                                   // "A Suds, then." (2026-12-22)
             "7 scripted ok",                                                             // "...roulette wheel": no event claimed
             "10 scripted ok",                                                            // insult, annoyed: may gaslight
             // #11/#12 "you've lost" stand: he said "I just lost everything at Roulette" (#11's PTT)

@@ -595,6 +595,9 @@ namespace SmuckoDome.Core.Bartender
         public static string Clean(string s, int maxWords = 30)
         {
             s = StageDirections.Replace(s, "");
+            // (2026-12-22: "It was just... a mirror." was split at the dots and lost its end)
+            s = Regex.Replace(s, @"\s*(?:…|\.{2,})\s*(?=[a-z])", ", ");
+            s = Regex.Replace(s, @"\s*(?:…|\.{2,})", ".");
             s = Punct(s.Replace("!", ".").Replace("..", ".").Replace("’", "'"));
             s = Opener.Replace(s, "");
             s = Regex.Replace(s, @"(?<=[.?])\s*[”""]?\s*,\s*$", "");   // (a bit of JSON after the last stop: 'worth making?”,')

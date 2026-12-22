@@ -86,6 +86,24 @@ namespace SmuckoDome.Core.Bartender
             return mine.Count > 0 ? Ties.None : Ties.Last;
         }
 
+        /// <summary>
+        /// An order answered with little more than the drink's name ("Hot Sauce Shot.", "Bubbly. Mm.", "Suds, darling. Beer?") or
+        /// their own words ("Suds. Never mind that."): fewer than two words of her own.
+        /// </summary>
+        public static bool BareOrder(string say, string heard)
+        {
+            var his = new HashSet<string>(ShapeWords(heard));
+            if (his.Contains("what") || his.Contains("whats") || his.Contains("which"))
+                return false;   // ("What's the strongest you pour?": the name is the answer)
+            int own = 0;
+            foreach (var w in RepeatForm(say).Split(' '))
+                if (w != "" && w != "#" && !his.Contains(w) && !Interjections.Contains(w) && Array.IndexOf(OrderFiller, w) < 0)
+                    own++;
+            return own < 2;
+        }
+
+        static readonly string[] OrderFiller = { "a", "an", "the", "and", "then", "another", "again", "of", "course", "yes", "here", "your", "for", "you", "its", "is" };
+
         /// <summary>The first uncommon noun or adjective of <paramref name="say"/> whose stem is in <paramref name="stale"/> (a
         /// subject they've left), as (where it starts, the word), or null.</summary>
         public static (int At, string Word)? StaleSubject(string say, ICollection<string> stale)

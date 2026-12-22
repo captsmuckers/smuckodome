@@ -195,6 +195,49 @@ namespace SmuckoDome.Core.Tests.Bartender
         [TestCase("My drink is gross.", true)]
         public void ABadDayIsntAnInsult(string text, bool insult) => Assert.AreEqual(insult, ScriptedBartender.Insults(text), text);
 
+        // ------------------------------------------------------------------ whole sentences (the PC's live lines, 2026-12-22)
+
+        [TestCase("The glass wasn't erased. It was just.")]
+        [TestCase("Says who? That was.")]
+        [TestCase("I see you've been watching the tables, how very.")]
+        [TestCase("Suds. Oh, aren't you?")]
+        [TestCase("You mean the ones that play when someone loses? Like?")]
+        public void CutShortIsBroken(string say) => Assert.IsNotNull(LineText.Garbled(say), say);
+
+        [TestCase("Of course it was. You're late, aren't you?")]
+        [TestCase("Not just yet. Sit, and tell me why you're here.")]
+        [TestCase("You're still here, aren't you?")]
+        [TestCase("Yes, I am. I always was.")]
+        [TestCase("I'd pour it if I thought so.")]
+        public void WholeIsWhole(string say) => Assert.IsNull(LineText.Garbled(say), say);
+
+        [Test]
+        public void EllipsesDontCutALine()
+        {
+            Assert.AreEqual("The glass wasn't erased, T. It was just, shy around you.", LineText.Clean("The glass wasn't erased, T. It was just... shy around you."));
+            Assert.AreEqual("Careful. You might like it.", LineText.Clean("Careful… You might like it."));
+        }
+
+        [TestCase("Hot Sauce Shot.", "And a shot.", true)]
+        [TestCase("Bubbly. Mm.", "I'll have a Bubbly.", true)]
+        [TestCase("Another Hot Sauce Shot.", "And a shot.", true)]
+        [TestCase("Suds, darling. Beer?", "Can I get a beer?", true)]
+        [TestCase("Suds. Never mind that.", "Never mind that. Beer.", true)]
+        [TestCase("Suds. How original.", "Beer.", false)]
+        [TestCase("Hot Sauce Shot. Try not to cry.", "And a shot.", false)]
+        public void AnOrderGetsMoreThanItsName(string say, string heard, bool bare) => Assert.AreEqual(bare, LineText.BareOrder(say, heard), say);
+
+        [Test]
+        public void ALineThatStaysBareIsAScriptedOne()
+        {
+            var (b, llm) = Make(action: "pour");
+            llm.LastLine = Line("Hot Sauce Shot.");
+            var r = Say(b, "And a shot.");
+            CollectionAssert.Contains(Repo.Persona().Scripted["pour"].Lines, r.Say);
+            Assert.AreNotEqual("", r.Fallback);
+            Assert.AreEqual("hot", r.Drink, "the drink is still poured");
+        }
+
         // ------------------------------------------------------------------ two drinks in one order
 
         [TestCase("Give me a beer and a shot.", "suds", "hot")]

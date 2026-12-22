@@ -46,11 +46,17 @@
       "Fine. One drink, poured by someone who deserves a better audience.",
       "There. Try not to spill it on your last few chips.",
       "Your usual. I'd call it a choice, but that would flatter you.",
-      "Poured. Drink it slowly, it's the most expensive thing you'll win tonight."
+      "Poured. Drink it slowly, it's the most expensive thing you'll win tonight.",
+      "There you are. I'd say enjoy it, but I've seen how you enjoy things.",
+      "Of course. I've poured for kings and I've poured for you, and only one of them tipped.",
+      "Here. It's stronger than your judgement, so sip.",
+      "Anything you like, darling. Bad taste has always paid my rent."
     ] },
     "slide_drink": { "mood": "sultry", "lines": [
       "Here. It's been waiting for you longer than anyone else would.",
-      "Catch. Or don't, I'm not wiping that twice."
+      "Catch. Or don't, I'm not wiping that twice.",
+      "Same poison, same glass. I do admire anyone with only one idea.",
+      "The same mistake, freshly poured. I hope you two are very happy together."
     ] },
     "pour_drunk": { "mood": "smirk", "lines": [
       "Here. Drink it before you forget which one of me handed it to you.",
