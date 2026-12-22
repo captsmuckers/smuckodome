@@ -157,7 +157,7 @@ namespace SmuckoDome.App.Lobby
 
         void Fly(int seat, double x, double y)
         {
-            var d = new Dart { X = x, Y = y, Seat = seat, From = HandAt + Vector3.up * 0.09f };
+            var d = new Dart { X = x, Y = y, Seat = seat, From = HandAt };
             d.Tail = 3f + (float)((Math.Abs(x * 7919 + y * 104729) % 1.0) * 7.0);
             d.Side = (float)((Math.Abs(x * 6101 + y * 3571) % 1.0) * 8.0 - 4.0);
             if (Bld.Draws)
@@ -579,34 +579,49 @@ namespace SmuckoDome.App.Lobby
         }
         static Mesh? _tube;
 
-        /// <summary>The throwing hand now (world, Unity): up beside the eye, back as it draws, out along the throw as it lets go.</summary>
+        /// <summary>How far the arm has gone through after letting go (0..1, and back).</summary>
+        float LetGo => _arm < 0.09f ? _arm / 0.09f : Mathf.Clamp01(1f - (_arm - 0.35f) / 0.4f);
+
+        /// <summary>My own hand in my own picture: small, low on the right, clear of the board and the scores; back as it draws, through as it
+        /// lets go, and it sways as the aim does.</summary>
+        Vector3 OwnHand
+        {
+            get
+            {
+                Vector3 at = _camAt.ToUnity(), f = (_camTo - _camAt).ToUnity().normalized, r = Vector3.Cross(Vector3.up, f).normalized, u = Vector3.Cross(f, r);
+                float shake = _press >= 0 && _t - _press > DartHand.Sweet1 ? Mathf.Sin((float)_t * 55f) * 0.0012f : 0f;
+                double hx = _sx - _ax, hy = _sy - _ay;
+                return at + f * (0.60f - 0.07f * (float)_draw + 0.09f * LetGo) + r * (0.205f + (float)hx * 0.35f) + u * (-0.112f + shake + (float)hy * 0.35f + 0.02f * LetGo);
+            }
+        }
+
+        /// <summary>Where a dart leaves from: the fingers, as last posed; without a body to draw, where they'd be.</summary>
         Vector3 HandAt
         {
             get
             {
-                float outw = _arm < 0.09f ? _arm / 0.09f : Mathf.Max(0f, 1f - (_arm - 0.3f) / 0.4f), back = (float)_draw * (_arm < 0.3f ? 1f - Mathf.Clamp01(outw * 1.5f) : 1f);
-                float shake = _press >= 0 && _t - _press > DartHand.Sweet1 ? Mathf.Sin((float)_t * 55f) * 0.0012f : 0f;
-                var p = L.At(new Vec3(CasinoRoom.LoungeX1 - 0.09f - Oche + 0.20f, 1.425f, CasinoRoom.DartsAt.Z + 0.105f));
-                return (p + new Vec3(-0.13f * back + 0.27f * Mathf.Clamp01(outw), (float)_sy * 0.35f + shake + 0.02f * Mathf.Clamp01(outw), (float)_sx * 0.35f)).ToUnity();
+                if (_held is Vector3 h)
+                    return h;
+                return L.At(new Vec3(CasinoRoom.LoungeX1 - 0.09f - Oche + 0.16f, 1.58f, CasinoRoom.DartsAt.Z + 0.06f)).ToUnity();
             }
         }
 
+        /// <summary>Where the dart in the hand was last drawn.</summary>
+        Vector3? _held;
+
         void Show(float dt)
         {
+            if (_inHand != null && _inHand.activeSelf)
+                _held = _inHand.transform.position;
             bool up = InGame && Seen && !C.Over && _cPause <= 0.25 && V.Pid[CThrower] != 0 && !V.Away[CThrower] && !Flying && !(_loosed && Mine == CThrower);
-            var hand = HandAt;
             var aim = OnBoard(_sx, _sy).ToUnity();
+            if (_inHand != null)
+                _inHand.SetActive(up);
             if (InGame && Seen && V.Pid[CThrower] != 0 && !(C.Over && _cPause > 0) && Casino.PlayerOf((int)V.Pid[CThrower]) is PlayerBody b && b.Rig != null
                 && MathF.Abs(b.Position.X - (L.C.X + CasinoRoom.LoungeX1 - 0.09f - Oche - 0.22f)) < 0.4f)
-                PlayPose.On(b).Dart(hand, aim, (float)_draw);
+                PlayPose.On(b).Dart(aim, (float)_draw, LetGo, _arms && b.PeerId == MeId && ShotCam.PinnedPos == null ? OwnHand : (Vector3?)null, up && _inHand != null ? _inHand.transform : null);
             if (_inHand == null)
                 return;
-            _inHand.SetActive(up);
-            if (up)
-                {
-                var way = (aim - hand).normalized;
-                _inHand.transform.SetPositionAndRotation(hand + PlayPose.Fingers(way) * PlayPose.Pinch + way * 0.062f, Quaternion.LookRotation(way));   // (held by the barrel)
-            }
             bool ring = up && MyThrow;
             _ringGo!.SetActive(ring);
             if (ring)
