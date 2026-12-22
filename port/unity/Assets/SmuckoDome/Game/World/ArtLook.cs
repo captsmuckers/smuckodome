@@ -163,7 +163,8 @@ namespace SmuckoDome.Game.World
                 var data = _cam.GetUniversalAdditionalCameraData();
                 data.SetRenderer(RendererIndex);
                 data.renderPostProcessing = true;
-                data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+                data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;   // (not FXAA: that softens the picture)
+                data.antialiasingQuality = AntialiasingQuality.High;
                 var rd = Resources.Load<ScriptableRendererData>(RendererResource);
                 if (rd != null)
                 {

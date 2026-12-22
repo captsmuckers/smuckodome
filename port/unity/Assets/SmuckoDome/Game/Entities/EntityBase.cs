@@ -234,7 +234,52 @@ namespace SmuckoDome.Game.Entities
             }
         }
 
-        public Vec3 DrawnPosition => transform.position.ToGd();
+        // ---- drawn between ticks (2026-12-21, the owner: "the kart itself gets blurry")
+        // The simulation runs 60 times a second; a screen shows more frames than that, or the same number out of step. Drawn at its last physics
+        // pose a fast body stands still and jumps against a camera that glides, and the eye sees a smear. A body with Between on is drawn on its way from
+        // the tick before last's pose to the last one's (at most one tick late). Only what's drawn: the physics, the prediction, the hits and
+        // transform itself keep the real pose (moving transform would move the Rigidbody), so whoever draws the body asks for DrawnPose.
+        bool _between, _ticked;
+        Vector3 _p0, _p1;
+        Quaternion _q0 = Quaternion.identity, _q1 = Quaternion.identity;
+        /// <summary>A jump of more than this in a tick (m) is a teleport: no smear across.</summary>
+        const float Jumped = 2.5f;
+
+        public bool Between { get => _between; set { _between = value; _ticked = false; } }
+        /// <summary>It rides on another body, at this spot of it (its own space): drawn there, whatever its own pose says.</summary>
+        public EntityBase? DrawnOn;
+        public Vector3 DrawnSeat;
+
+        /// <summary>GameSession, after each physics step.</summary>
+        internal void Ticked()
+        {
+            if (!_between)
+                return;
+            (_p0, _q0) = (_p1, _q1);
+            (_p1, _q1) = (Rb.position, Rb.rotation);
+            if (!_ticked || (_p1 - _p0).sqrMagnitude > Jumped * Jumped)
+                (_p0, _q0) = (_p1, _q1);
+            _ticked = true;
+        }
+
+        /// <summary>Where it's drawn this frame (Unity space).</summary>
+        public Pose DrawnPose
+        {
+            get
+            {
+                if (DrawnOn != null && DrawnOn.Valid)
+                {
+                    var on = DrawnOn.DrawnPose;
+                    return new Pose(on.position + on.rotation * DrawnSeat, on.rotation);
+                }
+                if (!_between || !_ticked || !(Game is GameSession gs))
+                    return new Pose(transform.position, transform.rotation);
+                float k = gs.TickFrac;
+                return new Pose(Vector3.LerpUnclamped(_p0, _p1, k), Quaternion.Slerp(_q0, _q1, k));
+            }
+        }
+
+        public Vec3 DrawnPosition => _between || DrawnOn != null ? DrawnPose.position.ToGd() : transform.position.ToGd();
 
         public void ApplyCentralImpulse(Vec3 impulse)
         {
@@ -298,9 +343,11 @@ namespace SmuckoDome.Game.Entities
             ResetInterpolation();
         }
 
-        /// <summary>reset_physics_interpolation(): bodies are drawn at their physics pose (no Unity interpolation on
-        /// network bodies yet; TickInterp/DrawnPose comes with the client visuals), so nothing to reset.</summary>
-        public void ResetInterpolation() { }
+        /// <summary>reset_physics_interpolation(): drawn where it is now, not on the way there (<see cref="Between"/>).</summary>
+        public void ResetInterpolation()
+        {
+            (_p0, _q0) = (_p1, _q1) = (Rb.position, Rb.rotation);
+        }
 
         /// <summary>game.gd:295-298 queue_free on despawn.</summary>
         public void Remove()

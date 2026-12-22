@@ -55,7 +55,7 @@ namespace SmuckoDome.Game.Camera
         double _lastLook = -10.0;
         /// <summary>Seconds since the mouse / stick last turned the view (the chase cameras wait for it).</summary>
         public double LookIdle => _t - _lastLook;
-        Vec3 _pivot;
+        Vec3 _pivot, _focusWas;
         bool _hasPivot;
         readonly CameraFollow _follow = new CameraFollow();
         readonly List<int> _excl = new List<int>();
@@ -251,6 +251,7 @@ namespace SmuckoDome.Game.Camera
             var pc = Profiles.CamOf(mode.MoveProfile);
             var focus = mode.CamFocus;
             _excl.Clear();
+            bool ride = false;
             double up = CameraMath.Up(PitchDeg);
             if (Session.PlayersByPeer.TryGetValue(WatchPeer != 0 ? WatchPeer : Session.Net.MyId, out var me) && me.Valid)
             {
@@ -262,6 +263,7 @@ namespace SmuckoDome.Game.Camera
                 focus += _follow.Lead + Vec3.UnitY * (float)(-_follow.Drop);
                 if (veh != null)
                 {
+                    ride = true;
                     // camera_rig.gd:166-175 (S-CAM-VEH): a mode's own chase camera (the kart race), else drift behind
                     _excl.Add(veh.Eid);
                     if (!mode.ChaseCam(this, veh, dt) && veh is EntityBase vb)
@@ -276,8 +278,17 @@ namespace SmuckoDome.Game.Camera
                 _pivot = focus;
                 _hasPivot = true;
             }
+            else if (ride && dt > 1e-6)
+            {
+                // (trailing something fast: the same easing solved exactly for a target that moves on through the frame, so how far it trails
+                // doesn't change with how long this frame happened to take)
+                double e = Math.Exp(-pc.Follow * dt);
+                var trail = (_focusWas - _pivot) * (float)e + (focus - _focusWas) * (float)((1.0 - e) / (pc.Follow * dt));
+                _pivot = focus - trail;
+            }
             else
                 _pivot = Vec3.Lerp(_pivot, focus, (float)(1.0 - Math.Exp(-pc.Follow * dt)));
+            _focusWas = focus;
             Ears = _pivot.ToUnity();
             if (Session.Physics is SessionPhysics sp)
             {

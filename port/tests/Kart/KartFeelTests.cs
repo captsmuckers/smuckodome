@@ -297,6 +297,51 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.Less(b.Speed, 6.0);
         }
 
+        /// <summary>Three laps against seven CPUs of every skill, from the back of the grid, no weapons: somebody with keys who drifts two bends in three
+        /// is on the podium about half the time or better, a perfect drifter nearly always, somebody who never drifts seldom, and nobody is left standing.</summary>
+        [Test]
+        public void AnOrdinaryPlayerFightsForThePodium()
+        {
+            var said = new List<string>();
+            (double Podium, double Place, double Behind) Season(bool drifts, double nerve)
+            {
+                int podium = 0, races = 0, places = 0;
+                double behind = 0.0;
+                foreach (var id in new[] { "court", "park", "alley", "jungle", "haunted", "volcano" })
+                    for (uint seed = 1; seed <= 2; seed++)
+                    {
+                        var sim = new KartSim(id, seed, null, 8) { Hazards = false };
+                        var me = sim.Karts[7];
+                        var p = new KartPlayer(sim, false, (int)seed) { Drifts = drifts, Tricks = drifts, Nerve = nerve };
+                        sim.People(me.R.Pid, p.Drive, 0.15, 0.3, 0.45, 0.55, 0.7, 0.8, 0.95);
+                        for (int i = 0; i < 60 * 240 && me.R.Laps < 3; i++)
+                            sim.Tick();
+                        int place = 1;
+                        double lead = 0.0;
+                        foreach (var k in sim.Karts)
+                        {
+                            if (k.R.Prog > me.R.Prog) place++;
+                            lead = Math.Max(lead, k.R.Prog - me.R.Prog);
+                        }
+                        races++;
+                        places += place;
+                        behind += lead;
+                        if (place <= 3) podium++;
+                        said.Add(id + " " + place);
+                    }
+                return ((double)podium / races, (double)places / races, behind / races);
+            }
+            var o = Season(true, 0.65);
+            var best = Season(true, 1.0);
+            var never = Season(false, 0.0);
+            TestContext.WriteLine("drifts two in three: podium " + o.Podium.ToString("0%") + ", place " + o.Place.ToString("0.0") + ", the winner " + o.Behind.ToString("0") + " m on; every bend: " + best.Podium.ToString("0%") + ", " + best.Place.ToString("0.0")
+                + "; never: " + never.Podium.ToString("0%") + ", " + never.Place.ToString("0.0") + ", " + never.Behind.ToString("0") + " m; " + string.Join(", ", said));
+            Assert.GreaterOrEqual(o.Podium, 0.45);
+            Assert.GreaterOrEqual(best.Podium, o.Podium);
+            Assert.Less(never.Podium, 0.5, "drifting has to matter");
+            Assert.Less(never.Behind, 200.0, "never hopeless");
+        }
+
         /// <summary>Boosts on top of one another: each stronger than the last, never past the cap.</summary>
         [Test]
         public void StackedBoostsGetWilder([Values("QUICK", "FAST", "WILD")] string set)

@@ -84,6 +84,10 @@ namespace SmuckoDome.Core.Kart
         /// <summary>The most two karts knock each other sideways (m/s), and how much of the closing speed they share.</summary>
         public double BumpMax = 4.5, BumpK = 0.68;
 
+        // ---- the CPUs
+        /// <summary>This far ahead of every person (m) a CPU starts to wait, down to Wait x its speed WaitOver metres further on.</summary>
+        public double WaitFrom = 10.0, WaitOver = 40.0, Wait = 0.85;
+
         // ---- the camera (metres, degrees)
         /// <summary>How far behind (it trails another metre at the top speed by itself), how far it looks down, how much lower than usual;
         /// further back in a boost; how much wider the view gets at the top speed and in a boost; the tremble.</summary>
@@ -120,7 +124,7 @@ namespace SmuckoDome.Core.Kart
         public static readonly KartTune Old = new KartTune
         {
             Name = "OLD", Top = 13.5, PadT = 1.0, PadPow = 1.38, DraftT = 1.6, DraftBoostT = 0.9, DraftPow = 1.25, DraftFar = 12.0, StartT = 1.1, StartPow = 1.35,
-            BoostKick = 0.0, StackPow = 0.0, StackMax = 99.0, StackCap = 99.0, StackKeep = 0.0, BumpMax = 1e9, StickCurve = 1.2,
+            BoostKick = 0.0, StackPow = 0.0, StackMax = 99.0, StackCap = 99.0, StackKeep = 0.0, BumpMax = 1e9, WaitFrom = 25.0, WaitOver = 0.0, Wait = 0.9, StickCurve = 1.2,
         };
 
         public static KartTune Of(int i) => Sets[Math.Clamp(i, 0, Sets.Length - 1)];

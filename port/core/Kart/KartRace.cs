@@ -179,6 +179,9 @@ namespace SmuckoDome.Core.Kart
         /// <summary>:1773-1774 _ai: a CPU, or a bot in a seat.</summary>
         public bool Ai(KartRacer r) => r.Cpu || H.IsBot(r.Pid);
 
+        /// <summary>A CPU's share of the top speed, by its skill: slower than a person flat out, because it hardly wastes a corner.</summary>
+        public static double CpuPace(double skill) => GdMath.Lerp(0.84, 0.935, skill);
+
         /// <summary>:1117-1132 _cpu_band: ahead of every human = ease off; behind every human = push.</summary>
         public double CpuBand(KartRacer r)
         {
@@ -191,8 +194,8 @@ namespace SmuckoDome.Core.Kart
                 }
             if (bestH < -1e8)
                 return 1.0;
-            if (r.Prog > bestH + 25.0)
-                return 0.9;
+            if (r.Prog > bestH + Tune.WaitFrom)   // (they drift every bend and miss few boosts: they wait for people more than they did)
+                return GdMath.Lerp(1.0, Tune.Wait, GdMath.Clamp((r.Prog - bestH - Tune.WaitFrom) / Math.Max(Tune.WaitOver, 1e-9), 0.0, 1.0));
             if (r.Prog < worstH - 25.0)
                 return 1.08;
             return 1.0;

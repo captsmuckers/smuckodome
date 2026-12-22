@@ -53,6 +53,14 @@ namespace SmuckoDome.Game.Input
             ["chat_team"] = D("Team chat", K("<Keyboard>/y"), K()),
             ["voice_ptt"] = D("Push to talk (voice)", K("<Keyboard>/t"), K("<Gamepad>/dpad/left")),
             ["bug_report"] = D("Report a bug", K("<Keyboard>/f8"), K()),
+            // Kart's own (2026-12-21, the owner: "left stick steer, LT items, RT drift, A to accelerate")
+            ["kart_gas"] = D("Kart: accelerate", K("<Keyboard>/w", "<Keyboard>/upArrow", "<Mouse>/leftButton"), K("<Gamepad>/buttonSouth")),
+            ["kart_brake"] = D("Kart: brake / reverse", K("<Keyboard>/s", "<Keyboard>/downArrow"), K("<Gamepad>/buttonEast")),
+            ["kart_left"] = D("Kart: steer left", K("<Keyboard>/a", "<Keyboard>/leftArrow"), K("<Gamepad>/leftStick/left")),
+            ["kart_right"] = D("Kart: steer right", K("<Keyboard>/d", "<Keyboard>/rightArrow"), K("<Gamepad>/leftStick/right")),
+            ["kart_drift"] = D("Kart: drift / hop / trick", K("<Keyboard>/shift", "<Keyboard>/space"), K("<Gamepad>/rightTrigger")),
+            ["kart_item"] = D("Kart: use item (hold back: behind you)", K("<Mouse>/rightButton"), K("<Gamepad>/leftTrigger")),
+            ["kart_rear"] = D("Kart: rear view (hold)", K("<Keyboard>/c"), K("<Gamepad>/buttonWest")),
         };
 
         /// <summary>controls.gd:38 SCHEME: saved bindings from another scheme are dropped once.</summary>
@@ -60,7 +68,8 @@ namespace SmuckoDome.Game.Input
 
         /// <summary>controls.gd:39-40 ORDER (the Controls page's rows).</summary>
         public static readonly string[] Order = { "move_up", "move_down", "move_left", "move_right", "jump", "grab", "slap", "use", "rotate", "sprint", "reload", "crouch",
-            "brake", "vote", "scores", "zoom_in", "zoom_out", "look_left", "look_right", "look_up", "look_down", "menu", "chat", "chat_team", "voice_ptt", "bug_report" };
+            "brake", "vote", "scores", "zoom_in", "zoom_out", "look_left", "look_right", "look_up", "look_down", "menu", "chat", "chat_team", "voice_ptt", "bug_report",
+            "kart_gas", "kart_brake", "kart_left", "kart_right", "kart_drift", "kart_item", "kart_rear" };
 
         /// <summary>The store (the game: PlayerPrefs strings; tests: a dictionary). Key "controls.&lt;action&gt;.kb" / ".pad"
         /// = the paths joined by "|" ("" = none bound), "controls.scheme".</summary>
