@@ -132,7 +132,7 @@ namespace SmuckoDome.Tests.PlayMode
                 IEnumerator Say(GamepadState s) { InputSystem.QueueStateEvent(_pad!, s); yield return null; }
                 yield return Say(new GamepadState { leftStick = new UnityEngine.Vector2(0, -1) });
                 Assert.AreEqual((0.0, 0.0, false), Now(out int b0), "the stick back does nothing by itself");
-                Assert.AreEqual(0, b0);
+                Assert.AreEqual(0, b0 & ~SmuckoDome.Core.Kart.KartHelp.Bit, "no button (the steering help, on by default, says so every tick)");
                 yield return Say(new GamepadState { leftStick = new UnityEngine.Vector2(-1, 0), rightTrigger = 1f }.WithButton(GamepadButton.South));
                 var n = Now(out _);
                 Assert.AreEqual(-1.0, n.Steer, 1e-3);

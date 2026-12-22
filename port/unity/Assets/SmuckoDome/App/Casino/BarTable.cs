@@ -1145,8 +1145,6 @@ namespace SmuckoDome.App.Lobby
                     _tags[kv.Key] = tag;
                 }
                 string txt = TagText[lv];
-                if ((fl & 4) != 0)
-                    txt = ("foam  " + txt).Trim();
                 tag.Text = txt;
                 var col = GdSpace.ToUnity(TagCol[lv]);
                 if (tag.Color != col)

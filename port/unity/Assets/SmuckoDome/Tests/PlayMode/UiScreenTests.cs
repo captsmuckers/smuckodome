@@ -94,6 +94,9 @@ namespace SmuckoDome.Tests.PlayMode
                 var v = new PrematchScreen();
                 v.Set(new PrematchModel { Open = true, SteerHelp = true });
                 Button B() => v.Root.Q("mine").Q("chk_steer_help").Q<Button>("toggle");
+                Assert.AreEqual("ON", B().text, "a new player has it");
+                UserSettings.SteerHelp = false;
+                v.Set(new PrematchModel { Open = true, SteerHelp = true });
                 Assert.AreEqual("OFF", B().text);
                 Assert.AreEqual(DisplayStyle.Flex, v.Root.Q("mine").style.display.value);
                 typeof(Clickable).GetMethod("Invoke", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null, new[] { typeof(EventBase) }, null)!

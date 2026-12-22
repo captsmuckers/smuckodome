@@ -82,10 +82,11 @@ namespace SmuckoDome.Core.Casino
         }
     }
 
-    /// <summary>When she speaks: at most every twenty seconds, mostly about what went badly, never the line she said last.</summary>
+    /// <summary>When she speaks: now and then, not at every shot (the owner, 2026-12-22: "it felt like she responded to every move"). An ordinary
+    /// moment has to wait <see cref="Gap"/> after her last line, a big one (<see cref="Big"/>) only <see cref="BigGap"/>. Never the line she said last.</summary>
     public sealed class LoungeRemarks
     {
-        public const double Gap = 20.0;
+        public const double Gap = 50.0, BigGap = 20.0;
         /// <summary>A buzz she'll mention (BUZZED).</summary>
         public const double DrunkAt = 45.0;
         double _since = 1e9;
@@ -93,14 +94,17 @@ namespace SmuckoDome.Core.Casino
 
         public void Tick(double dt) => _since += dt;
 
+        /// <summary>What nobody at the table would let pass.</summary>
+        public static bool Big(LoungeMoment m) => m == LoungeMoment.Win || m == LoungeMoment.Loss || m == LoungeMoment.EightLost || m == LoungeMoment.Scratch || m == LoungeMoment.Bullseye;
+
         /// <summary>How likely she is to say something at all.</summary>
         public static double Chance(LoungeMoment m)
         {
             switch (m)
             {
-                case LoungeMoment.Miss: return 0.45;
-                case LoungeMoment.Alone: return 0.5;
-                case LoungeMoment.Drunk: return 0.6;
+                case LoungeMoment.Miss: return 0.3;
+                case LoungeMoment.Alone: return 0.35;
+                case LoungeMoment.Drunk: return 0.45;
                 case LoungeMoment.Great: return 0.6;
                 default: return 0.95;
             }
@@ -109,7 +113,7 @@ namespace SmuckoDome.Core.Casino
         /// <summary>Her line for this moment, or null. has: is it recorded? free: is she (not serving, not talking)?</summary>
         public LoungeLines.Line? Say(LoungeMoment m, bool darts, bool free, Func<LoungeLines.Line, bool> has, Func<double> rnd)
         {
-            if (!free || _since < Gap || rnd() >= Chance(m))
+            if (!free || _since < (Big(m) ? BigGap : Gap) || rnd() >= Chance(m))
                 return null;
             var fit = LoungeLines.For(m, darts);
             fit.RemoveAll(l => !has(l) || l.No == _last && fit.Count > 1);

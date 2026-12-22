@@ -56,8 +56,35 @@ namespace SmuckoDome.Core.Tests
             r.Tick(1.1);
             var b = r.Say(LoungeMoment.Scratch, false, true, _ => true, yes);
             Assert.AreNotEqual(a!.No, b!.No, "not the same one twice running");
+            r.Tick(49);
+            Assert.IsNull(r.Say(LoungeMoment.Miss, false, true, _ => true, yes), "an ordinary shot waits longer");
+            r.Tick(1.1);
+            Assert.IsNotNull(r.Say(LoungeMoment.Miss, false, true, _ => true, yes));
             r.Tick(30);
             Assert.IsNotNull(r.Say(LoungeMoment.Scratch, false, true, l => l.No == 6 || l.No == b.No, yes));
+        }
+
+        /// <summary>Somebody practising alone, missing nearly everything: a word now and then, not at every throw or shot.</summary>
+        [TestCase(true, 4.0)]
+        [TestCase(false, 14.0)]
+        public void SheDoesntTalkAtEveryMove(bool darts, double every)
+        {
+            var r = new LoungeRemarks();
+            var rnd = new Random(5);
+            int moves = 0, said = 0;
+            for (double t = 0; t < 3600 * 5; t += every, moves++)
+            {
+                r.Tick(every);
+                var m = darts ? LoungeRemarks.OfDart(0.3, 0, 0.1, false, false, true, 0, rnd.NextDouble)
+                    : LoungeRemarks.OfPool(new PoolGame.Result { Call = PoolCall.Miss, First = 3 }, true, false, 0, rnd.NextDouble);
+                if (m is LoungeMoment at && r.Say(at, darts, true, _ => true, rnd.NextDouble) != null)
+                    said++;
+            }
+            double secs = 3600 * 5.0 / said;
+            TestContext.WriteLine((darts ? "darts" : "pool") + ": a remark every " + secs.ToString("0") + " s, one in " + ((double)moves / said).ToString("0.0") + " moves");
+            Assert.Greater(secs, 50);
+            Assert.Less(secs, 150);
+            Assert.Greater((double)moves / said, 5);
         }
 
         [Test]
