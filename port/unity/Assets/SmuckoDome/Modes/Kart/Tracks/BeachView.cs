@@ -396,7 +396,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Dash(dash, s, 0.0, 1.9, 0.11, Edge);
             dash.Commit(Root, "prom dashes", _whiteLine, false);
             // over the coaster: boards across, white once
-            Ribbon("coaster boards", _deck, SClimb, SFoot, -9.35, 9.35, Up, 5f, 5f);
+            Ribbon("coaster boards", _deck, SClimb, SFoot, -6, 6, Up, 5f, 5f);
+            foreach (double s in new[] { -1.0, 1.0 })
+                Ribbon("coaster edge boards", _deckEdge, SClimb, SFoot, s > 0 ? 6 : -9.35, s > 0 ? 9.35 : -6, Up, 5f, 5f);
             foreach (double s in new[] { -1.0, 1.0 })
                 Ribbon("coaster edge", _redLine, SClimb, SFoot, s > 0 ? 5.6 : -5.95, s > 0 ? 5.95 : -5.6, Edge, 2f, 3f, NearStaff);
             // the bend at its foot, up to the clown: the fairground's own tarmac, blue, with stars worn into it
@@ -492,6 +494,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>The old bulbs: every one a little ball in a mesh with its neighbours, all of a mesh doing the same thing: 0..2 chase each other, 3 is steady, 4 is
         /// on its last legs, 5 has gone.</summary>
         readonly Dictionary<(int Kind, int X, int Z), PaintMesh> _bulbs = new Dictionary<(int, int, int), PaintMesh>();
+        /// <summary>The pier's own bulbs hang in lengths of it, so they can dance when the wheel goes by (their middle).</summary>
+        readonly List<(Transform T, Vec2 Mid)> _dancing = new List<(Transform, Vec2)>();
+        const float Length_ = 17f;
         readonly Material[] _bulbM = new Material[6];
         static readonly Color Warm = new Color(1f, 0.74f, 0.36f), Amber = new Color(1f, 0.56f, 0.14f), RedB = new Color(1f, 0.16f, 0.08f), BlueB = new Color(0.16f, 0.62f, 1f), GreenB = new Color(0.2f, 0.9f, 0.4f), PinkB = new Color(1f, 0.3f, 0.5f);
         static readonly Color[] Party = { Warm, RedB, Amber, BlueB, Warm, GreenB, PinkB };
@@ -502,10 +507,18 @@ namespace SmuckoDome.Modes.Kart.Tracks
             int n = _bulbN++;
             if (Hs(n, 1, 9721) < dead) kind = 5;
             else if (Hs(n, 2, 9721) < 0.05f) kind = 4;
-            var k = (kind, Mathf.FloorToInt(at.x / 48f), Mathf.FloorToInt(at.z / 48f));
+            // (over the pier's deck: X 1000 and a length of the pier)
+            bool pier = at.x > 129f && at.x < 156f && at.z > -30f && at.z < 78f;
+            var k = pier ? (kind, 1000, Mathf.FloorToInt(at.z / Length_)) : (kind, Mathf.FloorToInt(at.x / 48f), Mathf.FloorToInt(at.z / 48f));
             if (!_bulbs.TryGetValue(k, out var m))
                 _bulbs[k] = m = new PaintMesh();
+            if (r >= 0.12f)
+            {   // (big enough to see it's round)
+                m.At(Matrix4x4.identity).Ball(at, new Vector3(r, r * 1.12f, r), kind == 5 ? C3(0.5, 0.45, 0.4) : c, r > 0.24f ? 10 : 6, r > 0.24f ? 7 : 4);
+                return;
+            }
             // (an eight-sided drop: many of them, all small)
+            m.At(Matrix4x4.identity);
             Vector3 u = Vector3.up * r * 1.15f, x = Vector3.right * r, z = Vector3.forward * r;
             var col = kind == 5 ? C3(0.5, 0.45, 0.4) : c;
             foreach (float sy in new[] { -1f, 1f })
@@ -531,8 +544,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void CommitBulbs()
         {
+            var lengths = new Dictionary<int, Transform>();
             foreach (var kv in _bulbs)
-                kv.Value.Commit(Root, "bulbs " + kv.Key.Kind, false, _bulbM[kv.Key.Kind]);
+            {
+                var on = Root;
+                if (kv.Key.X == 1000 && !lengths.TryGetValue(kv.Key.Z, out on))
+                {
+                    lengths[kv.Key.Z] = on = Node("pier bulbs");
+                    _dancing.Add((on, V(143, -(kv.Key.Z + 0.5f) * Length_)));
+                }
+                kv.Value.Commit(on!, "bulbs " + kv.Key.Kind, false, _bulbM[kv.Key.Kind]);
+            }
             _bulbs.Clear();
             _fab.Commit(Root, "wires", false);
         }

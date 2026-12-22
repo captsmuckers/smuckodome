@@ -241,7 +241,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         readonly List<Transform> _cabins = new List<Transform>();
         /// <summary>Which of its cabins come off, in the order Core's loose cabins do.</summary>
         static readonly int[] Loose = { 2, 9, 6, 4 };
-        static readonly Color[] CabinC = { Coral, Teal, Butter, Rose, Navy, Mint };
+        static Color[] CabinC => new[] { Coral, Teal, Butter, Rose, Sky_, Mint };   // (not a static: the paints are in another file)
 
         void BigWheel()
         {
@@ -297,7 +297,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _fab.Tube(_brass, new Vector3(-2.5f, 0, 0), new Vector3(2.5f, 0, 0), 0.5f, 12);
             _fab.Commit(_spin, "wheel");
             for (int k = 0; k < 3; k++)
-                bulbs[k].Commit(_spin, "wheel bulbs", false, _bulbM[k]);
+                if (bulbs[k].Commit(_spin, "wheel bulbs", false, _bulbM[k])?.GetComponent<Renderer>() is Renderer br)
+                    _wheelBulbs.Add(br);
             for (int k = 0; k < Cabins; k++)
             {
                 var c = Node("cabin", _wheel);

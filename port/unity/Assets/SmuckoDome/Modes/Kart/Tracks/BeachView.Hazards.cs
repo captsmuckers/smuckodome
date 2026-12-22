@@ -76,8 +76,18 @@ namespace SmuckoDome.Modes.Kart.Tracks
         MaterialPropertyBlock? _mpb;
         Material _warnM = null!, _foamM = null!, _dropM = null!, _dustM = null!, _smokeM = null!, _sparkM = null!, _holeM = null!, _splinterM = null!;
         Mesh _ring = null!;
-        Puffs? _cigarSmoke, _wheelSpray, _wheelDust, _splinters;
+        Puffs? _cigarSmoke, _wheelSpray, _wheelDust, _splinters, _rivets, _rust;
+        Light? _hubL;
+        readonly List<Renderer> _wheelBulbs = new List<Renderer>();
+        readonly List<(Transform T, Vec2 At, Quaternion Rot)> _loose = new List<(Transform, Vec2, Quaternion)>();
         double _t0;
+
+        /// <summary>Lying on the ground at p.</summary>
+        Quaternion Tilt(Vec2 p)
+        {
+            double gx = (Lie(p + V(1, 0)) - Lie(p - V(1, 0))) * 0.5, gz = (Lie(p + V(0, 1)) - Lie(p - V(0, 1))) * 0.5;
+            return Quaternion.FromToRotation(Vector3.up, Way(V(-gx, -gz)) + Vector3.up);
+        }
 
         static float Hh(int k, int q) => RockMesh.Hash(k, q, 9760);
         static float Cyc(double t, float rate, float from) => Mathf.Repeat((float)(t * rate % 1000.0) + from, 1f);
@@ -97,7 +107,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _dropM = SoftPuff.Mat(new Color(0.82f, 0.92f, 1f, 0.9f), "beach_drops", true);
             _dustM = SoftPuff.Mat(new Color(0.93f, 0.78f, 0.6f, 0.9f), "beach_dust");
             _smokeM = SoftPuff.Mat(new Color(0.78f, 0.66f, 0.68f, 0.7f), "beach_smoke");
-            _sparkM = SoftPuff.Mat(new Color(3.4f, 3.8f, 6f, 0.99f), "beach_spark", true);
+            _sparkM = SoftPuff.Mat(new Color(1.7f, 2.0f, 3.6f, 0.99f), "beach_spark", true);
             _splinterM = SoftPuff.Mat(new Color(0.66f, 0.46f, 0.32f, 0.99f), "beach_splinter", true);
             _holeM = Mats.Unlit(new Color(0.05f, 0.05f, 0.08f), "beach_hole", true);
             _ring = RockMesh.Ring(0.88f);
@@ -126,6 +136,23 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _wheelSpray = new Puffs(Root, _foamM, 34);
             _wheelDust = new Puffs(Root, _dustM, 18);
             _splinters = new Puffs(Root, _splinterM, 22, true);
+            _rivets = new Puffs(Root, SoftPuff.Mat(new Color(7f, 3.4f, 1.0f, 0.99f), "beach_rivet", true), 34, true);
+            _rust = new Puffs(Root, SoftPuff.Mat(new Color(0.62f, 0.34f, 0.2f, 0.9f), "beach_rust"), 12);
+            _hubL = Lit(Vector3.zero, new Color(1f, 0.6f, 0.25f), 60, 0);
+            // boards nobody nailed back down, all along the wheel's side of the pier
+            for (int k = 0; k < 34; k++)
+            {
+                double s = SPier + 14 + 3.3 * k;
+                var at = LineAt(s, -7.6 + 1.0 * Hh(k, 148));
+                if (s > Sm(BeachTrack.PierEnd, 0.2))
+                    break;
+                var n = Node("loose board");
+                var m = new PaintMesh();
+                m.At(Matrix4x4.identity);
+                m.Box(Vector3.zero, new Vector3(1.9f + 0.7f * Hh(k, 149), 0.05f, 0.29f), Color.Lerp(C3(0.5, 0.42, 0.36), C3(0.68, 0.6, 0.52), Hh(k, 150)), true);
+                m.Commit(n, "board", false);
+                _loose.Add((n, at, Along(LineWay(s, 0)) * Quaternion.Euler(0, 10f * (Hh(k, 151) - 0.5f), 0)));
+            }
             _fab.Commit(Root, "hazard things");
         }
 
@@ -453,9 +480,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var pm = new PaintMesh();
                 pm.At(Matrix4x4.identity);
                 for (int k = 0; k < 7; k++)
-                    pm.Box(new Vector3(0.14f * (Hh(k, 81) - 0.5f), 0.0f, -1.5f + 0.5f * k), new Vector3(3.6f + 0.5f * (Hh(k, 82) - 0.5f), 0.05f, 0.44f), Color.Lerp(C3(0.86, 0.62, 0.38), C3(0.72, 0.5, 0.32), Hh(k, 83)));
+                    pm.Box(new Vector3(0.14f * (Hh(k, 81) - 0.5f), 0.0f, -1.5f + 0.5f * k), new Vector3(3.6f + 0.5f * (Hh(k, 82) - 0.5f), 0.05f, 0.44f), Color.Lerp(C3(0.66, 0.55, 0.44), C3(0.56, 0.47, 0.39), Hh(k, 83)));
                 foreach (float x in new[] { -1f, 1f })
-                    pm.Box(new Vector3(x, 0.03f, 0), new Vector3(0.26f, 0.05f, 3.5f), C3(0.78, 0.54, 0.34));
+                    pm.Box(new Vector3(x, 0.03f, 0), new Vector3(0.26f, 0.05f, 3.5f), C3(0.6, 0.5, 0.4));
                 pm.Commit(n, "patch", false);
                 _patches.Add(n);
             }
@@ -499,7 +526,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var d = Going(LapNear(o.H.A), 2.0);
             o.Body.localPosition = L(o.H.A, 0.06);
             o.Body.localRotation = Along(-d);   // (he sits up facing whoever's coming)
-            var uv = PaintMesh.Glowing("beach_uv", 0.95f);
+            var uv = PaintMesh.Glowing("beach_uv", 0.7f);
+            var tired = PaintMesh.Glowing("beach_uv_tired", 0.3f);   // (fluorescent paint from 1958: what's left of its shine)
             // set flat in the floor: a coffin's outline, and black in it
             Vector2[] rim = { new Vector2(-0.45f, 1.85f), new Vector2(0.45f, 1.85f), new Vector2(0.95f, 0.75f), new Vector2(0.5f, -1.85f), new Vector2(-0.5f, -1.85f), new Vector2(-0.95f, 0.75f) };
             var hole = new RockMesh();
@@ -523,34 +551,73 @@ namespace SmuckoDome.Modes.Kart.Tracks
             hinge.localPosition = new Vector3(-0.95f, 0, 0);
             lid.Commit(hinge, "lid", false, uv);
             o.Bits.Add(hinge);
-            // the ghoul: plywood, two layers of it, hinged at the hip
+            // the ghoul: plywood, two layers of it, hinged at the hip; he's been doing this since 1958 and it shows
             var g = Node("ghoul", o.Body);
             g.localPosition = new Vector3(0, 0.02f, -0.75f);
             var m = new PaintMesh();
             m.At(Matrix4x4.identity);
-            Color green = C3(0.32, 1.0, 0.36), pink = C3(1.0, 0.24, 0.7), black = C3(0.04, 0.02, 0.06), white = C3(0.85, 1.0, 0.9), orange = C3(1.0, 0.45, 0.08);
-            m.Box(new Vector3(0, 0.75f, 0), new Vector3(0.9f, 1.3f, 0.07f), black, true);
-            for (int k = 0; k < 4; k++)   // ribs
-                foreach (float s in new[] { -1f, 1f })
-                    m.Bar(new Vector3(0, 0.5f + 0.2f * k, 0.06f), new Vector3(s * 0.38f, 0.42f + 0.2f * k, 0.06f), 0.045f, white, 5);
-            m.Bar(new Vector3(0, 0.1f, 0.06f), new Vector3(0, 1.35f, 0.06f), 0.06f, white, 6);
-            m.Ball(new Vector3(0, 1.72f, 0.02f), new Vector3(0.42f, 0.48f, 0.12f), green, 16, 9);
-            m.Box(new Vector3(0, 1.36f, 0.02f), new Vector3(0.46f, 0.22f, 0.16f), green, true);
+            Color skin = C3(0.42, 0.66, 0.34), rot = C3(0.2, 0.32, 0.16), rag = C3(0.26, 0.17, 0.34), black = C3(0.03, 0.02, 0.05), bone = C3(0.74, 0.8, 0.6), gum = C3(0.55, 0.14, 0.24), ply = C3(0.4, 0.28, 0.18);
+            // a dinner jacket in rags over an open chest
+            m.Box(new Vector3(0, 0.78f, -0.02f), new Vector3(0.94f, 1.3f, 0.07f), black, true);
             foreach (float s in new[] { -1f, 1f })
             {
-                m.Ball(new Vector3(s * 0.17f, 1.78f, 0.12f), new Vector3(0.13f, 0.16f, 0.05f), black, 10, 6);
-                m.Ball(new Vector3(s * 0.15f, 1.76f, 0.16f), Vector3.one * 0.05f, orange, 7, 5);
-                m.Bar(new Vector3(s * 0.4f, 1.2f, 0.02f), new Vector3(s * 0.85f, 1.55f, 0.12f), 0.07f, white, 6);
-                m.Bar(new Vector3(s * 0.85f, 1.55f, 0.12f), new Vector3(s * 0.78f, 2.1f, 0.2f), 0.06f, white, 6);
-                for (int k = 0; k < 4; k++)
-                    m.Bar(new Vector3(s * 0.78f, 2.08f, 0.2f), new Vector3(s * (0.62f + 0.1f * k), 2.36f, 0.26f), 0.028f, white, 4);
+                m.Box(new Vector3(s * 0.42f, 0.82f, 0.03f), new Vector3(0.22f, 1.24f, 0.05f), rag, true);
+                m.Quad(new Vector3(s * 0.32f, 1.4f, 0.07f), new Vector3(s * 0.52f, 1.36f, 0.07f), new Vector3(s * 0.12f, 0.92f, 0.07f), new Vector3(s * 0.32f, 1.4f, 0.07f), Vector3.forward, rag * 1.5f);
+                for (int k = 0; k < 3; k++)   // (the hem's gone)
+                    m.Quad(new Vector3(s * (0.34f + 0.07f * k), 0.22f, 0.05f), new Vector3(s * (0.41f + 0.07f * k), 0.22f, 0.05f), new Vector3(s * (0.37f + 0.07f * k), 0.02f - 0.1f * Hh(k, 92), 0.05f), new Vector3(s * (0.34f + 0.07f * k), 0.22f, 0.05f), Vector3.forward, rag);
             }
-            m.Ball(new Vector3(0, 1.45f, 0.13f), new Vector3(0.16f, 0.11f, 0.05f), black, 10, 6);
-            for (int k = 0; k < 9; k++)
-                m.Bar(new Vector3(-0.34f + 0.085f * k, 2.08f, 0), new Vector3(-0.42f + 0.105f * k, 2.3f + 0.16f * Hh(k, 91), -0.04f), 0.03f, pink, 4);
-            m.Commit(g, "ghoul", false, uv);
+            for (int k = 0; k < 5; k++)   // ribs, one snapped, one missing
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    if (k == 3 && s > 0f) continue;
+                    float y = 0.5f + 0.165f * k, w = k == 1 && s < 0f ? 0.13f : 0.29f;
+                    m.Bar(new Vector3(0, y + 0.06f, 0.09f), new Vector3(s * w * 0.6f, y + 0.05f, 0.13f), 0.032f, bone, 6);
+                    m.Bar(new Vector3(s * w * 0.6f, y + 0.05f, 0.13f), new Vector3(s * w, y - 0.06f, 0.08f), 0.032f, 0.022f, bone * 0.85f, 6);
+                }
+            for (int k = 0; k < 8; k++)
+                m.Box(new Vector3(0, 0.36f + 0.125f * k, 0.07f), new Vector3(0.1f, 0.085f, 0.08f), bone * 0.8f, true);
+            m.Ball(new Vector3(0.13f, 0.98f, 0.06f), new Vector3(0.1f, 0.12f, 0.05f), gum, 9, 6);
+            // the face: hollow cheeks, bags, lids half down, a jaw that hangs further one side; plywood where the paint has gone
+            m.Ball(new Vector3(0, 1.8f, 0.02f), new Vector3(0.36f, 0.42f, 0.16f), skin, 18, 11, (i, j) => (i * 5 + j * 3) % 13 == 0 ? rot : skin);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                m.Ball(new Vector3(s * 0.23f, 1.62f, 0.13f), new Vector3(0.09f, 0.14f, 0.05f), rot, 9, 6);
+                m.Ball(new Vector3(s * 0.23f, 1.75f, 0.14f), new Vector3(0.1f, 0.05f, 0.05f), skin * 1.15f, 9, 6);
+                m.Ball(new Vector3(s * 0.15f, 1.86f, 0.15f), new Vector3(0.105f, 0.125f, 0.05f), black, 12, 7);
+                m.Ball(new Vector3(s * 0.15f, 1.84f, 0.185f), new Vector3(0.06f, 0.06f, 0.03f), C3(0.95, 0.86, 0.5), 9, 6);
+                m.Ball(new Vector3(s * 0.145f, 1.825f, 0.21f), new Vector3(0.022f, 0.026f, 0.012f), black, 6, 4);
+                m.Ball(new Vector3(s * 0.15f, 1.905f, 0.185f), new Vector3(0.1f, 0.055f, 0.045f), rot * 1.3f, 10, 5);
+                m.Bar(new Vector3(s * 0.07f, 1.72f, 0.175f), new Vector3(s * 0.23f, 1.735f, 0.16f), 0.016f, rot, 5);
+                // sleeves to the elbow, then nothing but bone; hands hung out over the road from the wrist
+                m.Bar(new Vector3(s * 0.45f, 1.32f, 0.02f), new Vector3(s * 0.78f, 1.12f, 0.16f), 0.1f, 0.13f, rag, 8);
+                foreach (float x in new[] { -0.03f, 0.03f })
+                    m.Bar(new Vector3(s * 0.78f + x, 1.12f, 0.16f), new Vector3(s * 0.8f + x, 1.62f, 0.42f), 0.026f, bone, 5);
+                m.Ball(new Vector3(s * 0.8f, 1.66f, 0.46f), new Vector3(0.09f, 0.06f, 0.08f), bone * 0.9f, 8, 5);
+                for (int k = 0; k < 4; k++)
+                {
+                    Vector3 f0 = new Vector3(s * (0.72f + 0.055f * k), 1.68f, 0.5f), f1 = f0 + new Vector3(s * 0.015f * (k - 1), 0.06f, 0.13f);
+                    m.Bar(f0, f1, 0.02f, bone, 4);
+                    m.Bar(f1, f1 + new Vector3(0, -0.16f, 0.07f), 0.018f, 0.008f, bone, 4);
+                }
+            }
+            m.Quad(new Vector3(-0.035f, 1.68f, 0.185f), new Vector3(0.035f, 1.68f, 0.185f), new Vector3(0, 1.77f, 0.2f), new Vector3(-0.035f, 1.68f, 0.185f), Vector3.forward, black);
+            m.Ball(new Vector3(0.015f, 1.53f, 0.14f), new Vector3(0.15f, 0.11f, 0.05f), black, 12, 7);
+            for (int k = 0; k < 5; k++)
+                if (k != 1)
+                    m.Box(new Vector3(-0.09f + 0.048f * k, 1.6f, 0.175f), new Vector3(0.035f, 0.055f, 0.02f), bone, true);
+            m.At(Matrix4x4.TRS(new Vector3(0.02f, 1.43f, 0.08f), Quaternion.Euler(10f, 0, -9f), Vector3.one));
+            m.Box(Vector3.zero, new Vector3(0.3f, 0.1f, 0.14f), skin * 0.9f, true);
+            foreach (float x in new[] { -0.08f, 0.0f, 0.09f })
+                m.Box(new Vector3(x, 0.07f, 0.05f), new Vector3(0.035f, 0.05f, 0.02f), bone * 0.9f, true);
+            m.At(Matrix4x4.identity);
+            m.Ball(new Vector3(-0.2f, 2.03f, 0.1f), new Vector3(0.1f, 0.07f, 0.05f), ply, 8, 5);
+            m.Ball(new Vector3(0.27f, 1.95f, 0.06f), new Vector3(0.05f, 0.09f, 0.05f), ply, 7, 5);
+            for (int k = 0; k < 7; k++)   // what hair he has, combed over
+                m.Bar(new Vector3(-0.3f, 2.02f + 0.02f * k, 0.03f), new Vector3(0.18f + 0.04f * k, 2.2f + 0.02f * Hh(k, 91), 0.07f), 0.014f, C3(0.62, 0.5, 0.66), 4);
+            m.Box(new Vector3(0, 1.36f, 0.12f), new Vector3(0.2f, 0.08f, 0.04f), gum, true);   // (his bow tie, still on)
+            m.Commit(g, "ghoul", false, tired);
             o.Bits.Add(g);
-            o.L = Lit(L(o.H.A, 1.6), new Color(0.35f, 1f, 0.4f), 9, 0);
+            o.L = Lit(L(o.H.A, 2.4) - Way(d) * 1.8f, new Color(0.75f, 0.95f, 0.7f), 9, 0);
         }
 
         // ---- the crabs
@@ -622,15 +689,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var m = new PaintMesh();
                 m.At(Matrix4x4.identity);
                 for (int k = 0; k < 6; k++)
-                    m.Box(new Vector3(-2.5f + 1.0f * k, 2.6f, 0), new Vector3(0.96f, 5.0f, 0.14f), k % 2 == 0 ? C3(0.95, 0.66, 0.12) : C3(0.16, 0.13, 0.15), true);
-                m.Box(new Vector3(0, 3.0f, 0.1f), new Vector3(2.0f, 2.0f, 0.06f), C3(0.75, 0.1, 0.1), true);
-                m.Box(new Vector3(0, 3.0f, 0.15f), new Vector3(1.5f, 0.4f, 0.04f), WhiteP, true);
+                    m.Box(new Vector3(-2.5f + 1.0f * k, 3.5f, 0), new Vector3(0.96f, 6.9f, 0.14f), k % 2 == 0 ? C3(0.95, 0.66, 0.12) : C3(0.16, 0.13, 0.15), true);
+                m.Box(new Vector3(0, 4.4f, 0.1f), new Vector3(2.0f, 2.0f, 0.06f), C3(0.75, 0.1, 0.1), true);
+                m.Box(new Vector3(0, 4.4f, 0.15f), new Vector3(1.5f, 0.4f, 0.04f), WhiteP, true);
                 m.Commit(_staffDoor, "staff door");
                 var lamp = new PaintMesh();
-                lamp.At(U((g.A + g.B) * 0.5f + V(-1.0, 0), PassHigh + 2.6), Quaternion.identity);
+                lamp.At(U((g.A + g.B) * 0.5f + V(-1.0, 0), PassDoor + 2.6), Quaternion.identity);
                 lamp.Ball(Vector3.zero, new Vector3(0.42f, 0.42f, 0.42f), C3(1.0, 0.12, 0.05), 12, 8);
                 _staffLamp = lamp.Commit(Root, "staff lamp", false, PaintMesh.Glowing("beach_staff_lamp", 0.3f))!.GetComponent<Renderer>();
-                _staffL = Lit(U((g.A + g.B) * 0.5f + V(-2.4, 0), PassHigh + 1.0), new Color(1f, 0.15f, 0.08f), 16, 0);
+                _staffL = Lit(U((g.A + g.B) * 0.5f + V(-2.4, 0), PassDoor + 1.0), new Color(1f, 0.15f, 0.08f), 16, 0);
             }
             o.Drops = new Puffs(Root, _sparkM, 20, true);
             o.L = Lit(L(h.A, 2.6), new Color(0.6f, 0.7f, 1f), 12, 0);
@@ -682,7 +749,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (warn || on)
                 {
                     if (h.R > 0.0 && h.Id != "crabs")
-                        o.Mark.transform.localPosition = L(p, 0.105);
+                    {
+                        o.Mark.transform.localPosition = L(p, 0.115);
+                        o.Mark.transform.localRotation = Tilt(p);
+                    }
                     Emit(o.Mark, WarnC * (on ? 1f : (0.45f + 0.55f * u) * (0.72f + 0.28f * Mathf.Sin(u * u * 40f))));
                 }
             }
@@ -693,6 +763,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float f = on ? 1f : after ? 1f - (float)ManorMotion.Smooth(0.0, 1.6, since) : 0f;
                     Shown(o.Bits[0], f > 0.01f);
                     o.Bits[0].localPosition = L(p, 0.07 - 0.12 * (1f - f));
+                    o.Bits[0].localRotation = Tilt(p);
                     o.Bits[0].localScale = new Vector3(1f, Mathf.Max(0.05f, f), 1f);
                     float a = on ? u * (float)h.On : 9f;
                     var g = L(p, 0.2);
@@ -729,7 +800,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     o.Bits[0].localRotation = Quaternion.Euler(0, 0, 118f * open + (warn ? 3f * Mathf.Sin(now * 40f) * u : 0f));
                     o.Bits[1].localRotation = Quaternion.Euler(-88f * (1f - sit) + (on ? 4f * Mathf.Sin(now * 9f) * (1f - u) : 0f), 0, on ? 5f * Mathf.Sin(now * 7f) : 0f);
                     Shown(o.Bits[1], open > 0.1f);
-                    Glare(o.L, 26f * Mathf.Max(0.4f * open, sit));
+                    Glare(o.L, 9f * Mathf.Max(0.4f * open, sit));
                     break;
                 }
                 case "crabs":
@@ -897,7 +968,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Vector3 a = J(link), b = J(link + 1);
                 return (mid + q0 * ((a + b) * 0.5f), 0.075f, 1f, q0 * ((b - a) * 0.55f));
             });
-            Glare(o.L, much * 46f * (0.4f + 0.6f * Hh((int)(now * 18f), 116 + (int)h.A.X)));
+            Glare(o.L, much * 15f * (0.4f + 0.6f * Hh((int)(now * 18f), 116 + (int)h.A.X)));
         }
 
         // ---- the wheel
@@ -963,6 +1034,38 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float a = second ? Cyc(now, 0.9f, Hh(k, 121)) : q, ww = k * 2.4f, r = 2f + (7f + 5f * Hh(k, 122)) * a;
                 return (here + new Vector3(Mathf.Cos(ww) * r * 0.6f, 0.4f + (second ? 9f : 13f) * a * (1f - a) * (1f + Hh(k, 123)), Mathf.Sin(ww) * r) + (second ? Way(w.D) * (6f * (Hh(k, 124) - 0.5f)) : Vector3.zero), 1.2f + 2.4f * a, (1f - a) * (second ? 1f - q * q : 1f), default);
             });
+            // the pier feels it: loose boards jump ahead of it and behind it, the bulbs dance on their wires
+            bool near = w.Loose && w.There && w.Y > -3.0;
+            foreach (var (b, m2) in _dancing)
+            {
+                float f = near ? Mathf.Clamp01(1f - (Vec2.Distance(m2, w.P) - 8f) / 26f) : 0f;
+                b.localPosition = f <= 0f ? Vector3.zero : new Vector3(0.1f * Mathf.Sin(now * 29f + m2.Y), 0.2f * Mathf.Sin(now * 23f + m2.Y * 0.7f), 0.1f * Mathf.Sin(now * 31f)) * f;
+            }
+            for (int k = 0; k < _loose.Count; k++)
+            {
+                var (b, at, rot) = _loose[k];
+                float f = near && w.Y < 0.5 ? Mathf.Clamp01(1f - Vec2.Distance(at, w.P) / 13f) : 0f, hop = f * Mathf.Abs(Mathf.Sin(now * (13f + 5f * Hh(k, 141)) + k));
+                b.localPosition = U(at, 0.065 + 0.42 * hop);
+                b.localRotation = rot * Quaternion.Euler(16f * hop * (Hh(k, 142) - 0.5f), 9f * f * Mathf.Sin(now * 17f + k), 34f * hop * (Hh(k, 143) - 0.5f));
+            }
+            // it breaks loose where you can see it from the far end of the pier: rivets, rust and fire off the axle, every bulb on it blazing
+            float going = c < 0.0 || c > e.Warn + 0.5 ? 0f : 1f;
+            var hub = _wheel.localPosition;
+            _rivets!.Set(_mpb!, now, going > 0f, k =>
+            {
+                float a = Cyc(now, 1.1f, Hh(k, 144)), ww = k * 2.4f + Mathf.Floor(now * 1.1f + Hh(k, 144));
+                var v = new Vector3(Mathf.Cos(ww) * (5f + 6f * Hh(k, 145)), 5f + 9f * Hh(k, 146), Mathf.Sin(ww) * (5f + 6f * Hh(k, 145)));
+                float s = a * 1.5f;
+                return (hub + axle * (k % 2 == 0 ? 2.4f : -2.4f) + v * s + Vector3.down * 9f * s * s, 0.22f, 1f - a, (v + Vector3.down * 18f * s) * 0.09f);
+            });
+            _rust!.Set(_mpb!, now, going > 0f, k => { float a = Cyc(now, 0.7f, k / 12f); return (hub + axle * (k % 2 == 0 ? 2.6f : -2.6f) + new Vector3(Mathf.Cos(k * 2.4f) * 5f, 1f - 7f * a, Mathf.Sin(k * 2.4f) * 5f) * a, 1f + 3.4f * a, 0.9f * (1f - a), default); });
+            Glare(_hubL, going * (0.5f + 0.5f * Mathf.Sin(now * 40f)) * 900f, hub + axle * 6f);
+            foreach (var r in _wheelBulbs)
+            {
+                bool wild = c >= 0.0 && c < e.Warn + e.On + 1.4;
+                if (!wild) { r.SetPropertyBlock(null); continue; }
+                Emit(r, Color.white * (Hh((int)(now * 14f), 147 + r.GetInstanceID() % 7) < 0.7f ? 6f : 0.4f));
+            }
             bool rolls = c >= e.Warn && c < e.Warn + e.On + 1.0;
             var back = Way(w.D) * -1f;
             _wheelDust!.Set(_mpb!, now, rolls, k => { float a = Cyc(now, 1.3f, k / 18f); return (foot + back * (1f + 7f * a) + axle * ((Hh(k, 125) - 0.5f) * (2f + 3f * a)) + Vector3.up * (0.3f + 1.5f * a), 0.5f + 1.3f * a, 0.7f * (1f - a), default); });

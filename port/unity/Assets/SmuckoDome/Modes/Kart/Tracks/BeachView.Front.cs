@@ -65,7 +65,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float a = (k + 0.01f) / WinKinds, b = (k + 0.99f) / WinKinds;
                 int i = win.Vertex(o - r - u, face, new Vector2(a, 0), 1f);
                 win.Vertex(o + r - u, face, new Vector2(b, 0), 1f); win.Vertex(o + r + u, face, new Vector2(b, 1), 1f); win.Vertex(o - r + u, face, new Vector2(a, 1), 1f);
-                if (Vector3.Dot(Vector3.Cross(r, u), face) < 0f) { win.Index(i, i + 1, i + 2); win.Index(i, i + 2, i + 3); }
+                if (Vector3.Dot(Vector3.Cross(r, u), face) > 0f) { win.Index(i, i + 1, i + 2); win.Index(i, i + 2, i + 3); }
                 else { win.Index(i, i + 2, i + 1); win.Index(i, i + 3, i + 2); }
             }
             // (which window: half of them lit, fewer as you go up)
@@ -379,6 +379,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             ["moonbed"] = new[] { "a M62,6 C36,8 24,34 40,54 C52,68 72,66 82,54 C62,56 50,36 62,6", "b M10,76 L10,96 M10,86 L90,86 M90,80 L90,96", "w M14,82 C18,74 30,74 34,82", "w0 M80,14 L84,22 M88,14 L80,22" },
             ["key"] = new[] { "a M50,4 C68,4 72,30 50,34 C28,30 32,4 50,4", "a M50,34 L50,92 M50,78 L68,78 M50,90 L64,90" },
             ["crown"] = new[] { "a M10,84 L4,30 L28,56 L50,14 L72,56 L96,30 L90,84 Z", "r M12,94 L88,94", "r0 M4,26 L4,22 M50,8 L50,4 M96,26 L96,22" },
+            ["legs"] = new[] { "p M44,2 C42,22 40,34 34,50 C30,64 28,76 26,88 L38,88 C42,74 48,62 52,48 C56,34 60,20 62,2", "r M26,88 C18,90 12,94 6,98 L30,98 L36,92 L38,98 L40,88 Z",
+                "p1 M62,2 C66,16 74,28 82,38 L92,24", "p2 M62,2 C70,8 82,10 94,8 L98,-6", "r1 M92,24 L100,18 L98,32 Z", "r2 M98,-6 L104,-12 L92,-14 Z", "w M43,14 L62,14 M42,20 L60,20" },
+            ["dice"] = new[] { "w M6,34 L46,24 L58,62 L18,74 Z", "r M22,38 L23,39 M40,34 L41,35 M31,49 L32,50 M27,64 L28,65 M46,58 L47,59", "a M58,30 L92,20 L104,54 L70,66 Z", "r M71,34 L72,35 M91,50 L92,51 M81,42 L82,43", "w0 M52,12 L56,2 M66,12 L72,4 M10,84 L4,92 M30,86 L28,96" },
             ["ghostie"] = new[] { "g M22,92 L22,42 C22,8 78,8 78,42 L78,92 L68,80 L58,92 L50,80 L42,92 L32,80 Z", "g M38,40 C34,40 34,50 38,50 C42,50 42,40 38,40 M62,40 C58,40 58,50 62,50 C66,50 66,40 62,40", "p M42,64 C46,58 54,58 58,64 C56,74 44,74 42,64" },
             ["pint"] = new[] { "a M22,22 L30,94 L70,94 L78,22", "w M18,22 C16,10 30,6 36,12 C42,2 58,2 62,12 C72,6 84,12 82,22 Z", "a M79,36 C98,32 98,68 74,68", "w0 M40,40 L42,44 M54,54 L56,58 M46,70 L48,74 M60,36 L62,40" },
         };

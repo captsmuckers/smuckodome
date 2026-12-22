@@ -9,7 +9,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
     /// stucco in the colours of ice cream, hotel windows half of them lit.</summary>
     public sealed partial class BeachView
     {
-        Material _prom = null!, _slabs = null!, _creamLine = null!, _whiteLine = null!, _redLine = null!, _goldLine = null!, _yellowLine = null!, _deck = null!, _fair = null!, _tongue = null!, _crooked = null!,
+        Material _prom = null!, _slabs = null!, _creamLine = null!, _whiteLine = null!, _redLine = null!, _goldLine = null!, _yellowLine = null!, _deck = null!, _deckEdge = null!, _fair = null!, _tongue = null!, _crooked = null!,
             _pierDeck = null!, _black = null!, _uvGreen = null!, _uvOrange = null!, _sandDeck = null!, _lino = null!, _wire = null!, _timber = null!, _oldWood = null!, _steel = null!, _brass = null!, _copper = null!,
             _windows = null!, _thatch = null!, _glass = null!, _slate = null!;
         /// <summary>Everything standing that's made of boxes and bars; committed by whoever filled it.</summary>
@@ -25,7 +25,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _earth = new Material(Mats.VertexLit()) { name = "beach_sand" };
             _earth.SetTexture("_BaseMap", SandPic());
             _earth.SetFloat("_Smoothness", 0f);
-            _prom = Skin("prom", TarPic(), 0.12f, new Color(0.78f, 0.5f, 0.45f));
+            _prom = Skin("prom", TarPic(), 0.05f, new Color(0.86f, 0.6f, 0.56f));
             _fair = Skin("fair", TarPic(), 0.14f, new Color(0.42f, 0.52f, 0.6f));
             _slabs = Skin("slabs", SlabPic(), 0.08f);
             _creamLine = Plain("cream", new Color(0.93f, 0.85f, 0.68f));
@@ -33,9 +33,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _redLine = Plain("red", new Color(0.72f, 0.17f, 0.12f));
             _goldLine = Plain("gold", new Color(1f, 0.72f, 0.2f), 0.3f);
             _yellowLine = Plain("yellow", new Color(0.95f, 0.68f, 0.12f));
-            _deck = Skin("deck", DeckPic("deck", 0.55f, 16, false), 0.08f);
+            _deck = Skin("deck", DeckPic("deck", 0.2f, 16, false), 0.05f, new Color(0.98f, 0.94f, 0.92f));
+            _deckEdge = Skin("deck_edge", DeckPic("deck_edge", 0.6f, 16, false), 0.05f);
             _sandDeck = Skin("sand_deck", DeckPic("sand_deck", 0.12f, 14, true), 0.05f);
-            _pierDeck = Skin("pier_deck", DeckPic("pier_deck", 0.1f, 16, false, true), 0.16f, new Color(1.02f, 0.94f, 0.88f));
+            _pierDeck = Skin("pier_deck", DeckPic("pier_deck", 0.05f, 16, false, true), 0.06f, new Color(1.02f, 0.94f, 0.88f));
             Mats.SetCutout(_pierDeck);
             _tongue = Plain("tongue", new Color(0.72f, 0.16f, 0.2f), 0.45f);
             _crooked = Skin("crooked", CrookedPic(), 0.32f);
@@ -170,10 +171,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             int h = N / boards, b = Math.Min(boards - 1, y / h), v = y - b * h, seed = name.Length * 7;
             int half = (x + (b % 3) * 170) % N / 256;
             float t = Hs(b, half, 41 + seed);
-            float g = 0.74f + 0.34f * (t - 0.5f) + 0.2f * (Wn(x, y, N, 7, 42 + seed, 128) - 0.5f) + 0.06f * (Hs(x, y, 43) - 0.5f);
-            var wood = Color.Lerp(new Color(0.63f, 0.5f, 0.4f), new Color(0.55f, 0.52f, 0.5f), Hs(b, half + 5, 44 + seed)) * g;
+            float g = 0.8f + 0.2f * (t - 0.5f) + 0.14f * (Wn(x, y, N, 7, 42 + seed, 128) - 0.5f) + 0.06f * (Hs(x, y, 43) - 0.5f);
+            var wood = Color.Lerp(new Color(0.68f, 0.56f, 0.46f), new Color(0.62f, 0.57f, 0.53f), Hs(b, half + 5, 44 + seed)) * g;
             float left = Step(0.5f, 0.54f, Wn(x, y, N, 9, 45 + seed, 64) * 0.6f + Wn(x, y, N, 34, 46 + seed) * 0.4f + (white - 0.5f) * 0.5f + 0.16f * (t - 0.5f));
-            var c = Color.Lerp(wood, new Color(0.86f, 0.82f, 0.75f) * (0.9f + 0.2f * (t - 0.5f)), white > 0f ? left : 0f);
+            var c = Color.Lerp(wood, new Color(0.8f, 0.75f, 0.68f) * (0.94f + 0.14f * (t - 0.5f)), white > 0f ? left * 0.75f : 0f);
             int seam = (x + (b % 3) * 170) % 256;
             if (seam < 2) c *= 0.5f;
             int nx = Math.Min(seam, 256 - seam) - 9;
@@ -186,18 +187,25 @@ namespace SmuckoDome.Modes.Kart.Tracks
         });
 
         /// <summary>White paint on old wood or iron (a material tints it), 4 m to a repeat: boards' lines, blisters, bare grey patches, rust from the nails.</summary>
-        static Texture2D PeelPic() => Paint("peel", 512, 512, (x, y) =>
+        static Texture2D PeelPic(bool low = false) => Paint(low ? "peel_low" : "peel", 512, 512, (x, y) =>
         {
             const int N = 512;
-            float g = 0.93f + 0.08f * (Wn(x, y, N, 7, 61) - 0.5f) + 0.05f * (Wn(x, y, N, 60, 62, 5) - 0.5f);
+            float g = 0.93f + 0.07f * (Wn(x, y, N, 7, 61) - 0.5f) + 0.04f * (Wn(x, y, N, 60, 62, 5) - 0.5f);
             int v = y % 64;
-            if (v < 2) g *= 0.72f;
+            if (v < 2) g *= 0.76f;
             var c = new Color(g, g, g);
-            float bare = Step(0.665f, 0.69f, Wn(x, y, N, 13, 63) * 0.55f + Wn(x, y, N, 47, 64) * 0.45f);
-            c = Color.Lerp(c, new Color(0.55f, 0.48f, 0.43f) * (0.85f + 0.3f * Hs(x / 3, y / 24, 65)), bare * 0.9f);
-            float run = Step(0.7f, 0.95f, Wn(x, y, N, 42, 66, 3));
-            return Color.Lerp(c, new Color(0.62f, 0.4f, 0.27f), run * 0.35f);
+            // (it lets go at the joints and the ends first; low: where the sand and the boots get at it)
+            float joint = 1f - Mathf.Clamp01(Math.Min(v, 64 - v) / 15f), n = Wn(x, y, N, 9, 63) * 0.72f + Wn(x, y, N, 43, 64) * 0.28f;
+            float bare = low ? Step(0.62f, 0.66f, n + 0.14f * joint + 0.12f * (1f - y / 512f)) : Step(0.735f, 0.77f, n + 0.1f * joint);
+            c = Color.Lerp(c, new Color(0.66f, 0.59f, 0.53f) * (0.9f + 0.2f * Hs(x / 3, y / 24, 65)), bare * (low ? 0.85f : 0.6f));
+            float run = Step(0.72f, 0.95f, Wn(x, y, N, 42, 66, 3));
+            return Color.Lerp(c, new Color(0.62f, 0.4f, 0.27f), run * (low ? 0.4f : 0.24f));
         });
+
+        readonly Dictionary<Color, Material> _worn = new Dictionary<Color, Material>();
+
+        /// <summary>The same paint low down on a wall, where most of it has gone.</summary>
+        Material Worn(Color c) => _worn.TryGetValue(c, out var m) ? m : _worn[c] = Skin("paint_low", PeelPic(true), 0.1f, c);
 
         /// <summary>Stucco, white (tinted), 8 m to a repeat: damp climbing, streaks, a crack or two, a patch down to the brick.</summary>
         static Texture2D StuccoPic() => Paint("stucco", 512, 512, (x, y) =>

@@ -191,7 +191,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var src = Resources.Load<Material>(Mats.Dir + "PictureSky");
             if (src == null)
                 return;   // (the look's own gradient, then)
-            const int NU = 1280, NV = 640;
+            const int NU = 1792, NV = 896;
             var px = new Color[NU * NV];
             float sunA = Mathf.Atan2(SunTo.Y, SunTo.X), sunE = (float)SunDrawn * Mathf.Deg2Rad;
             var sun = new Vector3(Mathf.Cos(sunA) * Mathf.Cos(sunE), Mathf.Sin(sunE), Mathf.Sin(sunA) * Mathf.Cos(sunE));
@@ -206,8 +206,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var low = Color.Lerp(new Color(0.86f, 0.55f, 0.6f), new Color(1f, 0.66f, 0.4f), round * round);
                     var mid = Color.Lerp(new Color(0.63f, 0.47f, 0.68f), new Color(0.97f, 0.56f, 0.52f), round);
                     var c = Color.Lerp(low, mid, Step(0.0f, 0.24f, h));
-                    c = Color.Lerp(c, new Color(0.4f, 0.4f, 0.7f), Step(0.16f, 0.55f, h));
-                    c = Color.Lerp(c, new Color(0.2f, 0.25f, 0.52f), Step(0.45f, 1f, h));
+                    c = Color.Lerp(c, new Color(0.56f, 0.5f, 0.74f), Step(0.16f, 0.55f, h));
+                    c = Color.Lerp(c, new Color(0.3f, 0.36f, 0.62f), Step(0.45f, 1f, h));
                     c = Color.Lerp(c, new Color(1f, 0.74f, 0.42f), glow * 0.65f);
                     // clouds: long flat ones, close together toward the horizon
                     if (up > 0.012f)
@@ -216,10 +216,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         // (stretched along the horizon under the sun)
                         float along = qx * -sun.z + qz * sun.x, into = qx * sun.x + qz * sun.z;
                         float f = Fbm(along * 0.55f + 13f, into * 1.7f + 4f, 9801, 5), g = Fbm(along * 0.55f + 13f, (into + 0.16f) * 1.7f + 4f, 9801, 4);
-                        float cover = Step(0.5f, 0.6f, f) * Mathf.Clamp01(up / 0.05f) * (1f - 0.6f * Step(0.5f, 0.9f, h));
+                        float cover = Step(0.49f, 0.66f, f) * Mathf.Clamp01(up / 0.05f) * (1f - 0.6f * Step(0.5f, 0.9f, h));
                         float lit = Mathf.Clamp01(0.5f + (f - g) * 5f);
-                        lit = lit < 0.36f ? 0.1f : lit < 0.62f ? 0.55f : 1f;   // (flat tones, like paint)
-                        var dark = Color.Lerp(new Color(0.46f, 0.36f, 0.58f), new Color(0.72f, 0.36f, 0.42f), round * (1f - h));
+                        lit = Mathf.Lerp(lit, lit < 0.36f ? 0.2f : lit < 0.62f ? 0.6f : 1f, 0.6f);   // (nearly flat tones, like paint)
+                        var dark = Color.Lerp(new Color(0.66f, 0.5f, 0.68f), new Color(0.86f, 0.5f, 0.5f), round * (1f - h));
                         var gold = Color.Lerp(new Color(0.98f, 0.62f, 0.6f), new Color(1f, 0.83f, 0.52f), round);
                         c = Color.Lerp(c, Color.Lerp(dark, gold, lit), cover * 0.9f);
                     }
@@ -228,7 +228,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     // the sun itself, a strip of haze across its foot
                     float ang = Mathf.Acos(Mathf.Clamp(Vector3.Dot(d, sun), -1f, 1f)) * Mathf.Rad2Deg;
                     float disc = Step(3.3f, 3.0f, ang);
-                    var face = Color.Lerp(new Color(1f, 0.5f, 0.24f), new Color(1f, 0.93f, 0.68f), Step((float)SunDrawn - 3f, (float)SunDrawn + 2.4f, Mathf.Asin(up) * Mathf.Rad2Deg));
+                    var face = Color.Lerp(new Color(1f, 0.6f, 0.28f), new Color(1f, 0.97f, 0.76f), Step((float)SunDrawn - 3f, (float)SunDrawn + 2.4f, Mathf.Asin(up) * Mathf.Rad2Deg));
                     c = Color.Lerp(c, face * 1.0f, disc);
                     c += new Color(0.5f, 0.27f, 0.1f) * (0.75f * Mathf.Exp(-ang * ang / 60f) * (1f - disc));
                     if (up < 0f)

@@ -39,13 +39,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D ClownPic() => Paint("clown", 1024, 1024, (px, py) =>
         {
             float x = (px / 1023f - 0.5f) * 2f * FaceW, y = py / 1023f * FaceH, ax = Mathf.Abs(x), n = Wn(px, py, 1024, 60, 201) - 0.5f, wob = 0.5f * (Wn(px, py, 1024, 9, 202) - 0.5f);
-            var c = new Color(0.94f, 0.84f, 0.72f);
+            var c = new Color(0.86f, 0.73f, 0.62f);
             // the painted mouth: a great pale muzzle with a red rim, stubble all round it
             float mx = x / 14.2f, my = (y - 1.5f) / 11.9f, muz = mx * mx + my * my;
             float stub = Step(1.5f, 0.95f, muz * 0.8f);
             if (Hs(px / 5, py / 5, 203) < 0.3f * stub) c = Color.Lerp(c, new Color(0.4f, 0.38f, 0.45f), 0.65f);
             c = Color.Lerp(c, new Color(0.72f, 0.7f, 0.72f), 0.25f * stub);
-            if (muz + wob * 0.12f < 1f) c = new Color(0.97f, 0.9f, 0.82f);
+            if (muz + wob * 0.12f < 1f) c = new Color(0.9f, 0.82f, 0.74f);
             if (Mathf.Abs(muz + wob * 0.1f - 1f) < 0.055f) c = new Color(0.72f, 0.13f, 0.12f);
             // cheeks like two suns
             float chx = ax - 11.2f, chy = y - 11.4f, ch = Mathf.Sqrt(chx * chx + chy * chy) + wob * 0.4f;
@@ -99,7 +99,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     Vec2 p = Vec2.Lerp(a, b, (float)i / k), q = Vec2.Lerp(a, b, (i + 1f) / k), m = (p + q) * 0.5f;
                     // (planks of different heights along the top)
                     double top = y1 + (y1 > high - 0.1 ? 1.2 * Math.Sin(n * 1.7) + 1.0 : 0.0);
-                    _fab.Box(Painted(cs[n++ % cs.Length]), U(m, (y0 + top) * 0.5), new Vector3(1.02f, (float)(top - y0), Vec2.Distance(p, q)), Along(b - a));
+                    var col = cs[n++ % cs.Length];
+                    double foot = y0 < 0.1 ? 2.6 + 0.9 * Hs(n, 1, 215) : y0;
+                    _fab.Box(Painted(col), U(m, (foot + top) * 0.5), new Vector3(1.02f, (float)(top - foot), Vec2.Distance(p, q)), Along(b - a));
+                    if (foot > y0 + 0.1)
+                        _fab.Box(Worn(col), U(m, (y0 + foot) * 0.5), new Vector3(1.02f, (float)(foot - y0), Vec2.Distance(p, q)), Along(b - a));
                 }
                 if (y1 > high - 0.1)
                     for (double s = 0.5; s < len; s += 1.1)
@@ -108,7 +112,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (var (a, b, _) in T.Walls())
                 Wall(a, b, 0, high);
             foreach (var g in T.Openings)
-                Wall(g.A, g.B, g.Shortcut >= 0 ? PassHigh : g.Id == "mouth" ? LipH - 0.3 : DoorHigh + 0.9, high);
+                Wall(g.A, g.B, g.Shortcut >= 0 ? PassDoor : g.Id == "mouth" ? LipH - 0.3 : DoorHigh + 0.9, high);
             // on the roof: three crooked cones of canvas, flags on them
             var m = new PaintMesh();
             m.At(Matrix4x4.identity);
@@ -134,7 +138,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             m.Commit(Root, "roof cones");
             _fab.Box(_slate, P(room.Floor.GetCenter().X, high + 0.4, room.Floor.GetCenter().Y), new Vector3(room.Floor.Size.X, 0.5f, room.Floor.Size.Y));
             // pictures in lights on the side the coaster comes down by, and the slide out of the first floor
-            Drawing("lips", P(62.3, 14.5, -50), Way(V(-1, 0)), 9f, 0.38f, 0.16f);
+            Drawing("lips", P(62.3, 15.5, -53), Way(V(-1, 0)), 9f, 0.38f, 0.16f);
+            Drawing("legs", P(62.3, 13.6, -40), Way(V(-1, 0)), 12f, 0.4f, 0.17f);
+            Drawing("dice", P(62.3, 14.0, -26.5), Way(V(-1, 0)), 8.5f, 0.38f, 0.16f);
             Drawing("fishtop", P(121.7, 13.5, -36), Way(V(1, 0)), 10f, 0.4f, 0.17f);
             Drawing("sunshades", P(121.7, 13.5, -58), Way(V(1, 0)), 8f, 0.4f, 0.17f);
             var slide = Painted(Butter);
@@ -185,7 +191,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     for (int i = 0; i < w - 1; i++)
                     {
                         int a = j * w + i, b = a + 1, c = a + w, d = c + 1;
-                        m.Index(a, b, d); m.Index(a, d, c);
+                        m.Index(a, d, b); m.Index(a, c, d);
                     }
                 m.Commit(_face, "face", skin);
             }
@@ -250,8 +256,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 x.Ball(new Vector3(s * (15.2f + 3.4f * u), 15.5f + 8.5f * v, 0.4f + 1.4f * Hs(k, 6, 211)), new Vector3(r, r, r * 0.9f), Color.Lerp(C3(0.86, 0.3, 0.08), C3(1.0, 0.56, 0.16), Hs(k, 7, 211)), 9, 6);
             }
             // a hat two sizes too small, a dead daisy in it
-            x.At(Matrix4x4.TRS(new Vector3(-4.2f, 27.0f, 1.2f), Quaternion.Euler(0, 0, 13f), Vector3.one));
+            x.At(Matrix4x4.TRS(new Vector3(-4.4f, 25.2f, 1.6f), Quaternion.Euler(-9f, 0, 15f), Vector3.one * 1.12f));
             x.Bar(new Vector3(0, 0.2f, 0), new Vector3(0, 0.65f, 0), 5.2f, 5.2f, Navy, 22, true);
+            x.Disc(new Vector3(0, 0.2f, 0), Vector3.down, 5.2f, Navy * 0.7f, 22);
             x.Bar(new Vector3(0, 0.6f, 0), new Vector3(0, 4.9f, 0), 3.3f, 3.0f, Navy, 22);
             x.Ball(new Vector3(0, 4.9f, 0), new Vector3(3.0f, 0.95f, 3.0f), Navy, 22, 8);
             x.Bar(new Vector3(0, 0.9f, 0), new Vector3(0, 1.9f, 0), 3.42f, 3.36f, Coral, 22);
@@ -278,8 +285,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var nm = new PaintMesh();
             nm.At(Matrix4x4.identity);
             nm.Ball(new Vector3(0, 14.2f, FaceDepth(0, 14.2f) + 1.2f), new Vector3(2.35f, 2.2f, 2.1f), C3(0.95, 0.12, 0.08), 22, 14);
-            _nose = nm.Commit(_face, "nose", true, Mats.Glowing(new Color(0.8f, 0.06f, 0.05f), new Color(1.1f, 0.08f, 0.04f), "beach_nose"))!.GetComponent<Renderer>();
-            _nose.sharedMaterial.SetFloat("_Smoothness", 0.75f);
+            _nose = nm.Commit(_face, "nose", true, Mats.Glowing(new Color(0.62f, 0.02f, 0.02f), new Color(1.1f, 0.05f, 0.03f), "beach_nose"))!.GetComponent<Renderer>();
+            _nose.sharedMaterial.SetFloat("_Smoothness", 0.55f);
             // bulbs round his outline, round his mouth
             Vector3 World(Vector3 p) => _face.localPosition + _face.localRotation * p;
             for (int k = 1; k < 88; k++)
@@ -293,7 +300,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Vector3 e = Lip(k), o = (e - new Vector3(0, 2, e.z)).normalized;
                 Bulb(World(e + o * 1.35f + Vector3.forward * 0.5f), 0.2f, Warm, k % 3, 0.12f);
             }
-            Lit(World(new Vector3(0, 9.5f, 8.5f)), new Color(1f, 0.6f, 0.34f), 26, 90);
+            Lit(World(new Vector3(0, 6.0f, 7.5f)), new Color(1f, 0.6f, 0.34f), 20, 34);
         }
 
         const float DoorTeeth = (float)DoorHigh + 0.1f;
@@ -315,7 +322,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _lids[k].localRotation = Quaternion.Euler(Mathf.Lerp(k == 0 ? 12f : 27f, 74f, wink), 0, 0);
             }
             float beat = 0.55f + 0.45f * Mathf.Sin(now * 2.1f);
-            _nose!.sharedMaterial.SetColor(EmitId, new Color(1f, 0.07f, 0.035f) * (0.5f + 1.7f * beat));
+            _nose!.sharedMaterial.SetColor(EmitId, new Color(1f, 0.03f, 0.015f) * (0.35f + 1.0f * beat));
         }
 
         /// <summary>The way out: his ear, a gold ring in it.</summary>
@@ -349,8 +356,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Vector3 R(float q) => new Vector3(13.6f + Mathf.Cos(q) * 2.1f, 4.4f + Mathf.Sin(q) * 2.1f, 2.6f);
                 m.Bar(R(a), R(b), 0.3f, C3(1.0, 0.74, 0.22), 8);
             }
-            for (int k = 0; k < 14; k++)   // hairs
-                m.Bar(new Vector3(-6 + k * 0.9f, 11.2f - 0.09f * (k - 7) * (k - 7) + 1.2f, 0.4f), new Vector3(-6.6f + k * 1.0f, 10.4f - 0.09f * (k - 7) * (k - 7), 2.8f), 0.09f, 0.03f, C3(0.86, 0.36, 0.12), 4);
             m.Commit(n, "ear");
         }
 
@@ -402,7 +407,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 else
                     _fab.Box(tarn, (a + b) * 0.5f + Vector3.up * (Low_ + Top) * 0.5f + o * 0.06f, new Vector3(0.06f, Top - Low_, len), Quaternion.LookRotation(d));
             }
-            var shine = Mats.Unlit(new Color(0.55f, 0.66f, 0.8f, 0.3f), "beach_mirror", true, true);
+            var shine = Mats.Unlit(new Color(0.7f, 0.86f, 1f, 0.62f), "beach_mirror", true, true);
             shine.SetTexture("_BaseMap", GlassPic());
             glass.Commit(Root, "mirror glass", shine, false);
             // the same hall again behind the glass
@@ -413,12 +418,18 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         continue;
                     double e = Math.Min(DoorOut - 0.4, s + 3.0);
                     Ribbon("floor beyond", _crooked, s, e, side > 0 ? LaneLat : -LaneLat - Beyond, side > 0 ? LaneLat + Beyond : -LaneLat, 0.05, 9.6f, 9.6f, null, 3.0, _ => 0.0, 1);
+                    _fab.Tube(gold, U(LineAt(s, side * (LaneLat + 0.7)), 0), U(LineAt(s, side * (LaneLat + 0.7)), Top), 0.1f, 6);
                     Vec2 a = LineAt(s, side * (LaneLat + Beyond)), b = LineAt(e, side * (LaneLat + Beyond));
                     for (int k = 0; k < 2; k++)
                         _fab.Box(Painted((int)(s / 1.5 + k) % 2 == 0 ? Coral : Cream), U(Vec2.Lerp(a, b, (k + 0.5f) / 2f), 4), new Vector3(0.2f, 8.6f, Vec2.Distance(a, b) / 2f + 0.02f), Along(b - a));
                     for (int k = 0; k < 4; k++)
                         Bulb(U(Vec2.Lerp(a, b, (k + 0.5f) / 4f), 4.4) - Way(Vec2.Normalize(LineAt(s, side * 20) - LineAt(s, side * 10))) * 0.3f, 0.12f, Warm, 3, 0.1f);
                 }
+            var under = new RockMesh();
+            for (double z = Fun.Position.Y + 1; z < Fun.End.Y - 1; z += 11)
+                for (double x = Fun.Position.X + 1; x < Fun.End.X - 1; x += 11.2)
+                    under.Quad(P(x, 0.01, z), P(x + 11.2, 0.01, z), P(x + 11.2, 0.01, z + 11), P(x, 0.01, z + 11), Vector3.up, 6f);
+            under.Commit(Root, "under the funhouse", _black, false);
             // the canvas overhead, swagged in stripes, and the lamps under it
             var m = new PaintMesh();
             m.At(Matrix4x4.identity);
@@ -451,7 +462,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         static Texture2D GlassPic() => Paint("glass", 256, 256, (x, y) =>
         {
-            float u = x / 256f, v = y / 256f, a = 0.1f + 0.3f * Step(0.06f, 0f, Mathf.Abs(Mathf.Repeat(u + v * 0.7f, 1f) - 0.4f)) + 0.2f * Step(0.02f, 0f, Mathf.Abs(Mathf.Repeat(u + v * 0.7f, 1f) - 0.52f));
+            float u = x / 256f, v = y / 256f, a = 0.17f + 0.4f * Step(0.06f, 0f, Mathf.Abs(Mathf.Repeat(u + v * 0.7f, 1f) - 0.4f)) + 0.2f * Step(0.02f, 0f, Mathf.Abs(Mathf.Repeat(u + v * 0.7f, 1f) - 0.52f));
             a += 0.25f * Step(0.7f, 0.95f, Wn(x, y, 256, 9, 221)) + 0.03f * Hs(x, y, 222);
             return new Color(a, a, a, a);
         });
@@ -605,7 +616,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var sc = T.Shortcuts[0];
             foreach (var (a0, b0) in _pass)
             {
-                Vector3 a = U(a0, 0), b = U(b0, 0), up = Vector3.up;
+                Vector3 a = L(a0, -0.05), b = L(b0, -0.05), up = Vector3.up;
                 float len = Vector3.Distance(a, b);
                 var q = Quaternion.LookRotation(b - a);
                 _fab.Box(green, (a + b) * 0.5f + up * 0.9f, new Vector3(0.3f, 1.8f, len + 0.05f), q);
@@ -625,12 +636,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     Vec2 p = pts[i] + d * s;
                     if (!InFun(p, -0.3) || RoadDist(p) < LaneLat + 0.8)
                         continue;
-                    _fab.Box(cream, U(p, PassHigh + 0.15), new Vector3((float)PassW * 2f + 0.8f, 0.2f, 1.9f), Along(d));
-                    _fab.Beam(Painted(Coral), U(p + r * 2.9f - d * 0.8f, PassHigh - 0.35), U(p + r * 2.9f + d * 0.8f, PassHigh - 0.35), 0.22f);
+                    _fab.Box(cream, L(p, PassHigh + 0.15), new Vector3((float)PassW * 2f + 0.8f, 0.2f, 1.9f), Along(d));
+                    _fab.Beam(Painted(Coral), U(p + r * 2.9f - d * 0.8f, Lie(p) + PassHigh - 0.35), U(p + r * 2.9f + d * 0.8f, Lie(p) + PassHigh - 0.35), 0.22f);
                     if (n % 4 == 1)
                     {
-                        Bulb(U(p, PassHigh - 0.25), 0.3f, Warm, n % 8 == 5 ? 4 : 3, 0f);
-                        Lit(U(p, PassHigh - 0.9), new Color(1f, 0.86f, 0.6f), 11, 16);
+                        Bulb(L(p, PassHigh - 0.25), 0.3f, Warm, n % 8 == 5 ? 4 : 3, 0f);
+                        Lit(L(p, PassHigh - 0.9), new Color(1f, 0.86f, 0.6f), 11, 16);
                     }
                     // along the walls: fuse boxes with their doors open, and the spare clowns, waiting
                     foreach (float side in new[] { -1f, 1f })
@@ -638,7 +649,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         var w = p + r * (side * (float)(PassW - 0.2));
                         if (RoadDist(w) < LaneLat + 1.0 || !InFun(w, -0.6))
                             continue;
-                        things.At(U(w, 0), Way(r * -side));
+                        things.At(L(w), Way(r * -side));
                         if ((n + (side > 0 ? 1 : 0)) % 3 == 0)
                         {
                             things.Box(new Vector3(0, 2.2f, 0.06f), new Vector3(1.0f, 1.3f, 0.2f), C3(0.35, 0.37, 0.4));
@@ -677,15 +688,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
             // the door itself: a frame in the wall, the plate over it, a lamp that's on when it isn't safe
             var g = T.Openings.Find(o => o.Shortcut == 0)!;
             Vec2 c = (g.A + g.B) * 0.5f, face = V(-1, 0);
-            _fab.Beam(Painted(Navy), U(g.A + face * 0.6f, 0), U(g.A + face * 0.6f, PassHigh + 0.3), 0.5f);
-            _fab.Beam(Painted(Navy), U(g.B + face * 0.6f, 0), U(g.B + face * 0.6f, PassHigh + 0.3), 0.5f);
-            _fab.Beam(Painted(Navy), U(g.A + face * 0.6f, PassHigh + 0.3), U(g.B + face * 0.6f, PassHigh + 0.3), 0.5f, 0.6f);
+            _fab.Beam(Painted(Navy), U(g.A + face * 0.6f, 0), U(g.A + face * 0.6f, PassDoor + 0.3), 0.5f);
+            _fab.Beam(Painted(Navy), U(g.B + face * 0.6f, 0), U(g.B + face * 0.6f, PassDoor + 0.3), 0.5f);
+            _fab.Beam(Painted(Navy), U(g.A + face * 0.6f, PassDoor + 0.3), U(g.B + face * 0.6f, PassDoor + 0.3), 0.5f, 0.6f);
             var plate = new PaintMesh();
-            plate.At(U(c + face * 0.75f, PassHigh + 1.35), Way(face));
+            plate.At(U(c + face * 0.75f, PassDoor + 1.35), Way(face));
             plate.Box(Vector3.zero, new Vector3(4.6f, 1.25f, 0.14f), C3(0.94, 0.9, 0.8), true);
             plate.Box(new Vector3(0, 0, 0.03f), new Vector3(4.4f, 1.05f, 0.14f), C3(0.6, 0.1, 0.1), true);
             plate.Commit(Root, "staff plate");
-            Text("STAFF ONLY", W3(c + face * 0.9f, PassHigh + 1.35), 60, Col(0.96, 0.92, 0.82), 0.0118, 0, YawDeg(face) + 180.0, null, false);
+            Text("STAFF ONLY", W3(c + face * 0.9f, PassDoor + 1.35), 60, Col(0.96, 0.92, 0.82), 0.0098, 0, YawDeg(face) + 180.0, null, false);
             foreach (double z in new[] { -1.0, 1.0 })
                 LampPost(c + face * 2.2f + V(0, z * 5.6), V(0, 1), 0.0, 4.6f, Navy);
         }

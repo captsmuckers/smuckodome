@@ -15,7 +15,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>The rails' middle, either side of the road's; how high they stop a kart, and how high where there's a drop.</summary>
         const double RailLat = 9.35, RailHigh = 2.6, RailTall = 5.0;
         /// <summary>The funhouse's doorways' clear height; its lane's own walls inside (the mirrors); the staff passage's half width and height.</summary>
-        const double DoorHigh = 8.6, LaneLat = 9.9, PassW = 3.6, PassHigh = 5.4;
+        const double DoorHigh = 8.6, LaneLat = 9.9, PassW = 3.6, PassHigh = 5.4, PassDoor = 7.2;
         /// <summary>The ghost train's walls.</summary>
         const double GhostWall = 0.4;
 
@@ -77,7 +77,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 foreach (var (a, b, p, q) in Pieces(s0, s1, side * RailLat, 3.0))
                 {
                     var m = (a + b) * 0.5f;
-                    if (ShortcutDist(m) < 3.5 || Vec2.Distance(a, b) < 0.2f || RoadDist(m) < 8.8)
+                    if (Math.Min(ShortcutDist(m), Math.Min(ShortcutDist(a), ShortcutDist(b))) < 3.3 || Vec2.Distance(a, b) < 0.2f || RoadDist(m) < 8.8)
                         continue;
                     double at = (p + q) * 0.5;
                     var k = KindAt(at);
@@ -91,8 +91,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
             foreach (float side in new[] { -1f, 1f })
             {
-                Run(Ghosts.S1 + 0.2, T.LapLen + DoorIn - 0.2, side);
-                Run(DoorOut + 0.2, Ghosts.S0 - 0.2, side);
+                Run(Ghosts.S1 + 0.02, T.LapLen + DoorIn - 0.02, side);
+                Run(DoorOut + 0.02, Ghosts.S0 - 0.02, side);
             }
             // the ways the big wheel comes in over the rail and goes out through it
             Vec2 inn = Vec2.Zero, outt = Vec2.Zero;
@@ -114,13 +114,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Collider(V3(1.0, room.High + 2.0, Vec2.Distance(a, b)), W3((a + b) * 0.5f, room.High * 0.5 - 1.0), YawDeg(b - a));
             foreach (var g in T.Openings)
             {
-                double y = g.Shortcut >= 0 ? PassHigh : DoorHigh;
+                double y = g.Shortcut >= 0 ? PassDoor : DoorHigh;
                 Collider(V3(1.0, room.High - y, Vec2.Distance(g.A, g.B)), W3((g.A + g.B) * 0.5f, (room.High + y) * 0.5), YawDeg(g.B - g.A));
             }
             Collider(V3(room.Floor.Size.X, 1.0, room.Floor.Size.Y), W3(room.Floor.GetCenter(), room.High + 0.5));
             // the lane inside: a wall of mirrors each side, open where the staff come out
             foreach (float side in new[] { -1f, 1f })
-                foreach (var (a, b, p, q) in Pieces(DoorIn + 0.4, DoorOut - 0.4, side * LaneLat, 2.9))
+                foreach (var (a, b, p, q) in Pieces(DoorIn + 0.02, DoorOut - 0.02, side * LaneLat, 2.9))
                 {
                     var m = (a + b) * 0.5f;
                     if (ShortcutDist(m) < PassW + 0.4)
@@ -143,7 +143,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 {
                     Vec2 p = Vec2.Lerp(a, b, (k + 0.5f) / n);
                     if (InFun(p) && RoadDist(p) > LaneLat + 0.6)
-                        Collider(V3(PassW * 2.0 + 1.0, 0.6, Vec2.Distance(a, b) / n + 0.6), W3(p, PassHigh + 0.3), YawDeg(d));
+                        Collider(V3(PassW * 2.0 + 1.0, 0.6, Vec2.Distance(a, b) / n + 0.6), W3(p, Lie(p) + PassHigh + 0.3), YawDeg(d));
                 }
             }
             foreach (float side in new[] { -1f, 1f })
