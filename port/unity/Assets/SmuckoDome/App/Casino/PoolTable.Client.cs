@@ -307,7 +307,7 @@ namespace SmuckoDome.App.Lobby
                 C.Clock = Math.Max(0, C.Clock - dt);
             SlatesTick();
             Fold((float)dt);
-            HeadOff(_arms && Casino.CamBy == Id);
+            HeadOff(_armsFor > 0f && Casino.CamBy == Id);
             Show((float)dt);
         }
 
@@ -532,11 +532,13 @@ namespace SmuckoDome.App.Lobby
             if (Mine < 0 || Btn.At?.Tid != Id)
             {
                 _camOn = _arms = false;
+                _armsFor = 0f;
                 return null;
             }
             if (!InGame && !(_playing || V.Stage == DuelStage.Over) || !Seen)
             {
                 _camOn = _arms = false;
+                _armsFor = 0f;
                 return SlateView(Mine);
             }
             var d = Dir(_ax, _ay);
@@ -579,13 +581,14 @@ namespace SmuckoDome.App.Lobby
             _camAt = _camOn ? Vec3.Lerp(_camAt, at, k) : at;
             _camTo = _camOn ? Vec3.Lerp(_camTo, to, k) : to;
             _camOn = true;
-            _arms = arms && _settle > 0.15f;
+            _armsFor = arms ? _armsFor + dt : 0f;   // (not for the instant the aim sweeps past where I stand; my head is off before they show)
+            _arms = arms && _settle > 0.15f && _armsFor > 0.25f;
             return new CasinoFocus { Pos = _camAt, Fw = Vec3.Normalize(_camTo - _camAt), HideMe = shooter && !_arms, Near = _arms ? 0.10f : 0f, Key = "table" };
         }
         static Vec3 Flat0(Vec3 v) => new Vec3(v.X, 0, v.Z);
         bool _arms, _arrived;
         double _shotX, _shotY;
-        float _settle;
+        float _settle, _armsFor;
 
         protected override string GoLabel(bool alone) => alone ? "Practice" : "Play";
         public override SmuckoDome.Game.Modes.TabCardData? OwnCard() => new SmuckoDome.Game.Modes.TabCardData
