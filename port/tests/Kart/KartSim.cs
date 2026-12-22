@@ -168,6 +168,7 @@ namespace SmuckoDome.Core.Tests.Kart
         {
             public string LabName = "kart_sim";
             public double Skill = 0.75;
+            public readonly Dictionary<int, double> Skills = new Dictionary<int, double>();
             public string Lab => LabName;
             public void Announce(string text, bool big) { }
             public void Snd(string ev, Vector3 pos, double size, double pitch) { }
@@ -179,7 +180,7 @@ namespace SmuckoDome.Core.Tests.Kart
             public bool InRoster(int pid) => false;
             public bool HasBody(int pid) => false;
             public void RecordStats() { }
-            public double BotSkill(int pid) => Skill;
+            public double BotSkill(int pid) => Skills.TryGetValue(pid, out double s) ? s : Skill;
         }
 
         public readonly KartTrack T;
@@ -194,6 +195,28 @@ namespace SmuckoDome.Core.Tests.Kart
         public int Hits, Fell, Rescues, Walls, Stuck;
         /// <summary>Drives a kart instead of the CPU driver.</summary>
         public Func<SimKart, KartInput>? Driver;
+        /// <summary>People among the CPUs: who drives this kart (its pid); the CPUs' own paces and skills (<see cref="People"/>).</summary>
+        public readonly Dictionary<int, Func<SimKart, KartInput>> By = new Dictionary<int, Func<SimKart, KartInput>>();
+        readonly Dictionary<int, double> _pace = new Dictionary<int, double>();
+
+        /// <summary>A live race: this kart is a person's, the others CPUs of these skills, at the pace the game gives them.</summary>
+        public void People(int pid, Func<SimKart, KartInput> drive, params double[] skills)
+        {
+            var h = (Host)Race.H;
+            h.LabName = "";
+            By[pid] = drive;
+            Race.ByPid[pid].Cpu = false;
+            int i = 0;
+            foreach (var k in Karts)
+            {
+                if (k.R.Pid == pid)
+                    continue;
+                double sk = skills[i++ % skills.Length];
+                h.Skills[k.R.Pid] = sk;
+                k.R.Sk = null;
+                _pace[k.R.Pid] = KartRace.CpuPace(sk);
+            }
+        }
         public Action<SimKart>? Each;
         readonly Dictionary<int, (double Prog, double T)> _stuck = new Dictionary<int, (double, double)>();
 
@@ -267,7 +290,8 @@ namespace SmuckoDome.Core.Tests.Kart
                 }
                 if (Hazards && Race.HazardTick(r, pos, Dt, k.Pose.P.Y - T.GroundH(pos)))
                     Hits++;
-                double top = Race.Tune.Top * (Driver == null ? Pace : 1.0);
+                double top = Race.Tune.Top * (Driver != null ? 1.0 : By.ContainsKey(r.Pid) ? 1.0 + 0.06 * r.Rank / Math.Max(1, Karts.Count - 1)
+                    : _pace.TryGetValue(r.Pid, out double pc) ? pc * Race.CpuBand(r) : Pace);
                 var fx = Race.EffectTick(r, Dt);
                 top *= fx.Speed;
                 k.R.C.BaseTop = top;
@@ -291,6 +315,8 @@ namespace SmuckoDome.Core.Tests.Kart
                 KartInput inp;
                 if (Driver != null)
                     inp = Driver(k);
+                else if (By.TryGetValue(r.Pid, out var by))
+                    inp = by(k);
                 else
                 {
                     Race.BotDrive(r, Dt, G);
