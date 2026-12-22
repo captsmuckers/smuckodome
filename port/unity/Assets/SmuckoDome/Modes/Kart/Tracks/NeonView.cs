@@ -19,9 +19,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>neon.gd:9-10 NEONS.</summary>
         static readonly Rgba[] Neons = { new Rgba(1.0f, 0.2f, 0.6f), new Rgba(0.2f, 0.9f, 1.0f), new Rgba(0.7f, 0.3f, 1.0f),
             new Rgba(1.0f, 0.8f, 0.2f), new Rgba(0.3f, 1.0f, 0.5f), new Rgba(1.0f, 0.45f, 0.15f) };
-        /// <summary>neon.gd:11-12 SIGNS.</summary>
-        static readonly string[] Signs = { "NOODLES", "ARCADE", "HOTEL", "KARAOKE", "24/7", "RAMEN", "CLUB", "BURGERS", "CINEMA", "DINER", "BOWLING",
-            "TATTOO", "PIZZA", "RECORDS", "LASER TAG", "JAZZ" };
         /// <summary>neon.gd:13 TOWER.</summary>
         static readonly Rgba Tower = new Rgba(0.16f, 0.17f, 0.22f);
 
@@ -76,9 +73,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Claim(p, V(w, d).LengthGd() * 0.5);
                 double yaw = GdMath.RadToDeg(Math.Atan2(face.X, face.Y));
                 bool kit = BuildingLook(NightBuildings, V3(w, h, d), W3(p, h * 0.5), Tower.Lightened(rng.Randf() * 0.08), yaw);
-                var c = Neons[k % Neons.Length];
                 var front = p + face * (float)(d * 0.5 + 0.08);
-                var rt = new Vec2(face.Y, -face.X);
                 double fl = 3.0;
                 while (fl < h - 2.0)
                 {
@@ -90,10 +85,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     }
                     fl += 3.2;
                 }
-                Neon(Signs[k % Signs.Length], W3(front + face * 0.1f, 5.0), yaw, c, 96, 0.022);
-                Glow(V3(w - 0.5, 0.12, 0.12), W3(front + face * 0.1f, 3.4), c, yaw, 3.0);
-                if (k % 3 == 0)
-                    Glow(V3(0.3, 6.0, 1.8), W3(front + face * 0.5f + rt * (float)(w * 0.5 - 0.6), 9.0), Neons[(k + 2) % Neons.Length], yaw, 2.5);
+                StreetFront(k, front, face, w, h);   // (the sign kit: NeonView.Signs.cs)
                 k += 1;
             });
             AlongRoad(W * 0.5 + 3.8, 24.0, (p, face, f) =>
@@ -110,6 +102,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int x = -40; x < 120; x += 8)
                 Glow(V3(0.2, 0.2, 0.2),V3(x, 1.2, 92), Col(1.0, 0.85, 0.5), 0.0, 3.0);
             Box(V3(400, 0.05, 120), V3(60, 0.03, 156), Col(0.04, 0.06, 0.12, 0.9), Vec3.Zero, false);
+            PoleSigns();
             NeonDress();
         }
 
@@ -132,13 +125,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Glow(V3(0.15, 0.15, 0.15), c + V3(0, 2.0 + k * 1.1, 0), col, 0.0, 1.0);
             }
             Light(c + V3(0, 5.0, 0), Col(0.8, 0.4, 1.0), 22.0, 3.0);
-            // a giant billboard behind the plaza
+            // a video tower behind the plaza
             var bb = ringC + V(0, -ringR - W * 0.5 - 12.0);
             if (Block(bb, V3(18, 22, 4), Tower, 0.0, true))
-            {
-                Glow(V3(16, 9, 0.1), W3(bb + V(0, 2.06), 16.0), Col(0.15, 0.05, 0.25), 0.0, 1.0);
-                Neon("GRAND\nPRIX", W3(bb + V(0, 2.2), 16.0), 0.0, Col(1.0, 0.3, 0.7), 128, 0.03);
-            }
+                PlazaTower(bb);
         }
     }
 }

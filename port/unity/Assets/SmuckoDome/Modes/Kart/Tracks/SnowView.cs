@@ -119,7 +119,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Box(V3(1.6, 4.0, 1.6), W3(p + V(4, -6), 8.0), Col(0.5, 0.48, 0.45));
             for (int k = 0; k < 4; k++)
                 Glow(V3(0.1, 1.2, 2.0), W3(p + V(7.05, -7 + k * 4.6), 3.0), Col(1.0, 0.8, 0.45), 0.0, 1.5);
-            Label("FROSTBITE LODGE", W3(p + V(7.1, 0), 5.2), 64, Col(0.95, 0.9, 0.7), false);   // (pixel_size 0.012, yaw 90: dropped)
+            WallPicture("pb_lodge", W3(p + V(7.1, 0), 5.0), V(1, 0), 5.6, 2.2);
             // the plough's bay
             NoScenery.Add(new Rect2(V(-20, -36), V(16, 12)));
         }

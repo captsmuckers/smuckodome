@@ -70,7 +70,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     SolidModel("survival/barrel", p, V3(0, 1.1, 0), V3(0.9, 1.1, 0.9));
             });
             Scatter(rng, 30, 30);
-            BoardSign(V(-14, -20), V(1, 0), "PIRATE COVE\nNO PARKING\nYOUR SHIP");
+            PictureSign(V(-14, -20), V(1, 0), "pb_pirate");
             GreenDress(7601, 6.0, 0.6, DressOk);   // (ground pass: visual only, last)
         }
 

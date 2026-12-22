@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Kart;
 using SmuckoDome.Core.Rng;
+using SmuckoDome.Game.Space;
 using SmuckoDome.Game.Entities;
 using SmuckoDome.Game.World;
 using UnityEngine;
@@ -348,6 +349,29 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Box(V3(2.8, 1.1, 0.08), W3(p, 2.1), col ?? Col(0.95, 0.92, 0.7), Yaw(yaw), false);
             foreach (bool back in new[] { false, true })
                 Text(txt, W3(p + face * (back ? -0.05f : 0.05f), 2.1), 40, ink ?? Col(0.15, 0.12, 0.1), 0.008, 0, yaw + (back ? 180.0 : 0.0));
+        }
+
+        /// <summary>A picture sign (2026-12-21: no more words): <see cref="BoardSign"/>'s two posts, same spot rules and colliders,
+        /// with a painted board on them (Resources/Signs/pb_*, both faces).</summary>
+        protected void PictureSign(Vec2 p, Vec2 face, string art, bool force = false)
+        {
+            if (!force && !SpotOk(p, 1.2))
+                return;
+            Claim(p, 1.2);
+            double yaw = GdMath.RadToDeg(Math.Atan2(face.X, face.Y));
+            var rt = new Vec2(face.Y, -face.X);
+            foreach (double s in new[] { -1.0, 1.0 })
+                Box(V3(0.12, 2.0, 0.12), W3(p + rt * (float)(s * 1.1), 1.0), DarkWood, Yaw(yaw));
+            Box(V3(2.96, 1.86, 0.08), W3(p, 2.35), DarkWood, Yaw(yaw), false);
+            WallPicture(art, W3(p + face * 0.075f, 2.35), face, 2.88, 1.8);
+            WallPicture(art, W3(p - face * 0.075f, 2.35), -face, 2.88, 1.8);
+        }
+
+        /// <summary>A painted picture (Resources/Signs) centred at pos, facing `face`, w x h metres; lit like the world round it.</summary>
+        protected void WallPicture(string art, Vec3 pos, Vec2 face, double w, double h)
+        {
+            if (Draws)
+                SmuckoDome.Game.World.Signs.SignKit.Board(Root, art, pos.ToUnity(), new UnityEngine.Vector3(face.X, 0f, -face.Y), (float)w, (float)h);
         }
 
         /// <summary>kit.gd:330-346 multi_box: many copies of one small visual box (paint lines, corn stalks...): xfs =
