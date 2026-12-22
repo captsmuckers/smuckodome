@@ -20,6 +20,8 @@ namespace SmuckoDome.App.Lobby
         public Vec3 Pos, Fw;
         public bool Look, HideMe;
         public string Key;
+        /// <summary>The lens (degrees, up and down) and the nearest it sees; 0 = the camera's own.</summary>
+        public float Fov, Near;
     }
 
     /// <summary>
@@ -55,6 +57,9 @@ namespace SmuckoDome.App.Lobby
         string _hint = "";
 
         CameraRig? Rig => Session.RigImpl;
+        /// <summary>CameraRig's own lens, back when a table that changed it lets go.</summary>
+        const float NormalFov = 62f, NormalNear = 0.05f;
+        bool _lens;
 
         /// <summary>casino.gd:1525-1550 focus_now: the first table (not left) whose camera wants me.</summary>
         CasinoFocus? FocusNow(out string tid)
@@ -129,7 +134,9 @@ namespace SmuckoDome.App.Lobby
                 {
                     rig.OverrideLook = fo.Look;
                     var rot = Quaternion.LookRotation(fo.Fw.ToUnity(), Vector3.up);
-                    rig.Override = (fo.Pos.ToUnity(), rot, rig.Cam.fieldOfView, rig.Cam.farClipPlane);
+                    rig.Override = (fo.Pos.ToUnity(), rot, fo.Fov > 0f ? fo.Fov : _camOwned && _lens ? NormalFov : rig.Cam.fieldOfView, rig.Cam.farClipPlane);
+                    _lens |= fo.Fov > 0f;
+                    rig.Cam.nearClipPlane = fo.Near > 0f ? fo.Near : NormalNear;
                 }
                 Focus = fo;
                 _camOwned = true;
@@ -146,6 +153,10 @@ namespace SmuckoDome.App.Lobby
             {
                 rig.Override = null;
                 rig.OverrideLook = false;
+                rig.Cam.nearClipPlane = NormalNear;
+                if (_lens)
+                    rig.Cam.fieldOfView = NormalFov;
+                _lens = false;
             }
             HideMe(false);
             _camOwned = false;

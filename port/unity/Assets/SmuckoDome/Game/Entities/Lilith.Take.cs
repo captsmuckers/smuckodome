@@ -65,6 +65,11 @@ namespace SmuckoDome.Game.Entities
             /// where it was.</summary>
             public string Mid = "";
             public float MidAt, MidFrom, MidTo;
+            /// <summary>At the back bar: which hand closes on something there, and when (clip seconds). She stands to it so that hand goes to the shelf
+            /// (the performer had shelves all round him; hers met the air beside it).</summary>
+            public (bool Left, float T)[] Grabs = Array.Empty<(bool, float)>();
+            /// <summary>Up to the bottles, not down to the console.</summary>
+            public bool High;
             /// <summary>Her hands this much further out in front of her in the middle part than his (m): she has a bust.</summary>
             public float MidOut;
             float MidLen => Mid != "" ? MidTo - MidFrom : 0f;
@@ -131,8 +136,8 @@ namespace SmuckoDome.Game.Entities
                 Keys = new[] { new TakeKey(13.65f, Rh, Touch.Take), new TakeKey(13.95f, Rh, Touch.Stand) },
             },
             // off the back bar with her right hand alone; put back on it the same way; a scratcher off the console
-            ["reach"] = new TakeSpec { Clip = "Shelf_Reach", From = 0.7f, To = 2.3f, Counter = false },
-            ["low"] = new TakeSpec { Clip = "Shelf_Low", From = 0f, To = 2.0f, Counter = false },
+            ["reach"] = new TakeSpec { Clip = "Shelf_Reach", From = 0.7f, To = 2.3f, Counter = false, High = true, Grabs = new[] { (false, 1.63f) } },
+            ["low"] = new TakeSpec { Clip = "Shelf_Low", From = 0f, To = 2.0f, Counter = false, Grabs = new[] { (false, 1.55f) } },
             // her own glass and rag on the counter: taken, polished, put back where they were (no wiping: the rag won't lie flat under her hand)
             ["polish"] = new TakeSpec
             {
@@ -165,7 +170,7 @@ namespace SmuckoDome.Game.Entities
                 Clip = "Serve_Pour_Beer_03", From = 0.85f, To = 1.8f, Calm = 0.55f, Keys = new[] { new TakeKey(1.68f, Rh, Touch.Stow, true) },
             },
             // the back bar: her left hand up to the glasses, then her right to the bottles
-            ["fetch"] = new TakeSpec { Clip = "Shelf_Reach", From = 0f, To = 2.4f, Counter = false },
+            ["fetch"] = new TakeSpec { Clip = "Shelf_Reach", From = 0f, To = 2.4f, Counter = false, High = true, Grabs = new[] { (true, 0.5f), (false, 1.62f) } },
         };
 
         public static TakeSpec? TakeOf(string name) => Takes.TryGetValue(name, out var t) ? t : null;
@@ -296,6 +301,19 @@ namespace SmuckoDome.Game.Entities
                         (k.Left ? l : r).Add(transform.InverseTransformPoint((k.Left ? _handL : _hand).position));
                 }
                 _sampled[kv.Key] = (r, l);
+                if (s.Grabs.Length > 0)
+                {
+                    var to = new List<float>();
+                    foreach (var (left, at) in s.Grabs)
+                    {
+                        _anim.Play(s.Clip, 0, Mathf.Clamp01(at / len));
+                        _anim.Update(0f);
+                        var h = transform.InverseTransformPoint((left ? _handL : _hand).position);
+                        to.Add(Mathf.Atan2(h.x, h.z) * Mathf.Rad2Deg);
+                    }
+                    _grabYaw[kv.Key] = to;
+                    Debug.Log("lilith: " + kv.Key + " grabs at " + string.Join(", ", to.ConvertAll(a => a.ToString("0"))) + " degrees");
+                }
                 if (s.Calm > 0f)
                 {
                     _anim.Play(s.Clip, 0, Mathf.Clamp01(s.From / len));
@@ -343,6 +361,8 @@ namespace SmuckoDome.Game.Entities
                 _tailR = _tailL = Vector3.up * (TopLift * Smooth(_counterW));
             _takeBegan = _t;
             _take = k;
+            _grabs = _grabYaw.TryGetValue(name, out var gy) ? gy : null;
+            _grab0 = transform.eulerAngles.y;
             _goals.Clear();
             Into(s.Clip, 0.45f, TakeT(k), s.Pace);
             _oneShot = s.Clip;
@@ -469,6 +489,39 @@ namespace SmuckoDome.Game.Entities
         }
 
         /// <summary>Before the grips: both hands moved by their offsets, each elbow kept in the performer's plane.</summary>
+        readonly Dictionary<string, List<float>> _grabYaw = new Dictionary<string, List<float>>();
+        List<float>? _grabs;
+        float _grab0;
+
+        /// <summary>At the back bar: she comes round so the hand that takes something goes straight to the shelf, and it gets there.</summary>
+        void ToTheShelf(TakeRun k)
+        {
+            if (_grabs == null || k.S.Grabs.Length != _grabs.Count)
+                return;
+            float t = TakeT(k);
+            // (his hips went round to the shelf beside him, and his hands with them: hers stay on the one in front of her)
+            transform.rotation = Quaternion.Euler(0f, _grab0 - HipYaw() * 0.92f * Smooth(Mathf.Clamp01((_t - _takeBegan) / 0.3f)), 0f);
+            if (!k.S.High)
+                return;
+            var shelf = Quaternion.Euler(0f, _grab0, 0f) * Vector3.forward;
+            foreach (var (left, at) in k.S.Grabs)
+            {
+                float w = Smooth(1f - Mathf.Clamp01(Mathf.Abs(t - at) / 0.4f));
+                var arm = left ? _armL! : _armR!;
+                var fore = left ? _foreL! : _foreR!;
+                var hand = left ? _handL! : _hand!;
+                if (w <= 0f)
+                    continue;
+                var p = hand.position;
+                var flat = Vector3.ProjectOnPlane(p - transform.position, shelf);
+                // (the nearer of the two rows she can reach, by the bottles' necks; its edge is 0.7 m from where she stands)
+                float y = transform.position.y + (p.y - transform.position.y > 1.74f ? 1.95f : 1.52f);
+                var to = transform.position + shelf * 0.7f + Vector3.ProjectOnPlane(flat, Vector3.up) * 0.6f;
+                to.y = y;
+                ArmIK(arm, fore, hand, Vector3.Lerp(p, to, w), Vector3.Lerp(fore.position, (arm.position + to) * 0.5f - Vector3.up * 0.25f, w), 1f);
+            }
+        }
+
         void TakeHands(float dt)
         {
             _takeW = Mathf.MoveTowards(_takeW, _take != null ? 1f : 0f, dt / 0.45f);
@@ -480,6 +533,7 @@ namespace SmuckoDome.Game.Entities
                 return;
             if (_take != null)
             {
+                ToTheShelf(_take);
                 MidClip(_take);
                 Straighter();
                 Moments(_take, TakeT(_take));   // (it may end here)
@@ -959,7 +1013,7 @@ namespace SmuckoDome.Game.Entities
             {
                 var f = Flat(transform.forward).normalized;
                 var mid = _chestF != null ? _chestF.position : transform.position + Vector3.up * 1.25f;
-                var to = new Vector3(mid.x, transform.position.y + 1.17f + (mid.y - transform.position.y - 1.25f) * 0.7f, mid.z) + f * 0.29f + transform.right * 0.07f;
+                var to = new Vector3(mid.x, transform.position.y + 1.17f + (mid.y - transform.position.y - 1.25f) * 0.7f, mid.z) + f * 0.3f - transform.right * 0.04f;
                 ArmIK(_armR, _foreR, _hand, Vector3.Lerp(_hand.position, to, near), Vector3.Lerp(_foreR.position, _armR.position + transform.right * 0.1f - Vector3.up * 0.28f - f * 0.06f, near), 1f);
             }
         }

@@ -173,7 +173,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>One bank call: prepared, run, drained (a call made from inside another only runs).</summary>
-        T Banked<T>(Func<T> f, int ask = int.MinValue)
+        internal T Banked<T>(Func<T> f, int ask = int.MinValue)
         {
             if (_bankDepth > 0)
                 return f();
@@ -187,7 +187,7 @@ namespace SmuckoDome.App.Lobby
             }
         }
 
-        void Banked(Action f, int ask = int.MinValue) => Banked(() => { f(); return true; }, ask);
+        internal void Banked(Action f, int ask = int.MinValue) => Banked(() => { f(); return true; }, ask);
 
         // ------------------------------------------------------------------ the bank, as the tables and labs use it (server)
 
