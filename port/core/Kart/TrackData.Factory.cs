@@ -100,7 +100,7 @@ namespace SmuckoDome.Core.Kart
 
         /// <summary>A robot's arm on the kerb (-1 left, 1 right), folded along the road, swinging across to the middle.</summary>
         void Arm(int seg, double t, double side, double period, double phase)
-            => Hazards.Add(new KartHazard { Id = "robot_arm", A = On(seg, t, side * 5.6), B = On(seg, t, side * 5.6), Dir = (Wp[seg + 1] - Wp[seg]).Normalized(), HalfL = 2.8, HalfW = 0.5,
+            => Hazards.Add(new KartHazard { Id = "robot_arm", A = On(seg, t, side * 5.6), B = On(seg, t, side * 5.6), Dir = (Wp[seg + 1] - Wp[seg]).Normalized(), HalfL = 2.5, HalfW = 0.5,
                 Swing = -90.0 * side, Period = period, Phase = phase, Warn = 1.0, On = 1.8 });
 
         void DefineHazards()
@@ -108,20 +108,22 @@ namespace SmuckoDome.Core.Kart
             Erupt = new KartHazard { Id = "meltdown", Period = MeltPeriod, Phase = MeltPhase, Warn = MeltWarn, On = MeltOn };
             // the foundry: three ladles pour in turn, each over its own patch
             var pour = new[] { On(2, 0.8, 2.6), On(3, 0.7, -2.6), On(5, 0.2, 2.6) };
-            Hazards.Add(new KartHazard { Id = "ladle", A = pour[0], B = pour[0], Spots = pour, R = 2.0, Period = 3.6, Phase = 0.0, Warn = 1.3, On = 1.5 });
+            Hazards.Add(new KartHazard { Id = "ladle", A = pour[0], B = pour[0], Spots = pour, R = 2.0, Period = 3.6, Phase = 0.0, Warn = 1.4, On = 1.2 });
             // the press line: three rams in a row, biting left, right and left to a beat
-            Slab("press", 6, 0.45, -2.9, 3.4, 4.6, 4.8, 0.0, 1.2, 1.3);
-            Slab("press", 7, 0.25, 2.9, 3.4, 4.6, 4.8, 1.6, 1.2, 1.3);
-            Slab("press", 7, 0.75, -2.9, 3.4, 4.6, 4.8, 3.2, 1.2, 1.3);
+            // (a quick bite, clear of the middle, the first one far enough from the bend to see it coming: in real physics the CPUs were hit by these alone
+            // every other lap)
+            Slab("press", 6, 0.8, -3.6, 3.4, 3.2, 6.0, 0.0, 1.4, 0.6);
+            Slab("press", 7, 0.25, 3.6, 3.4, 3.2, 6.0, 2.0, 1.4, 0.6);
+            Slab("press", 7, 0.75, -3.6, 3.4, 3.2, 6.0, 4.0, 1.4, 0.6);
             // the paint shop: the sprayers wet one patch and then another
             Hazards.Add(new KartHazard { Id = "paint", A = On(9, 0.5, 2.8), B = On(9, 0.5, 2.8), Spots = new[] { On(9, 0.5, 2.8), On(10, 0.5, -2.8), On(9, 0.4, -2.8), On(10, 0.6, 2.8) }, R = 2.1,
-                Period = 5.0, Phase = 1.0, Warn = 1.2, On = 3.2, Effect = "slick" });
+                Period = 5.0, Phase = 1.0, Warn = 1.4, On = 2.4, Effect = "slick" });
             // the robot hall: two arms, one side and then the other
             Arm(13, 0.3, -1.0, 5.0, 0.0);
             Arm(13, 0.8, 1.0, 5.0, 2.5);
             // the tower: a sweeper going round the other way, over the inside half of the road; on the bridge, a pipe that has burst
-            var from = Tower + new Vector2(0f, -(float)(SpiralR - 3.2));
-            Hazards.Add(new KartHazard { Id = "sweeper", A = from, B = from, Hub = Tower, Turn = 360.0, Dir = V(0, -1), HalfL = 2.3, HalfW = 0.9, Period = 20.0, Phase = 0.0, Warn = 1.0, On = 19.0 });
+            var from = Tower + new Vector2(0f, -(float)(SpiralR - 3.5));
+            Hazards.Add(new KartHazard { Id = "sweeper", A = from, B = from, Hub = Tower, Turn = 360.0, Dir = V(0, -1), HalfL = 2.0, HalfW = 0.9, Period = 20.0, Phase = 0.0, Warn = 1.0, On = 19.0 });
             Stay("scald", 26, 0.35, -2.9, 2.0, 7.0, 2.0, 1.4, 2.0);
             // the slag heap and the scrap yard: a tipper coming up the hill at you, the magnet that has hold of your kart
             Run("tipper", 29, 0.95, 0.1, 1.0, 2.6, 1.3, 8.0, 2.0, 1.8, 3.6);
@@ -136,8 +138,8 @@ namespace SmuckoDome.Core.Kart
             for (int k = 0; k < l.Count - 1; k++)
                 Hazards.Add(new KartHazard { Id = "molten_steel", A = l[k].Lerp(l[k + 1], 0.5), B = l[k].Lerp(l[k + 1], 0.5), Dir = (l[k + 1] - l[k]).Normalized(),
                     HalfL = l[k].DistanceTo(l[k + 1]) * 0.5, HalfW = 2.75, Shortcut = 0, Period = MeltPeriod, Phase = MeltPhase, Warn = MeltWarn, On = MeltOn });
-            Slab("spill", 12, 0.5, -3.0, 9.0, 4.4, MeltPeriod, MeltPhase, MeltWarn, MeltOn);
-            Slab("spill", 28, 0.4, 3.0, 9.0, 4.4, MeltPeriod, MeltPhase + 1.0, MeltWarn, MeltOn - 1.0);
+            Slab("spill", 12, 0.5, -3.2, 9.0, 4.0, MeltPeriod, MeltPhase, MeltWarn, MeltOn);
+            Slab("spill", 28, 0.55, 3.2, 9.0, 4.0, MeltPeriod, MeltPhase + 1.0, MeltWarn, MeltOn - 1.0);
             foreach (var (seg, t0, t1, side, k) in new[] { (0, 0.9, 0.05, 1.0, 1.0), (29, 0.95, 0.05, -1.0, 2.0), (36, 0.95, 0.1, -1.0, 3.0), (27, 0.95, 0.05, -1.0, 4.0) })
                 Run("rocket", seg, t0, t1, side, 1.4, 0.6, MeltPeriod, MeltPhase + k, MeltWarn, 2.2);
         }

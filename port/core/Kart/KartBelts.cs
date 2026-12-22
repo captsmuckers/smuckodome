@@ -56,7 +56,7 @@ namespace SmuckoDome.Core.Kart
 
     public partial class KartRace
     {
-        /// <summary>A CPU's lane over the belts: where the aim point is on one that runs against it, onto its neighbour that doesn't.</summary>
+        /// <summary>A CPU's lane over the belts: where the aim point is on one that runs against it, onto its neighbour that doesn't, close by the middle (the presses bite further out).</summary>
         public Vector2 BotBeltAim(Vector2 aim)
         {
             if (T.BeltK(aim, RaceT) >= 1.0)
@@ -66,7 +66,7 @@ namespace SmuckoDome.Core.Kart
             var dir = (b - a).Normalized();
             var right = new Vector2(-dir.Y, dir.X);
             double lat = (aim - a).Dot(right);
-            var over = aim + right * (float)((lat > 0.0 ? -1.0 : 1.0) * T.W * 0.22 - lat);
+            var over = aim + right * (float)((lat > 0.0 ? -1.0 : 1.0) * T.W * 0.1 - lat);
             return T.BeltK(over, RaceT) > 1.0 ? over : aim;
         }
     }
