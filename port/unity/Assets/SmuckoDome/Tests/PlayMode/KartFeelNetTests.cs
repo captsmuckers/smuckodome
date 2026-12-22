@@ -234,6 +234,11 @@ namespace SmuckoDome.Tests.PlayMode
                 cl.Session.RigImpl = rig;
                 rig.ResetFor(c);
                 rig.Cam.aspect = 16f / 9f;
+                var sv = ((KartRaceMode)srv.Session.Mode!).Racers.Find(r => !r.R.Cpu && r.R.Pid != 1)!;
+                double Err() => Convert.ToDouble(c.LabPredStats()["pred_max"]);
+                double errMax = 0.0;
+                float went = -1f;
+                var wentLight = KartLight.Off;
                 var px = new List<(Vector2 P, bool Race, float V)>();
                 long tick = cl.Ticks, green = -1;
                 yield return NetHandshakeTests.Until(() =>
@@ -245,6 +250,9 @@ namespace SmuckoDome.Tests.PlayMode
                     var v = rig.Cam.WorldToViewportPoint(c.Own!.DrawnPose.position);
                     bool race = c.Me!.State == "race";
                     if (race && green < 0) green = tick;
+                    errMax = Err();
+                    if (went < 0f && !c.Pc!.Locked)
+                        (went, wentLight) = ((float)tick, c.Light);
                     px.Add((new Vector2(v.x * 1920f, v.y * 1080f), race, c.Own.Velocity.Length()));
                     return green >= 0 && tick - green > 60 * 3;
                 }, 60, "three seconds of racing");
@@ -257,8 +265,9 @@ namespace SmuckoDome.Tests.PlayMode
                     double d = (px[i].P - (px[i - 1].P + px[i + 1].P) * 0.5f).magnitude;
                     if (d > worst) (worst, where) = (d, i - at);
                 }
-                Debug.Log(GdFormat.F("PCLAB kart_start_joined: the worst frame %.2f px off, %d ticks after the green; %.1f m/s in the end", worst, (long)where, (double)px[px.Count - 1].V));
+                Debug.Log(GdFormat.F("PCLAB kart_start_joined: the worst frame %.2f px off, %d ticks after the green; the server's kart at most %.2f m from mine; %.1f m/s in the end", worst, (long)where, errMax, (double)px[px.Count - 1].V));
                 Assert.Greater(px[px.Count - 1].V, 12f, "it drove off");
+                Assert.AreEqual(KartLight.Green, wentLight, "off as my light turns green");
                 Assert.Less(worst, 1.5, "no leap at the green");
             }
             finally

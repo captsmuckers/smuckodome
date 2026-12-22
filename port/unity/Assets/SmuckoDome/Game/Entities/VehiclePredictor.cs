@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Game.Space;
 using Vec3 = System.Numerics.Vector3;
 using Quat = System.Numerics.Quaternion;
 
@@ -133,6 +134,7 @@ namespace SmuckoDome.Game.Entities
             var rot = Quat.CreateFromAxisAngle(GdVec.Up, (float)cy);
             v.Rotation = Quat.Normalize(rot * v.Rotation);
             v.Position = v.Position + cp;
+            (v as EntityBase)?.Corrected(cp.ToUnity());
             v.Velocity = v.Velocity + cv;
             _keys.Clear();
             foreach (var kk in _hist.Keys)

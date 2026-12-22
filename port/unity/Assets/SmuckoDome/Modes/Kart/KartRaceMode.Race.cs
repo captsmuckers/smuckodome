@@ -48,6 +48,7 @@ namespace SmuckoDome.Modes.Kart
             /// <summary>kart_race.gd kin_q / kin_seq / kin_rx / kin_done: a predicting client's numbered inputs.</summary>
             public readonly List<(int Seq, Vec2 Raw, int B)> KinQ = new List<(int, Vec2, int)>();
             public int KinSeq, KinRx, KinDone;
+            /// <summary>The race time that input was played at (before the green: less than 0).</summary>
             public double KinRaceT;
             /// <summary>(tests) ticks played with the last input again, for want of the next; inputs left out to catch up. Each is a tick's travel between
             /// the client and here.</summary>
@@ -477,7 +478,7 @@ namespace SmuckoDome.Modes.Kart
             if (!r.R.Cpu && r.R.Pid != 1 && Game.Roster.Players.Has(r.R.Pid) && Race.Clock - r.R.KinT < 0.5)
                 SendAck(r, v);   // (where the input we played last tick left the kart)
             KartDrive.Step(v, c, r.Inp, dt);
-            (r.KinDone, r.KinRaceT) = (r.KinSeq, Race.RaceT);
+            (r.KinDone, r.KinRaceT) = (r.KinSeq, Race.State == "race" ? Race.RaceT : Race.State == "grid" ? -Race.GridT : NoTime);
             r.Inp.DriftP = false;   // (a press counts once)
             KartEvents(r, v, c);
             v.PoseRiders();

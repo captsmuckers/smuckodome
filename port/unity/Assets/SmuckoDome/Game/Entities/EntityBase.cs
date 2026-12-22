@@ -240,12 +240,19 @@ namespace SmuckoDome.Game.Entities
         // the tick before last's pose to the last one's (at most one tick late). Only what's drawn: the physics, the prediction, the hits and
         // transform itself keep the real pose (moving transform would move the Rigidbody), so whoever draws the body asks for DrawnPose.
         bool _between, _ticked;
-        Vector3 _p0, _p1;
+        Vector3 _p0, _p1, _real;
+        // (what a correction from the server moved it by, still to be shown: a soft spring to nothing)
+        Vector3 _lag, _lagV, _put;
+        const float LagK = 10f;
         Quaternion _q0 = Quaternion.identity, _q1 = Quaternion.identity;
         /// <summary>A jump of more than this in a tick (m) is a teleport: no smear across.</summary>
         const float Jumped = 2.5f;
 
         public bool Between { get => _between; set { _between = value; _ticked = false; } }
+
+        /// <summary>The prediction has just moved this body by so much (Unity space) to agree with the server: there at once, but drawn on its way there,
+        /// over a third of a second or so. (2026-12-22: a joined player's kart jumped by up to 40 cm in a frame when the connection stuttered.)</summary>
+        public void Corrected(Vector3 by) => _put += by;
         /// <summary>It rides on another body, at this spot of it (its own space): drawn there, whatever its own pose says.</summary>
         public EntityBase? DrawnOn;
         public Vector3 DrawnSeat;
@@ -258,8 +265,21 @@ namespace SmuckoDome.Game.Entities
             if (!_between)
                 return;
             (_p0, _q0) = (_p1, _q1);
-            (_p1, _q1) = (Rb.position, Rb.rotation);
-            if (!_ticked || (_p1 - _p0).sqrMagnitude > Jumped * Jumped)
+            var now = Rb.position;
+            bool jump = !_ticked || (now - _real).sqrMagnitude > Jumped * Jumped;
+            _real = now;
+            _lag -= _put;
+            _put = Vector3.zero;
+            if (jump || _lag.sqrMagnitude < 1e-8f && _lagV.sqrMagnitude < 1e-6f)
+                _lag = _lagV = Vector3.zero;
+            else
+            {
+                const float dt = 1f / 60f;
+                _lagV += (-LagK * LagK * _lag - 2f * LagK * _lagV) * dt;
+                _lag += _lagV * dt;
+            }
+            (_p1, _q1) = (now + _lag, Rb.rotation);
+            if (jump)
                 (_p0, _q0) = (_p1, _q1);
             _ticked = true;
         }

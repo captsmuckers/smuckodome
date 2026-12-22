@@ -46,6 +46,8 @@ namespace SmuckoDome.Modes.Kart
             System.Array.Clear(_was, 0, _was.Length);
             _boostOff = _driftOff = 0;
             Pc.Locked = true;
+            _seq0 = null;
+            _gasT = -1.0;
             v.KartState = Pc;
             Pred.Reset();
             _ackNew = false;
@@ -77,6 +79,7 @@ namespace SmuckoDome.Modes.Kart
             int pressed = b & ~_pprevB;
             _pprevB = b;
             UseLocal(pressed, k.Raw, b);
+            StartMyself(seq, KartRace.CtlFrom(k.Raw, b, 0).Thr);
             var inp = KartHelp.Drive(T, KartDrive.At(v), pc, k.Raw, b, pressed, Tune, dt);
             // the pads: the server gives their boost and jump too; doing it here as well means no wait for it
             var vp = v.Position;
@@ -125,8 +128,8 @@ namespace SmuckoDome.Modes.Kart
         void OnAck(float[] a)
         {
             Array.Copy(a, _ack, KartAckMsg.Len);
-            // the race time the server plays my input number 0 at, counting back a tick for each: a belt turns round for both sides at the same input
-            _seq0 = a[24] > 0f ? a[24] - a[0] / 60.0 : (double?)null;
+            // the race time the server plays my input number 0 at, counting back a tick for each: a belt turns round, and the grid is let go, for both sides at the same input
+            _seq0 = a[24] > NoTime ? a[24] - a[0] / 60.0 : (double?)null;
             _ackNew = true;
         }
 
@@ -140,7 +143,8 @@ namespace SmuckoDome.Modes.Kart
             pc.AccelK = a[16];
             pc.GripK = a[17];
             pc.SteerK = a[18];
-            pc.Locked = a[19] > 0.5f;
+            // (an answer to an input from before the green doesn't hold me again)
+            pc.Locked = a[19] > 0.5f && (pc.Locked || _seq0 == null);
             _draft = a[20];
             Agree((int)a[0], a);
             if (a[13] > 0.0f && pc.SpinT <= 0.0)
@@ -154,6 +158,36 @@ namespace SmuckoDome.Modes.Kart
         readonly Feat[] _was = new Feat[Was];
         int _boostOff, _driftOff;
         double? _seq0;
+        /// <summary>In an answer: no race going, no time to tell.</summary>
+        const double NoTime = -99.0;
+        double _gasT = -1.0;
+
+        /// <summary>
+        /// The start, by myself (2026-12-22): told by the server's answers I was let go a lag late, with the kart then dragged after the server's, and the
+        /// rocket start (or a flooded engine) came as a correction too. I know at what race time the server plays this input, so I'm let go
+        /// at the very same one, with what my gas pedal earned; and my lights run by it, so I leave as they turn green.
+        /// </summary>
+        void StartMyself(int seq, double thr)
+        {
+            var pc = Pc!;
+            if (!pc.Locked || !(_seq0 is double t0))
+                return;
+            double t = t0 + seq / 60.0;
+            if (t < -0.5 / 60.0)
+            {
+                Start.Set(-t);
+                _gasT = thr <= 0.5 ? -1.0 : _gasT < 0.0 ? -t : _gasT;
+                return;
+            }
+            Start.Set(0.0);
+            pc.Locked = false;
+            int start = KartRace.StartOf(_gasT);
+            if (start > 0)
+                pc.B.Give(Tune.StartT, Tune.StartPow);
+            else if (start < 0)
+                pc.B.BogT = KartRace.Bogged;
+            _gasT = -1.0;
+        }
         /// <summary>(tests) boosts and drifts the server had to correct.</summary>
         public int BoostFixes, DriftFixes;
         /// <summary>(tests) the number of the last input I played.</summary>
