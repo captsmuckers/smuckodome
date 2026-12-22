@@ -614,6 +614,8 @@ namespace SmuckoDome.Game.Entities
             public float TurnFor, TurnGone;
             /// <summary>Where in that turn she begins (0..1): her hips may be part of the way round already.</summary>
             public float U0;
+            /// <summary>The way she stood when it began, if her hips were elsewhere: the walk is reckoned from her hips, and she's eased into that.</summary>
+            public float? Stood;
             public string Clip = "";
             public float[] Cum = Array.Empty<float>();
         }
@@ -642,6 +644,12 @@ namespace SmuckoDome.Game.Entities
             if (Captured)   // (her feet are on the move from the first turn of her hips to her last step: Flowing)
                 (r.TA, r.TB) = (r.T0 + 0.3f * w.TurnIn * r.K, Mathf.Max(r.T0 + 0.1f, r.T1 - 0.3f * w.TurnOut * r.K - 0.3f));
             r.Yaw0 = transform.eulerAngles.y;
+            if (Captured && _grabs != null && Mathf.Abs(HipYaw()) > 12f)
+            {   // (from the shelves: she stands one way and her hips face another)
+                r.Stood = r.Yaw0;
+                r.Yaw0 += HipYaw();
+            }
+            _grabs = null;
             r.Cum = new float[w.Path.Count];
             for (int i = 1; i < w.Path.Count; i++)
                 r.Cum[i] = r.Cum[i - 1] + Flat(w.Path[i] - w.Path[i - 1]).magnitude;
@@ -655,7 +663,7 @@ namespace SmuckoDome.Game.Entities
                 Pivot? best = null;
                 // (2026-12-22, the owner: "like she swung one leg and turned". Fetching at the shelves leaves her hips half round to the room; she
                 // came back square to the shelf in a quarter of a second and then went right round. She goes on from where they are.)
-                float hips = HipYaw(), way = Mathf.Abs(hips) > 30f && Mathf.Abs(round) > 135f ? hips : round;
+                float hips = r.Stood != null ? 0f : HipYaw(), way = Mathf.Abs(hips) > 30f && Mathf.Abs(round) > 135f ? hips : round;
                 if (Mathf.Abs(round) > 115f)
                     foreach (var p in _pivots)
                         if (best == null || Mathf.Sign(p.Turn) == Mathf.Sign(way))
@@ -1032,6 +1040,8 @@ namespace SmuckoDome.Game.Entities
                 _chestLead += Mathf.Clamp(o2 * (ChestU(u1) - HipsU(u1)), -38f, 38f);
                 yaw += o2 * HipsU(u1);
             }
+            if (r.Stood is float stood && _t < r.T0 + 0.3f)   // (as the clip brings her hips back under her)
+                yaw = Mathf.LerpAngle(stood, yaw, Ease5((_t - r.T0) / 0.3f));
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         }
 

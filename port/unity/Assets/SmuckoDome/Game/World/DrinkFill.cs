@@ -58,8 +58,18 @@ namespace SmuckoDome.Game.World
         }
 
         /// <summary>Pours `drink` into a glass just placed upright (Models.Place's holder). Nothing for a glass that comes full.</summary>
+        static readonly Dictionary<Material, Material> _china = new Dictionary<Material, Material>();
+
         public static void Into(GameObject? glass, string model, string? drink)
         {
+            if (glass != null && model == "bar/cup" && Build.Draws)
+                foreach (var r in glass.GetComponentsInChildren<Renderer>())   // (pure white, it shone like a lamp in her candlelight: old china)
+                    if (r.sharedMaterial is Material white)
+                    {
+                        if (!_china.TryGetValue(white, out var dim) || dim == null)
+                            _china[white] = dim = Mats.Tinted(white, new Color(0.34f, 0.3f, 0.24f));
+                        r.sharedMaterial = dim;
+                    }
             if (glass != null && model == "bar/mug" && Build.Draws)
                 foreach (var f in glass.GetComponentsInChildren<MeshFilter>())
                     if (f.name.StartsWith("Liquid", System.StringComparison.Ordinal))
