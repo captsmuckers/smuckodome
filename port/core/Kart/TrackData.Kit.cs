@@ -364,6 +364,10 @@ namespace SmuckoDome.Core.Kart
     {
         /// <summary>The lava channel's length, the ramp before it (z from, to) and the west road it's on (x).</summary>
         public const double Channel = 3.4, RampZ0 = 46.0, RampZ1 = 56.0, RampX = -134.0;
+        /// <summary>Up the rock ramp (the view's RockRamp: 1.3 m over its length).</summary>
+        public override double SurfaceH(Vector2 p)
+            => p.Y > RampZ0 && p.Y < RampZ1 + 0.15 && System.Math.Abs(p.X - RampX) < W * 0.5 ? 0.06 + 1.3 * System.Math.Min(1.0, (p.Y - RampZ0) / (RampZ1 - RampZ0)) : GroundH(p);
+
         /// <summary>The mountain (its middle and foot radius) and the hollow chamber inside it.</summary>
         public static readonly Vector2 Mountain = V(-76, -34);
         public const double MountainR = 48.0, ChamberR = 40.0;

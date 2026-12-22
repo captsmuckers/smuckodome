@@ -377,6 +377,22 @@ namespace SmuckoDome.Core.Tests.Kart
             }
         }
 
+        /// <summary>What lies or drives on Mount Kaboom's ramp is on it, not in it.</summary>
+        [Test]
+        public void OnTheRampNotInIt()
+        {
+            _h = new Host();
+            _o = new KartRace(_h, KartTracks.Make("volcano")!, "volcano") { RaceT = 30.0 };
+            _way.Clear();
+            var r = _o.Add(new KartRacer { Pid = 1, Cpu = true, Laps = 1, Kart = new Body() });
+            double s = _o.T.LapOf(new Vector2((float)VolcanoTrack.RampX, (float)VolcanoTrack.RampZ1 - 2f));
+            Assert.AreEqual(0.06 + 1.3 * 0.8, _o.RoadAt(s, 1.0).Y, 0.1);
+            Way(r, s + 3.0, 0.0);
+            Assert.IsTrue(Fire(r, "crude"));
+            Assert.Greater(The("oil")!.Pos.Y, 0.8f);
+            Assert.AreEqual(0.0, _o.T.SurfaceH(new Vector2(0, -50)));
+        }
+
         // ------------------------------------------------------------------ the CPUs
 
         [Test]

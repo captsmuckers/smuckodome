@@ -78,7 +78,7 @@ namespace SmuckoDome.Core.Kart
                 var q = new Vector2(p.X, p.Z) + new Vector2(-f.Y, f.X) * (float)lat;
                 if (T.RoadDist(q).D > T.W * 0.5 - 0.6)
                     q = new Vector2(p.X, p.Z);
-                Put("zombie", r, T.G3(q, 0.02), t => t.S = k);
+                Put("zombie", r, T.S3(q, 0.02), t => t.S = k);
             }
         }
 
@@ -109,7 +109,7 @@ namespace SmuckoDome.Core.Kart
             var dir = near != null ? Flat(KartPos(near) - t.Pos) : Vector3.Zero;
             t.Vel = nd < 14.0 && nd > 0.2 ? Vector3.Normalize(dir) * (float)ZombieWalk : Vector3.Zero;
             var to = t.Pos + t.Vel * (float)dt;
-            t.Pos = T.G3(new Vector2(to.X, to.Z), 0.02);
+            t.Pos = T.S3(new Vector2(to.X, to.Z), 0.02);
         }
 
         void Grab(KartThing t, KartRacer o)
@@ -160,7 +160,7 @@ namespace SmuckoDome.Core.Kart
             var c = RoadAt(t.S, lat);
             var d = new Vector2(c.X - t.Pos.X, c.Z - t.Pos.Z).Normalized();
             var p = t.Xz + d * (float)(v * dt);
-            double y = T.GroundH(p);
+            double y = T.SurfaceH(p);
             t.Vel = new Vector3(d.X * (float)v, (float)((y - t.Pos.Y) / dt), d.Y * (float)v);
             t.Pos = new Vector3(p.X, (float)y, p.Y);
         }
@@ -266,7 +266,7 @@ namespace SmuckoDome.Core.Kart
             var f = Vector3.Normalize(Flat(t.Vel) + new Vector3(0, 0, 1e-4f));
             var side = new Vector3(-f.Z, 0, f.X) * (t.Uses % 3 - 1) * 1.6f;
             var p = t.Pos - f * 3.2f + side;
-            Put("loose", null, T.G3(new Vector2(p.X, p.Z), 0.02), l =>
+            Put("loose", null, T.S3(new Vector2(p.X, p.Z), 0.02), l =>
             {
                 l.Item = it.Id;
                 l.Ammo = it.Ammo[1];

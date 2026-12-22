@@ -129,7 +129,7 @@ namespace SmuckoDome.Core.Kart
         Vector3 GroundBy(KartRacer r, double along)
         {
             var p = new Vector2(KartPos(r).X, KartPos(r).Z) + Fwd(r) * (float)along;
-            return T.G3(p, 0.02);
+            return T.S3(p, 0.02);
         }
 
         static Vector2 Fwd(KartRacer r) => new Vector2(-r.Kart!.BasisZ.X, -r.Kart.BasisZ.Z).Normalized();
@@ -159,7 +159,7 @@ namespace SmuckoDome.Core.Kart
                 i++;
             Vector2 a = T.Wp[i], b = T.Wp[(i + 1) % n];
             var d = (b - a).Normalized();
-            return T.G3(a.Lerp(b, (s - T.Cum[i]) / Math.Max(T.Cum[i + 1] - T.Cum[i], 0.001)) + new Vector2(-d.Y, d.X) * (float)lat, 0.02);
+            return T.S3(a.Lerp(b, (s - T.Cum[i]) / Math.Max(T.Cum[i + 1] - T.Cum[i], 0.001)) + new Vector2(-d.Y, d.X) * (float)lat, 0.02);
         }
 
         /// <summary>Where a moving thing goes in dt (every peer runs this).</summary>
@@ -168,7 +168,7 @@ namespace SmuckoDome.Core.Kart
             if (t.Kind == "rocket")
             {
                 var p = t.Pos + t.Vel * (float)dt;
-                double y = track.GroundH(new Vector2(p.X, p.Z)) + RocketY;
+                double y = track.SurfaceH(new Vector2(p.X, p.Z)) + RocketY;
                 p.Y = (float)GdMath.MoveToward(t.Pos.Y, y, 8.0 * dt);
                 t.Pos = p;
             }
@@ -267,7 +267,7 @@ namespace SmuckoDome.Core.Kart
             Shift(o);
             if (ammo <= 0)
                 return;
-            Put("loose", o, T.G3(new Vector2(o.Kart.Position.X, o.Kart.Position.Z), 0.02), t => { t.Item = id; t.Ammo = ammo; t.Class = c; });
+            Put("loose", o, T.S3(new Vector2(o.Kart.Position.X, o.Kart.Position.Z), 0.02), t => { t.Item = id; t.Ammo = ammo; t.Class = c; });
             Count("dropped");
             H.Snd("clunk", o.Kart.Position, 1.0, 0.9);
         }

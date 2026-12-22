@@ -214,7 +214,7 @@ namespace SmuckoDome.Core.Kart
             H.Snd("steal", KartPos(o), 1.1, 1.0);
             Stole?.Invoke(r, o, id);
             if (!Give(r, id, ammo))   // (hands full: it lies there)
-                Put("loose", o, T.G3(new Vector2(KartPos(o).X, KartPos(o).Z), 0.02), t => { t.Item = id; t.Ammo = ammo; t.Class = c; });
+                Put("loose", o, T.S3(new Vector2(KartPos(o).X, KartPos(o).Z), 0.02), t => { t.Item = id; t.Ammo = ammo; t.Class = c; });
         }
 
         /// <summary>HEARTBURN: the pilot light, then flame out the back: whoever's in it spins, and the road burns where it was.</summary>
@@ -283,7 +283,7 @@ namespace SmuckoDome.Core.Kart
             var p = t.Xz;
             var v = new Vector2(t.Vel.X, t.Vel.Z);
             var dir = v.LengthGd() > 0.1 ? v.Normalized() : new Vector2(0, -1);
-            double turn = 260.0, y = T.GroundH(p) + MissileY, speed = MissileV;
+            double turn = 260.0, y = T.SurfaceH(p) + MissileY, speed = MissileV;
             Vector2 aim;
             var to = o != null ? new Vector2(KartPos(o).X, KartPos(o).Z) - p : Vector2.Zero;
             double d = to.LengthGd();

@@ -331,7 +331,7 @@ namespace SmuckoDome.Core.Kart
             var from = KartPos(r) + Vector3.UnitY * 0.8f;
             double hit = H.Ray(from, to + Vector3.UnitY * 0.8f);
             if (hit < 1.0)
-                to = T.G3(new Vector2(from.X, from.Z).Lerp(new Vector2(to.X, to.Z), Math.Max(hit - 0.05, 0.0)), 0.02);   // (it breaks on the wall)
+                to = T.S3(new Vector2(from.X, from.Z).Lerp(new Vector2(to.X, to.Z), Math.Max(hit - 0.05, 0.0)), 0.02);   // (it breaks on the wall)
             Put("bottle", r, from, t => t.To = to);
         }
 

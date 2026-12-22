@@ -22,7 +22,7 @@ namespace SmuckoDome.Core.Kart
         public const double PhoneFrom = 25.0, PhoneLeft = 1.1;
         public const double PhoneRings = 1.3;
         /// <summary>Her speed, x the karts' own: at least, at most; how long she means to take (s).</summary>
-        public const double LilithMin = 1.5, LilithMax = 3.0, LilithTakes = 16.0;
+        public const double LilithMin = 1.9, LilithBend = 1.5, LilithMax = 3.0, LilithTakes = 12.0;
         public const double LilithReach = 7.5, LilithAim = 0.18, LilithGap = 0.45, LilithSpin = 1.0, LilithOut = 1.5;
 
         /// <summary>What she's up to (the server's own).</summary>
@@ -137,7 +137,7 @@ namespace SmuckoDome.Core.Kart
         List<Vector2> WayIn(double s)
         {
             KartDoor? best = null;
-            double bd = 240.0;
+            double bd = 180.0;
             foreach (var d in T.LilithDoors())
             {
                 double behind = GdMath.FPosMod(s - T.LapOf(d.Pts[d.Pts.Count - 1]), T.LapLen);
@@ -167,21 +167,21 @@ namespace SmuckoDome.Core.Kart
         {
             var d = (b - a).Normalized();
             var side = new Vector3(-d.Y, 0f, d.X);
-            double was = T.GroundH(a);
+            double was = T.SurfaceH(a);
             for (double u = 0.0; u <= 1.0; u += 0.1)
             {
                 var p = a.Lerp(b, u);
-                double g = T.GroundH(p);
+                double g = T.SurfaceH(p);
                 if (T.IsWater(p) || Math.Abs(g - was) > 0.7 || T.Obstacles().Exists(o => o.C.DistanceTo(p) < o.R + 1.4))
                     return false;
                 was = g;
             }
             foreach (float s in new[] { -1.1f, 0f, 1.1f })
                 foreach (float y in new[] { 0.7f, 1.7f })
-                    if (H.Ray(T.G3(a) + side * s + Vector3.UnitY * y, T.G3(b) + side * s + Vector3.UnitY * y) < 0.999)
+                    if (H.Ray(T.S3(a) + side * s + Vector3.UnitY * y, T.S3(b) + side * s + Vector3.UnitY * y) < 0.999)
                         return false;
             // (nor inside something: out of a solid box a ray sees nothing)
-            return H.Ray(T.G3(b) + Vector3.UnitY, T.G3(a) + Vector3.UnitY) > 0.999 && H.Ray(T.G3(a) + Vector3.UnitY * 6f, T.G3(a) + Vector3.UnitY * 0.8f) > 0.999;
+            return H.Ray(T.S3(b) + Vector3.UnitY, T.S3(a) + Vector3.UnitY) > 0.999 && H.Ray(T.S3(a) + Vector3.UnitY * 6f, T.S3(a) + Vector3.UnitY * 0.8f) > 0.999;
         }
 
         // ------------------------------------------------------------------ her drive
@@ -207,7 +207,7 @@ namespace SmuckoDome.Core.Kart
                 l.V = BaseSpeed;
                 l.InI = 1;
                 var d = (l.In[1] - l.In[0]).Normalized() * (float)l.V;
-                l.Car = Put("lilith", caller, T.G3(l.In[0], 0.02), t => t.Vel = new Vector3(d.X, 0f, d.Y));
+                l.Car = Put("lilith", caller, T.S3(l.In[0], 0.02), t => t.Vel = new Vector3(d.X, 0f, d.Y));
                 return;
             }
             var c = l.Car;
@@ -245,7 +245,7 @@ namespace SmuckoDome.Core.Kart
 
         void LilithEnter(LilithRun l, KartThing c, double dt)
         {
-            l.V = Math.Min(l.V + 14.0 * dt, BaseSpeed * LilithMin);
+            l.V = Math.Min(l.V + 20.0 * dt, BaseSpeed * LilithMin);
             var to = l.In[l.InI] - c.Xz;
             double step = l.V * dt;
             if (to.LengthGd() <= step + 0.3)
@@ -264,7 +264,7 @@ namespace SmuckoDome.Core.Kart
         /// <summary>To p, on the ground there; over an edge she flies a little, she doesn't drop like a stone.</summary>
         void Roll(LilithRun l, KartThing c, Vector2 p, double dt)
         {
-            double g = T.GroundH(p) + 0.02, y = c.Pos.Y + (l.VertV - 11.0 * dt) * dt;
+            double g = T.SurfaceH(p) + 0.02, y = c.Pos.Y + (l.VertV - 11.0 * dt) * dt;
             l.VertV = y > g ? l.VertV - 22.0 * dt : GdMath.Clamp((g - c.Pos.Y) / dt, -6.0, 5.0);
             y = Math.Max(y, g);
             c.Vel = new Vector3((float)((p.X - c.Pos.X) / dt), (float)((y - c.Pos.Y) / dt), (float)((p.Y - c.Pos.Z) / dt));
@@ -292,7 +292,7 @@ namespace SmuckoDome.Core.Kart
             Vector2 Way(double from) { var d = RoadAt(c.S + from + 3.0, 0.0) - RoadAt(c.S + from, 0.0); return new Vector2(d.X, d.Z).Normalized(); }
             for (double x = 0.0; x < 45.0; x += 7.5)
             {
-                double bend = Math.Abs(Way(x).AngleTo(Way(x + 12.0))), most = Math.Max(BaseSpeed * LilithMin, Math.Sqrt(45.0 * 12.0 / Math.Max(bend, 0.05)));
+                double bend = Math.Abs(Way(x).AngleTo(Way(x + 12.0))), most = Math.Max(BaseSpeed * LilithBend, Math.Sqrt(45.0 * 12.0 / Math.Max(bend, 0.05)));
                 want = Math.Min(want, Math.Sqrt(most * most + 2.0 * 32.0 * x));   // (what she can still brake from)
             }
             l.V = GdMath.MoveToward(l.V, want, (want < l.V ? 45.0 : 26.0) * dt);
