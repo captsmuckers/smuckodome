@@ -11,7 +11,7 @@ namespace SmuckoDome.Core.Kart
     public partial class KartRace
     {
         /// <summary>How far ahead a CPU looks for hazards (m), the least speed it reckons with, the room it leaves (m).</summary>
-        public const double BotHazLook = 38.0, BotHazMinSpd = 6.0, BotHazRoom = 2.1;
+        public const double BotHazLook = 38.0, BotHazMinSpd = 6.0, BotHazRoom = 2.5;
 
         /// <summary>Where p is by the main road: metres round the lap, metres right of its centre line, which way right is.</summary>
         (double S, double Lat, Vector2 Right) OnRoad(Vector2 p)

@@ -294,6 +294,7 @@ namespace SmuckoDome.Core.Tests.Kart
                     : _pace.TryGetValue(r.Pid, out double pc) ? pc * Race.CpuBand(r) : Pace);
                 var fx = Race.EffectTick(r, Dt);
                 top *= fx.Speed;
+                top *= Race.DraftPull(r);
                 k.R.C.BaseTop = top;
                 k.D.AccelK = r.KickT > 0.0 ? KartRace.KickAccel : 1.0;
                 if (k.Surface == "grass")

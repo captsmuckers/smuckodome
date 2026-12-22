@@ -73,6 +73,9 @@ namespace SmuckoDome.Core.Kart
         public double Steer, HopT, SpinT, AccelK = 1.0, GripK = 1.0, SteerK = 1.0, WallCd, Slip, Wob, WallT;
         /// <summary>The stick held against the drift this long; after a drift, how long the kart still straightens; no drift until.</summary>
         public double FlickT, RecT, DriftCd;
+        /// <summary>Boosted drifts one after another without touching a wall, and how long the next may take to begin.</summary>
+        public int Chain;
+        public double ChainT;
         public bool Locked;
         /// <summary>The moving belt under it (KartBelts.cs): a factor on <c>B.Top</c>, under a boost like the grass's. Never sent: the server and
         /// the driver's own screen each read it off the race clock where the kart is.</summary>
@@ -88,7 +91,8 @@ namespace SmuckoDome.Core.Kart
         public void Clear()
         {
             B.Clear();
-            Steer = HopT = SpinT = SpinW = Slip = Wob = WallT = FlickT = RecT = DriftCd = 0.0;
+            Steer = HopT = SpinT = SpinW = Slip = Wob = WallT = FlickT = RecT = DriftCd = ChainT = 0.0;
+            Chain = 0;
         }
     }
 
@@ -240,6 +244,8 @@ namespace SmuckoDome.Core.Kart
             c.WallCd = Math.Max(0.0, c.WallCd - dt);
             c.DriftCd = Math.Max(0.0, c.DriftCd - dt);
             c.RecT = Math.Max(0.0, c.RecT - dt);
+            if (!bs.Drift && (c.ChainT -= dt) <= 0.0)
+                c.Chain = 0;
             bs.BogT = Math.Max(0.0, bs.BogT - dt);
             bool wasGnd = bs.Gnd;
             double reach = RideH + (wasGnd ? 0.35 : 0.12);   // (stick over crests once down; land only when close)
@@ -353,6 +359,13 @@ namespace SmuckoDome.Core.Kart
                     boosting = true;
                     top = Math.Max(top, bs.BaseTop * bs.BoostPow);
                     Ev(c, "boost", lvl);
+                    c.Chain++;
+                    c.ChainT = t.ChainGap;
+                    if (c.Chain % 3 == 0)   // (three in a row, clean: one on top)
+                    {
+                        bs.Give(t.ChainT, t.ChainPow);
+                        Ev(c, "chain", c.Chain);
+                    }
                 }
                 else
                     Ev(c, "drift_end");
@@ -463,6 +476,7 @@ namespace SmuckoDome.Core.Kart
                 double into = -hv.Dot(nw) / Math.Max(hs, 0.01);
                 if (into > 0.05 && hs > 1.0)
                 {
+                    c.Chain = 0;
                     var tang = hv - nw * hv.Dot(nw);
                     var td = tang.LengthGd() > 0.05f ? tang.Normalized() : (tf - nw * tf.Dot(nw)).Normalized();
                     if (td.Dot(tf) < 0.0f && into >= WallGlance)

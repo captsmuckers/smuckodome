@@ -47,6 +47,18 @@ namespace SmuckoDome.Core.Kart
             return new KartPad(a.Lerp(b, t), (b - a).Normalized());
         }
 
+        /// <summary>A pad s metres round the lap, lat metres right of the centre line, along the road there; jump: it throws the kart up.</summary>
+        protected KartPad PadS(double s, double lat = 0.0, bool jump = false)
+        {
+            int i = 0;
+            for (; i < Wp.Count - 1 && Wp[i].DistanceTo(Wp[i + 1]) <= s; i++)
+                s -= Wp[i].DistanceTo(Wp[i + 1]);
+            Vector2 a = Wp[i], d = (Wp[(i + 1) % Wp.Count] - a).Normalized();
+            return new KartPad(a + d * (float)s + new Vector2(-d.Y, d.X) * (float)lat, d, jump);
+        }
+
+        protected KartPad JumpS(double s, double lat = 0.0) => PadS(s, lat, true);
+
         /// <summary>A spot t along segment i, lat metres right of the centre line.</summary>
         protected Vector2 On(int i, double t, double lat)
         {
@@ -133,7 +145,8 @@ namespace SmuckoDome.Core.Kart
                 Gap("ballroom_conservatory", V(-117, -112), V(-97, -112)), Gap("back", V(-60, -176), V(-35, -176)),
                 Gap("hall_library", V(4, -112), V(16, -112), 0), Gap("library_conservatory", V(-32, -156), V(-32, -144), 0),
             };
-            Pads = new List<KartPad> { PadAt(18, 0.4), PadAt(30, 0.5), PadAt(37, 0.15) };
+            Pads = new List<KartPad> { PadAt(18, 0.4), PadAt(30, 0.5), PadS(598), PadAt(37, 0.15),
+                JumpS(236), JumpS(343) }   /* (over the second vine; over the hand and the coffin) */;
             BoxRows = new List<BoxRow> { R(0, 1, 0.6), R(5, 6, 0.4), R(22, 23, 0.6), R(33, 34, 0.4) };
             RowCands = new List<RowCand> { C(0, 1, 0.6, 0), C(5, 6, 0.4, 0), C(22, 23, 0.6, 0), C(33, 34, 0.4, 0), C(12, 13, 0.6, 0),
                 C(16, 17, 0.4, 0), C(31, 32, 0.4, 0), C(19, 20, 0.6, 0) };
@@ -254,7 +267,7 @@ namespace SmuckoDome.Core.Kart
             {
                 Sc("causeway", 4.8, 9, 15, 0.85, 0.6, -1, V(-84, -53), V(-82, -46), V(-82, -22), V(-85, -13)),
             };
-            Pads = new List<KartPad> { PadAt(1, 0.3), PadAt(14, 0.3), PadAt(25, 0.2) };
+            Pads = new List<KartPad> { PadAt(1, 0.3), PadS(70), PadAt(14, 0.3), PadAt(25, 0.2), PadS(671), JumpS(541) }   /* (over the first boulder) */;
             BoxRows = new List<BoxRow> { R(0, 1, 0.75), R(5, 6, 0.5), R(16, 17, 0.6), R(22, 23, 0.65) };
             RowCands = new List<RowCand> { C(0, 1, 0.75, 0), C(5, 6, 0.5, 0), C(16, 17, 0.6, 0), C(22, 23, 0.65, 0), C(6, 7, 0.5, 0),
                 C(19, 20, 0.5, 0), C(20, 21, 0.4, 0), C(10, 11, 0.5, 0) };

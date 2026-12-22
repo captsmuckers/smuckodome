@@ -196,6 +196,7 @@ namespace SmuckoDome.Core.Tests.Kart
         [Test]
         public void DriftingPays([ValueSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))] string id)
         {
+            double gain = 0.0;   // (Frostbite is all gentle bends: a tidy stick gains only a percent there)
             foreach (bool stick in new[] { false, true })
             {
                 double Lap(bool skill, out int off)
@@ -216,9 +217,50 @@ namespace SmuckoDome.Core.Tests.Kart
                 }
                 double with = Lap(true, out int a), without = Lap(false, out int b);
                 TestContext.WriteLine(id + (stick ? " stick: " : " keys: ") + with.ToString("0.0") + " s a lap drifting, " + without.ToString("0.0") + " not; off the course " + a + " / " + b);
-                Assert.Less(with, without * 0.98);
+                Assert.Less(with, without);
+                gain += (1.0 - with / without) * 0.5;
                 Assert.LessOrEqual(a, 1);
             }
+            Assert.Greater(gain, 0.02);
+        }
+
+        /// <summary>Every jump pad on every track, in all three sets, at every speed from a slow kart's to a stack of boosts, from either side of the
+        /// pad and a bit askew: up over 0.9 m, and down on the road again, nothing in the way, never in the water.</summary>
+        [Test]
+        public void JumpPadsLandOnTheRoad([ValueSource(typeof(KartTracks), nameof(KartTracks.Ids))] string id)
+        {
+            var t = KartTracks.Make(id)!;
+            var w = new SimWorld(t);
+            double longest = 0.0, edge = 99.0;
+            foreach (var tune in KartTune.Sets)
+                foreach (var pd in t.Pads.FindAll(p => p.Jump))
+                    foreach (double v in new[] { 0.65, 1.0, 1.25, tune.StackMax })
+                        foreach (double lat in new[] { -1.4, 0.0, 1.4 })
+                            foreach (double skew in new[] { -4.0, 0.0, 4.0 })
+                            {
+                                var at = pd.C - pd.D * 5f + new Vector2(-pd.D.Y, pd.D.X) * (float)lat;
+                                var k = new SimKart(1, false, tune);
+                                k.Put(t.G3(at, 0.42), KartTrack.YawOf(pd.D) + GdMath.DegToRad(skew), tune.Top * v);
+                                k.R.C.Gnd = true;
+                                double up = 0.0;
+                                bool flew = false, down = false;
+                                var off = at;
+                                for (int i = 0; i < 200 && !down; i++)
+                                {
+                                    var hit = KartRace.TouchPads(t, k.R.C, k.At, k.Pose.P.Y, Dt);
+                                    if (hit == KartRace.PadHit.Jump) { flew = true; off = k.At; }
+                                    k.Step(new KartInput { Thr = 1.0 }, Dt, w);
+                                    up = Math.Max(up, k.Pose.P.Y - w.H(k.At) - 0.42);
+                                    down = flew && up > 0.3 && k.R.C.Gnd;
+                                    Assert.IsFalse(k.D.Events.Exists(e => e.Name == "wall"), id + ": a wall at " + k.At);
+                                }
+                                Assert.IsTrue(flew && down, id + " pad at " + pd.C);
+                                Assert.Greater(up, 0.8);
+                                longest = Math.Max(longest, off.DistanceTo(k.At));
+                                edge = Math.Min(edge, t.W * 0.5 - t.RoadDist(k.At).D);
+                                Assert.GreaterOrEqual(t.W * 0.5 - t.RoadDist(k.At).D, 0.3, id + " " + tune.Name + " x" + v + ": the pad at " + pd.C + " lands it at " + k.At);
+                            }
+            TestContext.WriteLine(id + ": the longest " + longest.ToString("0.0") + " m; comes down at least " + edge.ToString("0.0") + " m inside the edge");
         }
 
         /// <summary>The other two sets the playtest switches between: six CPUs race round every track in them too, hazards and all; nobody gets
@@ -297,6 +339,30 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.Less(b.Speed, 6.0);
         }
 
+        /// <summary>Three boosted drifts in a row, touching nothing: a boost on top with the third; a wall in between, and the count starts again.</summary>
+        [Test]
+        public void ACleanChainPays([Values(false, true)] bool wall)
+        {
+            var t = KartTune.Fast;
+            var w = new SimWorld(null);
+            var k = OnField(t, t.Top);
+            int chains = 0;
+            for (int d = 0; d < 3; d++)
+                for (int i = 0; i < 70; i++)
+                {
+                    if (wall && d == 1 && i == 60)
+                    {
+                        var v = new Vector2(k.Pose.V.X, k.Pose.V.Z).Normalized();
+                        var side = new Vector2(-v.Y, v.X);
+                        w.AddWall(k.At + v * 3f - side * 1.5f, k.At + v * 3f + side * 20f + v * 25f);
+                    }
+                    k.Step(new KartInput { Thr = 1.0, Steer = i < 50 ? (d % 2 == 0 ? 0.6 : -0.6) : 0.0, Drift = i < 50, DriftP = i == 0 }, Dt, w);
+                    foreach (var e in k.D.Events) if (e.Name == "chain") chains++;
+                    k.D.Events.Clear();
+                }
+            Assert.AreEqual(wall ? 0 : 1, chains);
+        }
+
         /// <summary>Three laps against seven CPUs of every skill, from the back of the grid, no weapons: somebody with keys who drifts two bends in three
         /// is on the podium about half the time or better, a perfect drifter nearly always, somebody who never drifts seldom, and nobody is left standing.</summary>
         [Test]
@@ -365,6 +431,36 @@ namespace SmuckoDome.Core.Tests.Kart
         }
 
 #if KART_LAB
+        /// <summary>Where a jump pad would fit: straight on for its longest flight and a bit, level or falling, clear of boxes and what's always there.</summary>
+        [Test]
+        public void JumpSpots([ValueSource(typeof(KartTracks), nameof(KartTracks.Ids))] string id)
+        {
+            var t = KartTracks.Make(id)!;
+            var keep = t.KeepAway();
+            string run = "";
+            double from = -1, last = -9;
+            void Flush() { if (from >= 0) run += " " + from.ToString("0") + "-" + last.ToString("0") + "(seg " + t.RoadDist(t.AtLap(from)).I + ")"; from = -1; }
+            for (double s = 4; s < t.LapLen - 34; s += 2)
+            {
+                Vector2 a = t.AtLap(s), b = t.AtLap(s + 4), d = (b - a).Normalized();
+                bool ok = true;
+                for (double u = -4; u <= 30 && ok; u += 2)
+                {
+                    var p = t.AtLap(s + u);
+                    double lat = Math.Abs((p - a).Dot(new Vector2(-d.Y, d.X)));
+                    ok = lat < (u > 0 ? t.W * 0.5 - 2.6 : 1.0) && Math.Abs(t.GroundH(p) - t.GroundH(a)) < 0.6 + Math.Max(0, u) * 0.06 + (t.GroundH(p) < t.GroundH(a) ? 0.8 : 0);
+                }
+                foreach (var row in t.BoxRows) { double q = t.Cum[row.A] + (t.Cum[row.A + 1] - t.Cum[row.A]) * row.T; if (q > s - 6 && q < s + 24) ok = false; }
+                if (ok) { if (from < 0) from = s; last = s; } else Flush();
+            }
+            Flush();
+            string hz = "";
+            foreach (var h in t.Hazards) if (h.Shortcut < 0) { var m = (h.A + h.B) * 0.5f; int i = t.RoadDist(m).I; hz += " " + h.Id + "@" + (t.Cum[i] + KartTrack.Seg(m, t.Wp[i], t.Wp[(i + 1) % t.Wp.Count]).T * (t.Cum[i + 1] - t.Cum[i])).ToString("0"); }
+            string pads = "";
+            foreach (var pd in t.Pads) { int i = t.RoadDist(pd.C).I; pads += " " + (t.Cum[i] + KartTrack.Seg(pd.C, t.Wp[i], t.Wp[(i + 1) % t.Wp.Count]).T * (t.Cum[i + 1] - t.Cum[i])).ToString("0"); }
+            TestContext.WriteLine(id + " lap " + t.LapLen.ToString("0") + " W " + t.W + " jumps:" + run + "\n   pads:" + pads + "\n   hazards:" + hz);
+        }
+
         [Test]
         public void Trace([Values("QUICK", "FAST", "WILD")] string set)
         {

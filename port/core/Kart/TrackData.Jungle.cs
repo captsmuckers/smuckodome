@@ -78,7 +78,7 @@ namespace SmuckoDome.Core.Kart
                 new KartShell { Id = "waterfall", S0 = LapAt(12, 0.05), S1 = LapAt(12, 0.8), HalfW = 9.0, High = 14.0 },
                 new KartShell { Id = "flooded_tunnel", S0 = LapAt(20, 0.6), S1 = LapAt(23, 0.1), HalfW = 8.5, High = 7.0 },
             };
-            Pads = new List<KartPad> { PadAt(1, 0.15), PadAt(13, 0.35), PadAt(24, 0.3) };
+            Pads = new List<KartPad> { PadAt(1, 0.15), PadS(43), PadAt(13, 0.35), PadS(323), PadAt(24, 0.3), JumpS(132) }   /* (over the first crocodile) */;
             BoxRows = new List<BoxRow> { R(4, 5, 0.5), R(12, 13, 0.15), R(20, 21, 0.6), R(27, 28, 0.5) };
             RowCands = new List<RowCand> { C(4, 5, 0.5, 0), C(12, 13, 0.15, 0), C(20, 21, 0.6, 0), C(27, 28, 0.5, 0), C(0, 1, 0.3, 0), C(14, 15, 0.52, 0),
                 C(10, 11, 0.5, 0), C(23, 24, 0.45, 0), C(8, 9, 0.7, 0) };

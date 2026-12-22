@@ -73,7 +73,7 @@ namespace SmuckoDome.Core.Kart
                 new KartShell { Id = "cave", S0 = LapAt(12, 0.3), S1 = LapAt(14, 0.18), HalfW = 9.0, High = 16.0 },
                 new KartShell { Id = "bridge", S0 = LapAt(22, 0.13), S1 = LapAt(22, 0.85), HalfW = 8.0, High = 9.0 },
             };
-            Pads = new List<KartPad> { PadAt(1, 0.1), PadAt(11, 0.6), PadAt(28, 0.4) };
+            Pads = new List<KartPad> { PadAt(1, 0.1), PadAt(11, 0.6), PadAt(28, 0.4), JumpS(160) }   /* (over the pine cone) */;
             BoxRows = new List<BoxRow> { R(0, 1, 0.7), R(8, 9, 0.6), R(14, 15, 0.5), R(22, 23, 0.5) };
             RowCands = new List<RowCand> { C(0, 1, 0.7, 0), C(8, 9, 0.6, 0), C(14, 15, 0.5, 0), C(22, 23, 0.5, 0), C(4, 5, 0.4, 0), C(12, 13, 0.6, 0),
                 C(5, 6, 0.6, 0), C(27, 28, 0.4, 0), C(10, 11, 0.4, 0) };

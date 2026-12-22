@@ -162,6 +162,7 @@ namespace SmuckoDome.Core.Kart
                 aim = BotHookAim(r, pos, way, aim);   // (port: for a weapon, if it has room)
             if (!r.Fin)
                 aim = BotThingAim(r, pos, way, aim, narrowHere);
+            aim = BotPadAim(r, pos, aim, narrowHere);
             bool dodge = false;
             if (T.Hazards.Count > 0 && !narrowHere)
             {
@@ -245,6 +246,22 @@ namespace SmuckoDome.Core.Kart
             r.PrevB = b;
             if ((pressed & ItemBtn) != 0 && !r.Fin)
                 UseFront(r, back);
+        }
+
+        /// <summary>A pad coming up: over it (a sloppy driver misses some).</summary>
+        Vector2 BotPadAim(KartRacer r, Vector2 pos, Vector2 aim, bool narrow)
+        {
+            if (narrow || r.Fin || (BotVary() && (r.Pid * 5 + r.Laps * 3) % 10 >= 4 + 6 * BotSk(r)))
+                return aim;
+            foreach (var pd in T.Pads)
+            {
+                var d = pd.C - pos;
+                double along = d.Dot(pd.D), lat = d.Dot(new Vector2(-pd.D.Y, pd.D.X));
+                if (along < 2.0 || along > 26.0 || Math.Abs(lat) > 1.0 + along * 0.25)
+                    continue;
+                return along > 7.0 && aim.DistanceTo(pos) < along ? pos + (pd.C - pos).Normalized() * aim.DistanceTo(pos) : aim;
+            }
+            return aim;
         }
 
         /// <summary>:1942-1945 _route_turn: how much the route turns (radians, + = right) between `from` and `to` m ahead.</summary>

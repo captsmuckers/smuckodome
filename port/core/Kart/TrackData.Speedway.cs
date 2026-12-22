@@ -36,7 +36,7 @@ namespace SmuckoDome.Core.Kart
                 V(126, 4), V(127, 27), V(114, 46), V(91, 54), V(65, 54), V(51, 68),
                 V(31, 69), V(11, 64), V(0, 48) };
             Cps = new List<int> { 0, 3, 7, 11, 16, 20, 24, 28 };
-            Pads = new List<KartPad> { PadAt(1, 0.4), PadAt(22, 0.5), PadAt(31, 0.15) };
+            Pads = new List<KartPad> { PadAt(1, 0.4), PadS(73), PadAt(22, 0.5), PadAt(31, 0.15), PadS(682), JumpS(41) };
             BoxRows = new List<BoxRow> { R(0, 1, 0.65), R(8, 9, 0.6), R(17, 18, 0.5), R(26, 27, 0.4) };
             RowCands = new List<RowCand> { C(0, 1, 0.65, 0), C(8, 9, 0.6, 0), C(17, 18, 0.5, 0), C(26, 27, 0.4, 0), C(5, 6, 0.4, 0),
                 C(14, 15, 0.4, 0), C(24, 25, 0.6, 0), C(29, 30, 0.4, 0) };
