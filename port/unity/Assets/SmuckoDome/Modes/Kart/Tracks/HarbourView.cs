@@ -35,11 +35,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Look["fog_end"] = 260.0;
         }
 
+        /// <summary>(stopgap: the old course's water, so this compiles against the new Core until Pirate Cove's own view lands)</summary>
+        static readonly Rect2 OldBay = new Rect2(V(22, -112), V(78, 92)), OldChannel = new Rect2(V(62, -20), V(12, 90));
+
         /// <summary>harbour.gd:35-62 build_scene.</summary>
         protected override void BuildScene()
         {
-            var channel = HarbourTrack.Channel;
-            var bay = HarbourTrack.Bay;
+            var channel = OldChannel;
+            var bay = OldBay;
             BuildGround();
             BuildFlatRoad(Col(0.45, 0.42, 0.4), false);   // (cobbles)
             // the drawbridge over the channel: timber deck and rails
@@ -78,7 +81,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// posts; a jetty out into the bay with small boats.</summary>
         void Wharf()
         {
-            var r = HarbourTrack.Bay;
+            var r = OldBay;
             var specs = new List<(Vec2 P, Vec3 Size)>
             {
                 (V(r.Position.X - 1.5, r.GetCenter().Y), V3(3, 0.3, r.Size.Y)),
