@@ -44,7 +44,8 @@ namespace SmuckoDome.Modes.Kart
             v.AngularVelocity = Vec3.Zero;
             Pc = new KartDriveState(Tune.Top, Tune);
             System.Array.Clear(_was, 0, _was.Length);
-            _boostOff = _driftOff = 0;
+            _driftOff = 0;
+            Boosts.Clear();
             Pc.Locked = true;
             _seq0 = null;
             _gasT = -1.0;
@@ -92,7 +93,8 @@ namespace SmuckoDome.Modes.Kart
             }
             // a moving belt: as it runs when the server gets to this input
             pc.BeltK = T == null || !HazClockRuns ? 1.0 : T.BeltK(new Vec2(vp.X, vp.Z), _seq0 is double t0 ? t0 + seq / 60.0 : HazClock);
-            _was[(seq - 1) % Was] = new Feat { Seq = seq - 1, T = pc.B.BoostT, Dir = pc.B.Drift ? pc.B.Dir : 0.0, Charge = pc.B.Charge };   // (as the server's ack has it)
+            _was[(seq - 1) % Was] = new Feat { Seq = seq - 1, Dir = pc.B.Drift ? pc.B.Dir : 0.0, Charge = pc.B.Charge };   // (as the server's ack has it)
+            Boosts.Mine(seq - 1, pc.B.BoostT);
             KartDrive.Step(v, pc, inp, dt);
             foreach (var e in pc.Events)
             {
@@ -153,11 +155,13 @@ namespace SmuckoDome.Modes.Kart
             Pred.Ack((int)a[0], new Vec3(a[1], a[2], a[3]), new Quat(a[4], a[5], a[6], a[7]), new Vec3(a[8], a[9], a[10]));
         }
 
-        /// <summary>What my kart's boost and drift were after each input, to compare with what the server says they were.</summary>
-        struct Feat { public int Seq; public double T, Dir, Charge; }
+        /// <summary>What my kart's drift was after each input, to compare with what the server says it was.</summary>
+        struct Feat { public int Seq; public double Dir, Charge; }
         const int Was = 128;
         readonly Feat[] _was = new Feat[Was];
-        int _boostOff, _driftOff;
+        /// <summary>The same for its boost.</summary>
+        public readonly KartBoostAgree Boosts = new KartBoostAgree();
+        int _driftOff;
         double? _seq0;
         /// <summary>In an answer: no race going, no time to tell.</summary>
         const double NoTime = -99.0;
@@ -190,7 +194,8 @@ namespace SmuckoDome.Modes.Kart
             _gasT = -1.0;
         }
         /// <summary>(tests) boosts and drifts the server had to correct.</summary>
-        public int BoostFixes, DriftFixes;
+        public int DriftFixes;
+        public int BoostFixes => Boosts.Fixes;
         /// <summary>(tests) the number of the last input I played.</summary>
         public int PredSeq => Pred.Seq;
 
@@ -203,19 +208,13 @@ namespace SmuckoDome.Modes.Kart
             var h = _was[((seq % Was) + Was) % Was];
             if (h.Seq != seq || seq <= 0)
                 return;
-            double dt = a[11] - h.T;
-            _boostOff = Math.Abs(dt) > 0.08 ? _boostOff + 1 : 0;
-            if (_boostOff >= 3)
+            double dt = Boosts.Theirs(seq, a[11]);
+            if (dt != 0.0)
             {
                 bool had = b.BoostT > 0.0;
                 b.BoostT = Math.Max(0.0, b.BoostT + dt);
                 if (dt > 0.0)
                     (b.BoostPow, b.Stack) = (had ? Math.Max(b.BoostPow, a[12]) : a[12], (int)a[23]);
-                for (int i = 0; i < Was; i++)
-                    if (_was[i].Seq >= seq)
-                        _was[i].T += dt;
-                _boostOff = 0;
-                BoostFixes++;
             }
             _driftOff = a[21] != (float)h.Dir ? _driftOff + 1 : 0;
             if (_driftOff >= 4)
