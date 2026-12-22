@@ -28,6 +28,7 @@ namespace SmuckoDome.App
 
         /// <summary>S-UI-00: the UI Toolkit screens (HUD, practice bar, vote board, pre-match screen).</summary>
         public SmuckoDome.Game.UI.UiRoot? Ui;
+        readonly SmuckoDome.Game.Input.PadWatch _padWatch = new SmuckoDome.Game.Input.PadWatch();
 
         public void Hook()
         {
@@ -148,6 +149,7 @@ namespace SmuckoDome.App
             if (Ui != null)
             {
                 Ui.ToastTick(Time.unscaledDeltaTime);
+                _padWatch.Tick();
                 Ui.Report.Tick(Time.unscaledTimeAsDouble);
                 Ui.Chat.Tick(Time.unscaledTimeAsDouble);
                 Ui.Hud.KickLine.text = Session.Kick.HudLine();   // (hud.gd:923)
@@ -179,7 +181,8 @@ namespace SmuckoDome.App
                     return;
                 }
             }
-            if (Ui != null && !Ui.Settings.IsOpen && ctl != null && ctl.BugReport.WasPressedThisFrame())
+            if (Ui != null && !Ui.Settings.IsOpen && ctl != null && ctl.BugReport.WasPressedThisFrame()
+                && !(SmuckoDome.Modes.Kart.KartRaceMode.TuneKeys && Session.Mode is SmuckoDome.Modes.Kart.KartRaceMode))
             {
                 OpenReport();   // (hud.gd:1032-1035 F8)
                 return;

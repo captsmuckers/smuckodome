@@ -460,10 +460,10 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>casino.gd:951-956 spawn_prop: a casino prop (tagged with its zone).</summary>
-        public IEntity SpawnProp(Vec3 at, GdDict<string, object?> data)
+        public IEntity SpawnProp(Vec3 at, GdDict<string, object?> data, float yaw = 0f)
         {
             data["zone"] = "casino";
-            var e = Game.Spawn("prop", at, 0f, new SpawnData { Values = data });
+            var e = Game.Spawn("prop", at, yaw, new SpawnData { Values = data });
             e.Meta["zone"] = "casino";
             return e;
         }

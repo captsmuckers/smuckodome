@@ -302,8 +302,18 @@ namespace SmuckoDome.Game.Entities
 
         static int Muscle(string name) => Array.IndexOf(HumanTrait.MuscleName, name);
 
+        /// <summary>What her clock says as she appears: well past zero, so a job that began before somebody joined still has its times on
+        /// it (they came out below zero, which reads as "no deadline": a late joiner saw her start the order again from the
+        /// beginning; 2026-12-21).</summary>
+        const float Born = 1000f;
+
         void Init()
         {
+            _t = Born;
+            _nextBlink += Born;
+            _nextSacc += Born;
+            _nextChore += Born;
+            _nextNod += Born;
             _anim = GetComponentInChildren<Animator>();
             var ctl = Array.IndexOf(Environment.GetCommandLineArgs(), "--lilith-procedural") >= 0 ? null : Resources.Load<RuntimeAnimatorController>("Models/lilith/anim");
             if (_anim != null && _anim.avatar != null && _anim.avatar.isHuman && ctl != null)
@@ -318,7 +328,10 @@ namespace SmuckoDome.Game.Entities
                     _len[c.name] = c.length;
                 _anim.runtimeAnimatorController = ctl;
                 _anim.applyRootMotion = false;
-                _anim.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+                // (always: everything after the clip works on the pose the clip has just set. Unseen, Unity left the bones as they were and
+                // the layers piled up on them frame after frame till she was in pieces, and out of her own bounds: never seen again,
+                // 2026-12-21)
+                _anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 _anim.enabled = true;
                 _anim.Rebind();
                 _anim.Update(0f);
@@ -334,7 +347,8 @@ namespace SmuckoDome.Game.Entities
                 _anim.applyRootMotion = true;
                 var relay = _anim.gameObject.GetComponent<LilithRoot>() ?? _anim.gameObject.AddComponent<LilithRoot>();
                 relay.Owner = this;
-                _nextIdle = R(0f, 4f);
+                _nextIdle = Born + R(0f, 4f);
+                SampleTakes();
             }
             else if (_anim != null && _anim.avatar != null && _anim.avatar.isHuman)
             {
@@ -480,6 +494,7 @@ namespace SmuckoDome.Game.Entities
                     _anim.Update(dt);   // (the editor's studio shots: nothing updates the Animator there)
                 if (NewBody)
                 {
+                    Calmer(dt);   // (Lilith.Take.cs)
                     Work(dt);     // (first: it moves and turns her; the feet are planted in the world after it)
                     Knees();
                     PoseTick();   // (Lilith.Poise.cs)
@@ -491,9 +506,12 @@ namespace SmuckoDome.Game.Entities
                     Breathe();   // (Lilith.Flow.cs: never dead still)
                     Work(dt);
                 }
-                ArmSwing(dt);
-                if (_walk == null)
-                    _anim.speed = Tempo;   // (every clip of hers but the walk at her tempo: gestures, work, idles)
+                if (!Captured)
+                    ArmSwing(dt);   // (the walk's own arms are the performer's)
+                if (_take != null)
+                    _anim.speed = _take.S.Pace;   // (a captured take at the performer's pace)
+                else if (_walk == null)
+                    _anim.speed = Captured ? IdlePace : Tempo;   // (every clip of hers but the walk at her tempo: gestures, work, idles)
                 Idle();
                 if (_jaw != null)
                     _jaw.localRotation = _jawRot;
@@ -528,8 +546,11 @@ namespace SmuckoDome.Game.Entities
             VoiceMix();
             if (_ctl != null && NewBody)
                 Arms(dt);   // (carrying, the free hand; Lilith.Body.cs)
+            TakeHands(dt);   // (a captured take: Lilith.Take.cs)
             Hands();   // (set-downs: her hand puts things on the counter; Lilith.Hands.cs)
+            BeforeGrips(dt);
             Grips(dt);
+            TakePins();
             if (_ctl != null && NewBody)
                 Unsnap(dt);   // (last of all; Lilith.Poise.cs)
         }
@@ -560,12 +581,18 @@ namespace SmuckoDome.Game.Entities
             }
             if (_t < _nextIdle)
                 return;
-            if (NewBody && Chatting() && _len.ContainsKey("Catwalk Idle"))
+            if (Captured && Chatting())
+            {
+                Keep();   // (with him: Lilith.Chat.cs)
+                return;
+            }
+            const string stand = "Catwalk Idle";
+            if (NewBody && Chatting() && _len.ContainsKey(stand))
             {
                 // (with him she poses, Lilith.Poise.cs, over one calm stance)
-                if (_idle != "Catwalk Idle" || !_anim!.GetCurrentAnimatorStateInfo(0).IsName("Catwalk Idle") && !_anim.IsInTransition(0))
-                    _anim!.CrossFadeInFixedTime("Catwalk Idle", 0.9f);
-                _idle = "Catwalk Idle";
+                if (_idle != stand || !_anim!.GetCurrentAnimatorStateInfo(0).IsName(stand) && !_anim.IsInTransition(0))
+                    _anim!.CrossFadeInFixedTime(stand, 0.9f);
+                _idle = stand;
                 _nextIdle = _t + 2f;
                 _goals.RemoveAll(g => g.Hold);
                 return;
@@ -784,6 +811,13 @@ namespace SmuckoDome.Game.Entities
                 Destroy(_propL);
             if (_ragRest != null)
                 Destroy(_ragRest);
+            if (_myGlass != null)
+                Destroy(_myGlass);
+            if (_myRag != null)
+                Destroy(_myRag);
+            if (_clearing != null)
+                Destroy(_clearing);
+            HandedOver();
         }
 
         /// <summary>--lilith-act=T:action,T2:action (seconds after she appears; test shots) and --lilith-mood=.</summary>
@@ -807,7 +841,7 @@ namespace SmuckoDome.Game.Entities
         void Update()
         {
             for (int i = _scripted.Count - 1; i >= 0; i--)
-                if (_t >= _scripted[i].at)
+                if (_t - Born >= _scripted[i].at)
                 {
                     Debug.Log("Lilith: play " + _scripted[i].act + " " + Play(_scripted[i].act) + " (" + _oneShot + ")");
                     _scripted.RemoveAt(i);

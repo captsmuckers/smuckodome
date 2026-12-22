@@ -305,7 +305,15 @@ namespace SmuckoDome.Game
             }
             StepEntities(dt);
             _phys.Simulate((float)dt);
+            for (int i = 0; i < _stepList.Count; i++)
+                if (_stepList[i].Valid)
+                    _stepList[i].Ticked();   // (what's drawn between two ticks: EntityBase.Between)
         }
+
+        /// <summary>How far this frame is from the last tick to the next (0..1): the network clock's (NetNode), 1 when the ticks are run by
+        /// hand (tests, films: drawn where they are).</summary>
+        public Func<double>? TickClock;
+        public float TickFrac => TickClock != null ? Mathf.Clamp01((float)TickClock()) : 1f;
 
         /// <summary>Godot's _process on the mode node, once per rendered frame (SessionFrame on the mode's GameObject):
         /// the mode's client side (<see cref="ModeBase.ClientFrame"/>: ghosts, water levels, reticles) on every peer that

@@ -26,10 +26,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 return _m.TryGetValue(k, out var m) ? m : _m[k] = new WildMesh();
             }
 
-            public void Commit(Transform root, string name, bool shadow)
+            /// <summary>leaves: what a camera may go through (<see cref="WildMesh.Leaves"/>).</summary>
+            public void Commit(Transform root, string name, bool shadow, bool leaves = false)
             {
                 foreach (var m in _m.Values)
-                    m.Commit(root, name, shadow);
+                    if (!leaves)
+                        m.Commit(root, name, shadow);
+                    else if (m.Verts > 0 && Build.Draws)
+                        RockMesh.Put(root, name, m.ToMesh(name), WildMesh.Leaves, shadow);
             }
         }
 
@@ -119,7 +123,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     else
                         Put(broad, hue < 0.25f ? 4 + id % 2 * 2 : hue < 0.42f ? 3 + id % 2 : hue < 0.58f ? 2 : hue < 0.8f ? id % 2 : 5 + id % 3 * 2 % 3, p, size);
                 }
-            wood?.Commit(Root, "wood", true);
+            wood?.Commit(Root, "wood", true, true);
         }
 
         static bool Inside(Vec2 p, double by)
@@ -187,7 +191,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             b.At(p).Limb(L(t), L(t, h), 0.05f, 0.04f, S.Birch, 5).Blob(L(t, h), new Vector3(h * 0.6f, h * 0.42f, h * 0.6f), S.Red, q, 0f, 0.3f, 1f, null, 7, 4);
                         }
                 }
-            b.Commit(Root, "undergrowth", false);
+            b.Commit(Root, "undergrowth", false, true);
         }
 
         /// <summary>A bush: a few lumps leaning together over twigs, not one round one.</summary>

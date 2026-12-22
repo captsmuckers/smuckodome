@@ -146,6 +146,12 @@ namespace SmuckoDome.Game.Entities
             bool stretch = d.TryGetValue("model_stretch", out var sv) && sv is bool sb && sb;
             var turn = Quaternion.identity;
             var fit = new Vector3(0f, b.size.y, 0f);
+            // ("model_h": the model's own height, standing on the parts' bottom)
+            if (!stretch && d.TryGetValue("model_h", out var mhv))
+            {
+                fit = new Vector3(0f, (float)GdVar.Float(mhv), 0f);
+                b.center = new Vector3(0f, b.center.y, 0f);   // (on the body's own axis: a mug's handle isn't its middle)
+            }
             if (stretch)
             {
                 var ms = SmuckoDome.Game.World.Models.SizeOf(mn);

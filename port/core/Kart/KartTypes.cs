@@ -50,7 +50,9 @@ namespace SmuckoDome.Core.Kart
     public readonly struct KartPad
     {
         public readonly Vector2 C, D;
-        public KartPad(Vector2 c, Vector2 d) { C = c; D = d; }
+        /// <summary>A jump pad (2026-12-21): it throws the kart up and on.</summary>
+        public readonly bool Jump;
+        public KartPad(Vector2 c, Vector2 d, bool jump = false) { C = c; D = d; Jump = jump; }
     }
 
     /// <summary>kit.gd:368-370 add_crosser: a frozen prop sliding part-way across the road and back (data only; it

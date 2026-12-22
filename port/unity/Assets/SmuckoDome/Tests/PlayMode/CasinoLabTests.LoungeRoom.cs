@@ -95,13 +95,13 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
-        /// <summary>Her lane (2026-12-20: a narrower counter, drinks in her natural reach): 0.55-0.65 m in front of her feet, on the
+        /// <summary>Her lane (2026-12-20: a narrower counter, drinks in her natural reach): 0.5-0.6 m in front of her feet, on the
         /// counter's top with a glass's room either side, and from every stool the mark is in a seated player's reach.</summary>
         [Test]
         public void LoungeLaneInReach()
         {
             float her = CasinoRoom.LilithX - BarTable.LaneX;
-            Assert.That(her, Is.InRange(0.55f, 0.65f), "from her feet");
+            Assert.That(her, Is.InRange(0.5f, 0.6f), "from her feet");
             float topFront = CasinoRoom.BarX - (CasinoRoom.BarD + 0.2f) * 0.5f, topBack = CasinoRoom.BarX + (CasinoRoom.BarD + 0.2f) * 0.5f;
             Assert.That(BarTable.LaneX - 0.13f, Is.GreaterThan(topFront), "the widest glass stays on the top (front)");
             Assert.That(BarTable.LaneX + 0.13f, Is.LessThan(topBack + 0.02f), "and at the back");
@@ -109,18 +109,18 @@ namespace SmuckoDome.Tests.PlayMode
             for (int i = 0; i < 5; i++)
             {
                 var s = LoungeTable.Seats()[i];
-                float lo = CasinoRoom.BarZ0 + 0.3f, hi = CasinoRoom.BarZ1 - 0.3f;
-                var (tz, dir, spot) = BarTable.FreeSlide(Math.Clamp(s.At.Z, lo, hi), BarTable.StationAt("glasses").Z, new List<float>(), lo, hi);
+                float tz = BarTable.FreeMark(Math.Clamp(s.At.Z, BarTable.MarkZ0, BarTable.MarkZ1), new List<float>(), BarTable.MarkZ0, BarTable.MarkZ1);
+                float spot = tz + Lilith.TakeOf("pour")!.MarkRight;
                 float d = new System.Numerics.Vector2(BarTable.LaneX - s.At.X, tz - s.At.Z).Length();
-                Assert.That(d, Is.LessThan(1.35f), "stool " + i + ": the drink stops in reach");
-                Assert.That(spot, Is.InRange(BarTable.SpotZ0 - 1e-4f, BarTable.SpotZ1 + 1e-4f), "stool " + i + ": she releases it from her aisle");
+                Assert.That(d, Is.LessThan(1.35f), "stool " + i + ": the drink stands in reach");
+                Assert.That(spot, Is.InRange(BarTable.SpotZ0 - 1e-4f, BarTable.SpotZ1 + 1e-4f), "stool " + i + ": she sets it down from her aisle");
                 Assert.That(BarTable.InAisle(BarTable.SpotX, spot), "stool " + i);
             }
         }
 
         /// <summary>casino_lounge_room: the lounge is in the casino (Unity's InCasino; Core's Inside is Godot's three rooms) and its
         /// own zone; its music is the lounge's set; its jukebox moves the lounge's song on for the room (the client keeps the
-        /// server's song); and from each of LILITH'S five stools an order (water) is made, slid and stops within reach.</summary>
+        /// server's song); and from each of LILITH'S five stools an order (water) is made and set down within reach.</summary>
         [UnityTest]
         public IEnumerator LoungeRoom() => Run("casino_lounge_room", 170, (lab, gs, y, me) =>
         {
@@ -133,7 +133,6 @@ namespace SmuckoDome.Tests.PlayMode
             if (lab.At(0.3))
             {
                 c.WalletOf(1)!.Chips = 5000;
-                bar.WildChance = 0f;
                 y.Respawn(me, L.At(new Vec3(19.0f, 1.0f, 2.0f)));
             }
             else if (lab.At(1.2))

@@ -48,6 +48,14 @@ namespace SmuckoDome.Editor
             ("Sitting_Idle02", 6.0f, 14.0f),
         };
 
+        /// <summary>Parts of a long take as clips of their own (seconds into it), facing her way from their first frame: she reaches up to
+        /// the back bar's shelves twice, first her left hand, then her right.</summary>
+        public static readonly (string Take, string Name, float Start, float End)[] Parts =
+        {
+            ("Organise_Shelves_01", "Shelf_Reach", 1.75f, 4.15f),
+            ("Organise_Shelves_03", "Shelf_Low", 2.6f, 4.6f),   // (a small thing off the console, her right hand)
+        };
+
         /// <summary>The bartender packs (ThirdPartySetup.Fetch): The Mighty Cat's bartender, ActorCore's motions, Kevin
         /// Iglesias' female idle.</summary>
         const string MightyCatDir = Root + "/MightyCat", ActorCoreDir = Root + "/ActorCore", KevinHumanDir = Root + "/KevinIglesiasHuman";
@@ -142,11 +150,20 @@ namespace SmuckoDome.Editor
                     c.keepOriginalPositionY = false;
                     c.heightFromFeet = true;
                 }
-                mi.clipAnimations = new[] { c };
+                var all = new List<ModelImporterClipAnimation> { c };
+                foreach (var (take, part, start, end) in Parts)
+                    if (take == name)
+                    {
+                        float fps = mi.importedTakeInfos.Length > 0 && mi.importedTakeInfos[0].sampleRate > 0f ? mi.importedTakeInfos[0].sampleRate : 30f;
+                        all.Add(new ModelImporterClipAnimation
+                        {
+                            name = part, takeName = c.takeName, firstFrame = start * fps, lastFrame = end * fps, lockRootRotation = true, lockRootPositionXZ = true,
+                            lockRootHeightY = true, heightFromFeet = true,
+                        });
+                    }
+                mi.clipAnimations = all.ToArray();
                 mi.SaveAndReimport();
-                var clip = AssetDatabase.LoadAllAssetsAtPath(p).OfType<AnimationClip>().FirstOrDefault(a => !a.name.StartsWith("__preview__"));
-                if (clip != null)
-                    clips.Add(clip);
+                clips.AddRange(AssetDatabase.LoadAllAssetsAtPath(p).OfType<AnimationClip>().Where(a => !a.name.StartsWith("__preview__")));
             }
             if (clips.Count == 0)
                 return;

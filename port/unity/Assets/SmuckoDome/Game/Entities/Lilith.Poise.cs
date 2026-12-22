@@ -62,7 +62,7 @@ namespace SmuckoDome.Game.Entities
 
         void PoseTick()
         {
-            if (!With)
+            if (Captured || !With)
             {
                 _poseAt = _t;
                 return;
@@ -86,7 +86,7 @@ namespace SmuckoDome.Game.Entities
         /// <summary>The lean of the pose she's in (degrees forward), a little more when she speaks or he's just flirted.</summary>
         float PoseLean()
         {
-            if (!With)
+            if (Captured || !With)   // (her leans are the performer's own)
                 return 0f;
             float a = _pose1 switch { Pose.Forearms => 27f, Pose.Chin => 25f, Pose.Rim => 13f, Pose.Hair => 6f, _ => 3f };
             return a + (Speaking ? 3f : 0f) + (_t < _closeUntil ? 6f : 0f);
@@ -100,7 +100,7 @@ namespace SmuckoDome.Game.Entities
             if (_hipsB == null)
                 return;
             // (leaning there she's never still: her shoulders drift over her elbows, a turn, a tilt, slowly)
-            _swayK = Mathf.MoveTowards(_swayK, With ? 1f : 0f, dt / 1.5f);
+            _swayK = Mathf.MoveTowards(_swayK, !Captured && With ? 1f : 0f, dt / 1.5f);
             float s1 = Mathf.PerlinNoise(_t * 0.23f, 41.3f) - 0.5f, s2 = Mathf.PerlinNoise(_t * 0.19f, 53.9f) - 0.5f, s3 = Mathf.PerlinNoise(_t * 0.27f, 61.1f) - 0.5f;
             _spineF!.rotation = Quaternion.AngleAxis(_swayK * 15f * s1, Vector3.up) * Quaternion.AngleAxis(_swayK * 10f * s2, fwd) * Quaternion.AngleAxis(_swayK * 6f * s3, right) * _spineF.rotation;
             if (Mathf.Abs(a) < 0.05f)
@@ -171,6 +171,16 @@ namespace SmuckoDome.Game.Entities
                 if (Array.Exists(bs, b => b == null))
                     return;
                 _joints = Array.ConvertAll(bs, b => new Joint { B = b!, Raw = b!.localRotation, Out = b!.localRotation });
+                return;
+            }
+            if (_takeW > 0f)
+            {
+                foreach (var j in _joints)
+                {
+                    j.Raw = j.Out = j.B.localRotation;   // (a captured take blends itself)
+                    j.Age = 9f;
+                    j.Last = 9f;
+                }
                 return;
             }
             const float For = 0.38f;
@@ -447,7 +457,7 @@ namespace SmuckoDome.Game.Entities
         }
         Transform? _labHim;
         /// <summary>Labs: the pose she's in, and how deep her right hand or forearm is inside her (m; 0 clear).</summary>
-        public string LabPose => _pose1.ToString();
+        public string LabPose => Captured ? _stand : _pose1.ToString();
         public string LabWeights => string.Format(System.Globalization.CultureInfo.InvariantCulture, "[fore {0:0.00} chin {1:0.00} hair {2:0.00} rim {3:0.00}]", _wFore, _wChin, _wHair, _wRim);
         public float LabDepth()
         {
@@ -644,6 +654,8 @@ namespace SmuckoDome.Game.Entities
         {
             if (!NewBody || !Chatting())
                 return false;
+            if (Captured)
+                return Told(action);   // (Lilith.Chat.cs)
             void Hand(float at, float dur)
             {
                 _handAt = _t + at;

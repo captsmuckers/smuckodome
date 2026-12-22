@@ -23,7 +23,14 @@ namespace SmuckoDome.Game.Entities
             public string Model;
             /// <summary>The drink left in it (its id).</summary>
             public string Fill;
+            /// <summary>Timed for the captured takes; how long after the pick she turns away; told when it's in her hand.</summary>
+            public bool Captured;
+            public float Away;
+            public Action? OnTaken;
         }
+
+        /// <summary>Hers, standing in for the real glass till her hand closes on it (not drawn before).</summary>
+        GameObject? _clearing;
 
         /// <summary>Clears done on this client (labs, shots).</summary>
         public int Clears { get; private set; }
@@ -38,13 +45,60 @@ namespace SmuckoDome.Game.Entities
             EndWalk(false);
             if (_ragRest != null && !_ragRest.activeSelf)
                 _ragRest.SetActive(true);   // (a chore cut short: the rag back on its spot)
+            EndTake();
+            HandedOver();
+            PutBack();
             Prop(null, false);
             Prop(null, true);
+            if (_clearing != null)
+                Destroy(_clearing);
+            _clearing = null;
             float t0 = _t - Mathf.Max(0f, s.Elapsed);
             float tPick = t0 + s.Pick, tPut = t0 + s.Put, tEnd = t0 + s.Total;
             ServeStart = t0;
             ServeEnd = tEnd;
             AddWalk(s.GoWalk, t0 + s.GoWalk.Total);
+            if (CanTake("clear") && CanTake("reach") && s.Captured)
+            {
+                // (captured: she reaches over for it, it comes away in her hand, and goes up on the back bar)
+                Full(s.Model, s.Fill);
+                var g = _clearing = _propR;
+                _propR = null;
+                if (g != null)
+                {
+                    g.transform.SetParent(transform.parent, true);
+                    g.transform.SetPositionAndRotation(s.PickAt + Vector3.up * (PropHeight(s.Model) * GripAt(s.Model)), Quaternion.LookRotation(Flat(s.GoWalk.EndFwd).normalized, Vector3.up));
+                    foreach (var r in g.GetComponentsInChildren<Renderer>())
+                        r.forceRenderingOff = true;
+                }
+                float tTake = t0 + s.GoWalk.Total, tGo = tPick + s.Away, tReach = tGo + s.CarryWalk.Total;
+                _steps.Add(new WorkStep
+                {
+                    Kind = "take", Arg = "clear", Pos = s.PickAt, From = tTake, Until = tGo,
+                    Before = () =>
+                    {
+                        _waiting = (g, s.Model, null, "");
+                        _onTake = () =>
+                        {
+                            if (g != null)
+                                foreach (var r in g.GetComponentsInChildren<Renderer>())
+                                    r.forceRenderingOff = false;
+                            _clearing = null;
+                            Clears++;
+                            s.OnTaken?.Invoke();
+                            Debug.Log("lilith: clear " + Clears + " picked up " + s.Model + " (put away at " + (s.Put - s.Pick).ToString("0.0") + " s)");
+                        };
+                    },
+                });
+                AddWalk(s.CarryWalk, tReach);
+                Add("take", "reach", tEnd - tReach, default, default, tEnd);
+                At(tPut, () => Prop(null, false));
+                AddWalk(s.HomeWalk, tEnd + s.HomeWalk.Total);
+                _nextChore = tEnd + s.HomeWalk.Total + R(8f, 14f) + Stay;
+                foreach (var st in _steps)
+                    st.Skip = st.Until >= 0f && st.Until <= _t;
+                return;
+            }
             // the reach over the counter: her hand to the glass, at the contact it's hers
             Add("act", "pick_up", Mathf.Max(0.3f, tPick + 0.5f - (t0 + s.GoWalk.Total)), default, default, tPick + 0.5f);
             PickUp(false, s.PickAt, s.Model, Mathf.Max(t0 + s.GoWalk.Total, tPick - 0.9f), tPick, tPick + 0.55f, () =>
@@ -70,6 +124,10 @@ namespace SmuckoDome.Game.Entities
             _at.Clear();
             _goals.RemoveAll(g => !g.Hold);
             _stepStarted = false;
+            EndTake();
+            if (_clearing != null)
+                Destroy(_clearing);
+            _clearing = null;
             Prop(null, false);
             ServeEnd = _t;
             if (_pts.TryGetValue("home", out var home))

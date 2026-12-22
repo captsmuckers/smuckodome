@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Vec2 = System.Numerics.Vector2;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Kart;
 using SmuckoDome.Game.Audio;
@@ -48,15 +49,39 @@ namespace SmuckoDome.Modes.Kart
             if (_shaken != null)
                 _shaken.ShakeOffset = Vector2.zero;   // (the rig outlives the mode)
             _shaken = null;
+            FeelCleanup();
         }
 
         /// <summary>kart_race.gd:441-517 _process (the sound half) and the net lab's client frame.</summary>
+        /// <summary>Kart's own controls (Settings > Controls): the stick only steers; gas, brake, drift and items are buttons. The stick pulled
+        /// back as the item goes: behind me (the gas stays on).</summary>
+        public override void LocalDrive(SmuckoDome.Game.Input.GameControls.Driving d, ref Vec2 raw, ref int bits)
+        {
+            raw = Drive(d.Steer, d.Gas, d.Brake, d.Drift, d.Item, d.Back, ref bits);
+            _rearTill = d.Rear ? Time.unscaledTime + 0.12f : 0f;   // (a menu over the race: nobody's holding it)
+        }
+        float _rearTill;
+        bool _rear;
+
+        /// <summary>What's sent for them (KartRace.CtlFrom reads it back).</summary>
+        public static Vec2 Drive(float steer, bool gas, bool brake, bool drift, bool item, bool back, ref int bits)
+        {
+            bits &= ~(1 | 2 | 4 | 16 | 32);
+            if (gas && !brake) bits |= 2;
+            if (item) bits |= 4;
+            if (drift) bits |= 16;
+            if (brake) bits |= 32;
+            var r = new Vec2(steer, brake || item && back ? 1f : gas ? -1f : 0f);
+            return r.Length() > 1f ? Vec2.Normalize(r) : r;
+        }
+
         public override void ClientFrame(double dt)
         {
             NetLabFrame(dt);
             ClockFrame(dt);   // (the track's timed hazards, drawn at the race clock)
             ItemsFrame(dt);   // (hooks, weapons, what lies about: KartRaceMode.Items.cs)
-            DashTick();   // (P4-KART-26: the dash on my kart)
+            FeelFrame(dt);   // (what each kart looks like driving: KartRaceMode.Feel.cs)
+            HudFrame(dt);   // (the badge, the title on the grid: KartRaceMode.Hud.cs)
             RescueFade(dt);   // (the off-track rescue's screen dip)
             if (AudioSystem.I == null || AudioSystem.Silent)
                 return;
@@ -93,12 +118,12 @@ namespace SmuckoDome.Modes.Kart
                 s.V = GdMath.Lerp(s.V, hv.LengthGd(), a);
                 s.Slip = GdMath.Lerp(s.Slip, Math.Abs(vel.Y) < 3.0f ? Math.Abs(hv.Dot(right)) : 0.0, a);
                 int fl = e.NetFlags;
-                double fr = GdMath.Clamp(s.V / BaseSpeed, 0.0, 1.8);
+                double fr = GdMath.Clamp(s.V / Tune.Top, 0.0, 1.8);
                 double rev = GdMath.Clamp((s.V - prevV) / Math.Max(dt, 0.001) * 0.04, 0.0, 0.25);   // a little extra when accelerating
                 s.Rev = GdMath.Lerp(s.Rev, revving && e == mine ? 1.0 : 0.0, 1.0 - Math.Exp(-6.0 * dt));
                 if (s.E != null)
                 {
-                    s.E.pitch = (float)(0.72 + fr * 1.0 + rev + s.Rev * 0.7 + ((fl & 32) != 0 ? 0.18 : 0.0));
+                    s.E.pitch = (float)(0.72 + fr * 0.95 + Gears(fr) + rev + s.Rev * 0.7 + ((fl & 32) != 0 ? 0.28 : 0.0));
                     s.E.volume = (float)(Math.Pow(10.0, (-13.0 + KartDb + 8.0 * GdMath.Clamp(fr + s.Rev * 0.6, 0.0, 1.0)) / 20.0) * Volumes.Gain("SFX"));
                 }
                 if (s.S != null)
@@ -127,8 +152,18 @@ namespace SmuckoDome.Modes.Kart
         {
             if (!(v is EntityBase e))
                 return false;
-            Shake(rig as SmuckoDome.Game.Camera.CameraRig, e.DrawnPosition);
-            return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0, BaseSpeed, dt, OutOfControl(e));
+            Shake(rig as SmuckoDome.Game.Camera.CameraRig, e);
+            if (rig is SmuckoDome.Game.Camera.CameraRig cr)
+                (cr.FocusOffset, cr.ChasePitch) = (new Vec3(0f, (float)-Tune.CamDown, 0f), Tune.CamPitch);
+            // the rear view: the chase goes on as it was underneath, the picture is the other way round (a cut, there and back)
+            if (_rear)
+                rig.Yaw -= Mathf.PI;
+            bool ran = Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.DrawnPose.rotation * Vector3.forward), (v.NetFlags & 32) != 0,
+                new SmuckoDome.Game.Camera.VehicleChaseCam.Feel { Top = Tune.Top, FovTop = Tune.FovTop, FovBoost = Tune.FovBoost, Back = Tune.CamBoostBack }, dt, OutOfControl(e));
+            _rear = Time.unscaledTime < _rearTill;
+            if (_rear)
+                rig.Yaw += Mathf.PI;
+            return ran;
         }
 
         /// <summary>Is this kart spinning or sliding, as far as this screen knows? (my own predicted kart at once; anyone's, watched or
@@ -143,14 +178,21 @@ namespace SmuckoDome.Modes.Kart
             return false;
         }
 
+        /// <summary>The note climbing through three gears (it drops back as it changes up).</summary>
+        static double Gears(double fr)
+        {
+            double g = fr < 0.35 ? fr / 0.35 : fr < 0.68 ? (fr - 0.35) / 0.33 : fr < 1.04 ? (fr - 0.68) / 0.36 : 1.0;
+            return 0.3 * g * g - 0.08;
+        }
+
         SmuckoDome.Game.Camera.CameraRig? _shaken;
 
         /// <summary>The track's rumble (TrackView.ShakeAt) on the chase camera; Settings > Video > Screen effects scales it.</summary>
-        void Shake(SmuckoDome.Game.Camera.CameraRig? rig, Vec3 at)
+        void Shake(SmuckoDome.Game.Camera.CameraRig? rig, EntityBase kart)
         {
             if (rig == null)
                 return;
-            double k = (View?.ShakeAt(at) ?? 0.0) * SmuckoDome.Game.UI.UserSettings.FxScale;
+            double k = (View?.ShakeAt(kart.DrawnPosition) ?? 0.0) * SmuckoDome.Game.UI.UserSettings.FxScale;
             if (k < 0.001 && _shaken == null)
                 return;
             _shaken = k < 0.001 ? null : rig;

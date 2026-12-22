@@ -11,14 +11,15 @@ namespace SmuckoDome.Game.Camera
         /// <summary>Seconds since the mouse / stick last turned the view.</summary>
         double LookIdle { get; }
         double ExtraFov { get; set; }
+        /// <summary>Metres the camera's arm is longer (a boost pulls it back).</summary>
+        double Pull { get; set; }
     }
 
     /// <summary>
     /// S-CAM-VEH (P4-KART-28; camera_rig.gd:163-175, kart_race.gd:661-697): the camera when your body sits in a vehicle.
     /// By default (<see cref="Default"/>) it drifts round behind the vehicle once you haven't looked round for 1.2 s. A mode
-    /// can run its own (ModeBase.ChaseCam): the kart race's (<see cref="Kart"/>) swings in behind fast, leads into turns
-    /// (between the nose and where you're going, plus the turn rate), shows a bit of the drift angle, widens the FOV with
-    /// speed and kicks it out on a boost; looking round with the mouse / stick wins for 0.9 s. Godot space: a heading is
+    /// can run its own (ModeBase.ChaseCam): the kart race's (<see cref="Kart"/>) follows where the kart is going, looks into turns,
+    /// shows a bit of the drift angle, widens the FOV with speed, kicks it out and backs off on a boost; looking round with the mouse / stick wins for 0.9 s. Godot space: a heading is
     /// atan2(-fwd.x, -fwd.z), like the rig's yaw.
     /// </summary>
     public static class VehicleChaseCam
@@ -42,24 +43,35 @@ namespace SmuckoDome.Game.Camera
                 rig.Yaw = (float)LerpAngle(rig.Yaw, Heading(vehicleFwd), 1.0 - Math.Exp(-2.5 * dt));
         }
 
-        /// <summary>kart_race.gd:663-697 chase_cam's state, one per mode instance.</summary>
+        /// <summary>How the kart's chase widens the view and backs off: degrees at the top speed, more in a boost, metres back in one.</summary>
+        public struct Feel
+        {
+            public double Top, FovTop, FovBoost, Back;
+        }
+
+        /// <summary>The kart race's, one per mode instance.</summary>
         public sealed class Kart
         {
             public Vec3 P, V;
-            public double Fov, Head, Yr;
+            public double Fov, Head, Yr, Pull;
+            /// <summary>The kart's speed along the ground as the camera sees it.</summary>
+            public double Speed { get; private set; }
             bool _started;
             /// <summary>The heading held through a spin; seconds of easing back left after it.</summary>
             double _hold, _back;
             bool _lost;
             /// <summary>The view never turns faster than this (rad/s): in a race, and coming out of a spin.</summary>
             public const double MaxTurn = 4.5, MaxBack = 2.5, BackT = 0.6;
+            /// <summary>How much of the kart's own angle shows (the rest is where it's going), and how far ahead of a turn it looks
+            /// (seconds of turning, radians at most).</summary>
+            public const double NoseShare = 0.25, Lead = 0.15, LeadMax = 0.42;
 
-            /// <summary>pos / fwd: the kart as drawn this frame (Godot space); boosting: its flags &amp; 32; baseSpeed: the
-            /// race's; lost: it's spinning or sliding (the owner, 2026-12-21: never turn the view with a spinning kart, it makes
-            /// people sick): the view keeps looking where the kart was going, no lead into the turn, no FOV kick, and eases back
-            /// behind it afterwards. A kart put somewhere else (a rescue): the view is cut there with it. Returns true (the
-            /// mode runs the camera).</summary>
-            public bool Step(IChaseRig rig, Vec3 pos, Vec3 fwd, bool boosting, double baseSpeed, double dt, bool lost = false)
+            /// <summary>pos / fwd: the kart as drawn this frame (Godot space); boosting: its flags &amp; 32; lost: it's spinning or
+            /// sliding (the owner, 2026-12-21: never turn the view with a spinning kart, it makes people sick): the view keeps
+            /// looking where the kart was going, no lead into the turn, no FOV kick, and eases back behind it afterwards. The view goes by
+            /// where the kart is GOING, not its nose, so a drift hangs across the picture instead of swinging it. A kart put
+            /// somewhere else (a rescue): the view is cut there with it. Returns true (the mode runs the camera).</summary>
+            public bool Step(IChaseRig rig, Vec3 pos, Vec3 fwd, bool boosting, Feel feel, double dt, bool lost = false)
             {
                 if (!_started)
                 {
@@ -73,14 +85,17 @@ namespace SmuckoDome.Game.Camera
                 if (cut)
                     vel = V = Vec3.Zero;
                 var went = V;
-                V = Vec3.Lerp(V, vel, (float)(1.0 - Math.Exp(-10.0 * dt)));
+                V = Vec3.Lerp(V, vel, (float)(1.0 - Math.Exp(-14.0 * dt)));
                 var hv = new Vec3(V.X, 0, V.Z);
                 fwd.Y = 0;
                 fwd = fwd.LengthSquared() > 1e-8f ? Vec3.Normalize(fwd) : new Vec3(0, 0, -1);
-                double head = Heading(fwd);
+                double nose = Heading(fwd), spd = Speed = hv.Length();
+                // the way it's going; the nose's when it hardly moves, or backs up
+                double going = spd > 1.0 && Vec3.Dot(hv, fwd) > 0f ? Math.Atan2(-hv.X, -hv.Z) : nose;
+                double head = LerpAngle(nose, going, Math.Clamp((spd - 1.0) / 3.0, 0.0, 1.0));
                 if (cut)
                 {
-                    Head = head;
+                    Head = head = nose;
                     Yr = _back = 0.0;
                     _lost = false;
                     if (rig.LookIdle > 0.9)
@@ -94,28 +109,29 @@ namespace SmuckoDome.Game.Camera
                 double yr = lost || _back > 0.0 ? 0.0 : AngleDiff(Head, head) / sdt;
                 Head = head;
                 Yr = Yr + (Math.Clamp(yr, -4.0, 4.0) - Yr) * (1.0 - Math.Exp(-6.0 * dt));
-                double want = head;
-                double spd = hv.Length();
-                if (spd > 3.0 && Vec3.Dot(Vec3.Normalize(hv), fwd) > 0.3f)
-                    want = head + AngleDiff(head, Math.Atan2(-hv.X, -hv.Z)) * 0.4;   // between the nose and where you're going
-                want += Math.Clamp(Yr * 0.14, -0.3, 0.3);                               // look into the turn
+                double want = head + Math.Clamp(AngleDiff(head, nose), -0.9, 0.9) * NoseShare;
+                want += Math.Clamp(Yr * Lead, -LeadMax, LeadMax);                       // look into the turn
                 double pull = 7.0, most = MaxTurn;
                 if (lost)
                     (want, pull, most) = (_hold, 2.0, 0.5);
                 else if (_back > 0.0)
                 {
                     _back -= dt;
-                    (want, most) = (head, MaxBack);
-                    if (Math.Abs(AngleDiff(rig.Yaw, head)) > 0.15)
+                    (want, most) = (nose, MaxBack);
+                    if (Math.Abs(AngleDiff(rig.Yaw, nose)) > 0.15)
                         _back = Math.Max(_back, dt);   // (it ended up facing elsewhere: take the time it needs)
                 }
                 if (rig.LookIdle > 0.9)
                     rig.Yaw = (float)(rig.Yaw + Math.Clamp(AngleDiff(rig.Yaw, want) * (1.0 - Math.Exp(-pull * dt)), -most * dt, most * dt));
-                double tgt = Math.Clamp(spd / baseSpeed, 0.0, 1.4) * 5.0 + (boosting && !lost ? 12.0 : 0.0);
+                double k = Math.Clamp(spd / feel.Top, 0.0, 1.0);   // (past the top speed only a boost widens it: not the kick out of a wreck)
+                double tgt = k * k * feel.FovTop + (boosting && !lost ? feel.FovBoost : 0.0);
                 if (lost)
                     tgt = Math.Min(tgt, Fov);
                 Fov = Fov + (tgt - Fov) * (1.0 - Math.Exp(-(tgt > Fov ? 7.0 : 2.5) * dt));
                 rig.ExtraFov = Fov;
+                double back = boosting && !lost ? feel.Back : 0.0;
+                Pull = Pull + (back - Pull) * (1.0 - Math.Exp(-(back > Pull ? 5.0 : 2.0) * dt));
+                rig.Pull = Pull;
                 return true;
             }
         }

@@ -15,6 +15,21 @@ namespace SmuckoDome.Game.Input
         public readonly InputAction Move, Look, Jump, Grab, Slap, Use, Rotate, Sprint, Reload, Crouch, Brake, ZoomIn, ZoomOut;
         /// <summary>controls.gd DEFAULTS vote / scores / menu / chat / voice_ptt (the HUD and menus read these).</summary>
         public readonly InputAction Vote, Scores, Menu, Chat, ChatTeam, VoicePtt, BugReport;
+        /// <summary>Kart's own controls (Settings > Controls, the "Kart:" rows); KartSteer: -1 left .. 1 right.</summary>
+        public readonly InputAction KartGas, KartBrake, KartSteer, KartDrift, KartItem, KartRear;
+        /// <summary>What Kart's controls say now. Back: the stick (or the brake's key) pulled back.</summary>
+        public struct Driving
+        {
+            public float Steer;
+            public bool Gas, Brake, Drift, Item, Back, Rear;
+        }
+
+        public Driving Drive() => new Driving
+        {
+            Steer = UnityEngine.Mathf.Clamp(KartSteer.ReadValue<float>(), -1f, 1f), Gas = KartGas.IsPressed(), Brake = KartBrake.IsPressed(),
+            Drift = KartDrift.IsPressed(), Item = KartItem.IsPressed(), Rear = KartRear.IsPressed(), Back = Move.ReadValue<UnityEngine.Vector2>().y < -0.6f,
+        };
+
         /// <summary>A mode's own extra actions (Deadline's G / F / stick click, game.gd _ensure_actions), any device.</summary>
         public readonly InputActionMap ExtraMap = new InputActionMap("extra");
 
@@ -40,6 +55,12 @@ namespace SmuckoDome.Game.Input
             ChatTeam = Map.AddAction("chat_team", InputActionType.Button);
             VoicePtt = Map.AddAction("voice_ptt", InputActionType.Button);
             BugReport = Map.AddAction("bug_report", InputActionType.Button);   // (F8: the report window, hud.gd:1032)
+            KartGas = Map.AddAction("kart_gas", InputActionType.Button);
+            KartBrake = Map.AddAction("kart_brake", InputActionType.Button);
+            KartSteer = Map.AddAction("kart_steer", InputActionType.Value);
+            KartDrift = Map.AddAction("kart_drift", InputActionType.Button);
+            KartItem = Map.AddAction("kart_item", InputActionType.Button);
+            KartRear = Map.AddAction("kart_rear", InputActionType.Button);
             ApplyBindings();
             Bindings.Changed += ApplyBindings;
         }
@@ -90,6 +111,27 @@ namespace SmuckoDome.Game.Input
             }
         }
 
+        /// <summary>Two directions as one axis: the keys, and the stick itself (all of its travel but the slack round its middle) while it's on
+        /// its default; else what the player chose, each side for itself.</summary>
+        static void Steer(InputAction a, string left, string right)
+        {
+            var (kl, pl) = Bindings.Of(left);
+            var (kr, pr) = Bindings.Of(right);
+            void Two(string[] l, string[] r)
+            {
+                if (l.Length + r.Length == 0)
+                    return;
+                var c = a.AddCompositeBinding("1DAxis");
+                foreach (var p in l) c.With("Negative", p);
+                foreach (var p in r) c.With("Positive", p);
+            }
+            Two(kl, kr);
+            if (pl.Length > 0 && Same(pl, Bindings.Defaults[left].Pad) && Same(pr, Bindings.Defaults[right].Pad))
+                a.AddBinding("<Gamepad>/leftStick/x");   // (the slack round its middle is the Input System's own: an eighth)
+            else
+                Two(pl, pr);
+        }
+
         static void ButtonBindings(InputAction a, string action)
         {
             var (kb, pad) = Bindings.Of(action);
@@ -128,6 +170,12 @@ namespace SmuckoDome.Game.Input
             ButtonBindings(ChatTeam, "chat_team");
             ButtonBindings(VoicePtt, "voice_ptt");
             ButtonBindings(BugReport, "bug_report");
+            ButtonBindings(KartGas, "kart_gas");
+            ButtonBindings(KartBrake, "kart_brake");
+            ButtonBindings(KartDrift, "kart_drift");
+            ButtonBindings(KartItem, "kart_item");
+            ButtonBindings(KartRear, "kart_rear");
+            Steer(KartSteer, "kart_left", "kart_right");
             if (on)
                 Map.Enable();
         }

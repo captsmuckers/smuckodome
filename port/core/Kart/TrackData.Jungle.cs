@@ -20,7 +20,7 @@ namespace SmuckoDome.Core.Kart
         /// <summary>The river's middle, from the fall away to the south; how far its bed is level each side, how far its banks slope, how far down
         /// the bed is and the water's top. The road goes through it: about 0.3 m of water over the ford and the shortcut.</summary>
         public static readonly Vector2[] River = { V(82, -126), V(80, -84), V(78, -50), V(84, 0), V(78, 90) };
-        public const double RiverHalfW = 13.0, BankW = 11.0, BedY = -0.7, WaterY = -0.4;
+        public const double RiverHalfW = 13.0, BankW = 12.2, BedY = -0.7, WaterY = -0.4;
         /// <summary>The deep water: the pool under the fall, and the river below the ford.</summary>
         public static readonly Rect2 Pool = new Rect2(V(86, -141), V(16, 28)), Deep = new Rect2(V(70, -70), V(19, 36));
         /// <summary>For the view: the curtain of the fall (it comes down along this line, FallsHigh m), the pyramid's outside (a thick shell round the chamber,
@@ -78,7 +78,7 @@ namespace SmuckoDome.Core.Kart
                 new KartShell { Id = "waterfall", S0 = LapAt(12, 0.05), S1 = LapAt(12, 0.8), HalfW = 9.0, High = 14.0 },
                 new KartShell { Id = "flooded_tunnel", S0 = LapAt(20, 0.6), S1 = LapAt(23, 0.1), HalfW = 8.5, High = 7.0 },
             };
-            Pads = new List<KartPad> { PadAt(1, 0.15), PadAt(13, 0.35), PadAt(24, 0.3) };
+            Pads = new List<KartPad> { PadAt(1, 0.15), PadS(43), PadAt(13, 0.35), PadS(323), PadAt(24, 0.3), JumpS(132) }   /* (over the first crocodile) */;
             BoxRows = new List<BoxRow> { R(4, 5, 0.5), R(12, 13, 0.15), R(20, 21, 0.6), R(27, 28, 0.5) };
             RowCands = new List<RowCand> { C(4, 5, 0.5, 0), C(12, 13, 0.15, 0), C(20, 21, 0.6, 0), C(27, 28, 0.5, 0), C(0, 1, 0.3, 0), C(14, 15, 0.52, 0),
                 C(10, 11, 0.5, 0), C(23, 24, 0.45, 0), C(8, 9, 0.7, 0) };

@@ -27,7 +27,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             "beach" => (new Color(0.05f, 0.55f, 0.65f), new Color(1f, 0.72f, 0.2f)),
             "jungle" => (new Color(0.1f, 0.42f, 0.16f), new Color(0.85f, 0.8f, 0.2f)),
-            "factory" => (new Color(0.2f, 0.32f, 0.5f), new Color(1f, 0.6f, 0.1f)),
+            "factory" => (new Color(0.34f, 0.09f, 0.07f), new Color(1f, 0.7f, 0.08f)),
             "park" => (new Color(0.13f, 0.4f, 0.2f), new Color(0.9f, 0.55f, 0.2f)),
             "harbour" => (new Color(0.1f, 0.22f, 0.45f), new Color(0.9f, 0.25f, 0.2f)),
             "snow" => (new Color(0.15f, 0.45f, 0.75f), new Color(0.8f, 0.92f, 1f)),

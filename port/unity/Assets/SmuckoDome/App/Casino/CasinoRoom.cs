@@ -59,7 +59,7 @@ namespace SmuckoDome.App.Lobby
         public const float BarX = 21.75f, BarZ0 = -0.5f, BarZ1 = 4.5f, BarH = 1.1f, BarD = 0.5f, EarlX = 12.9f + LoungeDx,
             ShelfX = 14.65f + LoungeDx, BackZ0 = -0.35f, BackZ1 = 4.35f, PatronX = 20.8f;
         /// <summary>The bartender's feet: just behind the counter (its back is BarX + BarD / 2 = 22.0), facing the customers.</summary>
-        public const float LilithX = 12.45f + LoungeDx;
+        public const float LilithX = 12.3f + LoungeDx;
         /// <summary>The back bar's wall (the lounge's east wall, room x).</summary>
         public const float BackWallX = LoungeX1;
         public static readonly Vec3 Pit = new Vec3(-9.4f, 0, 16.9f);       // :103 (the Back Room's craps pit)

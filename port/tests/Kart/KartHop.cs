@@ -6,13 +6,11 @@ using SmuckoDome.Core.Kart;
 
 namespace SmuckoDome.Core.Tests.Kart
 {
-    /// <summary>A kart driven along a line over the ground, up and down only: the handling's own sums (port/unity KartDrive.cs: top speed,
-    /// acceleration, boost, gravity x 1.7, the suspension's pull, when it lets go of the ground), no steering and no walls. Good for
-    /// "does it clear the lake" and "does it fly off the hill"; the lab kart_jump is the same question in the real physics.</summary>
+    /// <summary>A kart sent along a line over the ground in the real handling (KartHandling; its own sums before 2026-12-21), gas down,
+    /// held to it sideways (so what's asked is up and down only), no walls. For "does it clear the lake" and "does it fly off the hill"; the lab kart_jump is the same question in
+    /// the engine's physics.</summary>
     static class KartHop
     {
-        const double Dt = 1.0 / 60.0, RideH = 0.42, Grav = 9.8 * 1.7, Accel = 1.25, OverDecay = 7.0, BoostAccel = 45.0;
-
         public sealed class Flight
         {
             /// <summary>Fell under the track's FallY: a splash and a respawn.</summary>
@@ -23,107 +21,68 @@ namespace SmuckoDome.Core.Tests.Kart
             public double TopSpeed;
         }
 
+        /// <summary>Back over the line, going and looking along it, at the speed it has.</summary>
+        static void Guide(SimKart k, Vector2 a, Vector2 b)
+        {
+            var dir = (b - a).Normalized();
+            var on = a + dir * (k.At - a).Dot(dir);
+            var v = new Vector2(k.Pose.V.X, k.Pose.V.Z);
+            float sp = v.LengthGd();
+            k.Pose.P = new Vector3(on.X, k.Pose.P.Y, on.Y);
+            k.Pose.V = new Vector3(dir.X * sp, k.Pose.V.Y, dir.Y * sp);
+            k.Pose.Q = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(GdVec.Up, -k.Nose.AngleTo(dir)) * k.Pose.Q);
+        }
+
         /// <summary>From the start of line at speed v0. top: its top speed; boostAt(p) = (seconds, power) to give there, 0 = none.
         /// ramp(p): a surface over the ground (NaN = none).</summary>
-        public static Flight Run(KartTrack t, List<Vector2> line, double v0, double top, Func<Vector2, (double T, double Pow)> boostAt, Func<Vector2, double> ramp)
+        public static Flight Run(KartTune tune, KartTrack t, List<Vector2> line, double v0, double top, Func<Vector2, (double T, double Pow)> boostAt, Func<Vector2, double> ramp)
         {
-            var cum = new List<double> { 0.0 };
-            for (int i = 0; i < line.Count - 1; i++)
-                cum.Add(cum[i] + line[i].DistanceTo(line[i + 1]));
-            Vector2 At(double s)
-            {
-                int i = 0;
-                while (i < line.Count - 2 && cum[i + 1] <= s)
-                    i++;
-                return line[i].Lerp(line[i + 1], (s - cum[i]) / (cum[i + 1] - cum[i]));
-            }
-            double H(double s)
-            {
-                var p = At(s);
-                double r = ramp(p), g = t.GroundH(p);
-                return double.IsNaN(r) ? g : Math.Max(g, r);
-            }
+            var w = new SimWorld(t, false) { Extra = p => { double r = ramp(p); return double.IsNaN(r) ? r : Math.Max(r, t.GroundH(p)); } };
+            var k = new SimKart(1, false, tune);
+            var dir = (line[1] - line[0]).Normalized();
+            var at = line[0] + dir;
+            k.Put(t.G3(at, KartHandling.RideH), KartTrack.YawOf(dir), v0);
+            k.R.C.Gnd = true;
+            k.R.C.Top = k.R.C.BaseTop = top;
             var o = new Flight();
-            double tilt = 0.0, s = 1.0, y = H(1.0) + RideH, vs = v0, vy = v0 * (H(1.1) - H(1.0)) * 10.0, boost = 0.0, pow = 1.0, air = 0.0, offS = 0.0, high = 0.0;
-            bool gnd = true;
-            while (s < cum[^1] - 1.0)
+            int seg = 0;
+            double air = 0.0, high = 0.0;
+            var off = at;
+            for (int tick = 0; tick < 60 * 90; tick++)
             {
-                // the wheels, 0.62 m before and behind its middle, square to the kart (lined up with the ground it was last on); one
-                // that finds no ground within its ray's length doesn't count (over a lip: the back ones still hold it)
-                int hits = 0;
-                double d = 0.0, rise = 0.0, bc = Math.Cos(tilt), bs = Math.Sin(tilt);
-                foreach (double w in new[] { 0.62, -0.62 })
-                {
-                    double x = s + w * bc, up = y + w * bs - H(x), k = (H(x + 0.02) - H(x - 0.02)) / 0.04;
-                    double r = up / (bc + k * bs);   // (along the kart's own down, to a slope k)
-                    if (r > RideH + 0.55 || r < -0.35)
-                        continue;
-                    hits++;
-                    d += r;
-                    rise += k;
-                }
-                d = hits > 0 ? d / hits : 99.0;
-                double slope = hits > 0 ? rise / hits : 0.0, cos = 1.0 / Math.Sqrt(1.0 + slope * slope), sin = slope * cos;
-                bool was = gnd;
-                gnd = d < RideH + (was ? 0.35 : 0.12);
-                if (gnd)
-                    tilt += (Math.Atan(slope) - tilt) * Math.Min(1.0, 16.0 * Dt);
-                if (gnd && !was)
+                while (seg < line.Count - 2 && KartTrack.Seg(k.At, line[seg], line[seg + 1]).T >= 0.999)
+                    seg++;
+                if (seg == line.Count - 2 && (k.At.DistanceTo(line[^1]) < 2.0 || (KartTrack.Seg(k.At, line[seg], line[seg + 1]).T >= 0.999 && k.R.C.Gnd)))
+                    break;
+                var (bt, bp) = boostAt(k.At);
+                if (bt > 0.0 && k.R.C.BoostT <= 0.0)
+                    k.R.C.Give(bt, bp);
+                k.Step(new KartInput { Thr = 1.0 }, KartSim.Dt, w);
+                Guide(k, line[seg], line[seg + 1]);
+                k.D.Events.Clear();
+                o.TopSpeed = Math.Max(o.TopSpeed, k.Speed);
+                if (k.R.C.Gnd)
                 {
                     if (air > o.Air)
                     {
                         o.Air = air;
-                        o.Far = s - offS;
+                        o.Far = off.DistanceTo(k.At);
                         o.High = high;
-                        o.Off = At(offS);
-                        o.Down = At(s);
+                        o.Off = off;
+                        o.Down = k.At;
                     }
-                    double hit = -vs * sin + vy * cos;
-                    if (hit < 0.0)
-                    {
-                        vs += hit * sin;
-                        vy -= hit * cos;
-                    }
-                }
-                if (!gnd && was)
-                {
-                    offS = s;
                     air = high = 0.0;
-                }
-                var (bt, bp) = boostAt(At(s));
-                if (bt > 0.0)
-                {
-                    boost = bt;
-                    pow = bp;
-                }
-                double want = boost > 0.0 ? top * pow : top;
-                if (gnd)
-                {
-                    double vf = vs * cos + vy * sin, vn = -vs * sin + vy * cos;
-                    if (boost > 0.0 && vf < want)
-                        vf = Math.Min(want, vf + BoostAccel * Dt);
-                    if (vf < want)
-                        vf = Math.Min(want, vf + Accel * want * GdMath.Clamp(1.0 - vf / (1.25 * want), 0.12, 1.0) * Dt);
-                    else
-                        vf = Math.Max(want, vf - OverDecay * Dt);
-                    vn += GdMath.Clamp(300.0 * (RideH - d) - 34.0 * vn, -30.0, 220.0) * Dt;
-                    vs = vf * cos - vn * sin;
-                    vy = vf * sin + vn * cos;
-                    o.TopSpeed = Math.Max(o.TopSpeed, vf);
+                    off = k.At;
                 }
                 else
                 {
-                    vy -= Grav * Dt;
-                    air += Dt;
-                    high = Math.Max(high, y - H(s) - RideH);
+                    air += KartSim.Dt;
+                    high = Math.Max(high, k.Pose.P.Y - w.H(k.At) - KartHandling.RideH);
                 }
-                boost = Math.Max(0.0, boost - Dt);
-                s += vs * Dt;
-                y += vy * Dt;
-                if (t.Fallen(At(Math.Min(s, cum[^1])), y))
+                if (t.Fallen(k.At, k.Pose.P.Y))
                 {
                     o.Fell = true;
-                    o.Down = At(s);
+                    o.Down = k.At;
                     return o;
                 }
             }

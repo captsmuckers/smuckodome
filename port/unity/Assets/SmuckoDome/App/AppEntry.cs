@@ -329,7 +329,10 @@ namespace SmuckoDome.App
             else if (SmuckoDome.App.Lobby.LoungeFilm.On)
                 SmuckoDome.App.Lobby.LoungeFilm.Attach(gameObject, s);   // (--lounge-film: the same, the host's own player by a script)
             else
+            {
                 node.OnTick += s.Tick;
+                s.TickClock = () => node.TickPercent;   // (what's drawn between two ticks)
+            }
             if (SmuckoDome.App.Lobby.LilithDemo.On)
                 s.LocalBot = SmuckoDome.App.Lobby.LilithDemo.Input;   // (--lilith-demo: the host's own player is the scene's customer; wins over the sampler)
             MakeHumanClient(s);

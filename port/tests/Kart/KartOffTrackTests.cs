@@ -43,6 +43,13 @@ namespace SmuckoDome.Core.Tests.Kart
             return (race, r);
         }
 
+        /// <summary>The old Gizmo Works, a plain wide road round an infield: what the rule was measured on.</summary>
+        static (KartRace Race, KartRacer R) OldGizmo()
+        {
+            var race = new KartRace(new Host(), GoldenTracks.Make("factory"), "factory");
+            return (race, race.Add(new KartRacer { Pid = 2, Cpu = true, Kart = new Body() }));
+        }
+
         /// <summary>One tick at pos: progress (the gates), then the rule.</summary>
         static bool Tick(KartRace race, KartRacer r, Vector2 pos)
         {
@@ -55,8 +62,8 @@ namespace SmuckoDome.Core.Tests.Kart
         [Test]
         public void ShortCutAcrossTheInfieldIsRescuedBehindWhereItLeft()
         {
-            // Gizmo Works: up the start straight to (0, -40), then straight east across the infield at 15 m/s.
-            var (race, r) = Fresh("factory");
+            // the old Gizmo Works: up the start straight to (0, -40), then straight east across the infield at 15 m/s.
+            var (race, r) = OldGizmo();
             var p = V(0, 5);
             while (p.Y > -40f)
             {
@@ -86,10 +93,10 @@ namespace SmuckoDome.Core.Tests.Kart
         [Test]
         public void SoftAndHardLimits()
         {
-            // Gizmo Works' start straight (x = 0, W 13): stand still at a set distance past the road edge.
+            // the old Gizmo Works' start straight (x = 0, W 13): stand still at a set distance past the road edge.
             foreach (var (edge, expect) in new[] { (3.0, -1.0), (6.0, KartRace.OffSoftT), (KartRace.OffHard + 2.0, KartRace.OffHardT) })
             {
-                var (race, r) = Fresh("factory");
+                var (race, r) = OldGizmo();
                 var p = V(race.T.W * 0.5 + edge, -20);
                 double t = 0.0;
                 bool hit = false;
@@ -108,7 +115,7 @@ namespace SmuckoDome.Core.Tests.Kart
         [Test]
         public void DippingBackInDoesNotResetTheClock()
         {
-            var (race, r) = Fresh("factory");
+            var (race, r) = OldGizmo();
             var off = V(race.T.W * 0.5 + 6.0, -20);
             var on = V(0, -20);
             double t = 0.0;
@@ -128,8 +135,8 @@ namespace SmuckoDome.Core.Tests.Kart
         [Test]
         public void TheRoadOnTheFarSideOfTheInfieldDoesNotCount()
         {
-            // Still in the first checkpoint window, on Gizmo Works' east road (a later stretch of the lap): rescued.
-            var (race, r) = Fresh("factory");
+            // Still in the first checkpoint window, on the old Gizmo Works' east road (a later stretch of the lap): rescued.
+            var (race, r) = OldGizmo();
             Tick(race, r, V(0, -10));
             var p = V(132, 0);
             Assert.Less(race.T.RoadDist(p).D, 1.0, "(that is main road)");

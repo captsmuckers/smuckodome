@@ -22,6 +22,7 @@ namespace SmuckoDome.Core.Tests.Harness
             ("No human finished. The neighbours are insufferable now.", "No human finished. The computers are being gracious about it, which is worse."),
             ("Menace to the neighbourhood", "Uninsurable"),
             ("MAPLE COURT", "SMUCKODOME SPEEDWAY"), ("BACK ALLEY 500", "GRIDLOCK"), ("Back Alley 500", "Gridlock"),
+            ("GIZMO WORKS", "BOOM & SONS"), ("Gizmo Works", "Boom & Sons"),
             // (the cup's track, by its neighbour, and Kart's own choice, by its one player: Paintball's PINECONE PARK, from 6, keeps
             // its name)
             ("\"id\":\"park\",\"lo\":1,\"name\":\"PINECONE PARK\"", "\"id\":\"park\",\"lo\":1,\"name\":\"STAMPEDE VALLEY\""),

@@ -59,7 +59,7 @@ namespace SmuckoDome.Core.Kart
             };
             // two trains parked side by side with the walls between them torn out: their outsides are the tunnel's walls there
             Shells = new List<KartShell> { new KartShell { Id = "train", S0 = LapAt(12, 0.1), S1 = LapAt(12, 0.85), HalfW = TunnelHalfW, High = 6.0 } };
-            Pads = new List<KartPad> { PadAt(0, 0.55), PadAt(21, 0.08), PadAt(32, 0.12) };
+            Pads = new List<KartPad> { PadAt(0, 0.55), PadS(31), PadAt(21, 0.08), PadAt(32, 0.12), PadS(698), JumpS(168), JumpS(236) }   /* (over the garbage truck's nose; over the steam) */;
             BoxRows = new List<BoxRow> { R(1, 2, 0.72), R(7, 8, 0.75), R(12, 13, 0.4), R(30, 31, 0.6) };
             RowCands = new List<RowCand> { C(1, 2, 0.72, 0), C(7, 8, 0.75, 0), C(12, 13, 0.4, 0), C(30, 31, 0.6, 0), C(3, 4, 0.75, 0),
                 C(6, 7, 0.5, 0), C(25, 26, 0.55, 0), C(18, 19, 0.35, 0) };

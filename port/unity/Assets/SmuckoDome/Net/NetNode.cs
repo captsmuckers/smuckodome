@@ -79,6 +79,8 @@ namespace SmuckoDome.Net
         public bool StartClient(string address, ushort port) => _nm.ClientManager.StartConnection(address, port);
         public bool ClientStarted => _nm.ClientManager.Started;
         public int ServerClientCount => _nm.ServerManager.Clients.Count;
+        /// <summary>How much of the time to the next tick is gone (0..1).</summary>
+        public double TickPercent => _nm.TimeManager.GetTickElapsedAsDouble() * TickRate;
         /// <summary>FishNet's own tick rate as configured (60 unless something overrode it).</summary>
         public ushort ConfiguredTickRate => _nm.TimeManager.TickRate;
 

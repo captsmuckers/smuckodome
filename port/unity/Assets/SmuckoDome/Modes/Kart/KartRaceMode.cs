@@ -41,11 +41,11 @@ namespace SmuckoDome.Modes.Kart
                 Goal = "A grand prix for people who shouldn't be driving: the best-placed human across the line wins (alone with the CPU drivers, only 1st place counts).",
                 How = new[]
                 {
-                    "{drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",
-                    "Hop into a turn with {sprint} or {jump} and hold it to DRIFT: blue, orange, purple sparks. Let go for a boost.",
-                    "Floor it on YELLOW for a rocket start (before the red light it floods). Tuck in behind a kart to slipstream.",
+                    "{kart_drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",
+                    "Hold {kart_drift} and steer to DRIFT: blue, orange, purple sparks. Let go for a boost. For the other side, let go and press again.",
+                    "Hop as you leave a ramp or a crest for a trick, and a boost when you land. Tuck in behind a kart to slipstream. Floor it on YELLOW for a rocket start.",
                     "Drive through a hook to snatch its weapon: red guns, orange bombs, green dirty tricks, blue speed. You carry two; the further back you are, the nastier.",
-                    "{slap} fires. Pull back as you press to fire behind you. Get wrecked and your weapon falls on the road for anyone.",
+                    "{kart_item} fires. Pull back as you press to fire behind you. Get wrecked and your weapon falls on the road for anyone.",
                 },
                 Tip = "Ends 30 s after the first human finishes, or when the clock runs out: then the furthest along wins.",
                 Team = "Free-for-all",
@@ -149,8 +149,7 @@ namespace SmuckoDome.Modes.Kart
             Blurb = "3 laps, no insurance. Drift for boosts, snatch weapons off the hooks.";
             KillY = -12.0;
             TimeLeft = 330.0;
-            CamDist = 7.0;
-            CamPitch = -14.0;
+            UseTune(TuneNow, false);   // (the camera's place too)
             CamOffset = new Vec3(0, 6, 9);
             CamFocus = new Vec3(0, 0, 8);
             Scoring = new ModeScoring(this);
@@ -328,6 +327,7 @@ namespace SmuckoDome.Modes.Kart
                 _look.Apply(View.Look);
             WallInCourse();
             Race = new KartRace(this, T, t) { BoxSeed = bs, Title = Title, TimeLeft = TimeLeft, TrackLabOn = TrackLab(), BotSkillArg = BotSkillArg };
+            Race.SetTune(Tune);
             Race.State = "intro";   // intro -> grid -> race -> done (Core starts at "race": the mode's first tick moves it on)
             Race.Cup = CupState;
             ItemsBuild();
@@ -550,20 +550,12 @@ namespace SmuckoDome.Modes.Kart
 
         // ------------------------------------------------------------------ HUD, prompt, results (Core KartResults)
 
-        /// <summary>kart_race.gd:2427-2434 hud.</summary>
-        public override HudData Hud()
-        {
-            if (Race == null)
-                return new HudData { Title = Title, Timer = TimeLeft };
-            Race.TimeLeft = TimeLeft;
-            if (Race.State == "intro" || Race.State == "grid")
-                return new HudData { Title = "", Timer = -1.0 };   // (nothing over the start lights; the title and the clock come with the green)
-            var h = Race.Hud();
-            return new HudData { Title = h.Title, Timer = h.Timer };   // (its GET READY: the start lights say it)
-        }
+        /// <summary>kart_race.gd:2427-2434 hud: nothing at the top, no title and no clock (the owner); what there is to know is in the corner
+        /// (KartRaceMode.Hud.cs).</summary>
+        public override HudData Hud() => new HudData { Title = "", Timer = -1.0 };
 
-        /// <summary>kart_race.gd:2466-2494 drive_prompt_for (your own chip row: place, lap, item, drift).</summary>
-        public override string PromptFor(IPlayer p) => KartRace.DrivePromptFor(Me);
+        /// <summary>The line at the bottom: the buttons, on the grid of a player's first races.</summary>
+        public override string PromptFor(IPlayer p) => Hints();
 
         /// <summary>kart_race.gd:2500-2513 records_stats.</summary>
         public override GdDict<string, RecordStat> RecordsStats()

@@ -47,14 +47,20 @@ namespace SmuckoDome.Game.Camera
         public double Zoom;
         public double ZoomFov = 0.68;
         public double ExtraFov { get; set; }
+        public double Pull { get; set; }
+        /// <summary>A chase camera's own tilt (degrees): PitchDeg eases back to it once nobody has looked round for a moment (null: stays as it was left).</summary>
+        public double? ChasePitch;
         public float ExtraRoll;
         Vec2 _sh;
         double _zm;
         double _t;
         double _lastLook = -10.0;
+        int _caught;
+        /// <summary>So many frames after the cursor is caught the mouse doesn't turn the view yet.</summary>
+        const int CaughtFrames = 4;
         /// <summary>Seconds since the mouse / stick last turned the view (the chase cameras wait for it).</summary>
         public double LookIdle => _t - _lastLook;
-        Vec3 _pivot;
+        Vec3 _pivot, _focusWas;
         bool _hasPivot;
         readonly CameraFollow _follow = new CameraFollow();
         readonly List<int> _excl = new List<int>();
@@ -86,6 +92,7 @@ namespace SmuckoDome.Game.Camera
             _zm = 0.0;
             ExtraRoll = 0f;
             ExtraFov = 0.0;
+            Pull = 0.0;
             _follow.Reset();
             DistMaxNow = mode.CamDistMax;
             FocusOffset = Vec3.Zero;
@@ -215,7 +222,9 @@ namespace SmuckoDome.Game.Camera
             if (_controls == null)
                 return;
             {
-                if (Cursor.lockState == CursorLockMode.Locked && Mouse.current != null)
+                // (catching the cursor moves it to the middle of the window: that isn't the player looking round, and it would turn the view in one frame)
+                _caught = Cursor.lockState == CursorLockMode.Locked ? _caught + 1 : 0;
+                if (_caught > CaughtFrames && Mouse.current != null)
                 {
                     var rel = Mouse.current.delta.ReadValue();
                     if (rel.magnitude > 120f)
@@ -249,6 +258,7 @@ namespace SmuckoDome.Game.Camera
             var pc = Profiles.CamOf(mode.MoveProfile);
             var focus = mode.CamFocus;
             _excl.Clear();
+            bool ride = false;
             double up = CameraMath.Up(PitchDeg);
             if (Session.PlayersByPeer.TryGetValue(WatchPeer != 0 ? WatchPeer : Session.Net.MyId, out var me) && me.Valid)
             {
@@ -260,9 +270,14 @@ namespace SmuckoDome.Game.Camera
                 focus += _follow.Lead + Vec3.UnitY * (float)(-_follow.Drop);
                 if (veh != null)
                 {
+                    ride = true;
                     // camera_rig.gd:166-175 (S-CAM-VEH): a mode's own chase camera (the kart race), else drift behind
                     _excl.Add(veh.Eid);
-                    if (!mode.ChaseCam(this, veh, dt) && veh is EntityBase vb)
+                    ChasePitch = null;
+                    bool chased = mode.ChaseCam(this, veh, dt);
+                    if (ChasePitch is double cp && LookIdle > 0.9)
+                        PitchDeg += (float)((cp - PitchDeg) * (1.0 - Math.Exp(-4.0 * dt)));
+                    if (!chased && veh is EntityBase vb)
                         VehicleChaseCam.Default(this, vb.transform.forward.ToGd(), dt);
                 }
             }
@@ -274,8 +289,17 @@ namespace SmuckoDome.Game.Camera
                 _pivot = focus;
                 _hasPivot = true;
             }
+            else if (ride && dt > 1e-6)
+            {
+                // (trailing something fast: the same easing solved exactly for a target that moves on through the frame, so how far it trails
+                // doesn't change with how long this frame happened to take)
+                double e = Math.Exp(-pc.Follow * dt);
+                var trail = (_focusWas - _pivot) * (float)e + (focus - _focusWas) * (float)((1.0 - e) / (pc.Follow * dt));
+                _pivot = focus - trail;
+            }
             else
                 _pivot = Vec3.Lerp(_pivot, focus, (float)(1.0 - Math.Exp(-pc.Follow * dt)));
+            _focusWas = focus;
             Ears = _pivot.ToUnity();
             if (Session.Physics is SessionPhysics sp)
             {
@@ -310,7 +334,7 @@ namespace SmuckoDome.Game.Camera
                 armOrigin = _pivot + sd * Math.Min(room, _sh.Length());
             }
             Cam.fieldOfView = (float)((pc.Fov + ExtraFov + _follow.SpeedFov) * GdMath.Lerp(1.0, ZoomFov, _zm));
-            double want = Distance * GdMath.Lerp(1.0, CameraMath.UpShorten, up) * GdMath.Lerp(1.0, 0.72, _zm);
+            double want = (Distance + Pull) * GdMath.Lerp(1.0, CameraMath.UpShorten, up) * GdMath.Lerp(1.0, 0.72, _zm);
             var bz = Vec3.Transform(Vec3.UnitZ, basis);
             float len = (float)want;
             if (phys != null)

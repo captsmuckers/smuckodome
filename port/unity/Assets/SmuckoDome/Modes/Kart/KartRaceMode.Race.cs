@@ -106,8 +106,8 @@ namespace SmuckoDome.Modes.Kart
         double CpuPace(int pid)
         {
             if (!Race!.BotVary())
-                return Game.Rng.RandfRange(0.9, 0.97);
-            return GdMath.Lerp(0.89, 0.965, BotSkill(pid)) + Game.Rng.RandfRange(-0.005, 0.005);
+                return Game.Rng.RandfRange(0.88, 0.95);
+            return KartRace.CpuPace(BotSkill(pid)) + Game.Rng.RandfRange(-0.005, 0.005);
         }
 
         /// <summary>kart_race.gd:996-1002 _hold_controls: no built-in jump-boost or ram in this mode (we own them).</summary>
@@ -176,8 +176,9 @@ namespace SmuckoDome.Modes.Kart
             if (r.R.Fin)
             {
                 c.SpinT = 0.0;
-                b.Top = BaseSpeed * 0.8;
+                b.Top = Tune.Top * 0.8;
                 b.BaseTop = b.Top;
+                c.BeltK = 1.0;
                 c.GripK = 1.0;
                 c.SteerK = 1.0;
                 if (R.Ai(r.R))
@@ -193,16 +194,16 @@ namespace SmuckoDome.Modes.Kart
                 return;
             }
             // The track's timed hazards (Core KartHazards.cs; a kart in the air over the ramp's jump is over them)
-            if (R.HazardTick(r.R, pos, dt, v.Position.Y - T.GroundH(pos) < HazardTop) && Lab != "")
+            if (R.HazardTick(r.R, pos, dt, v.Position.Y - T.GroundH(pos)) && Lab != "")
                 Debug.Log(GdFormat.F("HAZARD %s %s at %s t=%.1f", r.R.Name, r.R.Cpu || r.LabAuto ? "cpu" : "human", GdFormat.Str(new Vec2((float)Math.Round(pos.X), (float)Math.Round(pos.Y))), R.RaceT));
             // Speed: rubber band (back of the pack is a bit quicker), surface, spin-outs, what the items do to it (Core's EffectTick)
             int n = Racers.Count;
             double f = n > 1 ? (double)r.R.Rank / Math.Max(1, n - 1) : 0.5;
-            double spd = BaseSpeed * (1.0 + 0.06 * f);
+            double spd = Tune.Top * (1.0 + 0.06 * f);
             if (R.Ai(r.R))   // (a bot in a person's seat races at a CPU's pace too)
-                spd = BaseSpeed * r.Skill * R.CpuBand(r.R);
+                spd = Tune.Top * r.Skill * R.CpuBand(r.R);
             var fx = R.EffectTick(r.R, dt);
-            spd *= fx.Speed;
+            spd *= fx.Speed * R.DraftPull(r.R);
             b.BaseTop = spd;   // (boosts go over this, grass doesn't slow a boost)
             c.AccelK = r.R.KickT > 0.0 ? KartRace.KickAccel : 1.0;
             if (r.R.JetT <= 0.0)
@@ -216,6 +217,7 @@ namespace SmuckoDome.Modes.Kart
                     spd *= T.Shortcuts[r.Sc].Speed;
             }
             b.Top = spd;
+            c.BeltK = T.BeltK(pos, R.RaceT);
             c.GripK = fx.Grip;
             c.SteerK = fx.Steer;
             r.R.JetT = Math.Max(0.0, r.R.JetT - dt);
@@ -264,16 +266,13 @@ namespace SmuckoDome.Modes.Kart
             }
         }
 
-        /// <summary>A kart's middle this far above the ground (m) is over a hazard, not in it (it sits at 0.42; the ramp's lip is 1.3).</summary>
-        const double HazardTop = 1.5;
-
         /// <summary>The off-track rescue applies (not in the labs that place karts by hand off the course, or on the feel
         /// lab's test field).</summary>
         bool OffTrackOn(Racer r)
             => !r.LabRoad && Lab != "kart_jump" && Lab != "kart_items" && Lab != "kart_feel" && Lab != "kart_drift" && Lab != "kart_rules";
 
         /// <summary>The off-track rescue (port, Core KartOffTrack.cs): a cartoon poof where it left, back to the last road
-        /// waypoint behind where it crossed the margin, a poof and a whoosh there; the driver's dash says OFF TRACK and
+        /// waypoint behind where it crossed the margin, a poof and a whoosh there; their screen dips
         /// their screen dips (KartMe.Off, sent now rather than with the next status).</summary>
         void Rescue(Racer r)
         {
@@ -360,14 +359,7 @@ namespace SmuckoDome.Modes.Kart
             r.R.SpinT = 0.0;
             r.Surface = "road";
             v.Locked = false;
-            var b = r.R.C;
-            b.Drift = false;
-            b.Charge = 0.0;
-            b.Lvl = 0;
-            b.BoostT = 0.0;
-            r.D.SpinT = 0.0;
-            r.D.Steer = 0.0;
-            r.D.Wob = 0.0;
+            r.D.Clear();
             r.StuckT = 0.0;
             r.StuckProg = r.R.Prog;
             r.R.Respawns += 1;
@@ -439,7 +431,7 @@ namespace SmuckoDome.Modes.Kart
             r.R.PrevB = b;
             if (items && (pressed & KartRace.ItemBtn) != 0)
                 R.UseFront(r.R, WantsBack(raw, b));
-            r.Inp = KartInput.From(KartRace.CtlFrom(raw, b, pressed));
+            r.Inp = KartInput.From(KartRace.CtlFrom(raw, b, pressed, Tune));
             if (r.LabHoldH)
                 r.Inp = default;
         }
@@ -482,7 +474,7 @@ namespace SmuckoDome.Modes.Kart
             r.Inp.DriftP = false;   // (a press counts once)
             KartEvents(r, v, c);
             v.PoseRiders();
-            v.NetFlags = KartRace.Flags(r.R.C, v.Driver != null, r.R.Draft > 0.35);
+            v.NetFlags = KartRace.Flags(r.R.C, v.Driver != null, r.R.Draft > 0.35, Race.DraftShare(r.R));
             return true;
         }
 
@@ -512,6 +504,22 @@ namespace SmuckoDome.Modes.Kart
                         break;
                     case "hop":
                         Count("hops");
+                        SndX("jump", v.Position, 0.45, 0.8, own);
+                        break;
+                    case "chain":
+                        Count("chains");
+                        SndX("kart_charge", v.Position, 0.9, 1.5, own);
+                        break;
+                    case "flick":
+                        Count("flicks");
+                        break;
+                    case "trick":
+                        Count("tricks");
+                        SndX("whoosh", v.Position, 0.8, 1.3, own);
+                        break;
+                    case "trick_land":
+                        Count("trick_boosts");
+                        SndX("kart_boost", v.Position, 1.0, 1.25, own);
                         break;
                     case "wall":
                         Count("wall_hits");

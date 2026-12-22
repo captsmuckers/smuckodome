@@ -102,7 +102,7 @@ namespace SmuckoDome.Core.Tests.Kart
                     var (s, v, lat) = _way[r.Pid];
                     _way[r.Pid] = (s + v * Dt * (r.SpinT > 0.0 ? 0.5 : 1.0), v, lat);
                     Place(r);
-                    _o.HazardTick(r, Vector2.Zero, Dt, false);
+                    _o.HazardTick(r, Vector2.Zero, Dt, 9.0);
                     _o.EffectTick(r, Dt);
                     r.SpinT = Math.Max(0.0, r.SpinT - Dt);
                     r.SlickT = Math.Max(0.0, r.SlickT - Dt);
@@ -137,8 +137,8 @@ namespace SmuckoDome.Core.Tests.Kart
             foreach (var (gap, from) in new[] { (6.0, 10.0), (25.0, 10.0), (55.0, 40.0), (50.0, 200.0), (50.0, 430.0) })
             {
                 var rs = Karts(from + gap, from);
-                Drive(rs[0], 13.0, 1.5);
-                Drive(rs[1], 13.0);
+                Drive(rs[0], 18.0, 1.5);
+                Drive(rs[1], 18.0);
                 Assert.IsTrue(Fire(rs[1], "clingy"));
                 Assert.AreEqual(1, The("missile")!.Target);
                 double t = 0.0, hit = -1.0, off = 0.0;
@@ -157,9 +157,9 @@ namespace SmuckoDome.Core.Tests.Kart
                 Assert.AreEqual(0, _o.Things.Count);
             }
             // someone in between is flown over
-            var all = Karts(70, 40, 10);
+            var all = Karts(80, 50, 30);
             foreach (var r in all)
-                Drive(r, 13.0);
+                Drive(r, 18.0);
             _o.Rank();
             Fire(all[2], "clingy");
             Assert.AreEqual(2, The("missile")!.Target, "the next place, not the leader");
@@ -173,11 +173,11 @@ namespace SmuckoDome.Core.Tests.Kart
         {
             // hard over at the last beep
             int away = 0;
-            foreach (double late in new[] { 0.35, 0.4, 0.45, 0.5 })
+            foreach (double late in new[] { 0.35, 0.42, 0.5, 0.58 })
             {
                 var rs = Karts(40, 10);
-                Drive(rs[0], 13.0, -3.5);
-                Drive(rs[1], 13.0);
+                Drive(rs[0], 18.0, -3.5);
+                Drive(rs[1], 18.0);
                 Fire(rs[1], "clingy");
                 bool gone = false;
                 Run(8.0, () =>
@@ -185,7 +185,7 @@ namespace SmuckoDome.Core.Tests.Kart
                     if (!gone && _o.MissileOn(rs[0]) is { M: { } m } on && on.T < late && m.Age > 1.0)
                         gone = true;
                     if (gone)
-                        Drive(rs[0], 13.0, Math.Min(4.4, _way[1].Lat + 8.0 * Dt));
+                        Drive(rs[0], 18.0, Math.Min(4.4, _way[1].Lat + 11.0 * Dt));
                 });
                 away += rs[0].Spun == 0 ? 1 : 0;
             }
@@ -194,7 +194,7 @@ namespace SmuckoDome.Core.Tests.Kart
             foreach (var by in new[] { "smoke", "mine", "safe", "speaker", "shield" })
             {
                 var rs = Karts(60, 10);
-                Drive(rs[0], 13.0);
+                Drive(rs[0], 18.0);
                 Fire(rs[1], "clingy");
                 Run(1.0);
                 var behind = _o.RoadAt(_way[1].S - 8.0, 0.0);
@@ -235,7 +235,7 @@ namespace SmuckoDome.Core.Tests.Kart
         {
             var rs = Karts(120, 60, 20);
             foreach (var r in rs)
-                Drive(r, 13.0);
+                Drive(r, 18.0);
             Assert.IsTrue(Fire(rs[2], "gunship"));
             double t = 0.0;
             var bombs = new List<(double T, double From)>();
@@ -262,14 +262,14 @@ namespace SmuckoDome.Core.Tests.Kart
         {
             // steering round the circles
             var rs = Karts(120, 20);
-            Drive(rs[0], 13.0);
+            Drive(rs[0], 18.0);
             Fire(rs[1], "gunship");
-            Run(12.0, () => Drive(rs[0], 13.0, GdMath.MoveToward(_way[1].Lat, The("strike") is { } s && _o.T.LapOf(s.Xz) > _way[1].S - 2.0 ? 4.4 : 0.0, 6.0 * Dt)));
+            Run(12.0, () => Drive(rs[0], 18.0, GdMath.MoveToward(_way[1].Lat, The("strike") is { } s && _o.T.LapOf(s.Xz) > _way[1].S - 2.0 ? 4.4 : 0.0, 6.0 * Dt)));
             Assert.AreEqual((3L, 0), (N("strikes"), rs[0].Spun), "round them");
             // letting someone past
             rs = Karts(120, 110, 20);
             foreach (var r in rs)
-                Drive(r, 13.0);
+                Drive(r, 18.0);
             Fire(rs[2], "gunship");
             Run(2.0);
             Assert.AreEqual(1, The("gunship")!.Target);
@@ -333,7 +333,7 @@ namespace SmuckoDome.Core.Tests.Kart
             foreach (bool brakes in new[] { false, true })
             {
                 var rs = Karts(40, 10);
-                Drive(rs[0], 13.0);
+                Drive(rs[0], 18.0);
                 Assert.IsTrue(Fire(rs[1], "safe"));
                 var d = The("safedrop")!;
                 Assert.Greater(Vector2.Distance(d.Xz, new Vector2(B(rs[0]).Position.X, B(rs[0]).Position.Z)), 5f - 0.2f, "in front of it, never on it");
@@ -481,8 +481,8 @@ namespace SmuckoDome.Core.Tests.Kart
             foreach (var (gap, lat, want) in new[] { (5.0, 0.0, 1), (12.0, 0.0, 0), (5.0, 4.0, 0) })
             {
                 var rs = Karts(30, 30 - gap);
-                Drive(rs[0], 13.0);
-                Drive(rs[1], 13.0, lat);
+                Drive(rs[0], 18.0);
+                Drive(rs[1], 18.0, lat);
                 Assert.IsTrue(Fire(rs[0], "flamer"));
                 Run(KartRace.FlameWarm - 0.05);
                 Assert.AreEqual(0, rs[1].Spun, "the pilot light first");
@@ -561,7 +561,7 @@ namespace SmuckoDome.Core.Tests.Kart
         {
             var rs = Karts(100, 90, 80, 70, 60, 50, 40, 30);
             foreach (var r in rs)
-                Drive(r, 13.0, r.Pid % 3 - 1);
+                Drive(r, 18.0, r.Pid % 3 - 1);
             var ended = new Dictionary<int, double>();
             double t = 0.0, soonest = 99.0;
             var ids = KartRace.ItemTable.Select(d => d.Id).ToArray();
@@ -608,7 +608,7 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.AreEqual(-1, Want("flamer", rs[0]));
             Assert.AreEqual(-1, Want("smoke", rs[0]));
             // a missile on its tail: shield, smoke, mines and the speaker all answer it
-            rs = Karts(60, 10);
+            rs = Karts(82, 10);
             Fire(rs[1], "clingy");
             Run(1.6);
             Assert.AreEqual(1, Want("shield", rs[0]));
@@ -630,7 +630,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 _o.ByPid[pid] = r;
                 r.Lane = 0.0;
                 _o.Reroll(r, _g, true);
-                Drive(r, 13.0);
+                Drive(r, 18.0);
                 scene(r);
                 _o.BotDrive(r, Dt, _g);
                 return r.Inp.Steer;
@@ -643,7 +643,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 missile += Math.Abs(Steer(pid, r => _o.Put("missile", null, _o.RoadAt(17, 0.0), t => { t.Target = r.Pid; t.Age = 2.0; }))) > 0.3 ? 1 : 0;
                 flames += Math.Abs(Steer(pid, r => { _o.Give(_o.Racers[1], "flamer"); _o.UseFront(_o.Racers[1], true); }, 29.0)) > 0.3 ? 1 : 0;
                 bearer += Steer(pid, r => { _o.Put("sticky", null, KP(r), t => t.Target = r.Pid); Drive(_o.Racers[1], 10.0, 3.5); }, 26.0) > 0.3 ? 1 : 0;
-                shy += Steer(pid, r => { _o.Put("sticky", null, KP(r), t => t.Target = _o.Racers[1].Pid); Drive(_o.Racers[1], 13.0, 1.6); }, 23.0) < -0.2 ? 1 : 0;
+                shy += Steer(pid, r => { _o.Put("sticky", null, KP(r), t => t.Target = _o.Racers[1].Pid); Drive(_o.Racers[1], 18.0, 1.6); }, 23.0) < -0.2 ? 1 : 0;
             }
             Assert.GreaterOrEqual(strike, 14, "circles");
             Assert.GreaterOrEqual(safe, 14, "the safe");

@@ -28,7 +28,7 @@ namespace SmuckoDome.Core.Tests.Kart
         [Test]
         public void Gen() => Golden.Run("kart_rows", "gen", item =>
         {
-            var t = KartTracks.Make(item.In.Str("track"))!;
+            var t = GoldenTracks.Make(item.In.Str("track"));
             long s = item.In.Long("seed");
             var g = t.GenRows(s);
             t.ApplyRows(s);
@@ -37,12 +37,12 @@ namespace SmuckoDome.Core.Tests.Kart
                 ["rows"] = Rows(g.Rows), ["flip"] = g.Flip, ["tries"] = g.Tries, ["fallback"] = g.Fallback, ["why"] = g.Why,
                 ["applied_rows"] = Rows(t.BoxRows), ["applied_flip"] = t.CurbFlip, ["box_spots"] = Spots(t),
             };
-        }, skip: KartTrackTests.Reworked);
+        }, skip: KartTrackTests.NoCopy);
 
         [Test]
         public void Check() => Golden.Run("kart_rows", "check", item =>
         {
-            var t = KartTracks.Make(item.In.Str("track"))!;
+            var t = GoldenTracks.Make(item.In.Str("track"));
             var full = new List<BoxRow>();
             foreach (var r in t.BoxRows) full.Add(new BoxRow(r.A, r.B, r.T, "full", 0));
             var rowS = new List<double>();
@@ -68,13 +68,13 @@ namespace SmuckoDome.Core.Tests.Kart
                 ["row_s"] = rowS, ["classic_check"] = classic, ["cands"] = cands, ["cans"] = cans, ["cans_fit"] = fit,
                 ["seed0_rows"] = Rows(t.BoxRows), ["seed0_flip"] = t.CurbFlip,
             };
-        }, skip: KartTrackTests.Reworked);
+        }, skip: KartTrackTests.NoCopy);
 
         /// <summary>--lab=kart_procgen's numbers over 200 seeds (the layout hashes prove every layout matches).</summary>
         [Test]
         public void Procgen() => Golden.Run("kart_rows", "procgen", item =>
         {
-            var t = KartTracks.Make(item.In.Str("track"))!;
+            var t = GoldenTracks.Make(item.In.Str("track"));
             int n = item.In.Int("seeds");
             int falls = 0, rerolls = 0, bad = 0, flips = 0;
             var seen = new HashSet<string>();
@@ -115,6 +115,6 @@ namespace SmuckoDome.Core.Tests.Kart
                 ["fallbacks"] = falls, ["fallback_why"] = why, ["rerolls"] = rerolls, ["failed_validator"] = bad, ["distinct"] = seen.Count,
                 ["hashes"] = hashes, ["rows_used"] = used, ["patterns"] = pats, ["flips"] = flips,
             };
-        }, skip: KartTrackTests.Reworked);
+        }, skip: KartTrackTests.NoCopy);
     }
 }

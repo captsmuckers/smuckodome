@@ -24,7 +24,7 @@ namespace SmuckoDome.Core.Kart
         public static readonly Vector2 Pond = V(78, 4);
         /// <summary>The jump: its ramp runs RampLen m up to RampTop, along JumpDir, its lip RampRise over the shore.</summary>
         public static readonly Vector2 RampTop = V(78, -2.95), JumpDir = V(0, 1);
-        public const double RampLen = 6.0, RampRise = 1.6, RampW = 6.0;
+        public const double RampLen = 6.0, RampRise = 1.33, RampW = 6.0;
         /// <summary>The river, out of the lake, under the bridge and away south: its middle, in XZ.</summary>
         public static readonly Vector2[] River = { V(70, 10), V(62, 25), V(60, 39.5), V(57, 58), V(60, 96) };
         /// <summary>For the view: the campground beside the road, the lookout's platform, the park gate's booths.</summary>
@@ -73,7 +73,7 @@ namespace SmuckoDome.Core.Kart
                 new KartShell { Id = "cave", S0 = LapAt(12, 0.3), S1 = LapAt(14, 0.18), HalfW = 9.0, High = 16.0 },
                 new KartShell { Id = "bridge", S0 = LapAt(22, 0.13), S1 = LapAt(22, 0.85), HalfW = 8.0, High = 9.0 },
             };
-            Pads = new List<KartPad> { PadAt(1, 0.1), PadAt(11, 0.6), PadAt(28, 0.4) };
+            Pads = new List<KartPad> { PadAt(1, 0.1), PadAt(11, 0.6), PadAt(28, 0.4), JumpS(160) }   /* (over the pine cone) */;
             BoxRows = new List<BoxRow> { R(0, 1, 0.7), R(8, 9, 0.6), R(14, 15, 0.5), R(22, 23, 0.5) };
             RowCands = new List<RowCand> { C(0, 1, 0.7, 0), C(8, 9, 0.6, 0), C(14, 15, 0.5, 0), C(22, 23, 0.5, 0), C(4, 5, 0.4, 0), C(12, 13, 0.6, 0),
                 C(5, 6, 0.6, 0), C(27, 28, 0.4, 0), C(10, 11, 0.4, 0) };

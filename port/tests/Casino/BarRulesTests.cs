@@ -146,9 +146,13 @@ namespace SmuckoDome.Core.Tests.Casino
             Assert.IsTrue(BarRules.Shaken(moon));
             Assert.IsFalse(BarRules.Shaken(suds));
             Assert.IsFalse(BarRules.Shaken(-1));
-            Assert.AreEqual(BarRules.ShakeWork, BarRules.ServePlan(grandma, 1.0, 2.0).Work, 0.0);
-            Assert.AreEqual(BarRules.ServeWork("taps"), BarRules.ServePlan(suds, 1.0, 2.0).Work, 0.0);
-            Assert.Greater(BarRules.ShakeWork, BarRules.ServeWork("shelf"));
+            // (shaken in front of the buyer: the shake is in the last leg; before the captured takes it was at the back bar)
+            int bubbly = System.Array.FindIndex(BarRules.Drinks, d => d.Id == "bubbly");
+            Assert.AreEqual(BarRules.ShakeTake, BarRules.ServeFinish(grandma) - BarRules.ServeFinish(bubbly), 1e-9);
+            Assert.AreEqual(BarRules.ShakeTake, BarRules.ServeDown(grandma) - BarRules.ServeDown(bubbly), 1e-9);
+            Assert.AreEqual(BarRules.PullTake, BarRules.ServePlan(suds, 1.0, 2.0).Work, 0.0);
+            Assert.AreEqual(BarRules.ShakeWork, BarRules.ServePlan(grandma, 1.0, 2.0, false).Work, 0.0);
+            Assert.AreEqual(BarRules.ServeWork("taps"), BarRules.ServePlan(suds, 1.0, 2.0, false).Work, 0.0);
         }
 
         [Test]
@@ -163,8 +167,8 @@ namespace SmuckoDome.Core.Tests.Casino
                         string at = i + " " + go + " " + carry;
                         Assert.AreEqual(go, p.Go, 1e-12, at);
                         Assert.AreEqual(carry, p.Carry, 1e-12, at);
-                        Assert.AreEqual(BarRules.Shaken(i) ? BarRules.ShakeWork : BarRules.ServeWork(BarRules.ServeStation(i)), p.Work, 1e-12, at);
-                        Assert.AreEqual(go + p.Work + carry + BarRules.ServeSlide, p.Total, 1e-9, at);
+                        Assert.AreEqual(BarRules.ServeWorkFor(i), p.Work, 1e-12, at);
+                        Assert.AreEqual(go + p.Work + carry + BarRules.ServeFinish(i), p.Total, 1e-9, at);
                         Assert.Greater(p.Release, p.Go + p.Work + p.Carry, at);
                         Assert.Less(p.Release, p.Total, at);
                         if (go > 0.0)

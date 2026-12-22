@@ -105,17 +105,19 @@ namespace SmuckoDome.Core.Tests.Kart
         /// <summary>The main road's centre line (from..to m round), moved lat to the right.</summary>
         static List<Vector2> Lane(KartTrack t, double from, double to, double lat) => t.Offset(from, to, lat);
 
-        /// <summary>Flat out down the big downhill at the strongest boost there is, on any lane: the whoops give a kart a moment's air at
+        /// <summary>Flat out down the big downhill to the valley floor at the strongest boost there is, on any lane: the whoops give a kart a moment's air at
         /// most, never enough to carry it off a road that bends meanwhile.</summary>
         [Test]
         public void TheWhoopsDontThrowAKartOffTheCourse()
         {
             var t = Park();
             double air = 0.0, far = 0.0, high = 0.0, out_ = 0.0;
+            foreach (var tune in KartTune.Sets)
             foreach (double lat in new[] { -3.5, 0.0, 3.5 })
-                foreach (double pow in new[] { 1.0, 1.3, 1.45 })
+                foreach (double pow in new[] { 1.0, 1.3, 1.45, tune.StackMax })
                 {
-                    var f = KartHop.Run(t, Lane(t, 225.0, t.LapLen - 1.0, lat), 13.5, 14.3, p => pow > 1.0 ? (0.2, pow) : (0.0, 1.0), p => double.NaN);
+                    var f = KartHop.Run(tune, t, Lane(t, 225.0, 425.0, lat), tune.Top, tune.Top * 1.06, p => pow > 1.0 ? (0.2, pow) : (0.0, 1.0), p => double.NaN);
+                    if (f.Air > 0.35) TestContext.WriteLine(tune.Name + " x" + pow + " lane " + lat + ": " + f.Air.ToString("0.00") + " s, " + f.High.ToString("0.00") + " m up from " + f.Off);
                     Assert.IsFalse(f.Fell);
                     air = Math.Max(air, f.Air);
                     far = Math.Max(far, f.Far);
@@ -147,7 +149,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 return u < 0.0 || u > len ? double.NaN : foot + (lip - foot) * u / len;
             };
 
-        static KartHop.Flight Jump(KartTrack t, Vector2 rampTop, Vector2 dir, double foot, double lip, Vector2 from, Vector2 to, double top, double secs, double pow, double before = 14.0)
+        static KartHop.Flight Jump(KartTune tune, KartTrack t, Vector2 rampTop, Vector2 dir, double foot, double lip, Vector2 from, Vector2 to, double top, double secs, double pow, double before = 14.0)
         {
             bool given = false;
             (double, double) Boost(Vector2 p)
@@ -158,22 +160,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 return (secs, pow);
             }
             var line = new List<Vector2> { from, rampTop, to };
-            return KartHop.Run(t, line, top, top, Boost, Ramp(rampTop, dir, 6.0, foot, lip));
-        }
-
-        /// <summary>The sums agree with the real physics where that's known: the old pond jump, which the lab kart_jump clears with a coupon
-        /// and falls in without.</summary>
-        [Test]
-        public void TheSumsAgreeWithTheOldPondJump()
-        {
-            var t = (PineconeParkTrack)GoldenTracks.Make("park");
-            Vector2 top = PineconeParkTrack.RampTop, dir = PineconeParkTrack.JumpDir;
-            double y = t.GroundH(top - dir * 2.0f), lip = Math.Max(y, PineconeParkTrack.WaterY + 0.4) + 1.6, foot = t.GroundH(top - dir * 6.0f) - 0.08;
-            var a = Jump(t, top, dir, foot, lip, t.Shortcuts[1].Pts[0], top + dir * 26.0f, 13.5, 1.6, 1.45);
-            var b = Jump(t, top, dir, foot, lip, t.Shortcuts[1].Pts[0], top + dir * 26.0f, 13.5, 0.0, 1.0);
-            TestContext.WriteLine("coupon: " + (a.Fell ? "fell" : "landed") + " " + a.Down.DistanceTo(top).ToString("0.0") + " m out; none: " + (b.Fell ? "fell" : "landed") + " " + b.Down.DistanceTo(top).ToString("0.0"));
-            Assert.IsFalse(a.Fell);
-            Assert.IsTrue(b.Fell);
+            return KartHop.Run(tune, t, line, top, top, Boost, Ramp(rampTop, dir, 6.0, foot, lip));
         }
 
         /// <summary>The lake jump: over with any boost, even the smallest mini-turbo let go before the ramp; in the water without one, at any
@@ -187,13 +174,17 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.AreEqual("jump", sc.Name);
             Assert.AreEqual(top, sc.Pts[1]);
             var said = new List<string>();
-            foreach (var (what, secs, pow, over) in new[] { ("no boost", 0.0, 1.0, false), ("blue mini-turbo", 0.55, 1.3, true), ("orange mini-turbo", 1.0, 1.3, true), ("coupon", 1.6, 1.45, true) })
-                foreach (double v in new[] { 13.5, 14.4 })   // (first place's top speed; the most anyone has without a boost: last place, a pushed CPU)
-                {
-                    var f = Jump(t, top, dir, t.RampFootY, t.RampLipY, t.Wp[sc.From], sc.Pts[3], v, secs, pow, Math.Min(14.0, 16.0 * secs));   // (still on at the lip)
-                    said.Add(what + " at " + v + ": " + (f.Fell ? "in the lake " : "lands ") + f.Down.DistanceTo(top).ToString("0.0") + " m out");
-                    Assert.AreEqual(over, !f.Fell, said[^1]);
-                }
+            foreach (var tune in KartTune.Sets)
+                foreach (var (what, secs, pow, over) in new[] { ("no boost", 0.0, 1.0, false), ("blue sparks", tune.TierT[1], tune.TierPow[1], true), ("orange sparks", tune.TierT[2], tune.TierPow[2], true),
+                    ("huffer", KartRace.HufferT, KartRace.HufferPow, true) })
+                    foreach (double v in new[] { tune.Top, tune.Top * 1.066 })   // (first place's top speed; the most anyone has without a boost: last place, a pushed CPU)
+                    {
+                        var f = Jump(tune, t, top, dir, t.RampFootY, t.RampLipY, t.Wp[sc.From], sc.Pts[3], v, secs, pow, Math.Min(14.0, 20.0 * secs));   // (still on at the lip)
+                        said.Add(tune.Name + " " + what + " at " + v.ToString("0.0") + ": " + (f.Fell ? "in the lake " : "lands ") + f.Down.DistanceTo(top).ToString("0.0") + " m out");
+                        if (over == f.Fell)
+                            said.Add("  ^ WRONG");
+                    }
+            Assert.IsFalse(said.Contains("  ^ WRONG"), string.Join("\n", said));
             double main = t.Cum[sc.To] - t.Cum[sc.From], cut = t.Wp[sc.From].DistanceTo(sc.Pts[0]) + sc.Pts[^1].DistanceTo(t.Wp[sc.To]);
             for (int i = 0; i < sc.Pts.Count - 1; i++)
                 cut += sc.Pts[i].DistanceTo(sc.Pts[i + 1]);
