@@ -126,7 +126,7 @@ namespace SmuckoDome.App.Lobby
                 TMPro.TextMeshPro? Cut(float u, float v, float h, int align = 0) => LoungeKit.Letters(t, at + right * u + up * v + n * 0.0007f, n, up, h, LoungeKit.Cut, align);
                 _line1[i] = Cut(0, 0.036f, 0.034f);
                 _line2[i] = Cut(0, 0.006f, 0.019f);
-                _goT[i] = Cut(0.044f, -0.031f, 0.027f, -1);
+                _goT[i] = Cut(0.049f, -0.031f, 0.022f, -1);
                 var minus = Cut(-0.108f, -0.053f, 0.022f);
                 var plus = Cut(-0.056f, -0.053f, 0.022f);
                 if (minus != null) minus.text = "\u2212";

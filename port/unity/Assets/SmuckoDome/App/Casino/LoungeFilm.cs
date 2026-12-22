@@ -133,6 +133,7 @@ namespace SmuckoDome.App.Lobby
                     break;
                 case "click": yield return Click(false); break;
                 case "rclick": yield return Click(true); break;
+                case "pot": yield return Pot(p.Length > 1 ? D(p[1]) : 0.45); break;
                 case "mouse":
                 {
                     int n = Math.Max(1, (int)Math.Round(D(p[3]) * 30.0));
@@ -189,6 +190,52 @@ namespace SmuckoDome.App.Lobby
                 case "hud": _hud = p[1] == "on"; break;
                 default: Debug.Log("LoungeFilm: what is \"" + p[0] + "\"?"); break;
             }
+        }
+
+        IEnumerator Pot(double pull)
+        {
+            var t = C!.Pool;
+            double bx = 0, by = 1, best = -1;
+            foreach (double side in new[] { 0.0 })
+                for (int b = 1; b < SmuckoDome.Core.Casino.PoolSim.N; b++)
+                    foreach (var q in SmuckoDome.Core.Casino.PoolTableShape.Pockets)
+                    {
+                        var c = t.C.Sim;
+                        if (!c.On[b])
+                            continue;
+                        double ux = q.X - c.X[b], uy = q.Y - c.Y[b], l = Math.Sqrt(ux * ux + uy * uy), r2 = 2 * SmuckoDome.Core.Casino.PoolTableShape.R;
+                        double gx = c.X[b] - ux / l * r2 - c.X[0], gy = c.Y[b] - uy / l * r2 - c.Y[0], g = Math.Sqrt(gx * gx + gy * gy);
+                        if (g < 0.1 || (gx * ux + gy * uy) / (g * l) < 0.35)
+                            continue;
+                        var s = new SmuckoDome.Core.Casino.PoolSim();
+                        s.Unpack(c.Pack());
+                        s.Strike(SmuckoDome.Core.Casino.PoolShot.Unpack(new SmuckoDome.Core.Casino.PoolShot { Dx = gx, Dy = gy, Speed = PoolTable.SpeedOf(pull) }.Pack()));
+                        s.Run();
+                        double v = s.On[b] || !s.On[0] ? -1 : 1 + (gx * ux + gy * uy) / (g * l) + Math.Min(1.0, g);
+                        if (v > best) { best = v; bx = gx / g; by = gy / g; }
+                    }
+            Debug.Log("LoungeFilm: pot " + (best > 0) + " " + bx.ToString("0.000") + "," + by.ToString("0.000"));
+            for (int i = 0; i < 400; i++)
+            {
+                var (ax, ay) = t.AimDir;
+                double off = Math.Atan2(ax * by - ay * bx, ax * bx + ay * by) * 180.0 / Math.PI;   // (anticlockwise: to the left)
+                if (Math.Abs(off) < 0.01)
+                    break;
+                bool fine = Math.Abs(off) < 1.0;
+                double px = -off / (fine ? 0.012 : 0.09);
+                px = Math.Sign(px) * Math.Min(Math.Abs(px) * (fine ? 0.35 : 0.2) + 0.3, fine ? 8 : 26);
+                InputSystem.QueueStateEvent(_kb, fine ? new KeyboardState(Key.LeftShift) : new KeyboardState());
+                InputSystem.QueueStateEvent(_mouse, new MouseState { delta = new Vector2((float)px, 0) });
+                yield return Step();
+            }
+            InputSystem.QueueStateEvent(_kb, new KeyboardState());
+            InputSystem.QueueStateEvent(_mouse, new MouseState());
+            yield return Wait(0.8);
+            float d = (float)(pull / 0.0036);
+            yield return Do(new[] { "mouse", "0", (-d * 0.6f).ToString(CultureInfo.InvariantCulture), "0.5", "l+" });
+            yield return Do(new[] { "mouse", "0", (d * 0.35f).ToString(CultureInfo.InvariantCulture), "0.9", "l+" });
+            yield return Do(new[] { "mouse", "0", (-d * 0.75f).ToString(CultureInfo.InvariantCulture), "0.6", "l+" });
+            yield return Do(new[] { "mouse", "0", "300", "0.1", "l" });
         }
 
         static Key KeyOf(string n) => (Key)Enum.Parse(typeof(Key), n, true);

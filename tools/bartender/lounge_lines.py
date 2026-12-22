@@ -80,6 +80,37 @@ def semis(p):
     return v[int(len(v) * 0.9)] - v[int(len(v) * 0.1)]
 
 
+def tighten(x, ends):
+    """Her pauses as a person's: at a sentence's end no longer than 0.6 s, inside one hardly any (cut in the silence, faded over 8 ms)."""
+    n = int(RATE * 0.02)
+    r = windows(x)
+    lim = max(r) * 0.05
+    gaps, a = [], None
+    for i, v in enumerate(r + [1.0]):
+        if v < lim:
+            a = i if a is None else a
+        elif a is not None:
+            if (i - a) * 0.02 >= 0.2 and a > 2 and i < len(r) - 2:
+                gaps.append((a, i))
+            a = None
+    long_ = sorted(gaps, key=lambda g: g[0] - g[1])[:ends]
+    o, at, f = [], 0, int(RATE * 0.008)
+    for g in gaps:
+        keep = 0.6 if g in long_ else 0.15
+        have = (g[1] - g[0]) * 0.02
+        if have <= keep + 0.04:
+            continue
+        cut0 = int((g[0] * 0.02 + keep / 2) * RATE)
+        cut1 = int((g[1] * 0.02 - keep / 2) * RATE)
+        p = x[at:cut0]
+        for i in range(min(f, len(p))):
+            q = x[cut1 - f + i]
+            p[len(p) - f + i] = p[len(p) - f + i] * (1 - i / f) + q * (i / f)
+        o += p
+        at = cut1
+    return o + x[at:]
+
+
 def rate_take(no, text, x):
     bad, why, says, secs = judge(text, x)
     r = windows(x)
@@ -97,12 +128,9 @@ def rate_take(no, text, x):
     if len(gaps) > ends:
         bad += 5 * (len(gaps) - ends)
         why.append("%d pauses for %d sentence ends" % (len(gaps), ends))
-    if any(g > 0.85 for g in gaps):
-        bad += 4
-        why.append("a pause of %.1f s" % max(gaps))
     p = pitch(x)
     tune = semis(p)
-    bad += max(0, 5 - tune) * 1.2
+    bad += max(0, 5 - tune) * 1.2 - min(tune, 12) * 0.12 + abs(secs / len(text.split()) - 0.42) * 2   # (livelier, unhurried, between two clean ones)
     if text.startswith("Mm"):
         n = min(len(p), 32)   # (her Mm: the first two thirds of a second)
         head = [f for f in p[:n] if f > 0]
@@ -147,6 +175,7 @@ if work:
                 x = trimmed(synth(say[k % len(say)], 4000 + no * 101 + k * 7919 + (500 if only else 0)))
                 if len(x) < RATE // 3:
                     continue
+                x = tighten(x, len(re.findall(r"[.?!](?=\s)", text)))
                 bad, why, says, secs, tune = rate_take(no, text, x)
                 print("%02d take %d  %.1f  %s | %.1f s, %.1f semitones | %s" % (no, k, bad, why or "ok", secs, tune, says), flush=True)
                 if best is None or bad < best[0]:

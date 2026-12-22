@@ -157,7 +157,7 @@ namespace SmuckoDome.App.Lobby
 
         void Fly(int seat, double x, double y)
         {
-            var d = new Dart { X = x, Y = y, Seat = seat, From = HandAt };
+            var d = new Dart { X = x, Y = y, Seat = seat, From = HandAt + Vector3.up * 0.09f };
             d.Tail = 3f + (float)((Math.Abs(x * 7919 + y * 104729) % 1.0) * 7.0);
             d.Side = (float)((Math.Abs(x * 6101 + y * 3571) % 1.0) * 8.0 - 4.0);
             if (Bld.Draws)
@@ -402,9 +402,15 @@ namespace SmuckoDome.App.Lobby
             bool mine = Mine == CThrower && V.Stage != DuelStage.Over;
             Vec3 at, to;
             float fov;
-            if (mine)
+            if (mine && C.Over && _cPause > 0)
             {
-                at = L.At(new Vec3(eye - 0.24f, 1.59f, z - 0.04f));
+                at = L.At(new Vec3(eye + 0.1f, 1.68f, z - 0.6f));   // (round my own shoulder, while I go up to pull them)
+                to = OnBoard(0.13, -0.05);
+                fov = 30f;
+            }
+            else if (mine)
+            {
+                at = L.At(new Vec3(eye - 0.24f, 1.57f, z - 0.04f));
                 to = OnBoard(0.11 + _ax * 0.3, _ay * 0.3 - 0.02);
                 fov = 27f;
             }
@@ -548,7 +554,7 @@ namespace SmuckoDome.App.Lobby
             for (int i = 0; i < 4; i++)
                 Rod(0.044f + i * 0.009f, 0.047f + i * 0.009f, 0.0037f, new Color(0.62f, 0.46f, 0.22f), 0.6f, 0.9f);
             Rod(0.084f, 0.122f, 0.0021f, new Color(0.05f, 0.045f, 0.045f), 0.5f, 0f);
-            var fm = Mats.Lit(seat == 0 ? new Color(0.42f, 0.03f, 0.04f) : new Color(0.72f, 0.66f, 0.52f), "flight");
+            var fm = Mats.Lit(seat == 0 ? new Color(0.62f, 0.05f, 0.06f) : new Color(0.78f, 0.72f, 0.58f), "flight");
             fm.SetFloat("_Cull", (float)CullMode.Off);
             var mesh = new Mesh { name = "flight" };
             var v = new List<Vector3>();
@@ -579,7 +585,7 @@ namespace SmuckoDome.App.Lobby
             {
                 float outw = _arm < 0.09f ? _arm / 0.09f : Mathf.Max(0f, 1f - (_arm - 0.3f) / 0.4f), back = (float)_draw * (_arm < 0.3f ? 1f - Mathf.Clamp01(outw * 1.5f) : 1f);
                 float shake = _press >= 0 && _t - _press > DartHand.Sweet1 ? Mathf.Sin((float)_t * 55f) * 0.0012f : 0f;
-                var p = L.At(new Vec3(CasinoRoom.LoungeX1 - 0.09f - Oche + 0.17f, 1.475f, CasinoRoom.DartsAt.Z + 0.085f));
+                var p = L.At(new Vec3(CasinoRoom.LoungeX1 - 0.09f - Oche + 0.20f, 1.425f, CasinoRoom.DartsAt.Z + 0.105f));
                 return (p + new Vec3(-0.13f * back + 0.27f * Mathf.Clamp01(outw), (float)_sy * 0.35f + shake + 0.02f * Mathf.Clamp01(outw), (float)_sx * 0.35f)).ToUnity();
             }
         }
@@ -594,7 +600,7 @@ namespace SmuckoDome.App.Lobby
             {
                 var pp = PlayPose.On(b);
                 pp.Dart(hand, aim, (float)_draw);
-                pp.Headless = _arms && b.PeerId == MeId;
+                pp.Headless = _arms && b.PeerId == MeId && ShotCam.PinnedPos == null;
             }
             else if (Mine >= 0 && Casino.PlayerOf(MeId) is PlayerBody mb && mb.GetComponent<PlayPose>() is PlayPose mp)
                 mp.Headless = false;
@@ -602,7 +608,10 @@ namespace SmuckoDome.App.Lobby
                 return;
             _inHand.SetActive(up);
             if (up)
-                _inHand.transform.SetPositionAndRotation(hand + (aim - hand).normalized * 0.06f, Quaternion.LookRotation(aim - hand));
+                {
+                var way = (aim - hand).normalized;
+                _inHand.transform.SetPositionAndRotation(hand + PlayPose.Fingers(way) * PlayPose.Pinch + way * 0.062f, Quaternion.LookRotation(way));   // (held by the barrel)
+            }
             bool ring = up && MyThrow;
             _ringGo!.SetActive(ring);
             if (ring)

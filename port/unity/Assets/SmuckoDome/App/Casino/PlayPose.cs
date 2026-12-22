@@ -165,7 +165,7 @@ namespace SmuckoDome.App.Lobby
             Transform? ll = B(HumanBodyBones.LeftFoot), rl = B(HumanBodyBones.RightFoot);
             Vector3 fl = ll != null ? ll.position : default, fr = rl != null ? rl.position : default;
             Quaternion ql = ll != null ? ll.rotation : default, qr = rl != null ? rl.rotation : default;
-            Vector3 hold = _butt + d * 0.24f, want = _bridge - d * 0.05f, between = Vector3.Lerp(hold, want, 0.55f);
+            Vector3 hold = _butt + d * 0.24f, want = _bridge - d * 0.02f, between = Vector3.Lerp(hold, want, 0.55f);
             var over2 = Vector3.ProjectOnPlane(between - hips.position, Vector3.up);
             var lean = over2.magnitude > 0.25f ? Vector3.Slerp(flat, over2.normalized, Mathf.InverseLerp(0.25f, 0.6f, over2.magnitude)) : flat;
             lean = Vector3.ProjectOnPlane(lean, Vector3.up).normalized;
@@ -183,7 +183,7 @@ namespace SmuckoDome.App.Lobby
             }
             // the bridge as far toward the ball as the arm goes; the other hand near the butt, moving with the cue
             float al = (lf.position - la.position).magnitude + (lh.position - lf.position).magnitude;
-            var left = Along(want, la.position, al, d) + Vector3.up * 0.012f;
+            var left = Along(want, la.position, al, d) + Vector3.up * 0.012f - right * 0.035f;   // (the wrist to the left of the cue: it runs over the thumb)
             float ar = (rf.position - ra.position).magnitude + (rh.position - rf.position).magnitude;
             if (Vector3.Distance(hold, ra.position) > ar * 0.97f)
                 hold = Along(hold, ra.position, ar, d);
@@ -239,11 +239,35 @@ namespace SmuckoDome.App.Lobby
 
         void AtOche(float w, Transform ra, Transform rf, Transform rh, Transform la)
         {
-            var flat = Vector3.ProjectOnPlane(_aim - _hand, Vector3.up).normalized;
+            var to = (_aim - _hand).normalized;
+            var flat = Vector3.ProjectOnPlane(to, Vector3.up).normalized;
             var right = Vector3.Cross(Vector3.up, flat);
-            Bend(9f, flat, flat, (_aim - _hand).normalized, w);
-            Arm(ra, rf, rh, _hand, (-Vector3.up + right * 0.35f + flat * 0.4f).normalized, w);
+            Bend(7f, flat, flat, to, w);
+            Arm(ra, rf, rh, _hand, (-Vector3.up + right * 0.45f + flat * 0.25f).normalized, w);
+            // the hand laid back, its fingers up and forward round the barrel
+            var tips = Fingers(to);
+            Point(rh, rf, tips, w);
+            Curl(rh, tips, to, w);
             MissRight = Vector3.Distance(rh.position, _hand);
+        }
+
+        /// <summary>The way the fingers point in a dart hand going there.</summary>
+        public static Vector3 Fingers(Vector3 to) => (to * 0.62f + Vector3.up * 0.78f).normalized;
+        /// <summary>From the wrist to the pinch of thumb and fingers (m).</summary>
+        public const float Pinch = 0.105f;
+
+        /// <summary>The fingertips brought together at the pinch: each finger's end bones turned toward it.</summary>
+        void Curl(Transform hand, Vector3 tips, Vector3 to, float w)
+        {
+            var at = hand.position + tips * Pinch;
+            foreach (var (a, b) in new[] { (HumanBodyBones.RightThumbProximal, HumanBodyBones.RightThumbIntermediate), (HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate),
+                (HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate), (HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate) })
+                if (B(a) is Transform p && B(b) is Transform q)
+                {
+                    var now = (q.position - p.position).normalized;
+                    var want = (at - p.position).normalized;
+                    p.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(now, want), w * 0.75f) * p.rotation;
+                }
         }
     }
 }

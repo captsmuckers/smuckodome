@@ -713,7 +713,7 @@ namespace SmuckoDome.App.Lobby
             var dir = (d * Mathf.Cos(ang) - Vector3.up * Mathf.Sin(ang)).normalized;
             CueTip = tip + Vector3.up * lift;
             CueButt = CueTip - dir * CueLen;
-            Bridge = ball - d * (R + 0.21f);   // (the front hand stays put on the cloth while the cue slides through it)
+            Bridge = ball - d * (R + 0.165f);   // (the front hand stays put on the cloth while the cue slides through it)
             float along = Vector3.Dot(Bridge - CueTip, -dir);
             Bridge = CueTip - dir * Mathf.Max(0.12f, along);
             Pose();
@@ -767,7 +767,7 @@ namespace SmuckoDome.App.Lobby
                 return;
             var pp = PlayPose.On(p);
             pp.Cue(CueTip, CueButt, Bridge, _sinceStrike < 0.75f);
-            pp.Headless = _arms && p.PeerId == MeId;
+            pp.Headless = _arms && p.PeerId == MeId && ShotCam.PinnedPos == null;   // (not in a picture taken from elsewhere)
         }
 
         public override void Teardown()

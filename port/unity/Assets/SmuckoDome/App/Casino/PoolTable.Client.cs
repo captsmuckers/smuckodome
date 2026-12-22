@@ -566,8 +566,8 @@ namespace SmuckoDome.App.Lobby
                     _shotY = C.Sim.Y[0];
                 }
                 float up = _playing ? MathF.Max(e, 0.42f) : e;   // (the head comes up to watch it run)
-                at = cue - d * (0.62f - 0.10f * up) + Vec3.UnitY * (0.255f + 1.2f * up);
-                to = cue + d * (0.62f - 0.12f * up) - Vec3.UnitY * 0.02f;
+                at = cue - d * (0.68f - 0.14f * up) + Vec3.UnitY * (0.32f + 1.2f * up);
+                to = cue + d * (0.10f + 0.36f * up) - Vec3.UnitY * 0.02f;
                 arms = !_playing && e < 0.35f && _arrived;   // (down on the shot: my own arms are in the picture)
             }
             float dt = Time.deltaTime, k = _camOn ? 1f - MathF.Exp(-(MyShot && !_placing && _settle > 0.7f ? 28f : 5.5f) * dt) : 1f;
