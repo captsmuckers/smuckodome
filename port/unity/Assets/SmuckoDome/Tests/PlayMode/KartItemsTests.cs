@@ -381,6 +381,7 @@ namespace SmuckoDome.Tests.PlayMode
             {
                 using var srv = Host("kart16", track);
                 var m = (KartRaceMode)srv.Session.Mode!;
+                m.RaceLaps = m.Race!.Laps = 5;   // (three laps are over in under two minutes now: too soon for the rarer weapons)
                 var w = new Watch(m);
                 var sw = new System.Diagnostics.Stopwatch();
                 int ticks = 0, most = 0;

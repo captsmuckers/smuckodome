@@ -65,11 +65,13 @@ namespace SmuckoDome.Tests.PlayMode
             return f;
         }
 
+        /// <summary>track; seconds of it. BOOM &amp; SONS: over its moving belts, with them and against them.</summary>
         [UnityTest]
-        public IEnumerator DriftsPadsAndTricksArePredicted()
+        public IEnumerator DriftsPadsAndTricksArePredicted([Values("park", "factory")] string track)
         {
+            double secs = track == "park" ? 32.0 : 75.0;
             KartRaceMode.LabOverride = "kart_net";
-            KartRaceMode.TrackArg = "park";
+            KartRaceMode.TrackArg = track;
             KartRaceMode.CupState = null;
             KartRaceMode.LastTrack = "";
             var kids = new List<SessionPeer>();
@@ -96,19 +98,30 @@ namespace SmuckoDome.Tests.PlayMode
                 m.Race!.T.Hazards.Clear();   // (the driver doesn't look out for bears)
                 long t0 = cl.Ticks;
                 double worstV = 0.0;
+                int with = 0, against = 0, apart = 0;
+                var sv = m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!;
                 yield return NetHandshakeTests.Until(() =>
                 {
                     var b = c.Pc!.B;
                     if (b.Drift && !wasD) drifts++;
                     if (b.Trick != 0 && wasT == 0) tricks++;
                     (wasD, wasT) = (b.Drift, b.Trick);
+                    with += c.Pc.BeltK > 1.0 ? 1 : 0;
+                    against += c.Pc.BeltK < 1.0 ? 1 : 0;
+                    apart += c.Pc.BeltK != sv.D.BeltK ? 1 : 0;
                     worstV = Math.Max(worstV, c.Own!.Velocity.LengthGd());
-                    return cl.Ticks - t0 >= 60 * 32;
-                }, 120, "a lap of it");
+                    return cl.Ticks - t0 >= 60 * secs;
+                }, 300, "a lap of it, or two");
                 var st = c.LabPredStats();
                 var sr = m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!;
                 Debug.Log("PCLAB kart_feel_net: " + GdJson.Stringify(st) + GdFormat.F(" drifts %d tricks %d, corrected: boosts %d drifts %d; top speed %.1f, server: ", (long)drifts, (long)tricks, (long)c.BoostFixes, (long)c.DriftFixes, worstV)
-                    + GdJson.Stringify(m.LabM) + " rescues " + sr.R.Rescues);
+                    + GdJson.Stringify(m.LabM) + " rescues " + sr.R.Rescues + GdFormat.F("; on belts with it %d ticks, against it %d, the two sides apart for %d", (long)with, (long)against, (long)apart));
+                if (track == "factory")
+                {
+                    Assert.Greater(with, 30, "a belt that carried it");
+                    Assert.Greater(against, 30, "a belt that held it back");
+                    Assert.Less(apart, (with + against) / 3 + 60, "both sides know which way it runs (within the lag at its ends)");
+                }
                 Assert.Greater(drifts, 8);
                 Assert.AreEqual(0L, Convert.ToInt64(st["snaps"]), "snaps: " + GdJson.Stringify(st));
                 Assert.Less(Convert.ToDouble(st["pred_err"]), 0.12, GdJson.Stringify(st));

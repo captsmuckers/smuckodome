@@ -221,6 +221,7 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>Gas up the straight, drift right, hold hard left until it flicks over, let go, measure the boost.</summary>
         void LabDrift(Racer me)
         {
+            T!.Pads.Clear();   // (the drift's boost alone)
             var v = me.Kart;
             double t = _klabT - 4.6;   // after the countdown (and past the gate's posts)
             double steer = 0.0;
@@ -339,6 +340,7 @@ namespace SmuckoDome.Modes.Kart
         void LabItems(double dt)
         {
             Race!.BotWants = (_, __) => (false, false);
+            T!.Pads.Clear();   // (nor are they thrown about by the road)
             foreach (var r in Racers)
             {
                 r.R.LabMv ??= Vec2.Zero;
