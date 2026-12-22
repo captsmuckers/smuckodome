@@ -300,6 +300,14 @@ Without these, every track draws exactly as before (Neon City's wet road, glowin
 code and draw either way). Every collider and every game random draw is unchanged: the dressing is visual only, with its
 own seeded System.Random.
 
+## Kart: SMUCKODOME SPEEDWAY (2026-12-21)
+
+Track "court" is a grand prix circuit made in code (`Modes/Kart/Tracks/SpeedwayView*.cs`: road, kerbs, stands and their crowd, pits,
+paddock, boards, tyre walls, hills, balloons). From the packs above it only takes pieces they already make: the broadleaf trees and firs
+(`kart/nature/*`), the skyline clusters, the vans in the paddock (`kart/car/delivery`, `truck`), the spare karts in the garages
+(`car/gokart`), the cones (`kit/cone`) and the start gate with its signals. Without the packs the trees and vans are plain shapes and
+the skyline and spare karts are left out; every collider is the same.
+
 ## LILITH'S lounge (2026-12-20): her own gothic room off the casino
 
 `ThirdPartySetup.Run` copies the seventh haul's gothic packs in (`ThirdPartySetup.Lounge.cs` `LoungePackages`, fetched by

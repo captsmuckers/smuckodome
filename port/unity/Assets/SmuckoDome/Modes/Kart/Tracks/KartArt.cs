@@ -112,6 +112,24 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Crest(ref p, track, mid, 0.5f, 0.47f, a, b);
         });
 
+        /// <summary>The crest cut out, to stick on things.</summary>
+        public static Material Sticker(string track, Color a, Color b)
+        {
+            string key = "sticker " + track;
+            if (_mats.TryGetValue(key, out var m) && m != null)
+                return m;
+            m = Mats.UnlitCutout(Color.white, key);
+            m.SetTexture("_BaseMap", CrestPic(track, a, b));
+            return _mats[key] = m;
+        }
+
+        /// <summary>The crest alone, nothing round it.</summary>
+        public static Texture2D CrestPic(string track, Color a, Color b) => Picture("crest " + track, 256, 256, (ref Pen p) =>
+        {
+            p.C = new Color(0.07f, 0.07f, 0.1f, 0f);
+            Crest(ref p, track, 0.5f, 0.5f, 0.49f, a, b);
+        });
+
         /// <summary>The track's emblem on a cogged badge, r across the badge's teeth.</summary>
         public static void Crest(ref Pen p, string track, float x, float y, float r, Color a, Color b)
         {
@@ -206,6 +224,88 @@ namespace SmuckoDome.Modes.Kart.Tracks
             p.Fill(Mathf.Max(shellD, Mathf.Abs(p.Disc(x - r * 0.1f, y - r * 0.55f, r * 1.2f)) - r * 0.12f), stripe);
             p.Fill(p.Box(x + r * 0.5f, y + r * 0.02f, r * 0.55f, r * 0.27f, r * 0.1f), Ink);
             p.Fill(p.Line(x + r * 0.35f, y + r * 0.12f, x + r * 0.85f, y + r * 0.12f, r * 0.08f), new Color(0.45f, 0.75f, 1f));
+        }
+
+        /// <summary>A sponsor's board is this many times wider than high.</summary>
+        public const float SponsorAspect = 6f;
+        public const int Sponsors = 8;
+
+        /// <summary>The speedway's made-up sponsors: a mark each and their colours, no names.</summary>
+        public static Material Sponsor(int which)
+        {
+            which = ((which % Sponsors) + Sponsors) % Sponsors;
+            string key = "sponsor " + which;
+            return Board(key, Picture(key, 768, 128, (ref Pen p) =>
+            {
+                float mid = p.Aspect * 0.5f, dx = p.X - mid, y = p.Y - 0.5f;
+                switch (which)
+                {
+                    case 0:     // the bolt: yellow, black slants
+                        p.C = Gold;
+                        for (int k = 0; k < 4; k++)
+                            foreach (float s in new[] { -1f, 1f })
+                                p.Fill(Mathf.Abs(dx - s * (1.15f + k * 0.5f) + y * 0.5f) - 0.13f, Ink);
+                        p.Fill(p.Disc(mid, 0.5f, 0.42f), Ink);
+                        p.Fill(p.Poly(mid + 0.12f, 0.88f, mid - 0.23f, 0.46f, mid - 0.02f, 0.47f, mid - 0.12f, 0.12f, mid + 0.23f, 0.56f, mid + 0.02f, 0.54f), Gold);
+                        break;
+                    case 1:     // the tyre maker: rings and a chevron tread
+                        p.C = Ink;
+                        for (float x = 0.5f; x < p.Aspect; x += 1f)
+                        {
+                            p.Fill(Mathf.Abs(p.Disc(x, 0.5f, 0.31f)) - 0.075f, Paper);
+                            p.Fill(p.Disc(x, 0.5f, 0.11f), Racing);
+                        }
+                        p.Fill(0.45f - Mathf.Abs(y), Racing);
+                        break;
+                    case 2:     // the soda: a white wave through red, bubbles
+                        p.C = Racing;
+                        p.Fill(Mathf.Abs(y - Mathf.Sin(p.X * 1.6f) * 0.2f) - 0.12f, Paper);
+                        p.Fill(Mathf.Abs(y + 0.24f - Mathf.Sin(p.X * 1.6f + 0.35f) * 0.2f) - 0.025f, Paper);
+                        for (int k = 0; k < 9; k++)
+                            p.Fill(p.Disc(0.4f + k * 0.67f, 0.5f + 0.3f * Mathf.Sin(k * 2.4f), 0.05f + 0.02f * (k % 3)), Gold);
+                        break;
+                    case 3:     // the oil company: a drop in a sun, blue bands
+                        p.C = new Color(0.06f, 0.2f, 0.5f);
+                        p.Fill(Mathf.Abs(y) - 0.1f, new Color(0.25f, 0.65f, 0.95f));
+                        p.Fill(p.Star(mid, 0.5f, 0.5f, 16, 0.78f), Gold);
+                        p.Fill(p.Disc(mid, 0.5f, 0.33f), Paper);
+                        p.Fill(Mathf.Min(p.Disc(mid, 0.42f, 0.16f), p.Poly(mid - 0.14f, 0.48f, mid + 0.14f, 0.48f, mid, 0.78f)), Ink);
+                        break;
+                    case 4:     // the night club: a crescent moon and stars
+                        p.C = new Color(0.22f, 0.08f, 0.38f);
+                        p.Fill(Mathf.Max(p.Disc(mid, 0.5f, 0.4f), -p.Disc(mid + 0.18f, 0.58f, 0.34f)), new Color(1f, 0.5f, 0.75f));
+                        for (int k = 0; k < 4; k++)
+                            foreach (float s in new[] { -1f, 1f })
+                                p.Fill(p.Star(mid + s * (0.8f + k * 0.58f), 0.5f + ((k & 1) == 0 ? 0.12f : -0.12f), 0.24f - k * 0.03f), Gold);
+                        break;
+                    case 5:     // the toolmaker: hex nuts on green
+                        p.C = new Color(0.06f, 0.4f, 0.24f);
+                        for (int k = -2; k <= 2; k++)
+                        {
+                            float d = p.Star(mid + k * 1.1f, 0.5f, 0.4f, 3, 1f, k * 0.35f);
+                            p.Fill(Mathf.Max(d, -p.Disc(mid + k * 1.1f, 0.5f, 0.17f)), k == 0 ? Gold : Paper);
+                        }
+                        break;
+                    case 6:     // the airline: wings out of a chequered circle
+                        p.C = Paper;
+                        for (int k = 0; k < 4; k++)
+                            foreach (float s in new[] { -1f, 1f })
+                                p.Fill(p.Line(mid + s * 0.35f, 0.42f + k * 0.07f, mid + s * (2.6f - k * 0.45f), 0.8f - k * 0.17f, 0.085f), k % 2 == 0 ? new Color(0.1f, 0.3f, 0.75f) : Racing);
+                        p.Fill(p.Disc(mid, 0.5f, 0.42f), p.Chequer(0.14f, mid, 0.5f, Ink, Paper));
+                        p.Fill(Mathf.Abs(p.Disc(mid, 0.5f, 0.41f)) - 0.035f, Ink);
+                        break;
+                    default:    // the helmet maker: helmets on orange, speed lines
+                        p.C = new Color(1f, 0.45f, 0.06f);
+                        for (int k = 0; k < 3; k++)
+                        {
+                            float x = mid + (k - 1) * 1.9f;
+                            for (int l = 0; l < 3; l++)
+                                p.Fill(p.Line(x - 1.05f + l * 0.12f, 0.3f + l * 0.2f, x - 0.4f, 0.3f + l * 0.2f, 0.06f), Paper);
+                            Helmet(ref p, x, 0.46f, 0.36f, k == 1 ? Paper : Ink, k == 1 ? Racing : Gold);
+                        }
+                        break;
+                }
+            }));
         }
     }
 }
