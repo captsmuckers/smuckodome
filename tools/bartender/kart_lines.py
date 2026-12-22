@@ -26,6 +26,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "..", "port", "core", "Kart", "KartLilithLines.cs")
 CACHE = os.environ.get("SMUCKODOME_BARTENDER_CACHE", os.path.expanduser("~/.cache/smuckodome-bartender"))
 MODEL = "tts-1.7b-q8"
+# How to spell a line for the voice, where she'd say it wrong (the game's text stays as it is). "Begging already? Mm. Louder." was joined by
+# hand from takes of its three parts, her Mm a long one that rises and falls; so were some pauses.
+SAY = {"hit_11": "I've seen herses in more of a hurry.", "first_04": "You had one job gorgeous. Staying ahead of me.", "answer_06": "Begging already? Mmmmmmm... Louder."}
 RATE = 24000
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 opt = dict(zip([a[2:] for a in sys.argv[1:] if a.startswith("--")], [sys.argv[i + 2] for i, a in enumerate(sys.argv[1:]) if a.startswith("--")]))
@@ -169,7 +172,7 @@ try:
             continue
         best, good = None, 0
         for k in range(12):
-            x = trimmed(synth(text, 1000 + k * 7919))
+            x = trimmed(synth(SAY.get(name, text), 1000 + k * 7919))
             if len(x) < RATE // 3:
                 continue
             bad, why, says, secs = judge(text, x)
