@@ -1,0 +1,141 @@
+# More changes of subject, one question each (see talks.txt).
+
+== mirror2-1
+@ mirrors?|reflect\w*
+? Do you even have a reflection?
+- Can I get a beer?
+- And a shot.
+- Who's winning tonight?
+
+== mirror2-2
+@ mirrors?|reflect\w*
+? My mirror selfie has no bartender in it.
+- A beer, please.
+- What time is it?
+- A coffee and a water, please.
+
+== mirror2-3
+@ mirrors?|reflect\w*
+? You're missing from the mirror, Lilith.
+- one beer and a shot please
+- thanks
+- so whats new
+
+== mirror2-4
+@ mirrors?|reflect\w*
+? hey the mirror behind you is broken or something your not in it
+- Pour me a Pacifico.
+- Do you like sports?
+- And a shot.
+
+== mirror2-5
+@ mirrors?|reflect\w*
+? How do you do your makeup without a mirror?
+- I need a drink. Beer.
+- Thanks.
+- I just won a hundred chips.
+
+== mirror2-6
+@ mirrors?|reflect\w*
+? Is that mirror one of those trick mirrors?
+- Where's the bathroom?
+- Get me a Bubbly.
+- Cheers.
+
+== painting2-1
+@ paint\w*|portraits?|canvas|frames?|artists?|brush\w*
+? Did you paint that painting yourself?
+- Never mind. A Moon Milk, please.
+- I'm meeting a date here.
+- How do I look?
+
+== painting2-2
+@ paint\w*|portraits?|canvas|frames?|artists?|brush\w*
+? The guy in that painting looks like my uncle.
+- Can I get a beer?
+- And a shot.
+- Who's winning tonight?
+
+== painting2-3
+@ paint\w*|portraits?|canvas|frames?|artists?|brush\w*
+? whos in the painting over there
+- A beer, please.
+- What time is it?
+- A coffee and a water, please.
+
+== pool2-1
+@ pool|cues?|billiards?|felt|eight[- ]ball|rack
+? Want to play pool with me?
+- one beer and a shot please
+- thanks
+- so whats new
+
+== pool2-2
+@ pool|cues?|billiards?|felt|eight[- ]ball|rack
+? That pool table is crooked.
+- Pour me a Pacifico.
+- Do you like sports?
+- And a shot.
+
+== teeth2-1
+@ teeth|tooth|fangs?|bite|bites|biting|bit|dentists?
+? Have you ever bitten a customer with those teeth?
+- I need a drink. Beer.
+- Thanks.
+- I just won a hundred chips.
+
+== teeth2-2
+@ teeth|tooth|fangs?|bite|bites|biting|bit|dentists?
+? do your teeth hurt people
+- Where's the bathroom?
+- Get me a Bubbly.
+- Cheers.
+
+== piano-1
+@ piano|keys?|songs?|tunes?|play(?:s|ed|ing)?
+? Does anybody play that piano?
+- Never mind. A Moon Milk, please.
+- I'm meeting a date here.
+- How do I look?
+
+== piano-2
+@ piano|keys?|songs?|tunes?|play(?:s|ed|ing)?
+? That piano sounds out of tune.
+- Can I get a beer?
+- And a shot.
+- Who's winning tonight?
+
+== cat-1
+@ cats?|kitten|purr\w*|claws?|whiskers
+? Is that your cat in the window?
+- A beer, please.
+- What time is it?
+- A coffee and a water, please.
+
+== cat-2
+@ cats?|kitten|purr\w*|claws?|whiskers
+? A cat just stole my pretzel.
+- one beer and a shot please
+- thanks
+- so whats new
+
+== candles2-1
+@ candles?|wax|wicks?|flames?|burn\w*
+? Who lights all these candles?
+- Pour me a Pacifico.
+- Do you like sports?
+- And a shot.
+
+== neon-1
+@ neon|signs?|lights?|glow\w*
+? Why does that neon sign flicker?
+- I need a drink. Beer.
+- Thanks.
+- I just won a hundred chips.
+
+== neon-2
+@ neon|signs?|lights?|glow\w*
+? What does the neon sign say?
+- Where's the bathroom?
+- Get me a Bubbly.
+- Cheers.

@@ -155,6 +155,13 @@ namespace SmuckoDome.App.Lobby
                 Lilith.Current?.Listen(e.transform);
         }
 
+        /// <summary>(labs, which tick faster than real time) Waits for the worker's reply to the line she's answering, if any.</summary>
+        public void LabAwaitReply()
+        {
+            if (Router.Busy >= 0)
+                SpinWait.SpinUntil(() => !_done.IsEmpty, 10000);
+        }
+
         public void ServerTick(double dt)
         {
             _now += dt;
@@ -203,6 +210,10 @@ namespace SmuckoDome.App.Lobby
             bool shout = job.Voice && LoudAt.TryGetValue(job.Pid, out var la) && la >= job.At - 0.2;
             LastOrderResult = _bar.OrderByTalk(job.Pid, d, shout);
             Orders++;
+            // ("a beer and a shot": her line named both; if the second fails after all, the rail says why)
+            int also = LastOrderResult == "" ? SmuckoDome.Core.Casino.BarMenu.ById(r.Also) : -1;
+            if (also >= 0 && _bar.OrderByTalk(job.Pid, also, false, true) == "")
+                Orders++;
             return LastOrderResult;
         }
 

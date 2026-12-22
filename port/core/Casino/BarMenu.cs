@@ -127,9 +127,70 @@ namespace SmuckoDome.Core.Casino
             return best;
         }
 
+        /// <summary>What may stand between two drinks of one order ("a beer <c>and then a</c> shot"); it needs one of the joiners.</summary>
+        static readonly HashSet<string> Between = new HashSet<string>(
+            ("and plus with also then n a an the some one please uh um er oh maybe can could i ill have take get want me give bring pour grab for my "
+            + "friend buddy glass shot cup pint bottle of to go on side as well too").Split(' '));
+        static readonly string[] Joiners = { "and", "plus", "with", "also", "then", "n" };
+
+        /// <summary>
+        /// The second drink of one order ("a beer and a shot" is both; 2026-12-22), or -1: the next menu drink after the one
+        /// <see cref="Match"/> finds, joined to it by "and", "plus", "with", "then"... or a comma and nothing but small words. "A beer or a
+        /// shot", "a beer, no, a shot" and a drink talked about are one order.
+        /// </summary>
+        public static int MatchSecond(string text)
+        {
+            int first = Match(text);
+            if (first < 0)
+                return -1;
+            string n = Blank(Normalize((text ?? "").Replace(",", " commajoin ").Replace("&", " and ")));
+            var hits = new List<(int At, int End, int D)>();
+            for (int d = 0; d < Aliases.Length && d < BarRules.Drinks.Length; d++)
+                foreach (var a in Aliases[d])
+                {
+                    string k = " " + a + " ";
+                    for (int at = n.IndexOf(k, StringComparison.Ordinal); at >= 0; at = n.IndexOf(k, at + 1, StringComparison.Ordinal))
+                        if (!(a == "shot" && string.CompareOrdinal(n, at + k.Length, "of ", 0, 3) == 0))   // ("a shot of coffee" is a coffee)
+                            hits.Add((at, at + k.Length, d));
+                }
+            hits.RemoveAll(h => hits.Exists(o => o.At <= h.At && o.End >= h.End && o.End - o.At > h.End - h.At));
+            hits.Sort((x, y) => x.At.CompareTo(y.At));
+            int from = hits.FindIndex(h => h.D == first);
+            for (int i = from; i >= 0 && i + 1 < hits.Count; i++)
+            {
+                if (hits[i + 1].At + 1 < hits[i].End)
+                    return -1;
+                var mid = n.Substring(hits[i].End - 1, hits[i + 1].At + 1 - (hits[i].End - 1)).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                bool joined = false;
+                foreach (var w in mid)
+                {
+                    if (w == "commajoin" || Array.IndexOf(Joiners, w) >= 0)
+                        joined = true;
+                    else if (!Between.Contains(w))
+                        return -1;
+                }
+                if (hits[i + 1].D != first)
+                    return joined ? hits[i + 1].D : -1;
+            }
+            return -1;
+        }
+
+        /// <summary>"Thanks for the beer" doesn't order another (2026-12-22).</summary>
+        static readonly System.Text.RegularExpressions.Regex ThanksFor = ThanksForRegex();
+
+        static System.Text.RegularExpressions.Regex ThanksForRegex()
+        {
+            var all = new List<string>();
+            foreach (var row in Aliases)
+                all.AddRange(row);
+            all.Sort((x, y) => y.Length.CompareTo(x.Length));
+            return new System.Text.RegularExpressions.Regex(@"(?<= )((?:thanks|thank you|cheers)(?: \w+){0,2} for (?:the|that|this|my) )(" + string.Join("|", all) + ")(?= )");
+        }
+
         /// <summary>The normalised text with every <see cref="NotOrders"/> phrase blanked out.</summary>
         static string Blank(string n)
         {
+            n = ThanksFor.Replace(n, m => m.Groups[1].Value + new string('_', m.Groups[2].Length));
             foreach (var p in NotOrders)
             {
                 string k = " " + p + " ";
