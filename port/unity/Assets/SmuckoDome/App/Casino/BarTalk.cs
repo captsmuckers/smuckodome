@@ -489,17 +489,17 @@ namespace SmuckoDome.App.Lobby
             _onLeft = Math.Max(0.1, _on.Dur) + 0.08;   // (the sound starts a moment after the picture)
             if (_on.Remark)
             {
-                _lead = LookFirst;   // (she looks over, and then she says it)
+                _onLeft += LookFirst;
                 _lookAgain = 0.0;
                 LookOver(0.0);
             }
-            else
-                Play(_on);
+            Play(_on);
         }
 
-        /// <summary>Seconds she looks at whoever a remark is for before she says it.</summary>
+        /// <summary>Seconds she looks at whoever a remark is for before she says it. The quiet is part of the line: speaking, she starts no
+        /// chore of hers in it.</summary>
         public const double LookFirst = 0.5;
-        double _lead, _lookAgain;
+        double _lookAgain;
 
         /// <summary>Client: her head to the one she's remarking on, wherever they walk, till a second after the line. Asked again and again:
         /// she doesn't take it while her hands are busy (Lilith.Glance).</summary>
@@ -509,17 +509,11 @@ namespace SmuckoDome.App.Lobby
             if (_lookAgain > 0.0 || !(C.PlayerOf(_on!.To) is IPlayer p))
                 return;
             _lookAgain = 0.2;
-            LoungeVoice.LookAt(p.Position + new Vec3(0, 0.66f, 0), (float)(_lead + _onLeft + 1.0));
+            LoungeVoice.LookAt(p.Position + new Vec3(0, 0.66f, 0), (float)(_onLeft + 1.0));
         }
 
         void GiveWay()
         {
-            if (_on != null && _lead > 0.0)
-            {
-                _lead = 0.0;   // (not a word of it out yet)
-                _on = null;
-                return;
-            }
             if (_on == null || _onLeft <= FinishS || _fade > 0.0)
                 return;
             _fade = FadeS;
@@ -532,10 +526,7 @@ namespace SmuckoDome.App.Lobby
             if (_pending != null && _pending.Seq == seq)
                 _pending = null;
             else if (_on != null && _on.Seq == seq)
-            {
                 GiveWay();
-                Go();
-            }
             else
                 for (int n = _next.Count; n > 0; n--)
                     if (_next.Dequeue() is var l && l.Seq != seq)
@@ -548,13 +539,6 @@ namespace SmuckoDome.App.Lobby
                 return;
             if (_on.Remark && _fade <= 0.0)
                 LookOver(dt);
-            if (_lead > 0.0)
-            {
-                _lead -= dt;
-                if (_lead <= 0.0)
-                    Play(_on);
-                return;
-            }
             _onLeft -= dt;
             var her = Lilith.Current;
             if (_fade > 0.0)
@@ -631,6 +615,12 @@ namespace SmuckoDome.App.Lobby
             {
                 var pcm = LineAudio.DecodePcm(l.Audio, l.Rate);   // (a lost chunk is silence; the cues line up, same timeline)
                 Normalize(pcm);
+                if (l.Remark)
+                {
+                    var late = new float[pcm.Length + (int)(l.Rate * LookFirst)];
+                    Array.Copy(pcm, 0, late, late.Length - pcm.Length, pcm.Length);
+                    pcm = late;
+                }
                 clip = UnityEngine.AudioClip.Create("lilith_line_" + l.Seq, pcm.Length, 1, l.Rate, false);
                 clip.SetData(pcm, 0);
                 _clip = clip;
@@ -638,7 +628,8 @@ namespace SmuckoDome.App.Lobby
             }
             var mix = LilithVoiceMix.On(her);
             mix.Fade = 1f;
-            her.Speak(clip, l.Cues, l.Mood, l.Action, (float)l.Dur, vol);
+            double wait = l.Remark ? LookFirst : 0.0;
+            her.Speak(clip, l.Remark ? l.Cues.ConvertAll(q => new MouthCue(q.Start + wait, q.End + wait, q.Value)) : l.Cues, l.Mood, l.Action, (float)(l.Dur + wait), vol);
             mix.Apply();
         }
     }
