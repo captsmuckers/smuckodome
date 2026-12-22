@@ -218,6 +218,41 @@ namespace SmuckoDome.App.Lobby
                 case "aim": { var a = F(p[1]); yield return Aim(L.At(new Vec3(a[0], a[1], a[2]))); break; }
                 case "look": yield return Look((float)D(p[1]), (float)D(p[2])); break;
                 case "state": State(p[1]); break;
+                case "say": _s.Chat.Say(_s.Net.MyId, string.Join(" ", p, 1, p.Length - 1), false); break;   // (host: a chat line of mine)
+                case "nap": C!.Bar.Buzz[_s.Net.MyId] = 100.0; break;   // (host: one too many)
+                case "remark":   // (host: her next word about a game, whatever happened: Miss, Scratch, Win ...)
+                {
+                    var m = (SmuckoDome.Core.Casino.LoungeMoment)Enum.Parse(typeof(SmuckoDome.Core.Casino.LoungeMoment), p[1]);
+                    int was = C!.Voice.Remarks;
+                    for (int i = 0; i < 900 && C.Voice.Remarks == was; i++) { yield return Step(); C.Voice.Tick(60); C.Voice.Offer(_s.Net.MyId, m, false); }
+                    Debug.Log("LoungeFilm: remark " + (C.Voice.Remarks > was ? C.Voice.Last!.No + " " + C.Voice.Last.Text : "none") + " frame " + _frame);
+                    break;
+                }
+                case "gaze":   // (LILITH'S face against the way to my head, every 0.25 s for so long)
+                {
+                    var her = SmuckoDome.Game.Entities.Lilith.Current!;
+                    object? Of(string f) => typeof(SmuckoDome.Game.Entities.Lilith).GetField(f, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(her);
+                    for (double t = 0; t < D(p[1]); t += 0.25)
+                    {
+                        var head = (Transform)Of("_head")!;
+                        var face = head.rotation * (Vector3)Of("_faceAxis")!;
+                        var to = (Me!.Position + new Vec3(0, 0.66f, 0)).ToUnity() - head.position;
+                        var fw = her.transform.forward;
+                        Debug.Log("LoungeFilm: gaze t " + t.ToString("0.00") + " off " + Vector3.Angle(Vector3.ProjectOnPlane(face, Vector3.up), Vector3.ProjectOnPlane(to, Vector3.up)).ToString("0") + " he stands at "
+                            + Vector3.SignedAngle(Vector3.ProjectOnPlane(fw, Vector3.up), Vector3.ProjectOnPlane(to, Vector3.up), Vector3.up).ToString("0") + " gesture [" + Of("_oneShot") + "] speaking " + her.Speaking);
+                        yield return Wait(0.25);
+                    }
+                    break;
+                }
+                case "voice":
+                {
+                    var t = C!.Bar.Talk;
+                    var her = SmuckoDome.Game.Entities.Lilith.Current;
+                    var mix = her != null ? LilithVoiceMix.On(her) : null;
+                    Debug.Log("LoungeFilm: voice " + p[1] + " frame " + _frame + " left " + t.OnLeft.ToString("0.00") + " fading " + t.Fading + " waiting " + t.InLine + " last \"" + t.LastSay + "\" gain "
+                        + (her != null ? her.VoiceGain.ToString("0.00") : "-") + " walls " + (mix != null ? mix.Walls.ToString("0.00") : "-") + " volume " + (mix?.Source != null ? mix.Source.volume.ToString("0.000") + (mix.Source.isPlaying ? "" : " (off)") : "-") + " orders " + t.Orders);
+                    break;
+                }
                 case "cam":
                 {
                     if (p[1] == "off") { _pin = null; break; }

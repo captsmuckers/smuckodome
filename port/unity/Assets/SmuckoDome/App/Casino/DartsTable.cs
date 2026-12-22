@@ -81,6 +81,7 @@ namespace SmuckoDome.App.Lobby
         public void LabSeed(int seed) => _rnd = new System.Random(seed);
 
         int Thrower => D.Stage == DuelStage.Practice ? D.Practiser : Gm.Turn;
+        protected override int TurnOf => Math.Clamp(Thrower, 0, 1);
 
         public override void ServerStart()
         {
@@ -163,6 +164,8 @@ namespace SmuckoDome.App.Lobby
                 return;
             }
             _up += dt;
+            if (Napping)
+                return;
             if (Gm.TickClock(dt))
             {
                 LateN++;
@@ -253,7 +256,7 @@ namespace SmuckoDome.App.Lobby
         {
             int pid = (int)D.P[Thrower].Pid;
             double r = Math.Sqrt(LastDart.X * LastDart.X + LastDart.Y * LastDart.Y), off = Math.Sqrt((LastDart.X - d.AimX) * (LastDart.X - d.AimX) + (LastDart.Y - d.AimY) * (LastDart.Y - d.AimY));
-            Her(pid, LoungeRemarks.OfDart(LastDart.X, LastDart.Y, off, Gm.Bust, Gm.Winner >= 0, Gm.Alone, _buzz, Casino.Voice.Rnd), OnBoard(0, 0), r > DartBoard.Edge);
+            Her(pid, LoungeRemarks.OfDart(LastDart.X, LastDart.Y, off, Gm.Bust, Gm.Winner >= 0, Gm.Alone, _buzz, Casino.Voice.Rnd), r > DartBoard.Edge);
         }
 
         protected override void SendGame(int pid)

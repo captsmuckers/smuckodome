@@ -80,14 +80,33 @@ namespace SmuckoDome.App.Lobby
         /// <summary>My own body as my own eyes see it (at my head): no head on it.</summary>
         public bool Headless;
         bool _wasHeadless;
+        readonly Dictionary<Transform, Vector3> _boneAt = new Dictionary<Transform, Vector3>();
         readonly List<Renderer> _hats = new List<Renderer>();
 
         void HeadOff()
         {
             if (Headless || _wasHeadless)
-                foreach (var b in new[] { B(HumanBodyBones.Head), _body.Rig?.Bone("Head") })
+                foreach (var b in new[] { B(HumanBodyBones.Neck), B(HumanBodyBones.Head), _body.Rig?.Bone("Head") })
                     if (b != null)
-                        b.localScale = Headless ? Vector3.one * 0.0001f : Vector3.one;   // (every frame: the plain character's clips set it back)
+                    {
+                        // small, and pulled back into the chest: hair and collar hang half on the neck, and would stretch to a head that has
+                        // shrunk where it is, across my eyes (every frame: the plain character's clips set it back)
+                        if (Headless)
+                        {
+                            if (!_boneAt.ContainsKey(b))
+                                _boneAt[b] = b.localPosition;
+                            b.localScale = Vector3.one * 0.0001f;
+                            b.localPosition = Vector3.zero;
+                        }
+                        else
+                        {
+                            b.localScale = Vector3.one;
+                            if (_boneAt.TryGetValue(b, out var at))
+                                b.localPosition = at;
+                        }
+                    }
+            if (!Headless)
+                _boneAt.Clear();
             if (Headless == _wasHeadless)
                 return;
             _wasHeadless = Headless;

@@ -320,12 +320,15 @@ namespace SmuckoDome.Tests.PlayMode
             h.Check("cue not over my head", p.CueButt.y - p.CueTip.y < (p.CueButt - p.CueTip).magnitude * 0.29f, p.CueButt.y - p.CueTip.y);
             h.Check("cue over the ball", p.CueShown && clear > (float)PoolTableShape.R + 0.006f, clear);
             // LILITH: without recordings not a word (nor on the screen); with them, one remark, then she keeps still
-            int said = h.C.Bar.Talk.Said;
+            // (where her own recordings are installed, a shot above may have earned a word: that one's over first)
+            yield return Until(h, () => h.C.Bar.Talk.OnLeft <= 0, 9, "her last word over");
             LoungeVoice.Dir = System.IO.Path.Combine(Application.temporaryCachePath, "no_such_lines");
+            h.C.Voice.LabForget();
+            int said = h.C.Bar.Talk.Said, before = h.C.Voice.Remarks;
             h.C.Voice.Tick(60);
             for (int i = 0; i < 20; i++)
                 h.C.Voice.Offer(1, LoungeMoment.Scratch, false);
-            h.Check("silent", h.C.Voice.Remarks == 0 && h.C.Bar.Talk.Said == said, h.C.Voice.Remarks);
+            h.Check("silent", h.C.Voice.Remarks == before && h.C.Bar.Talk.Said == said, h.C.Voice.Remarks);
             var c2 = new LoungeVoice(h.C);
             LoungeVoice.Dir = System.IO.Path.Combine(Application.temporaryCachePath, "lines_lab");
             System.IO.Directory.CreateDirectory(LoungeVoice.Dir);
@@ -351,7 +354,7 @@ namespace SmuckoDome.Tests.PlayMode
             h.Check("gone", p.Mine < 0 && !h.Me.Freeze && !h.C.Fair.IsGuarded(1) && h.C.WalletOf(1)!.Chips == 100);
         }
 
-        /// <summary>With her recordings there, the way the game has it: she says it, everyone's told where she looks, and the table goes on (2026-12-22: the
+        /// <summary>With her recordings there, the way the game has it: she says it, she looks at who it's for on every screen, and the table goes on (2026-12-22: the
         /// place couldn't be sent, and the first remark stopped the table for good; without recordings nobody saw it).</summary>
         static IEnumerator RemarkAndGlance(Hand h, DuelTable t, LoungeMoment m)
         {
@@ -363,17 +366,16 @@ namespace SmuckoDome.Tests.PlayMode
             v.LabForget();
             LoungeVoice.Looked = null;
             int was = v.Remarks, said = h.C.Bar.Talk.Said, wrote = h.C.Bar.Talk.Written;
-            var at = h.Me.Position + new Vec3(0.5f, 0.2f, -0.25f);
             for (int i = 0; i < 60 * 20 && v.Remarks == was; i++)   // (she may be on her way to a glass)
             {
                 yield return null;
                 v.Tick(60);
-                t.LabHer(1, m, at);
+                t.LabHer(1, m);
             }
             h.Check("a remark at " + t.Id, v.Remarks == was + 1, v.Remarks);
             h.Check("heard, not written", h.C.Bar.Talk.Said == said + 1 && h.C.Bar.Talk.Written == wrote, h.C.Bar.Talk.Written - wrote);
             yield return Secs(0.5);
-            h.Check("she looks over", LoungeVoice.Looked is Vec3 q && Vec3.Distance(q, at) < 0.01f, LoungeVoice.Looked?.ToString());
+            h.Check("she looks over", LoungeVoice.Looked is Vec3 q && Vec3.Distance(q, h.Me.Position + new Vec3(0, 0.66f, 0)) < 0.5f, LoungeVoice.Looked?.ToString());
             v.LabForget();
             System.IO.Directory.Delete(LoungeVoice.Dir, true);
             LoungeVoice.Dir = System.IO.Path.Combine(Application.streamingAssetsPath, "lilith_lounge");

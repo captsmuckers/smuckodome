@@ -95,6 +95,7 @@ namespace SmuckoDome.App.Lobby
         public bool Rolling => _run > 0;
         /// <summary>The place that shoots now (server).</summary>
         int Shooter => D.Stage == DuelStage.Practice ? D.Practiser : Gm.Turn;
+        protected override int TurnOf => Math.Clamp(Shooter, 0, 1);
 
         /// <summary>Labs: the same rack every time.</summary>
         public void LabSeed(int seed) => _rnd = new System.Random(seed);
@@ -130,6 +131,8 @@ namespace SmuckoDome.App.Lobby
                     Finish();
                 return;
             }
+            if (Napping)
+                return;
             var r = Gm.TickClock(dt);
             if (r != null)
             {
@@ -215,7 +218,7 @@ namespace SmuckoDome.App.Lobby
             if (Gm.Winner < 0)
                 return;
             if (!Gm.Alone && Last.Call == PoolCall.Win && Casino.Voice.Rnd() < 0.5)
-                Her((int)D.P[1 - Gm.Winner].Pid, LoungeMoment.Loss, W(0, 0));   // (if she had nothing for the winner: the other one)
+                Her((int)D.P[1 - Gm.Winner].Pid, LoungeMoment.Loss);   // (if she had nothing for the winner: the other one)
             if (D.Stage == DuelStage.Play)
                 D.Won(Gm.Winner);
             else
@@ -226,7 +229,7 @@ namespace SmuckoDome.App.Lobby
         void Remark(PoolGame.Result r)
         {
             int seat = D.Stage == DuelStage.Practice ? D.Practiser : r.Shooter, pid = (int)D.P[seat].Pid;
-            Her(pid, LoungeRemarks.OfPool(r, Gm.Alone, D.Riding > 0, Casino.Bar?.BuzzOf(pid) ?? 0, Casino.Voice.Rnd), W(0, 0));
+            Her(pid, LoungeRemarks.OfPool(r, Gm.Alone, D.Riding > 0, Casino.Bar?.BuzzOf(pid) ?? 0, Casino.Voice.Rnd));
         }
 
         object?[] TableArgs(string why) => new object?[] { (long)Shot, List(Gm.Sim.Pack()), List(Gm.PackRules()), why };

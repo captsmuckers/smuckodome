@@ -754,7 +754,7 @@ namespace SmuckoDome.App.Lobby
             var cam = Casino.Session.RigImpl?.Cam;
             if (!on || cam == null)
                 return;
-            float z = 0.42f, h = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * z, w = h * cam.aspect, s = h * 0.24f;
+            float z = 0.24f, h = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * z, w = h * cam.aspect, s = h * 0.24f;   // (near enough to stay clear of the cloth with my eye at its lowest)
             _tip.transform.SetPositionAndRotation(cam.transform.TransformPoint(new Vector3(w - s * 0.85f, -h + s * 0.85f, z)), cam.transform.rotation);
             _tip.transform.localScale = Vector3.one * s;
             _tipDot!.transform.localPosition = new Vector3((float)_side * 0.5f, (float)_up * 0.5f, -0.02f);
