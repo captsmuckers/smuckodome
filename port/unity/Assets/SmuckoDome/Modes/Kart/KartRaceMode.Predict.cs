@@ -176,8 +176,7 @@ namespace SmuckoDome.Modes.Kart
             double t = t0 + seq / 60.0;
             if (t < -0.5 / 60.0)
             {
-                if (KartStart.At(-t) >= Light)   // (the clock's messages may have been a moment ahead: a light never goes back)
-                    Start.Set(-t);
+                Start.Mine(-t);
                 _gasT = thr <= 0.5 ? -1.0 : _gasT < 0.0 ? -t : _gasT;
                 return;
             }

@@ -34,8 +34,8 @@ namespace SmuckoDome.Core.Kart
     {
         /// <summary>Off by more than this it jumps; under it, it eases in (a share per message).</summary>
         const double Snap = 0.25, Ease = 0.3;
-        /// <summary>A message this far from green, seen after green, is a new grid.</summary>
-        const double Again = 0.75;
+        /// <summary>Set back so much and more: a new grid, not a clock put right.</summary>
+        const double Again = 1.5;
 
         /// <summary>Seconds to green (0 = green); null until the server has said.</summary>
         public double? ToGreen { get; private set; }
@@ -54,9 +54,24 @@ namespace SmuckoDome.Core.Kart
                     ToGreen = toGreen;
             }
             else if (toGreen <= 0.0 || System.Math.Abs(toGreen - t) > Snap)
-                ToGreen = toGreen;
+                ToGreen = Held(t, toGreen);
             else
-                ToGreen = t + (toGreen - t) * Ease;
+                ToGreen = Held(t, t + (toGreen - t) * Ease);
+        }
+
+        /// <summary>My own reckoning, exact to the input I'm sending (a driver's: KartRaceMode.StartMyself).</summary>
+        public void Mine(double toGreen)
+        {
+            toGreen = System.Math.Max(0.0, toGreen);
+            ToGreen = ToGreen is double t ? Held(t, toGreen) : toGreen;
+        }
+
+        /// <summary>A light never goes back: a clock that ran ahead (a frame that took long) waits, on the light it shows, until the time has caught up.</summary>
+        static double Held(double t, double want)
+        {
+            if (want - t >= Again || KartStart.At(want) >= KartStart.At(t))
+                return want;
+            return t <= 0.0 ? 0.0 : KartStart.At(t) == KartLight.Yellow ? KartStart.YellowAt : KartStart.RedAt;
         }
 
         /// <summary>The server's own (exact).</summary>
