@@ -302,11 +302,30 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Edge(lo, V(hi.X, lo.Y), V(0, -1)); Edge(V(lo.X, hi.Y), hi, V(0, 1)); Edge(lo, V(lo.X, hi.Y), V(-1, 0)); Edge(V(hi.X, lo.Y), hi, V(1, 0));
             skirt.Commit(Root, "map skirt", false);
             // its trees: little ones, thousands, by the ground's own colours
+            // (seated on the ground as it's drawn, in Cell-sized pieces, not on Far itself: between the grid's points that's metres off)
+            var grid = new Dictionary<(int, int), double>();
+            double G(int i, int j)
+            {
+                if (!grid.TryGetValue((i, j), out double y))
+                    grid[(i, j)] = y = Far(ParkTrack.Origin + V(i * Cell, j * Cell));
+                return y;
+            }
+            double Seat(Vec2 p)
+            {
+                double u = (p.X - ParkTrack.Origin.X) / Cell, v = (p.Y - ParkTrack.Origin.Y) / Cell;
+                int i = (int)Math.Floor(u), j = (int)Math.Floor(v);
+                u -= i;
+                v -= j;
+                double a = G(i, j), b = G(i + 1, j), c = G(i, j + 1), d = G(i + 1, j + 1);
+                double one = u > v ? a + (b - a) * u + (d - b) * v : a + (c - a) * v + (d - c) * u, two = u + v < 1.0 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1.0 - u) + (b - d) * (1.0 - v);
+                return Math.Min(one, two);   // (whichever way the cell is cut)
+            }
+            WildMesh Trunk(float to) => new WildMesh().Limb(new Vector3(0, -3f, 0), new Vector3(0, to, 0), 0.75f, 0.55f, S.Bark, 5);
             var tpl = new WildMesh[5];
             foreach (var (k, s) in new[] { (0, S.Red), (1, S.Orange), (2, S.Gold) })
-                tpl[k] = new WildMesh().Blob(new Vector3(0, 5f, 0), new Vector3(4.6f, 5.4f, 4.6f), s, k, 0.3f, 0f, 0.9f, null, 6, 3);
-            tpl[3] = new WildMesh().Skirt(new Vector3(0, 2f, 0), 3.4f, 8f, S.Pine, 1, 0.05f, 0.5f, 6).Skirt(new Vector3(0, 6.5f, 0), 2.5f, 8f, S.Pine, 2, 0.3f, 0.9f, 6);
-            tpl[4] = new WildMesh().Blob(new Vector3(0, 6f, 0), new Vector3(3f, 6f, 3f), S.Yellow, 5, 0.3f, 0f, 1f, null, 6, 4);
+                tpl[k] = Trunk(3.6f).Blob(new Vector3(0, 6.8f, 0), new Vector3(4.6f, 4.9f, 4.6f), s, k, 0.3f, 0f, 0.9f, null, 6, 3);
+            tpl[3] = Trunk(2.6f).Skirt(new Vector3(0, 2f, 0), 3.4f, 8f, S.Pine, 1, 0.05f, 0.5f, 6).Skirt(new Vector3(0, 6.5f, 0), 2.5f, 8f, S.Pine, 2, 0.3f, 0.9f, 6);
+            tpl[4] = Trunk(3.6f).Blob(new Vector3(0, 7.6f, 0), new Vector3(3f, 5.6f, 3f), S.Yellow, 5, 0.3f, 0f, 1f, null, 6, 4);
             var far = new Dictionary<(int, int), WildMesh>();
             for (int k = 0; k < 17000; k++)
             {
@@ -316,13 +335,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     continue;
                 float a = Noise(p, 38f, 9130), wood = Wooded(p);
                 double y = Far(p);
-                if (wood < 0.3f + 0.16f * Hs(k, 3, 9133) || y > 84.0 || PathDist(RiverOn, p) < 26.0 || PathDist(FarRiver, p) < 34.0 || Math.Abs(Far(p + V(4, 0)) - y) + Math.Abs(Far(p + V(0, 4)) - y) > 6.5)
+                if (wood < 0.38f + 0.05f * Hs(k, 3, 9133) || y > 84.0 || PathDist(RiverOn, p) < 26.0 || PathDist(FarRiver, p) < 34.0 || Math.Abs(Far(p + V(4, 0)) - y) + Math.Abs(Far(p + V(0, 4)) - y) > 6.5)
+                    continue;
+                // (no loners at the woods' edges)
+                if (Math.Min(Math.Min(Wooded(p + V(11, 0)), Wooded(p - V(11, 0))), Math.Min(Wooded(p + V(0, 11)), Wooded(p - V(0, 11)))) < 0.33f)
                     continue;
                 var at = ((int)Math.Floor(p.X / 150.0), (int)Math.Floor(p.Y / 150.0));
                 if (!far.TryGetValue(at, out var m))
                     far[at] = m = new WildMesh();
                 float size = 0.9f + 0.7f * Hs(k, 5, 9133);
-                m.Add(tpl[Hs(k, 6, 9133) < 0.14f ? 4 : a < 0.3f ? 0 : a < 0.52f ? 1 : a < 0.75f ? 2 : 3], Matrix4x4.TRS(U(p, y - 0.6), Quaternion.Euler(0, k * 47f, 0), Vector3.one * size));
+                m.Add(tpl[Hs(k, 6, 9133) < 0.14f ? 4 : a < 0.3f ? 0 : a < 0.52f ? 1 : a < 0.75f ? 2 : 3], Matrix4x4.TRS(U(p, Seat(p) - 0.3), Quaternion.Euler(0, k * 47f, 0), Vector3.one * size));
             }
             foreach (var m in far.Values)
                 m.Commit(Root, "far trees", false);

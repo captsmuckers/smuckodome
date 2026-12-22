@@ -93,8 +93,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int k = 0; k < 256; k++)
             {
                 float up = k / 255f * 2f - 1f;
-                var c = Color.Lerp(new Color(0.8f, 0.87f, 0.95f), new Color(0.27f, 0.62f, 1.1f), Mathf.Pow(Mathf.Clamp01(up / 0.36f), 0.8f));
-                px[k] = Color.Lerp(c, new Color(0.06f, 0.3f, 0.92f), Mathf.Clamp01((up - 0.3f) / 0.6f));
+                var c = Color.Lerp(new Color(0.8f, 0.87f, 0.95f), new Color(0.36f, 0.67f, 1.07f), Mathf.Pow(Mathf.Clamp01(up / 0.5f), 0.9f));
+                px[k] = Color.Lerp(c, new Color(0.17f, 0.42f, 0.93f), Mathf.Clamp01((up - 0.35f) / 0.6f));
             }
             var m = new Material(Mats.Unlit(Color.white)) { name = "park_sky", renderQueue = 1000 };
             m.SetTexture("_BaseMap", Picture_("park_sky", 1, 256, px, true));
