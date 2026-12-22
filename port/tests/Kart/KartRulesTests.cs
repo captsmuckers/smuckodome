@@ -488,7 +488,7 @@ namespace SmuckoDome.Core.Tests.Kart
                     o.Awarded.Clear();
                     o.CupRaceOver();
                     var st = k < 3 ? o.Standings(new GdDict<string, long>()) : null;
-                    string res = k == 3 ? o.ResultsText() : "";
+                    string res = k == 3 ? GoldenTracks.OldTitles(o.ResultsText()) : "";
                     races.Add(new Dictionary<string, object?>
                     {
                         ["cup"] = CupD(cup), ["state"] = o.State, ["stand_t"] = o.StandT, ["last_standings"] = StandD(o.LastStandings),
@@ -519,7 +519,7 @@ namespace SmuckoDome.Core.Tests.Kart
                     rr.BestLap = 22.0 + i;
                 }
                 o.Awarded.Clear();
-                string res = o.ResultsText();
+                string res = GoldenTracks.OldTitles(o.ResultsText());
                 return new Dictionary<string, object?> { ["results"] = res, ["awarded"] = Awards(o.Awarded), ["winner"] = o.WinnerPid, ["cup"] = CupD(cup) };
             }
             if (item.Id == "prompts")
