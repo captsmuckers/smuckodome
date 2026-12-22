@@ -61,6 +61,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             HallsSolid();
             ArcadeSolid();
             LoungeSolid();
+            ClubRailSolid();
             Streets();
             NeonLines();
             TunnelLooks();
@@ -88,6 +89,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Glow(V3(0.2, 0.2, 0.2), V3(x, 1.2, 132), Col(1.0, 0.85, 0.5), 0.0, 3.0);
             Box(V3(400, 0.05, 120), V3(60, 0.03, 194), Col(0.04, 0.06, 0.12, 0.9), Vec3.Zero, false);
             NeonDress();
+            CastLooks();
+            int hazards = Root.childCount;   // (from here on: not on the town's mains)
+            HazardLooks();
+            DancerLook();
+            DragonLook();
+            Mains(hazards);
         }
 
         /// <summary>neon.gd:92-107 _plaza: the plaza disc, the island (solid), the hologram fountain, the billboard.</summary>

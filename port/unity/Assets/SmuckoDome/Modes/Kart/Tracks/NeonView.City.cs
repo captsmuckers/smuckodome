@@ -184,6 +184,29 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
         }
 
+        readonly Dictionary<string, List<(Vec2 P, int K)>> _used = new Dictionary<string, List<(Vec2, int)>>();
+
+        /// <summary>One of n of a kind for the house at p: the one whose last like is furthest off (from `first` on, if they're all new).</summary>
+        int Fresh(string kind, int n, Vec2 p, int first)
+        {
+            if (!_used.TryGetValue(kind, out var l))
+                _used[kind] = l = new List<(Vec2, int)>();
+            int best = first % n;
+            float far = -1f;
+            for (int q = 0; q < n; q++)
+            {
+                int k = (first + q) % n;
+                float d = 1e9f;
+                foreach (var o in l)
+                    if (o.K == k)
+                        d = Mathf.Min(d, Vec2.Distance(o.P, p));
+                if (d > far)
+                    (far, best) = (d, k);
+            }
+            l.Add((p, best));
+            return best;
+        }
+
         static readonly string[] Clips = { "vw_cocktail", "vw_cat", "vw_kart" };
 
         void TownLooks()
@@ -196,7 +219,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var warm = Glows("room", 1.5f, 0.75f, 0.28f);
             var h = new Heap();
             int k = 0, shops = 0;
-            var playing = new List<(Vec2 P, string Clip)>();
             foreach (var b in _houses)
             {
                 k++;
@@ -242,40 +264,41 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 h.Box(stone, L(0, low, 0.35f), new Vector3(w + 0.1f, 0.3f, 0.8f), rot);
                 shops++;
                 if (w > 6f)
-                    _kit.ShopFront(SignKit.Shops[shops * 3 % SignKit.Shops.Length], L(0, 0, 0), f, w - 0.6f, shops % 3 != 1);
+                    _kit.ShopFront(SignKit.Shops[Fresh("shop", SignKit.Shops.Length, b.P, shops * 3)], L(0, 0, 0), f, w - 0.6f, shops % 3 != 1);
                 else
                     h.Box(warm, L(0, 1.9f, 0.03f), new Vector3(w * 0.6f, 2.4f, 0.06f), rot).Box(iron, L(0, 1.9f, 0.08f), new Vector3(0.12f, 2.4f, 0.1f), rot);
                 // (its back is on a road of its own: a front there too)
                 if (w > 6f && RoadDist(b.P - b.Face * (float)(b.Deep * 0.5)) < W * 0.5 + 6.0)
-                    _kit.ShopFront(SignKit.Shops[(shops * 3 + 5) % SignKit.Shops.Length], foot - f * (d * 0.5f), -f, w - 0.6f);
+                    _kit.ShopFront(SignKit.Shops[Fresh("shop", SignKit.Shops.Length, b.P, shops * 3 + 5)], foot - f * (d * 0.5f), -f, w - 0.6f);
                 // what the front carries: one lit picture in the wall, sized to it, in a frame of its own; or balconies
                 float wide = w - 1.6f, y = low + 1.0f;
-                int kind = w < 6f ? 3 : shops % 5;
+                int kind = w < 6f ? 4 : shops % 5;
                 switch (kind)
                 {
                     case 0:   // a screen as wide as the house
                         float sw = Mathf.Min(wide, body - low - 2.5f);
                         h.Box(iron, L(0, y + sw * 0.5f, 0.25f), new Vector3(sw + 0.9f, sw + 0.9f, 0.5f), rot);
-                        string clip = Clips[0];
-                        foreach (var q in Clips)   // (one that isn't playing close by)
-                            if (!playing.Exists(o => o.Clip == q && Vec2.Distance(o.P, b.P) < 48f))
-                            {
-                                clip = q;
-                                break;
-                            }
-                        playing.Add((b.P, clip));
+                        string clip = Clips[Fresh("clip", Clips.Length, b.P, shops)];
                         _kit.Video(clip, L(0, y, 0.42f), f, sw, sw);
                         break;
                     case 1:   // one big neon picture on a dark panel, up the front
                         float ph = Mathf.Min(wide * 0.8f, body - low - 3f);
                         h.Box(iron, L(0, y + ph * 0.55f, 0.12f), new Vector3(wide * 0.92f, ph * 1.15f, 0.24f), rot);
                         h.Box(tube, L(0, y + ph * 1.13f, 0.2f), new Vector3(wide * 0.92f, 0.12f, 0.2f), rot).Box(tube, L(0, y - ph * 0.03f, 0.2f), new Vector3(wide * 0.92f, 0.12f, 0.2f), rot);
-                        _kit.Neon(Pictures[shops * 5 % Pictures.Length], L(0, y + ph * 0.05f, 0.2f), f, ph);
+                        _kit.Neon(Pictures[Fresh("picture", Pictures.Length, b.P, shops * 5)], L(0, y + ph * 0.05f, 0.2f), f, ph);
                         break;
                     case 2:   // a painted board, lit, between two rows of windows
                         float bw = Mathf.Min(wide, 11f);
                         h.Box(iron, L(0, y + bw * 0.27f, 0.12f), new Vector3(bw + 0.6f, bw * 0.55f + 0.6f, 0.24f), rot);
-                        _kit.Billboard(SignKit.Billboards[shops / 5 % SignKit.Billboards.Length], L(0, y, 0.1f), f, bw, 0f);
+                        _kit.Billboard(SignKit.Billboards[Fresh("board", SignKit.Billboards.Length, b.P, shops)], L(0, y, 0.1f), f, bw, 0f);
+                        break;
+                    case 3:   // a board of big lamps with one of the machine's own pictures on it
+                        int art = new[] { 0, 1, 2, 3, 4, 8, 9 }[Fresh("lamps", 7, b.P, shops)];
+                        float bh = Mathf.Min(wide, body - low - 3f), cube = bh / 15.5f;
+                        h.Box(iron, L(0, y + bh * 0.5f, 0.12f), new Vector3(bh, bh, 0.24f), rot);
+                        var lamps = PixelArt(Root, art, cube);
+                        lamps.localPosition = L(0, y + bh * 0.5f, 0.3f);
+                        lamps.localRotation = rot;
                         break;
                     default:   // balconies: a slab, a rail, a door with the light on, somebody's drink on the ledge
                         for (int q = 0; q < 6; q++)

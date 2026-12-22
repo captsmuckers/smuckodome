@@ -19,6 +19,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             new[] { "........r..", "ccccccccrcc", ".cgggggrgc.", "..cggrrgc..", "...cggrc...", "....cgc....", ".....c.....", ".....c.....", ".....c.....", "...ccccc..." },
             new[] { "y....y....y", "yy..yyy..yy", "yyyyyyyyyyy", ".wwwwwwwww.", "wwwwwwwwwww", "wrr.www.rrw", "w...www...w", "wwwww.wwwww", ".wwwwwwwww.", "..w.w.w.w..", "..wwwwwww.." },
             new[] { "......g......", ".....g.ggg...", ".....g.gggg..", "....g...gg...", "..rrrrrrrr...", ".rrrrrrrrrr..", "rrwwrrrrwwrr.", "rrwkrrrrwkrr.", "rrrrrrrrrrrr.", "rwwwwwwwwwwr.", ".rwkwkwkwkw..", "..rrrrrrrr..." },
+            // (the bat again, wings down; and a heart, blown by the dancer)
+            new[] { "......v.v......", "......vvv......", "..vvvvvvvvvvv..", ".vvvvvyvyvvvvv.", "vvvvvvvvvvvvvvv", "vv.vvvwvwvvv.vv", "vv..vvwvwvv..vv", "v.............v", "v.............v" },
+            new[] { ".pp...pp.", "pppp.pppp", "ppwpppppp", "ppppppppp", ".ppppppp.", "..ppppp..", "...ppp...", "....p...." },
+            // (a star; the ace of spades; a die)
+            new[] { "....y....", "...yyy...", "yyyyyyyyy", ".yyyyyyy.", "..yyyyy..", ".yyy.yyy.", ".y.....y." },
+            new[] { ".ccccccccccc.", "cwwwwwwwwwwwc", "cwvwwwwwwwwwc", "cwwwwwvwwwwwc", "cwwwwvvvwwwwc", "cwwwvvvvvwwwc", "cwwvvvvvvvwwc", "cwwvvwvwvvwwc", "cwwwwwvwwwwwc", "cwwwwvvvwwwwc", "cwwwwwwwwwvwc", "cwwwwwwwwwwwc", ".ccccccccccc." },
+            new[] { ".rrrrrrrrr.", "rrrrrrrrrrr", "rrwwrrrwwrr", "rrwwrrrwwrr", "rrrrrrrrrrr", "rrrrwwwrrrr", "rrrrwwwrrrr", "rrrrrrrrrrr", "rrwwrrrwwrr", "rrwwrrrwwrr", "rrrrrrrrrrr", ".rrrrrrrrr." },
         };
 
         static Material Ink(char c) => c switch

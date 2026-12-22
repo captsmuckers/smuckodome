@@ -12,7 +12,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
     public sealed partial class NeonView
     {
         SignKit? _kit;
-        static readonly string[] Pictures = { "flame", "eye", "cherries", "crown", "heart", "cat", "tooth", "moon", "fish", "pizza", "shades", "tiki", "rocket", "bottle", "mic", "pin" };
+        static readonly string[] Pictures = { "flame", "eye", "cherries", "crown", "heart", "cat", "tooth", "moon", "fish", "pizza", "shades", "tiki", "rocket", "bottle", "mic", "pin", "skull", "dice", "bowl", "note", "bat", "bubbles", "bolt" };
 
         static Vector3 Dir(Vec2 v) => new Vector3(v.X, 0f, -v.Y);
     }

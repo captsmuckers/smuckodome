@@ -77,6 +77,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Strip(Vec2 a, Vec2 b, double ya, double yb, double w, double lift, Rgba c, double energy)
         {
             var g = Glow(V3(w, 0.02, Math.Sqrt(Vec2.DistanceSquared(a, b) + (yb - ya) * (yb - ya)) + 0.02), W3((a + b) * 0.5f, (ya + yb) * 0.5 + lift), c, YawDeg(b - a), energy);
+            if (g != null && g.GetComponent<Renderer>() is Renderer r)
+                _always.Add(r.sharedMaterial);   // (the road's lines stay on when the town goes dark)
             if (g != null && Math.Abs(yb - ya) > 0.001)
                 g.transform.localRotation = Quaternion.LookRotation(U(b, yb) - U(a, ya), Vector3.up);
         }

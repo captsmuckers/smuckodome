@@ -116,6 +116,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         public override void Gone()
         {
             base.Gone();
+            SetPower(1f);   // (some of these materials are the whole game's)
             if (_lilithTex == null)
                 return;
             if (_lilithCam != null)
