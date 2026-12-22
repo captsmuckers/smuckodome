@@ -9,10 +9,11 @@ using Vec3 = System.Numerics.Vector3;
 namespace SmuckoDome.Modes.Kart.Tracks
 {
     /// <summary>
-    /// P4-KART-12: scripts/modes/kart/neon.gd, NEON CITY: a street circuit downtown after dark. Up the boulevard between
-    /// the towers, round the plaza (the hologram fountain in the middle), down Arcade Street past the signs, along the
-    /// waterfront and back. A delivery van backs out of a loading bay on Arcade Street. Data: Core <see cref="NeonTrack"/>
-    /// (RING_C / RING_R are <see cref="NeonTrack.RingC"/> / <see cref="NeonTrack.RingR"/>).
+    /// NEON CITY (the 2026-12-21 rework: the same wet black night of glowing lines, a new course): up the boulevard between the towers,
+    /// round a colossal roulette wheel in the casino, through the inside of an arcade machine, round the plaza (or through the velvet
+    /// lounge), down the data tunnel, round the dance floor of a nightclub and home. The course and its hazards are Core's
+    /// <see cref="NeonTrack"/>. This file: the sky, the streets, the towers, the plaza; .Solid what stops a kart; .Floor the wet ground and
+    /// its lights; .Signs the towers' fronts; .Tunnel under the town.
     /// </summary>
     public sealed partial class NeonView : KitView
     {
@@ -45,19 +46,28 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Look["exposure"] = 1.4;
         }
 
-        /// <summary>neon.gd:42-43 _is_ring: the plaza ring's segments (no road lines).</summary>
-        static bool IsRing(int i) => i >= 5 && i < 13;
+        /// <summary>The plaza ring's segments (no road lines).</summary>
+        static bool IsRing(int i) => i >= NeonTrack.ArcadeOut && i < NeonTrack.TunnelTop;
 
-        /// <summary>neon.gd:46-89 build_scene.</summary>
         protected override void BuildScene()
         {
             var ringC = NeonTrack.RingC;
             double ringR = NeonTrack.RingR;
+            _cut = new RoadCut(T, T.Dips[0]);
+            GroundCuts.Add(_cut.Dig);
             NeonMaterials();   // (ground pass: wet asphalt, the light grid: NeonView.Floor.cs)
             BuildGround();
-            BuildFlatRoad(Col(0.13, 0.13, 0.15), false, IsRing);   // (ground pass: glowing lines instead of the paint: NeonLines)
+            _cut.Solid(Root, (size, at, yaw) => Collider(size, at, yaw));
+            HallsSolid();
+            ArcadeSolid();
+            LoungeSolid();
+            Streets();
             NeonLines();
+            TunnelLooks();
             Plaza();
+            // the wheel and the dance floor: their rims
+            foreach (var c in new[] { NeonTrack.Wheel, NeonTrack.DanceFloor })
+                Cyl(NeonTrack.IslandR, RimHigh, W3(c, RimHigh * 0.5), Col(0.2, 0.1, 0.14));
             var rng = new GodotRng(7201);
             int k = 0;
             // towers both sides, each with a neon sign over the street and lit window strips
@@ -68,7 +78,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 double w = rng.RandfRange(10.0f, 13.0f);
                 double h = rng.RandfRange(14.0f, 42.0f);
                 double d = 10.0;
-                if (!SpotOk(p, V(w, d).LengthGd() * 0.5))
+                if (!SpotOk(p, V(w, d).LengthGd() * 0.5) || ByArcade(p, V(w, d).LengthGd() * 0.5))
                     return;
                 Claim(p, V(w, d).LengthGd() * 0.5);
                 double yaw = GdMath.RadToDeg(Math.Atan2(face.X, face.Y));
@@ -90,18 +100,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             });
             AlongRoad(W * 0.5 + 3.8, 24.0, (p, face, f) =>
             {
-                if (p.DistanceTo(ringC) > ringR + W + 6.0)
+                if (p.DistanceTo(ringC) > ringR + W + 6.0 && !ByArcade(p, 0.5) && T.DipAt(p).Dip == null)
                     Lamp(p, face);
             });
-            // the loading bay on Arcade Street (the van backs out of it)
-            Box(V3(12, 0.03, 4.0), V3(118, 0.02, -62), Col(0.25, 0.25, 0.27), Vec3.Zero, false);
-            BuildingBlock(NightBuildings, V(130, -62), V3(8, 7, 14), Tower, 0.0, true);
-            Glow(V3(0.1, 0.4, 6.0), V3(125.9, 5.5, -62), Col(1.0, 0.6, 0.1), 0.0, 2.0);
-            NoScenery.Add(new Rect2(V(112, -68), V(20, 12)));
-            // the waterfront: dark water past the south blocks, a railing of lights
+            // the waterfront: dark water past the club, a railing of lights
             for (int x = -40; x < 120; x += 8)
-                Glow(V3(0.2, 0.2, 0.2),V3(x, 1.2, 92), Col(1.0, 0.85, 0.5), 0.0, 3.0);
-            Box(V3(400, 0.05, 120), V3(60, 0.03, 156), Col(0.04, 0.06, 0.12, 0.9), Vec3.Zero, false);
+                Glow(V3(0.2, 0.2, 0.2), V3(x, 1.2, 132), Col(1.0, 0.85, 0.5), 0.0, 3.0);
+            Box(V3(400, 0.05, 120), V3(60, 0.03, 194), Col(0.04, 0.06, 0.12, 0.9), Vec3.Zero, false);
             PoleSigns();
             NeonDress();
         }
@@ -115,7 +120,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var disc = Cyl(ringR + W * 0.5, 0.04, c + V3(0, 0.026, 0), Col(0.13, 0.13, 0.15), Vec3.Zero, false);
             if (RoadMaterial != null)
                 Lay(disc, RoadMaterial, RoadTile);   // (ground pass: the plaza's wet asphalt)
-            Cyl(ringR - W * 0.5 - 0.6, 0.5, c + V3(0, 0.25, 0), Col(0.3, 0.3, 0.34));
+            Cyl(FountainR, 0.5, c + V3(0, 0.25, 0), Col(0.3, 0.3, 0.34));
             // the hologram fountain: a ring of light and a spinning-looking stack of glowing rings
             Cyl(3.2, 0.9, c + V3(0, 0.95, 0), Col(0.25, 0.25, 0.3));
             for (int k = 0; k < 5; k++)
