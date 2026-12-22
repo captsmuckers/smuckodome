@@ -7,20 +7,20 @@ namespace SmuckoDome.Game.Entities
     /// People drawn between ticks (2026-12-22; the karts had it first, EntityBase.Between): at 120 frames a second somebody walking was drawn twice in
     /// one place and then jumped. What hangs on the body (the character, what it wears) is put where it's drawn this frame, right after
     /// the frame's ticks and before anybody poses it or looks where it is, and put back before the next. The body itself never moves: hits,
-    /// hands and prediction don't know of it. Not somebody seated (their seat says where) nor holding something (the thing would shake in
-    /// their hands): <see cref="EntityBase.DrawnStill"/>.
+    /// hands and prediction don't know of it. A thing somebody picks up is drawn the same way from then on, or it would shake in their
+    /// hands. Not somebody seated (their seat says where), nor holding on to something that isn't: <see cref="EntityBase.DrawnStill"/>.
     /// </summary>
     [DefaultExecutionOrder(-4900)]
     public sealed class WalkDraw : MonoBehaviour
     {
         /// <summary>(tests) off: drawn at the last tick's pose, as it was.</summary>
         public static bool On = true;
-        PlayerBody _b = null!;
+        EntityBase _b = null!;
         readonly List<(Transform T, Vector3 P, Quaternion Q, Vector3 P1, Quaternion Q1)> _moved = new List<(Transform, Vector3, Quaternion, Vector3, Quaternion)>();
 
-        public static void For(PlayerBody b)
+        public static void For(EntityBase b)
         {
-            if (!On || !Application.isPlaying)
+            if (!On || !Application.isPlaying || b.Between)
                 return;
             b.Between = true;
             b.gameObject.AddComponent<WalkDraw>()._b = b;
@@ -45,6 +45,8 @@ namespace SmuckoDome.Game.Entities
         public void Draw()
         {
             Undo();
+            if (_b is PlayerBody p && p.Valid && p.HeldNow is PropBody held && held.Valid)
+                For(held);
             if (_b == null || !_b.Valid || _b.DrawnStill || _b.DrawnOn != null)
                 return;
             var at = _b.DrawnPose;
@@ -58,9 +60,9 @@ namespace SmuckoDome.Game.Entities
                 var t = transform.GetChild(i);
                 if (t.GetComponentInChildren<Collider>(true) != null)
                     continue;   // (part of the body, not of the picture)
-                var (p, q) = (t.localPosition, t.localRotation);
-                t.SetLocalPositionAndRotation(dp + dq * p, dq * q);
-                _moved.Add((t, p, q, t.localPosition, t.localRotation));
+                var (lp, lq) = (t.localPosition, t.localRotation);
+                t.SetLocalPositionAndRotation(dp + dq * lp, dq * lq);
+                _moved.Add((t, lp, lq, t.localPosition, t.localRotation));
             }
         }
     }

@@ -531,21 +531,27 @@ namespace SmuckoDome.Core.Kart
                 r.GasT = -1.0;
         }
 
+        /// <summary>What flooring it so many seconds before green is worth: 1 a rocket start, -1 a flooded engine, 0 nothing. The server gives it at GO; a
+        /// client gives it to its own kart at the same input.</summary>
+        public static int StartOf(double gasT) => gasT > Rocket[0] && gasT <= Rocket[1] ? 1 : gasT > Flood ? -1 : 0;
+        /// <summary>How long a flooded engine coughs (s).</summary>
+        public const double Bogged = 0.8;
+
         /// <summary>:1549-1561 _start_boosts: at GO, a rocket start (gas pressed as the 1 showed, held) or a flooded engine.</summary>
         public void StartBoosts()
         {
             foreach (var r in Racers)
             {
-                double t0 = r.GasT;
-                if (t0 > Rocket[0] && t0 <= Rocket[1])
+                int start = StartOf(r.GasT);
+                if (start > 0)
                 {
                     Boost(r, Tune.StartT, 1.0, Tune.StartPow);
                     r.Rocket = true;
                     Count("rockets");
                 }
-                else if (t0 > Flood)
+                else if (start < 0)
                 {
-                    r.C.BogT = 0.8;
+                    r.C.BogT = Bogged;
                     H.Fx("poof", KartPos(r) + (r.Kart != null ? r.Kart.BasisZ : Vector3.Zero) * 1.0f, 0.6);
                     Count("floods");
                 }
