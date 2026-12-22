@@ -66,7 +66,8 @@ namespace SmuckoDome.Tests.PlayMode
                 {
                     int n = ps.OverlapSphere(m.transform.TransformPoint(new Vec3(q.X, (float)t.GroundH(q) + y, q.Y).ToUnity()), 0.35f, cols, 1, QueryTriggerInteraction.Ignore);
                     for (int i = 0; i < n; i++)
-                        if (cols[i].attachedRigidbody == null && !(cols[i] is MeshCollider))
+                        if ((cols[i].attachedRigidbody == null || cols[i].transform.IsChildOf(m.View!.Root)) && !(cols[i] is MeshCollider)
+                            && !System.Text.RegularExpressions.Regex.IsMatch(cols[i].name, "^E[0-9]+$"))   // (the view's own moving things too, not the item boxes)
                             bad.Add(cols[i].name + " at " + q + " y " + y + " (" + cols[i].bounds + ")");
                 }
                 for (double s = 0.0; s < t.LapLen; s += 1.5)
@@ -76,13 +77,15 @@ namespace SmuckoDome.Tests.PlayMode
                     if (float.IsNaN(d.X))
                         continue;
                     bool deep = t.DipAt(p).Dip != null;
-                    for (double lat = -7.0; lat <= 7.01; lat += 0.7)
+                    for (double lat = -7.6; lat <= 7.61; lat += 0.38)
                     {
                         if (Vec2.Distance(p, Vec2.Zero) < 2.5f && Math.Abs(lat) > 4.4)
                             continue;   // (the gate)
                         var q = p + new Vec2(-d.Y, d.X) * (float)lat;
                         if (deep && t.RoadDist(q).D > 7.05)
                             continue;   // (outside a bend: past the tunnel's wall)
+                        if (Math.Abs(lat) > 7.0 && t.Rooms.Exists(r => r.Floor.Grow(3f).HasPoint(q)))
+                            continue;   // (the hotel's walls come closer than the street's runoff)
                         foreach (float y in new[] { 0.7f, 2f, 4f })
                             Look(q, y);
                         if (Math.Abs(lat) < 3.0)

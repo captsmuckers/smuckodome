@@ -318,6 +318,21 @@ namespace SmuckoDome.Game.Audio
             return s;
         }
 
+        /// <summary>A looping 3D source on go for a clip made in code, silent until the caller sets its volume (null without sound).</summary>
+        public static AudioSource? LoopClip(GameObject go, AudioClip clip, float reach)
+        {
+            if (I == null || Silent)
+                return null;
+            var s = go.AddComponent<AudioSource>();
+            s.clip = clip;
+            s.loop = true;
+            I.Spatial(s, reach);
+            s.volume = 0f;
+            s.time = (float)(I._rng.NextDouble() * Math.Max(0.0, clip.length - 0.05));
+            s.Play();
+            return s;
+        }
+
         /// <summary>The duck on the music and the world's sound effects (0..1, eased), for this client only: Lilith asks for it
         /// while she talks near the local player, so her voice sits over the casino's bed.</summary>
         public static float DuckNow { get; private set; } = 1f;

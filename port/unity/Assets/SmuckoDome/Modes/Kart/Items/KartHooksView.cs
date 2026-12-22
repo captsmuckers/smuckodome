@@ -47,7 +47,7 @@ namespace SmuckoDome.Modes.Kart.Items
             {
                 Chain = new Color(0.1f, 0.08f, 0.08f), ChainGlow = new Color(1.5f, 0.24f, 0.02f), Post = Basalt, Beam = Iron,
             },
-            ["court"] = Pit, ["alley"] = Hoist, ["haunted"] = Cages,   // (KartRailThemes.cs)
+            ["court"] = Pit, ["alley"] = Hoist, ["haunted"] = Cages, ["park"] = Logging,   // (KartRailThemes.cs)
         };
 
         public static KartRailTheme Of(string track) => Tracks.TryGetValue(track, out var t) ? t : Default;

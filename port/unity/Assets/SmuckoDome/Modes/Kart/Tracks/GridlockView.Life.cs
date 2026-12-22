@@ -342,7 +342,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
         }
 
-        // ------------------------------------------------------------------ waiting off the road: solid
+        // ------------------------------------------------------------------ waiting off the road
 
         /// <summary>How far out from its lane a taxi of the rank waits, and a cart from its spot.</summary>
         const double RankOut = 4.7, CartOut = 4.9;
@@ -361,62 +361,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return (at, Along(h.B - h.A) * Quaternion.Euler(0, (float)(aside * (1.0 - aside)) * 40f * (from.X * (h.B - h.A).Y > 0 ? 1f : -1f), 0), aside);
         }
 
-        sealed class Waiting
+        /// <summary>How high a waiting taxi or cart has jumped out of a kart's way, 0..1. They wait inside the 3 m of runoff every course
+        /// keeps clear (the towers' fronts leave no room past it), so they're never solid: a kart that strays there goes under.</summary>
+        float Hop(Act o, Vec2 at, Vec2 along, float half)
         {
-            public KartHazard H = null!;
-            public Vec2 From;
-            public Rigidbody Body = null!;
-            public BoxCollider Box = null!;
-        }
-
-        readonly List<Waiting> _waiting = new List<Waiting>();
-
-        void WaitingSolid()
-        {
-            foreach (var h in T.Hazards)
+            bool near = _karts.Exists(k =>
             {
-                bool rank = h.Id == "cab_rank";
-                if (!rank && h.Id != "hot_dog_cart")
-                    continue;
-                var g = Node("waiting " + h.Id).gameObject;
-                var w = new Waiting { H = h, From = OutAt(h.A, V(1, 0)), Body = g.AddComponent<Rigidbody>(), Box = g.AddComponent<BoxCollider>() };
-                w.Body.isKinematic = true;
-                w.Body.useGravity = false;
-                w.Box.size = rank ? new Vector3(1.8f, 1.6f, 7.9f) : new Vector3(1.1f, 1.5f, 1.9f);
-                w.Box.center = Vector3.up * (w.Box.size.y * 0.5f);
-                _waiting.Add(w);
-            }
-            WaitingFrame(0.0);
-        }
-
-        /// <summary>Solid only while they stand (or creep back) at the kerb: on the road the hazard's own rule does the hitting. Never
-        /// closed on a kart that's already there.</summary>
-        void WaitingFrame(double t)
-        {
-            foreach (var w in _waiting)
-            {
-                Vec2 p;
-                Quaternion r;
-                double aside;
-                if (w.H.Id == "cab_rank")
-                    (p, r, aside) = RankPose(w.H, w.From, t);
-                else
-                {
-                    var spot = w.H.Pos(t);
-                    var o = OutAt(spot, w.From);
-                    aside = CityMotion.Aside(w.H, t);
-                    p = spot + o * (float)(aside * CartOut);
-                    r = Along(new Vec2(-o.Y, o.X));
-                }
-                bool on = aside > 0.985;
-                if (on && !w.Box.enabled && M.Game != null)
-                    foreach (var v in M.Game.Vehicles())
-                        on &= Vec2.Distance(new Vec2(v.DrawnPosition.X, v.DrawnPosition.Z), p) > (w.H.Id == "cab_rank" ? 5.4f : 2.4f);
-                if (w.Box.enabled != on)
-                    w.Box.enabled = on;
-                w.Body.transform.localPosition = U(p, 0.05);
-                w.Body.transform.localRotation = r;
-            }
+                var d = k - at;
+                float l = Math.Abs(Vec2.Dot(d, along)), w = Math.Abs(Vec2.Dot(d, new Vec2(-along.Y, along.X)));
+                return l < half + 3.5f && w < 2.4f;
+            });
+            return o.Hop = Mathf.MoveTowards(o.Hop, near ? 1f : 0f, Time.deltaTime * (near ? 7f : 2.2f));
         }
     }
 }

@@ -29,7 +29,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static readonly C[] Hairs = { C.Black, C.Brown, C.Rust, C.Grey, C.Gold };
 
         /// <summary>Someone 1.8 m tall, facing +z: a coat, legs, a big head, a hat or hair, a bag; up = both arms in the air.</summary>
-        Transform? Person(Transform parent, int seed, C? coat = null, bool up = false, C? hat = null)
+        internal static Transform? Person(Transform parent, int seed, C? coat = null, bool up = false, C? hat = null)
         {
             float H(int k) => RockMesh.Hash(Math.Abs(seed), k, 8501);
             var m = new ToyMesh();

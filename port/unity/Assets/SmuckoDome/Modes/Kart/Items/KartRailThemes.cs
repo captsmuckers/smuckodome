@@ -7,7 +7,7 @@ namespace SmuckoDome.Modes.Kart.Items
     /// <summary>
     /// The rails of the finished tracks: the Speedway's pit gantry with air hoses on reels; Gridlock's construction hoist in the
     /// street, a rail under the subway's ceiling and a pipe in the sewer; Ghoul Manor's iron cages, and meat hooks down in the
-    /// catacombs. (Mount Kaboom's basalt is in KartHooksView.cs.)
+    /// catacombs; Stampede Valley's logging rig. (Mount Kaboom's basalt is in KartHooksView.cs.)
     /// </summary>
     public sealed partial class KartRailTheme
     {
@@ -323,6 +323,61 @@ namespace SmuckoDome.Modes.Kart.Items
                 k.Rod(was, p, 0.06f, Zinc, i == 14 ? 0.01f : -1f, 7);
                 was = p;
             }
+        }
+
+        // ------------------------------------------------------------------ Stampede Valley: a logging rig
+
+        static readonly Color Log = new Color(0.62f, 0.38f, 0.2f), Bark = new Color(0.36f, 0.22f, 0.14f), Rope = new Color(0.86f, 0.72f, 0.42f);
+
+        /// <summary>Two log A-frames, a peeled trunk across, a cable over it and a pulley block for every hook.</summary>
+        public static readonly KartRailTheme Logging = new KartRailTheme { Post = LogFrame, Beam = LogBeam, Head = Pulley, Chain = new Color(0.62f, 0.6f, 0.58f), Height = 4.8f };
+
+        static void LogFrame(KartKit k, Vector3 foot, float h, Vector3 road)
+        {
+            var side = Vector3.Cross(Vector3.up, road);
+            var top = foot + Vector3.up * (h + 0.15f);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                var a = foot + side * (0.85f * s) - road * 0.1f + Vector3.down * 0.3f;
+                var d = (top - a).normalized;
+                k.Rod(a, top + d * 0.75f, 0.2f, Bark, 0.16f, 9);
+                k.Rod(top + d * 0.73f, top + d * 0.78f, 0.15f, Log, -1f, 9);   // (its sawn end)
+            }
+            k.Rod(foot + Vector3.up * 1.5f - side * 0.85f, foot + Vector3.up * 1.5f + side * 0.85f, 0.11f, Log, -1f, 8);
+            for (int i = 0; i < 4; i++)   // lashed together
+                k.Turn(top + Vector3.up * (-0.16f + 0.08f * i), Vector3.up, Rope, 12, new Vector2(0.26f, 0f), new Vector2(0.31f, 0.04f), new Vector2(0.26f, 0.08f));
+            // a guy line back to a peg
+            k.Rod(top, foot - road * 1.7f, 0.025f, Zinc, -1f, 4);
+            k.Rod(foot - road * 1.7f + Vector3.down * 0.2f, foot - road * 1.75f + Vector3.up * 0.35f, 0.07f, Bark, 0.05f, 6);
+            foreach (float y in new[] { 0.9f, 1.05f })   // a band of blaze paint, so nobody drives into it
+                k.Box(foot + Vector3.up * y + road * 0.02f, V(1.15f - y * 0.2f, 0.07f, 0.46f), Hazard, Quaternion.LookRotation(road));
+        }
+
+        static void LogBeam(KartKit k, Vector3 a, Vector3 b)
+        {
+            var d = (b - a).normalized;
+            Vector3 p = a - d * 0.5f, q = b + d * 0.5f;
+            k.Rod(p, q, 0.2f, Log, 0.17f, 10);
+            foreach (var (e, o) in new[] { (p, -d), (q, d) })
+                k.Rod(e, e + o * 0.03f, 0.16f, Rope, -1f, 10);
+            int n = Mathf.Max(2, Mathf.RoundToInt((b - a).magnitude / 2.4f));
+            for (int i = 0; i <= n; i++)
+            {
+                var c = Vector3.Lerp(a, b, i / (float)n);
+                k.Rod(c - d * 0.06f, c + d * 0.06f, 0.225f, Black, -1f, 10);
+                if (i < n)   // stubs where the branches were
+                    k.Rod(c + d * 0.9f, c + d * 0.95f + Quaternion.AngleAxis(i * 130f, d) * Vector3.up * 0.36f, 0.06f, Bark, 0.04f, 6);
+            }
+            k.Rod(a + Vector3.up * 0.42f, b + Vector3.up * 0.42f, 0.035f, Zinc, -1f, 5);
+        }
+
+        static void Pulley(KartKit k, Vector3 at, Vector3 along)
+        {
+            var rot = Quaternion.LookRotation(along);
+            foreach (float s in new[] { -0.09f, 0.09f })
+                k.Box(at + rot * V(0f, -0.02f, s), V(0.3f, 0.42f, 0.05f), Bark, rot);
+            k.Turn(at + rot * V(0f, -0.04f, -0.05f), along, Zinc, 14, new Vector2(0.2f, 0f), new Vector2(0.15f, 0.05f), new Vector2(0.2f, 0.1f));
+            k.Rod(at + rot * V(0f, 0.05f, -0.14f), at + rot * V(0f, 0.05f, 0.14f), 0.05f, Red, -1f, 8);
         }
     }
 }
