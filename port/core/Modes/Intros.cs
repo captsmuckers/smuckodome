@@ -352,7 +352,7 @@ namespace SmuckoDome.Core.Modes
             };
             d["kart"] = new IntroCard
             {
-                Goal = "Race round the neighbourhood in a go-kart: the best-placed human across the line wins (alone with the CPU neighbours, only 1st place counts).",
+                Goal = "A grand prix for people who shouldn't be driving: the best-placed human across the line wins (alone with the CPU drivers, only 1st place counts).",
                 How = new[]
                 {
                     "{drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",

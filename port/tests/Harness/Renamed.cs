@@ -15,6 +15,12 @@ namespace SmuckoDome.Core.Tests.Harness
             ("PICNIC CUP", "ROOKIE CUP"), ("Picnic Cup", "Rookie Cup"),
             // (the how-to's line about the countdown: start lights now, Core/Kart/KartStart.cs)
             ("Floor it just as the 1 shows for a rocket start (too early floods it).", "Floor it on YELLOW for a rocket start (before the red light it floods)."),
+            // (the suburb is gone from Kart's words, on the owner's word)
+            ("Race round the neighbourhood in a go-kart: the best-placed human across the line wins (alone with the CPU neighbours, only 1st place counts).",
+                "A grand prix for people who shouldn't be driving: the best-placed human across the line wins (alone with the CPU drivers, only 1st place counts)."),
+            ("The neighbours took the cup.", "The computers took the cup. They felt nothing."),
+            ("No human finished. The neighbours are insufferable now.", "No human finished. The computers are being gracious about it, which is worse."),
+            ("Menace to the neighbourhood", "Uninsurable"),
             ("MAPLE COURT", "SMUCKODOME SPEEDWAY"), ("BACK ALLEY 500", "GRIDLOCK"), ("Back Alley 500", "Gridlock"),
         };
 
