@@ -208,17 +208,19 @@ namespace SmuckoDome.App.Lobby
         public override string? PlayLabel(string place) => "";
 
         /// <summary>bar.gd:344-373 order: "" or why not (Core decides; the chips come off here).</summary>
-        public string Order(int pid, int i, bool shout = false)
+        public string Order(int pid, int i, bool shout = false, bool second = false)
         {
             if (i < 0 || i >= B.Drinks.Length)
                 return "?";
             var row = Casino.Bank.NightRowOf(pid);
             long? nd = row != null ? row.Drinks : (long?)null;
-            string r = B.Order(O, pid, i, shout, Chips(pid), out long spent, ref nd);
+            string r = B.Order(O, pid, i, shout, Chips(pid), out long spent, ref nd, second);
             if (r == "" && spent > 0 && !Casino.Spend(pid, spent))
             {
                 // (the bank refused after all: undo the queue and the tab)
-                O.Queue.RemoveAll(q => q.Pid == pid);
+                int at = O.Queue.FindLastIndex(q => q.Pid == pid && q.Drink == i);
+                if (at >= 0)
+                    O.Queue.RemoveAt(at);
                 O.Tab[pid] = O.Tab.Get(pid, 0) - B.Drinks[i].Price;
                 r = "chips";
             }
@@ -261,13 +263,14 @@ namespace SmuckoDome.App.Lobby
 
         /// <summary>An order she heard (BarTalk, server: the drink their words or her brain named; Core BarMenu.Resolve). The
         /// rail's LEDs say what happened, as the buttons' presses did.</summary>
-        public string OrderByTalk(int pid, int i, bool shout)
+        /// <param name="second">The second drink of one order ("a beer and a shot"): taken right behind the first.</param>
+        public string OrderByTalk(int pid, int i, bool shout, bool second = false)
         {
             if (shout && _shoutCd.ContainsKey(pid))
                 shout = false;   // (one queue jump per 4 s, as bar.gd's shout)
             if (shout)
                 _shoutCd[pid] = 4.0;
-            string r = Order(pid, i, shout);
+            string r = Order(pid, i, shout, second);
             if (r == "")
                 Flash(pid, "ORDERED\n" + B.Drinks[i].Name, new Rgba(0.5f, 1, 0.45f), 1.5);
             else if (r == "queued")

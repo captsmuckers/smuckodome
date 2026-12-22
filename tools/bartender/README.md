@@ -28,7 +28,7 @@ runs in-process.
 | `persona.json` | Lilith's persona (brief, style, liked lines, scripted lines, event barks, moods, actions). |
 | `rhubarb_to_arkit.json` | Rhubarb mouth shapes and mood overlays as ARKit-52 blend-shape weights, for the Unity side. |
 | `cli/` | `bartender-cli`: a dev driver for the Core API (probe, plan, run the real sidecar, pre-render, measure). Not shipped. |
-| `port/core/Bartender/` | Probe parsing, `TierPlanner`, `BartenderBrain` (2-call split, rotating liked lines, repeat check, history as actions, moods), `ScriptedBartender`, `StageGovernor`, HTTP clients, `PrerenderCache`, `BartenderService`, `BartenderHost` (the launcher). |
+| `port/core/Bartender/` | Probe parsing, `TierPlanner`, `BartenderBrain` (2-call split, rotating liked lines, repeat check, earlier words only while they matter, moods), `ScriptedBartender`, `StageGovernor`, HTTP clients, `PrerenderCache`, `BartenderService`, `BartenderHost` (the launcher). |
 
 Models and binaries are never committed and never go in the game zips: the installer puts them in a per-user cache.
 
@@ -162,6 +162,23 @@ $B probe --fake-gpu="NVIDIA GeForce RTX 2060:6144:4200"   # what a 2060 with the
 $B run --prerender --events --say="Can I get a whiskey sour?"           # auto tier, render missing lines, talk
 $B run --bartender=compact --say="..." --wav=player.wav --repeat=3      # forced compact; prints per-stage SUMMARY lines
 ```
+
+### What she's shown of the conversation
+
+The line call sees earlier words only when the customer's words now are about them (`LineTopic.cs`, `LineText.TiesTo`): "Why not?" or
+"Is it yours?" gets the last two exchanges with her reply, something unclear ("Are you any good?") the last one, an order or a new
+subject none. Showing them every time made her go back to a subject for two more replies. A line that still does is cut or retried
+(`LeftBehind`), except about one time in ten: a callback. A retry is told the reason and their words, never its rejected line: a 4B
+model says again what it's shown. For the same reason nothing about one prop (the mirror) belongs in the brief or the shown examples;
+she's told about it when it comes up (`MirrorHint`, `MirrorFact`).
+
+`bartender-cli talks` plays the scripted conversations in `cli/talks.txt` (or `--file=cli/talks_switch.txt`: one question, then a change) to a running llama-server (text only) and counts the
+replies stuck on a subject the player has left, and the ones on it that don't name it (read those: many are fine answers):
+```
+llama-server -m <the LLM gguf> --host 127.0.0.1 --port 9990 -c 2048 -np 2 --jinja -dev none -t 6
+$B talks --llm=http://127.0.0.1:9990 --out=talks.tsv --seed=1 --time-scale=0.015     # on a CPU: 7-20 s a reply
+```
+`--time-scale` shrinks the measured times, so a slow CPU run retries as often as a GPU does.
 
 ## Measured on the VM (CPU only: Ryzen 9 3950X, 12 vCPU, no GPU)
 

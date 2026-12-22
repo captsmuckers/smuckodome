@@ -1,0 +1,244 @@
+# Scripted conversations for `bartender-cli talks`: does she let go of a subject when the player does? Made-up lines.
+# == name                 a new customer
+# @ words                 the subject from here on (regex alternatives, what a reply about it would say)
+# ? line                  the player asks about it      + line   still on it
+# - line                  they've moved on: a reply that names an earlier subject is stuck
+
+== mirror-beer-shot
+@ mirrors?|reflect\w*
+? Why can't I see you in that mirror?
+- Can I get a beer?
+- And a shot.
+- Thanks.
+- How's business tonight?
+- I just lost forty at blackjack.
+- One more beer, please.
+
+== mirror-followup
+@ mirrors?|reflect\w*|vampires?|centuries|glass
+? Hang on, you don't have a reflection.
++ Really?
++ Why not?
+- Okay. Pour me a beer.
+- Then a hot sauce shot.
+- Cheers.
+- What's the strongest thing you've got?
+
+== mirror-two-drinks
+@ mirrors?|reflect\w*
+? How come the mirror doesn't show you?
+- Give me a beer and a shot.
+- Thank you, Lilith.
+- Why did the scarecrow win an award? He was outstanding in his field.
+- Do you ever get a night off?
+- Can I have a coffee and a water?
+- Goodnight.
+
+== mirror-stt
+@ mirrors?|reflect\w*
+? hey why cant I see you in the mirror back there
+- uh yeah let me get a a beer
+- and uh shot please
+- thanks
+- so what do you what do you do for fun
+- its loud in here tonight
+
+== mirror-talk
+@ mirrors?|reflect\w*
+? Is that a real mirror? You're not in it.
++ That's a bit creepy.
+- Anyway. What's good here?
+- I'll take the Swamp Juice.
+- That was disgusting.
+- Tell me a joke.
+- Do you like cats?
+
+== mirror-late
+@ mirrors?|reflect\w*
+- Evening.
+- A Pacifico, please.
+? I can see everybody in the mirror except you.
+- Another one of those.
+- Who's winning at the poker table?
+- My feet hurt.
+- And a shot of hot sauce.
+- Alright, I'm off. Bye.
+
+== mirror-back
+@ mirrors?|reflect\w*
+? Why aren't you in the mirror?
+- Pour me a beer.
+- Nice weather we're having.
+- What time do you close?
+? Seriously though, why aren't you in that mirror?
+- Fine. A shot then.
+- Do you know any good songs?
+
+== painting
+@ paint\w*|portraits?|canvas|frames?|artists?|brush\w*
+? Who's the woman in that painting?
++ Is it you?
+- Let me get a beer.
+- And a shot, please.
+- Thanks, that hits the spot.
+- What do you think of the dealer?
+- I'm thinking of getting a dog.
+
+== painting-stt
+@ paint\w*|portraits?|canvas|frames?|artists?|brush\w*
+? whats with the painting on the wall its kinda creepy
+- can i get a beer
+- a shot too
+- thank you
+- how long have you worked here
+- i think im gonna go play some slots
+
+== painting-price
+@ paint\w*|portraits?|canvas|frames?|artists?|brush\w*
+? How much is that painting worth?
++ Why so much?
+- I'll have a Bubbly.
+- Cheers.
+- What do you call a fish with no eyes? A fsh.
+- You're not laughing.
+- Beer and a shot, please.
+
+== pool
+@ pool|cues?|billiards?|felt|eight[- ]ball|rack
+? Is anyone using the pool table?
++ Are you any good?
+- Can I have a beer?
+- Make it two drinks, a beer and a coffee.
+- Thanks.
+- What's the wifi password?
+- It's my birthday today.
+
+== pool-stt
+@ pool|cues?|billiards?|felt|eight[- ]ball|rack
+? do you play do you play pool
+- one beer please
+- and a shot
+- ok thanks
+- where is the bathroom
+- im hungry
+
+== pool-then-mirror
+@ pool|cues?|billiards?|felt|eight[- ]ball|rack
+? Who broke the pool table?
+- A Moon Milk, please.
+@ mirrors?|reflect\w*
+? Why can't I see you in the mirror?
+- Got it. A beer now.
+- And one for the road, a coffee.
+- What's your favourite colour?
+- I had a terrible day at work.
+
+== age
+@ years?|centur\w*|old|older|age|ages|aged|birthdays?|born
+? How old are you?
++ No, really.
+- Okay, okay. A beer, please.
+- And a hot sauce shot.
+- Thanks, Lilith.
+- Is the roulette wheel rigged?
+- I like your dress.
+
+== age-stt
+@ years?|centur\w*|old|older|age|ages|aged|birthdays?|born
+? so like how old are you actually
+- gimme a beer
+- and a shot
+- thanks
+- my buddy never showed up
+- what should i bet on
+
+== teeth
+@ teeth|tooth|fangs?|bite|bites|biting|bit|dentists?
+? Are those fangs?
++ Can I touch them?
+- Fair enough. Beer, please.
+- And a shot.
+- Cheers.
+- What's on the board tonight?
+- I think I'm in love with the dealer.
+
+== teeth-joke
+@ teeth|tooth|fangs?|bite|bites|biting|bit|dentists?
+? You have very sharp teeth.
+- I'll take a beer and a shot.
+- Thanks.
+- What do you get when you cross a snowman and a vampire? Frostbite.
+- Come on, that was funny.
+- Where are you from?
+- Just a water, please.
+
+== jukebox
+@ jukebox|songs?|music|tunes?|records?|sing\w*|play(?:ed|s|ing)? (?:it|that|something)
+? What's on the jukebox?
++ Anything from the eighties?
+- Cool. Get me a beer.
+- A shot too.
+- Thanks.
+- My ex is at the roulette table.
+- Should I talk to her?
+
+== jukebox-stt
+@ jukebox|songs?|music|tunes?|records?|sing\w*
+? can you turn that jukebox down a bit
+- can i get uh a beer
+- and a pickle juice
+- thanks thats great
+- who owns this place
+- i won two hundred at craps
+
+== candles
+@ candles?|wax|wicks?|flames?|burn\w*
+? What's with all the candles?
++ Isn't that a fire hazard?
+- I'll have a Pacifico.
+- And a shot for my nerves.
+- Thank you.
+- Have you ever been to the beach?
+- Tell me something nice.
+
+== coffin
+@ coffins?|bur(?:y|ied)|graves?|lid
+? Do you really sleep in a coffin?
++ Is it comfortable?
+- Ha. Okay, a beer.
+- And a coffee, please.
+- Perfect, thanks.
+- What do you think of my hat?
+- I'm terrible at poker.
+
+== outfit
+@ dress(?:es|ed)?|velvet|corset|wear\w*|lace
+? Where did you get that dress?
+- Can I get a beer and a shot?
+- Thanks.
+- What's a good bet for a beginner?
+- I'll have another beer.
+- Is it always this quiet?
+- See you tomorrow.
+
+== quick-switch
+@ mirrors?|reflect\w*
+? You're not in the mirror. Why?
+- Never mind that. Beer.
+- Shot.
+- Cheers.
+- So, any gossip?
+- Who's the guy in the corner?
+- Same again, please.
+
+== two-subjects
+@ paint\w*|portraits?|canvas|frames?|artists?|brush\w*
+? That painting is following me with its eyes.
+- A beer, please.
+@ teeth|tooth|fangs?|bite|bites|biting|bit|dentists?
+? Do your fangs ever get in the way?
++ Like when you eat?
+- Right. And a shot.
+- Thanks, you're the best.
+- I should call my mother.
+- What would you do with a million chips?

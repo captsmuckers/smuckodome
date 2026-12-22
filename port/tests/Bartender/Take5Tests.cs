@@ -172,7 +172,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             string user = User(llm.Bodies[3]);
             StringAssert.DoesNotContain("last order", user, "his last order isn't this exchange's drink");
             StringAssert.DoesNotContain("Hot Sauce", user);
-            StringAssert.Contains("[earlier] customer said: '[drink], please.' -> you did: pour", user);
+            StringAssert.DoesNotContain("[earlier]", user, "a new order needs nothing earlier (2026-12-22)");
             StringAssert.Contains("can't afford Suds (10 chips; they have 5)", user);
             Assert.AreEqual("Suds costs ten, and you have five. Count slower.", r.Say);
             CollectionAssert.AreEqual(new[] { BartenderBrain.OtherDrinkWhy }, r.RetryWhy);

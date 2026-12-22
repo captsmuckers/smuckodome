@@ -409,6 +409,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             "12 fixed: Five chips for the Grandma? You're a sweet little clown.", // "fool" 4 lines after #8's
             "14 scripted ok",                                // "That's not what you said last night...": an insult, annoyed
             // #18 "persistent" is 10 lines after #8's, outside the 6-line window: kept
+            "16 retry: " + BartenderBrain.StaleWhy,          // "I don't serve dishwater": his insult of two lines before, to an order (2026-12-22)
             "19 retry: " + BartenderBrain.FarewellWhy,      // "The door's always open..." (and its "Mm." would be cut)
         };
 

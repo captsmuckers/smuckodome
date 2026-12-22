@@ -55,6 +55,8 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>The menu drink her brain named (a BarRules drink id; "" none). The server orders from it and the words
         /// (Core Casino.BarMenu.Resolve).</summary>
         public string Drink { get; init; } = "";
+        /// <summary>The second drink of the same order ("a beer and a shot"; "" none): ordered right behind the first.</summary>
+        public string Also { get; init; } = "";
         /// <summary>Why she refused ("chips", "cheat", "queued", "credit"; "" none).</summary>
         public string Refusal { get; init; } = "";
         public string Heard { get; init; } = "";
@@ -207,7 +209,8 @@ namespace SmuckoDome.Core.Bartender
                     Governor.Report("llm", false);
                     reply = _scripted.Reply(text, req.State, e is OperationCanceledException ? "llm timeout" : "llm error: " + e.Message, _brain.History(req.Player));
                     _brain.Remember(req.Player, text, reply.Action, reply.Say, reply.Mood,
-                        reply.Drink != "" ? SmuckoDome.Core.Casino.BarMenu.ById(reply.Drink) : -1, reply.Refusal);
+                        reply.Drink != "" ? SmuckoDome.Core.Casino.BarMenu.ById(reply.Drink) : -1, reply.Refusal,
+                        SmuckoDome.Core.Casino.BarMenu.ById(reply.Also));
                 }
                 timings["llm_s"] = Math.Round(sw.Elapsed.TotalSeconds, 3);
             }
@@ -231,7 +234,7 @@ namespace SmuckoDome.Core.Bartender
             timings["total_s"] = Math.Round(total.Elapsed.TotalSeconds, 3);
             return new TalkReply
             {
-                Say = reply.Say, Mood = reply.Mood, Action = reply.Action, Drink = reply.Drink, Refusal = reply.Refusal, Heard = text, Fallback = reply.Fallback,
+                Say = reply.Say, Mood = reply.Mood, Action = reply.Action, Drink = reply.Drink, Also = reply.Also, Refusal = reply.Refusal, Heard = text, Fallback = reply.Fallback,
                 WavPath = wavPath, Cues = cues, Timings = timings,
             };
         }

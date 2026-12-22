@@ -35,7 +35,7 @@ namespace SmuckoDome.Core.Bartender
     /// model narrate actions instead of picking them). Said is kept only for the repeat check.</summary>
     /// <remarks>Drink (BarRules.Drinks index, -1 none) and Refusal ("" none) are what that exchange ordered: the facts her
     /// history claims are checked against (2026-12-20 PC take 5).</remarks>
-    public sealed record HistoryEntry(string Heard, string Action, string Said, string Mood = "", int Drink = -1, string Refusal = "");
+    public sealed record HistoryEntry(string Heard, string Action, string Said, string Mood = "", int Drink = -1, string Refusal = "", int Also = -1);
 
     /// <summary>The two prompts of the split: a persona-free action picker (low temperature, JSON enum) and the persona
     /// line (high temperature), which is told what her body is doing. Ported from brain.py.</summary>
@@ -118,9 +118,11 @@ namespace SmuckoDome.Core.Bartender
         /// last line in the history, old context leaked into the answer.</summary>
         /// <param name="facts">Tonight's facts about them (BartenderBrain.FactsText): all she may claim about their past.</param>
         /// <param name="lastOrder">Show their last order (only when it's this exchange's drink or they ask what they ordered).</param>
+        /// <param name="turns">Earlier exchanges shown: 0 once they've moved on (<see cref="Ties"/>), or she goes back to them.</param>
+        /// <param name="said">Her last reply too: only when their words are about it ("Really?").</param>
         public static string LineUser(string player, BarState s, IReadOnlyList<HistoryEntry> h, int turns, string text, string bodyDoes, bool tab = false, string answer = "",
-            string facts = "", bool lastOrder = true)
-            => StateText(player, s, tab, lastOrder) + (facts != "" ? "\n" + facts : "") + HistoryText(h, turns) + "\nWhat you do: " + bodyDoes
+            string facts = "", bool lastOrder = true, bool said = false)
+            => StateText(player, s, tab, lastOrder) + (facts != "" ? "\n" + facts : "") + HistoryText(h, turns, said) + "\nWhat you do: " + bodyDoes
                 + "\nThey say now (answer this): " + Repr(text) + (answer != "" ? "\n" + answer : "");
 
         /// <summary>What she knows about a customer (2026-12-20 PC take 5: 6 of 20 lines invented a past: "You said that last week
