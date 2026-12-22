@@ -417,7 +417,7 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         [UnityTest, Category("Slow")]
-        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted", "park", "jungle", "snow")] string track)
+        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted", "park", "jungle", "snow", "beach")] string track)
         {
             double plain = 0.0;
             long stuck = 0, most = 0;

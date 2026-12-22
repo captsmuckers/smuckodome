@@ -72,6 +72,63 @@ namespace SmuckoDome.Modes.Kart.Tracks
             public int K;
         }
 
+        /// <summary>A picture in bulbs by the road, dark until what it warns of begins to (you see it long before the ring on the road).</summary>
+        readonly List<(Renderer R, KartHazard[] H)> _signs = new List<(Renderer, KartHazard[])>();
+
+        void WarnSign(string drawing, double s, double lat, float size, params KartHazard[] h)
+        {
+            Vec2 p = LineAt(s, lat), d = LineWay(s, 0);
+            double y = KindAt(s) == Kind.Pier ? 0.0 : Math.Max(KindAt(s) == Kind.Coaster ? Ln.ProfAt(s) : 0.0, Low(p));
+            var foot = U(p, y - 0.5);
+            var post = Painted(Navy);
+            _fab.Tube(post, foot, foot + Vector3.up * 3.9f, 0.14f, 8);
+            var at = foot + Vector3.up * (4.1f + size * 0.5f);
+            // (a round board behind the bulbs, so it reads against the sky)
+            var m = new PaintMesh();
+            m.At(at + Way(d) * 0.16f, Way(-d));
+            m.Bar(new Vector3(0, 0, -0.1f), new Vector3(0, 0, 0), size * 0.68f, size * 0.68f, Navy * 0.8f, 26, true);
+            m.Disc(new Vector3(0, 0, -0.1f), Vector3.back, size * 0.68f, Navy * 0.6f, 26);
+            m.Commit(Root, "sign board");
+            _into = new PaintMesh();
+            Drawing(drawing, at, Way(-d), size * 0.86f, 0.15f, 0.075f, 0f);
+            for (int k = 0; k < 28; k++)
+                Bulb(at + Quaternion.LookRotation(Way(-d)) * new Vector3(Mathf.Cos(k * 0.2244f) * size * 0.65f, Mathf.Sin(k * 0.2244f) * size * 0.65f, 0.02f), 0.07f, k % 2 == 0 ? RedB : Amber);
+            var g = _into.Commit(Root, "warning sign", false, PaintMesh.Glowing("beach_sign", 0.12f));
+            _into = null;
+            if (g != null)
+                _signs.Add((g.GetComponent<Renderer>(), h));
+        }
+
+        void Signs_()
+        {
+            KartHazard[] All(string id) => T.Hazards.FindAll(h => h.Id == id).ToArray();
+            double S(string id) => LapNear(Haz(id).A);
+            WarnSign("cone", S("ice_cream") - 3, 10.6, 2.6f, All("ice_cream"));
+            WarnSign("car", Sm(BeachTrack.Top, 0.95), -10.4, 3.0f, All("coaster_car"));
+            WarnSign("fist", DoorIn - 5.0, 10.8, 2.8f, All("boxing_glove"));
+            WarnSign("fin", SPier + 6, 10.9, 2.8f, All("shark"));
+            WarnSign("fin", LapNear(Haz("shark").Spots![0]) - 9, 10.9, 2.8f, All("shark"));
+            WarnSign("ghostie", Ghosts.S0 - 4.5, -10.8, 2.8f, All("coffin"));
+            WarnSign("lobster", S("crabs") - 12, 10.6, 2.8f, All("crabs"));
+            WarnSign("wheel", SPier + 4, -11.0, 3.4f, T.Erupt!);
+            WarnSign("wheel", LapNear(Haz("shark").Spots![0]) + 6, -11.4, 3.4f, T.Erupt!);
+        }
+
+        void SignFrame(double t, float now)
+        {
+            foreach (var (r, hs) in _signs)
+            {
+                bool warn = false, on = false;
+                foreach (var h in hs)
+                {
+                    var s = h.At(t).S;
+                    warn |= s == KartHazardState.Warn;
+                    on |= s == KartHazardState.Active;
+                }
+                Emit(r, Color.white * (warn ? Mathf.Repeat(now * 4f, 1f) < 0.55f ? 4.2f : 0.5f : on ? 3f : 0.1f));
+            }
+        }
+
         readonly List<Act> _acts = new List<Act>();
         MaterialPropertyBlock? _mpb;
         Material _warnM = null!, _foamM = null!, _dropM = null!, _dustM = null!, _smokeM = null!, _sparkM = null!, _holeM = null!, _splinterM = null!;
@@ -153,6 +210,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 m.Commit(n, "board", false);
                 _loose.Add((n, at, Along(LineWay(s, 0)) * Quaternion.Euler(0, 10f * (Hh(k, 151) - 0.5f), 0)));
             }
+            Signs_();
             _fab.Commit(Root, "hazard things");
         }
 
@@ -723,6 +781,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 ActFrame(o, t, now);
             WheelFrame(t, now);
             FinFrame(t, now);
+            SignFrame(t, now);
             CrewFrame(t, now);
             MirrorFrame(now);
             _cigarSmoke!.Set(_mpb, now, true, k =>
@@ -871,12 +930,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Shown(o.Body, up > 0.01f);
             var g = L(p, 0);
             if (up > 0.01f)
-            {   // straight up out of it, jaws first, tipping toward whoever's coming, and back down
-                float y = Mathf.Lerp(-4.6f, 1.55f, up), a = on ? (float)(c - h.Warn) : 0f, gape = on ? 26f + 20f * Mathf.Abs(Mathf.Sin(a * 7.5f)) : 10f;
-                o.Body.localPosition = g + Vector3.up * y;
-                o.Body.localRotation = Along(-d) * Quaternion.Euler(-90f + 13f * up, 0, 0) * Quaternion.Euler(0, 0, 9f * Mathf.Sin(a * 9f)) * Quaternion.Euler(5f * Mathf.Sin(a * 14f), 7f * Mathf.Sin(a * 11f), 0);
+            {   // up out of it at whoever's coming: its chin on the boards' level, its mouth as wide as the lane, and back down
+                float y = Mathf.Lerp(-4.6f, 1.55f, up), a = on ? (float)(c - h.Warn) : 0f, gape = on ? 30f + 14f * Mathf.Abs(Mathf.Cos(a * 6.3f)) : 14f, over = 34f * Mathf.SmoothStep(0f, 1f, (up - 0.45f) / 0.45f);
+                o.Body.localPosition = g + Vector3.up * y - Way(-d) * (1.1f * over / 34f);
+                o.Body.localRotation = Along(-d) * Quaternion.Euler(-90f + over, 0, 0) * Quaternion.Euler(0, 0, 9f * Mathf.Sin(a * 9f)) * Quaternion.Euler(5f * Mathf.Sin(a * 14f), 7f * Mathf.Sin(a * 11f), 0);
                 o.Bits[0].localRotation = Quaternion.Euler(-gape, 0, 0);
-                o.Bits[1].localRotation = Quaternion.Euler(gape * 0.9f, 0, 0);
+                o.Bits[1].localRotation = Quaternion.Euler(gape * 1.15f, 0, 0);
             }
             // the patch lifts and rattles; then the hole; then it all falls shut
             for (int k = 0; k < _patches.Count; k++)
@@ -901,7 +960,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     return k > 12 ? default : (g + new Vector3(Mathf.Cos(w) * 1.3f, 0.2f + 1.0f * a, Mathf.Sin(w) * 1.3f), 0.12f + 0.3f * a, bulge * (1f - a), default);
                 }
                 float b = s / 1.5f, ww = k * 2.4f, r = 1.0f + (2.6f + 1.4f * Hh(k, 102)) * Mathf.Sqrt(b);
-                return (g + new Vector3(Mathf.Cos(ww) * r, 0.3f + 3.4f * b * (1f - b) * (1f + Hh(k, 103)), Mathf.Sin(ww) * r), 0.5f + 1.0f * b, 0.95f * (1f - b), default);
+                r += 0.7f;
+                return (g + new Vector3(Mathf.Cos(ww) * r, 0.25f + 1.5f * b * (1f - b) * (1f + Hh(k, 103)), Mathf.Sin(ww) * r), 0.35f + 0.6f * b, 0.85f * (1f - b), default);
             });
             o.Drops!.Set(_mpb!, now, s < 1.1f, k => { float w = k * 2.4f; var v = new Vector3(Mathf.Cos(w) * (2f + 3f * Hh(k, 104)), 6f + 5f * Hh(k, 105), Mathf.Sin(w) * (2f + 3f * Hh(k, 104))); return (g + v * s + Vector3.down * 9f * s * s, 0.07f, 1f - s / 1.1f, (v + Vector3.down * 18f * s) * 0.05f); });
         }

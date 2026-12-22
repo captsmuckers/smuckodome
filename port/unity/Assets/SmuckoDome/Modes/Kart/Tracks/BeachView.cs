@@ -502,8 +502,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static readonly Color[] Party = { Warm, RedB, Amber, BlueB, Warm, GreenB, PinkB };
         int _bulbN;
 
+        /// <summary>Not null: bulbs go in here instead (a sign with a switch of its own).</summary>
+        PaintMesh? _into;
+
         void Bulb(Vector3 at, float r, Color c, int kind = 3, float dead = 0.16f)
         {
+            if (_into != null)
+            {
+                _into.At(Matrix4x4.identity).Ball(at, new Vector3(r, r * 1.12f, r), c, 6, 4);
+                return;
+            }
             int n = _bulbN++;
             if (Hs(n, 1, 9721) < dead) kind = 5;
             else if (Hs(n, 2, 9721) < 0.05f) kind = 4;

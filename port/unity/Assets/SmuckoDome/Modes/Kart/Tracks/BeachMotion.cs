@@ -89,7 +89,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 o.D = Vec2.Normalize(z.B - z.A);
                 o.P = z.B + o.D * (float)go;
                 o.Rolled = all + go;
-                o.Y = -5.2 * over * over;
+                o.Y = over < 1.0 ? -5.2 * over * over : -5.2 - 10.4 * (over - 1.0);   // (the sea takes it at its own pace)
                 o.Lean = 24.0 * over;
                 return o;
             }

@@ -71,7 +71,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {   // (its ragged hem)
                 float u = k / 46f * 4f, f = u % 1f;
                 Vector3 p = u < 1 ? Vector3.Lerp(e0, e1, f) : u < 2 ? Vector3.Lerp(e1, e2, f) : u < 3 ? Vector3.Lerp(e2, e3, f) : Vector3.Lerp(e3, e0, f);
-                m.At(p, Quaternion.Euler(0, k * 40, 0)).Bar(Vector3.up * 0.1f, new Vector3(0.1f, -0.5f - 0.2f * Hs(k, 1, 262), 0.05f), 0.3f, 0.06f, C3(0.72, 0.52, 0.28), 5);
+                m.At(p, Quaternion.Euler(0, k * 40, 0)).Bar(Vector3.up * 0.1f, new Vector3(0.06f, -0.34f - 0.2f * Hs(k, 1, 262), 0.03f), 0.2f, 0.05f, C3(0.72, 0.52, 0.28), 5);
             }
             // the counter, round the back wall of bottles
             _fab.Box(Painted(Teal), A(0, Floor + 0.55, -0.4), new Vector3(9.4f, 1.1f, 3.6f));

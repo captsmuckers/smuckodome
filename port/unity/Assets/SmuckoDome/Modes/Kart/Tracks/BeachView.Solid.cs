@@ -74,10 +74,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             void Run(double s0, double s1, float side)
             {
-                foreach (var (a, b, p, q) in Pieces(s0, s1, side * RailLat, 3.0))
+                var bits = new List<(Vec2 A, Vec2 B, double S0, double S1)>();
+                foreach (var x in Pieces(s0, s1, side * RailLat, 3.0))
+                {   // (short ones by the staff's ramp: the rail goes right up to it)
+                    int n = ShortcutDist((x.A + x.B) * 0.5f) < 7.0 ? 6 : 1;
+                    for (int k = 0; k < n; k++)
+                        bits.Add((Vec2.Lerp(x.A, x.B, (float)k / n), Vec2.Lerp(x.A, x.B, (k + 1f) / n), GdMath.Lerp(x.S0, x.S1, (double)k / n), GdMath.Lerp(x.S0, x.S1, (k + 1.0) / n)));
+                }
+                foreach (var (a, b, p, q) in bits)
                 {
                     var m = (a + b) * 0.5f;
-                    if (Math.Min(ShortcutDist(m), Math.Min(ShortcutDist(a), ShortcutDist(b))) < 3.3 || Vec2.Distance(a, b) < 0.2f || RoadDist(m) < 8.8)
+                    if (Math.Min(ShortcutDist(m), Math.Min(ShortcutDist(a), ShortcutDist(b))) < 3.3 || Vec2.Distance(a, b) < 0.05f || RoadDist(m) < 8.8)
                         continue;
                     double at = (p + q) * 0.5;
                     var k = KindAt(at);
