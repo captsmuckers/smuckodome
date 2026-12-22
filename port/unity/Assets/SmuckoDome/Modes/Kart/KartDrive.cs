@@ -35,6 +35,9 @@ namespace SmuckoDome.Modes.Kart
         public readonly List<KartEvent> Events = new List<KartEvent>();
         /// <summary>kart_race.gd _pc["pad_cd"] (the predicting client's own pad cooldown).</summary>
         public double PadCd;
+        /// <summary>The moving belt under it (Core KartBelts.cs): a factor on <c>B.Top</c>, under a boost like the grass's. Never sent: the server and
+        /// the driver's own screen each read it off the race clock where the kart is.</summary>
+        public double BeltK = 1.0;
 
         public KartDriveState(KartBoostState b) { B = b; }
         public KartDriveState(double top) : this(new KartBoostState(top)) { }
@@ -292,7 +295,7 @@ namespace SmuckoDome.Modes.Kart
             double vr = vel.Dot(right);
             double vn = vel.Dot(n);
             double spd = Math.Abs(vf);
-            double top = bs.Top;
+            double top = bs.Top * c.BeltK;
             bool boosting = bs.BoostT > 0.0;
             if (boosting)
             {

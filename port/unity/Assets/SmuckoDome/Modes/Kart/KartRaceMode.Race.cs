@@ -191,6 +191,7 @@ namespace SmuckoDome.Modes.Kart
                 c.SpinT = 0.0;
                 b.Top = BaseSpeed * 0.8;
                 b.BaseTop = b.Top;
+                c.BeltK = 1.0;
                 c.GripK = 1.0;
                 c.SteerK = 1.0;
                 if (R.Ai(r.R))
@@ -230,6 +231,7 @@ namespace SmuckoDome.Modes.Kart
                     spd *= T.Shortcuts[r.Sc].Speed;
             }
             b.Top = spd;
+            c.BeltK = T.BeltK(pos, R.RaceT);
             c.GripK = r.R.SlickT <= 0.0 ? 1.0 : 0.08;
             c.SteerK = r.R.SlickT <= 0.0 ? 1.0 : 0.35;
             r.R.JetT = Math.Max(0.0, r.R.JetT - dt);
