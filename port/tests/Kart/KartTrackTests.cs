@@ -26,9 +26,9 @@ namespace SmuckoDome.Core.Tests.Kart
         }
 
         /// <summary>Tracks redesigned in the port: Godot's data no longer describes them (their own tests do).</summary>
-        internal static readonly string[] ReworkedIds = { "court", "park", "alley", "jungle", "factory", "harbour", "snow", "haunted", "volcano", "space" };
+        internal static readonly string[] ReworkedIds = { "court", "park", "alley", "jungle", "factory", "harbour", "snow", "neon", "haunted", "volcano", "space" };
         /// <summary>The reworked tracks with timed hazards, a big event and a shortcut it shuts (the speedway is only a road).</summary>
-        internal static readonly string[] HazardIds = { "park", "alley", "jungle", "factory", "harbour", "snow", "haunted", "volcano", "space" };
+        internal static readonly string[] HazardIds = { "park", "alley", "jungle", "factory", "harbour", "snow", "neon", "haunted", "volcano", "space" };
         internal static bool Reworked(GoldenItem item) => System.Array.IndexOf(ReworkedIds, item.In.Str("track")) >= 0;
 
         internal static double[] J(Vector2 v) => new double[] { v.X, v.Y };

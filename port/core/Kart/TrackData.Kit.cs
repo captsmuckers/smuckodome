@@ -6,7 +6,7 @@ namespace SmuckoDome.Core.Kart
 {
     /// <summary>
     /// P4-KART-03: kit.gd's data side (:16-47, :280-283, :368-370, :411-436) and the kit tracks' define()
-    /// (beach, neon, haunted, volcano; jungle, factory, harbour, snow and space have their own files now). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
+    /// (beach, haunted, volcano; jungle, factory, harbour, snow, neon and space have their own files now). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
     /// water / lava is Rect2 holes in the ground; crossers are frozen props sliding across the road and back (their
     /// motion is the server's: Unity), and the box rows keep clear of their paths.
     /// </summary>
@@ -106,33 +106,6 @@ namespace SmuckoDome.Core.Kart
             FallY = -1.6;
             Margin = 60.0;
             AddCrosser("", V3(3.2, 1.4, 2.2), V(89, -12), V(89, -25.5), 0.0, 3.0, 2.6, "", 0.5, Col(0.9, 0.25, 0.15));
-        }
-    }
-
-    /// <summary>neon.gd: NEON CITY.</summary>
-    public sealed class NeonTrack : KitTrack
-    {
-        public static readonly Vector2 RingC = V(84, -110);
-        public const double RingR = 16.0;
-
-        protected override void Define()
-        {
-            Id = "neon";
-            Title = "NEON CITY";
-            Blurb = "Neon City: a street circuit after dark. Round the plaza, down Arcade Street.";
-            W = 12.0;
-            Night = true;
-            Wp = new List<Vector2> { V(0, 0), V(0, -45), V(0, -88), V(8, -104), V(24, -110), V(48, -110) };
-            Ring(Wp, RingC, RingR, 165.0, 135.0, 105.0, 75.0, 45.0, 15.0, -15.0);
-            Wp.AddRange(new[] { V(106, -86), V(108, -50), V(104, -24), V(88, -12), V(60, -10), V(44, -4),
-                V(38, 12), V(38, 40), V(30, 58), V(12, 64), V(0, 50), V(0, 26) });
-            Cps = new List<int> { 0, 3, 7, 12, 14, 17, 20, 23 };
-            Pads = new List<KartPad> { PadAt(1, 0.55), PadAt(14, 0.45), PadAt(17, 0.5) };
-            BoxRows = new List<BoxRow> { R(1, 2, 0.15), R(13, 14, 0.5), R(15, 16, 0.5), R(19, 20, 0.5) };
-            RowCands = new List<RowCand> { C(1, 2, 0.15, 0), C(13, 14, 0.5, 0), C(15, 16, 0.5, 0), C(19, 20, 0.5, 0), C(4, 5, 0.5, 0), C(16, 17, 0.45, 0),
-                C(21, 22, 0.5, 0), C(14, 15, 0.85, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.25, 1.0), P(2, 0.5, -1.0), P(13, 0.4, 1.0), P(14, 0.2, -1.0), P(16, 0.6, 1.0), P(19, 0.3, -1.0), P(20, 0.6, 1.0) };
-            AddCrosser("car/delivery", V3(2.2, 2.6, 5.4), V(119.5, -62), V(110.5, -62), 90.0, 4.0, 2.0, "kart_beepback", 2.5);
         }
     }
 
