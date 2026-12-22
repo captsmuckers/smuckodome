@@ -184,6 +184,30 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>A picture for every weapon there is, by its id, something in it and nothing at its edges. (KART_ICONS=/dir: saved there.)</summary>
+        [Test]
+        public void EveryWeaponHasAnIcon()
+        {
+            string dir = Environment.GetEnvironmentVariable("KART_ICONS") ?? "";
+            double ms = 0.0;
+            foreach (var d in KartRace.ItemTable)
+            {
+                var w = System.Diagnostics.Stopwatch.StartNew();
+                var t = Modes.Kart.Items.KartWeaponIcons.Of(d.Id);
+                ms = Math.Max(ms, w.Elapsed.TotalMilliseconds);
+                Assert.IsNotNull(t, d.Id);
+                Assert.AreSame(t, Modes.Kart.Items.KartWeaponIcons.Of(d.Id));
+                var px = t!.GetPixels32();
+                int n = t.width;
+                Assert.Greater(px.Count(c => c.a > 200), n * n / 20, d.Id + " is there");
+                Assert.IsTrue(Enumerable.Range(0, n).All(i => px[i].a == 0 && px[(n - 1) * n + i].a == 0 && px[i * n].a == 0 && px[i * n + n - 1].a == 0), d.Id + " isn't cut off");
+                if (dir != "")
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, d.Id + ".png"), t.EncodeToPNG());
+            }
+            Debug.Log("PCLAB kart_icons: at most " + ms.ToString("0") + " ms each, once");
+            Assert.IsNull(Modes.Kart.Items.KartWeaponIcons.Of("nothing"));
+        }
+
         /// <summary>Her lines, where they're installed: one file each, short, none of them clipped or silent.</summary>
         [Test]
         public void HerRecordings()

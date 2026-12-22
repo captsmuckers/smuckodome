@@ -564,12 +564,14 @@ namespace SmuckoDome.Tests.PlayMode
             if (w.Given >= KartRace.ItemTable.Count || R.RaceT < 25.0 + 3.0 * w.Given)
                 return;
             var d = KartRace.ItemTable[w.Given];
-            if (d.Rolls != null && !d.Rolls(R))
+            if (d.Id != KartRace.Phone && d.Rolls != null && !d.Rolls(R))
                 return;   // (a gunship or a tank: when one may come)
             var racing = m.Racers.Where(r => !r.R.Fin && r.R.Cpu && r.R.SpinT <= 0.0 && r.R.TankT <= 0.0).OrderBy(r => r.R.Rank).ToList();
             if (racing.Count == 0)
                 return;
             var to = (d.BotDefault < 0 ? racing[0] : racing[racing.Count - 1]).R;
+            if (d.Id == KartRace.Phone && !R.PhoneCan(to))
+                return;   // (Lilith is out already: one of the hooks was the phone)
             KartRace.Disarm(to);
             to.HazT = Math.Max(to.HazT, 3.0);   // (and it gets the time to use it)
             Assert.IsTrue(R.Give(to, d.Id));
@@ -656,35 +658,6 @@ namespace SmuckoDome.Tests.PlayMode
                     Assert.Less(rate, 60.0, "never fast");
                     Assert.Less(kick, 1.0, "no kick");
                 }
-                // looking back: the view from the front in the very next frame, nothing in between; the same way back, and it kept following
-                Put(me, 0, 10);
-                for (int i = 0; i < 90; i++)
-                    Tick();
-                double ahead = rig.Yaw;
-                bool hold = true;
-                srv.Session.LocalBot = (p, t) =>
-                {
-                    var f = InputFrame.Of(Vec2.Zero, hold ? Buttons.LookBack : Buttons.None);
-                    f.Raw = new Vec2(0, -1);
-                    f.Human = true;
-                    return f;
-                };
-                Tick();
-                Tick();
-                Assert.AreEqual(180.0, Diff(ahead, rig.Yaw), 3.0, "straight round");
-                Assert.IsTrue(Vec3.Dot(rig.CamPosition - me.Kart.Position, new Vec3(0, 0, -1)) > 2f, "from in front of the kart");
-                for (int i = 0; i < 30; i++)
-                {
-                    double yaw = rig.Yaw;
-                    Tick();
-                    Assert.Less(Diff(yaw, rig.Yaw), 2.0, "it stays there");
-                }
-                hold = false;
-                Tick();
-                Tick();
-                Assert.AreEqual(0.0, Diff(0.0, rig.Yaw), 3.0, "and straight back");
-                Assert.IsTrue(KartRaceMode.WantsBack(Vec2.Zero, (int)Buttons.LookBack) && !KartRaceMode.WantsBack(new Vec2(0, -1), 0), "fire while looking back: behind");
-                srv.Session.LocalBot = null;
                 // put down elsewhere, facing another way (and rescued from there): the view turns in the same frame the kart is moved,
                 // the short way, or hardly at all
                 Put(me, 60, -100);

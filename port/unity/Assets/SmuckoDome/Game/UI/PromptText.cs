@@ -14,7 +14,8 @@ namespace SmuckoDome.Game.UI
     /// </summary>
     public static class PromptText
     {
-        static readonly string[] Fillable = { "grab", "slap", "use", "jump", "sprint", "vote", "rotate", "brake", "chat", "menu", "scores", "reload", "crouch", "look_back" };
+        static readonly string[] Fillable = { "grab", "slap", "use", "jump", "sprint", "vote", "rotate", "brake", "chat", "menu", "scores", "reload", "crouch",
+            "kart_gas", "kart_brake", "kart_left", "kart_right", "kart_drift", "kart_item", "kart_rear" };
         static readonly Regex PairRe = new Regex("\\[?\\{(\\w+)\\|(\\w+)\\}\\]?");
 
         /// <summary>controls.gd:231-238 text_for: "E / Shift" style, keyboard or pad; "-" when unbound.</summary>
@@ -67,6 +68,15 @@ namespace SmuckoDome.Game.UI
             ? GdF("%s/%s gas/brake, left stick steer", First(TextFor("grab", true)), First(TextFor("brake", true)))
             : GdF("%s/%s gas/brake, %s/%s steer", KeyOf("move_up", false), KeyOf("move_down", false), KeyOf("move_left", false), KeyOf("move_right", false));
 
+        /// <summary>The same for Kart's own controls.</summary>
+        static string KartDrive(bool pad, bool caps)
+        {
+            string K(string a) => caps ? "[" + CapOf(a, pad) + "]" : KeyOf(a, pad);
+            bool stick = pad && SmuckoDome.Game.Input.Bindings.Of("kart_left").Pad is { Length: 1 } l && l[0] == "<Gamepad>/leftStick/left";
+            return K("kart_gas") + " gas" + (caps ? "    " : ", ") + K("kart_brake") + " brake" + (caps ? "    " : ", ")
+                + (stick ? (caps ? "[L-stick]" : "left stick") : K("kart_left") + (caps ? " " : "/") + K("kart_right")) + " steer";
+        }
+
         static string GdF(string f, params string[] a)
         {
             int i = 0;
@@ -88,7 +98,7 @@ namespace SmuckoDome.Game.UI
             text = text.Replace("{zoom}", pad ? "the D-pad" : "the mouse wheel");
             text = text.Replace("{choose}", pad ? "the stick" : KeyOf("move_up", pad) + "/" + KeyOf("move_down", pad));
             text = text.Replace("{aim}", pad ? "the stick" : wasd);
-            return text.Replace("{drive}", DriveText(pad));
+            return text.Replace("{kart_drive}", KartDrive(pad, false)).Replace("{drive}", DriveText(pad));
         }
 
         /// <summary>hud.gd:300-307 drive_chips.</summary>
@@ -105,7 +115,7 @@ namespace SmuckoDome.Game.UI
             foreach (var a in Fillable)
                 text = text.Replace("[{" + a + "}]", "{" + a + "}").Replace("{" + a + "}", "[" + CapOf(a, pad) + "]");
             text = text.Replace("[{talk}]", "{talk}").Replace("{talk}", "[" + CapOf("voice_ptt", pad) + "]");
-            text = text.Replace("{drive}", DriveChips(pad));
+            text = text.Replace("{kart_drive}", KartDrive(pad, true)).Replace("{drive}", DriveChips(pad));
             string ch = pad ? "[L-stick]" : "[" + CapOf("move_up", false) + "/" + CapOf("move_down", false) + "]";
             text = text.Replace("[{choose}]", "{choose}").Replace("{choose}", ch);
             string mv = pad ? "[L-stick]" : "[" + CapOf("move_up", false) + CapOf("move_left", false) + CapOf("move_down", false) + CapOf("move_right", false) + "]";

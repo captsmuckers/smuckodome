@@ -150,8 +150,8 @@ namespace SmuckoDome.Modes.Kart
 
         // ------------------------------------------------------------------ using it
 
-        /// <summary>The stick pulled back, the brake held, or looking back: fire behind.</summary>
-        public static bool WantsBack(Vec2 raw, int b) => raw.Y > 0.5f || (b & (32 | (int)SmuckoDome.Core.Net.Buttons.LookBack)) != 0;
+        /// <summary>The stick pulled back, or the brake held: fire behind.</summary>
+        public static bool WantsBack(Vec2 raw, int b) => raw.Y > 0.5f || (b & 32) != 0;
 
         void OnUsed(KartRacer r, KartItemDef d, bool back)
         {

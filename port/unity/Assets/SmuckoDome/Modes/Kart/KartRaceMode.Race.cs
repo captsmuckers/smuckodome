@@ -106,8 +106,8 @@ namespace SmuckoDome.Modes.Kart
         double CpuPace(int pid)
         {
             if (!Race!.BotVary())
-                return Game.Rng.RandfRange(0.9, 0.97);
-            return GdMath.Lerp(0.89, 0.965, BotSkill(pid)) + Game.Rng.RandfRange(-0.005, 0.005);
+                return Game.Rng.RandfRange(0.88, 0.95);
+            return KartRace.CpuPace(BotSkill(pid)) + Game.Rng.RandfRange(-0.005, 0.005);
         }
 
         /// <summary>kart_race.gd:996-1002 _hold_controls: no built-in jump-boost or ram in this mode (we own them).</summary>

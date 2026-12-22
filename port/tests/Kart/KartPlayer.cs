@@ -15,6 +15,10 @@ namespace SmuckoDome.Core.Tests.Kart
         readonly bool _stick;
         readonly Random _r;
         public bool Drifts = true, Tricks = true;
+        /// <summary>The share of bends it thinks of drifting in, and of ramps it does a trick off.</summary>
+        public double Nerve = 1.0;
+        int _bend = -1;
+        bool _dare = true;
         double _think, _steer, _off, _btnAt = -1.0, _btnOff = -1.0, _brake;
         bool _btn, _was;
         int _seg;
@@ -69,7 +73,12 @@ namespace SmuckoDome.Core.Tests.Kart
                     want = GdMath.Clamp(s.Nose * 3.0, -1.0, 1.0);
                     if (!_stick)
                         want = Math.Abs(s.Nose) < 0.06 ? 0.0 : Math.Sign(s.Nose);
-                    if (Drifts && !_btn && _btnAt < 0.0 && c.Gnd && Math.Abs(s.Ahead) > 0.6 && Math.Abs(s.Soon) > 0.25 && s.Go * Math.Sign(s.Ahead) > 0.04)
+                    if (_bend != _seg && Math.Abs(s.Ahead) < 0.3)
+                    {
+                        _bend = _seg;
+                        _dare = Nerve >= 1.0 || _r.NextDouble() < Nerve;
+                    }
+                    if (Drifts && _dare && !_btn && _btnAt < 0.0 && c.Gnd && Math.Abs(s.Ahead) > 0.6 && Math.Abs(s.Soon) > 0.25 && s.Go * Math.Sign(s.Ahead) > 0.04)
                     {
                         _btnAt = now + R(0.0, 0.1);
                         _btnOff = now + 9.0;
@@ -89,7 +98,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 _btnAt = -1.0;
             }
             bool hop = false;
-            if (Tricks && !c.Gnd && !c.Hop && c.Trick == 0 && c.AirT > 0.15 && !_btn)
+            if (Tricks && _dare && !c.Gnd && !c.Hop && c.Trick == 0 && c.AirT > 0.15 && !_btn)
                 hop = true;
             if (_btn && _btnOff >= 0.0 && now >= _btnOff)
             {

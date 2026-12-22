@@ -55,9 +55,8 @@ namespace SmuckoDome.Core.Tests.Modes
             {
                 Assert.That(c.How![3], Does.Contain("hook").And.Contain("two"));
                 Assert.That(c.How[4], Does.Contain("{slap}").And.Contain("behind"));
-                Assert.IsTrue(c.Controls!.Any(r => r.Item1 == "{look_back}") && c.ControlsPad!.Any(r => r.Item1 == "{look_back}"), "looking back is the port's own too");
                 c = new IntroCard { Goal = c.Goal, How = c.How.Take(3).Append("Drive through a YARD SALE box for an item, {slap} to use it. The further back you are, the better the item.").ToList(),
-                    Tip = c.Tip, Team = c.Team, Score = c.Score, Controls = c.Controls!.Where(r => r.Item1 != "{look_back}").ToArray(), ControlsPad = c.ControlsPad!.Where(r => r.Item1 != "{look_back}").ToArray() };
+                    Tip = c.Tip, Team = c.Team, Score = c.Score, Controls = c.Controls, ControlsPad = c.ControlsPad };
             }
             return new
             {

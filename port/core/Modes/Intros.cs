@@ -359,7 +359,7 @@ namespace SmuckoDome.Core.Modes
                     "Hop into a turn with {sprint} or {jump} and hold it to DRIFT: blue, orange, purple sparks. Let go for a boost.",
                     "Floor it on YELLOW for a rocket start (before the red light it floods). Tuck in behind a kart to slipstream.",
                     "Drive through a hook to snatch its weapon: red guns, orange bombs, green dirty tricks, blue speed. You carry two; the further back you are, the nastier.",
-                    "{slap} fires. Pull back as you press, or look back with {look_back}, to fire behind you. Get wrecked and your weapon falls on the road for anyone.",
+                    "{slap} fires. Pull back as you press to fire behind you. Get wrecked and your weapon falls on the road for anyone.",
                 },
                 Tip = "Ends 30 s after the first human finishes, or when the clock runs out: then the furthest along wins.",
                 Team = "Free-for-all",
@@ -371,7 +371,6 @@ namespace SmuckoDome.Core.Modes
                     ("{sprint}", "Drift (hold), let go: boost"),
                     ("{jump}", "Drift too"),
                     ("{slap}", "Use your item"),
-                    ("{look_back}", "Look behind (hold); fire that way"),
                 },
                 ControlsPad = new[]
                 {
@@ -379,7 +378,6 @@ namespace SmuckoDome.Core.Modes
                     ("{sprint}", "Drift (hold), let go: boost"),
                     ("{jump}", "Drift too"),
                     ("{slap}", "Use your item"),
-                    ("{look_back}", "Look behind (hold); fire that way"),
                 },
             };
             d["paintball"] = new IntroCard

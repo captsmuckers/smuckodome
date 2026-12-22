@@ -215,6 +215,9 @@ namespace SmuckoDome.Modes.Kart.Items
             return this;
         }
 
+        /// <summary>The color of a palette cell (a mesh made here: any of its uvs).</summary>
+        public static Color ColorAt(Vector2 uv) => Tex.GetPixel((int)(uv.x * Side), (int)(uv.y * Side));
+
         public Mesh ToMesh(string name)
         {
             var m = new Mesh { name = name, indexFormat = _v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };

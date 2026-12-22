@@ -21,7 +21,6 @@ namespace SmuckoDome.Core.Net
         Rotate = 64,    // Q / LT
         Reload = 128,
         Crouch = 256,
-        LookBack = 512,   // (hold: look behind you; the karts)
     }
 
     /// <summary>

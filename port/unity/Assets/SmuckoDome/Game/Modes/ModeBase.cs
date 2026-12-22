@@ -188,6 +188,8 @@ namespace SmuckoDome.Game.Modes
         public virtual bool OnUseHeld(IPlayer p, IEntity t) => false;
         /// <summary>A mode may remap controller buttons before the input is sent (game.gd:665-666).</summary>
         public virtual Buttons LocalInputBits(Buttons b) => b;
+        /// <summary>A mode with controls of its own reads them here (Kart): the stick (x right, y back) and the buttons it sends.</summary>
+        public virtual void LocalDrive(SmuckoDome.Game.Input.GameControls.Driving d, ref System.Numerics.Vector2 raw, ref int bits) { }
         /// <summary>Bots: what a bot presses (round_mode.gd:13, bots.gd:128-141). null = this mode has no bot AI (wander).</summary>
         public virtual InputFrame? BotInput(int pid, double t) => null;
 

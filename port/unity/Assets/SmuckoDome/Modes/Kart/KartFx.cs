@@ -21,7 +21,7 @@ namespace SmuckoDome.Modes.Kart
         readonly ParticleSystem _smoke, _spark;
         readonly TrailRenderer[] _trail = new TrailRenderer[2];
         readonly Renderer[] _glow = new Renderer[2];
-        float _smokeN, _sparkN, _pop;
+        float _smokeN, _sparkN, _pop, _draft, _draftN;
         int _tier, _fl;
         static Material? _puffM, _sparkM, _trailM;
 
@@ -128,15 +128,16 @@ namespace SmuckoDome.Modes.Kart
             _spark.Emit(new ParticleSystem.EmitParams { position = at, velocity = vel, startSize = size, startLifetime = life, startColor = c }, 1);
         }
 
-        public void Frame(float dt, int fl, KartTune tune, bool grass, KartLook look)
+        public void Frame(float dt, int fl, KartTune tune, bool grass, KartLook look, bool mine)
         {
-            var t = _v.transform;
+            var at = _v.DrawnPose;
+            Vector3 rightOf = at.rotation * Vector3.right;
             bool air = (fl & 64) != 0, boost = (fl & 32) != 0;
             int d = (fl >> 1) & 7, tier = Mathf.Max(0, d - 1);
             bool drift = d != 0;
             float v = look.Speed, fast = Mathf.Clamp01(v / (float)tune.Top);
             var vel = look.Vel;
-            Vector3 Wheel(int i) => t.TransformPoint(new Vector3(i == 0 ? -0.55f : 0.55f, -0.36f, -0.68f));
+            Vector3 Wheel(int i) => look.At(new Vector3(i == 0 ? -0.55f : 0.55f, -0.36f, -0.68f));
             // tyre smoke: drifting, sliding; dust off the road
             bool slide = !air && (drift || Mathf.Abs(look.Side) > 3.2f) && v > 4f;
             float rate = slide ? 55f * Mathf.Lerp(0.5f, 1f, fast) : grass && !air && v > 4f ? 34f * fast : 0f;
@@ -146,7 +147,11 @@ namespace SmuckoDome.Modes.Kart
                 int i = Random.value < 0.5f ? 0 : 1;
                 var c = grass ? Color.Lerp(Dust, Color.white, R(0f, 0.2f)) : Color.Lerp(new Color(0.93f, 0.93f, 0.96f), TierColor[tier], tier > 0 ? 0.22f : 0f);
                 c.a = grass ? 0.5f : 0.42f;
-                Puff(Wheel(i) + Random.insideUnitSphere * 0.12f, vel * 0.22f + new Vector3(R(-0.5f, 0.5f), R(0.5f, 1.4f), R(-0.5f, 0.5f)), R(0.55f, 1.0f), R(0.35f, 0.7f), c);
+                // (out to the sides and low, so it never comes between the kart and whoever follows it)
+                var off = rightOf * (i == 0 ? -1f : 1f);
+                if (mine)
+                    c.a *= 0.75f;
+                Puff(Wheel(i) + off * R(0.15f, 0.4f), vel * 0.22f + off * R(1.4f, 2.8f) + Vector3.up * R(0.2f, 0.6f), R(0.4f, 0.75f), R(0.3f, 0.55f), c);
             }
             // sparks off the back wheels, in the color of what letting go would give
             _sparkN = drift && !air ? _sparkN + (tier == 0 ? 26f : 45f + 25f * tier) * dt : 0f;
@@ -154,7 +159,7 @@ namespace SmuckoDome.Modes.Kart
             {
                 int i = Random.value < 0.5f ? 0 : 1;
                 var back = -vel.normalized;
-                var side = t.right * (i == 0 ? -1f : 1f);
+                var side = rightOf * (i == 0 ? -1f : 1f);
                 Spark(Wheel(i), vel * 0.45f + (back * R(1.5f, 4.5f) + side * R(0.2f, 2.6f) + Vector3.up * R(1.2f, 4.2f)) * (1f + 0.2f * tier), R(0.05f, 0.09f) * (1f + 0.35f * tier), R(0.14f, 0.32f), Color.Lerp(TierColor[tier], Color.white, R(0f, 0.35f)));
             }
             if (tier > _tier)
@@ -184,21 +189,32 @@ namespace SmuckoDome.Modes.Kart
                     var o = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                     var c = grass ? Dust : new Color(0.9f, 0.9f, 0.92f);
                     c.a = 0.4f;
-                    Puff(t.position + o * 0.6f + Vector3.down * 0.3f, vel * 0.3f + o * Mathf.Clamp(look.Landed * 0.4f, 1.2f, 3.5f) + Vector3.up * 0.4f, R(0.5f, 0.8f), R(0.3f, 0.5f), c);
+                    Puff(at.position + o * 0.6f + Vector3.down * 0.3f, vel * 0.3f + o * Mathf.Clamp(look.Landed * 0.4f, 1.2f, 3.5f) + Vector3.up * 0.4f, R(0.5f, 0.8f), R(0.3f, 0.5f), c);
                 }
+            // tucked in behind someone: the air streams off past its sides, thicker till it slings
+            float draft = (fl & 128) != 0 ? 1f + ((fl >> 14) & 3) : 0f;   // (1..4)
+            _draft = Mathf.MoveTowards(_draft, draft, dt * 6f);
+            _draftN = _draft > 0.5f ? _draftN + 22f * _draft * dt : 0f;
+            for (; _draftN >= 1f; _draftN -= 1f)
+            {
+                // (a tube of rushing air round the kart, drawn in tighter and bluer as it builds)
+                float a = R(0f, Mathf.PI), k = _draft / 4f, r = Mathf.Lerp(1.5f, 1.05f, k);
+                Spark(look.At(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r - 0.15f, R(2.0f, 3.6f))), vel * Mathf.Lerp(0.55f, 0.35f, k), 0.04f + 0.035f * k, R(0.1f, 0.14f),   // (gone before it reaches the driver)
+                    Color.Lerp(new Color(1f, 1f, 1f, 0.35f), new Color(0.35f, 0.8f, 1f, 0.95f), k));
+            }
             // a boost: two ribbons, hotter the more of them stack up
             int stack = (fl >> 12) & 3;
             var hot = Color.Lerp(new Color(1f, 0.6f, 0.15f), new Color(0.45f, 0.75f, 1f), stack / 3f);
             for (int i = 0; i < 2; i++)
             {
-                _trail[i].transform.position = t.TransformPoint(new Vector3(i == 0 ? -0.42f : 0.42f, 0.02f, -0.95f));
+                _trail[i].transform.position = look.At(new Vector3(i == 0 ? -0.42f : 0.42f, 0.02f, -0.95f));
                 _trail[i].emitting = boost;
                 _trail[i].widthMultiplier = 1f + 0.35f * stack;
                 _trail[i].startColor = new Color(hot.r, hot.g, hot.b, 0.75f);
                 _trail[i].endColor = new Color(hot.r, hot.g * 0.6f, hot.b * 0.5f, 0f);
             }
             if (boost && (_fl & 32) == 0)
-                Burst(t.TransformPoint(new Vector3(-0.3f, 0f, -1f)), t.TransformPoint(new Vector3(0.3f, 0f, -1f)), vel * 0.8f, hot, 18);
+                Burst(look.At(new Vector3(-0.3f, 0f, -1f)), look.At(new Vector3(0.3f, 0f, -1f)), vel * 0.8f, hot, 18);
             _tier = drift ? tier : 0;
             _fl = fl;
         }
@@ -217,7 +233,7 @@ namespace SmuckoDome.Modes.Kart
         readonly Transform _root;
         readonly ParticleSystem _ps;
         readonly AudioSource? _snd;
-        float _n, _gain;
+        float _n, _gain, _tuck;
         Vector3 _pos;
         float _v;
         static Material? _mat;
@@ -297,16 +313,20 @@ namespace SmuckoDome.Modes.Kart
             if (_snd != null)
             {
                 _gain = Mathf.Lerp(_gain, Mathf.Clamp01((k - 0.35f) / 0.95f), 1f - Mathf.Exp(-5f * dt));
-                _snd.volume = 0.2f * _gain * _gain * (float)SmuckoDome.Game.Audio.Volumes.Gain("SFX");
-                _snd.pitch = 0.75f + 0.55f * _gain;
+                // (tucked in behind someone it rises, till the slingshot)
+                float tuck = kart != null && (kart.NetFlags & 128) != 0 ? 1f + ((kart.NetFlags >> 14) & 3) : 0f;
+                _tuck = Mathf.MoveTowards(_tuck, tuck, dt * 5f);
+                _snd.volume = 0.2f * (_gain * _gain + 0.09f * _tuck) * (float)SmuckoDome.Game.Audio.Volumes.Gain("SFX");
+                _snd.pitch = 0.75f + 0.55f * _gain + 0.13f * _tuck;
             }
             float fx = (float)UserSettings.FxScale;
             _n = on > 0f && fx > 0f ? _n + (10f + 42f * on * on + (boost ? 26f : 0f)) * fx * dt : 0f;
             for (; _n >= 1f; _n -= 1f)
             {
-                // round the edges of the view, ahead; the middle stays clear
-                float a = Random.Range(0f, Mathf.PI * 2f), r = Random.Range(3.4f, 6.5f);
-                var at = c.position + way * Random.Range(9f, 17f) + c.right * (Mathf.Cos(a) * r * 1.35f) + c.up * (Mathf.Sin(a) * r * 0.8f);
+                // down both sides of the view, over the roadside; never between me and my kart, nor over it
+                float side = (Random.value < 0.5f ? -1f : 1f) * Random.Range(3.6f, 7.5f);
+                var level = Vector3.ProjectOnPlane(way, Vector3.up).normalized;
+                var at = c.position + level * Random.Range(10f, 18f) + Vector3.Cross(Vector3.up, level) * side + Vector3.up * Random.Range(-1.1f, 2.6f);
                 var col = new Color(1f, 1f, 1f, (0.1f + 0.2f * on) * (boost ? 1.5f : 1f));
                 Made++;
                 _ps.Emit(new ParticleSystem.EmitParams { position = at, velocity = -way * (4f + _v * 0.35f), startSize = Random.Range(0.02f, 0.045f), startLifetime = Random.Range(0.25f, 0.45f), startColor = col }, 1);

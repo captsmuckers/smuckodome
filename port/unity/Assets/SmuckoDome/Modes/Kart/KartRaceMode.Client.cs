@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Vec2 = System.Numerics.Vector2;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Kart;
 using SmuckoDome.Game.Audio;
@@ -52,6 +53,28 @@ namespace SmuckoDome.Modes.Kart
         }
 
         /// <summary>kart_race.gd:441-517 _process (the sound half) and the net lab's client frame.</summary>
+        /// <summary>Kart's own controls (Settings > Controls): the stick only steers; gas, brake, drift and items are buttons. The stick pulled
+        /// back as the item goes: behind me (the gas stays on).</summary>
+        public override void LocalDrive(SmuckoDome.Game.Input.GameControls.Driving d, ref Vec2 raw, ref int bits)
+        {
+            raw = Drive(d.Steer, d.Gas, d.Brake, d.Drift, d.Item, d.Back, ref bits);
+            _rearTill = d.Rear ? Time.unscaledTime + 0.12f : 0f;   // (a menu over the race: nobody's holding it)
+        }
+        float _rearTill;
+        bool _rear;
+
+        /// <summary>What's sent for them (KartRace.CtlFrom reads it back).</summary>
+        public static Vec2 Drive(float steer, bool gas, bool brake, bool drift, bool item, bool back, ref int bits)
+        {
+            bits &= ~(1 | 2 | 4 | 16 | 32);
+            if (gas && !brake) bits |= 2;
+            if (item) bits |= 4;
+            if (drift) bits |= 16;
+            if (brake) bits |= 32;
+            var r = new Vec2(steer, brake || item && back ? 1f : gas ? -1f : 0f);
+            return r.Length() > 1f ? Vec2.Normalize(r) : r;
+        }
+
         public override void ClientFrame(double dt)
         {
             NetLabFrame(dt);
@@ -125,8 +148,6 @@ namespace SmuckoDome.Modes.Kart
         /// boost (S-CAM-VEH: Game/Camera/VehicleChaseCam.Kart).</summary>
         public readonly SmuckoDome.Game.Camera.VehicleChaseCam.Kart Chase = new SmuckoDome.Game.Camera.VehicleChaseCam.Kart();
 
-        public readonly KartRearView LookBack = new KartRearView();
-
         public override bool ChaseCam(SmuckoDome.Game.Camera.IChaseRig rig, IVehicle v, double dt)
         {
             if (!(v is EntityBase e))
@@ -134,11 +155,15 @@ namespace SmuckoDome.Modes.Kart
             Shake(rig as SmuckoDome.Game.Camera.CameraRig, e);
             if (rig is SmuckoDome.Game.Camera.CameraRig cr)
                 cr.FocusOffset = new Vec3(0f, (float)-Tune.CamDown, 0f);
-            LookBack.Off(rig);   // (KartRearView.cs: the chase camera itself never knows)
-            bool on = Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0,
+            // the rear view: the chase goes on as it was underneath, the picture is the other way round (a cut, there and back)
+            if (_rear)
+                rig.Yaw -= Mathf.PI;
+            bool ran = Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.DrawnPose.rotation * Vector3.forward), (v.NetFlags & 32) != 0,
                 new SmuckoDome.Game.Camera.VehicleChaseCam.Feel { Top = Tune.Top, FovTop = Tune.FovTop, FovBoost = Tune.FovBoost, Back = Tune.CamBoostBack }, dt, OutOfControl(e));
-            LookBack.Set(rig, on && e == MyKart() && Gs.LastLocal is SmuckoDome.Core.Net.InputFrame f && f.Has(SmuckoDome.Core.Net.Buttons.LookBack));
-            return on;
+            _rear = Time.unscaledTime < _rearTill;
+            if (_rear)
+                rig.Yaw += Mathf.PI;
+            return ran;
         }
 
         /// <summary>Is this kart spinning or sliding, as far as this screen knows? (my own predicted kart at once; anyone's, watched or
@@ -167,11 +192,11 @@ namespace SmuckoDome.Modes.Kart
         {
             if (rig == null)
                 return;
-            double rumble = View?.ShakeAt(kart.DrawnPosition) ?? 0.0, speed = SpeedShake(kart), k = (rumble + speed) * SmuckoDome.Game.UI.UserSettings.FxScale;
+            double k = (View?.ShakeAt(kart.DrawnPosition) ?? 0.0) * SmuckoDome.Game.UI.UserSettings.FxScale;
             if (k < 0.001 && _shaken == null)
                 return;
             _shaken = k < 0.001 ? null : rig;
-            float t = Time.time * (speed > rumble ? 37f : 23f);
+            float t = Time.time * 23f;
             rig.ShakeOffset = k < 0.001 ? Vector2.zero : new Vector2(Mathf.PerlinNoise(t, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, t) - 0.5f) * (float)(2.0 * k);
         }
 
