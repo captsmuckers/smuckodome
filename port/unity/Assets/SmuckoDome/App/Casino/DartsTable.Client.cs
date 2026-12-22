@@ -405,8 +405,8 @@ namespace SmuckoDome.App.Lobby
             float fov;
             if (mine && C.Over && _cPause > 0)
             {
-                at = L.At(new Vec3(eye + 0.1f, 1.68f, z - 0.6f));   // (round my own shoulder, while I go up to pull them)
-                to = OnBoard(0.13, -0.05);
+                at = L.At(new Vec3(eye + 0.05f, 1.66f, z + 0.42f));   // (past my own shoulder on the right, while I go up to pull them)
+                to = OnBoard(0.17, -0.04);
                 fov = 30f;
             }
             else if (mine)
