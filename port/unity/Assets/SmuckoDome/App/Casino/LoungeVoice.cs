@@ -31,6 +31,8 @@ namespace SmuckoDome.App.Lobby
         readonly Dictionary<int, bool> _have = new Dictionary<int, bool>();
 
         public LoungeVoice(Casino c) { _c = c; }
+        /// <summary>(tests) look for the recordings again.</summary>
+        public void LabForget() => _have.Clear();
         public void LabSeed(int seed) => _rnd = new System.Random(seed);
         public double Rnd() => _rnd.NextDouble();
 
@@ -106,6 +108,12 @@ namespace SmuckoDome.App.Lobby
         // ------------------------------------------------------------------ client
 
         /// <summary>Client, the one place that turns her head to the table (she decides whether she has the time: Lilith.Glance).</summary>
-        public static void LookAt(Vec3 at, float secs) => Lilith.Current?.Glance(at.ToUnity(), secs);
+        public static void LookAt(Vec3 at, float secs)
+        {
+            Looked = at;
+            Lilith.Current?.Glance(at.ToUnity(), secs);
+        }
+        /// <summary>(tests) where she was last told to look on this screen.</summary>
+        public static Vec3? Looked;
     }
 }

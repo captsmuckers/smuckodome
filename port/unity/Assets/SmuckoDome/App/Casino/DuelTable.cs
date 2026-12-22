@@ -352,9 +352,19 @@ namespace SmuckoDome.App.Lobby
         /// <summary>Server: LILITH may have a word, and looks over.</summary>
         protected void Her(int pid, LoungeMoment? m, Vec3 at, bool hitWall = false)
         {
-            if (Casino.Voice.Offer(pid, m, Id == DartsTable.Tid, hitWall))
-                Bcast("_c_her", at);
+            try
+            {
+                if (Casino.Voice.Offer(pid, m, Id == DartsTable.Tid, hitWall))
+                    Bcast("_c_her", (double)at.X, (double)at.Y, (double)at.Z);   // (the wire knows no Vector3)
+            }
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogWarning("lilith: a remark at " + Id + " dropped: " + e);   // (a word of hers never stops a game)
+            }
         }
+
+        /// <summary>(tests) that moment, the way the game has it.</summary>
+        public void LabHer(int pid, LoungeMoment m, Vec3 at) => Her(pid, m, at);
 
         /// <summary>To everybody but one player, for things that don't matter if they're lost (aim).</summary>
         protected void Stream(int but, string op, params object?[] args)
@@ -425,10 +435,10 @@ namespace SmuckoDome.App.Lobby
                 Changed(was);
                 return;
             }
-            if (op == "_c_her" && a.Count >= 1 && a[0] is Vec3 look)
+            if (op == "_c_her" && a.Count >= 3)
             {
                 if (!Dedicated)
-                    LoungeVoice.LookAt(look, 4f);
+                    LoungeVoice.LookAt(new Vec3((float)Convert.ToDouble(a[0]), (float)Convert.ToDouble(a[1]), (float)Convert.ToDouble(a[2])), 4f);
                 return;
             }
             GameMsg(op, a);

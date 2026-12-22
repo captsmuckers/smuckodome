@@ -68,6 +68,7 @@ namespace SmuckoDome.Modes.Kart.Items
 
         public void Frame(float dt)
         {
+            WarmLilith();
             foreach (var t in _v.M.SeenThings.Values)
             {
                 if (!Looks.TryGetValue(t.Kind, out var by))

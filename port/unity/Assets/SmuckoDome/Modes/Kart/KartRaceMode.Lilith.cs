@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using SmuckoDome.Core.Kart;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Game.Audio;
@@ -288,23 +290,61 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>The file of line n (from 0) of a group.</summary>
         public static string Name(int group, int n) => Groups[group] + "_" + (n + 1).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
 
+        /// <summary>Lines read and brought to speaking level, waiting to be made clips of.</summary>
+        static readonly ConcurrentDictionary<string, (float[] X, int Ch, int Rate)> _read = new ConcurrentDictionary<string, (float[], int, int)>();
+        static bool _warm;
+
+        /// <summary>Reads every line on another thread (a line read as she says it costs a frame). Once.</summary>
+        public static void Warm()
+        {
+            if (_warm)
+                return;
+            _warm = true;
+            string dir = Dir;
+            var names = new List<string>();
+            var counts = new[] { KartLilithLines.AnswerS.Length, KartLilithLines.HitS.Length, KartLilithLines.FirstS.Length };
+            for (int g = 0; g < Groups.Length; g++)
+                for (int n = 0; n < counts[g]; n++)
+                    names.Add(Name(g, n));
+            Task.Run(() =>
+            {
+                foreach (var name in names)
+                    try
+                    {
+                        if (Read(dir, name) is { } r)
+                            _read[name] = r;
+                    }
+                    catch (Exception)
+                    {
+                        // (Clip says what's wrong with it when she comes to say it)
+                    }
+            });
+        }
+
+        static (float[] X, int Ch, int Rate)? Read(string dir, string name)
+        {
+            string p = Path.Combine(dir, name + ".wav");
+            if (!File.Exists(p))
+                return null;
+            var (pcm, rate, ch) = SmuckoDome.Core.Bartender.Wav.Read(File.ReadAllBytes(p));
+            var x = new float[pcm.Length / 2];
+            for (int i = 0; i < x.Length; i++)
+                x[i] = (short)(pcm[2 * i] | pcm[2 * i + 1] << 8) / 32768f;
+            if (ch == 1)
+                KartVoiceLevels.Raise(x, rate);
+            return (x, ch, rate);
+        }
+
         public static AudioClip? Clip(string name)
         {
             if (_clips.TryGetValue(name, out var c))
                 return c;
             try
             {
-                string p = Path.Combine(Dir, name + ".wav");
-                if (File.Exists(p))
+                if ((_read.TryRemove(name, out var r) ? r : Read(Dir, name)) is { } l)
                 {
-                    var (pcm, rate, ch) = SmuckoDome.Core.Bartender.Wav.Read(File.ReadAllBytes(p));
-                    var x = new float[pcm.Length / 2];
-                    for (int i = 0; i < x.Length; i++)
-                        x[i] = (short)(pcm[2 * i] | pcm[2 * i + 1] << 8) / 32768f;
-                    if (ch == 1)
-                        KartVoiceLevels.Raise(x, rate);
-                    c = AudioClip.Create(name, x.Length / ch, ch, rate, false);
-                    c.SetData(x, 0);
+                    c = AudioClip.Create(name, l.X.Length / l.Ch, l.Ch, l.Rate, false);
+                    c.SetData(l.X, 0);
                 }
                 else
                     Debug.LogWarning("lilith_kart/" + name + ".wav isn't in " + Dir + ": she says nothing here");

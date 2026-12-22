@@ -327,6 +327,7 @@ namespace SmuckoDome.Tests.PlayMode
             h.Check("heard", h.C.Bar.Talk.LastSay == c2.Last!.Text && h.C.Bar.Talk.LastFrames > 0, h.C.Bar.Talk.LastFrames);
             System.IO.Directory.Delete(LoungeVoice.Dir, true);
             LoungeVoice.Dir = System.IO.Path.Combine(Application.streamingAssetsPath, "lilith_lounge");
+            yield return RemarkAndGlance(h, p, LoungeMoment.Scratch);
             // the cue down, the slate again, gone
             yield return Press(h, Key.C);
             yield return Until(h, () => p.V.Stage == DuelStage.Setup, 1, "the slate");
@@ -334,6 +335,32 @@ namespace SmuckoDome.Tests.PlayMode
             yield return Secs(0.4);
             h.Check("my head back", !(h.Me.GetComponent<PlayPose>() is PlayPose pp1 && pp1.Headless));
             h.Check("gone", p.Mine < 0 && !h.Me.Freeze && !h.C.Fair.IsGuarded(1) && h.C.WalletOf(1)!.Chips == 100);
+        }
+
+        /// <summary>With her recordings there, the way the game has it: she says it, everyone's told where she looks, and the table goes on (2026-12-22: the
+        /// place couldn't be sent, and the first remark stopped the table for good; without recordings nobody saw it).</summary>
+        static IEnumerator RemarkAndGlance(Hand h, DuelTable t, LoungeMoment m)
+        {
+            LoungeVoice.Dir = System.IO.Path.Combine(Application.temporaryCachePath, "lines_lab2");
+            System.IO.Directory.CreateDirectory(LoungeVoice.Dir);
+            foreach (var l in LoungeLines.All)
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(LoungeVoice.Dir, l.File), Beep());
+            var v = h.C.Voice;
+            v.LabForget();
+            LoungeVoice.Looked = null;
+            int was = v.Remarks;
+            var at = h.Me.Position + new Vec3(0.5f, 0.2f, -0.25f);
+            for (int i = 0; i < 60 && v.Remarks == was; i++)
+            {
+                v.Tick(60);
+                t.LabHer(1, m, at);
+            }
+            h.Check("a remark at " + t.Id, v.Remarks == was + 1, v.Remarks);
+            yield return Secs(0.5);
+            h.Check("she looks over", LoungeVoice.Looked is Vec3 q && Vec3.Distance(q, at) < 0.01f, LoungeVoice.Looked?.ToString());
+            v.LabForget();
+            System.IO.Directory.Delete(LoungeVoice.Dir, true);
+            LoungeVoice.Dir = System.IO.Path.Combine(Application.streamingAssetsPath, "lilith_lounge");
         }
 
         [UnityTest]
@@ -402,6 +429,7 @@ namespace SmuckoDome.Tests.PlayMode
             }
             h.Check("sways", most > 0.05, most);
             h.C.Bar.Buzz[1] = 0;
+            yield return RemarkAndGlance(h, d, LoungeMoment.Bullseye);
             // the leg played out from 20
             d.Gm.Left[0] = d.Gm.TurnFrom = 20;
             for (int k = 0; k < 40 && d.V.Stage == DuelStage.Practice; k++)
