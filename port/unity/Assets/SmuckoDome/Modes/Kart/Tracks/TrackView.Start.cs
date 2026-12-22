@@ -85,7 +85,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float hx = s * half * 0.45f;
                 m.Bar(new Vector3(-hx, (float)BeamY + 0.3f, 0.55f), new Vector3(-hx, (float)(BeamY - 0.2), 0.55f), 0.07f, KartArt.Ink);
                 heads.Add(Matrix4x4.TRS(foot + new Vector3(hx, (float)(BeamY - 0.12 - HeadH * 0.5), -0.75f), Quaternion.LookRotation(grid), Vector3.one));
-                heads.Add(Matrix4x4.TRS(foot + new Vector3(s * (half + 1.0f), 2.75f, -1.35f), Quaternion.LookRotation(new Vector3(-s * 0.28f, 0f, -1f)), Vector3.one));
+                heads.Add(Matrix4x4.TRS(foot + new Vector3(s * (half + 1.0f), 3.45f, -1.35f), Quaternion.LookRotation(new Vector3(-s * 0.28f, 0f, -1f)), Vector3.one));
             }
             Lamps(heads, m);
             // a bar of light under the banner, in the lamps' colour
