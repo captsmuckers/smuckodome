@@ -41,7 +41,7 @@ namespace SmuckoDome.Core.Settings
             Cup("cup_picnic", "ROOKIE CUP", new[] { "court", "beach", "jungle", "factory" },
                 new[] { "SMUCKODOME SPEEDWAY", "SUNNY BOARDWALK", "JUNGLE RUINS", "GIZMO WORKS" }),
             Cup("cup_thunder", "THUNDER CUP", new[] { "park", "harbour", "snow", "neon" },
-                new[] { "PINECONE PARK", "PIRATE COVE", "FROSTBITE PASS", "NEON CITY" }),
+                new[] { "STAMPEDE VALLEY", "PIRATE COVE", "FROSTBITE PASS", "NEON CITY" }),
             Cup("cup_inferno", "INFERNO CUP", new[] { "alley", "haunted", "volcano", "space" },
                 new[] { "GRIDLOCK", "GHOUL MANOR", "MOUNT KABOOM", "STAR STATION" }),
         };
@@ -50,7 +50,7 @@ namespace SmuckoDome.Core.Settings
         public static readonly IReadOnlyList<(string Id, string Title)> KartTracks = new[]
         {
             ("court", "SMUCKODOME SPEEDWAY"), ("beach", "SUNNY BOARDWALK"), ("jungle", "JUNGLE RUINS"), ("factory", "GIZMO WORKS"),
-            ("park", "PINECONE PARK"), ("harbour", "PIRATE COVE"), ("snow", "FROSTBITE PASS"), ("neon", "NEON CITY"),
+            ("park", "STAMPEDE VALLEY"), ("harbour", "PIRATE COVE"), ("snow", "FROSTBITE PASS"), ("neon", "NEON CITY"),
             ("alley", "GRIDLOCK"), ("haunted", "GHOUL MANOR"), ("volcano", "MOUNT KABOOM"), ("space", "STAR STATION"),
         };
 

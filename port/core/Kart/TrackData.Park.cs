@@ -49,7 +49,7 @@ namespace SmuckoDome.Core.Kart
         protected override void Define()
         {
             Id = "park";
-            Title = "PINECONE PARK";
+            Title = "STAMPEDE VALLEY";
             Blurb = "Stampede Valley: through a giant tree, past a bear, down to the lake. When the ground shakes, stay off the hikers' trail.";
             W = 10.0;
             Wp = new List<Vector2> { V(0, 0), V(0, -36), V(-6, -62),
