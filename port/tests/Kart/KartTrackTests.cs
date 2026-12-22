@@ -18,7 +18,7 @@ namespace SmuckoDome.Core.Tests.Kart
         {
             if (!_made.TryGetValue(id, out var t))
             {
-                t = KartTracks.Make(id)!;
+                t = GoldenTracks.Make(id);
                 Assert.IsNotNull(t, id);
                 _made[id] = t;
             }
@@ -26,10 +26,12 @@ namespace SmuckoDome.Core.Tests.Kart
         }
 
         /// <summary>Tracks redesigned in the port: Godot's data no longer describes them (their own tests do).</summary>
-        internal static readonly string[] ReworkedIds = { "court", "park", "alley", "jungle", "factory", "harbour", "snow", "haunted", "volcano" };
+        internal static readonly string[] ReworkedIds = { "court", "park", "alley", "beach", "jungle", "factory", "harbour", "snow", "neon", "haunted", "volcano", "space" };
         /// <summary>The reworked tracks with timed hazards, a big event and a shortcut it shuts (the speedway is only a road).</summary>
-        internal static readonly string[] HazardIds = { "park", "alley", "jungle", "factory", "harbour", "snow", "haunted", "volcano" };
-        internal static bool Reworked(GoldenItem item) => System.Array.IndexOf(ReworkedIds, item.In.Str("track")) >= 0;
+        internal static readonly string[] HazardIds = { "park", "alley", "beach", "jungle", "factory", "harbour", "snow", "neon", "haunted", "volcano", "space" };
+        /// <summary>Golden data recorded on an old track nobody kept a copy of (<see cref="GoldenTracks"/>): left behind. The old tracks that have one still
+        /// run every query against it.</summary>
+        internal static bool NoCopy(GoldenItem item) => !GoldenTracks.Has(item.In.Str("track"));
 
         internal static double[] J(Vector2 v) => new double[] { v.X, v.Y };
         internal static double[] J(Vector3 v) => new double[] { v.X, v.Y, v.Z };
@@ -108,7 +110,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 ["curb_props"] = curbs, ["fall_y"] = t.FallY, ["offroad"] = t.Offroad, ["grid_cols"] = t.GridCols, ["pads"] = Pads(t),
                 ["night"] = t.Night, ["keep_away"] = keep, ["water"] = water, ["crossers"] = crossers, ["lava"] = lava,
             };
-            if (t is ParkTrack p)
+            if (t is PineconeParkTrack p)
             {
                 var h = new List<double>();
                 foreach (var x in p.H) h.Add(x);
@@ -116,7 +118,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 o["prof_tab"] = p.ProfTab;
             }
             return o;
-        }, skip: Reworked, names: Renamed.Kart);
+        }, skip: NoCopy, names: Renamed.Kart);
 
         [Test]
         public void Queries() => Golden.Run("kart_track", "queries", item =>
@@ -138,7 +140,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 });
             }
             return o;
-        }, skip: Reworked, names: Renamed.Kart);
+        }, skip: NoCopy, names: Renamed.Kart);
 
         [Test]
         public void Geometry() => Golden.Run("kart_track", "geometry", item =>
@@ -181,6 +183,6 @@ namespace SmuckoDome.Core.Tests.Kart
             if (t is KitTrack kt)
                 o["extent"] = J(kt.Extent());
             return o;
-        }, skip: Reworked, names: Renamed.Kart);
+        }, skip: NoCopy, names: Renamed.Kart);
     }
 }

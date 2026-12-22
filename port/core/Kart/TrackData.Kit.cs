@@ -6,7 +6,7 @@ namespace SmuckoDome.Core.Kart
 {
     /// <summary>
     /// P4-KART-03: kit.gd's data side (:16-47, :280-283, :368-370, :411-436) and the kit tracks' define()
-    /// (beach, neon, haunted, volcano, space; jungle, factory, harbour and snow have their own files now). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
+    /// (beach, haunted, volcano; jungle, factory, harbour, snow, neon and space have their own files now). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
     /// water / lava is Rect2 holes in the ground; crossers are frozen props sliding across the road and back (their
     /// motion is the server's: Unity), and the box rows keep clear of their paths.
     /// </summary>
@@ -76,64 +76,6 @@ namespace SmuckoDome.Core.Kart
         protected static Vector3 V3(double x, double y, double z) => new Vector3((float)x, (float)y, (float)z);
         protected static Rgba Col(double r, double g, double b) => new Rgba((float)r, (float)g, (float)b);
         protected static Rect2 Rc(Vector2 pos, Vector2 size) => new Rect2(pos, size);
-    }
-
-    /// <summary>beach.gd: SUNNY BOARDWALK.</summary>
-    public sealed class BeachTrack : KitTrack
-    {
-        public static readonly Rect2 Lagoon = new Rect2(V(96, -70), V(22, 18));
-        public const double SeaX = 196.0;
-
-        protected override void Define()
-        {
-            Id = "beach";
-            Title = "SUNNY BOARDWALK";
-            Blurb = "Sunny Boardwalk: round the lagoon, out to the pier. Mind the crab.";
-            W = 10.0;
-            Wp = new List<Vector2> { V(0, 0), V(0, -36), V(4, -64), V(18, -84), V(40, -92), V(62, -86),
-                V(74, -70), V(72, -50), V(80, -32), V(98, -24), V(118, -30), V(132, -48),
-                V(150, -56), V(168, -46), V(172, -24), V(162, -4), V(140, 8), V(112, 12),
-                V(84, 18), V(64, 32), V(40, 42), V(20, 58), V(4, 54), V(0, 40) };
-            Cps = new List<int> { 0, 3, 6, 9, 15, 18, 21 };
-            Shortcuts = new List<KartShortcut> { Sc("sandbar", 5.0, 11, 15, 0.88, 0.35, 0, V(137, -52), V(148, -42), V(156, -26), V(163, -9)) };
-            Water = new List<Rect2> { Lagoon, Rc(V(SeaX, -260), V(200, 420)) };
-            Pads = new List<KartPad> { PadAt(1, 0.45), PadAt(16, 0.45), PadAt(18, 0.3) };
-            BoxRows = new List<BoxRow> { R(3, 4, 0.5), R(15, 16, 0.5), R(17, 18, 0.5), R(19, 20, 0.5) };
-            RowCands = new List<RowCand> { C(3, 4, 0.5, 0), C(8, 9, 0.5, 0), C(15, 16, 0.5, 0), C(19, 20, 0.5, 0), C(10, 11, 0.4, 1), C(6, 7, 0.5, 0),
-                C(13, 14, 0.5, 0), C(17, 18, 0.5, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(4, 0.6, -1.0), P(8, 0.5, 1.0), P(12, 0.5, -1.0), P(16, 0.7, 1.0), P(20, 0.4, -1.0) };
-            Offroad = 0.6;
-            FallY = -1.6;
-            Margin = 60.0;
-            AddCrosser("", V3(3.2, 1.4, 2.2), V(89, -12), V(89, -25.5), 0.0, 3.0, 2.6, "", 0.5, Col(0.9, 0.25, 0.15));
-        }
-    }
-
-    /// <summary>neon.gd: NEON CITY.</summary>
-    public sealed class NeonTrack : KitTrack
-    {
-        public static readonly Vector2 RingC = V(84, -110);
-        public const double RingR = 16.0;
-
-        protected override void Define()
-        {
-            Id = "neon";
-            Title = "NEON CITY";
-            Blurb = "Neon City: a street circuit after dark. Round the plaza, down Arcade Street.";
-            W = 12.0;
-            Night = true;
-            Wp = new List<Vector2> { V(0, 0), V(0, -45), V(0, -88), V(8, -104), V(24, -110), V(48, -110) };
-            Ring(Wp, RingC, RingR, 165.0, 135.0, 105.0, 75.0, 45.0, 15.0, -15.0);
-            Wp.AddRange(new[] { V(106, -86), V(108, -50), V(104, -24), V(88, -12), V(60, -10), V(44, -4),
-                V(38, 12), V(38, 40), V(30, 58), V(12, 64), V(0, 50), V(0, 26) });
-            Cps = new List<int> { 0, 3, 7, 12, 14, 17, 20, 23 };
-            Pads = new List<KartPad> { PadAt(1, 0.55), PadAt(14, 0.45), PadAt(17, 0.5) };
-            BoxRows = new List<BoxRow> { R(1, 2, 0.15), R(13, 14, 0.5), R(15, 16, 0.5), R(19, 20, 0.5) };
-            RowCands = new List<RowCand> { C(1, 2, 0.15, 0), C(13, 14, 0.5, 0), C(15, 16, 0.5, 0), C(19, 20, 0.5, 0), C(4, 5, 0.5, 0), C(16, 17, 0.45, 0),
-                C(21, 22, 0.5, 0), C(14, 15, 0.85, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.25, 1.0), P(2, 0.5, -1.0), P(13, 0.4, 1.0), P(14, 0.2, -1.0), P(16, 0.6, 1.0), P(19, 0.3, -1.0), P(20, 0.6, 1.0) };
-            AddCrosser("car/delivery", V3(2.2, 2.6, 5.4), V(119.5, -62), V(110.5, -62), 90.0, 4.0, 2.0, "kart_beepback", 2.5);
-        }
     }
 
     /// <summary>GHOUL MANOR, the 2026-12-21 rework (no longer haunted.gd's loop round the mansion: the road goes through it).
@@ -377,30 +319,6 @@ namespace SmuckoDome.Core.Kart
                 if (h.Spots == null)
                     o.Add((h.A, h.B));
             return o;
-        }
-    }
-
-    /// <summary>space.gd: STAR STATION.</summary>
-    public sealed class SpaceTrack : KitTrack
-    {
-        protected override void Define()
-        {
-            Id = "space";
-            Title = "STAR STATION";
-            Blurb = "Star Station: walled corridors on an orbital deck. Brake for the corners.";
-            W = 10.0;
-            Night = true;
-            Wp = new List<Vector2> { V(0, 0), V(0, -50), V(0, -90), V(14, -104), V(40, -104), V(54, -90),
-                V(54, -60), V(68, -46), V(96, -46), V(110, -60), V(110, -96), V(124, -110),
-                V(150, -110), V(164, -96), V(164, -10), V(150, 6), V(110, 6), V(96, 20),
-                V(96, 44), V(82, 58), V(14, 58), V(0, 44) };
-            Cps = new List<int> { 0, 3, 6, 9, 12, 14, 16, 19 };
-            Pads = new List<KartPad> { PadAt(1, 0.45), PadAt(13, 0.5), PadAt(19, 0.45) };
-            BoxRows = new List<BoxRow> { R(2, 3, 0.4), R(5, 6, 0.5), R(10, 11, 0.4), R(15, 16, 0.5) };
-            RowCands = new List<RowCand> { C(2, 3, 0.4, 0), C(6, 7, 0.4, 0), C(10, 11, 0.4, 0), C(15, 16, 0.5, 0), C(5, 6, 0.5, 0), C(9, 10, 0.5, 0),
-                C(13, 14, 0.75, 0), C(19, 20, 0.2, 0), C(17, 18, 0.5, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(5, 0.2, -1.0), P(9, 0.5, 1.0), P(13, 0.3, -1.0), P(15, 0.15, 1.0), P(19, 0.7, -1.0) };
-            Offroad = 0.75;
         }
     }
 }
