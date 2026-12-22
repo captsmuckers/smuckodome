@@ -15,7 +15,7 @@ namespace SmuckoDome.Core.Kart
     public partial class KartRace
     {
         public const double MissileV = 23.0, MissileTurn = 110.0, MissileHome = 12.0, MissileCommit = 5.5, MissileLast = 65.0, MissileArm = 1.5, MissileLife = 8.0, MissileY = 1.25;
-        public const double ShipFlyIn = 3.0, ShipGap = 1.6, ShipWarn = 1.2, ShipR = 2.2, ShipWaits = 6.0, ShipCooldown = 25.0, ShipFrom = 20.0, ShipLastM = 60.0, ShipUp = 10.0;
+        public const double ShipFlyIn = 3.0, ShipGap = 1.6, ShipWarn = 1.2, ShipR = 2.2, ShipWaits = 12.0, ShipCooldown = 25.0, ShipFrom = 20.0, ShipLastM = 60.0, ShipUp = 10.0;
         public const int ShipBombs = 3, SmokeMax = 6;
         public const double SafeWarn = 1.3, SafeR = 1.8, SafeLife = 8.0, SafeReach = 60.0, SafeOpenR = 5.0;
         public const double StickyFuse = 6.0, StickyReach = 25.0, StickyLock = 0.7;
@@ -198,7 +198,7 @@ namespace SmuckoDome.Core.Kart
             int dir = back ? -1 : 1;
             ShootThings(r, p => InCone(r, p, dir, RevolverRange, 3.0));
             var o = InSights(r, dir, RevolverRange, RevolverCone);
-            if (o == null || Safe(o) || o.JetT > 0.0 || ShieldPop(o))
+            if (o == null || Safe(o) || o.Tough || ShieldPop(o))
                 return;
             r.Hits++;
             var s = o.Slots[0];
@@ -269,7 +269,7 @@ namespace SmuckoDome.Core.Kart
         void MissileTick(KartThing t, double dt)
         {
             var o = t.Lost ? null : RacerOf(t.Target);
-            if (!t.Lost && (o == null || o.Kart == null || o.Fin || o.JetT > 0.0 && t.Age > 4.0))
+            if (!t.Lost && (o == null || o.Kart == null || o.Fin || o.Tough && t.Age > 4.0))
                 Lose(t);
             foreach (var s in Things)
                 if (!t.Lost && s.Kind == "smoke" && s.Age > 0.3 && Flat(s.Pos - t.Pos).LengthGd() < s.R + 0.5 && Math.Abs(s.Pos.Y - t.Pos.Y) < 4f)

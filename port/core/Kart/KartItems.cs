@@ -307,7 +307,7 @@ namespace SmuckoDome.Core.Kart
         /// it. `by` (the one who did it) gets the hit.</summary>
         public bool Spin(KartRacer o, double t, KartRacer? by, string how)
         {
-            if (Safe(o))
+            if (Safe(o) || o.TankT > 0.0)
                 return false;
             if (ShieldPop(o))
                 return false;
@@ -332,10 +332,10 @@ namespace SmuckoDome.Core.Kart
             return true;
         }
 
-        /// <summary>An item's hit: as <see cref="Spin"/>, but nothing stops a kart strapped to a rocket.</summary>
+        /// <summary>An item's hit: as <see cref="Spin"/>, but nothing stops a kart strapped to a rocket, or a tank.</summary>
         public bool Hit(KartRacer o, double t, KartRacer? by, string how)
         {
-            if (o.JetT > 0.0 || !Spin(o, t, by, how))
+            if (o.Tough || !Spin(o, t, by, how))
                 return false;
             Count("hit_" + how);
             return true;
@@ -361,7 +361,7 @@ namespace SmuckoDome.Core.Kart
         /// <summary>Top speed x k for t s; of several, the strongest wins. A shield takes it.</summary>
         public bool Slow(KartRacer o, double t, double k)
         {
-            if (Safe(o) || o.JetT > 0.0 || ShieldPop(o))
+            if (Safe(o) || o.Tough || ShieldPop(o))
                 return false;
             o.SlowK = o.SlowT > 0.0 ? Math.Min(o.SlowK, k) : k;
             o.SlowT = Math.Max(o.SlowT, t);
@@ -384,7 +384,14 @@ namespace SmuckoDome.Core.Kart
             double v = r.SlowT > 0.0 ? r.SlowK : r.KickT > 0.0 ? KickTop : 1.0;
             if (r.Firing)
                 v *= Items[r.Slots[0].Id].Drag;
+            if (r.ClungT > 0.0)
+                v *= ClingK;
             double grip = r.ShredT > 0.0 ? ShredGrip : 1.0, steer = 1.0;
+            if (r.TankT > 0.0)
+            {
+                v = TankTop;
+                steer = TankSteer;
+            }
             if (r.SlickT > 0.0)
             {
                 grip = 0.08;
@@ -398,6 +405,7 @@ namespace SmuckoDome.Core.Kart
         {
             HooksTick(dt);
             _sinceShip += dt;
+            RiotTick(dt);
             foreach (var r in Racers.ToArray())
                 SlotTick(r, dt, g);
             foreach (var r in Racers)
