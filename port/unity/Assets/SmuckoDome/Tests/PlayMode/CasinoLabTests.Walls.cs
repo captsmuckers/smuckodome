@@ -27,6 +27,14 @@ namespace SmuckoDome.Tests.PlayMode
             h.Check("the floor", AudioSystem.Through(slot) < 0.11f, AudioSystem.Through(slot));
             h.Check("the bar", AudioSystem.Through(bar) > 0.99f && AudioSystem.Through(pool) > 0.99f, AudioSystem.Through(bar));
             h.Check("dull", AudioSystem.Dull(AudioSystem.Through(slot)) < 800f && AudioSystem.Dull(1f) > 20000f);
+            // LILITH'S remarks reach either table, bar talk fades as it did
+            var mouth = L.At(new Vec3(CasinoRoom.LilithX, 1.6f, 2f));
+            foreach (var at in new[] { new Vec3(16.6f, 1.6f, 8.6f), new Vec3(20.2f, 1.6f, 8.6f), new Vec3(16.6f, 1.6f, 4.5f), new Vec3(22.6f, 1.6f, 5.4f) })
+            {
+                float c = LilithVoiceMix.Carry(Vec3.Distance(L.At(at), mouth));
+                h.Check("a remark at " + at, c >= 0.6f && c <= 1f, c);
+            }
+            h.Check("nearer is louder", LilithVoiceMix.Carry(4f) > LilithVoiceMix.Carry(8f));
             // real voices, played the way the games play them (Sfx and At both end there): the derby's three, then the floor's and the pit's loudest
             bool silent = AudioSystem.Silent;
             var own = new GameObject("walls_audio");
