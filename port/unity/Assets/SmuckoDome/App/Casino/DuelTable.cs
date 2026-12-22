@@ -107,12 +107,12 @@ namespace SmuckoDome.App.Lobby
                 void Cap(string bid, float u, float w, string glyph, string label, Rgba col) =>
                     Btn.Add(this, p + "." + bid, t, WorldButtonPose.Face(at + right * u - up * 0.058f + n * 0.004f, n, up), new ButtonOptions
                     {
-                        Glyph = glyph, Label = label, Color = col, Size = new Vec3(w, 0.016f, 0.05f), GlyphH = glyph.Length > 1 ? 0.02 : 0.032, Ink = new Rgba(0.1f, 0.06f, 0.03f),
+                        Glyph = glyph, Label = label, Color = col, Size = new Vec3(w, 0.016f, 0.05f), GlyphH = glyph.Length > 1 ? 0.02 : 0.032, Ink = glyph.Length > 1 ? new Rgba(0.9f, 0.82f, 0.66f) : new Rgba(0.07f, 0.04f, 0.02f),
                     });
-                var brass = new Rgba(0.68f, 0.5f, 0.24f);
+                var brass = new Rgba(0.42f, 0.31f, 0.15f);
                 Cap("dn", -0.14f, 0.052f, "-", "LOWER STAKE", brass);
                 Cap("up", -0.075f, 0.052f, "+", "HIGHER STAKE", brass);
-                Cap("go", 0.062f, 0.17f, alone, alone, new Rgba(0.62f, 0.16f, 0.13f));
+                Cap("go", 0.062f, 0.17f, alone, alone, new Rgba(0.30f, 0.055f, 0.05f));
                 if (!Bld.Draws)
                     continue;
                 var rot = Quaternion.LookRotation(-n.ToUnity(), up.ToUnity());
@@ -140,6 +140,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         public override string? PlayLabel(string place) => "";   // (no words: the glow is the cue)
+        public override bool Wordless => true;
         public override bool QuietEnter(string place) => true;
         public override bool ZoneUseful(string place) => Mine < 0 && V.Stage != DuelStage.Play && V.Stage != DuelStage.Over || Mine >= 0 && Btn.At == null;
 
@@ -465,7 +466,12 @@ namespace SmuckoDome.App.Lobby
             _fold = Mathf.MoveTowards(_fold, want, dt * 2.2f);
             float k = _fold * _fold * (3f - 2f * _fold);
             for (int i = 0; i < 2; i++)
+            {
                 Slates[i].localPosition = (FoldTo(i) * k).ToUnity();
+                bool away = _fold >= 1f && FoldTo(i) != default;
+                if (Slates[i].gameObject.activeSelf == away)
+                    Slates[i].gameObject.SetActive(!away);
+            }
         }
 
         /// <summary>What the slates say, and whether their caps can be picked (only between games).</summary>

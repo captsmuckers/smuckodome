@@ -283,7 +283,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>A flat ring round the middle, facing up.</summary>
-        static Mesh RingMesh(float r0, float r1)
+        internal static Mesh RingMesh(float r0, float r1)
         {
             const int N = 40;
             var v = new List<Vector3>();

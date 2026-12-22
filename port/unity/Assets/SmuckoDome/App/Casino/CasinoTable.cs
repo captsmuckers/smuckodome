@@ -107,6 +107,9 @@ namespace SmuckoDome.App.Lobby
         /// ("{grab} Sit"; "" = no prompt, the click still works; null = "{grab} Play  NAME").</summary>
         public virtual string? PlayLabel(string place) => null;
 
+        /// <summary>Nothing under the crosshair over this table's buttons: what they do is on them.</summary>
+        public virtual bool Wordless => false;
+
         /// <summary>This table's lines on the Tab card where Unity's differ from Godot's (Core Help, checked against Godot's text).</summary>
         public virtual System.Collections.Generic.List<string>? HowTo => null;
 

@@ -192,6 +192,7 @@ namespace SmuckoDome.Tests.PlayMode
             h.Look(h.C.Btn.PosOf(key));
             yield return Secs(0.05);
             h.Check("cap " + bid, h.C.Btn.Hover == key, h.C.Btn.Hover);
+            h.Check("no words over " + bid, h.C.Btn.HoverCard(false) == null);
             yield return Click(h);
         }
 
@@ -294,6 +295,91 @@ namespace SmuckoDome.Tests.PlayMode
             yield return Press(h, Key.Space);
             yield return Secs(0.4);
             h.Check("gone", p.Mine < 0 && !h.Me.Freeze && !h.C.Fair.IsGuarded(1) && h.C.WalletOf(1)!.Chips == 100);
+        }
+
+        [UnityTest]
+        public IEnumerator DartsAlone() => Played("darts_alone", 180, DartsAloneScript);
+
+        static IEnumerator DartsAloneScript(Hand h)
+        {
+            var d = h.C.Darts;
+            d.LabSeed(3);
+            float z = CasinoRoom.DartsAt.Z;
+            foreach (var from in new[] { new Vec3(23.9f, 1, z - 0.2f), new Vec3(23.4f, 1, z + 0.9f), new Vec3(22.6f, 1, z), new Vec3(22.9f, 1, z - 0.4f) })
+            {
+                h.Y.Respawn(h.Me, L.At(from));
+                yield return Secs(0.7);
+                h.Look(L.At(new Vec3(CasinoRoom.LoungeX1 - 0.15f, 1.7f, z + 0.1f)));
+                yield return Secs(0.05);
+                h.Check("aim " + from, h.C.Btn.Hover == "@darts|a1" || h.C.Btn.Hover == "@darts|b1", h.C.Btn.Hover);
+                yield return Click(h);
+                yield return Secs(0.4);
+                h.Check("place " + from, d.Mine >= 0 && h.C.CamBy == "darts", d.Mine + " " + h.C.CamBy);
+                yield return Press(h, Key.Space);
+                yield return Secs(0.3);
+                h.Check("leave " + from, d.Mine < 0 && h.C.CamBy == "" && !h.Me.Freeze, d.Mine + " " + h.C.CamBy);
+            }
+            yield return ClickOn(h, new Vec3(23.6f, 1, z - 0.3f), new Vec3(CasinoRoom.LoungeX1 - 0.15f, 1.7f, z - 0.1f), "@darts|a1");
+            yield return Secs(1.2);
+            yield return PressCap(h, "darts", "a1.go");
+            yield return Until(h, () => d.MyThrow, 4, "at the line, a dart up");
+            h.Check("301", d.C.Left[0] == 301);
+            // a dart let go at once: it's a throw, and a poor one
+            // then three good ones at the 20, the breath held
+            double off = 0;
+            for (int k = 0; k < 6; k++)
+            {
+                yield return Until(h, () => d.MyThrow, 9, "dart " + k);
+                yield return Secs(0.1);
+                var want = DartBoard.Bed(20, 1);
+                yield return Slide(h, (float)((want.X - d.AimAt.X) / 0.00045), (float)((want.Y - d.AimAt.Y) / 0.00045), 0.3);
+                h.Check("aimed", Math.Abs(d.AimAt.Y - want.Y) < 0.004, d.AimAt);
+                h.R = true;
+                yield return Secs(0.25);
+                h.L = true;
+                yield return Secs(0.7);
+                h.Check("drawn", d.Drawn > 0.95, d.Drawn);
+                h.L = false;
+                yield return Secs(0.1);
+                h.R = false;
+                int n = k + 1;
+                yield return Until(h, () => d.ThrownN == n && d.LandedN == n, 2, "landed " + n);
+                off += Math.Sqrt(Math.Pow(d.LastDart.X - want.X, 2) + Math.Pow(d.LastDart.Y - want.Y, 2)) / 6;
+                yield return Secs(0.1);
+                h.Check("chalked " + n, d.C.Left[0] == d.Gm.Left[0] && d.C.Thrown[0] == n, d.C.Left[0] + " " + d.Gm.Left[0]);
+            }
+            h.Lab.M["off_mm"] = off * 1000;
+            h.Check("a steady hand", off < 0.03, off);
+            h.Check("scored", d.C.Left[0] < 301 - 60, d.C.Left[0]);
+            // drunk: the same hand goes all over (the bar's own number)
+            h.C.Bar.Buzz[1] = 85;
+            yield return Until(h, () => d.MyThrow && d.Buzz > 60, 9, "drunk at the line");
+            double most = 0;
+            for (int i = 0; i < 300; i++)
+            {
+                var (sx, sy) = DartHand.Sway(12345, i * 0.02, d.Buzz);
+                most = Math.Max(most, Math.Sqrt(sx * sx + sy * sy));
+            }
+            h.Check("sways", most > 0.05, most);
+            h.C.Bar.Buzz[1] = 0;
+            // the leg played out from 20
+            d.Gm.Left[0] = d.Gm.TurnFrom = 20;
+            for (int k = 0; k < 40 && d.V.Stage == DuelStage.Practice; k++)
+            {
+                yield return Until(h, () => d.MyThrow || d.V.Stage != DuelStage.Practice, 9, "another");
+                if (!d.MyThrow)
+                    break;
+                yield return Secs(0.8);
+                int left = d.Gm.Left[0];
+                var (bx, by) = DartBoard.Bed(left <= 20 ? left : 20, 1);
+                d.LabThrow(bx, by);
+                yield return Secs(0.4);
+            }
+            yield return Until(h, () => d.V.Stage == DuelStage.Setup, 6, "out");
+            h.Check("best kept", d.BestOf(1) > 6 && d.BestOf(1) == d.Gm.Thrown[0], d.BestOf(1));
+            yield return Press(h, Key.Space);
+            yield return Secs(0.4);
+            h.Check("gone", d.Mine < 0 && !h.Me.Freeze);
         }
     }
 }

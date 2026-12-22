@@ -268,5 +268,75 @@ namespace SmuckoDome.Tests.PlayMode
             t.C.Teardown();
             Assert.AreEqual((a + 50, b + 50), (wa.Chips, wb.Chips));
         }
+
+        /// <summary>Darts for two over the network, one behind 120 ms: the slates, every dart on every screen where the server put it, the scores,
+        /// somebody coming down in the middle, the pot.</summary>
+        [UnityTest]
+        public IEnumerator DartsForChips()
+        {
+            using var t = new Lounge();
+            yield return t.Open("Ann", "FarBob", "Cat");
+            float z = CasinoRoom.DartsAt.Z;
+            yield return t.Down("Ann", new Vec3(23.8f, 1f, z - 0.5f));
+            yield return t.Down("FarBob", new Vec3(23.8f, 1f, z + 0.5f));
+            yield return t.Click("Ann", L.At(new Vec3(CasinoRoom.LoungeX1 - 0.15f, 1.75f, z - 0.15f)), "@darts|a1");
+            yield return t.Click("FarBob", L.At(new Vec3(CasinoRoom.LoungeX1 - 0.15f, 1.75f, z + 0.2f)), "@darts|b1");
+            yield return t.Srv.UntilTicks(() => t.Of("Ann").Darts.Mine == 0 && t.Of("FarBob").Darts.Mine == 1, 4, "both have a place");
+            yield return t.Srv.WaitTicks(1.0);
+            yield return t.Cap("Ann", "darts", "a1.up");
+            yield return t.Cap("Ann", "darts", "a1.up");
+            yield return t.Cap("FarBob", "darts", "b1.go");
+            yield return t.Cap("Ann", "darts", "a1.go");
+            yield return t.Srv.UntilTicks(() => t.Of("Ann").Darts.V.Stage == DuelStage.Play && t.Of("FarBob").Darts.V.Stage == DuelStage.Play, 4, "on");
+            long a = t.Chips("Ann"), b = t.Chips("FarBob");
+            Assert.AreEqual(20, t.C.HeldAll());
+            var g = t.C.Darts;
+            g.LabSeed(8);
+            for (int k = 0; k < 8; k++)
+            {
+                yield return t.Srv.UntilTicks(() => !g.Gm.Over || g.D.Stage != DuelStage.Play, 6, "the darts pulled");
+                string n = g.Gm.Turn == 0 ? "Ann" : "FarBob";
+                yield return t.Srv.UntilTicks(() => t.Of(n).Darts.MyThrow, 12, n + "'s dart " + k);
+                yield return t.Srv.WaitTicks(0.9);
+                Assert.IsFalse(t.Of(n == "Ann" ? "FarBob" : "Ann").Darts.MyThrow, "one at a time");
+                int was = g.ThrownN;
+                var (x, y) = DartBoard.Bed(20, 1);
+                t.Of(n).Darts.LabThrow(x, y);
+                yield return t.Srv.UntilTicks(() => g.ThrownN == was + 1, 3, "thrown");
+                Assert.Less(Math.Abs(g.LastDart.X - x) + Math.Abs(g.LastDart.Y - y), 0.16, "about where it was aimed");
+                yield return t.Srv.UntilTicks(() => t.Of("Ann").Darts.C.Left[g.Gm.Turn] == g.Gm.Left[g.Gm.Turn] && t.Of("FarBob").Darts.C.Left[g.Gm.Turn] == g.Gm.Left[g.Gm.Turn], 3, "the same score on both");
+                if (k == 4)
+                {
+                    yield return t.Down("Cat", new Vec3(22.4f, 1f, z + 1.6f));
+                    Assert.AreEqual(g.Gm.Left[0], t.Of("Cat").Darts.C.Left[0]);
+                    Assert.AreEqual(g.Gm.Left[1], t.Of("Cat").Darts.C.Left[1]);
+                    int refused = g.Refused2;
+                    t.Peers["Cat"].Net.ToServer(new DuelReq { Tid = "darts", Op = "s_throw", Args = new List<object?> { (long)g.No, 0.0, 0.0, 0.0, 0.7, -1.0, -1.0 } }, Delivery.Reliable);
+                    yield return t.Srv.WaitTicks(0.4);
+                    Assert.AreEqual(refused + 1, g.Refused2, "not her game");
+                }
+            }
+            // down to what the next one can take out
+            int w = g.Gm.Turn;
+            string wn = w == 0 ? "Ann" : "FarBob";
+            for (int k = 0; k < 60 && g.D.Stage == DuelStage.Play; k++)
+            {
+                yield return t.Srv.UntilTicks(() => !g.Gm.Over || g.D.Stage != DuelStage.Play, 6, "the darts pulled");
+                string n = g.Gm.Turn == 0 ? "Ann" : "FarBob";
+                yield return t.Srv.UntilTicks(() => t.Of(n).Darts.MyThrow || g.D.Stage != DuelStage.Play, 12, "next");
+                if (g.D.Stage != DuelStage.Play)
+                    break;
+                if (n == wn && g.Gm.Dart == 0)
+                    g.Gm.Left[w] = g.Gm.TurnFrom = 20;
+                yield return t.Srv.WaitTicks(0.6);
+                var (x, y) = n == wn ? DartBoard.Bed(Math.Min(20, g.Gm.Left[w]), 1) : (0.0, 0.3);
+                t.Of(n).Darts.LabThrow(x, y);
+                yield return t.Srv.WaitTicks(0.4);
+            }
+            yield return t.Srv.UntilTicks(() => g.D.Stage != DuelStage.Play, 5, "decided");
+            Assert.AreEqual(w, g.D.Winner);
+            Assert.AreEqual(w == 0 ? (a + 20, b) : (a, b + 20), (t.Chips("Ann"), t.Chips("FarBob")));
+            Assert.AreEqual(0, t.C.HeldAll());
+        }
     }
 }

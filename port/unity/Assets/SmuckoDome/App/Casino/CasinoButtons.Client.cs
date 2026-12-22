@@ -526,6 +526,8 @@ namespace SmuckoDome.App.Lobby
             }
             if (!All.TryGetValue(Hover, out var e))
                 return null;
+            if (Handlers.TryGetValue(e.Tid, out var hw) && hw is CasinoTable tw && tw.Wordless)
+                return null;
             bool lit = Lit.Get(Hover, true);
             string dyn = Handlers.TryGetValue(e.Tid, out var hh) && hh is CasinoTable th ? th.ButtonLabel(e.Bid) : "";   // (the Rec Room's live odds: HIGHER x1.34 · 71%; the cage's BUY / WEAR / OFF)
             return (dyn != "" ? dyn.ToUpperInvariant() : e.Label, lit ? "[" + PromptText.CapOf("grab", pad) + "] press" : "not now");
