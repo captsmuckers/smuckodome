@@ -83,7 +83,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     if (InHall(p, 0.0) || ShortcutDist(p) < 9.0)
                     {   // (the hall's floor: level with the road beside it, right into the corners)
                         if (InHall(p, 0.0) && ShortcutDist(p) > 9.0)
-                            _h[iz * Ln.NX + ix] = (float)GdMath.Lerp(y, Ln.RoadY(p), Soft(12.0, 14.0, d));
+                            _h[iz * Ln.NX + ix] = (float)GdMath.Lerp(y, p.X < 48 ? 0.0 : Ln.RoadY(p), Soft(12.0, 14.0, d));
                         continue;
                     }
                     _h[iz * Ln.NX + ix] = (float)GdMath.Lerp(y, Wild(p), Soft(12.0, 16.0, d));   // (a cell's corner away from any runoff)
@@ -254,20 +254,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         // ------------------------------------------------------------------ the sky
 
-        Transform? _sky;
+        Material? _sky, _skyWas;
 
-        /// <summary>A cold bright morning: pale at the edges, blue overhead, torn cloud and the brown smear of the works' own smoke. Drawn first, close
-        /// round the camera.</summary>
+        /// <summary>A cold bright morning: pale at the edges, blue overhead, torn cloud and the brown smear of the works' own smoke (PictureSky.shader).</summary>
         void Sky()
         {
-            const int W0 = 512, H0 = 256;
+            const int W0 = 1024, H0 = 512;
             var px = new Color[W0 * H0];
             for (int y = 0; y < H0; y++)
                 for (int x = 0; x < W0; x++)
                 {
                     float up = y / (float)(H0 - 1) * 2f - 1f, u = x / (float)W0;
-                    var c = Color.Lerp(new Color(0.83f, 0.87f, 0.89f), new Color(0.42f, 0.6f, 0.84f), Mathf.Pow(Mathf.Clamp01(up / 0.5f), 0.7f));
-                    c = Color.Lerp(c, new Color(0.24f, 0.42f, 0.72f), Mathf.Clamp01((up - 0.4f) / 0.6f));
+                    var c = Color.Lerp(new Color(0.75f, 0.8f, 0.82f), new Color(0.32f, 0.54f, 0.82f), Mathf.Pow(Mathf.Clamp01(up / 0.5f), 0.7f));
+                    c = Color.Lerp(c, new Color(0.14f, 0.32f, 0.64f), Mathf.Clamp01((up - 0.4f) / 0.6f));
                     float a = u * Mathf.PI * 2f, r = 1f / (Mathf.Max(0.05f, up) + 0.12f);
                     var q = V(Math.Cos(a) * r * 2.2, Math.Sin(a) * r * 2.2);
                     float cl = 0.55f * Noise(q, 1.3f, 9130) + 0.3f * Noise(q, 0.55f, 9131) + 0.15f * Noise(q, 0.24f, 9132);
@@ -277,34 +276,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     c = Color.Lerp(c, new Color(0.62f, 0.55f, 0.48f), 0.5f * smog);
                     px[y * W0 + x] = c;
                 }
-            var m = new Material(Mats.Unlit(Color.white)) { name = "works_sky", renderQueue = 1000 };
+            var src = Resources.Load<Material>(Mats.Dir + "PictureSky");
+            if (src == null)
+                return;   // (the look's own gradient, then)
             var tex = Pic("works_sky", W0, H0, px, false);
             tex.wrapModeV = TextureWrapMode.Clamp;
-            m.SetTexture("_BaseMap", tex);
-            m.SetFloat("_ZWrite", 0f);
-            m.SetFloat("_Cull", 0f);
-            var v = new List<Vector3>();
-            var uv = new List<Vector2>();
-            var t = new List<int>();
-            const int Nu = 36, Nv = 24;
-            for (int j = 0; j <= Nv; j++)
-                for (int i = 0; i <= Nu; i++)
-                {
-                    float a = Mathf.PI * j / Nv, b = Mathf.PI * 2f * i / Nu;
-                    var p = new Vector3(Mathf.Sin(a) * Mathf.Cos(b), Mathf.Cos(a), Mathf.Sin(a) * Mathf.Sin(b));
-                    v.Add(p * 60f);
-                    uv.Add(new Vector2((float)i / Nu, 0.5f + 0.5f * p.y));
-                    if (i == Nu || j == Nv)
-                        continue;
-                    int q = j * (Nu + 1) + i;
-                    t.AddRange(new[] { q, q + 1, q + Nu + 2, q, q + Nu + 2, q + Nu + 1 });
-                }
-            var mesh = new Mesh { name = "works sky" };
-            mesh.SetVertices(v);
-            mesh.SetUVs(0, uv);
-            mesh.SetTriangles(t, 0);
-            mesh.RecalculateNormals();
-            _sky = RockMesh.Put(Root, "sky", mesh, m, false)?.transform;
+            _sky = new Material(src) { name = "works_sky" };
+            _sky.SetTexture("_BaseMap", tex);
         }
 
         // ------------------------------------------------------------------ the road

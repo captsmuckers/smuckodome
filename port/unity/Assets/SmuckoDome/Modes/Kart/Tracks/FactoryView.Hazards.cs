@@ -207,7 +207,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             float g = 0.17f + 0.04f * RockMesh.Hash(x / 2, y / 2, 141);
             if (y % 32 < 3 || u > 0.94f) g = 0.05f;
             else if (y % 32 < 6) g += 0.08f;
-            return arrow ? new Color(0.8f, 0.8f, 0.76f) : new Color(g, g, g * 1.08f);
+            return arrow ? new Color(0.2f, 0.2f, 0.19f) : new Color(g, g, g * 1.08f);
         });
 
         void Belts()
@@ -271,7 +271,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float moved = (float)WorksMotion.Belt(k.B, t) / 4.6f;
                 // where it'll run next while it stands (the warning): blinking amber, already turned that way
                 int next = runs != 0 ? runs : k.B.Runs(t + k.B.Stop);
-                var c = runs > 0 ? new Color(0.15f, 2.3f, 0.6f) : runs < 0 ? new Color(2.8f, 0.22f, 0.1f) : new Color(2.4f, 1.2f, 0.05f) * (Mathf.Repeat((float)t * 4f, 1f) < 0.5f ? 1f : 0.12f);
+                var c = runs > 0 ? new Color(0.08f, 1.5f, 0.36f) : runs < 0 ? new Color(2.0f, 0.14f, 0.06f) : new Color(1.8f, 0.9f, 0.04f) * (Mathf.Repeat((float)t * 4f, 1f) < 0.5f ? 1f : 0.12f);
                 _mpb!.Clear();
                 _mpb.SetColor(EmitId, c);
                 _mpb.SetVector(StId, next > 0 ? new Vector4(1f, 1f, 0f, Mathf.Repeat(-moved, 1f)) : new Vector4(1f, -1f, 0f, Mathf.Repeat(moved, 1f)));
@@ -484,12 +484,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _apron = m.ToMesh("apron");
             _apron.MarkDynamic();
             _apronAt = _apron.vertices;
+            _apronNow = new Vector3[_apronAt.Length];
             o.Mark = Piece(Root, "warning", _apron, _warnM);
             o.Smoke = new Puffs(Root, _dustM, 10);
         }
 
         Mesh _apron = null!;
-        Vector3[] _apronAt = Array.Empty<Vector3>();
+        Vector3[] _apronAt = Array.Empty<Vector3>(), _apronNow = Array.Empty<Vector3>();
 
         void Scald(Act o)
         {
@@ -881,7 +882,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             o.Bits[0].localRotation = Quaternion.Euler(0, 0, -now * 420f);
             // the apron ahead of it lies on the ledge, however that climbs
             float r = Vec2.Distance(h.A, h.Hub);
-            var v = (Vector3[])_apronAt.Clone();
+            var v = _apronNow;
+            Array.Copy(_apronAt, v, v.Length);
             for (int i = 0; i < v.Length; i++)
             {
                 float ahead = Mathf.Atan2(v[i].x, v[i].z) * Mathf.Rad2Deg;

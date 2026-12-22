@@ -116,6 +116,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         // ------------------------------------------------------------------ the furnace
 
+        /// <summary>Is z behind a press's leg?</summary>
+        bool ByPress(double z, double room) => T.Hazards.Exists(h => h.Id == "press" && Math.Abs(z - h.A.Y) < room);
+
         void Furnace()
         {
             double xm = (FurX0 + FurX1) * 0.5;
@@ -136,7 +139,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var o = Vector3.right * (float)s;
                 for (double z = -37.6; z < -16; z += 3.6)
                 {
-                    if (s < 0 && Math.Abs(z + 35.9) < 1.9 || s < 0 && Math.Abs(z + 18) < 1.9)
+                    if (s < 0 && ByPress(z, 3.1))
                         continue;
                     // a fire door, its grate, its frame
                     _fab.Box(_steel, Q(x, 3.1, z), new Vector3(0.35f, 2.9f, 2.7f));

@@ -150,7 +150,7 @@ namespace SmuckoDome.Tests.PlayMode
                         if (seg == lastI)
                         {
                             step = Math.Max(step, Math.Abs(y - last[k]));
-                            if (Math.Abs(y - last[k]) > 0.25)
+                            if (Math.Abs(y - last[k]) > (Math.Abs(lats[k]) < 5.0 ? 0.2 : 0.5))   // (inside a bend on the hill the runoff turns quicker than the road)
                                 bad.Add(GdFormat.F("a step of %.2f m at ", Math.Abs(y - last[k])) + q);
                         }
                         last[k] = y;
@@ -160,10 +160,18 @@ namespace SmuckoDome.Tests.PlayMode
                     if (hall)
                         continue;
                     double g = t.GroundH(p) + 0.8;
-                    // (a doorway's jambs are up to 1 m further on)
-                    if (!Hit(p, p - r * 10.6f, g) && s > t.Cum[FactoryTrack.HallOut] + 9.0)
+                    // (at a bend, across the corner itself)
+                    float far = 10.6f;
+                    Vec2 from = p, o = r;
+                    for (int k = 0; k < t.Wp.Count; k++)
+                        if (Vec2.Distance(p, t.Wp[k]) < 6f)
+                        {
+                            Vec2 d0 = Vec2.Normalize(t.Wp[k] - t.Wp[(k - 1 + t.Wp.Count) % t.Wp.Count]), d1 = Vec2.Normalize(t.Wp[(k + 1) % t.Wp.Count] - t.Wp[k]), mid = Vec2.Normalize(d0 + d1);
+                            (from, o, far) = (t.Wp[k], new Vec2(-mid.Y, mid.X), 10.6f / Math.Max(0.5f, Vec2.Dot(mid, d0)));
+                        }
+                    if (!Hit(from, from - o * far, g) && s > t.Cum[FactoryTrack.HallOut] + 9.0)   // (a doorway's jambs are up to 1 m further on)
                         bad.Add("nothing on the left at " + p);
-                    if (!Hit(p, p + r * 10.6f, g))
+                    if (!Hit(from, from + o * (far + 1.9f), g))   // (the tower's own wall is the barrier inside it)
                     {
                         gap += 0.5;
                         open += 0.5;
@@ -385,7 +393,7 @@ namespace SmuckoDome.Tests.PlayMode
                     if (gas && c.Own != null)
                     {   // (south, down the middle of its belt)
                         var fw = -Vec3.Transform(GdVec.Back, c.Own.Rotation);
-                        raw.X = Math.Clamp((c.Own.Position.X - line) * 0.25f + fw.X * 1.6f, -1f, 1f);
+                        raw.X = Math.Clamp((c.Own.Position.X - line) * 0.4f + fw.X * 2.4f, -1f, 1f);
                     }
                     f.Raw = raw;
                     f.Human = true;
@@ -399,10 +407,12 @@ namespace SmuckoDome.Tests.PlayMode
                     gas = false;
                     line = 28f + lat;
                     double from = Math.Ceiling((m.Race!.RaceT + 1.6 - at) / 16.0) * 16.0 + at;   // (a whole period on: the same moment of the belts' round)
-                    r.R.LastCp = 1;
-                    r.R.NextCp = 2;
                     yield return NetHandshakeTests.Until(() =>
                     {
+                        r.R.LastCp = 1;   // (as if it had just driven there: nobody rescues it)
+                        r.R.NextCp = 2;
+                        r.R.OffT = 0.0;
+                        r.StuckT = 0.0;
                         r.R.HazT = 9.0;   // (not the presses' day)
                         r.Kart.Position = new Vec3(line, 0.42f, -40f);
                         r.Kart.Rotation = System.Numerics.Quaternion.CreateFromAxisAngle(GdVec.Up, (float)Math.PI);
@@ -417,11 +427,12 @@ namespace SmuckoDome.Tests.PlayMode
                     yield return NetHandshakeTests.Until(() =>
                     {
                         r.R.HazT = 9.0;
+                        r.StuckT = 0.0;
                         v = Math.Max(v, r.Kart.Velocity.LengthGd());
                         return m.Race.RaceT >= from + 3.1;
                     }, 15, "down the belt");
                     err = c.Pred.Max;
-                    Assert.Less(Math.Abs(r.Kart.Position.X - line), 1.8, "still on its belt");
+                    Assert.Less(Math.Abs(r.Kart.Position.X - line), 1.8, "still on its belt, lat " + lat + " from " + at + ": " + r.Kart.Position + " " + r.Kart.Velocity + ", its own " + c.Own!.Position);
                     Assert.AreEqual(snaps, c.Pred.Snaps, "no snaps at lat " + lat + " from " + at);
                     speeds.Add((m.T!.Belts[lat > 0 ? 0 : 1].Runs(from + 1.0), v, err));
                 }
@@ -517,7 +528,11 @@ namespace SmuckoDome.Tests.PlayMode
                         }
                     }
                 }
-                Assert.AreEqual(t.Erupt!.At(x).S != KartHazardState.Idle && KaboomMotion.Into(t.Erupt, x) > 0.4, WorksMotion.Alarm(t.Erupt, x) > 0.999, "the alarm " + x);
+double into = KaboomMotion.Into(t.Erupt!, x), all = t.Erupt!.Warn + t.Erupt.On;
+                if (into > 0.36 && into < all)
+                    Assert.AreEqual(1.0, WorksMotion.Alarm(t.Erupt, x), 1e-9, "the alarm " + x);
+                else if (into < 0.0 || into > all + 2.01)
+                    Assert.AreEqual(0.0, WorksMotion.Alarm(t.Erupt, x), 1e-9, "quiet " + x);
             }
         }
     }

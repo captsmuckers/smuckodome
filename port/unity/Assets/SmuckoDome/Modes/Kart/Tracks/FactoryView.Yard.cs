@@ -114,8 +114,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var p = Vec2.Lerp(T.AtLap(s), Tower, 0.25f);
                 Lit(p.X, Ln.ProfAt(s) + 9.5, p.Y, Noon, 34, 200);
             }
-            Lit(Tower.X, 6, Tower.Y, Noon, 40, 260);
-            Lit(Tower.X, 34, Tower.Y, Noon, 60, 600);
+            Lit(Tower.X - 7, 6, Tower.Y + 4, Noon, 40, 260);
+            Lit(Tower.X + 6, 34, Tower.Y + 5, Noon, 60, 600);
             // daylight straight down the middle
             var beam = new RockMesh();
             for (int k = 0; k < 4; k++)
@@ -285,7 +285,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (pts.Count < 5)
                     continue;
                 var m = new RockMesh();
-                float wide = 0.5f + 0.75f * RockMesh.Hash(k, 5, 9430);
+                float wide = 0.35f + 0.4f * RockMesh.Hash(k, 5, 9430);
                 m.Sheet(5, pts.Count, wide, pts.Count * 0.75f, (u, v) =>
                 {
                     int i = Mathf.Min(pts.Count - 1, Mathf.RoundToInt(v * (pts.Count - 1)));

@@ -58,7 +58,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 for (int k = 0; k < 5; k++)
                 {
                     double z = -37 + k * 7.4, x = xm + s * (hw + 0.2);
-                    if (s < 0 && (Math.Abs(z + 35.9) < 2.4 || Math.Abs(z + 18) < 2.4))
+                    if (s < 0 && ByPress(z, 3.0))
                         z += 4.2;
                     var m = new RockMesh();
                     double bottom = z > WayZ0 - 1.5 ? WayHigh + 1.2 : 0.4, zz = z;
@@ -98,6 +98,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (!_watching)
             {
                 _watching = true;
+                if (_sky != null)
+                {
+                    _skyWas = RenderSettings.skybox;
+                    RenderSettings.skybox = _sky;
+                }
                 RenderPipelineManager.beginCameraRendering += Watch;
             }
             _alarm = (float)WorksMotion.Alarm(T.Erupt, t);
@@ -213,8 +218,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var q = V(at.x, -at.z);
                 hall = InHall(q, 0.0) && at.y < Roof ? 1f : 0f;
                 tower = hall < 0.5f && FromTower(q) < FactoryTrack.TowerR + 1.0 && at.y < 74 || hall < 0.5f && InHall(q, 5.0) && q.X > 48 && q.X < 72 && q.Y < -69 ? 1f : 0f;
-                if (_sky != null)
-                    _sky.position = cam.transform.position;
             }
             float step = Time.deltaTime * 3f;
             _in = Mathf.MoveTowards(_in, hall, step);
@@ -236,7 +239,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             RenderSettings.fogStartDistance = Mathf.Lerp(_fog0, 25f, _in);
             RenderSettings.fogEndDistance = Mathf.Lerp(_fog1, 230f, _in);
             float beat = 0.5f + 0.5f * Mathf.Sin(now * 9f);
-            var inside = Color.Lerp(new Color(0.72f, 0.67f, 0.66f), new Color(1.25f, 0.42f, 0.34f) * (0.85f + 0.25f * beat), _alarm * 0.85f);
+            var inside = Color.Lerp(new Color(0.86f, 0.8f, 0.78f), new Color(1.25f, 0.42f, 0.34f) * (0.85f + 0.25f * beat), _alarm * 0.85f);
             var air = Color.Lerp(new Color(1.12f, 1.16f, 1.24f), new Color(0.95f, 1.03f, 1.08f), _inTower);
             air = Color.Lerp(air, new Color(1.2f, 0.72f, 0.62f), _alarm * 0.35f * beat);
             RenderSettings.ambientLight = Color.Lerp(air, inside, _in);
@@ -246,6 +249,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             if (_watching)
                 RenderPipelineManager.beginCameraRendering -= Watch;
+            if (_watching && _sky != null)
+                RenderSettings.skybox = _skyWas;
             _watching = false;
             if (_hasAmbient)
                 RenderSettings.ambientMode = _ambientMode;

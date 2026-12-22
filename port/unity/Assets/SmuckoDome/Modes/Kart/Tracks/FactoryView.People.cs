@@ -128,12 +128,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (var (x, z, fx) in new[] { (10.9, -29.0, 1.0), (10.9, -16.5, 1.0), (17.1, -25.0, -1.0), (17.1, -18.0, -1.0) })
                 Hire("worker", w, Suit.Hammering, Overall(w), Hat(w++), V(x, z), 7.35, V(fx, 0));
             Hire("worker", w, Suit.Sitting, Overall(w), Hat(w++), V(14, -27.5), 7.55, V(-1, 0.4));
-            Hire("worker", w, Suit.Sitting, Overall(w), Hat(w++), V(-58.4, -20.5), 8.0, V(1, 0.3));   // (on the crusher)
+            Hire("worker", w, Suit.Sitting, Overall(w), Hat(w++), V(-59.5, -16.6), 8.08, V(1, 0.3));   // (on the crusher)
             Hire("worker", w, Suit.Smoking, Overall(w), Hat(w++), V(40.75, -56.0), 11.1, V(0.4, 1));    // (under the missiles' noses)
             // each slot of Core's by its name
             Hire("ladle_man", 0, Suit.Lever, C.Rust, C.White, V(11, -51.7), 17.1, V(0, -1));
             foreach (int k in new[] { 0, 1 })
-                Hire("press_operator", k, Suit.Lever, C.Navy, k == 0 ? C.Yellow : (C?)null, V(PressX - PressLeg - 0.1, k == 0 ? -33.8 : 0.1), 2.98, V(1, k == 0 ? -0.5 : -0.4));
+                Hire("press_operator", k, Suit.Lever, C.Navy, k == 0 ? C.Yellow : (C?)null, V(PressX - PressLeg - 0.1, (double)T.Hazards.FindAll(h => h.Id == "press")[k * 2].A.Y + 2.1), 2.98, V(1, k == 0 ? -0.5 : -0.4));
             var paints = new[] { C.Red, C.Teal, C.Yellow };
             foreach (var (x, z, k) in new[] { (31.0, 27.9, 0), (46.0, 28.9, 1), (57.8, 23.4, 2) })
                 Hire("sprayer", k, Suit.Standing, paints[k], paints[k], V(x, z), 0.02, V(42, 12) - V(x, z), null, true);
@@ -348,7 +348,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Poster("pb_works_smoke", -8.85, 5.4, 21, V(1, 0), 4.0, 2.5);
             Poster("pb_works_hat", -8.85, 5.4, -15, V(1, 0), 4.0, 2.5);
             Poster("pb_works_smoke", 17.5, 6.6, -30, V(1, 0), 3.4, 2.1);
-            Poster("pb_works_hand", PressX - PressLeg + 0.85, 5.2, -1.7, V(1, 0), 2.6, 1.6);
+            Poster("pb_works_hand", PressX - PressLeg + 0.85, 5.2, -2.6, V(1, 0), 2.6, 1.6);
             Poster("pb_works_hand", 9.9, 5.0, 26, V(-1, 0), 4.0, 2.5);
             Poster("pb_works_smoke", 65.1, 5.0, -21, V(-1, 0), 4.0, 2.5);
             Poster("pb_works_exit", 65.1, 5.0, 8, V(-1, 0), 4.0, 2.5);

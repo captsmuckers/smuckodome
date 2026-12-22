@@ -41,7 +41,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _brass = Plain("brass", new Color(0.86f, 0.62f, 0.25f), 0.6f, 0.35f);
             _sand = Skin("sand", RustPic(), 0.03f, 0f, new Color(1.5f, 1.55f, 1.4f));
             _oil = Plain("oil", new Color(0.06f, 0.1f, 0.09f), 0.92f);
-            _glass = Mats.Lit(new Color(0.65f, 0.8f, 0.85f, 0.22f), "works_glass");
+            _glass = Mats.Lit(new Color(0.65f, 0.8f, 0.85f, 0.1f), "works_glass");
             _glass.SetFloat("_Smoothness", 0.8f);
             var (pane, glow) = PanePic();
             _pane = Mats.Glowing(Color.white, new Color(0.72f, 0.86f, 1f) * 1.25f, "works_pane");
