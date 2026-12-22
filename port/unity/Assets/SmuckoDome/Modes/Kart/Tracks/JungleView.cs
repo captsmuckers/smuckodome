@@ -43,7 +43,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             BuildGround();
             BuildFlatRoad(StoneRoad, false);
-            Court();
             BuildFlatPath(T.Shortcuts[0], Col(0.5, 0.48, 0.42));
             var rng = new GodotRng(7101);
             Pyramid();
@@ -72,7 +71,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>jungle.gd:63-76 _pyramid: the great stepped pyramid inside the loop: solid steps, a shrine on top.</summary>
         void Pyramid()
         {
-            var p = JungleTrack.Pyramid;
+            var p = JungleTrack.Pyramid.GetCenter();   // (stopgap: compiles against the new Core until the track's own view lands)
             for (int k = 0; k < 6; k++)
             {
                 double s = 34.0 - k * 5.0;
@@ -106,22 +105,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Box(V3(2.4, 0.4, 0.2), W3(p - f * 2.02f, 1.6), Col(0.12, 0.12, 0.1), Yaw(yaw), false);
                 Box(V3(4.2, 0.4, 4.2), W3(p, 6.2), Moss, Yaw(yaw), false);
             }
-        }
-
-        /// <summary>jungle.gd:95-104 _court: the sunken courtyard's flagstones (visual).</summary>
-        void Court()
-        {
-            if (!Draws)
-                return;
-            var ct = JungleTrack.Court;
-            var c = ct.GetCenter();
-            Box(V3(ct.Size.X, 0.03, ct.Size.Y), W3(c, 0.015), Col(0.5, 0.48, 0.42), Vec3.Zero, false);
-            var xfs = new List<(Vec3 Pos, double Yaw)>();
-            for (int i = 0; i < 9; i++)
-                for (int j = 0; j < 11; j++)
-                    if ((i + j) % 2 == 0)
-                        xfs.Add((W3(ct.Position + V(1.5 + i * 2.9, 1.4 + j * 2.7), 0.035), 0.0));
-            MultiBox(xfs, V3(2.6, 0.02, 2.4), Col(0.58, 0.55, 0.48));
         }
     }
 }
