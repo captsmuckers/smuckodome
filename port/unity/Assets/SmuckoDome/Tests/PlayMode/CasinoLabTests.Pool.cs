@@ -320,6 +320,7 @@ namespace SmuckoDome.Tests.PlayMode
                 System.IO.File.WriteAllBytes(System.IO.Path.Combine(LoungeVoice.Dir, l.File), Beep());
             c2.Tick(60);
             c2.Tick(60);
+            yield return Until(h, () => c2.Free, 60, "she stands still");
             for (int i = 0; i < 20; i++)
                 c2.Offer(1, LoungeMoment.Scratch, false);
             h.Check("one remark", c2.Remarks == 1 && h.C.Bar.Talk.Said == said + 1 && h.C.Bar.Talk.LastReply!.Say == c2.Last!.Text, c2.Remarks);
@@ -348,14 +349,16 @@ namespace SmuckoDome.Tests.PlayMode
             var v = h.C.Voice;
             v.LabForget();
             LoungeVoice.Looked = null;
-            int was = v.Remarks;
+            int was = v.Remarks, said = h.C.Bar.Talk.Said, wrote = h.C.Bar.Talk.Written;
             var at = h.Me.Position + new Vec3(0.5f, 0.2f, -0.25f);
-            for (int i = 0; i < 60 && v.Remarks == was; i++)
+            for (int i = 0; i < 60 * 20 && v.Remarks == was; i++)   // (she may be on her way to a glass)
             {
+                yield return null;
                 v.Tick(60);
                 t.LabHer(1, m, at);
             }
             h.Check("a remark at " + t.Id, v.Remarks == was + 1, v.Remarks);
+            h.Check("heard, not written", h.C.Bar.Talk.Said == said + 1 && h.C.Bar.Talk.Written == wrote, h.C.Bar.Talk.Written - wrote);
             yield return Secs(0.5);
             h.Check("she looks over", LoungeVoice.Looked is Vec3 q && Vec3.Distance(q, at) < 0.01f, LoungeVoice.Looked?.ToString());
             v.LabForget();

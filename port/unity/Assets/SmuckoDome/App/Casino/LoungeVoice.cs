@@ -47,8 +47,8 @@ namespace SmuckoDome.App.Lobby
             }
         }
 
-        /// <summary>Not serving, not talking, nobody waiting for her, and her last line well over.</summary>
-        public bool Free => _c.Bar is BarTable b && b.MakingNow == null && b.O.Queue.Count == 0 && b.Talk.Router.Busy < 0 && b.Talk.Router.Waiting == 0 && _quiet > 7.0 && !LilithDemo.On;
+        /// <summary>Not serving, not clearing up or on her way somewhere, not talking, nobody waiting for her, and her last line well over.</summary>
+        public bool Free => _c.Bar is BarTable b && b.MakingNow == null && b.ClearingNow == null && Lilith.Current?.Walking != true && b.O.Queue.Count == 0 && b.Talk.Router.Busy < 0 && b.Talk.Router.Waiting == 0 && _quiet > 7.0 && !LilithDemo.On;
 
         bool Have(LoungeLines.Line l)
         {
@@ -68,7 +68,7 @@ namespace SmuckoDome.App.Lobby
                 return false;
             Last = l;
             Remarks++;
-            _c.Bar!.Talk.Say(pid, new TalkReply { Say = l.Text, Mood = MoodOf(l.At), Action = "none", Fallback = "lounge", WavPath = Path.Combine(Dir, l.File), Cues = Cues(l) });
+            _c.Bar!.Talk.Say(pid, new TalkReply { Say = l.Text, Mood = MoodOf(l.At), Action = "none", Fallback = "lounge", WavPath = Path.Combine(Dir, l.File), Cues = Cues(l) }, false);
             return true;
         }
 
