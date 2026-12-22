@@ -118,7 +118,7 @@ namespace SmuckoDome.Core.Kart
             },
             new KartItemDef
             {
-                Id = "speaker", Name = "PERSONAL SPACE", Class = KartClass.Dirty, Weight = new[] { 0, 3, 3 }, Sound = "kart_horn", Pitch = 0.5,
+                Id = "speaker", Name = "PERSONAL SPACE", Class = KartClass.Dirty, Weight = new[] { 0, 3, 3 }, Sound = "kart_thump",
                 Use = (g, r, back) => g.SpeakerUse(r), Bot = (g, r) => g.Near(r, 6.0) || g.RocketAt(r) != null || g.MissileOn(r).T < 0.6 || g.BombOn(r) != null ? 1 : 0,
             },
             new KartItemDef
@@ -156,6 +156,12 @@ namespace SmuckoDome.Core.Kart
             {
                 Id = "strapon", Name = "STRAP-ON ROCKET", Class = KartClass.Go, Weight = new[] { 0, 1, 4 }, Sound = "dl_launcher",
                 Use = (g, r, back) => r.JetT = StrapOnT, Bot = (g, r) => r.C.BoostT <= 0.0 && g.StraightAhead(r, 0.3, 34.0) ? 1 : 0,
+            },
+            // (no hook rolls it by weight, nothing spills it: last place gets it, KartRace.RollItem)
+            new KartItemDef
+            {
+                Id = Phone, Name = "THE BAT PHONE", Class = KartClass.Go, Gap = 1.0, Sound = "bat_phone", Rolls = g => false, Can = (g, r) => g.PhoneCan(r),
+                Use = (g, r, back) => g.PhoneUse(r), Bot = (g, r) => g.PhoneCan(r) ? 1 : 0,
             },
         };
 

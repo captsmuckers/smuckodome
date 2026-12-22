@@ -249,7 +249,7 @@ namespace SmuckoDome.Core.Kart
                 t.Since = -9.0;
             });
             Count("truck");
-            H.Snd("truck_horn", RoadAt(s, 0.0), 1.6, 1.0);
+            H.Snd("veh_rattle", RoadAt(s, 0.0), 1.6, 0.8);
         }
 
         /// <summary>Rammed or shot: a weapon falls out of the back (one every half second, eight in all).</summary>
@@ -341,6 +341,8 @@ namespace SmuckoDome.Core.Kart
                 },
                 Touch = (g, t, o) => g.Hit(o, 1.1, g.RacerOf(t.Owner), "police"),
             };
+            // (she can't be shot, stopped or run into; LilithTick drives her)
+            yield return new KartThingDef { Kind = "lilith", R = 0.0, Life = 90.0, OwnerSafe = 99.0, Arm = 99.0, Junk = false, Danger = false, Capped = false, Steers = true };
             yield return new KartThingDef { Kind = "ball", R = 0.5, Life = BallT, Danger = false, Capped = false, Tick = (g, t, dt) => g.BallTick(t) };
             yield return new KartThingDef
             {

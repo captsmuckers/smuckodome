@@ -114,6 +114,8 @@ namespace SmuckoDome.Core.Kart
         /// ahead. Draws the global random.</summary>
         public string RollItem(KartRacer r, KartClass c, GodotGlobalRandom g)
         {
+            if (PhoneRoll(r, g))   // (last place, once in a while: KartLilith.cs)
+                return Phone;
             int third = Third(r);
             string id = Draw(c, third, g);
             if (id == r.LastItem || (r.Rank == 0 && Items[id].NeedsAhead))
@@ -406,6 +408,7 @@ namespace SmuckoDome.Core.Kart
             HooksTick(dt);
             _sinceShip += dt;
             RiotTick(dt);
+            LilithTick(dt);
             foreach (var r in Racers.ToArray())
                 SlotTick(r, dt, g);
             foreach (var r in Racers)

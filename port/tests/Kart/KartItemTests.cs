@@ -99,14 +99,14 @@ namespace SmuckoDome.Core.Tests.Kart
         [Test]
         public void TheTableIsSound()
         {
-            Assert.AreEqual(23, KartRace.ItemTable.Count, "all three waves");
+            Assert.AreEqual(24, KartRace.ItemTable.Count, "all three waves and the phone");
             foreach (KartClass c in Enum.GetValues(typeof(KartClass)))
                 for (int third = 0; third < 3; third++)
                     Assert.Greater(KartRace.ItemTable.Where(d => d.Class == c).Sum(d => d.Weight[third]), 0, c + " has something for third " + third);
             foreach (var d in KartRace.ItemTable)
             {
                 Assert.IsTrue(d.Bot != null && (d.Use != null || (d.Firing != null && d.Rate > 0.0)), d.Id + " does something and the CPUs know how");
-                Assert.IsTrue(d.Ammo.All(a => a > 0) && d.Weight.Sum() > 0 && d.Sound != "" && d.Name != "", d.Id);
+                Assert.IsTrue(d.Ammo.All(a => a > 0) && (d.Weight.Sum() > 0 || d.Id == KartRace.Phone) && d.Sound != "" && d.Name != "", d.Id);
                 Assert.AreEqual(KartRace.ItemTable.IndexOf(d), KartRace.ItemIndex(d.Id));
             }
         }
@@ -125,6 +125,8 @@ namespace SmuckoDome.Core.Tests.Kart
                     {
                         r.LastItem = "";
                         string id = _o.RollItem(r, c, _g);
+                        while (id == KartRace.Phone)   // (last place's own: KartLilithTests)
+                            id = _o.RollItem(r, c, _g);
                         got[id] = got.TryGetValue(id, out int v) ? v + 1 : 1;
                     }
                     double sum = KartRace.ItemTable.Where(d => d.Class == c).Sum(d => d.Weight[third]);
@@ -635,6 +637,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 _o.RaceT = 30.0;   // (late enough for a gunship or a tank)
                 _o.Reroll(r, _g);
                 r.Rank = 1;
+                _o.Racers[1].Prog = 400.0;   // (the phone: someone is ahead)
                 Arm(r, d.Id);
                 int start = r.Slots[0].Ammo;
                 double t = 0.0;

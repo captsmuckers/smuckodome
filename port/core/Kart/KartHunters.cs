@@ -15,7 +15,7 @@ namespace SmuckoDome.Core.Kart
     public partial class KartRace
     {
         public const double MissileV = 23.0, MissileTurn = 110.0, MissileHome = 12.0, MissileCommit = 5.5, MissileLast = 65.0, MissileArm = 1.5, MissileLife = 8.0, MissileY = 1.25;
-        public const double ShipFlyIn = 3.0, ShipGap = 1.6, ShipWarn = 1.2, ShipR = 2.2, ShipWaits = 12.0, ShipCooldown = 25.0, ShipFrom = 20.0, ShipLastM = 60.0, ShipUp = 10.0;
+        public const double ShipFlyIn = 3.0, ShipGap = 1.6, ShipWarn = 1.2, ShipR = 2.2, ShipWaits = 22.0, ShipHides = 3.0, ShipCooldown = 25.0, ShipFrom = 20.0, ShipLastM = 60.0, ShipUp = 10.0;
         public const int ShipBombs = 3, SmokeMax = 6;
         public const double SafeWarn = 1.3, SafeR = 1.8, SafeLife = 8.0, SafeReach = 60.0, SafeOpenR = 5.0;
         public const double StickyFuse = 6.0, StickyReach = 25.0, StickyLock = 0.7;
@@ -356,9 +356,28 @@ namespace SmuckoDome.Core.Kart
 
         /// <summary>The gunship: over the leader (whoever that is by now); a bomb on the road in front of them every so often, when there's
         /// open sky over the spot.</summary>
+        /// <summary>The one it's after already if they're still in the open, else the best placed who is; never its caller.</summary>
+        KartRacer? InTheOpen(KartThing t)
+        {
+            KartRacer? best = null;
+            foreach (var x in Racers)
+            {
+                if (x.Pid == t.Owner || x.Fin || x.Kart == null || NearlyHome(x) || Roofed(KartPos(x)) || Roofed(Lead(x, ShipWarn)))
+                    continue;
+                if (x.Pid == t.Target)
+                    return x;
+                if (best == null || x.Prog > best.Prog)
+                    best = x;
+            }
+            return best;
+        }
+
         void ShipTick(KartThing t, double dt)
         {
             var o = TopDog(t.Owner);
+            t.Hid = o != null && (Roofed(KartPos(o)) || Roofed(Lead(o, ShipWarn))) ? t.Hid + dt : 0.0;
+            if (t.Hid > ShipHides)   // (first place went to ground: whoever's best placed in the open pays for it)
+                o = InTheOpen(t) ?? o;
             if (o != null && o.Pid != t.Target && t.Uses > 0)
             {
                 t.Target = o.Pid;
@@ -409,7 +428,7 @@ namespace SmuckoDome.Core.Kart
                 Kind = "missile", R = 1.6, Life = MissileLife, Danger = false, Capped = false, Steers = true,
                 Tick = (g, t, dt) => g.MissileTick(t, dt), End = (g, t) => g.MissileBang(t),
             };
-            yield return new KartThingDef { Kind = "gunship", Life = 40.0, Junk = false, Danger = false, Steers = true, Tick = (g, t, dt) => g.ShipTick(t, dt),
+            yield return new KartThingDef { Kind = "gunship", Life = 50.0, Junk = false, Danger = false, Steers = true, Tick = (g, t, dt) => g.ShipTick(t, dt),
                 End = (g, t) => { g._sinceShip = 0.0; g.Remove(t, "fade"); } };
             // a circle on the road, and what lands in it
             yield return new KartThingDef

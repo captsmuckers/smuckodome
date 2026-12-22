@@ -41,6 +41,7 @@ namespace SmuckoDome.Core.Kart
             RowCands = new List<RowCand> { C(0, 1, 0.65, 0), C(8, 9, 0.6, 0), C(17, 18, 0.5, 0), C(26, 27, 0.4, 0), C(5, 6, 0.4, 0),
                 C(14, 15, 0.4, 0), C(24, 25, 0.6, 0), C(29, 30, 0.4, 0) };
             CurbProps = new List<CurbProp> { P(2, 0.5, -1.0), P(7, 0.5, 1.0), P(14, 0.8, 1.0), P(19, 0.5, -1.0), P(23, 0.5, 1.0), P(28, 0.5, -1.0) };
+            Doors = new List<KartDoor> { new KartDoor { Name = "pit lane", Pts = new List<Vector2> { V(13, -34), V(13, -70), V(8, -84), V(1.5, -96) } } };
             foreach (var (_, at) in ScenerySpots)
                 NoScenery.Add(at);
         }

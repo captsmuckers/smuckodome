@@ -14,6 +14,8 @@ namespace SmuckoDome.Core.Kart
         public int Target;
         /// <summary>The server's own: how far round the lap it's making for, when it last changed hands or state, how long it's waited.</summary>
         public double S, Since, Wait;
+        /// <summary>The gunship: how long first place has been under a roof.</summary>
+        public double Hid;
         public bool Lost;
         public string Kind = "";
         public Vector3 Pos, Vel;
@@ -259,7 +261,7 @@ namespace SmuckoDome.Core.Kart
         void DropFront(KartRacer o)
         {
             var s = o.Slots[0];
-            if (!s.Ready || o.Kart == null || o.Fin)
+            if (!s.Ready || o.Kart == null || o.Fin || s.Id == Phone)   // (nobody else gets to pick her number up off the road)
                 return;
             var (id, ammo, c) = (s.Id, s.Ammo, s.Class);
             Shift(o);
