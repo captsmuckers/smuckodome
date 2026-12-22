@@ -256,7 +256,7 @@ namespace SmuckoDome.Game.Entities
             if (!NewBody || _face == null)
                 return;
             _restShapes ??= Array.ConvertAll(RestFace, r => Shape(r.shape));
-            bool on = With && !Speaking && _t >= _awayUntil;
+            bool on = (With || _smiling) && !Speaking && _t >= _awayUntil;
             float want = on ? 0.55f + 0.65f * Mathf.PerlinNoise(_t * 0.11f, 31.7f) + (_t < _closeUntil ? 0.35f : 0f) : 0f;
             _smileK = Mathf.MoveTowards(_smileK, want, dt / 1.3f);
             if (_smileK > 0f || _smile > 0f)

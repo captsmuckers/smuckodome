@@ -16,6 +16,8 @@ namespace SmuckoDome.Core.Kart
         public double S, Since, Wait;
         /// <summary>The gunship: how long first place has been under a roof.</summary>
         public double Hid;
+        /// <summary>A client: how long since the server last said where it is (s).</summary>
+        public double Unheard;
         public bool Lost;
         public string Kind = "";
         public Vector3 Pos, Vel;
@@ -151,7 +153,9 @@ namespace SmuckoDome.Core.Kart
         }
 
         /// <summary>A point of the main road: s m round the lap, lat m right of the middle.</summary>
-        public Vector3 RoadAt(double s, double lat)
+        public Vector3 RoadAt(double s, double lat) => RoadOf(T, s, lat);
+
+        static Vector3 RoadOf(KartTrack T, double s, double lat)
         {
             int n = T.Wp.Count, i = 0;
             s = GdMath.FPosMod(s, T.LapLen);
@@ -173,12 +177,42 @@ namespace SmuckoDome.Core.Kart
                 t.Pos = p;
             }
             else if (ThingTable[t.Kind].Steers)
-                t.Pos += t.Vel * (float)dt;   // (a client: until the server says again)
+            {
+                // (a client: on till the server says again, but not for ever: half a second without a word and it waits)
+                double run = Math.Min(dt, Math.Max(0.0, 0.5 - t.Unheard));
+                t.Unheard += dt;
+                if (t.Kind == "lilith")
+                    AlongTheRoad(track, t, run);
+                else
+                    t.Pos += t.Vel * (float)run;
+            }
             else if (t.Kind == "bottle")
             {
                 double u = Math.Min(t.Age / BottleT, 1.0);
                 t.Pos = Vector3.Lerp(t.From, t.To, (float)u) + Vector3.UnitY * (float)(4.0 * BottleH * u * (1.0 - u));
             }
+        }
+
+        /// <summary>On at its speed the way the road goes, as far from its middle as now (straight on, off the road): at 45 m/s a straight line is
+        /// metres out in a bend before the next word comes.</summary>
+        static void AlongTheRoad(KartTrack track, KartThing t, double dt)
+        {
+            double v = Flat(t.Vel).LengthGd();
+            var rd = track.RoadDist(t.Xz);
+            if (v * dt < 0.01 || rd.D > track.W * 0.5)
+            {
+                t.Pos += t.Vel * (float)dt;
+                return;
+            }
+            Vector2 a = track.Wp[rd.I], b = track.Wp[(rd.I + 1) % track.Wp.Count], d = (b - a).Normalized();
+            double lat = (t.Xz - a).Dot(new Vector2(-d.Y, d.X)), y = t.Pos.Y - track.SurfaceH(t.Xz), s = track.LapOf(t.Xz);
+            // (the step as she goes now, turned by as much as the road turns on the way)
+            Vector3 p0 = RoadOf(track, s, lat), p1 = RoadOf(track, s + v * dt, lat);
+            var step = new Vector2(p1.X - p0.X, p1.Z - p0.Z);
+            if (step.LengthGd() > v * dt * 1.5 || step.LengthGd() < 0.01)
+                step = new Vector2(t.Vel.X, t.Vel.Z) * (float)dt;
+            var to = t.Xz + step.Normalized() * (float)(v * dt);
+            t.Pos = new Vector3(to.X, (float)(track.SurfaceH(to) + Math.Max(0.0, y)), to.Y);
         }
 
         void ThingsTick(double dt)

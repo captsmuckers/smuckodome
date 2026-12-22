@@ -478,23 +478,29 @@ namespace SmuckoDome.App.Lobby
                 else
                     live++;
             }
-            // over the handful: the idlest (the empties first) are hers to clear (2026-12-20: nothing vanishes in view); only far
-            // over it does the idlest go regardless, quietly
+            // over the handful: the idlest (the empties first) are hers to clear (2026-12-20: nothing vanishes in view); far over it one
+            // nobody can see goes at once
             var done = new HashSet<int>();
+            bool tried = false;   // (over the hard cap, but every one of them is in somebody's sight)
             while (live > MaxMugs)
             {
-                bool hard = live > HardMugs;
+                bool hard = !tried && live > HardMugs;
                 int worst = -1;
                 double wi = -1.0;
                 foreach (var kv in Mugs)
                 {
                     double s = kv.Value.Idle + (kv.Value.Sips == 0 ? 100.0 : 0.0);
                     var e = Alive(kv.Key);
-                    if (s > wi && e != null && !Held(e) && (hard || !done.Contains(kv.Key)))
+                    if (s > wi && e != null && !Held(e) && (hard ? live > FullMugs || !Seen(e.Position) : !done.Contains(kv.Key)))
                     {
                         wi = s;
                         worst = kv.Key;
                     }
+                }
+                if (worst < 0 && hard)
+                {
+                    tried = true;
+                    continue;
                 }
                 if (worst < 0)
                     break;

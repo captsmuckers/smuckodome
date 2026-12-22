@@ -14,7 +14,7 @@ namespace SmuckoDome.Core.Tests.Kart
         readonly KartSim _s;
         readonly bool _stick;
         readonly Random _r;
-        public bool Drifts = true, Tricks = true;
+        public bool Drifts = true, Tricks = true, Help;
         /// <summary>The share of bends it thinks of drifting in, and of ramps it does a trick off.</summary>
         public double Nerve = 1.0;
         int _bend = -1;
@@ -108,8 +108,55 @@ namespace SmuckoDome.Core.Tests.Kart
             bool held = _btn || hop, pressed = held && !_was;
             _was = held;
             var raw = new Vector2((float)GdMath.Clamp(_stick ? _steer * 1.05 + _off * Math.Abs(_steer) : _steer, -1.0, 1.0), 0f);
-            var ctl = KartRace.CtlFrom(raw, (_brake > 0.0 ? 2 : _brake < 0.0 ? 32 : 0) | (held ? 1 : 0), pressed ? 1 : 0, c.Tune);
-            return KartInput.From(ctl);
+            return KartHelp.Drive(_s.T, k.Pose, k.D, raw, (_brake > 0.0 ? 2 : _brake < 0.0 ? 32 : 0) | (held ? 1 : 0) | (Help ? KartHelp.Bit : 0), pressed ? 1 : 0, _s.Race.Tune, KartSim.Dt);
+        }
+    }
+
+    /// <summary>Somebody who doesn't play games (the owner's sister, 2026-12-22): sees the road a third of a second late, turns twice as much as it takes,
+    /// holds it too long, and now and then drifts because the button was there. Two of them: one who lifts when it's going wrong and turns back sooner,
+    /// one who does neither (Wild).</summary>
+    sealed class KartBeginner
+    {
+        readonly KartSim _s;
+        readonly bool _keys, _wild;
+        readonly Random _r;
+        readonly double _late;
+        public bool Help;
+        double _hold, _steer, _drift;
+        bool _was;
+        readonly Queue<double> _seen = new Queue<double>();
+
+        public KartBeginner(KartSim s, bool keys, int seed, bool wild)
+        {
+            (_s, _keys, _wild, _r) = (s, keys, wild, new Random(seed * 991 + (keys ? 1 : 0)));
+            _late = 0.3 + 0.1 * _r.NextDouble();
+        }
+
+        public KartInput Drive(SimKart k)
+        {
+            var t = _s.T;
+            int i = t.RoadDist(k.At).I;
+            double s0 = GdMath.Lerp(t.Cum[i], t.Cum[i + 1], KartTrack.Seg(k.At, t.Wp[i], t.Wp[(i + 1) % t.Wp.Count]).T);
+            var to = (t.AtLap(GdMath.FPosMod(s0 + 6.0 + k.Speed * (_wild ? 0.5 : 0.75), t.LapLen)) - k.At).Normalized();
+            _seen.Enqueue(k.Nose.AngleTo(to));
+            double saw = _seen.Count > _late * 60.0 ? _seen.Dequeue() : 0.0;
+            _hold -= KartSim.Dt;
+            if (_hold <= 0.0)
+            {
+                double want = GdMath.Clamp(saw * (_wild ? 5.0 : 3.0), -1.0, 1.0);
+                _steer = Math.Abs(saw) < 0.07 ? 0.0 : _keys ? Math.Sign(saw) : want + (_r.NextDouble() - 0.5) * 0.3;
+                _hold = _steer == 0.0 ? 0.1 : _wild ? 0.22 + 0.25 * _r.NextDouble() : 0.1 + 0.15 * _r.NextDouble();   // (it stays there)
+                if (Math.Abs(_steer) > 0.8 && _r.NextDouble() < 0.06)
+                    _drift = 0.5 + 0.8 * _r.NextDouble();
+            }
+            _drift -= KartSim.Dt;
+            bool held = _drift > 0.0;
+            bool lift = !_wild && Math.Abs(saw) > 0.45 && k.Speed > 9.0;
+            int b = (lift ? 0 : 2) | (held ? 16 : 0) | (Help ? KartHelp.Bit : 0);
+            var raw = new Vector2((float)GdMath.Clamp(_steer, -1.0, 1.0), 0f);
+            var inp = KartHelp.Drive(t, k.Pose, k.D, raw, b, held && !_was ? 16 : 0, _s.Race.Tune, KartSim.Dt);
+            _was = held;
+            return inp;
         }
     }
 }

@@ -44,6 +44,7 @@ namespace SmuckoDome.Modes.Kart
         void ClientCleanup()
         {
             _eng.Clear();
+            VoiceCleanup();
             ItemsView?.Dispose();
             ItemsView = null;
             if (_shaken != null)
@@ -58,6 +59,8 @@ namespace SmuckoDome.Modes.Kart
         public override void LocalDrive(SmuckoDome.Game.Input.GameControls.Driving d, ref Vec2 raw, ref int bits)
         {
             raw = Drive(d.Steer, d.Gas, d.Brake, d.Drift, d.Item, d.Back, ref bits);
+            if (SmuckoDome.Game.UI.UserSettings.SteerHelp)
+                bits |= KartHelp.Bit;   // (every tick says so: Settings changes it in the middle of a race)
             _rearTill = d.Rear ? Time.unscaledTime + 0.12f : 0f;   // (a menu over the race: nobody's holding it)
         }
         float _rearTill;
@@ -79,6 +82,7 @@ namespace SmuckoDome.Modes.Kart
         {
             NetLabFrame(dt);
             ClockFrame(dt);   // (the track's timed hazards, drawn at the race clock)
+            VoiceFrame((float)dt);   // (Lilith: KartRaceMode.Lilith.cs)
             ItemsFrame(dt);   // (hooks, weapons, what lies about: KartRaceMode.Items.cs)
             FeelFrame(dt);   // (what each kart looks like driving: KartRaceMode.Feel.cs)
             HudFrame(dt);   // (the badge, the title on the grid: KartRaceMode.Hud.cs)

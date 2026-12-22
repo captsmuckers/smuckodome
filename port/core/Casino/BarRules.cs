@@ -215,7 +215,7 @@ namespace SmuckoDome.Core.Casino
         /// hand); Fetch: a glass and a bottle off the back bar; Reach: one thing off it; Low: a scratcher off the console; Pull: a beer.</summary>
         public const double TakePace = 0.9, PourTake = 10.6 / TakePace, PourDown = 8.9 / TakePace, ShakeTake = 5.6 / TakePace, StowTake = 0.95 / TakePace,
             SetTake = 3.2 / TakePace, SetDown = 1.8 / TakePace, SetLeftTake = 2.6 / TakePace, SetLeftDown = 0.9 / TakePace,
-            FetchTake = 2.4 / TakePace, ReachTake = 1.6 / TakePace, LowTake = 2.0 / TakePace, PullTake = 6.4 / TakePace;
+            FetchTake = 2.4 / TakePace, ReachTake = 1.6 / TakePace, LowTake = 2.0 / TakePace, PullTake = 5.65 / TakePace;
         /// <summary>Clearing a glass: from the start of her reach to her hand closing on it, and to the end of that take.</summary>
         public const double ClearPick = 1.15 / TakePace, ClearTake = 2.5 / TakePace;
 

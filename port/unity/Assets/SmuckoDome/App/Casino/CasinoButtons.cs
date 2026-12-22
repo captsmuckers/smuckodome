@@ -53,6 +53,8 @@ namespace SmuckoDome.App.Lobby
             public GameObject Root = null!;
             public Vec3 Size;
             public bool Sphere;
+            /// <summary>A round cap: its outline is round too.</summary>
+            public bool Round;
             /// <summary>The drawn cap (null where nothing draws): the client half dips it and dims it.</summary>
             public GameObject? Cap;
             /// <summary>The glyph on the cap (null: none, or nothing draws).</summary>
@@ -457,7 +459,17 @@ namespace SmuckoDome.App.Lobby
         /// <summary>The client requests (buttons.gd s_press / s_enter / s_leave / s_hover).</summary>
         public void OnPressReq(int pid, CbtnPressReq m) => Press(pid, m.Tid, m.Bid);
         public void OnEnterReq(int pid, CbtnEnterReq m) => Enter(pid, m.Tid, m.Place);
-        public void OnLeaveReq(int pid) => Drop(pid, false);
+        public void OnLeaveReq(int pid)
+        {
+            _leftAt[pid] = _clock;
+            Drop(pid, false);
+        }
+
+        readonly GdDict<int, double> _leftAt = new GdDict<int, double>();
+
+        /// <summary>At a machine, or let go of one this moment: a {jump} now is the one that leaves it, not a hop (2026-12-22: you left
+        /// every table with a jump, its sound and the thud after it).</summary>
+        public bool JumpLeaves(int pid) => Inside.ContainsKey(pid) || _clock - _leftAt.Get(pid, -9.0) < 0.35;
         public void OnHoverReq(int pid, CbtnHoverReq m) => SetHover(pid, m.Key);
     }
 }

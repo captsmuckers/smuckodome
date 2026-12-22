@@ -151,6 +151,8 @@ namespace SmuckoDome.Game.World
             Object.Destroy(go, life);
             _live.Add((go, Time.time + life));
             Played++;
+            if (SmuckoDome.Game.Audio.AudioSystem.LogStarts)
+                Debug.Log("fx: " + evt + " (" + row.Fx + ") at " + pos.ToString("0.0") + " by " + SmuckoDome.Game.Audio.AudioSystem.Callers());
             return true;
         }
 

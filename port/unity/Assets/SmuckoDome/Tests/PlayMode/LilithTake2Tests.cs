@@ -95,6 +95,24 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual("track", LilithDemoCam.HerShot(false, true, Vector3.right, head, him));
         }
 
+        /// <summary>2026-12-22: two of her clips weren't installed and nobody noticed: she poured at the shelf the old way and then again, with
+        /// the full glass, at the counter. With the packs every take has its clip; an order names every take it needs.</summary>
+        [Test]
+        public void EveryTakeHasItsClip()
+        {
+            foreach (var (station, counter) in new[] { ("taps", "setleft"), ("shelf", "pour"), ("shelf", "shake"), ("shelf", "set"), ("glasses", "set"), ("register", "set") })
+                foreach (var t in Lilith.TakesFor(station, counter))
+                    Assert.IsNotNull(Lilith.TakeOf(t), station + " / " + counter + ": " + t);
+            var ctl = Resources.Load<RuntimeAnimatorController>("Models/lilith/anim");
+            if (ctl == null)
+                Assert.Ignore("her clips aren't installed (Assets/ThirdParty)");
+            var have = new System.Collections.Generic.HashSet<string>();
+            foreach (var c in ctl.animationClips)
+                have.Add(c.name);
+            foreach (var kv in Lilith.Takes)
+                Assert.IsTrue(have.Contains(kv.Value.Clip), kv.Key + " needs " + kv.Value.Clip);
+        }
+
         // ------------------------------------------------------------------ 1. what she carries stays upright
 
         /// <summary>Every clip that may run while she holds something (the work clips, the slide, every talking gesture) and her

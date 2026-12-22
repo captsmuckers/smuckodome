@@ -52,6 +52,7 @@ namespace SmuckoDome.Editor
             BartenderProps();
             Lounge();     // LILITH'S lounge: the gothic room's pieces and surfaces (ThirdPartySetup.Lounge.cs)
             AssetDatabase.SaveAssets();
+            SetupCheck.Write();   // (which sources made this: a build refuses older ones)
             AssetDatabase.Refresh();
         }
 

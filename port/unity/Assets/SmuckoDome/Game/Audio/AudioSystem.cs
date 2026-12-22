@@ -225,6 +225,39 @@ namespace SmuckoDome.Game.Audio
 
         static void Count(string ev) => Tally[ev] = (Tally.TryGetValue(ev, out var n) ? n : 0) + 1;
 
+        /// <summary>Sounds that really started here, in order: the event, when (realtime), where (Unity space). (2026-12-22: the labs counted
+        /// what was asked for, and never the player's own ears.) Only the last <see cref="StartsKept"/>.</summary>
+        public static readonly List<(string Ev, double T, Vector3 At)> Starts = new List<(string, double, Vector3)>();
+        const int StartsKept = 400;
+        /// <summary>--sound-log: every sound and effect that starts, and who asked for it.</summary>
+        public static readonly bool LogStarts = Array.IndexOf(Environment.GetCommandLineArgs(), "--sound-log") >= 0;
+
+        static void Started(string ev, Vector3 at, float vol)
+        {
+            if (Starts.Count >= StartsKept)
+                Starts.RemoveRange(0, StartsKept / 2);
+            Starts.Add((ev, Now, at));
+            if (LogStarts)
+                Debug.Log("sound: " + ev + " at " + at.ToString("0.0") + " vol " + vol.ToString("0.00") + " t " + Now.ToString("0.00") + " by " + Callers());
+        }
+
+        /// <summary>The game's own frames up the stack, nearest first (logs).</summary>
+        public static string Callers()
+        {
+            var o = new List<string>();
+            foreach (var f in new System.Diagnostics.StackTrace(2, false).GetFrames() ?? new System.Diagnostics.StackFrame[0])
+            {
+                var m = f.GetMethod();
+                string t = m?.DeclaringType?.Name ?? "?";
+                if (t == "AudioSystem" || t == "FxTable" || (m?.DeclaringType?.Namespace ?? "").StartsWith("SmuckoDome", StringComparison.Ordinal) == false)
+                    continue;
+                o.Add(t + "." + m!.Name);
+                if (o.Count >= 6)
+                    break;
+            }
+            return string.Join(" < ", o);
+        }
+
         // ------------------------------------------------------------------ the static API (safe anywhere)
 
         /// <summary>Make the player (a client that draws; never on a headless server).</summary>
@@ -484,6 +517,7 @@ namespace SmuckoDome.Game.Audio
             double wob = SfxRules.Wobble(ev);
             p.pitch = (float)(pitch * (1.0 - wob + _rng.NextDouble() * 2.0 * wob));
             p.Play();
+            Started(ev, p.transform.position, p.volume);
         }
 
         /// <summary>audio.gd:310-319 _play2.</summary>
@@ -498,6 +532,7 @@ namespace SmuckoDome.Game.Audio
             p.volume = (float)(GdMath.Clamp(vol, 0.05, 2.0) * Volumes.Gain("UI"));
             p.pitch = (float)(pitch * (0.97 + _rng.NextDouble() * 0.06));
             p.Play();
+            Started(ev, Vector3.zero, p.volume);
             return p;
         }
 
