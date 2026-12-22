@@ -76,14 +76,26 @@ namespace SmuckoDome.Modes.Kart
         {
             if (AudioSystem.I == null || AudioSystem.Silent)
                 return;
-            bool busy = _herVoice != null && _herVoice.isPlaying, clear = call || me;
-            if (busy && !clear)
-                return;
-            var her = ItemsView?.Things.LilithAt;
             var clip = KartLilithVoice.Clip(name);
-            if (clip == null || (!clear && her == null))
+            if (clip == null)
                 return;
-            Speak(clip, clear ? null : her, 1f);
+            // (the server never starts one over another; a late message may: the last word of the one before is still let out)
+            if (_herVoice != null && _herFor > 0.12f && _herFor < 1.5f && !_ringing)
+            {
+                _next = (clip, call, me);
+                return;
+            }
+            Line(clip, call, me);
+        }
+
+        (AudioClip Clip, bool Call, bool Me)? _next;
+        bool _ringing;
+
+        void Line(AudioClip clip, bool call, bool me)
+        {
+            _next = null;
+            Speak(clip, !call && !me, 1f);
+            _ringing = false;
             if (!call)
                 ItemsView?.Things.LilithTalks(clip);
         }
@@ -95,21 +107,25 @@ namespace SmuckoDome.Modes.Kart
                 return;
             var c = AudioSystem.Clips("bat_phone");
             if (c.Length > 0 && c[0] != null)
-                Speak(c[0]!, null, 0.8f);
+            {
+                Speak(c[0]!, false, 0.8f);
+                _ringing = true;
+            }
         }
 
-        void Speak(AudioClip clip, Transform? from, float level)
+        /// <summary>Her voice is her own, not her kart's: it goes where she goes, and when she's gone it ends where she was.</summary>
+        void Speak(AudioClip clip, bool there, float level)
         {
             if (_herVoice != null)
                 Destroy(_herVoice.gameObject);
             var g = new GameObject("lilith's voice");
-            g.transform.SetParent(from != null ? from : transform, false);
+            g.transform.SetParent(transform, false);
             var s = _herVoice = g.AddComponent<AudioSource>();
             s.clip = clip;
             s.priority = 0;
             s.dopplerLevel = 0f;
             s.ignoreListenerVolume = true;
-            s.spatialBlend = from != null ? 1f : 0f;
+            s.spatialBlend = there ? 1f : 0f;
             s.spread = 70f;   // (never in one ear only)
             s.rolloffMode = AudioRolloffMode.Custom;
             s.maxDistance = KartVoiceLevels.Far;
@@ -129,9 +145,15 @@ namespace SmuckoDome.Modes.Kart
         void VoiceFrame(float dt)
         {
             _herFor = Mathf.Max(0f, _herFor - dt);
+            if (_next is { } n && _herFor <= 0.1f)
+                Line(n.Clip, n.Call, n.Me);
             float want = 1f;
             if (_herVoice != null && _herFor > 0f)
             {
+                if (ItemsView?.Things.LilithAt is { } her)
+                    _herVoice.transform.position = _herAt = her.position + Vector3.up * 1.3f;
+                else
+                    _herVoice.transform.position = _herAt;
                 _herVoice.volume = VoiceLab == "off" ? 0f : _herLevel * (float)Volumes.Get("Master");
                 want = _herVoice.spatialBlend < 0.5f || AudioSystem.I == null ? KartVoiceLevels.Duck : KartVoiceLevels.DuckAt(Vector3.Distance(AudioSystem.I.Ear.position, _herVoice.transform.position));
             }
@@ -143,10 +165,12 @@ namespace SmuckoDome.Modes.Kart
                 AudioListener.volume = 0f;
         }
         bool _ducked;
+        Vector3 _herAt;
 
         /// <summary>The mode is over: everything as loud as it was.</summary>
         void VoiceCleanup()
         {
+            _next = null;
             if (_herVoice != null)
                 Destroy(_herVoice.gameObject);
             if (_ducked)

@@ -62,6 +62,24 @@ namespace SmuckoDome.Tests.PlayMode
                     srv.Session.Tick();
                 var R = m.Race!;
                 R.Hooks.Clear();
+                // what she says, and when: each line starts when the one before is over, one for everyone she hits, the last word till she goes
+                var said = new List<(string Group, double At, double Till)>();
+                double ran = 0.0;
+                int over = 0;
+                long firstHits = 0;
+                bool gotThem = false;
+                var fires = R.LilithFires!;
+                R.LilithFires = (r, hit) => { gotThem = hit; fires(r, hit); };
+                var says = R.LilithSays!;
+                R.LilithSays = (g, n, r) =>
+                {
+                    double secs = (g == "answer" ? KartLilithLines.AnswerS : g == "hit" ? KartLilithLines.HitS : KartLilithLines.FirstS)[n];
+                    over += said.Count > 0 && ran < said[said.Count - 1].Till ? 1 : 0;
+                    firstHits += g == "first" && gotThem ? 1 : 0;
+                    gotThem = false;
+                    said.Add((g, ran, ran + secs));
+                    says(g, n, r);
+                };
                 Physics.SyncTransforms();
                 var bad = new List<string>();
                 foreach (var d in R.T.LilithDoors())
@@ -70,13 +88,14 @@ namespace SmuckoDome.Tests.PlayMode
                             bad.Add(d.Name + " " + i);
                 CollectionAssert.IsEmpty(bad, "her ways in");
                 var log = new List<string>();
-                int calls = 0, won = 0, walls = 0;
+                int calls = 0, won = 0, walls = 0, cut = 0;
                 double at = 0.0;
                 Vec3? was = null;
                 KartRacer? caller = null;
                 string from = "";
                 for (int tick = 0; tick < 60 * 170 && R.State == "race" && !m.LabDone; tick++)
                 {
+                    ran += 1.0 / 60.0;
                     srv.Session.Tick();
                     if (tick % 240 == 0)
                         yield return null;
@@ -102,6 +121,7 @@ namespace SmuckoDome.Tests.PlayMode
                     if (caller != null && !R.LilithOnTrack)
                     {
                         long n = L(R, "lilith_first");
+                        cut += n > won && ran < said[said.Count - 1].Till ? 1 : 0;
                         log.Add(string.Format("from {0}, {1:0} s, {2}", from, R.RaceT - at, n > won ? "first place" : "home before her"));
                         won = (int)n;
                         caller = null;
@@ -119,10 +139,12 @@ namespace SmuckoDome.Tests.PlayMode
                     at = R.RaceT;
                     calls++;
                 }
-                Debug.Log(string.Format("PCLAB lilith {0}: {1} calls, {2} times first, {3} hits of {4} shots, {5} walls; ", track, calls, L(R, "lilith_first"), L(R, "hit_lilith"), L(R, "lilith_shots"), walls) + string.Join("; ", log));
+                Debug.Log(string.Format("PCLAB lilith {0}: {1} calls, {2} times first, {3} hits of {4} shots, {5} walls, {6} lines, {7} over another, {8} last words cut; ", track, calls, L(R, "lilith_first"), L(R, "hit_lilith"), L(R, "lilith_shots"), walls, said.Count, over, cut) + string.Join("; ", log));
                 Assert.GreaterOrEqual(calls, 2);
                 Assert.GreaterOrEqual(L(R, "lilith_first"), calls - 1, "she gets there");
                 Assert.AreEqual(0, walls, "through a wall");
+                Assert.AreEqual((0, 0), (over, cut), "over herself, cut short");
+                Assert.AreEqual(L(R, "hit_lilith"), said.Count(s => s.Group == "hit") + firstHits, "a line for everyone she hit");
                 Assert.Greater(L(R, "hit_lilith"), 0L);
                 StringAssert.IsMatch("^(answer|hit|first)_[0-9][0-9]$", m.LilithSaid.Line);
             }
@@ -208,6 +230,39 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.IsNull(Modes.Kart.Items.KartWeaponIcons.Of("nothing"));
         }
 
+        /// <summary>How loud she is where: full beside her, clear at 30 m, nothing past 70; the rest makes room by the same distance. And her recordings brought up
+        /// to speaking level: the same loudness for a quiet and a loud one, no peak over -1 dB, nothing bent.</summary>
+        [Test]
+        public void HerLevels()
+        {
+            double Db(double x) => 20.0 * Math.Log10(Math.Max(x, 1e-6));
+            Assert.AreEqual((1f, 1f), (KartVoiceLevels.At(0f), KartVoiceLevels.At(14f)));
+            Assert.Greater(Db(KartVoiceLevels.At(30f)), -4.5);
+            Assert.Greater(Db(KartVoiceLevels.At(45f)), -11.0);
+            Assert.AreEqual(0f, KartVoiceLevels.At(70f));
+            var curve = KartVoiceLevels.Curve;
+            for (float m = 0f, was = 1f; m <= 70f; m += 1f)
+            {
+                Assert.LessOrEqual(KartVoiceLevels.At(m), was);
+                was = KartVoiceLevels.At(m);
+                Assert.AreEqual(was, curve.Evaluate(m / 70f), 0.02f, m + " m: the source's curve");
+            }
+            Assert.That(Db(KartVoiceLevels.DuckAt(3f)), Is.InRange(-10.5, -8.0));
+            Assert.AreEqual(KartVoiceLevels.DuckAt(3f), KartVoiceLevels.DuckAt(15f));
+            Assert.AreEqual(1f, KartVoiceLevels.DuckAt(46f));
+            foreach (float amp in new[] { 0.1f, 0.4f })
+            {
+                var x = new float[24000];
+                for (int i = 0; i < x.Length; i++)
+                    x[i] = amp * Mathf.Sin(i * 0.05f) * (0.4f + 0.6f * Mathf.Abs(Mathf.Sin(i * 0.0006f))) * (i / 6000 % 2 == 0 ? 1f : 0.35f);
+                KartVoiceLevels.Raise(x, 24000);
+                Assert.LessOrEqual(x.Max(Mathf.Abs), 0.8901f);
+                Assert.Greater(Db(x.Max(Mathf.Abs)), -9.0);
+                for (int i = 1; i < x.Length; i++)
+                    Assert.Less(Mathf.Abs(x[i] - x[i - 1]), 0.09f, "no click at " + i);
+            }
+        }
+
         /// <summary>Her lines, where they're installed: one file each, short, none of them clipped or silent.</summary>
         [Test]
         public void HerRecordings()
@@ -221,6 +276,7 @@ namespace SmuckoDome.Tests.PlayMode
                     var c = KartLilithVoice.Clip(KartLilithVoice.Name(g, i));
                     Assert.IsNotNull(c, KartLilithVoice.Name(g, i));
                     Assert.That(c!.length, Is.InRange(0.6f, 9f), c.name);
+                    Assert.That((new[] { KartLilithLines.AnswerS, KartLilithLines.HitS, KartLilithLines.FirstS })[g][i] - c.length, Is.InRange(-0.02, 0.3), c.name + ": KartLilithLines knows how long it is");
                 }
         }
     }

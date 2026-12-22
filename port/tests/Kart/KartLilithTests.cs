@@ -41,7 +41,7 @@ namespace SmuckoDome.Core.Tests.Kart
         readonly GodotGlobalRandom _g = new GodotGlobalRandom(11);
         KartRace _o = null!;
         readonly Dictionary<int, (double S, double V, double Lat)> _way = new Dictionary<int, (double, double, double)>();
-        readonly List<(string Group, int Line, int Pid)> _said = new List<(string, int, int)>();
+        readonly List<(string Group, int Line, int Pid, double T)> _said = new List<(string, int, int, double)>();
         readonly List<(int Pid, bool Hit, double T)> _shot = new List<(int, bool, double)>();
 
         /// <summary>Karts from first place back, on lap 1 (0 = the first), s metres round it.</summary>
@@ -51,7 +51,7 @@ namespace SmuckoDome.Core.Tests.Kart
             _way.Clear();
             _said.Clear();
             _shot.Clear();
-            _o.LilithSays = (g, n, r) => _said.Add((g, n, r.Pid));
+            _o.LilithSays = (g, n, r) => _said.Add((g, n, r.Pid, _o.RaceT));
             _o.LilithFires = (r, hit) => _shot.Add((r.Pid, hit, _o.RaceT));
             for (int i = 0; i < s.Length; i++)
             {
@@ -193,7 +193,7 @@ namespace SmuckoDome.Core.Tests.Kart
                     Call(rs[3]);
                     string at = id + " from " + from;
                     Vector3? last = null;
-                    double off = 0.0, top = 0.0, jump = 0.0, under = 0.0, t0 = _o.RaceT, seen = -1.0;
+double far = 0.0, off = 0.0, top = 0.0, jump = 0.0, under = 0.0, t0 = _o.RaceT, seen = -1.0;
                     bool on = false;
                     string where = "";
                     Run(45.0, () =>
@@ -210,6 +210,8 @@ namespace SmuckoDome.Core.Tests.Kart
                             jump = Math.Max(jump, Math.Abs(c.Pos.Y - l.Y) / Dt);
                         }
                         last = c.Pos;
+                        if (N("lilith_first") > 0)
+                            far = Math.Max(far, Vector3.Distance(c.Pos, B(rs[0]).Position));
                         if (on |= _o.T.RoadDist(c.Xz).D < _o.T.W * 0.5 - 1.0)
                         {
                             double d = _o.T.RoadDist(c.Xz).D - _o.T.W * 0.5;
@@ -230,8 +232,43 @@ namespace SmuckoDome.Core.Tests.Kart
                     Assert.AreEqual(("answer", rs[3].Pid), (_said[0].Group, _said[0].Pid), at);
                     Assert.AreEqual(("first", rs[0].Pid), (_said.Last().Group, _said.Last().Pid), at);
                     Assert.AreEqual(_shot.Count(s => s.Hit) - 1, _said.Count(s => s.Group == "hit"), at + ": a word for each");
+                    Heard(at);
+                    Assert.Less(far, 22.0, at + ": beside first place till she's done");
                     Assert.IsFalse(_o.Things.Any(t => t.Kind == "lilith"), at + ": gone");
                 }
+        }
+
+        static double Secs((string Group, int Line, int Pid, double T) s)
+            => (s.Group == "answer" ? KartLilithLines.AnswerS : s.Group == "hit" ? KartLilithLines.HitS : KartLilithLines.FirstS)[s.Line];
+
+        /// <summary>She never talks over herself, no two hits come closer than she can speak, and she's there until her last word is out.</summary>
+        void Heard(string at)
+        {
+            for (int i = 1; i < _said.Count; i++)
+                Assert.GreaterOrEqual(_said[i].T, _said[i - 1].T + Secs(_said[i - 1]), at + ": " + _said[i].Group + " starts when the one before is over");
+            var hits = _shot.Where(s => s.Hit).ToList();
+            for (int i = 1; i < hits.Count; i++)
+                Assert.GreaterOrEqual(hits[i].T - hits[i - 1].T, KartRace.LilithGap - 0.02, at);
+            Assert.GreaterOrEqual(_o.RaceT, _said.Last().T + Secs(_said.Last()), at + ": the last word all the way");
+        }
+
+        /// <summary>First place crosses the line while she's beside them, still talking to someone else: they get her last word all the same.</summary>
+        [Test]
+        public void OverTheLineBeforeSheSaidIt()
+        {
+            var rs = On("court", 330, 296, 60);
+            foreach (var r in rs)
+                Way(r, _way[r.Pid].S, 15.0);
+            Call(rs[2]);
+            bool level = false;
+            Run(40.0, () =>
+            {
+                if (!level && _o.LilithCar is { } c && Vector3.Distance(c.Pos, B(rs[0]).Position) < 6.0f && N("lilith_first") == 0)
+                    level = rs[0].Fin = true;
+            }, () => _o.LilithCar == null && _o.RaceT > 46.0 && !_o.LilithOnTrack);
+            Assert.IsTrue(level);
+            Assert.AreEqual(("first", rs[0].Pid), (_said.Last().Group, _said.Last().Pid));
+            Heard("over the line");
         }
 
         [Test]
@@ -285,7 +322,7 @@ namespace SmuckoDome.Core.Tests.Kart
         public void TheSameLimitsAsAnyWeapon()
         {
             // 1 leads, 2 has a shield, 3 has only just been wrecked, 4 is on the far side, 5 calls
-            var rs = On("court", 330, 120, 100, 85, 60);
+            var rs = On("court", 520, 330, 230, 150, 60);
             foreach (var r in rs)
                 Way(r, _way[r.Pid].S, 13.0, r.Pid == 4 ? 5.0 : 0.0);
             rs[1].ShieldT = 60.0;
@@ -316,8 +353,8 @@ namespace SmuckoDome.Core.Tests.Kart
             Call(rs[1]);
             Run(4.0);
             rs[0].Fin = true;
-            Run(2.0);
-            Assert.IsFalse(_o.LilithOnTrack, "nobody left: she goes");
+            Run(5.5);
+            Assert.IsFalse(_o.LilithOnTrack, "nobody left: she goes, once she's off the phone");
             Assert.AreEqual(0L, N("lilith_first"));
         }
 
