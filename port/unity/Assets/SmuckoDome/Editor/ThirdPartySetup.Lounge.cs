@@ -126,6 +126,15 @@ namespace SmuckoDome.Editor
                 AssetDatabase.DeleteAsset(Root + "/ElegantDecor/Textures/Paintings/" + old + ".png");
             foreach (var old in new[] { "women", "old_man", "family", "young_man" })
                 AssetDatabase.DeleteAsset(Root + "/Resources/Models/lounge/painting_" + old + ".prefab");
+            // the armchair's and the stool's pictures come uncompressed, 4096 a side: eight of them were 372 MB of the game's 3.1 GB
+            foreach (var g in AssetDatabase.FindAssets("t:Texture2D", new[] { Root + "/OldClassicalChair", Root + "/NekoCandle" }))
+                if (AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(g)) is TextureImporter big
+                    && (big.textureCompression != TextureImporterCompression.CompressedHQ || big.maxTextureSize > 2048))
+                {
+                    big.maxTextureSize = 2048;
+                    big.textureCompression = TextureImporterCompression.CompressedHQ;
+                    big.SaveAndReimport();
+                }
             var lit = Shader.Find("Universal Render Pipeline/Lit");
             foreach (var dir in LoungeBuiltInPacks)
             {
