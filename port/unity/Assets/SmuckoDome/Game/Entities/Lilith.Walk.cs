@@ -514,6 +514,8 @@ namespace SmuckoDome.Game.Entities
                 return;
             }
             var st = _steps[0];
+            if (!_stepStarted && st.Kind == "walk" && st.Walk == null && st.Until < 0f && Speaking)
+                return;   // (her own errand: she says what she's saying first. A walk for an order has its time and goes)
             if (!_stepStarted)
             {
                 _stepStarted = true;
@@ -616,6 +618,8 @@ namespace SmuckoDome.Game.Entities
             public float U0;
             /// <summary>The way she stood when it began, if her hips were elsewhere: the walk is reckoned from her hips, and she's eased into that.</summary>
             public float? Stood;
+            /// <summary>When the clip had her hips under her again (her clock; negative: not yet).</summary>
+            public float Under = -1f;
             public string Clip = "";
             public float[] Cum = Array.Empty<float>();
         }
@@ -1040,8 +1044,14 @@ namespace SmuckoDome.Game.Entities
                 _chestLead += Mathf.Clamp(o2 * (ChestU(u1) - HipsU(u1)), -38f, 38f);
                 yaw += o2 * HipsU(u1);
             }
-            if (r.Stood is float stood && _t < r.T0 + 0.3f)   // (as the clip brings her hips back under her)
-                yaw = Mathf.LerpAngle(stood, yaw, Ease5((_t - r.T0) / 0.3f));
+            if (r.Stood != null)
+            {   // (her hips lead: they go round as planned, however long the walk's clip takes to bring them back under her. 2026-12-22: over a fixed 0.3 s
+                // her whole upper body was flung round, and her head was left behind)
+                float hip = HipYaw();
+                if (r.Under < 0f && Mathf.Abs(hip) < 10f)
+                    r.Under = _t;
+                yaw -= hip * (r.Under < 0f ? 1f : 1f - Smooth(Mathf.Clamp01((_t - r.Under) / 0.4f)));
+            }
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         }
 

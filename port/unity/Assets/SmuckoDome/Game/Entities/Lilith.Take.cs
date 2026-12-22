@@ -52,6 +52,8 @@ namespace SmuckoDome.Game.Entities
         {
             public string Clip = "";
             public float From, To, Pace = 0.9f;
+            /// <summary>Nobody's drink: she can look up from it.</summary>
+            public bool Chore;
             public TakeKey[] Keys = Array.Empty<TakeKey>();
             /// <summary>When the drink is on the mark (clip seconds), and how far to her right of her that is (m).</summary>
             public float MarkT, MarkRight;
@@ -141,7 +143,7 @@ namespace SmuckoDome.Game.Entities
             // her own glass and rag on the counter: taken, polished, put back where they were (no wiping: the rag won't lie flat under her hand)
             ["polish"] = new TakeSpec
             {
-                Clip = "Idle_Polish_Glasss_02", From = 0.6f, To = 13.4f, Out = 0.06f,   // (the glass clear of her)
+                Clip = "Idle_Polish_Glasss_02", From = 0.6f, To = 13.4f, Out = 0.06f, Chore = true,   // (the glass clear of her)
                 Keys = new[]
                 {
                     new TakeKey(1.35f, Lh, Touch.Take), new TakeKey(1.6f, Lh, Touch.Stand), new TakeKey(2.1f, Lh, Touch.Free), new TakeKey(11.7f, Lh, Touch.Free), new TakeKey(12.3f, Lh, Touch.Stand), new TakeKey(12.6f, Lh, Touch.Stand, true),
@@ -150,7 +152,7 @@ namespace SmuckoDome.Game.Entities
             },
             ["polish2"] = new TakeSpec
             {
-                Clip = "Idle_Polish_Glasss_01", From = 0.6f, To = 9.0f, Out = 0.06f,
+                Clip = "Idle_Polish_Glasss_01", From = 0.6f, To = 9.0f, Out = 0.06f, Chore = true,
                 Keys = new[]
                 {
                     new TakeKey(1.35f, Lh, Touch.Take), new TakeKey(1.6f, Lh, Touch.Stand), new TakeKey(2.1f, Lh, Touch.Free), new TakeKey(7.5f, Lh, Touch.Free), new TakeKey(8.1f, Lh, Touch.Stand), new TakeKey(8.4f, Lh, Touch.Stand, true),

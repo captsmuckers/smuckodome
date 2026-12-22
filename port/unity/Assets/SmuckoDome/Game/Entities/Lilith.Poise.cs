@@ -625,7 +625,7 @@ namespace SmuckoDome.Game.Entities
             _lookYaw = _lookYawS.Step(yaw, speed, 0.82f, dt);
             _lookPitch = _lookPitchS.Step(pitch, speed * 0.9f, 0.85f, dt);
             _gazeW = Mathf.MoveTowards(_gazeW, w, dt / 0.8f);
-            var dir = transform.rotation * Quaternion.Euler(_lookPitch, _lookYaw, 0f) * Vector3.forward;
+            var dir = transform.rotation * Quaternion.Euler(_lookPitch, _lookYaw + _hipsYaw, 0f) * Vector3.forward;
             float tilt = -5f * _stance.X + 7f * (Mathf.PerlinNoise(_t * 0.12f, 0.4f) - 0.5f) + _lookYaw * 0.05f + (With && _pose1 == Pose.Chin ? 7f * Smooth(_wChin) : 0f);
             for (int i = 0; i < 2; i++)
             {

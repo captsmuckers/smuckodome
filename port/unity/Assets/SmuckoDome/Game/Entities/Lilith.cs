@@ -547,6 +547,7 @@ namespace SmuckoDome.Game.Entities
             if (_ctl != null && NewBody)
                 Arms(dt);   // (carrying, the free hand; Lilith.Body.cs)
             TakeHands(dt);   // (a captured take: Lilith.Take.cs)
+            SetDown();       // (a chore cut short: Lilith.Chores.cs)
             Hands();   // (set-downs: her hand puts things on the counter; Lilith.Hands.cs)
             BeforeGrips(dt);
             Grips(dt);
@@ -658,11 +659,11 @@ namespace SmuckoDome.Game.Entities
         }
         Vector3 _aside;
         float _asideTill = -1f;
-        /// <summary>A look at something in the room (a shot at the pool table, the dartboard) for so long, then back, unhurried. Not while she
-        /// serves, walks, has a customer in front of her or listens to someone.</summary>
+        /// <summary>A look at somebody or something in the room for so long, then back, unhurried. Not while she walks, has a customer in front of
+        /// her or listens to someone; with her hands busy only while she speaks (a remark at the pool table: LookNew).</summary>
         public void Glance(Vector3 worldPoint, float seconds)
         {
-            if (_oneShot != "" || _take != null || _walk != null || _back != 0f || _target != null || Listening || Speaking && _target != null)
+            if (_walk != null || _back != 0f || _target != null || Listening || _take != null && !_take.S.Chore)
                 return;
             _aside = worldPoint;
             _asideTill = _t + Mathf.Clamp(seconds, 0.5f, 8f);
@@ -670,6 +671,9 @@ namespace SmuckoDome.Game.Entities
 
         /// <summary>(labs)</summary>
         public bool Listening => _listenTo != null && _t < _listenTill;
+
+        /// <summary>How far round her head's middle is from the way she stands (degrees), and how much of that counts now (0..1).</summary>
+        float _hipsYaw, _hipsW;
 
         /// <summary>Where she looks (the new body): the turn under way, the work or the spot in hand, else him; the face itself is
         /// aimed by <see cref="Gaze"/>.</summary>
@@ -683,6 +687,9 @@ namespace SmuckoDome.Game.Entities
             var lead = LookPoint();
             bool turning = _back != 0f || _walk != null && (_t < _walk.TA || _t >= _walk.TB);
             bool work = _oneShot != "" && _oneShot != "walk";
+            // (from the shelves her hips are elsewhere than the way she stands: her head goes by them, or it ends up over her back)
+            _hipsW = Mathf.MoveTowards(_hipsW, _take != null && _grabs != null || _walk is { Stood: not null } ? 1f : 0f, dt / 0.25f);
+            _hipsYaw = _hipsW > 0f ? HipYaw() * _hipsW : 0f;
             float yaw = 0f, pitch = -1f, w = 0.55f, speed = 3f;
             Vector3? at = lead;
             if (at == null && _target != null && _t >= _awayUntil)
@@ -701,10 +708,12 @@ namespace SmuckoDome.Game.Entities
                 at = busy;   // (Lilith.Hold.cs: her hands have her eyes)
                 turning = false;
             }
+            if (Speaking && _t < _asideTill + 3f && _walk == null && !Listening && (_take == null || _take.S.Chore))
+                at = _aside;   // (a word to somebody across the room: her eyes are on them till she's said it, a glass and a rag in her hands or not; pouring, on that)
             if (at is Vector3 eye)
             {
                 var d = transform.InverseTransformDirection(eye - _head!.position);
-                yaw = Mathf.Clamp(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -75f, 75f);
+                yaw = Mathf.Clamp(Mathf.DeltaAngle(_hipsYaw, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg), -75f, 75f);
                 pitch = Mathf.Clamp(-Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg, -30f, 38f);
                 w = 0.95f;
                 speed = 3.8f;
