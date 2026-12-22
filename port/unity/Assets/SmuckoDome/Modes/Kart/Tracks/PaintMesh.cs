@@ -49,6 +49,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             if (_mat == null)
             {
+                Spot(Color.white);
                 _mat = Mats.Lit(Color.white, "paint");
                 _mat.SetTexture("_BaseMap", _pal);
             }
@@ -56,6 +57,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _pal!.Apply(false);
             _dirty = false;
             return _mat;
+        }
+
+        /// <summary>A new material that glows in the shapes' own colours, `power` times over (bulbs, fluorescent paint): for <see cref="Commit"/>.</summary>
+        public static Material Glowing(string name, float power)
+        {
+            Spot(Color.white);
+            var m = Mats.Glowing(Color.white, Color.white * power, name);
+            m.SetTexture("_BaseMap", _pal);
+            m.SetTexture("_EmissionMap", _pal);
+            return m;
         }
 
         // ------------------------------------------------------------------ the frame
@@ -198,6 +209,37 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
         }
 
+        /// <summary>A smooth skin over nu x nv points (a hide, a sail, a face): at(i, j), each patch its own colour, turned away from mid(j).
+        /// round: i goes all the way round and meets itself.</summary>
+        public void Skin(int nu, int nv, Func<int, int, Vector3> at, Func<int, int, Color> paint, Func<int, Vector3> mid, bool round = true)
+        {
+            var p = new Vector3[nv, nu];
+            var n = new Vector3[nv, nu];
+            for (int j = 0; j < nv; j++)
+                for (int i = 0; i < nu; i++)
+                    p[j, i] = at(i, j);
+            for (int j = 0; j < nv; j++)
+                for (int i = 0; i < nu; i++)
+                {
+                    int i0 = round ? (i + nu - 1) % nu : Math.Max(0, i - 1), i1 = round ? (i + 1) % nu : Math.Min(nu - 1, i + 1);
+                    var q = Vector3.Cross(p[j, i1] - p[j, i0], p[Math.Min(nv - 1, j + 1), i] - p[Math.Max(0, j - 1), i]);
+                    var o = p[j, i] - mid(j);
+                    if (q.sqrMagnitude < 1e-10f) q = o;
+                    n[j, i] = (Vector3.Dot(q, o) < 0f ? -q : q).normalized;
+                }
+            for (int j = 0; j < nv - 1; j++)
+                for (int i = 0; i < (round ? nu : nu - 1); i++)
+                {
+                    int e = (i + 1) % nu;
+                    var uv = Spot(paint(i, j));
+                    int k = Put(p[j, i], n[j, i], uv);
+                    Put(p[j, e], n[j, e], uv); Put(p[j + 1, e], n[j + 1, e], uv); Put(p[j + 1, i], n[j + 1, i], uv);
+                    var o = n[j, i] + n[j, e] + n[j + 1, e] + n[j + 1, i];
+                    Tri(k, k + 1, k + 2, o);
+                    Tri(k, k + 2, k + 3, o);
+                }
+        }
+
         /// <summary>A tyre lying flat (its hole up), r across, h thick.</summary>
         public void Tyre(Vector3 mid, float r, float h, Color col, int sides = 10)
         {
@@ -235,7 +277,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             m.SetUVs(0, _uv);
             m.SetTriangles(_t, 0);
             m.RecalculateBounds();
-            return RockMesh.Put(parent, name, m, mat != null ? mat : Mat(), shadow);
+            var paint = Mat();   // (the palette goes up with it)
+            return RockMesh.Put(parent, name, m, mat != null ? mat : paint, shadow);
         }
     }
 }
