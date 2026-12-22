@@ -128,8 +128,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var light = Glows("holo_white", 2.2f, 2.6f, 2.8f);
             foreach (float s in new[] { -1f, 1f })
             {   // (eyes with long lashes, lips: read from the ground, thirty metres down)
-                face.Box(light, new Vector3(s * 0.45f, 1.5f, 1.12f), new Vector3(0.5f, 0.24f, 0.06f), Quaternion.Euler(0, 0, s * 14f)).Box(edge, new Vector3(s * 0.45f, 1.5f, 1.17f), new Vector3(0.18f, 0.24f, 0.04f));
-                face.Box(edge, new Vector3(s * 0.5f, 1.95f, 1.05f), new Vector3(0.62f, 0.09f, 0.06f), Quaternion.Euler(0, 0, s * 20f)).Box(edge, new Vector3(s * 0.78f, 1.68f, 1.02f), new Vector3(0.3f, 0.07f, 0.05f), Quaternion.Euler(0, 0, s * 38f));
+                face.Box(light, new Vector3(s * 0.45f, 1.5f, 1.12f), new Vector3(0.5f, 0.24f, 0.06f), Quaternion.Euler(0, 0, s * -5f)).Box(edge, new Vector3(s * 0.45f, 1.5f, 1.17f), new Vector3(0.18f, 0.24f, 0.04f));
+                face.Box(edge, new Vector3(s * 0.5f, 1.95f, 1.05f), new Vector3(0.62f, 0.09f, 0.06f), Quaternion.Euler(0, 0, s * -10f)).Box(edge, new Vector3(s * 0.78f, 1.68f, 1.02f), new Vector3(0.3f, 0.07f, 0.05f), Quaternion.Euler(0, 0, s * -28f));
                 face.Box(pink, new Vector3(s * 0.17f, 0.78f, 1.08f), new Vector3(0.4f, 0.17f, 0.08f), Quaternion.Euler(0, 0, s * 16f)).Box(pink, new Vector3(s * 0.15f, 0.6f, 1.06f), new Vector3(0.36f, 0.16f, 0.08f), Quaternion.Euler(0, 0, s * 12f));
                 // (her hair, down over each shoulder)
                 var lock_ = new RockMesh();

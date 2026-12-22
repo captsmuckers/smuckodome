@@ -62,8 +62,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return m;
         }
 
+        /// <summary>How strong a glow of 1 is drawn: over about 1 a colour washes out to white.</summary>
+        const float GlowK = 0.42f;
+
         static Material Glows(string name, float r, float g, float b)
-            => _made.TryGetValue("glow " + name, out var had) && had != null ? had : _made["glow " + name] = Mats.Glowing(new Color(r, g, b) * 0.12f, new Color(r, g, b), "neon_glow_" + name);
+            => _made.TryGetValue("glow " + name, out var had) && had != null ? had : _made["glow " + name] = Mats.Glowing(Solid(new Color(r, g, b) * 0.06f), Solid(new Color(r, g, b) * GlowK), "neon_glow_" + name);
 
         static readonly Material?[] _tubes = new Material?[6];
         /// <summary>A tube of light in the k-th of the city's colours.</summary>
@@ -531,7 +534,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int s = 0; s < 4; s++)
             {
                 var col = Neons[new[] { 0, 1, 2, 3 }[s]];
-                var m = Mats.Glowing(new Color(col.R, col.G, col.B) * 0.1f, new Color(col.R, col.G, col.B), "neon_tile" + s);
+                var m = Mats.Glowing(Solid(new Color(col.R, col.G, col.B) * 0.1f), new Color(col.R, col.G, col.B), "neon_tile" + s);
                 _tiles.Add((m, new Color(col.R, col.G, col.B)));
                 var r = new RockMesh();
                 for (int i = -8; i < 8; i++)
@@ -546,7 +549,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
             // the floor's own light, on the beat; the crowd: packed on the floor round the booth, and along the walls behind the road
             foreach (var (x, z) in new[] { (-9f, 0f), (9f, 0f), (0f, 9f), (0f, -9f) })
-                if (Lights.Omni(Root, W3(NeonTrack.DanceFloor + V(x, z), 4.2), Col(1, 1, 1), 24.0, 100.0) is Light l)
+                if (Lights.Omni(Root, W3(NeonTrack.DanceFloor + V(x, z), 9.5), Col(1, 1, 1), 28.0, 100.0) is Light l)
                     _floorLights.Add(l);
             var crowd = new CrowdMesh();
             Color[] wear = { new Color(0.9f, 0.1f, 0.45f), new Color(0.1f, 0.7f, 0.85f), new Color(0.55f, 0.2f, 0.9f), new Color(0.95f, 0.75f, 0.2f), new Color(0.08f, 0.07f, 0.1f), new Color(0.8f, 0.8f, 0.85f) };
@@ -626,13 +629,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 bool on = ((int)Math.Floor(beat) + k) % 4 < 2;
                 float fade = 1f - 0.55f * (float)(beat - Math.Floor(beat));
-                _tiles[k].M.SetColor("_EmissionColor", _tiles[k].C * _power * (on ? 4.2f * fade : 0.3f));
+                _tiles[k].M.SetColor("_EmissionColor", _tiles[k].C * _power * (on ? 1.25f * fade : 0.08f));
             }
             for (int k = 0; k < _floorLights.Count; k++)
             {   // the floor's light thrown up on the crowd, a new colour every bar
                 var c = Neons[((int)Math.Floor(beat / 4.0) + k * 2) % 4];
                 _floorLights[k].color = new Color(c.R, c.G, c.B);
-                _floorLights[k].intensity = _power * (260f + 620f * Mathf.Pow(1f - (float)(beat - Math.Floor(beat)), 1.6f));
+                _floorLights[k].intensity = _power * (160f + 340f * Mathf.Pow(1f - (float)(beat - Math.Floor(beat)), 1.6f));
             }
             for (int k = 0; k < _lasers.Count; k++)
                 _lasers[k].localRotation = Quaternion.Euler(38f + 22f * Mathf.Sin((float)t * 0.9f + k), k * 36f + 40f * Mathf.Sin((float)t * 0.6f + k * 0.7f), 0);

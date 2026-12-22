@@ -333,5 +333,59 @@ namespace SmuckoDome.Tests.PlayMode
                 Done();
             }
         }
+
+        /// <summary>What's drawn is where it hits, for as long as it hits, and nothing jumps: the ball, the dragon's head, the dancer's feet, the
+        /// pixel bats, the signs; and the surge's dark is a second long and over with it.</summary>
+        [Test]
+        public void TheLooksAreTheHazards()
+        {
+            var t = KartTracks.Make("neon")!;
+            const double Dt = 1.0 / 60.0;
+            for (double x = 0.0; x < 80.0; x += Dt)
+                foreach (var h in t.Hazards)
+                {
+                    bool on = h.At(x).S == KartHazardState.Active;
+                    (Vec2 P, double Y) at, next;
+                    double fast;   // (m/s: faster than this is a jump)
+                    switch (h.Id)
+                    {
+                        case "roulette_ball": (at, next, fast) = (NeonMotion.Ball(h, x), NeonMotion.Ball(h, x + Dt), 45.0); break;
+                        case "neon_dragon": (at, next, fast) = (NeonMotion.Dragon(h, x), NeonMotion.Dragon(h, x + Dt), 25.0); break;
+                        case "pixel_bug": (at, next, fast) = (NeonMotion.Hopper(h, x), NeonMotion.Hopper(h, x + Dt), 40.0); break;
+                        case "falling_sign":
+                            if (on)
+                                Assert.AreEqual(0.0, NeonMotion.SignY(h, x), 1e-9, "down at " + x);
+                            continue;
+                        case "hologram":
+                            int foot = h.Cycle(x) % 2;
+                            if (on)
+                            {
+                                var f = NeonMotion.Foot(h, x, foot);
+                                Assert.Less(Vec2.Distance(f.P, h.Pos(x)), 0.02f, "her foot at " + x);
+                                Assert.AreEqual(0.0, f.Y, 1e-9, "down at " + x);
+                                Assert.Greater(NeonMotion.Foot(h, x, 1 - foot).Y, 3.0, "the other's up at " + x);
+                            }
+                            for (int k = 0; k < 2; k++)
+                            {
+                                var (a, b) = (NeonMotion.Foot(h, x, k), NeonMotion.Foot(h, x + Dt, k));
+                                Assert.Less(Vec2.Distance(a.P, b.P) + Math.Abs(a.Y - b.Y), 30.0 * Dt, "foot " + k + " jumps at " + x);
+                            }
+                            continue;
+                        default: continue;
+                    }
+                    if (on)
+                    {
+                        Assert.Less(Vec2.Distance(at.P, h.Pos(x)), 0.02f, h.Id + " at " + x);
+                        Assert.LessOrEqual(at.Y, h.R + 0.01, h.Id + " is low at " + x);
+                    }
+                    Assert.Less(Vec2.Distance(at.P, next.P) + Math.Abs(at.Y - next.Y), fast * Dt, h.Id + " jumps at " + x);
+                }
+            var e = t.Erupt!;
+            double hit = e.Phase + e.Warn;
+            Assert.AreEqual(1.0, NeonMotion.Power(e, e.Phase - 0.1), 1e-9);
+            Assert.Greater(NeonMotion.Power(e, hit + 2.0), 1.3, "too bright");
+            Assert.Less(NeonMotion.Power(e, hit + e.On - 0.5), 0.1, "a second of dark");
+            Assert.AreEqual(1.0, NeonMotion.Power(e, hit + e.On + 0.6), 1e-9, "back on");
+        }
     }
 }

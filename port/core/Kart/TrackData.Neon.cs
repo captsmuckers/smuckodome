@@ -88,7 +88,7 @@ namespace SmuckoDome.Core.Kart
             var spots = new Vector2[lats.Length];
             for (int k = 0; k < lats.Length; k++)
                 spots[k] = On(ArcadeIn, t, lats[(k + start) % lats.Length]);
-            Hop("pixel_bug", 1.2, 0.9, 0.0, 0.25, 0.65, "spin", spots);
+            Hop("pixel_bug", 1.2, 0.9, 0.0, 0.4, 0.5, "spin", spots);
         }
 
         void DefineHazards()
@@ -98,7 +98,7 @@ namespace SmuckoDome.Core.Kart
             Hop("hologram", 2.3, 4.0, 1.0, 1.2, 2.2, "slick", On(0, 0.45, 3.0), On(0, 0.55, -3.0), On(0, 0.5, 3.0), On(0, 0.6, -3.0));
             // the casino: the ball goes round the wheel against the karts, on the outside, from the way out to the way in, and drops; coins all over
             // the way out
-            var from = Wheel + V(Math.Sin(105.0 * Math.PI / 180.0), -Math.Cos(105.0 * Math.PI / 180.0)) * (float)(RingR + 2.8);
+            var from = Wheel + V(Math.Sin(105.0 * Math.PI / 180.0), -Math.Cos(105.0 * Math.PI / 180.0)) * (float)(RingR + 3.5);
             Hazards.Add(new KartHazard { Id = "roulette_ball", A = from, B = from, Hub = Wheel, Turn = -210.0, R = 1.5, Period = 13.0, Phase = 0.0, Warn = 1.5, On = 10.0 });
             Slab("jackpot", 9, 0.75, 3.0, 6.0, 4.8, 8.0, 2.0, 1.4, 3.6, "slick");
             // the arcade machine: two rows of bugs
