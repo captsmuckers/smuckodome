@@ -428,7 +428,7 @@ namespace SmuckoDome.App.Lobby
             _fov = _camOn ? Mathf.Lerp(_fov, fov, k) : 50f;
             _camOn = true;
             _arms = mine && !(C.Over && _cPause > 0) && AtOche;
-            return new CasinoFocus { Pos = _camAt, Fw = Vec3.Normalize(_camTo - _camAt), Near = _arms ? 0.12f : 0f, Fov = _fov, Key = "board" };
+            return new CasinoFocus { Pos = _camAt, Fw = Vec3.Normalize(_camTo - _camAt), HideMe = mine && !_arms && !(C.Over && _cPause > 0), Near = _arms ? 0.12f : 0f, Fov = _fov, Key = "board" };
         }
         bool _arms;
         Vec3 _camAt, _camTo;

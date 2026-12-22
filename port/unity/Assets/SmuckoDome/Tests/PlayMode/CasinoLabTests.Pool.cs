@@ -306,6 +306,19 @@ namespace SmuckoDome.Tests.PlayMode
             yield return Until(h, () => p.ShotsTaken == 2, 1, "struck twice");
             yield return Until(h, () => !p.Rolling && !p.Playing, 25, "still again");
             h.Check("same again", p.Wrong == 0 && p.C.Sim.Hash() == p.Gm.Sim.Hash());
+            // a ball lying right behind the white: the cue goes over it, not through it
+            if (p.Placing)
+                yield return Click(h);
+            yield return Secs(0.5);
+            double bx = p.C.Sim.X[0] - p.AimDir.X * 0.14, by = p.C.Sim.Y[0] - p.AimDir.Y * 0.14;
+            p.C.Sim.Put(14, bx, by);
+            yield return Secs(0.8);
+            var over = PoolTable.W(bx, by, PoolTableShape.R);
+            var axis = (p.CueTip - p.CueButt).normalized;
+            var toBall = new Vector3(over.X, over.Y, -over.Z) - p.CueButt;
+            float clear = Vector3.Cross(toBall, axis).magnitude;
+            h.Check("cue not over my head", p.CueButt.y - p.CueTip.y < (p.CueButt - p.CueTip).magnitude * 0.29f, p.CueButt.y - p.CueTip.y);
+            h.Check("cue over the ball", p.CueShown && clear > (float)PoolTableShape.R + 0.006f, clear);
             // LILITH: without recordings not a word (nor on the screen); with them, one remark, then she keeps still
             int said = h.C.Bar.Talk.Said;
             LoungeVoice.Dir = System.IO.Path.Combine(Application.temporaryCachePath, "no_such_lines");
@@ -388,6 +401,9 @@ namespace SmuckoDome.Tests.PlayMode
             yield return ClickOn(h, new Vec3(23.6f, 1, z - 0.3f), new Vec3(CasinoRoom.LoungeX1 - 0.15f, 1.7f, z - 0.1f), "@darts|a1");
             yield return Secs(1.2);
             yield return PressCap(h, "darts", "a1.go");
+            yield return Until(h, () => d.V.Stage == DuelStage.Practice && d.Seen, 1, "practicing");
+            yield return Secs(0.1);
+            h.Check("walking up to the line I'm not in my own way", d.MyThrow || h.C.SelfHidden);
             yield return Until(h, () => d.MyThrow, 4, "at the line, a dart up");
             h.Check("301", d.C.Left[0] == 301);
             h.Check("tab card", h.C.TabCard()?.Id == "casino:darts", h.C.TabCard()?.Id);

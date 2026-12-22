@@ -709,6 +709,30 @@ namespace SmuckoDome.App.Lobby
             foreach (double s in new[] { To(PS.HalfW, PS.HalfL), To(OutX, OutY) })
                 tan = Mathf.Max(tan, need / Mathf.Max(0.03f, (float)s - (off * R + back)));
             float ang = Mathf.Min(Mathf.Atan(tan), 32f * Mathf.Deg2Rad);
+            // and over any ball that lies under it: up to 15 degrees by the butt (more, and the hands would be over my head), the rest by meeting
+            // the white higher up; eased, or it would jump as I aim past a ball
+            if (aiming)
+            {
+                const float Most = 15f * Mathf.Deg2Rad;
+                float over = 0f, hop = 0f;
+                for (int i = 1; i < PoolSim.N; i++)
+                {
+                    if (!C.Sim.On[i])
+                        continue;
+                    var q = W(C.Sim.X[i], C.Sim.Y[i], PS.R).ToUnity() - ball;
+                    float s = -Vector3.Dot(q, d) - (off * R + back), side = Mathf.Abs(Vector3.Dot(q, right) - (float)_side * R);
+                    if (s <= 0.02f || s >= CueLen || side >= R + 0.013f)
+                        continue;
+                    float h = ball.y + R + 0.016f - tip.y, near = Mathf.Max(0.03f, s - R * 0.5f);
+                    over = Mathf.Max(over, Mathf.Min(Mathf.Atan(h / near), Most));
+                    hop = Mathf.Max(hop, Mathf.Clamp(h - near * Mathf.Tan(Mathf.Max(ang, Most)), 0f, R * 0.8f));
+                }
+                float k = 1f - Mathf.Exp(-9f * Time.deltaTime);
+                _over = Mathf.Lerp(_over, over, k);
+                _hop = Mathf.Lerp(_hop, hop, k);
+            }
+            ang = Mathf.Max(ang, _over);
+            tip += Vector3.up * _hop;
             float lift = stroke && _sinceStrike > 0.45f ? (_sinceStrike - 0.45f) * 0.35f : 0f;
             var dir = (d * Mathf.Cos(ang) - Vector3.up * Mathf.Sin(ang)).normalized;
             CueTip = tip + Vector3.up * lift;
@@ -719,6 +743,7 @@ namespace SmuckoDome.App.Lobby
             Pose();
         }
         double _cueX, _cueY;
+        float _over, _hop;
 
         /// <summary>The little cue ball low on the right of my view, with the chalk mark where the tip will meet it.</summary>
         void TipPicture(bool on)
@@ -757,7 +782,7 @@ namespace SmuckoDome.App.Lobby
             _rolling.volume = Mathf.Lerp(_rolling.volume, want, 0.2f);
         }
 
-        readonly PlayPose?[] _pose = new PlayPose?[2];
+        bool _down;
 
         /// <summary>The shooter's body over the cue: the bridge on the cloth, the other hand at the butt.</summary>
         void Pose()
@@ -765,7 +790,11 @@ namespace SmuckoDome.App.Lobby
             var p = Casino.PlayerOf((int)V.Pid[CShooter]) as PlayerBody;
             if (p == null || p.Rig == null)
                 return;
-            PlayPose.On(p).Cue(CueTip, CueButt, Bridge, _sinceStrike < 0.75f);
+            // (on the way round the table I walk: the hands take the cue once I'm there)
+            if (!_playing && _sinceStrike >= 0.75f)
+                _down = Vec3.Distance(Flat0(p.Position), Flat0(Stance(C.Sim.X[0], C.Sim.Y[0], _ax, _ay).Foot)) < (_down ? 0.6f : 0.35f);
+            if (_down)
+                PlayPose.On(p).Cue(CueTip, CueButt, Bridge, _sinceStrike < 0.75f);
         }
 
         public override void Teardown()

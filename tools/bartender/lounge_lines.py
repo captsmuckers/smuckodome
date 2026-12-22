@@ -28,6 +28,13 @@ sys.argv = [argv[0], OUT, "--ports", opts["ports"]]
 src = open(os.path.join(HERE, "kart_lines.py"), encoding="utf-8").read()
 exec(compile(src[:src.index("inst = json.load")], "kart_lines.py", "exec"))   # (its helpers; not its run)
 
+_errors = errors
+
+
+def errors(want, got):
+    return _errors(want.replace("centre", "center"), got)   # (as speech-to-text writes it)
+
+
 LINES = os.path.join(HERE, "..", "..", "port", "core", "Casino", "LoungeLines.cs")
 TAKES = int(opts.get("takes", 8))
 only = set(int(x) for x in opts["only"].split(",")) if "only" in opts else None
