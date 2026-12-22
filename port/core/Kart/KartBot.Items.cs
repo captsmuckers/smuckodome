@@ -202,7 +202,7 @@ namespace SmuckoDome.Core.Kart
             }
             // a missile about to land: hard over at the last beep; flames from the kart ahead; someone with a bomb who'd like to share it
             var (ms, mt) = MissileOn(r);
-            if (ms != null && mt < 0.5 && Luck(r.Pid, ms.Id) < 0.1 + 0.55 * sk)
+            if (ms != null && mt < 0.5 && Luck(r.Pid, ms.Id) < 0.15 + 0.6 * sk)
                 Side(ms.Id, 4.5);
             if (FlamesAhead(r) is { } hot && Luck(r.Pid, hot.Items) < 0.3 + 0.6 * sk)
                 Side(hot.Pid, 3.5);

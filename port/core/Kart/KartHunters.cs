@@ -227,7 +227,7 @@ namespace SmuckoDome.Core.Kart
             ShootThings(r, p => InCone(r, p, -1, FlameRange, FlameCone));
             foreach (var o in Racers)
                 if (o != r && o.Kart != null && InCone(r, KartPos(o), -1, FlameRange, FlameCone) && Clear(r, KartPos(o)))
-                    Hit(o, 0.9, r, "flamer");
+                    Hit(o, 0.7, r, "flamer");
             foreach (var t in Things)
                 if (t.Kind == "oil" && t.Fuse <= 0.0 && InCone(r, t.Pos, -1, FlameRange, FlameCone))
                     t.Fuse = ChainT;
