@@ -91,6 +91,8 @@ namespace SmuckoDome.Core.Casino
             public readonly List<int> Potted = new List<int>();
             /// <summary>The shooter's own balls down; the most cushions and balls one of them touched on its way (a fluke or a fine shot).</summary>
             public int Own, Detours;
+            /// <summary>A ball of theirs went straight in from over a metre.</summary>
+            public bool Long;
             /// <summary>The 8 went when it shouldn't have.</summary>
             public bool EightLost;
             public bool WasBreak;
@@ -124,7 +126,11 @@ namespace SmuckoDome.Core.Casino
             InHand = false;
             Clock = ShotClock;
             foreach (int b in r.Potted)
-                r.Detours = Math.Max(r.Detours, DetoursOf(b));
+            {
+                int d = DetoursOf(b);
+                r.Detours = Math.Max(r.Detours, d);
+                r.Long |= d == 0 && RunOf(b) > 1.0;
+            }
             if (Alone)
             {
                 r.Own = r.Potted.Count;
@@ -195,11 +201,34 @@ namespace SmuckoDome.Core.Casino
             InHand = true;
         }
 
+        /// <summary>How far a potted ball ran from where it was first met to its pocket.</summary>
+        double RunOf(int ball)
+        {
+            bool met = false;
+            double x = 0, y = 0;
+            foreach (var e in Sim.Events)
+            {
+                if (e.Kind == PoolEv.Ball && e.B == ball && !met)
+                {
+                    met = true;
+                    x = e.X;
+                    y = e.Y;
+                }
+                else if (e.Kind == PoolEv.Pot && e.A == ball)
+                    return met ? Math.Sqrt((e.X - x) * (e.X - x) + (e.Y - y) * (e.Y - y)) : 0;
+            }
+            return 0;
+        }
+
         /// <summary>How many things a potted ball met between first being hit and dropping: 0 is straight in.</summary>
         int DetoursOf(int ball)
         {
             int n = 0;
             bool hit = false;
+            double px = 9, py = 9;
+            foreach (var e in Sim.Events)
+                if (e.Kind == PoolEv.Pot && e.A == ball)
+                    (px, py) = (e.X, e.Y);
             foreach (var e in Sim.Events)
             {
                 if (e.Kind == PoolEv.Ball && (e.A == ball || e.B == ball))
@@ -208,7 +237,7 @@ namespace SmuckoDome.Core.Casino
                     else if (e.A != 0) n++;   // (another ball sent it: a combination)
                     hit = true;
                 }
-                else if (e.Kind == PoolEv.Cushion && e.A == ball && e.V > 0.15)
+                else if (e.Kind == PoolEv.Cushion && e.A == ball && (e.X - px) * (e.X - px) + (e.Y - py) * (e.Y - py) > 0.0169)   // (the pocket's own jaws don't count)
                     n++;
                 else if (e.Kind == PoolEv.Pot && e.A == ball)
                     break;

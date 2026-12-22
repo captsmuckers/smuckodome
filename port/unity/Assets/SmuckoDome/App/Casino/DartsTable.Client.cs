@@ -390,15 +390,13 @@ namespace SmuckoDome.App.Lobby
         {
             if (Mine < 0 || Btn.At?.Tid != Id)
             {
-                _camOn = false;
+                _camOn = _arms = false;
                 return null;
             }
             if (!InGame && V.Stage != DuelStage.Over || !Seen)
             {
-                _camOn = false;
-                var sv = SlateView(Mine);
-                sv.Fov = 62f;
-                return sv;
+                _camOn = _arms = false;
+                return SlateView(Mine);
             }
             float z = CasinoRoom.DartsAt.Z, eye = CasinoRoom.LoungeX1 - 0.09f - Oche;
             bool mine = Mine == CThrower && V.Stage != DuelStage.Over;
@@ -406,7 +404,7 @@ namespace SmuckoDome.App.Lobby
             float fov;
             if (mine)
             {
-                at = L.At(new Vec3(eye - 0.2f, 1.67f, z - 0.03f));
+                at = L.At(new Vec3(eye - 0.24f, 1.59f, z - 0.04f));
                 to = OnBoard(0.11 + _ax * 0.3, _ay * 0.3 - 0.02);
                 fov = 27f;
             }
@@ -422,8 +420,10 @@ namespace SmuckoDome.App.Lobby
             _camTo = _camOn ? Vec3.Lerp(_camTo, to, k) : to;
             _fov = _camOn ? Mathf.Lerp(_fov, fov, k) : 50f;
             _camOn = true;
-            return new CasinoFocus { Pos = _camAt, Fw = Vec3.Normalize(_camTo - _camAt), HideMe = mine && !(C.Over && _cPause > 0), Fov = _fov, Key = "board" };
+            _arms = mine && !(C.Over && _cPause > 0) && AtOche;
+            return new CasinoFocus { Pos = _camAt, Fw = Vec3.Normalize(_camTo - _camAt), Near = _arms ? 0.12f : 0f, Fov = _fov, Key = "board" };
         }
+        bool _arms;
         Vec3 _camAt, _camTo;
         float _fov;
         bool _camOn;
@@ -433,8 +433,8 @@ namespace SmuckoDome.App.Lobby
         const float ScoreZ = 6.17f, ScoreW = 0.46f, ScoreH = 0.6f;
         GameObject? _inHand, _ringGo;
         Material? _ringMat;
-        readonly WorldText?[] _name = new WorldText?[2], _left = new WorldText?[2];
-        WorldText? _turnT, _foot;
+        readonly TMPro.TextMeshPro?[] _name = new TMPro.TextMeshPro?[2], _left = new TMPro.TextMeshPro?[2];
+        TMPro.TextMeshPro? _turnT, _foot;
         GameObject? _under;
 
         void BuildLook()
@@ -444,10 +444,21 @@ namespace SmuckoDome.App.Lobby
             float x = CasinoRoom.LoungeX1;
             var outline = new List<GameObject?>();
             // a dark round of cork-backed wood behind the board, so a near miss has somewhere to go
-            var back = CasinoRoom.VCyl(Root, 0.34f, 0.018f, L.At(new Vec3(x - 0.032f, CasinoRoom.DartsAt.Y, CasinoRoom.DartsAt.Z)), new Rgba(0.10f, 0.045f, 0.03f), new Vec3(0, 0, 90f));
-            CasinoRoom.Shade(back, 0.55f);
-            var rim = CasinoRoom.VCyl(Root, 0.35f, 0.012f, L.At(new Vec3(x - 0.028f, CasinoRoom.DartsAt.Y, CasinoRoom.DartsAt.Z)), new Rgba(0.55f, 0.4f, 0.18f), new Vec3(0, 0, 90f));
-            CasinoRoom.Shade(rim, 0.35f, 0.8f);
+            GameObject Disc(float r, float th, float off, Color col, float smooth, float metal)
+            {
+                var g = new GameObject("round");
+                g.transform.SetParent(Root, false);
+                g.transform.SetPositionAndRotation(L.At(new Vec3(x - off, CasinoRoom.DartsAt.Y, CasinoRoom.DartsAt.Z)).ToUnity(), Quaternion.LookRotation(Vector3.right));
+                g.transform.localScale = new Vector3(r, r, th);
+                g.AddComponent<MeshFilter>().sharedMesh = CigarLook.Cylinder(72);
+                var m = Mats.Lit(col, "dart round");
+                m.SetFloat("_Smoothness", smooth);
+                m.SetFloat("_Metallic", metal);
+                g.AddComponent<MeshRenderer>().sharedMaterial = m;
+                return g;
+            }
+            Disc(0.335f, 0.018f, 0.032f, new Color(0.10f, 0.045f, 0.03f), 0.4f, 0f);
+            var rim = Disc(0.345f, 0.012f, 0.028f, new Color(0.5f, 0.36f, 0.16f), 0.62f, 0.85f);
             outline.Add(rim);
             if (Models.Load("bar/dartboard") == null)
             {
@@ -473,20 +484,19 @@ namespace SmuckoDome.App.Lobby
             Slab(ScoreW + 0.07f, ScoreH + 0.07f, 0.012f, 0.026f, new Rgba(0.15f, 0.06f, 0.035f), 0.35f);
             Slab(ScoreW + 0.012f, ScoreH + 0.012f, 0.002f, 0.012f, new Rgba(0.62f, 0.45f, 0.2f), 0.3f, 0.85f);
             Slab(ScoreW, ScoreH, -0.003f, 0.012f, new Rgba(0.03f, 0.032f, 0.034f), 0.9f);
-            var chalk = new Color(0.93f, 0.9f, 0.82f);
-            WorldText T(float u, float v, float h, Color col)
-            {
-                var w = WorldText.Make(Root, "", Vector3.zero, 64, col, false, h / 64f, 0);
-                w.transform.SetPositionAndRotation((c + new Vec3(-0.0105f, v, u)).ToUnity(), WorldText.Facing(Vector3.left, Vector3.up));
-                return w;
-            }
+            var chalk = LoungeKit.Chalk;
+            TMPro.TextMeshPro? T(float u, float v, float h, Color col) => LoungeKit.Letters(Root, c + new Vec3(-0.0105f, v, u), new Vec3(-1, 0, 0), Vec3.UnitY, h, col);
+            // the ledges the stakes lie on
+            for (int i = 0; i < 2; i++)
+                if (ChipsAt(i) is Vec3 ca)
+                    CasinoRoom.Shade(CasinoRoom.VBox(Root, new Vec3(0.055f, 0.006f, 0.12f), ca + new Vec3(0.004f, -0.003f, 0), new Rgba(0.45f, 0.32f, 0.15f)), 0.35f, 0.85f);
             for (int i = 0; i < 2; i++)
             {
-                _name[i] = T(0, 0.235f, 0.05f, new Color(0.72f, 0.7f, 0.64f));
-                _left[i] = T(0, 0.105f, 0.17f, chalk);
+                _name[i] = T(0, 0.235f, 0.055f, LoungeKit.ChalkDim);
+                _left[i] = T(0, 0.105f, 0.19f, chalk);
             }
             _turnT = T(0, -0.09f, 0.075f, chalk);
-            _foot = T(0, -0.225f, 0.045f, new Color(0.72f, 0.7f, 0.64f));
+            _foot = T(0, -0.225f, 0.05f, LoungeKit.ChalkDim);
             _under = CasinoRoom.VBox(Root, new Vec3(0.002f, 0.006f, 0.17f), c, new Rgba(0.85f, 0.82f, 0.74f));
             // a picture light over the lot: board, slates, scores
             var lg = new GameObject("darts_light");
@@ -569,7 +579,7 @@ namespace SmuckoDome.App.Lobby
             {
                 float outw = _arm < 0.09f ? _arm / 0.09f : Mathf.Max(0f, 1f - (_arm - 0.3f) / 0.4f), back = (float)_draw * (_arm < 0.3f ? 1f - Mathf.Clamp01(outw * 1.5f) : 1f);
                 float shake = _press >= 0 && _t - _press > DartHand.Sweet1 ? Mathf.Sin((float)_t * 55f) * 0.0012f : 0f;
-                var p = L.At(new Vec3(CasinoRoom.LoungeX1 - 0.09f - Oche + 0.16f, 1.60f, CasinoRoom.DartsAt.Z + 0.075f));
+                var p = L.At(new Vec3(CasinoRoom.LoungeX1 - 0.09f - Oche + 0.17f, 1.475f, CasinoRoom.DartsAt.Z + 0.085f));
                 return (p + new Vec3(-0.13f * back + 0.27f * Mathf.Clamp01(outw), (float)_sy * 0.35f + shake + 0.02f * Mathf.Clamp01(outw), (float)_sx * 0.35f)).ToUnity();
             }
         }
@@ -581,7 +591,13 @@ namespace SmuckoDome.App.Lobby
             var aim = OnBoard(_sx, _sy).ToUnity();
             if (InGame && Seen && V.Pid[CThrower] != 0 && !(C.Over && _cPause > 0) && Casino.PlayerOf((int)V.Pid[CThrower]) is PlayerBody b && b.Rig != null
                 && MathF.Abs(b.Position.X - (L.C.X + CasinoRoom.LoungeX1 - 0.09f - Oche - 0.22f)) < 0.4f)
-                PlayPose.On(b).Dart(hand, aim, (float)_draw);
+            {
+                var pp = PlayPose.On(b);
+                pp.Dart(hand, aim, (float)_draw);
+                pp.Headless = _arms && b.PeerId == MeId;
+            }
+            else if (Mine >= 0 && Casino.PlayerOf(MeId) is PlayerBody mb && mb.GetComponent<PlayPose>() is PlayPose mp)
+                mp.Headless = false;
             if (_inHand == null)
                 return;
             _inHand.SetActive(up);
@@ -614,25 +630,25 @@ namespace SmuckoDome.App.Lobby
                 float u = two ? (i == 0 ? -0.115f : 0.115f) : 0f;
                 foreach (var w in new[] { _name[i], _left[i] })
                     w!.transform.position = new Vector3(w.transform.position.x, w.transform.position.y, L.At(new Vec3(0, 0, ScoreZ + u)).ToUnity().z);
-                _name[i]!.Text = two ? Short(V.Name[i]) : on && i == 0 ? Short(V.Name[V.Practiser]) : "";
-                _left[i]!.Text = two || on && i == 0 ? C.Left[i].ToString() : "";
+                _name[i]!.text = two ? Short(V.Name[i]) : on && i == 0 ? Short(V.Name[V.Practiser]) : "";
+                _left[i]!.text = two || on && i == 0 ? C.Left[i].ToString() : "";
             }
             string darts = "";
             foreach (int p in _cScored)
                 darts += (darts == "" ? "" : "   ") + p;
-            _turnT!.Text = !on ? "301" : C.Bust ? darts + "   bust" : darts;
+            _turnT!.text = !on ? "301" : C.Bust ? darts + "   bust" : darts;
             long best = on ? (two ? 0 : _cBest[V.Practiser]) : Mine >= 0 ? _cBest[Mine] : 0;
-            _foot!.Text = V.Stage == DuelStage.Practice ? C.Thrown[0] + " darts" + (best > 0 ? "      best " + best : "") : best > 0 ? "best " + best + " darts" : "";
+            _foot!.text = V.Stage == DuelStage.Practice ? C.Thrown[0] + " darts" + (best > 0 ? "      best " + best : "") : best > 0 ? "best " + best + " darts" : "";
             _under!.SetActive(two && V.Stage == DuelStage.Play);
             _under.transform.position = L.At(new Vec3(CasinoRoom.LoungeX1 - 0.055f - 0.0105f, 1.62f + 0.015f, ScoreZ + (C.Turn == 0 ? -0.115f : 0.115f))).ToUnity();
         }
 
         static string Short(string n) => n.Length > 9 ? n.Substring(0, 9) : n;
 
-        protected override string GoLabel(bool alone) => alone ? "PRACTISE" : "PLAY";
+        protected override string GoLabel(bool alone) => alone ? "Practice" : "Play";
         public override List<string>? HowTo => new List<string>
         {
-            "{grab} the board for a place at it. The brass caps on the slate set the stake; both press PLAY. Alone: PRACTISE.",
+            "{grab} the board for a place at it. The small brass buttons set the stake; both press Play. Alone: Practice.",
             "301, three darts a turn, down to nothing exactly; below it is a bust and the turn doesn't count.",
             "Aim with the mouse (left stick). Hold {grab}: the arm draws back and the ring closes; let go while it's closed.",
             "Hold {slap} to hold your breath: a steady hand, for a moment, once a dart. What you've drunk shows. {crouch} ends a practice, {jump} leaves.",

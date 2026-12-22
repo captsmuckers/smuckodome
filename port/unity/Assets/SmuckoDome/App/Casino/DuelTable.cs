@@ -38,7 +38,7 @@ namespace SmuckoDome.App.Lobby
     /// A game for two in LILITH'S lounge (2026-12-22, the owner: "yes, make them playable"): what the pool table and the dartboard
     /// share, over Core <see cref="DuelRules"/>. LEFT-CLICK the thing itself and one of its two places is yours; a small slate there
     /// has the stake (up, down) and the button that starts: alone that's practice, for nothing; with somebody at the other place both
-    /// must press it, and the stakes go into the bank's escrow together. Coming up to somebody practising disturbs nothing: your slate
+    /// must press it, and the stakes go into the bank's escrow together. Coming up to somebody practicing disturbs nothing: your slate
     /// waits, and theirs shows you're there when they put the cue down ({use}). {jump} leaves; in a game you have twenty seconds to
     /// come back (as when your connection drops) before it's the other's. The players' bodies are the server's while they play: they walk
     /// round by themselves to where they shoot or throw from, nobody can touch them (CasinoFair: they're inside a place), and nothing
@@ -90,11 +90,15 @@ namespace SmuckoDome.App.Lobby
         // ------------------------------------------------------------------ build (every peer)
 
         protected readonly Transform[] Slates = new Transform[2];
-        readonly WorldText?[] _line1 = new WorldText?[2], _line2 = new WorldText?[2];
-        protected const float SlateW = 0.36f, SlateH = 0.2f;
+        readonly TMPro.TextMeshPro?[] _line1 = new TMPro.TextMeshPro?[2], _line2 = new TMPro.TextMeshPro?[2], _goT = new TMPro.TextMeshPro?[2];
+        readonly Transform?[] _chips = new Transform?[2];
+        protected const float SlateW = 0.30f, SlateH = 0.13f;
 
-        /// <summary>The two slates: a chalked line for the stake, one for who's in, and three caps in brass.</summary>
-        protected void BuildSlates(string alone)
+        /// <summary>Where the chips of place i's stake lie (world; null: this table has nowhere to lay them).</summary>
+        protected virtual Vec3? ChipsAt(int i) => null;
+
+        /// <summary>The two plates: brass on mahogany, what you play for and who's in cut into it, three buttons to push.</summary>
+        protected void BuildSlates()
         {
             for (int i = 0; i < 2; i++)
             {
@@ -104,38 +108,36 @@ namespace SmuckoDome.App.Lobby
                 t.SetParent(Root, false);
                 Slates[i] = t;
                 string p = Places[i];
-                void Cap(string bid, float u, float w, string glyph, string label, Rgba col) =>
-                    Btn.Add(this, p + "." + bid, t, WorldButtonPose.Face(at + right * u - up * 0.058f + n * 0.004f, n, up), new ButtonOptions
+                void Cap(string bid, float u, float r, Rgba col, float metal, string label)
+                {
+                    var b = Btn.Add(this, p + "." + bid, t, WorldButtonPose.Face(at + right * u - up * 0.031f, n, up), new ButtonOptions
                     {
-                        Glyph = glyph, Label = label, Color = col, Size = new Vec3(w, 0.016f, 0.05f), GlyphH = glyph.Length > 1 ? 0.02 : 0.032, Ink = glyph.Length > 1 ? new Rgba(0.9f, 0.82f, 0.66f) : new Rgba(0.07f, 0.04f, 0.02f),
+                        Visual = false, Round = true, Label = label, Color = col, Size = new Vec3(r * 2f, 0.012f, r * 2f),
                     });
-                var brass = new Rgba(0.42f, 0.31f, 0.15f);
-                Cap("dn", -0.14f, 0.052f, "-", "LOWER STAKE", brass);
-                Cap("up", -0.075f, 0.052f, "+", "HIGHER STAKE", brass);
-                Cap("go", 0.062f, 0.17f, alone, alone, new Rgba(0.30f, 0.055f, 0.05f));
+                    b.Round = true;
+                    b.Cap = LoungeKit.Push(b.Root.transform, r, col, metal);
+                }
+                Cap("dn", -0.108f, 0.0125f, new Rgba(0.56f, 0.42f, 0.2f), 0.9f, "LOWER STAKE");
+                Cap("up", -0.056f, 0.0125f, new Rgba(0.56f, 0.42f, 0.2f), 0.9f, "HIGHER STAKE");
+                Cap("go", 0.018f, 0.0165f, new Rgba(0.24f, 0.022f, 0.026f), 0f, "PLAY");
                 if (!Bld.Draws)
                     continue;
-                var rot = Quaternion.LookRotation(-n.ToUnity(), up.ToUnity());
-                GameObject? Slab(Vec3 size, float back, Rgba col, float rough, float metal = 0f)
+                LoungeKit.Plate(t, at, n, right, SlateW, SlateH);
+                TMPro.TextMeshPro? Cut(float u, float v, float h, int align = 0) => LoungeKit.Letters(t, at + right * u + up * v + n * 0.0007f, n, up, h, LoungeKit.Cut, align);
+                _line1[i] = Cut(0, 0.036f, 0.034f);
+                _line2[i] = Cut(0, 0.006f, 0.019f);
+                _goT[i] = Cut(0.044f, -0.031f, 0.027f, -1);
+                var minus = Cut(-0.108f, -0.053f, 0.022f);
+                var plus = Cut(-0.056f, -0.053f, 0.022f);
+                if (minus != null) minus.text = "\u2212";
+                if (plus != null) plus.text = "+";
+                if (ChipsAt(i) is Vec3 ca)
                 {
-                    var g = CasinoRoom.VBox(t, size, default, col);
-                    if (g == null)
-                        return null;
-                    g.transform.SetPositionAndRotation((at - n * back).ToUnity(), rot);
-                    CasinoRoom.Shade(g, rough, metal);
-                    return g;
+                    var c = new GameObject("chips" + i).transform;
+                    c.SetParent(Root, false);
+                    c.position = ca.ToUnity();
+                    _chips[i] = c;
                 }
-                Slab(new Vec3(SlateW + 0.03f, SlateH + 0.03f, 0.018f), 0.014f, new Rgba(0.16f, 0.06f, 0.035f), 0.35f);
-                Slab(new Vec3(SlateW + 0.008f, SlateH + 0.008f, 0.016f), 0.009f, new Rgba(0.62f, 0.45f, 0.2f), 0.3f, 0.85f);
-                Slab(new Vec3(SlateW, SlateH, 0.014f), 0.0065f, new Rgba(0.03f, 0.032f, 0.034f), 0.85f);
-                WorldText Line(float v, int size, double px, Color c)
-                {
-                    var w = WorldText.Make(t, "", Vector3.zero, size, c, false, px, 0);
-                    w.transform.SetPositionAndRotation((at + up * v + n * 0.002f).ToUnity(), WorldText.Facing(n.ToUnity(), up.ToUnity()));
-                    return w;
-                }
-                _line1[i] = Line(0.06f, 64, 0.0008, new Color(0.93f, 0.9f, 0.82f));
-                _line2[i] = Line(0.006f, 48, 0.0007, new Color(0.72f, 0.7f, 0.64f));
             }
         }
 
@@ -348,6 +350,13 @@ namespace SmuckoDome.App.Lobby
                     LetGo((int)_held[i]);
         }
 
+        /// <summary>Server: LILITH may have a word, and looks over.</summary>
+        protected void Her(int pid, LoungeMoment? m, Vec3 at, bool hitWall = false)
+        {
+            if (Casino.Voice.Offer(pid, m, Id == DartsTable.Tid, hitWall))
+                Bcast("_c_her", at);
+        }
+
         /// <summary>To everybody but one player, for things that don't matter if they're lost (aim).</summary>
         protected void Stream(int but, string op, params object?[] args)
         {
@@ -417,6 +426,12 @@ namespace SmuckoDome.App.Lobby
                 Changed(was);
                 return;
             }
+            if (op == "_c_her" && a.Count >= 1 && a[0] is Vec3 look)
+            {
+                if (!Dedicated)
+                    LoungeVoice.LookAt(look, 4f);
+                return;
+            }
             GameMsg(op, a);
         }
 
@@ -477,6 +492,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>What the slates say, and whether their caps can be picked (only between games).</summary>
         protected void SlatesTick()
         {
+            ChipsTick();
             bool setup = V.Stage == DuelStage.Setup;
             if (_picks != setup)
             {
@@ -490,24 +506,49 @@ namespace SmuckoDome.App.Lobby
                 return;
             bool both = V.Pid[0] != 0 && V.Pid[1] != 0;
             long s = DuelRules.Stakes[V.StakeI];
-            string l1 = V.Stage == DuelStage.Over && V.Winner >= 0 ? V.Name[V.Winner] + " wins" : s == 0 ? "for fun" : s + " chips each";
-            string Mark(int i) => V.Pid[i] == 0 ? "" : V.Name[i] + (V.Short == i ? " is short" : V.Ready[i] ? "  ✓" : "");
-            string l2 = V.Stage == DuelStage.Over ? (V.Forfeit ? "walked away" : "") : both ? Mark(0) + "   v   " + Mark(1) : V.Pid[0] != 0 ? Mark(0) : Mark(1);
+            string l1 = V.Stage == DuelStage.Over && V.Winner >= 0 ? V.Name[V.Winner] + " wins" : s == 0 ? "No stake" : s + " each";
+            string Mark(int i) => V.Pid[i] == 0 ? "" : V.Name[i] + (V.Short == i ? " is short" : V.Ready[i] ? " is ready" : "");
+            string l2 = V.Stage == DuelStage.Over ? (V.Forfeit ? "The other walked away" : "") : both ? Mark(0) + "    " + Mark(1) : V.Pid[0] != 0 ? Mark(0) : Mark(1);
             string go = GoLabel(!both);
-            if (l1 != _s1 || l2 != _s2)
-                for (int i = 0; i < 2; i++)
-                {
-                    _line1[i]!.Text = l1;
-                    _line2[i]!.Text = l2;
-                }
+            if (l1 == _s1 && l2 == _s2 && go == _go)
+                return;
             _s1 = l1;
             _s2 = l2;
-            if (go != _go)
-                foreach (var p in Places)
-                    if (Btn.All.TryGetValue(CasinoButtons.Key(Id, p + ".go"), out var e) && e.Glyph != null)
-                        e.Glyph.Text = go;
             _go = go;
+            for (int i = 0; i < 2; i++)
+            {
+                _line1[i]!.text = l1;
+                _line2[i]!.text = l2;
+                _goT[i]!.text = go;
+            }
         }
+
+        long _laid = -1;
+
+        /// <summary>The stake as chips on the table: mine and theirs while we talk and while we play, all of them the winner's after.</summary>
+        void ChipsTick()
+        {
+            if (_chips[0] == null)
+                return;
+            long s = DuelRules.Stakes[V.StakeI], a = 0, b = 0;
+            if (V.Stage == DuelStage.Play)
+                a = b = V.Riding;
+            else if (V.Stage == DuelStage.Setup)
+                (a, b) = (V.Pid[0] != 0 ? s : 0, V.Pid[1] != 0 ? s : 0);
+            else if (V.Stage == DuelStage.Over && V.Winner >= 0)
+                (a, b) = V.Winner == 0 ? (_pot * 2, 0L) : (0L, _pot * 2);
+            if (V.Stage == DuelStage.Play)
+                _pot = V.Riding;
+            long key = a * 10000 + b;
+            if (key == _laid)
+                return;
+            if (_laid >= 0 && V.Stage == DuelStage.Setup)
+                AudioSystem.At("cs_chip_lay", _chips[0]!.position.ToGd(), 0.35);
+            _laid = key;
+            LoungeKit.Stack(_chips[0]!, a);
+            LoungeKit.Stack(_chips[1]!, b);
+        }
+        long _pot;
 
         public override string ButtonLabel(string bid) => bid.EndsWith(".go", StringComparison.Ordinal) ? GoLabel(V.Pid[0] == 0 || V.Pid[1] == 0) : "";
 
@@ -515,8 +556,8 @@ namespace SmuckoDome.App.Lobby
         protected CasinoFocus SlateView(int i)
         {
             var (at, n, right) = Slate(i);
-            var pos = at + new Vec3(n.X, 0, n.Z) / MathF.Max(0.2f, MathF.Sqrt(n.X * n.X + n.Z * n.Z)) * 0.42f + Vec3.UnitY * 0.62f;
-            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(at - pos), Look = true, Key = "slate" + i };
+            var pos = at + n * 0.62f;
+            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(at - pos), Look = true, Fov = 50f, Key = "slate" + i };
         }
     }
 }

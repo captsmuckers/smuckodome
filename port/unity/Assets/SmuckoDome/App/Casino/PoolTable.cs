@@ -49,8 +49,11 @@ namespace SmuckoDome.App.Lobby
         {
             float s = i == 0 ? -1f : 1f, a = Lean * MathF.PI / 180f;
             var n = new Vec3(s * MathF.Sin(a), MathF.Cos(a), 0);
-            return (L.At(CasinoRoom.PoolAt) + new Vec3(s * (OutX + 0.075f), Cloth + 0.022f, SlateZ), n, new Vec3(0, 0, -s));
+            return (L.At(CasinoRoom.PoolAt) + new Vec3(s * (OutX + 0.062f), Cloth + 0.006f, SlateZ), n, new Vec3(0, 0, -s));
         }
+
+        /// <summary>The stakes lie on the long rails, over their plates.</summary>
+        protected override Vec3? ChipsAt(int i) => L.At(CasinoRoom.PoolAt) + new Vec3((i == 0 ? -1f : 1f) * (OutX - 0.058f), Cloth + RailUp, SlateZ);
 
         /// <summary>Half the way the players walk round the table on (a rounded box this far from its middle).</summary>
         const float WalkX = OutX + 0.4f, WalkZ = OutY + 0.38f;
@@ -59,7 +62,7 @@ namespace SmuckoDome.App.Lobby
 
         public override void Build()
         {
-            BuildSlates("PRACTISE");
+            BuildSlates();
             BuildLook();
         }
 
@@ -211,6 +214,8 @@ namespace SmuckoDome.App.Lobby
             Remark(Last);
             if (Gm.Winner < 0)
                 return;
+            if (!Gm.Alone && Last.Call == PoolCall.Win && Casino.Voice.Rnd() < 0.5)
+                Her((int)D.P[1 - Gm.Winner].Pid, LoungeMoment.Loss, W(0, 0));   // (if she had nothing for the winner: the other one)
             if (D.Stage == DuelStage.Play)
                 D.Won(Gm.Winner);
             else
@@ -218,7 +223,11 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>Server: something for LILITH to notice.</summary>
-        void Remark(PoolGame.Result r) { }
+        void Remark(PoolGame.Result r)
+        {
+            int seat = D.Stage == DuelStage.Practice ? D.Practiser : r.Shooter, pid = (int)D.P[seat].Pid;
+            Her(pid, LoungeRemarks.OfPool(r, Gm.Alone, D.Riding > 0, Casino.Bar?.BuzzOf(pid) ?? 0, Casino.Voice.Rnd), W(0, 0));
+        }
 
         object?[] TableArgs(string why) => new object?[] { (long)Shot, List(Gm.Sim.Pack()), List(Gm.PackRules()), why };
         void SendTable(string why) => Bcast("_c_table", TableArgs(why));
@@ -273,8 +282,8 @@ namespace SmuckoDome.App.Lobby
             // back along the line to the walk round the table
             float tx = d.X > 1e-4f ? (c.X + WalkX) / d.X : d.X < -1e-4f ? (c.X - WalkX) / d.X : 99f;
             float tz = d.Z > 1e-4f ? (c.Z + WalkZ) / d.Z : d.Z < -1e-4f ? (c.Z - WalkZ) / d.Z : 99f;
-            float t = MathF.Min(tx, tz);
-            if (t > 1.35f)
+            float t = MathF.Min(tx, tz) - 0.14f;   // (up against the rail)
+            if (t > 1.2f)
             {
                 var q = c - d * 0.8f;
                 var f = LeanX - MathF.Abs(q.X) < LeanZ - MathF.Abs(q.Z) ? new Vec3(q.X < 0 ? -LeanX : LeanX, 0, Math.Clamp(q.Z, -LeanZ, LeanZ))

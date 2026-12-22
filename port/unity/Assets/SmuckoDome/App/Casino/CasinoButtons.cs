@@ -53,6 +53,8 @@ namespace SmuckoDome.App.Lobby
             public GameObject Root = null!;
             public Vec3 Size;
             public bool Sphere;
+            /// <summary>A round cap: its outline is round too.</summary>
+            public bool Round;
             /// <summary>The drawn cap (null where nothing draws): the client half dips it and dims it.</summary>
             public GameObject? Cap;
             /// <summary>The glyph on the cap (null: none, or nothing draws).</summary>

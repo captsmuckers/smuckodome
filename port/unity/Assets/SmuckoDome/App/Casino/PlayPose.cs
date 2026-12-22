@@ -68,8 +68,43 @@ namespace SmuckoDome.App.Lobby
             return rig.Skin != null ? rig.Skin.Bone(b) : Plain.TryGetValue(b, out var n) ? rig.Bone(n) : null;
         }
 
+        /// <summary>My own body as my own eyes see it (at my head): no head on it.</summary>
+        public bool Headless;
+        bool _wasHeadless;
+        readonly List<Renderer> _hats = new List<Renderer>();
+
+        void HeadOff()
+        {
+            if (Headless == _wasHeadless)
+                return;
+            _wasHeadless = Headless;
+            foreach (var b in new[] { B(HumanBodyBones.Head), _body.Rig?.Bone("Head") })
+                if (b != null)
+                    b.localScale = Headless ? Vector3.one * 0.0001f : Vector3.one;
+            foreach (var r in _hats)
+                if (r != null)
+                    r.enabled = true;
+            _hats.Clear();
+            if (Headless && _body.Rig != null)
+                foreach (var a in _body.Rig.GetComponentsInChildren<WearAnchor>())
+                    foreach (var r in a.GetComponentsInChildren<Renderer>())
+                        if (r.enabled)
+                        {
+                            r.enabled = false;
+                            _hats.Add(r);
+                        }
+        }
+
+        void OnDisable()
+        {
+            Headless = false;
+            if (_body != null)
+                HeadOff();
+        }
+
         void LateUpdate()
         {
+            HeadOff();
             float dt = Time.deltaTime > 0f ? Time.deltaTime : 1f / 60f;
             _asked -= dt;
             _w = Mathf.MoveTowards(_w, _asked > 0f ? 1f : 0f, dt * 4f);

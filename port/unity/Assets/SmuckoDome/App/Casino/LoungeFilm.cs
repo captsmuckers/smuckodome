@@ -36,6 +36,7 @@ namespace SmuckoDome.App.Lobby
     /// cam x,y,z,tx,ty,tz [fov] / cam off    pin the picture's camera (the aim stays mine)
     /// rec DIR / rec off       pictures at 30 a second (DIR/00000.jpg ...) and DIR/sound.wav (run without --mute)
     /// chips N / coins N       set my wallet
+    /// buzz N                  how much I've had to drink (0..100)
     /// hud on|off
     /// </code>
     /// </summary>
@@ -183,6 +184,7 @@ namespace SmuckoDome.App.Lobby
                     else { Sound(true); Debug.Log("LoungeFilm: " + _rec + ", " + _frame + " frames"); _rec = null; }
                     break;
                 case "chips": C!.WalletOf(_s.Net.MyId)!.Chips = (long)D(p[1]); break;
+                case "buzz": C!.Bar.Buzz[_s.Net.MyId] = D(p[1]); break;   // (how drunk I am, 0..100)
                 case "coins": C!.WalletOf(_s.Net.MyId)!.Coins = (long)D(p[1]); break;
                 case "hud": _hud = p[1] == "on"; break;
                 default: Debug.Log("LoungeFilm: what is \"" + p[0] + "\"?"); break;
@@ -258,9 +260,11 @@ namespace SmuckoDome.App.Lobby
             var w = c.WalletOf(_s.Net.MyId);
             var pt = c.Pool;
             Debug.Log("LoungeFilm: pool " + pt.V.Stage + " mine " + pt.Mine + " shot " + pt.CShot + " playing " + pt.Playing + " placing " + pt.Placing + " pull " + pt.Pull.ToString("0.00") + " aim " + pt.AimDir + " cue ball " + pt.C.Sim.X[0].ToString("0.00") + "," + pt.C.Sim.Y[0].ToString("0.00")
-                + " on " + pt.C.Left(1) + "/" + pt.C.Left(2) + "/" + pt.C.Left(3) + " played " + pt.Played + " wrong " + pt.Wrong + " cam " + c.CamBy + " focus " + c.Focus?.Key);
+                + " tip " + pt.Tip + " on " + pt.C.Left(1) + "/" + pt.C.Left(2) + "/" + pt.C.Left(3) + " played " + pt.Played + " wrong " + pt.Wrong + " cam " + c.CamBy + " focus " + c.Focus?.Key);
             var card = c.Btn.HoverCard(false);
             var cig = (CigarsTable)c.Tables[CigarsTable.Tid];
+            var dt = c.Darts;
+            Debug.Log("LoungeFilm: darts " + dt.V.Stage + " mine " + dt.Mine + " left " + dt.C.Left[0] + " aim " + dt.AimAt + " drawn " + dt.Drawn.ToString("0.00") + " my throw " + dt.MyThrow + " last " + dt.LastDart + " buzz " + dt.Buzz);
             Debug.Log("LoungeFilm: state " + name + ": at " + (Me.Position - L.C).ToString("0.00") + " hover [" + c.Btn.Hover + "] prompt [" + (card?.Name ?? "-") + " / " + (card?.Chip ?? "-") + "] in " + (c.Btn.At?.ToString() ?? "-")
                 + " nope [" + (c.Btn.LastNope?.Why ?? "") + "] seat [" + c.Me.SeatTid + "] chips " + w?.Chips + " coins " + w?.Coins + " songs " + c.Lounge.Songs + "/" + c.Lounge.LoungeSongs + " playing [" + AudioSystem.NowPlaying
                 + "] cigar " + (cig.MyLeft() > 0.0 ? "lit, puffs " + cig.Puffs : "none") + " sounds " + string.Join(" ", snd));

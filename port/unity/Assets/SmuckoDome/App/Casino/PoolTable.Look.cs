@@ -335,7 +335,7 @@ namespace SmuckoDome.App.Lobby
         {
             var g = new GameObject(name);
             g.transform.SetParent(root, false);
-            void Part(float z0, float z1, float r0, float r1, Color c, float smooth, float metal = 0f)
+            void Part(float z0, float z1, float r0, float r1, Color c, float smooth, float metal = 0f, bool grain = false)
             {
                 const int N = 18;
                 var v = new List<Vector3>();
@@ -365,6 +365,7 @@ namespace SmuckoDome.App.Lobby
                 var m = new Mesh { name = "cue" };
                 m.SetVertices(v);
                 m.SetNormals(n);
+                m.SetUVs(0, v.ConvertAll(q => new Vector2(Mathf.Atan2(q.y, q.x) / (Mathf.PI * 2f), q.z * 1.6f)));
                 m.SetTriangles(t, 0);
                 m.RecalculateBounds();
                 var p = new GameObject("part");
@@ -374,12 +375,15 @@ namespace SmuckoDome.App.Lobby
                 mt.SetFloat("_Smoothness", smooth);
                 mt.SetFloat("_Metallic", metal);
                 mt.SetFloat("_Cull", (float)CullMode.Off);
+                if (grain)
+                    mt.mainTexture = Grain();
                 p.AddComponent<MeshRenderer>().sharedMaterial = mt;
             }
             var brass = new Color(0.72f, 0.53f, 0.25f);
-            Part(0f, 0.007f, 0.0056f, 0.0061f, new Color(0.13f, 0.27f, 0.42f), 0.1f);
-            Part(0.007f, 0.027f, 0.0061f, 0.0063f, new Color(0.88f, 0.84f, 0.74f), 0.7f);
-            Part(0.027f, 0.73f, 0.0063f, 0.0105f, new Color(0.74f, 0.55f, 0.33f), 0.72f);
+            Part(0f, 0.009f, 0.0054f, 0.0062f, new Color(0.03f, 0.13f, 0.27f), 0.02f);
+            Part(0.009f, 0.035f, 0.0062f, 0.0064f, new Color(0.80f, 0.77f, 0.68f), 0.75f);
+            Part(0.035f, 0.0375f, 0.0066f, 0.0066f, new Color(0.04f, 0.03f, 0.03f), 0.6f);
+            Part(0.0375f, 0.73f, 0.0065f, 0.0105f, new Color(0.56f, 0.37f, 0.19f), 0.62f, 0f, true);
             Part(0.73f, 0.742f, 0.0108f, 0.0109f, brass, 0.8f, 0.9f);
             Part(0.742f, 0.80f, 0.0108f, 0.0111f, new Color(0.30f, 0.03f, 0.035f), 0.75f);
             Part(0.80f, 1.02f, 0.0111f, 0.0124f, new Color(0.10f, 0.045f, 0.03f), 0.75f);
@@ -389,6 +393,26 @@ namespace SmuckoDome.App.Lobby
             Part(1.318f, 1.445f, 0.0137f, 0.0145f, new Color(0.30f, 0.03f, 0.035f), 0.75f);
             Part(1.445f, CueLen, 0.0145f, 0.0135f, new Color(0.02f, 0.02f, 0.02f), 0.3f);
             return g;
+        }
+
+        static Texture2D? _grain;
+
+        /// <summary>Maple, along the cue: long thin streaks, a few darker flecks.</summary>
+        static Texture2D Grain()
+        {
+            if (_grain != null)
+                return _grain;
+            const int W2 = 64, H2 = 512;
+            var t = new Texture2D(W2, H2, TextureFormat.RGBA32, true) { name = "maple", wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
+            for (int x = 0; x < W2; x++)
+                for (int y = 0; y < H2; y++)
+                {
+                    float a = Mathf.PerlinNoise(x * 0.55f, y * 0.012f), b = Mathf.PerlinNoise(x * 1.7f + 40f, y * 0.03f), f = Mathf.PerlinNoise(x * 0.9f + 9f, y * 0.11f + 3f);
+                    float k = 0.72f + 0.34f * a + 0.16f * (b - 0.5f) - (f > 0.74f ? 0.22f : 0f);
+                    t.SetPixel(x, y, new Color(k, k * 0.97f, k * 0.92f, 1f));
+                }
+            t.Apply(true);
+            return _grain = t;
         }
 
         /// <summary>A shaded ivory ball, for the picture of the tip.</summary>
@@ -741,7 +765,9 @@ namespace SmuckoDome.App.Lobby
             var p = Casino.PlayerOf((int)V.Pid[CShooter]) as PlayerBody;
             if (p == null || p.Rig == null)
                 return;
-            PlayPose.On(p).Cue(CueTip, CueButt, Bridge, _sinceStrike < 0.75f);
+            var pp = PlayPose.On(p);
+            pp.Cue(CueTip, CueButt, Bridge, _sinceStrike < 0.75f);
+            pp.Headless = _arms && p.PeerId == MeId;
         }
 
         public override void Teardown()

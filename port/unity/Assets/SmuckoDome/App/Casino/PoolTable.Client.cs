@@ -21,7 +21,7 @@ namespace SmuckoDome.App.Lobby
     ///   Slowly forward only lets it in again; letting go puts it back. Pad: the right stick, back and then forward.
     /// - {slap} held moves the tip on the picture of the cue ball: above the middle follows, below draws, the sides give side.
     /// - Ball in hand: from above, the ball goes where you move it, {grab} puts it down, {use} picks it up again.
-    /// - {crouch} puts the cue down when you're practising: back to the slate. {jump} leaves.
+    /// - {crouch} puts the cue down when you're practicing: back to the slate. {jump} leaves.
     /// </summary>
     public sealed partial class PoolTable
     {
@@ -530,17 +530,19 @@ namespace SmuckoDome.App.Lobby
         {
             if (Mine < 0 || Btn.At?.Tid != Id)
             {
-                _camOn = false;
+                _camOn = _arms = false;
                 return null;
             }
             if (!InGame && !(_playing || V.Stage == DuelStage.Over) || !Seen)
             {
-                _camOn = false;
+                _camOn = _arms = false;
                 return SlateView(Mine);
             }
             var d = Dir(_ax, _ay);
             Vec3 at, to;
+            bool arms = false;
             bool shooter = Mine == CShooter;
+            _arrived = me is SmuckoDome.Game.Entities.PlayerBody mb && Vec3.Distance(new Vec3(mb.Position.X, 0, mb.Position.Z), Flat0(Stance(C.Sim.X[0], C.Sim.Y[0], _ax, _ay).Foot)) < 0.3f;
             float e = (float)_eye;
             if (V.Stage == DuelStage.Over || !shooter)
             {
@@ -564,23 +566,27 @@ namespace SmuckoDome.App.Lobby
                     _shotY = C.Sim.Y[0];
                 }
                 float up = _playing ? MathF.Max(e, 0.42f) : e;   // (the head comes up to watch it run)
-                at = cue - d * (0.80f - 0.25f * up) + Vec3.UnitY * (0.235f + 1.15f * up);
+                at = cue - d * (0.62f - 0.10f * up) + Vec3.UnitY * (0.255f + 1.2f * up);
                 to = cue + d * (0.62f - 0.12f * up) - Vec3.UnitY * 0.02f;
+                arms = !_playing && e < 0.35f && _arrived;   // (down on the shot: my own arms are in the picture)
             }
             float dt = Time.deltaTime, k = _camOn ? 1f - MathF.Exp(-(MyShot && !_placing && _settle > 0.7f ? 28f : 5.5f) * dt) : 1f;
             _settle = Vec3.Distance(_camAt, at) < 0.05f ? _settle + dt : MyShot && !_placing ? _settle : 0f;
             _camAt = _camOn ? Vec3.Lerp(_camAt, at, k) : at;
             _camTo = _camOn ? Vec3.Lerp(_camTo, to, k) : to;
             _camOn = true;
-            return new CasinoFocus { Pos = _camAt, Fw = Vec3.Normalize(_camTo - _camAt), HideMe = shooter, Key = "table" };
+            _arms = arms && _settle > 0.15f;
+            return new CasinoFocus { Pos = _camAt, Fw = Vec3.Normalize(_camTo - _camAt), HideMe = shooter && !_arms, Near = _arms ? 0.10f : 0f, Key = "table" };
         }
+        static Vec3 Flat0(Vec3 v) => new Vec3(v.X, 0, v.Z);
+        bool _arms, _arrived;
         double _shotX, _shotY;
         float _settle;
 
-        protected override string GoLabel(bool alone) => alone ? "PRACTISE" : "PLAY";
+        protected override string GoLabel(bool alone) => alone ? "Practice" : "Play";
         public override List<string>? HowTo => new List<string>
         {
-            "{grab} the table for a place at it. The brass caps on the slate set the stake; both press PLAY. Alone: PRACTISE.",
+            "{grab} the table for a place at it. The small brass buttons set the stake; both press Play. Alone: Practice.",
             "Aim with the mouse (left stick), {sprint} for fine. Hold {grab}, draw the mouse back, push: that's the shot (pad: right stick back, then forward).",
             "Hold {slap} to choose where the tip meets the ball. Cue ball in hand: {grab} puts it down, {use} picks it up.",
             "Solids or stripes, then the 8. White down, wrong ball first or 45 seconds gone: the other one gets the cue ball in hand. {crouch} ends a practice, {jump} leaves.",

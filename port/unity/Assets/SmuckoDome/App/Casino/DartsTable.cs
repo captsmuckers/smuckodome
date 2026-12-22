@@ -36,11 +36,18 @@ namespace SmuckoDome.App.Lobby
             const float a = 14f * MathF.PI / 180f;
             return (L.At(new Vec3(CasinoRoom.LoungeX1 - 0.09f, 1.275f, CasinoRoom.DartsAt.Z + (i == 0 ? -0.21f : 0.21f))), new Vec3(-MathF.Cos(a), MathF.Sin(a), 0), new Vec3(0, 0, 1));
         }
+        /// <summary>On a little brass ledge along the foot of each plate.</summary>
+        protected override Vec3? ChipsAt(int i)
+        {
+            var (at, n, _) = Slate(i);
+            return at + n * 0.034f - Vec3.UnitY * 0.092f;
+        }
+
         protected override Vec3 FoldTo(int i) => default;   // (they hang under the board, out of everybody's way)
 
         public override void Build()
         {
-            BuildSlates("PRACTISE");
+            BuildSlates();
             BuildLook();
         }
 
@@ -242,7 +249,12 @@ namespace SmuckoDome.App.Lobby
 
         static double Lim(double v, double m) => Math.Clamp(Fin(v), -m, m);
 
-        void Remark(DartThrow d) { }
+        void Remark(DartThrow d)
+        {
+            int pid = (int)D.P[Thrower].Pid;
+            double r = Math.Sqrt(LastDart.X * LastDart.X + LastDart.Y * LastDart.Y), off = Math.Sqrt((LastDart.X - d.AimX) * (LastDart.X - d.AimX) + (LastDart.Y - d.AimY) * (LastDart.Y - d.AimY));
+            Her(pid, LoungeRemarks.OfDart(LastDart.X, LastDart.Y, off, Gm.Bust, Gm.Winner >= 0, Gm.Alone, _buzz, Casino.Voice.Rnd), OnBoard(0, 0), r > DartBoard.Edge);
+        }
 
         protected override void SendGame(int pid)
         {

@@ -84,6 +84,8 @@ namespace SmuckoDome.App.Lobby
         public PoolTable Pool = null!;
         /// <summary>The lounge's dartboard: 301 (2026-12-22).</summary>
         public DartsTable Darts = null!;
+        /// <summary>LILITH on both of them.</summary>
+        public readonly LoungeVoice Voice;
         /// <summary>Client: what I hold from the bar (1 a drink, 2 a scratcher, 3 an empty mug; 0 nothing): the key chip.</summary>
         public int MyMug;
         /// <summary>The karaoke stage (P4-CAS-25).</summary>
@@ -108,6 +110,7 @@ namespace SmuckoDome.App.Lobby
             Btn = new CasinoButtons(this);
             Btn.OnOut = LeaveMachine;   // (casino.gd:165: taken out / walked away: let go of the machine camera)
             Fair = new CasinoFair(this);
+            Voice = new LoungeVoice(this);
         }
 
         // ------------------------------------------------------------------ build (every peer)
@@ -439,6 +442,7 @@ namespace SmuckoDome.App.Lobby
             TickZones();
             foreach (var t in Tables.Values())
                 t.Tick(dt);
+            Voice.Tick(dt);
             TickLastCall();
             FlushResults();
             TickNight(dt);

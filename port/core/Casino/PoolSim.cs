@@ -115,6 +115,8 @@ namespace SmuckoDome.Core.Casino
             public int A, B;
             /// <summary>How hard (m/s into each other).</summary>
             public double V;
+            /// <summary>Where the ball (Ball: the second one) was.</summary>
+            public double X, Y;
         }
         public readonly List<Event> Events = new List<Event>();
 
@@ -488,7 +490,7 @@ namespace SmuckoDome.Core.Casino
             Wz[j] -= 2.5 * jt / R;
             _live[i] = _live[j] = true;
             if (vn > 0.01)
-                Events.Add(new Event { Step = Steps, Kind = PoolEv.Ball, A = i, B = j, V = vn });
+                Events.Add(new Event { Step = Steps, Kind = PoolEv.Ball, A = i, B = j, V = vn, X = X[j], Y = Y[j] });
         }
 
         /// <summary>Does another ball touch one of these two (or as good as)? Then it isn't a matter between two balls.</summary>
@@ -548,7 +550,7 @@ namespace SmuckoDome.Core.Casino
                             {
                                 _met[i * N + j] = true;
                                 if (vn > 0.01)
-                                    Events.Add(new Event { Step = Steps, Kind = PoolEv.Ball, A = i, B = j, V = vn });
+                                    Events.Add(new Event { Step = Steps, Kind = PoolEv.Ball, A = i, B = j, V = vn, X = X[j], Y = Y[j] });
                             }
                             if (sink < 1e-9 && vn <= 0)
                                 continue;
@@ -636,12 +638,12 @@ namespace SmuckoDome.Core.Casino
             double wt = Wx[i] * tx + Wy[i] * ty, cut = wt * (1 - CushRoll);
             Wx[i] -= cut * tx;
             Wy[i] -= cut * ty;
-            Events.Add(new Event { Step = Steps, Kind = PoolEv.Cushion, A = i, B = k, V = -vn });
+            Events.Add(new Event { Step = Steps, Kind = PoolEv.Cushion, A = i, B = k, V = -vn, X = X[i], Y = Y[i] });
         }
 
         void Drop(int i, int p)
         {
-            Events.Add(new Event { Step = Steps, Kind = PoolEv.Pot, A = i, B = p, V = Math.Sqrt(Vx[i] * Vx[i] + Vy[i] * Vy[i]) });
+            Events.Add(new Event { Step = Steps, Kind = PoolEv.Pot, A = i, B = p, V = Math.Sqrt(Vx[i] * Vx[i] + Vy[i] * Vy[i]), X = X[i], Y = Y[i] });
             On[i] = false;
             _live[i] = false;
             Vx[i] = Vy[i] = Wx[i] = Wy[i] = Wz[i] = 0;

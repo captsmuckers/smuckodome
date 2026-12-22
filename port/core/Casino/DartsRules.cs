@@ -3,10 +3,11 @@ using System.Collections.Generic;
 
 namespace SmuckoDome.Core.Casino
 {
-    /// <summary>A dartboard by the book, metres from the bull (x to the right as you face it, y up).</summary>
+    /// <summary>A dartboard, metres from the bull (x to the right as you face it, y up): by the book, but for the treble ring, which is
+    /// where the lounge's board has its wires.</summary>
     public static class DartBoard
     {
-        public const double Bull = 0.00635, Outer = 0.0159, Treble0 = 0.099, Treble1 = 0.107, Double0 = 0.162, Double1 = 0.170, Edge = 0.2255;
+        public const double Bull = 0.00635, Outer = 0.0159, Treble0 = 0.101, Treble1 = 0.110, Double0 = 0.162, Double1 = 0.170, Edge = 0.2255;
         /// <summary>The numbers clockwise from the top.</summary>
         public static readonly int[] Ring = { 20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5 };
 
@@ -33,7 +34,7 @@ namespace SmuckoDome.Core.Casino
         {
             if (number == 25)
                 return times == 2 ? (0, 0) : (0, (Bull + Outer) * 0.5);
-            double a = Array.IndexOf(Ring, number) * 18.0 * Math.PI / 180.0, r = times == 3 ? 0.103 : times == 2 ? 0.166 : 0.1345;
+            double a = Array.IndexOf(Ring, number) * 18.0 * Math.PI / 180.0, r = times == 3 ? 0.1055 : times == 2 ? 0.166 : 0.136;
             return (Math.Sin(a) * r, Math.Cos(a) * r);
         }
 

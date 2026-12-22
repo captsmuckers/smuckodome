@@ -196,6 +196,20 @@ namespace SmuckoDome.Tests.PlayMode
             yield return Click(h);
         }
 
+        /// <summary>Half a second of a quiet tone, 24 kHz, as a line's file.</summary>
+        static byte[] Beep()
+        {
+            var ms = new System.IO.MemoryStream();
+            var w = new System.IO.BinaryWriter(ms);
+            int n = 12000;
+            w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + n * 2); w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+            w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(24000); w.Write(48000); w.Write((short)2); w.Write((short)16);
+            w.Write(System.Text.Encoding.ASCII.GetBytes("data")); w.Write(n * 2);
+            for (int i = 0; i < n; i++)
+                w.Write((short)(Math.Sin(i * 0.06) * 3000));
+            return ms.ToArray();
+        }
+
         [UnityTest]
         public IEnumerator PoolAlone() => Played("pool_alone", 120, PoolAloneScript);
 
@@ -289,6 +303,27 @@ namespace SmuckoDome.Tests.PlayMode
             yield return Until(h, () => p.ShotsTaken == 2, 1, "struck twice");
             yield return Until(h, () => !p.Rolling && !p.Playing, 25, "still again");
             h.Check("same again", p.Wrong == 0 && p.C.Sim.Hash() == p.Gm.Sim.Hash());
+            // LILITH: without recordings not a word (nor on the screen); with them, one remark, then she keeps still
+            int said = h.C.Bar.Talk.Said;
+            LoungeVoice.Dir = System.IO.Path.Combine(Application.temporaryCachePath, "no_such_lines");
+            h.C.Voice.Tick(60);
+            for (int i = 0; i < 20; i++)
+                h.C.Voice.Offer(1, LoungeMoment.Scratch, false);
+            h.Check("silent", h.C.Voice.Remarks == 0 && h.C.Bar.Talk.Said == said, h.C.Voice.Remarks);
+            var c2 = new LoungeVoice(h.C);
+            LoungeVoice.Dir = System.IO.Path.Combine(Application.temporaryCachePath, "lines_lab");
+            System.IO.Directory.CreateDirectory(LoungeVoice.Dir);
+            foreach (var l in LoungeLines.All)
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(LoungeVoice.Dir, l.File), Beep());
+            c2.Tick(60);
+            c2.Tick(60);
+            for (int i = 0; i < 20; i++)
+                c2.Offer(1, LoungeMoment.Scratch, false);
+            h.Check("one remark", c2.Remarks == 1 && h.C.Bar.Talk.Said == said + 1 && h.C.Bar.Talk.LastReply!.Say == c2.Last!.Text, c2.Remarks);
+            yield return Secs(1.0);
+            h.Check("heard", h.C.Bar.Talk.LastSay == c2.Last!.Text && h.C.Bar.Talk.LastFrames > 0, h.C.Bar.Talk.LastFrames);
+            System.IO.Directory.Delete(LoungeVoice.Dir, true);
+            LoungeVoice.Dir = System.IO.Path.Combine(Application.streamingAssetsPath, "lilith_lounge");
             // the cue down, the slate again, gone
             yield return Press(h, Key.C);
             yield return Until(h, () => p.V.Stage == DuelStage.Setup, 1, "the slate");

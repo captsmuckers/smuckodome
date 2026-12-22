@@ -15,7 +15,7 @@ o = ['<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><circle cx=
 for i in range(20):
     dark = i % 2 == 0
     o.append(bed(i, 15.9, 162, "#1c1815" if dark else "#cdb98c"))
-    for a, b in ((99, 107), (162, 170)):
+    for a, b in ((101, 110), (162, 170)):
         o.append(bed(i, a, b, "#8e1f1a" if dark else "#1f5a35"))
 o.append('<circle cx="512" cy="512" r="%.1f" fill="#1f5a35"/><circle cx="512" cy="512" r="%.1f" fill="#8e1f1a"/>' % (15.9 * K, 6.35 * K))
 for _ in range(9000):   # sisal: short ends of fibre
@@ -24,7 +24,7 @@ for _ in range(9000):   # sisal: short ends of fibre
 for i in range(20):   # the spider
     a = math.radians(i * 18 + 9); (x0, y0), (x1, y1) = pt(a, 15.9), pt(a, 176)
     o.append('<path d="M%.1f %.1f L%.1f %.1f" stroke="#a9a49a" stroke-width="2.4"/>' % (x0, y0, x1, y1))
-for rr in (6.35, 15.9, 99, 107, 162, 170):
+for rr in (6.35, 15.9, 101, 110, 162, 170):
     o.append('<circle cx="512" cy="512" r="%.1f" fill="none" stroke="#a9a49a" stroke-width="2.4"/>' % (rr * K))
 for i, n in enumerate(RING):
     x, y = pt(math.radians(i * 18), 197)
