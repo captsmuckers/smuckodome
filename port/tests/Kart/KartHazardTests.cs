@@ -142,6 +142,19 @@ namespace SmuckoDome.Core.Tests.Kart
                 Assert.AreEqual(h.Pos(t), h.Pos(t + 8.0 * 3), "the clock alone says where it is");
         }
 
+        [Test]
+        public void ASweeperGoesRoundItsHub()
+        {
+            var h = new KartHazard { Hub = V(5, 5), A = V(5, -5), B = V(5, -5), Dir = V(0, -1), HalfL = 3.0, HalfW = 0.5, Turn = 360.0, Period = 10.0, Warn = 2.0, On = 8.0 };
+            foreach (var (t, x, z) in new[] { (1.0, 5.0, -5.0), (2.0, 5.0, -5.0), (4.0, 15.0, 5.0), (6.0, 5.0, 15.0), (8.0, -5.0, 5.0), (11.0, 5.0, -5.0) })
+            {
+                Assert.AreEqual(x, h.Pos(t).X, 1e-4, "at " + t);
+                Assert.AreEqual(z, h.Pos(t).Y, 1e-4, "at " + t);
+            }
+            Assert.IsTrue(h.Hits(V(18, 5), 4.0), "its arm still points out from the hub");
+            Assert.IsFalse(h.Hits(V(15, 8), 4.0));
+        }
+
         /// <summary>A course with a building: the rooms are big, every doorway is in a wall, and no wall is within 3 m of the road's
         /// edge or 1 m of a shortcut's.</summary>
         [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.HazardIds))]
@@ -320,7 +333,7 @@ namespace SmuckoDome.Core.Tests.Kart
         [Test]
         public void AHitSpinsOnceThenLeavesYouAlone()
         {
-            var t = KartTracks.Make("factory")!;   // (no hazards of its own)
+            var t = GoldenTracks.Make("factory");   // (the old one: no hazards of its own)
             t.Hazards.Add(new KartHazard { Id = "vent", R = 3.0, Period = 100.0, Warn = 0.0, On = 90.0 });
             var (race, r) = Fresh(t);
             int hits = 0;
