@@ -6,7 +6,7 @@ namespace SmuckoDome.Core.Kart
 {
     /// <summary>
     /// P4-KART-03: kit.gd's data side (:16-47, :280-283, :368-370, :411-436) and the kit tracks' define()
-    /// (beach, factory, snow, neon, haunted, volcano, space; jungle and harbour have their own files now). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
+    /// (beach, factory, neon, haunted, volcano, space; jungle, harbour and snow have their own files now). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
     /// water / lava is Rect2 holes in the ground; crossers are frozen props sliding across the road and back (their
     /// motion is the server's: Unity), and the box rows keep clear of their paths.
     /// </summary>
@@ -132,31 +132,6 @@ namespace SmuckoDome.Core.Kart
             CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(6, 0.2, -1.0), P(11, 0.5, 1.0), P(16, 0.5, -1.0), P(16, 0.85, 1.0), P(19, 0.7, -1.0) };
             Offroad = 0.72;
             AddCrosser("", V3(1.6, 2.2, 3.2), V(100, -62), V(92.0, -62), 90.0, 3.0, 2.5, "kart_beepback", 0.0, Hazard);
-        }
-    }
-
-    /// <summary>snow.gd: FROSTBITE PASS.</summary>
-    public sealed class SnowTrack : KitTrack
-    {
-        protected override void Define()
-        {
-            Id = "snow";
-            Title = "FROSTBITE PASS";
-            Blurb = "Frostbite Pass: through the pines, down the ski run if you dare.";
-            W = 10.0;
-            Wp = new List<Vector2> { V(0, 0), V(0, -50), V(0, -96), V(10, -114), V(30, -120), V(70, -120),
-                V(92, -110), V(100, -90), V(96, -66), V(84, -50), V(84, -26), V(96, -6),
-                V(116, 4), V(130, 22), V(128, 46), V(110, 60), V(80, 62), V(50, 56),
-                V(30, 62), V(12, 60), V(0, 46), V(0, 26) };
-            Cps = new List<int> { 0, 3, 5, 7, 12, 14, 16, 19 };
-            Shortcuts = new List<KartShortcut> { Sc("ski run", 5.0, 7, 12, 0.85, 0.35, 0, V(99, -84), V(106, -62), V(110, -32), V(114, 0)) };
-            Pads = new List<KartPad> { PadAt(1, 0.45), PadAt(4, 0.6), PadAt(15, 0.4) };
-            BoxRows = new List<BoxRow> { R(2, 3, 0.2), R(5, 6, 0.5), R(9, 10, 0.5), R(17, 18, 0.5) };
-            RowCands = new List<RowCand> { C(2, 3, 0.2, 0), C(5, 6, 0.5, 0), C(9, 10, 0.5, 0), C(17, 18, 0.5, 0), C(6, 7, 0.6, 1), C(13, 14, 0.5, 0),
-                C(16, 17, 0.5, 0), C(0, 1, 0.75, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(4, 0.4, -1.0), P(9, 0.15, 1.0), P(12, 0.5, -1.0), P(16, 0.5, 1.0), P(18, 0.5, -1.0) };
-            Offroad = 0.55;
-            AddCrosser("", V3(2.6, 2.8, 5.0), V(-14, -30), V(-3.5, -30), 90.0, 4.0, 2.4, "kart_beepback", 1.0, Col(0.95, 0.5, 0.1));
         }
     }
 

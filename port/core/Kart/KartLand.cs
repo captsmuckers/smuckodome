@@ -19,6 +19,8 @@ namespace SmuckoDome.Core.Kart
         public List<double> ProfTab = new List<double>();
         /// <summary>Flat to this far past a lane's edge; back to the land by that far.</summary>
         public double Shelf = 3.2, Blend = 12.0;
+        /// <summary>How softly the heights of two lanes as near as each other run together (m).</summary>
+        public double Soft = 1.0;
         /// <summary>The planned heights (m round, m up), straight between, are rounded off over this many metres either way.</summary>
         public int Round = 14;
 
@@ -111,6 +113,7 @@ namespace SmuckoDome.Core.Kart
                 near.Add((p.X, p.Y, ProfAt(s)));
             }
             H = new float[nx * nz];
+            double[] es = new double[_lanes.Count], ts = new double[_lanes.Count];
             for (int iz = 0; iz < nz; iz++)
                 for (int ix = 0; ix < nx; ix++)
                 {
@@ -122,16 +125,25 @@ namespace SmuckoDome.Core.Kart
                         a += w * h;
                         b += w;
                     }
-                    double y = a / b, best = 1e9, want = 0.0;
-                    foreach (var l in _lanes)
+                    // the lane it's nearest; on the inside of a bend, and where a shortcut leaves, two are as near: a blend of them, not a step
+                    double y = a / b, best = 1e9, acc = 0.0, ws = 0.0;
+                    for (int k = 0; k < _lanes.Count; k++)
                     {
-                        var r = KartTrack.Seg(p, l.A, l.B);
-                        double e = r.D - l.Hw;
-                        if (e >= best)
-                            continue;
-                        best = e;
-                        want = l.Road >= 0 ? ProfAt(GdMath.Lerp(l.Ya, l.Yb, r.T)) : GdMath.Lerp(l.Ya, l.Yb, r.T);
+                        var r = KartTrack.Seg(p, _lanes[k].A, _lanes[k].B);
+                        es[k] = r.D - _lanes[k].Hw;
+                        ts[k] = r.T;
+                        best = Math.Min(best, es[k]);
                     }
+                    for (int k = 0; k < _lanes.Count; k++)
+                    {
+                        if (es[k] > best + 6.0)
+                            continue;
+                        var l = _lanes[k];
+                        double w = Math.Exp((best - es[k]) / Soft);
+                        acc += w * (l.Road >= 0 ? ProfAt(GdMath.Lerp(l.Ya, l.Yb, ts[k])) : GdMath.Lerp(l.Ya, l.Yb, ts[k]));
+                        ws += w;
+                    }
+                    double want = acc / ws;
                     y = GdMath.Lerp(want, y, GdMath.SmoothStep(Shelf, Blend, best));
                     H[iz * nx + ix] = (float)(shape == null ? y : shape(p, y, best));
                 }
