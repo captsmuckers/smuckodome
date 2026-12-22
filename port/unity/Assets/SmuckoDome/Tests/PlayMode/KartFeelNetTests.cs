@@ -244,7 +244,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>A correction of 9 m that would end behind a wall, on every finished course, at every wall by the road: the kart stays on this side of it. And one along the
         /// road takes it there, over crests and dips, never into the ground.</summary>
         [UnityTest]
-        public IEnumerator ACorrectionGoesThroughNothing([Values("court", "park", "volcano", "snow", "factory", "harbour", "alley", "haunted", "jungle")] string track)
+        public IEnumerator ACorrectionGoesThroughNothing([Values("court", "park", "volcano", "snow", "factory", "harbour", "alley", "haunted", "jungle", "neon", "space", "beach")] string track)
         {
             KartRaceMode.LabOverride = "kart_net";
             KartRaceMode.TrackArg = track;

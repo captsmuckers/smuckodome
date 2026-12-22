@@ -90,13 +90,16 @@ namespace SmuckoDome.Tests.PlayMode
                     }
                 }
                 var sc = t.Shortcuts[0];
-                for (int i = 0; i < sc.Pts.Count - 1; i++)
+                var way = new List<Vec2>(sc.Pts);   // (from the road and all the way back onto it)
+                way.Insert(0, t.Wp[sc.From]);
+                way.Add(t.Wp[sc.To]);
+                for (int i = 0; i < way.Count - 1; i++)
                 {
-                    var d = Vec2.Normalize(sc.Pts[i + 1] - sc.Pts[i]);
-                    for (float s = 0f; s < Vec2.Distance(sc.Pts[i], sc.Pts[i + 1]); s += 1f)
+                    var d = Vec2.Normalize(way[i + 1] - way[i]);
+                    for (float s = 0f; s < Vec2.Distance(way[i], way[i + 1]); s += 1f)
                         for (double lat = -2.5; lat <= 2.51; lat += 0.5)
                             foreach (float y in new[] { 0.6f, 2f, 5f })
-                                Look(sc.Pts[i] + d * s + new Vec2(-d.Y, d.X) * (float)lat, y, lat);
+                                Look(way[i] + d * s + new Vec2(-d.Y, d.X) * (float)lat, y, lat);
                 }
                 var bad = new List<string>();
                 foreach (var kv in near)

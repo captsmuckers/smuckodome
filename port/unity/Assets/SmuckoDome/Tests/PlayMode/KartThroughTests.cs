@@ -24,7 +24,7 @@ namespace SmuckoDome.Tests.PlayMode
         const float Fast = 32f;
 
         [UnityTest]
-        public IEnumerator NoKartGoesThroughAWall([Values("court", "park", "volcano", "snow", "factory", "harbour", "alley", "haunted", "jungle", "space")] string track)
+        public IEnumerator NoKartGoesThroughAWall([Values("court", "park", "volcano", "snow", "factory", "harbour", "alley", "haunted", "jungle", "space", "neon", "beach")] string track)
         {
             KartRaceMode.LabOverride = "kart";
             KartRaceMode.TrackArg = track;

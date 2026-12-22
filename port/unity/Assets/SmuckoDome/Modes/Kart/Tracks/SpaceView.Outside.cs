@@ -62,7 +62,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     }
                 }
             // the chute's outside
-            var pts = T.Shortcuts[0].Pts;
+            var pts = ChutePts;
             for (int i = 1; i < pts.Count - 1; i++)
                 m.Pipe(new[] { U(pts[i], Lie(pts[i]) + 3.0), U(pts[i + 1], Lie(pts[i + 1]) + 3.0) }, 5.6f, HullBlue, 12, 8f);
             m.Commit(Root, "station", _skin);

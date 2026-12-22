@@ -375,7 +375,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void Chute()
         {
-            var pts = T.Shortcuts[0].Pts;
+            var pts = ChutePts;
             var m = new StationMesh(_lampPlan) { Ambient = new Color(0.3f, 0.34f, 0.3f) };
             var junk = new ToyMesh();
             // a dented eight-sided pipe, from where it's clear of the hull road to where it opens on the service deck

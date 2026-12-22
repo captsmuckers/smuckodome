@@ -182,6 +182,11 @@ namespace SmuckoDome.Modes.Kart
             var b = r.R.C;
             if (r.R.Fin)
             {
+                if (OffTrackOn(r) && R.OffTrack(r.R, pos, dt, T.OnRoof(pos, v.Position.Y)))
+                {   // (home already, and off into the scenery: put back like anybody; its place is settled)
+                    Rescue(r);
+                    return;
+                }
                 c.SpinT = 0.0;
                 b.Top = Tune.Top * 0.8;
                 b.BaseTop = b.Top;

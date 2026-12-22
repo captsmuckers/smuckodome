@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Kart;
 using UnityEngine;
 using Vec2 = System.Numerics.Vector2;
 using Vec3 = System.Numerics.Vector3;
@@ -32,8 +33,34 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static bool InHall(Vec2 p) => Vec2.Distance(p, CoreC) < HallR;
         static bool InRing(Vec2 p) => Vec2.Distance(p, RingC) < RingOut && Vec2.Distance(p, RingC) > RingIn;
 
-        /// <summary>Is p in the waste chute's way?</summary>
-        bool ByChute(Vec2 p, double grow) => ShortcutDist(p) < T.Shortcuts[0].W * 0.5 + grow;
+        /// <summary>Is p in the waste chute's way? (From road to road: its points stop short of the walls beside both.)</summary>
+        bool ByChute(Vec2 p, double grow)
+        {
+            var sc = T.Shortcuts[0];
+            double d = Math.Min(ShortcutDist(p), Math.Min(KartTrack.Seg(p, T.Wp[sc.From], sc.Pts[0]).D, KartTrack.Seg(p, sc.Pts[sc.Pts.Count - 1], T.Wp[sc.To]).D));
+            return d < sc.W * 0.5 + grow;
+        }
+
+        List<Vec2>? _chute;
+
+        /// <summary>The chute as built: the shortcut's points, and on to the wall of the service deck it comes out through.</summary>
+        List<Vec2> ChutePts
+        {
+            get
+            {
+                if (_chute != null)
+                    return _chute;
+                var sc = T.Shortcuts[0];
+                _chute = new List<Vec2>(sc.Pts);
+                Vec2 a = sc.Pts[sc.Pts.Count - 1], b = T.Wp[sc.To];
+                float u = 0f;
+                while (u < 1f && RoadDist(Vec2.Lerp(a, b, u)) > WallOff + 0.2)
+                    u += 0.02f;
+                if (u > 0.02f)
+                    _chute.Add(Vec2.Lerp(a, b, u));
+                return _chute;
+            }
+        }
 
         void Solid()
         {
@@ -86,7 +113,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Collider(V3(DomeR * 2, 1, DomeR * 2), W3(DomeC, 33.0));
 
             // the chute: a wall each side as soon as it's clear of the road's own runoff, and a lid
-            var pts = T.Shortcuts[0].Pts;
+            var pts = ChutePts;
             for (int i = 0; i < pts.Count - 1; i++)
             {
                 var d = Vec2.Normalize(pts[i + 1] - pts[i]);
