@@ -80,7 +80,9 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.Less(lost, 0.5, "too slow a machine to tell");
                 Assert.AreEqual(at["let go"], at["server Green"], 0.02, "the server's green is the release");
                 foreach (var l in new[] { "Red", "Yellow", "Green" })
-                    Assert.AreEqual(at["server " + l], at["driver " + l], 0.1 + lost, l + ": the driver's and the server's");
+                    // (a driver's lights are ahead by what an input takes to get there, 60 ms of lag and a tick or two: gas on my yellow is gas on the
+                    // server's, and my kart leaves on my green: KartRaceMode.StartMyself)
+                    Assert.AreEqual(at["server " + l] - 0.1, at["driver " + l], 0.1 + lost, l + ": the driver's and the server's");
                 Assert.AreEqual(1.0, at["driver Yellow"] - at["driver Red"], 0.1 + lost);
                 Assert.AreEqual(1.0, at["driver Green"] - at["driver Yellow"], 0.1 + lost);
                 Assert.AreEqual(2, Heard("kart_beep") - beeps, "two beeps, on the driver's own screen");

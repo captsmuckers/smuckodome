@@ -84,6 +84,38 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>Kart's pre-match screen has the steering help under the controls: mine alone, on and off, the same as in Settings. No other mode does.</summary>
+        [Test]
+        public void KartsSteeringHelpBeforeARace()
+        {
+            UserSettings.UseMemory();
+            try
+            {
+                var v = new PrematchScreen();
+                v.Set(new PrematchModel { Open = true, SteerHelp = true });
+                Button B() => v.Root.Q("mine").Q("chk_steer_help").Q<Button>("toggle");
+                Assert.AreEqual("OFF", B().text);
+                Assert.AreEqual(DisplayStyle.Flex, v.Root.Q("mine").style.display.value);
+                typeof(Clickable).GetMethod("Invoke", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null, new[] { typeof(EventBase) }, null)!
+                    .Invoke(B().clickable, new object?[] { null });
+                Assert.IsTrue(UserSettings.SteerHelp);
+                v.Set(new PrematchModel { Open = true, SteerHelp = true });
+                Assert.AreEqual("ON", B().text);
+                UserSettings.SteerHelp = false;   // (in Settings)
+                v.Set(new PrematchModel { Open = true, SteerHelp = true });
+                Assert.AreEqual("OFF", B().text);
+                v.SetTab("settings");
+                Assert.AreEqual(DisplayStyle.None, v.Root.Q("mine").style.display.value);
+                v.SetTab("controls");
+                v.Set(new PrematchModel { Open = true });
+                Assert.AreEqual(DisplayStyle.None, v.Root.Q("mine").style.display.value, "another mode");
+            }
+            finally
+            {
+                UserSettings.UseMemory();
+            }
+        }
+
         [UnityTest]
         public IEnumerator PrematchScreenHost()
         {

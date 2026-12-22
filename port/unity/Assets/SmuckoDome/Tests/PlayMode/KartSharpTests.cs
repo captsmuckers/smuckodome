@@ -189,6 +189,64 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Less(behind, 0.25);
         }
 
+        /// <summary>Somebody carrying a box as they walk: both move on evenly, and the box doesn't stir in their hands.</summary>
+        [UnityTest]
+        public IEnumerator WhatTheyCarryIsSharpToo()
+        {
+            using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            var gs = srv.Session;
+            gs.ServerLoadMode("lobby");
+            for (int i = 0; i < 20; i++)
+                gs.Tick();
+            yield return null;
+            var b = (PlayerBody)gs.PlayersByPeer[1];
+            var box = (PropBody)gs.SpawnAt("prop", b.Position + new System.Numerics.Vector3(0f, 0.2f, -0.8f), System.Numerics.Quaternion.Identity,
+                new GdDict<string, object?> { ["size"] = new List<object?> { 0.4, 0.4, 0.4 }, ["mass"] = 2.0 });
+            box.Freeze = true;
+            Transform Spot(Component on)
+            {
+                var t = new GameObject("spot").transform;
+                t.SetParent(on.transform, false);
+                return t;
+            }
+            Transform mine = Spot(b), its = Spot(box);
+            double acc = 0.0, worst = 0.0, stir = 0.0;
+            gs.TickClock = () => acc * 60.0;
+            gs.LocalBot = (me, t) => InputFrame.Of(new System.Numerics.Vector2(0f, -1f), Buttons.None);
+            var at = new List<Vector3>();
+            var apart = new List<Vector3>();
+            for (int f = 0; f < 75; f++)   // (before they get to a wall)
+            {
+                for (acc += 1.0 / 120.0; acc >= 1.0 / 60.0 - 1e-9; acc -= 1.0 / 60.0)
+                {
+                    box.Position = b.Position + new System.Numerics.Vector3(0f, 0.2f, -0.8f);   // (carried: with them, a tick behind)
+                    box.Velocity = System.Numerics.Vector3.Zero;
+                    gs.Tick();
+                    b.NetFlags = 1 | box.Eid << 8;   // (held)
+                }
+                acc = Math.Max(acc, 0.0);
+                b.GetComponent<WalkDraw>().Draw();
+                if (box.GetComponent<WalkDraw>() is WalkDraw w && w != null)
+                    w.Draw();
+                if (f > 20)
+                {
+                    at.Add(mine.position);
+                    apart.Add(its.position - mine.position);
+                }
+            }
+            Assert.IsNotNull(box.GetComponent<WalkDraw>(), "picked up: drawn between ticks from then on");
+            for (int i = 1; i < at.Count - 1; i++)
+            {
+                worst = Math.Max(worst, (at[i] - (at[i - 1] + at[i + 1]) * 0.5f).magnitude);
+                stir = Math.Max(stir, (apart[i] - apart[i - 1]).magnitude);
+            }
+            Debug.Log(GdFormat.F("PCLAB carry_sharp: a frame is off by %.1f mm, the box stirs %.1f mm in their hands", worst * 1000.0, stir * 1000.0));
+            Assert.Greater(Vector3.Distance(at[0], at[at.Count - 1]), 0.8f, "they walked");
+            Assert.Less(worst, 0.01);
+            Assert.Less(stir, 0.01);
+        }
+
         /// <summary>The PC saw a kart at 26 m/s move 0.24 m in one tick and 0.43 in the next. Eight CPUs race: every tick a kart moves as far as its speed
         /// says, unless a wall, another kart or a rescue had a hand in it.</summary>
         [UnityTest]

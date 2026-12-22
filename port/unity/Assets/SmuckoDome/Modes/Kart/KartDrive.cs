@@ -135,6 +135,32 @@ namespace SmuckoDome.Modes.Kart
             return false;
         }
 
+        /// <summary>From a good place toward another in steps of a metre, up and down with the ground, as far as no wall is in the way (a correction from the
+        /// server moves a kart by metres: never through anything).</summary>
+        public static Vec3 Clear(VehicleBody v, Vec3 from, Vec3 to)
+        {
+            var flat = new Vec3(to.X - from.X, 0f, to.Z - from.Z);
+            float len = flat.Length();
+            if (len < 0.01f)
+                return to;
+            var dir = flat / len;
+            var p = from;
+            for (float on = 0f; on < len;)
+            {
+                float step = Math.Min(1f, len - on);
+                on += step;
+                float y = from.Y + (to.Y - from.Y) * (on / len);
+                var q = new Vec3(p.X + dir.X * step, y, p.Z + dir.Z * step);
+                if (Ray(v, new Vec3(q.X, Math.Max(p.Y, y) + 0.9f, q.Z), new Vec3(q.X, y - 0.5f, q.Z), out var g, out var gn) && gn.Y > 0.55f)
+                    q.Y = Math.Max(y, g.Y + (float)KartHandling.RideH);
+                var lift = new Vec3(0f, 0.25f, 0f);
+                if (Ray(v, p + lift, q + lift + dir * 1.0f, out _, out var wn) && Math.Abs(wn.Y) <= 0.55f)
+                    return p;
+                p = q;
+            }
+            return p;
+        }
+
         /// <summary>kart_drive.gd:326-340 _wall: the nearest wall the chassis will touch this tick (world statics only).
         /// A floor or a ramp (|normal.y| &gt; 0.55) is the suspension's job: no wall.</summary>
         static bool Wall(VehicleBody v, Vec3 origin, Quat rot, Vec3 up, Vec3 vel, double dt, out Vec3 nrm)

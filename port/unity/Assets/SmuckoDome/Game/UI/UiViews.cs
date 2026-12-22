@@ -173,7 +173,8 @@ namespace SmuckoDome.Game.UI
         public Func<string, string>? Fill, FillCaps;
         public string Tab = "controls";
         readonly Label _title, _tags, _clock, _acting, _goal, _score, _how, _tip, _count, _soon, _pv, _big, _bigN;
-        readonly VisualElement _controls, _settings, _teams, _faces, _tabs;
+        readonly VisualElement _controls, _mine, _settings, _teams, _faces, _tabs;
+        bool? _helpShown;
         readonly Button _ready, _start, _practice, _hold, _pvYes, _pvNo, _take;
         PrematchModel? _m;
         string _ctlSig = "-", _rowSig = "-", _teamSig = "-", _faceSig = "-";
@@ -241,6 +242,8 @@ namespace SmuckoDome.Game.UI
             }
             right.Add(_tabs);
             right.Add(_controls = new VisualElement { name = "controls" });
+            right.Add(_mine = new VisualElement { name = "mine" });   // (what each player sets for themselves)
+            _mine.style.marginTop = 14;
             right.Add(_settings = new VisualElement { name = "settings" });
             right.Add(_teams = new VisualElement { name = "teams" });
             mid.Add(right);
@@ -296,6 +299,7 @@ namespace SmuckoDome.Game.UI
         {
             Tab = t;
             S.Show(_controls, t == "controls");
+            S.Show(_mine, t == "controls" && _helpShown != null);
             S.Show(_settings, t == "settings");
             S.Show(_teams, t == "teams");
         }
@@ -323,9 +327,26 @@ namespace SmuckoDome.Game.UI
                     var row = new VisualElement { name = "ctl" };
                     row.style.flexDirection = FlexDirection.Row;
                     row.Add(S.Chip(FillCaps != null ? FillCaps(k).Replace("[", "").Replace("]", "") : k, S.Ink, S.Cream, 15, "key"));
-                    row.Add(S.Text(t, 17, S.Ink, true, "action"));
+                    var act = S.Text(t, 17, S.Ink, true, "action");
+                    act.style.marginLeft = 8;
+                    row.style.marginTop = 4;
+                    row.style.alignItems = Align.Center;
+                    row.Add(act);
                     _controls.Add(row);
                 }
+            }
+            bool? help = m.SteerHelp ? UserSettings.SteerHelp : (bool?)null;
+            if (help != _helpShown)
+            {
+                bool drawn = _helpShown != null && help != null && _mine.Q("chk_steer_help") is VisualElement had && had.Q<Button>("toggle").text == (help == true ? "ON" : "OFF");
+                _helpShown = help;
+                if (!drawn)   // (not under the finger that just pressed it)
+                {
+                    _mine.Clear();
+                    if (help != null)
+                        SettingsScreen.SteerHelpRow(_mine);
+                }
+                S.Show(_mine, Tab == "controls" && help != null);
             }
             string rs = m.Editor.ToString();
             foreach (var r in m.Settings) rs += r.Id + "=" + r.Value + ";";
