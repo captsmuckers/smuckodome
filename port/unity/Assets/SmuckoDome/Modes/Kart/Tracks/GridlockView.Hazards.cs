@@ -30,6 +30,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             /// <summary>Foam where its water lands; the pieces of its jet are streaks (or puffs, or balls).</summary>
             public readonly List<Renderer> Foam = new List<Renderer>();
             public bool Streaks, Soft;
+            public float Hop;
             public LineRenderer? Rope;
             /// <summary>The road's height there; where it comes from off the road (a wall, a hydrant).</summary>
             public double Y;
@@ -393,7 +394,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         public override void Frame(double t, double dt)
         {
-            WaitingFrame(t);   // (solid: on the server too)
             if (!Draws || _mpb == null)
                 return;
             float now = Time.time;
@@ -533,8 +533,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
                 case "cab_rank":
                 {
-                    var (at, turn, _) = RankPose(h, o.From, t);
-                    b.localPosition = U(at, 0.05 + Math.Abs(jolt) * 0.04);
+                    var (at, turn, away) = RankPose(h, o.From, t);
+                    float hop = Hop(o, at, Vec2.Normalize(h.B - h.A), 4f) * (float)away;   // (never while it's on the road)
+                    b.localPosition = U(at, 0.05 + Math.Abs(jolt) * 0.04 + 2.3 * hop);
                     b.localRotation = turn;
                     break;
                 }
@@ -544,7 +545,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var road = OnRoad(p);
                     var o2 = Vec2.Distance(p, road) > 0.1f ? Vec2.Normalize(p - road) : o.From;
                     var at = p + o2 * (float)(aside * CartOut);
-                    b.localPosition = U(at, 0.05);
+                    b.localPosition = U(at, 0.05 + 2.3 * Hop(o, at, new Vec2(-o2.Y, o2.X), 1f) * (float)aside);
                     b.localRotation = Along(new Vec2(-o2.Y, o2.X)) * Quaternion.Euler(0, on ? now * 260f : (float)(1.0 - aside) * 200f, on ? 7f * Mathf.Sin(now * 17f) : 0f);
                     if (o.Bits.Count > 0)
                     {   // the seller, after it (at arm's length, not on the road's middle)

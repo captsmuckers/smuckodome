@@ -40,9 +40,18 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Collider(V3(ColumnHalf * 2, high, ColumnHalf * 2), W3(p, high * 0.5));
             Collider(V3(20, 1.5, 2.4), W3(Desk, 0.75));
             // the site: its fence is solid, so nobody drives in
-            var s = AlleyTrack.Site;
-            foreach (var (a, b) in Edges(s.Grow(-0.4f)))
+            foreach (var (a, b) in SiteFence())
                 Collider(V3(0.4, 3.0, Vec2.Distance(a, b)), W3((a + b) * 0.5f, 1.5), YawDeg(b - a));
+        }
+
+        /// <summary>Round the site, its corner at the bend cut off (3 m clear of the road's edge there too).</summary>
+        static IEnumerable<(Vec2 A, Vec2 B)> SiteFence()
+        {
+            var r = AlleyTrack.Site.Grow(-0.4f);
+            const double Cut = 2.2;
+            var c = new[] { r.Position, r.Position + V(r.Size.X, 0), r.End, r.Position + V(Cut, r.Size.Y), r.Position + V(0, r.Size.Y - Cut) };
+            for (int i = 0; i < c.Length; i++)
+                yield return (c[i], c[(i + 1) % c.Length]);
         }
 
         static IEnumerable<(Vec2 A, Vec2 B)> Edges(Rect2 r)
@@ -236,9 +245,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             Bar(Batch(_kerb, p), p + V(0, 3.5), p + V(7, 3.5), 7f, f * SiteFloor, f * SiteFloor + 0.18);
                     }
                 }
-            foreach (var (a, b) in Edges(s.Grow(-0.4f)))
-                for (int k = 0; k < 13; k++)
-                    Bar(Batch(hoard[k % 2], a), Vec2.Lerp(a, b, k / 13f), Vec2.Lerp(a, b, (k + 1) / 13f), 0.3f, 0.0, 3.0);
+            foreach (var (a, b) in SiteFence())
+            {
+                int n = Math.Max(1, (int)Math.Round(Vec2.Distance(a, b) / 1.95));
+                for (int k = 0; k < n; k++)
+                    Bar(Batch(hoard[k % 2], a), Vec2.Lerp(a, b, (float)k / n), Vec2.Lerp(a, b, (k + 1f) / n), 0.3f, 0.0, 3.0);
+            }
             foreach (var p in new[] { s.Position + V(3, 26.3), s.Position + V(13, 26.3), s.Position + V(23, 26.3), s.Position + V(-0.3, 20) })
                 Bar(Batch(_lamp, p), p - V(0.25, 0), p + V(0.25, 0), 0.3f, 3.0, 3.35);
             CityLight(V(93, 41.0), 6.0, Col(1.0, 0.86, 0.6), 24.0, 110.0);
