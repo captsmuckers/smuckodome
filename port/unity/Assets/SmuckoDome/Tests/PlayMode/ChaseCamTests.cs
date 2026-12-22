@@ -176,8 +176,6 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.Greater(maxFov, 2.0, "the kart's chase ran (its FOV push)");
                 Assert.Greater(behind, 60, "the camera behind the kart while it drives");
                 Assert.GreaterOrEqual(near, behind * 9 / 10, "and turned with it (within 0.5 rad of its heading, 90% of the time)");
-                Debug.Log("PCLAB kart_dash: " + string.Join(" / ", m.DashLines));
-                Assert.IsTrue(m.DashLines[0].Contains("/"), "the dash on my kart says my place and lap: " + string.Join(" / ", m.DashLines));
             }
             finally
             {
@@ -185,27 +183,6 @@ namespace SmuckoDome.Tests.PlayMode
                     UnityEngine.Object.Destroy(rigGo);
                 KartRaceMode.LabOverride = "";
             }
-        }
-
-        /// <summary>P4-KART-26: the dash's two lines from KartMe (drive_prompt_for's information, kart_race.gd:2466-2494).</summary>
-        [Test]
-        public void KartDash()
-        {
-            string D(SmuckoDome.Core.Kart.KartMe me) => string.Join(" / ", KartRaceMode.DashOf(me));
-            var me = new SmuckoDome.Core.Kart.KartMe { Pos = 2, N = 8, Lap = 1, Laps = 3, State = "grid", Item = "", Drift = -1 };
-            Assert.AreEqual("2nd/8 / ", D(me));
-            me.State = "race";
-            Assert.AreEqual("2nd/8  LAP 1/3 / ", D(me));
-            me.Lap = 3;
-            me.Item = "rpg";
-            Assert.AreEqual("2nd/8  FINAL LAP / ", D(me), "a weapon is a picture on the dash, never words");
-            me.Item = "";
-            me.Drift = 2;
-            Assert.AreEqual("2nd/8  FINAL LAP / DRIFT: ORANGE", D(me));
-            me.Fin = true;
-            me.Pos = 1;
-            Assert.AreEqual("1st  FINISHED / ", D(me));
-            Assert.AreEqual(" / ", D(null!));
         }
 
         [Test]

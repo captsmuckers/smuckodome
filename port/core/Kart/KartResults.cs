@@ -12,7 +12,7 @@ namespace SmuckoDome.Core.Kart
         public long Pos, N, Lap, Laps = KartRace.LapsDefault;
         public string Item = "", State = "";
         public bool Roll, Fin, Jet, Spin, Shield, Slowed, Slick;
-        /// <summary>Just rescued off track (the dash shows OFF TRACK; the screen dips).</summary>
+        /// <summary>Just rescued off track (the screen dips).</summary>
         public bool Off;
         /// <summary>The drift tier, -1 = not drifting.</summary>
         public long Drift = -1;
@@ -81,7 +81,7 @@ namespace SmuckoDome.Core.Kart
                 return "{drive}    {sprint} drift";
             var parts = new List<string> { head };
             if (me.Item != "")
-                parts.Add("{slap}");   // (just the button: the weapon itself is on the kart, its picture on the dash)
+                parts.Add("{slap}");   // (just the button: the weapon itself is on the kart)
             if (me.Drift >= 0)
                 parts.Add(new[] { "DRIFT", "DRIFT: BLUE", "DRIFT: ORANGE", "DRIFT: PURPLE!" }[me.Drift]);
             else if (me.Spin)

@@ -44,7 +44,7 @@ namespace SmuckoDome.Modes.Kart
                 _lit = l;
         }
 
-        KartClockMsg ClockMsg() => new KartClockMsg { T = (float)HazClock, Run = HazClockRuns, Green = (float)ToGreen(), Home = (byte)Home };
+        KartClockMsg ClockMsg() => new KartClockMsg { T = (float)HazClock, Run = HazClockRuns, Green = (float)ToGreen(), Home = (byte)Home, Left = (float)LeftHome };
 
         /// <summary>Server: someone just came in: where the race is, at once.</summary>
         void SendClockTo(int pid) => Game.Net.ToPeer(pid, ClockMsg(), Delivery.Reliable);
