@@ -5,8 +5,8 @@ using SmuckoDome.Core.Gd;
 namespace SmuckoDome.Core.Kart
 {
     /// <summary>
-    /// P4-KART-03: kit.gd's data side (:16-47, :280-283, :368-370, :411-436) and the nine kit tracks' define()
-    /// (beach, jungle, factory, harbour, snow, neon, haunted, volcano, space). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
+    /// P4-KART-03: kit.gd's data side (:16-47, :280-283, :368-370, :411-436) and the kit tracks' define()
+    /// (beach, factory, harbour, snow, neon, haunted, volcano, space; jungle is TrackData.Jungle.cs now). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
     /// water / lava is Rect2 holes in the ground; crossers are frozen props sliding across the road and back (their
     /// motion is the server's: Unity), and the box rows keep clear of their paths.
     /// </summary>
@@ -106,35 +106,6 @@ namespace SmuckoDome.Core.Kart
             FallY = -1.6;
             Margin = 60.0;
             AddCrosser("", V3(3.2, 1.4, 2.2), V(89, -12), V(89, -25.5), 0.0, 3.0, 2.6, "", 0.5, Col(0.9, 0.25, 0.15));
-        }
-    }
-
-    /// <summary>jungle.gd: JUNGLE RUINS.</summary>
-    public sealed class JungleTrack : KitTrack
-    {
-        public static readonly Vector2 Pyramid = V(74, -60);
-        public static readonly Rect2 Court = new Rect2(V(38, -16), V(26, 30));
-        static readonly Rgba Ruin = Col(0.58, 0.56, 0.5);
-
-        protected override void Define()
-        {
-            Id = "jungle";
-            Title = "JUNGLE RUINS";
-            Blurb = "Jungle Ruins: round the pyramid, mind the sliding stone.";
-            W = 11.0;
-            Wp = new List<Vector2> { V(0, 0), V(0, -40), V(0, -72), V(8, -92), V(26, -104), V(60, -106),
-                V(92, -104), V(110, -92), V(118, -70), V(118, -40), V(112, -16), V(96, -4),
-                V(76, -8), V(60, -22), V(44, -28), V(32, -20), V(28, -2), V(32, 18),
-                V(40, 36), V(32, 56), V(14, 64), V(0, 50), V(0, 26) };
-            Cps = new List<int> { 0, 3, 6, 9, 12, 17, 19 };
-            Shortcuts = new List<KartShortcut> { Sc("courtyard", 6.0, 13, 17, 0.92, 0.35, 0, V(57, -19), V(48, -6), V(38, 8), V(33, 16)) };
-            Pads = new List<KartPad> { PadAt(1, 0.5), PadAt(5, 0.4), PadAt(8, 0.5) };
-            BoxRows = new List<BoxRow> { R(4, 5, 0.45), R(9, 10, 0.5), R(12, 13, 0.4), R(17, 18, 0.55) };
-            RowCands = new List<RowCand> { C(4, 5, 0.45, 0), C(9, 10, 0.5, 0), C(12, 13, 0.4, -1), C(17, 18, 0.55, 0), C(2, 3, 0.4, 0), C(6, 7, 0.5, 0),
-                C(19, 20, 0.5, 0), C(10, 11, 0.5, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(5, 0.7, -1.0), P(9, 0.25, 1.0), P(11, 0.5, -1.0), P(18, 0.3, 1.0), P(20, 0.5, -1.0) };
-            AddCrosser("", V3(9.0, 3.0, 3.0), V(-16.5, -28), V(-5.5, -28), 0.0, 3.5, 2.2, "", 1.0, Ruin.Darkened(0.1));
-            NoScenery = new List<Rect2> { Court, Rc(V(-23, -33), V(17, 10)) };
         }
     }
 
