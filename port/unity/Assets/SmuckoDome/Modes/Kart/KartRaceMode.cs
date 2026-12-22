@@ -569,6 +569,8 @@ namespace SmuckoDome.Modes.Kart
             return o;
         }
 
+        public override GdDict<int, int> ResultsPlaces() => Race != null ? Race.Places() : base.ResultsPlaces();
+
         /// <summary>kart_race.gd:2516-2519 results_text (Core), the notes into the results card's awards, the labs' report.</summary>
         public override string ResultsText()
         {
