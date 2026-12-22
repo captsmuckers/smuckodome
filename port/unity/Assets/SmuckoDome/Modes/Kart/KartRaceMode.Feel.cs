@@ -141,7 +141,7 @@ namespace SmuckoDome.Modes.Kart
                 var p = e.DrawnPosition;
                 var at = new Vec2(p.X, p.Z);
                 bool grass = (e.NetFlags & 256) != 0 || (T.RoadDist(at).D > T.W * 0.5 + 0.3 && T.ShortcutDist(at).D > 3.0);
-                kv.Value.Fx.Frame((float)dt, e.NetFlags, Tune, grass, kv.Value.Look);
+                kv.Value.Fx.Frame((float)dt, e.NetFlags, Tune, grass, kv.Value.Look, e == mine);
             }
             foreach (int k in _dead)
                 _live.Remove(k);
@@ -162,15 +162,6 @@ namespace SmuckoDome.Modes.Kart
             _live.Clear();
             _wind?.Dispose();
             _wind = null;
-        }
-
-        /// <summary>The small fast tremble at speed (metres), on top of the track's own rumble.</summary>
-        double SpeedShake(EntityBase kart)
-        {
-            if (OutOfControl(kart))
-                return 0.0;
-            double v = Chase.Speed / Tune.Top;
-            return Tune.Shake * GdMath.Clamp((v - 0.8) / 0.4, 0.0, 1.0) * ((kart.NetFlags & 32) != 0 ? 1.7 : 1.0);
         }
     }
 

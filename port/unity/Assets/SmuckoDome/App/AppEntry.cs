@@ -327,7 +327,10 @@ namespace SmuckoDome.App
             if (KartFilm.On)
                 KartFilm.Attach(gameObject, s);   // (--kart-film: it steps the game itself, a picture at a time)
             else
+            {
                 node.OnTick += s.Tick;
+                s.TickClock = () => node.TickPercent;   // (what's drawn between two ticks)
+            }
             if (SmuckoDome.App.Lobby.LilithDemo.On)
                 s.LocalBot = SmuckoDome.App.Lobby.LilithDemo.Input;   // (--lilith-demo: the host's own player is the scene's customer; wins over the sampler)
             MakeHumanClient(s);

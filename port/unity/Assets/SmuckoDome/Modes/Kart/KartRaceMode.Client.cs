@@ -132,7 +132,7 @@ namespace SmuckoDome.Modes.Kart
             Shake(rig as SmuckoDome.Game.Camera.CameraRig, e);
             if (rig is SmuckoDome.Game.Camera.CameraRig cr)
                 cr.FocusOffset = new Vec3(0f, (float)-Tune.CamDown, 0f);
-            return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0,
+            return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.DrawnPose.rotation * Vector3.forward), (v.NetFlags & 32) != 0,
                 new SmuckoDome.Game.Camera.VehicleChaseCam.Feel { Top = Tune.Top, FovTop = Tune.FovTop, FovBoost = Tune.FovBoost, Back = Tune.CamBoostBack }, dt, OutOfControl(e));
         }
 
@@ -162,11 +162,11 @@ namespace SmuckoDome.Modes.Kart
         {
             if (rig == null)
                 return;
-            double rumble = View?.ShakeAt(kart.DrawnPosition) ?? 0.0, speed = SpeedShake(kart), k = (rumble + speed) * SmuckoDome.Game.UI.UserSettings.FxScale;
+            double k = (View?.ShakeAt(kart.DrawnPosition) ?? 0.0) * SmuckoDome.Game.UI.UserSettings.FxScale;
             if (k < 0.001 && _shaken == null)
                 return;
             _shaken = k < 0.001 ? null : rig;
-            float t = Time.time * (speed > rumble ? 37f : 23f);
+            float t = Time.time * 23f;
             rig.ShakeOffset = k < 0.001 ? Vector2.zero : new Vector2(Mathf.PerlinNoise(t, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, t) - 0.5f) * (float)(2.0 * k);
         }
 

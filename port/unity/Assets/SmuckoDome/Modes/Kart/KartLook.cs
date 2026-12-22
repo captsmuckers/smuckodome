@@ -7,10 +7,11 @@ namespace SmuckoDome.Modes.Kart
 {
     /// <summary>
     /// The weight you can see (2026-12-21): the drawn kart, its driver and what's bolted on lean out of a turn, squat under gas and
-    /// boost, dive under the brakes, bounce on landings and tremble at speed; in a drift the front wheels counter-steer; tricks turn all of
+    /// boost, dive under the brakes and bounce on landings; in a drift the front wheels counter-steer; tricks turn all of
     /// it over in the air. Only drawn: the body the game drives stays put (and so does the camera), read from how that moves, so it's
     /// the same for my predicted kart and everyone else's.
-    /// <para>It tilts whatever hangs on the kart after everyone has placed it for the frame, and puts it back before the next.</para>
+    /// <para>It draws the kart between ticks (EntityBase.Between), so it stays sharp at any frame rate, with whatever hangs on it and its driver
+    /// exactly in its seat: all of it is moved after everyone has placed it for the frame, and put back before the next.</para>
     /// </summary>
     [DefaultExecutionOrder(5000)]
     public sealed class KartLook : MonoBehaviour
@@ -20,7 +21,7 @@ namespace SmuckoDome.Modes.Kart
         VehicleLook? _wheels;
         readonly List<(Transform T, Vector3 P, Quaternion Q)> _moved = new List<(Transform, Vector3, Quaternion)>();
         Vector3 _pos, _vel;
-        float _yaw, _roll, _pitch, _y, _yv, _rollV, _pitchV, _seed, _trickU = 1f, _yawRate, _acc;
+        float _yaw, _roll, _pitch, _y, _yv, _rollV, _pitchV, _trickU = 1f, _yawRate, _acc;
         int _trick;
         bool _primed, _air;
         const float TrickSecs = 0.55f, PivotY = 0.35f;
@@ -35,18 +36,52 @@ namespace SmuckoDome.Modes.Kart
         public float Pitch => _pitch;
         public int Trick => _trickU < 1f ? _trick : 0;
 
+        /// <summary>(tests) off: drawn at the last tick's pose, as it was.</summary>
+        public static bool Between = true;
+        PlayerBody? _driver;
+
+        /// <summary>A spot on the kart (its own space) where it's drawn now, untilted.</summary>
+        public Vector3 At(Vector3 local)
+        {
+            var d = _v.DrawnPose;
+            return d.position + d.rotation * local;
+        }
+
+        /// <summary>Early in the frame, right after its ticks: who sits in it (they're drawn on their seat, not at their own body's pose, which is a tick behind
+        /// the kart's), so the camera finds both in the right place.</summary>
+        public void Seat()
+        {
+            PlayerBody? who = null;
+            if (_v != null && _v.Valid)
+                foreach (var s in _m.Arms.Values)
+                    if (s.Eid == _v.Eid && _m.Game.PlayersByPeer.TryGetValue(s.Pid, out var p) && p is PlayerBody b && b.Valid
+                        && (b.transform.position - transform.position).sqrMagnitude < 9f)
+                        who = b;
+            if (_driver != null && _driver != who && _driver.DrawnOn == _v)
+                _driver.DrawnOn = null;
+            _driver = who;
+            if (who != null)
+                (who.DrawnOn, who.DrawnSeat) = (_v, SmuckoDome.Game.Space.GdSpace.ToUnity(_v!.Seat));
+        }
+
+        void OnDestroy()
+        {
+            if (_driver != null && _driver.DrawnOn == _v)
+                _driver.DrawnOn = null;
+        }
+
         public static KartLook On(VehicleBody v, KartRaceMode m)
         {
             var l = v.gameObject.AddComponent<KartLook>();
             l._v = v;
             l._m = m;
-            l._seed = v.Eid * 7.31f;
+            v.Between = Between;
             v.gameObject.AddComponent<KartLookBack>().Of = l;
             return l;
         }
 
         /// <summary>Everything as it was before the tilt.</summary>
-        internal void Undo()
+        public void Undo()
         {
             foreach (var (t, p, q) in _moved)
                 if (t != null)
@@ -54,15 +89,17 @@ namespace SmuckoDome.Modes.Kart
             _moved.Clear();
         }
 
-        void LateUpdate()
+        void LateUpdate() => Draw(Time.deltaTime);
+
+        /// <summary>One drawn frame (public for the tests).</summary>
+        public void Draw(float dt)
         {
             Undo();
-            float dt = Time.deltaTime;
             if (_v == null || !_v.Valid || dt <= 0f)
                 return;
-            var tr = transform;
-            var pos = tr.position;
-            var fwd = Vector3.ProjectOnPlane(tr.forward, Vector3.up).normalized;
+            var at = _v.DrawnPose;
+            var pos = at.position;
+            var fwd = Vector3.ProjectOnPlane(at.rotation * Vector3.forward, Vector3.up).normalized;
             float yaw = Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg;
             if (!_primed || (pos - _pos).sqrMagnitude > 25f)
             {
@@ -83,7 +120,7 @@ namespace SmuckoDome.Modes.Kart
             Side = Vector3.Dot(flat, right);
             int fl = _v.NetFlags;
             bool air = (fl & 64) != 0, drift = ((fl >> 1) & 7) != 0, boost = (fl & 32) != 0;
-            float dir = (fl & 16) != 0 ? 1f : -1f, top = (float)_m.Tune.Top;
+            float dir = (fl & 16) != 0 ? 1f : -1f;
             // how hard it's thrown sideways (the way it's going bends) and pushed on
             var f0 = new Vector3(was.x, 0f, was.z);
             float bend = f0.sqrMagnitude > 9f && flat.sqrMagnitude > 9f ? Vector3.SignedAngle(f0, flat, Vector3.up) * Mathf.Deg2Rad / dt * Speed : 0f;
@@ -104,9 +141,6 @@ namespace SmuckoDome.Modes.Kart
             Spring(ref _pitch, ref _pitchV, wantPitch, 170f, 16f, dt);
             Spring(ref _y, ref _yv, 0f, 420f, 20f, dt);
             _y = Mathf.Clamp(_y, -0.13f, 0.16f);
-            float fast = Mathf.Clamp01(Speed / top), t = Time.time;
-            float buzz = air ? 0f : 0.007f * fast * (Mathf.PerlinNoise(t * 31f, _seed) - 0.5f) * 2f;
-            float shiver = air ? 0f : fast * 0.7f * (Mathf.PerlinNoise(_seed, t * 23f) - 0.5f);
 
             // the front wheels
             if (_wheels == null)
@@ -138,8 +172,8 @@ namespace SmuckoDome.Modes.Kart
                 if (_trick == KartHandling.RollLeft || _trick == KartHandling.RollRight || _trick == KartHandling.Flip)
                     up = 0.55f * arc;
             }
-            var turn = spin * Quaternion.Euler(-_pitch, 0f, _roll + shiver);
-            Tilt(tr, turn, _y + buzz + up);
+            var turn = spin * Quaternion.Euler(-_pitch, 0f, _roll);
+            Tilt(at, turn, _y + up);
         }
 
         static void Spring(ref float x, ref float v, float want, float k, float damp, float dt)
@@ -152,32 +186,31 @@ namespace SmuckoDome.Modes.Kart
             }
         }
 
-        /// <summary>Everything on the kart and its driver, turned (in the kart's own frame) about a point over its floor, and lifted.</summary>
-        void Tilt(Transform kart, Quaternion turn, float up)
+        /// <summary>Everything on the kart and its driver, turned (in the kart's own frame) about a point over its floor, lifted, and drawn at the
+        /// kart's drawn pose.</summary>
+        void Tilt(Pose at, Quaternion turn, float up)
         {
-            var pivot = kart.TransformPoint(new Vector3(0f, PivotY - 0.42f, 0f));
-            var q = kart.rotation * turn * Quaternion.Inverse(kart.rotation);
-            var lift = kart.up * up;
-            void Move(Transform t)
+            var pivot = new Vector3(0f, PivotY - 0.42f, 0f);
+            var lift = pivot + new Vector3(0f, up, 0f);
+            void Move(Transform t, Vector3 p, Quaternion q)
             {
                 _moved.Add((t, t.localPosition, t.localRotation));
-                t.SetPositionAndRotation(pivot + q * (t.position - pivot) + lift, q * t.rotation);
+                t.SetPositionAndRotation(at.position + at.rotation * (lift + turn * (p - pivot)), at.rotation * (turn * q));
             }
+            var kart = transform;
             for (int i = 0; i < kart.childCount; i++)
             {
                 var c = kart.GetChild(i);
                 if (c.name != "kart_wall_probe")
-                    Move(c);
+                    Move(c, c.localPosition, c.localRotation);
             }
-            foreach (var s in _m.Arms.Values)
-                if (s.Eid == _v.Eid && _m.Game.PlayersByPeer.TryGetValue(s.Pid, out var p) && p is PlayerBody b && b.Valid && b.Rig != null
-                    && (b.transform.position - kart.position).sqrMagnitude < 9f)
-                {
-                    Move(b.Rig.Holder);
-                    // (standing up on the seat)
-                    if (_trickU < 1f && _trick == KartHandling.Surf)
-                        b.Rig.Holder.position += kart.up * (0.45f * Mathf.Sin(Mathf.PI * _trickU));
-                }
+            if (_driver == null || !_driver.Valid || _driver.Rig == null)
+                return;
+            float drop = _wheels != null ? _wheels.RiderDrop : 0f;
+            // (standing up on the seat)
+            float stand = _trickU < 1f && _trick == KartHandling.Surf ? 0.45f * Mathf.Sin(Mathf.PI * _trickU) : 0f;
+            var h = _driver.Rig.Holder;
+            Move(h, _driver.DrawnSeat + new Vector3(0f, (float)(-PlayerBody.BodyH * 0.5) - drop + stand, 0f), h.localRotation);
         }
     }
 
@@ -186,7 +219,10 @@ namespace SmuckoDome.Modes.Kart
     public sealed class KartLookBack : MonoBehaviour
     {
         internal KartLook? Of;
-        void FixedUpdate() => Of?.Undo();
-        void Update() => Of?.Undo();
+        void Update()
+        {
+            Of?.Undo();
+            Of?.Seat();
+        }
     }
 }
