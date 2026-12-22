@@ -7,22 +7,14 @@ using UnityEngine.InputSystem.Controls;
 namespace SmuckoDome.Game.Input
 {
     /// <summary>
-    /// Says in the log which controllers the game has, and knows when a Steam Controller is on but silent. On Linux its driver
-    /// (hid-steam) keeps it a mouse and keyboard until its menu button is held for half a second, unless Steam runs it: until then it is
-    /// listed as a gamepad but never sends anything. (UI/PadHint.cs shows the picture.)
+    /// Says in the log which controllers the game has and when one is first used, and sees to it that no key stays down when one comes,
+    /// goes or takes over, or when the window loses focus.
     /// </summary>
     public sealed class PadWatch
     {
-        /// <summary>It has this long to send something first (s).</summary>
-        public const double Wait = 3.0;
-
-        sealed class Seen { public double Since; public bool Used; }
+        sealed class Seen { public bool Used; }
         readonly Dictionary<int, Seen> _pads = new Dictionary<int, Seen>();
         readonly List<int> _gone = new List<int>();
-
-        /// <summary>Does this pad start out as a mouse and keyboard?</summary>
-        public static bool StartsSilent(InputDevice d) =>
-            (d.description.product ?? "").IndexOf("Steam Controller", StringComparison.OrdinalIgnoreCase) >= 0;
 
         static bool Moving(Gamepad g)
         {
@@ -32,24 +24,22 @@ namespace SmuckoDome.Game.Input
             return false;
         }
 
-        /// <summary>Look at the pads: is there one to be woken, and none that works? now: seconds, unscaled.</summary>
-        public bool Tick(double now)
+        /// <summary>Look at the pads (every frame).</summary>
+        public void Tick()
         {
-            bool asleep = false, works = false;
             foreach (var g in Gamepad.all)
             {
                 if (!_pads.TryGetValue(g.deviceId, out var s))
                 {
-                    _pads[g.deviceId] = s = new Seen { Since = now };
+                    _pads[g.deviceId] = s = new Seen();
                     Debug.Log("Controller: " + g.description.manufacturer + " " + g.description.product + " (" + g.layout + ")");
                 }
                 if (!s.Used && Moving(g))
                 {
                     s.Used = true;
+                    LetGo("a controller woke up");
                     Debug.Log("Controller in use: " + g.description.product);
                 }
-                works |= s.Used;
-                asleep |= !s.Used && now >= s.Since + Wait && StartsSilent(g);
             }
             if (_pads.Count > Gamepad.all.Count)
             {
@@ -60,10 +50,36 @@ namespace SmuckoDome.Game.Input
                 foreach (var id in _gone)
                 {
                     _pads.Remove(id);
+                    LetGo("a controller went");
                     Debug.Log("Controller gone");
                 }
             }
-            return asleep && !works;
+            bool front = Application.isFocused;
+            if (_front && !front)
+                LetGo("the window lost focus");
+            _front = front;
+            if (InputDevices.UsingPad && !_padNow)
+                LetGo("the player took the controller");
+            _padNow = InputDevices.UsingPad;
+        }
+
+        bool _front = true, _padNow;
+        /// <summary>(tests) how often every key was let go of.</summary>
+        public int Released { get; private set; }
+
+        /// <summary>Every key and mouse button up. A Steam Controller's pads and d-pad are a keyboard and mouse until it wakes: a key it holds
+        /// at that moment never comes up again (2026-12-21, the owner's kart went round in a circle). A key really held counts again from
+        /// its next press.</summary>
+        public void LetGo(string why)
+        {
+            bool held = Keyboard.current != null && Keyboard.current.anyKey.isPressed || Mouse.current != null && Mouse.current.leftButton.isPressed;
+            if (Keyboard.current != null)
+                InputSystem.ResetDevice(Keyboard.current);
+            if (Mouse.current != null)
+                InputSystem.ResetDevice(Mouse.current);
+            Released++;
+            if (held)
+                Debug.Log("Controller: keys let go of (" + why + ")");
         }
     }
 }

@@ -116,5 +116,57 @@ namespace SmuckoDome.Tests.PlayMode
             }
             Assert.IsEmpty(bad, string.Join("; ", bad));
         }
+
+        /// <summary>The PC saw a kart at 26 m/s move 0.24 m in one tick and 0.43 in the next. Eight CPUs race: every tick a kart moves as far as its speed
+        /// says, unless a wall, another kart or a rescue had a hand in it.</summary>
+        [UnityTest]
+        public IEnumerator NoKartHitches([Values("court", "park", "volcano", "snow", "factory", "harbour", "alley", "haunted", "jungle")] string track)
+        {
+            KartRaceMode.LabOverride = "kart";
+            KartRaceMode.TrackArg = track;
+            KartRaceMode.CupState = null;
+            KartRaceMode.ItemsOff = true;
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
+                srv.Manual = true;
+                srv.Session.ServerLoadMode("kart");
+                var m = (KartRaceMode)srv.Session.Mode!;
+                var was = new Dictionary<int, (Vector3 P, Vector3 V, bool Gnd)>();
+                var said = new List<string>();
+                long steps = 0;
+                for (int i = 0; i < 60 * 75; i++)
+                {
+                    srv.Session.Tick();
+                    foreach (var r in m.Racers)
+                    {
+                        var rb = r.Kart.GetComponent<Rigidbody>();
+                        var (p, v) = (rb.position, rb.linearVelocity);
+                        if (was.TryGetValue(r.Kart.Eid, out var w) && m.Race!.State == "race" && w.V.magnitude > 10f && v.magnitude > 10f)
+                        {
+                            bool alone = r.D.WallT <= 0.0 && r.R.HazT <= 0.0 && !m.Racers.Exists(o => o != r && Vector3.Distance(o.Kart.transform.position, p) < 3f);
+                            float moved = (p - w.P).magnitude, due = v.magnitude / 60f;
+                            if (alone && moved < 3f)
+                            {
+                                steps++;
+                                if (moved < due * 0.8f)
+                                    said.Add(p.ToString("0.0") + " moved " + moved.ToString("0.000") + " of " + due.ToString("0.000") + " m, up " + (r.Kart.Position.Y - m.T!.GroundH(new System.Numerics.Vector2(r.Kart.Position.X, r.Kart.Position.Z))).ToString("0.00") + (r.R.C.Gnd ? " on the ground" : " in the air") + (w.Gnd ? "" : ", just landed"));
+                            }
+                        }
+                        was[r.Kart.Eid] = (p, v, r.R.C.Gnd);
+                    }
+                    if (i % 300 == 0)
+                        yield return null;
+                }
+                Debug.Log("PCLAB kart_hitch " + track + ": " + said.Count + " short steps of " + steps + ": " + string.Join("; ", said.GetRange(0, Math.Min(8, said.Count))));
+                Assert.IsEmpty(said);
+            }
+            finally
+            {
+                KartRaceMode.ItemsOff = false;
+                KartRaceMode.LabOverride = "";
+                KartRaceMode.TrackArg = "";
+            }
+        }
     }
 }

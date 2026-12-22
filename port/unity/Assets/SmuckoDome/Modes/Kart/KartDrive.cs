@@ -47,7 +47,7 @@ namespace SmuckoDome.Modes.Kart
 
         /// <summary>kart_drive.gd:52-70 fit_body: one smooth chassis box (no wheel spheres to snag on curbs), frictionless
         /// (the code does the grip), no bounce, arcade gravity (the handling's own, the
-        /// body's is off), no damping beyond Godot's project default 0.1, never asleep, continuous.</summary>
+        /// body's is off), no damping beyond Godot's project default 0.1, never asleep.</summary>
         public static void FitBody(VehicleBody v)
         {
             foreach (var c in v.GetComponentsInChildren<Collider>(true))
@@ -71,7 +71,8 @@ namespace SmuckoDome.Modes.Kart
             rb.angularDamping = 0.1f;
             rb.maxAngularVelocity = 60f;   // (Unity caps it at 7 rad/s by default: a spin-out is 9)
             rb.sleepThreshold = 0f;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.collisionDetectionMode = CollisionDetectionMode.Discrete;   // (continuous stops it short for a tick at whatever it brushes: a hitch. It is 1.8 m long and moves
+            // half a metre a tick, and Wall looks a tick and a half ahead: it goes through nothing)
             if (v.GetComponentInChildren<WallProbe>() == null)
             {
                 var go = new GameObject("kart_wall_probe");

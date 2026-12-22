@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Vec2 = System.Numerics.Vector2;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Kart;
 using SmuckoDome.Game.Audio;
@@ -52,6 +53,28 @@ namespace SmuckoDome.Modes.Kart
         }
 
         /// <summary>kart_race.gd:441-517 _process (the sound half) and the net lab's client frame.</summary>
+        /// <summary>Kart's own controls (Settings > Controls): the stick only steers; gas, brake, drift and items are buttons. The stick pulled
+        /// back as the item goes: behind me (the gas stays on).</summary>
+        public override void LocalDrive(SmuckoDome.Game.Input.GameControls.Driving d, ref Vec2 raw, ref int bits)
+        {
+            raw = Drive(d.Steer, d.Gas, d.Brake, d.Drift, d.Item, d.Back, ref bits);
+            _rearTill = d.Rear ? Time.unscaledTime + 0.12f : 0f;   // (a menu over the race: nobody's holding it)
+        }
+        float _rearTill;
+        bool _rear;
+
+        /// <summary>What's sent for them (KartRace.CtlFrom reads it back).</summary>
+        public static Vec2 Drive(float steer, bool gas, bool brake, bool drift, bool item, bool back, ref int bits)
+        {
+            bits &= ~(1 | 2 | 4 | 16 | 32);
+            if (gas && !brake) bits |= 2;
+            if (item) bits |= 4;
+            if (drift) bits |= 16;
+            if (brake) bits |= 32;
+            var r = new Vec2(steer, brake || item && back ? 1f : gas ? -1f : 0f);
+            return r.Length() > 1f ? Vec2.Normalize(r) : r;
+        }
+
         public override void ClientFrame(double dt)
         {
             NetLabFrame(dt);
@@ -132,8 +155,15 @@ namespace SmuckoDome.Modes.Kart
             Shake(rig as SmuckoDome.Game.Camera.CameraRig, e);
             if (rig is SmuckoDome.Game.Camera.CameraRig cr)
                 (cr.FocusOffset, cr.ChasePitch) = (new Vec3(0f, (float)-Tune.CamDown, 0f), Tune.CamPitch);
-            return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.DrawnPose.rotation * Vector3.forward), (v.NetFlags & 32) != 0,
+            // the rear view: the chase goes on as it was underneath, the picture is the other way round (a cut, there and back)
+            if (_rear)
+                rig.Yaw -= Mathf.PI;
+            bool ran = Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.DrawnPose.rotation * Vector3.forward), (v.NetFlags & 32) != 0,
                 new SmuckoDome.Game.Camera.VehicleChaseCam.Feel { Top = Tune.Top, FovTop = Tune.FovTop, FovBoost = Tune.FovBoost, Back = Tune.CamBoostBack }, dt, OutOfControl(e));
+            _rear = Time.unscaledTime < _rearTill;
+            if (_rear)
+                rig.Yaw += Mathf.PI;
+            return ran;
         }
 
         /// <summary>Is this kart spinning or sliding, as far as this screen knows? (my own predicted kart at once; anyone's, watched or

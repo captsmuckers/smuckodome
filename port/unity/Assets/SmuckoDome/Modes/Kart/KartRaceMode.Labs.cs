@@ -218,7 +218,7 @@ namespace SmuckoDome.Modes.Kart
             LabReport();
         }
 
-        /// <summary>Gas up the straight, drift right, let go and press again to the left, let go, measure the boost.</summary>
+        /// <summary>Gas up the straight, drift right, hold the stick hard the other way, let go, measure the boost.</summary>
         void LabDrift(Racer me)
         {
             T!.Pads.Clear();   // (the drift's boost alone)
@@ -228,8 +228,8 @@ namespace SmuckoDome.Modes.Kart
             int b = 0;
             if (t > 2.0 && t < 4.1)
             {
-                steer = t < 2.35 ? 0.5 : t < 2.6 ? -0.6 : 0.6;   // (then the other way, held wide)
-                b = t > 2.35 && t < 2.45 ? 0 : 16;
+                steer = t < 2.2 ? 0.6 : -1.0;   // (held right out: it runs on, and never swaps sides)
+                b = 16;
             }
             else if (t >= 4.1 && t < 4.6)
                 steer = 0.5;
@@ -250,7 +250,7 @@ namespace SmuckoDome.Modes.Kart
             if (t > 5.5)
             {
                 LabM["prog"] = me.R.Prog;
-                LabM["ok"] = L("drift_level") >= 2 && L("drift_starts") == 2 && Dbl("speed_after") > Dbl("speed_before", 99.0) + 4.0;
+                LabM["ok"] = L("drift_level") >= 2 && L("drift_starts") == 1 && L("flicks") == 0 && Dbl("speed_after") > Dbl("speed_before", 99.0) + 4.0;
                 LabReport();
             }
         }
@@ -360,6 +360,7 @@ namespace SmuckoDome.Modes.Kart
             if (R.State != "race" || LabM.Has("ok"))
                 return;
             var me = ByPid[1];
+            T!.Pads.Clear();   // (nobody turns off the road in mid air)
             BotDrive(me, dt);
             var pos = Xz(me.Kart.Position);
             if (_oT < 0.0)

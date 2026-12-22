@@ -109,7 +109,7 @@ namespace SmuckoDome.Modes.Kart
         }
 
         /// <summary>The button hints: on the grid of my first races only.</summary>
-        string Hints() => Me != null && Me.State == "grid" && RacesRun < HintRaces ? "{drive}    {sprint} drift    {slap} fire" : "";
+        string Hints() => Me != null && Me.State == "grid" && RacesRun < HintRaces ? "{kart_drive}    {kart_drift} drift    {kart_item} item" : "";
 
         IReadOnlyList<ModeHudPanel>? _panels;
         public override IReadOnlyList<ModeHudPanel> HudPanels()

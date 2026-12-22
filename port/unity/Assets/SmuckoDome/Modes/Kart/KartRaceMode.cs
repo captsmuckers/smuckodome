@@ -41,11 +41,11 @@ namespace SmuckoDome.Modes.Kart
                 Goal = "A grand prix for people who shouldn't be driving: the best-placed human across the line wins (alone with the CPU drivers, only 1st place counts).",
                 How = new[]
                 {
-                    "{drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",
-                    "Hold {sprint} or {jump} and steer to DRIFT: blue, orange, purple sparks. Let go for a boost. For the other side, let go and press again.",
+                    "{kart_drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",
+                    "Hold {kart_drift} and steer to DRIFT: blue, orange, purple sparks. Let go for a boost. For the other side, let go and press again.",
                     "Hop as you leave a ramp or a crest for a trick, and a boost when you land. Tuck in behind a kart to slipstream. Floor it on YELLOW for a rocket start.",
                     "Drive through a hook to snatch its weapon: red guns, orange bombs, green dirty tricks, blue speed. You carry two; the further back you are, the nastier.",
-                    "{slap} fires. Pull back as you press to fire behind you. Get wrecked and your weapon falls on the road for anyone.",
+                    "{kart_item} fires. Pull back as you press to fire behind you. Get wrecked and your weapon falls on the road for anyone.",
                 },
                 Tip = "Ends 30 s after the first human finishes, or when the clock runs out: then the furthest along wins.",
                 Team = "Free-for-all",

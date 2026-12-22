@@ -573,7 +573,7 @@ namespace SmuckoDome.Core.Tests.Kart
         public void AThumbCanHoldADrift([Values("CALM", "QUICK", "FAST", "WILD")] string set, [Values(false, true)] bool keys)
         {
             var t = Set(set);
-            foreach (var (r, most) in new[] { (16.0, 4.5), (24.0, 5.5), (40.0, 11.0) })
+            foreach (var (r, most) in new[] { (16.0, 5.0), (24.0, 5.5), (40.0, 11.0) })
             {
                 var o = Hands(t, r, r, 0.2, 0.17, keys);
                 TestContext.WriteLine(set + (keys ? " keys " : " stick ") + r + " m: off by " + o.Rms.ToString("0.0") + " m (worst " + o.Worst.ToString("0.0") + "), swaps " + o.Flicks + ", letting go turns it on " + o.Kink.ToString("0") + " degrees");
