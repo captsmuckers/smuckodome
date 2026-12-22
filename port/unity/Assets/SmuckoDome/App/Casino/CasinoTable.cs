@@ -113,6 +113,9 @@ namespace SmuckoDome.App.Lobby
         /// <summary>This table's lines on the Tab card where Unity's differ from Godot's (Core Help, checked against Godot's text).</summary>
         public virtual System.Collections.Generic.List<string>? HowTo => null;
 
+        /// <summary>A whole Tab card of its own, for a table Godot never had (null: Core Help's).</summary>
+        public virtual SmuckoDome.Game.Modes.TabCardData? OwnCard() => null;
+
         /// <summary>Going into this place makes no click (a seat; a machine with a sound of its own).</summary>
         public virtual bool QuietEnter(string place) => false;
 

@@ -765,9 +765,7 @@ namespace SmuckoDome.App.Lobby
             var p = Casino.PlayerOf((int)V.Pid[CShooter]) as PlayerBody;
             if (p == null || p.Rig == null)
                 return;
-            var pp = PlayPose.On(p);
-            pp.Cue(CueTip, CueButt, Bridge, _sinceStrike < 0.75f);
-            pp.Headless = _arms && p.PeerId == MeId && ShotCam.PinnedPos == null;   // (not in a picture taken from elsewhere)
+            PlayPose.On(p).Cue(CueTip, CueButt, Bridge, _sinceStrike < 0.75f);
         }
 
         public override void Teardown()

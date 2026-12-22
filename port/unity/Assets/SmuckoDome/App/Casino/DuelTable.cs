@@ -552,6 +552,19 @@ namespace SmuckoDome.App.Lobby
 
         public override string ButtonLabel(string bid) => bid.EndsWith(".go", StringComparison.Ordinal) ? GoLabel(V.Pid[0] == 0 || V.Pid[1] == 0) : "";
 
+        bool _headOff;
+
+        /// <summary>My own head off my own screen while my eyes are down on the game (and back on, whatever way I leave).</summary>
+        protected void HeadOff(bool on)
+        {
+            on &= ShotCam.PinnedPos == null;   // (not in a picture taken from elsewhere)
+            if (on == _headOff || !(Casino.PlayerOf(MeId) is PlayerBody me))
+                return;
+            if (on || me.GetComponent<PlayPose>() != null)
+                PlayPose.On(me).Headless = on;
+            _headOff = on;
+        }
+
         /// <summary>A vantage at my slate: standing there, looking down at it, free to look about.</summary>
         protected CasinoFocus SlateView(int i)
         {

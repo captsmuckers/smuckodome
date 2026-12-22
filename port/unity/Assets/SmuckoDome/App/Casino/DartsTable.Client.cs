@@ -302,6 +302,7 @@ namespace SmuckoDome.App.Lobby
                     _draw = Math.Max(0, _draw - dt * 3);
             }
             SlatesTick();
+            HeadOff(_arms && Casino.CamBy == Id);
             Show((float)dt);
         }
 
@@ -597,13 +598,7 @@ namespace SmuckoDome.App.Lobby
             var aim = OnBoard(_sx, _sy).ToUnity();
             if (InGame && Seen && V.Pid[CThrower] != 0 && !(C.Over && _cPause > 0) && Casino.PlayerOf((int)V.Pid[CThrower]) is PlayerBody b && b.Rig != null
                 && MathF.Abs(b.Position.X - (L.C.X + CasinoRoom.LoungeX1 - 0.09f - Oche - 0.22f)) < 0.4f)
-            {
-                var pp = PlayPose.On(b);
-                pp.Dart(hand, aim, (float)_draw);
-                pp.Headless = _arms && b.PeerId == MeId && ShotCam.PinnedPos == null;
-            }
-            else if (Mine >= 0 && Casino.PlayerOf(MeId) is PlayerBody mb && mb.GetComponent<PlayPose>() is PlayPose mp)
-                mp.Headless = false;
+                PlayPose.On(b).Dart(hand, aim, (float)_draw);
             if (_inHand == null)
                 return;
             _inHand.SetActive(up);
@@ -655,6 +650,11 @@ namespace SmuckoDome.App.Lobby
         static string Short(string n) => n.Length > 9 ? n.Substring(0, 9) : n;
 
         protected override string GoLabel(bool alone) => alone ? "Practice" : "Play";
+        public override SmuckoDome.Game.Modes.TabCardData? OwnCard() => new SmuckoDome.Game.Modes.TabCardData
+        {
+            Id = "casino:darts", Title = "SMUCKO'S  \u00b7  DARTS", Team = "Casino", How = HowTo!, Goal = "301 at LILITH'S board: alone for practice, or for two, for fun or for chips. The winner takes both stakes.",
+            Tip = "One drink at the bar shows. Four of them show a lot.",
+        };
         public override List<string>? HowTo => new List<string>
         {
             "{grab} the board for a place at it. The small brass buttons set the stake; both press Play. Alone: Practice.",

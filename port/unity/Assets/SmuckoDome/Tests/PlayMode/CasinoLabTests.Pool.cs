@@ -269,6 +269,9 @@ namespace SmuckoDome.Tests.PlayMode
             // the shooter stands behind the cue ball, outside the rail, out of anybody's hands
             var stance = PoolTable.Stance(p.C.Sim.X[0], p.C.Sim.Y[0], p.AimDir.X, p.AimDir.Y).Foot;
             h.Check("stands there", Vec3.Distance(new Vec3(h.Me.Position.X, stance.Y, h.Me.Position.Z), stance) < 0.4f, h.Me.Position - L.C);
+            h.Check("my head out of my eyes", h.Me.GetComponent<PlayPose>() is PlayPose pp0 && pp0.Headless);
+            var card = h.C.TabCard();
+            h.Check("tab card", card != null && card.Id == "casino:pool" && card.How.Count == 4, card?.Id);
             h.Check("guarded", h.C.Fair.IsGuarded(1) && h.Me.Freeze);
             // the shot
             h.L = true;
@@ -329,6 +332,7 @@ namespace SmuckoDome.Tests.PlayMode
             yield return Until(h, () => p.V.Stage == DuelStage.Setup, 1, "the slate");
             yield return Press(h, Key.Space);
             yield return Secs(0.4);
+            h.Check("my head back", !(h.Me.GetComponent<PlayPose>() is PlayPose pp1 && pp1.Headless));
             h.Check("gone", p.Mine < 0 && !h.Me.Freeze && !h.C.Fair.IsGuarded(1) && h.C.WalletOf(1)!.Chips == 100);
         }
 
@@ -359,6 +363,7 @@ namespace SmuckoDome.Tests.PlayMode
             yield return PressCap(h, "darts", "a1.go");
             yield return Until(h, () => d.MyThrow, 4, "at the line, a dart up");
             h.Check("301", d.C.Left[0] == 301);
+            h.Check("tab card", h.C.TabCard()?.Id == "casino:darts", h.C.TabCard()?.Id);
             // a dart let go at once: it's a throw, and a poor one
             // then three good ones at the 20, the breath held
             double off = 0;

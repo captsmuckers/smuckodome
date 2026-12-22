@@ -75,12 +75,13 @@ namespace SmuckoDome.App.Lobby
 
         void HeadOff()
         {
+            if (Headless || _wasHeadless)
+                foreach (var b in new[] { B(HumanBodyBones.Head), _body.Rig?.Bone("Head") })
+                    if (b != null)
+                        b.localScale = Headless ? Vector3.one * 0.0001f : Vector3.one;   // (every frame: the plain character's clips set it back)
             if (Headless == _wasHeadless)
                 return;
             _wasHeadless = Headless;
-            foreach (var b in new[] { B(HumanBodyBones.Head), _body.Rig?.Bone("Head") })
-                if (b != null)
-                    b.localScale = Headless ? Vector3.one * 0.0001f : Vector3.one;
             foreach (var r in _hats)
                 if (r != null)
                     r.enabled = true;

@@ -307,6 +307,7 @@ namespace SmuckoDome.App.Lobby
                 C.Clock = Math.Max(0, C.Clock - dt);
             SlatesTick();
             Fold((float)dt);
+            HeadOff(_arms && Casino.CamBy == Id);
             Show((float)dt);
         }
 
@@ -584,6 +585,11 @@ namespace SmuckoDome.App.Lobby
         float _settle;
 
         protected override string GoLabel(bool alone) => alone ? "Practice" : "Play";
+        public override SmuckoDome.Game.Modes.TabCardData? OwnCard() => new SmuckoDome.Game.Modes.TabCardData
+        {
+            Id = "casino:pool", Title = "SMUCKO'S  \u00b7  POOL", Team = "Casino", How = HowTo!, Goal = "8-ball at LILITH'S table: alone for practice, or for two, for fun or for chips. The winner takes both stakes.",
+            Tip = "Walk away from a game and you have twenty seconds to come back. Then the pot is theirs.",
+        };
         public override List<string>? HowTo => new List<string>
         {
             "{grab} the table for a place at it. The small brass buttons set the stake; both press Play. Alone: Practice.",
