@@ -20,9 +20,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
     public sealed class ParkView : TrackView
     {
         ParkTrack P => (ParkTrack)T;
-        IEntity? _mower;
-        readonly List<IEntity?> _balls = new List<IEntity?>();
-        double _mowT;
 
         static int Idx(int ix, int iz) => iz * ParkTrack.NX + ix;
 
@@ -293,49 +290,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Hint("SWITCHBACKS", G3(V(-84, -90), 3.0), 48, Col(1, 0.85, 0.5), 35.0);
         }
 
-        /// <summary>park.gd:485-495 server_props: the park mower, footballs by the playground, the trash cans.</summary>
-        public override void ServerProps()
-        {
-            _mower = M.SpawnProp(G3(ParkTrack.MowerA, 0.8), 0.0, new GdDict<string, object?>
-            {
-                ["size"] = KartRaceMode.VecData(V3(1.4, 1.3, 2.2)), ["frozen"] = true, ["nograb"] = true, ["fragility"] = 0.0, ["mass"] = 300.0,
-                ["model"] = "car/tractor", ["model_yaw"] = 180.0, ["name"] = "",
-            });
-            for (int k = 0; k < 4; k++)
-            {
-                var p = V(40 + k * 4.0, 28 + (k % 2) * 3.0);
-                _balls.Add(M.SpawnProp(G3(p, 0.6), 0.0, new GdDict<string, object?>
-                {
-                    ["shape"] = "sphere", ["radius"] = 0.35, ["mass"] = 1.5, ["fragility"] = 0.0, ["bounce"] = 0.6,
-                    ["color"] = KartRaceMode.ColorData(Col(0.95, 0.95, 0.95)), ["name"] = "",
-                }));
-            }
-            SpawnCurbProps();   // (trash cans by the road: curb_props in define())
-        }
-
-        /// <summary>park.gd:502-505 obstacles: the mower.</summary>
-        public override List<(Vec2 C, double R)>? LiveObstacles()
-        {
-            var o = new List<(Vec2, double)>();
-            if (_mower != null && _mower.Valid)
-                o.Add((new Vec2(_mower.Position.X, _mower.Position.Z), 1.8));
-            return o;
-        }
-
-        public override bool HasLiveObstacles => true;
-
-        /// <summary>park.gd:508-516 tick: the mower crosses Sledding Hill's S-bend and back on a loop.</summary>
-        public override void Tick(double dt)
-        {
-            if (_mower == null || !_mower.Valid)
-                return;
-            _mowT += dt;
-            double cyc = GdMath.FMod(_mowT, 16.0);
-            double s = cyc < 8.0 ? GdMath.SmoothStep(0.0, 7.0, cyc) : 1.0 - GdMath.SmoothStep(8.0, 15.0, cyc);
-            var p = ParkTrack.MowerA.Lerp(ParkTrack.MowerB, s);
-            var dir = (ParkTrack.MowerB - ParkTrack.MowerA).Normalized() * (cyc < 8.0 ? 1.0f : -1.0f);
-            _mower.Rotation = Quat.CreateFromAxisAngle(GdVec.Up, (float)YawOf(dir));
-            _mower.Position = G3(p, 0.75);
-        }
+        public override void ServerProps() => SpawnCurbProps();
     }
 }
