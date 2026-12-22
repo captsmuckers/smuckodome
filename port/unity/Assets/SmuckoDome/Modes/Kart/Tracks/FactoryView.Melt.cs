@@ -352,7 +352,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static readonly (string Id, string Warn, string Hit, double Vol, double Pitch)[] Cues =
         {
             ("ladle", "creak", "fil_sizzle", 0.9, 1.0), ("press", "clunk", "st_slam", 1.1, 0.8), ("paint", "clink", "hose_spray", 0.8, 1.2), ("robot_arm", "fil_en_whir", "st_robot_swing", 0.9, 1.1),
-            ("scald", "fil_en_hiss", "steam", 1.0, 1.0), ("tipper", "truck_horn", "veh_engine_big", 0.9, 0.9), ("magnet", "clunk", "ltw_zap", 0.9, 0.6), ("test_shell", "dl_launcher", "boom", 1.2, 0.9),
+            ("scald", "fil_en_hiss", "steam", 1.0, 1.0), ("tipper", "city_rev", "veh_engine_big", 0.9, 0.9), ("magnet", "clunk", "ltw_zap", 0.9, 0.6), ("test_shell", "dl_launcher", "boom", 1.2, 0.9),
             ("spill", "", "fil_surge", 1.0, 1.0), ("rocket", "fuse", "dl_rocket", 1.1, 0.9),
         };
     }
