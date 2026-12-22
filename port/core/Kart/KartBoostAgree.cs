@@ -76,6 +76,15 @@ namespace SmuckoDome.Core.Kart
             return x - old;
         }
 
+        /// <summary>A hit took it, after input seq, and there was none to be had since: so mine is nothing from there on.</summary>
+        public void Lost(int seq)
+        {
+            for (int i = 0; i < Keep; i++)
+                if (_notes[i].Seq >= seq)
+                    _notes[i] = new Note { Seq = _notes[i].Seq };
+            _off = 0;
+        }
+
         /// <summary>Did I get a boost close to that input, and is this what one has shortly before it, or shortly after?</summary>
         bool SameBoost(int seq, double t)
         {
