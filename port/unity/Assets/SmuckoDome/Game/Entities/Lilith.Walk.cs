@@ -155,7 +155,7 @@ namespace SmuckoDome.Game.Entities
                 case "taps" when s.Take == "setleft" && CanTake("pull") && CanTake("setleft"):
                     // (a glass from over the taps, filled under the handle she pulls; it stays in that hand all the way to him)
                     Add("take", "pull", w, default, default, tWork);
-                    At(tGo + 1.35f / 0.9f, () => { Prop(hold, true); EmptyGlass(hold, s.Fill); });
+                    At(tGo + (TapMug - TakeOf("pull")!.From) / 0.9f, () => { Prop(hold, true); EmptyGlass(hold, s.Fill); });   // (from under the bar)
                     break;
                 case "glasses" when s.Take == "set" && CanTake("reach"):
                 case "shelf" when s.Take == "set" && CanTake("reach"):
@@ -609,6 +609,11 @@ namespace SmuckoDome.Game.Entities
             public float Ground, Root, GroundAt, RootAt;
             public int Cycle = -1;
             public bool Long, Cruising, Stopping;
+            /// <summary>It begins with a captured turn, for so long; how much of the way that takes.</summary>
+            public Pivot? Turn;
+            public float TurnFor, TurnGone;
+            /// <summary>Where in that turn she begins (0..1): her hips may be part of the way round already.</summary>
+            public float U0;
             public string Clip = "";
             public float[] Cum = Array.Empty<float>();
         }
@@ -634,18 +639,60 @@ namespace SmuckoDome.Game.Entities
             var r = new WalkRun { W = w, T0 = _t, T1 = t1, K = (t1 - _t) / total };
             r.TA = r.T0 + w.TurnIn * r.K;
             r.TB = r.TA + w.Move * r.K;
+            if (Captured)   // (her feet are on the move from the first turn of her hips to her last step: Flowing)
+                (r.TA, r.TB) = (r.T0 + 0.3f * w.TurnIn * r.K, Mathf.Max(r.T0 + 0.1f, r.T1 - 0.3f * w.TurnOut * r.K - 0.3f));
             r.Yaw0 = transform.eulerAngles.y;
             r.Cum = new float[w.Path.Count];
             for (int i = 1; i < w.Path.Count; i++)
                 r.Cum[i] = r.Cum[i - 1] + Flat(w.Path[i] - w.Path[i - 1]).magnitude;
+            if (Captured && w.Path.Count > 2)
+                Round(r);
             var d0 = w.Path.Count > 1 ? Flat(w.Path[1] - w.Path[0]) : Flat(w.EndFwd);
             r.Yaw1 = d0.sqrMagnitude > 1e-6f ? Mathf.Atan2(d0.x, d0.z) * Mathf.Rad2Deg : r.Yaw0;
+            if (Captured && w.Len > 0.7f)
+            {
+                float round = Mathf.DeltaAngle(r.Yaw0, r.Yaw1);
+                Pivot? best = null;
+                // (2026-12-22, the owner: "like she swung one leg and turned". Fetching at the shelves leaves her hips half round to the room; she
+                // came back square to the shelf in a quarter of a second and then went right round. She goes on from where they are.)
+                float hips = HipYaw(), way = Mathf.Abs(hips) > 30f && Mathf.Abs(round) > 135f ? hips : round;
+                if (Mathf.Abs(round) > 115f)
+                    foreach (var p in _pivots)
+                        if (best == null || Mathf.Sign(p.Turn) == Mathf.Sign(way))
+                            best = p;
+                if (best != null && (Mathf.Sign(best.Turn) == Mathf.Sign(round) || Mathf.Abs(round) > 150f))
+                {
+                    r.Turn = best;
+                    r.TurnFor = Mathf.Min(best.Len * 0.92f / (float)B.WalkPace, (r.T1 - r.T0) * 0.6f);
+                    r.TurnGone = Mathf.Min(best.Gone, w.Len * 0.45f);
+                    if (Mathf.Sign(hips) == Mathf.Sign(best.Turn) && Mathf.Abs(hips) > 12f)
+                    {
+                        while (r.U0 < 0.6f && Mathf.Abs(best.By(r.U0 * best.Len * 0.92f).Yaw) < Mathf.Abs(hips))
+                            r.U0 += 0.01f;
+                        r.TurnFor *= 1f - r.U0;
+                        r.TurnGone *= 1f - Mathf.Clamp01(best.By(r.U0 * best.Len * 0.92f).Along / Mathf.Max(0.01f, best.By(best.Len * 0.92f).Along));
+                    }
+                    Debug.Log("lilith: turns " + round.ToString("0") + " degrees by " + best.Clip + ", hips at " + hips.ToString("0") + ", from " + r.U0.ToString("0.00") + " of it");
+                    r.TA = r.T0;   // (his feet are hers: nothing planted)
+                }
+            }
             r.Long = B.LongWalk(w.Len) && Mathf.Abs(r.K - 1f) < 0.25f && Has(ClipLoop) && Has(ClipStart) && Has(ClipStop);
             _walk = r;
             _oneShot = "walk";
             _oneShotEnd = float.MaxValue;
             _rootDelta = Vector3.zero;
             SlipNow = 0f;
+        }
+
+        /// <summary>How far round her hips are from the way she stands (degrees, + to her right).</summary>
+        float HipYaw()
+        {
+            var a = _anim?.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+            var b = _anim?.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+            if (a == null || b == null)
+                return 0f;
+            var f = Vector3.Cross(Flat(b.position - a.position), Vector3.up);
+            return f.sqrMagnitude < 1e-8f ? 0f : Vector3.SignedAngle(Flat(transform.forward), f, Vector3.up);
         }
 
         bool Has(string clip) => _anim != null && _len.ContainsKey(clip);
@@ -711,6 +758,11 @@ namespace SmuckoDome.Game.Entities
                 Land(end, w.EndFwd);
                 EndWalk(true);
                 return true;
+            }
+            if (Captured)
+            {
+                Flowing(r, root, dt);
+                return false;
             }
             float yaw = transform.eulerAngles.y;
             float speedNow = 0f;
@@ -822,6 +874,167 @@ namespace SmuckoDome.Game.Entities
         }
         float _yawEnd;
 
+        /// <summary>The corners of her way cut round (the ends stay where they are).</summary>
+        static void Round(WalkRun r)
+        {
+            var p = r.W.Path;
+            for (int k = 0; k < 3; k++)
+            {
+                var q = new List<Vector3> { p[0] };
+                for (int i = 0; i < p.Count - 1; i++)
+                {
+                    if (i > 0) q.Add(Vector3.Lerp(p[i], p[i + 1], 0.25f));
+                    if (i < p.Count - 2) q.Add(Vector3.Lerp(p[i], p[i + 1], 0.75f));
+                }
+                q.Add(p[p.Count - 1]);
+                p = q;
+            }
+            float len = 0f;
+            r.Cum = new float[p.Count];
+            for (int i = 1; i < p.Count; i++)
+                r.Cum[i] = len += Flat(p[i] - p[i - 1]).magnitude;
+            r.W = new WalkSpec { Path = p, EndFwd = r.W.EndFwd, Len = len, TurnIn = r.W.TurnIn, Move = r.W.Move, TurnOut = r.W.TurnOut };
+        }
+
+        /// <summary>A captured turn right round into a walk: how far round (degrees) and how far along (m, on the way she goes) by each moment.</summary>
+        sealed class Pivot
+        {
+            public string Clip = "";
+            public float Len, Turn, Gone;
+            public readonly List<(float Yaw, float Along)> At = new List<(float, float)>();
+            public (float Yaw, float Along) By(float t)
+            {
+                float x = Mathf.Clamp(t * 30f, 0f, At.Count - 1.001f);
+                int i = (int)x;
+                return (Mathf.Lerp(At[i].Yaw, At[i + 1].Yaw, x - i), Mathf.Lerp(At[i].Along, At[i + 1].Along, x - i));
+            }
+        }
+        readonly List<Pivot> _pivots = new List<Pivot>();
+
+        void SampleTurns()
+        {
+            var at = transform.position;
+            var rot = transform.rotation;
+            _anim!.applyRootMotion = true;
+            foreach (var clip in new[] { "Catwalk Walk Start Backwards 180L", "Catwalk Walk Start Backwards 180R" })
+            {
+                if (!_len.TryGetValue(clip, out float len))
+                    continue;
+                var p = new Pivot { Clip = clip, Len = len };
+                _anim.speed = 1f;
+                _anim.Play(clip, 0, 0f);
+                _anim.Update(0f);
+                float yaw = 0f;
+                var gone = Vector3.zero;
+                var way = new List<Vector3>();
+                for (float t = 0f; t < len; t += 1f / 30f)
+                {
+                    p.At.Add((yaw, 0f));
+                    way.Add(gone);
+                    _anim.Update(1f / 30f);
+                    yaw += Mathf.DeltaAngle(0f, _anim.deltaRotation.eulerAngles.y);
+                    gone += _anim.deltaPosition;
+                }
+                p.Turn = yaw;
+                var dir = Flat(gone).normalized;
+                p.Gone = Flat(gone).magnitude;
+                for (int i = 0; i < p.At.Count; i++)
+                    p.At[i] = (p.At[i].Yaw, Vector3.Dot(way[i], dir));
+                if (Mathf.Abs(p.Turn) > 90f && p.Gone > 0.1f)
+                    _pivots.Add(p);
+                Debug.Log("lilith: turn " + clip + " " + p.Turn.ToString("0") + " degrees, " + p.Gone.ToString("0.00") + " m in " + len.ToString("0.0") + " s");
+            }
+            transform.SetPositionAndRotation(at, rot);
+            _rootDelta = Vector3.zero;
+        }
+
+        /// <summary>A walk with its turns in it (2026-12-21, the owner: "I don't like how she stops and turns"): she's under way before she has
+        /// come round, and comes round to what she's going to do in her last steps. Her head goes first, then her shoulders, her hips and her
+        /// feet. The same time from one end to the other as the server counts.</summary>
+        void Flowing(WalkRun r, Vector3 root, float dt)
+        {
+            var w = r.W;
+            float baseY = transform.position.y, tin = w.TurnIn * r.K, tout = w.TurnOut * r.K;
+            float m0 = r.T0 + 0.3f * tin, m1 = r.T1 - 0.3f * tout, d = Mathf.Max(0.05f, m1 - m0), tau = Mathf.Clamp(_t - m0, 0f, d);
+            var f = Flat(w.EndFwd);
+            float end = f.sqrMagnitude > 1e-6f ? Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg : r.Yaw1;
+            float going = end, turned = 0f;
+            bool pivot = r.Turn != null && _t < r.T0 + r.TurnFor;
+            if (w.Len > 0.05f)
+            {
+                var (s, v) = Ease(w.Len, d, tau);
+                if (r.Turn != null)
+                {
+                    float u = (_t - r.T0) / r.TurnFor, rate = r.Turn.Len * 0.92f * (1f - r.U0) / r.TurnFor;
+                    if (u < 1f)
+                    {
+                        var (yw, along) = r.Turn.By(Mathf.Lerp(r.U0, 1f, u) * r.Turn.Len * 0.92f);
+                        float along0 = r.Turn.By(r.U0 * r.Turn.Len * 0.92f).Along;
+                        turned = yw / r.Turn.By(r.Turn.Len * 0.92f).Yaw * (r.U0 > 0f ? Ease5((_t - r.T0) / 0.3f) : 1f);   // (as the clip takes her hips over)
+                        s = (along - along0) / Mathf.Max(0.01f, r.Turn.By(r.Turn.Len * 0.92f).Along - along0) * r.TurnGone;
+                        if (r.Clip != r.Turn.Clip && _anim != null)
+                        {
+                            r.Clip = r.Turn.Clip;
+                            Into(r.Turn.Clip, r.U0 > 0f ? 0.3f : 0.22f, r.U0 * r.Turn.Len * 0.92f, rate);
+                        }
+                    }
+                    else
+                    {   // the rest at one pace, slowing at its end
+                        float left = w.Len - r.TurnGone, dd = Mathf.Max(0.1f, m1 - r.T0 - r.TurnFor), tt = Mathf.Clamp(_t - r.T0 - r.TurnFor, 0f, dd), slow = Mathf.Min((float)B.WalkEase, dd * 0.5f);
+                        float vv = left / (dd - slow * 0.5f);
+                        s = r.TurnGone + (tt < dd - slow ? vv * tt : left - vv * (dd - tt) * (dd - tt) / (2f * slow));
+                        v = tt < dd - slow ? vv : vv * (dd - tt) / slow;
+                    }
+                }
+                r.S = s;
+                var at = PointAt(r, s, out var dir);
+                var look = Flat(PointAt(r, Mathf.Min(w.Len, s + 0.25f), out _) - PointAt(r, Mathf.Max(0f, s - 0.1f), out _));
+                if (look.sqrMagnitude < 1e-5f)
+                    look = dir;
+                going = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
+                at.y = baseY;
+                transform.position = at;
+                if (_anim != null && Has(ClipLoop) && !pivot)
+                {
+                    if (_t > m0 - 0.1f && _t < m1 - 0.3f)
+                    {
+                        Clip(r, ClipLoop, 0.4f);
+                        Stride(r, Mathf.Max(v, 0.18f), root, dt);
+                    }
+                    else if (_t >= m1 - 0.3f && r.Clip != "")
+                    {
+                        r.Clip = "";
+                        r.Yaw1 = transform.eulerAngles.y;
+                        _anim.speed = IdlePace;
+                        _anim.CrossFadeInFixedTime(IdleClip(), 0.55f);
+                    }
+                }
+            }
+            // out of the way she stood, into the way she'll stand
+            float a = Mathf.Max(0.3f, tin * 1.15f), b = Mathf.Max(0.3f, tout * 1.25f);
+            float u0 = Mathf.Clamp01((_t - r.T0) / a), u1 = Mathf.Clamp01((_t - (r.T1 - b)) / b);
+            float in0 = Mathf.DeltaAngle(r.Yaw0, going), yaw = r.Yaw0 + in0 * HipsU(u0);
+            float out1 = Mathf.DeltaAngle(yaw, end);
+            _headLead = in0 * (HeadU(u0) - HipsU(u0)) + out1 * (HeadU(u1) - HipsU(u1));
+            _chestLead = Mathf.Clamp(in0 * (ChestU(u0) - HipsU(u0)) + out1 * (ChestU(u1) - HipsU(u1)), -38f, 38f);
+            yaw += out1 * HipsU(u1);
+            _yawEnd = end;
+            if (r.Turn != null)
+            {   // (as the performer turned)
+                float all = Mathf.DeltaAngle(r.Yaw0, r.Yaw1);
+                if (Mathf.Sign(all) != Mathf.Sign(r.Turn.Turn))
+                    all += 360f * Mathf.Sign(r.Turn.Turn);
+                yaw = pivot ? r.Yaw0 + all * turned : going;
+                _headLead = pivot ? Mathf.Clamp(all * (1f - turned) * 0.35f * Mathf.Clamp01((_t - r.T0) / 0.25f), -45f, 45f) : 0f;
+                _chestLead = 0f;
+                float o2 = Mathf.DeltaAngle(yaw, end);
+                _headLead += o2 * (HeadU(u1) - HipsU(u1));
+                _chestLead += Mathf.Clamp(o2 * (ChestU(u1) - HipsU(u1)), -38f, 38f);
+                yaw += o2 * HipsU(u1);
+            }
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+
         /// <summary>The loop's animation speed from her ground speed and its stride speed (Core's measured clip average at her
         /// size; refined from whole cycles of her own root motion), so the feet stay put; and the slip check: over whole gait
         /// cycles (the root's speed swings +-15% within a step), the distance she moved against the distance her stride
@@ -928,6 +1141,8 @@ namespace SmuckoDome.Game.Entities
             m.transform.localRotation = Quaternion.identity;
             Destroy(tmp.gameObject);
             slot = grip.gameObject;
+            if (model == "bar/bottle" && FindCork(slot) is Transform cork && cork.TryGetComponent<Renderer>(out var cr))
+                cr.sharedMaterial = Mats.Lit(new Color(0.42f, 0.25f, 0.13f), "cork");
             if (left)
             {
                 _gripL = grip.localRotation;
@@ -1021,7 +1236,7 @@ namespace SmuckoDome.Game.Entities
             "bar/cocktail" => 0.17f,
             "bar/rag" => 0.03f,
             "bar/shaker" => 0.27f,
-            "bar/cup" => 0.11f,
+            "bar/cup" => 0.085f,
             "bar/mug" => 0.16f,
             _ => 0.15f,
         };

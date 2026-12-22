@@ -551,6 +551,7 @@ namespace SmuckoDome.Game.Entities
             BeforeGrips(dt);
             Grips(dt);
             TakePins();
+            OverBarAfter();
             if (_ctl != null && NewBody)
                 Unsnap(dt);   // (last of all; Lilith.Poise.cs)
         }
@@ -558,8 +559,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary>Chatting: she's at rest (no work, no walk) and a customer stands at the counter within 2.6 m in front of her.</summary>
         bool Chatting()
         {
-            if (_steps.Count > 0 || _walk != null || _target == null)
-                return false;
+            if (_walk != null || _target == null || _steps.Count > 0 && !(Captured && _take == null && _steps.TrueForAll(s => s.Kind == "wait")))
+                return false;   // (waiting a moment after the drink is down: with him already)
             var d = Flat(_target.position - transform.position);
             return d.magnitude < 2.6f && Vector3.Dot(d.normalized, Flat(transform.forward).normalized) > 0.3f;
         }
@@ -579,7 +580,8 @@ namespace SmuckoDome.Game.Entities
                 }
                 _nextIdle = _t;
             }
-            if (_t < _nextIdle)
+            // (somebody's there: she turns to him now, whatever idle she had just begun; it left her standing with her arms down for up to 14 s)
+            if (_t < _nextIdle && !(Captured && _idle != _stand && Chatting()))
                 return;
             if (Captured && Chatting())
             {
@@ -694,6 +696,11 @@ namespace SmuckoDome.Game.Entities
                 at = _aside;
             if (Listening)
                 at = _listenTo!.position + Vector3.up * 1.52f;
+            if (_take != null && TakeEyes() is Vector3 busy)
+            {
+                at = busy;   // (Lilith.Hold.cs: her hands have her eyes)
+                turning = false;
+            }
             if (at is Vector3 eye)
             {
                 var d = transform.InverseTransformDirection(eye - _head!.position);
