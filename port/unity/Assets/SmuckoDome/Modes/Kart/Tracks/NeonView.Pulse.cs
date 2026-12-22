@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Kart;
+using SmuckoDome.Core.Gd;
 using SmuckoDome.Game.World;
 using UnityEngine;
 using Vec2 = System.Numerics.Vector2;
@@ -71,6 +72,32 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 new Heap().Box(Tube(1), new Vector3(-half + 0.1f, high * 0.5f, 0), new Vector3(0.08f, high, 0.12f)).Box(Tube(1), new Vector3(half - 0.1f, high * 0.5f, 0), new Vector3(0.08f, high, 0.12f)).Box(Tube(1), new Vector3(0, high - 0.1f, 0), new Vector3(half * 2f, 0.08f, 0.12f)).Put(g, "scan line");
                 g.localRotation = q;
                 _sweeps.Add(g);
+            }
+        }
+
+        /// <summary>The pads in light, on top of the plates every track has: a boost pad framed in white with orange arrows, a jump pad in white with blue
+        /// ones up its slope and a bar at its lip. Nothing else on the road is framed in white; they stay on in the surge.</summary>
+        void PadLights()
+        {
+            if (!Draws)
+                return;
+            foreach (var pd in T.Pads)
+            {
+                double y = GroundH(pd.C), rise = pd.Jump ? 0.55 : 0.0, half = pd.Jump ? 1.7 : KartTrack.PadLen * 0.5, w = KartTrack.PadW * 0.5 + 0.12;
+                var side = new Vec2(-pd.D.Y, pd.D.X);
+                Vec2 At(double along, double lat) => pd.C + pd.D * (float)along + side * (float)lat;
+                double Up(double along) => y + (along / (half * 2.0) + 0.5) * rise;
+                Rgba white = Col(1.0, 0.97, 0.9), arrow = pd.Jump ? Col(0.1, 0.55, 1.0) : Col(1.0, 0.42, 0.05);
+                foreach (double s in new[] { -1.0, 1.0 })
+                    Strip(At(-half, s * w), At(half, s * w), Up(-half), Up(half), 0.14, 0.13, white, 1.5);
+                foreach (double e in new[] { -half, half })
+                    Strip(At(e, -w), At(e, w), Up(e), Up(e), e > 0 && pd.Jump ? 0.26 : 0.14, 0.13, e > 0 && pd.Jump ? arrow : white, e > 0 && pd.Jump ? 2.6 : 1.5);
+                for (int k = 0; k < 3; k++)
+                    foreach (double s in new[] { -1.0, 1.0 })
+                    {
+                        double tip = half * (-0.4 + 0.62 * k), tail = tip - half * 0.42;
+                        Strip(At(tail, s * w * 0.72), At(tip, 0.0), Up(tail), Up(tip), 0.3, 0.16, arrow, 1.7);
+                    }
             }
         }
 
