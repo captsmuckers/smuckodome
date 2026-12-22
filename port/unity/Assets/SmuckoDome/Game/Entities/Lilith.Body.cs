@@ -108,6 +108,7 @@ namespace SmuckoDome.Game.Entities
                 _stanceTo = _stanceTo > 0f ? -R(0.7f, 1f) : R(0.7f, 1f);
                 _nextStance = _t + R(4f, 9f);
             }
+            float own = 1f - Smooth(Mathf.Max(_takeW, Mathf.Max(_counterW, _ownStance)));   // (a captured take has its own weight, ribs and feet)
             float to = _fR.StepT >= 0f ? -1f : _fL.StepT >= 0f ? 1f : _stanceTo;   // (+ = over the right foot)
             if (With)
                 to *= _pose1 == Pose.Forearms ? 0.75f : 1f;
@@ -122,6 +123,7 @@ namespace SmuckoDome.Game.Entities
 
             float br = Mathf.Sin(_t * Mathf.PI * 2f / 4.6f);
             Lean(dt, fwd, right);
+            st *= own;
             _hipsB!.position += right * (0.042f * st) - up * (0.012f * Mathf.Abs(st));
             _hipsB.rotation = Quaternion.AngleAxis(5.5f * st, fwd) * _hipsB.rotation;   // (the standing hip up and out)
 
@@ -132,6 +134,7 @@ namespace SmuckoDome.Game.Entities
             _chestF.rotation = Quaternion.AngleAxis(cy * 0.55f, up) * Quaternion.AngleAxis(roll * 0.45f, fwd) * Quaternion.AngleAxis(-1.6f * br - 2f, right) * _chestF.rotation;
 
             // ---- the feet
+            moving |= _take != null;
             _footW = Mathf.MoveTowards(_footW, moving ? 0f : 1f, dt / (moving ? 0.22f : 0.3f));
             float sinceTurn = _walk != null && !moving ? 1f : 0f;
             Step(_fR, _fL, cr, rr, dt, moving, sinceTurn);
@@ -293,6 +296,11 @@ namespace SmuckoDome.Game.Entities
                 _foreL = _anim.GetBoneTransform(HumanBodyBones.LeftLowerArm);
                 _chestBone = _anim.GetBoneTransform(HumanBodyBones.Chest);
                 _spineBone = _anim.GetBoneTransform(HumanBodyBones.Spine);
+            }
+            if (Captured)
+            {
+                HeldArms(dt);   // (carrying: the performer's own arms, Lilith.Take.cs)
+                return;
             }
             bool r = Glass(_propR, _modelR) && !Working, l = Glass(_propL, _modelL) && !Working;
             Carry(_cR, false, r, _armR, _foreR, _hand, dt);

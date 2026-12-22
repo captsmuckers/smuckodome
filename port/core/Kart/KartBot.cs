@@ -140,6 +140,8 @@ namespace SmuckoDome.Core.Kart
             var aim = cur;
             if (!r.Narrow[i] && !r.Narrow[(i + 1) % n])
                 aim += new Vector2(-sdir.Y, sdir.X) * (float)r.Lane * (float)GdMath.Clamp((T.W - 6.0) / 10.0, 0.0, 0.4);
+            if (T.Belts.Count > 0)
+                aim = BotBeltAim(aim);   // (port: the belt that runs its way)
             var fw = new Vector2(-v.BasisZ.X, -v.BasisZ.Z).Normalized();
             // (the way it's going: in a drift the nose points well inside it)
             var go = new Vector2(v.Velocity.X, v.Velocity.Z);
@@ -187,13 +189,15 @@ namespace SmuckoDome.Core.Kart
             double thr = 1.0;
             if (Math.Abs(err) > 1.1 && spd > 7.0 && !c.Drift)
                 thr = 0.3;   // way off line (knocked sideways): lift and turn
+            if (!c.Drift && c.BoostT > 0.0 && Math.Abs(errGo) > 0.45)
+                thr = -1.0;   // (a boost the wrong way: the brakes burn it off)
             if (Things.Count > 0 && BotYields(r))
                 thr = 0.0;   // (KartBot.Items.cs)
             bool narrow = r.Narrow[i] || r.Narrow[(i + 1) % n];
             double ahead = RouteTurn(route, i, pos, 0.0, GdMath.Clamp(8.0 + spd, 14.0, 28.0));   // the corner coming up
             double soon = RouteTurn(route, i, pos, 0.0, GdMath.Clamp(spd * 0.6, 8.0, 14.0));     // still turning here?
             // (a corner tighter than it can grip round at this speed: off the gas, before it)
-            double need = Math.Abs(RouteTurn(route, i, pos, 0.0, 14.0)) / 14.0 * spd;
+            double need = Math.Max(Math.Abs(RouteTurn(route, i, pos, 0.0, 14.0)), spd > c.BaseTop * 1.1 ? Math.Abs(RouteTurn(route, i, pos, spd * 0.3, spd * 0.3 + 14.0)) : 0.0) / 14.0 * spd;
             if (!c.Drift && need > KartHandling.GripRate(c0, spd, c.BaseTop) * (narrow ? 0.95 : 1.35) && spd > c.BaseTop * 0.6)
                 thr = Math.Min(thr, spd > c.BaseTop ? -0.4 : 0.0);
             bool driftBtn = false, hop = false;

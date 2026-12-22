@@ -70,7 +70,7 @@ namespace SmuckoDome.Game.Entities
         static Profile ProfileOf(string model) => Profiles.TryGetValue(model, out var p) ? p : DefaultProfile;
 
         /// <summary>Where on its height the hand holds it (a fraction): a set-down's spot is its bottom plus this.</summary>
-        public static float GripAt(string model) => ProfileOf(model).At;
+        public static float GripAt(string model) => model == "card" ? 0.5f : ProfileOf(model).At;
 
         /// <summary>Palm and finger thickness from the bone line to the skin (m), and the overlap tolerated (m).</summary>
         public const float PalmSkin = 0.016f, FingerSkin = 0.0085f, GripTol = 0.005f;
@@ -189,7 +189,7 @@ namespace SmuckoDome.Game.Entities
                 r.LedSet = false;   // (a new hold: its hand-led pose is taken on its first frame)
             r.Weight = Mathf.MoveTowards(r.Weight, 1f, dt / 0.25f);
             float w = Smooth(r.Weight);
-            follow = Mathf.Lerp(follow, FollowsHand(model, _oneShot) ? 1f : 0f, k);
+            follow = _take != null ? (left ? 0f : PourLed()) : Mathf.Lerp(follow, FollowsHand(model, _oneShot) ? 1f : 0f, k);
             if (follow < 0.01f)
                 follow = 0f;
             var grip = g.transform;

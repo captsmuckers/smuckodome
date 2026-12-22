@@ -221,6 +221,24 @@ namespace SmuckoDome.Core.Tests.Kart
             }
         }
 
+        /// <summary>The other two sets the playtest switches between: six CPUs race round every track in them too, hazards and all; nobody gets
+        /// stuck, and hardly anyone has to be put back.</summary>
+        [Test]
+        public void EverySetGetsRoundEveryTrack([Values("QUICK", "WILD")] string set, [ValueSource(typeof(KartTracks), nameof(KartTracks.Ids))] string id)
+        {
+            var sim = new KartSim(id, 9, Set(set), 6);
+            sim.Run(100);
+            int laps = 0;
+            foreach (var k in sim.Karts)
+            {
+                laps += k.R.LapTimes.Count;
+                Assert.GreaterOrEqual(k.R.LapTimes.Count, 1, "kart " + k.R.Pid + " at " + k.At);
+            }
+            TestContext.WriteLine(set + " " + id + ": " + laps + " laps, " + sim.Hits + " hits, put back " + (sim.Fell + sim.Rescues) + " times; " + string.Join("; ", sim.Log));
+            Assert.AreEqual(0, sim.Stuck);
+            Assert.LessOrEqual(sim.Fell + sim.Rescues, laps / 5);
+        }
+
         /// <summary>Off a ramp: the button does a trick and the landing pays; without it, it doesn't. On the flat a hop is only a hop.</summary>
         [Test]
         public void ATrickPaysOnLanding([Values("QUICK", "FAST", "WILD")] string set)
@@ -356,14 +374,14 @@ namespace SmuckoDome.Core.Tests.Kart
         [Test]
         public void Look()
         {
-            var sim = new KartSim("alley", 11);
+            var sim = new KartSim("harbour", 12);
             var k = sim.Karts[0];
-            k.R.Lane = 0.0;
-            sim.Race.RaceT = 27.0;
-            while (sim.Race.RaceT < 53.0)
+            k.R.Lane = 4.0;
+            sim.Race.RaceT = 11 * 2.7;
+            while (sim.Race.RaceT < 57.1)
             {
                 sim.Tick();
-                if (sim.Race.RaceT > 47.0 && (int)(sim.Race.RaceT * 60) % 6 == 0)
+                if (sim.Race.RaceT > 53.0 && (int)(sim.Race.RaceT * 60) % 6 == 0)
                     TestContext.WriteLine(sim.Race.RaceT.ToString("0.0") + " " + k.At.ToString("0.0") + " v " + k.Speed.ToString("0.0") + " slip " + k.SlipDeg.ToString("0") + " spin " + k.R.SpinT.ToString("0.0") + " st " + k.R.Inp.Steer.ToString("0.0") + " thr " + k.R.Inp.Thr.ToString("0.0") + (k.R.C.Drift ? " DRIFT" + k.R.C.Dir : "") + " boost " + k.R.C.BoostT.ToString("0.0") + " x" + k.R.C.BoostPow.ToString("0.00") + " off " + k.R.Off.ToString("0.0") + " ri " + k.R.RouteI + " " + k.Surface + " nar " + k.R.Narrow[k.R.RouteI]);
             }
         }

@@ -55,7 +55,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 if (u > 0.0 && u < ParkTrack.RampLen)
                     return Math.Max(_t.GroundH(p), GdMath.Lerp(pk.RampFootY, pk.RampLipY, u / ParkTrack.RampLen));
             }
-            if (!(_t is ParkTrack) && !(_t is JungleTrack) && _t.IsWater(p) && (_t is VolcanoTrack || _t.RoadDist(p).D > _t.W * 0.5 + 1.5))   // (a bridge)
+            if (_t is VolcanoTrack && _t.IsWater(p))   // (the others' water has a bed: their heights)
                 return -60.0;
             return _t.GroundH(p);
         }
@@ -280,6 +280,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 else if (k.Surface == "shortcut")
                     top *= T.Shortcuts[k.Sc].Speed;
                 k.R.C.Top = top;
+                k.D.BeltK = T.BeltK(pos, Race.RaceT);
                 k.D.GripK = fx.Grip;
                 k.D.SteerK = fx.Steer;
                 r.SlickT = Math.Max(0.0, r.SlickT - Dt);

@@ -86,6 +86,8 @@ namespace SmuckoDome.Modes.Kart
                 if (hit != KartRace.PadHit.None)
                     SmuckoDome.Game.Audio.AudioSystem.At("kart_boost", vp, 1.1, hit == KartRace.PadHit.Jump ? 1.35 : 1.15);
             }
+            // a moving belt: where it will be running when the server gets to this input
+            pc.BeltK = T == null || !HazClockRuns ? 1.0 : T.BeltK(new Vec2(vp.X, vp.Z), HazClock + (Game.Net is SmuckoDome.Net.FishNetFacade f ? Math.Min(0.15, f.RoundTrip * 0.5) : 0.0));
             _was[(seq - 1) % Was] = new Feat { Seq = seq - 1, T = pc.B.BoostT, Dir = pc.B.Drift ? pc.B.Dir : 0.0, Charge = pc.B.Charge };   // (as the server's ack has it)
             KartDrive.Step(v, pc, inp, dt);
             foreach (var e in pc.Events)

@@ -74,6 +74,9 @@ namespace SmuckoDome.Core.Kart
         /// <summary>The stick held against the drift this long; after a drift, how long the kart still straightens; no drift until.</summary>
         public double FlickT, RecT, DriftCd;
         public bool Locked;
+        /// <summary>The moving belt under it (KartBelts.cs): a factor on <c>B.Top</c>, under a boost like the grass's. Never sent: the server and
+        /// the driver's own screen each read it off the race clock where the kart is.</summary>
+        public double BeltK = 1.0;
         /// <summary>Tricks done (which one comes next).</summary>
         public int Tricks;
         public Vector3 WallDir = GdVec.Forward, WallN = GdVec.Back;
@@ -292,7 +295,7 @@ namespace SmuckoDome.Core.Kart
             double vr = vel.Dot(right);
             double vn = vel.Dot(n);
             double spd = Math.Abs(vf), sp = Math.Sqrt(vf * vf + vr * vr);
-            double top = bs.Top;
+            double top = bs.Top * c.BeltK;
             if (thr < -0.05 && gnd)
                 bs.BoostT = Math.Max(0.0, bs.BoostT - 4.0 * dt);   // (the brakes win: they burn a boost off)
             bool boosting = bs.BoostT > 0.0;

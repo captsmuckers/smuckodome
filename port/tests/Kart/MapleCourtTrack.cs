@@ -44,13 +44,17 @@ namespace SmuckoDome.Core.Tests.Kart
 
     static class GoldenTracks
     {
-        /// <summary>The track the golden data was recorded on: the old Maple Court, Back Alley and Pinecone Park, else the game's own.</summary>
+        /// <summary>The track the golden data was recorded on: the old Maple Court, Back Alley, Pinecone Park, Frostbite Pass, Gizmo Works and Sunny Boardwalk, else the game's own.</summary>
         public static KartTrack Make(string id)
         {
-            KartTrack? t = id switch { "court" => new MapleCourtTrack(), "alley" => new BackAlleyTrack(), "park" => new PineconeParkTrack(), _ => null };
+            KartTrack? t = id switch { "court" => new MapleCourtTrack(), "alley" => new BackAlleyTrack(), "park" => new PineconeParkTrack(), "snow" => new OldFrostbiteTrack(),
+                "factory" => new OldGizmoTrack(), "beach" => new OldBoardwalkTrack(), _ => null };
             t?.Setup();
             return t ?? KartTracks.Make(id)!;
         }
+
+        /// <summary>Is there a copy of the old one?</summary>
+        public static bool Has(string id) => Array.IndexOf(new[] { "court", "alley", "park", "snow", "factory", "beach" }, id) >= 0;
 
         /// <summary>A text with the reworked tracks' titles as they were when the golden data was recorded.</summary>
         public static string OldTitles(string s)

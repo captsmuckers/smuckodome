@@ -188,7 +188,7 @@ namespace SmuckoDome.Core.Casino
 
         // ------------------------------------------------------------------ serving (the Unity port, the owner 2026-12-19 / 20)
         // Every order gets the whole routine, one at a time in queue order: Lilith goes to the drink's station, makes it,
-        // carries it to the buyer's spot behind the counter and slides it the last bit along the counter. The server
+        // carries it to the buyer's spot behind the counter and sets it down in front of them, where it stays. The server
         // times it; every client animates the same legs from one serve-start message. (Godot served 0.9 s apart.)
         // 2026-12-20 (the owner, after the first demo video): "interacting with Lilith is the experience, not the drink".
         // No 4-6 s target any more: a serve takes as long as her slow, deliberate walk and work need. Her walk is the
@@ -207,10 +207,26 @@ namespace SmuckoDome.Core.Casino
         public const double WalkEase = 0.7;
         /// <summary>Turning on the spot, eased: a fixed settle plus this many seconds per 180 degrees.</summary>
         public const double TurnSettle = 0.45, TurnPer180 = 1.7;
-        /// <summary>Setting the drink down and pushing it off along the counter (slow and deliberate).</summary>
-        public const double ServeSlide = 1.8;
-        /// <summary>When, into the slide, the drink leaves her hand (the server spawns it then).</summary>
-        public const double ServeRelease = 0.9;
+        // Her work is captured takes (2026-12-21, the owner: her arms like a real person's; the drink stays where she puts it). Their
+        // seconds, clip time / rate. (captured = false everywhere below: the version before it, --lilith-takes=0.)
+        /// <summary>Pour: glass down, bottle opened, poured, the glass over to the buyer; Shake: the shake in the middle of it; Stow: the
+        /// bottle or shaker back under the counter; Set, SetLeft: a drink she brings, put down in front of them (from her right or left
+        /// hand); Fetch: a glass and a bottle off the back bar; Reach: one thing off it; Low: a scratcher off the console; Pull: a beer.</summary>
+        public const double TakePace = 0.9, PourTake = 10.6 / TakePace, PourDown = 8.9 / TakePace, ShakeTake = 5.6 / TakePace, StowTake = 0.95 / TakePace,
+            SetTake = 3.2 / TakePace, SetDown = 1.8 / TakePace, SetLeftTake = 2.6 / TakePace, SetLeftDown = 0.9 / TakePace,
+            FetchTake = 2.4 / TakePace, ReachTake = 1.6 / TakePace, LowTake = 2.0 / TakePace, PullTake = 6.4 / TakePace;
+        /// <summary>Clearing a glass: from the start of her reach to her hand closing on it, and to the end of that take.</summary>
+        public const double ClearPick = 1.15 / TakePace, ClearTake = 2.5 / TakePace;
+
+        /// <summary>Whether she makes it in front of the buyer (poured, or shaken and poured), glass and bottle brought from the back bar.</summary>
+        public static bool PouredThere(int drink, bool captured = true) => captured && ServeStation(drink) == "shelf" && Drinks[drink].Id != "pacifico";
+
+        /// <summary>The last leg, at the counter, and when in it the drink stands in front of the buyer (the server puts it there then).</summary>
+        public static double ServeFinish(int drink, bool captured = true) => !captured ? 1.8
+            : PouredThere(drink) ? PourTake + (Shaken(drink) ? ShakeTake : 0.0) + StowTake : ServeStation(drink) == "taps" ? SetLeftTake : SetTake;
+        public static double ServeDown(int drink, bool captured = true) => !captured ? 0.9
+            : PouredThere(drink) ? PourDown + (Shaken(drink) ? ShakeTake : 0.0) : ServeStation(drink) == "taps" ? SetLeftDown : SetDown;
+
         /// <summary>Her one-shot actions (pour, reach, slide) play at this rate.</summary>
         public const double ActPace = 0.75;
 
@@ -235,7 +251,7 @@ namespace SmuckoDome.Core.Casino
             }
         }
 
-        /// <summary>How long she works at a station (picking up, pouring), at her slow pace.</summary>
+        /// <summary>How long she works at a station (picking up, pouring), before the captured takes.</summary>
         public static double ServeWork(string station)
         {
             switch (station)
@@ -275,30 +291,31 @@ namespace SmuckoDome.Core.Casino
         public static double WalkTime(double dist, double turnIn, double turnOut) => TurnTime(turnIn) + MoveTime(dist) + TurnTime(turnOut);
 
         /// <summary>One serve's legs (seconds from its start): Go (to the station), Work (make it), Carry (to the buyer's
-        /// spot), Slide (set it down and push it off).</summary>
+        /// spot), Finish (pour it there or not, and set it down in front of them).</summary>
         public readonly struct ServeLegs
         {
-            public readonly double Go, Work, Carry, Slide;
-            public ServeLegs(double go, double work, double carry, double slide)
+            public readonly double Go, Work, Carry, Finish, Down;
+            public ServeLegs(double go, double work, double carry, double finish, double down)
             {
                 Go = go;
                 Work = work;
                 Carry = carry;
-                Slide = slide;
+                Finish = finish;
+                Down = down;
             }
-            public double Total => Go + Work + Carry + Slide;
-            /// <summary>When the drink leaves her hand (the server spawns it).</summary>
-            public double Release => Go + Work + Carry + ServeRelease;
-            /// <summary>The leg at time t (0 go, 1 work, 2 carry, 3 slide, 4 done).</summary>
+            public double Total => Go + Work + Carry + Finish;
+            /// <summary>When the drink stands in front of the buyer (the server puts it there; her hand opens a moment later).</summary>
+            public double Release => Go + Work + Carry + Down;
+            /// <summary>The leg at time t (0 go, 1 work, 2 carry, 3 finish, 4 done).</summary>
             public int LegAt(double t) => t < Go ? 0 : t < Go + Work ? 1 : t < Go + Work + Carry ? 2 : t < Total ? 3 : 4;
         }
 
         /// <summary>The serve plan for a drink from her two walks' times (seconds, <see cref="WalkTime"/>: to the station,
         /// and from there to the buyer's spot): exactly as long as they and the work take. No padding, no hurrying.</summary>
-        public static ServeLegs ServePlan(int drink, double goTime, double carryTime)
-            => new ServeLegs(Math.Max(0.0, goTime), ServeWorkFor(drink), Math.Max(0.0, carryTime), ServeSlide);
+        public static ServeLegs ServePlan(int drink, double goTime, double carryTime, bool captured = true)
+            => new ServeLegs(Math.Max(0.0, goTime), ServeWorkFor(drink, captured), Math.Max(0.0, carryTime), ServeFinish(drink, captured), ServeDown(drink, captured));
 
-        /// <summary>A shaken drink's work at the back bar (2026-12-20, the owner: "interacting with Lilith is the
+        /// <summary>Before the captured takes: a shaken drink's work at the back bar (2026-12-20, the owner: "interacting with Lilith is the
         /// experience", drink speed doesn't matter): long enough for a slow shake at her pace, not a cut flair.</summary>
         public const double ShakeWork = 9.0;
 
@@ -306,7 +323,13 @@ namespace SmuckoDome.Core.Casino
         public static bool Shaken(int drink) => drink >= 0 && drink < Drinks.Length && (Drinks[drink].Id == "grandma" || Drinks[drink].Id == "moon");
 
         /// <summary>The work leg for a drink: <see cref="ShakeWork"/> when it's shaken, else its station's.</summary>
-        public static double ServeWorkFor(int drink) => Shaken(drink) ? ShakeWork : ServeWork(ServeStation(drink));
+        public static double ServeWorkFor(int drink, bool captured = true)
+        {
+            string st = ServeStation(drink);
+            if (!captured)
+                return Shaken(drink) ? ShakeWork : ServeWork(st);
+            return PouredThere(drink) ? FetchTake : st == "taps" ? PullTake : st == "register" ? LowTake : ReachTake;
+        }
 
         /// <summary>bar.gd:424-436 buy_round: the bell's price, 10 chips a head at the counter.</summary>
         public static long RoundPrice(int atCounter)

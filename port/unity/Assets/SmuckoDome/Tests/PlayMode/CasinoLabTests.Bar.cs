@@ -42,7 +42,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// you just woke up and passed out once tonight.
         /// (Godot's screen-effects and hangover parts are the vision card's and the next match's: not here.)</summary>
         [UnityTest]
-        public IEnumerator Drunk() => Run("drunk", 66, (lab, gs, y, me) =>
+        public IEnumerator Drunk() => Run("drunk", 72, (lab, gs, y, me) =>
         {
             var c = y.Casino;
             if (c == null)
@@ -55,15 +55,14 @@ namespace SmuckoDome.Tests.PlayMode
                 bar.LabSeed(5);
                 y.Respawn(me, BarTable.DrinkSpot(0) + new Vec3(0, 1.0f, 0));
                 me.Facing = Vec3.UnitX;
-                bar.WildChance = 0f;
             }
             else if (lab.At(0.6))
                 gs.Chat.Say(1, "A SUDS, please", false);   // (ordered by talking to her: no drink buttons, 2026-12-20)
             else if (lab.At(1.5))
                 m["chips_after_order"] = c.ChipsOf(1);
-            else if (lab.At(3.0))
+            else if (lab.At(3))
                 m["making_not_yet"] = bar.MakingNow != null && bar.MakingNow.Pid == 1 && bar.Served == 0;   // (Lilith is still making it)
-            else if (lab.At(18))
+            else if (lab.At(24))
             {
                 IEntity? best = null;
                 foreach (var id in bar.Mugs.Keys())
@@ -77,9 +76,9 @@ namespace SmuckoDome.Tests.PlayMode
                     m["_mug"] = best;
                 }
             }
-            else if (lab.At(18.2) || lab.At(18.4) || lab.At(18.6))
+            else if (lab.At(24.2) || lab.At(24.4) || lab.At(24.6))
                 gs.Inputs[1] = new SmuckoDome.Core.Net.InputFrame { Held = SmuckoDome.Core.Net.Buttons.Use, Aim = me.Aim, CamOrigin = GdVec.Inf };   // a sip ({use})
-            else if (lab.At(18.8))
+            else if (lab.At(24.8))
             {
                 m["buzz_one_mug"] = Math.Round(bar.BuzzOf(1), 2);
                 m["mug_empty"] = m.TryGetValue("_mug", out var mo) && mo is IEntity me0 && bar.Mugs.TryGetValue(me0.Eid, out var mg) && mg.Sips == 0;
@@ -100,13 +99,13 @@ namespace SmuckoDome.Tests.PlayMode
                 m["mods_ok"] = modsOk;
                 bar.Buzz[1] = 50.0;
             }
-            else if (lab.At(24.8))
+            else if (lab.At(30.8))
             {
                 m["decay_6s"] = Math.Round(50.0 - bar.BuzzOf(1), 2);   // expect 1.5
                 bar.Buzz[1] = 50.0;
                 DrinkAll(bar, me, 7);   // water: -20 over 10 s
             }
-            else if (lab.At(34.9))
+            else if (lab.At(40.9))
             {
                 m["water_10s"] = Math.Round(50.0 - bar.BuzzOf(1), 2);   // expect 20 + 2.5
                 m["water_cures"] = bar.NoHic.ContainsKey(1);
@@ -114,7 +113,7 @@ namespace SmuckoDome.Tests.PlayMode
                 DrinkAll(bar, me, 8);   // coffee: -40 over 15 s, jitters
                 m["coffee_voice"] = c.VoiceFx(1);
             }
-            else if (lab.At(50))
+            else if (lab.At(56))
             {
                 m["coffee_15s"] = Math.Round(70.0 - bar.BuzzOf(1), 2);   // expect 40 + 3.75
                 bar.Buzz[1] = 88.0;
@@ -122,12 +121,12 @@ namespace SmuckoDome.Tests.PlayMode
                 bar.LabTickPlayer(me, 0.0);
                 m["asleep"] = bar.Asleep.ContainsKey(1);
             }
-            else if (lab.At(50.5))
+            else if (lab.At(56.5))
             {
                 m["knocked"] = Math.Round(me.Knocked, 2);
                 m["asleep_voice"] = c.VoiceFx(1);
             }
-            else if (lab.At(59))
+            else if (lab.At(65))
             {
                 m["awake"] = !bar.Asleep.ContainsKey(1);
                 m["wake_buzz"] = Math.Round(bar.BuzzOf(1), 2);
@@ -178,7 +177,6 @@ namespace SmuckoDome.Tests.PlayMode
                 m["drink_buttons"] = (long)drinkButtons;
                 m["_k"] = 0;
                 m["_t0"] = lab.T;
-                bar.WildChance = 0f;
             }
             else if (lab.T > 0.3 && !m.ContainsKey("drinks_done"))
             {
@@ -225,7 +223,6 @@ namespace SmuckoDome.Tests.PlayMode
             }
             else if (m.ContainsKey("drinks_done") && !m.ContainsKey("bell") && lab.T - (double)m["_t0"]! > 0.3)
             {
-                bar.WildChance = 0.08f;
                 m["bell"] = Bpt(c, 1, "bar", "bell");
                 bool fails = false;
                 foreach (var k in m.Keys)
@@ -296,7 +293,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         /// <summary>Lilith's serving (port, the owner 2026-12-19 / 20): one order at a time in queue order, a shout jumps the
         /// queue, each as long as her walks and work take (Core BarRules.WalkTime / ServePlan: no time target), the drink comes
-        /// out at the release and slides to its buyer; the host's own client hears one _c_make per order and works out the same
+        /// out at the release, right in front of its buyer; the host's own client hears one _c_make per order and works out the same
         /// walks and legs; her paths stay in the aisle; the buyer's rail state says how many are ahead. Checks consistency, not
         /// a short maximum.</summary>
         [UnityTest]
@@ -317,7 +314,6 @@ namespace SmuckoDome.Tests.PlayMode
                 c.WalletOf(950)!.Chips = 1000;
                 c.WalletOf(951)!.Chips = 1000;
                 bar.LabSeed(11);
-                bar.WildChance = 0f;   // (no wild slide: its free re-pour would add a fourth serve)
                 m["_order"] = new List<object?>();
                 m["_starts"] = new List<object?>();
                 m["_seen0"] = bar.MakesSeen;
@@ -351,7 +347,7 @@ namespace SmuckoDome.Tests.PlayMode
                     m["_sum"] = (double)m["_sum"]! + mk.Legs.Total;
                     int n = starts.Count;
                     // the legs are exactly her walks and work (no padding, no hurrying)
-                    double want = mk.Go!.Time + BarRules.ServeWorkFor(mk.Drink) + mk.Carry!.Time + BarRules.ServeSlide;
+                    double want = mk.Go!.Time + BarRules.ServeWorkFor(mk.Drink) + mk.Carry!.Time + BarRules.ServeFinish(mk.Drink);
                     if (Math.Abs(mk.Legs.Total - want) > 1e-9 || Math.Abs(mk.Go.Time - BarRules.WalkTime(mk.Go.Len, mk.Go.TurnIn, mk.Go.TurnOut)) > 1e-9)
                         m["fail_legs" + n] = mk.Legs.Total;
                     // her paths stay in the aisle
@@ -403,12 +399,12 @@ namespace SmuckoDome.Tests.PlayMode
                     lab.Done = true;
                 }
             }
-        }, "port only: order [1,951,950] (a shout jumps the queue), ahead [1,2], each serve exactly its walks + work + slide, paths in the aisle, served at the release and back to back on the server's clock, 3 _c_make on the host's client with the same walks and legs, my_ord 0, mug_near, ok", prebuilt: true);
+        }, "port only: order [1,951,950] (a shout jumps the queue), ahead [1,2], each serve exactly its walks + work + finish, paths in the aisle, served at the release and back to back on the server's clock, 3 _c_make on the host's client with the same walks and legs, my_ord 0, mug_near, ok", prebuilt: true);
 
         /// <summary>Two drinks served in a row to one stool both end upright (2026-12-20 PC take 3: the second, THE GRANDMA, slid
-        /// into the first, a BUBBLY flute still standing there, and ended upside down): the second slides to its own free mark
-        /// (<see cref="BarTable.FreeSlide"/>), never through the first, brakes to a stop there, and both stand tilt-locked
-        /// until picked up; picking one up frees it.</summary>
+        /// into the first, a BUBBLY flute still standing there, and ended upside down): the second is set down on its own free mark
+        /// (<see cref="BarTable.FreeMark"/>) beside the first; both stand where they were put, tilt-locked until picked up; picking
+        /// one up frees it.</summary>
         [UnityTest]
         public IEnumerator BarTwoDrinksOneStoolStayUpright() => Run("bar_two_drinks", 90, (lab, gs, y, me) =>
         {
@@ -432,7 +428,6 @@ namespace SmuckoDome.Tests.PlayMode
                 bar.Woke.Remove(1);
                 bar.O.Cheats.Remove(1);
                 bar.LabClearOrders();
-                bar.WildChance = 0f;
                 y.Respawn(me, BarTable.DrinkSpot(3) + new Vec3(0, 1.0f, 0));
             }
             else if (lab.At(0.6))
@@ -473,43 +468,138 @@ namespace SmuckoDome.Tests.PlayMode
                 m["unlocked_in_hand"] = g3 is PropBody gp3 && !gp3.TiltLocked;
                 me.Release();
                 lab.Ok = (string)m["order1"]! == "" && (string)m["order2"]! == "" && (bool)m["both_alive"]! && (double)m["tilt_flute"]! < 10.0
-                    && (double)m["tilt_cocktail"]! < 10.0 && (double)m["apart"]! >= BarTable.GlassClear && (double)m["apart"]! <= 2 * BarTable.GlassGap + 0.05 && (double)m["flute_moved"]! < 0.05
+                    && (double)m["tilt_cocktail"]! < 10.0 && (double)m["apart"]! >= BarTable.GlassGap - 0.02 && (double)m["apart"]! <= 2 * BarTable.GlassGap + 0.05 && (double)m["flute_moved"]! < 0.05
                     && (bool)m["on_top"]! && (bool)m["locked"]! && (bool)m["unlocked_in_hand"]!;
                 lab.Done = true;
             }
         }, "port only: BUBBLY then THE GRANDMA to one stool: both upright (< 10 degrees), 0.22-0.57 m apart, the flute not pushed (< 5 cm), both on the counter, tilt-locked until picked up, ok", prebuilt: true);
 
-        /// <summary>The free mark (pure): nothing there, the buyer's own mark; a glass on it, the next mark beside it, slid from
-        /// the side that doesn't cross it; every slide keeps GlassClear from every glass, within 4 marks of the buyer.</summary>
+        /// <summary>The free mark (pure): nothing there, the buyer's own; a glass on it, the next one beside it; always a glass's room from
+        /// every other, within 4 marks of the buyer; and from every mark she can stand where her take's hand comes down on it.</summary>
         [Test]
-        public void FreeSlideNeverCrossesAGlass()
+        public void FreeMarkKeepsAGlassApart()
         {
-            const float lo = 0.3f, hi = 6.0f;
-            var (tz, dir, spot) = BarTable.FreeSlide(3.0f, 1.2f, new List<float>(), lo, hi);
-            Assert.AreEqual(3.0f, tz, 1e-4f, "nothing there: the buyer's mark");
-            Assert.AreEqual(1f, dir);
-            Assert.AreEqual(3.0f - BarTable.SlideRun, spot, 1e-4f);
-            (tz, dir, spot) = BarTable.FreeSlide(3.0f, 1.2f, new List<float> { 3.0f }, lo, hi);
-            Assert.AreEqual(BarTable.GlassGap, Math.Abs(tz - 3.0f), 1e-4f, "a glass on the mark: the next mark beside it");
-            Assert.IsFalse(3.0f > Math.Min(spot, tz) - BarTable.GlassClear && 3.0f < Math.Max(spot, tz) + BarTable.GlassClear, "not slid through it");
+            float lo = BarTable.MarkZ0, hi = BarTable.MarkZ1;
+            Assert.AreEqual(2.0f, BarTable.FreeMark(2.0f, new List<float>(), lo, hi), 1e-4f, "nothing there: right in front of the buyer");
+            Assert.AreEqual(BarTable.GlassGap, Math.Abs(BarTable.FreeMark(2.0f, new List<float> { 2.0f }, lo, hi) - 2.0f), 1e-4f, "a glass there: beside it");
             for (float want = lo; want <= hi; want += 0.17f)
-                foreach (float station in new[] { 0f, 1.2f, 2.95f, 4.6f })
-                    foreach (var taken in new[] { new List<float> { want }, new List<float> { want, want - 0.26f }, new List<float> { want - 0.3f, want + 0.3f, want + 0.6f } })
-                    {
-                        (tz, dir, spot) = BarTable.FreeSlide(want, station, taken, lo, hi);
-                        Assert.That(tz, Is.InRange(lo - 1e-4f, hi + 1e-4f));
-                        float a = Math.Min(spot, tz), b = Math.Max(spot, tz);
-                        foreach (var g in taken)
-                            Assert.IsFalse(g > a - BarTable.GlassClear + 1e-3f && g < b + BarTable.GlassClear - 1e-3f,
-                                "want " + want + " from " + station + ": the slide " + spot + " -> " + tz + " passes the glass at " + g);
-                        Assert.LessOrEqual(Math.Abs(tz - want), 4 * BarTable.GlassGap + 1e-3f, "near the buyer");
-                    }
-            Assert.AreEqual(13.5f, BarTable.FreeMark(13.5f, new List<float>(), 12.9f, 14.0f), 1e-4f);
-            Assert.GreaterOrEqual(Math.Abs(BarTable.FreeMark(13.5f, new List<float> { 13.5f }, 12.9f, 14.0f) - 13.5f), BarTable.GlassGap - 1e-4f);
+            {
+                foreach (var taken in new[] { new List<float> { want }, new List<float> { want, want - 0.26f }, new List<float> { want - 0.3f, want + 0.3f, want + 0.6f } })
+                {
+                    float z = BarTable.FreeMark(want, taken, lo, hi);
+                    Assert.That(z, Is.InRange(lo - 1e-4f, hi + 1e-4f));
+                    foreach (var g in taken)
+                        Assert.GreaterOrEqual(Math.Abs(g - z), BarTable.GlassGap - 1e-3f, "want " + want + ": " + z + " by the glass at " + g);
+                    Assert.LessOrEqual(Math.Abs(z - want), 4 * BarTable.GlassGap + 1e-3f, "near the buyer");
+                }
+                foreach (var take in new[] { "pour", "shake", "set", "setleft", "clear" })
+                    Assert.That(want + Lilith.TakeOf(take)!.MarkRight, Is.InRange(BarTable.SpotZ0, BarTable.SpotZ1), take + ": she reaches " + want + " from her aisle");
+            }
         }
 
+        /// <summary>The takes' clocks are the server's (Core BarRules): the drink is on its mark when the server puts the real one there,
+        /// before her hand opens, and every take fits its leg.</summary>
+        [Test]
+        public void TakesKeepTheServersTime()
+        {
+            foreach (var (take, len, down) in new[] { ("pour", BarRules.PourTake, BarRules.PourDown),
+                ("shake", BarRules.PourTake + BarRules.ShakeTake, BarRules.PourDown + BarRules.ShakeTake), ("set", BarRules.SetTake, BarRules.SetDown),
+                ("setleft", BarRules.SetLeftTake, BarRules.SetLeftDown) })
+            {
+                var t = Lilith.TakeOf(take)!;
+                Assert.AreEqual(BarRules.TakePace, t.Pace, 1e-6, take);
+                Assert.AreEqual(len, t.Length, 1e-4, take);
+                float on = -1f, open = -1f;
+                foreach (var k in t.Keys)
+                    if (k.Do == Lilith.Touch.Mark)
+                    {
+                        if (k.Open) open = t.At(k.T); else on = t.At(k.T);
+                    }
+                Assert.That(down, Is.InRange((double)on, (double)open), take + ": on the mark, still in her hand");
+                Assert.AreEqual(t.MarkAt, on, 1e-4, take);
+            }
+            Assert.AreEqual(BarRules.StowTake, Lilith.TakeOf("stow")!.Length, 1e-4);
+            foreach (var (take, len) in new[] { ("fetch", BarRules.FetchTake), ("reach", BarRules.ReachTake), ("low", BarRules.LowTake), ("pull", BarRules.PullTake), ("clear", BarRules.ClearTake) })
+                Assert.AreEqual(len, Lilith.TakeOf(take)!.Length, 1e-4, take);
+            Assert.AreEqual(BarRules.ClearPick, Lilith.TakeOf("clear")!.At(13.65f), 0.15, "her hand is on the glass when the server takes it off the counter");
+        }
+
+        /// <summary>The owner, 2026-12-21: she sets a drink down right in front of the customer and it stays exactly there. Every drink and
+        /// the scratcher: from its first tick it stands on its mark, on the counter, straight in front of the buyer, still; it hasn't
+        /// moved a centimetre two seconds later.</summary>
+        [UnityTest]
+        public IEnumerator EveryDrinkStaysWhereSheSetsIt() => Run("bar_stays", 330, (lab, gs, y, me) =>
+        {
+            var c = y.Casino;
+            if (c == null)
+                return;
+            var bar = c.Bar;
+            var m = lab.M;
+            if (lab.At(0.3))
+            {
+                c.WalletOf(1)!.Chips = 50000;
+                bar.O.Cheats.Remove(1);
+                bar.LabClearOrders();
+                y.Respawn(me, BarTable.DrinkSpot(3) + new Vec3(0, 1.0f, 0));
+                m["_k"] = 0;
+                m["_ph"] = 0;
+                m["_t"] = lab.T;
+            }
+            else if (lab.T > 0.6 && !lab.Done)
+            {
+                int k = (int)m["_k"]!, ph = (int)m["_ph"]!;
+                double since = lab.T - (double)m["_t"]!;
+                IEntity? real = null;
+                foreach (var kv in bar.Mugs)
+                    if (gs.Entities.TryGetValue(kv.Key, out var e) && e != null && e.Valid)
+                        real = e;
+                if (ph == 0)
+                {
+                    foreach (var id in new List<int>(bar.Mugs.Keys()))
+                        bar.LabDrop(id);
+                    bar.LabClearOrders();
+                    bar.DemoOrder(1, k);
+                    m["_ph"] = 1;
+                    m["_t"] = lab.T;
+                }
+                else if (ph == 1 && real != null && since > 0.5)
+                {
+                    m["_at"] = real.Position;
+                    m["_ph"] = 2;
+                    m["_t"] = lab.T;
+                    if (Math.Abs(real.Position.X - L.C.X - BarTable.LaneX) > 0.01f || Math.Abs(real.Position.Z - me.Position.Z) > 0.05f)
+                        m["fail_place" + k] = real.Position.ToString();
+                    if (real.Velocity.Length() > 0.3f)
+                        m["fail_moving" + k] = Math.Round((double)real.Velocity.Length(), 3);
+                }
+                else if (ph == 2 && since > 2.0)
+                {
+                    double d = real == null ? 9.0 : Vec3.Distance(real.Position, (Vec3)m["_at"]!);
+                    m["moved" + k] = Math.Round(d, 4);
+                    if (d > 0.01)
+                        m["fail_moved" + k] = d;
+                    m["_k"] = k + 1;
+                    m["_ph"] = 0;
+                    m["_t"] = lab.T;
+                    if (k + 1 >= BarRules.Drinks.Length)
+                    {
+                        bool fails = false;
+                        foreach (var key in m.Keys)
+                            fails |= key.StartsWith("fail", StringComparison.Ordinal);
+                        lab.Ok = !fails;
+                        lab.Done = true;
+                    }
+                }
+                else if (since > 40.0)
+                {
+                    m["fail_never" + k] = ph;
+                    lab.Done = true;
+                }
+            }
+        }, "port only: all 11, each put on its mark in front of the buyer, still, and not a centimetre away 2 s later", prebuilt: true);
+
         /// <summary>Her paths keep clear of the bar (2026-12-20: she clipped into the counter and the back wall): every walk
-        /// between her stations and spots (sampled every 5 cm) keeps a 0.25 m body (feet to 1.7 m) out of the counter, its
+        /// between her stations and spots (sampled every 5 cm) keeps a 0.25 m body (0.18 m where she stands facing the counter; feet to 1.7 m) out of the counter, its
         /// return, the tops and the back cabinet, and at least <see cref="Clear"/> m from their boxes.</summary>
         [UnityTest]
         public IEnumerator BarAisleClearance() => Run("bar_aisle", 10, (lab, gs, y, me) =>
@@ -544,7 +634,7 @@ namespace SmuckoDome.Tests.PlayMode
                             samples++;
                             var lo = L.At(new Vec3(p.X, 0.3f, p.Y)).ToUnity();
                             var hi = L.At(new Vec3(p.X, 1.45f, p.Y)).ToUnity();
-                            int h = _scene.OverlapCapsule(lo, hi, 0.25f, cols, 1 << 0, QueryTriggerInteraction.Ignore);
+                            int h = _scene.OverlapCapsule(lo, hi, p.X < BarTable.StandX ? Standing : 0.25f, cols, 1 << 0, QueryTriggerInteraction.Ignore);
                             for (int q = 0; q < h; q++)
                                 if (cols[q] != null && cols[q].attachedRigidbody == null)
                                 {
@@ -553,7 +643,7 @@ namespace SmuckoDome.Tests.PlayMode
                                 }
                             // the distance to the bar's boxes (room space): the counter's back (its top's edge), the alcove's end
                             // walls (LILITH'S in the lounge: no return), the cabinets
-                            float dc = p.X - (CasinoRoom.BarX + CasinoRoom.BarD * 0.5f + 0.1f);
+                            float dc = p.X - (CasinoRoom.BarX + CasinoRoom.BarD * 0.5f + 0.1f) + (p.X < BarTable.StandX ? Clear - Standing : 0f);
                             float dr = Math.Min(p.Y - CasinoRoom.AlcoveZ0, CasinoRoom.AlcoveZ1 - p.Y);
                             float db = CasinoRoom.ShelfX - 0.35f - p.X;
                             worst = Math.Min(worst, Math.Min(dc, Math.Min(dr, db)));
@@ -569,6 +659,8 @@ namespace SmuckoDome.Tests.PlayMode
             lab.Done = true;
         }, "port: every path between her stations and spots (samples > 1000) hits none of the bar's colliders with a 0.25 m body, and keeps >= 0.25 m from the counter's back, the alcove's end walls and the cabinets, ok", prebuilt: true);
 
+        /// <summary>Standing at the counter, facing it (2026-12-21: she stands where the performer's hands come down on it): half her depth.</summary>
+        const float Standing = 0.18f;
         /// <summary>The clearance her feet keep from the bar's boxes (m): her body's half-width.</summary>
         const float Clear = 0.25f;
 

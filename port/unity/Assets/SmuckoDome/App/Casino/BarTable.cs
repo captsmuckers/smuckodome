@@ -50,15 +50,9 @@ namespace SmuckoDome.App.Lobby
         /// (DrinkSpot: where its old button was; ordering is by talking), then the brass bell on the counter.</summary>
         static readonly object[] Rail = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, "bell" };
         public const float RailZ0 = -0.15f, RailGap = 0.38f, EarlZ = 2.0f;
-        public const double Shout = 0.15, SlideSpeed = 3.4, TripRate = 0.15, GrabMiss = 0.2, Whiff = 0.35, Haymaker = 0.5,
+        public const double Shout = 0.15, TripRate = 0.15, GrabMiss = 0.2, Whiff = 0.35, Haymaker = 0.5,
             ToastR = 3.0, ToastWindow = 2.0;
         public const int MaxMugs = 4;
-        /// <summary>A served drink brakes over its last 0.25 m at this rate (1/s: its speed = the distance left x this) and
-        /// stops within <see cref="StopNear"/> m of its mark.</summary>
-        public const double StopGain = 6.0;
-        public const float StopNear = 0.02f;
-        /// <summary>How often a slide goes wild (labs that time serves set 0).</summary>
-        public float WildChance = 0.08f;
         static readonly Rgba[] DrinkCol =
         {
             new Rgba(1.0f, 0.78f, 0.25f), new Rgba(1.0f, 0.86f, 0.42f), new Rgba(1.0f, 0.95f, 0.6f), new Rgba(0.35f, 1.0f, 0.3f), new Rgba(1.0f, 0.25f, 0.1f),
@@ -78,9 +72,8 @@ namespace SmuckoDome.App.Lobby
         public sealed class Mug
         {
             public int D, Sips, By;
-            public double B, Idle, Dir;
-            public double? Slide;
-            public bool Wild, Card, Toasted;
+            public double B, Idle;
+            public bool Card, Toasted;
         }
 
         public sealed class ScratchCard
@@ -111,12 +104,11 @@ namespace SmuckoDome.App.Lobby
         public readonly GdDict<int, ScratchCard> Cards = new GdDict<int, ScratchCard>();
         readonly List<(int Pid, double T, Vec3 Pos, Mug M)> _sips = new List<(int, double, Vec3, Mug)>();
         readonly GdDict<int, List<(double T, int Victim)>> _knocks = new GdDict<int, List<(double, int)>>();
-        readonly List<(int Pid, int D, bool Calm)> _calm = new List<(int, int, bool)>();
         GodotRng _rng = new GodotRng(1);
         string _sent = "";
         GdDict<string, object?> _sentAll = new GdDict<string, object?>();
         readonly GdDict<int, string> _meSent = new GdDict<int, string>();
-        public int Served, SipsN, PassedOut, Toasts, Trips, Whiffs, AirGrabs, Haymakers, Bounced, Flew;
+        public int Served, SipsN, PassedOut, Toasts, Trips, Whiffs, AirGrabs, Haymakers, Bounced;
         public readonly List<CasinoKeypad> Leds = new List<CasinoKeypad>();
 
         /// <summary>Talking to Lilith (BarTalk.cs).</summary>
@@ -306,9 +298,10 @@ namespace SmuckoDome.App.Lobby
         public static Action<string, int>? Voice;
         void VoiceLine(string id, int pid) => Voice?.Invoke(id, pid);
 
-        /// <summary>bar.gd:443-479 _serve, at the end of Lilith's routine (BarTable.Serve.cs): the drink leaves her hand at
-        /// the buyer's spot and slides the last bit along the counter to them (a scratcher too). Now and then it flies off the
-        /// end instead (paid for: she makes another, free, and slides it gently).</summary>
+        /// <summary>bar.gd:443-479 _serve, at the end of Lilith's routine (BarTable.Serve.cs): the drink stands on the counter right in
+        /// front of its buyer (a scratcher lies there), still, exactly where and how it stands in her hand at that moment; her fingers
+        /// open after. (2026-12-21, the owner: it stays where she puts it; bar.gd's slide along the counter, and the wild one off its
+        /// end, are gone.)</summary>
         void Release(Making mk)
         {
             int pid = mk.Pid, di = mk.Drink;
@@ -316,28 +309,35 @@ namespace SmuckoDome.App.Lobby
             if (p == null)
                 return;   // (gone: the drink goes back under the counter)
             var d = B.Drinks[di];
-            float tz = mk.Tz, dir = mk.Dir;
-            bool wild = _rng.Randf() < WildChance && !mk.Calm;   // Lilith is having a night (never twice for one order)
-            var from = mk.Ret
-                ? L.At(new Vec3(mk.SpotX, CasinoRoom.BarH + 0.16f, CasinoRoom.BarZ0 + 0.62f))
-                : L.At(new Vec3(LaneX, CasinoRoom.BarH + 0.16f, mk.SpotZ));
             Served++;
             if (d.Card)
             {
-                SpawnCard(pid, from + new Vec3(0, 0.02f, 0), dir, tz);
+                SpawnCard(pid, L.At(new Vec3(LaneX, CasinoRoom.BarH + CardH * 0.5f, mk.Tz)));
                 return;
             }
-            var e = Casino.SpawnProp(from, MugData(di));
+            var data = MugData(di);
+            var e = Casino.SpawnProp(L.At(new Vec3(LaneX, CasinoRoom.BarH + FootOf(data), mk.Tz)), data, HerYaw);
             double b = d.Buzz;
             if (b < 0.0)
                 b = _rng.RandfRange(5.0f, 30.0f);   // swamp juice: her mystery recipe
-            Mugs[e.Eid] = new Mug { D = di, Sips = B.Sips, B = b / B.Sips, By = pid, Slide = tz, Wild = wild, Dir = dir };
+            Mugs[e.Eid] = new Mug { D = di, Sips = B.Sips, B = b / B.Sips, By = pid };
             e.Meta["state"] = 0L;
             e.Meta["last_toucher"] = (long)pid;
-            e.Velocity = new Vec3(0, 0, dir * (float)(SlideSpeed * (wild ? 2.2 : 1.0)));
             // (owner, 2026-12-20: no tick as she sets it down; only real, quiet sounds at the bar, and the port has none for a
             // set-down, a pour or a shake yet)
             TrimMugs();
+        }
+
+        /// <summary>Turned as she stands (facing the customers): the thing in her hand and the real one look the same.</summary>
+        const float HerYaw = (float)(Math.PI * 0.5);
+        /// <summary>A scratcher's thickness (m).</summary>
+        const float CardH = 0.01f;
+
+        /// <summary>How far a drink's middle is above its foot: its first part's.</summary>
+        static float FootOf(GdDict<string, object?> data)
+        {
+            var part = (GdDict<string, object?>)((List<object?>)data["parts"]!)[0]!;
+            return (string)part["shape"]! == "sphere" ? (float)(double)part["radius"]! : (float)(double)part["height"]! * 0.5f;
         }
 
         static List<object?> V(float x, float y, float z) => new List<object?> { (double)x, (double)y, (double)z };
@@ -379,7 +379,7 @@ namespace SmuckoDome.App.Lobby
                 case "bubbly":
                     com = -0.1;
                     parts.Add(Cyl(0.045f, 0.26f, col));
-                    parts.Add(Cyl(0.06f, 0.02f, new Rgba(0.9f, 0.9f, 0.95f), new Vec3(0, -0.13f, 0), true));
+                    parts.Add(Cyl(0.06f, 0.02f, new Rgba(0.9f, 0.9f, 0.95f), new Vec3(0, -0.12f, 0), true));   // (its foot on the counter, not in it)
                     break;
                 default:
                     parts.Add(Cyl(0.085f, 0.2f, col));
@@ -400,6 +400,7 @@ namespace SmuckoDome.App.Lobby
             if (KitGlass.TryGetValue(d.Id, out var kg))
             {
                 dd["model"] = kg;
+                dd["model_h"] = (double)Lilith.PropHeight(kg);   // (as tall as the one in her hand: it is the same glass)
                 dd["fill"] = d.Id;
             }
             return dd;
@@ -412,18 +413,17 @@ namespace SmuckoDome.App.Lobby
             ["moon"] = "bar/glass", ["water"] = "bar/glass", ["pickle"] = "bar/whisky", ["grandma"] = "bar/cocktail", ["coffee"] = "bar/cup",
         };
 
-        /// <summary>bar.gd:509-527 _spawn_card: a scratcher slid to its buyer; only they pick it up and scratch it.</summary>
-        public IEntity SpawnCard(int pid, Vec3 from, float dir, float tz)
+        /// <summary>bar.gd:509-527 _spawn_card: a scratcher put down in front of its buyer; only they pick it up and scratch it.</summary>
+        public IEntity SpawnCard(int pid, Vec3 at)
         {
-            var e = Casino.SpawnProp(from, new GdDict<string, object?>
+            var e = Casino.SpawnProp(at, new GdDict<string, object?>
             {
-                ["toy"] = "scratch", ["name"] = "SCRATCHER", ["size"] = V(0.22f, 0.02f, 0.32f), ["color"] = Col(new Rgba(0.95f, 0.85f, 0.3f)), ["mass"] = 0.2,
+                ["toy"] = "scratch", ["name"] = "SCRATCHER", ["size"] = V(0.13f, CardH, 0.19f), ["color"] = Col(new Rgba(0.95f, 0.85f, 0.3f)), ["mass"] = 0.2,
                 ["friction"] = 0.15, ["fragility"] = 0.0, ["damp"] = 0.1,
-            });
+            }, HerYaw);
             Cards[e.Eid] = new ScratchCard { Syms = B.CardSyms(_rng), By = pid, Price = B.Drinks[B.Scratch].Price };
             e.Meta["touch_only"] = (long)pid;   // (fair play: only its buyer picks it up and scratches it; litter once scratched)
-            Mugs[e.Eid] = new Mug { D = B.Scratch, Sips = 0, By = pid, Slide = tz, Dir = dir, Card = true };
-            e.Velocity = new Vec3(0, 0, dir * (float)SlideSpeed);
+            Mugs[e.Eid] = new Mug { D = B.Scratch, Sips = 0, By = pid, Card = true };
             Bcast("_c_card", (long)e.Eid, "? ? ?");
             return e;
         }
@@ -433,7 +433,7 @@ namespace SmuckoDome.App.Lobby
         {
             var d = B.Drinks[i];
             var e = Casino.SpawnProp(p.Position + new Vec3(0, 0.3f, -0.9f), MugData(i));
-            Mugs[e.Eid] = new Mug { D = i, Sips = B.Sips, B = d.Buzz / B.Sips, By = p.PeerId, Dir = 1.0 };
+            Mugs[e.Eid] = new Mug { D = i, Sips = B.Sips, B = d.Buzz / B.Sips, By = p.PeerId };
             p.Grab(e);
             return e;
         }
@@ -853,50 +853,12 @@ namespace SmuckoDome.App.Lobby
                 var mg = Mugs[id];
                 if (Held(e))
                 {
-                    mg.Slide = null;
                     mg.Idle = 0.0;
                     if (e is PropBody held && held.TiltLocked)
                         held.TiltLocked = false;   // (picked up: an ordinary prop from now on, spills and all)
                     continue;
                 }
                 mg.Idle += dt;
-                if (mg.Slide != null)
-                {
-                    float z = e.Position.Z - L.C.Z;
-                    bool past = (z - mg.Slide.Value) * mg.Dir > -0.25;
-                    if (mg.Wild)
-                    {
-                        if (Math.Abs(z) > 30.0f || e.Position.Y < L.C.Y + CasinoRoom.BarH - 0.3f)
-                        {
-                            mg.Slide = null;
-                            Flew++;
-                            if (!Cards.ContainsKey(id) && mg.Sips == B.Sips)
-                                _calm.Insert(0, (mg.By, mg.D, true));   // (it's paid for: Earl pours another, free, and slides it gently)
-                        }
-                    }
-                    else if (past)
-                    {
-                        // the last bit: braked to a stop at its mark (2026-12-20 PC take 3: a quarter of its speed coasted
-                        // ~0.3 m on past the mark on the slick top, into the glass already standing there)
-                        float rem = (float)((mg.Slide.Value - z) * mg.Dir);
-                        var v = e.Velocity;
-                        if (rem <= StopNear)
-                        {
-                            v.X = 0f;
-                            v.Z = 0f;
-                            mg.Slide = null;
-                        }
-                        else
-                            v.Z = (float)(mg.Dir * Math.Min(SlideSpeed, rem * StopGain));
-                        e.Velocity = v;
-                    }
-                    else
-                    {
-                        var v = e.Velocity;
-                        v.Z = (float)(mg.Dir * SlideSpeed);   // keep sliding (the slick top barely slows it)
-                        e.Velocity = v;
-                    }
-                }
                 double limit = mg.Sips == 0 && !mg.Card || (Cards.TryGetValue(id, out var cd) && cd.Shown >= 3) ? 8.0 : 40.0;
                 if (mg.Card && !(Cards.TryGetValue(id, out var cd2) && cd2.Shown >= 3))
                     limit = 40.0;
@@ -1102,6 +1064,7 @@ namespace SmuckoDome.App.Lobby
         public override void ClientTick(double dt)
         {
             Talk.ClientTick(dt);
+            HandOver();   // (the drink she has set down: BarTable.Serve.cs)
             DrawTags();
             if (Leds.Count == 0)
                 return;

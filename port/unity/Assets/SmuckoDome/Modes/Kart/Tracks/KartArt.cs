@@ -156,10 +156,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         foreach (float s in new[] { -1f, 1f })
                             p.Fill(p.Line(x, y + k * r * 0.3f, x + s * r * 0.32f, y + k * r * 0.3f + r * 0.28f, r * 0.07f), Ink);
                     break;
-                case "factory": // a cog
-                    p.Fill(p.Star(x, y, r * 1.02f, 8, 0.74f), Paper);
-                    p.Fill(p.Disc(x, y, r * 0.72f), Paper);
-                    p.Fill(p.Disc(x, y, r * 0.32f), Ink);
+                case "factory": // a bomb, its fuse lit
+                    p.Fill(p.Line(x + r * 0.32f, y + r * 0.5f, x + r * 0.62f, y + r * 0.86f, r * 0.13f), Paper);
+                    p.Fill(p.Star(x + r * 0.74f, y + r * 0.92f, r * 0.36f, 7, 0.42f), new Color(1f, 0.45f, 0.08f));
+                    p.Fill(p.Disc(x - r * 0.08f, y - r * 0.16f, r * 0.8f), Paper);
+                    p.Fill(p.Disc(x - r * 0.08f, y - r * 0.16f, r * 0.66f), Ink);
+                    p.Fill(p.Disc(x - r * 0.32f, y + r * 0.12f, r * 0.14f), Paper);
                     break;
                 case "park":    // a pine
                     for (int k = 0; k < 3; k++)

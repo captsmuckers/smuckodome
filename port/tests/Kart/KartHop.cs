@@ -7,7 +7,7 @@ using SmuckoDome.Core.Kart;
 namespace SmuckoDome.Core.Tests.Kart
 {
     /// <summary>A kart sent along a line over the ground in the real handling (KartHandling; its own sums before 2026-12-21), gas down,
-    /// steering along it, no walls. For "does it clear the lake" and "does it fly off the hill"; the lab kart_jump is the same question in
+    /// held to it sideways (so what's asked is up and down only), no walls. For "does it clear the lake" and "does it fly off the hill"; the lab kart_jump is the same question in
     /// the engine's physics.</summary>
     static class KartHop
     {
@@ -19,6 +19,18 @@ namespace SmuckoDome.Core.Tests.Kart
             public double Air, Far, High;
             public Vector2 Off, Down;
             public double TopSpeed;
+        }
+
+        /// <summary>Back over the line, going and looking along it, at the speed it has.</summary>
+        static void Guide(SimKart k, Vector2 a, Vector2 b)
+        {
+            var dir = (b - a).Normalized();
+            var on = a + dir * (k.At - a).Dot(dir);
+            var v = new Vector2(k.Pose.V.X, k.Pose.V.Z);
+            float sp = v.LengthGd();
+            k.Pose.P = new Vector3(on.X, k.Pose.P.Y, on.Y);
+            k.Pose.V = new Vector3(dir.X * sp, k.Pose.V.Y, dir.Y * sp);
+            k.Pose.Q = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(GdVec.Up, -k.Nose.AngleTo(dir)) * k.Pose.Q);
         }
 
         /// <summary>From the start of line at speed v0. top: its top speed; boostAt(p) = (seconds, power) to give there, 0 = none.
@@ -42,20 +54,11 @@ namespace SmuckoDome.Core.Tests.Kart
                     seg++;
                 if (seg == line.Count - 2 && (k.At.DistanceTo(line[^1]) < 2.0 || (KartTrack.Seg(k.At, line[seg], line[seg + 1]).T >= 0.999 && k.R.C.Gnd)))
                     break;
-                // 7 m on along the line
-                var aim = line[seg].Lerp(line[seg + 1], KartTrack.Seg(k.At, line[seg], line[seg + 1]).T);
-                double rem = 7.0;
-                for (int j = seg; j < line.Count - 1 && rem > 0.0; j++)
-                {
-                    double d = aim.DistanceTo(line[j + 1]);
-                    aim = aim.MoveToward(line[j + 1], rem);
-                    rem -= d;
-                }
-                double err = k.Nose.AngleTo((aim - k.At).Normalized());
                 var (bt, bp) = boostAt(k.At);
                 if (bt > 0.0 && k.R.C.BoostT <= 0.0)
                     k.R.C.Give(bt, bp);
-                k.Step(new KartInput { Thr = 1.0, Steer = k.R.C.Gnd ? GdMath.Clamp(err * 3.0, -1.0, 1.0) : 0.0 }, KartSim.Dt, w);
+                k.Step(new KartInput { Thr = 1.0 }, KartSim.Dt, w);
+                Guide(k, line[seg], line[seg + 1]);
                 k.D.Events.Clear();
                 o.TopSpeed = Math.Max(o.TopSpeed, k.Speed);
                 if (k.R.C.Gnd)

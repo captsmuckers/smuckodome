@@ -553,8 +553,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>Hazard, its warning's sound, its hit's ("" = none).</summary>
         static readonly (string Id, string Warn, string Hit)[] Cues =
         {
-            ("raccoons", "fil_en_squeak", "veh_rattle"), ("camper", "truck_horn", "kart_skid"), ("pinecone", "creak", "impact_heavy"), ("bear", "snore", "st_roar"), ("log", "creak", "veh_crash_wood"),
-            ("hot_spring", "lw_bubble", "steam"), ("geese", "fil_en_hiss", "kart_horn"), ("moose", "dl_groan", "whoosh"), ("mud", "glug", "splat"), ("bison", "", "st_kaiju_step"),
+            ("raccoons", "fil_en_squeak", "veh_rattle"), ("camper", "city_rev", "kart_skid"), ("pinecone", "creak", "impact_heavy"), ("bear", "snore", "st_roar"), ("log", "creak", "veh_crash_wood"),
+            ("hot_spring", "lw_bubble", "steam"), ("geese", "fil_en_hiss", "goose_honk"), ("moose", "dl_groan", "whoosh"), ("mud", "glug", "splat"), ("bison", "", "st_kaiju_step"),
         };
     }
 }
