@@ -567,6 +567,128 @@ namespace SmuckoDome.Core.Tests.Kart
             return sum;
         }
 
+        static readonly string[] Finished = { "court", "park", "alley", "jungle", "haunted", "volcano", "harbour", "factory", "snow" };
+
+        /// <summary>Two minutes each of three of them with keys and three with a stick: how often they leave the road or hit something (once each time), the
+        /// share of the time off it, and the lap.</summary>
+        static (double Crashes, double Off, double Lap, int Back) Beginners(string id, bool help, bool wild)
+        {
+            double crashes = 0.0, off = 0.0, laps = 0.0, secs = 0.0;
+            int back = 0;
+            foreach (bool keys in new[] { false, true })
+                for (uint seed = 1; seed <= 3; seed++)
+                {
+                    var sim = new KartSim(id, seed) { Hazards = false };
+                    var p = new KartBeginner(sim, keys, (int)seed, wild) { Help = help };
+                    sim.Driver = p.Drive;
+                    double calm = 0.0;
+                    int walls = 0;
+                    sim.Each = k =>
+                    {
+                        bool bad = k.Surface == "grass" || sim.Walls > walls;
+                        walls = sim.Walls;
+                        off += k.Surface == "grass" ? Dt : 0.0;
+                        if (bad && calm > 0.6) crashes++;
+                        calm = bad ? 0.0 : calm + Dt;
+                    };
+                    sim.Run(120);
+                    secs += 120.0;
+                    back += sim.Fell + sim.Rescues + sim.Stuck;
+                    laps += sim.Karts[0].R.Prog / sim.T.LapLen;
+                }
+            return (crashes / laps, off / secs, secs / laps, back);
+        }
+
+        /// <summary>The steering help, on the nine finished courses: a beginner leaves the road or hits a wall at least 70 % less often, and gets round quicker for
+        /// it. Somebody who can drive isn't quicker with it than without.</summary>
+        [Test]
+        public void TheHelpKeepsABeginnerOnTheRoad()
+        {
+            double without = 0.0, with = 0.0, lap0 = 0.0, lap1 = 0.0, good0 = 0.0, good1 = 0.0;
+            foreach (var id in Finished)
+            {
+                var a = Beginners(id, false, false);
+                var b = Beginners(id, true, false);
+                double Good(bool help)
+                {
+                    var sim = new KartSim(id, 2) { Hazards = false };
+                    var p = new KartPlayer(sim, true, 2) { Help = help };
+                    sim.Driver = p.Drive;
+                    sim.Run(110);
+                    return 110.0 / (sim.Karts[0].R.Prog / sim.T.LapLen);
+                }
+                double g0 = Good(false), g1 = Good(true);
+                TestContext.WriteLine(id.PadRight(8) + " beginner: " + a.Crashes.ToString("0.0") + " crashes a lap, " + a.Off.ToString("0%") + " of the time off the road, " + a.Lap.ToString("0.0") + " s, put back " + a.Back
+                    + "; with the help " + b.Crashes.ToString("0.0") + ", " + b.Off.ToString("0%") + ", " + b.Lap.ToString("0.0") + " s, " + b.Back + ". A good driver " + g0.ToString("0.0") + " s, with it " + g1.ToString("0.0"));
+                without += a.Crashes; with += b.Crashes; lap0 += a.Lap; lap1 += b.Lap; good0 += g0; good1 += g1;
+            }
+            TestContext.WriteLine("in all: " + without.ToString("0.0") + " to " + with.ToString("0.0") + " crashes (" + (1.0 - with / without).ToString("0%") + " fewer)");
+            Assert.LessOrEqual(with, without * 0.3);
+            Assert.Less(lap1, lap0);
+            Assert.Greater(good1, good0, "no gain for somebody who can drive");
+        }
+
+        /// <summary>A hand on the wheel, not a rail: it does nothing to a kart going along the road that has road ahead of it, wherever on it, and it lets you into every shortcut and
+        /// through it.</summary>
+        [Test]
+        public void TheHelpLeavesTheRoadAndTheShortcutsToYou()
+        {
+            foreach (var id in Finished)
+            {
+                var sim = new KartSim(id, 1) { Hazards = false };
+                var t = sim.T;
+                int straights = 0;
+                for (double s = 0.0; s < t.LapLen; s += 3.0)
+                    foreach (double side in new[] { -0.6, -0.3, 0.0, 0.3, 0.6 })
+                    {
+                        Vector2 a = t.AtLap(s), d = (t.AtLap(GdMath.FPosMod(s + 0.5, t.LapLen)) - a).Normalized();
+                        var p = a + new Vector2(-d.Y, d.X) * (float)(side * t.W * 0.5);
+                        bool clear = true;
+                        for (float on = 0f; on <= 14f; on += 1f)
+                            clear &= t.RoadDist(p + d * on).D < t.W * 0.5 - KartHelp.From - 0.5;
+                        if (!clear)
+                            continue;
+                        straights++;
+                        var c = new KartDriveState(KartTune.Default.Top, KartTune.Default);
+                        c.B.Gnd = true;
+                        var at = new KartPose { P = new Vector3(p.X, 0f, p.Y), V = new Vector3(d.X, 0f, d.Y) * 20f, Q = Quaternion.Identity };
+                        var plain = KartInput.From(KartRace.CtlFrom(new Vector2(0.3f, 0f), 2, 0, KartTune.Default.Helped));
+                        var with = KartHelp.Drive(t, at, c, new Vector2(0.3f, 0f), 2 | KartHelp.Bit, 0, KartTune.Default, Dt);
+                        Assert.AreEqual(plain.Steer, with.Steer, 1e-9, id + " at " + s + ", " + side);
+                        Assert.AreEqual(plain.Thr, with.Thr, 1e-9);
+                    }
+                Assert.Greater(straights, 60, id);
+                foreach (var sc in t.Shortcuts)
+                {
+                    // along it, by hand: how far the wheel is taken from you
+                    var pts = new List<Vector2> { t.Wp[sc.From % t.Wp.Count] };
+                    pts.AddRange(sc.Pts);
+                    pts.Add(t.Wp[sc.To % t.Wp.Count]);
+                    double worst = 0.0, held = 0.0;
+                    int n = 0;
+                    for (int i = 0; i + 1 < pts.Count; i++)
+                    {
+                        var d = (pts[i + 1] - pts[i]).Normalized();
+                        double len = pts[i].DistanceTo(pts[i + 1]);
+                        for (double s = 0.0; s < len - 12.0; s += 1.0)
+                        {
+                            var p = pts[i] + d * (float)s;
+                            var c = new KartDriveState(KartTune.Default.Top, KartTune.Default);
+                            c.B.Gnd = true;
+                            var at = new KartPose { P = new Vector3(p.X, 0f, p.Y), V = new Vector3(d.X, 0f, d.Y) * 18f, Q = Quaternion.Identity };
+                            for (int k = 0; k < 12; k++)
+                                KartHelp.Drive(t, at, c, Vector2.Zero, 2 | KartHelp.Bit, 0, KartTune.Default, Dt);
+                            worst = Math.Max(worst, c.Hand);
+                            held += c.Hand;
+                            n++;
+                        }
+                    }
+                    TestContext.WriteLine(id + " " + sc.Name + ": the hand at most " + worst.ToString("0.00") + ", " + (held / Math.Max(1, n)).ToString("0.00") + " on average");
+                    Assert.Less(worst, 0.35, id + " " + sc.Name);
+                }
+            }
+        }
+
         /// <summary>Forty drifts each, thumb and keys, along a tight bend, a gentle one and a sweeper: never over to the other side by itself, and it stays
         /// roughly where it's meant to go.</summary>
         [Test]

@@ -10,6 +10,8 @@ namespace SmuckoDome.Core.Kart
         public readonly string Id, Name;
         public readonly string[] Tracks;
         public KartCupDef(string id, string name, params string[] tracks) { Id = id; Name = name; Tracks = tracks; }
+        /// <summary>The tracks it's raced on now: all of them but the hidden (<see cref="KartRace.Hidden"/>).</summary>
+        public string[] Open => Array.FindAll(Tracks, t => !KartRace.IsHidden(t));
     }
 
     /// <summary>kart_race.gd:81-82 the cup in progress (the server's, between the races: each race is its own load of
@@ -63,6 +65,18 @@ namespace SmuckoDome.Core.Kart
         public const double StandingsT = 10.0;
         public static readonly string[] TrackIds = { "court", "beach", "jungle", "factory", "park", "harbour", "snow", "neon", "alley", "haunted", "volcano", "space" };
 
+        /// <summary>Tracks that aren't ready: nobody is offered them, no cup goes there and no random pick lands on them (an explicit --track=
+        /// still does). THE list (2026-12-22): empty it to have them all back.</summary>
+        public static readonly string[] NotReady = { "neon", "space", "beach" };
+        /// <summary>What's hidden now. The game hides <see cref="NotReady"/> as it starts (AppEntry); the tests see every track.</summary>
+        public static string[] Hidden = Array.Empty<string>();
+        public static bool IsHidden(string track) => Array.IndexOf(Hidden, track) >= 0;
+
+        /// <summary>How many races a cup has now (by its id or its name).</summary>
+        public static int CupRaces(string cup) => Array.Find(Cups, c => c.Id == cup || c.Name == cup)?.Open.Length ?? 4;
+        /// <summary>Is this the cup's last race?</summary>
+        public static bool LastOf(KartCupState cup) => cup.Race >= CupRaces(cup.Id) - 1;
+
         /// <summary>The cup in progress (null = a single race).</summary>
         public KartCupState? Cup;
         /// <summary>The last standings shown (_c_standings: last_standings).</summary>
@@ -77,7 +91,7 @@ namespace SmuckoDome.Core.Kart
         }
 
         /// <summary>:211-214 cup_label: "THUNDER CUP 2/4" ("" = a single race).</summary>
-        public string CupLabel() => Cup == null ? "" : GdFormat.F("%s %d/4", CupOf(Cup.Id)!.Name, (long)(Cup.Race + 1));
+        public string CupLabel() => Cup == null ? "" : GdFormat.F("%s %d/%d", CupOf(Cup.Id)!.Name, (long)(Cup.Race + 1), (long)CupRaces(Cup.Id));
 
         /// <summary>:868-905 _cup_race_over: points by finishing place, the standings for everyone; the last race
         /// ends the match (its results have the podium).</summary>
@@ -88,7 +102,7 @@ namespace SmuckoDome.Core.Kart
                 return;
             cup.Scored.Add(cup.Race);
             Rank();
-            if (cup.Race < 3 && !Practicing)
+            if (!LastOf(cup) && !Practicing)
                 H.RecordStats();
             var order = new List<KartRacer>(Racers);
             GdSort.Custom(order, (x, y) => x.Rank < y.Rank);
@@ -110,8 +124,8 @@ namespace SmuckoDome.Core.Kart
             foreach (var kv in PlayTime)
                 cup.Play[kv.Key.ToString()] = cup.Play.Get(kv.Key.ToString(), 0.0) + kv.Value;
             LabM["cup_races"] = (long)(cup.Race + 1);
-            H.LogLine(GdFormat.F("Cup %s race %d/4 (%s): %s", cup.Id, (long)(cup.Race + 1), TrackId, GdFormat.Str(gained)));
-            if (cup.Race >= 3)
+            H.LogLine(GdFormat.F("Cup %s race %d/%d (%s): %s", cup.Id, (long)(cup.Race + 1), (long)CupRaces(cup.Id), TrackId, GdFormat.Str(gained)));
+            if (LastOf(cup))
                 return;   // (state stays "done": the match ends here)
             State = "standings";
             StandT = H.Lab == "" ? StandingsT : 3.0;
@@ -131,11 +145,11 @@ namespace SmuckoDome.Core.Kart
                 });
             GdSort.Custom(rows, (a, b) => a.Pts != b.Pts ? a.Pts > b.Pts : LastPlace(a) < LastPlace(b));
             var c = CupOf(cup.Id)!;
-            string nxt = cup.Race < 3 ? c.Tracks[cup.Race + 1] : "";
+            string nxt = !LastOf(cup) ? c.Open[cup.Race + 1] : "";
             return new KartStandings
             {
                 Cup = c.Name, Race = cup.Race + 1, Track = T != null ? T.Title : "", Next = nxt, NextTitle = TitleOf(nxt), Rows = rows,
-                Final = cup.Race >= 3,
+                Final = LastOf(cup),
             };
         }
 

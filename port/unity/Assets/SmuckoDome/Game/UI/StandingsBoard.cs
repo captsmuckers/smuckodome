@@ -33,7 +33,7 @@ namespace SmuckoDome.Game.UI
 
         public static StandingsBoard From(KartStandings s, int me)
         {
-            var b = new StandingsBoard { Head = s.Cup + "  ·  RACE " + s.Race + "/4", Track = s.Track, Next = s.Next, NextTitle = s.NextTitle };
+            var b = new StandingsBoard { Head = s.Cup + "  ·  RACE " + s.Race + "/" + KartRace.CupRaces(s.Cup), Track = s.Track, Next = s.Next, NextTitle = s.NextTitle };
             for (int i = 0; i < s.Rows.Count; i++)
             {
                 var r = s.Rows[i];

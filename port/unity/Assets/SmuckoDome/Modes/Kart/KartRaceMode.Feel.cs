@@ -93,10 +93,24 @@ namespace SmuckoDome.Modes.Kart
             int i = SmuckoDome.Game.Input.InputDevices.TuneKey() - 5;
             if (i < 0)
                 return;
+            if (i == 4)
+            {
+                PhoneKey();
+                return;
+            }
             if (Game.IsServer)
                 PickTune(KartTune.Of(i));
             else
                 Game.Net.ToServer(new KartTuneMsg { Set = (byte)i }, Delivery.Reliable);
+        }
+
+        /// <summary>F9 (--kart-tune, who hosts): the Bat Phone in my hand, to try her out.</summary>
+        public bool PhoneKey()
+        {
+            bool ok = TuneKeys && Game.IsServer && Race != null && ByPid.TryGetValue(Game.Net.MyId, out var r) && Race.PhoneNow(r.R, Game.Rng.Randi());
+            if (ok)
+                AudioSystem.Ui("tick", 0.7);
+            return ok;
         }
 
         /// <summary>The set's name, a second long, in the race's lettering.</summary>
@@ -127,7 +141,7 @@ namespace SmuckoDome.Modes.Kart
             {
                 if (!(kv.Value is VehicleBody e) || !e.Valid || e.VehicleKind != "kart" || _live.ContainsKey(e.Eid))
                     continue;
-                _live[e.Eid] = (KartLook.On(e, this), new KartFx(transform, e));
+                _live[e.Eid] = (KartLook.On(e, this), new KartFx(transform, e) { Dust = KartFx.DustOf(T?.Id ?? "") });
             }
             _dead.Clear();
             foreach (var kv in _live)

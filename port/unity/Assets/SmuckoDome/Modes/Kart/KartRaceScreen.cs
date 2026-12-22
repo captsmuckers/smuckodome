@@ -1,12 +1,9 @@
 using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Kart;
-using SmuckoDome.Game.World;
 using SmuckoDome.Modes.Kart.Items;
 using UnityEngine;
-using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
-using Object = UnityEngine.Object;
 using Vec2 = System.Numerics.Vector2;
 
 namespace SmuckoDome.Modes.Kart
@@ -27,71 +24,6 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>Every kart: where (room space), which way it goes, its color, mine?</summary>
         public readonly List<(Vec2 At, Vec2 Way, Color Color, bool Me)> Karts = new List<(Vec2, Vec2, Color, bool)>();
         public KartTrack? Track;
-    }
-
-    /// <summary>The weapons as they look on the kart, one small picture each, taken once.</summary>
-    static class KartIcons
-    {
-        static readonly Dictionary<string, RenderTexture> _all = new Dictionary<string, RenderTexture>();
-        const int Px = 256;
-
-        public static Texture? Of(string id)
-        {
-            if (id == "" || !Build.Draws || !KartWeaponArt.Rows.TryGetValue(id, out var row))
-                return null;
-            if (_all.TryGetValue(id, out var have) && have != null && have.IsCreated())
-                return have;
-            var rt = new RenderTexture(Px, Px, 24, RenderTextureFormat.ARGB32) { name = "icon " + id, antiAliasing = 4 };
-            rt.Create();
-            // (far under the world, out of every other camera's reach)
-            var root = new GameObject("icon " + id).transform;
-            root.position = new Vector3(0f, -4000f, 0f);
-            if (row.Copies == null)
-                KartWeaponArt.Make(root, id, 1f);
-            else
-                foreach (var at in row.Copies)
-                    KartWeaponArt.Make(root, id, 0.62f).transform.localPosition = at * 0.62f;
-            var b = new Bounds();
-            bool first = true;
-            foreach (var r in root.GetComponentsInChildren<Renderer>())
-            {
-                if (first) b = r.bounds; else b.Encapsulate(r.bounds);
-                first = false;
-            }
-            var turn = row.Gun ? Quaternion.Euler(16f, -68f, 0f) : Quaternion.Euler(20f, -32f, 0f);
-            var cam = new GameObject("icon camera").AddComponent<Camera>();
-            cam.transform.SetParent(root, false);
-            cam.transform.SetPositionAndRotation(b.center - turn * Vector3.forward * 8f, turn);
-            cam.orthographic = true;
-            float half = 0f;
-            for (int i = 0; i < 8; i++)
-            {
-                var v = Quaternion.Inverse(turn) * Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, ((i & 4) >> 1) - 1));
-                half = Mathf.Max(half, Mathf.Abs(v.x), Mathf.Abs(v.y));
-            }
-            cam.orthographicSize = half * 1.04f;
-            cam.nearClipPlane = 0.1f;
-            cam.farClipPlane = 16f;
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Color.clear;
-            cam.allowHDR = false;
-            cam.enabled = false;
-            var extra = cam.GetUniversalAdditionalCameraData();
-            extra.renderPostProcessing = false;
-            extra.renderShadows = false;
-            // (its own light: a night track's icons are as bright as a day's)
-            var lamp = new GameObject("icon lamp").AddComponent<Light>();
-            lamp.transform.SetParent(root, false);
-            lamp.transform.position = cam.transform.position + turn * new Vector3(-3f, 4f, 2f);
-            lamp.type = LightType.Point;
-            lamp.range = 30f;
-            lamp.intensity = 60f;
-            cam.targetTexture = rt;
-            cam.Render();
-            cam.targetTexture = null;
-            Object.Destroy(root.gameObject);
-            return _all[id] = rt;
-        }
     }
 
     static class KartInk
@@ -159,7 +91,7 @@ namespace SmuckoDome.Modes.Kart
                 if (m.Item[i] != _was[i])
                 {
                     var img = i == 0 ? _a : _b;
-                    img.image = KartIcons.Of(m.Item[i]);
+                    img.image = KartWeaponIcons.Of(m.Item[i]);
                     UiShow(img, img.image != null);
                     _was[i] = m.Item[i];
                 }

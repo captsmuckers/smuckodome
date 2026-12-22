@@ -249,6 +249,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary>It rides on another body, at this spot of it (its own space): drawn there, whatever its own pose says.</summary>
         public EntityBase? DrawnOn;
         public Vector3 DrawnSeat;
+        /// <summary>Drawn at its last tick's pose just now, whatever <see cref="Between"/> says.</summary>
+        public virtual bool DrawnStill => false;
 
         /// <summary>GameSession, after each physics step.</summary>
         internal void Ticked()
@@ -272,7 +274,7 @@ namespace SmuckoDome.Game.Entities
                     var on = DrawnOn.DrawnPose;
                     return new Pose(on.position + on.rotation * DrawnSeat, on.rotation);
                 }
-                if (!_between || !_ticked || !(Game is GameSession gs))
+                if (!_between || !_ticked || DrawnStill || !(Game is GameSession gs))
                     return new Pose(transform.position, transform.rotation);
                 float k = gs.TickFrac;
                 return new Pose(Vector3.LerpUnclamped(_p0, _p1, k), Quaternion.Slerp(_q0, _q1, k));
