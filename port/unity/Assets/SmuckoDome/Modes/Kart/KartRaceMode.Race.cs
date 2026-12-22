@@ -42,6 +42,7 @@ namespace SmuckoDome.Modes.Kart
             public string Surface = "road";
             public int Sc = -1;
             public double StuckT, StuckProg, MaxV, DriftFx;
+            public Vec2 StuckAt;
             /// <summary>kart_race.gd r.skill (_cpu_pace): a CPU's top-speed share.</summary>
             public double Skill;
             /// <summary>kart_race.gd kin_q / kin_seq / kin_rx / kin_done: a predicting client's numbered inputs.</summary>
@@ -203,7 +204,7 @@ namespace SmuckoDome.Modes.Kart
             var fx = R.EffectTick(r.R, dt);
             spd *= fx.Speed;
             b.BaseTop = spd;   // (boosts go over this, grass doesn't slow a boost)
-            c.AccelK = 1.0;
+            c.AccelK = r.R.KickT > 0.0 ? KartRace.KickAccel : 1.0;
             if (r.R.JetT <= 0.0)
             {
                 if (r.Surface == "grass")
@@ -245,9 +246,11 @@ namespace SmuckoDome.Modes.Kart
             else
                 HumanDrive(r, dt);
             // Stuck (wedged on a hedge, upside down in a flowerbed...): back to the road
-            if (r.R.Prog > r.StuckProg + 2.0)
+            // (on a long shortcut the lap distance hardly moves: driving along it counts too, or it's put back as it comes out)
+            if (r.R.Prog > r.StuckProg + 2.0 || (r.Surface == "shortcut" && pos.DistanceTo(r.StuckAt) > 8.0f))
             {
-                r.StuckProg = r.R.Prog;
+                r.StuckProg = Math.Max(r.StuckProg, r.R.Prog);
+                r.StuckAt = pos;
                 r.StuckT = 0.0;
             }
             else

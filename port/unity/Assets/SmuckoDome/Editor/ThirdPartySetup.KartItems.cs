@@ -19,6 +19,9 @@ namespace SmuckoDome.Editor
         static readonly (string pkg, string take, string from, string dest)[] KartItemPackages =
         {
             ("Low Poly Weapons VOL1.unitypackage", @"^Assets/Low Poly Weapons VOL\.1/(Models/(Bennelli_M4|Uzi|RPG7)\.fbx|Textures_Guns\.png)$", "Assets/Low Poly Weapons VOL.1/", "LowPolyWeaponsVol1"),
+            // (wave 2)
+            ("Low Poly Weapons VOL1.unitypackage", @"^Assets/Low Poly Weapons VOL\.1/Models/Smoke\.fbx$", "Assets/Low Poly Weapons VOL.1/", "LowPolyWeaponsVol1b"),
+            ("Weapons FREE - Low Poly 3D Models Pack.unitypackage", @"^Assets/ithappy/Weapons_FREE/(Meshes/pistol_001\.fbx|Textures/Texture\.png)$", "Assets/ithappy/Weapons_FREE/", "WeaponsFree"),
             ("Low Poly Weapon Series V 1.unitypackage", @"^Assets/Low Poly Weapon Series V 1/(Models/Previous/Grenades/Land Mine_A\.fbx|Texture/Low Poly Weapon\.png)$", "Assets/Low Poly Weapon Series V 1/", "WeaponSeriesV"),
             ("Low Poly Character Series 1 SWAT.unitypackage", @"^Assets/Low Poly Character Series 1_SWAT/(Models/Character_Kits/Ballistic Shield_A\.fbx|Texture/Low Poly Character\.png)$", "Assets/Low Poly Character Series 1_SWAT/", "SwatSeries1"),
             ("Karting Microgame 3D Sample Project.unitypackage", @"^Assets/ModAssets/Models/SpaceProps/Rocket\.fbx$", "Assets/ModAssets/Models/SpaceProps/", "KartingRocket"),
@@ -32,6 +35,9 @@ namespace SmuckoDome.Editor
             new Prop { Name = "kart/item/rpg", Src = new[] { "LowPolyWeaponsVol1/Models/RPG7.fbx" }, Yaw = 180f, Prep = g => Repaint(g, "guns_vol1", "LowPolyWeaponsVol1/Textures_Guns.png") },
             new Prop { Name = "kart/item/mines", Src = new[] { "WeaponSeriesV/Models/Previous/Grenades/Land Mine_A.fbx" }, Prep = g => Repaint(g, "series_v", "WeaponSeriesV/Texture/Low Poly Weapon.png") },
             new Prop { Name = "kart/item/shield", Src = new[] { "SwatSeries1/Models/Character_Kits/Ballistic Shield_A.fbx" }, Prep = g => Repaint(g, "swat", "SwatSeries1/Texture/Low Poly Character.png") },
+            new Prop { Name = "kart/item/revolver", Src = new[] { "WeaponsFree/Meshes/pistol_001.fbx" }, Prep = g => Repaint(g, "weapons_free", "WeaponsFree/Textures/Texture.png") },
+            new Prop { Name = "kart/item/smoke", Src = new[] { "LowPolyWeaponsVol1b/Models/Smoke.fbx" }, Prep = g => Repaint(g, "guns_vol1", "LowPolyWeaponsVol1/Textures_Guns.png") },
+            new Prop { Name = "kart/item/gunship", Src = new[] { "MilitaryFree/Prefabs/Vehicles/Helicopter_001.prefab" }, Prep = g => Repaint(g, "gunship", null) },
             new Prop { Name = "kart/item/strapon", Src = new[] { "KartingRocket/Rocket.fbx" } },
         };
 

@@ -231,6 +231,83 @@ namespace SmuckoDome.Tests.PlayMode
             finally { Done(); }
         }
 
+        /// <summary>What hunts you or falls on you (wave 2), in the real physics: each gets a kart that carries on as it was and misses
+        /// one that does the right thing about it.</summary>
+        [UnityTest]
+        public IEnumerator WhatHuntsYouHitsAndCanBeDodged()
+        {
+            try
+            {
+                using var srv = Host("kart_items");
+                var m = Stage(srv);
+                var R = m.Race!;
+                R.RaceT = 60.0;
+                Racer(m, out var me, out var o);
+                var log = new List<string>();
+                // item, behind?, the victim's z and speed (the user stands at -10, or drives behind it), how long; what a clever victim does
+                var up = new Vec2(0, -1);
+                var scenes = new (string Item, double Z, double V, double Secs, Action<KartThing?> Dodge)[]
+                {
+                    ("clingy", -40, 0, 8.5, t => { if (t != null && t.Age > 1.0 && t.Age < 1.05) R.Put("smoke", o.R, new Vec3(0, 0, -32)); }),
+                    ("safe", 20, 12, 3.0, _ => { if (o.R.LabMv == up) o.R.LabMv = Vec2.Zero; }),
+                    ("sticky", -24, 0, 7.0, t => { if (t != null && t.Age > 4.0 && t.Target == o.R.Pid) { KartRace.Disarm(o.R); R.Give(o.R, "speaker"); R.UseFront(o.R, false); } }),
+                    ("revolver", -24, 0, 1.0, _ => { }), ("flamer", -5, 0, 2.5, _ => { }),
+                    ("gunship", 60, 12, 9.0, t => { if (o.R.LabMv == up && R.Things.Exists(x => x.Kind == "strike")) o.R.LabMv = Vec2.Zero; }),
+                };
+                foreach (var c in scenes)
+                    foreach (bool hit in new[] { true, false })
+                    {
+                        Clean(m);
+                        R.Rank();
+                        yield return null;
+                        // (places by hand: the victim leads, the user is next)
+                        o.R.Laps = 1;
+                        me.R.Laps = 1;
+                        Put(o, !hit && (c.Item == "revolver" || c.Item == "flamer") ? 4.4 : 0, c.Z, c.V);
+                        Put(me, 0, c.V > 0.0 ? c.Z + 30 : -10);
+                        if (c.V > 0.0)
+                            o.R.LabMv = up;
+                        for (int i = 0; i < 6; i++)
+                            srv.Session.Tick();
+                        for (int i = 0; i < m.Racers.Count; i++)
+                            m.Racers[i].R.Rank = m.Racers[i] == o ? 0 : m.Racers[i] == me ? 1 : 2;
+                        long stolen = L(R.LabM, "stolen");
+                        if (c.Item == "revolver")
+                            R.Give(o.R, "mines", 2);
+                        o.R.Prog = me.R.Prog + 30.0;
+                        Assert.IsTrue(R.Give(me.R, c.Item));
+                        var th = R.Things.Count;
+                        Assert.IsTrue(R.UseFront(me.R, false), c.Item + " goes off");
+                        var thing = R.Things.LastOrDefault();
+                        if (thing != null && (c.Item == "clingy" || c.Item == "gunship"))
+                            thing.Target = o.R.Pid;
+                        var w = new Watch(m);
+                        double soonest = 99.0;
+                        for (int i = 0; i < 60 * c.Secs; i++)
+                        {
+                            if (!hit)
+                                c.Dodge(thing);
+                            srv.Session.Tick();
+                            w.Tick();
+                            if (o.R.Spun > 0)
+                                soonest = Math.Min(soonest, i / 60.0);
+                        }
+                        bool got = c.Item == "revolver" ? L(R.LabM, "stolen") > stolen : o.R.Spun > 0;
+                        log.Add(c.Item + (hit ? " hit " : " miss ") + (got ? soonest < 99.0 ? "at " + soonest.ToString("0.0") + " s" : "yes" : "no"));
+                        Assert.AreEqual(hit, got, string.Join(", ", log));
+                        if (c.Item != "revolver" && c.Item != "flamer")
+                            Assert.GreaterOrEqual(soonest, 1.15, c.Item + ": time to see it coming");
+                        Assert.AreEqual(0, me.R.Spun, c.Item + " leaves its user alone");
+                        w.Check();
+                        R.Things.ToArray().ToList().ForEach(x => R.Remove(x, "fade"));
+                        for (int i = 0; i < 60 * 27 && c.Item == "gunship"; i++)
+                            R.ItemsTick(1.0 / 60.0, srv.Session.Rng);   // (until another may come)
+                    }
+                Debug.Log("PCLAB kart_hunters: " + string.Join(", ", log));
+            }
+            finally { Done(); }
+        }
+
         static void Racer(KartRaceMode m, out KartRaceMode.Racer me, out KartRaceMode.Racer other)
         {
             me = m.ByPid[1];
@@ -354,6 +431,8 @@ namespace SmuckoDome.Tests.PlayMode
                     Assert.Greater(L(lm, "used_" + d.Id), 0L, d.Id + " was used");
                 Assert.Greater(L(lm, "dropped"), 0L);
                 Assert.Greater(L(lm, "loose_taken"), 0L, "someone picks up what's dropped");
+                foreach (var k in new[] { "hit_clingy", "strikes", "hit_safe", "hit_sticky", "passed", "stolen", "hit_flamer", "doubles" })
+                    Assert.Greater(L(lm, k), 0L, k);
                 Assert.LessOrEqual(L(lm, "unstuck"), stuck + 10L);
             });
         }
@@ -512,7 +591,27 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.IsNotNull(c.KartOf(pid), "on the kart it belongs to");
                 Assert.AreEqual("oil", c.SeenThings.Values.Single().Kind);
                 Assert.AreEqual(R.Hooks.Count, c.SeenHooks.Count);
+                Assert.IsFalse(c.LastLapHooks);
                 CollectionAssert.AreEqual(R.Hooks.Select(h => (h.Class, h.Up)), c.SeenHooks.Select(h => (h.Class, h.Up)), "every hook");
+                // what hunts and what's stuck on someone: the same thing, on the same kart, in the same place, as it goes
+                R.RaceT = Math.Max(R.RaceT, 60.0);
+                R.Put("sticky", a.R, a.Kart.Position, t => { t.Target = pid; t.Life = 60.0; });
+                R.Put("gunship", a.R, a.Kart.Position + new Vec3(0, 12, 30), t => { t.Target = cl.Net.MyId; t.Uses = 3; t.Since = 1.0; });
+                yield return NetHandshakeTests.Until(() => c.SeenThings.Values.Any(t => t.Kind == "sticky" && t.Target == pid), 5, "the bomb on the first one's roof");
+                yield return NetHandshakeTests.Until(() => c.SeenThings.Values.Any(t => t.Kind == "strike"), 12, "a circle on the road");
+                var ship = R.Things.First(t => t.Kind == "gunship");
+                yield return NetHandshakeTests.Until(() => c.Got.TryGetValue("move", out int n) && n > 10 && c.SeenThings.TryGetValue(ship.Id, out var x) && Vec3.Distance(x.Pos, ship.Pos) < 6f, 5, "the gunship where it is");
+                foreach (var t in R.Things.ToArray())
+                    if (t.Kind != "oil")
+                        R.Remove(t, "fade");
+                yield return NetHandshakeTests.Until(() => c.SeenThings.Count == 1, 5, "and gone again");
+                R.DoubleHooks = true;
+                R.HooksRev++;
+                yield return NetHandshakeTests.Until(() => c.LastLapHooks, 5, "two on every hook");
+                R.DoubleHooks = false;
+                R.HooksRev++;
+                foreach (var r in m.Racers)
+                    r.R.HazT = r.R.SpinT = 0.0;
                 // the late one gets a rocket and fires it itself, over the lag
                 var mine = m.ByPid[cl.Net.MyId];
                 R.Give(mine.R, "rpg");

@@ -93,7 +93,7 @@ namespace SmuckoDome.Modes.Kart.Items
             public Renderer Lamp = null!, Cone = null!, Pool = null!;
             public GameObject? Weapon;
             public KartClass Shown;
-            public bool Was;
+            public bool Was, Two;
             public float Whip, Drop = 1f, Phase, Lit;
             public Vector3 Axis;
         }
@@ -111,6 +111,8 @@ namespace SmuckoDome.Modes.Kart.Items
         public Vector3 At(int i) => _hooks[i].Hold.position;
         public int Count => _hooks.Count;
         public Transform? Root => _root;
+        /// <summary>The last lap: two on every hook, and the lamps burn red-hot.</summary>
+        public bool Double;
 
         public void Build(List<KartHook> hooks)
         {
@@ -280,6 +282,18 @@ namespace SmuckoDome.Modes.Kart.Items
                 UnityEngine.Object.Destroy(v.Weapon);
             v.Shown = v.H.Class;
             v.Weapon = KartWeaponArt.Hanging(v.Hold, v.H.Class, 1.5f);
+            v.Two = Double;
+            if (Double)   // the last lap: a second one, back to back with it
+            {
+                var both = new GameObject("two");
+                both.transform.SetParent(v.Hold, false);
+                v.Weapon.transform.SetParent(both.transform, false);
+                v.Weapon.transform.localPosition += new Vector3(-0.42f, 0f, 0f);
+                var b = KartWeaponArt.Hanging(both.transform, v.H.Class, 1.5f).transform;
+                b.localRotation = Quaternion.Euler(0f, 180f, 0f) * b.localRotation;
+                b.localPosition += new Vector3(0.42f, 0f, 0.1f);
+                v.Weapon = both;
+            }
         }
 
         /// <summary>A kart tore it off: the chain whips up, the weapon flies to the kart.</summary>
@@ -305,7 +319,7 @@ namespace SmuckoDome.Modes.Kart.Items
             foreach (var v in _hooks)
             {
                 bool up = v.H.Up;
-                if (up && (!v.Was || v.Weapon == null || v.Shown != v.H.Class))
+                if (up && (!v.Was || v.Weapon == null || v.Shown != v.H.Class || v.Two != Double))
                 {
                     Hang(v);
                     v.Drop = v.Was ? 1f : 0f;
@@ -328,6 +342,12 @@ namespace SmuckoDome.Modes.Kart.Items
                 v.Lit = Mathf.MoveTowards(v.Lit, up ? 1f : 0f, dt * 6f);
                 var c = KartWeaponArt.Of(v.H.Class);
                 float k = v.Lit * (0.92f + 0.08f * Mathf.Sin(_t * 9f + v.Phase));
+                if (Double)   // (its own color and white heat, in turn)
+                {
+                    float hot = 0.5f + 0.5f * Mathf.Sin(_t * 11f + v.H.Row);
+                    c = Color.Lerp(c * 1.3f, new Color(2.6f, 0.5f, 0.12f), hot);
+                }
+                v.Lamp.transform.localScale = Vector3.one * (Double ? 0.78f : 0.62f);
                 KartKit.Tint(v.Lamp, Color.Lerp(new Color(0.12f, 0.12f, 0.13f), c * 1.25f, k));
                 KartKit.Tint(v.Cone, c * (0.3f * k));
                 KartKit.Tint(v.Pool, c * (0.85f * k));

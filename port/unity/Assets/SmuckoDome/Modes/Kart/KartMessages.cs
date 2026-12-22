@@ -11,7 +11,8 @@ namespace SmuckoDome.Modes.Kart
     /// kart_race.gd's rpcs, block <see cref="SmuckoDome.Net.MessageIds.Kart"/> (340): 341 _c_track, 342 _c_snd, 343 _c_snd2,
     /// 344 _c_sparks, 345 _c_me, 346 _c_standings, 347 _s_kin (client -&gt; server, unreliable ordered), 348 _c_ack
     /// (unreliable ordered), 349 _s_lab_net (net_lab.gd: the client's report), 350 the hazard clock (port),
-    /// 351-356 the items (port): the hooks, a snatch, a kart's weapons, a thing made / gone, an item used.
+    /// 351-358 the items (port): the hooks, a snatch, a kart's weapons, a thing made / gone, an item used, where a steered thing is,
+    /// a theft.
     /// </summary>
     public sealed class KartTrackMsg : INetMessage
     {
@@ -80,7 +81,7 @@ namespace SmuckoDome.Modes.Kart
         public void Read(NetReader r) { T = r.Float(); Run = r.Bool(); Green = r.Float(); Home = r.Byte(); }
     }
 
-    /// <summary>(port) every hook, on any change: the kind on it (bits 0-1), 8 = it's there. Empty: items are off.</summary>
+    /// <summary>(port) every hook, on any change: the kind on it (bits 0-1), 8 = it's there, 16 = the last lap: two on each. Empty: items are off.</summary>
     public sealed class KartHooksMsg : INetMessage
     {
         public readonly List<byte> H = new List<byte>();
@@ -132,14 +133,14 @@ namespace SmuckoDome.Modes.Kart
         public void Write(NetWriter w)
         {
             w.VarInt(T.Id); w.VarInt(T.Owner); w.String(T.Kind); w.Vec3(T.Pos); w.Vec3(T.Vel); w.Vec3(T.From); w.Vec3(T.To); w.Float((float)T.Age); w.Float((float)T.Life);
-            w.Float((float)T.R); w.String(T.Item); w.Byte((byte)T.Ammo); w.Byte((byte)T.Class);
+            w.Float((float)T.R); w.String(T.Item); w.Byte((byte)T.Ammo); w.Byte((byte)T.Class); w.VarInt(T.Target); w.Bool(T.Lost);
         }
         public void Read(NetReader r)
         {
             T = new KartThing
             {
                 Id = (int)r.VarInt(), Owner = (int)r.VarInt(), Kind = r.String(), Pos = r.Vec3(), Vel = r.Vec3(), From = r.Vec3(), To = r.Vec3(), Age = r.Float(), Life = r.Float(),
-                R = r.Float(), Item = r.String(), Ammo = r.Byte(), Class = (KartClass)r.Byte(),
+                R = r.Float(), Item = r.String(), Ammo = r.Byte(), Class = (KartClass)r.Byte(), Target = (int)r.VarInt(), Lost = r.Bool(),
             };
         }
     }
@@ -151,6 +152,23 @@ namespace SmuckoDome.Modes.Kart
         public string How = "";
         public void Write(NetWriter w) { w.VarInt(Id); w.String(How); }
         public void Read(NetReader r) { Id = (int)r.VarInt(); How = r.String(); }
+    }
+
+    /// <summary>(port) where a thing that steers itself is now (the missile, the gunship), ten times a second.</summary>
+    public sealed class KartThingMoveMsg : INetMessage
+    {
+        public int Id;
+        public Vec3 Pos, Vel;
+        public void Write(NetWriter w) { w.VarInt(Id); w.Vec3(Pos); w.Vec3(Vel); }
+        public void Read(NetReader r) { Id = (int)r.VarInt(); Pos = r.Vec3(); Vel = r.Vec3(); }
+    }
+
+    /// <summary>(port) a weapon was stolen (looks only).</summary>
+    public sealed class KartStoleMsg : INetMessage
+    {
+        public int Thief, Victim, Item;
+        public void Write(NetWriter w) { w.VarInt(Thief); w.VarInt(Victim); w.VarInt(Item); }
+        public void Read(NetReader r) { Thief = (int)r.VarInt(); Victim = (int)r.VarInt(); Item = (int)r.VarInt(); }
     }
 
     /// <summary>(port) an item was used: its sound and flash (looks only).</summary>

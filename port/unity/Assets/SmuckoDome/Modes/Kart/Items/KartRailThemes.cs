@@ -274,7 +274,7 @@ namespace SmuckoDome.Modes.Kart.Items
         /// <summary>A bird cage of iron bars round the weapon, open at the front and back (where the karts go through).</summary>
         static void Cage(KartKit k)
         {
-            const float R = 0.86f, Top = 0.95f, Low = -0.95f;
+            const float R = 0.7f, Top = 0.95f, Low = -0.95f;
             foreach (float y in new[] { Low, 0.1f, Top - 0.15f })
                 for (int i = 0; i < 16; i++)
                 {

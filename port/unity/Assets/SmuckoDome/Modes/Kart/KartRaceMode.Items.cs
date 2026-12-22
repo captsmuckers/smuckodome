@@ -46,8 +46,12 @@ namespace SmuckoDome.Modes.Kart
         public readonly Dictionary<int, KartThing> SeenThings = new Dictionary<int, KartThing>();
         /// <summary>Drawn at all (a peer with a screen).</summary>
         public KartItemsView? ItemsView;
+        /// <summary>(every peer) two on every hook now.</summary>
+        public bool LastLapHooks;
         int _hooksSent = -1;
-        double _usedLocal = -9.0;
+        double _usedLocal = -9.0, _moveT;
+        /// <summary>This screen's own driver.</summary>
+        public int MyPid => Game.Net.MyId;
 
         /// <summary>Every peer, with the track: the hooks its box seed hangs (none with ITEMS off: the server says).</summary>
         void ItemsBuild()
@@ -57,6 +61,8 @@ namespace SmuckoDome.Modes.Kart
             R.Slipped = r => { if (ByPid.TryGetValue(r.Pid, out var x)) x.D.Wob = Game.Rng.Randf() < 0.5 ? 4.0 : -4.0; };   // a fishtail (kart_drive.gd)
             R.Snatched = (r, h) => SendAll(new KartSnatchMsg { Pid = r.Pid, Hook = R.Hooks.IndexOf(h) }, Delivery.Unreliable, OnSnatch);
             R.ThingNew = t => SendAll(KartThingMsg.Of(t), Delivery.Reliable, OnThing);
+            R.ThingTurned = t => SendAll(KartThingMsg.Of(t), Delivery.Reliable, OnThing);
+            R.Stole = (a, b, id) => SendAll(new KartStoleMsg { Thief = a.Pid, Victim = b.Pid, Item = KartRace.ItemIndex(id) }, Delivery.Unreliable, OnStole);
             R.ThingGone = (t, how) => SendAll(new KartThingGoneMsg { Id = t.Id, How = how }, Delivery.Reliable, OnThingGone);
             if (Build.Draws && !Game.Roster.Dedicated)
                 ItemsView = new KartItemsView(this);
@@ -81,6 +87,14 @@ namespace SmuckoDome.Modes.Kart
         {
             if (Race!.State == "race")
                 Race.ItemsTick(dt, Game.Rng);
+            _moveT -= dt;
+            if (_moveT <= 0.0 && Race.Things.Count > 0)
+            {
+                _moveT = 0.1;
+                foreach (var t in Race.Things)
+                    if (KartRace.ThingTable[t.Kind].Steers)
+                        Game.Net.ToSome(pid => pid != 1, new KartThingMoveMsg { Id = t.Id, Pos = t.Pos, Vel = t.Vel }, Delivery.Unreliable);
+            }
             if (_hooksSent != Race.HooksRev)
             {
                 _hooksSent = Race.HooksRev;
@@ -102,7 +116,7 @@ namespace SmuckoDome.Modes.Kart
         {
             var m = new KartHooksMsg();
             foreach (var h in Race!.Hooks)
-                m.H.Add((byte)((int)h.Class | (h.Up ? 8 : 0)));
+                m.H.Add((byte)((int)h.Class | (h.Up ? 8 : 0) | (Race.DoubleHooks ? 16 : 0)));
             return m;
         }
 
@@ -170,6 +184,8 @@ namespace SmuckoDome.Modes.Kart
                 return;
             if (!Arms.TryGetValue(Game.Net.MyId, out var s) || s.Id[0] == "" || s.Has(KartArmsState.Firing))
                 return;
+            if (KartRace.ItemOf(s.Id[0])!.Can != null)
+                return;   // (it may be refused: the server says)
             _usedLocal = Time.realtimeSinceStartupAsDouble;
             ShowUse(Game.Net.MyId, KartRace.ItemIndex(s.Id[0]), WantsBack(raw, b));
         }
@@ -196,6 +212,12 @@ namespace SmuckoDome.Modes.Kart
                     SeenHooks.AddRange(KartRace.MakeHooks(T, BoxSeed));
                 ItemsView?.Hooks.Build(SeenHooks);
             }
+            bool two = m.H.Count > 0 && (m.H[0] & 16) != 0;
+            if (two && !LastLapHooks)
+                AudioSystem.Ui("st_alarm", 0.55);   // the leader is on the last lap: two on every hook
+            LastLapHooks = two;
+            if (ItemsView != null)
+                ItemsView.Hooks.Double = two;
             for (int i = 0; i < m.H.Count && i < SeenHooks.Count; i++)
             {
                 SeenHooks[i].Class = (KartClass)(m.H[i] & 3);
@@ -231,6 +253,23 @@ namespace SmuckoDome.Modes.Kart
             SeenThings[t.Id] = t;
         }
 
+        void OnThingMove(KartThingMoveMsg m)
+        {
+            Bump("move");
+            if (Game.IsServer || !SeenThings.TryGetValue(m.Id, out var t))
+                return;
+            double late = Game.Net is FishNetFacade f ? Math.Min(0.15, f.RoundTrip * 0.5) : 0.0;
+            t.Vel = m.Vel;
+            t.Pos = m.Pos + m.Vel * (float)late;
+        }
+
+        void OnStole(KartStoleMsg m)
+        {
+            Bump("stole");
+            if (m.Item >= 0 && m.Item < KartRace.ItemTable.Count)
+                ItemsView?.Steal(m.Thief, m.Victim, KartRace.ItemTable[m.Item].Id);
+        }
+
         void OnThingGone(KartThingGoneMsg m)
         {
             Bump("gone");
@@ -251,6 +290,8 @@ namespace SmuckoDome.Modes.Kart
                     if (SeenThings.TryGetValue(t.Id, out var s))
                     {
                         s.Pos = t.Pos;
+                        s.Vel = t.Vel;
+                        s.Life = t.Life;
                         s.Age = t.Age;
                     }
             }
@@ -259,6 +300,8 @@ namespace SmuckoDome.Modes.Kart
                 {
                     t.Age += dt;
                     KartRace.MoveThing(T, t, dt);
+                    if (t.Kind == "sticky" && KartOf(t.Target) is { } on)
+                        t.Pos = on.Position;
                 }
             ItemsView?.Frame((float)dt);
         }

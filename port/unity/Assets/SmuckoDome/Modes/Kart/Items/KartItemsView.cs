@@ -139,6 +139,7 @@ namespace SmuckoDome.Modes.Kart.Items
             }
             Hooks.Frame(dt);
             Things.Frame(dt);
+            LootFrame(dt);
             for (int i = _bits.Count - 1; i >= 0; i--)
             {
                 var b = _bits[i];
@@ -196,6 +197,37 @@ namespace SmuckoDome.Modes.Kart.Items
             g.transform.SetParent(Root, true);
             var s = g.transform.localScale;
             _bits.Add(new Bit { T = g.transform, V = v, Spin = new Vector3(R(-600, 600), R(-500, 500), R(-600, 600)), S0 = s, S1 = s * 0.6f, Life = life, Fall = 16f });
+        }
+
+        readonly List<(GameObject G, VehicleBody A, VehicleBody B, float T)> _loot = new List<(GameObject, VehicleBody, VehicleBody, float)>();
+
+        /// <summary>STICK-UP: a weapon flies from one kart to the other, big enough to see whose it was.</summary>
+        public void Steal(int thief, int victim, string item)
+        {
+            if (M.KartOf(thief) is not { } b || M.KartOf(victim) is not { } a)
+                return;
+            _loot.Add((KartWeaponArt.Make(Root, item), a, b, 0f));
+            Glow(KartKit.Ring, a.transform.position, Quaternion.identity, Vector3.one * 0.5f, Vector3.one * 2.6f, new Color(2.4f, 1.6f, 0.3f), Color.black, 0.35f);
+        }
+
+        void LootFrame(float dt)
+        {
+            for (int i = _loot.Count - 1; i >= 0; i--)
+            {
+                var (g, a, b, t) = _loot[i];
+                t += dt / 0.55f;
+                if (t >= 1f || !a.Valid || !b.Valid)
+                {
+                    Object.Destroy(g);
+                    _loot.RemoveAt(i);
+                    continue;
+                }
+                Vector3 p = a.transform.position + Vector3.up, q = b.transform.position + Vector3.up * 0.8f;
+                g.transform.position = Vector3.Lerp(p, q, t) + Vector3.up * (Mathf.Sin(t * Mathf.PI) * 2.4f);
+                g.transform.Rotate(300f * dt, 700f * dt, 0f);
+                g.transform.localScale = Vector3.one * (1f + 0.5f * Mathf.Sin(t * Mathf.PI));
+                _loot[i] = (g, a, b, t);
+            }
         }
 
         /// <summary>A muzzle flash at p along dir, k big.</summary>

@@ -237,6 +237,32 @@ namespace SmuckoDome.Modes.Kart.Items
                         _v.Smoke(Muzzle(!back) - fwd * _v.R(0f, 1.6f), -fwd * _v.R(2f, 7f) + Vector3.up, _v.R(0.8f, 1.6f), new Color(0.95f, 0.93f, 0.9f, 0.6f));
                     break;
                 }
+                case "revolver":
+                {
+                    var m = Muzzle(back);
+                    _v.Flash(m, fwd, 1.7f, _root);
+                    var to = Aim(m, fwd, (float)KartRace.RevolverRange, 7f, out bool hit);
+                    for (int i = 0; i < 3; i++)
+                        _v.Tracer(m, to);
+                    if (hit)
+                        _v.Glow(KartKit.Star, to, Quaternion.LookRotation(m - to), Vector3.one * 1.3f, Vector3.one * 0.3f, new Color(3f, 2.4f, 0.9f), new Color(1.5f, 0.4f, 0f), 0.14f);
+                    _v.Smoke(m, fwd * 2f + Vector3.up, 0.8f, new Color(0.92f, 0.9f, 0.86f, 0.5f));
+                    break;
+                }
+                case "clingy":
+                {
+                    _v.Flash(Tr.position - Tr.forward + Vector3.up * 0.6f, -Tr.forward, 1.8f, _root);
+                    for (int i = 0; i < 7; i++)
+                        _v.Smoke(Tr.position + Vector3.up * 0.7f - Tr.forward * _v.R(0f, 1.6f), -Tr.forward * _v.R(2f, 6f) + Vector3.up, _v.R(0.8f, 1.6f), new Color(1f, 0.86f, 0.84f, 0.6f));
+                    break;
+                }
+                case "gunship":   // a red flare goes up
+                    for (int i = 0; i < 9; i++)
+                        _v.Glow(KartKit.Ball, Tr.position + Vector3.up, Quaternion.identity, Vector3.one * (0.75f - i * 0.05f), Vector3.one * 0.2f, new Color(3f, 0.3f, 0.2f), new Color(1f, 0.05f, 0f), 1.1f, _vel * 0.8f + Vector3.up * (18f - i * 1.3f));
+                    break;
+                case "smoke":
+                    _v.Smoke(Tr.position - Tr.forward * 1.2f, -Tr.forward * 2f + Vector3.up, 1.4f, new Color(0.75f, 0.72f, 0.8f, 0.7f));
+                    break;
                 case "speaker":
                 {
                     var p = Tr.position + Vector3.down * 0.25f;
@@ -295,7 +321,7 @@ namespace SmuckoDome.Modes.Kart.Items
             }
             _aim = Mathf.MoveTowards(_aim, _aimHold > 0f ? 1f : 0f, dt * (_aimHold > 0f ? 14f : 4f));
             bool gun = _frontId != "" && KartWeaponArt.Rows[_frontId].Gun;
-            bool side = _frontId == "uzis";
+            bool side = _frontId == "uzis", flames = _frontId == "flamer";
             float bob = Mathf.Sin(_v.Clock * 7f + _pid) * 1.6f;
             _ready.localPosition = Vector3.Lerp(CylAt, ReadyAt, ease) + (gun ? Vector3.up * (0.16f * (1f - _aim)) : Vector3.zero);
             _ready.localScale = Vector3.one * Mathf.Max(0.05f, ease);
@@ -309,8 +335,12 @@ namespace SmuckoDome.Modes.Kart.Items
             }
             _stow.localScale = Vector3.one * Mathf.Max(0.05f, _stowPop);
             _stow.localRotation = Quaternion.Euler(0f, 0f, bob * 0.6f);
-            if (firing)
+            if (firing && flames)
+                Burn(dt);
+            else if (firing)
                 Fire(dt, side);
+            else
+                _burnT = 0f;
             Shield(s.Has(KartArmsState.Shield), dt);
             Flames(s.Has(KartArmsState.Strapped), dt);
             if (s.Has(KartArmsState.Shredded))
@@ -353,6 +383,35 @@ namespace SmuckoDome.Modes.Kart.Items
             foreach (var r in _kartR)
                 if (r != null)
                     r.forceRenderingOff = !on;
+        }
+
+        float _burnT;
+
+        /// <summary>HEARTBURN: the nozzle glows a moment, then a roaring cone of fire out the back.</summary>
+        void Burn(float dt)
+        {
+            _burnT += dt;
+            var m = _ready.TransformPoint(new Vector3(0f, 0.15f, -0.85f));
+            var back = -Tr.forward;
+            _shotT -= dt;
+            if (_shotT > 0f)
+                return;
+            _shotT = 0.022f;
+            if (_burnT < (float)KartRace.FlameWarm)
+            {
+                _v.Glow(KartKit.Ball, m, Quaternion.identity, Vector3.one * 0.7f, Vector3.one * 0.3f, new Color(0.3f, 0.8f, 2.6f), new Color(0.05f, 0.1f, 0.6f), 0.08f, _vel);
+                return;
+            }
+            if (++_shots % 9 == 0)
+                AudioSystem.At("dl_flame", Tr.position.ToGd(), 1.1, 1.0);
+            for (int i = 0; i < 2; i++)
+            {
+                var d = Quaternion.AngleAxis(_v.R(-13f, 13f), Vector3.up) * Quaternion.AngleAxis(_v.R(-4f, 8f), Tr.right) * back;
+                float k = _v.R(1.5f, 2.6f);
+                _v.Glow(KartKit.Puff, m + d * 0.4f, Quaternion.Euler(_v.R(0, 360), _v.R(0, 360), 0), Vector3.one * 0.35f, Vector3.one * k, i == 0 ? new Color(1.5f, 0.85f, 0.22f) : new Color(1.4f, 0.32f, 0.04f), new Color(0.45f, 0.04f, 0f), 0.34f, _vel * 0.55f + d * _v.R(13f, 18f));
+            }
+            if (_shots % 5 == 0)
+                _v.Smoke(m + back * 5f + Vector3.up, back * 3f + Vector3.up * 3f, 1.6f, new Color(0.14f, 0.12f, 0.12f, 0.5f), 0.8f);
         }
 
         /// <summary>A gun that's emptying itself: flashes, tracers toward whoever it's on, brass over the side.</summary>

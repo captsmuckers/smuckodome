@@ -26,7 +26,7 @@ namespace SmuckoDome.App
     /// clip DIR T0 T1 x,y,z,tx,ty,tz [x,y,z,tx,ty,tz] [fov]    the same from there, or moving from the first to the second
     /// shot PATH.png T kart K x,y,z,tx,ty,tz [fov]   from there seen from kart K (0 = mine; its own right, up, behind)
     /// shot PATH.png T row N BACK,LAT,UP [fov]       hook row N of this race (0 = the first), from BACK m before it, LAT right, UP high
-    /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / cost / watch PLACE
+    /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / cost / watch PLACE / arm ID,ID,...
     ///                                         a scene set by hand: S metres round the lap, LAT right of the middle; bots off =
     ///                                         the CPUs use nothing by themselves (KartItems)
     /// hud on|off                              the screen's text from here on (off at first)
@@ -145,7 +145,15 @@ namespace SmuckoDome.App
             }
             if (p[2] == "cost")
             {
-                Debug.Log("KartFilm: cost: " + m.ItemsView?.Cost());
+                Debug.Log("KartFilm: cost: " + m.ItemsView?.Cost() + "; things: " + string.Join(", ", R.Things.ConvertAll(t => t.Kind + " " + t.Pos.ToString("0.0") + " age " + t.Age.ToString("0.0"))));
+                return;
+            }
+            if (p[2] == "arm")   // (every kart with a free hand gets the next of these)
+            {
+                var ids = p[3].Split(',');
+                for (int i = 0; i < m.Racers.Count; i++)
+                    if (!m.Racers[i].R.Fin)
+                        R.Give(m.Racers[i].R, ids[i % ids.Length]);
                 return;
             }
             if (p[2] == "bots")
@@ -170,8 +178,10 @@ namespace SmuckoDome.App
                     r.Kart.Velocity = d * (float)(p.Length > 6 ? D(p[6]) : 0.0);
                     r.R.RouteI = -1;
                     r.StuckT = -60.0;   // (standing still on purpose)
-                    if (s < 100.0)
-                        (r.R.LastCp, r.R.NextCp, r.R.OnS) = (0, 1, -1.0);   // (the start's stretch: not "off track")
+                    int cp = 0;   // (the stretch it's on now: not "off track")
+                    while (cp + 1 < R.T.Cps.Count && R.T.Cum[R.T.Cps[cp + 1]] <= s)
+                        cp++;
+                    (r.R.LastCp, r.R.NextCp, r.R.OnS) = (cp, (cp + 1) % R.T.Cps.Count, -1.0);
                     r.R.HazT = 0.0;
                     r.R.Laps = Math.Max(r.R.Laps, 1);   // (well on its way: hooks are for those)
                     if (p.Length <= 6)

@@ -11,7 +11,7 @@ namespace SmuckoDome.Modes.Kart.Items
 {
     /// <summary>What lies and flies about, drawn from the mode's list (KartRaceMode.SeenThings) by kind: the rocket and its trail, the
     /// bottle, puddles of oil, fire, mines, fake hooks, loose weapons. A later kind is one more row in <see cref="Looks"/>.</summary>
-    public sealed class KartThingsView
+    public sealed partial class KartThingsView
     {
         /// <summary>One thing's pieces.</summary>
         public sealed class Look
@@ -20,6 +20,14 @@ namespace SmuckoDome.Modes.Kart.Items
             public readonly List<Renderer> Parts = new List<Renderer>();
             public Transform? Turn;
             public float Next, Seed;
+            /// <summary>(the hunters': KartHuntersView.cs) where it's drawn, the beeps, whose roof it's on, its spinning blades and their
+            /// noise, a piece that isn't under it.</summary>
+            public Vector3 At, Spot;
+            public float Beep, Jump;
+            public int Holder;
+            public Transform? Rotor;
+            public AudioSource? Loop;
+            public GameObject? Extra;
         }
 
         readonly KartItemsView _v;
@@ -39,6 +47,13 @@ namespace SmuckoDome.Modes.Kart.Items
             ["fire"] = ((v, t, l) => v.MakeFire(t, l), (v, t, l, dt) => v.FrameFire(t, l, dt)),
             ["mine"] = ((v, t, l) => v.MakeMine(t, l), (v, t, l, dt) => v.FrameMine(t, l, dt)),
             ["decoy"] = ((v, t, l) => v.MakeDecoy(t, l), (v, t, l, dt) => v.FrameDecoy(t, l, dt)),
+            ["missile"] = ((v, t, l) => v.MakeMissile(t, l), (v, t, l, dt) => v.FrameMissile(t, l, dt)),
+            ["gunship"] = ((v, t, l) => v.MakeShip(t, l), (v, t, l, dt) => v.FrameShip(t, l, dt)),
+            ["strike"] = ((v, t, l) => v.MakeStrike(t, l), (v, t, l, dt) => v.FrameStrike(t, l, dt)),
+            ["safedrop"] = ((v, t, l) => v.MakeStrike(t, l), (v, t, l, dt) => v.FrameStrike(t, l, dt)),
+            ["safe"] = ((v, t, l) => v.MakeSafe(t, l), (v, t, l, dt) => v.FrameSafe(t, l, dt)),
+            ["sticky"] = ((v, t, l) => v.MakeSticky(t, l), (v, t, l, dt) => v.FrameSticky(t, l, dt)),
+            ["smoke"] = ((v, t, l) => v.MakeSmoke(t, l), (v, t, l, dt) => v.FrameSmoke(t, l, dt)),
             ["loose"] = ((v, t, l) => v.MakeLoose(t, l), (v, t, l, dt) => v.FrameLoose(t, l, dt)),
         };
 
@@ -69,6 +84,8 @@ namespace SmuckoDome.Modes.Kart.Items
         void Drop(int id)
         {
             Object.Destroy(_looks[id].T.gameObject);
+            if (_looks[id].Extra != null)
+                Object.Destroy(_looks[id].Extra);
             _looks.Remove(id);
         }
 
@@ -89,6 +106,8 @@ namespace SmuckoDome.Modes.Kart.Items
                     _v.Smoke(at + d * 0.7f + Vector3.up * 0.5f, d * _v.R(2f, 5f) + Vector3.up * _v.R(1.5f, 4f), _v.R(1.3f, 2.3f), i % 2 == 0 ? new Color(0.2f, 0.18f, 0.18f, 0.75f) : new Color(1f, 0.5f, 0.12f, 0.8f), 0.8f);
                 }
             }
+            else if (how == "open")
+                Payout(at);
             if (_looks.ContainsKey(t.Id))
                 Drop(t.Id);
         }
@@ -211,7 +230,7 @@ namespace SmuckoDome.Modes.Kart.Items
             KartKit.Tint(film, Color.white * 1.15f);
             var rim = Piece(l, Blob, KartKit.Light, Vector3.up * 0.07f, new Vector3(r * 1.09f, 1f, r * 1.09f));
             rim.transform.localRotation = a.transform.localRotation;
-            KartKit.Tint(rim, new Color(0.62f, 0.4f, 0.95f));
+            KartKit.Tint(rim, new Color(0.4f, 0.32f, 0.62f));
         }
 
         static Material? _sheen;
@@ -231,7 +250,7 @@ namespace SmuckoDome.Modes.Kart.Items
                         float u = (x + 0.5f) / N - 0.5f, v = (y + 0.5f) / N - 0.5f, d = Mathf.Sqrt(u * u + v * v) * 2.5f;
                         float w = Mathf.PerlinNoise(u * 7f + 9f, v * 7f + 3f) - 0.5f, w2 = Mathf.PerlinNoise(u * 15f + 40f, v * 15f + 21f) - 0.5f;
                         float q = d + w * 0.55f + w2 * 0.16f;
-                        var c = Color.HSVToRGB(Mathf.Repeat(q * 2.1f + 0.62f, 1f), 0.78f, 1f) * (Mathf.SmoothStep(0.3f, 0.95f, q) * 0.62f);
+                        var c = Color.HSVToRGB(Mathf.Repeat(q * 2.1f + 0.62f, 1f), 0.62f, 1f) * (Mathf.SmoothStep(0.5f, 1.02f, q) * 0.42f);
                         float shine = Mathf.Clamp01(1f - Mathf.Abs(Mathf.Repeat(u * 1.4f + v * 2.2f + w * 0.9f, 1f) - 0.5f) * 11f) * (0.45f + 0.5f * w2 + 0.3f * d);
                         c += new Color(0.75f, 0.85f, 1f) * Mathf.Max(0f, shine) * 0.7f;
                         c.a = 1f;
@@ -287,7 +306,7 @@ namespace SmuckoDome.Modes.Kart.Items
         void MakeMine(KartThing t, Look l)
         {
             l.T.rotation = Lay(l.T.position);
-            var g = KartWeaponArt.Make(l.T, "mines", 0.95f);
+            var g = KartWeaponArt.Make(l.T, t.Item == "sticky" ? "sticky" : "mines", 0.95f);
             g.transform.localPosition = Vector3.up * 0.14f;
             Piece(l, KartKit.Ball, KartKit.Solid, Vector3.up * 0.34f, Vector3.one * 0.26f);
             Piece(l, KartKit.Ring, KartKit.Light, Vector3.up * 0.1f, Vector3.one * (float)t.R);

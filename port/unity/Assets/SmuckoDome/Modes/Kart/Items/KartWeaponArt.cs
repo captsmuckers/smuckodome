@@ -32,7 +32,7 @@ namespace SmuckoDome.Modes.Kart.Items
     /// repainted by Editor/ThirdPartySetup.KartItems.cs), else a chunky code-made one of the same shape; the drums, bottles,
     /// speaker and flying things are always code-made. Everything is far oversize: a kart is seen from seven metres.
     /// </summary>
-    public static class KartWeaponArt
+    public static partial class KartWeaponArt
     {
         public static readonly Color Red = new Color(1f, 0.06f, 0.05f), Orange = new Color(1f, 0.42f, 0.02f), Green = new Color(0.12f, 0.9f, 0.1f), Blue = new Color(0.05f, 0.35f, 1f);
         static readonly Color[] Kinds = { Red, Orange, Green, Blue };
@@ -53,6 +53,13 @@ namespace SmuckoDome.Modes.Kart.Items
             ["molotov"] = new KartArtRow { Size = 0.85f, Copies = new[] { V(0, 0, 0), V(-0.05f, 0, -0.45f) }, Kit = Bottle },
             ["crude"] = new KartArtRow { Size = 0.8f, Copies = new[] { V(0, 0, -0.42f), V(0, 0, 0.42f), V(0, 0.85f, 0) }, Kit = k => Drum(k, Green) },
             ["mines"] = new KartArtRow { Size = 0.8f, Copies = new[] { V(0, 0, 0), V(0, 0.36f, 0), V(0, 0.72f, 0) }, Kit = Mine },
+            ["revolver"] = new KartArtRow { Size = 1.25f, Gun = true, Belt = 3, Fat = new Vector2(1.5f, 1.15f), Kit = Revolver },
+            ["flamer"] = new KartArtRow { Size = 1.25f, Kit = Flamer },
+            ["clingy"] = new KartArtRow { Size = 1.5f, Gun = true, Kit = Clingy },
+            ["gunship"] = new KartArtRow { Size = 1.5f, Kit = Heli },
+            ["safe"] = new KartArtRow { Size = 0.95f, Kit = Safe },
+            ["sticky"] = new KartArtRow { Size = 0.9f, Kit = Sticky },
+            ["smoke"] = new KartArtRow { Size = 0.85f, Copies = new[] { V(0, 0, 0), V(0, 0, -0.5f) }, Kit = SmokeCan },
             ["shield"] = new KartArtRow { Size = 1.25f, Kit = Shield },
             ["speaker"] = new KartArtRow { Size = 1.2f, Kit = Speaker },
             ["decoy"] = new KartArtRow { Size = 1.15f, Kit = k => { Gas(k, new Color(0.95f, 0.2f, 0.55f)); k.Chain(V(0, 0.95f, 0), 0.42f, Dark, 0.12f); } },

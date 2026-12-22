@@ -42,6 +42,7 @@ namespace SmuckoDome.Tests.PlayMode
 
         static void Done()
         {
+            KartRaceMode.ItemsOff = false;
             KartRaceMode.LabOverride = "";
             KartRaceMode.TrackArg = "";
             KartRaceMode.CupState = null;
@@ -107,6 +108,7 @@ namespace SmuckoDome.Tests.PlayMode
         {
             try
             {
+                KartRaceMode.ItemsOff = true;   // (the course alone; whole races with items: KartItemsTests)
                 using var srv = Host("kart");
                 var m = (KartRaceMode)srv.Session.Mode!;
                 long jumps = 0;
