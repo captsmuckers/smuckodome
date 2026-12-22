@@ -9,6 +9,50 @@ namespace SmuckoDome.Core.Tests.Kart
 {
     public class KartStartTests
     {
+        /// <summary>A screen that hitched runs ahead of the server by up to a second; then the server's messages, or my own reckoning, say it's earlier. The light waits
+        /// for the time to catch up, it never goes back; and it's green when the server lets go, to a message's time.</summary>
+        [Test]
+        public void ALightNeverGoesBack([Values(0.1, 0.3, 0.6, 0.95)] double hitch, [Values(false, true)] bool driver)
+        {
+            for (double at = 3.2; at > 0.1; at -= 0.13)
+            {
+                var c = new KartStartClock();
+                double server = 3.5;
+                double? green = null;
+                var lit = KartLight.Off;
+                bool hitched = false;
+                c.Hear(server);
+                for (int i = 1; server > -0.5; i++)
+                {
+                    server -= 1.0 / 60.0;
+                    double dt = 1.0 / 60.0;
+                    if (!hitched && server < at)
+                    {
+                        hitched = true;
+                        dt += hitch;
+                    }
+                    c.Run(dt);
+                    Assert.GreaterOrEqual((int)c.Light, (int)lit);
+                    lit = c.Light;   // (this frame's picture)
+                    if (driver)
+                        c.Mine(server);
+                    else if (i % 12 == 0)
+                        c.Hear(server);
+                    Assert.GreaterOrEqual((int)c.Light, (int)lit, "hitch at " + at + ": back at " + server);
+                    lit = c.Light;
+                    if (lit == KartLight.Green && green == null)
+                        green = server;
+                }
+                Assert.AreEqual(KartLight.Green, lit);
+                if (at > hitch + 0.3)
+                    Assert.AreEqual(0.0, green!.Value, 0.22, "hitch at " + at + ": green on time");
+            }
+            var again = new KartStartClock();
+            again.Hear(0.4);
+            again.Hear(3.5);
+            Assert.AreEqual(KartLight.Off, again.Light, "a new grid starts over");
+        }
+
         [Test]
         public void RedYellowGreenEachWithItsSound()
         {

@@ -176,7 +176,7 @@ namespace SmuckoDome.Modes.Kart
             double t = t0 + seq / 60.0;
             if (t < -0.5 / 60.0)
             {
-                Start.Set(-t);
+                Start.Mine(-t);
                 _gasT = thr <= 0.5 ? -1.0 : _gasT < 0.0 ? -t : _gasT;
                 return;
             }
