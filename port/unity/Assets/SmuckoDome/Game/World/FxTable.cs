@@ -31,10 +31,11 @@ namespace SmuckoDome.Game.World
             ["gust"] = ("wind", 0.8f),
             ["hiccup"] = ("bubbles", 0.6f),
             ["tape"] = ("hit_light", 0.5f),
-            // Kart: cartoony (pickups pop sparkles, spin-outs and item hits poof in cartoon smoke)
+            // Kart: cartoony (blasts, spin-outs and shields poof in cartoon smoke; hooks and bullets spark)
             ["kart:poof"] = ("cartoon_poof", 0.9f),
             ["kart:boom"] = ("cartoon_explosion", 0.8f),
-            ["kart:splat"] = ("splat_burst", 0.9f),
+            ["kart:sparks"] = ("sparks", 0.8f),
+            ["kart:fire"] = ("fire_burst", 0.9f),
             ["kart:steam"] = ("cartoon_smoke", 0.9f),
             // the fantasy modes: Neighbor Siege, Lunch Wars, Tower Wars (magic)
             ["siege:boom"] = ("magic_explosion", 0.35f),   // (Hovl's red energy blast is an area spell: ~8 m across at scale 1)

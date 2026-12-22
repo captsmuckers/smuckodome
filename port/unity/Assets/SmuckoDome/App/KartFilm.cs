@@ -22,6 +22,10 @@ namespace SmuckoDome.App
     /// shot PATH.png T x,y,z,tx,ty,tz [fov]    the picture from there at race time T (several may share a T)
     /// shot PATH.png T chase                   the game's own chase camera
     /// clip DIR T0 T1                          a chase-camera picture for every 1/30 s: DIR/00000.jpg ...
+    /// shot PATH.png T kart K x,y,z,tx,ty,tz [fov]   from there seen from kart K (0 = mine; its own right, up, behind)
+    /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / cost
+    ///                                         a scene set by hand: S metres round the lap, LAT right of the middle; bots off =
+    ///                                         the CPUs use nothing by themselves (KartItems)
     /// hud on|off                              the screen's text from here on (off at first)
     /// </code>
     /// </summary>
@@ -29,7 +33,7 @@ namespace SmuckoDome.App
     {
         public static bool On => Array.Exists(Environment.GetCommandLineArgs(), a => a.StartsWith("--kart-film=", StringComparison.Ordinal));
 
-        sealed class Item { public string Path = ""; public double T, T1 = -1.0; public (Vec3 At, Vec3 To, float Fov)? Pin; public bool? Hud; }
+        sealed class Item { public string Path = ""; public double T, T1 = -1.0; public (Vec3 At, Vec3 To, float Fov)? Pin; public int Kart = -1; public string[]? Do; public bool? Hud; }
 
         GameSession _s = null!;
         CameraRig _rig = null!;
@@ -42,7 +46,8 @@ namespace SmuckoDome.App
         {
             var f = go.AddComponent<KartFilm>();
             f._s = s;
-            KartRaceMode.LabOverride = "kart";
+            string lab = Array.Find(Environment.GetCommandLineArgs(), a => a.StartsWith("--kart-lab=", StringComparison.Ordinal)) ?? "--kart-lab=kart";
+            KartRaceMode.LabOverride = lab.Substring(11);   // (--kart-lab=kart16: sixteen of them)
             string path = Array.Find(Environment.GetCommandLineArgs(), a => a.StartsWith("--kart-film=", StringComparison.Ordinal))!.Substring(12);
             double D(string x) => double.Parse(x, CultureInfo.InvariantCulture);
             foreach (var raw in File.ReadAllLines(path))
@@ -52,14 +57,17 @@ namespace SmuckoDome.App
                     continue;
                 if (p[0] == "hud")
                     f._items.Add(new Item { Hud = p[1] == "on" });
+                else if (p[0] == "do")
+                    f._items.Add(new Item { T = D(p[1]), Do = p });
                 else if (p[0] == "clip")
                     f._items.Add(new Item { Path = p[1], T = D(p[2]), T1 = D(p[3]) });
                 else if (p[3] == "chase")
                     f._items.Add(new Item { Path = p[1], T = D(p[2]) });
                 else
                 {
-                    var c = Array.ConvertAll(p[3].Split(','), x => (float)D(x));
-                    f._items.Add(new Item { Path = p[1], T = D(p[2]), Pin = (new Vec3(c[0], c[1], c[2]), new Vec3(c[3], c[4], c[5]), p.Length > 4 ? (float)D(p[4]) : 62f) });
+                    int k = p[3] == "kart" ? 5 : 3;
+                    var c = Array.ConvertAll(p[k].Split(','), x => (float)D(x));
+                    f._items.Add(new Item { Path = p[1], T = D(p[2]), Pin = (new Vec3(c[0], c[1], c[2]), new Vec3(c[3], c[4], c[5]), p.Length > k + 1 ? (float)D(p[k + 1]) : 62f), Kart = k == 5 ? int.Parse(p[4]) : -1 });
                 }
             }
             Time.captureDeltaTime = 1f / 30f;
@@ -72,7 +80,13 @@ namespace SmuckoDome.App
         {
             if (_pinned?.Pin is not { } p || _rig == null || cam != _rig.Cam)
                 return;
-            cam.transform.SetPositionAndRotation(p.At.ToUnity(), Quaternion.LookRotation((p.To - p.At).ToUnity(), Vector3.up));
+            var (at, to) = (p.At.ToUnity(), p.To.ToUnity());
+            if (_pinned.Kart >= 0 && _s.Mode is KartRaceMode m && _pinned.Kart < m.Racers.Count)
+            {
+                var kt = m.Racers[_pinned.Kart].Kart.transform;
+                (at, to) = (kt.TransformPoint(at), kt.TransformPoint(to));
+            }
+            cam.transform.SetPositionAndRotation(at, Quaternion.LookRotation(to - at, Vector3.up));
             cam.fieldOfView = p.Fov;
         }
 
@@ -81,6 +95,51 @@ namespace SmuckoDome.App
             foreach (var d in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
                 if (d.rootVisualElement != null)
                     d.rootVisualElement.style.display = _hud ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
+        }
+
+        /// <summary>A "do" line: hands on the race.</summary>
+        static void Run(KartRaceMode m, string[] p)
+        {
+            var R = m.Race!;
+            double D(string x) => double.Parse(x, CultureInfo.InvariantCulture);
+            if (p[2] == "cost")
+            {
+                Debug.Log("KartFilm: cost: " + m.ItemsView?.Cost());
+                return;
+            }
+            if (p[2] == "bots")
+            {
+                R.BotWants = p[3] == "off" ? (_, __) => (false, false) : R.BotItemNow;
+                return;
+            }
+            var r = m.Racers[int.Parse(p[3])];
+            switch (p[2])
+            {
+                case "give": R.Give(r.R, p[4], p.Length > 5 ? int.Parse(p[5]) : -1); break;
+                case "use": r.R.GapT = 0.0; R.UseFront(r.R, p.Length > 4); break;
+                case "disarm": Core.Kart.KartRace.Disarm(r.R); break;
+                case "spin": r.R.HazT = 0.0; R.Spin(r.R, 1.0, null, "film"); break;
+                case "place":
+                {
+                    double s = D(p[4]), lat = D(p[5]);
+                    var at = R.RoadAt(s, lat);
+                    var d = Vec3.Normalize(R.RoadAt(s + 1.0, lat) - at);
+                    r.Kart.Position = at + new Vec3(0, 0.45f, 0);
+                    r.Kart.Rotation = System.Numerics.Quaternion.CreateFromAxisAngle(Vec3.UnitY, (float)Math.Atan2(-d.X, -d.Z));
+                    r.Kart.Velocity = d * (float)(p.Length > 6 ? D(p[6]) : 0.0);
+                    r.R.RouteI = -1;
+                    r.StuckT = -60.0;   // (standing still on purpose)
+                    if (s < 100.0)
+                        (r.R.LastCp, r.R.NextCp, r.R.OnS) = (0, 1, -1.0);   // (the start's stretch: not "off track")
+                    r.R.HazT = 0.0;
+                    r.R.Laps = Math.Max(r.R.Laps, 1);   // (well on its way: hooks are for those)
+                    if (p.Length <= 6)
+                        r.R.LabMv = System.Numerics.Vector2.Zero;   // (it stands there)
+                    else
+                        r.R.LabMv = null;
+                    break;
+                }
+            }
         }
 
         void Update()
@@ -117,6 +176,12 @@ namespace SmuckoDome.App
                     _s.Tick();
                 return;
             }
+            if (it.Do != null)
+            {
+                Run(m!, it.Do);
+                _i++;
+                return;
+            }
             _busy = true;
             StartCoroutine(Take(it));
         }
@@ -124,6 +189,7 @@ namespace SmuckoDome.App
         IEnumerator Take(Item it)
         {
             _pinned = it;
+            Modes.Kart.Items.KartItemsView.Freeze = it.T1 < 0.0;
             _rig.Cam.cullingMask = ~0;
             if (it.T1 < 0.0)
             {
@@ -144,6 +210,7 @@ namespace SmuckoDome.App
             Destroy(tex);
             _frame = clip ? _frame + 1 : 0;
             _pinned = null;
+            Modes.Kart.Items.KartItemsView.Freeze = false;
             Time.captureDeltaTime = 1f / 30f;
             var m = _s.Mode as KartRaceMode;
             if (!clip)

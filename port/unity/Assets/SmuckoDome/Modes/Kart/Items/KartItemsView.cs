@@ -1,0 +1,225 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Core.Kart;
+using SmuckoDome.Game.Audio;
+using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.World;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace SmuckoDome.Modes.Kart.Items
+{
+    /// <summary>
+    /// Everything the items show on this screen: the hooks (<see cref="KartHooksView"/>), the weapons on every kart
+    /// (<see cref="KartArmsView"/>), what lies and flies about (<see cref="KartThingsView"/>) and the short-lived bits here
+    /// (flashes, tracers, rings, parts flying off). Made only where something draws; it reads the mode's lists and never
+    /// changes the game.
+    /// </summary>
+    public sealed class KartItemsView
+    {
+        /// <summary>A bit that flies, grows or fades, then goes.</summary>
+        sealed class Bit
+        {
+            public Transform T = null!;
+            public Renderer? R;
+            public Vector3 V, Spin, S0, S1;
+            public Color C0, C1;
+            public float Age, Life, Fall;
+            public Transform? On;
+        }
+
+        public readonly KartRaceMode M;
+        public readonly KartHooksView Hooks;
+        public readonly KartThingsView Things;
+        public readonly Dictionary<int, KartArmsView> Karts = new Dictionary<int, KartArmsView>();
+        public readonly Transform Root;
+        readonly List<Bit> _bits = new List<Bit>();
+        readonly Stack<GameObject> _spare = new Stack<GameObject>();
+        readonly List<int> _gone = new List<int>();
+        public float Clock;
+        public readonly System.Random Rng = new System.Random(5);
+
+        public KartItemsView(KartRaceMode m)
+        {
+            M = m;
+            Root = new GameObject("kart items").transform;
+            Root.SetParent(m.transform, false);
+            Hooks = new KartHooksView(m);
+            Things = new KartThingsView(this);
+        }
+
+        public void Dispose()
+        {
+            foreach (var k in Karts.Values)
+                k.Dispose();
+            Karts.Clear();
+            if (Root != null)
+                Object.Destroy(Root.gameObject);
+        }
+
+        public float R(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
+
+        public void Use(int pid, KartItemDef d, bool back)
+        {
+            if (Karts.TryGetValue(pid, out var k))
+                k.Use(d, back);
+        }
+
+        /// <summary>(App/KartFilm) a picture is being taken: everything stands still.</summary>
+        public static bool Freeze;
+
+        public void Frame(float dt)
+        {
+            if (Freeze)
+                return;
+            _watch.Restart();
+            Step(dt);
+            FrameMs += (_watch.Elapsed.TotalMilliseconds - FrameMs) * 0.05;
+        }
+
+        readonly System.Diagnostics.Stopwatch _watch = new System.Diagnostics.Stopwatch();
+        /// <summary>What a frame of all this costs (ms, eased), without the drawing.</summary>
+        public double FrameMs;
+
+        /// <summary>What it puts on screen: karts, renderers, triangles (weapons on karts only), and all of it.</summary>
+        public string Cost()
+        {
+            (int R, long T) Of(Transform t)
+            {
+                int n = 0;
+                long tr = 0;
+                foreach (var r in t.GetComponentsInChildren<MeshRenderer>())
+                    if (r.enabled && r.TryGetComponent<MeshFilter>(out var f) && f.sharedMesh != null)
+                    {
+                        n++;
+                        for (int i = 0; i < f.sharedMesh.subMeshCount; i++)
+                            tr += f.sharedMesh.GetIndexCount(i) / 3;
+                    }
+                return (n, tr);
+            }
+            int armed = 0, kr = 0;
+            long kt = 0;
+            foreach (var k in Karts.Values)
+            {
+                var (n, t) = Of(k.Root);
+                kr += n;
+                kt += t;
+                armed += (k.Shown.Front != "" ? 1 : 0) + (k.Shown.Back != "" ? 1 : 0);
+            }
+            var hooks = Hooks.Root != null ? Of(Hooks.Root) : (0, 0L);
+            var rest = Of(Root);
+            return $"{Karts.Count} karts, {armed} weapons: {kr} renderers, {kt} triangles; hooks {hooks.Item1}, {hooks.Item2}; the rest {rest.R}, {rest.T}; {FrameMs:0.00} ms a frame";
+        }
+
+        void Step(float dt)
+        {
+            Clock += dt;
+            foreach (var s in M.Arms.Values)
+            {
+                var v = M.KartOf(s.Pid);
+                if (v == null)
+                    continue;
+                if (Karts.TryGetValue(s.Pid, out var k) && k.Body != v)
+                {
+                    k.Dispose();
+                    Karts.Remove(s.Pid);
+                }
+                if (!Karts.TryGetValue(s.Pid, out k))
+                    Karts[s.Pid] = k = new KartArmsView(this, v, s.Pid);
+                k.Frame(s, dt);
+            }
+            _gone.Clear();
+            foreach (var kv in Karts)
+                if (!M.Arms.ContainsKey(kv.Key) || kv.Value.Body == null || !kv.Value.Body.Valid)
+                    _gone.Add(kv.Key);
+            foreach (int pid in _gone)
+            {
+                Karts[pid].Dispose();
+                Karts.Remove(pid);
+            }
+            Hooks.Frame(dt);
+            Things.Frame(dt);
+            for (int i = _bits.Count - 1; i >= 0; i--)
+            {
+                var b = _bits[i];
+                b.Age += dt;
+                if (b.Age >= b.Life || b.T == null)
+                {
+                    if (b.T != null)
+                    {
+                        if (b.R != null && _spare.Count < 64)   // (the light bits are used again; parts are destroyed)
+                        {
+                            b.T.gameObject.SetActive(false);
+                            b.T.SetParent(Root, false);
+                            _spare.Push(b.T.gameObject);
+                        }
+                        else
+                            Object.Destroy(b.T.gameObject);
+                    }
+                    _bits.RemoveAt(i);
+                    continue;
+                }
+                float u = b.Age / b.Life;
+                b.V += Vector3.down * (b.Fall * dt);
+                if (b.On == null)
+                    b.T.position += b.V * dt;
+                if (b.Spin != Vector3.zero)
+                    b.T.Rotate(b.Spin * dt, Space.World);
+                b.T.localScale = Vector3.Lerp(b.S0, b.S1, u);
+                if (b.R != null)
+                    KartKit.Tint(b.R, Color.Lerp(b.C0, b.C1, u));
+            }
+        }
+
+        // ------------------------------------------------------------------ bits
+
+        /// <summary>A piece of light: mesh at pos (on: carried by it), growing s0 to s1 and changing c0 to c1 over life.</summary>
+        public void Glow(Mesh mesh, Vector3 pos, Quaternion rot, Vector3 s0, Vector3 s1, Color c0, Color c1, float life, Vector3 v = default, Transform? on = null, bool smoke = false)
+        {
+            if (_bits.Count > 160)
+                return;
+            var g = _spare.Count > 0 ? _spare.Pop() : KartKit.Put(Root, "bit", mesh, KartKit.Light, false);
+            g.SetActive(true);
+            g.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var r = g.GetComponent<MeshRenderer>();
+            r.sharedMaterial = smoke ? KartKit.Smoke : KartKit.Light;
+            g.transform.SetParent(on != null ? on : Root, true);
+            g.transform.SetPositionAndRotation(pos, rot);
+            g.transform.localScale = s0;
+            KartKit.Tint(r, c0);
+            _bits.Add(new Bit { T = g.transform, R = r, V = v, S0 = s0, S1 = s1, C0 = c0, C1 = c1, Life = life, On = on });
+        }
+
+        /// <summary>A part that flies off, tumbles and falls (it is this list's now).</summary>
+        public void Fling(GameObject g, Vector3 v, float life = 1.6f)
+        {
+            g.transform.SetParent(Root, true);
+            var s = g.transform.localScale;
+            _bits.Add(new Bit { T = g.transform, V = v, Spin = new Vector3(R(-600, 600), R(-500, 500), R(-600, 600)), S0 = s, S1 = s * 0.6f, Life = life, Fall = 16f });
+        }
+
+        /// <summary>A muzzle flash at p along dir, k big.</summary>
+        public void Flash(Vector3 p, Vector3 dir, float k, Transform? on = null)
+        {
+            var rot = Quaternion.LookRotation(dir) * Quaternion.Euler(0, 0, R(0, 360));
+            Glow(KartKit.Star, p, rot, Vector3.one * k, Vector3.one * k * 1.35f, new Color(3f, 1.7f, 0.4f), new Color(1.2f, 0.25f, 0f), 0.07f, default, on);
+            Glow(KartKit.Star, p, rot, Vector3.one * k * 0.55f, Vector3.one * k * 0.7f, new Color(3f, 3f, 2.2f), new Color(2f, 1.2f, 0.4f), 0.05f, default, on);
+        }
+
+        /// <summary>A bullet's bright line from a to b.</summary>
+        public void Tracer(Vector3 a, Vector3 b)
+        {
+            var d = b - a;
+            float len = d.magnitude;
+            if (len < 0.5f)
+                return;
+            float part = Mathf.Min(len, R(4f, 9f)), at = R(0f, len - part);
+            var rot = Quaternion.LookRotation(d);
+            Glow(KartKit.Beam, a + d / len * at, rot, new Vector3(0.09f, 0.09f, part), new Vector3(0.03f, 0.03f, part), new Color(3f, 2f, 0.6f), new Color(1.2f, 0.4f, 0.05f), 0.07f, d / len * 60f);
+        }
+
+        /// <summary>Puffs of smoke or dust.</summary>
+        public void Smoke(Vector3 p, Vector3 v, float k, Color c, float life = 0.7f)
+            => Glow(KartKit.Puff, p, Quaternion.Euler(R(0, 360), R(0, 360), 0), Vector3.one * k * 0.4f, Vector3.one * k, c, new Color(c.r, c.g, c.b, 0f), life, v, null, true);
+    }
+}

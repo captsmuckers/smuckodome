@@ -40,6 +40,18 @@ namespace SmuckoDome.Modes.Kart
             n.Register<KartAckMsg>((ushort)(b + 8));
             n.Register<KartLabNetMsg>((ushort)(b + 9));
             n.Register<KartClockMsg>((ushort)(b + 10));
+            n.Register<KartHooksMsg>((ushort)(b + 11));
+            n.Register<KartSnatchMsg>((ushort)(b + 12));
+            n.Register<KartArmsMsg>((ushort)(b + 13));
+            n.Register<KartThingMsg>((ushort)(b + 14));
+            n.Register<KartThingGoneMsg>((ushort)(b + 15));
+            n.Register<KartUseMsg>((ushort)(b + 16));
+            _subs.Add(n.OnClient<KartHooksMsg>(OnHooks));
+            _subs.Add(n.OnClient<KartSnatchMsg>(OnSnatch));
+            _subs.Add(n.OnClient<KartArmsMsg>(OnArms));
+            _subs.Add(n.OnClient<KartThingMsg>(OnThing));
+            _subs.Add(n.OnClient<KartThingGoneMsg>(OnThingGone));
+            _subs.Add(n.OnClient<KartUseMsg>(OnUse));
             _subs.Add(n.OnClient<KartClockMsg>(OnClock));
             _subs.Add(n.OnClient<KartTrackMsg>(m =>
             {
@@ -117,8 +129,8 @@ namespace SmuckoDome.Modes.Kart
                 Me = new KartMe
                 {
                     Pos = r.R.Rank + 1, N = Racers.Count, Lap = Math.Min(r.R.Laps + 1, RaceLaps), Laps = RaceLaps, Item = r.R.Item,
-                    Roll = r.R.RollT > 0.0, Fin = r.R.Fin, Drift = r.R.C.Drift ? r.R.C.Lvl : -1, State = R.State, Jet = r.R.JetT > 0.0,
-                    Spin = r.R.SpinT > 0.0, Shield = r.R.ShieldT > 0.0, Fined = r.R.FinedT > 0.0, Slick = r.R.SlickT > 0.0, Off = r.R.RescueT > 0.0,
+                    Roll = r.R.Slots[0].RollT > 0.0, Fin = r.R.Fin, Drift = r.R.C.Drift ? r.R.C.Lvl : -1, State = R.State, Jet = r.R.JetT > 0.0,
+                    Spin = r.R.SpinT > 0.0, Shield = r.R.ShieldT > 0.0, Slowed = r.R.SlowT > 0.0, Slick = r.R.SlickT > 0.0, Off = r.R.RescueT > 0.0,
                 },
                 K = r.Kart.Valid ? r.Kart.Eid : -1,
             };

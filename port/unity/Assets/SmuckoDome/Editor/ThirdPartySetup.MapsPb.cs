@@ -35,7 +35,7 @@ namespace SmuckoDome.Editor
         static int FetchMapPacks(string root)
         {
             int n = 0;
-            foreach (var (pkg, take, from, dest) in MapPackages.Concat(KartMapPackages))
+            foreach (var (pkg, take, from, dest) in MapPackages.Concat(KartMapPackages).Concat(KartItemPackages))
             {
                 var to = Path.Combine(root, dest);
                 if (Directory.Exists(to))

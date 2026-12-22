@@ -16,14 +16,15 @@ namespace SmuckoDome.Modes.Kart
     /// - The prompt line stays Core's drive_prompt_for on the shared S-UI-03 bar (key chips: "{slap} BANANA", "{sprint}
     ///   drift").
     /// - The dash (the owner's diegetic rule, a candidate): an LED on your own kart's nose, facing you in the chase
-    ///   camera (on a mast over the driver's head line), with your place and lap, then your item or what's going on (DRIFT: ORANGE, FLOATIE ON, WHOA).
+    ///   camera (on a mast over the driver's head line), with your place and lap, then what's going on (DRIFT: ORANGE, WHOA), and
+    ///   a picture of the weapon you hold (KartArmsView's, never its name).
     ///   <see cref="DashLines"/> is its text (drawn as world text on the screen, like every LED).
     /// </summary>
     public sealed partial class KartRaceMode
     {
         /// <summary>The standings board's data (this mode's race: a new mode loads for the next one).</summary>
         public StandingsBoard? Board;
-        /// <summary>The dash LED's two lines (my kart): place / lap, then the item or state.</summary>
+        /// <summary>The dash LED's two lines (my kart): place / lap, then the state.</summary>
         public string[] DashLines = { "", "" };
         public GameObject? Dash;
         static readonly Color DashGreen = new Color(0.45f, 1f, 0.55f);
@@ -56,25 +57,17 @@ namespace SmuckoDome.Modes.Kart
             if (me.Fin)
                 return new[] { ord + "  FINISHED", "" };
             if (me.State == "grid")
-                return new[] { ord + "/" + me.N, "GET READY" };
+                return new[] { ord + "/" + me.N, "" };   // (the start lights say the rest)
             string head = me.Lap == me.Laps && me.Laps > 1 && me.State == "race" ? ord + "/" + me.N + "  FINAL LAP" : ord + "/" + me.N + "  LAP " + me.Lap + "/" + me.Laps;
             string sub;
             if (me.Off)
                 sub = "OFF TRACK";
-            else if (me.Roll)
-                sub = "? ? ?";
-            else if (me.Item != "")
-                sub = KartRace.ItemNames.Get(me.Item, me.Item);
-            else if (me.Shield)
-                sub = "FLOATIE ON";
             else if (me.Drift >= 0)
                 sub = new[] { "DRIFT", "DRIFT: BLUE", "DRIFT: ORANGE", "DRIFT: PURPLE!" }[me.Drift];
             else if (me.Spin)
                 sub = "WHOA";
             else if (me.Slick)
                 sub = "NO GRIP";
-            else if (me.Fined)
-                sub = "FINED";
             else
                 sub = "";
             return new[] { head, sub.ToUpperInvariant() };
@@ -92,6 +85,7 @@ namespace SmuckoDome.Modes.Kart
                 bool blink = Me != null && Me.Off && !Me.Fin && Math.Sin(Time.realtimeSinceStartup * 18.0) > -0.2;
                 _dashText.Color = blink ? new Color(1f, 0.25f, 0.2f) : DashGreen;
             }
+            DashPictures();
             if (mine == _dashOn)
                 return;
             _dashOn = mine;
@@ -116,6 +110,45 @@ namespace SmuckoDome.Modes.Kart
             // the LED's letters just in front of the screen (toward the chase camera)
             _dashText = WorldText.Make(Dash.transform, "", new Vector3(0, 0, -0.018f), 48, DashGreen, false, 0.0022, 0, null, "KartDash text");
             _dashText.Text = DashLines[1] == "" ? DashLines[0] : DashLines[0] + "\n" + DashLines[1];
+            // the two weapons' screens beside it, a big one for the one that fires next
+            Part(Dash.transform, "screen front", new Vector3(0.74f, 0.05f, 0f), new Vector3(0.46f, 0.42f, 0.03f), new Color(0.03f, 0.05f, 0.04f));
+            Part(Dash.transform, "screen back", new Vector3(1.13f, 0f, 0f), new Vector3(0.28f, 0.28f, 0.03f), new Color(0.03f, 0.05f, 0.04f));
+            _pics[0] = _pics[1] = null;
+            _picId[0] = _picId[1] = "";
+        }
+
+        readonly GameObject?[] _pics = new GameObject?[2];
+        readonly string[] _picId = { "", "" };
+
+        /// <summary>The dash's pictures of what I carry (while one rolls: its kind's color, flickering).</summary>
+        void DashPictures()
+        {
+            if (Dash == null || !Arms.TryGetValue(Game.Net.MyId, out var s))
+                return;
+            for (int i = 0; i < 2; i++)
+            {
+                string want = s.Roll[i] >= 0 ? "roll" + s.Roll[i] : s.Id[i];
+                if (want != _picId[i])
+                {
+                    _picId[i] = want;
+                    if (_pics[i] != null)
+                        UnityEngine.Object.Destroy(_pics[i]);
+                    _pics[i] = null;
+                    if (want != "")
+                    {
+                        _pics[i] = s.Roll[i] >= 0 ? Items.KartKit.Put(Dash.transform, "rolling", Items.KartKit.Star, Items.KartKit.Solid, false)
+                            : Items.KartArmsView.Picture(Dash.transform, want, i == 0 ? 0.24f : 0.15f);
+                        _pics[i]!.transform.localPosition = i == 0 ? new Vector3(0.74f, 0.05f, -0.045f) : new Vector3(1.13f, 0f, -0.04f);
+                        if (s.Roll[i] >= 0)
+                            _pics[i]!.transform.localScale = new Vector3(0.22f, 0.22f, 0.01f) * (i == 0 ? 1f : 0.65f);
+                    }
+                }
+                if (s.Roll[i] >= 0 && _pics[i] != null)
+                {
+                    _pics[i]!.transform.localRotation = Quaternion.Euler(0f, 0f, Time.realtimeSinceStartup * 700f);
+                    Items.KartKit.Tint(_pics[i]!.GetComponent<Renderer>(), Items.KartWeaponArt.Of((KartClass)s.Roll[i]) * 1.6f);
+                }
+            }
         }
 
         static void Part(Transform parent, string name, Vector3 at, Vector3 size, Color c)

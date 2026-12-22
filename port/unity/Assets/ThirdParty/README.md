@@ -332,3 +332,23 @@ the east wall: a smaller black-topped counter (5 stools), three gothic bays behi
 and amber), the middle one the mirror: `PlanarMirror` renders the room from the reflected eye at 512 px wide, only while the
 local viewer is in the lounge (or a pinned `--shot-cam` is), with a culling mask without layer 21, where her body (or Earl's)
 is put: the vampire has no reflection, but what she holds floats in the glass.
+
+## Kart's weapons (2026-12-21): the hooks' items
+
+`ThirdPartySetup.Fetch` also takes a few meshes and palettes out of four packs in the Asset Store cache
+(`ThirdPartySetup.KartItems.cs` `KartItemPackages`: no prefabs, scenes or scripts), and `KartItems` (or the menu's "Make the Kart
+weapons") writes one prefab per item, barrel to +Z, at `Resources/Models/kart/item/<id>`. The guns are thin and near-black, so each
+gets one material from a lifted, stronger-colored copy of its palette (`Generated/kart_*.png` / `.mat`), a little of it glowing:
+
+| Source (Asset Store cache) | Folder | Made |
+|---|---|---|
+| Low Poly Weapons VOL1 (Simon Mercuzot) | `LowPolyWeaponsVol1/` | `kart/item/shotgun` (Benelli M4: BAD MANNERS, and the gun on every red hook), `uzis` (Uzi: DRIVE-BY), `rpg` (RPG-7: BLUNT MESSAGE) |
+| Low Poly Weapon Series V 1 (CASTLE BRAVO) | `WeaponSeriesV/` | `kart/item/mines` (Land Mine A: WATCH YOUR STEP) |
+| Low Poly Character Series 1 SWAT (CASTLE BRAVO) | `SwatSeries1/` | `kart/item/shield` (Ballistic Shield A: NOT TODAY) |
+| Karting Microgame (Unity) | `KartingRocket/` | `kart/item/strapon` (its rocket: STRAP-ON ROCKET) |
+| Military FREE (ithappy; already in) | `MilitaryFree/` | `kart/item/minigun` (Machine_gun_004: MEAT GRINDER) |
+
+How the game uses them: `Modes/Kart/Items/KartWeaponArt.cs` sizes them (far oversize) and has a code-made stand-in for each; the
+rails, chains, lamps, drums, gas bottles, molotov, speaker, the flying rocket, oil and fire are always code-made. The Fantasy
+Armory's chains, the factory's crane and gas bottle and the industrial drum were looked at and left out: the code-made ones take a
+track's colors (`KartRailTheme`) and match the cartoony karts. Effects: Cartoon FX's sparks and fire (`kart:sparks`, `kart:fire`).

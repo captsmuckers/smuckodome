@@ -1,0 +1,547 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using SmuckoDome.App;
+using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Kart;
+using SmuckoDome.Core.Net;
+using SmuckoDome.Core.Rng;
+using SmuckoDome.Game;
+using SmuckoDome.Game.Entities;
+using SmuckoDome.Modes.Kart;
+using SmuckoDome.Net;
+using UnityEngine;
+using UnityEngine.TestTools;
+using Vec2 = System.Numerics.Vector2;
+using Vec3 = System.Numerics.Vector3;
+
+namespace SmuckoDome.Tests.PlayMode
+{
+    /// <summary>
+    /// The redesigned kart items in the real physics and over the real wire (2026-12-21; the rules alone:
+    /// port/tests/Kart/KartItemTests.cs). Every item hits a kart that's in its way and misses one that got out of it; nobody is
+    /// out of control for more than 1.2 s or touched in the two seconds after; two slots in order; a wreck's weapon taken
+    /// by another kart; whole races of sixteen with everything on; a late joiner who sees it all.
+    /// </summary>
+    public class KartItemsTests
+    {
+        static long L(GdDict<string, object?> m, string k) => m.TryGetValue(k, out var v) && v != null ? Convert.ToInt64(v) : 0L;
+        static double D(GdDict<string, object?> m, string k) => m.TryGetValue(k, out var v) && v != null ? Convert.ToDouble(v) : 0.0;
+
+        static SessionPeer Host(string lab, string track = "")
+        {
+            KartRaceMode.LabOverride = lab;
+            KartRaceMode.TrackArg = track;
+            KartRaceMode.CupState = null;
+            KartRaceMode.LastTrack = "";
+            var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
+            srv.Manual = true;
+            srv.Session.ServerLoadMode("kart");
+            return srv;
+        }
+
+        static void Done()
+        {
+            KartRaceMode.LabOverride = "";
+            KartRaceMode.TrackArg = "";
+            KartRaceMode.CupState = null;
+            KartRaceMode.ItemsOff = false;
+        }
+
+        /// <summary>The stage: Maple Court's first straight (it runs up -Z), nobody driving, no weapons in hand.</summary>
+        static KartRaceMode Stage(SessionPeer srv)
+        {
+            var m = (KartRaceMode)srv.Session.Mode!;
+            for (int i = 0; i < 60 * 8 && m.Race!.State != "race"; i++)
+                srv.Session.Tick();
+            Assert.AreEqual("race", m.Race!.State);
+            Assert.GreaterOrEqual(m.Racers.Count, 3);
+            m.Race.Hooks.Clear();   // (no surprises in the way)
+            return m;
+        }
+
+        static void Clean(KartRaceMode m)
+        {
+            foreach (var t in m.Race!.Things.ToArray())
+                m.Race.Remove(t, "fade");
+            for (int i = 0; i < m.Racers.Count; i++)
+            {
+                var r = m.Racers[i];
+                KartRace.Disarm(r.R);
+                KartRace.ClearEffects(r.R);
+                r.R.HazT = r.R.ShieldT = r.R.GapT = 0.0;
+                r.R.C.BoostT = 0.0;
+                r.R.Spun = r.R.Hits = 0;
+                r.R.OutRun = r.R.OutMax = 0.0;
+                r.R.Rank = i;
+                r.R.LabMv = Vec2.Zero;
+                Put(r, 30, -20 - i * 6);
+            }
+        }
+
+        static void Put(KartRaceMode.Racer r, double x, double z, double v = 0.0)
+        {
+            r.Kart.Position = new Vec3((float)x, 0.5f, (float)z);
+            r.Kart.Rotation = System.Numerics.Quaternion.Identity;
+            r.Kart.Velocity = new Vec3(0, 0, (float)-v);
+            r.Kart.AngularVelocity = Vec3.Zero;
+        }
+
+        /// <summary>Everything a kart can suffer, watched every tick: never out of control for more than 1.2 s on end, never spun or
+        /// set sliding in the two seconds after.</summary>
+        sealed class Watch
+        {
+            readonly KartRaceMode _m;
+            readonly Dictionary<int, (bool Out, double T, double EndedAt)> _s = new Dictionary<int, (bool, double, double)>();
+            public double Longest, SoonestAgain = 99.0;
+            public int Outs;
+            public double OutT, AllT;
+            double _clock;
+            public Watch(KartRaceMode m) { _m = m; }
+            public void Tick(double dt = 1.0 / 60.0)
+            {
+                _clock += dt;
+                foreach (var r in _m.Racers)
+                {
+                    if (r.R.Fin)
+                        continue;
+                    var s = _s.TryGetValue(r.R.Pid, out var was) ? was : (false, 0.0, -99.0);
+                    bool now = r.R.SpinT > 0.0 || r.R.SlickT > 0.0;
+                    AllT += dt;
+                    if (now)
+                        OutT += dt;
+                    if (now && !s.Item1)
+                    {
+                        Outs++;
+                        SoonestAgain = Math.Min(SoonestAgain, _clock - s.Item3);
+                        s = (true, 0.0, s.Item3);
+                    }
+                    if (now)
+                        s = (true, s.Item2 + dt, s.Item3);
+                    else if (s.Item1)
+                        s = (false, 0.0, _clock);
+                    Longest = Math.Max(Longest, s.Item2);
+                    _s[r.R.Pid] = s;
+                }
+            }
+            public void Check()
+            {
+                Assert.LessOrEqual(Longest, KartRace.SpinCap + 0.05, "never out of control for longer");
+                Assert.GreaterOrEqual(SoonestAgain, KartRace.Mercy - 0.05, "never again in the two seconds after");
+            }
+        }
+
+        // item, behind?, the victim: across and up the road from the user at (0, -10), its speed; where it is when it gets away
+        static readonly (string Item, bool Back, double X, double Z, double V, double MissX, double MissZ)[] Scenes =
+        {
+            ("minigun", false, 0, -30, 0, 4.4, -26), ("shotgun", false, 1, -17, 0, 0, -23), ("shotgun", true, 0, -3, 0, 0, 3),
+            ("uzis", false, 3.5, -10, 0, 3.5, -16), ("rpg", false, 0, -34, 0, 4.4, -34), ("rpg", true, 0, 6, 0, 4.2, 6),
+            ("molotov", false, 0, -24, 0, 4.4, -24), ("molotov", true, 0, -5, 0, 4, -3), ("speaker", false, 3.5, -13, 0, 3.5, -20),
+            ("crude", false, 0, 14, 13, 4.2, 14), ("mines", false, 0, 14, 13, 4.2, 14), ("decoy", false, 0, 14, 13, 4.2, 14), ("strapon", false, 0.6, -22, 0, 4.4, -22),
+        };
+
+        [UnityTest]
+        public IEnumerator EveryItemHitsAndCanBeDodged()
+        {
+            try
+            {
+                using var srv = Host("kart_items");
+                var m = Stage(srv);
+                var R = m.Race!;
+                Racer(m, out var me, out var o);
+                var log = new List<string>();
+                foreach (var c in Scenes)
+                    foreach (bool hit in new[] { true, false })
+                    {
+                        Clean(m);
+                        yield return null;
+                        Put(me, 0, -10);
+                        Put(o, hit ? c.X : c.MissX, hit ? c.Z : c.MissZ, c.V);
+                        if (c.V > 0.0)
+                            o.R.LabMv = new Vec2(0, -1);
+                        for (int i = 0; i < 6; i++)
+                            srv.Session.Tick();
+                        long slips = L(R.LabM, "slips"), tires = L(R.LabM, "hit_uzis"), used = L(R.LabM, "used_" + c.Item);
+                        Assert.IsTrue(R.Give(me.R, c.Item));
+                        Assert.IsTrue(R.UseFront(me.R, c.Back), c.Item + " fires");
+                        if (c.Item == "strapon")
+                            me.R.LabMv = new Vec2(0, -1);
+                        var w = new Watch(m);
+                        float sideways = 0f;
+                        for (int i = 0; i < 60 * 3; i++)
+                        {
+                            if (c.V > 0.0)
+                                me.R.HazT = 1.0;   // (the user sits still beside its own trap; the test is who comes along)
+                            srv.Session.Tick();
+                            w.Tick();
+                            if (c.V <= 0.0)
+                                sideways = Math.Max(sideways, new Vec2(o.Kart.Velocity.X, o.Kart.Velocity.Z).Length());
+                        }
+                        bool got = c.Item == "crude" ? L(R.LabM, "slips") > slips : c.Item == "uzis" ? L(R.LabM, "hit_uzis") > tires : o.R.Spun > 0;
+                        log.Add(c.Item + (c.Back ? " behind" : "") + (hit ? " hit " : " miss ") + (got ? "yes" : "no"));
+                        Assert.AreEqual(hit, got, string.Join(", ", log));
+                        Assert.AreEqual(used + 1, L(R.LabM, "used_" + c.Item));
+                        if (c.Item != "strapon")   // (karts still bump softly: that one drives into it)
+                            Assert.Less(sideways, 0.8f, c.Item + " shoves nobody");
+                        Assert.AreEqual(0, me.R.Spun, c.Item + " leaves its user alone");
+                        w.Check();
+                    }
+                Debug.Log("PCLAB kart_items: " + string.Join(", ", log));
+                // the last ones have nobody to hit: a boost, and the shield against each kind of hit
+                Clean(m);
+                Put(me, 0, 0);
+                me.R.LabMv = new Vec2(0, -1);
+                for (int i = 0; i < 150; i++)
+                    srv.Session.Tick();
+                double v0 = me.Kart.Velocity.LengthGd(), top = 0.0;
+                R.Give(me.R, "huffer");
+                R.UseFront(me.R, false);
+                for (int i = 0; i < 60; i++)
+                {
+                    srv.Session.Tick();
+                    top = Math.Max(top, me.Kart.Velocity.LengthGd());
+                }
+                Assert.Greater(top, v0 * 1.25, "HUFFER: " + v0 + " to " + top);
+                Clean(m);
+                Put(me, 0, -10);
+                Put(o, 0, -30);
+                R.Give(o.R, "shield");
+                R.UseFront(o.R, false);
+                srv.Session.Tick();
+                Assert.IsTrue(m.Arms[o.R.Pid].Has(KartArmsState.Shield));
+                R.Give(me.R, "rpg");
+                R.UseFront(me.R, false);
+                for (int i = 0; i < 60; i++)
+                    srv.Session.Tick();
+                Assert.AreEqual(0, o.R.Spun, "NOT TODAY takes the rocket");
+                Assert.IsFalse(m.Arms[o.R.Pid].Has(KartArmsState.Shield), "and is gone");
+            }
+            finally { Done(); }
+        }
+
+        static void Racer(KartRaceMode m, out KartRaceMode.Racer me, out KartRaceMode.Racer other)
+        {
+            me = m.ByPid[1];
+            var mine = me;
+            other = m.Racers.Find(r => r != mine)!;
+        }
+
+        /// <summary>Over the wire, as the host's own screen has it: a hook torn off, the roll, the second one waits behind, the front
+        /// fires first; a wreck's weapon lies on the road and another kart picks it up.</summary>
+        [UnityTest]
+        public IEnumerator HooksSlotsAndDrops()
+        {
+            try
+            {
+                using var srv = Host("kart_items");
+                var m = Stage(srv);
+                var R = m.Race!;
+                Racer(m, out var me, out var o);
+                Clean(m);
+                R.SetHooks(false);
+                me.R.Laps = 1;
+                o.R.Laps = 1;   // (well on their way)
+                srv.Session.Tick();
+                Assert.AreEqual(R.Hooks.Count, m.SeenHooks.Count);
+                CollectionAssert.AreEqual(R.Hooks.Select(h => h.Class), m.SeenHooks.Select(h => h.Class));
+                var a = R.Hooks[0];
+                var b = R.Hooks.Find(h => h.Row != a.Row && h.Class != a.Class)!;
+                var (ca, cb) = (a.Class, b.Class);
+                me.Kart.Position = a.Pos;
+                srv.Session.Tick();
+                Assert.IsFalse(m.SeenHooks[0].Up, "torn off, on every screen");
+                Assert.AreEqual((int)ca, m.Arms[1].Roll[0], "its kind in the cylinder");
+                me.Kart.Position = b.Pos;
+                for (int i = 0; i < 70; i++)
+                {
+                    srv.Session.Tick();
+                    Put(me, 30, -20);
+                }
+                var s = m.Arms[1];
+                Assert.AreEqual(ca, KartRace.ItemOf(s.Id[0])!.Class);
+                Assert.AreEqual(cb, KartRace.ItemOf(s.Id[1])!.Class);
+                Assert.IsTrue(R.Spin(me.R, 1.0, null, "test"));
+                srv.Session.Tick();
+                Assert.AreEqual(s.Id[1], m.Arms[1].Id[0], "the back one slid up");
+                Assert.AreEqual("", m.Arms[1].Id[1]);
+                var loose = m.SeenThings.Values.Single();
+                Assert.AreEqual(("loose", s.Id[0]), (loose.Kind, loose.Item));
+                yield return null;
+                Put(me, 30, -60);
+                o.Kart.Position = loose.Pos + new Vec3(0, 0.4f, 0);
+                for (int i = 0; i < 20; i++)
+                    srv.Session.Tick();
+                Assert.AreEqual(s.Id[0], m.Arms[o.R.Pid].Id[0], "another kart has it now");
+                Assert.AreEqual(0, m.SeenThings.Count);
+                for (int i = 0; i < 160; i++)
+                    srv.Session.Tick();
+                Assert.IsTrue(m.SeenHooks[0].Up && m.SeenHooks[0].Class != ca, "and the hook has another kind");
+            }
+            finally { Done(); }
+        }
+
+        /// <summary>A whole race of sixteen on CPU autopilot, everything on; the same without items to compare. Also what a tick and a
+        /// frame of the items cost here.</summary>
+        static IEnumerator Race(string track, bool items, Action<string, GdDict<string, object?>, Watch, List<double>> then)
+        {
+            KartRaceMode.ItemsOff = !items;
+            KartRaceMode.BotSkillArg = true;
+            try
+            {
+                using var srv = Host("kart16", track);
+                var m = (KartRaceMode)srv.Session.Mode!;
+                var w = new Watch(m);
+                var sw = new System.Diagnostics.Stopwatch();
+                int ticks = 0, most = 0;
+                double wall = Time.realtimeSinceStartupAsDouble;
+                while (!m.LabDone && ticks < 60 * 420 && srv.Session.State != "results")
+                {
+                    for (int i = 0; i < 120 && !m.LabDone; i++, ticks++)
+                    {
+                        srv.Session.Tick();
+                        if (m.Race!.State != "race")
+                            continue;
+                        w.Tick();
+                        most = Math.Max(most, m.Race.Things.Count);
+                    }
+                    yield return null;
+                }
+                wall = Time.realtimeSinceStartupAsDouble - wall;
+                var laps = new List<double>();
+                foreach (var r in m.Racers)
+                    laps.AddRange(r.R.LapTimes);
+                var lm = m.LabM;
+                long n = Math.Max(1, laps.Count);
+                Debug.Log(GdFormat.F("PCLAB kart16 %s items=%s: %d karts, %d laps, avg lap %.1f s, %.2f wrecks a lap, %.1f%% of the time out of control, longest %.2f s, soonest again %.2f s, most things %d, tick %.2f ms: ",
+                    track, items ? "on" : "off", (long)m.Racers.Count, n, laps.Count > 0 ? laps.Average() : 0.0, (double)w.Outs / n, 100.0 * w.OutT / Math.Max(1.0, w.AllT), w.Longest, w.SoonestAgain,
+                    (long)most, wall * 1000.0 / Math.Max(1, ticks)) + GdJson.Stringify(lm));
+                then(track, lm, w, laps);
+            }
+            finally
+            {
+                KartRaceMode.BotSkillArg = false;
+                Done();
+            }
+        }
+
+        [UnityTest, Category("Slow")]
+        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "neon")] string track)
+        {
+            double plain = 0.0;
+            long stuck = 0;   // (Back Alley's doors hold up a field of sixteen without any items too)
+            yield return Race(track, false, (_, lm, __, laps) => { plain = laps.Average(); stuck = L(lm, "unstuck"); });
+            yield return Race(track, true, (_, lm, w, laps) =>
+            {
+                Assert.AreEqual(16L, L(lm, "racers"));
+                Assert.GreaterOrEqual(L(lm, "finished"), 15L, "they get home");
+                w.Check();
+                Assert.Less(w.OutT / w.AllT, 0.15, "most of a race is driving");
+                Assert.Greater((double)w.Outs / laps.Count, 0.3, "and there is chaos");
+                Assert.Less(laps.Average(), plain * 1.3, "laps against " + plain + " without items");
+                foreach (var d in KartRace.ItemTable)
+                    Assert.Greater(L(lm, "used_" + d.Id), 0L, d.Id + " was used");
+                Assert.Greater(L(lm, "dropped"), 0L);
+                Assert.Greater(L(lm, "loose_taken"), 0L, "someone picks up what's dropped");
+                Assert.LessOrEqual(L(lm, "unstuck"), stuck + 10L);
+            });
+        }
+
+        /// <summary>The owner: "don't spin the camera when a kart spins". The real rig behind a kart that's wrecked at speed, for the
+        /// longest spin: it keeps looking where the kart was going (within 15 degrees), never turns fast, and the kart comes
+        /// out of it facing the way it went in; put back on the road elsewhere the view is simply there, with no turn round.</summary>
+        [UnityTest]
+        public IEnumerator TheCameraNeverSpins()
+        {
+            GameObject? rigGo = null;
+            try
+            {
+                using var srv = Host("kart_items");
+                var m = Stage(srv);
+                Racer(m, out var me, out _);
+                Clean(m);
+                var rig = SmuckoDome.Game.Camera.CameraRig.Create(srv.Session, null);
+                rigGo = rig.gameObject;
+                rig.enabled = false;   // (framed by hand after each tick)
+                srv.Session.RigImpl = rig;
+                Put(me, 0, 10);
+                me.R.LabMv = new Vec2(0, -1);
+                void Tick()
+                {
+                    srv.Session.Tick();
+                    rig.Frame(1.0 / 60.0, false);
+                }
+                double Diff(double a, double b) => Math.Abs(SmuckoDome.Game.Camera.VehicleChaseCam.AngleDiff(a, b)) * 180.0 / Math.PI;
+                for (int i = 0; i < 150; i++)
+                    Tick();
+                foreach (double t in new[] { 0.8, 1.0, 1.2 })
+                {
+                    Put(me, 0, 10);   // (from the start of the straight each time)
+                    for (int i = 0; i < 180; i++)
+                        Tick();
+                    me.R.HazT = 0.0;
+                    double travel = 0.0;   // (up the straight: heading 0)
+                    Assert.IsTrue(m.Race!.Spin(me.R, t, null, "test"));
+                    double off = 0.0, rate = 0.0, fov = rig.ExtraFov, kick = 0.0, last = rig.Yaw;
+                    for (int i = 0; i < 60 * 2.2; i++)
+                    {
+                        Tick();
+                        off = Math.Max(off, Diff(travel, rig.Yaw));
+                        rate = Math.Max(rate, Diff(last, rig.Yaw) * 60.0);
+                        kick = Math.Max(kick, rig.ExtraFov - fov);
+                        last = rig.Yaw;
+                    }
+                    Debug.Log(GdFormat.F("PCLAB spin_cam %.1f s: %.1f deg off the way it went, at most %.0f deg/s, fov +%.1f", t, off, rate, kick));
+                    Assert.Less(off, 15.0, "through the spin and out of it");
+                    Assert.Less(rate, 60.0, "never fast");
+                    Assert.Less(kick, 1.0, "no kick");
+                }
+                // put down elsewhere, facing another way (and rescued from there): the view turns in the same frame the kart is moved,
+                // the short way, or hardly at all
+                Put(me, 60, -100);
+                me.Kart.Rotation = System.Numerics.Quaternion.CreateFromAxisAngle(Vec3.UnitY, 2.8f);
+                double was = rig.Yaw;
+                var at = new Vec3(0, 0, -60);
+                for (int i = 0; i < 90; i++)
+                {
+                    Tick();
+                    double turned = Diff(was, rig.Yaw);
+                    Assert.IsTrue(Vec3.Distance(at, me.Kart.Position) > 1f || turned < 5.0, "frame " + i + ": " + turned + " degrees");
+                    was = rig.Yaw;
+                    at = me.Kart.Position;
+                }
+                yield return null;
+            }
+            finally
+            {
+                if (rigGo != null)
+                    UnityEngine.Object.Destroy(rigGo);
+                Done();
+            }
+        }
+
+        /// <summary>Every track, the classic rows and some seeded ones: a hook hangs clear over its road (what's overhead there is at
+        /// least 3.6 m up: a rail and a weapon at kart height), and the way from one hook to the next isn't through a wall.</summary>
+        [UnityTest]
+        public IEnumerator EveryRowHasRoomForItsHooks()
+        {
+            var log = new List<string>();
+            var bad = new List<string>();
+            foreach (var id in KartRace.TrackIds)
+            {
+                try
+                {
+                    using var srv = Host("kart_track_" + id);
+                    var m = (KartRaceMode)srv.Session.Mode!;
+                    Physics.SyncTransforms();
+                    double least = 99.0;
+                    foreach (long seed in new long[] { 0, 3, 11, 12, 40 })
+                    {
+                        var t = KartTracks.Make(id)!;
+                        t.ApplyRows(seed);
+                        var hooks = KartRace.MakeHooks(t, seed);
+                        for (int i = 0; i < hooks.Count; i++)
+                        {
+                            var p = hooks[i].Pos;
+                            double up = 0.6 + 5.4 * m.Ray(p + new Vec3(0, 0.6f, 0), p + new Vec3(0, 6f, 0)) + 1.1;
+                            least = Math.Min(least, up);
+                            if (up < 3.6)
+                                bad.Add(id + " seed " + seed + " " + p + ": " + up.ToString("0.0") + " m");
+                            if (i > 0 && hooks[i - 1].Row == hooks[i].Row && m.Ray(hooks[i - 1].Pos, p) < 1.0)
+                                bad.Add(id + " seed " + seed + " " + p + ": a wall in the row");
+                        }
+                    }
+                    log.Add(id + " " + (least > 7.0 ? "open" : least.ToString("0.0") + " m"));
+                }
+                finally { Done(); }
+                yield return null;
+            }
+            Debug.Log("PCLAB kart_rails: " + string.Join(", ", log));
+            Assert.IsEmpty(bad, string.Join("\n", bad));
+        }
+
+        /// <summary>A real client through 120 ms of lag, joining a race that's on: it has every hook, every kart's weapons and what
+        /// lies on the road; it sees the server's changes; its own button shows at once; it drives on without a snap.</summary>
+        [UnityTest]
+        public IEnumerator ALateJoinerSeesItAll()
+        {
+            KartRaceMode.LabOverride = "kart_net";
+            KartRaceMode.TrackArg = "court";
+            KartRaceMode.CupState = null;
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(1), dedicated: true, modes: new ModeRegistry());
+                srv.Session.RequestMode("kart");
+                yield return NetHandshakeTests.Until(() => srv.Session.Mode is KartRaceMode, 10, "the mode loaded");
+                var m = (KartRaceMode)srv.Session.Mode!;
+                using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("120,10,1", new GodotRng(77))!);
+                int relay = proxy.StartManual("127.0.0.1", LabPort.At(1));
+                srv.PumpEachTick(proxy);
+                srv.Node.MaxFrameTicks = 1;
+                var first = DeadlineLabTests.Join(LabPort.At(1), "First", kids, LabPort.At(1));
+                first.Node.MaxFrameTicks = 1;
+                yield return NetHandshakeTests.Until(() => m.Race != null && m.Race.State == "race" && m.Racers.Count == 1, 40, "one is racing");
+                var R = m.Race!;
+                R.SetHooks(false);
+                var a = m.Racers[0];
+                R.Give(a.R, "mines", 2);
+                R.Give(a.R, "rpg");
+                a.R.ShieldT = 60.0;
+                R.Put("oil", a.R, new Vec3(3, 0, -40), t => t.Uses = 3);
+                R.Hooks[2].T = 60.0;   // (torn off a moment ago)
+                R.HooksRev++;
+                var cl = DeadlineLabTests.Join(LabPort.At(1), "Late", kids, relay);
+                cl.Node.MaxFrameTicks = 1;
+                yield return NetHandshakeTests.Until(() => cl.Session.Mode is KartRaceMode x && x.T != null && x.Arms.Count >= 2 && x.Me != null && x.Own != null, 40, "the late joiner is in");
+                var c = (KartRaceMode)cl.Session.Mode!;
+                int pid = a.R.Pid;
+                Assert.AreEqual(("mines", 2, "rpg"), (c.Arms[pid].Id[0], c.Arms[pid].Ammo[0], c.Arms[pid].Id[1]), "everyone's weapons");
+                Assert.IsTrue(c.Arms[pid].Has(KartArmsState.Shield));
+                Assert.IsNotNull(c.KartOf(pid), "on the kart it belongs to");
+                Assert.AreEqual("oil", c.SeenThings.Values.Single().Kind);
+                Assert.AreEqual(R.Hooks.Count, c.SeenHooks.Count);
+                CollectionAssert.AreEqual(R.Hooks.Select(h => (h.Class, h.Up)), c.SeenHooks.Select(h => (h.Class, h.Up)), "every hook");
+                // the late one gets a rocket and fires it itself, over the lag
+                var mine = m.ByPid[cl.Net.MyId];
+                R.Give(mine.R, "rpg");
+                yield return NetHandshakeTests.Until(() => c.Arms[cl.Net.MyId].Id[0] == "rpg", 10, "my own weapon");
+                bool press = false;
+                cl.Session.LocalBot = (p, t) =>
+                {
+                    var f = InputFrame.Of(Vec2.Zero, press ? Buttons.Slap : Buttons.None);
+                    f.Raw = new Vec2(0, -1);
+                    f.Human = true;
+                    return f;
+                };
+                yield return NetHandshakeTests.Until(() => c.Own!.Velocity.LengthGd() > 8.0, 15, "driving");
+                press = true;
+                yield return NetHandshakeTests.Until(() => R.Things.Any(t => t.Kind == "rocket"), 5, "the server fired it");
+                yield return NetHandshakeTests.Until(() => c.SeenThings.Values.Any(t => t.Kind == "rocket") || L(R.LabM, "used_rpg") > 0 && c.Got.ContainsKey("gone"), 5, "and I see it fly");
+                yield return NetHandshakeTests.Until(() => c.Arms[cl.Net.MyId].Id[0] == "", 5, "spent");
+                // a wreck: the server spins it, its client spins too, no snap
+                R.Give(mine.R, "huffer");
+                for (int i = 0; i < 30; i++)
+                    yield return null;
+                mine.R.HazT = 0.0;
+                R.Spin(mine.R, 1.0, null, "test");
+                yield return NetHandshakeTests.Until(() => c.Pc!.SpinT > 0.0, 5, "my kart spins");
+                Assert.IsTrue(c.OutOfControl(c.Own!), "and my camera knows");
+                a.R.ShieldT = a.R.HazT = 0.0;
+                R.Spin(a.R, 1.0, null, "test");
+                yield return NetHandshakeTests.Until(() => c.OutOfControl(c.KartOf(pid)!), 5, "and for anyone else's kart, if I watch it");
+                yield return NetHandshakeTests.Until(() => c.SeenThings.Values.Any(t => t.Kind == "loose" && t.Item == "huffer"), 5, "and my weapon lies there");
+                yield return NetHandshakeTests.Until(() => c.Arms[cl.Net.MyId].Has(KartArmsState.Mercy), 5, "then I can't be touched");
+                Debug.Log("PCLAB kart_items_net: " + GdJson.Stringify(c.LabPredStats()));
+                Assert.AreEqual(0L, L(c.LabPredStats(), "snaps"));
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+                Done();
+            }
+        }
+    }
+}
