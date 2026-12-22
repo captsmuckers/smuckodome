@@ -118,6 +118,14 @@ namespace SmuckoDome.Game.UI
         public string BigLabel = "", BigNumber = "";
         public List<string>[] Teams = { new List<string>(), new List<string>() };
         public bool HasTeams, TakeOffer;
+        /// <summary>Kart has its own controls (Settings &gt; Controls): read out of the card's lines they came as "Move" and "Kart_drive".</summary>
+        static readonly (string, string)[] Kart =
+        {
+            ("{kart_gas}", "Gas"), ("{kart_brake}", "Brake, reverse"), ("{kart_left} {kart_right}", "Steer"), ("{kart_drift}", "Hop, drift, trick"),
+            ("{kart_item}", "Fire your weapon"), ("{kart_rear}", "Look behind"),
+        };
+        /// <summary>Kart: my own steering help on the CONTROLS tab.</summary>
+        public bool SteerHelp;
 
         /// <summary>prematch_hud.gd:1140-1164 step_row: what a step sends (the host / acting host sets, anyone else suggests).</summary>
         public string StepAsk(Row r, int d) => r.Id == "map" ? "set:map:step" + (d > 0 ? "+1" : "-1")
@@ -127,7 +135,7 @@ namespace SmuckoDome.Game.UI
         public static PrematchModel From(GdDict<string, object?> pm, bool open, string modeId, IModeRegistry? reg, ModeBase? mode,
             int me, bool host, bool spect, Func<int, string> nameOf)
         {
-            var m = new PrematchModel { Open = open };
+            var m = new PrematchModel { Open = open, SteerHelp = modeId == "kart" && !spect };
             var meta = reg?.MetaOf(modeId);
             var card = TabCardData.For(mode, reg, modeId);
             m.Title = (meta?.Name ?? card?.Title ?? modeId).ToUpperInvariant();
@@ -144,7 +152,7 @@ namespace SmuckoDome.Game.UI
                 m.Score = "●  " + ControlsRows.ScoreLine(null, card.How);
                 m.How.AddRange(card.How);
                 m.Tip = card.Tip;
-                m.Controls = ControlsRows.For(card.Goal, card.How, card.Tip);
+                m.Controls = ControlsRows.For(card.Goal, card.How, card.Tip, modeId == "kart" ? Kart : null);
             }
             m.Editor = host || acting == me;
             if (pm.Get("rows", null) is System.Collections.IList rows)

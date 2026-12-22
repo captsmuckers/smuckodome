@@ -342,7 +342,9 @@ namespace SmuckoDome.Core.Bartender
         /// or the same first three pattern words when a drink or number is among them. Returns the line it echoes, or null.</summary>
         public static string? EchoesShape(string say, IEnumerable<string> own)
         {
-            string a = Shape(say);
+            // (2026-12-22: two drinks in one order are one slot, or every pair would open like the last)
+            static string One(string shape) => shape.Replace("drink and drink", "drink");
+            string a = One(Shape(say));
             var aw = a.Split(' ');
             bool slots = Array.IndexOf(aw, "drink") >= 0 || Array.IndexOf(aw, "n") >= 0;
             if (!slots)
@@ -352,7 +354,7 @@ namespace SmuckoDome.Core.Bartender
                 early |= aw[i] == "drink" || aw[i] == "n";
             foreach (var line in own)
             {
-                string b = Shape(line);
+                string b = One(Shape(line));
                 if (a == b)
                     return line;
                 var bw = b.Split(' ');
@@ -539,16 +541,16 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>
         /// Her line made to name the drink she really pours (index into BarRules.Drinks; the last try's fix when every try
         /// named another one): other menu drinks and off-menu drinks become its spoken name, and when it's still not named,
-        /// "Swamp Juice." goes in front.
+        /// "Swamp Juice." goes in front. With a second drink in the order (<paramref name="also"/>), both are named; <paramref name="waits"/> may be.
         /// </summary>
-        public static string FixDrink(string say, int drink)
+        public static string FixDrink(string say, int drink, int also = -1, int waits = -1)
         {
             string name = SmuckoDome.Core.Casino.BarMenu.Spoken(drink);
             if (name == "")
                 return say;
             var wrong = new List<string>();
             foreach (int d in SmuckoDome.Core.Casino.BarMenu.NamedIn(say))
-                if (d != drink)
+                if (d != drink && d != also && d != waits)
                     foreach (var a in SmuckoDome.Core.Casino.BarMenu.Aliases[d])
                         if (Array.IndexOf(SmuckoDome.Core.Casino.BarMenu.Choice, a) < 0)
                             wrong.Add(a);
@@ -559,8 +561,14 @@ namespace SmuckoDome.Core.Bartender
             string s = say;
             foreach (var a in wrong)
                 s = AliasRegex(a).Replace(s, name);
-            if (!SmuckoDome.Core.Casino.BarMenu.NamedIn(s).Contains(drink))
-                s = char.ToUpperInvariant(name[0]) + name.Substring(1) + ". " + s;
+            var named = SmuckoDome.Core.Casino.BarMenu.NamedIn(s);
+            string front = named.Contains(drink) ? "" : name;
+            if (also >= 0 && !named.Contains(also))
+                front = front == "" ? "And " + SmuckoDome.Core.Casino.BarMenu.Spoken(also) : front + " and " + SmuckoDome.Core.Casino.BarMenu.Spoken(also);
+            if (front.StartsWith("And ", StringComparison.Ordinal))
+                s += " " + front + ".";
+            else if (front != "")
+                s = char.ToUpperInvariant(front[0]) + front.Substring(1) + ". " + s;
             return s;
         }
 
@@ -587,8 +595,13 @@ namespace SmuckoDome.Core.Bartender
         public static string Clean(string s, int maxWords = 30)
         {
             s = StageDirections.Replace(s, "");
+            // (2026-12-22: "It was just... a mirror." was split at the dots and lost its end)
+            s = Regex.Replace(s, @"\b(so|very|too|such|just|a|an|the|your|my|how)\s*(?:…|\.{2,})\s*(?=[a-z])", "$1 ", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"\s*(?:…|\.{2,})\s*(?=[a-z])", ", ");
+            s = Regex.Replace(s, @"\s*(?:…|\.{2,})", ".");
             s = Punct(s.Replace("!", ".").Replace("..", ".").Replace("’", "'"));
             s = Opener.Replace(s, "");
+            s = Regex.Replace(s, @"(?<=[.?])\s*[”""]?\s*,\s*$", "");   // (a bit of JSON after the last stop: 'worth making?”,')
             if (s.Length > 0)
                 s = char.ToUpperInvariant(s[0]) + s.Substring(1);
             var parts = SentenceSplit.Split(s);

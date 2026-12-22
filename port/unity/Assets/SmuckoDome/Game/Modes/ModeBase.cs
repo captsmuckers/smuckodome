@@ -217,6 +217,7 @@ namespace SmuckoDome.Game.Modes
             p.AngularVelocity = Vec3.Zero;
             if (p is PlayerBody pb)
             {
+                pb.PlacedQuietly();   // (put there: a respawn a step away sounded as a crash)
                 pb.ResetMotion(pos);
                 if (SoftRespawns)
                     pb.SoftSettleIfBuried();   // (a spot in the ground: lifted out, not flung)
@@ -312,6 +313,8 @@ namespace SmuckoDome.Game.Modes
         public List<string> MatchPay() => Scoring.MatchPay(MvpScore, Teams, TeamName);
         public virtual GdDict<string, RecordStat> RecordsStats() => new GdDict<string, RecordStat>();
         public virtual GdDict<int, double> ResultsRank() => !Scoring.Scores.IsEmpty ? Scoring.Scores : Scoring.CreditBy;
+        /// <summary>The order they came in, for the results card (a race); empty = by wins and scores.</summary>
+        public virtual GdDict<int, int> ResultsPlaces() => new GdDict<int, int>();
         public virtual string ResultsUnit() => !Scoring.Scores.IsEmpty ? "PTS" : (!Scoring.CreditBy.IsEmpty ? "$" : "");
         public virtual List<int> TeamScore() => new List<int>();
 

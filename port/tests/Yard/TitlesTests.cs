@@ -35,5 +35,35 @@ namespace SmuckoDome.Core.Tests.Yard
             var (champ, loser) = Titles.Pick(item.In.IntList("pids"), names, ledger, played);
             return new { champ, loser };
         });
+
+        /// <summary>Players (points, wins, rounds played), pids from 1 -> who wears the crown and the cap.</summary>
+        static (int Champ, int Loser) Wear(params (long Pts, long Wins, long Played)[] ps)
+        {
+            var pids = new List<int>();
+            var names = new GdDict<int, string>();
+            var ledger = new GdDict<string, LedgerEntry>();
+            var played = new GdDict<string, long>();
+            foreach (var p in ps)
+            {
+                int pid = pids.Count + 1;
+                pids.Add(pid);
+                names[pid] = "p" + pid;
+                ledger["p" + pid] = new LedgerEntry { Pts = p.Pts, Wins = p.Wins };
+                played["p" + pid] = p.Played;
+            }
+            return Titles.Wear(pids, names, ledger, played);
+        }
+
+        [Test]
+        public void TheCrownTakesAWinAndTheCapTakesTwo()
+        {
+            Assert.AreEqual((0, 0), Wear((4, 0, 3)), "alone, 8th of 8, some awards: neither");
+            Assert.AreEqual((1, 0), Wear((9, 1, 3)), "alone and won one");
+            Assert.AreEqual((1, 2), Wear((9, 1, 3), (2, 0, 3)));
+            Assert.AreEqual((0, 2), Wear((9, 0, 3), (2, 0, 3)), "nobody has won yet: no crown, but there is a last");
+            Assert.AreEqual((0, 2), Wear((9, 0, 3), (5, 1, 3)), "the leader hasn't won: the crown isn't handed down");
+            Assert.AreEqual((1, 0), Wear((9, 1, 3), (0, 0, 0)), "the other one hasn't played");
+            Assert.AreEqual((0, 0), Wear((0, 0, 0), (0, 0, 0)));
+        }
     }
 }

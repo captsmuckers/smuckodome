@@ -109,7 +109,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Lines.Enqueue(Line("Pacifico. You always ask for the same thing."));
             llm.Lines.Enqueue(Line("A Pacifico for the gentleman with impeccably cheap taste."));
             var r = Say(b, "Good evening. Could I please have a Pacifico?", new BarState { Chips = 100 });
-            Assert.AreEqual("A Pacifico for the gentleman with impeccably cheap taste.", r.Say);
+            Assert.AreEqual("A Pacifico for the one with impeccably cheap taste.", r.Say);
             CollectionAssert.AreEqual(new[] { BartenderBrain.HistoryWhy }, r.RetryWhy);
 
             // every try invents one: never kept, a scripted line instead
@@ -172,7 +172,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             string user = User(llm.Bodies[3]);
             StringAssert.DoesNotContain("last order", user, "his last order isn't this exchange's drink");
             StringAssert.DoesNotContain("Hot Sauce", user);
-            StringAssert.Contains("[earlier] customer said: '[drink], please.' -> you did: pour", user);
+            StringAssert.DoesNotContain("[earlier]", user, "a new order needs nothing earlier (2026-12-22)");
             StringAssert.Contains("can't afford Suds (10 chips; they have 5)", user);
             Assert.AreEqual("Suds costs ten, and you have five. Count slower.", r.Say);
             CollectionAssert.AreEqual(new[] { BartenderBrain.OtherDrinkWhy }, r.RetryWhy);
@@ -352,7 +352,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Lines.Enqueue(Line("Useless? I've kept you upright for an hour.", "annoyed"));
             var r = Say(b, "Just pour, you useless witch.", new BarState { Chips = 50 });
             // (take 6: the repeated comeback opener is freshened in place instead of retried)
-            Assert.AreEqual("This from the man who smells of the floor.", r.Say);
+            Assert.AreEqual("This from the one who smells of the floor.", r.Say);
             Assert.IsEmpty(r.RetryWhy, "five lines apart, both comebacks: fixed in place, no retry");
             CollectionAssert.Contains(r.Fixed, "opener");
         }
@@ -369,7 +369,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Lines.Enqueue(Line("Water. Hydration, how daring."));
             llm.Lines.Enqueue(Line("Hydration, how daring. Your Water, sir."));
             var r = Say(b, "A water.", new BarState { Chips = 400 });
-            Assert.AreEqual("Hydration, how daring. Your Water, sir.", r.Say);
+            Assert.AreEqual("Hydration, how daring. Your Water.", r.Say);
             CollectionAssert.AreEqual(new[] { BartenderBrain.PourOpenerWhy }, r.RetryWhy);
             StringAssert.Contains("Say its name, Water, anywhere in the line", User(llm.Bodies[5]));
         }
@@ -529,7 +529,8 @@ namespace SmuckoDome.Core.Tests.Bartender
                                                                                // "You said" opener of #5 is freshened in place
                 "11 fixed: You're broke, Vinny.",                              // Moon Milk cut (he didn't name it), "still" dropped
                 "13 retry: " + BartenderBrain.GarbledWhy,                      // "So you that shot."
-                "16 fixed: Poor thing, you can't taste the bitterness of your own pride.", // hot sauce cut, "Poor," mended, "still" dropped
+                "14 fixed: Says the one who still thinks I serve dishwater when they're the one who ordered it twice.",
+            "16 fixed: Poor thing, you can't taste the bitterness of your own pride.", // hot sauce cut, "Poor," mended, "still" dropped
                 "17 fixed: The same hot sauce shot. How sweet of you to ask, only five chips left.", // darling
                 "18 retry: " + BartenderBrain.PourOpenerWhy,                   // a third pour opening with its drink
                 "19 retry: " + BartenderBrain.FarewellWhy,                     // "Stay awhile."

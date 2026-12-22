@@ -117,8 +117,12 @@ namespace SmuckoDome.Core.Tests.Bartender
                 StringAssert.Contains(BartenderBrain.MirrorHint, user);
                 StringAssert.DoesNotContain("They're leaving", user);
             }
-            StringAssert.Contains("No mirror shows you", Repo.Persona().Brief);
-            Assert.IsTrue(Repo.Persona().LikedLines.Exists(l => l.Contains("mirror")), "an example line");
+            // (2026-12-22: out of the brief and the shown examples, which are in every prompt; told when a mirror comes up)
+            StringAssert.DoesNotContain("mirror", Repo.Persona().Brief);
+            var (fresh, llm3) = Make();
+            Assert.IsFalse(fresh.ExamplePool().Exists(LineText.MentionsMirror));
+            Say(fresh, "Nice mirror.");
+            StringAssert.Contains(BartenderBrain.MirrorFact, User(llm3.Bodies[1]));
             Assert.Less(BartenderBrain.MirrorHint.Length, 130);
         }
 
@@ -265,7 +269,7 @@ namespace SmuckoDome.Core.Tests.Bartender
                 llm.Lines.Enqueue(Line("No tab number " + i + ", chips first.", "annoyed"));
                 Say(b, Tab);
                 string user = User(llm.Bodies.Last(x => x.Contains("answer this")));
-                string hint = user.Substring(user.LastIndexOf('\n') + 1);
+                string hint = user.Split('\n').Last(l => !l.StartsWith("Not that"));
                 Assert.AreNotEqual(last, hint, "never the same way twice in a row");
                 hints.Add(hint);
                 last = hint;

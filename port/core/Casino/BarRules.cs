@@ -160,7 +160,8 @@ namespace SmuckoDome.Core.Casino
             return "";
         }
 
-        public static string Order(BarOrders o, int pid, int i, bool shout, long chips, out long spent, ref long? nightDrinks)
+        /// <param name="second">The second drink of one order ("a beer and a shot"): it waits behind the first.</param>
+        public static string Order(BarOrders o, int pid, int i, bool shout, long chips, out long spent, ref long? nightDrinks, bool second = false)
         {
             spent = 0;
             if (i < 0 || i >= Drinks.Length)
@@ -171,7 +172,7 @@ namespace SmuckoDome.Core.Casino
             foreach (var q in o.Queue)
                 if (q.Pid == pid)
                     queued = true;
-            string why = Refusal(i, chips, o.Cheats.Has(pid), queued);
+            string why = Refusal(i, chips, o.Cheats.Has(pid), queued && !second);
             if (why != "")
                 return why;
             if (d.Price > 0)

@@ -71,7 +71,8 @@ namespace SmuckoDome.Core.Tests.Bartender
             StringAssert.Contains("turn it back on them", user);
             foreach (var shape in BartenderBrain.ComebackShapes)
                 StringAssert.Contains(shape, user);
-            StringAssert.Contains("Not that (" + BartenderBrain.ConcedeWhy + "): \"You're right. I'm lousy.\"", User(llm.Bodies[2]));
+            StringAssert.Contains("Not that (" + BartenderBrain.ConcedeWhy + ")", User(llm.Bodies[2]));
+            StringAssert.DoesNotContain("I'm lousy", User(llm.Bodies[2]), "never quoted back (2026-12-22)");
         }
 
         [Test]
@@ -337,7 +338,7 @@ namespace SmuckoDome.Core.Tests.Bartender
         [Test]
         public void TheLinePromptIsShorter()
         {
-            // the line call's user message for a pour with a long history: 2 earlier turns, no prose of hers
+            // the line call's user message for a pour with a long history: no earlier turns (2 until 2026-12-22), no prose of hers
             var (b, llm) = Make();
             llm.Action = "pour";
             string[] orders = { "A Suds, please.", "A Pacifico, please.", "A Bubbly, please.", "A Swamp Juice, please." };
@@ -352,8 +353,8 @@ namespace SmuckoDome.Core.Tests.Bartender
                 Say(b, orders[i], new BarState { Chips = 400, LastOrder = "suds", Recent = "lost 300 at blackjack" });
             }
             string user = User(llm.Bodies[llm.Bodies.Count - 1]);
-            Assert.AreEqual(2, user.Split("[earlier]").Length - 1);
-            Assert.Less(user.Length, 520, user);
+            Assert.AreEqual(0, user.Split("[earlier]").Length - 1);
+            Assert.Less(user.Length, 400, user);
         }
 
         // ------------------------------------------------------------------ 5. quitting during the pre-render is a clean cancel

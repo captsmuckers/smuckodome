@@ -7,3 +7,4 @@ Casino and bar models in the Unity build (Creative Commons Attribution 4.0, CC B
 - pool_table: "Pool Table Traditional" by fizyman (https://sketchfab.com/3d-models/pool-table-traditional-e0b938c0c2e74eb794a49ebde2543977)
 
 Dartboard (LILITH'S and the Rec Room): "Dartboard" by Poly Haven (polyhaven.com), Creative Commons Zero (CC0).
+Lettering in the lounge: Noto Serif Display Bold, Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic), SIL Open Font License 1.1.

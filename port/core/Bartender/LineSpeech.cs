@@ -89,6 +89,9 @@ namespace SmuckoDome.Core.Bartender
             return MirrorAsk.IsMatch(t) && !MirrorOther.IsMatch(t);
         }
 
+        /// <summary>A mirror or a reflection is mentioned at all.</summary>
+        public static bool MentionsMirror(string text) => Regex.IsMatch(text, @"\b(?:mirrors?|reflections?)\b", I);
+
         static readonly Regex MirrorDenied = new Regex(
             @"\b(?:broken|cracked|dirty|dusty|smudged|foggy|filthy) (?:old )?(?:mirror|glass)\b|\bmirror(?:'s| is) (?:just |only |so |a bit )?(?:broken|cracked|dirty|dusty|smudged|foggy|filthy)\b"
             + @"|\blook (?:closer|harder|again)\b|\bi(?:'m| am) (?:right |standing )?in (?:it|the mirror|that mirror)\b|\byou can see me (?:in|there)\b", I);

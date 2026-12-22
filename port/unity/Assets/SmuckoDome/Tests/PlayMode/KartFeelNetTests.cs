@@ -8,6 +8,9 @@ using SmuckoDome.Core.Kart;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Core.Rng;
 using SmuckoDome.Game;
+using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.Space;
+using SmuckoDome.Game.World;
 using SmuckoDome.Modes.Kart;
 using SmuckoDome.Net;
 using UnityEngine;
@@ -193,6 +196,202 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>One shove of 13 m that only the server knows of, to a kart going at up to 39 m/s, with the answers up to 15 ticks old: one snap, then the two agree. (It
+        /// went on for good: each snap put the kart a lag behind, which at that speed was worth the next one.) And one that's been put back on the road
+        /// is put there.</summary>
+        [Test]
+        public void OneSnapIsEnough()
+        {
+            using var srv = SessionPeer.Server(LabPort.At(1), dedicated: true, modes: new ModeRegistry());
+            srv.Manual = true;
+            srv.Session.ServerLoadMode("lobby");
+            foreach (float speed in new[] { 14f, 26f, 39f })
+                foreach (int lag in new[] { 6, 10, 15 })
+                    OneShove(srv, speed, lag);
+        }
+
+        static void OneShove(SessionPeer srv, float speed, int lag)
+        {
+            string at = speed + " m/s, " + lag + " ticks: ";
+            var v = (EntityBase)srv.Session.SpawnAt("prop", new Vec3(0, 50, 0), System.Numerics.Quaternion.Identity, new GdDict<string, object?> { ["size"] = new List<object?> { 0.4, 0.4, 0.4 }, ["mass"] = 2.0 });
+            var pred = new VehiclePredictor();
+            var go = new Vec3(0, 0, -speed);
+            v.Velocity = go;
+            var server = new List<(Vec3 P, Vec3 V)> { (v.Position, go) };
+            for (int i = 1; i <= 400; i++)
+            {
+                int a = i - lag;
+                if (a > 0)
+                    pred.Ack(a, server[a].P, System.Numerics.Quaternion.Identity, server[a].V);
+                pred.BeforeStep(v);
+                Assert.AreEqual(i, pred.NextSeq());
+                v.Position += v.Velocity / 60f;
+                var (p, sv) = server[i - 1];
+                server.Add((p + sv / 60f + (i == 100 ? new Vec3(13, 0, 0) : Vec3.Zero), sv));
+                if (i == 300)   // (rescued)
+                    server[i] = (new Vec3(30, 50, 40), Vec3.Zero);
+                if (i == 300 + lag + 1)
+                    Assert.Less(Vec3.Distance(v.Position, new Vec3(30, 50, 40)), 0.1f, at + "put back");
+                if (i == 299)
+                {
+                    Assert.AreEqual(1, pred.Snaps, at + "one snap for one shove");
+                    Assert.Less(Vec3.Distance(v.Position, server[i].P), 0.05f, at + "and there they are together");
+                }
+            }
+            Assert.AreEqual(2, pred.Snaps, at);
+        }
+
+        /// <summary>A correction of 9 m that would end behind a wall, on every finished course, at every wall by the road: the kart stays on this side of it. And one along the
+        /// road takes it there, over crests and dips, never into the ground.</summary>
+        [UnityTest]
+        public IEnumerator ACorrectionGoesThroughNothing([Values("court", "park", "volcano", "snow", "factory", "harbour", "alley", "haunted", "jungle")] string track)
+        {
+            KartRaceMode.LabOverride = "kart_net";
+            KartRaceMode.TrackArg = track;
+            KartRaceMode.CupState = null;
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
+                srv.Manual = true;
+                srv.Session.ServerLoadMode("kart");
+                for (int i = 0; i < 30; i++)
+                    srv.Session.Tick();
+                yield return null;
+                var m = (KartRaceMode)srv.Session.Mode!;
+                var t = m.T!;
+                var kart = m.Racers[0].Kart;
+                var scene = kart.gameObject.scene.GetPhysicsScene();
+                int walls = 0, along = 0;
+                var bad = new List<string>();
+                for (double s = 0.0; s < t.LapLen; s += 4.0)
+                {
+                    Vec2 a = t.AtLap(s), d = (t.AtLap(GdMath.FPosMod(s + 1.0, t.LapLen)) - a).Normalized();
+                    var from = t.G3(a, 0.42);
+                    if (!scene.Raycast(from.ToUnity() + Vector3.up * 0.5f, Vector3.down, out var under, 3f, PhysicsLayers.UnityMaskOf(1), QueryTriggerInteraction.Ignore))
+                        continue;
+                    from.Y = under.point.y + 0.42f;
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        var to = from + new Vec3(-d.Y * side, 0f, d.X * side) * 9f;
+                        bool wall = scene.Raycast(from.ToUnity() + Vector3.up * 0.25f, (to - from).ToUnity().normalized, out var h, 9f, PhysicsLayers.UnityMaskOf(1), QueryTriggerInteraction.Ignore)
+                            && Mathf.Abs(h.normal.y) < 0.4f && h.rigidbody == null;
+                        if (!wall)
+                            continue;
+                        walls++;
+                        kart.Position = from;
+                        kart.Velocity = Vec3.Zero;
+                        var pred = new VehiclePredictor { Clear = (x, y) => KartDrive.Clear(kart, x, y) };
+                        pred.NextSeq();
+                        pred.BeforeStep(kart);
+                        pred.NextSeq();
+                        // (I'm 9 m further on than it was; the server had it a wall's width this way)
+                        pred.Ack(1, to, kart.Rotation, new Vec3(0f, 0f, 20f));
+                        pred.Clear = (x, y) => KartDrive.Clear(kart, from, y);
+                        pred.BeforeStep(kart);
+                        float got = Vec3.Distance(new Vec3(kart.Position.X, 0f, kart.Position.Z), new Vec3(from.X, 0f, from.Z));
+                        if (got > h.distance)
+                            bad.Add("s " + s.ToString("0") + " side " + side + ": " + got.ToString("0.0") + " m, the wall at " + h.distance.ToString("0.0"));
+                    }
+                    var end = t.G3(t.AtLap(GdMath.FPosMod(s + 9.0, t.LapLen)), 0.42);
+                    var at = KartDrive.Clear(kart, from, end);
+                    if (scene.Raycast(at.ToUnity() + Vector3.up * 0.8f, Vector3.down, out var g, 4f, PhysicsLayers.UnityMaskOf(1), QueryTriggerInteraction.Ignore) && at.Y < g.point.y + 0.2f)
+                        bad.Add("s " + s.ToString("0") + ": in the ground");
+                    along++;
+                }
+                Debug.Log("PCLAB kart_correct " + track + ": " + walls + " walls, " + along + " places along the road, " + bad.Count + " bad: " + string.Join("; ", bad.GetRange(0, Math.Min(6, bad.Count))));
+                Assert.Greater(along, 60);
+                Assert.IsEmpty(bad);
+            }
+            finally
+            {
+                KartRaceMode.LabOverride = "";
+                KartRaceMode.TrackArg = "";
+            }
+        }
+
+        /// <summary>The connection stutters on purpose, every four seconds of a lap over BOOM &amp; SONS: nothing reaches the server for 5, 10, then 15 ticks, then all of it in a
+        /// heap, and it leaves some out to catch up. A second and a half later the driver's kart is where the server's is, its drift and boost as well;
+        /// never a snap, and what's drawn never leaps.</summary>
+        [UnityTest]
+        public IEnumerator AStutterHeals()
+        {
+            KartRaceMode.LabOverride = "kart_net";
+            KartRaceMode.TrackArg = "factory";
+            KartRaceMode.CupState = null;
+            KartRaceMode.LastTrack = "";
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(1), dedicated: true, modes: new ModeRegistry());
+                srv.Session.RequestMode("kart");
+                yield return NetHandshakeTests.Until(() => srv.Session.Mode is KartRaceMode, 10, "the mode loaded");
+                var m = (KartRaceMode)srv.Session.Mode!;
+                using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("120,10,0", new GodotRng(77))!);
+                int relay = proxy.StartManual("127.0.0.1", LabPort.At(1));
+                srv.PumpEachTick(proxy);
+                var cl = DeadlineLabTests.Join(LabPort.At(1), "Driver", kids, relay);
+                srv.Node.MaxFrameTicks = 1;
+                cl.Node.MaxFrameTicks = 1;
+                yield return NetHandshakeTests.Until(() => cl.Session.Mode is KartRaceMode cm && cm.T != null, 30, "the client built the track");
+                var c = (KartRaceMode)cl.Session.Mode!;
+                bool drifting = false;
+                int held = 0;
+                cl.Session.TickClock = () => 1.0;   // (looked at once a tick, at the tick: not wherever between two this frame falls)
+                cl.Session.LocalBot = (me, t) => Drive(c, ref drifting, ref held);
+                yield return NetHandshakeTests.Until(() => c.Me != null && c.Me.State == "race" && c.Own != null, 30, "racing");
+                c.Own!.Between = true;   // (as KartLook has it where there's a picture)
+                m.Race!.T.Hazards.Clear();
+                var sv = m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!;
+                long t0 = cl.Ticks, was = t0;
+                int stalls = 0;
+                double peak = 0.0, leap = 0.0, calm = 99.0;
+                var bad = new List<string>();
+                var said = new List<string>();
+                Vector3 d1 = default, d2 = default;
+                int[] howLong = { 5, 10, 15 };
+                yield return NetHandshakeTests.Until(() =>
+                {
+                    if (cl.Ticks == was)
+                        return false;
+                    was = cl.Ticks;
+                    long k = cl.Ticks - t0, u = k % 240;
+                    var d = c.Own!.DrawnPose.position;
+                    float l = (d - 2f * d1 + d2).magnitude;
+                    if (k > 5 && l > 0.2f)
+                        said.Add("LEAP " + l.ToString("0.00") + " at tick " + u + ", err " + c.Pred.Last.ToString("0.0") + " v " + c.Own.Velocity.Length().ToString("0"));
+                    if (k > 5)
+                        leap = Math.Max(leap, l);
+                    (d2, d1) = (d1, d);
+                    peak = Math.Max(peak, c.Pred.Last);
+                    if (u == 0 && k > 0)
+                    {
+                        sv.LabStall = howLong[stalls++ % 3];
+                        peak = 0.0;
+                    }
+                    calm = u <= 90 ? 99.0 : Math.Min(calm, c.Pred.Last);
+                    if (u == 110 && stalls > 0)
+                    {
+                        said.Add(howLong[(stalls - 1) % 3] + " ticks at " + c.Own.Velocity.Length().ToString("0") + " m/s: " + peak.ToString("0.0") + " m off, then " + calm.ToString("0.00"));
+                        if (calm > 0.3)
+                            bad.Add(said[said.Count - 1]);
+                    }
+                    return stalls == 12 && u == 120;
+                }, 200, "twelve stutters");
+                Debug.Log("PCLAB kart_stutter: " + string.Join("; ", said) + ". snaps " + c.Pred.Snaps + " boosts put right " + c.BoostFixes + " drifts " + c.DriftFixes + " late " + sv.KinLate + " skipped " + sv.KinSkip + ", the drawn kart's worst leap " + leap.ToString("0.00") + " m");
+                Assert.Greater(sv.KinLate, 100, "it stuttered");
+                Assert.IsEmpty(bad, string.Join("; ", bad));
+                Assert.AreEqual(0, c.Pred.Snaps, "snaps");
+                Assert.Less(leap, 0.2, "a leap in the picture");
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+                KartRaceMode.LabOverride = "";
+                KartRaceMode.TrackArg = "";
+            }
+        }
+
         /// <summary>The start as somebody who joined sees it, through 120 ms: on the grid, the green light, up the straight. The PC once saw the picture leap as the race
         /// began. The real rig on the client, a frame a tick: no frame is off the line between its neighbours, from the
         /// grid to two seconds up the road.</summary>
@@ -234,6 +433,13 @@ namespace SmuckoDome.Tests.PlayMode
                 cl.Session.RigImpl = rig;
                 rig.ResetFor(c);
                 rig.Cam.aspect = 16f / 9f;
+                cl.Session.TickClock = () => 1.0;   // (a frame a tick, at the tick)
+                c.Own!.Between = true;   // (as KartLook has it where there's a picture)
+                var sv = ((KartRaceMode)srv.Session.Mode!).Racers.Find(r => !r.R.Cpu && r.R.Pid != 1)!;
+                double Err() => Convert.ToDouble(c.LabPredStats()["pred_max"]);
+                double errMax = 0.0;
+                float went = -1f;
+                var wentLight = KartLight.Off;
                 var px = new List<(Vector2 P, bool Race, float V)>();
                 long tick = cl.Ticks, green = -1;
                 yield return NetHandshakeTests.Until(() =>
@@ -245,6 +451,9 @@ namespace SmuckoDome.Tests.PlayMode
                     var v = rig.Cam.WorldToViewportPoint(c.Own!.DrawnPose.position);
                     bool race = c.Me!.State == "race";
                     if (race && green < 0) green = tick;
+                    errMax = Err();
+                    if (went < 0f && !c.Pc!.Locked)
+                        (went, wentLight) = ((float)tick, c.Light);
                     px.Add((new Vector2(v.x * 1920f, v.y * 1080f), race, c.Own.Velocity.Length()));
                     return green >= 0 && tick - green > 60 * 3;
                 }, 60, "three seconds of racing");
@@ -257,8 +466,9 @@ namespace SmuckoDome.Tests.PlayMode
                     double d = (px[i].P - (px[i - 1].P + px[i + 1].P) * 0.5f).magnitude;
                     if (d > worst) (worst, where) = (d, i - at);
                 }
-                Debug.Log(GdFormat.F("PCLAB kart_start_joined: the worst frame %.2f px off, %d ticks after the green; %.1f m/s in the end", worst, (long)where, (double)px[px.Count - 1].V));
+                Debug.Log(GdFormat.F("PCLAB kart_start_joined: the worst frame %.2f px off, %d ticks after the green; the server's kart at most %.2f m from mine; %.1f m/s in the end", worst, (long)where, errMax, (double)px[px.Count - 1].V));
                 Assert.Greater(px[px.Count - 1].V, 12f, "it drove off");
+                Assert.AreEqual(KartLight.Green, wentLight, "off as my light turns green");
                 Assert.Less(worst, 1.5, "no leap at the green");
             }
             finally

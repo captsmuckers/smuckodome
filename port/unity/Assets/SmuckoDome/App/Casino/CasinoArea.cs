@@ -93,6 +93,7 @@ namespace SmuckoDome.App.Lobby
             _subs.Add(n.OnServer<CbtnLeaveReq>((pid, m) => Casino?.Btn.OnLeaveReq(pid)));
             _subs.Add(n.OnServer<CbtnHoverReq>((pid, m) => Casino?.Btn.OnHoverReq(pid, m)));
             _subs.Add(n.OnServer<PinballReq>((pid, m) => Casino?.Pinball?.OnReq(pid, m)));
+            _subs.Add(n.OnServer<DuelReq>((pid, m) => (Casino != null && Casino.Tables.TryGetValue(m.Tid, out var dt) ? dt as DuelTable : null)?.OnReq(pid, m)));
         }
 
         public void Dispose()

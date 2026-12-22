@@ -327,12 +327,14 @@ namespace SmuckoDome.App
                 s.LocalBot = (pid, t) => s.Mode?.BotInput(pid, t) ?? BotRules.Wander(pid, t);
             if (KartFilm.On)
                 KartFilm.Attach(gameObject, s);   // (--kart-film: it steps the game itself, a picture at a time)
-            else if (SmuckoDome.App.Lobby.LoungeFilm.On)
+            else if (SmuckoDome.App.Lobby.LoungeFilm.On && !SmuckoDome.App.Lobby.LoungeFilm.Live)
                 SmuckoDome.App.Lobby.LoungeFilm.Attach(gameObject, s);   // (--lounge-film: the same, the host's own player by a script)
             else
             {
                 node.OnTick += s.Tick;
                 s.TickClock = () => node.TickPercent;   // (what's drawn between two ticks)
+                if (SmuckoDome.App.Lobby.LoungeFilm.On)
+                    SmuckoDome.App.Lobby.LoungeFilm.Attach(gameObject, s);   // (--lounge-live: only the player's hands)
             }
             if (SmuckoDome.App.Lobby.LilithDemo.On)
                 s.LocalBot = SmuckoDome.App.Lobby.LilithDemo.Input;   // (--lilith-demo: the host's own player is the scene's customer; wins over the sampler)
@@ -353,6 +355,7 @@ namespace SmuckoDome.App
 
         double _statusAt = 10;
         List<(double, string)>? _shots;
+        string _showSettings = "";
         // watch.gd:87-113 BotVoter: a --bot client votes in every fresh lobby after 3-8 s (--bot-vote=ID|random|none).
         // A comma list (--bot-vote=a,b,c; port-only, tools/unity_playtest.sh) votes its items in order, one per fresh
         // yard, then stops voting.
@@ -434,9 +437,17 @@ namespace SmuckoDome.App
             }
             if (Args.Has("perf-log"))
                 PerfLog();
+            if (_showSettings != "" && Session != null && Session.Mode != null && GetComponent<ClientUi>() is ClientUi cui && cui.Ui != null)
+            {
+                cui.Ui.Settings.Open();
+                cui.Ui.Settings.Show(_showSettings);
+                _showSettings = "";
+            }
             // --shot=PATH[,PATH2...] --shot-at=S[,S2...]: screenshots of this window (playtest notes, labs)
             if (_shots == null)
             {
+                if (Args.Has("show-settings"))   // (--show-settings=Controls: that page open, for a picture of it)
+                    _showSettings = Args.Str("show-settings");
                 _shots = new List<(double, string)>();
                 var ps = Args.Str("shot").Split(',');
                 var ts = Args.Str("shot-at", "10").Split(',');

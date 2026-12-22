@@ -225,6 +225,39 @@ namespace SmuckoDome.Game.Audio
 
         static void Count(string ev) => Tally[ev] = (Tally.TryGetValue(ev, out var n) ? n : 0) + 1;
 
+        /// <summary>Sounds that really started here, in order: the event, when (realtime), where (Unity space). (2026-12-22: the labs counted
+        /// what was asked for, and never the player's own ears.) Only the last <see cref="StartsKept"/>.</summary>
+        public static readonly List<(string Ev, double T, Vector3 At)> Starts = new List<(string, double, Vector3)>();
+        const int StartsKept = 400;
+        /// <summary>--sound-log: every sound and effect that starts, and who asked for it.</summary>
+        public static readonly bool LogStarts = Array.IndexOf(Environment.GetCommandLineArgs(), "--sound-log") >= 0;
+
+        static void Started(string ev, Vector3 at, float vol)
+        {
+            if (Starts.Count >= StartsKept)
+                Starts.RemoveRange(0, StartsKept / 2);
+            Starts.Add((ev, Now, at));
+            if (LogStarts)
+                Debug.Log("sound: " + ev + " at " + at.ToString("0.0") + " vol " + vol.ToString("0.00") + " t " + Now.ToString("0.00") + " by " + Callers());
+        }
+
+        /// <summary>The game's own frames up the stack, nearest first (logs).</summary>
+        public static string Callers()
+        {
+            var o = new List<string>();
+            foreach (var f in new System.Diagnostics.StackTrace(2, false).GetFrames() ?? new System.Diagnostics.StackFrame[0])
+            {
+                var m = f.GetMethod();
+                string t = m?.DeclaringType?.Name ?? "?";
+                if (t == "AudioSystem" || t == "FxTable" || (m?.DeclaringType?.Namespace ?? "").StartsWith("SmuckoDome", StringComparison.Ordinal) == false)
+                    continue;
+                o.Add(t + "." + m!.Name);
+                if (o.Count >= 6)
+                    break;
+            }
+            return string.Join(" < ", o);
+        }
+
         // ------------------------------------------------------------------ the static API (safe anywhere)
 
         /// <summary>Make the player (a client that draws; never on a headless server).</summary>
@@ -344,6 +377,42 @@ namespace SmuckoDome.Game.Audio
         public static float DuckNow { get; private set; } = 1f;
         static float _duckWant = 1f, _duckUntil;
         readonly float[] _base3 = new float[Pool3];
+        readonly AudioLowPassFilter?[] _low3 = new AudioLowPassFilter?[Pool3];
+
+        /// <summary>What walls let through (2026-12-22, the owner heard the casino floor and the derby's bell in LILITH'S lounge): how much of a
+        /// sound made there reaches me (1 all of it), asked for every voice every frame. Whoever knows the rooms keeps saying so
+        /// (<see cref="KeepWalls"/>, every frame); half a second after the last word there are no walls again.</summary>
+        static Func<Vec3, float>? _walls;
+        static float _wallsUntil;
+
+        public static void KeepWalls(Func<Vec3, float> through)
+        {
+            _walls = through;
+            _wallsUntil = Time.realtimeSinceStartup + 0.5f;
+        }
+
+        /// <summary>How much of a sound at pos comes through to me now.</summary>
+        public static float Through(Vec3 pos) => _walls == null || Time.realtimeSinceStartup > _wallsUntil ? 1f : Mathf.Clamp01(_walls(pos));
+
+        /// <summary>A sound through a wall is dull as well as quiet: the low-pass for this much of it (Hz).</summary>
+        public static float Dull(float through) => Mathf.Lerp(420f, 22000f, through * through);
+
+        void Wall(int k)
+        {
+            float t = Through(_p3[k].transform.position.ToGd());
+            _p3[k].volume = _base3[k] * DuckNow * t;
+            var f = _low3[k];
+            if (t > 0.98f)
+            {
+                if (f != null)
+                    f.enabled = false;
+                return;
+            }
+            if (f == null)
+                _low3[k] = f = _p3[k].gameObject.AddComponent<AudioLowPassFilter>();
+            f.enabled = true;
+            f.cutoffFrequency = Dull(t);
+        }
 
         /// <summary>Duck to level (0..1) for the next secs seconds (call it again every frame to hold it).</summary>
         public static void DuckFor(float level, float secs)
@@ -480,10 +549,11 @@ namespace SmuckoDome.Game.Audio
             p.clip = clip;
             p.volume = (float)(GdMath.Clamp(size, 0.05, 2.0) * Math.Pow(10.0, -2.0 / 20.0) * Volumes.Gain("SFX"));
             _base3[at] = p.volume;
-            p.volume *= DuckNow;
+            Wall(at);
             double wob = SfxRules.Wobble(ev);
             p.pitch = (float)(pitch * (1.0 - wob + _rng.NextDouble() * 2.0 * wob));
             p.Play();
+            Started(ev, p.transform.position, p.volume);
         }
 
         /// <summary>audio.gd:310-319 _play2.</summary>
@@ -498,6 +568,7 @@ namespace SmuckoDome.Game.Audio
             p.volume = (float)(GdMath.Clamp(vol, 0.05, 2.0) * Volumes.Gain("UI"));
             p.pitch = (float)(pitch * (0.97 + _rng.NextDouble() * 0.06));
             p.Play();
+            Started(ev, Vector3.zero, p.volume);
             return p;
         }
 
@@ -696,7 +767,7 @@ namespace SmuckoDome.Game.Audio
             DuckNow = Mathf.MoveTowards(DuckNow, want, (float)dt * (want < DuckNow ? 3f : 0.7f));
             for (int k = 0; k < Pool3; k++)
                 if (_p3[k].isPlaying)
-                    _p3[k].volume = _base3[k] * DuckNow;
+                    Wall(k);
             MusicStep(dt);
         }
 

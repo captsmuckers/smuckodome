@@ -208,17 +208,19 @@ namespace SmuckoDome.App.Lobby
         public override string? PlayLabel(string place) => "";
 
         /// <summary>bar.gd:344-373 order: "" or why not (Core decides; the chips come off here).</summary>
-        public string Order(int pid, int i, bool shout = false)
+        public string Order(int pid, int i, bool shout = false, bool second = false)
         {
             if (i < 0 || i >= B.Drinks.Length)
                 return "?";
             var row = Casino.Bank.NightRowOf(pid);
             long? nd = row != null ? row.Drinks : (long?)null;
-            string r = B.Order(O, pid, i, shout, Chips(pid), out long spent, ref nd);
+            string r = B.Order(O, pid, i, shout, Chips(pid), out long spent, ref nd, second);
             if (r == "" && spent > 0 && !Casino.Spend(pid, spent))
             {
                 // (the bank refused after all: undo the queue and the tab)
-                O.Queue.RemoveAll(q => q.Pid == pid);
+                int at = O.Queue.FindLastIndex(q => q.Pid == pid && q.Drink == i);
+                if (at >= 0)
+                    O.Queue.RemoveAt(at);
                 O.Tab[pid] = O.Tab.Get(pid, 0) - B.Drinks[i].Price;
                 r = "chips";
             }
@@ -261,13 +263,14 @@ namespace SmuckoDome.App.Lobby
 
         /// <summary>An order she heard (BarTalk, server: the drink their words or her brain named; Core BarMenu.Resolve). The
         /// rail's LEDs say what happened, as the buttons' presses did.</summary>
-        public string OrderByTalk(int pid, int i, bool shout)
+        /// <param name="second">The second drink of one order ("a beer and a shot"): taken right behind the first.</param>
+        public string OrderByTalk(int pid, int i, bool shout, bool second = false)
         {
             if (shout && _shoutCd.ContainsKey(pid))
                 shout = false;   // (one queue jump per 4 s, as bar.gd's shout)
             if (shout)
                 _shoutCd[pid] = 4.0;
-            string r = Order(pid, i, shout);
+            string r = Order(pid, i, shout, second);
             if (r == "")
                 Flash(pid, "ORDERED\n" + B.Drinks[i].Name, new Rgba(0.5f, 1, 0.45f), 1.5);
             else if (r == "queued")
@@ -475,23 +478,29 @@ namespace SmuckoDome.App.Lobby
                 else
                     live++;
             }
-            // over the handful: the idlest (the empties first) are hers to clear (2026-12-20: nothing vanishes in view); only far
-            // over it does the idlest go regardless, quietly
+            // over the handful: the idlest (the empties first) are hers to clear (2026-12-20: nothing vanishes in view); far over it one
+            // nobody can see goes at once
             var done = new HashSet<int>();
+            bool tried = false;   // (over the hard cap, but every one of them is in somebody's sight)
             while (live > MaxMugs)
             {
-                bool hard = live > HardMugs;
+                bool hard = !tried && live > HardMugs;
                 int worst = -1;
                 double wi = -1.0;
                 foreach (var kv in Mugs)
                 {
                     double s = kv.Value.Idle + (kv.Value.Sips == 0 ? 100.0 : 0.0);
                     var e = Alive(kv.Key);
-                    if (s > wi && e != null && !Held(e) && (hard || !done.Contains(kv.Key)))
+                    if (s > wi && e != null && !Held(e) && (hard ? live > FullMugs || !Seen(e.Position) : !done.Contains(kv.Key)))
                     {
                         wi = s;
                         worst = kv.Key;
                     }
+                }
+                if (worst < 0 && hard)
+                {
+                    tried = true;
+                    continue;
                 }
                 if (worst < 0)
                     break;

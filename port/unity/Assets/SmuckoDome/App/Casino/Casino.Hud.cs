@@ -112,8 +112,12 @@ namespace SmuckoDome.App.Lobby
             var at = ViewerPos();
             if (at == null || !CasinoRoom.InCasino(at.Value))
                 return null;
-            var hc = Help.Card(TableHere());
-            return new TabCardData { Id = hc.Id, Title = hc.Title, Goal = hc.Goal, How = (Tables.TryGetValue(hc.Id, out var ht) ? ht.HowTo : null) ?? hc.How, Tip = hc.Tip, Team = hc.Team };
+            string here = TableHere();
+            Tables.TryGetValue(here, out var own);
+            if (own?.OwnCard() is TabCardData mine)
+                return mine;
+            var hc = Help.Card(here);
+            return new TabCardData { Id = hc.Id, Title = hc.Title, Goal = hc.Goal, How = own?.HowTo ?? hc.How, Tip = hc.Tip, Team = hc.Team };
         }
 
         /// <summary>casino.gd:1722-1740 table_here.</summary>
@@ -212,8 +216,16 @@ namespace SmuckoDome.App.Lobby
             HudChips = Me.Chips;
             SetEnv(inside);
             LoungeEnv(inside, dt);
+            // (through the doorway in half a second, not at a step)
+            InLoungeEar = Mathf.MoveTowards(InLoungeEar, InLounge ? 1f : 0f, (float)dt / 0.5f);
+            if (inside)
+                SmuckoDome.Game.Audio.AudioSystem.KeepWalls(_through ??= p => CasinoRoom.SoundThrough(p, InLoungeEar));
             VisionTick(inside, dt);
         }
+
+        Func<Vec3, float>? _through;
+        /// <summary>How far into THE LOUNGE my ears are (0 outside, 1 in).</summary>
+        public float InLoungeEar { get; private set; }
 
         /// <summary>The viewer (me, or whom my camera watches) is in THE LOUNGE (this client; set every frame by HudTick).</summary>
         public bool InLounge { get; private set; }
