@@ -2,8 +2,6 @@
     "name": "SmuckoDome.Modes.Kart",
     "rootNamespace": "SmuckoDome.Modes.Kart",
     "references": [
-        "Unity.RenderPipelines.Universal.Runtime",
-        "Unity.RenderPipelines.Core.Runtime",
         "SmuckoDome.Core",
         "SmuckoDome.Game",
         "SmuckoDome.Net"
