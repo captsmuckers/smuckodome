@@ -67,7 +67,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Plaza();
             // the wheel and the dance floor: their rims
             foreach (var c in new[] { NeonTrack.Wheel, NeonTrack.DanceFloor })
-                Cyl(NeonTrack.IslandR, RimHigh, W3(c, RimHigh * 0.5), Col(0.2, 0.1, 0.14));
+                Cyl(NeonTrack.IslandR, RimHigh, W3(c, RimHigh * 0.5), Col(0.08, 0.04, 0.08));
+            if (Draws)
+            {
+                CasinoLook();
+                ArcadeLook();
+                LoungeLook();
+                ClubLook();
+            }
             var rng = new GodotRng(7201);
             int k = 0;
             // towers both sides, each with a neon sign over the street and lit window strips
@@ -98,6 +105,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 StreetFront(k, front, face, w, h);   // (the sign kit: NeonView.Signs.cs)
                 k += 1;
             });
+            // more of the city behind them, darker and taller the further off
+            foreach (double off in new[] { 36.0, 54.0 })
+                AlongRoad(off, 17.0, (p, face, f) =>
+                {
+                    double w = rng.RandfRange(11.0f, 15.0f), h = rng.RandfRange(22.0f, 60.0f), rad = V(w, 11.0).LengthGd() * 0.5;
+                    double shade = rng.Randf();
+                    if (!SpotOk(p, rad) || ByArcade(p, rad) || p.Y > 126.0f)
+                        return;
+                    Claim(p, rad);
+                    BuildingLook(NightBuildings, V3(w, h, 11.0), W3(p, h * 0.5), Tower.Darkened(0.2 + 0.3 * shade), GdMath.RadToDeg(Math.Atan2(face.X, face.Y)));
+                });
             AlongRoad(W * 0.5 + 3.8, 24.0, (p, face, f) =>
             {
                 if (p.DistanceTo(ringC) > ringR + W + 6.0 && !ByArcade(p, 0.5) && T.DipAt(p).Dip == null)
@@ -121,19 +139,27 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (RoadMaterial != null)
                 Lay(disc, RoadMaterial, RoadTile);   // (ground pass: the plaza's wet asphalt)
             Cyl(FountainR, 0.5, c + V3(0, 0.25, 0), Col(0.3, 0.3, 0.34));
-            // the hologram fountain: a ring of light and a spinning-looking stack of glowing rings
+            // the hologram fountain: a lit basin, rings of light rising over it, a column of light in the middle
             Cyl(3.2, 0.9, c + V3(0, 0.95, 0), Col(0.25, 0.25, 0.3));
-            for (int k = 0; k < 5; k++)
-            {
-                var col = Neons[k % Neons.Length];
-                Cyl(2.6 - k * 0.4, 0.08, c + V3(0, 2.0 + k * 1.1, 0), col, Vec3.Zero, false);
-                Glow(V3(0.15, 0.15, 0.15), c + V3(0, 2.0 + k * 1.1, 0), col, 0.0, 1.0);
-            }
-            Light(c + V3(0, 5.0, 0), Col(0.8, 0.4, 1.0), 22.0, 3.0);
+            FountainLook();
+            Light(c + V3(0, 7.0, 0), Col(0.8, 0.4, 1.0), 38.0, 420.0);
             // a video tower behind the plaza
             var bb = ringC + V(0, -ringR - W * 0.5 - 12.0);
             if (Block(bb, V3(18, 22, 4), Tower, 0.0, true))
                 PlazaTower(bb);
+            // and video walls all round it
+            string[] clips = { "vw_cocktail", "vw_cat", "vw_lips" };
+            for (int k = 0; k < 3; k++)
+            {
+                double a = (45.0 + 45.0 * k) * Math.PI / 180.0;
+                var d = V(Math.Sin(a), -Math.Cos(a));
+                var p = ringC + d * (float)(ringR + W * 0.5 + 9.0);
+                double yaw = GdMath.RadToDeg(Math.Atan2(-d.X, -d.Y));
+                if (!Block(p, V3(14, 17, 3), Tower, yaw) || !Draws)
+                    continue;
+                _kit ??= new SmuckoDome.Game.World.Signs.SignKit(Root, 7203);
+                _kit.Video(clips[k], U(p - d * 1.52f, 4.2), Dir(-d), 11.5f, 11.5f);
+            }
         }
     }
 }

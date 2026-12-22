@@ -90,13 +90,22 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var cyan = Mats.Glowing(new Color(0.02f, 0.06f, 0.08f), new Color(0.12f, 0.6f, 0.85f), "neon_grid_cyan");
             var violet = Mats.Glowing(new Color(0.05f, 0.02f, 0.08f), new Color(0.5f, 0.15f, 0.8f), "neon_grid_violet");
             var node = Mats.Glowing(new Color(0.08f, 0.08f, 0.1f), new Color(0.9f, 0.8f, 1.2f), "neon_grid_node");
+            // (in pieces, so none hangs over the tunnel's open ramps or runs over the road)
             void Line(Vec2 c, double sx, double sz, Material m)
             {
-                if (Box(V3(sx, 0.01, sz), W3(c, 0.006), Col(0.1, 0.1, 0.1), Vec3Zero, false) is GameObject g && g.GetComponent<MeshRenderer>() is MeshRenderer r)
+                var r = new RockMesh();
+                bool x = sx > sz;
+                double len = Math.Max(sx, sz), w = Math.Min(sx, sz) * 0.5;
+                int n = Math.Max(1, (int)Math.Ceiling(len / 2.0));
+                for (int k = 0; k < n; k++)
                 {
-                    r.sharedMaterial = m;
-                    r.shadowCastingMode = ShadowCastingMode.Off;
+                    double u0 = -len * 0.5 + len * k / n, u1 = -len * 0.5 + len * (k + 1) / n;
+                    Vec2 a = x ? c + V(u0, -w) : c + V(-w, u0), b = x ? c + V(u1, w) : c + V(w, u1), mid = (a + b) * 0.5f;
+                    if (RoadDist(mid) < W * 0.5 + 0.2 || _cut.FloorY(mid) < -0.0001 && T.DipAt(mid).Dip != null && !T.Dips[0].RoofedAt(T.DipAt(mid).S))
+                        continue;
+                    r.Quad(U(V(a.X, a.Y), 0.011), U(V(b.X, a.Y), 0.011), U(V(b.X, b.Y), 0.011), U(V(a.X, b.Y), 0.011), Vector3.up);
                 }
+                r.Commit(Root, "light grid", m, false);
             }
             float x0 = Mathf.Ceil(e.Position.X / Cell) * Cell, z0 = Mathf.Ceil(e.Position.Y / Cell) * Cell;
             for (float x = x0; x < e.End.X; x += Cell)

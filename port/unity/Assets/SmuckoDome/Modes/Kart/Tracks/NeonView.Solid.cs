@@ -73,7 +73,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     for (int k = 0; k < n; k++)
                     {
                         Vec2 a = Vec2.Lerp(line[i], line[i + 1], (float)k / n), b = Vec2.Lerp(line[i], line[i + 1], (float)(k + 1) / n), d = Vec2.Normalize(b - a);
-                        if (Math.Min(RoadDist(a), RoadDist(b)) > W * 0.5 + Clear + (side == 0.0 ? 1.0 : 0.6))
+                        if (Math.Min(RoadDist(a), RoadDist(b)) > W * 0.5 + Clear + (side == 0.0 ? 1.0 : 0.25))
                             o.Add((a, b, new Vec2(-d.Y, d.X) * (float)side));
                     }
                 }
