@@ -7,7 +7,8 @@ namespace SmuckoDome.Modes.Kart.Items
     /// <summary>
     /// The rails of the finished tracks: the Speedway's pit gantry with air hoses on reels; Gridlock's construction hoist in the
     /// street, a rail under the subway's ceiling and a pipe in the sewer; Ghoul Manor's iron cages, and meat hooks down in the
-    /// catacombs; Stampede Valley's logging rig. (Mount Kaboom's basalt is in KartHooksView.cs.)
+    /// catacombs; Stampede Valley's logging rig; carved stone, timber and
+    /// rope in Jungle Ruins. (Mount Kaboom's basalt is in KartHooksView.cs.)
     /// </summary>
     public sealed partial class KartRailTheme
     {
@@ -378,6 +379,106 @@ namespace SmuckoDome.Modes.Kart.Items
                 k.Box(at + rot * V(0f, -0.02f, s), V(0.3f, 0.42f, 0.05f), Bark, rot);
             k.Turn(at + rot * V(0f, -0.04f, -0.05f), along, Zinc, 14, new Vector2(0.2f, 0f), new Vector2(0.15f, 0.05f), new Vector2(0.2f, 0.1f));
             k.Rod(at + rot * V(0f, 0.05f, -0.14f), at + rot * V(0f, 0.05f, 0.14f), 0.05f, Red, -1f, 8);
+        }
+
+        // ------------------------------------------------------------------ Jungle Ruins
+
+        static readonly Color Stone = new Color(0.56f, 0.55f, 0.44f), StoneDark = new Color(0.36f, 0.37f, 0.3f), Moss = new Color(0.27f, 0.46f, 0.14f), Leaf = new Color(0.2f, 0.62f, 0.16f), Gold = new Color(1f, 0.74f, 0.14f);
+
+        /// <summary>Two carved pillars with a face, a timber across them that the vines have found, and everything on ropes.</summary>
+        public static readonly KartRailTheme Ruins = new KartRailTheme { Post = Totem, Beam = VineBeam, Head = Knot, Line = RopeLine, Height = 4.7f };
+
+        static void Totem(KartKit k, Vector3 foot, float h, Vector3 road)
+        {
+            var rot = Quaternion.LookRotation(road);
+            var side = Vector3.Cross(Vector3.up, road);
+            k.Box(foot + Vector3.up * 0.1f, V(1.05f, 0.5f, 1.05f), StoneDark, rot, 0.06f);
+            int n = 5;
+            float b = (h - 0.3f) / n;
+            for (int i = 0; i < n; i++)   // blocks, none quite straight
+                k.Box(foot + Vector3.up * (0.33f + b * (i + 0.5f)), V(i == 2 ? 0.86f : 0.74f, b - 0.03f, i == 2 ? 0.86f : 0.74f), i % 2 == 0 ? Stone : Stone * 0.86f, rot * Quaternion.Euler(0f, (i * 37 % 9) - 4f, 0f), 0.05f);
+            // the face: gold eyes, a square mouth with teeth, toward the road and toward whoever's coming
+            foreach (var f in new[] { road, side, -side })
+            {
+                var r = Quaternion.LookRotation(f);
+                var c = foot + Vector3.up * (0.33f + b * 2.5f) + f * 0.44f;
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    k.Box(c + r * V(0.19f * s, 0.16f, 0f), V(0.2f, 0.15f, 0.05f), StoneDark, r, 0.01f);
+                    k.Box(c + r * V(0.19f * s, 0.16f, 0.02f), V(0.1f, 0.08f, 0.05f), Gold, r, 0.01f);
+                }
+                k.Box(c + r * V(0f, 0.02f, 0.03f), V(0.13f, 0.24f, 0.12f), Stone, r, 0.02f);
+                k.Box(c + r * V(0f, -0.2f, 0f), V(0.52f, 0.17f, 0.05f), StoneDark, r, 0.01f);
+                for (int t = 0; t < 4; t++)
+                    k.Box(c + r * V(-0.18f + 0.12f * t, -0.16f, 0.02f), V(0.07f, 0.08f, 0.04f), Bone, r, 0.005f);
+            }
+            k.Box(foot + Vector3.up * (h + 0.32f), V(0.98f, 0.22f, 0.98f), Stone, rot, 0.05f);
+            k.Box(foot + Vector3.up * (h + 0.44f), V(0.8f, 0.07f, 0.8f), Moss, rot * Quaternion.Euler(0f, 8f, 0f), 0.02f);
+            Vine(k, foot + Vector3.up * 0.2f, foot + Vector3.up * (h + 0.3f), 0.52f, 2.4f, 26, 5);
+        }
+
+        /// <summary>A creeper wound round from a to b, r out, with leaves.</summary>
+        static void Vine(KartKit k, Vector3 a, Vector3 b, float r, float turns, int n, int leaves)
+        {
+            var d = (b - a).normalized;
+            var x = Vector3.Cross(d, Mathf.Abs(d.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
+            var y = Vector3.Cross(d, x);
+            Vector3 P(float u)
+            {
+                float q = u * turns * Mathf.PI * 2f;
+                return Vector3.Lerp(a, b, u) + (x * Mathf.Cos(q) + y * Mathf.Sin(q)) * (r + 0.03f * Mathf.Sin(q * 3f));
+            }
+            for (int i = 0; i < n; i++)
+                k.Rod(P(i / (float)n), P((i + 1) / (float)n), 0.045f, Moss, -1f, 5);
+            for (int i = 0; i < leaves * 3; i++)
+            {
+                float u = (i + 0.5f) / (leaves * 3f);
+                var at = P(u);
+                var o = (at - Vector3.Lerp(a, b, u)).normalized;
+                k.Box(at + o * 0.1f, V(0.2f, 0.02f, 0.28f), i % 3 == 0 ? Moss : Leaf, Quaternion.LookRotation(o + Vector3.down * 0.5f) * Quaternion.Euler(0f, 0f, i * 50f), 0.008f);
+            }
+        }
+
+        static void VineBeam(KartKit k, Vector3 a, Vector3 b)
+        {
+            var d = (b - a).normalized;
+            float len = (b - a).magnitude;
+            k.Rod(a - d * 0.45f, b + d * 0.45f, 0.19f, new Color(0.42f, 0.3f, 0.19f), 0.165f, 9);
+            Vine(k, a, b, 0.22f, len / 2.1f, Mathf.RoundToInt(len * 4.5f), Mathf.RoundToInt(len * 0.8f));
+            foreach (var p in new[] { a + d * 0.35f, b - d * 0.35f })   // lashed to the pillars
+                for (int i = 0; i < 4; i++)
+                    k.Rod(p + d * (0.09f * i - 0.17f), p + d * (0.09f * i - 0.1f), 0.235f, Rope, -1f, 10);
+            for (int i = 1; i < 7; i++)   // creepers hanging down, short: they never hide a hook
+            {
+                var p = Vector3.Lerp(a, b, i / 7f + 0.02f * (i % 3)) + Vector3.down * 0.15f;
+                float l = 0.35f + 0.14f * (i * 5 % 4);
+                k.Rod(p, p + Vector3.down * l + d * 0.05f, 0.025f, Moss, 0.012f, 4);
+                k.Box(p + Vector3.down * l, V(0.14f, 0.2f, 0.02f), Leaf, Quaternion.Euler(0f, i * 40f, 14f), 0.006f);
+            }
+        }
+
+        static void Knot(KartKit k, Vector3 at, Vector3 along)
+        {
+            for (int i = 0; i < 4; i++)
+                k.Rod(at + Vector3.up * 0.1f + along * (0.085f * i - 0.17f), at + Vector3.up * 0.1f + along * (0.085f * i - 0.1f), 0.24f, Rope, -1f, 10);
+            k.Add(KartKit.Ball, Matrix4x4.TRS(at + Vector3.down * 0.12f, Quaternion.identity, Vector3.one * 0.26f), Rope);
+        }
+
+        /// <summary>Two strands twisted, a knot half way.</summary>
+        static void RopeLine(KartKit k, float len)
+        {
+            int n = Mathf.Max(6, Mathf.RoundToInt(len * 9f));
+            for (int s = 0; s < 2; s++)
+                for (int i = 0; i < n; i++)
+                {
+                    Vector3 P(int j)
+                    {
+                        float a = j * 0.9f + s * Mathf.PI;
+                        return V(Mathf.Cos(a) * 0.04f, -len * j / n, Mathf.Sin(a) * 0.04f);
+                    }
+                    k.Rod(P(i), P(i + 1), 0.045f, s == 0 ? Rope : Rope * 0.8f, -1f, 5);
+                }
+            k.Add(KartKit.Ball, Matrix4x4.TRS(Vector3.down * (len * 0.55f), Quaternion.identity, V(0.22f, 0.18f, 0.22f)), Rope);
         }
     }
 }
