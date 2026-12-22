@@ -3,6 +3,8 @@
 //   dotnet run --project tools/bartender/cli -- run [--bartender=auto|full|compact|prerender|off] [--dedicated]
 //        [--fake-gpu=...] [--prerender] [--say="line"]... [--wav=file.wav]... [--script=lines.txt] [--player=Vinny]
 //        [--chips=420] [--events] [--repeat=N]
+//   dotnet run --project tools/bartender/cli -- talks --llm=http://127.0.0.1:PORT [--file=talks.txt] [--out=talks.tsv] [--seed=1]
+//        [--only=mirror] [--time-scale=0.06] [--persona=file] [--calls=file]    scripted conversations against a running llama-server, text only (Talks.cs)
 // Ports 7866-7868 (LAB range). Stops every process it started on exit.
 using System;
 using System.Collections.Generic;
@@ -31,6 +33,8 @@ namespace SmuckoDome.BartenderCli
         {
             CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
             string cmd = args.Length > 0 ? args[0] : "probe";
+            if (cmd == "talks")
+                return Talks.Run(Repo, n => Opt(args, n));
             string os = OperatingSystem.IsWindows() ? "windows" : "linux";
             Func<string, string?> env = Environment.GetEnvironmentVariable;
             string fake = Opt(args, "fake-gpu", "-");

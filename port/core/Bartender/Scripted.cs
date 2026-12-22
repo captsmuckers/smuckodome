@@ -46,7 +46,22 @@ namespace SmuckoDome.Core.Bartender
         public static bool AsksForDrink(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Order);
 
         /// <summary>Insults or threatens her (the snap to annoyed).</summary>
-        public static bool Insults(string text) => Has(LineText.Normalize(text.Replace("'", "")).Trim(), Insult);
+        public static bool Insults(string text)
+        {
+            string n = LineText.Normalize(text.Replace("'", "")).Trim();
+            if (!Has(n, Insult))
+                return false;
+            if (AboutThemselves.IsMatch(n) && !AtHer.IsMatch(n))
+                return false;
+            return !LineText.AboutAThing(n) || AtHer.IsMatch(n.Replace(" this ", " ").Replace(" here ", " "));   // ("that painting's kinda creepy")
+        }
+
+        /// <summary>"I had a terrible day at work", "I'm terrible at poker", "my boss is an idiot": not her (2026-12-22: she snapped, and
+        /// made up a past, at somebody's bad day).</summary>
+        static readonly System.Text.RegularExpressions.Regex AboutThemselves = new System.Text.RegularExpressions.Regex(
+            @"^(?:(?:ok|okay|well|so|and|but|oh|man|honestly|yeah|ugh) )*(?:i|im|ive|id|my|we|were|weve)\b");
+        static readonly System.Text.RegularExpressions.Regex AtHer = new System.Text.RegularExpressions.Regex(
+            @"\b(?:you|your|youre|yours|u|lilith|bartender|this|here|bar|place|drinks?|service|hag|witch|bitch|shut up)\b");
 
         static readonly string[] Haggle = { "discount", "cheaper", "too expensive", "too much", "half price", "knock off", "rip off", "ripoff", "overpriced", "deal", "haggle", "for less", "special price", "how much" };
         static readonly string[] Push = { "hurry", "hurry up", "faster", "chop chop", "move it", "right now", "taking forever", "whats taking", "still waiting", "pay attention", "wake up", "come on", "not paying", "wont pay", "im not paying", "no tip", "not tipping", "make me", "do your job" };
@@ -203,7 +218,8 @@ namespace SmuckoDome.Core.Bartender
                     ? ForAction("mirror", why, Allowed(FactsFor(facts, "mirror", text))) with { Action = plan.Action }
                 : ForAction(plan.Action, why, Allowed(FactsFor(facts, plan.Action, text)));
             bool pours = plan.Action == "pour" || plan.Action == "slide_drink";
-            return r with { Drink = pours && plan.Drink >= 0 ? SmuckoDome.Core.Casino.BarRules.Drinks[plan.Drink].Id : "", Refusal = plan.Refusal };
+            return r with { Drink = pours && plan.Drink >= 0 ? SmuckoDome.Core.Casino.BarRules.Drinks[plan.Drink].Id : "",
+                Also = pours && plan.Also >= 0 && plan.AlsoRefused == "" ? SmuckoDome.Core.Casino.BarRules.Drinks[plan.Also].Id : "", Refusal = plan.Refusal };
         }
 
         /// <summary>A refusal line for its reason ("chips", "cheat", "queued", "credit"): persona "refuse_&lt;reason&gt;",

@@ -74,8 +74,10 @@ namespace SmuckoDome.Game.Entities
         /// <summary>player.gd:162 vehicle: the vehicle this player rides (null = on foot).</summary>
         public IVehicle? Vehicle => SeatedIn;
         public VehicleBody? SeatedIn { get; private set; }
-        /// <summary>Seated, or holding something: drawn with the thing (<see cref="WalkDraw"/>).</summary>
-        public override bool DrawnStill => (NetFlags & (1 | 16)) != 0;
+        /// <summary>What they hold, on every peer (null: nothing, or it isn't here).</summary>
+        public EntityBase? HeldNow => (NetFlags & 1) != 0 && Game.Entities.TryGetValue(NetFlags >> 8, out var e) ? e as EntityBase : null;
+        /// <summary>Seated, or holding on to something that's drawn at the ticks: drawn with it (<see cref="WalkDraw"/>).</summary>
+        public override bool DrawnStill => (NetFlags & 16) != 0 || (NetFlags & 1) != 0 && !(HeldNow is EntityBase h && h.Valid && h.Between);
         /// <summary>The Kenney character drawn on this body (rig part a; null headless / without the model).</summary>
         public CharacterRig? Rig;
         /// <summary>climb_pose.gd on this body (player.gd:2179).</summary>

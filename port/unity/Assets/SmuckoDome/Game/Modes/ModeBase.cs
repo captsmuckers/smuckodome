@@ -313,6 +313,8 @@ namespace SmuckoDome.Game.Modes
         public List<string> MatchPay() => Scoring.MatchPay(MvpScore, Teams, TeamName);
         public virtual GdDict<string, RecordStat> RecordsStats() => new GdDict<string, RecordStat>();
         public virtual GdDict<int, double> ResultsRank() => !Scoring.Scores.IsEmpty ? Scoring.Scores : Scoring.CreditBy;
+        /// <summary>The order they came in, for the results card (a race); empty = by wins and scores.</summary>
+        public virtual GdDict<int, int> ResultsPlaces() => new GdDict<int, int>();
         public virtual string ResultsUnit() => !Scoring.Scores.IsEmpty ? "PTS" : (!Scoring.CreditBy.IsEmpty ? "$" : "");
         public virtual List<int> TeamScore() => new List<int>();
 

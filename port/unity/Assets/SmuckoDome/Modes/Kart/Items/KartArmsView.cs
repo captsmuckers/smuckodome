@@ -303,6 +303,29 @@ namespace SmuckoDome.Modes.Kart.Items
             }
         }
 
+        Renderer? _wait0, _wait1;
+
+        /// <summary>A red lamp blinking on a weapon that has to wait (no gunship while Lilith is out).</summary>
+        void Waiting(KartArmsState s)
+        {
+            void Lamp(ref Renderer? l, Transform on, bool lit)
+            {
+                if (!lit && l == null)
+                    return;
+                if (l == null)
+                {
+                    var g = KartKit.Put(on, "waiting", KartKit.Ball, KartKit.Light, false);
+                    g.transform.localPosition = Vector3.up * 0.55f;
+                    g.transform.localScale = Vector3.one * 0.3f;
+                    l = g.GetComponent<Renderer>();
+                }
+                l.enabled = lit && Mathf.Repeat(_v.Clock, 0.7f) < 0.4f;
+                KartKit.Tint(l, new Color(2.6f, 0.12f, 0.06f));
+            }
+            Lamp(ref _wait0, _ready, s.Has(KartArmsState.Waits0));
+            Lamp(ref _wait1, _stow, s.Has(KartArmsState.Waits1));
+        }
+
         GameObject? _call;
         float _callT;
 
@@ -338,6 +361,7 @@ namespace SmuckoDome.Modes.Kart.Items
             float want = roll >= 0 ? 1100f : 0f;
             _spin = roll >= 0 ? Mathf.Lerp(_spin, want, dt * 14f) : Mathf.MoveTowards(_spin, 0f, dt * 2600f);
             _cyl.Rotate(0f, 0f, _spin * dt, Space.Self);
+            Waiting(s);
             _cylGlow.enabled = roll >= 0;
             if (roll >= 0)
                 KartKit.Tint(_cylGlow, KartWeaponArt.Of((KartClass)roll) * (0.45f + 0.25f * Mathf.Sin(_v.Clock * 40f)));

@@ -20,6 +20,8 @@ namespace SmuckoDome.Modes.Kart
     public sealed class KartArmsState
     {
         public const int Firing = 1, Back = 2, Shield = 4, Strapped = 8, Mercy = 16, Shredded = 32, Lost = 64, Tank = 128;
+        /// <summary>Slot 0 / slot 1 holds a weapon that can't be used just now (KartRace.Waits): a red lamp blinks on it.</summary>
+        public const int Waits0 = 256, Waits1 = 512;
         public int Pid, Eid = -1, Flags;
         /// <summary>Per slot: the item ("" = none), its rounds, or the kind still turning in the cylinder (-1 = not turning).</summary>
         public readonly string[] Id = { "", "" };
@@ -110,7 +112,7 @@ namespace SmuckoDome.Modes.Kart
             }
             foreach (var r in Racers)
             {
-                var s = ArmsOf(r);
+                var s = ArmsOf(r, Race);
                 if (Arms.TryGetValue(s.Pid, out var was) && was.Same(s))
                     continue;
                 Arms[s.Pid] = s;
@@ -126,7 +128,7 @@ namespace SmuckoDome.Modes.Kart
             return m;
         }
 
-        static KartArmsState ArmsOf(Racer r)
+        static KartArmsState ArmsOf(Racer r, KartRace R)
         {
             var s = new KartArmsState { Pid = r.R.Pid, Eid = r.Kart.Valid ? r.Kart.Eid : -1 };
             for (int i = 0; i < KartRace.SlotN; i++)
@@ -139,7 +141,7 @@ namespace SmuckoDome.Modes.Kart
             }
             s.Flags = (r.R.Firing ? KartArmsState.Firing : 0) | (r.R.Firing && r.R.FireBack ? KartArmsState.Back : 0) | (r.R.ShieldT > 0.0 ? KartArmsState.Shield : 0)
                 | (r.R.JetT > 0.0 ? KartArmsState.Strapped : 0) | (!r.R.Fin && r.R.HazT > 0.0 && r.R.SpinT <= 0.0 && r.R.SlickT <= 0.0 ? KartArmsState.Mercy : 0)
-                | (r.R.TankT > 0.0 ? KartArmsState.Tank : 0) | (r.R.ShredT > 0.0 ? KartArmsState.Shredded : 0) | (r.R.SpinT > 0.0 || r.R.SlickT > 0.0 ? KartArmsState.Lost : 0);
+                | (r.R.TankT > 0.0 ? KartArmsState.Tank : 0) | (R.Waits(r.R.Slots[0].Id) ? KartArmsState.Waits0 : 0) | (R.Waits(r.R.Slots[1].Id) ? KartArmsState.Waits1 : 0) | (r.R.ShredT > 0.0 ? KartArmsState.Shredded : 0) | (r.R.SpinT > 0.0 || r.R.SlickT > 0.0 ? KartArmsState.Lost : 0);
             return s;
         }
 

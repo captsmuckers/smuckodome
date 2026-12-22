@@ -675,6 +675,7 @@ namespace SmuckoDome.Tests.PlayMode
             if (c == null)
                 return;
             var bar = c.Bar;
+            bar.Talk.LabAwaitReply();   // (60 ticks a frame: under load the worker was later than 2.5 s of them)
             var m = lab.M;
             void Ask(string key, string text)
             {
@@ -714,6 +715,66 @@ namespace SmuckoDome.Tests.PlayMode
                 lab.Done = true;
             }
         }, "port: suds [0,10,true,pour], sour [-1,0,true,ask_menu], again [5,30,true,slide_drink], poor [-1,0,true,refuse], far: nothing heard, ok", prebuilt: true);
+
+        /// <summary>"A beer and a shot" (2026-12-22): one order, both drinks charged, made one after the other in the order they were
+        /// said, and both stand in front of the player; with chips for the beer only, just the beer.</summary>
+        [UnityTest]
+        public IEnumerator BarTalkTwoDrinksInOneOrder() => Run("bar_talk_two_drinks", 110, (lab, gs, y, me) =>
+        {
+            var c = y.Casino;
+            if (c == null)
+                return;
+            var bar = c.Bar;
+            bar.Talk.LabAwaitReply();   // (60 ticks a frame: under load the worker was later than 2.5 s of them)
+            var m = lab.M;
+            int beer = BarMenu.ById("suds"), shot = BarMenu.ById("hot");
+            int Standing(int d)
+            {
+                int n = 0;
+                foreach (var kv in bar.Mugs)
+                    if (kv.Value.By == 1 && kv.Value.D == d && gs.Entities.TryGetValue(kv.Key, out var e) && e != null && e.Valid)
+                        n++;
+                return n;
+            }
+            if (lab.At(0.3))
+            {
+                c.WalletOf(1)!.Chips = 30;
+                bar.Woke.Remove(1);
+                bar.O.Cheats.Remove(1);
+                bar.LabClearOrders();
+                bar.Talk.Brain = HostBrain.For(false);
+                y.Respawn(me, BarTable.DrinkSpot(3) + new Vec3(0, 1.0f, 0));
+            }
+            else if (lab.At(0.6))
+                bar.Talk.OnChat(1, "A beer and a shot, please.", false);   // (30 chips: the beer is 10, the shot 25)
+            else if (lab.At(3.0))
+            {
+                m["short_orders"] = (long)bar.Talk.Orders;
+                m["short_paid"] = 30L - c.ChipsOf(1);
+                bar.LabClearOrders();
+                c.WalletOf(1)!.Chips = 500;
+                m["_served0"] = bar.Served;
+                m["_orders0"] = bar.Talk.Orders;
+                bar.Talk.OnChat(1, "A beer and a shot, please.", false);
+            }
+            else if (lab.At(5.0))
+            {
+                m["orders"] = (long)(bar.Talk.Orders - (int)m["_orders0"]!);
+                m["paid"] = 500L - c.ChipsOf(1);
+            }
+            else if (lab.T > 5.0 && !lab.Done)
+            {
+                if (!m.ContainsKey("first") && Standing(beer) + Standing(shot) == 1)
+                    m["first"] = Standing(beer) == 1 ? "suds" : "hot";
+                if (bar.Served - (int)m["_served0"]! >= 2 && Standing(beer) == 1 && Standing(shot) == 1)
+                {
+                    m["both"] = true;
+                    lab.Ok = (long)m["short_orders"]! == 1 && (long)m["short_paid"]! == 10 && (long)m["orders"]! == 2 && (long)m["paid"]! == 35
+                        && m.TryGetValue("first", out var f) && f is string fs && fs == "suds";
+                    lab.Done = true;
+                }
+            }
+        }, "port only: short_orders 1, short_paid 10, orders 2, paid 35, first suds, both true, ok", prebuilt: true);
 
         /// <summary>A brain that always says it pours (a stale plan: the server's order check is the last word); its refusals
         /// are the real scripted ones (HostBrain, AI off).</summary>
@@ -763,6 +824,7 @@ namespace SmuckoDome.Tests.PlayMode
             if (c == null)
                 return;
             var bar = c.Bar;
+            bar.Talk.LabAwaitReply();   // (60 ticks a frame: under load the worker was later than 2.5 s of them)
             var m = lab.M;
             const double Step = 3.0;
             string[] whys = { "chips", "cheat", "queued" };
@@ -863,6 +925,7 @@ namespace SmuckoDome.Tests.PlayMode
             if (c == null)
                 return;
             var bar = c.Bar;
+            bar.Talk.LabAwaitReply();   // (60 ticks a frame: under load the worker was later than 2.5 s of them)
             var m = lab.M;
             const double Step = 3.0;
             if (lab.At(0.3))

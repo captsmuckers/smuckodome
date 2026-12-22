@@ -329,11 +329,18 @@ double far = 0.0, off = 0.0, top = 0.0, jump = 0.0, under = 0.0, t0 = _o.RaceT, 
             _o.Give(rs[1], "gunship");
             Assert.IsFalse(_o.UseFront(rs[1], false));
             Assert.AreEqual("gunship", rs[1].Item, "it's kept for later");
+            Assert.IsTrue(_o.Waits("gunship") && !_o.Waits("rpg"), "and shown to be waiting");
+            // with something else in the other hand a press brings that forward; the gunship stays too
+            _o.Give(rs[1], "rpg", 1);
+            rs[1].GapT = 0.0;
+            Assert.IsFalse(_o.UseFront(rs[1], false));
+            Assert.AreEqual(("rpg", "gunship"), (rs[1].Item, rs[1].Slots[1].Id));
             for (int k = 0; k < 2000; k++)
                 foreach (KartClass c in Enum.GetValues(typeof(KartClass)))
                     Assert.IsFalse(_o.RollItem(rs[1], c, _g) is "gunship" or "tank");
             Run(45.0, null, () => !_o.LilithOnTrack);
             Assert.IsTrue(_o.ShipOk() && _o.TankOk(), "and then again");
+            Assert.IsTrue(!_o.Waits("gunship") && rs[1].Slots.Any(x => x.Id == "gunship"), "it was there all the time");
         }
 
         // ------------------------------------------------------------------ her gun

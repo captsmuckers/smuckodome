@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Game.Space;
 using Vec3 = System.Numerics.Vector3;
 using Quat = System.Numerics.Quaternion;
 
@@ -37,8 +38,16 @@ namespace SmuckoDome.Game.Entities
         public int N, Snaps;
         public double Sum, Max;
 
-        /// <summary>A snap: the error was over this (m).</summary>
-        public const double SnapErr = 4.0;
+        /// <summary>A snap: the error was over this (m), or over what the vehicle drives in SnapSecs. (4 m was those 0.3 s at the first karts' speed; at the
+        /// new ones' 30 m/s it's 0.13 s, and any stutter of the connection was a snap.)</summary>
+        public const double SnapErr = 4.0, SnapSecs = 0.3;
+        /// <summary>The mode's: how far one gets from a place the server had the vehicle toward where a correction would put it, without going through anything (from,
+        /// to; null: no matter). Asked for corrections of more than half a metre.</summary>
+        public Func<Vec3, Vec3, Vec3>? Clear;
+        /// <summary>(tests) the last answer's error (m).</summary>
+        public double Last { get; private set; }
+        /// <summary>A snap to something slower than this (m/s): it was put there.</summary>
+        public const double PutDown = 6.0;
         /// <summary>History length in ticks.</summary>
         public const int Keep = 90;
 
@@ -93,8 +102,8 @@ namespace SmuckoDome.Game.Entities
         }
 
         /// <summary>kart_race.gd:1718-1756 _reconcile (the pose half): no history for the acked input = nothing to do;
-        /// an error over 4 m = go there (a snap; one while the vehicle settles in on joining doesn't count); else ease a
-        /// quarter (under 1 m) or 0.6 of the error in now, and shift the newer history by the same.</summary>
+        /// an error over 4 m = a snap (one while the vehicle settles in on joining doesn't count); else ease a
+        /// quarter (under 1 m) or 0.6 of the error in now, and shift that input's history and the newer by the same.</summary>
         void Reconcile(IEntity v)
         {
             int s = _ackSeq;
@@ -116,27 +125,35 @@ namespace SmuckoDome.Game.Entities
             N += 1;
             Sum += e;
             Max = Math.Max(Max, e);
-            if (e > SnapErr)   // respawned, or something big: go there
+            Last = e;
+            bool snap = e > Math.Max(SnapErr, sv.LengthGd() * SnapSecs);
+            if (snap && Seq > 60)   // (one on joining, while the vehicle is still settling in, doesn't count)
+                Snaps += 1;
+            if (snap && sv.LengthGd() < PutDown)   // put somewhere (respawned, rescued): go there
             {
                 v.Position = sp;
                 v.Rotation = sq;
                 v.Velocity = sv;
                 _hist.Clear();
-                if (Seq > 60)   // (one on joining, while the vehicle is still settling in, doesn't count)
-                    Snaps += 1;
                 return;
             }
-            double k2 = e < 1.0 ? 0.25 : 0.6;
+            // Something big while driving on: all of it at once, from where I am NOW. (Until 2026-12-22 this went where the server had me after that input, a lag
+            // ago: at the new karts' 25 to 39 m/s that's over SnapErr behind again, so one stutter snapped me back four times a second for good.)
+            double k2 = snap ? 1.0 : e < 1.0 ? 0.25 : 0.6;
             var cp = ep * (float)k2;
+            if (Clear != null && cp.LengthGd() > 0.5)
+                cp = Clear(sp, v.Position + cp) - v.Position;   // (what's left of the error comes with the next answers)
             var cv = evl * (float)k2;
             double cy = ey * k2;
             var rot = Quat.CreateFromAxisAngle(GdVec.Up, (float)cy);
             v.Rotation = Quat.Normalize(rot * v.Rotation);
             v.Position = v.Position + cp;
+            (v as EntityBase)?.Corrected(cp.ToUnity());
             v.Velocity = v.Velocity + cv;
             _keys.Clear();
             foreach (var kk in _hist.Keys)
-                if (kk > s)
+                if (kk >= s)   // (that input too: while none of mine arrive the server answers for the same one again and again, its vehicle a tick
+                               // further each time, and each answer would put the whole of it on top once more)
                     _keys.Add(kk);
             foreach (var kk in _keys)
             {

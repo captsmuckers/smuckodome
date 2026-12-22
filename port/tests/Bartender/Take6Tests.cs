@@ -211,13 +211,13 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.AreEqual("", r5.Fallback);
             llm.Lines.Enqueue(Line("Says the man who begs a witch for credit and calls it charm.", "annoyed"));
             var r10 = Say(b, "Nobody asked for your attitude. Just pour, you useless witch.", new BarState { Chips = 5, Tab = 95 });
-            Assert.AreEqual("This from the man who begs a witch for credit and calls it charm.", r10.Say);
+            Assert.AreEqual("This from the one who begs a witch for credit and calls it charm.", r10.Say);
             Assert.AreEqual("", r10.Fallback);
             Assert.AreEqual(0, r10.Retries);
             CollectionAssert.Contains(r10.Fixed, "opener");
             // the insult hint no longer shows "Says the man who..." once she has opened a comeback that way
             string user = User(llm.Bodies[3]);
-            StringAssert.DoesNotContain("Says the man who tips in loose change.", user);
+            StringAssert.DoesNotContain("Says the one who tips in loose change.", user);
             StringAssert.Contains("Careful. I've outlived better critics than you.", user);
         }
 
@@ -291,7 +291,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             string mended = BartenderBrain.Mend(Three, c, own);
             Assert.AreEqual(Three, mended);
             Assert.AreEqual(BartenderBrain.HistoryWhy, b.Reject(mended, "Vinny", new List<string>(), own, D("grandma"), true, "Give me The Grandma.", "pour", own, c));
-            StringAssert.StartsWith("The Grandma, for a man who thinks he's charming, with eyes as ",
+            StringAssert.StartsWith("The Grandma, for someone who thinks they're charming, with eyes as ",
                 BartenderBrain.Mend("The Grandma, for a man who thinks he's charming, with eyes as gorgeous as mine.", c, own), "about her eyes: no cut");
         }
 
@@ -405,10 +405,12 @@ namespace SmuckoDome.Core.Tests.Bartender
                                                              // ("The Grandma." alone is too short to cut to)
             // #5 "spent seventy chips on a whiskey sour" passes: an annoyed insult reply may gaslight (owner, 2026-12-20);
             // ADrinkNamedAsHisMustHaveBeenServed shows it caught on any other turn
+            "5 fixed: Says the one who spent seventy chips on a whiskey sour and still thinks they're entitled to a free pour.", // no guess at who he is (2026-12-22)
             "10 scripted ok",                                // "Say it again, slower..." (no past claimed)
             "12 fixed: Five chips for the Grandma? You're a sweet little clown.", // "fool" 4 lines after #8's
             "14 scripted ok",                                // "That's not what you said last night...": an insult, annoyed
             // #18 "persistent" is 10 lines after #8's, outside the 6-line window: kept
+            "16 retry: " + BartenderBrain.StaleWhy,          // "I don't serve dishwater": his insult of two lines before, to an order (2026-12-22)
             "19 retry: " + BartenderBrain.FarewellWhy,      // "The door's always open..." (and its "Mm." would be cut)
         };
 

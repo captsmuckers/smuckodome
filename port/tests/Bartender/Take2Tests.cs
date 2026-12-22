@@ -161,7 +161,8 @@ namespace SmuckoDome.Core.Tests.Bartender
             var r = Say(b, "Surprise me.", new BarState { Chips = 400 });
             Assert.AreEqual("Swamp Juice twice. Bold, or just lonely?", r.Say);
             Assert.AreEqual(2, r.Retries);
-            StringAssert.Contains("Not that (you said that already): 'A Swamp Juice, then. Try not to drown in it.'", User(llm.Bodies[4]));
+            StringAssert.Contains("Not that (you said that already).", User(llm.Bodies[4]));
+            StringAssert.DoesNotContain("Try not to drown in it", User(llm.Bodies[4]), "never quoted back (2026-12-22)");
         }
 
         [Test]
