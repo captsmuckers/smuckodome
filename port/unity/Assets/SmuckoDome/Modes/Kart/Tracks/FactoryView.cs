@@ -80,9 +80,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 {
                     var p = Ln.Origin + V(ix * Ln.Cell, iz * Ln.Cell);
                     double d = RoadDist(p), y = _h[iz * Ln.NX + ix];
-                    if (InHall(p, 0.0) || ShortcutDist(p) < 9.0)
-                    {   // (the hall's floor: level with the road beside it, right into the corners)
-                        if (InHall(p, 0.0) && ShortcutDist(p) > 9.0)
+                    if (InHall(p, 3.5) || ShortcutDist(p) < 9.0)
+                    {   // (the hall's floor: level with the road beside it, right into the corners and a cell past its walls)
+                        if (InHall(p, 3.5) && ShortcutDist(p) > 9.0)
                             _h[iz * Ln.NX + ix] = (float)GdMath.Lerp(y, p.X < 48 ? 0.0 : Ln.RoadY(p), Soft(12.0, 14.0, d));
                         continue;
                     }
@@ -103,10 +103,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (r < FactoryTrack.TowerR + 0.5)
                 return PitY - 1.0;
             double y = 0.7 * (Noise(p, 13f, 9102) - 0.45) + 0.25 * (Noise(p, 4f, 9103) - 0.5);
+            // (a heap stops short of the hall's walls)
+            var hall = T.Rooms[0].Floor;
+            double dx = Math.Max(0.0, Math.Max(hall.Position.X - p.X, p.X - hall.End.X)), dz = Math.Max(0.0, Math.Max(hall.Position.Y - p.Y, p.Y - hall.End.Y));
+            double clear = Soft(3.5, 9.0, Math.Sqrt(dx * dx + dz * dz));
             foreach (var (x, z, h, w) in Heaps)
             {
                 double q = Vec2.Distance(p, V(x, z)) / w;
-                y = Math.Max(y, h * (1.0 - 0.62 * q) + 1.6 * (Noise(p, 5f, 9104) - 0.5));
+                y = Math.Max(y, (h * (1.0 - 0.62 * q) + 1.6 * (Noise(p, 5f, 9104) - 0.5)) * clear);
             }
             // the proving ground: shot to pieces
             if (p.X < 14 && p.Y > 30)
