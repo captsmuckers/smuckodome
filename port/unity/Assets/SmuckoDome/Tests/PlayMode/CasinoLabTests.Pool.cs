@@ -312,11 +312,12 @@ namespace SmuckoDome.Tests.PlayMode
             yield return Secs(0.5);
             double bx = p.C.Sim.X[0] - p.AimDir.X * 0.14, by = p.C.Sim.Y[0] - p.AimDir.Y * 0.14;
             p.C.Sim.Put(14, bx, by);
-            yield return Secs(0.1);
+            yield return Secs(0.8);
             var over = PoolTable.W(bx, by, PoolTableShape.R);
             var axis = (p.CueTip - p.CueButt).normalized;
             var toBall = new Vector3(over.X, over.Y, -over.Z) - p.CueButt;
             float clear = Vector3.Cross(toBall, axis).magnitude;
+            h.Check("cue not over my head", p.CueButt.y - p.CueTip.y < (p.CueButt - p.CueTip).magnitude * 0.29f, p.CueButt.y - p.CueTip.y);
             h.Check("cue over the ball", p.CueShown && clear > (float)PoolTableShape.R + 0.006f, clear);
             // LILITH: without recordings not a word (nor on the screen); with them, one remark, then she keeps still
             int said = h.C.Bar.Talk.Said;
