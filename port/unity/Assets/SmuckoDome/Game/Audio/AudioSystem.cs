@@ -377,6 +377,42 @@ namespace SmuckoDome.Game.Audio
         public static float DuckNow { get; private set; } = 1f;
         static float _duckWant = 1f, _duckUntil;
         readonly float[] _base3 = new float[Pool3];
+        readonly AudioLowPassFilter?[] _low3 = new AudioLowPassFilter?[Pool3];
+
+        /// <summary>What walls let through (2026-12-22, the owner heard the casino floor and the derby's bell in LILITH'S lounge): how much of a
+        /// sound made there reaches me (1 all of it), asked for every voice every frame. Whoever knows the rooms keeps saying so
+        /// (<see cref="KeepWalls"/>, every frame); half a second after the last word there are no walls again.</summary>
+        static Func<Vec3, float>? _walls;
+        static float _wallsUntil;
+
+        public static void KeepWalls(Func<Vec3, float> through)
+        {
+            _walls = through;
+            _wallsUntil = Time.realtimeSinceStartup + 0.5f;
+        }
+
+        /// <summary>How much of a sound at pos comes through to me now.</summary>
+        public static float Through(Vec3 pos) => _walls == null || Time.realtimeSinceStartup > _wallsUntil ? 1f : Mathf.Clamp01(_walls(pos));
+
+        /// <summary>A sound through a wall is dull as well as quiet: the low-pass for this much of it (Hz).</summary>
+        public static float Dull(float through) => Mathf.Lerp(420f, 22000f, through * through);
+
+        void Wall(int k)
+        {
+            float t = Through(_p3[k].transform.position.ToGd());
+            _p3[k].volume = _base3[k] * DuckNow * t;
+            var f = _low3[k];
+            if (t > 0.98f)
+            {
+                if (f != null)
+                    f.enabled = false;
+                return;
+            }
+            if (f == null)
+                _low3[k] = f = _p3[k].gameObject.AddComponent<AudioLowPassFilter>();
+            f.enabled = true;
+            f.cutoffFrequency = Dull(t);
+        }
 
         /// <summary>Duck to level (0..1) for the next secs seconds (call it again every frame to hold it).</summary>
         public static void DuckFor(float level, float secs)
@@ -513,7 +549,7 @@ namespace SmuckoDome.Game.Audio
             p.clip = clip;
             p.volume = (float)(GdMath.Clamp(size, 0.05, 2.0) * Math.Pow(10.0, -2.0 / 20.0) * Volumes.Gain("SFX"));
             _base3[at] = p.volume;
-            p.volume *= DuckNow;
+            Wall(at);
             double wob = SfxRules.Wobble(ev);
             p.pitch = (float)(pitch * (1.0 - wob + _rng.NextDouble() * 2.0 * wob));
             p.Play();
@@ -731,7 +767,7 @@ namespace SmuckoDome.Game.Audio
             DuckNow = Mathf.MoveTowards(DuckNow, want, (float)dt * (want < DuckNow ? 3f : 0.7f));
             for (int k = 0; k < Pool3; k++)
                 if (_p3[k].isPlaying)
-                    _p3[k].volume = _base3[k] * DuckNow;
+                    Wall(k);
             MusicStep(dt);
         }
 

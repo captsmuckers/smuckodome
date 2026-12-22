@@ -66,7 +66,7 @@ namespace SmuckoDome.App.Lobby
             return t;
         }
 
-        public static readonly Color Cut = new Color(0.10f, 0.05f, 0.025f), Chalk = new Color(0.86f, 0.83f, 0.75f), ChalkDim = new Color(0.6f, 0.58f, 0.52f);
+        public static readonly Color Cut = new Color(0.02f, 0.008f, 0.004f), Chalk = new Color(0.86f, 0.83f, 0.75f), ChalkDim = new Color(0.6f, 0.58f, 0.52f);
         static readonly Rgba Brass = new Rgba(0.50f, 0.36f, 0.16f), Mahogany = new Rgba(0.13f, 0.045f, 0.028f);
 
         /// <summary>A slab on a face: size (right, up, thick), its front at `at` + off along the normal.</summary>
@@ -86,7 +86,7 @@ namespace SmuckoDome.App.Lobby
             var up = Vec3.Cross(n, right);
             Slab(t, at, n, up, new Vec3(w + 0.05f, h + 0.05f, 0.02f), -0.006f, Mahogany, 0.32f, 0f);
             Slab(t, at, n, up, new Vec3(w + 0.028f, h + 0.028f, 0.014f), -0.003f, Mahogany.Darkened(0.25), 0.28f, 0f);
-            Slab(t, at, n, up, new Vec3(w, h, 0.01f), 0f, Brass, 0.36f, 0.85f);
+            Slab(t, at, n, up, new Vec3(w, h, 0.01f), 0f, new Rgba(0.58f, 0.47f, 0.30f), 0.42f, 0.4f);   // (polished pale: the letters have to read in red light)
             // a fine line cut round it
             foreach (float s in new[] { -1f, 1f })
             {

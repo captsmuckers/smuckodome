@@ -181,7 +181,7 @@ namespace SmuckoDome.Game
                 ModeId = g.ModeId, Title = m.Title, ResultsFormat = m.ResultsFormat,
                 LobbyType = g.Modes.MetaOf(g.ModeId)?.Type ?? "",
                 RegistryType = g.Modes.MetaOf(g.ModeId)?.Type,
-                Teams = m.Teams, Rank = m.ResultsRank(), Unit = m.ResultsUnit(),
+                Teams = m.Teams, Rank = m.ResultsRank(), Places = m.ResultsPlaces(), Unit = m.ResultsUnit(),
                 TeamName = m.TeamName, IsBotId = pid => m.Scoring != null && m.IsBotId(pid), PNameOf = m.PNameOf,
             };
             foreach (var t in m.TeamScore())

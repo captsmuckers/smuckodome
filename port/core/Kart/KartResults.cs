@@ -113,6 +113,23 @@ namespace SmuckoDome.Core.Kart
             return o;
         }
 
+        /// <summary>The order for the results card: everyone's place, people and CPUs (those still driving by how far they got); a cup's last race: the
+        /// place on points. (After <see cref="ResultsText"/>.)</summary>
+        public GdDict<int, int> Places()
+        {
+            var o = new GdDict<int, int>();
+            if (Cup != null && LastOf(Cup) && !Practicing)
+            {
+                foreach (var r in Standings(new GdDict<string, long>()).Rows)
+                    o[r.Pid] = o.Count + 1;
+                return o;
+            }
+            Rank();
+            foreach (var r in Racers)
+                o[r.Pid] = r.Rank + 1;
+            return o;
+        }
+
         /// <summary>:2516-2519 results_text.</summary>
         public string ResultsText()
         {
