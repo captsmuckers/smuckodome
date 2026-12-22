@@ -416,6 +416,13 @@ namespace SmuckoDome.Game.Entities
                 var th = hip.position - (kneeR != null ? (knee.position + kneeR.position) * 0.5f : knee.position);
                 float up = th.magnitude > 1e-4f ? th.y / th.magnitude : 1f;   // (1 standing: the thigh straight down; ~0 seated)
                 float w = 1f - Mathf.InverseLerp(0.35f, 0.8f, up);
+                // (lying down with the knees bent isn't sitting. 2026-12-22: a knocked or sleeping body was, just: on one picture it was lowered enough to
+                // count as seated, the seated idle came in and changed the pose, on the next it wasn't any more: arms and legs shook all the while)
+                if (Bone(HumanBodyBones.Head) is Transform head)
+                {
+                    var back = head.position - hip.position;
+                    w *= Mathf.InverseLerp(0.4f, 0.7f, back.magnitude > 1e-4f ? back.y / back.magnitude : 1f);
+                }
                 want = Mathf.Max(0f, hip.position.y - _kHips.position.y) * w;
             }
             float dt = Time.deltaTime > 0f ? Time.deltaTime : 1f / 60f;

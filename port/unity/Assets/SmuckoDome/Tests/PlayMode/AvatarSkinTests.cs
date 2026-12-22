@@ -74,6 +74,45 @@ namespace SmuckoDome.Tests.PlayMode
                 yield return null;   // (the pack's leftovers settle inside this test)
         }
 
+        /// <summary>Knocked down, it lies still (2026-12-22, the owner: "the hands and legs are twitching"): with its knees bent a lying body was taken
+        /// for a seated one on every other picture, and the seated idle shook its arms and legs. Every look, two seconds after it fell.</summary>
+        [UnityTest]
+        public IEnumerator LyingIsStill()
+        {
+            if (AvatarSkin.BasePrefab() == null)
+                yield break;
+            AvatarSkin.Force = true;
+            LogAssert.ignoreFailingMessages = true;
+            foreach (var l in CoreLooks.List)
+            {
+                var root = new GameObject("lie_test");
+                root.transform.position = new Vector3(0f, (float)(BodyH * 0.5), 0f);
+                var rig = CharacterRig.Build(root.transform, l.Id, BodyH);
+                rig!.Play("idle", 0.0);
+                yield return null;
+                rig.Play("die", 0.0);
+                yield return new WaitForSeconds(1.6f);
+                var bones = new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand, HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot, HumanBodyBones.Head, HumanBodyBones.Hips };
+                var was = System.Array.ConvertAll(bones, b => rig.Skin!.Bone(b)!.position);
+                Assert.Less(was[4].y - was[5].y, 0.35f, l.Id + " lies");
+                float most = 0f;
+                for (int i = 0; i < 40; i++)
+                {
+                    yield return null;
+                    for (int k = 0; k < bones.Length; k++)
+                    {
+                        var p = rig.Skin!.Bone(bones[k])!.position;
+                        most = Mathf.Max(most, Vector3.Distance(p, was[k]));
+                        was[k] = p;
+                    }
+                }
+                Assert.Less(most, 0.0005f, l.Id + ": hands, feet, head and hips stay where they lie");
+                Object.Destroy(root);
+            }
+            for (int i = 0; i < 5; i++)
+                yield return null;
+        }
+
         /// <summary>Seated, the body sits IN the seat, not over it (2026-12-20: the BoZo body floated ~0.37 m over every seat):
         /// a body held where the casino seats a player (LoungeRules: the body's centre SitUp over the seat top) has its hips at
         /// the seat top, for the Kenney rig (--no-avatar) and the BoZo avatar; standing up again the avatar's feet are back on
