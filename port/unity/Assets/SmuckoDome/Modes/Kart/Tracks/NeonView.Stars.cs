@@ -223,6 +223,46 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         static float RibR(int k) => k < 4 ? 0.72f + 0.09f * k : Mathf.Lerp(1.08f, 0.22f, Mathf.Pow((k - 4f) / (Ribs - 5f), 1.6f));
 
+        /// <summary>A smooth solid through these rings (x, y, z of the middle, half width, half height), in order; rings lie across the way it runs.</summary>
+        static void Loft(Transform parent, Material mat, int sides, params (float X, float Y, float Z, float Rx, float Ry)[] rings)
+        {
+            int n = rings.Length, w = sides + 1;
+            var at = new Vector3[n * w];
+            var uv = new Vector2[n * w];
+            float far = 0f;
+            for (int k = 0; k < n; k++)
+            {
+                Vector3 C(int q) => new Vector3(rings[q].X, rings[q].Y, rings[q].Z);
+                var way = (C(Mathf.Min(k + 1, n - 1)) - C(Mathf.Max(k - 1, 0))).normalized;
+                var turn = Mathf.Abs(way.z) > 0.5f ? Quaternion.identity : Quaternion.FromToRotation(Vector3.forward, way);   // (what runs mostly ahead keeps its rings upright)
+                far += k == 0 ? 0f : Vector3.Distance(C(k), C(k - 1));
+                for (int q = 0; q < w; q++)
+                {
+                    float a = q * Mathf.PI * 2f / sides - Mathf.PI * 0.5f;
+                    at[k * w + q] = C(k) + turn * new Vector3(Mathf.Cos(a) * rings[k].Rx, Mathf.Sin(a) * rings[k].Ry, 0);
+                    uv[k * w + q] = new Vector2((float)q / sides, far * 0.55f);
+                }
+            }
+            var tri = new List<int>();
+            for (int k = 0; k < n - 1; k++)
+                for (int q = 0; q < sides; q++)
+                {
+                    int i = k * w + q;
+                    tri.AddRange(new[] { i, i + 1, i + w, i + 1, i + w + 1, i + w });
+                }
+            // (outward, whichever way the rings run)
+            float vol = 0f;
+            for (int k = 0; k < tri.Count; k += 3)
+                vol += Vector3.Dot(at[tri[k]] - at[0], Vector3.Cross(at[tri[k + 1]] - at[0], at[tri[k + 2]] - at[0]));
+            if (vol < 0f)
+                tri.Reverse();
+            var m = new Mesh { name = "loft", vertices = at, uv = uv };
+            m.SetTriangles(tri, 0);
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            RockMesh.Put(parent, "carved", m, mat, false);
+        }
+
         void DragonLook()
         {
             _dragon = T.Hazards.Find(x => x.Id == "neon_dragon");
@@ -276,38 +316,46 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _skin.uv = uv;
             _skin.SetTriangles(tri, 0);
             RockMesh.Put(Root, "dragon's skin", _skin, paper, false);
-            var skin = new ToyMesh();
-            skin.Box(new Vector3(0, 0.28f, 0.75f), new Vector3(1.15f, 0.55f, 1.7f), C.Red).Ball(new Vector3(0, 0.45f, -0.35f), 0.98f, C.Red, 0.85f).Ball(new Vector3(0, 0.5f, 1.55f), 0.42f, C.Red);
-            foreach (float s in new[] { -1f, 1f })
-                skin.Ball(new Vector3(s * 0.55f, 0.98f, 0.25f), 0.36f, C.White).Ball(new Vector3(s * 0.6f, 1.02f, 0.52f), 0.16f, C.Black).Ball(new Vector3(s * 0.24f, 0.75f, 1.8f), 0.14f, C.Black)
-                    .Rod(new Vector3(s * 0.5f, 1.15f, -0.5f), new Vector3(s * 1.0f, 2.1f, -1.5f), 0.13f, C.Gold, 9).Rod(new Vector3(s * 0.85f, 1.8f, -1.2f), new Vector3(s * 1.35f, 2.2f, -1.2f), 0.09f, C.Gold, 9);
-            skin.Ball(new Vector3(0, 0.62f, 0.75f), 0.5f, C.Red, 0.8f).Put(_dragonHead, "head", false);
-            var h = new Heap();
-            foreach (float s in new[] { -1f, 1f })   // (eyes that burn, slit; nostrils; cheeks edged in light)
-                h.Box(jade, new Vector3(s * 0.68f, 1.02f, 0.5f), new Vector3(0.3f, 0.34f, 0.2f), Quaternion.Euler(0, s * 35f, s * 20f)).Box(white, new Vector3(s * 0.74f, 1.03f, 0.6f), new Vector3(0.07f, 0.3f, 0.1f), Quaternion.Euler(0, s * 35f, 0))
-                    .Box(gold, new Vector3(s * 0.24f, 0.86f, 1.86f), new Vector3(0.2f, 0.07f, 0.12f)).Box(gold, new Vector3(s * 0.94f, 0.4f, -0.2f), new Vector3(0.08f, 0.9f, 0.1f), Quaternion.Euler(25f, 0, 0))
-                    .Box(gold, new Vector3(s * 0.75f, 1.65f, -1.0f), new Vector3(0.1f, 0.1f, 1.35f), Quaternion.Euler(43f, s * -153f, 0));
-            foreach (float s in new[] { -1f, 1f })
-            {
-                h.Box(gold, new Vector3(s * 0.6f, 0.05f, 0.75f), new Vector3(0.09f, 0.09f, 1.8f)).Box(gold, new Vector3(s * 0.55f, 1.42f, 0.25f), new Vector3(0.75f, 0.12f, 0.16f), Quaternion.Euler(0, 0, -s * 24f)).Box(jade, new Vector3(s * 0.42f, 0.58f, 0.9f), new Vector3(0.08f, 0.08f, 1.2f));
-                for (int k = 0; k < 5; k++)
-                    h.Box(white, new Vector3(s * 0.5f, -0.1f, 0.2f + 0.32f * k), new Vector3(0.1f, k == 4 ? 0.42f : 0.26f, 0.1f), Quaternion.Euler(0, 45, 0));
-            }
-            for (int k = 0; k < 13; k++)
-            {   // the mane, a fan of flames behind the jaw
-                float a = (k - 6) * 0.34f;
-                var o = new Vector3(Mathf.Sin(a), Mathf.Cos(a), 0);
-                h.Box(k % 2 == 0 ? gold : red, new Vector3(0, 0.35f, -0.8f) + o * 1.25f + Vector3.back * 0.35f, new Vector3(0.24f, 1.15f, 0.1f), Quaternion.LookRotation(Vector3.forward + o * 0.7f, o));
-            }
-            h.Put(_dragonHead, "lights");
+            // one carved head, lit from inside like the body: skull, brow, a long snout with a lip, a jaw under it
+            var hide = Mats.Unlit(Color.white, "dragon_hide");
+            hide.SetTexture("_BaseMap", Pic("dragon_hide", 64, (x, y) =>
+            {   // (x: from under the chin over the crown and down again; y: rows of scales)
+                float up = Mathf.Sin((x + 0.5f) / 64f * Mathf.PI), u = Mathf.Repeat((x + (y / 8 % 2) * 4) / 8f, 1f) - 0.5f, v = (y % 8) / 8f, rim = Mathf.Sqrt(u * u * 3f + (1f - v) * (1f - v) * 0.7f);
+                var c = Color.Lerp(new Color(0.34f, 0.02f, 0.07f), new Color(1f, 0.2f, 0.1f), up * up);
+                return Solid(rim > 0.78f ? Color.Lerp(c, new Color(1f, 0.62f, 0.18f), 0.5f) : c);
+            }));
+            var ink = Mats.Unlit(new Color(0.03f, 0.005f, 0.02f), "dragon_ink");
+            Loft(_dragonHead, hide, 20, (0f, 0.45f, -1.15f, 0.7f, 0.75f), (0f, 0.55f, -0.7f, 1.0f, 0.98f), (0f, 0.55f, -0.1f, 1.0f, 0.9f), (0f, 0.5f, 0.4f, 0.8f, 0.66f), (0f, 0.38f, 0.85f, 0.6f, 0.42f),
+                (0f, 0.36f, 1.4f, 0.6f, 0.4f), (0f, 0.42f, 1.85f, 0.68f, 0.44f), (0f, 0.4f, 2.15f, 0.52f, 0.34f), (0f, 0.34f, 2.32f, 0.04f, 0.04f));
             _jaw = Node("jaw", _dragonHead);
             _jaw.localPosition = new Vector3(0, -0.12f, -0.2f);
-            new ToyMesh().Box(new Vector3(0, -0.16f, 0.9f), new Vector3(0.95f, 0.24f, 1.7f), C.Red).Box(new Vector3(0, 0.0f, 0.95f), new Vector3(0.5f, 0.08f, 1.5f), C.Pink).Put(_jaw, "jaw", false);
-            var teeth = new Heap();
+            Loft(_jaw, hide, 16, (0f, -0.2f, -0.3f, 0.7f, 0.3f), (0f, -0.24f, 0.5f, 0.62f, 0.24f), (0f, -0.2f, 1.4f, 0.5f, 0.18f), (0f, -0.14f, 1.95f, 0.38f, 0.16f), (0f, -0.1f, 2.15f, 0.03f, 0.03f));
+            Loft(_jaw, red, 8, (0f, 0.0f, 0.2f, 0.3f, 0.07f), (0f, 0.06f, 1.2f, 0.26f, 0.06f), (0f, 0.16f, 2.0f, 0.03f, 0.03f));   // (its tongue)
+            Loft(_jaw, gold, 6, (0f, -0.3f, 1.8f, 0.2f, 0.16f), (0f, -0.75f, 1.75f, 0.13f, 0.1f), (0f, -1.2f, 1.45f, 0.01f, 0.01f));   // (its beard)
             foreach (float s in new[] { -1f, 1f })
-                for (int k = 0; k < 4; k++)
-                    teeth.Box(white, new Vector3(s * 0.4f, 0.08f, 0.6f + 0.33f * k), new Vector3(0.09f, 0.24f, 0.09f), Quaternion.Euler(0, 45, 0));
-            teeth.Box(gold, new Vector3(0, -0.45f, 1.5f), new Vector3(0.14f, 0.6f, 0.14f), Quaternion.Euler(20, 0, 0)).Put(_jaw, "teeth");
+            {   // eyes that burn, slit; a heavy brow; nostrils; a lip of gold; horns; teeth
+                Loft(_dragonHead, gold, 14, (s * 0.7f, 0.92f, 0.06f, 0.02f, 0.02f), (s * 0.7f, 0.92f, 0.2f, 0.28f, 0.27f), (s * 0.7f, 0.92f, 0.42f, 0.36f, 0.34f), (s * 0.7f, 0.92f, 0.64f, 0.27f, 0.26f), (s * 0.7f, 0.92f, 0.77f, 0.02f, 0.02f));
+                Loft(_dragonHead, ink, 8, (s * 0.8f, 0.92f, 0.45f, 0.03f, 0.03f), (s * 0.8f, 0.92f, 0.6f, 0.17f, 0.27f), (s * 0.78f, 0.92f, 0.76f, 0.07f, 0.24f), (s * 0.77f, 0.92f, 0.8f, 0.01f, 0.01f));
+                Loft(_dragonHead, red, 8, (s * 0.26f, 1.02f, 0.95f, 0.03f, 0.03f), (s * 0.55f, 1.26f, 0.55f, 0.2f, 0.12f), (s * 0.95f, 1.42f, 0.05f, 0.22f, 0.14f), (s * 1.35f, 1.8f, -0.55f, 0.02f, 0.02f));
+                Loft(_dragonHead, ink, 10, (s * 0.3f, 0.7f, 1.95f, 0.02f, 0.02f), (s * 0.3f, 0.68f, 2.05f, 0.15f, 0.12f), (s * 0.3f, 0.62f, 2.16f, 0.02f, 0.02f));
+                Loft(_dragonHead, gold, 6, (s * 0.86f, 0.12f, -0.1f, 0.05f, 0.06f), (s * 0.63f, 0.05f, 0.8f, 0.07f, 0.08f), (s * 0.63f, 0.05f, 1.6f, 0.07f, 0.08f), (s * 0.4f, 0.1f, 2.2f, 0.05f, 0.06f));
+                Loft(_dragonHead, gold, 8, (s * 0.5f, 1.2f, -0.35f, 0.2f, 0.2f), (s * 0.75f, 1.8f, -0.9f, 0.16f, 0.16f), (s * 0.95f, 2.2f, -1.6f, 0.1f, 0.1f), (s * 0.9f, 2.7f, -2.2f, 0.01f, 0.01f));
+                for (int k = 0; k < 6; k++)
+                {
+                    float z = 0.5f + 0.29f * k, l = k == 4 ? 0.55f : 0.28f, x = s * (k == 5 ? 0.42f : 0.56f);
+                    Loft(_dragonHead, white, 5, (x, 0.06f, z, 0.08f, 0.09f), (x, 0.06f - l, z + 0.03f, 0.005f, 0.005f));
+                    if (k < 5)
+                        Loft(_jaw, white, 5, (s * 0.42f, -0.06f, z + 0.12f, 0.07f, 0.08f), (s * 0.42f, 0.2f, z + 0.14f, 0.005f, 0.005f));
+                }
+            }
+            for (int row = 0; row < 2; row++)
+                for (int k = 0; k < 16; k++)
+                {   // the mane: two rows of flames all round the back of the skull, close enough to be one ruff
+                    float a = (k + row * 0.5f) * Mathf.PI / 8f, l = (row == 0 ? 0.75f : 1.15f) * (1f + 0.25f * Mathf.Cos(a));
+                    var o = new Vector3(Mathf.Sin(a), Mathf.Cos(a), 0);
+                    Vector3 b = new Vector3(0, 0.5f, -0.55f - 0.3f * row) + o * 0.78f, m = b + o * l * 0.55f + Vector3.back * l * 0.25f, e = b + o * l + Vector3.back * l * 0.95f;
+                    Loft(_dragonHead, row == 0 ? gold : red, 6, (b.x, b.y, b.z, 0.24f, 0.24f), (m.x, m.y, m.z, 0.17f, 0.17f), (e.x, e.y, e.z, 0.01f, 0.01f));
+                }
             for (int k = 0; k < 2; k++)
                 _whiskers[k] = Line(_dragonHead, gold, 0.07f, 9);
             if (Lights.Omni(_dragonHead, new Vec3(0, 0.5f, -1.5f), Col(1.0, 0.45, 0.2), 16.0, 60.0) is Light glow)

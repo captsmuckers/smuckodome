@@ -554,6 +554,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         readonly List<(Material M, Color Glow, Color Base, bool Emits)> _powered = new List<(Material, Color, Color, bool)>();
         readonly List<(Light L, float Full)> _bulbs = new List<(Light, float)>();
         readonly HashSet<Material> _always = new HashSet<Material>();
+        readonly List<(Material M, Color Glow)> _edges = new List<(Material, Color)>();
         float _power = 1f;
 
         /// <summary>Everything in the town that's on the mains: what glows, what's its own light, every lamp (not the road's edges, the warnings,
@@ -563,6 +564,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (!Draws)
                 return;
             var seen = new HashSet<Material>(_always);
+            foreach (var m in _always)
+                if (m != null && m.HasProperty(EmitId))
+                    _edges.Add((m, m.GetColor(EmitId)));
             for (int i = 0; i < Root.childCount && i < hazardsFrom; i++)
             {
                 foreach (var r in Root.GetChild(i).GetComponentsInChildren<Renderer>(true))
@@ -594,9 +598,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 else
                     m.SetColor(BaseId, new Color(bas.r * k, bas.g * k, bas.b * k, bas.a));
             }
+            // with the mains off the lamps fall back to a third, and the road's own lines burn brighter: the next bend always shows
+            float off = Mathf.Clamp01(1f - k * 1.4f);
             foreach (var (l, full) in _bulbs)
                 if (l != null)
-                    l.intensity = full * k;
+                    l.intensity = full * Mathf.Max(k, 0.34f);
+            foreach (var (m, glow) in _edges)
+                if (m != null)
+                    m.SetColor(EmitId, glow * (1f + 0.9f * off));
         }
 
         // ------------------------------------------------------------------ sounds
