@@ -56,6 +56,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 xs.Add(r.Position.X); xs.Add(r.End.X);
                 zs.Add(r.Position.Y); zs.Add(r.End.Y);
             }
+            foreach (var r in GroundCuts)
+            {
+                xs.Add(r.Position.X); xs.Add(r.End.X);
+                zs.Add(r.Position.Y); zs.Add(r.End.Y);
+            }
             xs.Sort();
             zs.Sort();
             for (int i = 0; i < xs.Count - 1; i++)
@@ -63,6 +68,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 {
                     float x0 = xs[i], x1 = xs[i + 1], z0 = zs[j], z1 = zs[j + 1];
                     if (x1 - x0 < 0.01f || z1 - z0 < 0.01f || K.IsWater(new Vec2((x0 + x1) * 0.5f, (z0 + z1) * 0.5f)))
+                        continue;
+                    if (GroundCuts.Exists(q => q.HasPoint(new Vec2((x0 + x1) * 0.5f, (z0 + z1) * 0.5f))))
                         continue;
                     var g = Box(new Vec3(x1 - x0, 1, z1 - z0), new Vec3((x0 + x1) * 0.5f, -0.5f, (z0 + z1) * 0.5f), GroundC);
                     if (GroundSurface != "")

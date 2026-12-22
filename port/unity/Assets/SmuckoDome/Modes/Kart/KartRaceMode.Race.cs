@@ -164,7 +164,7 @@ namespace SmuckoDome.Modes.Kart
             else if (!T.NoGrass(pos))
                 r.Surface = "grass";
             // Fell in the water / off the world
-            if (v.Position.Y < T.FallY)
+            if (T.Fallen(pos, v.Position.Y))
             {
                 Respawn(r, true);
                 return;
@@ -200,13 +200,13 @@ namespace SmuckoDome.Modes.Kart
                 return;
             }
             // Off the course (across the infield, round the scenery): rescued back onto the road behind (Core's rule)
-            if (OffTrackOn(r) && R.OffTrack(r.R, pos, dt))
+            if (OffTrackOn(r) && R.OffTrack(r.R, pos, dt, T.OnRoof(pos, v.Position.Y)))
             {
                 Rescue(r);
                 return;
             }
             // The track's timed hazards (Core KartHazards.cs; a kart in the air over the ramp's jump is over them)
-            if (v.Position.Y < HazardTop && R.HazardTick(r.R, pos, dt) && Lab != "")
+            if (v.Position.Y - T.GroundH(pos) < HazardTop && R.HazardTick(r.R, pos, dt) && Lab != "")
                 Debug.Log(GdFormat.F("HAZARD %s %s at %s t=%.1f", r.R.Name, r.R.Cpu || r.LabAuto ? "cpu" : "human", GdFormat.Str(new Vec2((float)Math.Round(pos.X), (float)Math.Round(pos.Y))), R.RaceT));
             // Speed: rubber band (back of the pack is a bit quicker), surface, HOA fines, spin-outs, the jetpack
             int n = Racers.Count;
@@ -277,7 +277,7 @@ namespace SmuckoDome.Modes.Kart
             }
         }
 
-        /// <summary>A kart's middle above this (m) is over a hazard, not in it (it sits at 0.42; the ramp's lip is 1.3).</summary>
+        /// <summary>A kart's middle this far above the ground (m) is over a hazard, not in it (it sits at 0.42; the ramp's lip is 1.3).</summary>
         const double HazardTop = 1.5;
 
         /// <summary>The off-track rescue applies (not in the labs that place karts by hand off the course, or on the feel
@@ -400,7 +400,7 @@ namespace SmuckoDome.Modes.Kart
                 if (Lab != "")
                     Debug.Log(GdFormat.F("FELL %s at %s v=%.1f spin=%.1f t=%.1f", r.R.Name, GdFormat.Str(new Vec2((float)Math.Round(pos.X), (float)Math.Round(pos.Y))),
                         (double)v.Velocity.LengthGd(), r.R.SpinT, R.RaceT));
-                Game.Fx("splash", new Vec3(pos.X, (float)(T.FallY + 0.5), pos.Y), 1.5);
+                Game.Fx("splash", new Vec3(pos.X, (float)(T.FallY + 0.5 + Math.Min(0.0, T.GroundH(pos))), pos.Y), 1.5);
             }
             if (r.P.SeatedIn != v)
                 v.Enter(r.P);

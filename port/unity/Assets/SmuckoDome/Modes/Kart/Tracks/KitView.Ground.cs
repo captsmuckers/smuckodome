@@ -15,6 +15,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>Or a material made in code (laid with <see cref="TrackView.Lay"/>).</summary>
         protected Material? GroundMaterial;
 
+        /// <summary>Left out of <see cref="KitView.BuildGround"/>'s slabs: the view makes its own ground there (Ghoul Manor's open
+        /// grave). Fill it before BuildGround.</summary>
+        protected readonly System.Collections.Generic.List<SmuckoDome.Core.Gd.Rect2> GroundCuts = new System.Collections.Generic.List<SmuckoDome.Core.Gd.Rect2>();
+
         /// <summary>A themed lamp post model name (<see cref="KitView.Lamp"/> draws it over its pole); "" = the pole.</summary>
         protected virtual string LampKit => "";
 

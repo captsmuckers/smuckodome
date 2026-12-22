@@ -349,7 +349,7 @@ namespace SmuckoDome.Core.Kart
             // the graveyard: hands out of the ground, a coffin sliding over the road
             Snap("hand", 15, 0.7, 3.2, 2.0, 6.0, 1.0, 1.7);
             Snap("hand", 17, 0.4, -3.2, 2.0, 6.0, 3.0, 1.7);
-            Drift("coffin", 19, 0.3, 10.0, 1.8, 7.0, 2.0, 2.4);
+            Drift("coffin", 17, 0.75, 10.0, 1.8, 8.0, 2.0, 2.4);
             // the catacombs: arms out of the bone wall, a bone cart rolling from one side tunnel to the other, a stack of skulls
             // spilling over the outside half of a bend, a censer swinging from the vault before the climb
             Hazards.Add(new KartHazard { Id = "arms", A = On(21, 0.4, -4.6), B = On(21, 0.4, -4.6), Dir = (Wp[22] - Wp[21]).Normalized(), HalfL = 3.4, HalfW = 1.7,

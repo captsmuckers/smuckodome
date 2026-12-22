@@ -10,12 +10,14 @@ using Vec3 = System.Numerics.Vector3;
 namespace SmuckoDome.Modes.Kart.Tracks
 {
     /// <summary>
-    /// P4-KART-12: scripts/modes/kart/haunted.gd, GHOUL MANOR: a moonlit drive round a haunted estate. Up the avenue of
-    /// dead trees, round the mansion's turning circle, down through the graveyard bends, past the crypt (a coffin slides
-    /// out of it across the road) and back by the pumpkin patch. Lanterns light the way. Data: Core
-    /// <see cref="HauntedTrack"/> (MANSION / GRAVES are <see cref="HauntedTrack.Mansion"/> / <see cref="HauntedTrack.Graves"/>).
+    /// GHOUL MANOR (P4-KART-12, reworked 2026-12-21: "we should drive through the mansion"). In at the front doors of a gigantic
+    /// house, through its hall, ballroom and conservatory (or the library, the shortcut), out through the graveyard, down an
+    /// open grave into the catacombs, up again past the pond and home; every half minute the clock strikes the witching hour.
+    /// The course and its timed hazards are Core's <see cref="HauntedTrack"/>. This file is the grounds; .Solid what stops a kart,
+    /// .House the rooms, .Catacombs the tunnel. All the looks are made only where something draws, and the packs' pieces have a
+    /// plain stand-in.
     /// </summary>
-    public sealed class HauntedView : KitView
+    public sealed partial class HauntedView : KitView
     {
         /// <summary>haunted.gd:8 DEAD.</summary>
         static readonly Rgba Dead = new Rgba(0.18f, 0.15f, 0.14f);
@@ -33,7 +35,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             GroundC = Col(0.16, 0.22, 0.14);
             GroundSurface = "kart_grass_worn";   // (ground pass: dead grass, dark)
-            GroundTint = new UnityEngine.Color(0.36f, 0.42f, 0.38f);
+            GroundTint = new UnityEngine.Color(0.62f, 0.7f, 0.6f);
             LampColor = Col(1.0, 0.6, 0.25);
             Look["top"] = Col(0.02, 0.03, 0.06);
             Look["horizon"] = Col(0.12, 0.16, 0.2);
@@ -53,51 +55,151 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Look["exposure"] = 1.35;
         }
 
-        /// <summary>haunted.gd:38-61 build_scene.</summary>
         protected override void BuildScene()
         {
+            Dig();
             BuildGround();
-            BuildFlatRoad(Col(0.3, 0.28, 0.26), false);
+            HouseSolid();
+            CatacombsSolid();
+            NoScenery.Add(K.Water[0].Grow(2f));
+            HouseLooks();        // (first: the lights are first come, first served)
+            CatacombsLooks();
+            if (Draws)
+                HazardLooks();
+            Road();
             var rng = new GodotRng(7801);
-            Mansion();
             Graveyard(rng);
-            Crypt(V(-90, 22));
-            AlongRoad(W * 0.5 + 4.0, 22.0, (p, face, f) => Lamp(p, face));
-            // dead trees along the avenue and everywhere else
-            for (int k = 0; k < 400; k++)
+            AlongRoad(W * 0.5 + 4.0, 24.0, (p, face, f) =>
             {
-                var p = new Vec2(rng.RandfRange(-170f, 70f), rng.RandfRange(-200f, 130f));
-                if (k > 140)
-                    break;
-                DeadTree(p, rng);
+                if (Outdoors(p, 0.5))
+                    Lamp(p, face);
+            });
+            for (int k = 0; k < 190; k++)
+            {
+                var p = new Vec2(rng.RandfRange(-185f, 130f), rng.RandfRange(-265f, 100f));
+                if (Outdoors(p, 1.0))
+                    DeadTree(p, rng);
             }
-            // the pumpkin patch
-            for (int k = 0; k < 26; k++)
+            PumpkinPatch(rng);
+            if (!Draws)
+                return;
+            var moon = RockMesh.Put(Root, "moon", RockMesh.Ring(0f), Mats.Glowing(new UnityEngine.Color(0.5f, 0.5f, 0.45f), new UnityEngine.Color(1.5f, 1.5f, 1.3f), "manor_moon"), false)!;
+            moon.transform.localPosition = U(V(150, -330), 130.0);
+            moon.transform.localRotation = UnityEngine.Quaternion.FromToRotation(UnityEngine.Vector3.up, U(V(-20, -60)) - moon.transform.localPosition);
+            moon.transform.localScale = new UnityEngine.Vector3(22f, 1f, 22f);
+            Verges("kart_verge", 1.6, 6f, new UnityEngine.Color(0.55f, 0.5f, 0.5f), p => Outdoors(p, 0.0));
+            Patches(7851, "kart_worn", 2.5, 5.0, p => Outdoors(p, 3.0) && DressOk(p));
+            EdgeScatter(7852, DeadScatter, 1.9, 6.0, 0.7, p => Outdoors(p, 0.5) && DressOk(p));
+            Spectators();
+            Fences();
+            foreach (var m in new[] { V(-44, -222), V(16, -188), V(52, -214), V(26, -44), V(86, -8), V(-26, -24) })
+                Fx("mist", W3(m, 0.2), 1.1f);
+        }
+
+        /// <summary>May something of the grounds stand at p (radius rad)? Outside the house and off the grave and its walls.</summary>
+        bool Outdoors(Vec2 p, double rad)
+        {
+            if (Indoors(p, 1.5 + rad))
+                return false;
+            for (int i = HauntedTrack.GraveTop; i < HauntedTrack.ClimbTop; i++)
+                if (Seg(p, Wp[i], Wp[i + 1]).D < Dip.HalfW + CryptWall + 0.6 + rad)
+                    return false;
+            return true;
+        }
+
+        /// <summary>The road outdoors (visual): old cobbles in short pieces, each lit by the lamps near it. Indoors and underground
+        /// it is part of the floors.</summary>
+        void Road()
+        {
+            if (!Draws)
+                return;
+            var mat = Rock(new UnityEngine.Color(0.8f, 0.74f, 0.76f), "manor_road", 0.25f);
+            for (int i = 0; i < Wp.Count; i++)
+                RoadPieces(i, mat, 0.05, p => !Indoors(p) && T.DipAt(p).Dip == null);
+            RoadLines(p => !Indoors(p));
+        }
+
+        /// <summary>Segment i's road where ok (tested every half metre), in pieces of 8 m that follow the ground, and its corner.</summary>
+        void RoadPieces(int i, UnityEngine.Material mat, double lift, Func<Vec2, bool> ok)
+        {
+            Vec2 a = Wp[i], b = Wp[(i + 1) % Wp.Count];
+            var d = Vec2.Normalize(b - a);
+            var r = new Vec2(-d.Y, d.X);
+            float len = Vec2.Distance(a, b), hw = (float)W * 0.5f;
+            int n = Math.Max(1, (int)Math.Round(len / 8f));
+            UnityEngine.Vector3 P(Vec2 p, double y) => U(p, y + Math.Min(0.0, FloorYOr0(p)));
+            for (int k = 0; k < n; k++)
             {
-                var p = new Vec2(rng.RandfRange(-50f, -10f), rng.RandfRange(74f, 96f));
-                if (RoadDist(p) > W * 0.5 + 2.0)
+                float s0 = len * k / n, s1 = len * (k + 1) / n;
+                var m = new RockMesh();
+                for (float s = s0; s < s1 - 0.01f; s += 0.5f)
                 {
-                    // ground pass: the kit's pumpkins (glowing jack-o'-lanterns among them), else the old drum
-                    if (Model(Pumpkins[k % Pumpkins.Length], W3(p), V3(0, 0.6 + (k % 4) * 0.12, 0), k * 47.0) == null)
+                    float e = Math.Min(s + 0.5f, s1);
+                    if (!ok(a + d * ((s + e) * 0.5f)))
+                        continue;
+                    for (int q = -2; q < 2; q++)
+                        m.Quad(P(a + d * s + r * (hw * q * 0.5f), lift), P(a + d * s + r * (hw * (q + 1) * 0.5f), lift),
+                            P(a + d * e + r * (hw * (q + 1) * 0.5f), lift), P(a + d * e + r * (hw * q * 0.5f), lift), UnityEngine.Vector3.up, 6f);
+                }
+                if (k == 0 && ok(a))
+                    for (int q = 0; q < 28; q++)
                     {
-                        Cyl(0.5, 0.6, W3(p, 0.3), Col(0.95, 0.45, 0.08), Vec3.Zero, false);
-                        if (k % 3 == 0)
-                            Glow(V3(0.3, 0.15, 0.05), W3(p, 0.35) + V3(0, 0, 0.5), Col(1.0, 0.7, 0.1), 0.0, 4.0);
+                        double a0 = q * Math.PI * 2.0 / 28.0, a1 = (q + 1) * Math.PI * 2.0 / 28.0;
+                        m.Tri(P(a, lift - 0.002), P(a + V(Math.Cos(a0), Math.Sin(a0)) * hw, lift - 0.002), P(a + V(Math.Cos(a1), Math.Sin(a1)) * hw, lift - 0.002), UnityEngine.Vector3.up, 6f);
+                    }
+                m.Commit(Root, "road", mat, false);
+            }
+        }
+
+        double FloorYOr0(Vec2 p) => _dig.HasPoint(p) ? FloorY(p) : 0.0;
+
+        /// <summary>A pale line down both edges of the road, so it reads in the dark.</summary>
+        void RoadLines(Func<Vec2, bool> ok)
+        {
+            var mat = Mats.Glowing(new UnityEngine.Color(0.75f, 0.7f, 0.6f), new UnityEngine.Color(0.16f, 0.14f, 0.11f), "manor_line");
+            for (int i = 0; i < Wp.Count; i++)
+            {
+                var m = new RockMesh();
+                float len = Vec2.Distance(Wp[i], Wp[(i + 1) % Wp.Count]);
+                foreach (double side in new[] { -1.0, 1.0 })
+                {
+                    var o = T.Offset(T.Cum[i] - (i == 0 ? 0.0 : 1.0), T.Cum[i + 1] + (i == Wp.Count - 1 ? 0.0 : 1.0), side * (W * 0.5 - 0.3));
+                    Vec2 a = i == 0 ? o[0] : o[1], b = i == 0 ? o[1] : o[2 < o.Count ? 2 : o.Count - 1];
+                    var c = Vec2.Normalize(new Vec2(-(b - a).Y, (b - a).X)) * 0.09f;
+                    int n = Math.Max(1, (int)(len / 1.5f));
+                    for (int k = 0; k < n; k++)
+                    {
+                        Vec2 p = Vec2.Lerp(a, b, (float)k / n), q = Vec2.Lerp(a, b, (float)(k + 1) / n);
+                        if (!ok((p + q) * 0.5f))
+                            continue;
+                        double yp = FloorYOr0(p) + 0.066, yq = FloorYOr0(q) + 0.066;
+                        m.Quad(U(p - c, yp), U(p + c, yp), U(q + c, yq), U(q - c, yq), UnityEngine.Vector3.up, 4f);
                     }
                 }
+                m.Commit(Root, "road line", mat, false);
             }
-            // a moon
-            Glow(V3(30, 30, 1), V3(-260, 120, -330), Col(0.9, 0.95, 1.0), 30.0, 2.0);
-            if (Draws)
+        }
+
+        /// <summary>The volcano's cracked stone texture, tinted: flagstones, earth, bone.</summary>
+        static UnityEngine.Material Rock(UnityEngine.Color c, string name, float smooth = 0.12f)
+        {
+            var m = Mats.Lit(c, name);
+            m.SetTexture("_BaseMap", RockMesh.Basalt());
+            m.SetFloat("_Smoothness", smooth);
+            return m;
+        }
+
+        /// <summary>The pumpkin patch, inside the last bends (the kit's pumpkins, else the old drums).</summary>
+        void PumpkinPatch(GodotRng rng)
+        {
+            for (int k = 0; k < 26; k++)
             {
-                // ground pass (visual only, last): muddy verges, worn bends, dead grass and stones along the road, ground mist
-                Verges("kart_verge", 1.6, 6f, new UnityEngine.Color(0.55f, 0.5f, 0.5f));
-                Patches(7851, "kart_worn", 2.5, 5.0, DressOk);
-                EdgeScatter(7852, DeadScatter, 1.9, 6.0, 0.7, DressOk);
-                Spectators();
-                Gates();
-                foreach (var m in new[] { V(-30, -60), V(-70, -100), V(-50, 40), V(-15, -25), V(-80, 0) })
-                    Fx("mist", W3(m, 0.2), 1.1f);
+                var p = new Vec2(rng.RandfRange(10f, 30f), rng.RandfRange(8f, 34f));
+                if (RoadDist(p) < W * 0.5 + 2.0 || Model(Pumpkins[k % Pumpkins.Length], W3(p), V3(0, 0.6 + (k % 4) * 0.12, 0), k * 47.0) != null)
+                    continue;
+                Cyl(0.5, 0.6, W3(p, 0.3), Col(0.95, 0.45, 0.08), Vec3.Zero, false);
+                if (k % 3 == 0)
+                    Glow(V3(0.3, 0.15, 0.05), W3(p, 0.35) + V3(0, 0, 0.5), Col(1.0, 0.7, 0.1), 0.0, 4.0);
             }
         }
 
@@ -122,7 +224,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             AlongRoad(W * 0.5 + Clear + 2.6, 19.0, (p, face, f) =>
             {
                 k++;
-                if (k % 3 == 1 || !DressOk(p, 0.9))
+                if (k % 3 == 1 || !Outdoors(p, 0.9) || !DressOk(p, 0.9))
                     return;
                 double yaw = GdMath.RadToDeg(Math.Atan2(face.X, face.Y));
                 string fan = Fans[(k + (int)Math.Abs(p.X)) % Fans.Length];
@@ -134,28 +236,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }, 0.3);
         }
 
-        /// <summary>Ground pass: the cemetery's iron fence and gate before the manor and round the graveyard (visual, only where
-        /// it clears the road and everything solid).</summary>
-        void Gates()
+        /// <summary>The cemetery's iron fence round the graveyard (visual, only where it clears the road and everything solid).</summary>
+        void Fences()
         {
             if (Models.Load("kart/haunted/fence") == null)
                 return;
-            var m = HauntedTrack.Mansion;
-            // the manor's front fence, a gate in the middle, lamps either side
-            for (int i = -6; i <= 6; i++)
-            {
-                var p = m + V(i * 2.75, 15.0);
-                if (!DressOk(p, 1.4))
-                    continue;
-                Model(i == 0 ? "gate" : "fence", W3(p), V3(i == 0 ? 3.5 : 2.75, 0, 0), 0.0);
-            }
-            foreach (double s in new[] { -1.0, 1.0 })
-                if (DressOk(m + V(s * 2.6, 15.6), 0.6))
-                    Model("lamp_post_b", W3(m + V(s * 2.6, 15.6)), V3(0, 3.2, 0), 0.0);
-            // round the graveyard, a pace outside its plots
             var r = HauntedTrack.Graves;
-            var c0 = r.Position - V(1.5, 1.5);
-            var c1 = r.End + V(1.5, 1.5);
+            Vec2 c0 = r.Position, c1 = r.End;
             foreach (var (a, b) in new[] { (c0, V(c1.X, c0.Y)), (V(c1.X, c0.Y), c1), (c1, V(c0.X, c1.Y)), (V(c0.X, c1.Y), c0) })
             {
                 double len = Vec2.Distance(a, b);
@@ -164,57 +251,21 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 for (double t = 1.4; t < len - 1.0; t += 2.75)
                 {
                     var p = a + d * (float)t;
-                    if (RoadDist(p) > W * 0.5 + Clear + 1.4 && DressOk(p))
+                    if (Outdoors(p, 1.4) && RoadDist(p) > W * 0.5 + Clear + 1.4 && DressOk(p))
                         Model("fence_b", W3(p), V3(2.75, 0, 0), yaw);
                 }
             }
-        }
-
-        /// <summary>haunted.gd:64-78 _mansion: the house and its tower (solid), roofs, lit windows, the ghost in the tower
-        /// window.</summary>
-        void Mansion()
-        {
-            var p = HauntedTrack.Mansion;
-            // (Block(..., force: true) for both, spelt out to keep the boxes: the manor kit may draw over them)
-            Claim(p, V(30, 18).LengthGd() * 0.5);
-            var body = Box(V3(30, 14, 18), W3(p, 7.0), Col(0.28, 0.24, 0.3));
-            Claim(p + V(-13, 0), V(6, 6).LengthGd() * 0.5);
-            var tower = Box(V3(6, 22, 6), W3(p + V(-13, 0), 11.0), Col(0.25, 0.22, 0.28));
-            var cap = Cyl(3.6, 4.0, W3(p + V(-13, 0), 24.0), Dead, Vec3.Zero, false);
-            var roof = Box(V3(31, 1.0, 19), W3(p, 14.5), Dead, Vec3.Zero, false);
-            // ground pass: the hand-painted tavern, darkened, stretched into the house's box (its front, the lit windows, to the
-            // road), its wall tower into the tower's; the boxes stay solid
-            if (Draws && Model("manor", W3(p), V3(30, 14, 18), 180.0, true) != null)
-            {
-                Hide(body);
-                Hide(roof);
-            }
-            if (Draws && Model("manor_tower", W3(p + V(-13, 0)), V3(6, 26, 0), 180.0) != null)
-            {
-                Hide(tower);
-                Hide(cap);
-            }
-            for (int i = 0; i < 6; i++)
-                for (int j = 0; j < 3; j++)
-                {
-                    bool lit = (i * 3 + j) % 4 != 1;
-                    var c = lit ? Col(1.0, 0.75, 0.3) : Col(0.05, 0.05, 0.08);
-                    Glow(V3(2.0, 2.4, 0.1), W3(p + V(-11 + i * 4.4, 9.06), 2.5 + j * 4.0), c, 0.0, lit ? 1.8 : 0.0);
-                }
-            Light(W3(p + V(0, 12), 4.0), Col(1.0, 0.7, 0.35), 20.0, 2.5);
-            // the ghost in the tower window
-            Glow(V3(1.2, 2.0, 0.1), W3(p + V(-13, 3.06), 17.0), Ghost, 0.0, 3.0);
         }
 
         /// <summary>haunted.gd:81-97 _graveyard: headstones and crosses (solid) inside the bends, ghost lights.</summary>
         void Graveyard(GodotRng rng)
         {
             var r = HauntedTrack.Graves;
-            for (int i = 0; i < 5; i++)
-                for (int j = 0; j < 6; j++)
+            for (int i = 0; i < 20; i++)
+                for (int j = 0; j < 9; j++)
                 {
-                    var p = r.Position + V(3 + i * 5.0, 3 + j * 4.6) + new Vec2(rng.RandfRange(-0.6f, 0.6f), rng.RandfRange(-0.5f, 0.5f));
-                    if (!SpotOk(p, 0.6))
+                    var p = r.Position + V(3 + i * 5.8, 3 + j * 5.4) + new Vec2(rng.RandfRange(-0.9f, 0.9f), rng.RandfRange(-0.7f, 0.7f));
+                    if (!Outdoors(p, 0.6) || !SpotOk(p, 0.6))
                         continue;
                     Claim(p, 0.6);
                     int pick = (int)Math.Abs(p.X * 3.7 + p.Y * 1.9);   // (ground pass: the kit piece by place, not a draw)
@@ -239,28 +290,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
             for (int k = 0; k < 6; k++)
                 Glow(V3(0.4, 0.4, 0.4), W3(r.Position + new Vec2(rng.Randf() * r.Size.X, rng.Randf() * r.Size.Y), 1.6 + rng.Randf()), Ghost, 0.0, 2.0);
-            Light(W3(r.GetCenter(), 3.0), Ghost, 18.0, 1.5);
-        }
-
-        /// <summary>haunted.gd:100-105 _crypt: the crypt (solid) the coffin slides out of; its path kept clear.</summary>
-        void Crypt(Vec2 p)
-        {
-            // (Block(..., force: true), spelt out to keep the box: the kit's crypt may draw over it)
-            double rad = V(8, 10).LengthGd() * 0.5;
-            Claim(p + V(-3, 0), rad);
-            var body = Box(V3(8, 6, 10), W3(p + V(-3, 0), 3.0), Col(0.45, 0.45, 0.48));
-            var roof = Box(V3(8.6, 1.0, 10.6), W3(p + V(-3, 0), 6.5), Dead, Vec3.Zero, false);
-            var door = Box(V3(0.1, 3.0, 2.4), W3(p + V(1.06, 0), 1.5), Col(0.02, 0.02, 0.02), Vec3.Zero, false);
-            // ground pass: the cemetery kit's large crypt in the box's footprint, its door to the road (east)
-            if (Draws && Model("crypt", W3(p + V(-3, 0)), V3(10, 0, 8), 90.0) != null)
-            {
-                Hide(body);
-                Hide(roof);
-                Hide(door);
-                Model("candles", W3(p + V(1.6, 1.6)), V3(0, 0.35, 0), 0.0);
-                Model("candles_b", W3(p + V(1.6, -1.7)), V3(0, 0.35, 0), 40.0);
-            }
-            NoScenery.Add(new Rect2(p + V(0, -4), V(14, 10)));
+            Light(W3(V(-8, -190), 5.0), Ghost, 34.0, 26.0);
+            Light(W3(V(34, -212), 5.0), Ghost, 34.0, 26.0);
         }
 
         static readonly string[] WillowNames = { "nature/tree_oak", "nature/tree_default", "nature/tree_detailed", "nature/tree_fat", "nature/tree_simple" };
