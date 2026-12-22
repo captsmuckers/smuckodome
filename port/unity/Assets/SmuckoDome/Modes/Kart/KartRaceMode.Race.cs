@@ -203,7 +203,7 @@ namespace SmuckoDome.Modes.Kart
             if (R.Ai(r.R))   // (a bot in a person's seat races at a CPU's pace too)
                 spd = Tune.Top * r.Skill * R.CpuBand(r.R);
             var fx = R.EffectTick(r.R, dt);
-            spd *= fx.Speed;
+            spd *= fx.Speed * R.DraftPull(r.R);
             b.BaseTop = spd;   // (boosts go over this, grass doesn't slow a boost)
             c.AccelK = r.R.KickT > 0.0 ? KartRace.KickAccel : 1.0;
             if (r.R.JetT <= 0.0)
@@ -474,7 +474,7 @@ namespace SmuckoDome.Modes.Kart
             r.Inp.DriftP = false;   // (a press counts once)
             KartEvents(r, v, c);
             v.PoseRiders();
-            v.NetFlags = KartRace.Flags(r.R.C, v.Driver != null, r.R.Draft > 0.35);
+            v.NetFlags = KartRace.Flags(r.R.C, v.Driver != null, r.R.Draft > 0.35, Race.DraftShare(r.R));
             return true;
         }
 
@@ -505,6 +505,10 @@ namespace SmuckoDome.Modes.Kart
                     case "hop":
                         Count("hops");
                         SndX("jump", v.Position, 0.45, 0.8, own);
+                        break;
+                    case "chain":
+                        Count("chains");
+                        SndX("kart_charge", v.Position, 0.9, 1.5, own);
                         break;
                     case "flick":
                         Count("flicks");

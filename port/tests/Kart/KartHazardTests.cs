@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using NUnit.Framework;
+using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Kart;
 using SmuckoDome.Core.Rng;
 
@@ -474,6 +475,50 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.IsFalse(race.ShortcutShut(0, 0.0, on - 0.1));
             Assert.IsTrue(race.ShortcutShut(0, on - 1.0, on + 1.0));
             Assert.IsFalse(race.ShortcutShut(0, on + ev.On + 0.1, on + ev.Period - 0.1));
+        }
+
+        /// <summary>The hazards still bite at the new speed: somebody who never looks out for them, down either side of the road and the middle, is hit
+        /// again and again, and every single hazard on the main road gets somebody, sooner or later (their clocks don't happen to
+        /// miss a kart going at this pace).</summary>
+        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.HazardIds))]
+        public void NotLookingOutHurts(string id)
+        {
+            var t = KartTracks.Make(id)!;
+            var got = new SortedDictionary<string, int>();
+            var never = new List<string>();
+            int passes = 0, hits = 0;
+            foreach (var h in t.Hazards)
+            {
+                if (h.Shortcut >= 0)
+                    continue;
+                int n = 0;
+                double period = h.Period * (h.Spots?.Length ?? 1);
+                foreach (double lat in new[] { -2.8, 0.0, 2.8 })
+                    for (double at = 0.0; at < period; at += 0.5)   // (a kart passing its spot at every moment of its clock)
+                    {
+                        passes++;
+                        bool hit = false;
+                        for (double u = -1.5; u <= 1.5 && !hit; u += KartSim.Dt)
+                        {
+                            double time = h.Phase + period + at + u;
+                            var mid = h.Spots != null ? h.Pos(time) : h.Swing != 0.0 ? h.A + h.Turned(1.0) * (float)h.HalfL : (h.A + h.B) * 0.5f;
+                            int i = t.RoadDist(mid).I;
+                            double s = GdMath.Lerp(t.Cum[i], t.Cum[i + 1], KartTrack.Seg(mid, t.Wp[i], t.Wp[(i + 1) % t.Wp.Count]).T) + KartRace.BaseSpeed * u;
+                            s = GdMath.FPosMod(s, t.LapLen);
+                            var p = t.AtLap(s);
+                            var d = (t.AtLap(Math.Min(s + 0.5, t.LapLen - 0.01)) - p).Normalized();
+                            hit = h.Hits(p + new Vector2(-d.Y, d.X) * (float)lat, time);
+                        }
+                        n += hit ? 1 : 0;
+                    }
+                hits += n;
+                got[h.Id] = (got.TryGetValue(h.Id, out int o) ? o : 0) + n;
+                if (n == 0)
+                    never.Add(h.Id + " at " + h.A);
+            }
+            TestContext.WriteLine(id + ": " + (100.0 * hits / passes).ToString("0") + " % of blind passes are hit: " + string.Join(", ", got));
+            Assert.IsEmpty(never, "never gets anyone: " + string.Join("; ", never));
+            Assert.Greater(hits, passes / 30);
         }
 
         /// <summary>The CPU driver itself round the course in the real handling (KartSim: the game's own step, ground, walls and rules,

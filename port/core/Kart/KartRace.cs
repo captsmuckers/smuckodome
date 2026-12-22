@@ -72,6 +72,12 @@ namespace SmuckoDome.Core.Kart
         public int OnCp = -1, Rescues;
         /// <summary>Mercy: seconds in which nothing can hit it, no item (KartItems.cs) and no timed hazard (KartHazards.cs).</summary>
         public double HazT;
+        /// <summary>Thrown up by a jump pad: seconds in which no timed hazard on the road reaches it.</summary>
+        public double OverT;
+        /// <summary>A near miss: the hazard it's passing close by now, how long until another counts; how many so far.</summary>
+        public KartHazard? By;
+        public double NearCd;
+        public int Near;
         /// <summary>kart_race.gd r["lab_mv"] (kart_items): null = not set; the direction to drive (zero = stop, no hops).</summary>
         public Vector2? LabMv;
     }
@@ -153,7 +159,7 @@ namespace SmuckoDome.Core.Kart
         }
 
         /// <summary>How the karts drive, for everyone in the race (<see cref="KartTune"/>).</summary>
-        public KartTune Tune { get; private set; } = KartTune.Fast;
+        public KartTune Tune { get; private set; } = KartTune.Default;
 
         public void SetTune(KartTune t)
         {
@@ -333,7 +339,7 @@ namespace SmuckoDome.Core.Kart
             double mx = Math.Max(Math.Abs(raw.X), Math.Abs(raw.Y));
             if (mx > 0.01)
                 raw = Vector2.Clamp(raw * (float)(raw.LengthGd() / mx), -Vector2.One, Vector2.One);
-            double sx = Math.Sign(raw.X) * Math.Pow(Math.Abs(raw.X), (tune ?? KartTune.Fast).StickCurve);
+            double sx = Math.Sign(raw.X) * Math.Pow(Math.Abs(raw.X), (tune ?? KartTune.Default).StickCurve);
             double thr = -(double)raw.Y;
             if ((b & 2) != 0)
                 thr = Math.Max(thr, 1.0);
@@ -343,8 +349,8 @@ namespace SmuckoDome.Core.Kart
         }
 
         /// <summary>:1371-1385 _flags: bits 1-3 drift (1 + tier), 16 drifting right, 32 boosting, 64 airborne, 128
-        /// drafting, 256 grass, 512-2048 the trick it's doing (1-5), 4096-8192 boosts stacked (0-3) (bit 0: a driver).</summary>
-        public static int Flags(KartBoostState c, bool driven, bool drafting)
+        /// drafting, 256 grass, 512-2048 the trick it's doing (1-5), 4096-8192 boosts stacked (0-3), 16384-32768 how far the slipstream has built (0-3) (bit 0: a driver).</summary>
+        public static int Flags(KartBoostState c, bool driven, bool drafting, double draft = 0.0)
         {
             int f = driven ? 1 : 0;
             if (c.Drift)
@@ -363,6 +369,7 @@ namespace SmuckoDome.Core.Kart
                 f |= 256;
             f |= c.Trick << 9;
             f |= Math.Min(c.Stack, 3) << 12;
+            f |= Math.Clamp((int)(draft * 4.0), 0, 3) << 14;
             return f;
         }
 
@@ -405,6 +412,8 @@ namespace SmuckoDome.Core.Kart
             var hit = TouchPads(T, r.C, pos, KartPos(r).Y, dt);
             if (hit == PadHit.None)
                 return hit;
+            if (hit == PadHit.Jump)
+                r.OverT = 0.95;
             Count(hit == PadHit.Jump ? "jumps" : "pads");
             int own = !r.Cpu && Clock - r.KinT < 0.5 ? r.Pid : 0;
             H.SndX("kart_boost", KartPos(r), 1.1, hit == PadHit.Jump ? 1.35 : 1.15, own);
@@ -412,6 +421,10 @@ namespace SmuckoDome.Core.Kart
         }
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.X, 0f, v.Z);
+
+        /// <summary>How far r's slipstream has built (0..1), and what it adds to the top speed meanwhile: it pulls you in before it slings you past.</summary>
+        public double DraftShare(KartRacer r) => GdMath.Clamp(r.Draft / Tune.DraftT, 0.0, 1.0);
+        public double DraftPull(KartRacer r) => 1.0 + Tune.DraftPull * DraftShare(r);
 
         /// <summary>:1460-1480 _draft: tucked in close behind another kart at speed charges a draft; DRAFT_T of it
         /// is a boost.</summary>

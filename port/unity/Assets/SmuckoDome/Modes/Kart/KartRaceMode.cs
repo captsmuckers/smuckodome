@@ -42,7 +42,7 @@ namespace SmuckoDome.Modes.Kart
                 How = new[]
                 {
                     "{kart_drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",
-                    "Hold {kart_drift} and steer to DRIFT: blue, orange, purple sparks. Let go for a boost. Hold hard the other way to flick it over.",
+                    "Hold {kart_drift} and steer to DRIFT: blue, orange, purple sparks. Let go for a boost. For the other side, let go and press again.",
                     "Hop as you leave a ramp or a crest for a trick, and a boost when you land. Tuck in behind a kart to slipstream. Floor it on YELLOW for a rocket start.",
                     "Drive through a hook to snatch its weapon: red guns, orange bombs, green dirty tricks, blue speed. You carry two; the further back you are, the nastier.",
                     "{kart_item} fires. Pull back as you press to fire behind you. Get wrecked and your weapon falls on the road for anyone.",

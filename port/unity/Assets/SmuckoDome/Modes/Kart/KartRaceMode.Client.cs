@@ -154,7 +154,7 @@ namespace SmuckoDome.Modes.Kart
                 return false;
             Shake(rig as SmuckoDome.Game.Camera.CameraRig, e);
             if (rig is SmuckoDome.Game.Camera.CameraRig cr)
-                cr.FocusOffset = new Vec3(0f, (float)-Tune.CamDown, 0f);
+                (cr.FocusOffset, cr.ChasePitch) = (new Vec3(0f, (float)-Tune.CamDown, 0f), Tune.CamPitch);
             // the rear view: the chase goes on as it was underneath, the picture is the other way round (a cut, there and back)
             if (_rear)
                 rig.Yaw -= Mathf.PI;

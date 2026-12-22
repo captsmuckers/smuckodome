@@ -135,8 +135,15 @@ namespace SmuckoDome.Core.Kart
         public bool HazardTick(KartRacer r, Vector2 pos, double dt, double up = 0.42)
         {
             r.HazT = Math.Max(0.0, r.HazT - dt);
+            r.OverT = Math.Max(0.0, r.OverT - dt);
             if (r.Fin || r.HazT > 0.0)
+            {
+                r.By = null;
                 return false;
+            }
+            NearMiss(r, pos, dt);
+            if (r.OverT > 0.0)
+                return false;   // (right over it)
             foreach (var h in T.Hazards)
             {
                 if (up >= h.High || !h.Hits(pos, RaceT))
@@ -159,6 +166,33 @@ namespace SmuckoDome.Core.Kart
                 return hit;
             }
             return false;
+        }
+
+        /// <summary>A hazard that's on, passed at speed with hardly a hand's breadth between, and it didn't get you: a boost, as it's behind you.
+        /// The great events' standing water and crowds don't count, nor waiting beside one.</summary>
+        void NearMiss(KartRacer r, Vector2 pos, double dt)
+        {
+            r.NearCd = Math.Max(0.0, r.NearCd - dt);
+            if (r.By != null)
+            {
+                if (r.By.At(RaceT).S == KartHazardState.Active && r.By.Reaches(pos, RaceT, HazGrow + Tune.NearM))
+                    return;
+                r.By = null;
+                r.NearCd = 4.0;
+                r.Near++;
+                Count("near_misses");
+                GiveBoost(r, Tune.NearT, Tune.NearPow);
+                H.Snd("whoosh", KartPos(r), 1.0, 1.5);
+                return;
+            }
+            if (r.NearCd > 0.0 || r.OverT > 0.0 || r.Kart == null || Flat(r.Kart.Velocity).LengthGd() < Tune.Top * 0.7)
+                return;
+            foreach (var h in T.Hazards)
+                if (h.Shortcut < 0 && h.On < 5.0 && h.At(RaceT).S == KartHazardState.Active && h.Reaches(pos, RaceT, HazGrow + Tune.NearM))
+                {
+                    r.By = h;
+                    return;
+                }
         }
 
         /// <summary>The engine put the kart back on the road: no hazard hits it for a moment.</summary>

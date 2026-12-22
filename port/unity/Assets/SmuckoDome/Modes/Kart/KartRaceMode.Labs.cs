@@ -218,19 +218,20 @@ namespace SmuckoDome.Modes.Kart
             LabReport();
         }
 
-        /// <summary>Gas up the straight, drift right, hold hard left until it flicks over, let go, measure the boost.</summary>
+        /// <summary>Gas up the straight, drift right, hold the stick hard the other way, let go, measure the boost.</summary>
         void LabDrift(Racer me)
         {
+            T!.Pads.Clear();   // (the drift's boost alone)
             var v = me.Kart;
             double t = _klabT - 4.6;   // after the countdown (and past the gate's posts)
             double steer = 0.0;
             int b = 0;
-            if (t > 2.0 && t < 3.75)
+            if (t > 2.0 && t < 4.1)
             {
-                steer = t < 2.35 ? 0.5 : t < 3.15 ? -1.0 : 0.0;
+                steer = t < 2.2 ? 0.6 : -1.0;   // (held right out: it runs on, and never swaps sides)
                 b = 16;
             }
-            else if (t >= 3.75 && t < 4.4)
+            else if (t >= 4.1 && t < 4.6)
                 steer = 0.5;
             var f = InputFrame.Of(Vec2.Zero, (Buttons)b);
             f.Raw = new Vec2((float)steer, -1.0f);
@@ -239,17 +240,17 @@ namespace SmuckoDome.Modes.Kart
             double spd = v.Velocity.LengthGd();
             if (t > 1.5 && t < 2.0)
                 LabM["speed_before"] = spd;
-            if (t > 2.4 && t < 3.7)
+            if (t > 2.6 && t < 4.0)
             {
                 LabM["drifting"] = me.R.C.Drift;
                 LabM["charge"] = me.R.C.Charge;
             }
-            if (t > 3.7 && t < 4.9)
+            if (t > 4.1 && t < 5.1)
                 LabM["speed_after"] = Math.Max(Dbl("speed_after"), spd);
             if (t > 5.5)
             {
                 LabM["prog"] = me.R.Prog;
-                LabM["ok"] = L("drift_level") >= 2 && L("flicks") == 1 && Dbl("speed_after") > Dbl("speed_before", 99.0) + 4.0;
+                LabM["ok"] = L("drift_level") >= 2 && L("drift_starts") == 1 && L("flicks") == 0 && Dbl("speed_after") > Dbl("speed_before", 99.0) + 4.0;
                 LabReport();
             }
         }
@@ -339,6 +340,7 @@ namespace SmuckoDome.Modes.Kart
         void LabItems(double dt)
         {
             Race!.BotWants = (_, __) => (false, false);
+            T!.Pads.Clear();   // (nor are they thrown about by the road)
             foreach (var r in Racers)
             {
                 r.R.LabMv ??= Vec2.Zero;
@@ -358,6 +360,7 @@ namespace SmuckoDome.Modes.Kart
             if (R.State != "race" || LabM.Has("ok"))
                 return;
             var me = ByPid[1];
+            T!.Pads.Clear();   // (nobody turns off the road in mid air)
             BotDrive(me, dt);
             var pos = Xz(me.Kart.Position);
             if (_oT < 0.0)

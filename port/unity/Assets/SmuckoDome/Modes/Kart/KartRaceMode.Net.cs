@@ -185,7 +185,7 @@ namespace SmuckoDome.Modes.Kart
             var a = m.A;
             a[0] = r.KinDone; a[1] = p.X; a[2] = p.Y; a[3] = p.Z; a[4] = q.X; a[5] = q.Y; a[6] = q.Z; a[7] = q.W; a[8] = lv.X; a[9] = lv.Y; a[10] = lv.Z;
             a[11] = (float)b.BoostT; a[12] = (float)b.BoostPow; a[13] = (float)r.R.SpinT; a[14] = (float)b.Top; a[15] = (float)b.BaseTop;
-            a[16] = (float)c.AccelK; a[17] = (float)c.GripK; a[18] = (float)c.SteerK; a[19] = c.Locked ? 1f : 0f; a[20] = r.R.Draft > 0.35 ? 1f : 0f;
+            a[16] = (float)c.AccelK; a[17] = (float)c.GripK; a[18] = (float)c.SteerK; a[19] = c.Locked ? 1f : 0f; a[20] = (float)Race!.DraftShare(r.R);
             a[21] = b.Drift ? (float)b.Dir : 0f; a[22] = (float)b.Charge; a[23] = b.Stack;
             Game.Net.ToPeer(r.R.Pid, m, Delivery.UnreliableOrdered);
         }

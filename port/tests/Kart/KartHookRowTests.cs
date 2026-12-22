@@ -10,6 +10,34 @@ namespace SmuckoDome.Core.Tests.Kart
 {
     public class KartHookRowTests
     {
+        /// <summary>Pads and rails keep out of each other's way: no row is on a pad, and a kart up in the air off a jump pad (the Speedway's comes 9 to
+        /// 15 m before a row) still takes its hook and is well under the beam.</summary>
+        [Test]
+        public void PadsAndHooksKeepApart()
+        {
+            var bad = new HashSet<string>();
+            foreach (var id in KartRace.TrackIds)
+                for (long seed = 0; seed <= 60; seed++)
+                {
+                    var t = KartTracks.Make(id)!;
+                    t.ApplyRows(seed);
+                    foreach (var row in t.HookRows)
+                        foreach (var pad in t.Pads)
+                        {
+                            double past = t.RowS(row) - t.LapOf(pad.C);
+                            past -= Math.Round(past / t.LapLen) * t.LapLen;
+                            if (past > -4.0 && past < 4.0)
+                                bad.Add($"{id}: {(pad.Jump ? "jump" : "boost")} pad at {t.LapOf(pad.C):0}, row {past:0.0} m past it");
+                        }
+                }
+            Assert.IsEmpty(bad, string.Join("\n", bad));
+            foreach (var tune in new[] { KartTune.Fast, KartTune.Wild })
+            {
+                double up = tune.JumpV * tune.JumpV / (2.0 * 9.8 * tune.Gravity);
+                Assert.Less(up, 1.9, "a hook reaches 2.2 m up and down");
+            }
+        }
+
         [Test]
         public void EveryTrackHasPlentyOfHooks()
         {

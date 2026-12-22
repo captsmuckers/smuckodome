@@ -26,7 +26,7 @@ namespace SmuckoDome.Modes.Kart
         public KartDriveState? Pc;
         public readonly VehiclePredictor Pred = new VehiclePredictor();
         int _pprevB;
-        bool _drafting;
+        double _draft;
         readonly float[] _ack = new float[KartAckMsg.Len];
         bool _ackNew;
 
@@ -97,6 +97,7 @@ namespace SmuckoDome.Modes.Kart
                     case "tier": SmuckoDome.Game.Audio.AudioSystem.At("kart_charge", v.Position, 0.6, 0.9 + (int)e.K * 0.2); break;
                     case "boost": SmuckoDome.Game.Audio.AudioSystem.At("kart_boost", v.Position, 0.8 + (int)e.K * 0.2, 1.0); break;
                     case "hop": SmuckoDome.Game.Audio.AudioSystem.At("jump", v.Position, 0.45, 0.8); break;
+                    case "chain": SmuckoDome.Game.Audio.AudioSystem.At("kart_charge", v.Position, 0.9, 1.5); break;
                     case "trick": SmuckoDome.Game.Audio.AudioSystem.At("whoosh", v.Position, 0.8, 1.3); break;
                     case "trick_land": SmuckoDome.Game.Audio.AudioSystem.At("kart_boost", v.Position, 1.0, 1.25); break;
                     case "wall": SmuckoDome.Game.Audio.AudioSystem.At("impact_light", v.Position, 0.5 + e.K * 0.6, 1.1); break;
@@ -107,7 +108,7 @@ namespace SmuckoDome.Modes.Kart
                 }
             }
             pc.Events.Clear();
-            v.NetFlags = KartRace.Flags(pc.B, true, _drafting);
+            v.NetFlags = KartRace.Flags(pc.B, true, _draft > 0.25, _draft);
             // my driver sits in my (predicted) kart, not where the snapshots last had them
             if (Game.PlayersByPeer.TryGetValue(Game.Net.MyId, out var me) && me is PlayerBody pb && pb.Valid)
             {
@@ -138,7 +139,7 @@ namespace SmuckoDome.Modes.Kart
             pc.GripK = a[17];
             pc.SteerK = a[18];
             pc.Locked = a[19] > 0.5f;
-            _drafting = a[20] > 0.5f;
+            _draft = a[20];
             Agree((int)a[0], a);
             if (a[13] > 0.0f && pc.SpinT <= 0.0)
                 pc.SpinT = a[13];
