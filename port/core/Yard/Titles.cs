@@ -67,6 +67,20 @@ namespace SmuckoDome.Core.Yard
             return (c, l);
         }
 
+        /// <summary>What they wear (2026-12-22: alone with the CPUs, 8th of 8 in a cup, a player came back to the yard a CHAMPION): <see cref="Pick"/>, but
+        /// the crown needs a win on record tonight (a leader without one: nobody wears it), and the dunce cap two people here who have played.</summary>
+        public static (int Champ, int Loser) Wear(IReadOnlyList<int> pids, GdDict<int, string> names, GdDict<string, LedgerEntry> ledger,
+            GdDict<string, long> played)
+        {
+            var (c, l) = Pick(pids, names, ledger, played);
+            int n = 0;
+            foreach (int pid in pids)
+                if (played.Get(names.Get(pid, ""), 0) > 0)
+                    n++;
+            bool won = c != 0 && ledger.TryGetValue(names.Get(c, ""), out var e) && e.Wins > 0;
+            return (won ? c : 0, n >= 2 ? l : 0);
+        }
+
         /// <summary>GDScript String &lt;: by Unicode code point (UTF-32), not UTF-16 unit (string.CompareOrdinal puts
         /// U+FF5A after an emoji's surrogate pair).</summary>
         public static int CompareCodePoints(string a, string b)

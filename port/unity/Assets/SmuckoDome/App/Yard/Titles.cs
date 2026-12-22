@@ -15,7 +15,7 @@ namespace SmuckoDome.App.Yard
     /// with a gold CHAMPION title, last place (fewest points among those who have played) a DUNCE CAP with a big red LOSER
     /// title. Both follow the party ledger live (Roster.Party), aren't shop items and can't be taken off: while one is
     /// on, the shop hat hides, and a new look / outfit gets it straight back (the hat is rebuilt whenever it's gone).
-    /// Server: picks the two every half second (Core <see cref="SmuckoDome.Core.Yard.Titles.Pick"/>), announces a new
+    /// Server: picks the two every half second (Core <see cref="SmuckoDome.Core.Yard.Titles.Wear"/>), announces a new
     /// champion / loser, and sends them to every client (and again every 3 s for late joiners). Every drawing peer: puts
     /// the hats and titles on whoever the server named.
     /// </summary>
@@ -69,7 +69,7 @@ namespace SmuckoDome.App.Yard
                     pids.Add(pid);
                     names[pid] = ro.Players[pid].Name;
                 }
-            var (c, l) = SmuckoDome.Core.Yard.Titles.Pick(pids, names, ro.Party.Ledger, ro.Party.PlayedGames);
+            var (c, l) = SmuckoDome.Core.Yard.Titles.Wear(pids, names, ro.Party.Ledger, ro.Party.PlayedGames);
             if (c != Champ || l != Loser || _resendT <= 0.0)
             {
                 if (c != Champ && c != 0 && Champ != 0)
