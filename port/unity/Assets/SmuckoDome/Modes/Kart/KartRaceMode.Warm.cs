@@ -9,10 +9,10 @@ using Vec2 = System.Numerics.Vector2;
 namespace SmuckoDome.Modes.Kart
 {
     /// <summary>
-    /// The whole track drawn once before the green (port-only). The graphics driver prepares a material the first time it's drawn; on a PC that
-    /// has never driven the track that came to 35-193 ms at a time, in the middle of the first lap. So while everyone waits, a second camera
-    /// goes round the lap and through the shortcuts, one place a frame, into a small texture nobody sees. Its picture has the game camera's
-    /// formats and settings: the driver prepares for those too.
+    /// The whole track drawn once before the green (port-only): the graphics driver prepares a material the first time it's drawn. While
+    /// everyone waits, a second camera goes round the lap and through the shortcuts, one place a frame, into a small texture nobody sees, with
+    /// the game camera's formats and settings. Measured on the PC with an empty driver cache it helps a little at most: the Boardwalk's
+    /// 35-193 ms freezes came from what it can't see from the grid (BeachView.Sea.cs: the sun at zero; BeachView.Fun.cs: the mirrors' karts).
     /// </summary>
     public sealed partial class KartRaceMode
     {

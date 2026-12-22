@@ -486,6 +486,68 @@ namespace SmuckoDome.Modes.Kart.Tracks
         const int MirrorMost = 6, MirrorRiders = 2;
         const float Late = 0.45f;
 
+        int _twinsWarm;
+        readonly List<Mesh> _warmMeshes = new List<Mesh>();
+
+        /// <summary>On the grid every kart and driver is drawn once the way the glass does it (turned over, no shadows), a few millimetres big in front of the lens:
+        /// the driver's own preparing for that took 65 ms in the funhouse, the first time on a PC.</summary>
+        void WarmTwins(Camera cam)
+        {
+            bool last = ++_twinsWarm == 6, first = _twinsWarm == 1;
+            int n = 0;
+            // (turned over, and turned over twice: one of the glasses stands you on your head)
+            var at = Matrix4x4.TRS(cam.transform.position + cam.transform.forward * 1.5f, Quaternion.identity, new Vector3(0.002f, 0.002f, _twinsWarm % 2 == 0 ? 0.002f : -0.002f));
+            _twinB ??= new MaterialPropertyBlock();
+            foreach (var x in M.Game.Vehicles())
+            {
+                if (!(x is VehicleBody v))
+                    continue;
+                var l = new List<Renderer>(v.GetComponentsInChildren<Renderer>());
+                foreach (var d in v.Riders)
+                    if (d is Component c)
+                        l.AddRange(c.GetComponentsInChildren<Renderer>());
+                var small = at * Matrix4x4.Translate(-v.transform.position);
+                foreach (var r in l)
+                {
+                    if (!(r is MeshRenderer || r is SkinnedMeshRenderer) || !r.enabled || r.sharedMaterial == null || r.sharedMaterial.shader.name.Contains("TextMeshPro"))
+                        continue;
+                    Mesh? mesh = null;
+                    if (r is SkinnedMeshRenderer sk)
+                    {
+                        if (first)
+                        {
+                            var b = new Mesh { name = "twin, warming up" };
+                            sk.BakeMesh(b, true);
+                            _warmMeshes.Add(b);
+                        }
+                        mesh = n < _warmMeshes.Count ? _warmMeshes[n++] : null;
+                    }
+                    else if (r.TryGetComponent<MeshFilter>(out var mf))
+                        mesh = mf.sharedMesh;
+                    if (mesh != null)
+                        DrawTwin(r, mesh, small * r.localToWorldMatrix, new Bounds(cam.transform.position, Vector3.one * 4f));
+                }
+            }
+            if (!last)
+                return;
+            foreach (var b in _warmMeshes)
+                UnityEngine.Object.Destroy(b);
+            _warmMeshes.Clear();
+        }
+
+        void DrawTwin(Renderer r, Mesh mesh, Matrix4x4 at, Bounds bounds)
+        {
+            r.GetPropertyBlock(_twinB);
+            var mats = r.sharedMaterials;
+            for (int j = 0; j < mats.Length && j < mesh.subMeshCount; j++)
+            {
+                if (mats[j] == null)
+                    continue;
+                var rp = new RenderParams(mats[j]) { matProps = _twinB, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = Root.gameObject.layer, worldBounds = bounds };
+                Graphics.RenderMesh(rp, mesh, j, at);
+            }
+        }
+
         /// <summary>The karts in the mirrors: at most six of them, only while you're in there. Each is drawn again from its own pieces, turned over in the plane of the glass
         /// it's nearest, pulled about the way that glass does it, where it was half a second ago.</summary>
         void MirrorFrame(float now)
@@ -494,6 +556,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var cam = Camera.main;
             if (cam == null)
                 return;
+            if (_twinsWarm < 6 && M.Race is { State: "grid" })
+                WarmTwins(cam);
             var eye = Root.InverseTransformPoint(cam.transform.position);
             if (!InFun(V(eye.x, -eye.z), 9.0))
             {
@@ -590,15 +654,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             mesh = mf.sharedMesh;
                         if (mesh == null)
                             continue;
-                        r.GetPropertyBlock(_twinB);
-                        var mats = r.sharedMaterials;
-                        for (int j = 0; j < mats.Length && j < mesh.subMeshCount; j++)
-                        {
-                            if (mats[j] == null)
-                                continue;
-                            var rp = new RenderParams(mats[j]) { matProps = _twinB, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = Root.gameObject.layer, worldBounds = new Bounds(foot + Vector3.up, Vector3.one * 7f) };
-                            Graphics.RenderMesh(rp, mesh, j, all * at);
-                        }
+                        DrawTwin(r, mesh, all * at, new Bounds(foot + Vector3.up, Vector3.one * 7f));
                     }
                     drew = true;
                 }

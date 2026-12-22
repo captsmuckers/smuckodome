@@ -306,7 +306,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             float inn = Mathf.Max(_fun, _ghost);
             if (_sun != null)
             {
-                _sun.intensity = _sunI * (1f - inn);
+                _sun.intensity = _sunI * (1f - 0.99f * inn);   // (never quite off: with no sun at all every material is drawn another way, and the driver prepares each of those as you drive in)
                 RenderSettings.fogColor = Color.Lerp(Color.Lerp(_fog, new Color(0.3f, 0.16f, 0.2f), _fun), new Color(0.13f, 0.07f, 0.24f), _ghost);
                 RenderSettings.fogStartDistance = Mathf.Lerp(_fog0, 30f, inn);
                 RenderSettings.fogEndDistance = Mathf.Lerp(_fog1, 170f, inn);
