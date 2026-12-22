@@ -86,7 +86,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// gravel; solid, broken where the tyre walls, the stands and the road itself need the room.</summary>
         void Rails(PaintMesh? m)
         {
-            var pts = new List<(Vec2 P, Vec2 N, bool Ok)>();
+            var pts = new List<(Vec2 P, bool Ok)>();
             int n = Wp.Count;
             float hw = (float)W * 0.5f;
             for (int i = 0; i < n; i++)
@@ -119,18 +119,28 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     foreach (var q in Towers)
                         ok &= Vec2.Distance(p, q) > 3f;
                     ok &= !(p.X < -8f && p.Y > -92f && p.Y < 40f);   // (the grandstand straight has its wall)
-                    pts.Add((p, o, ok));
+                    pts.Add((p, ok));
                     return;
                 }
             }
-            for (int i = 0; i < pts.Count; i++)
+            int all = pts.Count;
+            bool Joins(int i)
             {
-                var (a, na, oa) = pts[i];
-                var (b, nb, ob) = pts[(i + 1) % pts.Count];
+                Vec2 a = pts[i % all].P, b = pts[(i + 1) % all].P;
+                float len = Vec2.Distance(a, b);
+                return pts[i % all].Ok && pts[(i + 1) % all].Ok && len >= 0.3f && len <= 6f && RoadDist((a + b) * 0.5f) >= hw + 3.4;
+            }
+            for (int i = 0; i < all; i++)
+            {
+                // (no odd bits of rail standing alone: at least four panels in a row)
+                int run = 0;
+                for (int k = 0; k < 4 && Joins(i + k); k++) run++;
+                for (int k = 1; k < 4 && Joins(i - k + all); k++) run++;
+                if (!Joins(i) || run < 4)
+                    continue;
+                Vec2 a = pts[i].P, b = pts[(i + 1) % all].P;
                 float len = Vec2.Distance(a, b);
                 var mid = (a + b) * 0.5f;
-                if (!oa || !ob || len < 0.3f || len > 6f || RoadDist(mid) < hw + 3.4)
-                    continue;
                 var d = b - a;
                 Collider(V3(0.3, 1.0, len + 0.1), W3(mid, 0.5), YawDeg(d));
                 if (m == null)

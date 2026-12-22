@@ -1,5 +1,6 @@
 using System;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Game.World;
 using UnityEngine;
 using Vec2 = System.Numerics.Vector2;
 
@@ -29,9 +30,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var crew = new CrowdMesh();
             const int Bays = 10;
             float bw = len / Bays, h = len * 0.5f;
-            // the garages: open boxes 6.5 m deep, white inside, a stripe of the team's colour round each
+            // the garages: open boxes 6.5 m deep, white inside (its paint glows a little: they'd be dark holes under their roof), a stripe of the team's colour round each
             m.Quad(new Vector3(-h, 0.03f, 0f), new Vector3(h, 0.03f, 0f), new Vector3(h, 0.03f, -6.5f), new Vector3(-h, 0.03f, -6.5f), Vector3.up, new Color(0.55f, 0.56f, 0.6f));
-            m.Quad(new Vector3(-h, 0f, -6.5f), new Vector3(h, 0f, -6.5f), new Vector3(h, Floor, -6.5f), new Vector3(-h, Floor, -6.5f), Vector3.forward, WhiteC);
+            Picture(World(0f, Floor * 0.5f, -6.48f), f, len, Floor, Mats.Glowing(new Color(0.8f, 0.8f, 0.78f), new Color(0.3f, 0.3f, 0.29f), "garage wall"), "garage wall");
             m.Quad(new Vector3(-h, Floor - 0.6f, 0f), new Vector3(h, Floor - 0.6f, 0f), new Vector3(h, Floor - 0.6f, -6.5f), new Vector3(-h, Floor - 0.6f, -6.5f), Vector3.down, WhiteC * 0.8f);
             for (int k = 0; k <= Bays; k++)
                 m.Box(new Vector3(-h + k * bw, Floor * 0.5f, -3.2f), new Vector3(0.5f, Floor, 6.6f), WhiteC * 0.92f);
@@ -47,7 +48,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 m.Box(new Vector3(cx + 2.6f, 0.5f, -5.9f), new Vector3(1.3f, 1f, 0.7f), DarkC);
                 for (int t = 0; t < 3; t++)
                     m.Tyre(new Vector3(cx + 3f, 0.16f + t * 0.31f, -1.2f), 0.42f, 0.3f, DarkC, 10);
-                m.Box(new Vector3(cx, Floor - 0.72f, -3f), new Vector3(3.6f, 0.1f, 0.3f), Color.white, true);
+                foreach (float z in new[] { -1.6f, -4.4f })
+                    Glow(V3(0.3, 0.08, 4.4), ToGd(World(cx, Floor - 0.7f, z)), Col(1.0, 0.97, 0.9), 0.0, 2.2);
                 // a spare kart in every other one, its crew about it
                 if (k % 2 == 0)
                     Model("car/gokart", ToGd(World(cx - 0.4f, 0.05f, -2.6f)), V3(0, 0, 1.95), k * 23.0 + 60.0);
