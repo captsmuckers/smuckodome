@@ -27,6 +27,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             public Transform Body = null!;
             public Renderer? Mark, Pool;
             public readonly List<Transform> Bits = new List<Transform>();
+            /// <summary>Foam where its water lands; the pieces of its jet are streaks (or puffs, or balls).</summary>
+            public readonly List<Renderer> Foam = new List<Renderer>();
+            public bool Streaks, Soft;
             public LineRenderer? Rope;
             /// <summary>The road's height there; where it comes from off the road (a wall, a hydrant).</summary>
             public double Y;
@@ -34,7 +37,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         readonly List<Act> _acts = new List<Act>();
-        Material _warnM = null!, _steamM = null!, _waterM = null!, _greenM = null!, _sparkM = null!, _cementM = null!, _hole = null!;
+        Material _warnM = null!, _steamM = null!, _waterM = null!, _greenM = null!, _sparkM = null!, _cementM = null!, _hole = null!, _foamM = null!, _slimeM = null!, _slimeFoamM = null!;
         Mesh _puff = null!, _disc = null!, _ring = null!;
         MaterialPropertyBlock? _mpb;
         double _t0;
@@ -58,10 +61,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             _mpb = new MaterialPropertyBlock();
             _warnM = Mats.Glowing(new Color(0.2f, 0.07f, 0.02f), WarnC, "city_warn");
-            _steamM = Mats.Unlit(new Color(0.92f, 0.88f, 0.86f, 0.2f), "city_steam");
-            _waterM = Mats.Unlit(new Color(0.6f, 0.82f, 0.95f, 0.6f), "city_water");
+            _steamM = SoftPuff.Mat(new Color(0.96f, 0.9f, 0.86f, 0.85f), "city_steam");
+            _waterM = SoftPuff.Mat(new Color(0.5f, 0.78f, 0.96f, 0.9f), "city_water", true);
+            _foamM = SoftPuff.Mat(new Color(0.86f, 0.95f, 1f, 0.8f), "city_foam");
+            _slimeM = SoftPuff.Mat(new Color(0.45f, 0.95f, 0.25f, 0.95f), "city_slime", true);
+            _slimeFoamM = SoftPuff.Mat(new Color(0.7f, 1f, 0.45f, 0.8f), "city_slime_foam");
             _greenM = Mats.Glowing(new Color(0.25f, 0.6f, 0.15f), new Color(0.2f, 0.75f, 0.12f), "city_green_water");
-            _sparkM = Mats.Glowing(new Color(1f, 0.9f, 0.6f), new Color(5f, 3.8f, 1.6f), "city_spark");
+            _sparkM = SoftPuff.Mat(new Color(5f, 3.6f, 1.5f, 0.99f), "city_spark", true);
             _cementM = Paint("city_cement", new Color(0.56f, 0.55f, 0.52f), 0.75f);
             _puff = RockMesh.Ball(8401, 0.06f, true, 18, 11);
             _disc = RockMesh.Ring(0f);
@@ -76,10 +82,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 {
                     case "cab": Cab(o.Body, 4.2f, -0.5f, 21); break;
                     case "garbage_truck": Truck(o.Body); break;
-                    case "steam": Manhole(o, 14, _steamM); break;
-                    case "water_main": Manhole(o, 26, _waterM); break;
+                    case "steam": Manhole(o, 18, _steamM); break;
+                    case "water_main": Manhole(o, 44, _waterM); break;
                     case "hydrant": Spout(o, _waterM, 5.4, 0.75); break;
-                    case "pipe": Spout(o, _greenM, 7.45, 2.6); break;
+                    case "pipe": Spout(o, _slimeM, 7.45, 2.6); break;
                     case "sparks": Puffs(o, 26, _sparkM); break;
                     case "express": Express(o); break;
                     case "wrecking_ball": Ball(o); break;
@@ -164,16 +170,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         /// <summary>A big old yellow cab, nose along +z, `len` long, its middle `z` along: checks down its sides, a lit sign on the roof, a
         /// cabbie leaning out. (The kit's taxi is a small round orange car.)</summary>
-        void Cab(Transform body, float len, float z, int seed)
+        void Cab(Transform body, float len, float z, int seed, C paint = C.Yellow, bool taxi = true)
         {
             var m = new ToyMesh { At = Matrix4x4.TRS(Vector3.forward * z, Quaternion.identity, Vector3.one * (len / 4.4f)) };
-            m.Box(new Vector3(0, 0.66f, 0), new Vector3(1.86f, 0.5f, 4.3f), C.Yellow).Box(new Vector3(0, 0.93f, 1.35f), new Vector3(1.7f, 0.16f, 1.5f), C.Yellow, Quaternion.Euler(3f, 0, 0)).Box(new Vector3(0, 0.95f, -1.6f), new Vector3(1.7f, 0.18f, 1.0f), C.Yellow);
-            m.Box(new Vector3(0, 1.24f, -0.3f), new Vector3(1.5f, 0.56f, 1.75f), C.Glass).Box(new Vector3(0, 1.56f, -0.3f), new Vector3(1.6f, 0.12f, 1.7f), C.Yellow);
+            m.Box(new Vector3(0, 0.66f, 0), new Vector3(1.86f, 0.5f, 4.3f), paint).Box(new Vector3(0, 0.93f, 1.35f), new Vector3(1.7f, 0.16f, 1.5f), paint, Quaternion.Euler(3f, 0, 0)).Box(new Vector3(0, 0.95f, -1.6f), new Vector3(1.7f, 0.18f, 1.0f), paint);
+            m.Box(new Vector3(0, 1.24f, -0.3f), new Vector3(1.5f, 0.56f, 1.75f), C.Glass).Box(new Vector3(0, 1.56f, -0.3f), new Vector3(1.6f, 0.12f, 1.7f), paint);
             foreach (float x in new[] { -0.76f, 0.76f })
             {
                 foreach (float w in new[] { -1.17f, -0.3f, 0.57f })
-                    m.Box(new Vector3(x, 1.24f, w), new Vector3(0.1f, 0.6f, 0.12f), C.Yellow);
-                for (int k = 0; k < 14; k++)
+                    m.Box(new Vector3(x, 1.24f, w), new Vector3(0.1f, 0.6f, 0.12f), paint);
+                for (int k = 0; taxi && k < 14; k++)
                     m.Box(new Vector3(x * 1.23f, k % 2 == 0 ? 0.77f : 0.65f, -1.82f + 0.28f * k), new Vector3(0.04f, 0.12f, 0.28f), C.Black);
                 foreach (float w in new[] { -1.4f, 1.35f })
                     m.Rod(new Vector3(x * 1.05f - 0.13f, 0.37f, w), new Vector3(x * 1.05f + 0.13f, 0.37f, w), 0.38f, C.Black, 14).Rod(new Vector3(x * 1.05f - 0.15f, 0.37f, w), new Vector3(x * 1.05f + 0.15f, 0.37f, w), 0.2f, C.Silver, 10);
@@ -181,8 +187,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
             foreach (float w in new[] { -2.2f, 2.2f })
                 m.Box(new Vector3(0, 0.42f, w), new Vector3(1.9f, 0.2f, 0.16f), C.Silver);
-            m.Box(new Vector3(0, 0.72f, 2.16f), new Vector3(0.95f, 0.26f, 0.05f), C.Dark).Box(new Vector3(0, 1.75f, -0.3f), new Vector3(0.85f, 0.26f, 0.3f), C.Sign);
+            m.Box(new Vector3(0, 0.72f, 2.16f), new Vector3(0.95f, 0.26f, 0.05f), C.Dark);
+            if (taxi)
+                m.Box(new Vector3(0, 1.75f, -0.3f), new Vector3(0.85f, 0.26f, 0.3f), C.Sign);
             m.Put(body, "cab");
+            if (seed < 0)
+                return;   // (nobody leaning out)
             var man = Person(body, seed, C.Brown, up: true);
             if (man != null)
                 man.localPosition = new Vector3(0.72f, 0.12f, z + 0.15f);
@@ -214,8 +224,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void Puffs(Act o, int n, Material m)
         {
+            o.Soft = m == _steamM;
+            o.Streaks = m == _waterM || m == _slimeM || m == _sparkM;
             for (int k = 0; k < n; k++)
-                o.Bits.Add(RockMesh.Put(o.Body, "puff", _puff, m, false)!.transform);
+                o.Bits.Add(RockMesh.Put(o.Body, "puff", o.Soft || o.Streaks ? SoftPuff.Quad : _puff, m, false)!.transform);
+            if (o.Streaks && m != _sparkM)
+                for (int k = 0; k < 9; k++)
+                    o.Foam.Add(RockMesh.Put(o.Body, "foam", SoftPuff.Quad, m == _slimeM ? _slimeFoamM : _foamM, false)!.GetComponent<Renderer>());
         }
 
         void Manhole(Act o, int n, Material m)
@@ -243,8 +258,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var src = t.Put(Root, "spout")!;
             src.localPosition = U(at, o.Y);
             src.localRotation = Along(road - at);
-            o.Pool = RockMesh.Put(o.Body, "pool", _disc, m == _greenM ? _greenM : _puddle, false)!.GetComponent<Renderer>();
-            Puffs(o, 22, m);
+            o.Pool = RockMesh.Put(o.Body, "pool", _disc, m == _slimeM ? _greenM : _puddle, false)!.GetComponent<Renderer>();
+            Puffs(o, 34, m);
             o.Bits.Insert(0, src);
         }
 
@@ -378,6 +393,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         public override void Frame(double t, double dt)
         {
+            WaitingFrame(t);   // (solid: on the server too)
             if (!Draws || _mpb == null)
                 return;
             float now = Time.time;
@@ -385,6 +401,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 ActFrame(o, t, now);
             CityFrame(t, now);
             PeopleFrame(t, now);
+            LifeFrame(now);
+            LobbyFrame(now);
             Sounds(_t0, t);
             _t0 = t;
         }
@@ -433,12 +451,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float high = h.Id == "steam" ? 7f : 9f;
                     o.Bits[0].localPosition = new Vector3(0, 0.08f + (on ? high * 0.8f + 0.3f * Mathf.Sin(now * 21f) : Mathf.Abs(jolt) * 0.18f + (float)f * high * 0.8f), 0);
                     o.Bits[0].localRotation = Quaternion.Euler(on ? now * 300f : jolt * 9f, 0, on ? now * 170f : jolt * 6f);
-                    Jet(o, 1, now, warn ? 0.22 * u : f, k =>
+                    Jet(o, 1, now, warn ? 0.22 * u : f, (k, tm) =>
                     {
-                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8410) + now * (h.Id == "steam" ? 0.9f : 1.3f), 1f), w = k * 2.4f;
+                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8410) + tm * (h.Id == "steam" ? 0.9f : 1.3f), 1f), w = k * 2.4f;
                         float r = (h.Id == "steam" ? 0.35f + 1.3f * a : 0.25f + 1.5f * a * a) * (float)Math.Max(0.2, f);
                         float y = h.Id == "steam" ? a * high : high * 4f * a * (1f - a) * (0.75f + 0.25f * RockMesh.Hash(k, 2, 8410));
-                        return (new Vector3(Mathf.Cos(w) * r, 0.2f + y * (float)Math.Max(0.25, f), Mathf.Sin(w) * r), h.Id == "steam" ? 0.45f + 0.8f * a : 0.42f - 0.18f * a);
+                        return (new Vector3(Mathf.Cos(w) * r, 0.2f + y * (float)Math.Max(0.25, f), Mathf.Sin(w) * r), h.Id == "steam" ? 0.6f + 1.15f * a : 0.24f);
                     });
                     break;
                 }
@@ -454,22 +472,22 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     o.Pool.transform.localScale = new Vector3((float)(h.R * f), 1f, (float)(h.R * f));
                     if (h.Id == "hydrant")
                         o.Bits[0].localRotation = Along(p - o.From) * Quaternion.Euler(0, 0, jolt * 7f);
-                    Jet(o, 1, now, warn ? Math.Max(0.12 * u, f) : f, k =>
+                    Jet(o, 1, now, warn ? Math.Max(0.12 * u, f) : f, (k, tm) =>
                     {
-                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8411) + now * 1.7f, 1f);
+                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8411) + tm * 1.7f, 1f);
                         var q = Vector3.Lerp(src, new Vector3((RockMesh.Hash(k, 2, 8411) - 0.5f) * 1.9f * a, 0.15f, (RockMesh.Hash(k, 3, 8411) - 0.5f) * 1.9f * a), a * (float)Math.Max(0.25, f));
                         q.y += 4f * a * (1f - a) * (h.Id == "pipe" ? 0.35f : 1.1f);
-                        return (q, 0.22f + 0.22f * a);
+                        return (q, 0.2f + 0.1f * a);
                     });
                     break;
                 }
                 case "sparks":
                 {
                     b.localPosition = U(p, o.Y + 0.08);
-                    Jet(o, 0, now, on ? 1.0 : warn && Mathf.Repeat(now * 3f, 1f) < 0.35f ? 0.4 * u : 0.0, k =>
+                    Jet(o, 0, now, on ? 1.0 : warn && Mathf.Repeat(now * 3f, 1f) < 0.35f ? 0.4 * u : 0.0, (k, tm) =>
                     {
-                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8412) + now * 2.1f, 1f), w = k * 2.4f + Mathf.Floor(RockMesh.Hash(k, 1, 8412) + now * 2.1f) * 1.7f;
-                        return (new Vector3(Mathf.Cos(w) * a * 1.6f, 3.4f * a * (1f - a) * (0.4f + RockMesh.Hash(k, 2, 8412)), Mathf.Sin(w) * a * 1.6f), 0.12f * (1.2f - a));
+                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8412) + tm * 2.1f, 1f), w = k * 2.4f + Mathf.Floor(RockMesh.Hash(k, 1, 8412) + tm * 2.1f) * 1.7f;
+                        return (new Vector3(Mathf.Cos(w) * a * 1.6f, 3.4f * a * (1f - a) * (0.4f + RockMesh.Hash(k, 2, 8412)), Mathf.Sin(w) * a * 1.6f), 0.07f * (1.2f - a));
                     });
                     break;
                 }
@@ -480,7 +498,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     Shown(o.Pool, f > 0.02);
                     o.Pool!.transform.localPosition = Vector3.up * 0.085f;
                     o.Pool.transform.localScale = new Vector3((float)(h.R * f), 1f, (float)(h.R * f));
-                    Jet(o, 0, now, warn ? 0.5 + 0.5 * u : 0.0, k =>
+                    Jet(o, 0, now, warn ? 0.5 + 0.5 * u : 0.0, (k, tm) =>
                     {   // a bucketful from above
                         float a = Mathf.Repeat(k / 10f + (float)u * 2.4f, 1f);
                         return (new Vector3((RockMesh.Hash(k, 1, 8413) - 0.5f) * 0.8f, 9f * (1f - a * a), (RockMesh.Hash(k, 2, 8413) - 0.5f) * 0.8f), 0.3f);
@@ -515,10 +533,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
                 case "cab_rank":
                 {
-                    CityMotion.Rank(h, t, out double along, out double aside);
-                    var at = Vec2.Lerp(h.A, h.B, (float)along);
-                    b.localPosition = U(at + o.From * (float)(aside * 4.4), 0.05 + Math.Abs(jolt) * 0.04);
-                    b.localRotation = Along(h.B - h.A) * Quaternion.Euler(0, (float)(aside * (1.0 - aside)) * 40f * (o.From.X * (h.B - h.A).Y > 0 ? 1f : -1f), 0);
+                    var (at, turn, _) = RankPose(h, o.From, t);
+                    b.localPosition = U(at, 0.05 + Math.Abs(jolt) * 0.04);
+                    b.localRotation = turn;
                     break;
                 }
                 case "hot_dog_cart":
@@ -526,7 +543,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     double aside = CityMotion.Aside(h, t);
                     var road = OnRoad(p);
                     var o2 = Vec2.Distance(p, road) > 0.1f ? Vec2.Normalize(p - road) : o.From;
-                    var at = p + o2 * (float)(aside * 4.9);
+                    var at = p + o2 * (float)(aside * CartOut);
                     b.localPosition = U(at, 0.05);
                     b.localRotation = Along(new Vec2(-o2.Y, o2.X)) * Quaternion.Euler(0, on ? now * 260f : (float)(1.0 - aside) * 200f, on ? 7f * Mathf.Sin(now * 17f) : 0f);
                     if (o.Bits.Count > 0)
@@ -539,8 +556,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
         }
 
-        /// <summary>The pieces from `first` on: hidden below `much`, else where `at` puts them.</summary>
-        static void Jet(Act o, int first, float now, double much, Func<int, (Vector3 P, float R)> at)
+        /// <summary>The pieces from `first` on: hidden below `much`, else where `at` puts them (a piece and a time: its place, its size). Puffs
+        /// thin out as they grow; streaks lie along their way. Water throws up foam where it lands.</summary>
+        void Jet(Act o, int first, float now, double much, Func<int, float, (Vector3 P, float R)> at)
         {
             int n = o.Bits.Count - first;
             for (int k = 0; k < n; k++)
@@ -550,9 +568,35 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Shown(b, on);
                 if (!on)
                     continue;
-                var (p, r) = at(k);
+                var (p, r) = at(k, now);
                 b.localPosition = p;
+                if (o.Streaks)
+                {
+                    var way = at(k, now + 0.02f).P - p;
+                    if (way.sqrMagnitude > 0.6f)
+                        way = p - at(k, now - 0.02f).P;   // (it starts over in between)
+                    way = o.Body.TransformVector(way);
+                    SoftPuff.Lay(b, way, r, Mathf.Clamp(way.magnitude * 3.2f, r * 1.6f, 0.95f));
+                    continue;
+                }
                 b.localScale = Vector3.one * r;
+                if (!o.Soft)
+                    continue;
+                SoftPuff.Face(b, k * 47f + now * (k % 2 == 0 ? 16f : -13f));
+                SoftPuff.Fade(b.GetComponent<Renderer>(), _mpb!, Mathf.Min(1f, (1.85f - r) * 1.3f));
+            }
+            float lands = o.H.Id == "water_main" ? 1.5f : 0.7f;
+            for (int k = 0; k < o.Foam.Count; k++)
+            {
+                var f = o.Foam[k];
+                Shown(f, much > 0.3);
+                if (much <= 0.3)
+                    continue;
+                float a = Mathf.Repeat(RockMesh.Hash(k, 1, 8414) + now * 1.6f, 1f), w = k * 2.4f + Mathf.Floor(RockMesh.Hash(k, 1, 8414) + now * 1.6f) * 1.3f;
+                f.transform.localPosition = new Vector3(Mathf.Cos(w), 0f, Mathf.Sin(w)) * (lands * (0.45f + 0.55f * a)) + Vector3.up * (0.22f + 0.5f * a * (1f - a) * 2f);
+                f.transform.localScale = Vector3.one * (0.22f + 0.34f * a);
+                SoftPuff.Face(f.transform, k * 61f);
+                SoftPuff.Fade(f, _mpb!, 1.6f * (1f - a));
             }
         }
 
@@ -561,7 +605,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         AmbientMode _ambientMode;
         bool _hasAmbient;
         Light? _sun;
-        float _sunI, _inside;
+        float _sunI, _inside, _lobbyLit;
         Color _fog;
 
         /// <summary>The light where the camera is (dusk, lamplight indoors, tunnels), and the rush hour: windows and lamps flare, horns.</summary>
@@ -576,13 +620,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
             var cam = Camera.main;
             float inside = 0f;
+            bool lobby = false;
             if (cam != null)
             {
                 var at = Root.InverseTransformPoint(cam.transform.position);
                 var q = V(at.x, at.z * Mathf.Sign(U(V(0, 1)).z));
+                lobby = at.y > -0.5f && at.y < T.Rooms[0].High && T.Rooms[0].Floor.HasPoint(q);
                 inside = at.y < -0.5f && T.DipAt(q).Dip is KartDip dip && dip.RoofedAt(T.DipAt(q).S) || at.y < T.Rooms[0].High && T.Rooms[0].Floor.HasPoint(q) ? 1f : 0f;
             }
             _inside = Mathf.MoveTowards(_inside, inside, Time.deltaTime * 2.5f);
+            _lobbyLit = Mathf.MoveTowards(_lobbyLit, lobby ? 1f : 0f, Time.deltaTime * 2.5f);
             if (_sun == null)
                 foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (l.type == LightType.Directional && l.isActiveAndEnabled && (_sun == null || l.intensity > _sunI))
@@ -596,7 +643,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _sun.intensity = _sunI * Mathf.Lerp(1f, 0.05f, _inside);
                 RenderSettings.fogColor = Color.Lerp(_fog, new Color(0.1f, 0.1f, 0.1f), _inside);
             }
-            RenderSettings.ambientLight = Color.Lerp(new Color(1.25f, 1.06f, 1.02f), new Color(0.55f, 0.52f, 0.5f), _inside);
+            RenderSettings.ambientLight = Color.Lerp(new Color(1.25f, 1.06f, 1.02f), Color.Lerp(new Color(0.55f, 0.52f, 0.5f), new Color(0.82f, 0.74f, 0.66f), _lobbyLit), _inside);
             float beat = 0.5f + 0.5f * Mathf.Sin(now * 9f);
             foreach (var m in _wall)
                 m.SetColor(EmitId, Color.white * (1.4f + 0.9f * w));

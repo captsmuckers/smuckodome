@@ -26,6 +26,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             public int Style, Seed;
             /// <summary>On a street (0) or filling in behind (1).</summary>
             public int Row;
+            /// <summary>The road's piece it stands on; its shop front from the sign kit (-1: painted on); Bare: a sign hangs on it.</summary>
+            public int Seg = -1, Front = -1;
+            public bool Bare;
         }
 
         readonly List<Tower> _towers = new List<Tower>();
@@ -135,6 +138,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     }
                 }
             }
+            SideEnds();
             // the blocks behind
             var e = K.Extent().Grow(62f);
             for (double x = e.Position.X; x < e.End.X; x += 19.0)
@@ -160,6 +164,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Dress(Tower t, int seg)
         {
             float h = RockMesh.Hash(t.Seed, 4, 8001), k = RockMesh.Hash(t.Seed, 5, 8001);
+            t.Seg = seg;
             bool home = seg >= 26 && seg <= 31, low = seg >= 16 && seg <= 22;
             t.High = home ? 17.5 + 21.0 * h : low ? 21.0 + 35.0 * h : 49.0 + 66.0 * h;
             t.High = Math.Round(t.High / Storey) * Storey + ShopH;
@@ -391,7 +396,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 int off = (int)(RockMesh.Hash(t.Seed, 6, 8001) * 63.9f);
                 var stone = t.Style == 3 || t.Style == 4 ? _kerb : _stone;
-                Shaft(t, t.Row == 0 ? _shop : _wall[t.Style], t.Wide, t.Deep, 0.0, ShopH, t.Row == 0 ? ShopH : Storey * 8.0, t.Row == 0 ? off % 8 : off);
+                // (a real shop front takes its own depth out of the ground floor)
+                double shy = t.Front >= 0 ? 2.0 * SmuckoDome.Game.World.Signs.SignKit.FrontD - 0.06 : 0.0;
+                Shaft(t, t.Row == 0 ? _shop : _wall[t.Style], t.Wide, t.Deep - shy, 0.0, ShopH, t.Row == 0 ? ShopH : Storey * 8.0, t.Row == 0 ? off % 8 : off);
                 Slab(t, stone, t.Wide + 0.5, t.Deep + 0.5, ShopH - 0.15, ShopH + 0.25);
                 double y = ShopH, w = t.Wide, d = t.Deep;
                 // the tall ones step in twice

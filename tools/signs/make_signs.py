@@ -2,7 +2,7 @@
 """Draws the sign kit's artwork (ours: every picture and letter is made here): python3 tools/signs/make_signs.py [names...]
 -> port/unity/Assets/SmuckoDome/Resources/Signs/*.png (needs rsvg-convert), and lettering.txt for the neon tubes.
 bb_*: billboards 1024x512. bl_*: blade signs 256x768. sh_*: shop windows, lit from inside, 1024x384.
-pb_*: painted boards, no words. vw_*: video walls, 4x4 frames of 256x256."""
+pb_*: painted boards, no words. pw_*: old adverts on brick walls, 768x1024. vw_*: video walls, 4x4 frames of 256x256."""
 import math, os, re, subprocess, sys, tempfile, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lettering import G
@@ -220,6 +220,62 @@ def sh_barber(): return room(('#e8f6ff', '#a8c8e0'), '#d8d8e8', '#ffffff', ''.jo
 def sh_mannequin():
     fig = lambda c: C(0, -168, 18, '#f0d8cc')+P('M-9,-150 L9,-150 L9,-138 C34,-134 36,-96 24,-72 C36,-40 34,-20 26,0 L-26,0 C-34,-20 -36,-40 -24,-72 C-36,-96 -34,-134 -9,-138 Z', '#f0d8cc')+P('M-28,-128 C-10,-112 10,-112 28,-128 C32,-104 28,-86 24,-72 C36,-46 34,-26 30,-12 L0,2 L-30,-12 C-34,-26 -36,-46 -24,-72 C-28,-86 -32,-104 -28,-128 Z', c, INK, 3)+R(-4, 0, 8, 46, '#8a7a8a')+E(0, 48, 34, 8, '#8a7a8a')
     return room(('#ff9ac8', '#b8256a'), '#5a0f3a', '#ffe0f0', ''.join(P(f'M{x},0 Q{x+20},190 {x-6},384 L{x+44},384 Q{x+54},190 {x+34},0 Z', '#8a1448') for x in (0, 40, 950, 990))+''.join(T(x, 280, 1.15, fig(c)) for x, c in ((190, '#1b1024'), (400, '#e0203a'), (620, '#fff'), (830, '#7a2ac8')))+T(512, 40, 1, P('M-60,0 q30,-30 60,0 q30,-30 60,0 q-30,30 -60,6 q-30,24 -60,-6 Z', '#fff', INK, 3)), )
+
+# ---------------------------------------------------------------- painted walls (GRIDLOCK): old adverts on brick, worn away by the weather
+def painted(seed, wall, body, w=768, h=1024):
+    r = random.Random(seed); o = body; bw, bh = 48, 20
+    for j in range(h//bh+1):
+        off = -24 if j % 2 else 0
+        for i in range(w//bw+2):
+            x, y = off+i*bw, j*bh
+            edge = min(x, w-x, y, h-y)/150
+            patch = .5+.5*math.sin(x*.011+seed)*math.sin(y*.013+seed*2)
+            bare = r.random() < .035+.3*max(0, patch-.72)*2+max(0, .6-edge)*.75
+            if bare: o += R(x+1, y+1, bw-2, bh-2, wall[r.randint(0, 2)], 1, f'opacity="{r.uniform(.6, 1):.2f}"')
+            elif r.random() < .3: o += R(x+1, y+1, bw-2, bh-2, r.choice(('#000', '#fff')), 1, f'opacity="{r.uniform(.03, .13):.2f}"')
+        o += R(0, y, w, 1.8, '#1d0f0c', 0, 'opacity=".5"') + ''.join(R(off+i*bw, y, 1.8, bh, '#1d0f0c', 0, 'opacity=".45"') for i in range(w//bw+2))
+    for _ in range(9):   # (soot and rain down the wall)
+        x = r.randint(20, w-60); o += R(x, r.randint(0, 300), r.randint(10, 46), r.randint(300, 800), '#140a08', 14, f'opacity="{r.uniform(.05, .13):.2f}"')
+    return o
+BRICK = ('#7a3426', '#6a2c21', '#87402e')
+def rat():
+    return (P('M70,120 C130,150 170,90 150,40 C140,10 170,-10 184,14', s=INK, w=20) + P('M70,120 C130,150 170,90 150,40 C140,10 170,-10 184,14', s='#e79a9a', w=9)
+        + P('M-66,140 C-92,40 -60,-10 0,-10 C60,-10 92,40 66,140 Z', '#8d8796', INK, 8) + P('M-38,140 C-52,70 -34,30 0,30 C34,30 52,70 38,140 Z', '#cfc8cf')
+        + C(-62, -108, 36, '#8d8796', f'stroke="{INK}" stroke-width="8"') + C(-62, -108, 20, '#e79a9a') + C(58, -112, 36, '#8d8796', f'stroke="{INK}" stroke-width="8"') + C(58, -112, 20, '#e79a9a')
+        + P('M-66,-60 C-66,-116 60,-116 64,-60 C64,-24 30,10 -4,18 C-40,10 -66,-24 -66,-60 Z', '#8d8796', INK, 8) + C(-24, -62, 15, '#fff6e0', f'stroke="{INK}" stroke-width="5"') + C(24, -62, 15, '#fff6e0', f'stroke="{INK}" stroke-width="5"')
+        + C(-20, -60, 7, INK) + C(28, -60, 7, INK) + P('M-44,-84 L-10,-76 M44,-86 L10,-76', s=INK, w=8) + E(-2, 2, 15, 11, '#e79a9a', f'stroke="{INK}" stroke-width="5"') + P('M-8,18 L-8,36 L6,36 L6,18 Z', '#fff6e0', INK, 4)
+        + P('M-30,0 L-92,-8 M-30,8 L-90,18 M28,0 L90,-10 M28,8 L88,18', s=INK, w=3.5)
+        + P('M-150,-40 L-14,64 L-128,104 Z', '#f0b43a', INK, 8) + P('M-158,-46 C-176,10 -160,74 -132,112 L-120,102 C-142,66 -152,12 -142,-34 Z', '#a8602a', INK, 7) + C(-112, 18, 13, '#c0331f') + C(-74, 44, 11, '#c0331f') + C(-112, 66, 12, '#c0331f')
+        + P('M-20,64 L-16,92 L-28,80 Z', '#f0b43a') + C(-60, 74, 17, '#e79a9a', f'stroke="{INK}" stroke-width="6"') + P('M40,60 C64,64 70,84 58,98', s=INK, w=26) + P('M40,60 C64,64 70,84 58,98', s='#8d8796', w=13))
+def pigeon():
+    return (P('M40,60 L170,110 L150,140 L30,110 Z', '#5a6478', INK, 8) + P('M-30,128 L-34,176 M-34,176 L-62,182 M-34,176 L-14,184 M24,128 L28,176 M28,176 L0,182 M28,176 L50,184', s='#e0703a', w=9)
+        + P('M-96,30 C-96,-30 -50,-60 -46,-110 C-44,-160 46,-160 40,-100 C40,-60 110,-20 100,60 C90,130 -80,150 -96,30 Z', '#8893a8', INK, 8) + P('M-52,-62 C-20,-40 20,-44 42,-70 C50,-40 40,-20 10,-14 C-30,-10 -60,-30 -52,-62 Z', '#3f8f78')
+        + P('M-10,10 C40,-20 110,10 120,80 C70,100 0,80 -10,10 Z', '#6a7488', INK, 7) + P('M30,40 L92,66 M24,58 L80,82', s=INK, w=6) + C(-14, -112, 15, '#ff9a3d', f'stroke="{INK}" stroke-width="5"') + C(-17, -110, 6, INK) + P('M-34,-128 L4,-122', s=INK, w=9)
+        + P('M-46,-108 L-82,-92 L-44,-84 Z', '#e8d9b0', INK, 6) + P('M-70,-88 L-138,-74', s=INK, w=23) + P('M-70,-88 L-136,-74', s='#7a4a24', w=12) + C(-140, -73, 8, '#ff6a2a') + P('M-146,-92 C-170,-120 -130,-134 -152,-168 C-164,-190 -140,-204 -146,-222', s='#d9d2c4', w=9)
+        + P('M-62,-142 L56,-150 L50,-166 L34,-166 L28,-214 L-36,-210 L-34,-162 L-60,-160 Z', '#2b2430', INK, 6) + P('M-34,-172 L32,-176', s='#c0331f', w=12))
+def mug():
+    return (P('M92,-40 C160,-50 160,60 84,56', s=INK, w=40) + P('M92,-40 C160,-50 160,60 84,56', s='#efe6d2', w=23) + P('M-100,-80 L100,-80 L84,110 C80,130 -80,130 -84,110 Z', '#efe6d2', INK, 9) + E(0, -80, 100, 24, '#3a1d10', f'stroke="{INK}" stroke-width="9"')
+        + P('M-52,-14 L-20,-2 M52,-14 L20,-2', s=INK, w=11) + C(-32, 16, 13, INK) + C(32, 16, 13, INK) + P('M-34,66 Q0,44 34,66', s=INK, w=9) + P('M-46,28 q14,14 28,0 M18,28 q14,14 28,0', s='#a8763a', w=6)
+        + ''.join(P(f'M{x},-120 C{x-30},-150 {x+30},-176 {x},-214', s='#efe6d2', w=13) for x in (-46, 0, 46)))
+def fist():
+    return (P('M-60,170 L-50,70 L60,70 L66,170 Z', '#efe6d2', INK, 9) + P('M-54,104 L62,104 M-56,132 L64,132', s='#c0331f', w=9)
+        + P('M-90,60 C-120,0 -110,-100 -40,-116 C40,-134 112,-96 108,-20 C106,40 80,76 40,82 L-50,82 Z', '#c0331f', INK, 9) + P('M-90,20 C-140,10 -140,-60 -92,-64 C-60,-66 -50,-20 -30,-10', '#c0331f', INK, 9) + P('M-30,-88 C0,-100 40,-98 62,-80', s='#ef8a6a', w=11))
+@art(768, 1024)
+def pw_rat():
+    return painted(3, BRICK, R(0, 0, 768, 1024, '#c99a4a') + rays(384, 470, 900, 22, '#e6c680', .5) + C(384, 480, 268, '#7f1f1a') + C(384, 480, 268, 'none', 'stroke="#efe0b8" stroke-width="12"') + T(400, 476, 1.62, rat())
+        + logo('SEWER SLICE', 384, 130, 104, '#7f1f1a', 21, '#efe0b8', 10, w=650, arc=.1) + R(110, 846, 548, 82, '#7f1f1a', 10) + logo('FRESH ENOUGH', 384, 887, 44, '#efe0b8', 16, gap=24, w=480))
+@art(768, 1024)
+def pw_pigeon():
+    return painted(5, BRICK, R(0, 0, 768, 1024, '#2f6a66') + R(40, 40, 688, 944, 'none', 20, 'stroke="#e8d6a4" stroke-width="12"') + E(384, 500, 290, 300, '#e8d6a4') + T(400, 506, 1.5, pigeon())
+        + logo('COO BROS', 384, 132, 110, '#e8d6a4', 21, '#173634', 10, w=560) + logo('WE MOVE. YOU MOVE.', 384, 890, 44, '#e8d6a4', 16, gap=24, w=560))
+@art(768, 1024)
+def pw_mug():
+    return painted(8, BRICK, R(0, 0, 768, 1024, '#8a2f22') + R(0, 560, 768, 464, '#d8b060') + E(384, 560, 330, 330, '#b8452e') + T(370, 590, 1.75, mug())
+        + logo('MUD', 384, 890, 150, '#5a1c14', 23, '#f0e2bc', 11, w=430, gap=40) + P('M70,890 L150,890 M618,890 L698,890', s='#5a1c14', w=14))
+@art(768, 1024)
+def pw_fist():
+    return painted(12, BRICK, R(0, 0, 768, 1024, '#d9cba4') + ''.join(P('M-34,-200 L0,-420 L34,-200 Z', '#d08a2e', e=f'transform="translate(384,500) rotate({a})"') for a in range(0, 360, 30)) + C(384, 500, 236, '#24405a') + T(384, 486, 1.5, fist())
+        + logo('GLASS JAW', 384, 128, 112, '#24405a', 21, '#f3ead0', 10, w=600, slant=.12) + R(150, 852, 468, 78, '#c0331f', 10) + logo('BOXING CLUB', 384, 891, 44, '#f3ead0', 16, gap=24, w=400))
 
 # ---------------------------------------------------------------- painted boards (daylight tracks)
 def planks(c, w=640, h=400, n=4, frame='#5b3a22'):

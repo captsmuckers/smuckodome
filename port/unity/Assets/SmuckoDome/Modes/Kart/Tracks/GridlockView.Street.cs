@@ -21,7 +21,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _cloth = new[] { Paint("city_cloth_r", new Color(0.72f, 0.13f, 0.1f)), Paint("city_cloth_g", new Color(0.1f, 0.38f, 0.25f)), Paint("city_cloth_b", new Color(0.14f, 0.24f, 0.5f)),
                 Paint("city_cloth_y", new Color(0.88f, 0.58f, 0.14f)), Paint("city_cloth_w", new Color(0.85f, 0.8f, 0.7f)) };
             _awn = _cloth[4];
-            _puddle = Paint("city_puddle", new Color(0.2f, 0.2f, 0.23f), 0.82f);
+            _puddle = Paint("city_puddle", new Color(0.055f, 0.05f, 0.05f), 0.7f);
             _signal = Paint("city_signal", new Color(0.8f, 0.55f, 0.08f), 0.4f);
             _red = Mats.Glowing(new Color(0.8f, 0.1f, 0.05f), new Color(3f, 0.3f, 0.15f), "city_red");
             _amber = Paint("city_amber_off", new Color(0.3f, 0.2f, 0.05f));
@@ -47,13 +47,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Bar(Batch(m, t.C), c - t.X * (float)hx, c + t.X * (float)hx, (float)(hz * 2.0), y0, y1);
         }
 
+        /// <summary>Where along its front a tower's fire escape hangs.</summary>
+        static double EscapeAt(Tower t) => (RockMesh.Hash(t.Seed, 3, 8302) - 0.5) * (t.Wide - 6.0);
+
         void FrontOf(Tower t, ref int lamp)
         {
             float H(int k) => RockMesh.Hash(t.Seed, k, 8302);
             double hw = t.Wide * 0.5;
             // awnings, striped: a slope and a hem
             int n = Math.Max(1, (int)(t.Wide / 5.0));
-            for (int k = 0; k < n; k++)
+            for (int k = 0; k < n && t.Front < 0; k++)
             {
                 if (H(20 + k) < 0.4f)
                     continue;
@@ -77,10 +80,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (Vec2.Distance(t.C, V(20, 0)) < 200f && lamp++ % 3 == 0)
                 CityLight(t.C + t.Z * (float)(t.Deep * 0.5 + 2.2), 4.7, Col(1.0, 0.72, 0.42), 17.0, 46.0);
             // a fire escape up the old ones
-            if (t.Style <= 1 && t.Wide > 7.0)
+            if (t.Style <= 1 && t.Wide > 7.0 && !t.Bare)
             {
                 int floors = Math.Min(9, (int)((t.High - ShopH) / Storey) - 1);
-                double x = (H(3) - 0.5) * (t.Wide - 6.0);
+                double x = EscapeAt(t);
                 for (int f = 1; f <= floors; f++)
                 {
                     double y = ShopH + f * Storey - 0.1;
@@ -98,7 +101,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
             }
             // air conditioners under some windows
-            if (t.Style != 3)
+            if (t.Style != 3 && !t.Bare)
                 for (int k = 0; k < 6; k++)
                 {
                     int bays = Math.Max(1, (int)Math.Round(t.Wide / Bay)), b = (int)(H(40 + k) * (bays - 0.01f)), f = 1 + (int)(H(50 + k) * 5.99f);
@@ -112,6 +115,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 double x = (H(60 + k) - 0.5) * (t.Wide - 1.6);
                 var c = t.C + t.X * (float)x + t.Z * (float)(t.Deep * 0.5 + 0.5);
                 float kind = H(70 + k);
+                if (t.Front >= 0 && kind < 0.5f)
+                    continue;   // (not in front of a lit window)
                 if (kind < 0.3f)
                     for (int q = 0; q < 3; q++)
                         Batch(_bag, t.C).Blob(U(c + t.X * (0.55f * (q - 1)), 0.32 + (q == 1 ? 0.25 : 0.0)), 0.42f);

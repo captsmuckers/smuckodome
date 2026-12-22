@@ -139,6 +139,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int i = 0; i < pts.Count - 1; i++)
             {
                 Stripe(Batch(carpet, pts[i]), pts[i], pts[i + 1], 4.6f, 0.05 + 0.002 * i, 0f);
+                if (i > 0)
+                {   // (the bend's outside)
+                    var bend = RockMesh.Put(Root, "carpet", RockMesh.Ring(0f), carpet, false)!.transform;
+                    bend.localPosition = U(pts[i], 0.049);
+                    bend.localScale = new Vector3(2.3f, 1f, 2.3f);
+                }
                 foreach (float e in new[] { -2.4f, 2.4f })
                     Stripe(Batch(_brass, pts[i]), pts[i], pts[i + 1], 0.22f, 0.056, e);
             }
