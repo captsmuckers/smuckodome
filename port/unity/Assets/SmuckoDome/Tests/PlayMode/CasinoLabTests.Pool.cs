@@ -1,0 +1,299 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using SmuckoDome.App;
+using SmuckoDome.App.Lobby;
+using SmuckoDome.Core.Casino;
+using SmuckoDome.Game;
+using SmuckoDome.Game.Camera;
+using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.Input;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+using L = SmuckoDome.Core.Casino.CasinoLayout;
+using Vec3 = System.Numerics.Vector3;
+
+namespace SmuckoDome.Tests.PlayMode
+{
+    /// <summary>
+    /// The lounge's games as a player plays them (2026-12-22): a mouse and a keyboard of the Input System, the real camera rig, from
+    /// ordinary standing places (as LoungeClick). A script of steps, one after the other.
+    /// </summary>
+    public partial class CasinoLabTests
+    {
+        /// <summary>A player's hands and eyes for the script: what a step may use.</summary>
+        sealed class Hand
+        {
+            public Mouse Mouse = null!;
+            public Keyboard Kb = null!;
+            public CameraRig Rig = null!;
+            public Lab Lab = null!;
+            public GameSession Gs = null!;
+            public LobbyMode Y = null!;
+            public PlayerBody Me = null!;
+            public Casino C => Y.Casino!;
+            public bool L, R;
+            public Vector2 Move;
+            public Key[] Keys = Array.Empty<Key>();
+            public void Fail(string what, object? v = null) => Lab.M["fail_" + what] = v == null ? true : v is string ? v : v.ToString();
+            public void Check(string what, bool ok, object? v = null) { if (!ok) Fail(what, v); }
+            public void Look(Vec3 at)
+            {
+                for (int i = 0; i < 12; i++)
+                {
+                    var d = Vec3.Normalize(at - Rig.CamPosition);
+                    Rig.Yaw = Mathf.Atan2(-d.X, -d.Z);
+                    Rig.PitchDeg = Mathf.Asin(d.Y) * Mathf.Rad2Deg;
+                    Rig.Frame(1.0, false);
+                }
+            }
+        }
+
+        /// <summary>Runs the script (each yield = one tick at 60 Hz) as the host's own player, down in the casino.</summary>
+        static IEnumerator Played(string name, double maxSecs, Func<Hand, IEnumerator> script)
+        {
+            var keepBg = InputSystem.settings.backgroundBehavior;
+            var keepEd = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            var h = new Hand { Mouse = InputSystem.AddDevice<Mouse>(), Kb = InputSystem.AddDevice<Keyboard>() };
+            var sampler = new InputSampler { IgnoreFocus = true };
+            IEnumerator? run = null;
+            var stack = new Stack<IEnumerator>();
+            try
+            {
+                yield return Run(name, maxSecs, (lab, gs, y, me) =>
+                {
+                    if (y.Casino == null)
+                        return;
+                    if (run == null)
+                    {
+                        if (!lab.At(0.3))
+                            return;
+                        gs.Sampler = sampler;
+                        h.Rig = CameraRig.Create(gs, sampler.Controls);
+                        gs.RigImpl = h.Rig;
+                        h.Rig.ResetFor(y);
+                        y.Area.GoIn(me);
+                        (h.Lab, h.Gs, h.Y, h.Me) = (lab, gs, y, me);
+                        run = script(h);
+                        stack.Push(run);
+                        return;
+                    }
+                    h.Me = me;
+                    while (stack.Count > 0)
+                    {
+                        if (!stack.Peek().MoveNext())
+                        {
+                            stack.Pop();
+                            continue;
+                        }
+                        if (stack.Peek().Current is IEnumerator deeper)
+                        {
+                            stack.Push(deeper);
+                            continue;
+                        }
+                        break;
+                    }
+                    var ms = new MouseState { delta = h.Move };
+                    if (h.L) ms = ms.WithButton(MouseButton.Left);
+                    if (h.R) ms = ms.WithButton(MouseButton.Right);
+                    h.Move = Vector2.zero;
+                    InputSystem.QueueStateEvent(h.Mouse, ms);
+                    InputSystem.QueueStateEvent(h.Kb, new KeyboardState(h.Keys));
+                    InputSystem.Update();
+                    h.Rig.Frame(1.0 / 60.0, false);
+                    y.Area.ClientFrame(1.0 / 60.0);
+                    if (stack.Count > 0)
+                        return;
+                    bool fails = false;
+                    foreach (var q in lab.M.Keys)
+                        fails |= q.StartsWith("fail", StringComparison.Ordinal);
+                    lab.Ok = !fails;
+                    lab.Done = true;
+                }, "port only: no fail_*", prebuilt: true);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(h.Mouse);
+                InputSystem.RemoveDevice(h.Kb);
+                InputSystem.settings.backgroundBehavior = keepBg;
+                InputSystem.settings.editorInputBehaviorInPlayMode = keepEd;
+                sampler.Dispose();
+                if (h.Rig != null)
+                    UnityEngine.Object.Destroy(h.Rig.gameObject);
+            }
+        }
+
+        static IEnumerator Secs(double s)
+        {
+            for (int i = 0; i < Math.Max(1, (int)Math.Round(s * 60)); i++)
+                yield return null;
+        }
+
+        static IEnumerator Until(Hand h, Func<bool> c, double most, string what)
+        {
+            for (int i = 0; i < most * 60; i++)
+            {
+                if (c())
+                    yield break;
+                yield return null;
+            }
+            h.Fail("never " + what);
+        }
+
+        static IEnumerator Click(Hand h)
+        {
+            h.L = true;
+            yield return Secs(0.06);
+            h.L = false;
+            yield return Secs(0.06);
+        }
+
+        static IEnumerator Press(Hand h, Key k)
+        {
+            h.Keys = new[] { k };
+            yield return Secs(0.06);
+            h.Keys = Array.Empty<Key>();
+            yield return Secs(0.06);
+        }
+
+        /// <summary>The mouse moved by so much over s seconds.</summary>
+        static IEnumerator Slide(Hand h, float dx, float dy, double s)
+        {
+            int n = Math.Max(1, (int)Math.Round(s * 60));
+            for (int i = 0; i < n; i++)
+            {
+                h.Move = new Vector2(dx / n, dy / n);
+                yield return null;
+            }
+        }
+
+        /// <summary>Stand there, crosshair on that, click.</summary>
+        static IEnumerator ClickOn(Hand h, Vec3 stand, Vec3 at, string hover)
+        {
+            h.Y.Respawn(h.Me, L.At(stand));
+            yield return Secs(0.7);
+            h.Look(L.At(at));
+            yield return Secs(0.05);
+            h.Check("aim " + hover + stand, h.C.Btn.Hover == hover, h.C.Btn.Hover);
+            h.Check("words " + hover, h.C.Btn.HoverCard(false) == null);
+            yield return Click(h);
+        }
+
+        /// <summary>A cap on my slate, by the crosshair.</summary>
+        static IEnumerator PressCap(Hand h, string tid, string bid)
+        {
+            string key = CasinoButtons.Key(tid, bid);
+            h.C.Btn.LabResetRate(1);
+            h.Look(h.C.Btn.PosOf(key));
+            yield return Secs(0.05);
+            h.Check("cap " + bid, h.C.Btn.Hover == key, h.C.Btn.Hover);
+            yield return Click(h);
+        }
+
+        [UnityTest]
+        public IEnumerator PoolAlone() => Played("pool_alone", 120, PoolAloneScript);
+
+        static IEnumerator PoolAloneScript(Hand h)
+        {
+            var p = h.C.Pool;
+            p.LabSeed(5);
+            h.C.WalletOf(1)!.Chips = 100;
+            // from every side of the table the crosshair takes it, and it's one place or the other
+            foreach (var from in new[] { new Vec3(16.7f, 1, 6.0f), new Vec3(18.2f, 1, 4.4f), new Vec3(20.1f, 1, 7.2f), new Vec3(18.6f, 1, 8.6f), new Vec3(16.6f, 1, 7.6f) })
+            {
+                h.Y.Respawn(h.Me, L.At(from));
+                yield return Secs(0.7);
+                h.Look(L.At(CasinoRoom.PoolAt + new Vec3((from.X < 18.4f ? -1 : 1) * 0.25f, 0.8f, 0)));
+                yield return Secs(0.05);
+                h.Check("aim " + from, h.C.Btn.Hover == "@pool|a1" || h.C.Btn.Hover == "@pool|b1", h.C.Btn.Hover);
+                yield return Click(h);
+                yield return Secs(0.4);
+                h.Check("place " + from, p.Mine >= 0 && h.C.CamBy == "pool", p.Mine + " " + h.C.CamBy);
+                yield return Press(h, Key.Space);
+                yield return Secs(0.3);
+                h.Check("leave " + from, p.Mine < 0 && h.C.CamBy == "" && !h.Me.Freeze && h.C.Btn.At == null, p.Mine + " " + h.C.CamBy + " " + h.Me.Freeze);
+            }
+            yield return ClickOn(h, new Vec3(16.7f, 1, 5.9f), CasinoRoom.PoolAt + new Vec3(-0.25f, 0.8f, -0.3f), "@pool|a1");
+            yield return Secs(1.2);
+            h.Check("mine", p.Mine == 0 && p.V.Stage == DuelStage.Setup);
+            yield return PressCap(h, "pool", "a1.go");
+            yield return Until(h, () => p.V.Stage == DuelStage.Practice && p.Seen, 1, "practising");
+            h.Check("free", h.C.WalletOf(1)!.Chips == 100);
+            h.Check("placing", p.Placing && p.MyShot);
+            yield return Secs(1.0);
+            yield return Slide(h, 60, 0, 0.3);
+            h.Check("ball moved right", p.C.Sim.X[0] > 0.03, p.C.Sim.X[0]);
+            yield return Slide(h, 0, 900, 0.3);
+            h.Check("in the kitchen", p.C.Sim.Y[0] <= PoolTableShape.Head + 1e-6, p.C.Sim.Y[0]);
+            yield return Click(h);
+            yield return Secs(1.0);
+            h.Check("put down", !p.Placing);
+            // a little left, back at the rack
+            var a0 = p.AimDir;
+            yield return Slide(h, -30, 0, 0.2);
+            h.Check("aim turns", Math.Abs(p.AimDir.X - a0.X) > 0.02 && p.AimDir.X < a0.X, p.AimDir);
+            // drawn and let go: no shot
+            h.L = true;
+            yield return Slide(h, 0, -200, 0.4);
+            h.Check("drawn", p.Pull > 0.6, p.Pull);
+            h.L = false;
+            yield return Secs(0.6);
+            h.Check("let go", p.ShotsTaken == 0 && p.Pull < 0.01, p.ShotsTaken + " " + p.Pull);
+            // drawn and eased back in slowly: no shot either
+            h.L = true;
+            yield return Slide(h, 0, -120, 0.4);
+            yield return Slide(h, 0, 100, 2.5);
+            h.Check("eased", p.ShotsTaken == 0, p.ShotsTaken);
+            h.L = false;
+            yield return Secs(0.5);
+            // the shooter stands behind the cue ball, outside the rail, out of anybody's hands
+            var stance = PoolTable.Stance(p.C.Sim.X[0], p.C.Sim.Y[0], p.AimDir.X, p.AimDir.Y).Foot;
+            h.Check("stands there", Vec3.Distance(new Vec3(h.Me.Position.X, stance.Y, h.Me.Position.Z), stance) < 0.4f, h.Me.Position - L.C);
+            h.Check("guarded", h.C.Fair.IsGuarded(1) && h.Me.Freeze);
+            // the shot
+            h.L = true;
+            yield return Slide(h, 0, -260, 0.4);
+            yield return Slide(h, 0, 260, 0.08);
+            h.L = false;
+            yield return Until(h, () => p.ShotsTaken == 1, 1, "struck");
+            yield return Until(h, () => !p.Rolling && !p.Playing, 25, "still");
+            h.Check("same", p.Wrong == 0 && p.Played == 1 && p.C.Sim.Hash() == p.Gm.Sim.Hash(), p.Wrong + " " + p.Played);
+            int spread = 0;
+            for (int i = 1; i < 16; i++)
+                spread += !p.C.Sim.On[i] || p.C.Sim.Y[i] < PoolTableShape.Foot - 0.05 ? 1 : 0;
+            h.Check("spread", spread >= 3, spread);
+            // side on the tip, fine aim, another
+            if (p.Placing)
+                yield return Click(h);
+            yield return Secs(0.8);
+            h.R = true;
+            yield return Slide(h, 120, 60, 0.3);
+            h.R = false;
+            h.Check("tip", p.Tip.Side > 0.15 && p.Tip.Up > 0.05, p.Tip);
+            var a1 = p.AimDir;
+            h.Keys = new[] { Key.LeftShift };
+            yield return Slide(h, 60, 0, 0.3);
+            h.Keys = Array.Empty<Key>();
+            double turned = Math.Abs(p.AimDir.X * a1.Y - p.AimDir.Y * a1.X);
+            h.Check("fine", turned > 0.002 && turned < 0.03, turned);
+            h.L = true;
+            yield return Slide(h, 0, -120, 0.3);
+            yield return Slide(h, 0, 160, 0.06);
+            h.L = false;
+            yield return Until(h, () => p.ShotsTaken == 2, 1, "struck twice");
+            yield return Until(h, () => !p.Rolling && !p.Playing, 25, "still again");
+            h.Check("same again", p.Wrong == 0 && p.C.Sim.Hash() == p.Gm.Sim.Hash());
+            // the cue down, the slate again, gone
+            yield return Press(h, Key.C);
+            yield return Until(h, () => p.V.Stage == DuelStage.Setup, 1, "the slate");
+            yield return Press(h, Key.Space);
+            yield return Secs(0.4);
+            h.Check("gone", p.Mine < 0 && !h.Me.Freeze && !h.C.Fair.IsGuarded(1) && h.C.WalletOf(1)!.Chips == 100);
+        }
+    }
+}

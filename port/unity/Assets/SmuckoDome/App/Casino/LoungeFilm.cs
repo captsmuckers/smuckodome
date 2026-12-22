@@ -30,6 +30,7 @@ namespace SmuckoDome.App.Lobby
     /// aim x,y,z               turn the view with the mouse until the crosshair is on that point (3 s at most)
     /// look DYAW DPITCH        turn the view by so many degrees
     /// click / rclick / key K  press and let go
+    /// mouse DX DY S [l|r|k]   move the mouse by so many pixels over S seconds, a button held (l, r; k: left shift held)
     /// state NAME              log what I aim at, the prompt, chips, songs, cigar, sounds since the last state
     /// shot PATH.png           the window; shot PATH.png x,y,z,tx,ty,tz [fov] from there
     /// cam x,y,z,tx,ty,tz [fov] / cam off    pin the picture's camera (the aim stays mine)
@@ -131,6 +132,28 @@ namespace SmuckoDome.App.Lobby
                     break;
                 case "click": yield return Click(false); break;
                 case "rclick": yield return Click(true); break;
+                case "mouse":
+                {
+                    int n = Math.Max(1, (int)Math.Round(D(p[3]) * 30.0));
+                    string b = p.Length > 4 ? p[4] : "";
+                    if (b.Contains("k"))
+                        InputSystem.QueueStateEvent(_kb, new KeyboardState(Key.LeftShift));
+                    for (int i = 0; i < n; i++)
+                    {
+                        var st = new MouseState { delta = new Vector2((float)D(p[1]) / n, (float)D(p[2]) / n) };
+                        if (b.Contains("l")) st = st.WithButton(MouseButton.Left);
+                        if (b.Contains("r")) st = st.WithButton(MouseButton.Right);
+                        InputSystem.QueueStateEvent(_mouse, st);
+                        yield return Step();
+                    }
+                    if (b.EndsWith("+", StringComparison.Ordinal))
+                        break;   // (the button stays down for the next move)
+                    InputSystem.QueueStateEvent(_mouse, new MouseState());
+                    if (b.Contains("k"))
+                        InputSystem.QueueStateEvent(_kb, new KeyboardState());
+                    yield return Step();
+                    break;
+                }
                 case "aim": { var a = F(p[1]); yield return Aim(L.At(new Vec3(a[0], a[1], a[2]))); break; }
                 case "look": yield return Look((float)D(p[1]), (float)D(p[2])); break;
                 case "state": State(p[1]); break;
@@ -233,6 +256,9 @@ namespace SmuckoDome.App.Lobby
                 _tally[kv.Key] = kv.Value;
             }
             var w = c.WalletOf(_s.Net.MyId);
+            var pt = c.Pool;
+            Debug.Log("LoungeFilm: pool " + pt.V.Stage + " mine " + pt.Mine + " shot " + pt.CShot + " playing " + pt.Playing + " placing " + pt.Placing + " pull " + pt.Pull.ToString("0.00") + " aim " + pt.AimDir + " cue ball " + pt.C.Sim.X[0].ToString("0.00") + "," + pt.C.Sim.Y[0].ToString("0.00")
+                + " on " + pt.C.Left(1) + "/" + pt.C.Left(2) + "/" + pt.C.Left(3) + " played " + pt.Played + " wrong " + pt.Wrong + " cam " + c.CamBy + " focus " + c.Focus?.Key);
             var card = c.Btn.HoverCard(false);
             var cig = (CigarsTable)c.Tables[CigarsTable.Tid];
             Debug.Log("LoungeFilm: state " + name + ": at " + (Me.Position - L.C).ToString("0.00") + " hover [" + c.Btn.Hover + "] prompt [" + (card?.Name ?? "-") + " / " + (card?.Chip ?? "-") + "] in " + (c.Btn.At?.ToString() ?? "-")
@@ -254,7 +280,7 @@ namespace SmuckoDome.App.Lobby
             _s.Tick();
             if (_s.RigImpl != null)
             {
-                Rig.Cam.cullingMask = _draw || _rec != null ? ~0 : 0;
+                Rig.Cam.cullingMask = _draw || _rec != null ? (_pin == null && C is Casino hc && hc.SelfHidden ? ~(1 << Casino.SelfLayer) : ~0) : 0;   // (my own body off my own eyes, as a player sees it)
                 foreach (var d in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
                     if (d.rootVisualElement != null)
                         d.rootVisualElement.style.display = _hud ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;

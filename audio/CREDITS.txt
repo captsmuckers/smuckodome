@@ -27,6 +27,8 @@ Sound pass 2026-12-05 (tools/gen_pb_lava_sfx.py), all CC0:
   pnt_head, the ding in pnt_confirm, the sting in pnt_out, fil_lava_loop, fil_surge, fil_sizzle, fil_roof, the dust in fil_hatch.
 Floor Is Lava critters 2026-12-08 (tools/gen_fil_enemy_sfx.py), all CC0, synthesized for SmuckoDome (plain Python):
   fil_en_squeak, fil_en_hiss, fil_en_buzz, fil_en_whir, fil_en_boo, fil_en_screech, fil_en_skitter, fil_en_bark, fil_en_tell.
+The lounge's pool table and dartboard 2026-12-22 (tools/gen_lounge_game_sfx.py), all CC0, synthesized for SmuckoDome (plain Python):
+  pl_ball, pl_cue, pl_cushion, pl_pocket, pl_roll, pl_rack, pl_chalk, dt_board, dt_wire, dt_wall, dt_floor, dt_throw, dt_pull, dt_chalk.
 Kart items that hunt you 2026-12-21 (tools/gen_kart_hunter_sfx.py), all CC0, synthesized for SmuckoDome (plain Python):
   kart_rotor, kart_lock, kart_whistle, kart_radio, kart_pilot.
 Gridlock's street and Stampede Valley's geese 2026-12-21 (tools/gen_city_sfx.py), all CC0, synthesized for SmuckoDome (plain Python):

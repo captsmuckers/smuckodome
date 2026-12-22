@@ -80,6 +80,8 @@ namespace SmuckoDome.App.Lobby
         public LoungeTable Lounge = null!;
         /// <summary>The humidor (P4-CAS-40, the cigar half).</summary>
         public CigarsTable Cigars = null!;
+        /// <summary>The lounge's pool table: 8-ball, alone or for two, for chips or for fun (2026-12-22).</summary>
+        public PoolTable Pool = null!;
         /// <summary>Client: what I hold from the bar (1 a drink, 2 a scratcher, 3 an empty mug; 0 nothing): the key chip.</summary>
         public int MyMug;
         /// <summary>The karaoke stage (P4-CAS-25).</summary>

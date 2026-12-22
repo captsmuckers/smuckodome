@@ -80,6 +80,7 @@ namespace SmuckoDome.App.Lobby
             o.Add(new BuildStep("bar", () => AddTable(Bar = new BarTable())));
             o.Add(new BuildStep("cigars", () => AddTable(Cigars = new CigarsTable())));
             o.Add(new BuildStep("lounge", () => AddTable(Lounge = new LoungeTable())));
+            o.Add(new BuildStep("pool", () => AddTable(Pool = new PoolTable())));
             o.Add(new BuildStep("blackjack", () => AddTable(Blackjack = new BlackjackTable())));
             o.Add(new BuildStep("stage", () => AddTable(Stage = new StageTable())));
             o.Add(new BuildStep("poker", () => AddTable(Poker = new HoldemTable())));
