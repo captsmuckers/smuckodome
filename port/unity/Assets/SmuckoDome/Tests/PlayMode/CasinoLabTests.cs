@@ -733,7 +733,7 @@ namespace SmuckoDome.Tests.PlayMode
                 gs.Despawn(crate.Eid);
                 // a scratcher is its buyer's: a thief can't grab it or scratch it
                 var thief0 = (PlayerBody)gs.PlayersByPeer[952];
-                var card = c.Bar.SpawnCard(1, thief0.Position + new Vec3(0, -0.2f, 0), 1f, thief0.Position.Z - L.C.Z);
+                var card = c.Bar.SpawnCard(1, thief0.Position + new Vec3(0, -0.2f, 0));
                 m["card_touch_only"] = GdVar.Int(card.Meta.Get("touch_only", 0L));
                 card.Velocity = Vec3.Zero;
                 card.Teleport(thief0.Position + new Vec3(0, -0.4f, 0) + thief0.AimFlat * 0.5f);

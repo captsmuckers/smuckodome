@@ -180,7 +180,6 @@ namespace SmuckoDome.Tests.PlayMode
                         bar.Buzz[1] = 0.0;
                         // (deterministic, 2026-12-21: the default 8% wild slide sent the drink flying off the counter's end now
                         // and then, 2.6 m away: the Kart gate's one failure. No wild slide here, and an empty lane)
-                        bar.WildChance = 0f;
                         bar.LabClearOrders();
                         foreach (var id in new List<int>(bar.Mugs.Keys()))
                             bar.LabDrop(id);

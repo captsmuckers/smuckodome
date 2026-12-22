@@ -32,7 +32,7 @@ namespace SmuckoDome.App.Lobby
         public sealed class Clearing
         {
             public int Eid, Drink;
-            public bool Card, Ret, Picked;
+            public bool Card, Ret, Picked, Captured = true;
             public double T0, Pick, Put, Total;
             /// <summary>Room space: where she started and faced, her spot at the counter by the glass, the glass's bottom.</summary>
             public float FromX, FromZ, FromFx, FromFz, SpotX, SpotZ, GX, GY, GZ;
@@ -137,7 +137,8 @@ namespace SmuckoDome.App.Lobby
                 c.GY = CasinoRoom.BarH;
                 c.GZ = r.Z;
                 c.SpotX = SpotX;   // (no return: always from behind the front counter)
-                c.SpotZ = Math.Clamp(r.Z, SpotZ0, SpotZ1);
+                c.Captured = Lilith.TakesOn;
+                c.SpotZ = Math.Clamp(r.Z + (c.Captured ? Lilith.TakeOf("clear")!.MarkRight : 0f), SpotZ0, SpotZ1);
                 bool home = _now >= _homeAt;
                 c.FromX = home ? CasinoRoom.LilithX : _herX;
                 c.FromZ = home ? HomeZ : _herZ;
@@ -159,17 +160,17 @@ namespace SmuckoDome.App.Lobby
             var (rx, rz) = StationAt("glasses");
             var rf = StationFace("glasses");
             c.Go = PlanWalk(new Vec2(c.FromX, c.FromZ), new Vec2(c.FromFx, c.FromFz), new Vec2(c.SpotX, c.SpotZ), Flat(c.SpotFace));
-            c.Pick = c.Go.Time + 1.1;
+            c.Pick = c.Go.Time + (c.Captured ? B.ClearPick : 1.1);
             c.Carry = PlanWalk(new Vec2(c.SpotX, c.SpotZ), Flat(c.SpotFace), new Vec2(rx, rz), Flat(rf));
-            c.Put = c.Pick + 0.5 + c.Carry.Time + 1.0;
-            c.Total = c.Put + 0.6;
+            c.Put = c.Pick + (c.Captured ? B.ClearTake - B.ClearPick + c.Carry.Time + 0.93 / B.TakePace : 0.5 + c.Carry.Time + 1.0);
+            c.Total = c.Captured ? c.Pick + B.ClearTake - B.ClearPick + c.Carry.Time + B.ReachTake : c.Put + 0.6;
             c.Home = PlanWalk(new Vec2(rx, rz), Flat(rf), new Vec2(CasinoRoom.LilithX, HomeZ), Flat(Cust));
         }
 
         static object?[] ClearArgs(Clearing c, double elapsed) => new object?[]
         {
             (long)c.Eid, (long)c.Drink, elapsed, (double)c.FromX, (double)c.FromZ, (double)c.FromFx, (double)c.FromFz,
-            (double)c.SpotX, (double)c.SpotZ, c.Ret ? 1L : 0L, (double)c.GX, (double)c.GY, (double)c.GZ, c.Card ? 1L : 0L,
+            (double)c.SpotX, (double)c.SpotZ, c.Ret ? 1L : 0L, (double)c.GX, (double)c.GY, (double)c.GZ, c.Card ? 1L : 0L, c.Captured ? 1L : 0L,
         };
 
         /// <summary>The rack spot at the back bar where she puts a glass away (world): low, in front of her at the glasses.</summary>
@@ -183,13 +184,13 @@ namespace SmuckoDome.App.Lobby
         /// <summary>Client: her clear, the same plan on every client.</summary>
         void OnClear(List<object?> a)
         {
-            if (a.Count < 14)
+            if (a.Count < 15)
                 return;
             var c = new Clearing
             {
                 Eid = (int)I(a[0]), Drink = (int)I(a[1]), FromX = (float)GdVar.Float(a[3]), FromZ = (float)GdVar.Float(a[4]),
                 FromFx = (float)GdVar.Float(a[5]), FromFz = (float)GdVar.Float(a[6]), SpotX = (float)GdVar.Float(a[7]), SpotZ = (float)GdVar.Float(a[8]),
-                Ret = I(a[9]) != 0, GX = (float)GdVar.Float(a[10]), GY = (float)GdVar.Float(a[11]), GZ = (float)GdVar.Float(a[12]), Card = I(a[13]) != 0,
+                Ret = I(a[9]) != 0, GX = (float)GdVar.Float(a[10]), GY = (float)GdVar.Float(a[11]), GZ = (float)GdVar.Float(a[12]), Card = I(a[13]) != 0, Captured = I(a[14]) != 0,
             };
             if (c.Drink < 0 || c.Drink >= B.Drinks.Length)
                 return;
@@ -204,7 +205,14 @@ namespace SmuckoDome.App.Lobby
                 GoWalk = ToSpec(c.Go!), CarryWalk = ToSpec(c.Carry!), HomeWalk = ToSpec(c.Home!),
                 Pick = (float)c.Pick, Put = (float)c.Put, Total = (float)c.Total, Elapsed = (float)GdVar.Float(a[2]),
                 PickAt = L.At(new Vec3(c.GX, c.GY, c.GZ)).ToUnity(), PutAt = RackAt(),
-                Model = c.Card ? "card" : HoldModel(c.Drink), Fill = B.Drinks[c.Drink].Id,
+                Model = c.Card ? "card" : HoldModel(c.Drink), Fill = B.Drinks[c.Drink].Id, Captured = c.Captured, Away = (float)(B.ClearTake - B.ClearPick),
+                OnTaken = () =>
+                {
+                    // (hers is drawn from now on, not the real one; it goes a moment later or already has)
+                    if (Casino.Game.Entities.TryGetValue(c.Eid, out var e) && e is PropBody pb && pb.Valid)
+                        foreach (var r in pb.GetComponentsInChildren<UnityEngine.Renderer>(true))
+                            r.forceRenderingOff = true;
+                },
             });
         }
 

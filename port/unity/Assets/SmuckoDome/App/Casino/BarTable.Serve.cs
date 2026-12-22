@@ -14,28 +14,30 @@ namespace SmuckoDome.App.Lobby
     /// Lilith's realistic serving (the owner, 2026-12-19 / 20; Core <see cref="B.ServePlan"/>): every order gets the whole
     /// routine, one at a time in queue order (a shout still jumps the queue): she goes to the drink's station (the taps,
     /// the back shelf, the glass rack, the register), makes it, carries it to the buyer's spot behind the counter and
-    /// slides it the last bit along the counter to them. No time target (2026-12-20: "interacting with Lilith is the
+    /// sets it down in front of them, where it stays (2026-12-21). No time target (2026-12-20: "interacting with Lilith is the
     /// experience, not the drink"): it takes as long as her slow catwalk and work need (Core WalkTime: start and stop clips,
     /// cruising at the clip's own stride, eased turns). Her walks follow paths inside the aisle between the counter and the
     /// back bar (<see cref="PathBetween"/>: clear of the counter, its return, the back cabinets and the fridge). The server
     /// times it: one <c>_c_make</c> message per order (buyer, drink, her start, its facing, the buyer's spot; a joiner gets
     /// the one in the works with how far it's got) and every client walks her through the same legs (Lilith.ServeRoutine),
-    /// home again on the same clock. The drink is spawned at the release, as before (the slide, wild slides and all). The
+    /// home again on the same clock. The drink is spawned as it stands in front of the buyer, in her hand (<see cref="HandOver"/>). The
     /// buyer sees their order on the rail's LEDs (diegetic, no screen text).
     /// </summary>
     public sealed partial class BarTable
     {
-        /// <summary>Where she starts and rests (room space, her feet), facing the customers; she slides a drink this far.</summary>
-        public const float HomeZ = 2.0f, SpotX = CasinoRoom.LilithX, SlideRun = 0.6f;
+        /// <summary>Where she starts and rests (room space, her feet), facing the customers.</summary>
+        public const float HomeZ = 2.0f, SpotX = CasinoRoom.LilithX;
         /// <summary>After a serve she lingers this long at the buyer's spot, then walks home (every client, on this clock).</summary>
         public const double HomeWait = 1.0;
 
         /// <summary>The aisle behind the bar her feet keep inside (room space): clear of the counter's back (x 22.1, its top's
         /// edge), the back bar (its cabinets' fronts at x 24.33) and the alcove's end walls (z -0.5 and 4.5). A plain box: every
         /// walk in it is straight (LILITH'S in the lounge, 2026-12-20: no return, no fridge corner).</summary>
-        public const float AisleX0 = CasinoRoom.LilithX - 0.05f, AisleX1 = CasinoRoom.ShelfX - 0.65f, AisleZ0 = CasinoRoom.AlcoveZ0 + 0.35f, AisleZ1 = CasinoRoom.AlcoveZ1 - 0.35f,
+        public const float AisleX0 = CasinoRoom.LilithX - 0.02f, AisleX1 = CasinoRoom.ShelfX - 0.65f, AisleZ0 = CasinoRoom.AlcoveZ0 + 0.35f, AisleZ1 = CasinoRoom.AlcoveZ1 - 0.35f,
             EndX1 = AisleX1, EndZ1 = AisleZ1;
-        /// <summary>Her spots at the front counter run between these (z); outside them the drink slides further.</summary>
+        /// <summary>Along the counter she walks on this line (x); this side of <see cref="StandX"/> she stands at it.</summary>
+        public const float WalkX = CasinoRoom.LilithX + 0.18f, StandX = CasinoRoom.LilithX + 0.1f;
+        /// <summary>Her spots at the front counter run between these (z).</summary>
         public const float SpotZ0 = AisleZ0 + 0.1f, SpotZ1 = AisleZ1 - 0.1f;
 
         static readonly Vec3 Cust = new Vec3(-1, 0, 0), Back = new Vec3(1, 0, 0), North = new Vec3(0, 0, -1);
@@ -46,7 +48,7 @@ namespace SmuckoDome.App.Lobby
         public static readonly (string Name, float X, float Z, Vec3 Face)[] Stations =
         {
             ("home", CasinoRoom.LilithX, HomeZ, Cust),
-            ("taps", CasinoRoom.LilithX, 2.95f, Cust),
+            ("taps", CasinoRoom.LilithX + 0.25f, 3.43f, Cust),   // (half a metre to the side of the taps: the handles by her right hand, the glass under them in her left)
             ("shelf", AisleX1 - 0.05f, 0.45f, Back),
             ("glasses", AisleX1 - 0.05f, 3.55f, Back),
             ("register", AisleX1 - 0.05f, 1.45f, Back),
@@ -93,6 +95,13 @@ namespace SmuckoDome.App.Lobby
         {
             a = new Vec2(Math.Clamp(a.X, AisleX0, AisleX1), Math.Clamp(a.Y, AisleZ0, EndZ1));
             b = new Vec2(Math.Clamp(b.X, AisleX0, AisleX1), Math.Clamp(b.Y, AisleZ0, EndZ1));
+            float dz = b.Y - a.Y;
+            if (a.X < StandX && b.X < StandX && Math.Abs(dz) > 0.9f)
+            {
+                // (along the counter: she stands close to it, and walks with room for her arms: a step out, along, a step in)
+                float s = Math.Sign(dz) * 0.35f;
+                return new List<Vec2> { a, new Vec2(WalkX, a.Y + s), new Vec2(WalkX, b.Y - s), b };
+            }
             if (SegmentIn(a, b))
                 return new List<Vec2> { a, b };
             var w = new Vec2(AisleX0 + 0.25f, (AisleZ0 + AisleZ1) * 0.5f);
@@ -149,12 +158,12 @@ namespace SmuckoDome.App.Lobby
         public sealed class Making
         {
             public int Pid, Drink;
-            public bool Calm, Ret, Released;
+            public bool Ret, Released, Captured = true;
             public double T0;
             public B.ServeLegs Legs;
-            /// <summary>Room space: where she started (and the way she faced), her spot behind the counter, the drink's stop
-            /// along the counter and which way it slides (+1 / -1 along Z).</summary>
-            public float FromX, FromZ, FromFx, FromFz, SpotX, SpotZ, Tz, Dir;
+            /// <summary>Room space: where she started (and the way she faced), her spot behind the counter and the drink's
+            /// mark on it (z).</summary>
+            public float FromX, FromZ, FromFx, FromFz, SpotX, SpotZ, Tz;
             /// <summary>Her two walks (to the station, then to the spot) and the walk home after.</summary>
             public Walk? Go, Carry, Home;
             public Vec3 SpotFace => Ret ? North : Cust;
@@ -197,39 +206,29 @@ namespace SmuckoDome.App.Lobby
                 return;   // (walking home: the next order waits until she's there)
             if (_clearing != null)
                 return;   // (clearing a stale glass: the next order waits for her, BarTable.Clear.cs)
-            while (_making == null && (_calm.Count > 0 || O.Queue.Count > 0))
+            while (_making == null && O.Queue.Count > 0)
                 StartServe();
-            if (_making == null && _calm.Count == 0 && O.Queue.Count == 0 && _stale.Count > 0)
+            if (_making == null && O.Queue.Count == 0 && _stale.Count > 0)
                 StartClear();   // (free, nobody waiting: a stale glass)
         }
 
-        /// <summary>Takes the next order (a free re-pour after a wild slide first, then the queue) and plans her routine.</summary>
+        /// <summary>Takes the next order and plans her routine.</summary>
         void StartServe()
         {
-            bool calm = false;
-            int pid, di;
-            if (_calm.Count > 0)
-            {
-                (pid, di, calm) = _calm[0];
-                _calm.RemoveAt(0);
-            }
-            else
-            {
-                (pid, di) = O.Queue[0];
-                O.Queue.RemoveAt(0);
-            }
+            var (pid, di) = O.Queue[0];
+            O.Queue.RemoveAt(0);
             var p = Casino.PlayerOf(pid);
             if (p == null || di < 0 || di >= B.Drinks.Length)
                 return;   // (gone: on to the next)
-            var mk = new Making { Pid = pid, Drink = di, Calm = calm, T0 = _now };
-            var (_, sz) = StationAt(B.ServeStation(di));
+            var mk = new Making { Pid = pid, Drink = di, T0 = _now, Captured = Lilith.TakesOn };
             var pd = p.Position - L.C;
             {
-                float lo = CasinoRoom.BarZ0 + 0.3f, hi = CasinoRoom.BarZ1 - 0.3f;
-                // she comes from her station's side and slides it the last 0.6 m on toward the buyer, to a free mark: not onto,
-                // nor through, a glass already standing there (2026-12-20 PC take 3: the second drink hit the first and tipped).
+                // right in front of the buyer, or the nearest free mark beside a glass already standing there (2026-12-20 PC take 3).
+                // She stands where the take's own hand comes down on it (Lilith.Takes; her right is -z here).
                 // (LILITH'S in the lounge has no return: whoever orders, from wherever in reach, gets it along the front)
-                (mk.Tz, mk.Dir, mk.SpotZ) = FreeSlide(Math.Clamp(pd.Z, lo, hi), sz, LaneGlasses(false), lo, hi);
+                float right = mk.Captured ? Lilith.TakeOf(TakeFor(di))!.MarkRight : 0f;
+                mk.Tz = FreeMark(Math.Clamp(pd.Z, MarkZ0, MarkZ1), LaneGlasses(false), MarkZ0, MarkZ1);
+                mk.SpotZ = Math.Clamp(mk.Tz + right, SpotZ0, SpotZ1);
                 mk.SpotX = SpotX;
             }
             bool home = _now >= _homeAt;
@@ -244,29 +243,28 @@ namespace SmuckoDome.App.Lobby
             Bcast("_c_make", MakeArgs(mk, 0.0));
         }
 
-        /// <summary>The front counter's slide lane (room x): where she puts a drink down and it slides along. LILITH'S counter
-        /// in the lounge is narrower (its top 0.7 m deep, 2026-12-20): the lane runs 0.6 m in front of her feet, just behind the
-        /// top's middle, in her natural reach (a slight lean over the counter) and 0.45 m from its front edge for the stools
-        /// (the old 1 m top put it 0.55 m from her and 0.75 m from the customers; before that 0.95 m from her, out of reach).</summary>
-        public const float LaneX = CasinoRoom.LilithX - 0.6f;
+        /// <summary>The line the drinks stand on (room x): 0.55 m in front of her feet, the top's middle, where her arm comes down of
+        /// itself (at 0.6 it was a straight arm's length and the glass dropped the last centimetres).</summary>
+        public const float LaneX = CasinoRoom.LilithX - 0.55f;
+
+        /// <summary>The marks' range (z): she can stand in front of every one.</summary>
+        public const float MarkZ0 = SpotZ0 + 0.12f, MarkZ1 = SpotZ1 - 0.12f;
+
+        /// <summary>Her take at the counter for a drink: poured there, or brought and set down.</summary>
+        public static string TakeFor(int di) => B.PouredThere(di) ? (B.Shaken(di) ? "shake" : "pour") : B.ServeStation(di) == "taps" ? "setleft" : "set";
 
         /// <summary>Glasses stand at least this far apart along a slide lane (m): the widest glass's radius plus the next one's.</summary>
         public const float GlassGap = 0.26f;
-        /// <summary>A slide keeps this far from every glass standing on its lane (m): the widest two glasses' radii (0.13 +
-        /// 0.09), a little under <see cref="GlassGap"/>, so a glass that stopped a centimetre or two off its mark doesn't push
-        /// the next one a metre away.</summary>
-        public const float GlassClear = 0.22f;
-
-        /// <summary>Where the served drinks on a lane stand or are headed (room space): the front counter's lane (z of each,
-        /// within 0.3 m of the slide line) or, <paramref name="ret"/>, the return's (x of each, near its edge). Sliding ones
-        /// count at their mark; ones in a hand don't count.</summary>
+        /// <summary>Where the served drinks on a lane stand (room space): the front counter's lane (z of each,
+        /// within 0.3 m of the drinks' line) or, <paramref name="ret"/>, the return's (x of each, near its edge). Ones in a
+        /// hand don't count.</summary>
         List<float> LaneGlasses(bool ret)
         {
             var l = new List<float>();
             foreach (var kv in Mugs)
             {
                 var e = Alive(kv.Key);
-                if (e == null || Held(e) || kv.Value.Wild)
+                if (e == null || Held(e))
                     continue;
                 var r = e.Position - L.C;
                 if (r.Y < CasinoRoom.BarH - 0.2f || r.Y > CasinoRoom.BarH + 0.6f)
@@ -277,52 +275,9 @@ namespace SmuckoDome.App.Lobby
                         l.Add(r.X);
                 }
                 else if (Math.Abs(r.X - LaneX) < 0.3f)
-                    l.Add(kv.Value.Slide is double m ? (float)m : r.Z);
+                    l.Add(r.Z);
             }
             return l;
-        }
-
-        /// <summary>The slide for a drink wanted at <paramref name="want"/> (z) along the front counter, from the side of her
-        /// station (<paramref name="stationZ"/>): its mark, the way it slides and her release spot. The nearest mark (steps of
-        /// <see cref="GlassGap"/>, within lo..hi) whose whole slide, release to mark, keeps <see cref="GlassGap"/> from every
-        /// glass in <paramref name="taken"/>; with none free, the wanted mark.</summary>
-        public static (float tz, float dir, float spotZ) FreeSlide(float want, float stationZ, IReadOnlyList<float> taken, float lo, float hi)
-        {
-            (float, float, float) Slide(float tz, bool flip)
-            {
-                float dir = tz >= stationZ ? 1f : -1f;
-                if (flip)
-                    dir = -dir;
-                float spot = tz - dir * SlideRun;
-                if (spot < SpotZ0 || spot > SpotZ1)
-                {
-                    dir = -dir;
-                    spot = tz - dir * SlideRun;
-                }
-                return (tz, dir, Math.Clamp(spot, SpotZ0, SpotZ1));   // (the counter's far ends: it slides further)
-            }
-            bool Clear(float t, float spot)
-            {
-                float a = Math.Min(spot, t) - GlassClear, b = Math.Max(spot, t) + GlassClear;
-                foreach (var g in taken)
-                    if (g > a && g < b)
-                        return false;
-                return true;
-            }
-            for (int k = 0; k <= 24; k++)
-            {
-                float tz = want + (k % 2 == 1 ? 1 : -1) * ((k + 1) / 2) * GlassGap;
-                if (tz < lo - 1e-4f || tz > hi + 1e-4f)
-                    continue;
-                // from her station's side first; else from the other side (she walks round to it)
-                foreach (bool flip in new[] { false, true })
-                {
-                    var (t, dir, spot) = Slide(tz, flip);
-                    if (Clear(t, spot))
-                        return (t, dir, spot);
-                }
-            }
-            return Slide(want, false);
         }
 
         /// <summary>The nearest free mark to <paramref name="want"/> on a lane (steps of <see cref="GlassGap"/>, within lo..hi):
@@ -352,22 +307,21 @@ namespace SmuckoDome.App.Lobby
             mk.Go = PlanWalk(new Vec2(mk.FromX, mk.FromZ), new Vec2(mk.FromFx, mk.FromFz), new Vec2(sx, sz), sf);
             mk.Carry = PlanWalk(new Vec2(sx, sz), sf, new Vec2(mk.SpotX, mk.SpotZ), XZ(mk.SpotFace));
             mk.Home = PlanWalk(new Vec2(mk.SpotX, mk.SpotZ), XZ(mk.SpotFace), new Vec2(CasinoRoom.LilithX, HomeZ), XZ(Cust));
-            mk.Legs = B.ServePlan(mk.Drink, mk.Go.Time, mk.Carry.Time);
+            mk.Legs = B.ServePlan(mk.Drink, mk.Go.Time, mk.Carry.Time, mk.Captured);
         }
 
-        /// <summary>_c_make's args: buyer, drink, seconds already done (a joiner), her start, her spot, return?, slide way,
+        /// <summary>_c_make's args: buyer, drink, seconds already done (a joiner), her start, her spot, return?, the drink's mark,
         /// the way she faced at the start.</summary>
         static object?[] MakeArgs(Making mk, double elapsed) => new object?[]
         {
-            (long)mk.Pid, (long)mk.Drink, elapsed, (double)mk.FromX, (double)mk.FromZ, (double)mk.SpotX, (double)mk.SpotZ, mk.Ret ? 1L : 0L, (double)mk.Dir,
-            (double)mk.FromFx, (double)mk.FromFz,
+            (long)mk.Pid, (long)mk.Drink, elapsed, (double)mk.FromX, (double)mk.FromZ, (double)mk.SpotX, (double)mk.SpotZ, mk.Ret ? 1L : 0L, (double)mk.Tz,
+            (double)mk.FromFx, (double)mk.FromFz, mk.Captured ? 1L : 0L,
         };
 
         /// <summary>Labs: forget every order (made or waiting) and put her back home, idle.</summary>
         public void LabClearOrders()
         {
             O.Queue.Clear();
-            _calm.Clear();
             _making = null;
             _freeAt = _homeAt = -100.0;
             _herX = CasinoRoom.LilithX;
@@ -393,12 +347,6 @@ namespace SmuckoDome.App.Lobby
                 if (_making.Pid == pid)
                     return (_making.Drink, 0);
                 ahead = 1;
-            }
-            foreach (var c in _calm)
-            {
-                if (c.Pid == pid)
-                    return (c.D, ahead);
-                ahead++;
             }
             foreach (var q in O.Queue)
             {
@@ -453,17 +401,17 @@ namespace SmuckoDome.App.Lobby
         /// <see cref="Release"/> spawns it at, for her hand to put it down there.</summary>
         static UnityEngine.Vector3 ReleaseBottom(Making mk) => (mk.Ret
             ? L.At(new Vec3(mk.SpotX, CasinoRoom.BarH, CasinoRoom.BarZ0 + 0.62f))
-            : L.At(new Vec3(LaneX, CasinoRoom.BarH, mk.SpotZ))).ToUnity();
+            : L.At(new Vec3(LaneX, CasinoRoom.BarH, mk.Tz))).ToUnity();
 
         void OnMake(List<object?> a)
         {
-            if (a.Count < 11)
+            if (a.Count < 12)
                 return;
             var mk = new Making
             {
                 Pid = (int)I(a[0]), Drink = (int)I(a[1]), FromX = (float)GdVar.Float(a[3]), FromZ = (float)GdVar.Float(a[4]),
-                SpotX = (float)GdVar.Float(a[5]), SpotZ = (float)GdVar.Float(a[6]), Ret = I(a[7]) != 0, Dir = (float)GdVar.Float(a[8]),
-                FromFx = (float)GdVar.Float(a[9]), FromFz = (float)GdVar.Float(a[10]),
+                SpotX = (float)GdVar.Float(a[5]), SpotZ = (float)GdVar.Float(a[6]), Ret = I(a[7]) != 0, Tz = (float)GdVar.Float(a[8]),
+                FromFx = (float)GdVar.Float(a[9]), FromFz = (float)GdVar.Float(a[10]), Captured = I(a[11]) != 0,
             };
             if (mk.Drink < 0 || mk.Drink >= B.Drinks.Length)
                 return;
@@ -478,12 +426,65 @@ namespace SmuckoDome.App.Lobby
             her.ServeRoutine(new Lilith.ServeSpec
             {
                 Station = B.ServeStation(mk.Drink), GoWalk = ToSpec(mk.Go!), CarryWalk = ToSpec(mk.Carry!), HomeWalk = ToSpec(mk.Home!),
-                Go = (float)mk.Legs.Go, Work = (float)mk.Legs.Work, Carry = (float)mk.Legs.Carry, Slide = (float)mk.Legs.Slide,
+                Go = (float)mk.Legs.Go, Work = (float)mk.Legs.Work, Carry = (float)mk.Legs.Carry, Slide = (float)mk.Legs.Finish,
                 Release = (float)mk.Legs.Release, Elapsed = (float)elapsed, HomeWait = (float)HomeWait,
-                Hold = HoldModel(mk.Drink), Fill = B.Drinks[mk.Drink].Id, Pour = PourModel(mk.Drink), ReleaseAt = ReleaseBottom(mk), ReleaseVel = new Vec3(0, 0, mk.Dir * (float)SlideSpeed).ToUnity(),
+                Hold = HoldModel(mk.Drink), Fill = B.Drinks[mk.Drink].Id, Pour = PourModel(mk.Drink), ReleaseAt = ReleaseBottom(mk), Take = mk.Captured ? TakeFor(mk.Drink) : "",
                 Shake = B.Shaken(mk.Drink),
             });
         }
 
+        /// <summary>
+        /// The drink changes hands without anybody seeing it (2026-12-21, the owner: "the drink still spawned off her hand"): the server
+        /// puts the real one on its mark while hers still stands there in her fingers, the same glass, turned the same way. Until her
+        /// hand has let go only hers is drawn; then, in one frame, only the real one. A late one (lag) is waited for, hers standing
+        /// there meanwhile; one a player has already taken is shown at once.
+        /// </summary>
+        void HandOver()
+        {
+            var her = Lilith.Current;
+            if (her == null || !(her.Handing is Lilith.Handed h))
+                return;
+            PropBody? real = null;
+            var at = h.At;
+            foreach (var kv in Casino.Game.Entities)
+                if (kv.Value is PropBody pb && pb.Valid && pb.Eid > _handedEid && (UnityEngine.Vector3.ProjectOnPlane(pb.transform.position - at, UnityEngine.Vector3.up).magnitude < 0.03f || pb == _handing)
+                    && Math.Abs(pb.transform.position.y - at.y) < 0.6f && (real == null || pb == _handing))
+                    real = pb;
+            if (real == null)
+            {
+                if (h.Open && h.Since > 6f)
+                    her.HandedOver();   // (the buyer left: there is no real one)
+                return;
+            }
+            _handing = real;
+            bool gone = Held(real) || UnityEngine.Vector3.ProjectOnPlane(real.transform.position - at, UnityEngine.Vector3.up).magnitude > 0.05f;
+            bool show = h.Open || gone;
+            foreach (var r in real.GetComponentsInChildren<UnityEngine.Renderer>(true))
+                r.forceRenderingOff = !show;
+            if (!show)
+                return;
+            var hers = her.HandedModel;
+            HandOffMiss = UnityEngine.Vector3.ProjectOnPlane(real.transform.position - at, UnityEngine.Vector3.up).magnitude;
+            UnityEngine.Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture, "lilith: handed over eid {0}, {1:0.0} mm off its mark, {2:0.00} s after she let go, hers jumped {5:0.0} mm{3}{4}", real.Eid, HandOffMiss * 1000f,
+                h.Open ? h.Since : -1f, gone ? " (taken)" : "", hers is UnityEngine.Bounds hb && Seen(real) is UnityEngine.Bounds rb ? string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                ", drawn {0:0.0} mm apart, {1:0.0} mm in size", (hb.center - rb.center).magnitude * 1000f, (hb.size - rb.size).magnitude * 1000f) : "", her.LetGoMiss * 1000f) + ", take " + (her.LastDrift * 1000f).ToString("0") + " ms off");
+            _handedEid = real.Eid;
+            _handing = null;
+            her.HandedOver();
+        }
+        static UnityEngine.Bounds? Seen(PropBody p)
+        {
+            UnityEngine.Bounds? b = null;
+            foreach (var r in p.GetComponentsInChildren<UnityEngine.MeshRenderer>())
+                if (r.enabled)
+                {
+                    if (b is UnityEngine.Bounds x) { x.Encapsulate(r.bounds); b = x; } else b = r.bounds;
+                }
+            return b;
+        }
+        PropBody? _handing;
+        int _handedEid = -1;
+        /// <summary>Labs: how far the real drink was from its mark when it took over (m, its middle: its half height).</summary>
+        public float HandOffMiss { get; private set; } = -1f;
     }
 }
