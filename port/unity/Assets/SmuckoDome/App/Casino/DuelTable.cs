@@ -354,15 +354,13 @@ namespace SmuckoDome.App.Lobby
                     LetGo((int)_held[i]);
         }
 
-        /// <summary>Server: LILITH may have a word, and looks over.</summary>
-        protected void Her(int pid, LoungeMoment? m, Vec3 at, bool hitWall = false)
+        /// <summary>Server: LILITH may have a word (and looks over at them: BarTalk).</summary>
+        protected void Her(int pid, LoungeMoment? m, bool hitWall = false)
         {
             try
             {
-                if (Casino.Bar?.Talk.SpokenTo ?? false)
-                    return;   // (she's listening to somebody)
-                if (Casino.Voice.Offer(pid, m, Id == DartsTable.Tid, hitWall))
-                    Bcast("_c_her", (double)at.X, (double)at.Y, (double)at.Z);   // (the wire knows no Vector3)
+                if (!(Casino.Bar?.Talk.SpokenTo ?? false))   // (she's listening to somebody)
+                    Casino.Voice.Offer(pid, m, Id == DartsTable.Tid, hitWall);
             }
             catch (Exception e)
             {
@@ -371,7 +369,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>(tests) that moment, the way the game has it.</summary>
-        public void LabHer(int pid, LoungeMoment m, Vec3 at) => Her(pid, m, at);
+        public void LabHer(int pid, LoungeMoment m) => Her(pid, m);
 
         /// <summary>To everybody but one player, for things that don't matter if they're lost (aim).</summary>
         protected void Stream(int but, string op, params object?[] args)
@@ -443,12 +441,6 @@ namespace SmuckoDome.App.Lobby
                         AudioSystem.At("clunk", Slate(V.Short).At, 0.35, 1.4);
                 }
                 Changed(was);
-                return;
-            }
-            if (op == "_c_her" && a.Count >= 3)
-            {
-                if (!Dedicated)
-                    LoungeVoice.LookAt(new Vec3((float)Convert.ToDouble(a[0]), (float)Convert.ToDouble(a[1]), (float)Convert.ToDouble(a[2])), 4f);
                 return;
             }
             GameMsg(op, a);

@@ -487,11 +487,39 @@ namespace SmuckoDome.App.Lobby
                 return;
             _on = _next.Dequeue();
             _onLeft = Math.Max(0.1, _on.Dur) + 0.08;   // (the sound starts a moment after the picture)
-            Play(_on);
+            if (_on.Remark)
+            {
+                _lead = LookFirst;   // (she looks over, and then she says it)
+                _lookAgain = 0.0;
+                LookOver(0.0);
+            }
+            else
+                Play(_on);
+        }
+
+        /// <summary>Seconds she looks at whoever a remark is for before she says it.</summary>
+        public const double LookFirst = 0.5;
+        double _lead, _lookAgain;
+
+        /// <summary>Client: her head to the one she's remarking on, wherever they walk, till a second after the line. Asked again and again:
+        /// she doesn't take it while her hands are busy (Lilith.Glance).</summary>
+        void LookOver(double dt)
+        {
+            _lookAgain -= dt;
+            if (_lookAgain > 0.0 || !(C.PlayerOf(_on!.To) is IPlayer p))
+                return;
+            _lookAgain = 0.2;
+            LoungeVoice.LookAt(p.Position + new Vec3(0, 0.66f, 0), (float)(_lead + _onLeft + 1.0));
         }
 
         void GiveWay()
         {
+            if (_on != null && _lead > 0.0)
+            {
+                _lead = 0.0;   // (not a word of it out yet)
+                _on = null;
+                return;
+            }
             if (_on == null || _onLeft <= FinishS || _fade > 0.0)
                 return;
             _fade = FadeS;
@@ -504,7 +532,10 @@ namespace SmuckoDome.App.Lobby
             if (_pending != null && _pending.Seq == seq)
                 _pending = null;
             else if (_on != null && _on.Seq == seq)
+            {
                 GiveWay();
+                Go();
+            }
             else
                 for (int n = _next.Count; n > 0; n--)
                     if (_next.Dequeue() is var l && l.Seq != seq)
@@ -515,6 +546,15 @@ namespace SmuckoDome.App.Lobby
         {
             if (_on == null)
                 return;
+            if (_on.Remark && _fade <= 0.0)
+                LookOver(dt);
+            if (_lead > 0.0)
+            {
+                _lead -= dt;
+                if (_lead <= 0.0)
+                    Play(_on);
+                return;
+            }
             _onLeft -= dt;
             var her = Lilith.Current;
             if (_fade > 0.0)

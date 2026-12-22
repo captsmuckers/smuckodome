@@ -35,8 +35,9 @@ namespace SmuckoDome.Tests.PlayMode
         {
             var v = h.C.Voice;
             int was = v.Remarks, here = h.C.Bar.Talk.SaidHere;
-            for (int i = 0; i < 60 && v.Remarks == was; i++)
+            for (int i = 0; i < 60 * 20 && v.Remarks == was; i++)   // (she may be on her way to a glass)
             {
+                yield return null;
                 v.Tick(60);
                 v.Offer(1, m, false);
             }
@@ -98,6 +99,7 @@ namespace SmuckoDome.Tests.PlayMode
 
                 // somebody's voice stops her too, and while they talk she starts no other
                 yield return Remark(h, LoungeMoment.Scratch);
+                h.Check("looks at him", LoungeVoice.Looked is Vec3 at && Vec3.Distance(at, h.Me.Position + new Vec3(0, 0.66f, 0)) < 0.2f, LoungeVoice.Looked?.ToString());
                 int hushed = talk.Hushed;
                 var loud = new SmuckoDome.Core.Net.VoiceCodec().Encode(SmuckoDome.Core.Net.VoiceCodec.Tone(0, SmuckoDome.Core.Net.VoiceCodec.Frame, 0.3));
                 talk.OnVoice(1, loud);
@@ -110,7 +112,7 @@ namespace SmuckoDome.Tests.PlayMode
                 {
                     talk.OnVoice(1, loud);
                     h.C.Voice.Tick(60);
-                    h.C.Pool.LabHer(1, LoungeMoment.Scratch, h.Me.Position);
+                    h.C.Pool.LabHer(1, LoungeMoment.Scratch);
                 }
                 h.Check("not over somebody", h.C.Voice.Remarks == n, h.C.Voice.Remarks - n);
 
