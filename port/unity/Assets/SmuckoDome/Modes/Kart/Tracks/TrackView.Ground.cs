@@ -75,7 +75,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         /// <summary>A soft dirt verge (surface with an alpha edge: u along, v across) from just under the road's edge out to
         /// width metres past it, both sides; skipped over water. Visual only.</summary>
-        protected void Verges(string surface = "kart_verge", double width = 1.8, float tile = 6f, Color? tint = null)
+        protected void Verges(string surface = "kart_verge", double width = 1.8, float tile = 6f, Color? tint = null, Func<Vec2, bool>? ok = null)
         {
             var mat = Dress.Surface(surface);
             if (mat == null)
@@ -102,7 +102,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         var i1 = Vec2.Lerp(inner[i], inner[j], t1);
                         var o1 = Vec2.Lerp(outer[i], outer[j], t1);
                         var mid = (i0 + o0 + i1 + o1) * 0.25f;
-                        if (T.IsWater(mid) || T.IsWater(i0) || T.IsWater(i1) || T.ShortcutDist(mid).D < 2.0)
+                        if (T.IsWater(mid) || T.IsWater(i0) || T.IsWater(i1) || T.ShortcutDist(mid).D < 2.0 || (ok != null && !ok(mid)))
                             continue;
                         double u0 = (along + len * t0) / tile, u1 = (along + len * t1) / tile;
                         int k = v.Count;

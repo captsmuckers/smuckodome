@@ -25,10 +25,12 @@ namespace SmuckoDome.Core.Kart
                 if (h.Shortcut >= 0)
                     continue;
                 // where it will be when the kart gets there (a rolling one: reckoned from where it is now)
-                double d = (h.Pos(RaceT) - pos).Dot(fw);
+                // (a door: as if right across, whatever moment of its swing the kart meets)
+                var door = h.A + h.Turned(1.0) * (float)h.HalfL;
+                double d = ((h.Swing != 0.0 ? door : h.Pos(RaceT)) - pos).Dot(fw);
                 double t = RaceT + Math.Max(d, 0.0) / sp;
                 double reach = (Math.Max(h.R, h.HalfL) + 1.0) / sp;
-                var c = h.Pos(t);
+                var c = h.Swing != 0.0 ? door : h.Pos(t);
                 d = (c - pos).Dot(fw);
                 if (d < -Math.Max(h.R, h.HalfL) || d >= nearD || pos.DistanceTo(c) > BotHazLook + 6.0 || !h.ActiveDuring(t - reach - 0.2, t + reach + 0.3))
                     continue;
@@ -45,8 +47,8 @@ namespace SmuckoDome.Core.Kart
             var right = new Vector2(-dir.Y, dir.X);
             double hl = (at - a).Dot(right);
             double al = (aim - a).Dot(right);
-            // (a box may lie askew to the road: how far it reaches across it)
-            double half = near.R > 0.0 ? near.R
+            // (a door: its whole leaf, right across; a box may lie askew to the road: how far it reaches across it)
+            double half = near.R > 0.0 ? near.R : near.Swing != 0.0 ? near.HalfL
                 : Math.Abs(near.Dir.Dot(right)) * near.HalfL + Math.Abs(new Vector2(-near.Dir.Y, near.Dir.X).Dot(right)) * near.HalfW;
             double need = half + HazGrow + BotHazRoom;
             if (Math.Abs(al - hl) >= need && Math.Abs((pos - a).Dot(right) - hl) >= need)
@@ -54,7 +56,7 @@ namespace SmuckoDome.Core.Kart
             // the side it leaves open; a rolling one: behind it, where it has been
             double side = hl > 0.0 ? -1.0 : 1.0;
             var roll = near.B - near.A;
-            if (roll.LengthGd() > 1.0)
+            if (roll.LengthGd() > 1.0 && !near.Sway)   // (a swinging one: whichever side is wider when it gets there)
                 side = roll.Dot(right) > 0.0 ? -1.0 : 1.0;
             double lim = T.W * 0.5 - 1.0;
             double want = GdMath.Clamp(hl + side * need, -lim, lim);

@@ -21,7 +21,7 @@ namespace SmuckoDome.Core.Tests.Kart
 
         sealed class Host : IKartRaceHost
         {
-            public string Lab => "kart_track_volcano";
+            public string Lab => "kart_track_hazards";
             public void Announce(string text, bool big) { }
             public void Snd(string ev, Vector3 pos, double size, double pitch) { }
             public void SndTo(int pid, string ev, double vol) { }
@@ -38,10 +38,13 @@ namespace SmuckoDome.Core.Tests.Kart
         const double Dt = 1.0 / 60.0;
         static Vector2 V(double x, double y) => new Vector2((float)x, (float)y);
         static KartTrack Volcano() => KartTracks.Make("volcano")!;
+        /// <summary>A jump over lava / water on the road itself (Mount Kaboom's channel).</summary>
+        static bool Jump(KartTrack t, Vector2 p) => t is VolcanoTrack && Math.Abs(p.X - VolcanoTrack.RampX) < 10.0
+            && p.Y > VolcanoTrack.RampZ1 && p.Y < VolcanoTrack.RampZ1 + 1.0 + VolcanoTrack.Channel;
 
         static (KartRace Race, KartRacer R) Fresh(KartTrack t)
         {
-            var race = new KartRace(new Host(), t, "volcano");
+            var race = new KartRace(new Host(), t, t.Id);
             return (race, race.Add(new KartRacer { Pid = 2, Cpu = true, Kart = new Body() }));
         }
 
@@ -62,18 +65,18 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.AreEqual(1, h.Cycle(9.1));
         }
 
-        [Test]
-        public void ActiveDuringAgreesWithTheClock()
+        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
+        public void ActiveDuringAgreesWithTheClock(string id)
         {
-            foreach (var h in Volcano().Hazards)
+            foreach (var h in KartTracks.Make(id)!.Hazards)
                 for (double t0 = 0.0; t0 < 70.0; t0 += 0.37)
                     foreach (double len in new[] { 0.1, 0.8, 3.1 })
                     {
                         bool any = false;
                         for (double t = t0; t <= t0 + len; t += 0.01)
                             any |= h.At(t).S == KartHazardState.Active;
-                        if (any)
-                            Assert.IsTrue(h.ActiveDuring(t0, t0 + len), h.Id + " " + t0 + " + " + len);
+                        if (any)   // (a hair wider: a stretch ending exactly on a sample is a rounding tie)
+                            Assert.IsTrue(h.ActiveDuring(t0 - 1e-6, t0 + len + 1e-6), h.Id + " " + t0 + " + " + len);
                         else   // (the samples can miss under a hundredth at an end)
                             Assert.IsFalse(h.ActiveDuring(t0 + 0.011, t0 + len - 0.011), h.Id + " " + t0 + " + " + len);
                     }
@@ -96,6 +99,164 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.AreEqual(1f, hop.Pos(1.0).X);
             Assert.AreEqual(2f, hop.Pos(6.0).X);
             Assert.AreEqual(1f, hop.Pos(11.0).X);
+        }
+
+        [Test]
+        public void ADoorSwingsAcrossAndBack()
+        {
+            // hinged 10 m east of the middle of a road going north; it stands open along the road
+            var d = new KartHazard { A = V(10, 0), B = V(10, 0), Dir = V(0, -1), HalfL = 4.75, HalfW = 0.3, Swing = -90.0, Period = 8.0, Warn = 1.0, On = 2.0 };
+            foreach (var (t, x, z) in new[] { (0.5, 10.0, -4.75), (1.0, 10.0, -4.75), (2.0, 5.25, 0.0), (5.0, 10.0, -4.75) })
+            {
+                Assert.AreEqual(x, d.Pos(t).X, 1e-4, "at " + t);
+                Assert.AreEqual(z, d.Pos(t).Y, 1e-4, "at " + t);
+            }
+            Assert.AreEqual(d.Pos(1.5).X, d.Pos(2.5).X, 1e-4, "back the way it came");
+            Assert.IsTrue(d.Hits(V(1, 0), 2.0), "its end, right across");
+            Assert.IsFalse(d.Hits(V(-0.5, 0), 2.0), "the other half is open");
+            for (double t = 0.0; t < 8.0; t += 0.05)
+                for (double z = -12.0; z <= 3.0; z += 0.25)
+                    Assert.IsFalse(d.Hits(V(-0.5, z), t), "never past the middle: z " + z + " t " + t);
+        }
+
+        [Test]
+        public void ACenserSwingsAcrossAndBack()
+        {
+            var h = new KartHazard { A = V(-5, 0), B = V(5, 0), R = 1.0, Sway = true, Period = 6.0, Warn = 1.0, On = 4.0 };
+            foreach (var (t, x) in new[] { (0.5, -5.0), (1.0, -5.0), (2.0, 0.0), (3.0, 5.0), (4.0, 0.0), (5.5, -5.0) })
+                Assert.AreEqual(x, h.Pos(t).X, 1e-4, "at " + t);
+        }
+
+        /// <summary>A course with a building: the rooms are big, every doorway is in a wall, and no wall is within 3 m of the road's
+        /// edge or 1 m of a shortcut's.</summary>
+        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
+        public void WallsStandOffTheRoad(string id)
+        {
+            var t = KartTracks.Make(id)!;
+            var walls = t.Walls();
+            double road = 99.0, cut = 99.0;
+            string where = "";
+            void Along(Vector2 a, Vector2 b, double w, ref double least)
+            {
+                for (double u = 0.0; u <= 1.0; u += 0.02)
+                    foreach (var (wa, wb, k) in walls)
+                    {
+                        var p = Vector2.Lerp(a, b, (float)u);
+                        double d = KartTrack.Seg(p, wa, wb).D - w * 0.5;
+                        if (d < least)
+                        {
+                            least = d;
+                            where = p + " and the " + t.Rooms[k].Id + "'s wall";
+                        }
+                    }
+            }
+            for (int i = 0; i < t.Wp.Count; i++)
+                Along(t.Wp[i], t.Wp[(i + 1) % t.Wp.Count], t.W, ref road);
+            Assert.GreaterOrEqual(road, 3.0, where);
+            foreach (var sc in t.Shortcuts)
+            {
+                var pts = new List<Vector2>(sc.Pts);
+                pts.Insert(0, t.Wp[sc.From]);
+                pts.Add(t.Wp[sc.To]);
+                for (int i = 0; i < pts.Count - 1; i++)
+                    Along(pts[i], pts[i + 1], sc.W, ref cut);
+            }
+            Assert.GreaterOrEqual(cut, 1.0, where);
+            foreach (var room in t.Rooms)
+            {
+                Assert.GreaterOrEqual(Math.Min(room.Floor.Size.X, room.Floor.Size.Y), 55f, room.Id + ": rooms on a giant's scale");
+                Assert.GreaterOrEqual(room.High, 20.0, room.Id + "'s ceiling");
+            }
+            foreach (var g in t.Openings)
+            {
+                var mid = (g.A + g.B) * 0.5f;
+                Assert.IsTrue(t.Rooms.Exists(r => mid.X >= r.Floor.Position.X - 0.01f && mid.X <= r.Floor.Position.X + r.Floor.Size.X + 0.01f
+                    && mid.Y >= r.Floor.Position.Y - 0.01f && mid.Y <= r.Floor.Position.Y + r.Floor.Size.Y + 0.01f), g.Id + " is in a wall");
+                foreach (var (a, b, k) in walls)
+                    Assert.Greater(KartTrack.Seg(mid, a, b).D, 1.0, g.Id + " is open on both sides");
+            }
+            TestContext.WriteLine("nearest wall: " + road.ToString("0.0") + " m off the road's edge, " + cut.ToString("0.0") + " m off a shortcut's");
+        }
+
+        /// <summary>Ghoul Manor's main road: in at the front, through the three big rooms in order, out of the back, and never through the
+        /// library (the shortcut does that). Every hazard reaches what it's there for.</summary>
+        [Test]
+        public void TheManorIsDrivenThrough()
+        {
+            var t = KartTracks.Make("haunted")!;
+            string RoomAt(Vector2 p)
+            {
+                var r = t.Rooms.Find(q => q.Floor.HasPoint(p));
+                return r == null ? "outside" : r.Id;
+            }
+            List<string> Seen(List<Vector2> pts)
+            {
+                var o = new List<string>();
+                for (int i = 0; i < pts.Count - 1; i++)
+                    for (double u = 0.0; u < 1.0; u += 0.01)
+                    {
+                        string r = RoomAt(Vector2.Lerp(pts[i], pts[i + 1], (float)u));
+                        if (o.Count == 0 || o[^1] != r)
+                            o.Add(r);
+                    }
+                return o;
+            }
+            var main = new List<Vector2>(t.Wp) { t.Wp[0] };
+            CollectionAssert.AreEqual(new[] { "outside", "hall", "ballroom", "conservatory", "outside" }, Seen(main));
+            var sc = t.Shortcuts[0];
+            var cut = new List<Vector2>(sc.Pts);
+            cut.Insert(0, t.Wp[sc.From]);
+            cut.Add(t.Wp[sc.To]);
+            CollectionAssert.AreEqual(new[] { "hall", "library", "conservatory" }, Seen(cut));
+            foreach (var h in t.Hazards)
+            {
+                var line = h.Shortcut >= 0 ? cut : main;
+                bool hit = false;
+                for (int i = 0; i < line.Count - 1 && !hit; i++)
+                    for (double u = 0.0; u < 1.0 && !hit; u += 0.05)
+                    {
+                        var p = Vector2.Lerp(line[i], line[i + 1], (float)u);
+                        for (double time = h.Phase; time < h.Phase + h.Period * (h.Spots?.Length ?? 1) && !hit; time += 0.1)
+                            hit = h.At(time).S == KartHazardState.Active && h.Reaches(p, time, h.Shortcut >= 0 ? 0.0 : t.W * 0.5 - 1.0);
+                    }
+                Assert.IsTrue(hit, h.Id + " at " + h.A + " never reaches the road");
+            }
+        }
+
+        /// <summary>The course's own shape: its length, its bends, and the room between stretches that aren't neighbours (over 40 m
+        /// apart along the lap).</summary>
+        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
+        public void TheShapeOfTheLap(string id)
+        {
+            var t = KartTracks.Make(id)!;
+            int n = t.Wp.Count;
+            double turn = 0.0, apart = 1e9;
+            string where = "";
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 a = t.Wp[(i - 1 + n) % n], b = t.Wp[i], c = t.Wp[(i + 1) % n];
+                Vector2 d = Vector2.Normalize(b - a), e = Vector2.Normalize(c - b);
+                turn = Math.Max(turn, Math.Acos(Math.Max(-1.0, Math.Min(1.0, Vector2.Dot(d, e)))) * 180.0 / Math.PI);
+            }
+            var at = new List<(Vector2 P, double S)>();
+            for (int i = 0; i < n; i++)
+                for (double u = 0.0; u < t.Cum[i + 1] - t.Cum[i]; u += 2.0)
+                    at.Add((Vector2.Lerp(t.Wp[i], t.Wp[(i + 1) % n], (float)(u / (t.Cum[i + 1] - t.Cum[i]))), t.Cum[i] + u));
+            foreach (var (p, s) in at)
+                foreach (var (q, z) in at)
+                {
+                    double along = Math.Abs(s - z);
+                    if (Math.Min(along, t.LapLen - along) > 40.0 && Vector2.Distance(p, q) < apart)
+                    {
+                        apart = Vector2.Distance(p, q);
+                        where = p + " and " + q;
+                    }
+                }
+            TestContext.WriteLine("lap " + t.LapLen.ToString("0") + " m, sharpest bend " + turn.ToString("0") + " degrees, nearest stretches "
+                + apart.ToString("0.0") + " m (" + where + ")");
+            Assert.That(t.LapLen, Is.InRange(550.0, 750.0));
+            Assert.LessOrEqual(turn, 66.0);
+            Assert.GreaterOrEqual(apart, 25.0, where);
         }
 
         [Test]
@@ -137,10 +298,10 @@ namespace SmuckoDome.Core.Tests.Kart
 
         /// <summary>At every moment of five minutes there's a way past everywhere on the main road: a gap of at least 2.4 m (a
         /// kart is about 1.4 wide), counting what's active together.</summary>
-        [Test]
-        public void KaboomNeverShutsTheRoad()
+        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
+        public void NeverShutsTheRoad(string id)
         {
-            var t = Volcano();
+            var t = KartTracks.Make(id)!;
             double tightest = 99.0;
             string where = "";
             for (int i = 0; i < t.Wp.Count; i++)
@@ -180,10 +341,10 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.GreaterOrEqual(tightest, 2.4, where);
         }
 
-        [Test]
-        public void KaboomsLavaIsOffTheRoadAndTheCauseway()
+        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
+        public void WaterIsOffTheRoadAndTheShortcuts(string id)
         {
-            var t = Volcano();
+            var t = KartTracks.Make(id)!;
             var rt = new List<(Vector2 A, Vector2 B, double W, bool Main)>();
             for (int i = 0; i < t.Wp.Count; i++)
                 rt.Add((t.Wp[i], t.Wp[(i + 1) % t.Wp.Count], t.W, true));
@@ -198,21 +359,21 @@ namespace SmuckoDome.Core.Tests.Kart
                     foreach (double lat in new[] { -w * 0.5 + 0.1, 0.0, w * 0.5 - 0.1 })
                     {
                         var p = a + d * (float)u + right * (float)lat;
-                        bool channel = Math.Abs(p.X - VolcanoTrack.RampX) < 10.0 && p.Y > VolcanoTrack.RampZ1 && p.Y < VolcanoTrack.RampZ1 + 1.0 + VolcanoTrack.Channel;
-                        if (!channel)
-                            Assert.IsFalse(t.IsWater(p), "lava on the road at " + p);
+                        if (!Jump(t, p))
+                            Assert.IsFalse(t.IsWater(p), "water on the road at " + p);
                     }
             }
-            Assert.IsTrue(t.IsWater(V(-90, -34)) && t.IsWater(V(-70, -34)), "lava both sides of the causeway");
+            if (t is VolcanoTrack)
+                Assert.IsTrue(t.IsWater(V(-90, -34)) && t.IsWater(V(-70, -34)), "lava both sides of the causeway");
             foreach (int c in t.Cps)
                 Assert.IsFalse(t.IsWater(t.Wp[c]));
             Assert.AreEqual("", t.CheckPadArrows());
         }
 
-        [Test]
-        public void KaboomsBoxRowsFit()
+        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
+        public void BoxRowsFit(string id)
         {
-            var t = Volcano();
+            var t = KartTracks.Make(id)!;
             foreach (var row in t.BoxRows)
                 Assert.AreEqual("", t.RowOk(new BoxRow(row.A, row.B, row.T, "full")), "the classic row " + row.A);
             int falls = 0;
@@ -226,10 +387,11 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.LessOrEqual(falls, 2, "seeds with no layout of their own: " + why);
         }
 
-        [Test]
-        public void TheCausewayIsQuickerWhenDryAndShutInAnEruption()
+        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
+        public void TheShortcutIsQuickerAndShutInTheBigEvent(string id)
         {
-            var t = Volcano();
+            var t = KartTracks.Make(id)!;
+            var ev = t.Erupt!;
             var sc = t.Shortcuts[0];
             double ring = t.Cum[sc.To] - t.Cum[sc.From];
             double cut = Vector2.Distance(t.Wp[sc.From], sc.Pts[0]) + Vector2.Distance(sc.Pts[^1], t.Wp[sc.To]);
@@ -237,23 +399,23 @@ namespace SmuckoDome.Core.Tests.Kart
                 cut += Vector2.Distance(sc.Pts[i], sc.Pts[i + 1]);
             Assert.Less(cut / sc.Speed, ring - 20.0);
             var (race, _) = Fresh(t);
-            double on = VolcanoTrack.EruptPhase + VolcanoTrack.EruptWarn;
+            double on = ev.Phase + ev.Warn;
             Assert.IsFalse(race.ShortcutShut(0, 0.0, on - 0.1));
             Assert.IsTrue(race.ShortcutShut(0, on - 1.0, on + 1.0));
-            Assert.IsFalse(race.ShortcutShut(0, on + VolcanoTrack.EruptOn + 0.1, on + VolcanoTrack.EruptPeriod - 0.1));
+            Assert.IsFalse(race.ShortcutShut(0, on + ev.On + 0.1, on + ev.Period - 0.1));
         }
 
-        /// <summary>The CPU driver itself round Mount Kaboom, on a simple kart (turns and accelerates like one, no physics): five
+        /// <summary>The CPU driver itself round the course, on a simple kart (turns and accelerates like one, no physics): five
         /// laps from each of several starting moments. Every lap counts, nobody is rescued, few hits.</summary>
-        [Test]
-        public void CpusGetRoundKaboom()
+        [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.ReworkedIds))]
+        public void CpusGetRound(string id)
         {
             int hits = 0, laps = 0;
             var by = new SortedDictionary<string, long>();
             var worst = new List<string>();
             for (int run = 0; run < 12; run++)
             {
-                var (race, r) = Fresh(Volcano());
+                var (race, r) = Fresh(KartTracks.Make(id)!);
                 var g = new GodotGlobalRandom((uint)(run + 1));
                 var body = (Body)r.Kart!;
                 var p = V(0, 8);
@@ -268,11 +430,11 @@ namespace SmuckoDome.Core.Tests.Kart
                     race.RaceT += Dt;
                     race.Clock += Dt;
                     var fw = V(Math.Sin(yaw), -Math.Cos(yaw));
-                    body.Position = new Vector3(p.X, 0.4f, p.Y);
+                    body.Position = race.T.G3(p, 0.4);
                     body.BasisZ = new Vector3(-fw.X, 0f, -fw.Y);
                     body.Velocity = new Vector3(fw.X, 0f, fw.Y) * (float)spd;
                     race.Progress(r, p);
-                    if (race.OffTrack(r, p, Dt))
+                    if (race.OffTrack(r, p, Dt, race.T.OnRoof(p, body.Position.Y)))
                         worst.Add("run " + run + " rescued at " + p);
                     if (race.HazardTick(r, p, Dt))
                     {
@@ -280,8 +442,8 @@ namespace SmuckoDome.Core.Tests.Kart
                         spd *= 0.5;
                     }
                     r.SpinT = Math.Max(0.0, r.SpinT - Dt);
-                    if (race.T.IsWater(p) && !(p.X < -120f))
-                        worst.Add("run " + run + " in the lava at " + p + " t " + race.RaceT.ToString("0.0"));
+                    if (race.T.IsWater(p) && !Jump(race.T, p))
+                        worst.Add("run " + run + " in the water at " + p + " t " + race.RaceT.ToString("0.0"));
                     r.C.Gnd = true;
                     race.BotDrive(r, Dt, g);
                     spd = Math.Max(0.0, Math.Min(KartRace.BaseSpeed, spd + (r.Inp.Thr > 0.0 ? 9.0 * r.Inp.Thr : -14.0) * Dt));
