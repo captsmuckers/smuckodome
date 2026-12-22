@@ -43,10 +43,10 @@ namespace SmuckoDome.Core.Kart
         public static List<KartHook> MakeHooks(KartTrack t, long boxSeed)
         {
             var o = new List<KartHook>();
-            for (int k = 0; k < t.BoxRows.Count; k++)
+            for (int k = 0; k < t.HookRows.Count; k++)
             {
                 var order = new Seeded(boxSeed, new object[] { "kart_hooks", t.Id, k }).Shuffled(new[] { KartClass.Guns, KartClass.Boom, KartClass.Dirty, KartClass.Go });
-                var at = t.RowSpots(t.BoxRows[k]);
+                var at = t.RowSpots(t.HookRows[k]);
                 for (int i = 0; i < at.Count; i++)
                     o.Add(new KartHook { Pos = at[i], Row = k, Lane = i, Class = order[i % 4] });
             }
@@ -59,7 +59,7 @@ namespace SmuckoDome.Core.Kart
             Hooks.Clear();
             Hooks.AddRange(MakeHooks(T, BoxSeed));
             foreach (var h in Hooks)
-                if (opening && T.RowS(T.BoxRows[h.Row]) < OpenRow)
+                if (opening && T.RowS(T.HookRows[h.Row]) < OpenRow)
                 {
                     h.Shut = true;
                     h.T = OpenAt;

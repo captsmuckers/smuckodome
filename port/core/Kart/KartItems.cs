@@ -66,6 +66,8 @@ namespace SmuckoDome.Core.Kart
     {
         public const int SlotN = 2;
         public const double RollTime = 0.9, SpinCap = 1.2, Mercy = 2.0, PopGrace = 0.5;
+        /// <summary>A wreck comes out of it with a kick: more weapons about should not mean slow laps.</summary>
+        public const double KickT = 1.0, KickPow = 1.3;
 
         public static readonly GdDict<string, KartItemDef> Items = MakeItems();
         /// <summary>The rows in table order (their index is the item's number on the wire).</summary>
@@ -345,6 +347,8 @@ namespace SmuckoDome.Core.Kart
             r.ShredT = Math.Max(0.0, r.ShredT - dt);
             r.HeatT = Math.Max(0.0, r.HeatT - dt * MinigunFull);   // (it cools in a second)
             bool lost = r.SpinT > 0.0 || r.SlickT > 0.0;
+            if (!lost && r.OutRun > 0.0 && !r.Fin)
+                GiveBoost(r, KickT, KickPow);
             r.OutRun = lost ? r.OutRun + dt : 0.0;
             r.OutMax = Math.Max(r.OutMax, r.OutRun);
             if (lost)

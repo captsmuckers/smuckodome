@@ -26,8 +26,9 @@ namespace SmuckoDome.Core.Kart
             var d = Items[r.Slots[0].Id];
             if (r.BotT <= 0.0)   // it just got it: how long it'll wait for a shot (a sloppy one fires it off, a sharp one waits)
             {
-                r.BotT = BotReact + g.RandfRange(2.0, 5.0) * GdMath.Lerp(0.7, 2.2, BotSk(r));
-                r.BotSee = r.BotT - BotReact;
+                double u = g.RandfRange(0.0, 1.0);
+                r.BotT = BotReact + GdMath.Lerp(3.5, 7.5, u) * GdMath.Lerp(0.7, 1.9, BotSk(r));
+                r.BotSee = r.BotT - BotReact - u * 1.6;   // (and it shows it off a moment: a field with weapons in hand)
                 return (false, false);
             }
             if (r.BotT > r.BotSee)
@@ -137,7 +138,7 @@ namespace SmuckoDome.Core.Kart
         /// infield)</summary>
         bool SameStretch(int i, int row)
         {
-            var b = T.BoxRows[row];
+            var b = T.HookRows[row];
             Vector2 d = (T.Wp[(i + 1) % T.Wp.Count] - T.Wp[i]).Normalized(), e = (T.Wp[b.B] - T.Wp[b.A]).Normalized();
             return d.Dot(e) > 0.94;
         }

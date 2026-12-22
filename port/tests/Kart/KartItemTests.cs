@@ -164,7 +164,7 @@ namespace SmuckoDome.Core.Tests.Kart
                     var a = KartRace.MakeHooks(t, seed);
                     var b = KartRace.MakeHooks(t, seed);
                     CollectionAssert.AreEqual(a.Select(h => h.Class), b.Select(h => h.Class), id);
-                    CollectionAssert.AreEqual(t.BoxSpots(), a.Select(h => h.Pos).ToList(), id + ": where the boxes were");
+                    CollectionAssert.AreEqual(t.HookRows.SelectMany(t.RowSpots), a.Select(h => h.Pos), id + ": where the rows are");
                     foreach (var row in a.GroupBy(h => h.Row))
                         Assert.AreEqual(Math.Min(4, row.Count()), row.Select(h => h.Class).Distinct().Count(), id + ": a row shows different kinds");
                 }
@@ -186,7 +186,7 @@ namespace SmuckoDome.Core.Tests.Kart
                         _o = new KartRace(_h, t, id) { BoxSeed = seed };
                         _o.SetHooks();
                         foreach (var h in _o.Hooks)
-                            Assert.AreEqual(t.RowS(t.BoxRows[h.Row]) < 120.0, h.Shut && !h.Up, id);
+                            Assert.AreEqual(t.RowS(t.HookRows[h.Row]) < 120.0, h.Shut && !h.Up, id);
                         shut += _o.Hooks.Count(h => h.Shut);
                         for (int lane = 0; lane < t.BoxN; lane++)
                             _o.Add(new KartRacer { Pid = lane + 1, Cpu = true, Kart = new Body() });
@@ -196,7 +196,7 @@ namespace SmuckoDome.Core.Tests.Kart
                             for (int k = 0; k < _o.Racers.Count; k++)   // a kart down the middle of every lane of the row ahead
                             {
                                 var r = _o.Racers[k];
-                                var row = t.BoxRows.OrderBy(b => Math.Abs(t.RowS(b) - s)).First();
+                                var row = t.HookRows.OrderBy(b => Math.Abs(t.RowS(b) - s)).First();
                                 var spot = t.RowSpots(row)[k];
                                 double lat = Vector2.Dot(new Vector2(spot.X, spot.Z) - t.RowCenter(row), t.RowRight(row));
                                 B(r).Position = _o.RoadAt(s, lat) + new Vector3(0, 0.4f, 0);
@@ -655,7 +655,7 @@ namespace SmuckoDome.Core.Tests.Kart
             _o.SetHooks(false);
             foreach (var row in _o.Hooks.GroupBy(h => h.Row))
             {
-                var mid = _o.T.BoxRows[row.Key];
+                var mid = _o.T.HookRows[row.Key];
                 Vector2 a = _o.T.Wp[mid.A], b = _o.T.Wp[mid.B], d = Vector2.Normalize(b - a), c = _o.T.RowCenter(mid);
                 var right = new Vector2(-d.Y, d.X);
                 double Steer(double lat, bool full, bool shut = false)
