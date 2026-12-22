@@ -473,7 +473,7 @@ namespace SmuckoDome.Modes.Kart
 
         double _oT = -1.0, _oWait;
 
-        /// <summary>(port) kart_offtrack: the host races up the speedway's start straight on autopilot, then (40 m up, in the
+        /// <summary>(port) kart_offtrack: the host races up the speedway's start straight on autopilot, then (98 m up, past the pit wall, in the
         /// first checkpoint's stretch) turns hard right and drives straight across the infield. It must be rescued within
         /// a few seconds, back on the road at or behind where it left it; the CPUs racing round are never rescued.</summary>
         void LabOffTrack(double dt)
@@ -486,10 +486,10 @@ namespace SmuckoDome.Modes.Kart
             var pos = Xz(me.Kart.Position);
             if (_oT < 0.0)
             {
-                if (me.R.Laps == 0 && me.R.LastCp == 0 && me.R.S > 40.0)
+                if (me.R.Laps == 0 && me.R.LastCp == 0 && me.R.S > 98.0)
                 {
                     _oT = 0.0;
-                    me.R.LabMv = new Vec2(1, 0);   // due east, across the infield
+                    me.R.LabMv = new Vec2(0.93f, 0.37f);   // east by south, across the infield behind the pits
                     LabM["left_s"] = GdMath.Snapped(me.R.S, 0.1);
                     LabM["left_at"] = GdFormat.Str(new Vec2((float)Math.Round(pos.X), (float)Math.Round(pos.Y)));
                 }

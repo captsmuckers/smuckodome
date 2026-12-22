@@ -562,6 +562,8 @@ namespace SmuckoDome.Modes.Kart
             if (Race == null)
                 return new HudData { Title = Title, Timer = TimeLeft };
             Race.TimeLeft = TimeLeft;
+            if (Race.State == "intro" || Race.State == "grid")
+                return new HudData { Title = "", Timer = -1.0 };   // (nothing over the start lights; the title and the clock come with the green)
             var h = Race.Hud();
             return new HudData { Title = h.Title, Timer = h.Timer };   // (its GET READY: the start lights say it)
         }
