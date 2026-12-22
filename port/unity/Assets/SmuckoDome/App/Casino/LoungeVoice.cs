@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Reflection;
 using SmuckoDome.Core.Bartender;
 using SmuckoDome.Core.Casino;
 using SmuckoDome.Game.Entities;
@@ -106,20 +105,7 @@ namespace SmuckoDome.App.Lobby
 
         // ------------------------------------------------------------------ client
 
-        static MethodInfo? _glance;
-        static bool _looked;
-
-        /// <summary>Client, the one place that turns her head to the table: Lilith.Glance(Vector3, float), once she has it (the PC's file);
-        /// nothing until then.</summary>
-        public static void LookAt(Vec3 at, float secs)
-        {
-            if (!_looked)
-            {
-                _looked = true;
-                _glance = typeof(Lilith).GetMethod("Glance", BindingFlags.Public | BindingFlags.Instance, null, new[] { typeof(Vector3), typeof(float) }, null);
-            }
-            if (_glance != null && Lilith.Current != null)
-                _glance.Invoke(Lilith.Current, new object[] { at.ToUnity(), secs });
-        }
+        /// <summary>Client, the one place that turns her head to the table (she decides whether she has the time: Lilith.Glance).</summary>
+        public static void LookAt(Vec3 at, float secs) => Lilith.Current?.Glance(at.ToUnity(), secs);
     }
 }
