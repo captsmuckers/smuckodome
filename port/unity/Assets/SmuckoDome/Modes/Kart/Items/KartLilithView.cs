@@ -37,7 +37,42 @@ namespace SmuckoDome.Modes.Kart.Items
             }
         }
 
-        void MakeLilith(KartThing t, Look l)
+        Look? _warm;
+        int _warmed;
+
+        /// <summary>While everyone waits on the grid she's made and drawn once, a few millimetres big in front of the lens, and her lines are read (off this
+        /// thread): her model and its textures took a sixth of a second in the middle of the race, the first time somebody called her.</summary>
+        void WarmLilith()
+        {
+            if (_warmed > 4 || Camera.main is not { } cam)
+                return;
+            if (_warmed++ == 0)
+            {
+                KartLilithVoice.Warm();
+                if (_herLook != null)   // (joined with her already out)
+                    _warmed = 9;
+                else
+                {
+                    _warm = new Look { T = new GameObject("lilith, warming up").transform };
+                    _warm.T.SetParent(_v.Root, false);
+                    MakeLilith(new KartThing { Kind = "lilith", Age = 99.0, Vel = new System.Numerics.Vector3(0, 0, -1) }, _warm, true);
+                    _her = null;
+                    _herLook = null;
+                    _warm.T.localScale = Vector3.one * 0.002f;
+                }
+            }
+            if (_warm == null)
+                return;
+            if (_warmed > 4)
+            {
+                Object.Destroy(_warm.T.gameObject);
+                _warm = null;
+                return;
+            }
+            _warm.T.position = cam.transform.position + cam.transform.forward * 1.5f;
+        }
+
+        void MakeLilith(KartThing t, Look l, bool warming = false)
         {
             _herLook = l;
             var v = t.Vel.ToUnity();
@@ -82,6 +117,11 @@ namespace SmuckoDome.Modes.Kart.Items
             glow.range = 3.2f;
             glow.shadows = LightShadows.None;
             _her = new KartLilithDriver(body, new Vector3(0f, 0.76f, -0.74f));
+            if (warming)
+            {
+                lamp.enabled = glow.enabled = false;
+                return;
+            }
             for (int i = 0; i < 7; i++)
                 KartBat.Escort(_v.Root, l.T, i);
             l.Loop = AudioSystem.LoopPlayer(l.T.gameObject, "kart_lilith", -60.0);
