@@ -23,7 +23,7 @@ namespace SmuckoDome.App
     /// shot PATH.png T chase                   the game's own chase camera
     /// clip DIR T0 T1                          a chase-camera picture for every 1/30 s: DIR/00000.jpg ...
     /// shot PATH.png T kart K x,y,z,tx,ty,tz [fov]   from there seen from kart K (0 = mine; its own right, up, behind)
-    /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / cost
+    /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / cost / watch PLACE
     ///                                         a scene set by hand: S metres round the lap, LAT right of the middle; bots off =
     ///                                         the CPUs use nothing by themselves (KartItems)
     /// hud on|off                              the screen's text from here on (off at first)
@@ -98,10 +98,17 @@ namespace SmuckoDome.App
         }
 
         /// <summary>A "do" line: hands on the race.</summary>
-        static void Run(KartRaceMode m, string[] p)
+        void Run(KartRaceMode m, string[] p)
         {
             var R = m.Race!;
             double D(string x) => double.Parse(x, CultureInfo.InvariantCulture);
+            if (p[2] == "watch")   // (the chase camera behind whoever is in that place now)
+            {
+                foreach (var w in m.Racers)
+                    if (w.R.Rank + 1 == int.Parse(p[3]))
+                        _rig.WatchPeer = w.R.Pid;
+                return;
+            }
             if (p[2] == "cost")
             {
                 Debug.Log("KartFilm: cost: " + m.ItemsView?.Cost());
