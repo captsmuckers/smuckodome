@@ -63,6 +63,7 @@ namespace SmuckoDome.Tests.PlayMode
                 return;
             var bar = c.Bar;
             var m = lab.M;
+            bar.Talk.ClientTick(1.0 / 60.0);   // (the client's frame: one line after the other)
             if (lab.At(0.3))
             {
                 var fb = new FakeBrain { Wav = ToneWav() };
@@ -127,7 +128,7 @@ namespace SmuckoDome.Tests.PlayMode
                 m["_said_s"] = bar.Talk.Said;
                 gs.Chat.Say(1, "Can I get a beer?", false);
             }
-            else if (lab.T > 5.6 && m.ContainsKey("_said_s") && !lab.Done && (bar.Talk.Said > (int)m["_said_s"]! || lab.T > 9.0))
+            else if (lab.T > 5.6 && m.ContainsKey("_said_s") && !lab.Done && (bar.Talk.Said > (int)m["_said_s"]! && bar.Talk.InLine == 0 && bar.Talk.SaidHere == bar.Talk.Said || lab.T > 9.0))
             {
                 var r = bar.Talk.LastReply;
                 m["scripted_say"] = r != null && r.Say != "" && r.Fallback != "" && r.WavPath == "";

@@ -81,6 +81,7 @@ namespace SmuckoDome.App.Lobby
         public void LabSeed(int seed) => _rnd = new System.Random(seed);
 
         int Thrower => D.Stage == DuelStage.Practice ? D.Practiser : Gm.Turn;
+        protected override int TurnOf => Math.Clamp(Thrower, 0, 1);
 
         public override void ServerStart()
         {
@@ -163,6 +164,8 @@ namespace SmuckoDome.App.Lobby
                 return;
             }
             _up += dt;
+            if (Napping)
+                return;
             if (Gm.TickClock(dt))
             {
                 LateN++;

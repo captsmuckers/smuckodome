@@ -83,6 +83,10 @@ namespace SmuckoDome.App.Lobby
         protected abstract void Begin(bool alone);
         protected virtual void Ended() { }
         protected abstract void PlayTick(double dt);
+        /// <summary>Whose turn it is (a place).</summary>
+        protected abstract int TurnOf { get; }
+        /// <summary>Server: whoever is to play has passed out (the bar's nap): their clock waits, and their hands are off the game (<see cref="Hands"/>).</summary>
+        protected bool Napping => D.Here(TurnOf) && (Casino.Bar?.Asleep.ContainsKey((int)D.P[TurnOf].Pid) ?? false);
         protected abstract void OnAsk(int pid, int place, string op, List<object?> a);
         /// <summary>The game's own state for somebody who has just come down.</summary>
         protected abstract void SendGame(int pid);
@@ -317,6 +321,7 @@ namespace SmuckoDome.App.Lobby
                 o.Add(D.P[i].Ready);
                 o.Add(D.P[i].Away >= 0);
             }
+            o.Add((D.Stage == DuelStage.Play || D.Stage == DuelStage.Practice) && Napping);
             return o;
         }
 
@@ -354,6 +359,8 @@ namespace SmuckoDome.App.Lobby
         {
             try
             {
+                if (Casino.Bar?.Talk.SpokenTo ?? false)
+                    return;   // (she's listening to somebody)
                 if (Casino.Voice.Offer(pid, m, Id == DartsTable.Tid, hitWall))
                     Bcast("_c_her", (double)at.X, (double)at.Y, (double)at.Z);   // (the wire knows no Vector3)
             }
@@ -383,6 +390,8 @@ namespace SmuckoDome.App.Lobby
             public int StakeI, Winner = -1, Short = -1, Game, Practiser;
             public long Riding;
             public bool Forfeit;
+            /// <summary>The clock waits: whoever is to play has passed out.</summary>
+            public bool Waits;
             public readonly long[] Pid = new long[2];
             public readonly string[] Name = { "", "" };
             public readonly bool[] Ready = new bool[2], Away = new bool[2];
@@ -420,6 +429,7 @@ namespace SmuckoDome.App.Lobby
                     V.Ready[i] = a[10 + i * 4] is bool r && r;
                     V.Away[i] = a[11 + i * 4] is bool w && w;
                 }
+                V.Waits = a.Count > 16 && a[16] is bool nap && nap;
                 if (!Dedicated)
                 {
                     var at = Slate(0).At;
@@ -469,7 +479,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>The controls, off while no menu or chat has them (labs: <see cref="LabHand"/> plays instead).</summary>
         protected SmuckoDome.Game.Input.GameControls? Hands()
         {
-            if (Dedicated || Casino.Session.Sampler == null)
+            if (Dedicated || Casino.Session.Sampler == null || Casino.MyAsleep)
                 return null;
             bool focus = Application.isFocused || Casino.Session.Sampler.IgnoreFocus;
             return focus && !(Casino.Session.UiBlocking?.Invoke() ?? false) ? Casino.Session.Sampler.Controls : null;

@@ -115,7 +115,30 @@ namespace SmuckoDome.App.Lobby
             if (Brain == null || team)
                 return;
             if (Router.OfferText(pid, text, AtCounter(pid), _now))
+            {
                 HeardText++;
+                Hush();
+            }
+        }
+
+        // ---- a remark gives way (2026-12-22): whoever talks to her comes before what she had to say about somebody's game
+
+        int _remark;
+        double _remarkEnd = -1.0, _spokenTo = -100.0;
+        /// <summary>Server (labs): remarks that gave way.</summary>
+        public int Hushed;
+        /// <summary>Server: somebody is talking to her right now (their words aren't in the queue before they pause).</summary>
+        public bool SpokenTo => _now - _spokenTo < 1.5;
+
+        /// <summary>Server: somebody talks to her in the middle of a remark: every screen ends it decently (<see cref="OnHush"/>).</summary>
+        void Hush()
+        {
+            if (_now >= _remarkEnd)
+                return;
+            _remarkEnd = -1.0;
+            Hushed++;
+            foreach (var p in C.InsidePlayers())
+                _bar.ToPeerMsg(p.PeerId, "_c_hush", (long)_remark);
         }
 
         public void OnVoice(int pid, byte[] frame)
@@ -125,7 +148,13 @@ namespace SmuckoDome.App.Lobby
             bool near = NearCounter(pid);
             Router.OfferFrame(pid, frame, near, _now);
             // she shows that she hears them: by what's in the frames, not by the key (Lilith.Listen, on every screen in there)
-            if (near && SmuckoDome.Core.Net.VoiceCodec.Level(frame) > Hears && _now - _heardAt.Get(pid, -100.0) >= 0.4)
+            bool talks = near && SmuckoDome.Core.Net.VoiceCodec.Level(frame) > Hears;
+            if (talks)
+            {
+                _spokenTo = _now;
+                Hush();
+            }
+            if (talks && _now - _heardAt.Get(pid, -100.0) >= 0.4)
             {
                 _heardAt[pid] = _now;
                 Heard++;
@@ -304,6 +333,9 @@ namespace SmuckoDome.App.Lobby
             Said++;
             LastReply = r;
             LastTo = toPid;
+            bool remark = r.Fallback == "lounge";   // (LoungeVoice: a word about somebody's game)
+            _remark = _seq;
+            _remarkEnd = remark ? _now + dur + 0.5 : -1.0;
             string cues = MouthMap.Pack(r.Cues);
             var inside = new List<(int, Vec3)>();
             foreach (var p in C.InsidePlayers())
@@ -312,7 +344,7 @@ namespace SmuckoDome.App.Lobby
             foreach (var (pid, _) in inside)
             {
                 bool h = hear.Contains(pid);
-                _bar.ToPeerMsg(pid, "_c_say", (long)_seq, (long)toPid, r.Say, r.Mood, r.Action, cues, h ? (long)frames.Count : 0L, dur);
+                _bar.ToPeerMsg(pid, "_c_say", (long)_seq, (long)toPid, r.Say, r.Mood, r.Action, cues, h ? (long)frames.Count : 0L, dur, remark);
                 if (!h || frames.Count == 0)
                     continue;
                 int fb = LineAudio.PcmFrameBytes(rate), per = Math.Max(1, ChunkBytes / fb);
@@ -365,6 +397,7 @@ namespace SmuckoDome.App.Lobby
             public byte[][] Audio = Array.Empty<byte[]>();
             public int Got;
             public float Since;
+            public bool Remark;
         }
 
         Line? _pending;
@@ -380,15 +413,17 @@ namespace SmuckoDome.App.Lobby
             if (a.Count < 8)
                 return;
             if (_pending != null)
-                Play(_pending);   // (the one before never got all its audio: say it now)
+                Turn(_pending);   // (the one before never got all its audio: say it now)
             var l = new Line
             {
                 Seq = (int)GdVar.Int(a[0]), To = (int)GdVar.Int(a[1]), Say = a[2] as string ?? "", Mood = a[3] as string ?? "", Action = a[4] as string ?? "",
                 Cues = MouthMap.Unpack(a[5] as string ?? ""), Frames = (int)Math.Min(GdVar.Int(a[6]), 2000), Dur = GdVar.Float(a[7]),
+                Remark = a.Count > 8 && a[8] is bool rm && rm,
             };
             l.Audio = new byte[l.Frames][];
+            _pending = null;
             if (l.Frames == 0)
-                Play(l);
+                Turn(l);
             else
                 _pending = l;
         }
@@ -412,12 +447,95 @@ namespace SmuckoDome.App.Lobby
             if (l.Got >= l.Frames)
             {
                 _pending = null;
-                Play(l);
+                Turn(l);
             }
+        }
+
+        // ---- one line after the other (2026-12-22: a new one used to cut the old one off in the middle of a word)
+
+        /// <summary>A line with no more than this left is finished; one that has to give way fades out in <see cref="FadeS"/>.</summary>
+        public const double FinishS = 1.5, FadeS = 0.3;
+        readonly Queue<Line> _next = new Queue<Line>();
+        Line? _on;
+        double _onLeft, _fade;
+        /// <summary>Client (labs): lines that gave way, seconds left of the one she's on, lines waiting for it.</summary>
+        public int Faded;
+        public double OnLeft => _on != null ? _onLeft : 0.0;
+        public int InLine => _next.Count;
+        public bool Fading => _fade > 0.0;
+
+        /// <summary>Client: this line is hers to say: now, or once the one she's on is over.</summary>
+        void Turn(Line l)
+        {
+            _next.Enqueue(l);
+            Go();
+        }
+
+        void Go()
+        {
+            // (a remark gives way to anything; an answer is somebody's, and gives way only when they pile up)
+            if (_on != null && _next.Count > 0 && (_on.Remark || _next.Count > 1))
+                GiveWay();
+            if (_on != null || _next.Count == 0)
+                return;
+            _on = _next.Dequeue();
+            _onLeft = Math.Max(0.1, _on.Dur) + 0.08;   // (the sound starts a moment after the picture)
+            Play(_on);
+        }
+
+        void GiveWay()
+        {
+            if (_on == null || _onLeft <= FinishS || _fade > 0.0)
+                return;
+            _fade = FadeS;
+            Faded++;
+        }
+
+        /// <summary>Client: somebody talks to her: the remark ends (almost done, it's finished; not begun yet, it's dropped).</summary>
+        public void OnHush(int seq)
+        {
+            if (_pending != null && _pending.Seq == seq)
+                _pending = null;
+            else if (_on != null && _on.Seq == seq)
+                GiveWay();
+            else
+                for (int n = _next.Count; n > 0; n--)
+                    if (_next.Dequeue() is var l && l.Seq != seq)
+                        _next.Enqueue(l);
+        }
+
+        void LineTick(double dt)
+        {
+            if (_on == null)
+                return;
+            _onLeft -= dt;
+            var her = Lilith.Current;
+            if (_fade > 0.0)
+            {
+                _fade -= dt;
+                if (her != null)
+                    LilithVoiceMix.On(her).Fade = (float)Math.Clamp(_fade / FadeS, 0.0, 1.0);
+                if (_fade <= 0.0)
+                {
+                    _fade = 0.0;
+                    _onLeft = 0.0;
+                    if (her != null)
+                    {
+                        LilithVoiceMix.On(her).Stop();
+                        if (_next.Count == 0)
+                            her.Speak(null, new List<MouthCue>(), "neutral", "pour", 0.5f, 0f);   // (her mouth shut; a nod to whoever it is)
+                    }
+                }
+            }
+            if (_onLeft > 0.0)
+                return;
+            _on = null;
+            Go();
         }
 
         public void ClientTick(double dt)
         {
+            LineTick(dt);
             if (_pending == null)
                 return;
             _pending.Since += (float)dt;
@@ -425,7 +543,7 @@ namespace SmuckoDome.App.Lobby
             {
                 var l = _pending;
                 _pending = null;
-                Play(l);
+                Turn(l);
             }
         }
 
@@ -471,7 +589,10 @@ namespace SmuckoDome.App.Lobby
                 _clip = clip;
                 LastPlayedAudio = true;
             }
+            var mix = LilithVoiceMix.On(her);
+            mix.Fade = 1f;
             her.Speak(clip, l.Cues, l.Mood, l.Action, (float)l.Dur, vol);
+            mix.Apply();
         }
     }
 }

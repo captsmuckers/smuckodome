@@ -285,7 +285,7 @@ namespace SmuckoDome.App.Lobby
                 if (C.Over && C.Winner < 0 && was > Pull - PullAt && _cPause <= Pull - PullAt)
                     PullAll(true);   // (at the board, out they come)
             }
-            else if (InGame && !C.Over && V.Stage == DuelStage.Play)
+            else if (InGame && !C.Over && V.Stage == DuelStage.Play && !V.Waits)
                 C.Clock = Math.Max(0, C.Clock - dt);
             if (MyThrow)
                 Handle(dt);

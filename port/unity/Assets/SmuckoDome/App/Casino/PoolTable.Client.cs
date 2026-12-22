@@ -303,7 +303,7 @@ namespace SmuckoDome.App.Lobby
                 if (AtIt && InGame && Hands() is GameControls c)
                     LookRound(c, dt);
             }
-            if (!_playing && C.Winner < 0 && V.Stage == DuelStage.Play)
+            if (!_playing && C.Winner < 0 && V.Stage == DuelStage.Play && !V.Waits)
                 C.Clock = Math.Max(0, C.Clock - dt);
             SlatesTick();
             Fold((float)dt);

@@ -95,6 +95,7 @@ namespace SmuckoDome.App.Lobby
         public bool Rolling => _run > 0;
         /// <summary>The place that shoots now (server).</summary>
         int Shooter => D.Stage == DuelStage.Practice ? D.Practiser : Gm.Turn;
+        protected override int TurnOf => Math.Clamp(Shooter, 0, 1);
 
         /// <summary>Labs: the same rack every time.</summary>
         public void LabSeed(int seed) => _rnd = new System.Random(seed);
@@ -130,6 +131,8 @@ namespace SmuckoDome.App.Lobby
                     Finish();
                 return;
             }
+            if (Napping)
+                return;
             var r = Gm.TickClock(dt);
             if (r != null)
             {

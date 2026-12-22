@@ -193,6 +193,22 @@ namespace SmuckoDome.Tests.PlayMode
                 }
                 else
                     yield return PoolStill(t, k > 1 ? new[] { "Ann", "FarBob", "Cat" } : new[] { "Ann", "FarBob" });
+                if (k == 0)
+                {
+                    // whoever is to shoot passes out: their clock waits on every screen, and runs on when they come to
+                    int up = (int)t.C.Pool.D.P[t.C.Pool.Gm.Turn].Pid;
+                    t.C.Bar.Asleep[up] = 2.5;
+                    yield return t.Srv.UntilTicks(() => t.Of("Ann").Pool.V.Waits && t.Of("FarBob").Pool.V.Waits, 1.5, "the clock waits");
+                    double c0 = t.C.Pool.Gm.Clock, c1 = t.Of("FarBob").Pool.C.Clock;
+                    yield return t.Srv.WaitTicks(1.0);
+                    Assert.AreEqual(c0, t.C.Pool.Gm.Clock, 1e-6);
+                    Assert.AreEqual(c1, t.Of("FarBob").Pool.C.Clock, 1e-6);
+                    yield return t.Srv.UntilTicks(() => !t.Of("Ann").Pool.V.Waits && !t.Of("FarBob").Pool.V.Waits, 4, "awake");
+                    t.C.Bar.Buzz[up] = 0;
+                    yield return t.Srv.WaitTicks(0.5);
+                    Assert.Less(t.C.Pool.Gm.Clock, c0 - 0.3);
+                    Assert.Less(Math.Abs(t.C.Pool.Gm.Clock - t.Of("FarBob").Pool.C.Clock), 0.5);
+                }
             }
             // the 8 down early: whoever shoots loses, the other has the pot
             if (t.C.Pool.D.Stage == DuelStage.Play)
