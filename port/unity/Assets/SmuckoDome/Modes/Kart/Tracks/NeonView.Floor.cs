@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Kart;
 using SmuckoDome.Game.World;
 using UnityEngine;
@@ -34,7 +35,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _asphalt ??= AsphaltTex(256, 9001);
             var road = Mats.Lit(new Color(0.2f, 0.2f, 0.24f), "neon_wet_asphalt");
             road.SetTexture("_BaseMap", _asphalt);
-            road.SetFloat("_Smoothness", 0.86f);
+            road.SetFloat("_Smoothness", 0.42f);   // (lamps lie on it as a sheen; the signs' colours on the wet are drawn: Smear)
             road.SetFloat("_Metallic", 0.0f);
             RoadMaterial = road;
             RoadTile = 5f;
@@ -52,26 +53,34 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             if (!Draws)
                 return;
-            int n = Wp.Count;
-            for (int i = 0; i < n; i++)
+            // (in pieces that follow the road down into the tunnel; the edges' own mitred lines, so they meet at the bends)
+            for (int i = 0; i < Wp.Count; i++)
             {
-                var a = Wp[i];
-                var b = Wp[(i + 1) % n];
-                var d = b - a;
-                double len = d.Length();
-                var mid = (a + b) * 0.5f;
-                double yaw = YawDeg(d);
-                var rt = Vec2.Normalize(new Vec2(-d.Y, d.X));
-                foreach (double side in new[] { -1.0, 1.0 })
-                {
-                    var c = side < 0 ? EdgeL : EdgeR;
-                    Glow(V3(0.16, 0.03, len + 0.4), W3(mid + rt * (float)(side * (W * 0.5 - 0.35)), 0.065), Col(c.r, c.g, c.b), yaw, 2.6);
-                }
-                if (IsRing(i) || len < 18.0)
+                double s0 = T.Cum[i], s1 = T.Cum[i + 1], mid = (s0 + s1) * 0.5;
+                bool deep = T.Dips[0].S1 > s0 && T.Dips[0].S0 < s1;
+                int n = deep ? Math.Max(1, (int)Math.Ceiling((s1 - s0) / 2.0)) : 1;
+                for (int k = 0; k < n; k++)
+                    foreach (double side in new[] { -1.0, 1.0 })
+                    {
+                        var c = side < 0 ? EdgeL : EdgeR;
+                        double u0 = s0 + (s1 - s0) * k / n, u1 = s0 + (s1 - s0) * (k + 1) / n, lat = side * (W * 0.5 - 0.35);
+                        Strip(_cut.Mitred(u0, lat, mid), _cut.Mitred(u1, lat, mid), -T.Dips[0].DepthAt(u0), -T.Dips[0].DepthAt(u1), 0.16, 0.065, Col(c.r, c.g, c.b), 2.6);
+                    }
+                if (IsRing(i) || s1 - s0 < 18.0)
                     continue;
-                for (double k = 3.0; k < len - 3.0; k += 5.0)
-                    Glow(V3(0.16, 0.02, 1.8), W3(a + Vec2.Normalize(d) * (float)k, 0.065), Col(Amber.r, Amber.g, Amber.b), yaw, 1.6);
+                for (double u = s0 + 3.0; u < s1 - 3.0; u += 5.0)
+                    Strip(T.AtLap(u - 0.9), T.AtLap(u + 0.9), -T.Dips[0].DepthAt(u - 0.9), -T.Dips[0].DepthAt(u + 0.9), 0.16, 0.065, Col(Amber.r, Amber.g, Amber.b), 1.6);
             }
+        }
+
+        /// <summary>A glowing line on the road from a (ya high) to b (yb high), w wide, `lift` over it.</summary>
+        void Strip(Vec2 a, Vec2 b, double ya, double yb, double w, double lift, Rgba c, double energy)
+        {
+            var g = Glow(V3(w, 0.02, Math.Sqrt(Vec2.DistanceSquared(a, b) + (yb - ya) * (yb - ya)) + 0.02), W3((a + b) * 0.5f, (ya + yb) * 0.5 + lift), c, YawDeg(b - a), energy);
+            if (g != null && g.GetComponent<Renderer>() is Renderer r)
+                _always.Add(r.sharedMaterial);   // (the road's lines stay on when the town goes dark)
+            if (g != null && Math.Abs(yb - ya) > 0.001)
+                g.transform.localRotation = Quaternion.LookRotation(U(b, yb) - U(a, ya), Vector3.up);
         }
 
         /// <summary>The light grid on the open ground: thin glowing lines every 12 m both ways (cyan one way, violet the other)
@@ -83,13 +92,22 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var cyan = Mats.Glowing(new Color(0.02f, 0.06f, 0.08f), new Color(0.12f, 0.6f, 0.85f), "neon_grid_cyan");
             var violet = Mats.Glowing(new Color(0.05f, 0.02f, 0.08f), new Color(0.5f, 0.15f, 0.8f), "neon_grid_violet");
             var node = Mats.Glowing(new Color(0.08f, 0.08f, 0.1f), new Color(0.9f, 0.8f, 1.2f), "neon_grid_node");
+            // (in pieces, so none hangs over the tunnel's open ramps or runs over the road)
             void Line(Vec2 c, double sx, double sz, Material m)
             {
-                if (Box(V3(sx, 0.01, sz), W3(c, 0.006), Col(0.1, 0.1, 0.1), Vec3Zero, false) is GameObject g && g.GetComponent<MeshRenderer>() is MeshRenderer r)
+                var r = new RockMesh();
+                bool x = sx > sz;
+                double len = Math.Max(sx, sz), w = Math.Min(sx, sz) * 0.5;
+                int n = Math.Max(1, (int)Math.Ceiling(len / 2.0));
+                for (int k = 0; k < n; k++)
                 {
-                    r.sharedMaterial = m;
-                    r.shadowCastingMode = ShadowCastingMode.Off;
+                    double u0 = -len * 0.5 + len * k / n, u1 = -len * 0.5 + len * (k + 1) / n;
+                    Vec2 a = x ? c + V(u0, -w) : c + V(-w, u0), b = x ? c + V(u1, w) : c + V(w, u1), mid = (a + b) * 0.5f;
+                    if (RoadDist(mid) < W * 0.5 + 0.2 || _cut.FloorY(mid) < -0.0001 && T.DipAt(mid).Dip != null && !T.Dips[0].RoofedAt(T.DipAt(mid).S))
+                        continue;
+                    r.Quad(U(V(a.X, a.Y), 0.011), U(V(b.X, a.Y), 0.011), U(V(b.X, b.Y), 0.011), U(V(a.X, b.Y), 0.011), Vector3.up);
                 }
+                r.Commit(Root, "light grid", m, false);
             }
             float x0 = Mathf.Ceil(e.Position.X / Cell) * Cell, z0 = Mathf.Ceil(e.Position.Y / Cell) * Cell;
             for (float x = x0; x < e.End.X; x += Cell)
@@ -186,9 +204,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Fx("steam", W3(p, 0.1), 0.22f + (float)rnd.NextDouble() * 0.12f);
             }
             // a low haze over the plaza and the waterfront
-            Fx("mist", W3(NeonTrack.RingC, 0.2), 1.2f);
             foreach (double x in new[] { -20.0, 30.0, 80.0 })
-                Fx("mist", V3(x, 0.4, 86), 1.4f);
+                Fx("mist", V3(x, 0.4, 128), 1.4f);
             // one realtime reflection probe over the whole city, rendered once: the wet road and the puddles catch the neon
             var probeGo = new GameObject("neon_reflections");
             probeGo.transform.SetParent(Root, false);
