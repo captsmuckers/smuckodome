@@ -14,7 +14,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
     /// </summary>
     public sealed class WildMesh
     {
-        public enum S { Gold, Yellow, Orange, Red, Russet, Olive, Pine, Fir, Bark, Birch, Redwood, Heart, Rock, Tan, Straw, Plank, Paint, Trim, Snow, Dark, Canvas1, Canvas2, Canvas3, Rope }
+        public enum S { Gold, Yellow, Orange, Red, Russet, Olive, Pine, Fir, Bark, Birch, Redwood, Heart, Rock, Tan, Straw, Plank, Paint, Trim, Snow, Dark, Canvas1, Canvas2, Canvas3, Rope,
+            Jungle, Lime, Deep, Fern, Ruin, Mossy, Bloom, Mud }
 
         const int Strips = 32, StripW = 64, TexH = 512;
         readonly List<Vector3> _v = new List<Vector3>(), _n = new List<Vector3>();
@@ -290,6 +291,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             (new Color(0.05f, 0.2f, 0.24f), new Color(0.1f, 0.42f, 0.46f), new Color(0.25f, 0.6f, 0.6f), 3),
             (new Color(0.4f, 0.32f, 0.2f), new Color(0.78f, 0.68f, 0.48f), new Color(0.93f, 0.85f, 0.66f), 3),
             (new Color(0.3f, 0.24f, 0.14f), new Color(0.62f, 0.52f, 0.34f), new Color(0.8f, 0.7f, 0.5f), 3),      // rope
+            (new Color(0.02f, 0.1f, 0.03f), new Color(0.11f, 0.4f, 0.09f), new Color(0.42f, 0.74f, 0.16f), 0),    // jungle leaves
+            (new Color(0.08f, 0.22f, 0.02f), new Color(0.36f, 0.62f, 0.07f), new Color(0.8f, 0.92f, 0.26f), 0),   // lime
+            (new Color(0.01f, 0.06f, 0.04f), new Color(0.03f, 0.2f, 0.11f), new Color(0.12f, 0.42f, 0.18f), 0),   // deep shade
+            (new Color(0.03f, 0.14f, 0.05f), new Color(0.13f, 0.5f, 0.17f), new Color(0.5f, 0.84f, 0.34f), 3),    // big smooth leaves
+            (new Color(0.2f, 0.17f, 0.12f), new Color(0.56f, 0.49f, 0.35f), new Color(0.84f, 0.76f, 0.56f), 2),   // carved stone
+            (new Color(0.08f, 0.13f, 0.06f), new Color(0.32f, 0.38f, 0.2f), new Color(0.44f, 0.6f, 0.18f), 2),    // mossy stone
+            (new Color(0.4f, 0.02f, 0.14f), new Color(0.9f, 0.1f, 0.34f), new Color(1f, 0.55f, 0.3f), 3),         // flowers
+            (new Color(0.08f, 0.05f, 0.03f), new Color(0.26f, 0.17f, 0.09f), new Color(0.42f, 0.3f, 0.17f), 0),   // mud
         };
 
         static Texture2D Atlas()

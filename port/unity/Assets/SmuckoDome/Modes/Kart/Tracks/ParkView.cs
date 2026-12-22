@@ -139,7 +139,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         Vector3 L(Vec2 p, double lift = 0.0) => U(p, Lie(p) + lift);
 
         /// <summary>Smooth noise 0..1, `size` metres to a bump.</summary>
-        static float Noise(Vec2 p, float size, int seed)
+        internal static float Noise(Vec2 p, float size, int seed)
         {
             float x = p.X / size, y = p.Y / size;
             int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
@@ -149,7 +149,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return Mathf.Lerp(Mathf.Lerp(RockMesh.Hash(x0, y0, seed), RockMesh.Hash(x0 + 1, y0, seed), fx), Mathf.Lerp(RockMesh.Hash(x0, y0 + 1, seed), RockMesh.Hash(x0 + 1, y0 + 1, seed), fx), fy);
         }
 
-        static float Soft(double a, double b, double x) => (float)GdMath.SmoothStep(a, b, x);
+        internal static float Soft(double a, double b, double x) => (float)GdMath.SmoothStep(a, b, x);
 
         double RiverDist(Vec2 p)
         {
@@ -244,7 +244,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return m;
         }
 
-        static Texture2D Picture_(string name, int w, int h, Color[] px, bool clamp = false)
+        internal static Texture2D Picture_(string name, int w, int h, Color[] px, bool clamp = false)
         {
             var t = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = name, wrapMode = clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat, anisoLevel = 6 };
             t.SetPixels(px);
@@ -252,7 +252,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return t;
         }
 
-        static Material Plain(string name, Color c, float smooth = 0.08f, float metal = 0f)
+        internal static Material Plain(string name, Color c, float smooth = 0.08f, float metal = 0f)
         {
             var m = Mats.Lit(c, name);
             m.SetFloat("_Smoothness", smooth);

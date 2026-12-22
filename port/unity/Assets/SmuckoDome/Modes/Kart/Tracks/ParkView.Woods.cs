@@ -16,7 +16,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         const float Block = 44f;
 
         /// <summary>Meshes by 44 m squares, so what's behind you isn't drawn.</summary>
-        sealed class Blocks
+        internal sealed class Blocks
         {
             readonly Dictionary<(int, int), WildMesh> _m = new Dictionary<(int, int), WildMesh>();
 
@@ -33,7 +33,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
         }
 
-        static float Hs(int i, int k, int seed) => RockMesh.Hash(i, k, seed);
+        internal static float Hs(int i, int k, int seed) => RockMesh.Hash(i, k, seed);
 
         // ------------------------------------------------------------------ the wood
 
