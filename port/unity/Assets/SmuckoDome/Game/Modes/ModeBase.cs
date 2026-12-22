@@ -217,6 +217,7 @@ namespace SmuckoDome.Game.Modes
             p.AngularVelocity = Vec3.Zero;
             if (p is PlayerBody pb)
             {
+                pb.PlacedQuietly();   // (put there: a respawn a step away sounded as a crash)
                 pb.ResetMotion(pos);
                 if (SoftRespawns)
                     pb.SoftSettleIfBuried();   // (a spot in the ground: lifted out, not flung)

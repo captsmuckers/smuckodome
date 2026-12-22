@@ -594,10 +594,10 @@ namespace SmuckoDome.Tests.PlayMode
 
         IEnumerator Sixteen(string track, bool riot)
         {
-            KartRaceMode.Riot = riot;
             double plain = 0.0;
             long stuck = 0, most = 0;
             yield return Race(track, false, (_, lm, __, laps) => { plain = laps.Average(); stuck = L(lm, "unstuck"); });
+            KartRaceMode.Riot = riot;   // (Done puts it back after each race)
             yield return Race(track, true, (_, lm, w, laps) =>
             {
                 most = w.Put;

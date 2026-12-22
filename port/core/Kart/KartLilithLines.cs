@@ -8,6 +8,12 @@ namespace SmuckoDome.Core.Kart
     /// </summary>
     public static class KartLilithLines
     {
+        /// <summary>How long each recording is (s, rounded up): the server times her by it. New recordings: new numbers (KartLilithTests.HerRecordings
+        /// checks them).</summary>
+        public static readonly double[] AnswerS = { 4.2, 3.1, 3.6, 3.3, 3.4, 4.6 };
+        public static readonly double[] HitS = { 4.0, 3.9, 2.2, 2.8, 3.9, 4.3, 3.8, 3.5, 3.5, 4.7, 2.1, 3.2, 4.0, 2.9, 4.0, 3.6, 3.7, 4.3, 2.9, 3.2, 5.2, 3.8, 3.6, 3.2 };
+        public static readonly double[] FirstS = { 1.6, 3.7, 3.6, 3.7, 3.5, 4.4, 4.4 };
+
         /// <summary>To whoever called, as they hang up.</summary>
         public static readonly string[] Answer =
         {

@@ -20,7 +20,7 @@ namespace SmuckoDome.App.Lobby
             Bj = MessageIds.Casino + 17, LetGo = MessageIds.Casino + 18, Ban = MessageIds.Casino + 19, Pop = MessageIds.Casino + 20, Board = MessageIds.Casino + 21, Stage = MessageIds.Casino + 22,
             Poker = MessageIds.Casino + 23, PokerHole = MessageIds.Casino + 24, Table = MessageIds.Casino + 25, PinballReq = MessageIds.Casino + 26,
             // (Casino + 27 retired: Lilith's line audio as 16 kHz ADPCM, until 2026-12-20; now 16-bit PCM at the TTS rate)
-            LilithAudio = MessageIds.Casino + 28;
+            LilithAudio = MessageIds.Casino + 28, DuelReq = MessageIds.Casino + 29;   // (DuelTable: pool, darts)
 
         public static void Register(INetFacade n)
         {
@@ -51,6 +51,7 @@ namespace SmuckoDome.App.Lobby
             n.Register<CasinoTableMsg>(Table);
             n.Register<PinballReq>(PinballReq);
             n.Register<LilithAudioMsg>(LilithAudio);
+            n.Register<DuelReq>(DuelReq);
         }
     }
 

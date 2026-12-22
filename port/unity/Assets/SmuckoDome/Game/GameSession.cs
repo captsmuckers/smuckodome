@@ -1194,10 +1194,14 @@ namespace SmuckoDome.Game
             else if (_roster.Players.ContainsKey(pid))
                 _net.ToPeer(pid, new AnnounceMsg { Text = text, Big = big }, Delivery.Reliable);
         }
+        /// <summary>(labs) effects asked for here, by kind.</summary>
+        public readonly GdDict<string, int> FxAsked = new GdDict<string, int>();
+
         /// <summary>game.gd:1073-1077 fx: a one-shot effect on every peer that draws (FxTable: the effect packs' particles
         /// when installed; without them nothing draws, as before). Visual only.</summary>
         public void Fx(string kind, Vec3 pos, double size = 1.0)
         {
+            FxAsked[kind] = FxAsked.Get(kind, 0) + 1;
             if (!_net.IsServer)
             {
                 World.FxTable.Play(kind, pos, size, ModeId);   // (a client's own view effect: here only)
