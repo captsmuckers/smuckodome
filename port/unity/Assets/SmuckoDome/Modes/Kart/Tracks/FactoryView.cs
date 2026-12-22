@@ -169,7 +169,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var p = new Vec2(rng.RandfRange(-20f, 150f), rng.RandfRange(66f, 74f));
                 Block(p, V3(1.4, 1.4, 1.4), Col(0.72, 0.56, 0.34), rng.Randf() * 90.0);
             }
-            BoardSign(V(-18, -24), V(1, 0), "GIZMO WORKS\n0 DAYS SINCE\nLAST KART", Col(0.95, 0.95, 0.9), Col(0.6, 0.1, 0.1));
+            PictureSign(V(-12, -24), V(1, 0), "pb_gizmo", true);   // (by hand: the works' long walls claim a circle as wide as they are long, so no later spot is ever free; the old words never showed)
         }
     }
 }

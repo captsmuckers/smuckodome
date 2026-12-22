@@ -65,8 +65,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Block(V(89, -2), V3(8, 3.5, 6), Col(0.95, 0.85, 0.6), 0.0, true);
             Box(V3(8.6, 0.3, 6.6), V3(89, 3.65, -2), Col(0.9, 0.3, 0.3), Vec3.Zero, false);
             NoScenery.Add(new Rect2(V(84, -16), V(10, 18)));
-            BoardSign(V(78, -6), V(0, -1), "SNACKS\nCRAB CROSSING");
-            BoardSign(V(146, -64), V(-1, 0), "SANDBAR\nAT YOUR OWN RISK");
+            PictureSign(V(78, -6), V(0, -1), "pb_crab");
+            PictureSign(V(134, -60), V(-0.5, 0.866), "pb_sandbar");   // (by the sandbar's mouth; the old words at V(146, -64) never had room)
         }
 
         /// <summary>beach.gd:70-81 _plank_lines: the dark lines between the boardwalk's planks (visual).</summary>
