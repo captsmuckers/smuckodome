@@ -119,14 +119,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var fm = new RockMesh();
             fm.Spike(Vector3.zero, 0.5f, 1.6f, 9, 5);
             _flameMesh = fm.ToMesh("flame");
-            _steam = Mats.Lit(new Color(0.93f, 0.9f, 0.86f), "kaboom_steam");
-            _steam.SetFloat("_Smoothness", 0f);
-            Mats.Glow(_steam, new Color(0.16f, 0.1f, 0.07f));
+            _steam = SoftPuff.Mat(new Color(0.98f, 0.92f, 0.86f, 0.9f), "kaboom_steam");
             _smokeM = Mats.Lit(new Color(0.34f, 0.27f, 0.29f), "kaboom_smoke");
             _smokeM.SetFloat("_Smoothness", 0f);
             Mats.Glow(_smokeM, Color.black);
-            _dustM = Mats.Lit(new Color(0.82f, 0.68f, 0.58f), "kaboom_dust");
-            _dustM.SetFloat("_Smoothness", 0f);
+            _dustM = SoftPuff.Mat(new Color(0.8f, 0.66f, 0.56f, 0.85f), "kaboom_dust");
             _hotM = Flowing("kaboom_blob", 0.4f, 0.15f, 1.9f, 0.9f, 1f);
             _flameM = Mats.Glowing(new Color(0.7f, 0.25f, 0.03f), new Color(1.9f, 0.72f, 0.1f), "kaboom_flame");
             _glowM = Mats.Glowing(new Color(0.6f, 0.16f, 0.02f), new Color(1.35f, 0.3f, 0.03f), "kaboom_drop");
@@ -211,7 +208,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var sul = RockMesh.Put(Root, "vent rim", _ringMesh, Mats.Lit(new Color(0.72f, 0.6f, 0.16f), "kaboom_sulphur"), false)!;
             sul.transform.localPosition = U(p, 0.063);
             sul.transform.localScale = new Vector3(r, 1f, r);
-            var v = new Vent { H = h, P = p, Ring = Make("vent glow", _ringMesh, _ringM), Mouth = Make("vent mouth", _disc, _patchM), Jet = Make("vent jet", _puff, _hotM), Puffs = Many("steam", 16, _cloud, _steam) };
+            var v = new Vent { H = h, P = p, Ring = Make("vent glow", _ringMesh, _ringM), Mouth = Make("vent mouth", _disc, _patchM), Jet = Make("vent jet", _puff, _hotM), Puffs = Many("steam", 16, SoftPuff.Quad, _steam) };
             v.L = Lamp(Col(1.0, 0.6, 0.3), 18.0);
             var cone = new RockMesh();
             for (int k = 0; k < 9; k++)
@@ -278,6 +275,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 else
                     p.At(U(v.P + V(Math.Cos(a), Math.Sin(a)) * (0.4f + 1.5f * f), 1.5f + f * 7.5f), Vector3.one * (0.75f + 1.1f * f) * Mathf.Sin(Mathf.Min(1f, f * 1.15f) * Mathf.PI) * 1.2f * fade);
             }
+            for (int i = 0; i < v.Puffs.Length; i++)
+                SoftPuff.Face(v.Puffs[i].G.transform, i * 47f + time * (i % 2 == 0 ? 20f : -17f));
             Glare(v.L, U(v.P, 1.6), on ? 22f : warn ? 11f * u : 0f);
         }
 
@@ -420,7 +419,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void MakeBoulder(KartHazard h)
         {
-            var r = new Boulder { H = h, Ball = Make("boulder", _ball, Rocky(new Color(1f, 0.8f, 0.68f), "kaboom_boulder"), true), Dust = Many("boulder dust", 16, _cloud, _dustM) };
+            var r = new Boulder { H = h, Ball = Make("boulder", _ball, Rocky(new Color(1f, 0.8f, 0.68f), "kaboom_boulder"), true), Dust = Many("boulder dust", 16, SoftPuff.Quad, _dustM) };
             r.L = Lamp(Col(1.0, 0.62, 0.34), 26.0);
             _rocks.Add(r);
         }
@@ -454,6 +453,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float f = Mathf.Repeat((float)t * 1.3f + KaboomMotion.H(i, 21), 1f);
                 float puff = Mathf.Sin(f * Mathf.PI);
                 p.Show(warn || on || crash);
+                SoftPuff.Face(p.G.transform, i * 47f + (float)t * 25f);
                 var side = new Vec2(-d.Y, d.X) * ((KaboomMotion.H(i, 22) - 0.5f) * 3.4f);
                 if (warn)
                     p.At(U(h.A + side * 1.2f + d * (-2.5f + 5.2f * f * u), 0.3f + 1.6f * f), Vector3.one * Mathf.Max(0.001f, (0.35f + 0.75f * u) * puff));

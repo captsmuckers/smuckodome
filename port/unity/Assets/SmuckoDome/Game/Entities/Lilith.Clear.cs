@@ -21,6 +21,8 @@ namespace SmuckoDome.Game.Entities
             public Vector3 PickAt, PutAt;
             /// <summary>The glass's model ("card" the scratcher).</summary>
             public string Model;
+            /// <summary>The drink left in it (its id).</summary>
+            public string Fill;
         }
 
         /// <summary>Clears done on this client (labs, shots).</summary>
@@ -47,7 +49,7 @@ namespace SmuckoDome.Game.Entities
             Add("act", "pick_up", Mathf.Max(0.3f, tPick + 0.5f - (t0 + s.GoWalk.Total)), default, default, tPick + 0.5f);
             PickUp(false, s.PickAt, s.Model, Mathf.Max(t0 + s.GoWalk.Total, tPick - 0.9f), tPick, tPick + 0.55f, () =>
             {
-                Prop(s.Model, false);
+                Full(s.Model, s.Fill);
                 Clears++;
                 Debug.Log("lilith: clear " + Clears + " picked up " + s.Model + " (put away at " + (s.Put - s.Pick).ToString("0.0") + " s)");
             });

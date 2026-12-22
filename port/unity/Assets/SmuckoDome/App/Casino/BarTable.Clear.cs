@@ -204,7 +204,7 @@ namespace SmuckoDome.App.Lobby
                 GoWalk = ToSpec(c.Go!), CarryWalk = ToSpec(c.Carry!), HomeWalk = ToSpec(c.Home!),
                 Pick = (float)c.Pick, Put = (float)c.Put, Total = (float)c.Total, Elapsed = (float)GdVar.Float(a[2]),
                 PickAt = L.At(new Vec3(c.GX, c.GY, c.GZ)).ToUnity(), PutAt = RackAt(),
-                Model = c.Card ? "card" : HoldModel(c.Drink),
+                Model = c.Card ? "card" : HoldModel(c.Drink), Fill = B.Drinks[c.Drink].Id,
             });
         }
 
