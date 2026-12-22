@@ -60,7 +60,7 @@ namespace SmuckoDome.Core.Tests.Kart
         List<KartRacer> On(string track, params double[] s)
         {
             _h = new Host();
-            _o = new KartRace(_h, GoldenTracks.Make(track), track) { RaceT = 30.0 };
+            _o = new KartRace(_h, GoldenTracks.Make(track), track) { Riot = true, RaceT = 30.0 };
             _way.Clear();
             for (int i = 0; i < s.Length; i++)
             {
@@ -366,7 +366,7 @@ namespace SmuckoDome.Core.Tests.Kart
             foreach (var id in KartRace.TrackIds)
             {
                 _h = new Host();
-                _o = new KartRace(_h, KartTracks.Make(id)!, id) { RaceT = 80.0 };
+                _o = new KartRace(_h, KartTracks.Make(id)!, id) { Riot = true, RaceT = 80.0 };
                 _way.Clear();
                 var r = _o.Add(new KartRacer { Pid = 1, Cpu = true, Laps = 1, Kart = new Body() });
                 _o.SetHooks(false);
@@ -382,7 +382,7 @@ namespace SmuckoDome.Core.Tests.Kart
         public void OnTheRampNotInIt()
         {
             _h = new Host();
-            _o = new KartRace(_h, KartTracks.Make("volcano")!, "volcano") { RaceT = 30.0 };
+            _o = new KartRace(_h, KartTracks.Make("volcano")!, "volcano") { Riot = true, RaceT = 30.0 };
             _way.Clear();
             var r = _o.Add(new KartRacer { Pid = 1, Cpu = true, Laps = 1, Kart = new Body() });
             double s = _o.T.LapOf(new Vector2((float)VolcanoTrack.RampX, (float)VolcanoTrack.RampZ1 - 2f));
@@ -391,6 +391,34 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.IsTrue(Fire(r, "crude"));
             Assert.Greater(The("oil")!.Pos.Y, 0.8f);
             Assert.AreEqual(0.0, _o.T.SurfaceH(new Vector2(0, -50)));
+        }
+
+        /// <summary>As the game is played (no --kart-wave3): no hook gives any of it, no truck comes; the Bat Phone and the rest are there.</summary>
+        [Test]
+        public void NoneOfItUnlessItsAskedFor()
+        {
+            var four = new[] { "tank", "zombies", "police", "ball" };
+            CollectionAssert.AreEquivalent(four, KartRace.ItemTable.Where(d => d.Riot).Select(d => d.Id));
+            foreach (bool on in new[] { false, true })
+            {
+                _h = new Host();
+                _o = new KartRace(_h, KartTracks.Make("court")!, "court") { RaceT = 80.0 };
+                Assert.IsFalse(_o.Riot, "off");
+                _o.Riot = on;
+                _way.Clear();
+                for (int i = 0; i < 6; i++)
+                    Way(_o.Add(new KartRacer { Pid = i + 1, Cpu = true, Laps = 1, Rank = i, Kart = new Body() }), _o.T.LapLen * 0.5 + 60.0 - 10.0 * i, KartRace.BaseSpeed);
+                var got = new HashSet<string>();
+                foreach (var r in _o.Racers)
+                    foreach (KartClass c in Enum.GetValues(typeof(KartClass)))
+                        for (int k = 0; k < 400; k++)
+                            got.Add(_o.RollItem(r, c, _g));
+                Assert.AreEqual(on ? 4 : 0, got.Count(id => four.Contains(id)));
+                Assert.AreEqual(20, got.Count(id => !four.Contains(id)), "everything else, the phone too");
+                _o.SetHooks(false);
+                Run(12.0);
+                Assert.AreEqual(on ? 1L : 0L, N("truck"));
+            }
         }
 
         // ------------------------------------------------------------------ the CPUs

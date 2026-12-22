@@ -355,29 +355,28 @@ namespace SmuckoDome.Core.Modes
                 Goal = "A grand prix for people who shouldn't be driving: the best-placed human across the line wins (alone with the CPU drivers, only 1st place counts).",
                 How = new[]
                 {
-                    "{drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",
-                    "Hop into a turn with {sprint} or {jump} and hold it to DRIFT: blue, orange, purple sparks. Let go for a boost.",
+                    "{kart_drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",
+                    "Hop into a turn with {kart_drift} and hold it to DRIFT: blue, orange, purple sparks. Let go for a boost.",
                     "Floor it on YELLOW for a rocket start (before the red light it floods). Tuck in behind a kart to slipstream.",
                     "Drive through a hook to snatch its weapon: red guns, orange bombs, green dirty tricks, blue speed. You carry two; the further back you are, the nastier.",
-                    "{slap} fires. Pull back as you press to fire behind you. Get wrecked and your weapon falls on the road for anyone.",
+                    "{kart_item} uses your item. Pull back as you press to fire behind you. Get wrecked and your weapon falls on the road for anyone.",
                 },
                 Tip = "Ends 30 s after the first human finishes, or when the clock runs out: then the furthest along wins.",
                 Team = "Free-for-all",
                 Score = "Best-placed human after {laps} wins. Fall off and you're back at the last checkpoint.",
                 Controls = new[]
                 {
-                    ("{drive}", "Gas / brake / steer"),
-                    ("{grab}", "Full gas (rev on the grid)"),
-                    ("{sprint}", "Drift (hold), let go: boost"),
-                    ("{jump}", "Drift too"),
-                    ("{slap}", "Use your item"),
+                    ("{kart_drive}", "Gas / brake / steer"),
+                    ("{kart_drift}", "Drift (hold), let go: boost"),
+                    ("{kart_item}", "Use your item"),
+                    ("{kart_rear}", "Look behind (hold)"),
                 },
                 ControlsPad = new[]
                 {
-                    ("{drive}", "Gas / brake / steer"),
-                    ("{sprint}", "Drift (hold), let go: boost"),
-                    ("{jump}", "Drift too"),
-                    ("{slap}", "Use your item"),
+                    ("{kart_drive}", "Gas / brake / steer"),
+                    ("{kart_drift}", "Drift (hold), let go: boost"),
+                    ("{kart_item}", "Use your item"),
+                    ("{kart_rear}", "Look behind (hold)"),
                 },
             };
             d["paintball"] = new IntroCard

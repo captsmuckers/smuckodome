@@ -48,6 +48,8 @@ namespace SmuckoDome.Core.Kart
         /// while <see cref="Rolls"/> says no.</summary>
         public Func<KartRace, KartRacer, bool>? Can;
         public Func<KartRace, bool>? Rolls;
+        /// <summary>One of wave 3's: only with <see cref="KartRace.Riot"/>.</summary>
+        public bool Riot;
         /// <summary>A press (r, fired behind?).</summary>
         public Action<KartRace, KartRacer, bool>? Use;
         /// <summary>Every tick while it fires (<see cref="Rate"/> &gt; 0).</summary>
@@ -123,17 +125,20 @@ namespace SmuckoDome.Core.Kart
             return id;
         }
 
+        /// <summary>Do hooks give it at all now?</summary>
+        public bool MayRoll(KartItemDef d) => (!d.Riot || Riot) && (d.Rolls == null || d.Rolls(this));
+
         string Draw(KartClass c, int third, GodotGlobalRandom g)
         {
             long total = 0;
             foreach (var d in ItemTable)
-                if (d.Class == c && (d.Rolls == null || d.Rolls(this)))
+                if (d.Class == c && MayRoll(d))
                     total += d.Weight[third];
             long roll = g.Randi() % Math.Max(total, 1);
             KartItemDef? last = null;
             foreach (var d in ItemTable)
             {
-                if (d.Class != c || d.Weight[third] <= 0 || (d.Rolls != null && !d.Rolls(this)))
+                if (d.Class != c || d.Weight[third] <= 0 || !MayRoll(d))
                     continue;
                 last = d;
                 roll -= d.Weight[third];

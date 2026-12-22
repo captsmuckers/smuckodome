@@ -59,7 +59,7 @@ namespace SmuckoDome.Core.Kart
         /// <summary>May a gunship come now? One at a time, a while between two, not at the start, not in the last metres.</summary>
         public bool ShipOk(int caller = 0)
         {
-            if (RaceT < ShipFrom || _sinceShip < ShipCooldown || Things.Exists(t => t.Kind == "gunship"))
+            if (LilithOnTrack || RaceT < ShipFrom || _sinceShip < ShipCooldown || Things.Exists(t => t.Kind == "gunship"))
                 return false;
             return TopDog(caller) is { } o && !NearlyHome(o);
         }

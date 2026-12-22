@@ -102,7 +102,7 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.AreEqual(24, KartRace.ItemTable.Count, "all three waves and the phone");
             foreach (KartClass c in Enum.GetValues(typeof(KartClass)))
                 for (int third = 0; third < 3; third++)
-                    Assert.Greater(KartRace.ItemTable.Where(d => d.Class == c).Sum(d => d.Weight[third]), 0, c + " has something for third " + third);
+                    Assert.Greater(KartRace.ItemTable.Where(d => d.Class == c && !d.Riot).Sum(d => d.Weight[third]), 0, c + " has something for third " + third);
             foreach (var d in KartRace.ItemTable)
             {
                 Assert.IsTrue(d.Bot != null && (d.Use != null || (d.Firing != null && d.Rate > 0.0)), d.Id + " does something and the CPUs know how");
@@ -112,10 +112,11 @@ namespace SmuckoDome.Core.Tests.Kart
         }
 
         [Test]
-        public void ThePlaceDecidesTheOdds()
+        public void ThePlaceDecidesTheOdds([Values(false, true)] bool riot)
         {
             var rs = Karts(Enumerable.Range(0, 9).Select(i => (0.0, -10.0 - i * 6)).ToArray());
             _o.RaceT = 60.0;   // (a gunship may come)
+            _o.Riot = riot;
             foreach (KartClass c in Enum.GetValues(typeof(KartClass)))
                 foreach (var (rank, third) in new[] { (1, 0), (4, 1), (8, 2) })
                 {
@@ -129,9 +130,9 @@ namespace SmuckoDome.Core.Tests.Kart
                             id = _o.RollItem(r, c, _g);
                         got[id] = got.TryGetValue(id, out int v) ? v + 1 : 1;
                     }
-                    double sum = KartRace.ItemTable.Where(d => d.Class == c).Sum(d => d.Weight[third]);
+                    double sum = KartRace.ItemTable.Where(d => d.Class == c && (riot || !d.Riot)).Sum(d => d.Weight[third]);
                     foreach (var d in KartRace.ItemTable)
-                        Assert.AreEqual(d.Class == c ? d.Weight[third] / sum : 0.0, (got.TryGetValue(d.Id, out int v) ? v : 0) / 4000.0, 0.035, d.Id + " for rank " + rank);
+                        Assert.AreEqual(d.Class == c && (riot || !d.Riot) ? d.Weight[third] / sum : 0.0, (got.TryGetValue(d.Id, out int v) ? v : 0) / 4000.0, 0.035, d.Id + " for rank " + rank);
                 }
             int leader = 0, again = 0;
             for (int k = 0; k < 4000; k++)

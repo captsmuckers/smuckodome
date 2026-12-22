@@ -260,6 +260,25 @@ namespace SmuckoDome.Core.Tests.Kart
             return S(a, b, c) * S(a, b, d) < 0f && S(c, d, a) * S(c, d, b) < 0f;
         }
 
+        /// <summary>Her moment: nobody calls a gunship or turns into a tank while she's out, nobody rolls one.</summary>
+        [Test]
+        public void NothingElseBigWhileSheIsOut()
+        {
+            var rs = On("court", 500, 300, 60);
+            _o.Riot = true;
+            Assert.IsTrue(_o.ShipOk() && _o.TankOk());
+            Call(rs[2]);
+            Assert.IsFalse(_o.ShipOk() || _o.TankOk(), "from the moment it rings");
+            _o.Give(rs[1], "gunship");
+            Assert.IsFalse(_o.UseFront(rs[1], false));
+            Assert.AreEqual("gunship", rs[1].Item, "it's kept for later");
+            for (int k = 0; k < 2000; k++)
+                foreach (KartClass c in Enum.GetValues(typeof(KartClass)))
+                    Assert.IsFalse(_o.RollItem(rs[1], c, _g) is "gunship" or "tank");
+            Run(45.0, null, () => !_o.LilithOnTrack);
+            Assert.IsTrue(_o.ShipOk() && _o.TankOk(), "and then again");
+        }
+
         // ------------------------------------------------------------------ her gun
 
         [Test]

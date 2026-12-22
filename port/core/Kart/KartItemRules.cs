@@ -52,7 +52,7 @@ namespace SmuckoDome.Core.Kart
             },
             new KartItemDef
             {
-                Id = "tank", Name = "BIGGER PROBLEM", Class = KartClass.Guns, Weight = new[] { 0, 0, 3 }, Ammo = new[] { 4, 4, 4 }, Gap = 0.6, Sound = "st_cannon", Pitch = 1.25,
+                Riot = true, Id = "tank", Name = "BIGGER PROBLEM", Class = KartClass.Guns, Weight = new[] { 0, 0, 3 }, Ammo = new[] { 4, 4, 4 }, Gap = 0.6, Sound = "st_cannon", Pitch = 1.25,
                 Rolls = g => g.TankOk(), Can = (g, r) => r.TankT > 0.0 || g.TankOk(), Use = (g, r, back) => g.TankUse(r, back),
                 Bot = (g, r) => r.TankT <= 0.0 ? g.StraightAhead(r, 0.6) && g.Near(r, 25.0) ? 1 : 0 : g.InSights(r, 1, 30.0, 4.0) != null ? 1 : g.InSights(r, -1, 15.0, 4.0) != null ? -1 : 0,
             },
@@ -96,7 +96,7 @@ namespace SmuckoDome.Core.Kart
             },
             new KartItemDef
             {
-                Id = "police", Name = "SNITCH", Class = KartClass.Boom, Weight = new[] { 0, 1, 3 }, Sound = "kart_radio", Pitch = 0.85, NeedsAhead = true,
+                Riot = true, Id = "police", Name = "SNITCH", Class = KartClass.Boom, Weight = new[] { 0, 1, 3 }, Sound = "kart_radio", Pitch = 0.85, NeedsAhead = true,
                 Use = (g, r, back) => g.PoliceUse(r), Bot = (g, r) => g.Ahead(r, 3.0, 45.0) ? 1 : 0,
             },
             // ---- green: dirty
@@ -138,12 +138,12 @@ namespace SmuckoDome.Core.Kart
             },
             new KartItemDef
             {
-                Id = "zombies", Name = "DEAD WEIGHT", Class = KartClass.Dirty, Weight = new[] { 0, 2, 4 }, BotDefault = -1, Sound = "dl_groan",
+                Riot = true, Id = "zombies", Name = "DEAD WEIGHT", Class = KartClass.Dirty, Weight = new[] { 0, 2, 4 }, BotDefault = -1, Sound = "dl_groan",
                 Use = (g, r, back) => g.ZombiesUse(r), Bot = (g, r) => g.InSights(r, -1, 20.0, 30.0) != null ? -1 : 0,
             },
             new KartItemDef
             {
-                Id = "ball", Name = "BALL AND CHAIN", Class = KartClass.Dirty, Weight = new[] { 0, 2, 3 }, Sound = "ltw_chain", Pitch = 0.7,
+                Riot = true, Id = "ball", Name = "BALL AND CHAIN", Class = KartClass.Dirty, Weight = new[] { 0, 2, 3 }, Sound = "ltw_chain", Pitch = 0.7,
                 Use = (g, r, back) => g.Put("ball", r, KartPos(r), t => t.Target = r.Pid), Bot = (g, r) => g.Near(r, 5.0) ? 1 : 0,
             },
             // ---- blue: go

@@ -47,6 +47,7 @@ namespace SmuckoDome.Tests.PlayMode
             KartRaceMode.LabOverride = "";
             KartRaceMode.TrackArg = "";
             KartRaceMode.CupState = null;
+            KartRaceMode.Riot = false;
             KartRaceMode.ItemsOff = false;
         }
 
@@ -564,6 +565,11 @@ namespace SmuckoDome.Tests.PlayMode
             if (w.Given >= KartRace.ItemTable.Count || R.RaceT < 25.0 + 3.0 * w.Given)
                 return;
             var d = KartRace.ItemTable[w.Given];
+            if (d.Riot && !R.Riot)
+            {
+                w.Given++;   // (wave 3 is off)
+                return;
+            }
             if (d.Id != KartRace.Phone && d.Rolls != null && !d.Rolls(R))
                 return;   // (a gunship or a tank: when one may come)
             var racing = m.Racers.Where(r => !r.R.Fin && r.R.Cpu && r.R.SpinT <= 0.0 && r.R.TankT <= 0.0).OrderBy(r => r.R.Rank).ToList();
@@ -579,8 +585,15 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         [UnityTest, Category("Slow")]
-        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow")] string track)
+        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow")] string track) => Sixteen(track, false);
+
+        /// <summary>The same with --kart-wave3.</summary>
+        [UnityTest, Category("Slow")]
+        public IEnumerator SixteenWithWaveThree([Values("court", "jungle")] string track) => Sixteen(track, true);
+
+        IEnumerator Sixteen(string track, bool riot)
         {
+            KartRaceMode.Riot = riot;
             double plain = 0.0;
             long stuck = 0, most = 0;
             yield return Race(track, false, (_, lm, __, laps) => { plain = laps.Average(); stuck = L(lm, "unstuck"); });
@@ -595,13 +608,18 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.Less(laps.Average(), plain * 1.3, "laps against " + plain + " without items");
                 Assert.AreEqual(KartRace.ItemTable.Count, w.Given, "every weapon was handed out once");
                 foreach (var d in KartRace.ItemTable)
-                    Assert.Greater(L(lm, "used_" + d.Id), 0L, d.Id + " was used");
+                    if (riot || !d.Riot)
+                        Assert.Greater(L(lm, "used_" + d.Id), 0L, d.Id + " was used");
+                    else
+                        Assert.AreEqual(0L, L(lm, "used_" + d.Id) + L(lm, "got_" + d.Id), d.Id + " is held back");
                 Assert.Greater(L(lm, "dropped"), 0L);
                 Assert.Greater(L(lm, "loose_taken"), 0L, "someone picks up what's dropped");
-                var things = new[] { "hit_clingy", "strikes", "hit_safe", "hit_sticky", "passed", "stolen", "hit_flamer", "doubles", "grabbed", "hit_police", "hit_ball", "hit_tank" };
-                Assert.GreaterOrEqual(things.Count(k => L(lm, k) > 0L), things.Length - 3, "and what they did: " + string.Join(", ", things.Where(k => L(lm, k) == 0L)) + " never");
-                Assert.AreEqual(1L, L(lm, "truck"), "the arms truck came");
-                Assert.Greater(L(lm, "spilled"), 0L, "and someone got something out of it");
+                var things = new List<string> { "hit_clingy", "strikes", "hit_safe", "hit_sticky", "passed", "stolen", "hit_flamer", "doubles", "hit_lilith" };
+                if (riot)
+                    things.AddRange(new[] { "grabbed", "hit_police", "hit_ball", "hit_tank" });
+                Assert.GreaterOrEqual(things.Count(k => L(lm, k) > 0L), things.Count - 3, "and what they did: " + string.Join(", ", things.Where(k => L(lm, k) == 0L)) + " never");
+                Assert.AreEqual(riot ? 1L : 0L, L(lm, "truck"), "the arms truck");
+                Assert.AreEqual(riot, L(lm, "spilled") > 0L, "and someone got something out of it");
                 Assert.LessOrEqual(L(lm, "unstuck"), stuck + 3L, "nobody gets stuck");
                 Assert.LessOrEqual(L(lm, "fell"), 6L, "hardly a fall");
                 Assert.LessOrEqual(L(lm, "offtrack"), 12L, "or a rescue");

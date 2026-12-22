@@ -57,6 +57,7 @@ namespace SmuckoDome.Modes.Kart
         void ItemsBuild()
         {
             var R = Race!;
+            R.Riot |= Riot;
             R.Used = OnUsed;
             R.Slipped = r => { if (ByPid.TryGetValue(r.Pid, out var x)) x.D.Wob = Game.Rng.Randf() < 0.5 ? 4.0 : -4.0; };   // a fishtail (kart_drive.gd)
             R.Snatched = (r, h) => SendAll(new KartSnatchMsg { Pid = r.Pid, Hook = R.Hooks.IndexOf(h) }, Delivery.Unreliable, OnSnatch);
@@ -76,7 +77,11 @@ namespace SmuckoDome.Modes.Kart
                 Race!.SetHooks();
         }
 
-        void SendAll<TM>(TM m, Delivery how, Action<TM> here) where TM : class, INetMessage, new()
+        /// <summary>--kart-wave3: the tank, the zombies, the police car, the ball and chain and the arms truck are in the race (off without it:
+        /// KartRace.Riot). The server's word.</summary>
+        public static bool Riot = Array.IndexOf(Environment.GetCommandLineArgs(), "--kart-wave3") >= 0;
+
+                void SendAll<TM>(TM m, Delivery how, Action<TM> here) where TM : class, INetMessage, new()
         {
             if (!Game.Roster.Dedicated)
                 here(m);

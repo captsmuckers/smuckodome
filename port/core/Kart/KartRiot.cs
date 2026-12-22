@@ -21,13 +21,17 @@ namespace SmuckoDome.Core.Kart
         public const double TruckV = 15.0, TruckWaits = 9.0, TruckLife = 30.0, TruckLead = 36.0, TruckGap = 0.5, TruckR = 2.4;
         public const int TruckLoad = 8;
 
+        /// <summary>Wave 3 (the tank, the zombies, the police car, the ball and chain, the arms truck) is held back since 2026-12-22: a new player found
+        /// there was far too much going on already. --kart-wave3 (Unity's KartRaceMode) brings all of it back.</summary>
+        public bool Riot;
+
         bool _truckCame;
         readonly HashSet<int> _drifting = new HashSet<int>();
 
         // ------------------------------------------------------------------ BIGGER PROBLEM
 
         /// <summary>May someone turn into a tank now? Two at most, and not at the start.</summary>
-        public bool TankOk() => RaceT > ShipFrom && Racers.FindAll(o => o.TankT > 0.0).Count < TankMax;
+        public bool TankOk() => !LilithOnTrack && RaceT > ShipFrom && Racers.FindAll(o => o.TankT > 0.0).Count < TankMax;
 
         /// <summary>The first press makes the tank; the next three are its shells.</summary>
         void TankUse(KartRacer r, bool back)
@@ -232,7 +236,7 @@ namespace SmuckoDome.Core.Kart
 
         void TruckTick(double dt)
         {
-            if (_truckCame || Laps < 2 || Hooks.Count == 0)
+            if (!Riot || _truckCame || Laps < 2 || Hooks.Count == 0)
                 return;
             KartRacer? first = null;
             foreach (var r in Racers)

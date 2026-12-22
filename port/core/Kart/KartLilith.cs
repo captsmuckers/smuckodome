@@ -10,7 +10,7 @@ namespace SmuckoDome.Core.Kart
     /// THE BAT PHONE (the owner, 2026-12-21): rare, and only ever for the kart in last place. It rings once and Lilith comes out from the side of
     /// the road behind the caller in a kart of her own, faster than anyone, on her way to first place. Whoever is close enough as she
     /// goes by gets shot and insulted (never the caller; the rules on being hit are the same as ever: a shield or keeping away from her saves you). She draws
-    /// level with first place, shoots them, says her last word and is gone in a cloud of bats. One of her at a time, about one a race.
+    /// level with first place, shoots them, says her last word and is gone in a cloud of bats. One of her at a time, about one a race; while she's out no gunship is called and nobody turns into a tank: it's her moment.
     /// All of it is the server's: she follows the road's line, so tunnels, ramps and roofs are nothing to her, and nobody can crash into her.
     /// </summary>
     public partial class KartRace
