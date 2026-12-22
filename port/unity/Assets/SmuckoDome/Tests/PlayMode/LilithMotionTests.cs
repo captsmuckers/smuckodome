@@ -135,12 +135,14 @@ namespace SmuckoDome.Tests.PlayMode
                         Assert.Ignore("the bartender's clips aren't installed");
                     var (r0, l0) = b.LabHands;
                     float fast = 0f, drift = 0f, jump = -1f;
+                    string when = "";
                     for (int i = 0; i < 60 * (spec.Length + 1f); i++)
                     {
                         b.Step(1f / 60f);
                         var (r1, l1) = b.LabHands;
-                        if (i > 30)
-                            fast = Mathf.Max(fast, Mathf.Max((r1 - r0).magnitude, (l1 - l0).magnitude) * 60f);
+                        float vr = (r1 - r0).magnitude * 60f, vl = (l1 - l0).magnitude * 60f;
+                        if (i > 30 && Mathf.Max(vr, vl) > fast)
+                            (fast, when) = (Mathf.Max(vr, vl), (vr > vl ? "right" : "left") + " at " + (i / 60f).ToString("0.00") + " s");
                         (r0, l0) = (r1, l1);
                         if (b.TakeOn && i > 30 && Mathf.Abs(b.TakeDrift) < 90f)
                             drift = Mathf.Max(drift, Mathf.Abs(b.TakeDrift));
@@ -150,7 +152,7 @@ namespace SmuckoDome.Tests.PlayMode
                     Debug.Log("Lilith take " + take + ": jump " + (jump * 1000f).ToString("0.0") + " mm, drift " + drift.ToString("0.000") + " s, fastest hand " + fast.ToString("0.0") + " m/s");
                     Assert.That(jump, Is.InRange(0f, 0.002f), take + ": the glass as she lets go");
                     Assert.Less(drift, 0.05f, take + ": the clip against her clock");
-                    Assert.Less(fast, 3.5f, take + ": her hands");
+                    Assert.Less(fast, 3.5f, take + ": her hands (" + when + ")");
                 }
                 finally
                 {
