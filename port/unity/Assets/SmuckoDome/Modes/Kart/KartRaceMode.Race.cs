@@ -53,6 +53,8 @@ namespace SmuckoDome.Modes.Kart
             /// <summary>(tests) ticks played with the last input again, for want of the next; inputs left out to catch up. Each is a tick's travel between
             /// the client and here.</summary>
             public int KinLate, KinSkip;
+            /// <summary>(tests) so many ticks as if nothing came from them.</summary>
+            public int LabStall;
             // lab flags (kart_race.gd r["lab_*"])
             public bool LabAuto, LabRoad, LabHoldH, LabHold, LabDone, LabBoosted, ShotTp;
             public double? LabGas;
@@ -402,7 +404,7 @@ namespace SmuckoDome.Modes.Kart
             if (R.Clock - r.R.KinT < 0.5)
             {
                 var q = r.KinQ;
-                if (q.Count > 0)
+                if (r.LabStall > 0 ? r.LabStall-- < 0 : q.Count > 0)
                 {
                     var e = q[0];
                     q.RemoveAt(0);

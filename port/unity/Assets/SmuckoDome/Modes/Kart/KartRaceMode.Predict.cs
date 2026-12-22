@@ -50,6 +50,7 @@ namespace SmuckoDome.Modes.Kart
             _gasT = -1.0;
             v.KartState = Pc;
             Pred.Reset();
+            Pred.Clear = (from, to) => KartDrive.Clear(v, from, to);
             _ackNew = false;
         }
 

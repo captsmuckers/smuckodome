@@ -266,7 +266,7 @@ namespace SmuckoDome.Game.Entities
                 return;
             (_p0, _q0) = (_p1, _q1);
             var now = Rb.position;
-            bool jump = !_ticked || (now - _real).sqrMagnitude > Jumped * Jumped;
+            bool jump = !_ticked || (now - _real - _put).sqrMagnitude > Jumped * Jumped;
             _real = now;
             _lag -= _put;
             _put = Vector3.zero;
