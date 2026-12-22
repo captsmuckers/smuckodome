@@ -14,7 +14,10 @@ namespace SmuckoDome.Modes.Kart
     {
         /// <summary>The sparks' colors: before the first tier, blue, orange, purple.</summary>
         public static readonly Color[] TierColor = { new Color(1f, 0.93f, 0.72f), new Color(0.25f, 0.62f, 1f), new Color(1f, 0.52f, 0.08f), new Color(0.86f, 0.25f, 1f) };
-        static readonly Color Dust = new Color(0.62f, 0.52f, 0.38f);
+        /// <summary>What flies up off the road: earth, or snow (brown puffs on white snow looked like dirt on the screen).</summary>
+        static readonly Color Earth = new Color(0.62f, 0.52f, 0.38f), SnowDust = new Color(0.93f, 0.95f, 1f);
+        public Color Dust = Earth;
+        public static Color DustOf(string track) => track == "snow" ? SnowDust : Earth;
 
         readonly VehicleBody _v;
         readonly Transform _root;

@@ -58,6 +58,8 @@ namespace SmuckoDome.Modes.Kart
         public override void LocalDrive(SmuckoDome.Game.Input.GameControls.Driving d, ref Vec2 raw, ref int bits)
         {
             raw = Drive(d.Steer, d.Gas, d.Brake, d.Drift, d.Item, d.Back, ref bits);
+            if (SmuckoDome.Game.UI.UserSettings.SteerHelp)
+                bits |= KartHelp.Bit;   // (every tick says so: Settings changes it in the middle of a race)
             _rearTill = d.Rear ? Time.unscaledTime + 0.12f : 0f;   // (a menu over the race: nobody's holding it)
         }
         float _rearTill;

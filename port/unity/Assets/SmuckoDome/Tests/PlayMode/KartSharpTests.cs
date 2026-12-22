@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using SmuckoDome.App;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Net;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Camera;
 using SmuckoDome.Game.Entities;
@@ -115,6 +116,77 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.Less(late, 0.36, "a tick late at most");
             }
             Assert.IsEmpty(bad, string.Join("; ", bad));
+        }
+
+        /// <summary>Somebody walking (the yard, 120 frames a second): what hangs on them moves on evenly every frame. A body that holds something or sits is drawn
+        /// where it is, and what the mirror turns stays turned.</summary>
+        [UnityTest]
+        public IEnumerator SomebodyWalkingIsSharpToo()
+        {
+            double Uneven(bool on, out double late)
+            {
+                WalkDraw.On = on;
+                late = 0.0;
+                try
+                {
+                    using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
+                    srv.Manual = true;
+                    srv.Session.ServerLoadMode("lobby");
+                    double acc = 0.0, worst = 0.0;
+                    srv.Session.TickClock = () => acc * 60.0;
+                    srv.Session.LocalBot = (me, t) => InputFrame.Of(new System.Numerics.Vector2(0f, -1f), Buttons.None);
+                    Transform? spot = null;
+                    var at = new List<Vector3>();
+                    PlayerBody? b = null;
+                    for (int f = 0; f < 240; f++)
+                    {
+                        for (acc += 1.0 / 120.0; acc >= 1.0 / 60.0 - 1e-9; acc -= 1.0 / 60.0)
+                            srv.Session.Tick();
+                        acc = Math.Max(acc, 0.0);
+                        if (!srv.Session.PlayersByPeer.TryGetValue(1, out var p))
+                            continue;
+                        b = (PlayerBody)p;
+                        if (spot == null)
+                        {
+                            spot = new GameObject("spot").transform;
+                            spot.SetParent(b.transform, false);
+                        }
+                        b.GetComponent<WalkDraw>()?.Draw();
+                        late = Math.Max(late, Vector3.Distance(spot.position, b.transform.position));
+                        if (f > 40 && f < 85)   // (before they get to a wall)
+                            at.Add(spot.position);
+                    }
+                    for (int i = 1; i < at.Count - 1; i++)
+                        worst = Math.Max(worst, (at[i] - (at[i - 1] + at[i + 1]) * 0.5f).magnitude);
+                    Assert.Greater(Vector3.Distance(at[0], at[at.Count - 1]), 0.8f, "they walked");
+                    if (on)
+                    {
+                        var d = b!.GetComponent<WalkDraw>();
+                        b.NetFlags |= 1;
+                        d.Draw();
+                        Assert.Less(Vector3.Distance(spot!.position, b.transform.position), 1e-4f, "holding something: where it is");
+                        b.NetFlags &= ~1;
+                        d.Draw();
+                        spot.localRotation = Quaternion.Euler(0f, 90f, 0f);   // (the mirror)
+                        b.NetFlags |= 1;
+                        d.Draw();
+                        Assert.Less(Quaternion.Angle(spot.localRotation, Quaternion.Euler(0f, 90f, 0f)), 0.1f, "left as it was turned");
+                        Assert.Less(spot.localPosition.magnitude, 1e-4f, "and back in its place");
+                    }
+                    return worst;
+                }
+                finally
+                {
+                    WalkDraw.On = true;
+                }
+            }
+            double was = Uneven(false, out _);
+            yield return null;
+            double now = Uneven(true, out double behind);
+            Debug.Log(GdFormat.F("PCLAB walk_sharp: a frame is off by %.1f mm drawn at the ticks, %.1f mm between them; at most %.0f mm behind", was * 1000.0, now * 1000.0, behind * 1000.0));
+            Assert.Greater(was, 0.01, "(the fault)");
+            Assert.Less(now, was * 0.25);
+            Assert.Less(behind, 0.25);
         }
 
         /// <summary>The PC saw a kart at 26 m/s move 0.24 m in one tick and 0.43 in the next. Eight CPUs race: every tick a kart moves as far as its speed

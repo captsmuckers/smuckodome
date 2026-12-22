@@ -181,6 +181,18 @@ namespace SmuckoDome.Game.UI
             set => Set("net.look", SmuckoDome.Core.Players.Looks.Valid(value) ? value : "");
         }
 
+        /// <summary>Kart: the steering help (Core KartHelp), for people who find the karts too twitchy. A new player has it as SteerHelpDefault says.</summary>
+        public const bool SteerHelpDefault = false;
+        public static bool SteerHelp
+        {
+            get => Get("controls.steer_help") is string s ? s == "1" : SteerHelpDefault;
+            set
+            {
+                Set("controls.steer_help", value ? "1" : "0");
+                Changed?.Invoke();
+            }
+        }
+
         public static bool LtwGrid
         {
             get => Get("controls.ltw_grid") == "1";
