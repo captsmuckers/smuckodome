@@ -221,7 +221,7 @@ namespace SmuckoDome.Core.Tests.Bartender
         {
             var p = Repo.Persona();
             // (the owner's own words, 2026-12-22, three short sentences: event lines are said as written, the two-sentence rule is for her brain's)
-            const string own = "A round for the house? How sweet. Buying friends by the glass.";
+            const string own = "A round for the house? How sweet. Buying friends by the glass, are you?";
             CollectionAssert.Contains(p.Events["round"].Lines, own);
             foreach (var l in ScriptedBartender.AllLines(p))
                 if (l != own)
