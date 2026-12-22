@@ -141,6 +141,8 @@ namespace SmuckoDome.Core.Kart
             var aim = cur;
             if (!r.Narrow[i] && !r.Narrow[(i + 1) % n])
                 aim += new Vector2(-sdir.Y, sdir.X) * (float)r.Lane * (float)GdMath.Clamp((T.W - 6.0) / 10.0, 0.0, 0.4);
+            if (T.Belts.Count > 0)
+                aim = BotBeltAim(aim);   // (port: the belt that runs its way)
             var fw = new Vector2(-v.BasisZ.X, -v.BasisZ.Z).Normalized();
             var rt = new Vector2(-fw.Y, fw.X);
             var obs = T.LiveObstacles != null ? T.LiveObstacles() : T.Obstacles();

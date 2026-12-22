@@ -294,10 +294,89 @@ def pb_crab(): return planks('#ffd873') + T(320, 218, 1.45, crab()) + ''.join(P(
 @art(640, 400)
 def pb_sandbar():
     return planks('#7fd4e8') + P('M18,250 q50,-34 100,0 t100,0 t100,0 t100,0 t100,0 t104,0 L622,382 L18,382 Z', '#1f7fae') + P('M250,262 C262,170 330,110 392,96 C372,150 384,214 420,262 Z', '#4a5a72', INK, 9) + P('M222,268 q28,-18 56,0 M396,268 q28,-18 56,0', s='#fff', w=8) + P('M18,310 q50,-30 100,0 t100,0 t100,0 t100,0 t100,0 t104,0 L622,382 L18,382 Z', '#155f8a') + T(150, 140, 1, P('M0,-58 L62,48 L-62,48 Z', '#ffc53a', INK, 9), P('M0,-20 L0,14 M0,30 L0,32', s=INK, w=12)) + T(514, 326, .9, P('M-70,0 L60,0 L48,26 L-58,26 Z', '#ff3a6b', INK, 6), C(-10, -26, 15, '#ffd0a8', f'stroke="{INK}" stroke-width="5"'), P('M-22,-30 q12,-20 26,0', INK), P('M-10,-10 L-10,0 M-12,-6 L-40,-34 M-8,-6 L24,-34', s=INK, w=7))
+# BOOM & SONS: the works' own pictures (the rules nobody keeps, the family, the score)
+def tin(c, w=640, h=400, edge='#1b1a1e'):
+    r = random.Random(9); o = R(0, 0, w, h, edge) + R(14, 14, w-28, h-28, c, 10)
+    o += ''.join(C(x, y, 7, '#8d8a84', f'stroke="{INK}" stroke-width="3"') for x in (32, w-32) for y in (32, h-32))
+    for _ in range(9):
+        x, y = r.choice([(r.randint(14, w-30), r.choice([18, h-30])), (r.choice([18, w-34]), r.randint(20, h-40))])
+        o += P(f'M{x},{y} q{r.randint(6, 20)},{r.randint(-8, 14)} {r.randint(18, 40)},{r.randint(0, 10)} q{r.randint(-12, 4)},{r.randint(14, 34)} {-r.randint(10, 26)},{r.randint(14, 30)} Z', '#7a4022', e='opacity=".75"') + P(f'M{x+8},{y+18} l{r.randint(-3, 3)},{r.randint(24, 70)}', s='#7a4022', w=5, e='opacity=".45"')
+    return o
+def bomb(body='#2a2d38', hi='#565c70', face='', fuse=True, spark=True):
+    return ((P('M10,-92 C16,-128 52,-134 58,-106', s=INK, w=17) + P('M10,-92 C16,-128 52,-134 58,-106', s='#d8b070', w=8) if fuse else '') + (T(60, -104, 1, P('M0,-30 L8,-9 L30,-8 L12,5 L19,27 L0,13 L-19,27 L-12,5 L-30,-8 L-8,-9 Z', '#ffc53a', INK, 5), C(0, 0, 8, '#fff')) if fuse and spark else '')
+        + R(-22, -100, 48, 26, '#8a8f9c', 5, f'stroke="{INK}" stroke-width="6"') + C(0, 0, 84, body, f'stroke="{INK}" stroke-width="7"') + P('M-56,-28 C-44,-56 -22,-64 -4,-66', s=hi, w=12) + face)
 @art(640, 400)
-def pb_gizmo():
-    teeth = ''.join(P('M-20,-128 L20,-128 L26,-96 L-26,-96 Z', '#ff8a2b', INK, 6, f'transform="rotate({a})"') for a in range(0, 360, 45))
-    return R(0, 0, 640, 400, '#d8dde6') + ''.join(P(f'M{x},0 l44,0 l-44,44 l-44,0 Z M{x},356 l44,0 l-44,44 l-44,0 Z', '#ffc53a') for x in range(0, 700, 88)) + R(0, 44, 640, 312, '#f4f1e6', 0, f'stroke="{INK}" stroke-width="6"') + T(190, 200, 1.02, teeth, C(0, 0, 102, '#ff8a2b', f'stroke="{INK}" stroke-width="7"'), C(-32, -20, 19, '#fff', f'stroke="{INK}" stroke-width="5"'), C(32, -20, 19, '#fff', f'stroke="{INK}" stroke-width="5"'), C(-28, -18, 8, INK), P('M20,-30 L44,-10 M44,-30 L20,-10', s=INK, w=7), P('M-36,34 Q0,14 36,34', s=INK, w=8), T(56, -64, 1, R(-34, -11, 68, 22, '#ffd9b0', 11, f'stroke="{INK}" stroke-width="4"'), R(-9, -7, 18, 14, '#f0b888'), r=38)) + T(462, 176, 1, *[T(x, 0, 1, R(-46, -66, 92, 132, INK, 10), R(-38, -58, 76, 116, '#23263a', 6), logo('O', 0, 0, 84, '#ff3a3a', 15), R(-46, -3, 92, 5, INK)) for x in (-52, 52)]) + T(462, 300, .8, R(-60, -14, 120, 24, '#ff3a3a', 8, f'stroke="{INK}" stroke-width="6"'), C(-40, 16, 17, INK), C(44, 16, 17, INK), P('M70,-30 l26,-16 M74,-6 l34,0 M68,16 l24,16', s='#ff8a2b', w=9), P('M-18,-18 L-8,-42 L20,-42', s=INK, w=8))
+def pb_works_family():
+    papa = (P('M-46,-26 Q-28,-42 -10,-28 M12,-28 Q30,-42 48,-26', s='#e9e4d6', w=9) + C(-26, -8, 14, '#fff', f'stroke="{INK}" stroke-width="4"') + C(30, -8, 14, '#fff', f'stroke="{INK}" stroke-width="4"') + C(-22, -6, 6, INK) + C(34, -6, 6, INK)
+        + P('M2,20 C-10,10 -44,12 -66,34 C-44,40 -14,42 2,30 C18,42 48,40 70,34 C48,12 14,10 2,20 Z', '#e9e4d6', INK, 5) + P('M-6,52 Q4,58 14,52', s='#e9e4d6', w=6))
+    hat = R(-52, -104, 104, 14, INK, 5) + R(-36, -164, 72, 66, INK, 6) + R(-36, -118, 72, 13, '#c4382a')
+    def boy(m, k): return (C(-22, -8, 15, '#fff', f'stroke="{INK}" stroke-width="4"') + C(24, -8, 15, '#fff', f'stroke="{INK}" stroke-width="4"') + C(-20+k, -5, 7, INK) + C(26+k, -5, 7, INK) + m)
+    grin = P('M-34,22 Q0,54 36,22 Z', '#fff', INK, 5) + P('M-12,31 L-12,38 M10,33 L10,38', s=INK, w=4)
+    sulk = P('M-24,40 Q2,20 28,40', s='#e9e4d6', w=8)
+    missing = P('M-34,22 Q0,54 36,22 Z', '#fff', INK, 5) + R(-6, 24, 14, 13, INK) + P('M-52,-30 L-28,-52', s='#d9a38a', w=12)
+    return ('<defs>' + rad('gl', (0, '#e8c47a', 1), (1, '#8a5a2c', 1)) + '</defs>' + R(0, 0, 640, 400, '#8a5a24') + R(12, 12, 616, 376, '#d9a441', 8, f'stroke="{INK}" stroke-width="5"') + R(38, 38, 564, 324, 'url(#gl)', 4, f'stroke="{INK}" stroke-width="6"')
+        + P('M38,330 C180,300 460,300 602,330 L602,362 L38,362 Z', '#6b2a22') + T(318, 218, 1.32, bomb('#23252e', '#4d5266', papa, fuse=False), hat)
+        + T(132, 270, .82, bomb('#7a2a26', '#b85a48', boy(grin, 4))) + T(506, 272, .8, bomb('#2f4a3a', '#5f8468', boy(sulk, -5))) + T(420, 312, .5, bomb('#34466e', '#6a80b4', boy(missing, 0)))
+        + ''.join(C(x, y, 9, '#8a5a24', f'stroke="{INK}" stroke-width="4"') for x in (25, 615) for y in (25, 375)))
+def nope(c='#d8281e'): return C(0, 0, 138, 'none', f'stroke="{INK}" stroke-width="42"') + C(0, 0, 138, 'none', f'stroke="{c}" stroke-width="28"') + P('M-94,-94 L94,94', s=INK, w=42) + P('M-94,-94 L94,94', s=c, w=28)
+@art(640, 400)
+def pb_works_smoke():
+    # no smoking (someone has stubbed three out on it), and what happens
+    cig = P('M-92,30 L56,-10 L64,16 L-84,56 Z', '#f6f2e6', INK, 7) + P('M-92,30 L-50,19 L-42,45 L-84,56 Z', '#e0903a', INK, 7) + P('M56,-10 L74,-15 L82,11 L64,16 Z', '#ff5a2b', INK, 6) + P('M84,-26 C64,-50 104,-60 84,-88 C74,-104 90,-116 96,-122', s='#8a8f9c', w=11)
+    burn = lambda x, y: C(x, y, 15, '#5a3a22') + C(x, y, 9, '#17120f') + P(f'M{x-4},{y+3} l26,17', s='#e9e4d6', w=11)
+    return tin('#f2c230') + T(196, 200, 1.02, cig, nope()) + P('M352,200 L398,200 M384,182 L404,200 L384,218', s=INK, w=14) + T(516, 196, 1.0, P('M0,-120 L26,-62 L84,-98 L62,-32 L124,-18 L66,16 L104,76 L36,52 L10,116 L-20,54 L-84,86 L-58,22 L-112,-2 L-58,-30 L-88,-92 L-26,-60 Z', '#ff6a2b', INK, 7), P('M0,-66 L14,-32 L48,-46 L34,-12 L66,0 L34,14 L44,46 L14,32 L0,62 L-14,32 L-46,44 L-34,12 L-62,-2 L-32,-14 L-44,-46 L-14,-32 Z', '#ffe07a'), P('M-30,-6 q-9,24 6,40 l0,14 l40,0 l0,-14 q16,-16 6,-40 q-26,-34 -52,0 Z', '#fff', INK, 5), C(-12, 10, 8, INK), C(14, 10, 8, INK)) + burn(92, 322) + burn(306, 82) + burn(330, 330)
+@art(640, 400)
+def pb_works_hat():
+    # wear a helmet: his has been worn (once)
+    return tin('#2f6fb0') + C(206, 206, 146, '#f4f1e6', f'stroke="{INK}" stroke-width="8"') + T(206, 226, 1.15, P('M-52,8 C-56,66 -26,84 0,84 C26,84 56,66 52,8 Z', '#e0a884', INK, 6), C(-20, 30, 8, INK), P('M10,20 L30,40 M30,20 L10,40', s=INK, w=7), P('M-22,62 Q0,50 24,62', s=INK, w=6), P('M-86,10 C-86,-84 86,-84 86,10 Z', '#ffc53a', INK, 7), R(-104, 4, 208, 18, '#ffc53a', 8, f'stroke="{INK}" stroke-width="7"')) + T(206, 166, 1, P('M-34,-122 L30,-122 L30,-60 L44,-60 L-2,-10 L-48,-60 L-34,-60 Z', '#6b7280', INK, 7), P('M-30,-8 L-12,-20 L0,-4 L16,-22 L32,-6', s=INK, w=7)) + T(492, 196, 1.0, P('M-94,40 C-94,-66 94,-66 94,40 Z', '#ffc53a', INK, 7), R(-112, 34, 224, 20, '#ffc53a', 8, f'stroke="{INK}" stroke-width="7"'), C(12, -10, 27, '#1b1a1e', f'stroke="{INK}" stroke-width="4"'), P('M12,-40 L4,-62 M40,-18 L62,-30 M-14,0 L-38,-6 M34,12 L50,30', s=INK, w=6), P('M-70,96 q70,30 140,0', s='#e0202e', w=20))
+@art(640, 400)
+def pb_works_hand():
+    # mind your fingers: five, four, three
+    def hand(n, bl=True):
+        f = [(-44, -62), (-15, -84), (15, -80), (43, -58)]
+        o = P('M-52,96 L-52,8 L52,8 L52,96 Z', '#e0a884', INK, 7) + P('M52,40 C84,34 92,2 78,-12 C66,-18 60,2 48,12', '#e0a884', INK, 7)
+        for k, (x, y) in enumerate(f):
+            if k < n: o += P(f'M{x-13},14 L{x-13},{y} Q{x},{y-18} {x+13},{y} L{x+13},14 Z', '#e0a884', INK, 7)
+            else: o += P(f'M{x-13},14 L{x-13},-6 Q{x},-18 {x+13},-6 L{x+13},14 Z', '#fff', INK, 6) + P(f'M{x-13},2 L{x+13},-2', s='#e0202e', w=5)
+        return o + R(-47, 12, 94, 40, '#e0a884')
+    return tin('#e8e2d0') + ''.join(T(x, 226, .92, hand(n)) + ''.join(R(x-52+k*28, 336, 20, 20, '#2f8a4a' if k < n else '#d8281e', 4, f'stroke="{INK}" stroke-width="4"') for k in range(4)) for x, n in ((126, 4), (320, 3), (514, 1))) + ''.join(P(f'M{x-24},200 L{x+20},200 M{x+6},184 L{x+24},200 L{x+6},216', s=INK, w=11) for x in (228, 424)) + R(14, 14, 612, 52, '#d8281e') + ''.join(P(f'M{x},14 l30,0 l-30,52 l-30,0 Z', '#fff') for x in range(44, 640, 70))
+@art(640, 400)
+def pb_works_exit():
+    # the way out: this way, quickly, on fire
+    man = C(20, -92, 24, '#fff') + P('M12,-62 L-14,6 M8,-52 L48,-28 L70,-52 M4,-52 L-40,-42 L-58,-8 M-14,6 L30,34 L22,84 M-14,6 L-50,46 L-96,44', s='#fff', w=25)
+    fire = P('M-40,-60 C-70,-84 -52,-110 -66,-132 C-30,-120 -26,-96 -20,-84 C-16,-104 -2,-116 2,-134 C20,-112 10,-92 -2,-70 Z', '#ff8a2b', INK, 5) + P('M-92,34 C-124,14 -106,-10 -122,-30 C-94,-24 -84,-6 -76,12 Z', '#ff8a2b', INK, 5) + P('M-60,-20 C-92,-34 -84,-58 -96,-72 C-68,-66 -54,-50 -46,-32 Z', '#ffc53a', INK, 5)
+    return tin('#1f8a4a') + R(420, 60, 160, 280, '#0e4a28', 4, f'stroke="#fff" stroke-width="13"') + P('M420,60 L500,92 L500,372 L420,340 Z', '#fff', INK, 4) + C(486, 226, 8, INK) + T(216, 212, 1.18, fire, man) + P('M318,212 L388,212 M364,186 L392,212 L364,238', s='#fff', w=17)
+@art(640, 400)
+def pb_works_days():
+    # days since the last accident: the board, its figure turned back to nought again (the pile of old figures under it)
+    def card(x, d): return R(x-62, 96, 124, 178, '#17181d', 10, f'stroke="{INK}" stroke-width="6"') + d + R(x-62, 181, 124, 7, INK) + C(x-52, 185, 6, '#8d8a84') + C(x+52, 185, 6, '#8d8a84')
+    o = P('M0,-58 C-34,-58 -40,-30 -40,0 C-40,30 -34,58 0,58 C34,58 40,30 40,0 C40,-30 34,-58 0,-58 Z', s='#f6f2e6', w=20)
+    skull = P('M-46,8 C-62,-66 62,-66 46,8 L28,18 L28,42 L-28,42 L-28,18 Z', '#fff', INK, 7) + C(-19, -8, 13, INK) + C(19, -8, 13, INK) + P('M0,6 L-7,18 L7,18 Z', INK) + P('M-12,28 L-12,42 M4,28 L4,42 M18,28 L18,42', s=INK, w=4)
+    sun = lambda x, dead: T(x, 54, 1, C(0, 0, 22, '#ffc53a' if not dead else '#5a5a60', f'stroke="{INK}" stroke-width="5"'), P('M-9,-6 L-3,0 M-3,-6 L-9,0 M3,-6 L9,0 M9,-6 L3,0 M-9,11 Q0,4 9,11', s=INK, w=4))
+    return tin('#c9c2ae') + R(14, 14, 612, 62, '#d8281e') + sun(110, 0) + sun(180, 1) + sun(250, 1) + P('M296,54 L346,54', s='#fff', w=10) + T(404, 46, .5, skull) + sun(490, 1) + sun(560, 1) + card(116, T(116, 185, 1, o)) + card(256, T(256, 185, 1, o)) + T(462, 196, 1.75, skull) + P('M388,276 L536,336 M536,276 L388,336', s=INK, w=30) + P('M388,276 L536,336 M536,276 L388,336', s='#f6f2e6', w=17) + ''.join(T(x, 338, 1, R(-22, -26, 44, 52, '#17181d', 5, f'stroke="{INK}" stroke-width="4"'), P(d, s='#f6f2e6', w=8), r=a) for x, a, d in ((78, -18, 'M-4,-14 L4,-16 L4,14'), (132, 12, 'M-10,-12 L10,-12 L-2,14'), (188, -6, 'M-9,-10 Q0,-20 9,-8 Q8,0 -10,13 L11,13'), (246, 24, 'M-4,-14 L4,-16 L4,14')))
+@art(640, 400)
+def pb_works_chart():
+    # production, up and up, out of the chart and through the roof; and the workforce
+    bars = ''.join(R(84+k*66, 318-h, 44, h, c, 0, f'stroke="{INK}" stroke-width="5"') for k, (h, c) in enumerate(((52, '#2a7f86'), (74, '#2a7f86'), (108, '#2a7f86'), (150, '#c98a1e'), (206, '#c98a1e'), (268, '#d8281e'))))
+    man = lambda x, s, e=1: T(x, 356, s, C(0, -30, 9, INK if e else '#b9b19c'), P('M0,-20 L0,2 M-12,-12 L12,-12 M0,2 L-8,20 M0,2 L8,20', s=INK if e else '#b9b19c', w=7))
+    return R(0, 0, 640, 400, '#3a3126') + R(14, 14, 612, 372, '#efe8d4', 4) + ''.join(P(f'M60,{y} L600,{y}', s='#c9bfa4', w=3) for y in (78, 138, 198, 258)) + bars + P('M60,44 L60,320 L604,320', s=INK, w=9) + P('M84,286 L172,262 L238,232 L300,196 L364,140 L430,74 L474,20', s=INK, w=21) + P('M84,286 L172,262 L238,232 L300,196 L364,140 L430,74 L474,20', s='#d8281e', w=11) + P('M446,34 L480,8 L486,50 Z', '#d8281e', INK, 6) + T(556, 130, .62, bomb()) + ''.join(man(84+k*42, 1, k < 5) for k in range(12))
+@art(640, 400)
+def pb_works_score():
+    # the proving ground's score: karts hit, karts not hit yet
+    kart = lambda x, y, dead: T(x, y, .92, R(-46, -8, 92, 26, '#d8281e' if not dead else '#6b6b70', 8, f'stroke="{INK}" stroke-width="6"'), R(-20, -28, 34, 26, '#ffc53a' if not dead else '#8d8a84', 6, f'stroke="{INK}" stroke-width="5"'), C(-30, 20, 14, INK), C(32, 20, 14, INK), C(-2, -38, 13, '#f6f2e6', f'stroke="{INK}" stroke-width="5"')) + (P(f'M{x-46},{y-46} L{x+46},{y+34} M{x+46},{y-46} L{x-46},{y+34}', s=INK, w=20)+P(f'M{x-46},{y-46} L{x+46},{y+34} M{x+46},{y-46} L{x-46},{y+34}', s='#ff3a2b', w=11) if dead else '')
+    tal = lambda x, y, n: ''.join(P(f'M{x+k*18},{y-24} l{(-1)**k*3},48', s='#f6f2e6', w=8) if k < 4 else P(f'M{x-10},{y+18} L{x+66},{y-16}', s='#f6f2e6', w=8) for k in range(n))
+    return R(0, 0, 640, 400, '#5b3a22') + R(16, 16, 608, 368, '#23302a', 6) + ''.join(kart(92, y, 1) + tal(180, y-6, 5) + tal(278, y-6, 5) + tal(376, y-6, n) for y, n in ((84, 5), (180, 4))) + P('M40,240 L600,240', s='#8fa598', w=5, e='stroke-dasharray="20 14"') + kart(92, 316, 0) + T(230, 306, 1, C(0, 0, 40, 'none', 'stroke="#f6f2e6" stroke-width="10"')) + T(544, 126, 1.0, C(0, 0, 58, '#f6f2e6', f'stroke="{INK}" stroke-width="6"'), C(0, 0, 41, '#d8281e'), C(0, 0, 25, '#f6f2e6'), C(0, 0, 11, '#d8281e'), C(14, -12, 9, INK), C(-26, 16, 9, INK), C(3, 4, 9, INK)) + T(500, 330, .46, bomb())
+@art(600, 800)
+def pb_works_want():
+    # the founder wants you (to stand a bit nearer to it)
+    face = (P('M-58,-34 Q-34,-58 -10,-34 M12,-34 Q36,-58 60,-34', s='#e9e4d6', w=12) + C(-32, -10, 18, '#fff', f'stroke="{INK}" stroke-width="5"') + C(36, -10, 18, '#fff', f'stroke="{INK}" stroke-width="5"') + C(-32, -8, 8, INK) + C(36, -8, 8, INK)
+        + P('M2,20 C-10,10 -44,12 -66,34 C-44,40 -14,42 2,30 C18,42 48,40 70,34 C48,12 14,10 2,20 Z', '#e9e4d6', INK, 5) + P('M-10,56 Q2,48 16,56', s='#e9e4d6', w=6))
+    hat = R(-56, -104, 112, 15, INK, 5) + R(-39, -170, 78, 70, INK, 6) + R(-39, -120, 78, 14, '#c4382a')
+    hand = (P('M-150,150 C-120,40 -60,-10 0,-6 L20,80 L-60,170 Z', '#7a2a26', INK, 9) + P('M-34,2 L26,-22 L52,56 L-6,84 Z', '#f6f2e6', INK, 8) + C(56, 20, 62, '#e0a884', f'stroke="{INK}" stroke-width="9"') + ''.join(P(f'M{18+k*4},{-20+k*28} q46,-14 58,10 q2,20 -44,18', '#e0a884', INK, 7) for k in range(3))
+        + C(92, 24, 42, '#e0a884', f'stroke="{INK}" stroke-width="9"') + C(98, 24, 26, '#eebc9a') + C(103, 24, 13, '#f6d0b4'))
+    return (R(0, 0, 600, 800, '#3a3126') + R(16, 16, 568, 768, '#efe4c4', 4) + rays(300, 330, 520, 18, '#d8281e', .82, .1).replace('<path', '<path clip-path="url(#k)"') + '<defs><clipPath id="k"><rect x="16" y="16" width="568" height="768"/></clipPath></defs>'
+        + R(0, 0, 600, 16, '#3a3126') + R(0, 784, 600, 16, '#3a3126') + R(0, 0, 16, 800, '#3a3126') + R(584, 0, 16, 800, '#3a3126') + T(300, 372, 2.15, bomb('#23252e', '#4d5266', face, fuse=False), hat) + T(270, 600, 1.35, hand)
+        + P('M16,700 l40,-26 l18,40 l30,-14 l-20,84 l-68,0 Z', '#6b5a40', e='opacity=".5"') + P('M470,16 l114,0 l0,120 l-36,-30 l-14,-40 l-40,-10 Z', '#6b5a40', e='opacity=".45"'))
 @art(640, 400)
 def pb_pirate():
     return planks('#c99a5a', frame='#3a2414') + T(230, 206, 1.35, P('M-96,30 L96,30 C86,76 56,88 0,88 C-56,88 -86,76 -96,30 Z', '#6b3a1f', INK, 7), P('M0,30 L0,-104 M-62,30 L-62,-52', s=INK, w=9), P('M4,-94 C52,-80 66,-30 58,14 L4,14 Z', '#fff4e0', INK, 6), P('M-58,-46 C-24,-38 -14,-10 -18,16 L-58,16 Z', '#fff4e0', INK, 6), C(30, -34, 14, INK), R(22, -26, 16, 14, INK), C(25, -35, 4, '#fff4e0'), C(35, -35, 4, '#fff4e0'), ''.join(C(x, 54, 8, '#ffc53a', f'stroke="{INK}" stroke-width="4"') for x in (-50, -17, 17, 50))) + P('M100,60 L372,344', s='#fff', w=44) + P('M100,60 L372,344', s='#e0202e', w=30) + C(236, 202, 158, 'none', 'stroke="#fff" stroke-width="42"') + C(236, 202, 158, 'none', 'stroke="#e0202e" stroke-width="28"') + T(508, 196, 1.15, C(0, -84, 19, 'none', f'stroke="{INK}" stroke-width="13"'), P('M0,-64 L0,84 M-42,-38 L42,-38 M-74,24 C-66,74 -30,86 0,86 C30,86 66,74 74,24', s=INK, w=15), P('M-90,40 L-74,10 L-54,38 Z M90,40 L74,10 L54,38 Z', INK))
