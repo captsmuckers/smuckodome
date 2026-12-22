@@ -21,7 +21,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// <summary>THE BAT PHONE on the real tracks and over the wire (the rules alone: port/tests/Kart/KartLilithTests.cs).</summary>
     public class KartLilithTests
     {
-        static readonly string[] Reworked = { "court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "neon", "beach" };
+        static readonly string[] Reworked = { "court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "neon", "beach", "space" };
 
         static void Done()
         {

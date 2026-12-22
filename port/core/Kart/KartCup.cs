@@ -67,7 +67,7 @@ namespace SmuckoDome.Core.Kart
 
         /// <summary>Tracks that aren't ready: nobody is offered them, no cup goes there and no random pick lands on them (an explicit --track=
         /// still does). THE list (2026-12-22): empty it to have them all back.</summary>
-        public static readonly string[] NotReady = { "space" };
+        public static readonly string[] NotReady = Array.Empty<string>();
         /// <summary>What's hidden now. The game hides <see cref="NotReady"/> as it starts (AppEntry); the tests see every track.</summary>
         public static string[] Hidden = Array.Empty<string>();
         public static bool IsHidden(string track) => Array.IndexOf(Hidden, track) >= 0;

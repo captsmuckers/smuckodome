@@ -586,7 +586,7 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         [UnityTest, Category("Slow")]
-        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "neon", "beach")] string track) => Sixteen(track, false);
+        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "neon", "beach", "space")] string track) => Sixteen(track, false);
 
         /// <summary>The same with --kart-wave3.</summary>
         [UnityTest, Category("Slow")]
