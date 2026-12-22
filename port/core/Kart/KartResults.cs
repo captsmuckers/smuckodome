@@ -116,7 +116,7 @@ namespace SmuckoDome.Core.Kart
         /// <summary>:2516-2519 results_text.</summary>
         public string ResultsText()
         {
-            if (Cup != null && Cup.Race >= 3 && !Practicing)
+            if (Cup != null && LastOf(Cup) && !Practicing)
                 return CupResultsText();
             return RaceResultsText();
         }
@@ -129,7 +129,7 @@ namespace SmuckoDome.Core.Kart
             var d = Standings(new GdDict<string, long>());
             var c = CupOf(Cup!.Id)!;
             var titles = new List<string>();
-            foreach (var t in c.Tracks) titles.Add(TitleOf(t));
+            foreach (var t in c.Open) titles.Add(TitleOf(t));
             var lines = new List<string> { GdFormat.F("%s: FINAL STANDINGS", c.Name), string.Join(" · ", titles), "" };
             var rows = d.Rows;
             for (int i = 0; i < rows.Count; i++)

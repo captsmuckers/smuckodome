@@ -14,7 +14,7 @@ namespace SmuckoDome.Game.Input
         public static int TuneKey()
         {
             var kb = UnityEngine.InputSystem.Keyboard.current;
-            return kb == null ? 0 : kb.f5Key.wasPressedThisFrame ? 5 : kb.f6Key.wasPressedThisFrame ? 6 : kb.f7Key.wasPressedThisFrame ? 7 : kb.f8Key.wasPressedThisFrame ? 8 : 0;
+            return kb == null ? 0 : kb.f5Key.wasPressedThisFrame ? 5 : kb.f6Key.wasPressedThisFrame ? 6 : kb.f7Key.wasPressedThisFrame ? 7 : kb.f8Key.wasPressedThisFrame ? 8 : kb.f9Key.wasPressedThisFrame ? 9 : 0;
         }
 
         public static bool UsingPad;

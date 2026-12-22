@@ -40,6 +40,7 @@ namespace SmuckoDome.App
             CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
             CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
             Application.runInBackground = true;
+            SmuckoDome.Core.Kart.KartRace.Hidden = SmuckoDome.Core.Kart.KartRace.NotReady;   // (tracks still being built: not offered)
             SmuckoDome.Game.Bugs.BugLog.Install();   // (net.gd _ready: BugLog.install, the last lines for bug reports)
             Args = LaunchArgs.Parse(LaunchArgs.UserArgs(Environment.GetCommandLineArgs()));
             double qa = Args.Float("quit-after", 0);

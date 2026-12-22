@@ -201,7 +201,7 @@ namespace SmuckoDome.Modes.Kart
             }
             var pool = new List<string>();
             foreach (var t in KartRace.TrackIds)
-                if (t != LastTrack)
+                if (t != LastTrack && !KartRace.IsHidden(t))
                     pool.Add(t);
             return pool[(int)(Game.Rng.Randi() % (uint)pool.Count)];
         }
@@ -238,11 +238,11 @@ namespace SmuckoDome.Modes.Kart
             {
                 string cid = GdStrings.GetSlice(want, "@", 0);
                 int k = (int)GdVar.Int(GdStrings.GetSlice(want, "@", 1));
-                if (CupState != null && CupState.Id == cid && k > 0 && k < 4)
+                if (CupState != null && CupState.Id == cid && k > 0 && k < KartRace.CupRaces(cid))
                 {
                     CupState.Race = k;
                     QuietGo = true;
-                    return KartRace.CupOf(cid)!.Tracks[k];
+                    return KartRace.CupOf(cid)!.Open[k];
                 }
                 want = cid;   // (a stale key: start that cup over)
             }
@@ -264,7 +264,7 @@ namespace SmuckoDome.Modes.Kart
             }
             CupState = new KartCupState { Id = c.Id, Race = 0 };
             LastCup = c.Id;
-            return c.Tracks[0];
+            return c.Open[0];
         }
 
         /// <summary>kart_race.gd:218-220 _grid_cols: four grid columns from 9 karts.</summary>
@@ -404,7 +404,7 @@ namespace SmuckoDome.Modes.Kart
                 RaceLaps = 1;
             Race!.Laps = RaceLaps;
             Race.TimeLeft = TimeLeft;
-            if (CupState != null && CupState.Race == 3)   // the last race: the cup's play time so far (match_pay)
+            if (CupState != null && KartRace.LastOf(CupState))   // the last race: the cup's play time so far (match_pay)
                 foreach (var kv in CupState.Play)
                     Scoring.PlayTime[int.Parse(kv.Key)] = kv.Value;
             bool items = !(Setting("items") is bool b) || b;
@@ -582,7 +582,7 @@ namespace SmuckoDome.Modes.Kart
             string txt = Race.ResultsText();
             for (int i = before; i < Race.Awarded.Count; i++)
                 Scoring.Note(Race.Awarded[i].Peer, Race.Awarded[i].Title, Race.Awarded[i].Kind);
-            if (Lab.StartsWith("kart", StringComparison.Ordinal) && Lab != "kart_rules" && !(CupState != null && CupState.Race >= 3 && !Practicing))
+            if (Lab.StartsWith("kart", StringComparison.Ordinal) && Lab != "kart_rules" && !(CupState != null && KartRace.LastOf(CupState) && !Practicing))
                 LabFinish();
             else if (Lab == "kart_cup")
                 LabCupReport();
