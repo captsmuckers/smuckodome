@@ -54,8 +54,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Surface();
             // arches crowned with a skull, a candle either side; lights along the line
             int lamp = 0;
-            for (double s = RoofS0 + 1.0; s < RoofS1; s += (RoofS1 - RoofS0 - 2.0) / 8.0, lamp++)
+            for (double s1 = RoofS0 + 1.0; s1 < RoofS1; s1 += (RoofS1 - RoofS0 - 2.0) / 8.0, lamp++)
             {
+                double s = s1;
+                foreach (var row in T.BoxRows)
+                {   // (clear of an item row: its rail hangs where a keystone would)
+                    double at0 = T.Cum[row.A] + row.T * (T.Cum[row.A + 1] - T.Cum[row.A]);
+                    if (Math.Abs(s - at0) < 6.0)
+                        s = at0 + (s < at0 ? -6.0 : 6.0);
+                }
                 var at = T.AtLap(s);
                 var d = Vec2.Normalize(T.AtLap(s + 0.6) - T.AtLap(s - 0.6));
                 var r = new Vec2(-d.Y, d.X);
