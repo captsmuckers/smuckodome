@@ -6,7 +6,7 @@ namespace SmuckoDome.Core.Kart
 {
     /// <summary>
     /// P4-KART-03: kit.gd's data side (:16-47, :280-283, :368-370, :411-436) and the kit tracks' define()
-    /// (beach, neon, haunted, volcano, space; jungle, factory, harbour and snow have their own files now). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
+    /// (beach, neon, haunted, volcano; jungle, factory, harbour, snow and space have their own files now). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
     /// water / lava is Rect2 holes in the ground; crossers are frozen props sliding across the road and back (their
     /// motion is the server's: Unity), and the box rows keep clear of their paths.
     /// </summary>
@@ -374,30 +374,6 @@ namespace SmuckoDome.Core.Kart
                 if (h.Spots == null)
                     o.Add((h.A, h.B));
             return o;
-        }
-    }
-
-    /// <summary>space.gd: STAR STATION.</summary>
-    public sealed class SpaceTrack : KitTrack
-    {
-        protected override void Define()
-        {
-            Id = "space";
-            Title = "STAR STATION";
-            Blurb = "Star Station: walled corridors on an orbital deck. Brake for the corners.";
-            W = 10.0;
-            Night = true;
-            Wp = new List<Vector2> { V(0, 0), V(0, -50), V(0, -90), V(14, -104), V(40, -104), V(54, -90),
-                V(54, -60), V(68, -46), V(96, -46), V(110, -60), V(110, -96), V(124, -110),
-                V(150, -110), V(164, -96), V(164, -10), V(150, 6), V(110, 6), V(96, 20),
-                V(96, 44), V(82, 58), V(14, 58), V(0, 44) };
-            Cps = new List<int> { 0, 3, 6, 9, 12, 14, 16, 19 };
-            Pads = new List<KartPad> { PadAt(1, 0.45), PadAt(13, 0.5), PadAt(19, 0.45) };
-            BoxRows = new List<BoxRow> { R(2, 3, 0.4), R(5, 6, 0.5), R(10, 11, 0.4), R(15, 16, 0.5) };
-            RowCands = new List<RowCand> { C(2, 3, 0.4, 0), C(6, 7, 0.4, 0), C(10, 11, 0.4, 0), C(15, 16, 0.5, 0), C(5, 6, 0.5, 0), C(9, 10, 0.5, 0),
-                C(13, 14, 0.75, 0), C(19, 20, 0.2, 0), C(17, 18, 0.5, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(5, 0.2, -1.0), P(9, 0.5, 1.0), P(13, 0.3, -1.0), P(15, 0.15, 1.0), P(19, 0.7, -1.0) };
-            Offroad = 0.75;
         }
     }
 }
