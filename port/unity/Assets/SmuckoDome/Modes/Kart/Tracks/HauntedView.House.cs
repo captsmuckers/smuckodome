@@ -56,7 +56,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _brick = Rock(new Color(0.55f, 0.48f, 0.62f), "manor_stone");
             _glass = Mats.Unlit(new Color(0.2f, 0.42f, 0.5f, 0.3f), "manor_glass", true);
             _window = Mats.Glowing(new Color(0.08f, 0.13f, 0.24f), new Color(0.1f, 0.2f, 0.42f), "manor_window");
-            _carpet = Mats.Lit(new Color(0.42f, 0.05f, 0.08f), "manor_carpet");
+            _carpet = Mats.Glowing(new Color(0.42f, 0.05f, 0.08f), Color.black, "manor_carpet");
             _carpet.SetFloat("_Smoothness", 0.05f);
             _carpetEdge = Mats.Glowing(new Color(0.75f, 0.55f, 0.2f), new Color(0.22f, 0.15f, 0.04f), "manor_carpet_edge");
             _leaf = Mats.Lit(new Color(0.16f, 0.42f, 0.17f), "manor_leaf");

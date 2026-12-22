@@ -68,6 +68,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 HazardLooks();
             Road();
             var rng = new GodotRng(7801);
+            Crypts();
+            Chapel();
+            Statues();
             Graveyard(rng);
             AlongRoad(W * 0.5 + 4.0, 24.0, (p, face, f) =>
             {
@@ -94,6 +97,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Fences();
             foreach (var m in new[] { V(-44, -222), V(16, -188), V(52, -214), V(26, -44), V(86, -8), V(-26, -24) })
                 Fx("mist", W3(m, 0.2), 1.1f);
+            Horizon();
+            OpenGraves();
+            foreach (var (m, y, s) in new[] { (V(2, -226), 0.1, 1.2f), (V(36, -196), 0.1, 1.0f), (V(100, -60), 0.1, 1.7f), (V(74, 30), 0.1, 1.6f), (V(-34, 10), 0.1, 1.6f) })
+                if (Outdoors(m, 2.0))
+                    Fx("mist", W3(m, y), s);
+            foreach (var m in new[] { V(-26, -8), V(26, -12), V(-24, -34) })
+                Light(W3(m, 9.0), Col(0.45, 0.55, 1.0), 30.0, 60.0);
         }
 
         /// <summary>May something of the grounds stand at p (radius rad)? Outside the house and off the grave and its walls.</summary>

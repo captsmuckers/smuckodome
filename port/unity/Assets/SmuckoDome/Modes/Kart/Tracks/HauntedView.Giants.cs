@@ -168,18 +168,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _flames.Add((fire.Commit(parent, "candle flames", _flame, false)!.GetComponent<Renderer>(), _flames.Count * 0.13f));
         }
 
-        static readonly string[] Paintings = { "lounge/painting_old_man", "lounge/painting_women", "lounge/painting_family", "lounge/painting_young_man" };
-
-        /// <summary>A giant painting (the lounge pack's, as tall as h; without it a dark canvas in a gilt frame).</summary>
-        void Portrait(Vec2 wall, Vec2 face, double y, double w, double h, int kind)
-        {
-            double yaw = YawDeg(new Vec2(-face.Y, face.X));
-            if (Build.Model(Root, Paintings[kind % Paintings.Length], W3(wall + face * 0.35f, y - h * 0.5), V3(0, h, 0), YawDeg(face) + 180.0) != null)
-                return;
-            Block(wall + face * 0.2f, y, V3(0.4, h + 1.4, w + 1.4), _gold, yaw);
-            Block(wall + face * 0.42f, y, V3(0.1, h, w), _dark, yaw);
-        }
-
         // ------------------------------------------------------------------ the ballroom: the organ, the windows
 
         void Ballroom()
@@ -213,7 +201,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             HouseLight(V(-66, -98), 9.0, Candle, 32.0, 170.0);
             HouseLight(V(-84, -72), 9.0, Candle, 34.0, 190.0);
             HouseLight(V(-106, -78), 12.0, Candle, 30.0, 180.0);
-            HouseLight(V(-110, -100), 9.0, Candle, 28.0, 140.0);
+            HouseLight(V(-108, -101), 9.0, Candle, 32.0, 210.0);
+            HouseLight(V(-88, -102), 9.0, Candle, 28.0, 130.0);
         }
 
         // ------------------------------------------------------------------ the conservatory: the fountain, the plants

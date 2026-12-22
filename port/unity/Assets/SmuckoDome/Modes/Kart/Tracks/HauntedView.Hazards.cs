@@ -642,6 +642,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _mpb.SetColor(EmitId, Color.Lerp(new Color(0.3f, 0.26f, 0.12f), new Color(0.5f, 3.4f, 0.8f), w));
                 r.SetPropertyBlock(_mpb);
             }
+            _carpet.SetColor("_EmissionColor", new Color(0.2f, 0.008f, 0.016f) * w);   // (red cloth in green light would be black)
+            Watch(cam);
             var f = Facing(V(0, 1)) * Quaternion.Inverse(Facing(V(0, 1)));
             float hours = (float)(t / HauntedTrack.WitchPeriod) + (float)(T.Erupt != null ? 1.0 - (T.Erupt.Phase + T.Erupt.Warn) / HauntedTrack.WitchPeriod : 0.0);
             var axis = U(V(0, 1)) - U(Vec2.Zero);

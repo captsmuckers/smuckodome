@@ -67,7 +67,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     CandleAt(foot - r * side * 0.9f + d * 0.9f, y);
                 }
                 Block(at, y + 5.9, V3(1.1, 0.9, Dip.HalfW * 2.0), vault, YawDeg(r));
-                Skull(U(at - d * 0.8f, y + 5.5), U(-d) - U(Vec2.Zero), 0.95f);
+                // the keystone, a skull carved into it
+                Block(at, y + 5.6, V3(1.5, 2.1, 2.7), vault, YawDeg(r));
+                Rim(U(at - d * 0.75f, y + 5.55), U(-d) - U(Vec2.Zero), 0.84f, 1.12f, 0.22f, vault);
+                Skull(U(at - d * 0.55f, y + 5.62), U(-d) - U(Vec2.Zero), 0.8f);
                 if (lamp % 2 == 0 || lamp == 7)
                     HouseLight(at, y + 3.6, lamp % 4 == 0 ? Candle : Col(1.0, 0.55, 0.3), 20.0, 52.0);
             }
@@ -77,7 +80,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var head = T.AtLap(RoofS0);
             var way = Vec2.Normalize(T.AtLap(RoofS0 + 0.5) - T.AtLap(RoofS0 - 0.5));
             Block(head + way * 1.2f, 3.4, V3(1.4, 7.0, 13.0), _brick, YawDeg(new Vec2(-way.Y, way.X)) + 90.0 - 90.0);
-            Skull(U(head + way * 0.3f, 4.2), U(-way) - U(Vec2.Zero), 2.2f);
+            Rim(U(head + way * 0.5f, 4.2), U(-way) - U(Vec2.Zero), 2.3f, 2.9f, 0.45f, _brick);
+            Skull(U(head + way * 1.0f, 4.35), U(-way) - U(Vec2.Zero), 2.2f);
         }
 
         /// <summary>One length of floor and vault (under the roof) between two lap distances on one straight.</summary>
@@ -149,6 +153,23 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var f = new RockMesh();
             f.Spike(U(p, y + 1.1), 0.2f, 0.9f, 4, 5);
             _flames.Add((f.Commit(Root, "flame", _flame, false)!.GetComponent<Renderer>(), _flames.Count * 0.13f));
+        }
+
+        /// <summary>A round moulding standing `deep` out of a wall at c that looks along f.</summary>
+        void Rim(Vector3 c, Vector3 f, float r0, float r1, float deep, Material m)
+        {
+            var q = Quaternion.LookRotation(f, Vector3.up);
+            var ring = new RockMesh();
+            const int N = 22;
+            for (int i = 0; i < N; i++)
+            {
+                Vector3 P(int k, float r, float z) => c + q * new Vector3(Mathf.Cos(k * Mathf.PI * 2f / N) * r, Mathf.Sin(k * Mathf.PI * 2f / N) * r, z);
+                var o = P(i, 1f, 0f) - c;
+                ring.Quad(P(i, r0, deep), P(i + 1, r0, deep), P(i + 1, r1, deep * 0.7f), P(i, r1, deep * 0.7f), f, 3f);
+                ring.Quad(P(i, r1, 0f), P(i + 1, r1, 0f), P(i + 1, r1, deep * 0.7f), P(i, r1, deep * 0.7f), o, 3f);
+                ring.Quad(P(i, r0, 0f), P(i + 1, r0, 0f), P(i + 1, r0, deep), P(i, r0, deep), -o, 3f);
+            }
+            ring.Commit(Root, "rim", m, false);
         }
 
         /// <summary>A big cartoon skull looking along f, eyes that light up at the witching hour.</summary>
