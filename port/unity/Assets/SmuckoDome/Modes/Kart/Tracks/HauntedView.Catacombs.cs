@@ -57,7 +57,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (double s1 = RoofS0 + 1.0; s1 < RoofS1; s1 += (RoofS1 - RoofS0 - 2.0) / 8.0, lamp++)
             {
                 double s = s1;
-                foreach (var row in T.BoxRows)
+                foreach (var row in T.HookRows)
                 {   // (clear of an item row: its rail hangs where a keystone would)
                     double at0 = T.Cum[row.A] + row.T * (T.Cum[row.A + 1] - T.Cum[row.A]);
                     if (Math.Abs(s - at0) < 6.0)

@@ -98,6 +98,9 @@ namespace SmuckoDome.Tests.PlayMode
             public double Longest, SoonestAgain = 99.0;
             public int Outs;
             public double OutT, AllT;
+            /// <summary>Kart-seconds once the field is on its way (20 s), those with nothing in hand (not even in the cylinder), and
+            /// the weapons carried then.</summary>
+            public double WayT, EmptyT, HeldT;
             double _clock;
             public Watch(KartRaceMode m) { _m = m; }
             public void Tick(double dt = 1.0 / 60.0)
@@ -112,6 +115,13 @@ namespace SmuckoDome.Tests.PlayMode
                     AllT += dt;
                     if (now)
                         OutT += dt;
+                    if (_m.Race!.RaceT > 20.0)
+                    {
+                        int held = r.R.Slots.Count(x => !x.Empty);
+                        WayT += dt;
+                        EmptyT += held == 0 ? dt : 0.0;
+                        HeldT += held * dt;
+                    }
                     if (now && !s.Item1)
                     {
                         Outs++;
@@ -314,9 +324,9 @@ namespace SmuckoDome.Tests.PlayMode
                     laps.AddRange(r.R.LapTimes);
                 var lm = m.LabM;
                 long n = Math.Max(1, laps.Count);
-                Debug.Log(GdFormat.F("PCLAB kart16 %s items=%s: %d karts, %d laps, avg lap %.1f s, %.2f wrecks a lap, %.1f%% of the time out of control, longest %.2f s, soonest again %.2f s, most things %d, tick %.2f ms: ",
+                Debug.Log(GdFormat.F("PCLAB kart16 %s items=%s: %d karts, %d laps, avg lap %.1f s, %.2f wrecks a lap, %.1f%% of the time out of control, longest %.2f s, soonest again %.2f s, most things %d, tick %.2f ms, empty-handed %.0f%%, %.1f weapons on the field: ",
                     track, items ? "on" : "off", (long)m.Racers.Count, n, laps.Count > 0 ? laps.Average() : 0.0, (double)w.Outs / n, 100.0 * w.OutT / Math.Max(1.0, w.AllT), w.Longest, w.SoonestAgain,
-                    (long)most, wall * 1000.0 / Math.Max(1, ticks)) + GdJson.Stringify(lm));
+                    (long)most, wall * 1000.0 / Math.Max(1, ticks), 100.0 * w.EmptyT / Math.Max(1.0, w.WayT), 16.0 * w.HeldT / Math.Max(1.0, w.WayT)) + GdJson.Stringify(lm));
                 then(track, lm, w, laps);
             }
             finally
@@ -327,7 +337,7 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         [UnityTest, Category("Slow")]
-        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "neon")] string track)
+        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted")] string track)
         {
             double plain = 0.0;
             long stuck = 0;   // (Back Alley's doors hold up a field of sixteen without any items too)

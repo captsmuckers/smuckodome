@@ -16,7 +16,7 @@ namespace SmuckoDome.Modes.Kart.Items
     /// chains, whether the chains glow, and (for more than paint) its own <see cref="Post"/> and <see cref="Beam"/>. Tracks
     /// without a row get <see cref="Default"/>, a painted steel gantry.
     /// </summary>
-    public sealed class KartRailTheme
+    public sealed partial class KartRailTheme
     {
         public Color Steel = new Color(0.98f, 0.72f, 0.1f), Trim = new Color(0.16f, 0.17f, 0.2f), Chain = new Color(0.72f, 0.76f, 0.82f);
         /// <summary>Added light on the chains (black = none).</summary>
@@ -27,16 +27,27 @@ namespace SmuckoDome.Modes.Kart.Items
         public Action<KartKit, Vector3, float, Vector3>? Post;
         /// <summary>The beam (kit, from, to); null = a girder with a trolley track.</summary>
         public Action<KartKit, Vector3, Vector3>? Beam;
+        /// <summary>Where a hook hangs off the beam (kit, there, along the beam); null = a plain block.</summary>
+        public Action<KartKit, Vector3, Vector3>? Head;
+        /// <summary>What it hangs by (kit, how long; down from the origin); null = a chain.</summary>
+        public Action<KartKit, float>? Line;
+        /// <summary>Something that hangs there with the weapon and stays (kit; the weapon's middle at the origin).</summary>
+        public Action<KartKit>? Holder;
+        /// <summary>The look of one row (it knows where on the track it is); null = this one.</summary>
+        public Func<SmuckoDome.Core.Kart.KartTrack, SmuckoDome.Core.Kart.BoxRow, KartRailTheme>? At;
 
         public static readonly KartRailTheme Default = new KartRailTheme();
 
-        public static readonly Dictionary<string, KartRailTheme> Tracks = new Dictionary<string, KartRailTheme>
+        static Dictionary<string, KartRailTheme>? _tracks;
+        /// <summary>(made when first asked for: the themes are in two files)</summary>
+        public static Dictionary<string, KartRailTheme> Tracks => _tracks ??= new Dictionary<string, KartRailTheme>
         {
             // Mount Kaboom: a black iron bar across two basalt columns, its chains red-hot
             ["volcano"] = new KartRailTheme
             {
                 Chain = new Color(0.1f, 0.08f, 0.08f), ChainGlow = new Color(1.5f, 0.24f, 0.02f), Post = Basalt, Beam = Iron,
             },
+            ["court"] = Pit, ["alley"] = Hoist, ["haunted"] = Cages,   // (KartRailThemes.cs)
         };
 
         public static KartRailTheme Of(string track) => Tracks.TryGetValue(track, out var t) ? t : Default;
@@ -117,8 +128,8 @@ namespace SmuckoDome.Modes.Kart.Items
                 _chainM.SetColor("_EmissionColor", th.ChainGlow);
             }
             var t = _m.T!;
-            for (int row = 0; row < t.BoxRows.Count; row++)
-                Row(th, row, hooks.FindAll(h => h.Row == row));
+            for (int row = 0; row < t.HookRows.Count; row++)
+                Row(th.At?.Invoke(t, t.HookRows[row]) ?? th, row, hooks.FindAll(h => h.Row == row));
         }
 
         /// <summary>How high the beam can hang at p: under a tunnel's roof, under it.</summary>
@@ -132,7 +143,7 @@ namespace SmuckoDome.Modes.Kart.Items
         void Row(KartRailTheme th, int row, List<KartHook> hooks)
         {
             var t = _m.T!;
-            var br = t.BoxRows[row];
+            var br = t.HookRows[row];
             Vec2 c = t.RowCenter(br), rt = t.RowRight(br);
             float g = (float)t.GroundH(c), h = th.Height;
             foreach (var k in hooks)
@@ -193,7 +204,10 @@ namespace SmuckoDome.Modes.Kart.Items
                 on.y = top.y;
                 if ((top - on).magnitude > 0.4f)
                     kit.Box((top + on) * 0.5f, new Vector3(0.16f, 0.16f, (top - on).magnitude + 0.3f), th.Trim, Quaternion.LookRotation(top - on));
-                kit.Box(top, new Vector3(0.42f, 0.26f, 0.42f), th.Trim);
+                if (th.Head != null)
+                    th.Head(kit, top, (b - a).normalized);
+                else
+                    kit.Box(top, new Vector3(0.42f, 0.26f, 0.42f), th.Trim);
                 _hooks.Add(Hook(th, k, top, Quaternion.LookRotation(U(0f, 0f, 1f) - U(0f, 0f, 0f))));
             }
             KartKit.Put(_root!, "rail " + row, kit.ToMesh("kart rail"), KartKit.Paint);
@@ -217,7 +231,18 @@ namespace SmuckoDome.Modes.Kart.Items
             v.Swing.SetParent(_root, false);
             v.Swing.SetPositionAndRotation(top, ahead);
             float mid = h.Pos.Y - 1.1f + th.Hang, len = Mathf.Max(0.3f, top.y - mid - 0.75f);
-            KartKit.Put(v.Swing, "chain", new KartKit().Chain(Vector3.zero, len, th.Chain, 0.2f).ToMesh("kart chain"), _chainM!);
+            var line = new KartKit();
+            if (th.Line != null)
+                th.Line(line, len);
+            else
+                line.Chain(Vector3.zero, len, th.Chain, 0.2f);
+            if (th.Holder != null)
+            {
+                var hold = new KartKit();
+                th.Holder(hold);
+                KartKit.Put(v.Swing, "holder", hold.ToMesh("kart hook holder"), KartKit.Paint).transform.localPosition = Vector3.down * (top.y - mid);
+            }
+            KartKit.Put(v.Swing, "chain", line.ToMesh("kart chain"), _chainM!);
             v.Hold = new GameObject("hold").transform;
             v.Hold.SetParent(v.Swing, false);
             v.Hold.localPosition = Vector3.down * (top.y - mid);
@@ -232,9 +257,18 @@ namespace SmuckoDome.Modes.Kart.Items
             var pool = KartKit.Put(_root!, "pool", KartKit.Disc, KartKit.Light, false);
             pool.transform.position = new Vector3(top.x, h.Pos.Y - 1.1f + 0.1f, top.z);
             pool.transform.localScale = Vector3.one * 1.05f;
+            pool.transform.rotation = Tilt(h.Pos);
             v.Pool = pool.GetComponent<Renderer>();
             Hang(v);
             return v;
+        }
+
+        /// <summary>Flat on the road at p.</summary>
+        Quaternion Tilt(Vec3 p)
+        {
+            double H(float x, float z) => _m.T!.GroundH(new Vec2(p.X + x, p.Z + z));
+            var n = new Vec3((float)(H(-1f, 0f) - H(1f, 0f)), 2f, (float)(H(0f, -1f) - H(0f, 1f)));
+            return Quaternion.FromToRotation(Vector3.up, n.ToUnity());
         }
 
         static Mesh? _cone;

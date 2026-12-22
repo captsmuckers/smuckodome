@@ -25,6 +25,7 @@ namespace SmuckoDome.App
     ///                                         in step with them, DIR/sound.wav (run without --mute; no sound device needed)
     /// clip DIR T0 T1 x,y,z,tx,ty,tz [x,y,z,tx,ty,tz] [fov]    the same from there, or moving from the first to the second
     /// shot PATH.png T kart K x,y,z,tx,ty,tz [fov]   from there seen from kart K (0 = mine; its own right, up, behind)
+    /// shot PATH.png T row N BACK,LAT,UP [fov]       hook row N of this race (0 = the first), from BACK m before it, LAT right, UP high
     /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / cost / watch PLACE
     ///                                         a scene set by hand: S metres round the lap, LAT right of the middle; bots off =
     ///                                         the CPUs use nothing by themselves (KartItems)
@@ -36,7 +37,7 @@ namespace SmuckoDome.App
     {
         public static bool On => Array.Exists(Environment.GetCommandLineArgs(), a => a.StartsWith("--kart-film=", StringComparison.Ordinal));
 
-        sealed class Item { public string Path = ""; public double T, T1 = -1.0; public (Vec3 At, Vec3 To, float Fov)? Pin, End; public bool? Hud; public double From; public int Kart = -1; public string[]? Do; }
+        sealed class Item { public string Path = ""; public double T, T1 = -1.0; public (Vec3 At, Vec3 To, float Fov)? Pin, End; public bool? Hud; public double From; public int Kart = -1, Row = -1; public string[]? Do; }
 
         GameSession _s = null!;
         CameraRig _rig = null!;
@@ -81,6 +82,12 @@ namespace SmuckoDome.App
                     f._items.Add(new Item { Path = p[1], T = D(p[2]) });
                 else
                 {
+                    if (p[3] == "row")
+                    {
+                        var q = Array.ConvertAll(p[5].Split(','), x => (float)D(x));
+                        f._items.Add(new Item { Path = p[1], T = D(p[2]), Row = int.Parse(p[4]), Pin = (new Vec3(q[0], q[1], q[2]), default, p.Length > 6 ? (float)D(p[6]) : 62f) });
+                        continue;
+                    }
                     int k = p[3] == "kart" ? 5 : 3;
                     var c = Array.ConvertAll(p[k].Split(','), x => (float)D(x));
                     f._items.Add(new Item { Path = p[1], T = D(p[2]), Pin = (new Vec3(c[0], c[1], c[2]), new Vec3(c[3], c[4], c[5]), p.Length > k + 1 ? (float)D(p[k + 1]) : 62f), Kart = k == 5 ? int.Parse(p[4]) : -1 });
@@ -100,6 +107,12 @@ namespace SmuckoDome.App
             {
                 float k = Mathf.SmoothStep(0f, 1f, (float)((_pinned.T - _pinned.From) / (_pinned.T1 - _pinned.From)));
                 p = (Vec3.Lerp(p.At, e.At, k), Vec3.Lerp(p.To, e.To, k), p.Fov);
+            }
+            if (_pinned.Row >= 0 && (_s.Mode as KartRaceMode)?.Race is { } R)
+            {
+                var row = R.T.HookRows[_pinned.Row % R.T.HookRows.Count];
+                double s = R.T.RowS(row);
+                p = (R.RoadAt(s - p.At.X, p.At.Y) + new Vec3(0, p.At.Z, 0), R.RoadAt(s, 0.0) + new Vec3(0, 2.6f, 0), p.Fov);
             }
             var (at, to) = (p.At.ToUnity(), p.To.ToUnity());
             if (_pinned.Kart >= 0 && _s.Mode is KartRaceMode m && _pinned.Kart < m.Racers.Count)

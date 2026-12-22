@@ -95,6 +95,19 @@ namespace SmuckoDome.Modes.Kart.Items
 
         // ------------------------------------------------------------------ shared pieces
 
+        /// <summary>Flat on the road at p, whichever way it slopes there.</summary>
+        Quaternion Lay(Vector3 p)
+        {
+            var t = _v.M.T!;
+            double H(float dx, float dz)
+            {
+                var g = (p + new Vector3(dx, 0f, dz)).ToGd();
+                return t.GroundH(new System.Numerics.Vector2(g.X, g.Z));
+            }
+            const float D = 1.2f;
+            return Quaternion.FromToRotation(Vector3.up, new Vector3((float)(H(-D, 0f) - H(D, 0f)), 2f * D, (float)(H(0f, -D) - H(0f, D))));
+        }
+
         Renderer Piece(Look l, Mesh mesh, Material mat, Vector3 at, Vector3 size)
         {
             var g = KartKit.Put(l.T, "part", mesh, mat, false);
@@ -172,6 +185,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 }
                 var m = new Mesh { name = "oil blob" };
                 m.SetVertices(v);
+                m.SetUVs(0, v.ConvertAll(p => new Vector2(p.x * 0.4f + 0.5f, p.z * 0.4f + 0.5f)));
                 m.SetTriangles(t, 0);
                 m.RecalculateNormals();
                 m.RecalculateBounds();
@@ -181,6 +195,7 @@ namespace SmuckoDome.Modes.Kart.Items
 
         void MakeOil(KartThing t, Look l)
         {
+            l.T.rotation = Lay(l.T.position);
             if (_oil == null)
             {
                 _oil = Mats.Lit(new Color(0.012f, 0.012f, 0.02f), "kart oil");
@@ -190,12 +205,43 @@ namespace SmuckoDome.Modes.Kart.Items
             float r = (float)t.R * 1.04f;
             var a = Piece(l, Blob, _oil, Vector3.up * 0.09f, new Vector3(r, 1f, r));
             a.transform.localRotation = Quaternion.Euler(0, l.Seed * 60f, 0);
-            // a rim of rainbow sheen, so black on black asphalt still shows
-            foreach (var (k, c, y) in new[] { (1.05f, new Color(0.3f, 0.1f, 0.42f), 0.075f), (0.62f, new Color(0.05f, 0.2f, 0.26f), 0.1f) })
+            // the rainbow film on it, brightest at the rim: black on a black road still shows from far off
+            var film = Piece(l, Blob, Sheen, Vector3.up * 0.11f, new Vector3(r, 1f, r));
+            film.transform.localRotation = a.transform.localRotation;
+            KartKit.Tint(film, Color.white * 1.15f);
+            var rim = Piece(l, Blob, KartKit.Light, Vector3.up * 0.07f, new Vector3(r * 1.09f, 1f, r * 1.09f));
+            rim.transform.localRotation = a.transform.localRotation;
+            KartKit.Tint(rim, new Color(0.62f, 0.4f, 0.95f));
+        }
+
+        static Material? _sheen;
+        /// <summary>Oil on water: bands of every color round the edge, streaks of white where it shines, black in the middle.</summary>
+        static Material Sheen
+        {
+            get
             {
-                var s = Piece(l, k > 1f ? Blob : KartKit.Ring, KartKit.Light, Vector3.up * y, new Vector3(r * k, 1f, r * k));
-                s.transform.localRotation = a.transform.localRotation;
-                KartKit.Tint(s, c);
+                if (_sheen != null)
+                    return _sheen;
+                const int N = 256;
+                var tex = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = "kart oil film", wrapMode = TextureWrapMode.Clamp };
+                var px = new Color[N * N];
+                for (int y = 0; y < N; y++)
+                    for (int x = 0; x < N; x++)
+                    {
+                        float u = (x + 0.5f) / N - 0.5f, v = (y + 0.5f) / N - 0.5f, d = Mathf.Sqrt(u * u + v * v) * 2.5f;
+                        float w = Mathf.PerlinNoise(u * 7f + 9f, v * 7f + 3f) - 0.5f, w2 = Mathf.PerlinNoise(u * 15f + 40f, v * 15f + 21f) - 0.5f;
+                        float q = d + w * 0.55f + w2 * 0.16f;
+                        var c = Color.HSVToRGB(Mathf.Repeat(q * 2.1f + 0.62f, 1f), 0.78f, 1f) * (Mathf.SmoothStep(0.3f, 0.95f, q) * 0.62f);
+                        float shine = Mathf.Clamp01(1f - Mathf.Abs(Mathf.Repeat(u * 1.4f + v * 2.2f + w * 0.9f, 1f) - 0.5f) * 11f) * (0.45f + 0.5f * w2 + 0.3f * d);
+                        c += new Color(0.75f, 0.85f, 1f) * Mathf.Max(0f, shine) * 0.7f;
+                        c.a = 1f;
+                        px[y * N + x] = c;
+                    }
+                tex.SetPixels(px);
+                tex.Apply(true);
+                _sheen = new Material(KartKit.Light) { name = "kart oil film" };
+                _sheen.SetTexture("_BaseMap", tex);
+                return _sheen;
             }
         }
 
@@ -203,6 +249,7 @@ namespace SmuckoDome.Modes.Kart.Items
 
         void MakeFire(KartThing t, Look l)
         {
+            l.T.rotation = Lay(l.T.position);
             float r = (float)t.R;
             KartKit.Tint(Piece(l, KartKit.Disc, KartKit.Clear, Vector3.up * 0.07f, new Vector3(r, 1f, r)), new Color(0.05f, 0.02f, 0.01f, 0.75f));
             KartKit.Tint(Piece(l, Blob, KartKit.Light, Vector3.up * 0.1f, new Vector3(r, 1f, r)), new Color(0.75f, 0.14f, 0.01f));
@@ -239,6 +286,7 @@ namespace SmuckoDome.Modes.Kart.Items
 
         void MakeMine(KartThing t, Look l)
         {
+            l.T.rotation = Lay(l.T.position);
             var g = KartWeaponArt.Make(l.T, "mines", 0.95f);
             g.transform.localPosition = Vector3.up * 0.14f;
             Piece(l, KartKit.Ball, KartKit.Solid, Vector3.up * 0.34f, Vector3.one * 0.26f);
@@ -263,7 +311,7 @@ namespace SmuckoDome.Modes.Kart.Items
             var w = KartWeaponArt.Hanging(l.Turn, t.Class, 1.5f);
             w.transform.localPosition = Vector3.down * 2.25f;
             Piece(l, KartKit.Ball, KartKit.Solid, Vector3.up * 3.6f, Vector3.one * 0.62f);
-            Piece(l, KartKit.Disc, KartKit.Light, Vector3.up * 0.1f, Vector3.one * 1.05f);
+            Piece(l, KartKit.Disc, KartKit.Light, Vector3.up * 0.1f, Vector3.one * 1.05f).transform.localRotation = Lay(l.T.position);
         }
 
         void FrameDecoy(KartThing t, Look l, float dt)
@@ -287,6 +335,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 g.transform.localRotation = Quaternion.LookRotation(new Vector3(1f, 0.35f, 0f), Vector3.up);
             Piece(l, KartKit.Ring, KartKit.Light, Vector3.up * 0.1f, Vector3.one * (float)t.R);
             Piece(l, KartKit.Disc, KartKit.Light, Vector3.up * 0.09f, Vector3.one * (float)t.R);
+            l.Parts[0].transform.localRotation = l.Parts[1].transform.localRotation = Lay(l.T.position);
             Piece(l, KartKit.Beam, KartKit.Light, Vector3.up * 0.1f, new Vector3(0.12f, 0.12f, 5f)).transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
         }
 
