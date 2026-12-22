@@ -65,6 +65,7 @@ namespace SmuckoDome.Tests.PlayMode
                     h.Check(what + " is dull", low != null && low.enabled && low.cutoffFrequency < 800f);
                     v.Stop();   // (only so many of one sound play at once)
                     yield return Secs(0.3);
+                    System.Threading.Thread.Sleep(40);   // (the same sound twice within 30 ms of the real clock is dropped, and a fast machine plays these 0.3 s in 10)
                 }
             }
             finally
