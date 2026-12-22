@@ -6,7 +6,7 @@ namespace SmuckoDome.Core.Kart
 {
     /// <summary>
     /// P4-KART-03: kit.gd's data side (:16-47, :280-283, :368-370, :411-436) and the kit tracks' define()
-    /// (beach, factory, harbour, snow, neon, haunted, volcano, space; jungle is TrackData.Jungle.cs now). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
+    /// (beach, factory, snow, neon, haunted, volcano, space; jungle and harbour have their own files now). Every kit track is flat (ground 0; Ghoul Manor has catacombs under it: KartDips.cs);
     /// water / lava is Rect2 holes in the ground; crossers are frozen props sliding across the road and back (their
     /// motion is the server's: Unity), and the box rows keep clear of their paths.
     /// </summary>
@@ -132,31 +132,6 @@ namespace SmuckoDome.Core.Kart
             CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(6, 0.2, -1.0), P(11, 0.5, 1.0), P(16, 0.5, -1.0), P(16, 0.85, 1.0), P(19, 0.7, -1.0) };
             Offroad = 0.72;
             AddCrosser("", V3(1.6, 2.2, 3.2), V(100, -62), V(92.0, -62), 90.0, 3.0, 2.5, "kart_beepback", 0.0, Hazard);
-        }
-    }
-
-    /// <summary>harbour.gd: PIRATE COVE.</summary>
-    public sealed class HarbourTrack : KitTrack
-    {
-        public static readonly Rect2 Bay = new Rect2(V(22, -112), V(78, 92)), Channel = new Rect2(V(62, -20), V(12, 90));
-
-        protected override void Define()
-        {
-            Id = "harbour";
-            Title = "PIRATE COVE";
-            Blurb = "Pirate Cove: round the bay, over the drawbridge. The water's deep.";
-            W = 11.0;
-            Wp = new List<Vector2> { V(0, 0), V(0, -40), V(0, -90), V(6, -114), V(24, -128), V(60, -132),
-                V(96, -128), V(116, -114), V(124, -90), V(124, -56), V(118, -30), V(124, -6),
-                V(116, 30), V(96, 50), V(60, 50), V(24, 52), V(8, 48), V(0, 34) };
-            Cps = new List<int> { 0, 3, 5, 8, 11, 13, 15 };
-            Water = new List<Rect2> { Bay, Channel };
-            Pads = new List<KartPad> { PadAt(1, 0.55), PadAt(4, 0.5), PadAt(8, 0.5) };
-            BoxRows = new List<BoxRow> { R(2, 3, 0.3), R(6, 7, 0.4), R(9, 10, 0.5), R(14, 15, 0.3) };
-            RowCands = new List<RowCand> { C(2, 3, 0.3, 0), C(6, 7, 0.4, 0), C(9, 10, 0.5, 0), C(14, 15, 0.3, 0), C(5, 6, 0.4, 0), C(11, 12, 0.5, 0),
-                C(12, 13, 0.5, 0), C(0, 1, 0.8, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, -1.0), P(4, 0.5, 1.0), P(8, 0.4, -1.0), P(10, 0.5, 1.0), P(14, 0.8, -1.0), P(15, 0.6, 1.0) };
-            AddCrosser("", V3(3.2, 1.6, 2.0), V(136, -20), V(123.0, -20), 90.0, 3.5, 2.4, "", 1.5, Col(0.25, 0.22, 0.2));
         }
     }
 
