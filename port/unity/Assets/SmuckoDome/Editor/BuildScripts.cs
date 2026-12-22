@@ -39,6 +39,12 @@ namespace SmuckoDome.Editor
         /// <summary>One player build into Builds/&lt;dir&gt;/ (Mono; a server is the Dedicated Server subtarget).</summary>
         public static bool Build(string dir, BuildTarget target, bool server, string exe)
         {
+            string wrong = server ? "" : SetupCheck.Problem();
+            if (wrong != "")
+            {
+                Debug.LogError("BUILD " + dir + ": refused. " + wrong);
+                return false;
+            }
             var group = BuildPipeline.GetBuildTargetGroup(target);
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.FromBuildTargetGroup(group), ScriptingImplementation.Mono2x);
             if (server)
