@@ -85,12 +85,15 @@ namespace SmuckoDome.Core.Tests.Harness
         /// Fails with the first difference (file, item, path, expected, got, inputs) and how many items differ.
         /// An exception inside compute counts as a difference for that item.
         /// </summary>
-        public static void Run(string area, string caseName, Func<GoldenItem, object?> compute, Tol? tol = null, Func<GoldenItem, bool>? skip = null)
+        public static void Run(string area, string caseName, Func<GoldenItem, object?> compute, Tol? tol = null, Func<GoldenItem, bool>? skip = null,
+            (string Old, string New)[]? names = null)
         {
             var t = tol ?? Tol.Default;
             var items = Items(area, caseName);
             if (skip != null)
                 items = items.FindAll(i => !skip(i));   // (items the port left behind on purpose: say why at the call)
+            if (names != null)   // (things renamed since the recording: Renamed.cs)
+                items = items.ConvertAll(i => new GoldenItem { File = i.File, Index = i.Index, Id = i.Id, In = i.In, Out = Renamed.Read(i.Out, names) });
             string? first = null;
             int bad = 0;
             foreach (var item in items)

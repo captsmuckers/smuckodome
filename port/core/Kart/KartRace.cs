@@ -94,7 +94,7 @@ namespace SmuckoDome.Core.Kart
     }
 
     /// <summary>
-    /// P4-KART-06, CUL-DE-SAC CUP's race rules (scripts/modes/kart_race.gd, the rule parts): progress round the lap
+    /// P4-KART-06, the SMUCKODOME GRAND PRIX's race rules (scripts/modes/kart_race.gd, the rule parts): progress round the lap
     /// and the checkpoint gates (:1137-1163), laps, lap times and the finish (:1166-1201) with who wins the race,
     /// ranks (:1215-1224), the CPU rubber band (:1117-1132), stick-and-buttons to controls (:1326-1339), the snapshot
     /// flags (:1371-1385), boosts (:1433-1443), pads (:1447-1456), the slipstream (:1460-1480), soft bumps
@@ -114,7 +114,7 @@ namespace SmuckoDome.Core.Kart
         public KartTrack T;
         public string TrackId = "";
         public long BoxSeed;
-        public string Title = "CUL-DE-SAC CUP";
+        public string Title = "SMUCKODOME GRAND PRIX";
         public int Laps = LapsDefault;
         public List<KartRacer> Racers = new List<KartRacer>();
         public GdDict<int, KartRacer> ByPid = new GdDict<int, KartRacer>();

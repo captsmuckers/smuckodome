@@ -6,7 +6,7 @@ using SmuckoDome.Core.Gd;
 namespace SmuckoDome.Core.Kart
 {
     /// <summary>
-    /// P4-KART-02, one Cul-de-sac Cup track (scripts/modes/kart/track.gd:1-280 and :341-366, the parts that are data
+    /// P4-KART-02, one Smuckodome Grand Prix track (scripts/modes/kart/track.gd:1-280 and :341-366, the parts that are data
     /// and queries; the scenery is Unity's). A loop of waypoints with the finish line at wp[0] = the origin, heading
     /// -Z, the last ~25 m before the line running straight up x = 0 from the south (the starting grid). Subclasses
     /// (TrackData.Classic / TrackData.Kit) fill the data in <see cref="Define"/> and override the ground / water /

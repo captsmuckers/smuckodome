@@ -55,7 +55,7 @@ namespace SmuckoDome.Core.Kart
     {
         public static readonly KartCupDef[] Cups =
         {
-            new KartCupDef("cup_picnic", "PICNIC CUP", "court", "beach", "jungle", "factory"),
+            new KartCupDef("cup_picnic", "ROOKIE CUP", "court", "beach", "jungle", "factory"),
             new KartCupDef("cup_thunder", "THUNDER CUP", "park", "harbour", "snow", "neon"),
             new KartCupDef("cup_inferno", "INFERNO CUP", "alley", "haunted", "volcano", "space"),
         };

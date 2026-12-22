@@ -357,7 +357,7 @@ namespace SmuckoDome.Core.Modes
                 {
                     "{drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",
                     "Hop into a turn with {sprint} or {jump} and hold it to DRIFT: blue, orange, purple sparks. Let go for a boost.",
-                    "Floor it just as the 1 shows for a rocket start (too early floods it). Tuck in behind a kart to slipstream.",
+                    "Floor it on YELLOW for a rocket start (before the red light it floods). Tuck in behind a kart to slipstream.",
                     "Drive through a YARD SALE box for an item, {slap} to use it. The further back you are, the better the item.",
                 },
                 Tip = "Ends 30 s after the first human finishes, or when the clock runs out: then the furthest along wins.",

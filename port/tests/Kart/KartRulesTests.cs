@@ -255,7 +255,7 @@ namespace SmuckoDome.Core.Tests.Kart
             {
                 ["steps"] = steps, ["results"] = res, ["awarded"] = Awards(o.Awarded), ["winner"] = o.WinnerPid, ["hud"] = Hud(o), ["records"] = Records(o),
             };
-        });
+        }, names: Renamed.Kart);
 
         [Test]
         public void Effects() => Golden.Run("kart_rules", "effects", item =>
@@ -519,7 +519,7 @@ namespace SmuckoDome.Core.Tests.Kart
                     rr.BestLap = 22.0 + i;
                 }
                 o.Awarded.Clear();
-                string res = o.ResultsText().Replace(KartRace.TitleOf("court"), GoldenTracks.Make("court").Title);   // (recorded when it was Maple Court)
+                string res = o.ResultsText();
                 return new Dictionary<string, object?> { ["results"] = res, ["awarded"] = Awards(o.Awarded), ["winner"] = o.WinnerPid, ["cup"] = CupD(cup) };
             }
             if (item.Id == "prompts")
@@ -557,6 +557,6 @@ namespace SmuckoDome.Core.Tests.Kart
                 }
                 return huds;
             }
-        });
+        }, names: Renamed.Kart);
     }
 }

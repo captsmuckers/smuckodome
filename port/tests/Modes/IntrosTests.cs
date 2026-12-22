@@ -55,7 +55,7 @@ namespace SmuckoDome.Core.Tests.Modes
                 card = ToDict(Intros.Card(id, Lookup)),
                 has_card = Intros.HasCard(id, Lookup),
             };
-        });
+        }, names: Renamed.Kart);
 
         [Test]
         public void CardsTableOrder()

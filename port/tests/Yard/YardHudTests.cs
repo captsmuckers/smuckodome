@@ -39,8 +39,19 @@ namespace SmuckoDome.Core.Tests.Yard
             return _rows;
         }
 
+        /// <summary>Kart's name as Godot recorded it. Not read through Renamed.cs like the other tests' answers: the tally sorts
+        /// equal votes by name, so the old name's order only comes out with the old name in the table.</summary>
         [Test]
         public void Hud()
+        {
+            var kart = YardVote.Games.First(g => g[0] == "kart");
+            string now = kart[1];
+            kart[1] = "CUL-DE-SAC CUP";
+            try { GoldenHud(); }
+            finally { kart[1] = now; }
+        }
+
+        static void GoldenHud()
         {
             Rows();
             Golden.Run("yard_games", "hud", item =>
@@ -73,6 +84,15 @@ namespace SmuckoDome.Core.Tests.Yard
                     center = h.Center, votes = h.Votes,
                 };
             });
+        }
+
+        /// <summary>Kart's new name in the tally and in the order of equal votes.</summary>
+        [Test]
+        public void KartsName()
+        {
+            var v = new YardVote(new Room(), new GodotGlobalRandom(0), Rows());
+            var by = new GdDict<string, List<string>> { ["tug"] = new List<string> { "B" }, ["kart"] = new List<string> { "A" }, ["elevator"] = new List<string> { "C" } };
+            Assert.AreEqual("Elevator of Doom 1 · Smuckodome Grand Prix 1 · Tug of War 1", YardHud.TallyText(v, by));
         }
 
         [Test]

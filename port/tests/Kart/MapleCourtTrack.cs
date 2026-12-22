@@ -16,7 +16,7 @@ namespace SmuckoDome.Core.Tests.Kart
         protected override void Define()
         {
             Id = "court";
-            Title = "MAPLE COURT";
+            Title = "SMUCKODOME SPEEDWAY";   // (its name now: the recordings' MAPLE COURT is read as this, Harness/Renamed.cs)
             Blurb = "Maple Court: round the cul-de-sac, over the Hendersons' hedge. Shortcut through the backyard.";
             W = 11.0;
             Wp = new List<Vector2> { V(0, 0), V(0, -30), V(0, -62) };

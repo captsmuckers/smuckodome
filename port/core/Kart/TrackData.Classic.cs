@@ -28,7 +28,7 @@ namespace SmuckoDome.Core.Kart
         }
     }
 
-    /// <summary>alley.gd: BACK ALLEY 500.</summary>
+    /// <summary>alley.gd: GRIDLOCK (Godot: Back Alley 500).</summary>
     public sealed class AlleyTrack : KartTrack
     {
         public static readonly Vector2 PoolLo = V(95.2, -40.0), PoolHi = V(102.0, -12.0), GarageC = V(34, -94),
@@ -39,8 +39,8 @@ namespace SmuckoDome.Core.Kart
         protected override void Define()
         {
             Id = "alley";
-            Title = "BACK ALLEY 500";
-            Blurb = "Back Alley 500: tight corners behind the houses. Time the garage doors; mind the pool.";
+            Title = "GRIDLOCK";
+            Blurb = "Gridlock: tight corners behind the houses. Time the garage doors; mind the pool.";
             W = 8.0;
             Wp = new List<Vector2> { V(0, 0), V(0, -40), V(0, -76), V(46, -76), V(46, -112), V(96, -112),
                 V(96, -52), V(82, -40), V(82, -14), V(96, -2), V(96, 34), V(64, 34),

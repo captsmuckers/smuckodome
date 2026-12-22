@@ -1,0 +1,30 @@
+using System.Collections.Generic;
+using System.Text.Json;
+
+namespace SmuckoDome.Core.Tests.Harness
+{
+    /// <summary>Names the Unity port changed on the owner's word, for the golden data Godot recorded with the old ones: a test
+    /// passes <c>names: Renamed.Kart</c> to <see cref="Golden.Run"/> and the recorded answers are read with the new names in
+    /// them. Everything else is compared as it was recorded.</summary>
+    public static class Renamed
+    {
+        /// <summary>Kart (2026-12-21): old, new, in every spelling the texts use. (Paintball's CUL-DE-SAC SHOWDOWN keeps its name.)</summary>
+        public static readonly (string Old, string New)[] Kart =
+        {
+            ("CUL-DE-SAC CUP", "SMUCKODOME GRAND PRIX"), ("Cul-de-sac Cup", "Smuckodome Grand Prix"),
+            ("PICNIC CUP", "ROOKIE CUP"), ("Picnic Cup", "Rookie Cup"),
+            // (the how-to's line about the countdown: start lights now, Core/Kart/KartStart.cs)
+            ("Floor it just as the 1 shows for a rocket start (too early floods it).", "Floor it on YELLOW for a rocket start (before the red light it floods)."),
+            ("MAPLE COURT", "SMUCKODOME SPEEDWAY"), ("BACK ALLEY 500", "GRIDLOCK"), ("Back Alley 500", "Gridlock"),
+        };
+
+        /// <summary>The recorded JSON with each old name read as the new one.</summary>
+        public static JsonElement Read(JsonElement recorded, IEnumerable<(string Old, string New)> names)
+        {
+            string s = recorded.GetRawText(), t = s;
+            foreach (var (a, b) in names)
+                t = t.Replace(a, b);
+            return t == s ? recorded : JsonDocument.Parse(t).RootElement;
+        }
+    }
+}

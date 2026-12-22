@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using SmuckoDome.Core.Gd;
+using SmuckoDome.Core.Kart;
 using SmuckoDome.Core.Rng;
 using SmuckoDome.Core.Settings;
 using SmuckoDome.Core.Tests.Harness;
@@ -46,7 +47,7 @@ namespace SmuckoDome.Core.Tests.Settings
                 has_maps = MapVote.HasMaps(m),
                 default_choices = CardsJson(MapVote.DefaultChoices(m)),
             };
-        });
+        }, names: Renamed.Kart);
 
         [Test]
         public void Sessions() => Golden.Run("mapvote", "sessions", item =>
@@ -79,7 +80,22 @@ namespace SmuckoDome.Core.Tests.Settings
                 outs.Add(new { r, s = State(mv) });
             }
             return outs;
-        });
+        }, names: Renamed.Kart);
+
+        /// <summary>The vote cards call Kart's cups and tracks what the race does.</summary>
+        [Test]
+        public void KartsCardsSayWhatTheRaceSays()
+        {
+            foreach (var c in MapCatalog.KartCups)
+            {
+                Assert.AreEqual(KartRace.CupOf(c.Id)!.Name, c.Name);
+                CollectionAssert.AreEqual(KartRace.CupOf(c.Id)!.Tracks.Select(KartRace.TitleOf), c.Tracks);
+            }
+            foreach (var (id, title) in MapCatalog.KartTracks)
+                Assert.AreEqual(KartRace.TitleOf(id), title);
+            CollectionAssert.AreEqual(new[] { "ROOKIE CUP", "SMUCKODOME SPEEDWAY", "GRIDLOCK" },
+                new[] { KartRace.CupOf("cup_picnic")!.Name, KartRace.TitleOf("court"), KartRace.TitleOf("alley") });
+        }
 
         [Test]
         public void RandomWinnerIsAnOkMap()

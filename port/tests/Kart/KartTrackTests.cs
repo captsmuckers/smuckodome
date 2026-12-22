@@ -116,7 +116,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 o["prof_tab"] = p.ProfTab;
             }
             return o;
-        }, skip: Reworked);
+        }, skip: Reworked, names: Renamed.Kart);
 
         [Test]
         public void Queries() => Golden.Run("kart_track", "queries", item =>
@@ -138,7 +138,7 @@ namespace SmuckoDome.Core.Tests.Kart
                 });
             }
             return o;
-        }, skip: Reworked);
+        }, skip: Reworked, names: Renamed.Kart);
 
         [Test]
         public void Geometry() => Golden.Run("kart_track", "geometry", item =>
@@ -181,6 +181,6 @@ namespace SmuckoDome.Core.Tests.Kart
             if (t is KitTrack kt)
                 o["extent"] = J(kt.Extent());
             return o;
-        }, skip: Reworked);
+        }, skip: Reworked, names: Renamed.Kart);
     }
 }
