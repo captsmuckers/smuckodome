@@ -37,8 +37,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         m.Quad(U(_cut.Mitred(u0, a, mid), y0), U(_cut.Mitred(u0, b, mid), y0), U(_cut.Mitred(u1, b, mid), y1), U(_cut.Mitred(u1, a, mid), y1), Vector3.up, RoadTile);
                     }
                 }
-                m.Commit(Root, "road", RoadMaterial, false);
+                var at = (Wp[i] + Wp[(i + 1) % Wp.Count]) * 0.5f;
+                bool hall = T.Rooms.Exists(r => r.Floor.HasPoint(at));
+                m.Commit(Root, "road", hall ? _hallRoad ??= HallRoad() : RoadMaterial, false);
             }
+        }
+
+        Material? _hallRoad;
+        /// <summary>The road inside the halls: dry, so the lamps lie on it as a wide sheen, not as spots.</summary>
+        Material HallRoad()
+        {
+            var m = new Material(RoadMaterial!) { name = "neon_hall_road" };
+            m.SetFloat("_Smoothness", 0.22f);
+            return m;
         }
 
         void TunnelLooks()

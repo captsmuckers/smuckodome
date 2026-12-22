@@ -35,7 +35,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _asphalt ??= AsphaltTex(256, 9001);
             var road = Mats.Lit(new Color(0.2f, 0.2f, 0.24f), "neon_wet_asphalt");
             road.SetTexture("_BaseMap", _asphalt);
-            road.SetFloat("_Smoothness", 0.86f);
+            road.SetFloat("_Smoothness", 0.42f);   // (lamps lie on it as a sheen; the signs' colours on the wet are drawn: Smear)
             road.SetFloat("_Metallic", 0.0f);
             RoadMaterial = road;
             RoadTile = 5f;
@@ -202,7 +202,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Fx("steam", W3(p, 0.1), 0.22f + (float)rnd.NextDouble() * 0.12f);
             }
             // a low haze over the plaza and the waterfront
-            Fx("mist", W3(NeonTrack.RingC, 0.2), 1.2f);
             foreach (double x in new[] { -20.0, 30.0, 80.0 })
                 Fx("mist", V3(x, 0.4, 128), 1.4f);
             // one realtime reflection probe over the whole city, rendered once: the wet road and the puddles catch the neon

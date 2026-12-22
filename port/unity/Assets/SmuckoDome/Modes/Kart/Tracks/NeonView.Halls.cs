@@ -218,6 +218,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     h.Box(gold2, up + new Vector3(Mathf.Cos(a) * (r - 0.2f), (y + (float)hall.High) * 0.5f, Mathf.Sin(a) * (r - 0.2f)), new Vector3(0.07f, (float)hall.High - y, 0.07f));
                 }
             }
+            // its front: gold fins with bulbs up them, over the doors
+            for (float x = hall.Floor.Position.X + 1.5f; x < hall.Floor.End.X - 1f; x += 3f)
+            {
+                if (x > -10f && x < 20f)
+                    continue;
+                h.Box(gold2, U(V(x, hall.Floor.End.Y + 0.9), 18.5), new Vector3(0.5f, 17f, 0.8f)).Box(bulb, U(V(x, hall.Floor.End.Y + 1.34), 18.5), new Vector3(0.14f, 16f, 0.08f));
+            }
             h.Put(Root, "casino");
             foreach (var (x, z) in new[] { (-9.0, -122.0), (36.0, -122.0), (-9.0, -88.0), (36.0, -88.0) })
                 Light(V3(x, 9.0, z), Col(1.0, 0.72, 0.4), 40.0, 420.0);
@@ -252,9 +259,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _kit ??= new SignKit(Root, 7203);
             var door = T.Openings.Find(g => g.Id == "casino_in")!;
             var over = (door.A + door.B) * 0.5f + V(0, 0.75);
-            _kit.Name("SMUCKO'S", 'r', U(over + V(-3.2, 0), DoorHigh + 2.4), Face(V(0, 1)), 3.5f, false);
-            _kit.Video("vw_lips", U(V(13.5, -77.2), 6.0), Face(V(0, 1)), 9f, 14f);
-            _kit.Neon("crown", U(over + V(-3.2, 0), DoorHigh + 7.4), Face(V(0, 1)), 6f);
+            _kit.Name("SMUCKO'S", 'r', U(over + V(1, 0), DoorHigh + 2.6), Face(V(0, 1)), 3.1f, false);
+            LilithScreen();
+            _kit.Rooftop("crown", U(over + V(1, -1.5), hall.High + 1.2), Face(V(0, 1)), 6f);
+            _kit.Neon("dice", U(V(13.5, -77.2), 9.0), Face(V(0, 1)), 7f);
         }
 
         /// <summary>Banks of slot machines along the walls, their screens all lit, a lamp on top of each.</summary>
@@ -334,11 +342,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         // ------------------------------------------------------------------ inside the arcade machine
 
-        static readonly string[] Bug =
-        {
-            "..#.....#..", "...#...#...", "..#######..", ".##.###.##.", "###########", "#.#######.#", "#.#.....#.#", "...##.##...",
-        };
-
         void ArcadeLook()
         {
             var sh = Arcade;
@@ -379,19 +382,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     h.Box(line, U(mid + n * w * (half - 0.03f), y), new Vector3(0.04f, 0.07f, len), q);
             for (float x = -half; x <= half + 0.1f; x += half / 3f)
                 h.Box(line, U(mid + n * x, high - 0.04), new Vector3(0.07f, 0.04f, len), q);
-            // chunky things from the game, standing out of its walls and hanging from its lid
-            void Pixels(Vector3 at, Vector3 right, Vector3 up, Vector3 outw, string[] pic, float px, Material m)
-            {
-                var turn = Quaternion.LookRotation(outw, up);
-                for (int r = 0; r < pic.Length; r++)
-                    for (int c = 0; c < pic[r].Length; c++)
-                        if (pic[r][c] == '#')
-                            h.Box(m, at + right * ((c - (pic[r].Length - 1) * 0.5f) * px) + up * ((pic.Length - 1 - r) * px) + outw * px * 0.5f, Vector3.one * px * 0.92f, turn);
-            }
-            for (int k = 0; k < 4; k++)
-                foreach (float w in new[] { -1f, 1f })
-                    Pixels(U(a + d * (len * (k + 0.5f) / 4f) + n * w * (half - 0.05f), 5.6), Face(d) * w, Vector3.up, Face(-n) * w, Bug, 0.42f, Tube(k * 2 + (w > 0 ? 1 : 4)));
             h.Put(Root, "arcade machine");
+            ArcadeCast(a, d, n, len, half, wide);
             Light(W3(a + d * len * 0.25f, 8.0), Col(0.3, 1.0, 0.75), 22.0, 45.0);
             Light(W3(a + d * len * 0.75f, 8.0), Col(0.8, 0.35, 1.0), 22.0, 45.0);
             _kit ??= new SignKit(Root, 7203);
@@ -456,14 +448,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>The dance floor's tiles in four sets, each lit in its turn; the mirror ball; the lasers.</summary>
         readonly List<(Material M, Color C)> _tiles = new List<(Material, Color)>();
         Transform? _mirror;
+        readonly List<Light> _floorLights = new List<Light>();
         readonly List<Transform> _lasers = new List<Transform>();
 
         void ClubLook()
         {
             int room = T.Rooms.FindIndex(r => r.Id == "club");
             var hall = T.Rooms[room];
-            var black = Lit("club_wall", new Color(0.035f, 0.02f, 0.06f), 0.6f);
-            var floor = Lit("club_floor", new Color(0.05f, 0.03f, 0.09f), 0.92f);
+            var black = Lit("club_wall", new Color(0.2f, 0.12f, 0.32f), 0.4f);
+            var floor = Lit("club_floor", new Color(0.2f, 0.15f, 0.3f), 0.4f);
             var iron = Lit("club_iron", new Color(0.12f, 0.12f, 0.15f), 0.6f, 0.6f);
             FloorOver(hall.Floor, floor, 8f);
             var h = new Heap();
@@ -476,6 +469,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     h.Box(Tube(y > 13f ? 0 : y > 10f ? 2 : 1), U(p + n * 0.6f, y), new Vector3(1.5f, 0.42f, 0.12f), Turned(n));
                 k++;
             }
+            // its front, to the streets: bars that climb over the doors, a cat in neon between them
+            for (float x = hall.Floor.Position.X + 1.5f; x < hall.Floor.End.X - 1f; x += 1.5f)
+            {
+                float mid = Mathf.Abs(x - 13.75f), tall = 2.5f + 7f * RockMesh.Hash((int)(x * 2f), 3, 7321);
+                for (float y = (float)DoorHigh + 1.2f; y < DoorHigh + tall && mid > 5f; y += 0.8f)
+                    h.Box(Tube(y > 18f ? 0 : y > 15f ? 2 : 1), U(V(x, hall.Floor.Position.Y - 0.6), y), new Vector3(1.1f, 0.4f, 0.12f));
+            }
+            _kit ??= new SignKit(Root, 7203);
+            _kit.Neon("cat", U(V(13.75, hall.Floor.Position.Y - 0.6), DoorHigh + 1.5), Face(V(0, -1)), 9f);
             // a rig over the floor
             var c = U(NeonTrack.DanceFloor, 0.0);
             for (int q = 0; q < 2; q++)
@@ -534,6 +536,28 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     }
                 r.Commit(Root, "tiles", m, false);
             }
+            // the floor's own light, on the beat; the crowd: packed on the floor round the booth, and along the walls behind the road
+            foreach (var (x, z) in new[] { (-7.5f, 0f), (7.5f, 0f), (0f, 7.5f), (0f, -7.5f) })
+                if (Lights.Omni(Root, W3(NeonTrack.DanceFloor + V(x, z), 4.2), Col(1, 1, 1), 24.0, 100.0) is Light l)
+                    _floorLights.Add(l);
+            var crowd = new CrowdMesh();
+            Color[] wear = { new Color(0.9f, 0.1f, 0.45f), new Color(0.1f, 0.7f, 0.85f), new Color(0.55f, 0.2f, 0.9f), new Color(0.95f, 0.75f, 0.2f), new Color(0.08f, 0.07f, 0.1f), new Color(0.8f, 0.8f, 0.85f) };
+            for (int q = 0; q < 58; q++)
+            {
+                float a = q * 2.39996f, r = 6.2f + 5.4f * Mathf.Sqrt((q + 0.5f) / 58f);
+                crowd.Person(c + new Vector3(Mathf.Cos(a) * r, (float)RimHigh, Mathf.Sin(a) * r), new Vector3(-Mathf.Cos(a), 0, -Mathf.Sin(a)), 900 + q, false, wear[q % wear.Length]);
+            }
+            crowd.Commit(Root, "dancers");
+            crowd = new CrowdMesh();
+            int who = 0;
+            foreach (var (p, n) in AlongWalls(room, 1.3, 2.0))
+            {
+                who++;
+                var at = p + n * (1.5f + 0.9f * RockMesh.Hash(who, 1, 7341));
+                if (who % 5 != 0 && RoadDist(at) > W * 0.5 + 2.6 && p.Y < hall.Floor.End.Y - 0.5f)
+                    crowd.Person(U(at), Face(n), 1000 + who, false, wear[who * 5 % wear.Length]);
+            }
+            crowd.Commit(Root, "drinkers");
             // the mirror ball, and lasers from the rig
             _mirror = new GameObject("mirror ball").transform;
             _mirror.SetParent(Root, false);
@@ -559,10 +583,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _lasers.Add(l);
             }
             foreach (var (x, z, col) in new[] { (-9.0, 74.0, Col(1.0, 0.2, 0.7)), (36.0, 74.0, Col(0.2, 0.7, 1.0)), (-9.0, 106.0, Col(0.5, 0.3, 1.0)), (36.0, 106.0, Col(1.0, 0.25, 0.6)) })
-                Light(V3(x, 8.0, z), col, 36.0, 260.0);
+                Light(V3(x, 8.0, z), col, 40.0, 620.0);
         }
 
-        /// <summary>What turns and blinks, on the race's clock.</summary>
+        /// <summary>What turns, blinks and flies, on the race's clock.</summary>
         public override void Frame(double t, double dt)
         {
             base.Frame(t, dt);
@@ -578,12 +602,22 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 g.localPosition = U(NeonTrack.RingC, 1.5 + HoopsHigh * u);
                 g.localScale = new Vector3(k, 1f, k);
             }
+            CityFrame(t);
+            SkyFrame(t);
+            PixelFrame(t);
+            LilithFrame(t);
             double beat = t * 2.0;   // (120 a minute: the floor's change is every 4 beats)
             for (int k = 0; k < _tiles.Count; k++)
             {
                 bool on = ((int)Math.Floor(beat) + k) % 4 < 2;
                 float fade = 1f - 0.55f * (float)(beat - Math.Floor(beat));
                 _tiles[k].M.SetColor("_EmissionColor", _tiles[k].C * (on ? 4.2f * fade : 0.3f));
+            }
+            for (int k = 0; k < _floorLights.Count; k++)
+            {   // the floor's light thrown up on the crowd, a new colour every bar
+                var c = Neons[((int)Math.Floor(beat / 4.0) + k * 2) % 4];
+                _floorLights[k].color = new Color(c.R, c.G, c.B);
+                _floorLights[k].intensity = 260f + 620f * Mathf.Pow(1f - (float)(beat - Math.Floor(beat)), 1.6f);
             }
             for (int k = 0; k < _lasers.Count; k++)
                 _lasers[k].localRotation = Quaternion.Euler(38f + 22f * Mathf.Sin((float)t * 0.9f + k), k * 36f + 40f * Mathf.Sin((float)t * 0.6f + k * 0.7f), 0);
