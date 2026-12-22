@@ -254,7 +254,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         else Put(low, id, p, size);
                     }
             }
-            wood?.Commit(Root, "jungle", true);
+            wood?.Commit(Root, "jungle", true, true);
         }
 
         /// <summary>May looks-only things lie at p: off the road's edge, the shortcut, the snake, the pit, indoors.</summary>
@@ -337,7 +337,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         continue;
                     Plant(p, n + 100000, road);
                 }
-            b.Commit(Root, "undergrowth", false);
+            b.Commit(Root, "undergrowth", false, true);
         }
 
         // ------------------------------------------------------------------ the country round it

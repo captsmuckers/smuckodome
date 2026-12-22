@@ -269,6 +269,28 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
         }
 
+        static Material? _leaves;
+
+        /// <summary>The same paint for trees and undergrowth: cut away right in front of the camera (Leaves.shader), so a chase camera
+        /// goes through a crown without a black screen. The toon looks (--art=A|B) and the old one keep <see cref="Mat"/>.</summary>
+        public static Material Leaves
+        {
+            get
+            {
+                if (_leaves != null)
+                    return _leaves;
+                var from = SmuckoDome.Game.World.ArtLook.On && !SmuckoDome.Game.World.ArtLook.Toon ? Resources.Load<Material>(Mats.Dir + "Leaves") : null;
+                if (from == null || from.shader == null || !from.shader.isSupported)
+                    return _leaves = Mat;
+                _leaves = new Material(from) { name = "wild leaves" };
+                _leaves.SetTexture("_BaseMap", Mat.GetTexture("_BaseMap"));
+                _leaves.SetColor("_BaseColor", Mat.GetColor("_BaseColor"));
+                foreach (var f in new[] { "_Smoothness", "_Metallic", "_Cull" })
+                    _leaves.SetFloat(f, Mat.GetFloat(f));
+                return _leaves;
+            }
+        }
+
         static readonly (Color Foot, Color Mid, Color Top, int Kind)[] Paints =
         {   // (kind: 0 leaves, 1 bark, 2 rock, 3 plain, 4 birch bark, 5 a cut log's rings)
             (new Color(0.42f, 0.2f, 0.04f), new Color(0.86f, 0.5f, 0.07f), new Color(1f, 0.76f, 0.2f), 0),        // gold
