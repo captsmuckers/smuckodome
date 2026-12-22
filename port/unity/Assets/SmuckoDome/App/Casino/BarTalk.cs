@@ -628,6 +628,7 @@ namespace SmuckoDome.App.Lobby
             }
             var mix = LilithVoiceMix.On(her);
             mix.Fade = 1f;
+            mix.Remark = l.Remark ? vol : 0f;
             double wait = l.Remark ? LookFirst : 0.0;
             her.Speak(clip, l.Remark ? l.Cues.ConvertAll(q => new MouthCue(q.Start + wait, q.End + wait, q.Value)) : l.Cues, l.Mood, l.Action, (float)(l.Dur + wait), vol);
             mix.Apply();
