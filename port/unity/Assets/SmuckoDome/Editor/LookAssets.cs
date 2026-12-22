@@ -86,10 +86,14 @@ namespace SmuckoDome.Editor
             ao.name = ArtLook.AoFeature;
             AssetDatabase.AddObjectToAsset(ao, data);
             var so = new SerializedObject(ao);
-            so.FindProperty("m_Settings.Intensity").floatValue = 2.2f;
+            so.FindProperty("m_Settings.Intensity").floatValue = 1.5f;
             so.FindProperty("m_Settings.Radius").floatValue = 0.5f;
             so.FindProperty("m_Settings.DirectLightingStrength").floatValue = 0.35f;
-            so.FindProperty("m_Settings.Downsample").boolValue = true;
+            so.FindProperty("m_Settings.Downsample").boolValue = false;
+            // (2026-12-22, the owner saw "noise" round the kart: at half size, with blue noise that changes every frame, the shading lay in
+            // blotches on pale ground and chewed the edges. Full size, a still pattern, the most samples, lighter)
+            so.FindProperty("m_Settings.AOMethod").enumValueIndex = 1;   // InterleavedGradient
+            so.FindProperty("m_Settings.Samples").enumValueIndex = 0;   // High
             so.ApplyModifiedPropertiesWithoutUndo();
             ao.SetActive(true);   // (an enabled SSAO feature keeps its shaders in the player build: ArtLook turns it off per look)
             data.rendererFeatures.Add(ao);

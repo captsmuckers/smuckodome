@@ -81,12 +81,54 @@ namespace SmuckoDome.Modes.Kart
             h.In = Mathf.Clamp01((float)((GridSecs - green) / TitleIn));
             h.Out = Mathf.Clamp01((float)((TitleGone + TitleOut - green) / TitleOut));
             h.Accent = Accents.TryGetValue(TrackId, out var c) ? c : new Color(0.86f, 0.12f, 0.16f);
+            Screen_(racing);
             if (racing && !_counted)
             {
                 _counted = true;
                 if (RacesRun < HintRaces)
                     UserSettings.Set(RacesKey, (RacesRun + 1).ToString());
             }
+        }
+
+        /// <summary>My items, the lap, the map, as data (tests read it).</summary>
+        public readonly KartScreenModel ScreenNow = new KartScreenModel();
+
+        readonly KartWay _way = new KartWay();
+
+        void Screen_(bool racing)
+        {
+            var m = ScreenNow;
+            Arms.TryGetValue(Game.Net.MyId, out var mine);
+            for (int i = 0; i < 2; i++)
+            {
+                m.Item[i] = mine?.Id[i] ?? "";
+                m.Ammo[i] = mine?.Ammo[i] ?? 0;
+                m.Roll[i] = mine?.Roll[i] ?? -1;
+            }
+            m.Firing = mine != null && mine.Has(KartArmsState.Firing);
+            m.Laps = racing ? (int)Me!.Laps : 0;
+            m.Lap = racing ? Math.Clamp((int)Me!.Lap, 1, Math.Max(1, m.Laps)) : 0;
+            m.Track = T;
+            m.Karts.Clear();
+            bool seen = false;
+            foreach (var s in Arms.Values)
+            {
+                if (s.Eid < 0 || !Game.Entities.TryGetValue(s.Eid, out var e) || !(e is SmuckoDome.Game.Entities.VehicleBody v) || !v.Valid)
+                    continue;
+                var at = v.DrawnPosition;
+                var f = SmuckoDome.Game.Space.GdSpace.ToGd(v.DrawnPose.rotation * Vector3.forward);
+                if (s.Pid == Game.Net.MyId)
+                {
+                    seen = true;
+                    _way.Step(T!, new System.Numerics.Vector2(at.X, at.Z), new System.Numerics.Vector2(f.X, f.Z),
+                        racing && Me!.State == "race" && !Me.Fin && !Me.Off && !Me.Spin, Time.unscaledDeltaTime);
+                }
+                var col = Gs.PlayersByPeer.TryGetValue(s.Pid, out var p) && p is SmuckoDome.Game.Entities.PlayerBody b ? new Color(b.Color.R, b.Color.G, b.Color.B) : Color.gray;
+                m.Karts.Add((new System.Numerics.Vector2(at.X, at.Z), new System.Numerics.Vector2(f.X, f.Z), col, s.Pid == Game.Net.MyId));
+            }
+            if (!seen)
+                _way.Clear();
+            m.Turn = _way.Wrong ? _way.Turn : 0;
         }
 
         /// <summary>The color behind the track's name.</summary>
@@ -128,6 +170,26 @@ namespace SmuckoDome.Modes.Kart
             {
                 Id = "kart_badge", At = new HudAnchor(1, 1, 1, 1, -KartBadge.W - 8f, -KartBadge.H - 6f, -8f, -6f), Make = () => new KartBadge(),
                 Paint = e => ((KartBadge)e).Set(Copy(HudNow), Time.unscaledDeltaTime), Shown = () => HudNow.Place > 0, Model = () => HudNow,
+            },
+            new ModeHudPanel
+            {
+                Id = "kart_slots", At = new HudAnchor(0, 0, 0, 0, 10f, 8f, 10f + KartSlots.W, 8f + KartSlots.H), Make = () => new KartSlots(),
+                Paint = e => ((KartSlots)e).Set(ScreenNow, Time.unscaledDeltaTime), Shown = () => HudNow.Place > 0 && !HudNow.Home, Model = () => ScreenNow,
+            },
+            new ModeHudPanel
+            {
+                Id = "kart_lap", At = new HudAnchor(0, 1, 0, 1, 14f, -KartLap.H - 10f, 14f + KartLap.W, -10f), Make = () => new KartLap(),
+                Paint = e => ((KartLap)e).Set(ScreenNow.Lap, ScreenNow.Laps, Time.unscaledDeltaTime), Shown = () => HudNow.Place > 0, Model = () => ScreenNow,
+            },
+            new ModeHudPanel
+            {
+                Id = "kart_map", At = new HudAnchor(1, 1, 1, 1, -KartMap.W - 12f, -KartMap.H - 172f, -12f, -172f), Make = () => new KartMap(),
+                Paint = e => ((KartMap)e).Set(ScreenNow), Shown = () => HudNow.Place > 0, Model = () => ScreenNow,
+            },
+            new ModeHudPanel
+            {
+                Id = "kart_way", At = new HudAnchor(0.5f, 0, 0.5f, 0, -KartWaySign.W * 0.5f, 96f, KartWaySign.W * 0.5f, 96f + KartWaySign.H), Make = () => new KartWaySign(),
+                Paint = e => ((KartWaySign)e).Set(ScreenNow.Turn, Time.unscaledDeltaTime), Shown = () => ScreenNow.Turn != 0, Model = () => ScreenNow,
             },
             new ModeHudPanel
             {

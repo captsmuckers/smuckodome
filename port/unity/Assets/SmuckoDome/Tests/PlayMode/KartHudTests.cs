@@ -89,7 +89,29 @@ namespace SmuckoDome.Tests.PlayMode
                         Frames(30);
                         Assert.AreEqual((true, h.Laps, -1), (h.Home, h.Done, h.Left), "home: all the lamps, no hurry");
                         var panels = m.HudPanels();
-                        CollectionAssert.AreEqual(new[] { "kart_badge", "kart_title" }, panels.Select(p => p.Id));
+                        CollectionAssert.AreEqual(new[] { "kart_badge", "kart_slots", "kart_lap", "kart_map", "kart_way", "kart_title" }, panels.Select(p => p.Id));
+                        // my weapons, the lap, every kart on the map
+                        var sc = m.ScreenNow;
+                        Assert.AreEqual((2, m.RaceLaps), (sc.Lap, sc.Laps));
+                        Assert.AreEqual(m.Racers.Count, sc.Karts.Count, "every kart is on the map");
+                        Assert.AreEqual(1, sc.Karts.Count(k => k.Me));
+                        var me = m.ByPid[1].R;
+                        foreach (var slot in me.Slots)
+                            slot.Clear();
+                        Assert.IsTrue(R.Give(me, "minigun", 40) && R.Give(me, "mines", 3));
+                        Frames(5);
+                        Assert.AreEqual(("minigun", 40, "mines", 3), (sc.Item[0], sc.Ammo[0], sc.Item[1], sc.Ammo[1]));
+                        var map = new KartMap();
+                        foreach (var id in KartRace.TrackIds)
+                        {
+                            var t = KartTracks.Make(id)!;
+                            map.Set(new KartScreenModel { Track = t });
+                            for (double q = 0.0; q < t.LapLen; q += 5.0)
+                            {
+                                var o = map.On(t.AtLap(q));
+                                Assert.IsTrue(o.x >= 0f && o.y >= 0f && o.x <= KartMap.W && o.y <= KartMap.H, id + " fits the map at " + q);
+                            }
+                        }
                         var badge = (KartBadge)panels[0].Make();
                         panels[0].Paint!(badge);
                         Assert.AreEqual(h.Place, badge.Shown.Place);

@@ -274,7 +274,7 @@ namespace SmuckoDome.Tests.PlayMode
                 bar.VoiceLevel = pid => pid == 1 && lab.T - (double)m["_t0"]! > 0.3 && lab.T - (double)m["_t0"]! < 1.6 ? BarTable.Shout * 2.0 : 0.0;
             }
             else if (m.ContainsKey("_t0") && lab.T - (double)m["_t0"]! > 0.4 && lab.T - (double)m["_t0"]! < 1.4)
-                bar.Talk.OnVoice(1, new byte[SmuckoDome.Core.Net.VoiceCodec.Bytes]);   // (a second of push-to-talk, shouted)
+                bar.Talk.OnVoice(1, new SmuckoDome.Core.Net.VoiceCodec().Encode(SmuckoDome.Core.Net.VoiceCodec.Tone(0, SmuckoDome.Core.Net.VoiceCodec.Frame, 0.5)));   // (a second of push-to-talk, shouted)
             else if (m.ContainsKey("_t0") && lab.T - (double)m["_t0"]! > 4.0 && !lab.Done)
             {
                 var (d, ahead) = bar.OrderOf(1);

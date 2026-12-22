@@ -3,7 +3,7 @@
 // left to right: sampled at 1 - u in the main camera's screen space; HDR and linear, so the game camera's own exposure and tone
 // mapping treat it like the rest of the view). It is shown as an old mirror would: dimmer than the room, a little soft, softer
 // and darker toward the frame, foxed. _On 0: no reflection at all: tarnished near-black glass with a faint warm glow that slides
-// over it as you move (the chandelier, from its place in the room): the bar mirror from outside the lounge, and the standing one.
+// over it as you move (the chandelier, from its place in the room): a mirror from outside the lounge, too far off, or seen in another.
 Shader "SmuckoDome/Mirror"
 {
     Properties

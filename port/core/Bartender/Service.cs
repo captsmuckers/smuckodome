@@ -296,6 +296,18 @@ namespace SmuckoDome.Core.Bartender
             };
         }
 
+        /// <summary>A push-to-talk press with nothing in it (a wrong or muted microphone): she says she can't hear, and to type it.</summary>
+        public TalkReply CantHear()
+        {
+            var b = _scripted.ForAction("cant_hear", "silence");
+            var cached = _cache?.Load(b.Say);
+            return new TalkReply
+            {
+                Say = b.Say, Mood = b.Mood, Action = b.Action, Fallback = b.Fallback,
+                WavPath = cached?.wav ?? "", Cues = cached?.cues ?? new List<MouthCue>(),
+            };
+        }
+
         /// <summary>A game-event bark: the text, plus the cached voice line when it has been rendered.</summary>
         /// <param name="player">Who it's for, when known: tonight's facts about them (take 6: "Back again." only after a goodbye).
         /// Leave it "" to bark from another thread while a <see cref="TalkAsync"/> may be running (the scripted decks are locked,

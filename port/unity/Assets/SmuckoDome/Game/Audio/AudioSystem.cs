@@ -172,7 +172,10 @@ namespace SmuckoDome.Game.Audio
         static List<MusicTrack>? _musicManifest;
         /// <summary>Sets that play their playlist in order (a jukebox's: THE LOUNGE's), not shuffled; the song now per set (a
         /// jukebox press anywhere sets it for the room: <see cref="SetSong"/>).</summary>
-        public static readonly HashSet<string> Ordered = new HashSet<string> { "lounge" };
+        public static readonly HashSet<string> Ordered = new HashSet<string> { "lounge", "casino" };
+        /// <summary>Ordered sets whose song plays round and round until the jukebox changes it (the casino floor's: "Arroz Con Pollo" is
+        /// its own music).</summary>
+        public static readonly HashSet<string> Stays = new HashSet<string> { "casino" };
         static readonly Dictionary<string, int> _song = new Dictionary<string, int>();
         /// <summary>Where a set was when another took over (its track, the time in it, when): back in its room within
         /// <see cref="ResumeFor"/> seconds it carries on from there, as if it had played on (the casino and the lounge either side of
@@ -294,7 +297,10 @@ namespace SmuckoDome.Game.Audio
 
         public static void Impact(Vec3 pos, double dv, double mass = 10.0)
         {
-            if (I == null || Silent || !(SfxRules.Impact(dv, mass) is var im) || im == null)
+            if (!(SfxRules.Impact(dv, mass) is var im) || im == null)
+                return;
+            Count(im.Value.Ev);
+            if (I == null || Silent)
                 return;
             I.Play3(im.Value.Ev, pos, im.Value.Size, im.Value.Pitch, 0.06);
         }
@@ -533,9 +539,9 @@ namespace SmuckoDome.Game.Audio
         /// <summary>An ordered set's song now (a playlist index; 0 = its first, the default).</summary>
         public static int SongOf(string set) => _song.TryGetValue(MusicPlan.Canon(set), out var i) ? i : 0;
 
-        /// <summary>The room's jukebox picked this song: it plays now if that set is playing (a short crossfade), else when it
+        /// <summary>The room's jukebox picked this song: it plays now if that set is playing (crossfaded over fade s), else when it
         /// next does.</summary>
-        public static void SetSong(string set, int idx)
+        public static void SetSong(string set, int idx, double fade = 1.2)
         {
             set = MusicPlan.Canon(set);
             int n = PlaylistLength(set);
@@ -543,7 +549,8 @@ namespace SmuckoDome.Game.Audio
             if (I != null && !Silent && I._music == set && I._mtracks.Count > 0)
             {
                 I._resume.Remove(set);
-                I.NextTrack(1.2, false);
+                I._mgap = -1.0;
+                I.NextTrack(fade, false);
             }
         }
 
@@ -641,12 +648,13 @@ namespace SmuckoDome.Game.Audio
             var clip = _mtracks[idx];
             bool oneShot = _music == "results";
             double len = clip.length;
-            _mleft = oneShot || _mtracks.Count == 1 ? double.PositiveInfinity : MusicPlan.PlayTime(len) - Math.Max(0f, t);
+            bool stays = Stays.Contains(_music);
+            _mleft = oneShot || stays || _mtracks.Count == 1 ? double.PositiveInfinity : MusicPlan.PlayTime(len) - Math.Max(0f, t);
             Fade(_mcur, 0.0, fade);
             _mcur = 1 - _mcur;
             var p = _mp[_mcur];
             p.clip = clip;
-            p.loop = !oneShot && (_mtracks.Count == 1 || len < MusicPlan.LoopLen);
+            p.loop = !oneShot && (stays || _mtracks.Count == 1 || len < MusicPlan.LoopLen);
             _mvol[_mcur] = fade > 0.0 ? Math.Pow(10.0, -30.0 / 20.0) : 1.0;
             p.time = t >= 0f ? Mathf.Clamp(t, 0f, (float)len - 0.1f)
                 : (Array.IndexOf(MusicPlan.RandomStart, _music) >= 0 && len > 30.0 ? (float)(_rng.NextDouble() * (len - 15.0)) : 0f);
@@ -654,11 +662,8 @@ namespace SmuckoDome.Game.Audio
             Fade(_mcur, 1.0, fade);
         }
 
-        public static void SkipTrack()
-        {
-            if (I != null && I._music != "" && I._mtracks.Count > 0)
-                I.NextTrack(1.2);
-        }
+        /// <summary>The song playing now ("" = none, or no sound).</summary>
+        public static string NowPlaying => I != null && I._mp[I._mcur].clip != null && I._mp[I._mcur].isPlaying ? I._mp[I._mcur].clip.name : "";
 
         void Fade(int k, double to, double t)
         {
