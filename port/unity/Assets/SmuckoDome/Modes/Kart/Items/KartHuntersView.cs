@@ -328,9 +328,10 @@ namespace SmuckoDome.Modes.Kart.Items
                 float up = low ? 0.85f + 0.15f * Mathf.Sin(_v.Clock * 0.9f + q) : 1.2f + 2.1f * life;
                 var tr = l.Parts[i].transform;
                 float drift = 0.35f * Mathf.Sin(_v.Clock * 0.6f + q * 1.7f);
-                tr.localPosition = new Vector3(Mathf.Cos(q) * d + drift, up, Mathf.Sin(q) * d - drift * 0.6f) * grow;
-                Tracks.SoftPuff.Face(tr, i * 47f + _v.Clock * (i % 2 == 0 ? 9f : -7f));
                 float size = (low ? 1.55f + 0.25f * Mathf.Sin(q * 3f) : Mathf.Lerp(0.9f, 1.6f, life)) * grow * (0.75f + 0.25f * fade);
+                // (never into the road: a flat picture cut off by it shows a straight edge)
+                tr.localPosition = new Vector3((Mathf.Cos(q) * d + drift) * grow, Mathf.Max(up * grow, size * 0.86f), (Mathf.Sin(q) * d - drift * 0.6f) * grow);
+                Tracks.SoftPuff.Face(tr, i * 47f + _v.Clock * (i % 2 == 0 ? 9f : -7f));
                 tr.localScale = new Vector3(size, size, 1f);
                 float see = low ? 0.93f : 0.9f * Mathf.Min(1f, Mathf.Min(life * 5f, 3f * (1f - life)));
                 if (eye != null)
