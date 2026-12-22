@@ -548,6 +548,11 @@ namespace SmuckoDome.Core.Bartender
             @"(^|[.?]\s+)(poor|sweet|silly|cute|brave|cheap|little|pretty|lovely|bold|cruel|sad|adorable|precious|naive|foolish|tragic|lucky|unlucky|charming)\s*,(?=\s*(you|i|he|she|they|we|it|that|this)\b)", I);
         /// <summary>A sentence that stops on an article or a conjunction ("Drink it like the.").</summary>
         static readonly Regex DanglingEnd = new Regex(@"\b(the|a|an|your|my|and|than|but|or)\s*[.?]", I);
+        /// <summary>"I'm afraid I only wear when I'm not being watched." (take 8: a verb that needs an object, straight into the next
+        /// clause). "What do you wear when..." and "the dress I wear when..." have theirs in front.</summary>
+        static readonly Regex MissingObject = new Regex(
+            @"(?:^|[.?,;]\s*|\b(?:and|but|because|so|afraid|think|say|admit|promise)\s+)(?:i|you|we|they|he|she)\s+(?:(?:only|just|never|always|usually|rarely|even)\s+)*"
+            + @"(?:wear|wears|wore|bring|brings|own|owns|need|needs|put|puts|buy|buys|bought|lack|lacks)\s+(?:when|while|because|unless|until|before|after)\b", I);
         static readonly Regex Contraction = new Regex(@"[A-Za-z]'(s|re|ll|ve|d|m|t)\b", I);
 
         static readonly HashSet<string> Verbs = new HashSet<string>(
@@ -598,6 +603,8 @@ namespace SmuckoDome.Core.Bartender
                 return "it stops mid-sentence";
             if (DanglingAdjective.IsMatch(s))
                 return "an adjective without its noun";
+            if (MissingObject.IsMatch(s))
+                return "a verb without its object";
             foreach (Match m in SentenceSpan.Matches(s))
                 if (WordCount(m.Value) >= VerblessWords && !HasVerb(m.Value))
                     return "a sentence without a verb";
@@ -615,10 +622,16 @@ namespace SmuckoDome.Core.Bartender
         // ------------------------------------------------------------------ goodbye (take 5)
 
         /// <summary>A real farewell (2026-12-20 PC take 6: "The door's always open..." passed on "door"): goodnight / night,
-        /// go / leave / off you go, see you, sleep, dream, bye, until... No "door", "home", "tomorrow", "out" any more.</summary>
+        /// go / leave / off you go, see you, sleep, dream, bye, until... No "door", "home", "tomorrow", "out" any more. Take 8:
+        /// "You're going to sing now?" passed on "going": going to do something isn't leaving, nor is "leave it", "what a night"
+        /// or a song that goes on.</summary>
         static readonly Regex FarewellWords = new Regex(
-            @"\b(good ?night|nights?|nighty|goodbye|bye|farewell|go|goes|going|get going|leave|leaving|off you go|off with you|off to bed|run along"
-            + @"|see you|see ya|sleep|sleeps|dream|dreams|sweet dreams|until|till|take care|bed)\b", I);
+            @"(?<!\ba )\bgood ?night\b|\bhave a good night\b|(?:^|[.?,]\s*)(?:night|nighty)\b|\bnight,? night\b|\b(?:goodbye|bye|farewell|run along|take care|sweet dreams"
+            + @"|off (?:you go|with you|to bed)|(?:to|in) bed|see you(?! (?:have|had|like|think|brought|found|got|want|put))|see ya|sleep|sleeps|dreams?"
+            + @"|(?<!\b(?:it|that|songs?|music|tables?|they|chips) )go(?! (?:to your|with|for|wrong|well|on(?!,? (?:then|home)))\b)"
+            + @"|get going|going(?: (?:already|so soon|home|to bed|now|then|somewhere)\b|(?=\s*[.?,]))"
+            + @"|(?:leave|leaves|leaving)(?! (?:it|that|the (?:song|music|jukebox|singing|choosing|pouring)|your (?:chips|glass|drink|money))\b)"
+            + @"|(?:until|till) (?:next|tomorrow|then|you|we|i|the (?:moon|next|dark|sun|night)))\b", I);
 
         /// <summary>Says goodbye (2026-12-20 PC take 5: "Stay awhile. The moon's just rising."; take 6: "The door's always open,
         /// but only for those who remember how to look at me properly."): a real farewell word somewhere (night, go, leave, off
@@ -733,6 +746,21 @@ namespace SmuckoDome.Core.Bartender
             return null;
         }
 
+        /// <summary>Words that can't be the noun after an adjective (<see cref="SwapWord"/>).</summary>
+        static readonly HashSet<string> NotANoun = new HashSet<string>(
+            ("when while because before after until till unless since though although if whether where who whom whose which why how "
+            + "over under through around without within behind between against during across along near past off onto upon away back "
+            + "tonight today again still already always never ever even only also anyway instead enough together alone once very quite "
+            + "these those his her their our my mine yours each every both either neither").Split(' '));
+
+        static readonly Regex AdjectiveEnd = new Regex(@"(?:ent|ant|ous|ful|less|ive|able|ible|ic|al|ish|ary|some|y)$", I);
+
+        /// <summary>A word that reads as an adjective: by its ending, or one of the stand-in list's.</summary>
+        static bool LooksAdjective(string w) =>
+            AdjectiveEnd.IsMatch(w) || Array.IndexOf(PlainAdjectives, w.ToLowerInvariant()) >= 0;
+
+        static readonly string[] PlainAdjectives = { "another", "bold", "brave", "cute", "broke", "desperate", "cruel", "sweet", "cheap", "loud", "grim", "bleak", "smug", "vain" };
+
         /// <summary>Stand-ins for the words she leans on (take 6), tried when the word can't just be dropped.</summary>
         static readonly Dictionary<string, string[]> Synonyms = new Dictionary<string, string[]>
         {
@@ -760,7 +788,10 @@ namespace SmuckoDome.Core.Bartender
             var tries = new List<string>();
             // an adjective before a noun: the next thing is a word (not a stop, a comma or the end)
             var after = Regex.Match(s.Substring(m.Index + m.Length), @"^\s+([A-Za-z']+)");
-            if (after.Success && !SmallWords.Contains(after.Groups[1].Value.ToLowerInvariant()) && !Verbs.Contains(after.Groups[1].Value.ToLowerInvariant()))
+            // (take 8: "I only wear velvet when I'm not being watched." lost its "velvet": the word must look like an adjective and
+            // the next one must be able to be its noun)
+            if (after.Success && LooksAdjective(word) && !SmallWords.Contains(after.Groups[1].Value.ToLowerInvariant())
+                && !Verbs.Contains(after.Groups[1].Value.ToLowerInvariant()) && !NotANoun.Contains(after.Groups[1].Value.ToLowerInvariant()))
                 tries.Add(Tidy(s.Substring(0, m.Index) + s.Substring(m.Index + m.Length)));
             if (Synonyms.TryGetValue(word.ToLowerInvariant(), out var subs))
                 foreach (var sub in subs)

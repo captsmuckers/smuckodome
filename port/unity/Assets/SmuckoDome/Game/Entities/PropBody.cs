@@ -157,6 +157,7 @@ namespace SmuckoDome.Game.Entities
             transform.SetPositionAndRotation(pos, rot);
             if (m == null)
                 return;
+            SmuckoDome.Game.World.DrinkFill.Into(m, mn, d.TryGetValue("fill", out var fv) ? fv as string : null);   // (a drink served in an empty glass)
             foreach (var r in rs)
                 r.enabled = false;
         }

@@ -25,7 +25,9 @@ namespace SmuckoDome.Core.Bartender
         public int CpuCores { get; init; } = Environment.ProcessorCount;
         /// <summary>Skip the probe and use these facts (tests, --fake-gpu).</summary>
         public HostFacts? FakeHost { get; init; }
-        public long Seed { get; init; } = 1;
+        /// <summary>A new one each start unless given (2026-12-21 PC take 8: it was always 1, so every session drew the same
+        /// examples and scripted lines in the same order; three takes got the same replies).</summary>
+        public long Seed { get; init; } = SmuckoDome.Core.Procgen.LevelSeed.RandomSeed();
     }
 
     /// <summary>Default per-user locations (never the repo or the game zip).</summary>

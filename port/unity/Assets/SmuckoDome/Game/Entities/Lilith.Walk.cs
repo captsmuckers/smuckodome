@@ -49,6 +49,8 @@ namespace SmuckoDome.Game.Entities
             public float Go, Work, Carry, Slide, Release, Elapsed, HomeWait;
             /// <summary>The glass she carries over ("" none), the bottle she pours from ("" none).</summary>
             public string Hold, Pour;
+            /// <summary>The drink (its id): what the glass is filled with (World/DrinkFill), where the kit's glass comes empty.</summary>
+            public string Fill;
             /// <summary>Where the server puts the drink down at the release (world, its bottom on the counter); null: unknown.</summary>
             public Vector3? ReleaseAt;
             /// <summary>The drink's slide at the release (world m/s).</summary>
@@ -136,7 +138,7 @@ namespace SmuckoDome.Game.Entities
                 case "taps":
                     At(tGo + w * 0.08f, () => Prop(hold, true));          // (a glass from under the taps, in her left hand)
                     Add("act", "pull_beer", w, default, default, tWork);
-                    At(tWork - 0.05f, () => { Prop(null, true); Prop(hold, false); });
+                    At(tWork - 0.05f, () => { Prop(null, true); Full(hold, s.Fill); });
                     break;
                 case "shelf" when s.Shake && Has("Flair_Shaker_02"):
                 {
@@ -149,7 +151,7 @@ namespace SmuckoDome.Game.Entities
                     Add("act", "shake_drink", shake, default, default, tGo + pick + shake);
                     At(tGo + pick + shake * 0.5f, () => Prop(hold, true));   // (the glass to pour into)
                     Add("act", "pour", w - pick - shake, default, default, tWork);
-                    At(tWork - 0.05f, () => { Prop(null, false); Prop(null, true); Prop(hold, false); });
+                    At(tWork - 0.05f, () => { Prop(null, false); Prop(null, true); Full(hold, s.Fill); });
                     break;
                 }
                 case "shelf":
@@ -157,23 +159,23 @@ namespace SmuckoDome.Game.Entities
                     {
                         // (the bottle is the drink: PACIFICO)
                         Add("act", "pick_bottle", w, default, default, tWork);
-                        At(tGo + w * 0.45f, () => Prop(hold, false));
+                        At(tGo + w * 0.45f, () => Full(hold, s.Fill));
                         break;
                     }
                     Add("act", "pick_bottle", w * 0.4f, default, default, tGo + w * 0.4f);
                     At(tGo + w * 0.4f * 0.45f, () => Prop(pour, false));   // (the bottle, from the back bar)
                     At(tGo + w * 0.4f, () => Prop(hold, true));            // (the glass to pour into)
                     Add("act", "pour", w * 0.6f, default, default, tWork);
-                    At(tWork - 0.05f, () => { Prop(null, false); Prop(null, true); Prop(hold, false); });
+                    At(tWork - 0.05f, () => { Prop(null, false); Prop(null, true); Full(hold, s.Fill); });
                     break;
                 case "glasses":
                     Add("act", "pick_glass", w, default, default, tWork);
-                    At(tGo + w * 0.45f, () => Prop(hold, false));          // (the grab under the bar: the glass is in her hand from here)
+                    At(tGo + w * 0.45f, () => Full(hold, s.Fill));          // (the grab under the bar: the glass is in her hand from here)
                     break;
                 default:
                     Add("act", "pick_up", w, default, default, tWork);
                     if (hold != "")
-                        At(tGo + w * 0.45f, () => Prop(hold, false));
+                        At(tGo + w * 0.45f, () => Full(hold, s.Fill));
                     break;
             }
             AddWalk(s.CarryWalk, tCarry);
@@ -808,6 +810,14 @@ namespace SmuckoDome.Game.Entities
         /// <summary>Each held thing's grip rotation relative to the hand when it was picked up (the hand-led pose).</summary>
         Quaternion _gripR, _gripL;
         string _modelR = "", _modelL = "";
+
+        /// <summary>The drink itself into her right hand: its glass, filled.</summary>
+        void Full(string model, string? fill)
+        {
+            Prop(model, false);
+            if (_propR != null && _propR.transform.childCount > 0)
+                DrinkFill.Into(_propR.transform.GetChild(0).gameObject, model, fill);
+        }
 
         /// <summary>
         /// A model in her right (or left) hand, fitted to its real size, or none. It hangs from a grip (its "held_" object,

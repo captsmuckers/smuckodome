@@ -221,7 +221,7 @@ namespace SmuckoDome.App.Lobby
         public float LoungeMix { get; private set; }
         public const float LoungeFade = 1.2f;
         /// <summary>THE LOUNGE's ambient: a low blood red (2026-12-20: "darker lighting"; candles and the bottle walls do the rest).</summary>
-        public static readonly Color LoungeAmbient = new Color(0.34f, 0.13f, 0.13f);
+        public static readonly Color LoungeAmbient = new Color(0.58f, 0.29f, 0.26f);
         public const float LoungeReflect = 0.12f;
         float _reflect = 1f;
 

@@ -416,14 +416,13 @@ namespace SmuckoDome.Core.Bartender
         public static string StripPet(string say, string pet)
         {
             string w = Regex.Escape(pet).Replace(@"\ ", @"\s+");
-            string s = Regex.Replace(say, @"\s*,\s*" + w + @"\b(?=\s*[.?,;:]|\s*$)", "", RegexOptions.IgnoreCase);
+            // (take 8: "You're not seeing me—darling—you're..." left both dashes, spoken as ", ,": dashes are commas first)
+            string s = Regex.Replace(Punct(say), @"\s*,\s*" + w + @"\b(?=\s*[.?!,;:]|\s*$)", "", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"^\s*" + w + @"\s*[,.]\s*", "", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"([.?]\s+)" + w + @"\s*,\s*", "$1", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @",\s*" + w + @"\s*,", ",", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"\b" + w + @"\b", "", RegexOptions.IgnoreCase);
-            s = Regex.Replace(s, @"\s+([.?,;:])", "$1");
-            s = Regex.Replace(s, @",\s*([.?])", "$1");
-            s = Spaces.Replace(s, " ").Trim().TrimStart(',', ' ');
+            s = Punct(s).TrimStart(',', ' ');
             if (s == "")
                 return say;
             s = char.ToUpperInvariant(s[0]) + s.Substring(1);
@@ -588,7 +587,7 @@ namespace SmuckoDome.Core.Bartender
         public static string Clean(string s, int maxWords = 30)
         {
             s = StageDirections.Replace(s, "");
-            s = s.Replace("!", ".").Replace("..", ".").Replace("—", ", ").Replace("’", "'").Trim();
+            s = Punct(s.Replace("!", ".").Replace("..", ".").Replace("’", "'"));
             s = Opener.Replace(s, "");
             if (s.Length > 0)
                 s = char.ToUpperInvariant(s[0]) + s.Substring(1);

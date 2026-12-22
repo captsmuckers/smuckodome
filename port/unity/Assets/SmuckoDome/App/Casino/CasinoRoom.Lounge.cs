@@ -32,10 +32,10 @@ namespace SmuckoDome.App.Lobby
 
         /// <summary>The lounge's chandelier (room space; it hangs from the ceiling over the middle of the floor).</summary>
         public static readonly Vec3 Chandelier = new Vec3(18.9f, 0, 2.0f);
-        /// <summary>The lounge's light (2026-12-21, the owner: the sources glowed but didn't light the room): the chandelier and
-        /// two fills that light the room's shape, the sconces' warm pools on the wallpaper, the low red ambient (Casino.Hud's
+        /// <summary>The lounge's light (2026-12-21, the owner: the sources glowed but didn't light the room): the chandelier,
+        /// the floor's fills (<see cref="FloorFill"/>), the sconces' warm pools on the wallpaper, the low red ambient (Casino.Hud's
         /// LoungeEnv); the sources themselves are toned down (CasinoRoom.BarMood: no blown-out dots).</summary>
-        public const float ChandelierLight = 5.0f, SconceLight = 2.4f, FillLight = 2.2f;
+        public const float ChandelierLight = 5.0f, SconceLight = 2.4f;
 
         /// <summary>The room: the floor slab, the walls (the west one is the main room's east wall, with the doorway), the
         /// ceiling, then its look and its lights.</summary>
@@ -62,7 +62,7 @@ namespace SmuckoDome.App.Lobby
                     float tw = MathF.Min(2.0f, x1 - fx), td = MathF.Min(2.0f, z1 - fz);
                     var tile = VBox(m, new Vec3(tw, 0.01f, td), C + new Vec3(fx + tw * 0.5f, 0f, fz + td * 0.5f), LoungeFloor);
                     Shade(tile, 0.55f);
-                    Dress.Skin(tile, "lounge_floor", 1.0f, new Color(0.9f, 0.62f, 0.5f));
+                    Dress.Skin(tile, "lounge_floor", 1.0f, new Color(0.9f, 0.62f, 0.5f) * 2.2f);   // (2.2: the pack's dark brown is near black under ACES)
                 }
             LoungeWalls(m);
             LoungeDoorway(m);
@@ -158,9 +158,8 @@ namespace SmuckoDome.App.Lobby
                     float bz = zc + s * (half - 0.08f - k * 0.13f), bh = 0.42f - k * 0.13f;
                     Shade(VBox(m, new Vec3(t + 0.1f, bh, 0.16f), C + new Vec3(wx + t * 0.5f, LdoorH - bh * 0.5f, bz), Stone), 0.85f);
                 }
-            // the casino side: LILITH'S in deep red neon over the arch (the bar's name, Core BarRules.BarName)
-            Neon(m, SmuckoDome.Core.Casino.BarRules.BarName, C + new Vec3(wx - 0.08f, 4.25f, zc), 110, BarNeon, -90f).Named("LilithsSign");
-            Glow(m, new Vec3(0.04f, 0.04f, 2.6f), C + new Vec3(wx - 0.07f, 3.95f, zc), BarNeon, 1.8f);
+            // the casino side: her signature in red neon over the arch (CasinoRoom.LilithSign.cs)
+            LilithSign(m, C + new Vec3(wx - 0.02f, 4.2f, zc));
             // the lounge side: heavy red velvet drapes either side of the opening, tied back, and a pelmet across
             float lx = wx + t + 0.12f;
             foreach (float s in new[] { -1f, 1f })
@@ -171,6 +170,13 @@ namespace SmuckoDome.App.Lobby
                 Shade(VBox(m, new Vec3(0.06f, 0.05f, 0.5f), C + new Vec3(lx + 0.02f, 1.1f, pz - s * 0.05f), Gilt), 0.3f, 0.8f);   // (the tie-back)
             }
             Shade(VBox(m, new Vec3(0.12f, 0.42f, LdoorZ1 - LdoorZ0 + 1.9f), C + new Vec3(lx, LdoorH + 0.42f, zc), BloodRed), 0.7f);
+            // (only the bar's mirror sees this: the curtain drawn across, so the glass shows her room and not the casino's screens)
+            var drawn = new GameObject("mirror_curtain");
+            drawn.transform.SetParent(m, false);
+            const int Folds = 16;
+            for (int i = 0; i < Folds; i++)
+                Shade(VCyl(drawn.transform, 0.11f, LdoorH + 0.1f, C + new Vec3(wx + t + (i % 2 == 0 ? 0.1f : 0.02f), (LdoorH + 0.1f) * 0.5f, LdoorZ0 - 0.1f + (LdoorZ1 - LdoorZ0 + 0.2f) * (i + 0.5f) / Folds), i % 2 == 0 ? BloodRed.Darkened(0.35) : BloodRed.Darkened(0.6)), 0.8f);
+            PlanarMirror.OnlyInMirrors(drawn);
             Shade(VBox(m, new Vec3(0.13f, 0.05f, LdoorZ1 - LdoorZ0 + 1.92f), C + new Vec3(lx, LdoorH + 0.2f, zc), Gilt), 0.3f, 0.8f);
         }
 
@@ -225,7 +231,9 @@ namespace SmuckoDome.App.Lobby
                     q.transform.localPosition = (C + new Vec3(wallX - 0.075f, my, zb)).ToUnity();
                     q.transform.localRotation = Quaternion.LookRotation(Vector3.right, Vector3.up);   // (its glass faces -x: the room; Unity's +x is Godot's +x)
                     q.transform.localScale = new Vector3(mw, mh, 1f);
-                    if (PlanarMirror.Make(q, MirrorRes) == null)
+                    if (PlanarMirror.Make(q, MirrorRes) is PlanarMirror pm)
+                        pm.Lamp = m.TransformPoint((C + Chandelier + new Vec3(0, LoungeCeil - 1.2f, 0)).ToUnity());
+                    else
                         SmuckoDome.Game.World.Mats.SetColor(q.GetComponent<Renderer>(), new Color(0.04f, 0.035f, 0.04f));
                     continue;
                 }
@@ -249,8 +257,8 @@ namespace SmuckoDome.App.Lobby
             Shade(VBox(m, new Vec3(0.3f, LoungeCeil - 3.2f, ah * 2 + 0.3f), C + new Vec3(ax - 0.05f, 3.2f + (LoungeCeil - 3.2f) * 0.5f, az), Stone.Darkened(0.35)), 0.9f);
         }
 
-        /// <summary>The mirror's reflection width (px).</summary>
-        public const int MirrorRes = 512;
+        /// <summary>The mirror's reflection size (a share of the screen's).</summary>
+        public const float MirrorRes = 0.75f;
 
         /// <summary>The lounge's furniture and dressing (the seats' colliders and the jukebox are LoungeTable's; the pool table
         /// is PoolCorner's).</summary>
@@ -278,9 +286,9 @@ namespace SmuckoDome.App.Lobby
                     Shade(VBox(m, new Vec3(0.12f, 0.22f, 0.12f), C + at + new Vec3(0, 0.1f, 0) - face * 0.04f, Gilt), 0.3f, 0.85f);
                     CodeCandle(m, C + at + new Vec3(0, 0.2f, 0) + face * 0.1f, 0.12f, new Rgba(0.85f, 0.8f, 0.7f));
                 }
-            // paintings in gilt frames: portraits of the family (she's outlived them all)
+            // paintings in gilt frames: portraits of the family (she's outlived them all), painted by us; the pack's rose
             foreach (var (name, at, yaw, size) in Paintings)
-                if (Bld.Model(m, "lounge/" + name, C + at, new Vec3(0, size, 0), yaw) == null)
+                if (!(name.StartsWith("portrait_", StringComparison.Ordinal) ? Portrait(m, name, C + at, size, yaw + 180f) : Bld.Model(m, "lounge/" + name, C + at, new Vec3(0, size, 0), yaw + 180f) != null))   // (the pack's painting faces the other way: they hung with their backs to the room, black slabs)
                 {
                     var face = new Vec3(-MathF.Sin(yaw * MathF.PI / 180f), 0, -MathF.Cos(yaw * MathF.PI / 180f));
                     bool alongZ = MathF.Abs(face.X) > 0.5f;
@@ -288,6 +296,17 @@ namespace SmuckoDome.App.Lobby
                     Shade(VBox(m, fr, C + at + new Vec3(0, size * 0.5f, 0) + face * 0.025f, Gilt), 0.35f, 0.8f);
                     var cv = alongZ ? new Vec3(0.06f, size - 0.14f, size * 0.8f - 0.14f) : new Vec3(size * 0.8f - 0.14f, size - 0.14f, 0.06f);
                     Shade(VBox(m, cv, C + at + new Vec3(0, size * 0.5f, 0) + face * 0.03f, new Rgba(0.12f, 0.07f, 0.06f)), 0.8f);
+                    if (name.StartsWith("portrait_", StringComparison.Ordinal))
+                    {
+                        var q = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Quad);
+                        q.name = name;
+                        UnityEngine.Object.DestroyImmediate(q.GetComponent<Collider>());
+                        q.transform.SetParent(m, false);
+                        q.transform.localPosition = (C + at + new Vec3(0, size * 0.5f, 0) + face * 0.065f).ToUnity();
+                        q.transform.localRotation = Quaternion.LookRotation(-face.ToUnity(), Vector3.up);
+                        q.transform.localScale = new Vector3(size * 0.8f - 0.14f, size * 0.8f - 0.14f, 1f);
+                        q.GetComponent<Renderer>().sharedMaterial = Canvas(name);
+                    }
                 }
             // a candelabra on the snug's table, candles on the royal table and the ledge
             float tz = (LoungeTable.SnugN + LoungeTable.SnugS) * 0.5f;
@@ -300,7 +319,11 @@ namespace SmuckoDome.App.Lobby
                     CodeCandle(m, C + new Vec3(lx, LoungeTable.LedgeH, z1 - 0.22f), 0.12f, BloodRed);
             // the corners: a Cheval mirror (north-west, old glass: only the bar's mirror is enchanted), a tall candelabra, the
             // vanity (north wall), a pillar lamp by the jukebox
-            Bld.Model(m, "lounge/cheval", C + new Vec3(x0 + 0.55f, 0, z0 + 0.6f), new Vec3(0, 1.75f, 0), 135.0);
+            // (its glass into the room, 2026-12-21: at 135 it faced the wall; old dark glass, not a grey plate)
+            if (Bld.Model(m, "lounge/cheval", C + new Vec3(x0 + 0.55f, 0, z0 + 0.6f), new Vec3(0, 1.75f, 0), ChevalYaw) is GameObject cheval)
+                foreach (var r in cheval.GetComponentsInChildren<MeshRenderer>())
+                    if (r.name == "Mirror")   // (the tilting part: frame and glass in one mesh, one material: the pane goes in front of its glass)
+                        PlanarMirror.AntiquePane(r, m.TransformPoint((C + Chandelier + new Vec3(0, LoungeCeil - 1.2f, 0)).ToUnity()));
             Bld.Collider(m, new Vec3(0.6f, 1.75f, 0.5f), C + new Vec3(x0 + 0.55f, 0.875f, z0 + 0.6f), 45.0);
             if (Bld.Model(m, "lounge/candelabra", C + new Vec3(x0 + 0.5f, 0, z1 - 0.5f), new Vec3(0, 1.6f, 0), -135.0) == null)
             {
@@ -311,6 +334,9 @@ namespace SmuckoDome.App.Lobby
                 Bld.Collider(m, new Vec3(1.2f, 1.0f, 0.85f), C + new Vec3(20.5f, 0.5f, z0 + 0.45f));
             Bld.Model(m, "lounge/pillar_lamp", C + LoungeTable.Juke2 + new Vec3(0, 0, -0.85f), new Vec3(0, 1.6f, 0), -90.0);
         }
+
+        /// <summary>The standing mirror's yaw (Build.Model's convention): its glass looks out of the north-west corner.</summary>
+        const double ChevalYaw = 225.0;
 
         /// <summary>The sconces (room space, the yaw that faces them into the room: Build.Model's convention, -Z forward).</summary>
         static readonly (Vec3 At, float Yaw)[] Sconces =
@@ -324,21 +350,47 @@ namespace SmuckoDome.App.Lobby
         /// <summary>The paintings (model, room point of its bottom centre on the wall, yaw facing into the room, height).</summary>
         static readonly (string Name, Vec3 At, float Yaw, float Size)[] Paintings =
         {
-            ("painting_women", new Vec3(18.3f, 1.65f, LoungeZ0 + 0.03f), 180f, 1.05f),
-            ("painting_old_man", new Vec3(LoungeX0 + 0.03f, 1.55f, -2.6f), -90f, 0.9f),
+            ("portrait_lady", new Vec3(18.3f, 1.65f, LoungeZ0 + 0.03f), 180f, 1.05f),
+            ("portrait_count", new Vec3(LoungeX0 + 0.03f, 1.55f, -2.6f), -90f, 0.9f),
             ("painting_rose", new Vec3(LoungeX0 + 0.03f, 1.55f, 6.4f), -90f, 0.8f),
-            ("painting_family", new Vec3(23.6f, 1.55f, LoungeZ1 - 0.03f), 0f, 0.95f),
-            ("painting_young_man", new Vec3(LoungeX1 - 0.03f, 1.6f, -3.0f), 90f, 0.85f),
+            ("portrait_wedding", new Vec3(23.6f, 1.55f, LoungeZ1 - 0.03f), 0f, 0.95f),
+            ("portrait_cat", new Vec3(LoungeX1 - 0.03f, 1.6f, -3.0f), 90f, 0.85f),
         };
+
+        /// <summary>The floor's fills (2026-12-21, second pass on a real GPU: the walls glowed round the sconces, the floor, the
+        /// furniture and the bar's flanks stayed black): wide spots from the ceiling, straight down, so nothing visible gets
+        /// brighter: no source, no hot spot on the ceiling or the wallpaper. (room x, z; its share of <see cref="FloorFill"/>)</summary>
+        public const float FloorFill = 26f;
+        static readonly (Vec3 At, float K, float Range)[] FloorFills =
+        {
+            (new Vec3(17.4f, LoungeCeil - 0.3f, -2.8f), 1f, 6f), (new Vec3(17.4f, LoungeCeil - 0.3f, 2.0f), 0.8f, 6f), (new Vec3(17.8f, LoungeCeil - 0.3f, 6.4f), 1f, 6f),
+            // (the snug and the drink ledge, lower and shorter: out of reach of Lilith and the beer taps. An object takes 8 lights
+            // only, and a fill that reaches them pushes out the bar's own candles and bottle glow: they went dark)
+            (new Vec3(22.9f, 3.6f, -4.0f), 0.55f, 4.6f), (new Vec3(22.9f, 3.6f, 8.0f), 0.55f, 4.6f),
+        };
+
+        static void DownFill(Transform m, Vec3 at, float energy, float range)
+        {
+            var g = new GameObject("floor_fill");
+            g.transform.SetParent(m, false);
+            g.transform.localPosition = (C + at).ToUnity();
+            g.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var l = g.AddComponent<Light>();
+            l.type = LightType.Spot;
+            l.color = new Color(1.0f, 0.55f, 0.42f);
+            l.intensity = energy;
+            l.range = range;
+            l.spotAngle = 125f;
+            l.innerSpotAngle = 30f;
+            l.shadows = LightShadows.None;
+        }
 
         /// <summary>The lounge's lights (dim; no shadows): the chandelier's warm pool, each sconce's, the drink ledge's candles.</summary>
         static void LoungeLights(Transform m)
         {
+            foreach (var (at, k, range) in FloorFills)
+                DownFill(m, at, FloorFill * k, range);
             PointLight(m, C + Chandelier + new Vec3(0, LoungeCeil - 1.9f, 0), new Rgba(1.0f, 0.7f, 0.45f), ChandelierLight, 10f);
-            // two soft fills high in the room's ends (the armchairs' and the pool table's), so its shape reads from the doorway
-            PointLight(m, C + new Vec3(17.8f, 3.8f, -2.8f), new Rgba(1.0f, 0.62f, 0.45f), FillLight, 8f);
-            PointLight(m, C + new Vec3(19.2f, 3.8f, 6.4f), new Rgba(1.0f, 0.62f, 0.45f), FillLight, 8f);
-            PointLight(m, C + new Vec3(LoungeX0 + 1.3f, 3.2f, (LdoorZ0 + LdoorZ1) * 0.5f), new Rgba(1.0f, 0.6f, 0.42f), FillLight * 0.8f, 6.5f);   // (the floor inside the doorway)
             foreach (var (at, yaw) in Sconces)
             {
                 // half a metre out from the wall, just over the sconce: a warm pool on the wallpaper round it and a reach into the room

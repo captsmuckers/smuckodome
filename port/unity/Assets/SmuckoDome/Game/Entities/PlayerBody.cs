@@ -195,6 +195,19 @@ namespace SmuckoDome.Game.Entities
             Rb.constraints = RigidbodyConstraints.None;
         }
 
+        /// <summary>The press that stood you up from a seat isn't also a jump (take 8, 2026-12-21: {jump} off a bar stool shot you up
+        /// in the sitting pose): forget it, and none for a moment, longer than a press is remembered.</summary>
+        public void SwallowJump()
+        {
+            _jumpBuf = 0.0;
+            _jumpCd = Math.Max(_jumpCd, JumpBufferT * 2.0);
+            if (Mover != null)
+            {
+                Mover.S.JumpBuf = 0.0;
+                Mover.S.JumpCd = Math.Max(Mover.S.JumpCd, KinematicMover.JumpBufferT * 2.0);
+            }
+        }
+
         public void Unseat() => Unseat(false);
 
         /// <summary>player.gd:2128-2142 unseat: back on foot beside the seat; a fling throws you up and knocks you.</summary>

@@ -157,7 +157,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>The menu board on the back wall over the back bar (room space: its centre's height and z, its height).</summary>
-        public const float MenuY = 3.95f, MenuZ = 2.0f, MenuH = 1.1f;
+        public const float MenuY = 4.1f, MenuZ = 2.0f, MenuH = 0.94f;   // (clear of the mirror bay's arch, whose point stood in front of the last lines)
 
         /// <summary>The drinks and their prices on the back wall (2026-12-20: no drink buttons; players order by asking Lilith,
         /// and the board says what there is). Chalk on the kit's board, or on a code-made one (board: draw the board too).
