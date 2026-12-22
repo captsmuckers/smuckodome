@@ -54,7 +54,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 case "court": return new SpeedwayView();
                 case "park": return new ParkView();
-                case "alley": return new AlleyView();
+                case "alley": return new GridlockView();
                 case "beach": return new BeachView();
                 case "jungle": return new JungleView();
                 case "factory": return new FactoryView();
