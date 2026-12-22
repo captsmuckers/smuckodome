@@ -31,6 +31,7 @@ Material:
     - _Crust: 0.35
     - _Glow: 1.2
     - _Cover: 1
+    - _Near: 0
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -15,7 +15,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
     /// KABOOM. Up the ash straight, past the fumaroles, in through the mountain's mouth, round (or straight over) the lava
     /// lake inside it, out under the lava fall, over the channel jump, through the boulder gully and home; and every half
     /// minute it blows. The course and the timed hazards are Core's <see cref="VolcanoTrack"/>; this file is the ground
-    /// outside the mountain, .Mountain the mountain and its cavern, .Hazards what moves (<see cref="KaboomMotion"/>). Kept
+    /// outside the mountain, .Mountain the mountain and its cavern, .Valley the ranges, pools and start, .Hazards what moves (<see cref="KaboomMotion"/>). Kept
     /// from the earlier passes: the lava and basalt ground, the ruins, the embers, the dusk sky. Everything solid is a plain box or
     /// cylinder built the same on every peer; all the looks are made only where something draws, and the packs' pieces have a
     /// plain stand-in.
@@ -33,6 +33,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             GroundC = Basalt;
             GroundSurface = "kart_lava_rock";   // (ground pass: cracked black rock, glowing fissures)
             GroundTile = 7f;
+            GroundTint = new Color(1.9f, 1.75f, 1.9f);   // (the black rock, lifted a little out of the dark)
             Look["top"] = Col(0.12, 0.05, 0.08);
             Look["horizon"] = Col(0.75, 0.25, 0.1);
             Look["haze"] = Col(1.0, 0.45, 0.15);
@@ -44,9 +45,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Look["sun"] = 1.7;
             Look["sun_color"] = Col(1.0, 0.5, 0.3);
             Look["sun_rot"] = new List<object?> { -22.0, 60.0, 0.0 };
-            Look["fog"] = Col(0.45, 0.2, 0.15);
-            Look["fog_begin"] = 35.0;
-            Look["fog_end"] = 200.0;
+            Look["fog"] = Col(0.52, 0.2, 0.13);
+            Look["fog_begin"] = 70.0;
+            Look["fog_end"] = 460.0;
             Look["exposure"] = 1.1;
         }
 
@@ -80,11 +81,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 }
             });
             spires?.Commit(Root, "spires", _rock);
-            BoardSign(V(30, -20), V(-1, 0), "DANGER\nACTIVE VOLCANO\nNO SWIMMING", Col(1.0, 0.8, 0.2));
+            WarningSign(V(13, -30), Vec2.Normalize(V(-0.35, 1)));
             MountainLooks();
             FallDressing();
             HazardLooks();
             Outcrops();
+            Valley();
+            Shores();
             Dress();
         }
 
@@ -94,7 +97,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             if (!Draws)
                 return;
-            var mat = Rocky(new Color(0.5f, 0.45f, 0.45f), "kaboom_road");
+            var mat = Rocky(new Color(0.72f, 0.64f, 0.64f), "kaboom_road");
             float hw = (float)W * 0.5f;
             for (int i = 0; i < Wp.Count; i++)
             {
@@ -171,8 +174,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
             if (!Draws)
                 return;
-            near.Commit(Root, "gully", _rock);
-            far.Commit(Root, "gully back", _rock);
+            var wall = Rocky(new Color(0.86f, 0.64f, 0.58f), "kaboom_gully");
+            near.Commit(Root, "gully", wall);
+            far.Commit(Root, "gully back", wall);
+            GullyLava();
             foreach (var h in T.Hazards)
             {
                 if (h.Id != "boulder")
@@ -204,6 +209,28 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
         }
 
+        /// <summary>Lava seeping down the gully's cliffs into little pools at their feet, and the light it throws on the road:
+        /// staggered side to side the whole way through.</summary>
+        void GullyLava()
+        {
+            var m = new RockMesh();
+            int k = 0;
+            foreach (var (seg, s) in new[] { (21, 9.5), (21, 13.0), (21, 30.5), (21, 35.0), (22, 2.5), (22, 15.5), (22, 19.0), (22, 26.0) })
+            {
+                var a = Wp[seg];
+                var d = Vec2.Normalize(Wp[seg + 1] - a);
+                var r = new Vec2(-d.Y, d.X) * (k % 2 == 0 ? 1f : -1f);
+                var at = a + d * (float)s;
+                float top = k % 2 == 0 ? 7.5f : 4.6f, ph = k * 1.7f;
+                m.Sheet(5, 12, 2.6f, top, (u, v) => U(at + r * (9.0f + 0.9f * (1f - v)) + d * ((u - 0.5f) * (0.9f + 1.1f * v) + 0.35f * Mathf.Sin(v * 6f + ph)), top * (1f - v) + 0.05f),
+                    (u, v) => 1.55f - 2.3f * Mathf.Abs(u - 0.5f) - Mathf.Max(0f, 0.15f - v) * 6f);
+                m.Sheet(9, 5, 4f, 2f, (u, v) => U(at + d * ((u - 0.5f) * 4.6f) + r * (9.6f - 1.5f * v), 0.05f), (u, v) => 1.7f - 3f * Mathf.Abs(u - 0.5f) - 0.9f * v);
+                Light(W3(at + r * 7.0f, 4.2), Col(1.0, 0.5, 0.2), 26.0, 48.0);
+                k++;
+            }
+            m.Commit(Root, "gully lava", _lava, false);
+        }
+
         // ------------------------------------------------------------------ the ash straight, the fumaroles
 
         /// <summary>The start straight runs over grey ash: a deep drift both sides over the hot rock, burnt trees.</summary>
@@ -216,7 +243,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 {
                     k++;
                     var p = V(side * (11.5 + 5.0 * RockMesh.Hash(k, 1, 1501)), z + 6.0 * RockMesh.Hash(k, 2, 1501));
-                    if (!SpotOk(p, 0.8))
+                    if (!SpotOk(p, 0.8) || (p.Y > 8f && p.Y < 40f))   // (not before the grandstands)
                         continue;
                     Claim(p, 0.8);
                     Trunk(W3(p), 0.6, 3.0);
@@ -252,7 +279,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         int gz = c * Nz + j;
                         float x = 5.7f + 2.1f * i + (i > 0 ? 1.3f * (RockMesh.Hash(i, gz, 1551 + side) - 0.5f) : 0f), z = z0 - 2f * j;
                         float drift = i < 2 ? 0f : 0.34f * RockMesh.Hash(i, gz, 1561 + side) * Mathf.Min(1f, (Nx - i) * 0.5f);
-                        return U(V(side * x, z), 0.012f + (i == 0 ? 0f : 0.03f) + drift);
+                        if (i == 0)
+                            return U(V(side * (5.35f + 0.75f * RockMesh.Hash(gz, 3, 1581 + side)), z), 0.056f);   // (blown over the road's edge, unevenly)
+                        return U(V(side * x, z), 0.042f + drift);
                     }
                     for (int i = 0; i < Nx; i++)
                         for (int j = 0; j < Nz; j++)
@@ -260,7 +289,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             if (i > 5 && RockMesh.Hash(i, c * Nz + j, 1571 + side) < (i - 5) * 0.28f)
                                 continue;
                             var q = Flat2((P(i, j) + P(i + 1, j + 1)) * 0.5f);
-                            if (K.IsWater(q) || (RoadDist(q) < W * 0.5 - 0.6))
+                            if (K.IsWater(q) || (i > 0 && RoadDist(q) < W * 0.5 - 0.6) || (i == 0 && z0 < -80f))
                                 continue;
                             m.Quad(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1), Vector3.up, 5f);
                         }
@@ -311,12 +340,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
             crust?.Commit(Root, "sulphur crust", Rocky(new Color(0.75f, 0.64f, 0.2f), "kaboom_sulphur_crust"), false);
         }
 
-        /// <summary>Ground pass: Mount Kaboom's basalt (Idyllic cliffs and boulders, PolyOne's rocks, darkened).</summary>
-        static readonly string[] VolcanoRocks = { "kart/volcano/cliff_a", "kart/volcano/cliff_b", "kart/volcano/cliff_c", "kart/volcano/cliff_d",
-            "kart/volcano/cliff_e", "kart/volcano/boulder_a", "kart/volcano/boulder_b", "kart/volcano/boulder_c", "kart/volcano/rock_a", "kart/volcano/rock_b",
-            "kart/volcano/rock_c", "kart/volcano/rock_d", "kart/volcano/rock_e", "kart/volcano/rock_f", "kart/volcano/rock_g", "kart/volcano/rock_h",
-            "kart/volcano/rock_i", "kart/volcano/rock_j", "kart/volcano/rock_k" };
-
         static readonly (string Name, float W)[] Rubble =
         {
             ("kart/volcano/rock_a", 1f), ("kart/volcano/rock_c", 1f), ("kart/volcano/rock_e", 1f), ("kart/volcano/rock_g", 1f), ("kart/volcano/rock_i", 1f),
@@ -333,17 +356,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Patches(7451, "kart_crust", 3.0, 8.0, DressOk);
             Patches(7452, "kart_crust", 2.0, 5.0, DressOk);
             EdgeScatter(7453, Rubble, 1.6, 6.0, 1.6, DressOk, 0.5f, 1.4f, 0.45f);
-            // the mountain's foot: cliffs leaning on the cone, clear of its mouths and the road
+            // the mountain's foot: crags leaning on the cone, clear of its mouths and the road
+            var foot = new RockMesh();
             for (int k = 0; k < 22; k++)
             {
                 double a = k * GdMath.TAU / 22.0 + 0.2;
                 var d = V(Math.Cos(a), Math.Sin(a));
                 var p = Mid + d * 51.5f;
-                if (RoadDist(p) < W * 0.5 + Clear + 6.0 || _north.InWay(p, 0.0) || _west.InWay(p, 0.0))
+                if (RoadDist(p) < W * 0.5 + Clear + 6.0 || (Math.Abs(_north.To(p).Lat) < 26.0 && p.Y < Mid.Y) || (Math.Abs(_west.To(p).Lat) < 26.0 && p.X < Mid.X))
                     continue;
-                string n = VolcanoRocks[k % 5];
-                Model(n, W3(p, -0.5), V3(11.0 + (k % 3) * 3.0, 6.0 + (k % 4) * 2.5, 7.0), YawDeg(d) + (k % 3 - 1) * 14.0, true);
+                foot.Butte(U(p), 5.5f + (k % 3), 3.6f, 4.5f + (k % 4) * 1.6f, YawF(d) + 90f + (k % 3 - 1) * 14f, 1850 + k, 9, 0.5f);
+                foot.Butte(U(p + new Vec2(-d.Y, d.X) * 5f + d * 1.5f), 3f, 2.4f, 2.4f + (k % 3), k * 40f, 1880 + k, 7, 0.5f);
             }
+            foot.Commit(Root, "mountain foot", _rock);
             Ruins();
             // the crater: smoke rolling up, embers
             Fx("crater_smoke", W3(Mid, 45.0), 9f);
@@ -361,17 +386,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
         }
 
-        /// <summary>The kit's boulders for the spires (Idyllic's bare rocks: Tiny Forest's carry moss).</summary>
-        static readonly string[] SpireRocks = { "rock/big_a", "rock/big_b", "nature/rock_largeA", "rock/small" };
-
-        /// <summary>Map pass: boulder outcrops over the empty ground round the loop (visual only, no colliders, off the road
-        /// by CLEAR; drawn last and never claimed, so the solid scenery and every random draw are as before). Nothing
-        /// without the kit.</summary>
+        /// <summary>Crags of the mountain's own rock over the empty ground round the loop (visual only, no colliders, off the
+        /// road by CLEAR; never claimed).</summary>
         void Outcrops()
         {
             if (!Draws)
                 return;
             var e = K.Extent().Grow((float)(K.Margin * 0.6));
+            var m = new RockMesh();
             for (int i = 0; i < 18; i++)
                 for (int j = 0; j < 18; j++)
                 {
@@ -379,16 +401,22 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         e.Position.Y + (j + 0.5f) * e.Size.Y / 18f + (float)Math.Cos(j * 5.3 + i) * 4f);
                     if (((i * 7 + j * 11) % 5) != 0 || !SpotOk(p, 7.0))
                         continue;
-                    double s = 6.0 + ((i * 13 + j * 5) % 7);
-                    // (ground pass: the basalt cliffs where installed)
-                    string n = Models.Load(VolcanoRocks[0]) != null ? VolcanoRocks[(i + j) % 5] : SpireRocks[(i + j) % SpireRocks.Length];
-                    Model(n, W3(p, -0.4), V3(s * 1.6, s * 0.8, s * 1.4), (i * 53 + j * 31) % 360, true);
+                    // (three or four crags leaning together, the middle one tallest)
+                    float s = 3.2f + ((i * 13 + j * 5) % 7) * 0.45f;
+                    int id = i * 18 + j;
+                    m.Butte(U(p), s * 0.8f, s * 0.7f, s * 1.5f, id * 31f, 1900 + id, 8, 0.42f);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        double a = k * 2.1 + id;
+                        m.Butte(U(p + V(Math.Cos(a), Math.Sin(a)) * s * 0.85f), s * 0.6f, s * 0.5f, s * (0.55f + 0.5f * RockMesh.Hash(id, k, 1801)), id * 17f + k * 50f, 2300 + id * 4 + k, 7, 0.5f);
+                    }
                 }
+            m.Commit(Root, "outcrops", Rocky(new Color(0.66f, 0.5f, 0.52f), "kaboom_outcrop"));
         }
 
         /// <summary>Ground pass: Inferno World's ruins (visual only, off everything solid): colonnades of whole and broken
-        /// columns on the open ground, a ruined tower and a knight on his pedestal far out, braziers burning by the road, the
-        /// pack's great cliffs as the mountains round the valley.</summary>
+        /// columns on the open ground, a ruined tower and a knight on his pedestal far out, braziers burning by
+        /// the road. (The mountains round the valley: .Valley.)</summary>
         void Ruins()
         {
             if (Models.Load("kart/volcano/column") == null)
@@ -440,15 +468,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     Light(W3(p, 2.0), Col(1.0, 0.5, 0.15), 12.0, 7.0);
                 }
             }, 0.4);
-            // the mountains round the valley
-            var c = e.GetCenter();
-            double r = Math.Max(e.Size.X, e.Size.Y) * 0.5 + 90.0;
-            string[] mts = { "kart/volcano/inf_cliff_a", "kart/volcano/inf_cliff_b", "kart/volcano/inf_cliff_c" };
-            for (int k = 0; k < 6; k++)
-            {
-                double a = k * GdMath.TAU / 6.0 + 0.5;
-                Model(mts[k % 3], W3(c + V(Math.Cos(a), Math.Sin(a)) * (float)r, -6.0), V3(170, 0, 0), k * 61.0);
-            }
         }
 
         /// <summary>volcano.gd:77-88 _ramp: the rock ramp across the whole west road (heading south), 1.3 m up; the lava
@@ -469,7 +488,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 for (int k = 0; k < 3; k++)
                     foreach (int side in new[] { -1, 1 })
                         arrows.Quad(P(0, 3.4 + k * 2.4, 0.015), P(side * 2.6, 1.6 + k * 2.4, 0.015), P(side * 2.6, 0.9 + k * 2.4, 0.015), P(0, 2.7 + k * 2.4, 0.015), Vector3.up);
-                top.Commit(Root, "ramp road", Rocky(new Color(0.5f, 0.45f, 0.45f), "kaboom_ramp"), false);
+                top.Commit(Root, "ramp road", Rocky(new Color(0.72f, 0.64f, 0.64f), "kaboom_ramp"), false);
                 arrows.Commit(Root, "ramp arrows", Mats.Glowing(new Color(0.5f, 0.25f, 0.03f), new Color(0.9f, 0.4f, 0.04f), "kaboom_arrows"), false);
             }
             foreach (double side in new[] { -1.0, 1.0 })

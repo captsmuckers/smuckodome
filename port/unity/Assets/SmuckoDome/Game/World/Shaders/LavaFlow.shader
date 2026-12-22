@@ -13,6 +13,7 @@ Shader "SmuckoDome/LavaFlow"
         _Crust ("Crust, 0..1", Range(0, 1)) = 0.35
         _Glow ("Brightness", Float) = 1.2
         _Cover ("Cover, 0..1", Range(0, 1)) = 1.0
+        _Near ("Gone this near the camera, m (0 = never)", Float) = 0.0
     }
     SubShader
     {
@@ -37,6 +38,7 @@ Shader "SmuckoDome/LavaFlow"
                 float _Crust;
                 float _Glow;
                 float _Cover;
+                float _Near;
             CBUFFER_END
 
             struct Attributes
@@ -52,6 +54,7 @@ Shader "SmuckoDome/LavaFlow"
                 float2 uv : TEXCOORD0;
                 float cover : TEXCOORD1;
                 float fog : TEXCOORD2;
+                float3 wpos : TEXCOORD3;
             };
 
             float2 h2(float2 p)
@@ -82,7 +85,8 @@ Shader "SmuckoDome/LavaFlow"
             Varyings vert(Attributes v)
             {
                 Varyings o;
-                o.positionCS = TransformObjectToHClip(v.positionOS.xyz);
+                o.wpos = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionCS = TransformWorldToHClip(o.wpos);
                 o.uv = v.uv;
                 o.cover = v.color.a;
                 o.fog = ComputeFogFactor(o.positionCS.z);
@@ -112,6 +116,9 @@ Shader "SmuckoDome/LavaFlow"
                 float edge = c.y - c.x;
                 // where it thins out it breaks up, cell by cell
                 float cover = i.cover * _Cover;
+                // a curtain parts for the camera that goes through it: whole at twice _Near, torn open, gone at _Near
+                if (_Near > 0.0)
+                    cover *= smoothstep(_Near, _Near * 2.0, distance(i.wpos, _WorldSpaceCameraPos));
                 float keep = cover * 1.5 - (1.0 - saturate(edge * 1.6)) * 0.35 - w * 0.4;
                 clip(cover > 0.98 ? 1.0 : keep - 0.25);
                 // how hot it is here: the body, brighter seams between its plates, dark crust riding on it

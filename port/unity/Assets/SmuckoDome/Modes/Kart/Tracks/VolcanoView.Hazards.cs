@@ -193,6 +193,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (var r in _rocks) RockFrame(r, t);
             foreach (var b in _bombs) BombFrame(b, t, now);
             LakeFrame(t, now);
+            CrowdFrame(now, T.Erupt != null ? (float)KaboomMotion.Blast(T.Erupt, t) : 0f);
             Sounds(_t0, t);
             _t0 = t;
         }
@@ -296,7 +297,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             f.Sheet.MarkDynamic();
             f.V = f.Sheet.vertices;
             f.C = f.Sheet.colors;
-            f.Body = Make("lava fall", f.Sheet, _fallM ??= Flowing("kaboom_fall", 9f, 0.4f, 1.45f, 2.1f, 7f));
+            _fallM ??= Flowing("kaboom_fall", 9f, 0.4f, 1.45f, 2.1f, 7f);
+            _fallM.SetFloat("_Near", 4.2f);   // (the chase camera goes through it behind a kart that went round: it opens)
+            f.Body = Make("lava fall", f.Sheet, _fallM);
             f.Pool = Make("lava fall pool", PoolMesh(h), _patchM);
             f.Spray = Many("lava spray", 12, _puff, _glowM);
             f.L = Lamp(Col(1.0, 0.45, 0.12), 24.0);
@@ -564,9 +567,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (over != null)
                 _lake.Add(over);
             if (Game.World.Dress.Surface("kart_lava") == null)
-                foreach (var g in _lake)
-                    if (g.GetComponent<Renderer>() is Renderer r)
-                        r.sharedMaterial = _poolM ??= PoolMaterial();
+            {
+                _poolM = PoolMaterial();
+                foreach (var g in new List<GameObject?>(LavaTops) { over })   // (the pools outside too)
+                    if (g != null && g.GetComponent<Renderer>() is Renderer r)
+                        r.sharedMaterial = _poolM;
+            }
             // the skirt it spills out over its banks when it's high
             var b = new RockMesh();
             foreach (var r in LakeRects())
@@ -604,7 +610,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 float x = Mathf.Lerp(x0, x1 + lobe, v);
                 float hump = 0.1f + 0.16f * Mathf.Sin(v * Mathf.PI) * (1f - Mathf.Abs(u - 0.5f) * 1.2f);
                 return U(V(x, z), hump);
-            }, (u, v) => 1.6f - 0.9f * Mathf.InverseLerp(zh - 0.3f, zh + 0.6f, Mathf.Abs(u - 0.5f) * 2f * (zh + 0.6f)));
+            }, (u, v) => 1.6f - 1.45f * Mathf.InverseLerp(zh - 0.1f, zh + 0.6f, Mathf.Abs(u - 0.5f) * 2f * (zh + 0.6f)));
             var m = b.ToMesh("tongue");
             _tongueV = m.vertices;
             _tongueC = m.colors;
