@@ -558,7 +558,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     float size = 0.8f + 0.5f * Hs(id, 4, 8081);
                     wood?.At(p).Add(kinds[id % 4], Matrix4x4.TRS(L(p, -0.15), Quaternion.Euler(0, id * 47f, 0), Vector3.one * size));
                 }
-            wood?.Commit(Root, "pines", true);
+            wood?.Commit(Root, "pines", true, true);
         }
 
         static WildMesh SnowPine(int seed, float tall)
