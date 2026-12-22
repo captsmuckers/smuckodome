@@ -28,6 +28,7 @@ namespace SmuckoDome.App
 
         /// <summary>S-UI-00: the UI Toolkit screens (HUD, practice bar, vote board, pre-match screen).</summary>
         public SmuckoDome.Game.UI.UiRoot? Ui;
+        readonly SmuckoDome.Game.Input.PadWatch _padWatch = new SmuckoDome.Game.Input.PadWatch();
 
         public void Hook()
         {
@@ -148,6 +149,8 @@ namespace SmuckoDome.App
             if (Ui != null)
             {
                 Ui.ToastTick(Time.unscaledDeltaTime);
+                double nowU = Time.unscaledTimeAsDouble;
+                Ui.PadHint.Set(_padWatch.Tick(nowU) && (Menus || Grid), nowU);
                 Ui.Report.Tick(Time.unscaledTimeAsDouble);
                 Ui.Chat.Tick(Time.unscaledTimeAsDouble);
                 Ui.Hud.KickLine.text = Session.Kick.HudLine();   // (hud.gd:923)
@@ -229,6 +232,11 @@ namespace SmuckoDome.App
             Cursor.visible = Cursor.lockState != CursorLockMode.Locked;
             UiTick();
         }
+
+        /// <summary>A menu or the pre-match screen is up.</summary>
+        bool Menus => Ui != null && (_menu || Ui.Vote.IsOpen || Ui.Shop.IsOpen || Ui.Settings.IsOpen || Ui.Report.IsOpen || SmuckoDome.Game.UI.UiStyle.Shown(Ui.Prematch.Root));
+        /// <summary>On a kart grid, before the green light.</summary>
+        bool Grid => Session.Mode is SmuckoDome.Modes.Kart.KartRaceMode k && k.Start.ToGreen > 0.0;
 
         /// <summary>The screens from what this peer knows (hud.gd set_hud / prematch_hud.gd show_hud).</summary>
         void UiTick()
