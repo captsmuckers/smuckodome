@@ -753,7 +753,7 @@ namespace SmuckoDome.App.Lobby
                 for (int i = 0; i < PoolSim.N; i++)
                     if (C.Sim.On[i])
                         e += Math.Sqrt(C.Sim.Vx[i] * C.Sim.Vx[i] + C.Sim.Vy[i] * C.Sim.Vy[i]);
-            float want = Mathf.Min(0.16f, 0.035f * (float)Math.Sqrt(e)) * (float)SmuckoDome.Game.Audio.Volumes.Gain("SFX");
+            float want = Mathf.Min(0.16f, 0.035f * (float)Math.Sqrt(e)) * (float)SmuckoDome.Game.Audio.Volumes.Gain("SFX") * SmuckoDome.Game.Audio.AudioSystem.Through(W(0, 0));
             _rolling.volume = Mathf.Lerp(_rolling.volume, want, 0.2f);
         }
 

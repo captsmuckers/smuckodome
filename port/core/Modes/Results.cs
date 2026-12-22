@@ -60,6 +60,8 @@ namespace SmuckoDome.Core.Modes
         public GdDict<string, string> AwardDetail = new GdDict<string, string>();
         /// <summary>mode.results_rank() (mode.gd:501-502: scores, else credit_by).</summary>
         public GdDict<int, double> Rank = new GdDict<int, double>();
+        /// <summary>The order they came in, where the mode knows it (a race: pid -> 1, 2, 3 ...). Empty = by <see cref="Results.Better"/>.</summary>
+        public GdDict<int, int> Places = new GdDict<int, int>();
         /// <summary>mode.results_unit().</summary>
         public string Unit = "";
         /// <summary>mode.team_score() ([] = none).</summary>
@@ -234,6 +236,15 @@ namespace SmuckoDome.Core.Modes
             // Ranks: equal (win, value, points) share a place ("1, 1, 3").
             for (int i = 0; i < rows.Count; i++)
                 rows[i].Rank = i == 0 || Better(rows[i - 1], rows[i]) ? i + 1 : rows[i - 1].Rank;
+            if (!m.Places.IsEmpty)
+            {   // (whoever isn't in the order comes after it)
+                GdSort.Custom(rows, (a, b) => m.Places.Get(a.Pid, int.MaxValue) < m.Places.Get(b.Pid, int.MaxValue));
+                foreach (var r in rows)
+                {
+                    r.Rank = m.Places.Get(r.Pid, m.Places.Count + 1);
+                    r.Win = r.Rank == 1;   // (whoever came first, a CPU too; the best person's pay and record go by the award, as ever)
+                }
+            }
             var d = new ResultsCard
             {
                 Kind = "match", Mode = m.ModeId, Title = m.Title, Fmt = fmt, Layout = "ffa", Head = "", Sub = "",
