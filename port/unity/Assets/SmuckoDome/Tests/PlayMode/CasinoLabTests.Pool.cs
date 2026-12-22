@@ -320,12 +320,15 @@ namespace SmuckoDome.Tests.PlayMode
             h.Check("cue not over my head", p.CueButt.y - p.CueTip.y < (p.CueButt - p.CueTip).magnitude * 0.29f, p.CueButt.y - p.CueTip.y);
             h.Check("cue over the ball", p.CueShown && clear > (float)PoolTableShape.R + 0.006f, clear);
             // LILITH: without recordings not a word (nor on the screen); with them, one remark, then she keeps still
-            int said = h.C.Bar.Talk.Said;
+            // (where her own recordings are installed, a shot above may have earned a word: that one's over first)
+            yield return Until(h, () => h.C.Bar.Talk.OnLeft <= 0, 9, "her last word over");
             LoungeVoice.Dir = System.IO.Path.Combine(Application.temporaryCachePath, "no_such_lines");
+            h.C.Voice.LabForget();
+            int said = h.C.Bar.Talk.Said, before = h.C.Voice.Remarks;
             h.C.Voice.Tick(60);
             for (int i = 0; i < 20; i++)
                 h.C.Voice.Offer(1, LoungeMoment.Scratch, false);
-            h.Check("silent", h.C.Voice.Remarks == 0 && h.C.Bar.Talk.Said == said, h.C.Voice.Remarks);
+            h.Check("silent", h.C.Voice.Remarks == before && h.C.Bar.Talk.Said == said, h.C.Voice.Remarks);
             var c2 = new LoungeVoice(h.C);
             LoungeVoice.Dir = System.IO.Path.Combine(Application.temporaryCachePath, "lines_lab");
             System.IO.Directory.CreateDirectory(LoungeVoice.Dir);
