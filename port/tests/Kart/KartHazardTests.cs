@@ -128,6 +128,20 @@ namespace SmuckoDome.Core.Tests.Kart
                 Assert.AreEqual(x, h.Pos(t).X, 1e-4, "at " + t);
         }
 
+        [Test]
+        public void ASnakeStrikesFastAndDrawsBackSlowly()
+        {
+            var h = new KartHazard { A = V(10, 0), B = V(2, 0), Dir = V(-1, 0), HalfL = 4.0, HalfW = 1.0, Strike = true, Period = 8.0, Warn = 1.0, On = 2.0 };
+            double held = (1.0 + KartHazard.StrikeHold) * 0.5;
+            foreach (var (t, x) in new[] { (0.5, 10.0), (1.0, 10.0), (1.0 + KartHazard.StrikeOut, 6.0), (1.0 + 2.0 * KartHazard.StrikeOut, 2.0),
+                (1.0 + 2.0 * KartHazard.StrikeHold - 0.01, 2.0), (1.0 + 2.0 * held, 6.0), (3.0, 10.0), (7.0, 10.0) })
+                Assert.AreEqual(x, h.Pos(t).X, 1e-4, "at " + t);
+            Assert.IsTrue(h.Hits(V(4, 0), 1.5), "the neck behind the head too");
+            Assert.IsFalse(h.Hits(V(-2.7, 0), 1.5), "past its nose");
+            for (double t = 0.0; t < 8.0; t += 0.05)
+                Assert.AreEqual(h.Pos(t), h.Pos(t + 8.0 * 3), "the clock alone says where it is");
+        }
+
         /// <summary>A course with a building: the rooms are big, every doorway is in a wall, and no wall is within 3 m of the road's
         /// edge or 1 m of a shortcut's.</summary>
         [TestCaseSource(typeof(KartTrackTests), nameof(KartTrackTests.HazardIds))]
