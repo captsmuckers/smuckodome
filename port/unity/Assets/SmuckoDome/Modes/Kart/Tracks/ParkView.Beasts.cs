@@ -39,13 +39,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return g;
         }
 
-        static void Shown(Component? c, bool on)
+        internal static void Shown(Component? c, bool on)
         {
             if (c != null && c.gameObject.activeSelf != on)
                 c.gameObject.SetActive(on);
         }
 
-        static Quaternion Along(Vec2 d) => Quaternion.LookRotation(U(d) - U(Vec2.Zero), Vector3.up);
+        internal static Quaternion Along(Vec2 d) => Quaternion.LookRotation(U(d) - U(Vec2.Zero), Vector3.up);
 
         /// <summary>One animal or person for a slot: THE place to swap a stand-in for a model.</summary>
         Beast Rig(string slot, int k, Transform? parent = null)
@@ -116,7 +116,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         static readonly Quaternion Lying = Quaternion.Euler(90, 0, 0);
 
-        static ToyMesh Legs(float x, float len, float r, C c, C hoof, float thigh = 1.35f)
+        internal static ToyMesh Legs(float x, float len, float r, C c, C hoof, float thigh = 1.35f)
         {
             var m = new ToyMesh();
             foreach (float s in new[] { -x, x })
@@ -124,7 +124,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return m;
         }
 
-        static void Eyes(ToyMesh m, float x, float y, float z, float r, bool cross = false)
+        internal static void Eyes(ToyMesh m, float x, float y, float z, float r, bool cross = false)
         {
             foreach (float s in new[] { -1f, 1f })
             {
