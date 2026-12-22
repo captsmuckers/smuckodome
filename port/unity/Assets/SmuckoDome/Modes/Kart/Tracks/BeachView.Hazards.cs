@@ -160,7 +160,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             _mpb = new MaterialPropertyBlock();
             _warnM = Mats.Glowing(new Color(0.25f, 0.07f, 0.02f), WarnC, "beach_warn");
-            _foamM = SoftPuff.Mat(new Color(1f, 0.93f, 0.88f, 0.92f), "beach_foam");
+            _foamM = SoftPuff.Mat(new Color(1.3f, 1.2f, 1.14f, 0.92f), "beach_foam");
             _dropM = SoftPuff.Mat(new Color(0.82f, 0.92f, 1f, 0.9f), "beach_drops", true);
             _dustM = SoftPuff.Mat(new Color(0.93f, 0.78f, 0.6f, 0.9f), "beach_dust");
             _smokeM = SoftPuff.Mat(new Color(0.78f, 0.66f, 0.68f, 0.7f), "beach_smoke");
@@ -563,9 +563,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var bm = new PaintMesh();
                 bm.At(Matrix4x4.identity);
                 float l = 1.0f + 0.8f * Hh(k, 85);
-                bm.Box(new Vector3(0, 0, -l * 0.5f), new Vector3(0.42f, 0.07f, l), C3(0.7, 0.5, 0.34), true);
-                bm.Quad(new Vector3(-0.21f, 0.035f, -l), new Vector3(0.21f, 0.035f, -l), new Vector3(0.05f, 0.03f, -l - 0.45f), new Vector3(0.05f, 0.03f, -l - 0.45f), Vector3.up, C3(0.86, 0.68, 0.46));
-                bm.Quad(new Vector3(-0.21f, -0.035f, -l), new Vector3(0.21f, -0.035f, -l), new Vector3(0.05f, -0.03f, -l - 0.45f), new Vector3(0.05f, -0.03f, -l - 0.45f), Vector3.down, C3(0.86, 0.68, 0.46));
+                bm.Box(new Vector3(0, 0, -l * 0.5f), new Vector3(0.42f, 0.07f, l), C3(0.52, 0.43, 0.36), true);
+                bm.Quad(new Vector3(-0.21f, 0.035f, -l), new Vector3(0.21f, 0.035f, -l), new Vector3(0.05f, 0.03f, -l - 0.45f), new Vector3(0.05f, 0.03f, -l - 0.45f), Vector3.up, C3(0.72, 0.6, 0.46));
+                bm.Quad(new Vector3(-0.21f, -0.035f, -l), new Vector3(0.21f, -0.035f, -l), new Vector3(0.05f, -0.03f, -l - 0.45f), new Vector3(0.05f, -0.03f, -l - 0.45f), Vector3.down, C3(0.72, 0.6, 0.46));
                 bm.Commit(n, "board", false);
                 _flaps.Add(n);
             }

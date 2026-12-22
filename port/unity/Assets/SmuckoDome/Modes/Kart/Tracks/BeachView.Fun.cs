@@ -285,7 +285,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var nm = new PaintMesh();
             nm.At(Matrix4x4.identity);
             nm.Ball(new Vector3(0, 14.2f, FaceDepth(0, 14.2f) + 1.2f), new Vector3(2.35f, 2.2f, 2.1f), C3(0.95, 0.12, 0.08), 22, 14);
-            _nose = nm.Commit(_face, "nose", true, Mats.Glowing(new Color(0.62f, 0.02f, 0.02f), new Color(1.1f, 0.05f, 0.03f), "beach_nose"))!.GetComponent<Renderer>();
+            _nose = nm.Commit(_face, "nose", true, Mats.Glowing(new Color(0.5f, 0.008f, 0.014f), new Color(0.5f, 0f, 0.004f), "beach_nose"))!.GetComponent<Renderer>();
             _nose.sharedMaterial.SetFloat("_Smoothness", 0.55f);
             // bulbs round his outline, round his mouth
             Vector3 World(Vector3 p) => _face.localPosition + _face.localRotation * p;
@@ -322,7 +322,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _lids[k].localRotation = Quaternion.Euler(Mathf.Lerp(k == 0 ? 12f : 27f, 74f, wink), 0, 0);
             }
             float beat = 0.55f + 0.45f * Mathf.Sin(now * 2.1f);
-            _nose!.sharedMaterial.SetColor(EmitId, new Color(1f, 0.03f, 0.015f) * (0.35f + 1.0f * beat));
+            _nose!.sharedMaterial.SetColor(EmitId, new Color(1f, 0f, 0.01f) * (0.12f + 0.5f * beat));
         }
 
         /// <summary>The way out: his ear, a gold ring in it.</summary>
@@ -348,7 +348,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     Vector3 p = Mid(j), t = (Mid(Math.Min(N, j + 1)) - Mid(Math.Max(0, j - 1))).normalized, o = Vector3.Cross(t, Vector3.forward).normalized;
                     float a = i * Mathf.PI * 2f / 10, w = wide * (0.75f + 0.5f * Mathf.Sin(Mathf.PI * j / N));
                     return p + o * (Mathf.Cos(a) * w) + Vector3.forward * (Mathf.Sin(a) * z);
-                }, (i, j) => (i + j) % 9 == 0 ? col * 0.9f : col, Mid);
+                }, (i, j) => col, Mid);
             }
             for (int k = 0; k < 20; k++)
             {   // the ring

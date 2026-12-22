@@ -193,7 +193,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             const int N = 512;
             float g = 0.93f + 0.07f * (Wn(x, y, N, 7, 61) - 0.5f) + 0.04f * (Wn(x, y, N, 60, 62, 5) - 0.5f);
-            int v = y % 64;
+            int v = x % 64;   // (boards on end)
             if (v < 2) g *= 0.76f;
             var c = new Color(g, g, g);
             // (it lets go at the joints and the ends first; low: where the sand and the boots get at it)
