@@ -44,7 +44,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         int q = Math.Min(i, Sides - i);
                         bool pale = q <= 2;
                         float spot = Hs(j / 2, i % Sides / 2, 9801);
-                        uv[j * per + i] = WildMesh.Paint(pale ? S.Sucker : S.Kraken, i * 0.5f, pale ? 0.35f + 0.1f * q : Mathf.Lerp(0.42f, 0.8f, (q - 2) / 5f) - (spot < 0.25f ? 0.13f : 0f));
+                        uv[j * per + i] = WildMesh.Paint(pale ? S.Sucker : S.Kraken, i * 0.5f, pale ? 0.35f + 0.1f * q : Mathf.Lerp(0.42f, 0.8f, (q - 2) / 5f) - (spot < 0.2f ? 0.08f : 0f));
                         if (j == rings - 1 || i == Sides)
                             continue;
                         int a = j * per + i, b = a + 1, c = a + per, d = c + 1;
@@ -79,12 +79,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     var b = (Belly[j] - w * Vector3.Dot(Belly[j], w)).normalized;
                     var s = Vector3.Cross(w, b);
                     float r = R[j];
+                    int jp = Math.Max(0, j - 1), jn = Math.Min(_n - 1, j + 1);
+                    var lean = w * Mathf.Min(6f, (R[jp] - R[jn]) / Mathf.Max(0.01f, Vector3.Distance(P[jp], P[jn])));   // (it narrows: its skin looks forward a little, at its tip a lot)
                     for (int i = 0; i <= Sides; i++)
                     {
                         float a = i * Mathf.PI * 2f / Sides;
                         var o = b * Mathf.Cos(a) + s * Mathf.Sin(a);
                         _v[j * per + i] = P[j] + o * (r * (Mathf.Cos(a) > 0.5f ? 0.93f : 1f));
-                        _nm[j * per + i] = o;
+                        _nm[j * per + i] = (o + lean).normalized;
                     }
                     if (j < 1 || j > _n - 3)
                         continue;
@@ -324,7 +326,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (j > Low)
                 {   // (never still: it kneads the road, its very tip curls up off it)
                     float f = (j - Low) / (float)(ArmRings - 1 - Low);
-                    u.P[j] += Way(h.Dir) * (0.16f * Mathf.Sin(f * 7f - now * 5f) * f) + y * ((1f - k) * (0.10f * Mathf.Sin(f * 9f - now * 6f) + 0.75f * Mathf.Pow(Mathf.Max(0f, f - 0.78f) / 0.22f, 2f)));
+                    u.P[j] += Way(h.Dir) * (0.16f * Mathf.Sin(f * 7f - now * 5f) * f) + y * ((1f - k) * (0.10f * Mathf.Sin(f * 9f - now * 6f) + 0.4f * Mathf.Pow(Mathf.Max(0f, f - 0.6f) / 0.4f, 2f)));
                 }
                 if (sink > 0f)
                     u.P[j] += Vector3.down * sink;
