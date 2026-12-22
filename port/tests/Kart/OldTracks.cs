@@ -7,7 +7,7 @@ using SmuckoDome.Core.Kart;
 namespace SmuckoDome.Core.Tests.Kart
 {
     // The original tracks as Godot had them, for the golden data recorded on them (and the old pond jump, which the lake jump's
-    // sums are checked against). The game's own are the reworks: TrackData.Speedway.cs, Gridlock.cs, Park.cs, Snow.cs, Factory.cs.
+    // sums are checked against). The game's own are the reworks: TrackData.Speedway.cs, Gridlock.cs, Park.cs, Snow.cs, Factory.cs, Beach.cs.
 
     /// <summary>alley.gd: BACK ALLEY 500.</summary>
     sealed class BackAlleyTrack : KartTrack
@@ -21,7 +21,7 @@ namespace SmuckoDome.Core.Tests.Kart
         {
             Id = "alley";
             Title = "GRIDLOCK";   // (its name now: Harness/Renamed.cs)
-            Blurb = "Back Alley 500: tight corners behind the houses. Time the garage doors; mind the pool.";
+            Blurb = "Gridlock: tight corners behind the houses. Time the garage doors; mind the pool.";
             W = 8.0;
             Wp = new List<Vector2> { V(0, 0), V(0, -40), V(0, -76), V(46, -76), V(46, -112), V(96, -112),
                 V(96, -52), V(82, -40), V(82, -14), V(96, -2), V(96, 34), V(64, 34),
@@ -322,6 +322,37 @@ namespace SmuckoDome.Core.Tests.Kart
             CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(6, 0.2, -1.0), P(11, 0.5, 1.0), P(16, 0.5, -1.0), P(16, 0.85, 1.0), P(19, 0.7, -1.0) };
             Offroad = 0.72;
             AddCrosser("", V3(1.6, 2.2, 3.2), V(100, -62), V(92.0, -62), 90.0, 3.0, 2.5, "kart_beepback", 0.0, Hazard);
+        }
+    }
+
+    /// <summary>beach.gd: SUNNY BOARDWALK.</summary>
+    sealed class OldBoardwalkTrack : KitTrack
+    {
+        public static readonly Rect2 Lagoon = new Rect2(V(96, -70), V(22, 18));
+        public const double SeaX = 196.0;
+
+        protected override void Define()
+        {
+            Id = "beach";
+            Title = "SUNNY BOARDWALK";
+            Blurb = "Sunny Boardwalk: round the lagoon, out to the pier. Mind the crab.";
+            W = 10.0;
+            Wp = new List<Vector2> { V(0, 0), V(0, -36), V(4, -64), V(18, -84), V(40, -92), V(62, -86),
+                V(74, -70), V(72, -50), V(80, -32), V(98, -24), V(118, -30), V(132, -48),
+                V(150, -56), V(168, -46), V(172, -24), V(162, -4), V(140, 8), V(112, 12),
+                V(84, 18), V(64, 32), V(40, 42), V(20, 58), V(4, 54), V(0, 40) };
+            Cps = new List<int> { 0, 3, 6, 9, 15, 18, 21 };
+            Shortcuts = new List<KartShortcut> { Sc("sandbar", 5.0, 11, 15, 0.88, 0.35, 0, V(137, -52), V(148, -42), V(156, -26), V(163, -9)) };
+            Water = new List<Rect2> { Lagoon, Rc(V(SeaX, -260), V(200, 420)) };
+            Pads = new List<KartPad> { PadAt(1, 0.45), PadAt(16, 0.45), PadAt(18, 0.3) };
+            BoxRows = new List<BoxRow> { R(3, 4, 0.5), R(15, 16, 0.5), R(17, 18, 0.5), R(19, 20, 0.5) };
+            RowCands = new List<RowCand> { C(3, 4, 0.5, 0), C(8, 9, 0.5, 0), C(15, 16, 0.5, 0), C(19, 20, 0.5, 0), C(10, 11, 0.4, 1), C(6, 7, 0.5, 0),
+                C(13, 14, 0.5, 0), C(17, 18, 0.5, 0) };
+            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(4, 0.6, -1.0), P(8, 0.5, 1.0), P(12, 0.5, -1.0), P(16, 0.7, 1.0), P(20, 0.4, -1.0) };
+            Offroad = 0.6;
+            FallY = -1.6;
+            Margin = 60.0;
+            AddCrosser("", V3(3.2, 1.4, 2.2), V(89, -12), V(89, -25.5), 0.0, 3.0, 2.6, "", 0.5, Col(0.9, 0.25, 0.15));
         }
     }
 }

@@ -10,8 +10,8 @@ namespace SmuckoDome.Core.Tests.Kart
 {
     public class KartLandTests
     {
-        static readonly string[] Ids = { "harbour", "snow", "factory", "space" };
-        static KartLand Of(KartTrack t) => t switch { HarbourTrack h => h.Land, SnowTrack s => s.Land, FactoryTrack f => f.Land, SpaceTrack s => s.Land, _ => throw new ArgumentException(t.Id) };
+        static readonly string[] Ids = { "harbour", "snow", "factory", "space", "beach" };
+        static KartLand Of(KartTrack t) => t switch { HarbourTrack h => h.Land, SnowTrack s => s.Land, FactoryTrack f => f.Land, SpaceTrack s => s.Land, BeachTrack b => b.Land, _ => throw new ArgumentException(t.Id) };
         static double Deg(double rise) => Math.Atan(rise) * 180.0 / Math.PI;
 
         /// <summary>The ground is where the plan puts the road, right across it: no steps, no tilt, no slope over 17 degrees; the grid is

@@ -78,37 +78,6 @@ namespace SmuckoDome.Core.Kart
         protected static Rect2 Rc(Vector2 pos, Vector2 size) => new Rect2(pos, size);
     }
 
-    /// <summary>beach.gd: SUNNY BOARDWALK.</summary>
-    public sealed class BeachTrack : KitTrack
-    {
-        public static readonly Rect2 Lagoon = new Rect2(V(96, -70), V(22, 18));
-        public const double SeaX = 196.0;
-
-        protected override void Define()
-        {
-            Id = "beach";
-            Title = "SUNNY BOARDWALK";
-            Blurb = "Sunny Boardwalk: round the lagoon, out to the pier. Mind the crab.";
-            W = 10.0;
-            Wp = new List<Vector2> { V(0, 0), V(0, -36), V(4, -64), V(18, -84), V(40, -92), V(62, -86),
-                V(74, -70), V(72, -50), V(80, -32), V(98, -24), V(118, -30), V(132, -48),
-                V(150, -56), V(168, -46), V(172, -24), V(162, -4), V(140, 8), V(112, 12),
-                V(84, 18), V(64, 32), V(40, 42), V(20, 58), V(4, 54), V(0, 40) };
-            Cps = new List<int> { 0, 3, 6, 9, 15, 18, 21 };
-            Shortcuts = new List<KartShortcut> { Sc("sandbar", 5.0, 11, 15, 0.88, 0.35, 0, V(137, -52), V(148, -42), V(156, -26), V(163, -9)) };
-            Water = new List<Rect2> { Lagoon, Rc(V(SeaX, -260), V(200, 420)) };
-            Pads = new List<KartPad> { PadAt(1, 0.45), PadAt(16, 0.45), PadAt(18, 0.3) };
-            BoxRows = new List<BoxRow> { R(3, 4, 0.5), R(15, 16, 0.5), R(17, 18, 0.5), R(19, 20, 0.5) };
-            RowCands = new List<RowCand> { C(3, 4, 0.5, 0), C(8, 9, 0.5, 0), C(15, 16, 0.5, 0), C(19, 20, 0.5, 0), C(10, 11, 0.4, 1), C(6, 7, 0.5, 0),
-                C(13, 14, 0.5, 0), C(17, 18, 0.5, 0) };
-            CurbProps = new List<CurbProp> { P(1, 0.3, 1.0), P(4, 0.6, -1.0), P(8, 0.5, 1.0), P(12, 0.5, -1.0), P(16, 0.7, 1.0), P(20, 0.4, -1.0) };
-            Offroad = 0.6;
-            FallY = -1.6;
-            Margin = 60.0;
-            AddCrosser("", V3(3.2, 1.4, 2.2), V(89, -12), V(89, -25.5), 0.0, 3.0, 2.6, "", 0.5, Col(0.9, 0.25, 0.15));
-        }
-    }
-
     /// <summary>GHOUL MANOR, the 2026-12-21 rework (no longer haunted.gd's loop round the mansion: the road goes through it).
     /// North up the avenue and in at the front doors, left across the hall, round the ballroom under the chandelier, through
     /// the conservatory, out of the back into the graveyard, home down the east lane past the pond. Or straight on out of the
