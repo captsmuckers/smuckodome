@@ -307,7 +307,7 @@ namespace SmuckoDome.Core.Tests.Kart
         protected override void Define()
         {
             Id = "factory";
-            Title = "GIZMO WORKS";
+            Title = "BOOM & SONS";   // (its name now: Harness/Renamed.cs)
             Blurb = "Gizmo Works: hairpins round the factory floor. Watch for the forklift.";
             W = 13.0;
             Wp = new List<Vector2> { V(0, 0), V(0, -45), V(0, -84), V(6, -98), V(22, -104), V(38, -98),

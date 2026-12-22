@@ -4,7 +4,7 @@ using SmuckoDome.Core.Gd;
 
 namespace SmuckoDome.Core.Kart
 {
-    /// <summary>A moving belt on the road (port-only, Gizmo Works): a strip that carries a kart along or holds it back. It never pushes: it's a
+    /// <summary>A moving belt on the road (port-only, Boom &amp; Sons): a strip that carries a kart along or holds it back. It never pushes: it's a
     /// factor on the kart's top speed, like a shortcut's <see cref="KartShortcut.Speed"/>, so there's nothing to predict or correct. From S0 to S1
     /// metres round the lap, Lat0 to Lat1 m right of the centre line. It turns round every half <see cref="Period"/>, standing still for
     /// <see cref="Stop"/> s first (the warning), off the race clock alone.</summary>

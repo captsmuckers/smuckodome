@@ -5,7 +5,7 @@ using SmuckoDome.Core.Gd;
 
 namespace SmuckoDome.Core.Kart
 {
-    /// <summary>GIZMO WORKS, the 2026-12-21 rework of factory.gd (no longer a clean floor with a forklift): a filthy, enormous, badly run arms
+    /// <summary>BOOM &amp; SONS (GIZMO WORKS until 2026-12-21; id "factory"), the rework of factory.gd (no longer a clean floor with a forklift): a filthy, enormous, badly run arms
     /// plant, and the karts are on the production line. In through the dispatch bay, round under the ladles in the foundry, down the press line on
     /// two belts (or through the furnace, which the meltdown shuts), round the paint shop, up through the robot arms, up and round the
     /// inside of a cooling tower, down the slag heap to the scrap yard and home across the proving ground, where they test the goods. The road
@@ -31,8 +31,8 @@ namespace SmuckoDome.Core.Kart
         protected override void Define()
         {
             Id = "factory";
-            Title = "GIZMO WORKS";
-            Blurb = "Gizmo Works: down the production line of the worst-run arms plant on earth. When the klaxon goes, stay out of the furnace.";
+            Title = "BOOM & SONS";
+            Blurb = "Boom & Sons: down the production line of the worst-run arms plant on earth. When the klaxon goes, stay out of the furnace.";
             W = 11.0;
             Wp = new List<Vector2> { V(0, 0), V(0, -24), V(0, -44),
                 // the foundry's bend, the press line, the paint shop's bend, the robot hall
