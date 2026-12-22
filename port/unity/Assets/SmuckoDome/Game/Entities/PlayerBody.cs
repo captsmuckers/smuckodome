@@ -74,6 +74,8 @@ namespace SmuckoDome.Game.Entities
         /// <summary>player.gd:162 vehicle: the vehicle this player rides (null = on foot).</summary>
         public IVehicle? Vehicle => SeatedIn;
         public VehicleBody? SeatedIn { get; private set; }
+        /// <summary>Seated, or holding something: drawn with the thing (<see cref="WalkDraw"/>).</summary>
+        public override bool DrawnStill => (NetFlags & (1 | 16)) != 0;
         /// <summary>The Kenney character drawn on this body (rig part a; null headless / without the model).</summary>
         public CharacterRig? Rig;
         /// <summary>climb_pose.gd on this body (player.gd:2179).</summary>
@@ -160,6 +162,7 @@ namespace SmuckoDome.Game.Entities
                 Looks.Player(transform, Color, BodyH);   // (no model: the capsule people, as player.gd falls back)
             if (Pose == null)
                 Pose = ClimbPose.Attach(this);   // S-CLIMB-04: limbs while climbing / mantling (every peer)
+            WalkDraw.For(this);   // (drawn between ticks)
         }
 
         /// <summary>The colour as spawn data (a loose list, NetWriter.Var-able).</summary>
