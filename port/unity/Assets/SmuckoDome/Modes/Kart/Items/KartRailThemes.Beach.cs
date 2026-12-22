@@ -8,7 +8,7 @@ namespace SmuckoDome.Modes.Kart.Items
     {
         static readonly Color PierWhite = new Color(0.95f, 0.92f, 0.85f), PierTeal = new Color(0.1f, 0.42f, 0.44f), PierRed = new Color(0.86f, 0.3f, 0.22f), BulbWarm = new Color(1f, 0.8f, 0.42f);
 
-        public static readonly KartRailTheme PierArch = new KartRailTheme { Post = PierPost, Beam = PierBeam, Head = Float, Line = Tarred, Holder = FishHook, Height = 4.8f };
+        public static readonly KartRailTheme PierArch = new KartRailTheme { Post = PierPost, Beam = PierBeam, Head = Float, Line = TarredPost, Holder = FishHook, Height = 4.8f };
 
         static void PierPost(KartKit k, Vector3 foot, float h, Vector3 road)
         {
@@ -63,7 +63,7 @@ namespace SmuckoDome.Modes.Kart.Items
             k.Turn(at + Vector3.down * 0.26f, Vector3.up, PierRed, 12, new Vector2(0.16f, 0f), new Vector2(0.13f, 0.08f), new Vector2(0.03f, 0.18f));
         }
 
-        static void Tarred(KartKit k, float len)
+        static void TarredPost(KartKit k, float len)
         {
             k.Rod(Vector3.zero, Vector3.down * len, 0.035f, new Color(0.24f, 0.18f, 0.14f), -1f, 6);
             for (int i = 0; i < 3; i++)

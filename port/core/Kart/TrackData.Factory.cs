@@ -56,7 +56,7 @@ namespace SmuckoDome.Core.Kart
                 new KartBelt { Id = "left", S0 = LapAt(6, 0.1), S1 = LapAt(8, 0.0), Lat0 = -5.2, Lat1 = -0.2 },
                 new KartBelt { Id = "right", S0 = LapAt(6, 0.1), S1 = LapAt(8, 0.0), Lat0 = 0.2, Lat1 = 5.2, First = false },
             };
-            Pads = new List<KartPad> { PadAt(1, 0.5), PadAt(13, 0.1), PadS(43), PadAt(27, 0.3), PadS(650), JumpS(92) }   /* (up between the presses) */;
+            Pads = new List<KartPad> { PadAt(1, 0.5), PadAt(13, 0.1), PadS(43), PadAt(27, 0.3), PadS(488), JumpS(645) }   /* (down the home straight; the belts' arrows would hide one by the presses) */;
             BoxRows = new List<BoxRow> { R(8, 9, 0.25), R(14, 15, 0.4), R(26, 27, 0.68), R(32, 33, 0.2) };
             RowCands = new List<RowCand> { C(8, 9, 0.25, 0), C(14, 15, 0.4, 0), C(26, 27, 0.68, 0), C(32, 33, 0.2, 0), C(30, 31, 0.6, 0), C(35, 36, 0.2, 0),
                 C(11, 12, 0.7, 0), C(4, 5, 0.3, 0) };
