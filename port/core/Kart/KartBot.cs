@@ -15,10 +15,10 @@ namespace SmuckoDome.Core.Kart
 
     /// <summary>
     /// P4-KART-08, the CPU driver (kart_race.gd:1773-2032): which shortcuts to take this lap and the route (_reroll),
-    /// following it with a look-ahead point, the lane, steering round obstacles and gnomes, the drift line (hop into a
+    /// following it with a look-ahead point, the lane, steering round obstacles, the drift line (hop into a
     /// corner that turns hard, hold it round, cash the mini-turbo on the exit), lifting when knocked sideways, stopping
-    /// while spinning or held (closed garage doors), and when to use an item (_bot_item_now). Skill (bot_brain.gd) shows
-    /// in live races: sharp drivers know the shortcuts, drift more and wait for a shot. It draws the GLOBAL random
+    /// while spinning or held (closed garage doors); the items are KartBot.Items.cs's. Skill (bot_brain.gd) shows
+    /// in live races: sharp drivers know the shortcuts, and drift more. It draws the GLOBAL random
     /// (randf / randf_range) in Godot's order. Physics, the kart and the item itself are Unity's.
     /// </summary>
     public partial class KartRace
@@ -26,10 +26,8 @@ namespace SmuckoDome.Core.Kart
         public const int ItemBtn = 4 | 8;
         /// <summary>--kart-bot-skill: skill shows in labs too (_bot_vary).</summary>
         public bool BotSkillArg;
-        /// <summary>The gnomes on the road (their XZ), for the CPUs to steer round.</summary>
-        public List<Vector2> GnomeSpots = new List<Vector2>();
-        /// <summary>A CPU decided to use its item (kart_race.gd _use_item).</summary>
-        public Action<KartRacer>? UseItem;
+        /// <summary>Other solid things on the road (their XZ and size), for the CPUs to steer round.</summary>
+        public List<(Vector2 C, double R)> Avoid = new List<(Vector2, double)>();
 
         /// <summary>:1778-1779 _bot_vary: skill shows in live races; labs keep the tuned CPUs unless --kart-bot-skill.</summary>
         public bool BotVary() => H.Lab == "" || BotSkillArg;
@@ -146,8 +144,7 @@ namespace SmuckoDome.Core.Kart
             var fw = new Vector2(-v.BasisZ.X, -v.BasisZ.Z).Normalized();
             var rt = new Vector2(-fw.Y, fw.X);
             var obs = T.LiveObstacles != null ? T.LiveObstacles() : T.Obstacles();
-            foreach (var gp in GnomeSpots)
-                obs.Add((gp, 0.6));
+            obs.AddRange(Avoid);
             foreach (var (oc, orad) in obs)
             {
                 var rel = oc - pos;
@@ -156,6 +153,11 @@ namespace SmuckoDome.Core.Kart
                 if (along > 0.0 && along < 16.0 && Math.Abs(lat) < orad + 1.6)
                     aim += rt * (float)(Math.Abs(lat) > 0.2 ? -Math.Sign(lat) : 1.0) * (float)(orad + 2.2);
             }
+            bool narrowHere = r.Narrow[i] || r.Narrow[(i + 1) % n];
+            if (Hooks.Count > 0 && !narrowHere && !r.Fin)
+                aim = BotHookAim(r, pos, fw, aim);   // (port: for a weapon, if it has room)
+            if (Things.Count > 0)
+                aim = BotThingAim(r, pos, fw, aim, narrowHere);
             bool dodge = false;
             if (T.Hazards.Count > 0)
             {
@@ -167,11 +169,9 @@ namespace SmuckoDome.Core.Kart
             int b = 0;
             var c = r.C;
             r.BotT -= dt;
-            if ((r.Item != "" && r.BotT <= 0.0) || (r.Item != "" && BotItemNow(r)))
-            {
+            var (wants, back) = BotWants(r, g);   // (KartBot.Items.cs)
+            if (wants)
                 b = 4;
-                r.BotT = g.RandfRange(1.5, 4.0) * (BotVary() ? GdMath.Lerp(0.6, 2.2, BotSk(r)) : 1.0);   // (sloppy: fire it off; sharp: wait for a shot)
-            }
             if (r.LabMv != null)
                 to = r.LabMv.Value;
             double err = to.LengthGd() > 0.1 ? fw.AngleTo(to.Normalized()) : 0.0;
@@ -224,7 +224,7 @@ namespace SmuckoDome.Core.Kart
             int pressed = b & ~r.PrevB;
             r.PrevB = b;
             if ((pressed & ItemBtn) != 0 && !r.Fin)
-                UseItem?.Invoke(r);
+                UseFront(r, back);
         }
 
         /// <summary>:1942-1945 _route_turn: how much the route turns (radians, + = right) between `from` and `to` m ahead.</summary>
@@ -265,36 +265,6 @@ namespace SmuckoDome.Core.Kart
                 }
             }
             return bi;
-        }
-
-        /// <summary>:1979-1996 _bot_item_now: throw at someone actually in front; drop traps when someone's on your tail.</summary>
-        public bool BotItemNow(KartRacer r)
-        {
-            var v = r.Kart!;
-            var fw = -v.BasisZ;
-            foreach (var o in Racers)
-            {
-                if (o == r || o.Kart == null)
-                    continue;
-                var d = o.Kart.Position - v.Position;
-                d.Y = 0f;
-                switch (r.Item)
-                {
-                    case "pie": case "cart": case "blower":
-                        if (d.LengthGd() < 22.0 && d.Normalized().Dot(fw) > 0.85)
-                            return true;
-                        break;
-                    case "sprinkler": case "gnome": case "lemonade": case "decoy":
-                        if (d.LengthGd() < 14.0 && d.Normalized().Dot(fw) < -0.7)
-                            return true;
-                        break;
-                    case "horn":
-                        if (d.LengthGd() < 6.0)
-                            return true;
-                        break;
-                }
-            }
-            return r.Item == "floatie" || r.Item == "hoa";
         }
     }
 }

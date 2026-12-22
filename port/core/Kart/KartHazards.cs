@@ -106,14 +106,15 @@ namespace SmuckoDome.Core.Kart
     {
         /// <summary>A kart's own size against a hazard; how long after a hit (past its effect) nothing hits it again; the
         /// same after a respawn.</summary>
-        public const double HazGrow = 0.6, HazAfter = 1.5, HazRespawn = 2.0;
+        public const double HazGrow = 0.6, HazAfter = Mercy, HazRespawn = 2.0;
 
         /// <summary>One tick for one kart (server, racing karts, after <see cref="Progress"/>): the first active hazard over it does its
-        /// effect. True = it was hit now.</summary>
-        public bool HazardTick(KartRacer r, Vector2 pos, double dt)
+        /// effect. True = it was hit now. low = false: the kart is in the air over them. (It runs down everyone's mercy, items'
+        /// too: call it every tick.)</summary>
+        public bool HazardTick(KartRacer r, Vector2 pos, double dt, bool low = true)
         {
             r.HazT = Math.Max(0.0, r.HazT - dt);
-            if (r.Fin || r.HazT > 0.0)
+            if (!low || r.Fin || r.HazT > 0.0)
                 return false;
             foreach (var h in T.Hazards)
             {
@@ -122,15 +123,15 @@ namespace SmuckoDome.Core.Kart
                 bool shield = r.ShieldT > 0.0;
                 bool hit = !shield;
                 if (shield)
-                    ShieldPop(r);   // (the floatie takes any hazard, and pops)
+                    ShieldPop(r);   // (the riot shield takes any hazard, and flies off)
                 else if (h.Effect == "slick")
-                    r.SlickT = Math.Max(r.SlickT, h.EffT);
+                    hit = Slip(r, h.EffT);
                 else if (h.Effect == "slow")
-                    r.FinedT = Math.Max(r.FinedT, h.EffT);
+                    hit = Slow(r, h.EffT, 0.7);
                 else
                     hit = Spin(r, h.EffT, null, h.Id);
                 if (!hit && !shield)
-                    continue;   // (already spinning)
+                    continue;   // (it can't be)
                 r.HazT = h.EffT + HazAfter;
                 if (hit)
                     Count("haz_" + h.Id);

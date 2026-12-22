@@ -20,7 +20,7 @@ namespace SmuckoDome.Modes.Kart
     /// P4-KART-11: the SMUCKODOME GRAND PRIX (Godot's Cul-de-sac Cup; scripts/modes/kart_race.gd, base mode.gd): a 3-lap kart race round the neighbourhood on
     /// one of twelve tracks, or a cup of four. The rules are Core's <see cref="KartRace"/> (progress, laps, ranks, boosts,
     /// pads, slipstream, bumps, items, the CPU driver, the cup, the results); this class is the engine around them: the
-    /// track build (Tracks/*), the karts (VehicleBody + <see cref="KartDrive"/>), the item props, the CPU fill, the cup flow
+    /// track build (Tracks/*), the karts (VehicleBody + <see cref="KartDrive"/>), the CPU fill, the cup flow
     /// between races, the wire and the labs. Partials: .Race (racer tick, respawn, controls, vehicle_step), .Items, .Cup,
     /// .Predict (own-kart prediction, S-VEH-PRED), .Net (messages), .Client (engine / skid sounds, flags), .Labs.
     /// </summary>
@@ -44,14 +44,15 @@ namespace SmuckoDome.Modes.Kart
                     "{drive}. Grass is slow; the shortcuts and the orange arrow pads aren't.",
                     "Hop into a turn with {sprint} or {jump} and hold it to DRIFT: blue, orange, purple sparks. Let go for a boost.",
                     "Floor it on YELLOW for a rocket start (before the red light it floods). Tuck in behind a kart to slipstream.",
-                    "Drive through a YARD SALE box for an item, {slap} to use it. The further back you are, the better the item.",
+                    "Drive through a hook to snatch its weapon: red guns, orange bombs, green dirty tricks, blue speed. You carry two; the further back you are, the nastier.",
+                    "{slap} fires. Pull back as you press to fire behind you. Get wrecked and your weapon falls on the road for anyone.",
                 },
                 Tip = "Ends 30 s after the first human finishes, or when the clock runs out: then the furthest along wins.",
                 Team = "Free-for-all",
             },
             ShotCam = "8,6,30,0,1,0",
             Settings = SettingRows(),
-            Labs = new[] { "kart", "kart_solo", "kart_drift", "kart_court", "kart_park", "kart_alley", "kart_jump", "kart_items", "kart_grid16",
+            Labs = new[] { "kart", "kart_solo", "kart_drift", "kart_court", "kart_park", "kart_alley", "kart_jump", "kart_items", "kart_grid16", "kart16",
                 "kart_rules", "kart_feel", "kart_net", "kart_procgen", "kart_cup", "kart_track_beach", "kart_track_jungle", "kart_track_factory",
                 "kart_track_harbour", "kart_track_snow", "kart_track_neon", "kart_track_haunted", "kart_track_volcano", "kart_track_space", "kart_offtrack",
                 "bots_kart", "bots_off_kart", "unstuck_kart", "kart_settings" },
@@ -68,7 +69,7 @@ namespace SmuckoDome.Modes.Kart
         public static readonly string[] CpuNames = { "Gary Next Door", "Mrs. Henderson", "Coach Dave", "Little Timmy", "Grandpa Lou", "The Paperboy",
             "Barb (HOA)", "Pool Guy Steve", "Dentist Ron", "Twins (both)", "Mail Carrier Jo" };
 
-        /// <summary>kart_race.gd:85-101 settings (pre-match: CUP / TRACK is the map vote, YARD SALES the LEVEL row, CPU
+        /// <summary>kart_race.gd:85-101 settings (pre-match: CUP / TRACK is the map vote, HOOKS the LEVEL row, CPU
         /// KARTS the BOTS row).</summary>
         static GdDict<string, object?>[] SettingRows() => new[]
         {
@@ -80,7 +81,7 @@ namespace SmuckoDome.Modes.Kart
                 ["help"] = "Laps per race. The race clock grows with them.",
             },
             new GdDict<string, object?> { ["use"] = "bots", ["label"] = "CPU KARTS", ["help"] = "CPU neighbours fill the grid." },
-            new GdDict<string, object?> { ["use"] = "level", ["label"] = "YARD SALES", ["help"] = "GENERATED: new item box rows every race. CLASSIC: the hand-placed ones." },
+            new GdDict<string, object?> { ["use"] = "level", ["label"] = "HOOKS", ["help"] = "GENERATED: the hooks hang somewhere new every race. CLASSIC: the hand-placed ones." },
             new GdDict<string, object?>
             {
                 ["id"] = "cpu_fill", ["label"] = "CPU GRID", ["default"] = (long)CpuFill, ["applies"] = "level",
@@ -90,7 +91,7 @@ namespace SmuckoDome.Modes.Kart
             new GdDict<string, object?>
             {
                 ["id"] = "items", ["label"] = "ITEMS", ["type"] = "toggle", ["default"] = true, ["applies"] = "level", ["advanced"] = true,
-                ["help"] = "OFF: no yard sale boxes, just driving.",
+                ["help"] = "OFF: no hooks, just driving.",
             },
         };
 
@@ -112,6 +113,8 @@ namespace SmuckoDome.Modes.Kart
         }
         /// <summary>--kart-bot-skill: skill shows in labs too.</summary>
         public static bool BotSkillArg;
+        /// <summary>Labs: no hooks (what a race is like without items).</summary>
+        public static bool ItemsOff;
         public static string LastTrack = "";
         public static string LastCup = "";
         public static long LastBoxSeed;
@@ -143,7 +146,7 @@ namespace SmuckoDome.Modes.Kart
         {
             base.Configure();
             Title = "SMUCKODOME GRAND PRIX";
-            Blurb = "3 laps round the neighbourhood. Drift for boosts, grab yard-sale items.";
+            Blurb = "Three laps. Drift for boosts, snatch weapons off the hooks.";
             KillY = -12.0;
             TimeLeft = 330.0;
             CamDist = 7.0;
@@ -278,7 +281,7 @@ namespace SmuckoDome.Modes.Kart
             switch (Lab)
             {
                 case "kart": return 8;
-                case "kart_grid16": return 16;
+                case "kart_grid16": case "kart16": return 16;
                 case "kart_court": case "kart_park": case "kart_alley": return 6;
                 case "kart_drift": return 0;
                 case "kart_items": return 3;
@@ -317,7 +320,7 @@ namespace SmuckoDome.Modes.Kart
             BoxSeed = bs;
             T = KartTracks.Make(t)!;
             T.GridCols = cols;
-            T.ApplyRows(bs);   // (before build: the YARD SALE signs stand by the rows)
+            T.ApplyRows(bs);   // (before build: the hooks' rails hang over the rows)
             View = TrackView.Make(t)!;
             View.Attach(this, T);
             View.Build_();
@@ -327,7 +330,7 @@ namespace SmuckoDome.Modes.Kart
             Race = new KartRace(this, T, t) { BoxSeed = bs, Title = Title, TimeLeft = TimeLeft, TrackLabOn = TrackLab(), BotSkillArg = BotSkillArg };
             Race.State = "intro";   // intro -> grid -> race -> done (Core starts at "race": the mode's first tick moves it on)
             Race.Cup = CupState;
-            Race.UseItem = r => { if (ByPid.TryGetValue(r.Pid, out var rr)) UseItem(rr); };
+            ItemsBuild();
             if (View.HasLiveObstacles)
                 T.LiveObstacles = () => View.LiveObstacles() ?? new List<(Vec2, double)>();
         }
@@ -389,7 +392,7 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>kart_race.gd:714-716 spawn_point: a grid slot.</summary>
         public override Vec3 SpawnPoint(int pid, int idx) => T != null ? T.GridPos(idx % T.GridSlots()) + new Vec3(0, 1.0f, 0) : new Vec3(0, 1.5f, 0);
 
-        /// <summary>kart_race.gd:719-737 server_start: laps (the clock grows with them), the box props, the track's props.</summary>
+        /// <summary>kart_race.gd:719-737 server_start: laps (the clock grows with them), the hooks, the track's props.</summary>
         public override void ServerStart()
         {
             if (Lab == "kart_procgen")
@@ -405,17 +408,7 @@ namespace SmuckoDome.Modes.Kart
                 foreach (var kv in CupState.Play)
                     Scoring.PlayTime[int.Parse(kv.Key)] = kv.Value;
             bool items = !(Setting("items") is bool b) || b;
-            if (items)
-                foreach (var p in T!.BoxSpots())
-                {
-                    var bx = SpawnProp(p, 0.0, new GdDict<string, object?>
-                    {
-                        ["size"] = VecData(new Vec3(0.9f, 0.9f, 0.9f)), ["nocol"] = true, ["frozen"] = true, ["nograb"] = true, ["fragility"] = 0.0,
-                        ["color"] = ColorData(new Rgba(0.75f, 0.58f, 0.36f)), ["model"] = "survival/box", ["name"] = "",
-                    });
-                    if (bx != null)
-                        Boxes.Add(new BoxSpot { Prop = bx, Home = p });
-                }
+            ItemsStart(items && !ItemsOff);
             View!.ServerProps();
         }
 
@@ -423,7 +416,10 @@ namespace SmuckoDome.Modes.Kart
         public override void OnPlayerSpawned(IPlayer p)
         {
             if (p.PeerId != 1 && Game.Roster.Players.Has(p.PeerId))
+            {
                 SendTrackTo(p.PeerId);
+                SendItemsTo(p.PeerId);
+            }
             NewRacer((PlayerBody)p, false);
         }
 
@@ -462,7 +458,6 @@ namespace SmuckoDome.Modes.Kart
             DropGone();
             LabTick(dt);
             View!.Tick(dt);
-            BoxTick(dt);
             if (R.State == "grid")
             {
                 R.GridT -= dt;   // (the start lights count it down: KartRaceMode.Lights.cs)
@@ -491,13 +486,12 @@ namespace SmuckoDome.Modes.Kart
                     RacerTick(r, dt);
                 ShotTick(dt);
                 R.Rank();
-                ItemsTick(dt);
                 // Once someone finishes, the rest get 30 seconds.
                 if (R.FirstFinT >= 0.0 && R.RaceT - R.FirstFinT > (Lab.StartsWith("kart", StringComparison.Ordinal) && Lab != "kart_solo" ? 60.0 : FinishWindow))
                     R.State = "done";
                 bool humansLeft = false;
                 foreach (var r in Racers)
-                    if ((!r.R.Cpu || Lab == "kart" || Lab == "kart_cup" || TrackLab()) && !r.R.Fin)
+                    if ((!r.R.Cpu || Lab == "kart" || Lab == "kart_cup" || Lab == "kart16" || TrackLab()) && !r.R.Fin)
                         humansLeft = true;   // (the track labs wait for the CPUs too)
                 if (!humansLeft && R.FirstFinT >= 0.0)
                     R.State = "done";
@@ -517,6 +511,7 @@ namespace SmuckoDome.Modes.Kart
                 if (R.StandT <= 0.0)
                     NextRace();
             }
+            ItemsServer(dt);
             ClockTick(dt);
             _meT -= dt;
             if (_meT <= 0.0)
@@ -549,8 +544,7 @@ namespace SmuckoDome.Modes.Kart
                 Race.ByPid.Remove(r.R.Pid);
                 if (r.Kart != null && r.Kart.Valid)
                     Game.Despawn(r.Kart.Eid);
-                if (r.Ring != null && r.Ring.Valid)
-                    Game.Despawn(r.Ring.Eid);
+                Arms.Remove(r.R.Pid);
             }
         }
 

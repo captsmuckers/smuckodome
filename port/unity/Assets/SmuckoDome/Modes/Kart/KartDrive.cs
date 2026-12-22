@@ -29,6 +29,8 @@ namespace SmuckoDome.Modes.Kart
     public sealed class KartDriveState
     {
         public readonly KartBoostState B;
+        /// <summary>The spin-out's turn rate: whole turns in its time (0 = not spinning).</summary>
+        public double SpinW;
         public double Steer, HopT, HopWin, AirT, SpinT, AccelK = 1.0, GripK = 1.0, SteerK = 1.0, WallCd, Slip, Wob, WallT;
         public bool Locked;
         public Vec3 WallDir = GdVec.Forward, WallN = GdVec.Back;
@@ -52,8 +54,8 @@ namespace SmuckoDome.Modes.Kart
 
     /// <summary>
     /// P4-KART-10: scripts/modes/kart/kart_drive.gd (arcade kart handling), ported 1:1 (owner rule: the handling "felt
-    /// good" and stays; kart_feel is matched to Godot, not retuned). The kart is a rigid body (VehicleBody) so props, pies and
-    /// items push it, but every tick this sets its velocity and spin outright: raycast suspension, always upright on the
+    /// good" and stays; kart_feel is matched to Godot, not retuned). The kart is a rigid body (VehicleBody) so props
+    /// push it, but every tick this sets its velocity and spin outright: raycast suspension, always upright on the
     /// ground under it, a fast pull to top speed, speed-sensitive yaw-rate steering, grip that turns the velocity to the
     /// nose, hop + drift with mini-turbo tiers, walls that glance. The same code runs on the server and on a driver's own
     /// client (prediction). Engine side: PhysX rays and a box overlap in the session's own physics scene; only level
@@ -147,7 +149,7 @@ namespace SmuckoDome.Modes.Kart
 
         static int WorldMask => PhysicsLayers.UnityMaskOf(1);
 
-        /// <summary>kart_drive.gd:73-82 _ray: only the world (static bodies) holds a kart up: driving over a gnome or a trash
+        /// <summary>kart_drive.gd:73-82 _ray: only the world (static bodies) holds a kart up: driving over a cone or a trash
         /// can doesn't lift it. Up to three bodies in the way are looked past (the kart itself never counts).</summary>
         static bool Ray(VehicleBody v, Vec3 from, Vec3 to, out Vec3 pos, out Vec3 nrm)
         {
@@ -260,6 +262,10 @@ namespace SmuckoDome.Modes.Kart
                 driftP = false;
             }
             bool spinning = c.SpinT > 0.0;
+            if (!spinning)
+                c.SpinW = 0.0;
+            else if (c.SpinW == 0.0)   // (port, 2026-12-21: Godot's 9 rad/s left you facing anywhere, often backwards; it's whole turns now)
+                c.SpinW = Math.PI * 2.0 * Math.Max(1.0, Math.Round(9.0 * c.SpinT / (Math.PI * 2.0))) / c.SpinT;
             if (spinning)
             {
                 c.SpinT = Math.Max(0.0, c.SpinT - dt);
@@ -340,7 +346,7 @@ namespace SmuckoDome.Modes.Kart
             double sgn = vf >= -0.5 ? 1.0 : -1.0;
             double sf = GdMath.Clamp((spd - 5.0) / Math.Max(bs.BaseTop - 5.0, 1.0), 0.0, 1.0);
             if (spinning)
-                w = 9.0;
+                w = c.SpinW;
             else if (bs.Drift)
             {
                 double into = GdMath.Clamp(steer * bs.Dir, -1.0, 1.0);
@@ -361,7 +367,7 @@ namespace SmuckoDome.Modes.Kart
             else
                 w = -steer * AirTurn;
 
-            if (Math.Abs(c.Wob) > 0.05)   // a fishtail (lemonade)
+            if (Math.Abs(c.Wob) > 0.05)   // a fishtail (oil, shot tires)
             {
                 w += c.Wob;
                 c.Wob = c.Wob * Math.Exp(-5.0 * dt);

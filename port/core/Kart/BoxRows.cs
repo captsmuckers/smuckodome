@@ -19,7 +19,7 @@ namespace SmuckoDome.Core.Kart
     /// <summary>
     /// P4-KART-05, the seeded item-box rows (scripts/modes/kart/track.gd:421-587; the track never changes). A race's
     /// box seed (0 = the classic rows) picks <see cref="RowsPicked"/> of the track's row candidates, jitters each along
-    /// its segment, gives it a pattern and flips trash cans to the other curb. Every peer builds the YARD SALE signs
+    /// its segment, gives it a pattern and flips trash cans to the other curb. Every peer hangs the hooks' rails
     /// from it (the seed rides with the track id). Validator: <see cref="CheckRows"/>. Lab kart_procgen.
     /// </summary>
     public partial class KartTrack

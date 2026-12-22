@@ -36,9 +36,23 @@ namespace SmuckoDome.Core.Kart
         public int Laps, NextCp = 1, LastCp, Rank;
         public double S, Prog, FinT, LapT0, BestLap = -1.0;
         public bool Fin;
-        public string Item = "";
-        public double RollT, SpinT, JetT, ShieldT, SlickT, FinedT, Draft, PadCd, GasT = -1.0, BotGas;
-        public int Spun, PiesHit, Drifts, Items, Respawns, Shortcuts;
+        /// <summary>The two weapons it carries (KartItems.cs), and the front one ("" = none).</summary>
+        public readonly KartArm[] Slots = { new KartArm(), new KartArm() };
+        public string Item => Slots[0].Id;
+        /// <summary>Effects, seconds left: spinning, strapped to a rocket, behind a riot shield, on oil, slowed (to SlowK of its top
+        /// speed), tires shot out.</summary>
+        public double SpinT, JetT, ShieldT, SlickT, SlowT, SlowK = 1.0, ShredT;
+        /// <summary>How far a gun has got with it (KartItemRules.cs).</summary>
+        public double HeatT;
+        /// <summary>Its own gun: seconds until the next press counts, firing until it's empty (behind?), the time toward the next
+        /// round; the last item it got.</summary>
+        public double GapT, FireT;
+        public bool Firing, FireBack;
+        public string LastItem = "";
+        /// <summary>Out of control (spinning or on oil): in all, now, and the longest without a break (the labs').</summary>
+        public double OutT, OutRun, OutMax;
+        public double Draft, PadCd, GasT = -1.0, BotGas;
+        public int Spun, Hits, Drifts, Items, Respawns, Shortcuts;
         public List<double> LapTimes = new List<double>();
         public KartBoostState C = new KartBoostState(KartRace.BaseSpeed);
         /// <summary>The human's last kart input (raw stick, buttons) and when it came (kin_last / kin_t).</summary>
@@ -51,7 +65,7 @@ namespace SmuckoDome.Core.Kart
         public List<bool> Narrow = new List<bool>();
         public List<bool> ScTake = new List<bool>();
         public int RouteI, PrevB;
-        public double Lane, BotT = 2.0, BotHopCd;
+        public double Lane, BotT = 2.0, BotSee, BotHopCd;
         public double? Sk;
         public KartBotInput Inp;
         /// <summary>kart_race.gd r["lab_sc"] (the track labs): null = not set; true = take every shortcut, false = none.</summary>
@@ -61,7 +75,7 @@ namespace SmuckoDome.Core.Kart
         /// not yet); the cue's clock after a rescue; rescues so far.</summary>
         public double Off, OffT, HardT, OnS = -1.0, RescueT;
         public int OnCp = -1, Rescues;
-        /// <summary>Seconds a timed hazard can't hit it again (KartHazards.cs).</summary>
+        /// <summary>Mercy: seconds in which nothing can hit it, no item (KartItems.cs) and no timed hazard (KartHazards.cs).</summary>
         public double HazT;
         /// <summary>kart_race.gd r["lab_mv"] (kart_items): null = not set; the direction to drive (zero = stop, no hops).</summary>
         public Vector2? LabMv;
@@ -91,6 +105,8 @@ namespace SmuckoDome.Core.Kart
         void RecordStats();
         /// <summary>bot_brain.gd skill(pid) (Core Bots.Skill: the roster's "skill", else the hashed one).</summary>
         double BotSkill(int pid);
+        /// <summary>From a to b past the course's walls: the share of the way that's clear (1 = all of it).</summary>
+        double Ray(Vector3 a, Vector3 b) => 1.0;
     }
 
     /// <summary>
@@ -136,6 +152,7 @@ namespace SmuckoDome.Core.Kart
             H = host;
             T = track;
             TrackId = trackId;
+            BotWants = BotItemNow;
         }
 
         public KartRacer Add(KartRacer r)
@@ -145,7 +162,7 @@ namespace SmuckoDome.Core.Kart
             return r;
         }
 
-        void Count(string k) => LabM[k] = (LabM.TryGetValue(k, out var v) ? Convert.ToInt64(v) : 0L) + 1;
+        void Count(string k, long by = 1) => LabM[k] = (LabM.TryGetValue(k, out var v) ? Convert.ToInt64(v) : 0L) + by;
 
         static Vector3 KartPos(KartRacer r) => r.Kart != null ? r.Kart.Position : Vector3.Zero;
 
@@ -234,7 +251,7 @@ namespace SmuckoDome.Core.Kart
                 H.Snd("kart_finish", KartPos(r), 1.5, 1.0);
                 r.Fin = true;
                 r.FinT = RaceT;
-                r.Item = "";
+                Disarm(r);
                 FinOrder.Add(r);
                 ClearEffects(r);
                 bool tl = H.Lab == "kart" || H.Lab == "kart_grid16" || H.Lab == "kart_cup" || TrackLab();
@@ -266,7 +283,9 @@ namespace SmuckoDome.Core.Kart
         {
             r.SpinT = 0.0;
             r.SlickT = 0.0;
-            r.FinedT = 0.0;
+            r.SlowT = 0.0;
+            r.ShredT = 0.0;
+            r.HeatT = 0.0;
             r.JetT = 0.0;
         }
 

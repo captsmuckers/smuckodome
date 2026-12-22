@@ -1,0 +1,477 @@
+using System;
+using System.Collections.Generic;
+using SmuckoDome.Core.Kart;
+using SmuckoDome.Game.Audio;
+using SmuckoDome.Game.Entities;
+using SmuckoDome.Game.Space;
+using SmuckoDome.Game.World;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace SmuckoDome.Modes.Kart.Items
+{
+    /// <summary>
+    /// The weapons on one kart, as everyone sees them. The front one stands ready at the driver's right (a gun muzzle up, so its whole
+    /// shape shows from behind; it drops level to fire), as many as it has rounds; the second lies across the back (a gun) or
+    /// stands at the left. The big revolver cylinder on the back deck spins while a new one is rolling and pops it out. A riot shield up covers the back, a
+    /// strapped-on rocket burns along the left side. My own kart's dash has their pictures (<see cref="Picture"/>).
+    /// </summary>
+    public sealed class KartArmsView
+    {
+        public readonly VehicleBody Body;
+        readonly KartItemsView _v;
+        readonly int _pid;
+        readonly Transform _root, _ready, _stow;
+        readonly Transform _cyl;
+        readonly Renderer _cylGlow;
+        readonly List<GameObject> _copies = new List<GameObject>(), _belt = new List<GameObject>();
+        string _frontId = "", _backId = "";
+        GameObject? _front, _frontL, _back, _shield, _rocket;
+        readonly Renderer[] _flame = new Renderer[4];
+        float _spin, _pop = 1f, _stowPop = 1f, _aim, _aimHold, _shotT, _blink, _smokeT;
+        bool _aimBack, _flicker = true;
+        int _shots;
+        Renderer[]? _kartR;
+        Vector3 _lastPos, _vel;
+
+        // where they sit (from the kart's middle, 0.42 m over the road; +Z ahead, +X right)
+        static readonly Vector3 ReadyAt = new Vector3(0.84f, 0.62f, -0.15f), LeftAt = new Vector3(-0.84f, 0.62f, -0.15f),
+            StowAt = new Vector3(0f, 0.62f, -1.12f), StowLeft = new Vector3(-0.82f, 0.42f, -0.55f), CylAt = new Vector3(0f, 0.3f, -0.86f);
+        static readonly Quaternion Up = Quaternion.LookRotation(new Vector3(0.22f, 1f, -0.12f), new Vector3(-1f, 0.22f, 0f)), UpL = Quaternion.LookRotation(new Vector3(-0.22f, 1f, -0.12f), new Vector3(1f, 0.22f, 0f));
+
+        public KartArmsView(KartItemsView v, VehicleBody body, int pid)
+        {
+            _v = v;
+            Body = body;
+            _pid = pid;
+            Transform T(string n, Vector3 at)
+            {
+                var t = new GameObject(n).transform;
+                t.SetParent(_root != null ? _root : body.transform, false);
+                t.localPosition = at;
+                return t;
+            }
+            _root = T("kart arms", Vector3.zero);
+            _ready = T("ready", ReadyAt);
+            _stow = T("stow", StowAt);
+            _cyl = KartWeaponArt.Cylinder(_root).transform;
+            _cyl.localPosition = CylAt;
+            _cyl.localScale = Vector3.one * 0.72f;
+            // the brackets they're bolted to
+            KartWeaponArt.Shape(_root, "brackets", k =>
+            {
+                var iron = new Color(0.2f, 0.22f, 0.27f);
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    k.Rod(new Vector3(0.35f * s, 0.02f, -0.3f), new Vector3(0.8f * s, 0.12f, -0.15f), 0.05f, iron, -1f, 7);
+                    k.Rod(new Vector3(0.8f * s, 0.02f, -0.15f), new Vector3(0.8f * s, 0.34f, -0.15f), 0.06f, iron, -1f, 7);
+                }
+                k.Box(new Vector3(0f, 0.06f, -0.8f), new Vector3(0.62f, 0.07f, 0.5f), iron);
+            });
+            var glow = KartKit.Put(_root, "cylinder glow", KartKit.Disc, KartKit.Light, false);
+            glow.transform.localPosition = CylAt + Vector3.back * 0.19f;
+            glow.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            glow.transform.localScale = Vector3.one * 0.4f;
+            _cylGlow = glow.GetComponent<Renderer>();
+            _cylGlow.enabled = false;
+            for (int i = 0; i < 4; i++)   // two flames: the exhaust (any boost), the strapped-on rocket
+            {
+                var f = KartKit.Put(_root, "flame", KartKit.Flame, KartKit.Light, false);
+                f.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);   // (its tip behind)
+                _flame[i] = f.GetComponent<Renderer>();
+                _flame[i].enabled = false;
+            }
+            _lastPos = body.transform.position;
+        }
+
+        public void Dispose()
+        {
+            if (_root != null)
+                Object.Destroy(_root.gameObject);
+            if (!_flicker)
+                Flicker(true);
+        }
+
+        /// <summary>(tests) what's drawn: the front item, how many of it, the back item, shield up?</summary>
+        public (string Front, int Copies, string Back, bool Shield) Shown => (_frontId, _copies.Count, _backId, _shield != null);
+
+        // ------------------------------------------------------------------ what it holds
+
+        void SetFront(string id, int ammo)
+        {
+            if (id != _frontId)
+            {
+                bool slid = id != "" && id == _backId;
+                foreach (var g in new[] { _front, _frontL })
+                    if (g != null)
+                        Object.Destroy(g);
+                _front = _frontL = null;
+                _copies.Clear();
+                _belt.Clear();
+                _frontId = id;
+                _pop = slid ? 0.5f : 0f;
+                _aim = _aimHold = 0f;
+                if (id == "")
+                    return;
+                var row = KartWeaponArt.Rows[id];
+                _front = new GameObject("front " + id);
+                _front.transform.SetParent(_ready, false);
+                if (row.Copies == null)
+                    KartWeaponArt.Make(_front.transform, id);
+                if (id == "uzis")
+                {
+                    _frontL = new GameObject("front left");
+                    _frontL.transform.SetParent(_root, false);
+                    _frontL.transform.localPosition = LeftAt;
+                    KartWeaponArt.Make(_frontL.transform, id);
+                }
+            }
+            if (id == "" || _front == null)
+                return;
+            var r = KartWeaponArt.Rows[id];
+            if (r.Copies != null)
+            {
+                int n = Mathf.Clamp(ammo, 1, r.Copies.Length);
+                while (_copies.Count < n)
+                {
+                    var c = KartWeaponArt.Make(_front.transform, id);
+                    c.transform.localPosition = r.Copies[_copies.Count] * r.Size + Vector3.up * (r.Copies.Length > 1 ? -0.15f : 0f);
+                    _copies.Add(c);
+                }
+                while (_copies.Count > n)
+                {
+                    Object.Destroy(_copies[_copies.Count - 1]);
+                    _copies.RemoveAt(_copies.Count - 1);
+                }
+            }
+            if (r.Belt > 0)
+            {
+                bool shells = r.Belt <= 4;
+                int n = shells ? ammo : Mathf.CeilToInt(ammo * 10f / r.Belt);
+                while (_belt.Count < n)
+                {
+                    var c = KartWeaponArt.Round(_front.transform, shells);
+                    int i = _belt.Count;
+                    if (shells)
+                    {
+                        c.transform.localPosition = new Vector3(0.15f, 0f, -0.35f + i * 0.34f);
+                        c.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+                        c.transform.localScale = new Vector3(0.42f, 0.42f, 0.4f);
+                    }
+                    else
+                    {
+                        // it hangs off the breech in a curve
+                        c.transform.localPosition = new Vector3(0.14f + 0.062f * i, 0.02f - 0.009f * i * i, -0.2f);
+                        c.transform.localRotation = Quaternion.Euler(0f, 0f, -i * 7f);
+                        c.transform.localScale = new Vector3(0.19f, 0.19f, 0.36f);
+                    }
+                    _belt.Add(c);
+                }
+                while (_belt.Count > n)
+                {
+                    Object.Destroy(_belt[_belt.Count - 1]);
+                    _belt.RemoveAt(_belt.Count - 1);
+                }
+            }
+        }
+
+        void SetBack(string id)
+        {
+            if (id == _backId)
+                return;
+            if (_back != null)
+                Object.Destroy(_back);
+            _back = null;
+            _backId = id;
+            _stowPop = 0f;
+            if (id == "")
+                return;
+            var row = KartWeaponArt.Rows[id];
+            // a gun lies across the back, its side to whoever's behind; anything else stands at the driver's left
+            _back = KartWeaponArt.Make(_stow, id, row.Gun ? Mathf.Min(row.Size, 1.7f) * 0.9f : row.Size * 0.72f);
+            _back.transform.localRotation = row.Gun ? Quaternion.LookRotation(new Vector3(1f, 0.14f, 0f), Vector3.up) : Quaternion.identity;
+            _stow.localPosition = row.Gun ? StowAt : StowLeft;
+        }
+
+        // ------------------------------------------------------------------ using it
+
+        Transform Tr => Body.transform;
+        public Transform Root => _root;
+
+        /// <summary>The muzzle of the ready gun (left: the other one), leveled.</summary>
+        Vector3 Muzzle(bool back, bool left = false)
+        {
+            float len = KartWeaponArt.Rows.TryGetValue(_frontId, out var r) ? r.Size * 0.5f : 0.7f;
+            return Tr.TransformPoint((left ? LeftAt : ReadyAt) + new Vector3(0f, 0.05f, back ? -len : len));
+        }
+
+        /// <summary>It was fired: the gun drops level, flashes, kicks; or the thing does its own trick.</summary>
+        public void Use(KartItemDef d, bool back)
+        {
+            _aimBack = back;
+            var fwd = Tr.forward * (back ? -1f : 1f);
+            bool gun = KartWeaponArt.Rows[d.Id].Gun && d.Id != "strapon";
+            if (gun)
+            {
+                _aim = 1f;
+                _aimHold = 0.55f;
+            }
+            switch (d.Id)
+            {
+                case "shotgun":
+                {
+                    var m = Muzzle(back);
+                    _v.Flash(m, fwd, 1.9f, _root);
+                    for (int i = 0; i < 9; i++)
+                        _v.Tracer(m, m + Quaternion.AngleAxis(_v.R(-20f, 20f), Vector3.up) * fwd * _v.R(7f, 10f));
+                    for (int i = 0; i < 5; i++)
+                        _v.Smoke(m + fwd * _v.R(0f, 1.5f), fwd * _v.R(2f, 6f) + Vector3.up, _v.R(0.8f, 1.5f), new Color(0.92f, 0.9f, 0.86f, 0.55f));
+                    break;
+                }
+                case "rpg":
+                {
+                    var m = Muzzle(back);
+                    _v.Flash(m, fwd, 1.2f, _root);
+                    _v.Flash(Muzzle(!back), -fwd, 1.8f, _root);
+                    for (int i = 0; i < 6; i++)
+                        _v.Smoke(Muzzle(!back) - fwd * _v.R(0f, 1.6f), -fwd * _v.R(2f, 7f) + Vector3.up, _v.R(0.8f, 1.6f), new Color(0.95f, 0.93f, 0.9f, 0.6f));
+                    break;
+                }
+                case "speaker":
+                {
+                    var p = Tr.position + Vector3.down * 0.25f;
+                    float r = (float)KartRace.SpeakerR;
+                    for (int i = 0; i < 3; i++)   // the ring that's the reach, two after it
+                        _v.Glow(KartKit.Ring, p + Vector3.up * (0.1f + i * 0.45f), Quaternion.identity, Vector3.one * 0.6f, Vector3.one * (r - i * 1.4f), new Color(2.4f, 0.7f, 2.8f), new Color(0.5f, 0.05f, 0.9f), 0.42f + i * 0.08f);
+                    _v.Glow(KartKit.Ball, p, Quaternion.identity, Vector3.one, new Vector3(r * 1.7f, r * 0.7f, r * 1.7f), new Color(0.9f, 0.3f, 1.2f), Color.black, 0.32f);
+                    var s = KartWeaponArt.Make(_root, "speaker", 1.35f);   // (it jumps up on the back as it goes off)
+                    s.transform.localPosition = new Vector3(0f, 1.5f, -0.9f);
+                    _v.Fling(s, _vel + Vector3.up * 7f + Tr.right * 1.5f, 1.3f);
+                    break;
+                }
+                case "shield":
+                case "huffer":
+                case "strapon":
+                    for (int i = 0; i < 4; i++)
+                        _v.Smoke(Tr.position - Tr.forward * 1.1f, -Tr.forward * _v.R(1f, 4f) + Tr.right * _v.R(-1.5f, 1.5f) + Vector3.up, _v.R(0.5f, 1f), new Color(0.9f, 0.93f, 1f, 0.5f));
+                    if (d.Id == "huffer")   // the empty bottle goes over your shoulder
+                    {
+                        var g = KartWeaponArt.Make(_root, "huffer", 0.75f);
+                        g.transform.localPosition = ReadyAt;
+                        _v.Fling(g, _vel * 0.75f + Vector3.up * 6f + Tr.right * 3f, 1.2f);
+                    }
+                    break;
+            }
+        }
+
+        // ------------------------------------------------------------------ every frame
+
+        public void Frame(KartArmsState s, float dt)
+        {
+            var pos = Tr.position;
+            if (dt > 0f)
+                _vel = Vector3.Lerp(_vel, Vector3.ClampMagnitude((pos - _lastPos) / dt, 40f), 0.3f);
+            _lastPos = pos;
+            SetFront(s.Id[0], s.Ammo[0]);
+            SetBack(s.Id[1]);
+            bool firing = s.Has(KartArmsState.Firing);
+            // the cylinder: spins up when something drops in, slows, stops with a flash of the kind's color
+            int roll = s.Roll[0] >= 0 ? s.Roll[0] : s.Roll[1];
+            float want = roll >= 0 ? 1100f : 0f;
+            _spin = roll >= 0 ? Mathf.Lerp(_spin, want, dt * 14f) : Mathf.MoveTowards(_spin, 0f, dt * 2600f);
+            _cyl.Rotate(0f, 0f, _spin * dt, Space.Self);
+            _cylGlow.enabled = roll >= 0;
+            if (roll >= 0)
+                KartKit.Tint(_cylGlow, KartWeaponArt.Of((KartClass)roll) * (0.45f + 0.25f * Mathf.Sin(_v.Clock * 40f)));
+            // the ready one: pops out of the cylinder into its mount; muzzle up until it's fired
+            _pop = Mathf.Min(1f, _pop + dt * 4.5f);
+            _stowPop = Mathf.Min(1f, _stowPop + dt * 5f);
+            float ease = 1f + 1.9f * Mathf.Pow(_pop - 1f, 3f) + 0.9f * Mathf.Pow(_pop - 1f, 2f);   // (a little past, and back)
+            _aimHold = Mathf.Max(0f, _aimHold - dt);
+            if (firing)
+            {
+                _aimBack = s.Has(KartArmsState.Back);
+                _aimHold = Mathf.Max(_aimHold, 0.1f);
+            }
+            _aim = Mathf.MoveTowards(_aim, _aimHold > 0f ? 1f : 0f, dt * (_aimHold > 0f ? 14f : 4f));
+            bool gun = _frontId != "" && KartWeaponArt.Rows[_frontId].Gun;
+            bool side = _frontId == "uzis";
+            float bob = Mathf.Sin(_v.Clock * 7f + _pid) * 1.6f;
+            _ready.localPosition = Vector3.Lerp(CylAt, ReadyAt, ease) + (gun ? Vector3.up * (0.16f * (1f - _aim)) : Vector3.zero);
+            _ready.localScale = Vector3.one * Mathf.Max(0.05f, ease);
+            _ready.localRotation = gun
+                ? Quaternion.Slerp(Up, side ? Quaternion.LookRotation(Vector3.right, Vector3.up) : Quaternion.LookRotation(_aimBack ? Vector3.back : Vector3.forward, Vector3.up), _aim) * Quaternion.Euler(bob, 0f, 0f)
+                : Quaternion.Euler(bob, 0f, bob * 0.7f);
+            if (_frontL != null)
+            {
+                _frontL.transform.localRotation = Quaternion.Slerp(UpL, Quaternion.LookRotation(Vector3.left, Vector3.up), _aim) * Quaternion.Euler(bob, 0f, 0f);
+                _frontL.transform.localScale = _ready.localScale;
+            }
+            _stow.localScale = Vector3.one * Mathf.Max(0.05f, _stowPop);
+            _stow.localRotation = Quaternion.Euler(0f, 0f, bob * 0.6f);
+            if (firing)
+                Fire(dt, side);
+            Shield(s.Has(KartArmsState.Shield), dt);
+            Flames(s.Has(KartArmsState.Strapped), dt);
+            if (s.Has(KartArmsState.Shredded))
+            {
+                _smokeT -= dt;
+                if (_smokeT <= 0f)   // shot tires: rubber smoke and sparks at the wheels
+                {
+                    _smokeT = 0.07f;
+                    var w = Tr.TransformPoint(new Vector3(_v.R(0f, 1f) < 0.5f ? -0.6f : 0.6f, -0.35f, _v.R(0f, 1f) < 0.5f ? -0.65f : 0.65f));
+                    _v.Smoke(w, Vector3.up * 1.2f, _v.R(0.5f, 0.9f), new Color(0.16f, 0.15f, 0.16f, 0.6f), 0.6f);
+                    _v.Glow(KartKit.Star, w, Quaternion.LookRotation(Vector3.up - Tr.forward), Vector3.one * 0.35f, Vector3.one * 0.1f, new Color(3f, 1.8f, 0.5f), new Color(1f, 0.3f, 0f), 0.09f);
+                }
+            }
+            // can't be touched: the kart flickers
+            if (s.Has(KartArmsState.Mercy))
+            {
+                _blink += dt;
+                Flicker(_blink % 0.16f < 0.11f);
+            }
+            else if (!_flicker || _blink > 0f)
+            {
+                _blink = 0f;
+                Flicker(true);
+            }
+        }
+
+        void Flicker(bool on)
+        {
+            if (on == _flicker)
+                return;
+            _flicker = on;
+            if (_kartR == null)
+            {
+                var l = new List<Renderer>();
+                foreach (var r in Body.GetComponentsInChildren<Renderer>(true))
+                    if (r.enabled && !r.transform.IsChildOf(_root) && r.GetComponentInParent<PlayerBody>() == null && !(r is ParticleSystemRenderer))
+                        l.Add(r);
+                _kartR = l.ToArray();
+            }
+            foreach (var r in _kartR)
+                if (r != null)
+                    r.forceRenderingOff = !on;
+        }
+
+        /// <summary>A gun that's emptying itself: flashes, tracers toward whoever it's on, brass over the side.</summary>
+        void Fire(float dt, bool side)
+        {
+            if (_frontId == "minigun" && _front != null)
+                _front.transform.GetChild(0).localRotation = Quaternion.Euler(0f, 0f, _v.R(-7f, 7f));
+            _shotT -= dt;
+            if (_shotT > 0f)
+                return;
+            _shotT = side ? 0.05f : 0.045f;
+            if (++_shots % 2 == 0)
+                AudioSystem.At(KartRace.ItemOf(_frontId)!.Sound, Tr.position.ToGd(), 0.9, 1.0);
+            foreach (bool left in side ? new[] { false, true } : new[] { false })
+            {
+                Vector3 m, d;
+                if (side)
+                {
+                    d = Tr.right * (left ? -1f : 1f);
+                    m = Tr.TransformPoint(left ? LeftAt : ReadyAt) + d * 0.5f;
+                }
+                else
+                {
+                    d = Tr.forward * (_aimBack ? -1f : 1f);
+                    m = Muzzle(_aimBack);
+                }
+                float reach = side ? (float)KartRace.UzisSide : (float)KartRace.MinigunRange;
+                var to = Aim(m, d, reach, side ? 40f : 9f, out bool hit);
+                _v.Flash(m, d, side ? _v.R(0.55f, 0.85f) : _v.R(0.8f, 1.25f), _root);
+                _v.Tracer(m, to + new Vector3(_v.R(-0.4f, 0.4f), _v.R(-0.3f, 0.4f), _v.R(-0.4f, 0.4f)));
+                if (hit)
+                    _v.Glow(KartKit.Star, to + new Vector3(_v.R(-0.5f, 0.5f), _v.R(-0.2f, 0.5f), _v.R(-0.5f, 0.5f)), Quaternion.LookRotation(m - to), Vector3.one * 0.7f, Vector3.one * 0.2f, new Color(3f, 2f, 0.7f), new Color(1.5f, 0.4f, 0f), 0.09f);
+                var brass = KartWeaponArt.Round(_v.Root, false);
+                brass.transform.position = m - d * 0.7f;
+                brass.transform.localScale = new Vector3(0.1f, 0.1f, 0.2f);
+                _v.Fling(brass, _vel + Tr.right * (left ? -2.5f : 2.5f) + Vector3.up * _v.R(2f, 4f), 0.5f);
+            }
+        }
+
+        /// <summary>Where the bullets go: the nearest kart within reach and deg of dir, else straight on.</summary>
+        Vector3 Aim(Vector3 from, Vector3 dir, float reach, float deg, out bool hit)
+        {
+            Vector3 best = from + dir * reach;
+            float bd = reach;
+            hit = false;
+            foreach (var k in _v.Karts.Values)
+            {
+                if (k == this || k.Body == null || !k.Body.Valid)
+                    continue;
+                var d = k.Tr.position - from;
+                if (d.magnitude < bd && Vector3.Angle(new Vector3(d.x, 0, d.z), dir) < deg)
+                {
+                    bd = d.magnitude;
+                    best = k.Tr.position + Vector3.up * 0.3f;
+                    hit = true;
+                }
+            }
+            return best;
+        }
+
+        void Shield(bool up, float dt)
+        {
+            if (up && _shield == null)
+            {
+                _shield = new GameObject("shield up");
+                _shield.transform.SetParent(_root, false);
+                KartWeaponArt.Make(_shield.transform, "shield", 1.6f).transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                _shield.transform.localPosition = new Vector3(0f, 0.72f, -1.45f);
+                _shield.transform.localRotation = Quaternion.Euler(-9f, 0f, 0f);
+            }
+            else if (!up && _shield != null)
+            {
+                _v.Fling(_shield, _vel * 0.5f - Tr.forward * 4f + Vector3.up * 8f + Tr.right * _v.R(-3f, 3f));   // it took one (or its time was up)
+                _shield = null;
+            }
+        }
+
+        void Flames(bool strapped, float dt)
+        {
+            if (strapped && _rocket == null)
+            {
+                _rocket = KartWeaponArt.Make(_root, "strapon", 3.1f);
+                _rocket.transform.localPosition = new Vector3(-0.92f, 0.5f, 0.15f);
+            }
+            else if (!strapped && _rocket != null)
+            {
+                _v.Fling(_rocket, _vel * 0.9f + Vector3.up * 6f - Tr.right * 4f);
+                _rocket = null;
+            }
+            bool boost = (Body.NetFlags & 32) != 0;
+            float j = 0.8f + 0.25f * Mathf.Sin(_v.Clock * 61f) + 0.15f * Mathf.Sin(_v.Clock * 97f);
+            for (int i = 0; i < 4; i++)
+            {
+                bool on = i < 2 ? boost : strapped, inner = i % 2 == 1;
+                _flame[i].enabled = on;
+                if (!on)
+                    continue;
+                var t = _flame[i].transform;
+                t.localPosition = i < 2 ? new Vector3(0f, 0.12f, -1.02f) : new Vector3(-0.92f, 0.5f, -1.4f);
+                float k = (i < 2 ? 1.5f : 2.6f) * j * (inner ? 0.6f : 1f), w = (i < 2 ? 1.25f : 2f) * (inner ? 0.55f : 1f);
+                t.localScale = new Vector3(w, k, w);
+                KartKit.Tint(_flame[i], i < 2 ? (inner ? new Color(0.8f, 1.1f, 1.5f) : new Color(0.06f, 0.3f, 1.5f)) : (inner ? new Color(1.1f, 0.75f, 0.18f) : new Color(1.35f, 0.3f, 0.03f)));
+            }
+        }
+
+        // ------------------------------------------------------------------ the dash
+
+        /// <summary>A flat, bright picture of item id (or a kind still rolling) under parent, h high: the dash's.</summary>
+        public static GameObject Picture(Transform parent, string id, float h)
+        {
+            var g = new GameObject("picture " + id);
+            g.transform.SetParent(parent, false);
+            var row = KartWeaponArt.Rows[id];
+            var w = KartWeaponArt.Make(g.transform, id, h * (row.Gun ? 1.75f : 0.95f));
+            w.transform.localRotation = row.Gun ? Quaternion.LookRotation(new Vector3(-1f, 0.22f, 0f), Vector3.up) : Quaternion.identity;
+            g.transform.localScale = new Vector3(1f, 1f, 0.06f);   // (pressed flat onto the screen)
+            foreach (var r in g.GetComponentsInChildren<Renderer>())
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return g;
+        }
+    }
+}

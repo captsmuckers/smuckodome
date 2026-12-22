@@ -93,6 +93,39 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Greater(rig.ExtraFov, fovStraight + 1.0, "slowly (2.5 / s out, 7 / s in)");
         }
 
+        /// <summary>However a spin leaves the kart (here facing back the way it came), the view holds through it, then comes round the
+        /// short way at an even pace; a kart put elsewhere takes the view with it in one cut.</summary>
+        [Test]
+        public void KartChaseHoldsThroughASpin()
+        {
+            double baseSpeed = SmuckoDome.Core.Kart.KartRace.BaseSpeed;
+            var rig = new Rig();
+            var c = new VehicleChaseCam.Kart();
+            var pos = Vec3.Zero;
+            for (int i = 0; i < 120; i++)
+                c.Step(rig, pos += Fwd(0.0) * (float)(12.0 * Dt), Fwd(0.0), false, baseSpeed, Dt);
+            double head = 0.0, last = rig.Yaw, rate = 0.0;
+            for (int i = 0; i < 72; i++)
+            {
+                head += 9.0 * Dt;
+                c.Step(rig, pos += Fwd(head * 0.3) * (float)(6.0 * Dt), Fwd(head), true, baseSpeed, Dt, true);
+                Assert.Less(Math.Abs(rig.Yaw), 0.05, "it looks on where the kart was going");
+            }
+            double gap = Math.Abs(VehicleChaseCam.AngleDiff(rig.Yaw, head)), turned = 0.0;
+            for (int i = 0; i < 120; i++)
+            {
+                c.Step(rig, pos, Fwd(head), false, baseSpeed, Dt);
+                rate = Math.Max(rate, Math.Abs(rig.Yaw - last) / Dt);
+                turned += Math.Abs(rig.Yaw - last);
+                last = rig.Yaw;
+            }
+            Assert.Less(rate, VehicleChaseCam.Kart.MaxBack + 0.01, "never whipping");
+            Assert.AreEqual(gap, turned, 0.1, "the short way, once");
+            Assert.AreEqual(0.0, VehicleChaseCam.AngleDiff(rig.Yaw, head), 0.05, "behind it again");
+            c.Step(rig, pos + new Vec3(40, 0, 0), Fwd(1.0), false, baseSpeed, Dt);
+            Assert.AreEqual(1.0, rig.Yaw, 1e-4, "a rescue: cut");
+        }
+
         /// <summary>The real rig in a kart race (kart_drift: the host drives Elm St, then drifts): seated in the kart, the
         /// kart's chase runs (the FOV pushed), the camera stays behind the kart and turns with it.</summary>
         [UnityTest]
@@ -160,17 +193,15 @@ namespace SmuckoDome.Tests.PlayMode
         {
             string D(SmuckoDome.Core.Kart.KartMe me) => string.Join(" / ", KartRaceMode.DashOf(me));
             var me = new SmuckoDome.Core.Kart.KartMe { Pos = 2, N = 8, Lap = 1, Laps = 3, State = "grid", Item = "", Drift = -1 };
-            Assert.AreEqual("2nd/8 / GET READY", D(me));
+            Assert.AreEqual("2nd/8 / ", D(me));
             me.State = "race";
             Assert.AreEqual("2nd/8  LAP 1/3 / ", D(me));
             me.Lap = 3;
-            me.Item = "banana";
-            Assert.AreEqual("2nd/8  FINAL LAP / " + SmuckoDome.Core.Kart.KartRace.ItemNames.Get("banana", "banana").ToUpperInvariant(), D(me));
+            me.Item = "rpg";
+            Assert.AreEqual("2nd/8  FINAL LAP / ", D(me), "a weapon is a picture on the dash, never words");
             me.Item = "";
             me.Drift = 2;
             Assert.AreEqual("2nd/8  FINAL LAP / DRIFT: ORANGE", D(me));
-            me.Roll = true;
-            Assert.AreEqual("2nd/8  FINAL LAP / ? ? ?", D(me));
             me.Fin = true;
             me.Pos = 1;
             Assert.AreEqual("1st  FINISHED / ", D(me));

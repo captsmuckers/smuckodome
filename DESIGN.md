@@ -258,6 +258,8 @@ the 2026-11-28 playtest ("we've already got 2 driving games"); its code stays in
   speed for 3 s), lawn sprinkler (trap behind), garden gnome (heavy roadblock behind), lemonade spill (puddle behind:
   no grip for 1.4 s, 3 uses), fake yard sale (a decoy box behind), pool floatie (blocks one hit for 12 s), coupon
   (boost), blower jetpack (3 s rocket, ignores grass, bowls karts over). Hits spin you out for about a second.
+- **Items in the Unity port (2026-12-21) are new:** weapons snatched off hooks over the road, two carried, twelve of them
+  (`port/core/Kart/KartItems.cs`, `KartItemRules.cs`). The list above is the Godot game's.
 - **Rubber band:** items by position (leaders get traps and floaties, the back gets jetpacks, carts and HOA letters);
   the back of the pack is up to 6% quicker. CPU neighbours (filling the grid to 4) ease off when ahead of every human,
   push when behind. They drive the same kart code as people (stick, gas, drift button): they follow the road with a

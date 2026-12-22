@@ -13,7 +13,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
 {
     /// <summary>
     /// P4-KART-12: the engine half of one Smuckodome Grand Prix track (scripts/modes/kart/track.gd:281-430: build, the flat road and
-    /// paths, the start gate and grid, the YARD SALE signs, the boost pads, the trash cans, a suburban house). The data and
+    /// paths, the start gate and grid, the boost pads (the hooks over the item rows: Items/KartHooksView.cs), the trash cans, a suburban house). The data and
     /// queries are Core's <see cref="KartTrack"/> (<see cref="T"/>); a subclass per track id builds its scenery
     /// (<see cref="BuildScene"/>), its server props and hazards (<see cref="ServerProps"/>, <see cref="Tick"/>,
     /// <see cref="OnKart"/>) and its sky (<see cref="Look"/>). Everything is built under the mode's transform, Godot space.
@@ -201,7 +201,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             BuildScene();
             BuildStart();
-            BuildSigns();
             BuildPads();
         }
 
@@ -264,29 +263,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         /// <summary>Map pass: set dressing by the start (visual only; nothing by default).</summary>
         protected virtual void Stands() { }
-
-        /// <summary>track.gd:343-359 build_signs: a YARD SALE sign next to each item row (the words on the board itself).</summary>
-        void BuildSigns()
-        {
-            if (!Draws)
-                return;
-            foreach (var row in T.BoxRows)
-            {
-                var c = T.RowCenter(row);
-                var rt = T.RowRight(row);
-                var sp = c + rt * (float)(W * 0.5 + 1.2);
-                double y = GroundH(sp);
-                Box(V3(0.1, 1.2, 0.1), W3(sp, y + 0.6), DarkWood, Vec3.Zero, false);
-                double sy = YawDeg(rt) + 90.0;
-                Box(V3(1.6, 0.8, 0.06), W3(sp, y + 1.4), Col(1.0, 0.95, 0.5), Yaw(sy), false);
-                foreach (bool back in new[] { false, true })   // the words go on the board itself, both faces
-                {
-                    double r = sy * Math.PI / 180.0, o = back ? -0.035 : 0.035;
-                    Text("YARD SALE\nEVERYTHING FREE", W3(sp, y + 1.4) + new Vec3((float)(Math.Sin(r) * o), 0, (float)(Math.Cos(r) * o)), 28, Col(0.75, 0.15, 0.1),
-                        0.006, 0, sy + (back ? 180.0 : 0.0), null, false);
-                }
-            }
-        }
 
         /// <summary>track.gd:94-104 build_pads: the boost pads' dark plates and orange chevrons (visual: the boost is the
         /// server's, kart_race.gd _pads).</summary>

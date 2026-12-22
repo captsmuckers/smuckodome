@@ -10,7 +10,8 @@ namespace SmuckoDome.Modes.Kart
     /// <summary>
     /// kart_race.gd's rpcs, block <see cref="SmuckoDome.Net.MessageIds.Kart"/> (340): 341 _c_track, 342 _c_snd, 343 _c_snd2,
     /// 344 _c_sparks, 345 _c_me, 346 _c_standings, 347 _s_kin (client -&gt; server, unreliable ordered), 348 _c_ack
-    /// (unreliable ordered), 349 _s_lab_net (net_lab.gd: the client's report), 350 the hazard clock (port).
+    /// (unreliable ordered), 349 _s_lab_net (net_lab.gd: the client's report), 350 the hazard clock (port),
+    /// 351-356 the items (port): the hooks, a snatch, a kart's weapons, a thing made / gone, an item used.
     /// </summary>
     public sealed class KartTrackMsg : INetMessage
     {
@@ -51,7 +52,7 @@ namespace SmuckoDome.Modes.Kart
         public void Write(NetWriter w)
         {
             w.Long(Me.Pos); w.Long(Me.N); w.Long(Me.Lap); w.Long(Me.Laps); w.String(Me.Item); w.Bool(Me.Roll); w.Bool(Me.Fin);
-            w.Long(Me.Drift); w.String(Me.State); w.Int(K); w.Bool(Me.Jet); w.Bool(Me.Spin); w.Bool(Me.Shield); w.Bool(Me.Fined); w.Bool(Me.Slick); w.Bool(Me.Off);
+            w.Long(Me.Drift); w.String(Me.State); w.Int(K); w.Bool(Me.Jet); w.Bool(Me.Spin); w.Bool(Me.Shield); w.Bool(Me.Slowed); w.Bool(Me.Slick); w.Bool(Me.Off);
         }
         public void Read(NetReader r)
         {
@@ -61,7 +62,7 @@ namespace SmuckoDome.Modes.Kart
                 State = r.String(),
             };
             K = r.Int();
-            Me.Jet = r.Bool(); Me.Spin = r.Bool(); Me.Shield = r.Bool(); Me.Fined = r.Bool(); Me.Slick = r.Bool(); Me.Off = r.Bool();
+            Me.Jet = r.Bool(); Me.Spin = r.Bool(); Me.Shield = r.Bool(); Me.Slowed = r.Bool(); Me.Slick = r.Bool(); Me.Off = r.Bool();
         }
     }
 
@@ -75,6 +76,88 @@ namespace SmuckoDome.Modes.Kart
         public float Green;
         public void Write(NetWriter w) { w.Float(T); w.Bool(Run); w.Float(Green); }
         public void Read(NetReader r) { T = r.Float(); Run = r.Bool(); Green = r.Float(); }
+    }
+
+    /// <summary>(port) every hook, on any change: the kind on it (bits 0-1), 8 = it's there. Empty: items are off.</summary>
+    public sealed class KartHooksMsg : INetMessage
+    {
+        public readonly List<byte> H = new List<byte>();
+        public void Write(NetWriter w) { w.VarInt(H.Count); foreach (var h in H) w.Byte(h); }
+        public void Read(NetReader r) { H.Clear(); long n = r.VarInt(); for (int i = 0; i < n; i++) H.Add(r.Byte()); }
+    }
+
+    /// <summary>(port) a kart tore a weapon off a hook (looks only).</summary>
+    public sealed class KartSnatchMsg : INetMessage
+    {
+        public int Pid, Hook;
+        public void Write(NetWriter w) { w.VarInt(Pid); w.VarInt(Hook); }
+        public void Read(NetReader r) { Pid = (int)r.VarInt(); Hook = (int)r.VarInt(); }
+    }
+
+    /// <summary>(port) what one kart carries and shows; sent when it changes, and all of them to a late joiner.</summary>
+    public sealed class KartArmsMsg : INetMessage
+    {
+        public KartArmsState S = new KartArmsState();
+        public void Write(NetWriter w)
+        {
+            w.VarInt(S.Pid); w.VarInt(S.Eid); w.Byte((byte)S.Flags);
+            for (int i = 0; i < 2; i++)
+            {
+                w.Byte((byte)(S.Roll[i] >= 0 ? 200 + S.Roll[i] : KartRace.ItemIndex(S.Id[i]) + 1));   // (0 = empty)
+                w.Byte((byte)S.Ammo[i]);
+            }
+        }
+        public void Read(NetReader r)
+        {
+            S = new KartArmsState { Pid = (int)r.VarInt(), Eid = (int)r.VarInt(), Flags = r.Byte() };
+            for (int i = 0; i < 2; i++)
+            {
+                int k = r.Byte();
+                S.Ammo[i] = r.Byte();
+                if (k >= 200)
+                    S.Roll[i] = k - 200;
+                else if (k > 0 && k <= KartRace.ItemTable.Count)
+                    S.Id[i] = KartRace.ItemTable[k - 1].Id;
+            }
+        }
+    }
+
+    /// <summary>(port) something an item left in the world: enough to draw it from here on.</summary>
+    public sealed class KartThingMsg : INetMessage
+    {
+        public KartThing T = new KartThing();
+        public static KartThingMsg Of(KartThing t) => new KartThingMsg { T = t };
+        public void Write(NetWriter w)
+        {
+            w.VarInt(T.Id); w.VarInt(T.Owner); w.String(T.Kind); w.Vec3(T.Pos); w.Vec3(T.Vel); w.Vec3(T.From); w.Vec3(T.To); w.Float((float)T.Age); w.Float((float)T.Life);
+            w.Float((float)T.R); w.String(T.Item); w.Byte((byte)T.Ammo); w.Byte((byte)T.Class);
+        }
+        public void Read(NetReader r)
+        {
+            T = new KartThing
+            {
+                Id = (int)r.VarInt(), Owner = (int)r.VarInt(), Kind = r.String(), Pos = r.Vec3(), Vel = r.Vec3(), From = r.Vec3(), To = r.Vec3(), Age = r.Float(), Life = r.Float(),
+                R = r.Float(), Item = r.String(), Ammo = r.Byte(), Class = (KartClass)r.Byte(),
+            };
+        }
+    }
+
+    public sealed class KartThingGoneMsg : INetMessage
+    {
+        public int Id;
+        /// <summary>"fade", "taken", "blast", "burn" or "blown" (KartRace.Remove).</summary>
+        public string How = "";
+        public void Write(NetWriter w) { w.VarInt(Id); w.String(How); }
+        public void Read(NetReader r) { Id = (int)r.VarInt(); How = r.String(); }
+    }
+
+    /// <summary>(port) an item was used: its sound and flash (looks only).</summary>
+    public sealed class KartUseMsg : INetMessage
+    {
+        public int Pid, Item;
+        public bool Back;
+        public void Write(NetWriter w) { w.VarInt(Pid); w.VarInt(Item); w.Bool(Back); }
+        public void Read(NetReader r) { Pid = (int)r.VarInt(); Item = (int)r.VarInt(); Back = r.Bool(); }
     }
 
     /// <summary>kart_race.gd:913-928 standings (the board between cup races).</summary>

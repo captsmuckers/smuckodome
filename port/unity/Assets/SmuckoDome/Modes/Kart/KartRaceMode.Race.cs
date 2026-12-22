@@ -44,7 +44,6 @@ namespace SmuckoDome.Modes.Kart
             public double StuckT, StuckProg, MaxV, DriftFx;
             /// <summary>kart_race.gd r.skill (_cpu_pace): a CPU's top-speed share.</summary>
             public double Skill;
-            public IEntity? Ring;
             /// <summary>kart_race.gd kin_q / kin_seq / kin_rx / kin_done: a predicting client's numbered inputs.</summary>
             public readonly List<(int Seq, Vec2 Raw, int B)> KinQ = new List<(int, Vec2, int)>();
             public int KinSeq, KinRx, KinDone;
@@ -171,19 +170,6 @@ namespace SmuckoDome.Modes.Kart
             }
             R.Progress(r.R, pos);
             r.R.ShieldT = Math.Max(0.0, r.R.ShieldT - dt);
-            if (r.Ring != null && r.Ring.Valid)
-            {
-                if (r.R.ShieldT <= 0.0)
-                {
-                    Game.Despawn(r.Ring.Eid);
-                    r.Ring = null;
-                }
-                else
-                {
-                    r.Ring.Rotation = Quat.CreateFromAxisAngle(GdVec.Up, (float)(R.Clock * 2.0));
-                    r.Ring.Position = v.Position + GdVec.Up * 0.05f;
-                }
-            }
             var c = r.D;
             var b = r.R.C;
             if (r.R.Fin)
@@ -206,17 +192,16 @@ namespace SmuckoDome.Modes.Kart
                 return;
             }
             // The track's timed hazards (Core KartHazards.cs; a kart in the air over the ramp's jump is over them)
-            if (v.Position.Y - T.GroundH(pos) < HazardTop && R.HazardTick(r.R, pos, dt) && Lab != "")
+            if (R.HazardTick(r.R, pos, dt, v.Position.Y - T.GroundH(pos) < HazardTop) && Lab != "")
                 Debug.Log(GdFormat.F("HAZARD %s %s at %s t=%.1f", r.R.Name, r.R.Cpu || r.LabAuto ? "cpu" : "human", GdFormat.Str(new Vec2((float)Math.Round(pos.X), (float)Math.Round(pos.Y))), R.RaceT));
-            // Speed: rubber band (back of the pack is a bit quicker), surface, HOA fines, spin-outs, the jetpack
+            // Speed: rubber band (back of the pack is a bit quicker), surface, spin-outs, what the items do to it (Core's EffectTick)
             int n = Racers.Count;
             double f = n > 1 ? (double)r.R.Rank / Math.Max(1, n - 1) : 0.5;
             double spd = BaseSpeed * (1.0 + 0.06 * f);
             if (R.Ai(r.R))   // (a bot in a person's seat races at a CPU's pace too)
                 spd = BaseSpeed * r.Skill * R.CpuBand(r.R);
-            r.R.FinedT = Math.Max(0.0, r.R.FinedT - dt);
-            if (r.R.FinedT > 0.0)
-                spd *= 0.7;
+            var fx = R.EffectTick(r.R, dt);
+            spd *= fx.Speed;
             b.BaseTop = spd;   // (boosts go over this, grass doesn't slow a boost)
             c.AccelK = 1.0;
             if (r.R.JetT <= 0.0)
@@ -230,14 +215,13 @@ namespace SmuckoDome.Modes.Kart
                     spd *= T.Shortcuts[r.Sc].Speed;
             }
             b.Top = spd;
-            c.GripK = r.R.SlickT <= 0.0 ? 1.0 : 0.08;
-            c.SteerK = r.R.SlickT <= 0.0 ? 1.0 : 0.35;
+            c.GripK = fx.Grip;
+            c.SteerK = fx.Steer;
             r.R.JetT = Math.Max(0.0, r.R.JetT - dt);
             if (r.R.JetT > 0.0)
             {
                 b.BoostT = Math.Max(b.BoostT, 0.15);
-                b.BoostPow = CouponPow;
-                JetBowl(r);
+                b.BoostPow = KartRace.HufferPow;
                 r.DriftFx -= dt;
                 if (r.DriftFx <= 0.0)
                 {
@@ -406,8 +390,6 @@ namespace SmuckoDome.Modes.Kart
                 v.Enter(r.P);
         }
 
-        public const double CouponPow = 1.45;   // the coupon (the "mushroom"), the jetpack
-
         /// <summary>kart_race.gd:1300-1322 _human_drive: a predicting client's numbered inputs one per tick (skipping
         /// ahead when it fell behind, keeping any presses), else game.inputs.</summary>
         void HumanDrive(Racer r, double dt, bool items = true)
@@ -453,7 +435,7 @@ namespace SmuckoDome.Modes.Kart
             int pressed = b & ~r.R.PrevB;
             r.R.PrevB = b;
             if (items && (pressed & KartRace.ItemBtn) != 0)
-                UseItem(r);
+                R.UseFront(r.R, WantsBack(raw, b));
             r.Inp = KartInput.From(KartRace.CtlFrom(raw, b, pressed));
             if (r.LabHoldH)
                 r.Inp = default;

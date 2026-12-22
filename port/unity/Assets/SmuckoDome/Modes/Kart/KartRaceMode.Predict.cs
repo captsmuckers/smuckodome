@@ -74,6 +74,7 @@ namespace SmuckoDome.Modes.Kart
             int b = k.B;
             int pressed = b & ~_pprevB;
             _pprevB = b;
+            UseLocal(pressed, k.Raw, b);
             var inp = KartInput.From(KartRace.CtlFrom(k.Raw, b, pressed));
             // boost pads: the server gives the boost too; doing it here as well means no wait for it
             var vp = v.Position;

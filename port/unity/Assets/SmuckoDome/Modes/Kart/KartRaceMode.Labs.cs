@@ -152,7 +152,7 @@ namespace SmuckoDome.Modes.Kart
         }
 
         /// <summary>kart_race.gd:2829-2889 _lab_rules: the race rules (a CPU crossing first doesn't start the window; a lone
-        /// human 2nd doesn't win; finished karts can't be spun; a slip and a fine aren't hits; time out = the furthest
+        /// human 2nd doesn't win; finished karts can't be spun; a slip and a slowing aren't hits; time out = the furthest
         /// human wins) and the sounds.</summary>
         void LabRules()
         {
@@ -182,22 +182,15 @@ namespace SmuckoDome.Modes.Kart
             LabM["sounds"] = snd;
             LabM["cpu_first_starts_window"] = R.FirstFinT >= 0.0;
             LabM["finished_spun"] = R.Spin(cpu.R, 1.0, me.R, "test");
-            long hits0 = me.R.PiesHit;
+            long hits0 = me.R.Hits;
             long spun0 = other.R.Spun;
-            var lemon = SpawnProp(other.Kart.Position + GdVec.Up * 0.05f, 0.0, new GdDict<string, object?>
-            {
-                ["frozen"] = true, ["nograb"] = true, ["fragility"] = 0.0, ["name"] = "",
-                ["parts"] = new List<object?> { Part("cyl", 2.0, 0.03, new Rgba(1, 0.9f, 0.3f), null, true) },
-            });
-            if (lemon != null)
-                Slicks.Add(new Thing { Prop = lemon, Owner = me.R.Pid, T = 18.0, N = 3 });
-            ItemsTick(1.0 / 60.0);
+            R.Put("oil", me.R, other.Kart.Position, t => t.Uses = 3);
+            other.R.HazT = 0.0;
+            R.ItemsTick(1.0 / 60.0, Game.Rng);
             LabM["slipped"] = other.R.SlickT > 0.0;
-            me.R.Item = "hoa";
-            me.R.Rank = Racers.Count - 1;
-            UseItem(me);
-            LabM["hoa_fined"] = L("hoa_fined");
-            LabM["hits_from_slip_and_fine"] = me.R.PiesHit - hits0;
+            other.R.HazT = 0.0;
+            LabM["slowed"] = R.Slow(other.R, 1.0, 0.7);
+            LabM["hits_from_slip_and_slow"] = me.R.Hits - hits0;
             LabM["spun_from_slip"] = other.R.Spun - spun0;
             var card = Core.Modes.Intros.Card("kart", _ => null);
             string cardTxt = (card.Goal ?? "") + " " + string.Join(" ", card.How ?? Array.Empty<string>()) + " " + (card.Tip ?? "") + " " + (card.Score ?? "");
@@ -219,8 +212,8 @@ namespace SmuckoDome.Modes.Kart
             LabM["solo_ahead_wins"] = R.WinnerPid == 1;
             long Snd(string k) => snd.TryGetValue(k, out var v) ? Convert.ToInt64(v) : 0L;
             LabM["ok"] = !(bool)LabM["cpu_first_starts_window"]! && !(bool)LabM["finished_spun"]! && (bool)LabM["slipped"]!
-                && L("hits_from_slip_and_fine") == 0 && L("spun_from_slip") == 0 && !(bool)LabM["solo_behind_wins"]!
-                && (bool)LabM["solo_ahead_wins"]! && txt != "" && L("hoa_fined") >= 1 && (bool)LabM["card_numbers"]!
+                && L("hits_from_slip_and_slow") == 0 && L("spun_from_slip") == 0 && !(bool)LabM["solo_behind_wins"]!
+                && (bool)LabM["solo_ahead_wins"]! && txt != "" && (bool)LabM["slowed"]! && (bool)LabM["card_numbers"]!
                 && (RaceLaps < 3 || Snd("kart_lap") == 1) && Snd("kart_final") == 1 && Snd("kart_finish") == 1;
             LabReport();
         }
@@ -314,7 +307,7 @@ namespace SmuckoDome.Modes.Kart
                 if (k == 0 && pos.DistanceTo(top) < 14.0f && !r.LabBoosted)
                 {
                     r.LabBoosted = true;
-                    KartRace.GiveBoost(r.R, 1.6, CouponPow);
+                    KartRace.GiveBoost(r.R, 1.6, KartRace.HufferPow);
                 }
                 if (r.R.Respawns > 0)
                 {
@@ -339,136 +332,18 @@ namespace SmuckoDome.Modes.Kart
             }
         }
 
-        static readonly string[][] ItemTests =
-        {
-            new[] { "pie", "ahead" }, new[] { "cart", "ahead" }, new[] { "blower", "ahead" }, new[] { "horn", "beside" }, new[] { "hoa", "ahead" },
-            new[] { "sprinkler", "behind" }, new[] { "gnome", "behind" }, new[] { "lemonade", "behind" }, new[] { "decoy", "behind" },
-            new[] { "floatie", "shield" }, new[] { "coupon", "self" }, new[] { "jet", "self" },
-        };
-        int _iI = -1;
-        double _iT = 99.0, _iMaxV;
-        bool _iUsed, _iInit;
-        long _spun0, _pops0, _fined0, _slips0;
-        readonly GdDict<string, object?> _iRes = new GdDict<string, object?>();
-
-        /// <summary>kart_race.gd:2976-3083 _lab_items: park a target kart, hand the host each item in turn, check it works.</summary>
+        /// <summary>(port) kart_items: the items' stage (Tests/PlayMode/KartItemsTests.cs sets the scenes): the host and three CPUs
+        /// stand where they're put on the first straight, drive only where they're told (R.LabMv) and use nothing by
+        /// themselves.</summary>
         void LabItems(double dt)
         {
-            var R = Race!;
-            if (R.State != "race")
-                return;
-            var me = ByPid[1];
-            var tgt = Racers[1];
-            var spare = Racers[2];
-            _iInit = true;
-            _iT += dt;
-            spare.R.LabMv = Vec2.Zero;
-            spare.Kart.Position = new Vec3(30, 0.9f, -40);   // out of the way
-            spare.Kart.Rotation = Quat.Identity;
-            if (_iT > 3.0)
+            Race!.BotWants = (_, __) => (false, false);
+            foreach (var r in Racers)
             {
-                // score the last test
-                if (_iI >= 0)
-                {
-                    string it0 = ItemTests[_iI][0];
-                    bool ok;
-                    switch (it0)
-                    {
-                        case "coupon": case "jet": ok = _iMaxV > BaseSpeed * 1.3; break;
-                        case "floatie": ok = L("shield_pops") > _pops0; break;
-                        case "hoa": ok = L("hoa_fined") > _fined0; break;
-                        case "lemonade": ok = L("slips") > _slips0; break;
-                        default: ok = tgt.R.Spun > _spun0; break;
-                    }
-                    _iRes[it0] = ok;
-                }
-                _iI += 1;
-                _iT = 0.0;
-                _iMaxV = 0.0;
-                if (_iI >= ItemTests.Length)
-                {
-                    LabM["items"] = _iRes;
-                    bool all = true;
-                    foreach (var kv in _iRes)
-                        all = all && (bool)kv.Value!;
-                    LabM["ok"] = all;
-                    LabReport();
-                    return;
-                }
-                // set up the next one: clear the junk from the last test, host parked on Elm St facing north, target placed
-                foreach (var lst in new[] { Traps, Gnomes, Slicks, Decoys, Pies, Carts })
-                {
-                    foreach (var t in lst)
-                        if (t.Prop.Valid)
-                            Game.Despawn(t.Prop.Eid);
-                    lst.Clear();
-                }
-                // (and loose junk a kart knocked into the lane: a trash can there eats the next pie)
-                foreach (var kv in Game.Entities.Values())
-                {
-                    if (!(kv is PropBody pb) || !pb.Valid)
-                        continue;
-                    bool isBox = false;
-                    foreach (var bx in Boxes)
-                        if (bx.Prop == kv)
-                            isBox = true;
-                    var ep = kv.Position;
-                    if (!isBox && Math.Abs(ep.X) < 4.0f && ep.Z > -30.0f && ep.Z < 12.0f)
-                        Game.Despawn(kv.Eid);
-                }
-                string kind0 = ItemTests[_iI][1];
-                Place(me, new Vec2(0, -10));
-                switch (kind0)
-                {
-                    case "ahead": Place(tgt, new Vec2(0, -24)); break;
-                    case "beside": Place(tgt, new Vec2(3, -12)); break;
-                    case "behind": Place(tgt, new Vec2(0, 8)); break;
-                    case "shield": Place(tgt, new Vec2(0, -24)); break;
-                    case "self": Place(tgt, new Vec2(30, -40)); break;
-                }
-                foreach (var k in new[] { me, tgt })
-                {
-                    k.R.SpinT = 0.0;
-                    k.R.SlickT = 0.0;
-                    k.R.FinedT = 0.0;
-                    k.R.JetT = 0.0;
-                    k.Kart.Locked = false;
-                }
-                foreach (var k in new[] { me, tgt, spare })
-                {
-                    k.R.Item = "";
-                    k.R.RollT = 0.0;
-                    k.R.ShieldT = 0.0;
-                }
-                tgt.R.Rank = 0;
-                me.R.Rank = 1;
-                _spun0 = tgt.R.Spun;
-                _pops0 = L("shield_pops");
-                _fined0 = L("hoa_fined");
-                _slips0 = L("slips");
-                _iUsed = false;
-                if (kind0 == "shield")
-                {
-                    tgt.R.Item = "floatie";
-                    UseItem(tgt);
-                }
+                r.R.LabMv ??= Vec2.Zero;
+                r.StuckT = 0.0;
             }
-            string it = ItemTests[_iI][0];
-            string kind = ItemTests[_iI][1];
-            // drive: the host sits still unless it's a speed item; behind-targets drive north over the trap
-            me.R.LabMv = kind == "self" ? new Vec2(0, -1) : Vec2.Zero;
-            tgt.R.LabMv = kind == "behind" ? new Vec2(0, -1) : Vec2.Zero;
-            spare.StuckT = 0.0;
-            BotDrive(me, dt);
-            if (!_iUsed && _iT > 0.3)
-            {
-                _iUsed = true;
-                me.R.Item = kind == "shield" ? "pie" : it;
-                me.R.Rank = 1;
-                tgt.R.Rank = 0;
-                UseItem(me);
-            }
-            _iMaxV = Math.Max(_iMaxV, me.Kart.Velocity.LengthGd());
+            BotDrive(ByPid[1], dt);
         }
 
         double _oT = -1.0, _oWait;
@@ -566,6 +441,21 @@ namespace SmuckoDome.Modes.Kart
                 if (r.R.Rescues > 0)
                     offBy.Add(GdFormat.F("%s x%d", r.R.Name, (long)r.R.Rescues));
             LabM["offtrack_by"] = offBy;
+            // the items: hits, drops, how long karts were out of control, by whom
+            double outT = 0.0, outMax = 0.0, raced = 0.0;
+            long laps = 0, spun = 0;
+            foreach (var r in order)
+            {
+                outT += r.R.OutT;
+                outMax = Math.Max(outMax, r.R.OutMax);
+                raced += r.R.Fin ? r.R.FinT : R.RaceT;
+                laps += r.R.LapTimes.Count;
+                spun += r.R.Spun;
+            }
+            LabM["laps_done"] = laps;
+            LabM["spun_per_lap"] = GdMath.Snapped((double)(spun + L("slips")) / Math.Max(laps, 1), 0.01);
+            LabM["out_share"] = GdMath.Snapped(outT / Math.Max(raced, 1.0), 0.001);
+            LabM["out_max"] = GdMath.Snapped(outMax, 0.01);
             if (TrackLab())
             {
                 var scT = new List<object?>();

@@ -1,6 +1,8 @@
 // scripts/modes/kart_race.gd:1773-2032 (the CPU driver) -> port/core/Kart/KartBot.cs (P4-KART-08), against
 // golden/kart_bot (tools/port_export/kart_bot.gd: the real functions cut into one flat script, scripted kart states
 // every tick). Replays the exporter's scripts exactly.
+// 2026-12-21: the items were redesigned in the port. RETIRED: golden/kart_bot/item.json (when a CPU used the old twelve; the new
+// rules: KartItemTests). The drives still replay: OldWants below is Godot's item clock, which shares the random draws.
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -104,6 +106,32 @@ namespace SmuckoDome.Core.Tests.Kart
 
         static readonly string[] Items = { "pie", "sprinkler", "horn", "floatie", "cart", "gnome", "hoa", "blower" };
 
+        /// <summary>kart_race.gd _bot_drive's item clock and _bot_item_now for the old items, as Godot had them.</summary>
+        static bool OldWants(KartRace o, KartRacer r, GodotGlobalRandom g)
+        {
+            if (r.Item == "" || (r.BotT > 0.0 && !OldItemNow(o, r)))
+                return false;
+            r.BotT = g.RandfRange(1.5, 4.0) * (o.BotVary() ? GdMath.Lerp(0.6, 2.2, o.BotSk(r)) : 1.0);
+            return true;
+        }
+
+        static bool OldItemNow(KartRace race, KartRacer r)
+        {
+            var v = r.Kart!;
+            var fw = -v.BasisZ;
+            foreach (var o in race.Racers)
+            {
+                if (o == r)
+                    continue;
+                var d = o.Kart!.Position - v.Position;
+                d.Y = 0f;
+                double dot = d.Normalized().Dot(fw), len = d.LengthGd();
+                if (r.Item is "pie" or "cart" or "blower" ? len < 22.0 && dot > 0.85 : r.Item is "sprinkler" or "gnome" ? len < 14.0 && dot < -0.7 : r.Item == "horn" && len < 6.0)
+                    return true;
+            }
+            return r.Item is "floatie" or "hoa";
+        }
+
         [Test]
         public void Drive() => Golden.Run("kart_bot", "drive", item =>
         {
@@ -111,9 +139,18 @@ namespace SmuckoDome.Core.Tests.Kart
             var rs = new List<KartRacer>();
             for (int k = 0; k < 3; k++)
                 rs.Add(Racer(o, h, 901 + k, new[] { 0.2, 0.6, 0.95 }[k], new[] { -1.5, 0.0, 2.0 }[k]));
-            o.GnomeSpots = new List<Vector2> { new Vector2(1, -40) };
+            o.Avoid.Add((new Vector2(1, -40), 0.6));
             var used = new List<object>();
-            o.UseItem = r => used.Add(new List<object> { r.Pid, r.Item });
+            o.BotWants = (r, rng) =>
+            {
+                bool now = OldWants(o, r, rng);
+                if (now && (r.PrevB & KartRace.ItemBtn) == 0)
+                {
+                    used.Add(new List<object> { r.Pid, r.Item });
+                    r.Slots[0].Clear();
+                }
+                return (now, false);
+            };
             var g = new GodotGlobalRandom(0);
             g.Seed(item.In.Long("seed"));
             foreach (var r in rs) o.Reroll(r, g);
@@ -150,11 +187,9 @@ namespace SmuckoDome.Core.Tests.Kart
                     c.Charge = c.Drift ? (phase - 20) * 0.12 : 0.0;
                     r.SpinT = t % 131 == 70 + ri ? 0.6 : Math.Max(0.0, r.SpinT - dt);
                     if (t % 50 == 5 + ri * 3)
-                        r.Item = Items[(t / 50 + ri) % 8];
+                        r.Slots[0].Id = Items[(t / 50 + ri) % 8];
                     used.Clear();
                     o.BotDrive(r, dt, g);
-                    if (used.Count > 0)
-                        r.Item = "";
                     row.Add(new Dictionary<string, object?>
                     {
                         ["inp"] = new Dictionary<string, object?> { ["steer"] = r.Inp.Steer, ["thr"] = r.Inp.Thr, ["drift"] = r.Inp.Drift, ["drift_p"] = r.Inp.DriftP },
@@ -165,24 +200,6 @@ namespace SmuckoDome.Core.Tests.Kart
                 ticks.Add(row);
             }
             return ticks;
-        });
-
-        [Test]
-        public void Item() => Golden.Run("kart_bot", "item", item =>
-        {
-            var (o, h) = Fresh("court", "");
-            var r = Racer(o, h, 901, 0.5, 0.0);
-            var other = Racer(o, h, 902, 0.5, 0.0);
-            ((Body)r.Kart!).Position = new Vector3(0, 0.5f, 0);
-            ((Body)r.Kart!).BasisZ = YawZ(item.In.Double("yaw"));
-            r.Item = item.In.Str("item");
-            var res = new List<bool>();
-            foreach (var at in new[] { new Vector3(0, 0.5f, -10), new Vector3(0, 0.5f, -25), new Vector3(3, 0.5f, -10), new Vector3(0, 0.5f, 10), new Vector3(0, 0.5f, 16), new Vector3(4, 0.5f, 2), new Vector3(0, 3, -5) })
-            {
-                ((Body)other.Kart!).Position = at;
-                res.Add(o.BotItemNow(r));
-            }
-            return res;
         });
     }
 }

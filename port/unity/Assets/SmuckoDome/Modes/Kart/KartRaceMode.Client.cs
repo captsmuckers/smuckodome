@@ -39,6 +39,8 @@ namespace SmuckoDome.Modes.Kart
         void ClientCleanup()
         {
             _eng.Clear();
+            ItemsView?.Dispose();
+            ItemsView = null;
             if (_shaken != null)
                 _shaken.ShakeOffset = Vector2.zero;   // (the rig outlives the mode)
             _shaken = null;
@@ -49,6 +51,7 @@ namespace SmuckoDome.Modes.Kart
         {
             NetLabFrame(dt);
             ClockFrame(dt);   // (the track's timed hazards, drawn at the race clock)
+            ItemsFrame(dt);   // (hooks, weapons, what lies about: KartRaceMode.Items.cs)
             DashTick();   // (P4-KART-26: the dash on my kart)
             RescueFade(dt);   // (the off-track rescue's screen dip)
             if (AudioSystem.I == null || AudioSystem.Silent)
@@ -121,7 +124,19 @@ namespace SmuckoDome.Modes.Kart
             if (!(v is EntityBase e))
                 return false;
             Shake(rig as SmuckoDome.Game.Camera.CameraRig, e.DrawnPosition);
-            return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0, BaseSpeed, dt);
+            return Chase.Step(rig, e.DrawnPosition, SmuckoDome.Game.Space.GdSpace.ToGd(e.transform.forward), (v.NetFlags & 32) != 0, BaseSpeed, dt, OutOfControl(e));
+        }
+
+        /// <summary>Is this kart spinning or sliding, as far as this screen knows? (my own predicted kart at once; anyone's, watched or
+        /// not predicted, from what everyone is told: <see cref="KartArmsState.Lost"/>)</summary>
+        public bool OutOfControl(EntityBase kart)
+        {
+            if (kart == Own && Pc != null && Pc.SpinT > 0.0)
+                return true;
+            foreach (var s in Arms.Values)
+                if (s.Eid == kart.Eid)
+                    return s.Has(KartArmsState.Lost);
+            return false;
         }
 
         SmuckoDome.Game.Camera.CameraRig? _shaken;
