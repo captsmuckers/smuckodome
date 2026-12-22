@@ -64,6 +64,7 @@ namespace SmuckoDome.Modes.Kart.Items
             }
             var k = t.Target != 0 ? _v.M.KartOf(t.Target) : null;
             l.Parts[0].enabled = l.Parts[1].enabled = k == null;
+            l.Parts[0].transform.rotation = l.Parts[1].transform.rotation = Lay(l.T.position);   // (its light lies on the slope)
             if (k != null)
             {
                 // hanging on behind, on its stomach, bouncing along
