@@ -74,7 +74,7 @@ namespace SmuckoDome.Core.Kart
         public const double RollTime = 0.9, SpinCap = 1.2, Mercy = 2.0, PopGrace = 0.5;
         /// <summary>Out of a wreck a kart gets going fast (KickAccel x the engine's pull, KickTop x its top speed, for KickTime s): more
         /// weapons about shouldn't mean slow laps. No boost: no flames, no push for one who isn't on the gas.</summary>
-        public const double KickTime = 2.5, KickAccel = 2.4, KickTop = 1.3;
+        public const double KickTime = 2.5, KickAccel = 2.4, KickTop = 1.25;
 
         public static readonly GdDict<string, KartItemDef> Items = MakeItems();
         /// <summary>The rows in table order (their index is the item's number on the wire).</summary>
