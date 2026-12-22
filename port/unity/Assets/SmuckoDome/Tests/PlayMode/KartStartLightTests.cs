@@ -52,6 +52,8 @@ namespace SmuckoDome.Tests.PlayMode
                 var at = new Dictionary<string, double>();
                 KartLight sl = KartLight.Off, lit = KartLight.Off;
                 bool locked = true;
+                float wall = Time.realtimeSinceStartup;
+                long tick0 = srv.Ticks;
                 yield return NetHandshakeTests.Until(() =>
                 {
                     if (!(srv.Session.Mode is KartRaceMode m) || m.Race == null)
@@ -71,12 +73,16 @@ namespace SmuckoDome.Tests.PlayMode
                     }
                     return at.ContainsKey("let go") && now > at["let go"] + 1.0;
                 }, 60, "the start");
-                Debug.Log("PCLAB kart start lights: " + string.Join(", ", at));
+                // (a frame that hitches costs this server time, held as it is to a tick a frame, while the driver's clock runs on: that
+                // much later is the test's own doing)
+                double lost = Math.Max(0.0, Time.realtimeSinceStartup - wall - (srv.Ticks - tick0) / 60.0);
+                Debug.Log("PCLAB kart start lights: " + string.Join(", ", at) + GdFormat.F("; the server lost %.2f s", lost));
+                Assert.Less(lost, 0.5, "too slow a machine to tell");
                 Assert.AreEqual(at["let go"], at["server Green"], 0.02, "the server's green is the release");
                 foreach (var l in new[] { "Red", "Yellow", "Green" })
-                    Assert.AreEqual(at["server " + l], at["driver " + l], 0.1, l + ": the driver's and the server's");
-                Assert.AreEqual(1.0, at["driver Yellow"] - at["driver Red"], 0.1);
-                Assert.AreEqual(1.0, at["driver Green"] - at["driver Yellow"], 0.1);
+                    Assert.AreEqual(at["server " + l], at["driver " + l], 0.1 + lost, l + ": the driver's and the server's");
+                Assert.AreEqual(1.0, at["driver Yellow"] - at["driver Red"], 0.1 + lost);
+                Assert.AreEqual(1.0, at["driver Green"] - at["driver Yellow"], 0.1 + lost);
                 Assert.AreEqual(2, Heard("kart_beep") - beeps, "two beeps, on the driver's own screen");
                 Assert.AreEqual(1, Heard("kart_go") - gos, "one go tone");
                 foreach (var t in new[] { "3", "2", "1", "GO!" })
