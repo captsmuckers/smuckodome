@@ -64,42 +64,177 @@ namespace SmuckoDome.Modes.Kart
             Say(name, m.What == 1, MyKart() is { } mine && KartOf(m.Pid) == mine);
         }
 
-        /// <summary>To me: right here, over everything. To someone else: from her kart, unless she's still talking to me. The answer to a call is
-        /// for the caller alone, down the phone.</summary>
-        void Say(string name, bool phone, bool me)
+        /// <summary>
+        /// How loud she is, and who hears what (the owner, 2026-12-22: "her volume is way too low... everyone should hear the bat phone call and
+        /// her response... louder when she's talking to people, but proximity based"):
+        /// the ring and her answer: every player, wherever they are, in their own ear; a line on the track: from her kart, by a gentle curve of our own
+        /// (<see cref="KartVoiceLevels.Curve"/>: full to 14 m, clear at 30, gone at 70); whoever she says it to: right here, wherever she is by now.
+        /// She's a voice, not an effect: on Master alone, never dropped for other sounds, and everything else this player hears (engines, tyres,
+        /// weapons, music, crowd: the listener's own volume, which her source ignores) goes down while she talks, by how near she is.
+        /// </summary>
+        void Say(string name, bool call, bool me)
         {
-            if (AudioSystem.I == null || AudioSystem.Silent || (phone && !me))
+            if (AudioSystem.I == null || AudioSystem.Silent)
                 return;
-            bool busy = _herVoice != null && _herVoice.isPlaying;
-            if (busy && !me)
+            bool busy = _herVoice != null && _herVoice.isPlaying, clear = call || me;
+            if (busy && !clear)
                 return;
             var her = ItemsView?.Things.LilithAt;
             var clip = KartLilithVoice.Clip(name);
-            if (clip == null || (!me && her == null))
+            if (clip == null || (!clear && her == null))
                 return;
+            Speak(clip, clear ? null : her, 1f);
+            if (!call)
+                ItemsView?.Things.LilithTalks(clip);
+        }
+
+        /// <summary>The phone, in everyone's ear.</summary>
+        void Ring()
+        {
+            if (AudioSystem.I == null || AudioSystem.Silent)
+                return;
+            var c = AudioSystem.Clips("bat_phone");
+            if (c.Length > 0 && c[0] != null)
+                Speak(c[0]!, null, 0.8f);
+        }
+
+        void Speak(AudioClip clip, Transform? from, float level)
+        {
             if (_herVoice != null)
                 Destroy(_herVoice.gameObject);
             var g = new GameObject("lilith's voice");
-            g.transform.SetParent(me ? transform : her, false);
-            _herVoice = g.AddComponent<AudioSource>();
-            _herVoice.clip = clip;
-            _herVoice.dopplerLevel = 0f;
-            _herVoice.spatialBlend = me ? 0f : 1f;
-            _herVoice.rolloffMode = AudioRolloffMode.Linear;
-            _herVoice.minDistance = 6f;
-            _herVoice.maxDistance = 45f;
-            _herVoice.volume = (float)Math.Min(1.0, 1.15 * Volumes.Gain("SFX"));
-            if (phone)
+            g.transform.SetParent(from != null ? from : transform, false);
+            var s = _herVoice = g.AddComponent<AudioSource>();
+            s.clip = clip;
+            s.priority = 0;
+            s.dopplerLevel = 0f;
+            s.ignoreListenerVolume = true;
+            s.spatialBlend = from != null ? 1f : 0f;
+            s.spread = 70f;   // (never in one ear only)
+            s.rolloffMode = AudioRolloffMode.Custom;
+            s.maxDistance = KartVoiceLevels.Far;
+            s.SetCustomCurve(AudioSourceCurveType.CustomRolloff, KartVoiceLevels.Curve);
+            _herLevel = level;
+            _herFor = clip.length + 0.1f;
+            VoiceFrame(0f);
+            s.Play();
+            Destroy(g, clip.length + 0.5f);
+        }
+        float _herLevel, _duck = 1f;
+
+        /// <summary>--kart-voice=solo (only she is heard) or off (everything but her): to measure one against the other (App/KartFilm).</summary>
+        static readonly string VoiceLab = Array.Find(Environment.GetCommandLineArgs(), a => a.StartsWith("--kart-voice=", StringComparison.Ordinal))?.Substring(13) ?? "";
+
+        /// <summary>Every drawn frame: the rest makes room while she talks, fast; slowly back.</summary>
+        void VoiceFrame(float dt)
+        {
+            _herFor = Mathf.Max(0f, _herFor - dt);
+            float want = 1f;
+            if (_herVoice != null && _herFor > 0f)
             {
-                g.AddComponent<AudioHighPassFilter>().cutoffFrequency = 420f;
-                g.AddComponent<AudioLowPassFilter>().cutoffFrequency = 3300f;
+                _herVoice.volume = VoiceLab == "off" ? 0f : _herLevel * (float)Volumes.Get("Master");
+                want = _herVoice.spatialBlend < 0.5f || AudioSystem.I == null ? KartVoiceLevels.Duck : KartVoiceLevels.DuckAt(Vector3.Distance(AudioSystem.I.Ear.position, _herVoice.transform.position));
             }
-            _herVoice.Play();
-            _herFor = clip.length;
-            Destroy(g, clip.length + 0.2f);
-            if (me)
-                AudioSystem.DuckFor(0.45f, clip.length + 0.15f);
-            ItemsView?.Things.LilithTalks(clip);
+            _duck = Mathf.MoveTowards(_duck, want, dt * (want < _duck ? 6f : 0.8f));
+            if (_duck < 1f || _ducked)
+                AudioListener.volume = _duck;
+            _ducked = _duck < 1f;
+            if (VoiceLab == "solo")
+                AudioListener.volume = 0f;
+        }
+        bool _ducked;
+
+        /// <summary>The mode is over: everything as loud as it was.</summary>
+        void VoiceCleanup()
+        {
+            if (_herVoice != null)
+                Destroy(_herVoice.gameObject);
+            if (_ducked)
+                AudioListener.volume = 1f;
+            _ducked = false;
+            _duck = 1f;
+        }
+    }
+
+    /// <summary>Lilith's levels in the race: numbers alone, for the tests.</summary>
+    public static class KartVoiceLevels
+    {
+        public const float Full = 14f, Far = 70f;
+        /// <summary>What's left of everything else while she talks beside you (-10 dB).</summary>
+        public const float Duck = 0.32f;
+
+        /// <summary>Her level m metres away.</summary>
+        public static float At(float m)
+        {
+            if (m <= Full)
+                return 1f;
+            float u = Mathf.Clamp01((m - Full) / (Far - Full));
+            return (1f - u) * (1f - u * 0.35f);   // (28 m: -3 dB; 45 m: -9; nothing at 70)
+        }
+
+        /// <summary>The same as a source's curve (its time runs from 0 at the source to 1 at Far).</summary>
+        public static AnimationCurve Curve
+        {
+            get
+            {
+                var k = new Keyframe[29];
+                for (int i = 0; i < k.Length; i++)
+                    k[i] = new Keyframe(i / 28f, At(i / 28f * Far));
+                var c = new AnimationCurve(k);
+                for (int i = 0; i < k.Length; i++)
+                    c.SmoothTangents(i, 0f);
+                return c;
+            }
+        }
+
+        /// <summary>What's left of everything else for a listener m metres from her: all the room beside her, none past 45 m.</summary>
+        public static float DuckAt(float m) => Mathf.Lerp(Duck, 1f, Mathf.SmoothStep(0f, 1f, (m - 15f) / 30f));
+
+        /// <summary>A recording brought up to speaking level: its louder half to `target` dB, by one gain for the whole line, the few peaks that would go
+        /// over -1 dB eased down round them (looking 6 ms ahead, back over 90 ms). Level only.</summary>
+        public static void Raise(float[] x, int rate, float target = -10f)
+        {
+            int n = rate / 50;
+            var r = new List<float>();
+            for (int i = 0; i + n <= x.Length; i += n)
+            {
+                float e = 0f;
+                for (int k = 0; k < n; k++)
+                    e += x[i + k] * x[i + k];
+                r.Add(e / n);
+            }
+            if (r.Count < 4)
+                return;
+            r.Sort();
+            float loud = 0f;
+            for (int i = r.Count / 2; i < r.Count; i++)
+                loud += r[i];
+            loud = Mathf.Sqrt(loud / (r.Count - r.Count / 2));
+            if (loud < 1e-4f)
+                return;
+            float g = Mathf.Clamp(Mathf.Pow(10f, target / 20f) / loud, 0.5f, 5f), held = 1f, back = 1f - Mathf.Exp(-1f / (0.09f * rate));
+            const float Top = 0.89f;
+            int ahead = rate * 6 / 1000;
+            // the gain each sample may have, then the least of the next 6 ms, eased into and slowly out of
+            var may = new float[x.Length];
+            for (int i = 0; i < x.Length; i++)
+                may[i] = Mathf.Min(1f, Top / Mathf.Max(Mathf.Abs(x[i] * g), 1e-6f));
+            var least = new float[x.Length];
+            var q = new LinkedList<int>();
+            for (int i = x.Length - 1; i >= 0; i--)
+            {
+                while (q.Count > 0 && may[q.Last!.Value] >= may[i])
+                    q.RemoveLast();
+                q.AddLast(i);
+                while (q.First!.Value > i + ahead)
+                    q.RemoveFirst();
+                least[i] = may[q.First!.Value];
+            }
+            for (int i = 0; i < x.Length; i++)
+            {
+                held = least[i] < held ? Mathf.Max(least[i], held - 1f / ahead) : held + (least[i] - held) * back;
+                x[i] = Mathf.Clamp(x[i] * g * Mathf.Min(held, may[i]), -Top, Top);
+            }
         }
     }
 
@@ -127,9 +262,13 @@ namespace SmuckoDome.Modes.Kart
                     var x = new float[pcm.Length / 2];
                     for (int i = 0; i < x.Length; i++)
                         x[i] = (short)(pcm[2 * i] | pcm[2 * i + 1] << 8) / 32768f;
+                    if (ch == 1)
+                        KartVoiceLevels.Raise(x, rate);
                     c = AudioClip.Create(name, x.Length / ch, ch, rate, false);
                     c.SetData(x, 0);
                 }
+                else
+                    Debug.LogWarning("lilith_kart/" + name + ".wav isn't in " + Dir + ": she says nothing here");
             }
             catch (Exception e)
             {

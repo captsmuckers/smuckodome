@@ -178,7 +178,9 @@ namespace SmuckoDome.Modes.Kart
             if (item < 0 || item >= KartRace.ItemTable.Count)
                 return;
             var d = KartRace.ItemTable[item];
-            if (KartOf(pid) is { } k)
+            if (d.Id == KartRace.Phone)
+                Ring();   // (everyone hears it)
+            else if (KartOf(pid) is { } k)
                 KartMix.At(d.Sound, k.DrawnPosition, 1.2, d.Pitch);
             ItemsView?.Use(pid, d, back);
         }
