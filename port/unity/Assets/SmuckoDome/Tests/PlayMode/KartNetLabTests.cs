@@ -37,6 +37,7 @@ namespace SmuckoDome.Tests.PlayMode
         {
             KartRaceMode.LabOverride = "kart_net";
             KartRaceMode.CupState = null;
+            KartRaceMode.LastTrack = "";   // (as KartLabTests.Run: always the same course, whatever ran before)
             var kids = new List<SessionPeer>();
             var res = new GdDict<string, object?>();
             try
