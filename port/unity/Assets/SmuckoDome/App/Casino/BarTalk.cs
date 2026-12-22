@@ -317,8 +317,9 @@ namespace SmuckoDome.App.Lobby
             });
         }
 
-        /// <summary>Server: her line to a player (toPid; -1 = to the room) to everyone in the casino, audio to those in range.</summary>
-        public void Say(int toPid, TalkReply r)
+        /// <summary>Server: her line to a player (toPid; -1 = to the room) to everyone in the casino, audio to those in range. write: in the chat too (an answer
+        /// is, they may have typed; a remark at the tables is only heard: the owner, 2026-12-22, no text on the screen).</summary>
+        public void Say(int toPid, TalkReply r, bool write = true)
         {
             var frames = new List<byte[]>();
             int rate = 0;
@@ -358,8 +359,14 @@ namespace SmuckoDome.App.Lobby
                     AudioBytes += data.Length;
                 }
             }
+            if (!write)
+                return;
+            Written++;
             C.Session.Chat.NpcLine(Name, ChatColor, r.Say, hear);
         }
+
+        /// <summary>Server (labs): lines of hers that went into the chat.</summary>
+        public int Written;
 
         /// <summary>Server (labs): event lines said (Bark).</summary>
         public int Barks;
