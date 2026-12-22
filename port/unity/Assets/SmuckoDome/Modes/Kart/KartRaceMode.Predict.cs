@@ -77,7 +77,7 @@ namespace SmuckoDome.Modes.Kart
             int pressed = b & ~_pprevB;
             _pprevB = b;
             UseLocal(pressed, k.Raw, b);
-            var inp = KartInput.From(KartRace.CtlFrom(k.Raw, b, pressed, Tune));
+            var inp = KartHelp.Drive(T, KartDrive.At(v), pc, k.Raw, b, pressed, Tune, dt);
             // the pads: the server gives their boost and jump too; doing it here as well means no wait for it
             var vp = v.Position;
             if (T != null && !pc.Locked)
@@ -86,8 +86,8 @@ namespace SmuckoDome.Modes.Kart
                 if (hit != KartRace.PadHit.None)
                     SmuckoDome.Game.Audio.AudioSystem.At("kart_boost", vp, 1.1, hit == KartRace.PadHit.Jump ? 1.35 : 1.15);
             }
-            // a moving belt: where it will be running when the server gets to this input
-            pc.BeltK = T == null || !HazClockRuns ? 1.0 : T.BeltK(new Vec2(vp.X, vp.Z), HazClock + (Game.Net is SmuckoDome.Net.FishNetFacade f ? Math.Min(0.15, f.RoundTrip * 0.5) : 0.0));
+            // a moving belt: as it runs when the server gets to this input
+            pc.BeltK = T == null || !HazClockRuns ? 1.0 : T.BeltK(new Vec2(vp.X, vp.Z), _seq0 is double t0 ? t0 + seq / 60.0 : HazClock);
             _was[(seq - 1) % Was] = new Feat { Seq = seq - 1, T = pc.B.BoostT, Dir = pc.B.Drift ? pc.B.Dir : 0.0, Charge = pc.B.Charge };   // (as the server's ack has it)
             KartDrive.Step(v, pc, inp, dt);
             foreach (var e in pc.Events)
@@ -125,6 +125,8 @@ namespace SmuckoDome.Modes.Kart
         void OnAck(float[] a)
         {
             Array.Copy(a, _ack, KartAckMsg.Len);
+            // the race time the server plays my input number 0 at, counting back a tick for each: a belt turns round for both sides at the same input
+            _seq0 = a[24] > 0f ? a[24] - a[0] / 60.0 : (double?)null;
             _ackNew = true;
         }
 
@@ -151,8 +153,11 @@ namespace SmuckoDome.Modes.Kart
         const int Was = 128;
         readonly Feat[] _was = new Feat[Was];
         int _boostOff, _driftOff;
+        double? _seq0;
         /// <summary>(tests) boosts and drifts the server had to correct.</summary>
         public int BoostFixes, DriftFixes;
+        /// <summary>(tests) the number of the last input I played.</summary>
+        public int PredSeq => Pred.Seq;
 
         /// <summary>The boost and the drift both sides worked out by themselves from the same input: where they still differ after a few
         /// answers (a slipstream, an item, a near miss, a lost message), mine becomes the server's, by the difference there was

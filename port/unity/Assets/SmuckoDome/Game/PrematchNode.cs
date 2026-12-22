@@ -385,7 +385,7 @@ namespace SmuckoDome.Game
             {
                 if (!_s.Inputs.TryGetValue(pid, out var i))
                     continue;
-                if (i.Held != 0 || i.Move.Length() > 0.3f)
+                if ((i.Held & ~SmuckoDome.Core.Net.Buttons.SteerHelp) != 0 || i.Move.Length() > 0.3f)
                 {
                     Clock.Away.Remove(pid);
                     R.LogLine(GdFormat.F("%s is back (was AWAY)", PlayerName(pid)));

@@ -140,6 +140,16 @@ namespace SmuckoDome.Game.Entities
             AddWalk(s.GoWalk, tGo);
             float w = s.Work;
             string hold = s.Hold ?? "", pour = s.Pour ?? "";
+            // all of an order's takes or none (2026-12-22: without the clip she fetches with, she poured at the shelf the old way, and then
+            // "poured" the full glass at the counter, where the bottle should have been)
+            if (s.Take is { Length: > 0 } takes)
+                foreach (var need in TakesFor(s.Station, takes))
+                    if (!CanTake(need))
+                    {
+                        Debug.LogWarning("lilith: no clip for the take \"" + need + "\" (" + (TakeOf(need)?.Clip ?? "?") + "): this order the old way");
+                        s.Take = "";
+                        break;
+                    }
             switch (s.Station)
             {
                 case "taps" when s.Take == "setleft" && CanTake("pull") && CanTake("setleft"):
@@ -237,6 +247,15 @@ namespace SmuckoDome.Game.Entities
             foreach (var st in _steps)
                 st.Skip = st.Until >= 0f && st.Until <= _t;
         }
+
+        /// <summary>Every take an order needs: at its station, and at the counter.</summary>
+        public static string[] TakesFor(string station, string counter) => counter switch
+        {
+            "pour" or "shake" => new[] { "fetch", counter, "stow" },
+            "setleft" => new[] { "pull", counter },
+            "set" => new[] { station == "register" ? "low" : "reach", counter },
+            _ => new[] { counter },
+        };
 
         /// <summary>The take's clip is installed (and sampled).</summary>
         bool CanTake(string? name) => name != null && _ctl != null && Captured && _sampled.ContainsKey(name);

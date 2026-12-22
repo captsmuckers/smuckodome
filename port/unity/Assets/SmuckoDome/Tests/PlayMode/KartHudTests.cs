@@ -101,6 +101,19 @@ namespace SmuckoDome.Tests.PlayMode
                         Assert.IsTrue(R.Give(me, "minigun", 40) && R.Give(me, "mines", 3));
                         Frames(5);
                         Assert.AreEqual(("minigun", 40, "mines", 3), (sc.Item[0], sc.Ammo[0], sc.Item[1], sc.Ammo[1]));
+                        // F9: the Bat Phone, only with the playtest's keys; both hands full: instead of the second weapon
+                        bool keys = KartRaceMode.TuneKeys;
+                        KartRaceMode.TuneKeys = false;
+                        Assert.IsFalse(m.PhoneKey());
+                        KartRaceMode.TuneKeys = true;
+                        m.ByPid[1].R.Fin = false;
+                        Assert.IsTrue(m.PhoneKey());
+                        Assert.IsFalse(m.PhoneKey(), "one at a time");
+                        KartRaceMode.TuneKeys = keys;
+                        Frames(5);
+                        Assert.AreEqual(("minigun", KartRace.Phone), (sc.Item[0], sc.Item[1]));
+                        foreach (var it in KartRace.ItemTable)
+                            Assert.IsNotNull(SmuckoDome.Modes.Kart.Items.KartWeaponIcons.Of(it.Id), it.Id + " has a picture");
                         var map = new KartMap();
                         foreach (var id in KartRace.TrackIds)
                         {

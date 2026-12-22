@@ -90,6 +90,18 @@ namespace SmuckoDome.Core.Kart
             return first != null && first.Prog < (Laps - PhoneLeft) * T.LapLen;
         }
 
+        /// <summary>The playtest's key: the phone in r's hand now, whatever their place (both hands full: instead of the second weapon). False: no
+        /// race, she's out already, or they hold it.</summary>
+        public bool PhoneNow(KartRacer r, long seed)
+        {
+            if (State != "race" || r.Fin || r.Kart == null || _lilith != null || Array.Exists(r.Slots, s => s.Id == Phone))
+                return false;
+            if (FreeSlot(r) == null)
+                r.Slots[SlotN - 1].Clear();
+            _batSeed = seed;
+            return Give(r, Phone);
+        }
+
         bool PhoneRoll(KartRacer r, GodotGlobalRandom g)
         {
             if (!PhoneOk(r) || g.Randi() % 100 >= (_phones == 0 ? PhonePercent : PhoneAgain))

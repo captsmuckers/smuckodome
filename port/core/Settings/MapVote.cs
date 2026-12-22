@@ -54,6 +54,15 @@ namespace SmuckoDome.Core.Settings
             ("alley", "GRIDLOCK"), ("haunted", "GHOUL MANOR"), ("volcano", "MOUNT KABOOM"), ("space", "STAR STATION"),
         };
 
+        /// <summary>A cup's card without the hidden tracks (KartRace.Hidden).</summary>
+        static MapCard Shown(MapCard c)
+        {
+            if (SmuckoDome.Core.Kart.KartRace.Hidden.Length == 0)
+                return c;
+            var keep = Enumerable.Range(0, c.ClipLevels.Count).Where(i => !SmuckoDome.Core.Kart.KartRace.IsHidden(c.ClipLevels[i])).ToArray();
+            return c with { ClipLevels = keep.Select(i => c.ClipLevels[i]).ToArray(), Tracks = keep.Select(i => c.Tracks[i]).ToArray() };
+        }
+
         /// <summary>map_vote.gd:49-64 _base(mode_id): the cards without the head-count check (Ok = false); empty for
         /// other modes.</summary>
         public static IReadOnlyList<MapCard> Base(string modeId)
@@ -61,7 +70,7 @@ namespace SmuckoDome.Core.Settings
             switch (modeId)
             {
                 case "paintball": return Paintball;
-                case "kart": return KartCups;
+                case "kart": return KartCups.Select(Shown).ToArray();
                 default: return Array.Empty<MapCard>();
             }
         }
@@ -121,6 +130,8 @@ namespace SmuckoDome.Core.Settings
             {
                 foreach (var (id, title) in MapCatalog.KartTracks)
                 {
+                    if (SmuckoDome.Core.Kart.KartRace.IsHidden(id))
+                        continue;
                     outList.Add(new MapCard
                     {
                         Id = id, Name = title, Pic = "res://ui/levels/kart_" + id + ".png",
