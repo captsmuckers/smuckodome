@@ -306,6 +306,18 @@ namespace SmuckoDome.Tests.PlayMode
             yield return Until(h, () => p.ShotsTaken == 2, 1, "struck twice");
             yield return Until(h, () => !p.Rolling && !p.Playing, 25, "still again");
             h.Check("same again", p.Wrong == 0 && p.C.Sim.Hash() == p.Gm.Sim.Hash());
+            // a ball lying right behind the white: the cue goes over it, not through it
+            if (p.Placing)
+                yield return Click(h);
+            yield return Secs(0.5);
+            double bx = p.C.Sim.X[0] - p.AimDir.X * 0.14, by = p.C.Sim.Y[0] - p.AimDir.Y * 0.14;
+            p.C.Sim.Put(14, bx, by);
+            yield return Secs(0.1);
+            var over = PoolTable.W(bx, by, PoolTableShape.R);
+            var axis = (p.CueTip - p.CueButt).normalized;
+            var toBall = new Vector3(over.X, over.Y, -over.Z) - p.CueButt;
+            float clear = Vector3.Cross(toBall, axis).magnitude;
+            h.Check("cue over the ball", p.CueShown && clear > (float)PoolTableShape.R + 0.006f, clear);
             // LILITH: without recordings not a word (nor on the screen); with them, one remark, then she keeps still
             int said = h.C.Bar.Talk.Said;
             LoungeVoice.Dir = System.IO.Path.Combine(Application.temporaryCachePath, "no_such_lines");

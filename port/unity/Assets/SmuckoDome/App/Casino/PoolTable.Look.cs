@@ -708,6 +708,16 @@ namespace SmuckoDome.App.Lobby
             float tan = 0.035f;
             foreach (double s in new[] { To(PS.HalfW, PS.HalfL), To(OutX, OutY) })
                 tan = Mathf.Max(tan, need / Mathf.Max(0.03f, (float)s - (off * R + back)));
+            // and over any ball that lies under it
+            for (int i = 1; i < PoolSim.N; i++)
+            {
+                if (!C.Sim.On[i])
+                    continue;
+                var q = W(C.Sim.X[i], C.Sim.Y[i], PS.R).ToUnity() - ball;
+                float s = -Vector3.Dot(q, d) - (off * R + back), side = Mathf.Abs(Vector3.Dot(q, right) - (float)_side * R);
+                if (s > 0.02f && s < CueLen && side < R + 0.013f)
+                    tan = Mathf.Max(tan, (ball.y + R + 0.016f - tip.y) / Mathf.Max(0.03f, s - R * 0.5f));
+            }
             float ang = Mathf.Min(Mathf.Atan(tan), 32f * Mathf.Deg2Rad);
             float lift = stroke && _sinceStrike > 0.45f ? (_sinceStrike - 0.45f) * 0.35f : 0f;
             var dir = (d * Mathf.Cos(ang) - Vector3.up * Mathf.Sin(ang)).normalized;
