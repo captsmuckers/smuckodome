@@ -21,7 +21,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// <summary>THE BAT PHONE on the real tracks and over the wire (the rules alone: port/tests/Kart/KartLilithTests.cs).</summary>
     public class KartLilithTests
     {
-        static readonly string[] Reworked = { "court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "neon", "beach" };
+        static readonly string[] Reworked = { "court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "neon", "beach", "space" };
 
         static void Done()
         {
@@ -62,6 +62,37 @@ namespace SmuckoDome.Tests.PlayMode
                     srv.Session.Tick();
                 var R = m.Race!;
                 R.Hooks.Clear();
+                // what she says, and when: each line starts when the one before is over, one for everyone she hits, the last word till she goes
+                var said = new List<(string Group, double At, double Till)>();
+                double ran = 0.0;
+                int over = 0;
+                // (every other kart counts as a person's while she talks to it; the CPU goes on driving it)
+                int people = 0, owed = 0;
+                KartRacer? person = null;
+                var fires = R.LilithFires!;
+                R.LilithFires = (r, hit) =>
+                {
+                    fires(r, hit);
+                    if (!hit || r.Pid % 2 != 0 || !r.Cpu)
+                        return;
+                    people++;
+                    owed++;
+                    r.Cpu = false;
+                    person = r;
+                };
+                var says = R.LilithSays!;
+                R.LilithSays = (g, n, r, open) =>
+                {
+                    double secs = (g == "answer" ? KartLilithLines.AnswerS : g == "hit" ? KartLilithLines.HitS : KartLilithLines.FirstS)[n];
+                    if (open)
+                    {
+                        over += said.Count > 0 && ran < said[said.Count - 1].Till ? 1 : 0;
+                        said.Add((g, ran, ran + secs));
+                    }
+                    if (person == r)
+                        owed--;   // (in the same moment)
+                    says(g, n, r, open);
+                };
                 Physics.SyncTransforms();
                 var bad = new List<string>();
                 foreach (var d in R.T.LilithDoors())
@@ -70,14 +101,18 @@ namespace SmuckoDome.Tests.PlayMode
                             bad.Add(d.Name + " " + i);
                 CollectionAssert.IsEmpty(bad, "her ways in");
                 var log = new List<string>();
-                int calls = 0, won = 0, walls = 0;
+                int calls = 0, won = 0, walls = 0, cut = 0;
                 double at = 0.0;
                 Vec3? was = null;
                 KartRacer? caller = null;
                 string from = "";
                 for (int tick = 0; tick < 60 * 170 && R.State == "race" && !m.LabDone; tick++)
                 {
+                    ran += 1.0 / 60.0;
                     srv.Session.Tick();
+                    if (person != null)
+                        person.Cpu = true;
+                    person = null;
                     if (tick % 240 == 0)
                         yield return null;
                     if (R.LilithCar is { } car)
@@ -102,6 +137,7 @@ namespace SmuckoDome.Tests.PlayMode
                     if (caller != null && !R.LilithOnTrack)
                     {
                         long n = L(R, "lilith_first");
+                        cut += n > won && ran < said[said.Count - 1].Till ? 1 : 0;
                         log.Add(string.Format("from {0}, {1:0} s, {2}", from, R.RaceT - at, n > won ? "first place" : "home before her"));
                         won = (int)n;
                         caller = null;
@@ -119,10 +155,14 @@ namespace SmuckoDome.Tests.PlayMode
                     at = R.RaceT;
                     calls++;
                 }
-                Debug.Log(string.Format("PCLAB lilith {0}: {1} calls, {2} times first, {3} hits of {4} shots, {5} walls; ", track, calls, L(R, "lilith_first"), L(R, "hit_lilith"), L(R, "lilith_shots"), walls) + string.Join("; ", log));
+                Debug.Log(string.Format("PCLAB lilith {0}: {1} calls, {2} times first, {3} hits of {4} shots, {5} walls, {6} lines for all, {7} over another, {8} last words cut, {9} hits on people; ", track, calls, L(R, "lilith_first"), L(R, "hit_lilith"), L(R, "lilith_shots"), walls, said.Count, over, cut, people) + string.Join("; ", log));
                 Assert.GreaterOrEqual(calls, 2);
                 Assert.GreaterOrEqual(L(R, "lilith_first"), calls - 1, "she gets there");
                 Assert.AreEqual(0, walls, "through a wall");
+                Assert.AreEqual((0, 0), (over, cut), "over herself, cut short");
+                Assert.Greater(people, 0);
+                Assert.AreEqual(0, owed, "a line of their own for every person she hit, at once");
+                Assert.GreaterOrEqual(L(R, "hit_lilith"), 5L * calls, "she shoots whoever is near");
                 Assert.Greater(L(R, "hit_lilith"), 0L);
                 StringAssert.IsMatch("^(answer|hit|first)_[0-9][0-9]$", m.LilithSaid.Line);
             }
@@ -164,15 +204,33 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.IsTrue(R.Give(other.R, KartRace.Phone) && R.UseFront(other.R, false), "it rings");
                 yield return NetHandshakeTests.Until(() => c.SeenThings.Values.Any(t => t.Kind == "lilith"), 6, "she's on my screen");
                 var her = c.SeenThings.Values.First(t => t.Kind == "lilith");
-                double worst = 0.0;
+                // where she should be on my screen: where the server had her when the newest word I've heard left, run on since by the same rule (as KartClockCheck:
+                // in one process a long frame costs the server time no client can know of yet)
+                double worst = 0.0, worstNow = 0.0, now = 0.0;
+                var had = new List<(double At, KartThing Car)>();
+                KartThing? should = null;
+                int heard = c.Got.TryGetValue("move", out int h0) ? h0 : 0;
                 float t0 = Time.realtimeSinceStartup;
                 while (R.LilithCar != null && c.SeenThings.ContainsKey(her.Id) && Time.realtimeSinceStartup - t0 < 60f)
                 {
-                    worst = Math.Max(worst, Vec3.Distance(R.LilithCar.Pos, her.Pos));
+                    worstNow = Math.Max(worstNow, Vec3.Distance(R.LilithCar.Pos, her.Pos));
+                    had.Add((now, R.LilithCar.Copy()));
                     yield return null;
+                    now += Time.deltaTime;
+                    if (should != null)
+                        KartRace.MoveThing(c.T!, should, Time.deltaTime);
+                    if (c.Got.TryGetValue("move", out int h) && h != heard)
+                    {
+                        heard = h;
+                        should = had[Math.Max(0, had.FindLastIndex(x => x.At <= now - 0.06))].Car.Copy();
+                        should.Unheard = 0.0;
+                        KartRace.MoveThing(c.T!, should, 0.06);
+                    }
+                    if (should != null && c.SeenThings.ContainsKey(her.Id))
+                        worst = Math.Max(worst, Vec3.Distance(should.Pos, her.Pos));
                 }
                 yield return NetHandshakeTests.Until(() => !c.SeenThings.Values.Any(t => t.Kind == "lilith"), 5, "gone in her bats");
-                Debug.Log(string.Format("PCLAB lilith_net: {0:0.0} m apart at most, {1} messages, last said {2}", worst, c.Got["lilith"], c.LilithSaid));
+                Debug.Log(string.Format("PCLAB lilith_net: {0:0.0} m from where she should be at most ({3:0.0} m from the server's own now), {1} messages, last said {2}", worst, c.Got["lilith"], c.LilithSaid, worstNow));
                 Assert.Less(worst, 7.0, "the same place on both screens (120 ms at her speed: 5 m)");
                 Assert.AreEqual((true, cl.Net.MyId), (c.LilithSaid.Line.StartsWith("first_"), c.LilithSaid.Pid), "her last word was for me");
             }
@@ -208,6 +266,39 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.IsNull(Modes.Kart.Items.KartWeaponIcons.Of("nothing"));
         }
 
+        /// <summary>How loud she is where: full beside her, clear at 30 m, nothing past 70; the rest makes room by the same distance. And her recordings brought up
+        /// to speaking level: the same loudness for a quiet and a loud one, no peak over -1 dB, nothing bent.</summary>
+        [Test]
+        public void HerLevels()
+        {
+            double Db(double x) => 20.0 * Math.Log10(Math.Max(x, 1e-6));
+            Assert.AreEqual((1f, 1f), (KartVoiceLevels.At(0f), KartVoiceLevels.At(14f)));
+            Assert.Greater(Db(KartVoiceLevels.At(30f)), -4.5);
+            Assert.Greater(Db(KartVoiceLevels.At(45f)), -11.0);
+            Assert.AreEqual(0f, KartVoiceLevels.At(70f));
+            var curve = KartVoiceLevels.Curve;
+            for (float m = 0f, was = 1f; m <= 70f; m += 1f)
+            {
+                Assert.LessOrEqual(KartVoiceLevels.At(m), was);
+                was = KartVoiceLevels.At(m);
+                Assert.AreEqual(was, curve.Evaluate(m / 70f), 0.02f, m + " m: the source's curve");
+            }
+            Assert.That(Db(KartVoiceLevels.DuckAt(3f)), Is.InRange(-10.5, -8.0));
+            Assert.AreEqual(KartVoiceLevels.DuckAt(3f), KartVoiceLevels.DuckAt(15f));
+            Assert.AreEqual(1f, KartVoiceLevels.DuckAt(46f));
+            foreach (float amp in new[] { 0.1f, 0.4f })
+            {
+                var x = new float[24000];
+                for (int i = 0; i < x.Length; i++)
+                    x[i] = amp * Mathf.Sin(i * 0.05f) * (0.4f + 0.6f * Mathf.Abs(Mathf.Sin(i * 0.0006f))) * (0.65f + 0.35f * Mathf.Sin(i * 0.0011f));
+                KartVoiceLevels.Raise(x, 24000);
+                Assert.LessOrEqual(x.Max(Mathf.Abs), 0.8901f);
+                Assert.Greater(Db(x.Max(Mathf.Abs)), -9.0);
+                for (int i = 1; i < x.Length; i++)
+                    Assert.Less(Mathf.Abs(x[i] - x[i - 1]), 0.09f, "no click at " + i);
+            }
+        }
+
         /// <summary>Her lines, where they're installed: one file each, short, none of them clipped or silent.</summary>
         [Test]
         public void HerRecordings()
@@ -221,6 +312,7 @@ namespace SmuckoDome.Tests.PlayMode
                     var c = KartLilithVoice.Clip(KartLilithVoice.Name(g, i));
                     Assert.IsNotNull(c, KartLilithVoice.Name(g, i));
                     Assert.That(c!.length, Is.InRange(0.6f, 9f), c.name);
+                    Assert.That((new[] { KartLilithLines.AnswerS, KartLilithLines.HitS, KartLilithLines.FirstS })[g][i] - c.length, Is.InRange(-0.02, 0.3), c.name + ": KartLilithLines knows how long it is");
                 }
         }
     }

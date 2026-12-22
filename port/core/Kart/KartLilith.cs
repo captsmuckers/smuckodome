@@ -10,7 +10,9 @@ namespace SmuckoDome.Core.Kart
     /// THE BAT PHONE (the owner, 2026-12-21): rare, and only ever for the kart in last place. It rings once and Lilith comes out from the side of
     /// the road behind the caller in a kart of her own, faster than anyone, on her way to first place. Whoever is close enough as she
     /// goes by gets shot and insulted (never the caller; the rules on being hit are the same as ever: a shield or keeping away from her saves you). She draws
-    /// level with first place, shoots them, says her last word and is gone in a cloud of bats. One of her at a time, about one a race; while she's out no gunship is called and nobody turns into a tank: it's her moment.
+    /// level with first place, shoots them, stays beside them for her last word, all of it, and only then is gone in a cloud of bats. She
+    /// shoots everyone in reach. What she says for all to hear never runs into itself; a person she hits gets a line of their own at once, whatever she's saying
+    /// to the others. One of her at a time, about one a race; while she's out no gunship is called and nobody turns into a tank: it's her moment.
     /// All of it is the server's: she follows the road's line, so tunnels, ramps and roofs are nothing to her, and nobody can crash into her.
     /// </summary>
     public partial class KartRace
@@ -23,13 +25,19 @@ namespace SmuckoDome.Core.Kart
         public const double PhoneRings = 1.3;
         /// <summary>Her speed, x the karts' own: at least, at most; how long she means to take (s).</summary>
         public const double LilithMin = 1.7, LilithBend = 1.65, LilithMax = 2.7, LilithTakes = 10.0;
-        public const double LilithReach = 8.5, LilithAim = 0.18, LilithGap = 0.45, LilithSpin = 1.0, LilithOut = 1.5;
+        public const double LilithReach = 8.5, LilithAim = 0.18, LilithSpin = 1.0;
+        /// <summary>Between two shots; a breath after each line; how near first place she starts no more lines but theirs (m);
+        /// how long she waits beside one who can't be touched.</summary>
+        public const double LilithGap = 0.2, LilithBreath = 0.25, LilithSaves = 28.0, LilithWaits = 2.5;
 
         /// <summary>What she's up to (the server's own).</summary>
         sealed class LilithRun
         {
             public int Caller;
-            public double Rings, V, Lat, VertV, Gap, Beside, Out = -1.0;
+            /// <summary>Talk: seconds left of what she's saying; Beside: how long she's been level with first place with nothing else to say; Out: until the bats.</summary>
+            public double Rings, V, Lat, VertV, Gap, Talk, Beside, Out = -1.0;
+            /// <summary>Whom she was last level with; whom she has said her last word to (0 = nobody yet).</summary>
+            public int Level, Word;
             public KartThing? Car;
             public List<Vector2> In = new List<Vector2>();
             public int InI;
@@ -47,8 +55,8 @@ namespace SmuckoDome.Core.Kart
         public bool LilithOnTrack => _lilith != null;
         /// <summary>Her kart, or null.</summary>
         public KartThing? LilithCar => _lilith?.Car;
-        /// <summary>She says line `n` of a group ("answer", "hit", "first": KartLilithLines) to this racer.</summary>
-        public Action<string, int, KartRacer>? LilithSays;
+        /// <summary>She says line `n` of a group ("answer", "hit", "first": KartLilithLines) to this racer; for everyone to hear, or in their ear alone.</summary>
+        public Action<string, int, KartRacer, bool>? LilithSays;
         /// <summary>She fires at this racer (did it get them?).</summary>
         public Action<KartRacer, bool>? LilithFires;
 
@@ -139,7 +147,15 @@ namespace SmuckoDome.Core.Kart
         /// <summary>(tests) the next line of a group.</summary>
         public int LabLine(string group, int of) => NextLine(group, of);
 
-        void Say(string group, int of, KartRacer to) => LilithSays?.Invoke(group, NextLine(group, of), to);
+        void Say(LilithRun l, string group, double[] secs, KartRacer to)
+        {
+            bool open = l.Talk <= 0.0;
+            int n = NextLine(group, secs.Length);
+            if (open)
+                l.Talk = secs[n] + LilithBreath;
+            Count(open ? "lilith_lines" : "lilith_whispers");
+            LilithSays?.Invoke(group, n, to, open);
+        }
 
         // ------------------------------------------------------------------ where she comes from
 
@@ -213,7 +229,7 @@ namespace SmuckoDome.Core.Kart
                     _lilith = null;   // (nobody left to go after: she stays at the bar)
                     return;
                 }
-                Say("answer", KartLilithLines.Answer.Length, caller);
+                Say(l, "answer", KartLilithLines.AnswerS, caller);
                 l.In = WayIn(T.LapOf(new Vector2(KartPos(caller).X, KartPos(caller).Z)));
                 l.V = BaseSpeed;
                 l.InI = 1;
@@ -228,6 +244,7 @@ namespace SmuckoDome.Core.Kart
                 return;
             }
             l.Gap -= dt;
+            l.Talk = Math.Max(0.0, l.Talk - dt);
             if (l.Out >= 0.0)
             {
                 l.Out -= dt;
@@ -238,9 +255,16 @@ namespace SmuckoDome.Core.Kart
                     return;
                 }
             }
-            var first = Leading(l.Caller);
-            if (l.Out < 0.0 && (first == null || State != "race" || c.Age > 50.0))
-                l.Out = 0.4;   // (they're all home: she leaves as she came)
+            var first = l.Word != 0 ? RacerOf(l.Word) : Leading(l.Caller);
+            if (l.Out < 0.0 && l.Level != 0 && RacerOf(l.Level) is { Fin: true } home)
+            {
+                // (over the line as she drew level: she says it all the same)
+                if (l.Talk <= 0.0)
+                    LastWord(l, home);
+                first = home;
+            }
+            else if (l.Out < 0.0 && (first == null || State != "race" || c.Age > 60.0))
+                l.Out = l.Talk + 0.4;   // (they're all home: she leaves as she came)
             if (l.InI < l.In.Count)
             {
                 LilithEnter(l, c, dt);
@@ -249,8 +273,8 @@ namespace SmuckoDome.Core.Kart
             LilithDrive(l, c, first, dt);
             foreach (var o in Racers)
                 if (o != first && o.Pid != l.Caller && l.Out < 0.0)
-                    LilithShoot(l, c, o, dt);
-            if (first != null && l.Out < 0.0)
+                    LilithShoot(l, c, o, first, dt);
+            if (first != null && l.Out < 0.0 && !first.Fin)
                 LilithFinale(l, c, first, dt);
         }
 
@@ -292,13 +316,18 @@ namespace SmuckoDome.Core.Kart
         void LilithDrive(LilithRun l, KartThing c, KartRacer? first, double dt)
         {
             double want = BaseSpeed * LilithMin;
-            if (first != null && l.Out < 0.0)
+            if (first?.Kart != null && (l.Out < 0.0 || l.Word != 0))
             {
                 double fv = Flat(first.Kart!.Velocity).LengthGd(), gap = AheadOf(c, first);
                 want = GdMath.Clamp(fv + gap / Math.Max(4.0, LilithTakes - c.Age), Math.Max(BaseSpeed, fv) * LilithMin, BaseSpeed * LilithMax);
                 if (gap < 14.0)   // (she draws level, and stays there until she's had her word)
                     want = Math.Max(3.0, Math.Min(want, fv + (gap - 0.5) * 2.2));
             }
+            // (time to aim: she doesn't tear through people she has yet to shoot)
+            if (l.Word == 0)
+                foreach (var o in Racers)
+                    if (o != first && o.Pid != l.Caller && o.Kart != null && !o.Fin && !Safe(o) && !l.Shot.Contains(o.Pid) && AheadOf(c, o) is var a && a > -4.0 && a < 16.0)
+                        want = Math.Min(want, Flat(o.Kart.Velocity).LengthGd() + 11.0);
             // no faster into a bend than something on wheels could look
             Vector2 Way(double from) { var d = RoadAt(c.S + from + 3.0, 0.0) - RoadAt(c.S + from, 0.0); return new Vector2(d.X, d.Z).Normalized(); }
             for (double x = 0.0; x < 45.0; x += 7.5)
@@ -308,7 +337,7 @@ namespace SmuckoDome.Core.Kart
             }
             l.V = GdMath.MoveToward(l.V, want, (want < l.V ? 45.0 : 26.0) * dt);
             // the lane with nobody in it
-            double? near = first != null && l.Out < 0.0 && Math.Abs(AheadOf(c, first)) < 16.0 ? LatAt(new Vector2(KartPos(first).X, KartPos(first).Z)) : (double?)null;
+            double? near = first?.Kart != null && (l.Out < 0.0 || l.Word != 0) && Math.Abs(AheadOf(c, first)) < 16.0 ? LatAt(new Vector2(KartPos(first).X, KartPos(first).Z)) : (double?)null;
             double half = T.W * 0.5 - 1.1, best = 1e9, lane = l.Lat;
             for (double x = -half; x <= half + 0.01; x += half / 4.0)
             {
@@ -360,36 +389,53 @@ namespace SmuckoDome.Core.Kart
         bool LilithFire(LilithRun l, KartThing c, KartRacer o)
         {
             l.Shot.Add(o.Pid);
-            l.Gap = LilithGap;
             bool hit = Hit(o, LilithSpin, RacerOf(l.Caller), "lilith");
+            l.Gap = LilithGap;
             Count("lilith_shots");
             LilithFires?.Invoke(o, hit);
             return hit;
         }
 
-        void LilithShoot(LilithRun l, KartThing c, KartRacer o, double dt)
+        void LilithShoot(LilithRun l, KartThing c, KartRacer o, KartRacer? first, double dt)
         {
             if (l.Shot.Contains(o.Pid) || !LilithSees(l, c, o, dt))
                 return;
-            if (LilithFire(l, c, o))
-                Say("hit", KartLilithLines.Hit.Length, o);
+            if (!LilithFire(l, c, o))
+                return;
+            // a person: their own line, now. A CPU: one for the others to hear, if she isn't saying anything (nor about to have her last word)
+            bool saves = first?.Kart != null && AheadOf(c, first) is var g && g < LilithSaves && g > -10.0;
+            if (!o.Cpu || (l.Talk <= 0.0 && !saves))
+                Say(l, "hit", KartLilithLines.HitS, o);
         }
 
-        /// <summary>Level with first place: a shot, the last word, and she's off in her bats. (Out of the last wreck and nothing can touch
-        /// them yet: she waits a moment beside them, then has her word all the same.)</summary>
+        /// <summary>Level with first place: she stays there till she has finished what she was saying, then a shot and the last word. (Out of the last
+        /// wreck and nothing can touch them yet: she waits a moment, then has her word all the same.)</summary>
         void LilithFinale(LilithRun l, KartThing c, KartRacer first, double dt)
         {
             double gap = AheadOf(c, first);
             if (gap > 6.0 || Flat(KartPos(first) - c.Pos).LengthGd() > LilithReach + 4.0)
+            {
+                if (gap > 30.0)
+                    l.Level = 0;   // (they got away)
+                return;
+            }
+            l.Level = first.Pid;
+            if (l.Talk > 0.0)
                 return;
             l.Beside += dt;
             if (LilithSees(l, c, first, dt, 8f))   // (over her shoulder, if need be)
                 LilithFire(l, c, first);
-            else if (l.Beside < 2.5)
+            else if (l.Beside < LilithWaits)
                 return;
+            LastWord(l, first);
+        }
+
+        void LastWord(LilithRun l, KartRacer to)
+        {
             Count("lilith_first");
-            Say("first", KartLilithLines.First.Length, first);
-            l.Out = LilithOut;
+            l.Word = to.Pid;
+            Say(l, "first", KartLilithLines.FirstS, to);
+            l.Out = l.Talk;
         }
     }
 

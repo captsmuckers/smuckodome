@@ -219,8 +219,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>lounge.gd:205-207 play_label: what the crosshair says over a seat / the jukebox ("[LMB] Sit").</summary>
         public override string? PlayLabel(string place) => place == "j0" || place == "j1" ? "" : "{grab} Sit";   // (the jukeboxes: no prompt, the aim highlight is the cue)
 
-        /// <summary>Sitting down, and the jukebox (its own sound): no click. Several may press a jukebox at once.</summary>
-        public override bool QuietEnter(string place) => true;
+        /// <summary>Several may press a jukebox at once.</summary>
         public override bool SharedPlace(string place) => place == "j0" || place == "j1";
 
         /// <summary>lounge.gd:190-202 play_zone: a seat's whole chair or stool; the jukebox's whole cabinet.</summary>

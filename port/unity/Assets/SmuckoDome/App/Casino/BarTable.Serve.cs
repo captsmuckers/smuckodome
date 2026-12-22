@@ -48,7 +48,7 @@ namespace SmuckoDome.App.Lobby
         public static readonly (string Name, float X, float Z, Vec3 Face)[] Stations =
         {
             ("home", CasinoRoom.LilithX, HomeZ, Cust),
-            ("taps", CasinoRoom.LilithX + 0.25f, 3.43f, Cust),   // (half a metre to the side of the taps: the handles by her right hand, the glass under them in her left)
+            ("taps", CasinoRoom.LilithX + 0.38f, 3.43f, Cust),   // (half a metre to the side of the taps: the handles by her right hand, the glass under them in her left)
             ("shelf", AisleX1 - 0.05f, 0.45f, Back),
             ("glasses", AisleX1 - 0.05f, 3.55f, Back),
             ("register", AisleX1 - 0.05f, 1.45f, Back),

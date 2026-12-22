@@ -586,7 +586,7 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         [UnityTest, Category("Slow")]
-        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "neon", "beach")] string track) => Sixteen(track, false);
+        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "neon", "beach", "space")] string track) => Sixteen(track, false);
 
         /// <summary>The same with --kart-wave3.</summary>
         [UnityTest, Category("Slow")]
@@ -594,10 +594,10 @@ namespace SmuckoDome.Tests.PlayMode
 
         IEnumerator Sixteen(string track, bool riot)
         {
-            KartRaceMode.Riot = riot;
             double plain = 0.0;
             long stuck = 0, most = 0;
             yield return Race(track, false, (_, lm, __, laps) => { plain = laps.Average(); stuck = L(lm, "unstuck"); });
+            KartRaceMode.Riot = riot;   // (Done puts it back after each race)
             yield return Race(track, true, (_, lm, w, laps) =>
             {
                 most = w.Put;

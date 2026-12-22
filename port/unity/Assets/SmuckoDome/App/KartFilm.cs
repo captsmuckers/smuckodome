@@ -34,6 +34,7 @@ namespace SmuckoDome.App
     /// (a T below 0 is on the grid, before the lights go green: -2 the red comes on, -1 the yellow; it starts at -3.5)
     /// </code>
     /// </summary>
+    [DefaultExecutionOrder(20000)]
     public sealed class KartFilm : MonoBehaviour
     {
         public static bool On => Array.Exists(Environment.GetCommandLineArgs(), a => a.StartsWith("--kart-film=", StringComparison.Ordinal));
@@ -104,8 +105,23 @@ namespace SmuckoDome.App
 
         void Pin(ScriptableRenderContext ctx, UnityEngine.Camera cam)
         {
-            if (_pinned?.Pin is not { } p || _rig == null || cam != _rig.Cam)
+            if (_rig == null || cam != _rig.Cam || Where() is not { } w)
                 return;
+            cam.transform.SetPositionAndRotation(w.At, w.Rot);
+            cam.fieldOfView = w.Fov;
+        }
+
+        /// <summary>The ears go where the picture is taken from. (Unity has placed its listener for the frame before anything is drawn.)</summary>
+        void LateUpdate()
+        {
+            if (Where() is { } w && Game.Audio.AudioSystem.I != null)
+                Game.Audio.AudioSystem.I.Ear.SetPositionAndRotation(w.At, w.Rot);
+        }
+
+        (Vector3 At, Quaternion Rot, float Fov)? Where()
+        {
+            if (_pinned?.Pin is not { } p)
+                return null;
             if (_pinned.End is { } e)
             {
                 float k = Mathf.SmoothStep(0f, 1f, (float)((_pinned.T - _pinned.From) / (_pinned.T1 - _pinned.From)));
@@ -129,8 +145,7 @@ namespace SmuckoDome.App
                     (_herAt, _herRot) = (her.position, Quaternion.Euler(0f, her.eulerAngles.y, 0f));   // (she's gone: from where she was)
                 (at, to) = (_herAt + _herRot * at, _herAt + _herRot * to);
             }
-            cam.transform.SetPositionAndRotation(at, Quaternion.LookRotation(to - at, Vector3.up));
-            cam.fieldOfView = p.Fov;
+            return (at, Quaternion.LookRotation(to - at, Vector3.up), p.Fov);
         }
 
         int _said;

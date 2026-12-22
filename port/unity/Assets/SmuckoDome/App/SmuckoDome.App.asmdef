@@ -7,6 +7,7 @@
         "SmuckoDome.Net",
         "FishNet.Runtime",
         "Unity.InputSystem",
+        "Unity.TextMeshPro",
         "SmuckoDome.Modes.Template",
         "SmuckoDome.Modes.SprinklerJump",
         "SmuckoDome.Modes.PatioPanic",
