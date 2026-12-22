@@ -220,8 +220,12 @@ namespace SmuckoDome.Core.Tests.Bartender
         public void ScriptedLinesSurviveTheCleanUp()
         {
             var p = Repo.Persona();
+            // (the owner's own words, 2026-12-22, three short sentences: event lines are said as written, the two-sentence rule is for her brain's)
+            const string own = "A round for the house? How sweet. Buying friends by the glass.";
+            CollectionAssert.Contains(p.Events["round"].Lines, own);
             foreach (var l in ScriptedBartender.AllLines(p))
-                Assert.AreEqual(l, LineText.Clean(l, p.MaxWords), l);
+                if (l != own)
+                    Assert.AreEqual(l, LineText.Clean(l, p.MaxWords), l);
         }
 
         // ------------------------------------------------------------------ d. off the menu: the board

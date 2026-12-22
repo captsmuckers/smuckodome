@@ -168,6 +168,14 @@
       "Face first, how graceful. Someone fetch a mop.",
       "Lights out. Wake them when they're ready to be embarrassed."
     ] },
+    "round": { "mood": "smirk", "lines": [
+      "A round for the house? How sweet. Buying friends by the glass.",
+      "Somebody's feeling generous. Drink up before the regret sets in.",
+      "Darling, they still won't like you. But for one free drink, they'll pretend."
+    ] },
+    "round_alone": { "mood": "amused", "lines": [
+      "A round for the whole bar, and it's just you. That's the saddest thing I've poured all week."
+    ] },
     "idle": { "mood": "bored", "lines": [
       "Another quiet night. My favourite kind of customer is the one who leaves.",
       "Somebody order something. The silence is almost as dull as the company."

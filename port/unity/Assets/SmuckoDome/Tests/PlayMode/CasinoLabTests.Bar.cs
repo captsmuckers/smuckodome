@@ -223,7 +223,11 @@ namespace SmuckoDome.Tests.PlayMode
             }
             else if (m.ContainsKey("drinks_done") && !m.ContainsKey("bell") && lab.T - (double)m["_t0"]! > 0.3)
             {
+                int barks = bar.Talk.Barks;
                 m["bell"] = Bpt(c, 1, "bar", "bell");
+                m["bell_say"] = bar.Talk.LastReply?.Say ?? "";
+                if (bar.Talk.Barks != barks + 1 || !((string)m["bell_say"]!).StartsWith("A round for the whole bar, and it's just you", StringComparison.Ordinal))
+                    m["fail_bell_say"] = m["bell_say"];   // (LILITH says it: nobody else is here)
                 bool fails = false;
                 foreach (var k in m.Keys)
                     fails |= k.StartsWith("fail", StringComparison.Ordinal);

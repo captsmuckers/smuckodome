@@ -274,7 +274,7 @@ namespace SmuckoDome.Tests.PlayMode
         // ------------------------------------------------------------------ casino_quiet
 
         /// <summary>casino_quiet (fix_lab.gd:368-404): no screen text lines in the casino. No casino source calls Note() /
-        /// Announce() (App/Casino/*.cs, as fix_lab.gd scans casino/*.gd); the daily stack, Grandma's pity chips, TIPSY, SING!
+        /// Announce() (App/Casino/*.cs, as fix_lab.gd scans casino/*.gd); the daily stack, Grandma's pity chips, SING!
         /// and a big-win callout pop up in the room or go on the High Rollers board; no announce reaches the screen.</summary>
         [UnityTest]
         public IEnumerator Quiet() => WingRun("casino_quiet", 15, (lab, c, gs, y, me) =>
@@ -318,7 +318,7 @@ namespace SmuckoDome.Tests.PlayMode
                     w.PityT = 0;
                     c.PityCheck(1);
                     m["pity"] = w.Chips;
-                    c.Bar.AddBuzz(1, 25.0);   // TIPSY
+                    c.Bar.AddBuzz(1, 25.0);   // (tipsy: no word for it any more, the owner 2026-12-22)
                     y.Respawn(me, L.At(CasinoRoom.Stage + new Vec3(0, 1.0f, 0)));   // SING!
                     c.CalloutNow("Lab won 9,999 on the slots (50x)!");
                     return true;
@@ -336,9 +336,9 @@ namespace SmuckoDome.Tests.PlayMode
         {
             var said = (List<object?>)m["pops"]!;
             return ((List<object?>)m["text_calls"]!).Count == 0 && (long)m["sources_n"]! > 10 && (string)m["ann"]! == "" && (long)m["topped_up"]! == 1000
-                && (long)m["pity"]! == 100 && !said.Contains("+800 CHIPS") && said.Contains("GRANDMA") && said.Contains("TIPSY") && said.Contains("SING!")
+                && (long)m["pity"]! == 100 && !said.Contains("+800 CHIPS") && said.Contains("GRANDMA") && !said.Contains("TIPSY") && said.Contains("SING!")
                 && ((string)m["board"]!).StartsWith("JUST NOW\nLab won 9,999", StringComparison.Ordinal) && (string)m["prompt_on_stage"]! == "";
-        }, "ann \"\", board \"JUST NOW\\nLab won 9,999 on the slots (50x)!\\n\\nHIGH ROLLERS...\", pity 100, pops [GRANDMA,TIPSY,SING!], prompt_on_stage \"\", "
+        }, "ann \"\", board \"JUST NOW\\nLab won 9,999 on the slots (50x)!\\n\\nHIGH ROLLERS...\", pity 100, pops [GRANDMA,SING!], prompt_on_stage \"\", "
             + "text_calls [], topped_up 1000, ok");
         // ------------------------------------------------------------------ casino_fair
 

@@ -295,9 +295,10 @@ namespace SmuckoDome.App.Lobby
             }
             O.Tab[pid] = O.Tab.Get(pid, 0) + price;
             // (owner, 2026-12-20: no arcade sounds at the bar: the round bell rings silent for now; a real bell sound could come back)
-            Casino.Pop(-1, L.At(new Vec3(CasinoRoom.BarX, CasinoRoom.BarH + 1.4f, BellZ)), "ROUND ON " + Casino.Mode.PNameOf(pid).ToUpperInvariant() + "!", Casino.PopGold, 1.2);
             foreach (var q in at)
                 O.Queue.Add((q, 0));
+            // (LILITH says who's paying, to the one who is, in the owner's words, 2026-12-22: persona events.round, round_alone)
+            Talk.Bark(pid, at.Count == 1 && at[0] == pid ? "round_alone" : "round");
             return "";
         }
 
@@ -616,8 +617,6 @@ namespace SmuckoDome.App.Lobby
             int lv = LevelOf(pid);
             if (lv != _lvl.Get(pid, 0))
             {
-                if (lv > _lvl.Get(pid, 0) && lv < 4)
-                    Casino.PopHead(pid, B.LevelNames[lv], Casino.PopPink);
                 _lvl[pid] = lv;
             }
             if (pb != null)
@@ -709,10 +708,7 @@ namespace SmuckoDome.App.Lobby
             int pid = p.PeerId;
             var mg = Mugs[e.Eid];
             if (mg.Sips <= 0)
-            {
-                Casino.Pop(pid, e.Position + Vec3.UnitY * 0.5f, "EMPTY", Casino.PopGrey, 0.8);   // (throw it at someone)
-                return;
-            }
+                return;   // (empty, as anyone can see: throw it at someone. No floating words at LILITH'S: the owner, 2026-12-22)
             var d = B.Drinks[mg.D];
             mg.Sips--;
             e.Meta["state"] = (long)(B.Sips - mg.Sips);
@@ -749,9 +745,6 @@ namespace SmuckoDome.App.Lobby
                 case "hot":
                     if (!Fire.ContainsKey(pid))
                         Fire[pid] = 5.0;
-                    break;
-                case "pickle":
-                    Casino.PopHead(pid, "NO HICCUPS", new Rgba(0.7f, 0.85f, 0.3f));
                     break;
             }
             Casino.Game.Sfx("gulp", p.Position + Vec3.UnitY * 1.4f, 0.9, _rng.RandfRange(0.9f, 1.15f));
@@ -818,7 +811,7 @@ namespace SmuckoDome.App.Lobby
             Bcast("_c_card", (long)e.Eid, txt);
         }
 
-        /// <summary>bar.gd:813-840 _toast: CHEERS.</summary>
+        /// <summary>bar.gd:813-840 _toast: a clink, and chips for those in it.</summary>
         void Toast(IPlayer p, Mug mg)
         {
             _sips.RemoveAll(s => _now - s.T >= ToastWindow);
@@ -843,11 +836,8 @@ namespace SmuckoDome.App.Lobby
                 if (n > 0)
                 {
                     _toastCd[s.Pid] = 60.0;
-                    Casino.AddChips(s.Pid, n, true);
-                    Casino.PopHead(s.Pid, "CHEERS +" + n, Casino.PopGold, 1.0, true);
+                    Casino.AddChips(s.Pid, n, true);   // (the wallet card shows them; the clink says the rest)
                 }
-                else
-                    Casino.PopHead(s.Pid, "CHEERS", Casino.PopGold, 1.0, true);
             }
             _sips.Clear();
         }

@@ -319,5 +319,25 @@ namespace SmuckoDome.Core.Tests.Bartender
             }
             Assert.AreEqual(p.Events["passed_out"].Lines.Count, seen.Count, "every line comes up");
         }
+
+        /// <summary>The bell: a round for the bar, or for yourself when nobody else is there (the owner's pick, 2026-12-22). Every line can come up on a
+        /// first night, and each is recorded on the next start.</summary>
+        [TestCase("round", 3)]
+        [TestCase("round_alone", 1)]
+        public void TheRoundBark(string ev, int lines)
+        {
+            var p = Repo.Persona();
+            var s = new ScriptedBartender(p, new GodotRng(2));
+            var seen = new HashSet<string>();
+            for (int i = 0; i < lines * 3; i++)
+            {
+                var r = s.Bark(ev);
+                Assert.IsNotNull(r);
+                CollectionAssert.Contains(ScriptedBartender.AllLines(p), r!.Say);
+                seen.Add(r.Say);
+            }
+            Assert.AreEqual(lines, seen.Count, "every line comes up");
+            CollectionAssert.AreEquivalent(p.Events[ev].Lines, seen);
+        }
     }
 }

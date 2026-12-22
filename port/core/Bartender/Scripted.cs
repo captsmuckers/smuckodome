@@ -242,7 +242,7 @@ namespace SmuckoDome.Core.Bartender
             };
         }
 
-        /// <summary>A game-event bark (greet, won_big, lost_big, broke, order_ready, idle, passed_out). Null for an unknown event.</summary>
+        /// <summary>A game-event bark (greet, won_big, lost_big, broke, order_ready, idle, passed_out, round, round_alone). Null for an unknown event.</summary>
         /// <param name="facts">Tonight's facts about the player it's for (none: nothing known). A bark never snaps, so a line that
         /// claims a past ("Back again.", "Your usual mistake") is said only when the facts show it (take 6).</param>
         public BrainReply? Bark(string eventId, TonightFacts? facts = null)
