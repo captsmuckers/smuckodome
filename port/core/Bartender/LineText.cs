@@ -596,6 +596,7 @@ namespace SmuckoDome.Core.Bartender
         {
             s = StageDirections.Replace(s, "");
             // (2026-12-22: "It was just... a mirror." was split at the dots and lost its end)
+            s = Regex.Replace(s, @"\b(so|very|too|such|just|a|an|the|your|my|how)\s*(?:…|\.{2,})\s*(?=[a-z])", "$1 ", RegexOptions.IgnoreCase);
             s = Regex.Replace(s, @"\s*(?:…|\.{2,})\s*(?=[a-z])", ", ");
             s = Regex.Replace(s, @"\s*(?:…|\.{2,})", ".");
             s = Punct(s.Replace("!", ".").Replace("..", ".").Replace("’", "'"));

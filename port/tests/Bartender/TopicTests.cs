@@ -214,7 +214,7 @@ namespace SmuckoDome.Core.Tests.Bartender
         [Test]
         public void EllipsesDontCutALine()
         {
-            Assert.AreEqual("The glass wasn't erased, T. It was just, shy around you.", LineText.Clean("The glass wasn't erased, T. It was just... shy around you."));
+            Assert.AreEqual("The glass wasn't erased, T. It was just shy around you.", LineText.Clean("The glass wasn't erased, T. It was just... shy around you."));
             Assert.AreEqual("Careful. You might like it.", LineText.Clean("Careful… You might like it."));
         }
 
@@ -243,6 +243,8 @@ namespace SmuckoDome.Core.Tests.Bartender
         [TestCase("Mm, look at you, still ordering like a man who's never lost.", "Mm, look at you, still ordering like someone who's never lost.")]
         [TestCase("You look like a man who's just won a bet he didn't know he was in.", "You look like someone who's just won a bet they didn't know they were in.")]
         [TestCase("Still looking like a man who thinks he's charming.", "Still looking like someone who thinks they're charming.")]
+        [TestCase("That's the look of a man who's lost his nerve.", "That's the look of someone who's lost their nerve.")]
+        [TestCase("I prefer the drama of a man who can't quit.", "I prefer the drama of someone who can't quit.")]
         [TestCase("Says the man who tips in lint.", "Says the one who tips in lint.")]
         [TestCase("You're not the kind of man who drinks water.", "You're not the kind of person who drinks water.")]
         [TestCase("It costs a lot to keep a man like you alive.", "It costs a lot to keep someone like you alive.")]
@@ -295,7 +297,7 @@ namespace SmuckoDome.Core.Tests.Bartender
         public void AnotherIsJustDropped()
         {
             var (b, llm) = Make(action: "pour");
-            llm.Lines.Enqueue(Line("Another Hot Sauce Shot. Try not to cry."));
+            llm.Lines.Enqueue(Line("Ah, another Hot Sauce Shot. Try not to cry."));
             var r = Say(b, "And a shot.");
             Assert.AreEqual("Hot Sauce Shot. Try not to cry.", r.Say);
             Assert.AreEqual(0, r.Retries);

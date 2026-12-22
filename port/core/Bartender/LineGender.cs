@@ -14,7 +14,7 @@ namespace SmuckoDome.Core.Bartender
         const string NotThem = @"(?!(?:last|dead|old|other|first)\b)";
         /// <summary>"like a man", "says the man", "for a man", "you're a brave man", "keep a man", "another man".</summary>
         static readonly Regex GuessedOne = new Regex(
-            @"(?<lead>\b(?:like|such|as|says|for|from|you're|you are|you were|you look|keep|serve|served|serving|watch|watching|watched|when|if|it's|is|takes|still|just|only|of course|to)\s+|^|[.?,]\s*)(?<det>a|an|the|another|my|one)\s+"
+            @"(?<lead>\b(?:(?<!\b(?:portrait|painting|picture|sketch|photo|story|ghost|blood|head) )of(?= an? )|like|such|as|says|for|from|you're|you are|you were|you look|keep|serve|served|serving|watch|watching|watched|when|if|it's|is|takes|still|just|only|of course|to)\s+|^|[.?,]\s*)(?<det>a|an|the|another|my|one)\s+"
             + @"(?<adj>(?:" + NotThem + @"(?!of\b|in\b|with\b)[a-z'-]+\s+){0,2}?)" + Who + @"\b(?=(?:'s)?(?<after>\s+[a-z]+|[.?,]|$))", I);
         static readonly Regex GuessedKind = new Regex(@"\b(?<lead>kind|sort|type) of " + Who + @"\b", I);
         static readonly Regex GuessedLikeYou = new Regex(@"\b(?:(?<det>a|an|the|another)\s+)?(?<adj>(?:[a-z'-]+\s+)?)(?:" + Who + @"|(?<many>men|women|boys|girls|guys|gentlemen|ladies)) like (?<you>you|yourself)\b", I);

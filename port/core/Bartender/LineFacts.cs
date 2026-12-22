@@ -848,7 +848,7 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>"Another Hot Sauce Shot. Bold." -> "Hot Sauce Shot. Bold." (a menu drink right after it), else unchanged.</summary>
         public static string DropAnother(string say)
         {
-            var m = Regex.Match(say, @"^\s*another\s+(?=\S)", I);
+            var m = Regex.Match(say, @"^\s*(?:(?:ah|oh|mm+|well|so)\b[.,]?\s+)?another\s+(?=\S)", I);
             if (!m.Success)
                 return say;
             string rest = say.Substring(m.Length);
