@@ -182,6 +182,9 @@ namespace SmuckoDome.Core.Kart
             return GdMath.Sign(k) * Math.Pow(Math.Abs(k), 1.0 / t.DriftCurve);
         }
 
+        /// <summary>How fast a spin-out of t seconds turns (rad/s): whole turns, so it ends up facing on.</summary>
+        public static double SpinRate(double t) => Math.PI * 2.0 * Math.Max(1.0, Math.Round(9.0 * t / (Math.PI * 2.0))) / t;
+
         /// <summary>The turn rate gripping at full lock (rad/s) at speed v.</summary>
         public static double GripRate(KartTune t, double v, double top)
             => GdMath.Lerp(t.TurnLow, t.TurnTop, GdMath.Clamp((v - 6.0) / Math.Max(top - 6.0, 1.0), 0.0, 1.0)) * GdMath.Clamp(v / 3.0, 0.0, 1.0);
@@ -270,8 +273,8 @@ namespace SmuckoDome.Core.Kart
             bool spinning = c.SpinT > 0.0;
             if (!spinning)
                 c.SpinW = 0.0;
-            else if (c.SpinW == 0.0)   // (whole turns: it ends up facing on)
-                c.SpinW = Math.PI * 2.0 * Math.Max(1.0, Math.Round(9.0 * c.SpinT / (Math.PI * 2.0))) / c.SpinT;
+            else if (c.SpinW == 0.0)
+                c.SpinW = SpinRate(c.SpinT);
             if (spinning)
                 c.SpinT = Math.Max(0.0, c.SpinT - dt);
             if (c.Locked || spinning)

@@ -221,11 +221,11 @@ namespace SmuckoDome.Modes.Kart
         public void Read(NetReader r) { Seq = r.Int(); Raw = r.Vec2(); B = r.Int(); }
     }
 
-    /// <summary>kart_race.gd:1704-1715 _c_ack: 25 floats (the acked seq, position, rotation, velocity, boost_t, boost_pow,
-    /// spin_t, top, base_top, accel_k, grip_k, steer_k, locked, drafting; and since the new handling: which way it drifts, its charge, boosts stacked, the race time it was at).</summary>
+    /// <summary>kart_race.gd:1704-1715 _c_ack: 26 floats (the acked seq, position, rotation, velocity, boost_t, boost_pow,
+    /// spin_t, top, base_top, accel_k, grip_k, steer_k, locked, drafting; and since the new handling: which way it drifts, its charge, boosts stacked, the race time it was at, how often it's been put back on the road).</summary>
     public sealed class KartAckMsg : INetMessage
     {
-        public const int Len = 25;
+        public const int Len = 26;
         public readonly float[] A = new float[Len];
         public void Write(NetWriter w) { for (int i = 0; i < Len; i++) w.Float(A[i]); }
         public void Read(NetReader r) { for (int i = 0; i < Len; i++) A[i] = r.Float(); }
