@@ -9,7 +9,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 CLI="${CLI:-$REPO/port/unity/Builds/LinuxClient/SmuckoDome.x86_64}"
 SCRIPT=${1:?usage: yard_film.sh SCRIPT}; shift
 PORT=${LAB_PORT:?set LAB_PORT}
-if (( PORT < 7800 || PORT > 8029 )); then echo "LAB_PORT must be 7800-8029" >&2; exit 2; fi
+if (( PORT < 7800 || PORT > 8079 )); then echo "LAB_PORT must be 7800-8079" >&2; exit 2; fi
 SIZE=${SIZE:-1280x720}; DN=${DISPLAY_N:-95}
 [ -x "$CLI" ] || { echo "no client at $CLI" >&2; exit 1; }
 [ -e /tmp/.X11-unix/X$DN ] && { echo "display :$DN is taken" >&2; exit 1; }

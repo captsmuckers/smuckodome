@@ -41,7 +41,7 @@ namespace SmuckoDome.App.Yard
     /// </code>
     /// A joined player (<c>--join=HOST</c>) films too, at the game's own pace: no tp, beside, stats or dump there.
     /// </summary>
-    public sealed class YardFilm : MonoBehaviour
+    public sealed partial class YardFilm : MonoBehaviour
     {
         const string Flag = "--yard-film=";
         static string Arg => Array.Find(Environment.GetCommandLineArgs(), a => a.StartsWith(Flag, StringComparison.Ordinal)) ?? "";
@@ -197,6 +197,7 @@ namespace SmuckoDome.App.Yard
                     _shown.Clear();
                     break;
                 case "dump": Dump(p[1]); break;
+                case "hold1": case "lob": case "burst": case "score": yield return Play(p); break;   // (YardFilm.Games.cs)
                 default: Debug.Log("YardFilm: what is \"" + p[0] + "\"?"); break;
             }
         }

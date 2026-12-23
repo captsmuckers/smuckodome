@@ -86,6 +86,11 @@ namespace SmuckoDome.App
         public SmuckoDome.App.Lobby.Casino? Casino => Area?.Casino;
         /// <summary>SMUCKO'S is indoors: the camera keeps off its walls (CameraRig.SideClear).</summary>
         public override bool CamIndoors(System.Numerics.Vector3 focus) => Casino != null && SmuckoDome.App.Lobby.CasinoRoom.InCasino(focus);
+        /// <summary>Up in the yard the camera stays inside its walls: they're drawn 3 m high but solid only to 1.2 m, so from the bowling lane's
+        /// near end it looked in over the coping. (Down in SMUCKO'S: its own walls.)</summary>
+        public override SmuckoDome.Core.Gd.Aabb CamRoom(Vec3 focus)
+            => focus.X > YardGames.X0 - 1f && focus.X < YardGames.X1 + 1f && focus.Z > YardGames.Z0 - 1f && focus.Z < YardGames.Z1 + 1f
+                ? new SmuckoDome.Core.Gd.Aabb(new Vec3(YardGames.X0, -5f, YardGames.Z0), new Vec3(YardGames.X1 - YardGames.X0, 65f, YardGames.Z1 - YardGames.Z0)) : default;
         public override float CamArm(Vec3 from, Vec3 dir, float len) => YardLayout.GarageArm(from, dir, len);
         /// <summary>The evening over the yard (this machine's; off while its viewer is down in SMUCKO'S).</summary>
         public YardLook Look = null!;

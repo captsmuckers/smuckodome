@@ -104,7 +104,13 @@ namespace SmuckoDome.Game.Entities
             Looks.Part(transform, PrimitiveType.Cube, Vector3.zero, size, pc);
             Radius = System.Math.Max(0.2, size.magnitude * 0.5);
             box.sharedMaterial = mat;
+            if (d.TryGetValue("model", out var bmv) && bmv is string bmn && Made.ContainsKey(bmn))
+                Dress(d);
         }
+
+        /// <summary>Models put together in code, by the name data "model" asks for: drawn while no art model of that name is installed (as
+        /// VehicleLook.Made). Each builds under the given root, in the body's own space; no colliders. (The yard's games: App/Yard/YardGamesLook.)</summary>
+        public static readonly System.Collections.Generic.Dictionary<string, System.Action<Transform>> Made = new System.Collections.Generic.Dictionary<string, System.Action<Transform>>();
 
         /// <summary>Port-only data "com_y": the centre of mass this far up the body's own axis (m; negative: below its
         /// origin), set after the colliders so Unity doesn't recompute it. A low one keeps a tall glass standing when it's
@@ -137,6 +143,15 @@ namespace SmuckoDome.Game.Entities
             var rs = GetComponentsInChildren<Renderer>();
             if (rs.Length == 0)
                 return;
+            if (Made.TryGetValue(mn, out var made) && SmuckoDome.Game.World.Models.Load(mn) == null)
+            {
+                var root = new GameObject(mn.Substring(mn.LastIndexOf('/') + 1)).transform;
+                root.SetParent(transform, false);
+                made(root);
+                foreach (var r in rs)
+                    r.enabled = false;
+                return;
+            }
             var pos = transform.position;
             var rot = transform.rotation;
             transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
