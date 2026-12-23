@@ -116,14 +116,14 @@ namespace SmuckoDome.App.Lobby
                 kp.BuildKeys(root, StAt(i, OnSd(-0.138, 0.44) + n * 0.002f), StDir(i, across), StDir(i, dd), StDir(i, n), 0.08f, 0.092f);
                 kp.BuildLed(root, StAt(i, OnSd(-0.07, 0.12) + n * 0.001f), StDir(i, -dd), StDir(i, n), 0.17f, 0.2f);
                 kp.BuildPresets(root, StAt(i, OnSd(-0.138, -0.04)), StDir(i, across), StDir(i, dd), StDir(i, n), 0.08f, 0.092f);
-                Btn.Add(this, "s" + i + ".play", root, WorldButtonPose.Face(StAt(i, OnSd(-0.09, -0.3)), StDir(i, n), StDir(i, -dd)), new ButtonOptions
+                WingMachine.FitCap(Btn.Add(this, "s" + i + ".play", root, WorldButtonPose.Face(StAt(i, OnSd(-0.09, -0.3)), StDir(i, n), StDir(i, -dd)), new ButtonOptions
                 {
                     Glyph = "PLAY", Label = "PLAY (BET IN)", Color = new Rgba(0.35f, 0.9f, 0.3f), Size = new Vec3(0.3f, 0.05f, 0.16f), GlyphH = 0.07,
-                });
-                Btn.Add(this, "s" + i + ".cash", root, WorldButtonPose.Face(StAt(i, OnSd(0.12, -0.3)), StDir(i, n), StDir(i, -dd)), new ButtonOptions
+                }));
+                WingMachine.FitCap(Btn.Add(this, "s" + i + ".cash", root, WorldButtonPose.Face(StAt(i, OnSd(0.12, -0.3)), StDir(i, n), StDir(i, -dd)), new ButtonOptions
                 {
                     Glyph = "CASH OUT", Label = "CASH OUT", Color = new Rgba(1.0f, 0.75f, 0.15f), Size = new Vec3(0.3f, 0.05f, 0.16f), GlyphH = 0.05,
-                });
+                }));
                 if (Bld.Draws)
                 {
                     WingCab.Station(root, StCols[i]);

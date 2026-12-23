@@ -108,6 +108,18 @@ namespace SmuckoDome.App.Lobby
             Mroot.localRotation = RotOf(Yaw).ToUnity();
             Console();
             BuildGame();
+            foreach (var k in Btn.All.Keys())
+                if (Btn.All[k].Tid == Id && !Kp.Handles(Btn.All[k].Bid))
+                    FitCap(Btn.All[k]);
+        }
+
+        /// <summary>The word on a cap keeps clear of the cap's edges (looks only: the button stays its size).</summary>
+        internal static void FitCap(CasinoButtons.Btn e)
+        {
+            if (e.Glyph == null || e.Glyph.Text == "")
+                return;
+            var m = SmuckoDome.Game.World.WorldText.Measure(e.Glyph.Text, e.Glyph.Size, e.Glyph.PixelSize);
+            e.Glyph.transform.localScale = Vector3.one * Math.Min(1f, Math.Min(e.Size.X * 0.80f / Math.Max(0.001f, m.X), e.Size.Z * 0.86f / Math.Max(0.001f, m.Y)));
         }
 
         protected virtual void BuildGame() { }
@@ -148,7 +160,8 @@ namespace SmuckoDome.App.Lobby
                 return;
             WingCab.Screen(Mroot, c, wd, ht);
             _ledT = Bld.LabelText(Mroot, "", c + new Vec3(0.015f, 0, 0), 64, new Rgba(1, 1, 1), false, ht * 0.28 / 64.0, 0, null, 90.0, false);
-            _ledFit = wd * 0.92;
+            _ledFit = wd * 0.90;
+            _ledTall = ht * 0.92;
             LedSet(LedText, LedCol);
         }
 
@@ -384,7 +397,7 @@ namespace SmuckoDome.App.Lobby
         double _holdUntil = -1.0;
         /// <summary>The drawn status LED (null where nothing draws or the game has none) and the width it fits.</summary>
         SmuckoDome.Game.World.WorldText? _ledT;
-        double _ledFit;
+        double _ledFit, _ledTall;
         /// <summary>The last round's end as shown (labs / the view): why, pay, mult.</summary>
         public (string Why, long Pay, double Mult)? Ended;
         /// <summary>Coin bursts out of the machine toward the player (wins; the PC's effect), and the coins of the last one.</summary>
@@ -454,7 +467,10 @@ namespace SmuckoDome.App.Lobby
         {
             foreach (var bid in bids)
                 if (Btn.All.TryGetValue(CasinoButtons.Key(Id, bid), out var e) && e.Glyph != null && GlyphText(bid) is { Length: > 0 } t && e.Glyph.Text != t)
+                {
                     e.Glyph.Text = t;
+                    FitCap(e);
+                }
         }
 
         /// <summary>wing_machine.gd:189 led_idle: the LED's idle line (not while a result is held on it).</summary>
@@ -483,11 +499,8 @@ namespace SmuckoDome.App.Lobby
             // wing_machine.gd:199-210 led_text: the colour, and shrunk to fit the screen's width
             _ledT.Text = txt;
             _ledT.Color = col.ToUnity();
-            int longest = 0;
-            foreach (var ln in txt.Split('\n'))
-                longest = Math.Max(longest, ln.Length);
-            double em = 0.6 * _ledT.PixelSize * 64.0;
-            _ledT.transform.localScale = Vector3.one * (float)Math.Min(1.0, _ledFit / Math.Max(0.001, longest * em));
+            var size = SmuckoDome.Game.World.WorldText.Measure(txt, _ledT.Size, _ledT.PixelSize);
+            _ledT.transform.localScale = Vector3.one * (float)Math.Min(1.0, Math.Min(_ledFit / Math.Max(0.001, size.X), _ledTall / Math.Max(0.001, size.Y)));
         }
 
         protected bool Mine() => COwn == MeId;
