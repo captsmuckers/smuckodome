@@ -193,6 +193,25 @@ namespace SmuckoDome.App.Lobby
             Caps("hi", "lo");
         }
 
+        /// <summary>How long the next card takes to turn: until then nothing on the machine says what it is.</summary>
+        public const double TurnTime = Card.Slide + Card.FlipTime;
+        /// <summary>What the machine says (the LED, the odds, the lit buttons): the state, but only once the card that made it has turned.
+        /// (Until 2026-12-23 the new multiplier stood there half a second before the card.)</summary>
+        (bool On, long Bet, double Mult, int Step, int Card, double Prod) _says = (false, 0L, 1.0, 0, -1, 1.0);
+        double _turned = -1.0;
+        /// <summary>The next card is on its way.</summary>
+        public bool Turning => Clock < _turned;
+
+        /// <summary>The card has turned (or there was none to wait for): the machine says how it stands now.</summary>
+        void Say()
+        {
+            _says = (COn, CBet, CMult, CStep, CCard, CProd);
+            if (COn)
+                LedSet("BET " + W.Fmt(CBet) + "   " + MultX(CMult) + "\nCASH OUT " + (CStep > 0 ? W.Fmt(W.PayOf(CBet, CMult)) : "-"), new Rgba(0.45f, 1.0f, 0.55f));
+            else
+                LedIdle("HIGHER\nOR LOWER?", new Rgba(1.0f, 0.85f, 0.35f));
+        }
+
         protected override void ReadView(GdDict<string, object?> s)
         {
             CCard = s.ContainsKey("card") ? (int)I(s["card"]) : -1;
@@ -204,17 +223,17 @@ namespace SmuckoDome.App.Lobby
                     CHist.Add((int)I(o));
         }
 
-        /// <summary>hilo.gd:224-233 _odds: "×1.34 71%", "×1.00 100%" on a can't-lose guess, "-" when it can't win.</summary>
+        /// <summary>hilo.gd:224-233 _odds: "×1.34 71%", "×1.00 100%" on a can't-lose guess, "-" when it can't win; nothing while the card turns.</summary>
         public string Odds(bool hi)
         {
-            if (!COn || CCard < 0)
+            if (Turning || !_says.On || _says.Card < 0)
                 return "";
-            int r = H.Rank(CCard);
+            int r = H.Rank(_says.Card);
             if (H.Factor(r, hi) <= 0.0)
                 return "-";
             if (H.Factor(r, hi) == 1.0)
-                return MultX(CMult) + " 100%";
-            return MultX(H.NextMult(CProd, r, hi)) + " " + GdFormat.Str((long)Math.Round(H.Chance(r, hi) * 100.0)) + "%";
+                return MultX(_says.Mult) + " 100%";
+            return MultX(H.NextMult(_says.Prod, r, hi)) + " " + GdFormat.Str((long)Math.Round(H.Chance(r, hi) * 100.0)) + "%";
         }
 
         public override string HoverLabel(string bid)
@@ -238,12 +257,12 @@ namespace SmuckoDome.App.Lobby
             switch (bid)
             {
                 case "play":
-                    return !COn;
+                    return !_says.On;
                 case "hi":
                 case "lo":
-                    return COn && CCard >= 0 && H.Factor(H.Rank(CCard), bid == "hi") >= 1.0;
+                    return _says.On && _says.Card >= 0 && H.Factor(H.Rank(_says.Card), bid == "hi") >= 1.0;
                 case "cash":
-                    return COn && CStep > 0;
+                    return _says.On && _says.Step > 0;
             }
             return false;
         }
@@ -261,7 +280,14 @@ namespace SmuckoDome.App.Lobby
                 if (!fresh)
                 {
                     string last = CLast;
-                    After(Card.Slide + Card.FlipTime * 0.5, () => FlipFx(last));
+                    double at = _turned = Clock + TurnTime;
+                    After(TurnTime, () =>
+                    {
+                        if (_turned > at)
+                            return;   // (another one is turning already: it says it)
+                        Say();
+                        FlipFx(last);
+                    });
                 }
             }
             int deals = _drawn;
@@ -271,10 +297,8 @@ namespace SmuckoDome.App.Lobby
                 HistShown.Add(CHist[k]);
             if (deals != Deals)
                 _look?.Deal(BigCard, HistShown);   // (now: a card that loses is followed at once by an empty state)
-            if (COn)
-                LedSet("BET " + W.Fmt(CBet) + "   " + MultX(CMult) + "\nCASH OUT " + (CStep > 0 ? W.Fmt(W.PayOf(CBet, CMult)) : "-"), new Rgba(0.45f, 1.0f, 0.55f));
-            else
-                LedIdle("HIGHER\nOR LOWER?", new Rgba(1.0f, 0.85f, 0.35f));
+            if (!Turning)
+                Say();
         }
 
         void FlipFx(string last)
@@ -294,11 +318,12 @@ namespace SmuckoDome.App.Lobby
         /// <summary>hilo.gd:303-319 ended: a bust waits for the losing card to flip.</summary>
         protected override void OnEnded(string why, long pay, double mult)
         {
-            double delay = why == "bust" ? Card.Slide + Card.FlipTime : 0.0;
+            double delay = Turning ? _turned - Clock : 0.0;   // (a bust, or the cap: with the card, not before)
             HoldFor(delay + 3.5);
             _shown = -2;
             After(delay, () =>
             {
+                Say();
                 ShowEnd(why, pay, mult, "WRONG!");
                 if (pay > 0)
                     LedHold("WIN " + W.Fmt(pay) + "\n" + MultX(mult), new Rgba(1.0f, 0.9f, 0.3f));
