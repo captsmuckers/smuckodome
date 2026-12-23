@@ -363,5 +363,68 @@ namespace SmuckoDome.Core.Tests.Net
             q.Receive(new InputFrame { Seq = 11 });
             Assert.AreEqual(12u, Take(), "and nothing older after it");
         }
+
+        /// <summary>The start signal: held on the spot, the stick already forward. The signal takes a while to come, so the server is that far ahead by
+        /// then: the body is there at once, what's drawn follows in steps legs can make.</summary>
+        [Test]
+        public void HandedBackTheDrawnBodyCatchesUpWithoutALeap()
+        {
+            const float Dt = 1f / 60f;
+            var cl = new Mover();
+            var p = new PredictionClient<S>(cl);
+            var srv = new Mover();
+            const int Lag = 4;   // (ticks each way)
+            var up = new Queue<InputFrame>();
+            var down = new Queue<(uint, S, bool)>();
+            Vector3? was = null;
+            float longest = 0, back = 0, off = 0;
+            for (uint t = 1; t <= 180; t++)
+            {
+                var f = In(t, 1, 0);
+                p.LocalInput(f, t, Dt);
+                p.Frame(Dt);
+                var at = cl.St.P + p.DrawOffset;
+                if (was is Vector3 w) { longest = Math.Max(longest, Vector3.Distance(at, w)); back = Math.Max(back, w.X - at.X); }
+                was = at;
+                off = Math.Max(off, p.DrawOffset.Length());
+                up.Enqueue(f);
+                if (up.Count > Lag)
+                {
+                    var g = up.Dequeue();
+                    bool held = g.Seq < 60;
+                    if (!held) srv.Step(g, Dt);
+                    down.Enqueue((g.Seq, srv.Capture(), held));
+                }
+                if (down.Count > Lag)
+                {
+                    var (seq, st, held) = down.Dequeue();
+                    p.Suspend(held);
+                    p.ServerState(seq, st, Dt);
+                }
+            }
+            Assert.Greater(off, 0.2f, "it had something to catch up with");
+            Assert.Less(longest, 0.18f, "the longest step drawn (a walk's is 0.083)");
+            Assert.AreEqual(0f, back, 1e-6f, "never backwards");
+            Assert.AreEqual(0f, p.DrawOffset.Length(), 1e-3f, "and then it's where the body is");
+            Assert.AreEqual(0, p.Corrections, "which is no correction");
+        }
+
+        [Test]
+        public void HandedBackSomewhereElseItIsSimplyThere()
+        {
+            foreach (bool told in new[] { false, true })
+            {
+                var cl = new Mover();
+                var p = new PredictionClient<S>(cl);
+                p.LocalInput(In(1, 0, 0), 1, 1f / 60);
+                p.Suspend(true);
+                p.ServerState(1, new S(), 1f / 60);
+                p.LocalInput(In(2, 0, 0), 2, 1f / 60);
+                p.Suspend(false);
+                if (told) p.Resync();   // (a respawn that was announced, however near)
+                p.ServerState(2, new S { P = new Vector3(told ? 1f : 5f, 0, 0) }, 1f / 60);
+                Assert.AreEqual(Vector3.Zero, p.DrawOffset, "put somewhere else: nothing to follow");
+            }
+        }
     }
 }

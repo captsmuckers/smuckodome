@@ -253,7 +253,7 @@ namespace SmuckoDome.Tests.PlayMode
                     if (prev is Vec3 p)
                     {
                         back = Math.Max(back, at.Z - p.Z);
-                        if (at.DistanceTo(p) > 0.2) leaps++;
+                        if (at.DistanceTo(p) > 0.3) leaps++;   // (a walk is 0.1; catching up after the start signal 0.2 at first, by the delay)
                     }
                     prev = at;
                 };
@@ -277,8 +277,7 @@ namespace SmuckoDome.Tests.PlayMode
                     double host = there.Position.DistanceTo(a), own = here.DrawnPosition.DistanceTo(b);
                     string line = GdFormat.F("match %d: %.2f m on the host, %.2f m on their screen, %d corrections, at most %.3f m the wrong way, %d leaps", (long)round, host, own, (long)corr, back, (long)leaps);
                     Debug.Log("PCLAB lava_round " + line);
-                    // (one leap: at the start signal the screen catches up with the way the signal took)
-                    if (host < 0.5 || Math.Abs(host - own) > 0.1 || corr > 6 || back > 0.03 || leaps > 1)   // (the tower is another each time: some furniture may be in the way)
+                    if (host < 0.5 || Math.Abs(host - own) > 0.1 || corr > 6 || back > 0.03 || leaps > 0)   // (the tower is another each time: some furniture may be in the way)
                         bad.Add(line);
                     there.Position = new Vec3(there.Position.X, -80f, there.Position.Z);   // (lost in the lava)
                     yield return srv.UntilTicks(() => ((PlayerBody)there).Eliminated, 5, "toasted");
