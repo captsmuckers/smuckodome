@@ -230,8 +230,7 @@ namespace SmuckoDome.Game
         public void Tick()
         {
             double dt = Dt;
-            WalkDraw.BeforeTick();
-            TickDraw.BeforeTick(this);
+            DrawnAway.BeforeTick();
             PreTick?.Invoke();
             if (_net.IsServer)
             {

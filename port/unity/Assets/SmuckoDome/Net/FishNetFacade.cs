@@ -271,11 +271,16 @@ namespace SmuckoDome.Net
                 kv.Value.Reset(stream);
         }
 
+        /// <summary>(tests) every message as it leaves, whoever it's for.</summary>
+        public Action<ushort, ArraySegment<byte>>? Outgoing;
+
         ArraySegment<byte> Encode<T>(T msg) where T : INetMessage
         {
             _w.Reset();
             msg.Write(_w);
-            return _w.ToSegment();
+            var body = _w.ToSegment();
+            Outgoing?.Invoke(IdOf<T>(), body);
+            return body;
         }
 
         void SendTo(int pid, ushort id, ArraySegment<byte> body, Delivery delivery, int stream)
