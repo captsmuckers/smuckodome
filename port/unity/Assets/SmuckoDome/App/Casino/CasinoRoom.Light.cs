@@ -66,7 +66,7 @@ namespace SmuckoDome.App.Lobby
             new Pool(new Vec3(-1.0f, 5.0f, -7.2f), new Vec3(-1.0f, 0.8f, -10.9f), 62f, 2.5f, Rose),              // the stage
             new Pool(new Vec3(5.0f, 4.6f, -8.8f), new Vec3(5.0f, 1.8f, -11.7f), 62f, 2.2f, Warm),               // the High Rollers
             new Pool(PegLight, new Vec3(11.6f, 2.6f, -10.9f), 82f, 2.5f, Rose),              // the peg wall
-            new Pool(new Vec3(-11.0f, 5.4f, 6.6f), new Vec3(-14.4f, 1.6f, 8.9f), 62f, 1.4f, Warm),               // the big wheel
+            new Pool(new Vec3(-11.0f, 7.6f, 6.6f), new Vec3(-14.4f, 1.6f, 8.9f), 62f, 1.4f, Warm),               // the big wheel
             // the walkways
             // (bare bulbs in open shades: they light what stands round them too, the fronts of the machines and the faces)
             Pool.Bulb(-6.6f, -0.4f, 7.0f), Pool.Bulb(-5.4f, -5.6f, 6.4f), Pool.Bulb(6.6f, -3.6f, 7.0f), Pool.Bulb(6.8f, 3.2f, 7.0f), Pool.Bulb(3.4f, 9.6f, 5.5f), Pool.Bulb(-3.4f, 9.6f, 5.5f), Pool.Bulb(-10.6f, 6.2f, 5.0f),
@@ -75,11 +75,11 @@ namespace SmuckoDome.App.Lobby
             // up under the ceiling
             Pool.Glow(-7.5f, 7.6f, -6.0f, 26f, 7.4f, Ember), Pool.Glow(-7.5f, 7.6f, 6.0f, 26f, 7.4f, Ember),
             Pool.Glow(7.5f, 7.6f, -4.5f, 26f, 7.4f, Ember), Pool.Glow(7.5f, 7.6f, 6.0f, 26f, 7.4f, Ember), Pool.Glow(1.5f, 7.0f, 1.5f, 26f, 7.4f, Ember),
-            Pool.Glow(11.6f, 4.0f, -8.6f, 9f, 4.9f, new Rgba(1, 0.78f, 0.88f)),   // the peg wall, from close by
+            Pool.Glow(11.6f, 4.0f, -8.6f, 4.5f, 4.9f, new Rgba(1, 0.78f, 0.88f)),   // the peg wall, from close by
         };
 
         /// <summary>The Rec Room: a rail of small spots over the middle (never in front of a sign on the walls).</summary>
-        const float RailX = 8.8f, RailY = 5.0f, RailZ0 = 13.6f, RailZ1 = 22.4f;
+        const float RailX = 8.8f, RailY = 6.3f, RailZ0 = 13.6f, RailZ1 = 22.4f;
 
         static readonly Pool[] WingPools =
         {
@@ -108,16 +108,18 @@ namespace SmuckoDome.App.Lobby
                 if (p.Angle == 0f)
                 {
                     PointLight(m, C + p.At - new Vec3(0, p.At.Y == LampY ? 0.7f : 0f, 0), p.Col, p.B, p.Range, true);
-                    if (p.At.Y == LampY)
-                        Lamp(m, p.At);
                     continue;
                 }
                 SpotLight(m, p, p.At, p.To);
-                if (p.At.Y == LampY)
-                    Lamp(m, p.At);
-                else if (p.At != FanLight && p.At != StairLight && p.At != PegLight)
-                    Can(m, p.At, p.To, p.At.X != RailX);
             }
+            Fuse(m, 100f, t =>
+            {
+                foreach (var p in pools)
+                    if (p.At.Y == LampY)
+                        Lamp(t, p.At);
+                    else if (p.Angle > 0f && p.At != FanLight && p.At != StairLight && p.At != PegLight)
+                        Can(t, p.At, p.To, p.At.X != RailX);
+            });
         }
 
         static void SpotLight(Transform m, Pool p, Vec3 at, Vec3 to)
@@ -166,7 +168,7 @@ namespace SmuckoDome.App.Lobby
                 var o = (C + at).ToUnity();
                 var n = into.ToUnity();
                 var side = Vector3.Cross(Vector3.up, n);
-                int nx = Mathf.CeilToInt(wide / 0.17f), ny = Mathf.CeilToInt((y1 - y0) / 0.17f), b = _v.Count;
+                int nx = Mathf.CeilToInt(wide / 0.3f), ny = Mathf.CeilToInt((y1 - y0) / 0.27f), b = _v.Count;
                 for (int j = 0; j <= ny; j++)
                     for (int i = 0; i <= nx; i++)
                     {
@@ -204,7 +206,7 @@ namespace SmuckoDome.App.Lobby
                 mesh.SetColors(_c);
                 mesh.SetTriangles(_t, 0);
                 mesh.RecalculateBounds();
-                Part(m, "wall glow", mesh, Material(), -C + default(Vec3)).transform.localPosition = Vector3.zero;
+                Part(m, "wall glow", mesh, Material(), default).transform.localPosition = Vector3.zero;
             }
 
             static Material? _mat;
@@ -231,11 +233,11 @@ namespace SmuckoDome.App.Lobby
             var g = new KitBuilder(m, C + at + new Vec3(0, SconceY, 0), new Vec3(0, MathF.Atan2(into.X, into.Z) * 180f / MathF.PI, 0), "sconce");   // (+z: the room)
             var opal = RoomMat("sconce opal", new Rgba(1f, 0.80f, 0.52f), 0.5f, 0f, 1.15f);
             g.Box(CasinoKit.Brass, new Vec3(0.13f, 0.46f, 0.025f), new Vec3(0, 0.02f, 0.025f), 0.01f);
-            g.Rod(opal, 0.048f, 0.27f, new Vec3(0, 0.02f, 0.115f));
+            g.Rod(opal, 0.048f, 0.27f, new Vec3(0, 0.02f, 0.115f), sides: 16);
             foreach (float s in new[] { -1f, 1f })
             {
-                g.Rod(CasinoKit.Brass, 0.062f, 0.035f, new Vec3(0, 0.02f + s * 0.15f, 0.115f));
-                g.Rod(CasinoKit.Brass, 0.045f, 0.03f, new Vec3(0, 0.02f + s * 0.18f, 0.115f));
+                g.Rod(CasinoKit.Brass, 0.062f, 0.035f, new Vec3(0, 0.02f + s * 0.15f, 0.115f), sides: 16);
+                g.Rod(CasinoKit.Brass, 0.045f, 0.03f, new Vec3(0, 0.02f + s * 0.18f, 0.115f), sides: 16);
                 g.Box(CasinoKit.Brass, new Vec3(0.05f, 0.022f, 0.08f), new Vec3(0, 0.02f + s * 0.15f, 0.06f), 0.006f);
             }
             g.Done();
@@ -269,6 +271,40 @@ namespace SmuckoDome.App.Lobby
             if (name == "lamp" || name == "spot")
                 g.layer = PlanarMirror.HiddenLayer;   // (Pools: their own light isn't on them)
             return g;
+        }
+
+        /// <summary>What `build` makes under the transform it gets, as few objects: one a material and `cell` metres of floor. For parts that never move or
+        /// hide, of our own meshes. (An object takes eight lights: big cells are for what few lamps reach.)</summary>
+        static void Fuse(Transform m, float cell, Action<Transform> build)
+        {
+            if (!Bld.Draws)
+                return;
+            var t = new GameObject("fuse").transform;
+            t.SetParent(m, false);
+            build(t);
+            var b = new Dictionary<(Material, int, int, int), List<CombineInstance>>();
+            foreach (var mf in t.GetComponentsInChildren<MeshFilter>())
+            {
+                var mats = mf.GetComponent<MeshRenderer>().sharedMaterials;
+                var x = m.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                var at = x.MultiplyPoint3x4(mf.sharedMesh.bounds.center);
+                for (int i = 0; i < mf.sharedMesh.subMeshCount; i++)
+                {
+                    var k = (mats[i], mf.gameObject.layer, Mathf.FloorToInt(at.x / cell + 0.5f), Mathf.FloorToInt(at.z / cell + 0.5f));
+                    if (!b.TryGetValue(k, out var l))
+                        b[k] = l = new List<CombineInstance>();
+                    l.Add(new CombineInstance { mesh = mf.sharedMesh, subMeshIndex = i, transform = x });
+                }
+            }
+            foreach (var kv in b)
+            {
+                var mesh = new Mesh { name = "fused", indexFormat = IndexFormat.UInt32 };
+                mesh.CombineMeshes(kv.Value.ToArray(), true, true);
+                var g = Part(m, "fused", mesh, kv.Key.Item1, default);
+                g.transform.localPosition = Vector3.zero;
+                g.layer = kv.Key.Item2;
+            }
+            UnityEngine.Object.DestroyImmediate(t.gameObject);
         }
 
         static Material BrassMat => CasinoKit.Brass;

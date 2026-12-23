@@ -215,7 +215,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>A velvet curtain 1.1 m wide at the top, 4 m long, gathered at the hip and falling free under it; deep folds. (z out)</summary>
-        static Mesh CurtainMesh() => Made("curtain", () => Folds(72, 26, (u, v) =>
+        static Mesh CurtainMesh() => Made("curtain", () => Folds(64, 16, (u, v) =>
         {
             float y = 4f * (1f - v), tie = Mathf.Exp(-Mathf.Pow((y - 1.25f) / 0.62f, 2f)), low = y < 1.25f ? Mathf.Clamp01((1.25f - y) / 1.25f) : 0f;
             float wide = Mathf.Lerp(1.0f, 0.24f, tie) * (1f - low * 0.42f), off = Mathf.Lerp(0f, -0.23f, Mathf.Max(tie, low * 0.7f));
@@ -224,7 +224,7 @@ namespace SmuckoDome.App.Lobby
         }));
 
         /// <summary>The swag across the stage: five scallops of velvet hanging from the rod.</summary>
-        static Mesh SwagMesh() => Made("swag", () => Folds(150, 14, (u, v) =>
+        static Mesh SwagMesh() => Made("swag", () => Folds(90, 10, (u, v) =>
         {
             float w = StageSize.X, k = u * 5f, f = k - Mathf.Floor(k), dip = Mathf.Sqrt(Mathf.Clamp01(1f - Mathf.Pow(f * 2f - 1f, 2f)));
             return new Vector3((u - 0.5f) * w, 0.1f - v * (0.26f + 0.36f * dip), 0.05f + 0.10f * dip * Mathf.Sin(v * Mathf.PI * 0.9f) + 0.018f * Mathf.Sin(v * 26f) * dip + 0.02f * Mathf.Cos(f * Mathf.PI * 2f * 3f) * (1f - dip * 0.5f));

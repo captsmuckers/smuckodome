@@ -116,9 +116,10 @@ namespace SmuckoDome.App.Lobby
             Solid(m, new Vec3(hx * 2 + t * 4, t, hz * 2 + t * 4), C + new Vec3(0, CeilH + t * 0.5f, 0), Ceiling);
             if (!Bld.Draws)
                 return;
+            RoomSight.Watch(m);
             CarpetFloor(m, MainLook, -hx, hx, -hz, hz);
-            Coffers(m, MainLook, -hx, hx, -hz, hz);
-            MainWalls(m);
+            Fuse(m, 12f, t => Coffers(t, MainLook, -hx, hx, -hz, hz));
+            Fuse(m, 6.4f, MainWalls);
             CeilingFan(m);
             foreach (var (pl, yaw) in new[] { (new Vec3(-11.0f, 0, 11.3f), 20f), (new Vec3(-14.3f, 0, -11.3f), 140f), (new Vec3(8.5f, 0, -11.3f), 250f), (new Vec3(14.2f, 0, 11.2f), 75f), (new Vec3(-14.3f, 0, 0.6f), 310f) })
                 Palm(m, pl, yaw);
@@ -216,7 +217,7 @@ namespace SmuckoDome.App.Lobby
             var mid = C + new Vec3(0, rise * 0.5f, (RampZ0 + RampZ1) * 0.5f) - new Vec3(0, MathF.Cos(ang), -MathF.Sin(ang)) * (th * 0.5f);
             Bld.Box(m, new Vec3(RampX * 2, th, slope), mid, Panel, new Vec3(angD, 0, 0)).Named("Ramp").Unseen();
             Bld.Box(m, new Vec3(RampX * 2 + 1.0f, rise, L.Half.Y - RampZ1), C + new Vec3(0, rise * 0.5f, (RampZ1 + L.Half.Y) * 0.5f), Panel).Unseen();
-            StairsLook(m);   // (CasinoRoom.Dressing.cs: treads, runner, rails)
+            Fuse(m, 100f, StairsLook);   // (CasinoRoom.Dressing.cs: treads, runner, rails)
             foreach (float sx in new[] { -1f, 1f })
             {
                 Bld.Collider(m, new Vec3(0.15f, 1.2f, ln), C + new Vec3(sx * (RampX + 0.1f), rise * 0.5f + 0.4f, (RampZ0 + RampZ1) * 0.5f));
