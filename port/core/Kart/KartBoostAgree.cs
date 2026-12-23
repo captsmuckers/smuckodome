@@ -21,8 +21,10 @@ namespace SmuckoDome.Core.Kart
         readonly Note[] _notes = new Note[Keep];
         int _last, _off, _since;
 
-        /// <summary>(tests) how often the server put it right.</summary>
-        public int Fixes;
+        /// <summary>(tests) how often the server put it right; and by more than a moment (Moment s): a boost one side hadn't got, not the same one burnt a little less
+        /// (in the air it burns half as fast, and over a crest two centimetres decide who's in the air).</summary>
+        public int Fixes, Wrong;
+        public const double Moment = 0.15;
 
         static int At(int seq) => ((seq % Keep) + Keep) % Keep;
 
@@ -73,6 +75,8 @@ namespace SmuckoDome.Core.Kart
             }
             _off = 0;
             Fixes++;
+            if (Math.Abs(d) > Moment)
+                Wrong++;
             return x - old;
         }
 
