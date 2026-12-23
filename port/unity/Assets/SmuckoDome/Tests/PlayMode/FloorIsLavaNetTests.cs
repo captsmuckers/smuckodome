@@ -147,6 +147,167 @@ namespace SmuckoDome.Tests.PlayMode
             }
         }
 
+        /// <summary>Joined in the yard, as everybody does, then the tower, the yard, a kart race and the tower again, 60 ms away: each time in the tower
+        /// they walk, on the host as on their own screen. (The host asked only at a player's first input whether their body walks by its own
+        /// inputs: whoever came in through the yard stood still in the tower for good, 2026-12-23.)</summary>
+        [UnityTest]
+        public IEnumerator FromTheYardTheyWalkInTheTower()
+        {
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(13), dedicated: true, modes: new ModeRegistry());   // (nobody else to bump into: that isn't predicted)
+                srv.Session.ServerLoadMode("lobby");
+                using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("60,10,0", new GodotRng(4244))!);
+                int relay = proxy.StartManual("127.0.0.1", LabPort.At(13));
+                srv.PumpEachTick(proxy);
+                srv.Node.MaxFrameTicks = 1;
+                var cl = Join(LabPort.At(13), "Yardie", kids, relay);
+                cl.Node.MaxFrameTicks = 1;
+                int n = -1;   // (ticks walked, 40 one way and 40 back; -1: stands)
+                cl.Session.LocalBot = (pid, t) => new InputFrame
+                {
+                    Move = n < 0 ? Vec2.Zero : new Vec2(n++ / 40 % 2 == 0 ? 1 : -1, 0), Aim = new Vec3(0, 0, -1), CamOrigin = GdVec.Inf, Human = true,
+                };
+                yield return srv.UntilTicks(() => cl.Net.MyId != 0 && srv.Session.PlayersByPeer.ContainsKey(cl.Net.MyId) && cl.Session.Mode != null, 20, "in the yard");
+                int me = cl.Net.MyId;
+                var bad = new List<string>();
+                foreach (string mode in new[] { "lobby", "floor_is_lava", "lobby", "kart", "floor_is_lava" })
+                {
+                    if (srv.Session.ModeId != mode)
+                        srv.Session.ServerLoadMode(mode);
+                    yield return srv.UntilTicks(() => cl.Session.ModeId == mode && cl.Session.PlayersByPeer.ContainsKey(me), 30, mode + " on the client");
+                    n = -1;   // (what was under way when it loaded has come in by now)
+                    yield return srv.WaitTicks(2.0);
+                    n = 0;
+                    if (mode != "floor_is_lava")
+                    {
+                        yield return srv.WaitTicks(2.0);   // (inputs under way when the next one loads)
+                        continue;
+                    }
+                    var there = srv.Session.PlayersByPeer[me];
+                    var here = cl.Session.PredBody!;
+                    var a = there.Position;
+                    var b = here.Mover!.S.Pos;
+                    double farT = 0, farH = 0;
+                    yield return srv.WaitTicks(0.5);
+                    int corr = cl.Session.Pred!.Corrections;
+                    for (int i = 0; i < 40; i++)
+                    {
+                        yield return srv.WaitTicks(0.1);
+                        farT = Math.Max(farT, there.Position.DistanceTo(a));
+                        farH = Math.Max(farH, here.Mover!.S.Pos.DistanceTo(b));
+                    }
+                    corr = cl.Session.Pred.Corrections - corr;
+                    n = -1;
+                    yield return srv.WaitTicks(1.0);
+                    double off = there.Position.DistanceTo(here.Mover!.S.Pos);
+                    string line = GdFormat.F("walked %.2f m on the host, %.2f m on their screen, %d corrections in 4 s, %.3f m apart standing", farT, farH, (long)corr, off);
+                    Debug.Log("PCLAB lava_from_yard " + line);
+                    if (farT < 2.0 || Math.Abs(farT - farH) > 0.3 || corr > 2 || off > 0.05)
+                        bad.Add(line);
+                }
+                Assert.IsEmpty(bad, string.Join("\n", bad));
+            }
+            finally
+            {
+                foreach (var k in kids) k.Dispose();
+            }
+        }
+
+        /// <summary>From the yard into a real round with the stick held from the start, as people do: from the first second their own screen goes
+        /// one way in even steps; then the lava gets them and they swim on as a lurker; and in the next match they walk again: after the results and the yard, and
+        /// straight from tower to tower, as from practice.</summary>
+        [UnityTest]
+        public IEnumerator FromTheYardAliveThenALurkerThenTheNextMatch()
+        {
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(14), dedicated: true, modes: new ModeRegistry());
+                srv.Session.ServerLoadMode("lobby");
+                using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("60,10,0", new GodotRng(4245))!);
+                int relay = proxy.StartManual("127.0.0.1", LabPort.At(14));
+                srv.PumpEachTick(proxy);
+                srv.Node.MaxFrameTicks = 1;
+                var cl = Join(LabPort.At(14), "Yardie", kids, relay);
+                cl.Node.MaxFrameTicks = 1;
+                Join(LabPort.At(14), "Other", kids);    // (two more, or the round is over with the first toast)
+                Join(LabPort.At(14), "Third", kids);
+                var move = Vec2.Zero;
+                cl.Session.LocalBot = (pid, t) => new InputFrame { Move = move, Aim = new Vec3(0, 0, -1), CamOrigin = GdVec.Inf, Human = true };
+                yield return srv.UntilTicks(() => cl.Net.MyId != 0 && srv.Session.PlayersByPeer.Count == 3 && cl.Session.Mode != null, 20, "three in the yard");
+                int me = cl.Net.MyId;
+                yield return srv.WaitTicks(1.0);
+                move = new Vec2(0, -1);
+                var bad = new List<string>();
+                // drawn each client tick: how far it went the wrong way, and steps no legs make
+                double back = 0;
+                int leaps = 0;
+                Vec3? prev = null;
+                bool watch = false;
+                cl.AfterTick += () =>
+                {
+                    if (!watch || cl.Session.PredBody == null) return;
+                    var at = cl.Session.PredBody.DrawnPosition;
+                    if (prev is Vec3 p)
+                    {
+                        back = Math.Max(back, at.Z - p.Z);
+                        if (at.DistanceTo(p) > 0.2) leaps++;
+                    }
+                    prev = at;
+                };
+                for (int round = 1; round <= 3; round++)
+                {
+                    move = new Vec2(0, -1);
+                    srv.Session.ServerLoadMode("floor_is_lava");
+                    var m = (FloorIsLavaMode)srv.Session.Mode!;
+                    yield return srv.UntilTicks(() => m.Phase == Core.Modes.RoundPhase.Play && cl.Session.PredBody != null, 30, "match " + round);
+                    var there = srv.Session.PlayersByPeer[me];
+                    var a = there.Position;
+                    var here = cl.Session.PredBody!;
+                    var b = here.DrawnPosition;
+                    int corr = cl.Session.Pred!.Corrections;
+                    back = leaps = 0; prev = null; watch = true;
+                    yield return srv.WaitTicks(0.7);
+                    watch = false;
+                    move = Vec2.Zero;
+                    corr = cl.Session.Pred.Corrections - corr;
+                    yield return srv.WaitTicks(0.7);
+                    double host = there.Position.DistanceTo(a), own = here.DrawnPosition.DistanceTo(b);
+                    string line = GdFormat.F("match %d: %.2f m on the host, %.2f m on their screen, %d corrections, at most %.3f m the wrong way, %d leaps", (long)round, host, own, (long)corr, back, (long)leaps);
+                    Debug.Log("PCLAB lava_round " + line);
+                    // (one leap: at the start signal the screen catches up with the way the signal took)
+                    if (host < 0.5 || Math.Abs(host - own) > 0.1 || corr > 6 || back > 0.03 || leaps > 1)   // (the tower is another each time: some furniture may be in the way)
+                        bad.Add(line);
+                    there.Position = new Vec3(there.Position.X, -80f, there.Position.Z);   // (lost in the lava)
+                    yield return srv.UntilTicks(() => ((PlayerBody)there).Eliminated, 5, "toasted");
+                    yield return srv.WaitTicks(0.5);
+                    a = there.Position;
+                    b = here.DrawnPosition;
+                    move = new Vec2(0, 1);
+                    yield return srv.WaitTicks(1.5);
+                    host = Math.Abs(there.Position.Z - a.Z);
+                    own = Math.Abs(here.DrawnPosition.Z - b.Z);
+                    line = GdFormat.F("a lurker: %.2f m on the host, %.2f m on their screen", host, own);
+                    Debug.Log("PCLAB lava_round " + line);
+                    if (host < 2.0 || Math.Abs(host - own) > 0.5)
+                        bad.Add(line);
+                    if (round == 1)
+                    {
+                        m.EndRound(new List<int>());
+                        yield return srv.UntilTicks(() => srv.Session.ModeId == "lobby", 60, "the results, then the yard", 120f);
+                        yield return srv.WaitTicks(1.0);
+                    }
+                }
+                Assert.IsEmpty(bad, string.Join("\n", bad));
+            }
+            finally
+            {
+                foreach (var k in kids) k.Dispose();
+            }
+        }
+
         /// <summary>pk_lab.gd lava_pk_net (FIL-26): a client behind --fake-lag=60,10,0 runs -z from the course start,
         /// sprints the last 2.3 m to the rope, jumps at it (held 0.5 s), climbs it with sprint held and pulls up onto the
         /// rope tower; it logs where it draws itself. The server: it ended up standing on the tower, grabbed the rope,

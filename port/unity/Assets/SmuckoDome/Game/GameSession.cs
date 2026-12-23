@@ -397,7 +397,14 @@ namespace SmuckoDome.Game
             if (!_roster.Players.ContainsKey(pid))
                 return;
             if (!_queues.TryGetValue(pid, out var q))
-                _queues[pid] = q = new ServerInputQueue(Mode != null && Mode.PredictMovement);
+                _queues[pid] = q = new ServerInputQueue(false);
+            // (asked again with every message: they came in through the yard, and the mode that predicts is a later one)
+            bool ordered = Mode != null && Mode.PredictMovement;
+            if (q.Ordered != ordered)
+            {
+                q.Switch(ordered);
+                _catchUp.Remove(pid);   // (what was still to be stepped was the last mode's)
+            }
             for (int i = 0; i < m.Count; i++)
             {
                 // A late burst (inputs held up on the way, then delivered together) must not overflow the queue: every

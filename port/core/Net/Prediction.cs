@@ -215,6 +215,15 @@ namespace SmuckoDome.Core.Net
 
         public ServerInputQueue(bool ordered) { Ordered = ordered; }
 
+        /// <summary>The mode changed: every input in order from now on, or only the newest again (then what waits before it is dropped). What was
+        /// taken stays taken: nothing old is played twice.</summary>
+        public void Switch(bool ordered)
+        {
+            Ordered = ordered;
+            if (!ordered && _q.Count > 1)
+                _q.RemoveRange(0, _q.Count - 1);
+        }
+
         /// <summary>Ticks that found the queue empty and repeated the last input.</summary>
         public int Starved { get; private set; }
         /// <summary>Inputs dropped because the queue was too long.</summary>

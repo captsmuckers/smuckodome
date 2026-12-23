@@ -344,5 +344,24 @@ namespace SmuckoDome.Core.Tests.Net
             Assert.IsTrue(f.Human, "network input is a person's (GDScript: has \"r\")");
             Assert.IsFalse(InputFrame.Of(Vector2.Zero, 0).Human, "bot/lab input is scripted");
         }
+
+        [Test]
+        public void AQueueGoesFromTheNewestToEachInOrderAndBack()
+        {
+            var q = new ServerInputQueue(false);
+            uint Take() => q.Next(out var f) ? f.Seq : 0;
+            for (uint s = 1; s <= 5; s++) q.Receive(new InputFrame { Seq = s });
+            Assert.AreEqual(5u, Take(), "the newest");
+            q.Receive(new InputFrame { Seq = 6 });
+            q.Switch(true);
+            foreach (uint s in new uint[] { 4, 5, 6, 7, 8 }) q.Receive(new InputFrame { Seq = s });
+            Assert.AreEqual(6u, Take(), "each in order, none of those taken before");
+            Assert.AreEqual(7u, Take());
+            for (uint s = 9; s <= 12; s++) q.Receive(new InputFrame { Seq = s });
+            q.Switch(false);
+            Assert.AreEqual(12u, Take(), "of several waiting the newest");
+            q.Receive(new InputFrame { Seq = 11 });
+            Assert.AreEqual(12u, Take(), "and nothing older after it");
+        }
     }
 }
