@@ -166,10 +166,16 @@ namespace SmuckoDome.Modes.Kart
         {
             if (!ByPid.TryGetValue(pid, out var r) || r.R.Cpu || m.Seq <= r.KinRx)
                 return;
+            for (int i = m.Ins.Count - 1; i >= 0; i--)   // (the oldest first; those I have already don't count)
+            {
+                int seq = m.Seq - i;
+                if (seq <= r.KinRx || seq <= 0)
+                    continue;
+                r.KinQ.Add((seq, m.Ins[i].Raw.LimitLength(1.0), m.Ins[i].B, m.Ins[i].Did));
+                if (r.KinQ.Count > 8)
+                    r.KinQ.RemoveAt(0);
+            }
             r.KinRx = m.Seq;
-            r.KinQ.Add((m.Seq, m.Raw.LimitLength(1.0), m.B));
-            if (r.KinQ.Count > 8)
-                r.KinQ.RemoveAt(0);
             r.R.KinT = Race!.Clock;
         }
 
@@ -187,6 +193,7 @@ namespace SmuckoDome.Modes.Kart
             a[11] = (float)b.BoostT; a[12] = (float)b.BoostPow; a[13] = (float)r.R.SpinT; a[14] = (float)b.Top; a[15] = (float)b.BaseTop;
             a[16] = (float)c.AccelK; a[17] = (float)c.GripK; a[18] = (float)c.SteerK; a[19] = c.Locked ? 1f : 0f; a[20] = (float)Race!.DraftShare(r.R);
             a[21] = b.Drift ? (float)b.Dir : 0f; a[22] = (float)b.Charge; a[23] = b.Stack; a[24] = (float)r.KinRaceT; a[25] = r.R.Respawns;
+            a[26] = c.Chain; a[27] = (float)c.ChainT; a[28] = (float)c.DriftCd; a[29] = (float)c.Mind;
             Game.Net.ToPeer(r.R.Pid, m, Delivery.UnreliableOrdered);
         }
     }
