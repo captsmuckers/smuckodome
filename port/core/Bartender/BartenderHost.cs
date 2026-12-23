@@ -17,6 +17,8 @@ namespace SmuckoDome.Core.Bartender
         public bool Dedicated { get; init; }
         /// <summary>The per-user cache install.* filled (see BartenderPaths.DefaultCache).</summary>
         public string Cache { get; init; } = "";
+        /// <summary>The folder of recordings that came with the game (PrerenderCache.Shipped).</summary>
+        public string ShippedLines = "";
         /// <summary>tools/bartender/manifest.tsv as text (shipped next to the server).</summary>
         public string ManifestText { get; init; } = "";
         /// <summary>Persona files to try in order: the local override first, the shipped persona.json last.</summary>
@@ -229,13 +231,13 @@ namespace SmuckoDome.Core.Bartender
             byte[]? spk = null;
             if (_install.Voices.TryGetValue(plan.TtsModel, out var v) && File.Exists(v.spk))
                 spk = File.ReadAllBytes(v.spk);
-            return new PrerenderCache(_o.Cache, PrerenderCache.VoiceKey(plan.TtsModel, spk));
+            return new PrerenderCache(_o.Cache, PrerenderCache.VoiceKey(plan.TtsModel, spk), _o.ShippedLines);
         }
 
         void BuildService()
         {
             var scripted = new ScriptedBartender(_persona, _rng);
-            Cache = null;
+            Cache = PrerenderCache.OnlyShipped(_o.ShippedLines);
             if (Plan.TtsModel != "")
                 Cache = CacheFor(Plan);
             string url(int port) => "http://127.0.0.1:" + port;

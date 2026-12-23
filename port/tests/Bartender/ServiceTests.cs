@@ -133,6 +133,37 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.IsNull(s.Bark("unknown"));
         }
 
+        /// <summary>The takes the owner chose come with the game: heard before the cache's own, never rendered again, and on a PC without a voice too.</summary>
+        [Test]
+        public void ShippedLinesComeFirst()
+        {
+            using var d = new TempDir();
+            string ship = System.IO.Path.Combine(d.Path, "lilith_events");
+            Assert.IsNull(PrerenderCache.OnlyShipped(ship), "nothing came with it");
+            Assert.IsNull(PrerenderCache.OnlyShipped(""));
+            var p = Repo.Persona();
+            string line = p.Events["round_alone"].Lines[0], other = p.Events["round"].Lines[0];
+            var cache = new PrerenderCache(d.Path, "voice", ship);
+            void Put(string dir, string text)
+            {
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, PrerenderCache.LineKey(text) + ".wav"), new byte[] { 1 });
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, PrerenderCache.LineKey(text) + ".cues.json"), "{\"mouthCues\":[{\"start\":0,\"end\":0.2,\"value\":\"B\"}]}");
+            }
+            Put(cache.Dir, line);
+            Put(cache.Dir, other);
+            StringAssert.StartsWith(cache.Dir, cache.Load(line)!.Value.wav);
+            Put(ship, line);
+            StringAssert.StartsWith(ship, cache.Load(line)!.Value.wav);
+            Assert.AreEqual(1, cache.Load(line)!.Value.cues.Count);
+            StringAssert.StartsWith(cache.Dir, cache.Load(other)!.Value.wav);
+            CollectionAssert.AreEqual(new[] { "new" }, cache.Missing(new[] { line, other, "new" }));
+            // her brain off: the bell still has her voice
+            var s = new BartenderService(new BartenderPlan { Tier = Tier.Off, Rung = Rung.Off }, null, new ScriptedBartender(p, new GodotRng(1)), null, null, null,
+                PrerenderCache.OnlyShipped(ship), d.Path);
+            StringAssert.StartsWith(ship, s.Bark("round_alone")!.WavPath);
+        }
+
         [Test]
         public void CacheKeys()
         {

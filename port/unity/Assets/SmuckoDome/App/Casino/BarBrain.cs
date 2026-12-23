@@ -82,6 +82,9 @@ namespace SmuckoDome.App.Lobby
             return !given && headless ? TierRequest.Off : req;
         }
 
+        /// <summary>Event lines of hers that came with the game (StreamingAssets/lilith_events, not in git: &lt;line key&gt;.wav and .cues.json).</summary>
+        public static string ShippedLines = Path.Combine(Application.streamingAssetsPath, "lilith_events");
+
         HostBrain(bool dedicated)
         {
             string dir = ShippedDir();
@@ -92,7 +95,7 @@ namespace SmuckoDome.App.Lobby
             var (persona, src) = PersonaLoader.Load(Read, personaPaths, w => Debug.LogWarning("bartender: " + w));
             long seed = DateTime.UtcNow.Ticks;
             var offPlan = new BartenderPlan { Tier = SmuckoDome.Core.Bartender.Tier.Off, Rung = Rung.Off, Reason = "scripted" };
-            _scripted = new BartenderService(offPlan, null, new ScriptedBartender(persona, new GodotRng(seed)), null, null, null, null,
+            _scripted = new BartenderService(offPlan, null, new ScriptedBartender(persona, new GodotRng(seed)), null, null, null, PrerenderCache.OnlyShipped(ShippedLines),
                 Path.Combine(Application.temporaryCachePath, "bartender"));
             bool headless = Application.isBatchMode || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null;
             Request = RequestFrom(Environment.GetCommandLineArgs(), headless);
@@ -101,7 +104,7 @@ namespace SmuckoDome.App.Lobby
                 return;
             var o = new BartenderOptions
             {
-                Request = Request, Dedicated = dedicated, Cache = BartenderPaths.DefaultCache(Os, env), Os = Os, Seed = seed,
+                Request = Request, Dedicated = dedicated, Cache = BartenderPaths.DefaultCache(Os, env), ShippedLines = ShippedLines, Os = Os, Seed = seed,
                 ManifestText = Read(Path.Combine(dir, "manifest.tsv")) ?? "", PersonaPaths = personaPaths,
             };
             _host = new BartenderHost(o, new SystemProcessRunner(), new SystemProcessHost(Path.Combine(o.Cache, "logs")), Http, s => Debug.Log(s));

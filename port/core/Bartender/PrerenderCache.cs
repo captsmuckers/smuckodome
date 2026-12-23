@@ -15,11 +15,24 @@ namespace SmuckoDome.Core.Bartender
     public sealed class PrerenderCache
     {
         public readonly string Dir;
+        /// <summary>Recordings that came with the game ("" = none), by the same names: the takes the owner chose. They're found before the cache's own, on
+        /// every PC, whatever its voice or tier, and those lines are never rendered. Read only.</summary>
+        public readonly string Shipped;
 
-        public PrerenderCache(string cacheRoot, string voiceKey)
+        public PrerenderCache(string cacheRoot, string voiceKey, string shipped = "")
         {
             Dir = Path.Combine(cacheRoot, "prerender", voiceKey);
+            Shipped = shipped;
         }
+
+        PrerenderCache(string shipped)
+        {
+            Dir = "";
+            Shipped = shipped;
+        }
+
+        /// <summary>Only what came with the game (no voice installed, or her brain off); null if nothing did.</summary>
+        public static PrerenderCache? OnlyShipped(string shipped) => shipped != "" && Directory.Exists(shipped) ? new PrerenderCache(shipped) : null;
 
         public static string Hex(byte[] data, int chars = 64)
         {
@@ -38,7 +51,21 @@ namespace SmuckoDome.Core.Bartender
         public string WavPath(string text) => Path.Combine(Dir, LineKey(text) + ".wav");
         public string CuesPath(string text) => Path.Combine(Dir, LineKey(text) + ".cues.json");
 
-        public bool Has(string text) => File.Exists(WavPath(text)) && File.Exists(CuesPath(text));
+        public bool Has(string text) => Path0(text) != null;
+
+        /// <summary>The line's file without its ending, where both halves of it are; null: nowhere.</summary>
+        string? Path0(string text)
+        {
+            foreach (var d in new[] { Shipped, Dir })
+            {
+                if (d == "")
+                    continue;
+                string p = Path.Combine(d, LineKey(text));
+                if (File.Exists(p + ".wav") && File.Exists(p + ".cues.json"))
+                    return p;
+            }
+            return null;
+        }
 
         public List<string> Missing(IEnumerable<string> lines)
         {
@@ -50,9 +77,9 @@ namespace SmuckoDome.Core.Bartender
 
         public (string wav, List<MouthCue> cues)? Load(string text)
         {
-            if (!Has(text))
+            if (Path0(text) is not { } p)
                 return null;
-            return (WavPath(text), Rhubarb.ParseCues(File.ReadAllText(CuesPath(text))));
+            return (p + ".wav", Rhubarb.ParseCues(File.ReadAllText(p + ".cues.json")));
         }
 
         /// <summary>Stores the wav first, cues last (Has() means both are complete).</summary>
