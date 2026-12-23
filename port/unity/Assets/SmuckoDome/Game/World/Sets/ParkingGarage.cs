@@ -75,7 +75,7 @@ namespace SmuckoDome.Game.World.Sets
                     case "goal_line0": case "goal_line1": case "centre_line": SetStage.Hide(b); break;
                     case "garys_drive": case "street": SetStage.Skin(b, "set/asphalt", 3f, new Color(0.45f, 0.45f, 0.48f)); break;
                     case "fence": Barrier(s, b); break;
-                    case "house": case "garage_top": case "house_back": case "front": case "lintel": SetStage.Skin(b, "set/concrete", 3f, Conc * 2.3f); break;
+                    case "house": case "garage_top": case "house_back": case "front": case "lintel": case "garage_side": case "garage_back": SetStage.Skin(b, "set/concrete", 3f, Conc * 2.3f); break;   // (the roller door and the bay's cheeks: HockeyLooks)
                     case "garys_house": SetStage.Skin(b, "set/concrete", 3f, Conc * 2f); break;
                 }
             }
@@ -92,7 +92,7 @@ namespace SmuckoDome.Game.World.Sets
                 s.Solid.Box(new Vector3(x, 3.5f, 0), new Vector3(0.04f, 0.8f, HZ * 2f), c * 0.55f, 0.01f);
                 foreach (float z in new[] { -1f, 1f })
                     for (int i = 0; i < 9; i++)
-                        s.Solid.Box(new Vector3(x, 0.45f, z * (GW * 0.5f + 0.42f + i * 0.52f)), new Vector3(0.05f, 0.42f, 0.3f), i % 2 == 0 ? Yellow * 0.8f : Black, 0.01f, Quaternion.Euler(28f, 0, 0));
+                        s.Solid.Box(new Vector3(x, 0.24f, z * (GW * 0.5f + 0.72f + i * 0.52f)), new Vector3(0.05f, 0.3f, 0.52f), i % 2 == 0 ? Yellow * 0.8f : Black, 0.012f);
                 s.Point(new Vector3(sd * (HX + 1.3f), 1.5f, 0), c, 7f, 2.5f);
             }
             // paint on the floor
