@@ -17,19 +17,18 @@ namespace SmuckoDome.App.Lobby
     /// one box of 30 x 24 m, had 28 lights in reach, but cutting it up alone changed the pictures by less than 1 %; under more and stronger lamps it
     /// decides which pools are there at all. So:
     /// - lighter surfaces, and light in pools from above, each on a table, a row of machines or a walkway; bare bulbs over the walkways, which
-    ///   light fronts and faces too; sconces; hidden lights on the cornice, up the walls;
-    /// - what's drawn is cut into pieces of <see cref="PieceM"/> m (<see cref="Solid"/>), each with its own eight; the colliders stay the boxes they were.
-    /// Nothing here reaches THE LOUNGE: a light either ends at the main room's east wall or lights that wall alone (<see cref="WallLayer"/>).
+    ///   light fronts and faces too;
+    /// - the light on the walls (sconces, uplights on the cornice) isn't light but <see cref="WallGlow"/>: with it as lamps a view had 60 of them in
+    ///   reach, and what is drawn then depends on the graphics card (OpenGL keeps 32 in a picture, the others 256);
+    /// - what's drawn is in pieces of <see cref="PieceM"/> m (CasinoRoom.Panels.cs), each with its own eight; the colliders stay the boxes they were.
+    /// Nothing here reaches THE LOUNGE: every light ends at the main room's east wall (x <see cref="LoungeX0"/>).
     /// </summary>
     public static partial class CasinoRoom
     {
-        /// <summary>The main room's east wall has a layer of its own: its sconces light that alone, THE LOUNGE is right behind it.</summary>
-        const int WallLayer = 23;
-
         /// <summary>How long a drawn piece of floor, wall or ceiling is at most (m).</summary>
         public const float PieceM = 3.1f;
 
-        static readonly Rgba Amber = new Rgba(1f, 0.70f, 0.40f), Warm = new Rgba(1f, 0.80f, 0.58f), Rose = new Rgba(1f, 0.55f, 0.62f), Ember = new Rgba(1f, 0.50f, 0.24f);
+        static readonly Rgba Amber = new Rgba(1f, 0.77f, 0.47f), Warm = new Rgba(1f, 0.84f, 0.64f), Rose = new Rgba(1f, 0.55f, 0.62f), Ember = new Rgba(1f, 0.64f, 0.33f);
 
         /// <summary>A light: a pool from At onto To (Angle wide, B bright where it lands), or with no angle a glow round At (B its energy).</summary>
         readonly struct Pool
@@ -37,62 +36,46 @@ namespace SmuckoDome.App.Lobby
             public readonly Vec3 At, To;
             public readonly float Angle, B, Range;
             public readonly Rgba Col;
-            /// <summary>Lights the east wall only (it stands in front of THE LOUNGE, which must not get any); its lamp isn't seen.</summary>
-            public readonly bool WallOnly, Hidden;
-            public Pool(Vec3 at, Vec3 to, float angle, float b, Rgba col, float range = 0f, bool wallOnly = false, bool hidden = false)
-            {
-                At = at; To = to; Angle = angle; B = b; Col = col; Range = range; WallOnly = wallOnly; Hidden = hidden;
-            }
+            public Pool(Vec3 at, Vec3 to, float angle, float b, Rgba col, float range = 0f) { At = at; To = to; Angle = angle; B = b; Col = col; Range = range; }
             /// <summary>Straight down onto a table's height.</summary>
             public static Pool Down(float x, float y, float z, float angle, float b, Rgba col) => new Pool(new Vec3(x, y, z), new Vec3(x, 0.8f, z), angle, b, col);
             public static Pool Glow(float x, float y, float z, float energy, float range, Rgba col) => new Pool(new Vec3(x, y, z), default, 0f, energy, col, range);
             /// <summary>A lamp whose bulb shines all round.</summary>
-            public static Pool Bulb(float x, float z, float range) => new Pool(new Vec3(x, LampY, z), default, 0f, 26f, Amber, range);
-            /// <summary>A sconce on a wall (the wall's point, the yaw that faces it into the room: Build.Model's) and its light.</summary>
-            public static Pool Sconce(float x, float z, float yaw, bool wallOnly = false) => new Pool(new Vec3(x, SconceY, z), new Vec3(-MathF.Sin(yaw * MathF.PI / 180f), 0, -MathF.Cos(yaw * MathF.PI / 180f)), -1f, 6.5f, Ember, 5f, wallOnly);
-            /// <summary>A hidden light on the cornice, washing the wall over it (the wall's point, the way into the room).</summary>
-            public static Pool Up(float x, float z, float ix, float iz) => new Pool(new Vec3(x + ix * 1.5f, WallH + 0.2f, z + iz * 1.5f), new Vec3(x, 8.2f, z), 70f, 5f, Amber, 0f, x == 15f && z < 12f, true);
+            public static Pool Bulb(float x, float z, float range) => new Pool(new Vec3(x, LampY, z), default, 0f, 11.5f, Amber, range);
         }
-
-        const float SconceY = 2.0f;
 
         /// <summary>The height the lamps over the tables hang at (their light's).</summary>
         const float LampY = 3.45f;
 
+        static readonly Vec3 FanLight = new Vec3(0, 4.1f, -4.6f), StairLight = new Vec3(0, 6.0f, 5.0f);   // (their lamp isn't seen)
+        /// <summary>The peg wall's light: no lamp, it would hang in front of the board in the ball's camera.</summary>
+        static readonly Vec3 PegLight = new Vec3(11.2f, 6.8f, -6.4f);
+
         static readonly Pool[] MainPools =
         {
             // the tables
-            Pool.Down(-1.7f, LampY, 0.6f, 100f, 4.9f, Amber), Pool.Down(1.7f, LampY, 0.6f, 100f, 4.9f, Amber),   // roulette's felt
-            Pool.Down(0, 4.1f, -4.6f, 100f, 5.5f, Warm),                                                       // the wheel (under the fan)
-            Pool.Down(-12.0f, LampY, 3.2f, 108f, 5.5f, Amber),                                                 // hold'em
-            Pool.Down(-7.4f, LampY, 7.0f, 108f, 5.5f, Amber),                                                  // blackjack
+            Pool.Down(-1.7f, LampY, 0.6f, 100f, 2.5f, Amber), Pool.Down(1.7f, LampY, 0.6f, 100f, 2.5f, Amber),   // roulette's felt
+            Pool.Down(0, 4.1f, -4.6f, 100f, 2.8f, Warm),                                                       // the wheel (under the fan)
+            Pool.Down(-12.0f, LampY, 3.2f, 108f, 2.8f, Amber),                                                 // hold'em
+            Pool.Down(-7.4f, LampY, 7.0f, 108f, 2.8f, Amber),                                                  // blackjack
             // the walls' machines, from in front and above
-            new Pool(new Vec3(-10.6f, 4.6f, -3.0f), new Vec3(-13.8f, 1.1f, -3.0f), 78f, 4.6f, Warm),              // slots
-            new Pool(new Vec3(-10.6f, 4.6f, -8.0f), new Vec3(-13.8f, 1.2f, -8.6f), 70f, 2.7f, Warm),              // pachinko
-            new Pool(new Vec3(-8.0f, 4.4f, -7.4f), new Vec3(-8.3f, 1.2f, -10.6f), 66f, 6.0f, Amber),             // the prize cage
-            new Pool(new Vec3(-5.1f, 4.2f, -8.2f), new Vec3(-5.1f, 1.1f, -11.3f), 54f, 6.0f, Amber),             // the cashier
-            new Pool(new Vec3(-1.0f, 5.0f, -7.2f), new Vec3(-1.0f, 0.8f, -10.9f), 62f, 5.0f, Rose),              // the stage
-            new Pool(new Vec3(5.0f, 4.6f, -8.8f), new Vec3(5.0f, 1.8f, -11.7f), 62f, 4.5f, Warm),               // the High Rollers
-            new Pool(new Vec3(11.2f, 6.8f, -6.4f), new Vec3(11.6f, 2.6f, -10.9f), 82f, 5.1f, Rose),              // the peg wall
-            new Pool(new Vec3(-11.0f, 5.4f, 6.6f), new Vec3(-14.4f, 1.6f, 8.9f), 62f, 3.1f, Warm),               // the big wheel
+            new Pool(new Vec3(-10.6f, 4.6f, -3.0f), new Vec3(-13.8f, 1.1f, -3.0f), 78f, 2.0f, Warm),              // slots
+            new Pool(new Vec3(-10.6f, 4.6f, -8.0f), new Vec3(-13.8f, 1.2f, -8.6f), 70f, 1.1f, Warm),              // pachinko
+            new Pool(new Vec3(-8.0f, 4.4f, -7.4f), new Vec3(-8.3f, 1.2f, -10.6f), 66f, 2.9f, Amber),             // the prize cage
+            new Pool(new Vec3(-5.1f, 4.2f, -8.2f), new Vec3(-5.1f, 1.1f, -11.3f), 54f, 2.9f, Amber),             // the cashier
+            new Pool(new Vec3(-1.0f, 5.0f, -7.2f), new Vec3(-1.0f, 0.8f, -10.9f), 62f, 2.5f, Rose),              // the stage
+            new Pool(new Vec3(5.0f, 4.6f, -8.8f), new Vec3(5.0f, 1.8f, -11.7f), 62f, 2.2f, Warm),               // the High Rollers
+            new Pool(PegLight, new Vec3(11.6f, 2.6f, -10.9f), 82f, 2.5f, Rose),              // the peg wall
+            new Pool(new Vec3(-11.0f, 5.4f, 6.6f), new Vec3(-14.4f, 1.6f, 8.9f), 62f, 1.4f, Warm),               // the big wheel
             // the walkways
             // (bare bulbs in open shades: they light what stands round them too, the fronts of the machines and the faces)
             Pool.Bulb(-6.6f, -0.4f, 7.0f), Pool.Bulb(-5.4f, -5.6f, 6.4f), Pool.Bulb(6.6f, -3.6f, 7.0f), Pool.Bulb(6.8f, 3.2f, 7.0f), Pool.Bulb(3.4f, 9.6f, 5.5f), Pool.Bulb(-3.4f, 9.6f, 5.5f), Pool.Bulb(-10.6f, 6.2f, 5.0f),
-            Pool.Down(11.6f, LampY, 7.6f, 100f, 3.1f, Amber), Pool.Down(11.4f, LampY, 0.2f, 96f, 3.1f, Amber),
-            new Pool(new Vec3(0, 6.0f, 5.0f), new Vec3(0, 1.6f, 8.6f), 74f, 3.0f, Warm),                        // the stairs
-            // the walls, from sconces
-            Pool.Sconce(-15f, 1.0f, -90f), Pool.Sconce(-15f, 5.9f, -90f),
-            Pool.Sconce(-12.6f, 12f, 0f), Pool.Sconce(-8.6f, 12f, 0f), Pool.Sconce(12.4f, 12f, 0f),
-            Pool.Sconce(8.3f, -12f, 180f),
-            Pool.Sconce(15f, -7.8f, 90f, true), Pool.Sconce(15f, -2.4f, 90f, true), Pool.Sconce(15f, 5.6f, 90f, true),
-            // hidden on the cornice, up the walls
-            Pool.Up(-10.5f, -12f, 0, 1), Pool.Up(-4.2f, -12f, 0, 1), Pool.Up(3.4f, -12f, 0, 1),
-            Pool.Up(-9.5f, 12f, 0, -1), Pool.Up(0f, 12f, 0, -1), Pool.Up(12.0f, 12f, 0, -1),
-            Pool.Up(-15f, -7.5f, 1, 0), Pool.Up(-15f, 0f, 1, 0), Pool.Up(-15f, 7.5f, 1, 0), Pool.Up(15f, -7.5f, -1, 0), Pool.Up(15f, -1.5f, -1, 0), Pool.Up(15f, 6.5f, -1, 0),
+            Pool.Down(11.6f, LampY, 7.6f, 100f, 1.6f, Amber), Pool.Down(11.4f, LampY, 0.2f, 96f, 1.6f, Amber),
+            new Pool(new Vec3(0, 6.0f, 5.0f), new Vec3(0, 1.6f, 8.6f), 74f, 1.4f, Warm),                        // the stairs
             // up under the ceiling
-            Pool.Glow(-7.5f, 7.6f, -6.0f, 57f, 7.4f, Ember), Pool.Glow(-7.5f, 7.6f, 6.0f, 57f, 7.4f, Ember),
-            Pool.Glow(7.5f, 7.6f, -4.5f, 57f, 7.4f, Ember), Pool.Glow(7.5f, 7.6f, 6.0f, 57f, 7.4f, Ember), Pool.Glow(0, 7.8f, 0, 57f, 7.4f, Ember),
-            Pool.Glow(11.6f, 4.0f, -8.6f, 19f, 4.9f, new Rgba(1, 0.78f, 0.88f)),   // the peg wall, from close by
+            Pool.Glow(-7.5f, 7.6f, -6.0f, 26f, 7.4f, Ember), Pool.Glow(-7.5f, 7.6f, 6.0f, 26f, 7.4f, Ember),
+            Pool.Glow(7.5f, 7.6f, -4.5f, 26f, 7.4f, Ember), Pool.Glow(7.5f, 7.6f, 6.0f, 26f, 7.4f, Ember), Pool.Glow(1.5f, 7.0f, 1.5f, 26f, 7.4f, Ember),
+            Pool.Glow(11.6f, 4.0f, -8.6f, 9f, 4.9f, new Rgba(1, 0.78f, 0.88f)),   // the peg wall, from close by
         };
 
         /// <summary>The Rec Room: a rail of small spots over the middle (never in front of a sign on the walls).</summary>
@@ -100,24 +83,19 @@ namespace SmuckoDome.App.Lobby
 
         static readonly Pool[] WingPools =
         {
-            new Pool(new Vec3(RailX, RailY, 15.8f), new Vec3(3.3f, 1.3f, 15.8f), 46f, 4.2f, Warm), new Pool(new Vec3(RailX, RailY, 21.2f), new Vec3(3.3f, 1.3f, 21.2f), 46f, 4.2f, Warm),
-            new Pool(new Vec3(RailX, RailY, 16.2f), new Vec3(14.4f, 1.6f, 15.8f), 48f, 2.6f, Warm), new Pool(new Vec3(RailX, RailY, 21.6f), new Vec3(14.4f, 1.3f, 21.2f), 46f, 4.2f, Warm),
-            new Pool(new Vec3(RailX, RailY, 22.2f), new Vec3(8.8f, 1.4f, 26.9f), 62f, 3.9f, Rose), new Pool(new Vec3(RailX, RailY, 16.8f), new Vec3(11.4f, 1.0f, 13.6f), 46f, 4.2f, Warm),
-            Pool.Glow(RailX, 3.6f, 15.2f, 16f, 7.5f, Amber), Pool.Glow(RailX, 3.6f, 20.6f, 16f, 7.5f, Amber),
-            Pool.Sconce(2.6f, 17.6f, -90f), Pool.Sconce(15f, 18.5f, 90f), Pool.Sconce(4.2f, 28.4f, 0f), Pool.Sconce(13.4f, 28.4f, 0f),
-            Pool.Up(2.6f, 18.5f, 1, 0), Pool.Up(2.6f, 25.5f, 1, 0), Pool.Up(15f, 19.0f, -1, 0), Pool.Up(15f, 25.5f, -1, 0), Pool.Up(8.8f, 12.4f, 0, 1), Pool.Up(5.2f, 28.4f, 0, -1), Pool.Up(12.4f, 28.4f, 0, -1),
-            Pool.Glow(8.8f, 8.2f, 17.0f, 40f, 7.0f, Ember),
+            new Pool(new Vec3(RailX, RailY, 15.8f), new Vec3(3.3f, 1.3f, 15.8f), 46f, 2.0f, Warm), new Pool(new Vec3(RailX, RailY, 21.2f), new Vec3(3.3f, 1.3f, 21.2f), 46f, 2.0f, Warm),
+            new Pool(new Vec3(RailX, RailY, 16.2f), new Vec3(14.4f, 1.6f, 15.8f), 48f, 1.3f, Warm), new Pool(new Vec3(RailX, RailY, 21.6f), new Vec3(14.4f, 1.3f, 21.2f), 46f, 2.0f, Warm),
+            new Pool(new Vec3(RailX, RailY, 22.2f), new Vec3(8.8f, 1.4f, 26.9f), 62f, 1.9f, Rose), new Pool(new Vec3(RailX, RailY, 16.8f), new Vec3(11.4f, 1.0f, 13.6f), 46f, 2.0f, Warm),
+            Pool.Glow(RailX, 3.6f, 15.2f, 7f, 7.5f, Amber), Pool.Glow(RailX, 3.6f, 20.6f, 7f, 7.5f, Amber),
+            Pool.Glow(8.8f, 8.2f, 17.0f, 19f, 7.0f, Ember),
         };
 
         static readonly Pool[] BackPools =
         {
-            Pool.Down(-10.9f, LampY, 16.9f, 100f, 4.9f, Amber), Pool.Down(-7.9f, LampY, 16.9f, 100f, 4.9f, Amber),   // craps
+            Pool.Down(-10.9f, LampY, 16.9f, 100f, 2.5f, Amber), Pool.Down(-7.9f, LampY, 16.9f, 100f, 2.5f, Amber),   // craps
             Pool.Bulb(-4.6f, 14.8f, 6.0f), Pool.Bulb(-6.0f, 21.2f, 6.5f), Pool.Bulb(-11.8f, 21.2f, 6.5f),
-            new Pool(new Vec3(-6.2f, 4.9f, 22.6f), new Vec3(-6.6f, 0.9f, 25.9f), 80f, 4.6f, Warm), new Pool(new Vec3(-11.4f, 4.9f, 22.6f), new Vec3(-11.2f, 0.9f, 25.9f), 80f, 4.6f, Warm),   // the derby
-            Pool.Sconce(-15f, 19.0f, -90f), Pool.Sconce(-15f, 27.4f, -90f), Pool.Sconce(-2.6f, 19.6f, 90f), Pool.Sconce(-2.6f, 27.8f, 90f),
-            Pool.Sconce(-15f, 13.8f, -90f),
-            Pool.Up(-15f, 17.0f, 1, 0), Pool.Up(-15f, 25.0f, 1, 0), Pool.Up(-2.6f, 18.0f, -1, 0), Pool.Up(-2.6f, 25.5f, -1, 0), Pool.Up(-8.8f, 12.4f, 0, 1), Pool.Up(-13.0f, 30.4f, 0, -1), Pool.Up(-4.6f, 30.4f, 0, -1),
-            Pool.Glow(-8.8f, 8.2f, 18.0f, 40f, 7.0f, Ember),
+            new Pool(new Vec3(-6.2f, 4.9f, 22.6f), new Vec3(-6.6f, 0.9f, 25.9f), 80f, 2.3f, Warm), new Pool(new Vec3(-11.4f, 4.9f, 22.6f), new Vec3(-11.2f, 0.9f, 25.9f), 80f, 2.3f, Warm),   // the derby
+            Pool.Glow(-8.8f, 8.2f, 18.0f, 19f, 7.0f, Ember),
         };
 
         /// <summary>A room's lights (none where nothing draws).</summary>
@@ -125,15 +103,8 @@ namespace SmuckoDome.App.Lobby
         {
             if (!Bld.Draws)
                 return;
-            HookBarMood();   // (the sconces' own flames, toned down as the lounge's)
             foreach (var p in pools)
             {
-                if (p.Angle < 0f)
-                {
-                    Bld.Model(m, "lounge/sconce", C + p.At, new Vec3(0, 0.6f, 0), MathF.Atan2(-p.To.X, -p.To.Z) * 180f / MathF.PI);
-                    PointLight(m, C + p.At + p.To * 0.6f + new Vec3(0, 0.35f, 0), p.Col, p.B, p.Range, true, p.WallOnly ? 1 << WallLayer : -1);
-                    continue;
-                }
                 if (p.Angle == 0f)
                 {
                     PointLight(m, C + p.At - new Vec3(0, p.At.Y == LampY ? 0.7f : 0f, 0), p.Col, p.B, p.Range, true);
@@ -141,28 +112,134 @@ namespace SmuckoDome.App.Lobby
                         Lamp(m, p.At);
                     continue;
                 }
-                var g = new GameObject("pool");
-                g.transform.SetParent(m, false);
-                g.transform.localPosition = (C + p.At).ToUnity();
-                var way = p.To.ToUnity() - p.At.ToUnity();
-                g.transform.localRotation = Quaternion.LookRotation(way, Mathf.Abs(way.normalized.y) > 0.99f ? Vector3.forward : Vector3.up);
-                var l = g.AddComponent<Light>();
-                l.type = LightType.Spot;
-                l.color = p.Col.ToUnity();
-                l.intensity = p.B * way.sqrMagnitude;
-                l.range = p.Range > 0f ? p.Range : way.magnitude * 1.7f + 0.8f;
-                l.spotAngle = p.Angle;
-                l.innerSpotAngle = p.Angle * 0.35f;   // (a soft edge)
-                l.shadows = LightShadows.None;
-                l.cullingMask = p.WallOnly ? 1 << WallLayer : ~(1 << PlanarMirror.HiddenLayer);   // (not on the lamps themselves, a hand away: they'd burn white)
+                SpotLight(m, p, p.At, p.To);
                 if (p.At.Y == LampY)
                     Lamp(m, p.At);
-                else if (!p.Hidden && p.At != FanLight && p.At != StairLight)
+                else if (p.At != FanLight && p.At != StairLight && p.At != PegLight)
                     Can(m, p.At, p.To, p.At.X != RailX);
             }
         }
 
-        static readonly Vec3 FanLight = new Vec3(0, 4.1f, -4.6f), StairLight = new Vec3(0, 6.0f, 5.0f);
+        static void SpotLight(Transform m, Pool p, Vec3 at, Vec3 to)
+        {
+            var g = new GameObject("pool");
+            g.transform.SetParent(m, false);
+            g.transform.localPosition = (C + at).ToUnity();
+            var way = to.ToUnity() - at.ToUnity();
+            g.transform.localRotation = Quaternion.LookRotation(way, Mathf.Abs(way.normalized.y) > 0.99f ? Vector3.forward : Vector3.up);
+            var l = g.AddComponent<Light>();
+            l.type = LightType.Spot;
+            l.color = p.Col.ToUnity();
+            l.intensity = p.B * way.sqrMagnitude;
+            l.range = p.Range > 0f ? p.Range : way.magnitude * 1.7f + 0.8f;
+            l.spotAngle = p.Angle;
+            l.innerSpotAngle = l.spotAngle * 0.35f;   // (a soft edge)
+            l.shadows = LightShadows.None;
+            l.cullingMask = ~(1 << PlanarMirror.HiddenLayer);   // (not on the lamps themselves, a hand away: they'd burn white)
+        }
+
+        // ------------------------------------------------------------------ light on the walls
+
+        /// <summary>
+        /// Lamplight on the walls without lamps: a sheet a hand's breadth in front of a room's walls that multiplies what's behind it, as light from a
+        /// sconce or from the cornice would fall there (worked out a point at a time from a lamp's place, its cone and the distance). One mesh and one
+        /// draw a room, no light, so none of an object's eight is taken and nothing gets through a wall.
+        /// </summary>
+        sealed class WallGlow
+        {
+            readonly List<Vector3> _v = new List<Vector3>();
+            readonly List<Color> _c = new List<Color>();
+            readonly List<int> _t = new List<int>();
+
+            /// <summary>How much a lamp `off` m from the wall at height lampY, pointed at the wall at aimY, lights the wall's point (x along from the
+            /// lamp, y): 1 / distance squared, the angle, a soft cone of half angle `half` degrees.</summary>
+            static float Fall(float x, float y, float lampY, float off, float aimY, float half)
+            {
+                var p = new Vector3(x, y - lampY, off);
+                float a = Vector3.Angle(p, new Vector3(0, aimY - lampY, off)) / half;
+                float cone = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.25f, 1f, a));
+                return cone * off / Mathf.Pow(p.sqrMagnitude, 1.5f);
+            }
+
+            void Sheet(Vec3 at, Vec3 into, float wide, float y0, float y1, float off, Func<float, float, float> f, Color col)
+            {
+                var o = (C + at).ToUnity();
+                var n = into.ToUnity();
+                var side = Vector3.Cross(Vector3.up, n);
+                int nx = Mathf.CeilToInt(wide / 0.17f), ny = Mathf.CeilToInt((y1 - y0) / 0.17f), b = _v.Count;
+                for (int j = 0; j <= ny; j++)
+                    for (int i = 0; i <= nx; i++)
+                    {
+                        float x = (i / (float)nx - 0.5f) * wide, y = Mathf.Lerp(y0, y1, j / (float)ny);
+                        _v.Add(o + side * x + Vector3.up * y + n * off);
+                        bool rim = i == 0 || i == nx || j == 0 && y0 > 0f;
+                        var c = rim ? Color.black : col * f(x, y);
+                        c.a = 1f;
+                        _c.Add(c);
+                    }
+                for (int j = 0; j < ny; j++)
+                    for (int i = 0; i < nx; i++)
+                    {
+                        int a = b + j * (nx + 1) + i;
+                        _t.AddRange(new[] { a, a + 1, a + nx + 2, a, a + nx + 2, a + nx + 1 });
+                    }
+            }
+
+            static readonly Color Tone = new Color(1f, 0.86f, 0.42f);
+
+            /// <summary>A sconce's light, up and down the wall, soft and weakest at the lamp itself.</summary>
+            public void Sconce(Vec3 at, Vec3 into) => Sheet(at, into, 4.4f, 0f, WallH - 0.02f, 0.145f,
+                (x, y) => (Fall(x, y, SconceY + 0.3f, 0.62f, SconceY + 1.9f, 62f) + Fall(x, y, SconceY, 0.62f, SconceY - 1.6f, 62f)) * Mathf.Clamp01((2.2f - Mathf.Abs(x)) * 2f) * 3.6f, Tone);
+
+            /// <summary>An uplight behind the cornice.</summary>
+            public void Up(Vec3 at, Vec3 into, float wide) => Sheet(at, into, wide, WallH + 0.07f, CeilH - 0.3f, 0.06f,
+                (x, y) => Fall(x, y, WallH - 0.1f, 1.15f, WallH + 5.2f, 58f) * Mathf.Clamp01((wide * 0.5f - Mathf.Abs(x)) * 1.6f) * 19f, Tone);
+
+            public void Done(Transform m)
+            {
+                if (_t.Count == 0)
+                    return;
+                var mesh = new Mesh { name = "wall glow", indexFormat = _v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+                mesh.SetVertices(_v);
+                mesh.SetColors(_c);
+                mesh.SetTriangles(_t, 0);
+                mesh.RecalculateBounds();
+                Part(m, "wall glow", mesh, Material(), -C + default(Vec3)).transform.localPosition = Vector3.zero;
+            }
+
+            static Material? _mat;
+            static Material Material()
+            {
+                if (_mat != null)
+                    return _mat;
+                _mat = Mats.VertexUnlit(Color.white, "wall glow");
+                _mat.SetFloat("_SrcBlend", (float)BlendMode.DstColor);   // (what's there, times the light, on top of what's there)
+                _mat.SetFloat("_DstBlend", (float)BlendMode.One);
+                _mat.SetFloat("_SrcBlendAlpha", (float)BlendMode.Zero);
+                _mat.SetFloat("_DstBlendAlpha", (float)BlendMode.One);
+                return _mat;
+            }
+        }
+
+        const float SconceY = 2.05f;
+
+        /// <summary>A wall lamp: an opal tube between two brass caps on a brass plate (at: the wall's point on the floor; into: the room's side).</summary>
+        static void Sconce(Transform m, WallGlow glow, float x, float z, Vec3 into)
+        {
+            var at = new Vec3(x, 0, z);
+            glow.Sconce(at, into);
+            var g = new KitBuilder(m, C + at + new Vec3(0, SconceY, 0), new Vec3(0, MathF.Atan2(into.X, into.Z) * 180f / MathF.PI, 0), "sconce");   // (+z: the room)
+            var opal = RoomMat("sconce opal", new Rgba(1f, 0.80f, 0.52f), 0.5f, 0f, 1.15f);
+            g.Box(CasinoKit.Brass, new Vec3(0.13f, 0.46f, 0.025f), new Vec3(0, 0.02f, 0.025f), 0.01f);
+            g.Rod(opal, 0.048f, 0.27f, new Vec3(0, 0.02f, 0.115f));
+            foreach (float s in new[] { -1f, 1f })
+            {
+                g.Rod(CasinoKit.Brass, 0.062f, 0.035f, new Vec3(0, 0.02f + s * 0.15f, 0.115f));
+                g.Rod(CasinoKit.Brass, 0.045f, 0.03f, new Vec3(0, 0.02f + s * 0.18f, 0.115f));
+                g.Box(CasinoKit.Brass, new Vec3(0.05f, 0.022f, 0.08f), new Vec3(0, 0.02f + s * 0.15f, 0.06f), 0.006f);
+            }
+            g.Done();
+        }
 
         static Mesh? _shade;
         static readonly Dictionary<string, Material> _roomMats = new Dictionary<string, Material>();
@@ -194,7 +271,7 @@ namespace SmuckoDome.App.Lobby
             return g;
         }
 
-        static Material BrassMat => RoomMat("room brass", new Rgba(0.62f, 0.43f, 0.18f), 0.34f, 0.55f);
+        static Material BrassMat => CasinoKit.Brass;
         static Material IronMat => RoomMat("room iron", new Rgba(0.045f, 0.04f, 0.04f), 0.5f, 0.3f);
         static Material BulbMat => RoomMat("room bulb", new Rgba(1f, 0.78f, 0.48f), 0.6f, 0f, 1.35f);
 
@@ -242,47 +319,15 @@ namespace SmuckoDome.App.Lobby
 
         // ------------------------------------------------------------------ what's drawn, in pieces
 
-        /// <summary>A solid box of the room (on every peer), drawn in pieces of <see cref="PieceM"/> m so that each gets its own lights.</summary>
-        static GameObject Solid(Transform m, Vec3 size, Vec3 pos, Rgba col, int layer = 0)
+        /// <summary>A solid box of the room (on every peer). What's seen of it is CasinoRoom.Panels.cs's.</summary>
+        static GameObject Solid(Transform m, Vec3 size, Vec3 pos, Rgba col)
         {
             var g = Bld.Box(m, size, pos, col);
-            if (!Bld.Draws)
-                return g;
-            g.GetComponent<Renderer>().enabled = false;
-            Cut(m, size, pos, col, layer);
+            if (Bld.Draws)
+                g.GetComponent<Renderer>().enabled = false;
             return g;
         }
 
-        /// <summary>A long drawn box (a rail, a border, a beam, a wall) in pieces of <see cref="PieceM"/> m; no collider.</summary>
-        static void Cut(Transform m, Vec3 size, Vec3 pos, Rgba col, int layer = 0)
-        {
-            if (!Bld.Draws)
-                return;
-            int nx = Cuts(size.X), ny = size.Y > 1.5f ? Cuts(size.Y) : 1, nz = Cuts(size.Z);
-            var one = new Vec3(size.X / nx, size.Y / ny, size.Z / nz);
-            for (int x = 0; x < nx; x++)
-                for (int y = 0; y < ny; y++)
-                    for (int z = 0; z < nz; z++)
-                    {
-                        var p = VBox(m, one, pos - size * 0.5f + new Vec3(one.X * (x + 0.5f), one.Y * (y + 0.5f), one.Z * (z + 0.5f)), col);
-                        if (p == null)
-                            continue;
-                        p.GetComponent<MeshFilter>().sharedMesh = CubeMesh();   // (no chamfer: the cuts don't show)
-                        p.layer = layer;
-                    }
-        }
-
         static int Cuts(float len) => len <= PieceM ? 1 : (int)MathF.Ceiling(len / PieceM);
-
-        static Mesh? _cube;
-        static Mesh CubeMesh()
-        {
-            if (_cube != null)
-                return _cube;
-            var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            _cube = g.GetComponent<MeshFilter>().sharedMesh;
-            UnityEngine.Object.DestroyImmediate(g);
-            return _cube;
-        }
     }
 }
