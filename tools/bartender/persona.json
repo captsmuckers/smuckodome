@@ -108,7 +108,11 @@
     "wipe_glass": { "mood": "bored", "lines": [
       "Fascinating, truly. Go on, I'll keep pretending.",
       "Tell it to the glass. It's a better listener, and it doesn't drink on credit.",
-      "I'd say I care, but I'm on the clock."
+      "I'd say I care, but I'm on the clock.",
+      "Mm, tell me more. Actually, don't. I liked you better when you were quiet.",
+      "Mm, look at you, all hope and no luck. I could get used to that face.",
+      "You're adorable when you think I'm flirting with you. Drink up, darling.",
+      "Of course I'm smiling at you. It's called customer service, and you're paying for it."
     ] },
     "mirror": { "mood": "smirk", "lines": [
       "Vampire, darling. Mirrors gave up on me centuries ago.",

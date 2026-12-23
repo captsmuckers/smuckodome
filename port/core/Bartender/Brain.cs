@@ -90,6 +90,9 @@ namespace SmuckoDome.Core.Bartender
             _rng = rng;
         }
 
+        /// <summary>Her lines tonight, to anyone (one brain for the whole bar).</summary>
+        readonly NightMemory _night = new NightMemory();
+
         public Persona Persona => _p;
 
         public IReadOnlyList<HistoryEntry> History(string player) =>
@@ -260,7 +263,7 @@ namespace SmuckoDome.Core.Bartender
             for (int attempt = 0; attempt < MaxTries; attempt++)
             {
                 string body = Prompts.ChatBody(Prompts.PersonaSystem(_p, Examples(player)), user + note, Prompts.LineSchema(_p),
-                    Math.Min(_p.SayTemperature, LineTemperatureMax), _p.MaxSayTokens, true, 1);
+                    Math.Min(_p.SayTemperature, LineTemperatureMax), _p.MaxSayTokens, true, 1, _night.Openings());
                 var r = await _llm.ChatAsync(body, true, ct).ConfigureAwait(false);
                 calls++;
                 if (attempt == 0)
@@ -284,6 +287,9 @@ namespace SmuckoDome.Core.Bartender
                 candidate = LineText.CleanKeeping(candidate, _p.MaxWords,
                     c.Leaving ? LineText.Farewell : c.Facts.Refusal == "credit" ? LineText.RefusesTab : (Predicate<string>?)null);
                 string? why = Reject(candidate, player, pool, own, drink, tab || !tabLately, text, action, older, c);
+                // (a repeat is kept for want of better, so it never costs more than the tries there are)
+                if (why == null && _night.Tired(candidate, text) is string tired && (attempt <= 1 || tired == SaidTonightWhy))
+                    why = tired;
                 if (why == null)
                 {
                     say = candidate;
@@ -332,7 +338,8 @@ namespace SmuckoDome.Core.Bartender
             }
             if (drink >= 0 && fallback == "")
                 say = LineText.FixDrink(say, drink, checks.Also, checks.Waits);
-            say = LineText.Clean(LineText.StripName(say, player), _p.MaxWords);
+            if (fallback == "")   // (a scripted line stays word for word: approved, and its voice is pre-rendered)
+                say = LineText.Clean(LineText.StripName(say, player), _p.MaxWords);
             if (fallback == "")
             {
                 // (the last try's fixable slips: a scripted line stays as written, its voice is pre-rendered)
@@ -354,6 +361,7 @@ namespace SmuckoDome.Core.Bartender
                 say = LineText.FixDrink(say, drink, checks.Also);
             if (say == "")
                 say = "Mm.";
+            _night.Said(say);
             if (checks.Facts.Snapping)
                 NoteSnap(say, plan.Refusal == "credit");
             if (!_p.Moods.Contains(mood))
@@ -471,6 +479,10 @@ namespace SmuckoDome.Core.Bartender
             return null;
         }
 
+        public const string SaidTonightWhy = "you've said that tonight";
+        public const string OpeningRestsWhy = "you opened a line like that tonight";
+        public const string PhraseRestsWhy = "you've used that phrase tonight";
+        public const string YoureRestsWhy = "begin that sentence another way";
         public const string TooShortWhy = "too short: answer them in a full sentence";
         public const string CopyWhy = "you said that already";
         public const string RepeatWhy = "a repeat";
@@ -1186,7 +1198,11 @@ namespace SmuckoDome.Core.Bartender
             var lines = facts == null ? ls.Lines : ls.Lines.FindAll(l => LineText.HistoryClaim(l, facts) == null);
             if (lines.Count == 0)
                 lines = ls.Lines;
-            var fresh = lines.FindAll(l => !own.Contains(l));
+            // (not one she said tonight, to anybody: 28 of the PC's 105 word-for-word repeats were these)
+            var tonight = new List<string>(_night.Lines);
+            var fresh = lines.FindAll(l => !own.Contains(l) && !tonight.Contains(l));
+            if (fresh.Count == 0)
+                fresh = lines.FindAll(l => !own.Contains(l));
             var from = fresh.Count > 0 ? fresh : lines;
             return from[_rng.RandiRange(0, from.Count - 1)];
         }
