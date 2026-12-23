@@ -20,11 +20,11 @@ using Quat = System.Numerics.Quaternion;
 namespace SmuckoDome.Modes.Bumper
 {
     /// <summary>
-    /// games/bumper/game.gd (Yoga Ball Sumo) on RoundModeBase. The rules are Core BumperMatch (stages, outs, credit, overtime,
+    /// games/bumper/game.gd on RoundModeBase; WRECKING BALL SUMO since 2026-12-23 (its looks and words: SumoLooks.cs, SumoFloor.cs). The rules are Core BumperMatch (stages, outs, credit, overtime,
     /// timeout, pies, splats), BumperBall (ball handling and punches) and BumperFloor (the layout); this class builds the
     /// three arenas, spawns the floor tiles (kinematics), crumbles them ring by ring and tilts the arena toward the crowd
     /// (_floor_tick: the crumble schedule is not in Core yet, P4-BUM-01), runs the sprinkler and the junk, gives every
-    /// player a yoga ball (a "ball" vehicle driven through ModeBase.VehicleStep), turns ball-on-ball contacts into punches
+    /// player a ball (a "ball" vehicle driven through ModeBase.VehicleStep), turns ball-on-ball contacts into punches
     /// (from last tick's velocities), applies the rules' calls, and runs the bots (<see cref="BumperBots"/>: engine side
     /// until P4-BUM-04) and the labs (bumper_knock, bumper_pies, bumper_stages, bumper_overtime, bumper_pool / tramp / deck / big).
     /// The classic floors only: the seeded variants (BumperFloor, level_seed) are TODO-L2, as are the models, boards,
@@ -35,7 +35,7 @@ namespace SmuckoDome.Modes.Bumper
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
             Id = "bumper",
-            Name = "YOGA BALL SUMO",
+            Name = "WRECKING BALL SUMO",
             Type = MatchFormat.FreeForAll,
             Quick = true,
             MinPlayers = 2,
@@ -43,12 +43,12 @@ namespace SmuckoDome.Modes.Bumper
             Author = "Claude",
             Card = new ModeCard
             {
-                Goal = "Ride your yoga ball and knock everyone else off the arena. Last one on wins the round.",
+                Goal = "Ride your wrecking ball and knock everyone else off the plates. Last one on wins the round.",
                 How = new[]
                 {
                     "{move} rolls, {jump} hops, {slap} dashes, hold {grab} to brace (heavy and hard to move).",
-                    "The edge crumbles ring by ring and the floor tilts toward the crowd. Watch the sprinkler.",
-                    "Knocked off? Grab pies from the tables and throw them at the balls still on.",
+                    "Plates glow before they drop, ring by ring, and the floor tilts toward the crowd. Watch the sweeper.",
+                    "Knocked off? Grab pans of grease from the benches and throw them at whoever is still up there.",
                     "Best of 3, a new arena every round.",
                 },
                 Tip = "A dash into a braced ball is a very good way to fall off.",
@@ -82,8 +82,8 @@ namespace SmuckoDome.Modes.Bumper
             ["deck"] = new MapLook(6.0, 0.2, 6.5, new Rgba(0.62f, 0.43f, 0.26f), new Rgba(0.55f, 0.37f, 0.22f), new Rgba(0.68f, 0.5f, 0.32f)),
         };
         const double RMax = 10.5, Warn = 1.8, SprR = 5.0;
-        public static readonly string[] BotNames = { "Bouncy", "Pilates", "Sumo", "Rolly", "Squish", "Wobbles", "Boing", "Doughnut", "Zumba", "Plank",
-            "Lunge", "Crunch", "Stretch", "Bloop", "Wiggle" };
+        public static readonly string[] BotNames = { "Clanger", "Rivet", "Sumo", "Rolly", "Slag", "Wobbles", "Boom", "Shackle", "Ingot", "Plank",
+            "Winch", "Crunch", "Gantry", "Bloop", "Girder" };
 
         /// <summary>Labs: Net.lab for this mode (tests set it; a build reads --lab through the roster).</summary>
         public static string LabOverride = "";
@@ -168,6 +168,14 @@ namespace SmuckoDome.Modes.Bumper
             }
         }
 
+        SumoLooks? _looks;
+
+        public override void ClientFrame(double dt)
+        {
+            _looks ??= new SumoLooks(transform);
+            _looks.Frame(Game, (float)dt);
+        }
+
         // ------------------------------------------------------------------ the rules' view (server)
 
         BmRoster Sync()
@@ -231,7 +239,7 @@ namespace SmuckoDome.Modes.Bumper
                         if (p != null) Respawn(p, c.V);
                         break;
                     case "say":
-                        Game.Announce(c.Text, c.Big);
+                        Game.Announce(SumoLooks.Say(c.Text), c.Big);
                         break;
                     case "points":
                         ModeScoring.Bump(Rounds.MatchPoints, c.A, c.S);   // (round_points: the rules wrote the machine's own)
@@ -254,7 +262,7 @@ namespace SmuckoDome.Modes.Bumper
         static GdDict<string, object?> Pie() => P(("parts", new List<object?>
         {
             P(("shape", "cyl"), ("radius", 0.28), ("height", 0.1), ("color", L(0.8, 0.6, 0.3))),
-        }), ("mass", 1.5), ("fragility", 0.0), ("splat", true), ("name", ""), ("bounce", 0.0));
+        }), ("mass", 1.5), ("fragility", 0.0), ("splat", true), ("name", ""), ("look", "grease"), ("bounce", 0.0));
 
         void SpawnFor(GameSession gs, BmCall c)
         {
@@ -413,7 +421,7 @@ namespace SmuckoDome.Modes.Bumper
                         {
                             nt.State = "fall";
                             if (nt == S.Nets[0])
-                                Game.Announce("NET DOWN!", true);
+                                Game.Announce(SumoLooks.Say("NET DOWN!"), true);
                             break;
                         }
                     _netAt = S.Clock + 0.7;
@@ -512,7 +520,7 @@ namespace SmuckoDome.Modes.Bumper
             {
                 S.SprOn = true;
                 _sprFlip = S.Clock + 12.0;
-                Game.Announce("SPRINKLER!", true);
+                Game.Announce(SumoLooks.Say("SPRINKLER!"), true);
             }
             double wantH = S.SprOn ? 0.25 : -0.7;
             S.SprH = S.SprH < wantH ? Math.Min(S.SprH + dt * 0.8, wantH) : Math.Max(S.SprH - dt * 0.8, wantH);
@@ -563,12 +571,12 @@ namespace SmuckoDome.Modes.Bumper
             string kind = kinds[g.Randi() % (uint)kinds.Length];
             GdDict<string, object?> d = kind switch
             {
-                "beachball" => P(("parts", new List<object?> { P(("shape", "sphere"), ("radius", 0.75), ("color", L(1, 0.9, 0.3))) }), ("mass", 7.0), ("bounce", 0.7), ("name", "BEACH BALL")),
-                "ball" => P(("parts", new List<object?> { P(("shape", "sphere"), ("radius", 0.45), ("color", L(0.95, 0.95, 0.95))) }), ("mass", 6.0), ("bounce", 0.8)),
-                "tire" => P(("parts", new List<object?> { P(("shape", "cyl"), ("radius", 0.45), ("height", 0.3), ("rot", L(90, 0, 0)), ("color", L(0.1, 0.1, 0.1))) }), ("mass", 22.0), ("name", "TIRE")),
-                "grill" => P(("size", L(0.8, 1.0, 0.6)), ("mass", 45.0), ("color", L(0.15, 0.15, 0.17)), ("name", "GRILL")),
-                "cooler" => P(("size", L(0.9, 0.55, 0.55)), ("mass", 30.0), ("color", L(0.2, 0.5, 0.9)), ("name", "COOLER")),
-                _ => P(("parts", new List<object?> { P(("shape", "cyl"), ("radius", 0.35), ("height", 0.9), ("rot", L(90, 0, 0)), ("color", L(0.3, 0.45, 0.7))) }), ("mass", 18.0), ("name", "BARREL")),
+                "beachball" => P(("parts", new List<object?> { P(("shape", "sphere"), ("radius", 0.75), ("color", L(1, 0.9, 0.3))) }), ("mass", 7.0), ("bounce", 0.7), ("name", "BUOY"), ("look", "buoy")),
+                "ball" => P(("parts", new List<object?> { P(("shape", "sphere"), ("radius", 0.45), ("color", L(0.95, 0.95, 0.95))) }), ("mass", 6.0), ("bounce", 0.8), ("look", "smallbuoy")),
+                "tire" => P(("parts", new List<object?> { P(("shape", "cyl"), ("radius", 0.45), ("height", 0.3), ("rot", L(90, 0, 0)), ("color", L(0.1, 0.1, 0.1))) }), ("mass", 22.0), ("name", "TYRE"), ("look", "tyre")),
+                "grill" => P(("size", L(0.8, 1.0, 0.6)), ("mass", 45.0), ("color", L(0.15, 0.15, 0.17)), ("name", "ENGINE BLOCK"), ("look", "engine")),
+                "cooler" => P(("size", L(0.9, 0.55, 0.55)), ("mass", 30.0), ("color", L(0.2, 0.5, 0.9)), ("name", "TOOLBOX"), ("look", "toolbox")),
+                _ => P(("parts", new List<object?> { P(("shape", "cyl"), ("radius", 0.35), ("height", 0.9), ("rot", L(90, 0, 0)), ("color", L(0.3, 0.45, 0.7))) }), ("mass", 18.0), ("name", "OIL DRUM"), ("look", "drum")),
             };
             var vel = dir * (float)g.RandfRange(7.0, 9.0);
             d["fragility"] = 0.0;
@@ -738,7 +746,7 @@ namespace SmuckoDome.Modes.Bumper
         public override string UnstuckAllowed(IPlayer p) => S.BallOf.Has(p.PeerId) ? "You're on a ball: roll your way out!" : "";
 
         public override Vec3 RoundSpawn(int pid, int i) => M.RoundSpawn(S, Sync(), i);
-        public override string RoundBanner() => M.RoundBanner(S, RoundN);
+        public override string RoundBanner() => SumoLooks.Say(M.RoundBanner(S, RoundN));
         public override List<int> TimeoutWinners() => M.TimeoutWinners(S, Sync());
         public override List<int> AliveIds() => M.Alive(S, Sync());
 
@@ -827,10 +835,10 @@ namespace SmuckoDome.Modes.Bumper
 
         public override List<string> ExtraResults()
         {
-            var lines = new List<string> { M.ArenasLine(S.StagesPlayed), "Classic floors" };
+            var lines = new List<string> { SumoLooks.Say(M.ArenasLine(S.StagesPlayed)) };
             Award(lines, S.Knockoffs, "Sumo champion: %s (%d knock-offs)");
-            Award(lines, S.Assists, "Heckler of the year: %s (%d pie knock-offs)");
-            Award(lines, S.PieBallHits, "Pie artillery: %s (%d balls hit)");
+            Award(lines, S.Assists, "Heckler of the year: %s (%d knocked off with grease)");
+            Award(lines, S.PieBallHits, "Grease artillery: %s (%d balls hit)");
             Award(lines, S.SelfFalls, "Rolled off by themself: %s (%d)", AwardKind.Shame);
             return lines;
         }
