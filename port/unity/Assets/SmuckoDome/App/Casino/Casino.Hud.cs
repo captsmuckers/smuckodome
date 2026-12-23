@@ -62,8 +62,10 @@ namespace SmuckoDome.App.Lobby
         void BuildBoard()
         {
             if (!Game.Roster.Dedicated)
-                BoardLabel = Bld.LabelText(Root, BoardText != "" ? BoardText : "HIGH ROLLERS", L.At(CasinoRoom.HighRollers + new Vec3(0, 1.9f, 0.1f)), 30,
-                    new Rgba(0.95f, 1.0f, 0.85f), false, 0.0075, 0, null, 0.0, false)?.gameObject;
+            {
+                BoardLabel = Bld.LabelText(Root, "", L.At(CasinoRoom.HighRollers + new Vec3(0, 1.9f, 0.1f)), 30, new Rgba(0.93f, 0.78f, 0.50f), false, 0.0075, 0, null, 0.0, false)?.gameObject;
+                ShowBoard(BoardText != "" ? BoardText : "HIGH ROLLERS");
+            }
         }
 
         /// <summary>casino.gd:1113-1124 _tick_board (server).</summary>
@@ -100,8 +102,16 @@ namespace SmuckoDome.App.Lobby
         public void OnBoard(CasinoBoardMsg m)
         {
             BoardText = m.Text;
-            if (SmuckoDome.Game.World.WorldText.Of(BoardLabel) is SmuckoDome.Game.World.WorldText wt)
-                wt.Text = m.Text;
+            ShowBoard(m.Text);
+        }
+
+        /// <summary>The text on the slate, as big as fits inside the frame.</summary>
+        void ShowBoard(string text)
+        {
+            if (!(SmuckoDome.Game.World.WorldText.Of(BoardLabel) is SmuckoDome.Game.World.WorldText wt))
+                return;
+            wt.Text = text;
+            wt.Size = Bld.FitFont(text, new System.Numerics.Vector2(CasinoRoom.BoardW - 0.3f, CasinoRoom.BoardH - 0.25f), 0.0075, 14, 34);
         }
 
         // ------------------------------------------------------------------ the Tab card
@@ -277,7 +287,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>The casino floor's ambient (SetEnv's).</summary>
-        static Color CasinoAmbient => new Color(1.0f, 0.80f, 0.70f) * (SmuckoDome.Game.World.ArtLook.On ? 0.8f : 0.55f);
+        static Color CasinoAmbient => new Color(1.06f, 0.84f, 0.74f) * (SmuckoDome.Game.World.ArtLook.On ? 0.8f : 0.55f);
 
         /// <summary>vision.gd _process: roll and FOV breathing on my camera while I'm down here; off (0) when I'm not.</summary>
         void VisionTick(bool inside, double dt)
