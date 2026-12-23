@@ -30,6 +30,9 @@ namespace SmuckoDome.App.Yard
     /// hud on|off
     /// dump PATH.txt                           every object of the yard, one a line (place, mesh, colour, collider, text; then the
     ///                                         loose things): two builds that should look the same can be compared with diff
+    /// model NAME x,y,z [height] [yaw]         stand that model there (Resources/Models/NAME; to see it in the yard's light)
+    /// label TEXT x,y,z                        and a name to it
+    /// clear                                   take them away again
     /// stats                                   log what the whole yard has to draw (renderers, triangles, lights)
     /// </code>
     /// </summary>
@@ -43,6 +46,7 @@ namespace SmuckoDome.App.Yard
         Keyboard _kb = null!;
         (Vector3 At, Quaternion Rot, float Fov)? _pin;
         bool _hud = true, _draw;
+        readonly List<GameObject> _shown = new List<GameObject>();
 
         public static void Attach(GameObject go, GameSession s)
         {
@@ -131,6 +135,25 @@ namespace SmuckoDome.App.Yard
                     Debug.Log("YardFilm: " + p[1]);
                     break;
                 case "stats": Stats(); break;
+                case "model":
+                {
+                    var a = Fs(p[2]);
+                    var g = Models.Place(yard.transform, p[1], new Vec3(a[0], a[1], a[2]), new Vec3(0, p.Length > 3 ? F(p[3]) : 0f, 0), p.Length > 4 ? F(p[4]) : 0.0);
+                    var size = Models.SizeOf(p[1]);
+                    Debug.Log("YardFilm: model " + p[1] + (g == null ? " isn't installed" : " " + size.ToString("0.00")));
+                    if (g != null) _shown.Add(g);
+                    break;
+                }
+                case "label":
+                {
+                    var a = Fs(p[2]);
+                    if (Build.Label(yard.transform, p[1], new Vec3(a[0], a[1], a[2]), 14) is GameObject l) _shown.Add(l);
+                    break;
+                }
+                case "clear":
+                    foreach (var g in _shown) Destroy(g);
+                    _shown.Clear();
+                    break;
                 case "dump": Dump(p[1]); break;
                 default: Debug.Log("YardFilm: what is \"" + p[0] + "\"?"); break;
             }
