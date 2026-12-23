@@ -656,7 +656,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (_pendulum != null)
                 _pendulum.localRotation = Quaternion.AngleAxis(9f * Mathf.Sin((float)t * Mathf.PI), axis);
             if (_globe != null)
-                _globe.localRotation = Quaternion.Euler(0, now * (6f + 200f * w), 18f);
+                _globe.localRotation = Quaternion.Euler(0, Mathf.Repeat(Beat(_globe, now, 6f + 200f * w), 360f), 18f);
         }
 
         public override void Gone()
