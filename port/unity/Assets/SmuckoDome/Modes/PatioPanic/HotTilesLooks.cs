@@ -38,12 +38,12 @@ namespace SmuckoDome.Modes.PatioPanic
             new Color(0.92f, 0.022f, 0.012f), new Color(0.02f, 0.14f, 1.15f), new Color(0.02f, 0.5f, 0.05f),
             new Color(0.3f, 0.035f, 0.85f), new Color(1.05f, 0.2f, 0.48f), new Color(0.8f, 0.78f, 0.7f),
         };
-        static readonly Color Lit = new Color(1.25f, 1.22f, 1.15f), Ink = new Color(0.004f, 0.004f, 0.006f);
+        static readonly Color Lit = new Color(0.98f, 0.96f, 0.9f), Ink = new Color(0.004f, 0.004f, 0.006f);
 
         const int Steps = 64;
-        static readonly Material?[] _level = new Material?[Steps * 5 / 4 + 1];
+        static readonly Material?[] _level = new Material?[Steps + 1];
 
-        /// <summary>The light's material at p (0 out, 1 on, 1.25 the called ones), even to the eye.</summary>
+        /// <summary>The light's material at p (0 out, 1 on), even to the eye.</summary>
         static Material Level(float p)
         {
             int i = Mathf.Clamp(Mathf.RoundToInt(p * Steps), 0, _level.Length - 1);
@@ -308,7 +308,7 @@ namespace SmuckoDome.Modes.PatioPanic
                 else if (t.Going)
                     t.P = Mathf.Min(t.P, Going(Age, Secs));
                 else
-                    t.P = Mathf.MoveTowards(t.P, Call >= 0 ? 1.2f : 1f, dt * 1.6f);
+                    t.P = Mathf.MoveTowards(t.P, 1f, dt * 1.6f);   // (the called ones simply stay lit)
                 if (t.Glass != null && Level(t.P) is var want && t.Glass.sharedMaterial != want)
                     t.Glass.sharedMaterial = want;
             }
@@ -375,7 +375,7 @@ namespace SmuckoDome.Modes.PatioPanic
             foreach (var (at, yaw) in Screens)
             {
                 var q = Facing(yaw);
-                p.On(at + q * new Vector3(0, 0, -0.17f), q * Vector3.right, q * Vector3.up, q * Vector3.back).Field(Screen, Glass[ci] * 0.9f, 0.3f, 10);
+                p.On(at + q * new Vector3(0, 0, -0.185f), q * Vector3.right, q * Vector3.up, q * Vector3.back).Field(Screen, Glass[ci] * 0.9f, 0.3f, 10);
                 p.Sign(ci, 2.45f, 0.012f);
             }
             p.On(new Vector3(0, 2.96f, 12.178f), Vector3.right, Vector3.up, Vector3.back).Field(new Vector2(0.68f, 0.44f), Glass[ci], 0.4f);
@@ -636,7 +636,7 @@ namespace SmuckoDome.Modes.PatioPanic
                 _on = 0f;
                 _showMesh.sharedMesh = ShowOf(Call);
             }
-            _on = Mathf.MoveTowards(_on, Call >= 0 ? 1f : 0f, dt / (Call >= 0 ? 0.2f : 0.45f));
+            _on = Mathf.MoveTowards(_on, Call >= 0 ? 1f : 0f, dt / (Call >= 0 ? 0.35f : 0.6f));
             _show.enabled = _on > 0f;
             _show.sharedMaterial = Level(0.4f + 0.6f * _on);   // (from what stood there before, not from black)
         }

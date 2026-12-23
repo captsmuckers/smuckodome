@@ -15,7 +15,7 @@ namespace SmuckoDome.Modes.SprinklerJump
     /// yellow and black, lies at the shin the rules know (its top at 0.5 m), ends in a red ram where the reach ends, drags chains and has an amber
     /// line of light along its top. The boom to stay under is blue and white, held by cables from a mast, a cold line of light along its
     /// underside, which is where the heads go. A ring worn into the ground shows how far they reach. The rules' puddles are oil in a rim of sawdust.
-    /// Before the arm changes the motor lets off steam and its lamp comes up evenly from a glow to red ("bit 2" of the arm's flags); no words for it.
+    /// Before the arm changes the motor lets off steam and a red and white ring is pushed up it (a flag of the arm's says so); no words, no blinking lamp.
     /// Drawing only; the arm is the entity the rules turn, so what's seen hangs on it.
     /// </summary>
     public sealed class GrinderLooks
@@ -228,11 +228,12 @@ namespace SmuckoDome.Modes.SprinklerJump
                 m.Turn(new Vector3(s * 0.48f, 1.55f, 0.14f), new[] { (0.05f, 0f, Rust), (0.05f, 0.26f, Rust), (0.035f, 0.26f, Black), (0f, 0.2f, Black) }, 10);
         }
 
-        static void WarnLamp(SetMesh m)
+        /// <summary>The pressure ring: down on the gear while nothing's coming, pushed up to the yellow rim before a change.</summary>
+        static void PressureRing(SetMesh m)
         {
-            m.Turn(new Vector3(0, 1.385f, 0), new[] { (0.6f, -0.03f, Color.white), (0.625f, -0.02f, Color.white), (0.625f, 0.02f, Color.white), (0.6f, 0.03f, Color.white) }, 30);
-            for (int i = 0; i < 6; i++)
-                m.Box(Quaternion.Euler(0, i * 60f, 0) * new Vector3(0, 1.625f, 0.5f), new Vector3(0.12f, 0.05f, 0.08f), Color.white, 0f, Quaternion.Euler(0, i * 60f, 0));
+            m.Turn(Vector3.zero, new[] { (0.61f, 0f, Steel), (0.66f, 0.01f, Red), (0.66f, 0.07f, Red), (0.665f, 0.07f, White), (0.665f, 0.15f, White), (0.66f, 0.15f, Red), (0.66f, 0.22f, Red), (0.61f, 0.23f, Steel) }, 30);
+            for (int i = 0; i < 4; i++)
+                m.Bar(Quaternion.Euler(0, i * 90f + 45f, 0) * new Vector3(0, -0.5f, 0.63f), Quaternion.Euler(0, i * 90f + 45f, 0) * new Vector3(0, 0.02f, 0.63f), 0.05f, Chrome, 0.01f);
         }
 
         static float Ragged(float a, int seed) => Mathf.Sin(a * 3f + seed) * 0.5f + Mathf.Sin(a * 7f + seed * 2.3f) * 0.3f + Mathf.Sin(a * 13f + seed * 0.7f) * 0.2f;
@@ -350,7 +351,7 @@ namespace SmuckoDome.Modes.SprinklerJump
         // ------------------------------------------------------------------ every drawn frame
 
         Transform? _yard;
-        Material? _warnMat;
+        Transform? _ring;
         float _warn;
         KinematicBody? _arm;
         readonly List<Transform> _chains = new List<Transform>();
@@ -393,8 +394,8 @@ namespace SmuckoDome.Modes.SprinklerJump
                     c.localRotation = Quaternion.Euler(lie, 0, 0);
             bool warned = _arm != null && (_arm.NetFlags & Warned) != 0;
             _warn = Mathf.MoveTowards(_warn, warned ? 1f : 0f, dt / (warned ? 1.2f : 0.8f));
-            if (_warnMat != null)
-                _warnMat.SetColor("_BaseColor", Color.Lerp(new Color(0.16f, 0.05f, 0.01f), new Color(3.4f, 0.22f, 0.06f), _warn * _warn));
+            if (_ring != null)
+                _ring.localPosition = new Vector3(0, Mathf.Lerp(0.56f, 1.13f, Mathf.SmoothStep(0f, 1f, _warn)), 0);
             if (_hum != null)
             {
                 float s = Mathf.Clamp(Mathf.Abs(Speed), 0f, 7f);
@@ -438,8 +439,7 @@ namespace SmuckoDome.Modes.SprinklerJump
             _yard = new GameObject("grinder").transform;
             _yard.SetParent(mode, false);
             Put(_yard, "motor", Of("motor", Motor), Mats.VertexLit(), true);
-            _warnMat = Light("grinder warning");
-            Put(_yard, "warning", Of("warning", WarnLamp, true), _warnMat, false);
+            _ring = Put(_yard, "pressure ring", Of("pressure ring", PressureRing), Mats.VertexLit(), true)?.transform;
             Put(_yard, "sawdust", Of("sawdust", Rims), Mats.VertexLit(), false);
             Put(_yard, "seats", Of("seats", Seats), Mats.VertexLit(), true);
             Put(_yard, "oil", OilPools(), OilMat(), false);

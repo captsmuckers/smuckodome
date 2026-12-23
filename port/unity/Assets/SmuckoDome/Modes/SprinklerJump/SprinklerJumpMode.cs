@@ -406,7 +406,7 @@ namespace SmuckoDome.Modes.SprinklerJump
             Apply();
         }
 
-        /// <summary>A change is coming: the motor lets off steam and its lamp comes up (the arm's flag, for every screen).</summary>
+        /// <summary>A change is coming: the motor lets off steam and a ring is pushed up it (the arm's flag, for every screen).</summary>
         void WarnTick()
         {
             if (_arm == null || !_arm.Valid)
