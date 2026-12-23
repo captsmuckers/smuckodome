@@ -78,5 +78,61 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.IsNotNull(Pics.Of("test face", 8, 8, first, TextureWrapMode.Repeat, 1));
             Assert.AreEqual(2, Pics.Kept.N);
         }
+
+        /// <summary>Whoever leaves waits for no painter: the picture is forgotten, and painted when it's next wanted.</summary>
+        [Test]
+        public void LeavingWaitsForNobody()
+        {
+            using var hold = new ManualResetEventSlim();
+            using var at = new ManualResetEventSlim();
+            int rows = 0;
+            Pics.Begin(this);
+            Make("test left", px =>
+            {
+                at.Set();
+                hold.Wait(5000);
+                Pics.Rows(8, y => Interlocked.Increment(ref rows));
+            });
+            Assert.IsTrue(at.Wait(5000), "it's being painted");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Pics.Leave(this);
+            Assert.Less(clock.ElapsedMilliseconds, 200);
+            Assert.AreEqual(0, Pics.Wet);
+            Assert.IsNull(Pics.Find("test left"));
+            hold.Set();
+            Thread.Sleep(100);
+            Assert.AreEqual(0, rows, "the rest of it isn't painted");
+            bool again = false;
+            Assert.IsFalse(Make("test left", px => again = true).isReadable);
+            Assert.IsTrue(again);
+        }
+
+        /// <summary>One race straight after another: the new one is building by the time the old one goes.</summary>
+        [Test]
+        public void LeavingAfterTheNextHasBegun()
+        {
+            Pics.Begin(this);
+            var t = Make("test shared", px => { });
+            var next = new object();
+            Pics.Begin(next);
+            Pics.Leave(this);
+            Assert.AreSame(t, Pics.Find("test shared"));
+            Pics.Finish(next);
+            Assert.IsFalse(t.isReadable);
+        }
+
+        [Test]
+        public void EveryRowOnce([Values(1, 7, 500)] int n)
+        {
+            var hits = new int[n];
+            // (more jobs at once than there are hands, each with rows to share out)
+            var jobs = new System.Threading.Tasks.Task[64];
+            for (int j = 0; j < jobs.Length; j++)
+                jobs[j] = Crew.Run(() => Crew.Rows(n, i => Interlocked.Increment(ref hits[i])));
+            Assert.IsTrue(System.Threading.Tasks.Task.WaitAll(jobs, 20000), "nobody waits for a hand");
+            foreach (int h in hits)
+                Assert.AreEqual(jobs.Length, h);
+            Assert.Throws<System.AggregateException>(() => Crew.Rows(n, i => throw new System.InvalidOperationException("on purpose")));
+        }
     }
 }

@@ -60,7 +60,15 @@ namespace SmuckoDome.Core.Casino
         /// <summary>slots.gd:27</summary>
         public const int Toilet = 5;
         /// <summary>slots.gd:28</summary>
-        public static readonly string[] Syms = { "HOT DOG", "DONUT", "PIE", "BURGER", "CAKE", "TOILET" };
+        public static readonly string[] Syms = { "CHERRY", "HORSESHOE", "DICE", "WHISKEY", "DIAMOND", "GOLDEN SKULL" };
+        /// <summary>The symbols by id (the numbers on <see cref="Strips"/>; <see cref="HotDog"/> and <see cref="Toilet"/> are only the old
+        /// names of ids 0 and 5): its name, more than one of it, and the picture or model a reel draws it with (Models/slots/...,
+        /// none made yet).</summary>
+        public static readonly (string Name, string Many, string Art)[] Symbols =
+        {
+            (Syms[0], "CHERRIES", "slots/cherry"), (Syms[1], "HORSESHOES", "slots/horseshoe"), (Syms[2], "DICE", "slots/dice"),
+            (Syms[3], "WHISKEYS", "slots/whiskey"), (Syms[4], "DIAMONDS", "slots/diamond"), (Syms[5], "GOLDEN SKULLS", "slots/golden_skull"),
+        };
         /// <summary>slots.gd:32-35 the three reel strips (symbol ids).</summary>
         public static readonly int[][] Strips =
         {

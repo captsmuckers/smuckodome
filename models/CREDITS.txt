@@ -118,3 +118,6 @@ each page's licence: CC0 1.0, checked 2026-12-08:
 - cat.glb: "Cat" by Quaternius (https://poly.pizza/m/2f54vbV0In), 1736 triangles
 - shiba.glb: "Shiba Inu" by Quaternius (https://poly.pizza/m/y4wdQpg767), 1812 triangles
 (The kids' room robot is models/lunch windup-robot, credited above.)
+
+The casino's wood, brass, steel, leather, felt and carpet in port/unity/Assets/SmuckoDome/Resources/Casino/Kit (Creative Commons Zero, CC0 1.0; ambientCG, https://ambientcg.com, downloaded 2026-12-23, resized and partly greyed so that the game can tint them):
+- walnut: Wood067, mahogany: Wood027, leather: Leather037, tufted: Leather034C, felt: Fabric030, carpet: Carpet012, brass: Metal048C, steel: Metal009

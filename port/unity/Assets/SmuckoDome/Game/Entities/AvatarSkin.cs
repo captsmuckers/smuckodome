@@ -205,6 +205,17 @@ namespace SmuckoDome.Game.Entities
             return Bone(hb);
         }
 
+        /// <summary>The team's colour, worn: the top in it, trousers or skirt darker (null: no team). Never skin or hair.</summary>
+        public Rgba? Team { get; private set; }
+
+        public void WearTeam(Rgba? c)
+        {
+            if (Equals(Team, c))
+                return;
+            Team = c;
+            Recolour(Colour);
+        }
+
         /// <summary>The look's colours on the outfit pieces (channel 1 of each: the pack's Outfit.SetColor, which re-bakes
         /// the merged character texture); the player's colour (when given) on the top. The pack's types live in
         /// Assembly-CSharp, which this assembly can't reference, so they're called by name.</summary>
@@ -219,8 +230,8 @@ namespace SmuckoDome.Game.Entities
                 if (mb == null || mb.GetType().Name != "Outfit")
                     continue;
                 string n = mb.name;
-                Color? c = n.Contains("Top") || n.Contains("Overall") ? (player is Rgba p ? new Color(p.R, p.G, p.B, 1f) : recipe.Top)
-                    : n.Contains("Bottom") ? recipe.Bottom
+                Color? c = n.Contains("Top") || n.Contains("Overall") ? (Team is Rgba t ? new Color(t.R, t.G, t.B, 1f) : player is Rgba p ? new Color(p.R, p.G, p.B, 1f) : recipe.Top)
+                    : n.Contains("Bottom") ? (Team is Rgba b ? new Color(b.R * 0.5f, b.G * 0.5f, b.B * 0.5f, 1f) : recipe.Bottom)
                     : n.Contains("Hair") || n.Contains("LowerFace") ? recipe.Hair
                     : n.Contains("Feet") ? recipe.Shoes
                     : (Color?)null;
@@ -351,7 +362,7 @@ namespace SmuckoDome.Game.Entities
             if (SitClips() != null && _seated)
             {
                 var pb = Rig != null ? Rig.GetComponentInParent<PlayerBody>() : null;
-                if (pb == null || pb.SeatedIn == null)
+                if (pb == null || pb.RidingIn == null)
                     want = 1f;
             }
             float dt = Time.deltaTime > 0f ? Time.deltaTime : 1f / 60f;
@@ -429,7 +440,7 @@ namespace SmuckoDome.Game.Entities
                 {
                     if (_rider == null)
                         _rider = Rig.GetComponentInParent<PlayerBody>();
-                    if (_rider == null || _rider.SeatedIn == null)
+                    if (_rider == null || _rider.RidingIn == null)
                         w *= Mathf.InverseLerp(0.35f, 0.65f, Rig.Holder.up.y);
                 }
                 want = Mathf.Max(0f, hip.position.y - _kHips.position.y) * w;

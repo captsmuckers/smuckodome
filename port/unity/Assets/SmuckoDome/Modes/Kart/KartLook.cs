@@ -14,12 +14,12 @@ namespace SmuckoDome.Modes.Kart
     /// exactly in its seat: all of it is moved after everyone has placed it for the frame, and put back before the next.</para>
     /// </summary>
     [DefaultExecutionOrder(5000)]
-    public sealed class KartLook : MonoBehaviour
+    public sealed class KartLook : MonoBehaviour, IDrawnAway
     {
         VehicleBody _v = null!;
         KartRaceMode _m = null!;
         VehicleLook? _wheels;
-        readonly List<(Transform T, Vector3 P, Quaternion Q)> _moved = new List<(Transform, Vector3, Quaternion)>();
+        readonly List<(Transform T, Transform Of, Vector3 P, Quaternion Q)> _moved = new List<(Transform, Transform, Vector3, Quaternion)>();
         Vector3 _pos, _vel;
         float _yaw, _roll, _pitch, _y, _yv, _rollV, _pitchV, _trickU = 1f, _yawRate, _acc;
         int _trick;
@@ -81,11 +81,13 @@ namespace SmuckoDome.Modes.Kart
             return l;
         }
 
+        void IDrawnAway.PutBack() => Undo();
+
         /// <summary>Everything as it was before the tilt.</summary>
         public void Undo()
         {
-            foreach (var (t, p, q) in _moved)
-                if (t != null)
+            foreach (var (t, of, p, q) in _moved)
+                if (t != null && t.parent == of)   // (what has come off the kart since is somebody else's)
                     t.SetLocalPositionAndRotation(p, q);
             _moved.Clear();
         }
@@ -194,11 +196,12 @@ namespace SmuckoDome.Modes.Kart
         /// kart's drawn pose.</summary>
         void Tilt(Pose at, Quaternion turn, float up)
         {
+            DrawnAway.Say(this);
             var pivot = new Vector3(0f, PivotY - 0.42f, 0f);
             var lift = pivot + new Vector3(0f, up, 0f);
             void Move(Transform t, Vector3 p, Quaternion q)
             {
-                _moved.Add((t, t.localPosition, t.localRotation));
+                _moved.Add((t, t.parent, t.localPosition, t.localRotation));
                 t.SetPositionAndRotation(at.position + at.rotation * (lift + turn * (p - pivot)), at.rotation * (turn * q));
             }
             var kart = transform;

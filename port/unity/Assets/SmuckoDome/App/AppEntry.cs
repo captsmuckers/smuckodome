@@ -134,7 +134,8 @@ namespace SmuckoDome.App
                 port = Args.Port;
             var node = NetNode.Server("srv", (ushort)port, dedicated);
             RegisterAll(node.Facade);
-            var r = new Roster(node.Facade) { LocalName = name ?? Args.Name, Version = BuildInfo.Version, RoomName = Args.Room, RoomPass = Args.Pass, LocalLook = MyLook() };
+            var r = new Roster(node.Facade) { LocalName = name ?? Args.Name, Version = BuildInfo.Version, RoomName = Args.Room, RoomPass = Args.Pass, LocalLook = MyLook(),
+                AllowBots = Args.Has("bots-join") || Args.Has("quit-after") || Args.Has("lab") || Args.Has("casino-smoke") };   // (--bot clients: every tool that starts them gives the server one of these)
             r.StartServer(dedicated, src => node.Facade.AudienceSource = src);
             var s = MakeSession(node, r);
             s.Bugs.ServerPort = port;

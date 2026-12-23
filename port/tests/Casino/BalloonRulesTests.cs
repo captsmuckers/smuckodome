@@ -79,7 +79,7 @@ namespace SmuckoDome.Core.Tests.Casino
             foreach (var b in s.List("bets"))
                 outs.Add(t.Bets[b.Int(0)].Out);
             return new { pay, outs, settles, callouts };
-        }, Tol.Exact);
+        }, Tol.Exact, names: Renamed.Casino);
 
         static BalloonTable Table(JsonElement s)
         {

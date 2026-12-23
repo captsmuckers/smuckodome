@@ -29,6 +29,7 @@ namespace SmuckoDome.Editor
     /// <item>LILITH'S lounge (2026-12-20): the gothic room's chandelier, sconces, candles, paintings, drapes, armchairs and stools,
     /// mirror, vanity and its wallpaper and floor (ThirdPartySetup.Lounge.cs).</item>
     /// <item>THE YARD (2026-12-23): the free models and each area's pieces (ThirdPartySetup.Yard*.cs).</item>
+    /// <item>The casino floor (2026-12-23): slot cabinets, chips, dice, a safe, cash, columns, palms (ThirdPartySetup.Casino.cs).</item>
     /// </list>
     /// </summary>
     public static partial class ThirdPartySetup
@@ -53,6 +54,7 @@ namespace SmuckoDome.Editor
             BartenderProps();
             Lounge();     // LILITH'S lounge: the gothic room's pieces and surfaces (ThirdPartySetup.Lounge.cs)
             YardPieces();   // THE YARD: the free models and each area's own (ThirdPartySetup.Yard*.cs)
+            Casino();     // the casino floor's slot cabinets, chips, dice, safe, palm... (ThirdPartySetup.Casino.cs)
             AssetDatabase.SaveAssets();
             SetupCheck.Write();   // (which sources made this: a build refuses older ones)
             AssetDatabase.Refresh();

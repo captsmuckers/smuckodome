@@ -181,7 +181,7 @@ namespace SmuckoDome.App.Lobby
                 bool big = W.SegNames[sg].Length > 3;
                 FaceLabel(disc, W.SegMults[sg] + "x", mdir * (big ? 0.66f : 0.72f) * sr, mid, big ? 0.15 : 0.2, ink);
                 if (big)
-                    FaceLabel(disc, W.SegNames[sg], mdir * 0.87f * sr, mid, 0.085, ink);
+                    FaceLabel(disc, W.SegNames[sg], mdir * 0.87f * sr, mid, W.SegNames[sg].Length > 6 ? 0.062 : 0.085, ink);
             }
             Bld.Cyl(disc, 0.45, 0.06, new Vec3(-0.2f, 0, 0), CasinoRoom.Panel, new Vec3(0, 0, 90), false);
             Bld.Cyl(disc, 0.25, 0.2, new Vec3(-0.2f, 0, 0), CasinoRoom.Brass, new Vec3(0, 0, 90), false);
@@ -380,10 +380,10 @@ namespace SmuckoDome.App.Lobby
                 if (W.SegMults[res] >= 12)
                     Casino.Callout(GdFormat.F("%s hit %s on the Big Spin!", Casino.Mode.PNameOf(pid), W.SegNames[res]));
             }
-            if (W.SegNames[res] == "GRANDMA")
+            if (W.SegNames[res] == "COUNTESS")
             {
                 Grandmas++;
-                Casino.Pop(-1, L.At(CasinoRoom.Spin + new Vec3(0, 3.2f, 0.6f)), "GRANDMA'S ROUND!", Casino.PopPink, 1.5);   // (she buys everyone at the wheel a drink)
+                Casino.Pop(-1, L.At(CasinoRoom.Spin + new Vec3(0, 3.2f, 0.6f)), "THE COUNTESS IS BUYING!", Casino.PopPink, 1.5);   // (she buys everyone at the wheel a drink)
                 if (Casino.Bar != null)
                     foreach (var p in Casino.InsidePlayers())
                         if (Vec3.Distance(p.Position, StandPos()) < 4.0f)
@@ -546,7 +546,7 @@ namespace SmuckoDome.App.Lobby
             if (!Btn.Engaged(Id))
                 return null;
             var at = c + new Vec3(Out * 1.35f, 0.85f, 0);
-            return new CasinoFocus { Pos = at, Fw = Vec3.Normalize(c + new Vec3(-Out * 0.9f, 0.15f, 0) - at), Key = "stand" };
+            return new CasinoFocus { Pos = at, Fw = Vec3.Normalize(c + new Vec3(-Out * 0.9f, 0.15f, 0) - at), Look = true, Key = "stand" };
         }
 
         /// <summary>wheel.gd:538-541 button_lit: SPIN and the segments only between spins.</summary>

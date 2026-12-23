@@ -230,8 +230,7 @@ namespace SmuckoDome.Game
         public void Tick()
         {
             double dt = Dt;
-            WalkDraw.BeforeTick();
-            TickDraw.BeforeTick(this);
+            DrawnAway.BeforeTick();
             PreTick?.Invoke();
             if (_net.IsServer)
             {
@@ -437,20 +436,43 @@ namespace SmuckoDome.Game
         /// <summary>Inputs lost because the catch-up list was full.</summary>
         public int CatchUpDropped { get; private set; }
 
+        /// <summary>How many inputs of each player's are stepped over time: more inputs a second are no faster walk (Core StepBudget).</summary>
+        readonly Dictionary<int, StepBudget> _steps = new Dictionary<int, StepBudget>();
+        /// <summary>Ticks an input had to wait because its player had used up their steps (labs: an honest one's never do).</summary>
+        public int StepsHeld { get; private set; }
+        static readonly System.Diagnostics.Stopwatch StepClock = System.Diagnostics.Stopwatch.StartNew();
+
         /// <summary>Each tick before the mode's: inputs[pid] = the queue's frame for this tick.</summary>
         void TakeInputs()
         {
+            double now = StepClock.Elapsed.TotalSeconds;
             foreach (var kv in _queues)
             {
                 var q = kv.Value;
                 if (!FreshInputs.TryGetValue(kv.Key, out var fresh))
                     FreshInputs[kv.Key] = fresh = new List<InputFrame>();
                 fresh.Clear();
+                if (!_steps.TryGetValue(kv.Key, out var steps))
+                    _steps[kv.Key] = steps = new StepBudget();
+                steps.Tick(now);
                 if (_catchUp.TryGetValue(kv.Key, out var cu) && cu.Count > 0)
                 {
-                    fresh.AddRange(cu);   // (a late burst's oldest inputs, already counted applied by the queue)
-                    Inputs[kv.Key] = cu[cu.Count - 1];
-                    cu.Clear();
+                    int n = 0;
+                    while (n < cu.Count && steps.Take())
+                        fresh.Add(cu[n++]);   // (a late burst's oldest inputs, already counted applied by the queue)
+                    if (n > 0)
+                        Inputs[kv.Key] = cu[n - 1];
+                    cu.RemoveRange(0, n);
+                    if (cu.Count > 0)
+                    {
+                        StepsHeld++;
+                        continue;   // (more than time has passed for: these come first, next tick)
+                    }
+                }
+                if (q.Ordered && q.Count > 0 && !steps.Take())
+                {
+                    StepsHeld++;
+                    continue;
                 }
                 uint before = q.LastApplied;
                 if (q.Next(out var f))
@@ -461,7 +483,7 @@ namespace SmuckoDome.Game
                         fresh.Add(f);
                         // (a backlog after a late burst: apply one extra input this tick so the queue drains back to
                         // ~2 instead of overflowing; the predicted owner stepped them all already)
-                        if (q.Count > 2 && q.Next(out var f2))
+                        if (q.Count > 2 && steps.Take() && q.Next(out var f2))
                         {
                             fresh.Add(f2);
                             Inputs[kv.Key] = f2;
@@ -1059,6 +1081,7 @@ namespace SmuckoDome.Game
             Inputs.Remove(pid);
             _queues.Remove(pid);
             _catchUp.Remove(pid);
+            _steps.Remove(pid);
             if (Mode != null && State != "results")
                 Mode.OnPlayerLeft(pid);
         }

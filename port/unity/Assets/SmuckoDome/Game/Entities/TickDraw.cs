@@ -8,7 +8,7 @@ namespace SmuckoDome.Game.Entities
     /// (<see cref="WalkDraw"/>): its parts are on their way from the pose before last to the last one, and back in the last one before a tick looks.
     /// </summary>
     [DefaultExecutionOrder(-4900)]
-    public sealed class TickDraw : MonoBehaviour
+    public sealed class TickDraw : MonoBehaviour, IDrawnAway
     {
         struct At
         {
@@ -39,11 +39,10 @@ namespace SmuckoDome.Game.Entities
 
         void OnDestroy() => All.Remove(this);
 
-        internal static void BeforeTick(GameSession gs)
+        void IDrawnAway.PutBack()
         {
-            foreach (var d in All)
-                if (d._gs == gs && d._out)
-                    d.Put(1f);
+            if (_out)
+                Put(1f);
         }
 
         internal static void AfterTick(GameSession gs)
@@ -75,6 +74,8 @@ namespace SmuckoDome.Game.Entities
         void Put(float k)
         {
             _out = k < 1f;
+            if (_out)
+                DrawnAway.Say(this);
             for (int i = 0; i < _t.Count; i++)
             {
                 if (_t[i] == null)

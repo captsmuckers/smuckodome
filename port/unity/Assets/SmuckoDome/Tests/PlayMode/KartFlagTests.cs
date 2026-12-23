@@ -41,6 +41,15 @@ namespace SmuckoDome.Tests.PlayMode
         public void GoneASecondBeforeTheGreen([Values(1f / 144f, 1f / 60f, 1f / 25f)] float dt)
             => Assert.That(3.5f - Run(99f, 3.5, false, dt).Gone, Is.GreaterThan(KartCurtain.Before - 0.1f));
 
+        /// <summary>However few pictures a second: it's off the screen by the first one after a second before the green.</summary>
+        [Test]
+        public void OnASlowPcToo([Values(5f, 10f, 15f)] float fps)
+            => Assert.That(3.5f - Run(99f, 3.5, false, 1f / fps).Gone, Is.GreaterThan(KartCurtain.Before - 1f / fps - 0.01f));
+
+        [Test]
+        public void ComingIntoARaceOnASlowPc([Values(5f, 10f)] float fps)
+            => Assert.That(Run(99f, 0.0, true, 1f / fps).Gone, Is.LessThan(KartCurtain.Late + KartCurtain.Pull + 2.1f / fps));
+
         [Test]
         public void WhoComesIntoARaceSeesItSoon() => Assert.That(Run(99f, 0.0, true).Pull, Is.EqualTo(KartCurtain.Late).Within(0.05f));
 

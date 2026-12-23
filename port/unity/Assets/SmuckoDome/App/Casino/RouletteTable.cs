@@ -304,7 +304,7 @@ namespace SmuckoDome.App.Lobby
             var lk = new CasinoKeypad(Btn, this, pre + "t.", 0, 0, 0);
             Leds.Add(lk);
             lk.BuildLed(Root, OnDesk(i, 0.075f, -0.215f) + n * 0.001f, -d, n, 0.17f, 0.13f);
-            lk.LimText = "AUNT DOT'S CLOCK";
+            lk.LimText = "LAST CALL";
             Btn.Add(this, pre + "n0", Root, WorldButtonPose.Face(OnDesk(i, (NumU[0] + NumU[1]) * 0.5f, NumX0), n, -d), new ButtonOptions
             {
                 Glyph = "0", Label = "BET ON 0", Color = new Rgba(0.15f, 0.6f, 0.3f), Size = new Vec3(0.068f, 0.028f, 0.15f), GlyphH = 0.045,
@@ -334,6 +334,7 @@ namespace SmuckoDome.App.Lobby
             if (!Bld.Draws)
                 return;
             Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.26f), new Vec3(cc.X, L.C.Y + 0.4f, cc.Z), CasinoRoom.Panel, default, false);
+            new KitBuilder(Root).Desk(cc, n, d, ConW, ConD).Done();
             // roulette.gd:254-264: what the bets pay, printed along the console
             var pays = Bld.LabelText(Root, "NUMBER PAYS 17:1     RED BLACK ODD EVEN 1-9 10-18 PAY 1:1 (0 TAKES THEM)", OnDesk(i, 0.066f, 0.36f) + n * 0.003f, 40,
                 new Rgba(1, 0.85f, 0.5f), false, 0.017 / 40.0, 6, new Rgba(0.1f, 0.05f, 0.03f), 0.0, false);

@@ -32,6 +32,21 @@ Copy the packs in by hand (or from a private store) on each machine that builds 
 without them fall back to boxes. Record what is installed and its licence in `Assets/ThirdParty/PACKS.txt` (also
 git-ignored).
 
+### A fresh worktree, or "BUILD ... refused"
+
+A client build is refused when this folder was made by older setup code than the branch has (`Editor/SetupCheck.cs`: it compares
+`setup_stamp.txt` with the `ThirdPartySetup*.cs` sources). After a merge that touches one of those files, once per worktree:
+
+    Unity -batchmode -nographics -quit -projectPath port/unity -executeMethod SmuckoDome.Editor.ThirdPartySetup.Run
+
+It copies in what's new from the downloads folder and the Asset Store cache, makes the prefabs again and writes the stamp (some five
+minutes when the packs are there already). Then build. The mode is `-nographics`: no display needed.
+
+A new worktree starts with this folder empty but for this README. Quicker than importing everything: copy the folder from a worktree on
+the same machine that has it (`cp -r --reflink=auto OTHER/port/unity/Assets/ThirdParty/. port/unity/Assets/ThirdParty/`, with no Unity
+open on either), and its `port/unity/Library/` too if that worktree is on a near commit, then run the line above. Afterwards
+`git status` must show nothing under `Packages/` or `ProjectSettings/`.
+
 ## The player avatar (BoZo Modular Characters)
 
 Import any BoZo Modular Characters pack (Everyday is the base) headless, then wire it up:
@@ -384,3 +399,19 @@ Kit's bathtub (a corner shower). Sketchfab needs an account, so its models are n
 
 How the lot uses the packs: `App/Yard/YardLot.cs` (walls, containers, tin halls, roadhouse, trees, bulbs) and `YardLook.cs` (the evening).
 Without them the yard draws its plain shapes, in the same evening light.
+
+## The casino floor (2026-12-23)
+
+`ThirdPartySetup.Run` copies two owned packs in from the Asset Store cache (`ThirdPartySetup.Casino.cs` `CasinoPackages`: models,
+materials, textures and prefabs; no scripts, characters, scenes or project settings) and makes `Resources/Models/casino/*`:
+
+| Source | Folder | Made |
+|---|---|---|
+| Casino FREE (ithappy; URP as it comes) | `CasinoFree/` | `slot_a`, `slot_b`, `slot_aquarium`, `column`, `palm`, `rope_post`, `rope`, `rope_slope`, `couch`, `chair`, `safe`, `safe_door`, `gold_bar`, `cash_note / _bundle / _stack / _roll / _counter`, `atm`, `lamp` |
+| PBR Little Games Pack (Ferocious Industries; its two materials to URP Lit in place, textures at 2048) | `LittleGames/` | `chip_black / _blue / _green / _red`, `die_white`, `die_red`, `deck`, `card_table`, `card_0` to `card_51` (suit = c / 13: spades, hearts, diamonds, clubs; the ace first) |
+
+`AssetSync` also brings six CC0 models of the repository's own into `Assets/External` (`food/hot-dog`, `donut-sprinkles`, `pie`,
+`burger`, `cake-birthday`; `furniture/toilet`): `Bld.Model(parent, "food/pie", ...)`.
+
+The casino's wood, brass, steel, leather, felt and carpet are not here: they are CC0, in git (`Resources/Casino/Kit`, used by
+`App/Casino/CasinoKit.cs`), so the machines look right without any pack.

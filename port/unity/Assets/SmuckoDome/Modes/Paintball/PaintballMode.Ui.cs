@@ -217,7 +217,7 @@ namespace SmuckoDome.Modes.Paintball
                 GUI.color = Color.white;
                 Hm.Draw();
             }
-            if (h.Board)
+            if (h.Board && !(Game is SmuckoDome.Game.GameSession gs && gs.State == "results"))   // (the results card shows it all: it lay across it)
                 DrawBoard(w, hh, h);
         }
 

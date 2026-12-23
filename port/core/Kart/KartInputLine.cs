@@ -17,10 +17,11 @@ namespace SmuckoDome.Core.Kart
         /// <summary>One tick's: the stick, the buttons, and what the steering help on the driver's machine made of them (with KartHelp.Bit).</summary>
         public struct One { public Vector2 Raw; public int B; public KartHelp.Did Did; }
 
-        /// <summary>InHand: so many wait from the green on, and so many are left when there were too many. Too many: never fewer than Ahead of them for Look ticks, or than Far of them
-        /// for Soon ticks. That happens when this machine stood still: the ticks it missed are gone (FishNet makes up for three), but the inputs for them all come. Until 2026-12-23
+        /// <summary>InHand: so many wait from the green on, and so many are left when there were too many. Too many: never fewer than Far of them for Soon ticks (all that's too much
+        /// goes at once), or than Ahead of them for Look ticks (one goes, and the next Step ticks later: each is half a metre at the wheel, five at once were a tug of two metres after a
+        /// host stood still for a tenth of a second). That happens when this machine stood still: the ticks it missed are gone (FishNet makes up for three), but the inputs for them all come. Until 2026-12-23
         /// the thirteenth pushed out the very one that was due, one a tick, and nothing the driver did counted any more.</summary>
-        public const int InHand = 2, Ahead = 4, Look = 20, Far = 8, Soon = 10;
+        public const int InHand = 2, Ahead = 3, Look = 20, Step = 10, Far = 8, Soon = 10;
         /// <summary>Late in so many of the last Window ticks (not one after the other: with pictures of uneven length it's every third or so): the count goes back, by as much as the
         /// latest of them was late and one more.</summary>
         public const int Lates = 6, Window = 60;
@@ -34,7 +35,7 @@ namespace SmuckoDome.Core.Kart
         One _last;
         /// <summary>For the last ticks: how many were waiting, and how late the newest late one was (0: none).</summary>
         readonly int[] _waited = new int[Look], _late = new int[Window];
-        int _nWaited, _nLate;
+        int _nWaited, _nLate, _step;
         bool _cut;
 
         /// <summary>The number of the input played last, and of the newest that came.</summary>
@@ -138,17 +139,17 @@ namespace SmuckoDome.Core.Kart
                 }
                 while (jump && _q.Count > InHand);
                 _cut = false;
-                int few = Fewest();
-                if (few > InHand)
+                int cut = TooMany();
+                if (cut > 0)
                 {
-                    for (int n = few - InHand; n > 0; n--)
+                    for (int n = cut; n > 0; n--)
                     {
                         Seq = _q[0].Seq;
                         Pass();
                         LeftOut++;
                     }
                     for (int i = 0; i < Look; i++)
-                        _waited[i] -= few - InHand;
+                        _waited[i] -= cut;
                 }
             }
             else
@@ -172,10 +173,12 @@ namespace SmuckoDome.Core.Kart
             return o;
         }
 
-        /// <summary>How many were always there, if that's too many; else 0.</summary>
-        int Fewest()
+        /// <summary>How many to leave out now.</summary>
+        int TooMany()
         {
             _waited[_nWaited++ % Look] = _q.Count;
+            if (--_step > 0)
+                return 0;
             int soon = int.MaxValue, all = int.MaxValue;
             for (int i = 1; i <= Math.Min(_nWaited, Look); i++)
             {
@@ -183,7 +186,10 @@ namespace SmuckoDome.Core.Kart
                 if (i == Soon)
                     soon = all;
             }
-            return _nWaited >= Soon && soon >= Far ? soon : _nWaited >= Look && all >= Ahead ? all : 0;
+            int cut = _nWaited >= Soon && soon >= Far ? soon - InHand : _nWaited >= Look && all >= Ahead ? 1 : 0;
+            if (cut > 0)
+                _step = Step;
+            return cut;
         }
 
         /// <summary>By how much to go back: 0, or enough for the latest of the last ticks and one more.</summary>

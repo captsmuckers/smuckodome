@@ -79,6 +79,10 @@ namespace SmuckoDome.Modes.TowerWars
             var cam = Game.Rig as CameraRig;
             Cursor.Rig = cam;
             Cursor.PanSink ??= p => { if (Game.Rig is CameraRig r) r.FocusOffset = p; };   // (camera_rig.gd focus_offset)
+            if (Game.PlayersByPeer.TryGetValue(Game.Net.MyId, out var body) && body.Valid)
+                Cursor.Me = body.DrawnPosition;
+            float half = (float)(G.Street + G.Pitch * G.MaxLanes);
+            Cursor.Field = (-half, half, (float)G.GridTop + 4f, (float)WalkZ - 1f);
             var ucam = cam != null ? cam.Cam : Camera.main;
             var m = UnityEngine.InputSystem.Mouse.current;
             bool pad = TwUi.UsingPad() && TwUi.PadCursor.x >= 0f;
