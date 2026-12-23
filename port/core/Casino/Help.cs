@@ -293,13 +293,13 @@ namespace SmuckoDome.Core.Casino
             },
             ["pinball"] = new HelpTable
             {
-                Name = "COSMIC COOKOUT",
+                Name = "MOONSHINE RUN",
                 Goal = "Pinball, 3 balls. Your score pays by the PAYTABLE on the apron: 115,000 x1, 270,000 x2, 625,000 x3.",
                 How = new List<string>
                 {
                     "Press PLAY 10, 25 or 50 on the front rail. Flippers: {grab} / A / Left Shift and RMB / D / Right Shift (pad LB/LT and RB/RT).",
                     "Hold S (pad: L-stick down) to pull the plunger, let go to launch: the flashing top lane is the SKILL SHOT. W (L-stick up) nudges: 3 quick nudges = TILT.",
-                    "Missions light on the lamps between the flippers; finish them to rank up. B-B-Q lanes raise the bonus x; the SKY RAMP lights LOCK; 2 locks in the GRILL = MULTIBALL, ramp JACKPOTS.",
+                    "Missions light on the lamps between the flippers; finish them to rank up. R-Y-E lanes raise the bonus x; the RIDGE RAMP lights LOCK; 2 locks in the STILL = MULTIBALL, ramp JACKPOTS.",
                     "The drop targets light the KICKBACK, then EXTRA BALL. {jump} leaves (a game ends where it stands and pays its score).",
                 },
                 Tip = "Nobody else can touch your game: the ball is all yours.",
