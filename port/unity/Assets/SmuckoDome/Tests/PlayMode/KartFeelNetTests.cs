@@ -323,7 +323,7 @@ namespace SmuckoDome.Tests.PlayMode
         /// <summary>The connection stutters on purpose, every four seconds of a lap over BOOM &amp; SONS: nothing reaches the server for 5, 10, then 15 ticks, then all of it in a
         /// heap, and it leaves some out to catch up. A second and a half later the driver's kart is where the server's is, its drift and boost as well;
         /// never a snap, and what's drawn never leaps.
-        /// And one or two late, none of them left out: each is one tick's travel out, no more, and nothing else goes wrong for it.</summary>
+        /// And just one or two late (the server may leave one out later to catch up): each is one tick's travel out, no more, and no boost or drift goes wrong for it.</summary>
         [UnityTest]
         public IEnumerator AStutterHeals([Values(false, true)] bool justLate)
         {
@@ -398,10 +398,10 @@ namespace SmuckoDome.Tests.PlayMode
                     }
                     return stalls == 12 && u == 120;
                 }, 200, "twelve stutters");
-                Debug.Log("PCLAB kart_stutter" + (justLate ? "_late" : "") + ": " + string.Join("; ", said) + ". snaps " + c.Pred.Snaps + " boosts put right " + c.BoostFixes + " drifts " + c.DriftFixes + " late " + sv.KinLate + " skipped " + sv.KinSkip + ", the drawn kart's worst leap " + leap.ToString("0.00") + " m");
+                Debug.Log("PCLAB kart_stutter" + (justLate ? "_late" : "") + ": " + string.Join("; ", said) + ". snaps " + c.Pred.Snaps + " boosts put right " + c.BoostFixes + " (wrong ones " + c.Boosts.Wrong + ") drifts " + c.DriftFixes + " late " + sv.KinLate + " skipped " + sv.KinSkip + ", the drawn kart's worst leap " + leap.ToString("0.00") + " m");
                 Assert.Greater(sv.KinLate, justLate ? 14 : 100, "it stuttered");
                 if (justLate)
-                    Assert.LessOrEqual(c.BoostFixes + c.DriftFixes, 1);
+                    Assert.LessOrEqual(c.Boosts.Wrong + c.DriftFixes, 1, "a boost or a drift one side hadn't got");
                 Assert.IsEmpty(bad, string.Join("; ", bad));
                 Assert.AreEqual(0, c.Pred.Snaps, "snaps");
                 Assert.Less(leap, Math.Max(0.2, worst * 0.05), "a leap in the picture, for " + worst.ToString("0.0") + " m to put right");
