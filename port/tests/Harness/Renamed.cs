@@ -47,6 +47,20 @@ namespace SmuckoDome.Core.Tests.Harness
             ("STEP hops one lane;", "STEP crosses one lane;"),
             ("A car means BONK: the stake is gone.", "A car means the stake is gone."),
             ("The ice cream truck waits on the far side.", "The crosswalk was right there."),
+            // (the pinball machine: bootleg whiskey at night)
+            ("COSMIC\\nCOOKOUT", "MOONSHINE\\nRUN"),
+            ("B-B-Q!", "R-Y-E!"),
+            ("SHOOT THE GRILL", "SHOOT THE STILL"),
+            ("SKY RAMP\\n", "RIDGE RAMP\\n"),
+            ("BUNS FLIPPED", "TRUCK LOADED"),
+            ("COSMIC COOKOUT", "MOONSHINE RUN"),
+            ("B-B-Q lanes raise", "R-Y-E lanes raise"),
+            ("the SKY RAMP lights LOCK; 2 locks in the GRILL", "the RIDGE RAMP lights LOCK; 2 locks in the STILL"),
+            ("LIGHT THE COALS", "LIGHT THE STILL"),
+            ("FLIP THE BUNS", "LOAD THE TRUCK"),
+            ("ORBIT THE YARD", "LAP THE COUNTY"),
+            ("SKY RAMP RUN", "OUTRUN THE LAW"),
+            ("HIT THE LANES", "TAKE BACK ROADS"),
             // (the derby's sixth snail, the Big Spin's 12x, the pinball ranks)
             ("DOT JR.", "HANGOVER"), ("[\"GRANDMA\",12,2]", "[\"COUNTESS\",12,2]"),
             ("BACKYARD ROOKIE", "BARFLY"),
@@ -66,7 +80,7 @@ namespace SmuckoDome.Core.Tests.Harness
         };
 
         /// <summary>The scratch card's.</summary>
-        public static readonly (string Old, string New)[] Scratch = { ("PIE", "DICE"), ("TOILET", "SKULL") };
+        public static readonly (string Old, string New)[] Scratch = { ("GNOME", "LIPS"), ("PIE", "DICE"), ("FLAMINGO", "ACE"), ("BISCUIT", "BONES"), ("TOILET", "SKULL") };
 
         /// <summary>The recorded JSON with each old name read as the new one.</summary>
         public static JsonElement Read(JsonElement recorded, IEnumerable<(string Old, string New)> names)

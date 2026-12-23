@@ -513,7 +513,7 @@ namespace SmuckoDome.App.Lobby
                 LampLit[i] = (tick / 3 + 60 - wave) % 12 < 4;
             }
             BulbsTick(tick, true);
-            var pages = new List<string> { "COSMIC COOKOUT\nPLAY 10 - 25 - 50", GdFormat.F("PAYS UP TO X%d\n%s", Pay[Pay.Length - 1].Mult, PS.Fmt(Pay[Pay.Length - 1].Score)) };
+            var pages = new List<string> { "MOONSHINE RUN\nPLAY 10 - 25 - 50", GdFormat.F("PAYS UP TO X%d\n%s", Pay[Pay.Length - 1].Mult, PS.Fmt(Pay[Pay.Length - 1].Score)) };
             if (Cs.Get("hs", null) is IList hs && hs.Count > 0 && hs[0] is IList top && top.Count >= 2)
                 pages.Add("HOUSE LEGEND\n" + top[0] + " " + PS.Fmt(I(top[1])));
             long last = I(Cs.Get("last", 0L));
@@ -734,7 +734,7 @@ namespace SmuckoDome.App.Lobby
             bb.localRotation = GdSpace.EulerDegToUnity(new Vec3(-8f, (float)Yaw, 0));   // (leans back a little, toward the wall)
             CasinoRoom.VBox(bb, new Vec3(0.76f, 0.8f, 0.24f), new Vec3(0, 0.4f, -0.1f), new Rgba(0.13f, 0.08f, 0.22f));
             Bld.Box(bb, new Vec3(0.68f, 0.72f, 0.01f), new Vec3(0, 0.42f, 0.025f), new Rgba(0.06f, 0.03f, 0.18f), default, false);
-            CasinoSigns.Pic(bb, "rocket", new Vec3(0, 0.49f, -0.03f), 0.48f, 0f, false);
+            CasinoSigns.Pic(bb, "moonshine", new Vec3(0, 0.49f, -0.03f), 0.48f, 0f, false);
             Bld.Box(bb, new Vec3(0.6f, 0.14f, 0.01f), new Vec3(0, 0.1f, 0.03f), new Rgba(0.02f, 0.01f, 0.0f), default, false);
             _dmdText = Bld.LabelText(bb, Dmd, new Vec3(0, 0.1f, 0.037f), 64, new Rgba(1.5f, 0.75f, 0.12f), false, 0.0008, 0, null, 0.0, false);
             if (_dmdText != null)

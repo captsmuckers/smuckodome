@@ -26,6 +26,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// hide NAME                          an object of that name off (to look behind it)
     /// hand                               a made-up deal lying on the poker table
     /// stakes                             made-up bets on the roulette felt and the craps rail
+    /// bj N SEAT                          a made-up deal at blackjack: N cards at every place, seen from SEAT
     /// secs S                             let the casino run
     /// shot PATH.png x,y,z,tx,ty,tz [fov]
     /// </code>
@@ -70,6 +71,7 @@ namespace SmuckoDome.Tests.PlayMode
             ArtLook.Place = "casino";
             IEnumerator Secs(double s)
             {
+                cam.enabled = false;   // (nobody looks: ten times as fast)
                 for (double t = 0; t < s; t += Time.deltaTime > 0 ? Time.deltaTime : 0.02)
                 {
                     gs.Tick();
@@ -130,6 +132,16 @@ namespace SmuckoDome.Tests.PlayMode
                     c.Craps!.MinePass = 90;
                     c.Craps.Cs["bets"] = new GdDict<string, object?> { ["pass"] = 640L, ["dont"] = 85L };
                 }
+                else if (p[0] == "bj")   // (a made-up deal at blackjack, seen by whoever sits at place SEAT)
+                {
+                    int n = int.Parse(p[1]), me = int.Parse(p[2]);
+                    foreach (Transform t in c.Root)
+                        if (t.name == "studio card")
+                            UnityEngine.Object.Destroy(t.gameObject);
+                    for (int i = 0; i <= 6; i++)
+                        for (int k = 0; k < (i == 6 ? 2 : n); k++)
+                            Card.Make(c.Root, "studio card").Place(BlackjackTable.HandPose(i, k, i == 6 ? 2 : n, i == me), i == 6 && k == 1 ? -1 : (i * 9 + k * 17 + 9) % 52);
+                }
                 else if (p[0] == "secs")
                     yield return Secs(double.Parse(p[1], CultureInfo.InvariantCulture));
                 else if (p[0] == "shot")
@@ -138,6 +150,7 @@ namespace SmuckoDome.Tests.PlayMode
                     var at = L.At(new Vec3(a[0], a[1], a[2])).ToUnity();
                     cg.transform.SetPositionAndRotation(at, Quaternion.LookRotation(L.At(new Vec3(a[3], a[4], a[5])).ToUnity() - at, Vector3.up));
                     cam.fieldOfView = p.Length > 3 ? F(p[3])[0] : 60f;
+                    cam.enabled = true;
                     for (int i = 0; i < 6; i++)
                         yield return null;
                     yield return new WaitForEndOfFrame();

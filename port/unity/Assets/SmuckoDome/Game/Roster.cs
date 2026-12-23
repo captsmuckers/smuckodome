@@ -59,6 +59,9 @@ namespace SmuckoDome.Game
         /// <summary>net.gd:48 local_look: my character ("" = from my name). A client sends it right after register
         /// (main.gd:331); the host's own entry starts with it (net.gd:294).</summary>
         public string LocalLook = "";
+        /// <summary>Server: believe a client that says it's a --bot (the game then plays for it, it has no vote): only a test server does (AppEntry,
+        /// tests); anywhere else it is a player like any other.</summary>
+        public bool AllowBots;
         /// <summary>BotsS.setting (bots.gd:38).</summary>
         public string BotsMode = "on";
         /// <summary>Client: the refusal text the server sent (net.gd:478-480 _rejected).</summary>
@@ -113,6 +116,8 @@ namespace SmuckoDome.Game
         {
             Dedicated = dedicated;
             audienceSink?.Invoke(() => _audience);
+            if (_net is FishNetFacade fn)
+                fn.Joined = Players.ContainsKey;
             _subs.Add(_net.OnServer<RegisterMsg>(OnRegister));
             _subs.Add(_net.OnServer<SetLookMsg>((pid, m) => ChangeLook(pid, m.Look)));
             _net.PeerDisconnected += OnPeerDisconnected;
@@ -165,10 +170,10 @@ namespace SmuckoDome.Game
         /// <summary>net.gd:244-282 register.</summary>
         void OnRegister(int id, RegisterMsg m)
         {
-            if (Players.ContainsKey(id))
-                return;
-            string pname = m.Name;
-            string ver = m.Version;
+            if (Players.ContainsKey(id) || _kicks.Exists(k => k.Pid == id))
+                return;   // (in already, or refused and about to be dropped: one answer is enough)
+            string pname = CleanName(m.Name, 16);
+            string ver = CleanName(m.Version, 64);
             string mine = Version;
             if (ver != mine && ver != "dev" && mine != "dev")
             {
@@ -182,7 +187,6 @@ namespace SmuckoDome.Game
                 Refuse(id, GdFormat.F("Wrong password for '%s'.", RoomName));
                 return;
             }
-            pname = GdStrings.Substr(GdStrings.StripEdges(pname), 0, 16);
             string banned = BanReason?.Invoke(pname, id) ?? "";   // (kick.gd ban_reason)
             if (banned != "")
             {
@@ -199,7 +203,7 @@ namespace SmuckoDome.Game
                 pname = GdFormat.F("%s %d", GdStrings.Substr(bas, 0, 13), n);
                 n += 1;
             }
-            AddPlayer(id, pname, m.Bot);
+            AddPlayer(id, pname, m.Bot && AllowBots);
         }
 
         /// <summary>Server: kick.gd's ban check at register (name, peer -&gt; why not, "" = they may join).</summary>
@@ -222,6 +226,11 @@ namespace SmuckoDome.Game
             _net.ToPeer(id, new RejectedMsg { Text = text }, Delivery.Reliable);
             _kicks.Add((id, delay));
         }
+
+        /// <summary>A name as everyone gets to see it: chat's clean-up (one line, no hidden marks) and no angle brackets, which the screens read as
+        /// markup; at most this long. Before anything is logged or answered with it.</summary>
+        static string CleanName(string s, int most) =>
+            GdStrings.StripEdges(GdStrings.Substr(GdStrings.StripEdges(Chat.ChatNet.Clean(s.Replace("<", "").Replace(">", ""))), 0, most));
 
         /// <summary>net.gd:285-289 _name_taken (case-insensitive).</summary>
         bool NameTaken(string pname)

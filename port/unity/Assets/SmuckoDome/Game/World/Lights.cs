@@ -69,8 +69,13 @@ namespace SmuckoDome.Game.World
         Light? _sun;
         UnityEngine.Camera? _cam;
         bool _saved;
+        /// <summary>A test without a screen wants the looks too.</summary>
+        public static bool ForTests;
         /// <summary>Whose look is on now.</summary>
         static SceneLook? _on;
+        /// <summary>Called once, just before the scene is put back: the owner puts back what else it changed of the light meanwhile. (The next look
+        /// may come before this one's mode has gone; it must find the scene as it was.)</summary>
+        public System.Action? Before;
 
         static Rgba? Col(GdDict<string, object?> lk, string k)
         {
@@ -94,7 +99,7 @@ namespace SmuckoDome.Game.World
         /// <summary>kart_race.gd:286-321 _apply_look (no-op where nothing draws or the look is empty).</summary>
         public void Apply(GdDict<string, object?> lk, bool clearAir = false)
         {
-            if (lk.IsEmpty || !Build.Draws)
+            if (lk.IsEmpty || !Build.Draws && !ForTests)
                 return;
             // (one race straight after another: the old mode goes only after the new one has come, and would put its own "before" back over
             // this look: a cup's second race had no fog, sun or sky of its own)
@@ -154,6 +159,9 @@ namespace SmuckoDome.Game.World
             _saved = false;
             if (_on == this)
                 _on = null;
+            var before = Before;
+            Before = null;
+            before?.Invoke();
             RenderSettings.ambientLight = _amb;
             RenderSettings.fog = _fog;
             RenderSettings.fogColor = _fogC;

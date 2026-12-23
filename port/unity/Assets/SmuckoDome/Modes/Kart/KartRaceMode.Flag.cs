@@ -34,6 +34,35 @@ namespace SmuckoDome.Modes.Kart
             _flag.Set(Curtain.Open, Curtain.Pulling, dt);
             if (Curtain.Gone)
                 _flag = null;
+            Blind(!Curtain.Pulling && View is { Ready: false });
         }
+
+        /// <summary>Behind the shut flag nobody sees the half-built track, and drawing it costs a small PC more than building it does: the camera looks at
+        /// nothing till it's ready (then a few pictures of all of it, still behind the flag: the first are slow) or the flag goes. What it looked
+        /// at is remembered once, for whoever hangs the flag last.</summary>
+        void Blind(bool on)
+        {
+            if (on)
+            {
+                if (_blindCam == null)
+                {
+                    if (UnityEngine.Camera.main is not { } cam)
+                        return;
+                    (_blindCam, _blindMask) = (cam, cam.cullingMask);
+                }
+                _blindBy = this;
+                _blindCam.cullingMask = 0;
+            }
+            else if (_blindBy == this)
+            {
+                if (_blindCam != null)
+                    _blindCam.cullingMask = _blindMask;
+                _blindCam = null;
+                _blindBy = null;
+            }
+        }
+        static UnityEngine.Camera? _blindCam;
+        static int _blindMask;
+        static KartRaceMode? _blindBy;
     }
 }

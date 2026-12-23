@@ -8,17 +8,15 @@ namespace SmuckoDome.Game.Entities
     /// one place and then jumped. What hangs on the body (the character, what it wears) is put where it's drawn this frame, right after
     /// the frame's ticks and before anybody poses it or looks where it is, and put back before the next. The body itself never moves: hits,
     /// hands and prediction don't know of it. Loose things (<see cref="PropBody"/>), vehicles and moving platforms are drawn the same way, held or not: a rolling ball stood still every other
-    /// picture at 120 a second. What of them was moved for the picture is back in its place before a tick looks (<see cref="BeforeTick"/>).
+    /// picture at 120 a second. What of them was moved for the picture is back in its place before a tick looks (<see cref="DrawnAway"/>).
     /// Whoever sits in one is drawn in its seat (VehicleBody.SeatRiders). Not somebody holding on to something that isn't: <see cref="EntityBase.DrawnStill"/>.
     /// </summary>
     [DefaultExecutionOrder(-4900)]
-    public sealed class WalkDraw : MonoBehaviour
+    public sealed class WalkDraw : MonoBehaviour, IDrawnAway
     {
         /// <summary>(tests) off: drawn at the last tick's pose, as it was.</summary>
         public static bool On = true;
         EntityBase _b = null!;
-        /// <summary>Loose things whose picture isn't where the body is just now.</summary>
-        static readonly List<WalkDraw> Out = new List<WalkDraw>();
         readonly List<(Transform T, Vector3 P, Quaternion Q, Vector3 P1, Quaternion Q1)> _moved = new List<(Transform, Vector3, Quaternion, Vector3, Quaternion)>();
 
         public static void For(EntityBase b)
@@ -38,6 +36,7 @@ namespace SmuckoDome.Game.Entities
                 w.Undo();
                 w._b = null!;
                 b.Walks = false;
+                (b as VehicleBody)?.LeaveSeats();
                 w.enabled = false;
                 Destroy(w);
             }
@@ -45,14 +44,7 @@ namespace SmuckoDome.Game.Entities
 
         void Update() => Draw();
 
-        /// <summary>GameSession, before each tick: the loose things' pictures are where their bodies are again, so a tick sees what it always saw.</summary>
-        internal static void BeforeTick()
-        {
-            foreach (var w in Out)
-                if (w != null)
-                    w.Undo();
-            Out.Clear();
-        }
+        void IDrawnAway.PutBack() => Undo();
 
         void Undo()
         {
@@ -94,8 +86,8 @@ namespace SmuckoDome.Game.Entities
                 t.SetLocalPositionAndRotation(dp + dq * lp, dq * lq);
                 _moved.Add((t, lp, lq, t.localPosition, t.localRotation));
             }
-            if (!(_b is PlayerBody) && _moved.Count > 0)
-                Out.Add(this);
+            if (_moved.Count > 0)
+                DrawnAway.Say(this);
         }
     }
 }

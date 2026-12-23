@@ -263,6 +263,45 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.AreEqual("", Txt(v.Root, "title"), "a mode with its own top bar");
         }
 
+        /// <summary>One big text at a time: a round's heading isn't said twice, a new big one takes the old one's place, a small one waits.</summary>
+        [Test]
+        public void OneTextAtATime()
+        {
+            Assert.AreEqual("3", ModeHudView.Describe(new Core.Modes.HudData { Center = "ROUND 1  ·  3" }).Center, "the round is announced; here only the count");
+            Assert.AreEqual("OVERTIME", ModeHudView.Describe(new Core.Modes.HudData { Center = "OVERTIME" }).Center);
+            var v = new HudScreen();
+            v.Announce("ROUND 1", true);
+            v.Announce("GRANDMA: H", true);
+            Assert.AreEqual(new[] { "GRANDMA: H" }, new List<string>(v.Said()).ToArray());
+            v.Announce("FULL CREW!", false);
+            v.Announce("FULL CREW!", false);
+            Assert.AreEqual(new[] { "GRANDMA: H" }, new List<string>(v.Said()).ToArray(), "a small one doesn't push a big one away");
+            var w = new HudScreen();
+            w.Announce("FULL CREW!", false);
+            w.Announce("FULL CREW!", false);
+            Assert.AreEqual(new[] { "FULL CREW!" }, new List<string>(w.Said()).ToArray(), "never twice");
+        }
+
+        /// <summary>The cursor's camera stops at the field's edge, whoever's yard it starts from, with the mouse left at the window's edge for a minute.</summary>
+        [Test]
+        public void TheCursorsCameraStaysOnTheField()
+        {
+            var c = new SmuckoDome.Game.Camera.CursorRig { Field = (-42f, 42f, -18f, 19f) };
+            foreach (float x in new[] { -31f, 0f, 31f })
+            {
+                c.Me = new System.Numerics.Vector3(x, 0f, 13f);
+                foreach (var push in new[] { new System.Numerics.Vector3(70, 0, 0), new System.Numerics.Vector3(-70, 0, 0), new System.Numerics.Vector3(0, 0, 70), new System.Numerics.Vector3(0, 0, -70) })
+                {
+                    var at = c.Me + c.Keep(push);
+                    Assert.That(at.X, Is.InRange(-42.001f, 42.001f));
+                    Assert.That(at.Z, Is.InRange(-18.001f, 19.001f));
+                }
+                Assert.AreEqual(new System.Numerics.Vector3(3, 0, -6), c.Keep(new System.Numerics.Vector3(3, 0, -6)), "inside: as ever");
+            }
+            c.Field = null;
+            Assert.AreEqual(new System.Numerics.Vector3(70, 0, 0), c.Keep(new System.Numerics.Vector3(70, 0, 0)));
+        }
+
         /// <summary>prematch_hud.gd controls_rows: read from the card's lines ({token} + the words after it), Move first,
         /// at most 8, a card's own rows win.</summary>
         [Test]

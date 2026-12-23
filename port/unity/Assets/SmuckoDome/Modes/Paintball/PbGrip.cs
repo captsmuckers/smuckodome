@@ -39,7 +39,7 @@ namespace SmuckoDome.Modes.Paintball
                 return;
             if (Active && Gun != null)
             {
-                var f = Vec3.Transform(new Vec3(0, 0, -1), Body.Rotation);
+                var f = (Body.DrawnPose.rotation * Vector3.forward).ToGd();   // (as it's drawn: the body's own turn goes a tick at a time)
                 Apply(rig, Gun, f, Pitch, Kind);
             }
             ScaleHead(rig, Time.deltaTime);

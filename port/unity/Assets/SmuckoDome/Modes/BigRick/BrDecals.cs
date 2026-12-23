@@ -301,7 +301,10 @@ namespace SmuckoDome.Modes.BigRick
         /// <summary>boss_bar.gd:57-93 _draw, as IMGUI.</summary>
         public void Draw()
         {
-            float sw = Screen.width;
+            // (the clock and the title above it are laid out for 1280 x 720 and scale with the screen, UiRoot; so does the bar: in plain pixels it lay across the clock on a big one)
+            float k = Mathf.Max(0.01f, Screen.height / 720f), sw = Screen.width / k;
+            var mat = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1f)) * mat;
             float w = Mathf.Min(620f, sw * 0.5f), x0 = (sw - w) * 0.5f, y0 = 108f, h = 26f;
             var old = GUI.color;
             GUI.color = new Color(1, 0.9f, 0.75f);
@@ -329,13 +332,14 @@ namespace SmuckoDome.Modes.BigRick
             }
             if (Mad && Phase == "play")
             {
-                float py = y0 + h + (ShowWobble ? 30f : 14f);
+                float px = x0 + w + 12f, py = y0 - 2f;   // (beside the bar: under it, it lay on whatever is announced)
                 float a = 0.75f + 0.25f * Mathf.Sin((float)T * 9f);
-                Rect(sw * 0.5f - 80, py, 160, 30, new Color(0.75f, 0.08f, 0.05f, 0.85f * a));
+                Rect(px, py, 140, 30, new Color(0.75f, 0.08f, 0.05f, 0.85f * a));
                 GUI.color = new Color(1, 0.95f, 0.9f);
-                GUI.Label(new Rect(sw * 0.5f - 80, py + 4, 160, 24), "MAD AT YOU", new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontSize = 20 });
+                GUI.Label(new Rect(px, py + 3, 140, 24), "MAD AT YOU", new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontSize = 20 });
             }
             GUI.color = old;
+            GUI.matrix = mat;
         }
 
         static void Rect(float x, float y, float w, float h, Color c)

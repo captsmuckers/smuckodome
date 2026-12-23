@@ -20,6 +20,10 @@ namespace SmuckoDome.Game.Camera
         public CameraRig? Rig;
         /// <summary>camera_rig.gd focus_offset: the view's offset from your body (Godot metres, y = 0).</summary>
         public Vec3 Pan, HomePan;
+        /// <summary>What the view may look at (Godot x and z, the least and the most), and where my body is: the pan stops there. With the mouse left at the window's edge the
+        /// camera ran on over the fence, up to PAN_MAX, and showed nothing but grass (2026-12-23).</summary>
+        public (float X0, float X1, float Z0, float Z1)? Field;
+        public Vec3 Me;
         bool _panSet;
         /// <summary>The middle button is turning the camera (no edge pan meanwhile).</summary>
         public bool Dragging;
@@ -117,12 +121,16 @@ namespace SmuckoDome.Game.Camera
             e = EdgeOf(mouse, screenSize, focused && !Dragging && !(pad && overUi), pad);
             if (e != Vector2.zero && Rig != null)
                 Pan += PanStep(e, Rig.Yaw, Rig.Distance, dt);
-            Pan = Clamp(Pan);
+            Pan = Keep(Clamp(Pan));
             PanSink?.Invoke(new Vec3(Pan.X, 0, Pan.Z));
         }
 
         /// <summary>ltw_hud.gd 950-959 look_at_world / recenter.</summary>
         public void LookAt(Vec3 at, Vec3 me) => Pan = Clamp(new Vec3(at.X - me.X, 0, at.Z - me.Z));
+
+        /// <summary>The pan p, cut back so that my body plus it stays on the field.</summary>
+        public Vec3 Keep(Vec3 p) => Field is { } f
+            ? new Vec3(Math.Clamp(Me.X + p.X, f.X0, f.X1) - Me.X, p.Y, Math.Clamp(Me.Z + p.Z, f.Z0, f.Z1) - Me.Z) : p;
         public void Recenter() => Pan = HomePan;
     }
 }

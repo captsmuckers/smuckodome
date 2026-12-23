@@ -97,6 +97,9 @@ namespace SmuckoDome.Modes.TowerWars
             HudSetup();   // (P4-TW-25 / 26: the HUD, every window)
         }
 
+        /// <summary>No title while the builders are picked (as in LtwMode): the card has its own heading there.</summary>
+        public override HudData Hud() => new HudData { Title = M != null && M.Picking ? "" : Title, Timer = -1.0 };
+
         static Vec3 V(double x, double y, double z) => new Vec3((float)x, (float)y, (float)z);
         public static Vec3 CellPos(int L, int ci, double y = 0.0)
         {

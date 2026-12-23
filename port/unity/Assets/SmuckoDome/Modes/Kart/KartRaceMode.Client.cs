@@ -46,6 +46,7 @@ namespace SmuckoDome.Modes.Kart
             _eng.Clear();
             VoiceCleanup();
             WarmCleanup();
+            Blind(false);
             ItemsView?.Dispose();
             ItemsView = null;
             if (_shaken != null)

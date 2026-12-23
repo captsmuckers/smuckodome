@@ -17,10 +17,11 @@ namespace SmuckoDome.Modes.Kart
         public const float Hang = 0.5f, Pull = 0.55f, Before = 1f, Late = 2.5f;
         /// <summary>Frames it waits after the track is ready (the first ones with everything in them are slow).</summary>
         public const int Settle = 3;
-        /// <summary>A slow frame moves it this much at most (s).</summary>
+        /// <summary>A slow frame moves it this much at most (s), unless the race won't wait: then real time counts, however few frames there are.</summary>
         const float Longest = 0.04f;
 
         int _ready;
+        float _waited;
         /// <summary>Seconds it has hung, and been pulled.</summary>
         public float Hung { get; private set; }
         public float Pulled { get; private set; }
@@ -47,11 +48,16 @@ namespace SmuckoDome.Modes.Kart
             if (!Pulling)
             {
                 Hung += d;
-                bool soon = racing ? Hung >= Late : toGreen is double g && g <= Before + Pull;
+                _waited += dt;
+                bool soon = racing ? _waited >= Late : toGreen is double g && g <= Before + Pull;
                 Pulling = soon || _ready >= Settle && Hung >= Hang;
-                return;
+                if (!soon)
+                    return;
+                d = 0f;
             }
-            Pulled += d;
+            Pulled += racing ? Mathf.Min(dt, Pull * 0.5f) : d;   // (in two frames at the least: it's seen to go)
+            if (!racing && toGreen is double left)
+                Pulled = Mathf.Max(Pulled, Before + Pull - (float)left);
             Gone = Pulled >= Pull;
         }
 

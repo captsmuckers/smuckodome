@@ -106,6 +106,16 @@ namespace SmuckoDome.Game
             return false;
         }
 
+        /// <summary>Is any of the world itself (no player, prop or vehicle) in this box?</summary>
+        public bool WorldIn(Vector3 center, Vector3 half, Quaternion rot, uint godotMask)
+        {
+            int n = _scene.OverlapBox(center, half, _cols, rot, PhysicsLayers.UnityMaskOf(godotMask), QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (EntityOf(_cols[i]) == null)
+                    return true;
+            return false;
+        }
+
         /// <summary>A box swept along <paramref name="motion"/> (Godot cast_motion): the safe fraction 0..1 of the motion
         /// (1 = nothing hit). Call <see cref="OverlapBox"/> first: a sweep doesn't report what it starts inside.</summary>
         public float BoxCast(Vec3 center, Vec3 halfExtents, Quat rot, Vec3 motion, uint godotMask, IReadOnlyList<int>? excludeEids = null)

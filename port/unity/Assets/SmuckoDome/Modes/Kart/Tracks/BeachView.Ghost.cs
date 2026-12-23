@@ -49,6 +49,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 Color c = Color.black, fill = Color.black;
                 foreach (var (a, b, q) in segs[k])
                 {
+                    if (p.x - best > a.x && p.x - best > b.x || p.x + best < a.x && p.x + best < b.x || p.y - best > a.y && p.y - best > b.y || p.y + best < a.y && p.y + best < b.y)
+                        continue;   // (further off than the nearest so far)
                     var ab = b - a;
                     float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude)), d = (p - a - ab * t).magnitude;
                     if (d < best) { best = d; c = q; }

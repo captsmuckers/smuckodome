@@ -357,6 +357,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Pb(wca.Casino!).LabWatch = true;
                 var c = y.Casino!;
                 var P = Pb(c);
+                P.LabListen = true;
                 y.Respawn(gs.PlayersByPeer[fl], PinballTable.StandPos());
                 y.Respawn(gs.PlayersByPeer[wa], PinballTable.W(new Vec3(1.2f, 1.0f, 1.2f)));
                 if (gs.PlayersByPeer.TryGetValue(1, out var host))

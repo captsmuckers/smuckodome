@@ -31,6 +31,64 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
         }
 
+        /// <summary>One row of a pattern of scattered points that repeats after n cells: the 25 round a cell, worked out when the cell changes and not
+        /// at every pixel (<see cref="Hash"/>; lo and wide: where in its cell a point may lie). In rows of the cells, as a picture asks for them.</summary>
+        public ref struct Scatter
+        {
+            readonly Span<double> _x, _y;   // (double: what a sum in one go carries along, so the pictures are the same to the last pixel)
+            readonly int _n, _seed;
+            readonly float _lo, _wide;
+            int _cx, _cy;
+            /// <summary>The nearest point's cell, and how far it and the next are.</summary>
+            public int Gx, Gy;
+            public float D1, D2, Dx, Dy;
+
+            public Scatter(Span<double> fifty, int n, int seed, float lo, float wide)
+            {
+                _x = fifty.Slice(0, 25);
+                _y = fifty.Slice(25, 25);
+                (_n, _seed, _lo, _wide) = (n, seed, lo, wide);
+                _cx = _cy = int.MinValue;
+                Gx = Gy = 0;
+                D1 = D2 = Dx = Dy = 0f;
+            }
+
+            public void At(float fx, float fy)
+            {
+                int cx = (int)fx, cy = (int)fy;
+                if (cx != _cx || cy != _cy)
+                {
+                    (_cx, _cy) = (cx, cy);
+                    for (int j = -2, k = 0; j <= 2; j++)
+                        for (int i = -2; i <= 2; i++, k++)
+                        {
+                            int gx = (cx + i + _n) % _n, gy = (cy + j + _n) % _n;
+                            _x[k] = (double)(cx + i) + _lo + (double)_wide * Hash(gx, gy, _seed);
+                            _y[k] = (double)(cy + j) + _lo + (double)_wide * Hash(gx, gy, _seed + 1);
+                        }
+                }
+                float d1 = 9f, d2 = 9f, far = 82f;   // (far: past the second nearest so far, squared: no root needed to know)
+                int best = 0;
+                for (int k = 0; k < 25; k++)
+                {
+                    float dx = (float)(_x[k] - fx), dy = (float)(_y[k] - fy), d = dx * dx + dy * dy;
+                    if (d > far)
+                        continue;
+                    d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d < d1) { d2 = d1; d1 = d; best = k; }
+                    else if (d < d2) d2 = d;
+                    else continue;
+                    far = d2 * d2 * 1.001f;
+                }
+                D1 = d1;
+                D2 = d2;
+                Dx = (float)(_x[best] - fx);
+                Dy = (float)(_y[best] - fy);
+                Gx = (cx + best % 5 - 2 + _n) % _n;
+                Gy = (cy + best / 5 - 2 + _n) % _n;
+            }
+        }
+
         /// <summary>A flat triangle facing the side of `face` (its winding is turned to suit).</summary>
         public void Tri(Vector3 a, Vector3 b, Vector3 c, Vector3 face, float tile = 6f)
         {
@@ -272,6 +330,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             if (!Build.Draws)
                 return null;
+            Crew.MainOnly("putting up " + name);
             var g = new GameObject(name);
             g.transform.SetParent(parent, false);
             g.AddComponent<MeshFilter>().sharedMesh = mesh;

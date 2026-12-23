@@ -482,6 +482,15 @@ namespace SmuckoDome.Game.Entities
                     p.DrawnOn = null;
         }
 
+        /// <summary>Somebody else draws it from now on, and says who's drawn in it.</summary>
+        internal void LeaveSeats()
+        {
+            foreach (var p in _seated)
+                if (p != null && p.DrawnOn == this)
+                    p.DrawnOn = null;
+            _seated.Clear();
+        }
+
         void Draw(PlayerBody p, Vec3? seat)
         {
             _seated.Add(p);
