@@ -41,7 +41,7 @@ namespace SmuckoDome.Game.Entities
         /// <summary>A snap: the error was over this (m), or over what the vehicle drives in SnapSecs. (4 m was those 0.3 s at the first karts' speed; at the
         /// new ones' 30 m/s it's 0.13 s, and any stutter of the connection was a snap.)</summary>
         public const double SnapErr = 4.0, SnapSecs = 0.3;
-        /// <summary>The mode's: how far one gets from a place the server had the vehicle toward where a correction would put it, without going through anything (from,
+        /// <summary>The mode's: how far one gets from a place toward where a correction would put the vehicle, without going through anything (from,
         /// to; null: no matter). Asked for corrections of more than half a metre.</summary>
         public Func<Vec3, Vec3, Vec3>? Clear;
         /// <summary>The server put it somewhere else (respawned, rescued) and now it's there: the mode forgets what it was doing.</summary>
@@ -149,7 +149,20 @@ namespace SmuckoDome.Game.Entities
             double k2 = snap ? 1.0 : e < 1.0 ? 0.25 : 0.6;
             var cp = ep * (float)k2;
             if (Clear != null && cp.LengthGd() > 0.5)
-                cp = Clear(sp, v.Position + cp) - v.Position;   // (what's left of the error comes with the next answers)
+            {
+                // From where I am, and I stop at a wall in the way (what's left of the error comes with the next answers). Unless the server's vehicle has a free way there: then it's me
+                // who's on the wrong side of it. (Until 2026-12-23 always from where the server had me: at the inside of a walled bend the straight line from there, a lag ago, to where
+                // I am now cuts the wall, and a correction of a metre and a half put me back by up to twenty.)
+                var to = v.Position + cp;
+                var at = Clear(v.Position, to);
+                if (Vec3.Distance(at, to) > 0.05f)
+                {
+                    var from = Clear(sp, to);
+                    if (snap || Vec3.Distance(from, to) <= 0.05f)
+                        at = from;
+                }
+                cp = at - v.Position;
+            }
             var cv = evl * (float)k2;
             double cy = ey * k2;
             var rot = Quat.CreateFromAxisAngle(GdVec.Up, (float)cy);
