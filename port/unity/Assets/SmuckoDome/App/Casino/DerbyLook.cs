@@ -149,9 +149,12 @@ namespace SmuckoDome.App.Lobby
             for (int i = 0; i < 24; i++)
                 for (int k = 0; k < 3; k++)   // (its near edge, +x, is the line itself)
                     b.Box((i + k) % 2 == 0 ? ink : white, new Vec3(q, 0.004f, q), new Vec3(-q * (k + 0.5f), 0.008f, -w * 0.5f + q * (i + 0.5f)), 0.001f);
-            foreach (float s in new[] { -1f, 1f })
-                b.Turn(CasinoKit.Brass, new[] { new Vector2(0.05f, 0f), new Vector2(0.05f, 0.02f), new Vector2(0.024f, 0.05f), new Vector2(0.015f, 0.09f), new Vector2(0.015f, top - 0.05f), new Vector2(0.03f, top - 0.02f), new Vector2(0.03f, top + 0.16f), new Vector2(0f, top + 0.20f) },
-                    new Vec3(0, 0, s * (w * 0.5f + 0.10f)), default, 18);
+            // one stout post on the far side carries it, with a stay: a near one would stand in the finish camera's picture
+            var foot = new Vec3(0, 0, w * 0.5f + 0.10f);
+            b.Turn(CasinoKit.Brass, new[] { new Vector2(0.075f, 0f), new Vector2(0.075f, 0.022f), new Vector2(0.042f, 0.06f), new Vector2(0.026f, 0.11f), new Vector2(0.026f, top - 0.05f), new Vector2(0.042f, top - 0.02f), new Vector2(0.042f, top + 0.16f), new Vector2(0.026f, top + 0.18f),
+                new Vector2(0.022f, top + 0.44f), new Vector2(0.036f, top + 0.47f), new Vector2(0f, top + 0.51f) }, foot, default, 20);
+            b.Bar(CasinoKit.Brass, new[] { foot + new Vec3(0, top + 0.42f, 0), new Vec3(0, top + 0.15f, -w * 0.12f) }, 0.018f, 0.018f, false, 8);
+            b.Ball(CasinoKit.Brass, 0.045f, new Vec3(0, top + 0.07f, -w * 0.5f - 0.10f));
             // the header: chequers in a brass frame, bulbs under it
             b.Box(CasinoKit.Walnut, new Vec3(0.07f, 0.17f, w + 0.18f), new Vec3(0, top + 0.07f, 0), 0.012f);
             for (int i = 0; i < 24; i++)
@@ -178,7 +181,7 @@ namespace SmuckoDome.App.Lobby
 
         void Snails()
         {
-            var slime = Mats.Lit(new Color(0.75f, 0.90f, 0.80f, 0.16f), "snail slime");
+            var slime = Mats.Lit(new Color(0.75f, 0.90f, 0.80f, 0.10f), "snail slime");
             slime.SetFloat("_Smoothness", 0.95f);
             for (int i = 0; i < D.N; i++)
             {
@@ -320,7 +323,7 @@ namespace SmuckoDome.App.Lobby
                 {
                     float x0 = CasinoRoom.TrackX0 + 0.10f;
                     _slime[i].localPosition = L.At(new Vec3(x0 - len * 0.5f, Y + 0.0095f, DerbyTable.LaneZ(i))).ToUnity();
-                    _slime[i].localScale = new Vector3(len, 0.10f, 1f);
+                    _slime[i].localScale = new Vector3(len, 0.075f, 1f);
                 }
             }
         }

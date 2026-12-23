@@ -205,7 +205,7 @@ namespace SmuckoDome.App.Lobby
                         mats[i].SetFloat("_Smoothness", gold ? 0.82f : 0.75f);
                 }
                 foreach (var x in mats)
-                    Mats.Glow(x, new Color(tc.R, tc.G, tc.B) * 0.10f);
+                    Mats.Glow(x, new Color(tc.R, tc.G, tc.B) * (up > 0f ? 0.22f : 0.06f));   // (the glasses are thin and dark: a little more)
                 r.sharedMaterials = mats;
             }
         }
