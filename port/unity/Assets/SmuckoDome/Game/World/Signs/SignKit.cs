@@ -163,7 +163,7 @@ namespace SmuckoDome.Game.World.Signs
             {
                 var m = new Mesh { name = name };
                 m.SetVertices(_v);
-                m.SetNormals(_n);
+                m.SetNormals(SmuckoDome.Game.World.MeshCheck.Heal(_v, _n, _t));
                 m.SetColors(_c);
                 m.SetTriangles(_t, 0);
                 m.RecalculateBounds();

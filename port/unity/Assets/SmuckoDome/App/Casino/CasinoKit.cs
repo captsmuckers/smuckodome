@@ -1009,7 +1009,7 @@ namespace SmuckoDome.App.Lobby
                 var b = _b[m];
                 var mesh = new Mesh { name = "kit", indexFormat = b.V.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
                 mesh.SetVertices(b.V);
-                mesh.SetNormals(b.N);
+                mesh.SetNormals(SmuckoDome.Game.World.MeshCheck.Heal(b.V, b.N, b.T));
                 mesh.SetUVs(0, b.U);
                 mesh.SetTriangles(b.T, 0);
                 mesh.RecalculateTangents();

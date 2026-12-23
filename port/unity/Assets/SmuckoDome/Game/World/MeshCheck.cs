@@ -49,6 +49,47 @@ namespace SmuckoDome.Game.World
             return bad;
         }
 
+        /// <summary>The normals n of a mesh being made (corners v, triangles t), every one a direction when this returns: a corner without one gets its
+        /// faces' own, or up where they have no surface. (Unity's `normalized` gives zero for anything shorter than a hundredth of a millimetre:
+        /// the bevels of small things.) Returns n.</summary>
+        public static List<Vector3> Heal(List<Vector3> v, List<Vector3> n, List<int> t)
+        {
+            bool all = true;
+            for (int i = 0; i < n.Count && all; i++)
+                all = n[i].sqrMagnitude > 0.25f;
+            if (all || n.Count != v.Count)
+                return n;
+            var sum = new Dictionary<int, Vector3>();
+            for (int k = 0; k + 2 < t.Count; k += 3)
+            {
+                int a = t[k], b = t[k + 1], c = t[k + 2];
+                bool Bare(int i) => !(n[i].sqrMagnitude > 0.25f);
+                if (!Bare(a) && !Bare(b) && !Bare(c))
+                    continue;
+                var f = Unit(Vector3.Cross(Unit(v[b] - v[a]), Unit(v[c] - v[a])));
+                foreach (int i in new[] { a, b, c })
+                    if (Bare(i))
+                        sum[i] = (sum.TryGetValue(i, out var s) ? s : Vector3.zero) + f;
+            }
+            for (int i = 0; i < n.Count; i++)
+                if (!(n[i].sqrMagnitude > 0.25f))
+                {
+                    // (one that's only short, not without a direction, keeps it)
+                    var u = Unit(n[i]);
+                    if (u == Vector3.zero && sum.TryGetValue(i, out var s))
+                        u = Unit(s);
+                    n[i] = u != Vector3.zero ? u : Vector3.up;
+                }
+            return n;
+        }
+
+        /// <summary>One long, however short it was; zero only for zero (and for what isn't a number).</summary>
+        static Vector3 Unit(Vector3 d)
+        {
+            float big = Mathf.Max(Mathf.Abs(d.x), Mathf.Max(Mathf.Abs(d.y), Mathf.Abs(d.z)));
+            return big > 0f && !float.IsInfinity(big) && !float.IsNaN(d.x + d.y + d.z) ? (d / big).normalized : Vector3.zero;
+        }
+
         static string Path(Transform t)
         {
             string s = t.name;

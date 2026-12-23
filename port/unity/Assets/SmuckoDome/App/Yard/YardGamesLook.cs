@@ -185,7 +185,7 @@ namespace SmuckoDome.App.Yard
             {
                 var m = new Mesh { name = "yard " + name };
                 m.SetVertices(_v);
-                m.SetNormals(_n);
+                m.SetNormals(SmuckoDome.Game.World.MeshCheck.Heal(_v, _n, _t));
                 m.SetUVs(0, _u);
                 m.SetTriangles(_t, 0);
                 m.RecalculateBounds();

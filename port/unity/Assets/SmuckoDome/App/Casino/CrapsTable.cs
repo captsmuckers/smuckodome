@@ -589,7 +589,6 @@ namespace SmuckoDome.App.Lobby
                 DropAll(e);
                 e.Freeze = false;
                 e.Meta["nograb"] = true;
-                Casino.Game.Fx("poof", e.Position, 0.3);
                 e.Teleport(TrayPos(k));
                 e.Rotation = Quat.Identity;
                 e.Velocity = Vec3.Zero;

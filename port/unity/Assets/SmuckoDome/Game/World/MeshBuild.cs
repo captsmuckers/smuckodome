@@ -93,7 +93,7 @@ namespace SmuckoDome.Game.World
             var mesh = new Mesh { name = name, indexFormat = _v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(_v);
             mesh.SetColors(_c);
-            mesh.SetNormals(_n);
+            mesh.SetNormals(SmuckoDome.Game.World.MeshCheck.Heal(_v, _n, _t));
             mesh.SetTriangles(_t, 0);
             mesh.RecalculateBounds();
             var g = new GameObject(name);

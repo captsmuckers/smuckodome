@@ -320,7 +320,7 @@ namespace SmuckoDome.App.Yard
         {
             var m = new Mesh { name = name, indexFormat = _v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             m.SetVertices(_v);
-            m.SetNormals(_n);
+            m.SetNormals(SmuckoDome.Game.World.MeshCheck.Heal(_v, _n, _t));
             m.SetUVs(0, _uv);
             m.SetTriangles(_t, 0);
             m.RecalculateBounds();
