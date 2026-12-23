@@ -258,9 +258,9 @@ namespace SmuckoDome.Core.Tests.Bartender
             var (b, llm) = Make();
             llm.Action = "lean_in";
             llm.Lines.Enqueue(Line("So you that shot. How delicate of you to notice."));
-            llm.Lines.Enqueue(Line("So you liked that shot. How delicate of you to notice."));
+            llm.Lines.Enqueue(Line("You liked that shot. How delicate of you to notice."));
             var r = Say(b, "Okay, that last drink was incredible. You're kind of amazing.", new BarState { Chips = 5 });
-            Assert.AreEqual("So you liked that shot. How delicate of you to notice.", r.Say);
+            Assert.AreEqual("You liked that shot. How delicate of you to notice.", r.Say);
             CollectionAssert.AreEqual(new[] { BartenderBrain.GarbledWhy }, r.RetryWhy);
             Assert.AreEqual(BartenderBrain.LineTemperatureMax, Temp(llm.Bodies[1]));
             Assert.AreEqual("Poor thing, you can't taste it.", LineText.MendAdjective("Poor, you can't taste it."));

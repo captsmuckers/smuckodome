@@ -195,7 +195,7 @@ namespace SmuckoDome.Core.Bartender
             if (bent != null)
                 return bent;
             var m = Invented.Match(s);
-            if (m.Success)
+            if (m.Success && AboutThem(s, m.Index))   // ("I saw one last night" is hers)
                 return (m.Index, m.Value);
             var ev = CasinoEvent(s, f) ?? KnockoutClaim(s, f);
             if (ev != null)
@@ -457,8 +457,16 @@ namespace SmuckoDome.Core.Bartender
             int comma = sentence.LastIndexOf(',', Math.Max(0, Math.Min(rel, sentence.Length - 1)));
             if (comma > 0 && sentence.Substring(0, comma).Trim().Length > 0 && rel > comma)
             {
-                // drop the clause from its comma to the next comma (or the sentence's end, keeping its stop)
-                int next = sentence.IndexOf(',', rel);
+                // drop the clause from its comma to the sentence's end, keeping its stop. (A clause from the middle left nonsense: "you've got
+                // the grace of someone who's just won, and lost their wallet" became "Oh, and lost their wallet."; 2026-12-22.)
+                if (sentence.IndexOf(',', rel) > 0)
+                {
+                    if (spans.Count < 2)
+                        return null;
+                    string rest = Tidy(say.Substring(0, start) + say.Substring(end));
+                    return Enough(rest) && !(end < say.Length && LeansBack.IsMatch(say.Substring(end))) ? rest : null;
+                }
+                int next = -1;
                 string body = sentence.TrimEnd();
                 string stop = "";
                 while (body.Length > 0 && (body[body.Length - 1] == '.' || body[body.Length - 1] == '?'))
@@ -471,12 +479,40 @@ namespace SmuckoDome.Core.Bartender
             }
             else
             {
-                if (spans.Count < 2)
+                if (spans.Count < 2 || (end < say.Length && LeansBack.IsMatch(say.Substring(end))))
                     return null;
                 result = say.Substring(0, start) + say.Substring(end);
             }
             result = Tidy(result);
-            return TooShort(result) ? null : result;
+            return Enough(result) ? result : null;
+        }
+
+        static readonly Regex LeansBack = new Regex(@"^\W*(?:it|it's|its|that|that's|they|they're|them|he|he's|she|she's|which|still|because|and|but|or)\b", I);
+
+        /// <summary>The sentence at <paramref name="k"/> can go: the next one doesn't lean on it ("Tell it to the ice. It's been waiting all
+        /// night." kept only its second half; 2026-12-22).</summary>
+        static bool CanGo(IReadOnlyList<string> parts, int k) => k + 1 >= parts.Count || !LeansBack.IsMatch(parts[k + 1]);
+
+        /// <summary>Whether a cut kept the first sentence (a question back in front of it may go).</summary>
+        public static bool KeepsFirst(string say, string cut)
+        {
+            foreach (var p in Sentences(say))
+                if (!p.EndsWith("?", StringComparison.Ordinal))
+                {
+                    var w = WordsOf(p);
+                    return Normalize(cut).Contains(string.Join(" ", w.GetRange(0, Math.Min(3, w.Count))));
+                }
+            return true;
+        }
+
+        /// <summary>What a cut leaves still says something: three words that aren't a question back ("My phone died?") or a drink.</summary>
+        static bool Enough(string rest)
+        {
+            int n = 0;
+            foreach (var p in Sentences(rest))
+                if (!p.EndsWith("?", StringComparison.Ordinal) || WordCount(p) > 5)
+                    n += ShapeWords(p).FindAll(w => w != "drink" && w != "n" && !Interjections.Contains(w)).Count;
+            return n >= 3 || (n > 0 && SmuckoDome.Core.Casino.BarMenu.NamedIn(rest).Count > 0 && n >= 2);
         }
 
         /// <summary>Spaces, stray commas and a capital first letter after a cut.</summary>
@@ -548,11 +584,15 @@ namespace SmuckoDome.Core.Bartender
             @"(^|[.?]\s+)(poor|sweet|silly|cute|brave|cheap|little|pretty|lovely|bold|cruel|sad|adorable|precious|naive|foolish|tragic|lucky|unlucky|charming)\s*,(?=\s*(you|i|he|she|they|we|it|that|this)\b)", I);
         /// <summary>A sentence that stops on an article or a conjunction ("Drink it like the.").</summary>
         static readonly Regex DanglingEnd = new Regex(@"\b(the|a|an|your|my|and|than|but|or)\s*[.?]", I);
+        static readonly Regex HalfList = new Regex(@"\b(?:be|is|are|you're|it's|feel|look) (?:\w+ly )?[a-z]+, (?:\w+ly )?(?!(?:darling|sweetheart|sweetie|handsome|gorgeous|honey|sweet|then|too|though|now|tonight|again|really|right|honestly|actually|sir|lover|babe|sugar|doll|thanks|please|yes|no|isn|aren)\b)[a-z]+[.?]");
+        /// <summary>"I don't it. I it.": a subject straight into its object.</summary>
+        static readonly Regex VerbGone = new Regex(
+            @"(?:^|[.?,;]\s*|\b(?:and|but|so|because)\s+)(?:(?:i|we|they)(?:\s+(?:don't|won't|can't|didn't|never|just|only|really|always|still))*|you\s+(?:don't|won't|can't|didn't|never|just|really|always))\s+(?:it|them|him|us|me|this place|the)\b(?!\s+(?:is|are|was)\b)", I);
         /// <summary>A sentence cut off before its point ("It was just.", "That was.", "How very.", "Like?"), or a tag question with
         /// nothing in front of it ("Suds. Oh, aren't you?"): 2026-12-22, the PC's live lines.</summary>
         static readonly Regex Unfinished = new Regex(
-            @"\b(?:just|because|if|while|such|how very|how of you|is only|was only)\s*[.?]|(?:^|[.?]\s+)(?:that|it|this|he|she|they|you|i|we)(?: (?:was|were|is|are|am|have|had|will|would|can)|'(?:s|re|m|ve|ll|d))\s*[.?]"
-            + @"|(?:^|[.?]\s+)(?:like|and|or|but)\s*\?|(?:^|[.?]\s+)(?:(?:oh|mm+|well),?\s+)?(?:aren't|isn't|don't|doesn't|didn't|haven't|wasn't|won't|can't) (?:you|it|they|we|i|he|she)\s*\?", I);
+            @"(?:^|[.?]\s+)next time\s*[.?]|\b(?:just|because|if|while|such|how very|how of you|is only|was only)\s*[.?]|(?:^|[.?]\s+)(?:that|it|this|he|she|they|you|i|we)(?: (?:was|were|is|are|am|have|had|will|would|can)|'(?:s|re|m|ve|ll|d))\s*[.?]"
+            + @"|(?:^|[.?]\s+)(?:like|and|or|but|you know(?: what)?)\s*\?(?=\s*$)|(?:^|[.?]\s+)(?:(?:oh|mm+|well),?\s+)?(?:aren't|isn't|don't|doesn't|didn't|haven't|wasn't|won't|can't) (?:you|it|they|we|i|he|she)\s*\?", I);
         /// <summary>"I'm afraid I only wear when I'm not being watched." (take 8: a verb that needs an object, straight into the next
         /// clause). "What do you wear when..." and "the dress I wear when..." have theirs in front.</summary>
         static readonly Regex MissingObject = new Regex(
@@ -606,6 +646,13 @@ namespace SmuckoDome.Core.Bartender
                 return "a verb is missing";
             if (DanglingEnd.IsMatch(s))
                 return "it stops mid-sentence";
+            // ("You'll be warm, slow.": a list that lost its end; "you said 'Ha. So, did you...": a quote that never closes)
+            if (HalfList.IsMatch(s))
+                return "half a list";
+            if (Regex.Matches(s, @"(?<![\w])'(?=\w)").Count > Regex.Matches(s, @"(?<=[\w.?!,])'(?!\w)").Count)
+                return "a quote that doesn't close";
+            if (VerbGone.IsMatch(s))
+                return "a verb is missing";
             if (Unfinished.IsMatch(s))
                 return "an unfinished sentence";
             if (DanglingAdjective.IsMatch(s))
@@ -862,6 +909,10 @@ namespace SmuckoDome.Core.Bartender
         /// </summary>
         public static string? DropTiredOpener(string say, string player)
         {
+            // (2026-12-22: "Ah, Rosa. ..." only lost its "Ah" in the clean-up, after this, and was the most common retry)
+            var lead = Regex.Match(say, @"^\s*(?:ah+|oh+|mm+|well|so)\b[.,]?\s+", I);
+            if (lead.Success && BadOpener(say.Substring(lead.Length), player))
+                say = say.Substring(lead.Length);
             if (!BadOpener(say, player))
                 return say;
             string t = say.Replace('’', '\'').Trim();
