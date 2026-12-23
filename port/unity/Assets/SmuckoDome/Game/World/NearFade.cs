@@ -21,6 +21,17 @@ namespace SmuckoDome.Game.World
         /// <summary>How far something d m from the camera may reach round its middle (m).</summary>
         public static float Most(float d) => d * Size * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(From, To, d));
 
+        /// <summary>The same for what a track's own steam, smoke and spray may reach; only near by: a great cloud across the valley stays as great as it is.</summary>
+        public static float MostNear(float d) => d >= 25f ? float.MaxValue : 0.5f * Most(d) / Mathf.Max(1e-4f, 1f - Mathf.InverseLerp(10f, 25f, d));
+
+        /// <summary>How much smaller (1 = not) something that reaches r is drawn, d m from the camera.</summary>
+        public static float Of(float r, float d)
+        {
+            if (!On || r < 1e-4f || d >= 25f)
+                return 1f;
+            return Mathf.Min(1f, MostNear(d) / r);
+        }
+
         void Awake() => _all = GetComponentsInChildren<ParticleSystem>(true);
 
         void LateUpdate()

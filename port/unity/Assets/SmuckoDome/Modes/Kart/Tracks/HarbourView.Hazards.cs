@@ -854,7 +854,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     Shown(b, f > 0.02);
                     var hang = U(p, HarbourTrack.GunDeckY + DeckHigh - 5.5);
                     b.localPosition = Vector3.Lerp(U(p, ground + 0.4), hang, (float)f);
-                    b.localRotation = Quaternion.Euler(14f * Mathf.Sin(now * (warn ? 7f : 1.6f)) + (1f - (float)f) * 200f, 0, 9f * Mathf.Sin(now * 1.9f));
+                    b.localRotation = Quaternion.Euler(14f * Mathf.Sin(Beat(b, now, warn ? 7f : 1.6f)) + (1f - (float)f) * 200f, 0, 9f * Mathf.Sin(now * 1.9f));
                     float burn = (float)ManorMotion.Out(h, t, 0.06, 0.6);
                     Shown(o.Pool, burn > 0.02f);
                     o.Pool!.transform.localPosition = L(p, 0.115);

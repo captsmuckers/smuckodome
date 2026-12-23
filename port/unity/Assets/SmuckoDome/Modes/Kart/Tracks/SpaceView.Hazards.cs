@@ -896,6 +896,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     // (forty metres of it, moving with the camera, blowing forward)
                     _loose[k].localPosition = at + way * (s * 44f - 8f) + side * ((Hs(k, 3, 9831) - 0.5f) * 15f + Mathf.Sin(now * 3f + k)) + Vector3.up * ((Hs(k, 4, 9831) - 0.32f) * 7f + 0.6f * Mathf.Sin(now * 5f + k * 2f));
                     _loose[k].localRotation = Quaternion.Euler(now * 400f + k * 40f, now * 310f + k * 77f, 0);
+                    _loose[k].localScale = Vector3.one * SoftPuff.Near(_loose[k].position, 0.35f);   // (past the camera, not into it)
                 }
             }
             // and meteors go by outside, wherever there's a window
