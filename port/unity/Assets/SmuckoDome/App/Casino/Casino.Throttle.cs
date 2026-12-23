@@ -68,7 +68,11 @@ namespace SmuckoDome.App.Lobby
             foreach (var st in CasinoRoom.BuildSteps(Root))
                 o.Add(new BuildStep("layout." + st.Name, st.Run));
             o.Add(new BuildStep("board+buttons+fair", BuildBoard));   // (Btn and Fair are made with the Casino)
-            o.Add(new BuildStep("cards", WarmCards));
+            for (int k = -1; k < 52; k += 9)
+            {
+                int from = k;
+                o.Add(new BuildStep("cards" + (k + 1), () => WarmCards(from)));
+            }
             o.Add(new BuildStep("slots", () => AddTable(Slots = new SlotsTable())));
             o.Add(new BuildStep("roulette", () => AddTable(Roulette = new RouletteTable())));
             o.Add(new BuildStep("cage", () => AddTable(Cage = new CageTable())));
@@ -106,13 +110,13 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>casino.gd:222-228 _warm_cards: the card faces made once, in a part of their own (not inside whichever
-        /// table deals first).</summary>
-        static void WarmCards()
+        /// table deals first), nine at a time (each is composed in code: Card.FaceMaterial).</summary>
+        static void WarmCards(int from)
         {
             if (!Bld.Draws)
                 return;
-            for (int s = -1; s < 4; s++)
-                Card.Material(s);
+            for (int c = from; c < Math.Min(52, from + 9); c++)
+                Card.FaceMaterial(c);
         }
 
         // ------------------------------------------------------------------ the far tables (client)

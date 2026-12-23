@@ -182,6 +182,7 @@ namespace SmuckoDome.App.Lobby
             if (!Bld.Draws)
                 return;
             Bld.Box(Root, new Vec3(0.38f, 0.6f, DeckW - 0.04f), CabPos(i) + new Vec3(0.58f, 0.3f, 0), CabCols[i].Darkened(0.4), default, false);
+            new KitBuilder(Root).Desk(DeckC(i), n, d, DeckW, DeckD).Done();
             // pachinko.gd:185-194: POWER printed over the - / + buttons
             var pw = Bld.LabelText(Root, "POWER", OnDeck(i, -0.14f, 0.083f) + n * 0.003f, 40, new Rgba(0.6f, 0.8f, 1.0f), false, 0.02 / 40.0, 6,
                 new Rgba(0.05f, 0.05f, 0.1f), 0.0, false);

@@ -88,7 +88,7 @@ namespace SmuckoDome.App.Lobby
                 Bld.Box(r, new Vec3(0.9f, 0.7f, 1.2f), new Vec3(-0.05f, 2.0f, 0), col, default, false);
                 Bld.Box(r, new Vec3(0.92f, 0.08f, 1.24f), new Vec3(-0.05f, 2.36f, 0), Dark(col, 0.35f), default, false);
                 Bld.Box(r, new Vec3(0.4f, 0.78f, 1.1f), new Vec3(0.6f, 0.39f, 0), Dark(col, 0.35f), default, false);   // (under the desk)
-                Bld.Box(r, new Vec3(1.12f, 0.05f, (float)DeskDepth), Desk - DeskN() * 0.025f, Dark(col, 0.5f), new Vec3(0, 0, -(float)Tilt), false);
+                new KitBuilder(r).Desk(Desk, DeskN(), DeskD(), 1.12f, (float)DeskDepth).Done();   // (it lay turned by 90 degrees until 2026-12-23)
                 // slots.gd:676 + 786-793 _led: the WIN read-out on the frame over the reels
                 Mc[i].WinT = Bld.LabelText(r, "", new Vec3(0.44f, 1.67f, 0), 40, new Rgba(0.5f, 1, 0.5f), false, 0.0025, 0, null, 90.0, false);
                 Paytable(r, Mc[i]);

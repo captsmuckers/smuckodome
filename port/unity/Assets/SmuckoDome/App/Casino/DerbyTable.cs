@@ -195,6 +195,7 @@ namespace SmuckoDome.App.Lobby
             if (!Bld.Draws)
                 return;
             Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.3f), new Vec3(c.X, L.C.Y + 0.4f, c.Z + 0.04f), CasinoRoom.Panel, default, false);
+            new KitBuilder(Root).Desk(c, n, d, ConW, ConD).Done();
             // derby.gd:177-189: per snail, the odds on a little screen over its button, its name and my chips under it
             var face = WText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(-d));
             CasinoSigns.Plate(Root, "snail", "", 'g', new Vec3(c.X, L.C.Y + 0.35f, c.Z - 0.12f), 0.24f, 180f);   // (derby.gd:192-193)

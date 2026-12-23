@@ -113,6 +113,7 @@ namespace SmuckoDome.App.Lobby
                     Glyph = Acts[k][1], Label = Acts[k][1] + " BUTTON", Color = ActCol[k], Size = new Vec3(0.12f, 0.045f, 0.075f),
                     GlyphH = Acts[k][1].Length > 4 ? 0.03 : 0.04,
                 });
+            new KitBuilder(Root).Desk(f.C, n, d, 0.7f, 0.33f, thick: 0.04f).Done();
             Bld.Box(Root, new Vec3(0.12f, 0.9f, 0.12f), f.C - new Vec3(0, 0.55f, 0), new Rgba(0.3f, 0.18f, 0.1f), new Vec3(0, (float)(-BjSeats.Ang(i) * 180.0 / Math.PI), 0), false);
         }
 
