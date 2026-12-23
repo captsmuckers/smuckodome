@@ -219,13 +219,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void YardThings()
         {
-            BarrierLooks();
-            Trestles();
-            SlagHeap();
-            ScrapYard();
-            Proving();
-            Surroundings();
-            _fab.Commit(Root, "yard");
+            Later(BarrierLooks);
+            Later(Trestles);
+            Later(SlagHeap);
+            Later(ScrapYard);
+            Later(Proving);
+            Later(Surroundings);
+            Later(() => _fab.Commit(Root, "yard"));
         }
 
         /// <summary>Under the pipe bridge: legs, cross stays, more pipes, down the bank.</summary>

@@ -497,6 +497,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             int sign = 0;
             foreach (var l in _lots)
+                Later(() => One(l));
+            Later(UpTheHill);
+            void One(Lot l)
             {
                 if (l.Kind == "tavern")
                     TavernLooks(l);
@@ -514,7 +517,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         foreach (float x in new[] { -1f, 1f })
                             bm.Box(new Vector3(x * 0.92f, 3.75f, z + 0.1f), new Vector3(0.16f, 1.6f, 0.3f), S.Tar, null, 0.65f).Box(new Vector3(x * 1.32f, 3.75f, z + 0.3f), new Vector3(0.8f, 1.5f, 0.08f), S.Paint, Quaternion.Euler(0, x * -34f, 0), 0.6f);
                         bm.At = Matrix4x4.identity;
-                        continue;
+                        return;
                     }
                     float side = Hs(l.Seed, 21, 9971) < 0.5f ? -1f : 1f;
                     var ch = ChunkAt(l.C);
@@ -532,6 +535,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     }
                 }
             }
+        }
+
+        void UpTheHill()
+        {
             // up the hill behind: roofs over roofs (nothing solid: nobody gets there)
             for (int k = 0; k < 900; k++)
             {

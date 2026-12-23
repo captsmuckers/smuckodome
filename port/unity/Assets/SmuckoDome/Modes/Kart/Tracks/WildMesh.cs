@@ -238,6 +238,44 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _t.Add(k + i);
         }
 
+        /// <summary>How many corners and indices `first` and these copies come to (Grove.cs).</summary>
+        internal static (int V, int T) Count(WildMesh? first, List<(WildMesh Of, Matrix4x4 M)> put)
+        {
+            int v = first?._v.Count ?? 0, t = first?._t.Count ?? 0;
+            foreach (var (o, _) in put)
+            {
+                v += o._v.Count;
+                t += o._t.Count;
+            }
+            return (v, t);
+        }
+
+        /// <summary>`first`, then a copy of each placed by its matrix (as <see cref="Add"/> would), into arrays that are long enough.</summary>
+        internal static void Write(WildMesh? first, List<(WildMesh Of, Matrix4x4 M)> put, Vector3[] v, Vector3[] n, Vector2[] uv, int[] t)
+        {
+            int nv = 0, nt = 0;
+            if (first != null)
+            {
+                first._v.CopyTo(v);
+                first._n.CopyTo(n);
+                first._uv.CopyTo(uv);
+                first._t.CopyTo(t);
+                (nv, nt) = (first._v.Count, first._t.Count);
+            }
+            foreach (var (o, m) in put)
+            {
+                int k = nv;
+                for (int i = 0; i < o._v.Count; i++, nv++)
+                {
+                    v[nv] = m.MultiplyPoint3x4(o._v[i]);
+                    n[nv] = m.MultiplyVector(o._n[i]).normalized;
+                    uv[nv] = o._uv[i];
+                }
+                foreach (int i in o._t)
+                    t[nt++] = k + i;
+            }
+        }
+
         public Mesh ToMesh(string name)
         {
             var m = new Mesh { name = name, indexFormat = _v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
@@ -249,7 +287,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return m;
         }
 
-        public GameObject? Commit(Transform parent, string name, bool shadow = true) => _t.Count == 0 || !Build.Draws ? null : RockMesh.Put(parent, name, ToMesh(name), Mat, shadow);
+        public GameObject? Commit(Transform parent, string name, bool shadow = true)
+        {
+            if (_t.Count == 0)
+                return null;
+            if (!Away.On)
+                return Build.Draws ? RockMesh.Put(parent, name, ToMesh(name), Mat, shadow) : null;
+            Away.Post(() => RockMesh.Put(parent, name, ToMesh(name), Mat, shadow));
+            return null;
+        }
 
         // ------------------------------------------------------------------ the paint
 

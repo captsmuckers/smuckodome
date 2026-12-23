@@ -18,6 +18,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>Meshes by 44 m squares, so what's behind you isn't drawn.</summary>
         internal sealed class Blocks
         {
+            /// <summary>A block's side (m).</summary>
+            public const double Side = Block;
             readonly Dictionary<(int, int), WildMesh> _m = new Dictionary<(int, int), WildMesh>();
 
             public WildMesh At(Vec2 p)
@@ -32,6 +34,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 foreach (var m in _m.Values)
                     if (!leaves)
                         m.Commit(root, name, shadow);
+                    else if (m.Verts > 0 && Away.On)
+                        Away.Post(() => RockMesh.Put(root, name, m.ToMesh(name), WildMesh.Leaves, shadow));
                     else if (m.Verts > 0 && Build.Draws)
                         RockMesh.Put(root, name, m.ToMesh(name), WildMesh.Leaves, shadow);
             }
@@ -111,7 +115,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     else
                         Put(Sort.Broad, hue < 0.25f ? 4 + id % 2 * 2 : hue < 0.42f ? 3 + id % 2 : hue < 0.58f ? 2 : hue < 0.8f ? id % 2 : 5 + id % 3 * 2 % 3, p, size);
                 }
-            Later(() => WoodLooks(trees));
+            Elsewhere(() => WoodLooks(trees));
         }
 
         enum Sort { Broad, Slim, Pine, Giant }
@@ -128,7 +132,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void WoodLooks(List<Tree> trees)
         {
-            var wood = new Blocks();
+            var wood = new Grove(Blocks.Side);
             var broad = new[]
             {
                 WildMesh.Broad(S.Gold, S.Yellow, 1, 14f), WildMesh.Broad(S.Gold, S.Orange, 2, 16f), WildMesh.Broad(S.Orange, S.Gold, 3, 15f), WildMesh.Broad(S.Orange, S.Red, 4, 13f),
@@ -140,9 +144,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (var t in trees)
             {
                 var kinds = t.Of == Sort.Broad ? broad : t.Of == Sort.Slim ? slim : t.Of == Sort.Pine ? pine : giant;
-                wood.At(t.P).Add(kinds[t.K % kinds.Length], t.M);
+                wood.Add(t.P, kinds[t.K % kinds.Length], t.M);
             }
-            wood.Commit(Root, "wood", true, true);
+            wood.Commit(Elsewhere, Root, "wood", () => WildMesh.Leaves, true);
         }
 
         static bool Inside(Vec2 p, double by)
@@ -298,9 +302,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return c;
         }
 
+        /// <summary>The country's grid (m).</summary>
+        const float CountryCell = 15f;
+
         void Country()
         {
-            const float Cell = 15f;
+            const float Cell = CountryCell;
             const int X0 = -35, X1 = 55, Z0 = -42, Z1 = 54, B = 15;
             const int MapX = 17, MapZ = 19;
             for (int z = Z0; z < Z1; z += B)
@@ -324,7 +331,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
             Edge(lo, V(hi.X, lo.Y), V(0, -1)); Edge(V(lo.X, hi.Y), hi, V(0, 1)); Edge(lo, V(lo.X, hi.Y), V(-1, 0)); Edge(V(hi.X, lo.Y), hi, V(1, 0));
             skirt.Commit(Root, "map skirt", false);
-            // its trees: little ones, thousands, by the ground's own colours
+            Elsewhere(FarTrees);
+        }
+
+        /// <summary>The country's trees: little ones, thousands, by the ground's own colours.</summary>
+        void FarTrees()
+        {
+            const float Cell = CountryCell;
             // (seated on the ground as it's drawn, in Cell-sized pieces, not on Far itself: between the grid's points that's metres off)
             var grid = new Dictionary<(int, int), double>();
             double G(int i, int j)
@@ -349,7 +362,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 tpl[k] = Trunk(3.6f).Blob(new Vector3(0, 6.8f, 0), new Vector3(4.6f, 4.9f, 4.6f), s, k, 0.3f, 0f, 0.9f, null, 6, 3);
             tpl[3] = Trunk(2.6f).Skirt(new Vector3(0, 2f, 0), 3.4f, 8f, S.Pine, 1, 0.05f, 0.5f, 6).Skirt(new Vector3(0, 6.5f, 0), 2.5f, 8f, S.Pine, 2, 0.3f, 0.9f, 6);
             tpl[4] = Trunk(3.6f).Blob(new Vector3(0, 7.6f, 0), new Vector3(3f, 5.6f, 3f), S.Yellow, 5, 0.3f, 0f, 1f, null, 6, 4);
-            var far = new Dictionary<(int, int), WildMesh>();
+            var far = new Grove(150.0);
             for (int k = 0; k < 17000; k++)
             {
                 double ang = k * 2.39996, rr = 130.0 + 400.0 * Math.Sqrt((k + 0.5) / 17000.0);
@@ -363,14 +376,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 // (no loners at the woods' edges)
                 if (Math.Min(Math.Min(Wooded(p + V(11, 0)), Wooded(p - V(11, 0))), Math.Min(Wooded(p + V(0, 11)), Wooded(p - V(0, 11)))) < 0.33f)
                     continue;
-                var at = ((int)Math.Floor(p.X / 150.0), (int)Math.Floor(p.Y / 150.0));
-                if (!far.TryGetValue(at, out var m))
-                    far[at] = m = new WildMesh();
                 float size = 0.9f + 0.7f * Hs(k, 5, 9133);
-                m.Add(tpl[Hs(k, 6, 9133) < 0.14f ? 4 : a < 0.3f ? 0 : a < 0.52f ? 1 : a < 0.75f ? 2 : 3], Matrix4x4.TRS(U(p, Seat(p) - 0.3), Quaternion.Euler(0, k * 47f, 0), Vector3.one * size));
+                far.Add(p, tpl[Hs(k, 6, 9133) < 0.14f ? 4 : a < 0.3f ? 0 : a < 0.52f ? 1 : a < 0.75f ? 2 : 3], Matrix4x4.TRS(U(p, Seat(p) - 0.3), Quaternion.Euler(0, k * 47f, 0), Vector3.one * size));
             }
-            foreach (var m in far.Values)
-                m.Commit(Root, "far trees", false);
+            far.Commit(Elsewhere, Root, "far trees", () => WildMesh.Mat, false);
         }
 
         /// <summary>A strip of water along pts, half as wide as `half`, level at y.</summary>

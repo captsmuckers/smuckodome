@@ -46,7 +46,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             // the texture from the side the triangle faces most, in metres
             var an = new Vector3(Mathf.Abs(n.x), Mathf.Abs(n.y), Mathf.Abs(n.z));
             Vector2 P(Vector3 p) => (an.y > an.x && an.y > an.z ? new Vector2(p.x, p.z) : an.x > an.z ? new Vector2(p.z, p.y) : new Vector2(p.x, p.y)) / tile;
-            foreach (var p in new[] { a, b, c })
+            void Corner(Vector3 p)
             {
                 _t.Add(_v.Count);
                 _v.Add(p);
@@ -54,6 +54,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 _uv.Add(P(p));
                 _c.Add(Color.white);
             }
+            Corner(a);
+            Corner(b);
+            Corner(c);
         }
 
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 face, float tile = 6f)
@@ -256,7 +259,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         /// <summary>The mesh under parent, drawn with mat (null when there is nothing in it or nothing draws).</summary>
         public GameObject? Commit(Transform parent, string name, Material mat, bool shadow = true)
-            => _t.Count == 0 ? null : Put(parent, name, ToMesh(name), mat, shadow);
+        {
+            if (_t.Count == 0)
+                return null;
+            if (!Away.On)
+                return Put(parent, name, ToMesh(name), mat, shadow);
+            Away.Post(() => Put(parent, name, ToMesh(name), mat, shadow));
+            return null;
+        }
 
         public static GameObject? Put(Transform parent, string name, Mesh mesh, Material mat, bool shadow)
         {

@@ -58,8 +58,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Later(Water_);
             Later(ShellLooks);
             Later(Places);
-            Later(Undergrowth);
-            Later(Beasts);
+            Elsewhere(Undergrowth);
+            AfterAll(Beasts);
             Later(HazardLooks);
             Later(LeafFall);
         }
@@ -262,43 +262,50 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         /// <summary>A sheet of coloured ground: nu x nv corners of at(i, j), coloured by tint, its texture laid in metres.</summary>
-        GameObject? Ground(string name, int nu, int nv, Func<int, int, Vec2> at, Func<Vec2, double> high, Func<Vec2, double, float, Color> tint, float tile, float eps, Func<int, int, bool>? skip = null)
+        void Ground(string name, int nu, int nv, Func<int, int, Vec2> at, Func<Vec2, double> high, Func<Vec2, double, float, Color> tint, float tile, float eps, Func<int, int, bool>? skip = null)
         {
-            var v = new List<Vector3>(nu * nv);
-            var n = new List<Vector3>(nu * nv);
-            var c = new List<Color>(nu * nv);
-            var uv = new List<Vector2>(nu * nv);
-            for (int j = 0; j < nv; j++)
-                for (int i = 0; i < nu; i++)
+            var mat = _earth;
+            Elsewhere(() =>
+            {
+                var v = new List<Vector3>(nu * nv);
+                var n = new List<Vector3>(nu * nv);
+                var c = new List<Color>(nu * nv);
+                var uv = new List<Vector2>(nu * nv);
+                for (int j = 0; j < nv; j++)
+                    for (int i = 0; i < nu; i++)
+                    {
+                        var p = at(i, j);
+                        double y = high(p);
+                        double gx = (high(p + V(eps, 0)) - high(p - V(eps, 0))) / (2.0 * eps), gz = (high(p + V(0, eps)) - high(p - V(0, eps))) / (2.0 * eps);
+                        v.Add(U(p, y));
+                        n.Add((U(V(-gx, -gz), 1.0) - U(Vec2.Zero)).normalized);
+                        c.Add(tint(p, y, (float)Math.Sqrt(gx * gx + gz * gz)));
+                        uv.Add(new Vector2(p.X, p.Y) / tile);
+                    }
+                var t = new List<int>();
+                for (int j = 0; j < nv - 1; j++)
+                    for (int i = 0; i < nu - 1; i++)
+                    {
+                        if (skip != null && skip(i, j))
+                            continue;
+                        int a = j * nu + i, b = a + 1, d = a + nu, e = d + 1;   // (the collider's own diagonal)
+                        t.Add(a); t.Add(b); t.Add(e);
+                        t.Add(a); t.Add(e); t.Add(d);
+                    }
+                if (t.Count == 0)
+                    return;
+                Away.Post(() =>
                 {
-                    var p = at(i, j);
-                    double y = high(p);
-                    double gx = (high(p + V(eps, 0)) - high(p - V(eps, 0))) / (2.0 * eps), gz = (high(p + V(0, eps)) - high(p - V(0, eps))) / (2.0 * eps);
-                    v.Add(U(p, y));
-                    n.Add((U(V(-gx, -gz), 1.0) - U(Vec2.Zero)).normalized);
-                    c.Add(tint(p, y, (float)Math.Sqrt(gx * gx + gz * gz)));
-                    uv.Add(new Vector2(p.X, p.Y) / tile);
-                }
-            var t = new List<int>();
-            for (int j = 0; j < nv - 1; j++)
-                for (int i = 0; i < nu - 1; i++)
-                {
-                    if (skip != null && skip(i, j))
-                        continue;
-                    int a = j * nu + i, b = a + 1, d = a + nu, e = d + 1;   // (the collider's own diagonal)
-                    t.Add(a); t.Add(b); t.Add(e);
-                    t.Add(a); t.Add(e); t.Add(d);
-                }
-            if (t.Count == 0)
-                return null;
-            var m = new Mesh { name = name, indexFormat = v.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
-            m.SetVertices(v);
-            m.SetNormals(n);
-            m.SetColors(c);
-            m.SetUVs(0, uv);
-            m.SetTriangles(t, 0);
-            m.RecalculateBounds();
-            return RockMesh.Put(Root, name, m, _earth, false);
+                    var m = new Mesh { name = name, indexFormat = v.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+                    m.SetVertices(v);
+                    m.SetNormals(n);
+                    m.SetColors(c);
+                    m.SetUVs(0, uv);
+                    m.SetTriangles(t, 0);
+                    m.RecalculateBounds();
+                    RockMesh.Put(Root, name, m, mat, false);
+                });
+            });
         }
 
         /// <summary>The heightmap, two quads to its cell each way, in blocks.</summary>

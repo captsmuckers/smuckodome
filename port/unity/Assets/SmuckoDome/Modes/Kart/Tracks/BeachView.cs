@@ -261,43 +261,50 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         /// <summary>A sheet of coloured ground: nu x nv corners of at(i, j), coloured by tint, its texture laid in metres.</summary>
-        GameObject? Ground(string name, int nu, int nv, Func<int, int, Vec2> at, Func<Vec2, double> high, Func<Vec2, double, float, Color> tint, float tile, float eps, Func<int, int, bool>? skip = null)
+        void Ground(string name, int nu, int nv, Func<int, int, Vec2> at, Func<Vec2, double> high, Func<Vec2, double, float, Color> tint, float tile, float eps, Func<int, int, bool>? skip = null)
         {
-            var v = new List<Vector3>(nu * nv);
-            var n = new List<Vector3>(nu * nv);
-            var c = new List<Color>(nu * nv);
-            var uv = new List<Vector2>(nu * nv);
-            var t = new List<int>();
-            for (int j = 0; j < nv - 1; j++)
-                for (int i = 0; i < nu - 1; i++)
+            var mat = _earth;
+            Elsewhere(() =>
+            {
+                var v = new List<Vector3>(nu * nv);
+                var n = new List<Vector3>(nu * nv);
+                var c = new List<Color>(nu * nv);
+                var uv = new List<Vector2>(nu * nv);
+                var t = new List<int>();
+                for (int j = 0; j < nv - 1; j++)
+                    for (int i = 0; i < nu - 1; i++)
+                    {
+                        if (skip != null && skip(i, j))
+                            continue;
+                        int a = j * nu + i, b = a + 1, d = a + nu, e = d + 1;
+                        t.Add(a); t.Add(b); t.Add(e);
+                        t.Add(a); t.Add(e); t.Add(d);
+                    }
+                if (t.Count == 0)
+                    return;
+                for (int j = 0; j < nv; j++)
+                    for (int i = 0; i < nu; i++)
+                    {
+                        var p = at(i, j);
+                        double y = high(p);
+                        double gx = (high(p + V(eps, 0)) - y) / eps, gz = (high(p + V(0, eps)) - y) / eps;
+                        v.Add(U(p, y));
+                        n.Add((Way(V(-gx, -gz)) + Vector3.up).normalized);
+                        c.Add(tint(p, y, (float)Math.Sqrt(gx * gx + gz * gz)));
+                        uv.Add(new Vector2(p.X, p.Y) / tile);
+                    }
+                Away.Post(() =>
                 {
-                    if (skip != null && skip(i, j))
-                        continue;
-                    int a = j * nu + i, b = a + 1, d = a + nu, e = d + 1;
-                    t.Add(a); t.Add(b); t.Add(e);
-                    t.Add(a); t.Add(e); t.Add(d);
-                }
-            if (t.Count == 0)
-                return null;
-            for (int j = 0; j < nv; j++)
-                for (int i = 0; i < nu; i++)
-                {
-                    var p = at(i, j);
-                    double y = high(p);
-                    double gx = (high(p + V(eps, 0)) - y) / eps, gz = (high(p + V(0, eps)) - y) / eps;
-                    v.Add(U(p, y));
-                    n.Add((Way(V(-gx, -gz)) + Vector3.up).normalized);
-                    c.Add(tint(p, y, (float)Math.Sqrt(gx * gx + gz * gz)));
-                    uv.Add(new Vector2(p.X, p.Y) / tile);
-                }
-            var m = new Mesh { name = name };
-            m.SetVertices(v);
-            m.SetNormals(n);
-            m.SetColors(c);
-            m.SetUVs(0, uv);
-            m.SetTriangles(t, 0);
-            m.RecalculateBounds();
-            return RockMesh.Put(Root, name, m, _earth, false);
+                    var m = new Mesh { name = name };
+                    m.SetVertices(v);
+                    m.SetNormals(n);
+                    m.SetColors(c);
+                    m.SetUVs(0, uv);
+                    m.SetTriangles(t, 0);
+                    m.RecalculateBounds();
+                    RockMesh.Put(Root, name, m, mat, false);
+                });
+            });
         }
 
         // ------------------------------------------------------------------ the road

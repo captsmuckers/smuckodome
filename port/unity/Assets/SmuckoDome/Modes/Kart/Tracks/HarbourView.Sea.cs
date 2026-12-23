@@ -115,37 +115,43 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void SeaSheet(int nu, int nv, Func<int, int, Vec2> at, Func<Vec2, Color> tint, Func<Vec2, bool> wet, bool mid = false)
         {
-            var v = new List<Vector3>();
-            var c = new List<Color>();
-            var w = new bool[nu * nv];
-            for (int j = 0; j < nv; j++)
-                for (int i = 0; i < nu; i++)
+            Elsewhere(() =>
+            {
+                var v = new List<Vector3>();
+                var c = new List<Color>();
+                var w = new bool[nu * nv];
+                for (int j = 0; j < nv; j++)
+                    for (int i = 0; i < nu; i++)
+                    {
+                        var p = at(i, j);
+                        w[j * nu + i] = wet(p);
+                        v.Add(U(p, SeaY));
+                        c.Add(w[j * nu + i] ? tint(p) : new Color(1f, 0f, 0f, 0f));
+                    }
+                var t = new List<int>();
+                for (int j = 0; j < nv - 1; j++)
+                    for (int i = 0; i < nu - 1; i++)
+                    {
+                        int a = j * nu + i, b = a + 1, d = a + nu, e = d + 1;
+                        bool on = mid ? wet((at(i, j) + at(i + 1, j + 1)) * 0.5f) : w[a] || w[b] || w[d] || w[e];
+                        if (on)
+                            t.AddRange(new[] { a, b, e, a, e, d });
+                    }
+                if (t.Count == 0)
+                    return;
+                Away.Post(() =>
                 {
-                    var p = at(i, j);
-                    w[j * nu + i] = wet(p);
-                    v.Add(U(p, SeaY));
-                    c.Add(w[j * nu + i] ? tint(p) : new Color(1f, 0f, 0f, 0f));
-                }
-            var t = new List<int>();
-            for (int j = 0; j < nv - 1; j++)
-                for (int i = 0; i < nu - 1; i++)
-                {
-                    int a = j * nu + i, b = a + 1, d = a + nu, e = d + 1;
-                    bool on = mid ? wet((at(i, j) + at(i + 1, j + 1)) * 0.5f) : w[a] || w[b] || w[d] || w[e];
-                    if (on)
-                        t.AddRange(new[] { a, b, e, a, e, d });
-                }
-            if (t.Count == 0)
-                return;
-            var m = new Mesh { name = "sea" };
-            m.SetVertices(v);
-            m.SetColors(c);
-            m.SetTriangles(t, 0);
-            m.RecalculateBounds();
-            var bb = m.bounds;
-            bb.Expand(new Vector3(0, 3f, 0));
-            m.bounds = bb;
-            RockMesh.Put(Root, "sea", m, _sea, false);
+                    var m = new Mesh { name = "sea" };
+                    m.SetVertices(v);
+                    m.SetColors(c);
+                    m.SetTriangles(t, 0);
+                    m.RecalculateBounds();
+                    var bb = m.bounds;
+                    bb.Expand(new Vector3(0, 3f, 0));
+                    m.bounds = bb;
+                    RockMesh.Put(Root, "sea", m, _sea, false);
+                });
+            });
         }
 
         /// <summary>Stacks and islands out at sea, a sail or two on the horizon.</summary>

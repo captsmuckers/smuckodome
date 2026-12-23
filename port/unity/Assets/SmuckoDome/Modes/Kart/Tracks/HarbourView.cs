@@ -50,7 +50,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Later(Paints);
             Later(Sky);
             Later(Land);
-            Later(Country);
+            AfterAll(Country);
             Later(Road);
             Later(Paving);
             Later(Verges_);
@@ -319,43 +319,50 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         /// <summary>A sheet of coloured ground: nu x nv corners of at(i, j), coloured by tint, its texture laid in metres.</summary>
-        GameObject? Ground(string name, int nu, int nv, Func<int, int, Vec2> at, Func<Vec2, double> high, Func<Vec2, double, float, Color> tint, float tile, float eps, Func<int, int, bool>? skip = null)
+        void Ground(string name, int nu, int nv, Func<int, int, Vec2> at, Func<Vec2, double> high, Func<Vec2, double, float, Color> tint, float tile, float eps, Func<int, int, bool>? skip = null)
         {
-            var v = new List<Vector3>(nu * nv);
-            var n = new List<Vector3>(nu * nv);
-            var c = new List<Color>(nu * nv);
-            var uv = new List<Vector2>(nu * nv);
-            for (int j = 0; j < nv; j++)
-                for (int i = 0; i < nu; i++)
+            var mat = _earth;
+            Elsewhere(() =>
+            {
+                var v = new List<Vector3>(nu * nv);
+                var n = new List<Vector3>(nu * nv);
+                var c = new List<Color>(nu * nv);
+                var uv = new List<Vector2>(nu * nv);
+                for (int j = 0; j < nv; j++)
+                    for (int i = 0; i < nu; i++)
+                    {
+                        var p = at(i, j);
+                        double y = high(p);
+                        double gx = (high(p + V(eps, 0)) - high(p - V(eps, 0))) / (2.0 * eps), gz = (high(p + V(0, eps)) - high(p - V(0, eps))) / (2.0 * eps);
+                        v.Add(U(p, y));
+                        n.Add((Way(V(-gx, -gz)) + Vector3.up).normalized);
+                        c.Add(tint(p, y, (float)Math.Sqrt(gx * gx + gz * gz)));
+                        uv.Add(new Vector2(p.X, p.Y) / tile);
+                    }
+                var t = new List<int>();
+                for (int j = 0; j < nv - 1; j++)
+                    for (int i = 0; i < nu - 1; i++)
+                    {
+                        if (skip != null && skip(i, j))
+                            continue;
+                        int a = j * nu + i, b = a + 1, d = a + nu, e = d + 1;   // (the collider's own diagonal)
+                        t.Add(a); t.Add(b); t.Add(e);
+                        t.Add(a); t.Add(e); t.Add(d);
+                    }
+                if (t.Count == 0)
+                    return;
+                Away.Post(() =>
                 {
-                    var p = at(i, j);
-                    double y = high(p);
-                    double gx = (high(p + V(eps, 0)) - high(p - V(eps, 0))) / (2.0 * eps), gz = (high(p + V(0, eps)) - high(p - V(0, eps))) / (2.0 * eps);
-                    v.Add(U(p, y));
-                    n.Add((Way(V(-gx, -gz)) + Vector3.up).normalized);
-                    c.Add(tint(p, y, (float)Math.Sqrt(gx * gx + gz * gz)));
-                    uv.Add(new Vector2(p.X, p.Y) / tile);
-                }
-            var t = new List<int>();
-            for (int j = 0; j < nv - 1; j++)
-                for (int i = 0; i < nu - 1; i++)
-                {
-                    if (skip != null && skip(i, j))
-                        continue;
-                    int a = j * nu + i, b = a + 1, d = a + nu, e = d + 1;   // (the collider's own diagonal)
-                    t.Add(a); t.Add(b); t.Add(e);
-                    t.Add(a); t.Add(e); t.Add(d);
-                }
-            if (t.Count == 0)
-                return null;
-            var m = new Mesh { name = name, indexFormat = v.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
-            m.SetVertices(v);
-            m.SetNormals(n);
-            m.SetColors(c);
-            m.SetUVs(0, uv);
-            m.SetTriangles(t, 0);
-            m.RecalculateBounds();
-            return RockMesh.Put(Root, name, m, _earth, false);
+                    var m = new Mesh { name = name, indexFormat = v.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
+                    m.SetVertices(v);
+                    m.SetNormals(n);
+                    m.SetColors(c);
+                    m.SetUVs(0, uv);
+                    m.SetTriangles(t, 0);
+                    m.RecalculateBounds();
+                    RockMesh.Put(Root, name, m, mat, false);
+                });
+            });
         }
 
         void Land()
@@ -367,7 +374,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     int nx = Math.Min(B, NX - 1 - x) * 2 + 1, nz = Math.Min(B, NZ - 1 - z) * 2 + 1, x0 = x, z0 = z;
                     Ground("land", nx, nz, (i, j) => Org + V((x0 + i * 0.5) * Cell, (z0 + j * 0.5) * Cell), Lie, Earth, 5f, 2.2f);
                 }
-            // tufts of grass where it's green, stones on the beach
+            Elsewhere(Tufts);
+        }
+
+        /// <summary>Tufts of grass where it's green, stones on the beach.</summary>
+        void Tufts()
+        {
             var m = new Dictionary<int, WildMesh>();
             for (int k = 0; k < 2600; k++)
             {

@@ -49,8 +49,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 for (int q = 0; q < n; q++)
                     Length(cuts[k] + (cuts[k + 1] - cuts[k]) * q / n, cuts[k] + (cuts[k + 1] - cuts[k]) * (q + 1) / n, slab, vault);
             }
-            for (int i = HauntedTrack.GraveTop; i <= HauntedTrack.ClimbTop; i++)
-                RoadPieces(i, path, 0.05, p => T.DipAt(p).Dip != null);
+            Elsewhere(() =>
+            {
+                for (int i = HauntedTrack.GraveTop; i <= HauntedTrack.ClimbTop; i++)
+                    RoadPieces(i, path, 0.05, p => T.DipAt(p).Dip != null);
+            });
             Surface();
             // arches crowned with a skull, a candle either side; lights along the line
             int lamp = 0;
@@ -132,19 +135,22 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (src != null)
                 grass.SetColor("_BaseColor", GroundTint ?? Color.white);
             int nx = (int)_dig.Size.X, nz = (int)_dig.Size.Y;
-            for (int j0 = 0; j0 < nz; j0 += 8)
-                for (int i0 = 0; i0 < nx; i0 += 8)
-                {
-                    var m = new RockMesh();
-                    for (int j = j0; j < Math.Min(j0 + 8, nz); j++)
-                        for (int i = i0; i < Math.Min(i0 + 8, nx); i++)
-                        {
-                            Vec2 a = _dig.Position + V(i, j), b = a + V(1, 0), c = a + V(1, 1), d = a + V(0, 1);
-                            if (!Open(a) && !Open(b) && !Open(c) && !Open(d) && !(SurfaceY((a + c) * 0.5f) < -0.0001 && RoadDist((a + c) * 0.5f) < Dip.HalfW + 1.0))
-                                m.Quad(U(a, SurfaceY(a)), U(b, SurfaceY(b)), U(c, SurfaceY(c)), U(d, SurfaceY(d)), Vector3.up, 7f);
-                        }
-                    m.Commit(Root, "grass", grass, false);
-                }
+            Elsewhere(() =>
+            {
+                for (int j0 = 0; j0 < nz; j0 += 8)
+                    for (int i0 = 0; i0 < nx; i0 += 8)
+                    {
+                        var m = new RockMesh();
+                        for (int j = j0; j < Math.Min(j0 + 8, nz); j++)
+                            for (int i = i0; i < Math.Min(i0 + 8, nx); i++)
+                            {
+                                Vec2 a = _dig.Position + V(i, j), b = a + V(1, 0), c = a + V(1, 1), d = a + V(0, 1);
+                                if (!Open(a) && !Open(b) && !Open(c) && !Open(d) && !(SurfaceY((a + c) * 0.5f) < -0.0001 && RoadDist((a + c) * 0.5f) < Dip.HalfW + 1.0))
+                                    m.Quad(U(a, SurfaceY(a)), U(b, SurfaceY(b)), U(c, SurfaceY(c)), U(d, SurfaceY(d)), Vector3.up, 7f);
+                            }
+                        m.Commit(Root, "grass", grass, false);
+                    }
+            });
         }
 
         void Turned2(Vec2 p, double y, (float R, float Y)[] prof, Material m)

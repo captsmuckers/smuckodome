@@ -46,8 +46,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Ground();
             foreach (var (what, at) in CourtTrack.ScenerySpots)
                 Claim(at.GetCenter(), 0.1);
-            Later(Edges);
-            Later(Asphalt_);
+            Elsewhere(Edges);
+            AfterAll(Asphalt_);   // (laid between them)
             Later(Kerbs);
             Later(Gravel);
             Stands_();

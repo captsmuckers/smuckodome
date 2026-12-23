@@ -30,7 +30,7 @@ namespace SmuckoDome.Modes.Kart
             if (_flag == null)
                 return;
             float dt = Time.unscaledDeltaTime;
-            Curtain.Step(dt, View is { Ready: true }, Start.ToGreen, HazClockRuns);
+            Curtain.Step(dt, View is { Settled: true }, Start.ToGreen, HazClockRuns);
             _flag.Set(Curtain.Open, Curtain.Pulling, dt);
             if (Curtain.Gone)
                 _flag = null;

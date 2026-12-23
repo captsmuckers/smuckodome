@@ -69,7 +69,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             // the wheel and the dance floor: their rims
             foreach (var c in new[] { NeonTrack.Wheel, NeonTrack.DanceFloor })
                 Cyl(NeonTrack.IslandR, RimHigh, W3(c, RimHigh * 0.5), Col(0.08, 0.04, 0.08));
-            Later(CasinoLook);
+            WithHer(CasinoLook);   // (she looks down from the screen over it)
             Later(ArcadeLook);
             Later(LoungeLook);
             Later(ClubLook);

@@ -72,12 +72,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void Funhouse()
         {
-            FunWalls();
-            Clown();
-            Ear();
-            Mirrors();
-            StaffWay();
-            _fab.Commit(Root, "funhouse");
+            Later(FunWalls);
+            Later(Clown);
+            Later(Ear);
+            Later(Mirrors);
+            Later(StaffWay);
+            Later(() => _fab.Commit(Root, "funhouse"));
         }
 
         // ------------------------------------------------------------------ the building

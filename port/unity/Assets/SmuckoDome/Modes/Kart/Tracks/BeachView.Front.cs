@@ -28,21 +28,21 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     pave.Quad(P(x, 0.02, z), P(x + 8.4, 0.02, z), P(x + 8.4, 0.02, z + 8), P(x, 0.02, z + 8), Vector3.up, 4f);
             pave.Quad(P(-60, 0.0, -110), P(-14.8, 0.0, -110), P(-14.8, 0.0, 66), P(-60, 0.0, 66), Vector3.up, 8f);
             pave.Commit(Root, "front paving", _slabs, false);
-            Hotel(64, 48.5, 4, Mint, 0, 11);
-            Hotel(48, 31, 6, Cream, 1, 12);
-            Hotel(30.5, 17.5, 4, Rose, 2, 13);
-            Hotel(17, -3.5, 7, WhiteP, 3, 14);
-            Hotel(-36.5, -52, 5, Butter, 2, 15);
-            Hotel(-52.5, -69, 6, Sky_, 1, 16);
-            Hotel(-69.5, -83, 4, Lilac, 0, 17);
-            Hotel(-83.5, -101, 5, Cream, 3, 18);
-            Grand();
-            BandstandLook();
-            Lamps();
-            Illuminations();
-            Rails_();
-            Town();
-            _fab.Commit(Root, "front");
+            Later(() => Hotel(64, 48.5, 4, Mint, 0, 11));
+            Later(() => Hotel(48, 31, 6, Cream, 1, 12));
+            Later(() => Hotel(30.5, 17.5, 4, Rose, 2, 13));
+            Later(() => Hotel(17, -3.5, 7, WhiteP, 3, 14));
+            Later(() => Hotel(-36.5, -52, 5, Butter, 2, 15));
+            Later(() => Hotel(-52.5, -69, 6, Sky_, 1, 16));
+            Later(() => Hotel(-69.5, -83, 4, Lilac, 0, 17));
+            Later(() => Hotel(-83.5, -101, 5, Cream, 3, 18));
+            Later(Grand);
+            Later(BandstandLook);
+            Later(Lamps);
+            Later(Illuminations);
+            Later(Rails_);
+            Later(Town);
+            Later(() => _fab.Commit(Root, "front"));
         }
 
         // ------------------------------------------------------------------ hotels

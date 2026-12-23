@@ -334,7 +334,8 @@ namespace SmuckoDome.Modes.Kart
                     if (t.Kind == "sticky" && KartOf(t.Target) is { } on)
                         t.Pos = on.DrawnPosition;
                 }
-            ItemsView?.Frame((float)dt);
+            if (View is { Settled: true } || _flag == null || Curtain.Pulling)   // (made once the track is, or as the flag goes: Tracks/TrackView.Later.cs)
+                ItemsView?.Frame((float)dt);
         }
 
         // ------------------------------------------------------------------ the world (server)

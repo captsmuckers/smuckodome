@@ -196,15 +196,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void HallThings()
         {
-            Racks(-11.5, -41.0, 33.0, 4.4, 23.0, 1f, 0);
-            Racks(67.6, -52.0, 22.0, 4.4, 21.0, -1f, 1);
-            Stacks_();
-            BigOne();
-            Office();
-            Missiles();
-            Chain();
-            _fab.Commit(Root, "hall things");
-            _toys.Put(Root, "stores");
+            Later(() => Racks(-11.5, -41.0, 33.0, 4.4, 23.0, 1f, 0));
+            Later(() => Racks(67.6, -52.0, 22.0, 4.4, 21.0, -1f, 1));
+            Later(Stacks_);
+            Later(BigOne);
+            Later(Office);
+            Later(Missiles);
+            Later(Chain);
+            Later(() => _fab.Commit(Root, "hall things"));
+            Later(() => _toys.Put(Root, "stores"));
         }
 
         ToyMesh _toys = new ToyMesh();

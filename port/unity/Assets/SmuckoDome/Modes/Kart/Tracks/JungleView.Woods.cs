@@ -45,7 +45,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int k = 0; k < N; k++)
             {
                 float a = (float)k / N, b = (k + 1f) / N, wa = wide * Mathf.Sin(Mathf.PI * Mathf.Pow(Mathf.Clamp01(a * 0.95f + 0.03f), 0.75f)), wb = k == N - 1 ? 0f : wide * Mathf.Sin(Mathf.PI * Mathf.Pow(b * 0.95f + 0.03f, 0.75f));
-                foreach (float q in new[] { -1f, 1f })
+                for (float q = -1f; q <= 1f; q += 2f)
                 {
                     Vector3 lift = Vector3.up * 0.16f;
                     m.Quad(P(a), P(b), P(b) + side * (q * wb) + lift * wb, P(a) + side * (q * wa) + lift * wa, Vector3.up + o * 0.2f, s, sh + 0.3f * a + (q > 0 ? 0.1f : 0f), sh + 0.3f * b + 0.12f, 0.05f, 0.95f);
@@ -238,7 +238,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         else Put(Sort.Low, id, p, size);
                     }
             }
-            Later(() => WoodLooks(foot, way, trees));
+            Elsewhere(() => WoodLooks(foot, way, trees));
         }
 
         enum Sort { Giant, Canopy, Palm, Low }
@@ -256,12 +256,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>The python's own tree (at foot, its bough along way), then all the others.</summary>
         void WoodLooks(Vec2 foot, Vec2 way, List<Tree> trees)
         {
-            var wood = new Blocks();
+            var wood = new Grove(ParkView.Blocks.Side);
             var giant = new[] { Canopy(1, 40f, 1.7f, S.Jungle, S.Deep), Canopy(2, 46f, 2.0f, S.Jungle, S.Lime), Canopy(3, 36f, 1.5f, S.Deep, S.Jungle) };
             var canopy = new[] { Canopy(11, 23f, 0.8f, S.Jungle, S.Lime), Canopy(12, 27f, 0.95f, S.Lime, S.Jungle), Canopy(13, 21f, 0.75f, S.Deep, S.Jungle), Canopy(14, 25f, 0.85f, S.Jungle, S.Deep) };
             var palm = new[] { Palm(21, 9f), Palm(22, 12f), Palm(23, 7f), Palm(24, 14f) };
             var low = new[] { WildMesh.Broad(S.Jungle, S.Lime, 31, 10f), WildMesh.Broad(S.Lime, S.Jungle, 32, 8.5f), WildMesh.Broad(S.Jungle, S.Fern, 33, 9f), WildMesh.Broad(S.Deep, S.Jungle, 34, 11f) };
-            var m = wood.At(foot);
+            var m = wood.First(foot);
             m.Add(Canopy(2, 38f, 2.2f, S.Jungle, S.Deep), Matrix4x4.TRS(L(foot), Quaternion.Euler(0, 40, 0), Vector3.one));
             Vector3 a = U(foot, PythonY - 2.6), b = U(foot + way * 7f, PythonY - 0.1), c = U(foot + way * 14f, PythonY), e = U(foot + way * 21f, PythonY + 1.6);
             m.Limb(a, b, 1.15f, 0.62f, S.Bark, 9, 5, 0.15f, false, 0.3f, 0.7f).Limb(b, c, 0.62f, 0.5f, S.Bark, 9, 6, 0.08f, false, 0.4f, 0.75f).Limb(c, e, 0.5f, 0.2f, S.Bark, 7, 7, 0.08f, false, 0.4f, 0.75f);
@@ -272,9 +272,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             foreach (var t in trees)
             {
                 var kinds = t.Of == Sort.Giant ? giant : t.Of == Sort.Canopy ? canopy : t.Of == Sort.Palm ? palm : low;
-                wood.At(t.P).Add(kinds[t.K % kinds.Length], t.M);
+                wood.Add(t.P, kinds[t.K % kinds.Length], t.M);
             }
-            wood.Commit(Root, "jungle", true, true);
+            wood.Commit(Elsewhere, Root, "jungle", () => WildMesh.Leaves, true);
         }
 
         /// <summary>May looks-only things lie at p: off the road's edge, the shortcut, the snake, the pit, indoors.</summary>
@@ -386,10 +386,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     Sheet("country", 17, 17, (i, j) => o + V((x0 + i) * C2, (z0 + j) * C2), p => Inside(p, -0.5) ? Surf(p) - 0.6 : Far(p) - 0.2,
                         (p, y) => Color.Lerp(new Color(0.09f, 0.26f, 0.08f), new Color(0.26f, 0.42f, 0.1f), Noise(p, 40f, 7235)), 9f, 8f, (i, j) => x0 + i >= 16 && x0 + i < 33 && z0 + j >= 14 && z0 + j < 33);
                 }
+            Elsewhere(FarForest);
+        }
+
+        void FarForest()
+        {
             var tpl = new WildMesh[4];
             foreach (var (k, s) in new[] { (0, S.Jungle), (1, S.Deep), (2, S.Lime), (3, S.Jungle) })
                 tpl[k] = new WildMesh().Blob(new Vector3(0, 6f, 0), new Vector3(7f, 5f + k, 7f), s, k, 0.32f, 0f, 0.9f, null, 7, 4).Blob(new Vector3(4f, 9f, 1f), new Vector3(4.6f, 3.4f, 4.6f), k == 2 ? S.Jungle : s, k + 5, 0.3f, 0.2f, 1f, null, 6, 3);
-            var far = new Dictionary<(int, int), WildMesh>();
+            var far = new Grove(140.0);
             const int Count = 9000;
             for (int k = 0; k < Count; k++)
             {
@@ -402,14 +407,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     river = Math.Min(river, Seg(p, RiverLine[q], RiverLine[q + 1]).D);
                 if (river < 30.0)
                     continue;
-                var at = ((int)Math.Floor(p.X / 140.0), (int)Math.Floor(p.Y / 140.0));
-                if (!far.TryGetValue(at, out var m))
-                    far[at] = m = new WildMesh();
                 float size = 0.8f + 0.7f * Hs(k, 1, 7236);
-                m.Add(tpl[(int)(Hs(k, 2, 7236) * 3.99f)], Matrix4x4.TRS(U(p, Far(p) + 5.0 * Hs(k, 3, 7236)), Quaternion.Euler(0, k * 47f, 0), Vector3.one * size));
+                far.Add(p, tpl[(int)(Hs(k, 2, 7236) * 3.99f)], Matrix4x4.TRS(U(p, Far(p) + 5.0 * Hs(k, 3, 7236)), Quaternion.Euler(0, k * 47f, 0), Vector3.one * size));
             }
-            foreach (var m in far.Values)
-                m.Commit(Root, "far forest", false);
+            far.Commit(Elsewhere, Root, "far forest", () => WildMesh.Mat, false);
         }
     }
 }

@@ -295,60 +295,66 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         // ------------------------------------------------------------------ the land
 
-        GameObject? Sheet(string name, int nu, int nv, Func<int, int, Vec2> at, Func<Vec2, double> high, Func<Vec2, double, float, Color> tint, float tile, float eps, Func<int, int, bool>? skip, Material mat, bool shadow, bool facets = false)
+        void Sheet(string name, int nu, int nv, Func<int, int, Vec2> at, Func<Vec2, double> high, Func<Vec2, double, float, Color> tint, float tile, float eps, Func<int, int, bool>? skip, Material mat, bool shadow, bool facets = false)
         {
-            var v = new List<Vector3>(nu * nv);
-            var n = new List<Vector3>(nu * nv);
-            var c = new List<Color>(nu * nv);
-            var uv = new List<Vector2>(nu * nv);
-            for (int j = 0; j < nv; j++)
-                for (int i = 0; i < nu; i++)
-                {
-                    var p = at(i, j);
-                    double y = high(p), gx = (high(p + V(eps, 0)) - high(p - V(eps, 0))) / (2.0 * eps), gz = (high(p + V(0, eps)) - high(p - V(0, eps))) / (2.0 * eps);
-                    var up = (U(V(-gx, -gz), 1.0) - U(Vec2.Zero)).normalized;
-                    v.Add(U(p, y));
-                    n.Add(up);
-                    c.Add(tint(p, y, up.y));
-                    uv.Add(new Vector2(p.X, p.Y) / tile);
-                }
-            var t = new List<int>();
-            for (int j = 0; j < nv - 1; j++)
-                for (int i = 0; i < nu - 1; i++)
-                {
-                    if (skip != null && skip(i, j))
-                        continue;
-                    int a = j * nu + i, b = a + 1, d = a + nu, e = d + 1;   // (the collider's own diagonal)
-                    t.Add(a); t.Add(b); t.Add(e);
-                    t.Add(a); t.Add(e); t.Add(d);
-                }
-            if (t.Count == 0)
-                return null;
-            if (facets)   // (every face its own: cut rock, not cloth)
+            Elsewhere(() =>
             {
-                var (v2, n2, c2, u2) = (new List<Vector3>(t.Count), new List<Vector3>(t.Count), new List<Color>(t.Count), new List<Vector2>(t.Count));
-                for (int q = 0; q < t.Count; q += 3)
-                {
-                    Vector3 a = v[t[q]], b = v[t[q + 1]], d = v[t[q + 2]], f = Vector3.Cross(b - a, d - a).normalized, w = (a + b + d) / 3f;
-                    if (f.y < 0f)
-                        f = -f;
-                    var k = tint(V(w.x, -w.z), w.y, f.y);
-                    for (int e = 0; e < 3; e++)
+                var v = new List<Vector3>(nu * nv);
+                var n = new List<Vector3>(nu * nv);
+                var c = new List<Color>(nu * nv);
+                var uv = new List<Vector2>(nu * nv);
+                for (int j = 0; j < nv; j++)
+                    for (int i = 0; i < nu; i++)
                     {
-                        v2.Add(v[t[q + e]]); n2.Add(f); c2.Add(k); u2.Add(uv[t[q + e]]);
-                        t[q + e] = q + e;
+                        var p = at(i, j);
+                        double y = high(p), gx = (high(p + V(eps, 0)) - high(p - V(eps, 0))) / (2.0 * eps), gz = (high(p + V(0, eps)) - high(p - V(0, eps))) / (2.0 * eps);
+                        var up = (U(V(-gx, -gz), 1.0) - U(Vec2.Zero)).normalized;
+                        v.Add(U(p, y));
+                        n.Add(up);
+                        c.Add(tint(p, y, up.y));
+                        uv.Add(new Vector2(p.X, p.Y) / tile);
                     }
+                var t = new List<int>();
+                for (int j = 0; j < nv - 1; j++)
+                    for (int i = 0; i < nu - 1; i++)
+                    {
+                        if (skip != null && skip(i, j))
+                            continue;
+                        int a = j * nu + i, b = a + 1, d = a + nu, e = d + 1;   // (the collider's own diagonal)
+                        t.Add(a); t.Add(b); t.Add(e);
+                        t.Add(a); t.Add(e); t.Add(d);
+                    }
+                if (t.Count == 0)
+                    return;
+                if (facets)   // (every face its own: cut rock, not cloth)
+                {
+                    var (v2, n2, c2, u2) = (new List<Vector3>(t.Count), new List<Vector3>(t.Count), new List<Color>(t.Count), new List<Vector2>(t.Count));
+                    for (int q = 0; q < t.Count; q += 3)
+                    {
+                        Vector3 a = v[t[q]], b = v[t[q + 1]], d = v[t[q + 2]], f = Vector3.Cross(b - a, d - a).normalized, w = (a + b + d) / 3f;
+                        if (f.y < 0f)
+                            f = -f;
+                        var k = tint(V(w.x, -w.z), w.y, f.y);
+                        for (int e = 0; e < 3; e++)
+                        {
+                            v2.Add(v[t[q + e]]); n2.Add(f); c2.Add(k); u2.Add(uv[t[q + e]]);
+                            t[q + e] = q + e;
+                        }
+                    }
+                    (v, n, c, uv) = (v2, n2, c2, u2);
                 }
-                (v, n, c, uv) = (v2, n2, c2, u2);
-            }
-            var m = new Mesh { name = name, indexFormat = v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            m.SetVertices(v);
-            m.SetNormals(n);
-            m.SetColors(c);
-            m.SetUVs(0, uv);
-            m.SetTriangles(t, 0);
-            m.RecalculateBounds();
-            return RockMesh.Put(Root, name, m, mat, shadow);
+                Away.Post(() =>
+                {
+                    var m = new Mesh { name = name, indexFormat = v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+                    m.SetVertices(v);
+                    m.SetNormals(n);
+                    m.SetColors(c);
+                    m.SetUVs(0, uv);
+                    m.SetTriangles(t, 0);
+                    m.RecalculateBounds();
+                    RockMesh.Put(Root, name, m, mat, shadow);
+                });
+            });
         }
 
         /// <summary>Snow, and bare rock where it's too steep to lie.</summary>
@@ -546,15 +552,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     if (Draws)
                         trees.Add((id % 4, p, Matrix4x4.TRS(L(p, -0.15), Quaternion.Euler(0, id * 47f, 0), Vector3.one * size)));
                 }
-            Later(() =>
+            Elsewhere(() =>
             {
-                var wood = new Blocks();
+                var wood = new Grove(ParkView.Blocks.Side);
                 var kinds = new WildMesh[4];
                 for (int k = 0; k < 4; k++)
                     kinds[k] = SnowPine(k, 9f + 3f * k);
                 foreach (var t in trees)
-                    wood.At(t.P).Add(kinds[t.K], t.M);
-                wood.Commit(Root, "pines", true, true);
+                    wood.Add(t.P, kinds[t.K], t.M);
+                wood.Commit(Elsewhere, Root, "pines", () => WildMesh.Leaves, true);
             });
         }
 

@@ -89,7 +89,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
             m.Commit(Root, "ridge", true);
             rock.Commit(Root, "crags", _stone);
-            Yeti();
+            Later(Yeti);
             // spindrift: snow the wind takes off the edge
             for (int k = 0; k < 46; k++)
                 _spindrift.Add(Cloud(_puff));

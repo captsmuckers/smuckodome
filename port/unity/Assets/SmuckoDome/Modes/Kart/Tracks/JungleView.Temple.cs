@@ -56,10 +56,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void TempleLooks()
         {
-            Outside();
-            Passage();
-            Chamber();
-            IdolLooks();
+            Later(Outside);
+            Later(Passage);
+            Later(Chamber);
+            Later(IdolLooks);
         }
 
         // ------------------------------------------------------------------ outside
