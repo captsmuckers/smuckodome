@@ -16,6 +16,14 @@ namespace SmuckoDome.Core.Bartender
         Task<LlmResult> ChatAsync(string bodyJson, bool stream, CancellationToken ct);
     }
 
+    /// <summary>An LLM endpoint that can say which words are one token (llama-server /tokenize). A bias on a word of several tokens lands
+    /// on its pieces and garbles other words ("Bubbly" kept off as an opening came out as "B bubbled", 2026-12-22).</summary>
+    public interface ITokens
+    {
+        /// <summary>The ones of <paramref name="texts"/> (" shadows", "So") that are a single token.</summary>
+        Task<HashSet<string>> SingleAsync(IReadOnlyList<string> texts, CancellationToken ct);
+    }
+
     /// <summary>Her answer: the line, the mood overlay and the body action. Timings in seconds, by stage.</summary>
     public sealed record BrainReply
     {
@@ -82,12 +90,14 @@ namespace SmuckoDome.Core.Bartender
         readonly List<int> _snapWays = new List<int>();
         readonly List<string> _tabOpeners = new List<string>();
         int _sinceStock = StockWindow;
+        readonly Freshness _fresh;
 
         public BartenderBrain(ILlm llm, Persona persona, GodotRng rng)
         {
             _llm = llm;
             _p = persona;
             _rng = rng;
+            _fresh = new Freshness(rng);
         }
 
         public Persona Persona => _p;
@@ -188,6 +198,9 @@ namespace SmuckoDome.Core.Bartender
                 brainDrink = "";   // (2026-12-22: "Cheers." over a drink named it again, and rang up another)
             // the order is decided before her line is written, and her line is told it (2026-12-20 PC take 2)
             var plan = Plan(text, GuardAction(action0, text, state, brainDrink), brainDrink, state);
+            // (2026-12-22: asked what to drink, she read made-up cocktails off the board: she never saw the menu. One real drink to name)
+            if (plan.Action == "ask_menu" && plan.Drink < 0 && SmuckoDome.Core.Casino.BarMenu.OffMenuDrink(text) == "" && AsksForPick.IsMatch(text))
+                plan = plan with { Drink = _rng.RandiRange(0, SmuckoDome.Core.Casino.BarMenu.ById("grandma")) };
             string action = plan.Action;
             bool pours = action == "pour" || action == "slide_drink";
             int drink = pours ? plan.Drink : -1;
@@ -226,8 +239,24 @@ namespace SmuckoDome.Core.Bartender
                 hint = (hint == "" ? "" : hint + " ") + MockHint(state);
             else if (tease)
                 hint = (hint == "" ? "" : hint + " ") + BuzzHint(state.Buzz);
+            // (not on a snap or a mocked drunk: those hints say how already)
+            string angle = checks.Facts.Snapping || checks.Mirror || checks.WakeOrder || MockTurn(state) || plan.Action == "refuse" || plan.Action == "ask_menu" ? "" : _fresh.Angle(LineText.ThanksOnly(text) ? "thanks" : intent);
+            if (angle != "")
+                hint = (hint == "" ? "" : hint + " ") + "This time: " + angle + ".";
+            var free = new HashSet<string>(LineText.Normalize(text + " " + player).Split(' '));
+            var never = new List<string> { "Another", "Ah" };
+            if (player != "")
+                never.Add(player);
+            if (pours && checks.PourLines.Count >= 2 && checks.PourLines.TrueForAll(OpensWithDrink))
+            {
+                string first = SmuckoDome.Core.Casino.BarMenu.Spoken(drink).Split(' ')[0];
+                never.Add(char.ToUpperInvariant(first[0]) + first.Substring(1));
+            }
+            var bias = _fresh.Cooldown(free, never);
+            if (_llm is ITokens tok)
+                bias = await _fresh.WholeTokensAsync(bias, tok, ct).ConfigureAwait(false);
             string user = Prompts.LineUser(player, state, masked, shown, text, Does(plan, state, text), tab, hint,
-                FactsText(checks.Facts, state, tab, intent, masked, checks.Allowed), showLast, ties == Ties.Back);
+                FactsText(checks.Facts, state, tab, intent, masked, checks.Allowed), showLast, ties == Ties.Back, tab || plan.Refusal != "" || MoneyTalk.IsMatch(text));
             var pool = RepeatPool(player);
             if (intent == "insult")
                 pool.AddRange(ComebackShapes);   // (the hint's examples are shapes, not lines to say)
@@ -253,7 +282,7 @@ namespace SmuckoDome.Core.Bartender
             for (int attempt = 0; attempt < MaxTries; attempt++)
             {
                 string body = Prompts.ChatBody(Prompts.PersonaSystem(_p, Examples(player)), user + note, Prompts.LineSchema(_p),
-                    Math.Min(_p.SayTemperature, LineTemperatureMax), _p.MaxSayTokens, true, 1);
+                    Math.Min(_p.SayTemperature, LineTemperatureMax), _p.MaxSayTokens, true, 1, bias);
                 var r = await _llm.ChatAsync(body, true, ct).ConfigureAwait(false);
                 calls++;
                 if (attempt == 0)
@@ -347,6 +376,7 @@ namespace SmuckoDome.Core.Bartender
                 say = LineText.FixDrink(say, drink, checks.Also);
             if (say == "")
                 say = "Mm.";
+            _fresh.Said(say);
             if (checks.Facts.Snapping)
                 NoteSnap(say, plan.Refusal == "credit");
             if (!_p.Moods.Contains(mood))
@@ -588,6 +618,12 @@ namespace SmuckoDome.Core.Bartender
                     && (plan.Action == "wipe_glass" || plan.Action == "lean_in"),
             };
         }
+
+        static readonly System.Text.RegularExpressions.Regex AsksForPick = new System.Text.RegularExpressions.Regex(
+            @"\b(?:recommend|suggest|what should i (?:drink|have|order|get|try)|what(?:'s| is|s) (?:good|on the (?:board|menu))|what(?:'s| is| do| would) you (?:order|have|got|serve|like to drink)|what have you got|what do you (?:have|serve|sell|pour))\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static readonly System.Text.RegularExpressions.Regex MoneyTalk = new System.Text.RegularExpressions.Regex(
+            @"\b(?:chips?|money|broke|afford|cost|price|pay|rich|poor|cash)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
         /// <summary>Earlier exchanges whose subjects count as left behind (<see cref="LineChecks.Stale"/>).</summary>
         public const int StaleTurns = 8;
@@ -831,7 +867,7 @@ namespace SmuckoDome.Core.Bartender
             {
                 Turns = h.Count, Heard = heard, Now = text, Asked = asked, Refusals = refusals, LeftBefore = left, Served = served,
                 Drink = order ? plan.Drink : -1, Refusal = plan.Refusal, Snapping = SnapTurn(text) || WakeOrder(plan, state),
-                Recent = state?.Recent ?? "", Buzz = BuzzLevel(state?.Buzz ?? "") >= 1 ? state!.Buzz : "",
+                Recent = state?.Recent ?? "", Chips = state?.Chips ?? -1, Buzz = BuzzLevel(state?.Buzz ?? "") >= 1 ? state!.Buzz : "",
                 KnockedOut = state?.KnockedOut ?? 0, JustWokeUp = state?.JustWokeUp ?? false,
             };
         }
@@ -1324,6 +1360,8 @@ namespace SmuckoDome.Core.Bartender
                     return _p.Describe("refuse") + tone;
                 case "ask_menu":
                     string off = SmuckoDome.Core.Casino.BarMenu.OffMenuDrink(text);
+                    if (off == "" && name != "" && AsksForPick.IsMatch(text))
+                        return "you point them at the chalk board behind you, where the menu is, and recommend " + name + " from it. Name it and the board, and no other drink.";
                     return (off != "" ? "you don't pour " + off + " here" : "you don't pour that here")
                         + ": you point them at the chalk board behind you, where the menu is. Say it's on the board.";
             }
@@ -1353,6 +1391,8 @@ namespace SmuckoDome.Core.Bartender
             if ((action == "lean_in" || action == "wipe_glass") && ScriptedBartender.SaysBye(text) && !ScriptedBartender.Insults(text))
                 return "none";
             // (2026-12-22: "Thanks." picked none too, so she said goodnight to somebody still drinking)
+            if (action == "wipe_glass" && AsksForPick.IsMatch(text) && SmuckoDome.Core.Casino.BarMenu.Match(text) < 0 && drink == "")
+                return "ask_menu";
             if (action == "none" && LineText.AsksMirror(text) && !ScriptedBartender.SaysBye(text))
                 return "wipe_glass";
             if (action != "lean_in" && LineText.ThanksOnly(text) && !ScriptedBartender.SaysBye(text))

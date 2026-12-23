@@ -180,7 +180,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             var (b, llm) = Make();
             llm.Action = "pour";
             // (take 7: "your last three losses" would now be an invented casino event: excuses instead)
-            llm.Lines.Enqueue(Line("Pacifico. You're welcome for the memory of your last three excuses."));
+            llm.Lines.Enqueue(Line("Pacifico. You're welcome for the memory of a cold shoulder."));
             Say(b, "Good evening. Could I please have a Pacifico?", new BarState { Chips = 100 });
             llm.Action = "wipe_glass";
             string[] filler =

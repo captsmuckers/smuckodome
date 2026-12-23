@@ -11,7 +11,7 @@ using SmuckoDome.Core.Gd;
 namespace SmuckoDome.Core.Bartender
 {
     /// <summary>llama-server's OpenAI-compatible chat endpoint (streamed SSE for the line call, so TTFT is measured).</summary>
-    public sealed class LlamaHttp : ILlm
+    public sealed class LlamaHttp : ILlm, ITokens
     {
         readonly HttpClient _http;
         readonly string _url;
@@ -20,6 +20,25 @@ namespace SmuckoDome.Core.Bartender
         {
             _http = http;
             _url = baseUrl.TrimEnd('/') + "/v1/chat/completions";
+            _tokenize = baseUrl.TrimEnd('/') + "/tokenize";
+        }
+
+        readonly string _tokenize;
+
+        public async Task<HashSet<string>> SingleAsync(IReadOnlyList<string> texts, CancellationToken ct)
+        {
+            // (a line each: a word after a line break is cut as it is at the start of her answer)
+            string body = Json.Write(new GdDict<string, object?> { ["content"] = string.Join("\n", texts), ["with_pieces"] = true });
+            using var c = new StringContent(body, Encoding.UTF8, "application/json");
+            using var res = await _http.PostAsync(_tokenize, c, ct).ConfigureAwait(false);
+            res.EnsureSuccessStatusCode();
+            var one = new HashSet<string>();
+            if (Json.Path(GdJson.Parse(await res.Content.ReadAsStringAsync().ConfigureAwait(false)), "tokens") is List<object?> l)
+                foreach (var t in l)
+                    if (Json.Path(t, "piece") is string p)
+                        one.Add(p);
+            one.IntersectWith(texts);
+            return one;
         }
 
         public async Task<LlmResult> ChatAsync(string bodyJson, bool stream, CancellationToken ct)

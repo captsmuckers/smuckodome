@@ -302,11 +302,11 @@ namespace SmuckoDome.Core.Tests.Bartender
         public void ThreeRepeatsKeepTheLast()
         {
             var (b, llm) = Make();
-            llm.LastLine = Line("Well, look who crawled back in. I kept your stool warm, mostly out of pity.");
-            var r = b.RespondAsync("V", "hey", new BarState(), CancellationToken.None).Result;
+            llm.LastLine = Line("Oh, you've had a hard day? Tell it to the ice. It cares more than I do.");
+            var r = b.RespondAsync("V", "I had a hard day.", new BarState(), CancellationToken.None).Result;
             Assert.AreEqual(BartenderBrain.MaxTries + 1, llm.Bodies.Count);
             Assert.AreEqual(2, r.Retries);
-            StringAssert.StartsWith("Well, look who crawled back in.", r.Say);
+            StringAssert.StartsWith("You've had a hard day?", r.Say);
         }
 
         [Test]

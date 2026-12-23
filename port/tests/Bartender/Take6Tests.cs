@@ -241,10 +241,10 @@ namespace SmuckoDome.Core.Tests.Bartender
             var (b, llm) = Make();
             llm.Action = "none";
             llm.Lines.Enqueue(Line("Mm. The door's always open, but only for those who remember how to look at me properly."));
-            llm.Lines.Enqueue(Line("Mm. Goodnight, gorgeous. Dream of the stool you nearly fell off."));
+            llm.Lines.Enqueue(Line("Mm. Goodnight, gorgeous. Dream of a stool with better company."));
             var r = Say(b, "Alright, I'm out. Goodnight, gorgeous.", new BarState { Chips = 5 });
             CollectionAssert.AreEqual(new[] { BartenderBrain.FarewellWhy }, r.RetryWhy);
-            Assert.AreEqual("Goodnight, gorgeous. Dream of the stool you nearly fell off.", r.Say, "the Mm. is cut in place");
+            Assert.AreEqual("Goodnight, gorgeous. Dream of a stool with better company.", r.Say, "the Mm. is cut in place");
             CollectionAssert.Contains(r.Fixed, "goodbye: mm");
             Assert.IsTrue(LineText.MmOpener("Mmm, goodnight."));
             Assert.IsFalse(LineText.MmOpener("Goodnight. Mm, sleep tight."));

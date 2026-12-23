@@ -135,6 +135,21 @@ namespace SmuckoDome.Core.Bartender
             return set;
         }
 
+        static readonly HashSet<string> NeverCool = new HashSet<string>(
+            ("goodnight night board menu credit first vampire that this your youre with have dont cant isnt arent what when they them than then there here from just like into been were will "
+            + "would could should about because where which while").Split(' '));
+
+        /// <summary>The words of a line that cool down after it (<see cref="Freshness"/>): 4+ letters, not grammar, a drink, a fact or a
+        /// word in <paramref name="free"/>.</summary>
+        public static IEnumerable<string> CoolWords(string say, ICollection<string> free)
+        {
+            var seen = new HashSet<string>();
+            foreach (var w in WordsOf(say.Replace("'", " ").Replace("’", " ")))
+                if (w.Length >= 4 && !SmallWords.Contains(w) | w == "darling" && !NeverCool.Contains(w) && !DrinkWordSet.Contains(w) && !free.Contains(w)
+                    && Array.IndexOf(NumberWords, w) < 0 && seen.Add(w))
+                    yield return w;
+        }
+
         /// <summary>Their words name a thing of their own ("that painting", "the jukebox"), not just her.</summary>
         public static bool AboutAThing(string text) => Regex.IsMatch(Flat(text), @"\b(?:the|that|this|those|these|my)\b") && Subjects(text, "").Count > 0;
 

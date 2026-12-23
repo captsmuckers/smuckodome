@@ -124,7 +124,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             llm.Action = "wipe_glass";
             llm.Lines.Enqueue(Line("You've spent enough here to owe me a smile."));
             Assert.AreEqual(0, Say(b, "Nice music.", new BarState { Chips = 100, Tab = 30 }).Retries, "once is fine");
-            llm.Lines.Enqueue(Line("Still running up that tab of yours, I see."));
+            llm.Lines.Enqueue(Line("Your tab is the only thing growing in here."));
             llm.Lines.Enqueue(Line("Mm. The candles like you more than I do."));
             var r = Say(b, "Busy tonight?", new BarState { Chips = 100, Tab = 30 });
             Assert.AreEqual("Mm. The candles like you more than I do.", r.Say);

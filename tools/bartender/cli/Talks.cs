@@ -20,7 +20,7 @@ namespace SmuckoDome.BartenderCli
     {
         /// <summary>Times reported as if on a GPU (x scale), so a CPU run retries as often as the game does
         /// (BartenderBrain.RetryBudgetS).</summary>
-        sealed class Scaled : ILlm
+        sealed class Scaled : ILlm, ITokens
         {
             readonly ILlm _llm;
             readonly double _k;
@@ -29,6 +29,8 @@ namespace SmuckoDome.BartenderCli
             /// <summary>Every line call as "body TAB answer" (--calls=file), to replay a prompt with a change.</summary>
             readonly TextWriter? _dump;
             public Scaled(ILlm llm, double k, TextWriter? dump) { _llm = llm; _k = k; _dump = dump; }
+            public Task<HashSet<string>> SingleAsync(IReadOnlyList<string> texts, CancellationToken ct) => ((ITokens)_llm).SingleAsync(texts, ct);
+
             public async Task<LlmResult> ChatAsync(string bodyJson, bool stream, CancellationToken ct)
             {
                 Calls++;
@@ -53,7 +55,7 @@ namespace SmuckoDome.BartenderCli
             using var tsv = outPath == "" ? null : new StreamWriter(outPath) { AutoFlush = true };
 
             BartenderBrain? brain = null;
-            string name = "", last = "";
+            string name = "", last = "", who = "Vinny";
             long chips = 0, tab = 0;
             int n = 0, moved = 0, stuck = 0, on = 0, lost = 0, retries = 0, turns = 0, fallbacks = 0;
             var subjects = new List<Regex>();
@@ -62,11 +64,13 @@ namespace SmuckoDome.BartenderCli
                 string l = raw.Trim();
                 if (l == "" || l[0] == '#')
                     continue;
-                if (l.StartsWith("== ", StringComparison.Ordinal))
+                if (l.StartsWith("== ", StringComparison.Ordinal) || l.StartsWith("=+ ", StringComparison.Ordinal))
                 {
                     name = l.Substring(3);
                     n++;
-                    brain = new BartenderBrain(llm, persona, new GodotRng(seed * 1000 + n));
+                    if (l[1] == '=' || brain == null)
+                        brain = new BartenderBrain(llm, persona, new GodotRng(seed * 1000 + n));
+                    who = l[1] == '+' ? name : "Vinny";
                     subjects.Clear();
                     (last, chips, tab) = ("", 400, 0);
                     if (only == "" || name.Contains(only))
@@ -81,7 +85,7 @@ namespace SmuckoDome.BartenderCli
                     subjects.Add(new Regex(@"\b(?:" + text + @")\b", RegexOptions.IgnoreCase));
                     continue;
                 }
-                var r = brain!.RespondAsync("Vinny", text, new BarState { Chips = chips, LastOrder = last, Tab = tab }, CancellationToken.None).Result;
+                var r = brain!.RespondAsync(who, text, new BarState { Chips = chips, LastOrder = last, Tab = tab }, CancellationToken.None).Result;
                 string drinks = "";
                 foreach (int d in Ordered(r, text, last))
                 {

@@ -77,8 +77,9 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.IsNull(LineText.HistoryClaim("Suds, just like last time.", suds with { Refusal = "", Served = new List<int> { D("suds") } }), "a real repeat pour still may");
             // what he really asked for may be quoted back
             Assert.IsNull(LineText.HistoryClaim("You asked for something sad. This is it.", suds with { Heard = new List<string> { "Make me something sad." }, Refusal = "" }));
-            Assert.IsNull(LineText.HistoryClaim("You ordered a hot sauce shot. You didn't even finish it.",
-                new TonightFacts { Turns = 15, Now = "Do you even remember what I ordered?", Asked = { D("hot") }, Served = { D("hot") } }), "#15, true");
+            // ("You didn't even finish it" went through until 2026-12-22: she can't know that)
+            Assert.AreEqual("You didn't even finish it", LineText.HistoryClaim("You ordered a hot sauce shot. You didn't even finish it.",
+                new TonightFacts { Turns = 15, Now = "Do you even remember what I ordered?", Asked = { D("hot") }, Served = { D("hot") } })?.Text, "#15: the order is true");
         }
 
         [Test]
@@ -354,6 +355,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             "7 scripted ok",                                                             // "...roulette wheel": no event claimed
             "10 scripted ok",                                                            // insult, annoyed: may gaslight
             // #11/#12 "you've lost" stand: he said "I just lost everything at Roulette" (#11's PTT)
+            "15 fixed: You ordered a hot sauce shot.",
             "16 retry: " + BartenderBrain.HistoryWhy,                                    // "You asked for something worse last time."
             "21 retry: " + BartenderBrain.PourOpenerWhy,                                 // (the live run passed it: see LILITH.md)
             "22 retry: " + BartenderBrain.BareOrderWhy,                                  // "Drink up" after #3's "Drink up, Vinny." (it was

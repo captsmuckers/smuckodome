@@ -18,6 +18,8 @@ namespace SmuckoDome.Core.Bartender
         public List<string> Heard { get; init; } = new List<string>();
         /// <summary>Their words now.</summary>
         public string Now { get; init; } = "";
+        /// <summary>Their chips (-1 unknown): the only count she may tell them.</summary>
+        public long Chips { get; init; } = -1;
         /// <summary>The drink of each earlier order (served or refused; BarRules.Drinks index), oldest first.</summary>
         public List<int> Asked { get; init; } = new List<int>();
         /// <summary>Why earlier orders were refused ("chips", "credit"...).</summary>
@@ -242,7 +244,7 @@ namespace SmuckoDome.Core.Bartender
                 if (!ok)
                     return (st.Index, st.Value.Trim());
             }
-            return null;
+            return MadeUpPast(s, f);
         }
 
         // ------------------------------------------------------------------ casino events (take 7)
@@ -862,6 +864,10 @@ namespace SmuckoDome.Core.Bartender
         /// </summary>
         public static string? DropTiredOpener(string say, string player)
         {
+            // (2026-12-22: "Ah, Rosa. ..." only lost its "Ah" in the clean-up, after this, and was the most common retry)
+            var lead = Regex.Match(say, @"^\s*(?:ah+|oh+|mm+|well|so)\b[.,]?\s+", I);
+            if (lead.Success && BadOpener(say.Substring(lead.Length), player))
+                say = say.Substring(lead.Length);
             if (!BadOpener(say, player))
                 return say;
             string t = say.Replace('’', '\'').Trim();
