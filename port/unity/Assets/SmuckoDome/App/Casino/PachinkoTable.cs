@@ -551,7 +551,7 @@ namespace SmuckoDome.App.Lobby
         public readonly List<long[]> CabRows = new List<long[]>();
         public readonly List<double> CabPower = new List<double>();
         /// <summary>Client: the sign on top of each cabinet (TILT 7 / FEVER 12! / PEGGY'S), its tulips wide (FEVER) and lit (not tilted).</summary>
-        public readonly string[] CabSign = { "PEGGY'S", "PEGGY'S", "PEGGY'S" };
+        public readonly string[] CabSign = { "STEEL RAIN", "STEEL RAIN", "STEEL RAIN" };
         public readonly bool[] TulipWide = new bool[P.N], TulipLit = { true, true, true };
         /// <summary>Client: a nudge shakes the cabinet (seconds left; <see cref="ShakeZ"/> is its offset along z).</summary>
         public readonly double[] Shake = new double[P.N];
@@ -656,7 +656,7 @@ namespace SmuckoDome.App.Lobby
             for (int i = 0; i < Math.Min(CabRows.Count, P.N); i++)
             {
                 var c = CabRows[i];
-                CabSign[i] = c[1] > 0 ? "TILT " + c[1] : (c[0] > 0 ? "FEVER " + c[0] + "!" : "PEGGY'S");
+                CabSign[i] = c[1] > 0 ? "TILT " + c[1] : (c[0] > 0 ? "FEVER " + c[0] + "!" : "STEEL RAIN");
                 if (_signT[i] is WText st)
                     st.Text = CabSign[i];
                 TulipWide[i] = c[0] > 0;

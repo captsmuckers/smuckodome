@@ -31,7 +31,7 @@ namespace SmuckoDome.Core.Tests.Casino
                 limit = WheelRules.Limit,
                 slots = WheelRules.Slots(),
             };
-        });
+        }, names: Renamed.Casino);
 
         [Test]
         public void Win() => Golden.Run("casino_wheel", "win", item =>

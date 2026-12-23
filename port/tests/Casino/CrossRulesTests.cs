@@ -92,13 +92,13 @@ namespace SmuckoDome.Core.Tests.Casino
             edge = CrossRules.Edge,
             bonk = CrossRules.Bonk,
             id = "cross",
-            title = "CROSS THE STREET",
+            title = "JAYWALK",
             yaw = 180.0,
             steps = new int[0],
             bet_min = CrossRules.MinBet,
             bet_max = CrossRules.MaxBet,
             limit = CrossRules.MaxBet,
-        });
+        }, names: Renamed.Casino);
 
         static bool[] Cans(CrossRound? r) =>
             new[] { CrossRules.Can(r, "play"), CrossRules.Can(r, "step"), CrossRules.Can(r, "cash"), CrossRules.Can(r, "x") };

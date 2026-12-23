@@ -45,7 +45,7 @@ namespace SmuckoDome.Core.Casino
     public static class WheelRules
     {
         /// <summary>wheel.gd:23-24 SEGS: [name, x bet, slots on the wheel] (the colours are visual, left out).</summary>
-        public static readonly string[] SegNames = { "2x", "4x", "6x", "GRANDMA", "SMUCK" };
+        public static readonly string[] SegNames = { "2x", "4x", "6x", "COUNTESS", "SMUCK" };
         /// <summary>wheel.gd:23-24 SEGS[i][1]: the multiplier.</summary>
         public static readonly int[] SegMults = { 2, 4, 6, 12, 24 };
         /// <summary>wheel.gd:23-24 SEGS[i][2]: how many slots.</summary>

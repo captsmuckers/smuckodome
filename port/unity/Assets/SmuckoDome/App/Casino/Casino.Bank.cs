@@ -168,7 +168,7 @@ namespace SmuckoDome.App.Lobby
             foreach (var rk in b.Results.Keys())
                 ResultStarted(rk);
             foreach (var pid in b.Pops)
-                PopHead((int)pid, "GRANDMA", PopPink, 1.1);   // ("Don't tell your mother." The +100 pops on the wallet card)
+                PopHead((int)pid, "THE COUNTESS", PopPink, 1.1);   // ("Don't tell your mother." The +100 pops on the wallet card)
             b.Pops.Clear();
         }
 
