@@ -120,11 +120,9 @@ namespace SmuckoDome.App.Lobby
             Bld.Collider(Root, new Vec3(ln, 1.2f, w + 0.3f), L.At(new Vec3(xm, 0.6f, CasinoRoom.TrackZ)));
             if (Bld.Draws)
             {
-                Bld.Box(Root, new Vec3(ln, CasinoRoom.TrackH, w + 0.3f), L.At(new Vec3(xm, CasinoRoom.TrackH * 0.5f, CasinoRoom.TrackZ)), CasinoRoom.Panel, default, false);
+                _look = DerbyLook.Make(this);   // (the course, the gate, the line and its arch, the snails)
                 for (int i = 0; i < D.N; i++)
                 {
-                    var lc = Cols[i].Darkened(0.55).Lerp(CasinoRoom.Felt, 0.5);
-                    Bld.Box(Root, new Vec3(ln - 0.1f, 0.01f, LaneW - 0.02f), L.At(new Vec3(xm, CasinoRoom.TrackH + 0.005f, LaneZ(i))), i % 2 == 0 ? lc : lc.Lightened(0.12), default, false);
                     // derby.gd:257-258: the lane's number painted at the gate
                     var num = WText.Of(Bld.Paint(Root, (i + 1).ToString(), L.At(new Vec3(CasinoRoom.TrackX0 + 0.35f, CasinoRoom.TrackH + 0.012f, LaneZ(i))), 64,
                         Cols[i].Lightened(0.3), 90.0));
@@ -133,42 +131,19 @@ namespace SmuckoDome.App.Lobby
                 }
                 for (int qi = 0; qi < 3; qi++)   // derby.gd:271-277: the distance posts along the far rail, their marks over them
                 {
-                    float px = (float)GdMath.Lerp(CasinoRoom.TrackX0, CasinoRoom.TrackX1, (qi + 1) * 0.25);
-                    Bld.Box(Root, new Vec3(0.04f, 0.35f, 0.04f), L.At(new Vec3(px, CasinoRoom.TrackH + 0.17f, CasinoRoom.TrackZ + w * 0.5f + 0.12f)), new Rgba(0.95f, 0.95f, 0.9f), default, false);
-                    Bld.LabelText(Root, new[] { "1/4", "1/2", "3/4" }[qi], L.At(new Vec3(px, CasinoRoom.TrackH + 0.45f, CasinoRoom.TrackZ + w * 0.5f + 0.12f)), 30,
+                    float px = (float)GdMath.Lerp(CasinoRoom.TrackX0, CasinoRoom.TrackX1, (qi + 1) * 0.25) - SnailMesh.Nose;
+                    Bld.LabelText(Root, new[] { "1/4", "1/2", "3/4" }[qi], L.At(new Vec3(px, CasinoRoom.TrackH + 0.75f, CasinoRoom.TrackZ + w * 0.5f + 0.12f)), 30,
                         new Rgba(1, 1, 0.9f), false, 0.004, 14, null, 180.0);
                 }
                 ToteBoard();
                 // derby.gd:269-270: FINISH over the line (on the far rail's post)
-                CasinoSigns.Pic(Root, "flag", L.At(new Vec3(CasinoRoom.TrackX1, CasinoRoom.TrackH + 1.1f, CasinoRoom.TrackZ + w * 0.5f + 0.1f)), 0.6f, 180f, false);
-                Snails();
+                CasinoSigns.Pic(Root, "flag", L.At(new Vec3(CasinoRoom.TrackX1, CasinoRoom.TrackH + 1.58f, CasinoRoom.TrackZ + w * 0.5f + 0.1f)), 0.6f, 180f, false);
             }
             for (int ci = 0; ci < ConXs.Length; ci++)
                 Console(ci);
         }
 
-        readonly UnityEngine.Transform?[] _snails = new UnityEngine.Transform?[D.N];
-
-        /// <summary>derby.gd:279-294: the snails: a coloured shell with its number (facing the consoles), a pale body, eye stalks
-        /// (head toward -x: the finish). Visual only; ClientTick moves them.</summary>
-        void Snails()
-        {
-            var body = new Rgba(0.78f, 0.86f, 0.55f);
-            for (int i = 0; i < D.N; i++)
-            {
-                var sn = new UnityEngine.GameObject("snail " + (i + 1)).transform;
-                sn.SetParent(Root, false);
-                sn.localPosition = GdSpace.ToUnity(SnailPos(i, 0.0));
-                Bld.Box(sn, new Vec3(0.26f, 0.05f, 0.09f), new Vec3(-0.02f, 0.025f, 0), body, default, false);
-                Bld.Cyl(sn, 0.1, 0.09, new Vec3(0.03f, 0.12f, 0), Cols[i], new Vec3(90, 0, 0), false);
-                Bld.Cyl(sn, 0.055, 0.095, new Vec3(0.03f, 0.12f, 0), Cols[i].Darkened(0.3), new Vec3(90, 0, 0), false);
-                foreach (float sd in new[] { -1f, 1f })
-                    Bld.Box(sn, new Vec3(0.015f, 0.09f, 0.015f), new Vec3(-0.13f, 0.09f, sd * 0.025f), body, new Vec3(0, 0, 20), false);
-                Bld.LabelText(sn, (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), new Vec3(0.03f, 0.12f, -0.05f), 48, new Rgba(1, 1, 1), false, 0.0028, 8,
-                    new Rgba(0.1f, 0.05f, 0.05f), 180.0);   // (the number faces the consoles)
-                _snails[i] = sn;
-            }
-        }
+        DerbyLook? _look;
 
         /// <summary>derby.gd:136-193 _console: keypad, presets, bet LED, race LED, a snail button each.</summary>
         void Console(int ci)
@@ -194,7 +169,7 @@ namespace SmuckoDome.App.Lobby
                 });
             if (!Bld.Draws)
                 return;
-            Bld.Box(Root, new Vec3(ConW - 0.04f, 0.8f, 0.3f), new Vec3(c.X, L.C.Y + 0.4f, c.Z + 0.04f), CasinoRoom.Panel, default, false);
+            DerbyLook.Console(Root, c);
             new KitBuilder(Root).Desk(c, n, d, ConW, ConD).Done();
             // derby.gd:177-189: per snail, the odds on a little screen over its button, its name and my chips under it
             var face = WText.Facing(GdSpace.ToUnity(n), GdSpace.ToUnity(-d));
@@ -232,20 +207,19 @@ namespace SmuckoDome.App.Lobby
             tb.SetParent(Root, false);
             tb.localPosition = GdSpace.ToUnity(L.At(new Vec3((CasinoRoom.TrackX0 + CasinoRoom.TrackX1) * 0.5f, 3.3f, L.BackHi.Y - 0.1f)));
             tb.localRotation = GdSpace.EulerDegToUnity(new Vec3(0, 180, 0));   // (its face looks north, into the room)
-            Bld.Box(tb, new Vec3(7.4f, 3.1f, 0.06f), new Vec3(0, 0, -0.02f), CasinoRoom.Brass, default, false);
-            Bld.Box(tb, new Vec3(7.2f, 2.9f, 0.08f), new Vec3(0, 0, 0.03f), new Rgba(0.05f, 0.07f, 0.05f), default, false);
+            DerbyLook.Board(tb);
             CasinoSigns.Plate(tb, "snail", "SNAIL DERBY", 'g', new Vec3(0, 1.9f, 0.06f), 0.75f, 0f);   // (derby.gd:315)
             _toteHeadT = ToteLabel(tb, new Vec3(0, 1.1f, 0.08f), 0.0085, new Rgba(1, 0.85f, 0.3f));
             for (int i = 0; i < D.N; i++)
             {
                 float y = 0.66f - i * 0.33f;
-                CasinoRoom.Glow(tb, new Vec3(0.24f, 0.24f, 0.02f), new Vec3(-3.25f, y, 0.08f), Cols[i], 1.6f);
                 _toteRowT[i] = new[]
                 {
-                    ToteLabel(tb, new Vec3(-2.0f, y, 0.08f), 0.0068, new Rgba(0.95f, 1.0f, 0.85f)),
+                    ToteLabel(tb, new Vec3(-3.08f, y, 0.08f), 0.0068, new Rgba(0.95f, 1.0f, 0.85f)),
                     ToteLabel(tb, new Vec3(-0.2f, y, 0.08f), 0.0068, new Rgba(1, 0.85f, 0.3f)),
                     ToteLabel(tb, new Vec3(1.9f, y, 0.08f), 0.0062, new Rgba(0.75f, 0.9f, 0.75f)),
                 };
+                _toteRowT[i][0]?.Align(-1);   // (from its enamel disc on: centred, a long name ran over its own number)
             }
             _toteCallT = ToteLabel(tb, new Vec3(0, -1.3f, 0.08f), 0.0062, new Rgba(1, 0.6f, 0.35f));
         }
@@ -682,11 +656,6 @@ namespace SmuckoDome.App.Lobby
                 SnailD[i] = d;
                 SnailRest[i] = rest && i % 3 == 0;
                 SnailWobble[i] = ph == "race" && !rest && d < 1.0 ? Math.Sin(_clock * 12.0 + i) * 4.0 : 0.0;
-                if (_snails[i] is UnityEngine.Transform sn)   // (derby.gd:744-749)
-                {
-                    sn.localPosition = GdSpace.ToUnity(SnailPos(i, d));
-                    sn.localRotation = Bld.EulerDeg(new Vec3(SnailRest[i] ? 70f : 0f, 0, (float)SnailWobble[i]));
-                }
             }
             if (ph == "bets")
                 CT = -1.0;
@@ -697,6 +666,7 @@ namespace SmuckoDome.App.Lobby
             PhotoFlash(ph, dt);
             DrawTote(ph);
             DrawConsole(ph);
+            _look?.Clock.Ticked();
         }
 
         /// <summary>derby.gd:760-774 _photo_flash: a white flash at the line as the first two cross.</summary>

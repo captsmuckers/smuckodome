@@ -52,29 +52,14 @@ namespace SmuckoDome.App.Lobby
 
         // ------------------------------------------------------------------ build (every peer)
 
-        /// <summary>The table model (ThirdPartySetup.Props: "Blackjack Table" by Ravi Jangid, CC BY 4.0), stretched to
-        /// TableFit (Godot x, y, z: as wide as the consoles' arc, the felt at TOP) with its straight edge TableEdge from the
-        /// table's centre on Grandma's side.</summary>
-        public const string TableModel = "casino/blackjack_table";
-        static readonly Vec3 TableFit = new Vec3(3.6f, 0.94f, 2.35f);
-        const float TableEdge = -0.92f;
-
         /// <summary>blackjack.gd:166-190 build + 194-210 _look (the table's plain shapes) + 140-162 _console per place.</summary>
         public override void Build()
         {
             var c = L.At(BjSeats.Bj);
             Bld.Collider(Root, new Vec3((float)BjSeats.BjR * 2f, 0.9f, (float)BjSeats.BjR * 1.2f), c + new Vec3(0, 0.45f, -0.1f));
-            // the table: the half-moon model (Assets/ThirdParty, casino/blackjack_table) when installed, its straight edge
-            // behind Grandma's cards and its curve out to just inside the consoles, the felt just under the cards; else the
-            // plain shapes (the collider above either way)
-            if (Bld.Model(Root, TableModel, c + new Vec3(0, 0, TableEdge + TableFit.Z * 0.5f), TableFit, 0.0, true) == null)
-            {
-                Bld.Cyl(Root, BjSeats.BjR, 0.08, c + new Vec3(0, 0.88f, 0), Felt, default, false);
-                Bld.Cyl(Root, BjSeats.BjR + 0.08, 0.06, c + new Vec3(0, 0.84f, 0), Wood, default, false);
-                Bld.Box(Root, new Vec3((float)BjSeats.BjR * 1.6f, 0.8f, 0.5f), c + new Vec3(0, 0.4f, -0.2f), new Rgba(0.32f, 0.2f, 0.12f), default, false);
-            }
             for (int i = 0; i < BjSeats.Seats; i++)
                 Console(i);
+            BuildLook();   // (BlackjackTable.Look.cs)
             if (Bld.Draws)
             {
                 // blackjack.gd:182-195: each hand's total lies on the felt by its cards, read from that place
@@ -113,8 +98,7 @@ namespace SmuckoDome.App.Lobby
                     Glyph = Acts[k][1], Label = Acts[k][1] + " BUTTON", Color = ActCol[k], Size = new Vec3(0.12f, 0.045f, 0.075f),
                     GlyphH = Acts[k][1].Length > 4 ? 0.03 : 0.04,
                 });
-            new KitBuilder(Root).Desk(f.C, n, d, 0.7f, 0.33f, thick: 0.04f).Done();
-            Bld.Box(Root, new Vec3(0.12f, 0.9f, 0.12f), f.C - new Vec3(0, 0.55f, 0), new Rgba(0.3f, 0.18f, 0.1f), new Vec3(0, (float)(-BjSeats.Ang(i) * 180.0 / Math.PI), 0), false);
+            DeskLook(f);
         }
 
         public override void ServerStart()
