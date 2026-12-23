@@ -546,7 +546,7 @@ namespace SmuckoDome.App.Lobby
             if (!Btn.Engaged(Id))
                 return null;
             var at = c + new Vec3(Out * 1.35f, 0.85f, 0);
-            return new CasinoFocus { Pos = at, Fw = Vec3.Normalize(c + new Vec3(-Out * 0.9f, 0.15f, 0) - at), Key = "stand" };
+            return new CasinoFocus { Pos = at, Fw = Vec3.Normalize(c + new Vec3(-Out * 0.9f, 0.15f, 0) - at), Look = true, Key = "stand" };
         }
 
         /// <summary>wheel.gd:538-541 button_lit: SPIN and the segments only between spins.</summary>

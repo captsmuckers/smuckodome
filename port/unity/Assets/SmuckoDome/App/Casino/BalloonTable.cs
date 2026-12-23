@@ -633,7 +633,7 @@ namespace SmuckoDome.App.Lobby
             if (i < 0 || i >= B.Stations)
                 return null;
             var pos = StAt(i, CamFrom);
-            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(StAt(i, new Vec3(-1.5f, 1.75f, 0)) - pos), Key = "st" + i };
+            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(StAt(i, new Vec3(-1.5f, 1.75f, 0)) - pos), Look = true, Key = "st" + i };
         }
     }
 }
