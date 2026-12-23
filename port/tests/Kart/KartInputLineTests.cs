@@ -20,7 +20,6 @@ namespace SmuckoDome.Core.Tests.Kart
             for (int s = 1; s <= 3 + inHand; s++)
                 line.Add(s, In(2, Math.Sin(s * 0.02)));
             line.Follow(inHand);
-            Assert.AreEqual(Math.Sin((3 + inHand) * 0.02), line.Latest.Raw.X, 1e-6);
             int first = line.Seq, steps = 0, made = 3 + inHand;
             var wait = new Queue<int>();
             for (int tick = 1; tick <= 1200; tick++)
@@ -40,7 +39,7 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.AreEqual(6 * Math.Max(0, gap - inHand), line.Guessed);
         }
 
-        /// <summary>Their own machine stood still: those inputs were never made. The count goes back to theirs, once, and then it's in step again.</summary>
+        /// <summary>Their own machine stood still: those inputs were never made. The count goes back to theirs, once, with one in hand, and then it's in step again.</summary>
         [Test]
         public void TheirMachineStoodStill([Values(3, 6, 20)] int ticks)
         {
@@ -52,9 +51,9 @@ namespace SmuckoDome.Core.Tests.Kart
                     line.Add(++made, In(2));
                 line.Next();
                 if (tick < 200 || tick > 215 + ticks)
-                    Assert.AreEqual(made, line.Seq, "tick " + tick);
+                    Assert.AreEqual(tick < 200 ? made : made - 1, line.Seq, "tick " + tick);
             }
-            Assert.AreEqual(ticks, line.WentBack);
+            Assert.AreEqual(ticks + 1, line.WentBack);
         }
 
         /// <summary>Somebody who sends more than one a tick, or holds them back and sends them all at once, gets no more steps than there are ticks, and what's too much is
@@ -76,7 +75,7 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.Greater(line.LeftOut, 250);
         }
 
-        /// <summary>A burst of a few too many, gone again within the second, costs nothing; one that stays is worked off one a second, down to a few in hand.</summary>
+        /// <summary>A burst of a few too many, gone again within the second, costs nothing; one that stays is left out, half a second later at the latest, down to two in hand.</summary>
         [Test]
         public void ABurstCostsNothing()
         {
@@ -96,12 +95,12 @@ namespace SmuckoDome.Core.Tests.Kart
             for (int tick = 1; tick <= 600; tick++)
             {
                 line.Add(++made, In(2));
-                int before = line.LeftOut;
                 line.Next();
-                Assert.LessOrEqual(line.LeftOut - before, 1);
+                if (tick > KartInputLine.Look)
+                    Assert.AreEqual(KartInputLine.InHand, line.Waiting);
             }
-            Assert.Less(line.Waiting, KartInputLine.Ahead);
-            Assert.AreEqual(5, line.LeftOut);
+            Assert.AreEqual(8 - KartInputLine.InHand, line.LeftOut);
+            Assert.AreEqual(0, line.Guessed);
         }
 
         /// <summary>Nothing for so long that the server stopped counting: it begins again with the newest, not with a heap to work off.</summary>
@@ -114,6 +113,166 @@ namespace SmuckoDome.Core.Tests.Kart
             line.Next();
             Assert.AreEqual(46, line.Seq);
             Assert.AreEqual(KartInputLine.InHand, line.Waiting);
+        }
+
+        static readonly float[] Bad = { float.NaN, float.PositiveInfinity, float.NegativeInfinity };
+
+        /// <summary>A stick that isn't a number, straight from a message: no stick. The server's handling then has nothing but numbers, with the help's part of the message
+        /// spoilt as well. (Before 2026-12-23 one of these threw in the server's tick.)</summary>
+        [Test]
+        public void NoStickThatIsNoNumber([ValueSource(nameof(Bad))] float bad, [Values(false, true)] bool helped)
+        {
+            var line = new KartInputLine();
+            var o = In(2 | (helped ? KartHelp.Bit : 0));
+            o.Raw = new System.Numerics.Vector2(bad, 0.5f);
+            var p = o;
+            p.Raw = new System.Numerics.Vector2(0.5f, bad);
+            o.Did = p.Did = new KartHelp.Did { Steer = bad, Thr = bad, Hand = bad };
+            Assert.IsTrue(line.Take(2, new[] { o, p }));
+            for (int i = 0; i < 2; i++)
+            {
+                var got = line.Next();
+                Assert.AreEqual(System.Numerics.Vector2.Zero, got.Raw);
+                var inp = helped ? KartHelp.Given(new KartDriveState(30.0, KartTune.Fast), got.Raw, got.B, 0, KartTune.Fast, got.Did)
+                    : KartInput.From(KartRace.CtlFrom(got.Raw, got.B, 0, KartTune.Fast));
+                Assert.IsTrue(Math.Abs(inp.Steer) <= 1.0 && Math.Abs(inp.Thr) <= 1.0, inp.Steer + " " + inp.Thr);
+            }
+        }
+
+        /// <summary>And a stick pushed further than it goes.</summary>
+        [Test]
+        public void NoStickLongerThanOne()
+        {
+            var line = new KartInputLine();
+            line.Take(1, new[] { In(2, 50.0) });
+            Assert.AreEqual(1f, line.Next().Raw.X);
+        }
+
+        /// <summary>One message with a number out of the blue: the driver's own go on counting. (All of them were old from then on, and nobody drove that kart any more.)</summary>
+        [Test]
+        public void OneWildNumberChangesNothing([Values(500, 1000000, 1 << 30, int.MaxValue)] int wild, [Values(0, 100)] int after)
+        {
+            var line = new KartInputLine();
+            int made = 0;
+            for (int tick = 1; tick <= 300; tick++)
+            {
+                if (tick == after + 1)
+                    Assert.IsFalse(line.Take(wild, new[] { In(2), In(2), In(2) }));
+                Assert.IsTrue(line.Take(++made, new[] { In(2, tick / 1000.0) }));
+                Assert.AreEqual(tick / 1000.0, line.Next().Raw.X, 1e-6);
+                Assert.AreEqual(made, line.Seq);
+            }
+            Assert.AreEqual(0, line.LeftOut + line.WentBack + line.Guessed);
+        }
+
+        /// <summary>After a long silence (or for somebody whose first messages were all lost) the numbers really are far on: the third in a row is believed.</summary>
+        [Test]
+        public void ReallyThatFarOn([Values(0, 50)] int before)
+        {
+            var line = new KartInputLine();
+            for (int s = 1; s <= before; s++) { line.Take(s, new[] { In(2) }); line.Next(); }
+            Assert.IsFalse(line.Take(5000, new[] { In(2) }));
+            Assert.IsFalse(line.Take(5002, new[] { In(2) }));
+            Assert.IsTrue(line.Take(5003, new[] { In(2, 0.5) }));
+            Assert.AreEqual(0.5f, line.Next().Raw.X);
+            Assert.AreEqual(5003, line.Seq);
+        }
+
+        /// <summary>However many come at once, the driver's own are played from the first tick on, and half a second later there are as few in hand as ever. (With 12 to 18 the
+        /// queue pushed out the very one that was due, one a tick: not one of theirs was played any more. The PC's host stood still for 0.25 s, 2026-12-23.)</summary>
+        [Test]
+        public void HoweverManyComeAtOnce([Range(0, 30)] int ahead) => AtOnce(ahead);
+        [Test]
+        public void EvenMoreAtOnce([Values(60, 89, 90, 91, 92, 100, 300)] int ahead) => AtOnce(ahead);
+
+        static void AtOnce(int ahead)
+        {
+            var line = new KartInputLine();
+            int made = 0;
+            void One() { made++; line.Add(made, In(2, made / 1000.0)); }
+            One();
+            line.Next();
+            for (int i = 0; i < ahead; i++)
+                One();
+            for (int tick = 1; tick <= 600; tick++)
+            {
+                One();
+                var o = line.Next();
+                Assert.AreEqual(line.Seq / 1000.0, o.Raw.X, 1e-5, "tick " + tick + ": its own stick");
+                if (tick > KartInputLine.Look)
+                    Assert.Less(line.Waiting, KartInputLine.Ahead, "tick " + tick);
+            }
+            Assert.AreEqual(0, line.Guessed);
+        }
+
+        /// <summary>Every third one late, as with pictures of uneven length: the count goes back until none is. (It only did when eight in a row were late: 7 to 18 of
+        /// sixty a second were guessed on the PC, on a good connection, for good.)</summary>
+        [Test]
+        public void EveryThirdLate([Values(1, 2, 4)] int by, [Values(2, 3, 5)] int every)
+        {
+            var line = new KartInputLine();
+            var due = new Queue<int>();
+            int guessed = 0;
+            for (int tick = 1; tick <= 900; tick++)
+            {
+                due.Enqueue(tick);
+                if (tick % every < every - 1 || tick % (every * by) == 0)   // (now and then nothing, and then all of it)
+                    while (due.Count > (tick % every == 0 ? by : 0))
+                        line.Add(due.Peek(), In(2, due.Dequeue() / 1000.0));
+                int g = line.Guessed;
+                var o = line.Next();
+                if (line.Guessed == g)
+                    Assert.AreEqual(line.Seq / 1000.0, o.Raw.X, 1e-5, "tick " + tick + ": not guessed, so it's the one with that number");
+                guessed = tick == 300 ? line.Guessed : guessed;
+            }
+            Assert.LessOrEqual(line.Guessed - guessed, 1, "after five seconds");
+            Assert.Less(line.WentBack, 20);
+        }
+
+        /// <summary>The steering help let go of a slide, and that comes late, or is one of those left out: it lets go here too, once.</summary>
+        [Test]
+        public void LettingGoOfASlideIsNeverLost([Values("in time", "late", "late with more", "left out")] string how)
+        {
+            var line = new KartInputLine();
+            int s = 0;
+            void Come(bool letGo = false) { var o = In(2 | KartHelp.Bit); o.Did.LetGo = letGo; line.Add(++s, o); }
+            for (int i = 0; i < 5; i++) { Come(); line.Next(); }
+            if (how.StartsWith("late"))
+                line.Next();
+            if (how == "left out")
+                for (int i = 0; i < 5; i++) Come();
+            Come(true);
+            if (how == "late with more")
+                Come();
+            if (how == "left out")
+                for (int i = 0; i < 12; i++) Come();
+            int times = 0;
+            for (int i = 0; i < 60; i++)
+            {
+                bool now = line.Next().Did.LetGo;
+                times += now ? 1 : 0;
+                if (i == 0 && how != "left out")
+                    Assert.IsTrue(now, "at once");
+                Come();
+            }
+            Assert.AreEqual(1, times);
+        }
+
+        /// <summary>A machine that builds its kart anew in the middle of a race counts from 1 again: a moment later its inputs count. (They were all old, for good.)</summary>
+        [Test]
+        public void FromOneAgain()
+        {
+            var line = new KartInputLine();
+            for (int s = 1; s <= 2000; s++) { line.Take(s, new[] { In(2) }); line.Next(); }
+            for (int s = 1; s <= 100; s++)
+            {
+                Assert.AreEqual(s >= KartInputLine.Sure, line.Take(s, new[] { In(2, s / 1000.0) }));
+                var o = line.Next();
+                if (s > KartInputLine.Sure)
+                    Assert.AreEqual(s, line.Seq);
+                if (s >= KartInputLine.Sure)
+                    Assert.AreEqual(s / 1000.0, o.Raw.X, 1e-6);
+            }
         }
 
         /// <summary>The drift button touched and let go again in a gap: it counts, for one tick. Held on from there: pressed once.</summary>
