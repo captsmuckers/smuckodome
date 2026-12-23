@@ -21,14 +21,24 @@ namespace SmuckoDome.Game.World.Sets
 
         public void At(Vector3 p, float yaw = 0f, float pitch = 0f, float roll = 0f) => M = Matrix4x4.TRS(p, Quaternion.Euler(pitch, yaw, roll), Vector3.one);
 
+        /// <summary>v at length 1, however small it is. (Unity's own gives up under 0.00001 and returns zero: the shader then lights that face with
+        /// a normal that isn't one, and a single broken pixel blooms over half the picture.)</summary>
+        static Vector3 Unit(Vector3 v)
+        {
+            double l = System.Math.Sqrt((double)v.x * v.x + (double)v.y * v.y + (double)v.z * v.z);
+            return l < 1e-14 ? Vector3.zero : new Vector3((float)(v.x / l), (float)(v.y / l), (float)(v.z / l));
+        }
+
         /// <summary>A flat four-sided face whose front looks along <paramref name="outward"/>.</summary>
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward, Color col, Vector2 uv0 = default, Vector2 uv1 = default)
         {
-            var n = Vector3.Cross(b - a, c - a);
-            if (n.sqrMagnitude < 1e-12f)
-                n = Vector3.Cross(c - a, d - a);
+            var n = Unit(Vector3.Cross(b - a, c - a));
+            if (n == Vector3.zero)
+                n = Unit(Vector3.Cross(c - a, d - a));
+            if (n == Vector3.zero)
+                return;   // (no area: nothing to see, and no normal to light it with)
             bool flip = Vector3.Dot(n, outward) < 0f;
-            n = M.MultiplyVector(flip ? -n : n).normalized;
+            n = Unit(M.MultiplyVector(flip ? -n : n));
             int i = _v.Count;
             foreach (var p in new[] { a, b, c, d })
             {
@@ -245,11 +255,9 @@ namespace SmuckoDome.Game.World.Sets
             M = was;
         }
 
-        /// <summary>The finished mesh under parent (null: nothing to draw). mat null: lit vertex colours.</summary>
-        public GameObject? Done(Transform parent, string name, Material? mat = null, bool shadows = true, bool raw = false)
+        /// <summary>The mesh itself (a caller that draws it many times keeps it).</summary>
+        public Mesh Bake(string name, bool raw = false, bool tangents = false)
         {
-            if (_t.Count == 0 || !Build.Draws)
-                return null;
             var m = new Mesh { name = name, indexFormat = _v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             m.SetVertices(_v);
             m.SetNormals(_n);
@@ -260,9 +268,18 @@ namespace SmuckoDome.Game.World.Sets
             m.SetUVs(0, _u);
             m.SetTriangles(_t, 0);
             m.RecalculateBounds();
-            if (mat != null && mat.HasProperty("_BumpMap") && mat.GetTexture("_BumpMap") != null)
+            if (tangents)
                 m.RecalculateTangents();
             m.UploadMeshData(true);
+            return m;
+        }
+
+        /// <summary>The finished mesh under parent (null: nothing to draw). mat null: lit vertex colours.</summary>
+        public GameObject? Done(Transform parent, string name, Material? mat = null, bool shadows = true, bool raw = false)
+        {
+            if (_t.Count == 0 || !Build.Draws)
+                return null;
+            var m = Bake(name, raw, mat != null && mat.HasProperty("_BumpMap") && mat.GetTexture("_BumpMap") != null);
             var g = new GameObject(name);
             g.transform.SetParent(parent, false);
             g.AddComponent<MeshFilter>().sharedMesh = m;

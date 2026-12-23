@@ -205,7 +205,8 @@ namespace SmuckoDome.Modes.PropHunt
                     g.transform.SetParent(t, false);
                     g.transform.localPosition = new Vector3(0, (float)(-0.85 + size.Y * 0.5), 0);
                     var c = Rgba.FromHsv(k * 0.137 % 1.0, 0.25, 0.8);
-                    SmuckoDome.Game.Entities.Looks.Part(g.transform, PrimitiveType.Cube, Vector3.zero, new Vector3(size.X, size.Y, size.Z), c);
+                    if (EvidenceProps.Make(k, g.transform, Vector3.zero) == null)
+                        SmuckoDome.Game.Entities.Looks.Part(g.transform, PrimitiveType.Cube, Vector3.zero, new Vector3(size.X, size.Y, size.Z), c);
                     built = true;
                 }
                 LookState[kv.Key] = (k >= 0, built, k);
