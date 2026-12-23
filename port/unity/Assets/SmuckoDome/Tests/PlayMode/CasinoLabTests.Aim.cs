@@ -19,7 +19,8 @@ namespace SmuckoDome.Tests.PlayMode
         /// the crosshair can reach every button of that place: the view turns (a fixed camera points at one spot for good), the button lies
         /// within how far it tips, and the ray from the camera finds it with nothing in the way. (2026-12-23: seven games gave a camera
         /// that couldn't be turned, so nobody could press anything there, and every other test pressed the buttons for the player.)
-        /// A place without a camera of its own keeps the orbit camera, which always turns.</summary>
+        /// A table without a camera of its own (the bar, the lounge's chairs) keeps the orbit camera, which always turns; at one that has
+        /// one, every place has to let me in and give it.</summary>
         [UnityTest]
         public IEnumerator PlayCamerasAim() => WingRun("casino_play_cameras_aim", 240, (lab, c, gs, y, me) =>
         {
@@ -29,16 +30,17 @@ namespace SmuckoDome.Tests.PlayMode
             var bad = new List<string>();
             var cams = new List<string>();
             var none = new List<string>();
-            foreach (var kv in B.PlayZones)
+            foreach (var kv in B.Places)
             {
                 string pk = kv.Key, tid = pk.Substring(0, pk.IndexOf('|')), place = pk.Substring(pk.IndexOf('|') + 1);
                 var keys = new List<string>();
-                var face = Vec3.Zero;
-                foreach (var e in B.All)
-                    if (e.Value.Tid == tid && ButtonRules.PlaceOf(e.Value.Bid) == place && e.Value.Root != null)
+                Vec3 face = Vec3.Zero, mid = Vec3.Zero;
+                foreach (var k in kv.Value)
+                    if (B.All.TryGetValue(k, out var e) && e.Root != null)
                     {
-                        keys.Add(e.Key);
-                        face += e.Value.Root.transform.up.ToGd();
+                        keys.Add(k);
+                        face += e.Root.transform.up.ToGd();
+                        mid += B.PosOf(k);
                     }
                 face.Y = 0;
                 if (keys.Count == 0 || face.Length() < 0.01f)
@@ -46,29 +48,52 @@ namespace SmuckoDome.Tests.PlayMode
                     none.Add(pk);
                     continue;
                 }
-                var spot = kv.Value + Vec3.Normalize(face) * 1.0f;
-                spot.Y = L.C.Y + 1.0f;
-                plan.Add(St("to " + pk, () =>
+                bool has = c.Tables[tid].GetType().GetMethod(nameof(CasinoTable.FocusXf))!.DeclaringType != typeof(CasinoTable);
+                mid /= keys.Count;
+                var to = Vec3.Normalize(face);
+                var side = Vec3.Cross(to, Vec3.UnitY);
+                // (where a player may stand to it: straight in front, nearer, further, to either side; the first that lets me in)
+                var spots = new[] { to * 1.0f, to * 0.7f, to * 1.4f, to * 1.0f + side * 0.5f, to * 1.0f - side * 0.5f, to * 1.8f };
+                string why = "";
+                for (int i = 0; i < spots.Length; i++)
                 {
-                    WSetChips(c, 1, 1000);
-                    y.Respawn(me, spot);
-                    return true;
-                }, 0.5));
-                plan.Add(St("in " + pk, () =>
-                {
-                    B.AskEnter("@" + pk);
-                    return true;
-                }, 0.25));
+                    var spot = mid + spots[i];
+                    spot.Y = L.C.Y + 1.0f;
+                    plan.Add(St("to " + pk, () =>
+                    {
+                        if (B.At?.Tid == tid && B.At?.Place == place)
+                            return true;
+                        WSetChips(c, 1, 1000);
+                        y.Respawn(me, spot);
+                        return true;
+                    }, i == 0 ? 0.5 : 0.0));
+                    plan.Add(St("in " + pk, () =>
+                    {
+                        if (B.At?.Tid == tid && B.At?.Place == place)
+                            return true;
+                        if (Vec3.Distance(me.Position, spot) > 1.2f && (double)m["_since"]! < 0.5)
+                            return false;
+                        c.Btn.LabResetRate(1);
+                        why = B.Enter(1, tid, place);
+                        return true;
+                    }, i == 0 ? 0.25 : 0.05));
+                }
                 plan.Add(St("aim " + pk, () =>
                 {
                     if (B.At?.Tid != tid || B.At?.Place != place)
                     {
-                        none.Add(pk);   // (a seat, or a place that wants more than a click)
+                        if (has)
+                            bad.Add(pk + " never let me in (" + why + ")");
+                        else
+                            none.Add(pk);
                         return true;
                     }
                     if (!(c.Tables[tid].FocusXf(me) is CasinoFocus f))
                     {
-                        none.Add(pk);
+                        if (has)
+                            bad.Add(pk + " gives no camera");
+                        else
+                            none.Add(pk);
                         return true;
                     }
                     cams.Add(pk);
@@ -106,6 +131,6 @@ namespace SmuckoDome.Tests.PlayMode
                 return true;
             }));
             return plan;
-        }, m => m["bad"] as string == "" && Convert.ToInt32(m["n"]) >= 25, "");
+        }, m => m["bad"] as string == "" && Convert.ToInt32(m["n"]) >= 40, "");
     }
 }
