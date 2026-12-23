@@ -69,6 +69,8 @@ namespace SmuckoDome.Game.World
         Light? _sun;
         UnityEngine.Camera? _cam;
         bool _saved;
+        /// <summary>Whose look is on now.</summary>
+        static SceneLook? _on;
 
         static Rgba? Col(GdDict<string, object?> lk, string k)
         {
@@ -94,6 +96,10 @@ namespace SmuckoDome.Game.World
         {
             if (lk.IsEmpty || !Build.Draws)
                 return;
+            // (one race straight after another: the old mode goes only after the new one has come, and would put its own "before" back over
+            // this look: a cup's second race had no fog, sun or sky of its own)
+            _on?.Restore();
+            _on = this;
             _sun = Sun();
             _cam = UnityEngine.Camera.main;
             _amb = RenderSettings.ambientLight;
@@ -146,6 +152,8 @@ namespace SmuckoDome.Game.World
             if (!_saved)
                 return;
             _saved = false;
+            if (_on == this)
+                _on = null;
             RenderSettings.ambientLight = _amb;
             RenderSettings.fog = _fog;
             RenderSettings.fogColor = _fogC;
