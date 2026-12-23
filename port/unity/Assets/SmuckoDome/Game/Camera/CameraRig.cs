@@ -291,7 +291,7 @@ namespace SmuckoDome.Game.Camera
                 var bp = me.DrawnPosition;
                 focus = bp + Vec3.UnitY * (float)(0.9 + CameraMath.UpRaise * up);
                 _excl.Add(me.Eid);
-                var veh = me.Vehicle;
+                var veh = me is PlayerBody pb ? pb.RidingIn : me.Vehicle;   // (as this machine knows it: Vehicle is the server's)
                 _follow.Step(bp, pc, Profiles.MoveOf(mode.MoveProfile).Walk, veh == null, dt);
                 focus += _follow.Lead + Vec3.UnitY * (float)(-_follow.Drop);
                 if (veh != null)
