@@ -428,7 +428,7 @@ namespace SmuckoDome.Net
             }
             try
             {
-                m.Read(new NetReader(body));
+                m.Read(new NetReader(body, finite: pid != 0));
             }
             catch (Exception e)
             {

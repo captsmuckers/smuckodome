@@ -6,9 +6,12 @@ using NUnit.Framework;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Game;
 using SmuckoDome.Game.Chat;
+using SmuckoDome.Game.Modes;
 using SmuckoDome.Net;
 using UnityEngine;
 using UnityEngine.TestTools;
+using Vec2 = System.Numerics.Vector2;
+using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.Tests.PlayMode
 {
@@ -138,6 +141,59 @@ namespace SmuckoDome.Tests.PlayMode
             ann.Net.ToServer(new ChatSayMsg { Text = new string('x', ChatNet.MaxLen) }, Delivery.Reliable);
             yield return NetHandshakeTests.Until(() => got.Contains(ChatNet.MaxLen), 10, "a line of the longest that can be typed");
             Assert.AreEqual(1, got.Count, "twelve thousand letters aren't");
+        }
+
+        /// <summary>A client whose inputs the test writes itself (nothing samples or predicts here).</summary>
+        static SessionPeer Hand(string name, ushort port, IModeRegistry modes)
+        {
+            var node = NetNode.Client("cl_" + name, allowMultiple: true);
+            SessionPeer.RegisterAll(node.Facade);
+            var r = new Roster(node.Facade) { LocalName = name };
+            r.StartClient();
+            node.Facade.Ready += r.SendRegister;
+            var p = new SessionPeer(node, r, modes);
+            node.StartClient("127.0.0.1", port);
+            return p;
+        }
+
+        static InputFrame Go(uint seq) => new InputFrame { Seq = seq, Move = new Vec2(0, -1), Raw = new Vec2(0, -1), Aim = new Vec3(0, 0, -1), CamOrigin = Core.Gd.GdVec.Inf };
+
+        [UnityTest]
+        public IEnumerator AStickThatIsNoNumberMovesNobody()
+        {
+            ushort port = LabPort.At(5);
+            using var srv = SessionPeer.Server(port, true, new PredictModes());
+            srv.Session.RequestMode("predlab");
+            using var cl = Hand("Nan", port, new PredictModes());
+            yield return NetHandshakeTests.Until(() => cl.Net.MyId != 0 && srv.Session.PlayersByPeer.ContainsKey(cl.Net.MyId), 10, "a body");
+            int pid = cl.Net.MyId;
+            yield return srv.WaitTicks(1.0);
+            var body = srv.Session.PlayersByPeer[pid];
+            var msg = new InputMsg { Count = 1 };
+            uint seq = 100;
+            foreach (float bad in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+                for (int k = 0; k < 3; k++)
+                {
+                    var f = Go(++seq);
+                    if (k == 0) f.Move = new Vec2(bad, 0);
+                    else if (k == 1) f.Aim = new Vec3(0, bad, 0);
+                    else f.Raw = new Vec2(0, bad);
+                    msg.Frames[0] = f;
+                    cl.Net.ToServer(msg, Delivery.Reliable);
+                    yield return srv.WaitTicks(0.1);
+                    if (srv.Session.Inputs.TryGetValue(pid, out var i))
+                        Assert.IsTrue(i.Move.LengthSquared() <= 1.001f && i.Raw.LengthSquared() <= 1.001f && i.Aim.LengthSquared() <= 1.001f, "the input: " + i.Move + i.Raw + i.Aim);
+                    var p = body.Position;
+                    Assert.IsTrue(float.IsFinite(p.X) && float.IsFinite(p.Y) && float.IsFinite(p.Z), "the body: " + p);
+                }
+            var was = body.Position;
+            for (int k = 0; k < 30; k++)
+            {
+                msg.Frames[0] = Go(++seq);
+                cl.Net.ToServer(msg, Delivery.Reliable);
+                yield return srv.WaitTicks(1.0 / 60);
+            }
+            Assert.Greater(Vec3.Distance(was, body.Position), 0.5f, "and then walks on as ever");
         }
     }
 }

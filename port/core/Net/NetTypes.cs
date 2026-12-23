@@ -322,9 +322,14 @@ namespace SmuckoDome.Core.Net
         /// and each level is a call on the stack.</summary>
         public const int MaxDepth = 64;
 
-        /// <summary>data: the message's bytes.</summary>
-        public NetReader(ArraySegment<byte> data)
+        readonly bool _finite;
+
+        /// <summary>data: the message's bytes. finite: a number that isn't one (NaN, infinity) is refused like any other bad byte: the host reads
+        /// what clients send this way, none of their messages needs one, and one that got through would stay in a position or an
+        /// average for good.</summary>
+        public NetReader(ArraySegment<byte> data, bool finite = false)
         {
+            _finite = finite;
             _buf = data.Array ?? throw new ArgumentException("NetReader: null buffer", nameof(data));
             _pos = data.Offset;
             _end = data.Offset + data.Count;
@@ -395,9 +400,21 @@ namespace SmuckoDome.Core.Net
             return v;
         }
 
-        public float Float() => BitConverter.Int32BitsToSingle(Int());
+        public float Float()
+        {
+            float v = BitConverter.Int32BitsToSingle(Int());
+            if (_finite && !float.IsFinite(v))
+                throw new InvalidOperationException("NetReader: not a number " + v);
+            return v;
+        }
 
-        public double Double() => BitConverter.Int64BitsToDouble(Long());
+        public double Double()
+        {
+            double v = BitConverter.Int64BitsToDouble(Long());
+            if (_finite && !double.IsFinite(v))
+                throw new InvalidOperationException("NetReader: not a number " + v);
+            return v;
+        }
 
         public string String()
         {
