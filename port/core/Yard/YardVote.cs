@@ -84,7 +84,7 @@ namespace SmuckoDome.Core.Yard
         public const double VoteTime = 5.0;      // lobby.gd:33
         public const double VoteWindow = 20.0;   // lobby.gd:35
         /// <summary>lobby.gd:703 PARKED.</summary>
-        public static readonly string[] Parked = { "hottub", "hose_down", "poker", "blackjack", "ready_or_not", "duck_duck_goose", "moving" };
+        public static readonly string[] Parked = { "hottub", "hose_down", "poker", "blackjack", "ready_or_not", "duck_duck_goose", "moving", "yard_sale" };   // (yard_sale, PAWN SHOP: shelved by the owner 2026-12-23, not a fun game; take it out here and it's back)
 
         /// <summary>lobby.gd:42 static var last_played: survives the yard being rebuilt.</summary>
         public static string LastPlayed = "";
