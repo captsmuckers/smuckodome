@@ -79,8 +79,8 @@ namespace SmuckoDome.App.Lobby
             }
             b.Done();
             Hoard(root, at);
-            CasinoRoom.PointLight(root, at + new Vec3(-1.15f, 2.30f, 0.05f), new Rgba(1f, 0.80f, 0.52f), 1.7f, 2.6f);
-            CasinoRoom.PointLight(root, at + new Vec3(1.15f, 2.30f, 0.05f), new Rgba(1f, 0.80f, 0.52f), 1.7f, 2.6f);
+            CasinoRoom.PointLight(root, at + new Vec3(-1.15f, 2.30f, 0.05f), new Rgba(1f, 0.80f, 0.52f), 1.3f, 2.0f);
+            CasinoRoom.PointLight(root, at + new Vec3(1.15f, 2.30f, 0.05f), new Rgba(1f, 0.80f, 0.52f), 1.3f, 2.0f);
         }
 
         static void Bar(KitBuilder b, float x, float z)
@@ -153,8 +153,6 @@ namespace SmuckoDome.App.Lobby
                 k._turn.Add(p);
             }
             s.Done();
-            foreach (float x in new[] { -1.15f, 1.15f })   // (from over the counter, clear of the bars: it falls on the prizes' faces)
-                CasinoRoom.PointLight(go.transform, L.At(CasinoRoom.Cage + new Vec3(x, 2.45f, 2.55f)), new Rgba(1f, 0.90f, 0.74f), 3.2f, 3.6f);
             return k;
         }
 

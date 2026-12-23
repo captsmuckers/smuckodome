@@ -145,8 +145,6 @@ namespace SmuckoDome.App.Lobby
             b.Box(LookClock.Satin(new Color(0.75f, 0.85f, 0.95f, 0.035f), 0.55f), new Vec3(w, HeadLo - 0.05f, 0.012f), new Vec3(0, (HeadLo + 0.05f) * 0.5f, Front), 0.002f);
             b.Done();
             CasinoSigns.Plate(_t.Root, "pegs", "PEG DROP", 'c', _c + new Vec3(0, h + 0.5f, Front + 0.10f), 0.95f, 0f);
-            foreach (var (y, e) in new[] { (7.4f, 3.0f), (4.6f, 3.0f), (1.9f, 2.6f) })
-                CasinoRoom.PointLight(transform, _c + new Vec3(0, y, d * 0.5f - 0.02f), new Rgba(1f, 0.80f, 0.58f), e, 4.2f);
         }
 
         static Vec3 At(Vec2 uv, float z) => new Vec3(uv.X - (float)P.W * 0.5f, uv.Y, z);

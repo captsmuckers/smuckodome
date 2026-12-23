@@ -43,7 +43,7 @@ namespace SmuckoDome.App.Lobby
         static Material Enamel(Rgba c)
         {
             // (a little light of its own: the wheel is read from across the room)
-            var m = Mats.Glowing(new Color(c.R * 0.80f, c.G * 0.80f, c.B * 0.80f), new Color(c.R * c.R, c.G * c.G, c.B * c.B) * 0.10f, "wheel enamel");
+            var m = Mats.Glowing(new Color(c.R, c.G, c.B) * (c.R + c.G + c.B > 2.4f ? 0.52f : 0.66f), new Color(c.R * c.R, c.G * c.G, c.B * c.B) * 0.05f, "wheel enamel");
             m.SetFloat("_Smoothness", 0.42f);
             return m;
         }
@@ -178,7 +178,6 @@ namespace SmuckoDome.App.Lobby
             foreach (float s in new[] { -1f, 1f })   // (two brass stays down to the ring)
                 b.Rod(CasinoKit.Brass, 0.022f, 0.62f, new Vec3(-0.28f, -0.68f, s * 0.75f), default, 0.004f, 14);
             b.Done();
-            CasinoRoom.PointLight(root, L.At(CasinoRoom.Spin + new Vec3(SpinTable.Out * 1.9f, 1.2f, 0)), new Rgba(1f, 0.84f, 0.62f), 3.4f, 4.4f);
         }
 
         // ------------------------------------------------------------------ every picture

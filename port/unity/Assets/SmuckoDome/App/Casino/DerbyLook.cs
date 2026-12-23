@@ -34,7 +34,7 @@ namespace SmuckoDome.App.Lobby
 
         static float Y => CasinoRoom.TrackH;
         const float LineX = CasinoRoom.TrackX1 - SnailMesh.Nose, GateX = CasinoRoom.TrackX0 - SnailMesh.Nose - 0.05f;
-        static readonly Rgba White = new Rgba(0.88f, 0.86f, 0.80f);
+        static readonly Rgba White = new Rgba(0.60f, 0.57f, 0.50f);
 
         public static DerbyLook? Make(DerbyTable t)
         {
@@ -93,7 +93,6 @@ namespace SmuckoDome.App.Lobby
                 b.Turn(CasinoKit.Brass, new[] { new Vector2(0.045f, 0f), new Vector2(0.045f, 0.015f), new Vector2(0.020f, 0.035f), new Vector2(0.012f, 0.06f), new Vector2(0.012f, 0.50f), new Vector2(0.028f, 0.53f), new Vector2(0.030f, 0.545f), new Vector2(0, 0.545f) },
                     new Vec3(x, Y, z), default, 18);
                 b.Ball(CasinoKit.Lit(new Rgba(1f, 0.80f, 0.52f), 1.9f), 0.058f, new Vec3(x, Y + 0.595f, z), 1f, 20);
-                CasinoRoom.PointLight(transform, L.At(new Vec3(x + xm, Y + 0.72f, tz + 0.55f)), new Rgba(1f, 0.82f, 0.60f), 1.7f, 2.9f);
             }
             b.Done();
         }
@@ -166,7 +165,7 @@ namespace SmuckoDome.App.Lobby
                 bulbs.Add(new Vec3(0, top - 0.018f, -w * 0.5f + 0.06f + i * (w - 0.12f) / 12f));
             b.Bulbs(bulbs, new Vec3(0, -1, 0), 0.018f, CasinoKit.Amber);
             b.Done();
-            CasinoRoom.PointLight(transform, L.At(new Vec3(LineX + 0.15f, Y + top - 0.16f, tz)), new Rgba(1f, 0.82f, 0.58f), 2.0f, 2.6f);
+            CasinoRoom.PointLight(transform, L.At(new Vec3(LineX + 0.15f, Y + top - 0.16f, tz)), new Rgba(1f, 0.82f, 0.58f), 1.2f, 1.5f);
             var g = new GameObject("photo flash");
             g.transform.SetParent(transform, false);
             g.transform.localPosition = DerbyTable.FlashPos().ToUnity();
