@@ -172,7 +172,7 @@ namespace SmuckoDome.App.Lobby
             var c = RailC(Array.IndexOf(Rail, "bell"));
             Btn.Add(this, "bell", Root, WorldButtonPose.Face(c + new Vec3(0, 0.03f, 0), Vec3.UnitY, new Vec3(1, 0, 0)), new ButtonOptions
             {
-                Glyph = "BELL", Label = "RING THE BELL: A ROUND FOR THE BAR", Color = CasinoRoom.Brass, Size = new Vec3(0.15f, 0.06f, 0.15f), GlyphH = 0.04, Round = true,
+                Glyph = "BELL", Label = "ORDER A ROUND", Color = CasinoRoom.Brass, Size = new Vec3(0.15f, 0.06f, 0.15f), GlyphH = 0.04, Round = true,
             });
             if (Btn.All[CasinoButtons.Key(Id, "bell")].Cap is UnityEngine.GameObject cap)
                 Btn.Glows[Id + "|"] = AimGlow.Make(Root, GdSpace.ToUnity(c + new Vec3(-0.25f, 0.35f, 0)), 0.6f, cap);   // (no words over it from outside either: a glow says you can)
