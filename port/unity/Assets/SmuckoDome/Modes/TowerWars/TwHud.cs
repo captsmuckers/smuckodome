@@ -786,6 +786,7 @@ namespace SmuckoDome.Modes.TowerWars
         /// <summary>Per frame: timers, and the keys (ltw_hud.gd 1334-1365): B the board, ` the send tier, 1-= the card.</summary>
         public void Tick(double dt)
         {
+            _hudClk += dt;
             _focusT -= dt;
             _armedT -= dt;
             _flashT -= dt;
@@ -1004,12 +1005,22 @@ namespace SmuckoDome.Modes.TowerWars
             return root;
         }
 
+        double _hudClk;
+        string _news = "";
+        double _newsT;
+        /// <summary>What happened, in the small line under the clock for a few seconds (these games have no words across the picture).</summary>
+        public void News(string text)
+        {
+            _news = text;
+            _newsT = _hudClk + 4.0;
+        }
+
         void PaintClock(VisualElement _)
         {
             double t = Dbl(V.Get("clock", -1.0));
             if (V.Get("clock", null) is long tl) t = tl;
             _clock!.text = t < 0 ? "" : GdFormat.F("%d:%02d", (long)t / 60, (long)t % 60);
-            _clockSub!.text = Str(V.Get("clock_sub", ""));
+            _clockSub!.text = _newsT > _hudClk ? _news : Str(V.Get("clock_sub", ""));
         }
 
         // ---- resources + status (297-319)
@@ -1185,6 +1196,7 @@ namespace SmuckoDome.Modes.TowerWars
             }
             b.Add(head);
             _rows.Clear();
+            _lost.Clear();
             for (int k = 0; k < 18; k++)   // (Team LTW: 2 team rows + 8 yards a side)
             {
                 var row = Row();
@@ -1204,6 +1216,13 @@ namespace SmuckoDome.Modes.TowerWars
                 v1.style.unityTextAlign = TextAnchor.MiddleRight;
                 row.Add(sw);
                 row.Add(nm);
+                // (what it just lost: a small red sign for a few seconds)
+                var lost = Lbl(13, Color.white, true, 0);
+                lost.style.backgroundColor = new Color(0.7f, 0.1f, 0.1f);
+                lost.style.paddingLeft = lost.style.paddingRight = 4;
+                lost.style.borderTopLeftRadius = lost.style.borderTopRightRadius = lost.style.borderBottomLeftRadius = lost.style.borderBottomRightRadius = 5;
+                row.Add(lost);
+                _lost.Add(lost);
                 row.Add(v0);
                 row.Add(v1);
                 b.Add(row);
@@ -1211,6 +1230,26 @@ namespace SmuckoDome.Modes.TowerWars
             }
             return slot;
         }
+
+        readonly List<Label> _lost = new List<Label>();
+        readonly Dictionary<int, (long Lives, long Lost, double Until)> _lostAt = new Dictionary<int, (long, long, double)>();
+
+        /// <summary>The lives (lights) of the board's row k now: fewer than before puts a small "-5" beside its name.</summary>
+        public void RowLives(int k, long lives)
+        {
+            double now = _hudClk;
+            if (_lostAt.TryGetValue(k, out var w))
+            {
+                if (lives < w.Lives)
+                    _lostAt[k] = (lives, (now < w.Until ? w.Lost : 0) + w.Lives - lives, now + 4.0);
+                else if (lives != w.Lives)
+                    _lostAt[k] = (lives, w.Lost, w.Until);
+            }
+            else
+                _lostAt[k] = (lives, 0, 0.0);
+        }
+        /// <summary>(labs) what row k's sign says ("" none).</summary>
+        public string LostSign(int k) => _lostAt.TryGetValue(k, out var w) && w.Lost > 0 && _hudClk < w.Until ? "-" + w.Lost : "";
 
         void PaintBoard(VisualElement _)
         {
@@ -1227,6 +1266,8 @@ namespace SmuckoDome.Modes.TowerWars
                 Show(row, on);
                 if (!on)
                     continue;
+                _lost[k].text = LostSign(k);
+                Show(_lost[k], _lost[k].text != "");
                 var r = D(rows[k]);
                 var c = Col(r.Get("c", null), Cream);
                 bool @out = Num(r.Get("out", false)) != 0, head = Num(r.Get("head", false)) != 0, me = Num(r.Get("me", false)) != 0;
@@ -1247,6 +1288,10 @@ namespace SmuckoDome.Modes.TowerWars
 
         // ---- the selected thing (448-528, _show_port)
         VisualElement? _portFrame, _pips, _portBar, _portBarFill;
+        VisualElement? _coming;
+        public const int ComingMax = 8;
+        /// <summary>What's on its way to you, by kind (the mode's client count); shown with your own summary.</summary>
+        public Func<IReadOnlyList<(int Kind, int N)>>? Coming;
         Label? _portGlyph, _portTitle, _portSub, _portBarLbl;
         readonly List<(Label K, Label V)> _stats = new List<(Label, Label)>();
 
@@ -1313,6 +1358,23 @@ namespace SmuckoDome.Modes.TowerWars
             _portBarLbl = Centred(Lbl(13, Color.white, true, 4));
             _portBar.Add(_portBarLbl);
             iv.Add(_portBar);
+            // what's coming at you: a picture and a number each (no sentence)
+            _coming = Row();
+            _coming.style.height = 40;
+            _coming.style.flexShrink = 0;
+            iv.Insert(1, _coming);
+            for (int k = 0; k < ComingMax; k++)
+            {
+                var pic = Ig(new VisualElement());
+                pic.style.width = pic.style.height = 40;
+                pic.style.marginRight = 2;
+                var n = Lbl(13, Cream, true, 5);
+                n.style.position = Position.Absolute;
+                n.style.right = 0;
+                n.style.bottom = -2;
+                pic.Add(n);
+                _coming.Add(pic);
+            }
             sh.Add(iv);
             sp.Add(sh);
             return sp;
@@ -1327,6 +1389,19 @@ namespace SmuckoDome.Modes.TowerWars
             _portFrame!.style.borderLeftColor = _portFrame.style.borderRightColor = _portFrame.style.borderTopColor = _portFrame.style.borderBottomColor =
                 Color.Lerp(Col(p.Get("c", null), Gold), Color.white, 0.1f);
             _portTitle!.text = Str(p.Get("title", ""));
+            var next = Str(p.Get("glyph", "")) == "face" ? Coming?.Invoke() : null;
+            bool some = next != null && next.Count > 0;
+            Show(_coming!, some);
+            Show(_portSub!, !some);
+            for (int k = 0; some && k < ComingMax; k++)
+            {
+                var pic = _coming![k];
+                Show(pic, k < next!.Count);
+                if (k >= next.Count)
+                    continue;
+                RatIcons.Put(pic, RatIcons.Of("c" + next[k].Kind, Team));
+                ((Label)pic[0]).text = next[k].N.ToString();
+            }
             _portSub!.text = Str(p.Get("sub", ""));
             var st = L(p.Get("stats", null));
             for (int k = 0; k < _stats.Count; k++)

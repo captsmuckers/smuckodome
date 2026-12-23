@@ -199,7 +199,7 @@ namespace SmuckoDome.Modes.TowerWars
                 nm.style.unityTextAlign = TextAnchor.MiddleCenter;
                 band.Add(nm);
                 p.Add(band);
-                var tag = Lbl(15, Color.Lerp(col, Color.white, 0.35f), true, 4);
+                var tag = Lbl(13, Color.Lerp(col, Color.white, 0.35f), true, 4);
                 tag.text = rnd ? "" : Races_[i].Tag;
                 At(tag, 0, 56, CARD_W, 22);
                 tag.style.unityTextAlign = TextAnchor.MiddleCenter;

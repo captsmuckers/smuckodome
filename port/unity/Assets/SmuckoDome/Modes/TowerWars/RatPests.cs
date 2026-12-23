@@ -23,7 +23,7 @@ namespace SmuckoDome.Modes.TowerWars
             public readonly double[] T = new double[4];
             public readonly Vector3[] P = new Vector3[4];
             public Vector3 At;
-            public float Hp = 1f, BarHp = 1f, Beat, Walk, Yaw, YawV, Cold, Hit, HitWait, HopT, HopLen;
+            public float Hp = 1f, BarHp = 1f, Beat, Walk, Yaw, YawV, Cold, HopT, HopLen;
             public Vector3 HopFrom;
             public bool Slow, Boss, Seen, Fresh = true;
             public float Gone = -1f;
@@ -93,7 +93,6 @@ namespace SmuckoDome.Modes.TowerWars
             p.T[p.N] = _pkt;
             p.P[p.N] = u;
             p.N++;
-            if (hp < p.Hp - 0.06f && p.HitWait <= 0f) { p.Hit = 1f; p.HitWait = 0.6f; }
             p.Hp = hp;
             p.Slow = slow;
             p.Lane = lane;
@@ -201,10 +200,8 @@ namespace SmuckoDome.Modes.TowerWars
             float fly = p.L.Air > 0f ? Mathf.Sin((float)_clk * 1.7f + p.Lane + p.Root.GetHashCode() % 7) * 0.08f : p.At.y;
             p.Body.localPosition = new Vector3(0, p.L.Air + hop + up + fly, 0);
             p.Body.localRotation = Quaternion.Euler(p.L.Air > 0f ? 4f * p.Walk : 0f, 0, Mathf.Sin(p.Beat) * p.L.Waddle * p.Walk);
-            p.HitWait -= dt;
-            p.Hit = Mathf.MoveTowards(p.Hit, 0f, dt * 4f);
             p.Cold = Mathf.MoveTowards(p.Cold, p.Slow ? 0.4f : 0f, dt * 4f);
-            RatMesh.Set(p.R, new Vector4(p.Beat, p.Walk, p.Hit, p.L.Idle), new Color(0.55f, 0.85f, 1.5f, p.Cold));
+            RatMesh.Set(p.R, new Vector4(p.Beat, p.Walk, 0f, p.L.Idle), new Color(0.55f, 0.85f, 1.5f, p.Cold));
             bool bar = p.Boss || p.Hp < 0.985f;
             p.BarHp = Mathf.MoveTowards(p.BarHp, p.Hp, dt * 1.5f);
             if (p.Bar.enabled != bar)

@@ -53,6 +53,12 @@ namespace SmuckoDome.Modes.TowerWars
             Subs.Add(n.OnServer<TwPickMsg>((pid, m) => SrvPick(pid, m.R)));
             Subs.Add(n.OnClient<TwTellMsg>(m =>
             {
+                if (m.Text.StartsWith(NewsMark, StringComparison.Ordinal))
+                {
+                    LastNews = m.Text.Substring(1);
+                    Hud1?.News(LastNews);
+                    return;
+                }
                 LastTell = m.Text;
                 TellsSeen++;
             }));
@@ -99,6 +105,20 @@ namespace SmuckoDome.Modes.TowerWars
         {
             if (pid > 0 && text != "")
                 Game.Net.ToPeer((int)pid, new TwTellMsg { Text = text }, Delivery.Reliable);
+        }
+
+        const string NewsMark = "#";
+        /// <summary>(labs) the last news line.</summary>
+        public string LastNews = "";
+        /// <summary>This window's HUD, if it has one.</summary>
+        protected abstract TwHud? Hud1 { get; }
+
+        /// <summary>Server: something everyone should know, as a small line under the clock (not across the picture). Who got in where isn't
+        /// said: the list of alleys shows it (TwHud.RowLives).</summary>
+        protected void News(string text)
+        {
+            if (!text.Contains("back door!"))
+                Game.Net.ToAll(new TwTellMsg { Text = NewsMark + text }, Delivery.Reliable);
         }
 
         /// <summary>The server's answer to one order ("" = done, else why not; the player is told).</summary>

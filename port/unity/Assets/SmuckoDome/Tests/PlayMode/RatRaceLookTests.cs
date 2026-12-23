@@ -109,6 +109,49 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Less(hi, 1.34, "never jumps (slowest " + lo + ", fastest " + hi + " of its pace)");
         }
 
+        /// <summary>A corner without a normal is lit like a lamp for a frame here and there: a white flash. None, in any model.</summary>
+        [Test]
+        public void EveryCornerHasANormal()
+        {
+            void Check(Mesh? m)
+            {
+                if (m == null)
+                    return;
+                foreach (var n in m.normals)
+                    Assert.AreEqual(1f, n.magnitude, 0.01f, m.name);
+            }
+            for (int c = 0; c < 5; c++)
+                for (int s = 0; s < 5; s++)
+                    for (int lv = 1; lv <= 5; lv++)
+                    {
+                        Check(RatRigs.Get(c, s, lv).Base);
+                        Check(RatRigs.Get(c, s, lv).Head);
+                    }
+            foreach (var l in new[] { RatVermin.Ltw, RatVermin.Tltw })
+                foreach (var v in l)
+                    Check(RatVermin.Get(v).Mesh);
+            Check(RatRigs.Site);
+            Check(RatRigs.Cones);
+            Check(RatRigs.Neon(true));
+            Check(RatRigs.Neon(false));
+        }
+
+        /// <summary>Who lost what stands in the list of alleys, for a few seconds, not across the picture.</summary>
+        [Test]
+        public void TheListShowsWhatWasLost()
+        {
+            var h = new TwHud();
+            h.RowLives(0, 20);
+            Assert.AreEqual("", h.LostSign(0));
+            h.RowLives(0, 15);
+            h.RowLives(0, 14);
+            Assert.AreEqual("-6", h.LostSign(0));
+            h.RowLives(0, 16);
+            Assert.AreEqual("-6", h.LostSign(0), "winning some back doesn't take the sign away");
+            h.Tick(5.0);
+            Assert.AreEqual("", h.LostSign(0));
+        }
+
         [Test]
         public void ARigTurnsToTheOneItShoots()
         {

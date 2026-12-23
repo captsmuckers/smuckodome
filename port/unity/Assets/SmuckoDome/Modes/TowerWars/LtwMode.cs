@@ -180,7 +180,7 @@ namespace SmuckoDome.Modes.TowerWars
                 owner.FixedSize = true;
                 owner.PixelSize = 0.0006;
             }
-            var gate = Build.LabelText(transform, "", V(cx, 1.7, T.GateZ), 46, new Rgba(1, 0.85f, 0.6f));
+            var gate = Build.LabelText(transform, "", V(cx, 2.4, T.GateZ), 46, new Rgba(1, 0.85f, 0.6f));
             if (owner != null && gate != null)
                 _yardSigns[i] = (owner, gate);
         }

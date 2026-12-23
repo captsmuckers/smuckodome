@@ -78,7 +78,7 @@ namespace SmuckoDome.Tests.PlayMode
                 yield return srv.UntilTicks(() => c.Cs.HasMe && c.Cs.MeL == s.L && c.TextsSeen > 0 && c.UiView != null, 10, "my state, the names, the view");
                 var v = c.UiView!;
                 Assert.AreEqual(2, L(v["lives"]).Count, "both teams' flamingo bars");
-                StringAssert.EndsWith(" flamingos", (string)D(L(v["lives"])[0])["text"]!);
+                StringAssert.EndsWith(" lights", (string)D(L(v["lives"])[0])["text"]!);
                 var rows = L(D(v["board"])["rows"]);
                 Assert.AreEqual(true, D(rows[0])["head"], "the board starts with a team's head row");
                 Assert.AreEqual("BUILD  ·  SEND", (string)D(v["card"])["title"]!);

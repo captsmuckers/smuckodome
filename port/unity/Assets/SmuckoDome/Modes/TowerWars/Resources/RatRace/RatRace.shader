@@ -4,7 +4,7 @@
 //   TEXCOORD0  x what moves (0 nothing, 1 swings about x while walking, 2 sways about y, 3 flaps about z, 4 rolls about x, 5 turns about y,
 //              6 bobs while walking), y how far (radians, metres), z its own beat, w how fast
 //   TEXCOORD1  xyz the joint it moves about, w gloss
-//   _Anim      per thing: x the beat (it grows with the way walked), y walking 0..1, z just hit 0..1, w beats a second standing still
+//   _Anim      per thing: x the beat (it grows with the way walked), y walking 0..1, z unused, w beats a second standing still
 //   _Tint      per thing: rgb, a how strong (slowed: cold)
 Shader "SmuckoDome/RatRace"
 {
@@ -121,7 +121,7 @@ Shader "SmuckoDome/RatRace"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 half3 albedo = i.col.rgb * i.tint.rgb;
-                half3 n = normalize(i.n);
+                half3 n = SafeNormalize(i.n);
                 half3 v = GetWorldSpaceNormalizeViewDir(i.ws);
                 half gloss = i.fogGloss.y;
                 half4 mask = half4(1, 1, 1, 1);
@@ -152,9 +152,8 @@ Shader "SmuckoDome/RatRace"
                 // (a cool edge from the street behind: it lifts a thing off the wet ground)
                 half rim = pow(1.0 - saturate(dot(n, v)), 3.0);
                 col += rim * (0.10 + 0.25 * albedo) * half3(0.75, 0.88, 1.1);
-                col = lerp(col, albedo * 1.7, i.col.a);
-                col += i.tint.a * half3(0.30, 0.24, 0.20);
-                return half4(MixFog(col, i.fogGloss.x), 1);
+                col = lerp(col, albedo * 1.35, i.col.a);
+                return half4(MixFog(min(col, 2.0), i.fogGloss.x), 1);   // (nothing in this game flares up)
             }
             ENDHLSL
         }

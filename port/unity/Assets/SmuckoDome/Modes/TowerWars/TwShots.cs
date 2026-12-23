@@ -51,18 +51,13 @@ namespace SmuckoDome.Modes.TowerWars
                 case RatShot.Goo: b.Ball(V(0, 0, 0), V(0.15f, 0.15f, 0.2f), C(0.7f, 0.6f, 0.25f, 0.3f), 8); b.Ball(V(0.05f, 0, -0.2f), 0.09f, C(0.7f, 0.6f, 0.25f, 0.3f), 6); break;
                 case RatShot.Paint: b.Ball(V(0, 0, 0), V(0.13f, 0.13f, 0.18f), C(1f, 0.25f, 0.6f, 0.4f), 8); b.Ball(V(0.03f, 0, -0.2f), 0.08f, C(0.15f, 0.85f, 0.8f, 0.4f), 6); break;
                 case RatShot.Oil: b.Ball(V(0, 0, 0), V(0.12f, 0.12f, 0.17f), C(1f, 0.6f, 0.1f, 0.8f), 7); b.Ball(V(0.06f, 0.02f, -0.17f), 0.075f, C(1f, 0.6f, 0.1f, 0.8f), 6); break;
-                case RatShot.Fire: b.Ball(V(0, 0, 0), V(0.15f, 0.15f, 0.2f), C(1f, 0.62f, 0.12f, 1f), 8); b.Cyl(V(0, 0, -0.1f), V(0, 0, -0.5f), 0.13f, 0.005f, C(1f, 0.38f, 0.06f, 1f), 7); break;
+                case RatShot.Fire: b.Ball(V(0, 0, 0), V(0.15f, 0.15f, 0.2f), C(1f, 0.55f, 0.12f, 0.7f), 8); b.Cyl(V(0, 0, -0.1f), V(0, 0, -0.5f), 0.13f, 0.005f, C(0.9f, 0.34f, 0.06f, 0.6f), 7); break;
                 case RatShot.Ice: b.Spike(V(0, 0, -0.06f), V(0, 0, 0.3f), 0.09f, C(0.7f, 0.93f, 1f, 0.7f)); b.Spike(V(0, 0, -0.06f), V(0, 0, -0.15f), 0.09f, C(0.7f, 0.93f, 1f, 0.7f)); break;
                 case RatShot.Gas: b.Ball(V(0, 0, 0), 0.19f, C(0.55f, 0.95f, 0.25f, 0.6f), 8); b.Ball(V(0.1f, 0.05f, -0.2f), 0.13f, C(0.45f, 0.8f, 0.2f, 0.5f), 7); break;
                 case RatShot.Steam: b.Ball(V(0, 0, 0), V(0.14f, 0.14f, 0.24f), C(0.9f, 0.95f, 1f, 0.6f), 8); b.Ball(V(0, 0, -0.3f), V(0.1f, 0.1f, 0.18f), C(0.85f, 0.92f, 1f, 0.45f), 7); break;
-                case RatShot.Arc:
-                {
-                    // (one long, from the origin along +z: stretched from the rig to the one it hits)
-                    var p = new Vector3[8];
-                    for (int i = 0; i < 8; i++) p[i] = V(i == 0 || i == 7 ? 0 : (i % 2 * 2 - 1) * 0.12f, i == 0 || i == 7 ? 0 : (i % 3 - 1) * 0.1f, i / 7f);
-                    b.Tube(p, 0.035f, 0.03f, C(0.6f, 0.85f, 1f, 1f), 5);
+                case RatShot.Arc:   // (a glowing bead that travels: no bolt that comes and goes, nothing in this game may flash)
+                    b.Ball(V(0, 0, 0), V(0.1f, 0.1f, 0.14f), C(0.35f, 0.68f, 0.95f, 0.7f), 7); b.Cyl(V(0, 0, -0.08f), V(0, 0, -0.55f), 0.07f, 0.004f, C(0.25f, 0.5f, 0.8f, 0.5f), 6);
                     break;
-                }
                 default: b.Cyl(V(0, 0, -0.45f), V(0, 0, 0.2f), 0.03f, 0.085f, C(0.35f, 0.7f, 1f, 0.4f), 7); b.Ball(V(0, 0, 0.2f), 0.1f, C(0.65f, 0.88f, 1f, 0.5f), 7); break;
             }
             return Meshes[k] = b.Done("shot " + k);
@@ -84,7 +79,7 @@ namespace SmuckoDome.Modes.TowerWars
             else
                 s = new Shot { K = k, R = Put(_parent, Model(k), Vector3.zero, "shot", false) };
             s.From = from; s.To = to; s.Id = id; s.T = 0f; s.S = S; s.Landed = false;
-            s.Dur = k == RatShot.Arc ? 0.14f : (float)dur;
+            s.Dur = (float)dur;
             RatMesh.Set(s.R, new Vector4(0, 1, 0, k == RatShot.Coin ? 6f : 0f));
             s.R.enabled = true;
             _live.Add(s);
@@ -96,14 +91,6 @@ namespace SmuckoDome.Modes.TowerWars
             if (s.R == null)
                 return;
             var tr = s.R.transform;
-            if (s.K == RatShot.Arc)
-            {
-                var d = s.To - s.From;
-                float w = 1f - t * 0.7f;
-                tr.SetPositionAndRotation(s.From, d.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(d) : Quaternion.identity);
-                tr.localScale = new Vector3(w * 1.6f, w * 1.6f, d.magnitude);
-                return;
-            }
             float lob = s.K == RatShot.Bag || s.K == RatShot.Goo ? 1.1f : s.K == RatShot.Spud || s.K == RatShot.Shrapnel || s.K == RatShot.Oil || s.K == RatShot.Paint ? 0.55f : s.K == RatShot.Gas ? 0.25f : 0.06f;
             Vector3 P(float u) => Vector3.Lerp(s.From, s.To, u) + Vector3.up * (Mathf.Sin(Mathf.Clamp01(u) * Mathf.PI) * lob);
             var a = P(t);
@@ -121,7 +108,7 @@ namespace SmuckoDome.Modes.TowerWars
                 float t = s.T / Mathf.Max(0.01f, s.Dur);
                 if (_pests?.At(s.Id) is Vector3 at)
                     s.To = at;   // (it walks on: the shot goes after it)
-                if (!s.Landed && (t >= 1f || s.K == RatShot.Arc))
+                if (!s.Landed && t >= 1f)
                 {
                     s.Landed = true;
                     if (s.S.Count > 0)

@@ -308,7 +308,7 @@ namespace SmuckoDome.Modes.TowerWars
                 Tell(pid, text);
             m.Tells.Clear();
             foreach (var s in m.Said)
-                Game.Announce(s);
+                News(s);
             m.Said.Clear();
         }
 

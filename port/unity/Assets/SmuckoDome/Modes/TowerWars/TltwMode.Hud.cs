@@ -19,6 +19,7 @@ namespace SmuckoDome.Modes.TowerWars
     public sealed partial class TltwMode
     {
         public TwHud? TwUi;
+        protected override TwHud? Hud1 => TwUi;
         public TwRaceCard? RaceCard;
         static readonly string[] Role0 = { "cheap blocker, hits flyers", "slows everything near", "big damage, ground only", "throws pests back" };   // :167 TOWER_ROLE0
         static string Cap1(string t) => t == "" ? t : t.Substring(0, 1).ToUpperInvariant() + t.Substring(1);
@@ -54,6 +55,7 @@ namespace SmuckoDome.Modes.TowerWars
             {
                 Team = true,
                 View = () => UiView,
+                Coming = ComingNow,
                 Command = CmdLocal,
                 CursorOn = () => CursorMode,
                 KeysLive = () => UnityEngine.Application.isFocused && Cs.Pick < 0,
@@ -67,6 +69,21 @@ namespace SmuckoDome.Modes.TowerWars
                 Chosen = Pick,
                 KeysLive = () => UnityEngine.Application.isFocused,
             };
+        }
+
+        /// <summary>The vermin in my alley, the biggest kinds first (those still at the gate aren't told by kind).</summary>
+        List<(int, int)> ComingNow()
+        {
+            var n = new int[T.Creeps.Length];
+            if (Cs.HasMe)
+                foreach (var v in _cv.Values)
+                    if (v.K < n.Length && G.LaneAt(v.Pos.X) == Cs.MeL)
+                        n[v.K]++;
+            var o = new List<(int, int)>();
+            for (int k = n.Length - 1; k >= 0 && o.Count < TwHud.ComingMax; k--)
+                if (n[k] > 0)
+                    o.Add((k, n[k]));
+            return o;
         }
 
         static double UiNow => UnityEngine.Time.realtimeSinceStartupAsDouble;
@@ -197,6 +214,11 @@ namespace SmuckoDome.Modes.TowerWars
             int laneAt = me != null ? G.LaneAt(me.Position.X) : -1;
             UiView = TltwRules.View(UiCl, laneAt);
             UiMap = MapNow();
+            int head = 0;
+            if (UiView.Get("board", null) is GdDict<string, object?> bd && bd.Get("rows", null) is System.Collections.IList rows)
+                for (int i = 0; i < rows.Count; i++)
+                    if (rows[i] is GdDict<string, object?> r && r.Get("head", false) is bool h && h)
+                        TwUi.RowLives(i, CTeamLives(head++));   // (a team's own row)
         }
 
         /// <summary>team_line_tower_wars.gd 3175-3190: the race card while the pick runs (my race from my yard's row).</summary>

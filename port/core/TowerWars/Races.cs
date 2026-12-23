@@ -402,7 +402,7 @@ namespace SmuckoDome.Core.TowerWars
                 new[]
                 {
                     new RaceBranch { Name = "CINDER BLOCKS", Tip = "a gigantic splash", Cost = 240, Dmg = 200.0, Cd = 1.8, Rng = 4.2, Splash = 2.8 },
-                    new RaceBranch { Name = "FLASHBANG", Tip = "a splash that stuns", Cost = 240, Dmg = 120.0, Cd = 1.5, Rng = 4.2, Splash = 2.0, Stun = 0.6 },
+                    new RaceBranch { Name = "SMOKE BATTERY", Tip = "smoke that stuns", Cost = 240, Dmg = 120.0, Cd = 1.5, Rng = 4.2, Splash = 2.0, Stun = 0.6 },
                 },
                 new[]
                 {

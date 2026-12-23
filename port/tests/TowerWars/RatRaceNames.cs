@@ -165,7 +165,7 @@ namespace SmuckoDome.Core.Tests.TowerWars
             ("COTTON CANDY", "LIQUID NITRO"),
             ("SUPER SOAKER", "WATER CANNON"),
             ("WAVE MACHINE", "SHIELD WALL"),
-            ("DEPTH CHARGE", "FLASHBANG"),
+            ("DEPTH CHARGE", "SMOKE BATTERY"), ("a splash that stuns", "smoke that stuns"), ("A splash that stuns", "Smoke that stuns"),
             ("BOUNCE HOUSE", "KING SIZE"),
             ("GARDEN GNOME", "ROACH"),
             ("RACCOON GANG", "TRASH PANDAS"),
@@ -408,7 +408,7 @@ namespace SmuckoDome.Core.Tests.TowerWars
             ("COTTON CANDY", "LIQUID NITRO"),
             ("SUPER SOAKER", "WATER CANNON"),
             ("WAVE MACHINE", "SHIELD WALL"),
-            ("DEPTH CHARGE", "FLASHBANG"),
+            ("DEPTH CHARGE", "SMOKE BATTERY"), ("a splash that stuns", "smoke that stuns"), ("A splash that stuns", "Smoke that stuns"),
             ("BOUNCE HOUSE", "KING SIZE"),
             ("GARDEN GNOME", "ROACH"),
             ("RIDING MOWER", "TIN CAN RAT"),
@@ -499,7 +499,7 @@ namespace SmuckoDome.Core.Tests.TowerWars
             ("blimp", "trash zeppelin"),
             ("Blimp", "Trash Zeppelin"),
             ("YARDS", "ALLEYS"),
-            ("bought a light", "bought a flamingo"), ("alley is overrun", "yard is overrun"),   // (the test's own lines)
+            (" RED yard", " RED alley"), (" BLUE yard", " BLUE alley"), ("bought a light", "bought a flamingo"), ("alley is overrun", "yard is overrun"),   // (the test's own lines)
             ("\"Water\",\"level", "\"Muscle\",\"level"),
             ("\"arm\":\"shell\"", "\"arm\":\"ceramic\""),   // (the id)
             ("[\"shell\",", "[\"ceramic\","),   // (the id)

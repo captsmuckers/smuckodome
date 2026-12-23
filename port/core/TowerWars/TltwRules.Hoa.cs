@@ -176,8 +176,8 @@ namespace SmuckoDome.Core.TowerWars
                             Queue(m, L, 2, t, s.Pid, HpMul(m));
                         m.LaneLog[L].Insert(0, GdFormat.F("%s BLOCK PARTY", TltwTables.TeamNames[t]));
                     }
-                    m.Feed.Insert(0, (t, GdFormat.F("%s threw a BLOCK PARTY: pests in every %s yard!", TltwTables.TeamNames[t], TltwTables.TeamNames[e])));
-                    m.Said.Add(GdFormat.F("%s threw a BLOCK PARTY! Pests in every %s yard", TltwTables.TeamNames[t], TltwTables.TeamNames[e]));
+                    m.Feed.Insert(0, (t, GdFormat.F("%s threw a BLOCK PARTY: pests in every %s alley!", TltwTables.TeamNames[t], TltwTables.TeamNames[e])));
+                    m.Said.Add(GdFormat.F("%s threw a BLOCK PARTY! Pests in every %s alley", TltwTables.TeamNames[t], TltwTables.TeamNames[e]));
                     break;
             }
             return "";

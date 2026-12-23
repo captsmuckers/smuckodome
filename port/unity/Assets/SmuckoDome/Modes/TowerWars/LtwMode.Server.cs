@@ -142,7 +142,7 @@ namespace SmuckoDome.Modes.TowerWars
                 l.Rnd = false;
             }
             if (M.Clock > 1.0)
-                Game.Announce(l.Name + " took over alley " + (l.I + 1));
+                News(l.Name + " took over alley " + (l.I + 1));
         }
 
         /// <summary>line_tower_wars.gd:837-853 _lanes_tick: a person gone = a bot takes the yard; bots get a body.</summary>
@@ -158,7 +158,7 @@ namespace SmuckoDome.Modes.TowerWars
                     l.Name = "Bot " + BotNames[l.I % BotNames.Length];
                     BotForget(l.I);
                     if (l.Alive)
-                        Game.Announce(was + " left: " + l.Name + " takes over the alley");
+                        News(was + " left: " + l.Name + " takes over the alley");
                 }
                 if (l.Bot && l.Alive && _botsOn && !Game.PlayersByPeer.ContainsKey((int)l.Pid))
                 {
@@ -254,7 +254,7 @@ namespace SmuckoDome.Modes.TowerWars
                 Tell(pid, text);
             M.Tells.Clear();
             foreach (var s in M.Said)
-                Game.Announce(s);
+                News(s);
             M.Said.Clear();
         }
 

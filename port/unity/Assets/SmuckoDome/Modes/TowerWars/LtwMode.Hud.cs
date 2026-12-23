@@ -20,6 +20,7 @@ namespace SmuckoDome.Modes.TowerWars
     {
         public const int MANY_MAX = 64;   // line_tower_wars.gd:61
         public TwHud? TwUi;
+        protected override TwHud? Hud1 => TwUi;
         /// <summary>The race pick card (P4-TW-28; null on a dedicated server).</summary>
         public TwRaceCard? RaceCard;
         /// <summary>The HUD's client model (rebuilt every 0.1 s) and the view it last drew.</summary>
@@ -54,6 +55,7 @@ namespace SmuckoDome.Modes.TowerWars
             TwUi = new TwHud
             {
                 View = () => UiView,
+                Coming = ComingNow,
                 Command = CmdLocal,
                 CursorOn = () => CursorMode,
                 KeysLive = () => UnityEngine.Application.isFocused && CPick < 0,
@@ -65,6 +67,18 @@ namespace SmuckoDome.Modes.TowerWars
                 Chosen = Pick,
                 KeysLive = () => UnityEngine.Application.isFocused,
             };
+        }
+
+        /// <summary>The vermin on their way to my alley, the biggest kinds first.</summary>
+        List<(int, int)> ComingNow()
+        {
+            var o = new List<(int, int)>();
+            int li = MyLaneUi();
+            if (li >= 0 && li < Cl.Count)
+                for (int k = Cl[li].Coming.Length - 1; k >= 0 && o.Count < TwHud.ComingMax; k--)
+                    if (Cl[li].Coming[k] > 0)
+                        o.Add((k, Cl[li].Coming[k]));
+            return o;
         }
 
         static double UiNow => UnityEngine.Time.realtimeSinceStartupAsDouble;
@@ -158,6 +172,8 @@ namespace SmuckoDome.Modes.TowerWars
             UiCl.Flashes.Clear();
             UiView = LtwRules.View(UiCl, li, Game.PlayersByPeer.ContainsKey(Game.Net.MyId));
             UiMap = MapNow();
+            for (int i = 0; i < Cl.Count; i++)
+                TwUi.RowLives(i, Cl[i].Lives);
             foreach (var f in UiCl.Flashes)
                 TwUi.Flash(f);
         }

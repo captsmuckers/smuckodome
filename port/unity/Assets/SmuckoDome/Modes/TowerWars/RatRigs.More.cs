@@ -50,7 +50,7 @@ namespace SmuckoDome.Modes.TowerWars
                         foreach (int s in new[] { -1, 1 }) b.Box(V(s * 0.52f, 0.62f, -0.05f), V(0.05f, 1.24f, 0.4f), Orange, 0.01f);
                         b.Tube(new[] { V(-0.35f, 0.4f, 0.12f), V(-0.4f, 0.6f, 0.34f), V(-0.35f, 0.82f, 0.12f) }, 0.04f, 0.04f, Red); b.Tube(new[] { V(0.35f, 0.4f, 0.12f), V(0.4f, 0.6f, 0.34f), V(0.35f, 0.82f, 0.12f) }, 0.04f, 0.04f, Black);
                         l.Muzzle = V(0, 1.4f, 0);
-                        b.Sway(V(0, 1.4f, 0), 0.6f, 0, 1f); Bolt(b, V(-0.38f, 1.28f, -0.05f), V(0.38f, 1.28f, -0.05f), 0.035f, Spark, 6); Bolt(b, V(-0.38f, 1.28f, 0), V(0.1f, 1.62f, 0), 0.025f, Spark, 4); b.Still();
+                        Bolt(b, V(-0.38f, 1.28f, -0.05f), V(0.38f, 1.28f, -0.05f), 0.035f, Spark, 6); Bolt(b, V(-0.38f, 1.28f, 0), V(0.1f, 1.62f, 0), 0.025f, Spark, 4); b.Still();
                         return;
                     }
                     if (lv == 5)   // TESLA COIL
@@ -58,7 +58,7 @@ namespace SmuckoDome.Modes.TowerWars
                         b.Up(0, 0, 0, 0.18f, 0.42f, 0.36f, Black, 14, Orange);
                         b.Up(0, 0.18f, 0, 1.15f, 0.16f, 0.13f, Copper, 12); for (int i = 0; i < 7; i++) b.Ring(V(0, 0.25f + i * 0.13f, 0), Vector3.up, 0.16f, 0.025f, Orange, 12, 4);
                         b.Gloss = 0.8f; b.Ring(V(0, 1.28f, 0), Vector3.up, 0.27f, 0.12f, Chrome, 18, 8); b.Ball(V(0, 1.34f, 0), 0.13f, Spark, 9);
-                        b.Turn(Vector3.zero, 0.25f); for (int i = 0; i < 3; i++) { float a = i * 2.1f; Bolt(b, V(Mathf.Cos(a) * 0.35f, 1.3f, Mathf.Sin(a) * 0.35f), V(Mathf.Cos(a + 0.4f) * 0.6f, 0.75f + i * 0.2f, Mathf.Sin(a + 0.4f) * 0.6f), 0.025f, Spark, 4); } b.Still();
+                        b.Turn(Vector3.zero, 0.12f); for (int i = 0; i < 3; i++) { float a = i * 2.1f; Bolt(b, V(Mathf.Cos(a) * 0.35f, 1.3f, Mathf.Sin(a) * 0.35f), V(Mathf.Cos(a + 0.4f) * 0.6f, 0.75f + i * 0.2f, Mathf.Sin(a + 0.4f) * 0.6f), 0.025f, Spark, 4); } b.Still();
                         l.Muzzle = V(0, 1.4f, 0);
                         return;
                     }
@@ -73,7 +73,7 @@ namespace SmuckoDome.Modes.TowerWars
                     }
                     l.Muzzle = V(0, 0.95f + 0.1f * lv, -0.08f);
                     b.Ball(V(0, 0.94f + 0.1f * lv, -0.08f), 0.075f + 0.015f * lv, Spark, 7);
-                    b.Sway(V(0, 1f, -0.08f), 0.8f, 0, 1f); Bolt(b, V(-0.13f, 0.95f + 0.1f * lv, -0.08f), V(0.13f, 0.95f + 0.1f * lv, -0.08f), 0.025f, Spark, 4); b.Still();
+                    Bolt(b, V(-0.13f, 0.95f + 0.1f * lv, -0.08f), V(0.13f, 0.95f + 0.1f * lv, -0.08f), 0.025f, Spark, 4); b.Still();
                     return;
 
                 case 2:   // PAINT SPRAYER: an open can of pink and a spray gun
@@ -379,8 +379,8 @@ namespace SmuckoDome.Modes.TowerWars
                     l.Pivot = V(0, 0.24f, 0); l.Muzzle = V(0, 0.55f, 0.45f);
                     foreach (int s in new[] { -1, 1 }) h.Box(V(s * 0.3f, 0.08f, 0), V(0.08f, 0.36f, 0.3f), White, 0.03f);
                     h.M *= Matrix4x4.Rotate(Q(-50f, 0, 0));
-                    if (lv == 5)   // FLASHBANG: four tubes
-                        for (int i = 0; i < 4; i++) h.Cyl(V((i % 2 - 0.5f) * 0.24f, (i / 2 - 0.5f) * 0.24f, -0.15f), V((i % 2 - 0.5f) * 0.24f, (i / 2 - 0.5f) * 0.24f, 0.62f), 0.11f, 0.11f, i % 3 == 0 ? Blue : Navy, 10, Lamp);
+                    if (lv == 5)   // SMOKE BATTERY: four tubes
+                        for (int i = 0; i < 4; i++) h.Cyl(V((i % 2 - 0.5f) * 0.24f, (i / 2 - 0.5f) * 0.24f, -0.15f), V((i % 2 - 0.5f) * 0.24f, (i / 2 - 0.5f) * 0.24f, 0.62f), 0.11f, 0.11f, i % 3 == 0 ? Blue : Navy, 10, Slab);
                     else
                     {
                         float mr = 0.17f + 0.035f * lv;
@@ -429,9 +429,9 @@ namespace SmuckoDome.Modes.TowerWars
                     foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 }) b.Cyl(V(sx * 0.3f, 0, sz * 0.3f), V(sx * 0.09f, mh, sz * 0.09f), 0.035f, 0.03f, White, 5);
                     for (int i = 1; i < 4; i++) { float f = 0.3f - 0.21f * i / 4f; b.Box(V(0, mh * i / 4f, 0), V(f * 2f + 0.06f, 0.05f, f * 2f + 0.06f), i % 2 == 0 ? White : Blue, 0f); }
                     l.Pivot = V(0, mh + 0.16f, 0); l.Muzzle = V(0, 0, 0.4f);
-                    if (lv == 4)   // SIREN TOWER (it turns; it doesn't flash)
+                    if (lv == 4)   // SIREN TOWER (it turns, slowly; it never flashes)
                     {
-                        b.Up(0, mh, 0, mh + 0.1f, 0.3f, 0.26f, Navy, 12); b.Turn(V(0, mh, 0), 0.5f);
+                        b.Up(0, mh, 0, mh + 0.1f, 0.3f, 0.26f, Navy, 12); b.Turn(V(0, mh, 0), 0.15f);
                         b.Box(V(-0.16f, mh + 0.24f, 0), V(0.3f, 0.26f, 0.26f), C(1f, 0.08f, 0.06f, 0.75f), 0.06f); b.Box(V(0.16f, mh + 0.24f, 0), V(0.3f, 0.26f, 0.26f), C(0.1f, 0.25f, 1f, 0.75f), 0.06f); b.Box(V(0, mh + 0.4f, 0), V(0.24f, 0.07f, 0.24f), White, 0.02f); b.Still(); l.Pivot = V(0, 0, 0);
                         foreach (int s in new[] { -1, 1 }) b.Cyl(V(0, mh - 0.2f, s * 0.1f), V(0, mh - 0.16f, s * 0.42f), 0.05f, 0.2f, White, 10, Navy);
                         return;

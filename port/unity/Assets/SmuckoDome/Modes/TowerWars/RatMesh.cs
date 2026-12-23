@@ -43,7 +43,10 @@ namespace SmuckoDome.Modes.TowerWars
         int Vert(Vector3 p, Vector3 n, Color c)
         {
             _v.Add(M.MultiplyPoint3x4(p));
-            _n.Add(M.MultiplyVector(n).normalized);
+            // (not .normalized: that gives nothing for a sliver, and a face without a normal is a white flash)
+            var w = M.MultiplyVector(n);
+            float len = w.magnitude;
+            _n.Add(len > 1e-20f ? w / len : Vector3.up);
             var l = c.linear;
             l.a = c.a;
             _c.Add(l);
@@ -67,8 +70,9 @@ namespace SmuckoDome.Modes.TowerWars
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 o, Color col)
         {
             var n = Vector3.Cross(b - a, c - a);
-            if (n.sqrMagnitude < 1e-12f)
+            if (n.sqrMagnitude < 1e-16f)
                 n = Vector3.Cross(c - a, d - a);
+            n = n.sqrMagnitude > 1e-20f ? n * (1f / n.magnitude) : o;
             if (Vector3.Dot(n, o) < 0f)
                 n = -n;
             int i = Vert(a, n, col); Vert(b, n, col); Vert(c, n, col); Vert(d, n, col);
@@ -297,7 +301,7 @@ namespace SmuckoDome.Modes.TowerWars
             var b = m.bounds;
             b.Expand(0.4f);   // (what moves by itself stays inside)
             m.bounds = b;
-            m.UploadMeshData(true);
+            m.UploadMeshData(!Application.isEditor);   // (the tests look at every normal)
             return m;
         }
 
