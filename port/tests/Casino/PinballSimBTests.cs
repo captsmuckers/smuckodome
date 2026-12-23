@@ -31,6 +31,6 @@ namespace SmuckoDome.Core.Tests.Casino
                 lamps,
                 lamp_bits = s.LampBits().Select(b => (int)b).ToList(),
             };
-        });
+        }, names: Renamed.Casino);
     }
 }

@@ -336,9 +336,9 @@ namespace SmuckoDome.Tests.PlayMode
         {
             var said = (List<object?>)m["pops"]!;
             return ((List<object?>)m["text_calls"]!).Count == 0 && (long)m["sources_n"]! > 10 && (string)m["ann"]! == "" && (long)m["topped_up"]! == 1000
-                && (long)m["pity"]! == 100 && !said.Contains("+800 CHIPS") && said.Contains("GRANDMA") && !said.Contains("TIPSY") && said.Contains("SING!")
+                && (long)m["pity"]! == 100 && !said.Contains("+800 CHIPS") && said.Contains("THE COUNTESS") && !said.Contains("TIPSY") && said.Contains("SING!")
                 && ((string)m["board"]!).StartsWith("JUST NOW\nLab won 9,999", StringComparison.Ordinal) && (string)m["prompt_on_stage"]! == "";
-        }, "ann \"\", board \"JUST NOW\\nLab won 9,999 on the slots (50x)!\\n\\nHIGH ROLLERS...\", pity 100, pops [GRANDMA,SING!], prompt_on_stage \"\", "
+        }, "ann \"\", board \"JUST NOW\\nLab won 9,999 on the slots (50x)!\\n\\nHIGH ROLLERS...\", pity 100, pops [THE COUNTESS,SING!], prompt_on_stage \"\", "
             + "text_calls [], topped_up 1000, ok");
         // ------------------------------------------------------------------ casino_fair
 

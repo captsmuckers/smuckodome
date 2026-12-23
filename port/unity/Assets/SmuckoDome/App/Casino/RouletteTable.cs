@@ -286,7 +286,7 @@ namespace SmuckoDome.App.Lobby
             var lk = new CasinoKeypad(Btn, this, pre + "t.", 0, 0, 0);
             Leds.Add(lk);
             lk.BuildLed(Root, OnDesk(i, 0.075f, -0.215f) + n * 0.001f, -d, n, 0.17f, 0.13f);
-            lk.LimText = "AUNT DOT'S CLOCK";
+            lk.LimText = "LAST CALL";
             Btn.Add(this, pre + "n0", Root, WorldButtonPose.Face(OnDesk(i, (NumU[0] + NumU[1]) * 0.5f, NumX0), n, -d), new ButtonOptions
             {
                 Glyph = "0", Label = "BET ON 0", Color = new Rgba(0.15f, 0.6f, 0.3f), Size = new Vec3(0.068f, 0.028f, 0.15f), GlyphH = 0.045,

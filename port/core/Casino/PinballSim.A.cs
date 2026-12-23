@@ -70,7 +70,7 @@ namespace SmuckoDome.Core.Casino
             ("SKY RAMP RUN", "RAMPS", 2), ("HIT THE LANES", "TOP LANES", 4),
         };
         /// <summary>:93 RANKS.</summary>
-        public static readonly string[] Ranks = { "BACKYARD ROOKIE", "LAWN RANGER", "PATIO PILOT", "GRILL SERGEANT", "PITMASTER", "SPACE CHEF", "COSMIC GRILLMASTER" };
+        public static readonly string[] Ranks = { "BARFLY", "REGULAR", "HUSTLER", "CARD SHARP", "HIGH ROLLER", "PIT BOSS", "HOUSE LEGEND" };
 
         // ---- static geometry (:105-111), built once by BuildGeometry
         /// <summary>:105 segs, stride 7: ax ay bx by e kind id (kind 0 wall, 1 rubber, 2 sling face, 3 one-way gate).</summary>

@@ -134,9 +134,9 @@ namespace SmuckoDome.App.Lobby
             TubLook();   // (CrapsTable.Look.cs)
             if (Bld.Draws)
             {
-                var name = SmuckoDome.Game.World.WorldText.Of(Bld.Paint(Root, "BACKYARD CRAPS", L.At(c + new Vec3(-0.35f, 0.033f, 0.12f)), 70, new Rgba(0.95f, 0.88f, 0.70f), 180.0));   // (craps.gd:198)
+                var name = SmuckoDome.Game.World.WorldText.Of(Bld.Paint(Root, "BACK ROOM CRAPS", L.At(c + new Vec3(0f, 0.033f, 0.12f)), 70, new Rgba(0.95f, 0.88f, 0.70f), 180.0));   // (craps.gd:198)
                 if (name != null)
-                    name.PixelSize = Math.Min(name.PixelSize, (ps.X - 1.9f) / Math.Max(1f, Bld.TextSize("BACKYARD CRAPS", 70, 1.0).X));   // (inside the lines, whatever it says)
+                    name.PixelSize = Math.Min(name.PixelSize, (ps.X - 1.9f) / Math.Max(1f, Bld.TextSize("BACK ROOM CRAPS", 70, 1.0).X));   // (inside the lines, whatever it says)
             }
             for (int i = 0; i < Cons; i++)
                 Console(i);
