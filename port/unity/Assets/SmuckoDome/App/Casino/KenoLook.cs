@@ -129,7 +129,7 @@ namespace SmuckoDome.App.Lobby
             {
                 if (_ivory != null)
                     return _ivory;
-                _ivory = SmuckoDome.Game.World.Mats.Glowing(new Color(0.86f, 0.79f, 0.64f), new Color(0.050f, 0.043f, 0.030f), "keno ivory");
+                _ivory = SmuckoDome.Game.World.Mats.Glowing(new Color(0.56f, 0.50f, 0.38f), new Color(0.020f, 0.017f, 0.012f), "keno ivory");
                 _ivory.SetFloat("_Smoothness", 0.88f);
                 return _ivory;
             }

@@ -27,7 +27,7 @@ namespace SmuckoDome.App.Lobby
         // climb.gd:186-190 the look's frame (machine space)
         public static readonly Vec3 Tower = new Vec3(-0.05f, 0.0f, 0.0f);
         public const float RowY0 = 1.75f, RowDy = 0.33f, RowX = 0.35f, BoardW = 0.24f;
-        static readonly Rgba[] DiffCol = { new Rgba(0.45f, 0.9f, 0.4f), new Rgba(1.0f, 0.78f, 0.2f), new Rgba(0.95f, 0.3f, 0.25f) };
+        static readonly Rgba[] DiffCol = { new Rgba(0.13f, 0.42f, 0.10f), new Rgba(0.66f, 0.40f, 0.04f), new Rgba(0.52f, 0.05f, 0.04f) };
 
         /// <summary>Server: the difficulty picked (kept between rounds) and the live round (null = none).</summary>
         public int Diff;
@@ -143,10 +143,10 @@ namespace SmuckoDome.App.Lobby
             for (int i = 0; i < 4; i++)
                 MBtn("b" + i, BoardBtn(i), Vec3.UnitX, Vec3.UnitY, new ButtonOptions
                 {
-                    Glyph = "STEP " + (i + 1), Label = "STEP " + (i + 1), Color = new Rgba(0.85f, 0.6f, 0.32f), Size = new Vec3(0.21f, 0.05f, 0.17f), GlyphH = 0.04,
+                    Glyph = "STEP " + (i + 1), Label = "STEP " + (i + 1), Color = new Rgba(0.52f, 0.27f, 0.09f), Size = new Vec3(0.21f, 0.05f, 0.17f), GlyphH = 0.04,
                 });
-            DeskBtn("play", 0.06, -0.02, new ButtonOptions { Glyph = "CLIMB", Label = "CLIMB BUTTON", Color = new Rgba(0.35f, 0.9f, 0.3f), Size = new Vec3(0.3f, 0.055f, 0.18f), GlyphH = 0.075 });
-            DeskBtn("cash", 0.06, -0.42, new ButtonOptions { Glyph = "CASH OUT", Label = "CASH OUT", Color = new Rgba(1.0f, 0.75f, 0.15f), Size = new Vec3(0.36f, 0.055f, 0.18f), GlyphH = 0.06 });
+            DeskBtn("play", 0.06, -0.02, new ButtonOptions { Glyph = "CLIMB", Label = "CLIMB BUTTON", Color = new Rgba(0.10f, 0.40f, 0.09f), Size = new Vec3(0.3f, 0.055f, 0.18f), GlyphH = 0.075 });
+            DeskBtn("cash", 0.06, -0.42, new ButtonOptions { Glyph = "CASH OUT", Label = "CASH OUT", Color = new Rgba(0.66f, 0.40f, 0.04f), Size = new Vec3(0.36f, 0.055f, 0.18f), GlyphH = 0.06 });
             MCollider(new Vec3(0.5f, 5.6f, 2.1f), new Vec3(-0.2f, 2.8f, 0));
             if (!Bld.Draws)
                 return;

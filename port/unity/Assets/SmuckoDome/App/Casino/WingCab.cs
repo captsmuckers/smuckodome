@@ -15,7 +15,7 @@ namespace SmuckoDome.App.Lobby
     /// </summary>
     internal static class WingCab
     {
-        static readonly Rgba Rust = new Rgba(0.42f, 0.13f, 0.035f), Night = new Rgba(0.055f, 0.22f, 0.19f);
+        static readonly Rgba Wine = new Rgba(0.22f, 0.018f, 0.026f), Dusk = new Rgba(0.13f, 0.028f, 0.13f), Night = new Rgba(0.035f, 0.15f, 0.13f);
 
         static Vec3 V(float x, float y, float z) => new Vec3(x, y, z);
 
@@ -92,7 +92,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>Which lacquer a machine wears (its old tint, grown up).</summary>
-        public static Rgba Coat(string id) => id switch { "hilo" => CasinoKit.Oxblood, "keno" => CasinoKit.Midnight, "climb" => Night, _ => Rust };
+        public static Rgba Coat(string id) => id switch { "hilo" => Wine, "keno" => CasinoKit.Midnight, "climb" => Night, _ => Dusk };
 
         static Material? _matt;
         /// <summary>A screen that mirrors nothing: what's on it has to be read, and the room's lamps stand right in front of it.</summary>

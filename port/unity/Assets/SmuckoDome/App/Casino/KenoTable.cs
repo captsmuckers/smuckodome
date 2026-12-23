@@ -28,8 +28,8 @@ namespace SmuckoDome.App.Lobby
         public const double BoardTilt = 50.0;
         public const int Cols = 8;
         public const float Pitch = 0.1f;
-        public static readonly Rgba CFree = new Rgba(0.95f, 0.93f, 0.86f), CPick = new Rgba(0.35f, 0.65f, 1.0f), CHit = new Rgba(1.0f, 0.78f, 0.1f),
-            ColDrawn = new Rgba(0.85f, 0.5f, 0.95f);
+        public static readonly Rgba CFree = new Rgba(0.52f, 0.48f, 0.40f), CPick = new Rgba(0.10f, 0.36f, 0.82f), CHit = new Rgba(0.88f, 0.52f, 0.02f),
+            ColDrawn = new Rgba(0.46f, 0.16f, 0.62f);
 
         public sealed class Round
         {
@@ -197,9 +197,9 @@ namespace SmuckoDome.App.Lobby
             var n = BoardN();
             for (int x = 1; x <= K.N; x++)
                 MBtn("n" + x, NumPos(x), n, -BoardD(), new ButtonOptions { Glyph = x.ToString(), Label = "NUMBER " + x, Color = CFree, Size = new Vec3(0.082f, 0.03f, 0.082f), GlyphH = 0.042 });
-            DeskBtn("play", 0.05, -0.04, new ButtonOptions { Glyph = "PLAY", Label = "PLAY BUTTON", Color = new Rgba(0.35f, 0.9f, 0.3f), Size = new Vec3(0.3f, 0.05f, 0.24f), GlyphH = 0.08 });
-            DeskBtn("quick", -0.1, -0.44, new ButtonOptions { Glyph = "QUICK PICK", Label = "QUICK PICK", Color = new Rgba(1.0f, 0.75f, 0.15f), Size = new Vec3(0.36f, 0.045f, 0.12f), GlyphH = 0.045 });
-            DeskBtn("clear", 0.12, -0.44, new ButtonOptions { Glyph = "CLEAR", Label = "CLEAR PICKS", Color = new Rgba(0.92f, 0.22f, 0.2f), Size = new Vec3(0.36f, 0.045f, 0.12f), GlyphH = 0.05 });
+            DeskBtn("play", 0.05, -0.04, new ButtonOptions { Glyph = "PLAY", Label = "PLAY BUTTON", Color = new Rgba(0.10f, 0.40f, 0.09f), Size = new Vec3(0.3f, 0.05f, 0.24f), GlyphH = 0.08 });
+            DeskBtn("quick", -0.1, -0.44, new ButtonOptions { Glyph = "QUICK PICK", Label = "QUICK PICK", Color = new Rgba(0.66f, 0.40f, 0.04f), Size = new Vec3(0.36f, 0.045f, 0.12f), GlyphH = 0.045 });
+            DeskBtn("clear", 0.12, -0.44, new ButtonOptions { Glyph = "CLEAR", Label = "CLEAR PICKS", Color = new Rgba(0.52f, 0.05f, 0.04f), Size = new Vec3(0.36f, 0.045f, 0.12f), GlyphH = 0.05 });
             // (the cabinet's shape: one 0.8 m deep box stuck out in front of the tilted board and blocked the top rows' sight)
             MCollider(new Vec3(0.8f, 1.05f, 1.6f), new Vec3(0, 0.525f, 0));
             MCollider(new Vec3(0.45f, 1.75f, 1.6f), new Vec3(-0.18f, 1.9f, 0));
@@ -241,7 +241,7 @@ namespace SmuckoDome.App.Lobby
             {
                 if (_ballHit != null)
                     return _ballHit;
-                _ballHit = SmuckoDome.Game.World.Mats.Glowing(CHit.ToUnity(), CHit.ToUnity() * 0.55f, "keno ball hit");
+                _ballHit = SmuckoDome.Game.World.Mats.Glowing(CHit.ToUnity(), CHit.ToUnity() * 0.22f, "keno ball hit");
                 _ballHit.SetFloat("_Smoothness", 0.88f);
                 return _ballHit;
             }

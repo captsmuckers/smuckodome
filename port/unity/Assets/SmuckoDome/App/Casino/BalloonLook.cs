@@ -19,7 +19,7 @@ namespace SmuckoDome.App.Lobby
         const int Rings = 30, Segs = 40;
         /// <summary>The nozzle's mouth over the floor.</summary>
         public const float Mouth = 1.32f;
-        static readonly Color Slack = new Color(0.62f, 0.02f, 0.07f), Taut = new Color(0.92f, 0.10f, 0.12f);
+        static readonly Color Slack = new Color(0.34f, 0.008f, 0.03f), Taut = new Color(0.58f, 0.028f, 0.055f);
 
         readonly Transform _root;
         public readonly GameObject Go;
@@ -48,7 +48,7 @@ namespace SmuckoDome.App.Lobby
             Go = new GameObject("balloon skin");
             Go.transform.SetParent(_root, false);
             Go.transform.localPosition = new Vector3(0, Mouth - 0.03f, 0);
-            _rubber = Mats.Glowing(Slack, Slack * 0.12f, "balloon rubber");
+            _rubber = Mats.Glowing(Slack, Slack * 0.05f, "balloon rubber");
             _rubber.mainTexture = Shade();
             _rubber.SetFloat("_Smoothness", 0.93f);
             _skin = Grid("balloon skin", Rings + 1, Segs + 1, null);
@@ -337,7 +337,7 @@ namespace SmuckoDome.App.Lobby
                 Go.transform.localRotation = Quaternion.Euler(Mathf.Sin(_clock * 1.1f) * sway, 0, Mathf.Sin(_clock * 0.83f + 1f) * sway);
                 var col = Color.Lerp(Slack, Taut, tight);
                 _rubber.color = col;
-                _rubber.SetColor("_EmissionColor", col * Mathf.Lerp(0.10f, 0.24f, tight));
+                _rubber.SetColor("_EmissionColor", col * Mathf.Lerp(0.05f, 0.16f, tight));
             }
             if (_shredT >= 0f)
                 Fly(d);

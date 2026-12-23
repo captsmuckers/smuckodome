@@ -154,10 +154,10 @@ namespace SmuckoDome.App.Lobby
         /// card; a placeholder cabinet (the PC's view draws the real one).</summary>
         protected override void BuildGame()
         {
-            DeskBtn("play", 0.0, -0.02, new ButtonOptions { Glyph = "DEAL", Label = "DEAL BUTTON", Color = new Rgba(0.35f, 0.9f, 0.3f), Size = new Vec3(0.34f, 0.055f, 0.22f), GlyphH = 0.085 });
-            DeskBtn("cash", 0.0, -0.42, new ButtonOptions { Glyph = "CASH OUT", Label = "CASH OUT", Color = new Rgba(1.0f, 0.75f, 0.15f), Size = new Vec3(0.36f, 0.055f, 0.22f), GlyphH = 0.065 });
-            MBtn("hi", HiAt, Vec3.UnitX, Vec3.UnitY, new ButtonOptions { Glyph = "HIGHER", Label = "HIGHER", Color = new Rgba(0.3f, 0.6f, 1.0f), Size = new Vec3(0.38f, 0.06f, 0.3f), GlyphH = 0.05 });
-            MBtn("lo", LoAt, Vec3.UnitX, Vec3.UnitY, new ButtonOptions { Glyph = "LOWER", Label = "LOWER", Color = new Rgba(0.95f, 0.35f, 0.55f), Size = new Vec3(0.38f, 0.06f, 0.3f), GlyphH = 0.05 });
+            DeskBtn("play", 0.0, -0.02, new ButtonOptions { Glyph = "DEAL", Label = "DEAL BUTTON", Color = new Rgba(0.10f, 0.40f, 0.09f), Size = new Vec3(0.34f, 0.055f, 0.22f), GlyphH = 0.085 });
+            DeskBtn("cash", 0.0, -0.42, new ButtonOptions { Glyph = "CASH OUT", Label = "CASH OUT", Color = new Rgba(0.66f, 0.40f, 0.04f), Size = new Vec3(0.36f, 0.055f, 0.22f), GlyphH = 0.065 });
+            MBtn("hi", HiAt, Vec3.UnitX, Vec3.UnitY, new ButtonOptions { Glyph = "HIGHER", Label = "HIGHER", Color = new Rgba(0.07f, 0.22f, 0.55f), Size = new Vec3(0.38f, 0.06f, 0.3f), GlyphH = 0.05 });
+            MBtn("lo", LoAt, Vec3.UnitX, Vec3.UnitY, new ButtonOptions { Glyph = "LOWER", Label = "LOWER", Color = new Rgba(0.50f, 0.05f, 0.15f), Size = new Vec3(0.38f, 0.06f, 0.3f), GlyphH = 0.05 });
             MCollider(new Vec3(0.8f, 2.6f, 1.5f), new Vec3(0, 1.3f, 0));
             if (!Bld.Draws)
                 return;

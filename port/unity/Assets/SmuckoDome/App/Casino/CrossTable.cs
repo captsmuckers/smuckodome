@@ -127,9 +127,9 @@ namespace SmuckoDome.App.Lobby
         /// <summary>cross.gd:154-158 build_game: GO / STEP / CASH OUT; the cabinet's collider; a placeholder body and street.</summary>
         protected override void BuildGame()
         {
-            DeskBtn("play", 0.12, -0.02, new ButtonOptions { Glyph = "GO", Label = "GO (START)", Color = new Rgba(0.35f, 0.9f, 0.3f), Size = new Vec3(0.24f, 0.05f, 0.12f), GlyphH = 0.07 });
-            DeskBtn("step", -0.08, -0.12, new ButtonOptions { Glyph = "STEP", Label = "STEP", Color = new Rgba(0.3f, 0.65f, 1.0f), Size = new Vec3(0.5f, 0.06f, 0.18f), GlyphH = 0.085 });
-            DeskBtn("cash", 0.12, -0.42, new ButtonOptions { Glyph = "CASH OUT", Label = "CASH OUT", Color = new Rgba(1.0f, 0.75f, 0.15f), Size = new Vec3(0.34f, 0.05f, 0.12f), GlyphH = 0.05 });
+            DeskBtn("play", 0.12, -0.02, new ButtonOptions { Glyph = "GO", Label = "GO (START)", Color = new Rgba(0.10f, 0.40f, 0.09f), Size = new Vec3(0.24f, 0.05f, 0.12f), GlyphH = 0.07 });
+            DeskBtn("step", -0.08, -0.12, new ButtonOptions { Glyph = "STEP", Label = "STEP", Color = new Rgba(0.08f, 0.27f, 0.58f), Size = new Vec3(0.5f, 0.06f, 0.18f), GlyphH = 0.085 });
+            DeskBtn("cash", 0.12, -0.42, new ButtonOptions { Glyph = "CASH OUT", Label = "CASH OUT", Color = new Rgba(0.66f, 0.40f, 0.04f), Size = new Vec3(0.34f, 0.05f, 0.12f), GlyphH = 0.05 });
             MCollider(new Vec3(0.9f, 2.6f, 1.9f), new Vec3(-0.15f, 1.3f, 0));
             if (!Bld.Draws)
                 return;

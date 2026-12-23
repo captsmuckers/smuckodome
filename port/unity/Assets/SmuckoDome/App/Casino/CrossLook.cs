@@ -119,19 +119,19 @@ namespace SmuckoDome.App.Lobby
                         Flat(p, x + s, 0.02f, 0.0045f, Half * 1.7f, new Color(0.62f, 0.42f, 0.08f));
                 else
                     for (int j = 0; j < 6; j++)
-                        Flat(p, x, -0.32f + j * 0.125f, 0.006f, 0.062f, new Color(0.50f, 0.49f, 0.45f));
+                        Flat(p, x, -0.32f + j * 0.125f, 0.006f, 0.062f, new Color(0.26f, 0.255f, 0.235f));
             }
             for (int k = 0; k < Lanes * 3; k++)
-                Flat(p, -hw + (k + 0.5f) * LaneW / 3f, WalkZ, 0.026f, 0.115f, new Color(0.40f, 0.39f, 0.36f));
+                Flat(p, -hw + (k + 0.5f) * LaneW / 3f, WalkZ, 0.026f, 0.115f, new Color(0.22f, 0.215f, 0.20f));
             // the kerbs: paving in slabs, a stone edge, a gutter's shine
             for (int side = -1; side <= 1; side += 2)
             {
                 float x0 = side * (hw + WalkW * 0.5f);
-                p.Box(paint, new Vector3(0.016f, 0.034f, Half * 2f + 0.06f), new Vector3(side * (hw + 0.006f), 0.013f, 0), new Color(0.42f, 0.41f, 0.39f), null, 0.004f);
+                p.Box(paint, new Vector3(0.016f, 0.034f, Half * 2f + 0.06f), new Vector3(side * (hw + 0.006f), 0.013f, 0), new Color(0.20f, 0.195f, 0.185f), null, 0.004f);
                 for (int i = 0; i < 2; i++)
                     for (int j = 0; j < 9; j++)
                     {
-                        float shade = 0.25f + 0.05f * ((i * 3 + j * 5) % 4) / 3f;
+                        float shade = 0.105f + 0.03f * ((i * 3 + j * 5) % 4) / 3f;
                         p.Box(paint, new Vector3(0.089f, 0.030f, 0.088f), new Vector3(side * (hw + 0.060f + i * 0.092f), 0.013f, -0.364f + j * 0.091f), new Color(shade, shade * 0.98f, shade * 0.95f), null, 0.003f);
                     }
                 p.Pool(glow, new Vector3(side * (hw - 0.02f), 0.002f, 0.05f), new Vector3(0.05f, 0, 0), new Vector3(0, 0, 0.36f), side < 0 ? new Color(0.15f, 0.5f, 0.6f, 0.22f) : new Color(0.8f, 0.2f, 0.35f, 0.25f));
@@ -147,7 +147,7 @@ namespace SmuckoDome.App.Lobby
                 var head = top + new Vector3(-x * 0.066f, 0.008f, 0);
                 p.Lathe(paint, new[] { new V2(0.020f, 0), new V2(0.017f, 0.008f), new V2(0.006f, 0.014f), new V2(0, 0.015f) }, head, iron, null, 12);
                 p.Ball(lum, 0.0125f, head, new Color(2.4f, 1.7f, 0.9f), new Vector3(1f, 0.5f, 1f), 10);
-                p.Pool(glow, new Vector3(head.x, 0.0025f, z), new Vector3(0.21f, 0, 0), new Vector3(0, 0, 0.17f), new Color(1f, 0.66f, 0.30f, 0.42f));
+                p.Pool(glow, new Vector3(head.x, 0.0025f, z), new Vector3(0.21f, 0, 0), new Vector3(0, 0, 0.17f), new Color(1f, 0.62f, 0.26f, 0.30f));
                 p.Pool(glow, new Vector3(foot.x + x * 0.04f, 0.0295f, z), new Vector3(0.09f, 0, 0), new Vector3(0, 0, 0.13f), new Color(1f, 0.66f, 0.30f, 0.35f));
             }
             // on the near kerb: a letter box, a hydrant; on the far one: a news stand and a bin
@@ -171,8 +171,8 @@ namespace SmuckoDome.App.Lobby
             p.Box(WingMats.Brass, new Vector3(full * 2f + 0.10f, 0.007f, 0.018f), new Vector3(0, 0.0585f, -Half - 0.028f), Color.white, null, 0.003f);
             Skyline(p, full, z1);
             p.Put(_root, "cross city");
-            WingMats.Lamp(_root, new Vector3(-0.35f, 0.42f, -0.05f), new Color(0.75f, 0.82f, 1f), 0.20f, 0.85f);
-            WingMats.Lamp(_root, new Vector3(0.40f, 0.40f, -0.12f), new Color(1f, 0.78f, 0.52f), 0.20f, 0.85f);
+            WingMats.Lamp(_root, new Vector3(-0.35f, 0.42f, -0.05f), new Color(0.75f, 0.82f, 1f), 0.10f, 0.85f);
+            WingMats.Lamp(_root, new Vector3(0.40f, 0.40f, -0.12f), new Color(1f, 0.78f, 0.52f), 0.10f, 0.85f);
         }
 
         static void Flat(WingPile p, float x, float z, float w, float l, Color c)
