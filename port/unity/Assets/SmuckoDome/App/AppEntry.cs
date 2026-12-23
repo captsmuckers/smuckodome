@@ -444,6 +444,8 @@ namespace SmuckoDome.App
             }
             if (Args.Has("perf-log"))
                 PerfLog();
+            if (Args.Has("mesh-check"))
+                SmuckoDome.Game.World.MeshCheck.Frame();
             if (_showSettings != "" && Session != null && Session.Mode != null && GetComponent<ClientUi>() is ClientUi cui && cui.Ui != null)
             {
                 cui.Ui.Settings.Open();

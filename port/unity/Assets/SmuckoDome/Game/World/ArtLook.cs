@@ -181,6 +181,7 @@ namespace SmuckoDome.Game.World
                 var data = _cam.GetUniversalAdditionalCameraData();
                 data.SetRenderer(RendererIndex);
                 data.renderPostProcessing = true;
+                data.stopNaN = true;   // (one pixel without a result, from a face without a normal, and the bloom makes a white flash of it: 2026-12-23)
                 data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;   // (not FXAA: that softens the picture)
                 data.antialiasingQuality = AntialiasingQuality.High;
                 var rd = Resources.Load<ScriptableRendererData>(RendererResource);
