@@ -25,7 +25,7 @@ namespace SmuckoDome.Modes.NeighborSiege
     public sealed partial class NeighborSiegeMode
     {
         public const int ArcDots = 30;
-        public const double BarW = 3.0, BarH = 0.45;
+        public const double BarW = 2.2, BarH = 0.14;
 
         public readonly SgClientView Cv = new SgClientView();
         public readonly KinematicBody?[] ClBase = new KinematicBody?[2], ClArm = new KinematicBody?[2];
@@ -58,16 +58,15 @@ namespace SmuckoDome.Modes.NeighborSiege
                 var col = TeamCol[t].Lightened(0.35);
                 for (int i = 0; i < ArcDots; i++)
                     _dots[t][i] = Looks.Part(vr, PrimitiveType.Sphere, Vector3.zero, Vector3.one * 0.16f, col);
-                _rings[t] = Looks.Part(vr, PrimitiveType.Cylinder, Vector3.zero, new Vector3(1.7f, 0.01f, 1.7f), col);
-                var gc = TeamCol[t].Lightened(0.5);
+                _rings[t] = SiegeLooks.Ring(vr, t);
                 for (int k = 0; k < R.Slots.Length; k++)
                 {
                     var kind = R.Slots[k].Kind;
                     var sz = kind == "roof" ? new Vector3(0.9f, 0.08f, 1.8f) : kind == "side" ? new Vector3(1.8f, 0.9f, 0.08f) : new Vector3(0.08f, 0.9f, 1.8f);
-                    var g = Looks.Part(vr, PrimitiveType.Cube, (R.SlotPos(t, k) + (kind == "roof" ? Vec3.UnitY * 0.04f : Vec3.Zero)).ToUnity(), sz, gc);
-                    _ghosts[t][k] = g;
+                    _ghosts[t][k] = SiegeLooks.Ghost(vr, (R.SlotPos(t, k) + (kind == "roof" ? Vec3.UnitY * 0.04f : Vec3.Zero)).ToUnity(), sz, t);
                 }
-                _bars[t] = Looks.Part(vr, PrimitiveType.Cube, (R.TowerPos(t) + Vec3.UnitY * 3.8f).ToUnity(), new Vector3((float)BarW, (float)BarH, 0.05f), TeamCol[t].Lightened(0.15));
+                Looks.Part(vr, PrimitiveType.Cube, (R.TowerPos(t) + new Vec3(0, 5.0f, -0.04f)).ToUnity(), new Vector3((float)BarW + 0.08f, (float)BarH + 0.08f, 0.03f), new Rgba(0.04f, 0.04f, 0.05f));   // (what it has lost)
+                _bars[t] = Looks.Part(vr, PrimitiveType.Cube, (R.TowerPos(t) + Vec3.UnitY * 5.0f).ToUnity(), new Vector3((float)BarW, (float)BarH, 0.05f), TeamCol[t].Lightened(0.15));
             }
         }
 
@@ -96,6 +95,8 @@ namespace SmuckoDome.Modes.NeighborSiege
             for (int t = 0; t < 2; t++)
             {
                 ClFind(t);
+                SiegeLooks.Catapult(ClArm[t], t, true);
+                SiegeLooks.Catapult(ClBase[t], t, false);
                 Cv.BaseFlags[t] = ClBase[t]?.NetFlags;
                 Cv.ArmFlags[t] = ClArm[t]?.NetFlags;
                 Cv.BaseX[t] = ClBase[t] != null ? Vec3.Transform(Vec3.UnitX, ClBase[t]!.Rotation) : Vec3.UnitX;
@@ -235,8 +236,11 @@ namespace SmuckoDome.Modes.NeighborSiege
             }
         }
 
+        readonly HashSet<int> _looked = new HashSet<int>();
+
         public override void ClientFrame(double dt)
         {
+            SiegeLooks.Frame(Game, _looked);
             if (!Game.IsServer || HostFrames)
                 ViewProcess(dt);
         }
@@ -258,12 +262,12 @@ namespace SmuckoDome.Modes.NeighborSiege
         }
 
         public override bool ButtonLit(string bid) { ClSync(); return F.ButtonLit(Cv, bid); }
-        public override string ButtonLabel(string bid) { ClSync(); return F.ButtonLabel(Cv, bid); }
+        public override string ButtonLabel(string bid) { ClSync(); return SiegeLooks.Say(F.ButtonLabel(Cv, bid)); }
 
         public override LedText? LedTextFor(string lid)
         {
             ClSync();
-            return F.LedText(Cv, lid) is (string text, Rgba col) ? new LedText { Text = text, Color = col } : null;
+            return F.LedText(Cv, lid) is (string text, Rgba col) ? new LedText { Text = SiegeLooks.Say(text), Color = col } : null;
         }
     }
 }

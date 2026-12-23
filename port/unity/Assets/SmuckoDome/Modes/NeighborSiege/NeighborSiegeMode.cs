@@ -25,7 +25,7 @@ namespace SmuckoDome.Modes.NeighborSiege
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
             Id = "siege",
-            Name = "NEIGHBOR SIEGE",
+            Name = "GANG SIEGE",
             Type = MatchFormat.Teams,
             Length = "MEDIUM",
             MinPlayers = 2,
@@ -36,12 +36,12 @@ namespace SmuckoDome.Modes.NeighborSiege
                 Goal = "RED vs BLUE: knock their TOWER down to 0 HP.",
                 How = new[]
                 {
-                    "First 20 s (the catapults are locked): carry boxes, doors and planks to your tower, {use} snaps them into a hut.",
-                    "GUNNER: aim at MAN IT on the post and {grab}. {aim} slides the ring onto their tower, {slap} FIRES. Heavy, fast junk hurts more.",
-                    "Defend: {grab} as junk arrives, facing it, to catch it (specials burst in your hands). The SHOP and UPGRADES counters and the BRACE plunger are buttons too.",
+                    "First 20 s (the catapults are locked): carry crates, doors and boards to your tower, {use} snaps them into a bunker.",
+                    "GUNNER: aim at MAN IT on the post and {grab}. {aim} slides the ring onto their tower, {slap} FIRES. Heavy, fast scrap hurts more.",
+                    "Defend: {grab} as scrap arrives, facing it, to catch it (specials burst in your hands). The SHOP and UPGRADES counters and the BRACE plunger are buttons too.",
                     "At the bell the tower with more HP wins; equal HP is a draw.",
                 },
-                Tip = "Nobody crosses the fence: get over somehow and you're sent home. A trash-can lid bats incoming junk away.",
+                Tip = "Nobody crosses the wall: get over somehow and you're sent home. A bin lid bats incoming scrap away.",
                 Team = "Teams",
             },
             Settings = new[]
@@ -75,7 +75,7 @@ namespace SmuckoDome.Modes.NeighborSiege
             base.Configure();
             CamDist = 11.0;
             CamPitch = -30.0;
-            Title = "NEIGHBOR SIEGE";
+            Title = "GANG SIEGE";
             SoftRespawns = true;   // (siege_fort respawns the host 0.3 m into the ground beside its tower, as Godot does)
             Blurb = "Knock their tower down.";
             TimeLeft = R.RoundTime;

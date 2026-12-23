@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Modes.NeighborSiege;
+using SmuckoDome.Game.Space;
 using SmuckoDome.Game.World;
 using SmuckoDome.Game.WorldButtons;
 using UnityEngine;
@@ -27,6 +28,18 @@ namespace SmuckoDome.Modes.NeighborSiege
         public readonly GameObject?[] Rubble = new GameObject?[2];
         public readonly List<string> ButtonIds = new List<string>();
         public readonly List<string> LedIds = new List<string>();
+
+        /// <summary>What SiegeLooks draws over: they keep their colliders and stop drawing.</summary>
+        readonly List<GameObject> _plain = new List<GameObject>();
+        GameObject Plain(GameObject g) { _plain.Add(g); return g; }
+        void Unseen()
+        {
+            if (Build.Draws)
+                foreach (var g in _plain)
+                    if (g != null && g.GetComponent<MeshRenderer>() is MeshRenderer m)
+                        m.enabled = false;
+            _plain.Clear();
+        }
 
         static Vec3 V(double x, double y, double z) => new Vec3((float)x, (float)y, (float)z);
         GameObject Box(Transform p, Vec3 size, Vec3 pos, Rgba c, Vec3 rotDeg = default, bool collide = true) => Build.Box(p, size, pos, c, rotDeg, collide);
@@ -63,39 +76,34 @@ namespace SmuckoDome.Modes.NeighborSiege
                 Build.FenceWall(t0, V(42, 0.8, 0.15), V(0, 0.4, z));
             foreach (double x in new[] { -21.0, 21.0 })
                 Build.FenceWall(t0, V(0.15, 0.8, 24), V(x, 0.4, 0));
-            var gold = new Rgba(1, 0.9f, 0.4f);
             for (int t = 0; t < 2; t++)
             {
-                var pv = R.Pivot(t);
                 var col = TeamCol[t];
-                Build.Banner(t0, TeamNames[t] + " YARD", R.Yard(t, new Vec2(9, -11.5f)), col, 0.0, 90, 2.0);
-                Build.Hint(t0, "BUCKET", V(pv.X - R.F(t) * R.ArmBucket, 2.0, -1.3), 28, gold);
                 // The gunner post: a post with a wheel beside the catapult, a big MAN IT button on the wheel's hub and an
                 // LED over it (FREE / the gunner's name).
                 var cp = R.SeatPos(t);
-                Box(t0, V(0.2, 1.1, 0.2), cp + V(0, 0.55, -0.6), DarkWood);
-                Cyl(t0, 0.38, 0.08, cp + V(0, 1.15, -0.6), col.Darkened(0.2), V(90, 0, 0), false);
+                Plain(Box(t0, V(0.2, 1.1, 0.2), cp + V(0, 0.55, -0.6), DarkWood));
+                Plain(Cyl(t0, 0.38, 0.08, cp + V(0, 1.15, -0.6), col.Darkened(0.2), V(90, 0, 0), false));
                 AddButton(GdFormat.F("gun.%d", (long)t), t0, WorldButtonPose.Face(cp + V(0, 1.15, -0.555), V(0, 0, 1), Vec3.UnitY),
                     new ButtonOptions { Label = "MAN IT", Glyph = "MAN IT", Round = true, Size = V(0.34, 0.09, 0.34), GlyphH = 0.075,
                         Color = new Rgba(0.9f, 0.18f, 0.15f), Team = t, LedId = GdFormat.F("gun.%d", (long)t) });
-                Box(t0, V(0.08, 0.5, 0.08), cp + V(0, 1.6, -0.62), DarkWood, default, false);
+                Plain(Box(t0, V(0.08, 0.5, 0.08), cp + V(0, 1.6, -0.62), DarkWood, default, false));
                 AddLed(GdFormat.F("gun.%d", (long)t), t0, WorldButtonPose.Face(cp + V(0, 1.92, -0.6), V(0, 0, 1), Vec3.UnitY),
                     new LedOptions { Size = new Vec2(0.95f, 0.24f), Text = "FREE" });
-                Build.Hint(t0, "GUNNER", cp + V(0, 2.35, -0.6), 32, gold, 16.0);
                 BuildBrace(t, col);
                 // The tower: brick, a team band, battlements, a door, a flag over the hut roof. Posts carry the hut.
                 var tp = R.TowerPos(t);
                 var tv = new GameObject(GdFormat.F("Tower%d", (long)t)).transform;
                 tv.SetParent(t0, false);
                 TowerVis[t] = tv.gameObject;
-                TowerCol[t] = Box(tv, V(R.TowerW, R.TowerH, R.TowerW), tp + V(0, R.TowerH * 0.5, 0), Brick);
-                Box(tv, V(R.TowerW + 0.06, 0.28, R.TowerW + 0.06), tp + V(0, 1.5, 0), col, default, false);
+                TowerCol[t] = Plain(Box(tv, V(R.TowerW, R.TowerH, R.TowerW), tp + V(0, R.TowerH * 0.5, 0), Brick));
+                Plain(Box(tv, V(R.TowerW + 0.06, 0.28, R.TowerW + 0.06), tp + V(0, 1.5, 0), col, default, false));
                 foreach (double cx in new[] { -0.45, 0.45 })
                     foreach (double cz in new[] { -0.45, 0.45 })
-                        Box(tv, V(0.3, 0.1, 0.3), tp + V(cx, R.TowerH + 0.05, cz), Brick.Darkened(0.2), default, false);
-                Box(tv, V(0.05, 0.85, 0.55), tp + V(R.F(t) * (R.TowerW * 0.5 + 0.03), 0.43, 0), DarkWood, default, false);
-                Cyl(tv, 0.035, 2.0, tp + V(0, R.TowerH + 1.0, 0), new Rgba(0.85f, 0.85f, 0.85f), default, false);
-                Box(tv, V(0.05, 0.42, 0.7), tp + V(0, R.TowerH + 1.75, 0.36), col, default, false);
+                        Plain(Box(tv, V(0.3, 0.1, 0.3), tp + V(cx, R.TowerH + 0.05, cz), Brick.Darkened(0.2), default, false));
+                Plain(Box(tv, V(0.05, 0.85, 0.55), tp + V(R.F(t) * (R.TowerW * 0.5 + 0.03), 0.43, 0), DarkWood, default, false));
+                Plain(Cyl(tv, 0.035, 2.0, tp + V(0, R.TowerH + 1.0, 0), new Rgba(0.85f, 0.85f, 0.85f), default, false));
+                Plain(Box(tv, V(0.05, 0.42, 0.7), tp + V(0, R.TowerH + 1.75, 0.36), col, default, false));
                 // What's left when it falls (shown by the client once the synced HP hits 0).
                 var rb = new GameObject(GdFormat.F("Rubble%d", (long)t)).transform;
                 rb.SetParent(t0, false);
@@ -103,21 +111,30 @@ namespace SmuckoDome.Modes.NeighborSiege
                 for (int i = 0; i < 7; i++)
                 {
                     double a = i * 2.4;
-                    Box(rb, V(0.45, 0.3, 0.35), tp + V(Math.Cos(a) * (0.2 + i * 0.12), 0.15, Math.Sin(a) * (0.2 + i * 0.12)), Brick, V(0, i * 37, 0), false);
+                    Plain(Box(rb, V(0.45, 0.3, 0.35), tp + V(Math.Cos(a) * (0.2 + i * 0.12), 0.15, Math.Sin(a) * (0.2 + i * 0.12)), Brick, V(0, i * 37, 0), false));
+                }
+                if (Build.Draws)
+                {
+                    SiegeLooks.Tower(tv, t);
+                    SiegeLooks.Rubble(rb, t);
+                    SiegeLooks.Bunker(t0, t);
+                    SiegeLooks.Gunner(t0, t, cp.ToUnity());
+                    SiegeLooks.Colours(t0, t, R.Yard(t, new Vec2(8.4f, -11.45f)).ToUnity());
                 }
                 rb.gameObject.SetActive(false);
-                Box(t0, V(4.6, 0.02, 3.2), tp + V(R.F(t) * 0.7, 0.01, 0), col.Darkened(0.3), default, false);
+                Plain(Box(t0, V(4.6, 0.02, 3.2), tp + V(R.F(t) * 0.7, 0.01, 0), col.Darkened(0.3), default, false));
                 foreach (double cx in new[] { -1.25, 1.25, 1.95 })
                     foreach (double cz in new[] { -1.25, 1.25 })
-                        Box(t0, V(0.09, R.RoofY, 0.09), tp + V(R.F(t) * cx, R.RoofY * 0.5, cz), Wood.Lightened(0.2), default, false);
+                        Plain(Box(t0, V(0.09, R.RoofY, 0.09), tp + V(R.F(t) * cx, R.RoofY * 0.5, cz), Wood.Lightened(0.2), default, false));
                 // The UPGRADES and SHOP counters: a button per thing on a slanted console, its name and price on an LED.
                 BuildCounter(t, 1, R.Upgrades, "upg");
-                Build.Board(t0, "UPGRADES\nlast the whole round", R.Yard(t, new Vec2(12.6f, 11.55f)), 180.0, 36);
+                Build.Board(t0, "UPGRADES", R.Yard(t, new Vec2(12.6f, 11.55f)), 180.0, 36);
                 BuildCounter(t, -1, R.Shop, "shop");
-                Build.Board(t0, "SHOP\ndrops into your bucket", R.Yard(t, new Vec2(13.9f, -11.55f)), 0.0, 36);
+                Build.Board(t0, "SHOP", R.Yard(t, new Vec2(13.9f, -11.55f)), 0.0, 36);
             }
             // Kenney neighbourhood around the play area (visual only)
             Build.Surround(t0, Vec3.Zero, new Vec2(21, 12), 17, "nwe");
+            Unseen();
             ClientBuild();
         }
 
@@ -139,8 +156,8 @@ namespace SmuckoDome.Modes.NeighborSiege
             double length = x1 - x0 + gap;
             double zc = zs * Math.Abs(items[0].At.Y);
             var c = R.Yard(t, new Vec2((float)((x0 + x1) * 0.5), (float)zc));
-            Box(t0, V(length, CounterH, CounterD), c + V(0, CounterH * 0.5, 0), Wood);
-            Box(t0, V(length + 0.08, 0.06, CounterD + 0.08), c + V(0, CounterH + 0.03, 0), DarkWood, default, false);
+            Box(t0, V(length, CounterH, CounterD), c + V(0, CounterH * 0.5, 0), new Rgba(0.27f, 0.3f, 0.32f));
+            Box(t0, V(length + 0.08, 0.06, CounterD + 0.08), c + V(0, CounterH + 0.03, 0), new Rgba(0.85f, 0.58f, 0.08f), default, false);
             double a = GdMath.DegToRad(CounterTilt);
             var n = V(0, Math.Cos(a), -zs * Math.Sin(a));      // out of the console, up and toward the yard
             var up = V(0, Math.Sin(a), zs * Math.Cos(a));      // up the slope
@@ -153,29 +170,20 @@ namespace SmuckoDome.Modes.NeighborSiege
                 var at = R.Yard(t, it.At);
                 string bid = GdFormat.F("%s.%d.%d", kind, (long)t, (long)i);
                 AddButton(bid, t0, WorldButtonPose.Face(V(at.X, con.Y, con.Z) + n * 0.026f, n, up),
-                    new ButtonOptions { Label = it.Name, Glyph = "BUY", Color = it.Color, Size = V(0.3, 0.08, 0.24), Team = t, LedId = bid });
+                    new ButtonOptions { Label = SiegeLooks.Say(it.Name), Glyph = "BUY", Color = it.Color, Size = V(0.3, 0.08, 0.24), Team = t, LedId = bid });
                 AddLed(bid, t0, WorldButtonPose.Face(V(at.X, CounterH * 0.52, c.Z + front * (CounterD * 0.5 + 0.002)), V(0, 0, front), Vec3.UnitY),
-                    new LedOptions { Size = new Vec2((float)(gap - 0.14), 0.3f), Text = GdFormat.F("%s\n$%d", it.Name, (long)it.Cost) });
+                    new LedOptions { Size = new Vec2((float)(gap - 0.14), 0.3f), Text = GdFormat.F("%s\n$%d", SiegeLooks.Say(it.Name), (long)it.Cost) });
                 // the thing itself, standing on the counter behind its button
                 var on = V(at.X, CounterH + 0.06, c.Z - front * 0.14);
                 switch (it.Id)
                 {
-                    case "melon":
-                        Build.Model(t0, "food/watermelon", on, V(0.42, 0.42, 0.42));
-                        break;
-                    case "bowling":
-                        Cyl(t0, 0.17, 0.32, on + V(0, 0.16, 0), new Rgba(0.12f, 0.1f, 0.3f), default, false);
-                        break;
-                    case "robot":
-                        Box(t0, V(0.3, 0.34, 0.24), on + V(0, 0.17, 0), new Rgba(0.75f, 0.78f, 0.82f), default, false);
-                        Box(t0, V(0.2, 0.06, 0.02), on + V(0, 0.24, front * 0.13), new Rgba(0.3f, 0.9f, 1.0f), default, false);
-                        break;
-                    case "toilet":
-                        Build.Model(t0, "furniture/toilet", on, V(0.5, 0.6, 0.55));
-                        break;
+                    case "melon": SiegeLooks.Ware(t0, it.Id, on.ToUnity(), 0.8f, 0.25f, 0f); break;
+                    case "bowling": SiegeLooks.Ware(t0, it.Id, on.ToUnity(), 1.0f, 0.2f, 0f); break;
+                    case "robot": SiegeLooks.Ware(t0, it.Id, on.ToUnity(), 0.72f, 0.16f, front > 0 ? 180f : 0f); break;
+                    case "toilet": SiegeLooks.Ware(t0, it.Id, on.ToUnity(), 0.6f, 0.4f, front > 0 ? 180f : 0f); break;
                     case "patch":
                         for (int k = 0; k < 3; k++)
-                            Box(t0, V(0.24, 0.11, 0.12), on + V(-0.13 + k * 0.13, 0.055 + (k % 2) * 0.11, 0), Brick, default, false);
+                            Box(t0, V(0.24, 0.11, 0.12), on + V(-0.13 + k * 0.13, 0.055 + (k % 2) * 0.11, 0), new Rgba(0.5f, 0.52f, 0.55f), default, false);
                         break;
                     case "reload":
                         Cyl(t0, 0.13, 0.04, on + V(0, 0.25, 0), new Rgba(0.85f, 0.85f, 0.8f), V(90, 0, 0), false);
@@ -198,7 +206,7 @@ namespace SmuckoDome.Modes.NeighborSiege
             var t0 = transform;
             var at = BracePost(t);
             var n = V(R.F(t), 0, 0);
-            Box(t0, V(0.16, 1.0, 0.16), at + V(0, 0.5, 0), DarkWood);
+            Box(t0, V(0.16, 1.0, 0.16), at + V(0, 0.5, 0), new Rgba(0.2f, 0.2f, 0.22f));
             Box(t0, V(0.14, 0.42, 0.5), at + V(0, 1.12, 0), new Rgba(0.95f, 0.8f, 0.15f));
             for (int k = 0; k < 3; k++)
                 Box(t0, V(0.145, 0.06, 0.5), at + V(0, 0.96 + k * 0.13, 0), Black, default, false);
