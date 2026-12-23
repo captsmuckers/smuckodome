@@ -25,6 +25,9 @@ namespace SmuckoDome.App.Yard
     /// wait S                                  let S seconds go by
     /// key K                                   press and let go (E sits in / gets out of the nearest vehicle)
     /// beside KIND                             stand beside that vehicle (kart cart chair mower tub hottub)
+    /// hold K[,K2] S                           hold keys for S seconds (W,D: drive to the right)
+    /// walk x,z                                turn there and walk until there (a joined player can't be put anywhere)
+    /// view PATH.png KIND dx,dy,dz[,tx,ty,tz] [fov]   from beside the first vehicle of that kind (its own axes, -Z ahead), looking at it (or at t)
     /// shot PATH.png                           what the player sees
     /// shot PATH.png x,y,z,tx,ty,tz [fov]      from there
     /// hud on|off
@@ -32,6 +35,7 @@ namespace SmuckoDome.App.Yard
     ///                                         loose things): two builds that should look the same can be compared with diff
     /// stats                                   log what the whole yard has to draw (renderers, triangles, lights)
     /// </code>
+    /// A joined player (<c>--join=HOST</c>) films too, at the game's own pace: no tp, beside, stats or dump there.
     /// </summary>
     public sealed class YardFilm : MonoBehaviour
     {
@@ -42,12 +46,15 @@ namespace SmuckoDome.App.Yard
         GameSession _s = null!;
         Keyboard _kb = null!;
         (Vector3 At, Quaternion Rot, float Fov)? _pin;
-        bool _hud = true, _draw;
+        bool _hud = true, _draw, _live;
 
         public static void Attach(GameObject go, GameSession s)
         {
-            go.AddComponent<YardFilm>()._s = s;
-            Time.captureDeltaTime = 1f / 30f;
+            var f = go.AddComponent<YardFilm>();
+            f._s = s;
+            f._live = !s.Net.IsServer;
+            if (!f._live)
+                Time.captureDeltaTime = 1f / 30f;
         }
 
         void OnEnable() => RenderPipelineManager.beginCameraRendering += Pin;
@@ -104,6 +111,40 @@ namespace SmuckoDome.App.Yard
                     InputSystem.QueueStateEvent(_kb, new KeyboardState());
                     yield return Wait(1.0);
                     break;
+                case "hold":
+                    Hold(p[1]);
+                    yield return Wait(F(p[2]));
+                    Hold("");
+                    break;
+                case "walk":
+                {
+                    var a = Fs(p[1]);
+                    Hold("W");
+                    for (int i = 0; i < 900; i++)
+                    {
+                        var d = new Vec3(a[0], 0, a[1]) - new Vec3(Me!.Position.X, 0, Me.Position.Z);
+                        if (d.Length() < 0.5f)
+                            break;
+                        Rig.Yaw = Mathf.Atan2(-d.X, -d.Z);
+                        yield return Step();
+                    }
+                    Hold("");
+                    yield return Wait(0.6);
+                    break;
+                }
+                case "view":
+                    foreach (var e in new List<IEntity>(_s.Entities.Values()))
+                        if (e is VehicleBody v && v.Valid && v.VehicleKind == p[2])
+                        {
+                            var a = Fs(p[3]);
+                            var on = v.DrawnPose;
+                            var at = on.position + on.rotation * new Vec3(a[0], a[1], a[2]).ToUnity();
+                            var to = a.Length > 3 ? on.position + on.rotation * new Vec3(a[3], a[4], a[5]).ToUnity() : on.position + Vector3.up * 0.35f;
+                            _pin = (at, Quaternion.LookRotation(to - at, Vector3.up), p.Length > 4 ? F(p[4]) : 50f);
+                            break;
+                        }
+                    yield return Picture(p[1]);
+                    break;
                 case "beside":
                     foreach (var e in new List<IEntity>(_s.Entities.Values()))
                         if (e is VehicleBody v && v.Valid && v.VehicleKind == p[1])
@@ -121,19 +162,30 @@ namespace SmuckoDome.App.Yard
                         var at = new Vec3(a[0], a[1], a[2]).ToUnity();
                         _pin = (at, Quaternion.LookRotation(new Vec3(a[3], a[4], a[5]).ToUnity() - at, Vector3.up), p.Length > 3 ? F(p[3]) : 60f);
                     }
-                    _draw = true;
-                    for (int i = 0; i < 4; i++)
-                        yield return Step();
-                    yield return new WaitForEndOfFrame();
-                    Save(p[1]);
-                    _draw = false;
-                    _pin = null;
-                    Debug.Log("YardFilm: " + p[1]);
+                    yield return Picture(p[1]);
                     break;
                 case "stats": Stats(); break;
                 case "dump": Dump(p[1]); break;
                 default: Debug.Log("YardFilm: what is \"" + p[0] + "\"?"); break;
             }
+        }
+
+        void Hold(string keys)
+        {
+            var ks = keys == "" ? Array.Empty<Key>() : Array.ConvertAll(keys.Split(','), k => (Key)Enum.Parse(typeof(Key), k, true));
+            InputSystem.QueueStateEvent(_kb, new KeyboardState(ks));
+        }
+
+        IEnumerator Picture(string path)
+        {
+            _draw = true;
+            for (int i = 0; i < 4; i++)
+                yield return Step();
+            yield return new WaitForEndOfFrame();
+            Save(path);
+            _draw = false;
+            _pin = null;
+            Debug.Log("YardFilm: " + path);
         }
 
         static void Stats()
@@ -202,8 +254,11 @@ namespace SmuckoDome.App.Yard
                 ShotCam.PinAt(p.At, p.Rot, p.Fov);
             else
                 ShotCam.PinAt(null, Quaternion.identity, 0f);
-            _s.Tick();
-            _s.Tick();
+            if (!_live)
+            {
+                _s.Tick();
+                _s.Tick();
+            }
             if (_s.RigImpl != null)
             {
                 Rig.Cam.cullingMask = _draw ? ~0 : 0;
@@ -211,7 +266,7 @@ namespace SmuckoDome.App.Yard
                     if (d.rootVisualElement != null)
                         d.rootVisualElement.style.display = _hud ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
             }
-            return null;
+            return _live ? new WaitForSecondsRealtime(1f / 30f) : null;
         }
 
         static void Save(string path)

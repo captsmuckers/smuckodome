@@ -86,6 +86,7 @@ namespace SmuckoDome.App
         public SmuckoDome.App.Lobby.Casino? Casino => Area?.Casino;
         /// <summary>SMUCKO'S is indoors: the camera keeps off its walls (CameraRig.SideClear).</summary>
         public override bool CamIndoors(System.Numerics.Vector3 focus) => Casino != null && SmuckoDome.App.Lobby.CasinoRoom.InCasino(focus);
+        public override float CamArm(Vec3 from, Vec3 dir, float len) => YardLayout.GarageArm(from, dir, len);
         YardPart[] _parts = Array.Empty<YardPart>();
         /// <summary>Seconds since the yard started (the balloons' wobble clock).</summary>
         public double Clock;

@@ -108,7 +108,10 @@ namespace SmuckoDome.Game.Entities
         /// front ones steer; a child "seat" is where a seated rider's centre is drawn (VehicleLook). Nothing happens without the model, or where nothing draws.</summary>
         void UseModel(GdDict<string, object?> d)
         {
-            if (!(d.TryGetValue("model", out var mv) && mv is string mn) || !SmuckoDome.Game.World.Build.Draws || SmuckoDome.Game.World.Models.Load(mn) == null)
+            if (!(d.TryGetValue("model", out var mv) && mv is string mn) || !SmuckoDome.Game.World.Build.Draws)
+                return;
+            System.Action<Transform>? made = null;
+            if (SmuckoDome.Game.World.Models.Load(mn) == null && !VehicleLook.Made.TryGetValue(mn, out made))
                 return;
             var rs = GetComponentsInChildren<Renderer>();
             if (rs.Length == 0)
@@ -133,7 +136,15 @@ namespace SmuckoDome.Game.Entities
             }
             else if (System.Math.Abs(yaw % 180.0) > 45.0)
                 fit = new Vector3(fit.z, fit.y, fit.x);
-            var m = SmuckoDome.Game.World.Models.Place(transform, mn, new Vector3(b.center.x, b.min.y, b.center.z),
+            GameObject? m;
+            if (made != null)
+            {
+                m = new GameObject(mn.Substring(mn.LastIndexOf('/') + 1));
+                m.transform.SetParent(transform, false);
+                made(m.transform);
+            }
+            else
+                m = SmuckoDome.Game.World.Models.Place(transform, mn, new Vector3(b.center.x, b.min.y, b.center.z),
                 SmuckoDome.Game.World.Build.EulerDeg(new Vec3(0, (float)yaw, 0)), fit, !uniform);
             if (m == null)
                 return;
@@ -153,7 +164,10 @@ namespace SmuckoDome.Game.Entities
                     }
             }
             VehicleLook.Attach(m, this);
+            _look = m.GetComponent<VehicleLook>();
         }
+
+        VehicleLook? _look;
 
         // ------------------------------------------------------------------ riders (vehicle.gd:292-368)
 
@@ -487,7 +501,7 @@ namespace SmuckoDome.Game.Entities
             _seated.Add(p);
             p.DrawnOn = this;
             if (seat is Vec3 s)
-                p.DrawnSeat = s.ToUnity();
+                p.DrawnSeat = s.ToUnity() - new Vector3(0f, _look != null ? _look.RiderDrop : 0f, 0f);   // (on the model's own seat)
         }
 
         /// <summary>vehicle.gd:576-579 _on_ground: a ray down the body's own up, ride height + 0.35, past itself.</summary>

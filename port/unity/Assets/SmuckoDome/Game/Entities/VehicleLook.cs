@@ -35,6 +35,11 @@ namespace SmuckoDome.Game.Entities
         /// <summary>The front wheels' angle a mode sets instead (null: read from how the vehicle turns): a drifting kart counter-steers.</summary>
         public float? SteerNow;
 
+        /// <summary>Models put together in code, by the name data "model" asks for: drawn while no art model of that name is installed (one that is
+        /// takes its place: Models.Load goes first). Each builds under the given root, in the vehicle's own space, with the same children
+        /// "wheel_.." and "seat". (The yard's: App/Yard/YardVehicles.)</summary>
+        public static readonly Dictionary<string, System.Action<Transform>> Made = new Dictionary<string, System.Action<Transform>>();
+
         /// <summary>Adds the look to a model placed under a vehicle (no-op without wheels or a seat marker).</summary>
         public static void Attach(GameObject model, VehicleBody vehicle)
         {
@@ -80,8 +85,10 @@ namespace SmuckoDome.Game.Entities
             Riders();
             if (_wheels.Count == 0)
                 return;
-            var pos = _body.position;
-            var fwd = _body.forward;   // (Unity +Z: the vehicle's forward, Godot -Z)
+            // (a vehicle drawn between ticks: by where it's drawn, or the wheels would stand still every other picture at 120 a second)
+            var at = _vehicle != null && _vehicle.Walks ? _vehicle.DrawnPose : new Pose(_body.position, _body.rotation);
+            var pos = at.position;
+            var fwd = at.rotation * Vector3.forward;   // (Unity +Z: the vehicle's forward, Godot -Z)
             float dt = Time.deltaTime;
             if (!_primed || dt <= 0f)
             {
@@ -100,13 +107,13 @@ namespace SmuckoDome.Game.Entities
             float want = Mathf.Abs(v) > 0.5f ? Mathf.Atan(_base * yawRate / Mathf.Abs(v)) * Mathf.Rad2Deg * Mathf.Sign(v) : 0f;
             _steer = Mathf.Lerp(_steer, SteerNow ?? Mathf.Clamp(want, -MaxSteer, MaxSteer), 1f - Mathf.Exp(-12f * dt));
             _dist += v * dt;
-            var up = _body.up;
-            var side = _body.right;
+            var up = at.rotation * Vector3.up;
+            var side = at.rotation * Vector3.right;
             foreach (var (t, rest, front, r) in _wheels)
             {
                 float roll = Mathf.Repeat(_dist / r * Mathf.Rad2Deg, 360f);
                 var turn = front ? Quaternion.AngleAxis(_steer, up) : Quaternion.identity;
-                t.rotation = turn * Quaternion.AngleAxis(roll, side) * (_body.rotation * rest);
+                t.rotation = turn * Quaternion.AngleAxis(roll, side) * (at.rotation * rest);
             }
         }
 
@@ -116,6 +123,12 @@ namespace SmuckoDome.Game.Entities
         {
             if (RiderDrop == 0f || _vehicle == null || _vehicle.Game == null)
                 return;
+            if (_vehicle.Walks)   // (drawn between ticks: VehicleBody.SeatRiders puts them on the model's seat)
+            {
+                if (_lowered.Count > 0)
+                    Restore(null);
+                return;
+            }
             var seats = new List<Vector3> { _body.TransformPoint(SmuckoDome.Game.Space.GdSpace.ToUnity(_vehicle.Seat)) };
             foreach (var s in _vehicle.Seats)
                 seats.Add(_body.TransformPoint(SmuckoDome.Game.Space.GdSpace.ToUnity(s)));

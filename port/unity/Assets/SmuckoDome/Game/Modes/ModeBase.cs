@@ -176,6 +176,9 @@ namespace SmuckoDome.Game.Modes
         /// <summary>camera_rig.gd:177-187 (opt-in) cam_bounds(focus): the room the orbit view belongs in (size zero = none):
         /// the pivot stays inside it and the arm never leaves it (Floor Is Lava's closed rooms).</summary>
         public virtual SmuckoDome.Core.Gd.Aabb CamRoom(Vec3 focus) => default;
+        /// <summary>How far the orbit camera may be from its pivot along dir (unit), at most len: something that's in its way and has no
+        /// collider (the yard's garage roof).</summary>
+        public virtual float CamArm(Vec3 from, Vec3 dir, float len) => len;
         /// <summary>The camera is indoors here (a cam room, or a mode's own rooms such as the casino): it keeps
         /// CameraRig.SideClear off the walls beside it.</summary>
         public virtual bool CamIndoors(Vec3 focus) => CamRoom(focus).Size != Vec3.Zero;
