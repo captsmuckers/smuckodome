@@ -58,23 +58,25 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Towers();
             if (!Draws)
                 return;
-            CityMaterials();
-            _pave = Pavement();
-            Pavements();
-            SignPlan();
-            CityLooks();
-            Streets();
-            HotelLook();
-            StreetDress();
-            Signs();
-            foreach (var c in _cuts)
-                CutLooks(c);
-           
-            PlacesLook();
-            HazardLooks();
-            Crowds();
-            LifeLook();
-            LobbyLife();
+            Later(CityMaterials);
+            Later(() => _pave = Pavement());
+            Later(Pavements);
+            Later(SignPlan);
+            Later(CityLooks);
+            Later(Streets);
+            Later(HotelLook);
+            Later(StreetDress);
+            Later(Signs);
+            Later(() =>
+            {
+                foreach (var c in _cuts)
+                    CutLooks(c);
+            });
+            Later(PlacesLook);
+            Later(HazardLooks);
+            Later(Crowds);
+            Later(LifeLook);
+            Later(LobbyLife);
         }
 
         /// <summary>The pavement over all the flat ground, in pieces of 24 m or less (the tunnels' own squares are .Under's).</summary>

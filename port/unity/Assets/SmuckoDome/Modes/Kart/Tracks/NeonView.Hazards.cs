@@ -557,19 +557,24 @@ namespace SmuckoDome.Modes.Kart.Tracks
         readonly List<(Material M, Color Glow)> _edges = new List<(Material, Color)>();
         float _power = 1f;
 
+        /// <summary>How much of <see cref="TrackView.Mine"/> was there when the hazards began.</summary>
+        int _hazardsFrom;
+
         /// <summary>Everything in the town that's on the mains: what glows, what's its own light, every lamp (not the road's edges, the warnings,
         /// the karts, or what the hazards are made of).</summary>
-        void Mains(int hazardsFrom)
+        void Mains()
         {
-            if (!Draws)
-                return;
             var seen = new HashSet<Material>(_always);
             foreach (var m in _always)
                 if (m != null && m.HasProperty(EmitId))
                     _edges.Add((m, m.GetColor(EmitId)));
-            for (int i = 0; i < Root.childCount && i < hazardsFrom; i++)
+            for (int i = 0; i < _hazardsFrom; i++)
             {
-                foreach (var r in Root.GetChild(i).GetComponentsInChildren<Renderer>(true))
+                if (i >= GateFrom && i < GateTo)
+                    continue;   // (the start gate has its own)
+                if (Mine[i] == null)
+                    continue;
+                foreach (var r in Mine[i].GetComponentsInChildren<Renderer>(true))
                     foreach (var m in r.sharedMaterials)
                     {
                         if (m == null || !seen.Add(m))
@@ -579,7 +584,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         if (emits || own)
                             _powered.Add((m, emits ? m.GetColor(EmitId) : Color.black, own ? m.GetColor(BaseId) : Color.white, emits));
                     }
-                foreach (var l in Root.GetChild(i).GetComponentsInChildren<Light>(true))
+                foreach (var l in Mine[i].GetComponentsInChildren<Light>(true))
                     _bulbs.Add((l, l.intensity));
             }
         }

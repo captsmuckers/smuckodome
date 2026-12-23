@@ -49,19 +49,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Solid();
             if (!Draws)
                 return;
-            Surfaces();
-            LampPlan();
-            Sky();
-            Deck();
-            Hangar();
-            RingHall();
-            CoreHall();
-            Ways();
-            Outside();
-            Greenhouse();
-            Life();
-            HazardLooks();
-            CommitGlows();
+            Later(Surfaces);
+            Later(LampPlan);
+            Later(Sky);
+            Later(Deck);
+            Later(Hangar);
+            Later(RingHall);
+            Later(CoreHall);
+            Later(Ways);
+            Later(Outside);
+            Later(Greenhouse);
+            Later(Life);
+            Later(HazardLooks);
+            Later(CommitGlows);
         }
 
         /// <summary>No grandstands in a hangar.</summary>

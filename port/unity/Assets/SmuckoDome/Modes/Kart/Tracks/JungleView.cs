@@ -48,20 +48,20 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Woods();   // (its trunks are solid: on every peer)
             if (!Draws)
                 return;
-            JungleMats();
-            Sky();
-            Land();
-            Country();
-            Road();
-            RiverLooks();
-            TempleLooks();
-            UnderLooks();
-            SnakeLooks();
-            Places();
-            Undergrowth();
-            Beasts();
-            HazardLooks();
-            Air();
+            Later(JungleMats);
+            Later(Sky);
+            Later(Land);
+            Later(Country);
+            Later(Road);
+            Later(RiverLooks);
+            Later(TempleLooks);
+            Later(UnderLooks);
+            Later(SnakeLooks);
+            Later(Places);
+            Later(Undergrowth);
+            Later(Beasts);
+            Later(HazardLooks);
+            Later(Air);
         }
 
         // ------------------------------------------------------------------ the land

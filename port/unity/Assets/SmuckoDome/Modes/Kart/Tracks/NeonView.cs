@@ -62,23 +62,20 @@ namespace SmuckoDome.Modes.Kart.Tracks
             ArcadeSolid();
             LoungeSolid();
             ClubRailSolid();
-            Streets();
-            NeonLines();
-            TunnelLooks();
+            Later(Streets);
+            Later(NeonLines);
+            Later(TunnelLooks);
             Plaza();
             // the wheel and the dance floor: their rims
             foreach (var c in new[] { NeonTrack.Wheel, NeonTrack.DanceFloor })
                 Cyl(NeonTrack.IslandR, RimHigh, W3(c, RimHigh * 0.5), Col(0.08, 0.04, 0.08));
-            if (Draws)
-            {
-                CasinoLook();
-                ArcadeLook();
-                LoungeLook();
-                ClubLook();
-            }
+            Later(CasinoLook);
+            Later(ArcadeLook);
+            Later(LoungeLook);
+            Later(ClubLook);
             Town();
-            TownLooks();
-            SkyLook();
+            Later(TownLooks);
+            Later(SkyLook);
             AlongRoad(W * 0.5 + 3.8, 24.0, (p, face, f) =>
             {
                 if (p.DistanceTo(ringC) > ringR + W + 6.0 && !ByArcade(p, 0.5) && T.DipAt(p).Dip == null)
@@ -88,14 +85,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             for (int x = -40; x < 120; x += 8)
                 Glow(V3(0.2, 0.2, 0.2), V3(x, 1.2, 132), Col(1.0, 0.85, 0.5), 0.0, 3.0);
             Box(V3(400, 0.05, 120), V3(60, 0.03, 194), Col(0.04, 0.06, 0.12, 0.9), Vec3.Zero, false);
-            NeonDress();
-            PadLights();
-            CastLooks();
-            int hazards = Root.childCount;   // (from here on: not on the town's mains)
-            HazardLooks();
-            DancerLook();
-            DragonLook();
-            Mains(hazards);
+            Later(NeonDress);
+            Later(PadLights);
+            Later(CastLooks);
+            Later(() => _hazardsFrom = Mine.Count);   // (from here on: not on the town's mains)
+            Later(HazardLooks);
+            Later(DancerLook);
+            Later(DragonLook);
+            Later(Mains);
         }
 
         /// <summary>neon.gd:92-107 _plaza: the plaza disc, the island (solid), the hologram fountain, the billboard.</summary>

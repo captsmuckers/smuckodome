@@ -13,7 +13,7 @@ namespace SmuckoDome.Tests.PlayMode
         [TearDown]
         public void Clean()
         {
-            Pics.Finish();
+            Pics.Finish(this);
             Pics.Drop();
         }
 
@@ -42,7 +42,7 @@ namespace SmuckoDome.Tests.PlayMode
         {
             using var hold = new ManualResetEventSlim();
             int mine = Thread.CurrentThread.ManagedThreadId, by = mine;
-            Pics.Begin();
+            Pics.Begin(this);
             var t = Make("test slow", px =>
             {
                 by = Thread.CurrentThread.ManagedThreadId;
@@ -51,8 +51,11 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.IsNotNull(t, "handed out before it's painted");
             Assert.AreEqual(1, Pics.Wet);
             yield return null;
+            Assert.IsFalse(Pics.Fill(), "none is dry");
             hold.Set();
-            Pics.Finish();
+            Pics.Finish(new object());
+            Assert.AreEqual(1, Pics.Wet, "somebody else's to finish");
+            Pics.Finish(this);
             Assert.AreEqual(0, Pics.Wet);
             Assert.IsFalse(t.isReadable);
             Assert.AreNotEqual(mine, by, "a worker's job");

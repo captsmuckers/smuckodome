@@ -53,6 +53,7 @@ namespace SmuckoDome.App
         {
             var f = go.AddComponent<KartFilm>();
             f._s = s;
+            Modes.Kart.Tracks.TrackView.AtOnce = true;
             string lab = Array.Find(Environment.GetCommandLineArgs(), a => a.StartsWith("--kart-lab=", StringComparison.Ordinal)) ?? "--kart-lab=kart";
             KartRaceMode.LabOverride = lab.Substring(11);   // (--kart-lab=kart16: sixteen of them)
             string path = Array.Find(Environment.GetCommandLineArgs(), a => a.StartsWith("--kart-film=", StringComparison.Ordinal))!.Substring(12);

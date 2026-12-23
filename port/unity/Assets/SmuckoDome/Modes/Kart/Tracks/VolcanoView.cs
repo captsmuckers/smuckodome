@@ -55,7 +55,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             RockMaterials();
             BuildGround();
-            Road();
+            Later(Road);
             MountainWalls();   // (claims the mountain: nothing below is put in it)
             RockRamp();
             Gully();
@@ -82,13 +82,13 @@ namespace SmuckoDome.Modes.Kart.Tracks
             });
             spires?.Commit(Root, "spires", _rock);
             WarningSign(V(13, -30), Vec2.Normalize(V(-0.35, 1)));
-            MountainLooks();
-            FallDressing();
-            HazardLooks();
-            Outcrops();
-            Valley();
-            Shores();
-            Dress();
+            Later(MountainLooks);
+            Later(FallDressing);
+            Later(HazardLooks);
+            Later(Outcrops);
+            Later(Valley);
+            Later(Shores);
+            Later(Dress);
         }
 
         /// <summary>The road (visual, as every flat road): worn basalt, one texture laid over the whole course, in short pieces

@@ -63,24 +63,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void Woods()
         {
-            Blocks? wood = Draws ? new Blocks() : null;
-            WildMesh[] broad = Array.Empty<WildMesh>(), slim = broad, pine = broad, giant = broad;
-            if (Draws)
-            {
-                broad = new[]
-                {
-                    WildMesh.Broad(S.Gold, S.Yellow, 1, 14f), WildMesh.Broad(S.Gold, S.Orange, 2, 16f), WildMesh.Broad(S.Orange, S.Gold, 3, 15f), WildMesh.Broad(S.Orange, S.Red, 4, 13f),
-                    WildMesh.Broad(S.Red, S.Orange, 5, 14f), WildMesh.Broad(S.Yellow, S.Gold, 6, 15f), WildMesh.Broad(S.Russet, S.Orange, 7, 17f), WildMesh.Broad(S.Olive, S.Yellow, 8, 15f),
-                };
-                slim = new[] { WildMesh.Slim(S.Yellow, 11, 14f), WildMesh.Slim(S.Gold, 12, 12f), WildMesh.Slim(S.Yellow, 13, 16f) };
-                pine = new[] { WildMesh.Conifer(S.Pine, 21, 19f), WildMesh.Conifer(S.Pine, 22, 15f), WildMesh.Conifer(S.Gold, 23, 18f) };
-                giant = new[] { WildMesh.Giant(31, 46f, 1.9f), WildMesh.Giant(32, 40f, 1.6f), WildMesh.Giant(33, 52f, 2.2f) };
-            }
+            var trees = new List<Tree>();
             int id = 0;
-            void Put(WildMesh[] kinds, int k, Vec2 p, float size)
+            void Put(Sort kinds, int k, Vec2 p, float size)
             {
-                if (wood != null)
-                    wood.At(p).Add(kinds[k % kinds.Length], Matrix4x4.TRS(U(p, High(p) - 0.1), Quaternion.Euler(0, Hs(id, 5, 9101) * 360f, 0), new Vector3(size, size * (0.92f + 0.2f * Hs(id, 6, 9101)), size)));
+                if (Draws)
+                    trees.Add(new Tree(kinds, k, p, Matrix4x4.TRS(U(p, High(p) - 0.1), Quaternion.Euler(0, Hs(id, 5, 9101) * 360f, 0), new Vector3(size, size * (0.92f + 0.2f * Hs(id, 6, 9101)), size))));
             }
             // the redwoods, round the hollow one
             for (int i = -6; i <= 6; i++)
@@ -92,7 +80,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         continue;
                     Claim(p, 3.2);
                     Build.Collider(Root, V3(3.4, 9, 3.4), W3(p, Lie(p) + 4.0), id * 20.0);
-                    Put(giant, id, p, 0.85f + 0.3f * Hs(id, 4, 9102));
+                    Put(Sort.Giant, id, p, 0.85f + 0.3f * Hs(id, 4, 9102));
                 }
             // the rest, on a shaken grid
             const float Step = 5.6f;
@@ -117,13 +105,44 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     }
                     float hue = Noise(p, 26f, 9104) + 0.35f * (Hs(id, 4, 9103) - 0.5f), kind = Hs(id, 7, 9103), size = 0.82f + 0.42f * Hs(id, 8, 9103);
                     if (kind < 0.16f)
-                        Put(pine, (int)(Hs(id, 9, 9103) * 9f), p, size);
+                        Put(Sort.Pine, (int)(Hs(id, 9, 9103) * 9f), p, size);
                     else if (kind < 0.36f)
-                        Put(slim, id, p, size);
+                        Put(Sort.Slim, id, p, size);
                     else
-                        Put(broad, hue < 0.25f ? 4 + id % 2 * 2 : hue < 0.42f ? 3 + id % 2 : hue < 0.58f ? 2 : hue < 0.8f ? id % 2 : 5 + id % 3 * 2 % 3, p, size);
+                        Put(Sort.Broad, hue < 0.25f ? 4 + id % 2 * 2 : hue < 0.42f ? 3 + id % 2 : hue < 0.58f ? 2 : hue < 0.8f ? id % 2 : 5 + id % 3 * 2 % 3, p, size);
                 }
-            wood?.Commit(Root, "wood", true, true);
+            Later(() => WoodLooks(trees));
+        }
+
+        enum Sort { Broad, Slim, Pine, Giant }
+
+        /// <summary>A tree planted: of which sort, which one of them, where and how it stands.</summary>
+        readonly struct Tree
+        {
+            public readonly Sort Of;
+            public readonly int K;
+            public readonly Vec2 P;
+            public readonly Matrix4x4 M;
+            public Tree(Sort of, int k, Vec2 p, Matrix4x4 m) => (Of, K, P, M) = (of, k, p, m);
+        }
+
+        void WoodLooks(List<Tree> trees)
+        {
+            var wood = new Blocks();
+            var broad = new[]
+            {
+                WildMesh.Broad(S.Gold, S.Yellow, 1, 14f), WildMesh.Broad(S.Gold, S.Orange, 2, 16f), WildMesh.Broad(S.Orange, S.Gold, 3, 15f), WildMesh.Broad(S.Orange, S.Red, 4, 13f),
+                WildMesh.Broad(S.Red, S.Orange, 5, 14f), WildMesh.Broad(S.Yellow, S.Gold, 6, 15f), WildMesh.Broad(S.Russet, S.Orange, 7, 17f), WildMesh.Broad(S.Olive, S.Yellow, 8, 15f),
+            };
+            var slim = new[] { WildMesh.Slim(S.Yellow, 11, 14f), WildMesh.Slim(S.Gold, 12, 12f), WildMesh.Slim(S.Yellow, 13, 16f) };
+            var pine = new[] { WildMesh.Conifer(S.Pine, 21, 19f), WildMesh.Conifer(S.Pine, 22, 15f), WildMesh.Conifer(S.Gold, 23, 18f) };
+            var giant = new[] { WildMesh.Giant(31, 46f, 1.9f), WildMesh.Giant(32, 40f, 1.6f), WildMesh.Giant(33, 52f, 2.2f) };
+            foreach (var t in trees)
+            {
+                var kinds = t.Of == Sort.Broad ? broad : t.Of == Sort.Slim ? slim : t.Of == Sort.Pine ? pine : giant;
+                wood.At(t.P).Add(kinds[t.K % kinds.Length], t.M);
+            }
+            wood.Commit(Root, "wood", true, true);
         }
 
         static bool Inside(Vec2 p, double by)

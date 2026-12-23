@@ -50,20 +50,20 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Pines();   // (their trunks are solid: on every peer)
             if (!Draws)
                 return;
-            SnowMats();
-            Sky();
-            Land();
-            Country();
-            Road();
-            IceLooks();
-            LakeLooks();
-            RidgeLooks();
-            StationLooks();
-            VillageLooks();
-            RunLooks();
-            People();
-            HazardLooks();
-            SlideLooks();
+            Later(SnowMats);
+            Later(Sky);
+            Later(Land);
+            Later(Country);
+            Later(Road);
+            Later(IceLooks);
+            Later(LakeLooks);
+            Later(RidgeLooks);
+            Later(StationLooks);
+            Later(VillageLooks);
+            Later(RunLooks);
+            Later(People);
+            Later(HazardLooks);
+            Later(SlideLooks);
         }
 
         // ------------------------------------------------------------------ heights
@@ -525,10 +525,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>Thick below, thin up high; snow on every bough.</summary>
         void Pines()
         {
-            Blocks? wood = Draws ? new Blocks() : null;
-            var kinds = new WildMesh[4];
-            for (int k = 0; k < 4 && Draws; k++)
-                kinds[k] = SnowPine(k, 9f + 3f * k);
+            var trees = new List<(int K, Vec2 P, Matrix4x4 M)>();
             var l = N.Land;
             const float Step = 6.4f;
             int id = 0;
@@ -546,9 +543,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     if (RoadDist(p) < 30.0 || ShortcutDist(p) < 20.0)
                         Collider(V3(0.9, 6, 0.9), W3(p, y + 2.5), 0.0);
                     float size = 0.8f + 0.5f * Hs(id, 4, 8081);
-                    wood?.At(p).Add(kinds[id % 4], Matrix4x4.TRS(L(p, -0.15), Quaternion.Euler(0, id * 47f, 0), Vector3.one * size));
+                    if (Draws)
+                        trees.Add((id % 4, p, Matrix4x4.TRS(L(p, -0.15), Quaternion.Euler(0, id * 47f, 0), Vector3.one * size)));
                 }
-            wood?.Commit(Root, "pines", true, true);
+            Later(() =>
+            {
+                var wood = new Blocks();
+                var kinds = new WildMesh[4];
+                for (int k = 0; k < 4; k++)
+                    kinds[k] = SnowPine(k, 9f + 3f * k);
+                foreach (var t in trees)
+                    wood.At(t.P).Add(kinds[t.K], t.M);
+                wood.Commit(Root, "pines", true, true);
+            });
         }
 
         static WildMesh SnowPine(int seed, float tall)

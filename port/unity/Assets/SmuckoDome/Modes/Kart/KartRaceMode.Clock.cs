@@ -84,7 +84,8 @@ namespace SmuckoDome.Modes.Kart
             if (!Game.IsServer)
                 Start.Run(dt);
             LightsFrame();
-            View?.Frame(HazClock, dt);
+            if (View is { Ready: true })
+                View.Frame(HazClock, dt);
         }
     }
 }

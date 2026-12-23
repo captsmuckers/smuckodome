@@ -47,24 +47,24 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Walls_();
             if (!Draws)
                 return;
-            Paints();
-            Sky();
-            Land();
-            Country();
-            Road();
-            Paving();
-            Verges_();
-            Sea();
-            Town();
-            Cliffs();
-            Cave();
-            Warships();
-            Wreck();
-            Causeway();
-            Home();
-            Kraken();
-            Crew();
-            HazardLooks();
+            Later(Paints);
+            Later(Sky);
+            Later(Land);
+            Later(Country);
+            Later(Road);
+            Later(Paving);
+            Later(Verges_);
+            Later(Sea);
+            Later(Town);
+            Later(Cliffs);
+            Later(Cave);
+            Later(Warships);
+            Later(Wreck);
+            Later(Causeway);
+            Later(Home);
+            Later(Kraken);
+            Later(Crew);
+            Later(HazardLooks);
         }
 
         // ------------------------------------------------------------------ small things

@@ -148,8 +148,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     g.layer = LavaLayer;
             foreach (var g in _lake)
                 g.layer = LavaLayer;
-            foreach (var l in Root.GetComponentsInChildren<Light>(true))
-                l.cullingMask &= ~(1 << LavaLayer);
+            foreach (var part in Scenery())
+                foreach (var l in part.GetComponentsInChildren<Light>(true))
+                    l.cullingMask &= ~(1 << LavaLayer);
         }
 
         /// <summary>Unity's own TransparentFX layer: drawn by every camera, left out by this track's lamps.</summary>

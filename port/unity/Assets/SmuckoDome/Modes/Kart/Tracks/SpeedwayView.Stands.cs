@@ -35,7 +35,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             float bw = wide / blocks;
             var rt = Quaternion.LookRotation(f) * Vector3.right;
             Vector3 World(float x, float y, float z) => foot + rt * x + Vector3.up * y + f * z;
-            for (int k = 0; k < blocks; k++)
+            for (int block = 0; block < blocks; block++)
+            {
+                int k = block;
+                Later(() => Block(k));
+            }
+            void Block(int k)
             {
                 float x0 = -wide * 0.5f + k * bw, x1 = x0 + bw, xs = x0 + 1.3f;   // (its stairs first, then its seats)
                 var m = new PaintMesh().At(foot, f);

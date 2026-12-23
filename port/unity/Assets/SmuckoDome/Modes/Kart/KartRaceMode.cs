@@ -161,7 +161,7 @@ namespace SmuckoDome.Modes.Kart
         {
             NetCleanup();
             ClientCleanup();
-            View?.Gone();
+            View?.Leave();
             _look.Restore();   // (kart_race.gd:324-345 _exit_tree)
         }
 

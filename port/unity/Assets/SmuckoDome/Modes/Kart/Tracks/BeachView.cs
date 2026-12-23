@@ -49,26 +49,26 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Solids_();
             if (!Draws)
                 return;
-            Skins();
-            Sky();
-            Land();
-            Country();
-            Road();
-            Sea();
-            Front();
-            Coaster();
-            _fab = new Fab();   // (lamps in there)
-            Funhouse();
-            _fab = new Fab(Wide);
-            Pier();
-            BigWheel();
-            _fab = new Fab();
-            GhostTrain();
-            _fab = new Fab(Wide);
-            Sands();
-            Crew();
-            HazardLooks();
-            CommitBulbs();
+            Later(Skins);
+            Later(Sky);
+            Later(Land);
+            Later(Country);
+            Later(Road);
+            Later(Sea);
+            Later(Front);
+            Later(Coaster);
+            Later(() => _fab = new Fab());   // (lamps in there)
+            Later(Funhouse);
+            Later(() => _fab = new Fab(Wide));
+            Later(Pier);
+            Later(BigWheel);
+            Later(() => _fab = new Fab());
+            Later(GhostTrain);
+            Later(() => _fab = new Fab(Wide));
+            Later(Sands);
+            Later(Crew);
+            Later(HazardLooks);
+            Later(CommitBulbs);
         }
 
         /// <summary>(no grandstand: the people here are watching the sunset)</summary>

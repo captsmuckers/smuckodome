@@ -46,13 +46,10 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Ground();
             foreach (var (what, at) in CourtTrack.ScenerySpots)
                 Claim(at.GetCenter(), 0.1);
-            if (Draws)
-            {
-                Edges();
-                Asphalt_();
-                Kerbs();
-                Gravel();
-            }
+            Later(Edges);
+            Later(Asphalt_);
+            Later(Kerbs);
+            Later(Gravel);
             Stands_();
             Pits();
             Paddock();

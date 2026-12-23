@@ -78,7 +78,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         static readonly Dictionary<string, Texture2D> _kept = new Dictionary<string, Texture2D>();
         static readonly List<(Func<bool> Done, Action Fill)> _wet = new List<(Func<bool>, Action)>();
-        static bool _building;
+        /// <summary>Who is building (null: nobody).</summary>
+        static object? _by;
 
         /// <summary>How many pictures are kept, and their memory (bytes, mipmaps too).</summary>
         public static (int N, long Bytes) Kept
@@ -121,7 +122,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     t.SetPixels((Color[])(object)px);
                 t.Apply(t.mipmapCount > 1, true);
             }
-            if (_building)
+            if (_by != null)
                 _wet.Add((() => sheet.Done, Fill));
             else
                 Fill();
@@ -138,13 +139,29 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>A painter's rows, on as many cores as there are.</summary>
         public static void Rows(int n, Action<int> row) => Parallel.For(0, n, row);
 
-        /// <summary>A track's build starts: its pictures may come later.</summary>
-        public static void Begin() => _building = true;
+        /// <summary>A track's build starts: its pictures may come later. (Another one's, given up half way, leaves its wet ones to this.)</summary>
+        public static void Begin(object by) => _by = by;
 
-        /// <summary>The build is over: every picture is filled when this returns.</summary>
-        public static void Finish()
+        /// <summary>Fill one picture whose painter is done; false when none is.</summary>
+        public static bool Fill()
         {
-            _building = false;
+            for (int i = 0; i < _wet.Count; i++)
+                if (_wet[i].Done())
+                {
+                    var fill = _wet[i].Fill;
+                    _wet.RemoveAt(i);
+                    fill();
+                    return true;
+                }
+            return false;
+        }
+
+        /// <summary>by's build is over: every picture is filled when this returns. (Nothing happens if somebody else is building now.)</summary>
+        public static void Finish(object by)
+        {
+            if (_by != by)
+                return;
+            _by = null;
             try
             {
                 foreach (var (_, fill) in _wet)

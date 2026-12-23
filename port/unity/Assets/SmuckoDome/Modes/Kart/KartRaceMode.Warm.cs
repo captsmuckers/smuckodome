@@ -52,7 +52,7 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>Every drawn frame. Over once the lights are green, wherever it got to (somebody joining a race gets none).</summary>
         void WarmFrame()
         {
-            if (T == null || !TrackView.Draws || _warmAt < 0)
+            if (T == null || !TrackView.Draws || _warmAt < 0 || View is { Ready: false })
                 return;
             if (HazClockRuns || _warmWay != null && _warmAt >= _warmWay.Count)
             {

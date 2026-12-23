@@ -50,18 +50,18 @@ namespace SmuckoDome.Modes.Kart.Tracks
             WorksSolid();
             if (!Draws)
                 return;
-            Skins();
-            Sky();
-            Land();
-            Road();
-            HallShell();
-            HallThings();
-            LineThings();
-            TowerLook();
-            YardThings();
-            Signs();
-            HazardLooks();
-            People();
+            Later(Skins);
+            Later(Sky);
+            Later(Land);
+            Later(Road);
+            Later(HallShell);
+            Later(HallThings);
+            Later(LineThings);
+            Later(TowerLook);
+            Later(YardThings);
+            Later(Signs);
+            Later(HazardLooks);
+            Later(People);
         }
 
         /// <summary>(no grandstand: nobody has ever paid to watch this)</summary>

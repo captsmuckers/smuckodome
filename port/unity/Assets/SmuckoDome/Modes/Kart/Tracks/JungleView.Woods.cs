@@ -188,33 +188,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         void Woods()
         {
-            Blocks? wood = Draws ? new Blocks() : null;
-            WildMesh[] giant = Array.Empty<WildMesh>(), canopy = giant, palm = giant, low = giant;
-            if (Draws)
-            {
-                giant = new[] { Canopy(1, 40f, 1.7f, S.Jungle, S.Deep), Canopy(2, 46f, 2.0f, S.Jungle, S.Lime), Canopy(3, 36f, 1.5f, S.Deep, S.Jungle) };
-                canopy = new[] { Canopy(11, 23f, 0.8f, S.Jungle, S.Lime), Canopy(12, 27f, 0.95f, S.Lime, S.Jungle), Canopy(13, 21f, 0.75f, S.Deep, S.Jungle), Canopy(14, 25f, 0.85f, S.Jungle, S.Deep) };
-                palm = new[] { Palm(21, 9f), Palm(22, 12f), Palm(23, 7f), Palm(24, 14f) };
-                low = new[] { WildMesh.Broad(S.Jungle, S.Lime, 31, 10f), WildMesh.Broad(S.Lime, S.Jungle, 32, 8.5f), WildMesh.Broad(S.Jungle, S.Fern, 33, 9f), WildMesh.Broad(S.Deep, S.Jungle, 34, 11f) };
-            }
+            var trees = new List<Tree>();
             int id = 0;
-            void Put(WildMesh[] kinds, int k, Vec2 p, float size)
-                => wood?.At(p).Add(kinds[k % kinds.Length], Matrix4x4.TRS(U(p, Surf(p) - 0.1), Quaternion.Euler(0, Hs(id, 5, 7211) * 360f, 0), new Vector3(size, size * (0.9f + 0.2f * Hs(id, 6, 7211)), size)));
+            void Put(Sort kinds, int k, Vec2 p, float size)
+            {
+                if (Draws)
+                    trees.Add(new Tree(kinds, k, p, Matrix4x4.TRS(U(p, Surf(p) - 0.1), Quaternion.Euler(0, Hs(id, 5, 7211) * 360f, 0), new Vector3(size, size * (0.9f + 0.2f * Hs(id, 6, 7211)), size))));
+            }
             // the python's own tree
             var (foot, way) = PythonTree();
             Claim(foot, 4.5);
             Collider(V3(4.2, 14, 4.2), W3(foot, 6.0), 15.0);
-            if (wood != null)
-            {
-                var m = wood.At(foot);
-                m.Add(Canopy(2, 38f, 2.2f, S.Jungle, S.Deep), Matrix4x4.TRS(L(foot), Quaternion.Euler(0, 40, 0), Vector3.one));
-                Vector3 a = U(foot, PythonY - 2.6), b = U(foot + way * 7f, PythonY - 0.1), c = U(foot + way * 14f, PythonY), e = U(foot + way * 21f, PythonY + 1.6);
-                m.Limb(a, b, 1.15f, 0.62f, S.Bark, 9, 5, 0.15f, false, 0.3f, 0.7f).Limb(b, c, 0.62f, 0.5f, S.Bark, 9, 6, 0.08f, false, 0.4f, 0.75f).Limb(c, e, 0.5f, 0.2f, S.Bark, 7, 7, 0.08f, false, 0.4f, 0.75f);
-                for (int k = 0; k < 7; k++)
-                    m.Blob(e + new Vector3(2.2f * Mathf.Cos(k * 2.4f), 0.6f + 0.5f * (k % 3), 2.6f * Mathf.Sin(k * 2.4f)), new Vector3(2f, 1f, 2f), k % 2 == 0 ? S.Jungle : S.Lime, k, 0.3f, 0.1f, 0.9f, null, 8, 4);
-                for (int k = 0; k < 9; k++)
-                    Vine(m, Vector3.Lerp(b, e, k / 8f), k % 3 == 1 ? 2.0f : 3.2f, 900 + k);
-            }
             // jungle right up against the great snake: palms before and between its arches, their leaves over its body
             var gs = Shell("great_snake");
             foreach (var (ds, lat, k) in new[] { (-6.5, -11.5, 3), (-7.5, 11.8, 1), (-2.5, 17.5, 0), (-3.0, -17.0, 0), (7.3, 9.9, 2), (15.8, -9.9, 2), (15.6, 18.5, 1), (24.5, -12.5, 3) })
@@ -225,7 +209,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     continue;
                 Claim(p, 1.2);
                 Collider(V3(0.9, 7, 0.9), W3(p, Surf(p) + 3.0), 0.0);
-                Put(palm, k, p, 1.05f);
+                Put(Sort.Palm, k, p, 1.05f);
             }
             // giants, few and far apart; then everything else on a shaken grid
             for (int pass = 0; pass < 2; pass++)
@@ -248,13 +232,49 @@ namespace SmuckoDome.Modes.Kart.Tracks
                             _trunks.Add(p);
                         if (road < 40.0)
                             Collider(pass == 0 ? V3(3.2, 9, 3.2) : V3(1.1, 7, 1.1), W3(p, Surf(p) + 3.0), id * 20.0);
-                        if (pass == 0) Put(giant, id, p, size);
-                        else if (kind < 0.4f) Put(canopy, id, p, size);
-                        else if (kind < 0.68f) Put(palm, id, p, size);
-                        else Put(low, id, p, size);
+                        if (pass == 0) Put(Sort.Giant, id, p, size);
+                        else if (kind < 0.4f) Put(Sort.Canopy, id, p, size);
+                        else if (kind < 0.68f) Put(Sort.Palm, id, p, size);
+                        else Put(Sort.Low, id, p, size);
                     }
             }
-            wood?.Commit(Root, "jungle", true, true);
+            Later(() => WoodLooks(foot, way, trees));
+        }
+
+        enum Sort { Giant, Canopy, Palm, Low }
+
+        /// <summary>A tree planted: of which sort, which one of them, where and how it stands.</summary>
+        readonly struct Tree
+        {
+            public readonly Sort Of;
+            public readonly int K;
+            public readonly Vec2 P;
+            public readonly Matrix4x4 M;
+            public Tree(Sort of, int k, Vec2 p, Matrix4x4 m) => (Of, K, P, M) = (of, k, p, m);
+        }
+
+        /// <summary>The python's own tree (at foot, its bough along way), then all the others.</summary>
+        void WoodLooks(Vec2 foot, Vec2 way, List<Tree> trees)
+        {
+            var wood = new Blocks();
+            var giant = new[] { Canopy(1, 40f, 1.7f, S.Jungle, S.Deep), Canopy(2, 46f, 2.0f, S.Jungle, S.Lime), Canopy(3, 36f, 1.5f, S.Deep, S.Jungle) };
+            var canopy = new[] { Canopy(11, 23f, 0.8f, S.Jungle, S.Lime), Canopy(12, 27f, 0.95f, S.Lime, S.Jungle), Canopy(13, 21f, 0.75f, S.Deep, S.Jungle), Canopy(14, 25f, 0.85f, S.Jungle, S.Deep) };
+            var palm = new[] { Palm(21, 9f), Palm(22, 12f), Palm(23, 7f), Palm(24, 14f) };
+            var low = new[] { WildMesh.Broad(S.Jungle, S.Lime, 31, 10f), WildMesh.Broad(S.Lime, S.Jungle, 32, 8.5f), WildMesh.Broad(S.Jungle, S.Fern, 33, 9f), WildMesh.Broad(S.Deep, S.Jungle, 34, 11f) };
+            var m = wood.At(foot);
+            m.Add(Canopy(2, 38f, 2.2f, S.Jungle, S.Deep), Matrix4x4.TRS(L(foot), Quaternion.Euler(0, 40, 0), Vector3.one));
+            Vector3 a = U(foot, PythonY - 2.6), b = U(foot + way * 7f, PythonY - 0.1), c = U(foot + way * 14f, PythonY), e = U(foot + way * 21f, PythonY + 1.6);
+            m.Limb(a, b, 1.15f, 0.62f, S.Bark, 9, 5, 0.15f, false, 0.3f, 0.7f).Limb(b, c, 0.62f, 0.5f, S.Bark, 9, 6, 0.08f, false, 0.4f, 0.75f).Limb(c, e, 0.5f, 0.2f, S.Bark, 7, 7, 0.08f, false, 0.4f, 0.75f);
+            for (int k = 0; k < 7; k++)
+                m.Blob(e + new Vector3(2.2f * Mathf.Cos(k * 2.4f), 0.6f + 0.5f * (k % 3), 2.6f * Mathf.Sin(k * 2.4f)), new Vector3(2f, 1f, 2f), k % 2 == 0 ? S.Jungle : S.Lime, k, 0.3f, 0.1f, 0.9f, null, 8, 4);
+            for (int k = 0; k < 9; k++)
+                Vine(m, Vector3.Lerp(b, e, k / 8f), k % 3 == 1 ? 2.0f : 3.2f, 900 + k);
+            foreach (var t in trees)
+            {
+                var kinds = t.Of == Sort.Giant ? giant : t.Of == Sort.Canopy ? canopy : t.Of == Sort.Palm ? palm : low;
+                wood.At(t.P).Add(kinds[t.K % kinds.Length], t.M);
+            }
+            wood.Commit(Root, "jungle", true, true);
         }
 
         /// <summary>May looks-only things lie at p: off the road's edge, the shortcut, the snake, the pit, indoors.</summary>

@@ -204,11 +204,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 return;
             m.Commit(Root, "trackside");
             flags.Commit(Root, "marshals");
-            Hills();
-            Live();
+            Later(Hills);
+            Later(Live);
+            Later(Tell);
+        }
+
+        void Tell()
+        {
             long tris = 0;
             int draws = 0;
-            foreach (var f in Root.GetComponentsInChildren<MeshFilter>())
+            foreach (var part in Scenery())
+                foreach (var f in part.GetComponentsInChildren<MeshFilter>())
                 if (f.sharedMesh != null && f.GetComponent<Renderer>() is Renderer r && r.enabled)
                 {
                     for (int k = 0; k < f.sharedMesh.subMeshCount; k++)
@@ -298,8 +304,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 if (Draws && Model(fir ? "nature/tree_pineRoundA" : Trees[k % 5], W3(p), V3(0, h, 0), yaw) == null)
                     _wood.Add((p, (float)h, fir));
             }
-            if (!Draws)
-                return;
+            Later(FarWoods);
+        }
+
+        void FarWoods()
+        {
             // and woods on the way to the hills (made in code: far off, hundreds in one mesh)
             for (int k = 0; k < 1100; k++)
             {

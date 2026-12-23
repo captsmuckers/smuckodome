@@ -63,10 +63,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             CatacombsSolid();
             NoScenery.Add(K.Water[0].Grow(2f));
             HouseLooks();        // (first: the lights are first come, first served)
-            CatacombsLooks();
-            if (Draws)
-                HazardLooks();
-            Road();
+            Later(CatacombsLooks);
+            Later(HazardLooks);
+            Later(Road);
             var rng = new GodotRng(7801);
             Crypts();
             Chapel();
@@ -84,27 +83,39 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     DeadTree(p, rng);
             }
             PumpkinPatch(rng);
-            if (!Draws)
-                return;
+            Later(MoonLook);
+            Later(() => Verges("kart_verge", 1.6, 6f, new UnityEngine.Color(0.55f, 0.5f, 0.5f), p => Outdoors(p, 0.0)));
+            Later(() => Patches(7851, "kart_worn", 2.5, 5.0, p => Outdoors(p, 3.0) && DressOk(p)));
+            Later(() => EdgeScatter(7852, DeadScatter, 1.9, 6.0, 0.7, p => Outdoors(p, 0.5) && DressOk(p)));
+            Later(Spectators);
+            Later(Fences);
+            Later(() =>
+            {
+                foreach (var m in new[] { V(-44, -222), V(16, -188), V(52, -214), V(26, -44), V(86, -8), V(-26, -24) })
+                    Fx("mist", W3(m, 0.2), 1.1f);
+            });
+            Later(Horizon);
+            Later(Pond);
+            Later(OpenGraves);
+            Later(() =>
+            {
+                foreach (var (m, y, s) in new[] { (V(2, -226), 0.1, 1.2f), (V(36, -196), 0.1, 1.0f), (V(100, -60), 0.1, 1.7f), (V(74, 30), 0.1, 1.6f), (V(-34, 10), 0.1, 1.6f) })
+                    if (Outdoors(m, 2.0))
+                        Fx("mist", W3(m, y), s);
+            });
+            Later(() =>
+            {
+                foreach (var m in new[] { V(-26, -8), V(26, -12), V(-24, -34) })
+                    Light(W3(m, 9.0), Col(0.45, 0.55, 1.0), 30.0, 60.0);
+            });
+        }
+
+        void MoonLook()
+        {
             var moon = RockMesh.Put(Root, "moon", RockMesh.Ring(0f), Mats.Glowing(new UnityEngine.Color(0.5f, 0.5f, 0.45f), new UnityEngine.Color(1.5f, 1.5f, 1.3f), "manor_moon"), false)!;
             moon.transform.localPosition = U(V(150, -330), 130.0);
             moon.transform.localRotation = UnityEngine.Quaternion.FromToRotation(UnityEngine.Vector3.up, U(V(-20, -60)) - moon.transform.localPosition);
             moon.transform.localScale = new UnityEngine.Vector3(22f, 1f, 22f);
-            Verges("kart_verge", 1.6, 6f, new UnityEngine.Color(0.55f, 0.5f, 0.5f), p => Outdoors(p, 0.0));
-            Patches(7851, "kart_worn", 2.5, 5.0, p => Outdoors(p, 3.0) && DressOk(p));
-            EdgeScatter(7852, DeadScatter, 1.9, 6.0, 0.7, p => Outdoors(p, 0.5) && DressOk(p));
-            Spectators();
-            Fences();
-            foreach (var m in new[] { V(-44, -222), V(16, -188), V(52, -214), V(26, -44), V(86, -8), V(-26, -24) })
-                Fx("mist", W3(m, 0.2), 1.1f);
-            Horizon();
-            Pond();
-            OpenGraves();
-            foreach (var (m, y, s) in new[] { (V(2, -226), 0.1, 1.2f), (V(36, -196), 0.1, 1.0f), (V(100, -60), 0.1, 1.7f), (V(74, 30), 0.1, 1.6f), (V(-34, 10), 0.1, 1.6f) })
-                if (Outdoors(m, 2.0))
-                    Fx("mist", W3(m, y), s);
-            foreach (var m in new[] { V(-26, -8), V(26, -12), V(-24, -34) })
-                Light(W3(m, 9.0), Col(0.45, 0.55, 1.0), 30.0, 60.0);
         }
 
         /// <summary>May something of the grounds stand at p (radius rad)? Outside the house and off the grave and its walls.</summary>

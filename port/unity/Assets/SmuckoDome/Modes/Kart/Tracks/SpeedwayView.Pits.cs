@@ -17,12 +17,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             var at = Spot("pit building");
             float x0 = at.Position.X, deep = at.Size.X, len = at.Size.Y, cz = at.GetCenter().Y;
-            const float Floor = 4.6f, Top = 8.8f;
             Collider(V3(deep, Top, len), W3(at.GetCenter(), Top * 0.5));
             // the pit wall, 3 m off the road; a gap at the start line's end for the marshals
             Collider(V3(0.4, 1.1, 82), V3(9.35, 0.55, -30));
-            if (!Draws)
-                return;
+            Later(() => PitLooks(cz, x0, len, deep));
+        }
+
+        /// <summary>The pit building's upper floor, its roof.</summary>
+        const float Floor = 4.6f, Top = 8.8f;
+
+        void PitLooks(float cz, float x0, float len, float deep)
+        {
             var foot = U(V(x0, cz));
             var f = Vector3.left;   // (the garages face the road, west)
             Vector3 World(float x, float y, float z) => foot + Vector3.forward * x + Vector3.up * y + f * z;   // (LookRotation(left): right = +z)

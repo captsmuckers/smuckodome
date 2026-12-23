@@ -251,9 +251,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 HouseMaterials();
                 HazardMaterials();
-                Shell();
-                Floors();
-                Outside();
+                Later(Shell);
+                Later(Floors);
+                Later(Outside);
             }
             Giants();
         }
