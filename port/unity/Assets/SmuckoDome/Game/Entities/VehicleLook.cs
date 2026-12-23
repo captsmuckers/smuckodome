@@ -40,6 +40,9 @@ namespace SmuckoDome.Game.Entities
         /// "wheel_.." and "seat". (The yard's: App/Yard/YardVehicles.)</summary>
         public static readonly Dictionary<string, System.Action<Transform>> Made = new Dictionary<string, System.Action<Transform>>();
 
+        /// <summary>The same, on top of the art model of that name.</summary>
+        public static readonly Dictionary<string, System.Action<Transform>> Extra = new Dictionary<string, System.Action<Transform>>();
+
         /// <summary>Adds the look to a model placed under a vehicle (no-op without wheels or a seat marker).</summary>
         public static void Attach(GameObject model, VehicleBody vehicle)
         {

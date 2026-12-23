@@ -165,6 +165,12 @@ namespace SmuckoDome.Game.Entities
             }
             VehicleLook.Attach(m, this);
             _look = m.GetComponent<VehicleLook>();
+            if (VehicleLook.Extra.TryGetValue(mn, out var more))
+            {
+                var x = new GameObject("extra").transform;
+                x.SetParent(transform, false);
+                more(x);
+            }
         }
 
         VehicleLook? _look;

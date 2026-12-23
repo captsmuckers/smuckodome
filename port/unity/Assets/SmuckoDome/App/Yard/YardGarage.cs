@@ -70,18 +70,24 @@ namespace SmuckoDome.App.Yard
             foreach (var l in Lamps)
                 shades.Add(l + V(0, -0.02f, 0));
             YardVehicles.Glow(t, "garage lamps", shades, 0.075f, 1.1f);
-            foreach (float s in Sides)
+            foreach (var at in Lamps)
             {
                 var o = new GameObject("garage light");
                 o.transform.SetParent(t, false);
-                o.transform.localPosition = V(s * 3.9f, 2.35f, 0.1f);
+                o.transform.localPosition = at + V(0, -0.12f, 0.55f);   // (a little to the front: what one sees from outside is lit)
                 var l = o.AddComponent<Light>();
                 l.type = LightType.Point;
-                l.color = new Color(1f, 0.72f, 0.42f);
-                l.intensity = 5f;
-                l.range = 8.5f;
+                l.color = new Color(1f, 0.74f, 0.45f);
+                l.intensity = 14f;
+                l.range = 8f;
                 l.shadows = LightShadows.None;
             }
+            // what somebody has carried here (free models; nothing without them)
+            Models.Place(t, "yard/boombox", V(-3.55f, 0.95f, Back + 0.45f), Quaternion.Euler(0, 12f, 0), V(0, 0.27f, 0), false);
+            Models.Place(t, "yard/hand_truck", V(2.75f, 0.04f, Back + 0.45f), Quaternion.Euler(0, -14f, 0), V(0, 1.25f, 0), false);
+            Models.Place(t, "yard/propane", V(7.18f, 0.04f, 0.5f), Quaternion.Euler(0, -70f, 0), V(0, 0.62f, 0), false);
+            Models.Place(t, "yard/plastic_chair", V(0.95f, 0.04f, Back + 1.05f), Quaternion.Euler(0, 24f, 0), V(0, 0.84f, 0), false);
+            Models.Place(t, "yard/beer_crate_b", V(1.5f, 0.04f, Back + 1.15f), Quaternion.Euler(0, -8f, 0), V(0, 0.28f, 0), false);
             Marks("garage floor", t, 0.05f, m =>
             {
                 for (int i = -5; i <= 5; i++)   // between the bays
@@ -94,7 +100,7 @@ namespace SmuckoDome.App.Yard
             Sign(t);
         }
 
-        static readonly Vector3[] Lamps = { V(-5.2f, 2.42f, 0.2f), V(-0.4f, 2.42f, 0.2f), V(4.6f, 2.42f, 0.2f) };
+        static readonly Vector3[] Lamps = { V(-5f, 2.42f, 0.2f), V(-1f, 2.42f, 0.2f), V(4f, 2.42f, 0.2f) };
 
         /// <summary>The wire the bulbs hang on, along the front edge: 0..1, three bows.</summary>
         static Vector3 Wire(float u)
@@ -326,7 +332,7 @@ namespace SmuckoDome.App.Yard
                 k.Tube(F.Rubber, 0.011f, 5, true, YardKit.Ring(V(2.45f, 0, 0), 0.13f + i * 0.03f, 0.26f + i * 0.04f, 16, 2f).Turned(V(2.45f, 0, 0), 1.9f - i * 0.04f, zb + 0.04f + i * 0.025f));
 
             // tyres in the corners, drums along the right wall, a jack
-            foreach (var (x, z, h) in new[] { (-7.1f, 1.9f, 4), (-7.1f, 1.1f, 2), (0.35f, zb + 0.4f, 3), (-0.45f, zb + 0.42f, 5), (-1.3f, zb + 0.4f, 2) })
+            foreach (var (x, z, h) in new[] { (-7.1f, 1.9f, 4), (-7.1f, 1.1f, 2), (0.3f, zb + 0.4f, 3), (-0.45f, zb + 0.42f, 5), (-1.3f, zb + 0.4f, 2) })
                 for (int i = 0; i < h; i++)
                 {
                     k.At = Matrix4x4.TRS(V(x + J(0.03f), 0.12f + i * 0.2f, z + J(0.03f)), Quaternion.Euler(0, J(180f), 0), Vector3.one);

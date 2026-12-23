@@ -22,6 +22,7 @@ namespace SmuckoDome.App.Yard
             VehicleLook.Made["yard/chair"] = Chair;
             VehicleLook.Made["yard/bathtub"] = Tub;
             VehicleLook.Made["yard/hottub"] = HotTub;
+            VehicleLook.Extra["yard/kart"] = KartLamps;
         }
 
         static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
@@ -93,6 +94,22 @@ namespace SmuckoDome.App.Yard
 
         public static Material Bulb => _bulb != null ? _bulb : (_bulb = Mats.Glowing(new Color(1f, 0.8f, 0.5f), new Color(1f, 0.55f, 0.2f) * 3.2f, "yard bulb"));
 
+        /// <summary>A tail lamp's red glass.</summary>
+        static Material Red => _red != null ? _red : (_red = Mats.Glowing(new Color(0.8f, 0.05f, 0.03f), new Color(1f, 0.05f, 0.02f) * 2.4f, "yard tail lamp"));
+        static Material? _red;
+
+        /// <summary>What the garage's karts have besides the model: a pair of lamps on the front bar, tail lamps, so that one sees them at dusk.</summary>
+        static void KartLamps(Transform t)
+        {
+            YardKit.Make("kart lamps", t, "lamps", k =>
+            {
+                foreach (float s in Sides)
+                    k.Turn(F.Chrome, V(s * 0.2f, -0.13f, 0.86f), Quaternion.Euler(90, 0, 0), 12, false, R(0.02f, -0.06f), R(0.05f, -0.01f), R(0.055f, 0.03f), R(0.044f, 0.03f), R(0.04f, 0.015f));
+            });
+            Glow(t, "kart lamps", new[] { V(-0.2f, -0.13f, 0.875f), V(0.2f, -0.13f, 0.875f) }, 0.04f, 1f);
+            Glow(t, "kart tail", new[] { V(-0.3f, -0.05f, -0.9f), V(0.3f, -0.05f, -0.9f) }, 0.032f, 1f, Red);
+        }
+
         // ------------------------------------------------------------------ the mower: a lawn tractor that has mown nothing for years
 
         static void Mower(Transform t)
@@ -130,7 +147,7 @@ namespace SmuckoDome.App.Yard
                     var arch = new Vector3[13];
                     for (int i = 0; i < 13; i++)
                     {
-                        float a = Mathf.PI * i / 12f, c = Mathf.Cos(a), sn = Mathf.Sin(a);
+                        float a = Mathf.PI * i / 12f, c = Mathf.Cos(a), sn = Mathf.Max(0f, Mathf.Sin(a));   // (sin of a rounded pi is below 0, and its power no number)
                         arch[i] = V(Mathf.Sign(c) * Mathf.Pow(Mathf.Abs(c), 0.45f) * w, Mathf.Lerp(-0.13f, top, Mathf.Pow(sn, 0.45f)), z);
                     }
                     hood.Add(arch);
@@ -173,6 +190,8 @@ namespace SmuckoDome.App.Yard
                 Wheel(t, "mower back wheel", s < 0 ? "rl" : "rr", V(s * 0.45f, -0.25f, -0.55f), k => k.Wheel(0.275f, 0.23f, F.Yellow, 18, true));
                 Wheel(t, "mower front wheel", s < 0 ? "fl" : "fr", V(s * 0.43f, -0.35f, 0.6f), k => k.Wheel(0.18f, 0.15f, F.Yellow, 14));
             }
+            Glow(t, "mower lamps", new[] { V(-0.15f, 0.14f, 0.935f), V(0.15f, 0.14f, 0.935f) }, 0.048f, 1f);
+            Glow(t, "mower tail", new[] { V(-0.43f, 0.0f, -0.88f), V(0.43f, 0.0f, -0.88f) }, 0.035f, 1f, Red);
             Seat(t, 0.30f);
         }
 
@@ -255,6 +274,7 @@ namespace SmuckoDome.App.Yard
                 k.Turn(F.Vinyl, V(-0.40f, 1.12f, -0.70f), Quaternion.identity, 10, false, R(0.045f, 0), R(0.045f, 0.02f), R(0, 0.02f));
             });
             Glow(t, "cart lamp", new[] { V(-0.40f, 1.17f, -0.70f) }, 0.036f, 1.5f);
+            Glow(t, "cart tail", new[] { V(-0.2f, 0.60f, -0.68f), V(0.2f, 0.60f, -0.68f) }, 0.026f, 1f, Red);
             foreach (float s in Sides)
                 foreach (float z in new[] { -0.55f, 0.55f })
                     Wheel(t, "cart wheel", (z > 0 ? "f" : "r") + (s < 0 ? "l" : "r"), V(s * 0.38f, -0.42f, z), k => k.Wheel(0.118f, 0.07f, F.Steel, 12));
@@ -262,7 +282,7 @@ namespace SmuckoDome.App.Yard
         }
 
         /// <summary>Lit bulbs in one mesh (h: how much taller than round).</summary>
-        internal static void Glow(Transform t, string key, IList<Vector3> at, float r, float h = 1.25f)
+        internal static void Glow(Transform t, string key, IList<Vector3> at, float r, float h = 1.25f, Material? mat = null)
         {
             if (!_sheets.TryGetValue(key, out var m) || m == null)
             {
@@ -294,7 +314,7 @@ namespace SmuckoDome.App.Yard
                 m.RecalculateBounds();
                 _sheets[key] = m;
             }
-            YardKit.Show(m, Bulb, t, "bulbs", default, false);
+            YardKit.Show(m, mat != null ? mat : Bulb, t, "bulbs", default, false);
         }
 
         // ------------------------------------------------------------------ the office chair, with a fire extinguisher for an engine
@@ -334,9 +354,15 @@ namespace SmuckoDome.App.Yard
                 k.Box(F.Vinyl, V(0, 0.80f, -0.64f), V(0.03f, 0.018f, 0.15f), Quaternion.Euler(-14, 0, 0), 0.006f);
                 k.Tube(F.Vinyl, 0.013f, 7, false, YardKit.Bend(5, V(0, 0.76f, -0.60f), V(0.10f, 0.74f, -0.63f), V(0.13f, 0.5f, -0.62f), V(0.06f, 0.28f, -0.66f), V(0.02f, 0.2f, -0.76f)));
                 k.Turn(F.Vinyl, V(0.02f, 0.2f, -0.75f), Quaternion.Euler(-100, 0, 0), 10, false, R(0.014f, 0), R(0.038f, 0.12f), R(0.03f, 0.115f));
-                foreach (float y in new[] { 0.40f, 0.60f })
-                    k.Box(F.Tape, V(0, y, -0.46f - y * 0.05f), V(0.2f, 0.05f, 0.24f), q, 0.04f);
+                foreach (float y in new[] { 0.10f, 0.33f })   // taped to the spine
+                {
+                    k.Turn(F.Tape, V(0, 0.28f, -0.51f), q, 16, false, R(0.087f, y - 0.03f), R(0.09f, y - 0.025f), R(0.09f, y + 0.025f), R(0.087f, y + 0.03f));
+                    k.Box(F.Steel, V(0, 0.28f + y, -0.42f - y * 0.17f), V(0.05f, 0.04f, 0.08f), q, 0.008f);
+                }
+                k.Turn(F.Chrome, V(-0.36f, 0.43f, 0.10f), Quaternion.Euler(90, 0, 0), 12, false, R(0.012f, -0.09f), R(0.034f, -0.05f), R(0.036f, 0.0f), R(0.028f, 0.0f));   // a bicycle's lamp
             });
+            Glow(t, "chair lamp", new[] { V(-0.36f, 0.43f, 0.095f) }, 0.029f, 1f);
+            Glow(t, "chair reflectors", new[] { V(-0.17f, 0.78f, -0.42f), V(0.17f, 0.78f, -0.42f) }, 0.03f, 1f, Red);
             string[] names = { "fr", "rr", "rl", "rl", "fl" };
             for (int i = 0; i < 5; i++)
                 Wheel(t, "chair caster", names[i], V(feet[i].x, -0.38f, feet[i].z), k => k.Wheel(0.05f, 0.05f, F.Vinyl, 10));
@@ -386,10 +412,16 @@ namespace SmuckoDome.App.Yard
                     k.Box(F.Brass, V(0, -0.17f, -1.16f) + q * V(0, 0.065f, 0), V(0.075f, 0.1f, 0.012f), q * Quaternion.Euler(0, 32, 0), 0.005f, new Vector2(0.7f, 1f));
                 }
                 k.Tube(F.Vinyl, 0.017f, 8, false, YardKit.Bend(4, V(0.08f, 0.55f, -0.92f), V(0.2f, 0.58f, -0.78f), V(0.26f, 0.60f, -0.6f)));
+                // a ship's lamp on the bow
+                k.Tube(F.Brass, 0.012f, 6, false, V(0, 0.30f, 0.80f), V(0, 0.31f, 0.90f), V(0, 0.27f, 0.93f));
+                k.Turn(F.Brass, V(0, 0.27f, 0.93f), Quaternion.Euler(180, 0, 0), 12, false, R(0.055f, 0.13f), R(0.06f, 0.115f), R(0.045f, 0.11f));
+                k.Turn(F.Brass, V(0, 0.27f, 0.93f), Quaternion.identity, 12, false, R(0.06f, -0.035f), R(0.03f, 0f), R(0, 0.005f));
                 // a bottle on the edge
                 Bottle(k, V(-0.43f, 0.44f, 0.35f), F.Green);
             });
             Water(t, "bath water", 0.27f, 0.385f, 0.77f, 2.7f, Wet(ref _bath, new Color(0.62f, 0.72f, 0.72f, 0.82f), new Color(0.02f, 0.03f, 0.03f)));
+            Glow(t, "tub lamp", new[] { V(0, 0.198f, 0.93f) }, 0.042f, 1f);
+            Glow(t, "tub tail", new[] { V(-0.09f, 0.66f, -1.19f), V(0.09f, 0.66f, -1.19f) }, 0.026f, 1f, Red);
             foreach (float s in Sides)
                 foreach (float z in new[] { -0.7f, 0.7f })
                     Wheel(t, "tub castor", (z > 0 ? "f" : "r") + (s < 0 ? "l" : "r"), V(s * 0.35f, -0.35f, z), k => k.Wheel(0.118f, 0.075f, F.Brass, 14));
@@ -462,11 +494,12 @@ namespace SmuckoDome.App.Yard
             var b = YardKit.Ring(V(0, 0.685f, 0), H + 0.075f, H + 0.075f, 16, Sharp);
             Glow(t, "hottub bulbs", b, 0.028f);
             Glow(t, "hottub lamps", new[] { V(-0.62f, 0.12f, 1.155f), V(0.62f, 0.12f, 1.155f) }, 0.055f, 1f);
+            Glow(t, "hottub tail", new[] { V(-0.75f, 0.15f, -1.12f), V(0.95f, 0.15f, -1.09f) }, 0.045f, 1f, Red);
             Water(t, "hottub water", 0.60f, H - 0.05f, H - 0.05f, Sharp, Wet(ref _water, new Color(0.16f, 0.46f, 0.50f, 0.80f), new Color(0.03f, 0.16f, 0.17f)));
             foreach (float s in Sides)
                 foreach (float z in Sides)
                     Wheel(t, "hottub wheel", (z > 0 ? "f" : "r") + (s < 0 ? "l" : "r"), V(s * 1.04f, -0.3f, z * 0.85f), k => k.Wheel(0.295f, 0.19f, F.Cream, 18));
-            Seat(t, 0.24f);
+            Seat(t, 0.42f);
         }
     }
 }

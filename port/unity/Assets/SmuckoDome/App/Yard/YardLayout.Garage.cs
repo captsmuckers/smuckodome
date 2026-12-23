@@ -28,7 +28,7 @@ namespace SmuckoDome.App.Yard
             if (!World.Draws)
                 return;
             var house = Holder(t, "garage", g);
-            YardGarage.Slab(house, "garage slab", 0.04f, -hw - 0.1f, -hd - 0.1f, hw + 0.1f, hd + 0.35f, new Color(2.6f, 2.55f, 2.45f), 0.0f, 4f);
+            YardGarage.Slab(house, "garage slab", 0.04f, -hw - 0.35f, -hd - 0.35f, hw + 0.35f, hd + 0.35f, new Color(2.9f, 2.95f, 3.0f), 0.0f, 4f);
             YardGarage.Building(house);
             YardGarage.Track(Holder(t, "track", tr), Y.TrackSize.X * 0.5f, Y.TrackSize.Y * 0.5f, isl.X * 0.5f, isl.Z * 0.5f);
         }
