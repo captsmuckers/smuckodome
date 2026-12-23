@@ -87,7 +87,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>The pins' brass, lit a little by the picture behind them (plain brass had nothing to mirror in there and looked black).</summary>
         static Material Pins => _pins != null ? _pins : _pins = Lifted(CasinoKit.Brass, new Color(0.070f, 0.040f, 0.014f), "pachinko pins");
         static Material Heads => _heads != null ? _heads : _heads = Lifted(CasinoKit.Brass, new Color(0.50f, 0.30f, 0.11f), "pachinko pin heads");
-        static Material Balls => _steel != null ? _steel : _steel = Lifted(CasinoKit.Surface("steel", new Rgba(0.95f, 0.97f, 1f), 0.4f, 1.3f), new Color(0.085f, 0.095f, 0.115f), "pachinko steel");
+        internal static Material Balls => _steel != null ? _steel : _steel = Lifted(CasinoKit.Surface("steel", new Rgba(0.95f, 0.97f, 1f), 0.4f, 1.3f), new Color(0.085f, 0.095f, 0.115f), "pachinko steel");
 
         static Material Lifted(Material of, Color by, string name)
         {
