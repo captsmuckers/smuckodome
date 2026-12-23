@@ -32,6 +32,12 @@ namespace SmuckoDome.Core.Bartender
         static readonly Regex SomeoneWho = new Regex(
             @"(?<!\blike\s)\bsomeone\s+who(?:'s| has| had)?\s+(?:already\s+|just\s+|still\s+)?(?<rest>(?:lost|spent|bet|won|blew|begged|spilled|betting|losing|playing|counting|been)\b(?:\s+[\w']+){0,3})", I);
         static readonly Regex HadCount = new Regex(@"\byou(?:'ve| have)?\s+(?:already\s+)?(?:had|drunk|drank|downed|finished)\s+(?<n>" + Num + @"|both|your (?:first|second|third|fourth))\b", I);
+        /// <summary>"you remember how I knew what to say", "just like the last four times", "to the night you thought you could outlast me",
+        /// "just how you like it", "served five times tonight".</summary>
+        static readonly Regex Memory = new Regex(
+            @"(?<!\b(?:do|if|will|would|can|should|don't|won't) )\byou\s+(?:still\s+)?remember\s+(?:how|when|what|that|the|my|me)\b|\b(?:the|these)\s+(?:last|past|other)\s+(?:" + Num + @"|few|couple of|dozen)\s+times\b"
+            + @"|\b(?:to|since|like|after) the (?:night|time|day|first time)\s+(?:when\s+|that\s+)?you\b|\b(?:just|exactly)?\s*(?:like|how|the way) you (?:like|love|always|prefer) (?:it|them|your)\b"
+            + @"|\b(?:served|poured|ordered|asked|seen|heard|said)\s+(?:\w+\s+){0,2}?" + Num + @"\s+times\b", I);
         /// <summary>A number of chips told to them as theirs ("your chips are down to 370", "with three chips left").</summary>
         static readonly Regex ChipCount = new Regex(@"\b(?:down to|only|just|got|have|with|your last|are)\s+(?<n>\d+|[a-z]+(?:[ -](?:hundred|" + Num + @"))*)(?:\s+chips?\b(?!\s+(?:first|on))|\s+left\b)"
             + @"|\bchips?\s+(?:are|is|just\s+\w+)\s+(?:\w+\s+)?(?:down to|at)\s+(?<n>\d+|[a-z]+)\b", I);
@@ -79,6 +85,8 @@ namespace SmuckoDome.Core.Bartender
             foreach (Match m in Watched.Matches(s))
                 if (!InHisWords(ContentWords(After(s, m.Index + m.Length, 4)), f))
                     Hit(m);
+            foreach (Match m in Memory.Matches(s))
+                Hit(m);
             foreach (Match m in HowLong.Matches(s))
                 if (AboutThem(s, m.Index) && f.KnockedOut == 0 && !f.JustWokeUp && !InHisWords(ContentWords(m.Value), f))
                     Hit(m);

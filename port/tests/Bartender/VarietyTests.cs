@@ -53,10 +53,17 @@ namespace SmuckoDome.Core.Tests.Bartender
         [TestCase("Not bad for someone who's already lost half their chips.")]
         [TestCase("Cheers. Your chips are down to 200.")]
         [TestCase("Your favourite mistake, freshly poured.")]
+        [TestCase("Darling, you remember how I knew exactly what to say.")]
+        [TestCase("A dead phone? Just like the last four times.")]
+        [TestCase("Suds. To the night you thought you could outlast me.")]
+        [TestCase("Suds. Pouring it slow, just like you like it.")]
+        [TestCase("That drink's been served five times tonight.")]
         public void MadeUp(string say) => Assert.IsNotNull(LineText.HistoryClaim(say, Calm), say);
 
         [TestCase("You look like someone who's never lost.")]
         [TestCase("Still, I'll pour it.")]
+        [TestCase("Do you remember the way out?")]
+        [TestCase("A drink like you, all fizz.")]
         [TestCase("You're still here.")]
         [TestCase("I've seen better manners on a corpse.")]
         [TestCase("I've been pouring since the first moon.")]
@@ -172,6 +179,22 @@ namespace SmuckoDome.Core.Tests.Bartender
             var r = Say(b, "Nice place.");
             Assert.AreEqual("The dark suits you.", r.Say);
             Assert.AreEqual(0, r.Retries);
+        }
+
+        [TestCase("What's your name?", true)]
+        [TestCase("Where are you from?", true)]
+        [TestCase("Can I get a beer?", false)]
+        [TestCase("Same again?", false)]
+        [TestCase("Could you make me something sweet?", false)]
+        [TestCase("Can I have a whiskey?", false)]
+        public void AQuestionAboutSomethingElseOrdersNothing(string text, bool other)
+        {
+            Assert.AreEqual(other, BartenderBrain.AsksSomethingElse(text), text);
+            if (!other)
+                return;
+            var (b, llm) = Make(action: "pour\", \"drink\": \"suds");
+            var r = Say(b, text);
+            Assert.AreEqual(("wipe_glass", ""), (r.Action, r.Drink));
         }
 
         [Test]
