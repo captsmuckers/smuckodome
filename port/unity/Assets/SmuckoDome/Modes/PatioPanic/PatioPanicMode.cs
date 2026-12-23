@@ -18,21 +18,20 @@ using Quat = System.Numerics.Quaternion;
 namespace SmuckoDome.Modes.PatioPanic
 {
     /// <summary>
+    /// HOT TILES since 2026-12-23 (HotTilesLooks draws it; in the rules it's still a deck of boards over a pool).
     /// games/patio_panic/game.gd on RoundModeBase (port/PHASE4.md P4-PP-02..07). The rules are Core PatioRules (cards
-    /// 82/83); this class builds the pool yard, keeps the board and flag entities (kinematic, re-spawned on every reskin
-    /// and call), poses the boards from their state (shake / fall / rise), tints shaking boards through net_flags, feeds
+    /// 82/83); this class builds the pit, keeps the board and flag entities (kinematic, re-spawned on every reskin
+    /// and call), poses the boards from their state (sink a little / fall / rise), feeds
     /// the rules the bodies and applies their calls (respawn, say, sfx, flags, reskin, imp, end), drives its lab bots,
     /// and runs the game's labs (pp_call, pp_judge, pp_shove, pp_match, pp_big, pp_overtime; Lab = Net.lab).
     /// The pure board/flag part lists and poses (P4-PP-01) live here, engine side.
-    /// TODO-L2: real models (lounge chairs, scenery houses/trees/bushes are placeholder primitives), board text,
-    /// unstuck_point (needs ModeBase.SafeSpot).
     /// </summary>
     public sealed class PatioPanicMode : RoundModeBase
     {
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
             Id = "patio_panic",
-            Name = "PATIO PANIC",
+            Name = "HOT TILES",
             Type = MatchFormat.FreeForAll,
             Quick = true,
             MinPlayers = 2,
@@ -40,15 +39,15 @@ namespace SmuckoDome.Modes.PatioPanic
             Author = "Claude",
             Card = new ModeCard
             {
-                Goal = "Stand on the colour that's called. Everything else drops into the pool. Last one dry wins the round.",
+                Goal = "Stand on the shape the screens show. Every other tile drops into the pit. Last one standing wins the round.",
                 How = new[]
                 {
-                    "Watch the corner flags (a colour and its shape) and get onto a board of that colour before the rest drop.",
-                    "{slap} gives a light bump: nudge someone off the safe board. {sprint} when the safe colour is far away.",
-                    GdFormat.F("Calls come faster; from %d s only two boards of the called colour are left.", (long)R.SqueezeAt),
-                    "Best of 3. At the buzzer: one safe board per call until one of you is dry.",
+                    "The screens and the lights round the pit show a shape. Get onto a tile with it: the others lose their light, then they drop.",
+                    "{slap} gives a light bump: nudge someone off the safe tile. {sprint} when the next one is far away.",
+                    GdFormat.F("Calls come faster; from %d s only two tiles with the shape are left.", (long)R.SqueezeAt),
+                    "Best of 3. At the buzzer: one safe tile per call until one of you is left.",
                 },
-                Tip = "There's always room on the blue boards. Until you get there.",
+                Tip = "There's always room on the next tile. Until you get there.",
                 Team = "Free-for-all",
             },
             ShotCam = "0,15,15,0,-1,0",
@@ -69,10 +68,9 @@ namespace SmuckoDome.Modes.PatioPanic
             new Rgba(0.62f, 0.3f, 0.88f), new Rgba(1.0f, 0.45f, 0.72f), new Rgba(0.96f, 0.96f, 0.93f),
         };
         static readonly Rgba IdleFlag = new Rgba(0.3f, 0.3f, 0.32f);   // game.gd:82
-        static readonly string[] Houses = { "building-type-a", "building-type-b", "building-type-c", "building-type-d", "building-type-e",
-            "building-type-f", "building-type-h", "building-type-j", "building-type-k", "building-type-n", "building-type-o",
-            "building-type-s", "building-type-t", "building-type-u" };   // build.gd:316-318
-        const int TreeKinds = 6, BushKinds = 6;   // build.gd:319-320 (sizes only: the models are placeholders)
+
+        /// <summary>The lab's own bots (the rules' list is the pool's: port/golden has it).</summary>
+        static readonly string[] BotNames = { "Vinyl", "Coat Check", "Last Call", "Velvet", "Bouncer", "Neon", "Tab", "Subwoofer", "Cufflink", "Shots", "Fader", "Afterparty", "Lime", "Encore", "Ashtray" };
 
         /// <summary>Labs: Net.lab for this mode (tests set it; a build reads --lab through the roster).</summary>
         public static string LabOverride = "";
@@ -128,8 +126,7 @@ namespace SmuckoDome.Modes.PatioPanic
                 Build.Box(t, new Vec3(outer * 2, 0.3f, 0.8f), new Vec3(0, -0.12f, s * (ph + 0.4f)), stone);
                 Build.Box(t, new Vec3(0.8f, 0.3f, ph * 2), new Vec3(s * (ph + 0.4f), -0.12f, 0), stone);
             }
-            Scenery();
-            // The pool: tiled basin, see-through water (no collider), floor.
+            // The pit (the rules' pool): walls, a floor, and the dark over it (no collider).
             float fy = (float)R.FloorY, wy = (float)R.WaterY;
             var tileC = new Rgba(0.55f, 0.8f, 0.9f);
             Build.Box(t, new Vec3(ph * 2, 0.4f, ph * 2), new Vec3(0, fy - 0.2f, 0), tileC);
@@ -138,86 +135,38 @@ namespace SmuckoDome.Modes.PatioPanic
                 Build.Box(t, new Vec3(ph * 2, -fy, 0.2f), new Vec3(0, fy * 0.5f, s * (ph + 0.1f)), tileC, Vec3.Zero, false);
                 Build.Box(t, new Vec3(0.2f, -fy, ph * 2), new Vec3(s * (ph + 0.1f), fy * 0.5f, 0), tileC, Vec3.Zero, false);
             }
-            Build.Box(t, new Vec3(ph * 2, wy - fy, ph * 2), new Vec3(0, (wy + fy) * 0.5f, 0), new Rgba(0.35f, 0.7f, 1.0f, 0.55f), Vec3.Zero, false).name = "water";
-            // Deck posts standing in the water (looks only).
-            foreach (float x in new[] { -4f, 0f, 4f })
-                foreach (float z in new[] { -4f, 0f, 4f })
-                    Build.Cyl(t, 0.12, -fy - 0.3, new Vec3(x, (fy - 0.3f) * 0.5f, z), Wood, Vec3.Zero, false);
-            // Invisible rim wall: the soaked can't get back on, the living can't hop out.
+            Build.Box(t, new Vec3(ph * 2, wy - fy, ph * 2), new Vec3(0, (wy + fy) * 0.5f, 0), new Rgba(0.004f, 0.003f, 0.008f, 0.9f), Vec3.Zero, false).name = "water";
+            // Invisible rim wall: the dropped can't get back on, the living can't hop out.
             foreach (float s in new[] { -1f, 1f })
             {
                 Build.Collider(t, new Vec3(ph * 2 + 1.0f, 8.0f, 0.4f), new Vec3(0, 0.8f, s * (ph + 0.25f))).name = "rim";
                 Build.Collider(t, new Vec3(0.4f, 8.0f, ph * 2 + 1.0f), new Vec3(s * (ph + 0.25f), 0.8f, 0)).name = "rim";
             }
-            // Corner flagpoles (the flags are kinematic, they show the call).
+            // Solid, but drawn by HotTilesLooks: the four poles, and at the north end what was a lifeguard's chair and is the DJ's desk.
+            void Bare(UnityEngine.GameObject g) { if (Build.Draws) g.GetComponent<UnityEngine.Renderer>().enabled = false; }
             foreach (var c in FlagSpots())
-            {
-                Build.Cyl(t, 0.09, 5.0, new Vec3(c.X, 2.5f, c.Z), new Rgba(0.9f, 0.9f, 0.92f));
-                Build.Cyl(t, 0.14, 0.14, new Vec3(c.X, 5.07f, c.Z), new Rgba(0.95f, 0.75f, 0.2f), Vec3.Zero, false);
-            }
-            // Dad's lifeguard chair at the north end.
+                Bare(Build.Cyl(t, 0.09, 5.0, new Vec3(c.X, 2.5f, c.Z), Wood));
             var lg = new Vec3(0, 0, -(ph + 2.2f));
-            var white = new Rgba(0.96f, 0.96f, 0.96f);
-            var red = new Rgba(0.9f, 0.25f, 0.2f);
             foreach (float x in new[] { -0.6f, 0.6f })
                 foreach (float z in new[] { -0.4f, 0.4f })
-                    Build.Box(t, new Vec3(0.12f, 2.4f, 0.12f), lg + new Vec3(x, 1.2f, z), white);
-            Build.Box(t, new Vec3(1.5f, 0.12f, 1.0f), lg + new Vec3(0, 2.4f, 0), red);
-            Build.Box(t, new Vec3(1.5f, 1.0f, 0.1f), lg + new Vec3(0, 2.95f, -0.45f), red);
+                    Bare(Build.Box(t, new Vec3(0.12f, 2.4f, 0.12f), lg + new Vec3(x, 1.2f, z), Wood));
+            Bare(Build.Box(t, new Vec3(1.5f, 0.12f, 1.0f), lg + new Vec3(0, 2.4f, 0), Wood));
+            Bare(Build.Box(t, new Vec3(1.5f, 1.0f, 0.1f), lg + new Vec3(0, 2.95f, -0.45f), Wood));
             for (int k = 0; k < 4; k++)
-                Build.Box(t, new Vec3(1.3f, 0.06f, 0.12f), lg + new Vec3(0, 0.45f + k * 0.5f, 0.55f), white);
-            Build.Board(t, "PATIO PANIC", lg + new Vec3(-4.5f, 0, 0.5f), 0.0, 56);
-            Build.Board(t, "NO RUNNING", lg + new Vec3(4.5f, 0, 0.5f), 0.0, 40);
-            // The lounge where the soaked drip dry.
-            var lounge = R.Lounge;
-            Build.Box(t, new Vec3(12, 0.25f, 3.6f), lounge + new Vec3(0, 0.12f, 0.6f), Wood);
-            Build.Board(t, "DRIP DRY", lounge + new Vec3(0, 0.25f, 2.3f), 0.0, 40);
-            foreach (float x in new[] { -4.5f, -1.5f, 1.5f, 4.5f })
-                if (Build.Model(t, "furniture/loungeChair", lounge + new Vec3(x, 0.25f, 1.2f), new Vec3(0.9f, 0, 0), 180.0) == null && Build.Draws)
-                    Build.Box(t, new Vec3(0.8f, 0.35f, 1.9f), lounge + new Vec3(x, 0.42f, 1.2f), White, Vec3.Zero, false);   // placeholder chair
+                Bare(Build.Box(t, new Vec3(1.3f, 0.06f, 0.12f), lg + new Vec3(0, 0.45f + k * 0.5f, 0.55f), Wood));
+            // The bar's floor, where the dropped watch from.
+            Build.Box(t, new Vec3(12, 0.25f, 3.6f), R.Lounge + new Vec3(0, 0.12f, 0.6f), Wood);
         }
 
-        /// <summary>game.gd:195-214 _scenery: houses, trees and bushes round the yard from a seeded RNG (seed 11), client
-        /// only. The models are placeholder boxes / cylinders until the art pass; every RNG draw is kept in order.</summary>
-        void Scenery()
+        // ------------------------------------------------------------------ what's seen
+
+        /// <summary>The club, the lit tiles and the screens, on every screen (null until something draws).</summary>
+        public readonly HotTilesLooks Looks = new HotTilesLooks();
+
+        public override void ClientFrame(double dt)
         {
-            if (Game.Roster.Dedicated || !Build.Draws)
-                return;
-            var rng = new GodotRng(11);
-            var t = transform;
-            var sides = new (Vec3 O, Vec3 Along, float Yaw)[]
-            {
-                (new Vec3(0, 0, -1), new Vec3(1, 0, 0), 0f), (new Vec3(-1, 0, 0), new Vec3(0, 0, 1), 90f), (new Vec3(1, 0, 0), new Vec3(0, 0, 1), -90f),
-            };
-            foreach (var sd in sides)
-            {
-                float tt = -32f;
-                while (tt <= 32f)
-                {
-                    if (rng.Randf() < 0.85f)
-                    {
-                        rng.Randi();   // the house kind (Houses[randi() % size])
-                        float w = rng.RandfRange(11, 14);
-                        var at = sd.O * 30f + sd.Along * tt;
-                        Build.Box(t, new Vec3(w, w * 0.55f, w * 0.7f), at + new Vec3(0, w * 0.275f, 0), new Rgba(0.72f, 0.7f, 0.66f), new Vec3(0, sd.Yaw, 0), false);
-                    }
-                    rng.Randi();   // tree kind
-                    var tp = sd.O * 19f + sd.Along * (tt + 8f + rng.RandfRange(-2, 2));
-                    float th = rng.RandfRange(5f, 8f);
-                    rng.Randf();   // yaw
-                    Build.Cyl(t, th * 0.3, th, tp + new Vec3(0, th * 0.5f, 0), new Rgba(0.3f, 0.55f, 0.3f), Vec3.Zero, false);
-                    for (int k = 0; k < 2; k++)
-                    {
-                        rng.Randi();   // bush kind
-                        float r = rng.RandfRange(12.5f, 14.5f);
-                        var bp = sd.O * r + sd.Along * (tt + rng.RandfRange(-6, 6));
-                        float bh = rng.RandfRange(0.6f, 1.3f);
-                        rng.Randf();
-                        Build.Cyl(t, bh * 0.6, bh, bp + new Vec3(0, bh * 0.5f, 0), new Rgba(0.28f, 0.5f, 0.25f), Vec3.Zero, false);
-                    }
-                    tt += 16f;
-                }
-            }
+            base.ClientFrame(dt);
+            Looks.Frame(Game, transform, (float)dt);
         }
 
         /// <summary>mode.gd:225-242 wall_in (barriers: player-only walls) round lo..hi.</summary>
@@ -369,19 +318,22 @@ namespace SmuckoDome.Modes.PatioPanic
                 if (ci >= 0)
                     foreach (var p in ShapeParts(ci, new Vec3(1.15f, 0, 0.05f), true, 1.15))
                         parts.Add(p.Dict());
-                Flags.Add(Spawn(new Vec3(s.X, 4.3f, s.Z), Quat.CreateFromAxisAngle(Vec3.UnitY, yaw), parts));
+                Flags.Add(Spawn(new Vec3(s.X, 4.3f, s.Z), Quat.CreateFromAxisAngle(Vec3.UnitY, yaw), parts, "call", ci));
             }
         }
 
-        IEntity Spawn(Vec3 pos, Quat rot, List<object?> parts)
+        IEntity Spawn(Vec3 pos, Quat rot, List<object?> parts, string what, int ci)
         {
-            var e = ((GameSession)Game).SpawnAt("kinematic", pos, rot, new GdDict<string, object?> { ["parts"] = parts });
+            var d = new GdDict<string, object?> { ["parts"] = parts, [what] = (long)ci };   // ("tile": its colour; "call": what's called: HotTilesLooks)
+            if (what == "call" && ci >= 0)
+                d["secs"] = Overtime ? R.OtWarn : R.WarnTime(S.Calls);
+            var e = ((GameSession)Game).SpawnAt("kinematic", pos, rot, d);
             e.NetFlags = 0;
             return e;
         }
 
-        /// <summary>game.gd:578-609 _tiles_tick, the pose part: where board i is drawn for its state (shake jitter +
-        /// tilt, the fall, the rise; up = its place). Null = state 3 (it waits under the water where it was reskinned).</summary>
+        /// <summary>game.gd:578-609 _tiles_tick, the pose part: where board i is for its state (sinking a little, the
+        /// fall, the rise; up = its place). Null = state 3 (it waits under the water where it was reskinned).</summary>
         public static (Vec3 Pos, Quat Rot)? BoardPose(PpState s, int i, double bt)
         {
             var bp = R.TilePos(s.Grid, i);
@@ -391,9 +343,7 @@ namespace SmuckoDome.Modes.PatioPanic
                 case 1:
                 {
                     double k = GdMath.Clamp(tt / R.WarnTime(s.Calls), 0.0, 1.0);
-                    var jit = new Vec3((float)Math.Sin(bt * 57.0 + i * 1.3), 0, (float)Math.Cos(bt * 49.0 + i * 2.1)) * (float)(0.02 + 0.05 * k);
-                    var tilt = Quat.CreateFromYawPitchRoll(0f, (float)(Math.Sin(bt * 41.0 + i) * 0.05 * k), (float)(Math.Cos(bt * 37.0 + i) * 0.05 * k));
-                    return (bp + jit + GdVec.Down * (float)(0.08 * k), tilt);
+                    return (bp + GdVec.Down * (float)(0.08 * k), Quat.Identity);   // (it sank and shook; it only sinks now: nobody on it is shaken, and its light says it goes)
                 }
                 case 2:
                 {
@@ -488,7 +438,10 @@ namespace SmuckoDome.Modes.PatioPanic
                         if (p != null && p.Valid) p.Eliminated = true;   // _to_lounge
                         break;
                     case "say":
-                        Game.Announce(c.Text, c.Big);
+                        if (HotTilesLooks.Say(c.Text) is { Length: > 0 } line)
+                            Game.Announce(line, c.Big);
+                        else
+                            Game.Sfx("ding", new Vec3(0, 3f, -12f), 1.4, 0.9);   // (a colour's name: the screens and the floor show it)
                         break;
                     case "sfx":
                         Game.Sfx("creak", new Vec3(0, 0.3f, 0), 1.6, c.X);
@@ -500,7 +453,7 @@ namespace SmuckoDome.Modes.PatioPanic
                         while (Tiles.Count <= c.A) Tiles.Add(null);
                         if (Tiles[c.A] is IEntity old && old.Valid)
                             Game.Despawn(old.Eid);
-                        Tiles[c.A] = Spawn(c.V, Quat.Identity, BoardParts(c.B));
+                        Tiles[c.A] = Spawn(c.V, Quat.Identity, BoardParts(c.B), "tile", c.B);
                         break;
                     case "imp":
                         if (p != null && p.Valid) p.ApplyCentralImpulse(c.V * p.Mass);
@@ -546,10 +499,10 @@ namespace SmuckoDome.Modes.PatioPanic
             return a;   // 2+ dry: overtime (never a shared round)
         }
         public override bool OvertimeBegin(List<int> tied) => R.OvertimeBegin(S);
-        public override List<string> RoundLines() => new List<string>();   // the flags and the big call say it
+        public override List<string> RoundLines() => new List<string>();   // the screens and the floor say it
         public override string PromptFor(IPlayer p) => (p.NetFlags & 8) != 0 ? "OUT" : "";
 
-        /// <summary>game.gd:705-711: in the water = muffled.</summary>
+        /// <summary>game.gd:705-711: down in the pit = muffled.</summary>
         public override string VoiceFx(int pid)
         {
             if (Game.PlayersByPeer.TryGetValue(pid, out var p) && p != null && p.Valid && R.InWater(p.Position))
@@ -563,9 +516,9 @@ namespace SmuckoDome.Modes.PatioPanic
             var surv = new GdDict<int, double>();
             foreach (var kv in S.Survived)
                 surv[kv.Key] = kv.Value;
-            Award(lines, S.ShovesIn, "Deck bully: %s (%d people shoved in the pool)");
-            Award(lines, surv, "Board certified: %s (%d calls survived)");
-            Award(lines, S.FirstIn, "First in the pool: %s (%d times)", AwardKind.Shame);
+            Award(lines, S.ShovesIn, "Bouncer: %s (threw %d people into the pit)");
+            Award(lines, surv, "Light on their feet: %s (%d calls survived)");
+            Award(lines, S.FirstIn, "First one down: %s (%d times)", AwardKind.Shame);
             return lines;
         }
 
@@ -575,9 +528,9 @@ namespace SmuckoDome.Modes.PatioPanic
             if (S.Out.Has(p.PeerId) || p.Eliminated)
                 return "";
             if (S.Pending.Has(p.PeerId))
-                return "Too late: you're going in the pool!";
+                return "Too late: you're going down!";
             if (Phase == RoundPhase.Play && S.Cyc != "calm")
-                return "Not while the boards are moving!";
+                return "Not while the tiles are moving!";
             return "";
         }
 
@@ -600,7 +553,7 @@ namespace SmuckoDome.Modes.PatioPanic
             R.SetupRound(S, Sync(), n, SuddenDeath, Game.Roster.Players.Count, Game.Rng);
             MaxGrid = Math.Max(MaxGrid, S.Grid);
             for (int i = 0; i < S.Grid * S.Grid; i++)
-                Tiles.Add(Spawn(R.TilePos(S.Grid, i), Quat.Identity, BoardParts(S.TCol[i])));
+                Tiles.Add(Spawn(R.TilePos(S.Grid, i), Quat.Identity, BoardParts(S.TCol[i]), "tile", S.TCol[i]));
             Apply();
             if (lab == "pp_call" || lab == "pp_judge")
             {
@@ -635,7 +588,7 @@ namespace SmuckoDome.Modes.PatioPanic
                 foreach (var kv in SpawnData(pid).Values)
                     d[kv.Key] = kv.Value;
                 d["peer"] = (long)pid;
-                d["name"] = R.BotNames[k];
+                d["name"] = BotNames[k];
                 d["color"] = PlayerBody.ColorData(Rgba.FromHsv(GdMath.FMod(k * 0.14 + 0.05, 1.0), 0.65, 0.95));
                 var p = gs.SpawnAt("player", RoundSpawn(pid, k + 1), Quat.Identity, d);
                 if (p is IPlayer ip) OnPlayerSpawned(ip);
@@ -710,7 +663,7 @@ namespace SmuckoDome.Modes.PatioPanic
                 else LabCycleTick(dt, ro);
                 R.JudgeTick(S, dt, ro);
                 R.OutTick(S, ro);
-                SplashFx(cycBefore, outBefore, ro);
+                DropSfx(cycBefore, outBefore, ro);
                 Apply();
                 if (lab == "pp_call") LabCallTick();
                 else if (lab == "pp_shove") LabShoveTick(dt);
@@ -718,28 +671,19 @@ namespace SmuckoDome.Modes.PatioPanic
                 return;
             }
             R.RoundTick(S, dt, Overtime, ro, Game.Rng);
-            SplashFx(cycBefore, outBefore, ro);
+            DropSfx(cycBefore, outBefore, ro);
             Apply();
         }
 
-        /// <summary>The fx the rules leave out (game.gd:510-511 every 4th dropping board, :675 a splash-out).</summary>
-        void SplashFx(string cycBefore, int outBefore, PpRoster ro)
+        /// <summary>The fx the rules leave out (the boards let go; somebody goes down).</summary>
+        void DropSfx(string cycBefore, int outBefore, PpRoster ro)
         {
-            float wy = (float)R.WaterY + 0.2f;
             if (cycBefore == "warn" && S.Cyc == "drop")
-            {
-                int k = 0;
-                for (int i = 0; i < S.TState.Count; i++)
-                    if (S.TState[i] == 2 && S.TT[i] == 0.0 && ++k % 4 == 1)
-                    {
-                        var tp = R.TilePos(S.Grid, i);
-                        Game.Fx("splash", new Vec3(tp.X, wy, tp.Z), 1.6);
-                    }
-            }
+                Game.Sfx("fil_hatch", new Vec3(0, -0.5f, 0), 1.3, 0.8);
             if (S.OutsTotal > outBefore)
                 foreach (int pid in S.FellNow)
                     if (ro.Bodies.TryGetValue(pid, out var b))
-                        Game.Fx("splash", new Vec3(b.Pos.X, wy, b.Pos.Z), 1.4);
+                        Game.Sfx("whoosh", new Vec3(b.Pos.X, 0f, b.Pos.Z), 1.2, 0.7);
         }
 
         /// <summary>_cycle_tick with the pp_call / pp_judge branches (game.gd:482-487): the call is board A's colour

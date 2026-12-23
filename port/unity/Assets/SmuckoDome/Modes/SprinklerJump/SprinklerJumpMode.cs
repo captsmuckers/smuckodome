@@ -19,18 +19,19 @@ using Quat = System.Numerics.Quaternion;
 namespace SmuckoDome.Modes.SprinklerJump
 {
     /// <summary>
+    /// MEAT GRINDER since 2026-12-23 (GrinderLooks draws it; the rules' words are still a garden's).
     /// games/sprinkler_jump/game.gd on RoundModeBase (PHASE2 step 9). The rules are Core SprinklerJumpRules; this class
     /// builds the yard, spins the arm entity, feeds the rules the bodies and applies what they ask (respawn to the
     /// porch, knock-outs, end_round, announcements), drives its filler bots, and runs the game's labs (sj_jump, sj_hit,
     /// sj_grace, sj_duck, sj_match, sj_overtime; Lab = Net.lab).
-    /// TODO-L2: fx/sfx (splash, steam, whoosh), boards and models, puddle looks, prompts, the results extras.
+    /// TODO-L2: prompts, the results extras.
     /// </summary>
     public sealed class SprinklerJumpMode : RoundModeBase
     {
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
             Id = "sprinkler_jump",
-            Name = "SPRINKLER JUMP",
+            Name = "MEAT GRINDER",
             Type = MatchFormat.FreeForAll,
             Quick = true,
             MinPlayers = 2,
@@ -38,15 +39,15 @@ namespace SmuckoDome.Modes.SprinklerJump
             Author = "Claude",
             Card = new ModeCard
             {
-                Goal = "Jump the giant sprinkler arm every time it sweeps past. Last one dry wins the round.",
+                Goal = "Jump the steel arm every time it comes round. Last one standing wins the round.",
                 How = new[]
                 {
-                    "{jump} the yellow arm: it sweeps at shin height and hisses before it speeds up or reverses.",
-                    "{slap} shoves people into its path. The puddles are slippery.",
+                    "{jump} the yellow arm: it comes at shin height. The motor lets off steam before it speeds up or turns back.",
+                    "{slap} shoves people into its path. The oil is slippery.",
                     "Round 2: two arms. Round 3: a high blue arm too: stay DOWN for that one.",
-                    GdFormat.F("Best of 3. After %d s it speeds up every %.1f s; at the buzzer it's two arms, flat out, until one is dry.", (long)R.Overtime, R.OtStep),
+                    GdFormat.F("Best of 3. After %d s it speeds up every %.1f s; at the buzzer it's two arms, flat out, until one is left.", (long)R.Overtime, R.OtStep),
                 },
-                Tip = "A friendly shove right before the arm arrives is just good lawn care.",
+                Tip = "Stand next to someone slower than you. Then stand behind them.",
                 Team = "Free-for-all",
             },
             ShotCam = "0,11,13,0,0,0",
@@ -60,7 +61,7 @@ namespace SmuckoDome.Modes.SprinklerJump
 
         public override ModeMeta Meta => MetaTable;
 
-        static readonly string[] BotNames = { "Gnome", "Hosepipe", "Mulch", "Daisy", "Turf", "Rake", "Clover", "Divot", "Hedge", "Weed", "Pansy", "Nozzle", "Sod", "Thatch", "Puddle" };
+        static readonly string[] BotNames = { "Gristle", "Sprocket", "Lugnut", "Rusty", "Shank", "Diesel", "Flange", "Gasket", "Mallet", "Dent", "Scrap", "Piston", "Hubcap", "Ratchet", "Sludge" };
         static readonly double[][] Puddles = { new[] { 3.2, 0.4, 1.0 }, new[] { 5.4, 1.9, 1.2 }, new[] { 2.4, 2.9, 0.8 }, new[] { 4.8, 3.9, 1.1 }, new[] { 5.6, 5.2, 0.9 }, new[] { 3.8, 5.9, 1.0 } };
 
         /// <summary>Labs: Net.lab for this mode (tests set it; a build reads --lab through the roster).</summary>
@@ -107,9 +108,7 @@ namespace SmuckoDome.Modes.SprinklerJump
                 w.AddComponent<BoxCollider>().size = x ? new Vector3(1, 45, 28) : new Vector3(28, 45, 1);
             }
             Box("grass", new Vec3(26, 1, 26), new Vec3(0, -0.5f, 0), new Color(0.35f, 0.6f, 0.3f), true);
-            Cyl("hub", R.HubR, R.HubH, new Vec3(0, (float)(R.HubH * 0.5), 0), new Color(0.3f, 0.55f, 0.3f), true, null);
-            Cyl("hub_base", R.HubR + 0.25, 0.25, new Vec3(0, 0.12f, 0), new Color(0.5f, 0.5f, 0.52f), false, null);
-            Cyl("hub_head", R.HubR * 0.8, 0.3, new Vec3(0, (float)(R.HubH + 0.15), 0), new Color(0.85f, 0.65f, 0.25f), false, null);
+            Bare(Cyl("hub", R.HubR, R.HubH, new Vec3(0, (float)(R.HubH * 0.5), 0), Color.grey, true, null));   // (the motor and the oil: GrinderLooks)
             int n = 28;
             for (int i = 0; i < n; i++)
             {
@@ -134,7 +133,7 @@ namespace SmuckoDome.Modes.SprinklerJump
             }
             var slick = new PhysicsMaterial("puddle") { dynamicFriction = 0.05f, staticFriction = 0.05f, frictionCombine = PhysicsMaterialCombine.Minimum };
             foreach (var pd in Puddles)
-                Cyl("puddle", pd[2], 0.04, new Vec3((float)(Math.Cos(pd[1]) * pd[0]), 0.02f, (float)(Math.Sin(pd[1]) * pd[0])), new Color(0.35f, 0.7f, 1.0f), true, slick);
+                Bare(Cyl("puddle", pd[2], 0.04, new Vec3((float)(Math.Cos(pd[1]) * pd[0]), 0.02f, (float)(Math.Sin(pd[1]) * pd[0])), Color.black, true, slick));
             Box("porch", new Vec3(9, 0.3f, 3.2f), R.Porch + new Vec3(0, 0.15f, 0.4f), new Color(0.55f, 0.4f, 0.25f), true);
         }
 
@@ -150,7 +149,22 @@ namespace SmuckoDome.Modes.SprinklerJump
             else g.GetComponent<Renderer>().material.color = col;
         }
 
-        void Cyl(string name, double r, double h, Vec3 pos, Color col, bool collide, PhysicsMaterial? mat)
+        /// <summary>Solid, but not drawn.</summary>
+        static void Bare(GameObject g)
+        {
+            if (!Application.isBatchMode)
+                g.GetComponent<Renderer>().enabled = false;
+        }
+
+        readonly GrinderLooks _looks = new GrinderLooks();
+
+        public override void ClientFrame(double dt)
+        {
+            base.ClientFrame(dt);
+            _looks.Frame(Game, transform, (float)dt);
+        }
+
+        GameObject Cyl(string name, double r, double h, Vec3 pos, Color col, bool collide, PhysicsMaterial? mat)
         {
             var g = SmuckoDome.Game.World.Mats.Prim(PrimitiveType.Cylinder);
             g.name = name;
@@ -167,6 +181,7 @@ namespace SmuckoDome.Modes.SprinklerJump
             }
             if (Application.isBatchMode) Destroy(g.GetComponent<Renderer>());
             else g.GetComponent<Renderer>().material.color = col;
+            return g;
         }
 
         // ------------------------------------------------------------------ rounds (server)
@@ -180,7 +195,8 @@ namespace SmuckoDome.Modes.SprinklerJump
         }
 
         /// <summary>game.gd:795-802 unstuck_allowed.</summary>
-        public override string UnstuckAllowed(IPlayer p) => R.UnstuckAllowed(S, p.PeerId, p.Eliminated, PhaseName);
+        public override string UnstuckAllowed(IPlayer p)
+            => R.UnstuckAllowed(S, p.PeerId, p.Eliminated, PhaseName) is var why && why.StartsWith("You're soaked", StringComparison.Ordinal) ? "You're out: off to the seats!" : why;
 
         public override Vec3 RoundSpawn(int pid, int i) => R.RoundSpawn(i, Everyone().Count);
         public override Vec3? BenchSpot(IPlayer p) => R.PorchSpot(Game.Rng);
@@ -245,6 +261,7 @@ namespace SmuckoDome.Modes.SprinklerJump
                         {
                             p.ApplyCentralImpulse(c.Pos * p.Mass);
                             p.Knock(Vec3.Zero, 3.0);
+                            Game.Sfx("impact_heavy", p.Position, 1.1, 0.8);
                         }
                         break;
                     case SjCallKind.End:
@@ -259,7 +276,8 @@ namespace SmuckoDome.Modes.SprinklerJump
                 }
             }
             foreach (var (text, big) in _ev.Said)
-                Game.Announce(text, big);
+                if (GrinderLooks.Say(text) is { Length: > 0 } line)
+                    Game.Announce(line, big);
             _ev.Calls.Clear();
             _ev.Said.Clear();
         }
@@ -306,7 +324,8 @@ namespace SmuckoDome.Modes.SprinklerJump
             foreach (var (off, high) in R.Arms(S.Cfg.Arms))
                 parts.AddRange(ArmParts(high, off == 0.0 ? 1.0 : -1.0));
             _arm = ((GameSession)Game).SpawnAt("kinematic", Vec3.Zero, Quat.CreateFromAxisAngle(Vec3.UnitY, (float)S.Ang),
-                new GdDict<string, object?> { ["parts"] = parts });
+                new GdDict<string, object?> { ["parts"] = parts, ["arms"] = S.Cfg.Arms });   // ("arms": what GrinderLooks draws)
+            _arm.NetFlags = 0;
         }
 
         static List<object?> L(params double[] v) { var o = new List<object?>(); foreach (var x in v) o.Add(x); return o; }
@@ -377,11 +396,30 @@ namespace SmuckoDome.Modes.SprinklerJump
                 LabDone = true;
             }
             base.ServerTick(dt);
-            if (R.SpinTick(S, PhaseName, dt)) { }   // (spray / whoosh fx: TODO-L2)
+            if (R.SpinTick(S, PhaseName, dt) && Math.Abs(S.Omega) > 1.2)   // (a boom's end goes by)
+                foreach (var (off, high) in R.Arms(S.Cfg.Arms))
+                    Game.Sfx("whoosh", new Vec3((float)(Math.Cos(S.Ang + off) * R.ArmR * 0.7), (float)(high ? R.HighY : R.LowY), (float)(-Math.Sin(S.Ang + off) * R.ArmR * 0.7)), 0.4, GdMath.Clamp(0.55 + Math.Abs(S.Omega) * 0.08, 0.55, 1.1));
+            WarnTick();
             if (_arm is EntityBase ab)
                 ab.Rotation = Quat.CreateFromAxisAngle(Vec3.UnitY, (float)S.Ang);
             R.PendingTick(S, dt, Sync(), Game.Rng, _ev);
             Apply();
+        }
+
+        /// <summary>A change is coming: the motor lets off steam and its lamp comes up (the arm's flag, for every screen).</summary>
+        void WarnTick()
+        {
+            if (_arm == null || !_arm.Valid)
+                return;
+            int f = Phase == RoundPhase.Play && !Overtime && S.Warned && S.NextKind != "none" ? GrinderLooks.Warned : 0;
+            if (f == _arm.NetFlags)
+                return;
+            _arm.NetFlags = f;
+            if (f == 0)
+                return;
+            var at = new Vec3(0, (float)R.HubH + 0.2f, 0);
+            Game.Fx("steam", at, 1.2);
+            Game.Sfx("steam", at, 1.2, 0.8);
         }
 
         public override void RoundTick(double dt)

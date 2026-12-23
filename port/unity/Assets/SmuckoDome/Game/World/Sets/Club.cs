@@ -122,26 +122,18 @@ namespace SmuckoDome.Game.World.Sets
 
         public static void PatioPanic(SetStage s)
         {
-            foreach (var b in s.Of(new Color(0.55f, 0.8f, 0.9f)))   // (the pool: a dark basin)
+            foreach (var b in s.Of(new Color(0.55f, 0.8f, 0.9f)))   // (the pit: its walls go down into the dark)
             {
                 s.Taken.Add(b);
-                SetStage.Skin(b, "set/tiles", 2.4f, new Color(0.10f, 0.16f, 0.22f));
+                SetStage.Skin(b, "set/tiles", 2.4f, new Color(0.05f, 0.04f, 0.065f));
             }
             foreach (var b in s.Of(new Color(0.85f, 0.82f, 0.75f)))   // (its rim)
             {
                 s.Taken.Add(b);
                 SetStage.Skin(b, "set/plate", 1f, new Color(0.8f, 0.8f, 0.85f));
             }
-            foreach (var b in s.Boxes)   // (trunks and rocks round the pool)
-                if (b.Name == "cyl" && !s.Taken.Contains(b) && b.Size.x > 0.3f && b.Color.a > 0.9f && b.Go.GetComponent<Collider>() != null)
-                    Column(s, b);
-            s.Common(Floor);
-            foreach (float e in new[] { -1f, 1f })
-            {
-                s.Lamp(new Vector3(0, 0.035f, e * 9.72f), new Vector3(19.5f, 0.04f, 0.1f), Neon[0] * 2.8f);
-                s.Lamp(new Vector3(e * 9.72f, 0.035f, 0), new Vector3(0.1f, 0.04f, 19.5f), Neon[0] * 2.8f);
-            }
-            Room(s, 16f, 16f, -0.02f);
+            s.Common(Floor);   // (everything else in it, the tiles and the lights too: Modes/PatioPanic/HotTilesLooks.cs)
+            Room(s, 16f, 16f, -4.2f);   // (its floor under the pit's: the game's own lies round it)
         }
 
         public static void BucketBrigade(SetStage s)

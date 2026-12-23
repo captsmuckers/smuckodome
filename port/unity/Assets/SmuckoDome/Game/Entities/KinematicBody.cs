@@ -21,6 +21,8 @@ namespace SmuckoDome.Game.Entities
         // kinematic.gd:13-15, :61-65 _tint: bit 0 of net_flags tints every drawn part towards yellow.
         readonly System.Collections.Generic.List<(Renderer R, Color Base)> _meshes = new System.Collections.Generic.List<(Renderer, Color)>();
         int _shown;
+        /// <summary>What it was spawned with (a mode's own looks read more than "parts" from it).</summary>
+        public GdDict<string, object?> Data { get; private set; } = new GdDict<string, object?>();
 
         public override void Step(double dt)
         {
@@ -42,6 +44,7 @@ namespace SmuckoDome.Game.Entities
 
         public override void Setup(GdDict<string, object?> d)
         {
+            Data = d;
             Rb.isKinematic = true;
             if (!(Game is GameSession on) || !on.Roster.Dedicated)
                 WalkDraw.For(this);   // (drawn between ticks)

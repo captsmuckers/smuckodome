@@ -38,33 +38,13 @@ namespace SmuckoDome.Game.World.Sets
             s.Town(75f, 150f, 54, -2f, 14f, 34f, new Color(1.1f, 1.12f, 1.3f));
         }
 
+        /// <summary>(The motor, its booms, the oil, the seats: Modes/SprinklerJump/GrinderLooks.cs.)</summary>
         public static void Sprinkler(SetStage s)
         {
             foreach (var b in s.Boxes)
             {
                 switch (b.Name)
                 {
-                    case "hub":   // (the machine the arm turns on)
-                        SetStage.Hide(b);
-                        s.Solid.M = Matrix4x4.identity;
-                        float r = b.Size.x * 0.5f, h = b.Size.y * (b.Size.y < 1f ? 2f : 1f);
-                        s.Solid.Turn(b.At - Vector3.up * 0.8f, new[] { (r, 0f, Hazard), (r, 0.3f, Hazard), (r, 0.3f, Black), (r, 0.5f, Black), (r * 0.94f, 0.55f, Rusty[2]), (r * 0.94f, 1.25f, Rusty[2]), (r, 1.3f, Steel), (r, 1.6f, Steel), (0f, 1.6f, Steel) }, 18);
-                        s.Taken.Add(b);
-                        break;
-                    case "hub_base": SetStage.Paint(b, Steel); s.Taken.Add(b); break;
-                    case "hub_head": SetStage.Paint(b, new Color(0.75f, 0.2f, 0.06f)); s.Taken.Add(b); break;
-                    case "puddle":   // (slippery: oil, its rim painted so that it's seen in time)
-                        SetStage.Hide(b);
-                        s.Taken.Add(b);
-                        var at = new Vector3(b.At.x, 0.05f, b.At.z);
-                        float pr = b.Size.x * 0.5f;
-                        s.Solid.M = Matrix4x4.identity;
-                        s.Glow.M = Matrix4x4.identity;
-                        var oil = s.Disc("oil pool", new Color(0.035f, 0.03f, 0.05f), 0.95f);
-                        oil.M = Matrix4x4.identity;
-                        oil.Turn(at, new[] { (pr, -0.03f, Color.white), (pr, 0f, Color.white), (0f, 0f, Color.white) }, 26);
-                        s.Solid.Turn(at, new[] { (pr, 0f, Hazard), (pr, 0.012f, Hazard), (pr - 0.09f, 0.012f, Hazard) }, 26);
-                        break;
                     case "porch": SetStage.Skin(b, "set/plate", 1.2f, new Color(0.7f, 0.68f, 0.66f)); s.Taken.Add(b); break;
                 }
                 if (b.Name.StartsWith("Cube", System.StringComparison.Ordinal) && b.Size.z < 0.2f && b.Size.y < 1f && b.Go.transform.parent.name.StartsWith("fence", System.StringComparison.Ordinal))
