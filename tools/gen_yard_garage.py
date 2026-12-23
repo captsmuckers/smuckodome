@@ -2,7 +2,7 @@
 """The yard's garage, vehicles and track: our own textures (CC0), Resources/Yard/garage_*.png.
   garage_paint  4 x 4 finishes (YardKit.Finish, first row at the TOP of the picture): colour
   garage_gloss  the same places: red = metal, alpha = smooth
-  garage_tin    rusty sheet, tiles
+  garage_tin, garage_zinc   the walls' and the roof's sheets, four side by side; tile upwards
   garage_asphalt  worn asphalt, tiles
   garage_marks  see-through marks for the track, 4 rows (YardMarks.Row): tyre marks, worn paint, cracks, loose gravel; tile sideways
 Needs numpy and ImageMagick (magick).   python3 tools/gen_yard_garage.py"""
@@ -75,14 +75,22 @@ for i, (c, m, s) in enumerate(cells):
     A[y:y + N, x:x + N] = c; G[y:y + N, x:x + N, 0] = m; G[y:y + N, x:x + N, 3] = s
 save("garage_paint", A); save("garage_gloss", G)
 
-M = 512   # tin: grey zinc, rust running down from the nails and up from the ground
-z = flat(M, M, (0.40, 0.41, 0.41)) * (0.75 + 0.45 * noise(M, M, 50, 1, 0.5)[..., None])
-run = noise(M, M, 14, 1.0, 9.0, 0.8); blot = noise(M, M, 90)
-k = step(0.55 * run + 0.45 * blot, 0.50, 0.68)
-z = mix(z, mix(flat(M, M, RUST), RUST2, noise(M, M, 12)), k * 0.95)
-z = mix(z, z * 0.5, 0.6 * step(noise(M, M, 4, 1, 14.0), 0.85, 1.0))
-seam = np.exp(-((np.arange(M) - M * 0.97) / 3.0) ** 2)[:, None] * np.ones((1, M))
-save("garage_tin", mix(z, (0.05, 0.03, 0.02), seam * 0.8))
+def tin(name, sheets, streak, much):
+    """Four sheets side by side (each a different age): paint gone pale in streaks down the waves, rust running from the nails."""
+    h, w = 512, 1024
+    fine = noise(h, w, 3, 1.0, 40.0, 0.8); run = noise(h, w, 10, 1.0, 9.0, 0.8); blot = noise(h, w, 80, 1.0, 1.6)
+    z = np.zeros((h, w, 3)); n = w // len(sheets)
+    for i, c in enumerate(sheets):
+        z[:, i * n:(i + 1) * n] = c
+    z = z * (0.72 + 0.5 * blot[..., None]) * (0.86 + 0.28 * fine[..., None])
+    z = mix(z, streak, 0.6 * step(0.65 * fine + 0.35 * noise(h, w, 60, 1.0, 2.5), 0.62, 0.85))
+    k = step(0.6 * run + 0.4 * blot, 1 - much, 1 - much + 0.16)
+    z = mix(z, mix(flat(h, w, RUST), RUST2, noise(h, w, 12)), k * 0.9)
+    seam = np.exp(-((np.arange(h) - h * 0.98) / 3.0) ** 2)[:, None] * np.ones((1, w))
+    save(name, mix(z, (0.05, 0.03, 0.02), seam * 0.8))
+# (the walls as red as the tin halls round the lot and the roadhouse's, the roof as pale as theirs)
+tin("garage_tin", [(0.46, 0.22, 0.19), (0.31, 0.15, 0.13), (0.55, 0.32, 0.29), (0.41, 0.20, 0.175)], (0.68, 0.56, 0.53), 0.30)
+tin("garage_zinc", [(0.50, 0.51, 0.50), (0.42, 0.43, 0.44), (0.56, 0.55, 0.52), (0.46, 0.48, 0.49)], (0.66, 0.65, 0.62), 0.38)
 
 M = 1024  # asphalt, 4 m a tile: stones in tar, patched, dusty
 st = noise(M, M, 2.2, rough=0.8); a = flat(M, M, (0.135, 0.133, 0.135)) * (0.6 + 0.8 * st[..., None])

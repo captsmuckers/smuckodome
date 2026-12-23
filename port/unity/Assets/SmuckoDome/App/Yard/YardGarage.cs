@@ -52,7 +52,6 @@ namespace SmuckoDome.App.Yard
             return _mats[key] = m;
         }
 
-        static Material Tin => Sheet("tin", new Color(0.92f, 0.9f, 0.88f), 0.42f, 0.25f);
 
         // ------------------------------------------------------------------ the building
 
@@ -82,6 +81,10 @@ namespace SmuckoDome.App.Yard
                 l.range = 8f;
                 l.shadows = LightShadows.None;
             }
+            // on the outside wall, over the bathtub and the hot tub: they stand in the darkest corner of the lot
+            var side = new System.Numerics.Vector3(HW + 0.75f, 2.6f, -0.9f);
+            YardVehicles.Glow(t, "garage side lamp", new[] { V(HW + 0.34f, 2.52f, 0.9f) }, 0.07f, 1.1f);
+            Lights.Omni(t, side, new SmuckoDome.Core.Gd.Rgba(1f, 0.74f, 0.45f), 10.0, 14.0);
             // what somebody has carried here (free models; nothing without them)
             Models.Place(t, "yard/boombox", V(-3.55f, 0.95f, Back + 0.45f), Quaternion.Euler(0, 12f, 0), V(0, 0.27f, 0), false);
             Models.Place(t, "yard/propane", V(7.18f, 0.04f, 0.5f), Quaternion.Euler(0, -70f, 0), V(0, 0.62f, 0), false);
@@ -108,69 +111,75 @@ namespace SmuckoDome.App.Yard
             return V(Mathf.Lerp(-7.6f, 7.6f, u), RoofFront - 0.16f - 0.24f * 4f * f * (1f - f), RoofZ1 + 0.03f);
         }
 
-        /// <summary>Corrugated sheets, a metre wide, each hung a little its own way, some redder: one mesh for walls and roof, seen from both sides.</summary>
+        /// <summary>Corrugated sheets, a metre wide, each hung a little its own way, some redder: a mesh for the walls and one for the roof, seen from both sides.</summary>
         static void Walls(Transform t)
         {
-            if (!_meshes.TryGetValue("tin", out var mesh) || mesh == null)
+            foreach (string which in new[] { "tin", "zinc" })
             {
-                var v = new List<Vector3>();
-                var n = new List<Vector3>();
-                var uv = new List<Vector2>();
-                var tr = new List<int>();
-                var rnd = new Random(7);
-                float J(float a) => ((float)rnd.NextDouble() * 2f - 1f) * a;
-                // from corner o along `along` (its length), up `up`; pushed along `nn` in waves
-                void Panel(Vector3 o, Vector3 along, Vector3 up, Vector3 nn)
+                if (!_meshes.TryGetValue(which, out var mesh) || mesh == null)
+                    _meshes[which] = mesh = Sheets(which == "zinc");
+                YardKit.Show(mesh, Sheet(which, Color.white, 0.36f, 0.12f), t, "garage " + which);
+            }
+        }
+
+        static Mesh Sheets(bool roof)
+        {
+            var v = new List<Vector3>();
+            var n = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var tr = new List<int>();
+            var rnd = new Random(7);
+            float J(float a) => ((float)rnd.NextDouble() * 2f - 1f) * a;
+            // from corner o along `along` (its length), up `up`; pushed along `nn` in waves
+            void Panel(Vector3 o, Vector3 along, Vector3 up, Vector3 nn)
+            {
+                const float Wave = 0.13f, Deep = 0.017f;
+                int cols = Mathf.RoundToInt(along.magnitude / Wave * 4f);
+                var u0 = new Vector2(rnd.Next(4) * 0.25f + 0.004f, (float)rnd.NextDouble() * 0.3f);
+                float len = up.magnitude;
+                foreach (float s in Sides)
                 {
-                    const float Wave = 0.13f, Deep = 0.017f;
-                    int cols = Mathf.RoundToInt(along.magnitude / Wave * 4f);
-                    var u0 = new Vector2((float)rnd.NextDouble(), (float)rnd.NextDouble() * 0.2f);
-                    float len = up.magnitude, wide = along.magnitude;
-                    foreach (float s in Sides)
+                    for (int i = 0; i <= cols; i++)
                     {
-                        for (int i = 0; i <= cols; i++)
+                        float w = i * Mathf.PI * 0.5f;
+                        var p = o + along * (i / (float)cols) + nn * (Mathf.Sin(w) * Deep);
+                        var nr = (nn - along.normalized * (Mathf.Cos(w) * Deep * Mathf.PI * 2f / Wave)).normalized * s;
+                        for (int k = 0; k < 2; k++)
                         {
-                            float w = i * Mathf.PI * 0.5f;
-                            var p = o + along * (i / (float)cols) + nn * (Mathf.Sin(w) * Deep);
-                            var nr = (nn - along.normalized * (Mathf.Cos(w) * Deep * Mathf.PI * 2f / Wave)).normalized * s;
-                            for (int k = 0; k < 2; k++)
-                            {
-                                v.Add(p + up * k);
-                                n.Add(nr);
-                                uv.Add(u0 + new Vector2(i / (float)cols * wide / 2.4f, k * len / 3.1f));
-                            }
-                            if (i == 0)
-                                continue;
-                            int q = v.Count - 4;
-                            bool ok = Vector3.Dot(Vector3.Cross(v[q + 1] - v[q], v[q + 3] - v[q]), nn * s) > 0f;
-                            tr.AddRange(ok ? new[] { q, q + 1, q + 3, q, q + 3, q + 2 } : new[] { q, q + 3, q + 1, q, q + 2, q + 3 });
+                            v.Add(p + up * k);
+                            n.Add(nr);
+                            uv.Add(u0 + new Vector2(i / (float)cols * 0.242f, k * len / 3.1f));
                         }
+                        if (i == 0)
+                            continue;
+                        int q = v.Count - 4;
+                        bool ok = Vector3.Dot(Vector3.Cross(v[q + 1] - v[q], v[q + 3] - v[q]), nn * s) > 0f;
+                        tr.AddRange(ok ? new[] { q, q + 1, q + 3, q, q + 3, q + 2 } : new[] { q, q + 3, q + 1, q, q + 2, q + 3 });
                     }
                 }
-                const int NB = 14;
-                float bw = HW * 2f / NB;
-                for (int i = 0; i < NB; i++)   // the back
-                    Panel(V(-HW + i * bw - 0.05f, J(0.03f) - 0.02f, Back + (i % 2) * 0.012f), V(bw + 0.1f, 0, 0), V(J(0.02f), RoofBack - 0.03f + J(0.03f), 0), Vector3.back);
-                foreach (float s in Sides)
-                    for (int i = 0; i < 6; i++)
-                    {
-                        float sw = (Front - Back) / 6f, z = Back + i * sw;
-                        Panel(V(s * (HW - (i % 2) * 0.012f), J(0.03f) - 0.02f, z - 0.05f), V(0, 0, sw + 0.1f), V(0, RoofY(z) - 0.02f + J(0.03f), J(0.02f)), V(s, 0, 0));
-                    }
-                const int NR = 15;
-                float rw = RoofX * 2f / NR;
-                var slope = V(0, RoofFront - RoofBack, RoofZ1 - RoofZ0);
-                for (int i = 0; i < NR; i++)
-                    Panel(V(-RoofX + i * rw - 0.05f, RoofBack + 0.03f + (i % 2) * 0.012f, RoofZ0 + J(0.08f)), V(rw + 0.1f, 0, 0), slope * (1f + J(0.012f)), Vector3.up);
-                mesh = new Mesh { name = "yard garage tin" };
-                mesh.SetVertices(v);
-                mesh.SetNormals(n);
-                mesh.SetUVs(0, uv);
-                mesh.SetTriangles(tr, 0);
-                mesh.RecalculateBounds();
-                _meshes["tin"] = mesh;
             }
-            YardKit.Show(mesh, Tin, t, "garage tin");
+            const int NB = 14;
+            float bw = HW * 2f / NB;
+            for (int i = 0; i < NB && !roof; i++)   // the back
+                Panel(V(-HW + i * bw - 0.05f, J(0.03f) - 0.02f, Back + (i % 2) * 0.012f), V(bw + 0.1f, 0, 0), V(J(0.02f), RoofBack - 0.03f + J(0.03f), 0), Vector3.back);
+            foreach (float s in Sides)
+                for (int i = 0; i < 6 && !roof; i++)
+                {
+                    float sw = (Front - Back) / 6f, z = Back + i * sw;
+                    Panel(V(s * (HW - (i % 2) * 0.012f), J(0.03f) - 0.02f, z - 0.05f), V(0, 0, sw + 0.1f), V(0, RoofY(z) - 0.02f + J(0.03f), J(0.02f)), V(s, 0, 0));
+                }
+            const int NR = 15;
+            float rw = RoofX * 2f / NR;
+            var slope = V(0, RoofFront - RoofBack, RoofZ1 - RoofZ0);
+            for (int i = 0; i < NR && roof; i++)
+                Panel(V(-RoofX + i * rw - 0.05f, RoofBack + 0.03f + (i % 2) * 0.012f, RoofZ0 + J(0.08f)), V(rw + 0.1f, 0, 0), slope * (1f + J(0.012f)), Vector3.up);
+            var mesh = new Mesh { name = roof ? "yard garage roof" : "yard garage walls" };
+            mesh.SetVertices(v);
+            mesh.SetNormals(n);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(tr, 0);
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         static void Frame(YardKit k)
@@ -214,6 +223,10 @@ namespace SmuckoDome.App.Yard
                 k.Turn(F.Green, l, Quaternion.identity, 18, false, R(0.235f, -0.03f), R(0.24f, -0.02f), R(0.20f, 0.06f), R(0.07f, 0.13f), R(0.05f, 0.21f), R(0, 0.22f));
                 k.Turn(F.Cream, l, Quaternion.identity, 18, false, R(0.05f, 0.12f), R(0.19f, 0.05f), R(0.232f, -0.028f));
             }
+            // the one on the outside wall
+            k.Tube(F.Rust, 0.018f, 7, false, YardKit.Bend(4, V(HW, 2.62f, 0.9f), V(HW + 0.2f, 2.86f, 0.9f), V(HW + 0.34f, 2.80f, 0.9f), V(HW + 0.34f, 2.66f, 0.9f)));
+            k.Turn(F.Green, V(HW + 0.34f, 2.54f, 0.9f), Quaternion.identity, 16, false, R(0.19f, -0.03f), R(0.195f, -0.02f), R(0.16f, 0.05f), R(0.05f, 0.1f), R(0.04f, 0.15f), R(0, 0.15f));
+            k.Turn(F.Cream, V(HW + 0.34f, 2.54f, 0.9f), Quaternion.identity, 16, false, R(0.04f, 0.09f), R(0.15f, 0.04f), R(0.188f, -0.028f));
             var wire = new Vector3[37];
             for (int i = 0; i < 37; i++)
                 wire[i] = Wire(Mathf.Min(i / 36f, 0.9999f));
@@ -545,6 +558,7 @@ namespace SmuckoDome.App.Yard
             });
             YardKit.Make("track island", t, "track island", k => Island(k, ix, iz));
             Glow(t);
+            Lights.Omni(t, new System.Numerics.Vector3(0, 5f, 0), new SmuckoDome.Core.Gd.Rgba(1f, 0.74f, 0.45f), 16.0, 60.0);   // (from the mast: the whole lap)
             // cones at the corners, as ever
             if (Dress.Has("kit/cone"))
                 foreach (float sx in Sides)
@@ -583,7 +597,7 @@ namespace SmuckoDome.App.Yard
             k.At = Matrix4x4.identity;
             // dirt inside, up to the top tyre; on it what's been thrown there
             float dx = ax - Rad * 0.6f, dz = az - Rad * 0.6f;
-            k.Loft(F.Sack, new[] { YardKit.Ring(V(0, 0.30f, 0), dx, dz, 36, 6f), YardKit.Ring(V(0, 0.52f, 0), dx * 0.9f, dz * 0.85f, 36, 5f), YardKit.Ring(V(0.2f, 0.68f, 0), dx * 0.6f, dz * 0.55f, 36, 3f), YardKit.Ring(V(0.1f, 0.74f, 0), dx * 0.1f, dz * 0.1f, 36, 2f) }, true);
+            k.Loft(F.DarkWood, new[] { YardKit.Ring(V(0, 0.30f, 0), dx, dz, 36, 6f), YardKit.Ring(V(0, 0.52f, 0), dx * 0.9f, dz * 0.85f, 36, 5f), YardKit.Ring(V(0.2f, 0.68f, 0), dx * 0.6f, dz * 0.55f, 36, 3f), YardKit.Ring(V(0.1f, 0.74f, 0), dx * 0.1f, dz * 0.1f, 36, 2f) }, true);
             Drum(k, V(-2.6f, 0.45f, 0.35f), F.Rust);
             Drum(k, V(-3.1f, 0.42f, -0.35f), F.Yellow);
             k.At = Matrix4x4.TRS(V(2.9f, 0.86f, -0.2f), Quaternion.Euler(0, 35, 90), Vector3.one);

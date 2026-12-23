@@ -341,7 +341,8 @@ namespace SmuckoDome.App.Yard
                 Rig.Cam.cullingMask = _draw ? ~0 : 0;
                 if (_live)
                     Rig.Cam.enabled = _draw;   // (nothing at all is drawn between the pictures: without a graphics card the game would run at a frame a second)
-                foreach (var d in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
+                if (_draw)
+                    foreach (var d in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
                     if (d.rootVisualElement != null)
                         d.rootVisualElement.style.display = _hud ? UnityEngine.UIElements.DisplayStyle.Flex : UnityEngine.UIElements.DisplayStyle.None;
             }

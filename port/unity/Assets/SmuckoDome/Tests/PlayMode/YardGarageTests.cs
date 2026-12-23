@@ -22,6 +22,10 @@ namespace SmuckoDome.Tests.PlayMode
                 {
                     var from = new Vec3((float)x, eyes, Y.Garage.Z);
                     float arm = YardLayout.GarageArm(from, back, 8f);
+                    // (the back wall is solid, 3 m high: a view that meets it lower than that ends there, as it always did)
+                    float wall = ((float)Y.GarageD * 0.5f + 0.1f - 0.125f) / back.Z;
+                    if (from.Y + back.Y * wall < 3f)
+                        arm = Math.Min(arm, wall);
                     float y = from.Y + back.Y * arm;
                     Assert.Less(y, 3.2f, "camera at " + y + " in bay " + x + ", eyes at " + eyes);
                     Assert.Greater(arm, 1.5f, "bay " + x + ", eyes at " + eyes);
