@@ -72,7 +72,7 @@ namespace SmuckoDome.Game.World
             { "fire", 0.1f },
         };
         /// <summary>Extra EV in a place inside a mode (<see cref="Place"/>): the casino is a dark room by design.</summary>
-        public static readonly Dictionary<string, float> PlaceExposure = new Dictionary<string, float> { { "casino", 1.0f }, { "lounge", 1.1f } };   // (LILITH'S lounge: darker than the floor)
+        public static readonly Dictionary<string, float> PlaceExposure = new Dictionary<string, float> { { "casino", 1.0f }, { "lounge", 1.1f }, { "yard", 0.45f } };   // (LILITH'S lounge: darker than the floor)
 
         /// <summary>The mode now loaded (AppEntry: GameSession.ModeLoaded).</summary>
         public static string Mode { get; private set; } = "";
