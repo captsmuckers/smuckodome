@@ -966,7 +966,9 @@ namespace SmuckoDome.Game.Entities
         // ------------------------------------------------------------------ placing (player.gd:1809-1966)
 
         /// <summary>player.gd:1809-1838 local_box: the collision box in the body's own frame (Godot space).</summary>
-        public static Aabb LocalBox(EntityBase t)
+        /// <remarks>real: a hull (every glass, bottle and barrel is one) by its own shape, where it sits in the body; else it counts as Godot's half-metre
+        /// cube, which is how far off things are held.</remarks>
+        public static Aabb LocalBox(EntityBase t, bool real = false)
         {
             bool first = true;
             var lo = Vec3.Zero;
@@ -980,6 +982,19 @@ namespace SmuckoDome.Game.Entities
                     case SphereCollider sp: b = new Bounds(sp.center, Vector3.one * sp.radius * 2f); break;
                     case CapsuleCollider cp: b = new Bounds(cp.center, new Vector3(cp.radius * 2f, cp.height, cp.radius * 2f)); break;
                     default: b = new Bounds(Vector3.zero, Vector3.one * 0.5f); break;
+                }
+                if (real && c is MeshCollider mc && mc.sharedMesh != null)
+                {
+                    var m = mc.sharedMesh.bounds;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        var at = c.transform.TransformPoint(m.center + Vector3.Scale(m.extents, new Vector3((k & 1) != 0 ? 1 : -1, (k & 2) != 0 ? 1 : -1, (k & 4) != 0 ? 1 : -1)));
+                        var q = ToLocal(t, at.ToGd());
+                        lo = first ? q : Vec3.Min(lo, q);
+                        hi = first ? q : Vec3.Max(hi, q);
+                        first = false;
+                    }
+                    continue;
                 }
                 var mn = b.min.ToGd();
                 var mx = b.max.ToGd();
@@ -1015,8 +1030,28 @@ namespace SmuckoDome.Game.Entities
             t ??= GrabTarget as EntityBase;
             if (t == null || !CanPlace(t))
                 return null;
+            var cube = LocalBox(t);
+            var real = LocalBox(t, real: true);
+            if (cube.Size == real.Size)
+                return PlaceBy(t, cube, cube.Size, 0.0);
+            // A glass by its own size. Where the half-metre cube still rested on the counter's edge, the glass under its middle would go down past it: it's
+            // put a little further on then, up to where it stands as high.
+            var a = PlaceBy(t, cube, cube.Size, 0.0);
+            Plan? first = null;
+            for (double on = 0.0; on < 0.45; on += 0.1)
+            {
+                var b = PlaceBy(t, real, cube.Size, on);
+                first ??= b;
+                if (b.Ok && (!a.Ok || b.Pos.Y + real.Position.Y > a.Pos.Y + cube.Position.Y - 0.06f))
+                    return b;
+            }
+            return first;
+        }
+
+        /// <summary>The plan for a thing of this box; far: the size its distance goes by; on: so much further away (m).</summary>
+        Plan PlaceBy(EntityBase t, Aabb box, Vec3 far, double on)
+        {
             var phys = (SessionPhysics)Game.Physics;
-            var box = LocalBox(t);
             var basis = Quat.CreateFromAxisAngle(Vec3.UnitY, (float)(YawOf(Facing) + GrabYaw));
             var ex = new List<int> { Eid, t.Eid };
             var eye = AimEye(Position + Vec3.UnitY * 0.5f);
@@ -1024,13 +1059,14 @@ namespace SmuckoDome.Game.Entities
             var hit = Game.Physics.Ray(eye, eye + look * (float)(PlaceReach + 1.5), 1u, ex);
             var p = hit != null ? hit.Value.Position : eye + look * 2f;
             double feet = Position.Y - 0.85;
-            double half = new System.Numerics.Vector2(box.Size.X, box.Size.Z).Length() * 0.5;
+            double half = new System.Numerics.Vector2(far.X, far.Z).Length() * 0.5;
             var flat = new Vec3(p.X - Position.X, 0, p.Z - Position.Z);
             var dir = flat.Length() > 0.05f ? Vec3.Normalize(flat) : AimFlat;
             double d = flat.Length();
             if (hit != null && hit.Value.Normal.Y < 0.5f)
                 d -= half + 0.05;   // looking at a wall: set it down in front of the wall
             d = GdMath.Clamp(d, 0.45 + half, PlaceReach);
+            d += on;
             var xz = Position + dir * (float)d;
             double top = d < PlaceReach ? Math.Max(p.Y, feet) : feet + 0.3;
             var halfExt = Vec3.Max(box.Size - Vec3.One * 0.04f, Vec3.One * 0.05f) * 0.5f;

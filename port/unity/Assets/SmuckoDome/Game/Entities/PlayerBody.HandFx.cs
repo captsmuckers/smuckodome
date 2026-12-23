@@ -62,7 +62,7 @@ namespace SmuckoDome.Game.Entities
                         string why = pl.Why;
                         if (!ok && why == "")
                             why = "No room";
-                        var box = pl.Box.Size != Vec3.Zero ? pl.Box : LocalBox(t);
+                        var box = pl.Box.Size != Vec3.Zero ? pl.Box : LocalBox(t, real: true);
                         h.HasGhost = true;
                         h.GhostPos = pl.Pos;
                         h.GhostRot = pl.Rot;
