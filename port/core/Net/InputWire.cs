@@ -69,9 +69,10 @@ namespace SmuckoDome.Core.Net
         public static InputFrame FromWire(in InputFrame w)
         {
             var f = w;
-            f.Move = w.Move.LimitLength(1.0);
-            f.Raw = w.Raw.LimitLength(1.0);
-            f.Aim = w.Aim.Normalized();
+            // (port: what isn't a number is no stick and no aim. LimitLength lets a NaN through, and the first Math.Sign of it threw in the server's tick)
+            f.Move = Finite(w.Move) ? w.Move.LimitLength(1.0) : default;
+            f.Raw = Finite(w.Raw) ? w.Raw.LimitLength(1.0) : default;
+            f.Aim = w.Aim.IsFinite() ? w.Aim.Normalized() : default;
             f.PressCounters = w.PressCounters & 0xFFFFF;
             f.GrabFrames = w.GrabFrames & 255;
             f.ThrowFrames = w.ThrowFrames & 255;
@@ -79,6 +80,8 @@ namespace SmuckoDome.Core.Net
             f.Human = true;   // only clients send input: the GDScript dict always had "r" here
             return f;
         }
+
+        static bool Finite(System.Numerics.Vector2 v) => float.IsFinite(v.X) && float.IsFinite(v.Y);
     }
 
     /// <summary>The owner's own body state, server to that client only, every tick while the mode predicts

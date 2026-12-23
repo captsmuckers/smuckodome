@@ -130,6 +130,20 @@ namespace SmuckoDome.Core.Tests.Net
             return In(seq, 0, 0);
         }
 
+        /// <summary>(port) a stick or an aim that isn't a number, from a client's message: none.</summary>
+        [Test]
+        public void NothingFromOutsideThatIsNoNumber([Values(float.NaN, float.PositiveInfinity, float.NegativeInfinity)] float bad)
+        {
+            var f = InputSanitize.FromWire(new InputFrame { Move = new System.Numerics.Vector2(bad, 0.5f), Raw = new System.Numerics.Vector2(0.5f, bad), Aim = new System.Numerics.Vector3(0f, bad, 1f) });
+            Assert.AreEqual(System.Numerics.Vector2.Zero, f.Move);
+            Assert.AreEqual(System.Numerics.Vector2.Zero, f.Raw);
+            Assert.AreEqual(System.Numerics.Vector3.Zero, f.Aim);
+            f = InputSanitize.FromWire(new InputFrame { Move = new System.Numerics.Vector2(3f, 0f), Raw = new System.Numerics.Vector2(0.3f, -0.4f), Aim = new System.Numerics.Vector3(0f, 0f, 2f) });
+            Assert.AreEqual(new System.Numerics.Vector2(1f, 0f), f.Move);
+            Assert.AreEqual(new System.Numerics.Vector2(0.3f, -0.4f), f.Raw);
+            Assert.AreEqual(new System.Numerics.Vector3(0f, 0f, 1f), f.Aim);
+        }
+
         [Test]
         public void NoCorrectionsWhenBothSidesAgree()
         {
