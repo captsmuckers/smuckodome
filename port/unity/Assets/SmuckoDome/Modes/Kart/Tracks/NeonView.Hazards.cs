@@ -168,7 +168,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             float a = Mathf.Repeat(RockMesh.Hash(k, 1, 7631) + now * 0.9f, 1f);
             var to = new Vector3((RockMesh.Hash(k, 2, 7631) - 0.5f) * 2f * (float)h.HalfW, 0.1f, (RockMesh.Hash(k, 3, 7631) - 0.5f) * 2f * (float)h.HalfL);
-            return Vector3.Lerp(Mouth + new Vector3(0f, 0f, to.z * 0.2f), to, a) + Vector3.up * (4.5f * a * (1f - a));
+            return Vector3.Lerp(Mouth + new Vector3(0f, 0f, to.z * 0.15f), to, a) + Vector3.up * (4.5f * a * (1f - a));
         }
 
         /// <summary>How big a coin d m from the camera is drawn (1 = as it is): they fly where the karts drive, and one in front of the lens hid a third of the road.</summary>
@@ -178,8 +178,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
         public static Pose PileAt(KartHazard h) => new Pose(U(h.A, 0.0), Turned(h.Dir));
 
         /// <summary>Where the coins come from (as seen from the pile): the mouth of the machine on the pavement.</summary>
-        public static readonly Vector3 Mouth = new Vector3(5.7f, 0.95f, 0f);
+        public static readonly Vector3 Mouth = new Vector3(5.7f, 0.95f, -1.7f);   // (just before the pawnbroker's awning)
         Transform? _win;
+
+        /// <summary>Is p where the machine stands, or right before it? (Nobody stands there.)</summary>
+        bool AtTheMachine(Vec2 p)
+        {
+            var h = T.Hazards.Find(x => x.Id == "jackpot");
+            if (h == null)
+                return false;
+            var pile = PileAt(h);
+            var d = Quaternion.Inverse(pile.rotation) * (U(p) - pile.position) - Mouth;
+            return d.x > -2.5f && d.x < 2.2f && Mathf.Abs(d.z) < 1.7f;
+        }
 
         /// <summary>A slot machine as big as a van's end, wheeled out on the pavement beside the road, its three reels all stars, its mouth to the road. The lamps on it
         /// chase round while it pays.</summary>
@@ -190,7 +201,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var black = Lit("slot_black", new Color(0.04f, 0.035f, 0.05f), 0.4f);
             var white = Glows("reel", 1.5f, 1.35f, 1.1f);
             var m = Node("jackpot machine", o.Body);
-            m.localPosition = new Vector3(Mouth.x + 0.85f, 0f, 0f);
+            m.localPosition = new Vector3(Mouth.x + 0.85f, 0f, Mouth.z);
             m.localRotation = Quaternion.Euler(0f, -90f, 0f);   // (its face, +z, to the road)
             var h = new Heap();
             h.Box(red, new Vector3(0, 1.75f, -0.1f), new Vector3(2.1f, 3.1f, 1.2f));

@@ -328,7 +328,9 @@ namespace SmuckoDome.Tests.PlayMode
                     var k = m.Racers[0].Kart.transform;
                     camGo.transform.SetPositionAndRotation(k.position - k.forward * 4.6f + Vector3.up * 1.7f, k.rotation);
                     SoftPuff.LookAgain();
+                    Build.Forced = true;   // (only for the view: it isn't moved where nothing draws)
                     view.Frame(t0 + f / 60.0, 1.0 / 60.0);
+                    Build.Forced = false;
                     for (int i = 0; i < all.Length; i++)
                     {
                         var q = all[i].localRotation;
