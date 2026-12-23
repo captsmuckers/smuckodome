@@ -36,7 +36,7 @@ namespace SmuckoDome.Core.Tests.Casino
                 syms = BarRules.ScratchSyms,
                 weights,
             };
-        });
+        }, names: Renamed.Scratch);
 
         [Test]
         public void Buzz() => Golden.Run("casino_bar", "buzz", item =>
@@ -76,7 +76,7 @@ namespace SmuckoDome.Core.Tests.Casino
             for (int shown = 1; shown <= 3; shown++)
                 texts.Add(BarRules.CardText(syms, shown));
             return new { syms, price, win = BarRules.CardPay(syms, price), texts, state = rng.State };
-        }, Tol.Exact);
+        }, Tol.Exact, names: Renamed.Scratch);
 
         /// <summary>bar.gd's order golden. The port drops bar.gd's cut-off (the owner 2026-12-20: Lilith serves however drunk
         /// you get), so Godot's "cut" items are checked apart: never "cut" now, and the order goes on as if not cut off.</summary>

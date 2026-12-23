@@ -97,9 +97,10 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>slots.gd:795-823 PAY_ROWS: the symbol and the name of each paytable line.</summary>
+        static (int, string) Row(int sym) => (sym, "3 " + S.Symbols[sym].Many);
         static readonly (int Sym, string Name)[] PayRows =
         {
-            (5, "3 GOLDEN TOILETS"), (4, "3 CAKES"), (3, "3 BURGERS"), (0, "3 HOT DOGS"), (2, "3 PIES"), (1, "3 DONUTS"), (0, "ANY 2 HOT DOGS"), (0, "ANY HOT DOG"),
+            Row(5), Row(4), Row(3), Row(0), Row(2), Row(1), (0, "ANY 2 " + S.Symbols[0].Many), (0, "ANY " + S.Symbols[0].Name),
         };
         /// <summary>slots.gd:40 TILE: each symbol's tile colour.</summary>
         static readonly Rgba[] Tile =

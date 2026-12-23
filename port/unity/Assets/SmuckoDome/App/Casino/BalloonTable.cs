@@ -146,7 +146,7 @@ namespace SmuckoDome.App.Lobby
                 WingCab.Scoreboard(Root, L.At(new Vec3(CasinoRoom.Balloon.X, 5.1f, wz)), 4.0f, 1.06f);
                 _boardT = Bld.LabelText(Root, BoardText, L.At(new Vec3(CasinoRoom.Balloon.X, 5.1f, wz - 0.07f)), 120, BoardCol, false, 0.0068, 0, null,
                     180.0, false);
-                CasinoSigns.Plate(Root, "balloon", "BALLOON POP", 'p', L.At(new Vec3(CasinoRoom.Balloon.X, 6.3f, wz - 0.02f)), 0.9f, 180f);   // (balloon.gd:535)
+                CasinoSigns.Plate(Root, "balloon", "BLOWOUT", 'p', L.At(new Vec3(CasinoRoom.Balloon.X, 6.3f, wz - 0.02f)), 0.9f, 180f);   // (balloon.gd:535)
             }
         }
 

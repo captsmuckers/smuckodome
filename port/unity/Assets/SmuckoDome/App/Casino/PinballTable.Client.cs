@@ -267,7 +267,7 @@ namespace SmuckoDome.App.Lobby
         void CSt(GdDict<string, object?> s)
         {
             Cs = new GdDict<string, object?>(s);
-            var t = "GRILLMASTERS";
+            var t = "HOUSE LEGENDS";
             if (Cs.Get("hs", null) is IList rows)
                 foreach (var r in rows)
                     if (r is IList row && row.Count >= 2)
@@ -515,7 +515,7 @@ namespace SmuckoDome.App.Lobby
             BulbsTick(tick, true);
             var pages = new List<string> { "COSMIC COOKOUT\nPLAY 10 - 25 - 50", GdFormat.F("PAYS UP TO X%d\n%s", Pay[Pay.Length - 1].Mult, PS.Fmt(Pay[Pay.Length - 1].Score)) };
             if (Cs.Get("hs", null) is IList hs && hs.Count > 0 && hs[0] is IList top && top.Count >= 2)
-                pages.Add("GRILLMASTER\n" + top[0] + " " + PS.Fmt(I(top[1])));
+                pages.Add("HOUSE LEGEND\n" + top[0] + " " + PS.Fmt(I(top[1])));
             long last = I(Cs.Get("last", 0L));
             if (last > 0)
                 pages.Add("LAST GAME\n" + PS.Fmt(last));
