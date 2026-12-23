@@ -644,13 +644,25 @@ namespace SmuckoDome.Tests.PlayMode
                 c.T!.Hazards.Clear();   // (on both sides: a joined driver's machine works its near misses out by itself)
                 var sv = m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!;
                 var mine = new Dictionary<int, (bool Drift, double Hand)>();
-                int same = 0, apart = 0, hands = 0, handsApart = 0, seen = -1, shoves = 0;
+                int same = 0, apart = 0, hands = 0, handsApart = 0, seen = -1, shoves = 0, guesses = sv.KinLate, guessed = 0, guessApart = 0;
                 cl.AfterTick += () => mine[c.PredSeq] = (c.Pc!.B.Drift, c.Pc.Hand);
                 srv.AfterTick += () =>
                 {
                     if (sv.KinDone == seen || !mine.TryGetValue(sv.KinDone, out var a))
                         return;
+                    if (seen / 400 != sv.KinDone / 400)
+                        sv.LabStall = 1;   // (one late now and then, as on a busy machine)
                     seen = sv.KinDone;
+                    // (one that hadn't come in time: the server's is the hand of the one before, a guess, and the next has the driver's again. 2026-12-23, 91 late on purpose: the hand
+                    // differed after 21 of those, and after none of the 3502 that came)
+                    bool guess = sv.KinLate != guesses;
+                    guesses = sv.KinLate;
+                    if (guess)
+                    {
+                        guessed++;
+                        guessApart += Math.Abs(a.Hand - sv.D.Hand) > 0.01 ? 1 : 0;
+                        return;
+                    }
                     same++;
                     apart += a.Drift != sv.D.B.Drift ? 1 : 0;
                     hands += a.Hand > 0.3 ? 1 : 0;
@@ -669,13 +681,235 @@ namespace SmuckoDome.Tests.PlayMode
                     }
                     return cl.Ticks - t0 > 60 * 60;
                 }, 200, "a minute of it");
-                string what = shoves + " shoves; of " + same + " inputs the drift differed after " + apart + ", the hand (on the wheel for " + hands + ") after " + handsApart + "; boosts put right " + c.BoostFixes + ", drifts " + c.DriftFixes + " of " + sv.R.Drifts;
+                string what = shoves + " shoves; of " + same + " inputs the drift differed after " + apart + ", the hand (on the wheel for " + hands + ") after " + handsApart + " (and of " + guessed + " guessed after " + guessApart + "); boosts put right " + c.BoostFixes + ", drifts " + c.DriftFixes + " of " + sv.R.Drifts;
                 Debug.Log("PCLAB kart_help_hand: " + what);
                 Assert.Greater(shoves, 25);
                 Assert.Greater(hands, 200, "the help had something to do");
                 Assert.AreEqual(0, handsApart, what);
+                Assert.Greater(guessed, 4, "some were late: " + what);
+                Assert.Less(guessed, same / 20, "and nearly all came: " + what);
                 Assert.Less(apart, same / 100, what);
                 Assert.LessOrEqual(c.BoostFixes, 2, what);
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+                KartRaceMode.LabOverride = "";
+                KartRaceMode.TrackArg = "";
+            }
+        }
+
+        /// <summary>
+        /// A joined driver through 60 ms, and the host stands still for a moment: its ticks are gone (it makes up for three), their inputs all come. Half a second later the
+        /// host plays them again as they come, and another moment later the two karts are together. (0.25 s, on the PC, 2026-12-23: the host's kart went on with a stick frozen for good.)
+        /// And "one late": their inputs come exactly one tick too late, from now on: the count goes back once and that's it. (The host took two for that tick then, and
+        /// guessed for the rest of the race.)
+        /// </summary>
+        [UnityTest]
+        public IEnumerator TheHostStandsStill([Values("0.1", "0.25", "0.6", "one late")] string how)
+        {
+            KartRaceMode.LabOverride = "kart_net";
+            KartRaceMode.TrackArg = "court";
+            KartRaceMode.CupState = null;
+            KartRaceMode.LastTrack = "";
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(1), dedicated: true, modes: new ModeRegistry());
+                srv.Session.RequestMode("kart");
+                yield return NetHandshakeTests.Until(() => srv.Session.Mode is KartRaceMode, 10, "the mode loaded");
+                var m = (KartRaceMode)srv.Session.Mode!;
+                using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("60,0,0", new GodotRng(77))!);
+                int relay = proxy.StartManual("127.0.0.1", LabPort.At(1));
+                var cl = DeadlineLabTests.Join(LabPort.At(1), "Driver", kids, relay);
+                cl.PumpEachTick(proxy);   // (on the driver's clock: it goes on while the host stands still)
+                srv.Node.MaxFrameTicks = 1;
+                cl.Node.MaxFrameTicks = 1;
+                yield return NetHandshakeTests.Until(() => cl.Session.Mode is KartRaceMode cm && cm.T != null, 30, "the client built the track");
+                var c = (KartRaceMode)cl.Session.Mode!;
+                bool drifting = false;
+                int held = 0;
+                cl.Session.LocalBot = (me, t) => Drive(c, ref drifting, ref held);
+                yield return NetHandshakeTests.Until(() => c.Me != null && c.Me.State == "race" && c.Own != null && c.PredSeq > 400, 40, "racing");
+                m.Race!.T.Hazards.Clear();
+                c.T!.Hazards.Clear();
+                var sv = m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!;
+                for (int go = 0; go < 3; go++)
+                {
+                    long at = cl.Ticks;
+                    if (how == "one late")
+                    {
+                        for (int n = sv.Kin.Waiting + 1; n > 0; n--)
+                            sv.Kin.Next();
+                    }
+                    else
+                    {
+                        int lost = (int)Math.Round(double.Parse(how, System.Globalization.CultureInfo.InvariantCulture) * 60.0) - 3;
+                        srv.Manual = true;
+                        yield return NetHandshakeTests.Until(() => cl.Ticks - at >= lost, 10, "it to stand still");
+                        srv.Manual = false;
+                    }
+                    at = srv.Ticks;
+                    int late = sv.KinLate, jumps = sv.KinSkip;
+                    yield return NetHandshakeTests.Until(() => srv.Ticks - at >= 30, 10, "half a second");
+                    string what = how + ", " + go + ": in half a second " + (sv.KinLate - late) + " guessed, the count moved by " + (sv.KinSkip - jumps) + ", " + sv.Kin.Waiting + " waiting";
+                    Assert.Less(sv.Kin.Waiting, 6, what);
+                    (late, jumps) = (sv.KinLate, sv.KinSkip);
+                    yield return NetHandshakeTests.Until(() => srv.Ticks - at >= 60, 10, "a second");
+                    double off = 0.0;
+                    yield return NetHandshakeTests.Until(() => { off = Math.Max(off, c.Pred.Last); return srv.Ticks - at >= 240; }, 10, "three more");
+                    what += "; then " + (sv.KinLate - late) + " guessed, moved by " + (sv.KinSkip - jumps) + ", at most " + off.ToString("0.00") + " m off";
+                    Debug.Log("PCLAB kart_host_stops " + what);
+                    Assert.LessOrEqual(sv.KinLate - late, 6, what);
+                    Assert.LessOrEqual(sv.KinSkip - jumps, 3, what);
+                    Assert.Less(off, 1.2, what);
+                }
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+                KartRaceMode.LabOverride = "";
+                KartRaceMode.TrackArg = "";
+            }
+        }
+
+        /// <summary>
+        /// A cup, four races, with a joined driver through 60 ms and a few losses: they drive in every one of them, and the two pictures agree. The third takes 3 s longer to get to
+        /// them: they drive on in the second for that long, all of it comes to the host in the third. (From the second race on their kart stood on the start line:
+        /// an input of the old race was the newest in the new one, and those from 1 on were all old. The PC, 2026-12-23.)
+        /// </summary>
+        [UnityTest, Timeout(400000)]
+        public IEnumerator AJoinedDriverDrivesInEveryRaceOfACup()
+        {
+            KartRaceMode.LabOverride = "kart_net";
+            KartRaceMode.TrackArg = "";
+            KartRaceMode.CupArg = "cup_picnic";
+            KartRaceMode.CupState = null;
+            KartRaceMode.LastTrack = "";
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(1), dedicated: true, modes: new ModeRegistry());
+                srv.Session.RequestMode("kart");
+                yield return NetHandshakeTests.Until(() => srv.Session.Mode is KartRaceMode, 10, "the mode loaded");
+                using var proxy = new UdpFakeLagProxy(FakeLagSpec.Parse("60,6,1", new GodotRng(77))!);
+                int relay = proxy.StartManual("127.0.0.1", LabPort.At(1));
+                bool hold = false;
+                srv.AfterTick += () =>
+                {
+                    if (!hold)
+                        proxy.Pump(srv.Ticks / (double)SmuckoDome.Net.NetNode.TickRate);
+                };
+                var cl = DeadlineLabTests.Join(LabPort.At(1), "Driver", kids, relay);
+                srv.Node.MaxFrameTicks = 1;
+                cl.Node.MaxFrameTicks = 1;
+                bool drifting = false;
+                int held = 0;
+                KartRaceMode? c = null;
+                cl.Session.LocalBot = (me, t) => cl.Session.Mode is KartRaceMode k && k.T != null ? Drive(k, ref drifting, ref held) : default;
+                var seen = new HashSet<string>();
+                for (int race = 0; race < 4; race++)
+                {
+                    var before = c;
+                    yield return NetHandshakeTests.Until(() => cl.Session.Mode is KartRaceMode k && k != before && k.T != null, 60, "race " + (race + 1) + " on the driver's machine");
+                    c = (KartRaceMode)cl.Session.Mode!;
+                    var m = (KartRaceMode)srv.Session.Mode!;
+                    seen.Add(m.TrackId);
+                    yield return NetHandshakeTests.Until(() => c.Me != null && c.Me.State == "race" && c.Own != null, 40, "race " + (race + 1) + " under way");
+                    m.Race!.T.Hazards.Clear();
+                    c.T!.Hazards.Clear();
+                    var sv = m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!;
+                    long t0 = cl.Ticks;
+                    double off = 0.0, mine = 0.0, theirs = 0.0;
+                    Vec3 a = c.Own!.Position, b = sv.Kart.Position;
+                    yield return NetHandshakeTests.Until(() =>
+                    {
+                        if (cl.Ticks - t0 > 90)
+                            off = Math.Max(off, c.Pred.Last);
+                        mine += Vec3.Distance(c.Own!.Position, a);
+                        theirs += Vec3.Distance(sv.Kart.Position, b);
+                        (a, b) = (c.Own.Position, sv.Kart.Position);
+                        return cl.Ticks - t0 > 60 * 9;
+                    }, 60, "nine seconds of it");
+                    string what = "race " + (race + 1) + " (" + m.TrackId + "): the driver's kart went " + mine.ToString("0") + " m, the host's " + theirs.ToString("0") + "; at most " + off.ToString("0.00") + " m off; input "
+                        + sv.KinDone + " of " + c.PredSeq + ", guessed " + sv.KinLate + ", jumps " + sv.KinSkip + ", put back " + sv.R.Respawns;
+                    Debug.Log("PCLAB kart_cup_joined " + what);
+                    Assert.Greater(mine, 90.0, what);
+                    Assert.Greater(theirs, 90.0, what);
+                    Assert.Less(Math.Abs(mine - theirs), 25.0, what);
+                    Assert.Less(Math.Abs(c.PredSeq - sv.KinDone), 25, what);
+                    Assert.Less(off, 2.5, what);
+                    Assert.Less(sv.KinLate, 60, what);
+                    if (race == 3)
+                        break;
+                    m.Race.State = "done";
+                    yield return NetHandshakeTests.Until(() => m.Race.State == "standings", 10, "the standings");
+                    m.Race.StandT = 0.05;
+                    yield return NetHandshakeTests.Until(() => srv.Session.Mode is KartRaceMode k && k != m, 60, "the host's next race");
+                    if (race == 1)
+                    {
+                        hold = true;
+                        t0 = srv.Ticks;
+                        yield return NetHandshakeTests.Until(() => srv.Ticks - t0 > 180, 20, "three seconds");
+                        hold = false;
+                    }
+                }
+                Assert.AreEqual(4, seen.Count, "four different tracks: " + string.Join(" ", seen));
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+                KartRaceMode.LabOverride = "";
+                KartRaceMode.CupArg = "";
+                KartRaceMode.CupState = null;
+                KartRaceMode.TrackArg = "";
+            }
+        }
+
+        /// <summary>Spoilt messages from a joined player's machine, in the middle of a race: a stick that isn't a number, one that's endless, and a number out of the blue. The
+        /// server goes on, and so does that player's kart, by their own inputs. (One NaN threw in the server's tick; one wild number and none of theirs counted any more.)</summary>
+        [UnityTest]
+        public IEnumerator ASpoiltMessageChangesNothing()
+        {
+            KartRaceMode.LabOverride = "kart_net";
+            KartRaceMode.TrackArg = "court";
+            KartRaceMode.CupState = null;
+            KartRaceMode.LastTrack = "";
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(1), dedicated: true, modes: new ModeRegistry());
+                srv.Session.RequestMode("kart");
+                yield return NetHandshakeTests.Until(() => srv.Session.Mode is KartRaceMode, 10, "the mode loaded");
+                var m = (KartRaceMode)srv.Session.Mode!;
+                var cl = DeadlineLabTests.Join(LabPort.At(1), "Driver", kids);
+                srv.Node.MaxFrameTicks = 1;
+                cl.Node.MaxFrameTicks = 1;
+                yield return NetHandshakeTests.Until(() => cl.Session.Mode is KartRaceMode cm && cm.T != null, 30, "the client built the track");
+                var c = (KartRaceMode)cl.Session.Mode!;
+                bool drifting = false;
+                int held = 0;
+                cl.Session.LocalBot = (me, t) => Drive(c, ref drifting, ref held);
+                yield return NetHandshakeTests.Until(() => c.Me != null && c.Me.State == "race" && c.Own != null && c.PredSeq > 200, 30, "racing");
+                var sv = m.Racers.Find(r => r.R.Pid != 1 && !r.R.Cpu)!;
+                foreach (var (what, raw, ahead) in new[] { ("no number", new Vec2(float.NaN, 0f), 1), ("endless", new Vec2(0f, float.PositiveInfinity), 1), ("out of the blue", Vec2.Zero, 100000000), ("for another kart", Vec2.Zero, 500) })
+                {
+                    var bad = new KartKinMsg { Kart = c.Own!.Eid - (ahead == 500 ? 1 : 0), Seq = c.PredSeq + ahead };
+                    bad.Ins.Add(new KartInputLine.One { Raw = raw, B = 2 });
+                    cl.Session.Net.ToServer(bad, SmuckoDome.Core.Net.Delivery.Reliable);
+                    var ordinary = new InputMsg { Count = 1 };   // (the way everybody's input goes, which the kart falls back to)
+                    ordinary.Frames[0] = new InputFrame { Seq = cl.Session.LastLocal!.Value.Seq + 1, Raw = raw, Move = raw, Held = (Buttons)2 };
+                    cl.Session.Net.ToServer(ordinary, SmuckoDome.Core.Net.Delivery.Reliable);
+                    long t0 = srv.Ticks, c0 = cl.Ticks;
+                    yield return NetHandshakeTests.Until(() => cl.Ticks - c0 > 90 && srv.Ticks - t0 > 90, 20, what + ": a second and a half later");
+                    Assert.IsTrue(GdVec.IsFinite(sv.Kart.Position) && GdVec.IsFinite(sv.Kart.Velocity), what);
+                    Assert.Less(Math.Abs(c.PredSeq - sv.KinDone), 20, what + ": the server plays their inputs, " + sv.KinDone + " of " + c.PredSeq);
+                    Assert.Less(sv.Kin.Newest, c.PredSeq + 2, what);
+                    Assert.Less(c.Pred.Last, 0.5, what);
+                }
             }
             finally
             {

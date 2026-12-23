@@ -82,7 +82,8 @@ namespace SmuckoDome.Modes.Kart
             _subs.Add(n.OnClient<KartAckMsg>(m =>
             {
                 Bump("ack");
-                OnAck(m.A);
+                if (Own != null && Own.Valid && m.Kart == Own.Eid)
+                    OnAck(m.A);
             }));
             _subs.Add(n.OnServer<KartKinMsg>(OnKin));
             _subs.Add(n.OnServer<KartLabNetMsg>((pid, m) => LabNetReport(m.D)));
@@ -161,19 +162,15 @@ namespace SmuckoDome.Modes.Kart
                 PredictOn(v);
         }
 
-        /// <summary>kart_race.gd:1689-1701 _s_kin: a predicting client's numbered input (newer than the last, kept 8 deep).</summary>
+        /// <summary>kart_race.gd:1689-1701 _s_kin: a predicting client's numbered inputs (Core's KartInputLine checks and keeps them).</summary>
         void OnKin(int pid, KartKinMsg m)
         {
-            if (!ByPid.TryGetValue(pid, out var r) || r.R.Cpu || m.Seq <= r.Kin.Newest)
+            if (!ByPid.TryGetValue(pid, out var r) || r.R.Cpu || m.Kart != r.Kart.Eid || !r.Kin.Take(m.Seq, m.Ins))
                 return;
-            for (int i = m.Ins.Count - 1; i >= 0; i--)   // (the oldest first; those it has already don't count)
-            {
-                var o = m.Ins[i];
-                o.Raw = o.Raw.LimitLength(1.0);
-                r.Kin.Add(m.Seq - i, o);
-            }
             r.R.KinT = Race!.Clock;
         }
+
+        readonly KartAckMsg _ackOut = new KartAckMsg();
 
         /// <summary>kart_race.gd:1704-1712 _send_ack.</summary>
         void SendAck(Racer r, VehicleBody v)
@@ -183,7 +180,8 @@ namespace SmuckoDome.Modes.Kart
             var q = v.Rotation;
             var p = v.Position;
             var lv = v.Velocity;
-            var m = new KartAckMsg();
+            var m = _ackOut;   // (written into the packet at once)
+            m.Kart = v.Eid;
             var a = m.A;
             a[0] = r.KinDone; a[1] = p.X; a[2] = p.Y; a[3] = p.Z; a[4] = q.X; a[5] = q.Y; a[6] = q.Z; a[7] = q.W; a[8] = lv.X; a[9] = lv.Y; a[10] = lv.Z;
             a[11] = (float)b.BoostT; a[12] = (float)b.BoostPow; a[13] = (float)r.R.SpinT; a[14] = (float)b.Top; a[15] = (float)b.BaseTop;

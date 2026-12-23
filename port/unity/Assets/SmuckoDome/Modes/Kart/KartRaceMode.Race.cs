@@ -48,6 +48,9 @@ namespace SmuckoDome.Modes.Kart
             /// <summary>kart_race.gd kin_q / kin_seq / kin_rx / kin_done: a predicting client's numbered inputs.</summary>
             public readonly KartInputLine Kin = new KartInputLine();
             public int KinDone;
+            /// <summary>This tick's input is taken. (Not to be told from the number: when the count goes back by one it's the same as the tick before, and until 2026-12-23 that
+            /// took another one: with inputs exactly one tick late, for good.)</summary>
+            public bool KinPlayed;
             /// <summary>The race time that input was played at (before the green: less than 0).</summary>
             public double KinRaceT;
             /// <summary>(tests) inputs guessed because they weren't there in time (no harm in itself: they count as themselves); and those left out, with the ticks the
@@ -412,6 +415,7 @@ namespace SmuckoDome.Modes.Kart
             if (R.Clock - r.R.KinT < 0.5)
             {
                 var e = r.Kin.Next(r.LabStall > 0);
+                r.KinPlayed = true;
                 r.LabStall = Math.Max(0, r.LabStall - 1);
                 (r.R.KinRaw, r.R.KinB) = (e.Raw, e.B);
                 did = e.Did;
@@ -472,8 +476,9 @@ namespace SmuckoDome.Modes.Kart
                 return false;
             var c = r.D;
             c.Locked = v.Locked || Race.State != "race";
-            if (Race.State != "grid" && r.Kin.Newest > 0 && r.Kin.Seq == r.KinDone)
+            if (Race.State != "grid" && r.Kin.Newest > 0 && !r.KinPlayed)
                 r.Kin.Next();   // (a tick nobody drove: the race is over, where the session doesn't tick the mode any more, or it was just put back. It counts all the same)
+            r.KinPlayed = false;
             if (!r.R.Cpu && r.R.Pid != 1 && Game.Roster.Players.Has(r.R.Pid) && Race.Clock - r.R.KinT < 0.5)
                 SendAck(r, v);   // (where the input we played last tick left the kart)
             KartDrive.Step(v, c, r.Inp, dt);
@@ -561,7 +566,7 @@ namespace SmuckoDome.Modes.Kart
             else if (R.Clock - r.R.KinT < 0.5)
             {
                 TakeLast(r, KartInputLine.InHand);   // (two in hand from the green on: a late one is there all the same)
-                thr = KartRace.CtlFrom(r.Kin.Latest.Raw, r.Kin.Latest.B, 0).Thr;
+                thr = KartRace.CtlFrom(r.R.KinRaw, r.R.KinB, 0).Thr;   // (the one that counts now, not the newest: the driver's machine goes by the same number)
             }
             else
             {

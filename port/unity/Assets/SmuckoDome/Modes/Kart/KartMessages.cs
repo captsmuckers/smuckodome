@@ -214,6 +214,9 @@ namespace SmuckoDome.Modes.Kart
     /// <summary>kart_race.gd:1690-1701 _s_kin: one tick's numbered input from a predicting client.</summary>
     public sealed class KartKinMsg : INetMessage
     {
+        /// <summary>Whose: the kart's own number, new for every kart of every race. (An input of a cup's last race still on its way when the next one was loaded: its number was the
+        /// newest there, and the joined driver, who counts from 1 again, wasn't heard for the whole race. 2026-12-23.)</summary>
+        public int Kart;
         /// <summary>The newest one's number.</summary>
         public int Seq;
         /// <summary>The newest, and the few before it again (newest first): one lost on the way comes with the next.</summary>
@@ -222,6 +225,7 @@ namespace SmuckoDome.Modes.Kart
 
         public void Write(NetWriter w)
         {
+            w.Int(Kart);
             w.Int(Seq);
             w.Int(Ins.Count);
             foreach (var o in Ins)
@@ -234,6 +238,7 @@ namespace SmuckoDome.Modes.Kart
 
         public void Read(NetReader r)
         {
+            Kart = r.Int();
             Seq = r.Int();
             Ins.Clear();
             for (int n = System.Math.Min(r.Int(), Again + 1); n > 0; n--)
@@ -253,8 +258,10 @@ namespace SmuckoDome.Modes.Kart
     {
         public const int Len = 30;
         public readonly float[] A = new float[Len];
-        public void Write(NetWriter w) { for (int i = 0; i < Len; i++) w.Float(A[i]); }
-        public void Read(NetReader r) { for (int i = 0; i < Len; i++) A[i] = r.Float(); }
+        /// <summary>For which kart (as <see cref="KartKinMsg.Kart"/>): an answer from the race before is none.</summary>
+        public int Kart;
+        public void Write(NetWriter w) { w.Int(Kart); for (int i = 0; i < Len; i++) w.Float(A[i]); }
+        public void Read(NetReader r) { Kart = r.Int(); for (int i = 0; i < Len; i++) A[i] = r.Float(); }
     }
 
     /// <summary>net_lab.gd: the --join client's measurements, to the server.</summary>

@@ -54,6 +54,7 @@ namespace SmuckoDome.Modes.Kart
             _seq0 = null;
             _gasT = -1.0;
             _upAt = 0;
+            _puts = -1;   // (the first answer says how often it's been put back so far: that's no news)
             v.KartState = Pc;
             Pred.Reset();
             Pred.Put = PutBack;
@@ -91,7 +92,7 @@ namespace SmuckoDome.Modes.Kart
             _sent.Insert(0, new KartInputLine.One { Raw = k.Raw, B = b, Did = did });
             if (_sent.Count > KartKinMsg.Again + 1)
                 _sent.RemoveAt(_sent.Count - 1);
-            var kin = new KartKinMsg { Seq = seq };
+            var kin = new KartKinMsg { Kart = v.Eid, Seq = seq };
             kin.Ins.AddRange(_sent);
             Game.Net.ToServer(kin, Delivery.UnreliableOrdered);
             // the pads: the server gives their boost and jump too; doing it here as well means no wait for it
@@ -174,7 +175,7 @@ namespace SmuckoDome.Modes.Kart
             _draft = a[20];
             Spun((int)a[0], a[13]);
             Agree((int)a[0], a);
-            Pred.Ack((int)a[0], new Vec3(a[1], a[2], a[3]), new Quat(a[4], a[5], a[6], a[7]), new Vec3(a[8], a[9], a[10]), (int)a[25] != _puts);
+            Pred.Ack((int)a[0], new Vec3(a[1], a[2], a[3]), new Quat(a[4], a[5], a[6], a[7]), new Vec3(a[8], a[9], a[10]), _puts >= 0 && (int)a[25] != _puts);
             _puts = (int)a[25];
         }
 
