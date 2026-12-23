@@ -87,7 +87,7 @@ save("garage_tin", mix(z, (0.05, 0.03, 0.02), seam * 0.8))
 M = 1024  # asphalt, 4 m a tile: stones in tar, patched, dusty
 st = noise(M, M, 2.2, rough=0.8); a = flat(M, M, (0.135, 0.133, 0.135)) * (0.6 + 0.8 * st[..., None])
 a = mix(a, (0.36, 0.34, 0.31), 0.7 * step(noise(M, M, 3), 0.965, 0.985))
-a = mix(a, a * 0.6, 0.7 * step(noise(M, M, 150), 0.45, 0.8)); a = mix(a, (0.30, 0.25, 0.19), 0.4 * step(noise(M, M, 150), 0.35, 1.0))
+a = mix(a, a * 0.65, 0.5 * step(noise(M, M, 170), 0.3, 1.0)); a = mix(a, (0.27, 0.235, 0.19), 0.22 * step(noise(M, M, 170), 0.3, 1.0))
 save("garage_asphalt", a)
 
 W, H = 1024, 256   # marks: a row is 4 : 1

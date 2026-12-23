@@ -27,6 +27,9 @@ namespace SmuckoDome.Game.Entities
         float _dist, _steer, _base = 1.2f;
         /// <summary>How far the riders' characters are drawn below their bodies' seat (metres; 0 = no "seat" marker).</summary>
         public float RiderDrop { get; private set; }
+        float _back;
+        /// <summary>From the game's seats to where riders are drawn, in the vehicle's space (vehicles drawn between ticks).</summary>
+        public Vector3 RiderBy => new Vector3(0f, -RiderDrop, _back);
         Vector3 _lastPos, _lastFwd;
         bool _primed;
 
@@ -65,6 +68,11 @@ namespace SmuckoDome.Game.Entities
                 {
                     float y = body.InverseTransformPoint(t.position).y;
                     Get().RiderDrop = vehicle.Seat.Y - y;
+                    continue;
+                }
+                if (t.name == "seat_back")   // (all its riders so much further back than the game's seats: only where they're drawn)
+                {
+                    Get()._back = body.InverseTransformPoint(t.position).z;
                     continue;
                 }
                 if (!t.name.StartsWith("wheel_", System.StringComparison.Ordinal) || t.name.Length != 8)

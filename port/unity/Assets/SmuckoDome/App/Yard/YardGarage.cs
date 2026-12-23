@@ -84,7 +84,6 @@ namespace SmuckoDome.App.Yard
             }
             // what somebody has carried here (free models; nothing without them)
             Models.Place(t, "yard/boombox", V(-3.55f, 0.95f, Back + 0.45f), Quaternion.Euler(0, 12f, 0), V(0, 0.27f, 0), false);
-            Models.Place(t, "yard/hand_truck", V(2.75f, 0.04f, Back + 0.45f), Quaternion.Euler(0, -14f, 0), V(0, 1.25f, 0), false);
             Models.Place(t, "yard/propane", V(7.18f, 0.04f, 0.5f), Quaternion.Euler(0, -70f, 0), V(0, 0.62f, 0), false);
             Models.Place(t, "yard/plastic_chair", V(0.95f, 0.04f, Back + 1.05f), Quaternion.Euler(0, 24f, 0), V(0, 0.84f, 0), false);
             Models.Place(t, "yard/beer_crate_b", V(1.5f, 0.04f, Back + 1.15f), Quaternion.Euler(0, -8f, 0), V(0, 0.28f, 0), false);
@@ -491,7 +490,7 @@ namespace SmuckoDome.App.Yard
         /// <summary>hx, hz: half the track; ix, iz: half the island.</summary>
         public static void Track(Transform t, float hx, float hz, float ix, float iz)
         {
-            Slab(t, "track", 0.025f, -hx, -hz, hx, hz, new Color(1.5f, 1.47f, 1.42f), 0.3f, 4f);
+            Slab(t, "track", 0.025f, -hx, -hz, hx, hz, new Color(2.4f, 2.36f, 2.28f), 0.3f, 4f);
             Marks("track marks", t, 0.032f, m =>
             {
                 var rnd = new Random(21);

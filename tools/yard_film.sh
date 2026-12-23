@@ -2,6 +2,7 @@
 # THE YARD's pictures by a script (App/Yard/YardFilm.cs has the script's format): a --host client of
 # port/unity/Builds/LinuxClient under its own Xvfb, no GPU needed, its own settings folder.
 # Usage: LAB_PORT=7970 tools/yard_film.sh SCRIPT [extra client args]
+#   JOIN=127.0.0.1:7970: a player who joins the host already running there (that one with --yard-live)
 #   CLI=client  SIZE=1280x720  DISPLAY_N=95  TIMEOUT=3600  LOG=/path
 set -u
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -45,7 +46,7 @@ PY
 F=$!
 trap 'kill $X $F 2>/dev/null; rm -rf "$TMP/cfg"' EXIT
 DISPLAY=:$DN PULSE_SERVER=unix:/nonexistent XDG_CONFIG_HOME="$TMP/cfg" timeout "${TIMEOUT:-3600}" "$CLI" -screen-width "${SIZE%x*}" -screen-height "${SIZE#*x}" -screen-fullscreen 0 \
-	-logFile "$LOG" -- --host --port=$PORT --mode=lobby --name="${NAME:-Smucko}" --no-intro --bartender=off --mute --no-update --yard-film="$SCRIPT" "$@" >/dev/null 2>&1
+	-logFile "$LOG" -- $([ -n "${JOIN:-}" ] && echo "--join=$JOIN" || echo "--host --port=$PORT --mode=lobby") --name="${NAME:-Smucko}" --no-intro --bartender=off --mute --no-update --yard-film="$SCRIPT" "$@" >/dev/null 2>&1
 echo "exit $?  log $LOG"
 grep -h "YardFilm:" "$LOG"
 grep -hE "Exception|error CS" "$LOG" | cut -c1-200 | sort | uniq -c | sort -rn | head -5

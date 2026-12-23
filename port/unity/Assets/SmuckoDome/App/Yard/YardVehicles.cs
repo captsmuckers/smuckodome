@@ -30,11 +30,15 @@ namespace SmuckoDome.App.Yard
         static readonly float[] Sides = { -1f, 1f };
         const float SitH = 0.4f;
 
-        static void Seat(Transform t, float cushion)
+        /// <summary>back: this much further back than the game's own seats, so that a rider's feet stay on board.</summary>
+        static void Seat(Transform t, float cushion, float back = 0f)
         {
             var s = new GameObject("seat").transform;
             s.SetParent(t, false);
             s.localPosition = V(0, cushion + SitH, 0);
+            var b = new GameObject("seat_back").transform;
+            b.SetParent(t, false);
+            b.localPosition = V(0, 0, -back);
         }
 
         static void Wheel(Transform t, string key, string at, Vector3 pos, Action<YardKit> weld)
@@ -95,7 +99,7 @@ namespace SmuckoDome.App.Yard
         public static Material Bulb => _bulb != null ? _bulb : (_bulb = Mats.Glowing(new Color(1f, 0.8f, 0.5f), new Color(1f, 0.55f, 0.2f) * 3.2f, "yard bulb"));
 
         /// <summary>A tail lamp's red glass.</summary>
-        static Material Red => _red != null ? _red : (_red = Mats.Glowing(new Color(0.8f, 0.05f, 0.03f), new Color(1f, 0.05f, 0.02f) * 2.4f, "yard tail lamp"));
+        static Material Red => _red != null ? _red : (_red = Mats.Glowing(new Color(0.5f, 0.01f, 0.01f), new Color(1.5f, 0.01f, 0.02f), "yard tail lamp"));
         static Material? _red;
 
         /// <summary>What the garage's karts have besides the model: a pair of lamps on the front bar, tail lamps, so that one sees them at dusk.</summary>
@@ -104,10 +108,14 @@ namespace SmuckoDome.App.Yard
             YardKit.Make("kart lamps", t, "lamps", k =>
             {
                 foreach (float s in Sides)
+                {
                     k.Turn(F.Chrome, V(s * 0.2f, -0.13f, 0.86f), Quaternion.Euler(90, 0, 0), 12, false, R(0.02f, -0.06f), R(0.05f, -0.01f), R(0.055f, 0.03f), R(0.044f, 0.03f), R(0.04f, 0.015f));
+                    k.Turn(F.Vinyl, V(s * 0.2f, -0.08f, -1.0f), Quaternion.Euler(-90, 0, 0), 10, false, R(0.03f, -0.04f), R(0.042f, 0f), R(0.042f, 0.02f), R(0.03f, 0.02f));
+                }
+                k.Rod(F.Steel, V(-0.26f, -0.08f, -0.97f), V(0.26f, -0.08f, -0.97f), 0.014f, 6);
             });
             Glow(t, "kart lamps", new[] { V(-0.2f, -0.13f, 0.875f), V(0.2f, -0.13f, 0.875f) }, 0.04f, 1f);
-            Glow(t, "kart tail", new[] { V(-0.3f, -0.05f, -0.9f), V(0.3f, -0.05f, -0.9f) }, 0.032f, 1f, Red);
+            Glow(t, "kart tail", new[] { V(-0.2f, -0.08f, -1.015f), V(0.2f, -0.08f, -1.015f) }, 0.032f, 1f, Red);
         }
 
         // ------------------------------------------------------------------ the mower: a lawn tractor that has mown nothing for years
@@ -137,12 +145,12 @@ namespace SmuckoDome.App.Yard
                         k.Box(F.Rubber, V(s * 0.37f, -0.153f, -0.14f + i * 0.085f), V(0.26f, 0.016f, 0.03f), null, 0.004f);
                     k.Rod(F.Steel, V(s * 0.12f, -0.22f, 0.6f), V(s * 0.40f, -0.33f, 0.6f), 0.022f);
                     // lamps
-                    k.Turn(F.Chrome, V(s * 0.15f, 0.14f, 0.90f), Quaternion.Euler(90, 0, 0), 12, false, R(0.03f, -0.03f), R(0.062f, 0.02f), R(0.066f, 0.045f), R(0.052f, 0.045f), R(0.05f, 0.03f));
+                    k.Turn(F.Chrome, V(s * 0.15f, 0.14f, 0.99f), Quaternion.Euler(90, 0, 0), 12, false, R(0.03f, -0.03f), R(0.062f, 0.02f), R(0.066f, 0.045f), R(0.052f, 0.045f), R(0.05f, 0.03f));
                 }
                 k.Box(F.Green, V(0, 0.04f, -0.5f), V(0.56f, 0.26f, 0.62f), null, 0.04f, new Vector2(0.92f, 0.9f));
                 // the hood, its belt line in yellow, the grille
                 var hood = new List<Vector3[]>();
-                foreach (var (z, w, top) in new[] { (0.24f, 0.25f, 0.33f), (0.32f, 0.27f, 0.36f), (0.60f, 0.265f, 0.34f), (0.82f, 0.245f, 0.29f), (0.90f, 0.215f, 0.235f) })
+                foreach (var (z, w, top) in new[] { (0.47f, 0.25f, 0.33f), (0.52f, 0.27f, 0.36f), (0.74f, 0.265f, 0.34f), (0.92f, 0.245f, 0.29f), (0.99f, 0.215f, 0.235f) })
                 {
                     var arch = new Vector3[13];
                     for (int i = 0; i < 13; i++)
@@ -155,28 +163,30 @@ namespace SmuckoDome.App.Yard
                 k.Loft(F.Green, hood, false, true, true);
                 foreach (float s in Sides)
                 {
-                    k.Box(F.Yellow, V(s * 0.268f, 0.10f, 0.55f), V(0.016f, 0.05f, 0.56f), Quaternion.Euler(0, s * 2.2f, 0), 0.004f);
+                    k.Box(F.Yellow, V(s * 0.268f, 0.10f, 0.72f), V(0.016f, 0.05f, 0.42f), Quaternion.Euler(0, s * 2.2f, 0), 0.004f);
                     for (int i = 0; i < 5; i++)
-                        k.Box(F.Vinyl, V(s * 0.268f, 0.0f, 0.42f + i * 0.06f), V(0.014f, 0.08f, 0.025f), null, 0.003f);
+                        k.Box(F.Vinyl, V(s * 0.268f, 0.0f, 0.58f + i * 0.055f), V(0.014f, 0.08f, 0.025f), null, 0.003f);
                 }
-                k.Box(F.Vinyl, V(0, 0.03f, 0.885f), V(0.41f, 0.34f, 0.03f), null, 0.01f, new Vector2(0.9f, 1f));
+                k.Box(F.Vinyl, V(0, 0.03f, 0.975f), V(0.41f, 0.34f, 0.03f), null, 0.01f, new Vector2(0.9f, 1f));
                 for (int i = 0; i < 6; i++)
-                    k.Box(F.Steel, V(0, -0.105f + i * 0.036f, 0.905f), V(0.34f, 0.012f, 0.02f), null, 0.003f);
-                k.Tube(F.Rust, 0.02f, 8, false, YardKit.Bend(4, V(-0.27f, -0.18f, 0.72f), V(-0.27f, -0.12f, 0.98f), V(0, -0.11f, 1.02f), V(0.27f, -0.12f, 0.98f), V(0.27f, -0.18f, 0.72f)));
+                    k.Box(F.Steel, V(0, -0.105f + i * 0.036f, 0.995f), V(0.34f, 0.012f, 0.02f), null, 0.003f);
+                k.Tube(F.Rust, 0.02f, 8, false, YardKit.Bend(4, V(-0.27f, -0.18f, 0.78f), V(-0.27f, -0.12f, 1.05f), V(0, -0.11f, 1.09f), V(0.27f, -0.12f, 1.05f), V(0.27f, -0.18f, 0.78f)));
                 // a truck's exhaust, through the hood
-                k.Tube(F.Rust, 0.032f, 10, false, YardKit.Bend(4, V(0.17f, 0.18f, 0.62f), V(0.2f, 0.36f, 0.62f), V(0.24f, 0.62f, 0.60f), V(0.24f, 0.86f, 0.58f), V(0.23f, 0.93f, 0.50f)));
-                k.Turn(F.Steel, V(0.225f, 0.46f, 0.61f), Quaternion.identity, 12, false, R(0.034f, 0), R(0.055f, 0.02f), R(0.055f, 0.24f), R(0.034f, 0.26f));
+                k.Tube(F.Rust, 0.032f, 10, false, YardKit.Bend(4, V(0.17f, 0.18f, 0.76f), V(0.2f, 0.36f, 0.76f), V(0.24f, 0.62f, 0.74f), V(0.24f, 0.86f, 0.72f), V(0.23f, 0.93f, 0.64f)));
+                k.Turn(F.Steel, V(0.225f, 0.46f, 0.75f), Quaternion.identity, 12, false, R(0.034f, 0), R(0.055f, 0.02f), R(0.055f, 0.24f), R(0.034f, 0.26f));
                 // dash, column, wheel
-                k.Box(F.Vinyl, V(0, 0.33f, 0.24f), V(0.4f, 0.14f, 0.1f), Quaternion.Euler(-28, 0, 0), 0.02f);
-                k.Rod(F.Steel, V(0, 0.32f, 0.26f), V(0, 0.60f, 0.10f), 0.018f);
+                k.Box(F.Vinyl, V(0, 0.33f, 0.46f), V(0.42f, 0.14f, 0.1f), Quaternion.Euler(-28, 0, 0), 0.02f);
+                k.Rod(F.Steel, V(0, 0.33f, 0.46f), V(0, 0.60f, 0.10f), 0.02f);
+                k.Box(F.Vinyl, V(0, 0.08f, 0.462f), V(0.48f, 0.42f, 0.02f), null, 0.006f);   // the wall behind the engine
+                k.Box(F.Steel, V(0, -0.145f, 0.14f), V(0.46f, 0.025f, 0.66f));
                 Steering(k, V(0, 0.61f, 0.095f), Quaternion.Euler(-30, 0, 0), 0.165f);
-                k.Rod(F.Steel, V(0.16f, 0.37f, 0.2f), V(0.18f, 0.5f, 0.17f), 0.008f, 6);
-                k.Turn(F.Red, V(0.18f, 0.5f, 0.17f), Quaternion.identity, 8, false, R(0.008f, -0.02f), R(0.022f, 0f), R(0.012f, 0.022f), R(0, 0.024f));
+                k.Rod(F.Steel, V(0.16f, 0.37f, 0.43f), V(0.18f, 0.5f, 0.40f), 0.008f, 6);
+                k.Turn(F.Red, V(0.18f, 0.5f, 0.40f), Quaternion.identity, 8, false, R(0.008f, -0.02f), R(0.022f, 0f), R(0.012f, 0.022f), R(0, 0.024f));
                 // the seat, taped
-                k.Box(F.Vinyl, V(0, 0.24f, -0.33f), V(0.46f, 0.11f, 0.44f), Quaternion.Euler(-4, 0, 0), 0.035f);
-                k.Box(F.Vinyl, V(0, 0.47f, -0.56f), V(0.44f, 0.42f, 0.09f), Quaternion.Euler(-12, 0, 0), 0.035f, new Vector2(0.8f, 1f));
-                k.Box(F.Tape, V(0.08f, 0.24f, -0.33f), V(0.055f, 0.118f, 0.448f), Quaternion.Euler(-4, 9, 0), 0.036f);
-                k.Box(F.Tape, V(-0.06f, 0.52f, -0.572f), V(0.3f, 0.05f, 0.1f), Quaternion.Euler(-12, 0, 14), 0.03f);
+                k.Box(F.Vinyl, V(0, 0.24f, -0.36f), V(0.46f, 0.11f, 0.44f), Quaternion.Euler(-4, 0, 0), 0.035f);
+                k.Box(F.Vinyl, V(0, 0.47f, -0.60f), V(0.44f, 0.42f, 0.09f), Quaternion.Euler(-12, 0, 0), 0.035f, new Vector2(0.8f, 1f));
+                k.Box(F.Tape, V(0.08f, 0.24f, -0.36f), V(0.055f, 0.114f, 0.444f), Quaternion.Euler(-4, 9, 0), 0.036f);
+                k.Box(F.Tape, V(-0.06f, 0.52f, -0.611f), V(0.3f, 0.05f, 0.094f), Quaternion.Euler(-12, 0, 14), 0.03f);
                 // the deck and its chute
                 k.Loft(F.Yellow, new[] { YardKit.Ring(V(0, -0.44f, 0.08f), 0.50f, 0.36f, 22, 3f), YardKit.Ring(V(0, -0.33f, 0.08f), 0.49f, 0.35f, 22, 3f), YardKit.Ring(V(0, -0.29f, 0.08f), 0.43f, 0.29f, 22, 3f), YardKit.Ring(V(0, -0.28f, 0.08f), 0.02f, 0.02f, 22, 2f) }, true);
                 k.Box(F.Rust, V(0.55f, -0.37f, 0.06f), V(0.2f, 0.03f, 0.3f), Quaternion.Euler(0, 0, -20), 0.008f);
@@ -190,9 +200,9 @@ namespace SmuckoDome.App.Yard
                 Wheel(t, "mower back wheel", s < 0 ? "rl" : "rr", V(s * 0.45f, -0.25f, -0.55f), k => k.Wheel(0.275f, 0.23f, F.Yellow, 18, true));
                 Wheel(t, "mower front wheel", s < 0 ? "fl" : "fr", V(s * 0.43f, -0.35f, 0.6f), k => k.Wheel(0.18f, 0.15f, F.Yellow, 14));
             }
-            Glow(t, "mower lamps", new[] { V(-0.15f, 0.14f, 0.935f), V(0.15f, 0.14f, 0.935f) }, 0.048f, 1f);
+            Glow(t, "mower lamps", new[] { V(-0.15f, 0.14f, 1.025f), V(0.15f, 0.14f, 1.025f) }, 0.048f, 1f);
             Glow(t, "mower tail", new[] { V(-0.43f, 0.0f, -0.88f), V(0.43f, 0.0f, -0.88f) }, 0.035f, 1f, Red);
-            Seat(t, 0.30f);
+            Seat(t, 0.30f, 0.07f);
         }
 
         /// <summary>A crate of slats, open on top, c the middle of its box.</summary>
@@ -345,7 +355,7 @@ namespace SmuckoDome.App.Yard
                     k.Box(F.Vinyl, V(s * 0.32f, 0.42f, 0.0f), V(0.075f, 0.04f, 0.28f), null, 0.018f);
                 }
                 k.Box(F.Tape, V(-0.32f, 0.42f, 0.04f), V(0.082f, 0.048f, 0.1f), null, 0.02f);
-                k.Box(F.Tape, V(0.13f, 0.66f, -0.337f), V(0.06f, 0.3f, 0.1f), Quaternion.Euler(-7, 0, 20), 0.03f);
+                k.Box(F.Tape, V(0.13f, 0.66f, -0.337f), V(0.06f, 0.3f, 0.093f), Quaternion.Euler(-7, 0, 20), 0.03f);
                 // the engine: it only has to be let off
                 var q = Quaternion.Euler(-10, 0, 0);
                 k.Turn(F.Red, V(0, 0.28f, -0.51f), q, 16, false, R(0.06f, 0), R(0.082f, 0.015f), R(0.085f, 0.36f), R(0.07f, 0.41f), R(0.03f, 0.44f), R(0.03f, 0.47f), R(0, 0.47f));
@@ -483,8 +493,8 @@ namespace SmuckoDome.App.Yard
                     k.Rod(F.Steel, V(0.45f, y, -1.13f), V(0.45f, y, -1.08f), 0.05f, 8);
                 k.Box(F.Steel, V(0.45f, -0.26f, -1.22f), V(0.4f, 0.05f, 0.5f));
                 // steering, on a pipe through the rim
-                k.Rod(F.Steel, V(-0.5f, 0.3f, 1.0f), V(-0.5f, 1.0f, 0.93f), 0.022f);
-                Steering(k, V(-0.5f, 1.01f, 0.92f), Quaternion.Euler(-38, 0, 0), 0.17f);
+                k.Tube(F.Steel, 0.022f, 8, false, YardKit.Bend(4, V(-0.5f, 0.3f, 0.99f), V(-0.5f, 0.80f, 0.97f), V(-0.5f, 0.97f, 0.86f), V(-0.5f, 1.01f, 0.70f)));
+                Steering(k, V(-0.5f, 1.015f, 0.69f), Quaternion.Euler(-62, 0, 0), 0.17f);
                 Bottle(k, V(1.03f, 0.8f, 0.25f), F.Green);
                 Bottle(k, V(1.03f, 0.8f, 0.36f), F.Brass);
                 Bottle(k, V(-1.0f, 0.8f, -0.55f), F.Green);
@@ -499,7 +509,7 @@ namespace SmuckoDome.App.Yard
             foreach (float s in Sides)
                 foreach (float z in Sides)
                     Wheel(t, "hottub wheel", (z > 0 ? "f" : "r") + (s < 0 ? "l" : "r"), V(s * 1.04f, -0.3f, z * 0.85f), k => k.Wheel(0.295f, 0.19f, F.Cream, 18));
-            Seat(t, 0.42f);
+            Seat(t, 0.40f, 0.30f);
         }
     }
 }
