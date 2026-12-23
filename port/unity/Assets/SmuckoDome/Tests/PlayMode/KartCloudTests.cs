@@ -284,10 +284,12 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         /// <summary>The owner's rule for every game: nobody shakes. Everything on a track that turns, watched for 40 seconds late in a race with sixteen karts going by: how
-        /// often it turns back the other way in a second, by more than 4 degrees each time. (A wing may.)</summary>
+        /// often it turns back the other way in a second, by more than 2 degrees each time. (A wing may.)</summary>
         [UnityTest, Category("Slow")]
         public IEnumerator NobodyShakes([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "space", "neon", "beach")] string track)
         {
+            Time.captureDeltaTime = 1f / 60f;   // (all of it happens in one frame of Unity's: this long)
+            yield return null;
             yield return null;
             bool off = Environment.GetEnvironmentVariable("LENS_OFF") == "1";   // (as it was, to compare)
             KartRaceMode.LabOverride = "kart16";
@@ -345,7 +347,7 @@ namespace SmuckoDome.Tests.PlayMode
                             {
                                 if (Vector3.Dot(ax, dir[i]) < 0f)
                                 {
-                                    if (sum[i] > 4f)
+                                    if (sum[i] > 2f)
                                     {
                                         if (!turns.TryGetValue(i, out var l))
                                             turns[i] = l = new List<int>();
@@ -376,12 +378,17 @@ namespace SmuckoDome.Tests.PlayMode
                 }
                 foreach (var kv in by.OrderByDescending(x => x.Value.N).Where(x => x.Value.N > 5).Take(20))
                     Debug.Log(FormattableString.Invariant($"PCLAB clouds shakes {track} {kv.Key}: turns back {kv.Value.N} times in a second, at {t0 + kv.Value.F / 60.0:0.0} s"));
+                // (a lamp that shudders before it falls, a coffin that rattles before it goes, puffs, wings: not somebody)
+                if (!off)
+                    foreach (var kv in by.Where(x => !x.Key.Contains("puff") && !x.Key.Contains("wing") && !x.Key.Contains("chandelier") && !x.Key.Contains("coffin") && !x.Key.Contains("cart")))
+                        Assert.LessOrEqual(kv.Value.N, 8, kv.Key + " shakes");
                 Debug.Log("PCLAB clouds shakes " + track + ": " + turns.Count + " of " + all.Length + " swing at all");
             }
             finally
             {
                 Build.Forced = TrackView.AtOnce = false;
                 TrackView.Steady = true;
+                Time.captureDeltaTime = 0f;
                 if (camGo != null)
                     UnityEngine.Object.DestroyImmediate(camGo);
                 KartRaceMode.LabOverride = "";

@@ -771,6 +771,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
             return a + (b - a) * (float)Seg(p, a, b).T;
         }
 
+        Vector3 _look;
+        float _lookNow = -9f;
+
         /// <summary>It: the next grille rattles, two eyes in the dark behind it; it bursts out over its spot, looks at whoever's nearest, and goes back in.</summary>
         void SpecimenFrame(Act o, double t, float now, Vec2 p, bool warn, double u)
         {
@@ -793,11 +796,16 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 var pos = Vector3.Lerp(from, to, (float)f) + Vector3.up * (1.1f * Mathf.Sin((float)f * Mathf.PI));
                 o.Body.localPosition = pos;
                 var look = Nearest(p, out bool any);
-                var way = any ? U(look) - U(p) : face * Vector3.forward;
+                // (its look goes over from one kart to the next: it doesn't jump, or it twitches when a whole field comes by)
+                var want = any ? U(look, Lie(look) + 1.0) : U(p, 1.0) + face * Vector3.forward * 6f;
+                float since = now - _lookNow;
+                _look = since < 0f || since > 0.5f ? want : Vector3.Lerp(_look, want, 1f - Mathf.Exp(-5f * since));
+                _lookNow = now;
+                var way = _look - U(p);
                 way.y = 0;
                 o.Body.localRotation = Quaternion.Slerp(face, Quaternion.LookRotation(way.sqrMagnitude > 0.01f ? way : Vector3.forward, Vector3.up), (float)f);
                 o.Body.localScale = Vector3.one * Mathf.Lerp(0.62f, 1.18f, (float)f);
-                Scuttle(o.It!, now, 0.35f + 0.65f * (float)(1.0 - Math.Abs(2.0 * f - 1.0)), any ? Root.TransformPoint(U(look, Lie(look) + 1.0)) : (Vector3?)null);
+                Scuttle(o.It!, now, 0.35f + 0.65f * (float)(1.0 - Math.Abs(2.0 * f - 1.0)), any ? Root.TransformPoint(_look) : (Vector3?)null);
                 for (int k2 = 0; k2 < o.Puffs.Count; k2++)
                 {
                     var r = o.Puffs[k2];
