@@ -46,15 +46,14 @@ namespace SmuckoDome.Modes.Kart
             /// <summary>kart_race.gd r.skill (_cpu_pace): a CPU's top-speed share.</summary>
             public double Skill;
             /// <summary>kart_race.gd kin_q / kin_seq / kin_rx / kin_done: a predicting client's numbered inputs.</summary>
-            public readonly List<(int Seq, Vec2 Raw, int B, KartHelp.Did Did)> KinQ = new List<(int, Vec2, int, KartHelp.Did)>();
-            /// <summary>What the help on their machine did with the input played now.</summary>
-            public KartHelp.Did KinDid;
-            public int KinSeq, KinRx, KinDone;
+            public readonly KartInputLine Kin = new KartInputLine();
+            public int KinDone;
             /// <summary>The race time that input was played at (before the green: less than 0).</summary>
             public double KinRaceT;
-            /// <summary>(tests) ticks played with the last input again, for want of the next; inputs left out to catch up. Each is a tick's travel between
-            /// the client and here.</summary>
-            public int KinLate, KinSkip;
+            /// <summary>(tests) inputs guessed because they weren't there in time (no harm in itself: they count as themselves); and those left out, with the ticks the
+            /// count went back: each of these is a tick's travel between the client and here.</summary>
+            public int KinLate => Kin.Guessed;
+            public int KinSkip => Kin.LeftOut + Kin.WentBack;
             /// <summary>(tests) so many ticks as if nothing came from them.</summary>
             public int LabStall;
             // lab flags (kart_race.gd r["lab_*"])
@@ -399,8 +398,8 @@ namespace SmuckoDome.Modes.Kart
                 v.Enter(r.P);
         }
 
-        /// <summary>kart_race.gd:1300-1322 _human_drive: a predicting client's numbered inputs one per tick (skipping
-        /// ahead when it fell behind, keeping any presses), else game.inputs.</summary>
+        /// <summary>kart_race.gd:1300-1322 _human_drive: a predicting client's numbered inputs one per tick (one that
+        /// isn't there is guessed and counts as itself: Core's KartInputLine), else game.inputs.</summary>
         void HumanDrive(Racer r, double dt, bool items = true)
         {
             if (r.LabAuto)
@@ -409,28 +408,13 @@ namespace SmuckoDome.Modes.Kart
             Vec2 raw;
             int b;
             bool theirs = false;   // (a joined player's steering help: done on their machine)
+            KartHelp.Did did = default;
             if (R.Clock - r.R.KinT < 0.5)
             {
-                var q = r.KinQ;
-                if (r.LabStall > 0 ? r.LabStall-- < 0 : q.Count > 0)
-                {
-                    var e = q[0];
-                    q.RemoveAt(0);
-                    while (q.Count > 3)   // fell behind (a burst after a stall): skip ahead, keeping any button presses
-                    {
-                        var nx = q[0];
-                        q.RemoveAt(0);
-                        nx.Did.LetGo |= e.Did.LetGo;
-                        e = (nx.Seq, nx.Raw, nx.B | e.B, nx.Did);
-                        r.KinSkip++;
-                    }
-                    r.R.KinRaw = e.Raw;
-                    r.R.KinB = e.B;
-                    r.KinDid = e.Did;
-                    r.KinSeq = e.Seq;
-                }
-                else
-                    r.KinLate++;
+                var e = r.Kin.Next(r.LabStall > 0);
+                r.LabStall = Math.Max(0, r.LabStall - 1);
+                (r.R.KinRaw, r.R.KinB) = (e.Raw, e.B);
+                did = e.Did;
                 raw = r.R.KinRaw;
                 b = r.R.KinB;
                 theirs = (b & KartHelp.Bit) != 0;
@@ -452,7 +436,7 @@ namespace SmuckoDome.Modes.Kart
             r.R.PrevB = b;
             if (items && (pressed & KartRace.ItemBtn) != 0)
                 R.UseFront(r.R, WantsBack(raw, b));
-            r.Inp = theirs ? KartHelp.Given(r.D, raw, b, pressed, Tune, r.KinDid) : KartHelp.Drive(T, KartDrive.At(r.Kart), r.D, raw, b, pressed, Tune, dt);
+            r.Inp = theirs ? KartHelp.Given(r.D, raw, b, pressed, Tune, did) : KartHelp.Drive(T, KartDrive.At(r.Kart), r.D, raw, b, pressed, Tune, dt);
             if (r.LabHoldH)
                 r.Inp = default;
         }
@@ -488,12 +472,12 @@ namespace SmuckoDome.Modes.Kart
                 return false;
             var c = r.D;
             c.Locked = v.Locked || Race.State != "race";
-            if (Race.State != "race" && Race.State != "grid")
-                TakeLast(r);   // (it's over: nobody drives, but their inputs still count. Here: the session doesn't tick the mode any more)
+            if (Race.State != "grid" && r.Kin.Newest > 0 && r.Kin.Seq == r.KinDone)
+                r.Kin.Next();   // (a tick nobody drove: the race is over, where the session doesn't tick the mode any more, or it was just put back. It counts all the same)
             if (!r.R.Cpu && r.R.Pid != 1 && Game.Roster.Players.Has(r.R.Pid) && Race.Clock - r.R.KinT < 0.5)
                 SendAck(r, v);   // (where the input we played last tick left the kart)
             KartDrive.Step(v, c, r.Inp, dt);
-            (r.KinDone, r.KinRaceT) = (r.KinSeq, Race.State == "race" ? Race.RaceT : Race.State == "grid" ? -Race.GridT : NoTime);
+            (r.KinDone, r.KinRaceT) = (r.Kin.Seq, Race.State == "race" ? Race.RaceT : Race.State == "grid" ? -Race.GridT : NoTime);
             r.Inp.DriftP = false;   // (a press counts once)
             KartEvents(r, v, c);
             v.PoseRiders();
@@ -557,19 +541,13 @@ namespace SmuckoDome.Modes.Kart
             c.Events.Clear();
         }
 
-        /// <summary>The newest of a predicting client's inputs, the others left out: before the green, and when the race is over. (The answers name the last one played. After
-        /// the race that stayed the same for good, and each time the client put what the server's kart had rolled since on top of what its own
-        /// had: it shot ahead and was snapped back, at the end of every race; 2026-12-22.)</summary>
-        static void TakeLast(Racer r)
+        /// <summary>Before the green: the newest of a predicting client's inputs but `keep`, the others left out.</summary>
+        static void TakeLast(Racer r, int keep)
         {
-            if (r.KinQ.Count == 0)
+            if (r.Kin.Waiting <= keep)
                 return;
-            var e = r.KinQ[r.KinQ.Count - 1];
-            r.R.KinRaw = e.Raw;
-            r.R.KinB = e.B;
-            r.KinDid = e.Did;
-            r.KinSeq = e.Seq;
-            r.KinQ.Clear();
+            var e = r.Kin.Follow(keep);
+            (r.R.KinRaw, r.R.KinB) = (e.Raw, e.B);
         }
 
         /// <summary>kart_race.gd:1525-1546 _grid_gas: when did you floor it? (Core's rule with the predicting client's queue
@@ -582,8 +560,8 @@ namespace SmuckoDome.Modes.Kart
                 thr = R.GridT < r.R.BotGas ? 1.0 : 0.0;
             else if (R.Clock - r.R.KinT < 0.5)
             {
-                TakeLast(r);
-                thr = KartRace.CtlFrom(r.R.KinRaw, r.R.KinB, 0).Thr;
+                TakeLast(r, KartInputLine.InHand);   // (two in hand from the green on: a late one is there all the same)
+                thr = KartRace.CtlFrom(r.Kin.Latest.Raw, r.Kin.Latest.B, 0).Thr;
             }
             else
             {

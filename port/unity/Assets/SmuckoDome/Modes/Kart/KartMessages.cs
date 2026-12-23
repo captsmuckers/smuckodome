@@ -214,12 +214,10 @@ namespace SmuckoDome.Modes.Kart
     /// <summary>kart_race.gd:1690-1701 _s_kin: one tick's numbered input from a predicting client.</summary>
     public sealed class KartKinMsg : INetMessage
     {
-        /// <summary>One tick's: the stick, the buttons, and (with <see cref="KartHelp.Bit"/> in them) what the steering help on the driver's machine made of it.</summary>
-        public struct One { public Vec2 Raw; public int B; public KartHelp.Did Did; }
         /// <summary>The newest one's number.</summary>
         public int Seq;
         /// <summary>The newest, and the few before it again (newest first): one lost on the way comes with the next.</summary>
-        public readonly List<One> Ins = new List<One>();
+        public readonly List<KartInputLine.One> Ins = new List<KartInputLine.One>();
         public const int Again = 2;
 
         public void Write(NetWriter w)
@@ -240,7 +238,7 @@ namespace SmuckoDome.Modes.Kart
             Ins.Clear();
             for (int n = System.Math.Min(r.Int(), Again + 1); n > 0; n--)
             {
-                var o = new One { Raw = r.Vec2(), B = r.Int() };
+                var o = new KartInputLine.One { Raw = r.Vec2(), B = r.Int() };
                 if ((o.B & KartHelp.Bit) != 0)
                     o.Did = new KartHelp.Did { Steer = r.Float(), Thr = r.Float(), Hand = r.Float(), LetGo = r.Bool() };
                 Ins.Add(o);
