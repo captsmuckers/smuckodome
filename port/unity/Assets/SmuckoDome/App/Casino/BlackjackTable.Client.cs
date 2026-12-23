@@ -64,7 +64,7 @@ namespace SmuckoDome.App.Lobby
                 var to = L.At(BjSeats.Bj) - o;
                 to.Y = 0;
                 dir = Vec3.Normalize(to);
-                if (SmuckoDome.Game.World.Build.Draws && SmuckoDome.Game.World.Models.Load(TableModel) != null)
+                if (OnModel)
                     return OverRail(i, k, n, dir);
             }
             var x = Vec3.Normalize(Vec3.Cross(Vec3.UnitY, -dir));   // (Godot Basis.looking_at: z = -dir, x = up x z)
@@ -72,12 +72,16 @@ namespace SmuckoDome.App.Lobby
             return Flat(p, dir);
         }
 
+        /// <summary>The table model is what's drawn here (Models.Load: null without the pack, on a server and in the tests): the cards lie as its rail
+        /// asks. Without it they lie flat on the plain table, where Godot had them.</summary>
+        static bool OnModel => SmuckoDome.Game.World.Models.Load(TableModel) != null;
+
         /// <summary>CardPose, and where that's my own hand a little higher: long hands side by side touch, and then mine lies on top on my
         /// screen.</summary>
         public static Pose HandPose(int i, int k, int n, bool mine)
         {
             var at = CardPose(i, k, n);
-            if (mine && i < BjSeats.Seats)
+            if (mine && i < BjSeats.Seats && OnModel)
                 at.position += Vector3.up * 0.018f;
             return at;
         }
