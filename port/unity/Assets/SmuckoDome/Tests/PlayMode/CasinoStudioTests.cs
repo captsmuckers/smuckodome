@@ -22,6 +22,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// <code>
     /// kit x,z,yaw                        the casino kit's sample there
     /// hide NAME                          an object of that name off (to look behind it)
+    /// spin MACHINE A,B,C BET              a slot machine's spin, landing on those stops
     /// hand                               a made-up deal lying on the poker table
     /// secs S                             let the casino run
     /// shot PATH.png x,y,z,tx,ty,tz [fov]
@@ -88,6 +89,11 @@ namespace SmuckoDome.Tests.PlayMode
                 {
                     if (GameObject.Find(p[1]) is GameObject h)
                         h.SetActive(false);
+                }
+                else if (p[0] == "spin")   // (as the server's word comes: every screen lands on these stops)
+                {
+                    var st = Array.ConvertAll(p[2].Split(','), int.Parse);
+                    c.Slots!.OnMsg("_c_spin", new System.Collections.Generic.List<object?> { long.Parse(p[1]), SmuckoDome.Core.Casino.SlotsRules.Pack(st), long.Parse(p[3]) });
                 }
                 else if (p[0] == "hand")   // (a made-up deal on the poker table: two cards at every place, five in the middle, one face down)
                 {
