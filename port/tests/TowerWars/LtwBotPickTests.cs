@@ -25,6 +25,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 lanes.Add(row);
             }
             return new { lanes, after = (long)m.Rand.Randi() };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

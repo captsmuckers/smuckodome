@@ -28,6 +28,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
             foreach (var kv in lane.Aura)
                 aura.Add(new List<object> { kv.Key, (double)kv.Value.X, (double)kv.Value.Y });
             return new { tgold = lane.Tgold, aura };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

@@ -64,9 +64,21 @@ namespace SmuckoDome.Modes.TowerWars
                     continue;
                 var from = CellPos(key / G.N, key % G.N, 1.0);
                 var u = TltwRules.Ts(k, UiOcc.Has(key) ? UiOcc[key][3] : 1);
-                var at = (tgt.Go != null ? SmuckoDome.Game.Space.GdSpace.ToGd(tgt.Go.transform.position) : tgt.Pos) + new Vec3(0, 0.35f, 0);
+                var at = Seen(tgt);
                 TwSfx.Fire(from, u);
-                TwSfx.Hit(at, u);   // (a stream: lands at once)
+                var shot = RatShot.None;
+                var mouth = SmuckoDome.Game.Space.GdSpace.ToUnity(from);
+                if (_rigAt.TryGetValue(key, out var rig) && rig.Go != null && rig.L != null)
+                {
+                    rig.Fired(tgt.Id, SmuckoDome.Game.Space.GdSpace.ToUnity(at));
+                    shot = rig.L.Shot;
+                    mouth = rig.Muzzle;
+                }
+                _shots ??= new TwShots(transform, _rats);
+                if (_shots.Count > TwShots.Max)
+                    TwSfx.Hit(at, u);
+                else
+                    _shots.Fire(shot, mouth, tgt.Id, SmuckoDome.Game.Space.GdSpace.ToUnity(at), u, System.Math.Clamp(Vec3.Distance(from, at) / 14.0, 0.08, 0.3));
             }
         }
     }

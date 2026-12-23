@@ -48,7 +48,7 @@ namespace SmuckoDome.Core.TowerWars
                 Gold = (long)LtwTables.Num(s.Get("gold", 0L)),
             }));
             if (shoots)
-                out_.Add((bool)s["air"]! ? "Hits drones too" : "Ground only");
+                out_.Add((bool)s["air"]! ? "Hits flyers too" : "Ground only");
             return out_;
         }
 
@@ -65,7 +65,7 @@ namespace SmuckoDome.Core.TowerWars
                 else if (m < 0.95)
                     weak.Add(kv.Key);
             }
-            var s = GdFormat.F("%s armour", arm);
+            var s = GdFormat.F("%s armour", ArmWord(arm));
             if (strong.Count > 0)
             {
                 s += GdFormat.F(" (weak to %s", string.Join("/", strong));
@@ -76,6 +76,9 @@ namespace SmuckoDome.Core.TowerWars
             return s;
         }
 
+        /// <summary>An armour's word on the screen (RAT RACE: roaches, not crockery; the id stays).</summary>
+        public static string ArmWord(string arm) => arm == "ceramic" ? "shell" : arm;
+
         /// <summary>line_tower_wars.gd:3403-3419 _dmg_line: what this damage type is strong / weak against.</summary>
         public static string DmgLine(string dt)
         {
@@ -85,9 +88,9 @@ namespace SmuckoDome.Core.TowerWars
             {
                 double m = kv.Value;
                 if (m > 1.05)
-                    strong.Add(kv.Key);
+                    strong.Add(ArmWord(kv.Key));
                 else if (m < 0.95)
-                    weak.Add(kv.Key);
+                    weak.Add(ArmWord(kv.Key));
             }
             var s = GdFormat.F("%s damage", dt);
             if (strong.Count > 0)

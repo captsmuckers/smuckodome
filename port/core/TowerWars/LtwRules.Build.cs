@@ -27,7 +27,7 @@ namespace SmuckoDome.Core.TowerWars
         {
             var l = m.Lanes[i];
             if (c < 0)
-                return "not on the lawn";
+                return "not in the alley";
             if (c == LtwGrid.Entry || c == LtwGrid.Exit)
                 return "keep the gate path clear";
             if (l.Kinds[c] != 0)

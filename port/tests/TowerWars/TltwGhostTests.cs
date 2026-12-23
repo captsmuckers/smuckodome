@@ -24,6 +24,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
             foreach (var a in inp.List("at"))
                 keys.Add((long)TltwRules.KeyAt(a.Double(0), a.Double(1)));
             return new Dictionary<string, object?> { ["why"] = why, ["key"] = keys };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Tltw);
     }
 }

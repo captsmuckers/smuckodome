@@ -20,6 +20,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
             var map = TltwRules.MapData(v, pests, kids);
             var hov = inp.List("hover_x").Select(x => LtwMapTests.Tip(TltwRules.MapHover(v, x.GetDouble()))).ToList();
             return new Dictionary<string, object?> { ["map"] = LtwMapTests.Map(map), ["hover"] = hov };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Tltw);
     }
 }

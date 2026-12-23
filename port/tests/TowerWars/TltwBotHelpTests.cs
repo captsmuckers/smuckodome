@@ -28,6 +28,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 };
             }).ToList();
             return new { plan = TltwSetup.Plan().Select(x => (object)new List<int> { x.Col, x.Row, x.Role }).ToList(), q };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Tltw);
     }
 }

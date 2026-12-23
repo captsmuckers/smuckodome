@@ -68,6 +68,7 @@ namespace SmuckoDome.Modes.TowerWars
             var m = M!;
             switch (Lab)
             {
+                case "ltw_show": LabShow(); break;
                 case "ltw_path": LabPath(); break;
                 case "ltw_kill": LabKill(); break;
                 case "ltw_send": LabSend(); break;
@@ -105,7 +106,7 @@ namespace SmuckoDome.Modes.TowerWars
                         LabM["races"] = rs;
                         LabM["clock"] = m.TimeLeft;
                         LabM["ok"] = m.Winner >= 0 && m.Clock >= 8.0 * 60.0 && m.Clock <= 35.0 * 60.0 && m.TimeLeft < 0.0
-                            && m.OverWhy == "last yard standing" && m.OutOrder.Count == NLanes - 1 && m.TierSent[1] > 0;
+                            && m.OverWhy == "last alley standing" && m.OutOrder.Count == NLanes - 1 && m.TierSent[1] > 0;
                         Report();
                     }
                     break;

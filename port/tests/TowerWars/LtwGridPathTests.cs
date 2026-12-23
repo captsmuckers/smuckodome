@@ -15,6 +15,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
             var dist = TwGridData.Floats(item.In, "dist");
             var next = LtwGrid.ComputeNext(kinds, dist);
             return new { next, cells = LtwGrid.PathCells(next), len = TwGridData.Num(LtwGrid.PathLen(dist)) };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

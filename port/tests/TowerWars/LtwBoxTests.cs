@@ -25,6 +25,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
                 manys.Add(best.Count > 1 ? best.Select(c => (object?)(long)c).ToList() : new List<object?>());
             }
             return new Dictionary<string, object?> { ["sel"] = sels, ["many"] = manys };
-        }, Tol.Exact);
+        }, Tol.Exact, names: RatRaceNames.Ltw);
     }
 }

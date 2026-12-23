@@ -40,7 +40,7 @@ namespace SmuckoDome.Core.TowerWars
                 Title = lv < 4 ? GdFormat.F("%s  lv %d", (string)T["name"]!, lv) : GdFormat.Str(Stat(k, lv)["name"]),
                 C = LtwTables.TowerCol[k],
                 Lines = lines,
-                Cost = mine ? cost : GdFormat.F("%s's yard", owner),
+                Cost = mine ? cost : GdFormat.F("%s's alley", owner),
                 Hint = mine && !selected ? "Click to select" : "",
             };
         }

@@ -43,7 +43,7 @@ namespace SmuckoDome.Modes.TowerWars
             switch (Lab)
             {
                 case "tltw_6v6": TeamSize = G.MaxLanes; break;
-                case "tltw_races": TeamSize = 5; break;
+                case "tltw_races": case "tltw_show": TeamSize = 5; break;
             }
             TeamSize = TltwSetup.TeamSize(TeamSize, humans, _botsOn);
             var rand = new SmuckoDome.Core.Rng.GodotGlobalRandom(Lab != "" ? 4242 : BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0));
@@ -308,7 +308,7 @@ namespace SmuckoDome.Modes.TowerWars
                 Tell(pid, text);
             m.Tells.Clear();
             foreach (var s in m.Said)
-                Game.Announce(s);
+                News(s);
             m.Said.Clear();
         }
 
@@ -344,10 +344,10 @@ namespace SmuckoDome.Modes.TowerWars
         {
             var m = M;
             if (m == null)
-                return "no yard";
+                return "no alley";
             var s = TltwRules.SlotOfPid(m, pid);
             if (s == null)
-                return "no yard";
+                return "no alley";
             if (!RateOk(pid))
                 return "slow down";
             int t = s.L / G.MaxLanes;
@@ -358,7 +358,7 @@ namespace SmuckoDome.Modes.TowerWars
             {
                 int L = arg / G.N;
                 if (arg < 0 || L >= m.Slots.Length)
-                    why = "not on a lawn";
+                    why = "not in an alley";
                 else
                 {
                     why = TltwRules.Build(m, s, L, arg % G.N, k);
@@ -413,11 +413,11 @@ namespace SmuckoDome.Modes.TowerWars
             if (m == null || (a != AUpgrade && a != ASell) || keys.Length == 0)
                 return "?";
             string first = SrvReq(pid, a, keys[0]);
-            if (first == "slow down" || first == "no yard")
+            if (first == "slow down" || first == "no alley")
                 return first;
             var s = TltwRules.SlotOfPid(m, pid);
             if (s == null)
-                return "no yard";
+                return "no alley";
             int nk = 2 * G.MaxLanes * G.N;
             int n = Math.Min(keys.Length, ManyMax);
             int done = first == "" ? 1 : 0;
@@ -641,33 +641,33 @@ namespace SmuckoDome.Modes.TowerWars
             var lines = new List<string>();
             int w = TltwRules.FinalWinner(m);
             if (w < 0)
-                lines.Add("A DRAW. Both lots are a mess.");
+                lines.Add("A DRAW. Both sides are infested.");
             else if (m.Winner >= 0 && m.Tlives[w] > 0)
-                lines.Add(GdFormat.F("%s WINS! %s ran out of flamingos.", T.TeamNames[w], T.TeamNames[1 - w]));
+                lines.Add(GdFormat.F("%s WINS! %s is in the dark.", T.TeamNames[w], T.TeamNames[1 - w]));
             else if (m.Winner >= 0)
-                lines.Add(GdFormat.F("%s WINS! Both lawns emptied at once; %s earned more.", T.TeamNames[w], T.TeamNames[w]));
+                lines.Add(GdFormat.F("%s WINS! Both sides went dark at once; %s earned more.", T.TeamNames[w], T.TeamNames[w]));
             else
-                lines.Add(GdFormat.F("TIME! %s WINS with %d flamingos standing (vs %d)", T.TeamNames[w], m.Tlives[w], m.Tlives[1 - w]));
+                lines.Add(GdFormat.F("TIME! %s WINS with %d lights on (vs %d)", T.TeamNames[w], m.Tlives[w], m.Tlives[1 - w]));
             if (w >= 0)
             {
                 var ids = new List<int>();
                 foreach (var kv in Teams)
                     if (kv.Value == w && kv.Key > 0)
                         ids.Add(kv.Key);
-                NoteAll(ids, "Team Line Tower Wars win");
+                NoteAll(ids, "Team Rat Race win");
             }
             lines.Add(GdFormat.F("Pests stopped: RED %d, BLUE %d.  Pests that got in: RED %d, BLUE %d", m.TeamKills[0], m.TeamKills[1], m.TeamLeaks[0], m.TeamLeaks[1]));
             lines.Add("");
             Award(lines, Humans(m.Kills), "Pest control: %s (%d pests)");
-            Award(lines, Humans(m.Built), "Landscaper: %s (%d things built)");
+            Award(lines, Humans(m.Built), "Junk dealer: %s (%d things built)");
             Award(lines, Humans(m.SentGold), "Mail-order menace: %s ($%d of pests sent)");
             var inc = new GdDict<int, double>();
             foreach (var s in m.Slots)
                 if (s != null && !s.Bot)
                     inc[(int)s.Pid] = s.Inc;
             Award(lines, inc, "Tycoon: %s (+%d income)");
-            Award(lines, Humans(m.Chipped), "Good neighbor: %s ($%d chipped in)");
-            Award(lines, Humans(m.LeaksIn), "Left the gate open: %s (%d pests got in)", AwardKind.Shame);
+            Award(lines, Humans(m.Chipped), "Good company: %s ($%d chipped in)");
+            Award(lines, Humans(m.LeaksIn), "Left the door open: %s (%d pests got in)", AwardKind.Shame);
             return string.Join("\n", lines);
         }
 

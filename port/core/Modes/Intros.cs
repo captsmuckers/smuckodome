@@ -275,19 +275,19 @@ namespace SmuckoDome.Core.Modes
             };
             d["tltw"] = new IntroCard
             {
-                Goal = "Red vs Blue, to the last team standing: every player owns a BACKYARD. Pests that reach your patio knock over your team's FLAMINGOS. Out of flamingos = you lose.",
+                Goal = "Red vs Blue: every player owns a back ALLEY. Vermin that reach the far end chew through your team's NEON. Out of lights = you lose.",
                 How = new[]
                 {
-                    "First pick a BUILDER RACE on the race card (A / D or arrows, Enter or click; controller D-pad, A; R / Y = random): BACKYARD, GREEN THUMB, GARAGE, KITCHEN or POOL PARTY. Each has its own towers, damage types, specials and branches.",
-                    "The mouse is free here, RTS style. Pick a tower on the command card (bottom right, or keys 1-5): its ghost follows the cursor. Click a square of any yard on your team to build it (Shift+click keeps building, right click cancels).",
-                    "Pests walk the shortest way round your stuff: build a MAZE. The ghost turns red where a tower would close the path. Click a tower to select it: the card upgrades it (anyone on the team) or sells it (yours only). At level 3 it can become one of two level-4 towers if you RESEARCH it (the card's 6th button).",
-                    "The bottom row SENDS pests (keys 7-0, -) into the enemy yard across from the yard you stand in. Costs gold now, raises your INCOME (every 12 s) for good. Each send has a STOCK (the corner number) that refills; a pest that gets in stands one of YOUR team's flamingos back up. The last button opens the HOA BOARD: team buys everyone chips in for.",
+                    "First pick a CREW (A / D or arrows, Enter or click; controller D-pad, A; R / Y = random): the SUPER, the EXTERMINATOR, the MECHANIC, the COOK or the RIOT SQUAD. Each brings its own towers, damage types, specials and branches.",
+                    "The mouse is free here, RTS style. Pick a tower on the command card (bottom right, or keys 1-5): its ghost follows the cursor. Click a square of any alley on your team to build it (Shift+click keeps building, right click cancels).",
+                    "Vermin take the shortest way round your junk: build a MAZE. The ghost turns red where a tower would close the path. Click a tower to select it: the card upgrades it (anyone on the team) or sells it (yours only). At level 3 it can become one of two level-4 towers if you RESEARCH it (the card's 6th button).",
+                    "The bottom row SENDS pests (keys 7-0, -) into the enemy alley across from the one you stand in. Costs gold now, raises your INCOME (every 12 s) for good. Each send has a STOCK (the corner number) that refills; a pest that gets in lights one of YOUR team's signs back up. The last button opens THE BACK ROOM: team buys everyone chips in for.",
                     "Send TIERS: the I / II / III tabs on the card (or `) switch the sends. Tier II opens at 7:00, tier III at 10:00: bigger pests, more income. No clock: BLOCK PARTY from 14:00, and from 20:00 the waves bring big pests that get tougher every minute.",
-                    "Hover anything (a tower, a pest, a button, the minimap) for what it is. Mouse wheel zooms, middle-drag turns the view, the screen edges pan, F1 comes back. {move} still walks your kid; {slap} smacks pests in your yards.",
+                    "Hover anything (a tower, a pest, a button, the minimap) for what it is. Mouse wheel zooms, middle-drag turns the view, the screen edges pan, F1 comes back. {move} still walks you; {slap} smacks pests in your alleys.",
                 },
-                Tip = "Controller: the right stick moves the cursor (push it against a screen edge to pan), {grab} clicks, {slap} cancels; D-pad left/right walks the card, {use} presses it, LB switches send tier, D-pad up/down zooms, R-stick click comes back. Warcraft 3 grid hotkeys (QWER / ASDF / ZXCV): Settings > Controls. Drones fly over your maze: only towers marked air reach them (BACKYARD: hoses and sprinklers). Water shorts metal, fire roasts fur, impact cracks gnomes.",
+                Tip = "Controller: the right stick moves the cursor (push it against a screen edge to pan), {grab} clicks, {slap} cancels; D-pad left/right walks the card, {use} presses it, LB switches send tier, D-pad up/down zooms, R-stick click comes back. Warcraft 3 grid hotkeys (QWER / ASDF / ZXCV): Settings > Controls. Pigeons fly over your maze: only towers marked air reach them (the SUPER: steam pipes and hydrants). Water shorts metal, fire roasts fur, impact cracks shells.",
                 Team = "Teams",
-                Score = "Last team with FLAMINGOS standing wins. Every pest that reaches a patio knocks one over.",
+                Score = "Last team with a LIGHT on wins. Every pest that gets through puts one out.",
                 Controls = new[]
                 {
                     ("[LMB]", "Build / select (Shift: keep going)"),
@@ -296,8 +296,8 @@ namespace SmuckoDome.Core.Modes
                     ("[7-0] [-]", "Send pests"),
                     ("[`]", "Send tier I / II / III"),
                     ("[Wheel]", "Zoom"),
-                    ("[F1]", "Back to your yard"),
-                    ("{move}", "Walk your kid"),
+                    ("[F1]", "Back to your alley"),
+                    ("{move}", "Walk"),
                 },
                 ControlsPad = new[]
                 {
@@ -308,35 +308,35 @@ namespace SmuckoDome.Core.Modes
                     ("{use}", "Press the card"),
                     ("{sprint}", "Send tier"),
                     ("[D-pad ▲ ▼]", "Zoom"),
-                    ("[R3]", "Back to your yard"),
+                    ("[R3]", "Back to your alley"),
                 },
             };
             d["ltw"] = new IntroCard
             {
-                Goal = "Every player owns a backyard. Pests walk in your GATE and try to get in your BACK DOOR. Last yard standing wins.",
+                Goal = "Every player owns a back alley. Vermin come in at the top and want in at your BACK DOOR. Last alley standing wins.",
                 How = new[]
                 {
-                    "First pick a BUILDER RACE on the race card (A / D or arrows, Enter or click; controller D-pad, A; R / Y = random): BACKYARD, GREEN THUMB, GARAGE, KITCHEN or POOL PARTY. Each has its own five gadgets, damage types, specials and branches.",
-                    "The mouse is free here, RTS style. Pick a gadget on the command card (bottom right, or keys 1-5): its ghost follows the cursor. Click your lawn to build it (Shift+click keeps building, right click cancels).",
-                    "Gadgets block the lawn: build a MAZE so pests walk past more of them. The ghost turns red where a gadget would close the path (the white dots show it).",
-                    "Click one of your gadgets to select it: the card upgrades it in place or sells it (75%). At level 3 it can become one of two level-4 gadgets once you RESEARCH it (the card's 6th button: gold + 20 s).",
-                    "The bottom row SENDS pests (keys 7-=) to the NEXT yard: gold now, INCOME forever (every 12 s). Each send has a STOCK (the corner number) that refills over time. A pest that gets in STEALS its lives for its sender.",
-                    "Send TIERS: the I / II / III tabs on the card (or `) switch the bottom row. Tier II opens at 7:00, tier III at 10:00: bigger pests, more income. Late gold is for sending: spend it and knock yards out. No clock: RUSH HOUR from 13:00 grows every wave, and from 20:00 pests double their HP every 5 minutes.",
-                    "Damage types vs armour: water shorts metal, impact cracks ceramic, fire roasts fur, zap fries metal and fur, toxic eats fur and plain (not ceramic). Hover anything (a gadget, a pest, a button, the minimap) for what it is. Wheel zooms, middle-drag turns, the screen edges pan, F1 comes back.",
+                    "First pick a CREW (A / D or arrows, Enter or click; controller D-pad, A; R / Y = random): the SUPER, the EXTERMINATOR, the MECHANIC, the COOK or the RIOT SQUAD. Each brings its own five rigs, damage types, specials and branches.",
+                    "The mouse is free here, RTS style. Pick a rig on the command card (bottom right, or keys 1-5): its ghost follows the cursor. Click your alley to build it (Shift+click keeps building, right click cancels).",
+                    "Rigs block the alley: build a MAZE so pests walk past more of them. The ghost turns red where a rig would close the path (the white dots show it).",
+                    "Click one of your rigs to select it: the card upgrades it in place or sells it (75%). At level 3 it can become one of two level-4 rigs once you RESEARCH it (the card's 6th button: gold + 20 s).",
+                    "The bottom row SENDS pests (keys 7-=) to the NEXT alley: gold now, INCOME forever (every 12 s). Each send has a STOCK (the corner number) that refills over time. A pest that gets in STEALS its lives for its sender.",
+                    "Send TIERS: the I / II / III tabs on the card (or `) switch the bottom row. Tier II opens at 7:00, tier III at 10:00: bigger pests, more income. Late gold is for sending: spend it and knock alleys out. No clock: RUSH HOUR from 13:00 grows every wave, and from 20:00 pests double their HP every 5 minutes.",
+                    "Damage types vs armour: water shorts metal, impact cracks shell, fire roasts fur, zap fries metal and fur, toxic eats fur and plain (not shell). Hover anything (a rig, a pest, a button, the minimap) for what it is. Wheel zooms, middle-drag turns, the screen edges pan, F1 comes back.",
                 },
                 Tip = "Controller: the right stick moves the cursor (push it against a screen edge to pan), {grab} clicks, {slap} cancels; D-pad left/right walks the card, {use} presses it, LB switches send tier, D-pad up/down zooms, R-stick click comes back. Warcraft 3 hotkeys (a 4x3 card on QWER / ASDF / ZXCV): Settings > Controls. If your attacker is knocked out and the next one is richer, you get the difference as gold.",
                 Team = "Free-for-all",
-                Score = "Last yard standing wins. A pest that gets in your BACK DOOR steals your lives for its sender.",
+                Score = "Last alley standing wins. A pest that gets in your BACK DOOR steals your lives for its sender.",
                 Controls = new[]
                 {
                     ("[LMB]", "Build / select (Shift: keep going)"),
                     ("[RMB]", "Cancel"),
-                    ("[1-5]", "Pick a gadget"),
+                    ("[1-5]", "Pick a rig"),
                     ("[7 - =]", "Send pests"),
                     ("[`]", "Send tier I / II / III"),
                     ("[Wheel]", "Zoom"),
-                    ("[F1]", "Back to your yard"),
-                    ("{move}", "Walk your kid"),
+                    ("[F1]", "Back to your alley"),
+                    ("{move}", "Walk"),
                 },
                 ControlsPad = new[]
                 {
@@ -347,7 +347,7 @@ namespace SmuckoDome.Core.Modes
                     ("{use}", "Press the card"),
                     ("{sprint}", "Send tier"),
                     ("[D-pad ▲ ▼]", "Zoom"),
-                    ("[R3]", "Back to your yard"),
+                    ("[R3]", "Back to your alley"),
                 },
             };
             d["kart"] = new IntroCard

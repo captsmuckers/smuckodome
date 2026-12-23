@@ -105,7 +105,7 @@ namespace SmuckoDome.Modes.TowerWars
             foreach (var kv in _cv)
             {
                 var v = kv.Value;
-                var p = (v.Go != null ? v.Go.transform.position.ToGd() : v.Pos) + new Vec3(0, v.K != 4 ? 0.3f : 0.8f, 0);
+                var p = (Seen(v)) + new Vec3(0, v.K != 4 ? 0.3f : 0.8f, 0);
                 double r = CursorRig.RayDist(p, o, d);
                 if (r < bd)
                 {
@@ -129,7 +129,7 @@ namespace SmuckoDome.Modes.TowerWars
             var pests = new List<(int, float, float)>();
             foreach (var v in _cv.Values)
             {
-                var p = v.Go != null ? v.Go.transform.position.ToGd() : v.Pos;
+                var p = Seen(v);
                 pests.Add((v.K, p.X, p.Z));
             }
             var kids = new List<(long, int, float, float)>();
@@ -156,7 +156,7 @@ namespace SmuckoDome.Modes.TowerWars
         {
             foreach (var v in _cv.Values)
             {
-                var p = v.Go != null ? v.Go.transform.position.ToGd() : v.Pos;
+                var p = Seen(v);
                 yield return (v.K, p.X, p.Z);
             }
         }
@@ -174,7 +174,7 @@ namespace SmuckoDome.Modes.TowerWars
                 return (false, "");
             int key = TltwRules.KeyAt(at.Value.X, at.Value.Z);
             if (key < 0 || (key / G.N) / G.MaxLanes != team || UiCl.Cs.Lanes == null || !UiCl.Cs.Lanes.Has(key / G.N))
-                return (false, "Build in your team's yards");
+                return (false, "Build in your team's alleys");
             string why = TltwRules.GhostProblem(UiCl, key, k, DrawnPests());
             GhostKey = key;
             if (!Game.Roster.Dedicated)
@@ -188,6 +188,7 @@ namespace SmuckoDome.Modes.TowerWars
             Ghost ??= new TwGhost(transform, (float)G.Cell);
             var cx = G.CellXz(key / G.N, key % G.N);
             float rng = (float)Convert.ToDouble(T.Towers[k]["rng"]);
+            Ghost.Rig = RatRigs.OfTltw(k, 1);
             Ghost.Show(new Vec3(cx.X, 0, cx.Y), ok, !UiOcc.Has(key), rng);
         }
 

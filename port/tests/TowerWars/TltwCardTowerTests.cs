@@ -8,6 +8,6 @@ namespace SmuckoDome.Core.Tests.TowerWars
     public class TltwCardTowerTests
     {
         [Test]
-        public void Cards() => Golden.Run("tltw_view", "tower", item => TltwViewData.Run(item, "tower"), Tol.Exact);
+        public void Cards() => Golden.Run("tltw_view", "tower", item => TltwViewData.Run(item, "tower"), Tol.Exact, names: RatRaceNames.Tltw);
     }
 }

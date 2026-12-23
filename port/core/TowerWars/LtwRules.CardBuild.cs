@@ -37,7 +37,7 @@ namespace SmuckoDome.Core.TowerWars
                 ["name"] = "RESEARCH",
                 ["cost"] = "",
                 ["state"] = 0L,
-                ["tip"] = new List<string> { "Research a gadget's level-4 branches: two ways to upgrade a level-3 gadget in place." },
+                ["tip"] = new List<string> { "Research a rig's level-4 branches: two ways to upgrade a level-3 rig in place." },
             };
             if (slot1 < 1 || slot1 > Races.Slots)
                 return new GdDict<string, object?>();

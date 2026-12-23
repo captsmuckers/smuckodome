@@ -76,7 +76,7 @@ namespace SmuckoDome.Core.TowerWars
             {
                 Title = ln.Name,
                 C = TeamRules.TeamColors[t],
-                Lines = new List<string> { GdFormat.F("%s team · %d flamingos", TltwTables.TeamNames[t], fl), GdFormat.F("%d pests in, %d at the gate", ln.N, ln.Q) },
+                Lines = new List<string> { GdFormat.F("%s team · %d lights", TltwTables.TeamNames[t], fl), GdFormat.F("%d pests in, %d at the gate", ln.N, ln.Q) },
                 Hint = "Click: look there",
             };
         }
