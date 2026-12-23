@@ -113,6 +113,8 @@ namespace SmuckoDome.Game
         {
             Dedicated = dedicated;
             audienceSink?.Invoke(() => _audience);
+            if (_net is FishNetFacade fn)
+                fn.Joined = Players.ContainsKey;
             _subs.Add(_net.OnServer<RegisterMsg>(OnRegister));
             _subs.Add(_net.OnServer<SetLookMsg>((pid, m) => ChangeLook(pid, m.Look)));
             _net.PeerDisconnected += OnPeerDisconnected;
@@ -165,8 +167,8 @@ namespace SmuckoDome.Game
         /// <summary>net.gd:244-282 register.</summary>
         void OnRegister(int id, RegisterMsg m)
         {
-            if (Players.ContainsKey(id))
-                return;
+            if (Players.ContainsKey(id) || _kicks.Exists(k => k.Pid == id))
+                return;   // (in already, or refused and about to be dropped: one answer is enough)
             string pname = m.Name;
             string ver = m.Version;
             string mine = Version;
