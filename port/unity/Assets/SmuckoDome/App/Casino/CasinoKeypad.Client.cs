@@ -58,7 +58,7 @@ namespace SmuckoDome.App.Lobby
                 var mt = Screen.GetComponent<Renderer>().material;
                 mt.color = new Color(0.03f, 0.05f, 0.04f);
                 if (mt.HasProperty("_Smoothness"))
-                    mt.SetFloat("_Smoothness", 0.75f);
+                    mt.SetFloat("_Smoothness", 0.35f);   // (at 0.75 the room's lamps mirrored in it and washed the numbers out)
             }
             if (Bld.Draws)
             {

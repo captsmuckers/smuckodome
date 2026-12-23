@@ -129,7 +129,7 @@ namespace SmuckoDome.App.Lobby
         static Material? _small, _pane;
 
         /// <summary>The pane over the drums: only the lamps' glints. (The kit's clear glass mirrors the whole warm room, and lay over the lit drums like a grey veil.)</summary>
-        static Material Pane
+        internal static Material Pane
         {
             get
             {
@@ -238,7 +238,7 @@ namespace SmuckoDome.App.Lobby
             k.Rod(CasinoKit.Brass, 0.105f, 0.02f, new Vec3(piv.X, piv.Y, -(w * 0.5f + 0.012f)), new Vec3(90, 0, 0), 0.006f, 36);
             k.Rod(CasinoKit.OldBrass, 0.062f, 0.15f, new Vec3(piv.X, piv.Y, -(w * 0.5f + 0.085f)), new Vec3(90, 0, 0), 0.012f, 28);
             k.Done();
-            CasinoKit.GameLight(transform, new Vec3(0.78f, 1.70f, 0), 0.7f, 1.35f);
+            CasinoKit.GameLight(transform, new Vec3(0.70f, 1.72f, 0), 0.38f, 1.35f);
             // the clear pane, after everything
             var g = new KitBuilder(transform, default, default, "slot glass");
             g.Box(Pane, new Vec3(0.004f, SlotsTable.WindowH, half * 2f), new Vec3(face + 0.012f, SlotsTable.LineY, 0), 0.001f).Done();

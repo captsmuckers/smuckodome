@@ -23,6 +23,8 @@ namespace SmuckoDome.Tests.PlayMode
     /// kit x,z,yaw                        the casino kit's sample there
     /// hide NAME                          an object of that name off (to look behind it)
     /// spin MACHINE A,B,C BET              a slot machine's spin, landing on those stops
+    /// rain CABINET BALLS SECS            pachinko: that many balls, one every SECS (the last ones three cups' worth)
+    /// cab CABINET FEVER TILT             pachinko: the cabinet's seconds of FEVER and of TILT left
     /// hand                               a made-up deal lying on the poker table
     /// bj N SEAT                          a made-up deal at blackjack: N cards at every place, seen from SEAT
     /// secs S                             let the casino run
@@ -96,6 +98,27 @@ namespace SmuckoDome.Tests.PlayMode
                     var st = Array.ConvertAll(p[2].Split(','), int.Parse);
                     c.Slots!.OnMsg("_c_spin", new System.Collections.Generic.List<object?> { long.Parse(p[1]), SmuckoDome.Core.Casino.SlotsRules.Pack(st), long.Parse(p[3]) });
                 }
+                else if (p[0] == "rain")   // (as the server's word comes: launches whose own path ends where they say)
+                {
+                    int cab = int.Parse(p[1]), n = int.Parse(p[2]);
+                    var rng = new System.Random(5);
+                    for (int i = 0; i < n; i++)
+                    {
+                        string want = i % 4 == 1 ? "tulip" : i % 9 == 5 ? "start" : "out";
+                        for (int tries = 0; tries < 4000; tries++)
+                        {
+                            int lu = rng.Next(1024), lv = rng.Next(256), sd = rng.Next(65536);
+                            string r = SmuckoDome.Core.Casino.PachinkoRules.Sim(lu, lv, sd, false).Pocket;
+                            if (r != want)
+                                continue;
+                            c.Pachinko!.OnMsg("_c_balls", new System.Collections.Generic.List<object?> { new System.Collections.Generic.List<object?> { SmuckoDome.Core.Casino.PachinkoRules.Pack(cab, SmuckoDome.Core.Casino.PachinkoRules.PocketCode(r), lu, lv, sd, 0.0) } });
+                            break;
+                        }
+                        yield return Secs(double.Parse(p[3], CultureInfo.InvariantCulture));
+                    }
+                }
+                else if (p[0] == "cab")
+                    (c.Pachinko!.Cabs[int.Parse(p[1])].Fever, c.Pachinko!.Cabs[int.Parse(p[1])].Tilt) = (F(p[2])[0], F(p[3])[0]);
                 else if (p[0] == "hand")   // (a made-up deal on the poker table: two cards at every place, five in the middle, one face down)
                 {
                     for (int i = 0; i < 6; i++)
