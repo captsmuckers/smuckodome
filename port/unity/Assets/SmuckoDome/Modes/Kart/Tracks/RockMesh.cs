@@ -273,43 +273,42 @@ namespace SmuckoDome.Modes.Kart.Tracks
 
         // ------------------------------------------------------------------ the rock's texture
 
-        static Texture2D? _basalt;
-
         /// <summary>Tiling basalt, light grey (a material tints it): soft patches, layers, a net of dark cracks.</summary>
         public static Texture2D Basalt()
         {
-            if (_basalt != null)
-                return _basalt;
+            if (Pics.Find("kaboom_basalt") is { } had)
+                return had;
             const int N = 256;
-            var t = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = "kaboom_basalt", wrapMode = TextureWrapMode.Repeat, anisoLevel = 4 };
-            var px = new Color32[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            var sheet = new Pics.Sheet<Color32>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
                 {
-                    float u = (float)x / N, v = (float)y / N;
-                    float n = 0.5f * Noise(u, v, 4, 31) + 0.3f * Noise(u, v, 12, 32) + 0.2f * Noise(u, v, 40, 33);
-                    // cracks: where two cells of a wrapping point set meet
-                    float d1 = 9f, d2 = 9f;
-                    const int C = 5;
-                    float cx = u * C + 0.25f * (Noise(u, v, 8, 40) - 0.5f), cy = v * C + 0.25f * (Noise(u, v, 8, 41) - 0.5f);
-                    int ix = Mathf.FloorToInt(cx), iy = Mathf.FloorToInt(cy);
-                    for (int b = -1; b <= 1; b++)
-                        for (int a = -1; a <= 1; a++)
-                        {
-                            int gx = ((ix + a) % C + C) % C, gy = ((iy + b) % C + C) % C;
-                            float qx = ix + a + 0.15f + 0.7f * Hash(gx, gy, 51) - cx, qy = iy + b + 0.15f + 0.7f * Hash(gx, gy, 52) - cy;
-                            float d = Mathf.Sqrt(qx * qx + qy * qy);
-                            if (d < d1) { d2 = d1; d1 = d; }
-                            else if (d < d2) d2 = d;
-                        }
-                    float crack = Mathf.SmoothStep(0.35f, 1f, Mathf.Clamp01((d2 - d1) / 0.09f));
-                    float g = Mathf.Clamp01((0.55f + 0.6f * (n - 0.35f)) * crack);
-                    byte c = (byte)(g * 255f);
-                    px[y * N + x] = new Color32(c, c, c, 255);
-                }
-            t.SetPixels32(px);
-            t.Apply(true, true);
-            return _basalt = t;
+                    for (int x = 0; x < N; x++)
+                    {
+                        float u = (float)x / N, v = (float)y / N;
+                        float n = 0.5f * Noise(u, v, 4, 31) + 0.3f * Noise(u, v, 12, 32) + 0.2f * Noise(u, v, 40, 33);
+                        // cracks: where two cells of a wrapping point set meet
+                        float d1 = 9f, d2 = 9f;
+                        const int C = 5;
+                        float cx = u * C + 0.25f * (Noise(u, v, 8, 40) - 0.5f), cy = v * C + 0.25f * (Noise(u, v, 8, 41) - 0.5f);
+                        int ix = Mathf.FloorToInt(cx), iy = Mathf.FloorToInt(cy);
+                        for (int b = -1; b <= 1; b++)
+                            for (int a = -1; a <= 1; a++)
+                            {
+                                int gx = ((ix + a) % C + C) % C, gy = ((iy + b) % C + C) % C;
+                                float qx = ix + a + 0.15f + 0.7f * Hash(gx, gy, 51) - cx, qy = iy + b + 0.15f + 0.7f * Hash(gx, gy, 52) - cy;
+                                float d = Mathf.Sqrt(qx * qx + qy * qy);
+                                if (d < d1) { d2 = d1; d1 = d; }
+                                else if (d < d2) d2 = d;
+                            }
+                        float crack = Mathf.SmoothStep(0.35f, 1f, Mathf.Clamp01((d2 - d1) / 0.09f));
+                        float g = Mathf.Clamp01((0.55f + 0.6f * (n - 0.35f)) * crack);
+                        byte c = (byte)(g * 255f);
+                        px[y * N + x] = new Color32(c, c, c, 255);
+                    }
+                });
+            });
+            return Pics.Of("kaboom_basalt", sheet, () => new Texture2D(N, N, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 4 });
         }
 
         /// <summary>Value noise at (u, v) in [0, 1) on a wrapping lattice of `period` cells.</summary>

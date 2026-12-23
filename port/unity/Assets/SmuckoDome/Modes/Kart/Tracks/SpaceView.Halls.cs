@@ -135,18 +135,19 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D Ripples()
         {
             const int N = 256;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
                 {
-                    float a = Mathf.Sin(x * Mathf.PI * 4f / N + 2f * Mathf.Sin(y * Mathf.PI * 2f / N)), b = Mathf.Sin(y * Mathf.PI * 10f / N + 1.5f * Mathf.Sin(x * Mathf.PI * 2f / N));
-                    float g = 0.35f + 0.65f * Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(a * 0.5f + b * 0.5f)), 4f);
-                    px[y * N + x] = new Color(g, g, g, g);
-                }
-            var t = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = "star_ripples", wrapMode = TextureWrapMode.Repeat };
-            t.SetPixels(px);
-            t.Apply(true, true);
-            return t;
+                    for (int x = 0; x < N; x++)
+                    {
+                        float a = Mathf.Sin(x * Mathf.PI * 4f / N + 2f * Mathf.Sin(y * Mathf.PI * 2f / N)), b = Mathf.Sin(y * Mathf.PI * 10f / N + 1.5f * Mathf.Sin(x * Mathf.PI * 2f / N));
+                        float g = 0.35f + 0.65f * Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(a * 0.5f + b * 0.5f)), 4f);
+                        px[y * N + x] = new Color(g, g, g, g);
+                    }
+                });
+            });
+            return Pics.Of("star_ripples", sheet, () => new Texture2D(N, N, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat });
         }
 
         /// <summary>A flat ring painted on the ground.</summary>

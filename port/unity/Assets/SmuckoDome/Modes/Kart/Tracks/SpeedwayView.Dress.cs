@@ -65,7 +65,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
         }
 
         static Material? _fence;
-        static Texture2D? _fencePic;
 
         /// <summary>Chain link: a metre of it, thin wires, see-through (it greys out with distance instead of flickering).</summary>
         static Material FenceMat()
@@ -73,7 +72,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             if (_fence != null)
                 return _fence;
             _fence = Mats.Unlit(new Color(0.75f, 0.78f, 0.82f, 0.9f), "chain link", true);
-            _fence.SetTexture("_BaseMap", Pic(ref _fencePic, "chain link", 256, (x, y) =>
+            _fence.SetTexture("_BaseMap", Pic("chain link", 256, (x, y) =>
             {
                 float u = x / 256f * 8f, v = y / 256f * 8f;
                 float a = Mathf.Abs((((u + v) % 1f) + 1f) % 1f - 0.5f), b = Mathf.Abs((((u - v) % 1f) + 1f) % 1f - 0.5f);

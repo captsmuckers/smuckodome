@@ -106,83 +106,89 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D WaterPic()
         {
             const int N = 256;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
-                {   // (light bent on the bed: a net of bright lines)
-                    float d1 = 9f, d2 = 9f;
-                    float fx = x * 6f / N, fy = y * 6f / N;
-                    for (int j = -1; j <= 1; j++)
-                        for (int i = -1; i <= 1; i++)
-                        {
-                            int cx = (int)fx + i, cy = (int)fy + j, gx = (cx + 6) % 6, gy = (cy + 6) % 6;
-                            float dx = cx + Hs(gx, gy, 7111) - fx, dy = cy + Hs(gx, gy, 7112) - fy, d = dx * dx + dy * dy;
-                            if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
-                        }
-                    float e = Mathf.Sqrt(d2) - Mathf.Sqrt(d1), k = Mathf.Clamp01(1f - e * 7f);
-                    px[y * N + x] = Color.Lerp(new Color(0.72f, 0.86f, 0.84f, 0.8f), new Color(1.0f, 1f, 1f, 1f), k);
-                }
+                Pics.Rows(N, y =>
+                {
+                    for (int x = 0; x < N; x++)
+                    {   // (light bent on the bed: a net of bright lines)
+                        float d1 = 9f, d2 = 9f;
+                        float fx = x * 6f / N, fy = y * 6f / N;
+                        for (int j = -1; j <= 1; j++)
+                            for (int i = -1; i <= 1; i++)
+                            {
+                                int cx = (int)fx + i, cy = (int)fy + j, gx = (cx + 6) % 6, gy = (cy + 6) % 6;
+                                float dx = cx + Hs(gx, gy, 7111) - fx, dy = cy + Hs(gx, gy, 7112) - fy, d = dx * dx + dy * dy;
+                                if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+                            }
+                        float e = Mathf.Sqrt(d2) - Mathf.Sqrt(d1), k = Mathf.Clamp01(1f - e * 7f);
+                        px[y * N + x] = Color.Lerp(new Color(0.72f, 0.86f, 0.84f, 0.8f), new Color(1.0f, 1f, 1f, 1f), k);
+                    }
+                });
             });
-            return Picture_("jungle_water", N, N, px);
+            return Picture_("jungle_water", N, N, sheet);
         }
 
         /// <summary>Flecks and threads of white going with the stream (v = along it).</summary>
         static Texture2D FoamPic()
         {
             const int N = 256;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
+                Pics.Rows(N, y =>
                 {
-                    float a = 0f;
-                    for (int q = 0; q < 2; q++)
+                    for (int x = 0; x < N; x++)
                     {
-                        int cw = q == 0 ? 32 : 16, ch = q == 0 ? 128 : 64, cx = x / cw, cy = y / ch;
-                        for (int j = -1; j <= 1; j++)
-                            for (int i = -1; i <= 1; i++)
-                            {
-                                int gx = (cx + i + N / cw) % (N / cw), gy = (cy + j + N / ch) % (N / ch);
-                                if (Hs(gx, gy, 7121 + q) > 0.42f)
-                                    continue;
-                                float ox = (cx + i + 0.2f + 0.6f * Hs(gx, gy, 7123 + q)) * cw, oy = (cy + j + 0.2f + 0.6f * Hs(gx, gy, 7125 + q)) * ch;
-                                float u = (x - ox - 2.5f * Mathf.Sin((y - oy) * 0.12f)) / (cw * 0.14f), v = (y - oy) / (ch * 0.42f);
-                                a = Mathf.Max(a, Mathf.Clamp01((1f - u * u - v * v) * 2.2f));
-                            }
+                        float a = 0f;
+                        for (int q = 0; q < 2; q++)
+                        {
+                            int cw = q == 0 ? 32 : 16, ch = q == 0 ? 128 : 64, cx = x / cw, cy = y / ch;
+                            for (int j = -1; j <= 1; j++)
+                                for (int i = -1; i <= 1; i++)
+                                {
+                                    int gx = (cx + i + N / cw) % (N / cw), gy = (cy + j + N / ch) % (N / ch);
+                                    if (Hs(gx, gy, 7121 + q) > 0.42f)
+                                        continue;
+                                    float ox = (cx + i + 0.2f + 0.6f * Hs(gx, gy, 7123 + q)) * cw, oy = (cy + j + 0.2f + 0.6f * Hs(gx, gy, 7125 + q)) * ch;
+                                    float u = (x - ox - 2.5f * Mathf.Sin((y - oy) * 0.12f)) / (cw * 0.14f), v = (y - oy) / (ch * 0.42f);
+                                    a = Mathf.Max(a, Mathf.Clamp01((1f - u * u - v * v) * 2.2f));
+                                }
+                        }
+                        px[y * N + x] = new Color(1f, 1f, 1f, a);
                     }
-                    px[y * N + x] = new Color(1f, 1f, 1f, a);
-                }
+                });
             });
-            return Picture_("jungle_foam", N, N, px);
+            return Picture_("jungle_foam", N, N, sheet);
         }
 
         /// <summary>Falling water: long threads, clear between them (v = up; it repeats both ways).</summary>
         static Texture2D FallPic(string name, float thick, int seed)
         {
             const int Wd = 256, Hd = 512;
-            var px = new Color[Wd * Hd];
-            System.Threading.Tasks.Parallel.For(0, Wd, x =>
+            var sheet = new Pics.Sheet<Color>(Wd * Hd, px =>
             {
-                for (int y = 0; y < Hd; y++)
+                Pics.Rows(Wd, x =>
                 {
-                    float a = 0f, v = (float)y / Hd;
-                    for (int q = 0; q < 3; q++)
+                    for (int y = 0; y < Hd; y++)
                     {
-                        int cw = 8 << q, cx = x / cw;
-                        for (int i = -1; i <= 1; i++)
+                        float a = 0f, v = (float)y / Hd;
+                        for (int q = 0; q < 3; q++)
                         {
-                            int gx = (cx + i + Wd / cw) % (Wd / cw);
-                            float ph = Hs(gx, q, seed), len = 0.35f + 0.5f * Hs(gx, q, seed + 1), at = Mathf.Repeat(v - ph, 1f), ox = (cx + i + 0.5f + 0.3f * Mathf.Sin((v + ph) * Mathf.PI * 2f)) * cw;
-                            float u = Mathf.Abs(x - ox) / (cw * 0.5f * thick), f = Mathf.Clamp01(1f - u) * Mathf.Clamp01(Mathf.Min(at, len - at) * 9f);
-                            a = Mathf.Max(a, f * (0.65f + 0.35f * Hs(gx, q, seed + 2)));
+                            int cw = 8 << q, cx = x / cw;
+                            for (int i = -1; i <= 1; i++)
+                            {
+                                int gx = (cx + i + Wd / cw) % (Wd / cw);
+                                float ph = Hs(gx, q, seed), len = 0.35f + 0.5f * Hs(gx, q, seed + 1), at = Mathf.Repeat(v - ph, 1f), ox = (cx + i + 0.5f + 0.3f * Mathf.Sin((v + ph) * Mathf.PI * 2f)) * cw;
+                                float u = Mathf.Abs(x - ox) / (cw * 0.5f * thick), f = Mathf.Clamp01(1f - u) * Mathf.Clamp01(Mathf.Min(at, len - at) * 9f);
+                                a = Mathf.Max(a, f * (0.65f + 0.35f * Hs(gx, q, seed + 2)));
+                            }
                         }
+                        float g = 0.72f + 0.28f * a;
+                        px[y * Wd + x] = new Color(g * 0.94f, g, g * 0.97f, Mathf.Clamp01(0.3f + 0.95f * a));
                     }
-                    float g = 0.72f + 0.28f * a;
-                    px[y * Wd + x] = new Color(g * 0.94f, g, g * 0.97f, Mathf.Clamp01(0.3f + 0.95f * a));
-                }
+                });
             });
-            return Picture_(name, Wd, Hd, px);
+            return Picture_(name, Wd, Hd, sheet);
         }
 
         // ------------------------------------------------------------------ the cliff

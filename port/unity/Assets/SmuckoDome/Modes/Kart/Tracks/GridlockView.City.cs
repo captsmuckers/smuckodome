@@ -238,111 +238,112 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static (Texture2D Face, Texture2D Glow) Facade(int style)
         {
             const int N = 512, C = N / 8;
-            var px = new Color[N * N];
-            var gl = new Color[N * N];
-            var walls = new[] { new Color(0.5f, 0.21f, 0.15f), new Color(0.44f, 0.31f, 0.24f), new Color(0.7f, 0.62f, 0.52f), new Color(0.2f, 0.27f, 0.35f), new Color(0.48f, 0.46f, 0.46f) };
-            var lits = new[] { new Color(1f, 0.72f, 0.35f), new Color(1f, 0.83f, 0.55f), new Color(1f, 0.6f, 0.25f), new Color(0.75f, 0.88f, 1f) };
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            var sheet = new Pics.Sheet<Color>(N * N, (px, gl) =>
+            {
+                var walls = new[] { new Color(0.5f, 0.21f, 0.15f), new Color(0.44f, 0.31f, 0.24f), new Color(0.7f, 0.62f, 0.52f), new Color(0.2f, 0.27f, 0.35f), new Color(0.48f, 0.46f, 0.46f) };
+                var lits = new[] { new Color(1f, 0.72f, 0.35f), new Color(1f, 0.83f, 0.55f), new Color(1f, 0.6f, 0.25f), new Color(0.75f, 0.88f, 1f) };
+                Pics.Rows(N, y =>
                 {
-                    int bx = x / C, by = y / C;
-                    float u = (x % C + 0.5f) / C, v = (y % C + 0.5f) / C;
-                    var c = walls[style] * (0.86f + 0.2f * RockMesh.Hash(x / 3, y / 3, 8011 + style));
-                    if (style <= 1)
-                    {   // courses of brick
-                        int row = y / 4;
-                        if (y % 4 == 0 || (x + row % 2 * 5) % 10 == 0)
-                            c *= 0.72f;
-                        else
-                            c *= 0.9f + 0.22f * RockMesh.Hash((x + row % 2 * 5) / 10, row, 8012);
-                    }
-                    // the window: its half width, foot and head
-                    float hw = style == 3 ? 0.46f : style == 2 ? 0.27f : style == 4 ? 0.38f : 0.24f, lo = style == 3 ? 0.1f : 0.24f, hi = style == 3 ? 0.97f : style == 4 ? 0.74f : 0.82f;
-                    float du = Mathf.Abs(u - 0.5f);
-                    bool glass = du < hw && v > lo && v < hi;
-                    if (style == 2 && du > 0.38f)
-                        c *= 1.16f;   // (the piers)
-                    if (style <= 2 && !glass && du < hw + 0.07f && (v > hi && v < hi + 0.1f || v < lo && v > lo - 0.07f))
-                        c = new Color(0.72f, 0.65f, 0.56f);   // (lintel and sill)
-                    var g = Color.black;
-                    if (glass)
+                    for (int x = 0; x < N; x++)
                     {
-                        bool bar = style == 3 ? du > hw - 0.02f : du > hw - 0.035f || Mathf.Abs(v - (lo + hi) * 0.5f) < 0.022f || style == 4 && du < 0.02f;
-                        float r = RockMesh.Hash(bx, by, 8020 + style);
-                        bool on = r < (style == 3 ? 0.42f : 0.34f);
-                        c = bar ? new Color(0.16f, 0.14f, 0.14f) : Color.Lerp(new Color(0.1f, 0.13f, 0.2f), new Color(0.45f, 0.36f, 0.4f), v * 0.8f);
-                        if (on && !bar)
-                        {
-                            var l = lits[(int)(RockMesh.Hash(bx, by, 8030 + style) * 3.99f)];
-                            float shade = 0.65f + 0.35f * v;
-                            if (style != 3 && RockMesh.Hash(bx, by, 8040) < 0.5f && du > hw * 0.55f)
-                                shade *= 0.5f;   // (curtains)
-                            g = l * (shade * (0.55f + 0.6f * RockMesh.Hash(bx, by, 8050)));
-                            c = l * 0.45f;
+                        int bx = x / C, by = y / C;
+                        float u = (x % C + 0.5f) / C, v = (y % C + 0.5f) / C;
+                        var c = walls[style] * (0.86f + 0.2f * RockMesh.Hash(x / 3, y / 3, 8011 + style));
+                        if (style <= 1)
+                        {   // courses of brick
+                            int row = y / 4;
+                            if (y % 4 == 0 || (x + row % 2 * 5) % 10 == 0)
+                                c *= 0.72f;
+                            else
+                                c *= 0.9f + 0.22f * RockMesh.Hash((x + row % 2 * 5) / 10, row, 8012);
                         }
+                        // the window: its half width, foot and head
+                        float hw = style == 3 ? 0.46f : style == 2 ? 0.27f : style == 4 ? 0.38f : 0.24f, lo = style == 3 ? 0.1f : 0.24f, hi = style == 3 ? 0.97f : style == 4 ? 0.74f : 0.82f;
+                        float du = Mathf.Abs(u - 0.5f);
+                        bool glass = du < hw && v > lo && v < hi;
+                        if (style == 2 && du > 0.38f)
+                            c *= 1.16f;   // (the piers)
+                        if (style <= 2 && !glass && du < hw + 0.07f && (v > hi && v < hi + 0.1f || v < lo && v > lo - 0.07f))
+                            c = new Color(0.72f, 0.65f, 0.56f);   // (lintel and sill)
+                        var g = Color.black;
+                        if (glass)
+                        {
+                            bool bar = style == 3 ? du > hw - 0.02f : du > hw - 0.035f || Mathf.Abs(v - (lo + hi) * 0.5f) < 0.022f || style == 4 && du < 0.02f;
+                            float r = RockMesh.Hash(bx, by, 8020 + style);
+                            bool on = r < (style == 3 ? 0.42f : 0.34f);
+                            c = bar ? new Color(0.16f, 0.14f, 0.14f) : Color.Lerp(new Color(0.1f, 0.13f, 0.2f), new Color(0.45f, 0.36f, 0.4f), v * 0.8f);
+                            if (on && !bar)
+                            {
+                                var l = lits[(int)(RockMesh.Hash(bx, by, 8030 + style) * 3.99f)];
+                                float shade = 0.65f + 0.35f * v;
+                                if (style != 3 && RockMesh.Hash(bx, by, 8040) < 0.5f && du > hw * 0.55f)
+                                    shade *= 0.5f;   // (curtains)
+                                g = l * (shade * (0.55f + 0.6f * RockMesh.Hash(bx, by, 8050)));
+                                c = l * 0.45f;
+                            }
+                        }
+                        c.a = g.a = 1f;
+                        px[y * N + x] = c;
+                        gl[y * N + x] = g;
                     }
-                    c.a = g.a = 1f;
-                    px[y * N + x] = c;
-                    gl[y * N + x] = g;
-                }
-            return (Tex("city_face_" + style, N, N, px), Tex("city_glow_" + style, N, N, gl));
+                });
+            }, out var glow);
+            return (Tex("city_face_" + style, N, N, sheet), Tex("city_glow_" + style, N, N, glow));
         }
 
         /// <summary>Four shopfronts, 24 m by 4.6: lit windows with things in them, a rolled-down shutter, doors. No words.</summary>
         static (Texture2D Face, Texture2D Glow) Shopfront()
         {
             const int NX = 1024, NY = 256, C = NX / 4;
-            var px = new Color[NX * NY];
-            var gl = new Color[NX * NY];
-            var frames = new[] { new Color(0.12f, 0.26f, 0.2f), new Color(0.4f, 0.1f, 0.1f), new Color(0.14f, 0.16f, 0.3f), new Color(0.32f, 0.2f, 0.1f) };
-            var glows = new[] { new Color(1f, 0.78f, 0.45f), new Color(1f, 0.62f, 0.3f), new Color(0.7f, 0.9f, 1f), new Color(1f, 0.85f, 0.6f) };
-            for (int y = 0; y < NY; y++)
-                for (int x = 0; x < NX; x++)
+            var sheet = new Pics.Sheet<Color>(NX * NY, (px, gl) =>
+            {
+                var frames = new[] { new Color(0.12f, 0.26f, 0.2f), new Color(0.4f, 0.1f, 0.1f), new Color(0.14f, 0.16f, 0.3f), new Color(0.32f, 0.2f, 0.1f) };
+                var glows = new[] { new Color(1f, 0.78f, 0.45f), new Color(1f, 0.62f, 0.3f), new Color(0.7f, 0.9f, 1f), new Color(1f, 0.85f, 0.6f) };
+                Pics.Rows(NY, y =>
                 {
-                    int k = x / C;
-                    float u = (x % C + 0.5f) / C, v = (y + 0.5f) / NY;
-                    var c = frames[k] * (0.9f + 0.15f * RockMesh.Hash(x / 4, y / 4, 8060));
-                    var g = Color.black;
-                    bool door = u > 0.42f && u < 0.58f && v < 0.66f, pane = v > 0.17f && v < 0.68f && (u > 0.05f && u < 0.39f || u > 0.61f && u < 0.95f);
-                    if (u < 0.02f || u > 0.98f)
-                        c = new Color(0.45f, 0.4f, 0.36f);
-                    else if (k == 1 && v < 0.7f)
-                        c = new Color(0.42f, 0.42f, 0.44f) * (0.65f + 0.35f * Mathf.Abs(Mathf.Sin(v * 90f)));   // (a shutter)
-                    else if (door || pane)
+                    for (int x = 0; x < NX; x++)
                     {
-                        float w = door ? (u - 0.42f) / 0.16f : Mathf.Repeat((u - 0.05f) * 8f, 1f);
-                        g = glows[k] * (0.55f + 0.5f * v) * (door ? 0.6f : 0.95f);
-                        // things on shelves against the light: round and square, some gone
-                        if (pane)
+                        int k = x / C;
+                        float u = (x % C + 0.5f) / C, v = (y + 0.5f) / NY;
+                        var c = frames[k] * (0.9f + 0.15f * RockMesh.Hash(x / 4, y / 4, 8060));
+                        var g = Color.black;
+                        bool door = u > 0.42f && u < 0.58f && v < 0.66f, pane = v > 0.17f && v < 0.68f && (u > 0.05f && u < 0.39f || u > 0.61f && u < 0.95f);
+                        if (u < 0.02f || u > 0.98f)
+                            c = new Color(0.45f, 0.4f, 0.36f);
+                        else if (k == 1 && v < 0.7f)
+                            c = new Color(0.42f, 0.42f, 0.44f) * (0.65f + 0.35f * Mathf.Abs(Mathf.Sin(v * 90f)));   // (a shutter)
+                        else if (door || pane)
                         {
-                            float qx = u * 30f, qy = (v - 0.17f) * 11f;
-                            int cx = (int)qx, cy = (int)qy;
-                            float px0 = qx - cx - 0.5f, py0 = qy - cy, kind = RockMesh.Hash(cx + k * 40, cy, 8061);
-                            if (py0 < 0.1f && cy < 4)
-                                g *= 0.4f;
-                            else if (cy < 3 && kind > 0.3f && (kind > 0.65f ? px0 * px0 + (py0 - 0.42f) * (py0 - 0.42f) * 0.7f < 0.1f : Mathf.Abs(px0) < 0.28f && py0 < 0.35f + kind))
-                                g = Color.Lerp(g * 0.3f, new Color(kind, 0.35f, 1f - kind) * 0.5f, 0.5f);
+                            float w = door ? (u - 0.42f) / 0.16f : Mathf.Repeat((u - 0.05f) * 8f, 1f);
+                            g = glows[k] * (0.55f + 0.5f * v) * (door ? 0.6f : 0.95f);
+                            // things on shelves against the light: round and square, some gone
+                            if (pane)
+                            {
+                                float qx = u * 30f, qy = (v - 0.17f) * 11f;
+                                int cx = (int)qx, cy = (int)qy;
+                                float px0 = qx - cx - 0.5f, py0 = qy - cy, kind = RockMesh.Hash(cx + k * 40, cy, 8061);
+                                if (py0 < 0.1f && cy < 4)
+                                    g *= 0.4f;
+                                else if (cy < 3 && kind > 0.3f && (kind > 0.65f ? px0 * px0 + (py0 - 0.42f) * (py0 - 0.42f) * 0.7f < 0.1f : Mathf.Abs(px0) < 0.28f && py0 < 0.35f + kind))
+                                    g = Color.Lerp(g * 0.3f, new Color(kind, 0.35f, 1f - kind) * 0.5f, 0.5f);
+                            }
+                            if (w < 0.05f || w > 0.95f && door)
+                                g = Color.black;
+                            c = g * 0.5f + new Color(0.05f, 0.05f, 0.06f);
                         }
-                        if (w < 0.05f || w > 0.95f && door)
-                            g = Color.black;
-                        c = g * 0.5f + new Color(0.05f, 0.05f, 0.06f);
+                        else if (v > 0.72f && v < 0.92f)
+                            c = Color.Lerp(frames[k], Color.white, 0.12f);   // (the blank board: the sign kit's place)
+                        c.a = g.a = 1f;
+                        px[y * NX + x] = c;
+                        gl[y * NX + x] = g;
                     }
-                    else if (v > 0.72f && v < 0.92f)
-                        c = Color.Lerp(frames[k], Color.white, 0.12f);   // (the blank board: the sign kit's place)
-                    c.a = g.a = 1f;
-                    px[y * NX + x] = c;
-                    gl[y * NX + x] = g;
-                }
-            return (Tex("city_shops", NX, NY, px), Tex("city_shops_glow", NX, NY, gl));
+                });
+            }, out var glow);
+            return (Tex("city_shops", NX, NY, sheet), Tex("city_shops_glow", NX, NY, glow));
         }
 
-        static Texture2D Tex(string name, int w, int h, Color[] px)
-        {
-            var t = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = name, wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
-            t.SetPixels(px);
-            t.Apply(true, true);
-            return t;
-        }
+        static Texture2D Tex(string name, int w, int h, Pics.Sheet<Color> px)
+            => Pics.Of(name, w, h, px, TextureWrapMode.Repeat, 8);
 
         /// <summary>A flat face with its own texture corners: a (u0, v0), b (u1, v0), c (u1, v1), d (u0, v1), seen from n's side.</summary>
         static void Face(RockMesh m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, float u0, float v0, float u1, float v1)

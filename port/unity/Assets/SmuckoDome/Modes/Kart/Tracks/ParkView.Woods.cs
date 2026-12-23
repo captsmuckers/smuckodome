@@ -376,16 +376,20 @@ namespace SmuckoDome.Modes.Kart.Tracks
         void Water_()
         {
             const int N = 256;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
-                {   // (long flat brush strokes)
-                    float a = Mathf.Sin((y + 5f * Mathf.Sin(x * Mathf.PI * 4f / N)) * Mathf.PI * 16f / N), bb = Mathf.Sin((y * 3 + 11f * Mathf.Sin(x * Mathf.PI * 2f / N)) * Mathf.PI * 6f / N + 1f);
-                    float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((a * bb - 0.55f) * 5f));
-                    px[y * N + x] = Color.Lerp(new Color(0.07f, 0.27f, 0.33f), new Color(0.42f, 0.62f, 0.62f), k * 0.8f);
-                }
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
+                {
+                    for (int x = 0; x < N; x++)
+                    {   // (long flat brush strokes)
+                        float a = Mathf.Sin((y + 5f * Mathf.Sin(x * Mathf.PI * 4f / N)) * Mathf.PI * 16f / N), bb = Mathf.Sin((y * 3 + 11f * Mathf.Sin(x * Mathf.PI * 2f / N)) * Mathf.PI * 6f / N + 1f);
+                        float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((a * bb - 0.55f) * 5f));
+                        px[y * N + x] = Color.Lerp(new Color(0.07f, 0.27f, 0.33f), new Color(0.42f, 0.62f, 0.62f), k * 0.8f);
+                    }
+                });
+            });
             _water = Plain("park_water", Color.white, 0.86f);
-            _water.SetTexture("_BaseMap", Picture_("park_water", N, N, px));
+            _water.SetTexture("_BaseMap", Picture_("park_water", N, N, sheet));
             var m = new RockMesh();
             const double Y = ParkTrack.WaterY;
             for (int k = 0; k < 32; k++)

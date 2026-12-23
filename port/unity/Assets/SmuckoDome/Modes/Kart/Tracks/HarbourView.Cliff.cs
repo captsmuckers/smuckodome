@@ -495,28 +495,31 @@ namespace SmuckoDome.Modes.Kart.Tracks
             lamp.Commit(Root, "cave lamps", LampM, false);
         }
 
-        static Texture2D? _shaftTex;
         readonly Dictionary<Color, Material> _shaftMats = new Dictionary<Color, Material>();
 
         /// <summary>A shaft of light through dusty air: two soft additive sheets crossed, from a hole at `top` widening to `foot`.</summary>
         void Shaft(Vector3 top, Vector3 foot, float w0, float w1, Color c)
         {
-            if (_shaftTex == null)
+            if (Pics.Find("cove_shaft") is not { } dust)
             {
                 const int W_ = 32, H_ = 64;
-                var px = new Color[W_ * H_];
-                for (int y = 0; y < H_; y++)
-                    for (int x = 0; x < W_; x++)
+                var sheet = new Pics.Sheet<Color>(W_ * H_, px =>
+                {
+                    Pics.Rows(H_, y =>
                     {
-                        float u = Mathf.Abs((x + 0.5f) / W_ * 2f - 1f), v = (y + 0.5f) / H_, k = Mathf.SmoothStep(1f, 0f, u) * Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, v * 1.4f)) * Mathf.Min(1f, (1f - v) * 12f);
-                        px[y * W_ + x] = new Color(k, k, k, k);
-                    }
-                _shaftTex = Picture_("cove_shaft", W_, H_, px, true);
+                        for (int x = 0; x < W_; x++)
+                        {
+                            float u = Mathf.Abs((x + 0.5f) / W_ * 2f - 1f), v = (y + 0.5f) / H_, k = Mathf.SmoothStep(1f, 0f, u) * Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, v * 1.4f)) * Mathf.Min(1f, (1f - v) * 12f);
+                            px[y * W_ + x] = new Color(k, k, k, k);
+                        }
+                    });
+                });
+                dust = Picture_("cove_shaft", W_, H_, sheet, true);
             }
             if (!_shaftMats.TryGetValue(c, out var m))
             {
                 m = Mats.Unlit(c, "cove_shaft", true, true);
-                m.SetTexture("_BaseMap", _shaftTex);
+                m.SetTexture("_BaseMap", dust);
                 _shaftMats[c] = m;
             }
             var way = (foot - top).normalized;

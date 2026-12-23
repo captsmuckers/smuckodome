@@ -99,13 +99,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 c.gameObject.SetActive(on);
         }
 
-        static Texture2D Picture_(string name, int w, int h, Color[] px, bool clamp = false)
-        {
-            var t = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = name, wrapMode = clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat, anisoLevel = 6 };
-            t.SetPixels(px);
-            t.Apply(true, true);
-            return t;
-        }
+        static Texture2D Picture_(string name, int w, int h, Pics.Sheet<Color> px, bool clamp = false)
+            => Pics.Of(name, w, h, px, clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat, 6);
 
         static Material Plain(string name, Color c, float smooth = 0.08f, float metal = 0f)
         {
@@ -297,24 +292,28 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Material EarthMat()
         {
             const int N = 512;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
-                {   // (dabs of paint, tufts and pebbles)
-                    int cx = x / 16, cy = y / 16;
-                    float best = 1e9f, tone = 0f;
-                    for (int j = -1; j <= 1; j++)
-                        for (int i = -1; i <= 1; i++)
-                        {
-                            int gx = (cx + i + 32) % 32, gy = (cy + j + 32) % 32;
-                            float dx = (cx + i + Hs(gx, gy, 9631)) * 16f - x, dy = (cy + j + Hs(gx, gy, 9632)) * 16f - y, d = dx * dx + dy * dy;
-                            if (d < best) { best = d; tone = Hs(gx, gy, 9633); }
-                        }
-                    float g = 0.82f + 0.18f * tone - (tone > 0.93f && best < 18f ? 0.22f : 0f) + 0.03f * (Hs(x / 2, y / 2, 9634) - 0.5f);
-                    px[y * N + x] = new Color(Mathf.Min(1f, g), Mathf.Min(1f, g), Mathf.Min(1f, g), 1f);
-                }
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
+                {
+                    for (int x = 0; x < N; x++)
+                    {   // (dabs of paint, tufts and pebbles)
+                        int cx = x / 16, cy = y / 16;
+                        float best = 1e9f, tone = 0f;
+                        for (int j = -1; j <= 1; j++)
+                            for (int i = -1; i <= 1; i++)
+                            {
+                                int gx = (cx + i + 32) % 32, gy = (cy + j + 32) % 32;
+                                float dx = (cx + i + Hs(gx, gy, 9631)) * 16f - x, dy = (cy + j + Hs(gx, gy, 9632)) * 16f - y, d = dx * dx + dy * dy;
+                                if (d < best) { best = d; tone = Hs(gx, gy, 9633); }
+                            }
+                        float g = 0.82f + 0.18f * tone - (tone > 0.93f && best < 18f ? 0.22f : 0f) + 0.03f * (Hs(x / 2, y / 2, 9634) - 0.5f);
+                        px[y * N + x] = new Color(Mathf.Min(1f, g), Mathf.Min(1f, g), Mathf.Min(1f, g), 1f);
+                    }
+                });
+            });
             var m = new Material(Mats.VertexLit()) { name = "cove_earth" };
-            m.SetTexture("_BaseMap", Picture_("cove_earth", N, N, px));
+            m.SetTexture("_BaseMap", Picture_("cove_earth", N, N, sheet));
             m.SetFloat("_Smoothness", 0f);
             return m;
         }
@@ -525,44 +524,52 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _slab = Plain("cove_slab", Color.white, 0.3f);
             _slab.SetTexture("_BaseMap", Stones("cove_slab", 3, 4, 0.1f, new Color(0.45f, 0.45f, 0.42f), new Color(0.12f, 0.17f, 0.15f), 9673));
             const int N = 256;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
                 {
-                    float g = 0.8f + 0.14f * Hs(x / 6, y / 6, 9674) + 0.1f * Hs(x / 2, y / 2, 9675);
-                    bool stone = Hs(x / 9, y / 9, 9676) < 0.1f && (x % 9 - 4) * (x % 9 - 4) + (y % 9 - 4) * (y % 9 - 4) < 11;
-                    px[y * N + x] = stone ? new Color(0.6f, 0.52f, 0.44f, 1f) : new Color(0.64f * g, 0.47f * g, 0.31f * g, 1f);
-                }
+                    for (int x = 0; x < N; x++)
+                    {
+                        float g = 0.8f + 0.14f * Hs(x / 6, y / 6, 9674) + 0.1f * Hs(x / 2, y / 2, 9675);
+                        bool stone = Hs(x / 9, y / 9, 9676) < 0.1f && (x % 9 - 4) * (x % 9 - 4) + (y % 9 - 4) * (y % 9 - 4) < 11;
+                        px[y * N + x] = stone ? new Color(0.6f, 0.52f, 0.44f, 1f) : new Color(0.64f * g, 0.47f * g, 0.31f * g, 1f);
+                    }
+                });
+            });
             _dirt = Plain("cove_dirt", Color.white, 0.03f);
-            _dirt.SetTexture("_BaseMap", Picture_("cove_dirt", N, N, px));
+            _dirt.SetTexture("_BaseMap", Picture_("cove_dirt", N, N, sheet));
         }
 
         /// <summary>Stones laid in rows, nx by ny to the tile, each its own tone and a little out of line, dark between.</summary>
         static Texture2D Stones(string name, int nx, int ny, float round, Color stone, Color gap, int seed)
         {
             const int N = 512;
-            var px = new Color[N * N];
-            for (int y = 0; y < N; y++)
-                for (int x = 0; x < N; x++)
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
+            {
+                Pics.Rows(N, y =>
                 {
-                    float fy = (y + 0.5f) / N * ny;
-                    int r = (int)fy;
-                    float fx = (x + 0.5f) / N * nx + (r % 2) * 0.5f + 0.25f * Hs(r, 7, seed);
-                    int c = Mathf.FloorToInt(fx) % nx;
-                    float u = Mathf.Abs(fx - Mathf.Floor(fx) - 0.5f) * 2f, v = Mathf.Abs(fy - r - 0.5f) * 2f;
-                    float wob = 0.1f * Hs(x / 9, y / 9, seed + 1), px_ = 2f * nx / N, edge = 0.04f + 0.05f * Hs(c, r, seed + 2);
-                    // (a rounded box: how deep inside it)
-                    float ax = Mathf.Max(0f, u - (1f - round)) / round, ay = Mathf.Max(0f, v - (1f - round)) / round;
-                    float inn = 1f - Mathf.Sqrt(ax * ax + ay * ay) - edge / round * 0.35f - wob * 0.3f;
-                    float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(inn / (0.2f + px_)));
-                    float tone = 0.72f + 0.5f * Hs(c, r, seed + 3) + 0.08f * (Hs(x / 5, y / 5, seed + 4) - 0.5f) + 0.12f * Mathf.Clamp01(inn);
-                    var col = Color.Lerp(gap, stone * tone, k);
-                    if (Hs(c, r, seed + 5) < 0.16f)
-                        col = Color.Lerp(col, new Color(col.r * 1.12f, col.g * 0.96f, col.b * 0.8f), 0.8f);
-                    col.a = 1f;
-                    px[y * N + x] = col;
-                }
-            return Picture_(name, N, N, px);
+                    for (int x = 0; x < N; x++)
+                    {
+                        float fy = (y + 0.5f) / N * ny;
+                        int r = (int)fy;
+                        float fx = (x + 0.5f) / N * nx + (r % 2) * 0.5f + 0.25f * Hs(r, 7, seed);
+                        int c = Mathf.FloorToInt(fx) % nx;
+                        float u = Mathf.Abs(fx - Mathf.Floor(fx) - 0.5f) * 2f, v = Mathf.Abs(fy - r - 0.5f) * 2f;
+                        float wob = 0.1f * Hs(x / 9, y / 9, seed + 1), px_ = 2f * nx / N, edge = 0.04f + 0.05f * Hs(c, r, seed + 2);
+                        // (a rounded box: how deep inside it)
+                        float ax = Mathf.Max(0f, u - (1f - round)) / round, ay = Mathf.Max(0f, v - (1f - round)) / round;
+                        float inn = 1f - Mathf.Sqrt(ax * ax + ay * ay) - edge / round * 0.35f - wob * 0.3f;
+                        float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(inn / (0.2f + px_)));
+                        float tone = 0.72f + 0.5f * Hs(c, r, seed + 3) + 0.08f * (Hs(x / 5, y / 5, seed + 4) - 0.5f) + 0.12f * Mathf.Clamp01(inn);
+                        var col = Color.Lerp(gap, stone * tone, k);
+                        if (Hs(c, r, seed + 5) < 0.16f)
+                            col = Color.Lerp(col, new Color(col.r * 1.12f, col.g * 0.96f, col.b * 0.8f), 0.8f);
+                        col.a = 1f;
+                        px[y * N + x] = col;
+                    }
+                });
+            });
+            return Picture_(name, N, N, sheet);
         }
 
         enum Bed { Cobble, Flag, Dirt, Planks, Sand, Deck, Slab }

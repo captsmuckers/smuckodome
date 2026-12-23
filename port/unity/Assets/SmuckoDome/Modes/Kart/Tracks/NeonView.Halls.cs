@@ -147,14 +147,15 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>A repeating picture from a function of the pixel.</summary>
         static Texture2D Pic(string name, int n, Func<int, int, Color> at)
         {
-            var px = new Color[n * n];
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                    px[y * n + x] = at(x, y);
-            var t = new Texture2D(n, n, TextureFormat.RGBA32, true) { name = name, wrapMode = TextureWrapMode.Repeat, anisoLevel = 6 };
-            t.SetPixels(px);
-            t.Apply(true, true);
-            return t;
+            var sheet = new Pics.Sheet<Color>(n * n, px =>
+            {
+                Pics.Rows(n, y =>
+                {
+                    for (int x = 0; x < n; x++)
+                        px[y * n + x] = at(x, y);
+                });
+            });
+            return Pics.Of(name, sheet, () => new Texture2D(n, n, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 6 });
         }
 
         /// <summary>A flat floor over a room (over the light grid, under the road).</summary>

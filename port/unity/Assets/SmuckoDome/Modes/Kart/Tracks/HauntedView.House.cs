@@ -72,44 +72,43 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D BookSpines()
         {
             const int N = 512, Shelf = 128;
-            var t = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = "manor_books", wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
-            var px = new Color32[N * N];
-            Color[] kinds = { new Color(0.45f, 0.1f, 0.1f), new Color(0.12f, 0.26f, 0.2f), new Color(0.13f, 0.17f, 0.36f), new Color(0.4f, 0.26f, 0.1f), new Color(0.3f, 0.12f, 0.3f), new Color(0.5f, 0.42f, 0.28f) };
-            var wood = new Color(0.17f, 0.09f, 0.05f);
-            for (int i = 0; i < px.Length; i++)
-                px[i] = wood * 0.45f;
-            for (int row = 0; row < 4; row++)
+            var sheet = new Pics.Sheet<Color32>(N * N, px =>
             {
-                int y0 = row * Shelf;
-                for (int y = y0; y < y0 + 12; y++)
-                    for (int x = 0; x < N; x++)
-                        px[y * N + x] = wood * (y == y0 + 11 ? 1.8f : 1.1f);
-                int at = 0, k = 0;
-                while (at < N)
+                Color[] kinds = { new Color(0.45f, 0.1f, 0.1f), new Color(0.12f, 0.26f, 0.2f), new Color(0.13f, 0.17f, 0.36f), new Color(0.4f, 0.26f, 0.1f), new Color(0.3f, 0.12f, 0.3f), new Color(0.5f, 0.42f, 0.28f) };
+                var wood = new Color(0.17f, 0.09f, 0.05f);
+                for (int i = 0; i < px.Length; i++)
+                    px[i] = wood * 0.45f;
+                for (int row = 0; row < 4; row++)
                 {
-                    int w = Math.Min(N - at, 12 + (int)(RockMesh.Hash(k, row, 71) * 20f));
-                    int h = 78 + (int)(RockMesh.Hash(k, row, 72) * 32f);
-                    var c = kinds[(int)(RockMesh.Hash(k, row, 73) * 5.99f)] * (0.75f + 0.5f * RockMesh.Hash(k, row, 74));
-                    bool gone = RockMesh.Hash(k, row, 75) < 0.06f;
-                    for (int x = at; x < at + w && !gone; x++)
-                        for (int y = y0 + 12; y < y0 + 12 + h; y++)
-                        {
-                            float u = (x - at + 0.5f) / w, round = 0.55f + 0.45f * Mathf.Sin(u * Mathf.PI);
-                            int v = y - y0 - 12;
-                            bool band = v > 10 && v < 15 || v > h - 16 && v < h - 11 || w > 20 && v > h * 0.55f && v < h * 0.7f && u > 0.25f && u < 0.75f;
-                            var q = (band ? new Color(0.72f, 0.55f, 0.22f) : c) * round;
-                            q.a = 1f;
-                            px[y * N + x] = q;
-                        }
-                    at += w;
-                    k++;
+                    int y0 = row * Shelf;
+                    for (int y = y0; y < y0 + 12; y++)
+                        for (int x = 0; x < N; x++)
+                            px[y * N + x] = wood * (y == y0 + 11 ? 1.8f : 1.1f);
+                    int at = 0, k = 0;
+                    while (at < N)
+                    {
+                        int w = Math.Min(N - at, 12 + (int)(RockMesh.Hash(k, row, 71) * 20f));
+                        int h = 78 + (int)(RockMesh.Hash(k, row, 72) * 32f);
+                        var c = kinds[(int)(RockMesh.Hash(k, row, 73) * 5.99f)] * (0.75f + 0.5f * RockMesh.Hash(k, row, 74));
+                        bool gone = RockMesh.Hash(k, row, 75) < 0.06f;
+                        for (int x = at; x < at + w && !gone; x++)
+                            for (int y = y0 + 12; y < y0 + 12 + h; y++)
+                            {
+                                float u = (x - at + 0.5f) / w, round = 0.55f + 0.45f * Mathf.Sin(u * Mathf.PI);
+                                int v = y - y0 - 12;
+                                bool band = v > 10 && v < 15 || v > h - 16 && v < h - 11 || w > 20 && v > h * 0.55f && v < h * 0.7f && u > 0.25f && u < 0.75f;
+                                var q = (band ? new Color(0.72f, 0.55f, 0.22f) : c) * round;
+                                q.a = 1f;
+                                px[y * N + x] = q;
+                            }
+                        at += w;
+                        k++;
+                    }
                 }
-            }
-            for (int i = 0; i < px.Length; i++)
-                px[i].a = 255;
-            t.SetPixels32(px);
-            t.Apply(true, true);
-            return t;
+                for (int i = 0; i < px.Length; i++)
+                    px[i].a = 255;
+            });
+            return Pics.Of("manor_books", sheet, () => new Texture2D(N, N, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 });
         }
 
         // ------------------------------------------------------------------ building pieces

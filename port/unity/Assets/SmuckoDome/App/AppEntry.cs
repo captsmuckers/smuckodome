@@ -249,6 +249,7 @@ namespace SmuckoDome.App
             SmuckoDome.Game.World.ArtLook.Setup(s.RigImpl.Cam);
             SmuckoDome.Game.Entities.AvatarSkin.Off = Args.Has("no-avatar");   // (keep the default character over an installed avatar pack)
             s.ModeLoaded += SmuckoDome.Game.World.ArtLook.OnMode;   // (per-mode exposure)
+            s.ModeLoaded += id => { if (id != "kart" && id != "lobby") SmuckoDome.Modes.Kart.Tracks.Pics.Drop(); };   // (another game: the tracks' pictures go)
             SmuckoDome.Game.World.ShotCam.Attach(s.RigImpl.Cam);
             if (SmuckoDome.App.Lobby.LilithDemo.On)
             {
@@ -297,6 +298,7 @@ namespace SmuckoDome.App
             Node?.Dispose();
             Session = null;
             Node = null;
+            SmuckoDome.Modes.Kart.Tracks.Pics.Drop();
             UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
         }
 

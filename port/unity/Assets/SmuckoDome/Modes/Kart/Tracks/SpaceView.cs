@@ -305,19 +305,23 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
             // the dust
             const int Wd = 512, Hd = 256;
-            var px = new Color[Wd * Hd];
-            for (int y = 0; y < Hd; y++)
-                for (int x = 0; x < Wd; x++)
+            var sheet = new Pics.Sheet<Color>(Wd * Hd, px =>
+            {
+                Pics.Rows(Hd, y =>
                 {
-                    float th = Mathf.PI * (y + 0.5f) / Hd, ph = 2f * Mathf.PI * x / Wd;
-                    var d = new Vector3(Mathf.Sin(th) * Mathf.Cos(ph), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(ph));
-                    float n = Dust(d * 2.2f, 9201), n2 = Dust(d * 5f + Vector3.one * 7f, 9202), n3 = Dust(d * 11f, 9203);
-                    float band = Mathf.Exp(-Mathf.Pow(Vector3.Dot(d, new Vector3(0.35f, 0.8f, 0.48f).normalized) / 0.34f, 2f));
-                    float cloud = Mathf.Clamp01(band * (0.35f + 1.1f * n * n2 + 0.35f * n3 - 0.15f)), veil = Mathf.Clamp01((n - 0.45f) * 1.6f);
-                    var c = new Color(0.012f, 0.012f, 0.035f) + new Color(0.34f, 0.1f, 0.42f) * (cloud * 0.8f) + new Color(0.05f, 0.26f, 0.34f) * (veil * n2 * 0.55f) + new Color(0.6f, 0.34f, 0.22f) * (cloud * cloud * n3 * 0.6f);
-                    c.a = 1f;
-                    px[y * Wd + x] = c;
-                }
+                    for (int x = 0; x < Wd; x++)
+                    {
+                        float th = Mathf.PI * (y + 0.5f) / Hd, ph = 2f * Mathf.PI * x / Wd;
+                        var d = new Vector3(Mathf.Sin(th) * Mathf.Cos(ph), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(ph));
+                        float n = Dust(d * 2.2f, 9201), n2 = Dust(d * 5f + Vector3.one * 7f, 9202), n3 = Dust(d * 11f, 9203);
+                        float band = Mathf.Exp(-Mathf.Pow(Vector3.Dot(d, new Vector3(0.35f, 0.8f, 0.48f).normalized) / 0.34f, 2f));
+                        float cloud = Mathf.Clamp01(band * (0.35f + 1.1f * n * n2 + 0.35f * n3 - 0.15f)), veil = Mathf.Clamp01((n - 0.45f) * 1.6f);
+                        var c = new Color(0.012f, 0.012f, 0.035f) + new Color(0.34f, 0.1f, 0.42f) * (cloud * 0.8f) + new Color(0.05f, 0.26f, 0.34f) * (veil * n2 * 0.55f) + new Color(0.6f, 0.34f, 0.22f) * (cloud * cloud * n3 * 0.6f);
+                        c.a = 1f;
+                        px[y * Wd + x] = c;
+                    }
+                });
+            });
             var ball = new RockMesh();
             const int Nu = 32, Nv = 16;
             for (int j = 0; j <= Nv; j++)
@@ -332,7 +336,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     ball.Index(q, q + 1, q + Nu + 2);
                     ball.Index(q, q + Nu + 2, q + Nu + 1);
                 }
-            ball.Commit(_sky, "dust", Back("star_dust", Color.white, Picture_("star_dust", Wd, Hd, px), 0), false);
+            ball.Commit(_sky, "dust", Back("star_dust", Color.white, Picture_("star_dust", Wd, Hd, sheet), 0), false);
             // the stars: small, a few of them big and coloured
             var stars = new[] { new RockMesh(), new RockMesh(), new RockMesh() };
             for (int k = 0; k < 1500; k++)
@@ -403,55 +407,58 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Texture2D Banded()
         {
             const int Wd = 512, Hd = 256;
-            var px = new Color[Wd * Hd];
-            var bands = new[] { new Color(0.1f, 0.36f, 0.42f), new Color(0.85f, 0.74f, 0.55f), new Color(0.16f, 0.5f, 0.55f), new Color(0.8f, 0.42f, 0.22f), new Color(0.93f, 0.83f, 0.66f), new Color(0.12f, 0.42f, 0.5f), new Color(0.66f, 0.32f, 0.2f), new Color(0.2f, 0.45f, 0.5f) };
-            for (int y = 0; y < Hd; y++)
-                for (int x = 0; x < Wd; x++)
+            var sheet = new Pics.Sheet<Color>(Wd * Hd, px =>
+            {
+                var bands = new[] { new Color(0.1f, 0.36f, 0.42f), new Color(0.85f, 0.74f, 0.55f), new Color(0.16f, 0.5f, 0.55f), new Color(0.8f, 0.42f, 0.22f), new Color(0.93f, 0.83f, 0.66f), new Color(0.12f, 0.42f, 0.5f), new Color(0.66f, 0.32f, 0.2f), new Color(0.2f, 0.45f, 0.5f) };
+                Pics.Rows(Hd, y =>
                 {
-                    float th = Mathf.PI * y / Hd, ph = 2f * Mathf.PI * x / Wd;
-                    var d = new Vector3(Mathf.Sin(th) * Mathf.Cos(ph), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(ph));
-                    float curl = Dust(new Vector3(d.x * 5f, d.y * 14f, d.z * 5f), 9221) - 0.5f, fine = Dust(new Vector3(d.x * 14f, d.y * 40f, d.z * 14f), 9222) - 0.5f;
-                    float v = (float)y / Hd * 11f + curl * 1.3f + fine * 0.35f;
-                    // (the storm)
-                    var eye = new Vector3(0.78f, -0.28f, -0.56f).normalized;
-                    float s = Vector3.Distance(d, eye);
-                    var up = new Color(0.9f, 0.3f, 0.16f);
-                    int k = Mathf.FloorToInt(v);
-                    var c = Color.Lerp(bands[((k % 8) + 8) % 8], bands[(((k + 1) % 8) + 8) % 8], Mathf.SmoothStep(0.25f, 0.75f, v - k));
-                    if (s < 0.24f)
-                        c = Color.Lerp(Color.Lerp(up, new Color(1f, 0.75f, 0.5f), 0.5f + 0.5f * Mathf.Sin(s * 90f + Mathf.Atan2(d.y - eye.y, d.x - eye.x) * 2f)), c, Mathf.SmoothStep(0f, 1f, (s - 0.15f) / 0.09f));
-                    float sun = Vector3.Dot(d, new Vector3(0.55f, 0.35f, -0.76f)), lit = Mathf.SmoothStep(0.03f, 1.15f, Mathf.Clamp01((sun + 0.22f) / 0.8f));
-                    c = c * (0.03f + 1.05f * lit) + new Color(0.02f, 0.1f, 0.14f) * (1f - lit);
-                    c.a = 1f;
-                    px[y * Wd + x] = c;
-                }
-            return Picture_("star_planet", Wd, Hd, px);
+                    for (int x = 0; x < Wd; x++)
+                    {
+                        float th = Mathf.PI * y / Hd, ph = 2f * Mathf.PI * x / Wd;
+                        var d = new Vector3(Mathf.Sin(th) * Mathf.Cos(ph), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(ph));
+                        float curl = Dust(new Vector3(d.x * 5f, d.y * 14f, d.z * 5f), 9221) - 0.5f, fine = Dust(new Vector3(d.x * 14f, d.y * 40f, d.z * 14f), 9222) - 0.5f;
+                        float v = (float)y / Hd * 11f + curl * 1.3f + fine * 0.35f;
+                        // (the storm)
+                        var eye = new Vector3(0.78f, -0.28f, -0.56f).normalized;
+                        float s = Vector3.Distance(d, eye);
+                        var up = new Color(0.9f, 0.3f, 0.16f);
+                        int k = Mathf.FloorToInt(v);
+                        var c = Color.Lerp(bands[((k % 8) + 8) % 8], bands[(((k + 1) % 8) + 8) % 8], Mathf.SmoothStep(0.25f, 0.75f, v - k));
+                        if (s < 0.24f)
+                            c = Color.Lerp(Color.Lerp(up, new Color(1f, 0.75f, 0.5f), 0.5f + 0.5f * Mathf.Sin(s * 90f + Mathf.Atan2(d.y - eye.y, d.x - eye.x) * 2f)), c, Mathf.SmoothStep(0f, 1f, (s - 0.15f) / 0.09f));
+                        float sun = Vector3.Dot(d, new Vector3(0.55f, 0.35f, -0.76f)), lit = Mathf.SmoothStep(0.03f, 1.15f, Mathf.Clamp01((sun + 0.22f) / 0.8f));
+                        c = c * (0.03f + 1.05f * lit) + new Color(0.02f, 0.1f, 0.14f) * (1f - lit);
+                        c.a = 1f;
+                        px[y * Wd + x] = c;
+                    }
+                });
+            });
+            return Picture_("star_planet", Wd, Hd, sheet);
         }
 
         static Texture2D Rocky()
         {
             const int Wd = 256, Hd = 128;
-            var px = new Color[Wd * Hd];
-            for (int y = 0; y < Hd; y++)
-                for (int x = 0; x < Wd; x++)
+            var sheet = new Pics.Sheet<Color>(Wd * Hd, px =>
+            {
+                Pics.Rows(Hd, y =>
                 {
-                    float th = Mathf.PI * y / Hd, ph = 2f * Mathf.PI * x / Wd;
-                    var d = new Vector3(Mathf.Sin(th) * Mathf.Cos(ph), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(ph));
-                    float n = Dust(d * 4f, 9231) * 0.6f + Dust(d * 11f, 9232) * 0.4f, lit = Mathf.Clamp01(Vector3.Dot(d, new Vector3(-0.3f, 0.5f, 0.8f)) + 0.35f);
-                    var c = Color.Lerp(new Color(0.5f, 0.42f, 0.5f), new Color(0.85f, 0.78f, 0.74f), Mathf.SmoothStep(0.35f, 0.6f, n)) * (0.05f + lit);
-                    c.a = 1f;
-                    px[y * Wd + x] = c;
-                }
-            return Picture_("star_moon", Wd, Hd, px);
+                    for (int x = 0; x < Wd; x++)
+                    {
+                        float th = Mathf.PI * y / Hd, ph = 2f * Mathf.PI * x / Wd;
+                        var d = new Vector3(Mathf.Sin(th) * Mathf.Cos(ph), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(ph));
+                        float n = Dust(d * 4f, 9231) * 0.6f + Dust(d * 11f, 9232) * 0.4f, lit = Mathf.Clamp01(Vector3.Dot(d, new Vector3(-0.3f, 0.5f, 0.8f)) + 0.35f);
+                        var c = Color.Lerp(new Color(0.5f, 0.42f, 0.5f), new Color(0.85f, 0.78f, 0.74f), Mathf.SmoothStep(0.35f, 0.6f, n)) * (0.05f + lit);
+                        c.a = 1f;
+                        px[y * Wd + x] = c;
+                    }
+                });
+            });
+            return Picture_("star_moon", Wd, Hd, sheet);
         }
 
-        static Texture2D Picture_(string name, int w, int h, Color[] px)
-        {
-            var t = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = name, wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, anisoLevel = 4 };
-            t.SetPixels(px);
-            t.Apply(true, true);
-            return t;
-        }
+        static Texture2D Picture_(string name, int w, int h, Pics.Sheet<Color> px)
+            => Pics.Of(name, px, () => new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, anisoLevel = 4 });
 
         // ------------------------------------------------------------------ the deck
 

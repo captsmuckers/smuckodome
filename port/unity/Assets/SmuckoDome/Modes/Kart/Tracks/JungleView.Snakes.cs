@@ -378,52 +378,54 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Material SkinMat(string name, Color low, Color side, Color mark, Color edge, Color belly)
         {
             const int N = 1024, Across = 40, Along_ = 32;
-            var px = new Color[N * N];
-            System.Threading.Tasks.Parallel.For(0, N, y =>
+            var sheet = new Pics.Sheet<Color>(N * N, px =>
             {
-                for (int x = 0; x < N; x++)
+                Pics.Rows(N, y =>
                 {
-                    float u = (x + 0.5f) / N, v = (y + 0.5f) / N, d = Mathf.Abs(u - 0.5f) * 2f;
-                    Color c;
-                    if (d > 0.77f)
-                    {   // (plates)
-                        float f = Mathf.Repeat(v * 22f, 1f);
-                        c = belly * (0.66f + 0.38f * f) * (f < 0.1f ? 0.62f : 1f) * (1f - 0.3f * Mathf.Clamp01((0.82f - d) / 0.05f));
-                    }
-                    else
+                    for (int x = 0; x < N; x++)
                     {
-                        // which scale: staggered rows of pointed ovals, the next row lying over the last
-                        float fy = v * Along_, best = -1f, su = 0f, sv = 0f, lit = 0f;
-                        for (int r = 1; r >= -1 && best < 0f; r--)
-                        {
-                            int row = Mathf.FloorToInt(fy) + r;
-                            float oy = fy - row, ox = u * Across - (((row % 2) + 2) % 2) * 0.5f, cx = Mathf.Round(ox), dx = ox - cx;
-                            float half = 0.56f * Mathf.Sqrt(Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Abs(oy - 0.35f) / 1.0f, 2.2f)));
-                            if (oy < -0.35f || oy > 1.32f || Mathf.Abs(dx) > half)
-                                continue;
-                            best = 1f;
-                            su = (cx + (((row % 2) + 2) % 2) * 0.5f) / Across;
-                            sv = (row + 0.5f) / Along_;
-                            float rim = Mathf.Min((half - Mathf.Abs(dx)) * 5f, (1.32f - oy) * 3f);
-                            lit = Mathf.Clamp01(0.35f + 0.65f * Mathf.Clamp01(rim)) * (0.72f + 0.42f * Mathf.Clamp01(oy)) + (Mathf.Abs(dx) < 0.07f ? 0.12f : 0f);
+                        float u = (x + 0.5f) / N, v = (y + 0.5f) / N, d = Mathf.Abs(u - 0.5f) * 2f;
+                        Color c;
+                        if (d > 0.77f)
+                        {   // (plates)
+                            float f = Mathf.Repeat(v * 22f, 1f);
+                            c = belly * (0.66f + 0.38f * f) * (f < 0.1f ? 0.62f : 1f) * (1f - 0.3f * Mathf.Clamp01((0.82f - d) / 0.05f));
                         }
-                        if (best < 0f) { su = u; sv = v; lit = 0.3f; }
-                        float sd = Mathf.Abs(su - 0.5f) * 2f, w = Mathf.Abs(Mathf.Repeat(sv * 2f, 1f) - 0.5f) * 2f;   // (two diamonds to the picture)
-                        float k = sd / 0.4f + w * 0.92f, spot = Mathf.Sqrt(Mathf.Pow((sd - 0.58f) / 0.1f, 2f) + Mathf.Pow((Mathf.Abs(Mathf.Repeat(sv * 2f + 0.5f, 1f) - 0.5f)) / 0.17f, 2f));
-                        c = Color.Lerp(side, low, Mathf.Clamp01(1f - sd * 1.1f));
-                        if (k < 0.42f) c = Color.Lerp(mark, side, 0.45f);
-                        else if (k < 0.86f) c = mark;
-                        else if (k < 1.08f) c = edge;
-                        else if (spot < 0.62f) c = mark;
-                        else if (spot < 1.05f) c = edge;
-                        c *= lit * (0.9f + 0.2f * Hs((int)(su * 97f), (int)(sv * 61f), 7181));
+                        else
+                        {
+                            // which scale: staggered rows of pointed ovals, the next row lying over the last
+                            float fy = v * Along_, best = -1f, su = 0f, sv = 0f, lit = 0f;
+                            for (int r = 1; r >= -1 && best < 0f; r--)
+                            {
+                                int row = Mathf.FloorToInt(fy) + r;
+                                float oy = fy - row, ox = u * Across - (((row % 2) + 2) % 2) * 0.5f, cx = Mathf.Round(ox), dx = ox - cx;
+                                float half = 0.56f * Mathf.Sqrt(Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Abs(oy - 0.35f) / 1.0f, 2.2f)));
+                                if (oy < -0.35f || oy > 1.32f || Mathf.Abs(dx) > half)
+                                    continue;
+                                best = 1f;
+                                su = (cx + (((row % 2) + 2) % 2) * 0.5f) / Across;
+                                sv = (row + 0.5f) / Along_;
+                                float rim = Mathf.Min((half - Mathf.Abs(dx)) * 5f, (1.32f - oy) * 3f);
+                                lit = Mathf.Clamp01(0.35f + 0.65f * Mathf.Clamp01(rim)) * (0.72f + 0.42f * Mathf.Clamp01(oy)) + (Mathf.Abs(dx) < 0.07f ? 0.12f : 0f);
+                            }
+                            if (best < 0f) { su = u; sv = v; lit = 0.3f; }
+                            float sd = Mathf.Abs(su - 0.5f) * 2f, w = Mathf.Abs(Mathf.Repeat(sv * 2f, 1f) - 0.5f) * 2f;   // (two diamonds to the picture)
+                            float k = sd / 0.4f + w * 0.92f, spot = Mathf.Sqrt(Mathf.Pow((sd - 0.58f) / 0.1f, 2f) + Mathf.Pow((Mathf.Abs(Mathf.Repeat(sv * 2f + 0.5f, 1f) - 0.5f)) / 0.17f, 2f));
+                            c = Color.Lerp(side, low, Mathf.Clamp01(1f - sd * 1.1f));
+                            if (k < 0.42f) c = Color.Lerp(mark, side, 0.45f);
+                            else if (k < 0.86f) c = mark;
+                            else if (k < 1.08f) c = edge;
+                            else if (spot < 0.62f) c = mark;
+                            else if (spot < 1.05f) c = edge;
+                            c *= lit * (0.9f + 0.2f * Hs((int)(su * 97f), (int)(sv * 61f), 7181));
+                        }
+                        c.a = 1f;
+                        px[y * N + x] = c;
                     }
-                    c.a = 1f;
-                    px[y * N + x] = c;
-                }
+                });
             });
             var m = Plain("snake_" + name, Color.white, 0.52f);
-            m.SetTexture("_BaseMap", Picture_("snake_" + name, N, N, px));
+            m.SetTexture("_BaseMap", Picture_("snake_" + name, N, N, sheet));
             return m;
         }
 

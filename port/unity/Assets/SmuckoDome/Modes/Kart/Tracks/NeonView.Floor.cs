@@ -24,7 +24,6 @@ namespace SmuckoDome.Modes.Kart.Tracks
     public sealed partial class NeonView
     {
         static readonly Color EdgeL = new Color(0.2f, 0.9f, 1.0f), EdgeR = new Color(1.0f, 0.2f, 0.65f), Amber = new Color(1.0f, 0.72f, 0.18f);
-        static Texture2D? _asphalt;
         NeonPulse? _pulse;
 
         /// <summary>The road's wet asphalt and the ground's grid (made once per run, shared).</summary>
@@ -32,9 +31,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         {
             if (!Draws)
                 return;
-            _asphalt ??= AsphaltTex(256, 9001);
+            var asphalt = AsphaltTex(256, 9001);
             var road = Mats.Lit(new Color(0.2f, 0.2f, 0.24f), "neon_wet_asphalt");
-            road.SetTexture("_BaseMap", _asphalt);
+            road.SetTexture("_BaseMap", asphalt);
             road.SetFloat("_Smoothness", 0.42f);   // (lamps lie on it as a sheen; the signs' colours on the wet are drawn: Smear)
             road.SetFloat("_Metallic", 0.0f);
             RoadMaterial = road;
@@ -42,7 +41,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             // (the open ground: the same wet dark asphalt, a little duller; its light grid is drawn as lines, NeonGrid: the game's
             // look swaps the Lit shader, which loses an emission map)
             var ground = Mats.Lit(new Color(0.11f, 0.11f, 0.14f), "neon_ground");
-            ground.SetTexture("_BaseMap", _asphalt);
+            ground.SetTexture("_BaseMap", asphalt);
             ground.SetFloat("_Smoothness", 0.72f);
             GroundMaterial = ground;
             GroundTile = 8f;
@@ -245,21 +244,22 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>Tiling dark asphalt: grain and soft patches (value noise on a wrapping lattice), grey.</summary>
         static Texture2D AsphaltTex(int size, int seed)
         {
-            var t = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "neon_asphalt", wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
-            var px = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
+            var sheet = new Pics.Sheet<Color32>(size * size, px =>
+            {
+                Pics.Rows(size, y =>
                 {
-                    float u = (float)x / size, v = (float)y / size;
-                    float n = 0.45f * Noise(u, v, 4, seed) + 0.3f * Noise(u, v, 16, seed + 1) + 0.25f * Noise(u, v, 64, seed + 2);
-                    float speck = Hash(x, y, seed + 3) > 0.985f ? 0.25f : 0f;
-                    float g = Mathf.Clamp01(0.62f + 0.5f * (n - 0.5f) + speck);
-                    byte b = (byte)(g * 255f);
-                    px[y * size + x] = new Color32(b, b, (byte)Mathf.Min(255, b + 6), 255);
-                }
-            t.SetPixels32(px);
-            t.Apply(true, true);
-            return t;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float u = (float)x / size, v = (float)y / size;
+                        float n = 0.45f * Noise(u, v, 4, seed) + 0.3f * Noise(u, v, 16, seed + 1) + 0.25f * Noise(u, v, 64, seed + 2);
+                        float speck = Hash(x, y, seed + 3) > 0.985f ? 0.25f : 0f;
+                        float g = Mathf.Clamp01(0.62f + 0.5f * (n - 0.5f) + speck);
+                        byte b = (byte)(g * 255f);
+                        px[y * size + x] = new Color32(b, b, (byte)Mathf.Min(255, b + 6), 255);
+                    }
+                });
+            });
+            return Pics.Of("neon_asphalt", sheet, () => new Texture2D(size, size, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 });
         }
 
         static float Hash(int x, int y, int seed)
