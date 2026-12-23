@@ -228,6 +228,8 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>Dashes as commas, and no stray ones: ", ," is one comma, none before a stop.</summary>
         public static string Punct(string say)
         {
+            // ("since 2 a.m. last night": those stops end no sentence; cut there it read "Crooked?m. Last night.")
+            say = Regex.Replace(say, @"\b([ap])\.\s?m\b\.?", "$1m", I);
             string s = Regex.Replace(say, @"\s*[—–]+\s*|\s+-+\s+|--+", ", ");
             s = Regex.Replace(s, @"\s+([.?!,;:])", "$1");
             s = Regex.Replace(s, @",(?:\s*,)+", ",");

@@ -100,8 +100,10 @@ namespace SmuckoDome.Core.Tests.Bartender
             var p = Repo.Persona();
             Assert.Less(Prompts.PersonaSystem(p, new List<string>()).Length, 2900, "with the tone pairs (cached: only the first call pays)");
             foreach (var (_, line) in p.Tone)
-                Assert.IsTrue(p.LikedLines.Contains(line) || ScriptedBartender.AllLines(p).Contains(line) || Core.Casino.LoungeLines.All.Any(l => l.Text == line), "an approved line word for word: " + line);
-            Assert.GreaterOrEqual(p.Tone.Count, 6);
+                Assert.IsTrue(p.LikedLines.Contains(line) || ScriptedBartender.AllLines(p).Contains(line) || Core.Casino.LoungeLines.All.Any(l => l.Text == line)
+                    || Repo.File("port/core/Kart/KartLilithLines.cs").Contains("\"" + line + "\""), "an approved line word for word: " + line);
+            Assert.GreaterOrEqual(p.Tone.Count, 25);
+            Assert.IsFalse(p.Tone.Exists(t => System.Text.RegularExpressions.Regex.IsMatch(t.Line, @"\btips?\b|\btipping\b")), "none about tips");
             p.Tone.Clear();   // (a persona without them: the liked lines drawn for the player)
             string sys = Prompts.PersonaSystem(p, new List<string> { "L1", "L2" });
             StringAssert.StartsWith("You are Lilith, the vampire bartender at SMUCKO'S casino bar", sys);

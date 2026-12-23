@@ -142,16 +142,22 @@ namespace SmuckoDome.Core.Bartender
             if (p.MoodRules != "")
                 sys += " " + p.MoodRules;
             sys += " " + FactsRule;
-            if (p.Tone.Count > 0)
-            {
-                sys += "\nThis is how you answer (never say these again):";
-                foreach (var (said, line) in p.Tone)
-                    sys += "\n" + Repr(said) + " -> " + Repr(line);
-            }
-            else if (examples.Count > 0)
+            if (p.Tone.Count == 0 && examples.Count > 0)
                 sys += "\nThe kind of thing you say (never repeat these):\n- " + string.Join("\n- ", examples);
             sys += "\nAnswer with JSON: {\"say\": \"...\", \"mood\": one of " + string.Join("|", p.Moods) + "}";
             return sys;
+        }
+
+        /// <summary>A few of the persona's tone pairs, in front of the line call's user message: they change with every answer, so they stay
+        /// out of the cached system prompt.</summary>
+        public static string ToneText(IReadOnlyList<(string Said, string Line)> pairs)
+        {
+            if (pairs.Count == 0)
+                return "";
+            string t = "Your tone, from other nights (new words now):";
+            foreach (var (said, line) in pairs)
+                t += "\n" + Repr(said) + " -> " + Repr(line);
+            return t + "\n\n";
         }
 
         /// <summary>The drink ids the action call may name, or null (none).</summary>

@@ -77,7 +77,7 @@ namespace SmuckoDome.Core.Bartender
         public const double Callback = 0.1;
         /// <summary>The line call's temperature at most (persona say_temperature is 1.0): 2026-12-20 PC take 5, garbled lines
         /// ("So you that shot.").</summary>
-        public const double LineTemperatureMax = 0.7;
+        public const double LineTemperatureMax = 0.8;
 
         readonly ILlm _llm;
         readonly Persona _p;
@@ -98,6 +98,7 @@ namespace SmuckoDome.Core.Bartender
             _p = persona;
             _rng = rng;
             _fresh = new Freshness(rng);
+            _fresh.StartNight();
         }
 
         public Persona Persona => _p;
@@ -254,7 +255,7 @@ namespace SmuckoDome.Core.Bartender
             // (not on a snap or a mocked drunk: those hints say how already)
             string angle = checks.Facts.Snapping || checks.Mirror || checks.WakeOrder || MockTurn(state) || plan.Action == "refuse" || plan.Action == "ask_menu" ? "" : _fresh.Angle(LineText.ThanksOnly(text) ? "thanks" : intent);
             if (angle != "")
-                hint = (hint == "" ? "" : hint + " ") + angle;
+                hint = (hint == "" || angle == "" ? hint + angle : hint + " " + angle);
             checks.Angle = angle;
             checks.PlainOnly = _fresh.Pictures(Freshness.PictureWindow) > 0;
             var free = new HashSet<string>(LineText.Normalize(text + " " + player).Split(' '));
@@ -264,7 +265,7 @@ namespace SmuckoDome.Core.Bartender
             var bias = _fresh.Cooldown(free, never);
             if (_llm is ITokens tok)
                 bias = await _fresh.WholeTokensAsync(bias, tok, ct).ConfigureAwait(false);
-            string user = Prompts.LineUser(player, state, masked, shown, text, Does(plan, state, text), tab, hint,
+            string user = Prompts.ToneText(_fresh.Tones(_p.Tone, _p.TonePerPrompt, text)) + Prompts.LineUser(player, state, masked, shown, text, Does(plan, state, text), tab, hint,
                 FactsText(checks.Facts, state, tab, intent, masked, checks.Allowed), showLast, ties == Ties.Back, tab || plan.Refusal != "" || MoneyTalk.IsMatch(text));
             var pool = RepeatPool(player);
             if (intent == "insult")
@@ -327,10 +328,20 @@ namespace SmuckoDome.Core.Bartender
                 // (take 8: checked as it will be said: "Candles? Velvet? You've ..." passed, then the clean-up cut her answer)
                 candidate = LineText.CleanKeeping(candidate, _p.MaxWords,
                     c.Leaving ? LineText.Farewell : c.Facts.Refusal == "credit" ? LineText.RefusesTab : (Predicate<string>?)null);
+                // (a template resting: its sentence goes, or one retry for it)
+                string? resting = c.Facts.Snapping ? null : _fresh.Resting(candidate);
+                if (resting != null && LineText.DropFrame(candidate, resting) is string other && _fresh.Resting(other) == null && (!c.Pours || (!LineText.BareOrder(other, text) && SmuckoDome.Core.Casino.BarMenu.NamedIn(other).Contains(drink))))
+                {
+                    candidate = other;
+                    fixes.Add("template: " + resting);
+                    resting = null;
+                }
                 string? why = LineText.SaidBefore(candidate, saidBefore) ? CopyWhy : Reject(candidate, player, pool, own, drink, tab || !tabLately, text, action, older, c);
                 // (a word said lately is worth one retry, not two: the cooldown keeps most away already)
                 if (why == RepeatedWordWhy && attempt > 0)
                     why = null;
+                if (why == null && resting != null && attempt == 0)
+                    why = TemplateWhy;
                 if (why == null)
                 {
                     say = candidate;
@@ -379,7 +390,8 @@ namespace SmuckoDome.Core.Bartender
             }
             if (drink >= 0 && fallback == "")
                 say = LineText.FixDrink(say, drink, checks.Also, checks.Waits);
-            say = LineText.Clean(LineText.StripName(say, player), _p.MaxWords);
+            if (fallback == "")   // (a scripted line stays word for word: approved, and its voice is pre-rendered)
+                say = LineText.Clean(LineText.StripName(say, player), _p.MaxWords);
             if (fallback == "")
             {
                 // (the last try's fixable slips: a scripted line stays as written, its voice is pre-rendered)
@@ -511,6 +523,8 @@ namespace SmuckoDome.Core.Bartender
                     return HintWhy;
                 if (!checks.GenderKnown && LineText.NamesAsHeOrShe(say, player))
                     return ToThemWhy;
+                if (LineText.Narrates(say, _p.Name))
+                    return NarratesWhy;
                 if (LineText.BareWelcome(say, checks.Now))
                     return WelcomeWhy;
                 if (LineText.ReadsBack(say, checks.Now) != null)
@@ -555,8 +569,10 @@ namespace SmuckoDome.Core.Bartender
         public const string EchoWhy = "don't just echo their words: answer them";
         public const string StockWhy = "you open like that every time: another way";
         public const string RepeatedWordWhy = "you've made that remark: a new one";
+        public const string TemplateWhy = "start the sentence another way";
         public const string HintWhy = "just make the joke";
         public const string ToThemWhy = "talk to them: you, not he or she";
+        public const string NarratesWhy = "say it, don't describe yourself";
         public const string WelcomeWhy = "and a dig with it";
         public const string ReadsBackWhy = "don't read their words back";
         public const string FreeWhy = "nothing is free here";
@@ -1037,7 +1053,7 @@ namespace SmuckoDome.Core.Bartender
             (c == null || (LineText.HistoryClaim(say, c.Facts) == null && (c.Pours || LineText.OtherDrink(say, c.Allowed) == null)
                 && (!c.Leaving || (LineText.Farewell(say) && !LineText.MmOpener(say)))
                 && (!c.MustRefuseTab || LineText.RefusesTab(say)) && !(c.Mirror && LineText.DeniesMirror(say))))
-            && (c == null || (LineText.ReadsHint(say, c.Angle) == null && (FreeOk(c) || LineText.GivesAway(say) == null) && (c.Pours || c.Facts.Snapping || LineText.InventedDrink(say, c.AllHeard, c.Player) == null)))
+            && (c == null || (!LineText.Narrates(say, "Lilith") && LineText.ReadsHint(say, c.Angle) == null && (FreeOk(c) || LineText.GivesAway(say) == null) && (c.Pours || c.Facts.Snapping || LineText.InventedDrink(say, c.AllHeard, c.Player) == null)))
             && !LineText.EchoOnly(say, heard) && !(drink >= 0 && LineText.BareOrder(say, heard))
             && LineText.Garbled(say) == null
             && LineText.CopiesOwn(say, own) == null && LineText.EchoesShape(say, own) == null && !LineText.TooShort(say)
@@ -1321,7 +1337,11 @@ namespace SmuckoDome.Core.Bartender
             var lines = facts == null ? ls.Lines : ls.Lines.FindAll(l => LineText.HistoryClaim(l, facts) == null);
             if (lines.Count == 0)
                 lines = ls.Lines;
-            var fresh = lines.FindAll(l => !own.Contains(l));
+            // (not one she said tonight, to anybody: "Tell it to the glass." came 13 times in the PC's batch)
+            var heardTonight = new List<string>(_fresh.PhrasesSaid);
+            var fresh = lines.FindAll(l => !own.Contains(l) && !heardTonight.Contains(l));
+            if (fresh.Count == 0)
+                fresh = lines.FindAll(l => !own.Contains(l));
             var from = fresh.Count > 0 ? fresh : lines;
             return from[_rng.RandiRange(0, from.Count - 1)];
         }

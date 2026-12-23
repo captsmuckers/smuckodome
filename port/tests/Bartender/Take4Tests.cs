@@ -354,7 +354,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             }
             string user = User(llm.Bodies[llm.Bodies.Count - 1]);
             Assert.AreEqual(0, user.Split("[earlier]").Length - 1);
-            Assert.Less(user.Length, 400, user);
+            Assert.Less(user.Length, 850, user);   // (with three tone pairs, out of the system prompt since 2026-12-22)
         }
 
         // ------------------------------------------------------------------ 5. quitting during the pre-render is a clean cancel

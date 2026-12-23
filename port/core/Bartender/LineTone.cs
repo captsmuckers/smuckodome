@@ -45,7 +45,7 @@ namespace SmuckoDome.Core.Bartender
         }
 
         static readonly Regex Free = new Regex(
-            @"\b(?:no charge|on me|on the house|free of charge|for free|my treat|i'?m buying|costs? you nothing|won'?t charge|(?:a|the|one|another|your) free (?:drink|one|round|refill|pour|shot|glass)|free (?:drinks?|refills?|rounds?|pours?))\b", I);
+            @"\b(?:no charge|(?:this|that|it|next|one|round|drinks?)(?:'s| is| are)? on me|on the house|free of charge|for free|my treat|i'?m buying|costs? you nothing|won'?t charge|(?:a|the|one|another|your) free (?:drink|one|round|refill|pour|shot|glass)|free (?:drinks?|refills?|rounds?|pours?))\b", I);
 
         /// <summary>She gives something away ("Ask for the last drink I served you, no charge."). A no in front of it is fine.</summary>
         public static (int At, string Text)? GivesAway(string say)
@@ -69,7 +69,7 @@ namespace SmuckoDome.Core.Bartender
             foreach (Match m in Regex.Matches(s, @"(?<![\w])['‘""“]([A-Z][\w&' ]{2,30}?)['’""”](?![\w])"))
                 if (!Menu(m.Value) && Regex.IsMatch(s, @"\b(?:board|menu|drink|pour|order|glass|try|served?)\b", I))
                     return (m.Index, m.Value);
-            foreach (Match m in Regex.Matches(s, @"\b(?:the|a|an|my|our|some|order|try|have|pour|of)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)+)\b"))
+            foreach (Match m in Regex.Matches(s, @"\b(?:the|a|an|my|our|some|order|try|have|pour|of)\s+([A-Z][a-z]+(?:\s+(?:&\s+|and\s+)?[A-Z][a-z]+)+)\b"))
                 if (!Menu(m.Value) && m.Groups[1].Value.IndexOf(player == "" ? "\u0001" : player, StringComparison.OrdinalIgnoreCase) < 0 && !Regex.IsMatch(heard, Regex.Escape(m.Groups[1].Value), I))
                     return (m.Index, m.Value);
             string off = SmuckoDome.Core.Casino.BarMenu.OffMenuIn(s);
@@ -140,6 +140,52 @@ namespace SmuckoDome.Core.Bartender
             return WordCount(rest) < 4 || !CanGo(parts, 0) || Garbled(rest) != null ? null : rest;
         }
 
+        static readonly HashSet<string> FrameHeads = new HashSet<string>(
+            "youre youll youve youd thats its next always must you id ive im the because only just pour dont a another someone".Split(' '));
+
+        /// <summary>
+        /// The templates of a line: how each sentence sets off, without its drink ("You're not even trying." and "You're not from here." are
+        /// both "youre not", "You're asking for ..." is "youre asking", "Next time, ..." is "next time"). A sentence of under four words has none, but "You're late."
+        /// </summary>
+        public static List<string> Frames(string say)
+        {
+            var l = new List<string>();
+            foreach (var p in Sentences(say))
+            {
+                var w = WordsOf(p).ConvertAll(x => x.Replace("'", ""));
+                w.RemoveAll(x => DrinkWordSet.Contains(x) || x == "darling" || Interjections.Contains(x));
+                if (w.Count < 2 || !FrameHeads.Contains(w[0]) || (w[0] == "youre" ? w[1] == "welcome" : w.Count < 4))
+                    continue;
+                string f = w[0] + " " + w[1];
+                if (!l.Contains(f))
+                    l.Add(f);
+            }
+            return l;
+        }
+
+        /// <summary>Two texts about the same thing: an uncommon word in both.</summary>
+        public static bool SameTalk(string a, string b)
+        {
+            var x = RareWords(a);
+            x.UnionWith(ContentWords(a).ConvertAll(Stem));
+            foreach (var w in ContentWords(b))
+                if (x.Contains(Stem(w)))
+                    return true;
+            return false;
+        }
+
+        /// <summary>The line without the sentence whose template is <paramref name="resting"/>, or null when the rest is too little.</summary>
+        public static string? DropFrame(string say, string resting)
+        {
+            var parts = Sentences(say);
+            int k = parts.FindIndex(p => Frames(p).Contains(resting));
+            if (k < 0 || parts.Count < 2 || !CanGo(parts, k))
+                return null;
+            parts.RemoveAt(k);
+            string rest = Tidy(string.Join(" ", parts));
+            return Enough(rest) && Garbled(rest) == null ? rest : null;
+        }
+
         /// <summary>A five-word phrase of one of <paramref name="said"/>, or a whole sentence of it (three words and up: "That's a lovely
         /// shirt.", "You'd never manage it.").</summary>
         public static bool SaidBefore(string say, IEnumerable<string> said)
@@ -172,6 +218,10 @@ namespace SmuckoDome.Core.Bartender
             string rest = Tidy(string.Join(" ", keep));
             return TooShort(rest) || Garbled(rest) != null ? say : rest;
         }
+
+        /// <summary>Tells about herself from outside ("Lilith's gaze lingers, sharp as a blade.").</summary>
+        public static bool Narrates(string say, string name) => name != "" && Regex.IsMatch(say.Replace('’', '\''),
+            @"\b" + Regex.Escape(name) + @"(?:'s\s+(?:gaze|eyes?|voice|smile|lips|hands?|fingers?|laugh)|\s+(?:smiles|leans|looks|smirks|sighs|pours|laughs|raises|tilts|wipes))\b", I);
 
         /// <summary>To a thank-you, nothing but "Thanks? You're welcome.": no joke in it.</summary>
         public static bool BareWelcome(string say, string heard)

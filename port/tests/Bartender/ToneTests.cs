@@ -55,7 +55,8 @@ namespace SmuckoDome.Core.Tests.Bartender
                 {
                     string a = f.Angle(intent);
                     Assert.IsNull(LineText.Picture(a, ""), a);
-                    StringAssert.EndsWith(".", a);
+                    Assert.IsTrue(a == "" || a.EndsWith("."), a);
+                    StringAssert.DoesNotContain("tip", a);
                 }
         }
 
@@ -68,6 +69,8 @@ namespace SmuckoDome.Core.Tests.Bartender
         [TestCase("Ask for the last drink I served you, no charge.", true)]
         [TestCase("This one's on the house.", true)]
         [TestCase("Nothing is on the house.", false)]
+        [TestCase("This round is on me.", true)]
+        [TestCase("That glass gave up on me ages ago.", false)]
         [TestCase("I don't pour for free.", false)]
         [TestCase("Still thinks he's entitled to a free pour.", false)]
         public void NothingIsFree(string say, bool gives) => Assert.AreEqual(gives, LineText.GivesAway(say) != null, say);
@@ -219,6 +222,85 @@ namespace SmuckoDome.Core.Tests.Bartender
             Assert.IsFalse(LineText.SaidBefore("Hot Sauce Shot. You'll cry.", new[] { "Hot Sauce Shot. Try not to cry." }));
             Assert.AreEqual("So you're in love?", LineText.DropSaid("So you're in love? That's a lovely shirt.", new[] { "That's a lovely shirt." }));
         }
+
+        [TestCase("Suds? You're not even trying to impress me.", "youre not")]
+        [TestCase("Hot Sauce Shot. You're not from around here.", "youre not")]
+        [TestCase("You're asking for a seat, not a date.", "youre asking")]
+        [TestCase("You're welcome. Next time, bring a better excuse.", "next time")]
+        [TestCase("Suds. You'll be louder than the machines.", "youll be")]
+        [TestCase("Sit where I can ignore you.", "")]
+        public void ATemplateIsItsShape(string say, string frame) => Assert.AreEqual(frame, string.Join("|", LineText.Frames(say)));
+
+        [Test]
+        public void ATemplateRestsForEverybody()
+        {
+            var (b, llm) = Make();
+            llm.Lines.Enqueue(Line("Late again? You're not even trying to be missed."));
+            Say(b, "Hello there.");
+            llm.Lines.Enqueue(Line("Somebody has to pay for this. You're not from the rich table, are you?"));
+            var r = b.RespondAsync("Rosa", "Nice place.", new BarState { Chips = 300 }, CancellationToken.None).Result;
+            Assert.AreEqual("Somebody has to pay for this.", r.Say, "its sentence goes, to another customer too");
+            llm.Lines.Enqueue(Line("You're not my first complaint tonight."));
+            llm.Lines.Enqueue(Line("Complain to the carpet, it has time."));
+            r = b.RespondAsync("Kim", "It smells odd.", new BarState { Chips = 300 }, CancellationToken.None).Result;
+            CollectionAssert.AreEqual(new[] { BartenderBrain.TemplateWhy }, r.RetryWhy);
+        }
+
+        [Test]
+        public void TheTonePairsAreDealt()
+        {
+            var p = Repo.Persona();
+            var f = new Freshness(new GodotRng(5));
+            var seen = new HashSet<string>();
+            for (int i = 0; i < p.Tone.Count / p.TonePerPrompt; i++)
+                foreach (var t in f.Tones(p.Tone, p.TonePerPrompt, "Hello."))
+                    Assert.IsTrue(seen.Add(t.Said), "none twice before all were shown: " + t.Said);
+            for (int i = 0; i < 40; i++)
+                Assert.IsFalse(f.Tones(p.Tone, 3, "I'm in a hurry.").Exists(t => t.Said == "I'm in a hurry."), "not the one that would answer this");
+            var (b, llm) = Make();
+            Say(b, "Hello there.");
+            StringAssert.DoesNotContain("->", (string)Json.Path((GdDict<string, object?>)GdJson.Parse(llm.Bodies[1])!, "messages", 0, "content")!, "the cached prompt stays the same");
+        }
+
+        [TestCase("Suds. You'll be warm, slow.", true)]
+        [TestCase("Suds, you said 'Ha. So, did you just learn to speak?", true)]
+        [TestCase("You're broke, Vinny.", false)]
+        [TestCase("You're late, darling.", false)]
+        [TestCase("It's quiet, dark and overpriced.", false)]
+        [TestCase("You said 'please' like it hurt.", false)]
+        public void HalfAListOrAQuote(string say, bool broken) => Assert.AreEqual(broken, LineText.Garbled(say) != null, say);
+
+        [Test]
+        public void AScriptedFallbackIsWordForWordAndNotOneOfTonight()
+        {
+            var (b, llm) = Make();
+            llm.LastLine = Line("Mm.");
+            var said = new List<string>();
+            int n = Repo.Persona().Scripted["wipe_glass"].Lines.Count;
+            for (int i = 0; i < n; i++)
+                said.Add(b.RespondAsync("Guest" + i, "Small talk.", new BarState { Chips = 300 }, CancellationToken.None).Result.Say);
+            Assert.AreEqual(n, said.Distinct().Count());
+            CollectionAssert.IsSubsetOf(said, Repo.Persona().Scripted["wipe_glass"].Lines);
+        }
+
+        [Test]
+        public void ANightStartsWithTheStockTemplatesResting()
+        {
+            var f = new Freshness(new GodotRng(1));
+            Assert.IsNull(f.Resting("You're not even trying to be missed."));
+            f.StartNight();
+            foreach (var l in new[] { "You're not even trying to be missed.", "You're asking the wrong vampire.", "Next time, knock.", "Suds. You're late.", "You'll be fine, sadly." })
+                Assert.AreEqual(l != "Next time, knock.", f.Resting(l) != null, l);   // (three words: no template)
+            Assert.IsNull(f.Resting("You're welcome."));
+            Assert.AreEqual("Crooked? Since 2 am last night, and nobody complained.", LineText.Punct("Crooked? Since 2 a.m. last night, and nobody complained."));
+            Assert.IsNotNull(LineText.HistoryClaim("Good for you. Still owe me 290.", new TonightFacts { Now = "I won." }));
+            Assert.IsNotNull(LineText.InventedDrink("I'll pour you a glass of Blood & Smoke.", "How do I look?", "Vinny"));
+        }
+
+        [TestCase("Lilith's gaze lingers, sharp as a blade.", true)]
+        [TestCase("Lilith leans in. You smell of defeat.", true)]
+        [TestCase("Lilith. And you?", false)]
+        public void SheDoesntNarrate(string say, bool narrates) => Assert.AreEqual(narrates, LineText.Narrates(say, "Lilith"), say);
 
         [Test]
         public void MmIsRare()

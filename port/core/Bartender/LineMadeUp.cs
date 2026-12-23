@@ -35,7 +35,7 @@ namespace SmuckoDome.Core.Bartender
         /// <summary>"you remember how I knew what to say", "just like the last four times", "to the night you thought you could outlast me",
         /// "just how you like it", "served five times tonight".</summary>
         static readonly Regex Memory = new Regex(
-            @"(?<!\b(?:do|if|will|would|can|should|don't|won't) )\byou\s+(?:still\s+)?remember\s+(?:how|when|what|that|the|my|me)\b|\b(?:the|these)\s+(?:last|past|other)\s+(?:" + Num + @"|few|couple of|dozen)\s+times\b"
+            @"\b(?:still\s+)?owes? me\s+(?:\d+|" + Num + @"|money|chips)\b|(?<!\b(?:do|if|will|would|can|should|don't|won't) )\byou\s+(?:still\s+)?remember\s+(?:how|when|what|that|the|my|me)\b|\b(?:the|these)\s+(?:last|past|other)\s+(?:" + Num + @"|few|couple of|dozen)\s+times\b"
             + @"|\b(?:to|since|like|after) the (?:night|time|day|first time)\s+(?:when\s+|that\s+)?you\b|\b(?:just|exactly)?\s*(?:like|how|the way) you (?:like|love|always|prefer) (?:it|them|your)\b"
             + @"|\b(?:served|poured|ordered|asked|seen|heard|said)\s+(?:\w+\s+){0,2}?" + Num + @"\s+times\b", I);
         /// <summary>"Your chips are gone.", "The shot was already gone.", "Your glass is already dry.": how their things are.</summary>

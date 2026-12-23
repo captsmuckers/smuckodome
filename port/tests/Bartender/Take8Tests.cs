@@ -380,7 +380,7 @@ namespace SmuckoDome.Core.Tests.Bartender
             {
                 llm.Lines.Enqueue(Line("No tab number " + i + ", chips first.", "annoyed"));
                 Say(b, Tab, "P" + i);
-                Assert.Less(User(llm.Bodies.Last()).Length, 640, User(llm.Bodies.Last()));
+                Assert.Less(User(llm.Bodies.Last()).Length, 950, User(llm.Bodies.Last()));
             }
         }
     }

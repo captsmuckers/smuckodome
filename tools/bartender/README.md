@@ -186,8 +186,12 @@ $B talks --llm=http://127.0.0.1:9990 --out=talks.tsv --seed=1 --time-scale=0.015
   the drink, the room or what was just said, never the player's past. The words and openings of her last 14 lines, to anyone, cool down
   through a `logit_bias` on the line call: no prompt, no retry, and she never sees the word. Only words that are one token (asked of
   llama-server's `/tokenize` once a word): a bias on a piece of a word garbles others.
-- Dry, not poetic (`LineTone.cs`): the persona's "tone" pairs (something said to her -> an approved line, word for word) are in every
-  prompt, the angles ask for jokes about the person or their words, and imagery or a comparison comes at most once in ten lines. Also there:
+- What's in the prompt comes back: all the tone pairs in every prompt, and angles that named an outcome ("a tip", "what they'll be like
+  after it"), became templates (56 tips in 1280 answers). So three pairs are dealt per answer from 28, angles say what to do and never
+  what to say, and a sentence's shape ("You're not ...", "You're asking ...", `LineText.Frames`) rests for 25 lines, to anyone. A night
+  starts with the model's stock lines already resting (`Freshness.Stock`).
+- Dry, not poetic (`LineTone.cs`): the persona's "tone" pairs (something said to her -> an approved line, word for word) show how a joke
+  of hers works, the angles ask for jokes about the person or their words, and imagery or a comparison comes at most once in ten lines. Also there:
   no hint read out, no order read back, nothing free, no drink that isn't on the menu, no sentence twice in a night.
 - A repair never leaves a sentence hanging: a cut that takes away what the next sentence leans on, or a question's answer, isn't made (a
   retry instead). Most answers that made no sense came from cuts.

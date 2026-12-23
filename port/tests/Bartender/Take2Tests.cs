@@ -391,7 +391,7 @@ namespace SmuckoDome.Core.Tests.Bartender
                 if (i == 3)
                     third = len;
                 else if (i > 3)
-                    Assert.Less(len, third + 60, "history is bounded: 3 turns, her last line only");
+                    Assert.Less(len, third + 200, "history is bounded: 3 turns, her last line only");
             }
             string last = User(llm.Bodies[llm.Bodies.Count - 1]);
             StringAssert.DoesNotContain("paid for drinks", last, "small talk: no tab");

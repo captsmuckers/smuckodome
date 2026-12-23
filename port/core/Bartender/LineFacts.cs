@@ -588,6 +588,7 @@ namespace SmuckoDome.Core.Bartender
             @"(^|[.?]\s+)(poor|sweet|silly|cute|brave|cheap|little|pretty|lovely|bold|cruel|sad|adorable|precious|naive|foolish|tragic|lucky|unlucky|charming)\s*,(?=\s*(you|i|he|she|they|we|it|that|this)\b)", I);
         /// <summary>A sentence that stops on an article or a conjunction ("Drink it like the.").</summary>
         static readonly Regex DanglingEnd = new Regex(@"\b(the|a|an|your|my|and|than|but|or)\s*[.?]", I);
+        static readonly Regex HalfList = new Regex(@"\b(?:be|is|are|you're|it's|feel|look) (?:\w+ly )?[a-z]+, (?:\w+ly )?(?!(?:darling|sweetheart|sweetie|handsome|gorgeous|honey|sweet|then|too|though|now|tonight|again|really|right|honestly|actually|sir|lover|babe|sugar|doll|thanks|please|yes|no|isn|aren)\b)[a-z]+[.?]");
         /// <summary>"I don't it. I it.": a subject straight into its object.</summary>
         static readonly Regex VerbGone = new Regex(
             @"(?:^|[.?,;]\s*|\b(?:and|but|so|because)\s+)(?:(?:i|we|they)(?:\s+(?:don't|won't|can't|didn't|never|just|only|really|always|still))*|you\s+(?:don't|won't|can't|didn't|never|just|really|always))\s+(?:it|them|him|us|me|this place|the)\b(?!\s+(?:is|are|was)\b)", I);
@@ -649,6 +650,11 @@ namespace SmuckoDome.Core.Bartender
                 return "a verb is missing";
             if (DanglingEnd.IsMatch(s))
                 return "it stops mid-sentence";
+            // ("You'll be warm, slow.": a list that lost its end; "you said 'Ha. So, did you...": a quote that never closes)
+            if (HalfList.IsMatch(s))
+                return "half a list";
+            if (Regex.Matches(s, @"(?<![\w])'(?=\w)").Count > Regex.Matches(s, @"(?<=[\w.?!,])'(?!\w)").Count)
+                return "a quote that doesn't close";
             if (VerbGone.IsMatch(s))
                 return "a verb is missing";
             if (Unfinished.IsMatch(s))
