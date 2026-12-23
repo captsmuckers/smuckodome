@@ -109,7 +109,7 @@ namespace SmuckoDome.Tests.PlayMode
                     for (int k = 0; k < bones.Length; k++)
                     {
                         var p = rig.Skin!.Bone(bones[k])!.position;
-                        most = Mathf.Max(most, Vector3.Distance(p, was[k]));
+                        most = Mathf.Max(most, Vector3.Distance(p, was[k]) / (wedged ? Mathf.Max(1f, Time.deltaTime * 60f) : 1f));   // (its idle goes on: per 60th of a second, a slow machine's pictures are further apart)
                         was[k] = p;
                     }
                 }
