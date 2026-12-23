@@ -55,7 +55,24 @@ namespace SmuckoDome.Game.World.Sets
             var g = s.Model(Cars[s.Rng.Next(Cars.Length)], at, yaw + s.Rand(-9f, 9f) + s.Rng.Next(2) * 180f, new Vector3(1.95f, h, s.Rand(4.0f, 4.5f)), true);
             if (g == null)
                 return null;
-            var c = Color.Lerp(new Color(0.62f, 0.5f, 0.42f), new Color(0.4f, 0.38f, 0.37f), s.Rand(0f, 1f));
+            Dirty(g, Color.Lerp(new Color(0.62f, 0.5f, 0.42f), new Color(0.4f, 0.38f, 0.37f), s.Rand(0f, 1f)));
+            return h * 0.97f;
+        }
+
+        /// <summary>A whole wreck left standing where a game has a car to hide behind: as wide, high and long as its collider, tilted with the ground.
+        /// False without the pack.</summary>
+        static bool Parked(SetStage s, SetStage.Box b)
+        {
+            var g = s.Model("kart/car/sedan", b.Foot, 180f, b.Size, true);
+            if (g == null)
+                return false;
+            g.transform.rotation = b.Rot * Quaternion.Euler(0f, 180f, 0f);
+            Dirty(g, new Color(0.74f, 0.6f, 0.52f));
+            return true;
+        }
+
+        static void Dirty(GameObject g, Color c)
+        {
             foreach (var r in g.GetComponentsInChildren<Renderer>())
             {
                 _dirt ??= new MaterialPropertyBlock();
@@ -68,7 +85,6 @@ namespace SmuckoDome.Game.World.Sets
                         _dirt.SetColor(k, m.GetColor(k) * c);
                 r.SetPropertyBlock(_dirt);
             }
-            return h * 0.97f;
         }
 
         /// <summary>A magnet crane: a lattice mast with a long arm, a car hanging from it.</summary>
@@ -165,8 +181,11 @@ namespace SmuckoDome.Game.World.Sets
                 else if (onHill && b.Size.y > 1.2f && b.Size.z > 4f && b.Size.x < 2f)
                 {
                     SetStage.Hide(b);
-                    s.Solid.M = Matrix4x4.TRS(b.Foot, b.Rot, Vector3.one);
-                    s.Solid.Wreck(Vector3.zero, b.Size, 180f, new Color(0.42f, 0.10f, 0.07f), s.Rng, 0.05f, true);
+                    if (!Parked(s, b))
+                    {
+                        s.Solid.M = Matrix4x4.TRS(b.Foot, b.Rot, Vector3.one);
+                        s.Solid.Wreck(Vector3.zero, b.Size, 180f, new Color(0.42f, 0.10f, 0.07f), s.Rng, 0.05f, true);
+                    }
                 }
                 else if (onHill && b.Size.y > 1.2f && b.Size.z < 1f)   // (the hedge)
                 {

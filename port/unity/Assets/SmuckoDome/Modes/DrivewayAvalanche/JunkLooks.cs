@@ -48,20 +48,38 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
         static void Dress(PropBody p, string kind)
         {
             var old = p.GetComponentsInChildren<MeshRenderer>();
+            if (!Draw(p.transform, kind))
+                return;
+            foreach (var r in old)
+                r.enabled = false;
+        }
+
+        /// <summary>One of the things to look at, its middle at the object's own place (null where nothing draws).</summary>
+        public static GameObject? Stand(Transform under, string kind)
+        {
+            var g = new GameObject("picked " + kind);
+            g.transform.SetParent(under, false);
+            if (Draw(g.transform, kind))
+                return g;
+            Object.Destroy(g);
+            return null;
+        }
+
+        static bool Draw(Transform t, string kind)
+        {
             if (!_made.TryGetValue(kind, out var m) || m.Body == null)
             {
                 if (!(Make(kind) is { } made))
-                    return;
+                    return false;
                 _made[kind] = m = made;
             }
-            Put(p.transform, "junk", m.Body, Mats.VertexLit(), true);
+            Put(t, "junk", m.Body, Mats.VertexLit(), true);
             if (m.Lamp != null)
             {
                 _lamp ??= Mats.Glowing(new Color(1f, 0.12f, 0.06f), new Color(7f, 0.5f, 0.2f), "junk lamp");
-                Put(p.transform, "junk lamp", m.Lamp, _lamp, false);
+                Put(t, "junk lamp", m.Lamp, _lamp, false);
             }
-            foreach (var r in old)
-                r.enabled = false;
+            return true;
         }
 
         static void Put(Transform t, string name, Mesh mesh, Material mat, bool shadow)

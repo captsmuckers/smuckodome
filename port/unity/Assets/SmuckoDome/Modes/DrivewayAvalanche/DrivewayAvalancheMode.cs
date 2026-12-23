@@ -27,7 +27,7 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
     /// TODO-L2: models (sedan, hedge, bushes, tree), boards / paint / hints, fence lines on the retaining walls, the
     /// demo avalanche for a solo host, the roll guide and the client state (_broadcast_state), sounds and fx, prompts.
     /// </summary>
-    public sealed class DrivewayAvalancheMode : RoundModeBase
+    public sealed partial class DrivewayAvalancheMode : RoundModeBase
     {
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
@@ -123,6 +123,7 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
 
         public override void BuildStatic()
         {
+            PickSetup();
             // wall_in(-23..23, -29..27, 55): four tall player-only barriers
             for (int i = 0; i < 4; i++)
             {
@@ -210,6 +211,7 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
         {
             base.ClientFrame(dt);
             _looks.Frame(Game);
+            PickFrame((float)dt);
         }
 
         // ================================================================== the rules' view (server)
@@ -531,6 +533,7 @@ namespace SmuckoDome.Modes.DrivewayAvalanche
                 _pen.GetComponent<Collider>().enabled = Phase == RoundPhase.Countdown;
             DriveBots(dt);
             base.ServerTick(dt);
+            PickTick();
         }
 
         /// <summary>round_mode.gd:694-700 _drive_bots (+ game.gd:554-566): the lab bots and the host play by bot_input,
