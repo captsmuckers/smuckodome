@@ -21,22 +21,15 @@ namespace SmuckoDome.App.Lobby
         {
             Annex(m, L.WingLo.X, L.WingHi.X, L.WingLo.Y, L.WingHi.Y, Knotty, Wallpaper, Plaster, 8);
             float x0 = L.WingLo.X, x1 = L.WingHi.X, z0 = L.WingLo.Y, z1 = L.WingHi.Y, cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f, w = x1 - x0, d = z1 - z0;
-            VBox(m, new Vec3(5.2f, 0.014f, d - 3.0f), C + new Vec3(cx, 0.007f, cz + 0.4f), WingRug);
+            Cut(m, new Vec3(5.2f, 0.014f, d - 3.0f), C + new Vec3(cx, 0.007f, cz + 0.4f), WingRug);
             foreach (float s in new[] { -1f, 1f })
             {
-                VBox(m, new Vec3(0.14f, 0.016f, d - 3.0f), C + new Vec3(cx + s * 2.6f, 0.008f, cz + 0.4f), CarpetGold);
-                VBox(m, new Vec3(w - 1.0f, 0.012f, 0.16f), C + new Vec3(cx, 0.006f, cz + s * (d * 0.5f - 0.6f)), CarpetGold);
+                Cut(m, new Vec3(0.14f, 0.016f, d - 3.0f), C + new Vec3(cx + s * 2.6f, 0.008f, cz + 0.4f), CarpetGold);
+                Cut(m, new Vec3(w - 1.0f, 0.012f, 0.16f), C + new Vec3(cx, 0.006f, cz + s * (d * 0.5f - 0.6f)), CarpetGold);
             }
             Arch(m);
             WingDecor(m);
-            if (!Bld.Draws)
-                return;
-            foreach (var (lp, col, e, r) in new[] {
-                         (new Vec3(cx, 3.2f, 14.2f), new Rgba(1, 0.85f, 0.6f), 4.0f, 8.0f), (new Vec3(cx, 3.2f, 20.5f), new Rgba(1, 0.85f, 0.65f), 4.0f, 9.0f),
-                         (new Vec3(5.0f, 2.6f, Hilo.Z), new Rgba(1, 0.8f, 0.6f), 3.0f, 6.0f), (new Vec3(5.0f, 2.6f, Keno.Z), new Rgba(0.8f, 0.85f, 1.0f), 3.0f, 6.0f),
-                         (new Vec3(12.4f, 2.8f, Climb.Z), new Rgba(0.85f, 1.0f, 0.7f), 3.0f, 7.0f), (new Vec3(12.4f, 2.6f, Cross.Z), new Rgba(1, 0.85f, 0.6f), 3.0f, 6.0f),
-                         (new Vec3(Balloon.X, 3.6f, Balloon.Z - 2.6f), new Rgba(1, 0.75f, 0.85f), 4.5f, 8.0f) })
-                PointLight(m, C + lp, col, e, r);
+            Pools(m, WingPools);   // (CasinoRoom.Light.cs)
         }
 
         /// <summary>wing.gd:24-63 / back_room.gd:52-90, the shared part: the carpet on its slab (it runs under the opening into
@@ -45,7 +38,7 @@ namespace SmuckoDome.App.Lobby
         static void Annex(Transform m, float x0, float x1, float z0, float z1, Rgba panel, Rgba paper, Rgba upper, int zBeams)
         {
             float t = 0.4f, cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f, w = x1 - x0, d = z1 - z0;
-            Bld.Box(m, new Vec3(w + 0.8f, 1.0f, d + 0.8f), C + new Vec3(cx, -0.5f, cz - 0.2f), Carpet);
+            Solid(m, new Vec3(w + 0.8f, 1.0f, d + 0.8f), C + new Vec3(cx, -0.5f, cz - 0.2f), Carpet);
             VBox(m, new Vec3(w + 6.0f, 0.4f, d + 6.0f), C + new Vec3(cx, -1.25f, cz), Earth);
             float up = CeilH - WallH;
             foreach (var (p, alongZ) in new[] { (x0 - t * 0.5f, true), (x1 + t * 0.5f, true), (z1 + t * 0.5f, false) })
@@ -55,23 +48,23 @@ namespace SmuckoDome.App.Lobby
                 float ln = alongZ ? (z1 + t - zs) : (w + t * 2.0f);
                 var mid = alongZ ? new Vec3(p, 0, (zs + z1 + t) * 0.5f) : new Vec3(cx, 0, p);
                 Vec3 Sz(float h) => alongZ ? new Vec3(t, h, ln) : new Vec3(ln, h, t);
-                Bld.Box(m, Sz(1.1f), C + mid + new Vec3(0, 0.55f, 0), panel);
-                Bld.Box(m, Sz(WallH - 1.1f), C + mid + new Vec3(0, 1.1f + (WallH - 1.1f) * 0.5f, 0), paper);
-                Bld.Box(m, Sz(up + 0.2f), C + mid + new Vec3(0, WallH + up * 0.5f, 0), upper);
+                Solid(m, Sz(1.1f), C + mid + new Vec3(0, 0.55f, 0), panel);
+                Solid(m, Sz(WallH - 1.1f), C + mid + new Vec3(0, 1.1f + (WallH - 1.1f) * 0.5f, 0), paper);
+                Solid(m, Sz(up + 0.2f), C + mid + new Vec3(0, WallH + up * 0.5f, 0), upper);
             }
             foreach (var (y, k) in new[] { (1.12f, 0.06f), (WallH, 0.1f) })
             {
-                VBox(m, new Vec3(k, k, d), C + new Vec3(x0 + 0.03f, y, cz), Brass);
-                VBox(m, new Vec3(k, k, d), C + new Vec3(x1 - 0.03f, y, cz), Brass);
-                VBox(m, new Vec3(w, k, k), C + new Vec3(cx, y, z1 - 0.03f), Brass);
+                Cut(m, new Vec3(k, k, d), C + new Vec3(x0 + 0.03f, y, cz), Brass);
+                Cut(m, new Vec3(k, k, d), C + new Vec3(x1 - 0.03f, y, cz), Brass);
+                Cut(m, new Vec3(w, k, k), C + new Vec3(cx, y, z1 - 0.03f), Brass);
             }
-            Bld.Box(m, new Vec3(w + t * 4, t, d + t * 4), C + new Vec3(cx, CeilH + t * 0.5f, cz), Ceiling);
+            Solid(m, new Vec3(w + t * 4, t, d + t * 4), C + new Vec3(cx, CeilH + t * 0.5f, cz), Ceiling);
             if (!Bld.Draws)
                 return;
             for (int i = 1; i < 6; i++)
-                VBox(m, new Vec3(0.12f, 0.1f, d), C + new Vec3(x0 + i * w / 6.0f, CeilH - 0.05f, cz), Tin);
+                Cut(m, new Vec3(0.12f, 0.1f, d), C + new Vec3(x0 + i * w / 6.0f, CeilH - 0.05f, cz), Tin);
             for (int i = 1; i < zBeams; i++)
-                VBox(m, new Vec3(w, 0.1f, 0.12f), C + new Vec3(cx, CeilH - 0.05f, z0 + i * d / zBeams), Tin);
+                Cut(m, new Vec3(w, 0.1f, 0.12f), C + new Vec3(cx, CeilH - 0.05f, z0 + i * d / zBeams), Tin);
         }
 
         /// <summary>Brass posts and a lintel round an opening in the main room's south wall, on both faces (wing.gd:70-75,
@@ -139,9 +132,7 @@ namespace SmuckoDome.App.Lobby
             foreach (var pl in new[] { new Vec3(L.WingLo.X + 0.5f, 0, L.WingHi.Y - 0.5f), new Vec3(L.WingHi.X - 0.5f, 0, L.WingHi.Y - 0.5f),
                          new Vec3(L.WingLo.X + 0.5f, 0, L.WingLo.Y + 0.6f), new Vec3(L.WingHi.X - 0.5f, 0, L.WingLo.Y + 0.6f) })
                 Bld.Model(m, "furniture/pottedPlant", C + pl, new Vec3(0, 1.3f, 0));
-            foreach (var lp in new[] { new Vec3(cx - 3.0f, 0, 17.5f), new Vec3(cx + 3.0f, 0, 17.5f), new Vec3(Hilo.X + 1.6f, 0, Hilo.Z), new Vec3(Keno.X + 1.6f, 0, Keno.Z),
-                         new Vec3(Climb.X - 1.6f, 0, Climb.Z), new Vec3(Cross.X - 1.6f, 0, Cross.Z) })
-                Lamp(m, lp, new Rgba(0.55f, 0.25f, 0.1f));
+            LampRail(m);
         }
     }
 }
