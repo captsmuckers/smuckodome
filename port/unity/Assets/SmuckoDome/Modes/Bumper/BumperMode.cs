@@ -275,6 +275,7 @@ namespace SmuckoDome.Modes.Bumper
                     var col = p != null && Game.Roster.Players.TryGetValue(p.PeerId, out var re) ? re.Color : Rgba.FromHsv((st?.Pid ?? 0) * 0.13 % 1.0, 0.65, 0.95);
                     var v = (VehicleBody)gs.SpawnAs(c.A, "vehicle", c.V, Quat.Identity, P(("kind", "ball"), ("color", C(col)), ("no_exit", true), ("plain", true)));
                     if (st != null) st.Mass = v.Mass;
+                    v.ModeOwnsStep = true;   // (as vehicle.gd:433: the rider's seat is ours, on top and upright; the preset's own seat went round with the ball, head down)
                     v.AngularDampSet = 0.3;   // (vehicles default to 1.5, which fights the roll)
                     if (p is PlayerBody pb) v.Enter(pb);
                     _prevV.Remove(c.A);

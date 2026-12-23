@@ -13,8 +13,8 @@ namespace SmuckoDome.Modes.DrivewayHockey
     /// <summary>
     /// GARAGE HOCKEY (Driveway Hockey till 2026-12-23): what the rink's things look like on a parking deck at night. Drawing only: colliders, masses
     /// and places are the game's, and the plain shapes stay where nothing draws. The puck is the one lime light in the place, with a halo under it,
-    /// a shine over it and a trail behind; a goal is a roller door in a lit frame of its team's colour; the keeper is an oil drum with a goalie's
-    /// mask sprayed on; the oil shimmers; and the car that crosses says so with its engine and its headlights, which come up evenly long before it moves.
+    /// a shine over it and a trail behind; a goal is a roller door in a lit frame of its team's colour; the keeper is an oil drum with a cage
+    /// mask and a grin painted on; the oil shimmers; and the car that crosses says so with its engine and its headlights, which come up evenly long before it moves.
     /// </summary>
     public sealed class HockeyLooks
     {
@@ -148,7 +148,7 @@ namespace SmuckoDome.Modes.DrivewayHockey
         Color Hot(int t)
         {
             Color.RGBToHSV(_team[t], out float h, out _, out _);
-            return Color.HSVToRGB(h, 0.88f, 1f).linear;
+            return Color.HSVToRGB(h, 0.96f, 1f).linear;
         }
 
         // ------------------------------------------------------------------ the puck
@@ -335,7 +335,8 @@ namespace SmuckoDome.Modes.DrivewayHockey
 
         // ------------------------------------------------------------------ the keeper, the oil
 
-        /// <summary>An oil drum 0.84 across and 1.05 high in the team's colour, its lid (0.94) a lit ring; a goalie's mask sprayed on it, front and back.</summary>
+        /// <summary>An oil drum 0.84 across and 1.05 high in the team's colour, its lid (0.94) a lit ring; a goalkeeper's mask on it, front and back: a painted shell, a steel cage
+        /// before two sly eyes, and a grin across the chin.</summary>
         static void Keeper(SetMesh m, SetMesh lit, Color tc)
         {
             const float r = 0.42f, b = -0.525f;
@@ -348,32 +349,65 @@ namespace SmuckoDome.Modes.DrivewayHockey
             }, 28);
             m.Turn(Vector3.zero, new[] { (0.47f, 0.59f, Steel), (0.45f, 0.61f, Steel), (0.4f, 0.61f, Steel), (0.38f, 0.585f, body), (0.12f, 0.585f, body), (0.1f, 0.6f, Bright), (0f, 0.6f, Bright) }, 28);
             lit.Turn(Vector3.zero, new[] { (0.462f, 0.52f, Color.white), (0.468f, 0.535f, Color.white), (0.468f, 0.575f, Color.white), (0.462f, 0.59f, Color.white) }, 28);
-            // the mask: bone white, black eyes, breathing holes, two stripes in the team's colour; half a turn on, again
-            const int cols = 44, rows = 40;
+            // the mask; half a turn on, again
+            const int cols = 120, rows = 100;
             const float half = 0.9f, y0 = -0.34f, y1 = 0.42f;
+            Color? At(int i, int j)
+            {
+                float u = (i + 0.5f) / cols * 2f - 1f, v = (j + 0.5f) / rows * 2f - 1f;   // (across, up)
+                float wide = v > 0f ? 0.98f : Mathf.Lerp(0.98f, 0.8f, v * v);
+                if (Mathf.Pow(Mathf.Abs(u / wide), 3.2f) + Mathf.Pow(Mathf.Abs(v), 3.2f) > 1f)
+                    return null;
+                if (Mathf.Pow(Mathf.Abs(u / wide), 3.2f) + Mathf.Pow(Mathf.Abs(v), 3.2f) > 0.84f)
+                    return Black;   // (the shell's padded rim)
+                // the grin: wide, up at the corners, big square teeth
+                float low = -0.72f + 0.5f * u * u, high = -0.36f + 0.24f * u * u;
+                if (Mathf.Abs(u) < 0.74f && v > low - 0.035f && v < high + 0.035f)
+                {
+                    float gap = Mathf.Abs(Mathf.Repeat(u / 0.185f + 0.5f, 1f) - 0.5f) * 0.185f;
+                    return v < low || v > high || gap > 0.082f || Mathf.Abs(v - (low + high) * 0.5f) < 0.014f ? Black : Bone;
+                }
+                // the opening, and who looks out of it
+                if (Mathf.Pow(Mathf.Abs(u) / 0.66f, 3f) + Mathf.Pow(Mathf.Abs(v - 0.18f) / 0.4f, 3f) < 1f)
+                {
+                    float eu = (Mathf.Abs(u) - 0.27f) / 0.15f, lid = 0.24f + (Mathf.Abs(u) - 0.27f) * 0.5f;
+                    if (eu * eu + (v - 0.2f) * (v - 0.2f) / 0.0081f < 1f && v < lid)
+                        return (Mathf.Abs(u) - 0.23f) * (Mathf.Abs(u) - 0.23f) + (v - 0.18f) * (v - 0.18f) < 0.0022f ? Black : Yellow;
+                    return Black;
+                }
+                // paint on the shell: three stripes that spread over the brow
+                float fan = v > 0.55f ? Mathf.Abs(u) / (0.35f + v) : 1f;
+                return fan < 0.07f || fan > 0.2f && fan < 0.34f ? tc * 0.9f : Bone;
+            }
+            for (int side = 0; side < 2; side++)
+            {
+                // the cage stands off the shell
+                Vector3 W(float u, float v, float off) { float a = side * Mathf.PI + u * half; return new Vector3(Mathf.Cos(a) * (r + off), Mathf.Lerp(y0, y1, (v + 1f) * 0.5f), Mathf.Sin(a) * (r + off)); }
+                foreach (float v in new[] { -0.16f, 0.07f, 0.33f, 0.53f })
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float ha = v < 0f || v > 0.5f ? 0.56f : 0.68f, a = Mathf.Lerp(-ha, ha, i / 8f), b2 = Mathf.Lerp(-ha, ha, (i + 1) / 8f);
+                        m.Bar(W(a, v, 0.026f), W(b2, v, 0.026f), 0.017f, Bright, 0.004f);
+                    }
+                foreach (float u in new[] { -0.46f, 0f, 0.46f })
+                    m.Bar(W(u, -0.19f, 0.03f), W(u, 0.56f, 0.03f), 0.017f, Bright, 0.004f);
+            }
             for (int side = 0; side < 2; side++)
                 for (int j = 0; j < rows; j++)
-                    for (int i = 0; i < cols; i++)
+                    for (int i = 0; i < cols;)
                     {
-                        float u = (i + 0.5f) / cols * 2f - 1f, v = (j + 0.5f) / rows * 2f - 1f;   // (across, up)
-                        float wide = v > 0f ? 0.96f : Mathf.Lerp(0.96f, 0.62f, -v);
-                        if (Mathf.Pow(Mathf.Abs(u / wide), 2.4f) + Mathf.Pow(Mathf.Abs(v), 2.6f) > 1f)
-                            continue;
-                        var c = Bone;
-                        float eu = (Mathf.Abs(u) - 0.42f) / 0.2f, ev = (v - 0.22f - (Mathf.Abs(u) - 0.42f) * 0.25f) / 0.15f;
-                        if (eu * eu + ev * ev < 1f)
-                            c = Black;
-                        else if (v > 0.5f && Mathf.Abs(u) < 0.1f || v < -0.05f && v > -0.42f && Mathf.Abs(Mathf.Abs(u) - 0.66f + (v + 0.2f) * 0.3f) < 0.09f)
-                            c = tc * 0.9f;
-                        else
-                            foreach (var (hu, hv) in new[] { (0f, -0.18f), (0.2f, -0.34f), (-0.2f, -0.34f), (0f, -0.5f), (0.2f, -0.66f), (-0.2f, -0.66f), (0.32f, 0.66f), (-0.32f, 0.66f), (0.58f, 0.6f), (-0.58f, 0.6f) })
-                                if ((u - hu) * (u - hu) + (v - hv) * (v - hv) * 0.8f < 0.0036f)
-                                    c = Black;
-                        float a0 = side * Mathf.PI + (i / (float)cols * 2f - 1f) * half, a1 = side * Mathf.PI + ((i + 1) / (float)cols * 2f - 1f) * half;
-                        float ya = Mathf.Lerp(y0, y1, j / (float)rows), yb = Mathf.Lerp(y0, y1, (j + 1) / (float)rows);
-                        Vector3 P(float a, float y) => new Vector3(Mathf.Cos(a) * (r + 0.006f), y, Mathf.Sin(a) * (r + 0.006f));
-                        float am = (a0 + a1) * 0.5f;
-                        m.Quad(P(a0, ya), P(a1, ya), P(a1, yb), P(a0, yb), new Vector3(Mathf.Cos(am), 0, Mathf.Sin(am)), c);
+                        var c = At(i, j);
+                        int to = i + 1;   // (as far as the colour goes on, but no further than the drum's curve allows)
+                        while (to < cols && to - i < 10 && At(to, j) == c)
+                            to++;
+                        if (c is Color cc)
+                        {
+                            float a0 = side * Mathf.PI + (i / (float)cols * 2f - 1f) * half, a1 = side * Mathf.PI + (to / (float)cols * 2f - 1f) * half, am = (a0 + a1) * 0.5f;
+                            float ya = Mathf.Lerp(y0, y1, j / (float)rows), yb = Mathf.Lerp(y0, y1, (j + 1) / (float)rows);
+                            Vector3 P(float a, float y) => new Vector3(Mathf.Cos(a) * (r + 0.007f), y, Mathf.Sin(a) * (r + 0.007f));
+                            m.Quad(P(a0, ya), P(a1, ya), P(a1, yb), P(a0, yb), new Vector3(Mathf.Cos(am), 0, Mathf.Sin(am)), cc);
+                        }
+                        i = to;
                     }
         }
 
@@ -392,19 +426,19 @@ namespace SmuckoDome.Modes.DrivewayHockey
             }
         }
 
-        /// <summary>The colours petrol draws on it, in bands that run after its rim.</summary>
+        /// <summary>The colours petrol draws where it's thin: a narrow band along its rim; the rest is black and wet.</summary>
         static void Film(Transform t)
         {
             var m = new SoftMesh();
-            var bands = new[] { (0.22f, new Color(0.1f, 0.05f, 0.5f, 0f)), (0.4f, new Color(0.35f, 0.08f, 0.6f, 0.3f)), (0.52f, new Color(0.05f, 0.45f, 0.65f, 0.38f)), (0.63f, new Color(0.1f, 0.6f, 0.25f, 0.36f)), (0.73f, new Color(0.75f, 0.55f, 0.08f, 0.4f)), (0.82f, new Color(0.75f, 0.12f, 0.35f, 0.4f)), (0.9f, new Color(0.2f, 0.25f, 0.7f, 0.34f)), (0.985f, new Color(0.5f, 0.6f, 0.75f, 0.42f)) };
+            var bands = new[] { (0.8f, new Color(0.2f, 0.1f, 0.5f, 0f)), (0.86f, new Color(0.1f, 0.35f, 0.55f, 0.2f)), (0.9f, new Color(0.15f, 0.5f, 0.25f, 0.24f)), (0.935f, new Color(0.65f, 0.45f, 0.1f, 0.26f)), (0.965f, new Color(0.6f, 0.15f, 0.35f, 0.22f)), (0.985f, new Color(0.35f, 0.4f, 0.55f, 0.2f)) };
             const int n = 48;
             for (int i = 0; i + 1 < bands.Length; i++)
                 for (int k = 0; k < n; k++)
                 {
                     float a = k * Mathf.PI * 2f / n, b = (k + 1) * Mathf.PI * 2f / n;
-                    float F(float an, float f) => f + (f > 0.95f ? 0f : 0.055f * Mathf.Sin(an * 2f + f * 5f) + 0.03f * Mathf.Sin(an * 5f + 1f));
+                    float F(float an, float f) => f + (f > 0.98f ? 0f : 0.012f * Mathf.Sin(an * 3f + 1f));
                     Vector3 P(float an, float f) => new Vector3(Mathf.Cos(an), 0, Mathf.Sin(an)) * Edge(an) * F(an, f) + Vector3.up * 0.016f;
-                    float A(float an) => 0.65f + 0.35f * Mathf.Sin(an + 0.8f);
+                    float A(float an) => 0.45f + 0.55f * Mathf.Pow(0.5f + 0.5f * Mathf.Sin(an * 2f + 0.8f), 2f);
                     Color C(int j, float an) { var c = bands[j].Item2; c.a *= A(an); return c; }
                     m.Quad(P(a, bands[i].Item1), P(b, bands[i].Item1), P(b, bands[i + 1].Item1), P(a, bands[i + 1].Item1), C(i, a), C(i, b), C(i + 1, b), C(i + 1, a));
                 }
@@ -455,12 +489,17 @@ namespace SmuckoDome.Modes.DrivewayHockey
             Color A(float a) => new Color(1f, 0.93f, 0.72f, a);
             const float len = 18.5f, w = (float)R.LaneW * 0.5f;
             float z0 = R.CarBody.Z * 0.5f;
-            foreach (float s in new[] { -1f, 1f })
-            {
-                pool.Quad(new Vector3(0, 0, z0), new Vector3(s * 0.95f, 0, z0), new Vector3(s * w * 0.9f, 0, z0 + 3f), new Vector3(0, 0, z0 + 3f), A(0.1f), A(0.1f), A(0.5f), A(0.5f));
-                pool.Quad(new Vector3(0, 0, z0 + 3f), new Vector3(s * w * 0.9f, 0, z0 + 3f), new Vector3(s * w * 0.9f, 0, z0 + len), new Vector3(0, 0, z0 + len), A(0.5f), A(0.5f), A(0.22f), A(0.22f));
-                pool.Quad(new Vector3(s * w * 0.9f, 0, z0 + 3f), new Vector3(s * w * 1.05f, 0, z0 + 3f), new Vector3(s * w * 1.05f, 0, z0 + len), new Vector3(s * w * 0.9f, 0, z0 + len), A(0.5f), A(0f), A(0f), A(0.22f));
-            }
+            // (soft on every side: brightest along the middle, nothing left at the lane's edges or at either end)
+            var along = new[] { (0f, 0.25f), (0.08f, 0.6f), (0.2f, 1f), (0.45f, 0.85f), (0.75f, 0.45f), (1f, 0f) };
+            const int across = 12;
+            for (int i = 0; i + 1 < along.Length; i++)
+                for (int q = 0; q < across; q++)
+                {
+                    float Wide(float t) => Mathf.Lerp(1.15f, w * 1.1f, Mathf.Clamp01(t * 5f));
+                    Vector3 P(int at, int j) => new Vector3((j * 2f / across - 1f) * Wide(along[at].Item1), 0, z0 + along[at].Item1 * len);
+                    Color C(int at, int j) { float x = j * 2f / across - 1f; return A(0.25f * along[at].Item2 * Mathf.SmoothStep(0f, 1f, (1f - Mathf.Abs(x)) * 1.6f)); }
+                    pool.Quad(P(i, q), P(i, q + 1), P(i + 1, q + 1), P(i + 1, q), C(i, q), C(i, q + 1), C(i + 1, q + 1), C(i + 1, q));
+                }
             _pool = SoftMesh.Shine("headlight pool");
             _pool.SetColor("_BaseColor", Color.black);
             var pg = pool.Done(_carLook, "headlight pool", _pool);
@@ -517,16 +556,17 @@ namespace SmuckoDome.Modes.DrivewayHockey
                 }
             }
             _carLook.localRotation = Quaternion.Euler(0, _yaw, 0);
-            // the lights: side lights while it sleeps, dipped with the engine, full before it goes: evenly, never a flash
+            // the lights: side lights while it sleeps, dipped with the engine, full before it goes: a second and more to come up. The glass itself stays
+            // under what blooms: it's looked into from the rink, and must never glare
             float want = stage == CarGoes || stage == CarWarns ? 1f : stage == CarWakes ? 0.3f : 0.04f;
-            _light = Mathf.MoveTowards(_light, want, dt * (want > _light ? 0.75f : 0.5f));
-            _heads?.SetColor("_EmissionColor", new Color(1f, 0.9f, 0.68f) * (_light * 9f));
+            _light = Mathf.MoveTowards(_light, want, dt * 0.5f);
+            _heads?.SetColor("_EmissionColor", new Color(1f, 0.9f, 0.68f) * (0.5f + _light * 1.1f));
             _tails?.SetColor("_EmissionColor", new Color(1f, 0.03f, 0.01f) * (0.6f + _light * 2.5f));
             float off = stage == CarGoes || Mathf.Abs(z) < (float)R.CarPark - 0.1f ? 0f : Mathf.Abs(Mathf.DeltaAngle(_yaw, Ahead(z)));
             float open = _light * Mathf.InverseLerp(40f, 5f, off);   // (on the lane only while it looks down the lane)
             _pool?.SetColor("_BaseColor", new Color(open, open, open, 1f));
             foreach (var l in _beams)
-                l.intensity = _light * _light * 40f;
+                l.intensity = _light * 14f;
             if (stage != _stage)
             {
                 if (stage == CarWakes)
@@ -546,8 +586,8 @@ namespace SmuckoDome.Modes.DrivewayHockey
         /// <summary>An old two-door with a long bonnet, black, one red wing from another car: 1.9 wide, 4.2 long, 1.6 high, as the rules have it; nose along +z.</summary>
         static void CarMesh(SetMesh m, SetMesh head, SetMesh tail)
         {
-            var paint = new Color(0.075f, 0.08f, 0.095f);
-            var side = new Color(0.1f, 0.105f, 0.125f);
+            var paint = new Color(0.12f, 0.14f, 0.18f);
+            var side = new Color(0.14f, 0.165f, 0.21f);
             var wing = new Color(0.5f, 0.045f, 0.03f);
             var glass = new Color(0.02f, 0.03f, 0.04f);
             // cross-sections from tail to nose: z, floor, waist, deck, half width at the waist, half width of the deck

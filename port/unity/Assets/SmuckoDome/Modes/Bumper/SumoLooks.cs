@@ -135,12 +135,13 @@ namespace SmuckoDome.Modes.Bumper
             var c = new Color(0.9f, 0.4f, 0.6f);
             if (v.Data.TryGetValue("color", out var o) && o is System.Collections.IList l && l.Count >= 3)
                 c = new Color((float)GdVar.Float(l[0]), (float)GdVar.Float(l[1]), (float)GdVar.Float(l[2]));
-            if (Show(v.transform, "look", Kind("ball", BallIron), Mats.VertexLit()) == null)
+            if (Show(v.transform, "look", Bands(false), Mats.VertexLit()) == null)
                 return;
+            Show(v.transform, "look bolts", Kind("ball bolts", BallBolts), Mats.VertexLit());
             Color.RGBToHSV(c, out float h, out float s, out float b);
-            var paint = Mats.Glowing(c, Color.HSVToRGB(h, s, b).linear * 0.22f, "sumo paint");   // (a little light of its own: whose it is, is read at night)
+            var paint = Mats.Glowing(c, Color.HSVToRGB(h, s, b).linear * 0.12f, "sumo paint");   // (a little light of its own: whose it is, is read at night)
             paint.SetFloat("_Smoothness", 0.45f);
-            Show(v.transform, "look paint", Kind("ball paint", BallPaint), paint);
+            Show(v.transform, "look paint", Bands(true), paint);
             foreach (var r in old)
                 r.enabled = false;
             var top = new GameObject("rider's chain").transform;
@@ -211,43 +212,55 @@ namespace SmuckoDome.Modes.Bumper
 
         static bool On(PlayerBody p, Vector3 ball) => (p.NetFlags & 16) != 0 && (p.transform.position - ball).sqrMagnitude < 2.2f * 2.2f;
 
-        const int Lat = 20, Lon = 36;
-        /// <summary>Bands of paint on the iron: one round the middle, one near either pole, as (from, to) in degrees of latitude.</summary>
-        static bool Painted(float lat) => Mathf.Abs(lat) < 17f || Mathf.Abs(lat) > 40f && Mathf.Abs(lat) < 58f;
+        /// <summary>Bands of paint on the iron: a broad one round the middle, a narrow one near either pole (degrees of latitude).</summary>
+        static bool Painted(float lat) => Mathf.Abs(lat) < 16f || Mathf.Abs(lat) > 46f && Mathf.Abs(lat) < 57f;
 
-        static void Sphere(SetMesh m, float r, bool paint)
+        /// <summary>The ball itself, round and smooth: its bare iron (blotched with rust and wear), or its bands of paint, a few millimetres proud. Never wider than the rules' ball.</summary>
+        static Mesh Bands(bool paint)
         {
-            // (the bands' own edges, then even steps between)
-            var cut = new List<float> { -90f, -80f, -69f, -58f, -49f, -40f, -32f, -24.5f, -17f, -8.5f, 0f, 8.5f, 17f, 24.5f, 32f, 40f, 49f, 58f, 69f, 80f, 90f };
-            for (int i = 0; i + 1 < cut.Count; i++)
+            string key = paint ? "ball paint" : "ball iron";
+            if (_made.TryGetValue(key, out var have) && have != null)
+                return have;
+            const int lon = 48;
+            var cut = new[] { -90f, -80f, -69f, -57f, -46f, -36f, -26f, -16f, -8f, 0f, 8f, 16f, 26f, 36f, 46f, 57f, 69f, 80f, 90f };
+            var v = new List<Vector3>();
+            var n = new List<Vector3>();
+            var c = new List<Color>();
+            var t = new List<int>();
+            for (int i = 0; i + 1 < cut.Length; i++)
             {
-                float mid = (cut[i] + cut[i + 1]) * 0.5f;
-                bool here = Painted(mid);
+                bool here = Painted((cut[i] + cut[i + 1]) * 0.5f);
                 if (paint && !here)
                     continue;
-                float rr = !paint && here ? r - 0.01f : r;
-                for (int k = 0; k < Lon; k++)
-                {
-                    Vector3 P(float lat, int j)
+                float r = paint ? BallR : BallR - 0.006f;
+                int at = v.Count;
+                foreach (float lat in new[] { cut[i], cut[i + 1] })
+                    for (int k = 0; k <= lon; k++)
                     {
-                        float a = j * Mathf.PI * 2f / Lon, b = lat * Mathf.Deg2Rad;
-                        return new Vector3(Mathf.Cos(a) * Mathf.Cos(b), Mathf.Sin(b), Mathf.Sin(a) * Mathf.Cos(b)) * rr;
+                        float a = k % lon * Mathf.PI * 2f / lon, b = lat * Mathf.Deg2Rad;
+                        var d = new Vector3(Mathf.Cos(a) * Mathf.Cos(b), Mathf.Sin(b), Mathf.Sin(a) * Mathf.Cos(b));
+                        v.Add(d * r);
+                        n.Add(d);
+                        float worn = Mathf.PerlinNoise(d.x * 2.3f + 7f, d.y * 2.3f + d.z * 1.9f + 3f), rust = Mathf.PerlinNoise(d.z * 3.1f + 21f, d.y * 2.7f - d.x * 1.7f + 11f);
+                        c.Add(paint ? Color.white : Color.Lerp(Color.Lerp(Iron * 0.8f, Steel, worn * 0.8f), Rust, Mathf.InverseLerp(0.58f, 0.8f, rust) * 0.7f).linear);
                     }
-                    // chipped: a scale of paint missing here and there shows the iron under it
-                    float n = Mathf.Repeat(Mathf.Sin(i * 91.7f + k * 47.3f) * 9731.7f, 1f);
-                    if (paint && n > 0.94f)
-                        continue;
-                    var c = paint ? Color.white : Color.Lerp(Iron, n < 0.12f ? Rust : Steel, n < 0.12f ? 0.5f : n * 0.28f);
-                    m.Quad(P(cut[i], k), P(cut[i], k + 1), P(cut[i + 1], k + 1), P(cut[i + 1], k), P(mid, k), c);
+                for (int k = 0; k < lon; k++)
+                {
+                    int a = at + k, b = at + lon + 1 + k;
+                    t.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 });
                 }
             }
+            var m = new Mesh { name = "sumo " + key };
+            m.SetVertices(v);
+            m.SetNormals(n);
+            m.SetColors(c);
+            m.SetTriangles(t, 0);
+            m.RecalculateBounds();
+            return _made[key] = m;
         }
 
-        static void BallPaint(SetMesh m) => Sphere(m, BallR, true);
-
-        static void BallIron(SetMesh m)
+        static void BallBolts(SetMesh m)
         {
-            Sphere(m, BallR - 0.002f, false);
             // cast in two halves: a seam over the poles; bolts of steel sunk in the bare rings; an eye's socket at either pole
             for (int half = 0; half < 2; half++)
                 for (int i = 0; i < 40; i++)
@@ -261,7 +274,7 @@ namespace SmuckoDome.Modes.Bumper
             {
                 for (int i = 0; i < 10; i++)
                 {
-                    float a = (i + 0.5f) * Mathf.PI * 2f / 10f, b = s * 28.5f * Mathf.Deg2Rad;
+                    float a = (i + 0.5f) * Mathf.PI * 2f / 10f, b = s * 31f * Mathf.Deg2Rad;
                     var n = new Vector3(Mathf.Cos(a) * Mathf.Cos(b), Mathf.Sin(b), Mathf.Sin(a) * Mathf.Cos(b));
                     var keep = m.M;
                     m.M = keep * Matrix4x4.TRS(n * (BallR - 0.028f), Quaternion.FromToRotation(Vector3.up, n), Vector3.one);

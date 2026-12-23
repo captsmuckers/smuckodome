@@ -18,7 +18,7 @@ namespace SmuckoDome.Game.World.Sets
         }
 
         /// <summary>The yard round a field hx by hz, its middle at c.</summary>
-        static void Yard(SetStage s, Vector3 c, float hx, float hz, bool main, float y = -0.05f)
+        static void Yard(SetStage s, Vector3 c, float hx, float hz, bool main, float y = -0.05f, bool town = true)
         {
             if (main)
                 s.Floor("set/dirt", 5f, Mud * 0.6f, y, 110f);
@@ -35,7 +35,8 @@ namespace SmuckoDome.Game.World.Sets
                 float a = s.Rand(0, Mathf.PI * 2f);
                 s.Puddle(c + new Vector3(Mathf.Cos(a) * (hx + 3f), y + 0.012f, Mathf.Sin(a) * (hz + 3f)), s.Rand(1.5f, 3f));
             }
-            s.Town(75f, 150f, 54, -2f, 14f, 34f, new Color(1.1f, 1.12f, 1.3f));
+            if (town)
+                s.Town(75f, 150f, 54, -2f, 14f, 34f, new Color(1.1f, 1.12f, 1.3f));
         }
 
         public static void Sprinkler(SetStage s)
@@ -83,7 +84,11 @@ namespace SmuckoDome.Game.World.Sets
         {
             s.Common(Ground);
             foreach (float x in new[] { 0f, 160f, -160f })
-                Yard(s, new Vector3(x, 0, 0), 15f, 15f, x == 0f, -0.06f);
+            {
+                Yard(s, new Vector3(x, 0, 0), 15f, 15f, x == 0f, -0.06f, false);
+                // (a town each, close: the first arena's alone had its houses standing in the other two, 160 m off)
+                s.Town(52f, 68f, 40, -2f, 10f, 23f, new Color(1.1f, 1.12f, 1.3f), 0.8f, new Vector3(x, 0, 0));
+            }
         }
 
         public static void Siege(SetStage s)
