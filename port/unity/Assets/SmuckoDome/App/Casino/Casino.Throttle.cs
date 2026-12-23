@@ -9,6 +9,7 @@ using SmuckoDome.Game;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Bld = SmuckoDome.Game.World.Build;
+using L = SmuckoDome.Core.Casino.CasinoLayout;
 using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.App.Lobby
@@ -209,6 +210,7 @@ namespace SmuckoDome.App.Lobby
         public static List<Casino.BuildStep> BuildSteps(Transform m) => new List<Casino.BuildStep>
         {
             new Casino.BuildStep("room", () => Room(m)),
+            new Casino.BuildStep("reflections", () => Mirrored(m)),
             new Casino.BuildStep("stairs", () => Stairs(m)),
             new Casino.BuildStep("lounge", () => BuildLounge(m)),   // (THE LOUNGE: LILITH'S own room, CasinoRoom.Lounge.cs)
             new Casino.BuildStep("bar", () => { BuildBar(m); PoolCorner(m); BarLights(m); }),
@@ -218,6 +220,13 @@ namespace SmuckoDome.App.Lobby
             new Casino.BuildStep("wing", () => BuildWing(m)),   // (THE REC ROOM)
             new Casino.BuildStep("back_room", () => BuildBackRoom(m)),   // (THE BACK ROOM: craps and the Snail Derby)
         };
+
+        /// <summary>What the brass and the lacquer mirror in the three rooms (CasinoKit.Reflections; THE LOUNGE has its own mood).</summary>
+        static void Mirrored(Transform m)
+        {
+            foreach (var (lo, hi) in new[] { (-L.Half, L.Half), (L.WingLo, L.WingHi), (L.BackLo, L.BackHi) })
+                CasinoKit.Reflections(m, C + new Vec3((lo.X + hi.X) * 0.5f, 5f, (lo.Y + hi.Y) * 0.5f), new Vec3(hi.X - lo.X + 0.3f, 12f, hi.Y - lo.Y + 0.3f));
+        }
     }
 
     public sealed partial class CasinoArea
