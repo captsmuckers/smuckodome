@@ -84,13 +84,20 @@ namespace SmuckoDome.Tests.PlayMode
             AvatarSkin.Force = true;
             LogAssert.ignoreFailingMessages = true;
             foreach (var l in CoreLooks.List)
+            foreach (bool wedged in new[] { false, true })   // (fallen; or tipped over and wedged with its idle on)
             {
                 var root = new GameObject("lie_test");
                 root.transform.position = new Vector3(0f, (float)(BodyH * 0.5), 0f);
                 var rig = CharacterRig.Build(root.transform, l.Id, BodyH);
                 rig!.Play("idle", 0.0);
                 yield return null;
-                rig.Play("die", 0.0);
+                if (wedged)
+                {
+                    root.transform.rotation = Quaternion.Euler(0f, 0f, 87f);
+                    root.transform.position = new Vector3(0f, 0.4f, 0f);
+                }
+                else
+                    rig.Play("die", 0.0);
                 yield return new WaitForSeconds(1.6f);
                 var bones = new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand, HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot, HumanBodyBones.Head, HumanBodyBones.Hips };
                 var was = System.Array.ConvertAll(bones, b => rig.Skin!.Bone(b)!.position);
@@ -106,7 +113,9 @@ namespace SmuckoDome.Tests.PlayMode
                         was[k] = p;
                     }
                 }
-                Assert.Less(most, 0.0005f, l.Id + ": hands, feet, head and hips stay where they lie");
+                Assert.Less(most, wedged ? 0.004f : 0.0005f, l.Id + (wedged ? " wedged" : "") + ": hands, feet, head and hips stay where they lie");
+                if (wedged)
+                    Assert.Less(rig.Skin!.SitDrop, 0.01f, l.Id + " wedged: not seated");
                 Object.Destroy(root);
             }
             for (int i = 0; i < 5; i++)

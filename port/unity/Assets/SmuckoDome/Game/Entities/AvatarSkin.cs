@@ -324,6 +324,8 @@ namespace SmuckoDome.Game.Entities
         static bool _sitLooked;
         HumanPose _sitPose;
         float _sitT, _sitBlend;
+        bool _seated;
+        PlayerBody? _rider;
         int _sitPick = -1;
         /// <summary>How much of the seated idle a sitter's upper body takes (legs half: the seat's own pose keeps them on it).</summary>
         public const float SitUpper = 0.85f, SitLegs = 0.35f;
@@ -345,7 +347,8 @@ namespace SmuckoDome.Game.Entities
         float SitIdleWeight()
         {
             float want = 0f;
-            if (SitClips() != null && SitDrop > 0.02f)
+            _seated = SitDrop > (_seated ? 0.02f : 0.05f);   // (two edges: the idle changes the pose this is measured on, so one edge could flicker; a seat is 0.3 m)
+            if (SitClips() != null && _seated)
             {
                 var pb = Rig != null ? Rig.GetComponentInParent<PlayerBody>() : null;
                 if (pb == null || pb.SeatedIn == null)
@@ -418,10 +421,16 @@ namespace SmuckoDome.Game.Entities
                 float w = 1f - Mathf.InverseLerp(0.35f, 0.8f, up);
                 // (lying down with the knees bent isn't sitting. 2026-12-22: a knocked or sleeping body was, just: on one picture it was lowered enough to
                 // count as seated, the seated idle came in and changed the pose, on the next it wasn't any more: arms and legs shook all the while)
-                if (Bone(HumanBodyBones.Head) is Transform head)
+                // By the clip, not by how it leans: whoever sits, however far back, sits as before.
+                if (Rig!.Anim != null && Rig.Anim["die"] is AnimationState down && down.enabled)
+                    w *= 1f - Mathf.Clamp01(down.weight);
+                // Nor is a body that lies there wedged, tipped over, when that clip is over (Big Rick's yard); in a vehicle it's the vehicle that tips.
+                if (Rig.Holder.up.y < 0.65f)
                 {
-                    var back = head.position - hip.position;
-                    w *= Mathf.InverseLerp(0.4f, 0.7f, back.magnitude > 1e-4f ? back.y / back.magnitude : 1f);
+                    if (_rider == null)
+                        _rider = Rig.GetComponentInParent<PlayerBody>();
+                    if (_rider == null || _rider.SeatedIn == null)
+                        w *= Mathf.InverseLerp(0.35f, 0.65f, Rig.Holder.up.y);
                 }
                 want = Mathf.Max(0f, hip.position.y - _kHips.position.y) * w;
             }
