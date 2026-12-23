@@ -409,7 +409,7 @@ namespace SmuckoDome.App.Lobby
                 return null;
             var c = L.At(CasinoRoom.Cashier);
             var pos = c + new Vec3(0.15f, 1.95f, 2.05f);
-            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(c + new Vec3(0, 1.2f, 0.6f) - pos), Key = "counter" };
+            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(c + new Vec3(0, 1.2f, 0.6f) - pos), Look = true, Key = "counter" };
         }
     }
 }

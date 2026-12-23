@@ -217,7 +217,7 @@ namespace SmuckoDome.App.Lobby
             i = Math.Clamp(i, 0, Math.Max(0, Prizes.Count - 1));
             var c = LedgeC(i);
             var pos = c + new Vec3(0, 0.95f, 1.6f);
-            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(c + new Vec3(0, 0.55f, -0.9f) - pos), Key = i.ToString() };
+            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(c + new Vec3(0, 0.55f, -0.9f) - pos), Look = true, Key = i.ToString() };
         }
     }
 }
