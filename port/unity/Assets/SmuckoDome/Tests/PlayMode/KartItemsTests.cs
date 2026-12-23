@@ -567,7 +567,7 @@ namespace SmuckoDome.Tests.PlayMode
             var d = w.Given < KartRace.ItemTable.Count ? KartRace.ItemTable[w.Given] : KartRace.ItemTable.Find(x => L(R.LabM, "used_" + x.Id) == 0L);
             if (d == null)
                 return;
-            if (d.Id != KartRace.Phone && d.Rolls != null && !d.Rolls(R))
+            if (d.Big ? R.BigOut || R.LilithOnTrack : d.Id != KartRace.Phone && d.Rolls != null && !d.Rolls(R))   // (the big three: no waiting out the rest between them here, or a short race ends first)
                 return;   // (a gunship or a tank: when one may come)
             var racing = m.Racers.Where(r => !r.R.Fin && r.R.Cpu && r.R.SpinT <= 0.0 && r.R.TankT <= 0.0).OrderBy(r => r.R.Rank).ToList();
             if (racing.Count == 0)
