@@ -133,7 +133,7 @@ namespace SmuckoDome.App.Yard
             if (name == "poof" && Vec3.Distance(pos, YardGames.Hoop) < 0.5f)
                 G.Fx("hoop", YardGames.Hoop, size);
             else
-                G.Fx(name, pos, name == "poof" && Vec3.Distance(pos, YardGames.Hole) < 0.5f ? size * 0.3 : size);
+                G.Fx(name, pos, name == "poof" && Vec3.Distance(pos, YardGames.Hole) < 0.5f ? size * 0.12 : size);
         }
         public void Sfx(string ev, Vec3 pos, double size, double pitch) => G.Sfx(ev, pos, size, pitch);
         public void Boards(string hoop, string lane)

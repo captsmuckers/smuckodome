@@ -440,7 +440,7 @@ namespace SmuckoDome.App.Yard
                 foreach (float s in Sides)
                     bulbs.Add(V(s * 1.1f, 2.06f, 0.95f) + V(0, -1f, 0.1f).normalized * 0.06f);
             Bulbs("can bulbs", t, bulbs, 0.055f);
-            Show("tin wall", t, Mat("tin", 0.4f, 0f, 0.62f), p => p.Sheet(264, 1, new Rect(0, 0, 1, 1), (u, v) => V((u - 0.5f) * 4f, v * 1.6f, 1.595f + 0.034f * Mathf.Sin(u * Mathf.PI * 2f * 33f)), Vector3.back), default, true);
+            Show("tin wall", t, Mat("tin", 0.4f, 0f, 0.85f), p => p.Sheet(264, 1, new Rect(0, 0, 1, 1), (u, v) => V((u - 0.5f) * 4f, v * 1.6f, 1.595f + 0.034f * Mathf.Sin(u * Mathf.PI * 2f * 33f)), Vector3.back), default, true);
             // what earlier rounds left at the foot of the wall
             var rnd = new System.Random(9);
             for (int i = 0; i < 7; i++)
