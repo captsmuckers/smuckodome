@@ -180,6 +180,22 @@ $B talks --llm=http://127.0.0.1:9990 --out=talks.tsv --seed=1 --time-scale=0.015
 ```
 `--time-scale` shrinks the measured times, so a slow CPU run retries as often as a GPU does.
 
+### Variety and made-up history
+
+- `Freshness.cs`: each line gets an angle ("dry understatement", "a soft warning about the drink"), dealt like a shuffled deck, about her,
+  the drink, the room or what was just said, never the player's past. The words and openings of her last 14 lines, to anyone, cool down
+  through a `logit_bias` on the line call: no prompt, no retry, and she never sees the word. Only words that are one token (asked of
+  llama-server's `/tokenize` once a word): a bias on a piece of a word garbles others.
+- `LineMadeUp.cs` (part of `HistoryClaim`): what a calm line says a player did or keeps doing that tonight doesn't show is cut or
+  retried. When she snaps, anything goes. The chip count is in her prompt only when money comes up.
+- Slips that cost a retry before are mended in place: "Ah, Rosa.", "Another ...", the third pour that opens with the drink, "a shot".
+
+`measure_talks.py FILE.tsv...` counts it (`--claims` prints the calm lines to judge by hand, `--pairs BEFORE AFTER N` random answers to
+the same questions); `cli/talks_night.txt` is one long night with three customers. On a graphics card, before and after in one command:
+```
+tools/bartender/talks_batch.sh        # results and summary.txt in ~/pctest_out/lilith-variety
+```
+
 ## Measured on the VM (CPU only: Ryzen 9 3950X, 12 vCPU, no GPU)
 
 Other agents were busy on the VM (load average 4-9), so these are busy-machine numbers.
