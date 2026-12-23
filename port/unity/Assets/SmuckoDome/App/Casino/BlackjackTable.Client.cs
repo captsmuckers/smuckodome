@@ -64,44 +64,25 @@ namespace SmuckoDome.App.Lobby
                 var to = L.At(BjSeats.Bj) - o;
                 to.Y = 0;
                 dir = Vec3.Normalize(to);
-                if (OnModel)
-                    return OverRail(i, k, n, dir);
+                if (Drawn)
+                    return HandOnFelt(i, k, n, dir);   // (BlackjackTable.Look.cs)
             }
             var x = Vec3.Normalize(Vec3.Cross(Vec3.UnitY, -dir));   // (Godot Basis.looking_at: z = -dir, x = up x z)
             var p = o + x * (float)((k - (n - 1) * 0.5) * w) + new Vec3(0, 0.002f + 0.003f * k, 0);
             return Flat(p, dir);
         }
 
-        /// <summary>The table model is what's drawn here (Models.Load: null without the pack, on a server and in the tests): the cards lie as its rail
-        /// asks. Without it they lie flat on the plain table, where Godot had them.</summary>
-        static bool OnModel => SmuckoDome.Game.World.Models.Load(TableModel) != null;
+        /// <summary>The kit's table is what's drawn here: the hands lie as it asks. A server and the tests keep Godot's flat hand at its spot.</summary>
+        static bool Drawn => SmuckoDome.Game.World.Build.Draws;
 
         /// <summary>CardPose, and where that's my own hand a little higher: long hands side by side touch, and then mine lies on top on my
         /// screen.</summary>
         public static Pose HandPose(int i, int k, int n, bool mine)
         {
             var at = CardPose(i, k, n);
-            if (mine && i < BjSeats.Seats && OnModel)
+            if (mine && i < BjSeats.Seats && Drawn)
                 at.position += Vector3.up * 0.018f;
             return at;
-        }
-
-        /// <summary>How far out from the table's middle the near edge of place i's cards lies: past the model's padded rail, short of what my desk
-        /// hides from my seat.</summary>
-        static readonly float[] NearEdge = { 1.375f, 1.285f, 1.235f, 1.235f, 1.285f, 1.375f };
-
-        /// <summary>Card k of n at place i on the table model (2026-12-23: the places' cards lay under its rail, which hid their middle). They lean on
-        /// the rail, their far edge up on it and their near edge down on the wood, tipped towards the player; a longer hand lies closer
-        /// together (every corner still shows its rank and suit), so that it hardly reaches the neighbours'.</summary>
-        static Pose OverRail(int i, int k, int n, Vec3 dir)
-        {
-            const float nearY = 0.918f, farY = 0.953f;   // (over the rail's 0.938 all the way: measured on the model for every place, up to 6 cards)
-            var x = Vec3.Normalize(Vec3.Cross(Vec3.UnitY, -dir));
-            float tip = MathF.Asin((farY - nearY) / Card.H), step = Math.Min((float)Step, Math.Max(0.064f, 0.21f / Math.Max(1, n - 1)));
-            var up = dir * MathF.Cos(tip) + new Vec3(0, MathF.Sin(tip), 0);   // (along the card, to its top)
-            var p = L.At(BjSeats.Bj) - dir * NearEdge[i] + new Vec3(0, nearY + 0.003f * k, 0) + up * (Card.H * 0.5f) + x * ((k - (n - 1) * 0.5f) * step);
-            var face = Vec3.UnitY * MathF.Cos(tip) - dir * MathF.Sin(tip);
-            return new Pose(p.ToUnity(), Quaternion.LookRotation(up.ToUnity(), face.ToUnity()));
         }
 
         /// <summary>blackjack.gd:100-101 shoe_xf.</summary>
@@ -275,6 +256,8 @@ namespace SmuckoDome.App.Lobby
                 if (TotalTexts[i] is SmuckoDome.Game.World.WorldText tt)
                 {
                     tt.Text = Totals[i].Text ?? "";
+                    if (i < BjSeats.Seats)   // (between the neighbours')
+                        tt.PixelSize = Math.Min(0.0036, 0.28 / Math.Max(1.0, SmuckoDome.Game.World.Build.TextSize(tt.Text, 30, 1.0).X));
                     tt.Color = Totals[i].Col.ToUnity();
                 }
             Leds();

@@ -22,6 +22,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// <code>
     /// kit x,z,yaw                        the casino kit's sample there
     /// at x,z / chips N                   the host's player stands there / has so many
+    /// me off / me on                     that player isn't drawn (the game hides you from your own eyes at a machine)
     /// press TABLE BUTTON                 that player presses it, for real (the log has the refusal, "" = pressed)
     /// hide NAME                          an object of that name off (to look behind it)
     /// spin MACHINE A,B,C BET              a slot machine's spin, landing on those stops
@@ -75,6 +76,7 @@ namespace SmuckoDome.Tests.PlayMode
             ArtLook.Place = "casino";
             IEnumerator Secs(double s)
             {
+                cam.enabled = false;   // (nobody looks: ten times as fast)
                 for (double t = 0; t < s; t += Time.deltaTime > 0 ? Time.deltaTime : 0.02)
                 {
                     gs.Tick();
@@ -108,6 +110,9 @@ namespace SmuckoDome.Tests.PlayMode
                     Debug.Log("CasinoStudio: press " + p[1] + " " + p[2] + " \"" + c.Btn.Press(1, p[1], p[2]) + "\"");
                     yield return Secs(0.35);
                 }
+                else if (p[0] == "me")
+                    foreach (var r in ((SmuckoDome.Game.Entities.PlayerBody)gs.PlayersByPeer[1]).GetComponentsInChildren<Renderer>(true))
+                        r.forceRenderingOff = p[1] == "off";
                 else if (p[0] == "chips")
                     c.WalletOf(1)!.Chips = long.Parse(p[1]);
                 else if (p[0] == "hide")
@@ -180,6 +185,7 @@ namespace SmuckoDome.Tests.PlayMode
                     var at = L.At(new Vec3(a[0], a[1], a[2])).ToUnity();
                     cg.transform.SetPositionAndRotation(at, Quaternion.LookRotation(L.At(new Vec3(a[3], a[4], a[5])).ToUnity() - at, Vector3.up));
                     cam.fieldOfView = p.Length > 3 ? F(p[3])[0] : 60f;
+                    cam.enabled = true;
                     for (int i = 0; i < 6; i++)
                         yield return null;
                     yield return new WaitForEndOfFrame();
