@@ -2,13 +2,14 @@
 # THE YARD's pictures by a script (App/Yard/YardFilm.cs has the script's format): a --host client of
 # port/unity/Builds/LinuxClient under its own Xvfb, no GPU needed, its own settings folder.
 # Usage: LAB_PORT=7970 tools/yard_film.sh SCRIPT [extra client args]
+#   JOIN=127.0.0.1:7970: a player who joins the host already running there (that one with --yard-live)
 #   CLI=client  SIZE=1280x720  DISPLAY_N=95  TIMEOUT=3600  LOG=/path
 set -u
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 CLI="${CLI:-$REPO/port/unity/Builds/LinuxClient/SmuckoDome.x86_64}"
 SCRIPT=${1:?usage: yard_film.sh SCRIPT}; shift
 PORT=${LAB_PORT:?set LAB_PORT}
-if (( PORT < 7800 || PORT > 7989 )); then echo "LAB_PORT must be 7800-7989" >&2; exit 2; fi
+if (( PORT < 7800 || PORT > 8029 )); then echo "LAB_PORT must be 7800-8029" >&2; exit 2; fi
 SIZE=${SIZE:-1280x720}; DN=${DISPLAY_N:-95}
 [ -x "$CLI" ] || { echo "no client at $CLI" >&2; exit 1; }
 [ -e /tmp/.X11-unix/X$DN ] && { echo "display :$DN is taken" >&2; exit 1; }
@@ -45,7 +46,7 @@ PY
 F=$!
 trap 'kill $X $F 2>/dev/null; rm -rf "$TMP/cfg"' EXIT
 DISPLAY=:$DN PULSE_SERVER=unix:/nonexistent XDG_CONFIG_HOME="$TMP/cfg" timeout "${TIMEOUT:-3600}" "$CLI" -screen-width "${SIZE%x*}" -screen-height "${SIZE#*x}" -screen-fullscreen 0 \
-	-logFile "$LOG" -- --host --port=$PORT --mode=lobby --name="${NAME:-Smucko}" --no-intro --bartender=off --mute --no-update --yard-film="$SCRIPT" "$@" >/dev/null 2>&1
+	-logFile "$LOG" -- $([ -n "${JOIN:-}" ] && echo "--join=$JOIN" || echo "--host --port=$PORT --mode=lobby") --name="${NAME:-Smucko}" --no-intro --bartender=off --mute --no-update --yard-film="$SCRIPT" "$@" >/dev/null 2>&1
 echo "exit $?  log $LOG"
 grep -h "YardFilm:" "$LOG"
 grep -hE "Exception|error CS" "$LOG" | cut -c1-200 | sort | uniq -c | sort -rn | head -5

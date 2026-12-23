@@ -89,6 +89,7 @@ namespace SmuckoDome.Game.Camera
         bool _hasPivot;
         readonly CameraFollow _follow = new CameraFollow();
         readonly List<int> _excl = new List<int>();
+        float _under = float.PositiveInfinity;
         Vec3 _camPos;
         Quat _camRot = Quat.Identity;
         Input.GameControls? _controls;
@@ -119,6 +120,7 @@ namespace SmuckoDome.Game.Camera
             ExtraFov = 0.0;
             Pull = 0.0;
             _follow.Reset();
+            _under = float.PositiveInfinity;
             DistMaxNow = mode.CamDistMax;
             FocusOffset = Vec3.Zero;
             Distance = (float)mode.CamDist;
@@ -365,6 +367,13 @@ namespace SmuckoDome.Game.Camera
             float len = (float)want;
             if (phys != null)
                 len = Math.Max(0f, phys.SphereCast(armOrigin, bz, 0.25f, (float)want + 0.15f, 1u, _excl, skipPuppets: true) - 0.15f);   // SpringArm3D margin 0.15
+            // (in at once, out again over a moment: driving out from under it the view would leap back)
+            float open = mode.CamArm(armOrigin, bz, len);
+            _under = open < len ? open : _under + (float)dt * 9f;
+            if (_under < len)
+                len = _under;
+            else
+                _under = float.PositiveInfinity;
             if (inRoom)
                 len = Math.Min(len, RoomExit(armOrigin, bz, camRoom, RoomMargin));
             ArmLength = Math.Min(len, (float)want);
