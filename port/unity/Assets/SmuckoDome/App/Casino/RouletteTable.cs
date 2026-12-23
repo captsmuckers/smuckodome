@@ -186,7 +186,7 @@ namespace SmuckoDome.App.Lobby
                         col = new Rgba(0.7f, 0.12f, 0.12f);
                     else if (sq == "black")
                         col = new Rgba(0.12f, 0.12f, 0.14f);
-                    Bld.Box(Root, new Vec3(r.W - 0.04f, 0.012f, r.H - 0.04f), L.At(new Vec3(r.X + r.W * 0.5f, Top + 0.016f, r.Z + r.H * 0.5f)), col, default, false);
+                    SquareLook(sq, col, new Vec3(r.W - 0.04f, 0.012f, r.H - 0.04f), L.At(new Vec3(r.X + r.W * 0.5f, Top + 0.016f, r.Z + r.H * 0.5f)));
                     // roulette.gd:288-290: the square's name painted on it
                     var pl = SmuckoDome.Game.World.WorldText.Of(Bld.Paint(Root, LabelOf(sq), L.At(new Vec3(r.X + r.W * 0.5f, Top + 0.024f, r.Z + r.H * 0.5f + r.H * 0.28f)), 28,
                         new Rgba(1, 0.95f, 0.8f)));

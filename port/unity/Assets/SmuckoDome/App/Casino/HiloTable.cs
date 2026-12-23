@@ -154,16 +154,15 @@ namespace SmuckoDome.App.Lobby
         /// card; a placeholder cabinet (the PC's view draws the real one).</summary>
         protected override void BuildGame()
         {
-            DeskBtn("play", 0.0, -0.02, new ButtonOptions { Glyph = "DEAL", Label = "DEAL BUTTON", Color = new Rgba(0.35f, 0.9f, 0.3f), Size = new Vec3(0.34f, 0.055f, 0.22f), GlyphH = 0.085 });
-            DeskBtn("cash", 0.0, -0.42, new ButtonOptions { Glyph = "CASH OUT", Label = "CASH OUT", Color = new Rgba(1.0f, 0.75f, 0.15f), Size = new Vec3(0.36f, 0.055f, 0.22f), GlyphH = 0.065 });
-            MBtn("hi", HiAt, Vec3.UnitX, Vec3.UnitY, new ButtonOptions { Glyph = "HIGHER", Label = "HIGHER", Color = new Rgba(0.3f, 0.6f, 1.0f), Size = new Vec3(0.38f, 0.06f, 0.3f), GlyphH = 0.05 });
-            MBtn("lo", LoAt, Vec3.UnitX, Vec3.UnitY, new ButtonOptions { Glyph = "LOWER", Label = "LOWER", Color = new Rgba(0.95f, 0.35f, 0.55f), Size = new Vec3(0.38f, 0.06f, 0.3f), GlyphH = 0.05 });
+            DeskBtn("play", 0.0, -0.02, new ButtonOptions { Glyph = "DEAL", Label = "DEAL BUTTON", Color = new Rgba(0.10f, 0.40f, 0.09f), Size = new Vec3(0.34f, 0.055f, 0.22f), GlyphH = 0.085 });
+            DeskBtn("cash", 0.0, -0.42, new ButtonOptions { Glyph = "CASH OUT", Label = "CASH OUT", Color = new Rgba(0.66f, 0.40f, 0.04f), Size = new Vec3(0.36f, 0.055f, 0.22f), GlyphH = 0.065 });
+            MBtn("hi", HiAt, Vec3.UnitX, Vec3.UnitY, new ButtonOptions { Glyph = "HIGHER", Label = "HIGHER", Color = new Rgba(0.07f, 0.22f, 0.55f), Size = new Vec3(0.38f, 0.06f, 0.3f), GlyphH = 0.05 });
+            MBtn("lo", LoAt, Vec3.UnitX, Vec3.UnitY, new ButtonOptions { Glyph = "LOWER", Label = "LOWER", Color = new Rgba(0.50f, 0.05f, 0.15f), Size = new Vec3(0.38f, 0.06f, 0.3f), GlyphH = 0.05 });
             MCollider(new Vec3(0.8f, 2.6f, 1.5f), new Vec3(0, 1.3f, 0));
             if (!Bld.Draws)
                 return;
-            Bld.Box(Mroot, new Vec3(0.8f, 2.4f, 1.5f), new Vec3(0, 1.2f, 0), Dark(Tint, 0.2f), default, false);
-            Bld.Box(Mroot, new Vec3(0.04f, 0.96f, 1.36f), new Vec3(0.41f, 1.5f, 0), new Rgba(0.04f, 0.3f, 0.32f), default, false);
-            Bld.Box(Mroot, new Vec3(0.9f, 0.5f, 1.6f), new Vec3(0.02f, 2.63f, 0), new Rgba(0.15f, 0.08f, 0.12f), default, false);
+            WingCab.Hilo(Mroot);
+            _look = new HiloLook(Mroot);
             CasinoSigns.Plate(Mroot, "hilo", "HI-LO", 'y', new Vec3(0.47f, 2.64f, 0), 0.5f, 90f);   // (hilo.gd:204)
             BuildLed(new Vec3(0.43f, 2.17f, 0), 1.3f, 0.24f);   // (hilo.gd:207)
             // hilo.gd:208-211 + 224-235 _side_label: the arrows over HIGHER and under LOWER
@@ -182,6 +181,17 @@ namespace SmuckoDome.App.Lobby
         public int BigCard = -1, Deals;
         public readonly List<int> HistShown = new List<int>();
         int _shown = -2;
+        HiloLook? _look;
+        int _drawn;
+        /// <summary>The new card hasn't turned yet: the caps don't give its rank away with the odds.</summary>
+        bool _faceDown;
+
+        protected override void GameClientTick(double dt)
+        {
+            _look?.Tick(dt);
+            _faceDown = _look != null && _look.FaceDown;
+            Caps("hi", "lo");
+        }
 
         protected override void ReadView(GdDict<string, object?> s)
         {
@@ -219,7 +229,7 @@ namespace SmuckoDome.App.Lobby
         {
             if (bid != "hi" && bid != "lo")
                 return "";
-            string o = Odds(bid == "hi");
+            string o = _faceDown ? "" : Odds(bid == "hi");
             return (bid == "hi" ? "HIGHER" : "LOWER") + (o != "" && o != "-" ? "\n" + o : "");
         }
 
@@ -254,9 +264,13 @@ namespace SmuckoDome.App.Lobby
                     After(Card.Slide + Card.FlipTime * 0.5, () => FlipFx(last));
                 }
             }
+            int deals = _drawn;
+            _drawn = Deals;
             HistShown.Clear();
             for (int k = CHist.Count - 2; k >= 0 && HistShown.Count < 6; k--)
                 HistShown.Add(CHist[k]);
+            if (deals != Deals)
+                _look?.Deal(BigCard, HistShown);   // (now: a card that loses is followed at once by an empty state)
             if (COn)
                 LedSet("BET " + W.Fmt(CBet) + "   " + MultX(CMult) + "\nCASH OUT " + (CStep > 0 ? W.Fmt(W.PayOf(CBet, CMult)) : "-"), new Rgba(0.45f, 1.0f, 0.55f));
             else

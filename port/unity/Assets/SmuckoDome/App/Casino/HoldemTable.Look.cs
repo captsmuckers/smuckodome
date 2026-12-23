@@ -13,7 +13,7 @@ namespace SmuckoDome.App.Lobby
 {
     /// <summary>
     /// The hold'em table's look (2026-12-23, from the casino kit): a walnut oval on two turned pillars, green felt with a brass inlay for the
-    /// betting line, a padded leather rail, a desk on its own slim leg at every place. Sizes come from the table's rules (A, B, Top); the
+    /// betting line, a padded leather rail, a desk on two brass arms at every place. Sizes come from the table's rules (A, B, Top); the
     /// colliders, places and cards are HoldemTable.cs's.
     /// </summary>
     public sealed partial class HoldemTable
@@ -45,14 +45,14 @@ namespace SmuckoDome.App.Lobby
             b.Done();
         }
 
-        /// <summary>Place i's desk on its leg.</summary>
+        /// <summary>Place i's desk, carried by the table: two brass arms out of its apron.</summary>
         void DeskLook(Frame f)
         {
             if (!Bld.Draws)
                 return;
             var b = new KitBuilder(Root, default, default, "poker desk");
             b.Desk(f.C, f.N, f.D, 0.83f, 0.42f, thick: 0.04f);
-            b.Leg(new Vec3(f.C.X, L.C.Y, f.C.Z), 0.93f);
+            b.Arms(f.C - f.Out * 0.222f + new Vec3(0, Top - 0.115f - 1.0f, 0), f.C - f.N * 0.043f - f.D * 0.02f, f.Out, f.Right, 0.46f);   // (f.C: 0.3 out from the felt, 1 m up)
             b.Done();
         }
     }

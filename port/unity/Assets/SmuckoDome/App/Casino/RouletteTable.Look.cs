@@ -76,7 +76,7 @@ namespace SmuckoDome.App.Lobby
             b.Bar(CasinoKit.Brass, KitBuilder.Circle(new Vec3(0, floor + 0.062f, 0), rIn, 96), 0.022f, 0.016f, true, 8);
             b.Bar(CasinoKit.Brass, KitBuilder.Circle(new Vec3(0, floor + 0.062f, 0), rNum, 80), 0.022f, 0.016f, true, 8);
             // the cone, inlaid, and the turret with its four arms
-            b.Turn(CasinoKit.Mahogany, new[] { new Vector2(rNum, floor + 0.055f), new Vector2(0.80f, floor + 0.115f), new Vector2(0.45f, floor + 0.19f), new Vector2(0.26f, floor + 0.235f) }, default, default, 80);
+            b.Turn(CasinoKit.Walnut, new[] { new Vector2(rNum, floor + 0.055f), new Vector2(0.80f, floor + 0.115f), new Vector2(0.45f, floor + 0.19f), new Vector2(0.26f, floor + 0.235f) }, default, default, 80);
             b.Bar(CasinoKit.Brass, KitBuilder.Circle(new Vec3(0, floor + 0.118f, 0), 0.80f, 72), 0.014f, 0.010f, true, 6);
             for (int i = 0; i < 8; i++)
             {
@@ -155,6 +155,16 @@ namespace SmuckoDome.App.Lobby
                 pts.Add(new Vec3(p.x, Top + 0.022f, p.y));
             b.Rail(pts, 0.11f, CasinoKit.Leather(new Rgba(0.24f, 0.065f, 0.04f)), true, 0.07f);
             b.Box(CasinoKit.Felt(CasinoKit.FeltGreen), new Vec3(rs.X + 0.02f, 0.02f, rs.Y + 0.02f), new Vec3(0, Top + 0.004f, 0), 0.004f);
+            b.Done();
+        }
+
+        /// <summary>One square of the layout: coloured cloth with a fine brass edge.</summary>
+        void SquareLook(string sq, Rgba col, Vec3 size, Vec3 at)
+        {
+            var cloth = col.R > 0.5f ? new Rgba(0.36f, 0.022f, 0.032f) : col.G > 0.45f ? new Rgba(0.025f, 0.30f, 0.12f) : col.G < 0.2f ? new Rgba(0.035f, 0.035f, 0.042f) : new Rgba(0.028f, 0.20f, 0.115f);
+            var b = new KitBuilder(Root, at, default, "square " + sq);
+            b.Box(CasinoKit.Brass, new Vec3(size.X + 0.008f, size.Y - 0.002f, size.Z + 0.008f), default, 0.002f);
+            b.Box(CasinoKit.Felt(cloth), size, default, 0.003f);
             b.Done();
         }
 

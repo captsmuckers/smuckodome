@@ -20,10 +20,9 @@ namespace SmuckoDome.App.Lobby
     /// remote player: started from the server's state, stepped at once with my bits, rewound and replayed when a server sync
     /// differs, kept just ahead of the server's clock), the spectators' view (the view packets, ball positions interpolated),
     /// what the cabinet shows now (<see cref="Src"/>, <see cref="LampLit"/>, <see cref="Dmd"/>, <see cref="BallAt"/>, the
-    /// flippers, the plunger, the drop targets, the flasher, the chaser bulbs, the GRILLMASTERS card), the sounds, and the
+    /// flippers, the plunger, the drop targets, the flasher, the chaser bulbs, the HOUSE LEGENDS card), the sounds, and the
     /// machine camera (in a game: fixed over the lockdown bar, my body hidden; between games: a vantage over the bar).
-    /// The real look (cabinet, playfield art, wireform ramp, inserts, backglass, DMD) is the PC's view card; a placeholder
-    /// cabinet with moving balls and flippers is drawn here.
+    /// The look (cabinet, field, ramp, lamps, backglass) is <see cref="PinballView"/>.
     /// </summary>
     public sealed partial class PinballTable
     {
@@ -494,7 +493,7 @@ namespace SmuckoDome.App.Lobby
                 DrawIdle();
             else
                 Draw(src);
-            ShowLooks();
+            ShowLooks(dt);
         }
 
         /// <summary>pinball.gd:1315-1342 _draw_idle: the attract mode (a lamp wave, the chasers, the display's pages).</summary>
@@ -691,84 +690,6 @@ namespace SmuckoDome.App.Lobby
             if (own != 0 && own != MeId)
                 return false;
             return !(Cs.Get("on", false) is bool on && on);
-        }
-
-        // ------------------------------------------------------------------ the placeholder look (where something draws)
-
-        GameObject?[] _ballGo = new GameObject?[PS.MaxBalls];
-        GameObject?[] _flipGo = new GameObject?[2];
-        SmuckoDome.Game.World.WorldText? _dmdText;
-
-        /// <summary>A placeholder cabinet (pinball.gd:259-296 body, legs, lockdown bar; :537-543 the backbox; :324 the
-        /// playfield), the balls and the flippers. The PC's view card replaces it.</summary>
-        void BuildLooks()
-        {
-            var wood = new Rgba(0.13f, 0.08f, 0.22f);
-            var chrome = new Rgba(0.85f, 0.86f, 0.9f);
-            float tilt = (float)TiltDeg;
-            CasinoRoom.VBox(Root, new Vec3(0.74f, 0.34f, 1.42f), W(new Vec3(0, 0.74f, -0.72f)), wood, new Vec3(tilt, (float)Yaw, 0));
-            foreach (float s in new[] { -1f, 1f })
-                foreach (float z in new[] { -0.05f, -1.36f })
-                    CasinoRoom.VBox(Root, new Vec3(0.06f, 0.6f, 0.06f), W(new Vec3(s * 0.33f, 0.3f, z)), chrome);
-            CasinoRoom.VBox(Root, new Vec3(0.78f, 0.05f, 0.14f), W(new Vec3(0, 0.955f, -0.01f)), chrome);
-            CasinoRoom.VBox(Root, new Vec3(0.62f, 0.02f, (float)PS.H + 0.08f), W(FieldToCab(Fp(PS.W * 0.5, PS.H * 0.5 - 0.02, -0.01))),
-                new Rgba(0.04f, 0.05f, 0.2f), new Vec3(tilt, (float)Yaw, 0));
-            for (int i = 0; i < PS.MaxBalls; i++)
-            {
-                _ballGo[i] = CasinoRoom.Ball(Root, (float)PS.R, W(new Vec3(0, 1, 0)), new Rgba(0.92f, 0.93f, 0.97f));
-                _ballGo[i]?.SetActive(false);
-            }
-            for (int s = 0; s < 2; s++)
-                _flipGo[s] = CasinoRoom.VBox(Root, new Vec3((float)PS.FlRp * 2f, 0.02f, (float)PS.FlLen), W(new Vec3(0, 1, 0)), new Rgba(0.97f, 0.97f, 0.97f));
-            BuildBackglass();
-        }
-
-        /// <summary>pinball.gd:537-597 the backbox's face: the backglass, the title and the orange dot-matrix display.</summary>
-        void BuildBackglass()
-        {
-            if (!Bld.Draws)
-                return;
-            var bb = new GameObject("Backbox").transform;
-            bb.SetParent(Root, false);
-            bb.localPosition = W(new Vec3(0, 1.06f, -1.32f)).ToUnity();
-            bb.localRotation = GdSpace.EulerDegToUnity(new Vec3(-8f, (float)Yaw, 0));   // (leans back a little, toward the wall)
-            CasinoRoom.VBox(bb, new Vec3(0.76f, 0.8f, 0.24f), new Vec3(0, 0.4f, -0.1f), new Rgba(0.13f, 0.08f, 0.22f));
-            Bld.Box(bb, new Vec3(0.68f, 0.72f, 0.01f), new Vec3(0, 0.42f, 0.025f), new Rgba(0.06f, 0.03f, 0.18f), default, false);
-            CasinoSigns.Pic(bb, "moonshine", new Vec3(0, 0.49f, -0.03f), 0.48f, 0f, false);
-            Bld.Box(bb, new Vec3(0.6f, 0.14f, 0.01f), new Vec3(0, 0.1f, 0.03f), new Rgba(0.02f, 0.01f, 0.0f), default, false);
-            _dmdText = Bld.LabelText(bb, Dmd, new Vec3(0, 0.1f, 0.037f), 64, new Rgba(1.5f, 0.75f, 0.12f), false, 0.0008, 0, null, 0.0, false);
-            if (_dmdText != null)
-                _dmdText.LineSpacing = -6f / 64f * 100f;
-        }
-
-        void ShowLooks()
-        {
-            if (_dmdText != null)
-                _dmdText.Text = Dmd;
-            for (int i = 0; i < PS.MaxBalls; i++)
-            {
-                var g = _ballGo[i];
-                if (g == null)
-                    continue;
-                if (g.activeSelf != BallOn[i])
-                    g.SetActive(BallOn[i]);
-                if (BallOn[i])
-                    g.transform.position = BallAt[i].ToUnity();
-            }
-            var up = W(FieldToCab(new Vec3(0, 1, 0))) - W(FieldToCab(Vec3.Zero));
-            for (int s = 0; s < 2; s++)
-            {
-                var g = _flipGo[s];
-                if (g == null)
-                    continue;
-                var pv = PS.Pivots[s];
-                double a = FlipA[s];
-                double du = Math.Cos(a) * PS.FlLen * (s == 0 ? 1 : -1), dv = Math.Sin(a) * PS.FlLen;
-                var p0 = OnField(pv.X, pv.Y, 0.012);
-                var p1 = OnField(pv.X + du, pv.Y + dv, 0.012);
-                g.transform.position = ((p0 + p1) * 0.5f).ToUnity();
-                g.transform.rotation = Quaternion.LookRotation((p1 - p0).ToUnity(), up.ToUnity());
-            }
         }
     }
 }
