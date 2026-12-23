@@ -105,7 +105,7 @@ namespace SmuckoDome.Modes.Kart.Items
             KartWeaponArt.Shape(body, "pursuit wagon", KartWeaponArt.CopTrim);
             KartWeaponArt.Shape(body, "pursuit paint", KartWeaponArt.CopPaint).GetComponent<Renderer>().sharedMaterial = Lacquer;
             foreach (float s in new[] { -1f, 1f })   // 0, 1: the lamps on its roof; 2, 3: their light on the road, down its lane
-                Piece(l, KartKit.Ball, KartKit.Light, new Vector3(0.27f * s, 1.84f, -0.1f), Vector3.one * 0.72f);
+                Piece(l, KartKit.Ball, KartKit.Light, new Vector3(0.27f * s, 1.84f, -0.1f), Vector3.one * 0.5f);
             foreach (float s in new[] { -1f, 1f })
                 Piece(l, KartKit.Beam, KartKit.Light, new Vector3(0.6f * s, 0.12f, 2.2f), new Vector3(1.1f, 0.02f, 15f));
             foreach (float s in new[] { -1f, 1f })   // 4, 5: headlights
@@ -278,6 +278,7 @@ namespace SmuckoDome.Modes.Kart.Items
 
         GameObject? _tank;
         AudioSource? _tankLoop;
+        readonly List<Renderer> _inside = new List<Renderer>();
         float _tankAge, _dustT, _recoil;
 
         /// <summary>The kart is a tank: it swells up out of a cloud of smoke with the kart gone from sight, and pops back again.</summary>
@@ -311,6 +312,18 @@ namespace SmuckoDome.Modes.Kart.Items
                         c.gameObject.SetActive(!on);
                 _flicker = true;
                 KartShown(!on);
+                // (whoever drives it is inside: nobody hangs out of it when it goes over a jump)
+                foreach (var r in _inside)
+                    if (r != null)
+                        r.forceRenderingOff = false;
+                _inside.Clear();
+                if (on && _v.M.Game.PlayersByPeer.TryGetValue(_pid, out var who) && who is PlayerBody pb && pb.Valid)
+                    foreach (var r in pb.GetComponentsInChildren<Renderer>(true))
+                        if (!r.forceRenderingOff)
+                        {
+                            r.forceRenderingOff = true;
+                            _inside.Add(r);
+                        }
             }
             if (_tank == null)
                 return;

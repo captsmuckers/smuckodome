@@ -88,6 +88,9 @@ namespace SmuckoDome.Modes.Kart.Items
         {
             if (_root != null)
                 Object.Destroy(_root.gameObject);
+            foreach (var r in _inside)
+                if (r != null)
+                    r.forceRenderingOff = false;
             if (!_flicker)
                 Flicker(true);
         }

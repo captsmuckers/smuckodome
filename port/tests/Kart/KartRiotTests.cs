@@ -280,7 +280,7 @@ namespace SmuckoDome.Core.Tests.Kart
             // a mine ends the pursuit
             rs = Karts(100, 40);
             Fire(rs[1], "police");
-            _o.Put("mine", rs[0], _o.RoadAt(30, The("police")!.Wait));
+            _o.Put("mine", rs[0], _o.RoadAt(15, The("police")!.Wait));
             Run(3.0);
             Assert.AreEqual(1L, N("police_wrecked"));
             Assert.IsNull(The("police"));
@@ -357,6 +357,55 @@ namespace SmuckoDome.Core.Tests.Kart
             KartRace.Disarm(rs[1]);
             _o.ItemsTick(Dt, _g);
             Assert.AreEqual(l.Item, rs[1].Item);
+        }
+
+        /// <summary>It goes round whoever called it (it doesn't hit them, so it mustn't be in them), and still gets the one ahead in its lane.</summary>
+        [Test]
+        public void ThePoliceGoRoundTheirCaller()
+        {
+            foreach (double lat in new[] { 0.0, 2.0, -2.0 })
+            {
+                var rs = Karts(100, 150);
+                Way(rs[0], 100, 12.0, lat);
+                Way(rs[1], 150, 12.0, lat);
+                Assert.IsTrue(Fire(rs[0], "police"));
+                double nearest = 99.0;
+                for (int k = 0; k < 60 * 8 && The("police") is { } t; k++)
+                {
+                    Run(Dt);
+                    nearest = Math.Min(nearest, new Vector2(t.Pos.X - B(rs[0]).Position.X, t.Pos.Z - B(rs[0]).Position.Z).Length());
+                }
+                Assert.Greater(nearest, 1.9, "beside its caller, " + lat);
+                Assert.AreEqual((0, 1), (rs[0].Spun, rs[1].Spun), "and the other one's hit, " + lat);
+            }
+        }
+
+        /// <summary>It's solid: a kart flat out into its back bumps off and stays behind it, one into its side is turned away; both open it.</summary>
+        [Test]
+        public void TheTruckIsSolid()
+        {
+            foreach (var (back, lat, v) in new[] { (12.0, 0.0, 30.0), (12.0, 0.9, 19.0) })
+            {
+                var rs = Karts(20);
+                var t = _o.Put("truck", null, _o.RoadAt(60, 0.0), x => { x.S = 60; x.Uses = 8; x.Since = -9.0; });
+                double nearest = 99.0;
+                Way(rs[0], 60 - back, v, lat);
+                var b = B(rs[0]);
+                for (int k = 0; k < 60 * 3; k++)
+                {
+                    KartRace.Disarm(rs[0]);
+                    _o.ItemsTick(Dt, _g);
+                    b.Velocity += b.BasisZ * -(float)(12.0 * Dt);   // (its foot stays down)
+                    b.Position += b.Velocity * (float)Dt;
+                    // (its middle, seen from the truck: 3.7 long and 1.8 wide with the kart's own size; a knock takes a few ticks to turn it)
+                    var f = Vector3.Normalize(new Vector3(t.Vel.X, 0, t.Vel.Z));
+                    var d = b.Position - t.Pos;
+                    nearest = Math.Min(nearest, Math.Max(Math.Abs(d.Dot(f)) / KartRace.TruckHalfL, Math.Abs(d.X * f.Z - d.Z * f.X) / KartRace.TruckHalfW));
+                }
+                Assert.Greater(nearest, 0.65, "never in it");
+                Assert.Greater(N("spilled"), 0L);
+                Assert.AreEqual(0, rs[0].Spun);
+            }
         }
 
         /// <summary>On every track: the leader, just driving on, catches it and gets something out of it.</summary>
