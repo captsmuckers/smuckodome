@@ -126,7 +126,7 @@ namespace SmuckoDome.App.Lobby
             if (Bld.Draws)
             {
                 Bld.Box(Root, new Vec3(ps.X, 0.03f, ps.Y), L.At(c + new Vec3(0, 0.015f, 0)), CasinoRoom.Felt, default, false);
-                Bld.Paint(Root, "BACKYARD CRAPS", L.At(c + new Vec3(-0.6f, 0.035f, 0.3f)), 70, new Rgba(1, 0.95f, 0.75f), 180.0);   // (craps.gd:198)
+                Bld.Paint(Root, "BACK ROOM CRAPS", L.At(c + new Vec3(0f, 0.035f, 0.3f)), 48, new Rgba(1, 0.95f, 0.75f), 180.0);   // (craps.gd:198)
             }
             foreach (var s in new[] { -1f, 1f })
                 Bld.Box(Root, new Vec3(ps.X + 0.4f, 0.5f, 0.2f), L.At(new Vec3(c.X, 0.25f, c.Z + s * (ps.Y * 0.5f + 0.1f))), rail);

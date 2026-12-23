@@ -85,7 +85,7 @@ namespace SmuckoDome.Core.Casino
         /// <summary>bar.gd:52</summary>
         public const int ToastChips = 10;
         /// <summary>bar.gd:54</summary>
-        public static readonly string[] ScratchSyms = { "GNOME", "PIE", "FLAMINGO", "HORSESHOE", "BISCUIT", "TOILET" };
+        public static readonly string[] ScratchSyms = { "GNOME", "DICE", "FLAMINGO", "HORSESHOE", "BISCUIT", "SKULL" };
         /// <summary>bar.gd:55 SCRATCH_PAY: x the card's price, per symbol (ScratchSyms order).</summary>
         public static readonly int[] ScratchPay = { 2, 3, 5, 10, 20, 50 };
         /// <summary>bar.gd:529 SCRATCH_WEIGHTS: which symbol a winning card shows (ScratchSyms order).</summary>

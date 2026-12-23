@@ -38,7 +38,7 @@ namespace SmuckoDome.App.Lobby
         {
             Spot = CasinoRoom.Cross;
             Yaw = 180.0;
-            Title = "CROSS THE STREET";
+            Title = "JAYWALK";
             Tint = new Rgba(0.95f, 0.55f, 0.05f);
         }
 
@@ -148,7 +148,7 @@ namespace SmuckoDome.App.Lobby
                     l.transform.localRotation = face;
                 _laneT[k] = l;
             }
-            CasinoSigns.Plate(Mroot, "chicken", "CROSS THE STREET", 'y', new Vec3(-0.34f, 2.42f, 0), 0.5f, 90f);   // (cross.gd:198)
+            CasinoSigns.Plate(Mroot, "jaywalk", "JAYWALK", 'y', new Vec3(-0.34f, 2.42f, 0), 0.5f, 90f);   // (cross.gd:198)
             BuildLed(new Vec3(-0.33f, 1.93f, 0), 1.5f, 0.26f);   // (cross.gd:199)
         }
 
@@ -246,7 +246,7 @@ namespace SmuckoDome.App.Lobby
                 var at = OnStreet(LaneA(Math.Max(0, WalkerLane)), 0.0);
                 Sound("kart_horn", at, 0.7, 1.3);
                 Sound("impact_light", at, 0.9, 1.4);
-                Pop("BONK!", new Rgba(1, 0.55f, 0.2f), 1.0);
+                Pop("HIT!", new Rgba(1, 0.55f, 0.2f), 1.0);
             }
             if (BonkT > 3.2)
             {
@@ -259,11 +259,11 @@ namespace SmuckoDome.App.Lobby
         {
             After(why == "bonk" ? 0.9 : 0.2, () =>
             {
-                ShowEnd(why, pay, mult, "BONK!");
+                ShowEnd(why, pay, mult, "HIT!");
                 if (pay > 0)
                     LedHold((why == "made" ? "MADE IT ACROSS!\n" : "SAFE ON THE CURB\n") + "WIN " + W.Fmt(pay) + "   " + MultX(mult), new Rgba(1.0f, 0.9f, 0.3f));
                 else
-                    LedHold("BONK!\nSEE STARS, LOSE THE BET", new Rgba(1.0f, 0.45f, 0.35f));
+                    LedHold("HIT!\nHE'LL LIVE. THE BET WON'T", new Rgba(1.0f, 0.45f, 0.35f));
             });
             if (why != "bonk")
                 After(2.0, () =>

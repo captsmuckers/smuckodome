@@ -439,7 +439,7 @@ namespace SmuckoDome.Tests.PlayMode
                 m["fx_pos_head"] = Vec3.Distance(c.FxPos("nowhere", gid), gb.Position + Vec3.UnitY * 1.9f) < 0.01f;
 
                 // pops: his own over his head; one to everyone down here
-                c.PopHead(gid, "GRANDMA", Casino.PopPink, 1.1);
+                c.PopHead(gid, "THE COUNTESS", Casino.PopPink, 1.1);
                 c.Pop(-1, L.At(new Vec3(CasinoRoom.BarX, 3, 3)), "CHEERS");
                 yield return srv.UntilTicks(() => gcas.PopsSeen.Count >= 2, 5, "the pops");
                 m["pops_gambler"] = string.Join(",", gcas.PopsSeen.ConvertAll(p => p.Text));
@@ -473,10 +473,10 @@ namespace SmuckoDome.Tests.PlayMode
                 m["welcome_pops"] = string.Join(",", c.PopsSent.GetRange(ps0, c.PopsSent.Count - ps0).ConvertAll(p => p.Text));
 
                 bool ok = (bool)m["win"]! && (string)m["kinds"]! == "Win +50,Lose -50,Push PUSH,Win +550 BIG,Win +50 BIG,Win +490" && (string)m["host_sees"]! == "Win +50,Win +550,Win +50,Win +490"
-                    && (string)m["welcome_pops"]! == "PLAY A MATCH FIRST,GRANDMA"
+                    && (string)m["welcome_pops"]! == "PLAY A MATCH FIRST,THE COUNTESS"
                     && (bool)m["yardie_none"]! && (bool)m["batch_waits"]! && (bool)m["batch_on_time"]! && (bool)m["batch_one"]! && (bool)m["own_and_quiet_push_hidden"]!
                     && (string)m["enter"]! == "" && (string)m["press"]! == "" && (double)m["pos_err"]! < 0.01 && (bool)m["fx_pos_head"]!
-                    && (string)m["pops_gambler"]! == "GRANDMA,CHEERS" && (bool)m["grandma_over_head"]! && (string)m["host_pops"]! == "CHEERS" && (int)m["words"]! == 2
+                    && (string)m["pops_gambler"]! == "THE COUNTESS,CHEERS" && (bool)m["grandma_over_head"]! && (string)m["host_pops"]! == "CHEERS" && (int)m["words"]! == 2
                     && (string)m["last_call"]! == "LAST CALL!,LAST CALL!" && (bool)m["still_yard"]!
                     && (string)m["callout"]! == "BIG WIN AT BLACKJACK / 1 / BIG WIN AT BLACKJACK / True";
                 m["ok"] = ok;
@@ -1028,7 +1028,7 @@ namespace SmuckoDome.Tests.PlayMode
                 m["total_show"] = tot.EndsWith("  WIN", StringComparison.Ordinal) || tot.EndsWith("  PUSH", StringComparison.Ordinal) || tot.EndsWith("  LOSE", StringComparison.Ordinal);
                 string led = gbj.Kps[2].Status;
                 m["led_show"] = led.StartsWith("WIN +", StringComparison.Ordinal) || led == "PUSH" || led == "LOSE";
-                m["grandma_total"] = gbj.Totals[BjSeats.Seats].Text.StartsWith("Grandma: ", StringComparison.Ordinal) && !gbj.Totals[BjSeats.Seats].Text.Contains("?");
+                m["grandma_total"] = gbj.Totals[BjSeats.Seats].Text.StartsWith("Countess: ", StringComparison.Ordinal) && !gbj.Totals[BjSeats.Seats].Text.Contains("?");
                 // the next hand: the cards go into the discard rack
                 yield return srv.UntilTicks(() => gbj.Shown?.Ph == "bets", 20, "the next hand");
                 yield return srv.WaitTicks(1.5);
