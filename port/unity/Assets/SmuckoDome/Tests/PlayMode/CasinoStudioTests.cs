@@ -21,6 +21,8 @@ namespace SmuckoDome.Tests.PlayMode
     /// pictures a script asks for, two minutes a round instead of a client build. Ignored in every ordinary run. Script lines (casino room space):
     /// <code>
     /// kit x,z,yaw                        the casino kit's sample there
+    /// at x,z / chips N                   the host's player stands there / has so many
+    /// press TABLE BUTTON                 that player presses it, for real (the log has the refusal, "" = pressed)
     /// hide NAME                          an object of that name off (to look behind it)
     /// hand                               a made-up deal lying on the poker table
     /// stakes                             made-up bets on the roulette felt and the craps rail
@@ -39,6 +41,7 @@ namespace SmuckoDome.Tests.PlayMode
             if (string.IsNullOrEmpty(script) || !Build.Draws)
                 Assert.Ignore("a photographer, not a test: tools/casino_studio.sh");
             LogAssert.ignoreFailingMessages = true;
+            Time.captureDeltaTime = 1f / 60f;   // (a picture a tick, however slow the machine is)
             using var srv = SessionPeer.Server(LabPort.At(17), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             var gs = srv.Session;
@@ -86,6 +89,22 @@ namespace SmuckoDome.Tests.PlayMode
                     var a = F(p[1]);
                     KitSample.Build(c.Root, L.At(new Vec3(a[0], 0, a[1])), a[2]);
                 }
+                else if (p[0] == "at")
+                {
+                    var a = F(p[1]);
+                    y.Respawn(gs.PlayersByPeer[1], L.At(new Vec3(a[0], 1f, a[1])));
+                    yield return Secs(0.4);
+                }
+                else if (p[0] == "press")
+                {
+                    if (c.Btn.At == null || c.Btn.At.Value.Tid != p[1])
+                        c.Btn.Enter(1, p[1], SmuckoDome.Core.Casino.ButtonRules.PlaceOf(p[2]));
+                    yield return Secs(0.35);
+                    Debug.Log("CasinoStudio: press " + p[1] + " " + p[2] + " \"" + c.Btn.Press(1, p[1], p[2]) + "\"");
+                    yield return Secs(0.35);
+                }
+                else if (p[0] == "chips")
+                    c.WalletOf(1)!.Chips = long.Parse(p[1]);
                 else if (p[0] == "hide")
                 {
                     if (GameObject.Find(p[1]) is GameObject h)
@@ -133,6 +152,7 @@ namespace SmuckoDome.Tests.PlayMode
                     Debug.Log("CasinoStudio: " + p[1]);
                 }
             }
+            Time.captureDeltaTime = 0f;
             c.SetEnv(false);
             UnityEngine.Object.Destroy(cg);
         }
