@@ -23,6 +23,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// kit x,z,yaw                        the casino kit's sample there
     /// hide NAME                          an object of that name off (to look behind it)
     /// hand                               a made-up deal lying on the poker table
+    /// drop SLOT / race / wheel           Peg Drop, Derby, Big Spin at work (MoneyStudio)
     /// secs S                             let the casino run
     /// shot PATH.png x,y,z,tx,ty,tz [fov]
     /// </code>
@@ -97,6 +98,7 @@ namespace SmuckoDome.Tests.PlayMode
                     for (int k = 0; k < 5; k++)
                         Card.Make(c.Root, "studio card").Place(HoldemTable.BoardPose(k, 0), new[] { 12, 24, 9, 35, 40 }[k]);
                 }
+                else if (MoneyStudio.Do(c, p)) { }
                 else if (p[0] == "secs")
                     yield return Secs(double.Parse(p[1], CultureInfo.InvariantCulture));
                 else if (p[0] == "shot")
