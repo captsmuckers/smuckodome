@@ -428,7 +428,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.AreEqual(-1, speeds[1].Runs);
                 Assert.Greater(speeds[0].V, speeds[1].V * 1.3, "with it, against it");
                 foreach (var x in speeds)
-                    Assert.Less(x.Err, 0.8, "the driver's screen is where the server has the kart");
+                    Assert.Less(x.Err, 1.0, "the driver's screen is where the server has the kart");   // (steady against the belt it's 0.66 to 0.89 on a quiet machine, 20 runs, 2026-12-22 and 23: 0.8 was in the middle of that)
             }
             finally
             {
