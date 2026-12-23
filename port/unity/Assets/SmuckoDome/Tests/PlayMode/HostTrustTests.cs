@@ -5,6 +5,7 @@ using System.IO;
 using NUnit.Framework;
 using SmuckoDome.App;
 using SmuckoDome.App.Lobby;
+using SmuckoDome.Core.Economy;
 using SmuckoDome.Core.Gd;
 using SmuckoDome.Core.Net;
 using SmuckoDome.Game;
@@ -106,6 +107,55 @@ namespace SmuckoDome.Tests.PlayMode
             W.ShopDo(a, "wear", "", "head");   // (saves the first one's)
             var disk = W.Store.Load(key);
             Assert.IsTrue(disk.Owned.Contains("ballcap") && disk.Owned.Contains("hardhat"), "both: " + string.Join(" ", disk.Owned));
+        }
+
+        /// <summary>The wallet is open on one connection, and the other brings a signed copy that is newer than ours (our file was lost, or put back from
+        /// an old backup): the newer counts, for both, once. An older copy, or the same again, changes nothing.</summary>
+        [UnityTest]
+        public IEnumerator ANewerCopyCountsForBothAndCoinsStayOnce()
+        {
+            ushort port = LabPort.At(7);
+            using var srv = SessionPeer.Server(port);
+            var W = srv.Session.Wallets;
+            using var one = Join("CopyA", port);
+            using var two = Join("CopyB", port);
+            yield return Until(() => In(srv, one) && In(srv, two) && W.Wallets.ContainsKey(one.Net.MyId) && W.Wallets.ContainsKey(two.Net.MyId) && one.Session.Wallets.Mine != null, "both in");
+            int a = one.Net.MyId, b = two.Net.MyId;
+            string token = one.Session.Wallets.LocalToken(), key = W.Wallets[a].Key, sid = W.Store.ServerId();
+            GdDict<string, SignedCopy> With(SignedCopy c) => new GdDict<string, SignedCopy> { [sid] = c };
+            var w = W.Wallets[a].W;
+            w.Coins = 700;
+            W.Store.Save(key, w);
+            var older = W.Store.SignedCopy(key, w);
+            w.Coins = 1000;
+            for (int i = 0; i < 5; i++) W.Store.Save(key, w);
+            var newest = W.Store.SignedCopy(key, w);
+
+            // the usual way: the same copy as ours, and an older one
+            foreach (var c in new[] { newest, older })
+            {
+                W.Wallets.Remove(b);
+                W.Open(b, token, With(c));
+                Assert.AreSame(W.Wallets[a].W, W.Wallets[b].W, "one wallet");
+                Assert.AreEqual(1000, W.Wallets[b].W.Coins);
+            }
+
+            // our file is gone: the first comes back without a copy, the second has it
+            W.Wallets.Remove(a);
+            W.Wallets.Remove(b);
+            File.Delete(Path.Combine(W.Platform.Root, "wallets" + W.Store.LabTag(), key + ".json"));
+            W.Open(a, token);
+            Assert.AreEqual(WalletRules.StartCoins, W.Wallets[a].W.Coins, "a new one, as far as we know");
+            W.ShopDo(a, "buy", "ballcap", "");
+            W.Open(b, token, With(newest));
+            Assert.AreSame(W.Wallets[a].W, W.Wallets[b].W, "still one wallet");
+            Assert.AreEqual(1000, W.Wallets[a].W.Coins, "with what the newer copy says, once");
+            yield return Until(() => one.Session.Wallets.Mine!.Coins == 1000, "the first is told");
+            W.ShopDo(a, "buy", "ballcap", "");
+            W.ShopDo(b, "buy", "hardhat", "");
+            var disk = W.Store.Load(key);
+            Assert.AreEqual(1000 - 60 - 80, disk.Coins, "both paid out of it");
+            Assert.IsTrue(disk.Owned.Contains("ballcap") && disk.Owned.Contains("hardhat"), string.Join(" ", disk.Owned));
         }
 
         [UnityTest]

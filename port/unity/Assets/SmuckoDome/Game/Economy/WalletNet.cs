@@ -192,23 +192,28 @@ namespace SmuckoDome.Game.Economy
                 _ro.Remove(pid, turned);
                 return;
             }
-            Wallet? open = null;
-            foreach (var kv in Wallets)
-                if (kv.Value.Key == key)
-                    open = kv.Value.W;
-            var w = open ?? Store.Load(key);
+            var also = Wallets.Keys().FindAll(o => Wallets[o].Key == key);
+            var w = also.Count > 0 ? Wallets[also[0]].W : Store.Load(key);
             var theirs = copies != null && copies.TryGetValue(Store.ServerId(), out var c) ? Store.CheckCopy(c, key) : null;
             if (theirs != null && theirs.Rev > w.Rev)
             {
                 _ro.LogLine(GdFormat.F("Restored %s's Smuckbucks from their backup ($%d, %d items)", e.Name, theirs.Coins, (long)theirs.Owned.Count));
                 w = theirs;
+                foreach (int o in also)
+                    Wallets[o] = (key, w);   // (what we had was out of date for them too)
             }
+            else
+                also.Clear();   // (nothing new for them)
             w.Name = e.Name;
             Wallets[pid] = (key, w);
             if (w.Rev > 0)
                 Store.Save(key, w);   // (a new one with nothing in it yet is saved with its first change)
-            Dress(pid);
-            Send(pid, 0, "");
+            also.Add(pid);
+            foreach (int o in also)
+            {
+                Dress(o);
+                Send(o, 0, "");
+            }
         }
 
         /// <summary>net.gd:648-661 shop_do (the host calls it directly for itself).</summary>
