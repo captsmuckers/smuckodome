@@ -135,12 +135,12 @@ namespace SmuckoDome.Tests.PlayMode
                     if (b.Drift && !wasD) drifts++;
                     if (b.Trick != 0 && wasT == 0) tricks++;
                     (wasD, wasT) = (b.Drift, b.Trick);
-                    // (a machine that stalls sends its inputs late, or in a heap. For each one late the server plays the one before it again (KinLate), to catch up it
-                    // leaves some out (KinSkip), and the kart really is that many ticks' travel elsewhere. So an error counts for what's more
-                    // than the late ones of the last second come to, and a boost or a drift put right only if there were none. 2026-12-22: 3 late,
-                    // none left out, 0.85 m at 31 m/s, where one tick is 0.52.)
-                    upset.Enqueue(sv.KinLate + sv.KinSkip);
-                    int lately = upset.Count > 60 ? sv.KinLate + sv.KinSkip - upset.Dequeue() : sv.KinLate + sv.KinSkip;
+                    // (an input that comes late has been guessed by the server and counts as itself: that costs nothing worth mentioning, however many. Only
+                    // where the count had to jump (KinSkip: the driver's own machine stood still, or sent too much for a second) is the kart really so many ticks' travel
+                    // elsewhere, so an error counts for what's more than those of the last second. Until 2026-12-22 every late one cost a tick's travel and
+                    // so did every one left out for it: 0.8 to 1.9 m on a busy machine.)
+                    upset.Enqueue(sv.KinSkip);
+                    int lately = upset.Count > 60 ? sv.KinSkip - upset.Dequeue() : sv.KinSkip;
                     over = Math.Max(over, c.Pred.Last - lately * worstV / 60.0);
                     boostFixes += lately == 0 ? c.Boosts.Wrong - wasBoosts : 0;
                     driftFixes += lately == 0 ? c.DriftFixes - wasDrifts : 0;
@@ -321,12 +321,13 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         /// <summary>The connection stutters on purpose, every four seconds of a lap over BOOM &amp; SONS: nothing reaches the server for 5, 10, then 15 ticks, then all of it in a
-        /// heap, and it leaves some out to catch up. A second and a half later the driver's kart is where the server's is, its drift and boost as well;
-        /// never a snap, and what's drawn never leaps.
-        /// And just one or two late (the server may leave one out later to catch up): each is one tick's travel out, no more, and no boost or drift goes wrong for it.</summary>
+        /// heap; without and with the steering help. The server guesses them and each counts as itself, so what's to put right is what it guessed wrong, not the way
+        /// driven in that time; a second and a half later the two are together, never a snap, and what's drawn never leaps. And just one or two late: next to
+        /// nothing, and no boost or drift goes wrong for it. (Until 2026-12-22 each late one was a tick's travel out, and each left out for it another.)</summary>
         [UnityTest]
-        public IEnumerator AStutterHeals([Values(false, true)] bool justLate)
+        public IEnumerator AStutterHeals([Values("stutter", "stutter helped", "just late")] string how)
         {
+            bool justLate = how == "just late", helped = how == "stutter helped";
             KartRaceMode.LabOverride = "kart_net";
             KartRaceMode.TrackArg = "factory";
             KartRaceMode.CupState = null;
@@ -349,7 +350,12 @@ namespace SmuckoDome.Tests.PlayMode
                 bool drifting = false;
                 int held = 0;
                 cl.Session.TickClock = () => 1.0;   // (looked at once a tick, at the tick: not wherever between two this frame falls)
-                cl.Session.LocalBot = (me, t) => Drive(c, ref drifting, ref held);
+                cl.Session.LocalBot = (me, t) =>
+                {
+                    var f = Drive(c, ref drifting, ref held);
+                    f.Held |= helped ? Buttons.SteerHelp : Buttons.None;
+                    return f;
+                };
                 yield return NetHandshakeTests.Until(() => c.Me != null && c.Me.State == "race" && c.Own != null, 30, "racing");
                 c.Own!.Between = true;   // (as KartLook has it where there's a picture)
                 m.Race!.T.Hazards.Clear();
@@ -363,7 +369,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Vector3 d1 = default, d2 = default;
                 int[] howLong = justLate ? new[] { 1, 2, 1 } : new[] { 5, 10, 15 };
                 double worst = 0.0, atV = 0.0;
-                int lateBefore = 0;
+                int jumpsBefore = 0;
                 yield return NetHandshakeTests.Until(() =>
                 {
                     if (cl.Ticks == was)
@@ -383,7 +389,7 @@ namespace SmuckoDome.Tests.PlayMode
                     {
                         sv.LabStall = howLong[stalls++ % 3];
                         atV = c.Own.Velocity.Length();
-                        lateBefore = sv.KinLate;
+                        jumpsBefore = sv.KinSkip;
                         peak = 0.0;
                     }
                     calm = u <= 90 ? 99.0 : Math.Min(calm, c.Pred.Last);
@@ -391,15 +397,16 @@ namespace SmuckoDome.Tests.PlayMode
                     {
                         said.Add(howLong[(stalls - 1) % 3] + " ticks at " + c.Own.Velocity.Length().ToString("0") + " m/s: " + peak.ToString("0.0") + " m off, then " + calm.ToString("0.00"));
                         double cost = howLong[(stalls - 1) % 3] * Math.Max(atV, c.Own.Velocity.Length()) / 60.0;
-                        if (justLate && sv.KinLate == lateBefore + howLong[(stalls - 1) % 3] && peak > cost + 0.25)   // (not if the machine added some of its own)
-                            bad.Add("cost " + peak.ToString("0.00") + " m, a tick's travel each is " + cost.ToString("0.00"));
+                        if (sv.KinSkip == jumpsBefore && peak > (justLate ? 0.4 : Math.Max(0.5, cost * 0.4)))   // (0.3 m comes up here with none late at all. And a jump of the count: the machine itself stood still)
+                            bad.Add("cost " + peak.ToString("0.00") + " m, the way driven in that time is " + cost.ToString("0.00"));
                         if (calm > 0.3)
                             bad.Add(said[said.Count - 1]);
                     }
                     return stalls == 12 && u == 120;
                 }, 200, "twelve stutters");
-                Debug.Log("PCLAB kart_stutter" + (justLate ? "_late" : "") + ": " + string.Join("; ", said) + ". snaps " + c.Pred.Snaps + " boosts put right " + c.BoostFixes + " (wrong ones " + c.Boosts.Wrong + ") drifts " + c.DriftFixes + " late " + sv.KinLate + " skipped " + sv.KinSkip + ", the drawn kart's worst leap " + leap.ToString("0.00") + " m");
+                Debug.Log("PCLAB kart_stutter" + (" (" + how + ")") + ": " + string.Join("; ", said) + ". snaps " + c.Pred.Snaps + " boosts put right " + c.BoostFixes + " (wrong ones " + c.Boosts.Wrong + ") drifts " + c.DriftFixes + " late " + sv.KinLate + " skipped " + sv.KinSkip + ", the drawn kart's worst leap " + leap.ToString("0.00") + " m");
                 Assert.Greater(sv.KinLate, justLate ? 14 : 100, "it stuttered");
+                Assert.Less(sv.KinSkip, 12, "the count jumped: that's for a machine that stood still, not for late inputs");
                 if (justLate)
                     Assert.LessOrEqual(c.Boosts.Wrong + c.DriftFixes, 1, "a boost or a drift one side hadn't got");
                 Assert.IsEmpty(bad, string.Join("; ", bad));
@@ -467,6 +474,11 @@ namespace SmuckoDome.Tests.PlayMode
                         Assert.IsTrue(m.Race.Spin(sv.R, 1.0, null, "test"));
                     else
                         respawn.Invoke(m, new object?[] { sv, false, null });
+                    if (go == 2)   // (three inputs late, in the middle of it: it still ends at the same one. Each used to put the server's end one further back)
+                    {
+                        yield return NetHandshakeTests.Until(() => c.Pc!.SpinT > 0.0, 5, "it to be heard of");
+                        sv.LabStall = 3;
+                    }
                     t1 = cl.Ticks;
                     yield return NetHandshakeTests.Until(() => cl.Ticks - t1 > 110, 20, "it to be over");
                     int heard = 0, svEnd = 0, myEnd = 0;
@@ -480,7 +492,10 @@ namespace SmuckoDome.Tests.PlayMode
                                 heard = q;
                             if (heard == 0 || q < heard)
                                 continue;
-                            kept = Math.Max(kept, a.Boost - b.Boost);
+                            // (put back, it sets off a lag behind the server's: more than a second on, one of the two may just catch a pad the other missed, 3 times in 48
+                            // before the inputs were counted and 1 in 48 since. What it had before has to be gone at once.)
+                            if (hit || q < heard + 40)
+                                kept = Math.Max(kept, a.Boost - b.Boost);
                             if (q > heard + 25)
                                 off = Math.Max(off, Vec3.Distance(a.P, b.P));
                         }

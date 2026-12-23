@@ -164,18 +164,14 @@ namespace SmuckoDome.Modes.Kart
         /// <summary>kart_race.gd:1689-1701 _s_kin: a predicting client's numbered input (newer than the last, kept 8 deep).</summary>
         void OnKin(int pid, KartKinMsg m)
         {
-            if (!ByPid.TryGetValue(pid, out var r) || r.R.Cpu || m.Seq <= r.KinRx)
+            if (!ByPid.TryGetValue(pid, out var r) || r.R.Cpu || m.Seq <= r.Kin.Newest)
                 return;
-            for (int i = m.Ins.Count - 1; i >= 0; i--)   // (the oldest first; those I have already don't count)
+            for (int i = m.Ins.Count - 1; i >= 0; i--)   // (the oldest first; those it has already don't count)
             {
-                int seq = m.Seq - i;
-                if (seq <= r.KinRx || seq <= 0)
-                    continue;
-                r.KinQ.Add((seq, m.Ins[i].Raw.LimitLength(1.0), m.Ins[i].B, m.Ins[i].Did));
-                if (r.KinQ.Count > 8)
-                    r.KinQ.RemoveAt(0);
+                var o = m.Ins[i];
+                o.Raw = o.Raw.LimitLength(1.0);
+                r.Kin.Add(m.Seq - i, o);
             }
-            r.KinRx = m.Seq;
             r.R.KinT = Race!.Clock;
         }
 

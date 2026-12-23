@@ -88,7 +88,7 @@ namespace SmuckoDome.Modes.Kart
             UseLocal(pressed, k.Raw, b);
             StartMyself(seq, KartRace.CtlFrom(k.Raw, b, 0).Thr);
             var inp = KartHelp.Drive(T, KartDrive.At(v), pc, k.Raw, b, pressed, Tune, dt, out var did);
-            _sent.Insert(0, new KartKinMsg.One { Raw = k.Raw, B = b, Did = did });
+            _sent.Insert(0, new KartInputLine.One { Raw = k.Raw, B = b, Did = did });
             if (_sent.Count > KartKinMsg.Again + 1)
                 _sent.RemoveAt(_sent.Count - 1);
             var kin = new KartKinMsg { Seq = seq };
@@ -248,7 +248,7 @@ namespace SmuckoDome.Modes.Kart
         public readonly KartBoostAgree Boosts = new KartBoostAgree();
         int _driftOff, _chainOff, _puts;
         /// <summary>My last inputs, the newest first.</summary>
-        readonly List<KartKinMsg.One> _sent = new List<KartKinMsg.One>();
+        readonly List<KartInputLine.One> _sent = new List<KartInputLine.One>();
         /// <summary>Which of my drifts it is.</summary>
         int _driftId;
         /// <summary>The input a spin ends at.</summary>
