@@ -29,6 +29,25 @@ namespace SmuckoDome.Modes.Kart.Items
             /// <summary>A drawn puff: it faces the camera, rolled this far, rolling on.</summary>
             public bool Puff;
             public float Roll;
+            /// <summary>A ring on the road or a line of light: long, but it hides nothing.</summary>
+            public bool Flat;
+            public Color Now;
+            /// <summary>Half its mesh's width at size 1.</summary>
+            public float Half;
+        }
+
+        // (a cloud or a flash thins out before the camera gets to it, and none looks bigger than so much of the picture: NearFade, as the packs' explosions do)
+        Transform? Eye => M.Gs.RigImpl is SmuckoDome.Game.Camera.CameraRig { Cam: { } cam } ? cam.transform : null;
+
+        /// <summary>(tests) every cloud and flash as drawn: where, how far it reaches, how much there is of it (0..1).</summary>
+        public IEnumerable<(Vector3 At, float R, float Much, bool Flat)> Clouds()
+        {
+            foreach (var b in _bits)
+                if (b.R != null && b.T != null && b.R.enabled)
+                {
+                    var e = Vector3.Scale(b.R.GetComponent<MeshFilter>().sharedMesh.bounds.extents, b.T.lossyScale);
+                    yield return (b.T.position, Mathf.Max(e.x, e.y, e.z) * (b.Puff ? 0.8f : 1f), b.Puff ? b.Now.a : Mathf.Clamp01(Mathf.Max(b.Now.r, b.Now.g, b.Now.b)), b.Flat);
+                }
         }
 
         public readonly KartRaceMode M;
@@ -165,6 +184,7 @@ namespace SmuckoDome.Modes.Kart.Items
             Hooks.Frame(dt);
             Things.Frame(dt);
             LootFrame(dt);
+            var eye = Eye;
             for (int i = _bits.Count - 1; i >= 0; i--)
             {
                 var b = _bits[i];
@@ -193,9 +213,24 @@ namespace SmuckoDome.Modes.Kart.Items
                     Tracks.SoftPuff.Face(b.T, b.Roll += dt * 40f * (b.Roll > 180f ? 1f : -1f));
                 if (b.Spin != Vector3.zero)
                     b.T.Rotate(b.Spin * dt, Space.World);
-                b.T.localScale = Vector3.Lerp(b.S0, b.S1, u);
-                if (b.R != null)
-                    KartKit.Tint(b.R, Color.Lerp(b.C0, b.C1, u));
+                var size = Vector3.Lerp(b.S0, b.S1, u);
+                if (b.R == null)
+                {
+                    if (eye != null && NearFade.On)   // (a shield, a bottle, a gold bar: not into the lens either)
+                        size *= Mathf.InverseLerp(1.2f, 4f, Vector3.Distance(eye.position, b.T.position));
+                    b.T.localScale = size;
+                    continue;
+                }
+                var c = Color.Lerp(b.C0, b.C1, u);
+                if (eye != null && NearFade.On && !b.Flat)
+                {
+                    float reach = Mathf.Max(size.x, size.y, size.z) * (b.Puff ? 0.8f : b.Half), most = NearFade.Most(Vector3.Distance(eye.position, b.T.position));
+                    if (reach > most)
+                        size *= most / reach;
+                }
+                b.T.localScale = size;
+                b.Now = c;
+                KartKit.Tint(b.R, c);
             }
         }
 
@@ -215,7 +250,8 @@ namespace SmuckoDome.Modes.Kart.Items
             g.transform.SetPositionAndRotation(pos, rot);
             g.transform.localScale = s0;
             KartKit.Tint(r, c0);
-            _bits.Add(new Bit { T = g.transform, R = r, V = v, S0 = s0, S1 = s1, C0 = c0, C1 = c1, Life = life, On = on, Puff = smoke, Roll = smoke ? R(1f, 359f) : 0f });
+            _bits.Add(new Bit { T = g.transform, R = r, V = v, S0 = s0, S1 = s1, C0 = c0, C1 = c1, Life = life, On = on, Puff = smoke, Roll = smoke ? R(1f, 359f) : 0f,
+                Flat = mesh == KartKit.Ring || mesh == KartKit.Beam, Now = c0, Half = Mathf.Max(mesh.bounds.extents.x, mesh.bounds.extents.y, mesh.bounds.extents.z) });
         }
 
         /// <summary>A part that flies off, tumbles and falls (it is this list's now).</summary>

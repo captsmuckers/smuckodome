@@ -122,7 +122,7 @@ namespace SmuckoDome.Modes.Kart
         public static KartCupState? CupState;
 
         public string Lab => LabOverride != "" ? LabOverride : (Game != null ? Game.Roster.Lab : "");
-        GameSession Gs => (GameSession)Game;
+        internal GameSession Gs => (GameSession)Game;
 
         // ------------------------------------------------------------------ this load
 

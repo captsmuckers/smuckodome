@@ -260,7 +260,7 @@ namespace SmuckoDome.Modes.Kart.Items
             _recoil = 1f;
             var d = Tr.forward * (back ? -1f : 1f);
             var m = Tr.position + Tr.up * 0.4f + d * 1.35f;
-            _v.Flash(m, d, 2.1f);
+            _v.Flash(m, d, 2.1f, _root);
             for (int i = 0; i < 7; i++)
                 _v.Smoke(m + d * _v.R(0f, 1.4f), d * _v.R(2f, 8f) + new Vector3(_v.R(-2f, 2f), 1f, _v.R(-2f, 2f)), _v.R(1f, 1.9f), new Color(0.9f, 0.87f, 0.82f, 0.7f), 0.7f);
         }

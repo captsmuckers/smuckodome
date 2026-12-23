@@ -147,6 +147,8 @@ namespace SmuckoDome.Game.World
                 else
                     life = Mathf.Max(life, 2.5f);
             }
+            if (mode == "kart")
+                go.AddComponent<NearFade>();   // (they're driven through at 100 km/h)
             life = Mathf.Min(life, 8f);
             Object.Destroy(go, life);
             _live.Add((go, Time.time + life));

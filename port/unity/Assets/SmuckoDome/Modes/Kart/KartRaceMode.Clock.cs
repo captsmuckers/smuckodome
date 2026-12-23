@@ -16,6 +16,13 @@ namespace SmuckoDome.Modes.Kart
     {
         /// <summary>The race time this peer draws the hazards at (the server: its own race clock).</summary>
         public double HazClock { get; private set; }
+        double _hazWas;
+        /// <summary>How far a picture is from the last tick of the race to the next (0..1); 1 when the race isn't ticked (the results: what's drawn
+        /// between its last two ticks would go to and fro there).</summary>
+        float RaceFrac => Gs.State == "play" ? Gs.TickFrac : 1f;
+        /// <summary>The time the track is drawn at. The server's clock only moves at the ticks: its screen draws the hazards on the way there, as it
+        /// does the karts (rules and prediction read <see cref="HazClock"/>). Never across a new start.</summary>
+        public double HazSeen => !Game.IsServer || HazClock < _hazWas || HazClock - _hazWas > 0.1 ? HazClock : _hazWas + (HazClock - _hazWas) * RaceFrac;
         /// <summary>(tests) the clock is running on this peer.</summary>
         public bool HazClockRuns { get; private set; }
         /// <summary>How many karts have finished, on every peer (the speedway's crowd cheers each one home).</summary>
@@ -34,6 +41,7 @@ namespace SmuckoDome.Modes.Kart
         {
             var R = Race!;
             bool was = HazClockRuns;
+            _hazWas = HazClock;
             HazClockRuns = R.State != "intro" && R.State != "grid";
             if (!HazClockRuns)
                 HazClock = 0.0;
@@ -85,7 +93,7 @@ namespace SmuckoDome.Modes.Kart
                 Start.Run(dt);
             LightsFrame();
             if (View is { Ready: true })
-                View.Frame(HazClock, dt);
+                View.Move(HazSeen, dt);
         }
     }
 }
