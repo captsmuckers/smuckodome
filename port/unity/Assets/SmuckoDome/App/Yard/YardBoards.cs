@@ -284,11 +284,11 @@ namespace SmuckoDome.App.Yard
                 q.transform.localPosition = new Vec3(g.X, g.Y, front + 0.03f).ToUnity();
                 q.transform.localRotation = Quaternion.identity;   // (its glass looks to Unity's -Z: the south, where you stand)
                 q.transform.localScale = new Vector3(w, h, 1f);
-                if (PlanarMirror.Make(q, 0.45f) is PlanarMirror pm)
+                if (PlanarMirror.Make(q, 1f) is PlanarMirror pm)
                 {
                     pm.Range = 16f;   // (the camera hangs back some 9 m behind you; what costs is gated by where you stand: AtMirror)
                     pm.Edge = 0.05f;
-                    pm.Age = 0.12f;
+                    pm.Age = 0.05f;   // (sharp: the picture is only the glass's own patch of the screen, so its size costs little)
                     pm.Silver = new Color(0.92f, 0.88f, 0.86f, 1f);
                     pm.Lamp = t.TransformPoint(new Vec3(g.X, g.Y + 1f, front + 0.6f).ToUnity());
                     _glass.Add(pm);

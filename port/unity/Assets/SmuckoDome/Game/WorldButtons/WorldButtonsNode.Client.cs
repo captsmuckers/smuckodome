@@ -73,6 +73,36 @@ namespace SmuckoDome.Game.WorldButtons
             var lk = new Look();
             _looks[key] = lk;
             var size = new Vector3(o.Size.X, o.Size.Y, o.Size.Z);
+            if (!o.Visual && o.Rim)
+            {
+                var v = new List<Vector3>();
+                var t = new List<int>();
+                const float W = 0.022f;
+                void Bar(float x, float z, float hx, float hz)
+                {
+                    int b = v.Count;
+                    foreach (var (sx, sz) in new[] { (-1f, -1f), (1f, -1f), (1f, 1f), (-1f, 1f) })
+                        v.Add(new Vector3(x + sx * hx, 0.03f, z + sz * hz));
+                    t.AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2 });   // (both faces)
+                }
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    Bar(s * (size.x * 0.5f - W * 0.5f), 0f, W * 0.5f, size.z * 0.5f);
+                    Bar(0f, s * (size.z * 0.5f - W * 0.5f), size.x * 0.5f, W * 0.5f);
+                }
+                var mesh = new Mesh { name = "wbtn rim" };
+                mesh.SetVertices(v);
+                mesh.SetTriangles(t, 0);
+                mesh.RecalculateNormals();
+                var rim0 = new GameObject("hl");
+                rim0.transform.SetParent(root.transform, false);
+                rim0.AddComponent<MeshFilter>().sharedMesh = mesh;
+                rim0.AddComponent<MeshRenderer>().sharedMaterial = _hlOn;
+                rim0.SetActive(false);
+                lk.Hl = rim0;
+                lk.On = lk.Off = new Material[0];
+                return;
+            }
             if (!o.Visual)
             {
                 var sp = Mats.Prim(PrimitiveType.Sphere);

@@ -36,7 +36,7 @@ namespace SmuckoDome.App.Yard
                 YardBoards.Booth(parent, wall, rack, Wardrobe, new[] { Wardrobe + new Vec3(-1f, 1.35f, 0), Wardrobe + new Vec3(1f, 1.35f, 0) }, 0.9f, 1.5f);
             foreach (float mx in new[] { -1f, 1f })
                 _b.Add(this, mx < 0 ? "left" : "right", parent, WorldButtonPose.Face(Wardrobe + new Vec3(mx, 1.35f, -1.55f), Vec3.UnitZ, Vec3.UnitY),
-                    new ButtonOptions { Label = "THE MIRROR (change your look, the shop)", Visual = false, Size = new Vec3(0.9f, 0.05f, 1.5f) });
+                    new ButtonOptions { Label = "THE MIRROR (change your look, the shop)", Visual = false, Rim = true, Size = new Vec3(0.9f, 0.05f, 1.5f) });
         }
 
         /// <summary>hud.gd:518-527: the close-up while the mirror is open (Godot space -&gt; Unity space for the rig).</summary>
