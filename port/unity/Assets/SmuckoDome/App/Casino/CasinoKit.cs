@@ -592,6 +592,34 @@ namespace SmuckoDome.App.Lobby
             return o;
         }
 
+        /// <summary>Two brass arms that carry a desk out of a table's side: from the apron at `from` (its face, `outw` away from the table) down, out
+        /// and up under the desk at `under` (its middle, from below), `apart` metres between them along `right`; a rosette where each leaves the
+        /// wood, a block under the desk.</summary>
+        public KitBuilder Arms(Vec3 from, Vec3 under, Vec3 outw, Vec3 right, float apart)
+        {
+            foreach (float s in new[] { -0.5f, 0.5f })
+            {
+                Vec3 a = from + right * (s * apart), d = under + right * (s * apart);
+                float drop = 0.10f, gap = Vec3.Dot(d - a, outw);
+                Vec3 b = a + outw * (gap * 0.62f) - new Vec3(0, drop, 0), c = new Vec3(d.X, a.Y - drop * 0.55f, d.Z) + outw * 0.03f;
+                var p = new List<Vec3>();
+                for (int i = 0; i <= 18; i++)
+                {
+                    float t = i / 18f, u = 1f - t;
+                    p.Add(a * (u * u * u) + b * (3f * u * u * t) + c * (3f * u * t * t) + d * (t * t * t));
+                }
+                Bar(CasinoKit.Brass, p, 0.034f, 0.034f, false, 14);
+                foreach (var (at, n) in new[] { (a, outw), (d, new Vec3(0, -1, 0)) })
+                {
+                    var keep = _at;
+                    _at = keep * Matrix4x4.TRS(at.ToUnity(), Quaternion.FromToRotation(Vector3.up, n.ToUnity()), Vector3.one);
+                    Turn(CasinoKit.Brass, new[] { new Vector2(0.046f, -0.006f), new Vector2(0.046f, 0.006f), new Vector2(0.036f, 0.014f), new Vector2(0.024f, 0.018f), new Vector2(0.016f, 0.030f) }, default, default, 24);
+                    _at = keep;
+                }
+            }
+            return this;
+        }
+
         /// <summary>A slim turned leg on a brass foot, from the floor at pos up to h (under a desk that stands by itself).</summary>
         public KitBuilder Leg(Vec3 pos, float h, float r = 0.05f)
         {

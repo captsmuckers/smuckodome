@@ -65,7 +65,7 @@ namespace SmuckoDome.App.Lobby
                 // blackjack.gd:182-195: each hand's total lies on the felt by its cards, read from that place
                 for (int i = 0; i <= BjSeats.Seats; i++)
                 {
-                    var tp = BjSeats.TotalPos(i);
+                    var tp = TotalAt(i);
                     var l = Bld.LabelText(Root, "", tp, 30, new Rgba(1, 1, 1), false, 0.0028, 8, null, 0.0, false);
                     if (l == null)
                         continue;

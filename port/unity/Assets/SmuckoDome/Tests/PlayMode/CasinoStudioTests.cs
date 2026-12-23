@@ -22,6 +22,7 @@ namespace SmuckoDome.Tests.PlayMode
     /// <code>
     /// kit x,z,yaw                        the casino kit's sample there
     /// at x,z / chips N                   the host's player stands there / has so many
+    /// me off / me on                     that player isn't drawn (the game hides you from your own eyes at a machine)
     /// press TABLE BUTTON                 that player presses it, for real (the log has the refusal, "" = pressed)
     /// hide NAME                          an object of that name off (to look behind it)
     /// hand                               a made-up deal lying on the poker table
@@ -105,6 +106,9 @@ namespace SmuckoDome.Tests.PlayMode
                     Debug.Log("CasinoStudio: press " + p[1] + " " + p[2] + " \"" + c.Btn.Press(1, p[1], p[2]) + "\"");
                     yield return Secs(0.35);
                 }
+                else if (p[0] == "me")
+                    foreach (var r in ((SmuckoDome.Game.Entities.PlayerBody)gs.PlayersByPeer[1]).GetComponentsInChildren<Renderer>(true))
+                        r.forceRenderingOff = p[1] == "off";
                 else if (p[0] == "chips")
                     c.WalletOf(1)!.Chips = long.Parse(p[1]);
                 else if (p[0] == "hide")

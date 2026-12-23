@@ -93,7 +93,7 @@ namespace SmuckoDome.App.Lobby
                 g.localPosition = at.ToUnity();
                 g.localRotation = Quaternion.Euler(0, 180f, 0);
                 if (pass) _passPile = g; else _dontPile = g;
-                LoungeKit.Letters(Root, at + new Vec3(0, 0.001f, -0.066f), Vec3.UnitY, Vec3.UnitZ, 0.034f, new Color(0.86f, 0.62f, 0.28f))?.SetText(pass ? "PASS" : "DON'T PASS");
+                LoungeKit.Letters(Root, at + new Vec3(0, 0.001f, -0.066f), Vec3.UnitY, Vec3.UnitZ, 0.042f, new Color(0.93f, 0.87f, 0.72f))?.SetText(pass ? "PASS" : "DON'T PASS");
             }
         }
 
