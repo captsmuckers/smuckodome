@@ -77,7 +77,7 @@ namespace SmuckoDome.Modes.Bumper
         }
         static readonly GdDict<string, MapLook> Looks = new GdDict<string, MapLook>
         {
-            ["pool"] = new MapLook(9.0, 0.3, 6.5, new Rgba(0.2f, 0.45f, 0.85f), new Rgba(0.25f, 0.55f, 0.95f), new Rgba(0.12f, 0.3f, 0.65f)),
+            ["pool"] = new MapLook(9.0, 0.3, 6.5, new Rgba(0.40f, 0.42f, 0.45f), new Rgba(0.30f, 0.32f, 0.35f), new Rgba(0.42f, 0.22f, 0.12f)),
             ["tramp"] = new MapLook(5.0, 0.8, 9.5, new Rgba(0.13f, 0.13f, 0.15f), new Rgba(0.2f, 0.2f, 0.23f), new Rgba(0.9f, 0.3f, 0.2f)),
             ["deck"] = new MapLook(6.0, 0.2, 6.5, new Rgba(0.62f, 0.43f, 0.26f), new Rgba(0.55f, 0.37f, 0.22f), new Rgba(0.68f, 0.5f, 0.32f)),
         };

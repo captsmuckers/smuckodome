@@ -258,11 +258,9 @@ namespace SmuckoDome.Game.World.Sets
             M = was;
         }
 
-        /// <summary>The finished mesh under parent (null: nothing to draw). mat null: lit vertex colours.</summary>
-        public GameObject? Done(Transform parent, string name, Material? mat = null, bool shadows = true, bool raw = false)
+        /// <summary>The mesh itself (a caller that draws it many times keeps it).</summary>
+        public Mesh Bake(string name, bool raw = false, bool tangents = false)
         {
-            if (_t.Count == 0 || !Build.Draws)
-                return null;
             var m = new Mesh { name = name, indexFormat = _v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             m.SetVertices(_v);
             m.SetNormals(_n);
@@ -273,9 +271,18 @@ namespace SmuckoDome.Game.World.Sets
             m.SetUVs(0, _u);
             m.SetTriangles(_t, 0);
             m.RecalculateBounds();
-            if (mat != null && mat.HasProperty("_BumpMap") && mat.GetTexture("_BumpMap") != null)
+            if (tangents)
                 m.RecalculateTangents();
             m.UploadMeshData(true);
+            return m;
+        }
+
+        /// <summary>The finished mesh under parent (null: nothing to draw). mat null: lit vertex colours.</summary>
+        public GameObject? Done(Transform parent, string name, Material? mat = null, bool shadows = true, bool raw = false)
+        {
+            if (_t.Count == 0 || !Build.Draws)
+                return null;
+            var m = Bake(name, raw, mat != null && mat.HasProperty("_BumpMap") && mat.GetTexture("_BumpMap") != null);
             var g = new GameObject(name);
             g.transform.SetParent(parent, false);
             g.AddComponent<MeshFilter>().sharedMesh = m;

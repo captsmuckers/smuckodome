@@ -163,6 +163,14 @@ namespace SmuckoDome.Game.World.Sets
             s.Common(new SetStage.Style { Ground = "set/dirt", Tile = 4f, Tint = new Color(0.85f, 0.8f, 0.78f), Wall = Walls.Boards });
             s.Edge(21.7f, 16.7f, 0.03f, Neon[2] * 2f);
             s.Wear(20f, 15f, 0f, true, new Color(0.05f, 0.04f, 0.035f, 0.5f));
+            for (int k = 0; k < 2; k++)   // (the ring people have fought in here before, sawdust thrown over what they left)
+                for (int i = 0; i < 40; i++)
+                {
+                    float a0 = i * 9f * Mathf.Deg2Rad, a1 = (i + 1) * 9f * Mathf.Deg2Rad, r = k == 0 ? 7.5f : 7.1f;
+                    s.Line("ring paint", new Color(0.75f, 0.7f, 0.6f), new Vector3(Mathf.Cos(a0) * r, 0.014f, -7f + Mathf.Sin(a0) * r), new Vector3(Mathf.Cos(a1) * r, 0.014f, -7f + Mathf.Sin(a1) * r), k == 0 ? 0.22f : 0.08f);
+                }
+            for (int i = 0; i < 12; i++)
+                s.Stain("sawdust", new Color(0.55f, 0.42f, 0.25f, 0.55f), new Vector3(s.Rand(-9f, 9f), 0.011f, -7f + s.Rand(-7f, 7f)), s.Rand(1.6f, 3.6f), 0.1f);
             Room(s, 22f, 17f);
         }
     }

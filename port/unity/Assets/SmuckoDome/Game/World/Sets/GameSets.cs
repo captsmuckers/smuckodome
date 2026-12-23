@@ -38,8 +38,8 @@ namespace SmuckoDome.Game.World.Sets
             ["bucket_brigade"] = new Row(Club.Night, Club.BucketBrigade),
             ["cookout_line"] = new Row(Club.Night, Club.CookoutLine),
             ["big_rick"] = new Row(Club.Night, Club.BigRick),
-            ["yard_sale"] = new Row(Warehouse.Strip, Warehouse.YardSale),
-            ["prop_hunt"] = new Row(Warehouse.Strip, Warehouse.Lamp),
+            ["yard_sale"] = new Row(Warehouse.Strip, PawnShop.Shop),
+            ["prop_hunt"] = new Row(Warehouse.Strip, EvidenceRoom.Store, EvidenceRoom.Rooms),
             ["grandmas_nap"] = new Row(Warehouse.Strip, Warehouse.Nap),
             ["mow_your_stripes"] = new Row(CityStreets.Rain, CityStreets.Mow),
             ["lunch"] = new Row(CityStreets.Rain, CityStreets.Lunch),
@@ -57,6 +57,7 @@ namespace SmuckoDome.Game.World.Sets
             if (Off || !World.Build.Draws || !Table.TryGetValue(id, out var row) || row.Later == null)
                 return;
             var st = new SetStage(id, mode, true);
+            mode.gameObject.AddComponent<SetDone>();
             row.Later(st);
             st.Done();
         }
@@ -74,6 +75,9 @@ namespace SmuckoDome.Game.World.Sets
             return st;
         }
     }
+
+    /// <summary>On a part of the level that got its set by itself (<see cref="GameSets.Later"/>).</summary>
+    public sealed class SetDone : MonoBehaviour { }
 
     /// <summary>A set's sky, fog, sun and shade (Godot degrees for the sun, as the kart tracks have them).</summary>
     public sealed class SetLight

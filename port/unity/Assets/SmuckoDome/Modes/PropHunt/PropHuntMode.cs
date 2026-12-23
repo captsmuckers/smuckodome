@@ -35,7 +35,7 @@ namespace SmuckoDome.Modes.PropHunt
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
             Id = "prop_hunt",
-            Name = "JUST A LAMP",
+            Name = "EVIDENCE ROOM",
             Type = MatchFormat.OneVsAll,
             Music = "sneaky",
             Quick = false,
@@ -44,15 +44,15 @@ namespace SmuckoDome.Modes.PropHunt
             Author = "Claude",
             Card = new ModeCard
             {
-                Goal = "Props: be furniture until the clock runs out. Hunter: grab every fake.",
+                Goal = "Suspects: be evidence until the clock runs out. Hunter: grab every fake.",
                 How = new[]
                 {
-                    "Props: look at a chair, lamp, gnome... and {use} to become it; {grab} locks you in place.",
-                    "Still and quiet is silent; moving or talking near a hunter scrapes, and every prop taunts every 20 s ({slap}: now).",
-                    "Hunter: {grab} a suspect: a fake is tagged and hunts with you; real furniture stuns you, and so does a ball that hits it.",
+                    "Suspects: look at a locker, a lamp, a safe... and {use} to become it; {grab} locks you in place.",
+                    "Still and quiet is silent; moving or talking near a hunter scrapes, and every suspect taunts every 20 s ({slap}: now).",
+                    "Hunter: {grab} a suspect: a fake is tagged and hunts with you; a real one stuns you, and so does a ball that hits it.",
                     "All found: the hunters win. Anyone hidden when the clock runs out wins. 3 rounds, IT points.",
                 },
-                Tip = "Three identical lamps in a corner is a lamp shop. Four is a hiding spot.",
+                Tip = "Three identical lamps in a corner is a haul. Four is a hiding spot.",
                 Team = "1 vs All",
             },
             ShotCam = "2,24,20,-2,0,-4",
@@ -156,10 +156,17 @@ namespace SmuckoDome.Modes.PropHunt
             Rounds.PickItsAfter = PickItsAfter;
             Rounds.BeforeEndRound = BeforeEnd;
             NetSetup();
+            PropBody.DrawnBy = DrawThing;
         }
+
+        /// <summary>A thing of kind k, drawn as what it is (EvidenceProps); the same call draws a player who hides as one.</summary>
+        static bool DrawThing(PropBody b, GdDict<string, object?> d)
+            => d.TryGetValue("kind", out var k) && EvidenceProps.Make((int)GdVar.Int(k), b.transform, Vector3.zero) != null;
 
         void OnDestroy()
         {
+            if (PropBody.DrawnBy == DrawThing)
+                PropBody.DrawnBy = null;
             foreach (var s in _subs) s.Dispose();
             _subs.Clear();
         }
@@ -319,6 +326,7 @@ namespace SmuckoDome.Modes.PropHunt
             p = Gp(xf, 11.5, -7.2);
             Deco(d, p, new Vec3(1.9f, 1.4f, 4.2f), new Rgba(0.7f, 0.2f, 0.2f), xf.Turn);
             Build.Collider(d, new Vec3(1.9f, 1.4f, 4.2f), p + new Vec3(0, 0.7f, 0), xf.Turn);
+            SmuckoDome.Game.World.Sets.GameSets.Later("prop_hunt", d);
         }
 
         /// <summary>game.gd:418 _gp: a classic point of a group, where this plan puts it.</summary>
