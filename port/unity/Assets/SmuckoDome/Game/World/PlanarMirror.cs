@@ -79,8 +79,12 @@ namespace SmuckoDome.Game.World
         MaterialPropertyBlock? _mpb;
         UnityEngine.Camera? _main;
         bool _on;
-        static readonly int ReflTexId = Shader.PropertyToID("_ReflTex"), OnId = Shader.PropertyToID("_On"), EdgeId = Shader.PropertyToID("_Edge"), TintId = Shader.PropertyToID("_Tint");
+        static readonly int ReflTexId = Shader.PropertyToID("_ReflTex"), OnId = Shader.PropertyToID("_On"), EdgeId = Shader.PropertyToID("_Edge"), AgeId = Shader.PropertyToID("_Age"), TintId = Shader.PropertyToID("_Tint");
         /// <summary>The small mirrors' silver: brighter than the bar's (their corners are dark: you'd hardly see yourself).</summary>
+        /// <summary>Another silver for this one (outdoors, by its own bulbs, the small mirrors' is too bright).</summary>
+        public Color? Silver;
+        /// <summary>How old its silver is: 1 as the lounge's (tarnish, spots, soft), 0 a clean mirror you can check your hair in.</summary>
+        public float Age = 1f;
         static readonly Color SmallTint = new Color(1.6f, 1.44f, 1.37f, 1f);
         static Material? _mat;
 
@@ -248,7 +252,8 @@ namespace SmuckoDome.Game.World
             if (Edge > 0f)
             {
                 _mpb.SetFloat(EdgeId, Edge);
-                _mpb.SetColor(TintId, SmallTint);
+                _mpb.SetFloat(AgeId, Age);
+                _mpb.SetColor(TintId, Silver ?? SmallTint);
             }
             if (_rt != null)
                 _mpb.SetTexture(ReflTexId, _rt);

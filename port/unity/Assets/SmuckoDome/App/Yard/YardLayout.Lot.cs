@@ -66,10 +66,12 @@ namespace SmuckoDome.App.Yard
             }
             // (the mirror corner, lobby.gd:134-140, is App/Yard/Mirror: the booth and its MIRROR buttons, P4-YARD-17)
             // Hall of Fame board (text from the server's party ledger: P4-YARD-16)
-            World.Box(t, new Vec3(6.5f, 6.0f, 0.3f), new Vec3(-13.5f, 3.0f, -15.0f), ModeBase.DarkWood);
-            var hof = World.Label(t, "HALL OF FAME", new Vec3(-13.5f, 3.2f, -14.8f), 30, new Rgba(1, 0.95f, 0.75f), false);
+            var slab = World.Box(t, new Vec3(6.5f, 6.0f, 0.3f), new Vec3(-13.5f, 3.0f, -15.0f), ModeBase.DarkWood);
+            if (World.Draws)
+                YardBoards.HallOfFame(t, slab, new Vec3(-13.5f, 3.0f, -15.0f));
+            var hof = World.Label(t, "HALL OF FAME", new Vec3(-13.5f, 3.55f, -14.78f), 30, new Rgba(1, 0.95f, 0.75f), false);
             if (hof != null)
-                hof.name = "Board";   // (game.gd _c_board sets its text, fitted to the 6.5 x 6 m board: LobbyMode.SetHallBoard)
+                hof.name = "Board";   // (game.gd _c_board sets its text, fitted to its slate: LobbyMode.SetHallBoard)
         }
 
         /// <summary>A tree: the trunk collider (Godot static layer 1, named "tree"), and a stand-in crown when drawing.</summary>

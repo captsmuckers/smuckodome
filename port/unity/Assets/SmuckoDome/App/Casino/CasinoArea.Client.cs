@@ -173,6 +173,8 @@ namespace SmuckoDome.App.Lobby
                 _visT = 0.2;
                 ShowZone(want);
             }
+            if (_exitDoor != null)
+                _exitHidden.Set(_exitDoor, !want && !Keep);   // (from the yard its button was a dark speck in the sky, 150 m north)
             if (want != _yardOff && (!want || Casino != null))
                 HideYard(want);
             FadeTick(dt, want);
@@ -314,6 +316,10 @@ namespace SmuckoDome.App.Lobby
 
         /// <summary>Renderers and lights a hide turned off, so a show turns back on only those (never one that was off
         /// for its own reasons).</summary>
+        /// <summary>The landing's door, drawn only for who is down there.</summary>
+        Transform? _exitDoor;
+        readonly HideSet _exitHidden = new HideSet();
+
         sealed class HideSet
         {
             readonly List<Behaviour> _lights = new List<Behaviour>();

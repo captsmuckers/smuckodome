@@ -190,7 +190,7 @@ namespace SmuckoDome.App.Yard
             foreach (var (m, x, z, h, yaw) in new[] { ("kart/skyline_low", 20f, -150f, 40f, 0.0), ("kart/skyline_slim", 88f, -128f, 60f, -20.0), ("kart/skyline_low", 150f, 20f, 36f, -90.0), ("kart/skyline_slim", 128f, 60f, 48f, -90.0),
                 ("kart/skyline_a", 50f, 150f, 50f, 180.0), ("kart/skyline_low", -90f, -120f, 28f, 30.0) })
                 World.Model(t, m, new Vec3(x, -1, z), new Vec3(0, h, 0), yaw);
-            var lit = new MeshBits();
+            var lit = new YardMesh();
             var rnd = new System.Random(41);
             foreach (var (x, z, w, h) in new[] { (38f, -112f, 17f, 25f), (-52f, -108f, 15f, 21f), (118f, -26f, 16f, 26f), (-16f, 116f, 16f, 24f), (62f, -104f, 13f, 17f), (112f, 6f, 14f, 18f) })
             {
@@ -279,8 +279,8 @@ namespace SmuckoDome.App.Yard
         /// <summary>Bulbs on wires over the lot, from the roadhouse to poles behind the walls, and the lamps that light it.</summary>
         public static void Bulbs(Transform t)
         {
-            var wire = new MeshBits();
-            var bulbs = new MeshBits();
+            var wire = new YardMesh();
+            var bulbs = new YardMesh();
             Vec3 hl = new Vec3(-7.6f, 6.9f, -18f), hr = new Vec3(7.6f, 6.9f, -18f);
             var poles = new[] { new Vec3(-32.7f, 7.4f, -5), new Vec3(-32.7f, 7.4f, 17), new Vec3(32.6f, 7.4f, -5), new Vec3(32.6f, 7.4f, 21), new Vec3(-7, 7.4f, 28.8f), new Vec3(12, 7.4f, 28.8f) };
             foreach (var p in poles)
@@ -311,83 +311,6 @@ namespace SmuckoDome.App.Yard
             Lights.Omni(t, new Vec3(-23f, 5.6f, -9f), warm, 16.0, 9.0);                           // the throw games
             Lights.Omni(t, new Vec3(3f, 5.6f, 23f), new Rgba(1f, 0.55f, 0.25f), 18.0, 10.0);      // the street lamp by the gate
             Lights.Omni(t, new Vec3(23f, 5.8f, -8f), new Rgba(0.8f, 0.88f, 1f), 16.0, 9.0);       // the court's floodlight
-        }
-
-        /// <summary>Many small parts in one mesh.</summary>
-        sealed class MeshBits
-        {
-            readonly List<Vector3> _v = new List<Vector3>(), _n = new List<Vector3>();
-            readonly List<int> _t = new List<int>();
-
-            /// <summary>A three-sided bar.</summary>
-            public void Bar(Vector3 a, Vector3 b, float r)
-            {
-                var q = Quaternion.LookRotation(b - a, Mathf.Abs((b - a).normalized.y) > 0.9f ? Vector3.right : Vector3.up);
-                int o = _v.Count;
-                for (int e = 0; e < 2; e++)
-                    for (int k = 0; k < 3; k++)
-                    {
-                        var d = q * new Vector3(Mathf.Cos(k * 2.0944f), Mathf.Sin(k * 2.0944f), 0);
-                        _v.Add((e == 0 ? a : b) + d * r);
-                        _n.Add(d);
-                    }
-                for (int k = 0; k < 3; k++)
-                {
-                    int c = (k + 1) % 3;
-                    _t.AddRange(new[] { o + k, o + c, o + 3 + k, o + c, o + 3 + c, o + 3 + k });
-                }
-            }
-
-            /// <summary>A thin box (half sizes).</summary>
-            public void Pane(Vector3 c, Vector3 e)
-            {
-                for (int ax = 0; ax < 3; ax++)
-                    for (int sg = -1; sg <= 1; sg += 2)
-                    {
-                        Vector3 n = Vector3.zero, u = Vector3.zero, v = Vector3.zero;
-                        n[ax] = sg;
-                        u[(ax + 1) % 3] = e[(ax + 1) % 3];
-                        v[(ax + 2) % 3] = e[(ax + 2) % 3] * sg;
-                        int o = _v.Count;
-                        var m = c + n * e[ax];
-                        _v.AddRange(new[] { m - u - v, m - u + v, m + u + v, m + u - v });
-                        _n.AddRange(new[] { n, n, n, n });
-                        _t.AddRange(new[] { o, o + 2, o + 1, o, o + 3, o + 2 });
-                    }
-            }
-
-            /// <summary>A small eight-cornered ball.</summary>
-            public void Ball(Vector3 c, float r)
-            {
-                int o = _v.Count;
-                _v.Add(c + Vector3.up * r); _n.Add(Vector3.up);
-                _v.Add(c - Vector3.up * r * 1.3f); _n.Add(Vector3.down);
-                for (int k = 0; k < 6; k++)
-                {
-                    var d = new Vector3(Mathf.Cos(k * 1.0472f), 0, Mathf.Sin(k * 1.0472f));
-                    _v.Add(c + d * r);
-                    _n.Add(d);
-                }
-                for (int k = 0; k < 6; k++)
-                {
-                    int a = o + 2 + k, b = o + 2 + (k + 1) % 6;
-                    _t.AddRange(new[] { o, b, a, o + 1, a, b });
-                }
-            }
-
-            public void Done(Transform t, string name, Material m)
-            {
-                var mesh = new Mesh { name = "yard " + name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-                mesh.SetVertices(_v);
-                mesh.SetNormals(_n);
-                mesh.SetTriangles(_t, 0);
-                var g = new GameObject(name);
-                g.transform.SetParent(t, false);
-                g.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var r = g.AddComponent<MeshRenderer>();
-                r.sharedMaterial = m;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
         }
     }
 }
