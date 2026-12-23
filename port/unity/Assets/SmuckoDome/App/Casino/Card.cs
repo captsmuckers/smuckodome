@@ -11,9 +11,9 @@ namespace SmuckoDome.App.Lobby
     /// scripts/cards.gd (P4-CAS-36): a playing card on a casino felt. 0..51 (suit = c / 13: spades, hearts, diamonds, clubs;
     /// rank = c % 13), -1 face down. It deals out of the shoe (hidden until its turn), slides when its hand re-centres,
     /// flips over (a squash through edge-on), sweeps into the discard rack and frees itself; a dead hand dims. Faces come
-    /// from the card atlas (games/blackjack/cards.png, synced by AssetSync to Resources/Cards/cards): the ace's cell
-    /// emptied with its pip drawn big, one face per suit (+ the back), as cards.gd composes them; the rank on top waits
-    /// for 3D text (TODO-L2). With no atlas (or nothing drawing): plain faces. Unity space (the table hands it Unity poses).
+    /// from the card atlas (games/blackjack/cards.png, synced by AssetSync to Resources/Cards/cards), composed for a table one looks at from
+    /// two metres: a big rank and suit in the corners, one big pip or the crown in the middle (until 2026-12-23 only the suit was drawn).
+    /// With no atlas (or nothing drawing): plain faces. Unity space (the table hands it Unity poses).
     /// </summary>
     public sealed class Card : MonoBehaviour
     {
@@ -64,8 +64,9 @@ namespace SmuckoDome.App.Lobby
         void Show(int c)
         {
             Face = c;
-            if (_mesh != null)
-                _mesh.sharedMaterial = Material(c < 0 ? -1 : Suit(c), Dark);
+            if (_mesh == null)
+                return;
+            _mesh.sharedMaterial = FaceMaterial(c, Dark);
         }
 
         /// <summary>cards.gd place: lie there now (late joiners, the first sync).</summary>
@@ -223,7 +224,97 @@ namespace SmuckoDome.App.Lobby
         static Texture2D? _atlas;
         static bool _atlasTried;
 
-        /// <summary>cards.gd:135-158 material: suit 0..3 (the rank is drawn on top), -1 the back; dark: greyed.</summary>
+        static readonly Dictionary<int, Material> _whole = new Dictionary<int, Material>();
+
+        /// <summary>Card c (0..51) as it lies on the table, rank and suit; -1 the back.</summary>
+        public static Material FaceMaterial(int c, bool dark = false)
+        {
+            int key = c + (dark ? 100 : 0);
+            if (_whole.TryGetValue(key, out var m) && m != null)
+                return m;
+            if (dark)
+                return _whole[key] = new Material(FaceMaterial(c)) { color = new Color(0.39f, 0.38f, 0.35f) };
+            FaceTexture(-1);   // (loads the atlas)
+            if (_atlas == null || !_atlas.isReadable)
+                return Material(c < 0 ? -1 : Suit(c));
+            m = SmuckoDome.Game.World.Mats.UnlitCutout(new Color(0.93f, 0.90f, 0.84f));
+            m.mainTexture = Compose(c);
+            return _whole[key] = m;
+        }
+
+        static Color32[]? _px;
+
+        /// <summary>The atlas's cell at (col, row) sampled at a point of it (pixels from its top left), between the pixels.</summary>
+        static Color Cell(int col, int row, float x, float yTop)
+        {
+            x = Mathf.Clamp(x, 0.5f, CellW - 0.5f);
+            yTop = Mathf.Clamp(yTop, 0.5f, CellH - 0.5f);
+            _px ??= _atlas!.GetPixels32();
+            float ax = col * CellW + x - 0.5f, ay = _atlas!.height - (row * CellH + yTop) - 0.5f;
+            int x0 = (int)ax, y0 = (int)ay, w = _atlas.width, x1 = Mathf.Min(x0 + 1, w - 1), y1 = Mathf.Min(y0 + 1, _atlas.height - 1);
+            return Color.LerpUnclamped(Color.LerpUnclamped(_px[y0 * w + x0], _px[y0 * w + x1], ax - x0), Color.LerpUnclamped(_px[y1 * w + x0], _px[y1 * w + x1], ax - x0), ay - y0);
+        }
+
+        /// <summary>A face at twice the atlas's size: the cell's paper, its corner index drawn half as big again, the middle one big pip (a crown for
+        /// jack, queen and king); or the back in oxblood.</summary>
+        static Texture2D Compose(int c)
+        {
+            const int S = 2, Wd = CellW * S, Hd = CellH * S;
+            var t = new Texture2D(Wd, Hd, TextureFormat.RGBA32, true) { anisoLevel = 8, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color[Wd * Hd];
+            int suit = c < 0 ? 0 : Suit(c), rank = c < 0 ? 0 : c % 13;
+            var ink = IsRed(c) ? new Color(0.74f, 0.05f, 0.08f) : new Color(0.05f, 0.05f, 0.07f);
+            // how much ink the cell has there (its antialiased edge made crisp again after the enlarging)
+            float Ink(int col, int row, float x, float y)
+            {
+                var q = Cell(col, row, x, y);
+                float d = IsRed(c) ? 1f - q.g : 1f - q.r;
+                return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.30f, 0.62f, d));
+            }
+            for (int yy = 0; yy < Hd; yy++)
+                for (int xx = 0; xx < Wd; xx++)
+                {
+                    float x = (xx + 0.5f) / S, y = (Hd - yy - 0.5f) / S;   // (the cell's own pixels, from the top left)
+                    Color p;
+                    if (c < 0)
+                    {
+                        p = Cell(0, 4, x, y);
+                        float paper = Mathf.Min(p.g, p.b);
+                        p = new Color(Mathf.Lerp(p.r * 0.62f, p.r, paper), Mathf.Lerp(p.g * 0.35f, p.g, paper), Mathf.Lerp(p.b * 0.40f, p.b, paper), p.a);
+                    }
+                    else
+                    {
+                        p = Color.white;
+                        var edge = Cell(0, suit, x, y);
+                        if (x < 4f || x > CellW - 4f || y < 4f || y > CellH - 4f)
+                            p = edge;   // (its cut corners and rim)
+                        float k = 0f;
+                        foreach (bool turn in new[] { false, true })   // (the index, and the same upside down in the other corner)
+                        {
+                            float u = turn ? CellW - x : x, v = turn ? CellH - y : y;
+                            const float Big = 1.5f;
+                            float iu = (u - 7f) / Big + 7f, iv = (v - 8f) / Big + 8f;
+                            if (iu > 5f && iu < 36f && iv > 7f && iv < 58f)
+                                k = Mathf.Max(k, Ink(rank, suit, iu, iv));
+                        }
+                        float cx = x - 70f, cy = y - 95f;
+                        if (rank >= 10)
+                        {
+                            if (Mathf.Abs(cx) < 33f && Mathf.Abs(cy) < 25f)
+                                k = Mathf.Max(k, Ink(rank, suit, 70f + cx * 1.4f, 92f + cy * 1.4f));
+                        }
+                        else if (Mathf.Abs(cx) < 27f && Mathf.Abs(cy) < 27f)
+                            k = Mathf.Max(k, Ink(0, suit, 70f + cx * 0.62f, 95f + cy * 0.62f));
+                        p = new Color(Mathf.Lerp(p.r, ink.r, k), Mathf.Lerp(p.g, ink.g, k), Mathf.Lerp(p.b, ink.b, k), p.a);
+                    }
+                    px[yy * Wd + xx] = p;
+                }
+            t.SetPixels(px);
+            t.Apply(true);
+            return t;
+        }
+
+        /// <summary>cards.gd:135-158 material: suit 0..3 alone, -1 the back; dark: greyed. (The faces in play: FaceMaterial.)</summary>
         public static Material Material(int s, bool dark = false)
         {
             int key = s + (dark ? 100 : 0);
