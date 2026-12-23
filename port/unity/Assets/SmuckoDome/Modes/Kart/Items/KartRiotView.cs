@@ -16,22 +16,20 @@ namespace SmuckoDome.Modes.Kart.Items
     {
         // ------------------------------------------------------------------ DEAD WEIGHT
 
+        /// <summary>Ours, not a pack's: green, big-headed, all of it by joints (KartWeaponArt.ZedAt) moved slowly here.</summary>
         void MakeZombie(KartThing t, Look l)
         {
-            int kinds = 0;
-            while (kinds < 8 && Models.Load("deadline/zombie_" + kinds) != null)
-                kinds++;
-            var z = new GameObject("zombie");
-            z.transform.SetParent(l.T, false);
-            if (kinds > 0 && Models.Place(z.transform, "deadline/zombie_" + t.Id % kinds, Vector3.zero, Quaternion.identity, new Vector3(0f, 1.85f, 0f), false) is { } body)
+            int kind = t.Id % 3;
+            var z = new GameObject("zombie").transform;
+            z.SetParent(l.T, false);
+            l.Turn = z;
+            for (int i = 0; i < KartWeaponArt.ZedAt.Length; i++)
             {
-                l.Zed = body.GetComponentInChildren<Animator>();
-                if (l.Zed != null && l.Zed.runtimeAnimatorController == null)
-                    l.Zed = null;
+                var g = i == 0 ? KartWeaponArt.Shape(z, "zed torso " + kind, k => KartWeaponArt.ZedTorso(k, kind)) : i == 1 ? KartWeaponArt.Shape(z, "zed head " + kind, k => KartWeaponArt.ZedHead(k, kind))
+                    : i < 4 ? KartWeaponArt.Shape(z, "zed arm " + kind, k => KartWeaponArt.ZedArm(k, kind)) : KartWeaponArt.Shape(z, "zed leg", KartWeaponArt.ZedLeg);
+                g.transform.localPosition = KartWeaponArt.ZedAt[i];
+                l.Wheels.Add(g.transform);
             }
-            else
-                KartWeaponArt.Shape(z.transform, "zombie", KartWeaponArt.Zombie).transform.localScale = Vector3.one * 1.75f;
-            l.Turn = z.transform;
             l.T.rotation = Quaternion.Euler(0f, l.Seed * 60f, 0f);
             l.Next = _v.R(0.5f, 3f);
             // (something sickly under it, so it shows on a dark road)
@@ -41,17 +39,18 @@ namespace SmuckoDome.Modes.Kart.Items
                 _v.Smoke(l.T.position + Vector3.up * 0.3f, Vector3.up * 1.5f, 1.2f, new Color(0.42f, 0.55f, 0.3f, 0.6f));
         }
 
-        /// <summary>Its next move (ThirdPartySetup.ZedClips' states: walk0.., bite0.., idle0..), this zombie's own version of it.</summary>
-        static void Move(Look l, string what)
+        /// <summary>One slow shamble (walk 0..1), or strung out behind a kart (hang 0..1). Nothing in it is quicker than about once a second.</summary>
+        void Shamble(Look l, float walk, float hang)
         {
-            if (l.Zed == null || l.Move == what)
-                return;
-            l.Move = what;
-            int n = 0;
-            while (n < 12 && l.Zed.HasState(0, Animator.StringToHash(what + n)))
-                n++;
-            if (n > 0)
-                l.Zed.CrossFadeInFixedTime(what + (int)(l.Seed * 7f) % n, 0.2f, 0, l.Seed * 0.1f);
+            float p = _v.Clock * 4.6f + l.Seed, s = Mathf.Sin(p), slow = Mathf.Sin(_v.Clock * 1.7f + l.Seed);
+            void Set(int i, Vector3 up, Vector3 down) => l.Wheels[i].localRotation = Quaternion.Slerp(Quaternion.Euler(up), Quaternion.Euler(down), hang);
+            Set(0, new Vector3(12f + 2f * slow, 3f * s * walk, 4f * s * walk), new Vector3(-6f, 0f, 3f * slow));
+            Set(1, new Vector3(4f + 3f * slow, 6f * slow, -14f - 3f * s * walk), new Vector3(-58f + 4f * slow, 9f * slow, 0f));
+            Set(2, new Vector3(-84f + 5f * slow, 8f, 0f), new Vector3(-168f, 10f, 0f));
+            Set(3, new Vector3(-66f - 5f * slow, -8f, 0f), new Vector3(-168f, -10f, 0f));
+            Set(4, new Vector3(24f * s * walk, 0f, 0f), new Vector3(9f + 7f * slow, 0f, -5f));
+            Set(5, new Vector3(-24f * s * walk, 0f, 0f), new Vector3(9f - 7f * slow, 0f, 5f));
+            l.Turn!.localPosition = Vector3.up * (0.03f * Mathf.Abs(s) * walk * (1f - hang));
         }
 
         void FrameZombie(KartThing t, Look l, float dt)
@@ -67,12 +66,20 @@ namespace SmuckoDome.Modes.Kart.Items
             l.Parts[0].transform.rotation = l.Parts[1].transform.rotation = Lay(l.T.position);   // (its light lies on the slope)
             if (k != null)
             {
-                // hanging on behind, on its stomach, bouncing along
-                l.Jump = Mathf.Min(1f, l.Jump + dt * 5f);
-                var at = k.transform.TransformPoint(new Vector3(0.12f * Mathf.Sin(l.Seed), 0.12f + 0.07f * Mathf.Abs(Mathf.Sin(_v.Clock * 17f + l.Seed)), -1.55f));
-                l.T.position = Vector3.Lerp(l.T.position, at, Mathf.Max(l.Jump, 1f - Mathf.Exp(-20f * dt)));
-                l.T.rotation = Quaternion.Slerp(l.T.rotation, k.transform.rotation * Quaternion.Euler(38f, Mathf.Sin(_v.Clock * 9f + l.Seed) * 14f, 0f), 1f - Mathf.Exp(-14f * dt));
-                Move(l, "bite");
+                // it has the kart by the tail and is dragged along flat, feet last; it swings out a little in the bends, slowly
+                l.Jump = Mathf.Min(1f, l.Jump + dt * 4f);
+                float e = l.Jump * l.Jump * (3f - 2f * l.Jump);
+                var rot = k.transform.rotation * Quaternion.Euler(0f, 5f * Mathf.Sin(_v.Clock * 2.2f + l.Seed), 0f) * Quaternion.Euler(80f, 0f, 0f);
+                var at = k.transform.TransformPoint(new Vector3(0f, 0.12f, -1.0f)) + rot * new Vector3(0f, -1.95f, 0f);
+                l.T.position = Vector3.Lerp(l.T.position, at, e >= 1f ? 1f : 1f - Mathf.Exp(-(8f + 24f * e) * dt));
+                l.T.rotation = Quaternion.Slerp(l.T.rotation, rot, e >= 1f ? 1f : 1f - Mathf.Exp(-(6f + 20f * e) * dt));
+                Shamble(l, 0f, e);
+                l.Beep -= dt;
+                if (l.Beep <= 0f)
+                {
+                    l.Beep = 0.09f;   // (his heels raise dust)
+                    _v.Smoke(l.T.position + Vector3.up * 0.1f, Vector3.up * 0.8f, 0.7f, new Color(0.6f, 0.56f, 0.5f, 0.45f), 0.5f);
+                }
                 return;
             }
             Glide(t, l, dt);
@@ -83,10 +90,9 @@ namespace SmuckoDome.Modes.Kart.Items
             float left = (float)(t.Life - t.Age);
             if (left < 1f)
                 l.T.position += Vector3.down * (1f - left) * 1.6f;   // (back where it came from)
-            if (l.Zed != null)
-                Move(l, v.sqrMagnitude > 0.05f ? "walk" : "idle");
-            else
-                l.Turn!.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(_v.Clock * 5f + l.Seed) * 9f);
+            l.Jump = Mathf.MoveTowards(l.Jump, 0f, dt * 4f);
+            l.Seen = Mathf.MoveTowards(l.Seen, v.sqrMagnitude > 0.05f ? 1f : 0f, dt * 2.5f);
+            Shamble(l, l.Seen, l.Jump);
         }
 
         // ------------------------------------------------------------------ SNITCH
@@ -95,24 +101,43 @@ namespace SmuckoDome.Modes.Kart.Items
 
         void MakePolice(KartThing t, Look l)
         {
-            Stand(l, KartWeaponArt.Make(l.T, "police", 4.6f));
-            foreach (float s in new[] { -1f, 1f })   // 0, 1: the lamps; 2, 3: their light on the road, down its lane
-                Piece(l, KartKit.Ball, KartKit.Light, new Vector3(0.45f * s, 1.75f, 0f), Vector3.one * 0.9f);
+            var body = Rolling(l, "pursuit wagon", KartWeaponArt.CopWheels, i => i < 2 ? "cop wheel" : "cop wheel big", i => i < 2 ? KartWeaponArt.CopFront : KartWeaponArt.CopRear);
+            KartWeaponArt.Shape(body, "pursuit wagon", KartWeaponArt.CopTrim);
+            KartWeaponArt.Shape(body, "pursuit paint", KartWeaponArt.CopPaint).GetComponent<Renderer>().sharedMaterial = Lacquer;
+            foreach (float s in new[] { -1f, 1f })   // 0, 1: the lamps on its roof; 2, 3: their light on the road, down its lane
+                Piece(l, KartKit.Ball, KartKit.Light, new Vector3(0.27f * s, 1.84f, -0.1f), Vector3.one * 0.72f);
             foreach (float s in new[] { -1f, 1f })
                 Piece(l, KartKit.Beam, KartKit.Light, new Vector3(0.6f * s, 0.12f, 2.2f), new Vector3(1.1f, 0.02f, 15f));
             foreach (float s in new[] { -1f, 1f })   // 4, 5: headlights
-                KartKit.Tint(Piece(l, KartKit.Ball, KartKit.Light, new Vector3(0.7f * s, 0.65f, 2.2f), Vector3.one * 0.5f), new Color(1.6f, 1.5f, 1.1f));
+                KartKit.Tint(Piece(l, KartKit.Ball, KartKit.Light, new Vector3(0.42f * s, 0.95f, 1.66f), Vector3.one * 0.34f), new Color(1.3f, 1.15f, 0.75f));
             l.Loop = AudioSystem.LoopPlayer(l.T.gameObject, "kart_siren", -60.0);
         }
 
-        /// <summary>Its wheels on the ground: the holder's middle is the model's.</summary>
-        static void Stand(Look l, GameObject g)
+        /// <summary>A body with wheels of its own to turn (front pair first).</summary>
+        static Transform Rolling(Look l, string name, (Vector3 At, float R, float W)[] wheels, Func<int, string> id, Func<int, Action<KartKit>> make)
         {
-            float low = float.MaxValue;
-            foreach (var r in g.GetComponentsInChildren<Renderer>())
-                low = Mathf.Min(low, r.bounds.min.y);
-            g.transform.position += Vector3.up * (l.T.position.y - low + 0.03f);
-            l.Turn = g.transform;
+            var body = new GameObject(name).transform;
+            body.SetParent(l.T, false);
+            l.Turn = body;
+            for (int i = 0; i < wheels.Length; i++)
+            {
+                var w = KartWeaponArt.Shape(body, id(i), make(i)).transform;
+                w.localPosition = wheels[i].At;
+                l.Wheels.Add(w);
+            }
+            return body;
+        }
+
+        /// <summary>Its wheels roll as fast as it goes and the front ones turn into the bend; the body leans out of it a little.</summary>
+        void Roll(KartThing t, Look l, (Vector3 At, float R, float W)[] wheels, float dt, float lean)
+        {
+            float v = t.Vel.ToUnity().magnitude, turn = dt > 0f ? Vector3.SignedAngle(l.Spot, l.T.forward, Vector3.up) / dt : 0f;
+            l.Spot = l.T.forward;
+            l.Seen = Mathf.Lerp(l.Seen, Mathf.Clamp(turn, -90f, 90f), 1f - Mathf.Exp(-2.5f * dt));
+            l.Beep = Mathf.Repeat(l.Beep + v * dt, 1000f);
+            for (int i = 0; i < l.Wheels.Count; i++)
+                l.Wheels[i].localRotation = Quaternion.Euler(0f, i < 2 ? l.Seen * 0.3f : 0f, 0f) * Quaternion.Euler(Mathf.Repeat(l.Beep / wheels[i].R * Mathf.Rad2Deg, 360f), 0f, 0f);
+            l.Turn!.localRotation = Quaternion.Euler(0f, 0f, l.Seen * lean);
         }
 
         void Steer(KartThing t, Look l, float dt)
@@ -126,6 +151,7 @@ namespace SmuckoDome.Modes.Kart.Items
         void FramePolice(KartThing t, Look l, float dt)
         {
             Steer(t, l, dt);
+            Roll(t, l, KartWeaponArt.CopWheels, dt, 0.06f);
             bool red = Mathf.Repeat(_v.Clock, 0.36f) < 0.18f;
             float hot = Mathf.Repeat(_v.Clock, 0.09f) < 0.06f ? 1f : 0.45f;
             KartKit.Tint(l.Parts[0], red ? CopRed * hot : Color.black);
@@ -154,6 +180,7 @@ namespace SmuckoDome.Modes.Kart.Items
             l.T.position = mid;
             var o = KartRace.BallOff(t.Age);
             var off = new System.Numerics.Vector3(o.X, 0.35f, o.Y).ToUnity();
+            off *= Mathf.Max(0.35f, (float)_v.M.Ray((mid + Vector3.up * 0.5f).ToGd(), (mid + Vector3.up * 0.5f + off * 1.2f).ToGd()));   // (a wall in the way: the chain gives)
             var pole = mid + Vector3.up * 1.05f;
             l.Turn!.position = mid + off;
             l.Turn.Rotate(0f, 400f * dt, 260f * dt);
@@ -173,7 +200,8 @@ namespace SmuckoDome.Modes.Kart.Items
 
         void MakeTruck(KartThing t, Look l)
         {
-            Stand(l, KartWeaponArt.Make(l.T, "truck", 5.4f));
+            var body = Rolling(l, "arms truck", KartWeaponArt.TruckWheels, _ => "truck wheel", _ => KartWeaponArt.TruckWheel);
+            KartWeaponArt.Shape(body, "arms truck", KartWeaponArt.TruckBody);
             // what it's selling: a rack across the back with one of each kind, under the four lamps
             KartWeaponArt.Shape(l.T, "truck rack", k =>
             {
@@ -192,7 +220,7 @@ namespace SmuckoDome.Modes.Kart.Items
             }
             Piece(l, KartKit.Ring, KartKit.Light, Vector3.up * 0.12f, Vector3.one * 3.2f);   // 4: come and get it
             foreach (float s in new[] { -1f, 1f })   // 5, 6: its beacons
-                Piece(l, KartKit.Ball, KartKit.Light, new Vector3(0.7f * s, 2.35f, 0.7f), Vector3.one * 0.7f);
+                Piece(l, KartKit.Ball, KartKit.Light, new Vector3(0.6f * s, 2.12f, 0.94f), Vector3.one * 0.5f);
             l.Next = 2.2f;
             l.Loop = AudioSystem.LoopPlayer(l.T.gameObject, "veh_engine_big", -60.0);
         }
@@ -200,6 +228,7 @@ namespace SmuckoDome.Modes.Kart.Items
         void FrameTruck(KartThing t, Look l, float dt)
         {
             Steer(t, l, dt);
+            Roll(t, l, KartWeaponArt.TruckWheels, dt, 0.04f);
             bool on = Mathf.Repeat(_v.Clock, 0.5f) < 0.25f;
             var amber = new Color(2.6f, 1.2f, 0.05f);
             KartKit.Tint(l.Parts[4], amber * (on ? 0.7f : 0.3f));
@@ -260,18 +289,15 @@ namespace SmuckoDome.Modes.Kart.Items
                     _v.Smoke(Tr.position + Vector3.up * 0.6f, new Vector3(_v.R(-4f, 4f), _v.R(1f, 4f), _v.R(-4f, 4f)), _v.R(1.4f, 2.4f), new Color(0.9f, 0.88f, 0.82f, 0.8f), 0.7f);
                 if (on)
                 {
-                    _tank = KartWeaponArt.Make(_root, "tank", 3.9f);
-                    float low = float.MaxValue;
-                    foreach (var r in _tank.GetComponentsInChildren<Renderer>())
-                        low = Mathf.Min(low, r.bounds.min.y);
-                    _tank.transform.position += Vector3.up * (Tr.position.y - 0.4f - low);
-                    if (Models.Load("kart/item/tank") != null && Body.Data.TryGetValue("color", out var cv) && cv is System.Collections.IList cl && cl.Count >= 3)
-                    {
-                        // in its driver's color
-                        var paint = new Color(Convert.ToSingle(cl[0]), Convert.ToSingle(cl[1]), Convert.ToSingle(cl[2]));
-                        foreach (var r in _tank.GetComponentsInChildren<Renderer>())
-                            KartKit.Tint(r, Color.Lerp(paint, new Color(0.5f, 0.5f, 0.45f), 0.25f), paint * 0.1f);
-                    }
+                    _tank = new GameObject("tank");
+                    _tank.transform.SetParent(_root, false);
+                    _tank.transform.position = Tr.position + Tr.up * -0.4f;
+                    KartWeaponArt.Shape(_tank.transform, "tank iron", KartWeaponArt.TankIron);
+                    var hull = KartWeaponArt.Shape(_tank.transform, "tank paint", KartWeaponArt.TankPaint).GetComponent<Renderer>();
+                    var paint = new Color(0.5f, 0.6f, 0.26f);
+                    if (Body.Data.TryGetValue("color", out var cv) && cv is System.Collections.IList cl && cl.Count >= 3)   // in its driver's color
+                        paint = new Color(Convert.ToSingle(cl[0]), Convert.ToSingle(cl[1]), Convert.ToSingle(cl[2]));
+                    KartKit.Tint(hull, Color.Lerp(paint, Color.white, 0.06f), paint * 0.12f);
                     _tankLoop = AudioSystem.LoopPlayer(_tank, "veh_engine_big", -60.0);
                     _tankAge = 0f;
                 }
@@ -292,7 +318,7 @@ namespace SmuckoDome.Modes.Kart.Items
             float u = Mathf.Min(1f, _tankAge * 4f), swell = u < 1f ? 1f + 0.25f * Mathf.Sin(u * Mathf.PI) - (1f - u) * 0.8f : 1f;
             _recoil = Mathf.MoveTowards(_recoil, 0f, dt * 4f);
             _tank.transform.localScale = Vector3.one * swell;
-            _tank.transform.localRotation = Quaternion.Euler(-7f * _recoil + Mathf.Sin(_v.Clock * 31f) * 0.5f, 0f, Mathf.Sin(_v.Clock * 23f) * 0.6f);
+            _tank.transform.localRotation = Quaternion.Euler(-7f * _recoil, 0f, 0f);   // (it kicks when it fires; it doesn't shiver)
             if (_tankLoop != null)
             {
                 _tankLoop.volume = (float)(0.45 * Volumes.Gain("SFX"));
@@ -314,7 +340,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 return;   // (that press made the tank)
             _recoil = 1f;
             var d = Tr.forward * (back ? -1f : 1f);
-            var m = Tr.position + Vector3.up * 1.05f + d * 2.6f;
+            var m = Tr.position + Tr.up * 0.82f + d * 2.0f;
             _v.Flash(m, d, 2.6f);
             for (int i = 0; i < 7; i++)
                 _v.Smoke(m + d * _v.R(0f, 1.4f), d * _v.R(2f, 8f) + new Vector3(_v.R(-2f, 2f), 1f, _v.R(-2f, 2f)), _v.R(1f, 1.9f), new Color(0.9f, 0.87f, 0.82f, 0.7f), 0.7f);
@@ -323,56 +349,12 @@ namespace SmuckoDome.Modes.Kart.Items
 
     public static partial class KartWeaponArt
     {
-        static void Tank(KartKit k)
-        {
-            Color a = new Color(0.45f, 0.58f, 0.26f), b = new Color(0.34f, 0.45f, 0.2f);
-            foreach (float s in new[] { -0.3f, 0.3f })
-            {
-                k.Box(V(s, -0.13f, 0f), V(0.17f, 0.24f, 0.98f), Dark, null, 0.07f);
-                for (int i = 0; i < 5; i++)
-                    k.Rod(V(s + Mathf.Sign(s) * 0.07f, -0.15f, -0.36f + 0.18f * i), V(s + Mathf.Sign(s) * 0.1f, -0.15f, -0.36f + 0.18f * i), 0.08f, Steel, -1f, 10);
-                k.Box(V(s, 0.01f, 0f), V(0.2f, 0.04f, 1f), b);
-            }
-            k.Box(V(0, 0.0f, 0f), V(0.5f, 0.2f, 0.9f), a, null, 0.05f);
-            k.Turn(V(0, 0.09f, -0.06f), Vector3.up, a, 14, P(0.25f, 0f), P(0.23f, 0.14f), P(0.14f, 0.2f));
-            k.Rod(V(0, 0.17f, 0.1f), V(0, 0.19f, 0.62f), 0.045f, b);
-            k.Rod(V(0, 0.19f, 0.58f), V(0, 0.19f, 0.68f), 0.065f, Dark);
-            k.Rod(V(0.09f, 0.26f, -0.1f), V(0.09f, 0.32f, -0.1f), 0.07f, Red);
-        }
 
-        static void Police(KartKit k)
-        {
-            Color black = new Color(0.1f, 0.1f, 0.13f);
-            k.Box(V(0, 0.0f, 0f), V(0.44f, 0.15f, 1f), black, null, 0.04f);
-            k.Box(V(0, 0.01f, 0.0f), V(0.45f, 0.13f, 0.36f), Bone, null, 0.02f);
-            k.Box(V(0, 0.13f, -0.05f), V(0.38f, 0.15f, 0.44f), new Color(0.3f, 0.42f, 0.52f), null, 0.05f);
-            k.Box(V(0, 0.21f, -0.05f), V(0.36f, 0.03f, 0.34f), Bone, null, 0.01f);
-            k.Box(V(-0.08f, 0.25f, -0.05f), V(0.14f, 0.05f, 0.07f), Red);
-            k.Box(V(0.08f, 0.25f, -0.05f), V(0.14f, 0.05f, 0.07f), Blue);
-            foreach (float x in new[] { -0.21f, 0.21f })
-                foreach (float z in new[] { -0.31f, 0.32f })
-                    k.Rod(V(x - 0.04f, -0.08f, z), V(x + 0.04f, -0.08f, z), 0.09f, Dark, -1f, 12);
-            foreach (float x in new[] { -0.15f, 0.15f })
-                k.Box(V(x, 0.02f, 0.5f), V(0.09f, 0.05f, 0.03f), Brass);
-        }
-
-        /// <summary>The arms truck where no pack has one.</summary>
-        static void Truck(KartKit k)
-        {
-            Color a = new Color(0.45f, 0.58f, 0.26f);
-            k.Box(V(0, 0.02f, 0.3f), V(0.42f, 0.2f, 0.36f), a, null, 0.04f);
-            k.Box(V(0, 0.17f, 0.2f), V(0.4f, 0.18f, 0.22f), new Color(0.3f, 0.42f, 0.52f), null, 0.04f);
-            k.Box(V(0, 0.27f, 0.2f), V(0.42f, 0.03f, 0.26f), a);
-            k.Box(V(0, 0.0f, -0.2f), V(0.44f, 0.16f, 0.58f), a * 0.85f, null, 0.03f);
-            foreach (float x in new[] { -0.2f, 0.2f })
-                foreach (float z in new[] { -0.3f, 0.32f })
-                    k.Rod(V(x - 0.05f, -0.1f, z), V(x + 0.05f, -0.1f, z), 0.115f, Dark, -1f, 12);
-        }
 
         /// <summary>A crate that can't quite hold them: green arms out between the boards.</summary>
         static void Crate(KartKit k)
         {
-            var skin = new Color(0.45f, 0.7f, 0.32f);
+            var skin = Rot;
             for (int i = 0; i < 4; i++)
                 foreach (var (f, r) in new[] { (Vector3.forward, 0f), (Vector3.back, 0f), (Vector3.left, 90f), (Vector3.right, 90f) })
                     k.Box(f * 0.36f + V(0, -0.36f + 0.24f * i, 0), V(0.8f, 0.13f, 0.06f), Wood * (0.8f + 0.08f * (i % 3)), Quaternion.Euler(0, r, i % 2 == 0 ? 2f : -2f), 0.01f);
@@ -386,9 +368,8 @@ namespace SmuckoDome.Modes.Kart.Items
                 for (int q = -1; q <= 1; q++)
                     k.Rod(b, b + o * 0.1f + Vector3.up * 0.05f + Vector3.Cross(o, Vector3.up) * (0.05f * q), 0.02f, skin, 0.012f, 5);
             }
-            k.Add(KartKit.Ball, Matrix4x4.TRS(V(0, 0.5f, 0), Quaternion.identity, V(0.36f, 0.4f, 0.36f)), skin);
-            foreach (float s in new[] { -1f, 1f })
-                k.Add(KartKit.Ball, Matrix4x4.TRS(V(0.08f * s, 0.55f, -0.16f), Quaternion.identity, Vector3.one * 0.09f), new Color(1f, 0.95f, 0.3f));
+            // two of them look out, one each way
+            k.Sub(q => ZedHead(q, 1), V(-0.13f, 0.34f, 0.1f)).Sub(q => ZedHead(q, 0), V(0.15f, 0.4f, -0.12f), 180f);
         }
 
         /// <summary>An iron ball with spikes, about 1 across.</summary>
@@ -400,20 +381,5 @@ namespace SmuckoDome.Modes.Kart.Items
                 k.Rod(d.normalized * 0.36f, d.normalized * 0.58f, 0.085f, Steel, 0.004f, 6);
         }
 
-        /// <summary>A zombie where no pack has one, 1 high, its feet at the origin, arms out ahead.</summary>
-        public static void Zombie(KartKit k)
-        {
-            Color skin = new Color(0.45f, 0.7f, 0.32f), shirt = new Color(0.5f, 0.32f, 0.42f), legs = new Color(0.27f, 0.3f, 0.42f);
-            foreach (float s in new[] { -0.09f, 0.09f })
-            {
-                k.Rod(V(s, 0, 0.02f * Mathf.Sign(s)), V(s, 0.42f, 0), 0.07f, legs, -1f, 8);
-                k.Rod(V(s * 2f, 0.72f, 0), V(s * 1.8f, 0.7f + s, 0.36f), 0.05f, skin, -1f, 7);
-            }
-            k.Box(V(0, 0.58f, 0), V(0.34f, 0.36f, 0.2f), shirt, Quaternion.Euler(8, 0, 4), 0.05f);
-            k.Add(KartKit.Ball, Matrix4x4.TRS(V(0.03f, 0.89f, 0.05f), Quaternion.identity, V(0.25f, 0.28f, 0.25f)), skin);
-            foreach (float s in new[] { -1f, 1f })
-                k.Add(KartKit.Ball, Matrix4x4.TRS(V(0.03f + 0.055f * s, 0.92f, 0.16f), Quaternion.identity, Vector3.one * 0.06f), new Color(1f, 0.95f, 0.3f));
-            k.Box(V(0.03f, 0.82f, 0.16f), V(0.11f, 0.04f, 0.04f), Black);
-        }
     }
 }

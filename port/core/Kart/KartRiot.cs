@@ -28,6 +28,9 @@ namespace SmuckoDome.Core.Kart
         bool _truckCame;
         readonly HashSet<int> _drifting = new HashSet<int>();
 
+        /// <summary>No wall between two spots on the road (knee high).</summary>
+        bool Open(Vector3 a, Vector3 b) => H.Ray(a + Vector3.UnitY * 0.6f, b + Vector3.UnitY * 0.6f) > 0.99;
+
         // ------------------------------------------------------------------ BIGGER PROBLEM
 
         /// <summary>May someone turn into a tank now? Two at most, and not at the start.</summary>
@@ -58,7 +61,7 @@ namespace SmuckoDome.Core.Kart
                 return;
             r.TankT = Math.Max(0.0, r.TankT - dt);
             foreach (var o in Racers)
-                if (o != r && o.Kart != null && KartPos(o).DistanceTo(KartPos(r)) < TankReach)
+                if (o != r && o.Kart != null && KartPos(o).DistanceTo(KartPos(r)) < TankReach && Open(KartPos(r), KartPos(o)))
                     Hit(o, 1.0, r, "tank");
             foreach (var t in Things.ToArray())
                 if (!t.Gone && (t.Kind == "zombie" || t.Kind == "safe" || t.Kind == "truck") && Flat(t.Pos - KartPos(r)).LengthGd() < TankReach && Math.Abs(t.Pos.Y - KartPos(r).Y) < 2f)
@@ -79,8 +82,10 @@ namespace SmuckoDome.Core.Kart
                 var p = AlongRoad(r, -2.6 - k * 1.7);
                 var f = Fwd(r);
                 double lat = (k % 2 == 0 ? -1.0 : 1.0) * (0.9 + 0.5 * k);
+                if (!Open(KartPos(r), p))   // (in a tight shortcut: right behind it, never in the wall)
+                    p = GroundBy(r, -1.2);
                 var q = new Vector2(p.X, p.Z) + new Vector2(-f.Y, f.X) * (float)lat;
-                if (T.RoadDist(q).D > T.W * 0.5 - 0.6)
+                if (T.RoadDist(q).D > T.W * 0.5 - 0.6 || !Open(p, T.S3(q, 0.02)))
                     q = new Vector2(p.X, p.Z);
                 Put("zombie", r, T.S3(q, 0.02), t => t.S = k);
             }
@@ -113,6 +118,11 @@ namespace SmuckoDome.Core.Kart
             var dir = near != null ? Flat(KartPos(near) - t.Pos) : Vector3.Zero;
             t.Vel = nd < 14.0 && nd > 0.2 ? Vector3.Normalize(dir) * (float)ZombieWalk : Vector3.Zero;
             var to = t.Pos + t.Vel * (float)dt;
+            if (t.Vel != Vector3.Zero && (!Open(t.Pos, t.Pos + t.Vel * 0.6f) || Math.Abs(T.SurfaceH(new Vector2(to.X, to.Z)) - T.SurfaceH(t.Xz)) > 0.4))   // (it stops at a wall, or a step)
+            {
+                t.Vel = Vector3.Zero;
+                return;
+            }
             t.Pos = T.S3(new Vector2(to.X, to.Z), 0.02);
         }
 
@@ -164,7 +174,9 @@ namespace SmuckoDome.Core.Kart
             var c = RoadAt(t.S, lat);
             var d = new Vector2(c.X - t.Pos.X, c.Z - t.Pos.Z).Normalized();
             var p = t.Xz + d * (float)(v * dt);
-            double y = T.SurfaceH(p);
+            double g = T.SurfaceH(p), y = t.Pos.Y + (t.Rise - 11.0 * dt) * dt;
+            t.Rise = y > g ? t.Rise - 22.0 * dt : GdMath.Clamp((g - t.Pos.Y) / dt, -6.0, 5.0);
+            y = Math.Max(y, g);
             t.Vel = new Vector3(d.X * (float)v, (float)((y - t.Pos.Y) / dt), d.Y * (float)v);
             t.Pos = new Vector3(p.X, (float)y, p.Y);
         }
@@ -220,7 +232,7 @@ namespace SmuckoDome.Core.Kart
             t.Pos = KartPos(o);
             var at = t.Xz + BallOff(t.Age);
             foreach (var x in Racers)
-                if (x != o && x.Kart != null && Math.Abs(KartPos(x).Y - t.Pos.Y) < 1.6f && new Vector2(KartPos(x).X, KartPos(x).Z).DistanceTo(at) < BallR)
+                if (x != o && x.Kart != null && Math.Abs(KartPos(x).Y - t.Pos.Y) < 1.6f && new Vector2(KartPos(x).X, KartPos(x).Z).DistanceTo(at) < BallR && Open(t.Pos, KartPos(x)))
                     Hit(x, 0.9, o, "ball");
             foreach (var x in Things.ToArray())
                 if (!x.Gone && (x.Kind == "zombie" || x.Kind == "mine" || x.Kind == "decoy" || x.Kind == "truck") && x.Target != o.Pid && x.Xz.DistanceTo(at) < BallR)

@@ -38,9 +38,6 @@ namespace SmuckoDome.Editor
             new Prop { Name = "kart/item/revolver", Src = new[] { "WeaponsFree/Meshes/pistol_001.fbx" }, Prep = g => Repaint(g, "weapons_free", "WeaponsFree/Textures/Texture.png") },
             new Prop { Name = "kart/item/smoke", Src = new[] { "LowPolyWeaponsVol1b/Models/Smoke.fbx" }, Prep = g => Repaint(g, "guns_vol1", "LowPolyWeaponsVol1/Textures_Guns.png") },
             new Prop { Name = "kart/item/gunship", Src = new[] { "MilitaryFree/Prefabs/Vehicles/Helicopter_001.prefab" }, Prep = g => Repaint(g, "gunship", null) },
-            new Prop { Name = "kart/item/tank", Src = new[] { "MilitaryFree/Prefabs/Vehicles/Tank_006.prefab" }, Prep = g => Plain(g, "army", new Color(0.52f, 0.64f, 0.3f)) },
-            new Prop { Name = "kart/item/truck", Src = new[] { "MilitaryFree/Prefabs/Vehicles/Hummer_003.prefab" }, Prep = g => Plain(g, "army", new Color(0.52f, 0.64f, 0.3f)) },
-            new Prop { Name = "kart/item/police", Src = new[] { "PoliceVehicles/Prefabs/Vehicles/Police/Patrol Car_A.prefab" } },
             new Prop { Name = "kart/item/strapon", Src = new[] { "KartingRocket/Rocket.fbx" } },
         };
 
@@ -55,6 +52,8 @@ namespace SmuckoDome.Editor
 
         static void KartItems()
         {
+            foreach (var gone in new[] { "tank", "truck", "police" })   // (the game's own shapes since 2026-12-22, KartWeaponArt.Riot.cs: an old one here would only make the build bigger)
+                AssetDatabase.DeleteAsset(ModelsOut + "kart/item/" + gone + ".prefab");
             MakeProps(KartItemProps);
             foreach (var p in KartItemProps)   // (for tuning: what each is made of)
                 if (AssetDatabase.LoadAssetAtPath<GameObject>(ModelsOut + p.Name + ".prefab") is GameObject g)
@@ -77,20 +76,6 @@ namespace SmuckoDome.Editor
                 return;
             var bright = Bright(AssetDatabase.GetAssetPath(src), "kart_" + name);
             var m = LitMat("kart_" + name, Color.white, bright, null, 0.15f, 0.45f, bright, new Color(0.22f, 0.22f, 0.22f));
-            foreach (var r in g.GetComponentsInChildren<Renderer>(true))
-            {
-                var ms = r.sharedMaterials;
-                for (int i = 0; i < ms.Length; i++)
-                    ms[i] = m;
-                r.sharedMaterials = ms;
-            }
-        }
-
-        /// <summary>All of g in one plain color (the army's pieces: their palette, lifted, came out a patchwork; and a tank wears its
-        /// driver's color).</summary>
-        static void Plain(GameObject g, string name, Color c)
-        {
-            var m = LitMat("kart_" + name, c, null, null, 0.15f, 0.4f, null, c * 0.12f);
             foreach (var r in g.GetComponentsInChildren<Renderer>(true))
             {
                 var ms = r.sharedMaterials;

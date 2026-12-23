@@ -16,6 +16,8 @@ namespace SmuckoDome.Core.Kart
         public double S, Since, Wait;
         /// <summary>The gunship: how long first place has been under a roof.</summary>
         public double Hid;
+        /// <summary>A car's own up and down (m/s): over a lip it flies, it doesn't drop through what it came off.</summary>
+        public double Rise;
         /// <summary>A client: how long since the server last said where it is (s).</summary>
         public double Unheard;
         public bool Lost;
@@ -181,7 +183,7 @@ namespace SmuckoDome.Core.Kart
                 // (a client: on till the server says again, but not for ever: half a second without a word and it waits)
                 double run = Math.Min(dt, Math.Max(0.0, 0.5 - t.Unheard));
                 t.Unheard += dt;
-                if (t.Kind == "lilith")
+                if (t.Kind == "lilith" || t.Kind == "police" || t.Kind == "truck")
                     AlongTheRoad(track, t, run);
                 else
                     t.Pos += t.Vel * (float)run;
@@ -205,14 +207,20 @@ namespace SmuckoDome.Core.Kart
                 return;
             }
             Vector2 a = track.Wp[rd.I], b = track.Wp[(rd.I + 1) % track.Wp.Count], d = (b - a).Normalized();
-            double lat = (t.Xz - a).Dot(new Vector2(-d.Y, d.X)), y = t.Pos.Y - track.SurfaceH(t.Xz), s = track.LapOf(t.Xz);
+            double lat = (t.Xz - a).Dot(new Vector2(-d.Y, d.X)), s = track.LapOf(t.Xz);
             // (the step as she goes now, turned by as much as the road turns on the way)
             Vector3 p0 = RoadOf(track, s, lat), p1 = RoadOf(track, s + v * dt, lat);
             var step = new Vector2(p1.X - p0.X, p1.Z - p0.Z);
             if (step.LengthGd() > v * dt * 1.5 || step.LengthGd() < 0.01)
                 step = new Vector2(t.Vel.X, t.Vel.Z) * (float)dt;
             var to = t.Xz + step.Normalized() * (float)(v * dt);
-            t.Pos = new Vector3(to.X, (float)(track.SurfaceH(to) + Math.Max(0.0, y)), to.Y);
+            // (up in the air, or over a lip: on as it flew; else on the road)
+            double under = track.SurfaceH(to), y = t.Pos.Y + t.Vel.Y * dt;
+            if (Math.Max(t.Pos.Y - track.SurfaceH(t.Xz), y - under) > 0.15)
+                t.Vel.Y -= (float)(22.0 * dt);
+            else
+                y = under;
+            t.Pos = new Vector3(to.X, (float)Math.Max(y, under), to.Y);
         }
 
         void ThingsTick(double dt)
