@@ -109,6 +109,142 @@ namespace SmuckoDome.App.Lobby
             return _bulbs[k] = m;
         }
 
+        // ------------------------------------------------------------------ chips
+
+        /// <summary>The house's chips, biggest first: value, clay colour, edge spots.</summary>
+        public static readonly (long V, Rgba Clay, Rgba Spot)[] Chips =
+        {
+            (500, new Rgba(0.30f, 0.07f, 0.42f), new Rgba(0.95f, 0.78f, 0.35f)), (100, new Rgba(0.045f, 0.045f, 0.055f), new Rgba(0.92f, 0.88f, 0.78f)),
+            (25, new Rgba(0.03f, 0.30f, 0.14f), new Rgba(0.92f, 0.88f, 0.78f)), (5, new Rgba(0.58f, 0.03f, 0.05f), new Rgba(0.92f, 0.88f, 0.78f)),
+            (1, new Rgba(0.88f, 0.84f, 0.74f), new Rgba(0.10f, 0.22f, 0.50f)),
+        };
+        static readonly Dictionary<string, Material> _chip = new Dictionary<string, Material>();
+        static readonly Dictionary<string, Mesh> _stacks = new Dictionary<string, Mesh>();
+
+        /// <summary>A chip's clay, painted in code: spots round the edge, a ring, an inlay with the house's diamond.</summary>
+        /// <param name="owner">Somebody's own chips: the clay is in their colour, the inlay in the value's.</param>
+        public static Material ChipMat(long value, Rgba? owner = null)
+        {
+            string key = value + (owner is Rgba w ? "/" + w.R + "," + w.G + "," + w.B : "");
+            if (_chip.TryGetValue(key, out var m) && m != null)
+                return m;
+            var (_, clay, spot) = Array.Find(Chips, x => x.V == value);
+            var core = clay;
+            if (owner is Rgba own)
+                (clay, spot) = (new Rgba(own.R * 0.8f, own.G * 0.8f, own.B * 0.8f), CasinoKit.Ivory);
+            const int N = 128;
+            var t = new Texture2D(N * 2, N, TextureFormat.RGBA32, true) { anisoLevel = 8 };
+            var px = new Color[N * 2 * N];
+            Color cl = clay.ToUnity(), sp = spot.ToUnity(), inlay = Color.Lerp(sp, Color.white, 0.25f);
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N * 2; x++)
+                {
+                    Color c;
+                    if (x < N)   // the face
+                    {
+                        float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f, r = Mathf.Sqrt(u * u + v * v), a = Mathf.Repeat(Mathf.Atan2(v, u) / (Mathf.PI * 2f) * 8f, 1f);
+                        c = cl;
+                        if (r > 0.72f && a > 0.32f && a < 0.68f) c = sp;
+                        if (r > 0.60f && r < 0.65f) c = inlay * 0.9f;
+                        if (r < 0.52f) c = Color.Lerp(cl, inlay, 0.82f);
+                        if (Mathf.Abs(u) * 1.25f + Mathf.Abs(v) < 0.36f) c = core.ToUnity();
+                        if (owner == null && Mathf.Abs(u) * 1.25f + Mathf.Abs(v) < 0.22f) c = inlay;
+                    }
+                    else   // the edge, unrolled once round
+                    {
+                        float a = Mathf.Repeat((x - N + 0.5f) / N * 8f, 1f);
+                        c = a > 0.32f && a < 0.68f ? sp : cl;
+                        if (y < 14 || y > N - 14) c *= 0.55f;   // (the shadow between two chips)
+                    }
+                    c.a = 1f;
+                    px[y * N * 2 + x] = c;
+                }
+            t.SetPixels(px);
+            t.Apply(true);
+            m = Mats.Lit(Color.white, "kit chip " + value);
+            m.mainTexture = t;
+            m.SetFloat("_Smoothness", 0.48f);
+            return _chip[key] = m;
+        }
+
+        /// <summary>A stack of n chips (r, each h high) as one mesh, not quite square on each other.</summary>
+        static Mesh StackMesh(int n, float r, float h)
+        {
+            string key = n + "/" + r + "/" + h;
+            if (_stacks.TryGetValue(key, out var m) && m != null)
+                return m;
+            const int S = 24;
+            var v = new List<Vector3>();
+            var nn = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var t = new List<int>();
+            for (int k = 0; k < n; k++)
+            {
+                float y0 = k * h, y1 = y0 + h, turn = k * 2.4f;
+                var o = new Vector3(Mathf.Sin(k * 2.4f), 0, Mathf.Cos(k * 3.1f)) * (r * 0.035f);
+                int b = v.Count;
+                for (int s = 0; s <= S; s++)
+                {
+                    float a = s * Mathf.PI * 2f / S;
+                    var d = new Vector3(Mathf.Cos(a + turn), 0, Mathf.Sin(a + turn));
+                    foreach (int e in new[] { 0, 1 })
+                    {
+                        v.Add(o + d * r + Vector3.up * (e == 0 ? y0 : y1));
+                        nn.Add(d);
+                        uv.Add(new Vector2(0.5f + 0.5f * s / S, e));
+                    }
+                }
+                for (int s = 0; s < S; s++)
+                    t.AddRange(new[] { b + s * 2, b + s * 2 + 1, b + s * 2 + 3, b + s * 2, b + s * 2 + 3, b + s * 2 + 2 });
+                int c = v.Count;   // (its face: also inside a stack, where the next one leaves a sliver)
+                v.Add(o + Vector3.up * y1);
+                nn.Add(Vector3.up);
+                uv.Add(new Vector2(0.25f, 0.5f));
+                for (int s = 0; s <= S; s++)
+                {
+                    float a = s * Mathf.PI * 2f / S;
+                    v.Add(o + new Vector3(Mathf.Cos(a + turn), 0, Mathf.Sin(a + turn)) * r + Vector3.up * y1);
+                    nn.Add(Vector3.up);
+                    uv.Add(new Vector2(0.25f + 0.245f * Mathf.Cos(a), 0.5f + 0.49f * Mathf.Sin(a)));
+                }
+                for (int s = 0; s < S; s++)
+                    t.AddRange(new[] { c, c + s + 2, c + s + 1 });
+            }
+            m = new Mesh { name = "chips" };
+            m.SetVertices(v);
+            m.SetNormals(nn);
+            m.SetUVs(0, uv);
+            m.SetTriangles(t, 0);
+            m.RecalculateBounds();
+            return _stacks[key] = m;
+        }
+
+        /// <summary>An amount as chips under parent (its floor at the parent's), replacing what was there: one object a colour, up to `high` in a
+        /// stack, three stacks a row. r: a chip's radius.</summary>
+        public static void Pile(Transform parent, long amount, float r = 0.027f, int high = 14, Rgba? owner = null)
+        {
+            for (int k = parent.childCount - 1; k >= 0; k--)
+                UnityEngine.Object.Destroy(parent.GetChild(k).gameObject);
+            if (amount <= 0 || !Bld.Draws)
+                return;
+            float h = r * 0.19f;
+            int col = 0;
+            foreach (var (v, _, _) in Chips)
+            {
+                int n = (int)Math.Min(amount / v, high);
+                if (n <= 0)
+                    continue;
+                amount -= n * v;
+                var g = new GameObject("chips " + v);
+                g.transform.SetParent(parent, false);
+                g.transform.localPosition = new Vector3((col % 3 - 1) * r * 2.12f, 0, -(col / 3) * r * 2.12f);
+                g.transform.localRotation = Quaternion.Euler(0, v % 97 * 11f, 0);
+                g.AddComponent<MeshFilter>().sharedMesh = StackMesh(n, r, h);
+                g.AddComponent<MeshRenderer>().sharedMaterial = ChipMat(v, owner);
+                col++;
+            }
+        }
+
         // ------------------------------------------------------------------ cards
 
         /// <summary>A playing card lying face up: c as the game numbers them (0..51; suit = c / 13), `h` tall, its middle at the holder, its top
@@ -350,7 +486,13 @@ namespace SmuckoDome.App.Lobby
             var b = Of(mat);
             var x = _at * Matrix4x4.TRS(pos.ToUnity(), Bld.EulerDeg(rotDeg), Vector3.one);
             Vector2 Nrm(int i) { var d = (prof[i + 1] - prof[i]).normalized; return new Vector2(d.y, -d.x); }
-            float run = 0f;
+            float run = 0f, wide = 0f, all = 0f;
+            for (int i = 0; i < prof.Count; i++)
+            {
+                wide = Mathf.Max(wide, prof[i].x);
+                all += i > 0 ? (prof[i] - prof[i - 1]).magnitude : 0f;
+            }
+            bool tall = all > wide * 2f;   // (a leg's grain runs up it, a drum's round it)
             for (int i = 0; i + 1 < prof.Count; i++)
             {
                 float len = (prof[i + 1] - prof[i]).magnitude;
@@ -364,8 +506,8 @@ namespace SmuckoDome.App.Lobby
                 for (int s = 0; s <= sides; s++)
                 {
                     float a = s * Mathf.PI * 2f / sides, c = Mathf.Cos(a), sn = Mathf.Sin(a);
-                    Put(b, x, new Vector3(prof[i].x * c, prof[i].y, prof[i].x * sn), new Vector3(n0.x * c, n0.y, n0.x * sn), new Vector2(a * rr, run));
-                    Put(b, x, new Vector3(prof[i + 1].x * c, prof[i + 1].y, prof[i + 1].x * sn), new Vector3(n1.x * c, n1.y, n1.x * sn), new Vector2(a * rr, run + len));
+                    Put(b, x, new Vector3(prof[i].x * c, prof[i].y, prof[i].x * sn), new Vector3(n0.x * c, n0.y, n0.x * sn), tall ? new Vector2(run, a * rr) : new Vector2(a * rr, run));
+                    Put(b, x, new Vector3(prof[i + 1].x * c, prof[i + 1].y, prof[i + 1].x * sn), new Vector3(n1.x * c, n1.y, n1.x * sn), tall ? new Vector2(run + len, a * rr) : new Vector2(a * rr, run + len));
                 }
                 for (int s = 0; s < sides; s++)
                 {
@@ -376,6 +518,86 @@ namespace SmuckoDome.App.Lobby
                 run += len;
             }
             return this;
+        }
+
+        /// <summary>As Turn, round an oval: profile points are (metres out from the oval a by c, height), so a rim is equally wide all round.</summary>
+        public KitBuilder Oval(Material mat, IList<Vector2> prof, float a, float c, Vec3 pos, int sides = 72)
+        {
+            if (!On)
+                return this;
+            var b = Of(mat);
+            var x = _at * Matrix4x4.TRS(pos.ToUnity(), Quaternion.identity, Vector3.one);
+            float run = 0f;
+            for (int i = 0; i + 1 < prof.Count; i++)
+            {
+                var d = prof[i + 1] - prof[i];
+                float len = d.magnitude;
+                if (len < 1e-6f)
+                    continue;
+                d /= len;
+                Vector2 Nr(int k) { var e = (prof[k + 1] - prof[k]).normalized; return new Vector2(e.y, -e.x); }
+                var n = Nr(i);
+                var n0 = i > 0 && Vector2.Dot(Nr(i - 1), n) > 0.77f ? (Nr(i - 1) + n).normalized : n;
+                var n1 = i + 2 < prof.Count && Vector2.Dot(Nr(i + 1), n) > 0.77f ? (Nr(i + 1) + n).normalized : n;
+                int start = b.V.Count;
+                float round = 0f;
+                var last = new Vector2(a, 0);
+                for (int s = 0; s <= sides; s++)
+                {
+                    float t = s * Mathf.PI * 2f / sides, cs = Mathf.Cos(t), sn = Mathf.Sin(t);
+                    var at = new Vector2(a * cs, c * sn);
+                    var o = new Vector2(cs / a, sn / c).normalized;   // (straight out of the oval there)
+                    round += (at - last).magnitude;
+                    last = at;
+                    var p0 = at + o * prof[i].x;
+                    var p1 = at + o * prof[i + 1].x;
+                    Put(b, x, new Vector3(p0.x, prof[i].y, p0.y), new Vector3(o.x * n0.x, n0.y, o.y * n0.x), new Vector2(round, run));
+                    Put(b, x, new Vector3(p1.x, prof[i + 1].y, p1.y), new Vector3(o.x * n1.x, n1.y, o.y * n1.x), new Vector2(round, run + len));
+                }
+                for (int s = 0; s < sides; s++)
+                {
+                    int q = start + s * 2;
+                    Tri(b, q, q + 1, q + 3);
+                    Tri(b, q, q + 3, q + 2);
+                }
+                run += len;
+            }
+            return this;
+        }
+
+        /// <summary>A flat oval face (a by c), looking up; its texture laid in metres.</summary>
+        public KitBuilder OvalTop(Material mat, float a, float c, Vec3 pos, int sides = 72)
+        {
+            if (!On)
+                return this;
+            var b = Of(mat);
+            var x = _at * Matrix4x4.TRS(pos.ToUnity(), Quaternion.identity, Vector3.one);
+            int m = Put(b, x, Vector3.zero, Vector3.up, Vector2.zero);
+            for (int s = 0; s <= sides; s++)
+            {
+                float t = s * Mathf.PI * 2f / sides;
+                var p = new Vector3(Mathf.Cos(t) * a, 0, Mathf.Sin(t) * c);
+                Put(b, x, p, Vector3.up, new Vector2(p.x, p.z));
+            }
+            for (int s = 1; s <= sides; s++)
+                Tri(b, m, m + s, m + s + 1);
+            return this;
+        }
+
+        public static List<Vec3> OvalPath(float a, float c, float y, int n = 72)
+        {
+            var o = new List<Vec3>();
+            for (int i = 0; i < n; i++)
+                o.Add(new Vec3(Mathf.Cos(i * Mathf.PI * 2f / n) * a, y, Mathf.Sin(i * Mathf.PI * 2f / n) * c));
+            return o;
+        }
+
+        /// <summary>A slim turned leg on a brass foot, from the floor at pos up to h (under a desk that stands by itself).</summary>
+        public KitBuilder Leg(Vec3 pos, float h, float r = 0.05f)
+        {
+            Turn(CasinoKit.OldBrass, new[] { new Vector2(0, 0), new Vector2(r * 3.0f, 0), new Vector2(r * 3.0f, 0.014f), new Vector2(r * 2.4f, 0.028f), new Vector2(r * 1.2f, 0.045f), new Vector2(r * 1.05f, 0.075f) }, pos, default, 28);
+            return Turn(CasinoKit.Walnut, new[] { new Vector2(r * 1.0f, 0.06f), new Vector2(r * 1.15f, 0.11f), new Vector2(r * 0.72f, 0.17f), new Vector2(r * 0.80f, h * 0.45f), new Vector2(r * 0.95f, h * 0.62f),
+                new Vector2(r * 1.35f, h * 0.70f), new Vector2(r * 1.30f, h * 0.76f), new Vector2(r * 0.85f, h * 0.80f), new Vector2(r * 1.0f, h * 0.90f), new Vector2(r * 1.9f, h) }, pos, default, 24);
         }
 
         /// <summary>A round bar or disc (r, height h, its middle at pos), its rims rounded.</summary>

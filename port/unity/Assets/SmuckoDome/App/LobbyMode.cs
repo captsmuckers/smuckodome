@@ -86,6 +86,9 @@ namespace SmuckoDome.App
         public SmuckoDome.App.Lobby.Casino? Casino => Area?.Casino;
         /// <summary>SMUCKO'S is indoors: the camera keeps off its walls (CameraRig.SideClear).</summary>
         public override bool CamIndoors(System.Numerics.Vector3 focus) => Casino != null && SmuckoDome.App.Lobby.CasinoRoom.InCasino(focus);
+        public override float CamArm(Vec3 from, Vec3 dir, float len) => YardLayout.GarageArm(from, dir, len);
+        /// <summary>The evening over the yard (this machine's; off while its viewer is down in SMUCKO'S).</summary>
+        public YardLook Look = null!;
         YardPart[] _parts = Array.Empty<YardPart>();
         /// <summary>Seconds since the yard started (the balloons' wobble clock).</summary>
         public double Clock;
@@ -109,6 +112,7 @@ namespace SmuckoDome.App
             new SmuckoDome.App.Yard.Mirror(WorldBtns).Build(transform);   // P4-YARD-17
             Area = new SmuckoDome.App.Lobby.CasinoArea(this);
             Area.Build();
+            Look = new YardLook(transform);
         }
 
         /// <summary>lobby.gd:167-183 server_start: the parts' toys, then the loose junk (trash cans, two big balls, a
@@ -119,42 +123,24 @@ namespace SmuckoDome.App
                 gs.VoteIn += OnVoteMsg;
             foreach (var pt in _parts)
                 pt.ServerStart();
-            for (int i = 0; i < 3; i++)
-                Game.Spawn("prop", new Vec3(-4 + i * 0.9f, 0.5f, 12), 0f, Data(new GdDict<string, object?> { ["name"] = "Trash Can",
-                    ["parts"] = new List<object?> { Shape("cyl", 0.35, 0.9, 0.4, 0.45, 0.4) }, ["mass"] = 6.0, ["fragility"] = 0.0, ["model"] = "furniture/trashcan" }));
-            Game.Spawn("prop", new Vec3(3, 1, 2), 0f, Data(new GdDict<string, object?> { ["parts"] = new List<object?> { Shape("sphere", 0.45, 0, 1, 0.3, 0.3) },
-                ["mass"] = 1.0, ["bounce"] = 0.8, ["fragility"] = 0.0 }));
-            Game.Spawn("prop", new Vec3(-3, 1, 2), 0f, Data(new GdDict<string, object?> { ["parts"] = new List<object?> { Shape("sphere", 0.45, 0, 0.3, 0.5, 1) },
-                ["mass"] = 1.0, ["bounce"] = 0.8, ["fragility"] = 0.0 }));
-            for (int i = 0; i < 6; i++)
-                Game.Spawn("prop", new Vec3(16 + (i % 3) * 0.6f, 0.3f + (i / 3) * 0.55f, 4), 0f, Data(new GdDict<string, object?> {
-                    ["size"] = new List<object?> { 0.5, 0.5, 0.5 }, ["color"] = new List<object?> { 0.7, 0.55, 0.35 }, ["mass"] = 5.0, ["fragility"] = 0.0,
-                    ["model"] = "furniture/cardboardBoxClosed" }));
-            for (int i = 0; i < 3; i++)
-            {
-                var body = Shape("cyl", 0.18, 0.5, 0.2, 0.4, 0.9);
-                var head = Shape("sphere", 0.16, 0, 1, 0.85, 0.7);
-                head["offset"] = new List<object?> { 0.0, 0.35, 0.0 };
-                var hat = Shape("cyl", 0.02, 0.35, 0.9, 0.1, 0.1);
-                hat["offset"] = new List<object?> { 0.0, 0.6, 0.0 };
-                hat["nocol"] = true;
-                Game.Spawn("prop", new Vec3(-8 + i * 1.5f, 0.4f, 15), 0f, Data(new GdDict<string, object?> {
-                    ["parts"] = new List<object?> { body, head, hat }, ["mass"] = 3.0, ["fragility"] = 0.0 }));
-            }
+            SmuckoDome.App.Yard.YardProps.Junk(Game);
             Bots?.ServerStart();
             Area?.ServerStart();
         }
 
-        static SpawnData Data(GdDict<string, object?> d) => new SpawnData { Values = d };
-
-        static GdDict<string, object?> Shape(string shape, double r, double h, double cr, double cg, double cb)
-            => new GdDict<string, object?> { ["shape"] = shape, ["radius"] = r, ["height"] = h, ["color"] = new List<object?> { cr, cg, cb } };
+        /// <summary>The next game starts from the usual day: SMUCKO'S light off (I may be down there), then the evening.</summary>
+        public override void Leaving()
+        {
+            Casino?.SetEnv(false);
+            Look?.Dispose();
+        }
 
         void OnDestroy()
         {
             foreach (var pt in _parts)
                 pt.Dispose();
             Titles?.Dispose();
+            Look?.Dispose();
             Area?.Shutdown();   // (casino.gd _exit_tree: every bet paid back before the yard goes)
             if (Game is GameSession gs)
                 gs.VoteIn -= OnVoteMsg;
@@ -207,7 +193,14 @@ namespace SmuckoDome.App
         {
             Toys?.DrawTick(dt);
             Titles?.Frame();
+            bool down = Area != null && Area.ViewerIn();
+            if (down)
+                Look?.Set(false);   // (before the casino saves the light it finds)
             Area?.ClientFrame(dt);   // (casino_area.gd _process: the client's casino, the fade, the marquee)
+            if (!down && Casino?.EnvOn != true)
+                Look?.Set(true);
+            if (!down && Look?.On == true)
+                SmuckoDome.Game.World.PlanarMirror.Active = Game is GameSession g && g.PlayersByPeer.TryGetValue(g.Net.MyId, out var me) && me != null && me.Valid && YardBoards.AtMirror(me.Position);
         }
 
         // ------------------------------------------------------------------ HUD, prompt, boards (Core YardHud)
@@ -234,7 +227,7 @@ namespace SmuckoDome.App
             }
         }
 
-        /// <summary>game.gd:1137-1144 _c_board: the Hall of Fame board's text, as big as fits the 6.5 x 6 m board.</summary>
+        /// <summary>game.gd:1137-1144 _c_board: the Hall of Fame board's text, as big as fits its slate.</summary>
         public override void ShowBoard(string text) => SetHallBoard(text);
 
         /// <summary>The Hall of Fame text this peer shows (labs; the label holds it where something draws).</summary>
@@ -247,7 +240,7 @@ namespace SmuckoDome.App
             if (SmuckoDome.Game.World.WorldText.Of(b != null ? b.gameObject : null) is SmuckoDome.Game.World.WorldText w)
             {
                 w.Text = text;
-                w.Size = SmuckoDome.Game.World.Build.FitFont(text, new System.Numerics.Vector2(5.9f, 5.4f), w.PixelSize, 18, 64);
+                w.Size = SmuckoDome.Game.World.Build.FitFont(text, SmuckoDome.App.Yard.YardBoards.HallText, w.PixelSize, 14, 56);
             }
         }
 

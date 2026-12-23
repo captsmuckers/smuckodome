@@ -304,7 +304,7 @@ namespace SmuckoDome.App.Lobby
             if (i < 0 || i >= CasinoRoom.SlotN)
                 return null;
             var o = L.SlotPos(i);
-            var pos = o + new Vec3(1.75f, 1.78f, 0.0f);
+            var pos = o + new Vec3(2.25f, 1.76f, 0.0f);   // (from 1.75 the reels were cut off at the top while you aimed at SPIN)
             return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(o + new Vec3(0.5f, 1.12f, 0.0f) - pos), Look = true, Key = i.ToString() };
         }
 

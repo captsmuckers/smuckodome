@@ -41,9 +41,11 @@ namespace SmuckoDome.App.Yard
             root.SetParent(parent, false);
             root.localPosition = Spot.ToUnity();
             root.localRotation = Quaternion.Euler(0, -Yaw, 0);   // (Godot yaw +20 about +Y; Unity's Z flip mirrors the turn)
-            SmuckoDome.Game.World.Build.Box(root, new Vec3(0.12f, 1.0f, 0.12f), new Vec3(0, 0.5f, 0), SignWood);
-            SmuckoDome.Game.World.Build.Box(root, new Vec3(0.95f, 0.7f, 0.22f), new Vec3(0, 1.25f, 0), new Rgba(0.22f, 0.24f, 0.28f));
-            SmuckoDome.Game.World.Build.Box(root, new Vec3(0.99f, 0.06f, 0.26f), new Vec3(0, 1.62f, 0), new Rgba(0.95f, 0.75f, 0.2f));   // a yellow lid
+            var post = SmuckoDome.Game.World.Build.Box(root, new Vec3(0.12f, 1.0f, 0.12f), new Vec3(0, 0.5f, 0), SignWood);
+            var box = SmuckoDome.Game.World.Build.Box(root, new Vec3(0.95f, 0.7f, 0.22f), new Vec3(0, 1.25f, 0), new Rgba(0.22f, 0.24f, 0.28f));
+            var lid = SmuckoDome.Game.World.Build.Box(root, new Vec3(0.99f, 0.06f, 0.26f), new Vec3(0, 1.62f, 0), new Rgba(0.95f, 0.75f, 0.2f));   // a yellow lid
+            if (SmuckoDome.Game.World.Build.Draws)
+                YardBoards.SwitchBox(root, post, box, lid);
             var face = new Vec3(0, 1.25f, 0.111f);
             SmuckoDome.Game.World.Build.LabelText(root, "BOTS", face + new Vec3(0, 0.25f, 0.005f), 11, new Rgba(1, 0.95f, 0.8f), false, doubleSided: false);
             _b.Led(this, "state", root, WorldButtonPose.Face(face + new Vec3(0, 0.08f, 0), Vec3.UnitZ, Vec3.UnitY),

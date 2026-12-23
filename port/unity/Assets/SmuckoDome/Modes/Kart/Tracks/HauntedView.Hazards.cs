@@ -517,6 +517,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         float from = -side * 5.5f;
                         o.Bits[k].localPosition = new Vector3(Mathf.Lerp(from, x, f), 0.55f + 2.4f * (1f - f) + Mathf.Abs(Mathf.Sin(f * 7f + k)) * 0.5f * (1f - f) - 1.6f * gone, z);
                         o.Bits[k].localRotation = Quaternion.Euler((1f - f) * 400f + k * 30f, k * 70f, 0);
+                        o.Bits[k].localScale = Vector3.one * SoftPuff.Near(o.Bits[k].position, 0.7f);   // (they fly at whoever comes by: never into the lens)
                     }
                     break;
                 }
@@ -540,6 +541,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         float along = Mathf.Repeat(RockMesh.Hash(k, 6, 9) + now * 0.12f, 1f) * 2f - 1f;
                         o.Bits[k].localPosition = new Vector3(Mathf.Sin(a) * (float)h.HalfW * 0.85f, Mathf.Lerp(16f, 1.3f + 1.2f * RockMesh.Hash(k, 7, 9) + 0.4f * Mathf.Sin(a * 1.7f), (float)f), along * (float)h.HalfL);
                         o.Bits[k].localRotation = Quaternion.Euler(Mathf.Sin(a) * 20f, a * 57f, 0);
+                        o.Bits[k].localScale = Vector3.one * SoftPuff.Near(o.Bits[k].position, 0.8f);
                         for (int s = 0; s < 2; s++)
                             o.Bits[k].GetChild(s).localRotation = Quaternion.Euler(0, 0, (s == 0 ? -1f : 1f) * (10f + 38f * Mathf.Sin(now * 15f + k)));
                     }

@@ -309,7 +309,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         b.Body.localPosition = U(p, y);
                         b.Body.localRotation = Along(b.Face) * Quaternion.Euler(0, b.Busy > 0.02f && b.Busy < 0.98f ? 8f * Mathf.Sin(now * 9f) : 0f, 0);
                         b.Head!.localRotation = Quaternion.Euler(-(1f - b.Busy) * (26f + 3f * Mathf.Sin(now * 0.9f + ph)), 0, 0);
-                        b.Hind!.localRotation = Quaternion.Euler(0, 14f * Mathf.Sin(now * (b.Busy > 0.02f ? 8f : 0.6f) + ph), 0);
+                        b.Hind!.localRotation = Quaternion.Euler(0, 14f * Mathf.Sin(Beat(b.Body, now, b.Busy > 0.02f ? 8f : 0.6f) + ph), 0);
                         break;
                     }
                     case "howler_monkey":
@@ -395,7 +395,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         double y = GdMath.Lerp(b.Y, 1.95, Soft(0.25, 0.9, gong)) + 3.0 * Math.Sin(Math.PI * Soft(0.25, 0.9, gong));
                         b.Body.localPosition = U(p, y);
                         b.Body.localRotation = Along(b.Face) * Quaternion.Euler(0, 12f * Mathf.Sin(now * 0.8f), 0);
-                        b.Head!.localRotation = Quaternion.Euler(-35f + 30f * Mathf.Sin(now * (3f + 6f * gong)), 20f * Mathf.Sin(now * 1.4f), 0);
+                        b.Head!.localRotation = Quaternion.Euler(-35f + 30f * Mathf.Sin(Beat(b.Body, now, 3f + 6f * gong)), 20f * Mathf.Sin(now * 1.4f), 0);
                         break;
                     }
                     case "skeleton":

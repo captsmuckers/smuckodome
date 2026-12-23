@@ -381,6 +381,30 @@ flamethrower, the safe, the sticky bomb, oil and fire are always code-made. The 
 Armory's chains, the factory's crane and gas bottle and the industrial drum were looked at and left out: the code-made ones take a
 track's colors (`KartRailTheme`) and match the cartoony karts. Effects: Cartoon FX's sparks and fire (`kart:sparks`, `kart:fire`).
 
+## THE YARD (2026-12-23): the back lot of a roadhouse
+
+Each area has its own setup file: `ThirdPartySetup.YardLot / .YardGarage / .YardToys / .YardGames.cs` (its packages, its pieces
+`yard/<name>`); `ThirdPartySetup.Yard.cs` calls them and has what everybody may use:
+
+| Source | Folder | Made |
+|---|---|---|
+| Poly Haven models (CC0; `tools/yard_models.sh` puts them, glTF with 1k textures, into the downloads folder's `assets3/`) | `PolyHaven/<id>/` | `yard/barrel_stove`, `fire_pit`, `plastic_chair`, `folding_chair`, `table`, `picnic_table`, `bench`, `sofa`, `metal_stool`, `boombox`, `beer_crate_a / _b`, `can`, `spray_can`, `trashbag`, `trash_can`, `trash_can_rust`, `cardboard_box`, `propane`, `generator`, `tool_chest`, `tool_cart`, `hand_truck`, `tyre`, `wheelchair`, `wine_barrel`, `barrel_old`, `chalkboard`, `mirror`, `wall_lamp`, `lamp_industrial`, `lamp_caged`, `security_light` |
+| Idyllic Fantasy Nature (already in) | `IdyllicNature/` | `yard/tree_a..d`, `bush_a / _b`, `weeds_a..c`: copies with dusty, dark leaves (the pack's leaves shine bright green in any light) |
+| Office Pack - Free (nappin) | `OfficePack/` | `yard/office_chair` |
+| Karting Microgame (already in) | `KartingMicrogame/` | `yard/kart`: `car/gokart` with a third of its triangles (`MeshLighter`), for the four in the garage |
+
+Scanned models are heavy (3,000 to 40,000 triangles): `FarMeshes` gives each mesh its own coarser versions (Unity's Mesh LOD), and
+they are sized for things you walk up to, not for rows of fifty. Looked at in the yard's evening light and left out: Poly Haven's
+chain-link fence (too heavy; `surface/chainlink` does it), fire escape, buoy, electricity poles, street lamp (Victorian); the Apartment
+Kit's bathtub (a corner shower). Sketchfab needs an account, so its models are not fetched.
+
+The other vehicles are code-made (`App/Yard/YardVehicles.cs`) until a model of their name is there: `yard/mower`, `yard/cart`, `yard/chair`,
+`yard/bathtub`, `yard/hottub`. Such a model stands on the ground facing +Z, is stretched into the vehicle's box, and has the children
+`wheel_fl / fr / rl / rr` and `seat` (see above).
+
+How the lot uses the packs: `App/Yard/YardLot.cs` (walls, containers, tin halls, roadhouse, trees, bulbs) and `YardLook.cs` (the evening).
+Without them the yard draws its plain shapes, in the same evening light.
+
 ## The casino floor (2026-12-23)
 
 `ThirdPartySetup.Run` copies two owned packs in from the Asset Store cache (`ThirdPartySetup.Casino.cs` `CasinoPackages`: models,

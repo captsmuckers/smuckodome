@@ -119,14 +119,7 @@ namespace SmuckoDome.App.Lobby
             var c = L.At(PkAt);
             Bld.Collider(Root, new Vec3(A * 1.6f, 0.9f, B * 1.6f), L.At(PkAt + new Vec3(0, 0.45f, 0)));
             Bld.Collider(Root, new Vec3(A * 1.95f, 0.9f, B * 1.1f), L.At(PkAt + new Vec3(0, 0.45f, 0)));
-            // (the placeholder oval, poker.gd:296-318 _look: the felt and the wood under it; the rail torus, the betting line,
-            // the rings, the pot and the dealer button are the client view's)
-            var felt = Bld.Cyl(Root, 1.0, 0.06, c + new Vec3(0, Top - 0.03f, 0), Felt, default, false);
-            felt.transform.localScale = new Vector3(A * 2f, 0.03f, B * 2f);   // (Unity's cylinder: 1 m across, 2 m tall)
-            var wood = Bld.Cyl(Root, 1.0, 0.08, c + new Vec3(0, Top - 0.07f, 0), Wood, default, false);
-            wood.transform.localScale = new Vector3((A + 0.2f) * 2f, 0.04f, (B + 0.2f) * 2f);
-            var bse = Bld.Cyl(Root, 1.0, Top - 0.12, c + new Vec3(0, (Top - 0.12f) * 0.5f, 0), new Rgba(0.25f, 0.15f, 0.09f), default, false);
-            bse.transform.localScale = new Vector3(A * 0.55f * 2f, (Top - 0.12f) * 0.5f, B * 0.6f * 2f);
+            BuildLook();   // (HoldemTable.Look.cs; the rings, the pot and the dealer button are the client view's)
             for (int i = 0; i < Pk.Seats; i++)
                 Console(i);
             if (Bld.Draws)
@@ -165,8 +158,7 @@ namespace SmuckoDome.App.Lobby
                 });
             if (!Casino.Game.Roster.Dedicated)
             {
-                new KitBuilder(Root).Desk(f.C, n, d, 0.83f, 0.42f, thick: 0.04f).Done();
-                Bld.Box(Root, new Vec3(0.12f, 0.9f, 0.12f), f.C - new Vec3(0, 0.55f, 0), Post, new Vec3(0, (float)yaw, 0), false);
+                DeskLook(f);
             }
         }
 

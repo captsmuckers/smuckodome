@@ -1,0 +1,83 @@
+# One long night: three customers, one after another, the same brain. For variety and invented facts (tools/bartender/measure_talks.py).
+
+== start
+=+ Rosa
+- Evening.
+- What do you recommend?
+- Can I get a beer?
+- This place is fancy.
+- And a shot.
+- Thanks.
+- What's it like being a bartender?
+- I had a long week.
+- Do you like it here?
+- Another beer, please.
+- Cheers.
+- Who's the best player in here?
+- Give me some advice.
+- I'm bored.
+- A coffee and a water, please.
+- What do you do on your day off?
+- Tell me a secret.
+- I think I'm in love.
+- Thanks.
+- You're beautiful.
+- Got anything to eat?
+- A Bubbly, please.
+- Say something nice to me.
+- Are you always this mean?
+- Goodnight, Lilith.
+
+=+ Vinny
+- Hey there.
+- A Pacifico, please.
+- How's your night going?
+- What's that smell?
+- One Hot Sauce Shot.
+- Thanks a lot.
+- I don't know anybody here.
+- What should I drink next?
+- The Moon Milk, then.
+- What's in it?
+- Do you have a boyfriend?
+- Tell me a joke.
+- That was terrible.
+- A beer and a shot, please.
+- Cheers.
+- My phone died.
+- It's getting late.
+- What do you think of me?
+- Any plans for the holidays?
+- One more beer.
+- Thank you.
+- I like your hair.
+- Is it always this dark in here?
+- A water, please.
+- See you tomorrow.
+
+=+ Kim
+- Hi, is this seat taken?
+- Beer, please.
+- What's your name?
+- Where are you from?
+- Pickle juice, please.
+- Thanks.
+- My friend left without me.
+- Do you believe in ghosts?
+- Can I get a shot?
+- I'm not much of a gambler.
+- What's the best thing about this place?
+- You're funny.
+- Another shot.
+- Thanks, Lilith.
+- I think I should go home.
+- What would you order?
+- The Swamp Juice, please.
+- How do you stay so calm?
+- It's raining outside.
+- A beer, please.
+- Cheers.
+- Do you ever get lonely?
+- I like the music.
+- Just a coffee now.
+- Bye, Lilith.

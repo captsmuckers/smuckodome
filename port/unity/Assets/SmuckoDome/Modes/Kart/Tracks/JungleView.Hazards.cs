@@ -386,7 +386,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     b.localScale = Vector3.one * 0.85f;
                     b.localRotation = Along(face) * Quaternion.Euler(-26f * (float)up * (stray ? 0.4f : 1f), on ? 34f * Mathf.Sin(now * 7f) : 6f * Mathf.Sin(now * 8f), on && stray ? 16f * Mathf.Sin(now * 11f) : 0f);
                     q.Head!.localRotation = Quaternion.Euler(-(8f + 44f * (float)up * Mathf.Abs(Mathf.Sin(now * 9f))), 0, 0);
-                    q.Hind!.localRotation = Quaternion.Euler(-20f * (float)up, 30f * Mathf.Sin(now * (on ? 11f : 6f)), 0);
+                    q.Hind!.localRotation = Quaternion.Euler(-20f * (float)up, 30f * Mathf.Sin(Beat(b, now, on ? 11f : 6f)), 0);
                     for (int k = 0; k < o.Puffs.Count; k++)
                     {
                         float a = Mathf.Repeat(Hs(k, 1, 7472) + now * 1.4f, 1f), w = k * 2.4f;
@@ -466,7 +466,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     _mpb.SetColor(BaseId, new Color(0.12f, 0.9f, 0.7f, 0.5f) * (float)(f * (on ? 1.6 + 0.9 * Math.Sin(now * 47.0) : 1.0 + 0.2 * Math.Sin(now * 3.0))));
                     o.Pool.SetPropertyBlock(_mpb);
                     var q = o.Beasts[0];
-                    float a = now * (on ? 4.5f : 1.1f);
+                    float a = Beat(b, now, on ? 4.5f : 1.1f);
                     q.Body.localPosition = new Vector3(Mathf.Cos(a) * 0.85f, on ? 0.02f + 0.25f * Mathf.Abs(Mathf.Sin(now * 6f)) : -0.3f, Mathf.Sin(a) * 0.85f);
                     q.Body.localRotation = Quaternion.Euler(0, -a * 57.3f, 0);
                     q.Body.localScale = Vector3.one * 0.62f;

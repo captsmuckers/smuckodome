@@ -98,6 +98,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         static Vector3 _from;
         static int _frame = -1;
 
+        /// <summary>(tests) the camera has moved within a frame.</summary>
+        public static void LookAgain() => _frame = -1;
+
         static void Look()
         {
             if (_frame == Time.frameCount)
@@ -110,11 +113,32 @@ namespace SmuckoDome.Modes.Kart.Tracks
             _from = c.transform.position;
         }
 
-        /// <summary>Turn a puff to the camera, rolled by `roll` degrees.</summary>
-        public static void Face(Transform t, float roll)
+        /// <summary>Turn a puff to the camera, rolled by `roll` degrees. One that comes near the camera is drawn smaller, down to nothing (NearFade: nobody drives
+        /// blind through a cloud), so its size is set before, every time. thick: weather, that's meant to be driven through.</summary>
+        public static void Face(Transform t, float roll, bool thick = false)
         {
             Look();
             t.rotation = _eye * Quaternion.Euler(0, 0, roll);
+            if (thick)
+                return;
+            float d = Vector3.Distance(t.position, _from);
+            if (d >= 25f)
+                return;
+            var s = t.lossyScale;
+            float k = SmuckoDome.Game.World.NearFade.Of(Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y)) * 0.8f, d);
+            if (k < 1f)
+                t.localScale *= Mathf.Max(k, 0.001f);
+        }
+
+        /// <summary>How big (1 = as it is) a loose piece at `at` (world) that reaches r is drawn: down to nothing before the camera's in it, like the puffs. For what flies over the
+        /// road, not for a body that hits you. column: something that stands from the ground up, whatever its middle's height.</summary>
+        public static float Near(Vector3 at, float r, bool column = false)
+        {
+            Look();
+            var d = at - _from;
+            if (column)
+                d.y = 0f;
+            return SmuckoDome.Game.World.NearFade.Of(r, d.magnitude);
         }
 
         /// <summary>Lay a streak along `way` (world), as flat to the camera as that allows: w its half width, len its half length.</summary>
@@ -127,7 +151,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
                 t.rotation = _eye;
             else
                 t.rotation = Quaternion.LookRotation(n, way);
-            t.localScale = new Vector3(w, len, 1f);
+            // (thinner as the camera comes near any part of it)
+            var along = way.sqrMagnitude < 1e-8f ? Vector3.up : way.normalized;
+            float d = Vector3.Distance(_from, t.position + along * Mathf.Clamp(Vector3.Dot(_from - t.position, along), -len, len));
+            float k = SmuckoDome.Game.World.NearFade.Of(w, d);
+            t.localScale = new Vector3(w * k, len, 1f);
         }
 
         /// <summary>This one's own see-through-ness (0..1 of its material's).</summary>

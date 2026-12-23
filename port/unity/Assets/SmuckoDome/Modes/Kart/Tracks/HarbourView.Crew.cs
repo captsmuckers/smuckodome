@@ -512,7 +512,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
                     case "captain":
                         // shouting across the water, sword going
                         h.Body.localRotation = h.Face * Quaternion.Euler(8f * Mathf.Sin(now * 3f + ph), 10f * Mathf.Sin(now * 1.3f + ph), 0);
-                        Swing(h.ArmR, -115f + 40f * Mathf.Sin(now * (fire > 0.2f ? 9f : 4.2f) + ph), 14f * Mathf.Sin(now * 3f));
+                        Swing(h.ArmR, -115f + 40f * Mathf.Sin(Beat(h.Body, now, fire > 0.2f ? 9f : 4.2f) + ph), 14f * Mathf.Sin(now * 3f));
                         Swing(h.ArmL, -40f - 40f * Mathf.Max(0f, Mathf.Sin(now * 2.2f + ph + 2f)), 0f, -20f);
                         break;
                     case "gull": Gull(h, now, fire); break;
@@ -542,12 +542,12 @@ namespace SmuckoDome.Modes.Kart.Tracks
             // four little flocks wheeling: over the fish market, both ships' masts, the bay; at the first gun they all go up, screaming
             var mid = (h.K % 4) switch { 0 => U(V(-6, 72), 11), 1 => U(V(-56, 76), 27), 2 => U(V(-60, 160), 34), _ => U(V(-20, -30), 15) };
             h.Busy = Mathf.MoveTowards(h.Busy, fire > 0.05f ? 1f : 0f, Time.deltaTime * (fire > 0.05f ? 0.9f : 0.12f));
-            float r = (6f + 9f * Hs(h.K, 1, 9751)) * (1f + 1.8f * h.Busy), sp = (0.35f + 0.25f * Hs(h.K, 2, 9751)) * (1f + 0.5f * h.Busy), a = now * sp * (h.K % 2 == 0 ? 1f : -1f) + h.K * 2.4f;
+            float r = (6f + 9f * Hs(h.K, 1, 9751)) * (1f + 1.8f * h.Busy), sp = (0.35f + 0.25f * Hs(h.K, 2, 9751)) * (1f + 0.5f * h.Busy), a = Beat(h.Body, now, sp) * (h.K % 2 == 0 ? 1f : -1f) + h.K * 2.4f;
             Vector3 P(float b) => mid + new Vector3(Mathf.Cos(b) * r, 3f * Mathf.Sin(b * 1.7f + h.K) + 5f * Hs(h.K, 3, 9751) + 16f * h.Busy, Mathf.Sin(b) * r * 0.8f);
             Vector3 p = P(a), q = P(a + (h.K % 2 == 0 ? 0.03f : -0.03f));
             h.Body.localPosition = p;
             h.Body.localRotation = Quaternion.LookRotation(q - p, Vector3.up) * Quaternion.Euler(0, 0, h.K % 2 == 0 ? 22f : -22f);
-            float flap = Mathf.Sin(now * (h.Busy > 0.3f ? 15f : 7f) + h.K) * (h.Busy > 0.3f || Mathf.Sin(now * 0.7f + h.K) > 0f ? 34f : 5f) + 8f;
+            float flap = Mathf.Sin(Beat(h.Body, now, h.Busy > 0.3f ? 15f : 7f, 1) + h.K) * (h.Busy > 0.3f || Mathf.Sin(now * 0.7f + h.K) > 0f ? 34f : 5f) + 8f;
             Swing(h.ArmL, 0, 0, -flap);
             Swing(h.ArmR, 0, 0, flap);
         }
