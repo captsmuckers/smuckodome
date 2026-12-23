@@ -269,9 +269,6 @@ namespace SmuckoDome.Modes.Kart.Items
                 case "tank":
                     Shell(back);
                     break;
-                case "zombies":
-                    _v.Smoke(Tr.position - Tr.forward * 1.6f, -Tr.forward * 2f + Vector3.up, 1.6f, new Color(0.45f, 0.6f, 0.3f, 0.6f));
-                    break;
                 case "phone":   // off the hook and up to their ear: it rings, once
                     _call = new GameObject("handset");
                     _call.transform.SetParent(_root, false);

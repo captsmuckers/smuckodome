@@ -59,7 +59,6 @@ namespace SmuckoDome.Modes.Kart
         void ItemsBuild()
         {
             var R = Race!;
-            R.Riot |= Riot;
             R.Used = OnUsed;
             R.Slipped = r => { if (ByPid.TryGetValue(r.Pid, out var x)) x.D.Wob = Game.Rng.Randf() < 0.5 ? 4.0 : -4.0; };   // a fishtail (kart_drive.gd)
             R.Snatched = (r, h) => SendAll(new KartSnatchMsg { Pid = r.Pid, Hook = R.Hooks.IndexOf(h) }, Delivery.Unreliable, OnSnatch);
@@ -79,11 +78,7 @@ namespace SmuckoDome.Modes.Kart
                 Race!.SetHooks();
         }
 
-        /// <summary>--kart-wave3: the tank, the zombies, the police car, the ball and chain and the arms truck are in the race (off without it:
-        /// KartRace.Riot). The server's word.</summary>
-        public static bool Riot = Array.IndexOf(Environment.GetCommandLineArgs(), "--kart-wave3") >= 0;
-
-                void SendAll<TM>(TM m, Delivery how, Action<TM> here) where TM : class, INetMessage, new()
+        void SendAll<TM>(TM m, Delivery how, Action<TM> here) where TM : class, INetMessage, new()
         {
             if (!Game.Roster.Dedicated)
                 here(m);
@@ -160,7 +155,7 @@ namespace SmuckoDome.Modes.Kart
             }
             s.Flags = (r.R.Firing ? KartArmsState.Firing : 0) | (r.R.Firing && r.R.FireBack ? KartArmsState.Back : 0) | (r.R.ShieldT > 0.0 ? KartArmsState.Shield : 0)
                 | (r.R.JetT > 0.0 ? KartArmsState.Strapped : 0) | (!r.R.Fin && r.R.HazT > 0.0 && r.R.SpinT <= 0.0 && r.R.SlickT <= 0.0 ? KartArmsState.Mercy : 0)
-                | (r.R.TankT > 0.0 ? KartArmsState.Tank : 0) | (R.Waits(r.R.Slots[0].Id) ? KartArmsState.Waits0 : 0) | (R.Waits(r.R.Slots[1].Id) ? KartArmsState.Waits1 : 0) | (r.R.ShredT > 0.0 ? KartArmsState.Shredded : 0) | (r.R.SpinT > 0.0 || r.R.SlickT > 0.0 ? KartArmsState.Lost : 0);
+                | (r.R.TankT > 0.0 ? KartArmsState.Tank : 0) | (R.Waits(r.R.Slots[0].Id, r.R) ? KartArmsState.Waits0 : 0) | (R.Waits(r.R.Slots[1].Id, r.R) ? KartArmsState.Waits1 : 0) | (r.R.ShredT > 0.0 ? KartArmsState.Shredded : 0) | (r.R.SpinT > 0.0 || r.R.SlickT > 0.0 ? KartArmsState.Lost : 0);
             return s;
         }
 

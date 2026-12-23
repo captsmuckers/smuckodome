@@ -29,7 +29,7 @@ namespace SmuckoDome.Modes.Kart.Items
             public AudioSource? Loop;
             public GameObject? Extra;
             public readonly List<Transform> Wheels = new List<Transform>();
-            /// <summary>(KartRiotView.cs) how much it walks, or how hard it turns, now; eased.</summary>
+            /// <summary>(KartRiotView.cs) how hard it turns, or how far out its ball is, now; eased.</summary>
             public float Seen;
         }
 
@@ -58,10 +58,8 @@ namespace SmuckoDome.Modes.Kart.Items
             ["safedrop"] = ((v, t, l) => v.MakeStrike(t, l), (v, t, l, dt) => v.FrameStrike(t, l, dt)),
             ["safe"] = ((v, t, l) => v.MakeSafe(t, l), (v, t, l, dt) => v.FrameSafe(t, l, dt)),
             ["sticky"] = ((v, t, l) => v.MakeSticky(t, l), (v, t, l, dt) => v.FrameSticky(t, l, dt)),
-            ["zombie"] = ((v, t, l) => v.MakeZombie(t, l), (v, t, l, dt) => v.FrameZombie(t, l, dt)),
             ["police"] = ((v, t, l) => v.MakePolice(t, l), (v, t, l, dt) => v.FramePolice(t, l, dt)),
             ["ball"] = ((v, t, l) => v.MakeBall(t, l), (v, t, l, dt) => v.FrameBall(t, l, dt)),
-            ["truck"] = ((v, t, l) => v.MakeTruck(t, l), (v, t, l, dt) => v.FrameTruck(t, l, dt)),
             ["lilith"] = ((v, t, l) => v.MakeLilith(t, l), (v, t, l, dt) => v.FrameLilith(t, l, dt)),   // (KartLilithView.cs)
             ["smoke"] = ((v, t, l) => v.MakeSmoke(t, l), (v, t, l, dt) => v.FrameSmoke(t, l, dt)),
             ["loose"] = ((v, t, l) => v.MakeLoose(t, l), (v, t, l, dt) => v.FrameLoose(t, l, dt)),
@@ -82,7 +80,8 @@ namespace SmuckoDome.Modes.Kart.Items
                     by.Make(this, t, l);
                 }
                 l.T.position = t.Pos.ToUnity();
-                by.Frame(this, t, l, dt);
+                if (!OnKarts(t.Kind))
+                    by.Frame(this, t, l, dt);
             }
             _old.Clear();
             foreach (int id in _looks.Keys)
@@ -90,6 +89,16 @@ namespace SmuckoDome.Modes.Kart.Items
                     _old.Add(id);
             foreach (int id in _old)
                 Drop(id);
+        }
+
+        static bool OnKarts(string kind) => kind == "sticky" || kind == "ball";
+
+        /// <summary>What hangs on a kart, once the kart has been drawn (KartLook: leaning, hopping, turning over): on it exactly, in every picture.</summary>
+        public void Late(float dt)
+        {
+            foreach (var t in _v.M.SeenThings.Values)
+                if (OnKarts(t.Kind) && _looks.TryGetValue(t.Id, out var l))
+                    Looks[t.Kind].Frame(this, t, l, dt);
         }
 
         void Drop(int id)

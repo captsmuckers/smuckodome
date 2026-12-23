@@ -183,7 +183,7 @@ namespace SmuckoDome.Core.Kart
                 // (a client: on till the server says again, but not for ever: half a second without a word and it waits)
                 double run = Math.Min(dt, Math.Max(0.0, 0.5 - t.Unheard));
                 t.Unheard += dt;
-                if (t.Kind == "lilith" || t.Kind == "police" || t.Kind == "truck")
+                if (t.Kind == "lilith" || t.Kind == "police")
                     AlongTheRoad(track, t, run);
                 else
                     t.Pos += t.Vel * (float)run;
@@ -323,8 +323,8 @@ namespace SmuckoDome.Core.Kart
             foreach (var t in Things.ToArray())
                 if (t.Kind == "oil" && t.Fuse <= 0.0 && Flat(t.Pos - r.Kart!.Position).LengthGd() < t.R)
                     ThingTable[t.Kind].Blasted?.Invoke(this, t);
-                else if ((t.Kind == "zombie" || t.Kind == "safe" || t.Kind == "truck") && Flat(t.Pos - r.Kart!.Position).LengthGd() < 2.2)
-                    Struck(t, r);
+                else if (t.Kind == "safe" && Flat(t.Pos - r.Kart!.Position).LengthGd() < 2.2)
+                    ThingTable[t.Kind].Blasted?.Invoke(this, t);
         }
 
         // ------------------------------------------------------------------ the kinds
@@ -376,9 +376,6 @@ namespace SmuckoDome.Core.Kart
                 Kind = "fire", R = 2.4, Life = 4.0, OwnerSafe = 2.0,
                 Tick = (g, t, dt) =>
                 {
-                    foreach (var o in g.Things)
-                        if (!o.Gone && o.Kind == "zombie" && o.Target == 0 && o.Fuse <= 0.0 && Flat(o.Pos - t.Pos).LengthGd() < t.R)
-                            o.Fuse = 0.4;   // (it burns a moment first)
                     foreach (var o in g.Things)
                         if (!o.Gone && o.Kind == "oil" && o.Fuse <= 0.0 && Flat(o.Pos - t.Pos).LengthGd() < o.R + t.R)
                             o.Fuse = ChainT;

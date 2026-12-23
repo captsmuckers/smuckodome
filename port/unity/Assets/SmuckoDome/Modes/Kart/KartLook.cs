@@ -186,28 +186,13 @@ namespace SmuckoDome.Modes.Kart
             }
         }
 
-        Quaternion _turn = Quaternion.identity;
-        float _up;
-
         /// <summary>Where it's drawn this picture, for whatever goes with it (the weapons and things of Items/).</summary>
         public static Pose Drawn(VehicleBody v) => KartRaceMode.ThingsBetween ? v.DrawnPose : new Pose(v.transform.position, v.transform.rotation);
-
-        /// <summary>Where a spot of the kart (its own space) is drawn this picture, leaning and hopping with it, and which way it's turned there: for what sticks to
-        /// it without being a part of it. (The lean is the last picture's: this one's comes after everything else has moved.)</summary>
-        public static Pose Spot(VehicleBody v, Vector3 local)
-        {
-            var at = Drawn(v);
-            if (!KartRaceMode.ThingsBetween || !v.TryGetComponent<KartLook>(out var l))
-                return new Pose(at.position + at.rotation * local, at.rotation);
-            var pivot = new Vector3(0f, PivotY - 0.42f, 0f);
-            return new Pose(at.position + at.rotation * (pivot + new Vector3(0f, l._up, 0f) + l._turn * (local - pivot)), at.rotation * l._turn);
-        }
 
         /// <summary>Everything on the kart and its driver, turned (in the kart's own frame) about a point over its floor, lifted, and drawn at the
         /// kart's drawn pose.</summary>
         void Tilt(Pose at, Quaternion turn, float up)
         {
-            (_turn, _up) = (turn, up);
             var pivot = new Vector3(0f, PivotY - 0.42f, 0f);
             var lift = pivot + new Vector3(0f, up, 0f);
             void Move(Transform t, Vector3 p, Quaternion q)

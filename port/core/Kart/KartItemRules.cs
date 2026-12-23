@@ -6,7 +6,7 @@ using SmuckoDome.Core.Gd;
 namespace SmuckoDome.Core.Kart
 {
     /// <summary>
-    /// The items themselves (wave 1: twelve; wave 2, the hunters: seven, in KartHunters.cs; wave 3: four, in
+    /// The items themselves (wave 1: twelve; wave 2, the hunters: seven, in KartHunters.cs; wave 3, the big ones: three, in
     /// KartRiot.cs): the table's rows, then what each does and when a CPU uses it. A later item is one
     /// more row here with its rule, and a kind of thing (KartThings.cs) if it leaves one in the world.
     /// </summary>
@@ -17,6 +17,15 @@ namespace SmuckoDome.Core.Kart
         public const double ShotgunRange = 10.0, ShotgunCone = 22.0;
         public const double UzisSide = 6.0, UzisLong = 3.2, UzisFull = 0.3, ShredT = 1.8, ShredGrip = 0.5;
         public const double BottleAhead = 14.0, BottleBehind = 5.0, SpeakerR = 8.0;
+
+        /// <summary>Which weapons are in the race: take one off this list and it's out, whatever has a row below. (There's no switch besides.)</summary>
+        public static string[] InTheRace => new[]
+        {
+            "minigun", "shotgun", "uzis", "revolver", "flamer", "tank",   // guns
+            "rpg", "molotov", "clingy", "gunship", "safe", "sticky", "police",   // boom
+            "crude", "mines", "shield", "speaker", "decoy", "smoke", "ball",   // dirty
+            "huffer", "strapon", "phone",   // go (the phone: last place only, Lilith)
+        };
 
         static KartItemDef[] ItemRows() => new[]
         {
@@ -52,8 +61,8 @@ namespace SmuckoDome.Core.Kart
             },
             new KartItemDef
             {
-                Riot = true, Id = "tank", Name = "BIGGER PROBLEM", Class = KartClass.Guns, Weight = new[] { 0, 0, 3 }, Ammo = new[] { 4, 4, 4 }, Gap = 0.6, Sound = "st_cannon", Pitch = 1.25,
-                Rolls = g => g.TankOk(), Can = (g, r) => r.TankT > 0.0 || g.TankOk(), Use = (g, r, back) => g.TankUse(r, back),
+                Big = true, Id = "tank", Name = "BIGGER PROBLEM", Class = KartClass.Guns, Weight = new[] { 0, 0, 3 }, Ammo = new[] { 4, 4, 4 }, Gap = 0.6, Sound = "st_cannon", Pitch = 1.25,
+                Rolls = g => g.BigOk() && !g.LilithOnTrack, Can = (g, r) => g.TankCan(r), Use = (g, r, back) => g.TankUse(r, back),
                 Bot = (g, r) => r.TankT <= 0.0 ? g.StraightAhead(r, 0.6) && g.Near(r, 25.0) ? 1 : 0 : g.InSights(r, 1, 30.0, 4.0) != null ? 1 : g.InSights(r, -1, 15.0, 4.0) != null ? -1 : 0,
             },
             // ---- orange: boom
@@ -96,8 +105,8 @@ namespace SmuckoDome.Core.Kart
             },
             new KartItemDef
             {
-                Riot = true, Id = "police", Name = "SNITCH", Class = KartClass.Boom, Weight = new[] { 0, 1, 3 }, Sound = "kart_radio", Pitch = 0.85, NeedsAhead = true,
-                Use = (g, r, back) => g.PoliceUse(r), Bot = (g, r) => g.Ahead(r, 3.0, 45.0) ? 1 : 0,
+                Big = true, Id = "police", Name = "SNITCH", Class = KartClass.Boom, Weight = new[] { 0, 2, 4 }, Sound = "kart_radio", Pitch = 0.85, NeedsAhead = true,
+                Rolls = g => g.BigOk(), Can = (g, r) => !g.BigOut, Use = (g, r, back) => g.PoliceUse(r), Bot = (g, r) => g.Ahead(r, 3.0, 45.0) ? 1 : 0,
             },
             // ---- green: dirty
             new KartItemDef
@@ -138,13 +147,8 @@ namespace SmuckoDome.Core.Kart
             },
             new KartItemDef
             {
-                Riot = true, Id = "zombies", Name = "DEAD WEIGHT", Class = KartClass.Dirty, Weight = new[] { 0, 2, 4 }, BotDefault = -1, Sound = "dl_groan",
-                Use = (g, r, back) => g.ZombiesUse(r), Bot = (g, r) => g.InSights(r, -1, 20.0, 30.0) != null ? -1 : 0,
-            },
-            new KartItemDef
-            {
-                Riot = true, Id = "ball", Name = "BALL AND CHAIN", Class = KartClass.Dirty, Weight = new[] { 0, 2, 3 }, Sound = "ltw_chain", Pitch = 0.7,
-                Use = (g, r, back) => g.Put("ball", r, KartPos(r), t => t.Target = r.Pid), Bot = (g, r) => g.Near(r, 5.0) ? 1 : 0,
+                Big = true, Id = "ball", Name = "BALL AND CHAIN", Class = KartClass.Dirty, Weight = new[] { 0, 1, 2 }, Sound = "ltw_chain", Pitch = 0.7,
+                Rolls = g => g.BigOk(), Can = (g, r) => !g.BigOut, Use = (g, r, back) => g.Put("ball", r, KartPos(r), t => t.Target = r.Pid), Bot = (g, r) => g.Near(r, 5.0) ? 1 : 0,
             },
             // ---- blue: go
             new KartItemDef

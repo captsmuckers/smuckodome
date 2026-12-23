@@ -27,7 +27,7 @@ namespace SmuckoDome.App
     /// shot PATH.png T kart K x,y,z,tx,ty,tz [fov]   from there seen from kart K (0 = mine; its own right, up, behind)
     /// shot PATH.png T lilith x,y,z,tx,ty,tz [fov]   from there seen from Lilith's kart; so may a clip: clip DIR T0 T1 lilith (or kart K) x,y,z,tx,ty,tz
     /// shot PATH.png T row N BACK,LAT,UP [fov]       hook row N of this race (0 = the first), from BACK m before it, LAT right, UP high
-    /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / hooks off / cost / weight / watch PLACE / arm ID,ID,... / truck S
+    /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / hooks off / cost / weight / watch PLACE / arm ID,ID,...
     ///                                         a scene set by hand: S metres round the lap, LAT right of the middle; bots off =
     ///                                         the CPUs use nothing by themselves (KartItems)
     ///                                         ("do" lines after a clip's, timed before its end, happen in it)
@@ -217,13 +217,7 @@ namespace SmuckoDome.App
                         R.Give(m.Racers[i].R, ids[i % ids.Length]);
                 return;
             }
-            if (p[2] == "truck")   // (the arms truck, S metres round the lap)
-            {
-                double s0 = D(p[3]);
-                R.Put("truck", null, R.RoadAt(s0, 0.0), t => { t.S = s0; t.Uses = Core.Kart.KartRace.TruckLoad; t.Since = -9.0; });
-                return;
-            }
-            if (p[2] == "hooks")   // (off: nothing more to pick up, no arms truck)
+            if (p[2] == "hooks")   // (off: nothing more to pick up)
             {
                 R.Hooks.Clear();
                 R.HooksRev++;

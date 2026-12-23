@@ -48,8 +48,8 @@ namespace SmuckoDome.Core.Kart
         /// while <see cref="Rolls"/> says no.</summary>
         public Func<KartRace, KartRacer, bool>? Can;
         public Func<KartRace, bool>? Rolls;
-        /// <summary>One of wave 3's: only with <see cref="KartRace.Riot"/>.</summary>
-        public bool Riot;
+        /// <summary>One of the three big ones: at most one of them at a time (<see cref="KartRace.BigOk"/>).</summary>
+        public bool Big;
         /// <summary>A press (r, fired behind?).</summary>
         public Action<KartRace, KartRacer, bool>? Use;
         /// <summary>Every tick while it fires (<see cref="Rate"/> &gt; 0).</summary>
@@ -86,7 +86,8 @@ namespace SmuckoDome.Core.Kart
         {
             var d = new GdDict<string, KartItemDef>();
             foreach (var i in ItemRows())
-                d[i.Id] = i;
+                if (Array.IndexOf(InTheRace, i.Id) >= 0)
+                    d[i.Id] = i;
             return d;
         }
 
@@ -126,7 +127,7 @@ namespace SmuckoDome.Core.Kart
         }
 
         /// <summary>Do hooks give it at all now?</summary>
-        public bool MayRoll(KartItemDef d) => (!d.Riot || Riot) && (d.Rolls == null || d.Rolls(this));
+        public bool MayRoll(KartItemDef d) => (d.Rolls == null || d.Rolls(this));
 
         string Draw(KartClass c, int third, GodotGlobalRandom g)
         {
@@ -391,8 +392,6 @@ namespace SmuckoDome.Core.Kart
             double v = r.SlowT > 0.0 ? r.SlowK : r.KickT > 0.0 ? KickTop : 1.0;
             if (r.Firing)
                 v *= Items[r.Slots[0].Id].Drag;
-            if (r.ClungT > 0.0)
-                v *= ClingK;
             double grip = r.ShredT > 0.0 ? ShredGrip : 1.0, steer = 1.0;
             if (r.TankT > 0.0)
             {

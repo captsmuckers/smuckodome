@@ -322,10 +322,9 @@ double far = 0.0, off = 0.0, top = 0.0, jump = 0.0, under = 0.0, t0 = _o.RaceT, 
         public void NothingElseBigWhileSheIsOut()
         {
             var rs = On("court", 500, 300, 60);
-            _o.Riot = true;
-            Assert.IsTrue(_o.ShipOk() && _o.TankOk());
+            Assert.IsTrue(_o.ShipOk() && _o.TankCan(rs[1]) && _o.MayRoll(KartRace.ItemOf("tank")!));
             Call(rs[2]);
-            Assert.IsFalse(_o.ShipOk() || _o.TankOk(), "from the moment it rings");
+            Assert.IsFalse(_o.ShipOk() || _o.TankCan(rs[1]) || _o.MayRoll(KartRace.ItemOf("tank")!), "from the moment it rings");
             _o.Give(rs[1], "gunship");
             Assert.IsFalse(_o.UseFront(rs[1], false));
             Assert.AreEqual("gunship", rs[1].Item, "it's kept for later");
@@ -339,7 +338,7 @@ double far = 0.0, off = 0.0, top = 0.0, jump = 0.0, under = 0.0, t0 = _o.RaceT, 
                 foreach (KartClass c in Enum.GetValues(typeof(KartClass)))
                     Assert.IsFalse(_o.RollItem(rs[1], c, _g) is "gunship" or "tank");
             Run(45.0, null, () => !_o.LilithOnTrack);
-            Assert.IsTrue(_o.ShipOk() && _o.TankOk(), "and then again");
+            Assert.IsTrue(_o.ShipOk() && _o.TankCan(rs[1]) && _o.MayRoll(KartRace.ItemOf("tank")!), "and then again");
             Assert.IsTrue(!_o.Waits("gunship") && rs[1].Slots.Any(x => x.Id == "gunship"), "it was there all the time");
         }
 

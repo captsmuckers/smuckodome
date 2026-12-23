@@ -275,7 +275,7 @@ namespace SmuckoDome.Modes.Kart.Items
             }
             l.Jump = Mathf.Min(1f, l.Jump + dt * 4f);
             var k = _v.M.KartOf(t.Target);
-            var seat = k != null ? KartLook.Spot(k, new Vector3(0f, 1.55f, -0.2f)) : new Pose(t.Pos.ToUnity() + Vector3.up, l.T.rotation);
+            var seat = k != null ? _v.On(t.Target, k, new Vector3(0f, 1.55f, -0.2f)) : new Pose(t.Pos.ToUnity() + Vector3.up, l.T.rotation);
             var on = seat.position;
             l.T.position = Vector3.Lerp(l.Spot, on, l.Jump) + Vector3.up * (Mathf.Sin(l.Jump * Mathf.PI) * 1.4f);
             l.At = l.T.position;

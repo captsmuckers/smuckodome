@@ -3,15 +3,15 @@ using UnityEngine;
 namespace SmuckoDome.Modes.Kart.Items
 {
     /// <summary>
-    /// Wave 3's own bodies (2026-12-22; the packs' patrol car, battle tank and army truck looked like another game's): all of it made here of the same chunky pieces as
+    /// The big ones' bodies (2026-12-22; the packs' patrol car and battle tank looked like another game's): all of it made here of the same chunky pieces as
     /// the weapons, the karts' proportions (short, fat, big wheels) and Lilith's roadster's finish. Metres, +Z ahead, the ground at y = 0; wheels
-    /// and limbs are pieces of their own so they can turn.
+    /// are pieces of their own so they can turn.
     /// </summary>
     public static partial class KartWeaponArt
     {
         static readonly Color Chrome = new Color(0.78f, 0.81f, 0.86f), CopWhite = new Color(0.95f, 0.94f, 0.9f), CopBlack = new Color(0.07f, 0.07f, 0.09f), CopNavy = new Color(0.1f, 0.15f, 0.34f),
             Gold = new Color(1f, 0.76f, 0.16f), Rubber = new Color(0.08f, 0.08f, 0.09f), Flesh = new Color(0.93f, 0.62f, 0.48f), Hide = new Color(0.42f, 0.27f, 0.17f),
-            Olive = new Color(0.44f, 0.5f, 0.22f), OliveDark = new Color(0.29f, 0.34f, 0.16f), Canvas = new Color(0.68f, 0.6f, 0.38f), Rot = new Color(0.47f, 0.72f, 0.33f), RotDark = new Color(0.33f, 0.55f, 0.24f);
+            Olive = new Color(0.44f, 0.5f, 0.22f);
 
         /// <summary>A five-pointed star lying in rot's X and Y, a little raised in its middle.</summary>
         static void Star(KartKit k, Vector3 at, Quaternion rot, float r, Color c)
@@ -26,7 +26,7 @@ namespace SmuckoDome.Modes.Kart.Items
         }
 
         /// <summary>A fat tyre on a dished rim, its axle along x, the hub facing out both sides.</summary>
-        static void FatWheel(KartKit k, float r, float w, Color rim, Color hub, bool star)
+        static void FatWheel(KartKit k, float r, float w, Color rim, Color hub)
         {
             k.Turn(V(-w * 0.5f, 0, 0), Vector3.right, Rubber, 22, P(r * 0.62f, 0.02f), P(r * 0.9f, 0f), P(r, w * 0.18f), P(r, w * 0.82f), P(r * 0.9f, w), P(r * 0.62f, w - 0.02f));
             for (int i = 0; i < 11; i++)   // (lugs: you see it roll)
@@ -35,11 +35,7 @@ namespace SmuckoDome.Modes.Kart.Items
             {
                 k.Rod(V(s * (w * 0.5f - 0.06f), 0, 0), V(s * w * 0.5f, 0, 0), r * 0.62f, rim, r * 0.62f, 18);
                 k.Rod(V(s * w * 0.5f, 0, 0), V(s * (w * 0.5f + 0.05f), 0, 0), r * 0.3f, hub, r * 0.24f, 12);
-                if (star)
-                    Star(k, V(s * (w * 0.5f + 0.012f), 0, 0), Quaternion.Euler(0, 90f * s, 0), r * 0.55f, hub);
-                else
-                    for (int i = 0; i < 6; i++)
-                        k.Rod(Quaternion.Euler(i * 60f, 0, 0) * V(s * w * 0.5f, r * 0.44f, 0), Quaternion.Euler(i * 60f, 0, 0) * V(s * (w * 0.5f + 0.03f), r * 0.44f, 0), 0.03f, hub, -1f, 6);
+                Star(k, V(s * (w * 0.5f + 0.012f), 0, 0), Quaternion.Euler(0, 90f * s, 0), r * 0.55f, hub);
             }
         }
 
@@ -51,8 +47,8 @@ namespace SmuckoDome.Modes.Kart.Items
             (new Vector3(-0.86f, 0.44f, 1.0f), 0.44f, 0.36f), (new Vector3(0.86f, 0.44f, 1.0f), 0.44f, 0.36f),
             (new Vector3(-0.9f, 0.54f, -1.02f), 0.54f, 0.46f), (new Vector3(0.9f, 0.54f, -1.02f), 0.54f, 0.46f),
         };
-        public static void CopFront(KartKit k) => FatWheel(k, CopWheels[0].R, CopWheels[0].W, CopWhite, Gold, true);
-        public static void CopRear(KartKit k) => FatWheel(k, CopWheels[2].R, CopWheels[2].W, CopWhite, Gold, true);
+        public static void CopFront(KartKit k) => FatWheel(k, CopWheels[0].R, CopWheels[0].W, CopWhite, Gold);
+        public static void CopRear(KartKit k) => FatWheel(k, CopWheels[2].R, CopWheels[2].W, CopWhite, Gold);
 
         /// <summary>Its black paint (a mesh of its own: it's lacquered, as Lilith's is).</summary>
         public static void CopPaint(KartKit k)
@@ -214,142 +210,6 @@ namespace SmuckoDome.Modes.Kart.Items
         {
             TankPaint(k, Olive * 1.15f);
             TankIron(k);
-        }
-
-        // ------------------------------------------------------------------ the arms truck
-
-        public static readonly (Vector3 At, float R, float W)[] TruckWheels =
-        {
-            (new Vector3(-0.92f, 0.52f, 1.35f), 0.52f, 0.4f), (new Vector3(0.92f, 0.52f, 1.35f), 0.52f, 0.4f),
-            (new Vector3(-0.92f, 0.52f, -0.75f), 0.52f, 0.4f), (new Vector3(0.92f, 0.52f, -0.75f), 0.52f, 0.4f),
-            (new Vector3(-0.92f, 0.52f, -1.75f), 0.52f, 0.4f), (new Vector3(0.92f, 0.52f, -1.75f), 0.52f, 0.4f),
-        };
-        public static void TruckWheel(KartKit k) => FatWheel(k, 0.52f, 0.4f, OliveDark, Gold, false);
-
-        /// <summary>A short-nosed army lorry, its back open: crates, a torn canvas on hoops, and a man in a hat who'd rather not be seen.</summary>
-        public static void TruckBody(KartKit k)
-        {
-            k.Box(V(0, 0.72f, -0.25f), V(1.1f, 0.22f, 4.1f), Dark, null, 0.05f);
-            // the cab: blunt nose, round roof, a visor over two panes
-            k.Box(V(0, 1.12f, 1.62f), V(1.4f, 0.66f, 0.86f), Olive, null, 0.18f);
-            k.Box(V(0, 1.3f, 0.96f), V(1.72f, 1.05f, 0.86f), Olive, null, 0.16f);
-            k.Box(V(0, 1.92f, 0.94f), V(1.66f, 0.3f, 0.92f), OliveDark, null, 0.12f);
-            foreach (float s in new[] { -1f, 1f })
-            {
-                k.Box(V(0.38f * s, 1.62f, 1.4f), V(0.66f, 0.38f, 0.05f), new Color(0.16f, 0.24f, 0.33f), Quaternion.Euler(-8f, 0, 0), 0.02f);
-                k.Box(V(0.87f * s, 1.6f, 0.98f), V(0.04f, 0.36f, 0.5f), new Color(0.16f, 0.24f, 0.33f), null, 0.01f);
-                k.Box(V(0.92f * s, 1.12f, 1.35f), V(0.44f, 0.12f, 1.16f), OliveDark, null, 0.05f);
-                k.Rod(V(0.46f * s, 1.12f, 2.0f), V(0.46f * s, 1.12f, 2.14f), 0.15f, Steel, 0.18f, 14).Rod(V(0.46f * s, 1.12f, 2.14f), V(0.46f * s, 1.12f, 2.16f), 0.15f, new Color(1f, 0.9f, 0.55f), -1f, 14);
-                k.Rod(V(0.86f * s, 1.5f, 0.42f), V(0.86f * s, 2.45f, 0.4f), 0.09f, Steel, 0.11f, 10);
-                k.Rod(V(0.84f * s, 1.75f, 1.42f), V(1.1f * s, 1.8f, 1.44f), 0.02f, Steel, -1f, 5).Box(V(1.12f * s, 1.72f, 1.44f), V(0.12f, 0.3f, 0.04f), OliveDark, null, 0.02f);
-            }
-            k.Box(V(0, 2.02f, 1.42f), V(1.5f, 0.06f, 0.3f), OliveDark, Quaternion.Euler(16f, 0, 0), 0.02f);
-            for (int i = 0; i < 6; i++)   // grille, then a bumper in hazard paint
-                k.Box(V(-0.25f + 0.1f * i, 1.08f, 2.07f), V(0.05f, 0.4f, 0.05f), Dark, null, 0.01f);
-            for (int i = 0; i < 9; i++)
-                k.Box(V(-0.8f + 0.2f * i, 0.66f, 2.16f), V(0.2f, 0.24f, 0.2f), i % 2 == 0 ? new Color(0.98f, 0.66f, 0.06f) : Black, null, 0.03f);
-            // the back: boards, crates, hoops with what's left of the canvas
-            k.Box(V(0, 0.92f, -1.05f), V(1.86f, 0.14f, 2.7f), Wood * 0.7f, null, 0.03f);
-            foreach (float s in new[] { -1f, 1f })
-                for (int j = 0; j < 2; j++)
-                    k.Box(V(0.9f * s, 1.12f + 0.24f * j, -1.05f), V(0.07f, 0.18f, 2.62f), j == 0 ? Olive : OliveDark, null, 0.02f);
-            for (int i = 0; i < 3; i++)
-            {
-                float z = 0.1f - 0.95f * i;
-                for (int q = 0; q < 8; q++)
-                {
-                    Vector3 On(int n) => V(0.9f * Mathf.Cos(n * Mathf.PI / 8f), 1.45f + 0.85f * Mathf.Sin(n * Mathf.PI / 8f), z);
-                    k.Rod(On(q), On(q + 1), 0.035f, Steel, -1f, 5);
-                    if (i == 2 || (i == 1 && q % 3 == 0))
-                        continue;   // (torn away)
-                    k.Plate(q % 2 == 0 ? Canvas : Canvas * 0.86f, On(q), On(q + 1), On(q + 1) + V(0, i == 1 ? -0.1f : 0.02f, i == 1 ? -0.5f : -0.95f), On(q) + V(0, i == 1 ? -0.06f : 0.02f, i == 1 ? -0.62f : -0.95f));
-                }
-            }
-            foreach (var (p, sz, yaw) in new[] { (V(-0.42f, 1.24f, -0.2f), 0.5f, 4f), (V(0.4f, 1.22f, -0.35f), 0.46f, -7f), (V(-0.05f, 1.66f, -0.25f), 0.4f, 14f), (V(-0.45f, 1.2f, -1.0f), 0.42f, -5f) })
-            {
-                var rot = Quaternion.Euler(0, yaw, 0);
-                k.Box(p, Vector3.one * sz, Wood, rot, 0.02f);
-                foreach (float s in new[] { -1f, 1f })
-                    k.Box(p + rot * V(0, 0, s * sz * 0.5f), V(sz * 1.02f, sz * 0.18f, 0.03f), Wood * 0.75f, rot * Quaternion.Euler(0, 0, 38f), 0.01f);
-            }
-            // him, sitting among it: a long coat, a hat over his eyes, a cigar
-            var c = V(0.42f, 1.0f, -1.25f);
-            k.Turn(c, Vector3.up, Hide, 12, P(0.3f, 0f), P(0.27f, 0.3f), P(0.16f, 0.58f), P(0f, 0.6f));
-            k.Add(KartKit.Ball, Matrix4x4.TRS(c + V(0, 0.68f, -0.02f), Quaternion.identity, V(0.26f, 0.28f, 0.26f)), Flesh);
-            k.Turn(c + V(0, 0.76f, -0.02f), Vector3.up, Dark, 16, P(0f, 0f), P(0.27f, 0f), P(0.27f, 0.03f), P(0.15f, 0.04f), P(0.13f, 0.18f), P(0f, 0.2f));
-            k.Rod(c + V(0.04f, 0.62f, -0.13f), c + V(0.08f, 0.61f, -0.3f), 0.022f, Hide * 0.7f, -1f, 6).Rod(c + V(0.08f, 0.61f, -0.3f), c + V(0.083f, 0.61f, -0.32f), 0.024f, new Color(1f, 0.45f, 0.1f), -1f, 6);
-        }
-
-        static void Truck(KartKit k)
-        {
-            TruckBody(k);
-            foreach (var w in TruckWheels)
-                k.Sub(TruckWheel, w.At);
-        }
-
-        // ------------------------------------------------------------------ DEAD WEIGHT: the dead
-
-        /// <summary>A zombie's joints (its own space, feet on the ground, 1.75 m tall with its stoop): torso, head, arms, legs.</summary>
-        public static readonly Vector3[] ZedAt = { new Vector3(0, 0.74f, 0), new Vector3(0, 1.3f, 0.12f), new Vector3(-0.28f, 1.2f, 0.06f), new Vector3(0.28f, 1.2f, 0.06f), new Vector3(-0.13f, 0.76f, 0), new Vector3(0.13f, 0.76f, 0) };
-
-        static readonly Color[] Shirts = { new Color(0.62f, 0.24f, 0.22f), new Color(0.3f, 0.34f, 0.5f), new Color(0.78f, 0.72f, 0.58f) };
-
-        public static void ZedTorso(KartKit k, int kind)
-        {
-            var shirt = Shirts[kind % 3];
-            k.Box(V(0, 0.08f, 0), V(0.4f, 0.24f, 0.27f), new Color(0.22f, 0.24f, 0.33f), null, 0.07f);
-            k.Box(V(0, 0.34f, 0.04f), V(0.5f, 0.46f, 0.31f), shirt, Quaternion.Euler(10f, 0, 0), 0.1f);
-            // torn open: ribs, and a bite out of his side
-            k.Box(V(0.09f, 0.34f, 0.185f), V(0.19f, 0.28f, 0.05f), RotDark, Quaternion.Euler(10f, 0, 6f), 0.03f);
-            for (int i = 0; i < 3; i++)
-                k.Box(V(0.09f, 0.26f + 0.075f * i, 0.215f + 0.01f * i), V(0.17f, 0.028f, 0.03f), Bone, Quaternion.Euler(0, 0, 8f), 0.01f);
-            if (kind % 3 == 2)   // (this one was somebody: a tie)
-                k.Box(V(-0.06f, 0.36f, 0.215f), V(0.07f, 0.34f, 0.025f), Red * 0.8f, Quaternion.Euler(10f, 0, -9f), 0.01f);
-            for (int i = 0; i < 5; i++)
-                k.Plate(shirt * 0.8f, V(-0.22f + 0.09f * i, 0.16f, 0.15f), V(-0.13f + 0.09f * i, 0.16f, 0.15f), V(-0.18f + 0.09f * i, 0.04f - 0.02f * (i % 2), 0.17f));
-        }
-
-        public static void ZedHead(KartKit k, int kind)
-        {
-            k.Rod(V(0, -0.06f, -0.03f), V(0, 0.06f, 0.02f), 0.09f, RotDark, -1f, 8);
-            k.Add(KartKit.Ball, Matrix4x4.TRS(V(0, 0.22f, 0.05f), Quaternion.identity, V(0.42f, 0.44f, 0.42f)), Rot);
-            // the jaw hangs; one eye's bigger than the other
-            k.Box(V(0.01f, 0.03f, 0.15f), V(0.26f, 0.1f, 0.2f), Rot, Quaternion.Euler(16f, 0, 4f), 0.04f);
-            k.Box(V(0.01f, 0.1f, 0.21f), V(0.2f, 0.07f, 0.1f), Black, null, 0.02f);
-            for (int i = 0; i < 4; i++)
-                k.Box(V(-0.075f + 0.055f * i, i % 2 == 0 ? 0.125f : 0.075f, 0.265f), V(0.035f, 0.045f, 0.02f), Bone, Quaternion.Euler(0, 0, i * 7f - 10f), 0.01f);
-            foreach (float s in new[] { -1f, 1f })
-            {
-                float r = s < 0f ? 0.13f : 0.1f;
-                k.Add(KartKit.Ball, Matrix4x4.TRS(V(0.095f * s, 0.26f, 0.225f), Quaternion.identity, Vector3.one * r), new Color(1f, 0.96f, 0.6f));
-                k.Add(KartKit.Ball, Matrix4x4.TRS(V(0.09f * s, 0.255f, 0.225f + r * 0.42f), Quaternion.identity, Vector3.one * r * 0.36f), Black);
-                k.Add(KartKit.Ball, Matrix4x4.TRS(V(0.21f * s, 0.2f, 0.04f), Quaternion.identity, V(0.05f, 0.1f, 0.08f)), RotDark);
-            }
-            if (kind % 3 == 0)   // a few hairs, a split skull, a paper hat... each his own
-                for (int i = 0; i < 6; i++)
-                    k.Rod(V(-0.12f + 0.05f * i, 0.4f, 0.02f), V(-0.17f + 0.07f * i, 0.5f + 0.03f * (i % 2), -0.03f), 0.018f, Hide, 0.004f, 4);
-            else if (kind % 3 == 1)
-                k.Add(KartKit.Ball, Matrix4x4.TRS(V(0.07f, 0.36f, 0.02f), Quaternion.identity, V(0.22f, 0.18f, 0.24f)), new Color(0.95f, 0.5f, 0.6f)).Add(KartKit.Ball, Matrix4x4.TRS(V(0.1f, 0.4f, -0.05f), Quaternion.identity, V(0.13f, 0.11f, 0.14f)), new Color(0.86f, 0.38f, 0.5f));
-            else
-                k.Turn(V(-0.03f, 0.37f, 0.02f), V(-0.2f, 1f, 0f).normalized, Dark, 14, P(0.24f, 0f), P(0.24f, 0.03f), P(0.15f, 0.04f), P(0.14f, 0.19f), P(0f, 0.2f));
-        }
-
-        /// <summary>An arm hanging from its shoulder down -y, 0.62 long: a rag of sleeve, a big hand.</summary>
-        public static void ZedArm(KartKit k, int kind)
-        {
-            k.Rod(V(0, 0.03f, 0), V(0, -0.2f, 0), 0.09f, Shirts[kind % 3] * 0.9f, 0.1f, 9);
-            k.Rod(V(0, -0.18f, 0), V(0, -0.5f, 0.01f), 0.062f, Rot, 0.055f, 8);
-            k.Box(V(0, -0.56f, 0.01f), V(0.13f, 0.14f, 0.07f), Rot, null, 0.03f);
-            for (int i = 0; i < 4; i++)
-                k.Rod(V(-0.05f + 0.033f * i, -0.61f, 0.01f), V(-0.066f + 0.044f * i, -0.73f, 0.05f), 0.022f, RotDark, 0.013f, 5);
-        }
-
-        /// <summary>A leg from its hip down -y, 0.76 long: torn trousers, a bare foot.</summary>
-        public static void ZedLeg(KartKit k)
-        {
-            k.Rod(V(0, 0.02f, 0), V(0, -0.44f, 0), 0.115f, new Color(0.22f, 0.24f, 0.33f), 0.12f, 9);
-            k.Rod(V(0, -0.42f, 0), V(0, -0.7f, 0), 0.065f, Rot, 0.055f, 8);
-            k.Box(V(0, -0.72f, 0.06f), V(0.15f, 0.08f, 0.28f), Rot, null, 0.03f);
         }
     }
 }

@@ -33,8 +33,8 @@ namespace SmuckoDome.Core.Kart
         public double SpinT, JetT, ShieldT, SlickT, SlowT, SlowK = 1.0, ShredT;
         /// <summary>Just out of a wreck: it gets going faster (KartRace.KickTime).</summary>
         public double KickT;
-        /// <summary>Seconds left as a tank; a zombie hangs on to it (KartRiot.cs).</summary>
-        public double TankT, ClungT;
+        /// <summary>Seconds left as a tank (KartRiot.cs).</summary>
+        public double TankT;
         /// <summary>Nothing an item does stops it: strapped to a rocket, or a tank.</summary>
         public bool Tough => JetT > 0.0 || TankT > 0.0;
         /// <summary>How far a gun has got with it (KartItemRules.cs).</summary>
@@ -313,7 +313,6 @@ namespace SmuckoDome.Core.Kart
             r.OutRun = 0.0;
             r.JetT = 0.0;
             r.TankT = 0.0;
-            r.ClungT = 0.0;
         }
 
         /// <summary>:1216-1224 _rank: finished first (by time), then by progress.</summary>
@@ -481,8 +480,6 @@ namespace SmuckoDome.Core.Kart
                     if (dist > 1.75 || dist < 0.01)
                         continue;
                     PassBomb(a, b);   // (KartHunters.cs: PASS IT ON)
-                    ShakeOff(a);   // (KartRiot.cs: DEAD WEIGHT)
-                    ShakeOff(b);
                     var nrm = d / (float)dist;
                     var va = a.Kart.Velocity;
                     var vb = b.Kart.Velocity;

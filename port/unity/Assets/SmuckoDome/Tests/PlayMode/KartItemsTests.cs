@@ -47,7 +47,6 @@ namespace SmuckoDome.Tests.PlayMode
             KartRaceMode.LabOverride = "";
             KartRaceMode.TrackArg = "";
             KartRaceMode.CupState = null;
-            KartRaceMode.Riot = false;
             KartRaceMode.ItemsOff = false;
         }
 
@@ -315,10 +314,10 @@ namespace SmuckoDome.Tests.PlayMode
             finally { Done(); }
         }
 
-        /// <summary>The ridiculous ones (wave 3) in the real physics: each does its thing to a kart in its way and nothing to one that got
+        /// <summary>The three big ones in the real physics: each does its thing to a kart in its way and nothing to one that got
         /// out of it.</summary>
         [UnityTest]
-        public IEnumerator TheRidiculousOnesHitAndCanBeDodged()
+        public IEnumerator TheBigOnesHitAndCanBeDodged()
         {
             try
             {
@@ -330,7 +329,7 @@ namespace SmuckoDome.Tests.PlayMode
                 var log = new List<string>();
                 var up = new Vec2(0, -1);
                 // item, the victim: across, up the road from the user at (0, -10), its speed; where it is when it's out of the way; seconds
-                foreach (var c in new[] { ("tank", 0.0, -30.0, 0.0, 4.6, -30.0, 4.0), ("zombies", 0.8, 10.0, 12.0, 4.8, 10.0, 3.0), ("police", 0.0, -40.0, 0.0, 4.4, -40.0, 5.0), ("ball", 3.0, -10.0, 0.0, 4.9, -16.0, 5.5) })
+                foreach (var c in new[] { ("tank", 0.0, -30.0, 0.0, 4.6, -30.0, 4.0), ("police", 0.0, -40.0, 0.0, 4.4, -40.0, 5.0), ("ball", 3.0, -10.0, 0.0, 4.9, -16.0, 5.5) })
                     foreach (bool hit in new[] { true, false })
                     {
                         Clean(m);
@@ -341,7 +340,6 @@ namespace SmuckoDome.Tests.PlayMode
                             o.R.LabMv = up;
                         for (int i = 0; i < 6; i++)
                             srv.Session.Tick();
-                        long grabbed = L(R.LabM, "grabbed");
                         o.R.Prog = me.R.Prog + 30.0;
                         Assert.IsTrue(R.Give(me.R, c.Item1));
                         Assert.IsTrue(R.UseFront(me.R, false), c.Item1 + " goes off");
@@ -356,12 +354,10 @@ namespace SmuckoDome.Tests.PlayMode
                         var w = new Watch(m);
                         for (int i = 0; i < 60 * c.Item7; i++)
                         {
-                            if (c.Item1 == "zombies")
-                                me.R.HazT = 1.0;
                             srv.Session.Tick();
                             w.Tick();
                         }
-                        bool got = c.Item1 == "zombies" ? L(R.LabM, "grabbed") > grabbed : o.R.Spun > 0;
+                        bool got = o.R.Spun > 0;
                         log.Add(c.Item1 + (hit ? " hit " : " miss ") + (got ? "yes" : "no"));
                         Assert.AreEqual(hit, got, string.Join(", ", log));
                         Assert.AreEqual(0, me.R.Spun, c.Item1 + " leaves its user alone");
@@ -568,14 +564,9 @@ namespace SmuckoDome.Tests.PlayMode
             if (R.RaceT < 25.0 + 3.0 * w.Given || R.RaceT < w.Again)
                 return;
             // (all of them handed out: once more whatever nobody got to use, a gunship that Lilith's run held up, say, or a weapon lost in a wreck)
-            var d = w.Given < KartRace.ItemTable.Count ? KartRace.ItemTable[w.Given] : KartRace.ItemTable.Find(x => (R.Riot || !x.Riot) && L(R.LabM, "used_" + x.Id) == 0L);
+            var d = w.Given < KartRace.ItemTable.Count ? KartRace.ItemTable[w.Given] : KartRace.ItemTable.Find(x => L(R.LabM, "used_" + x.Id) == 0L);
             if (d == null)
                 return;
-            if (d.Riot && !R.Riot)
-            {
-                w.Given++;   // (wave 3 is off)
-                return;
-            }
             if (d.Id != KartRace.Phone && d.Rolls != null && !d.Rolls(R))
                 return;   // (a gunship or a tank: when one may come)
             var racing = m.Racers.Where(r => !r.R.Fin && r.R.Cpu && r.R.SpinT <= 0.0 && r.R.TankT <= 0.0).OrderBy(r => r.R.Rank).ToList();
@@ -594,18 +585,13 @@ namespace SmuckoDome.Tests.PlayMode
         }
 
         [UnityTest, Category("Slow")]
-        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "neon", "beach", "space")] string track) => Sixteen(track, false);
+        public IEnumerator SixteenWithEverythingOn([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "neon", "beach", "space")] string track) => Sixteen(track);
 
-        /// <summary>The same with --kart-wave3.</summary>
-        [UnityTest, Category("Slow")]
-        public IEnumerator SixteenWithWaveThree([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "space", "neon", "beach")] string track) => Sixteen(track, true);
-
-        IEnumerator Sixteen(string track, bool riot)
+        IEnumerator Sixteen(string track)
         {
             double plain = 0.0;
             long stuck = 0, most = 0;
             yield return Race(track, false, (_, lm, __, laps) => { plain = laps.Average(); stuck = L(lm, "unstuck"); });
-            KartRaceMode.Riot = riot;   // (Done puts it back after each race)
             yield return Race(track, true, (_, lm, w, laps) =>
             {
                 most = w.Put;
@@ -617,18 +603,11 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.Less(laps.Average(), plain * 1.3, "laps against " + plain + " without items");
                 Assert.AreEqual(KartRace.ItemTable.Count, w.Given, "every weapon was handed out once");
                 foreach (var d in KartRace.ItemTable)
-                    if (riot || !d.Riot)
-                        Assert.Greater(L(lm, "used_" + d.Id), 0L, d.Id + " was used");
-                    else
-                        Assert.AreEqual(0L, L(lm, "used_" + d.Id) + L(lm, "got_" + d.Id), d.Id + " is held back");
+                    Assert.Greater(L(lm, "used_" + d.Id), 0L, d.Id + " was used");
                 Assert.Greater(L(lm, "dropped"), 0L);
                 Assert.Greater(L(lm, "loose_taken"), 0L, "someone picks up what's dropped");
-                var things = new List<string> { "hit_clingy", "strikes", "hit_safe", "hit_sticky", "passed", "stolen", "hit_flamer", "doubles", "hit_lilith" };
-                if (riot)
-                    things.AddRange(new[] { "grabbed", "hit_police", "hit_ball", "hit_tank" });
+                var things = new List<string> { "hit_clingy", "strikes", "hit_safe", "hit_sticky", "passed", "stolen", "hit_flamer", "doubles", "hit_lilith", "hit_police", "hit_ball", "hit_tank" };
                 Assert.GreaterOrEqual(things.Count(k => L(lm, k) > 0L), things.Count - 3, "and what they did: " + string.Join(", ", things.Where(k => L(lm, k) == 0L)) + " never");
-                Assert.AreEqual(riot ? 1L : 0L, L(lm, "truck"), "the arms truck");
-                Assert.AreEqual(riot, L(lm, "spilled") > 0L, "and someone got something out of it");
                 Assert.LessOrEqual(L(lm, "unstuck"), stuck + 3L, "nobody gets stuck");
                 Assert.LessOrEqual(L(lm, "fell"), 6L, "hardly a fall");
                 Assert.LessOrEqual(L(lm, "offtrack"), 12L, "or a rescue");
@@ -798,9 +777,7 @@ namespace SmuckoDome.Tests.PlayMode
                 R.Put("gunship", a.R, a.Kart.Position + new Vec3(0, 12, 30), t => { t.Target = cl.Net.MyId; t.Uses = 3; t.Since = 1.0; });
                 yield return NetHandshakeTests.Until(() => c.SeenThings.Values.Any(t => t.Kind == "sticky" && t.Target == pid), 5, "the bomb on the first one's roof");
                 yield return NetHandshakeTests.Until(() => c.SeenThings.Values.Any(t => t.Kind == "strike"), 12, "a circle on the road");
-                R.Put("zombie", a.R, a.Kart.Position + new Vec3(0, 0, 30), t => { t.Target = pid; t.Since = 0.0; });
                 a.R.TankT = 60.0;
-                yield return NetHandshakeTests.Until(() => c.SeenThings.Values.Any(t => t.Kind == "zombie" && t.Target == pid) || R.Things.All(t => t.Kind != "zombie"), 5, "a zombie on its back");
                 yield return NetHandshakeTests.Until(() => c.Arms[pid].Has(KartArmsState.Tank), 5, "and it's a tank");
                 a.R.TankT = 0.0;
                 var ship = R.Things.First(t => t.Kind == "gunship");

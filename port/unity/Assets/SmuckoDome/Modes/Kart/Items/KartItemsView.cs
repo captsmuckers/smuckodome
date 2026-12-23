@@ -47,6 +47,7 @@ namespace SmuckoDome.Modes.Kart.Items
             M = m;
             Root = new GameObject("kart items").transform;
             Root.SetParent(m.transform, false);
+            Root.gameObject.AddComponent<KartItemsLate>().V = this;
             Hooks = new KartHooksView(m);
             Things = new KartThingsView(this);
         }
@@ -77,7 +78,28 @@ namespace SmuckoDome.Modes.Kart.Items
                 return;
             _watch.Restart();
             Step(dt);
+            _late += dt;
             FrameMs += (_watch.Elapsed.TotalMilliseconds - FrameMs) * 0.05;
+        }
+
+        float _late;
+
+        /// <summary>After the karts are drawn (<see cref="KartItemsLate"/>).</summary>
+        public void Late()
+        {
+            if (_late <= 0f || Freeze)
+                return;
+            Things.Late(_late);
+            _late = 0f;
+        }
+
+        /// <summary>A spot of somebody's kart (its own space) as it's drawn, tilt and all, and which way it's turned there. (Right in <see cref="Late"/>.)</summary>
+        public Pose On(int pid, VehicleBody k, Vector3 local)
+        {
+            if (Karts.TryGetValue(pid, out var a) && a.Body == k && a.Root != null && KartRaceMode.ThingsBetween)
+                return new Pose(a.Root.TransformPoint(local), a.Root.rotation);
+            var at = KartLook.Drawn(k);
+            return new Pose(at.position + at.rotation * local, at.rotation);
         }
 
         readonly System.Diagnostics.Stopwatch _watch = new System.Diagnostics.Stopwatch();
@@ -262,5 +284,13 @@ namespace SmuckoDome.Modes.Kart.Items
             c = new Color(c.r * g, c.g * g, c.b * g, c.a);
             Glow(Tracks.SoftPuff.Quad, p, Quaternion.identity, Vector3.one * k * 0.32f, Vector3.one * k * 0.72f, c, new Color(c.r, c.g, c.b, 0f), life, v, null, true);
         }
+    }
+
+    /// <summary>Right after KartLook (5000) has drawn the karts.</summary>
+    [DefaultExecutionOrder(5001)]
+    public sealed class KartItemsLate : MonoBehaviour
+    {
+        internal KartItemsView? V;
+        void LateUpdate() => V?.Late();
     }
 }

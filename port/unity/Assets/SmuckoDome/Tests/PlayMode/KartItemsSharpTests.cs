@@ -81,13 +81,20 @@ namespace SmuckoDome.Tests.PlayMode
         {
             foreach (Transform c in view.Root)
                 if (KartRace.ThingTable.ContainsKey(c.name) || c.name == "falling")
-                    log.Add(c, c.name == "zombie" && m.SeenThings.Values.Any(t => t.Kind == "zombie" && t.Target != 0 && m.KartOf(t.Target) is { } k && (KartLook.Drawn(k).position - c.position).magnitude < 3.2f) ? "zombie on a kart" : c.name, now);
+                    log.Add(c, c.name, now);
             foreach (Transform c in view.Root)
                 if (c.name == "loose" && c.Find("turn") is { } hop)
                     log.Add(hop, "dropped weapon", now);
             foreach (var kv in view.Karts)
                 if (kv.Value.Root.Find("tank") is { } tank)
                     log.Add(tank, "tank", now);
+            // (the iron itself, and the chain's first link)
+            foreach (Transform b in view.Root)
+                if (b.name == "ball")
+                {
+                    log.Add(b.Find("iron ball"), "iron ball", now);
+                    log.Add(b.Find("chain link"), "chain", now);
+                }
             foreach (var kv in spots)
             {
                 log.Add(kv.Value, "(the kart)", now);
@@ -118,11 +125,9 @@ namespace SmuckoDome.Tests.PlayMode
         {
             void Hold(string kind, KartRacer on, Action<KartThing>? also = null)
             {
-                var t = R.Things.Find(x => x.Kind == kind && x.Target == on.Pid && (kind != "zombie" || x.Since >= 0.0));
+                var t = R.Things.Find(x => x.Kind == kind && x.Target == on.Pid);
                 if (t == null)
                     t = R.Put(kind, null, on.Kart!.Position, x => { x.Target = on.Pid; x.Life = 999.0; x.From = on.Kart!.Position + Vec3.UnitY; also?.Invoke(x); });
-                else if (kind == "zombie")
-                    t.Since = t.Age;   // (it doesn't let go)
             }
             R.RaceT = 40.0;
             foreach (var r in who)
@@ -130,16 +135,13 @@ namespace SmuckoDome.Tests.PlayMode
                 if (r.Kart == null)
                     return;
                 r.HazT = Math.Max(r.HazT, 0.5);   // (nothing hurts them: it's the drawing that's looked at)
-                r.ClungT = 0.0;
             }
             Hold("sticky", who[0]);
-            Hold("zombie", who[1 % who.Length]);
             Hold("ball", who[2 % who.Length]);
             if (who.Length > 3)
                 who[3].TankT = 9.0;
-            foreach (var kind in new[] { "police", "truck" })
-                if (!R.Things.Exists(x => x.Kind == kind))
-                    R.Put(kind, null, R.RoadAt(kind == "truck" ? 150.0 : 20.0, 1.0), x => { x.S = kind == "truck" ? 150.0 : 20.0; x.Wait = 1.0; x.Uses = 8; x.Since = -9.0; x.Life = 999.0; });
+            if (!R.Things.Exists(x => x.Kind == "police"))
+                R.Put("police", null, R.RoadAt(20.0, 1.0), x => { x.S = 20.0; x.Wait = 1.0; x.Life = 999.0; });
             if (!R.Things.Exists(x => x.Kind == "gunship"))
                 R.Put("gunship", null, R.RoadAt(10.0, 0.0) + Vec3.UnitY * 20f, x => { x.Target = who[0].Pid; x.Uses = 3; x.Since = KartRace.ShipFlyIn; });
             if (tick % 80 != 5)
@@ -165,7 +167,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Debug.Log(FormattableString.Invariant($"PCLAB items_sharp {where} {kv.Key} on its kart: up to {(was.Loose.TryGetValue(kv.Key, out var w) ? w.Max() * 1000.0 : -1.0):0} mm off its place -> {kv.Value.Max() * 1000.0:0.0} mm"));
         }
 
-        static readonly string[] All = { "rocket", "bottle", "missile", "sticky", "zombie on a kart", "ball", "police", "truck", "tank", "falling", "gunship", "dropped weapon" };
+        static readonly string[] All = { "rocket", "bottle", "missile", "sticky", "ball", "iron ball", "chain", "police", "tank", "falling", "gunship", "dropped weapon" };
 
         static void Judge(string where, Log now, IEnumerable<string> kinds)
         {
@@ -175,7 +177,7 @@ namespace SmuckoDome.Tests.PlayMode
                 Assert.IsTrue(b.ContainsKey(n) && b[n].Moves > 60, where + ": " + n + " was there to see");
                 Assert.Less(b[n].Share, 0.05, where + ": " + n + " stands still on its way");
             }
-            Assert.Less(now.Loose["sticky"].Max(), 0.07f, where + ": a sticky sits on the kart that's drawn");
+            Assert.Less(now.Loose["sticky"].Max(), 0.002f, where + ": a sticky sits on the kart that's drawn");
         }
 
         static void Done()
@@ -183,7 +185,6 @@ namespace SmuckoDome.Tests.PlayMode
             KartRaceMode.LabOverride = "";
             KartRaceMode.TrackArg = "";
             KartRaceMode.CupState = null;
-            KartRaceMode.Riot = false;
             KartRaceMode.ThingsBetween = true;
         }
 
@@ -196,8 +197,7 @@ namespace SmuckoDome.Tests.PlayMode
                 KartRaceMode.LabOverride = "kart16";
                 KartRaceMode.TrackArg = "court";
                 KartRaceMode.CupState = null;
-                KartRaceMode.Riot = true;
-                KartRaceMode.ThingsBetween = on;
+                    KartRaceMode.ThingsBetween = on;
                 using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
                 srv.Manual = true;
                 srv.Session.ServerLoadMode("kart");
@@ -241,6 +241,7 @@ namespace SmuckoDome.Tests.PlayMode
                     m.ClientFrame(dt);
                     foreach (var l in looks)
                         l.Draw((float)dt);
+                    view.Late();
                     if (now > 1.0)
                         Take(view, m, log, now, spots);
                     if (now > 3.0)
@@ -297,7 +298,6 @@ namespace SmuckoDome.Tests.PlayMode
             KartRaceMode.LabOverride = "kart_net";
             KartRaceMode.TrackArg = "court";
             KartRaceMode.CupState = null;
-            KartRaceMode.Riot = true;
             var kids = new List<SessionPeer>();
             var eye = new GameObject("eye").AddComponent<Eye>();
             try
@@ -319,7 +319,7 @@ namespace SmuckoDome.Tests.PlayMode
                 QualitySettings.vSyncCount = 0;
                 cl.Session.TickClock = () => cl.Node.TickPercent;   // (as AppEntry has it)
                 var view = c.ItemsView = new KartItemsView(c);
-                // (the other's kart carries the sticky, mine the ball; a zombie on each in turn)
+                // (the other's kart carries the sticky, mine the ball)
                 var other = m.Racers.First(r => r.R.Pid != cl.Net.MyId).R;
                 var mine = m.Racers.First(r => r.R.Pid == cl.Net.MyId).R;
                 yield return NetHandshakeTests.Until(() => c.KartOf(other.Pid) != null && c.KartOf(mine.Pid) != null, 10, "both karts are there");
@@ -332,7 +332,7 @@ namespace SmuckoDome.Tests.PlayMode
                     spots[r.Pid] = Spot(k);
                 }
                 int tick = 0;
-                srv.Session.PreTick += () => Stage(R, tick++, tick / 300 % 2 == 0 ? new[] { other, other, mine } : new[] { other, mine, mine });
+                srv.Session.PreTick += () => Stage(R, tick++, new[] { other, other, mine });
                 var logs = new Dictionary<bool, Log>();
                 foreach (bool on in new[] { false, true })
                 {

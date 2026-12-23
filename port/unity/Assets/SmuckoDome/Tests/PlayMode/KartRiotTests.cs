@@ -21,8 +21,8 @@ using Vec3 = System.Numerics.Vector3;
 
 namespace SmuckoDome.Tests.PlayMode
 {
-    /// <summary>Wave 3 (--kart-wave3: the tank, the zombies, the police car, the ball and chain, the arms truck) on the real tracks, on another's screen, and
-    /// how it moves. Its rules alone: port/tests/Kart/KartRiotTests.cs; whole races with it: KartItemsTests.SixteenWithWaveThree.</summary>
+    /// <summary>The three big ones (the tank, the police car, the ball and chain) on the real tracks, on another's screen, how they move, and how often they turn up.
+    /// Their rules alone: port/tests/Kart/KartRiotTests.cs; whole races of sixteen: KartItemsTests.SixteenWithEverythingOn.</summary>
     public class KartRiotTests
     {
         static void Done()
@@ -30,7 +30,6 @@ namespace SmuckoDome.Tests.PlayMode
             KartRaceMode.LabOverride = "";
             KartRaceMode.TrackArg = "";
             KartRaceMode.CupState = null;
-            KartRaceMode.Riot = false;
             KartRaceMode.BotSkillArg = false;
         }
 
@@ -39,7 +38,6 @@ namespace SmuckoDome.Tests.PlayMode
             KartRaceMode.LabOverride = lab;
             KartRaceMode.TrackArg = track;
             KartRaceMode.CupState = null;
-            KartRaceMode.Riot = true;
             var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
             srv.Manual = true;
             srv.Session.ServerLoadMode("kart");
@@ -67,9 +65,7 @@ namespace SmuckoDome.Tests.PlayMode
             return true;
         }
 
-        /// <summary>The police car round a whole lap in the outermost lanes and the middle, the arms truck down the middle: no part of either goes through anything solid, and
-        /// neither ever stops. Then the zombies, let out at every spot of the road and in every shortcut: none in a wall or on the far side of one, all of them on the
-        /// ground, and none walks through one.</summary>
+        /// <summary>The police car round a whole lap in the outermost lanes and the middle: no part of it goes through anything solid, and it never stops.</summary>
         [UnityTest]
         public IEnumerator NothingOfItThroughAWall([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "space", "neon", "beach")] string track)
         {
@@ -86,9 +82,9 @@ namespace SmuckoDome.Tests.PlayMode
                 foreach (var (r, _) in were)
                     r.R.Kart = null;
                 double edge = R.T.W * 0.5 - 1.6;
-                foreach (var (kind, lane) in new[] { ("police", -edge), ("police", 0.0), ("police", edge), ("truck", 0.0) })
+                foreach (var (kind, lane) in new[] { ("police", -edge), ("police", 0.0), ("police", edge) })
                 {
-                    var car = R.Put(kind, null, R.RoadAt(5.0, lane), t => { t.S = 5.0; t.Wait = lane; t.Since = -9.0; t.Uses = 8; t.Life = 999.0; });
+                    var car = R.Put(kind, null, R.RoadAt(5.0, lane), t => { t.S = 5.0; t.Wait = lane; t.Life = 999.0; });
                     var was = car.Pos;
                     double gone = 0.0, secs = 0.0;
                     for (int i = 0; i < 60 * 150 && gone < R.T.LapLen; i++)
@@ -110,77 +106,17 @@ namespace SmuckoDome.Tests.PlayMode
                         if (i % 600 == 599)
                             yield return null;
                     }
-                    slowest = Math.Min(slowest, gone / secs / (kind == "police" ? KartRace.PoliceV : KartRace.TruckWaits));
+                    slowest = Math.Min(slowest, gone / secs / KartRace.PoliceV);
                     R.Remove(car, "fade");
                 }
-                int cars = bad.Count;
-                foreach (var (r, k) in were)
-                    r.R.Kart = k;
-                // the dead
-                var me = m.Racers[0];
-                var spots = new List<(string What, Vec3 At, Vec3 Way)>();
-                for (double s = 8.0; s < R.T.LapLen; s += 24.0)
-                    spots.Add(("road " + s.ToString("0"), R.RoadAt(s, 0.0), R.RoadAt(s + 2.0, 0.0)));
-                foreach (var sc in R.T.Shortcuts)
-                    for (int i = 0; i + 1 < sc.Pts.Count; i++)
-                        foreach (float u in new[] { 0.3f, 0.8f })
-                            spots.Add((sc.Name + " " + i, R.T.S3(Vec2.Lerp(sc.Pts[i], sc.Pts[i + 1], u)), R.T.S3(Vec2.Lerp(sc.Pts[i], sc.Pts[i + 1], u + 0.1f))));
-                int let = 0;
-                double sunk = 0.0;
-                foreach (var (what, at, way) in spots)
-                {
-                    foreach (var t in R.Things.ToArray())
-                        R.Remove(t, "fade");
-                    var d = way - at;
-                    var rb = me.Kart.GetComponent<Rigidbody>();
-                    var rot = Quaternion.LookRotation(new Vector3(d.X, 0f, -d.Z));
-                    rot = Quaternion.LookRotation(Vector3.ProjectOnPlane(way.ToUnity() - at.ToUnity(), Vector3.up).normalized);
-                    var p = at.ToUnity() + Vector3.up * 0.45f;
-                    rb.position = p;
-                    rb.rotation = rot;
-                    me.Kart.transform.SetPositionAndRotation(p, rot);
-                    rb.linearVelocity = Vector3.zero;
-                    Physics.SyncTransforms();
-                    KartRace.Disarm(me.R);
-                    me.R.GapT = me.R.SpinT = 0.0;
-                    Assert.IsTrue(R.Give(me.R, "zombies") && R.UseFront(me.R, false), what);
-                    foreach (var z in R.Things.Where(t => t.Kind == "zombie").ToArray())
-                    {
-                        let++;
-                        if (m.Ray(at + Vec3.UnitY * 0.8f, z.Pos + Vec3.UnitY * 0.8f) < 0.99)
-                            bad.Add("zombie behind a wall, " + what + ": " + z.Pos.ToString("0.0", null));
-                        if (srv.Session.PhysicsScene.Raycast(z.Pos.ToUnity() + Vector3.up * 1.2f, Vector3.down, out var h, 6f, PhysicsLayers.UnityMaskOf(1), QueryTriggerInteraction.Ignore) && h.collider.attachedRigidbody == null)
-                        {
-                            sunk = Math.Max(sunk, Math.Abs(h.point.y - z.Pos.Y));
-                            if (Math.Abs(h.point.y - z.Pos.Y) > 0.45)
-                                bad.Add("zombie " + (z.Pos.Y - h.point.y).ToString("0.0") + " m off the ground, " + what);
-                        }
-                    }
-                    var old = R.Things.Where(t => t.Kind == "zombie").ToDictionary(t => t, t => t.Pos);
-                    for (int i = 0; i < 240; i++)
-                    {
-                        R.ItemsTick(1.0 / 60.0, g);
-                        if (i % 20 != 19)
-                            continue;
-                        foreach (var z in old.Keys.ToArray())
-                            if (!z.Gone && z.Target == 0)
-                            {
-                                if (m.Ray(old[z] + Vec3.UnitY * 0.8f, z.Pos + Vec3.UnitY * 0.8f) < 0.999)
-                                    bad.Add("zombie walked through a wall, " + what);
-                                old[z] = z.Pos;
-                            }
-                    }
-                    yield return null;
-                }
-                Debug.Log("PCLAB riot " + track + ": the cars " + cars + " times through something, slowest " + slowest.ToString("0.00") + " of their speed; " + let + " zombies at " + spots.Count + " spots, at most " + sunk.ToString("0.00")
-                    + " m off the ground; " + bad.Count + " bad: " + string.Join("; ", bad.Take(14)));
+                Debug.Log("PCLAB riot " + track + ": the police car " + bad.Count + " times through something in three laps, slowest " + slowest.ToString("0.00") + " of its speed: " + string.Join("; ", bad.Take(14)));
                 Assert.Greater(slowest, 0.9, "they keep going");
                 Assert.IsEmpty(bad);
             }
             finally { Done(); }
         }
 
-        /// <summary>One who joins late sees the police car, the truck, the ball and a zombie on a kart's tail where they are, as KartLilithTests.ALateJoinerSeesHer
+        /// <summary>One who joins late sees the police car and the ball where they are, as KartLilithTests.ALateJoinerSeesHer
         /// measures it: against where each should be by the last word heard.</summary>
         [UnityTest]
         public IEnumerator ALateJoinerSeesTheSame()
@@ -188,7 +124,6 @@ namespace SmuckoDome.Tests.PlayMode
             KartRaceMode.LabOverride = "kart_net";
             KartRaceMode.TrackArg = "court";
             KartRaceMode.CupState = null;
-            KartRaceMode.Riot = true;
             var kids = new List<SessionPeer>();
             try
             {
@@ -206,15 +141,14 @@ namespace SmuckoDome.Tests.PlayMode
                 var R = m.Race!;
                 R.Hooks.Clear();
                 var a = m.Racers[0];
-                R.Put("truck", null, R.RoadAt(200.0, 0.0), t => { t.S = 200.0; t.Uses = 8; t.Since = -9.0; t.Life = 60.0; });
                 R.Put("police", a.R, R.RoadAt(320.0, 2.0), t => { t.S = 320.0; t.Wait = 2.0; t.Life = 60.0; });
                 R.Put("ball", a.R, a.Kart.Position, t => { t.Target = a.R.Pid; t.Life = 60.0; });
                 var cl = DeadlineLabTests.Join(LabPort.At(1), "Late", kids, relay);
                 cl.Node.MaxFrameTicks = 1;
-                yield return NetHandshakeTests.Until(() => cl.Session.Mode is KartRaceMode x && x.T != null && x.Own != null && x.SeenThings.Count >= 3, 40, "the late joiner is in and has them all");
+                yield return NetHandshakeTests.Until(() => cl.Session.Mode is KartRaceMode x && x.T != null && x.Own != null && x.SeenThings.Count >= 2, 40, "the late joiner is in and has them all");
                 var c = (KartRaceMode)cl.Session.Mode!;
                 Assert.AreEqual(a.R.Pid, c.SeenThings.Values.Single(t => t.Kind == "ball").Target);
-                foreach (var kind in new[] { "police", "truck" })
+                foreach (var kind in new[] { "police" })
                 {
                     var car = R.Things.Single(t => t.Kind == kind);
                     var seen = c.SeenThings[car.Id];
@@ -243,10 +177,6 @@ namespace SmuckoDome.Tests.PlayMode
                     Debug.Log("PCLAB riot_net " + kind + ": " + worst.ToString("0.0") + " m from where it should be at most, " + worstNow.ToString("0.0") + " m from the server's own");
                     Assert.Less(worst, 5.0, kind + ": the same place on both screens");
                 }
-                R.Put("zombie", null, a.Kart.Position, t => { t.Target = a.R.Pid; t.Since = 0.0; });
-                a.R.TankT = 0.0;
-                yield return NetHandshakeTests.Until(() => c.SeenThings.Values.Any(t => t.Kind == "zombie" && t.Target == a.R.Pid), 5, "it hangs on the same kart");
-                yield return NetHandshakeTests.Until(() => c.SeenThings.Values.All(t => t.Kind != "zombie"), 8, "and lets go");
             }
             finally
             {
@@ -271,9 +201,7 @@ namespace SmuckoDome.Tests.PlayMode
                 view = new KartItemsView(m);
                 var me = m.Racers[0];
                 R.Put("police", null, R.RoadAt(30.0, 0.0), t => { t.S = 30.0; t.Life = 60.0; });
-                R.Put("truck", null, R.RoadAt(300.0, 0.0), t => { t.S = 300.0; t.Uses = 8; t.Since = -9.0; t.Life = 60.0; });
-                R.Put("zombie", null, R.RoadAt(420.0, 0.0), t => t.Life = 60.0);
-                R.Put("zombie", null, me.Kart.Position, t => { t.Target = me.R.Pid; t.Life = 60.0; });
+                R.Put("ball", null, me.Kart.Position, t => { t.Target = me.R.Pid; t.Life = 60.0; });
                 m.Racers[1].R.TankT = 60.0;
                 var last = new Dictionary<Transform, (Vector3 Turn, Vector3 Pos)>();
                 var rot = new Dictionary<Transform, (Quaternion R, Vector3 P)>();
@@ -282,14 +210,10 @@ namespace SmuckoDome.Tests.PlayMode
                 int most = 0;
                 for (int i = 0; i < 300; i++)
                 {
-                    foreach (var r in m.Racers)
-                        r.R.ClungT = 0.0;
                     R.RaceT = 40.0;
                     R.ItemsTick(1.0 / 60.0, g);
                     foreach (var t in R.Things)
                     {
-                        if (t.Kind == "zombie" && t.Target != 0)
-                            t.Since = t.Age;   // (it doesn't let go)
                         if (!m.SeenThings.TryGetValue(t.Id, out var s))
                             m.SeenThings[t.Id] = s = t.Copy();
                         (s.Pos, s.Vel, s.Age, s.Target) = (t.Pos, t.Vel, t.Age, t.Target);
@@ -298,11 +222,12 @@ namespace SmuckoDome.Tests.PlayMode
                         m.Arms[m.Racers[1].R.Pid] = new KartArmsState { Pid = m.Racers[1].R.Pid, Eid = m.Racers[1].Kart.Eid };
                     m.Arms[m.Racers[1].R.Pid].Flags = KartArmsState.Tank;
                     view.Frame(1f / 60f);
+                    view.Late();
                     if (i < 60)
                         continue;   // (they get into their stride)
                     foreach (var x in view.Root.GetComponentsInChildren<Transform>(true).Concat(view.Karts[m.Racers[1].R.Pid].Root.GetComponentsInChildren<Transform>(true)))
                     {
-                        if (x.name.Contains("wheel") || x.name.Contains("cyl") || x.name == "part" || x.name == "bit" || x.name == "puff" || x.GetComponentInParent<KartBat>() != null)
+                        if (x.name == "iron ball" || x.name == "chain link" || x.name == "swivel" || x.name.Contains("wheel") || x.name.Contains("cyl") || x.name == "part" || x.name == "bit" || x.name == "puff" || x.GetComponentInParent<KartBat>() != null)
                             continue;   // (what's meant to spin; the bits of smoke)
                         var now = (x.localRotation, x.localPosition);
                         if (rot.TryGetValue(x, out var w))
@@ -325,7 +250,7 @@ namespace SmuckoDome.Tests.PlayMode
                     }
                 }
                 Debug.Log("PCLAB riot_still: " + rot.Count + " pieces watched for 4 s; the one that turns back most often: " + worst + ", " + most + " times");
-                Assert.Greater(rot.Count, 20);
+                Assert.Greater(rot.Count, 12);
                 Assert.LessOrEqual(most, 9, worst + " shivers");
             }
             finally
@@ -333,6 +258,126 @@ namespace SmuckoDome.Tests.PlayMode
                 view?.Dispose();
                 Done();
             }
+        }
+
+        /// <summary>The owner: "it's not attached to anything". The chain from the swivel on the kart's hoop to the ring on the ball, on a kart that drives, turns and does
+        /// tricks, and with a wall pulling the ball in: no gap at either end nor between two links, and in line, in every picture.</summary>
+        [UnityTest]
+        public IEnumerator TheChainHoldsTheBall()
+        {
+            yield return null;
+            using var srv = Host("court");
+            KartItemsView? view = null;
+            try
+            {
+                var m = (KartRaceMode)srv.Session.Mode!;
+                var R = m.Race!;
+                m.ItemsView = view = new KartItemsView(m);
+                double acc = 0.0, most = 0.0, bend = 0.0, shortest = 9.0, longest = 0.0, tilt = 0.0;
+                srv.Session.TickClock = () => acc * 60.0;
+                var me = m.Racers[0];
+                var look = KartLook.On(me.Kart, m);
+                look.enabled = false;
+                me.Kart.GetComponent<KartLookBack>().enabled = false;
+                var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                wall.layer = PhysicsLayers.UnityLayerOf(1);
+                wall.transform.localScale = new Vector3(0.2f, 3f, 400f);
+                int seen = 0;
+                for (int f = 0; f < 120 * 12; f++)
+                {
+                    look.Undo();
+                    for (acc += 1.0 / 120.0; acc >= 1.0 / 60.0 - 1e-9; acc -= 1.0 / 60.0)
+                    {
+                        me.R.HazT = 0.5;
+                        if (!R.Things.Exists(t => t.Kind == "ball"))
+                            R.Put("ball", null, me.Kart.Position, t => { t.Target = me.R.Pid; t.Life = 999.0; });
+                        srv.Session.Tick();
+                    }
+                    acc = Math.Max(acc, 0.0);
+                    // (from the sixth second on a wall comes along, 1.6 m to its right)
+                    var k = KartLook.Drawn(me.Kart);
+                    wall.transform.SetPositionAndRotation(k.position + k.rotation * new Vector3(f > 720 ? 1.7f : 60f, 0f, 0f), k.rotation);
+                    Physics.SyncTransforms();
+                    m.ClientFrame(1.0 / 120.0);
+                    look.Draw(1f / 120f);
+                    view.Late();
+                    var ball = view.Root.Find("ball");
+                    if (ball == null || f < 30)
+                        continue;
+                    seen++;
+                    var swivel = me.Kart.transform.Find("kart arms/ball hoop/swivel");
+                    Assert.IsNotNull(swivel, "a hoop on the kart");
+                    var links = new List<Transform>();
+                    foreach (Transform c in ball)
+                        if (c.name == "chain link" && c.gameObject.activeSelf)
+                            links.Add(c);
+                    var iron = ball.Find("iron ball");
+                    Vector3 eye = swivel.TransformPoint(new Vector3(0f, 0f, KartWeaponArt.EyeAt)), ring = iron.TransformPoint(new Vector3(0f, KartWeaponArt.BallRing, 0f));
+                    most = Math.Max(most, Math.Max(Vector3.Distance(eye, links[0].position), Vector3.Distance(ring, links[links.Count - 1].position)));
+                    // the swivel sits on the hoop as it's drawn, whatever the kart does
+                    most = Math.Max(most, Vector3.Distance(swivel.position, me.Kart.transform.Find("kart arms").TransformPoint(KartWeaponArt.HoopTop)));
+                    tilt = Math.Max(tilt, Quaternion.Angle(me.Kart.transform.Find("kart arms").rotation, k.rotation));
+                    for (int i = 1; i < links.Count; i++)
+                    {
+                        float step = Vector3.Distance(links[i].position, links[i - 1].position);
+                        (shortest, longest) = (Math.Min(shortest, step), Math.Max(longest, step));
+                        bend = Math.Max(bend, Vector3.Cross((ring - eye).normalized, links[i].position - eye).magnitude);
+                    }
+                }
+                Debug.Log(FormattableString.Invariant($"PCLAB riot_chain: {seen} pictures, the ends at most {most * 1000.0:0.00} mm off, links {shortest:0.000} to {longest:0.000} m apart, {bend * 1000.0:0.00} mm out of line; the kart leaned up to {tilt:0} degrees"));
+                Assert.Greater(seen, 1000);
+                Assert.Less(most, 0.002, "it starts in the eye on the kart and ends in the ring on the ball");
+                Assert.Less(bend, 0.002, "taut");
+                Assert.Less(longest, 0.36, "each link in the next (they're 36 cm long)");
+                Assert.Greater(tilt, 3.0, "(the kart leaned)");
+            }
+            finally
+            {
+                view?.Dispose();
+                Done();
+            }
+        }
+
+        static readonly List<(string Track, int Tank, int Police, int Ball)> Seen = new List<(string, int, int, int)>();
+
+        /// <summary>An ordinary race of eight, as anybody starts one: it runs to its end, how often each of the three turns up, and never two at once.</summary>
+        [UnityTest, Category("Slow")]
+        public IEnumerator AnOrdinaryRace([Values("court", "volcano", "alley", "haunted", "park", "jungle", "harbour", "factory", "snow", "space", "neon", "beach")] string track, [Values(1, 2)] int race)
+        {
+            KartRaceMode.LabOverride = "kart";
+            KartRaceMode.TrackArg = track;
+            KartRaceMode.CupState = null;
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
+                srv.Manual = true;
+                for (int i = 0; i < race * 7; i++)
+                    srv.Session.Rng.Randi();   // (another race)
+                srv.Session.ServerLoadMode("kart");
+                var m = (KartRaceMode)srv.Session.Mode!;
+                int most = 0, home = 0;
+                double secs = 0.0;
+                for (int i = 0; i < 60 * 400 && home < m.Racers.Count + (i < 600 ? 1 : 0); i++)
+                {
+                    srv.Session.Tick();
+                    if (m.Race == null || m.Race.State != "race" && i < 1200)
+                        continue;
+                    var R = m.Race;
+                    most = Math.Max(most, R.Things.Count(t => t.Kind == "police" || t.Kind == "ball") + R.Racers.Count(r => r.TankT > 0.0));
+                    home = R.Racers.Count(r => r.Fin);
+                    secs = R.RaceT;
+                    if (i % 900 == 899)
+                        yield return null;
+                }
+                int N(string k) => m.LabM.TryGetValue(k, out var v) ? Convert.ToInt32(v) : 0;
+                // (a tank's press counts once for itself and once for every shell)
+                Seen.Add((track, N("tanks"), N("used_police"), N("used_ball")));
+                Debug.Log(FormattableString.Invariant($"PCLAB riot_race {track} {race}: {m.Racers.Count} karts, {home} home after {secs:0} s; tank {N("tanks")}, police {N("used_police")}, ball {N("used_ball")}, at most {most} at once; {N("hit_tank") + N("hit_shell")} / {N("hit_police")} / {N("hit_ball")} hits; {N("items_got")} weapons off hooks. So far, a race: {Seen.Average(x => x.Tank):0.00} / {Seen.Average(x => x.Police):0.00} / {Seen.Average(x => x.Ball):0.00} in {Seen.Count}"));
+                Assert.AreEqual(8, m.Racers.Count);
+                Assert.AreEqual(8, home, "everyone gets home");
+                Assert.LessOrEqual(most, 1, "one at a time");
+            }
+            finally { Done(); }
         }
 
         static string Path(Transform t) => t.parent == null ? t.name : Path(t.parent) + "/" + t.name;
