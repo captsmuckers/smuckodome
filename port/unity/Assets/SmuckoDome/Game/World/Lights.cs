@@ -61,6 +61,7 @@ namespace SmuckoDome.Game.World
     public sealed class SceneLook
     {
         Color _amb, _fogC, _bg;
+        UnityEngine.Rendering.AmbientMode _ambM;
         float _fogS, _fogE, _sunI;
         bool _fog;
         FogMode _fogMode;
@@ -103,6 +104,7 @@ namespace SmuckoDome.Game.World
             _sun = Sun();
             _cam = UnityEngine.Camera.main;
             _amb = RenderSettings.ambientLight;
+            _ambM = RenderSettings.ambientMode;
             _fog = RenderSettings.fog;
             _fogC = RenderSettings.fogColor;
             _fogS = RenderSettings.fogStartDistance;
@@ -122,6 +124,12 @@ namespace SmuckoDome.Game.World
                 _cam.backgroundColor = hz.Value.ToUnity();
             if (lk.TryGetValue("ambient", out var am))
                 RenderSettings.ambientLight = _amb * (float)GdVar.Float(am);
+            var shade = Col(lk, "ambient_color");
+            if (shade != null)   // (the sets of the minigames: one colour from all round, not the sky's)
+            {
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+                RenderSettings.ambientLight = shade.Value.ToUnity();
+            }
             var fc = Col(lk, "fog");
             if (fc != null)
             {
@@ -154,6 +162,7 @@ namespace SmuckoDome.Game.World
             _saved = false;
             if (_on == this)
                 _on = null;
+            RenderSettings.ambientMode = _ambM;
             RenderSettings.ambientLight = _amb;
             RenderSettings.fog = _fog;
             RenderSettings.fogColor = _fogC;

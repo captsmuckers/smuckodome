@@ -910,6 +910,7 @@ namespace SmuckoDome.Game
             _modeGo.AddComponent<SessionFrame>().Session = this;   // (Godot _process on the mode: Frame)
             Mode.Configure();
             Mode.BuildStatic();
+            World.Sets.GameSets.Dress(id, _modeGo.transform);   // (what the game's place looks like: nothing solid)
             // Godot places a body before it enters the tree, so a query on the first tick already sees the level. Unity
             // (auto sync off) moves a new collider into place only at the next Simulate: without this the first tick's
             // queries see new colliders at a stale pose (paintball's waypoint links, cached on the first bot think,

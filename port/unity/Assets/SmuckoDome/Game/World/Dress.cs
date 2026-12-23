@@ -24,13 +24,13 @@ namespace SmuckoDome.Game.World
         static readonly Dictionary<(Vector3Int, int), Mesh> _boxes = new Dictionary<(Vector3Int, int), Mesh>();
         static MaterialPropertyBlock? _mpb;
 
-        /// <summary>The pack surface called name (null: not installed, or nothing draws).</summary>
+        /// <summary>The pack surface called name (null: not installed, or nothing draws); "set/x": the minigames' own (Resources/Sets, in git).</summary>
         public static Material? Surface(string name)
         {
             if (!Build.Draws || string.IsNullOrEmpty(name))
                 return null;
             if (!_mats.TryGetValue(name, out var m))
-                _mats[name] = m = Resources.Load<Material>(Models.ResourceDir + SurfaceDir + name);
+                _mats[name] = m = Resources.Load<Material>(name.StartsWith("set/", System.StringComparison.Ordinal) ? "Sets/" + name.Substring(4) : Models.ResourceDir + SurfaceDir + name);
             return m;
         }
 
