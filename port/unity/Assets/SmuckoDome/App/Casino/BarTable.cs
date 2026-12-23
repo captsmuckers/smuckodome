@@ -693,7 +693,7 @@ namespace SmuckoDome.App.Lobby
                     pb.Release();
                 pb.Knock(B.Nap);
             }
-            Casino.PopHead(pid, "Z z z", new Rgba(0.7f, 0.8f, 1.0f), 1.4, true);
+            _syncT = 1.0;   // (told at once: the sway lets go of a falling body, DrunkLook)
             Talk.Bark(pid, "passed_out");   // (Lilith: "And down they go.", persona events.passed_out)
             if (CrapsTable.InPit(p.Position))
             {
@@ -766,9 +766,8 @@ namespace SmuckoDome.App.Lobby
         public void Hiccup(IPlayer p)
         {
             Hiccups[p.PeerId] = Hiccups.Get(p.PeerId, 0) + 1;
-            if (p.Vehicle == null && !(p is PlayerBody pb && pb.Knocked > 0.0))
-                p.ApplyCentralImpulse(Vec3.UnitY * 2.2f * p.Mass);
-            Casino.Game.Fx("hiccup", p.Position + Vec3.UnitY * 1.9f, 0.25);
+            // (no hop any more, the owner, 2026-12-22: everyone sees a jolt through chest and head, DrunkLook.Hiccup)
+            // (nor the burst over the head: a bright purple star two seconds long)
         }
 
         /// <summary>bar.gd:774-810 _scratch: one square scratched off (the buyer's only); the third pays.</summary>
@@ -963,7 +962,7 @@ namespace SmuckoDome.App.Lobby
             {
                 int pid = p.PeerId;
                 long b = (long)Math.Round(BuzzOf(pid));
-                long fl = (Asleep.ContainsKey(pid) ? 1 : 0) | (LevelOf(pid) >= 1 || Giggle.ContainsKey(pid) ? 2 : 0) | (Foam.ContainsKey(pid) ? 4 : 0);
+                long fl = (Asleep.ContainsKey(pid) ? 1 : 0) | (LevelOf(pid) >= 1 || Giggle.ContainsKey(pid) ? 2 : 0) | (Foam.ContainsKey(pid) ? 4 : 0) | ((Hiccups.Get(pid, 0) & 1) != 0 ? 8 : 0);
                 if (b > 0 || fl != 0)
                     all[pid.ToString()] = new List<object?> { b, fl };
                 if (Casino.IsInside(p) || _meSent.ContainsKey(pid))
@@ -1110,38 +1109,23 @@ namespace SmuckoDome.App.Lobby
         {
             if (!Bld.Draws)
                 return;
-            List<int>? gone = null;
-            foreach (var kv in _tags)
-                if (!Shown.ContainsKey(kv.Key) || kv.Value == null)
-                    (gone ??= new List<int>()).Add(kv.Key);
-            if (gone != null)
-                foreach (int pid in gone)
-                {
-                    if (_tags[pid] is WText old && old != null)
-                        UnityEngine.Object.Destroy(old.gameObject);
-                    _tags.Remove(pid);
-                }
+            _drunk.Clear();
             foreach (var kv in Shown)
-            {
-                if (!(Casino.PlayerOf(kv.Key) is UnityEngine.Component pc))
-                    continue;
-                int fl = kv.Value.Flags;
-                int lv = (fl & 1) != 0 ? 4 : B.LevelFor(kv.Value.Buzz);
-                if (!_tags.TryGetValue(kv.Key, out var tag) || tag == null)
+                if (Casino.PlayerOf(kv.Key) is UnityEngine.Component pc && DrunkLook.On(pc) is DrunkLook d)
                 {
-                    tag = Bld.LabelText(pc.transform, "", new Vec3(0, 1.55f, 0), 40, new Rgba(1, 0.6f, 0.7f), true, 0.006, 8);
-                    if (tag == null)
-                        continue;
-                    _tags[kv.Key] = tag;
+                    d.Level = (kv.Value.Flags & 1) != 0 ? 4 : Math.Min(3, B.LevelFor(kv.Value.Buzz));
+                    d.Mine = kv.Key == MeId;
+                    if (d.Hics is int was && was != (kv.Value.Flags & 8))
+                        d.Hiccup();
+                    d.Hics = kv.Value.Flags & 8;
+                    _drunk.Add(d);
                 }
-                string txt = TagText[lv];
-                tag.Text = txt;
-                var col = GdSpace.ToUnity(TagCol[lv]);
-                if (tag.Color != col)
-                    tag.Color = col;
-                tag.transform.localPosition = GdSpace.ToUnity(new Vec3(0, 1.55f + 0.05f * MathF.Sin(UnityEngine.Time.time * 4.0f + kv.Key), 0));
-            }
+            foreach (var d in _wasDrunk)
+                if (d != null && !_drunk.Contains(d))
+                    d.Level = 0;
+            (_drunk, _wasDrunk) = (_wasDrunk, _drunk);
         }
+        HashSet<DrunkLook> _drunk = new HashSet<DrunkLook>(), _wasDrunk = new HashSet<DrunkLook>();
 
         /// <summary>bar.gd:392-396 button_lit: every drink is lit (bar.gd unlit the boozy ones while cut off; no cut-off now).</summary>
         public override bool ButtonLit(string bid) => true;
