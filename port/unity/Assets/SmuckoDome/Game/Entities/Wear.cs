@@ -15,7 +15,7 @@ namespace SmuckoDome.Game.Entities
     /// (models/wear/&lt;id&gt;.glb, AssetSync copies them to Resources/Models/wear), fitted to its width, its bottom-centre
     /// at the item's offset (Godot metres: x the character's left, y up, z toward the back) and turned by its yaw / tilt; prize recolours get
     /// a shiny tinted material. Team games lay a see-through team colour over the body and what it wears (teams.gd
-    /// overlay, TINT 0.38) with a team-coloured outline shell round it (OUTLINE 0.035 m, Mats.Outline).
+    /// overlay, TINT 0.38) with a team-coloured outline shell round it (OUTLINE 0.035 m, Mats.Outline). The pack avatar wears it instead: AvatarSkin.WearTeam.
     /// </summary>
     public static class Wear
     {
@@ -143,6 +143,12 @@ namespace SmuckoDome.Game.Entities
         public static int Tint(CharacterRig rig, Rgba? c)
         {
             int n = 0;
+            if (rig.Skin != null)
+            {
+                // (the pack avatar: its clothes are dyed. The see-through colour and the shell lay over skin and hair too, and made people of plastic: 2026-12-23)
+                rig.Skin.WearTeam(c);
+                c = null;
+            }
             var ov = c is Rgba cc ? Overlay(cc) : null;
             var ol = c is Rgba co ? OutlineOf(co) : null;
             var roots = new List<Transform> { rig.Holder };

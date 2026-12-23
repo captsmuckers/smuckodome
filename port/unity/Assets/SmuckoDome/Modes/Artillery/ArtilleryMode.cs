@@ -32,7 +32,7 @@ namespace SmuckoDome.Modes.Artillery
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
             Id = "artillery",
-            Name = "ARTILLERY (working title)",
+            Name = "ARTILLERY",
             Type = "Free-for-all",
             Length = "LONG",
             Music = "tense",

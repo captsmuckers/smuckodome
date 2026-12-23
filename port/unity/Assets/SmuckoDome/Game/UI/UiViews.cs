@@ -18,7 +18,7 @@ namespace SmuckoDome.Game.UI
         /// <summary>hud.gd:103-106 _kick_l: a running vote kick, one red line under the clock.</summary>
         public readonly Label KickLine;
         readonly VisualElement _chips, _bars, _ann;
-        readonly List<(Label L, float Until)> _said = new List<(Label, float)>();
+        readonly List<(Label L, float Until, bool Big)> _said = new List<(Label, float, bool)>();
         string _chipsSig = "-", _barsSig = "-";
 
         public HudScreen()
@@ -131,18 +131,32 @@ namespace SmuckoDome.Game.UI
             }
         }
 
-        /// <summary>hud.gd:862-868 announce: 2.5 s (3.5 big), the last five.</summary>
+        /// <summary>hud.gd:862-868 announce: 2.5 s (3.5 big). One at a time (until 2026-12-23 the last five, one under the other and into the count below): a big one
+        /// takes the place of whatever is there; a small one waits for a big one to go, the newest only, and not for long.</summary>
         public void Announce(string text, bool big)
         {
+            if (!big && _said.Count > 0 && _said[0].Big)
+            {
+                if (_said[0].L.text != text)
+                    _next = (text, Time.unscaledTime + 4f);
+                return;
+            }
+            if (big)
+                _next = null;
+            Clear();
             var l = S.Text(text, big ? 52 : 32, S.Cream, true, "said");
             l.style.unityTextAlign = TextAnchor.MiddleCenter;
             _ann.Add(l);
-            _said.Add((l, Time.unscaledTime + (big ? 3.5f : 2.5f)));
-            while (_said.Count > 5)
-            {
-                _said[0].L.RemoveFromHierarchy();
-                _said.RemoveAt(0);
-            }
+            _said.Add((l, Time.unscaledTime + (big ? 3.5f : 2.5f), big));
+        }
+
+        (string Text, float Until)? _next;
+
+        void Clear()
+        {
+            foreach (var s in _said)
+                s.L.RemoveFromHierarchy();
+            _said.Clear();
         }
 
         public void Tick()
@@ -153,6 +167,12 @@ namespace SmuckoDome.Game.UI
                     _said[i].L.RemoveFromHierarchy();
                     _said.RemoveAt(i);
                 }
+            if (_said.Count == 0 && _next is { } n)
+            {
+                _next = null;
+                if (Time.unscaledTime < n.Until)
+                    Announce(n.Text, false);
+            }
         }
 
         public IEnumerable<string> Said() { foreach (var s in _said) yield return s.L.text; }
