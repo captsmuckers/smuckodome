@@ -5,7 +5,17 @@ namespace SmuckoDome.Game.World.Sets
     /// <summary>SCRAPYARD for the flat games.</summary>
     public static partial class Scrapyard
     {
-        static SetStage.Style Ground => new SetStage.Style { Ground = "set/dirt", Tile = 4f, Tint = Mud * 0.95f, Wall = Walls.Sheet, Green = (s, b) => SetStage.Hide(b) };
+        static SetStage.Style Ground => new SetStage.Style { Ground = "set/dirt", Tile = 4f, Tint = Mud * 0.95f, Wall = Walls.Sheet, Green = (s, b) => Post(s, b) };
+
+        /// <summary>Something solid that was green: drums stacked in its place.</summary>
+        static void Post(SetStage s, SetStage.Box b)
+        {
+            SetStage.Hide(b);
+            s.Solid.M = Matrix4x4.TRS(b.Foot, b.Rot, Vector3.one);
+            int n = Mathf.Max(1, Mathf.RoundToInt(b.Size.y / 0.95f));
+            for (int i = 0; i < n; i++)
+                s.Solid.Drum(new Vector3(0, i * b.Size.y / n, 0), Mathf.Min(b.Size.x, b.Size.z) * 0.5f, b.Size.y / n, Paints[s.Rng.Next(Paints.Length)], s.Rng);
+        }
 
         /// <summary>The yard round a field hx by hz, its middle at c.</summary>
         static void Yard(SetStage s, Vector3 c, float hx, float hz, bool main, float y = -0.05f)
@@ -13,7 +23,7 @@ namespace SmuckoDome.Game.World.Sets
             if (main)
                 s.Floor("set/dirt", 5f, Mud * 0.6f, y, 110f);
             for (int row = 0; row < 2; row++)
-                s.Ring(c + Vector3.up * y, hx + 7f + row * 3.4f, hz + 7f + row * 3.4f, 4.9f, (p, yaw, i) => Pile(s, p, s.Rand(1.6f, 3.4f) + row * 2.6f, yaw + 90f));
+                s.Ring(c + Vector3.up * y, hx + 7f + row * 3.4f, hz + 7f + row * 3.4f, 4.9f, (p, yaw, i) => Pile(s, p, s.Rand(1.6f, 3.4f) + row * 2.6f, yaw + 90f, main && row == 0 && i % 3 == 0));
             foreach (float sx in new[] { -1f, 1f })
                 foreach (float sz in new[] { -1f, 1f })
                     s.Flood(c + new Vector3(sx * (hx + 4.5f), y, sz * (hz + 4.5f)), 9.5f, c, Lamp, main && sx == sz ? 16f : 0f, 40f);
@@ -73,7 +83,7 @@ namespace SmuckoDome.Game.World.Sets
         {
             s.Common(Ground);
             foreach (float x in new[] { 0f, 160f, -160f })
-                Yard(s, new Vector3(x, 0, 0), 15f, 15f, x == 0f, 0f);
+                Yard(s, new Vector3(x, 0, 0), 15f, 15f, x == 0f, -0.06f);
         }
 
         public static void Siege(SetStage s)

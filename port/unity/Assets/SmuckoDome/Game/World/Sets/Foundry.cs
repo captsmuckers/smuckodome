@@ -9,11 +9,11 @@ namespace SmuckoDome.Game.World.Sets
         public static readonly SetLight Heat = new SetLight
         {
             Sky = new Rgba(0.13f, 0.075f, 0.06f), Fog = new Rgba(0.15f, 0.08f, 0.055f), FogFrom = 28, FogTo = 120, Shade = new Rgba(0.66f, 0.56f, 0.54f),
-            Sun = 2.0, SunColor = new Rgba(1f, 0.92f, 0.82f), SunRot = new Vector3(-58f, 30f, 0f), Exposure = 0.35f,
+            Sun = 2.0, SunColor = new Rgba(1f, 0.92f, 0.82f), SunRot = new Vector3(-58f, 30f, 0f), Exposure = 0.6f,
         };
         static readonly Color Steel = new Color(0.25f, 0.25f, 0.27f), Dark = new Color(0.12f, 0.11f, 0.115f), Yellow = new Color(0.85f, 0.62f, 0.08f), Hot = new Color(3.2f, 0.95f, 0.14f);
 
-        static SetStage.Style Deck => new SetStage.Style { Ground = "set/plate", Tile = 1.6f, Tint = new Color(0.72f, 0.72f, 0.76f), Wall = Walls.Rail };
+        static SetStage.Style Deck => new SetStage.Style { Ground = "set/plate", Tile = 1.6f, Tint = new Color(1.1f, 1.1f, 1.14f), Wall = Walls.Rail };
 
         static void Chain(SetStage s, Vector3 top, float len)
         {
@@ -77,6 +77,9 @@ namespace SmuckoDome.Game.World.Sets
                 else
                     s.Solid.Box(new Vector3(0, 1.2f, -0.6f), new Vector3(3f, 2.4f, 1.8f), Dark * 1.5f, 0.12f);
             });
+            s.Wear(hx, hz, y < -0.2f ? 0f : y, false, new Color(0.03f, 0.025f, 0.025f, 0.55f));
+            s.Edge(hx - 0.25f, hz - 0.25f, 0.02f, new Color(1.5f, 0.75f, 0.08f), 0.08f);
+            s.Ceiling(14f, 60f, "set/rust", new Color(0.35f, 0.3f, 0.3f));
             for (int i = 0; i < 14; i++)
             {
                 float a = i / 14f * Mathf.PI * 2f;

@@ -142,6 +142,7 @@ namespace SmuckoDome.Game.World.Sets
 
         public static void TeamRats(SetStage s)
         {
+            Checks(s, new Color(0.4f, 0.68f, 0.3f), new Color(0.34f, 0.6f, 0.26f));
             Rats(s);
             Block(s, 118f, 24f, -0.06f, 9f);
         }
@@ -154,5 +155,28 @@ namespace SmuckoDome.Game.World.Sets
         }
 
         public static void LineRats(SetStage s) => Rats(s);
+
+        /// <summary>Line Tower Wars' lanes, built when the players are known.</summary>
+        public static void LineRatsLanes(SetStage s)
+        {
+            float hx = 10f, hz = 10f;
+            foreach (var b in s.Boxes)
+            {
+                if (b.Size.x > 20f && b.Size.y > 1f)
+                    hz = Mathf.Max(hz, Mathf.Abs(b.At.z));
+                if (b.Size.z > 20f && b.Size.y > 1f)
+                    hx = Mathf.Max(hx, Mathf.Abs(b.At.x));
+            }
+            Checks(s, new Color(0.42f, 0.68f, 0.3f), new Color(0.36f, 0.6f, 0.26f));
+            Rats(s);
+            Block(s, hx, hz, -0.06f, 9f);
+        }
+
+        /// <summary>A lane's tiles, light and dark: paving, so that a cell can still be counted.</summary>
+        static void Checks(SetStage s, Color light, Color dark)
+        {
+            s.Merge(s.Of(light), "set/concrete", 2.4f, new Color(1.25f, 1.24f, 1.2f));
+            s.Merge(s.Of(dark), "set/concrete", 2.4f, new Color(0.88f, 0.88f, 0.87f));
+        }
     }
 }

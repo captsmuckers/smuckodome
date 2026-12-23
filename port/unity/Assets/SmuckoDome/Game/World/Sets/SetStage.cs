@@ -18,7 +18,7 @@ namespace SmuckoDome.Game.World.Sets
         /// <summary>The set's own random numbers: the same picture every time, on every screen.</summary>
         public readonly System.Random Rng;
         /// <summary>Everything small and coloured, one mesh, one draw call; the lamps' glass; soft light in the air.</summary>
-        public readonly SetMesh Solid = new SetMesh(), Glow = new SetMesh(), Air = new SetMesh();
+        public SetMesh Solid = new SetMesh(), Glow = new SetMesh(), Air = new SetMesh();
 
         public sealed class Box
         {
@@ -37,7 +37,8 @@ namespace SmuckoDome.Game.World.Sets
 
         public static Vector3 G(float x, float y, float z) => new Vector3(x, y, -z);
 
-        public SetStage(string id, Transform mode)
+        /// <param name="later">Only what no set has dressed yet (a game that builds more when it knows its players).</param>
+        public SetStage(string id, Transform mode, bool later = false)
         {
             Id = id;
             Mode = mode;
@@ -45,9 +46,9 @@ namespace SmuckoDome.Game.World.Sets
             foreach (char ch in id)
                 seed = (seed ^ ch) * 16777619;
             Rng = new System.Random((int)(seed & 0x7fffffff));
-            foreach (var r in mode.GetComponentsInChildren<MeshRenderer>())
+            foreach (var r in mode.GetComponentsInChildren<MeshRenderer>(true))
             {
-                if (r.sharedMaterial == null || !r.enabled || !r.sharedMaterial.HasProperty("_BaseColor"))
+                if (r.sharedMaterial == null || !r.enabled || !r.sharedMaterial.HasProperty("_BaseColor") || later && r.sharedMaterial.name != "shared")
                     continue;
                 Boxes.Add(new Box
                 {
@@ -117,19 +118,20 @@ namespace SmuckoDome.Game.World.Sets
             return v;
         }
 
-        /// <summary>A ragged blot: white, its alpha gone at the rim.</summary>
+        /// <summary>Four ragged blots, two by two: white, their alpha gone at the rim.</summary>
         static Texture2D Blot()
         {
             if (_blot != null)
                 return _blot;
-            const int n = 256;
+            const int n = 512, c = n / 2;
             var px = new Color32[n * n];
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
-                    float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
-                    float d = Mathf.Sqrt(u * u + v * v) + (Noise(u * 2.2f, v * 2.2f, 1) - 0.47f) * 1.1f;
-                    px[y * n + x] = new Color32(255, 255, 255, (byte)(255 * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((0.68f - d) / 0.2f)) * Mathf.Clamp01((1f - Mathf.Max(Mathf.Abs(u), Mathf.Abs(v))) * 12f)));
+                    int cell = x / c + y / c * 2;
+                    float u = (x % c + 0.5f) / c * 2f - 1f, v = (y % c + 0.5f) / c * 2f - 1f;
+                    float d = Mathf.Sqrt(u * u + v * v) + (Noise(u * (1.3f + cell * 0.35f), v * (1.3f + cell * 0.35f), 1 + cell * 3) - 0.47f) * 1.1f;
+                    px[y * n + x] = new Color32(255, 255, 255, (byte)(255 * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((0.68f - d) / 0.2f)) * Mathf.Clamp01((1f - Mathf.Max(Mathf.Abs(u), Mathf.Abs(v))) * 10f)));
                 }
             return _blot = Tex(px, n, TextureWrapMode.Clamp, "set blot");
         }
@@ -190,8 +192,9 @@ namespace SmuckoDome.Game.World.Sets
         public void Stain(string key, Color c, Vector3 at, float wide, float smooth = 0.15f, Quaternion? rot = null)
         {
             var m = On(key, c, smooth, false);
+            var o = new Vector2(Rng.Next(2) * 0.5f + 0.005f, Rng.Next(2) * 0.5f + 0.005f);
             m.M = Matrix4x4.TRS(at, (rot ?? Quaternion.identity) * Quaternion.Euler(0, Rand(0, 360), 0), new Vector3(wide * Rand(0.7f, 1.2f), 1, wide));
-            m.Quad(new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 0, -0.5f), new Vector3(0.5f, 0, 0.5f), new Vector3(-0.5f, 0, 0.5f), Vector3.up, Color.white, Vector2.zero, Vector2.one);
+            m.Quad(new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 0, -0.5f), new Vector3(0.5f, 0, 0.5f), new Vector3(-0.5f, 0, 0.5f), Vector3.up, Color.white, o, o + Vector2.one * 0.49f);
         }
 
         /// <summary>Standing water: nearly black, a mirror for the lamps.</summary>

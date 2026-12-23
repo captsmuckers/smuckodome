@@ -46,8 +46,8 @@ namespace SmuckoDome.Game.World.Sets
                     s.Solid.Box(at + new Vector3(e * size.x, size.y * 0.3f, f), new Vector3(0.08f, 0.14f, 0.03f), new Color(0.6f, 0.6f, 0.58f), 0.01f);
         }
 
-        /// <summary>The hall round a floor hx by hz.</summary>
-        public static void Hall(SetStage s, float hx, float hz, float y = -0.05f)
+        /// <summary>The hall round a floor hx by hz; high: a game seen from far above, its lights hang outside the field only and over the camera.</summary>
+        public static void Hall(SetStage s, float hx, float hz, float y = -0.05f, bool high = false)
         {
             s.Floor("set/concrete", 4f, new Color(0.85f, 0.84f, 0.82f), y, 70f);
             s.Ring(Vector3.zero, hx + 7.5f, hz + 7.5f, 3.6f, (p, yaw, i) =>
@@ -78,11 +78,33 @@ namespace SmuckoDome.Game.World.Sets
                     }
                 }
             });
+            s.Wear(hx, hz, y < 0f && y > -0.1f ? 0f : y, true, new Color(0.10f, 0.09f, 0.08f, 0.4f));
+            // painted lanes for the fork lifts, a striped box, crates and a pallet left at the edge
+            var paint = new Color(0.85f, 0.62f, 0.08f);
+            foreach (float e in new[] { -1f, 1f })
+                foreach (float o in new[] { 1.0f, 4.6f })
+                {
+                    s.Line("lane paint", paint, new Vector3(-hx - o, y + 0.012f, e * (hz + o)), new Vector3(hx + o, y + 0.012f, e * (hz + o)), 0.12f);
+                    s.Line("lane paint", paint, new Vector3(e * (hx + o), y + 0.012f, -hz - o), new Vector3(e * (hx + o), y + 0.012f, hz + o), 0.12f);
+                }
+            s.Ring(Vector3.zero, hx + 5.3f, hz + 5.3f, 6.5f, (p, yaw, i) =>
+            {
+                if (s.Rng.Next(100) < 35)
+                    return;
+                s.Solid.M = Matrix4x4.TRS(p + Vector3.up * y, Quaternion.Euler(0, yaw + s.Rand(-14f, 14f), 0), Vector3.one);
+                for (int k = 0; k < 5; k++)   // (the pallet)
+                    s.Solid.Box(new Vector3(0, 0.12f, (k - 2) * 0.24f), new Vector3(1.3f, 0.03f, 0.17f), Card * 1.1f, 0f);
+                foreach (float x in new[] { -0.55f, 0f, 0.55f })
+                    s.Solid.Box(new Vector3(x, 0.05f, 0), new Vector3(0.1f, 0.1f, 1.15f), Card * 0.8f, 0f);
+                int n = 1 + s.Rng.Next(3);
+                for (int k = 0; k < n; k++)
+                    Crate(s, new Vector3(n > 1 ? (k % 2 - 0.5f) * 0.62f : 0f, 0.14f + (k / 2) * 0.62f + 0.3f, 0), new Vector3(n > 1 ? 0.58f : 1.1f, 0.6f, 0.95f), s.Rng.Next(3));
+            });
             s.Ring(Vector3.zero, hx + 11f, hz + 11f, 5f, (p, yaw, i) =>
             {
                 s.Solid.M = Matrix4x4.TRS(p, Quaternion.Euler(0, yaw, 0), Vector3.one);
-                s.Solid.Corrugated(new Vector3(0, -0.05f, 0), 5.1f, 11f, 0.1f, new[] { Dark * 1.6f, Dark * 1.4f }, s.Rng, 0.5f);
-                s.Solid.Box(new Vector3(-2.5f, 5.5f, 0.3f), new Vector3(0.35f, 11f, 0.5f), Dark * 1.8f, 0.03f);
+                s.Solid.Corrugated(new Vector3(0, -0.05f, 0), 5.1f, high ? 20.5f : 11f, 0.1f, new[] { Dark * 1.6f, Dark * 1.4f }, s.Rng, 0.5f);
+                s.Solid.Box(new Vector3(-2.5f, high ? 10.2f : 5.5f, 0.3f), new Vector3(0.35f, high ? 20.5f : 11f, 0.5f), Dark * 1.8f, 0.03f);
                 if (i % 5 == 2)   // (an alarm lamp)
                 {
                     s.Glow.M = s.Solid.M;
@@ -90,25 +112,26 @@ namespace SmuckoDome.Game.World.Sets
                     s.Solid.Box(new Vector3(0, 7.95f, 0.25f), new Vector3(0.5f, 0.12f, 0.5f), Dark * 2f, 0.02f);
                 }
             });
+            float roof = high ? 19f : 9.4f;
+            s.Ceiling(roof + 1.2f, 60f, "set/concrete", new Color(0.4f, 0.41f, 0.45f));
             // strip lights on a grid of trusses, above the camera
             for (float z = -hz - 4f; z <= hz + 4f; z += 6f)
             {
                 s.Solid.M = Matrix4x4.identity;
                 foreach (float o in new[] { 0f, 0.7f })
-                    s.Solid.Bar(new Vector3(-hx - 11f, 9.4f + o, z), new Vector3(hx + 11f, 9.4f + o, z), 0.1f, Dark * 1.8f);
+                    s.Solid.Bar(new Vector3(-hx - 11f, roof + o, z), new Vector3(hx + 11f, roof + o, z), 0.1f, Dark * 1.8f);
                 for (float x = -hx - 6f; x <= hx + 6f; x += 7f)
                 {
                     s.Solid.M = Matrix4x4.identity;
-                    s.Solid.Bar(new Vector3(x - 1.2f, 9.4f, z), new Vector3(x, 10.1f, z), 0.05f, Dark * 1.8f);
-                    s.Solid.Box(new Vector3(x, 9.1f, z), new Vector3(3f, 0.1f, 0.4f), Dark * 2f, 0.02f);
-                    s.Lamp(new Vector3(x, 9.02f, z), new Vector3(2.8f, 0.05f, 0.24f), Tube);
+                    s.Solid.Bar(new Vector3(x - 1.2f, roof, z), new Vector3(x, roof + 0.7f, z), 0.05f, Dark * 1.8f);
+                    s.Solid.Box(new Vector3(x, roof - 0.3f, z), new Vector3(3f, 0.1f, 0.4f), Dark * 2f, 0.02f);
+                    s.Lamp(new Vector3(x, roof - 0.38f, z), new Vector3(2.8f, 0.05f, 0.24f), Tube);
                 }
             }
         }
 
         public static void YardSale(SetStage s)
         {
-            s.NoBoards("YARD SALE", "EVERYTHING MUST GO", "NO REFUNDS");
             foreach (var b in s.Of(new Color(0.92f, 0.9f, 0.84f)))   // (the tables)
             {
                 s.Taken.Add(b);
@@ -121,13 +144,13 @@ namespace SmuckoDome.Game.World.Sets
         public static void Lamp(SetStage s)
         {
             s.Common(Floor);
-            Hall(s, 20f, 16f);
+            Hall(s, 20f, 16f, -0.05f, true);
         }
 
         public static void Nap(SetStage s)
         {
             s.Common(Floor);
-            Hall(s, 24f, 17f, -0.12f);
+            Hall(s, 24f, 17f, -0.12f, true);
         }
     }
 }

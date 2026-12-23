@@ -209,6 +209,14 @@ namespace SmuckoDome.Game.World.Sets
                     bool cab = i >= 3 && i <= 6;
                     if (cab && (k == 1 || k == 3) || k == 2 && (i == 3 || i == 6))
                         c = hole;
+                    if (cab && (k == 1 || k == 3) && i < 6)   // (a pillar between the windows)
+                    {
+                        float zp = ring[i + 1][k].z, hp = 0.05f * size.z * 0.35f;
+                        var lo = Vector3.Lerp(ring[i + 1][k], ring[i + 1][k + 1], 0.02f);
+                        var hi = ring[i + 1][k + 1];
+                        var push = new Vector3(k == 1 ? -0.012f : 0.012f, 0.004f, 0);
+                        Quad(lo + push + Vector3.back * hp, lo + push + Vector3.forward * hp, hi + push + Vector3.forward * hp, hi + push + Vector3.back * hp, k == 1 ? new Vector3(-1, 0.6f, 0) : new Vector3(1, 0.6f, 0), Color.Lerp(paint, rust, 0.4f));
+                    }
                     var o = k == 0 ? Vector3.left : k == 4 ? Vector3.right : k == 1 ? new Vector3(-1, 0.6f, 0) : k == 3 ? new Vector3(1, 0.6f, 0) : Vector3.up;
                     Quad(ring[i][k], ring[i + 1][k], ring[i + 1][k + 1], ring[i][k + 1], o, c);
                 }
@@ -216,7 +224,13 @@ namespace SmuckoDome.Game.World.Sets
             {
                 var o = e == 0 ? Vector3.back : Vector3.forward;
                 Quad(ring[e][0], ring[e][1], ring[e][4], ring[e][5], o, Color.Lerp(paint, rust, 0.6f));
-                Quad(ring[e][1], ring[e][2], ring[e][3], ring[e][4], o, hole);
+                Quad(ring[e][1], ring[e][2], ring[e][3], ring[e][4], o, Color.Lerp(paint, rust, 0.3f));
+                // the lamps (one often gone), the grille, a bumper hanging on
+                float zf = e == 0 ? Mathf.Min(ring[e][1].z, ring[e][4].z) - 0.015f : Mathf.Max(ring[e][1].z, ring[e][4].z) + 0.015f, yl = Mathf.Min(ring[e][1].y, ring[e][4].y) * 0.82f;
+                foreach (float sx in new[] { -1f, 1f })
+                    Box(new Vector3(sx * hw * 0.62f, yl, zf), new Vector3(size.x * 0.17f, size.y * 0.13f, 0.03f), rng.NextDouble() < 0.4 ? hole : e == 0 ? new Color(0.35f, 0.04f, 0.03f) : new Color(0.62f, 0.62f, 0.56f), 0f);
+                Box(new Vector3(0, yl, zf), new Vector3(size.x * 0.4f, size.y * 0.12f, 0.02f), hole, 0f);
+                Box(new Vector3(R() * 0.05f, foot + size.y * 0.13f, zf), new Vector3(size.x * 0.94f, size.y * 0.12f, 0.09f), new Color(0.3f, 0.3f, 0.31f), 0.02f, Quaternion.Euler(0, 0, R() * 5f));
             }
             if (wheels)
                 foreach (float sx in new[] { -1f, 1f })

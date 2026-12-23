@@ -18,7 +18,9 @@ namespace SmuckoDome.Game.World.Sets
         {
             public readonly SetLight Light;
             public readonly Action<SetStage> Build;
-            public Row(SetLight light, Action<SetStage> build) { Light = light; Build = build; }
+            /// <summary>For a game that builds the rest once it knows its players (<see cref="GameSets.Later"/>).</summary>
+            public readonly Action<SetStage>? Later;
+            public Row(SetLight light, Action<SetStage> build, Action<SetStage>? later = null) { Light = light; Build = build; Later = later; }
         }
 
         public static readonly Dictionary<string, Row> Table = new Dictionary<string, Row>
@@ -42,12 +44,22 @@ namespace SmuckoDome.Game.World.Sets
             ["mow_your_stripes"] = new Row(CityStreets.Rain, CityStreets.Mow),
             ["lunch"] = new Row(CityStreets.Rain, CityStreets.Lunch),
             ["tltw"] = new Row(CityStreets.Rain, CityStreets.TeamRats),
-            ["ltw"] = new Row(CityStreets.Rain, CityStreets.LineRats),
+            ["ltw"] = new Row(CityStreets.Rain, CityStreets.LineRats, CityStreets.LineRatsLanes),
             ["critter_court"] = new Row(FightingPit.Torch, FightingPit.Critters),
         };
 
         /// <summary><c>--sets=0</c>: the games as they were (to compare).</summary>
         public static readonly bool Off = Array.IndexOf(Environment.GetCommandLineArgs(), "--sets=0") >= 0;
+
+        /// <summary>The game has built more of its level: that too gets its set.</summary>
+        public static void Later(string id, Transform mode)
+        {
+            if (Off || !World.Build.Draws || !Table.TryGetValue(id, out var row) || row.Later == null)
+                return;
+            var st = new SetStage(id, mode, true);
+            row.Later(st);
+            st.Done();
+        }
 
         /// <summary>After a mode's BuildStatic (GameSession.ClientLoadMode), on every peer; does nothing where nothing draws.</summary>
         public static SetStage? Dress(string id, Transform mode)

@@ -14,7 +14,18 @@ namespace SmuckoDome.Game.World.Sets
         public static readonly Color[] Neon = { new Color(1f, 0.10f, 0.45f), new Color(0.10f, 0.75f, 1f), new Color(1f, 0.55f, 0.12f), new Color(0.55f, 0.2f, 1f) };
         static readonly Color Dark = new Color(0.10f, 0.08f, 0.12f), Brass = new Color(0.75f, 0.52f, 0.2f), Hide = new Color(0.36f, 0.05f, 0.08f);
 
-        static SetStage.Style Floor => new SetStage.Style { Ground = "set/tiles", Tile = 4.8f, Tint = new Color(0.20f, 0.18f, 0.23f), Wall = Walls.Banquette, Green = (s, b) => SetStage.Hide(b) };
+        static SetStage.Style Floor => new SetStage.Style { Ground = "set/tiles", Tile = 4.8f, Tint = new Color(0.20f, 0.18f, 0.23f), Lift = 0.6f, Wall = Walls.Banquette, Green = (s, b) => Column(s, b) };
+
+        /// <summary>Something solid that was a trunk or a bush: a dark column (or a stool, if low) with brass on it.</summary>
+        static void Column(SetStage s, SetStage.Box b)
+        {
+            SetStage.Hide(b);
+            s.Taken.Add(b);
+            s.Solid.M = Matrix4x4.TRS(b.Foot, b.Rot, Vector3.one);
+            float r = Mathf.Min(b.Size.x, b.Size.z) * 0.5f, h = b.Size.y;
+            var top = h < 1.3f ? Hide : Dark * 1.6f;
+            s.Solid.Turn(Vector3.zero, new[] { (r, 0f, Brass), (r, 0.08f, Brass), (r * 0.94f, 0.1f, Dark * 1.6f), (r * 0.94f, h - 0.16f, Dark * 1.6f), (r, h - 0.14f, Brass), (r, h - 0.08f, Brass), (r, h - 0.06f, top), (r * 0.9f, h, top), (0f, h, top) }, 20);
+        }
 
         /// <summary>The room round a floor hx by hz.</summary>
         public static void Room(SetStage s, float hx, float hz, float y = -0.05f)
@@ -71,6 +82,7 @@ namespace SmuckoDome.Game.World.Sets
                         break;
                 }
             });
+            s.Ceiling(high + 0.4f, 60f, "set/concrete", new Color(0.24f, 0.2f, 0.28f));
             // light bars on a truss over the room's edges, their beams on the walls: none over the play
             s.Ring(Vector3.zero, hx + 4f, hz + 4f, 6f, (p, yaw, i) =>
             {
@@ -93,7 +105,6 @@ namespace SmuckoDome.Game.World.Sets
 
         public static void LawnChairs(SetStage s)
         {
-            s.NoBoards("LAWN CHAIRS");
             foreach (var b in s.Of(new Color(0.6f, 0.55f, 0.5f)))   // (the patio: the dance floor)
             {
                 s.Taken.Add(b);
@@ -103,15 +114,14 @@ namespace SmuckoDome.Game.World.Sets
             float y = 0.045f;
             foreach (float e in new[] { -1f, 1f })
             {
-                s.Lamp(new Vector3(0, y, e * 6.05f), new Vector3(12.2f, 0.03f, 0.08f), Neon[1] * 1.8f);
-                s.Lamp(new Vector3(e * 6.05f, y, 0), new Vector3(0.08f, 0.03f, 12.2f), Neon[1] * 1.8f);
+                s.Lamp(new Vector3(0, y, e * 6.05f), new Vector3(12.2f, 0.03f, 0.08f), Neon[1] * 2.6f);
+                s.Lamp(new Vector3(e * 6.05f, y, 0), new Vector3(0.08f, 0.03f, 12.2f), Neon[1] * 2.6f);
             }
             Room(s, 9f, 9f);
         }
 
         public static void PatioPanic(SetStage s)
         {
-            s.NoBoards("PATIO PANIC", "NO RUNNING", "DRIP DRY");
             foreach (var b in s.Of(new Color(0.55f, 0.8f, 0.9f)))   // (the pool: a dark basin)
             {
                 s.Taken.Add(b);
@@ -122,11 +132,14 @@ namespace SmuckoDome.Game.World.Sets
                 s.Taken.Add(b);
                 SetStage.Skin(b, "set/plate", 1f, new Color(0.8f, 0.8f, 0.85f));
             }
+            foreach (var b in s.Boxes)   // (trunks and rocks round the pool)
+                if (b.Name == "cyl" && !s.Taken.Contains(b) && b.Size.x > 0.3f && b.Color.a > 0.9f && b.Go.GetComponent<Collider>() != null)
+                    Column(s, b);
             s.Common(Floor);
             foreach (float e in new[] { -1f, 1f })
             {
-                s.Lamp(new Vector3(0, 0.035f, e * 9.72f), new Vector3(19.5f, 0.04f, 0.1f), Neon[0] * 2f);
-                s.Lamp(new Vector3(e * 9.72f, 0.035f, 0), new Vector3(0.1f, 0.04f, 19.5f), Neon[0] * 2f);
+                s.Lamp(new Vector3(0, 0.035f, e * 9.72f), new Vector3(19.5f, 0.04f, 0.1f), Neon[0] * 2.8f);
+                s.Lamp(new Vector3(e * 9.72f, 0.035f, 0), new Vector3(0.1f, 0.04f, 19.5f), Neon[0] * 2.8f);
             }
             Room(s, 16f, 16f, -0.02f);
         }
@@ -134,19 +147,22 @@ namespace SmuckoDome.Game.World.Sets
         public static void BucketBrigade(SetStage s)
         {
             s.Common(Floor);
+            s.Edge(12.8f, 7.8f, 0.02f, Neon[1] * 2f);
             Room(s, 13f, 8f, -0.02f);
         }
 
         public static void CookoutLine(SetStage s)
         {
-            s.Common(new SetStage.Style { Ground = "set/tiles", Tile = 2.4f, Tint = new Color(0.52f, 0.50f, 0.48f), Wall = Walls.Banquette });
+            s.Common(new SetStage.Style { Ground = "set/tiles", Tile = 2.4f, Tint = new Color(0.52f, 0.50f, 0.48f), Lift = 0.75f, Wall = Walls.Banquette });
+            s.Edge(14.8f, 9.8f, 0.02f, Neon[2] * 2f);
             Room(s, 15f, 10f);
         }
 
         public static void BigRick(SetStage s)
         {
-            s.NoBoards("RICK'S BBQ");
             s.Common(new SetStage.Style { Ground = "set/dirt", Tile = 4f, Tint = new Color(0.85f, 0.8f, 0.78f), Wall = Walls.Boards });
+            s.Edge(21.7f, 16.7f, 0.03f, Neon[2] * 2f);
+            s.Wear(20f, 15f, 0f, true, new Color(0.05f, 0.04f, 0.035f, 0.5f));
             Room(s, 22f, 17f);
         }
     }

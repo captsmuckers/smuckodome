@@ -136,6 +136,7 @@ namespace SmuckoDome.Modes.TowerWars
             Build.FenceWall(transform, V(w + 4, 1.4, 0.2), V(0, 0.7, G.HalfL + 9.5));
             Build.FenceWall(transform, V(0.2, 1.4, 2 * G.HalfL + 17.8), V(-w * 0.5 - 2, 0.7, 0.6));
             Build.FenceWall(transform, V(0.2, 1.4, 2 * G.HalfL + 17.8), V(w * 0.5 + 2, 0.7, 0.6));
+            SmuckoDome.Game.World.Sets.GameSets.Later("ltw", transform);
             if (!Game.Roster.Dedicated)
                 for (int i = 0; i < n; i++)
                 {
@@ -202,7 +203,7 @@ namespace SmuckoDome.Modes.TowerWars
                 for (int j = 0; j < Cl.Count; j++)
                     if (Cl[j].Target == i && Cl[j].Alive)
                         from = j;
-                kv.Value.Owner.Text = me.Name.ToUpperInvariant() + "'S YARD\n" + (me.Alive ? GdFormat.F("%d lives   income %d", me.Lives, me.Income) : "OVERRUN");
+                kv.Value.Owner.Text = me.Name.ToUpperInvariant() + "\n" + (me.Alive ? GdFormat.F("%d lives   income %d", me.Lives, me.Income) : "OVERRUN");
                 kv.Value.Owner.gameObject.SetActive(i != mine);
                 kv.Value.Gate.Text = from >= 0 && me.Alive ? "PESTS FROM " + Cl[from].Name.ToUpperInvariant() : "";
             }

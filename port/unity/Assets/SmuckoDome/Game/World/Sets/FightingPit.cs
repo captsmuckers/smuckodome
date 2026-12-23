@@ -68,8 +68,25 @@ namespace SmuckoDome.Game.World.Sets
 
         public static void Critters(SetStage s)
         {
-            s.Common(new SetStage.Style { Ground = "set/sand", Tile = 4f, Tint = new Color(0.62f, 0.54f, 0.45f), Wall = Walls.Stakes, Green = Walls.Stakes });
+            s.Common(new SetStage.Style { Ground = "set/sand", Tile = 4f, Tint = new Color(0.62f, 0.54f, 0.45f), Lift = 1.25f, Wall = Walls.Stakes, Green = (x, b) => x.Own(b, Walls.Stakes) });
             Stands(s, new Vector3(0, 0, 6f), 21f, 21f);
+            for (int i = 0; i < 26; i++)   // (raked, trodden and bled on)
+            {
+                var p = new Vector3(s.Rand(-19f, 19f), 0.010f, 6f + s.Rand(-19f, 19f));
+                if (i % 3 == 0)
+                    s.Stain("dark sand", new Color(0.17f, 0.06f, 0.035f, 0.55f), p, s.Rand(0.8f, 2.2f), 0.2f);
+                else
+                    s.Stain("wet sand", new Color(0.19f, 0.14f, 0.10f, 0.5f), p, s.Rand(2f, 5f), 0.15f);
+            }
+            foreach (float e in new[] { -1f, 1f })   // (straw and barrels under the stands)
+                for (int i = 0; i < 5; i++)
+                {
+                    s.Solid.M = Matrix4x4.TRS(new Vector3(e * (22.4f + s.Rand(-0.6f, 0.6f)), 0, -9f + i * 7f), Quaternion.Euler(0, s.Rand(0, 90), 0), Vector3.one);
+                    if (i % 2 == 0)
+                        s.Solid.Turn(Vector3.zero, new[] { (0.34f, 0f, Wood), (0.42f, 0.3f, Wood * 1.2f), (0.43f, 0.5f, Iron), (0.43f, 0.58f, Iron), (0.42f, 0.7f, Wood * 1.2f), (0.34f, 1f, Wood), (0f, 0.98f, Wood * 0.8f) }, 12);
+                    else
+                        s.Solid.Box(new Vector3(0, 0.35f, 0), new Vector3(1.3f, 0.7f, 0.8f), new Color(0.55f, 0.43f, 0.2f), 0.08f);
+                }
         }
     }
 }

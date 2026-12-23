@@ -151,7 +151,7 @@ namespace SmuckoDome.Modes.TowerWars
                     // stands across its own lane (facing the yard, readable from both sides), so seen at an angle across
                     // the road it narrows with the lane instead of running into the next yard's sign (audit #11)
                     // the yard across the road sees its back: it turns to read the right way round (was mirrored)
-                    if (Build.LabelText(transform, "", V(lx, 2.6, G.GridTop - 0.6), 96, col.Lightened(0.35), false) is WorldText sg)
+                    if (Build.LabelText(transform, "", V(lx, 1.9, G.GridTop - 0.6), 40, col.Lightened(0.35), false) is WorldText sg)
                     {
                         sg.FaceViewer = true;
                         _signs[L] = sg;
@@ -271,7 +271,7 @@ namespace SmuckoDome.Modes.TowerWars
                 string txt = "SOLD\n(nobody home)";
                 foreach (var (l, nm) in CText.Names)
                     if (l == kv.Key)
-                        txt = nm.ToUpperInvariant() + "'S YARD";
+                        txt = nm.ToUpperInvariant();
                 kv.Value.Text = txt;
             }
         }

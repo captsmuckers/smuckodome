@@ -13,7 +13,7 @@ namespace SmuckoDome.Game.World.Sets
             Sun = 2.9, SunColor = new Rgba(1f, 0.93f, 0.80f), SunRot = new Vector3(-48f, 28f, 0f), Exposure = 0.3f,
         };
 
-        public static readonly Color Mud = new Color(0.92f, 0.86f, 0.80f), Tar = new Color(0.52f, 0.52f, 0.54f), Lamp = new Color(1f, 0.90f, 0.68f);
+        public static readonly Color Mud = new Color(0.72f, 0.70f, 0.70f), Tar = new Color(0.52f, 0.52f, 0.54f), Lamp = new Color(1f, 0.90f, 0.68f);
         /// <summary>Old car paints: faded, none of them a team's.</summary>
         public static readonly Color[] Paints =
         {
@@ -26,15 +26,49 @@ namespace SmuckoDome.Game.World.Sets
         static readonly Color Hazard = new Color(0.86f, 0.60f, 0.06f), Black = new Color(0.03f, 0.03f, 0.035f);
 
         /// <summary>A pile of flattened cars from y0 up to about `to`, nose along yaw.</summary>
-        public static void Pile(SetStage s, Vector3 at, float to, float yaw)
+        public static void Pile(SetStage s, Vector3 at, float to, float yaw, bool real = false)
         {
             s.Solid.M = Matrix4x4.identity;
             for (float y = at.y; y < to;)
             {
-                float h = s.Rand(0.62f, 0.92f);
-                s.Solid.Wreck(new Vector3(at.x + s.Rand(-0.22f, 0.22f), y, at.z + s.Rand(-0.25f, 0.25f)), new Vector3(s.Rand(1.75f, 2.05f), h, s.Rand(3.9f, 4.6f)), yaw + s.Rand(-7f, 7f) + (s.Rng.Next(2) * 180f), Paints[s.Rng.Next(Paints.Length)], s.Rng, 0.16f);
-                y += h * 0.86f;
+                if (real && y == at.y && Real(s, at, yaw) is float up)   // (the lowest: a real car, not yet pressed)
+                {
+                    y += up;
+                    continue;
+                }
+                float h = s.Rand(0.78f, 1.2f);
+                var paint = Paints[s.Rng.Next(Paints.Length)];
+                float age = s.Rand(0f, 1f);
+                paint = age < 0.2f ? new Color(0.13f, 0.12f, 0.12f) : Color.Lerp(paint, new Color(0.3f, 0.19f, 0.13f), age * 0.5f) * s.Rand(0.95f, 1.6f);   // (burnt out, or rusted some way)
+                s.Solid.Wreck(new Vector3(at.x + s.Rand(-0.3f, 0.3f), y, at.z + s.Rand(-0.35f, 0.35f)), new Vector3(s.Rand(1.7f, 2.0f), h, s.Rand(3.7f, 4.6f)), yaw + s.Rand(-11f, 11f) + (s.Rng.Next(2) * 180f), paint, s.Rng, s.Rand(0.06f, 0.15f), s.Rng.Next(3) == 0);
+                y += h * 0.97f;
             }
+        }
+
+        static readonly string[] Cars = { "sentai/car_a", "sentai/car_b", "sentai/car_c", "kart/car/sedan", "kart/car/van", "kart/car/hatchback-sports", "kart/car/suv", "kart/car/taxi" };
+        static MaterialPropertyBlock? _dirt;
+
+        /// <summary>One of the packs' cars, roof pressed in a little, faded and rusted: how high it stands; null without the pack.</summary>
+        static float? Real(SetStage s, Vector3 at, float yaw)
+        {
+            float h = s.Rand(1.1f, 1.45f);
+            var g = s.Model(Cars[s.Rng.Next(Cars.Length)], at, yaw + s.Rand(-9f, 9f) + s.Rng.Next(2) * 180f, new Vector3(1.95f, h, s.Rand(4.0f, 4.5f)), true);
+            if (g == null)
+                return null;
+            var c = Color.Lerp(new Color(0.62f, 0.5f, 0.42f), new Color(0.4f, 0.38f, 0.37f), s.Rand(0f, 1f));
+            foreach (var r in g.GetComponentsInChildren<Renderer>())
+            {
+                _dirt ??= new MaterialPropertyBlock();
+                _dirt.Clear();
+                var m = r.sharedMaterial;
+                if (m == null)
+                    continue;
+                foreach (var k in new[] { "_BaseColor", "baseColorFactor" })
+                    if (m.HasProperty(k))
+                        _dirt.SetColor(k, m.GetColor(k) * c);
+                r.SetPropertyBlock(_dirt);
+            }
+            return h * 0.97f;
         }
 
         /// <summary>A magnet crane: a lattice mast with a long arm, a car hanging from it.</summary>
@@ -95,7 +129,7 @@ namespace SmuckoDome.Game.World.Sets
                 else if (road && big)
                     SetStage.Hide(b);   // (the neighbours' lawn)
                 else if (road)
-                    SetStage.Skin(b, "set/concrete", 3f, new Color(1.25f, 1.2f, 1.1f));
+                    SetStage.Skin(b, "set/concrete", 3f, new Color(0.92f, 0.94f, 0.96f));
                 else if (b.Size.y > 0.9f && b.Size.y < 1.1f && big)
                     SetStage.Skin(b, "set/dirt", 4f, Mud * 0.8f);
             }
@@ -159,7 +193,7 @@ namespace SmuckoDome.Game.World.Sets
                 else if (b.At.y > 9f && b.Size.z < 0.2f)
                     Mouth(s, b);
                 else if (b.Size.y > 8f && b.Size.x > 14f)
-                    SetStage.Skin(b, "set/concrete", 3f, new Color(1.25f, 1.2f, 1.1f));   // (the landing)
+                    SetStage.Skin(b, "set/concrete", 3f, new Color(0.92f, 0.94f, 0.96f));   // (the landing)
             }
 
             // the hill's edges: a beam in yellow and black all the way down, so nobody has to look for them
@@ -192,10 +226,10 @@ namespace SmuckoDome.Game.World.Sets
                     {
                         float ground = Mathf.Clamp((15f - z) / 30f, 0f, 1f) * 9f;
                         float up = row == 0 ? Mathf.Max(ground + s.Rand(0.2f, 1.6f), 2.4f) : ground + s.Rand(2.2f, 5f);
-                        Pile(s, SetStage.G(side * (10.3f + row * 2.7f), 0f, z), Mathf.Min(up, 13f), 0f);
+                        Pile(s, SetStage.G(side * (10.3f + row * 2.7f), 0f, z), Mathf.Min(up, 13f), 0f, row == 0 && z > 6f);
                     }
             for (float x = -8f; x <= 8f; x += 2.7f)   // (behind the lane at the bottom)
-                Pile(s, SetStage.G(x, 0f, 29f), s.Rand(1.6f, 3.6f), 0f);
+                Pile(s, SetStage.G(x, 0f, 29f), s.Rand(1.6f, 3.6f), 0f, true);
             Crane(s, SetStage.G(-15f, 0f, -22f), 27f, SetStage.G(4f, 19f, -30f));
             s.Flood(SetStage.G(-9.4f, 9f, -24f), 9.5f, SetStage.G(0, 4f, 0), Lamp, 30f, 48f);
             s.Flood(SetStage.G(9.4f, 9f, -24f), 9.5f, SetStage.G(0, 1f, 8f), Lamp, 30f, 48f);
