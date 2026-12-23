@@ -282,6 +282,143 @@ namespace SmuckoDome.Tests.PlayMode
             return InputFrame.Of(new System.Numerics.Vector2((float)Math.Clamp(a * 2.2, -1.0, 1.0), 0f), Buttons.Grab);
         }
 
+        /// <summary>The PC, in a film: the cloud when a kart becomes a tank stayed where it was and the driver's camera went through it, one picture all yellow. Every weapon in the
+        /// race used by the kart the camera's behind, flat out, ahead and behind, till it's over: no cloud or flash near the camera, nor over more than a third of
+        /// the picture.</summary>
+        [UnityTest]
+        public IEnumerator TheDriverCanAlwaysSee()
+        {
+            (double Near, double Most, string Worst, double Slow) Run(bool clear, List<string> say)
+            {
+                KartRaceMode.LabOverride = "kart16";
+                KartRaceMode.TrackArg = "court";
+                KartRaceMode.CupState = null;
+                KartItemsView.ClearView = clear;
+                GameObject? rigGo = null;
+                try
+                {
+                    using var srv = SessionPeer.Server(LabPort.At(19), dedicated: false, modes: new ModeRegistry());
+                    srv.Manual = true;
+                    srv.Session.ServerLoadMode("kart");
+                    var m = (KartRaceMode)srv.Session.Mode!;
+                    for (int i = 0; i < 60 * 15 && m.Race!.State != "race"; i++)
+                        srv.Session.Tick();
+                    var R = m.Race!;
+                    R.Hooks.Clear();
+                    R.HooksRev++;
+                    R.BotWants = (_, __) => (false, false);
+                    var view = m.ItemsView = new KartItemsView(m);
+                    var rig = SmuckoDome.Game.Camera.CameraRig.Create(srv.Session, null);
+                    rigGo = rig.gameObject;
+                    rig.enabled = false;
+                    srv.Session.RigImpl = rig;
+                    rig.ResetFor(m);
+                    rig.Cam.aspect = 16f / 9f;
+                    var me = m.ByPid[1];
+                    var look = KartLook.On(me.Kart, m);
+                    look.enabled = false;
+                    me.Kart.GetComponent<KartLookBack>().enabled = false;
+                    double nearest = 99.0, most = 0.0, slow = 99.0;
+                    string worst = "";
+                    int unused = 0;
+                    void Pass(string what, double secs, Action<int>? each = null)
+                    {
+                        double near = 99.0, part = 0.0;
+                        for (int f = 0; f < secs * 60; f++)
+                        {
+                            look.Undo();
+                            each?.Invoke(f);
+                            R.RaceT = Math.Max(R.RaceT, 60.0);
+                            srv.Session.Tick();
+                            look.Seat();
+                            m.ClientFrame(1.0 / 60.0);
+                            rig.Frame(1.0 / 60.0, false);
+                            look.Draw(1f / 60f);
+                            view.Late();
+                            if (what == "")
+                                continue;
+                            slow = Math.Min(slow, f < 20 ? me.Kart.Velocity.Length() : 99.0);
+                            // how much of the picture: 32 x 18 spots of it
+                            var over = new bool[32 * 18];
+                            foreach (var (at, r, much, flat) in view.Clouds())
+                            {
+                                var v = rig.Cam.WorldToViewportPoint(at);
+                                float d = Vector3.Distance(at, rig.Cam.transform.position);
+                                if (much < 0.12f || flat)
+                                    continue;
+                                if (d < r + 0.3f)   // (in it)
+                                    Array.Fill(over, true);
+                                if (v.z < 0.1f)
+                                    continue;
+                                near = Math.Min(near, d);
+                                float h = r / (v.z * Mathf.Tan(rig.Cam.fieldOfView * 0.5f * Mathf.Deg2Rad)) * 0.5f;   // (of the picture's height)
+                                for (int i = 0; i < over.Length; i++)
+                                {
+                                    float x = (i % 32 + 0.5f) / 32f - v.x, y = (i / 32 + 0.5f) / 18f - v.y;
+                                    if (x * x * (16f / 9f) * (16f / 9f) + y * y < h * h)
+                                        over[i] = true;
+                                }
+                            }
+                            part = Math.Max(part, over.Count(x => x) / (double)over.Length);
+                        }
+                        if (what == "")
+                            return;
+                        say.Add(FormattableString.Invariant($"{what} {near:0.0} m {part * 100.0:0} %"));
+                        nearest = Math.Min(nearest, near);
+                        if (part > most)
+                            (most, worst) = (part, what);
+                    }
+                    void Clean()
+                    {
+                        KartRace.Disarm(me.R);
+                        me.R.GapT = me.R.TankT = me.R.ShieldT = me.R.JetT = me.R.SpinT = me.R.SlickT = 0.0;
+                        me.R.HazT = 0.0;
+                        foreach (var t in R.Things.ToArray())
+                            R.Remove(t, "fade");
+                    }
+                    R.Laps = 99;   // (it doesn't get home first)
+                    Pass("", 5.0);
+                    foreach (var id in KartRace.InTheRace.Where(x => x != KartRace.Phone))
+                        foreach (bool back in new[] { false, true })
+                        {
+                            Clean();
+                            Pass("", 1.2);
+                            Assert.IsTrue(R.Give(me.R, id), id);
+                            bool used = R.UseFront(me.R, back);
+                            Pass(id + (back ? " back" : ""), 2.4, f =>
+                            {
+                                if (id == "tank" && f == 60) { me.R.GapT = 0.0; R.UseFront(me.R, back); }   // (a shell)
+                                if (id == "tank" && f == 100) me.R.TankT = 0.01;   // (a kart again)
+                                if (id == "shield" && f == 60) R.Hit(me.R, 1.0, null, "test");   // (it takes one)
+                            });
+                            if (!used)
+                                say.Add("(" + id + ": not used)");
+                            unused += used ? 0 : 1;
+                        }
+                    Assert.LessOrEqual(unused, 4, "nearly all of them went off: " + string.Join("; ", say));
+                    return (nearest, most, worst, slow);
+                }
+                finally
+                {
+                    if (rigGo != null)
+                        UnityEngine.Object.Destroy(rigGo);
+                    KartItemsView.ClearView = true;
+                    Done();
+                }
+            }
+            List<string> a = new List<string>(), b = new List<string>();
+            var was = Run(false, a);
+            yield return null;
+            var now = Run(true, b);
+            Debug.Log("PCLAB items_sharp driver before: " + string.Join("; ", a));
+            Debug.Log("PCLAB items_sharp driver now: " + string.Join("; ", b));
+            Debug.Log(FormattableString.Invariant($"PCLAB items_sharp driver: nearest {was.Near:0.0} -> {now.Near:0.0} m, most of the picture {was.Most * 100.0:0} % ({was.Worst}) -> {now.Most * 100.0:0} % ({now.Worst}); at {now.Slow:0} m/s or more"));
+            Assert.Greater(was.Most, 0.9, "(the fault: all of it)");
+            Assert.Greater(now.Slow, 14.0, "it was driving");
+            Assert.Greater(now.Near, 2.8, "nothing right in front of the lens");
+            Assert.Less(now.Most, 0.33, "and the road stays in sight: " + now.Worst);
+        }
+
         /// <summary>After everything else has moved this picture.</summary>
         [DefaultExecutionOrder(30000)]
         sealed class Eye : MonoBehaviour

@@ -303,8 +303,7 @@ namespace SmuckoDome.Core.Kart
             o.HazT = Math.Max(o.HazT, PopGrace);   // (the same blast's fire doesn't get you after all)
             if (o.Kart != null)
             {
-                H.Fx("poof", o.Kart.Position + Vector3.UnitY * 0.4f, 1.4);
-                H.Snd("veh_crash_metal", o.Kart.Position, 1.2, 1.0);
+                H.Snd("veh_crash_metal", o.Kart.Position, 1.2, 1.0);   // (its puff: KartArmsView, so it can go along with a kart at speed)
             }
             Count("shield_pops");
             return true;
