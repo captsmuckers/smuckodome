@@ -859,6 +859,8 @@ namespace SmuckoDome.Game
             }
             if (_modeGo != null)
             {
+                if (Mode != null)
+                    Mode.Leaving();
                 foreach (var kv in Entities)
                     if (kv.Value is EntityBase e)
                         e.Remove();

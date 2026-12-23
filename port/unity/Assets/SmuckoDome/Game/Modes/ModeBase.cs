@@ -93,6 +93,10 @@ namespace SmuckoDome.Game.Modes
         /// Set the config fields here.</summary>
         public virtual void Configure() { }
 
+        /// <summary>Another mode is about to be built (every peer): give back what this one changed for everybody, the scene's light above
+        /// all. Its OnDestroy comes only after the next one stands, which would then have saved this one's light as the usual one.</summary>
+        public virtual void Leaving() { }
+
         // ------------------------------------------------------------------ lifecycle (mode.gd:75-93)
         /// <summary>Every peer: build the level (deterministic).</summary>
         public virtual void BuildStatic() { }

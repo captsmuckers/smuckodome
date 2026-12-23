@@ -86,6 +86,8 @@ namespace SmuckoDome.App
         public SmuckoDome.App.Lobby.Casino? Casino => Area?.Casino;
         /// <summary>SMUCKO'S is indoors: the camera keeps off its walls (CameraRig.SideClear).</summary>
         public override bool CamIndoors(System.Numerics.Vector3 focus) => Casino != null && SmuckoDome.App.Lobby.CasinoRoom.InCasino(focus);
+        /// <summary>The evening over the yard (this machine's; off while its viewer is down in SMUCKO'S).</summary>
+        public YardLook Look = null!;
         YardPart[] _parts = Array.Empty<YardPart>();
         /// <summary>Seconds since the yard started (the balloons' wobble clock).</summary>
         public double Clock;
@@ -109,6 +111,7 @@ namespace SmuckoDome.App
             new SmuckoDome.App.Yard.Mirror(WorldBtns).Build(transform);   // P4-YARD-17
             Area = new SmuckoDome.App.Lobby.CasinoArea(this);
             Area.Build();
+            Look = new YardLook(transform);
         }
 
         /// <summary>lobby.gd:167-183 server_start: the parts' toys, then the loose junk (trash cans, two big balls, a
@@ -124,11 +127,19 @@ namespace SmuckoDome.App
             Area?.ServerStart();
         }
 
+        /// <summary>The next game starts from the usual day: SMUCKO'S light off (I may be down there), then the evening.</summary>
+        public override void Leaving()
+        {
+            Casino?.SetEnv(false);
+            Look?.Dispose();
+        }
+
         void OnDestroy()
         {
             foreach (var pt in _parts)
                 pt.Dispose();
             Titles?.Dispose();
+            Look?.Dispose();
             Area?.Shutdown();   // (casino.gd _exit_tree: every bet paid back before the yard goes)
             if (Game is GameSession gs)
                 gs.VoteIn -= OnVoteMsg;
@@ -181,7 +192,12 @@ namespace SmuckoDome.App
         {
             Toys?.DrawTick(dt);
             Titles?.Frame();
+            bool down = Area != null && Area.ViewerIn();
+            if (down)
+                Look?.Set(false);   // (before the casino saves the light it finds)
             Area?.ClientFrame(dt);   // (casino_area.gd _process: the client's casino, the fade, the marquee)
+            if (!down && Casino?.EnvOn != true)
+                Look?.Set(true);
         }
 
         // ------------------------------------------------------------------ HUD, prompt, boards (Core YardHud)

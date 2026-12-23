@@ -286,9 +286,11 @@ namespace SmuckoDome.Game.World.Signs
         }
 
         /// <summary>A small name in tubes, h metres high, centred on `at`; sometimes a letter stutters or is out.</summary>
-        public Transform Name(string word, char colour, Vector3 at, Vector3 face, float h, bool faults = true)
+        public Transform Name(string word, char colour, Vector3 at, Vector3 face, float h, bool faults = true, int stutters = -1)
         {
             int bad = faults && _rnd.NextDouble() < 0.45 ? _rnd.Next(word.Length) : -1, dead = faults && bad < 0 && _rnd.NextDouble() < 0.25 ? _rnd.Next(word.Length) : -1;
+            if (stutters >= 0)
+                (bad, dead) = (stutters, -1);   // (this letter, and none that is out)
             var g = Stand("name_" + word, at, face);
             var (parts, _) = NeonTubes.Word(word, colour, bad, dead);
             Tubes(g, parts, new Vector3(0, 0, 0.08f), h, 0f);
@@ -438,7 +440,7 @@ namespace SmuckoDome.Game.World.Signs
         /// <summary>A shop front w metres wide against a building (its foot at `at`, <see cref="FrontD"/> deep, <see cref="FrontH"/>
         /// high): a lit window with something going on inside, a door, a striped awning, its small neon name, its light on
         /// the pavement.</summary>
-        public Transform ShopFront(Shop shop, Vector3 at, Vector3 face, float w, bool awning = true)
+        public Transform ShopFront(Shop shop, Vector3 at, Vector3 face, float w, bool awning = true, int stutters = -1)
         {
             var g = Stand("shop_" + shop.Window, at, face);
             var s = new Shell();
@@ -485,7 +487,7 @@ namespace SmuckoDome.Game.World.Signs
                 return g;   // (a marquee hangs there)
             // its name over the awning (small: the picture is the sign)
             float nh = Mathf.Min(0.52f, (w - 2f) / NeonTubes.Word(shop.Name, shop.Colour).Width);
-            var nm = Name(shop.Name, shop.Colour, Vector3.zero, Vector3.forward, nh);
+            var nm = Name(shop.Name, shop.Colour, Vector3.zero, Vector3.forward, nh, true, stutters);
             nm.SetParent(g, false);
             nm.localPosition = new Vector3(0, 4.22f, z);
             nm.localRotation = Quaternion.identity;

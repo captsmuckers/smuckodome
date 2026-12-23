@@ -53,14 +53,16 @@ namespace SmuckoDome.Game.World
     /// <summary>
     /// A level's own sky and light (kart_race.gd:286-354; track.gd:40-44 `look`): any of "top", "horizon", "haze", "ground"
     /// (sky colours), "clouds", "sky_energy", "ambient", "sun" (energy), "sun_color", "sun_rot" (Godot euler degrees),
-    /// "fog" (colour), "fog_begin", "fog_end", "exposure". Applied on a peer that draws after the level is built, put back
+    /// "fog" (colour), "fog_begin", "fog_end", "exposure"; "amb_sky" / "amb_side" / "amb_ground" (all three: the shade's own light from
+    /// above, the side and below, in place of "ambient"). Applied on a peer that draws after the level is built, put back
     /// when the mode goes (<see cref="Restore"/>), so the next mode starts from the game's normal look. Unity has no
     /// sky shader here (the camera clears to a colour): "horizon" is the clear colour, "ambient" scales the ambient
     /// light, fog is linear distance fog.
     /// </summary>
     public sealed class SceneLook
     {
-        Color _amb, _fogC, _bg;
+        Color _amb, _fogC, _bg, _ambSky, _ambSide, _ambGround;
+        UnityEngine.Rendering.AmbientMode _ambMode;
         float _fogS, _fogE, _sunI;
         bool _fog;
         FogMode _fogMode;
@@ -69,6 +71,8 @@ namespace SmuckoDome.Game.World
         Light? _sun;
         UnityEngine.Camera? _cam;
         bool _saved;
+        /// <summary>Tests without graphics: change the settings all the same.</summary>
+        public static bool Lab;
         /// <summary>Whose look is on now.</summary>
         static SceneLook? _on;
 
@@ -94,7 +98,7 @@ namespace SmuckoDome.Game.World
         /// <summary>kart_race.gd:286-321 _apply_look (no-op where nothing draws or the look is empty).</summary>
         public void Apply(GdDict<string, object?> lk, bool clearAir = false)
         {
-            if (lk.IsEmpty || !Build.Draws)
+            if (lk.IsEmpty || !(Build.Draws || Lab))
                 return;
             // (one race straight after another: the old mode goes only after the new one has come, and would put its own "before" back over
             // this look: a cup's second race had no fog, sun or sky of its own)
@@ -102,6 +106,10 @@ namespace SmuckoDome.Game.World
             _on = this;
             _sun = Sun();
             _cam = UnityEngine.Camera.main;
+            _ambMode = RenderSettings.ambientMode;
+            _ambSky = RenderSettings.ambientSkyColor;
+            _ambSide = RenderSettings.ambientEquatorColor;
+            _ambGround = RenderSettings.ambientGroundColor;
             _amb = RenderSettings.ambientLight;
             _fog = RenderSettings.fog;
             _fogC = RenderSettings.fogColor;
@@ -122,6 +130,13 @@ namespace SmuckoDome.Game.World
                 _cam.backgroundColor = hz.Value.ToUnity();
             if (lk.TryGetValue("ambient", out var am))
                 RenderSettings.ambientLight = _amb * (float)GdVar.Float(am);
+            if (Col(lk, "amb_sky") is Rgba a0 && Col(lk, "amb_side") is Rgba a1 && Col(lk, "amb_ground") is Rgba a2)
+            {
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+                RenderSettings.ambientSkyColor = a0.ToUnity();
+                RenderSettings.ambientEquatorColor = a1.ToUnity();
+                RenderSettings.ambientGroundColor = a2.ToUnity();
+            }
             var fc = Col(lk, "fog");
             if (fc != null)
             {
@@ -154,7 +169,11 @@ namespace SmuckoDome.Game.World
             _saved = false;
             if (_on == this)
                 _on = null;
+            RenderSettings.ambientMode = _ambMode;
             RenderSettings.ambientLight = _amb;
+            RenderSettings.ambientSkyColor = _ambSky;   // (the flat light and the sky's are one setting: this one last)
+            RenderSettings.ambientEquatorColor = _ambSide;
+            RenderSettings.ambientGroundColor = _ambGround;
             RenderSettings.fog = _fog;
             RenderSettings.fogColor = _fogC;
             RenderSettings.fogStartDistance = _fogS;
