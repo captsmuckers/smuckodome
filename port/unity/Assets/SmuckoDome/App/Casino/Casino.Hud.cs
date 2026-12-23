@@ -40,6 +40,7 @@ namespace SmuckoDome.App.Lobby
         public string BoardText = "";
         public int BoardSends;
         public GameObject? BoardLabel;
+        HighRollersBoard? _board;
         double _boardT;
         string _boardSent = "";
         /// <summary>Client: the wallet card's casino half (ClientUi reads them).</summary>
@@ -58,13 +59,14 @@ namespace SmuckoDome.App.Lobby
 
         // ------------------------------------------------------------------ the board
 
-        /// <summary>casino.gd:153-157: the board's label on the wall (client: pixel 0.0075, no outline, one-sided).</summary>
+        /// <summary>casino.gd:153-157: the board's face on the wall (client: HighRollersBoard).</summary>
         void BuildBoard()
         {
-            if (!Game.Roster.Dedicated)
+            if (!Game.Roster.Dedicated && Bld.Draws)
             {
-                BoardLabel = Bld.LabelText(Root, "", L.At(CasinoRoom.HighRollers + new Vec3(0, 1.9f, 0.1f)), 30, new Rgba(0.93f, 0.78f, 0.50f), false, 0.0075, 0, null, 0.0, false)?.gameObject;
-                ShowBoard(BoardText != "" ? BoardText : "HIGH ROLLERS");
+                _board = new HighRollersBoard(Root);
+                BoardLabel = _board.Root;
+                _board.Show(BoardText);
             }
         }
 
@@ -102,16 +104,7 @@ namespace SmuckoDome.App.Lobby
         public void OnBoard(CasinoBoardMsg m)
         {
             BoardText = m.Text;
-            ShowBoard(m.Text);
-        }
-
-        /// <summary>The text on the slate, as big as fits inside the frame.</summary>
-        void ShowBoard(string text)
-        {
-            if (!(SmuckoDome.Game.World.WorldText.Of(BoardLabel) is SmuckoDome.Game.World.WorldText wt))
-                return;
-            wt.Text = text;
-            wt.Size = Bld.FitFont(text, new System.Numerics.Vector2(CasinoRoom.BoardW - 0.3f, CasinoRoom.BoardH - 0.25f), 0.0075, 14, 34);
+            _board?.Show(m.Text);
         }
 
         // ------------------------------------------------------------------ the Tab card

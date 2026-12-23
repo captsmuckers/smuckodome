@@ -209,8 +209,8 @@ def save(a, path):
 
 if __name__ == "__main__":
     out = sys.argv[1]
-    save(carpet((0.37, 0.205, 0.185), (0.285, 0.145, 0.14), (0.74, 0.60, 0.37), (0.13, 0.135, 0.15)), out + "/room_carpet.png")
-    save(carpet((0.18, 0.35, 0.30), (0.125, 0.26, 0.225), (0.78, 0.60, 0.33), (0.29, 0.15, 0.145)), out + "/room_carpet_rec.png")
-    save(carpet((0.32, 0.22, 0.275), (0.235, 0.16, 0.21), (0.74, 0.60, 0.38), (0.115, 0.145, 0.165)), out + "/room_carpet_back.png")
+    save(carpet((0.37, 0.205, 0.185), (0.285, 0.145, 0.14), (0.62, 0.49, 0.30), (0.13, 0.135, 0.15)), out + "/room_carpet.png")
+    save(carpet((0.18, 0.35, 0.30), (0.125, 0.26, 0.225), (0.65, 0.49, 0.27), (0.29, 0.15, 0.145)), out + "/room_carpet_rec.png")
+    save(carpet((0.32, 0.22, 0.275), (0.235, 0.16, 0.21), (0.62, 0.50, 0.32), (0.115, 0.145, 0.165)), out + "/room_carpet_back.png")
     save(prints(), out + "/room_prints.png")
     save(paper(), out + "/room_paper.png")

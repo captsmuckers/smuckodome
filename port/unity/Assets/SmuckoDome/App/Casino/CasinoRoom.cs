@@ -215,7 +215,7 @@ namespace SmuckoDome.App.Lobby
             float ang = MathF.Atan2(rise, ln), slope = MathF.Sqrt(ln * ln + rise * rise), th = 0.2f, angD = -ang * 180f / MathF.PI;
             var mid = C + new Vec3(0, rise * 0.5f, (RampZ0 + RampZ1) * 0.5f) - new Vec3(0, MathF.Cos(ang), -MathF.Sin(ang)) * (th * 0.5f);
             Bld.Box(m, new Vec3(RampX * 2, th, slope), mid, Panel, new Vec3(angD, 0, 0)).Named("Ramp").Unseen();
-            Bld.Box(m, new Vec3(RampX * 2 + 1.0f, rise, L.Half.Y - RampZ1), C + new Vec3(0, rise * 0.5f, (RampZ1 + L.Half.Y) * 0.5f), Panel);
+            Bld.Box(m, new Vec3(RampX * 2 + 1.0f, rise, L.Half.Y - RampZ1), C + new Vec3(0, rise * 0.5f, (RampZ1 + L.Half.Y) * 0.5f), Panel).Unseen();
             StairsLook(m);   // (CasinoRoom.Dressing.cs: treads, runner, rails)
             foreach (float sx in new[] { -1f, 1f })
             {

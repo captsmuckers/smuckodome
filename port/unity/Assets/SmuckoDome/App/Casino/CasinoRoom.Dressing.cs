@@ -346,6 +346,24 @@ namespace SmuckoDome.App.Lobby
                 return j.Make("landing");
             }), wood, default);
             land.GetComponent<MeshRenderer>().sharedMaterials = new[] { wood, red, gold };
+            // the landing's sides and the two bits of front beside the stairs, panelled
+            foreach (float s in new[] { -1f, 1f })
+                foreach (var (len, at, into) in new[] { (lz1 - lz0, new Vec3(s * lx, 0, (lz0 + lz1) * 0.5f), new Vec3(s, 0, 0)), (lx - hx, new Vec3(s * (hx + lx) * 0.5f, 0, lz0), new Vec3(0, 0, -1)) })
+                {
+                    var side = Part(m, "landing", Made("landing side " + len.ToString("0.00"), () =>
+                    {
+                        var j = new Joinery();
+                        float h = len * 0.5f, e = Mathf.Min(0.12f, len * 0.2f);
+                        Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
+                        j.Bar(0, V(-h, 0, 0), V(h, rise, 0.012f), 0.001f, true);
+                        j.Bar(0, V(-h, 0, 0), V(h, 0.18f, 0.045f), 0.015f);
+                        j.Bar(0, V(-h, rise - 0.12f, 0), V(h, rise + 0.003f, 0.05f), 0.018f);
+                        foreach (var (y0, y1) in new[] { (0.28f, 1.12f), (1.26f, rise - 0.22f) })
+                            j.Bar(0, V(-h + e, y0, 0), V(h - e, y1, 0.035f), 0.026f, true);
+                        return j.Make("landing side");
+                    }), wood, at);
+                    side.transform.localRotation = Quaternion.LookRotation(into.ToUnity(), Vector3.up);
+                }
             // rails: a newel at the foot, posts up the slope, a round wooden rail
             var post = Made("stair post", () => ArtMesh.Lathe(new[] { new Vector2(0.032f, 0f), new Vector2(0.032f, 0.1f), new Vector2(0.018f, 0.13f), new Vector2(0.026f, 0.3f), new Vector2(0.030f, 0.42f), new Vector2(0.016f, 0.62f), new Vector2(0.022f, 0.78f), new Vector2(0.022f, 0.95f) }, 12, "post"));
             var newel = Made("stair newel", () => ArtMesh.Lathe(new[] { new Vector2(0.085f, 0f), new Vector2(0.085f, 0.18f), new Vector2(0.065f, 0.21f), new Vector2(0.05f, 0.4f), new Vector2(0.06f, 0.7f), new Vector2(0.045f, 0.9f), new Vector2(0.075f, 0.95f), new Vector2(0.075f, 1.02f), new Vector2(0.05f, 1.04f) }, 20, "newel"));
@@ -416,6 +434,21 @@ namespace SmuckoDome.App.Lobby
             });
             var g = Part(m, "print", mesh, Drawn("room_prints", new Rgba(1, 1, 1), 0.7f), at + into * 0.015f);
             g.transform.localRotation = Quaternion.LookRotation(into.ToUnity(), Vector3.up);
+        }
+
+        /// <summary>A name's place on the High Rollers board: a dark field in a brass frame.</summary>
+        public static void NamePlate(Transform t, Vec3 at, float w, float h)
+        {
+            var b = new KitBuilder(t, at, default, "name plate");
+            b.Box(CasinoKit.Leather(new Rgba(0.20f, 0.045f, 0.04f)), new Vec3(w, h, 0.03f), new Vec3(0, 0, 0.008f), 0.004f);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                b.Box(CasinoKit.Brass, new Vec3(w + 0.05f, 0.05f, 0.045f), new Vec3(0, s * h * 0.5f, 0.02f), 0.012f);
+                b.Box(CasinoKit.Brass, new Vec3(0.05f, h, 0.045f), new Vec3(s * w * 0.5f, 0, 0.02f), 0.012f);
+                foreach (float u in new[] { -1f, 1f })
+                    b.Ball(CasinoKit.Brass, 0.028f, new Vec3(s * w * 0.5f, u * h * 0.5f, 0.042f), 0.7f, 16);
+            }
+            b.Done();
         }
 
         /// <summary>The High Rollers board: black slate in a heavy frame with a brass slip, a picture lamp over it.</summary>
