@@ -28,6 +28,8 @@ namespace SmuckoDome.App.Yard
     /// shot PATH.png                           what the player sees
     /// shot PATH.png x,y,z,tx,ty,tz [fov]      from there
     /// hud on|off
+    /// dump PATH.txt                           every object of the yard, one a line (place, mesh, colour, collider, text; then the
+    ///                                         loose things): two builds that should look the same can be compared with diff
     /// stats                                   log what the whole yard has to draw (renderers, triangles, lights)
     /// </code>
     /// </summary>
@@ -129,6 +131,7 @@ namespace SmuckoDome.App.Yard
                     Debug.Log("YardFilm: " + p[1]);
                     break;
                 case "stats": Stats(); break;
+                case "dump": Dump(p[1]); break;
                 default: Debug.Log("YardFilm: what is \"" + p[0] + "\"?"); break;
             }
         }
@@ -147,6 +150,43 @@ namespace SmuckoDome.App.Yard
                     mats.UnionWith(r.sharedMaterials);
                 }
             Debug.Log("YardFilm: stats renderers " + n + " triangles " + tris + " materials " + mats.Count + " lights " + FindObjectsByType<Light>(FindObjectsSortMode.None).Length);
+        }
+
+        /// <summary>The yard as text, in building order.</summary>
+        void Dump(string path)
+        {
+            var o = new List<string>();
+            void Walk(Transform t, string at)
+            {
+                var c = new List<string> { at + "/" + t.name, t.localPosition.ToString("0.000"), t.localEulerAngles.ToString("0.0"), t.localScale.ToString("0.000"), t.gameObject.activeSelf ? "on" : "off" };
+                foreach (var k in t.GetComponents<Component>())
+                {
+                    string what = k == null ? "?" : k.GetType().Name;
+                    if (k is MeshFilter f && f.sharedMesh != null)
+                        what += " " + f.sharedMesh.name + " " + f.sharedMesh.vertexCount + " " + f.sharedMesh.bounds.size.ToString("0.000");
+                    else if (k is Renderer r && r.sharedMaterial != null)
+                        what += (r.enabled ? " " : " hidden ") + r.sharedMaterial.name + (r.sharedMaterial.HasProperty("_BaseColor") ? " " + r.sharedMaterial.GetColor("_BaseColor") : "") + " " + r.shadowCastingMode;
+                    else if (k is Collider q)
+                        what += (q.enabled ? " " : " off ") + (q is BoxCollider b ? b.center.ToString("0.000") + b.size.ToString("0.000") : q is CapsuleCollider a ? a.radius.ToString("0.000") + " " + a.height.ToString("0.000") : q is SphereCollider h ? h.radius.ToString("0.000") : "")
+                            + " layer " + q.gameObject.layer + (q.sharedMaterial != null ? " " + q.sharedMaterial.name + " " + q.sharedMaterial.dynamicFriction + " " + q.sharedMaterial.bounciness : "");
+                    else if (k is WorldText w)
+                        what += " " + w.Text.Replace("\n", "|") + " " + w.Size;
+                    c.Add(what);
+                }
+                o.Add(string.Join("; ", c));
+                foreach (Transform u in t)
+                    Walk(u, at + "/" + t.name);
+            }
+            Walk(((LobbyMode)_s.Mode!).transform, "");
+            foreach (var kv in _s.Entities)
+                if (kv.Value is EntityBase e && e.Valid && !(e is PlayerBody))
+                {
+                    o.Add("ENTITY " + kv.Key + " " + e.Mass.ToString("0.000"));
+                    Walk(e.transform, "e" + kv.Key);
+                }
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllLines(path, o);
+            Debug.Log("YardFilm: " + path + ", " + o.Count + " objects");
         }
 
         IEnumerator Wait(double s)

@@ -48,4 +48,4 @@ DISPLAY=:$DN PULSE_SERVER=unix:/nonexistent XDG_CONFIG_HOME="$TMP/cfg" timeout "
 	-logFile "$LOG" -- --host --port=$PORT --mode=lobby --name="${NAME:-Smucko}" --no-intro --bartender=off --mute --no-update --yard-film="$SCRIPT" "$@" >/dev/null 2>&1
 echo "exit $?  log $LOG"
 grep -h "YardFilm:" "$LOG"
-grep -hE "Exception|error" "$LOG" | sort | uniq -c | sort -rn | head -5
+grep -hE "Exception|error CS" "$LOG" | cut -c1-200 | sort | uniq -c | sort -rn | head -5
