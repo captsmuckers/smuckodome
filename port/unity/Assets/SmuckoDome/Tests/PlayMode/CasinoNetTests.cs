@@ -845,6 +845,7 @@ namespace SmuckoDome.Tests.PlayMode
 
                 // --casino-smoke: a --bot client on lab chips, moved round, pressing use
                 Casino.Smoke = true;
+                srv.Roster.AllowBots = true;
                 var bn = SmuckoDome.Net.NetNode.Client("cl_SmokeBot", allowMultiple: true);
                 SessionPeer.RegisterAll(bn.Facade);
                 var br = new Roster(bn.Facade) { LocalName = "SmokeBot", LocalBot = true };

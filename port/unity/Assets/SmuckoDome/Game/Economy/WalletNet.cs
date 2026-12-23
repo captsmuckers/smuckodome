@@ -176,13 +176,27 @@ namespace SmuckoDome.Game.Economy
 
         // ------------------------------------------------------------------ server
 
-        /// <summary>net.gd:617-630 _wallet_open.</summary>
+        /// <summary>Server: kick.gd's ban for a wallet (peer, key -&gt; why its owner may not be here, "" = they may).</summary>
+        public Func<int, string, string>? Turned;
+
+        /// <summary>net.gd:617-630 _wallet_open. One for each connection (another needs another), and a player's wallet is open once: on two
+        /// connections (an old one that hasn't timed out yet) both hold the same, or each save would undo the other's.</summary>
         public void Open(int pid, string token, GdDict<string, SignedCopy>? copies = null)
         {
-            if (!_ro.Players.TryGetValue(pid, out var e) || token.Length < 16 || token.Length > 128)
+            if (Wallets.ContainsKey(pid) || !_ro.Players.TryGetValue(pid, out var e) || token.Length < 16 || token.Length > 128)
                 return;
             string key = Store.KeyOf(token);
-            var w = Store.Load(key);
+            string turned = Turned?.Invoke(pid, key) ?? "";
+            if (turned != "")
+            {
+                _ro.Remove(pid, turned);
+                return;
+            }
+            Wallet? open = null;
+            foreach (var kv in Wallets)
+                if (kv.Value.Key == key)
+                    open = kv.Value.W;
+            var w = open ?? Store.Load(key);
             var theirs = copies != null && copies.TryGetValue(Store.ServerId(), out var c) ? Store.CheckCopy(c, key) : null;
             if (theirs != null && theirs.Rev > w.Rev)
             {
@@ -191,7 +205,8 @@ namespace SmuckoDome.Game.Economy
             }
             w.Name = e.Name;
             Wallets[pid] = (key, w);
-            Store.Save(key, w);
+            if (w.Rev > 0)
+                Store.Save(key, w);   // (a new one with nothing in it yet is saved with its first change)
             Dress(pid);
             Send(pid, 0, "");
         }

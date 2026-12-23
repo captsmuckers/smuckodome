@@ -259,6 +259,9 @@ namespace SmuckoDome.Net
             _nm.ClientManager.Broadcast(p, ChannelOf(delivery));
         }
 
+        /// <summary>Server: the address a connected peer comes from ("" when unknown). For telling people apart, never for the log.</summary>
+        public string AddressOf(int pid) => _role != Role.Client && _conns.ContainsKey(pid) ? _nm.TransportManager.Transport.GetConnectionAddress(pid - 2) : "";
+
         /// <summary>Server: drop a peer (net.gd:255-258 disconnect_peer).</summary>
         public void Disconnect(int pid)
         {

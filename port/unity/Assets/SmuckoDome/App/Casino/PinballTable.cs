@@ -73,7 +73,8 @@ namespace SmuckoDome.App.Lobby
         public long BetSum, Paid;
         /// <summary>Labs / screenshots: a bot plays for the player on the server.</summary>
         public Bot? LabBot;
-        /// <summary>Labs (server): what the net lab's clients saw (name -&gt; report).</summary>
+        /// <summary>Labs (server): what the net lab's clients saw (name -&gt; report), heard only while LabListen is on.</summary>
+        public bool LabListen;
         public readonly GdDict<string, GdDict<string, object?>> LabReports = new GdDict<string, GdDict<string, object?>>();
         /// <summary>Keep the high scores in a file (off in the editor: the test runner never writes the player's file).</summary>
         public static bool HsPersist = !Application.isEditor;
@@ -389,7 +390,7 @@ namespace SmuckoDome.App.Lobby
             switch (m.Op)
             {
                 case "s_in":
-                    if (m.Args.Count >= 3 && m.Args[2] is System.Collections.IList l)
+                    if (pid == Player && m.Args.Count >= 3 && m.Args[0] is long && m.Args[1] is long && m.Args[2] is List<object?> l && l.Count <= 16 && l.TrueForAll(x => x is long))
                     {
                         var bits = new int[l.Count];
                         for (int i = 0; i < bits.Length; i++)
@@ -401,7 +402,7 @@ namespace SmuckoDome.App.Lobby
                     Quit(pid);
                     break;
                 case "s_lab":
-                    if (m.Args.Count >= 2 && m.Args[0] is string nm && m.Args[1] is GdDict<string, object?> d)
+                    if (LabListen && m.Args.Count >= 2 && m.Args[0] is string nm && m.Args[1] is GdDict<string, object?> d)
                         LabReports[nm] = new GdDict<string, object?>(d);
                     break;
             }
@@ -412,7 +413,7 @@ namespace SmuckoDome.App.Lobby
         {
             if (pid != Player || g != Gid || !Playing)
                 return;
-            if (head > Frames + Ahead + 120)
+            if (head > Frames + Ahead + 120 || head < 0)
                 return;   // (nonsense: way ahead of the clock)
             for (int k = 0; k < bits.Length; k++)
             {

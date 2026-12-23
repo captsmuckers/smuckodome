@@ -213,6 +213,12 @@ namespace SmuckoDome.App.Lobby
                     D.EndPractice();
                 return;
             }
+            foreach (var a in m.Args)
+                if (!(a is long || a is int || a is double || a is float))
+                {
+                    Refused2++;   // (both games send numbers only)
+                    return;
+                }
             OnAsk(pid, i, m.Op, m.Args);
         }
 
