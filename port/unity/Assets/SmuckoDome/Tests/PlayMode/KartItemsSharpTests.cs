@@ -466,6 +466,47 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Less(now.Most, 0.33, "and the road stays in sight: " + now.Worst);
         }
 
+        /// <summary>The PC, in Neon City: big flat yellow pieces in front of the driver, one over a third of the picture. They're the coins of the track's jackpot, that fly over the
+        /// road where the karts come out of the casino. A camera at a kart's speed and height through them, in every lane, at every moment.</summary>
+        [Test]
+        public void TheDriverSeesPastTheCoins()
+        {
+            var track = KartTracks.Make("neon")!;
+            var h = track.Hazards.Find(x => x.Id == "jackpot")!;
+            var pile = SmuckoDome.Modes.Kart.Tracks.NeonView.PileAt(h);
+            (double Near, double Most) Run(bool on)
+            {
+                NearFade.On = on;
+                double near = 99.0, most = 0.0;
+                for (float lane = -5f; lane <= 5f; lane += 1f)
+                    for (int start = 0; start < 30; start++)
+                        for (float z = -14f; z < 8f; z += 0.4f)   // (24 m/s, 60 pictures a second)
+                        {
+                            float now = start * 0.11f + (z + 14f) / 24f, part = 0f;
+                            var eye = new Vector3(lane, 1.9f, z);
+                            for (int k = 1; k <= SmuckoDome.Modes.Kart.Tracks.NeonView.Coins; k++)
+                            {
+                                var at = SmuckoDome.Modes.Kart.Tracks.NeonView.CoinAt(h, k, now);
+                                float d = Vector3.Distance(at, eye), r = KartWeaponArt.CoinR * SmuckoDome.Modes.Kart.Tracks.NeonView.CoinSize(d);
+                                if (at.z - eye.z < 0.1f || r < 0.02f || Mathf.Abs(at.x - eye.x) > (at.z - eye.z) * 1.1f)
+                                    continue;
+                                near = Math.Min(near, d);
+                                float high = r / ((at.z - eye.z) * 0.62f) * 0.5f;   // (of the picture's height, a view of 64 degrees)
+                                part += Mathf.Min(1f, Mathf.PI * high * high * 9f / 16f);
+                            }
+                            most = Math.Max(most, part);
+                        }
+                NearFade.On = true;
+                return (near, most);
+            }
+            var was = Run(false);
+            var now2 = Run(true);
+            Debug.Log(FormattableString.Invariant($"PCLAB items_sharp coins: nearest {was.Near:0.0} -> {now2.Near:0.0} m, most of the picture {was.Most * 100.0:0} -> {now2.Most * 100.0:0} %; the pile at {pile.position}"));
+            Assert.Greater(was.Most, 0.33, "(the fault)");
+            Assert.Greater(now2.Near, 2.8);
+            Assert.Less(now2.Most, 0.1);
+        }
+
         /// <summary>After everything else has moved this picture.</summary>
         [DefaultExecutionOrder(30000)]
         sealed class Eye : MonoBehaviour

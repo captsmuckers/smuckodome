@@ -25,6 +25,17 @@ namespace SmuckoDome.Modes.Kart.Items
             }
         }
 
+        public const float CoinR = 0.25f;
+        /// <summary>A coin out of a slot machine (Neon City's jackpot): a raised rim, a star on either side, its edge along x.</summary>
+        public static void SlotCoin(KartKit k)
+        {
+            var dark = new Color(0.8f, 0.5f, 0.07f);
+            k.Rod(V(0, 0, -0.035f), V(0, 0, 0.035f), CoinR, dark, -1f, 20);
+            k.Rod(V(0, 0, -0.042f), V(0, 0, 0.042f), CoinR * 0.8f, Gold, -1f, 20);
+            foreach (float s in new[] { -1f, 1f })
+                Star(k, V(0, 0, 0.045f * s), Quaternion.Euler(0f, s < 0f ? 180f : 0f, 0f), CoinR * 0.6f, new Color(1f, 0.93f, 0.55f));
+        }
+
         /// <summary>A fat tyre on a dished rim, its axle along x, the hub facing out both sides.</summary>
         static void FatWheel(KartKit k, float r, float w, Color rim, Color hub)
         {

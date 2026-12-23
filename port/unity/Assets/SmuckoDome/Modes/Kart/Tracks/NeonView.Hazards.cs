@@ -5,6 +5,7 @@ using SmuckoDome.Core.Kart;
 using SmuckoDome.Game.Audio;
 using SmuckoDome.Game.World;
 using SmuckoDome.Game.World.Signs;
+using SmuckoDome.Modes.Kart.Items;
 using UnityEngine;
 using C = SmuckoDome.Modes.Kart.Tracks.ToyMesh.C;
 using Vec2 = System.Numerics.Vector2;
@@ -161,6 +162,21 @@ namespace SmuckoDome.Modes.Kart.Tracks
             rail.Commit(Root, "groove", Glows("bulb", 3.2f, 2.1f, 0.8f), false);
         }
 
+        /// <summary>The jackpot's coins in the air: how many there are; where the k-th is, seen from the middle of the pile.</summary>
+        public const int Coins = 26;
+        public static Vector3 CoinAt(KartHazard h, int k, float now)
+        {
+            float a = Mathf.Repeat(RockMesh.Hash(k, 1, 7631) + now * 0.9f, 1f);
+            var to = new Vector3((RockMesh.Hash(k, 2, 7631) - 0.5f) * 2f * (float)h.HalfW, 0.1f, (RockMesh.Hash(k, 3, 7631) - 0.5f) * 2f * (float)h.HalfL);
+            return Vector3.Lerp(new Vector3(5.6f, 2.2f, to.z * 0.4f), to, a) + Vector3.up * (4.5f * a * (1f - a));
+        }
+
+        /// <summary>How big a coin d m from the camera is drawn (1 = as it is): they fly where the karts drive, and one in front of the lens hid a third of the road.</summary>
+        public static float CoinSize(float d) => NearFade.On ? Mathf.Min(1f, NearFade.Most(d) / KartWeaponArt.CoinR) : 1f;
+
+        /// <summary>The middle of the pile and the way it's turned.</summary>
+        public static Pose PileAt(KartHazard h) => new Pose(U(h.A, 0.0), Turned(h.Dir));
+
         void CoinsLook(Act o)
         {
             var gold = Glows("coin", 0.9f, 0.55f, 0.08f);
@@ -175,10 +191,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
             var g = Node("pile", o.Body);
             h.Put(g, "coins");
             o.Bits.Add(g);
-            for (int k = 0; k < 26; k++)
+            for (int k = 0; k < Coins; k++)
             {
                 var c = Node("coin", o.Body);
-                new Heap().Box(gold, Vector3.zero, new Vector3(0.44f, 0.44f, 0.07f)).Put(c, "coin");
+                var r = KartWeaponArt.Shape(c, "slot coin", KartWeaponArt.SlotCoin, false).GetComponent<Renderer>();
+                KartKit.Tint(r, Color.white, new Color(0.9f, 0.55f, 0.08f) * 0.3f);   // (it shines a little by itself: the street's dark)
                 o.Bits.Add(c);
             }
         }
@@ -417,9 +434,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
                         Shown(o.Bits[k], warn || on);
                         if (!warn && !on)
                             continue;
-                        float a = Mathf.Repeat(RockMesh.Hash(k, 1, 7631) + now * 0.9f, 1f);
-                        var to = new Vector3((RockMesh.Hash(k, 2, 7631) - 0.5f) * 2f * (float)h.HalfW, 0.1f, (RockMesh.Hash(k, 3, 7631) - 0.5f) * 2f * (float)h.HalfL);
-                        o.Bits[k].localPosition = Vector3.Lerp(new Vector3(5.6f, 2.2f, to.z * 0.4f), to, a) + Vector3.up * (4.5f * a * (1f - a));
+                        o.Bits[k].localPosition = CoinAt(h, k, now);
+                        if (Camera.main is Camera lens)
+                            o.Bits[k].localScale = Vector3.one * CoinSize(Vector3.Distance(lens.transform.position, o.Bits[k].position));
                         o.Bits[k].localRotation = Quaternion.Euler(now * 400f + k * 40f, k * 70f, 0);
                     }
                     break;
