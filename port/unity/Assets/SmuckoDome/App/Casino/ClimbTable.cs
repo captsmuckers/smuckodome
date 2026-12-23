@@ -150,10 +150,10 @@ namespace SmuckoDome.App.Lobby
             MCollider(new Vec3(0.5f, 5.6f, 2.1f), new Vec3(-0.2f, 2.8f, 0));
             if (!Bld.Draws)
                 return;
-            WingCab.Climb(Mroot, Tint);
+            WingCab.Climb(Mroot);
             _look = new ClimbLook(Mroot, (n, row, i) => SmuckoDome.Game.Space.GdSpace.ToUnity(PlankPos(n == 3 ? 1 : 0, row, i) + new Vec3(0, 0.025f, 0)), Up(Foot()), Up(Pile()));
-            CasinoSigns.Plate(Mroot, "treehouse", "TREEHOUSE CLIMB", 'g', new Vec3(-0.3f, 5.75f, 0), 0.6f, 90f);   // (climb.gd:212)
-            BuildLed(new Vec3(-0.32f, 2.0f, 0.84f), 0.42f, 0.9f);   // (climb.gd:222)
+            CasinoSigns.Plate(Mroot, "treehouse", "TREEHOUSE CLIMB", 'g', new Vec3(0.085f, 5.90f, 0), 0.6f, 90f);   // (climb.gd:212)
+            BuildLed(new Vec3(0.27f, 2.0f, 0.845f), 0.37f, 0.86f);   // (climb.gd:222)
             // climb.gd:235-245: the multiplier by each row of boards (left-aligned, facing the player)
             for (int r = 0; r < C.Rows; r++)
             {
@@ -315,6 +315,7 @@ namespace SmuckoDome.App.Lobby
         protected override void GameClientTick(double dt)
         {
             Fall(dt);
+            Caps("d0", "d1", "d2");
             _look?.Tick(dt, C.Boards(CDiff), Up(KidAt), FallT, Up(FallFrom), Up(Foot()), Up(Pile()), PlankLook, COn);
         }
 

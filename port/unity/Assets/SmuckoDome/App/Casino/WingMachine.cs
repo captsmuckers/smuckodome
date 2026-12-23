@@ -123,7 +123,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>A collider in machine space (world: under the table's root).</summary>
         protected void MCollider(Vec3 size, Vec3 at) => Bld.Collider(Root, size, Wp(at), Yaw);
 
-        /// <summary>wing_machine.gd:116-145 _console: the keypad, its LED and presets; the desk (placeholder look).</summary>
+        /// <summary>wing_machine.gd:116-145 _console: the keypad, its LED and presets; the desk (WingCab).</summary>
         void Console()
         {
             var n = DeskN();
@@ -137,9 +137,7 @@ namespace SmuckoDome.App.Lobby
             Kp.BuildPresets(Mroot, Wp(OnDesk(-0.138, hw - 0.48)), R(across), R(d), R(n), 0.08f, 0.092f);
             if (!Bld.Draws)
                 return;
-            Bld.Box(Mroot, new Vec3(DeskDepth, 0.05f, DeskW), Desk - n * 0.025f, Dark(Tint, 0.55f), new Vec3(0, 0, -(float)Tilt), false);
-            Bld.Box(Mroot, new Vec3(0.4f, 0.78f, DeskW), new Vec3(0.6f, 0.39f, 0), Dark(Tint, 0.4f), default, false);
-            Bld.Box(Mroot, new Vec3(0.15f, 0.18f, DeskW), new Vec3(0.47f, 0.82f, 0), Dark(Tint, 0.4f), default, false);
+            WingCab.Desk(Mroot, Desk, n, d, DeskW, DeskDepth, WingCab.Coat(Id));
         }
 
         /// <summary>wing_machine.gd:165-182 build_led: the status LED, a dark screen on the cabinet face (machine space centre c,
@@ -148,8 +146,7 @@ namespace SmuckoDome.App.Lobby
         {
             if (!Bld.Draws)
                 return;
-            Bld.Box(Mroot, new Vec3(0.05f, ht + 0.06f, wd + 0.06f), c + new Vec3(-0.03f, 0, 0), new Rgba(0.12f, 0.1f, 0.1f), default, false);
-            CasinoRoom.Glow(Mroot, new Vec3(0.02f, ht, wd), c, new Rgba(0.02f, 0.04f, 0.03f), 0.2f);
+            WingCab.Screen(Mroot, c, wd, ht);
             _ledT = Bld.LabelText(Mroot, "", c + new Vec3(0.015f, 0, 0), 64, new Rgba(1, 1, 1), false, ht * 0.28 / 64.0, 0, null, 90.0, false);
             _ledFit = wd * 0.92;
             LedSet(LedText, LedCol);
@@ -451,6 +448,14 @@ namespace SmuckoDome.App.Lobby
         }
 
         protected virtual void GameClientTick(double dt) { }
+
+        /// <summary>wing_machine.gd's games print on their own caps (the odds, the picked difficulty): <see cref="GlyphText"/> on each of these.</summary>
+        protected void Caps(params string[] bids)
+        {
+            foreach (var bid in bids)
+                if (Btn.All.TryGetValue(CasinoButtons.Key(Id, bid), out var e) && e.Glyph != null && GlyphText(bid) is { Length: > 0 } t && e.Glyph.Text != t)
+                    e.Glyph.Text = t;
+        }
 
         /// <summary>wing_machine.gd:189 led_idle: the LED's idle line (not while a result is held on it).</summary>
         protected void LedIdle(string txt, Rgba col)

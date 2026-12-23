@@ -161,9 +161,8 @@ namespace SmuckoDome.App.Lobby
             MCollider(new Vec3(0.8f, 2.6f, 1.5f), new Vec3(0, 1.3f, 0));
             if (!Bld.Draws)
                 return;
-            WingCab.Hilo(Mroot, Tint);
+            WingCab.Hilo(Mroot);
             _look = new HiloLook(Mroot);
-            Bld.Box(Mroot, new Vec3(0.9f, 0.5f, 1.6f), new Vec3(0.02f, 2.63f, 0), new Rgba(0.15f, 0.08f, 0.12f), default, false);
             CasinoSigns.Plate(Mroot, "hilo", "HI-LO", 'y', new Vec3(0.47f, 2.64f, 0), 0.5f, 90f);   // (hilo.gd:204)
             BuildLed(new Vec3(0.43f, 2.17f, 0), 1.3f, 0.24f);   // (hilo.gd:207)
             // hilo.gd:208-211 + 224-235 _side_label: the arrows over HIGHER and under LOWER
@@ -183,8 +182,13 @@ namespace SmuckoDome.App.Lobby
         public readonly List<int> HistShown = new List<int>();
         int _shown = -2;
         HiloLook? _look;
+        int _drawn;
 
-        protected override void GameClientTick(double dt) => _look?.Tick(dt, Deals, BigCard, HistShown);
+        protected override void GameClientTick(double dt)
+        {
+            Caps("hi", "lo");
+            _look?.Tick(dt);
+        }
 
         protected override void ReadView(GdDict<string, object?> s)
         {
@@ -257,9 +261,13 @@ namespace SmuckoDome.App.Lobby
                     After(Card.Slide + Card.FlipTime * 0.5, () => FlipFx(last));
                 }
             }
+            int deals = _drawn;
+            _drawn = Deals;
             HistShown.Clear();
             for (int k = CHist.Count - 2; k >= 0 && HistShown.Count < 6; k--)
                 HistShown.Add(CHist[k]);
+            if (deals != Deals)
+                _look?.Deal(BigCard, HistShown);   // (now: a card that loses is followed at once by an empty state)
             if (COn)
                 LedSet("BET " + W.Fmt(CBet) + "   " + MultX(CMult) + "\nCASH OUT " + (CStep > 0 ? W.Fmt(W.PayOf(CBet, CMult)) : "-"), new Rgba(0.45f, 1.0f, 0.55f));
             else

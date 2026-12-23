@@ -16,7 +16,7 @@ namespace SmuckoDome.App.Lobby
     internal sealed class ClimbLook
     {
         const int Rows = 8, Max = 4;
-        const float Tall = 0.235f, BoardL = 0.34f, BoardT = 0.042f;
+        const float Tall = 0.235f, BoardL = 0.34f, BoardT = 0.026f;
         const float BoardW = ClimbTable.BoardW;
 
         readonly Transform _m;
@@ -47,11 +47,11 @@ namespace SmuckoDome.App.Lobby
             _m = m;
             _at = at;
             Scene(m, foot, pile);
-            _wood[0] = WingMats.Boards(new Color(0.40f, 0.20f, 0.11f), 0.45f, "climb step");
-            _wood[1] = WingMats.Boards(new Color(0.66f, 0.38f, 0.16f), 0.50f, "climb step next");
-            SmuckoDome.Game.World.Mats.Glow(_wood[1], new Color(0.16f, 0.09f, 0.03f));
-            _wood[2] = WingMats.Boards(new Color(0.85f, 0.60f, 0.20f), 0.60f, "climb step held");
-            SmuckoDome.Game.World.Mats.Glow(_wood[2], new Color(0.24f, 0.14f, 0.03f));
+            _wood[0] = WingMats.Boards(new Color(0.34f, 0.16f, 0.085f), 0.40f, "climb step");
+            _wood[1] = WingMats.Boards(new Color(0.50f, 0.25f, 0.09f), 0.42f, "climb step next");
+            SmuckoDome.Game.World.Mats.Glow(_wood[1], new Color(0.14f, 0.065f, 0.018f));
+            _wood[2] = WingMats.Boards(new Color(0.62f, 0.40f, 0.12f), 0.50f, "climb step held");
+            SmuckoDome.Game.World.Mats.Glow(_wood[2], new Color(0.17f, 0.10f, 0.02f));
             _wood[3] = WingMats.Boards(new Color(0.115f, 0.075f, 0.060f), 0.15f, "climb step rotten");
             for (int i = 0; i < _cut.Length; i++)
                 _cut[i] = Tread(i);
@@ -161,11 +161,9 @@ namespace SmuckoDome.App.Lobby
             // the iron: uprights against the wall, a shelf of angle iron under every row, stairs zigzagging behind, all rust and old paint
             int f0 = p.Count;
             var iron = new Color(0.27f, 0.125f, 0.065f);
-            float yTop = _at(4, Rows - 1, 0).y + 0.10f;
             foreach (float s in new[] { -1f, 1f })
             {
                 p.Box(paint, new Vector3(0.026f, roof - y0 + 0.10f, 0.026f), new Vector3(0.10f, (roof + y0 + 0.10f) * 0.5f, s * 0.585f), iron, null, 0.004f);
-                p.Box(paint, new Vector3(0.020f, yTop - y0, 0.020f), new Vector3(0.475f, (yTop + y0) * 0.5f, s * 0.605f), iron, null, 0.003f);
             }
             for (int k = 0; k < Rows; k++)
             {
@@ -211,7 +209,7 @@ namespace SmuckoDome.App.Lobby
                 p.Box(paint, new Vector3(s, s * 0.7f, s * 1.1f), new Vector3(pile.x + dx, y0 + s * 0.35f - 0.004f, pile.z + dz), new Color(0.33f, 0.215f, 0.115f), Quaternion.Euler(0, yaw, 0), 0.004f);
                 p.Box(paint, new Vector3(s * 1.01f, s * 0.705f, s * 0.16f), new Vector3(pile.x + dx, y0 + s * 0.35f - 0.004f, pile.z + dz), new Color(0.44f, 0.31f, 0.17f), Quaternion.Euler(0, yaw, 0), 0.002f);
             }
-            var can = new Vector3(0.12f, y0 - 0.004f, -0.72f);
+            var can = new Vector3(0.12f, y0 - 0.004f, -0.46f);
             p.Lathe(paint, new[] { new V2(0.070f, 0), new V2(0.078f, 0.02f), new V2(0.074f, 0.03f), new V2(0.080f, 0.09f), new V2(0.076f, 0.10f), new V2(0.084f, 0.19f), new V2(0.090f, 0.195f), new V2(0.088f, 0.21f), new V2(0.05f, 0.235f), new V2(0, 0.24f) }, can, new Color(0.21f, 0.225f, 0.23f), Quaternion.Euler(0, 0, 0), 20);
             // the lamp over the alley door
             var lamp = new Vector3(wall + 0.10f, y0 + 0.30f, -0.04f);
@@ -220,9 +218,9 @@ namespace SmuckoDome.App.Lobby
             p.Ball(lum, 0.019f, lamp, new Color(2.4f, 1.5f, 0.65f), new Vector3(1f, 0.8f, 1f), 10);
             Roof(p, r);
             p.Put(m, "climb wall");
-            WingMats.Lamp(m, new Vector3(0.30f, y0 + 0.30f, 0.0f), new Color(1f, 0.68f, 0.36f), 0.65f, 1.0f);
-            WingMats.Lamp(m, new Vector3(0.52f, 2.60f, 0.35f), new Color(0.72f, 0.84f, 1.0f), 0.65f, 1.15f);
-            WingMats.Lamp(m, new Vector3(0.50f, 3.70f, -0.25f), new Color(1f, 0.80f, 0.55f), 0.65f, 1.15f);
+            WingMats.Lamp(m, new Vector3(0.62f, y0 + 0.42f, 0.0f), new Color(1f, 0.70f, 0.40f), 0.34f, 1.15f);
+            WingMats.Lamp(m, new Vector3(0.80f, 2.65f, 0.25f), new Color(0.76f, 0.86f, 1.0f), 0.42f, 1.35f);
+            WingMats.Lamp(m, new Vector3(0.80f, 3.75f, -0.15f), new Color(1f, 0.82f, 0.60f), 0.42f, 1.35f);
         }
 
         /// <summary>A full rubbish bag: a slumped ball with folds up to its knot.</summary>

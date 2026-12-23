@@ -205,13 +205,11 @@ namespace SmuckoDome.App.Lobby
             MCollider(new Vec3(0.45f, 1.75f, 1.6f), new Vec3(-0.18f, 1.9f, 0));
             if (!Bld.Draws)
                 return;
-            WingCab.Keno(Mroot, Tint);
-            Bld.Box(Mroot, new Vec3(0.62f, 0.4f, 0.95f), Board - n * 0.2f, new Rgba(0.06f, 0.05f, 0.12f), new Vec3(0, 0, -(float)BoardTilt), false);
-            Bld.Box(Mroot, new Vec3(0.6f, 0.45f, 1.7f), new Vec3(-0.1f, 3.0f, 0), new Rgba(0.08f, 0.06f, 0.14f), default, false);
+            WingCab.Keno(Mroot);
             CasinoSigns.Plate(Mroot, "keno", "KENO", 'c', new Vec3(0.2f, 3.02f, 0), 0.56f, 90f);   // (keno.gd:263)
             BuildLed(new Vec3(0.08f, 2.42f, 0.29f), 0.88f, 0.30f);   // (keno.gd:264; beside the cage)
             // keno.gd:313-323: the pay table, a sign on the cabinet's right (Draw fills it from PayLines)
-            Bld.Box(Mroot, new Vec3(0.04f, 0.9f, 0.36f), new Vec3(0.06f, 1.0f + 0.45f + 0.05f, -0.62f), new Rgba(0.05f, 0.04f, 0.08f), default, false);
+            WingCab.Screen(Mroot, new Vec3(0.075f, 1.5f, -0.645f), 0.29f, 0.84f);
             _payT = Bld.LabelText(Mroot, PayLines, new Vec3(0.085f, 1.5f, -0.65f), 40, new Rgba(1, 0.9f, 0.5f), false, 0.001, 0, null, 90.0, false);
             // keno.gd:266-286: the ten tray balls, each with its number on the side facing out (hidden until drawn)
             for (int i = 0; i < K.Draw; i++)
@@ -404,7 +402,31 @@ namespace SmuckoDome.App.Lobby
         protected override void GameClientTick(double dt)
         {
             Draws(dt);
+            Board40();
             _look?.Tick(dt, Anim != null, Anim?.Shown ?? 0);
+        }
+
+        readonly UnityEngine.Renderer?[] _capR = new UnityEngine.Renderer?[K.N + 1];
+
+        /// <summary>keno.gd _tone on the caps: free / picked / hit / drawn; only a free one dims when it can't be pressed.</summary>
+        void Board40()
+        {
+            if (_look == null)
+                return;
+            for (int x = 1; x <= K.N; x++)
+            {
+                if (!Btn.All.TryGetValue(CasinoButtons.Key(Id, "n" + x), out var e) || e.Cap == null)
+                    continue;
+                if (_capR[x] == null)
+                    _capR[x] = e.Cap.GetComponent<UnityEngine.Renderer>();
+                var c = NumCol(x);
+                bool free = c.R == CFree.R && c.B == CFree.B;
+                e.Color = c;
+                float f = !free || Btn.Lit.Get(CasinoButtons.Key(Id, "n" + x), true) ? 1f : 0.35f;
+                var want = new UnityEngine.Color(c.R * f, c.G * f, c.B * f);
+                if (_capR[x] is UnityEngine.Renderer r && r.material.color != want)
+                    r.material.color = want;
+            }
         }
 
         void Draws(double dt)

@@ -50,7 +50,7 @@ namespace SmuckoDome.App.Lobby
                 p.Tube(brass, new[] { hub, hub + new Vector3(-0.06f, -0.05f, s * 0.004f), hub + new Vector3(-0.16f, -0.10f, s * 0.004f), hub + new Vector3(-0.27f, -0.12f, s * 0.004f) }, 0.011f, Color.white, 10);
             }
             p.Lathe(brass, new[] { new V2(0.075f, 0.085f), new V2(0.080f, 0.088f), new V2(0.052f, 0.040f), new V2(0.047f, 0.0f), new V2(0.047f, -0.030f), new V2(0.043f, -0.030f), new V2(0.043f, 0.0f), new V2(0.070f, 0.080f) }, Mouth - new Vector3(0.03f, 0, 0), Color.white, Quaternion.Euler(0, 0, 14f), 20);
-            p.Pool(WingMats.Glow, new Vector3(-0.285f, Cage.y, Cage.z), new Vector3(0, 0, 0.27f), new Vector3(0, 0.27f, 0), new Color(1f, 0.62f, 0.25f, 0.30f), 24);
+            p.Pool(WingMats.Glow, new Vector3(-0.285f, Cage.y, Cage.z), new Vector3(0, 0, 0.27f), new Vector3(0, 0.27f, 0), new Color(1f, 0.62f, 0.25f, 0.16f), 24);
             p.Put(m, "keno rail");
             // the cage itself: ribs from hub to hub, three hoops
             var c = new WingPile();
@@ -119,7 +119,7 @@ namespace SmuckoDome.App.Lobby
             for (int i = 0; i < 160; i++)
                 Sub(1f / 120f);
             Fill();
-            WingMats.Lamp(m, new Vector3(0.30f, 2.60f, 0.42f), new Color(1f, 0.80f, 0.55f), 0.5f, 0.68f);
+            WingMats.Lamp(m, new Vector3(0.10f, 2.655f, 0.47f), new Color(1f, 0.80f, 0.55f), 0.16f, 0.50f);
         }
 
         static Material? _ivory;

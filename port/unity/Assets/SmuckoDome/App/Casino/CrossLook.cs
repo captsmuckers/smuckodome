@@ -22,13 +22,14 @@ namespace SmuckoDome.App.Lobby
         /// <summary>The walker's line over the street (cross.gd: b = 0.12, nearer the player).</summary>
         const float WalkZ = -0.12f;
         public const float HitT = 0.35f;
-        const float Loop = 1.12f, CarL = 0.150f, Stop = 0.135f, DeckH = 0.078f;
+        const float Loop = 1.12f, CarL = 0.136f, Stop = 0.135f, DeckH = 0.078f, ManH = 0.158f;
         /// <summary>How high the lane multipliers lie: on the underpass's deck.</summary>
         public const float TextH = DeckH + 0.004f;
 
         sealed class Car
         {
             public Transform T = null!;
+            public GameObject? Lights;
             public int Lane;
             /// <summary>Along its lane (its own direction), 0 = level with the walker; and its speed.</summary>
             public float S, V;
@@ -37,7 +38,7 @@ namespace SmuckoDome.App.Lobby
         readonly Transform _root;
         readonly List<Car> _cars = new List<Car>();
         readonly MiniFigure _man;
-        readonly Transform _stars;
+        readonly Transform _stars, _own;
         readonly Renderer _next;
         readonly MaterialPropertyBlock _mpb = new MaterialPropertyBlock();
         int _lane = -1, _from = -1;
@@ -66,10 +67,11 @@ namespace SmuckoDome.App.Lobby
                     int i = k * 2 + j;
                     var c = new Car { Lane = k, S = -Loop * 0.5f + j * Loop * 0.5f + k * 0.17f % (Loop * 0.5f), V = Cruise(k) };
                     c.T = MakeCar(models[(i * 5 + k) % 3], paint[(i * 3 + k) % 5]);
+                    c.Lights = c.T.Find(LightsName)?.gameObject;
                     _cars.Add(c);
                     Place(c);
                 }
-            _man = new MiniFigure(_root, "cross walker", MiniFigure.Kind.Walker, 0.125f);
+            _man = new MiniFigure(_root, "cross walker", MiniFigure.Kind.Walker, ManH);
             _pos = _start = Stand(-1);
             // the light on the lane he'd step into next
             var pad = new WingPile();
@@ -88,6 +90,10 @@ namespace SmuckoDome.App.Lobby
                     st.Quad(WingMats.Lum, c - Vector3.up * 0.012f, c + e * 0.0045f, c + Vector3.up * 0.012f, c - e * 0.0045f, -Vector3.Cross(e, Vector3.up), new Color(1.6f, 1.15f, 0.35f));
                 }
             }
+            // a street lamp's worth of light that goes with him, so one never loses him among the cars
+            var own = new WingPile();
+            own.Pool(WingMats.Glow, new Vector3(0, 0.003f, 0), new Vector3(0.085f, 0, 0), new Vector3(0, 0, 0.085f), new Color(1f, 0.85f, 0.6f, 0.40f));
+            _own = own.Put(_root, "cross his light").transform;
             _stars = st.Put(_root, "cross stars").transform;
             _stars.gameObject.SetActive(false);
         }
@@ -102,7 +108,7 @@ namespace SmuckoDome.App.Lobby
             var glow = WingMats.Glow;
             float w = Lanes * LaneW, hw = w * 0.5f, full = hw + WalkW;
             var tar = SmuckoDome.Game.World.Mats.Lit(new Color(0.055f, 0.058f, 0.070f), "cross tarmac");
-            tar.SetFloat("_Smoothness", 0.78f);   // (rain on it)
+            tar.SetFloat("_Smoothness", 0.52f);   // (rain on it)
             p.Box(tar, new Vector3(w, 0.012f, Half * 2f + 0.10f), new Vector3(0, -0.006f, 0), Color.white, null, 0.001f);
             // lane lines (a double yellow in the middle), the crossing's bars
             for (int k = 1; k < Lanes; k++)
@@ -116,7 +122,7 @@ namespace SmuckoDome.App.Lobby
                         Flat(p, x, -0.32f + j * 0.125f, 0.006f, 0.062f, new Color(0.50f, 0.49f, 0.45f));
             }
             for (int k = 0; k < Lanes * 3; k++)
-                Flat(p, -hw + (k + 0.5f) * LaneW / 3f, WalkZ, 0.026f, 0.115f, new Color(0.58f, 0.57f, 0.53f));
+                Flat(p, -hw + (k + 0.5f) * LaneW / 3f, WalkZ, 0.026f, 0.115f, new Color(0.40f, 0.39f, 0.36f));
             // the kerbs: paving in slabs, a stone edge, a gutter's shine
             for (int side = -1; side <= 1; side += 2)
             {
@@ -148,8 +154,8 @@ namespace SmuckoDome.App.Lobby
             float near = -hw - 0.13f, far = hw + 0.13f;
             p.Lathe(paint, new[] { new V2(0.020f, 0), new V2(0.020f, 0.05f), new V2(0.021f, 0.055f), new V2(0.014f, 0.066f), new V2(0, 0.069f) }, new Vector3(near, 0.028f, 0.09f), new Color(0.40f, 0.03f, 0.03f), null, 14);
             p.Lathe(paint, new[] { new V2(0.012f, 0), new V2(0.012f, 0.006f), new V2(0.009f, 0.008f), new V2(0.009f, 0.030f), new V2(0.011f, 0.032f), new V2(0.006f, 0.040f), new V2(0, 0.041f) }, new Vector3(near + 0.06f, 0.028f, -0.02f), new Color(0.65f, 0.35f, 0.03f), null, 12);
-            p.Box(paint, new Vector3(0.10f, 0.075f, 0.12f), new Vector3(far + 0.012f, 0.066f, 0.06f), new Color(0.05f, 0.16f, 0.11f), null, 0.005f);
-            p.Box(paint, new Vector3(0.135f, 0.010f, 0.145f), new Vector3(far + 0.002f, 0.108f, 0.06f), new Color(0.09f, 0.26f, 0.18f), Quaternion.Euler(0, 0, 6f), 0.003f);
+            p.Box(paint, new Vector3(0.10f, 0.075f, 0.12f), new Vector3(far + 0.012f, 0.066f, 0.06f), new Color(0.03f, 0.08f, 0.06f), null, 0.005f);
+            p.Box(paint, new Vector3(0.135f, 0.010f, 0.145f), new Vector3(far + 0.002f, 0.108f, 0.06f), new Color(0.05f, 0.13f, 0.09f), Quaternion.Euler(0, 0, 6f), 0.003f);
             p.Quad(lum, new Vector3(far - 0.0395f, 0.052f, 0.015f), new Vector3(far - 0.0395f, 0.052f, 0.105f), new Vector3(far - 0.0395f, 0.094f, 0.105f), new Vector3(far - 0.0395f, 0.094f, 0.015f), Vector3.left, new Color(1.5f, 1.0f, 0.45f));
             p.Pool(glow, new Vector3(far - 0.06f, 0.0295f, 0.06f), new Vector3(0.07f, 0, 0), new Vector3(0, 0, 0.09f), new Color(1f, 0.7f, 0.3f, 0.5f));
             p.Lathe(paint, new[] { new V2(0.014f, 0), new V2(0.017f, 0.038f), new V2(0.018f, 0.040f), new V2(0.013f, 0.040f), new V2(0, 0.034f) }, new Vector3(far + 0.04f, 0.028f, -0.27f), new Color(0.12f, 0.14f, 0.13f), null, 12);
@@ -165,8 +171,8 @@ namespace SmuckoDome.App.Lobby
             p.Box(WingMats.Brass, new Vector3(full * 2f + 0.10f, 0.007f, 0.018f), new Vector3(0, 0.0585f, -Half - 0.028f), Color.white, null, 0.003f);
             Skyline(p, full, z1);
             p.Put(_root, "cross city");
-            WingMats.Lamp(_root, new Vector3(-0.35f, 0.42f, -0.05f), new Color(0.75f, 0.82f, 1f), 0.65f, 0.85f);
-            WingMats.Lamp(_root, new Vector3(0.40f, 0.40f, -0.12f), new Color(1f, 0.78f, 0.52f), 0.65f, 0.85f);
+            WingMats.Lamp(_root, new Vector3(-0.35f, 0.42f, -0.05f), new Color(0.75f, 0.82f, 1f), 0.20f, 0.85f);
+            WingMats.Lamp(_root, new Vector3(0.40f, 0.40f, -0.12f), new Color(1f, 0.78f, 0.52f), 0.20f, 0.85f);
         }
 
         static void Flat(WingPile p, float x, float z, float w, float l, Color c)
@@ -227,13 +233,37 @@ namespace SmuckoDome.App.Lobby
             var p = new WingPile();
             foreach (float s in new[] { -1f, 1f })
             {
-                p.Ball(WingMats.Lum, 0.0062f, new Vector3(s * w * 0.33f, h * 0.42f, CarL * 0.5f - 0.002f), new Color(2.6f, 2.4f, 1.9f), new Vector3(1.2f, 0.8f, 0.5f), 8);
+                p.Ball(WingMats.Lum, 0.0048f, new Vector3(s * w * 0.33f, h * 0.42f, CarL * 0.5f - 0.003f), new Color(1.9f, 1.7f, 1.2f), new Vector3(1.2f, 0.8f, 0.5f), 8);
                 p.Ball(WingMats.Lum, 0.0052f, new Vector3(s * w * 0.35f, h * 0.45f, -CarL * 0.5f + 0.002f), new Color(1.7f, 0.05f, 0.04f), new Vector3(1.4f, 0.7f, 0.4f), 8);
             }
-            p.Pool(WingMats.Glow, new Vector3(0, 0.0016f, CarL * 0.5f + 0.055f), new Vector3(0.050f, 0, 0), new Vector3(0, 0, 0.075f), new Color(1f, 0.92f, 0.7f, 0.42f), 14);
-            p.Pool(WingMats.Glow, new Vector3(0, 0.0016f, -CarL * 0.5f - 0.018f), new Vector3(0.040f, 0, 0), new Vector3(0, 0, 0.035f), new Color(0.9f, 0.04f, 0.03f, 0.40f), 14);
-            p.Put(t, "cross car lights");
+            Beam(p, w);
+            p.Pool(WingMats.Glow, new Vector3(0, 0.0016f, -CarL * 0.5f - 0.004f), new Vector3(0.034f, 0, 0), new Vector3(0, 0, 0.026f), new Color(0.9f, 0.04f, 0.03f, 0.34f), 14);
+            p.Put(t, LightsName);
             return t;
+        }
+
+        const string LightsName = "cross car lights";
+
+        /// <summary>The headlights on the wet road: from the bumper out, widening, brightest at the car and gone at the far end and the sides.</summary>
+        static void Beam(WingPile p, float w)
+        {
+            const int Nx = 8, Nz = 7;
+            const float len = 0.105f;
+            var id = new int[Nx + 1, Nz + 1];
+            for (int i = 0; i <= Nx; i++)
+                for (int j = 0; j <= Nz; j++)
+                {
+                    float u = i / (float)Nx * 2f - 1f, v = j / (float)Nz;
+                    float half = Mathf.Lerp(w * 0.42f, 0.062f, v), two = 0.55f + 0.45f * Mathf.Cos((Mathf.Abs(u) - 0.45f) * 3.1f);   // (two lamps, one beam)
+                    float a = 0.34f * Mathf.Pow(1f - v, 1.6f) * (1f - u * u) * two;
+                    id[i, j] = p.Vert(new Vector3(u * half, 0.0016f, CarL * 0.5f - 0.004f + v * len), Vector3.up, new Color(1f, 0.86f, 0.56f, a));
+                }
+            for (int i = 0; i < Nx; i++)
+                for (int j = 0; j < Nz; j++)
+                {
+                    p.Tri(WingMats.Glow, id[i, j], id[i, j + 1], id[i + 1, j + 1]);
+                    p.Tri(WingMats.Glow, id[i, j], id[i + 1, j + 1], id[i + 1, j]);
+                }
         }
 
         static readonly Dictionary<string, (Mesh M, Material[] Mats, Matrix4x4 At)> _one = new Dictionary<string, (Mesh, Material[], Matrix4x4)>();
@@ -311,15 +341,18 @@ namespace SmuckoDome.App.Lobby
         void Place(Car c)
         {
             float d = Dir(c.Lane), z = WalkZ + c.S * d, y = 0.001f, tip = 0f;
-            float over = Mathf.Abs(z) - 0.345f;
+            float over = Mathf.Abs(z) - 0.285f;
             if (over > 0f)
             {
-                y -= over * 0.95f;   // (down the ramp, under the road)
-                tip = Mathf.Min(1f, over / 0.05f) * 34f * Mathf.Sign(z) * d;
+                y -= over * 1.25f;   // (down the ramp, under the road)
+                tip = Mathf.Min(1f, over / 0.05f) * 46f * Mathf.Sign(z) * d;
             }
-            bool on = Mathf.Abs(z) < 0.45f;   // (out of sight under the edge: the loop's far ends)
+            bool on = Mathf.Abs(z) < 0.372f;   // (out of sight under the edge: the loop's far ends)
             if (c.T.gameObject.activeSelf != on)
                 c.T.gameObject.SetActive(on);
+            bool lit = Mathf.Abs(z) < 0.30f;   // (on the ramp they shine into the road)
+            if (c.Lights != null && c.Lights.activeSelf != lit)
+                c.Lights.SetActive(lit);
             c.T.localPosition = new Vector3(LaneX(c.Lane), y, z);
             c.T.localRotation = Quaternion.Euler(tip, d > 0 ? 0f : 180f, 0);
         }
@@ -472,20 +505,21 @@ namespace SmuckoDome.App.Lobby
                 rot = Quaternion.Euler(0, Mathf.Lerp(90f, dir > 0 ? 14f : 166f, Mathf.SmoothStep(0, 1, u)), 0);
                 rot = Quaternion.AngleAxis(-dir * 90f * Mathf.SmoothStep(0, 1, u), Vector3.right) * rot;
                 // (his middle, not his feet, is what flies)
-                at += new Vector3(0, 0.055f, 0) - rot * new Vector3(0, 0.055f, 0) + new Vector3(0, -0.048f * u, 0);
+                at += new Vector3(0, 0.07f, 0) - rot * new Vector3(0, 0.07f, 0) + new Vector3(0, -0.061f * u, 0);
                 pose = MiniFigure.Pose.Mix(MiniFigure.Falling, MiniFigure.Flat, Mathf.SmoothStep(0, 1, Mathf.Clamp01((t - 0.35f) / 0.4f)));
                 stars = t > 0.75f;
                 if (stars)
                 {
-                    _stars.localPosition = at + rot * new Vector3(0, 0.112f, 0) + new Vector3(0, 0.040f, 0);
+                    _stars.localPosition = at + rot * new Vector3(0, 0.142f, 0) + new Vector3(0, 0.040f, 0);
                     _stars.localRotation = Quaternion.Euler(0, _clock * 110f, 0);
                 }
             }
             if (_stars.gameObject.activeSelf != stars)
                 _stars.gameObject.SetActive(stars);
+            _own.localPosition = new Vector3(at.x, _pos.y - 0.003f, at.z);
             _man.T.localPosition = at;
             _man.T.localRotation = rot;
-            _man.T.localScale = Vector3.one * (0.125f * Mathf.Max(0.001f, _shrink));
+            _man.T.localScale = Vector3.one * (ManH * Mathf.Max(0.001f, _shrink));
             _man.Set(pose);
         }
     }

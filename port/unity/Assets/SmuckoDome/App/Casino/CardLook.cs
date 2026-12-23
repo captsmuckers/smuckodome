@@ -208,7 +208,7 @@ namespace SmuckoDome.App.Lobby
                 if (Mathf.Abs(k - _lit) < 0.004f)
                     return;
                 _lit = k;
-                k *= 0.46f;   // (the casino is drawn 1.2 stops up: full white would burn)
+                k *= 0.62f;   // (the casino is drawn 1.2 stops up: full white would burn)
                 _mpb.SetColor("_BaseColor", new Color(k, k * 0.98f, k * 0.93f, 1f));
                 _r.SetPropertyBlock(_mpb);
             }

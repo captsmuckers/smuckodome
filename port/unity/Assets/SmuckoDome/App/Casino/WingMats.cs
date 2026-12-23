@@ -3,38 +3,17 @@ using Mats = SmuckoDome.Game.World.Mats;
 
 namespace SmuckoDome.App.Lobby
 {
-    /// <summary>The few materials the Rec Room's machines share (2026-12-23): brass, dark wood, lacquer, glass, painted parts (vertex
+    /// <summary>The few materials the Rec Room's machines share (2026-12-23): brass, steel and walnut from the casino's kit, lacquer, painted parts (vertex
     /// colours) and light (vertex colours, unlit). Made once.</summary>
     internal static class WingMats
     {
-        static Material? _brass, _steel, _wood, _paint, _light, _glow, _glass, _dark, _brick, _plastic;
+        static Material? _paint, _light, _glow, _dark, _brick, _plastic;
         static Texture2D? _grain;
 
-        static Material Metal(Color c, float smooth, string name)
-        {
-            var m = Mats.Lit(c, name);
-            m.SetFloat("_Metallic", 0.75f);
-            m.SetFloat("_Smoothness", smooth);
-            Mats.Glow(m, c * 0.10f);   // (the room has nothing to mirror: a metal without this is black)
-            return m;
-        }
-
-        public static Material Brass => _brass != null ? _brass : _brass = Metal(new Color(0.80f, 0.56f, 0.24f), 0.72f, "wing brass");
-        public static Material Steel => _steel != null ? _steel : _steel = Metal(new Color(0.55f, 0.57f, 0.60f), 0.70f, "wing steel");
-
+        public static Material Brass => CasinoKit.Brass;
+        public static Material Steel => CasinoKit.Steel;
         /// <summary>Dark walnut with its grain along the part.</summary>
-        public static Material Wood
-        {
-            get
-            {
-                if (_wood != null)
-                    return _wood;
-                _wood = Mats.Lit(new Color(0.42f, 0.22f, 0.12f), "wing wood");
-                _wood.mainTexture = Grain();
-                _wood.SetFloat("_Smoothness", 0.55f);
-                return _wood;
-            }
-        }
+        public static Material Wood => CasinoKit.Walnut;
 
         /// <summary>The same boards in another stain.</summary>
         public static Material Boards(Color c, float smooth, string name)
@@ -80,19 +59,6 @@ namespace SmuckoDome.App.Lobby
                 _glow = Mats.VertexUnlit(Color.white, "wing glow");
                 Mats.SetClear(_glow, true, 5);
                 return _glow;
-            }
-        }
-
-        public static Material Glass
-        {
-            get
-            {
-                if (_glass != null)
-                    return _glass;
-                _glass = Mats.Lit(new Color(0.75f, 0.88f, 1.0f, 0.06f), "wing glass");
-                _glass.SetFloat("_Smoothness", 0.96f);
-                _glass.renderQueue += 20;
-                return _glass;
             }
         }
 

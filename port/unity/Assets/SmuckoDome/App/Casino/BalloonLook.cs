@@ -19,7 +19,7 @@ namespace SmuckoDome.App.Lobby
         const int Rings = 30, Segs = 40;
         /// <summary>The nozzle's mouth over the floor.</summary>
         public const float Mouth = 1.32f;
-        static readonly Color Slack = new Color(0.62f, 0.02f, 0.07f), Taut = new Color(1.0f, 0.16f, 0.20f);
+        static readonly Color Slack = new Color(0.62f, 0.02f, 0.07f), Taut = new Color(0.92f, 0.10f, 0.12f);
 
         readonly Transform _root;
         public readonly GameObject Go;
@@ -105,7 +105,6 @@ namespace SmuckoDome.App.Lobby
             var p = new WingPile();
             var brass = WingMats.Brass;
             var body = WingMats.Lacquer(new Color(0.20f, 0.018f, 0.03f), "balloon tank");
-            p.Lathe(WingMats.Wood, new[] { new V2(0, 0), new V2(0.52f, 0), new V2(0.52f, 0), new V2(0.52f, 0.06f), new V2(0.49f, 0.09f), new V2(0.49f, 0.09f), new V2(0, 0.09f) }, Vector3.zero, Color.white, null, 40);
             p.Lathe(brass, new[] { new V2(0.455f, 0.09f), new V2(0.47f, 0.12f), new V2(0.455f, 0.155f), new V2(0.43f, 0.165f) }, Vector3.zero, Color.white, null, 40);
             p.Lathe(body, new[] { new V2(0.425f, 0.14f), new V2(0.425f, 0.80f), new V2(0.415f, 0.88f), new V2(0.38f, 0.96f), new V2(0.31f, 1.03f), new V2(0.22f, 1.075f), new V2(0.13f, 1.10f) }, Vector3.zero, Color.white, null, 40);
             foreach (float y in new[] { 0.30f, 0.78f })
@@ -338,7 +337,7 @@ namespace SmuckoDome.App.Lobby
                 Go.transform.localRotation = Quaternion.Euler(Mathf.Sin(_clock * 1.1f) * sway, 0, Mathf.Sin(_clock * 0.83f + 1f) * sway);
                 var col = Color.Lerp(Slack, Taut, tight);
                 _rubber.color = col;
-                _rubber.SetColor("_EmissionColor", col * Mathf.Lerp(0.10f, 0.42f, tight));
+                _rubber.SetColor("_EmissionColor", col * Mathf.Lerp(0.10f, 0.24f, tight));
             }
             if (_shredT >= 0f)
                 Fly(d);

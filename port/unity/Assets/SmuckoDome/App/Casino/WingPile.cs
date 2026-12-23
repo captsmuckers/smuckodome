@@ -76,7 +76,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         /// <summary>A box with its edges rounded over by bevel metres (each face keeps its own normals, so the edge catches the light).</summary>
-        public void Box(Material m, Vector3 size, Vector3 at, Color col, Quaternion? rot = null, float bevel = 0.006f, float tile = 0.5f)
+        public void Box(Material m, Vector3 size, Vector3 at, Color col, Quaternion? rot = null, float bevel = 0.006f, float tile = 1f)
         {
             var q = rot ?? Quaternion.identity;
             var h = size * 0.5f;
@@ -121,7 +121,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>Turned on a lathe round +Y: (radius, height) from the bottom up, smooth; the same point twice makes a hard edge. rot turns
         /// it, shade colours each ring (null: col).</summary>
         public void Lathe(Material m, IReadOnlyList<Vector2> prof, Vector3 at, Color col, Quaternion? rot = null, int seg = 20, System.Func<int, Color>? shade = null,
-            float squashZ = 1f, float tile = 0.5f)
+            float squashZ = 1f, float tile = 1f)
         {
             var q = rot ?? Quaternion.identity;
             int first = _v.Count, n = prof.Count;
@@ -281,6 +281,7 @@ namespace SmuckoDome.App.Lobby
             mesh.subMeshCount = _subs.Count;
             for (int i = 0; i < _subs.Count; i++)
                 mesh.SetTriangles(_subs[i].T, i);
+            mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             return mesh;
         }

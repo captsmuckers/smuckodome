@@ -133,7 +133,7 @@ namespace SmuckoDome.App.Lobby
             MCollider(new Vec3(0.9f, 2.6f, 1.9f), new Vec3(-0.15f, 1.3f, 0));
             if (!Bld.Draws)
                 return;
-            WingCab.Cross(Mroot, Tint);
+            WingCab.Cross(Mroot);
             _look = new CrossLook(Mroot, GdSpace.ToUnity(Street), UnityEngine.Quaternion.LookRotation(GdSpace.ToUnity(-StD()), GdSpace.ToUnity(StN())));
             // cross.gd:186-197: the lane multipliers along the street's top edge, lying on it
             var face = WText.Facing(GdSpace.ToUnity(StN()), GdSpace.ToUnity(-StD()));
@@ -145,7 +145,7 @@ namespace SmuckoDome.App.Lobby
                     l.transform.localRotation = face;
                 _laneT[k] = l;
             }
-            CasinoSigns.Plate(Mroot, "chicken", "CROSS THE STREET", 'y', new Vec3(-0.34f, 2.42f, 0), 0.5f, 90f);   // (cross.gd:198)
+            CasinoSigns.Plate(Mroot, "chicken", "CROSS THE STREET", 'y', new Vec3(-0.21f, 2.425f, 0), 0.36f, 90f);   // (cross.gd:198)
             BuildLed(new Vec3(-0.33f, 1.93f, 0), 1.5f, 0.26f);   // (cross.gd:199)
         }
 

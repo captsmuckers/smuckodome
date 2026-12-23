@@ -126,8 +126,7 @@ namespace SmuckoDome.App.Lobby
                 });
                 if (Bld.Draws)
                 {
-                    Bld.Box(root, new Vec3(SdDepth, 0.3f, 1.0f), Sd - n * 0.15f, WingMachine.Dark(StCols[i], 0.55f), new Vec3(0, 0, -(float)STilt), false);
-                    Bld.Box(root, new Vec3(0.34f, 0.95f, 1.0f), new Vec3(0.6f, 0.475f, 0), WingMachine.Dark(StCols[i], 0.35f), default, false);
+                    WingCab.Station(root, StCols[i]);
                     // balloon.gd:575-585: the station's little status sign on the pedestal's front (for the people behind you)
                     _stT[i] = Bld.LabelText(root, "", new Vec3(0.78f, 0.55f, 0), 48, new Rgba(1, 0.95f, 0.7f), false, 0.0015, 10,
                         new Rgba(0.05f, 0.03f, 0.05f), 90.0, false);
@@ -136,6 +135,7 @@ namespace SmuckoDome.App.Lobby
             Bld.Collider(Root, new Vec3(1.0f, 1.3f, 1.0f), Centre() + new Vec3(0, 0.65f, 0));
             if (Bld.Draws)
             {
+                WingCab.PumpBase(Root, Centre());
                 _look = new BalloonLook(Root, Centre().ToUnity());
                 BalloonGo = _look.Go;
                 // balloon.gd:509-518: the multiplier on the balloon's front (placed and sized each frame in ClientTick)
@@ -143,7 +143,7 @@ namespace SmuckoDome.App.Lobby
                     new Rgba(0.45f, 0.02f, 0.15f), 180.0, false);
                 // balloon.gd:524-534: the scoreboard on the wall over the balloon (its dark board, then the text)
                 float wz = L.WingHi.Y - 0.06f;
-                Bld.Box(Root, new Vec3(4.2f, 1.2f, 0.1f), L.At(new Vec3(CasinoRoom.Balloon.X, 5.1f, wz)), new Rgba(0.06f, 0.04f, 0.08f), default, false);
+                WingCab.Scoreboard(Root, L.At(new Vec3(CasinoRoom.Balloon.X, 5.1f, wz)), 4.0f, 1.06f);
                 _boardT = Bld.LabelText(Root, BoardText, L.At(new Vec3(CasinoRoom.Balloon.X, 5.1f, wz - 0.07f)), 120, BoardCol, false, 0.0068, 0, null,
                     180.0, false);
                 CasinoSigns.Plate(Root, "balloon", "BALLOON POP", 'p', L.At(new Vec3(CasinoRoom.Balloon.X, 6.3f, wz - 0.02f)), 0.9f, 180f);   // (balloon.gd:535)
@@ -576,7 +576,7 @@ namespace SmuckoDome.App.Lobby
                 _multT.gameObject.SetActive(!gone);
                 _multT.transform.localPosition = (Centre() + new Vec3(0, 1.32f + r * 1.1f, -r - 0.02f)).ToUnity();
                 _multT.Text = CPh == "up" ? "×" + GdFormat.F("%.2f", m) : (CPh != "bets" ? "" : ((long)Math.Ceiling(Math.Max(0.0, CLeft))).ToString());
-                double px = 0.0028 + 0.0016 * r;
+                double px = 0.0021 + 0.0016 * r;
                 if (Math.Abs(_multT.PixelSize - px) > 1e-6)
                     _multT.PixelSize = px;
             }

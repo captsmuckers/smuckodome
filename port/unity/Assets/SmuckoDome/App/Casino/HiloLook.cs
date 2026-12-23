@@ -21,7 +21,7 @@ namespace SmuckoDome.App.Lobby
         readonly CardLook.One _big, _old;
         readonly CardLook.One[] _hist = new CardLook.One[6];
         readonly List<int> _shown = new List<int>();
-        int _deals = -1, _card = -1;
+        int _card = -1;
         float _t = -1f, _clock;
 
         /// <summary>Cards stand facing the player: the card's own +Z along the machine's +X.</summary>
@@ -60,7 +60,7 @@ namespace SmuckoDome.App.Lobby
                 float s = Mathf.Cos(i * 1.05f);
                 var n = new Vector3(1f, 0, -0.8f * s).normalized;
                 float k = 0.75f + 0.45f * Mathf.Sin(i * 1.05f);
-                p.Quad(WingMats.Paint, new Vector3(X(i), y0, Z(i)), new Vector3(X(i + 1), y0, Z(i + 1)), new Vector3(X(i + 1), y1, Z(i + 1)), new Vector3(X(i), y1, Z(i)), n, velvet * k, velvet * (k * 1.5f));
+                p.Quad(WingMats.Paint, new Vector3(X(i), y0, Z(i)), new Vector3(X(i + 1), y0, Z(i + 1)), new Vector3(X(i + 1), y1, Z(i + 1)), new Vector3(X(i), y1, Z(i)), n, velvet * k * 0.7f, velvet * (k * 0.8f));
             }
             p.Quad(WingMats.Wood, new Vector3(x0, y0, -w), new Vector3(x0, y0, w), new Vector3(x1, y0, w), new Vector3(x1, y0, -w), Vector3.up, Color.white);
             p.Quad(WingMats.Dark, new Vector3(x0, y1, -w), new Vector3(x0, y1, w), new Vector3(x1, y1, w), new Vector3(x1, y1, -w), Vector3.down, Color.white);
@@ -88,35 +88,27 @@ namespace SmuckoDome.App.Lobby
             p.Box(WingMats.Brass, new Vector3(0.06f, 0.012f, 1.32f), new Vector3(0.445f, 1.125f - HistH * 0.5f - 0.004f, 0), Color.white, null, 0.004f);
             p.Box(WingMats.Brass, new Vector3(0.010f, 0.018f, 1.32f), new Vector3(0.477f, 1.125f - HistH * 0.5f + 0.004f, 0), Color.white, null, 0.003f);
             p.Put(m, "hilo stage");
-            WingMats.Lamp(m, new Vector3(0.30f, 1.90f, 0f), new Color(1f, 0.82f, 0.58f), 0.55f, 0.72f);
+            WingMats.Lamp(m, new Vector3(0.30f, 1.90f, 0f), new Color(1f, 0.82f, 0.58f), 0.30f, 0.72f);
         }
 
-        /// <summary>One drawn frame: how often a card was dealt, the card in the window, the ones before it (newest first).</summary>
-        public void Tick(double dt, int deals, int card, List<int> hist)
+        /// <summary>A card was dealt: the one now in the window, and those before it (newest first; none: a new round).</summary>
+        public void Deal(int card, List<int> hist)
+        {
+            _old.Set(_card);
+            _old.On = _card >= 0;
+            _card = card;
+            _big.Set(card);
+            _t = 0f;
+            // (the row stays as it is when the round is over, beside the card that ended it)
+            _shown.Clear();
+            _shown.AddRange(hist);
+        }
+
+        /// <summary>One drawn frame.</summary>
+        public void Tick(double dt)
         {
             float d = Mathf.Min((float)dt, 0.1f);
             _clock += d;
-            if (deals != _deals)
-            {
-                bool first = _deals < 0 && deals == 0;
-                _deals = deals;
-                if (!first)
-                {
-                    if (hist.Count == 0)
-                        _shown.Clear();   // (a new round: an empty row)
-                    _old.Set(_card);
-                    _old.On = _card >= 0;
-                    _card = card;
-                    _big.Set(card);
-                    _t = 0f;
-                }
-            }
-            if (hist.Count > 0 && !Same(hist))
-            {
-                // (the row stays as it was when the round is over, beside the card that ended it)
-                _shown.Clear();
-                _shown.AddRange(hist);
-            }
             if (_t >= 0f)
             {
                 _t += d;
@@ -161,16 +153,6 @@ namespace SmuckoDome.App.Lobby
             _big.T.localRotation = Front * Quaternion.Euler(0, ang, 0);
             _big.Lit(Mathf.Lerp(0.30f, 1f, Mathf.Abs(Mathf.Cos(ang * Mathf.Deg2Rad))));
             _big.On = t > 0.02f;
-        }
-
-        bool Same(List<int> h)
-        {
-            if (h.Count != _shown.Count)
-                return false;
-            for (int i = 0; i < h.Count; i++)
-                if (h[i] != _shown[i])
-                    return false;
-            return true;
         }
     }
 }
