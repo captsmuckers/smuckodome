@@ -39,7 +39,7 @@ namespace SmuckoDome.Core.Bartender
         };
         static readonly string[] Thanks =
         {
-            "wave it off", "manners surprise you", "name what you'd rather have", "one dry sentence", "accept it as your due",
+            "wave it off", "manners surprise you", "be briefly, suspiciously kind", "one dry sentence", "accept it as your due",
         };
         static readonly string[] Bye =
         {
