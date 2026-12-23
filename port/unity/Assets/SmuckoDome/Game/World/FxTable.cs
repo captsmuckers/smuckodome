@@ -19,7 +19,7 @@ namespace SmuckoDome.Game.World
         public static readonly Dictionary<string, (string Fx, float Scale)> Rows = new Dictionary<string, (string, float)>
         {
             // game.gd fx(kind): the shared events every mode sends (GameSession.Fx)
-            ["poof"] = ("smoke_puff", 0.8f),
+            ["poof"] = (FxGrit.Name, 1f),   // (a few chips and crumbs, no cloud: the owner wants no smoke, and it hid what one was looking at)
             ["lobby:poof"] = ("", 0f),   // (the yard and the casino: nothing. A thing that is put back, a bounce, a bag on the board, a change of clothes: each made a grey cloud, and the owner wants no smoke)
             ["boom"] = ("explosion", 0.8f),
             ["_c_boom"] = ("explosion", 0.8f),
@@ -27,11 +27,11 @@ namespace SmuckoDome.Game.World
             ["splat"] = ("splat_burst", 0.8f),
             ["steam"] = ("steam", 0.8f),
             ["fire"] = ("fire_burst", 0.7f),
-            ["impact_heavy"] = ("smoke_puff", 0.4f),
-            ["impact_light"] = ("smoke_puff", 0.22f),
+            ["impact_heavy"] = (FxGrit.Name, 0.7f),
+            ["impact_light"] = (FxGrit.Name, 0.35f),
             ["gust"] = ("wind", 0.8f),
             ["hiccup"] = ("bubbles", 0.6f),
-            ["tape"] = ("smoke_puff", 0.15f),
+            ["tape"] = (FxGrit.Name, 0.25f),
             ["hoop"] = ("sparks", 0.45f),   // (the yard: a ball through the ring)
             // Kart: cartoony (blasts, spin-outs and shields poof in cartoon smoke; hooks and bullets spark)
             ["kart:poof"] = ("cartoon_poof", 0.9f),
@@ -65,11 +65,11 @@ namespace SmuckoDome.Game.World
             // Deadline (realistic): blood on a hit, a fire explosion, smoke
             ["deadline:blood"] = ("blood", 1.2f),
             ["deadline:boom"] = ("fire_explosion", 0.9f),
-            ["deadline:poof"] = ("smoke_puff", 0.7f),
+            ["deadline:poof"] = (FxGrit.Name, 1f),
             ["deadline:spawn"] = ("dust_ground", 0.6f),
             // Sentai (the giant robot fight): big explosions, impacts, ground dust, sparks
             ["sentai:boom"] = ("explosion_big", 1.0f),
-            ["sentai:hit"] = ("smoke_puff", 0.6f),
+            ["sentai:hit"] = (FxGrit.Name, 1f),
             ["sentai:spark"] = ("sparks", 1.2f),
             ["sentai:dust"] = ("dust_ground", 0.8f),
             // Paintball: the burst where a ball lands (tinted the team's colour)
@@ -103,7 +103,7 @@ namespace SmuckoDome.Game.World
         }
 
         /// <summary>Is there a pack effect for this event (in mode)?</summary>
-        public static bool Has(string evt, string mode = "") => Row(evt, mode) is { } r && Prefab(r.Fx) != null;
+        public static bool Has(string evt, string mode = "") => Row(evt, mode) is { } r && (r.Fx == FxGrit.Name ? Build.Draws : Prefab(r.Fx) != null);
 
         /// <summary>Plays the event's effect at pos (Godot space), size times its scale, turned to face dir (Godot space;
         /// zero = upright), tinted (null = the pack's colours). False when there is nothing to play: draw the old look.</summary>
@@ -117,6 +117,18 @@ namespace SmuckoDome.Game.World
                 return false;
             if (row.Fx == "")
                 return true;   // (this mode shows nothing for it)
+            if (row.Fx == FxGrit.Name)
+            {
+                if (!Build.Draws)
+                    return false;
+                Sweep();
+                if (_live.Count < MaxLive)
+                {
+                    _live.Add((FxGrit.Throw(pos, Mathf.Max(0.05f, size * row.Scale), tint), Time.time + FxGrit.Life));
+                    Played++;
+                }
+                return true;
+            }
             var prefab = Prefab(row.Fx);
             if (prefab == null)
                 return false;
