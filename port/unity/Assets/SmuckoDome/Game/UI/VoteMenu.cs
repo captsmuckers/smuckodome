@@ -107,7 +107,8 @@ namespace SmuckoDome.Game.UI
             scroll.Add(_grid = Flow("grid"));
 
             var det = S.Card(S.Cream, 14, 4, "details");
-            det.style.width = 380;
+            det.style.width = 356;
+            det.style.flexShrink = 0;   // (the cards share what is left)
             body.Add(det);
             var dpic = new VisualElement();
             dpic.style.height = 150;
@@ -125,7 +126,10 @@ namespace SmuckoDome.Game.UI
                 _dTypes.Add(tb);
             }
             det.Add(_dGoal = S.Text("", 16, S.Ink, true, "d_goal"));
-            det.Add(_dHow = S.Text("", 13, S.Muted, false, "d_how"));
+            // (in a short, wide window the how-to is longer than its place: it scrolls)
+            var how = new ScrollView(ScrollViewMode.Vertical) { name = "how_scroll", horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+            how.Add(_dHow = S.Text("", 13, S.Muted, false, "d_how"));
+            det.Add(how);
             det.Add(_dVotes = S.Text("", 14, S.Green, true, "d_votes"));
             foreach (var l in new[] { _dName, _dGoal, _dHow, _dVotes })
                 l.style.whiteSpace = WhiteSpace.Normal;
@@ -149,9 +153,8 @@ namespace SmuckoDome.Game.UI
             foreach (var e in det.Children())
                 e.style.flexShrink = 0;
             dpic.style.flexShrink = 100;
-            dpic.style.minHeight = 40;
-            _dHow.style.flexShrink = 1;
-            _dHow.style.overflow = Overflow.Hidden;
+            dpic.style.minHeight = 72;
+            how.style.flexShrink = 1;
         }
 
         static VisualElement Row(float gap)
@@ -177,7 +180,7 @@ namespace SmuckoDome.Game.UI
 
         VisualElement _dPic = null!;
         ScrollView _scroll = null!;
-        const float HeadH = 26f, Gap = 10f, TileW = 186f, TileH = 172f, TextH = 84f;
+        const float HeadH = 26f, Gap = 10f, TileW = 186f, TileH = 172f, TextH = 88f;
         float _tileW = TileW, _tileH = TileH;
 
         /// <summary>The tiles share the room there is: as many columns and whole rows as fit at about their usual size, stretched to fill it,
@@ -227,6 +230,7 @@ namespace SmuckoDome.Game.UI
             {
                 string ff = f;
                 var c = S.Btn(text, S.Paper, S.Ink, () => { M!.SetFilter(ff); Paint(); }, 15, "chip_" + f);
+                c.style.whiteSpace = WhiteSpace.NoWrap;
                 c.focusable = false;   // (vote_menu.gd:126 FOCUS_NONE: LB / RB switch filters, the focus stays in the grid)
                 _chips.Add(c);
                 _chipBtns[f] = c;
@@ -321,10 +325,10 @@ namespace SmuckoDome.Game.UI
             text.style.flexShrink = 0;
             S.Pad(text, 9, 6);
             t.B.Add(text);
-            var n = S.Text(card.Title, 15, S.Ink, true, "title");
+            var n = S.Text(card.Title, 14, S.Ink, true, "title");
             n.style.overflow = Overflow.Hidden;
             n.style.whiteSpace = WhiteSpace.Normal;
-            n.style.maxHeight = 38;
+            n.style.flexShrink = 0;
             text.Add(n);
             var row = Row(4);
             row.style.marginTop = 2;
@@ -333,6 +337,7 @@ namespace SmuckoDome.Game.UI
             t.Tag = S.Text("", 11, S.Blue, true, "tag");
             t.Tag.style.flexGrow = 1;
             t.Tag.style.overflow = Overflow.Hidden;
+            t.Tag.style.whiteSpace = WhiteSpace.NoWrap;
             row.Add(t.Tag);
             t.Mine = S.Text("YOUR VOTE", 10, S.Cream, true, "mine");
             S.Box(t.Mine, S.Ink, 7, 2, 0);
