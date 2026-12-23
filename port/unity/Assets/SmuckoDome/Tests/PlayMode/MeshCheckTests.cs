@@ -33,5 +33,18 @@ namespace SmuckoDome.Tests.PlayMode
             Assert.Less(Vector3.Angle(n[6], Vector3.back), 0.1f, "a short one keeps its direction");
             Assert.AreEqual(Vector3.back, n[7], "a good one stays as it was");
         }
+
+        [Test]
+        public void AFinishedMeshIsHealedToo()
+        {
+            var m = new Mesh();
+            m.SetVertices(new List<Vector3> { Vector3.zero, new Vector3(0, 0, 1e-4f), new Vector3(1e-4f, 0, 0), Vector3.one });
+            m.SetTriangles(new List<int> { 0, 1, 2, 3, 3, 3 }, 0);
+            m.SetNormals(new List<Vector3> { Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero });
+            MeshCheck.Heal(m);
+            Assert.AreEqual(0, MeshCheck.Bad(new List<Vector3>(m.normals)));
+            Assert.Less(Vector3.Angle(m.normals[0], Vector3.up), 0.1f);
+            Object.DestroyImmediate(m);
+        }
     }
 }

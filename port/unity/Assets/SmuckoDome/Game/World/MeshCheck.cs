@@ -83,6 +83,22 @@ namespace SmuckoDome.Game.World
             return n;
         }
 
+        /// <summary>The same for a mesh that has been through RecalculateNormals (it leaves a corner of nothing but thin faces at zero).</summary>
+        public static void Heal(Mesh m)
+        {
+            var n = new List<Vector3>();
+            m.GetNormals(n);
+            if (Bad(n) == 0)
+                return;
+            var v = new List<Vector3>();
+            m.GetVertices(v);
+            var t = new List<int>();
+            for (int i = 0; i < m.subMeshCount; i++)
+                if (m.GetTopology(i) == MeshTopology.Triangles)
+                    t.AddRange(m.GetTriangles(i));
+            m.SetNormals(Heal(v, n, t));
+        }
+
         /// <summary>One long, however short it was; zero only for zero (and for what isn't a number).</summary>
         static Vector3 Unit(Vector3 d)
         {

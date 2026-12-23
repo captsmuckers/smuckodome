@@ -540,6 +540,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             mesh.SetUVs(0, uv);
             mesh.SetTriangles(t, 0);
             mesh.RecalculateNormals();
+            SmuckoDome.Game.World.MeshCheck.Heal(mesh);
             mesh.RecalculateBounds();
             RockMesh.Put(Root, "shaft", mesh, m, false);
         }
