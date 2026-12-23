@@ -298,7 +298,7 @@ namespace SmuckoDome.App.Lobby
                 return null;
             var eye = L.At(PkAt + Rim(i, 1.5f)) + new Vec3(0, 2.15f, 0);
             var look = L.At(PkAt + Rim(i, -0.5f)) + new Vec3(0, Top, 0);
-            return new CasinoFocus { Pos = eye, Fw = Vec3.Normalize(look - eye), Look = false, Key = i.ToString() };
+            return new CasinoFocus { Pos = eye, Fw = Vec3.Normalize(look - eye), Look = true, Key = i.ToString() };
         }
     }
 }

@@ -66,7 +66,7 @@ namespace SmuckoDome.Modes.TowerWars
         public void Read(NetReader r)
         {
             A = (int)r.VarInt();
-            var c = new int[(int)r.VarInt()];
+            var c = new int[r.Count(1)];
             for (int i = 0; i < c.Length; i++)
                 c[i] = (int)r.VarInt();
             Cells = c;

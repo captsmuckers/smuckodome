@@ -76,30 +76,23 @@ namespace SmuckoDome.App.Lobby
         /// <summary>slots.gd:745-754 _cabinet: the placeholder cabinet (simple shapes), per machine (its console desk with it).</summary>
         void BuildLooks()
         {
+            BuildCabinets();   // (SlotsLook.cs)
             for (int i = 0; i < Roots.Count; i++)
             {
                 var r = Roots[i];
-                var col = Cols[i];
-                var dk = Dark(col, 0.25f);
-                Mc[i].Cab = Bld.Box(r, new Vec3(0.8f, 0.88f, 1.12f), new Vec3(0, 0.44f, 0), dk, default, false);
-                Bld.Box(r, new Vec3(0.9f, 0.62f, 0.08f), new Vec3(-0.05f, 1.32f, -0.56f), col, default, false);
-                Bld.Box(r, new Vec3(0.9f, 0.62f, 0.08f), new Vec3(-0.05f, 1.32f, 0.56f), col, default, false);
-                Bld.Box(r, new Vec3(0.12f, 0.62f, 1.12f), new Vec3(-0.44f, 1.32f, 0), new Rgba(0.12f, 0.08f, 0.1f), default, false);
-                Bld.Box(r, new Vec3(0.9f, 0.7f, 1.2f), new Vec3(-0.05f, 2.0f, 0), col, default, false);
-                Bld.Box(r, new Vec3(0.92f, 0.08f, 1.24f), new Vec3(-0.05f, 2.36f, 0), Dark(col, 0.35f), default, false);
-                Bld.Box(r, new Vec3(0.4f, 0.78f, 1.1f), new Vec3(0.6f, 0.39f, 0), Dark(col, 0.35f), default, false);   // (under the desk)
-                new KitBuilder(r).Desk(Desk, DeskN(), DeskD(), 1.12f, (float)DeskDepth).Done();   // (it lay turned by 90 degrees until 2026-12-23)
+                Mc[i].Cab = r.gameObject;
                 // slots.gd:676 + 786-793 _led: the WIN read-out on the frame over the reels
-                Mc[i].WinT = Bld.LabelText(r, "", new Vec3(0.44f, 1.67f, 0), 40, new Rgba(0.5f, 1, 0.5f), false, 0.0025, 0, null, 90.0, false);
+                Mc[i].WinT = Bld.LabelText(r, "", new Vec3(0.356f, 1.655f, 0), 40, new Rgba(0.5f, 1, 0.5f), false, 0.0025, 0, null, 90.0, false);
                 Paytable(r, Mc[i]);
                 FillPaytable(Mc[i]);
             }
         }
 
         /// <summary>slots.gd:795-823 PAY_ROWS: the symbol and the name of each paytable line.</summary>
+        static (int, string) Row(int sym) => (sym, "3 " + S.Symbols[sym].Many);
         static readonly (int Sym, string Name)[] PayRows =
         {
-            (5, "3 GOLDEN TOILETS"), (4, "3 CAKES"), (3, "3 BURGERS"), (0, "3 HOT DOGS"), (2, "3 PIES"), (1, "3 DONUTS"), (0, "ANY 2 HOT DOGS"), (0, "ANY HOT DOG"),
+            Row(5), Row(4), Row(3), Row(0), Row(2), Row(1), (0, "ANY 2 " + S.Symbols[0].Many), (0, "ANY " + S.Symbols[0].Name),
         };
         /// <summary>slots.gd:40 TILE: each symbol's tile colour.</summary>
         static readonly Rgba[] Tile =
@@ -108,20 +101,20 @@ namespace SmuckoDome.App.Lobby
             new Rgba(1.0f, 0.88f, 0.4f),
         };
 
-        /// <summary>slots.gd:800-823 _paytable: the paytable on the top glass (the head, then a name and its pay a line).</summary>
+        /// <summary>slots.gd:800-823 _paytable: the pays on the top glass (the symbols themselves are SlotsLook's; here each line's number at the bet).</summary>
         static void Paytable(Transform root, MachineView mc)
         {
-            const float x = 0.42f;
-            mc.PayT.Add(Bld.LabelText(root, "PAYS", new Vec3(x, 2.25f, 0), 30, new Rgba(1, 0.95f, 0.7f), false, 0.0022, 0, null, 90.0, false));
             for (int k = 0; k < PayRows.Length; k++)
             {
-                float y = 2.17f - k * 0.058f;
-                Bld.LabelText(root, PayRows[k].Name, new Vec3(x, y, 0.46f), 26, Tile[PayRows[k].Sym].Lightened(0.15), false, 0.0022, 0, null, 90.0, false)?.Align(-1);
-                var pay = Bld.LabelText(root, "", new Vec3(x, y, -0.46f), 26, k > 0 ? new Rgba(1, 1, 0.85f) : new Rgba(1, 0.85f, 0.25f), false, 0.0022, 0, null, 90.0, false);
+                var pay = Bld.LabelText(root, "", SlotsView.PayAt(k), 30, k > 0 ? new Rgba(1, 0.95f, 0.80f) : new Rgba(1, 0.80f, 0.25f), false, 0.0022, 0, null, 90.0, false);
                 pay?.Align(1);
                 mc.PayT.Add(pay);
             }
         }
+
+        /// <summary>The pays' lines for the look: which symbol, how many of it.</summary>
+        internal static int PayLines => PayRows.Length;
+        internal static (int Sym, int N) PayLine(int k) => (PayRows[k].Sym, k < 6 ? 3 : 8 - k);
 
         /// <summary>slots.gd:826-832 _fill_paytable: the pays in chips at the machine's bet (the jackpot's share of the pot).</summary>
         void FillPaytable(MachineView mc)
@@ -129,12 +122,10 @@ namespace SmuckoDome.App.Lobby
             if (mc.PayT.Count == 0 || mc.PayKey == (mc.Bet, JpShown))
                 return;
             mc.PayKey = (mc.Bet, JpShown);
-            if (mc.PayT[0] is WText head)
-                head.Text = "PAYS  (bet " + mc.Bet + ")";
-            for (int k = 0; k < PayRows.Length && k + 1 < mc.PayT.Count; k++)
+            for (int k = 0; k < PayRows.Length && k < mc.PayT.Count; k++)
             {
                 int x = k < 6 ? S.Three[PayRows[k].Sym] : S.Dogs[8 - k];
-                if (mc.PayT[k + 1] is WText pl)
+                if (mc.PayT[k] is WText pl)
                     pl.Text = x < 0 ? ChipsRules.Fmt(JpShown * mc.Bet / S.MaxBet) : ChipsRules.Fmt(mc.Bet * x);
             }
         }

@@ -212,19 +212,11 @@ namespace SmuckoDome.Modes.Kart.Tracks
             {
                 Pics.Rows(N, y =>
                 {
+                    var pts = new RockMesh.Scatter(stackalloc double[50], n, seed, 0.12f, 0.76f);
                     for (int x = 0; x < N; x++)
                     {
-                        float fx = x * (float)n / N, fy = y * (float)n / N, d1 = 9f, d2 = 9f, tone = 0f;
-                        int cx = (int)fx, cy = (int)fy;
-                        for (int j = -2; j <= 2; j++)
-                            for (int i = -2; i <= 2; i++)
-                            {
-                                int gx = (cx + i + n) % n, gy = (cy + j + n) % n;
-                                float dx = cx + i + 0.12f + 0.76f * Hs(gx, gy, seed) - fx, dy = cy + j + 0.12f + 0.76f * Hs(gx, gy, seed + 1) - fy;
-                                float d = Mathf.Sqrt(dx * dx + dy * dy);
-                                if (d < d1) { d2 = d1; d1 = d; tone = Hs(gx, gy, seed + 2); }
-                                else if (d < d2) d2 = d;
-                            }
+                        pts.At(x * (float)n / N, y * (float)n / N);
+                        float d1 = pts.D1, d2 = pts.D2, tone = Hs(pts.Gx, pts.Gy, seed + 2);
                         float e = d2 - d1, grain = 0.93f + 0.1f * Hs(x / 3, y / 3, seed + 3);
                         var c = Color.Lerp(lo, hi, tone) * grain * (0.82f + 0.18f * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((e - gap) / 0.12f)));
                         c = Color.Lerp(joint * (0.8f + 0.5f * Hs(x / 4, y / 4, seed + 4)), c, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((e - gap * 0.5f) / (gap * 0.6f))));

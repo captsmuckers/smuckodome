@@ -184,6 +184,13 @@ namespace SmuckoDome.Core.Bartender
             var timings = new Dictionary<string, double>();
             var (action0, brainDrink, aS) = await PickActionAndDrinkAsync(player, text, state, ct).ConfigureAwait(false);
             timings["llm_action_s"] = Math.Round(aS, 3);
+            // ("What's your name?" got a Suds poured and rung up: a question about something else orders nothing, whatever the action call says)
+            if ((action0 == "pour" || action0 == "slide_drink" || brainDrink != "") && AsksSomethingElse(text))
+            {
+                brainDrink = "";
+                if (action0 == "pour" || action0 == "slide_drink")
+                    action0 = "wipe_glass";
+            }
             if (LineText.ThanksOnly(text))
                 brainDrink = "";   // (2026-12-22: "Cheers." over a drink named it again, and rang up another)
             // the order is decided before her line is written, and her line is told it (2026-12-20 PC take 2)
@@ -609,6 +616,14 @@ namespace SmuckoDome.Core.Bartender
         /// </summary>
         public static string RetryNote(string why, string text) =>
             "\nNot that (" + why + "). Answer this instead, with a new line: " + Prompts.Repr(text);
+
+        static readonly System.Text.RegularExpressions.Regex Wants = new System.Text.RegularExpressions.Regex(
+            @"\b(?:drink|drinks|glass|round|thirsty|something|anything|whatever|same|more|another|again|refill|hit me|fill|top|pick|choose|usual|get|give|gimme|have|pour|make|take|want|bring|need|order|serve)\b");
+
+        /// <summary>A question that asks for no drink: none named, no word of wanting one ("What's your name?", "Where are you from?").</summary>
+        public static bool AsksSomethingElse(string text) =>
+            IsQuestion(text) && SmuckoDome.Core.Casino.BarMenu.Match(text) < 0 && SmuckoDome.Core.Casino.BarMenu.OffMenuDrink(text) == ""
+            && !Wants.IsMatch(SmuckoDome.Core.Casino.BarMenu.Normalize(text));
 
         /// <summary>The line opens with a drink's name ("Pacifico. ...", "The Grandma. ...").</summary>
         public static bool OpensWithDrink(string say)

@@ -97,7 +97,7 @@ namespace SmuckoDome.App.Lobby
             VBox(m, new Vec3(5.2f, 1.0f, 0.1f), C + new Vec3(ax, 3.85f, z - 0.06f), new Rgba(0.1f, 0.06f, 0.1f));
             // (what's in there: the way in is under the arrows)
             int gi = 0;
-            foreach (var g in new[] { "joystick", "balloon", "down", "keno", "chicken" })
+            foreach (var g in new[] { "joystick", "balloon", "down", "keno", "jaywalk" })
                 CasinoSigns.Pic(m, g, C + new Vec3(ax + 1.98f - 0.99f * gi++, 3.85f, z - 0.11f), g == "down" ? 0.66f : 0.68f, 180f, false);
             for (int i = 0; i < 16; i++)
             {

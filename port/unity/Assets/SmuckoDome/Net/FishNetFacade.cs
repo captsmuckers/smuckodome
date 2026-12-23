@@ -49,6 +49,10 @@ namespace SmuckoDome.Net
         /// <summary>Who has registered (the roster sets this; until then nobody is in the audience).</summary>
         public Func<IReadOnlyList<int>>? AudienceSource;
 
+        /// <summary>Server: has this peer joined (the roster sets this)? From anybody else the host hears only their request to join:
+        /// without the room's password no other message is even read.</summary>
+        public Func<int, bool>? Joined;
+
         public FishNetFacade(NetworkManager nm, Role role)
         {
             _nm = nm;
@@ -255,6 +259,9 @@ namespace SmuckoDome.Net
             _nm.ClientManager.Broadcast(p, ChannelOf(delivery));
         }
 
+        /// <summary>Server: the address a connected peer comes from ("" when unknown). For telling people apart, never for the log.</summary>
+        public string AddressOf(int pid) => _role != Role.Client && _conns.ContainsKey(pid) ? _nm.TransportManager.Transport.GetConnectionAddress(pid - 2) : "";
+
         /// <summary>Server: drop a peer (net.gd:255-258 disconnect_peer).</summary>
         public void Disconnect(int pid)
         {
@@ -271,11 +278,16 @@ namespace SmuckoDome.Net
                 kv.Value.Reset(stream);
         }
 
+        /// <summary>(tests) every message as it leaves, whoever it's for.</summary>
+        public Action<ushort, ArraySegment<byte>>? Outgoing;
+
         ArraySegment<byte> Encode<T>(T msg) where T : INetMessage
         {
             _w.Reset();
             msg.Write(_w);
-            return _w.ToSegment();
+            var body = _w.ToSegment();
+            Outgoing?.Invoke(IdOf<T>(), body);
+            return body;
         }
 
         void SendTo(int pid, ushort id, ArraySegment<byte> body, Delivery delivery, int stream)
@@ -318,6 +330,8 @@ namespace SmuckoDome.Net
         void OnServerPacket(NetworkConnection conn, SdPacket p, Channel ch)
         {
             int pid = conn.ClientId + 2;
+            if (!Let(pid, p.Id, p.Body.Count))
+                return;
             if (p.Seq != 0 && !SeqIn(pid).Accept(p.Stream, p.Seq))
                 return;
             DeliverServer(pid, p.Id, p.Body);
@@ -330,16 +344,73 @@ namespace SmuckoDome.Net
             DeliverClient(p.Id, p.Body);
         }
 
+        // ---- what the host takes from a client: only from somebody who joined, nothing too long, not without end; and one handler's
+        // fault stays with that handler. Nobody is thrown out for any of it: it could be a fault of ours, and an innocent friend.
+
+        readonly Dictionary<int, SendBudget> _budget = new Dictionary<int, SendBudget>();
+        /// <summary>What was logged about whom (a flood of bad messages must not fill the log too).</summary>
+        readonly HashSet<(int Pid, ushort Id, string What)> _told = new HashSet<(int, ushort, string)>();
+        static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+
+        /// <summary>Messages dropped: from somebody who hasn't joined, too long, too many, unreadable; and faults in handlers.</summary>
+        public long FromStrangers, TooLong, TooMany, Unreadable, Faults;
+
+        bool Let(int pid, ushort id, int bytes)
+        {
+            if (!_conns.ContainsKey(pid))
+                return false;
+            if (id != MessageIds.Register && !(Joined != null && Joined(pid)))
+            {
+                FromStrangers++;   // (also what an honest one sends right behind a refused request: not worth a line)
+                return false;
+            }
+            if (bytes > MessageLimits.MaxBytes(id))
+            {
+                TooLong++;
+                Tell(pid, id, "is too long (" + bytes + " bytes)");
+                return false;
+            }
+            if (!_budget.TryGetValue(pid, out var b))
+                _budget[pid] = b = new SendBudget();
+            if (!b.Take(bytes, Clock.Elapsed.TotalSeconds))
+            {
+                TooMany++;
+                Tell(pid, 0, "came on top of too many");
+                return false;
+            }
+            return true;
+        }
+
+        void Tell(int pid, ushort id, string what)
+        {
+            string kind = what.Substring(0, Math.Min(6, what.Length));
+            if (_told.Add((pid, id, kind)))
+                UnityEngine.Debug.LogWarning("SmuckoDome.Net: dropped a message " + (id != 0 ? id + " " : "") + "from peer " + pid + ": it " + what);
+        }
+
         void DeliverServer(int pid, ushort id, ArraySegment<byte> body)
         {
             if (!_serverHandlers.TryGetValue(id, out var list) || list.Count == 0)
                 return;
-            var m = Decode(_serverMsg, id, body);
+            var m = Decode(_serverMsg, id, body, pid);
             if (m == null)
                 return;
             for (int i = list.Count - 1; i >= 0; i--)
-                if (i < list.Count)
+            {
+                if (i >= list.Count)
+                    continue;
+                try
+                {
                     list[i](pid, m);
+                }
+                catch (Exception e)
+                {
+                    // (FishNet would throw the sender out for it, or drop the rest of the packet)
+                    Faults++;
+                    if (_told.Add((pid, id, "fault")))
+                        UnityEngine.Debug.LogException(e);
+                }
+            }
         }
 
         void DeliverClient(ushort id, ArraySegment<byte> body)
@@ -354,7 +425,8 @@ namespace SmuckoDome.Net
                     list[i](m);
         }
 
-        INetMessage? Decode(Dictionary<ushort, INetMessage> cache, ushort id, ArraySegment<byte> body)
+        /// <summary>pid: the client it came from (0: from the server).</summary>
+        INetMessage? Decode(Dictionary<ushort, INetMessage> cache, ushort id, ArraySegment<byte> body, int pid = 0)
         {
             if (!cache.TryGetValue(id, out var m))
             {
@@ -364,11 +436,17 @@ namespace SmuckoDome.Net
             }
             try
             {
-                m.Read(new NetReader(body));
+                m.Read(new NetReader(body, finite: pid != 0));
             }
             catch (Exception e)
             {
-                UnityEngine.Debug.LogWarning("SmuckoDome.Net: dropped a bad message " + id + ": " + e.Message);
+                if (pid != 0)
+                {
+                    Unreadable++;
+                    Tell(pid, id, "can't be read (" + e.Message + ")");
+                }
+                else
+                    UnityEngine.Debug.LogWarning("SmuckoDome.Net: dropped a bad message " + id + ": " + e.Message);
                 return null;
             }
             return m;
@@ -394,6 +472,8 @@ namespace SmuckoDome.Net
                 _connOrder.Remove(pid);
                 _seqOut.Remove(pid);
                 _seqIn.Remove(pid);
+                _budget.Remove(pid);
+                _told.RemoveWhere(x => x.Pid == pid);   // (the number goes to somebody else)
                 PeerDisconnected?.Invoke(pid);
             }
         }

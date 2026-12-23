@@ -32,8 +32,9 @@ namespace SmuckoDome.Game.Kick
     /// - Anyone on the server can start a VOTE KICK on someone else. It passes when more than half of the other humans
     ///   (everyone but the target; bots don't vote) say yes within VOTE_TIME; it fails as soon as it can't pass, or when
     ///   the time runs out. One vote at a time; each starter waits COOLDOWN before another; it needs MIN_VOTERS.
-    /// - A kicked player is told why, dropped, and can't come back for BAN_TIME (by name and by peer id: Roster asks
-    ///   <see cref="BanReason"/> at register).
+    /// - A kicked player is told why, dropped, and can't come back for BAN_TIME: not under that name, not from that home
+    ///   (<see cref="Home"/>), not with that wallet. (A connection's number says nothing: it's new each time.) What they share with
+    ///   somebody who is still here (two in one home) isn't held against them: that would shut out the other when their connection drops.
     /// Everything is decided on the server; clients only ask and draw the state it sends (twice a second while a vote runs).
     /// </summary>
     public sealed class KickNet : IDisposable
@@ -52,8 +53,10 @@ namespace SmuckoDome.Game.Kick
         public Func<double> Clock = () => _sw.Elapsed.TotalSeconds;
 
         // server
-        /// <summary>"name:&lt;lower name&gt;" / "peer:&lt;id&gt;" -&gt; the time the ban ends.</summary>
+        /// <summary>"name:&lt;lower name&gt;" / "home:&lt;address&gt;" / "wallet:&lt;key&gt;" -&gt; the time the ban ends.</summary>
         public readonly Dictionary<string, double> Bans = new Dictionary<string, double>();
+        /// <summary>Server: a peer's home ("" = can't be told; tests set it).</summary>
+        public Func<int, string> HomeOf;
         /// <summary>Names turned away by a ban (tests).</summary>
         public readonly List<string> Refused = new List<string>();
         readonly Dictionary<int, double> _cool = new Dictionary<int, double>();
@@ -86,6 +89,7 @@ namespace SmuckoDome.Game.Kick
             _s = s;
             _net = net;
             _ro = roster;
+            HomeOf = pid => Home(net is FishNetFacade f ? f.AddressOf(pid) : "");
             if (net.IsServer)
             {
                 _subs.Add(net.OnServer<KickAskMsg>((pid, m) =>
@@ -95,6 +99,7 @@ namespace SmuckoDome.Game.Kick
                     else VoteBy(pid, m.Yes);
                 }));
                 roster.BanReason = BanReason;
+                s.Wallets.Turned = WalletTurned;
                 roster.PlayerLeft += OnLeft;
             }
             else
@@ -121,8 +126,17 @@ namespace SmuckoDome.Game.Kick
             foreach (var k in new List<string>(Bans.Keys))
                 if (Bans[k] <= now)
                     Bans.Remove(k);
-            double until = Math.Max(Bans.TryGetValue("name:" + pname.Trim().ToLowerInvariant(), out var a) ? a : 0.0,
-                Bans.TryGetValue("peer:" + pid, out var b) ? b : 0.0);
+            string home = Bans.Count > 0 ? HomeOf(pid) : "";
+            return Turn(pname, Math.Max(Bans.TryGetValue("name:" + pname.Trim().ToLowerInvariant(), out var a) ? a : 0.0,
+                home != "" && Bans.TryGetValue("home:" + home, out var b) ? b : 0.0), now);
+        }
+
+        /// <summary>The wallet a player opened is a kicked one's: they are back under another name.</summary>
+        string WalletTurned(int pid, string key) =>
+            Bans.TryGetValue("wallet:" + key, out var until) ? Turn(_ro.Players[pid].Name, until, Clock()) : "";
+
+        string Turn(string pname, double until, double now)
+        {
             if (until <= now)
                 return "";
             Refused.Add(pname);
@@ -133,8 +147,37 @@ namespace SmuckoDome.Game.Kick
         void Ban(int pid)
         {
             double until = Clock() + BanTime;
-            Bans["peer:" + pid] = until;
             Bans["name:" + _ro.Players[pid].Name.ToLowerInvariant()] = until;
+            string home = HomeOf(pid), key = WalletKey(pid);
+            foreach (var kv in _ro.Players)
+            {
+                if (kv.Key == pid)
+                    continue;
+                if (home != "" && HomeOf(kv.Key) == home)
+                    home = "";
+                if (key != "" && WalletKey(kv.Key) == key)
+                    key = "";
+            }
+            if (home != "")
+                Bans["home:" + home] = until;
+            if (key != "")
+                Bans["wallet:" + key] = until;
+        }
+
+        string WalletKey(int pid) => _s.Wallets.Wallets.TryGetValue(pid, out var w) ? w.Key : "";
+
+        /// <summary>The home an address belongs to: an IPv4 address, or the first half of an IPv6 one (the rest changes from day to day). "" for this very
+        /// computer: friends who come through a tunnel all seem to be here.</summary>
+        public static string Home(string address)
+        {
+            if (!System.Net.IPAddress.TryParse(address, out var a))
+                return "";
+            if (a.IsIPv4MappedToIPv6)
+                a = a.MapToIPv4();
+            if (System.Net.IPAddress.IsLoopback(a))
+                return "";
+            var b = a.GetAddressBytes();
+            return b.Length == 4 ? a.ToString() : BitConverter.ToString(b, 0, 8);
         }
 
         /// <summary>kick.gd:72-92 remove (server): drop a player with a reason they will see, and ban them.</summary>

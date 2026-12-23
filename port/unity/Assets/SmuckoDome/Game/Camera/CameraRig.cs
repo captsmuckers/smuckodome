@@ -103,7 +103,7 @@ namespace SmuckoDome.Game.Camera
             camGo.transform.SetParent(go.transform, false);
             rig.Cam = camGo.AddComponent<UnityEngine.Camera>();
             rig.Cam.fieldOfView = 62f;
-            rig.Cam.nearClipPlane = 0.05f;
+            rig.Cam.nearClipPlane = NearLeast;
             return rig;
         }
 
@@ -284,7 +284,7 @@ namespace SmuckoDome.Game.Camera
             var pc = Profiles.CamOf(mode.MoveProfile);
             var focus = mode.CamFocus;
             _excl.Clear();
-            bool ride = false;
+            bool ride = false, race = false;
             double up = CameraMath.Up(PitchDeg);
             if (Session.PlayersByPeer.TryGetValue(WatchPeer != 0 ? WatchPeer : Session.Net.MyId, out var me) && me.Valid)
             {
@@ -300,7 +300,7 @@ namespace SmuckoDome.Game.Camera
                     // camera_rig.gd:166-175 (S-CAM-VEH): a mode's own chase camera (the kart race), else drift behind
                     _excl.Add(veh.Eid);
                     ChasePitch = null;
-                    bool chased = mode.ChaseCam(this, veh, dt);
+                    bool chased = race = mode.ChaseCam(this, veh, dt);
                     if (ChasePitch is double cp && LookIdle > 0.9)
                         PitchDeg += (float)((cp - PitchDeg) * (1.0 - Math.Exp(-4.0 * dt)));
                     if (!chased && veh is EntityBase vb)
@@ -375,6 +375,36 @@ namespace SmuckoDome.Game.Camera
             Cam.transform.SetPositionAndRotation(_camPos.ToUnity(), _camRot.ToUnity());
             if (ShakeOffset != UnityEngine.Vector2.zero)
                 Cam.transform.position += Cam.transform.right * ShakeOffset.x + Cam.transform.up * ShakeOffset.y;
+            if (race || _nearFar)
+                Cam.nearClipPlane = race ? NearNow() : NearLeast;
+            _nearFar = race;
+        }
+
+        const float NearLeast = 0.05f;
+        /// <summary>Behind a kart nothing nearer to the lens than this is drawn (m). The arm goes round whatever has a collider; what has none, or comes along (a hook's post, a
+        /// dragon's head, a rolling ball), the camera goes through, and it filled the picture. The camera itself never moves for it. 0: off.</summary>
+        public static float NearMost = 2f;
+        bool _nearFar;
+
+        /// <summary>As much of <see cref="NearMost"/> as cuts no hole into the world itself: no road, no wall in what's left out.</summary>
+        float NearNow()
+        {
+            if (!(Session.Physics is SessionPhysics phys))
+                return NearLeast;
+            var t = Cam.transform;
+            float high = Mathf.Tan(Cam.fieldOfView * 0.5f * Mathf.Deg2Rad), wide = high * Cam.aspect;
+            for (float n = Mathf.Min(NearMost, ArmLength * 0.4f); n > 0.3f; n *= 0.7f)
+            {
+                bool free = true;
+                for (int i = 0; i < 4 && free; i++)   // (what the lens sees up to there, in four steps)
+                {
+                    float to = n * (i + 1) * 0.25f;
+                    free = !phys.WorldIn(t.position + t.forward * (to - n * 0.125f), new Vector3(wide * to, high * to, n * 0.125f), t.rotation, 1u);
+                }
+                if (free)
+                    return n;
+            }
+            return NearLeast;
         }
     }
 }
