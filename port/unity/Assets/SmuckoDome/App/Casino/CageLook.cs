@@ -79,8 +79,8 @@ namespace SmuckoDome.App.Lobby
             }
             b.Done();
             Hoard(root, at);
-            CasinoRoom.PointLight(root, at + new Vec3(-1.15f, 2.30f, 0.05f), new Rgba(1f, 0.80f, 0.52f), 1.3f, 2.0f);
-            CasinoRoom.PointLight(root, at + new Vec3(1.15f, 2.30f, 0.05f), new Rgba(1f, 0.80f, 0.52f), 1.3f, 2.0f);
+            CasinoRoom.PointLight(root, at + new Vec3(-1.15f, 2.30f, 0.05f), new Rgba(1f, 0.80f, 0.52f), 0.7f, 2.0f);
+            CasinoRoom.PointLight(root, at + new Vec3(1.15f, 2.30f, 0.05f), new Rgba(1f, 0.80f, 0.52f), 0.7f, 2.0f);
         }
 
         static void Bar(KitBuilder b, float x, float z)
@@ -192,20 +192,22 @@ namespace SmuckoDome.App.Lobby
             }
             if (!(it.Tint is Rgba tc))
                 return;
+            // (under the cage's lamps a bright one's full colour burns out; the visor and the glasses, dark by themselves, need more)
+            float dim = up > 0f ? 2.4f : tc.R + tc.G + tc.B < 1.2f ? 1.6f : 0.62f;
             bool gold = tc.R > 0.95f && tc.G > 0.7f && tc.B < 0.4f;
             foreach (var r in m.GetComponentsInChildren<Renderer>(true))
             {
                 var mats = r.sharedMaterials;
                 for (int i = 0; i < mats.Length; i++)
                 {
-                    mats[i] = new Material(mats[i]) { color = new Color(tc.R, tc.G, tc.B, 1f) };
+                    mats[i] = new Material(mats[i]) { color = new Color(tc.R * dim, tc.G * dim, tc.B * dim, 1f) };
                     if (mats[i].HasProperty("_Metallic"))
                         mats[i].SetFloat("_Metallic", gold ? 0.55f : 0.45f);   // (a thing that is all mirror is black in a dark room)
                     if (mats[i].HasProperty("_Smoothness"))
                         mats[i].SetFloat("_Smoothness", gold ? 0.82f : 0.75f);
                 }
                 foreach (var x in mats)
-                    Mats.Glow(x, new Color(tc.R, tc.G, tc.B) * (up > 0f ? 0.22f : 0.06f));   // (the glasses are thin and dark: a little more)
+                    Mats.Glow(x, new Color(tc.R, tc.G, tc.B) * (up > 0f ? 0.50f : 0.015f));   // (the glasses are thin and dark: a little more)
                 r.sharedMaterials = mats;
             }
         }

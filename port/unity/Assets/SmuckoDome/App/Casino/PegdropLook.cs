@@ -58,7 +58,7 @@ namespace SmuckoDome.App.Lobby
         Renderer? _ghostBand;
         float _carX = float.NaN;
 
-        static readonly Rgba Rose = new Rgba(1f, 0.30f, 0.38f), Violet = new Rgba(0.17f, 0.065f, 0.36f), Deep = new Rgba(0.045f, 0.060f, 0.26f);
+        static readonly Rgba Rose = new Rgba(1f, 0.30f, 0.38f), Violet = new Rgba(0.115f, 0.042f, 0.25f), Deep = new Rgba(0.036f, 0.048f, 0.21f);
         static readonly Rgba Gold = new Rgba(1f, 0.72f, 0.20f), Green = new Rgba(0.25f, 0.95f, 0.45f), Dim = new Rgba(0.55f, 0.55f, 0.65f);
 
         /// <summary>Builds the board, the glass, the pegs, the header and the marker under the table's root. Null where nothing draws.</summary>
@@ -153,7 +153,7 @@ namespace SmuckoDome.App.Lobby
         {
             const float r = (float)P.PegR, d = PegdropTable.Depth;
             var b = new KitBuilder(transform, _c, default, "pegs");
-            var lens = CasinoKit.Lit(Rose, 0.22f);
+            var lens = Mats.Glowing(new Color(0.42f, 0.075f, 0.11f), Rose.ToUnity() * 0.16f, "peg lens");   // (dim: a struck one must stand out)
             foreach (var p in P.Pegs())
             {
                 // a turned brass pin from the back to the glass, a collar at its foot, a lens in its end
@@ -298,6 +298,17 @@ namespace SmuckoDome.App.Lobby
         /// <summary>Where a ball is t s after it was dropped, as BallAt, but with the bounce where it was: between two points of the path a
         /// strike bends it at the strike's own moment, the ball touching the peg.</summary>
         public static Vec2 Fine(List<Vec2> path, List<float> hits, double t)
+        {
+            var at = Between(path, hits, t);
+            // (never inside a peg: where strikes follow each other closely the straight way between two points cut its edge)
+            var p = P.Pegs()[Nearest(at)];
+            var off = at - p;
+            float len = off.Length();
+            const float touch = (float)(P.BallR + P.PegR);
+            return len < touch && len > 1e-3f ? p + off * (touch / len) : at;
+        }
+
+        static Vec2 Between(List<Vec2> path, List<float> hits, double t)
         {
             const double S = P.Sample * P.SimDt;
             int n = path.Count;

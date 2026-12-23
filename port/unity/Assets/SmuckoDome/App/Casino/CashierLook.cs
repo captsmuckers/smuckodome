@@ -83,7 +83,7 @@ namespace SmuckoDome.App.Lobby
             h.Bar(CasinoKit.Lit(new Rgba(1f, 0.82f, 0.55f), 2.4f), new[] { lamp + new Vec3(-0.12f, 0.302f, 0.03f), lamp + new Vec3(0.12f, 0.302f, 0.03f) }, 0.05f, 0.012f, false, 8);
             h.Done();
             Office(root, c, sill);
-            CasinoRoom.PointLight(root, c + new Vec3(0.10f, 2.18f, 0.22f), new Rgba(1f, 0.80f, 0.54f), 1.5f, 1.5f);
+            CasinoRoom.PointLight(root, c + new Vec3(0.10f, 2.18f, 0.22f), new Rgba(1f, 0.80f, 0.54f), 0.8f, 1.5f);
         }
 
         static void Office(Transform root, Vec3 c, float y)

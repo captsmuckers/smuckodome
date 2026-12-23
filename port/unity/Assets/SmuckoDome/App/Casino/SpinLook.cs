@@ -43,7 +43,8 @@ namespace SmuckoDome.App.Lobby
         static Material Enamel(Rgba c)
         {
             // (a little light of its own: the wheel is read from across the room)
-            var m = Mats.Glowing(new Color(c.R, c.G, c.B) * (c.R + c.G + c.B > 2.4f ? 0.52f : 0.66f), new Color(c.R * c.R, c.G * c.G, c.B * c.B) * 0.05f, "wheel enamel");
+            float k = c.R + c.G + c.B > 2.4f ? 0.55f : 0.70f;
+            var m = Mats.Glowing(new Color(c.R * k, c.G * k, c.B * k, 1f), new Color(c.R * c.R, c.G * c.G, c.B * c.B) * 0.05f, "wheel enamel");
             m.SetFloat("_Smoothness", 0.42f);
             return m;
         }

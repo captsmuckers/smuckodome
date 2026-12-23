@@ -46,7 +46,7 @@ namespace SmuckoDome.Tests.PlayMode
             }
             TestContext.WriteLine($"off {off:F3} inside {inside:F3} jump {jump:F3} touching {touching}/{strikes}");
             Assert.Less(off, 0.12, "metres from BallAt");
-            Assert.Less(inside, 0.03, "metres into a peg");
+            Assert.Less(inside, 0.001, "metres into a peg");
             Assert.Less(jump, 0.12, "metres in one picture at 120 a second");
             Assert.Greater(touching, strikes * 0.9, "strikes drawn touching");
         }
