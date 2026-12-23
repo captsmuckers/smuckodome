@@ -151,13 +151,6 @@ namespace SmuckoDome.Game.World.Sets
             Room(s, 13f, 8f, -0.02f);
         }
 
-        public static void CookoutLine(SetStage s)
-        {
-            s.Common(new SetStage.Style { Ground = "set/tiles", Tile = 2.4f, Tint = new Color(0.52f, 0.50f, 0.48f), Lift = 0.75f, Wall = Walls.Banquette });
-            s.Edge(14.8f, 9.8f, 0.02f, Neon[2] * 2f);
-            Room(s, 15f, 10f);
-        }
-
         public static void BigRick(SetStage s)
         {
             s.Common(new SetStage.Style { Ground = "set/dirt", Tile = 4f, Tint = new Color(0.85f, 0.8f, 0.78f), Wall = Walls.Boards });

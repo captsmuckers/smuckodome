@@ -36,7 +36,7 @@ namespace SmuckoDome.Game.World.Sets
             ["patio_panic"] = new Row(Club.Night, Club.PatioPanic),
             ["lawn_chairs"] = new Row(Club.Night, Club.LawnChairs),
             ["bucket_brigade"] = new Row(Club.Night, Club.BucketBrigade),
-            ["cookout_line"] = new Row(Club.Night, Club.CookoutLine),
+            // (cookout_line brings its own: CookoutLineMode.Configure)
             ["big_rick"] = new Row(Club.Night, Club.BigRick),
             ["yard_sale"] = new Row(Warehouse.Strip, PawnShop.Shop),
             ["prop_hunt"] = new Row(Warehouse.Strip, EvidenceRoom.Store, EvidenceRoom.Rooms),

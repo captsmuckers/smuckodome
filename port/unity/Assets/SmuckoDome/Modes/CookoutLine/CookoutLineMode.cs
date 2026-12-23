@@ -9,6 +9,7 @@ using SmuckoDome.Game;
 using SmuckoDome.Game.Entities;
 using SmuckoDome.Game.Modes;
 using SmuckoDome.Game.World;
+using SmuckoDome.Game.World.Sets;
 using SmuckoDome.Net;
 using UnityEngine;
 using R = SmuckoDome.Core.Modes.CookoutLine.CookRules;
@@ -22,7 +23,7 @@ using Quat = System.Numerics.Quaternion;
 namespace SmuckoDome.Modes.CookoutLine
 {
     /// <summary>
-    /// games/cookout_line/game.gd (COOKOUT LINE, Teams, best of 3) on RoundModeBase over Core <see cref="CookRules"/>
+    /// games/cookout_line/game.gd (COOKOUT LINE, here DIRTY DINER since 2026-12-23, Teams, best of 3) on RoundModeBase over Core <see cref="CookRules"/>
     /// (cards P4-CL-02..04). Cards: CL-07 (META, the level as primitives, the belt's surface velocity done here per tick:
     /// P4-S-BLD-07 isn't built), CL-08 (server wiring: the rules' state is synced from the entities before each rules call
     /// and their calls / velocity changes applied after, ingredient and tray props, board props, lab bots, filler bots),
@@ -30,14 +31,14 @@ namespace SmuckoDome.Modes.CookoutLine
     /// CookoutLineMode.Client.cs), CL-12..16 (labs: CookoutLineMode.Labs.cs). Bots: <see cref="CookBotsPort"/> (engine-side
     /// stand-in for the Core CL-05 stubs, plus CL-06). No mode messages (game.gd has no @rpc): state is in props,
     /// hud() and announce.
-    /// TODO-L2: models (table, lights, lanterns, burger, crowd), the board text (3D labels), sounds.
+    /// What's seen: <see cref="DinerLooks"/>, over the boxes below; they draw themselves only where nothing else does.
     /// </summary>
     public sealed partial class CookoutLineMode : RoundModeBase
     {
         public static readonly ModeMeta MetaTable = new ModeMeta
         {
             Id = "cookout_line",
-            Name = "COOKOUT LINE",
+            Name = "DIRTY DINER",
             Type = MatchFormat.Teams,
             Music = "sporty",
             Quick = true,
@@ -46,15 +47,15 @@ namespace SmuckoDome.Modes.CookoutLine
             Author = "Claude",
             Card = new ModeCard
             {
-                Goal = "Build the burgers on your team's order board and serve them through your window.",
+                Goal = "Two crews, one greasy grill: build the burgers on your order rail and push them through your hatch.",
                 How = new[]
                 {
-                    "{grab} buns and toppings off your belt. Cook raw patties on the grill: brown, not black.",
-                    "Hold a piece over your tray, {use} stacks it: bottom bun first, top bun last (swapped buns don't count).",
-                    "Carry or throw ({slap}) the tray into your window: exact order 2 points, right stuff in the wrong order 1.",
+                    "{grab} buns and toppings off your belt. Pink meat goes on the grill: serve it brown, not black.",
+                    "Hold a piece over your tray, {use} stacks it from the bottom up, as in the picture (swapped buns don't count).",
+                    "Carry or throw ({slap}) the tray into your hatch: exact order 2 points, right stuff in the wrong order 1.",
                     "Most points when the clock runs out takes the round. Best of 3.",
                 },
-                Tip = "Any burger in your window is your burger. Slap their tower, take their patties, throw the burnt ones at their heads.",
+                Tip = "Any burger in your hatch is your burger. Slap their tower, take their patties, throw the burnt ones at their heads.",
                 Team = "Teams",
             },
             ShotCam = "0,21,20,0,0,0.5",
@@ -109,6 +110,10 @@ namespace SmuckoDome.Modes.CookoutLine
         static List<object?> C(Rgba c) => L(c.R, c.G, c.B, c.A);
         static List<object?> V(Vec3 v) => L(v.X, v.Y, v.Z);
 
+        /// <summary>The kitchen's effects: nothing puffs, flares or flashes. Steam came off every piece of meat each 1.2 s, by the clock: gone, the meat itself says how
+        /// done it is. A flare-up throws crumbs (and the meat into the air), so does a piece that burns.</summary>
+        static readonly (string Evt, string Fx, float Size)[] Kitchen = { ("steam", "", 0f), ("boom", "", 0f), ("fire", FxGrit.Name, 0.9f) };
+
         public override void Configure()
         {
             base.Configure();
@@ -120,6 +125,9 @@ namespace SmuckoDome.Modes.CookoutLine
             TapeFlexDeg = R.TapeFlexDeg;
             TapeSnapLoad = R.TapeSnapLoad;
             PropsPassBarriers = true;   // Godot's props pass wall_in (thrown trays, rejected towers)
+            foreach (var (evt, fx, size) in Kitchen)
+                FxTable.Rows["cookout_line:" + evt] = (fx, size);
+            GameSets.Table["cookout_line"] = new GameSets.Row(DinerLooks.Late, DinerLooks.Set);
             BotCtx.G = Game.Rng;
             BotCtx.TopPoint = eid => Ent(eid) is PropBody t ? TopPoint(t) : Vec3.Zero;
             BotCtx.Grab = (pid, eid) =>
@@ -137,12 +145,22 @@ namespace SmuckoDome.Modes.CookoutLine
 
         GameObject Box(Vec3 size, Vec3 pos, Rgba c, Vec3 rot = default, bool collide = true) => Build.Box(transform, size, pos, c, rot, collide);
 
+        /// <summary>What DinerLooks draws over: made as ever, pieces without a collider too, and only not drawn. (Unity takes such a piece's collider away at the end of
+        /// the frame it's made in: leaving some out changed how a match of the bots' went, found 2026-12-23.)</summary>
+        readonly List<GameObject> _plain = new List<GameObject>();
+        GameObject Plain(Vec3 size, Vec3 pos, Rgba c, Vec3 rot = default, bool collide = true)
+        {
+            var g = Box(size, pos, c, rot, collide);
+            _plain.Add(g);
+            return g;
+        }
+
         public override void BuildStatic()
         {
             WallIn(new Vec3(-18, -3, -12), new Vec3(18, 0, 12));   // hard walls: nobody leaves the map
             Box(new Vec3(36, 1, 24), new Vec3(0, -0.5f, 0), Grass);
             Build.Surround(transform, Vec3.Zero, new Vec2(17, 11), 11);
-            Box(new Vec3(6, 0.04f, 4), new Vec3(0, 0.02f, 0), new Rgba(0.62f, 0.62f, 0.6f));
+            Plain(new Vec3(6, 0.04f, 4), new Vec3(0, 0.02f, 0), new Rgba(0.62f, 0.62f, 0.6f));
             // Fences: back and front, and the side fences with a window gap at z 4.1..5.9.
             Build.FenceWall(transform, new Vec3(30, 1.2f, 0.2f), new Vec3(0, 0.6f, -10));
             Build.FenceWall(transform, new Vec3(30, 1.2f, 0.2f), new Vec3(0, 0.6f, 10));
@@ -157,62 +175,72 @@ namespace SmuckoDome.Modes.CookoutLine
             // Order boards behind the grill, each framed in its team colour.
             float bdx = (float)R.BoardDx;
             foreach (float x in new[] { -bdx * 2f, 0f, bdx * 2f })
-                Box(new Vec3(0.15f, 3.4f, 0.15f), new Vec3(x, 1.7f, -5.1f), DarkWood);
+                Plain(new Vec3(0.15f, 3.4f, 0.15f), new Vec3(x, 1.7f, -5.1f), DarkWood);
             for (int t = 0; t < 2; t++)
             {
                 float bx = (float)R.Side(t) * bdx;
-                Box(new Vec3(bdx * 2f - 0.2f, 1.9f, 0.12f), new Vec3(bx, 2.75f, -5.1f), new Rgba(0.15f, 0.2f, 0.17f));
-                Box(new Vec3(bdx * 2f, 0.14f, 0.2f), new Vec3(bx, 3.75f, -5.1f), TeamColor(t));
-                Box(new Vec3(bdx * 2f, 0.08f, 0.16f), new Vec3(bx, 1.8f, -5.1f), TeamColor(t));
+                Plain(new Vec3(bdx * 2f - 0.2f, 1.9f, 0.12f), new Vec3(bx, 2.75f, -5.1f), new Rgba(0.15f, 0.2f, 0.17f));
+                Plain(new Vec3(bdx * 2f, 0.14f, 0.2f), new Vec3(bx, 3.75f, -5.1f), TeamColor(t));
+                Plain(new Vec3(bdx * 2f, 0.08f, 0.16f), new Vec3(bx, 1.8f, -5.1f), TeamColor(t));
             }
-            // Dressing: picnic tables (model + collider), string lights, lanterns (models: TODO-L2).
+            // Dressing: two booths, two lamps.
             foreach (float x in new[] { -4.5f, 4.5f })
             {
-                Build.Model(transform, "furniture/table", new Vec3(x, 0, 8.4f), new Vec3(2.2f, 0, 0));
-                Box(new Vec3(2.0f, 0.8f, 1.0f), new Vec3(x, 0.4f, 8.4f), Wood);
+                Plain(new Vec3(2.0f, 0.8f, 1.0f), new Vec3(x, 0.4f, 8.4f), Wood);
             }
             foreach (float x in new[] { -6.5f, 6.5f })
-                Box(new Vec3(0.1f, 2.6f, 0.1f), new Vec3(x, 1.3f, -9.6f), DarkWood);
+                Plain(new Vec3(0.1f, 2.6f, 0.1f), new Vec3(x, 1.3f, -9.6f), DarkWood);
+            if (Build.Draws)
+            {
+                foreach (var g in _plain)
+                    if (g.GetComponent<MeshRenderer>() is MeshRenderer mr)
+                        mr.enabled = false;
+                DinerLooks.Grill(transform);
+                DinerLooks.Rail(transform);
+                DinerLooks.Room(transform);
+                DinerLooks.Grime(transform);
+                DinerLooks.Neglect(transform);
+                for (int t = 0; t < 2; t++)
+                {
+                    DinerLooks.Station(transform, t);
+                    DinerLooks.Rubber(transform, t);
+                }
+            }
+            _plain.Clear();
         }
 
         void Station(int t, float s, Rgba tc)
         {
             // Team mat under the station, so you always know which side is yours.
-            Box(new Vec3(7.5f, 0.03f, 13.0f), new Vec3(s * 10.6f, 0.015f, -1.5f), tc.Lerp(Grass, 0.72));
+            Plain(new Vec3(7.5f, 0.03f, 13.0f), new Vec3(s * 10.6f, 0.015f, -1.5f), tc.Lerp(Grass, 0.72));
             // Window: counter in the fence gap, lintel, awning, posts, a catcher behind it.
             float wx = (float)R.WinX, wz = (float)R.WinZ;
-            Box(new Vec3(1.0f, 1.0f, 1.8f), new Vec3(s * wx, 0.5f, wz), Wood);
-            Box(new Vec3(0.3f, 0.4f, 2.2f), new Vec3(s * 15, 2.2f, wz), Wall);
-            Box(new Vec3(1.0f, 0.08f, 2.4f), new Vec3(s * 14.6f, 2.5f, wz), tc, new Vec3(0, 0, -s * 12), false);
+            Plain(new Vec3(1.0f, 1.0f, 1.8f), new Vec3(s * wx, 0.5f, wz), Wood);
+            Plain(new Vec3(0.3f, 0.4f, 2.2f), new Vec3(s * 15, 2.2f, wz), Wall);
+            Plain(new Vec3(1.0f, 0.08f, 2.4f), new Vec3(s * 14.6f, 2.5f, wz), tc, new Vec3(0, 0, -s * 12), false);
             foreach (float z in new[] { 4.0f, 6.0f })
-                Box(new Vec3(0.12f, 2.4f, 0.12f), new Vec3(s * 14.95f, 1.2f, z), Wall, Vec3.Zero, false);
+                Plain(new Vec3(0.12f, 2.4f, 0.12f), new Vec3(s * 14.95f, 1.2f, z), Wall, Vec3.Zero, false);
             Build.Collider(transform, new Vec3(0.2f, 2.4f, 1.8f), new Vec3(s * 15.6f, 1.2f, wz));
-            // The hungry crowd behind the window (character models: capsules for now, visual only).
-            if (Build.Draws)
-                for (int i = 0; i < 3; i++)
-                    Build.Cyl(transform, 0.3, 1.7, new Vec3(s * (16.3f + (i % 2) * 0.5f), 0.85f, wz - 0.6f + i * 0.6f),
-                        Rgba.FromHsv(0.08 + 0.13 * i + 0.4 * t, 0.4, 0.8), Vec3.Zero, false);
             // Conveyor from the kitchen hut to the end stop by the prep table (its surface velocity: BeltPush).
             float bx = (float)R.BeltX;
-            var belt = Box(new Vec3(1.0f, 0.9f, 6.0f), new Vec3(s * bx, 0.45f, -6.0f), new Rgba(0.25f, 0.25f, 0.27f));
+            var belt = Plain(new Vec3(1.0f, 0.9f, 6.0f), new Vec3(s * bx, 0.45f, -6.0f), new Rgba(0.25f, 0.25f, 0.27f));
             belt.name = "belt";
             // Its top carries things (BeltPush sets their speed), so it has no friction of its own to fight that with.
             foreach (var col in belt.GetComponentsInChildren<Collider>())
                 col.sharedMaterial = BeltMat;
             for (int k = 0; k < 6; k++)
-                Box(new Vec3(0.92f, 0.01f, 0.12f), new Vec3(s * bx, 0.905f, -8.5f + k), new Rgba(0.45f, 0.45f, 0.48f), Vec3.Zero, false);
+                Plain(new Vec3(0.92f, 0.01f, 0.12f), new Vec3(s * bx, 0.905f, -8.5f + k), new Rgba(0.45f, 0.45f, 0.48f), Vec3.Zero, false);
             foreach (float dx in new[] { -0.54f, 0.54f })
-                Box(new Vec3(0.08f, 0.08f, 6.0f), new Vec3(s * bx + dx, 0.94f, -6.0f), new Rgba(0.7f, 0.7f, 0.72f));
+                Plain(new Vec3(0.08f, 0.08f, 6.0f), new Vec3(s * bx + dx, 0.94f, -6.0f), new Rgba(0.7f, 0.7f, 0.72f));
             // Low lips only: anything taller traps the end pile and rips things out of your hands.
-            Box(new Vec3(1.0f, 0.12f, 0.1f), new Vec3(s * bx, 0.96f, -2.95f), tc);
-            Box(new Vec3(2.0f, 2.2f, 1.2f), new Vec3(s * bx, 1.1f, -9.6f), Wall);
-            Box(new Vec3(1.0f, 0.7f, 0.05f), new Vec3(s * bx, 1.25f, -8.98f), new Rgba(0.1f, 0.1f, 0.1f), Vec3.Zero, false);
-            Box(new Vec3(2.2f, 0.15f, 1.4f), new Vec3(s * bx, 2.25f, -9.6f), tc);
+            Plain(new Vec3(1.0f, 0.12f, 0.1f), new Vec3(s * bx, 0.96f, -2.95f), tc);
+            Plain(new Vec3(2.0f, 2.2f, 1.2f), new Vec3(s * bx, 1.1f, -9.6f), Wall);
+            Plain(new Vec3(1.0f, 0.7f, 0.05f), new Vec3(s * bx, 1.25f, -8.98f), new Rgba(0.1f, 0.1f, 0.1f), Vec3.Zero, false);
+            Plain(new Vec3(2.2f, 0.15f, 1.4f), new Vec3(s * bx, 2.25f, -9.6f), tc);
             // Prep table where the trays sit.
             float tx = (float)R.TableX, tz = (float)R.TableZ;
-            Box(new Vec3(2.8f, 0.9f, 1.2f), new Vec3(s * tx, 0.45f, tz), Wood);
-            Box(new Vec3(2.9f, 0.04f, 1.3f), new Vec3(s * tx, 0.92f, tz), new Rgba(0.9f, 0.88f, 0.82f), Vec3.Zero, false);
-            Build.Model(transform, "furniture/trashcan", new Vec3(s * 7.6f, 0, -0.3f), new Vec3(0, 0.9f, 0));
+            Plain(new Vec3(2.8f, 0.9f, 1.2f), new Vec3(s * tx, 0.45f, tz), Wood);
+            Plain(new Vec3(2.9f, 0.04f, 1.3f), new Vec3(s * tx, 0.92f, tz), new Rgba(0.9f, 0.88f, 0.82f), Vec3.Zero, false);
         }
 
         static PhysicsMaterial? _beltMat;
@@ -223,13 +251,13 @@ namespace SmuckoDome.Modes.CookoutLine
 
         void Grill()
         {
-            Box(new Vec3(3.2f, 0.85f, 1.6f), new Vec3(0, 0.425f, 0), Brick);
-            Box(new Vec3(3.2f, 0.1f, 1.6f), new Vec3(0, 0.9f, 0), new Rgba(0.1f, 0.1f, 0.1f));
+            Plain(new Vec3(3.2f, 0.85f, 1.6f), new Vec3(0, 0.425f, 0), Brick);
+            Plain(new Vec3(3.2f, 0.1f, 1.6f), new Vec3(0, 0.9f, 0), new Rgba(0.1f, 0.1f, 0.1f));
             for (int k = 0; k < 9; k++)
-                Box(new Vec3(0.03f, 0.012f, 1.36f), new Vec3(-1.32f + k * 0.33f, 0.956f, 0), new Rgba(0.3f, 0.3f, 0.32f), Vec3.Zero, false);
-            Box(new Vec3(0.12f, 0.012f, 1.4f), new Vec3(0, 0.956f, 0.0f), new Rgba(0.9f, 0.35f, 0.1f), new Vec3(0, 90, 0), false);
-            Box(new Vec3(0.4f, 1.4f, 0.4f), new Vec3(1.3f, 1.55f, -1.05f), new Rgba(0.2f, 0.2f, 0.22f), Vec3.Zero, false);
-            Box(new Vec3(3.2f, 0.25f, 0.06f), new Vec3(0, 1.0f, -0.83f), new Rgba(0.2f, 0.2f, 0.22f), Vec3.Zero, false);
+                Plain(new Vec3(0.03f, 0.012f, 1.36f), new Vec3(-1.32f + k * 0.33f, 0.956f, 0), new Rgba(0.3f, 0.3f, 0.32f), Vec3.Zero, false);
+            Plain(new Vec3(0.12f, 0.012f, 1.4f), new Vec3(0, 0.956f, 0.0f), new Rgba(0.9f, 0.35f, 0.1f), new Vec3(0, 90, 0), false);
+            Plain(new Vec3(0.4f, 1.4f, 0.4f), new Vec3(1.3f, 1.55f, -1.05f), new Rgba(0.2f, 0.2f, 0.22f), Vec3.Zero, false);
+            Plain(new Vec3(3.2f, 0.25f, 0.06f), new Vec3(0, 1.0f, -0.83f), new Rgba(0.2f, 0.2f, 0.22f), Vec3.Zero, false);
         }
 
         // ================================================================== spawns and teams (game.gd:262-287)
@@ -361,7 +389,7 @@ namespace SmuckoDome.Modes.CookoutLine
                 }
             }
             foreach (var (text, big) in _ev.Said)
-                Game.Announce(text, big);
+                Game.Announce(DinerLooks.Say(text), big);
             _ev.Calls.Clear();
             _ev.Said.Clear();
             _gonePose.Clear();
@@ -812,10 +840,10 @@ namespace SmuckoDome.Modes.CookoutLine
         {
             var lines = new List<string>();
             Award(lines, D(S.Served), "Head Chef: %s (%d burgers served)");
-            Award(lines, D(S.Cooked), "Grill Master: %s (%d patties cooked)");
+            Award(lines, D(S.Cooked), "Hash Slinger: %s (%d patties cooked)");
             Award(lines, D(S.Thefts), "Five-Finger Discount: %s (%d stolen burgers served)");
             Award(lines, D(S.Wrecks), "Wrecking Ball: %s (%d enemy towers knocked over)");
-            Award(lines, D(S.Alleyoops), "Alley-Oop: %s (%d burgers thrown into the window)");
+            Award(lines, D(S.Alleyoops), "Alley-Oop: %s (%d burgers thrown through the hatch)");
             Award(lines, D(S.Drops), "Butterfingers: %s (dropped %d of their own towers)", AwardKind.Shame);
             Award(lines, D(S.Burnt), "Arsonist: %s (%d patties burnt)", AwardKind.Shame);
             Award(lines, D(S.Poisoned), "Health Inspector's Nightmare: %s (%d raw burgers served)", AwardKind.Shame);
