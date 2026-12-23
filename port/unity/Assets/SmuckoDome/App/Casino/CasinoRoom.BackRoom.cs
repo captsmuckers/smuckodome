@@ -19,8 +19,6 @@ namespace SmuckoDome.App.Lobby
         public const string BackName = "THE BACK ROOM";
         public const string BackSub = "CRAPS  &  SNAIL DERBY";
         public const float SignW = 4.6f, SignH = 1.3f, SignY = 3.95f;   // back_room.gd:21-23
-        static readonly Rgba BackRug = new Rgba(0.28f, 0.19f, 0.32f), BackPanel = new Rgba(0.4f, 0.24f, 0.15f), BackPaper = new Rgba(0.44f, 0.19f, 0.22f),
-            BackUpper = new Rgba(0.25f, 0.17f, 0.18f);
 
         /// <summary>back_room.gd:27-43 sign_bulbs: the chaser bulbs round the sign board's frame, never on the text (room space).</summary>
         public static List<Vec3> SignBulbs()
@@ -45,14 +43,7 @@ namespace SmuckoDome.App.Lobby
         /// <summary>back_room.gd:49-93 build.</summary>
         public static void BuildBackRoom(Transform m)
         {
-            float x0 = L.BackLo.X, x1 = L.BackHi.X, z0 = L.BackLo.Y, z1 = L.BackHi.Y, cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f, w = x1 - x0, d = z1 - z0;
-            Annex(m, x0, x1, z0, z1, BackPanel, BackPaper, BackUpper, 9);
-            // a runner from the door down the east side, then along the room between the craps pit and the derby
-            float dx = (BdoorX0 + BdoorX1) * 0.5f;
-            Cut(m, new Vec3(2.4f, 0.014f, 9.4f), C + new Vec3(dx + 0.3f, 0.007f, z0 + 4.7f), BackRug);
-            Cut(m, new Vec3(w - 1.6f, 0.014f, 2.2f), C + new Vec3(cx, 0.007f, 21.0f), BackRug);
-            foreach (float s in new[] { -1f, 1f })
-                Cut(m, new Vec3(w - 1.0f, 0.012f, 0.16f), C + new Vec3(cx, 0.006f, cz + s * (d * 0.5f - 0.6f)), CarpetGold);
+            Annex(m, L.BackLo.X, L.BackHi.X, L.BackLo.Y, L.BackHi.Y, BackLook);
             BackDoor(m);
             BackDecor(m);
             Pools(m, BackPools);   // (CasinoRoom.Light.cs)
@@ -84,16 +75,10 @@ namespace SmuckoDome.App.Lobby
         {
             if (!Bld.Draws)
                 return;
-            var cols = new[] { new Rgba(1, 0.4f, 0.4f), new Rgba(0.4f, 0.7f, 1), new Rgba(1, 0.85f, 0.3f), new Rgba(0.6f, 1, 0.5f) };
             for (int i = 0; i < 4; i++)
-            {
-                var fr = C + new Vec3(L.BackLo.X + 0.05f, 2.1f, 20.0f + i * 1.6f);
-                VBox(m, new Vec3(0.05f, 0.7f, 0.55f), fr, Brass);
-                VBox(m, new Vec3(0.06f, 0.6f, 0.45f), fr + new Vec3(0.01f, 0, 0), new Rgba(0.12f, 0.1f, 0.1f));
-                VCyl(m, 0.13f, 0.04f, fr + new Vec3(0.05f, 0.03f, 0), cols[i], new Vec3(0, 0, 90));
-            }
-            foreach (var pl in new[] { new Vec3(L.BackLo.X + 0.5f, 0, L.BackHi.Y - 0.5f), new Vec3(L.BackHi.X - 0.5f, 0, 18.6f) })
-                Bld.Model(m, "furniture/pottedPlant", C + pl, new Vec3(0, 1.3f, 0));
+                Print(m, new[] { 4, 5, 6, 7 }[i], new Vec3(L.BackLo.X, 2.1f, new[] { 19.55f, 20.7f, 22.5f, 23.65f }[i]), new Vec3(1, 0, 0), 1.0f, BackLook);
+            Palm(m, new Vec3(L.BackLo.X + 0.65f, 0, L.BackHi.Y - 0.65f), 60f);
+            Palm(m, new Vec3(L.BackHi.X - 0.65f, 0, 18.6f), 210f);
         }
     }
 }
