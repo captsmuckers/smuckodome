@@ -840,7 +840,10 @@ namespace SmuckoDome.Game
         {
             ClTeams.Clear();
             if (!_net.IsServer)
+            {
                 LastHud = null;
+                State = "play";   // (as ServerLoadMode does for the host: the results page, and its music, stayed up over the yard for whoever had joined)
+            }
             if (_modeGo != null)
             {
                 foreach (var kv in Entities)

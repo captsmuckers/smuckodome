@@ -68,6 +68,34 @@ namespace SmuckoDome.Tests.PlayMode
             return f;
         }
 
+        /// <summary>A joined player's results page goes when the yard comes: their own state stayed on "results", and the page with it, over the yard (2026-12-22).</summary>
+        [UnityTest]
+        public IEnumerator ResultsGoWhenTheYardComes()
+        {
+            var kids = new List<SessionPeer>();
+            try
+            {
+                using var srv = SessionPeer.Server(LabPort.At(1), dedicated: false, modes: new ModeRegistry());
+                srv.Session.RequestMode("kart");
+                yield return NetHandshakeTests.Until(() => srv.Session.ModeId == "kart", 10, "the mode loaded");
+                var cl = DeadlineLabTests.Join(LabPort.At(1), "Guest", kids);
+                yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "kart", 30, "the guest is in it");
+                long t1 = cl.Ticks;
+                yield return NetHandshakeTests.Until(() => cl.Ticks - t1 >= 60, 10, "a second");
+                srv.Session.EndRequest(1);
+                yield return NetHandshakeTests.Until(() => cl.Session.State == "results", 10, "the guest sees the results");
+                yield return NetHandshakeTests.Until(() => cl.Session.ModeId == "lobby", 40, "the yard");
+                long t2 = cl.Ticks;
+                yield return NetHandshakeTests.Until(() => cl.Ticks - t2 >= 60, 10, "a second");
+                Assert.AreNotEqual("results", cl.Session.State, "the page goes with the game it was about");
+            }
+            finally
+            {
+                foreach (var k in kids)
+                    k.Dispose();
+            }
+        }
+
         /// <summary>track; seconds of it. BOOM &amp; SONS: over its moving belts, with them and against them.</summary>
         [UnityTest]
         public IEnumerator DriftsPadsAndTricksArePredicted([Values("park", "factory", "park helped")] string track)
