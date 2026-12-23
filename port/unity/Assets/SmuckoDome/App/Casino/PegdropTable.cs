@@ -144,11 +144,11 @@ namespace SmuckoDome.App.Lobby
             for (int k = 0; k < P.PosU.Length; k++)
                 Btn.Add(this, "at" + k, Root, WorldButtonPose.Face(OnDesk(-0.09f, PosA0 + k * PosPitch), n, -d), new ButtonOptions
                 {
-                    Glyph = glyphs[k], Label = "DROP AT " + (k + 1) + " (" + names[k] + ")", Color = new Rgba(0.55f, 0.85f, 1.0f), Size = new Vec3(0.1f, 0.04f, 0.09f), GlyphH = 0.04,
+                    Glyph = glyphs[k], Label = "DROP AT " + (k + 1) + " (" + names[k] + ")", Color = new Rgba(0.26f, 0.46f, 0.62f), Size = new Vec3(0.1f, 0.04f, 0.09f), GlyphH = 0.04,
                 });
             Btn.Add(this, "drop", Root, WorldButtonPose.Face(OnDesk(0.08f, PosA0 + 2 * PosPitch), n, -d), new ButtonOptions
             {
-                Glyph = "DROP", Label = "DROP A BALL", Color = new Rgba(1.0f, 0.4f, 0.7f), Size = new Vec3(0.6f, 0.055f, 0.12f), GlyphH = 0.07,
+                Glyph = "DROP", Label = "DROP A BALL", Color = new Rgba(0.74f, 0.13f, 0.38f), Size = new Vec3(0.6f, 0.055f, 0.12f), GlyphH = 0.07,
             });
             if (!Bld.Draws)
                 return;

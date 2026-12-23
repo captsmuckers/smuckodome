@@ -96,7 +96,7 @@ namespace SmuckoDome.App.Lobby
                 long a = CR.Amounts[k];
                 Btn.Add(this, "buy" + a, Root, WorldButtonPose.Face(OnDesk(-0.075f, ColX[k]), n, -d), new ButtonOptions
                 {
-                    Glyph = "$" + a, Label = GdFormat.F("BUY %s CHIPS ($%d)", ChipsRules.Fmt(CR.ChipsFor("buy", a)), a), Color = new Rgba(0.4f, 0.88f, 0.4f),
+                    Glyph = "$" + a, Label = GdFormat.F("BUY %s CHIPS ($%d)", ChipsRules.Fmt(CR.ChipsFor("buy", a)), a), Color = new Rgba(0.13f, 0.50f, 0.17f),
                     Size = new Vec3(0.175f, 0.045f, 0.12f), GlyphH = 0.05,
                 });
             }
@@ -105,7 +105,7 @@ namespace SmuckoDome.App.Lobby
                 long a = CR.CashoutAmounts[k];
                 Btn.Add(this, "out" + a, Root, WorldButtonPose.Face(OnDesk(0.075f, ColX[k]), n, -d), new ButtonOptions
                 {
-                    Glyph = "$" + a, Label = GdFormat.F("CASH OUT %s CHIPS ($%d)", ChipsRules.Fmt(CR.ChipsFor("out", a)), a), Color = new Rgba(0.35f, 0.65f, 1.0f),
+                    Glyph = "$" + a, Label = GdFormat.F("CASH OUT %s CHIPS ($%d)", ChipsRules.Fmt(CR.ChipsFor("out", a)), a), Color = new Rgba(0.12f, 0.32f, 0.66f),
                     Size = new Vec3(0.175f, 0.045f, 0.12f), GlyphH = 0.05,
                 });
             }
