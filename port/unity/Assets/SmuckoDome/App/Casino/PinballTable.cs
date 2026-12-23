@@ -674,7 +674,7 @@ namespace SmuckoDome.App.Lobby
         public void Read(NetReader r)
         {
             Op = r.String();
-            int n = (int)r.VarInt();
+            int n = r.Count(1, 8);
             Args = new List<object?>(n);
             for (int i = 0; i < n; i++)
                 Args.Add(r.Var());

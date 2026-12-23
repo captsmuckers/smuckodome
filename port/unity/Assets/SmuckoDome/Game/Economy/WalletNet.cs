@@ -24,7 +24,7 @@ namespace SmuckoDome.Game.Economy
         public void Read(NetReader r)
         {
             Token = r.String();
-            int n = Math.Min(r.Int(), 8);
+            int n = r.Checked(r.Int(), 3, 8);   // (MyCopies keeps at most 8)
             Copies.Clear();
             for (int i = 0; i < n; i++) Copies.Add(WalletMsg.ReadCopy(r));
         }

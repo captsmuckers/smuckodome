@@ -27,7 +27,7 @@ namespace SmuckoDome.App.Lobby
         {
             Tid = r.String();
             Op = r.String();
-            int n = (int)Math.Min(r.VarInt(), 32);
+            int n = r.Count(1, 32);
             Args = new List<object?>(n);
             for (int i = 0; i < n; i++)
                 Args.Add(r.Var());
