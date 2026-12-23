@@ -255,6 +255,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// the signs come after it. Told once.</summary>
         public void Move(double t, double dt)
         {
+            if (_gone)
+                return;
             try
             {
                 Frame(t, dt);
@@ -300,6 +302,17 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Ready = true;
         }
 
+        /// <summary><see cref="Gone"/>, once: when the next track's look comes (that's before this mode has gone, in a cup), or with the mode.
+        /// It doesn't move after that, or it would take the next one's light for its own.</summary>
+        public void GoOnce()
+        {
+            if (_gone)
+                return;
+            _gone = true;
+            Gone();
+        }
+        bool _gone;
+
         /// <summary>The mode is going, perhaps with half the track unbuilt: nothing is waited for.</summary>
         public void Leave()
         {
@@ -315,7 +328,7 @@ namespace SmuckoDome.Modes.Kart.Tracks
             }
             finally
             {
-                Gone();
+                GoOnce();
             }
         }
     }
