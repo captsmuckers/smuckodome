@@ -359,7 +359,7 @@ namespace SmuckoDome.Modes.NeighborSiege
             return h;
         }
 
-        public override string ResultsText() { SyncIn(); return F.ResultsText(S, Scoring); }
+        public override string ResultsText() { SyncIn(); return SiegeLooks.Say(F.ResultsText(S, Scoring)); }
         public override string UnstuckAllowed(IPlayer p)
         {
             SyncIn();

@@ -45,7 +45,7 @@ namespace SmuckoDome.Modes.NeighborSiege
             ["bin"] = new Kind { Shape = "cyl", Radius = 0.35, Height = 0.9, Color = new Rgba(0.3f, 0.4f, 0.35f), Mass = 8.0, Model = "furniture/trashcan" },
             ["lid"] = new Kind
             {
-                Name = "Trash-can lid", Mass = 2.0, Shield = true,
+                Name = "Bin lid", Mass = 2.0, Shield = true,
                 Parts = new List<object?>
                 {
                     P(("shape", "cyl"), ("radius", 0.42), ("height", 0.05), ("rot", L(90, 0, 0)), ("color", L(0.55, 0.6, 0.58))),
@@ -70,11 +70,11 @@ namespace SmuckoDome.Modes.NeighborSiege
                 },
             },
             ["recliner"] = new Kind { Size = new Vec3(0.9f, 0.9f, 0.9f), Color = new Rgba(0.5f, 0.3f, 0.25f), Mass = 30.0, Model = "furniture/loungeChair" },
-            ["melon"] = new Kind { Name = "Watermelon", Shape = "sphere", Radius = 0.26, Color = new Rgba(0.2f, 0.55f, 0.2f), Mass = 6.0, Model = "food/watermelon", Boom = "melon" },
-            ["bowling"] = new Kind { Name = "Bowling ball", Shape = "sphere", Radius = 0.2, Color = new Rgba(0.12f, 0.1f, 0.3f), Mass = 12.0, Boom = "bowling" },
+            ["melon"] = new Kind { Name = "Tar bomb", Shape = "sphere", Radius = 0.26, Color = new Rgba(0.2f, 0.55f, 0.2f), Mass = 6.0, Model = "food/watermelon", Boom = "melon" },
+            ["bowling"] = new Kind { Name = "Wrecking ball", Shape = "sphere", Radius = 0.2, Color = new Rgba(0.12f, 0.1f, 0.3f), Mass = 12.0, Boom = "bowling" },
             ["robot"] = new Kind
             {
-                Name = "Wind-up robot", Mass = 6.0, Friction = 0.4, LockTilt = true, Robot = true,
+                Name = "Saw bot", Mass = 6.0, Friction = 0.4, LockTilt = true, Robot = true,
                 Parts = new List<object?>
                 {
                     P(("size", L(0.4, 0.45, 0.3)), ("offset", L(0, 0.1, 0)), ("color", L(0.75, 0.78, 0.82))),
@@ -109,6 +109,9 @@ namespace SmuckoDome.Modes.NeighborSiege
             if (k.Bounce > 0.0) d["bounce"] = k.Bounce;
             if (k.Model != null) d["model"] = k.Model;
             if (k.LockTilt) d["lock_tilt"] = true;
+            foreach (var kinds in new[] { FortKinds, AmmoKinds })   // (what it looks like: SiegeLooks)
+                foreach (var kv in kinds)
+                    if (ReferenceEquals(kv.Value, k)) d["look"] = kv.Key;
             return d;
         }
 
@@ -257,7 +260,7 @@ namespace SmuckoDome.Modes.NeighborSiege
             {
                 if (held is PlayerBody)
                 {
-                    Game.Announce("No AIR MAIL: people stay on their own side of the fence");
+                    Game.Announce("No AIR MAIL: people stay on their own side of the wall");
                     return true;
                 }
                 foreach (var q in Players())
@@ -275,7 +278,7 @@ namespace SmuckoDome.Modes.NeighborSiege
             if (sp != null && sp.FortTeam != null && !sp.ShieldMeta)
             {
                 if (R.AtTower(S, t, ip.Position) && !Snap(held, t, ip.PeerId))
-                    Game.Announce("Your hut is finished. Keep that one for repairs");
+                    Game.Announce("Your bunker is finished. Keep that one for repairs");
             }
             return true;   // no free taping in this mode
         }
@@ -367,7 +370,7 @@ namespace SmuckoDome.Modes.NeighborSiege
                 if (body != null && (body is PropBody) && !(body is PlayerBody))
                 {
                     if (Smash(p.Position, 1.0, 6.0, by) > 0)
-                        Game.Announce("STRIKE! A bowling ball smashed through the fort");
+                        Game.Announce("STRIKE! The wrecking ball went through the fort");
                     if (!body.Freeze)
                         body.ApplyCentralImpulse(p.LastV * p.Mass * 1.5f);
                     Game.Fx("poof", p.Position, 0.8);
@@ -437,7 +440,7 @@ namespace SmuckoDome.Modes.NeighborSiege
                 }
             }
             if (knocked.Count >= 2 && kind != "toilet")
-                Game.Announce(GdFormat.F("SPLAT! The %s took out %d people!", kind, (long)knocked.Count));
+                Game.Announce(GdFormat.F("SPLAT! The %s took out %d people!", kind == "melon" ? "tar bomb" : kind, (long)knocked.Count));
         }
 
         /// <summary>neighbor_siege.gd:936-937 _shielded: holding a trash-can lid.</summary>
