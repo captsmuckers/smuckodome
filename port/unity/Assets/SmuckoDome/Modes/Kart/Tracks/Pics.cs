@@ -132,6 +132,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>A picture asked for by name alone (null: not painted yet).</summary>
         public static Texture2D? Find(string name) => _kept.TryGetValue(name, out var t) && t != null ? t : null;
 
+        /// <summary>The picture by that name, if it can be shown: filled, not only handed out.</summary>
+        public static Texture2D? Dry(string name) => Find(name) is { } t && !t.isReadable ? t : null;
+
         /// <summary>The usual kind: four bytes a pixel, mipmaps.</summary>
         public static Texture2D Of<T>(string name, int w, int h, Sheet<T> sheet, TextureWrapMode wrap, int aniso) where T : struct
             => Of(name, sheet, () => new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = wrap, anisoLevel = aniso });

@@ -22,6 +22,9 @@ namespace SmuckoDome.Modes.Kart.Tracks
         /// <summary>The gate's height, its beam's underside, and a signal head's own height (m).</summary>
         protected const double GateH = 8.6, BeamY = 6.95, HeadH = 3.0;
 
+        /// <summary>The track's two colours, for its crest elsewhere.</summary>
+        public (Color Field, Color Trim) Colors => GateColors;
+
         /// <summary>The banner's two colours (the crest's field, its trim).</summary>
         protected virtual (Color Field, Color Trim) GateColors => T.Id switch
         {

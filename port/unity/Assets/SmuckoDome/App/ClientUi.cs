@@ -120,6 +120,13 @@ namespace SmuckoDome.App
             Ui.Chat.Edit.value = "on my way";
         }
 
+        /// <summary>After everything else of the frame, so a mode that has just loaded is covered in its very first picture.</summary>
+        void LateUpdate()
+        {
+            if (Session != null && Ui != null)
+                Ui.SetCover(Session.Mode?.Cover);
+        }
+
         void Update()
         {
             if (Session == null)

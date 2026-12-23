@@ -139,6 +139,14 @@ namespace SmuckoDome.Modes.Kart.Tracks
             Crest(ref p, track, 0.5f, 0.5f, 0.49f, a, b);
         });
 
+        /// <summary>The crest big enough to stand in the middle of a screen (KartFlag.cs), by its name in <see cref="Pics"/>.</summary>
+        public static string CrestName(string track) => "art big crest " + track;
+        public static Texture2D BigCrest(string track, Color a, Color b) => Picture("big crest " + track, 640, 640, (ref Pen p) =>
+        {
+            p.C = new Color(0.07f, 0.07f, 0.1f, 0f);
+            Crest(ref p, track, 0.5f, 0.5f, 0.49f, a, b);
+        });
+
         /// <summary>The track's emblem on a cogged badge, r across the badge's teeth.</summary>
         public static void Crest(ref Pen p, string track, float x, float y, float r, Color a, Color b)
         {

@@ -139,6 +139,8 @@ namespace SmuckoDome.Game.Modes
         /// <summary>The mode's own HUD panels (client side; Game.UI.ModePanels in UiRoot mounts them while this mode is
         /// active and unmounts them on a mode change). Called once per mount.</summary>
         public virtual IReadOnlyList<SmuckoDome.Game.UI.ModeHudPanel> HudPanels() => NoPanels;
+        /// <summary>Something of the mode's own over the whole picture and its HUD, under the menus and cards (null: nothing).</summary>
+        public virtual UnityEngine.UIElements.VisualElement? Cover => null;
         /// <summary>How far (reference px) the bottom prompt sits up, over the mode's own bottom panels.</summary>
         public virtual float PromptLift => 0f;
         public virtual Vec3 SpawnPoint(int pid, int idx) => SpawnCenter + new Vec3((idx % 4) * 1.3f - 1.95f, 0, (idx / 4) * 1.3f);

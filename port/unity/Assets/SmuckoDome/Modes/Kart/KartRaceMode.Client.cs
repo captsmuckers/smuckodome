@@ -82,7 +82,8 @@ namespace SmuckoDome.Modes.Kart
         public override void ClientFrame(double dt)
         {
             NetLabFrame(dt);
-            View?.BuildMore();   // (what of the track isn't there yet: TrackView.Later.cs)
+            View?.BuildMore(_flag != null && !Curtain.Pulling ? Tracks.TrackView.LaterCovered : Tracks.TrackView.LaterMs);   // (what of the track isn't there yet: TrackView.Later.cs)
+            FlagFrame();
             WarmFrame();   // (the whole track drawn once before the green: KartRaceMode.Warm.cs)
             ClockFrame(dt);   // (the track's timed hazards, drawn at the race clock)
             VoiceFrame((float)dt);   // (Lilith: KartRaceMode.Lilith.cs)

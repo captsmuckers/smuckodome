@@ -322,6 +322,7 @@ namespace SmuckoDome.Modes.Kart
             T.ApplyRows(bs);   // (before build: the hooks' rails hang over the rows)
             View = TrackView.Make(t)!;
             View.Attach(this, T);
+            HangFlag();
             View.Build_();
             if (!Game.Roster.Dedicated)
                 _look.Apply(View.Look);

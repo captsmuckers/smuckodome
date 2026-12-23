@@ -77,6 +77,18 @@ namespace SmuckoDome.Game.UI
         public readonly VisualElement Drunk = MakeLayer("DrunkVision");
         /// <summary>A black screen over everything (the casino's way down and up: CasinoArea.FadeAlpha). Opacity 0 = off.</summary>
         public readonly VisualElement Fade = MakeFade();
+        /// <summary>The mode's cover (ModeBase.Cover) hangs in here, over the HUD.</summary>
+        public readonly VisualElement CoverRoot = MakeLayer("Cover");
+
+        public void SetCover(VisualElement? c)
+        {
+            if (c == null ? CoverRoot.childCount == 0 : c.parent == CoverRoot)
+                return;
+            CoverRoot.Clear();
+            if (c != null)
+                CoverRoot.Add(c);
+            CoverRoot.style.display = c != null ? DisplayStyle.Flex : DisplayStyle.None;
+        }
 
         static VisualElement MakeLayer(string name)
         {
@@ -157,7 +169,7 @@ namespace SmuckoDome.Game.UI
                 if (f != null)
                     root.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
             }
-            foreach (var e in new VisualElement[] { Drunk, Hud.Root, Modes.Root, Prompt.Root, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Standings.Root, Results.Root, VoiceHud.Root, Chat.Root, Pause.Root, Settings.Root, Report.Root, BugToast, Fade, Nav.Ring })
+            foreach (var e in new VisualElement[] { Drunk, Hud.Root, Modes.Root, Prompt.Root, CoverRoot, Practice.Root, Vote.Root, Shop.Root, Prematch.Root, Wallet.Root, Standings.Root, Results.Root, VoiceHud.Root, Chat.Root, Pause.Root, Settings.Root, Report.Root, BugToast, Fade, Nav.Ring })
                 if (e.parent != root)
                     root.Add(e);
         }

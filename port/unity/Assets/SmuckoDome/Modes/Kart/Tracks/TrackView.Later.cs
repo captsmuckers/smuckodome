@@ -17,6 +17,8 @@ namespace SmuckoDome.Modes.Kart.Tracks
         public static bool AtOnce;
         /// <summary>How long a frame may go on building (ms). A piece that takes longer is finished anyway.</summary>
         public const double LaterMs = 10.0;
+        /// <summary>The same while the flag hangs over it (KartFlag.cs).</summary>
+        public const double LaterCovered = 20.0;
 
         readonly Queue<Action> _later = new Queue<Action>();
         bool _built, _queueing;
