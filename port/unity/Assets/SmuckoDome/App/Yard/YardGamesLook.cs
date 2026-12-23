@@ -35,13 +35,13 @@ namespace SmuckoDome.App.Yard
         static readonly Dictionary<string, Material> _mats = new Dictionary<string, Material>();
         static readonly Dictionary<string, Mesh> _meshes = new Dictionary<string, Mesh>();
 
-        static Material Mat(string tex, float smooth, float glow = 0f)
+        static Material Mat(string tex, float smooth, float glow = 0f, float dim = 1f)
         {
-            string key = tex + smooth + glow;
+            string key = tex + smooth + " " + glow + " " + dim;
             if (_mats.TryGetValue(key, out var m) && m != null)
                 return m;
             bool clear = tex == "line";
-            var c = new Color(1f, 1f, 1f, clear ? 0.999f : 1f);
+            var c = new Color(dim, dim, dim, clear ? 0.999f : 1f);
             m = glow > 0f ? Mats.Unlit(new Color(glow, glow, glow), "yard games " + key) : Mats.Lit(c, "yard games " + key);
             m.SetTexture("_BaseMap", Resources.Load<Texture2D>("Yard/games_" + tex));
             if (glow <= 0f)
@@ -52,7 +52,23 @@ namespace SmuckoDome.App.Yard
             return _mats[key] = m;
         }
 
-        static Material? _bulb, _ring;
+        /// <summary>The cans' and bottles' (small, and thrown at from fifteen metres off): their colours a little brighter than the evening makes them.</summary>
+        static Material Target
+        {
+            get
+            {
+                if (_target != null)
+                    return _target;
+                var m = Mats.Glowing(Color.white, new Color(0.34f, 0.32f, 0.30f), "yard games target");
+                var tex = Resources.Load<Texture2D>("Yard/games_things");
+                m.SetTexture("_BaseMap", tex);
+                m.SetTexture("_EmissionMap", tex);
+                m.SetFloat("_Smoothness", 0.6f);
+                return _target = m;
+            }
+        }
+
+        static Material? _bulb, _ring, _target;
         static Material Bulb => _bulb != null ? _bulb : (_bulb = Mats.Unlit(new Color(3.0f, 1.9f, 0.85f, 1f), "yard games bulb"));
         /// <summary>The ring's enamel: it's what you aim at, so it's a little brighter than the evening makes it.</summary>
         static Material Enamel => _ring != null ? _ring : (_ring = Mats.Glowing(new Color(0.95f, 0.30f, 0.05f), new Color(0.30f, 0.07f, 0.01f), "yard games ring"));
@@ -100,7 +116,7 @@ namespace SmuckoDome.App.Yard
                     {
                         float u = i / (float)nx, v = j / (float)ny;
                         var n = Vector3.Cross(at(u + E, v) - at(u - E, v), at(u, v + E) - at(u, v - E)).normalized;
-                        Vert(at(u, v), Vector3.Dot(n, toward) < 0f ? -n : n, new Vector2(uv.xMin + u * uv.width, uv.yMin + v * uv.height));
+                        Vert(at(u, v), n.sqrMagnitude < 0.5f ? toward : Vector3.Dot(n, toward) < 0f ? -n : n, new Vector2(uv.xMin + u * uv.width, uv.yMin + v * uv.height));
                     }
                 for (int j = 0; j < ny; j++)
                     for (int i = 0; i < nx; i++)
@@ -189,7 +205,7 @@ namespace SmuckoDome.App.Yard
             return YardKit.Show(m, mat, t, key, at, shadow);
         }
 
-        static void Bulbs(string key, Transform t, IReadOnlyList<Vector3> at, float r)
+        static GameObject Bulbs(string key, Transform t, IReadOnlyList<Vector3> at, float r)
             => Show(key, t, Bulb, p => { foreach (var c in at) p.Ball(c, r, Rope, 8, 1.25f); });
 
         /// <summary>A game's root: its middle on the ground (yard metres).</summary>
@@ -266,13 +282,14 @@ namespace SmuckoDome.App.Yard
             if (bulbs.Count == 0)   // (the post was made before: the lamps are where they were)
                 foreach (float s in Sides)
                     bulbs.Add(V(s * 0.62f, 4.32f, BoardZ - 0.66f) + V(-s * 0.12f, -1f, 0.12f).normalized * 0.06f);
-            Bulbs("hoop bulbs", t, bulbs, 0.055f);
+            var lit = Bulbs("hoop bulbs", t, bulbs, 0.055f);
             Show("backboard", t, Mat("things", 0.3f), p => p.Quad(V(-0.9f, 2.8f, BoardZ - 0.041f), V(0.9f, 2.8f, BoardZ - 0.041f), V(0.9f, 3.9f, BoardZ - 0.041f), V(-0.9f, 3.9f, BoardZ - 0.041f), Vector3.back, Backboard));
             YardKit.Make("backboard ply", t, "ply", k => k.Box(F.Wood, V(0, 3.35f, BoardZ), V(1.79f, 1.09f, 0.076f), null, 0.004f));
             if (!_meshes.TryGetValue("ring", out var ring) || ring == null)
                 _meshes["ring"] = ring = Shapes.Torus(0.474f, 0.526f, 40, 8);
             var r = YardKit.Show(ring, Enamel, t, "ring", V(0, RimY, RingZ));
-            r.AddComponent<HoopNet>().Weave(Mat("things", 0.31f), Rope.center);
+            var net = r.AddComponent<HoopNet>();
+            net.Weave(Mat("things", 0.31f), Rope.center);
             // the best streak in chalk, on a slate wired to the fence under a lamp
             var s2 = V(4.3f, 2.0f, 6.9f);
             var lamp = new List<Vector3>();
@@ -292,7 +309,7 @@ namespace SmuckoDome.App.Yard
             Bulbs("slate bulb", t, new[] { s2 + V(0, 0.72f, -0.32f) + V(0, -1f, 0.35f).normalized * 0.05f }, 0.04f);
             Show("slate face", t, Mat("things", 0.3f), p => p.Quad(V(-0.77f, -0.38f, 0), V(0.77f, -0.38f, 0), V(0.77f, 0.38f, 0), V(-0.77f, 0.38f, 0), Vector3.back, Slate), s2);
             ScoreFace.On(t, s2 + V(0, 0, -0.012f), true);
-            Lights.Omni(yard, middle + new Vec3(0, 3.9f, -RingZ + 1.5f), new Rgba(1f, 0.78f, 0.5f), 8.0, 7.0);   // (from the two lamps: ring, board, whoever's under it)
+            net.Greet(Lights.Omni(yard, middle + new Vec3(0, 3.9f, -RingZ + 1.5f), new Rgba(1f, 0.78f, 0.5f), 8.0, 7.0), lit.GetComponent<Renderer>());   // (from the two lamps: ring, board, whoever's under it)
         }
 
         // ------------------------------------------------------------------ bowling
@@ -307,7 +324,18 @@ namespace SmuckoDome.App.Yard
                 float a = Mathf.Lerp(Z0, Z1, i / 4f), b = Mathf.Lerp(Z0, Z1, (i + 1) / 4f);
                 Show("lane" + i, t, Mat("lane", 0.62f), p => p.Quad(V(-1, Top, a), V(1, Top, a), V(1, Top, b), V(-1, Top, b), Vector3.up, new Rect(0, i / 4f, 1, 0.25f)));
             }
-            YardKit.Make("lane frame", t, "gutters", k =>
+            // the ball's seat: two old tyres, their hole a hand narrower than the ball
+            var worn = Models.SizeOf("yard/tyre");
+            bool tyres = worn != Vector3.zero;
+            for (int i = 0; i < 2 && tyres; i++)
+            {
+                float d = 0.8f, thick = Mathf.Min(worn.x, worn.z) / worn.y * d;
+                bool alongX = worn.x < worn.z;   // (its axle)
+                float y = 0.5f - (1 - i) * 0.25f - thick * 0.5f;
+                var lie = Quaternion.Euler(0, i * 50f, 0) * (alongX ? Quaternion.Euler(0, 0, 90f) : Quaternion.Euler(90f, 0, 0));
+                Models.Place(t, "yard/tyre", V(2.2f, y, -21.5f) - lie * V(0, d * 0.5f, 0), lie, V(0, d, 0), false);
+            }
+            YardKit.Make("lane frame" + (tyres ? "" : " tyres"), t, "gutters", k =>
             {
                 k.Box(F.DarkWood, V(0, 0.027f, Z0 - 0.02f), V(2.1f, 0.055f, 0.05f), null, 0.008f);
                 k.Box(F.DarkWood, V(0, 0.03f, Z1 + 0.015f), V(2.0f, 0.06f, 0.03f), null, 0.004f);
@@ -345,12 +373,13 @@ namespace SmuckoDome.App.Yard
                         k.Turn(F.Brass, V(-1.15f + i * 2.3f / 24f, y, Wall - 0.012f), Quaternion.Euler(-90, 0, 0), 6, false, R(0.016f, 0), R(0.011f, 0.008f), R(0, 0.011f));
                 // two rails where the fallen ones wait, two tyres where the ball sits
                 foreach (float s in Sides)
-                    k.Box(F.Wood, V(2f + s * 0.075f, 0.055f, -7.65f), V(0.05f, 0.05f, 2.5f), Quaternion.Euler(0, 0, s * 25f));
+                    k.Box(F.Wood, V(2f + s * 0.15f, 0.062f, -7.65f), V(0.05f, 0.055f, 2.5f));
                 foreach (float z in new[] { -8.7f, -7.65f, -6.6f })
-                    k.Box(F.DarkWood, V(2f, 0.018f, z), V(0.36f, 0.036f, 0.1f));
-                for (int i = 0; i < 2; i++)
+                    k.Box(F.DarkWood, V(2f, 0.018f, z), V(0.46f, 0.036f, 0.1f));
+                for (int i = 0; i < 2 && !tyres; i++)
                     k.Turn(F.Rubber, V(2.2f + i * 0.015f, 0.01f + i * 0.24f, -21.5f - i * 0.01f), Quaternion.identity, 22, true, R(0.2f, 0.03f), R(0.30f, 0.0f), R(0.365f, 0.03f), R(0.385f, 0.08f), R(0.385f, 0.16f), R(0.365f, 0.21f), R(0.30f, 0.24f), R(0.2f, 0.215f), R(0.185f, 0.12f));
-                k.Turn(F.Red, V(2.215f, 0.25f, -21.51f), Quaternion.identity, 22, false, R(0.3865f, 0.09f), R(0.3865f, 0.15f));
+                if (!tyres)
+                    k.Turn(F.Red, V(2.215f, 0.25f, -21.51f), Quaternion.identity, 22, false, R(0.3865f, 0.09f), R(0.3865f, 0.15f));
                 // what a night leaves lying in a gutter
                 foreach (var (x, z, a, f) in new[] { (-1.08f, -17.3f, 4f, F.Green), (1.08f, -12.9f, -6f, F.Wood), (-1.08f, -9.7f, 8f, F.Wood) })
                     k.Turn(f, V(x, 0.165f, z), Quaternion.Euler(90f, a, 0), 10, false, R(0, 0), R(0.032f, 0.003f), R(0.032f, 0.13f), R(0.013f, 0.18f), R(0.013f, 0.23f), R(0, 0.232f));
@@ -378,7 +407,7 @@ namespace SmuckoDome.App.Yard
             Bulbs("lane bulbs", t, bulbs, 0.035f);
             var white = new Rgba(1f, 0.86f, 0.66f);
             Lights.Omni(yard, new Vec3(laneX, 1.45f, -Wall + 1.5f), white, 5.5, 5.0);      // the strip over the pins
-            Lights.Omni(yard, new Vec3(laneX, 2.6f, 14.5f), new Rgba(1f, 0.7f, 0.4f), 10.0, 7.0);   // the bulbs along the gutters
+            Lights.Omni(yard, new Vec3(laneX, 2.8f, 17.5f), new Rgba(1f, 0.74f, 0.45f), 10.0, 14.0);   // the bulbs along the gutters
         }
 
         // ------------------------------------------------------------------ tin cans
@@ -411,7 +440,7 @@ namespace SmuckoDome.App.Yard
                 foreach (float s in Sides)
                     bulbs.Add(V(s * 1.1f, 2.06f, 0.95f) + V(0, -1f, 0.1f).normalized * 0.06f);
             Bulbs("can bulbs", t, bulbs, 0.055f);
-            Show("tin wall", t, Mat("tin", 0.45f), p => p.Sheet(264, 1, new Rect(0, 0, 1, 1), (u, v) => V((u - 0.5f) * 4f, v * 1.6f, 1.595f + 0.034f * Mathf.Sin(u * Mathf.PI * 2f * 33f)), Vector3.back), default, true);
+            Show("tin wall", t, Mat("tin", 0.4f, 0f, 0.62f), p => p.Sheet(264, 1, new Rect(0, 0, 1, 1), (u, v) => V((u - 0.5f) * 4f, v * 1.6f, 1.595f + 0.034f * Mathf.Sin(u * Mathf.PI * 2f * 33f)), Vector3.back), default, true);
             // what earlier rounds left at the foot of the wall
             var rnd = new System.Random(9);
             for (int i = 0; i < 7; i++)
@@ -472,7 +501,8 @@ namespace SmuckoDome.App.Yard
                 foreach (float s in Sides)
                     bulbs.Add(V(s * (X + 0.045f), 0.225f, -0.98f + i * 0.28f));
             for (int i = 0; i < 4; i++)
-                bulbs.Add(V(-0.42f + i * 0.28f, 0.225f, Z + 0.045f));
+                foreach (float s in Sides)
+                    bulbs.Add(V(-0.42f + i * 0.28f, 0.225f, s * (Z + 0.045f)));
             YardKit.Make("board frame", t, "frame", k =>
             {
                 foreach (float s in Sides)
@@ -493,7 +523,26 @@ namespace SmuckoDome.App.Yard
             Bulbs("board bulbs", t, bulbs, 0.026f);
             Show("throw line", t, Mat("line", 0.2f), p => p.Quad(V(-6f, 0.014f, -0.06f), V(6f, 0.014f, -0.06f), V(6f, 0.014f, 0.06f), V(-6f, 0.014f, 0.06f), Vector3.up, new Rect(0, 0, 6f, 1f)),
                 V(lineX - middle.X, 0, -(lineZ - middle.Z)));
-            Lights.Omni(yard, middle + new Vec3(0, 1.7f, 0.2f), new Rgba(1f, 0.76f, 0.5f), 4.5, 3.2);
+            Lights.Omni(yard, middle + new Vec3(0, 1.7f, 0.2f), new Rgba(1f, 0.76f, 0.5f), 4.5, 3.8);
+            // a post by the wall with two lamps on it: whoever throws, the sacks at their feet
+            var post = V(-4.55f, 0, -7.6f);
+            var lamps = new List<Vector3>();
+            foreach (float s in Sides)
+                lamps.Add(post + V(0.62f, 3.98f, s * 0.3f) + V(0.55f, -1f, s * 0.15f).normalized * 0.06f);
+            YardKit.Make("line post", t, "line post", k =>
+            {
+                var none = new List<Vector3>();
+                k.Box(F.DarkWood, post + V(0, 2.1f, 0), V(0.14f, 4.2f, 0.14f), Quaternion.Euler(0, 6f, 0.8f), 0.02f);
+                foreach (float s in Sides)
+                {
+                    k.Tube(F.Steel, 0.018f, 6, false, YardKit.Bend(4, post + V(0.04f, 3.7f, s * 0.05f), post + V(0.2f, 4.1f, s * 0.2f), post + V(0.45f, 4.2f, s * 0.28f), post + V(0.6f, 4.06f, s * 0.3f)));
+                    Lamp(k, none, post + V(0.62f, 3.98f, s * 0.3f), V(0.55f, -1f, s * 0.15f), 0.18f, s < 0 ? F.Yellow : F.Green);
+                }
+                k.Tube(F.Rubber, 0.012f, 4, false, post + V(0.08f, 3.7f, 0), post + V(0.085f, 0.1f, 0.02f));
+                k.Box(F.Zinc, post + V(0.09f, 1.35f, 0), V(0.09f, 0.22f, 0.15f));
+            });
+            Bulbs("line post bulbs", t, lamps, 0.055f);
+            Lights.Omni(yard, middle + new Vec3(post.x + 3.0f, 3.1f, -post.z), new Rgba(1f, 0.76f, 0.48f), 11.0, 9.0);
         }
 
         // ------------------------------------------------------------------ the loose things
@@ -553,18 +602,48 @@ namespace SmuckoDome.App.Yard
                 _balls.Add(t);
             };
             made["yard/bowling_ball"] = t => Show("bowling ball", t, Mat("things", 0.92f), p => p.Ball(Vector3.zero, 0.22f, Marble, 32), default, true);
-            made["yard/bowling_pin"] = t => Show("pin", t, Mat("things", 0.6f), p => p.Turn(20, Pin, -0.28f, 0.28f, R(0, -0.28f), R(0.048f, -0.28f), R(0.055f, -0.27f), R(0.077f, -0.22f), R(0.098f, -0.15f), R(0.109f, -0.08f), R(0.106f, -0.03f), R(0.090f, 0.035f),
-                R(0.066f, 0.09f), R(0.050f, 0.135f), R(0.046f, 0.165f), R(0.051f, 0.195f), R(0.061f, 0.225f), R(0.062f, 0.245f), R(0.052f, 0.266f), R(0.030f, 0.278f), R(0, 0.28f)), default, true);
+            made["yard/bowling_pin"] = t => PinRest.On(t, Show("pin", t, Mat("things", 0.6f), p => p.Turn(20, Pin, -0.28f, 0.28f, R(0, -0.28f), R(0.048f, -0.28f), R(0.055f, -0.27f), R(0.077f, -0.22f), R(0.098f, -0.15f), R(0.109f, -0.08f), R(0.106f, -0.03f), R(0.090f, 0.035f),
+                R(0.066f, 0.09f), R(0.050f, 0.135f), R(0.046f, 0.165f), R(0.051f, 0.195f), R(0.061f, 0.225f), R(0.062f, 0.245f), R(0.052f, 0.266f), R(0.030f, 0.278f), R(0, 0.28f)), default, true).transform);
             for (int i = 0; i < Targets; i++)
             {
                 int n = i;
-                made["yard/target_" + i] = t => Show("can" + n, t, Mat("things", 0.6f), Can(n), default, true);
+                made["yard/target_" + i] = t => Show("can" + n, t, Target, Can(n), default, true);
             }
             for (int i = 0; i < 2; i++)
             {
                 int n = i;
                 made["yard/sack_" + i] = t => Show("sack" + n, t, Mat("things", 0.12f), Sack(Cell(256 * n, 512, 256, 256)), default, true);
             }
+        }
+    }
+
+    /// <summary>The pins swept aside for the second ball lie end to end in the rules, half inside each other: on their two rails they're drawn side by side
+    /// instead, across them. Only where a pin is drawn: its body and the picture's own root (drawn between ticks) stay as they are.</summary>
+    public sealed class PinRest : MonoBehaviour
+    {
+        Transform _pin = null!, _body = null!;
+        bool _lies;
+
+        public static void On(Transform root, Transform pin)
+        {
+            var r = root.gameObject.AddComponent<PinRest>();
+            r._pin = pin;
+            r._body = root.parent;
+        }
+
+        /// <summary>Is a pin at p (yard metres, x right, z toward the pins' end negative) with its head that way one of the swept?</summary>
+        public static bool Swept(Vector3 p, Vector3 up)
+            => Mathf.Abs(p.x - ((float)Core.Yard.YardGames.LaneX + 2f)) < 0.01f && Mathf.Abs(p.y - 0.2f) < 0.01f && Mathf.Abs(up.y) < 0.02f && Mathf.Abs(up.x) < 0.02f;
+
+        void LateUpdate()
+        {
+            if (_body == null)
+                return;
+            bool lies = Swept(_body.position, _body.up);
+            if (lies == _lies)
+                return;
+            _lies = lies;
+            _pin.localRotation = lies ? Quaternion.AngleAxis(90f, Quaternion.Inverse(_body.rotation) * Vector3.up) : Quaternion.identity;
         }
     }
 }

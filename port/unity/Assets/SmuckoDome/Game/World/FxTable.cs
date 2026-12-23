@@ -31,6 +31,7 @@ namespace SmuckoDome.Game.World
             ["gust"] = ("wind", 0.8f),
             ["hiccup"] = ("bubbles", 0.6f),
             ["tape"] = ("hit_light", 0.5f),
+            ["hoop"] = ("sparks", 0.45f),   // (the yard: a ball through the ring)
             // Kart: cartoony (blasts, spin-outs and shields poof in cartoon smoke; hooks and bullets spark)
             ["kart:poof"] = ("cartoon_poof", 0.9f),
             ["kart:boom"] = ("cartoon_explosion", 0.8f),

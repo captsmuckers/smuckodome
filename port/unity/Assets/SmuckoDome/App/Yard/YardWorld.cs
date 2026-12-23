@@ -127,7 +127,14 @@ namespace SmuckoDome.App.Yard
                 gs.AnnounceTo(pid, text, big);
         }
         public void Announce(string text) => G.Announce(text);
-        public void Fx(string name, Vec3 pos, double size) => G.Fx(name, pos, size);
+        /// <summary>(the rules' puff at the ring hid the ball in the net: sparks off the ring there instead, and only a little dust at the cornhole)</summary>
+        public void Fx(string name, Vec3 pos, double size)
+        {
+            if (name == "poof" && Vec3.Distance(pos, YardGames.Hoop) < 0.5f)
+                G.Fx("hoop", YardGames.Hoop, size);
+            else
+                G.Fx(name, pos, name == "poof" && Vec3.Distance(pos, YardGames.Hole) < 0.5f ? size * 0.3 : size);
+        }
         public void Sfx(string ev, Vec3 pos, double size, double pitch) => G.Sfx(ev, pos, size, pitch);
         public void Boards(string hoop, string lane)
         {

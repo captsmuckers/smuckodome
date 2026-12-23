@@ -26,7 +26,7 @@ namespace SmuckoDome.App.Yard
                 var chalk = new Color(0.86f, 0.88f, 0.82f);
                 s._a = s.Text(new Vector3(-0.47f, -0.02f, 0), 60, chalk);
                 s._b = s.Text(new Vector3(0.22f, -0.07f, 0), 30, chalk);
-                s.Text(new Vector3(0.22f, 0.2f, 0), 15, new Color(0.62f, 0.66f, 0.6f)).Text = "BEST STREAK";
+                s.Text(new Vector3(0.24f, 0.22f, 0), 11, new Color(0.62f, 0.66f, 0.6f)).Text = "BEST STREAK";
             }
             else
             {

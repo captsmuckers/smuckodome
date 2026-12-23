@@ -17,6 +17,11 @@ namespace SmuckoDome.App.Yard
         Mesh _mesh = null!;
         float _left;
         bool _awake;
+        float _flash = 9f;
+        Light? _light;
+        float _bright;
+        Renderer? _lamps;
+        MaterialPropertyBlock? _mpb;
         /// <summary>How far the furthest knot is from where it hangs (m).</summary>
         public float Swing { get; private set; }
 
@@ -69,6 +74,31 @@ namespace SmuckoDome.App.Yard
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
+        /// <summary>The lamps over the board that greet a ball that goes in.</summary>
+        public void Greet(Light? light, Renderer lamps)
+        {
+            _light = light;
+            _bright = light != null ? light.intensity : 0f;
+            _lamps = lamps;
+            _mpb = new MaterialPropertyBlock();
+        }
+
+        /// <summary>One swell and out again (no flicker).</summary>
+        void Glow(float dt)
+        {
+            if (_flash > 1f)
+                return;
+            _flash += dt / 0.9f;
+            float k = _flash >= 1f ? 0f : Mathf.Sin(Mathf.PI * Mathf.Sqrt(_flash));
+            if (_light != null)
+                _light.intensity = _bright * (1f + 0.7f * k);
+            if (_lamps != null)
+            {
+                _mpb!.SetColor("_BaseColor", new Color(3f, 1.9f, 0.85f) * (1f + 2.5f * k));
+                _lamps.SetPropertyBlock(k > 0f ? _mpb : null);
+            }
+        }
+
         void OnDestroy()
         {
             if (_mesh != null)
@@ -99,6 +129,7 @@ namespace SmuckoDome.App.Yard
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (dt <= 0f)
                 return;
+            Glow(dt);
             // where each ball is and was, about the ring (in its space)
             System.Span<Vector3> at = stackalloc Vector3[8], from = stackalloc Vector3[8];
             int n = 0, i = 0;
@@ -113,6 +144,11 @@ namespace SmuckoDome.App.Yard
                 _was[i++] = p;
                 if (p.y > 0.6f || p.y < -1.2f || p.x * p.x + p.z * p.z > 1.2f || (p - w).sqrMagnitude > 1f)   // (or it was put somewhere)
                     continue;
+                if (w.y >= 0f && p.y < 0f && p.x * p.x + p.z * p.z < 0.16f)
+                    _flash = 0f;
+                if (w.y >= -Deep - 0.1f && p.y < -Deep - 0.1f && p.x * p.x + p.z * p.z < 0.09f)   // (it's out at the bottom: the net snaps back up)
+                    for (int k = Cols; k < _vel.Length; k++)
+                        _vel[k] += Vector3.up * (2.6f * (k / Cols) / (Rows - 1f));
                 (at[n], from[n]) = (p, w);
                 n++;
             }

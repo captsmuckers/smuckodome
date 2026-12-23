@@ -14,7 +14,7 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "port", "un
 rng = np.random.default_rng(23)
 
 def noise(h, w, size, ax=1.0, ay=1.0, rough=1.0):
-    """Tiling noise, 0..1 (evenly spread), features about `size` px; ax, ay stretch it."""
+    """Tiling noise, 0..1 (evenly spread), features about `size` px; a small ax makes streaks that run down, a small ay across."""
     fx = np.fft.fftfreq(w)[None, :] * ax; fy = np.fft.fftfreq(h)[:, None] * ay
     a = 1.0 / (1.0 + (np.hypot(fx, fy) * size) ** 2) ** rough
     a[0, 0] = 0
@@ -93,7 +93,7 @@ def court():
 def planks(h, w, n, tones, joints, gap=1.6, grain=1.0):
     """Boards running down the picture."""
     X, Y = grid(h, w); b = np.minimum((X / w * n).astype(int), n - 1); u = X / w * n - b
-    g = noise(h, w, 26, 1.6, 0.05, 0.8); f = noise(h, w, 5, 1.0, 0.03, 0.7)
+    g = noise(h, w, 26, 0.05, 1.6, 0.8); f = noise(h, w, 5, 0.03, 1.0, 0.7)
     a = np.zeros((h, w, 3)); dark = np.zeros((h, w)); nails = []
     for i in range(n):
         cuts = [0] + (np.cumsum(rng.uniform(0.7, 1.3, joints)) / joints * h).astype(int).tolist(); cuts[-1] = h + 1
@@ -104,7 +104,7 @@ def planks(h, w, n, tones, joints, gap=1.6, grain=1.0):
                 if 4 < e < h - 4:
                     dark = np.maximum(dark, (b == i) * np.exp(-((Y - e) / gap) ** 2)); nails += [((i + t) * w / n, e + o) for t in (0.25, 0.75) for o in (-7, 7)]
     a *= (1 - 0.45 * grain * g[..., None]) * (1.12 - 0.3 * grain * f[..., None])
-    a = mix(a, a * 0.4, 0.7 * grain * step(noise(h, w, 4, 1.0, 0.03), 0.95, 0.99))
+    a = mix(a, a * 0.4, 0.7 * grain * step(noise(h, w, 4, 0.03, 1.0), 0.95, 0.99))
     dark = np.maximum(dark, np.exp(-((np.minimum(u, 1 - u) * w / n) / (gap * 0.75)) ** 2))
     a = mix(a, (0.05, 0.03, 0.02), 0.85 * dark)
     nm = drawn(h, w, lambda d, s: [d.ellipse([(x - 1.7) * s, (y - 1.7) * s, (x + 1.7) * s, (y + 1.7) * s], 255) for x, y in nails], 0.4)
@@ -134,7 +134,7 @@ def lane():
     a = mix(a, (0.33, 0.05, 0.04), 0.92 * drawn(H, W, arrows, 0.5) * wear)
     spots = drawn(H, W, lambda d, s: [d.ellipse([(W / 2 + (j - i * 0.5) * 0.46 * mx - 0.07 * mx) * s, (Z(8.2 - i * 0.46 * 0.87) - 0.07 * mz) * s, (W / 2 + (j - i * 0.5) * 0.46 * mx + 0.07 * mx) * s, (Z(8.2 - i * 0.46 * 0.87) + 0.07 * mz) * s], 255) for i in range(3) for j in range(i + 1)], 0.5)
     a = mix(a, (0.05, 0.04, 0.04), 0.85 * spots * wear)
-    y = Y - Z(20.0); tape = (abs(y + 1.2 * np.sin(X / 60)) < 0.045 * mz) * 1.0; a = mix(a, np.array((0.80, 0.07, 0.05)) * (0.8 + 0.3 * noise(H, W, 9)[..., None]), 0.95 * tape * step(noise(H, W, 10), 0.05, 0.2))
+    y = Y - Z(20.0); tape = (abs(y + 1.2 * np.sin(X / 60)) < 0.06 * mz) * 1.0; a = mix(a, np.array((1.0, 0.10, 0.06)) * (0.85 + 0.3 * noise(H, W, 9)[..., None]), 0.95 * tape * step(noise(H, W, 10), 0.05, 0.2))
     a = mix(a, (0.16, 0.12, 0.08), 0.6 * step(Y, Z(20.2), H) * noise(H, W, 40)); a = mix(a, a * 0.6, step(20 - np.minimum(X, W - X), 0, 20) * 0.8)
     save("games_lane.jpg", a, 86)
 
@@ -142,7 +142,7 @@ def board():
     W, H = 640, 1083; m = W / 1.3   # the hole's middle: 0.5 m from the top edge
     a = planks(H, W, 6, [(0.62, 0.44, 0.26), (0.50, 0.34, 0.20), (0.44, 0.40, 0.36), (0.70, 0.52, 0.30)], 1, 2.4)
     X, Y = grid(H, W); x = (X - W / 2) / m; y = Y / m - 0.5
-    chip = step(0.6 * noise(H, W, 20) + 0.4 * noise(H, W, 5, 1.0, 0.06), 0.2, 0.36); g = 0.8 + 0.3 * noise(H, W, 50)[..., None]
+    chip = step(0.6 * noise(H, W, 20) + 0.4 * noise(H, W, 5, 0.06, 1.0), 0.2, 0.36); g = 0.8 + 0.3 * noise(H, W, 50)[..., None]
     def P(c, k, al=0.95):
         nonlocal a
         a = mix(a, np.array(c) * g * (0.7 + 0.5 * np.clip(a.mean(2, keepdims=True) * 2.2, 0, 1)), al * np.clip(k, 0, 1) * chip)
@@ -157,10 +157,10 @@ def board():
     for i in range(-3, 4):   # teeth, one of gold
         tx = i * 0.092; ty = -0.262 + 0.05 * (i / 3.0) ** 2 * 1.2
         P((0.96, 0.70, 0.14) if i == 2 else (0.93, 0.90, 0.80), aa(np.minimum(0.040 - abs(x - tx), 0.052 - abs(y - ty))) * aa(lip(0.76) * 0.3))
-    tw = 0.27 + 0.05 * np.cos((y - 0.75) * 3) ; end = 1.30
-    tong = np.where(y < end - 0.27, tw - abs(x + 0.02 * np.sin(y * 4)), 0.29 - np.hypot(x, (y - (end - 0.27)) * 1.05)); tong = np.where(y < 0.10, -1, tong)
-    P((0.93, 0.36, 0.42), aa(tong)); P((0.98, 0.55, 0.58), aa(tong - 0.05) * aa(0.035 - abs(x + 0.13)) * (y > 0.3) * (y < 1.05), 0.8)
-    P((0.62, 0.13, 0.22), aa(0.012 - abs(x + 0.02 * np.sin(y * 4))) * (y > 0.22) * (y < 1.05)); P((0.55, 0.08, 0.14), aa(tong) * aa(0.016 - tong))
+    end = 1.30; q = step(y, 0.6, end - 0.27); tw = (0.27 + 0.05 * np.cos((y - 0.75) * 3)) * (1 - q) + 0.29 * q; bow = 0.02 * np.sin(y * 4) * (1 - q)
+    tong = np.where(y < end - 0.27, tw - abs(x + bow), 0.29 - np.hypot(x, (y - (end - 0.27)) * 1.05)); tong = np.where(y < 0.10, -1, tong)
+    P((0.93, 0.36, 0.42), aa(tong)); P((0.98, 0.55, 0.58), aa(tong - 0.05) * aa(0.034 * np.sqrt(np.clip(1 - ((y - 0.68) / 0.36) ** 2, 0, 1)) - 0.004 - abs(x + 0.14)), 0.8)
+    P((0.62, 0.13, 0.22), aa(0.012 - abs(x + bow)) * (y > 0.22) * (y < 1.05)); P((0.55, 0.08, 0.14), aa(tong) * aa(0.016 - tong))
     ring = np.hypot(x, y); P((0.97, 0.94, 0.84), aa(0.252 - ring))   # the ring round the hole: what you aim at
     P((0.93, 0.62, 0.10), aa(np.minimum(0.022 - abs(abs(x) - 0.605), 2)) + aa(0.022 - abs(y - 1.655)) + aa(0.022 - abs(y + 0.455)))
     a = mix(a, a * 0.55, 0.5 * step(noise(H, W, 130), 0.55, 1)); a = mix(a, (0.05, 0.03, 0.02), 0.9 * drawn(H, W, lambda d, s: [d.ellipse([(p - 3) * s, (q - 3) * s, (p + 3) * s, (q + 3) * s], 255) for p in (np.arange(6) + 0.5) * W / 6 for q in (24, H - 24, H * 0.62)], 0.5))
@@ -169,13 +169,13 @@ def board():
 def tin():
     W, H = 1280, 512; m = W / 4.0
     X, Y = grid(H, W); x = X / m - 2; y = 1.6 - Y / m
-    a = flat(H, W, (0.36, 0.37, 0.37)) * (0.7 + 0.45 * noise(H, W, 60, 1, 0.5)[..., None])
-    k = step(0.6 * noise(H, W, 14, 1.0, 0.12, 0.8) + 0.4 * noise(H, W, 90), 0.42, 0.62); a = mix(a, mix(flat(H, W, RUST), RUST2, noise(H, W, 10)), 0.93 * k)
-    wear = step(0.6 * noise(H, W, 40) + 0.4 * noise(H, W, 6, 1, 0.2), 0.22, 0.42)
+    a = flat(H, W, (0.36, 0.37, 0.37)) * (0.7 + 0.45 * noise(H, W, 60, 0.5, 1)[..., None])
+    k = step(0.6 * noise(H, W, 14, 0.12, 1.0, 0.8) + 0.4 * noise(H, W, 90), 0.42, 0.62); a = mix(a, mix(flat(H, W, RUST), RUST2, noise(H, W, 10)), 0.93 * k)
+    wear = step(0.6 * noise(H, W, 40) + 0.4 * noise(H, W, 6, 0.2, 1), 0.22, 0.42)
     r = np.hypot(x, y - 0.95)
-    for R, c in ((0.62, (0.75, 0.70, 0.58)), (0.49, (0.55, 0.07, 0.05)), (0.36, (0.75, 0.70, 0.58)), (0.23, (0.55, 0.07, 0.05)), (0.10, (0.80, 0.60, 0.12))): a = mix(a, np.array(c) * (0.7 + 0.4 * noise(H, W, 50)[..., None]), 0.8 * step(R - r, -0.004, 0.004) * wear)
+    for R, c in ((0.62, (0.75, 0.70, 0.58)), (0.49, (0.55, 0.07, 0.05)), (0.36, (0.75, 0.70, 0.58)), (0.23, (0.55, 0.07, 0.05)), (0.10, (0.80, 0.60, 0.12))): a = mix(a, np.array(c) * (0.7 + 0.4 * noise(H, W, 50)[..., None]), 0.42 * step(R - r, -0.004, 0.004) * wear)
     for q in (-1, 1):   # a skull on either side
-        sk = drawn(H, W, lambda d, s: skull(d, s, (2 + q * 1.35) * m, (1.6 - 0.92) * m, 0.34 * m), 0.7); a = mix(a, (0.72, 0.68, 0.58), 0.72 * sk * wear)
+        sk = drawn(H, W, lambda d, s: skull(d, s, (2 + q * 1.35) * m, (1.6 - 0.92) * m, 0.34 * m), 0.7); a = mix(a, (0.72, 0.68, 0.58), 0.36 * sk * wear)
     n = 120; px = np.concatenate([rng.normal(0, 0.55, 60), rng.uniform(-1.95, 1.95, 60)]) ; py = np.concatenate([rng.normal(0.95, 0.3, 60), rng.uniform(0.1, 1.55, 60)]); pr = rng.uniform(0.008, 0.019, n)
     for hx, hy, hr in zip(px, py, pr):
         x0, x1, y0, y1 = [int(np.clip(v, 0, lim)) for v, lim in (((hx + 2 - 0.09) * m, W), ((hx + 2 + 0.09) * m, W), ((1.6 - hy - 0.09) * m, H), ((1.6 - hy + 0.09) * m, H))]
@@ -210,8 +210,8 @@ def things():
     put(512, 256, can((0.90, 0.68, 0.16), (0.10, 0.10, 0.12), lambda d, s: [skull(d, s, x, 60, 32) for x in (64, 192)] + [d.rectangle([0, 12 * s, 256 * s, 16 * s], 255)]))
     put(768, 256, can((0.80, 0.82, 0.84), (0.05, 0.25, 0.55), lambda d, s: [d.polygon([((x + p) * s, q * s) for p, q in ((8, 18), (-26, 70), (-2, 70), (-12, 110), (28, 52), (2, 52), (22, 18))], 255) for x in (64, 192)]))
     h, w = 128, 256; X, Y = grid(h, w)
-    for i, (glass, lab) in enumerate((((0.20, 0.085, 0.02), (0.86, 0.78, 0.55)), ((0.035, 0.16, 0.06), (0.75, 0.16, 0.10)))):
-        a = flat(h, w, glass) * (0.8 + 0.4 * noise(h, w, 40)[..., None]); v = 1 - Y / h; l = step(0.13 - abs(v - 0.30), 0, 0.01); a = mix(a, lab, l); a = mix(a, (0.12, 0.05, 0.03), l * drawn(h, w, lambda d, s: [skull(d, s, x, 88, 11) for x in (64, 192)], 0.4)); put(256 + 256 * i, 384, a)
+    for i, (glass, lab) in enumerate((((0.50, 0.22, 0.05), (0.92, 0.86, 0.64)), ((0.10, 0.42, 0.16), (0.90, 0.84, 0.66)))):
+        a = flat(h, w, glass) * (0.8 + 0.4 * noise(h, w, 40)[..., None]); v = 1 - Y / h; l = step(0.19 - abs(v - 0.32), 0, 0.01); a = mix(a, lab, l); a = mix(a, (0.12, 0.05, 0.03), l * drawn(h, w, lambda d, s: [skull(d, s, x, 86, 16) for x in (64, 192)], 0.4)); put(256 + 256 * i, 384, a)
     put(768, 384, can((0.12, 0.36, 0.22), (0.93, 0.86, 0.62), lambda d, s: [d.ellipse([(x - 30) * s, 32 * s, (x + 30) * s, 92 * s], 255) for x in (64, 192)]))
     # 0,512 / 256,512 256x256: sacking, dyed red and dyed blue, a stamp on it
     h, w = 256, 256; X, Y = grid(h, w)
@@ -226,7 +226,7 @@ def things():
     ch = step(0.6 * noise(h, w, 22) + 0.4 * noise(h, w, 5, 0.1, 1), 0.86, 0.9); a = mix(a, (0.42, 0.29, 0.17), 0.9 * ch)
     sq = abs(np.maximum(abs(x) / 0.30, abs(y - 0.40) / 0.225) - 0.93); a = mix(a, (0.82, 0.13, 0.05), 0.95 * step(0.085 - sq, 0, 0.02) * (1 - ch) * step(noise(h, w, 9), 0.05, 0.2))
     a = mix(a, (0.82, 0.13, 0.05), 0.9 * step(0.03 - np.minimum(0.9 - abs(x), 0.55 - abs(y - 0.55)) + 0.02, 0, 0.012) * (1 - ch))
-    a = mix(a, RUST, 0.55 * step(noise(h, w, 13, 1.0, 0.1), 0.86, 0.97) * step(Y / h, 0.1, 0.5)); a = mix(a, a * 0.6, 0.8 * step(noise(h, w, 28), 0.88, 0.95))
+    a = mix(a, RUST, 0.55 * step(noise(h, w, 13, 0.1, 1.0), 0.86, 0.97) * step(Y / h, 0.1, 0.5)); a = mix(a, a * 0.6, 0.8 * step(noise(h, w, 28), 0.88, 0.95))
     sk = drawn(h, w, lambda d, s: skull(d, s, 352, 62, 24), 0.4); a = mix(a, (0.10, 0.10, 0.13), 0.8 * sk); put(0, 768, a)
     # 416,768 256x128: slate; 416,896 256x128: the lane's lit box (dark glass)
     h, w = 128, 256; a = flat(h, w, (0.055, 0.075, 0.07)) * (0.8 + 0.5 * noise(h, w, 30)[..., None]); a = mix(a, (0.30, 0.32, 0.31), 0.22 * step(noise(h, w, 40, 0.3, 1.0), 0.6, 1)); put(416, 768, a)
@@ -251,4 +251,5 @@ def line():
     H, W = 64, 1024; Y = grid(H, W)[1] / H; e = step(np.minimum(Y, 1 - Y) + 0.05 * (noise(H, W, 14) - 0.5), 0.04, 0.12)
     save("games_line.png", np.dstack([flat(H, W, (0.88, 0.82, 0.62)) * (0.8 + 0.3 * noise(H, W, 40)[..., None]), 0.95 * e * step(0.6 * noise(H, W, 26) + 0.4 * noise(H, W, 5), 0.27, 0.48)]))
 
-for n in sys.argv[1:] or ("court", "lane", "board", "tin", "things", "line"): globals()[n]()
+if __name__ == "__main__":
+  for n in sys.argv[1:] or ("court", "lane", "board", "tin", "things", "line"): globals()[n]()
