@@ -21,14 +21,27 @@ namespace SmuckoDome.Game.World.Sets
 
         public void At(Vector3 p, float yaw = 0f, float pitch = 0f, float roll = 0f) => M = Matrix4x4.TRS(p, Quaternion.Euler(pitch, yaw, roll), Vector3.one);
 
+        /// <summary>One long, however short it was; zero only for zero.</summary>
+        static Vector3 Unit(Vector3 v)
+        {
+            float big = Mathf.Max(Mathf.Abs(v.x), Mathf.Max(Mathf.Abs(v.y), Mathf.Abs(v.z)));
+            return big > 0f && !float.IsInfinity(big) ? (v / big).normalized : Vector3.zero;
+        }
+
         /// <summary>A flat four-sided face whose front looks along <paramref name="outward"/>.</summary>
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward, Color col, Vector2 uv0 = default, Vector2 uv1 = default)
         {
-            var n = Vector3.Cross(b - a, c - a);
-            if (n.sqrMagnitude < 1e-12f)
-                n = Vector3.Cross(c - a, d - a);
+            // (Unity's own `normalized` gives zero for anything shorter than a hundredth of a millimetre, and a chamfer of a thin plate is a face
+            // of a thousandth of a square millimetre: a normal of zero has no light, and the bloom made a white ball of that, 2026-12-23)
+            var n = Unit(Vector3.Cross(b - a, c - a));
+            if (n == Vector3.zero)
+                n = Unit(Vector3.Cross(c - a, d - a));
+            if (n == Vector3.zero)
+                n = Unit(outward);
             bool flip = Vector3.Dot(n, outward) < 0f;
-            n = M.MultiplyVector(flip ? -n : n).normalized;
+            n = Unit(M.MultiplyVector(flip ? -n : n));
+            if (n == Vector3.zero)
+                n = Vector3.up;
             int i = _v.Count;
             foreach (var p in new[] { a, b, c, d })
             {
