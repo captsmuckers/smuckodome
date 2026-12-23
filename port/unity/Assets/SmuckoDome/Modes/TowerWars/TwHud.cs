@@ -999,8 +999,9 @@ namespace SmuckoDome.Modes.TowerWars
             med.Add(_clock);
             root.Add(med);
             _clockSub = Lbl(14, new Color(1f, 0.93f, 0.75f), true, 5);
-            Fill(_clockSub, 0, 50, 0, 0);
+            Fill(_clockSub, -200, 50, -200, 0);
             _clockSub.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _clockSub.style.whiteSpace = WhiteSpace.NoWrap;
             root.Add(_clockSub);
             return root;
         }
@@ -1220,6 +1221,8 @@ namespace SmuckoDome.Modes.TowerWars
                 var lost = Lbl(13, Color.white, true, 0);
                 lost.style.backgroundColor = new Color(0.7f, 0.1f, 0.1f);
                 lost.style.paddingLeft = lost.style.paddingRight = 4;
+                lost.style.whiteSpace = WhiteSpace.NoWrap;
+                lost.style.flexShrink = 0;
                 lost.style.borderTopLeftRadius = lost.style.borderTopRightRadius = lost.style.borderBottomLeftRadius = lost.style.borderBottomRightRadius = 5;
                 row.Add(lost);
                 _lost.Add(lost);
