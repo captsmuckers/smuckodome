@@ -25,9 +25,9 @@ namespace SmuckoDome.App.Lobby
             public Rgba Wood, Paper, Upper;
         }
 
-        static readonly Dressing MainLook = new Dressing { Name = "main", Carpet = "room_carpet", Wood = new Rgba(2.3f, 2.0f, 1.8f), Paper = new Rgba(0.24f, 0.48f, 0.39f), Upper = new Rgba(0.38f, 0.26f, 0.23f) },
-            RecLook = new Dressing { Name = "rec", Carpet = "room_carpet_rec", WoodName = "mahogany", Wood = new Rgba(2.3f, 1.9f, 1.6f), Paper = new Rgba(0.52f, 0.30f, 0.24f), Upper = new Rgba(0.36f, 0.28f, 0.23f) },
-            BackLook = new Dressing { Name = "back", Carpet = "room_carpet_back", WoodName = "mahogany", Wood = new Rgba(1.9f, 1.35f, 1.15f), Paper = new Rgba(0.42f, 0.33f, 0.40f), Upper = new Rgba(0.33f, 0.24f, 0.28f) };
+        static readonly Dressing MainLook = new Dressing { Name = "main", Carpet = "room_carpet", Wood = new Rgba(1.75f, 1.65f, 1.52f), Paper = new Rgba(0.24f, 0.48f, 0.39f), Upper = new Rgba(0.38f, 0.26f, 0.23f) },
+            RecLook = new Dressing { Name = "rec", Carpet = "room_carpet_rec", Wood = new Rgba(1.25f, 1.20f, 1.12f), Paper = new Rgba(0.30f, 0.29f, 0.22f), Upper = new Rgba(0.30f, 0.25f, 0.21f) },
+            BackLook = new Dressing { Name = "back", Carpet = "room_carpet_back", Wood = new Rgba(1.25f, 1.12f, 1.05f), Paper = new Rgba(0.34f, 0.28f, 0.34f), Upper = new Rgba(0.28f, 0.23f, 0.26f) };
 
         /// <summary>Boxes with a chamfer round their front, and faces, gathered into one mesh (Unity space; z is out of the wall). A part's texture runs
         /// in metres.</summary>
@@ -266,7 +266,7 @@ namespace SmuckoDome.App.Lobby
                 {
                     float ax = x0 + w * i, az = z0 + d * k;
                     // (laid out from the room's middle)
-                    const float Pattern = 1.6f;
+                    const float Pattern = 1.35f;
                     float ox = (ax - (x0 + x1) * 0.5f) / Pattern, oz = (az - (z0 + z1) * 0.5f) / Pattern;
                     var mesh = new Mesh { name = "carpet" };
                     mesh.vertices = new[] { new Vector3(0, 0, 0), new Vector3(w, 0, 0), new Vector3(w, 0, -d), new Vector3(0, 0, -d) };

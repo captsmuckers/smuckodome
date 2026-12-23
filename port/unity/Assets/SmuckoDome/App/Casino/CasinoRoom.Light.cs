@@ -61,11 +61,11 @@ namespace SmuckoDome.App.Lobby
             // the walls' machines, from in front and above
             new Pool(new Vec3(-10.6f, 4.6f, -3.0f), new Vec3(-13.8f, 1.1f, -3.0f), 78f, 2.0f, Warm),              // slots
             new Pool(new Vec3(-10.6f, 4.6f, -8.0f), new Vec3(-13.8f, 1.2f, -8.6f), 70f, 1.1f, Warm),              // pachinko
-            new Pool(new Vec3(-8.0f, 4.4f, -7.4f), new Vec3(-8.3f, 1.2f, -10.6f), 66f, 2.9f, Amber),             // the prize cage
-            new Pool(new Vec3(-5.1f, 4.2f, -8.2f), new Vec3(-5.1f, 1.1f, -11.3f), 54f, 2.9f, Amber),             // the cashier
+            new Pool(new Vec3(-8.0f, 4.4f, -7.4f), new Vec3(-8.3f, 1.2f, -10.6f), 66f, 1.8f, Amber),             // the prize cage
+            new Pool(new Vec3(-5.1f, 4.2f, -8.2f), new Vec3(-5.1f, 1.1f, -11.3f), 54f, 1.5f, Amber),             // the cashier
             new Pool(new Vec3(-1.0f, 5.0f, -7.2f), new Vec3(-1.0f, 0.8f, -10.9f), 62f, 2.5f, Rose),              // the stage
             new Pool(new Vec3(5.0f, 4.6f, -8.8f), new Vec3(5.0f, 1.8f, -11.7f), 62f, 2.2f, Warm),               // the High Rollers
-            new Pool(PegLight, new Vec3(11.6f, 2.6f, -10.9f), 82f, 2.5f, Rose),              // the peg wall
+            new Pool(PegLight, new Vec3(11.6f, 2.6f, -10.9f), 82f, 2.0f, Rose),              // the peg wall
             new Pool(new Vec3(-11.0f, 7.6f, 6.6f), new Vec3(-14.4f, 1.6f, 8.9f), 62f, 1.4f, Warm),               // the big wheel
             // the walkways
             // (bare bulbs in open shades: they light what stands round them too, the fronts of the machines and the faces)
@@ -83,9 +83,9 @@ namespace SmuckoDome.App.Lobby
 
         static readonly Pool[] WingPools =
         {
-            new Pool(new Vec3(RailX, RailY, 15.8f), new Vec3(3.3f, 1.3f, 15.8f), 46f, 2.0f, Warm), new Pool(new Vec3(RailX, RailY, 21.2f), new Vec3(3.3f, 1.3f, 21.2f), 46f, 2.0f, Warm),
-            new Pool(new Vec3(RailX, RailY, 16.2f), new Vec3(14.4f, 1.6f, 15.8f), 48f, 1.3f, Warm), new Pool(new Vec3(RailX, RailY, 21.6f), new Vec3(14.4f, 1.3f, 21.2f), 46f, 2.0f, Warm),
-            new Pool(new Vec3(RailX, RailY, 22.2f), new Vec3(8.8f, 1.4f, 26.9f), 62f, 1.9f, Rose), new Pool(new Vec3(RailX, RailY, 16.8f), new Vec3(11.4f, 1.0f, 13.6f), 46f, 2.0f, Warm),
+            new Pool(new Vec3(RailX, RailY, 15.8f), new Vec3(3.3f, 1.3f, 15.8f), 46f, 1.3f, Warm), new Pool(new Vec3(RailX, RailY, 21.2f), new Vec3(3.3f, 1.3f, 21.2f), 46f, 1.3f, Warm),
+            new Pool(new Vec3(RailX, RailY, 16.2f), new Vec3(14.4f, 1.6f, 15.8f), 48f, 1.3f, Warm), new Pool(new Vec3(RailX, RailY, 21.6f), new Vec3(14.4f, 1.3f, 21.2f), 46f, 1.3f, Warm),
+            new Pool(new Vec3(RailX, RailY, 22.2f), new Vec3(8.8f, 1.4f, 26.9f), 62f, 1.9f, Rose), new Pool(new Vec3(RailX, RailY, 16.8f), new Vec3(11.4f, 1.0f, 13.6f), 46f, 1.3f, Warm),
             Pool.Glow(RailX, 3.6f, 15.2f, 7f, 7.5f, Amber), Pool.Glow(RailX, 3.6f, 20.6f, 7f, 7.5f, Amber),
             Pool.Glow(8.8f, 8.2f, 17.0f, 19f, 7.0f, Ember),
         };
@@ -94,7 +94,7 @@ namespace SmuckoDome.App.Lobby
         {
             Pool.Down(-10.9f, LampY, 16.9f, 100f, 2.5f, Amber), Pool.Down(-7.9f, LampY, 16.9f, 100f, 2.5f, Amber),   // craps
             Pool.Bulb(-4.6f, 14.8f, 6.0f), Pool.Bulb(-6.0f, 21.2f, 6.5f), Pool.Bulb(-11.8f, 21.2f, 6.5f),
-            new Pool(new Vec3(-6.2f, 4.9f, 22.6f), new Vec3(-6.6f, 0.9f, 25.9f), 80f, 2.3f, Warm), new Pool(new Vec3(-11.4f, 4.9f, 22.6f), new Vec3(-11.2f, 0.9f, 25.9f), 80f, 2.3f, Warm),   // the derby
+            new Pool(new Vec3(-6.2f, 4.9f, 22.6f), new Vec3(-6.6f, 0.9f, 25.9f), 80f, 1.4f, Warm), new Pool(new Vec3(-11.4f, 4.9f, 22.6f), new Vec3(-11.2f, 0.9f, 25.9f), 80f, 1.4f, Warm),   // the derby
             Pool.Glow(-8.8f, 8.2f, 18.0f, 19f, 7.0f, Ember),
         };
 

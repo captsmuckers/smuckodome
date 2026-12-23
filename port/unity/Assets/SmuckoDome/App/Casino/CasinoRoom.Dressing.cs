@@ -519,7 +519,7 @@ namespace SmuckoDome.App.Lobby
             _mesh.MarkDynamic();
             gameObject.AddComponent<MeshFilter>().sharedMesh = _mesh;
             var mr = gameObject.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = Mats.Unlit(new Color(1f, 0.82f, 0.62f, 0.05f), "flecks", true, true);
+            mr.sharedMaterial = Mats.Unlit(new Color(1f, 0.82f, 0.62f, 0.03f), "flecks", true, true);
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 

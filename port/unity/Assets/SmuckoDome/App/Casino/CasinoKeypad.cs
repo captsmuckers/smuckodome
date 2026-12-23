@@ -14,7 +14,7 @@ namespace SmuckoDome.App.Lobby
     /// </summary>
     public sealed partial class CasinoKeypad
     {
-        static readonly Rgba KeyCol = new Rgba(0.85f, 0.85f, 0.82f), ClearCol = new Rgba(0.95f, 0.35f, 0.3f), PresetCol = new Rgba(1.0f, 0.82f, 0.25f);
+        static readonly Rgba KeyCol = new Rgba(0.62f, 0.61f, 0.57f), ClearCol = new Rgba(0.95f, 0.35f, 0.3f), PresetCol = new Rgba(0.80f, 0.62f, 0.17f);
         public readonly Keypad K;
         readonly CasinoButtons _b;
         readonly ICasinoHandler _h;
