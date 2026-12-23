@@ -40,7 +40,7 @@ namespace SmuckoDome.Core.Tests.Harness
             ("Beat Grandma's hand", "Beat the Countess's hand"),
             ("BALLOON POP", "BLOWOUT"),
             ("TREEHOUSE CLIMB", "FIRE ESCAPE"),
-            ("Climb the treehouse a board at a time. A rotten board drops you in the leaves.", "Climb a rusty fire escape a step at a time. A bad step drops you in the alley."),
+            ("Climb the treehouse a board at a time. A rotten board drops you in the leaves.", "Climb a rusty fire escape a step at a time. A bad step drops you in the trash."),
             ("Press a BOARD button to step up a row;", "Press a STEP button to go up a row;"),
             ("CROSS THE STREET", "JAYWALK"),
             ("Hop the kid across 8 lanes of toy traffic.", "Walk a drunk home across 8 lanes of night traffic."),

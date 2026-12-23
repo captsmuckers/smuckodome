@@ -270,7 +270,7 @@ namespace SmuckoDome.Core.Casino
             ["climb"] = new HelpTable
             {
                 Name = "FIRE ESCAPE",
-                Goal = "Climb a rusty fire escape a step at a time. A bad step drops you in the alley.",
+                Goal = "Climb a rusty fire escape a step at a time. A bad step drops you in the trash.",
                 How = new List<string>
                 {
                     "Pick EASY / MEDIUM / HARD, type a bet, press CLIMB.",

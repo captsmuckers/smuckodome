@@ -137,7 +137,7 @@ namespace SmuckoDome.App.Lobby
             for (int k = 0; k < 3; k++)
                 DeskBtn("d" + k, -0.17, 0.08 - k * 0.27, new ButtonOptions
                 {
-                    Glyph = C.DiffNames[k], Label = C.DiffNames[k] + " (" + C.DiffBoards[k] + " BOARDS, " + C.DiffRotten[k] + " ROTTEN)",
+                    Glyph = C.DiffNames[k], Label = C.DiffNames[k] + " (" + C.DiffBoards[k] + " STEPS, " + C.DiffRotten[k] + " LOOSE)",
                     Color = DiffCol[k], Size = new Vec3(0.24f, 0.035f, 0.08f), GlyphH = 0.04,
                 });
             for (int i = 0; i < 4; i++)
@@ -154,7 +154,7 @@ namespace SmuckoDome.App.Lobby
             Bld.Box(Mroot, new Vec3(0.5f, RowY0 - RowDy - 0.12f, 1.4f), new Vec3(0, (RowY0 - RowDy - 0.12f) * 0.5f, 0), Dark(Tint, 0.45f), default, false);
             Bld.Cyl(Mroot, 0.16, 3.8, Tower + new Vec3(0, 3.0f, 0), new Rgba(0.42f, 0.27f, 0.13f), default, false);
             Bld.Box(Mroot, new Vec3(0.06f, 0.26f, 1.06f), new Vec3(0.39f, 1.17f, 0), new Rgba(0.3f, 0.18f, 0.1f), default, false);
-            CasinoSigns.Plate(Mroot, "treehouse", "FIRE ESCAPE", 'g', new Vec3(-0.3f, 5.75f, 0), 0.6f, 90f);   // (climb.gd:212)
+            CasinoSigns.Plate(Mroot, "fireescape", "FIRE ESCAPE", 'g', new Vec3(-0.3f, 5.75f, 0), 0.6f, 90f);   // (climb.gd:212)
             BuildLed(new Vec3(-0.32f, 2.0f, 0.84f), 0.42f, 0.9f);   // (climb.gd:222)
             // climb.gd:235-245: the multiplier by each row of boards (left-aligned, facing the player)
             for (int r = 0; r < C.Rows; r++)
@@ -299,7 +299,7 @@ namespace SmuckoDome.App.Lobby
                 LedSet(C.DiffNames[CDiff] + "\nBET " + W.Fmt(CBet) + "\nROW " + CStep + "/" + C.Rows + "\n" + MultX(CMult) + "\nCASH " + (CStep > 0 ? W.Fmt(W.PayOf(CBet, CMult)) : "-"),
                     new Rgba(0.45f, 1.0f, 0.55f));
             else
-                LedIdle(C.DiffNames[CDiff] + "\n" + C.DiffBoards[CDiff] + " BOARDS\n" + C.DiffRotten[CDiff] + " ROTTEN", new Rgba(1.0f, 0.85f, 0.35f));
+                LedIdle(C.DiffNames[CDiff] + "\n" + C.DiffBoards[CDiff] + " STEPS\n" + C.DiffRotten[CDiff] + " LOOSE", new Rgba(1.0f, 0.85f, 0.35f));
         }
 
         /// <summary>climb.gd:340-354 _process: the fall into the leaf pile.</summary>
@@ -320,11 +320,11 @@ namespace SmuckoDome.App.Lobby
         {
             After(why == "fell" ? 0.75 : 0.2, () =>
             {
-                ShowEnd(why, pay, mult, "ROTTEN BOARD!");
+                ShowEnd(why, pay, mult, "BAD STEP!");
                 if (pay > 0)
                     LedHold((why == "top" ? "THE TOP!\n" : "CASHED\nOUT\n") + "WIN\n+" + W.Fmt(pay) + "\n" + MultX(mult), new Rgba(1.0f, 0.9f, 0.3f));
                 else
-                    LedHold("SNAP!\nINTO\nTHE\nALLEY", new Rgba(1.0f, 0.45f, 0.35f));
+                    LedHold("SNAP!\nINTO\nTHE\nTRASH", new Rgba(1.0f, 0.45f, 0.35f));
                 After(1.6, () =>
                 {
                     if (!COn)

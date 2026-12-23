@@ -148,7 +148,7 @@ namespace SmuckoDome.App.Lobby
                     l.transform.localRotation = face;
                 _laneT[k] = l;
             }
-            CasinoSigns.Plate(Mroot, "chicken", "JAYWALK", 'y', new Vec3(-0.34f, 2.42f, 0), 0.5f, 90f);   // (cross.gd:198)
+            CasinoSigns.Plate(Mroot, "jaywalk", "JAYWALK", 'y', new Vec3(-0.34f, 2.42f, 0), 0.5f, 90f);   // (cross.gd:198)
             BuildLed(new Vec3(-0.33f, 1.93f, 0), 1.5f, 0.26f);   // (cross.gd:199)
         }
 

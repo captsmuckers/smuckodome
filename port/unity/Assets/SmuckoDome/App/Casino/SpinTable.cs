@@ -181,7 +181,7 @@ namespace SmuckoDome.App.Lobby
                 bool big = W.SegNames[sg].Length > 3;
                 FaceLabel(disc, W.SegMults[sg] + "x", mdir * (big ? 0.66f : 0.72f) * sr, mid, big ? 0.15 : 0.2, ink);
                 if (big)
-                    FaceLabel(disc, W.SegNames[sg], mdir * 0.87f * sr, mid, 0.085, ink);
+                    FaceLabel(disc, W.SegNames[sg], mdir * 0.87f * sr, mid, W.SegNames[sg].Length > 6 ? 0.062 : 0.085, ink);
             }
             Bld.Cyl(disc, 0.45, 0.06, new Vec3(-0.2f, 0, 0), CasinoRoom.Panel, new Vec3(0, 0, 90), false);
             Bld.Cyl(disc, 0.25, 0.2, new Vec3(-0.2f, 0, 0), CasinoRoom.Brass, new Vec3(0, 0, 90), false);
