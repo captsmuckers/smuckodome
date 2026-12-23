@@ -25,11 +25,12 @@ namespace SmuckoDome.App
     ///                                         in step with them, DIR/sound.wav (run without --mute; no sound device needed)
     /// clip DIR T0 T1 x,y,z,tx,ty,tz [x,y,z,tx,ty,tz] [fov]    the same from there, or moving from the first to the second
     /// shot PATH.png T kart K x,y,z,tx,ty,tz [fov]   from there seen from kart K (0 = mine; its own right, up, behind)
-    /// shot PATH.png T lilith x,y,z,tx,ty,tz [fov]   from there seen from Lilith's kart; so may a clip: clip DIR T0 T1 lilith x,y,z,tx,ty,tz
+    /// shot PATH.png T lilith x,y,z,tx,ty,tz [fov]   from there seen from Lilith's kart; so may a clip: clip DIR T0 T1 lilith (or kart K) x,y,z,tx,ty,tz
     /// shot PATH.png T row N BACK,LAT,UP [fov]       hook row N of this race (0 = the first), from BACK m before it, LAT right, UP high
     /// do T give K ITEM [AMMO] / use K [back] / place K S LAT [SPEED] / disarm K / spin K / bots on|off / hooks off / cost / weight / watch PLACE / arm ID,ID,... / truck S
     ///                                         a scene set by hand: S metres round the lap, LAT right of the middle; bots off =
     ///                                         the CPUs use nothing by themselves (KartItems)
+    ///                                         ("do" lines after a clip's, timed before its end, happen in it)
     /// hud on|off                              the screen's text from here on (off at first)
     /// (a T below 0 is on the grid, before the lights go green: -2 the red comes on, -1 the yellow; it starts at -3.5)
     /// </code>
@@ -73,6 +74,8 @@ namespace SmuckoDome.App
                     for (int i = 4; i < p.Length; i++)
                         if (p[i] == "lilith")
                             it.Kart = Hers;
+                        else if (p[i] == "kart")
+                            it.Kart = int.Parse(p[++i]);
                         else if (p[i].Contains(","))
                             pins.Add(Array.ConvertAll(p[i].Split(','), x => (float)D(x)));
                         else
@@ -391,6 +394,11 @@ namespace SmuckoDome.App
                 it.T = Clock(m) + 1.0 / 30.0 - 0.002;
                 _s.Tick();
                 _s.Tick();
+                while (_i + 1 < _items.Count && _items[_i + 1].Do is { } now && _items[_i + 1].T <= Clock(m))   // (hands on the race while it's filmed)
+                {
+                    Run(m, now);
+                    _items.RemoveAt(_i + 1);
+                }
             }
             _busy = false;
         }

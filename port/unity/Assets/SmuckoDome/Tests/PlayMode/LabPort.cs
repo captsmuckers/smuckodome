@@ -13,6 +13,9 @@ namespace SmuckoDome.Tests.PlayMode
         public const int Default = 7850;
         public static readonly int Base = Parse(Environment.GetEnvironmentVariable("LAB_PORT"));
 
+        /// <summary>LAB_PORTS: only so many ports are mine (10: offset 19 is the tenth again); all of the span without it.</summary>
+        public static readonly int Ports = int.TryParse(Environment.GetEnvironmentVariable("LAB_PORTS"), out int n) && n >= 2 && n < Span ? n : Span;
+
         public static int Parse(string? s)
         {
             if (!int.TryParse((s ?? "").Trim(), out int p) || p < 1024 || p + Span > 65535) return Default;
@@ -25,7 +28,7 @@ namespace SmuckoDome.Tests.PlayMode
         {
             if (offset < 0 || offset >= Span)
                 throw new ArgumentOutOfRangeException(nameof(offset), offset, $"lab port offsets are 0..{Span - 1}");
-            return (ushort)(Base + offset);
+            return (ushort)(Base + offset % Ports);
         }
     }
 }

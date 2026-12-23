@@ -16,9 +16,9 @@ namespace SmuckoDome.Core.Kart
         public const double TankTime = 6.0, TankTop = 1.2, TankSteer = 0.8, TankReach = 2.6;
         public const int TankMax = 2, ZombieMax = 8;
         public const double ZombieWalk = 1.0, ZombieLife = 15.0, ClingT = 3.0, ClingK = 0.75;
-        public const double PoliceV = 33.0, PoliceFrom = 62.0, PoliceLife = 9.0, PoliceArm = 1.5, PoliceR = 1.7;
+        public const double PoliceV = 33.0, PoliceFrom = 62.0, PoliceLife = 9.0, PoliceArm = 1.5, PoliceR = 1.7, PoliceRound = 3.8;
         public const double BallT = 5.0, BallAt = 2.8, BallTurn = 0.9, BallR = 1.6;
-        public const double TruckV = 15.0, TruckWaits = 9.0, TruckLife = 30.0, TruckLead = 36.0, TruckGap = 0.5, TruckR = 2.4;
+        public const double TruckV = 15.0, TruckWaits = 9.0, TruckLife = 30.0, TruckLead = 36.0, TruckGap = 0.5, TruckR = 2.4, TruckHalfL = 3.7, TruckHalfW = 1.8;
         public const int TruckLoad = 8;
 
         /// <summary>Wave 3 (the tank, the zombies, the police car, the ball and chain, the arms truck) is held back since 2026-12-22: a new player found
@@ -27,6 +27,9 @@ namespace SmuckoDome.Core.Kart
 
         bool _truckCame;
         readonly HashSet<int> _drifting = new HashSet<int>();
+
+        /// <summary>No wall between two spots on the road (knee high).</summary>
+        bool Open(Vector3 a, Vector3 b) => H.Ray(a + Vector3.UnitY * 0.6f, b + Vector3.UnitY * 0.6f) > 0.99;
 
         // ------------------------------------------------------------------ BIGGER PROBLEM
 
@@ -58,7 +61,7 @@ namespace SmuckoDome.Core.Kart
                 return;
             r.TankT = Math.Max(0.0, r.TankT - dt);
             foreach (var o in Racers)
-                if (o != r && o.Kart != null && KartPos(o).DistanceTo(KartPos(r)) < TankReach)
+                if (o != r && o.Kart != null && KartPos(o).DistanceTo(KartPos(r)) < TankReach && Open(KartPos(r), KartPos(o)))
                     Hit(o, 1.0, r, "tank");
             foreach (var t in Things.ToArray())
                 if (!t.Gone && (t.Kind == "zombie" || t.Kind == "safe" || t.Kind == "truck") && Flat(t.Pos - KartPos(r)).LengthGd() < TankReach && Math.Abs(t.Pos.Y - KartPos(r).Y) < 2f)
@@ -79,8 +82,10 @@ namespace SmuckoDome.Core.Kart
                 var p = AlongRoad(r, -2.6 - k * 1.7);
                 var f = Fwd(r);
                 double lat = (k % 2 == 0 ? -1.0 : 1.0) * (0.9 + 0.5 * k);
+                if (!Open(KartPos(r), p))   // (in a tight shortcut: right behind it, never in the wall)
+                    p = GroundBy(r, -1.2);
                 var q = new Vector2(p.X, p.Z) + new Vector2(-f.Y, f.X) * (float)lat;
-                if (T.RoadDist(q).D > T.W * 0.5 - 0.6)
+                if (T.RoadDist(q).D > T.W * 0.5 - 0.6 || !Open(p, T.S3(q, 0.02)))
                     q = new Vector2(p.X, p.Z);
                 Put("zombie", r, T.S3(q, 0.02), t => t.S = k);
             }
@@ -113,6 +118,11 @@ namespace SmuckoDome.Core.Kart
             var dir = near != null ? Flat(KartPos(near) - t.Pos) : Vector3.Zero;
             t.Vel = nd < 14.0 && nd > 0.2 ? Vector3.Normalize(dir) * (float)ZombieWalk : Vector3.Zero;
             var to = t.Pos + t.Vel * (float)dt;
+            if (t.Vel != Vector3.Zero && (!Open(t.Pos, t.Pos + t.Vel * 0.6f) || Math.Abs(T.SurfaceH(new Vector2(to.X, to.Z)) - T.SurfaceH(t.Xz)) > 0.4))   // (it stops at a wall, or a step)
+            {
+                t.Vel = Vector3.Zero;
+                return;
+            }
             t.Pos = T.S3(new Vector2(to.X, to.Z), 0.02);
         }
 
@@ -164,7 +174,9 @@ namespace SmuckoDome.Core.Kart
             var c = RoadAt(t.S, lat);
             var d = new Vector2(c.X - t.Pos.X, c.Z - t.Pos.Z).Normalized();
             var p = t.Xz + d * (float)(v * dt);
-            double y = T.SurfaceH(p);
+            double g = T.SurfaceH(p), y = t.Pos.Y + (t.Rise - 11.0 * dt) * dt;
+            t.Rise = y > g ? t.Rise - 22.0 * dt : GdMath.Clamp((g - t.Pos.Y) / dt, -6.0, 5.0);
+            y = Math.Max(y, g);
             t.Vel = new Vector3(d.X * (float)v, (float)((y - t.Pos.Y) / dt), d.Y * (float)v);
             t.Pos = new Vector3(p.X, (float)y, p.Y);
         }
@@ -184,6 +196,19 @@ namespace SmuckoDome.Core.Kart
                 t.Wait = lane;
                 t.Since = lane;
             });
+        }
+
+        /// <summary>Its lane, but round whoever called it: they're the one it doesn't hit, so it mustn't drive through them either. On the side with more road.</summary>
+        double PoliceLane(KartThing t)
+        {
+            if (RacerOf(t.Owner) is not { } r || r.Kart == null)
+                return t.Wait;
+            var d = Flat(KartPos(r) - t.Pos);
+            double along = d.Dot(Vector3.Normalize(Flat(t.Vel) + new Vector3(0, 0, 1e-4f))), at = LatAt(new Vector2(KartPos(r).X, KartPos(r).Z)), max = T.W * 0.5 - 1.6;
+            if (along < -3.0 || along > 22.0 || Math.Abs(at - t.Wait) > 2.7)
+                return t.Wait;
+            double side = at > 0.4 ? -1.0 : at < -0.4 ? 1.0 : t.Wait >= at ? 1.0 : -1.0;
+            return GdMath.Clamp(at + side * PoliceRound, -max, max);
         }
 
         /// <summary>The police car bearing down on r in its lane, within reach m behind it, or null.</summary>
@@ -220,7 +245,7 @@ namespace SmuckoDome.Core.Kart
             t.Pos = KartPos(o);
             var at = t.Xz + BallOff(t.Age);
             foreach (var x in Racers)
-                if (x != o && x.Kart != null && Math.Abs(KartPos(x).Y - t.Pos.Y) < 1.6f && new Vector2(KartPos(x).X, KartPos(x).Z).DistanceTo(at) < BallR)
+                if (x != o && x.Kart != null && Math.Abs(KartPos(x).Y - t.Pos.Y) < 1.6f && new Vector2(KartPos(x).X, KartPos(x).Z).DistanceTo(at) < BallR && Open(t.Pos, KartPos(x)))
                     Hit(x, 0.9, o, "ball");
             foreach (var x in Things.ToArray())
                 if (!x.Gone && (x.Kind == "zombie" || x.Kind == "mine" || x.Kind == "decoy" || x.Kind == "truck") && x.Target != o.Pid && x.Xz.DistanceTo(at) < BallR)
@@ -254,6 +279,28 @@ namespace SmuckoDome.Core.Kart
             });
             Count("truck");
             H.Snd("veh_rattle", RoadAt(s, 0.0), 1.6, 0.8);
+        }
+
+        /// <summary>It's iron: a kart bumps off it (as off another kart, KartRace.Bumps), it doesn't drive in at the back and out at the front. A box, a kart's own size added.</summary>
+        void TruckSolid(KartThing t)
+        {
+            var f = Vector3.Normalize(Flat(t.Vel) + new Vector3(0, 0, 1e-4f));
+            var side = new Vector3(-f.Z, 0, f.X);
+            foreach (var o in Racers)
+            {
+                if (o.Kart == null || o.Fin)
+                    continue;
+                var d = KartPos(o) - t.Pos;
+                double al = d.Dot(f), la = d.Dot(side), inA = TruckHalfL - Math.Abs(al), inL = TruckHalfW - Math.Abs(la);
+                if (inA <= 0.0 || inL <= 0.0 || d.Y > 2.0f || d.Y < -1.0f)
+                    continue;
+                var n = inA < inL * 1.5 ? f * Math.Sign(al) : side * (la < 0.0 ? -1f : 1f);
+                double closing = -(o.Kart.Velocity - t.Vel).Dot(n);
+                double imp = Math.Min(Math.Max(closing, 0.0) * 1.1 + Math.Min(inA, inL) * 3.0, Tune.BumpMax);
+                o.Kart.Velocity += n * (float)imp;
+                if (closing > 1.0 && t.Age - t.Since >= TruckGap)
+                    ThingTable["truck"].Touch!(this, t, o);
+            }
         }
 
         /// <summary>Rammed or shot: a weapon falls out of the back (one every half second, eight in all).</summary>
@@ -329,7 +376,7 @@ namespace SmuckoDome.Core.Kart
                 Kind = "police", R = PoliceR, Life = PoliceLife, OwnerSafe = 99.0, Arm = PoliceArm, Junk = false, Danger = false, Steers = true,
                 Tick = (g, t, dt) =>
                 {
-                    g.DriveThing(t, PoliceV, t.Wait, dt);
+                    g.DriveThing(t, PoliceV, g.PoliceLane(t), dt);
                     foreach (var x in g.Things)
                         if (!x.Gone && ThingTable[x.Kind].Stops && x.Target == 0 && Flat(x.Pos - t.Pos).LengthGd() < 2.0 && Math.Abs(x.Pos.Y - t.Pos.Y) < 1.5f)
                         {
@@ -352,7 +399,11 @@ namespace SmuckoDome.Core.Kart
             {
                 Kind = "truck", R = TruckR, Life = TruckLife, Junk = false, Danger = false, Shootable = true, Stops = true, Steers = true, High = 2.2,
                 // (it slows for whoever's after it: with the leader wrecked behind it, it was gone before anyone came)
-                Tick = (g, t, dt) => g.DriveThing(t, g.Racers.Exists(o => o.Kart != null && !o.Fin && Flat(KartPos(o) - t.Pos).LengthGd() < 25.0) ? TruckV : TruckWaits, 0.0, dt),
+                Tick = (g, t, dt) =>
+                {
+                    g.DriveThing(t, g.Racers.Exists(o => o.Kart != null && !o.Fin && Flat(KartPos(o) - t.Pos).LengthGd() < 25.0) ? TruckV : TruckWaits, 0.0, dt);
+                    g.TruckSolid(t);
+                },
                 Touch = (g, t, o) =>
                 {
                     if (t.Age - t.Since >= TruckGap)

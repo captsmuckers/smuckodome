@@ -21,6 +21,8 @@ namespace SmuckoDome.Modes.Kart.Items
         public int Belt;
         /// <summary>The pack's guns are flat as cards: this much thicker (across, up).</summary>
         public Vector2 Fat = Vector2.one;
+        /// <summary>Always the code-made one, whatever a pack has.</summary>
+        public bool Own;
         /// <summary>The pack model's turn to point it up +Z, before it's sized.</summary>
         public Vector3 PackTurn;
         /// <summary>The stand-in (and the only look of the ones no pack has): +Z ahead, y up, about 1 long.</summary>
@@ -60,10 +62,10 @@ namespace SmuckoDome.Modes.Kart.Items
             ["safe"] = new KartArtRow { Size = 0.95f, Kit = Safe },
             ["sticky"] = new KartArtRow { Size = 0.9f, Kit = Sticky },
             ["smoke"] = new KartArtRow { Size = 0.85f, Copies = new[] { V(0, 0, 0), V(0, 0, -0.5f) }, Kit = SmokeCan },
-            ["tank"] = new KartArtRow { Size = 1.5f, Kit = Tank },
-            ["police"] = new KartArtRow { Size = 1.5f, Kit = Police },
+            ["tank"] = new KartArtRow { Size = 1.5f, Own = true, Kit = Tank },
+            ["police"] = new KartArtRow { Size = 1.5f, Own = true, Kit = Police },
             ["zombies"] = new KartArtRow { Size = 1.25f, Kit = Crate },
-            ["truck"] = new KartArtRow { Size = 5f, Kit = Truck },   // (no item: the arms truck)
+            ["truck"] = new KartArtRow { Size = 5f, Own = true, Kit = Truck },   // (no item: the arms truck)
             ["ball"] = new KartArtRow { Size = 1.1f, Kit = k => { IronBall(k); k.Chain(V(0, 0.95f, 0), 0.5f, Steel, 0.16f); } },
             ["phone"] = new KartArtRow { Size = 1.35f, Kit = Phone },   // (KartLilithView.cs)
             ["shield"] = new KartArtRow { Size = 1.25f, Kit = Shield },
@@ -95,7 +97,7 @@ namespace SmuckoDome.Modes.Kart.Items
             holder.transform.SetParent(parent, false);
             GameObject body;
             Bounds b;
-            if (Models.Load("kart/item/" + id) is { } pack)
+            if (!row.Own && Models.Load("kart/item/" + id) is { } pack)
             {
                 body = Object.Instantiate(pack);
                 body.transform.SetPositionAndRotation(Vector3.zero, Quaternion.Euler(row.PackTurn));

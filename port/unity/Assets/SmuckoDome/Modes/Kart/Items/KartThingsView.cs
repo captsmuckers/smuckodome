@@ -29,9 +29,8 @@ namespace SmuckoDome.Modes.Kart.Items
             public AudioSource? Loop;
             public GameObject? Extra;
             public readonly List<Transform> Wheels = new List<Transform>();
-            /// <summary>A zombie's own moves (Deadline's model and clips), and the one it's on.</summary>
-            public Animator? Zed;
-            public string Move = "";
+            /// <summary>(KartRiotView.cs) how much it walks, or how hard it turns, now; eased.</summary>
+            public float Seen;
         }
 
         readonly KartItemsView _v;
