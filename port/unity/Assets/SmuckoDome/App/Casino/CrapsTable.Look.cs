@@ -87,13 +87,13 @@ namespace SmuckoDome.App.Lobby
             // the table's stakes, on the rail between the two desks: PASS towards the back wall, DON'T PASS towards the thrower
             foreach (bool pass in new[] { true, false })
             {
-                var at = L.At(c) + new Vec3(pass ? 0.40f : -0.40f, 0.502f, -hz - 0.105f);
+                var at = L.At(c) + new Vec3(pass ? 0.28f : -0.28f, 0.502f, -hz - 0.120f);
                 var g = new GameObject(pass ? "pass stakes" : "dont stakes").transform;
                 g.SetParent(Root, false);
                 g.localPosition = at.ToUnity();
                 g.localRotation = Quaternion.Euler(0, 180f, 0);
                 if (pass) _passPile = g; else _dontPile = g;
-                LoungeKit.Letters(Root, at + new Vec3(0, 0.001f, -0.066f), Vec3.UnitY, Vec3.UnitZ, 0.042f, new Color(0.93f, 0.87f, 0.72f))?.SetText(pass ? "PASS" : "DON'T PASS");
+                LoungeKit.Letters(Root, at + new Vec3(pass ? 0.33f : -0.36f, 0.002f, 0), Vec3.UnitY, Vec3.UnitZ, 0.038f, new Color(0.93f, 0.87f, 0.72f))?.SetText(pass ? "PASS" : "DON'T PASS");
             }
         }
 

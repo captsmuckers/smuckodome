@@ -257,7 +257,7 @@ namespace SmuckoDome.App.Lobby
                 {
                     tt.Text = Totals[i].Text ?? "";
                     if (i < BjSeats.Seats)   // (between the neighbours')
-                        tt.PixelSize = Math.Min(0.0026, 0.25 / Math.Max(1.0, SmuckoDome.Game.World.Build.TextSize(tt.Text, 30, 1.0).X));
+                        tt.PixelSize = Math.Min(0.0036, 0.28 / Math.Max(1.0, SmuckoDome.Game.World.Build.TextSize(tt.Text, 30, 1.0).X));
                     tt.Color = Totals[i].Col.ToUnity();
                 }
             Leds();

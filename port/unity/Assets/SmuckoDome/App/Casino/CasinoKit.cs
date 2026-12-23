@@ -27,7 +27,7 @@ namespace SmuckoDome.App.Lobby
 
         public static readonly Rgba BrassCol = new Rgba(0.86f, 0.60f, 0.27f), OldBrassCol = new Rgba(0.52f, 0.34f, 0.15f), SteelCol = new Rgba(0.72f, 0.74f, 0.78f),
             Oxblood = new Rgba(0.50f, 0.055f, 0.07f), BottleGreen = new Rgba(0.04f, 0.30f, 0.17f), Midnight = new Rgba(0.055f, 0.11f, 0.40f), Ink = new Rgba(0.055f, 0.05f, 0.06f),
-            Amber = new Rgba(1.0f, 0.62f, 0.22f), Ivory = new Rgba(0.90f, 0.85f, 0.72f), FeltGreen = new Rgba(0.05f, 0.42f, 0.22f), FeltRed = new Rgba(0.52f, 0.05f, 0.08f),
+            Amber = new Rgba(1.0f, 0.62f, 0.22f), Ivory = new Rgba(0.90f, 0.85f, 0.72f), FeltGreen = new Rgba(0.035f, 0.27f, 0.145f), FeltRed = new Rgba(0.36f, 0.035f, 0.055f),
             FeltBlue = new Rgba(0.05f, 0.18f, 0.48f);
 
         // ------------------------------------------------------------------ materials
@@ -49,7 +49,7 @@ namespace SmuckoDome.App.Lobby
         }
 
         public static Material Walnut => Surface("walnut", new Rgba(2.3f, 2.1f, 1.95f), 0.7f);
-        public static Material Mahogany => Surface("mahogany", new Rgba(2.2f, 1.7f, 1.45f), 0.7f);
+        public static Material Mahogany => Surface("mahogany", new Rgba(1.45f, 1.1f, 0.95f), 0.7f);
         /// <summary>Polished brass: edges, rails, trims.</summary>
         public static Material Brass => Surface("brass", BrassCol, 0.5f, 0.88f);
         /// <summary>Brass that nobody polishes: feet, kick plates, screws.</summary>
