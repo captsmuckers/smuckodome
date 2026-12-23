@@ -1,3 +1,4 @@
+using System;
 using SmuckoDome.Core.Gd;
 using UnityEngine;
 using L = SmuckoDome.Core.Casino.CasinoLayout;
@@ -47,19 +48,22 @@ namespace SmuckoDome.App.Lobby
             Solid(m, new Vec3(w + t * 4, t, d + t * 4), C + new Vec3(cx, CeilH + t * 0.5f, cz), Ceiling);
             // what's seen: the carpet runs on under the opening to the main room's
             float zn = L.Half.Y + 0.4f;
-            var glow = new WallGlow();
             CarpetFloor(m, look, x0, x1, zn, z1);
-            Coffers(m, look, x0, x1, z0, z1);
-            WallRun(m, glow, look, new Vec3(x0, 0, zn), new Vec3(x0, 0, z1), new Vec3(1, 0, 0));
-            WallRun(m, glow, look, new Vec3(x1, 0, zn), new Vec3(x1, 0, z1), new Vec3(-1, 0, 0));
-            WallRun(m, glow, look, new Vec3(x0, 0, z1), new Vec3(x1, 0, z1), new Vec3(0, 0, -1));
-            var (g0, g1, gh) = look == RecLook ? (ArchX0, ArchX1, ArchH) : (BdoorX0, BdoorX1, BdoorH);
-            WallRun(m, glow, look, new Vec3(x0, 0, zn), new Vec3(g0, 0, zn), new Vec3(0, 0, 1));
-            WallRun(m, glow, look, new Vec3(g1, 0, zn), new Vec3(x1, 0, zn), new Vec3(0, 0, 1));
-            WallRun(m, glow, look, new Vec3(g0, 0, zn), new Vec3(g1, 0, zn), new Vec3(0, 0, 1), false, true, gh);
-            foreach (var (sx, sz) in look == RecLook ? new[] { (x0, 19.7f), (x1, 17.35f), (4.15f, z1), (13.45f, z1) } : new[] { (x0, 14.2f), (x0, 17.2f), (x0, 26.0f), (x1, 17.2f), (x1, 26.0f) })
-                Sconce(m, glow, sx, sz, sz == z1 ? new Vec3(0, 0, -1) : new Vec3(sx == x0 ? 1 : -1, 0, 0));
-            glow.Done(m);
+            Fuse(m, 12f, into => Coffers(into, look, x0, x1, z0, z1));
+            Fuse(m, 6.4f, into =>
+            {
+                var glow = new WallGlow();
+                WallRun(into, glow, look, new Vec3(x0, 0, zn), new Vec3(x0, 0, z1), new Vec3(1, 0, 0));
+                WallRun(into, glow, look, new Vec3(x1, 0, zn), new Vec3(x1, 0, z1), new Vec3(-1, 0, 0));
+                WallRun(into, glow, look, new Vec3(x0, 0, z1), new Vec3(x1, 0, z1), new Vec3(0, 0, -1));
+                var (g0, g1, gh) = look == RecLook ? (ArchX0, ArchX1, ArchH) : (BdoorX0, BdoorX1, BdoorH);
+                WallRun(into, glow, look, new Vec3(x0, 0, zn), new Vec3(g0, 0, zn), new Vec3(0, 0, 1));
+                WallRun(into, glow, look, new Vec3(g1, 0, zn), new Vec3(x1, 0, zn), new Vec3(0, 0, 1));
+                WallRun(into, glow, look, new Vec3(g0, 0, zn), new Vec3(g1, 0, zn), new Vec3(0, 0, 1), false, true, gh);
+                foreach (var (sx, sz) in look == RecLook ? new[] { (x0, 19.7f), (x1, 17.35f), (4.15f, z1), (13.45f, z1) } : new[] { (x0, 14.2f), (x0, 17.2f), (x0, 26.0f), (x1, 17.2f), (x1, 26.0f) })
+                    Sconce(into, glow, sx, sz, sz == z1 ? new Vec3(0, 0, -1) : new Vec3(sx == x0 ? 1 : -1, 0, 0));
+                glow.Done(into);
+            });
         }
 
         /// <summary>Brass posts and a lintel round an opening in the main room's south wall, on both faces (wing.gd:70-75,
@@ -73,6 +77,16 @@ namespace SmuckoDome.App.Lobby
                     VBox(m, new Vec3(0.16f, h, 0.08f), C + new Vec3(x, h * 0.5f, z + s), Brass);
                 VBox(m, new Vec3(aw + 0.16f, 0.16f, 0.08f), C + new Vec3(ax, h, z + s), Brass);
             }
+            // a string of bulbs round the opening, on the main room's side: there's more in there
+            var pts = new System.Collections.Generic.List<Vec3>();
+            int up = (int)MathF.Round((h - 0.35f) / 0.29f), over = (int)MathF.Round(aw / 0.29f);
+            for (int i = 0; i < up; i++)
+                pts.Add(new Vec3(x0, 0.35f + (h - 0.35f) * i / up, z - 0.07f));
+            for (int i = 0; i <= over; i++)
+                pts.Add(new Vec3(x0 + aw * i / over, h, z - 0.07f));
+            for (int i = up - 1; i >= 0; i--)
+                pts.Add(new Vec3(x1, 0.35f + (h - 0.35f) * i / up, z - 0.07f));
+            new KitBuilder(m, C, default, "door bulbs").Bulbs(pts, new Vec3(0, 0, -1), 0.027f, CasinoKit.Amber).Done();
         }
 
         /// <summary>wing.gd:67-94 _arch: the archway's trim and the neon sign over it (facing the main room), chaser bulbs,
@@ -122,7 +136,7 @@ namespace SmuckoDome.App.Lobby
             foreach (var (pl, yaw) in new[] { (new Vec3(L.WingLo.X + 0.65f, 0, L.WingHi.Y - 0.65f), 15f), (new Vec3(L.WingHi.X - 0.65f, 0, L.WingHi.Y - 0.65f), 200f),
                          (new Vec3(L.WingLo.X + 0.65f, 0, L.WingLo.Y + 0.7f), 110f), (new Vec3(L.WingHi.X - 0.65f, 0, L.WingLo.Y + 0.7f), 300f) })
                 Palm(m, pl, yaw);
-            LampRail(m);
+            Fuse(m, 100f, LampRail);
         }
     }
 }

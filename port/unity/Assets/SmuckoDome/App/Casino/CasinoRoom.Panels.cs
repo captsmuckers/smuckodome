@@ -25,9 +25,9 @@ namespace SmuckoDome.App.Lobby
             public Rgba Wood, Paper, Upper;
         }
 
-        static readonly Dressing MainLook = new Dressing { Name = "main", Carpet = "room_carpet", Wood = new Rgba(2.3f, 2.0f, 1.8f), Paper = new Rgba(0.24f, 0.48f, 0.39f), Upper = new Rgba(0.38f, 0.26f, 0.23f) },
-            RecLook = new Dressing { Name = "rec", Carpet = "room_carpet_rec", WoodName = "mahogany", Wood = new Rgba(2.3f, 1.9f, 1.6f), Paper = new Rgba(0.52f, 0.30f, 0.24f), Upper = new Rgba(0.36f, 0.28f, 0.23f) },
-            BackLook = new Dressing { Name = "back", Carpet = "room_carpet_back", WoodName = "mahogany", Wood = new Rgba(1.9f, 1.35f, 1.15f), Paper = new Rgba(0.42f, 0.33f, 0.40f), Upper = new Rgba(0.33f, 0.24f, 0.28f) };
+        static readonly Dressing MainLook = new Dressing { Name = "main", Carpet = "room_carpet", Wood = new Rgba(1.75f, 1.65f, 1.52f), Paper = new Rgba(0.24f, 0.48f, 0.39f), Upper = new Rgba(0.38f, 0.26f, 0.23f) },
+            RecLook = new Dressing { Name = "rec", Carpet = "room_carpet_rec", Wood = new Rgba(1.25f, 1.20f, 1.12f), Paper = new Rgba(0.30f, 0.29f, 0.22f), Upper = new Rgba(0.30f, 0.25f, 0.21f) },
+            BackLook = new Dressing { Name = "back", Carpet = "room_carpet_back", Wood = new Rgba(1.25f, 1.12f, 1.05f), Paper = new Rgba(0.34f, 0.28f, 0.34f), Upper = new Rgba(0.28f, 0.23f, 0.26f) };
 
         /// <summary>Boxes with a chamfer round their front, and faces, gathered into one mesh (Unity space; z is out of the wall). A part's texture runs
         /// in metres.</summary>
@@ -266,7 +266,7 @@ namespace SmuckoDome.App.Lobby
                 {
                     float ax = x0 + w * i, az = z0 + d * k;
                     // (laid out from the room's middle)
-                    const float Pattern = 1.6f;
+                    const float Pattern = 1.35f;
                     float ox = (ax - (x0 + x1) * 0.5f) / Pattern, oz = (az - (z0 + z1) * 0.5f) / Pattern;
                     var mesh = new Mesh { name = "carpet" };
                     mesh.vertices = new[] { new Vector3(0, 0, 0), new Vector3(w, 0, 0), new Vector3(w, 0, -d), new Vector3(0, 0, -d) };
@@ -279,6 +279,7 @@ namespace SmuckoDome.App.Lobby
                 }
             var edge = RoomMat("carpet edge " + look.Name, look.Name == "rec" ? new Rgba(0.11f, 0.21f, 0.18f) : look.Name == "back" ? new Rgba(0.19f, 0.09f, 0.165f) : new Rgba(0.215f, 0.115f, 0.11f), 0.95f);
             var line = RoomMat("carpet line", new Rgba(0.60f, 0.43f, 0.19f), 0.9f);
+            var parent = m;
             void Strip(float ax, float az, float bx, float bz, float y, Material mt)
             {
                 bool alongX = bx - ax > bz - az;
@@ -286,20 +287,24 @@ namespace SmuckoDome.App.Lobby
                 for (int i = 0; i < n; i++)
                 {
                     float sx = alongX ? (bx - ax) / n : bx - ax, sz = alongX ? bz - az : (bz - az) / n;
-                    var g = Part(m, "carpet edge", FlatMesh, mt, new Vec3(ax + (alongX ? sx * i : 0) + sx * 0.5f, y, az + (alongX ? 0 : sz * i) + sz * 0.5f));
+                    var g = Part(parent, "carpet edge", FlatMesh, mt, new Vec3(ax + (alongX ? sx * i : 0) + sx * 0.5f, y, az + (alongX ? 0 : sz * i) + sz * 0.5f));
                     g.transform.localScale = new Vector3(sx, 1f, sz);
                 }
             }
             if (border <= 0f)
                 return;
-            Strip(x0, z0, x1, z0 + border, 0.004f, edge); Strip(x0, z1 - border, x1, z1, 0.004f, edge);
-            Strip(x0, z0 + border, x0 + border, z1 - border, 0.004f, edge); Strip(x1 - border, z0 + border, x1, z1 - border, 0.004f, edge);
-            foreach (float o in new[] { border, border - 0.1f })
+            Fuse(m, 7f, into =>
             {
-                float t = o == border ? 0.035f : 0.014f;
-                Strip(x0 + o - t, z0 + o - t, x1 - o + t, z0 + o, 0.006f, line); Strip(x0 + o - t, z1 - o, x1 - o + t, z1 - o + t, 0.006f, line);
-                Strip(x0 + o - t, z0 + o, x0 + o, z1 - o, 0.006f, line); Strip(x1 - o, z0 + o, x1 - o + t, z1 - o, 0.006f, line);
-            }
+                parent = into;
+                Strip(x0, z0, x1, z0 + border, 0.004f, edge); Strip(x0, z1 - border, x1, z1, 0.004f, edge);
+                Strip(x0, z0 + border, x0 + border, z1 - border, 0.004f, edge); Strip(x1 - border, z0 + border, x1, z1 - border, 0.004f, edge);
+                foreach (float o in new[] { border, border - 0.1f })
+                {
+                    float t = o == border ? 0.035f : 0.014f;
+                    Strip(x0 + o - t, z0 + o - t, x1 - o + t, z0 + o, 0.006f, line); Strip(x0 + o - t, z1 - o, x1 - o + t, z1 - o + t, 0.006f, line);
+                    Strip(x0 + o - t, z0 + o, x0 + o, z1 - o, 0.006f, line); Strip(x1 - o, z0 + o, x1 - o + t, z1 - o, 0.006f, line);
+                }
+            });
         }
 
         static Mesh? _flat;

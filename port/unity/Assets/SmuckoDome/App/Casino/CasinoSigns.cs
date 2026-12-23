@@ -134,7 +134,7 @@ namespace SmuckoDome.App.Lobby
                 if (_lacquer != null)
                     return _lacquer;
                 _lacquer = Mats.Lit(new Color(0.035f, 0.022f, 0.04f), "casino_sign_lacquer");
-                _lacquer.SetFloat("_Smoothness", 0.8f);
+                _lacquer.SetFloat("_Smoothness", 0.35f);   // (not a mirror: a lamp's glint lay white over the name)
                 return _lacquer;
             }
         }
