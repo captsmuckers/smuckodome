@@ -88,16 +88,13 @@ namespace SmuckoDome.Modes.Kart.Items
         public KartKit Box(Vector3 at, Vector3 size, Color c, Quaternion? rot = null, float bevel = 0.03f)
             => Add(ArtMesh.Box(size, bevel), Matrix4x4.TRS(at, rot ?? Quaternion.identity, size), c);
 
-        /// <summary>Another shape's pieces, put down at `at`, turned yaw degrees.</summary>
-        public KartKit Sub(System.Action<KartKit> make, Vector3 at, float yaw = 0f)
+        /// <summary>Another shape's pieces, put down at `at`.</summary>
+        public KartKit Sub(System.Action<KartKit> make, Vector3 at)
         {
             int b = _v.Count;
             make(this);
             for (int i = b; i < _v.Count; i++)
-            {
-                _v[i] = Quaternion.Euler(0f, yaw, 0f) * _v[i] + at;
-                _n[i] = Quaternion.Euler(0f, yaw, 0f) * _n[i];
-            }
+                _v[i] += at;
             return this;
         }
 

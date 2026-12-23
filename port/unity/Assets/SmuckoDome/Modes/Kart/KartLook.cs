@@ -186,6 +186,9 @@ namespace SmuckoDome.Modes.Kart
             }
         }
 
+        /// <summary>Where it's drawn this picture, for whatever goes with it (the weapons and things of Items/).</summary>
+        public static Pose Drawn(VehicleBody v) => KartRaceMode.ThingsBetween ? v.DrawnPose : new Pose(v.transform.position, v.transform.rotation);
+
         /// <summary>Everything on the kart and its driver, turned (in the kart's own frame) about a point over its floor, lifted, and drawn at the
         /// kart's drawn pose.</summary>
         void Tilt(Pose at, Quaternion turn, float up)

@@ -81,7 +81,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 _flame[i] = f.GetComponent<Renderer>();
                 _flame[i].enabled = false;
             }
-            _lastPos = body.transform.position;
+            _lastPos = KartLook.Drawn(body).position;
         }
 
         public void Dispose()
@@ -269,9 +269,6 @@ namespace SmuckoDome.Modes.Kart.Items
                 case "tank":
                     Shell(back);
                     break;
-                case "zombies":
-                    _v.Smoke(Tr.position - Tr.forward * 1.6f, -Tr.forward * 2f + Vector3.up, 1.6f, new Color(0.45f, 0.6f, 0.3f, 0.6f));
-                    break;
                 case "phone":   // off the hook and up to their ear: it rings, once
                     _call = new GameObject("handset");
                     _call.transform.SetParent(_root, false);
@@ -351,7 +348,7 @@ namespace SmuckoDome.Modes.Kart.Items
 
         public void Frame(KartArmsState s, float dt)
         {
-            var pos = Tr.position;
+            var pos = KartLook.Drawn(Body).position;   // (the ticks' place stands still in one picture and jumps in the next)
             if (dt > 0f)
                 _vel = Vector3.Lerp(_vel, Vector3.ClampMagnitude((pos - _lastPos) / dt, 40f), 0.3f);
             _lastPos = pos;

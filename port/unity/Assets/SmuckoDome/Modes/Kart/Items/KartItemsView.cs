@@ -47,6 +47,7 @@ namespace SmuckoDome.Modes.Kart.Items
             M = m;
             Root = new GameObject("kart items").transform;
             Root.SetParent(m.transform, false);
+            Root.gameObject.AddComponent<KartItemsLate>().V = this;
             Hooks = new KartHooksView(m);
             Things = new KartThingsView(this);
         }
@@ -77,7 +78,28 @@ namespace SmuckoDome.Modes.Kart.Items
                 return;
             _watch.Restart();
             Step(dt);
+            _late += dt;
             FrameMs += (_watch.Elapsed.TotalMilliseconds - FrameMs) * 0.05;
+        }
+
+        float _late;
+
+        /// <summary>After the karts are drawn (<see cref="KartItemsLate"/>).</summary>
+        public void Late()
+        {
+            if (_late <= 0f || Freeze)
+                return;
+            Things.Late(_late);
+            _late = 0f;
+        }
+
+        /// <summary>A spot of somebody's kart (its own space) as it's drawn, tilt and all, and which way it's turned there. (Right in <see cref="Late"/>.)</summary>
+        public Pose On(int pid, VehicleBody k, Vector3 local)
+        {
+            if (Karts.TryGetValue(pid, out var a) && a.Body == k && a.Root != null && KartRaceMode.ThingsBetween)
+                return new Pose(a.Root.TransformPoint(local), a.Root.rotation);
+            var at = KartLook.Drawn(k);
+            return new Pose(at.position + at.rotation * local, at.rotation);
         }
 
         readonly System.Diagnostics.Stopwatch _watch = new System.Diagnostics.Stopwatch();
@@ -212,7 +234,7 @@ namespace SmuckoDome.Modes.Kart.Items
             if (M.KartOf(thief) is not { } b || M.KartOf(victim) is not { } a)
                 return;
             _loot.Add((KartWeaponArt.Make(Root, item), a, b, 0f));
-            Glow(KartKit.Ring, a.transform.position, Quaternion.identity, Vector3.one * 0.5f, Vector3.one * 2.6f, new Color(2.4f, 1.6f, 0.3f), Color.black, 0.35f);
+            Glow(KartKit.Ring, KartLook.Drawn(a).position, Quaternion.identity, Vector3.one * 0.5f, Vector3.one * 2.6f, new Color(2.4f, 1.6f, 0.3f), Color.black, 0.35f);
         }
 
         void LootFrame(float dt)
@@ -227,7 +249,7 @@ namespace SmuckoDome.Modes.Kart.Items
                     _loot.RemoveAt(i);
                     continue;
                 }
-                Vector3 p = a.transform.position + Vector3.up, q = b.transform.position + Vector3.up * 0.8f;
+                Vector3 p = KartLook.Drawn(a).position + Vector3.up, q = KartLook.Drawn(b).position + Vector3.up * 0.8f;
                 g.transform.position = Vector3.Lerp(p, q, t) + Vector3.up * (Mathf.Sin(t * Mathf.PI) * 2.4f);
                 g.transform.Rotate(300f * dt, 700f * dt, 0f);
                 g.transform.localScale = Vector3.one * (1f + 0.5f * Mathf.Sin(t * Mathf.PI));
@@ -262,5 +284,13 @@ namespace SmuckoDome.Modes.Kart.Items
             c = new Color(c.r * g, c.g * g, c.b * g, c.a);
             Glow(Tracks.SoftPuff.Quad, p, Quaternion.identity, Vector3.one * k * 0.32f, Vector3.one * k * 0.72f, c, new Color(c.r, c.g, c.b, 0f), life, v, null, true);
         }
+    }
+
+    /// <summary>Right after KartLook (5000) has drawn the karts.</summary>
+    [DefaultExecutionOrder(5001)]
+    public sealed class KartItemsLate : MonoBehaviour
+    {
+        internal KartItemsView? V;
+        void LateUpdate() => V?.Late();
     }
 }

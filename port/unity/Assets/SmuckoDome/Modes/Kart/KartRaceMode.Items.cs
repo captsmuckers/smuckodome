@@ -59,7 +59,6 @@ namespace SmuckoDome.Modes.Kart
         void ItemsBuild()
         {
             var R = Race!;
-            R.Riot |= Riot;
             R.Used = OnUsed;
             R.Slipped = r => { if (ByPid.TryGetValue(r.Pid, out var x)) x.D.Wob = Game.Rng.Randf() < 0.5 ? 4.0 : -4.0; };   // a fishtail (kart_drive.gd)
             R.Snatched = (r, h) => SendAll(new KartSnatchMsg { Pid = r.Pid, Hook = R.Hooks.IndexOf(h) }, Delivery.Unreliable, OnSnatch);
@@ -79,11 +78,7 @@ namespace SmuckoDome.Modes.Kart
                 Race!.SetHooks();
         }
 
-        /// <summary>--kart-wave3: the tank, the zombies, the police car, the ball and chain and the arms truck are in the race (off without it:
-        /// KartRace.Riot). The server's word.</summary>
-        public static bool Riot = Array.IndexOf(Environment.GetCommandLineArgs(), "--kart-wave3") >= 0;
-
-                void SendAll<TM>(TM m, Delivery how, Action<TM> here) where TM : class, INetMessage, new()
+        void SendAll<TM>(TM m, Delivery how, Action<TM> here) where TM : class, INetMessage, new()
         {
             if (!Game.Roster.Dedicated)
                 here(m);
@@ -118,6 +113,25 @@ namespace SmuckoDome.Modes.Kart
                 Arms[s.Pid] = s;
                 Game.Net.ToSome(pid => pid != 1, new KartArmsMsg { S = s }, Delivery.Reliable);
             }
+            ThingsTicked();
+        }
+
+        // ---- the host's own screen: things drawn between ticks (2026-12-22, as the karts are: EntityBase.Between). The rules move them 60 times a second; at 120
+        // pictures a second a bottle stood still in every other one. SeenThings is only what's drawn, so what's in it goes from the tick before last's place
+        // to the last one's, at most a tick late, like the karts. (A joined player's screen moves them on by itself, every picture.)
+        /// <summary>(tests) off: drawn where the last tick left them, as it was.</summary>
+        public static bool ThingsBetween = true;
+        Dictionary<int, (Vec3 P0, Vec3 P1, double A0, double A1)> _th = new Dictionary<int, (Vec3, Vec3, double, double)>(), _thWas = new Dictionary<int, (Vec3, Vec3, double, double)>();
+
+        void ThingsTicked()
+        {
+            if (Game.Roster.Dedicated)
+                return;
+            (_th, _thWas) = (_thWas, _th);
+            _th.Clear();
+            foreach (var t in Race!.Things)
+                // (new, or more than any of them goes in a tick: no smear across)
+                _th[t.Id] = _thWas.TryGetValue(t.Id, out var w) && (t.Pos - w.P1).LengthSquared() < 9f ? (w.P1, t.Pos, w.A1, t.Age) : (t.Pos, t.Pos, t.Age, t.Age);
         }
 
         KartHooksMsg HooksMsg()
@@ -141,7 +155,7 @@ namespace SmuckoDome.Modes.Kart
             }
             s.Flags = (r.R.Firing ? KartArmsState.Firing : 0) | (r.R.Firing && r.R.FireBack ? KartArmsState.Back : 0) | (r.R.ShieldT > 0.0 ? KartArmsState.Shield : 0)
                 | (r.R.JetT > 0.0 ? KartArmsState.Strapped : 0) | (!r.R.Fin && r.R.HazT > 0.0 && r.R.SpinT <= 0.0 && r.R.SlickT <= 0.0 ? KartArmsState.Mercy : 0)
-                | (r.R.TankT > 0.0 ? KartArmsState.Tank : 0) | (R.Waits(r.R.Slots[0].Id) ? KartArmsState.Waits0 : 0) | (R.Waits(r.R.Slots[1].Id) ? KartArmsState.Waits1 : 0) | (r.R.ShredT > 0.0 ? KartArmsState.Shredded : 0) | (r.R.SpinT > 0.0 || r.R.SlickT > 0.0 ? KartArmsState.Lost : 0);
+                | (r.R.TankT > 0.0 ? KartArmsState.Tank : 0) | (R.Waits(r.R.Slots[0].Id, r.R) ? KartArmsState.Waits0 : 0) | (R.Waits(r.R.Slots[1].Id, r.R) ? KartArmsState.Waits1 : 0) | (r.R.ShredT > 0.0 ? KartArmsState.Shredded : 0) | (r.R.SpinT > 0.0 || r.R.SlickT > 0.0 ? KartArmsState.Lost : 0);
             return s;
         }
 
@@ -300,6 +314,7 @@ namespace SmuckoDome.Modes.Kart
                 return;
             if (Game.IsServer)
             {
+                float k = ThingsBetween ? Gs.TickFrac : 1f;
                 foreach (var t in Race!.Things)
                     if (SeenThings.TryGetValue(t.Id, out var s))
                     {
@@ -307,6 +322,8 @@ namespace SmuckoDome.Modes.Kart
                         s.Vel = t.Vel;
                         s.Life = t.Life;
                         s.Age = t.Age;
+                        if (k < 1f && _th.TryGetValue(t.Id, out var w))
+                            (s.Pos, s.Age) = (w.P0 == w.P1 ? w.P1 : Vec3.Lerp(w.P0, w.P1, k), w.A0 + (w.A1 - w.A0) * k);
                     }
             }
             else
@@ -315,7 +332,7 @@ namespace SmuckoDome.Modes.Kart
                     t.Age += dt;
                     KartRace.MoveThing(T, t, dt);
                     if (t.Kind == "sticky" && KartOf(t.Target) is { } on)
-                        t.Pos = on.Position;
+                        t.Pos = on.DrawnPosition;
                 }
             ItemsView?.Frame((float)dt);
         }

@@ -1,5 +1,5 @@
-// Wave 3 of the kart items (port-only, 2026-12-21: port/core/Kart/KartRiot.cs): the tank, the zombies, the police car, the ball and
-// chain, the arms truck. For each: a hit, a way out of it, what stops it, and the CPUs.
+// The three big kart items (port-only, 2026-12-21: port/core/Kart/KartRiot.cs): the tank, the police car, the ball and chain. For each: a hit,
+// a way out of it, what stops it, and the CPUs; and that there's never more than one of them.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -60,7 +60,7 @@ namespace SmuckoDome.Core.Tests.Kart
         List<KartRacer> On(string track, params double[] s)
         {
             _h = new Host();
-            _o = new KartRace(_h, GoldenTracks.Make(track), track) { Riot = true, RaceT = 30.0 };
+            _o = new KartRace(_h, GoldenTracks.Make(track), track) { RaceT = 30.0 };
             _way.Clear();
             for (int i = 0; i < s.Length; i++)
             {
@@ -148,10 +148,10 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.IsTrue(_o.UseFront(me, false));
             Run(1.5);
             Assert.AreEqual((1, 1), (rs[1].Spun, N("hit_shell")));
-            // whoever it drives over; a zombie, a safe
+            // whoever it drives over; a safe
             Way(rs[0], 30, 0);
             Way(rs[1], 200, 0);
-            var z = _o.Put("zombie", rs[1], _o.RoadAt(22, 0.0));
+            var z = _o.Put("safe", rs[1], _o.RoadAt(22, 0.0));
             Drive(me, 14.0);
             Run(1.6);
             Assert.IsTrue(z.Gone);
@@ -163,88 +163,70 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.IsTrue(_o.Spin(me, 1.0, null, "geyser"), "a kart again");
         }
 
+        /// <summary>What it flattens is what's under it as it's drawn: a kart it only drives past isn't.</summary>
         [Test]
-        public void TwoTanksAtMost()
+        public void TheTankIsAsBigAsItLooks()
         {
-            var rs = Karts(80, 60, 40, 20);
-            _o.RaceT = 5.0;
-            Assert.IsFalse(Fire(rs[3], "tank"), "not at the start");
-            _o.RaceT = 30.0;
-            Assert.IsTrue(Fire(rs[3], "tank") && Fire(rs[2], "tank"));
-            Assert.IsFalse(Fire(rs[1], "tank"));
-            for (int k = 0; k < 500; k++)
+            foreach (var (ahead, lat, hit) in new[] { (1.8, 0.0, 1), (2.2, 0.0, 0), (0.0, 1.7, 1), (0.0, 2.0, 0), (1.6, -1.6, 1), (-1.8, 0.0, 1), (-2.2, 0.0, 0) })
             {
-                rs[3].LastItem = "";
-                Assert.AreNotEqual("tank", _o.RollItem(rs[3], KartClass.Guns, _g), "nobody rolls a third");
+                var rs = Karts(40, 40 + ahead);
+                Way(rs[1], 40 + ahead, 0, lat);
+                Assert.IsTrue(Fire(rs[0], "tank"));
+                _o.ItemsTick(Dt, _g);
+                Assert.AreEqual(hit, rs[1].Spun, ahead + " ahead, " + lat + " beside");
             }
-            // oil still slides it; a thief gets nothing from it
-            Assert.IsTrue(_o.Slip(rs[2], 1.0));
-            Way(rs[1], 24, 0);
-            Way(rs[3], 40, 0);
-            Fire(rs[1], "revolver");
-            Assert.AreEqual("tank", rs[3].Item);
         }
 
-        // ------------------------------------------------------------------ DEAD WEIGHT
-
+        /// <summary>One of the three at a time, whoever has it; a rest after it; none in the first seconds. A press on a second one keeps it.</summary>
         [Test]
-        public void ZombiesHangOn()
+        public void OneBigOneAtATime()
         {
-            var rs = Karts(60, 20);
-            Assert.IsTrue(Fire(rs[0], "zombies"));
-            Assert.AreEqual(4, _o.Things.Count);
-            Assert.IsTrue(_o.Things.All(z => _o.T.LapOf(z.Xz) < 59.0 && _o.T.RoadDist(z.Xz).D < _o.T.W * 0.5), "behind, on the road");
-            Drive(rs[1], 13.0);
-            Drive(rs[0], 13.0);
-            Run(3.5);
-            Assert.AreEqual(1L, N("grabbed"), "one to a kart");
-            Assert.AreEqual(1, _o.Things.Count(z => z.Target == rs[1].Pid));
-            Assert.AreEqual(KartRace.ClingK, _o.EffectTick(rs[1], 0.0).Speed, 1e-9);
-            Assert.AreEqual(0, rs[1].Spun);
-            Run(KartRace.ClingT);
-            Assert.AreEqual(1.0, _o.EffectTick(rs[1], 0.0).Speed, 1e-9, "it lets go");
-            Run(KartRace.ZombieLife);
-            Assert.AreEqual(0, _o.Things.Count);
-            // a hop into a drift, or a bump, throws it off; a shield never lets it on; mercy keeps it away
-            foreach (var by in new[] { "drift", "bump", "shield", "mercy" })
+            var big = KartRace.ItemTable.Where(d => d.Big).Select(d => d.Id).ToArray();
+            CollectionAssert.AreEquivalent(new[] { "tank", "police", "ball" }, big);
+            bool May() => big.Any(id => _o.MayRoll(KartRace.ItemOf(id)!));
+            var rs = Karts(120, 90, 60, 20);
+            _o.RaceT = KartRace.BigFrom - 1.0;
+            Assert.IsFalse(May(), "not at the start");
+            foreach (var id in big)
             {
-                rs = Karts(100, 20, 130);
-                var z = _o.Put("zombie", rs[2], _o.RoadAt(20, 0.0));
-                if (by == "shield") rs[1].ShieldT = 9.0;
-                if (by == "mercy") rs[1].HazT = 1.0;
-                Run(0.9);
-                Assert.AreEqual(by == "drift" || by == "bump" ? rs[1].Pid : 0, z.Target, by);
-                if (by == "drift") rs[1].C.Drift = true;
-                if (by == "bump") Way(rs[2], 21, 0);
+                rs = Karts(120, 90, 60, 20);
+                Assert.IsTrue(May());
+                Assert.IsTrue(_o.Give(rs[2], id));
+                Assert.IsFalse(May(), id + " in somebody's hands");
+                rs[2].GapT = 0.0;
+                Assert.IsTrue(_o.UseFront(rs[2], false), id);
                 Run(0.1);
-                Assert.AreEqual(by != "mercy", z.Gone, by);
-                Assert.AreEqual(by == "drift" || by == "bump" ? 1L : 0L, N("shaken"), by);
+                Assert.IsTrue(_o.BigOut);
+                foreach (var other in big)
+                    Assert.IsFalse(Fire(rs[3], other), other + " while the " + id + " is out");
+                Assert.IsFalse(_o.Waits("tank", id == "tank" ? rs[2] : null) && id == "tank", "its own shells work");
+                KartRace.Disarm(rs[3]);
+                double t = 0.0;
+                while (_o.BigOut && t < 20.0)
+                {
+                    Run(0.1);
+                    t += 0.1;
+                }
+                KartRace.Disarm(rs[2]);
+                Run(KartRace.BigRest - 1.0);
+                Assert.IsFalse(May(), "a rest after the " + id);
+                Run(1.5);
+                Assert.IsTrue(May(), "and then again");
             }
+            // one lying in the road counts too
+            rs = Karts(120, 90);
+            Assert.IsTrue(_o.Give(rs[0], "ball"));
+            _o.Spin(rs[0], 1.0, null, "geyser");
+            Assert.AreEqual("ball", The("loose")!.Item);
+            Assert.IsFalse(May());
         }
 
+        /// <summary>The list says which weapons are in the race, and every one of them has a row; the owner had the zombies and the arms truck taken out.</summary>
         [Test]
-        public void ZombiesShuffleAndDie()
+        public void TheListIsTheRace()
         {
-            var rs = Karts(100, 14);
-            var z = _o.Put("zombie", rs[0], _o.RoadAt(22, 1.0));
-            Run(4.0);
-            Assert.AreEqual(22.0 - 4.0 * KartRace.ZombieWalk, _o.T.LapOf(z.Xz), 0.6, "a metre a second, at the nearest kart");
-            foreach (var by in new[] { "minigun", "rpg", "fire", "speaker" })
-            {
-                rs = Karts(100, 14);
-                z = _o.Put("zombie", rs[0], _o.RoadAt(by == "speaker" ? 19 : 24, 0.0));
-                Run(0.4);
-                if (by == "fire") _o.Put("fire", rs[1], z.Pos);
-                else Fire(rs[1], by);
-                Run(1.0);
-                Assert.IsTrue(z.Gone, by);
-                Assert.AreEqual(0L, N("grabbed"));
-            }
-            // never more than eight
-            rs = Karts(100, 14);
-            for (int k = 0; k < 4; k++)
-                Fire(rs[0], "zombies");
-            Assert.AreEqual(KartRace.ZombieMax, _o.Things.Count);
+            CollectionAssert.AreEquivalent(KartRace.InTheRace, KartRace.ItemTable.Select(d => d.Id));
+            Assert.IsFalse(KartRace.ItemTable.Any(d => d.Id == "zombies") || KartRace.ThingTable.ContainsKey("zombie") || KartRace.ThingTable.ContainsKey("truck"));
         }
 
         // ------------------------------------------------------------------ SNITCH
@@ -297,8 +279,8 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.IsTrue(Fire(rs[0], "ball"));
             Run(KartRace.BallTurn + 0.05);
             Assert.AreEqual((0, 1, 0), (rs[0].Spun, rs[1].Spun, rs[2].Spun), "one turn: whoever's beside it, not who's out of reach");
-            var z = _o.Put("zombie", rs[2], _o.RoadAt(37.2, 0.0));
-            Run(1.0);
+            var z = _o.Put("mine", rs[2], _o.RoadAt(37.2, 0.0));
+            Run(1.2);
             Assert.IsTrue(z.Gone, "and what lies about");
             Run(KartRace.BallT);
             Assert.AreEqual(0, _o.Things.Count);
@@ -314,49 +296,6 @@ namespace SmuckoDome.Core.Tests.Kart
             rs[1].HazT = 9.0;
             Fire(rs[1], "speaker");
             Assert.IsNull(The("ball"));
-        }
-
-        // ------------------------------------------------------------------ the arms truck
-
-        [Test]
-        public void TheArmsTruckComesOnce()
-        {
-            var rs = Karts(100, 60);
-            _o.SetHooks(false);
-            rs[0].Laps = 1;
-            Place(rs[0]);
-            Run(0.1);
-            Assert.IsNull(The("truck"), "not yet half way round lap 2");
-            Way(rs[0], _o.T.LapLen * 0.5 + 1.0, 13.0);
-            Run(0.1);
-            var t = The("truck")!;
-            Assert.AreEqual(KartRace.TruckLead, _o.T.LapOf(t.Xz) - _way[1].S, 1.5, "just ahead of the leader");
-            // ramming it: one weapon every half second, eight in all, and it slows you a little
-            for (int k = 0; k < 60 * 10 && !t.Gone; k++)
-            {
-                Way(rs[0], _o.T.LapOf(t.Xz) - 1.0, 11.0);
-                KartRace.Disarm(rs[0]);
-                Run(Dt);
-            }
-            Assert.AreEqual(KartRace.TruckLoad, N("spilled"));
-            Assert.IsTrue(t.Gone, "empty: it leaves");
-            Assert.AreEqual(0, rs[0].Spun);
-            Run(30.0);
-            Assert.AreEqual(1L, N("truck"), "once a race");
-            Assert.AreEqual(0, _o.Things.Count);
-            // guns and rockets open it too, and what falls out can be picked up
-            rs = Karts(60, 40);
-            t = _o.Put("truck", null, _o.RoadAt(60, 0.0), x => { x.S = 60; x.Uses = 8; x.Since = -9.0; });
-            Way(rs[1], 50, 11.0);
-            Fire(rs[1], "minigun");
-            Run(1.6);
-            Assert.GreaterOrEqual(N("spilled"), 2L);
-            var l = The("loose")!;
-            Way(rs[1], _o.T.LapOf(l.Xz), 0, 0);
-            B(rs[1]).Position = l.Pos + new Vector3(0, 0.4f, 0);
-            KartRace.Disarm(rs[1]);
-            _o.ItemsTick(Dt, _g);
-            Assert.AreEqual(l.Item, rs[1].Item);
         }
 
         /// <summary>It goes round whoever called it (it doesn't hit them, so it mustn't be in them), and still gets the one ahead in its lane.</summary>
@@ -380,58 +319,12 @@ namespace SmuckoDome.Core.Tests.Kart
             }
         }
 
-        /// <summary>It's solid: a kart flat out into its back bumps off and stays behind it, one into its side is turned away; both open it.</summary>
-        [Test]
-        public void TheTruckIsSolid()
-        {
-            foreach (var (back, lat, v) in new[] { (12.0, 0.0, 30.0), (12.0, 0.9, 19.0) })
-            {
-                var rs = Karts(20);
-                var t = _o.Put("truck", null, _o.RoadAt(60, 0.0), x => { x.S = 60; x.Uses = 8; x.Since = -9.0; });
-                double nearest = 99.0;
-                Way(rs[0], 60 - back, v, lat);
-                var b = B(rs[0]);
-                for (int k = 0; k < 60 * 3; k++)
-                {
-                    KartRace.Disarm(rs[0]);
-                    _o.ItemsTick(Dt, _g);
-                    b.Velocity += b.BasisZ * -(float)(12.0 * Dt);   // (its foot stays down)
-                    b.Position += b.Velocity * (float)Dt;
-                    // (its middle, seen from the truck: 3.7 long and 1.8 wide with the kart's own size; a knock takes a few ticks to turn it)
-                    var f = Vector3.Normalize(new Vector3(t.Vel.X, 0, t.Vel.Z));
-                    var d = b.Position - t.Pos;
-                    nearest = Math.Min(nearest, Math.Max(Math.Abs(d.Dot(f)) / KartRace.TruckHalfL, Math.Abs(d.X * f.Z - d.Z * f.X) / KartRace.TruckHalfW));
-                }
-                Assert.Greater(nearest, 0.65, "never in it");
-                Assert.Greater(N("spilled"), 0L);
-                Assert.AreEqual(0, rs[0].Spun);
-            }
-        }
-
-        /// <summary>On every track: the leader, just driving on, catches it and gets something out of it.</summary>
-        [Test]
-        public void TheTruckCanBeCaughtEverywhere()
-        {
-            foreach (var id in KartRace.TrackIds)
-            {
-                _h = new Host();
-                _o = new KartRace(_h, KartTracks.Make(id)!, id) { Riot = true, RaceT = 80.0 };
-                _way.Clear();
-                var r = _o.Add(new KartRacer { Pid = 1, Cpu = true, Laps = 1, Kart = new Body() });
-                _o.SetHooks(false);
-                Way(r, _o.T.LapLen * 0.5 + 1.0, KartRace.BaseSpeed);
-                Run(25.0);
-                Assert.AreEqual(1L, N("truck"), id);
-                Assert.Greater(N("spilled"), 0L, id);
-            }
-        }
-
         /// <summary>What lies or drives on Mount Kaboom's ramp is on it, not in it.</summary>
         [Test]
         public void OnTheRampNotInIt()
         {
             _h = new Host();
-            _o = new KartRace(_h, KartTracks.Make("volcano")!, "volcano") { Riot = true, RaceT = 30.0 };
+            _o = new KartRace(_h, KartTracks.Make("volcano")!, "volcano") { RaceT = 30.0 };
             _way.Clear();
             var r = _o.Add(new KartRacer { Pid = 1, Cpu = true, Laps = 1, Kart = new Body() });
             double s = _o.T.LapOf(new Vector2((float)VolcanoTrack.RampX, (float)VolcanoTrack.RampZ1 - 2f));
@@ -440,34 +333,6 @@ namespace SmuckoDome.Core.Tests.Kart
             Assert.IsTrue(Fire(r, "crude"));
             Assert.Greater(The("oil")!.Pos.Y, 0.8f);
             Assert.AreEqual(0.0, _o.T.SurfaceH(new Vector2(0, -50)));
-        }
-
-        /// <summary>As the game is played (no --kart-wave3): no hook gives any of it, no truck comes; the Bat Phone and the rest are there.</summary>
-        [Test]
-        public void NoneOfItUnlessItsAskedFor()
-        {
-            var four = new[] { "tank", "zombies", "police", "ball" };
-            CollectionAssert.AreEquivalent(four, KartRace.ItemTable.Where(d => d.Riot).Select(d => d.Id));
-            foreach (bool on in new[] { false, true })
-            {
-                _h = new Host();
-                _o = new KartRace(_h, KartTracks.Make("court")!, "court") { RaceT = 80.0 };
-                Assert.IsFalse(_o.Riot, "off");
-                _o.Riot = on;
-                _way.Clear();
-                for (int i = 0; i < 6; i++)
-                    Way(_o.Add(new KartRacer { Pid = i + 1, Cpu = true, Laps = 1, Rank = i, Kart = new Body() }), _o.T.LapLen * 0.5 + 60.0 - 10.0 * i, KartRace.BaseSpeed);
-                var got = new HashSet<string>();
-                foreach (var r in _o.Racers)
-                    foreach (KartClass c in Enum.GetValues(typeof(KartClass)))
-                        for (int k = 0; k < 400; k++)
-                            got.Add(_o.RollItem(r, c, _g));
-                Assert.AreEqual(on ? 4 : 0, got.Count(id => four.Contains(id)));
-                Assert.AreEqual(20, got.Count(id => !four.Contains(id)), "everything else, the phone too");
-                _o.SetHooks(false);
-                Run(12.0);
-                Assert.AreEqual(on ? 1L : 0L, N("truck"));
-            }
         }
 
         // ------------------------------------------------------------------ the CPUs
@@ -481,15 +346,13 @@ namespace SmuckoDome.Core.Tests.Kart
                 _o.Reroll(r, _g, true);
             Assert.AreEqual(1, Want("police", rs[2]));
             Assert.AreEqual(0, Want("police", rs[0]), "nobody ahead");
-            Assert.AreEqual(-1, Want("zombies", rs[0]));
-            Assert.AreEqual(0, Want("zombies", rs[2]));
             Assert.AreEqual(0, Want("ball", rs[2]));
             Way(rs[1], 38, 0, 2.0);
             Assert.AreEqual(1, Want("ball", rs[0]));
             rs[2].RouteI = 0;
             Way(rs[1], 30, 0);
             Assert.AreEqual(1, Want("tank", rs[2]));
-            int lane = 0, dead = 0, truck = 0;
+            int lane = 0;
             for (int pid = 101; pid <= 120; pid++)
             {
                 double Steer(double lat, Action<KartRacer> scene)
@@ -507,12 +370,8 @@ namespace SmuckoDome.Core.Tests.Kart
                     return r.Inp.Steer;
                 }
                 lane += Steer(1.5, r => _o.Put("police", null, _o.RoadAt(6, 1.5), t => { t.Wait = 1.5; t.Vel = new Vector3(0, 0, -24); })) < -0.3 ? 1 : 0;
-                dead += Math.Abs(Steer(0.0, r => _o.Put("zombie", null, _o.RoadAt(31, 0.0)))) > 0.3 ? 1 : 0;
-                truck += Steer(-3.0, r => { _o.SetHooks(false); foreach (var h in _o.Hooks) h.Shut = true; _o.Put("truck", null, _o.RoadAt(34, 0.0), t => t.Uses = 8); }) > 0.15 ? 1 : 0;
             }
             Assert.GreaterOrEqual(lane, 12, "out of the police car's lane");
-            Assert.GreaterOrEqual(dead, 14, "round the zombies");
-            Assert.AreEqual(20, truck, "and after the truck");
         }
     }
 }

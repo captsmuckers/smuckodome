@@ -92,9 +92,6 @@ namespace SmuckoDome.Core.Kart
             }
             if (loose != null)
                 return loose.Xz;
-            foreach (var t in Things)   // the arms truck: ram it
-                if (t.Kind == "truck" && t.Uses > 0 && (t.Xz - pos) is var td && td.Dot(fw) > 0.5 && td.LengthGd() < 26.0 && Math.Abs(td.Dot(rt)) < 6.0)
-                    return t.Xz;
             int row = -1;
             double near = BotHookLook;
             foreach (var h in Hooks)

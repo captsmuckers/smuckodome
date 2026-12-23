@@ -437,7 +437,7 @@ namespace SmuckoDome.Modes.Kart.Items
                 _nodV += (60f * (-_kick * 9f + Mathf.Sin(_t * 6.3f) * 1.2f + Mathf.Sin(_t * 2.1f) * 1.6f - _nod) - 9f * _nodV) * h;
                 _nod += _nodV * h;
             }
-            var to = _at != null && _aim > 0.02f ? _car.InverseTransformPoint(_at.position + Vector3.up * 0.5f) : Vector3.forward * 20f + Vector3.up;
+            var to = _at != null && _aim > 0.02f ? _car.InverseTransformPoint((_at.TryGetComponent<EntityBase>(out var seen) ? seen.DrawnPose.position : _at.position) + Vector3.up * 0.5f) : Vector3.forward * 20f + Vector3.up;
             foreach (var kv in _rest)
                 kv.Key.localRotation = kv.Value;
             // sat down: her hips in the seat

@@ -365,7 +365,7 @@ namespace SmuckoDome.Modes.Kart.Items
                     _flying.RemoveAt(i);
                     continue;
                 }
-                var tr = to.transform;
+                var tr = KartLook.Drawn(to);
                 w.position = Vector3.Lerp(from, tr.position + tr.up * 0.7f - tr.forward * 0.9f, u * u) + Vector3.up * Mathf.Sin(u * Mathf.PI) * 0.8f;
                 w.Rotate(0f, 900f * dt, 500f * dt);
                 w.localScale = Vector3.one * Mathf.Lerp(1.5f, 0.5f, u);
