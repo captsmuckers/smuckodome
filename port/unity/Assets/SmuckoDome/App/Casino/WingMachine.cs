@@ -363,7 +363,7 @@ namespace SmuckoDome.App.Lobby
             if (!Btn.Engaged(Id))
                 return null;
             var pos = Wp(CamFrom());
-            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(Wp(CamTo()) - pos), Key = Id };
+            return new CasinoFocus { Pos = pos, Fw = Vec3.Normalize(Wp(CamTo()) - pos), Look = true, Key = Id };
         }
 
         protected virtual Vec3 CamFrom() => new Vec3(1.75f, 1.78f, 0.0f);
